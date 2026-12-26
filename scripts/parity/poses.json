@@ -7816,6 +7816,8 @@
 {"id": "ride-mangu-south-wall", "route": "Kf", "dir": -1, "station": "신내", "offset": 1150, "view": "front", "yaw": -30, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "경의중앙선 너머 왼쪽의 골판 벽(xd6NO3G6Lh8 2754~2790초)"},
 {"id": "ride-sangbong-mural", "route": "Kf", "dir": -1, "station": "상봉", "offset": 400, "view": "front", "yaw": 15, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "중랑 앞 오른쪽의 언덕 그림 벽(xd6NO3G6Lh8 2985~2994초)"},
 {"id": "ride-galmae-bore-banks", "route": "Kf", "dir": -1, "station": "갈매", "offset": 1200, "view": "front", "yaw": 0, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "신내 앞 굴 어귀의 양쪽 비탈(xd6NO3G6Lh8 2625~2631초)"},
-{"id": "ride-byeollae-bank", "route": "Kf", "dir": -1, "station": "퇴계원", "offset": 1050, "view": "front", "yaw": 15, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "별내 앞 고가도로 못 미친 오른쪽 비탈(xd6NO3G6Lh8 2478~2487초)"}
+{"id": "ride-byeollae-bank", "route": "Kf", "dir": -1, "station": "퇴계원", "offset": 1050, "view": "front", "yaw": 15, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "별내 앞 고가도로 못 미친 오른쪽 비탈(xd6NO3G6Lh8 2478~2487초)"},
+{"id": "ride-gwangundae-fence", "route": "KfG", "dir": 1, "station": "광운대", "offset": 1750, "view": "front", "yaw": 35, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "1호선 너머 오른쪽의 골판 담과 그 뒤 나무(DRWXtPhUCZU 174~207초)"},
+{"id": "ride-gwangundae-ivy", "route": "KfG", "dir": 1, "station": "광운대", "offset": 2020, "view": "front", "yaw": 35, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "1호선 너머 오른쪽의 덩굴 덮인 담(DRWXtPhUCZU 216~228초)"}
 ]
 }

@@ -10,6 +10,11 @@
 //!   before its mapped edge. Behind the platforms of Mangu the boards were not seen.
 //! - South of the Jungang Line between Mangu and the bore to Sinnae, left of a train to Seoul,
 //!   seen across its tracks (2751-2790 s). It stands where the trains of that line have it.
+//! - East of the two roads of Line 1 that run beside the trains from Gwangun University, right of
+//!   a train to Sangbong: ribbed sheets, then some with a green band, then creepers (DRWXtPhUCZU
+//!   174-228 s). The tables have them, but beside the own road, where the trains of Line 1 run,
+//!   so nothing was drawn. By the gauge in the window at 174 s they stand some 5.5 m from the
+//!   outer road, est.
 //! - Green net along the west edge of the yard of Chuncheon, seen to the south from the end
 //!   of the platform (26915). The tracks before it, at their mapped places, and posts taken
 //!   to be 2 m apart both put it some 27 m from the camera, 17.5 m from the road to
@@ -35,7 +40,8 @@ const YEONGDEUNGPO: [&str; 2] = ["영등포", "신도림"];
 const CHUNCHEON: [&str; 2] = ["춘천", "춘천"];
 const NET: &[[f64; 2]] =
     &[[65196.4, -35189.5], [65183.5, -35162.4], [65170.5, -35135.4], [65157.6, -35108.0], [65140.9, -35071.7], [65124.1, -35035.3]];
-const ROWS: [Row; 7] = [
+const MANGU_LINE: [&str; 2] = ["광운대", "상봉"];
+const ROWS: [Row; 10] = [
     Row { line: "Kf", between: CHUNCHEON, style: "farFence", points: NET },
     Row { line: "KfG", between: CHUNCHEON, style: "farFence", points: NET },
     Row {
@@ -76,7 +82,17 @@ const ROWS: [Row; 7] = [
             [9921.7, -3742.0],
         ],
     },
-    Row { line: "Kf", between: ["상봉", "망우"], style: "yardMint", points: &[[9921.7, -3742.0], [9941.4, -3751.0], [9966.4, -3763.0], [9993.4, -3776.0]] },
+    Row {
+        line: "Kf",
+        between: ["상봉", "망우"],
+        style: "yardMint",
+        points: &[
+            [9921.7, -3742.0],
+            [9941.4, -3751.0],
+            [9966.4, -3763.0],
+            [9993.4, -3776.0],
+        ],
+    },
     Row {
         line: "Kf",
         between: ["망우", "신내"],
@@ -98,6 +114,45 @@ const ROWS: [Row; 7] = [
             [10935.7, -4135.7],
             [10962.3, -4163.1],
             [10987.3, -4191.9],
+        ],
+    },
+    Row {
+        line: "KfG",
+        between: MANGU_LINE,
+        style: "plank",
+        points: &[
+            [7913.1, -4883.1],
+            [7918.0, -4844.5],
+            [7921.0, -4806.2],
+            [7922.5, -4766.9],
+            [7923.3, -4727.7],
+            [7924.1, -4688.9],
+            [7924.9, -4649.6],
+            [7925.7, -4610.4],
+            [7926.4, -4571.2],
+            [7927.2, -4532.0],
+        ],
+    },
+    Row {
+        line: "KfG",
+        between: MANGU_LINE,
+        style: "plankGreen",
+        points: &[
+            [7927.2, -4532.0],
+            [7927.8, -4498.5],
+            [7928.4, -4465.1],
+            [7929.1, -4431.5],
+        ],
+    },
+    Row {
+        line: "KfG",
+        between: MANGU_LINE,
+        style: "ivy",
+        points: &[
+            [7929.1, -4431.5],
+            [7930.2, -4393.8],
+            [7931.3, -4356.0],
+            [7932.2, -4318.3],
         ],
     },
 ];
@@ -212,7 +267,7 @@ mod tests {
             ("K1G", false, 2_usize, 472.0_f64, [11.0_f64, 30.0_f64]),
             ("K1G", true, 2_usize, 472.0_f64, [2.55_f64, 40.0_f64]),
             ("Kf", true, 4_usize, 1030.0_f64, [11.0_f64, 34.0_f64]),
-            ("KfG", false, 1_usize, 170.0_f64, [11.0_f64, 34.0_f64]),
+            ("KfG", false, 4_usize, 735.0_f64, [11.0_f64, 34.0_f64]),
         ];
         for (line, shared, count, long, [least, most]) in rows {
             for dir in [1.0_f64, -1.0_f64] {
