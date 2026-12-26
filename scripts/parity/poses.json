@@ -7121,8 +7121,6 @@
 {"id": "korail-haengsin-eye", "route": "Kc", "dir": 1, "station": "행신", "view": "free", "world": [-12536.6, 15.5, -5053.4, -12466.6, 14, -5054.6], "fov": 60, "tags": ["korail"], "note": "행신 간선 승강장 위"},
 {"id": "korail-sangbong-air", "route": "Kc", "dir": 1, "station": "상봉", "view": "free", "world": [9999.3, 51, -3647.6, 9821.8, 26, -3576.2], "fov": 60, "tags": ["korail"], "note": "상봉 간선 승강장을 위에서"},
 {"id": "korail-sangbong-eye", "route": "Kc", "dir": 1, "station": "상봉", "view": "free", "world": [9837.6, 31.1, -3583.8, 9774.4, 29.2, -3553.7], "fov": 60, "tags": ["korail"], "note": "상봉 간선 승강장 위"},
-{"id": "korail-anyang-2-air", "route": "K1S", "dir": 1, "station": "안양", "view": "free", "world": [-4908.5, 52, 18219.6, -4970.0, 30, 18102.1], "fov": 60, "tags": ["korail"], "note": "안양 간선 승강장을 위에서"},
-{"id": "korail-anyang-2-eye", "route": "K1S", "dir": 1, "station": "안양", "view": "free", "world": [-4964.4, 34.1, 18110.7, -5002.2, 34.2, 18051.8], "fov": 60, "tags": ["korail"], "note": "안양 간선 승강장 위"},
 {"id": "korail-anyang-3-air", "route": "K1S", "dir": 1, "station": "안양", "view": "free", "world": [-4894.6, 52, 18215.2, -4959.8, 31, 18094.1], "fov": 60, "tags": ["korail"], "note": "안양 간선 승강장을 위에서"},
 {"id": "korail-anyang-3-eye", "route": "K1S", "dir": 1, "station": "안양", "view": "free", "world": [-4954.2, 35.1, 18103.4, -4992.2, 34.2, 18044.5], "fov": 60, "tags": ["korail"], "note": "안양 간선 승강장 위"},
 {"id": "korail-jije-1-air", "route": "K1S", "dir": 1, "station": "평택지제", "view": "free", "world": [8134.6, 37, 60624.8, 8141.2, 13, 60839.5], "fov": 60, "tags": ["korail"], "note": "평택지제 간선 승강장을 위에서"},
