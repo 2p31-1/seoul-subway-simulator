@@ -1033,6 +1033,8 @@ impl Builder<'_> {
             let lamp = (to - from > 18. || !road_name.is_empty()) && sign > 0.;
             let overhead = (lamp && width >= 10. && forward >= 2. && !freeway && !bridge).then(|| overhead(t)).flatten();
             if lamp && !blocked(t) && !on_rails(p, 1.3, LAMP) && (bridge || freeway || clear(p, 0.33)) {
+                // 불빛은 앞뒤로 7 m씩 비춘다. 그 안의 계단 구멍보다 차도 쪽만 비춘다.
+                let hole = wells.iter().filter(|(along, _)| along[0] < t + 7. && along[1] > t - 7.).map(|(_, q)| q[0]).fold(f64::INFINITY, js::min);
                 street_lamp(
                     street,
                     signs,
@@ -1051,6 +1053,7 @@ impl Builder<'_> {
                         express: bridge || freeway,
                         overhead: overhead.as_deref(),
                         by_rails: [-6., -3., 0., 3., 6.].iter().any(|u| on_rails(at(t + u, outside + 1.7, 0.079), 3., 1.3)),
+                        lit_from: js::min(1., sign * (outside - edge) - hole),
                     },
                 );
             }

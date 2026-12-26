@@ -74,6 +74,7 @@ fn nothing_lies_in_the_stairs_from_the_street() {
                             for (what, list) in &parts {
                                 for y in list.iter().filter_map(|t| height(t, x, z)).map(|y| y - level).filter(|y| *y > low && *y < high) {
                                     // 걸린 점의 수, 처음 걸린 깊이, 문턱에서 잰 가장 낮은 곳과 높은 곳.
+                                    let what = if what == "차도" && !streets.contains(x, z, 0.) { "모퉁이" } else { what };
                                     let hit = hits.entry(what).or_insert((0, v, y, y));
                                     *hit = (hit.0 + 1, hit.1, hit.2.min(y), hit.3.max(y));
                                 }
