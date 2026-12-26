@@ -1467,7 +1467,6 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     } else if (kh
         || matches!(route, "Kk" | "Kp")
         || route == "Kd" && (plain_face(code) || matches!(code, "K233" | "K265"))
-        || route.starts_with("K1") && code == "142"
         || jayang
         || station_house(route, code)
         || yongdap_name(route, code)
