@@ -2772,7 +2772,7 @@ impl Core {
         if self.custom_aprons.is_some() {
             let shut = idle_face(&self.c, st);
             let face = |x: f64, s: f64, own: bool| match shut {
-                Some([at, _]) if js::abs(x - at) < 0.01 => {
+                Some(at) if js::abs(x - at) < 0.01 => {
                     idle(x, s, rail.unwrap_or(Barrier::Bars));
                     studs(x, s);
                 }

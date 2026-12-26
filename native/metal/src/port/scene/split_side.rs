@@ -78,7 +78,7 @@ pub fn split_aprons(c: &Course, st: &Platform) -> Option<Vec<Apron>> {
             (own, far) = (far, own);
         }
         let mut rows = vec![Apron { left: -e - own, right: -e, fence: -1. }, Apron { left: gap + e, right: gap + e + far, fence: 1. }];
-        if let Some([x, _]) = idle_face(c, st) {
+        if let Some(x) = idle_face(c, st) {
             rows[usize::from(x > 0.)].fence = 0.;
         }
         return Some(rows);
@@ -102,14 +102,13 @@ pub fn split_aprons(c: &Course, st: &Platform) -> Option<Vec<Apron>> {
         vec![Apron { left: -e - plan.outer, right: -e, fence: -1. }, Apron { left: e, right: gap - e, fence: -1. }]
     })
 }
-/// The outer face of the island of Mangu, where no train of the line stands: its place and the
-/// way to the platform from there.
-pub fn idle_face(c: &Course, st: &Platform) -> Option<[f64; 2]> {
+/// The outer face of the island of Mangu, where no train of the line stands.
+pub fn idle_face(c: &Course, st: &Platform) -> Option<f64> {
     if (&*c.line.code, &*st.stop.code) != ("Kc", "K121") || st.absent {
         return None;
     }
     let out = st.edge + MANGU.outsides?[0];
-    Some(if c.dir > 0. { [-out, 1.] } else { [gap_at(c, st.d) + out, -1.] })
+    Some(if c.dir > 0. { -out } else { gap_at(c, st.d) + out })
 }
 /// Whether the trains of both ways have their platform on the same side of the map, so that
 /// the island of the trains back lies before their road and not beyond it.
@@ -145,7 +144,7 @@ mod tests {
             assert_eq!(own.1 == 0., dir > 0.);
             assert_eq!(far.1 == 0., dir < 0.);
             assert!((own.0 - if dir > 0. { 7.5 } else { 5.8 }).abs() < 1e-9);
-            let [x, _] = idle_face(&c, s).unwrap();
+            let x = idle_face(&c, s).unwrap();
             assert!(rows.iter().any(|p| p.fence == 0. && (p.left == x || p.right == x)));
         }
     }
