@@ -25,7 +25,7 @@ class World:
         s.lines=json.load(open(T+'courses.json'))
         d=np.load(T+'ov.npz',allow_pickle=True); wkb=d['wkb']; keep=[]
         for k in range(0,len(wkb),50000): keep.append(near(*geo.get_coordinates(geo.centroid(geo.from_wkb(wkb[k:k+50000]))).T))
-        keep=np.concatenate(keep); s.og=geo.from_wkb(wkb[keep]); del wkb; s.ov={k:d[k][keep] for k in d.files if k!='wkb'}
+        keep=np.concatenate(keep); s.og=geo.from_wkb(wkb[keep]); del wkb; bad=~geo.is_valid(s.og); s.og[bad]=geo.make_valid(s.og[bad]); s.ov={k:d[k][keep] for k in d.files if k!='wkb'}
         s.oc=geo.get_coordinates(geo.centroid(s.og))
         zones=geo.box(*np.array(box).T); geo.prepare(zones); s.osm=[]
         rows=pickle.load(open(T+'osm.pkl','rb'))
@@ -130,6 +130,7 @@ def make(w,fi,fj):
         i=idx[k]
         if area[k]<(14 if isosm[i] else 20) or cls[i] in SKIP or w.ov['is_underground'][i]: continue
         for whole in geo.get_parts(w.og[i]):
+            if whole.geom_type!='Polygon' or whole.area<14: continue
             if near_old is not None and len(near_old.query(whole,'intersects')):
                 h=near_old.query(whole,'intersects')
                 if sum(whole.intersection(old[q]).area for q in h)>.12*whole.area: stat['hit']+=1; continue

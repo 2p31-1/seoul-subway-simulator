@@ -1,4 +1,5 @@
-"""gen/*.pkl → data/town/{i}_{j}.bin 과 index.bin. 층수는 파일 끝에 따로 둔다."""
+"""gen/*.pkl → data/town/{i}_{j}.bin 과 index.bin. 층수는 파일 끝에 따로 둔다.
+pack.py [-- i,j …]   칸을 적으면 그 칸만 새로 담고 색인의 나머지는 둔다"""
 import sys,pickle,struct,glob,os,gzip; from lib import *
 from shapely import clip_by_rect
 OUT=W+'native/assets/data/town/'; TILE=176; S=20
@@ -70,9 +71,14 @@ def save(name,b):
     with open(OUT+name,'wb') as f:
         with gzip.GzipFile(filename='',mode='wb',fileobj=f,compresslevel=9,mtime=0) as g: g.write(b)
 if __name__=='__main__':
-    os.makedirs(OUT,exist_ok=True); index=[]
-    for f in sorted(glob.glob(T+'gen/*.pkl')):
-        d=pickle.load(open(f,'rb')); b,m,t=pack(d)
-        if not any(m[4:]): continue
-        n='{}_{}.bin'.format(*d['at']); save(n,b); index.append(m); print(n,len(b),os.path.getsize(OUT+n),t)
-    save('index.bin',b''.join(index))
+    os.makedirs(OUT,exist_ok=True); index={}; want=sys.argv[1:]
+    if want and os.path.exists(OUT+'index.bin'):
+        b=gzip.open(OUT+'index.bin').read(); index={struct.unpack('<hh',b[i:i+4]):b[i:i+36] for i in range(0,len(b),36)}
+    for f in [T+'gen/{}_{}.pkl'.format(*a.split(',')) for a in want if a!='--'] or glob.glob(T+'gen/*.pkl'):
+        d=pickle.load(open(f,'rb')); b,m,t=pack(d); n='{}_{}.bin'.format(*d['at'])
+        if not any(m[4:]):
+            index.pop(tuple(d['at']),None)
+            if os.path.exists(OUT+n): os.remove(OUT+n)
+            continue
+        save(n,b); index[tuple(d['at'])]=m; print(n,len(b),os.path.getsize(OUT+n),t,flush=True)
+    save('index.bin',b''.join(index[k] for k in sorted(index)))
