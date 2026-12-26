@@ -220,7 +220,7 @@ float riderCloud( vec2 p ) {
 // 한 칸이 무늬의 몇 배인지에 따라 1에서 0으로 줄어든다.
 float riderSeen( vec2 p ) {
 \tvec2 w = fwidth( p );
-\treturn 1.0 - smoothstep( 0.25, 0.7, max( w.x, w.y ) );
+\treturn 1.0 - smoothstep( 0.15, 0.45, max( w.x, w.y ) );
 }
 // 높이(m)와 색의 밝기.
 vec2 riderCloth( vec2 p ) {
@@ -308,9 +308,9 @@ float riderGully( vec2 p ) {
 // 샅 0.86, 무릎 0.49, 발목 0.13 m. 두꺼운 천은 크고 무디게, 얇은 천은 잘게 접힌다.
 vec2 riderDrape( vec3 p, vec3 n, int part ) {
 \tfloat side = abs( p.x );
-\tfloat fine = vRiderFabric == 1 || vRiderFabric == 2 ? 0.75 : 1.15;
+\tfloat fine = vRiderFabric == 1 || vRiderFabric == 2 ? 0.95 : 1.15;
 \t// 누빈 옷은 솜이 받쳐 접히지 않는다. 솔기 사이의 부푼 모양은 모델에 있다.
-\tfloat soft = vRiderFabric == 1 ? 1.0 : vRiderFabric == 2 ? 0.7 : vRiderFabric == 4 ? 0.4 : 1.15;
+\tfloat soft = vRiderFabric == 1 ? 1.5 : vRiderFabric == 2 ? 1.6 : vRiderFabric == 4 ? 0.4 : 1.15;
 \tif ( part == 7 ) {
 \t\t// 짐이 든 가방: 아래로 처지며 가로로 접히고, 모서리에서 비스듬히 당긴다.
 \t\tfloat sag = riderCrease( vec2( p.x * 7.0 + p.z * 8.0, p.y * 19.0 ) + vRiderSelf );
@@ -324,7 +324,7 @@ vec2 riderDrape( vec3 p, vec3 n, int part ) {
 \t\tfloat behind = smoothstep( 0.45, - 0.35, n.z );
 \t\tfloat knee = exp( - pow2( ( p.y - 0.49 ) / 0.075 ) ) * mix( 0.45 * ( 1.0 - bent ), 1.0 + 0.8 * bent, behind );
 \t\tfloat lap = exp( - pow2( ( p.y - 0.85 + 0.015 * bent ) / ( 0.07 + 0.035 * bent ) ) ) * smoothstep( - 0.3, 0.5, n.z ) * ( 1.0 + 1.3 * bent );
-\t\tfloat pull = bent * smoothstep( 0.50, 0.60, p.y ) * smoothstep( 0.90, 0.76, p.y ) * ( 0.35 + 0.65 * abs( n.x ) );
+\t\tfloat pull = bent * smoothstep( 0.50, 0.60, p.y ) * smoothstep( 0.90, 0.76, p.y ) * ( 0.55 + 0.45 * abs( n.x ) );
 \t\tfloat c = riderCrease( fine * vec2( p.y * 6.5, p.z * 34.0 + side * 16.0 - p.y * 11.0 ) + vRiderSelf );
 \t\tfloat ankle = exp( - pow2( ( p.y - 0.16 ) / 0.075 ) );
 \t\tfloat a = riderCrease( fine * vec2( p.x * 9.0 + p.z * 7.0, p.y * 38.0 + 9.0 * p.z ) + vRiderSelf );
@@ -334,7 +334,7 @@ vec2 riderDrape( vec3 p, vec3 n, int part ) {
 \t\tfloat wind = riderGully( fine * vec2( p.y * 6.0 + p.z * 5.0, p.x * 17.0 + p.z * 14.0 - p.y * 17.0 ) + vRiderSelf.yx );
 \t\tfloat smoothed = 1.0 - 0.8 * bent * exp( - pow2( ( p.y - 0.50 ) / 0.09 ) ) * smoothstep( - 0.2, 0.5, n.z );
 \t\tfloat seam = riderSeam( p.z - 0.004, 0.0011 ) * step( 0.35, abs( n.x ) );
-\t\treturn vec2( soft * ( 0.0042 * a * ( knee + 0.9 * ankle ) + 0.0036 * b * lap + 0.0044 * c * pull + 0.0056 * wind * smoothed + 0.0026 * fall ) - 0.0007 * seam, seam );
+\t\treturn vec2( soft * ( 0.0042 * a * ( knee + 0.9 * ankle ) + 0.0042 * b * lap + 0.0062 * c * pull + 0.0056 * wind * smoothed + 0.0026 * fall ) - 0.0007 * seam, seam );
 \t}
 \t// 팔의 가운뎃줄은 어깨에서 손목까지 바깥으로 벌어진다.
 \tfloat sleeve = smoothstep( - 0.007, 0.007, side - 0.106 - 0.2124 * ( 1.355 - p.y ) );
