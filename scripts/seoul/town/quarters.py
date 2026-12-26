@@ -7,7 +7,7 @@ from floor import floor_plan,outline,cover
 from sat import colour
 from fore import yards
 from scipy import ndimage as nd
-PAD=64; REACH=700
+PAD=64; REACH=1000
 KIND=dict(villa=0,house=1,shop=2,hall=2,works=3,flats=4,farm=5,green=6,shed=7)
 def raster(gs,x0,z0,n,res,buf=0.):
     """다각형을 격자로. 격자의 가운데 점이 안에 들면 참."""
@@ -47,6 +47,7 @@ RAIL=('rail','subway','light_rail','monorail','narrow_gauge','construction')
 GREEN=dict(landuse=('forest','meadow','grass','cemetery','recreation_ground','village_green','flowerbed'),natural=('wood','scrub','grassland','heath','bare_rock','cliff'),leisure=('park','garden','golf_course','nature_reserve'))
 FARM=('farmland','orchard','allotments','plant_nursery','vineyard')
 HOLD=dict(landuse=('railway','military','quarry','construction','reservoir','basin'),amenity=('parking','bus_station','fuel'),leisure=('pitch','playground','stadium','sports_centre','track','swimming_pool'),railway=('platform','station','yard'),aeroway=('runway','taxiway','apron','aerodrome'),natural=('water','wetland','sand'),waterway=('riverbank','dock'))
+SCHOOL=('school','kindergarten','university','college','hospital')
 def on(tg,table): return any(tg.get(k) in v for k,v in table.items())
 def surface(tg): return tg.get('tunnel','no') in ('no','building_passage') and tg.get('location')!='underground' and not str(tg.get('layer','0')).startswith('-')
 def hashed(x,z,k=0): return random.Random((int(x)*73856093)^(int(z)*19349663)^k)
@@ -82,6 +83,7 @@ def make(w,fi,fj):
     works=grid([g for tg,g in areas if tg.get('landuse')in('industrial','port')]); trade=grid([g for tg,g in areas if tg.get('landuse')in('commercial','retail') or tg.get('amenity')=='marketplace'])
     gates=[geo.Point(p).buffer(9) for p in w.gates if box[0]<p[0]<box[2] and box[1]<p[1]<box[3]]
     fore=[g for g in yards(w.lines) if g.intersects(frame)]; gates+=fore; hold=hold+[g.buffer(45) for g in fore]      # 역 정면 모델이 까는 앞마당. 그 둘레에는 추정한 집을 놓지 않는다
+    study=[g for tg,g in areas if tg.get('amenity') in SCHOOL]; hold=hold+study      # 학교에는 추정한 집 대신 3-3의 교사를 놓는다
     R_old=grid(list(old)+list(oldt)); R_oldw=grid(list(old)+list(oldt),1.2); R_street=grid(street,1.6); R_rail=grid(rail); R_wet=grid(wet)
     R_green=grid(green); R_farm=grid(farm); R_hold=grid(hold); R_gate=grid(gates); R_alley=grid(osmroad)
     # 역 건물과 승강장은 앱이 따로 만든다. 단지와 큰 건물 둘레에는 추정한 집을 놓지 않는다
@@ -195,6 +197,16 @@ def make(w,fi,fj):
             for grow in (1,.93,.86,.78):
                 r_=[r[0],r[1],r[2]*grow,r[3]*grow,r[4]]; ring_=None if ring is None else np.asarray(ring)*grow; q=poly(r_,ring_); s=cells(q)
                 if s is not None and not (hard|taken)[s[0],s[1]][s[2]].any(): put(r_,ring_,3,rng_(q).choice((2,3,3,4)),'hall',q); stat['hall']=stat.get('hall',0)+1; break
+    # ---- 3-3. 학교와 병원: 위성 건물 지도의 덩어리를 통째로 한 건물로(층수는 추정)
+    yard=grid(study)&G&~nd.binary_dilation(hard|taken,iterations=2); yard=nd.binary_opening(yard,iterations=4)
+    for p in outline(yard,x0,z0,1,2.5,260):
+        parts=[]; split(p,3600,14,parts) if p.area>3600 else parts.append(p)
+        for p in parts:
+            r,ring=tidy(p) or (None,None)
+            if r is None or min(r[2:4])<8 or max(r[2:4])>150: continue
+            for grow in (1,.9,.8,.7):
+                r_=[r[0],r[1],r[2]*grow,r[3]*grow,r[4]]; ring_=None if ring is None else np.asarray(ring)*grow; q=poly(r_,ring_); s=cells(q)
+                if s is not None and s[2].any() and not (hard|taken)[s[0],s[1]][s[2]].any(): put(r_,ring_,3,4 if q.area>500 else 2,'hall',q); stat['school']=stat.get('school',0)+1; break
     # ---- 3-2. 집 사이에 남은 자리: 위성에서는 건물인데 윤곽이 없는 곳. 큰 것부터 작은 집을 넣는다
     room=G&~soft&~nd.binary_dilation(taken,iterations=1); deep=nd.distance_transform_edt(room); zz,xx=np.nonzero(deep[::2,::2]>=2.9); zz*=2; xx*=2
     order=np.argsort(-np.minimum(deep[zz,xx],7)+((xx*73856093^zz*19349663)&1023)/1023,kind='stable'); full=~room

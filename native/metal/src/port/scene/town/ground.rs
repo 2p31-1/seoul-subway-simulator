@@ -217,7 +217,7 @@ fn tone(cover: Cover, tone: u8) -> [f64; 3] {
     ];
     let (base, spread) = match cover {
         Cover::Floor => return YARDS[tone as usize],
-        Cover::Alley => ([0.124, 0.122, 0.118], 0.1),
+        Cover::Alley => ([0.1, 0.099, 0.097], 0.1),
         Cover::Parking => ([0.1, 0.099, 0.098], 0.12),
         Cover::Soil => ([0.208, 0.158, 0.106], 0.2),
         Cover::Lawn => ([0.084, 0.1, 0.043], 0.2),

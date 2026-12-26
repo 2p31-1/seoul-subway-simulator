@@ -6,6 +6,7 @@ from rasterio.transform import Affine
 from scipy import ndimage as nd
 from sat import colour,leaf
 FLOOR,ALLEY,PARK,SOIL,LAWN,PLOT,PITCH,PLAZA=range(8)
+FOREST=2      # seoul-cover.bin의 숲. 그 나무는 앱이 심는다
 TREE,LAMP,POT,BENCH,POST,KIOSK,TAXI,SHELTER=range(8)
 _cover={}
 def cover(x0,z0,n,res=2):
@@ -57,6 +58,46 @@ def trim(squares,L,homes,tree,ground,shut):
         for r in res: g=g.difference(r.buffer(.05))
         res+=[k for k in polys(g) if k.area>=200]
     return res
+def lanes(L,homes,open_,road):
+    """지도에 없는 골목(추정): 이웃한 두 집의 벽에서 같은 거리에 있는 선. 3.4 m보다 넓게 벌어지고 길에 이어진 것만 남긴다.
+    open_은 골목이 지나도 되는 자리, road는 이미 있는 길(둘 다 1 m 격자)."""
+    from scipy.spatial import Voronoi
+    x0,z0,n=L['x0'],L['z0'],L['n']
+    if len(homes)<8: return []
+    e=geo.segmentize(geo.get_exterior_ring(np.array(homes,object)),1.6); pts,own=geo.get_coordinates(e,return_index=True)
+    pts,k=np.unique(pts.round(2),axis=0,return_index=True); own=own[k]; v=Voronoi(pts)
+    a,b=v.ridge_points.T; r=np.array(v.ridge_vertices); ok=(own[a]!=own[b])&(r>=0).all(1); r=r[ok]; a=a[ok]
+    P,Q=v.vertices[r[:,0]],v.vertices[r[:,1]]; wide=np.minimum(np.hypot(*(P-pts[a]).T),np.hypot(*(Q-pts[a]).T)); M=(P+Q)/2
+    i,j=np.floor(M-[x0,z0]).astype(int).T; ok=(wide>1.7)&(wide<7.5)&(i>1)&(j>1)&(i<n-2)&(j<n-2); r,wide,i,j=r[ok],wide[ok],i[ok],j[ok]
+    ok=open_[j,i]&~road[j,i]; r,wide=r[ok],wide[ok]
+    if not len(r): return []
+    near=nd.distance_transform_edt(~road)<4.5; xy=v.vertices; ends=lambda q:near[min(n-1,max(0,int(q[1]-z0))),min(n-1,max(0,int(q[0]-x0)))]
+    lines=geo.get_parts(geo.line_merge(geo.multilinestrings(list(geo.linestrings(xy[r])))))
+    def tips(ls):
+        c=[tuple(np.round(geo.get_coordinates(geo.get_point(l,k))[0],3)) for l in ls for k in(0,-1)]; deg={}
+        for q in c: deg[q]=deg.get(q,0)+1
+        return c,deg
+    for least in (6,11,15,15):      # 짧은 막다른 가지를 떼고 다시 잇는다
+        c,deg=tips(lines); keep=[l for k,l in enumerate(lines) if l.length>=least or not any(deg[q]==1 and not ends(q) for q in c[2*k:2*k+2])]
+        if not keep: return []
+        lines=geo.get_parts(geo.line_merge(geo.multilinestrings(keep)))
+    # 이어진 무리마다: 길에 닿고 20 m가 넘어야 골목이다
+    c,_=tips(lines); up={q:q for q in c}
+    def root(q):
+        while up[q]!=q: up[q]=up[up[q]]; q=up[q]
+        return q
+    for k in range(len(lines)): up[root(c[2*k])]=root(c[2*k+1])
+    size={}; joined=set()
+    for k,l in enumerate(lines):
+        q=root(c[2*k]); size[q]=size.get(q,0)+l.length
+        if ends(c[2*k]) or ends(c[2*k+1]): joined.add(q)
+    tree=geo.STRtree(homes); out=[]
+    for k,l in enumerate(lines):
+        q=root(c[2*k])
+        if q not in joined or size[q]<20: continue
+        g=geo.simplify(l,1.1); h=geo.points(geo.get_coordinates(geo.segmentize(l,3))); w,d=tree.query_nearest(h,return_distance=True,all_matches=False)
+        out.append((g,float(np.clip(np.percentile(d,30)-.25,1.25,2.1)),{'highway':'residential','guess':'yes'}))
+    return out
 def ripple(x0,z0,n,res):
     """풀과 흙의 가장자리를 흩뜨리는 물결, -1~1. 지도의 자리로 정해 칸이 바뀌어도 이어진다."""
     q=(np.arange(n)+.5)*res; x,z=np.meshgrid(q+x0,q+z0); a=x+9*np.sin(z*.071)+3*np.sin(z*.31+1); b=z+8*np.sin(x*.083)+3*np.sin(x*.27+2)
@@ -137,13 +178,26 @@ def floor_plan(L):
     school=real([g for tg,g in areas if tg.get('amenity')=='school'],PITCH,900)
     real([g for tg,g in areas if tg.get('landuse') in('construction','brownfield')],SOIL)
     known=two(grid([g[1] for g in ground])) if ground else np.zeros_like(paved)
+    # ---- 지도에 없는 골목
+    full=lambda m:np.repeat(np.repeat(m,2,0),2,1)
+    made=lanes(L,shapes_,full(paved&~known&~square)&~stop,L['R_alley']|L['R_street'])
+    if made: L['alley']=L['alley']+made; L['R_alley']=L['R_alley']|grid([g.buffer(w) for g,w,_ in made]); L['info']['lanes']=[len(made),round(sum(g.length for g,_,_ in made))]
     # ---- 앱이 그리지 않는 좁은 길
     al=[g.buffer(w,cap_style='round',quad_segs=2) for g,w,_ in L['alley'] if g.intersects(frame)]
     if al:
-        g=geo.union_all(al).intersection(frame); i=[shapes_[q].buffer(.2) for q in build.query(g,'intersects')]
-        g=g.difference(geo.union_all(i+([cut.buffer(-.4)] if cut is not None else [])))
-        ok=outline(~nd.binary_dilation(two(ban),iterations=1),x0,z0,2,1.5,50); g=g.intersection(geo.union_all(ok))
-        ground.extend((ALLEY,geo.simplify(p,.25),1) for p in polys(g)); known|=two(grid(al))
+        # 앱의 176 m 칸마다 따로 셈한다. 어차피 그 칸으로 잘려 담기고, 한꺼번에 하면 느리다
+        no=[g.buffer(-.4) for g in L['street']+L.get('fore',[])]+[q.buffer(-.1) for q in L['wet']]; no=np.array([g for g in no if not g.is_empty],object); nt=geo.STRtree(no); at=geo.STRtree(al)
+        ok=np.array(outline(~nd.binary_dilation(two(ban),iterations=1),x0,z0,2,1.5,50),object); kt=geo.STRtree(ok); geo.prepare(ok); C=176
+        for i_ in range(int(x0//C),int((x0+n)//C)+1):
+            for j_ in range(int(z0//C),int((z0+n)//C)+1):
+                box=geo.box(i_*C,j_*C,i_*C+C,j_*C+C).intersection(frame); q=at.query(box,'intersects')
+                if box.is_empty or not len(q): continue
+                g=geo.union_all([geo.intersection(al[k],box) for k in q])
+                g=g.difference(geo.union_all([shapes_[k].buffer(.2) for k in build.query(g,'intersects')]+[no[k].intersection(box) for k in nt.query(g,'intersects')]))
+                k=ok[kt.query(g,'intersects')]
+                if not any(geo.contains(o,g) for o in k): g=g.intersection(geo.union_all(geo.intersection(k,box)))
+                ground.extend((ALLEY,geo.simplify(p,.25),1) for p in polys(g))
+        known|=two(grid(al))
     things=[]; squares=trim(outline(square&~known,x0,z0,2,1.6,220),L,shapes_,build,ground,outline(two(ban)|green|farm|lawn,x0,z0,2,1.,20)); bays=[]
     street_=nd.distance_transform_edt(~two(lane)) if squares else None
     for p in squares:
@@ -216,6 +270,23 @@ def floor_plan(L):
             cx,cz=(a.x+b.x)/2-math.sin(an)*o*side,(a.y+b.y)/2+math.cos(an)*o*side; ix,iz=int(cx-x0),int(cz-z0)
             if 4<ix<n-4 and 4<iz<n-4 and not (stop[iz-2:iz+3,ix-2:ix+3].any() or solid[iz-2:iz+3,ix-2:ix+3].any()): cars.append((cx,cz,an,s.randrange(256)))
             t+=s.uniform(8,38)
+    # ---- 공원의 산책로와 나무. 산책로는 지도의 것, 나무의 자리와 키는 추정이다
+    parks=[g for tg,g in areas if tg.get('leisure') in('park','garden') and 300<g.area<400000]
+    if parks:
+        paths=[g.buffer(1.5 if tg['highway']!='path' else 1.) for tg,g in ways if tg.get('highway') in('footway','path','cycleway','pedestrian') and not tg.get('area')]
+        pt=geo.STRtree(paths); track=[]
+        for g in parks:
+            k=pt.query(g,'intersects'); q=geo.make_valid(g).intersection(frame)
+            if not len(k) or q.is_empty: continue
+            q=geo.union_all([paths[i] for i in k]).intersection(q); q=q.difference(geo.union_all([shapes_[i].buffer(.2) for i in build.query(q,'intersects')]+([cut] if cut is not None else [])))
+            for p in polys(q):
+                s=L['cells'](p)
+                if s is not None and s[2].any() and not ban[s[0],s[1]][s[2]].any(): track.append(p); ground.append((ALLEY,geo.simplify(p,.25),1))
+        inside=grid(parks)&~solid&~stop&~L['R_alley']&~grid(track,1.2)&~L['R_hold']&~full(cover(x0,z0,n)==FOREST); W=8
+        for a in range(0,n-W,W):
+            for b in range(0,n-W,W):
+                r=RND(a//W+L['fi']*9973,b//W+L['fj']*7919,71); u,v=b+r.randrange(W),a+r.randrange(W)
+                if inside[v,u] and r.random()<(.8 if green_[v//2,u//2]>.12 else .3): trees.append((x0+u+.5,z0+v+.5,r.uniform(5,10.5)))
     # ---- 담: 단독주택의 마당, 공장의 둘레
     blocked=stop|L['R_alley']; shut=blocked|solid; firm=stop|solid
     def fence(p,kind,gap):
@@ -257,15 +328,15 @@ def floor_plan(L):
         if not g.intersects(frame) or g.length<14: continue
         s=RND(*geo.get_coordinates(g)[0],31); side=s.choice((-1,1)); t=s.uniform(2,7); last=None
         while t<g.length-1:
-            a,b=g.interpolate(max(0,t-1)),g.interpolate(min(g.length,t+1)); an=math.atan2(b.y-a.y,b.x-a.x); o=wd+.3; found=None
+            a,b=g.interpolate(max(0,t-1)),g.interpolate(min(g.length,t+1)); an=math.atan2(b.y-a.y,b.x-a.x); guess='guess' in tg; o=wd-.1 if guess else wd+.3; found=None
             for sd in (side,-side):
                 cx,cz=(a.x+b.x)/2-math.sin(an)*o*sd,(a.y+b.y)/2+math.cos(an)*o*sd; ix,iz=int(cx-x0),int(cz-z0)
-                if not(2<ix<n-3 and 2<iz<n-3) or firm[iz-1:iz+2,ix-1:ix+2].any() or L['R_alley'][iz,ix] and wd>1.9 and L['R_alley'][iz-1:iz+2,ix-1:ix+2].all(): continue
+                if not(2<ix<n-3 and 2<iz<n-3) or (firm[iz,ix] if guess else firm[iz-1:iz+2,ix-1:ix+2].any()) or not guess and L['R_alley'][iz,ix] and wd>1.9 and L['R_alley'][iz-1:iz+2,ix-1:ix+2].all(): continue
                 if any(abs(q[0]-cx)<13 and abs(q[1]-cz)<13 for q in here.get((int(cx//13),int(cz//13)),())) or not free(cx,cz): continue
                 found=(cx,cz,an); break
             if found:
                 poles.append(found); [here.setdefault((int(cx//13)+a_,int(cz//13)+b_),[]).append(found) for a_ in(-1,0,1) for b_ in(-1,0,1)]
-                if last and math.hypot(cx-last[0],cz-last[1])<48: spans.append((last[0],last[1],cx,cz))
+                if last and math.hypot(cx-last[0],cz-last[1])<48 and not len(build.query(geo.LineString([last[:2],(cx,cz)]),'intersects')): spans.append((last[0],last[1],cx,cz))
                 last=found; t+=s.uniform(26,34)
             else: t+=4
     # ---- 집 옆에 세운 차

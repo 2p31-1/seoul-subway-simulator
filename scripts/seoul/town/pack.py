@@ -11,7 +11,7 @@ def tight(g):
 MIX=(0,0,0,0,1,1,1,2,2,3,3,4,4,5,6,7) # 마당 색의 비율. 색은 town/ground.rs
 def shade(cls,p):
     c=p.centroid; r=(int(c.x*7)*73856093^int(c.y*7)*19349663)&0xffffffff; r=(r*2654435761>>13)&0xffff
-    return MIX[r%16] if cls==0 else r%8
+    return MIX[r%16] if cls==0 else 3 if cls==1 else r%8      # 골목은 칸마다 잘려 있어 색을 하나로 둔다
 def clip(p,x,z):
     """한 칸에 든 부분. 모서리에 살짝 걸친 다각형은 빠른 자르기가 못 해서 느린 것으로 자른다."""
     try: return clip_by_rect(p,x,z,x+TILE,z+TILE)
