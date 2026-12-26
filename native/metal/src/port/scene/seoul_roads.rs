@@ -94,25 +94,34 @@ fn arrow(points: &[[f64; 2]]) -> Arc<Geometry> {
     let shape = Shape::from_points(&outline(points, 1.));
     Arc::new(ShapeGeometry(&shape, 12).rotate_x(-PI / 2.).rotate_y(PI).bound())
 }
+// 도로교통법 시행규칙 별표 6의 537과 538: 길이 5 m. 휘는 부분은 그림을 보고 어림했다.
 static STRAIGHT: LazyLock<Arc<Geometry>> =
-    LazyLock::new(|| arrow(&[[-0.102, -1.75], [0.102, -1.75], [0.102, 0.34], [0.53, 0.09], [0., 1.75], [-0.53, 0.09], [-0.102, 0.34]]));
+    LazyLock::new(|| arrow(&[[-0.075, -2.5], [0.075, -2.5], [0.075, 0.3], [0.3, 0.3], [0., 2.5], [-0.3, 0.3], [-0.075, 0.3]]));
 static TURN: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
     arrow(&[
-        [-0.101, -0.9],
-        [0.101, -0.9],
-        [0.101, -0.48],
-        [0.72, 0.19],
-        [0.72, -0.19],
-        [1.19, 0.87],
-        [0.21, 0.61],
-        [0.49, 0.38],
-        [-0.101, -0.38],
+        [-0.075, -2.5],
+        [0.075, -2.5],
+        [0.075, 0.3],
+        [0.15, 0.72],
+        [0.32, 1.],
+        [0.55, 1.1],
+        [0.55, 0.3],
+        [1.15, 1.4],
+        [0.55, 2.5],
+        [0.55, 1.7],
+        [0.2, 1.55],
+        [0., 1.2],
+        [-0.075, 0.7],
     ])
 });
+/// 직진 화살표의 축에서 갈라지는 회전.
+static BRANCH: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
+    arrow(&[[0., -1.6], [0.075, -1.2], [0.25, -0.95], [0.5, -0.9], [0.5, -1.5], [1.1, -0.6], [0.5, 0.3], [0.5, -0.3], [0.2, -0.4], [0., -0.8]])
+});
 static DIAMOND: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
-    let path = [[0., -1.97], [-0.72, 0.], [0., 1.97], [0.72, 0.]];
+    let path = [[0., -2.5], [-0.72, 0.], [0., 2.5], [0.72, 0.]];
     let mut shape = Shape::from_points(&outline(&path, 1.));
-    shape.holes.push(Shape::from_points(&outline(&path, 0.78)));
+    shape.holes.push(Shape::from_points(&outline(&path, 0.68)));
     Arc::new(ShapeGeometry(&shape, 12).rotate_x(-PI / 2.).bound())
 });
 
@@ -664,7 +673,7 @@ impl Builder<'_> {
                         }
                     }
                 } else {
-                    paint(q, 0.029, 0.146, YELLOW);
+                    paint(q, 0.029, 0.15, YELLOW);
                 }
             } else if bus_lane != 0. && i == if bus_lane == 2. { n - 1. } else { 1. } {
                 for s in [-1., 1.] {
@@ -677,7 +686,7 @@ impl Builder<'_> {
                     if i < forward { ahead.iter().map(|t| [t - 10.8, *t]).collect() } else { oncoming.iter().map(|t| [*t, t + 10.8]).collect() };
                 for [lo, hi] in runs(q) {
                     for s in &solid {
-                        paint_in(q, 0.028, 0.136, WHITE, js::max(lo, s[0]), js::min(hi, s[1]));
+                        paint_in(q, 0.028, 0.15, WHITE, js::max(lo, s[0]), js::min(hi, s[1]));
                     }
                     for [lo, hi] in rest(lo, hi, &mut solid) {
                         for t in js::upto(-((chain * 0.1) % period), hi, period) {
@@ -742,7 +751,7 @@ impl Builder<'_> {
             cuts.extend(walks.iter().map(|t| nose(*t)));
             cuts.extend(tracks(line));
             for [lo, hi] in rest(0., length, &mut cuts).into_iter().filter(lasting) {
-                paint_in(line, 0.027, 0.133, if bridge || freeway { WHITE } else { YELLOW }, lo, hi);
+                paint_in(line, 0.027, 0.15, if bridge || freeway { WHITE } else { YELLOW }, lo, hi);
             }
             if divided && sign < 0. && !bridge && !freeway {
                 let mut cuts = gone(width * 0.5 - 0.1, width * 0.5 + 0.1);
@@ -1096,9 +1105,23 @@ impl Builder<'_> {
         // Guro Health Center crossing: white diamonds, arrows, conspicuous
         // transverse stop lines, and yellow tactile paving behind the kerb.
         // https://go.seoul.co.kr/news/newsView.php?id=20251128500175
+        // 별표 6의 532: 오른쪽으로 걷도록 둘로 나눠 반 칸 엇갈린다. 띠 48 cm, 사이 72 cm, 들어서는 쪽에 화살표 둘.
         for t in &walks {
-            for q in js::upto(-width * 0.5 + 0.67, width * 0.5 - 0.4, 0.9) {
-                paint_in(q, 0.063, 0.478, WHITE, t - ZEBRA, t + ZEBRA);
+            for side in [1., -1.] {
+                // +q로 건너는 사람의 오른쪽은 길의 뒤쪽(-t)이다.
+                let (lo, hi) = if side > 0. { (t - ZEBRA, t - 0.05) } else { (t + 0.05, t + ZEBRA) };
+                let first = -width * 0.5 + 1.7;
+                let (near, far) = if side > 0. { (first, width * 0.5 - 0.4) } else { (first - 0.6, width * 0.5 - 1.65) };
+                for q in js::upto(near, far, 1.2) {
+                    paint_in(q, 0.063, 0.48, WHITE, lo, hi);
+                }
+                let turn = *Quaternion::default().set_from_axis_angle(v3(0., 1., 0.), -side * PI / 2.);
+                for s in [0.27, 0.73] {
+                    let p = at(lo + (hi - lo) * s, side * (-width * 0.5 + 0.93), 0.063);
+                    if !on_rails(p, 1., 1.3) {
+                        mark(&STRAIGHT, p, *rot.clone().multiply(turn), v3(0.6, 1., 0.19), WHITE);
+                    }
+                }
             }
         }
         let half = LINE_WIDTH / 2.;
@@ -1119,14 +1142,15 @@ impl Builder<'_> {
             };
             let routes = js::to_uint32(turns).wrapping_shr(i * 3) & 7;
             if limit - from > 9. {
+                let bend = if routes & 2 != 0 { &BRANCH } else { &TURN };
                 if routes == 0 || routes & 2 != 0 {
                     symbol(&STRAIGHT, limit - 5.2, 1.);
                 }
                 if routes & 1 != 0 {
-                    symbol(&TURN, limit - 5.45, -1.);
+                    symbol(bend, limit - 5.2, -1.);
                 }
                 if routes & 4 != 0 {
-                    symbol(&TURN, limit - 5.45, 1.);
+                    symbol(bend, limit - 5.2, 1.);
                 }
             }
             if pedestrian && limit - from > 18. {

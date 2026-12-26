@@ -120,12 +120,12 @@ pub fn draw_label(c: &Pen, key: &str) {
             c.clear_rect(0., 0., 256., 64.);
             c.set_fill_style(css("#f1f0e5"));
             if kind == "limit" {
-                text(name, 128., 49., 48., 165.);
-                c.set_stroke_style(css("#f1f0e5"));
-                c.set_line_width(2.7);
-                c.begin_path();
-                c.ellipse(128., 32., 111., 28., 0., 0., PI * 2.);
-                c.stroke();
+                // 별표 6의 517: 테두리 없는 숫자. 원은 보호구역과 주거지역에 쓴다.
+                c.save();
+                c.translate(128., 0.);
+                c.scale(3., 1.);
+                text(name, 0., 55., 64., 80.);
+                c.restore();
             } else {
                 text("버스전용", 128., 51., 49., 225.);
             }
