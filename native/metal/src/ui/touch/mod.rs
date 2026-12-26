@@ -13,6 +13,7 @@ pub(crate) mod guide;
 mod icons;
 pub mod lever;
 pub(crate) mod orders;
+pub mod pad;
 pub(crate) mod reading;
 #[cfg(all(test, target_os = "macos"))]
 mod tests;
@@ -215,9 +216,10 @@ impl TouchHud {
     pub fn screen(&self) -> Screen {
         self.screen
     }
-    /// The size and the place of the lever.
-    pub fn fit(&mut self, fit: Fit) {
-        self.screen.lever = fit;
+    /// The size and the place of the lever, and the size of the buttons to
+    /// walk and fly.
+    pub fn fit(&mut self, lever: Fit, pad: f32) {
+        (self.screen.lever, self.screen.pad) = (lever, pad);
     }
     /// Show names and secondary readings for a moment after a tap.
     fn wake(&mut self, now: f64, ms: f64) {

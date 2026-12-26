@@ -139,7 +139,8 @@ impl Act {
             Self::Slide(Bar::Captions) => "자막 높이",
             Self::Slide(Bar::Lever) => "마스콘 크기",
             Self::Slide(Bar::LeverPlace) => "마스콘 위치",
-            Self::PlainLever => "마스콘 기본값",
+            Self::Slide(Bar::Pad) => "이동 단추 크기",
+            Self::PlainSizes => "조작 크기 기본값",
             Self::Choose(c) => match c {
                 Choice::Region => "수도권 전철 노선",
                 Choice::Car => "1호선 차량",
@@ -268,6 +269,7 @@ impl Interface {
                 Content::Field(Field::Text { value, .. }) => ("field", value.clone()),
                 Content::Field(Field::Range { .. }) if act == Act::Slide(Bar::Fall) => ("range", (self.falling)(&self.prefs.weather, self.prefs.fall)),
                 Content::Field(Field::Range { .. }) if act == Act::Slide(Bar::Lever) => ("range", format!("{}%", self.prefs.lever_size)),
+                Content::Field(Field::Range { .. }) if act == Act::Slide(Bar::Pad) => ("range", format!("{}%", self.prefs.pad_size)),
                 Content::Field(Field::Range { value, .. }) => ("range", format!("{}%", (value * 100.).round())),
                 _ if matches!(act, Act::Toggle(_)) => ("toggle", String::new()),
                 _ => ("button", String::new()),

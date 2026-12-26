@@ -3,6 +3,7 @@
 use super::{
     draw::{Area, Draw, Edge, Label, Type, label, rgb, rgba, up, wrapped},
     lever::{Fit, Lever},
+    pad::Space,
     reading::{Control, Reading},
     trip::{Journey, Mode, Phase, Scene, Talk, Trip, View},
 };
@@ -22,24 +23,26 @@ pub struct Screen {
     /// The system asks for more contrast: dark plates behind the readings.
     pub contrast: bool,
     pub lever: Fit,
+    /// Size of the buttons to walk and fly, 1 for the usual one.
+    pub pad: f32,
 }
 impl Screen {
     pub fn new(width: f32, height: f32, scale: f32, insets: [f32; 4]) -> Self {
-        Self { width, height, scale, insets, whole_points: false, contrast: false, lever: Fit::default() }
+        Self { width, height, scale, insets, whole_points: false, contrast: false, lever: Fit::default(), pad: 1. }
     }
     /// Windows in which the interpreted web interface shows this layout. The
     /// native one has it wherever fingers are the pointers.
     pub fn small(width: f32, height: f32) -> bool {
         width < 900. || height <= 570.
     }
-    fn landscape(&self) -> bool {
+    pub(super) fn landscape(&self) -> bool {
         self.width > self.height
     }
     pub(super) fn tablet(&self) -> bool {
         self.width >= 700. && self.height >= 700.
     }
     /// A phone on its side.
-    fn short(&self) -> bool {
+    pub(super) fn short(&self) -> bool {
         self.landscape() && self.height <= 500.
     }
     /// What nothing comes closer to: the left and the right edge.
@@ -313,6 +316,8 @@ struct Build<'a> {
     free: f32,
     /// Width of the pad to walk and fly, 0 without one.
     pad: f32,
+    /// Width of the buttons to jump and climb beside it.
+    jump: f32,
     /// Passengers have none, but the same room for the rest.
     lever: Lever,
 }
@@ -335,6 +340,7 @@ pub fn build(screen: &Screen, journey: &Journey, trip: &Trip, scene: &Scene, rea
         right,
         free: top.max(6.) + 52.,
         pad: 0.,
+        jump: 0.,
         lever: Lever::new(&Screen { lever: own, ..*screen }, scene.lefty),
     };
     if scene.hidden {
@@ -742,7 +748,7 @@ impl Build<'_> {
             return;
         }
         // Clear of the button to jump.
-        let clear = if self.scene.view.person() { 70. } else { 20. };
+        let clear = self.jump + if self.jump > 0. { 18. } else { 20. };
         let beside = 170_f32.max(self.pad + 12.);
         let (a, b, bottom) = if s.landscape() && lefty {
             (x0 + clear, x1 - beside, base)
@@ -862,9 +868,11 @@ impl Build<'_> {
             Some((Part::Fly(m), icon, name))
         };
         let reset = Some((Part::ResetCamera, "RotateCcw", "초기화"));
+        // Three rows, or two where the height is scarce or the buttons get
+        // larger that way.
         // On foot the directions lie under the left thumb, and jumping beside
         // the controller.
-        let cells = match (person, low) {
+        let cells = |low: bool| match (person, low) {
             // A passenger needs four buttons, which hide less in two rows.
             _ if riding => vec![None, move_(Forward), None, move_(Left), move_(Back), move_(Right)],
             (false, false) => vec![move_(Up), move_(Forward), move_(Down), move_(Left), reset, move_(Right), None, move_(Back)],
@@ -872,8 +880,14 @@ impl Build<'_> {
             (true, false) => vec![move_(Run), move_(Forward), None, move_(Left), move_(Crouch), move_(Right), None, move_(Back), reset],
             (true, true) => vec![move_(Run), move_(Forward), move_(Crouch), reset, move_(Left), move_(Back), move_(Right)],
         };
-        let columns = if low && !riding { 4 } else { 3 };
-        let rows = if low || riding { 2 } else { 3 };
+        let (tall, wide) = ([3, if riding { 2 } else { 3 }], [4, 2]);
+        let forms: &[[usize; 2]] = if riding { &[tall] } else if low { &[wide] } else { &[tall, wide] };
+        let jumps = match view {
+            _ if riding => vec![],
+            View::Drone => vec![],
+            View::Glide => vec![move_(Down), move_(Up)],
+            _ => vec![move_(Up)],
+        };
         let mut stats = Vec::new();
         if glide {
             let g = self.scene.glide;
@@ -886,11 +900,15 @@ impl Build<'_> {
         }
         let line = stats.iter().map(|s| s.0.height).fold(0., f32::max);
         let words = stats.iter().map(|s| s.0.width).sum::<f32>() + 8.;
-        let width = if glide { words.max(columns as f32 * 44.) } else { columns as f32 * 44. };
-        let x = if self.scene.lefty { x1 - width } else { x0 };
-        let pad = bottom - rows as f32 * 44.;
-        let top = if glide { pad - line - 4. } else { pad };
-        self.pad = columns as f32 * 44.;
+        let taken: Vec<Area> = self.out.spots.iter().map(|s| s.area).chain(self.out.draws.iter().filter_map(Draw::line)).collect();
+        let mut space = Space::new(self.screen, [x0, x1], bottom, self.free, self.scene.branches.len(), self.scene.lefty);
+        if glide {
+            space.head = [line + 4., words];
+        }
+        let (form, place) = space.fit(self.screen.pad, forms, jumps.len(), &taken);
+        let ([columns, _], cell) = (forms[form], place.cell);
+        let (x, top, pad) = (place.area.x, place.area.y, place.area.y + space.head[0]);
+        (self.pad, self.jump) = (place.area.w, place.alone.first().map_or(0., |a| a.w));
         if covered {
             return top;
         }
@@ -900,20 +918,13 @@ impl Build<'_> {
             self.text(l, at, y, color, true);
             at += w + 8.;
         }
-        for (i, cell) in cells.into_iter().enumerate() {
-            let Some((part, icon, name)) = cell else { continue };
-            let at = Area::new(x + (i % columns) as f32 * 44., pad + (i / columns) as f32 * 44., 44., 44.);
+        for (i, button) in cells(columns == 4).into_iter().enumerate() {
+            let Some((part, icon, name)) = button else { continue };
+            let at = Area::new(x + (i % columns) as f32 * cell, pad + (i / columns) as f32 * cell, cell, cell);
             self.fly(part, icon, name, at, false);
         }
-        let jumps = match view {
-            _ if riding => vec![],
-            View::Drone => vec![],
-            View::Glide => vec![move_(Down), move_(Up)],
-            _ => vec![move_(Up)],
-        };
-        let (x, base) = (if self.scene.lefty { x0 } else { x1 - 52. }, self.screen.height - self.low);
-        for (i, (part, icon, name)) in jumps.into_iter().flatten().enumerate() {
-            self.fly(part, icon, name, Area::new(x, base - 52. - i as f32 * 60., 52., 52.), true);
+        for ((part, icon, name), at) in jumps.into_iter().flatten().zip(place.alone) {
+            self.fly(part, icon, name, at, true);
         }
         top
     }
@@ -926,8 +937,8 @@ impl Build<'_> {
         }
         if round {
             let border = self.screen.border(1.5);
-            self.draw(Draw::Fill(at, 26., rgba(0x0d141e52)));
-            self.draw(Draw::Ring(at, 26., border, rgba(0xffffffa6)));
+            self.draw(Draw::Fill(at, at.w / 2., rgba(0x0d141e52)));
+            self.draw(Draw::Ring(at, at.w / 2., border, rgba(0xffffffa6)));
         }
         let on = (part == Part::Fly(Fly::Run)).then_some(self.pose.running);
         let lit = on == Some(true);
@@ -935,7 +946,8 @@ impl Build<'_> {
             self.draw(Draw::Fill(at.grow(-3., -3.), 12., AMBER));
         }
         let color = if lit { ON_AMBER } else if pressed { rgb(0xffce7a) } else { WHITE };
-        self.icon(icon, at.middle(25., 25.), color, if lit { Edge::None } else { Edge::Icon });
+        let size = (at.w * if round { 0.48 } else { 0.57 }).round();
+        self.icon(icon, at.middle(size, size), color, if lit { Edge::None } else { Edge::Icon });
         if part == Part::ResetCamera {
             self.draw(Draw::Pop);
         }

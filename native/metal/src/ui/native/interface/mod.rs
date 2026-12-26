@@ -273,6 +273,8 @@ pub struct Interface {
     sample: f64,
     /// The same for the lever while its size changes.
     lever_sample: f64,
+    /// And for the buttons to walk and fly.
+    pad_sample: f64,
     /// The list for the control room is open in a large window, with the
     /// reports or without.
     talk: Option<bool>,
@@ -392,6 +394,7 @@ impl Interface {
             toast: None,
             sample: 0.,
             lever_sample: 0.,
+            pad_sample: 0.,
             talk: None,
             clicks: (f64::NEG_INFINITY, 0, 0.),
             shift: false,
@@ -842,7 +845,7 @@ impl Interface {
         if let Some(small) = &mut self.small {
             match view.filter(|v| self.screen == Screen::Trip && v.trip.fault.is_none()) {
                 Some(v) => {
-                    small.hud.fit(self.prefs.lever());
+                    small.hud.fit(self.prefs.lever(), self.prefs.pad_size / 100.);
                     if self.layered || self.open.is_some() {
                         small.hud.halt();
                     }
@@ -937,11 +940,12 @@ impl Interface {
         Some((&mut s.hud, s.trip.as_ref()?))
     }
 
-    /// Where the lever for a finger is, or would be in a trip.
-    fn lever(&self) -> Option<touch::Lever> {
+    /// Where the lever and the buttons to walk are, or would be in a trip.
+    fn thumbs(&self) -> Option<(touch::Lever, touch::pad::Sample)> {
         let Window { width, height, scale } = self.window;
-        let screen = touch::Screen { lever: self.prefs.lever(), ..touch::Screen::new(width, height, scale, self.space.insets) };
-        self.space.touch.then(|| touch::Lever::new(&screen, self.prefs.lefty))
+        let (lever, pad, lefty) = (self.prefs.lever(), self.prefs.pad_size / 100., self.prefs.lefty);
+        let screen = touch::Screen { lever, pad, ..touch::Screen::new(width, height, scale, self.space.insets) };
+        self.space.touch.then(|| (touch::Lever::new(&screen, lefty), touch::pad::Sample::new(&screen, lefty)))
     }
 
     /// Returns whether the map needs another picture.
@@ -983,7 +987,7 @@ impl Interface {
             tree.nodes.last().map_or(0., |n| n.area()[1] + n.area()[3])
         });
 
-        let lever = self.lever();
+        let (lever, pad) = self.thumbs().unzip();
         let mut ui = Ui::new(BLOCK.width(width).height(height), &mut self.hands, scale);
         if self.space.touch {
             ui.tree.grid = 1.;
@@ -1070,6 +1074,11 @@ impl Interface {
                             let words = if l.cut { format!("{size}% · 화면에 맞춤") } else { format!("{size}%") };
                             ([self.prefs.bar(Bar::Lever), self.prefs.bar(Bar::LeverPlace)], words)
                         }),
+                        pad: pad.as_ref().map(|p| {
+                            let size = self.prefs.pad_size;
+                            let words = if p.cut { format!("{size}% · 화면에 맞춤") } else { format!("{size}%") };
+                            (self.prefs.bar(Bar::Pad), words)
+                        }),
                     };
                     Sheet::Settings(&settings)
                 }
@@ -1141,6 +1150,9 @@ impl Interface {
         }
         if let Some(l) = lever.filter(|_| self.now < self.lever_sample && self.open.is_some()) {
             sheet::lever(&mut ui, &l);
+        }
+        if let Some(p) = pad.filter(|_| self.now < self.pad_sample && self.open.is_some()) {
+            sheet::pad(&mut ui, &p);
         }
         let mut tree = ui.tree;
         self.hands.tint(&mut tree);
@@ -1782,7 +1794,9 @@ impl Interface {
             self.requests.push(Request::Prefs);
             match bar {
                 Bar::Captions => self.sample = self.now + 2500.,
-                Bar::Lever | Bar::LeverPlace => self.lever_sample = self.now + 2500.,
+                // Together they would hide the bars.
+                Bar::Lever | Bar::LeverPlace => (self.lever_sample, self.pad_sample) = (self.now + 2500., 0.),
+                Bar::Pad => (self.pad_sample, self.lever_sample) = (self.now + 2500., 0.),
                 _ => (),
             }
         }
@@ -2365,11 +2379,11 @@ impl Interface {
                 self.requests.push(Request::Names(Ask::Close));
                 self.settings();
             }
-            Act::PlainLever => {
-                if self.prefs.plain_lever() {
+            Act::PlainSizes => {
+                if self.prefs.plain_sizes() {
                     self.requests.push(Request::Prefs);
                 }
-                self.lever_sample = self.now + 2500.;
+                (self.lever_sample, self.pad_sample) = (self.now + 2500., self.now + 2500.);
             }
             Act::CloseSheet | Act::Done => self.shut(),
             Act::Names => self.show_names(),

@@ -827,3 +827,56 @@ fn a_person_runs_with_the_button_or_with_forward_twice() {
         assert_eq!(run(&hud), None);
     }
 }
+
+/// The buttons to walk grow with the setting as far as nothing else is in
+/// their way.
+#[test]
+fn the_buttons_to_walk_grow_into_free_room() {
+    let (j, mut t, mut scene) = example();
+    t.phase = Phase::Driving;
+    let mut wrong = Vec::new();
+    for (w, h, insets) in [
+        (320., 568., [20., 0., 0., 0.]),
+        (568., 320., [0.; 4]),
+        (375., 667., [20., 0., 0., 0.]),
+        (393., 852., [59., 0., 34., 0.]),
+        (852., 393., [0., 59., 21., 59.]),
+        (932., 430., [0., 59., 21., 59.]),
+        (744., 1133., [24., 0., 20., 0.]),
+        (1366., 1024., [24., 0., 20., 0.]),
+    ] {
+        for (lefty, branches) in [(false, 0), (true, 0), (false, 2)] {
+            for (view, awake) in [View::Passenger, View::Drone, View::Free, View::Glide].into_iter().flat_map(|v| [(v, false), (v, true)]) {
+                (scene.lefty, scene.view) = (lefty, view);
+                scene.branches = ["구로 분기 · 신창행", "구로 분기 · 서동탄행"][..branches].iter().map(ToString::to_string).collect();
+                let mut last = 0.;
+                for size in [0.8, 1., 1.3, 1.6, 2.] {
+                    let mut hud = TouchHud::new(Screen { pad: size, ..Screen::new(w, h, 2., insets) }, 0.);
+                    hud.update(&j, &t, &scene, if awake { 0. } else { 9000. });
+                    let name = format!("{w}x{h} {view:?} 왼손 {lefty} 분기 {branches} {awake} {size}");
+                    let cell = hud.spots().iter().find(|s| s.part == Part::Fly(Fly::Forward)).unwrap().area.w;
+                    let wanted = (52. * size).round();
+                    if cell < last || cell > wanted || cell < wanted.min(44.) {
+                        wrong.push(format!("{name}: {cell}"));
+                    }
+                    last = cell;
+                    let own = |p: Part| matches!(p, Part::Fly(_) | Part::ResetCamera);
+                    let spots: Vec<_> = hud.spots().iter().filter(|s| s.part != Part::Panel).collect();
+                    for a in spots.iter().filter(|s| own(s.part)) {
+                        if a.area.x < 0. || a.area.right() > w || a.area.y < 0. || a.area.bottom() > h {
+                            wrong.push(format!("{name}: 화면 밖 {:?} {:?}", a.part, a.area));
+                        }
+                        for b in spots.iter().filter(|b| b.part != a.part && b.area.grow(-0.5, -0.5).meets(a.area)) {
+                            wrong.push(format!("{name}: {:?} {:?}와 {:?} {:?}", a.part, a.area, b.part, b.area));
+                        }
+                        for (words, b) in hud.texts().into_iter().filter(|(_, b)| b.grow(-1., -1.).meets(a.area)) {
+                            wrong.push(format!("{name}: {:?} {:?}와 글 {words} {b:?}", a.part, a.area));
+                        }
+                    }
+                }
+                println!("{w}x{h} {view:?} 왼손 {lefty} 분기 {branches}: {last}");
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} 곳\n{}", wrong.len(), wrong.join("\n"));
+}
