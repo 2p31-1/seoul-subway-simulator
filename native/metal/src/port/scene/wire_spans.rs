@@ -74,11 +74,47 @@ fn find_tight(c: &Course) -> Tight {
 pub(super) fn halved(c: &Course, i: f64) -> bool {
     i >= 0. && c.memo.peek(|| find_tight(c)).0.get(i as usize).copied().unwrap_or(false)
 }
+/// 굴 어귀의 벽과 겹쳐, 어귀 밖으로 옮겨 세우는 격자의 전주들.
+struct Moved(Vec<(f64, f64)>);
+/// 어귀에서 이보다 가까운 전주를 이만큼 떨어진 밖에 세운다. 추정.
+const MOUTH: [f64; 2] = [2.5, 3.];
+fn find_moved(c: &Course) -> Moved {
+    let s = span(c);
+    if s < 45. {
+        // 30 m 격자의 전주는 그대로 둔다. 어귀의 장비가 그 자리에 맞춰 놓였다.
+        return Moved(vec![]);
+    }
+    let zones = &c.track.zones;
+    let mouths = (1..zones.len()).filter(|&i| zones[i][1] != zones[i - 1][1]);
+    let moved = mouths.filter_map(|i| {
+        let at = zones[i][0];
+        let n = js::round((at - ORIGIN) / s);
+        let out = if js::truthy(zones[i][1]) { -1. } else { 1. };
+        (js::abs(n * s + ORIGIN - at) < MOUTH[0]).then_some((n, at + out * MOUTH[1]))
+    });
+    Moved(moved.collect())
+}
+/// 격자의 `i`번째 전주가 서는 거리.
+pub(super) fn post(c: &Course, i: f64) -> f64 {
+    let moved = &c.memo.peek(|| find_moved(c)).0;
+    moved.iter().find(|m| m.0 == i).map_or(i * span(c) + ORIGIN, |m| m.1)
+}
+/// 그 전주를 어귀 밖으로 옮겼는지.
+pub(super) fn moved(c: &Course, i: f64) -> bool {
+    c.memo.peek(|| find_moved(c)).0.iter().any(|m| m.0 == i)
+}
+/// `d`에 선 격자의 전주의 번호.
+fn index_at(c: &Course, d: f64) -> Option<f64> {
+    let i = js::round((d - ORIGIN) / span(c));
+    (js::abs(post(c, i) - d) < 0.01 * span(c)).then_some(i)
+}
 /// 이 거리의 앞뒤 받침.
 pub(super) fn between(c: &Course, d: f64) -> [f64; 2] {
     let s = span(c);
     let i = js::floor((d - ORIGIN) / s);
-    let (a, z, middle) = (i * s + ORIGIN, (i + 1.) * s + ORIGIN, (i + 0.5) * s + ORIGIN);
+    // 옮겨 세운 전주는 제 격자의 자리와 몇 미터 다르다.
+    let i = if d < post(c, i) { i - 1. } else if d >= post(c, i + 1.) { i + 1. } else { i };
+    let (a, z, middle) = (post(c, i), post(c, i + 1.), (i + 0.5) * s + ORIGIN);
     match (halved(c, i), d < middle) {
         (false, _) => [a, z],
         (true, true) => [a, middle],
@@ -98,11 +134,8 @@ pub(super) fn stagger(c: &Course, d: f64, axis: f64) -> f64 {
     if radius < OUTWARD {
         return js::sign(bulge) * most;
     }
-    let i = (d - ORIGIN) / span(c);
-    if js::abs(i - js::round(i)) > 0.01 {
-        return 0.;
-    }
-    if js::round(i) % 2. == 0. { most } else { -most }
+    let Some(i) = index_at(c, d) else { return 0. };
+    if i % 2. == 0. { most } else { -most }
 }
 
 /// 갈라지는 선로가 이만큼 붙으면 본선에 올라탄 것이다.

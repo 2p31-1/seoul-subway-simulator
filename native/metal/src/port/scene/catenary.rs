@@ -17,7 +17,7 @@ use super::turnout::platform_reach;
 use super::way::gap_at;
 use super::wire_changes::{APART, ASIDE, LIFT, TWIN, change_near, held_still, leaving, outward, pairs_near, tied, weighted};
 use super::wide_yards::mast_between;
-use super::wire_spans::{between, crossing as cut, halved, held_from, met, piece, point as plan, stagger, trunk};
+use super::wire_spans::{between, crossing as cut, halved, held_from, met, piece, point as plan, post, stagger, trunk};
 use crate::course::Course;
 use crate::js;
 use crate::lines::{mix, smoothstep};
@@ -58,10 +58,11 @@ pub fn supports(a: f64, z: f64, mut visit: impl FnMut(f64, f64)) {
 /// 이 노선의 간격으로 선 전주들. 간격에 견주어 급한 곡선에서는 칸의 가운데에도 선다.
 pub fn supports_on(c: &Course, a: f64, z: f64, mut visit: impl FnMut(f64, f64)) {
     let span = span(c);
-    let mut i = js::floor((a - ORIGIN) / span);
-    while i * span + ORIGIN < z {
+    // 옮겨 세운 전주는 제 격자의 자리와 몇 미터 다르다.
+    let mut i = js::floor((a - ORIGIN) / span) - 1.;
+    while (i - 1.) * span + ORIGIN < z {
         for (part, stands) in [(0., true), (0.5, halved(c, i))] {
-            let d = (i + part) * span + ORIGIN;
+            let d = if part == 0. { post(c, i) } else { (i + part) * span + ORIGIN };
             if stands && d >= a && d < z {
                 visit(d, i + part);
             }
