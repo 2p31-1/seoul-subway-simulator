@@ -633,12 +633,13 @@ fn wing(route: &str, st: &Platform) -> Panel {
     } else {
         Some((0.69, 5., 0xe6e5df))
     };
-    // Yaksu and Cheonggu print the way to the other line on the upper strip,
-    // on the face that names the next stop towards Sinnae (2623, 3828). Which
-    // of the panels carry it is an estimate.
+    // Yaksu and Cheonggu print the way to the other line on the upper strip:
+    // Yaksu on the face towards Cheonggu (3828), Cheonggu on both faces (2623
+    // and 41217 towards Yaksu, 41212 towards Sindang). Which of the panels
+    // carry it is an estimate.
     let change = match &*stop.code {
-        "633" if !WEB_LOOK => Some(("Transfer to Line 3", "3號線 換乘", "634")),
-        "634" if !WEB_LOOK => Some(("Transfer To Line 5", "5號線 換乘", "635")),
+        "633" if !WEB_LOOK => Some(("3호선 갈아타는 곳", "Transfer to Line 3", "3號線 換乘", &["634"][..])),
+        "634" if !WEB_LOOK => Some(("5호선 갈아타는 곳", "Transfer To Line 5", "5號線 換乘", &["633", "635"][..])),
         _ => None,
     };
     let stop = stop.clone();
@@ -662,9 +663,9 @@ fn wing(route: &str, st: &Platform) -> Panel {
                     p.fill_rect(0., if WEB_LOOK { 242. } else { 236. }, 1536., if WEB_LOOK { 12. } else { 25. });
                 }
             }
-            if let Some((en, cn, to)) = change {
-                if next.is_some_and(|s| s.code == to) {
-                    text(p, "갈아타는 곳", 180., 237., 38., 220., WHITE, 600, false);
+            if let Some((ko, en, cn, to)) = change {
+                if next.is_some_and(|s| to.contains(&&*s.code)) {
+                    text(p, ko, 180., 237., 34., 270., WHITE, 600, false);
                     text(p, en, 430., 226., 22., 240., WHITE, 500, false);
                     text(p, cn, 430., 249., 19., 240., WHITE, 500, false);
                 }
