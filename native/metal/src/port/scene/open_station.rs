@@ -435,7 +435,7 @@ pub fn station_doors(
         }
         let shade = if gold { 0xa8e0cf } else { 0xffffff };
         k.face(Mat::DARK_GLASS, d, x + s * thick / 2., y, long, high, s * HALF, shade, 0.);
-        k.face(Mat::SCREEN_GLASS, d, x - s * thick / 2., y, long, high, -s * HALF, tint, 0.);
+        k.face(Mat::TRACK_GLASS, d, x - s * thick / 2., y, long, high, -s * HALF, tint, 0.);
     };
     let glass = |plain: u32| {
         if printed.is_some() {
