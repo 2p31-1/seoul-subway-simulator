@@ -31,7 +31,7 @@ pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
 use super::mountain_tunnel::{self, mountain_section};
-use super::other_lines::{along, dug, on_other_rails, parted_mapped, under_flyover};
+use super::other_lines::{along, dug, line_code, on_other_rails, other_roads, parted_mapped, under_flyover};
 use super::pits::{Pit, cut, mouth_pits, pits};
 use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
@@ -67,7 +67,7 @@ use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
 use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
-use crate::seoul::map::l1::{between_mains, from_north_end};
+use crate::seoul::map::l1::{PORTAL, between_mains, from_north_end};
 use crate::course::Course;
 use crate::geom::{BoxGeometry, Euler, Extra, Geometry, Matrix4, Order, PlaneGeometry, Quaternion, Vector3, v3};
 use crate::js::{self, through, upto};
@@ -628,15 +628,25 @@ impl Heights {
     }
     // The ramp of Line 1 towards Cheongnyangni beside the Jungang and Gyeongchun Lines.
     fn cut_ramp(&mut self, c: &Course) {
-        if !c.line.shared || !["Kc", "Kf"].iter().any(|k| c.line.code.starts_with(k)) {
+        // The express to Seoul Station leaves the trunk north of Namyeong, where Line 1 dives.
+        let express = c.line.code == "K1S" && other_roads(c).any(|(i, _)| line_code(c, i) == Some("K1"));
+        if !c.line.shared || !express && !["Kc", "Kf"].iter().any(|k| c.line.code.starts_with(k)) {
             return;
         }
         let Some(o) = c.track.others.as_ref().and_then(|o| o.courses().iter().find(|o| o.line.code == "K1")) else { return };
         let at = |name: &str| o.stations.iter().find(|s| s.stop.name == name).map(|s| s.d);
-        let (Some(from), Some(to)) = (at("회기"), at("청량리")) else { return };
         let portals = portals(o);
+        let [from, to] = if express {
+            let (Some(seoul), Some(namyeong)) = (at("서울역"), at("남영")) else { return };
+            let to = namyeong - PORTAL;
+            let Some(mouth) = portals.iter().copied().filter(|p| (seoul..to).contains(p)).reduce(js::max) else { return };
+            [mouth - 48., to]
+        } else {
+            let (Some(from), Some(to)) = (at("회기"), at("청량리")) else { return };
+            [from + 200., to - 60.]
+        };
         let before: HashMap<_, _> = self.nodes.iter().map(|(at, n)| (*at, n.range)).collect();
-        for d in upto(from + 200., to - 60., 24.) {
+        for d in upto(from, to, 24.) {
             if o.tunnel(d) {
                 self.tunnel_clearance(o, d, &portals, &|_| true);
             } else {
