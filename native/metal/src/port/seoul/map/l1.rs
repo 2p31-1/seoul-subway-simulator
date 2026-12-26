@@ -593,6 +593,21 @@ fn calling_line(c: &Course, d: f64) -> Pair {
     let yard = yeongdeungpo_layout(c, st, st.d + js::max(-474.9, js::min(474.9, d - st.d)));
     [down, up + (yard[4] - yard[6]) * along_table(&CALL_IN, t)]
 }
+/// 연결 선로를 그리는 구간. 구내 모형의 끝부터, 본선의 레일에서 4 cm 벌어지는 텅레일의 끝까지다.
+const CALL_ROAD: Pair = [475., 685.];
+/// 줄기에서 그 구간의 두 끝.
+pub fn calling_ends(c: &Course) -> Option<Pair> {
+    if !c.line.shared || c.line.code != "K1" || !reference(c) {
+        return None;
+    }
+    let st = c.stations.iter().find(|s| s.stop.code == "139")?;
+    Some(CALL_ROAD.map(|t| st.d + t))
+}
+/// 그 연결 선로. 완행의 장면이 본선과 함께 그리므로 어느 열차에서나 보인다. 이 열차에서 본 좌우 거리다.
+pub fn calling_road(c: &Course, d: f64) -> Option<f64> {
+    let on = |c: &Course, d: f64| calling_ends(c).filter(|[a, z]| d > *a && d < *z).map(|_| [calling_line(c, d)[1]]);
+    seen(c, d, &on).or_else(|| on(c, d)).map(|[x]| x)
+}
 /// 구로부터 경부선으로 가는 완행. 구로역 북쪽의 분기기에서 경인선과 갈라진다.
 pub fn south(c: &Course, d: f64) -> Pair {
     let own = || [0., gap_at(c, d)];
@@ -1450,6 +1465,7 @@ fn far_of_table(c: &Course, d: f64, own: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::wayside::road_axes;
     use crate::seoul::network::Database;
     use crate::seoul::rail_curves::rounded;
     use std::collections::HashMap;
@@ -1720,6 +1736,17 @@ mod tests {
                     let x = if turn.is_none() { yeongdeungpo_layout(&trunk, home, d)[road] } else { guro_layout(&trunk, d).unwrap().positions[road] };
                     let q = trunk.place(d, x * trunk.layout_sign(d), 0.);
                     assert!(js::hypot(&[p.x - q.x, p.z - q.z]) < 0.1 && js::abs(p.y - q.y) < 0.1, "{kind} {} {t} m: {:.2} m", run.number, js::hypot(&[p.x - q.x, p.z - q.z]));
+                }
+                // 영등포를 드나드는 동안 달리는 선로를 줄기가 모두 그린다.
+                for t in js::through(-900., 900., 5.).into_iter().filter(|_| turn.is_none()) {
+                    let p = c.frame(st.d + t);
+                    let d = along(&trunk, [p.x, p.z], home.d);
+                    let off = |x: f64| {
+                        let q = trunk.place(d, x * trunk.layout_sign(d), 0.);
+                        js::hypot(&[p.x - q.x, p.z - q.z])
+                    };
+                    let near = road_axes(&trunk, d, false).into_iter().map(off).fold(f64::INFINITY, js::min);
+                    assert!(near < 0.1, "{kind} {} {t} m: 가장 가까운 선로가 {near:.2} m 옆에 있다", run.number);
                 }
                 for t in js::through(-2400., 2400., 2.) {
                     let d = st.d + t;

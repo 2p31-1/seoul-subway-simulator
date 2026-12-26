@@ -3,6 +3,7 @@ use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, P};
+use crate::scene::open_concrete;
 
 /// Loops of the Gyeonggang Line without screen doors, for the platform in the
 /// direction of travel (near) and the other one. Gonjiam has a railing on both
@@ -39,5 +40,5 @@ pub fn loop_rail(b: &Batch, a: f64, z: f64, edge: f64, s: f64, floor: f64) {
             }
         }
     }
-    b.sweep(Mat::BUMPS, a, z, &[P(edge + s * 0.72, floor + 0.014), P(edge + s * 1.02, floor + 0.014)], 0xe0c4e6, 0.304, 2.);
+    b.sweep(open_concrete::tactile(b, Mat::BUMPS, true), a, z, &[P(edge + s * 0.72, floor + 0.014), P(edge + s * 1.02, floor + 0.014)], 0xe0c4e6, 0.304, 2.);
 }

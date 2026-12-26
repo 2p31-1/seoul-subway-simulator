@@ -1,6 +1,7 @@
 //! Local repairs and kerbside objects. A survey decides where these occur.
 //! The existing continuous pavement material remains the default for a street.
 use super::*;
+use crate::material::WEB_LOOK;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Paving {
@@ -383,10 +384,13 @@ fn recycling(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod) {
     let f = Frame::new(b, p, yaw);
     let sign = if seed & 1 == 0 { -1. } else { 1. };
     let mut base = 0.;
+    // Brown board, fresh or weathered, and now and then a white carton.
+    let boards = [[0xb18a58, 0xc1a683, 0xc6ad8e], [0xbb9869, 0xa98154, 0xd6d3c8], [0xa07a4e, 0xc9b08a, 0xb08c5e]];
+    let [low, middle, high] = boards[if WEB_LOOK { 0 } else { (seed >> 9) as usize % 3 }];
     let stack = [
-        (0., 0., 0.55, 0.22, 0.385, 0xb18a58),
-        (0.033, -0.024, 0.415, 0.17, 0.300, 0xc1a683),
-        (0.012, -0.011, 0.394, 0.14, 0.285, 0xc6ad8e),
+        (0., 0., 0.55, 0.22, 0.385, low),
+        (0.033, -0.024, 0.415, 0.17, 0.300, middle),
+        (0.012, -0.011, 0.394, 0.14, 0.285, high),
     ];
     for (i, (x, z, w, h, d, color)) in stack.into_iter().enumerate() {
         let center = f.at(x * sign, base, z);

@@ -48,6 +48,14 @@ fn english_name(name: &str) -> String {
     let name = name.replace("Int'l", "International").replace("Int’l", "International");
     let name = name.replace("Nat'l", "National").replace("Nat’l", "National");
     let name = name.replacen("Incheon Airport Terminal", "Incheon International Airport Terminal", 1);
+    // Signs print "Jongno 3(sam)-ga". Say "Jongno sam-ga".
+    let name = match (name.find('('), name.find(")-ga")) {
+        (Some(open), Some(close)) if open < close => {
+            let street = name[..open].trim_end_matches(|c: char| c.is_ascii_digit());
+            format!("{street}{}{}", &name[open + 1..close], &name[close + 1..])
+        }
+        _ => name,
+    };
     let mut out = String::with_capacity(name.len() + 8);
     let mut rest = name.as_str();
     while let Some(at) = rest.find("Univ.") {

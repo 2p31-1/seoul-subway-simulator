@@ -1,7 +1,7 @@
 //! Tracks, levels and platforms of whole lines.
 use crate::{DB, NETWORK, all_runs, board, line, start, stop};
 use rayon::prelude::*;
-use seoul_port::course::{Course, Platform, Track, elevation};
+use seoul_port::course::{Course, Platform};
 use seoul_port::scene::exterior::exterior;
 use seoul_port::scene::turnout::{HEAD_WIDTH, rail_centre, switch_geometry};
 use seoul_port::scene::verge::barriers;
@@ -156,11 +156,10 @@ fn line_1_raises_the_outer_rail_and_keeps_its_published_curve() {
         let radius = 1. / (c.curvature(sharpest) * dir);
         assert!((134. ..=146.).contains(&radius), "{radius}");
         assert!(height(sharpest) * dir > 0.1);
-        // Median of both directions of the surveyed alignments. The two
-        // express roads are in between once.
+        // 두 방향의 측량 선형을 구간 전체에서 잰 가운데 값이다. 여기서는 한 점을 재므로 지도의 점만큼 어긋난다.
         for (from, to, metres) in [("오류동", "온수", 12.84), ("부천", "중동", 12.96)] {
             let d = (at(&c, from).d + at(&c, to).d) / 2.;
-            near(gap_at(&c, d), metres, 0.03, from);
+            near(gap_at(&c, d), metres, 0.1, from);
             near(gap_at(&c, d) - spacing(&c, d), 8.3, 1e-6, from);
         }
     }
@@ -177,7 +176,8 @@ struct Guro {
     side: f64,
     /// Guil, where this train passes it.
     guil: Option<Guil>,
-    track: Arc<Track>,
+    /// 실제로 달리는 자리. 상행은 줄기의 한 갈래일 수 있어 선로 자료의 높이는 제 것이 아니다.
+    course: Course,
     d: f64,
     way: f64,
 }
@@ -190,7 +190,7 @@ struct Guil {
 impl Guro {
     /// Rail level at a distance beyond Guro.
     fn along(&self, u: f64) -> f64 {
-        elevation(&self.track.profile, self.d + self.way * u)
+        self.course.frame(self.d + self.way * u).y
     }
 }
 /// Both tracks of a train that is booked on them.
@@ -205,7 +205,9 @@ fn guro(runs: &[Arc<Run>], key: &str, type_: &str) -> [Guro; 2] {
     [0, 1].map(|index| {
         let track = tracks[key][index].clone();
         let find = |name: &str| track.stops.iter().find(|s| plan.line.stops[s.i].name == name);
-        let height = |d: f64| elevation(&track.profile, d);
+        let way = if index == 1 { -1. } else { 1. };
+        let course = Course::new(&plan.line, way, &tracks);
+        let height = |d: f64| course.frame(d).y;
         let (station, guil) = (find("구로").unwrap(), find("구일"));
         near(height(station.d), 21.9, 0.001, key);
         for s in [Some(station), guil].into_iter().flatten() {
@@ -234,8 +236,8 @@ fn guro(runs: &[Arc<Run>], key: &str, type_: &str) -> [Guro; 2] {
                 d: g.d,
             }),
             d: station.d,
-            way: if index == 1 { -1. } else { 1. },
-            track,
+            way,
+            course,
         }
     })
 }
@@ -256,7 +258,7 @@ fn only_the_westbound_local_runs_on_the_upper_deck_of_guil() {
             near(t.along(620.), 17.5, 0.001, type_);
             let level = if !inner && i == 0 { 26.3 } else { 17.5 };
             near(t.along(1100.), level, 0.001, type_);
-            near(elevation(&t.track.profile, guil.d), level, 0.001, type_);
+            near(t.course.frame(guil.d).y, level, 0.001, type_);
         }
     }
 }
@@ -310,19 +312,26 @@ fn locals_that_turn_at_guro_use_the_middle_roads_to_the_crossovers_beyond_gaebon
         let track = &tracks["K1"][usize::from(dir != 1.)];
         let find = |name: &str| track.stops.iter().find(|s| plan.line.stops[s.i].name == name).unwrap();
         let (guil, gaebong) = (find("구일"), find("개봉"));
-        near(elevation(&track.profile, guil.d), 17.5, 0.001, "구일");
+        let own = Course::new(&plan.line, dir, &tracks);
+        near(own.frame(guil.d).y, 17.5, 0.001, "구일");
         assert_eq!(guil.side, 1.);
         assert_eq!(guil.platform.as_deref(), Some(if dir == 1. { "3" } else { "2" }));
         assert_eq!(gaebong.platform, guil.platform);
         assert_eq!(gaebong.side, -1.);
         assert_eq!(find("오류동").siding.as_deref(), Some("outer"));
         assert!(track.path.windows(2).all(|p| p[1][2] > p[0][2]));
-        // The crossover is a point of this road only.
-        let x = if dir == 1. { -11374.7 } else { -11377.2 };
-        let crossover = track.path.iter().find(|p| p[0] == x).unwrap();
-        near((crossover[2] - gaebong.d) * dir, 906., 4., "crossover");
-        let (_, usual) = departure(&DB, "K1", 0, 1., None, None);
-        assert!(usual["K1"].iter().all(|t| t.path.iter().all(|p| p[0] != x)));
+        // 개봉 너머의 건넘선에서 가운데 선로를 떠나 여느 완행의 선로에 붙는다.
+        let (plan, usual) = departure(&DB, "K1", if dir == 1. { 0 } else { 64 }, dir, None, None);
+        let usual = Course::new(&plan.line, dir, &usual);
+        let from = at(&own, "개봉").d;
+        let apart = |u: f64| {
+            let p = own.frame(from + dir * u);
+            let near = upto(3000., 1.).map(|e| usual.frame(at(&usual, "개봉").d + dir * (e - 500.)));
+            near.map(|q| (p.x - q.x).hypot(p.z - q.z)).fold(f64::INFINITY, f64::min)
+        };
+        assert!(apart(0.) > 3., "{dir}: {}", apart(0.));
+        let joined = upto(1600., 10.).find(|u| apart(*u) < 0.6);
+        assert!(joined.is_some_and(|u| (850. ..1050.).contains(&u)), "{dir}: {joined:?}");
     }
 }
 
@@ -345,9 +354,10 @@ fn gyeongin_stations_have_one_level_for_both_directions() {
             let level = |d: f64| c.frame(d).y;
             let [guil, gaebong, incheon] = ["구일", "개봉", "인천"].map(|n| at(&c, n).d);
             let deck = if kind == "free" && dir == 1. { 26.3 } else { 17.5 };
+            // 두 방향의 구일은 저마다 제 선로로 잰 자리라, 개봉으로 오르는 비탈이 시작하는 곳이 조금 다르다.
+            near(level(guil + dir * 490.), deck, 0.1, kind);
             for (d, y) in [
                 (guil, deck),
-                (guil + dir * 490., deck),
                 (gaebong, 17.8),
                 (at(&c, "백운").d, 34.2),
                 (incheon, 9.2),
@@ -444,7 +454,9 @@ fn the_roads_through_yongsan_are_those_the_trains_run_on() {
                 _ => &hub.up,
             };
             assert!(hub.from < hub.yongsan && hub.yongsan < hub.to);
-            for p in road.points() {
+            // 남영 쪽에서는 구내 모형의 끝(-1250 m)까지만 모형이 선로를 놓고, 그 북쪽은 줄기가 남영의 자리에 맞춰 놓는다.
+            let drawn = |p: &&YongsanPoint| key != "K1" || p.s >= -1250.;
+            for p in road.points().iter().filter(drawn) {
                 let d = hub.yongsan + dir * p.s;
                 let q = c.frame(d);
                 assert!(distance(*p, q.x, q.z) < 0.3 && (p.y - q.y).abs() < 0.005, "{key} {}", p.s);

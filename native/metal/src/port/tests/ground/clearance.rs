@@ -10,7 +10,7 @@
 //! KNOWN에 적힌 만큼까지만 모든 계통에서 봐준다.
 //! seam, span, bearing은 structures.rs에 있다.
 use super::structures::Structures;
-use super::{land, lines, Runs, FILES};
+use super::{land, land_of, lines, Runs, FILES};
 use seoul_port::course::{Course, Platform};
 use seoul_port::geom::Matrix4;
 use seoul_port::material::{mat, Mat, Surfaces};
@@ -22,6 +22,7 @@ use seoul_port::scene::gyeongin_station::get_gaebong;
 use seoul_port::scene::gwangmyeong::gwangmyeong_layout;
 use seoul_port::scene::han::on_han;
 use seoul_port::scene::intercity::{IntercityKind, Path, ROWS, Roads, intercity_paths};
+use seoul_port::scene::lane_station::on_map;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::Surface;
 use seoul_port::scene::seoul_land::SeoulLand;
@@ -462,7 +463,7 @@ impl<'a> Ride<'a> {
             let b = Batch::new(self.c, &self.kit, "");
             land.sidetracks(&b, cell);
             let model = b.finish();
-            let heads = model.draws.iter().filter(|o| o.material == Mat::STEEL).flat_map(|o| &o.instances);
+            let heads = model.draws.iter().filter(|o| o.material == Mat::CHROME).flat_map(|o| &o.instances);
             let ends = heads.map(|i| i.columns.map(|c| c.map(f64::from))).filter(|m| (m[1][1].abs() - 0.018).abs() < 2e-3);
             let list = ends.map(|m| {
                 let ([u, _, v], [x, _, z]) = (m[2], m[3]);
@@ -525,6 +526,40 @@ impl<'a> Ride<'a> {
         let (a, z) = ((d - 20.).max(0.), (d + 20.).min(self.c.length));
         let built = self.built(a, z);
         [d - 3., d + 3.].iter().all(|d| self.roads(&built, *d).iter().any(|r| (r[0] - x).abs() < 0.8))
+    }
+    /// 제 선로만 `wanted`인 토막에서 본다. 두 레일 가운데 하나가 1 m 넘게 없는 자리마다 그 길이와 끝을 돌려준다. 들어온
+    /// 깊이는 `own_hit`에 남는다. `track`이 건너뛰는 구내에서도 레일을 센다.
+    fn own_road(&mut self, wanted: &[bool], [from, to]: [f64; 2]) -> Vec<[f64; 2]> {
+        let (c, kit) = (self.c, self.kit.clone());
+        let mut built: HashMap<usize, Model> = HashMap::new();
+        let (mut missing, mut found) = ([0f64; 2], vec![]);
+        for i in (0..wanted.len()).filter(|i| wanted[*i]) {
+            let (first, last) = (i.saturating_sub(1), (i + 1).min(wanted.len() - 1));
+            built.retain(|k, _| (first..=last).contains(k));
+            for k in first..=last {
+                let end = c.length.min((k + 1) as f64 * SECTION);
+                built.entry(k).or_insert_with(|| track_section(c, &kit, k as f64 * SECTION, end).model);
+            }
+            let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
+            let around: Vec<&Model> = (first..=last).filter(|k| *k != i).map(|k| &built[&k]).collect();
+            let here = Stretch::beside(&built[&i], &around, c, a, z);
+            self.hits(&here, &here, a, z);
+            let ends = i == last || !wanted[i + 1];
+            for d in (0..).map(|j| a + 0.25 + f64::from(j) * 0.5).take_while(|d| *d < z) {
+                let heads = here.across(d, |m| m == Mat::CHROME);
+                for (side, missing) in [-1., 1.].iter().zip(&mut missing) {
+                    let x = side * self.gauge / 2.;
+                    let there = heads.iter().any(|[l, r]| l[0] - 0.05 < x && r[0] + 0.05 > x && l[1].max(r[1]).abs() < CANT);
+                    let absent = !there && d >= from && d <= to;
+                    *missing += if absent { 0.5 } else { 0. };
+                    if *missing > 0. && (!absent || ends && d + 0.5 >= z) {
+                        found.extend((*missing > 1.).then_some([*missing, d]));
+                        *missing = 0.;
+                    }
+                }
+            }
+        }
+        found
     }
     fn track(&mut self) {
         let c = self.c;
@@ -671,7 +706,13 @@ impl<'a> Ride<'a> {
         let c = self.c;
         for st in &c.stations {
             let model = Station::new(c, &self.kit, st, &FILES.net).model;
-            let (from, to) = ((st.d - st.half - 30.).max(0.), c.length.min(st.d + st.half + 30.));
+            // The model may be that of longer trains, about another middle.
+            let mut ends = [st.d - st.half, st.d + st.half];
+            if let Some(stand) = on_map(c, st) {
+                let [a, z] = stand.home.back(stand.st.d - stand.st.half, stand.st.d + stand.st.half);
+                ends = [ends[0].min(a), ends[1].max(z)];
+            }
+            let (from, to) = ((ends[0] - 30.).max(0.), c.length.min(ends[1] + 30.));
             for i in 0..((to - from) / SECTION).ceil() as usize {
                 let (a, z) = (from + i as f64 * SECTION, to.min(from + (i + 1) as f64 * SECTION));
                 let track = self.built(a, z);
@@ -853,23 +894,30 @@ fn neither_earth_nor_other_tracks_block_the_road() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
-// 다른 높이로 넘어가는 선로를 제 선로와 잇지 않는지 본다. 구로 +762 m에서는 고가 선로가
-// 광명셔틀 위를 비스듬히 지난다. 둘을 이으면 제 선로의 침목이 앞을 막은 것으로 나온다.
+// 다른 높이로 넘어가는 선로를 제 선로와 잇지 않는지 본다. 구로와 가산디지털단지 사이에서는 고가 선로가
+// 광명셔틀 위를 비스듬히 지난다. 둘을 이으면 제 선로의 침목이 앞을 막은 것으로 나온다. 어디서 건너는지는
+// 선형에 따라 달라지므로 찾아서 본다.
 #[test]
 fn a_road_overhead_is_not_taken_for_the_road() {
     let (c, _) = land("K1G", 1.);
     let mut ride = Ride::new(&c);
-    let at = c.stations.iter().find(|s| s.stop.name == "구로").unwrap().d + 762.;
-    let a = (at / SECTION).floor() * SECTION;
-    let track = Stretch::new(&track_section(&c, &ride.kit, a, a + SECTION).model, &c, a, a + SECTION);
-    let levels: Vec<_> = (0..30).map(|i| (i, ride.roads(&track, a + f64::from(i) * SLAB + 0.02))).collect();
-    let near = |r: &&[f64; 2]| r[0].abs() < 1.;
-    for (i, roads) in &levels {
-        println!("{:.0}: {:.2?}", a + f64::from(*i) * SLAB, roads.iter().filter(near).collect::<Vec<_>>());
+    let at = c.stations.iter().find(|s| s.stop.name == "구로").unwrap().d;
+    let mut crossed = vec![];
+    for i in (at / SECTION).floor() as i64..((at + 2000.) / SECTION).ceil() as i64 {
+        let a = i as f64 * SECTION;
+        let track = Stretch::new(&track_section(&c, &ride.kit, a, a + SECTION).model, &c, a, a + SECTION);
+        let over = (0..30).map(|i| a + f64::from(i) * SLAB + 0.02).find(|d| {
+            let roads = ride.roads(&track, *d);
+            roads.iter().any(|r| r[0].abs() < 1. && r[1].abs() > LEVEL)
+        });
+        let Some(d) = over else { continue };
+        println!("구로 {:+.0} m에서 다른 높이의 선로와 엇갈림", d - at);
+        ride.out = Found::default();
+        ride.hits(&track, &track, a, a + SECTION);
+        crossed.push((d - at, ride.out.hit));
     }
-    assert!(levels.iter().any(|(_, roads)| roads.iter().filter(near).any(|r| r[1].abs() > LEVEL)));
-    ride.hits(&track, &track, a, a + SECTION);
-    assert_eq!(ride.out.hit, 0.);
+    assert!(!crossed.is_empty(), "광명셔틀의 위나 밑을 지나는 선로가 없음");
+    assert!(crossed.iter().all(|c| c.1 == 0.), "{crossed:?}");
 }
 
 /// 비어 있어야 통과하는 계통. 선로를 한 지도로 옮긴 계통은 여기에 더한다.
@@ -944,6 +992,14 @@ macro_rules! each_line {
                 super::measure(stringify!($key));
             })*
         }
+        /// 기본 열차가 아닌 열차들의 제 선로.
+        #[allow(non_snake_case)]
+        mod kinds {
+            $(#[test]
+            fn $key() {
+                super::measure_kinds(stringify!($key));
+            })*
+        }
         const MEASURED: &[&str] = &[$(stringify!($key)),*];
     };
 }
@@ -960,6 +1016,110 @@ fn every_line_is_measured() {
     measured.sort_unstable();
     assert_eq!(all, measured);
     assert!(HELD.iter().all(|key| MEASURED.contains(key)));
+}
+
+/// 이미 잰 열차의 길. 같은 쪽으로 같은 자리를 달리면 다시 재지 않는다.
+#[derive(Default)]
+struct Ways(HashMap<(i64, i64), Vec<[f64; 5]>>);
+impl Ways {
+    fn cell(x: f64, z: f64) -> (i64, i64) {
+        ((x / 2.).floor() as i64, (z / 2.).floor() as i64)
+    }
+    fn add(&mut self, c: &Course, a: f64, z: f64) {
+        for d in (0..).map(|i| a + f64::from(i)).take_while(|d| *d <= z) {
+            let p = c.frame(d);
+            self.0.entry(Self::cell(p.x, p.z)).or_default().push([p.x, p.y, p.z, p.dx, p.dz]);
+        }
+    }
+    fn holds(&self, c: &Course, d: f64) -> bool {
+        let p = c.frame(d);
+        let (i, j) = Self::cell(p.x, p.z);
+        let near = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).filter_map(|k| self.0.get(&k)).flatten();
+        near.into_iter().any(|[x, y, z, dx, dz]| {
+            let (u, v) = (p.x - x, p.z - z);
+            (u * dx + v * dz).abs() < 0.6 && (v * dx - u * dz).abs() < 0.03 && (p.y - y).abs() < 0.05 && p.dx * dx + p.dz * dz > 0.
+        })
+    }
+}
+/// `measure`는 계통마다 기본 열차 하나만 재고, 구내에서는 끊긴 레일을 세지 않는다. 종별, 떠나고 끝나는 역, 지나는 역과
+/// 기다리는 역에 따라 다른 선로를 달리는 열차가 있으므로, 시각표에서 그런 열차를 하나씩 골라 아직 재지 않은 자리마다
+/// 밑에 레일이 있고 지나는 자리가 비었는지 본다.
+fn measure_kinds(key: &str) {
+    use seoul_port::seoul::network::departure;
+    use seoul_port::seoul::service::{Booking, corridor, local, read_runs, runs_file};
+    // 분기기의 결선부에서 레일 한쪽이 비는 길이보다 길면 끊긴 것이다. 추정.
+    const FROG: f64 = 4.;
+    let mut ways = Ways::default();
+    let mut bad = vec![];
+    let mut look = |name: &str, c: Course, by_measure: bool, called: Option<[f64; 2]>| {
+        let c = Arc::new(c);
+        let mut ride = Ride::new(&c);
+        if ride.special {
+            return;
+        }
+        let [a, z] = called.map_or(ride.reach, |[a, z]| [ride.reach[0].max(a - c.half_train), ride.reach[1].min(z + c.half_train)]);
+        let fresh = |i: usize| {
+            let from = i as f64 * SECTION;
+            let mut at = (0..12).map(|j| from + f64::from(j) * 5. + 2.5).filter(|d| *d > a && *d < z);
+            at.any(|d| !(by_measure && !ride.junction(d)) && !ways.holds(&c, d))
+        };
+        let wanted: Vec<bool> = (0..(c.length / SECTION).ceil() as usize).map(fresh).collect();
+        ways.add(&c, a, z);
+        let count = wanted.iter().filter(|w| **w).count();
+        if count == 0 {
+            return;
+        }
+        let _land = land_of(&c);
+        let missing = ride.own_road(&wanted, [a, z]);
+        let _ = writeln!(std::io::stderr(), "{key} {name}: {count}토막, 들어온 깊이 {:.2} m, 레일 없는 자리 {}곳", ride.own_hit, missing.len());
+        if ride.own_hit > OWN {
+            ride.runs.list(name, &c, SLAB);
+            bad.push(format!("{key} {name}: 제 선로에 {:.2} m 들어옴", ride.own_hit));
+        }
+        for [long, at] in missing {
+            let s = c.nearest(at);
+            let row = format!("{key} {name}: {} {:+.0} m까지 {long:.1} m에 레일이 없음", s.stop.name, at - s.d);
+            let _ = writeln!(std::io::stderr(), "  {row}");
+            if long > FROG {
+                bad.push(row);
+            }
+        }
+    };
+    let last = FILES.net.iter().find(|l| l.code == key).unwrap().stops.len() - 1;
+    for dir in [1., -1.] {
+        let start = if dir > 0. || key == "K2" { 0 } else { last };
+        let (plan, tracks) = departure(&FILES.db, key, start, dir, None, None);
+        look(&format!("{dir} 기본"), Course::new(&plan.line, dir, &tracks), true, None);
+    }
+    let mut seen = HashSet::new();
+    for day in [0., 1.] {
+        let Ok(file) = seoul_port::seoul::city::read(&format!("data/{}", runs_file(key, day))) else {
+            println!("{key}: 시각표 없음");
+            continue;
+        };
+        let runs = read_runs(&file, key).unwrap();
+        for run in runs.iter().filter(|r| r.key == corridor(key) && !(key == "K9X" && local(r)) && r.calls.len() > 1) {
+            let ends = [&run.calls[0], &run.calls[run.calls.len() - 1]].map(|c| c.station as i64);
+            let inner = &run.calls[1..run.calls.len() - 1];
+            let passed: Vec<i64> = inner.iter().filter(|c| c.arr == 0.).map(|c| c.station as i64).collect();
+            let waits = |c: &&seoul_port::seoul::service::Call| c.pass_at.is_some_and(|t| t != 0.) || c.arr > 0. && c.dep - c.arr >= 120.;
+            let waits: Vec<i64> = inner.iter().filter(waits).map(|c| c.station as i64).collect();
+            if !seen.insert((run.dir > 0., run.type_.clone(), ends, passed, waits)) {
+                continue;
+            }
+            let shift = i64::from(key == "K9X");
+            let Ok(index) = usize::try_from(ends[0] - shift) else { continue };
+            let booking = Booking { run: run.clone(), day, at: 0, runs: runs.clone() };
+            let (plan, tracks) = departure(&FILES.db, key, index, run.dir, Some(&booking), None);
+            let c = Course::new(&plan.line, run.dir, &tracks);
+            // 순환선은 어디서나 돈다. 그 밖에서는 첫 역과 끝 역 사이만 달린다.
+            let at = |i: i64| c.stations.iter().find(|s| s.track.i as i64 == i - shift).map(|s| s.d);
+            let called = if key == "K2" { None } else { at(ends[0]).zip(at(ends[1])).map(|(p, q)| [p.min(q), p.max(q)]) };
+            look(&format!("{} {} {}", run.dir, run.type_, run.number), c, false, called);
+        }
+    }
+    println!("{key}: 다른 운행 {}가지", seen.len());
+    assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
 }
 
 // 일부러 넣은 상자를 직선과 가장 굽은 자리에서 잡는지 본다. 한 뼘 밖의 상자는 놓아둔다.

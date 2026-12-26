@@ -243,6 +243,20 @@ pub fn paved(x: f64, z: f64, width: f64) -> bool {
         })
     })
 }
+/// Whether a lane, its line, a guide path, a trunk, a lamp or a bowl is here.
+#[cfg(test)]
+pub(crate) fn in_use(x: f64, z: f64) -> bool {
+    let near = |u: f64, v: f64, r: f64| js::hypot(&[u - x, v - z]) < r;
+    PLAZAS.values().any(|p| {
+        p.trees.iter().any(|t| near(t[0], t[1], 0.75))
+            || p.bowls.iter().any(|t| near(t[0], t[1], 0.7))
+            || p.lamps.iter().any(|t| near(t[0], t[1], 0.2))
+            || p.ground.iter().any(|(kind, rings)| {
+                let used = matches!(kind, Kind::Drive | Kind::Lot | Kind::Line | Kind::Tactile);
+                used && within(&rings[0], x, z) && !rings[1..].iter().any(|hole| within(hole, x, z))
+            })
+    })
+}
 
 fn surface(b: &Batch, kind: Kind) -> Mat {
     let key = kind.material();

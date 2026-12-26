@@ -1,14 +1,16 @@
 //! src/scene/stations/line2-elevated.ts
+use crate::scene::open_concrete;
 use super::line2_finish::*;
 use super::line2_houses::{roof_skin, street_side};
 use crate::course::Platform;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::board_sizes::hang_board;
 use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_access::underpass_steps;
+use crate::scene::props::placing::platform::{end_steps, ends_metro};
 use crate::scene::signs::Signs;
 use crate::scene::turnout::platform_access;
 
@@ -16,6 +18,24 @@ const RIDGE: f64 = 7.9;
 const OVER: f64 = 0.62;
 const STEEL: u32 = 0xb9bab4;
 const DARK: u32 = 0x26282a;
+/// Whether the bays are counted from the far end. The trains of either direction
+/// are shown a model of their own. Both count from the end the first course comes
+/// to first, so that a thing has one place on the ground.
+fn turned(b: &Batch) -> bool {
+    !WEB_LOOK && b.course.dir < 0.
+}
+/// The bay with the drinks machine. At Gangbyeon it is the one past the post from
+/// a cupboard and a coffee machine (37901), clear of the foot of the stairs of
+/// either direction. How far along is an estimate.
+fn vendor(st: &Platform, look: &Elevated) -> Option<f64> {
+    if !WEB_LOOK && st.stop.code == "214" { Some(26.) } else { look.vendor }
+}
+/// The middle of that machine, from the middle of the station towards the end of
+/// the line.
+pub(crate) fn vendor_at(b: &Batch, st: &Platform) -> Option<f64> {
+    let bays = 2. * js::round(st.half / 6.);
+    vendor(st, elevated(&b.course, st)?).map(|i| (i + 0.5 - bays / 2.) * 2. * st.half / bays)
+}
 /// Ttukseom, Guui, Gangbyeon, Jamsillaru, Sindaebang, Guro Digital Complex
 /// and Daerim. x(u) runs inwards from the outer wall of either platform.
 pub fn line_two_elevated(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64, gap: f64) {
@@ -26,6 +46,8 @@ pub fn line_two_elevated(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Si
     let bays = 2. * js::round(st.half / 6.);
     let pitch = (z - a) / bays;
     let at = platform_access(&b.course, st);
+    let turned = turned(b);
+    let way = if turned { -1. } else { 1. };
     for &Apron { left, right, fence: s } in aprons {
         let wall = if s < 0. { left } else { right };
         let radius = js::abs(wall - axis);
@@ -58,23 +80,26 @@ pub fn line_two_elevated(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Si
             }
         }
         stairs(b, look, labels, at, &x, f, left, right, s);
-        ends(b, look, a, z, &x, f, right - left, eave);
+        ends(b, st, look, [left, right], s, &x, f, eave);
         for i in js::range(0., bays) {
             let d = a + (i + 0.5) * pitch;
             if js::abs(d - at) < 9.6 {
                 continue;
             }
             let far = s != st.side;
+            // The kind of bay goes by its place on the ground.
+            let i = if turned { bays - 1. - i } else { i };
             if i % 3. == 0. {
                 name_bay(b, look, labels, d, &x, s, f, far);
             } else if i % 6. == 1. {
                 hang_board(b, st, labels.led, d, x(3.6), f, y(3.6) - 0.1, 0.);
             } else if i % 6. == 4. {
                 guide(b, labels, d, &x, &y, f);
-            } else if look.vendor == Some(i) {
-                machine(b, d, &x, f);
+            } else if vendor(st, look) == Some(i) {
+                // The coin panel is at the right of those before it.
+                machine(b, d, &x, f, if WEB_LOOK { 1. } else { s });
             } else if i % 6. == 5. {
-                tidy(b, d, &x, f);
+                tidy(b, d, &x, f, way);
             }
         }
         lower(b, st, &x, axis);
@@ -156,6 +181,7 @@ fn outer_wall(b: &Batch, look: &Elevated, a: f64, z: f64, x: &dyn Fn(f64) -> f64
             b.sweep(Mat::BASE, a, z, &[P(x(u), h), P(x(u), h + 0.022), P(x(u - 0.075), h + 0.095)], color, 1., 3.2);
         }
     }
+    let turned = turned(b);
     let panes = 5.;
     let step = pitch / panes;
     for i in js::range(0., bays * panes) {
@@ -177,7 +203,7 @@ fn outer_wall(b: &Batch, look: &Elevated, a: f64, z: f64, x: &dyn Fn(f64) -> f64
             b.box_r(Mat::BASE, a + i * step, x(0.27), f + (from + to) / 2., 0.05, to - from + 0.06, 0.05, color, 0., 0., -s * 0.24);
         }
         // Every second bay slides behind its neighbour.
-        if i % 2. == 0. {
+        if (i % 2. == 0.) != turned {
             let top = look.pane.map_or(head, |pane| sill + pane);
             b.box_(Mat::PAINT, d, x(0.055), f + (sill + top) / 2., 0.05, top - sill, 0.052, look.sash);
         }
@@ -189,11 +215,12 @@ fn outer_wall(b: &Batch, look: &Elevated, a: f64, z: f64, x: &dyn Fn(f64) -> f64
     // Orange chevrons at Daerim, pale blue waves at Guro Digital Complex.
     let wave = look.tile == Tile::Upright;
     let u = 0.146;
+    let way = if turned { -1. } else { 1. };
     for i in js::upto(1., bays * 2., if wave { 3. } else { 2. }) {
-        let d = a + i * pitch / 2.;
+        let d = (if turned { z } else { a }) + way * i * pitch / 2.;
         for j in (0..8).map(f64::from) {
             let t = (j + 0.5) / 8.;
-            let bend = if wave { 0.75 * js::sin(t * 2.6) } else { 0.62 * (1. - js::abs(2. * t - 1.)) };
+            let bend = way * if wave { 0.75 * js::sin(t * 2.6) } else { 0.62 * (1. - js::abs(2. * t - 1.)) };
 
             let half = if wave { 0.75 + 0.45 * t } else { 0.36 };
             let h = (sill - 0.15) / 8.;
@@ -214,8 +241,10 @@ fn outer_wall(b: &Batch, look: &Elevated, a: f64, z: f64, x: &dyn Fn(f64) -> f64
 #[allow(clippy::too_many_arguments)]
 fn roof(b: &Batch, look: &Elevated, skin: u32, a: f64, z: f64, x: &dyn Fn(f64) -> f64, y: &dyn Fn(f64) -> f64, radius: f64, bays: f64, pitch: f64) {
     let edge = radius - look.slit;
+    let turned = turned(b);
     let slab = |from: f64, to: f64, p: f64, q: f64| {
-        b.sweep(Mat::BASE, p, q, &[P(x(from), y(from) + 0.05), P(x(to), y(to) + 0.05)], skin, 1., 3.2);
+        let top = [P(x(from), y(from) + 0.05), P(x(to), y(to) + 0.05)];
+        b.sweep(open_concrete::sheet(b, &top), p, q, &top, skin, 1., 3.2);
         b.sweep(Mat::BASE, p, q, &[P(x(from), y(from)), P(x(to), y(to))], look.deck, 1., 3.2);
     };
     let light = |from: f64, to: f64, p: f64, q: f64| {
@@ -241,7 +270,7 @@ fn roof(b: &Batch, look: &Elevated, skin: u32, a: f64, z: f64, x: &dyn Fn(f64) -
         for i in js::range(0., bays * 2.) {
             let p = a + i * pitch / 2.;
             let q = p + pitch / 2.;
-            if i % 2. != 0. {
+            if (i % 2. != 0.) != turned {
                 light(2.3, 4.6, p, q);
                 slab(6.3, 8.2, p, q);
             } else {
@@ -317,7 +346,8 @@ fn roof(b: &Batch, look: &Elevated, skin: u32, a: f64, z: f64, x: &dyn Fn(f64) -
         } else if main && look.light == Skylight::Ridge {
             // Diagonal ties between alternate bays, as seen from the platform.
             if i < bays * 3. {
-                b.rod(Mat::PAINT, b.coord(d, x(1.1), y(1.1) - 0.2), b.coord(d + pitch, x(5.3), y(5.3) - 0.2), 0.03, look.beam, 0.055);
+                let [p, q] = if turned { [d + pitch, d] } else { [d, d + pitch] };
+                b.rod(Mat::PAINT, b.coord(p, x(1.1), y(1.1) - 0.2), b.coord(q, x(5.3), y(5.3) - 0.2), 0.03, look.beam, 0.055);
             }
         }
     }
@@ -336,6 +366,7 @@ fn roof(b: &Batch, look: &Elevated, skin: u32, a: f64, z: f64, x: &dyn Fn(f64) -
             3.2,
         );
         for d in js::upto(a + 1.2, z - 1., 2.2) {
+            let d = if turned { a + z - d } else { d };
             b.box_(Mat::LAMP, d, x(u), h - 0.03, 0.1, 0.05, 1.5, 0xe9f0f4);
         }
         for i in js::range_to(0., bays) {
@@ -398,11 +429,27 @@ fn stairs(b: &Batch, look: &Elevated, labels: &Signs, d: f64, x: &dyn Fn(f64) ->
 }
 
 #[allow(clippy::too_many_arguments)]
-fn ends(b: &Batch, look: &Elevated, a: f64, z: f64, x: &dyn Fn(f64) -> f64, f: f64, width: f64, eave: f64) {
-    for d in [a, z] {
+fn ends(b: &Batch, st: &Platform, look: &Elevated, span: [f64; 2], s: f64, x: &dyn Fn(f64) -> f64, f: f64, eave: f64) {
+    let width = span[1] - span[0];
+    for way in [-1., 1.] {
+        let d = st.d + way * st.half;
+        end_steps(b, &st.stop.code, d, way, span, f);
+        let closed = ends_metro::close(b, &st.stop.code, d, way, span, s, f);
         b.box_(Mat::CEMENT, d, x(width / 2.), (f - 1.36) / 2., width, f + 1.36, 0.14, 0x8b8a86);
         let span = width - 0.62;
         let u = span / 2. + 0.1;
+        let cladding = || {
+            let (low, high) = (f + look.head, eave + 0.2);
+            b.box_(Mat::BASE, d, x(u), (low + high) / 2., span, high - low, 0.1, look.cladding);
+        };
+        let rafter = || {
+            b.rod(Mat::PAINT, b.coord(d, x(-OVER), eave - 0.32), b.coord(d, x(9.3), RIDGE - 0.12), 0.13, 0x8d9792, 0.22);
+        };
+        // Over the low room and the glazed door at Daerim the end is open to the sky (#8033, #8034).
+        if closed {
+            rafter();
+            continue;
+        }
 
         b.quad(
             if look.stone { Mat::BASE } else { finish(&b.kit, look.tile) },
@@ -414,14 +461,14 @@ fn ends(b: &Batch, look: &Elevated, a: f64, z: f64, x: &dyn Fn(f64) -> f64, f: f
             look.tile.repeat(),
         );
         b.box_(Mat::GLASS, d, x(u), f + (look.sill + look.head) / 2., span, look.head - look.sill, 0.04, 0xc4d4d6);
-        b.box_(Mat::BASE, d, x(u), (f + look.head + eave + 0.2) / 2., span, eave + 0.2 - f - look.head, 0.1, look.cladding);
+        cladding();
         for i in (0..=4).map(f64::from) {
             b.box_(Mat::PAINT, d, x(0.1 + i * span / 4.), f + (look.sill + look.head) / 2., 0.07, look.head - look.sill, 0.12, look.sash);
         }
         for h in [look.sill, look.head] {
             b.box_(Mat::PAINT, d, x(u), f + h, span, 0.08, 0.15, look.sash);
         }
-        b.rod(Mat::PAINT, b.coord(d, x(-OVER), eave - 0.32), b.coord(d, x(9.3), RIDGE - 0.12), 0.13, 0x8d9792, 0.22);
+        rafter();
     }
 }
 
@@ -482,16 +529,17 @@ pub fn guide(b: &Batch, labels: &Signs, d: f64, x: &dyn Fn(f64) -> f64, y: &dyn 
     }
 }
 
-pub fn machine(b: &Batch, d: f64, x: &dyn Fn(f64) -> f64, f: f64) {
+/// `way` is 1 or -1, the way from the shelves to the coin panel.
+pub fn machine(b: &Batch, d: f64, x: &dyn Fn(f64) -> f64, f: f64, way: f64) {
     b.box_(Mat::PAINT, d, x(0.62), f + 0.94, 0.78, 1.82, 1.06, 0x24806f);
-    // Lit shelves behind glass, with the coin panel at the right.
-    b.box_(Mat::LIGHT, d - 0.14, x(1.012), f + 1.28, 0.012, 0.92, 0.7, 0xb9c6c2);
+    // Lit shelves behind glass, with the coin panel beside them.
+    b.box_(Mat::LIGHT, d - way * 0.14, x(1.012), f + 1.28, 0.012, 0.92, 0.7, 0xb9c6c2);
     for i in (0..3).map(f64::from) {
-        b.box_(Mat::RUBBER, d - 0.14, x(1.02), f + 0.9 + i * 0.3, 0.02, 0.03, 0.7, 0x3a4342);
+        b.box_(Mat::RUBBER, d - way * 0.14, x(1.02), f + 0.9 + i * 0.3, 0.02, 0.03, 0.7, 0x3a4342);
         for j in (0..6).map(f64::from) {
             b.pole(
                 Mat::PAINT,
-                d - 0.43 + j * 0.116,
+                d - way * 0.43 + way * j * 0.116,
                 x(1.022),
                 f + 1.02 + i * 0.3,
                 0.034,
@@ -500,19 +548,20 @@ pub fn machine(b: &Batch, d: f64, x: &dyn Fn(f64) -> f64, f: f64) {
             );
         }
     }
-    b.box_(Mat::STEEL, d + 0.37, x(1.02), f + 1.25, 0.03, 0.62, 0.2, 0xa3a8a6);
-    b.box_(Mat::RUBBER, d - 0.1, x(1.02), f + 0.42, 0.03, 0.2, 0.62, 0x222828);
+    b.box_(Mat::STEEL, d + way * 0.37, x(1.02), f + 1.25, 0.03, 0.62, 0.2, 0xa3a8a6);
+    b.box_(Mat::RUBBER, d - way * 0.1, x(1.02), f + 0.42, 0.03, 0.2, 0.62, 0x222828);
     b.box_(Mat::RUBBER, d, x(0.62), f + 0.03, 0.8, 0.06, 1.08, DARK);
     b.face(Mat::SHADOW, d, x(0.7), f + 0.026, 1.7, 2., 0., WHITE, -HALF);
 }
 
-// Hydrant cabinet, extinguisher and the emergency telephone box.
-pub fn tidy(b: &Batch, d: f64, x: &dyn Fn(f64) -> f64, f: f64) {
+/// Hydrant cabinet, extinguisher and the emergency telephone box. `way` is 1 or
+/// -1, the way from the extinguisher to the cabinet.
+pub fn tidy(b: &Batch, d: f64, x: &dyn Fn(f64) -> f64, f: f64, way: f64) {
     b.box_(Mat::STEEL, d, x(0.21), f + 0.62, 0.14, 0.94, 1.16, 0xb2b4b0);
     b.box_(Mat::RUBBER, d, x(0.283), f + 0.62, 0.006, 0.9, 0.012, 0x5c605e);
-    b.box_(Mat::LIGHT, d + 0.36, x(0.285), f + 0.98, 0.01, 0.07, 0.07, 0xc93a2e);
-    b.pole(Mat::PAINT, d - 0.95, x(0.34), f + 0.3, 0.085, 0.46, 0xbe2f25);
-    b.pole(Mat::RUBBER, d - 0.95, x(0.34), f + 0.58, 0.035, 0.12, DARK);
+    b.box_(Mat::LIGHT, d + way * 0.36, x(0.285), f + 0.98, 0.01, 0.07, 0.07, 0xc93a2e);
+    b.pole(Mat::PAINT, d - way * 0.95, x(0.34), f + 0.3, 0.085, 0.46, 0xbe2f25);
+    b.pole(Mat::RUBBER, d - way * 0.95, x(0.34), f + 0.58, 0.035, 0.12, DARK);
 }
 
 // The ticket hall below the platforms, clad in concrete with a glazed band.
@@ -539,5 +588,107 @@ fn lower(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, axis: f64) {
     }
     for h in [-2.2, -3.7] {
         b.sweep(Mat::BASE, a, z, &[P(x(0.1), h - 0.05), P(x(0.1), h + 0.05), P(x(0.22), h + 0.05)], 0xb3b1a7, 1., 3.2);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::course::Course;
+    use crate::material::Surfaces;
+    use crate::scene::props::BARE;
+    use crate::scene::props::placing::platform::clear::{Drawn, drawn};
+    use crate::scene::station::Station;
+    use crate::scene::way::gap_at;
+    use crate::seoul::network::{Database, departure, seoul_network};
+    use std::sync::Arc;
+
+    /// The sheeting above the windows closes every end but the one with the low room at Daerim.
+    #[test]
+    fn no_sheeting_hangs_over_the_room_at_daerim() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let kit = Surfaces::open();
+        for (code, want) in [("232", 4), ("233", 3)] {
+            for dir in [1_f64, -1_f64] {
+                let start = if dir > 0. { 0 } else { db.route("K2").stops.len() - 1 };
+                let (plan, tracks) = departure(&db, "K2", start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let st = c.stations.iter().find(|s| s.stop.code == code && !s.absent).unwrap();
+                drop(drawn());
+                drop(Station::new(&c, &kit, st, &net));
+                let Drawn { c, st, boxes, .. } = drawn().unwrap();
+                let over = c.line.train.floor + 2.;
+                let ends = boxes.iter().filter(|b| js::abs(js::abs(b.d - st.d) - st.half) < 0.01);
+                let sheets = ends.filter(|b| b.key == Mat::BASE && b.l == 0.1 && b.w > 3. && b.y - b.h / 2. > over).count();
+                assert_eq!(sheets, want, "{code} {dir:+}");
+            }
+        }
+    }
+    /// What a train of either direction sees in the sheds stands at one place on
+    /// the ground: name boards, hydrants, machines and the sashes that slide.
+    #[test]
+    fn both_directions_see_one_shed() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let kit = Surfaces::open();
+        let mut wrong: Vec<String> = vec![];
+        for (code, machines) in [("210", 2), ("213", 2), ("214", 2), ("215", 2), ("231", 0), ("232", 0), ("233", 2)] {
+            let mut seen: Vec<Vec<(&str, [f64; 2])>> = vec![];
+            for dir in [1_f64, -1_f64] {
+                let start = if dir > 0. { 0 } else { db.route("K2").stops.len() - 1 };
+                let (plan, tracks) = departure(&db, "K2", start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let st = c.stations.iter().find(|s| s.stop.code == code && !s.absent).unwrap();
+                // Without the props, whose places have tests of their own.
+                BARE.set(true);
+                drop(drawn());
+                drop(Station::new(&c, &kit, st, &net));
+                BARE.set(false);
+                let Drawn { c, st, boxes, .. } = drawn().unwrap();
+                let axis = gap_at(&c, st.d) / 2.;
+                let list: Vec<(&str, [f64; 2])> = boxes
+                    .iter()
+                    .filter_map(|b| {
+                        let size = |w: f64, h: f64, l: f64| js::abs(b.w - w) + js::abs(b.h - h) + js::abs(b.l - l) < 1e-6;
+                        let name = if size(0.14, 0.94, 1.16) {
+                            "hydrant"
+                        } else if size(0.78, 1.82, 1.06) {
+                            "machine"
+                        } else if size(0.03, 0.62, 0.2) {
+                            "coin panel"
+                        } else if b.w == 0.05 && b.h == 0.2 && b.l > 2. {
+                            "board"
+                        } else if b.w == 0.05 && b.l == 0.052 {
+                            "sash"
+                        } else {
+                            return None;
+                        };
+                        Some((name, [(b.d - st.d) * dir, (b.x - axis) * dir]))
+                    })
+                    .collect();
+                for (name, least) in [("hydrant", 8), ("board", 16), ("sash", 100), ("machine", machines), ("coin panel", machines)] {
+                    let count = list.iter().filter(|p| p.0 == name).count();
+                    if count < least || least == machines && count != machines {
+                        wrong.push(format!("{code} {dir:+}: {count} of {name}"));
+                    }
+                }
+                seen.push(list);
+            }
+            for (here, there, from) in [(&seen[0], &seen[1], 1_i32), (&seen[1], &seen[0], -1_i32)] {
+                for (name, p) in here {
+                    if !there.iter().any(|(own, q)| own == name && js::abs(p[0] - q[0]) < 0.3 && js::abs(p[1] - q[1]) < 0.3) {
+                        wrong.push(format!("{code} {name} at {:.1} is seen from {from:+} only", p[0]));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

@@ -239,7 +239,7 @@ fn junction(c: &Course, d: f64, x: f64, z: f64) -> Option<(f64, f64)> {
 
 /// 남영 북쪽에서 경부 본선은 줄기의 끝(`north_end`)부터 지도의 배경 선로로 그린다. 거기서 이 운행의 장면이 실제로 놓는
 /// 배경 선로 가운데 이 점에 가장 가까운 것까지의 거리와 그 레일 높이.
-fn background(c: &Course, x: f64, z: f64) -> Option<(f64, f64)> {
+fn background(c: &Arc<Course>, x: f64, z: f64) -> Option<(f64, f64)> {
     type Scenes = Mutex<HashMap<usize, (Arc<Course>, Arc<SeoulLand>)>>;
     static DATA: LazyLock<Arc<LandData>> = LazyLock::new(|| {
         city::set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets"));

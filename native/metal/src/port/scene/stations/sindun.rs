@@ -77,6 +77,17 @@ pub fn sindun_hall(c: &Course, st: &Platform, d: f64) -> bool {
     let u = (d - st.d) * c.dir;
     sindun(c, st) && u > FROM - 0.3 && u < TO + 0.3
 }
+/// The granite before the street front: its middle and its length along the
+/// line, its middle and its width across it.
+const GRANITE: [f64; 4] = [(FROM + TO) / 2., 36., FAR + 8.4, 16.];
+/// The level of that granite where it lies under a place, in the world. It is
+/// measured from the track to Yeoju, as in `building`.
+pub fn sindun_granite(c: &Course, st: &Platform, d: f64, q: f64) -> Option<f64> {
+    let [u, long, x, wide] = GRANITE;
+    let across = if c.dir > 0. { q } else { gap_at(c, st.d) - q };
+    let on = js::abs((d - st.d) * c.dir - u) < long / 2. && js::abs(across - x) < wide / 2.;
+    on.then(|| c.frame(st.d + c.dir * u).y + cut_top(u) - 0.02)
+}
 const CROWN: [[f64; 2]; 10] =
     [[-15.7, 9.6], [-15.7, 11.9], [-14.8, 12.9], [-10., 13.8], [-4., 14.2], [4., 14.2], [10., 13.8], [14.8, 12.9], [15.7, 11.9], [15.7, 9.6]];
 static POT: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
@@ -376,6 +387,7 @@ fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) 
         b.box_(Mat::RUBBER, door, q, street + 1.5, 4.6, 3., 0.5, 0x33393a);
         b.box_(Mat::BASE, door + dir * o * 0.1, q + 2.7 * dir, street + 1.6, 0.8, 3.2, 0.7, 0xe0b43f);
         b.box_(Mat::PAINT, door + dir * o * 0.35, q, street + 3.3, 5.4, 0.62, 0.16, 0x1d53a4);
+        super::kh_survey::end_door(b, labels.entrance, door + dir * o * 0.35, q, street + 3.3, o);
         b.box_(Mat::STEEL, door + dir * o * 2.2, q, street + 3.9, 7., 0.16, 4., 0x596066);
         for k in [-1., 1.] {
             b.pole(Mat::STEEL, door + dir * o * 3.8, q + k * 3., street + 1.95, 0.13, 3.9, 0x596066);
@@ -391,5 +403,6 @@ fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) 
     let arm = |u: f64, h: f64| b.coord(d(at + u), jar, street + h);
     b.rod(Mat::BASE, arm(-4.6, 0.9), arm(-1.9, 2.9), 0.5, 0xa07a40, 0.);
     b.rod(Mat::BASE, arm(-1.9, 2.9), arm(-0.5, 3.7), 0.36, 0xa07a40, 0.);
-    b.box_(Mat::GRANITE, d(um), x(FAR + 8.4), street - 0.82, 16., 1.6, 36., 0xc4bdb1);
+    let [at, long, q, wide] = GRANITE;
+    b.box_(Mat::GRANITE, d(at), x(q), street - 0.82, wide, 1.6, long, 0xc4bdb1);
 }

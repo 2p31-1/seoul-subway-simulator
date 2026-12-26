@@ -23,7 +23,7 @@ pub fn gyeongin_siding(st: &Platform, d: f64, base: f64) -> f64 {
 // K1 weekday and weekend timetables. There is a rail fence on the
 // non-boarding express face (Jungdong, Yonhap AKR20260213146100065).
 // A train skipping a regular express stop still passes its screen doors.
-const EXPRESS_STOPS: [&str; 9] = ["143", "146", "148", "150", "152", "154", "156", "158", "160"];
+pub(crate) const EXPRESS_STOPS: [&str; 9] = ["143", "146", "148", "150", "152", "154", "156", "158", "160"];
 
 pub fn gyeongin_aprons(st: &Platform, gap: f64, siding: f64) -> [Apron; 2] {
     // Sosa (#274, #4413): both faces have screen doors, although expresses pass.

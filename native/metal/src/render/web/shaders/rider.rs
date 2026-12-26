@@ -39,6 +39,10 @@ const MOVE: &str = "#include <begin_vertex>
 \tif ( riderBones.w > 4.5 && riderBones.w < 5.5 ) {
 \t\tfloat riderHem = texelFetch( poseTexture, ivec2( 77, gl_InstanceID ), 0 ).x;
 \t\triderRest.xz *= 1.0 - 0.15 * smoothstep( riderHem - 0.012, riderHem + 0.03, position.y ) - 0.13 * smoothstep( riderHem + 0.02, riderHem + 0.09, position.y );
+\t\t// 퍼지는 치마는 윗옷 끝단에서 윗옷의 폭 안에 있다가 그 아래에서 퍼진다. 긴 외투는 치마를 끝까지 누른다.
+\t\tfloat riderLoose = length( position.xz / vec2( 0.160, 0.113 + 0.07 * max( 0.9 - position.y, 0.0 ) ) );
+\t\tfloat riderFrom = riderHem - 0.16 + 0.11 * smoothstep( 0.60, 0.75, riderHem );
+\t\triderRest.xz *= mix( 1.0, min( 1.0, 1.0 / max( riderLoose, 0.001 ) ), smoothstep( riderFrom, riderHem - 0.005, position.y ) );
 \t}
 \ttransformed = vec3( dot( riderX, riderRest ), dot( riderY, riderRest ), dot( riderZ, riderRest ) );
 ";
