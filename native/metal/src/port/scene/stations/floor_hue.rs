@@ -65,29 +65,36 @@ pub fn hall(line: &str, id: &str) -> Option<HallHue> {
 /// (26064). So it is on Line 2, but for Sangwangsimni (25345), Wangsimni (24929,
 /// 30487) and the branch to Sinseol-dong (26921, 23387, 27398), and on Lines 7 and 8
 /// (30372, 27855, 24693, 26825), whose new stations towards Byeollae are dull (18670,
-/// 18674, 18686). That the city part of Line 1 has worn stone too is an estimate.
-/// The airport railway has dull slate in town (24154, 24863).
+/// 18674, 18686). On Line 1 the lamps are clear from Dongducheon to Deokjeong (30108,
+/// 30102), at Dobongsan (26898), Jonggak (30113), City Hall (30526), Yongsan (29852),
+/// round Juan (30861) and south of Osan (29657, 29655, 29649), but not elsewhere.
+/// The slate under the airport railway is dull in town (24154, 24863), and so is that of
+/// the Gyeongui Line above it (26762, 28011, 30546, 26729). The other halls of the
+/// national railway, Bundang, Shinbundang and Incheon are clear (26876, 29529, 30154,
+/// 29092, 30704).
 pub fn hall_stone(line: &str, id: &str, tiled: bool) -> (Mat, f64) {
-    const CRISP: [&str; 13] = ["207", "208", "211-1", "211-2", "211-3", "317", "350", "351", "352", "406", "454", "512", "552"];
-    const DULL: [&str; 43] = [
-        "201", "202", "215", "239", "804", "805", "808", "318", "319", "324", "325", "326", "327", "328", "329", "330", "332", "336", "338", "340", "341", "342", "344", "345", "410", "413", "414", "416", "417", "424",
-        "427", "429", "430", "446", "447", "448", "450", "513", "521", "523", "540", "639", "646",
+    const CRISP: [&str; 36] = [
+        "101", "102", "103", "104", "105", "113", "131", "132", "135", "156", "157", "158", "160", "P159", "P160", "P161", "P162", "P163", "P164",
+        "P167", "P170", "P171", "P176", "207", "208", "211-1", "211-2", "211-3", "317", "350", "351", "352", "406", "454", "512", "552",
     ];
-    let digit = line.as_bytes().get(1).copied().unwrap_or(b'0');
-    let city = match digit {
-        b'2'..=b'8' => true,
-        b'1' => id.parse::<u32>().is_ok_and(|n| (124..=133).contains(&n)),
-        _ => false,
-    };
+    const DULL: [&str; 71] = [
+        "100-1", "100-2", "100", "114", "116", "118", "119", "121", "130", "134", "138", "P154", "P168", "P173", "201", "202", "215", "239", "804",
+        "805", "808", "318", "319", "324", "325", "326", "327", "328", "329", "330", "332", "336", "338", "340", "341", "342", "344", "345", "410",
+        "413", "414", "416", "417", "424", "427", "429", "430", "446", "447", "448", "450", "513", "521", "523", "540", "639", "646", "A01", "A02",
+        "A03", "A04", "K111", "K114", "K311", "K312", "K313", "K314", "K315", "K318", "K333", "K336",
+    ];
+    const SOFT: [&str; 13] = [
+        "K113", "K118", "K121", "K123", "K124", "K319", "K320", "K322", "K326", "K328", "K334", "K337", "P313",
+    ];
+    let metro = matches!(line.as_bytes().get(1), Some(b'1'..=b'8'));
+    let polished = floor_finish(line, id, false) == GLOSS_PAVING;
     if WEB_LOOK {
-        return (GLOSS_PAVING, if matches!(digit, b'1'..=b'8') && floor_finish(line, id, false) != GLOSS_PAVING { 1. } else { 3. });
+        return (GLOSS_PAVING, if metro && !polished { 1. } else { 3. });
     }
-    if tiled || city && DULL.contains(&id) || matches!((line, id), ("Ke", "A01" | "A02" | "A03" | "A04")) {
+    if tiled || DULL.contains(&id) {
         (MATT_PAVING, 0.)
-    } else if city && !CRISP.contains(&id) && floor_finish(line, id, false) != GLOSS_PAVING {
+    } else if SOFT.contains(&id) || metro && !polished && !CRISP.contains(&id) {
         (SOFT_PAVING, 1.)
-    } else if digit == b'1' && floor_finish(line, id, false) != GLOSS_PAVING {
-        (GLOSS_PAVING, 1.)
     } else {
         (GLOSS_PAVING, 3.)
     }
