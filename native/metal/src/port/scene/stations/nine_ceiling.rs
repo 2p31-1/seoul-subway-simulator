@@ -713,8 +713,8 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
             b.quad(Mat::GRANITE, at(l, y + 0.3), at(l, top - 0.4), at(r, top - 0.4), at(r, y + 0.3), 0x6f7270, 1.);
             creeper(b, z - 0.03, [l + 0.1, r - 0.1], [y + 0.6, top - 0.45]);
             let plants: Vec<_> =
-                (0..7).map(|i| [z - 0.6, l + (r - l) * (f64::from(i) + 0.5) / 7., if i % 2 == 1 { 0.6 } else { 0.85 }]).collect();
-            bed(b, y, &[[d, l], [d, r], [z - 0.04, r], [z - 0.04, l]], &plants, 0xd2d1cb, &[Heart, Strap, Heart]);
+                (0..9).map(|i| [z - 0.6, l + (r - l) * (f64::from(i) + 0.5) / 9., [1.25, 0.6, 0.9][i as usize % 3]]).collect();
+            bed(b, y, &[[d, l], [d, r], [z - 0.04, r], [z - 0.04, l]], &plants, 0xd2d1cb, &[Palm, Tree, Heart, Strap, Heart]);
             // Round brown pots stand about the floor nearby. Photo 46957.
             for i in 0..6 {
                 let u = gate + 5.4 + f64::from(i / 2) * 2.1 + f64::from(i % 2) * 0.8;
@@ -768,8 +768,8 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
                 })
                 .collect();
             line.extend([[line[8][0], left + 0.06], [line[0][0], left + 0.06]]);
-            let plants: Vec<_> = (0..6).map(|i| [c + 0.9 + i as f64 * 0.62, left + 0.7, if i % 2 == 1 { 0.6 } else { 0.82 }]).collect();
-            bed(b, y, &line, &plants, 0xd2d1cb, &[Strap, Croton]);
+            let plants: Vec<_> = (0..13).map(|i| [c + 0.8 + i as f64 * 0.29, left + if i % 2 == 1 { 0.45 } else { 0.8 }, 0.95 - 0.07 * (i % 4) as f64]).collect();
+            bed(b, y, &line, &plants, 0xd2d1cb, &[Strap, Strap, Strap, Strap, Croton]);
         }
         _ => {}
     }
