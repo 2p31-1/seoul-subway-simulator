@@ -10,6 +10,22 @@ use crate::seoul::city::read;
 use crate::seoul::network::{Database, departure, seoul_network};
 use std::sync::LazyLock;
 
+/// The shelters at exit 4 of Ichon and exit 1 of Seoksu, and a place between
+/// the yards beside each.
+#[test]
+fn covers_have_the_height_they_are_drawn_with() {
+    let town = Town::open();
+    for (k, [x, z], rise) in [
+        ((-3, 27), [-418.4, 4870.1], Some(0.1)),
+        ((-3, 27), [-412.1, 4856.7], Some(0.05)),
+        ((-3, 27), [-407.6, 4867.1], None),
+        ((-38, 83), [-6643.1, 14622.4], Some(0.05)),
+        ((-38, 83), [-6644.2, 14615.1], None),
+    ] {
+        assert_eq!(town.cover(k, x, z), rise, "{x} {z}");
+    }
+}
+
 type Point = [f64; 2];
 struct Home {
     row: SeoulBlock,
@@ -78,8 +94,8 @@ fn files_are_whole() {
                 for h in &tile.homes {
                     assert_eq!(((h.row.x / 176.).floor() as i32, (h.row.z / 176.).floor() as i32), k);
                     // The towers of 49 storeys at Gwangmyeong are 145 m on the map.
-                    // The narrowest are five sheds of 2.45 to 2.55 m.
-                    assert!(h.row.floors >= 1. && h.row.h < 146. && h.row.w.min(h.row.l) >= 2.4, "{h:?}");
+                    // An outline of 3.2 m may shrink to 74 % beside a road.
+                    assert!(h.row.floors >= 1. && h.row.h < 146. && h.row.w.min(h.row.l) >= 2.3, "{h:?}");
                 }
             }
         }
@@ -153,7 +169,7 @@ fn none_on_yards_roads_rivers_or_entrances() {
         on.entry("entrance").or_default().extend(under(e.x, e.z).map(|h| [h.row.x, h.row.z]));
     }
     on.retain(|_, l| !l.is_empty());
-    let few: Vec<_> = on.iter().map(|(k, l)| (k, l.len(), &l[..l.len().min(8)])).collect();
+    let few: Vec<_> = on.iter().map(|(k, l)| (k, l.len(), &l[..l.len().min(60)])).collect();
     assert!(few.is_empty(), "{few:?}");
 }
 

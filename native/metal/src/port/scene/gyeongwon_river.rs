@@ -89,12 +89,13 @@ pub fn gyeongwon_shoulder(b: &Batch, a: f64, z: f64, side: f64, axis: Axis) -> b
         profile = profile.map(|[x, y, k]| [-x, y, k]);
         profile.reverse();
     }
+    let (stone, tone) = crate::scene::ballast::shoulder_stone(&b.kit, 0x988b75);
     b.sweep_with(
-        Mat::STONE,
+        stone,
         a,
         z,
         &profile,
-        0x988b75,
+        tone,
         2.15,
         1.2,
         Sweep { shift: Some(axis), height: Some(&bank_foot(b, axis, None, 3.32)), ..Sweep::default() },
@@ -344,6 +345,12 @@ fn grade_crossing(b: &Batch, site: &Crossing) {
             }
         }
         let (post, x) = at(u, v);
+        if name == "서빙고북부" {
+            let out = yaw + s * PI / 2.;
+            crate::scene::props::placing::crossing_head(b, post, x, out);
+            let (sd, sx) = at(s * (end + 2.35), -s * (half + 0.62));
+            crate::scene::props::placing::crossing_signs(b, sd, sx, out);
+        }
         b.box_r(Mat::CEMENT, post, x, -0.46, 0.79, 1.16, 0.82, CONCRETE, yaw, 0., 0.);
         b.box_r(Mat::PAINT, post, x, 0.53, 0.55, 0.88, 0.53, 0xe99c24, yaw, 0., 0.);
         // Recessed-looking service door on the approach face, below the boom pivot.
@@ -400,7 +407,7 @@ fn grade_crossing(b: &Batch, site: &Crossing) {
             let key = format!("Gyeongwon-crossing-{}", name);
             let board = mat(&key);
             if !b.kit.has(board) {
-                b.kit.sign(&key, &Arc::new(canvas_map(384., 92., |g, w, h| draw_crossing(g, w, h, name))), 0.92);
+                super::painted::painted(&b.kit, &key, canvas_map(384., 92., |g, w, h| draw_crossing(g, w, h, name)), 0.92);
             }
             b.own_sign(board);
             part(Mat::BASE, u, v, 4.05, 0.085, 0.33, 1.34, 0x434241, 0.);
@@ -421,8 +428,9 @@ fn grade_crossing(b: &Batch, site: &Crossing) {
     let u = side * 12.1;
     let v = side * 5.86;
     part(Mat::CEMENT, u, v, -0.7, 3.07, 1.46, 3.43, CONCRETE, 0.);
-    part(Mat::BASE, u, v, 1.21, 2.84, 2.54, 3.13, 0xd7c9a9, 0.);
-    part(Mat::BASE, u, v, 2.6, 3.34, 0.32, 3.62, 0x245791, 0.);
+    // Red brick under a flat beige roof (photograph 59628), colours est.
+    part(Mat::BASE, u, v, 1.21, 2.84, 2.54, 3.13, 0x74413a, 0.);
+    part(Mat::BASE, u, v, 2.6, 3.34, 0.32, 3.62, 0xa6907c, 0.);
     for sign in [-1., 1.] {
         part(Mat::RUBBER, u + 1.43 * sign, v, 1.61, 0.052, 1.18, 2.72, 0x233643, 0.);
         part(Mat::RUBBER, u, v + 1.574 * sign, 1.61, 2.53, 1.18, 0.052, 0x25434e, 0.);

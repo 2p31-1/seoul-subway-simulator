@@ -5,6 +5,7 @@
 //! Photographs are listed in docs/seoul-gyeonggang-platforms.md and in
 //! docs/seoul-suin-platforms.md. Heights and bays are estimated from the
 //! screen doors, signs and people, in metres.
+use crate::scene::open_concrete;
 use super::cross_beam::cross_beam;
 use super::express_plaques::{STRIP, strip_wraps};
 use crate::course::{Course, Platform};
@@ -130,7 +131,7 @@ pub fn gull_canopy(
             for t in &mut row {
                 *t = center + s * half * *t;
             }
-            b.sweep(Mat::BASE, u, v, &row.iter().map(|&x| P(x, at(x) + 0.27)).collect::<Vec<_>>(), 0x9a9c9b, 1.6, 3.2);
+            b.sweep(open_concrete::roof(b), u, v, &row.iter().map(|&x| P(x, at(x) + 0.27)).collect::<Vec<_>>(), 0x9a9c9b, 1.6, 3.2);
             b.sweep(Mat::BASE, u, v, &row.iter().map(|&x| P(x, at(x) + 0.13)).collect::<Vec<_>>(), plan.ceiling, 1.6, 3.2);
             // Folded gutter along the outer edge.
             let x = center + s * half;
@@ -185,10 +186,14 @@ pub fn gull_canopy(
                 b.pole(Mat::STEEL, d, x, f + plinth / 2., 0.2, plinth, 0x9a9d9e);
             }
             if plan.shoe {
-                b.box_(Mat::GRANITE, d, x, f + 0.006, 1.3, 0.014, 1.3, 0x74736f);
+                // A slab like its neighbours, only cut out round the post (#373, #42929).
+                b.box_(Mat::CEMENT, d, x, f + 0.006, 1.3, 0.014, 1.3, 0xb4b1aa);
                 shoe(b, d, x, f);
             } else if plan.square {
                 b.box_(Mat::GRANITE, d, x, f + 0.004, 0.98, 0.01, 0.98, 0x7f7e7c);
+            } else if st.stop.code == "K249" {
+                // Plain grey (#372).
+                b.pole(Mat::CEMENT, d, x, f + 0.006, 0.52, 0.014, 0x969694);
             } else {
                 b.pole(Mat::GRANITE, d, x, f + 0.006, 0.52, 0.014, 0x565759);
             }

@@ -1,5 +1,6 @@
 //! src/scene/stations/gtx.ts
 use super::fitout::{Between, COLUMNS, Columns, FIT, Fit, Form, Lamp, Median, Pilaster, Shaft};
+use crate::material::WEB_LOOK;
 
 // GTX-A platforms. docs/seoul-gtx-platforms.md lists the photographs. The
 // northern section of 2024 has one unbroken line of light over the doors,
@@ -54,7 +55,9 @@ pub fn gtx(code: &str) -> Option<Fit> {
         // Seoul Station: polished stone, two more rows of light over the queue.
         "X106" => Fit { floor: 0xc4c1ba, timber: Some((0xa58d70, 8.4)), lights: &[(-2.8, Lamp::Line, 0.), (-1.2, Lamp::Cross, 2.4)], ..NORTH },
         // Suseo: one island shared by both directions, broad pale columns.
+        // Yellow soles wait before the doors (video 6_cw6XyzUj0, 0 s).
         "X108" => Fit {
+            feet: !WEB_LOOK,
             lights: &[(1.45, Lamp::Spot, 2.4), (2.7, Lamp::Cross, 2.4)],
             columns: Some(Columns { r: 0.62, pitch: 9.6, color: 0xdedbd4, base: 0x6a6865, style: Shaft::Rings, bare: true, ..COLUMNS }),
             ..SOUTH
@@ -85,26 +88,17 @@ pub fn gtx(code: &str) -> Option<Fit> {
                 ..SOUTH
             }
         }
-        // Dongtan: broad grey columns before the wall, with upright stripes in green,
-        // pink or blue by section, and grey stone behind them.
+        // Dongtan: no wall behind the platform but gates, broad columns and the lower floor
+        // beside the high speed trains. dongtan.rs draws them.
+        // Yellow soles wait before the doors (126, 6297, 6304, 6309).
         "X111" => Fit {
-            median: MEDIAN,
+            lower: true,
+            feet: !WEB_LOOK,
             floor: 0xb7b5b0,
             wall: 0xbdb5ac,
             ceiling: 0xc6c5c2,
             row: true,
-            lights: &[(1.45, Lamp::Spot, 4.8), (2.1, Lamp::Cross, 4.8), (3.3, Lamp::Cross, 4.8), (4.5, Lamp::Cross, 4.8)],
-            columns: Some(Columns {
-                r: 0.92,
-                pitch: 9.6,
-                u: 4.35,
-                color: 0x9d948c,
-                base: 0x8d8b87,
-                style: Shaft::Rings,
-                bare: true,
-                slats: Some((1.95, 0.95, &[0x9dc05a, 0xc78fb0, 0x8fa9c4])),
-                ..COLUMNS
-            }),
+            lights: &[(1.45, Lamp::Spot, 4.8), (2.1, Lamp::Cross, 4.8), (3.3, Lamp::Cross, 4.8)],
             ..SOUTH
         },
         _ => return None,

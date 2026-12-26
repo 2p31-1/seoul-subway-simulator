@@ -1,0 +1,184 @@
+//! Parts of the platform things that shine by themselves, by day as well. The web has
+//! them as plain paint, so they go dark there at night.
+use super::super::super::platform::print;
+use super::super::super::{Frame, Lod, Mat};
+use super::super::{add_detail, verge::ranged};
+use crate::canvas::{Align, Baseline, Font, css};
+use crate::material::WEB_LOOK;
+use crate::scene::geometry::Batch;
+use crate::scene::korean_signs::station_font;
+
+/// Goods and pictures of the machines. Tubes light them, and at night they are as bright
+/// as by day (#37141, #38634, #40801). The usual drink machine has the lit print of
+/// drinks_case.rs instead.
+pub(crate) const GOODS: Mat = if WEB_LOOK { Mat::BASE } else { Mat::LIGHT };
+/// A bit above the colour of a machine that sells coffee from lit pictures of cups.
+pub(crate) const CUPS: u32 = 1 << 25;
+/// The front of a coffee machine: twelve lit pictures of cups on a dark face, red
+/// figures and the hatch (#40348, #40417, #36526, #37377). Measured on #40348 against a
+/// machine 1.84 m high. Lit at night in #40348 (a hall), #40417 and #40392 (the
+/// platforms of Unjeong and Wollong), the other two were taken by day. The tones of the
+/// pictures are arbitrary. The dark parts are always there. The cups melt into their pictures
+/// from 25 m on, and the pictures into one from 80 m on, where the gaps between them are as
+/// wide as a pixel.
+pub(crate) fn cup_front(b: &Batch, d: f64, x: f64, f: f64, s: f64) {
+    const TONES: [u32; 5] = [0xe6d3c0, 0xcfa88c, 0xd8c6dc, 0xc9d2b4, 0xdcc09a];
+    /// The same with a fifth of the brown of the cups, as much as these cover, and the mean of
+    /// all with the dark face between them. Mixed as light.
+    const MELTED: [u32; 5] = [0xd5c1af, 0xc19a80, 0xc9b5c8, 0xbbc0a4, 0xccb08c];
+    const ALL: u32 = 0xa6968b;
+    b.box_(Mat::RUBBER, d, x + s * 0.004, f + 1.385, 0.016, 0.81, 0.98, 0x16181a);
+    let center = b.coord(d, x, f + 0.93);
+    add_detail(b, center, "Platform machine", |b, lod| {
+        let near = lod == Lod::Near;
+        let tones = if near { TONES } else { MELTED };
+        for row in 0..3 {
+            for i in 0..4 {
+                let (along, y) = (d + s * (f64::from(i) - 1.5) * 0.21, f + 1.31 + 0.165 * f64::from(row));
+                b.box_(GOODS, along, x + s * 0.014, y, 0.008, 0.12, 0.16, tones[(row * 2 + i) as usize % tones.len()]);
+                if near {
+                    b.box_(GOODS, along, x + s * 0.02, y - 0.01, 0.008, 0.05, 0.075, 0x6b4026);
+                }
+            }
+        }
+        b.box_(GOODS, d + s * 0.13, x + s * 0.014, f + 1.13, 0.008, 0.03, 0.08, ALARM);
+    });
+    ranged(b, center, "Platform machine", [80., f64::INFINITY], |b| {
+        b.box_(GOODS, d, x + s * 0.014, f + 1.475, 0.008, 0.45, 0.79, ALL);
+    });
+    b.box_(Mat::RUBBER, d, x + s * 0.004, f + 0.71, 0.016, 0.28, 0.36, 0x22262a);
+}
+/// The lamp beside the bell of a hydrant.
+pub(super) const ALARM: u32 = 0xe8362a;
+const GREEN: u32 = 0x35e25f;
+
+/// The button of the orange intercoms. All of it is green at Singil (#24458), Seokgye
+/// (#41826) and Uijeongbu (#30998). At Soraepogu (#33752), Gajwa (#34064) and Goksan
+/// (#33317) the letters are green on black. At Deokso (#18586) it is out of order. The
+/// others are too small in the photographs and stay dark.
+pub(super) fn help(f: &Frame<'_>, stop: &str) {
+    const FRONT: f64 = 0.1065;
+    if WEB_LOOK {
+        return;
+    }
+    match stop {
+        "138" | "120" | "110" => f.panel(Mat::LIGHT, 0., 1.24, FRONT, 0.15, 0.08, GREEN),
+        "K261" | "K315" | "K323" => {
+            let word = print(f.batch, "phone-help", 128., 72., 1., |p, w, h| {
+                p.set_fill_style(css("#101412"));
+                p.fill_rect(0., 0., w, h);
+                p.set_text_align(Align::Center);
+                p.set_text_baseline(Baseline::Middle);
+                p.set_font(Font::new(station_font(false, "HELP"), 700, 42.));
+                p.set_fill_style(css("#4fe85a"));
+                p.fill_text("HELP", w / 2., h * 0.52, Some(w - 16.));
+            });
+            f.panel(word, 0., 1.24, FRONT, 0.15, 0.085, 0xffffff);
+        }
+        _ => {}
+    }
+}
+/// The four buttons of the red telephones, red on the left and green on the right (#38415,
+/// #511).
+pub(super) fn buttons(f: &Frame<'_>) {
+    if WEB_LOOK {
+        return;
+    }
+    for y in [1.68, 0.93] {
+        f.panel(Mat::LIGHT, 0.08, y, 0.2125, 0.05, 0.04, GREEN);
+        f.panel(Mat::LIGHT, -0.07, y, 0.2095, 0.06, 0.035, ALARM);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::shared_ground::courses;
+    use super::super::{by_walls, machine_front, telephone, under, vending, vendors};
+    use super::*;
+    use crate::material::{Surfaces, mat};
+    use crate::seoul::network::Database;
+
+    /// What gives light in the finished things, with its colour.
+    #[test]
+    fn what_is_lit_at_night_shines() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let c = courses(&db, "K1", 1.).pop().unwrap();
+        let kit = Surfaces::open();
+        let d = c.stations[3].d;
+        let shown = |key: Mat, draw: &dyn Fn(&Batch)| -> Vec<[f32; 3]> {
+            let b = Batch::new(&c, &kit, "Lamps");
+            draw(&b);
+            let model = b.finish();
+            let lit = model.draws.iter().filter(|r| r.material == key);
+            lit.flat_map(|r| r.instances.iter().map(|i| i.color)).collect()
+        };
+        let green = |c: &&[f32; 3]| c[1] > 2. * c[0];
+        let phone = |key: Mat, stop: &str| shown(key, &|b| telephone(&Frame::new(b, b.coord(d, 0., 1.), 0.), 0.3, &[1.], stop));
+        for (stop, all, greens) in [("138", 1, 1), ("120", 1, 1), ("110", 1, 1), ("K126", 0, 0), ("K323", 0, 0), ("P123", 4, 2)] {
+            let lit = phone(Mat::LIGHT, stop);
+            assert_eq!((lit.len(), lit.iter().filter(green).count()), (all, greens), "{stop}");
+        }
+        assert_eq!(phone(mat("phone-help"), "K323").len(), 1);
+        assert_eq!(phone(mat("phone-help"), "K126").len(), 0);
+
+        // The pink plates are lit, the red ones are not.
+        let sign = |color: u32| shown(Mat::LIGHT, &|b| under::plate(b, d, 0., 1., 1., color)).len();
+        assert_eq!((sign(under::PINK), sign(under::RED)), (1, 0));
+
+        // One lamp in each of the two distances, and it is red.
+        let alarm = shown(Mat::LIGHT, &|b| by_walls::dark_case(b, d, 0., 1., 1.));
+        assert!(alarm.len() == 2 && alarm.iter().all(|c| c[0] > 2. * c[1]), "{alarm:?}");
+
+        // One lit window for a drink machine, whichever of the three prints it has.
+        let windows = |draw: &dyn Fn(&Batch)| -> usize { (0..3).map(|n| shown(mat(&format!("Drinks window {n}")), draw).len()).sum() };
+        assert_eq!(windows(&|b| vendors(b, d, 0., 1., 1., &[0x2f7d4b], false)), 1);
+        assert_eq!(windows(&|b| machine_front(&Frame::new(b, b.coord(d, 0., 1.), 0.), 0., 0xc6cacc)), 1);
+
+        let tall = |key: Mat, paint: u32, high: f64| {
+            let b = Batch::new(&c, &kit, "Cards");
+            vendors(&b, d, 0., 1., 1., &[paint], false);
+            let model = b.finish();
+            let near = model.draws.iter().filter(|r| r.range.as_ref().is_none_or(|r| r.near == 0.));
+            let of = near.filter(|r| r.material == key).flat_map(|r| r.instances.iter());
+            of.filter(|i| (i.matrix().elements[5] - high).abs() < 1e-3).count()
+        };
+        // The coffee machine has twelve pictures and not the big window.
+        let coffee = CUPS | 0xb4b8bb;
+        assert_eq!([0.12, 0.05, 0.03, 0.98].map(|h| tall(Mat::LIGHT, coffee, h)), [12, 12, 1, 0]);
+        assert_eq!(tall(Mat::PAINT, coffee, 1.84), 1);
+        // Fewer parts from step to step, and light in each of them.
+        let b = Batch::new(&c, &kit, "Steps");
+        cup_front(&b, d, 0., 1., 1.);
+        let model = b.finish();
+        let parts = |near: f64| -> usize {
+            let of = model.draws.iter().filter(|r| r.range.as_ref().is_some_and(|r| r.near == near));
+            of.map(|r| r.instances.len()).sum()
+        };
+        assert_eq!([0_f64, 25_f64, 80_f64].map(parts), [25_usize, 13_usize, 1_usize]);
+        // Each station whose photograph shows one has one.
+        for (line, stop) in [
+            ("K1", "111"),
+            ("K1", "134"),
+            ("K1", "139 far"),
+            ("K1", "143"),
+            ("K1", "144"),
+            ("K1", "P145"),
+            ("K1", "P146"),
+            ("K1", "P148"),
+            ("K1", "P150"),
+            ("K1", "P172"),
+            ("K4", "449"),
+            ("Kd", "K261"),
+            ("Kd", "K265"),
+            ("Kc", "K329"),
+            ("Kc", "K333"),
+            ("Kf", "P139"),
+            ("Kf", "P140"),
+        ] {
+            assert_eq!(vending(line, stop).unwrap().iter().filter(|p| *p & CUPS != 0).count(), 1, "{line} {stop}");
+        }
+    }
+}

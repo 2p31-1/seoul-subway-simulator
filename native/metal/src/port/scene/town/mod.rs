@@ -6,17 +6,17 @@ mod data;
 mod ground;
 mod homes;
 mod low_rise;
+mod room;
 mod square;
 mod wires;
 
 use super::campus::Floor;
-use super::cityscape::Parking;
 use super::land::Land;
 use super::materials::LightMode;
 use super::seoul_facades::{SeoulBlock, SeoulBlocks};
 use crate::seoul::city::unzip;
 pub use data::{Block, Kind, Plot, Source};
-pub use ground::{SURFACES, split};
+pub use ground::{SURFACES, masked, split};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -84,6 +84,16 @@ impl Town {
         let block = slot.get_or_init(read).clone()?;
         Some(Tile { block, n: place(k) })
     }
+    /// How far the highest cover at a point of a tile lies above the terrain.
+    pub fn cover(&self, k: Key, x: f64, z: f64) -> Option<f64> {
+        let plot = self.plot(k)?;
+        let laid = plot.covers.iter().filter(|(_, _, rings)| ground::within(rings, [x, z]));
+        laid.map(|(cover, ..)| cover.rise()).max_by(f64::total_cmp)
+    }
+    /// The ground of a square that climbs to the pavement of its street, at a point of a tile.
+    pub fn level(&self, k: Key, land: &dyn Land, x: f64, z: f64) -> Option<f64> {
+        apron::level(land, &*self.plot(k)?, [x, z])
+    }
     #[cfg(test)]
     fn files(&self) -> impl Iterator<Item = Key> {
         self.index.keys().copied()
@@ -102,7 +112,7 @@ impl std::ops::Deref for Tile {
 }
 
 /// Everything added to a detailed tile.
-pub fn draw(b: &mut SeoulBlocks, plot: &Plot, land: &dyn Land, floor: Floor, mode: LightMode, park: Parking) {
+pub fn draw(b: &mut SeoulBlocks, plot: &Plot, land: &dyn Land, floor: Floor, mode: LightMode) {
     let raised = apron::Raised::new(land, plot);
     ground::draw(&b.batch, plot, &raised, floor);
     let lanes = low_rise::Lanes::of(plot);
@@ -111,7 +121,7 @@ pub fn draw(b: &mut SeoulBlocks, plot: &Plot, land: &dyn Land, floor: Floor, mod
         let SeoulBlock { x, z, w, l, yaw, .. } = *row;
         let datum = land.ground(x, z);
         let low = floor(x, z, w + 0.2, l + 0.23, yaw * 0.001);
-        if low <= datum && !land.on_track(x, z, w, l, yaw * 0.001) {
+        if low <= datum && !land.hollow(x, z) && !land.on_track(x, z, w, l, yaw * 0.001) {
             if !b.on_station(row) && low_rise::draw(&b.batch, home, land, &lanes) {
                 continue;
             }
@@ -119,11 +129,11 @@ pub fn draw(b: &mut SeoulBlocks, plot: &Plot, land: &dyn Land, floor: Floor, mod
             homes::finish(&b.batch, home, datum, land);
         }
     }
-    let clear = |x: f64, z: f64, r: f64| floor(x, z, r, r, 0.) <= land.ground(x, z);
+    let clear = |x: f64, z: f64, r: f64| floor(x, z, r, r, 0.) <= land.ground(x, z) && !land.hollow(x, z);
     homes::fences(&b.batch, plot, land, &clear);
-    homes::yards(&b.batch, plot, land, &clear, park);
+    homes::yards(&b.batch, plot, land, &clear);
     wires::draw(&b.batch, plot, land, &clear);
-    square::draw(&b.batch, plot, &raised, &clear, park);
+    square::draw(&b.batch, plot, &raised, &clear);
 }
 
 #[cfg(test)]

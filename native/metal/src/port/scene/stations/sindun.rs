@@ -4,6 +4,7 @@
 //! stone, and the ticket hall crosses the tracks one floor above the street.
 //! Sources are in docs/seoul-gyeonggang-platforms.md. Levels are estimated
 //! from the ground around the station, stairs and catenary, in metres.
+use super::moving_stairs::{Climb, Side};
 use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
@@ -76,6 +77,17 @@ const FAR: f64 = 30.5;
 pub fn sindun_hall(c: &Course, st: &Platform, d: f64) -> bool {
     let u = (d - st.d) * c.dir;
     sindun(c, st) && u > FROM - 0.3 && u < TO + 0.3
+}
+/// The granite before the street front: its middle and its length along the
+/// line, its middle and its width across it.
+const GRANITE: [f64; 4] = [(FROM + TO) / 2., 36., FAR + 8.4, 16.];
+/// The level of that granite where it lies under a place, in the world. It is
+/// measured from the track to Yeoju, as in `building`.
+pub fn sindun_granite(c: &Course, st: &Platform, d: f64, q: f64) -> Option<f64> {
+    let [u, long, x, wide] = GRANITE;
+    let across = if c.dir > 0. { q } else { gap_at(c, st.d) - q };
+    let on = js::abs((d - st.d) * c.dir - u) < long / 2. && js::abs(across - x) < wide / 2.;
+    on.then(|| c.frame(st.d + c.dir * u).y + cut_top(u) - 0.02)
 }
 const CROWN: [[f64; 2]; 10] =
     [[-15.7, 9.6], [-15.7, 11.9], [-14.8, 12.9], [-10., 13.8], [-4., 14.2], [4., 14.2], [10., 13.8], [14.8, 12.9], [15.7, 11.9], [15.7, 9.6]];
@@ -220,12 +232,24 @@ fn rise(b: &Batch, st: &Platform, x: f64, s: f64, f: f64, labels: &Signs) {
         let u = start + (i + 0.5) * run / n;
         let h = up(start + (i + 1.) * run / n);
         b.box_(Mat::CEMENT, d(u), x - s * 0.62, (f + h) / 2., 1.1, h - f, run / n + 0.006, 0xa8a59d);
-        if i % 2. == 0. {
-            b.box_(Mat::STEEL, d(u), x + s * 0.62, h - 0.12, 0.98, 0.3, 2. * run / n, 0x3d4143);
+    }
+    // The escalator ends level before the hall. Deep green panes, dark posts
+    // before the first step (#19707).
+    let climb = {
+        let steps = js::ceil((FLOOR - f) / 0.2);
+        Climb { b, d: d(start), way: dir, f, steps, run: (run - 1.) / steps, rise: (FLOOR - f) / steps, drift: 0., crest: true }
+    };
+    climb.lane(x + s * 0.57, 0.9);
+    for q in [0.05, 1.09] {
+        climb.side(x + s * q, Side::Tint(0x2f7a62));
+        b.box_(Mat::PAINT, d(start - 1.4), x + s * q, f + 0.53, 0.13, 1.06, 0.16, 0x1f2123);
+        for i in js::range(0., 4.) {
+            b.box_(Mat::PAINT, d(start - 1.483), x + s * q, f + 0.31 + i * 0.14, 0.066, 0.066, 0.01, 0xe6e6e2);
         }
     }
-    for q in [-1.2, -0.04, 1.16] {
-        b.rod(Mat::RUBBER, b.coord(d(start), x + s * q, f + 0.98), b.coord(d(start + run), x + s * q, FLOOR + 0.98), 0.04, 0x25282a, 0.);
+    b.box_(Mat::STEEL, d(start + run - 0.5), x + s * 0.57, FLOOR - 0.06, 1.1, 0.12, 1., 0x9a9c9b);
+    for q in [-1.14, -0.1] {
+        b.rod(Mat::STEEL, b.coord(d(start), x + s * q, f + 0.92), b.coord(d(start + run), x + s * q, FLOOR + 0.92), 0.025, 0xc2c6c5, 0.);
         b.rod(Mat::STEEL, b.coord(d(start), x + s * q, f + 0.5), b.coord(d(start + run), x + s * q, FLOOR + 0.5), 0.025, 0xc2c6c5, 0.);
     }
     for q in [-1.22, 1.2] {
@@ -376,6 +400,7 @@ fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) 
         b.box_(Mat::RUBBER, door, q, street + 1.5, 4.6, 3., 0.5, 0x33393a);
         b.box_(Mat::BASE, door + dir * o * 0.1, q + 2.7 * dir, street + 1.6, 0.8, 3.2, 0.7, 0xe0b43f);
         b.box_(Mat::PAINT, door + dir * o * 0.35, q, street + 3.3, 5.4, 0.62, 0.16, 0x1d53a4);
+        super::kh_survey::end_door(b, labels.entrance, door + dir * o * 0.35, q, street + 3.3, o);
         b.box_(Mat::STEEL, door + dir * o * 2.2, q, street + 3.9, 7., 0.16, 4., 0x596066);
         for k in [-1., 1.] {
             b.pole(Mat::STEEL, door + dir * o * 3.8, q + k * 3., street + 1.95, 0.13, 3.9, 0x596066);
@@ -391,5 +416,6 @@ fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) 
     let arm = |u: f64, h: f64| b.coord(d(at + u), jar, street + h);
     b.rod(Mat::BASE, arm(-4.6, 0.9), arm(-1.9, 2.9), 0.5, 0xa07a40, 0.);
     b.rod(Mat::BASE, arm(-1.9, 2.9), arm(-0.5, 3.7), 0.36, 0xa07a40, 0.);
-    b.box_(Mat::GRANITE, d(um), x(FAR + 8.4), street - 0.82, 16., 1.6, 36., 0xc4bdb1);
+    let [at, long, q, wide] = GRANITE;
+    b.box_(Mat::GRANITE, d(at), x(q), street - 0.82, wide, 1.6, long, 0xc4bdb1);
 }

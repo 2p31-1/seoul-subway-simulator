@@ -3,20 +3,26 @@ use super::arex_parts::{Shed, door_studs};
 use super::arex_terminal::{terminal_hall, under_vault};
 use super::arex_underground::arex_underground;
 use super::bundang::bundang;
+use super::ceiling_cameras::eye_of;
+use super::ceiling_props::{Aisle, ceiling_props};
 use super::goldline::{door_marks, goldline, purifier};
 use super::gtx::gtx;
+use super::gurae_island::Island;
 use super::gyeonggang::gyeonggang;
 use super::migeum_wall::migeum_wave;
 use super::seohyeon_wall::seohyeon_bay;
 use super::smoke_glass::smoke_glass;
 use super::suseo_wall::suseo_bay;
+use super::fire_case::{Coat, fire_case};
+use super::metro_gates::{Body, Trim, metro_gate};
+use super::moving_stairs::{Climb, Side};
 use super::wall_calls::{hydrant, notice, telephone};
 use super::shinbundang::shinbundang;
 use crate::course::{Course, Platform};
 use crate::geom::{self, Color, Vector3};
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK, mat};
-use crate::scene::board_sizes::hang_board;
+use crate::scene::board_sizes::{board_at, hang_board};
 use crate::scene::concourse::{Flight, Hall};
 use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
@@ -35,7 +41,10 @@ pub enum Inlay {
     /// Pale bands from the doors past the middle, and between them dark ones that
     /// come from the wall.
     Stagger,
+    /// One dark bar at every column, from there to the wall.
     Long,
+    /// Broad courses across the aisle joined at one end in pairs.
+    Hoops,
     Weave,
     Chevron,
     Rows,
@@ -302,6 +311,8 @@ pub struct Fit {
     pub arcs: bool,
     /// Smoke glass across the ceiling before the stairs.
     pub smoke: bool,
+    /// No wall behind the platform, but gates and the lower floor of the high speed trains (dongtan.rs).
+    pub lower: bool,
     /// Green stepped wave of Migeum along the foot of the wall.
     pub wave: bool,
     /// Folded steel sheet with upright ribs instead of wall panels.
@@ -400,6 +411,7 @@ pub const FIT: Fit = Fit {
     steps: false,
     arcs: false,
     smoke: false,
+    lower: false,
     wave: false,
     ribbed: false,
     cabinet: None,
@@ -430,7 +442,11 @@ fn reread(route: &str, id: &str, mut fit: Fit) -> Fit {
         part(16, k[0]) | part(8, k[1]) | part(0, k[2])
     };
     match (route, id) {
-        ("Km", _) => fit.wall = scale(fit.wall, [0.84, 0.825, 0.8]),
+        ("Km", _) => {
+            fit.wall = scale(fit.wall, [0.84, 0.825, 0.8]);
+            // Thin and grey, not black: 519, 520 and 524.
+            fit.joint = fit.joint.or(Some(0x74726c));
+        }
         ("Ke", "A01") => fit.ceiling = 0x747573,
         ("Ke", "A02") => fit.ceiling = 0x838583,
         ("Ke", "A03") => fit.ceiling = 0x72716e,
@@ -439,6 +455,7 @@ fn reread(route: &str, id: &str, mut fit: Fit) -> Fit {
             fit.wall = scale(fit.wall, [0.86; 3]);
             fit.inlay = Some((Inlay::Stagger, 0xd2d0cb));
         }
+        ("Ko", "X101" | "X103") => fit.bench = Some([0x6e3a30, 0x3d4043]),
         ("Ke", "A042") => fit.wall = scale(fit.wall, [0.84; 3]),
         _ => {}
     }
@@ -647,6 +664,7 @@ pub fn fit_station(
         tall,
         upper,
     };
+    let place = fit.lower.then(|| super::dongtan::Place { b, mid, dir, ends: [a, z], floor: f, roof: room.roof, top: y, flights: &room.flights });
     if !hall {
         let slab = |u: f64, v: f64, l: f64, r: f64| b.sweep(Mat::CEMENT, u, v, &[P(l, y), P(r, y)], fit.shell.unwrap_or(0x55585b), 2., 3.2);
         if let Some(upper) = upper {
@@ -685,6 +703,9 @@ pub fn fit_station(
         }
         let (w, h) = labels.plaque.as_ref().map_or((1.6, 0.8), |p| (p.width, p.height));
         super::bundang_sites::beyond(b, &st.stop.code, [a, z], [x, s], [f, y], mid, (labels.name_for(s < 0.), w, h));
+        if let Some(place) = &place {
+            super::dongtan::boards(place, [x, s], (labels.name_for(s < 0.), w, h));
+        }
         for h in [0.42, 0.71, 3.84] {
             b.sweep(Mat::STEEL, a, z, &[P(x + s * 0.015, h), P(x + s * 0.015, h + 0.11)], 0x494f53, 1., 3.2);
         }
@@ -705,10 +726,19 @@ pub fn fit_station(
         let edge = if fence > 0. { left } else { right };
         room.door_side(edge, fence);
         room.aisle(edge, fence, right - left);
+        if let Some(place) = &place {
+            super::dongtan::beyond(place, edge, fence);
+        }
         super::shinbundang_sites::platform(b, &st.stop.code, [st.d, edge + fence * (right - left)], -fence, f);
+        super::kn_survey::platform(b, &st.stop.code, [st.d, edge + fence * (right - left)], -fence, f);
+        super::kn_suji::platform(b, &st.stop.code, [st.d, edge + fence * (right - left)], -fence, f);
+    }
+    if let Some(place) = &place {
+        super::dongtan::between(place, gap_at(&b.course, mid) / 2.);
     }
     let deck = super::arex_city_sites::Deck { flights: &room.flights, ends: [a, z], floor: f, roof: room.roof };
     super::arex_city_sites::platform(b, st, &deck, aprons);
+    super::ka_airport::platform(b, st, &deck, aprons);
 }
 /// Whether the flight in direction `e` leads on to the ticket hall.
 fn rises(upper: Option<&Hall>, e: f64) -> bool {
@@ -717,6 +747,20 @@ fn rises(upper: Option<&Hall>, e: f64) -> bool {
 impl Room<'_> {
     fn in_well(&self, d: f64, margin: f64) -> bool {
         self.flights.iter().any(|&[q, e, l]| (d - q) * e > -margin && (d - q) * e < l + margin)
+    }
+    /// Where a board `wide` across, `inner` from the middle of the stairs, hangs
+    /// clear of them: the rails rise through its height within three metres.
+    /// It moves to the near side of the foot and out of the columns there.
+    fn before_stairs(&self, d: f64, inner: f64, wide: f64) -> f64 {
+        // Half the stairs with their cladding, and a hand's breadth.
+        if WEB_LOOK || inner - wide / 2. > 1.375 + 0.15 {
+            return d;
+        }
+        let Some(&[foot, e, _]) = self.flights.iter().find(|&&[q, e, l]| (d - q) * e > -1.2 && (d - q) * e < l + 0.3) else { return d };
+        let posts = self.fit.columns.as_ref().map_or(vec![], |c| self.marks(c.pitch, c.pitch / 2.));
+        let r = self.fit.columns.as_ref().map_or(0., |c| c.r + 0.35);
+        // The smoke glass hangs 2.3 m before the foot.
+        (0..9).map(|i| foot - e * (3.4 + 0.3 * f64::from(i))).find(|d| posts.iter().all(|p| js::abs(p - d) > r)).unwrap_or(foot - e * 4.9)
     }
     fn in_tall(&self, d: f64, margin: f64) -> bool {
         self.tall.is_some_and(|[lo, hi]| d > lo - margin && d < hi + margin)
@@ -1235,7 +1279,9 @@ impl Room<'_> {
                 }
             }
         }
-        self.wall_face(x, -s, width);
+        if !fit.lower {
+            self.wall_face(x, -s, width);
+        }
         if fit.form == Some(Form::Fold) && !WEB_LOOK {
             self.folds(x, -s);
         }
@@ -1270,6 +1316,10 @@ impl Room<'_> {
         }
         self.crossings(at, 1.05, width - 0.03);
         self.fittings(at, width);
+        if (self.gold_line || self.arex_line) && !WEB_LOOK {
+            let post = fit.columns.as_ref().map_or(99., |c| c.u);
+            self.overhead([edge, x], s, &points, post);
+        }
         if let Some((timber, long)) = fit.timber {
             for &[q, e, _] in flights {
                 let (lo, hi) = (js::min(q - e * long, q + e * 1.3), js::max(q - e * long, q + e * 1.3));
@@ -1333,6 +1383,61 @@ impl Room<'_> {
         }
         b.box_(Mat::PAINT, q + end * 0.04, at(width * 0.56), f + 1.06, 1.02, 2.12, 0.05, tint(0xbcc2c2, 1.14));
         b.box_(Mat::LIGHT, q + end * 0.06, at(width * 0.56), f + 2.34, 0.36, 0.17, 0.05, 0x42a874);
+    }
+
+    /// Louvres, loudspeakers, detectors and cameras: 405, 519 to 524 and 6400 on
+    /// the Goldline, 971 on the airport railway. How far apart is an estimate.
+    fn overhead(&self, [edge, back]: [f64; 2], s: f64, points: &[ProfilePoint], post: f64) {
+        let &Self { b, st, fit, a, z, mid, roof, gold_line, .. } = self;
+        let width = js::abs(back - edge);
+        let level = |x: f64| {
+            let u = (x - edge) * s;
+            points.windows(2).find(|p| u >= p[0][0] && u <= p[1][0]).map_or(roof, |p| {
+                let long = p[1][0] - p[0][0];
+                p[0][1] + (p[1][1] - p[0][1]) * if long > 0. { (u - p[0][0]) / long } else { 0. }
+            })
+        };
+        // Lamps this near the doors are not drawn.
+        let lamps: Vec<f64> = fit
+            .lights
+            .iter()
+            .filter(|&&(row, kind, _)| kind != Lamp::Cross && !(kind == Lamp::Spot && (0. ..1.7).contains(&row)))
+            .map(|&(row, ..)| edge + s * if row < 0. { width + row } else { row })
+            .collect();
+        // Slats, battens and the curve of a vault have nothing hanging from them.
+        let bare = match fit.form {
+            Some(Form::Slats) => [1.1, 3.],
+            Some(Form::Battens) => [width * 0.5, width],
+            Some(Form::Vault) => [1.95, width - 1.2],
+            _ => [0., 0.],
+        };
+        // Those that lie across the platform leave room between them.
+        let crossed = |d: f64, u: f64, m: f64| {
+            fit.lights.iter().filter(|l| l.1 == Lamp::Cross).any(|&(row, _, pitch)| {
+                let row = if row < 0. { width + row } else { row };
+                let away = js::abs(d - mid - pitch / 2. - js::round((d - mid) / pitch - 0.5) * pitch);
+                js::abs(u - row) < 0.68 + m && away < 0.18 + m
+            })
+        };
+        let aisle = Aisle {
+            a,
+            z,
+            centre: mid,
+            edge,
+            back,
+            s: -s,
+            rim: 1.05,
+            post,
+            lamps: &lamps,
+            pitch: 0.1,
+            vented: !gold_line,
+            spots: false,
+            eye: eye_of(&b.course.line.code, &st.stop.code),
+        };
+        ceiling_props(b, &aisle, level, |d, x, m| {
+            let u = (x - edge) * s;
+            crossed(d, u, m) || u < 1.05 + m || u > width - m || u > bare[0] - m && u < bare[1] + m || self.in_tall(d, m + 0.2) || u > width - 2.75 - m && self.in_well(d, 1.4 + m)
+        });
     }
 
     /// Panelled room in front of the flight, open to the slab of the hall, with
@@ -1799,6 +1904,36 @@ impl Room<'_> {
             b.sweep(stone, a, z, &[P(at(width - 0.36), f + 0.005), P(at(width - 0.02), f + 0.005)], color, 1., 3.2);
             return;
         }
+        if kind == Inlay::Long {
+            // One bar in line with every column, across the aisle behind it
+            // (#407, #960, #994, #1002, #579, #581). Migeum has them without
+            // columns (#961). Lengths are estimates from the columns.
+            let (pitch, first, last) = match &fit.columns {
+                _ if from < 0. => (9.6, middle - 1.25, middle + 1.25),
+                Some(c) => (c.pitch, c.u + c.r + 0.45, width - 0.3),
+                None => (9.6, width - 3.2, width - 0.7),
+            };
+            for d in self.marks(pitch, pitch / 2.) {
+                if !self.in_well(d, 2.) {
+                    b.box_(stone, d, at((first + last) / 2.), f + 0.004, last - first, 0.007, 0.2, color);
+                }
+            }
+            return;
+        }
+        if kind == Inlay::Hoops {
+            // Moran (#87): grey granite in the shape of a U, open to the doors.
+            // The spacing is an estimate.
+            for d in self.marks(7.2, 1.8) {
+                if self.in_well(d, 1.8) {
+                    continue;
+                }
+                for o in [-1.2, 1.2] {
+                    b.box_(stone, d + o, at(middle), f + 0.004, to - from, 0.007, 0.6, color);
+                }
+                b.box_(stone, d, at(to - 0.3), f + 0.004, 0.6, 0.007, 1.8, color);
+            }
+            return;
+        }
         if kind == Inlay::Stagger {
             // Photos 24887, 18826 and 19681. The spacing is an estimate.
             for (i, d) in self.marks(2.4, 0.).into_iter().enumerate() {
@@ -1942,19 +2077,23 @@ impl Room<'_> {
                 return;
             }
             Inlay::Checker => {
-                // Chequered field of small slabs along the wall, broken at intervals.
-                for d in self.marks(6., 0.) {
-                    for i in 0..9 {
-                        for j in 0..3 {
-                            if (i + j) % 2 == 0 {
-                                continue;
-                            }
-                            let (l, u) = (d - 1.8 + f64::from(i) * 0.4, to - 0.75 - f64::from(j) * 0.4);
-                            if self.in_well(l, 0.3) || u < from {
-                                continue;
-                            }
-                            let p = |o: f64, k: f64| b.coord(l + o * 0.2, at(u + k * 0.2), f + 0.008);
-                            b.quad(stone, p(-1., -1.), p(1., -1.), p(1., 1.), p(-1., 1.), color, 1.);
+                // Two columns of small slabs in turn all along the wall, and at
+                // intervals a field of three by four inside the doors (#562, #30458).
+                // How far apart the fields lie is an estimate.
+                const SLAB: f64 = 0.4;
+                let square = |l: f64, u: f64| {
+                    if !self.in_well(l, 0.7) {
+                        let p = |o: f64, k: f64| b.coord(l + o * SLAB / 2., at(u + k * SLAB / 2.), f + 0.008);
+                        b.quad(stone, p(-1., -1.), p(1., -1.), p(1., 1.), p(-1., 1.), color, 1.);
+                    }
+                };
+                for (i, d) in numbered(SLAB) {
+                    square(d, to - 0.1 - i % 2. * SLAB);
+                }
+                for d in self.marks(12., 3.) {
+                    for i in 0..4 {
+                        for j in (0..3).filter(|j| (i + j) % 2 == 0) {
+                            square(d + (f64::from(i) - 1.5) * SLAB, from + 0.3 + f64::from(j) * SLAB);
                         }
                     }
                 }
@@ -2015,8 +2154,6 @@ impl Room<'_> {
             let u = from + (to - from) * [0.16, 0.62, 0.36, 0.84, 0.5][(i % 5.) as usize];
             if kind == Inlay::Squares {
                 b.box_(stone, d, at(u), f + 0.004, 0.58, 0.007, 0.58, color);
-            } else if kind == Inlay::Long {
-                b.box_(stone, d, at(u), f + 0.004, 0.15, 0.007, 1.18, color);
             } else {
                 b.box_(stone, d, at(u), f + 0.004, 1.18, 0.007, 0.15, color);
             }
@@ -2055,33 +2192,51 @@ impl Room<'_> {
         }
         let (run, rise) = (GOING, RISE);
         let steps = js::min(if self.hall || up { CLIMB } else { 20. }, js::floor(shaft / run));
-        let slope = js::atan(rise / run);
-        let length = js::hypot(&[run, rise]) * steps;
         for i in js::range(0., steps) {
             let h = rise * (i + 1.);
             let t = (i + 0.5) * run;
             b.box_(Mat::LIGHT, along(t), lane(2.08), f + h / 2., 1.14, h, run + 0.002, if i % 2. != 0. { 0x8b8a85 } else { 0x93928c });
             b.box_(Mat::PAINT, along(t - 0.13), lane(2.08), f + h + 0.002, 1.14, 0.012, 0.04, 0x55585a);
             for u in [0.42, 1.08] {
-                b.box_(Mat::RUBBER, along(t), lane(u), f + h / 2., 0.62, h, run + 0.002, 0x24272a);
-                b.box_(Mat::STEEL, along(t - 0.13), lane(u), f + h, 0.6, 0.008, 0.03, 0x777b7e);
+                b.box_(Mat::RUBBER, along(t), lane(u), f + h / 2. - 0.01, 0.62, h - 0.02, run + 0.002, 0x24272a);
             }
         }
-        let rail = |u: f64, color: u32, key: Mat, deep: f64, h: f64| {
-            b.box_r(key, along(steps * run / 2.), lane(u), f + steps * rise / 2. + h, 0.06, deep, length, color, 0., e * slope, 0.)
-        };
-        for u in [0.08, 0.75, 1.42] {
-            rail(u, 0x8b9094, Mat::STEEL, 0.26, 0.2);
-            rail(u, 0x2f7a62, Mat::GLASS, 0.6, 0.62);
-            rail(u, 0x191c1e, Mat::RUBBER, 0.08, 0.95);
-            b.box_(Mat::STEEL, along(-0.4), lane(u), f + 0.45, 0.1, 0.9, 0.7, 0x9a9ea1);
-            b.box_(Mat::RUBBER, along(-0.45), lane(u), f + 0.94, 0.11, 0.09, 0.86, 0x1b1e20);
-            b.box_(Mat::STEEL, along(-1.1), lane(u), f + 0.5, 0.13, 1., 0.13, 0xc3c7c9);
-            b.box_(Mat::LIGHT, along(-1.17), lane(u), f + 0.86, 0.08, 0.08, 0.02, if u < 1. { 0x3fae66 } else { 0xc64336 });
+        // Escalators between green panes (24887, 41320, 581, 29521).
+        let climb = Climb { b, d: start, way: e, f, steps, run, rise, drift: 0., crest: false };
+        for u in [0.415, 1.085] {
+            climb.treads(lane(u), 0.54);
+            climb.plate(lane(u), 0.55);
         }
-        rail(2.68, 0x9da2a5, Mat::STEEL, 0.05, 0.95);
-        rail(2.68, 0x9da2a5, Mat::STEEL, 0.04, 0.5);
-        b.box_(Mat::STEEL, along(-0.42), lane(0.75), f + 0.008, 1.3, 0.016, 0.8, 0x7a7e80);
+        for u in [0.08, 0.75, 1.42] {
+            climb.side(lane(u), Side::Tint(0x2f7a62));
+        }
+        climb.post(lane(0.08), true);
+        climb.post(lane(1.42), false);
+        // Two round rails on posts over the side of the stairs. They end level
+        // before the first step.
+        {
+            const PIPE: u32 = 0xb4b8ba;
+            let line = |t: f64| f + rise * js::max(0., t) / run;
+            let bay = (steps * run - 0.3) / js::max(1., js::round((steps * run - 0.3) / 1.5));
+            let mut ends: Vec<f64> = vec![-0.3];
+            ends.extend(js::upto(0.3, steps * run + 0.01, bay));
+            for (i, &t) in ends.iter().enumerate() {
+                b.rod(Mat::STEEL, b.coord(along(t), lane(2.7), line(t) + if t > 0. { 0.1 } else { 0. }), b.coord(along(t), lane(2.7), line(t) + 0.93), 0.02, PIPE, 0.);
+                if i > 0 {
+                    // From level to sloping at the first step.
+                    let from = ends[i - 1];
+                    let mut parts = vec![from, t];
+                    if from < 0. {
+                        parts.insert(1, 0.);
+                    }
+                    for p in parts.windows(2) {
+                        for h in [0.5, 0.93] {
+                            b.rod(Mat::STEEL, b.coord(along(p[0]), lane(2.7), line(p[0]) + h), b.coord(along(p[1]), lane(2.7), line(p[1]) + h), 0.022, PIPE, 0.);
+                        }
+                    }
+                }
+            }
+        }
         b.sweep(
             self.studs(),
             js::min(along(-1.75), along(-1.45)),
@@ -2092,7 +2247,8 @@ impl Room<'_> {
             3.2,
         );
         // The board hangs before the first step, or it would be in the way of heads.
-        self.hang(along(-0.35), lane(1.6), labels.exit, 2.2, 0.4);
+        let exit = super::kx_gtx::exits(b, &self.st.stop.code).unwrap_or(labels.exit);
+        self.hang(along(-0.35), lane(1.6), exit, 2.2, 0.4);
         // Cladding below the flight, following the slope of the steps.
         let (foot, peak) = (steps * run, steps * rise);
         let (skin, glow, pitch) = if fit.grain { (WALL_GRAIN, GRAIN_LIGHT, GRAIN_PITCH) } else { (Mat::PAINT, 1., 1.) };
@@ -2104,22 +2260,27 @@ impl Room<'_> {
             if shaft - foot > 0.05 {
                 b.quad(skin, p(foot, 0.), p(shaft, 0.), p(shaft, top - f), p(foot, top - f), cladding, pitch);
             }
-            b.quad(Mat::BASE, p(0., 0.), p(shaft, 0.), p(shaft, fit.skirt), p(0., fit.skirt), black, 1.);
+            // The skirting lies over the cladding and ends with it at the first step.
+            let low = |t: f64, h: f64| b.coord(along(t), lane(u + if u < 0. { -0.005 } else { 0.005 }), f + h);
+            let t = js::max(0., (fit.skirt - 0.12) * run / rise);
+            b.quad(Mat::BASE, low(0., 0.), low(t, 0.), low(t, fit.skirt), low(0., js::min(0.12, fit.skirt)), black, 1.);
+            b.quad(Mat::BASE, low(t, 0.), low(shaft, 0.), low(shaft, fit.skirt), low(t, fit.skirt), black, 1.);
             for t in js::upto(1.2, foot, 1.2) {
-                b.box_(Mat::PAINT, along(t), lane(u), f + rise * t / run / 2., 0.008, rise * t / run, 0.012, joint);
+                let h = rise * t / run + 0.12;
+                b.box_(Mat::PAINT, along(t), lane(u), f + h / 2., 0.008, h, 0.012, joint);
             }
         }
         // Panelled back of the shaft with the doors of a store room and a grille.
-        self.clad(along(shaft), lane(1.37), (f + top) / 2., [2.7, top - f, 0.06], core, 1.62);
+        self.clad(along(shaft), lane(1.37), (f + top) / 2., [2.77, top - f, 0.06], core, 1.62);
         let back = along(shaft) + e * 0.034;
         for u in [0.5, 2.24] {
             b.box_(Mat::PAINT, back, lane(u), (f + top) / 2., 0.012, top - f, 0.008, joint);
         }
         let [_, course] = fit.panel;
         for h in js::upto(course, top - f, course) {
-            b.box_(Mat::PAINT, back, lane(1.37), f + h, 2.7, 0.012, 0.008, joint);
+            b.box_(Mat::PAINT, back, lane(1.37), f + h, 2.77, 0.012, 0.008, joint);
         }
-        b.box_(Mat::BASE, back, lane(1.37), f + fit.skirt / 2., 2.7, fit.skirt, 0.02, black);
+        b.box_(Mat::BASE, back, lane(1.37), f + fit.skirt / 2., 2.77, fit.skirt, 0.02, black);
         b.box_(Mat::STEEL, back, lane(1.37), f + 1.07, 1.7, 2.14, 0.02, 0x9a9fa2);
         for o in [-1., 1.] {
             b.box_(Mat::PAINT, back + e * 0.012, lane(1.37 + o * 0.4), f + 1.05, 0.77, 2.04, 0.02, 0xc3c5c4);
@@ -2167,6 +2328,8 @@ impl Room<'_> {
             let u = if *o > 0. { 2.75 } else { -0.01 };
             b.box_(Mat::PAINT, back - e * 0.42, at(width - u - o * 0.012), low + h / 2., 0.024, h, 0.92, color);
             b.box_(Mat::PAINT, back + e * 0.052, at(width - u + o * 0.21), low + h / 2., 0.44, h, 0.024, color);
+            let side = [back - e * 0.42, at(width - u - o * 0.012), -o * (at(1.) - at(0.))];
+            super::kn_survey::way_out(b, side, [back + e * 0.052, at(width - u + o * 0.21), e], [low, h]);
         }
     }
 
@@ -2215,8 +2378,23 @@ impl Room<'_> {
         let level = f + 2.62;
         let lid = if self.in_tall(d, 0.) { y - 0.05 } else { roof };
         b.box_(Mat::RUBBER, d, x, level, w + 0.06, h + 0.06, 0.13, 0x202226);
-        b.face(label, d - 0.069, x, level, w, h, 0., WHITE, 0.);
-        b.face(label, d + 0.069, x, level, w, h, PI, WHITE, 0.);
+        let labels = self.labels;
+        let [front, back] = match labels.far_platform {
+            // The arrow points to the doors on both faces (4463).
+            Some(left) if !WEB_LOOK && self.gold_line && (label == labels.platform || label == left) => {
+                // The other platform names the other end of the line.
+                let (track, right, left) = if label == labels.platform {
+                    (0., labels.platform, left)
+                } else {
+                    let right = labels.back_platform.unwrap_or(labels.platform);
+                    (gap_at(&b.course, self.st.d), right, labels.far_back_platform.unwrap_or(left))
+                };
+                if (track - x) * b.layout_sign(d) > 0. { [right, left] } else { [left, right] }
+            }
+            _ => super::kh_survey::ways(b, self.st, labels, label, d, x),
+        };
+        b.face(front, d - 0.069, x, level, w, h, 0., WHITE, 0.);
+        b.face(back, d + 0.069, x, level, w, h, PI, WHITE, 0.);
         for o in [-1., 1.] {
             b.box_(Mat::RUBBER, d, x + o * w * 0.36, (lid + level + h / 2.) / 2., 0.045, lid - level - h / 2. + 0.05, 0.045, 0x26282b);
         }
@@ -2228,13 +2406,39 @@ impl Room<'_> {
         let w = js::abs(x - at(0.));
         let [led, guide] = self.above(at(0.));
         if fit.wells.is_some() {
+            // The stairs stand against the wall.
+            let inner = w * 0.58 - 1.37;
             for d in self.marks(26., -6.) {
+                let d = self.before_stairs(d, inner, board_at(&self.b.course, self.st).width);
                 self.screen(d, at(w * 0.42), led);
             }
             for d in self.marks(26., 7.) {
-                self.hang(d, at(w * 0.42), guide, 2.3, 0.46);
+                self.hang(self.before_stairs(d, inner, 2.36), at(w * 0.42), guide, 2.3, 0.46);
             }
-            if fit.pairs.is_some() {
+            let hung: Vec<f64> = self.marks(26., -6.).into_iter().chain(self.marks(26., 7.)).collect();
+            for (from, inward) in [(self.a, 1.), (self.z, -1.)] {
+                // Clear of the screens and of the boards to the trains.
+                let d = [6., 8.5, 11.].map(|o| from + inward * o).into_iter().find(|d| hung.iter().all(|q| js::abs(q - d) > 2.));
+                if let Some(d) = d {
+                    super::kx_gtx::refuge(self.b, &self.st.stop.code, [d, at(w * 0.55), self.f, self.roof], s);
+                }
+            }
+            if fit.pairs.is_some() || fit.lower {
+                return;
+            }
+            // Sinnonhyeon and the Suji-gu Office have them on both sides of each
+            // name panel instead (2238, 35523).
+            if super::kn_survey::seats_by_names(self.b, &self.st.stop.code) {
+                for name in self.marks(16., 8. * self.dir) {
+                    for o in [-1.6, 1.6] {
+                        let d = name + o;
+                        // The steel bin of the Suji-gu Office keeps its place, see under_c.rs.
+                        let taken = &*self.st.stop.code == "D15" && js::abs(d - mid + 38.4) < 1.3;
+                        if !taken && !self.in_well(d, 1.2) {
+                            self.stool(d, x - s * 0.36);
+                        }
+                    }
+                }
                 return;
             }
             for d in self.marks(13., 3.) {
@@ -2243,8 +2447,9 @@ impl Room<'_> {
                         for o in [-1.7, -0.85, 0., 0.85, 1.7] {
                             self.cube(d + o, x - s * 0.42);
                         }
-                    } else {
+                    } else if !super::kn_survey::wall_seat(self.b, &self.st.stop.code, [mid, d, x, self.f], s) {
                         self.stool(d, x - s * 0.36);
+                        super::kx_gtx::bins(self.b, &self.st.stop.code, [d - 1.55, x, self.f], -s);
                     }
                 }
             }
@@ -2295,6 +2500,9 @@ impl Room<'_> {
             None
         };
         if fit.forest && seen.is_none() {
+            return;
+        }
+        if super::kn_survey::bench(b, &st.stop.code, [d, x, f]) {
             return;
         }
         let (key, wood, frame) = match fit.bench {
@@ -2353,6 +2561,7 @@ impl Room<'_> {
             b.pole(Mat::PAINT, d, x, f + 0.76, r + 0.07, 0.17, seat);
         }
         b.face(Mat::SHADOW, d, x, f + 0.027, r * 4., r * 4., 0., 0xffffff, -HALF);
+        super::kn_survey::column(b, &st.stop.code, [d, x, f], r, i);
         if style == Shaft::Steel {
             // Brushed casing below a louvred grille.
             b.pole(Mat::STEEL, d, x, f + 0.98, r + 0.03, 1.7, 0xc4c8ca);
@@ -2415,6 +2624,7 @@ impl Room<'_> {
             for k in [0.9, 1.8, 2.7] {
                 b.pole(Mat::BASE, d, x, f + k, r + 0.004, 0.012, 0x6c7073);
             }
+            super::kn_survey::seams(b, &st.stop.code, [d, x, f], r, h);
         } else if style == Shaft::Clay {
             // Narrow stainless bands divide the tiled shaft.
             for k in [0.86, 1.72, 2.58] {
@@ -2487,6 +2697,7 @@ impl Room<'_> {
         let &Self { b, fit, labels, f, dir, .. } = self;
         let (w, h) = labels.plaque.as_ref().map_or((1.6, 0.8), |p| (p.width, p.height));
         let framed = labels.plaque.as_ref().is_none_or(|p| p.edge.is_some());
+        crate::scene::props::placing::platform::under::back_wall(b, self.st, x, s, f);
         // Full-height glass panels fill the wall from the skirting to the ceiling.
         let level = if h > 2. {
             f + (fit.skirt + fit.roof) / 2.
@@ -2556,6 +2767,7 @@ impl Room<'_> {
                 }
                 b.face(labels.name_for(s < 0.), d, x + s * 0.066, level, w, h, s * HALF, WHITE, 0.);
             }
+            super::kx_gtx::name_doors(b, &self.st.stop.code, [self.mid, d, x, f], s, crate::scene::props::placing::platform::under::Way::Down.here(b, self.st, x));
             if let Some(brick) = fit.arches {
                 let p = |t: f64, k: f64| b.coord(d - js::cos(t * PI) * (2.35 + k), x + s * 0.03, f + 1.5 + js::sin(t * PI) * (1.02 + k));
                 for i in js::range(0., 12.) {
@@ -2569,6 +2781,9 @@ impl Room<'_> {
                 }
             }
             if let Some(pairs) = fit.pairs {
+                if !self.in_well(d - 2.5, 1.2) {
+                    super::kh_survey::basket(b, &self.st.stop.code, d - 2.5, x, s, f);
+                }
                 for o in [-1.2, 1.2] {
                     if self.in_well(d + o, 1.2) {
                         continue;
@@ -2605,11 +2820,12 @@ impl Room<'_> {
                 }
                 // Yellow way-out panel beside the cabinet.
                 b.box_(Mat::PAINT, d + 1.5, x + s * 0.03, f + 1.25, 0.05, 2.1, 0.9, 0xf0bd16);
+                super::kx_gtx::cabinet_words(b, [d, x, f], s);
             } else if k % 2. != 0. {
                 b.box_(Mat::LIGHT, d, x + s * 0.05, f + 1.2, 0.08, 1.5, 1.1, 0xaeb6ba);
                 b.box_(Mat::STEEL, d, x + s * 0.03, f + 1.2, 0.05, 1.62, 1.22, 0x4b4f53);
-            } else {
-                b.box_(Mat::STEEL, d - 0.5, x + s * 0.03, f + 0.95, 0.05, 1.2, 0.8, 0xb9bcbd);
+            } else if !super::kx_gtx::wall_board(b, &self.st.stop.code, [d, x, f], s) {
+                fire_case(b, d - 0.5, x, s, f, Coat::Steel, [0.8, 1.3, 0.3]);
                 b.box_(Mat::STEEL, d + 0.5, x + s * 0.03, f + 0.95, 0.05, 1.2, 0.8, 0xb9bcbd);
                 // Emergency telephone sign: a white handset on a red plate.
                 b.box_(Mat::PAINT, d + 1.2, x + s * 0.02, f + 2., 0.03, 0.28, 0.28, 0xb5332c);
@@ -2633,7 +2849,6 @@ impl Room<'_> {
     /// Two drinks machines and a plain cabinet, 0.75 m deep, on the wall.
     fn machines(&self, d: f64, x: f64, s: f64) {
         let &Self { b, f, .. } = self;
-        let cans = [0xb03b32, 0x2f6e9c, 0xd6b13c, 0x3b8a57, 0xe3e3de, 0x7a4a33];
         for (i, color) in [0xdcdedd, 0x5e666c, 0xd9d2a8].into_iter().enumerate() {
             let (q, front) = (d + (i as f64 - 1.) * 1.04, x + s * 0.76);
             b.box_(Mat::PAINT, q, x + s * 0.39, f + 0.94, 0.74, 1.84, 0.98, color);
@@ -2644,17 +2859,11 @@ impl Room<'_> {
                 b.box_(Mat::STEEL, q - 0.38, front, f + 0.8, 0.02, 0.2, 0.03, 0x55595c);
                 continue;
             }
-            b.box_(Mat::RUBBER, q - 0.1, front, f + 1.2, 0.012, 1.02, 0.68, 0x1b2126);
-            for row in 0..4 {
-                let h = row as f64 * 0.25;
-                b.box_(Mat::LIGHT, q - 0.1, front + s * 0.008, f + 0.8 + h, 0.012, 0.018, 0.66, 0xe8edf0);
-                for k in 0..5 {
-                    let can = cans[(k * 2 + row * 3 + i) % 6];
-                    b.box_(Mat::PAINT, q - 0.1 + (k as f64 - 2.) * 0.126, front + s * 0.01, f + 0.9 + h, 0.012, 0.15, 0.07, can);
-                }
+            if i == 0 {
+                super::drinks_case::drinks(b, q, front, s, f, 0.98, 1);
+            } else {
+                super::drinks_case::spirals(b, q, front, s, f, 0.98, true);
             }
-            b.box_(Mat::STEEL, q + 0.37, front, f + 1.16, 0.014, 0.4, 0.14, 0x9a9fa3);
-            b.box_(Mat::RUBBER, q - 0.1, front, f + 0.42, 0.014, 0.2, 0.6, 0x1b1d1f);
         }
         b.face(Mat::SHADOW, d, x + s * 0.5, f + 0.026, 1.7, 3.6, 0., WHITE, -HALF);
     }
@@ -2737,6 +2946,12 @@ impl Room<'_> {
             if let Some((from, to, color)) = fit.border {
                 b.sweep(Mat::LIGHT, a, z, &[P(at(from), roof - 0.006), P(at(to), roof - 0.006)], tint(color, 0.9), 1., 3.2);
             }
+            if self.arex_line && !self.hall && !WEB_LOOK {
+                // Speakers, detectors and cameras, clear of the columns and of what
+                // hangs lower beside them: 18534, 24980.
+                let width = if fit.soffit { 3.42 } else { half - 1.25 };
+                self.overhead([at(0.), at(width)], -s, &[P(0., roof), P(width, roof)], 99.);
+            }
             for &(row, kind, pitch) in fit.lights {
                 for d in self.marks(pitch, pitch / 2.) {
                     // Rows counted from the back wall belong to side platforms only.
@@ -2768,10 +2983,11 @@ impl Room<'_> {
             };
             let [led, guide] = self.above(at(0.));
             for d in self.marks(26., -6.).into_iter().filter(|&d| !self.open(d, 1.)) {
+                let d = self.before_stairs(d, half - u, board_at(&b.course, self.st).width);
                 self.screen(d, at(u), led);
             }
             for d in self.marks(26., 7.).into_iter().filter(|&d| !self.open(d, 1.)) {
-                self.hang(d, at(u), guide, 2.3, 0.46);
+                self.hang(self.before_stairs(d, half - u, 2.36), at(u), guide, 2.3, 0.46);
             }
         }
         if let Some(twin) = columns.twin {
@@ -2793,6 +3009,7 @@ impl Room<'_> {
                 continue;
             }
             self.column(columns, d, centre, i, 0., self.in_well(d, columns.pitch + 1.2));
+            crate::scene::props::placing::platform::under::pier(b, self.st, d, centre, columns.r, f);
             if columns.other.is_some() {
                 let o = d + columns.pitch / 2.;
                 if o < z - 2. && !self.in_well(o, 1.3) {
@@ -2949,7 +3166,8 @@ impl Room<'_> {
         let half = width / 2.;
         let lip = 1.02;
         let high = roof + 0.42;
-        let wave = |d: f64| half * 0.4 + half * 0.13 * js::cos((d - mid) * PI / 9.3);
+        let island = Island { b, ends: [a, z], mid, centre, half, lip, floor: f, roof, high, ceiling: fit.ceiling, wall: fit.wall };
+        let wave = |d: f64| island.wave(d);
         let shade = |d: f64| 0.96 - 0.05 * js::cos((d - mid) * PI / 1.6);
         for s in [-1., 1.] {
             let n = 48.;
@@ -2994,16 +3212,9 @@ impl Room<'_> {
                     1.,
                 );
             }
-            for d in self.marks(3.1, 1.55) {
-                b.box_(Mat::STRIP, d, centre + s * (half - 1.75), roof - 0.016, 0.3, 0.014, 1.16, 0xfafcfa);
-            }
         }
-        // Suspended oval over the middle bench.
-        for i in (0..28).map(f64::from) {
-            let g = |k: f64, r: f64| b.coord(mid + 2.9 * r * js::cos(k * PI / 14.), centre + 1.15 * r * js::sin(k * PI / 14.), roof + 0.2);
-            b.quad(Mat::STRIP, g(i, 1.), g(i + 1., 1.), g(i + 1., 0.9), g(i, 0.9), 0xf8f4e8, 1.);
-            b.quad(Mat::LIGHT, g(i, 0.9), g(i + 1., 0.9), g(i + 1., 0.3), g(i, 0.3), tint(fit.ceiling, 0.92), 1.);
-        }
+        island.ceiling();
+        island.board();
         for e in [-1., 1.] {
             // Charcoal totems with a name board on both faces.
             let d = mid + e * 6.2;
@@ -3019,16 +3230,15 @@ impl Room<'_> {
             for o in [-1., 1.] {
                 self.screen(mid + e * 3., centre + o * 1.6, self.above(centre + o * half)[0]);
             }
-            self.stool(mid + e * 1.3, centre + 0.42);
-            self.stool(mid + e * 1.3, centre - 0.42);
+            island.call(e);
+            self.stool(mid + e * 2.6, centre + 0.42);
+            self.stool(mid + e * 2.6, centre - 0.42);
             // Fare gates across the end of the platform, then a glazed screen.
             let g = mid + e * (st.half - 3.4);
             let span = width - 2.7;
             for i in (0..5).map(f64::from) {
                 let x = centre + (i - 2.) * span / 5.;
-                b.box_(Mat::STEEL, g, x, f + 0.5, 0.2, 1., 1.3, 0xb7bbbd);
-                b.box_(Mat::RUBBER, g, x, f + 1.02, 0.21, 0.05, 1.32, 0x26292c);
-                b.box_(Mat::LIGHT, g - e * 0.67, x, f + 0.82, 0.1, 0.1, 0.02, if i % 2. != 0. { 0x3fae66 } else { 0xc64336 });
+                metro_gate(b, g, x, f, Body::Trim(Trim::Bronze), false, |s| (i % 2. != 0.) == (s != e));
                 let lane = span / 5. - 0.5;
                 if i == 2. && !WEB_LOOK {
                     // The flaps of the lane people walk through are drawn in.
@@ -3039,6 +3249,7 @@ impl Room<'_> {
                     b.box_(Mat::RUBBER, g, x + span / 10., f + 0.72, lane, 0.12, 0.08, 0x2b2e31);
                 }
             }
+            super::kw_gimpo::gurae(b, g, e, centre, width, f);
             let w = mid + e * (st.half - 0.35);
             for i in (0..=5).map(f64::from) {
                 b.box_(Mat::STEEL, w, centre + (i / 5. - 0.5) * (width - 0.8), f + 1.32, 0.07, 2.64, 0.09, 0xb4b8ba);
@@ -3048,6 +3259,7 @@ impl Room<'_> {
             b.box_(Mat::PAINT, w, centre, f + 1.06, width - 0.9, 0.09, 0.03, 0xb89b35);
             b.box_(Mat::PAINT, w, centre, (f + 2.66 + roof) / 2., width - 0.8, roof - f - 2.6, 0.08, tint(fit.wall, 1.68));
             b.box_(Mat::PAINT, w + e * 0.25, centre, (f + roof) / 2., width - 0.5, roof - f, 0.04, tint(fit.wall, 1.32));
+            island.close(w);
             b.box_(Mat::RUBBER, w + e * 0.2, centre, f + 1.15, 2.1, 2.3, 0.04, 0x2b2e31);
             self.hang(mid + e * (st.half - 1.3), centre, labels.exit, 2.2, 0.4);
             // One guide strip runs across from door to door outside the totem and

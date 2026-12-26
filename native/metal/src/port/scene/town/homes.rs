@@ -1,12 +1,13 @@
 //! Roofs, yard walls, trees and standing cars of a quarter.
 use super::data::{Cover, Fence, Home, Kind, Plot};
+use super::room;
 use crate::geom::*;
 use crate::js;
 use crate::material::Mat;
-use crate::scene::cityscape::Parking;
 use crate::scene::geometry::{Batch, random};
 use crate::scene::land::Land;
 use crate::scene::props::{Lod, alley::{self, Alley}, placing};
+use crate::scene::road_traffic::park_on;
 use crate::scene::seoul_facades::{SeoulBlock, tree};
 use crate::scene::seoul_landmarks::{pavement, ridge_roof};
 use std::sync::{Arc, LazyLock};
@@ -51,16 +52,17 @@ pub fn finish(b: &Batch, home: &Home, ground: f64, land: &dyn Land) {
             }
         }
         Kind::Villa | Kind::Shop => {
-            attached(b, home, ground);
+            attached(b, home, ground, land);
             // A stairwell hut, a tank and the odd tin shelter on the flat roof.
             if w > 5. && l > 5. && !(w > 7. && l > 6.) {
-                part(Mat::BASE, 0., l * 0.22, top + 1.15, [js::min(2.7, w * 0.5), 2.3, js::min(3.2, l * 0.4)], 0xb3aca0);
+                let deep = js::min(3.2, l * 0.4);
+                part(Mat::BASE, 0., deep * 0.5 + 0.35 - l * 0.5, top + 1.15, [js::min(2.7, w * 0.5), 2.3, deep], 0xb3aca0);
             }
             if rng.next() < 0.55 {
                 tank(b, row, top, &rng);
             }
             if l > 8. && rng.next() < 0.24 {
-                let (u, v, tone) = (w * 0.24, -l * 0.3, pick(&[0x4b7f94, 0x5c8f72, 0xa9aba6]));
+                let (u, v, tone) = (w * 0.24, l * 0.3, pick(&[0x4b7f94, 0x5c8f72, 0xa9aba6]));
                 let (a, d) = (w * 0.42, js::min(4.2, l * 0.32));
                 part(Mat::BASE, u, v, top + 2.28, [a, 0.09, d], tone);
                 for (i, j) in [(-0.46, -0.46), (0.46, -0.46), (-0.46, 0.46), (0.46, 0.46)] {
@@ -106,7 +108,7 @@ pub fn finish(b: &Batch, home: &Home, ground: f64, land: &dyn Land) {
 pub const DETAIL: Lod = Lod::Mid;
 
 /// Meters and condensers on the walls, and what stands at their foot.
-fn attached(b: &Batch, home: &Home, ground: f64) {
+fn attached(b: &Batch, home: &Home, ground: f64, land: &dyn Land) {
     let SeoulBlock { x, z, w, l, yaw, h, .. } = home.row;
     let rng = random(seed(&home.row) + 77.);
     let (angle, chance) = (yaw * 0.001, rng.next());
@@ -118,10 +120,16 @@ fn attached(b: &Batch, home: &Home, ground: f64) {
         let u = side * (w / 2. + out);
         v3(x + c * u - s * v, ground + y, z + s * u + c * v)
     };
+    // The house stands level on the ground at its middle. What stands beside it
+    // has ground of its own.
+    let on = |v: f64, y: f64, out: f64| {
+        let p = at(v, 0., out);
+        v3(p.x, land.ground(p.x, p.z) + y, p.z)
+    };
     let id = (rng.next() * 997.) as u32;
     let mut things = vec![];
     if chance < 0.6 {
-        things.push((at(l * 0.41, 0.1, 0.02), face, id, Alley::Meters));
+        things.push((on(l * 0.41, 0.1, 0.02), face, id, Alley::Meters));
     }
     for floor in 0..js::min(5., (h / 2.8).floor()) as usize {
         if rng.next() < 0.45 {
@@ -132,11 +140,11 @@ fn attached(b: &Batch, home: &Home, ground: f64) {
     let pots = rng.next();
     if pots < 0.3 {
         for i in 0..2 + (rng.next() * 3.) as usize {
-            things.push((at(l * 0.2 - i as f64 * 0.74, 0.08, 0.42), face, id + i as u32, Alley::Planter));
+            things.push((on(l * 0.2 - i as f64 * 0.74, 0.08, 0.42), face, id + i as u32, Alley::Planter));
         }
     } else if pots < 0.5 {
         for i in 0..2 {
-            things.push((at(l * 0.12 + i as f64 * 0.46, 0.08, 0.3), face, id + i, Alley::Sack));
+            things.push((on(l * 0.12 + i as f64 * 0.46, 0.08, 0.3), face, id + i, Alley::Sack));
         }
     }
     placing::at_house(b, at(0., 1.5, 0.3), &things);
@@ -159,6 +167,11 @@ pub fn fences(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
             continue;
         }
         let length = js::hypot(&[u - x, v - z]);
+        // 긴 담은 가운데가 비켜도 끝이 선로에 닿는다.
+        let n = js::ceil(length / 2.);
+        if js::through(0., n, 1.).any(|i| !clear(x + (u - x) * i / n, z + (v - z) * i / n, 1.)) {
+            continue;
+        }
         let turn = -js::atan2(v - z, u - x);
         let ends = [pavement(land, x, z), pavement(land, u, v)];
         let (low, high) = (js::min(ends[0], ends[1]) - 0.3, js::max(ends[0], ends[1]));
@@ -202,8 +215,13 @@ fn gate(b: &Batch, [x, y, z]: [f64; 3], length: f64, turn: f64) {
     }
 }
 
+/// Rise of the ground per metre along X and Z.
+pub fn slope(land: &dyn Land, x: f64, z: f64) -> [f64; 2] {
+    [(1., 0.), (0., 1.)].map(|(a, b)| (land.ground(x + a, z + b) - land.ground(x - a, z - b)) / 2.)
+}
+
 /// Trees, vegetable beds and standing cars.
-pub fn yards(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear, park: Parking) {
+pub fn yards(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
     for &[x, z, height] in &plot.trees {
         if clear(x, z, height) && !land.on_track(x, z, height, height, 0.) {
             let rng = random(x * 131. + z * 1777.);
@@ -211,21 +229,21 @@ pub fn yards(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear, park: Parkin
         }
     }
     const PAINT: [u32; 9] = [0xe9eaea, 0xf4f4f1, 0x1d1f22, 0x2b2e33, 0x8d9296, 0xb9bdc0, 0x53585e, 0x27405f, 0x7a2a27];
-    for &([x, z, angle], n) in &plot.cars {
+    for ([x, z, angle], n) in room::cars(plot) {
         if !clear(x, z, 5.) || b.on_street(x, z, 1.) {
             continue;
         }
         let yaw = js::atan2(js::cos(angle), js::sin(angle));
-        park(b, x, land.ground(x, z) + 0.1, z, yaw, PAINT[n as usize % PAINT.len()], n % 5 < 2);
+        park_on(b, v3(x, land.ground(x, z) + 0.1, z), yaw, slope(land, x, z), PAINT[n as usize % PAINT.len()], n % 5 < 2);
     }
     for (cover, _, rings) in &plot.covers {
         if *cover == Cover::Beds {
-            beds(b, &rings[0], land);
+            beds(b, &rings[0], land, clear);
         }
     }
 }
 /// Rows of vegetables across a small plot.
-fn beds(b: &Batch, ring: &[[f64; 2]], land: &dyn Land) {
+fn beds(b: &Batch, ring: &[[f64; 2]], land: &dyn Land, clear: Clear) {
     // Rows run along the longest edge.
     let edge = (0..ring.len()).map(|i| (ring[i], ring[(i + 1) % ring.len()]));
     let Some((p, q)) = edge.max_by(|a, b| {
@@ -256,7 +274,9 @@ fn beds(b: &Batch, ring: &[[f64; 2]], land: &dyn Land) {
                 let m = u + len / 2.;
                 let (x, z) = (m * c - v * s, m * s + v * c);
                 let (a, e) = (land.ground(x - c * len / 2., z - s * len / 2.), land.ground(x + c * len / 2., z + s * len / 2.));
-                b.rod(Mat::RUBBER, v3(x - c * len / 2., a + 0.2, z - s * len / 2.), v3(x + c * len / 2., e + 0.2, z + s * len / 2.), 0.21, tone, 0.62);
+                if clear(x, z, len) {
+                    b.rod(Mat::RUBBER, v3(x - c * len / 2., a + 0.2, z - s * len / 2.), v3(x + c * len / 2., e + 0.2, z + s * len / 2.), 0.21, tone, 0.62);
+                }
                 u += len + 0.06;
             }
         }

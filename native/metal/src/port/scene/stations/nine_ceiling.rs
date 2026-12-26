@@ -3,6 +3,7 @@ use crate::geom::Vector3;
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::geometry::{Batch, P, ProfilePoint};
+use crate::scene::stations::hall_plants::{Kind::{self, *}, creeper, plant, planted};
 
 /// Inside of a ticket hall.
 #[derive(Clone, Copy, Debug)]
@@ -371,8 +372,8 @@ pub fn nine_column(b: &Batch, id: &str, d: f64, x: f64, y: f64, r: f64, h: f64, 
     if id != "935" {
         if panels && !WEB_LOOK {
             for s in [-1., 1.] {
-                b.box_(Mat::BASE, d + s * r, x, y + h / 2., 0.012, h - 0.2, 0.006, 0x8c8f90);
-                b.box_(Mat::BASE, d, x + s * r, y + h / 2., 0.006, h - 0.2, 0.012, 0x8c8f90);
+                b.box_(Mat::BASE, d + s * r, x, y + h / 2., 0.012, h - 0.2, 0.014, 0x8c8f90);
+                b.box_(Mat::BASE, d, x + s * r, y + h / 2., 0.014, h - 0.2, 0.012, 0x8c8f90);
             }
         }
         return;
@@ -430,8 +431,8 @@ pub fn nine_vault(b: &Batch, left: f64, right: f64, from: f64, to: f64, top: f64
 
 /// Distance and side.
 type Spot = [f64; 2];
-/// Low stone kerb round a bed of soil with palms and low plants.
-fn bed(b: &Batch, y: f64, line: &[Spot], plants: &[[f64; 3]], stone: u32) {
+/// Low stone kerb round a bed of soil with the plants of `mix`.
+fn bed(b: &Batch, y: f64, line: &[Spot], plants: &[[f64; 3]], stone: u32, mix: &[Kind]) {
     let n = line.len();
     let cd = line.iter().fold(0., |s, p| s + p[0]) / n as f64;
     let cx = line.iter().fold(0., |s, p| s + p[1]) / n as f64;
@@ -449,36 +450,7 @@ fn bed(b: &Batch, y: f64, line: &[Spot], plants: &[[f64; 3]], stone: u32) {
         let middle = b.coord(cd, cx, y + 0.36);
         b.quad(Mat::BASE, at(inner[i], 0.33), at(inner[j], 0.33), middle, middle, 0x4a3b2f, 1.);
     }
-    for (i, &[d, x, h]) in plants.iter().enumerate() {
-        plant(b, d, x, y + 0.34, h, i);
-    }
-}
-const GREENS: [u32; 4] = [0x3f6b34, 0x4d7c3a, 0x335a30, 0x5b8a43];
-/// Lady palm with fans of blades above one metre, a low bush below that.
-fn plant(b: &Batch, d: f64, x: f64, y: f64, h: f64, seed: usize) {
-    let palm = h > 1.;
-    for s in 0..if palm { 5 } else { 1 } {
-        let t = seed as f64 * 1.7 + s as f64 * 2.4;
-        let reach = if palm { 0.14 + 0.05 * (s % 3) as f64 } else { 0. };
-        let high = if palm { h * (0.55 + 0.15 * (s % 4) as f64) } else { h * 0.12 };
-        let sd = d + js::cos(t) * reach;
-        let sx = x + js::sin(t) * reach;
-        if palm {
-            b.rod(Mat::BASE, b.coord(sd, sx, y), b.coord(sd, sx, y + high), 0.014, 0x5d5236, 0.);
-        }
-        let blades = if palm { 11 } else { 12 };
-        let span = if palm { 0.34 + h * 0.12 } else { h * 0.75 };
-        for i in 0..blades {
-            let a = t + (i * 2) as f64 * PI / blades as f64;
-            let lift = (if palm { 0.12 } else { 0.55 }) + 0.3 * ((i * 3 + s) % 4) as f64 / 3.;
-            let w = if palm { 0.045 } else { 0.07 };
-            let (c, e) = (js::cos(a), js::sin(a));
-            let p = |r: f64, o: f64, v: f64| b.coord(sd + c * r - e * o, sx + e * r + c * o, y + high + v);
-            let tip = p(span, 0., span * (lift * 0.7 - if palm { 0.55 } else { 0.12 }));
-            let color = GREENS[(i + s + seed) % 4];
-            b.quad(Mat::BASE, p(0., 0., 0.), p(span * 0.5, w, span * lift * 0.7), tip, p(span * 0.5, -w, span * lift * 0.7), color, 1.);
-        }
-    }
+    planted(b, &inner, y + 0.34, plants, mix);
 }
 /// Oval bed on the floor and the sky above it.
 struct Islet {
@@ -496,21 +468,6 @@ fn islet(left: f64, lane: f64, gate: f64, z: f64) -> Islet {
         x: (from + to) / 2.,
         long: (z - 4.3 - gate - 4.7) / 2.,
         half: js::max(1.2, js::min(3.4, (to - from) / 2.)),
-    }
-}
-/// Leaves crowding over a wall across the end of the hall.
-fn green_wall(b: &Batch, d: f64, l: f64, r: f64, low: f64, high: f64) {
-    let n = js::floor((r - l) * (high - low) * 17.) as usize;
-    for k in 0..n {
-        let i = k as f64;
-        let x = l + (i * 0.61803 % 1.) * (r - l);
-        let h = low + (i * 0.75488 % 1.) * (high - low);
-        let size = 0.1 + 0.09 * ((k * 7) % 5) as f64 / 4.;
-        let t = i * 1.9;
-        let out = 0.05 + 0.13 * ((k * 3) % 4) as f64 / 3.;
-        let p = |k: f64, o: f64, e: f64| b.coord(d - out - e, x + js::cos(t) * k - js::sin(t) * o, h + js::sin(t) * k + js::cos(t) * o);
-        let color = [0x4a7a35, 0x6b8f3a, 0x37612d, 0x8a9a3e, 0x2f5530][k % 5];
-        b.quad(Mat::BASE, p(-size, 0., 0.), p(0., size * 0.45, 0.03), p(size, 0., 0.05), p(0., -size * 0.45, 0.03), color, 1.);
     }
 }
 /// Middle of the skylight of Sinmokdong, between two columns of one row.
@@ -551,12 +508,12 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
                     [d + js::cos(t) * k * long, x + js::sin(t) * k * half, h]
                 })
                 .collect();
-            bed(b, y, &line, &plants, 0xc9c7c1);
-            for i in (0..40).filter(|i| i % 5 > 1) {
-                let t = f64::from(i) * 2. * PI / 40.;
-                let k = 0.72 + 0.05 * f64::from(i % 3);
-                let (u, v) = (d + js::cos(t) * k * (long - 0.35), x + js::sin(t) * k * (half - 0.35));
-                b.box_r(Mat::BASE, u, v, y + 0.4 + 0.04 * f64::from(i % 2), 0.13, 0.1, 0.13, 0xb8322f, t, 0., 0.);
+            bed(b, y, &line, &plants, 0xc9c7c1, &[Norfolk, Tree, Tree, Flower, Strap, Heart]);
+            // 붉은 안스리움이 테를 따라 돈다.
+            for i in (0..22).filter(|i| i % 4 != 3) {
+                let t = i as f64 * 2. * PI / 22.;
+                let at = [d + js::cos(t) * 0.8 * (long - 0.35), x + js::sin(t) * 0.8 * (half - 0.35)];
+                plant(b, Flower, at, y + 0.34, 0.45, i + 90);
             }
         }
         "911" => {
@@ -565,8 +522,10 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
                 stone_bench(b, d + js::cos(t) * 2.35, x + js::sin(t) * 2.35, y, 1.25, 2, t + PI / 2.);
             }
         }
-        "904" => {
+        "904" | "914" | "921" | "922" if id == "904" || !WEB_LOOK => {
             // Sinbanghwa: long benches between the columns. Photo 39348.
+            // National Assembly has them too: 26830, 30226 and 35211. So do Gubanpo
+            // (35205) and Sinbanpo (35203).
             let x = left + js::min(4.1, (right - left) * 0.24);
             for [u, v] in [[6.2, -1.7], [8.6, -1.7], [7.4, 0.], [7.4, 1.7]] {
                 if x + v < lane - 0.9 {
@@ -700,12 +659,15 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
             }
             for i in 0..9 {
                 let d = z - 0.55 - 0.12 * (i % 2) as f64;
-                plant(b, d, l + 0.3 + (w - 0.6) * i as f64 / 8., y + 0.74, if i < 6 { 0.42 } else { 0.8 }, i);
+                let (kind, h) = if i < 6 { (Croton, 0.42) } else { ([Tree, Strap, Tree][i % 3], 0.8) };
+                plant(b, kind, [d, l + 0.3 + (w - 0.6) * i as f64 / 8.], y + 0.72, h, i);
             }
         }
-        "931" | "933" => {
+        "931" | "933" | "934" if id != "934" || !WEB_LOOK => {
             // Samjeon: a long bed before a wall of dark split stone. Photo 39176.
-            // Seokchon has paler courses. Photo 44595.
+            // Seokchon has paler courses. Photo 44595. Those of Songpanaru are brown,
+            // and so is its kerb: 39147 and 35184.
+            let brown = id == "934";
             let l = left + 0.45;
             let r = mouth - 1.9;
             let d = z - 1.35;
@@ -719,19 +681,25 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
                 at(l, top - 0.45),
                 at(r, top - 0.45),
                 at(r, y + 0.4),
-                if id == "933" { 0x7d807f } else { 0x3b4048 },
+                match id {
+                    "933" => 0x7d807f,
+                    "934" => 0x9a8468,
+                    _ => 0x3b4048,
+                },
                 1.,
             );
             let m = (l + r) / 2.;
             for h in js::upto(y + 0.62, top - 0.5, 0.24) {
-                b.box_(Mat::BASE, z - 0.036, m, h, r - l, 0.012, 0.012, 0x272b31);
+                b.box_(Mat::BASE, z - 0.036, m, h, r - l, 0.012, 0.012, if brown { 0x6b583f } else { 0x272b31 });
             }
-            b.box_(mat("wall-panel"), z - 0.35, m, (y + top) / 2., 1.05, top - y, 0.7, 0xdcdcd7);
+            if !brown {
+                b.box_(mat("wall-panel"), z - 0.35, m, (y + top) / 2., 1.05, top - y, 0.7, 0xdcdcd7);
+            }
             let mut plants = vec![];
             for (i, k) in [-0.42, -0.3, -0.19, 0.19, 0.29, 0.4].into_iter().enumerate() {
                 plants.push([z - 0.65, m + (r - l) * k, if i % 3 == 1 { 0.7 } else { 1.75 - 0.2 * (i % 2) as f64 }]);
             }
-            bed(b, y, &[[d, l], [d, r], [z - 0.04, r], [z - 0.04, l]], &plants, 0xb9b6ae);
+            bed(b, y, &[[d, l], [d, r], [z - 0.04, r], [z - 0.04, l]], &plants, if brown { 0x94755c } else { 0xb9b6ae }, if id == "933" { &[Tree, Palm, Strap, Heart] } else { &[Palm, Tree, Heart] });
         }
         "937" => {
             // Dunchon Oryun: climbing plants cover the stone behind a low bed. Photo 39126.
@@ -743,10 +711,10 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
             }
             let at = |x: f64, h: f64| b.coord(z - 0.03, x, h);
             b.quad(Mat::GRANITE, at(l, y + 0.3), at(l, top - 0.4), at(r, top - 0.4), at(r, y + 0.3), 0x6f7270, 1.);
-            green_wall(b, z - 0.03, l + 0.1, r - 0.1, y + 0.6, top - 0.45);
+            creeper(b, z - 0.03, [l + 0.1, r - 0.1], [y + 0.6, top - 0.45]);
             let plants: Vec<_> =
-                (0..7).map(|i| [z - 0.6, l + (r - l) * (f64::from(i) + 0.5) / 7., if i % 2 == 1 { 0.6 } else { 0.85 }]).collect();
-            bed(b, y, &[[d, l], [d, r], [z - 0.04, r], [z - 0.04, l]], &plants, 0xd2d1cb);
+                (0..9).map(|i| [z - 0.6, l + (r - l) * (f64::from(i) + 0.5) / 9., [1.25, 0.6, 0.9][i as usize % 3]]).collect();
+            bed(b, y, &[[d, l], [d, r], [z - 0.04, r], [z - 0.04, l]], &plants, 0xd2d1cb, &[Palm, Tree, Heart, Strap, Heart]);
             // Round brown pots stand about the floor nearby. Photo 46957.
             for i in 0..6 {
                 let u = gate + 5.4 + f64::from(i / 2) * 2.1 + f64::from(i % 2) * 0.8;
@@ -785,7 +753,8 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
                 };
                 plants.push([d, x + (if i % 2 == 1 { -1. } else { 1. }) * half * 0.36, h]);
             }
-            bed(b, y, &line, &plants, if id == "919" { 0x55575a } else { 0xcfcdc6 });
+            let (stone, mix): (u32, &[Kind]) = if id == "919" { (0x55575a, &[Tree, Tree, Palm, Heart, Strap]) } else { (0xcfcdc6, &[Palm, Palm, Tree, Heart]) };
+            bed(b, y, &line, &plants, stone, mix);
         }
         "926" => {
             // A bed follows the wall behind the round light. Photo 25031.
@@ -799,8 +768,8 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
                 })
                 .collect();
             line.extend([[line[8][0], left + 0.06], [line[0][0], left + 0.06]]);
-            let plants: Vec<_> = (0..6).map(|i| [c + 0.9 + i as f64 * 0.62, left + 0.7, if i % 2 == 1 { 0.6 } else { 0.82 }]).collect();
-            bed(b, y, &line, &plants, 0xd2d1cb);
+            let plants: Vec<_> = (0..13).map(|i| [c + 0.8 + i as f64 * 0.29, left + if i % 2 == 1 { 0.45 } else { 0.8 }, 0.95 - 0.07 * (i % 4) as f64]).collect();
+            bed(b, y, &line, &plants, 0xd2d1cb, &[Strap, Strap, Strap, Strap, Croton]);
         }
         _ => {}
     }

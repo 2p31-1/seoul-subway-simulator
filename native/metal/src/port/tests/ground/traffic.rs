@@ -13,7 +13,6 @@ use seoul_port::scene::bridges::spans;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::{Cell, Land, Surface};
 use seoul_port::scene::magok::magok_bridge;
-use seoul_port::scene::road_features::load_road_features;
 use seoul_port::scene::road_flow::{RoadFlow, vehicle_half};
 use seoul_port::scene::road_grade::{Clear, RoadGrade};
 use seoul_port::scene::road_network::{Edit, RoadNetwork};
@@ -26,7 +25,6 @@ use seoul_port::scene::seoul_roads::{RoadTile, StreetSource};
 use seoul_port::scene::station::Station;
 use seoul_port::scene::street_finish::Streets;
 use seoul_port::scene::way::{gap_at, side_roads, track_section};
-use seoul_port::seoul::city;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -273,7 +271,7 @@ fn meets(ways: &Solids, car: &Solid) -> Vec<u32> {
 }
 
 fn census(key: &str) -> Census {
-    load_road_features(&city::unzip("data/seoul-road-features.bin").unwrap()).unwrap();
+    super::road_features();
     let (c, land) = land(key, 1.);
     let kit = Surfaces::open();
     load_seoul_trees(&kit);

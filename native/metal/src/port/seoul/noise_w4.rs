@@ -32,9 +32,11 @@ pub static ROWS: &[NoiseRow] = &[
     ("K4", "반월", "상록수", 0.831, 0.9, -1., "greenFence"),
     // D0nF5q4J4-s 132–159 s
     ("Kb", "검단오류", "왕길", 0.57, 0.946, -1., "skyGlass"),
-    // D0nF5q4J4-s 249–252 s
-    ("Kb", "왕길", "검단사거리", 0.278, 0.36, -1., "wireFence"),
-    ("Kb", "왕길", "검단사거리", 0.278, 0.36, 1., "wireCoil"),
+    // D0nF5q4J4-s 249–255 s, on the walls of the ramp as far as the mouth
+    ("Kb", "왕길", "검단사거리", 0.278, 0.372, -1., "wireFence"),
+    ("Kb", "왕길", "검단사거리", 0.278, 0.372, 1., "wireCoil"),
+    // D0nF5q4J4-s 738 s, on the walls of the ramp. The far end is an estimate.
+    ("Kb", "독정", "검암", 0.5535, 0.615, 0., "topMesh"),
     // D0nF5q4J4-s 855–864 s
     ("Kb", "검암", "검바위", 0.224, 0.384, 1., "greyBands"),
     // D0nF5q4J4-s 894–906 s

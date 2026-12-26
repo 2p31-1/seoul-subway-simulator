@@ -6,6 +6,7 @@ use crate::{
         Picture, Shape, Span, Stroke,
         widget::{AMBER, GLASS, STROKE},
     },
+    report::{self, Kind},
     touch::{
         guide::round,
         reading::fixed,
@@ -50,6 +51,7 @@ impl Desk<'_, '_> {
             background: css("#151c26f7"),
             ..GLASS.width(width).pad(all(if layer == Layer::Stops && self.w.height <= 620. { 14. } else { 22. }))
         };
+        let board = if layer != Layer::Stops && self.pairs() { board.pad(sides(14., 22.)) } else { board };
         let board = if flat { board.pad(sides(14., 18.)) } else if low { board.pad(sides(14., 16.)) } else { board };
         let inner = self.ui.tree.enter(board);
         self.ui.tree.nodes[inner].action = Some(Act::Board);
@@ -73,10 +75,16 @@ impl Desk<'_, '_> {
         list
     }
 
+    /// The choices of the pause go two to a row on a phone held sideways, so
+    /// that all of them are in sight.
+    fn pairs(&self) -> bool {
+        self.s.moves && self.w.height <= 440. && self.t.fault.is_none()
+    }
     fn choice(&mut self, act: Act, gap: f32, icon: Icon, size: f32, name: &str) {
         let amber = matches!(act, Act::Resume | Act::Turn | Act::Rewind);
         let h = self.ui.over(act);
         let style = Style { min: [Auto, Px(42.)], ..MIDDLE.height(46.).gaps(8.).pad(sides(0., 13.)).round(10.).margin(gap, 0., 0., 0.) };
+        let style = if self.pairs() { Style { grow: 1., basis: Px(0.), ..style.pad(sides(0., 6.)) } } else { style };
         let style = if amber {
             let rim = Shadow { inset: true, y: 1., color: css("#ffde9b3b"), ..Shadow::NONE };
             let glow = Shadow::drop(0., 18., css("#ffaa2729").alpha(h));
@@ -96,13 +104,15 @@ impl Desk<'_, '_> {
     fn paused(&mut self, end: bool) {
         let (j, t) = (self.j, self.t);
         let last = &j.stations[j.last()].name;
+        let tight = self.pairs();
         let title = self.ui.tree.enter(ROW.gaps(14.).fixed());
         self.badge(43., false);
         self.ui.add(COLUMN, |ui| {
             let h2 = Type::new(20., 690., PAPER).spacing(0.6);
             let name = if end { format!("{last} 도착") } else { "일시 정지".into() };
             ui.text(BLOCK.text(h2).margin(0., 0., 4., 0.), &name);
-            let line = format!("{} · {} → {last}", j.line.name, j.origin);
+            let to = j.round.as_ref().unwrap_or(last);
+            let line = format!("{} · {} → {to}", j.line.name, j.origin);
             ui.rich(BLOCK.text(TEXT), &[Span(&line, TEXT.size(12.).color(css("#aebaca")))]);
         });
         self.ui.tree.leave(title);
@@ -121,7 +131,7 @@ impl Desk<'_, '_> {
         if let Some(score) = t.radio.as_ref().and_then(|r| r.score) {
             stats.push((round(score).to_string(), " 점", "무전"));
         }
-        let band = Style { border: [1., 0., 1., 0.], border_color: STROKE, ..ROW.spread().gaps(8.).pad(sides(18., 1.)).margin(20., 0., 10., 0.).fixed() };
+        let band = Style { border: [1., 0., 1., 0.], border_color: STROKE, ..ROW.spread().gaps(8.).pad(sides(if tight { 10. } else { 18. }, 1.)).margin(if tight { 12. } else { 20. }, 0., if tight { 4. } else { 10. }, 0.).fixed() };
         self.ui.add(band, |ui| {
             for (value, unit, name) in &stats {
                 ui.add(COLUMN, |ui| {
@@ -138,23 +148,61 @@ impl Desk<'_, '_> {
             self.branches();
             self.ui.tree.leave(row);
         }
+        let row = ROW.gaps(8.).fixed();
+        let first = self.pairs().then(|| self.ui.tree.enter(row));
         if end {
             self.choice(Act::Turn, 10., icons::ARROW_UP_DOWN, 18., "반대 방향으로 출발");
         } else {
             self.choice(Act::Resume, 10., icons::PLAY, 18., "계속 운행");
         }
+        if self.s.moves {
+            self.choice(Act::Stations, 10., icons::MAP_PIN, 17., "다른 역으로 이동");
+        }
+        let second = first.map(|first| {
+            self.ui.tree.leave(first);
+            self.ui.tree.enter(row)
+        });
         self.choice(Act::Restart, 10., icons::ROTATE_CCW, 17., "다시 시작");
         self.choice(Act::Exit, 10., icons::MAP_ICON, 17., "노선도로 돌아가기");
-        let tools = self.ui.tree.enter(ROW.centered().gaps(8.).margin(17., 0., 0., 0.).fixed());
+        if let Some(second) = second {
+            self.ui.tree.leave(second);
+        }
+        if tight {
+            self.public(8.);
+        }
+        let mut tools = self.ui.tree.enter(ROW.centered().gaps(8.).margin(if tight { 5. } else { 17. }, 0., 0., 0.).fixed());
         let sound = if self.s.muted { icons::VOLUME_OFF } else { icons::VOLUME_2 };
         for (act, icon) in [(Act::Help, icons::CIRCLE_HELP), (Act::Settings, icons::SETTINGS), (Act::Sound, sound), (Act::Full, icons::FULLSCREEN)] {
             // An app of the phone always fills its window; so does the web page there.
             if act == Act::Full && cfg!(target_os = "ios") {
                 continue;
             }
-            self.button(act, MIDDLE.square(36.), icon, 19., true, css("#c2cbd7"));
+            self.button(act, MIDDLE.square(36.).fixed(), icon, 19., true, css("#c2cbd7"));
+        }
+        if !tight {
+            self.ui.tree.leave(tools);
+            self.public(11.);
+            tools = self.ui.tree.enter(ROW.gaps(8.).margin(5., 0., 0., 0.).fixed());
+        }
+        for kind in Kind::ALL {
+            let act = Act::Tell(kind);
+            let back = css("#29313f").mix(css("#374457"), self.ui.over(act));
+            let style = Style { grow: 1., basis: Px(0.), ..MIDDLE.height(36.).gaps(6.).pad(sides(0., 4.)).round(10.).line(1., css("#a5b8d038")).fill(back) };
+            self.ui.control(act, true, style, |ui| {
+                let ink = css("#c2cbd7");
+                if !tight {
+                    ui.icon(icons::EXTERNAL_LINK, 14., ink);
+                }
+                ui.text(BLOCK.text(Type::new(13., 600., ink).line(1.2)).nowrap(), kind.title());
+            });
         }
         self.ui.tree.leave(tools);
+    }
+    /// Above the buttons which lead to GitHub, so that it is read first.
+    fn public(&mut self, gap: f32) {
+        let small = Type::new(11., 400., css("#97a8bb")).line(1.2);
+        let text = Kind::ALL.map(Kind::title).join(", ") + ": " + report::public();
+        self.ui.text(Style { text_align: Align::Center, ..BLOCK.text(small).margin(gap, 0., 0., 0.).fixed() }, &text);
     }
 
     fn incident(&mut self, flat: bool, low: bool) {
@@ -210,10 +258,9 @@ impl Desk<'_, '_> {
 
     fn stops(&mut self) -> (usize, usize) {
         let (j, t, route) = (self.j, self.t, self.route);
-        let last = j.last();
         let head = self.ui.tree.enter(ROW.spread().gaps(8.).fixed());
         self.badge(32., false);
-        self.ui.text(BLOCK.text(TEXT.weight(700.)).flexible(1.).margin(0., 0., 0., 5.), &format!("{}　{}행", j.line.name, j.stations[last].name));
+        self.ui.text(BLOCK.text(TEXT.weight(700.)).flexible(1.).margin(0., 0., 0., 5.), &format!("{}　{}", j.line.name, j.bound()));
         self.button(Act::CloseStops, MIDDLE.square(36.), icons::X, 19., true, css("#c2cbd7"));
         self.ui.tree.leave(head);
         let train = format!("{} · {}량 · {}", j.line.model, j.line.cars, j.train.as_deref().unwrap_or("자유 운행"));
@@ -245,6 +292,12 @@ impl Desk<'_, '_> {
             let note = self.note(s, index);
             self.ui.text(Style { margin: [Px(0.), Px(8.), Px(0.), Auto], ..BLOCK.text(TEXT.size(12.).color(gray)) }, &note);
             self.ui.tree.leave(row);
+            if self.s.moves && !(now && t.stopped()) {
+                let act = Act::Halt(s.i as u16);
+                let back = self.ui.fade(act, Color::CLEAR, css("#ffffff14"));
+                let node = &mut self.ui.tree.nodes[row];
+                (node.action, node.enabled, node.style.background) = (Some(act), true, back);
+            }
             if now {
                 here = row;
             }
@@ -252,7 +305,15 @@ impl Desk<'_, '_> {
         self.ui.tree.leave(list);
         let t12 = TEXT.size(12.).color(css("#aebed0"));
         let foot = self.ui.tree.enter(ROW.spread().gaps(8.).pad([15., 0., 0., 0.]).fixed());
-        self.ui.say(t12, &format!("{} m 주행", grouped(round(t.distance) as i64)));
+        if self.s.moves {
+            self.ui.control(Act::Stations, true, MIDDLE.gaps(6.), |ui| {
+                let t = t12.weight(660.).color(css("#ffb740"));
+                ui.icon(icons::MAP_PIN, 15., t.color);
+                ui.say(t, "다른 역으로 이동");
+            });
+        } else {
+            self.ui.say(t12, &format!("{} m 주행", grouped(round(t.distance) as i64)));
+        }
         self.ui.control(Act::CloseStops, true, MIDDLE.gaps(8.), |ui| {
             let t = t12.weight(660.).color(css("#ffb740"));
             ui.say(t, "주행으로 돌아가기 ");

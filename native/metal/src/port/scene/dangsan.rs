@@ -4,6 +4,7 @@ use super::dangsan_concourse::dangsan_concourse;
 use super::geometry::{Batch, HALF, P, PI, WHITE};
 use super::open_station::Apron;
 use super::platform_access::{STAIR_HALF, underpass_steps_facing};
+use super::props::placing::platform::ends_metro;
 use super::signs::Signs;
 use crate::course::Platform;
 use crate::js;
@@ -48,6 +49,7 @@ pub fn dangsan_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sign
                 let i = idx as f64;
                 b.box_(Mat::STEEL, d, left + 0.07 + i * (right - left - 0.14) / 5., f + 0.56, 0.047, 1.13, 0.06, 0x8b9291);
             }
+            ends_metro::close(b, &st.stop.code, d, js::sign(d - st.d), [left, right], s, f);
         }
         let north = st.d + dir * (st.half - 1.32);
         for offset in [1.15, 1.96] {
@@ -516,29 +518,7 @@ fn vending(b: &Batch, d: f64, machine: f64, s: f64, f: f64, inner: bool) {
     if !inner {
         let other = d + dir * 1.1;
         b.box_(Mat::PAINT, other, machine, f + 0.95, 0.799, 1.92, 1.35, 0x226645);
-        b.box_(Mat::RUBBER, other, machine - s * 0.407, f + 1.095, 0.024, 1.42, 1.197, 0x253839);
-        b.box_(Mat::GLASS, other, machine - s * 0.461, f + 1.095, 0.018, 1.406, 1.186, 0xaad5cd);
-        for k in [-1., 1.] {
-            b.box_(Mat::LIGHT, other + k * 0.575, machine - s * 0.425, f + 1.1, 0.031, 1.41, 0.025, 0xe6fdff);
-        }
-        for idx in 0..4 {
-            let row = idx as f64;
-            let h = f + 0.53 + row * 0.326;
-            b.box_(Mat::STEEL, other, machine - s * 0.425, h, 0.052, 0.037, 1.14, FRAME);
-            for idx in 0..7 {
-                let j = idx as f64;
-                b.box_(
-                    Mat::PAINT,
-                    other + (j - 3.) * 0.148,
-                    machine - s * 0.43,
-                    h + 0.124,
-                    0.044,
-                    0.184,
-                    0.109,
-                    if j % 2. == 0. { 0x9a4c32 } else { 0x5d9378 },
-                );
-            }
-        }
+        super::stations::drinks_case::spirals(b, other, machine - s * 0.4, -s, f, 1.35, false);
     }
     b.box_(Mat::BASE, d, machine, f + 0.95, 0.8, 1.9, 0.72, 0x8c7962);
     b.box_(Mat::PAINT, d, machine - s * 0.406, f + 0.95, 0.021, 1.84, 0.68, 0xbd822c);

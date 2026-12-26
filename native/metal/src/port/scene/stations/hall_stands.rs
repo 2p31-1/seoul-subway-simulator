@@ -75,6 +75,8 @@ enum Near {
     Relief,
     /// Lit pictures on four sides, between two columns.
     Totem,
+    /// A slim light box that leans on the column.
+    Pane,
 }
 /// Print round the columns.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -117,6 +119,13 @@ static PLANS: LazyLock<HashMap<(String, String), Arc<Plan>>> = LazyLock::new(|| 
 pub fn plain_halls() -> bool {
     WEB_LOOK
 }
+impl Plan {
+    /// Whether sheets go round the columns.
+    pub fn wraps(&self) -> bool {
+        self.around.is_some()
+    }
+}
+
 /// Lines that share a prefix share a row.
 pub fn hall_plan(route: &str, id: &str) -> Option<Arc<Plan>> {
     if plain_halls() {
@@ -162,15 +171,17 @@ pub struct Bay {
     pub v: f64,
 }
 /// What there is room for on the left and the right wall. Walls with windows
-/// and those of halls above the ground stay whole.
+/// and those of halls above the ground stay whole. Below the tracks of Line 3
+/// things stand before the wall, but no shop goes through it to the street.
 pub fn hall_bays(hall: &Hall, plan: Option<&Plan>) -> [Vec<Bay>; 2] {
-    let Some(plan) = plan.filter(|_| hall.windows.is_none() && !hall.doors && !hall.under && hall.high.is_none()) else {
+    let below = hall.under && plan.is_some_and(|p| p.route == "K3");
+    let Some(plan) = plan.filter(|_| hall.windows.is_none() && (below || !hall.doors && !hall.under) && hall.high.is_none()) else {
         return Default::default();
     };
     [&plan.left, &plan.right].into_iter().enumerate().map(|(i, list)| {
         let mut at = hall.gate + FIRST[i];
         let mut bays = vec![];
-        for &stand in list {
+        for &stand in list.iter().filter(|stand| !below || !stand.shop()) {
             let bay = Bay { stand, u: at, v: at + stand.width() };
             if bay.v > hall.z - LAST[i] + 0.01 {
                 break;
@@ -456,6 +467,9 @@ fn stand(b: &Batch, wall: f64, s: f64, y: f64, bay: &Bay) {
     let w = v - u;
     match stand {
         Lockers => {
+            if super::kn_survey::bay_lockers(b, mid, [wall, s, y], w) {
+                return;
+            }
             let doors = print(b, "Hall lockers", 768., 512., 0.86, |p| {
                 rect(p, "#8f969a", 0., 0., 768., 512.);
                 rect(p, "#2f7d5b", 0., 0., 768., 52.);
@@ -483,26 +497,8 @@ fn stand(b: &Batch, wall: f64, s: f64, y: f64, bay: &Bay) {
         Vend => {
             for (i, d) in [mid - 0.55, mid + 0.55].into_iter().enumerate() {
                 let shade = [0xb8292b, 0x2456a6][i];
-                let front = print(b, &format!("Hall drinks {i}"), 256., 480., 0.98, |p| {
-                    rect(p, &format!("#{shade:06x}"), 0., 0., 256., 480.);
-                    rect(p, "#eef4f6", 14., 16., 228., 262.);
-                    let rng = random(i as f64 * 37. + 3.);
-                    let list = ["#d8362f", "#f2b827", "#2d7fc4", "#3c9a4f", "#7a4a2d", "#e9eef0"];
-                    for row in 0..3 {
-                        for k in 0..8 {
-                            let x = 22. + f64::from(k) * 27.;
-                            let top = 28. + f64::from(row) * 84.;
-                            rect(p, list[(rng.next() * 6.) as usize], x, top, 20., 54.);
-                            rect(p, "#22272b", x, top + 60., 20., 8.);
-                        }
-                    }
-                    rect(p, "#22272b", 176., 296., 62., 84.);
-                    rect(p, "#63d0ff", 184., 304., 46., 26.);
-                    rect(p, "#15181a", 26., 402., 150., 46.);
-                    write(p, "음료", 90., 338., 46., 130., "#fff");
-                });
                 b.box_(Mat::PAINT, d, wall + s * 0.41, y + 0.94, 0.78, 1.84, 1., shade);
-                b.face(front, d, wall + s * 0.803, y + 0.94, 0.98, 1.82, s * HALF, WHITE, 0.);
+                super::drinks_case::drinks(b, d, wall + s * 0.8, s, y, 1., 2 - i);
             }
         }
         Info => {
@@ -521,6 +517,14 @@ fn stand(b: &Batch, wall: f64, s: f64, y: f64, bay: &Bay) {
             }
         }
     }
+}
+/// One lit sheet over a red strip and a white one in a black case, turned to
+/// the way out (30105, 30108, 29672, 32199, 32669). Its size is an estimate.
+fn pane(b: &Batch, i: usize, d: f64, x: f64, y: f64) {
+    b.box_(Mat::RUBBER, d, x, y + 1.02, 0.86, 2.04, 0.26, 0x1b1d20);
+    b.face(poster(b, i + 1), d + 0.142, x, y + 1.27, 0.72, 1.32, PI, WHITE, 0.);
+    b.box_(Mat::PAINT, d + 0.134, x, y + 0.54, 0.72, 0.07, 0.014, 0xc3312c);
+    b.box_(Mat::PAINT, d + 0.134, x, y + 0.4, 0.72, 0.18, 0.014, 0xe6e8e8);
 }
 fn machine(b: &Batch, near: Near, d: f64, x: f64, y: f64) {
     if near == Near::Atm {
@@ -612,6 +616,12 @@ pub fn hall_stands(b: &Batch, id: &str, hall: &Hall, plan: Option<&Plan>, bays: 
     let mut out: Vec<Post> = posts.iter().copied().filter(|p| p[0] > hall.gate + 5. && p[0] < hall.z - 4.).collect();
     js::sort_by(&mut out, |p, q| p[0] - q[0]);
     for (i, &near) in plan.near.iter().enumerate() {
+        if near == Near::Pane {
+            if let Some(&[d, x, r, _]) = out.get(i * 3 % out.len().max(1)) {
+                pane(b, i, d + r + 0.15, x, y);
+            }
+            continue;
+        }
         // On both sides in turn.
         if near != Near::Totem {
             if let Some(&[d, x, r, _]) = out.get(i * 3 % out.len().max(1)) {
@@ -673,7 +683,7 @@ mod tests {
     use super::*;
 
     /// Stripes, glass and brick of these halls run along the whole wall.
-    const DRESSED: [&str; 11] = ["K3 324", "K3 325", "K4 408", "K4 422", "K4 424", "K4 425", "K4 426", "K4 427", "K4 429", "K4 435", "K4 438"];
+    const DRESSED: [&str; 10] = ["K3 325", "K4 408", "K4 422", "K4 424", "K4 425", "K4 426", "K4 427", "K4 429", "K4 435", "K4 438"];
 
     #[test]
     fn plans_are_sound() {

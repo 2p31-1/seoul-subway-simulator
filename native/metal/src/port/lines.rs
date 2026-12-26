@@ -1,5 +1,6 @@
 //! src/lines.ts
 use crate::js;
+use crate::seoul::dynamics::Ratings;
 use crate::seoul::service::Service;
 use crate::train::fleet::TrainSpec;
 use std::sync::Arc;
@@ -31,8 +32,7 @@ pub struct Line {
     pub ink: String,
     pub operator: String,
     pub max: f64,
-    pub accel: f64,
-    pub brake: f64,
+    pub drive: Ratings,
     pub train: TrainSpec,
     pub model: String,
     pub home: usize,
@@ -108,6 +108,23 @@ pub fn home(line: &Arc<Line>) -> Journey {
         dir: if line.home == line.stops.len() - 1 { -1. } else { 1. },
         stop_indices: None,
         train: None,
+    }
+}
+impl Journey {
+    /// A train on Line 2 that goes on after a lap of the circle.
+    pub fn goes_round(&self) -> bool {
+        let circle = matches!(&self.line.stops[..], [a, .., z] if self.line.code == "K2" && a.code == z.code);
+        circle && dest_index(self) == terminal(&self.line, self.dir) && self.service.as_ref().is_none_or(|s| s.next.is_some())
+    }
+    /// Count the service time from another moment than the train's own start.
+    pub fn set_start(&mut self, start: f64) {
+        if let Some(service) = self.service.as_ref().filter(|s| s.start != start) {
+            self.service = Some(Arc::new(Service { start, ..(**service).clone() }));
+        }
+    }
+    /// What the train says about where it goes: "순환" for one that has no end.
+    pub fn bound(&self) -> &str {
+        if self.goes_round() { "순환" } else { dest_name(self) }
     }
 }
 pub fn dest_index(plan: &Journey) -> usize {

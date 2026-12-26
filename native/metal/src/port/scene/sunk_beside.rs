@@ -18,6 +18,9 @@ const LOWER: f64 = -0.15;
 const DEEP: f64 = -14.;
 /// 이보다 멀리 떨어진 비탈과의 사이에는 저마다의 비탈이 있다.
 const APART: f64 = 24.;
+/// 1호선은 굴의 어귀에서 경의중앙선 하행에서 27 m 떨어져 있다. 선로를 짓는 한 토막이 어귀를 지나서까지
+/// 이어져도 비탈이 끊기지 않게 더 멀리까지 본다.
+const SUNK_APART: f64 = 46.;
 const CONCRETE: u32 = 0xb7b4aa;
 /// 레일에서 굴의 천장까지.
 const SOFFIT: f64 = 5.6;
@@ -53,7 +56,17 @@ pub fn sunk(c: &Course, d: f64) -> Option<Sunk> {
     if !(c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf")) {
         return None;
     }
-    beside(c, d, &|i| ramps(c, i) && (DEEP..LOWER).contains(&rise(c, i, d)))
+    beside(c, d, SUNK_APART, &|i| ramps(c, i) && (DEEP..LOWER).contains(&rise(c, i, d)))
+}
+/// `a..z`의 어디든 1호선이 내려가면 그 비탈과, 두 선로가 모두 땅 위에 있는 구간. 선로는 굴의 어귀에서
+/// 끝나므로 토막의 가운데만 보면 어귀가 걸린 토막이 통째로 빠진다.
+fn sunk_within(c: &Course, a: f64, z: f64) -> Option<(Sunk, [f64; 2])> {
+    let here = other_roads(c).filter(|(i, [u, v])| ramps(c, *i) && js::min(z, *v) - js::max(a, *u) > 0.05);
+    let [from, to] = here.fold([a, z], |e, (_, [u, v])| [js::max(e[0], u), js::min(e[1], v)]);
+    let s = sunk(c, (from + to) / 2.)?;
+    let ends = other_roads(c).filter(|(i, _)| *i == s.near || *i == s.far).map(|(_, e)| e);
+    let span = ends.fold([f64::NEG_INFINITY, f64::INFINITY], |e, p| [js::max(e[0], p[0]), js::min(e[1], p[1])]);
+    Some((s, span))
 }
 /// 1호선의 장면에서, 내려가는 1호선 옆에 높이 남은 경의중앙선과 경춘선.
 fn risen(c: &Course, d: f64) -> Option<Sunk> {
@@ -61,9 +74,9 @@ fn risen(c: &Course, d: f64) -> Option<Sunk> {
         return None;
     }
     let high = |i: usize| (-LOWER..-DEEP).contains(&rise(c, i, d));
-    beside(c, d, &|i| matches!(line_code(c, i), Some("Kc" | "Kf")) && high(i))
+    beside(c, d, APART, &|i| matches!(line_code(c, i), Some("Kc" | "Kf")) && high(i))
 }
-fn beside(c: &Course, d: f64, wanted: &dyn Fn(usize) -> bool) -> Option<Sunk> {
+fn beside(c: &Course, d: f64, apart: f64, wanted: &dyn Fn(usize) -> bool) -> Option<Sunk> {
     if !c.line.shared || !matches!(&*c.nearest(d).stop.name, "회기" | "청량리") {
         return None;
     }
@@ -73,9 +86,9 @@ fn beside(c: &Course, d: f64, wanted: &dyn Fn(usize) -> bool) -> Option<Sunk> {
     let (first, last) = (*roads.first()?, *roads.last()?);
     let (left, right) = (outer_axis(c, d, -1.), outer_axis(c, d, 1.));
     let row = if last.0 < left - 1. {
-        (left - last.0 < APART).then_some(Sunk { side: -1., near: last.1, far: first.1 })
+        (left - last.0 < apart).then_some(Sunk { side: -1., near: last.1, far: first.1 })
     } else if first.0 > right + 1. {
-        (first.0 - right < APART).then_some(Sunk { side: 1., near: first.1, far: last.1 })
+        (first.0 - right < apart).then_some(Sunk { side: 1., near: first.1, far: last.1 })
     } else {
         None
     };
@@ -142,7 +155,8 @@ pub fn risen_way(b: &Batch, a: f64, z: f64) {
         2.5,
         Sweep { shift: Some(&kerb), height: Some(&cap), ..Sweep::default() },
     );
-    b.sweep_with(ballast(&b.kit), a, z, &[P(-0.5, 1.), P(0.5, 1.)], 0xb5ad9f, 1.48, 2.5, Sweep { stretch: Some(&wide), ..along(&centre) });
+    let bed = wide((a + z) / 2.);
+    b.sweep_with(ballast(&b.kit), a, z, &[P(-bed / 2., 1.), P(bed / 2., 1.)], 0xb5ad9f, 1.48, 2.5, Sweep { stretch: Some(&|d| wide(d) / bed), ..along(&centre) });
     // 바깥쪽은 풀이 난 비탈로 땅까지 내려간다.
     let mut slope = vec![P(0., 0.), P(side * 1.5, -0.7), P(side * 6., -3.7), P(side * 15., -10.)];
     if side < 0. {
@@ -161,9 +175,7 @@ pub fn risen_way(b: &Batch, a: f64, z: f64) {
 pub fn sunk_way(b: &Batch, a: f64, z: f64) {
     const THICK: f64 = 0.24;
     let c = &*b.course;
-    let Some(s) = sunk(c, (a + z) / 2.) else { return };
-    let ends = other_roads(c).filter(|(i, _)| *i == s.near || *i == s.far).map(|(_, e)| e);
-    let [first, last] = ends.fold([f64::NEG_INFINITY, f64::INFINITY], |e, p| [js::max(e[0], p[0]), js::min(e[1], p[1])]);
+    let Some((s, [first, last])) = sunk_within(c, a, z) else { return };
     let (a, z) = (js::max(a, first), js::min(z, last));
     if z - a < 0.05 {
         return;
@@ -194,15 +206,19 @@ pub fn sunk_way(b: &Batch, a: f64, z: f64) {
     };
     wall(&[P(-0.5 - t, 3.), P(-0.5 - t, left), P(-0.5, left), P(-0.5, 0.)], Mat::CEMENT, CONCRETE, 2.);
     wall(&[P(0.5, 0.), P(0.5, right), P(0.5 + t, right), P(0.5 + t, 3.)], Mat::CEMENT, CONCRETE, 2.);
-    wall(&[P(-0.5, 0.), P(0.5, 0.)], ballast(&b.kit), 0xb9b2a4, 1.48);
+    // 무늬가 옆으로 늘어나지 않게 제 폭으로 깐다.
+    let bed = wide((a + z) / 2.);
+    let o = Sweep { shift: Some(&centre), stretch: Some(&|d| wide(d) / bed), height: Some(&height), ..Sweep::default() };
+    b.sweep_with(ballast(&b.kit), a, z, &[P(-bed / 2., 0.), P(bed / 2., 0.)], 0xb9b2a4, 1.48, 2.5, o);
     // 이 노선의 자갈에서 옹벽까지. 넓은 곳은 자갈길 너머로 풀이 난다.
     let from = |d: f64| s.edge(c, d) + side * 2.4;
     let to = |d: f64| near(d) - side * THICK * 0.5;
     let path = |d: f64| js::max(0.01, js::min(2.2, (to(d) - from(d)) * side));
     let rest = |d: f64| js::max(0.01, (to(d) - from(d)) * side - path(d));
     let strip = |key: Mat, tone: u32, middle: &dyn Fn(f64) -> f64, width: &dyn Fn(f64) -> f64, grain: f64| {
-        let o = Sweep { shift: Some(middle), stretch: Some(width), ..Sweep::default() };
-        b.sweep_with(key, a, z, &[P(-0.5, -0.5), P(0.5, -0.5)], tone, grain, 2.5, o);
+        let w = js::max(width(a), width(z));
+        let o = Sweep { shift: Some(middle), stretch: Some(&|d| width(d) / w), ..Sweep::default() };
+        b.sweep_with(key, a, z, &[P(-w / 2., -0.5), P(w / 2., -0.5)], tone, grain, 2.5, o);
     };
     if [a, z].iter().any(|&d| path(d) > 0.05) {
         strip(ballast(&b.kit), 0xb5ad9f, &|d| from(d) + side * path(d) / 2., &path, 1.48);
@@ -248,8 +264,33 @@ pub fn sunk_way(b: &Batch, a: f64, z: f64) {
         }
         let (up, w) = (s.up(c, d), wide(d));
         let top = js::max(bank(d), up + SOFFIT + 0.6);
-        b.box_(Mat::BASE, d + out * 0.3, centre(d), up + SOFFIT / 2. - 0.3, w, SOFFIT + 0.6, 0.1, 0x020202);
-        b.box_(Mat::CEMENT, d + out * 0.2, centre(d), (up + SOFFIT + top) / 2., w + 2. * THICK, top - up - SOFFIT, 0.36, 0xbfbcb2);
-        b.box_(Mat::CEMENT, d + out * 0.18, centre(d), top + 0.06, w + 2. * THICK + 0.2, 0.12, 0.46, 0xc9c6bc);
+        // 굴 위의 땅은 머리벽 앞으로 조금 넘어와 천장 밑까지 처진다. 머리벽을 그만큼 앞으로 두껍게 해 덮는다.
+        const HOOD: f64 = 2.5;
+        let front = |back: f64| d + out * (back - HOOD / 2.);
+        b.box_(Mat::BASE, d + out * (0.3 - HOOD), centre(d), up + SOFFIT / 2. - 0.3, w, SOFFIT + 0.6, 0.1, 0x020202);
+        b.box_(Mat::CEMENT, front(0.2), centre(d), (up + SOFFIT + top) / 2., w + 2. * THICK, top - up - SOFFIT, 0.36 + HOOD, 0xbfbcb2);
+        b.box_(Mat::CEMENT, front(0.18), centre(d), top + 0.06, w + 2. * THICK + 0.2, 0.12, 0.46 + HOOD, 0xc9c6bc);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seoul::network::{Database, departure_of};
+
+    /// 굴의 어귀가 어느 토막에 걸려도 비탈은 어귀까지 이어진다.
+    #[test]
+    fn the_ramp_reaches_the_mouth_in_every_piece() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for key in ["Kc", "Kf"] {
+            let (plan, tracks) = departure_of(&db, key);
+            let c = Course::new(&plan.line, 1., &tracks);
+            let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+            let deep = |d: &f64| sunk(&c, *d).is_some_and(|s| s.up(&c, *d) < -3.);
+            let mouth = js::upto(at("청량리"), at("회기"), 1.).find(deep).expect(key);
+            for before in [3., 15., 30., 45., 57.] {
+                assert!(sunk_within(&c, mouth - before, mouth - before + 60.).is_some(), "{key} {before}");
+            }
+        }
     }
 }

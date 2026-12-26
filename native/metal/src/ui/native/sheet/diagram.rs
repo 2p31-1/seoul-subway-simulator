@@ -30,8 +30,18 @@ pub struct Run {
     pub corridor: String,
     pub way: i8,
     pub calls: Vec<Call>,
+    /// It goes on round the circle after the last call.
+    pub round: bool,
 }
 impl Run {
+    /// Where it goes, `last` being the name of the last station.
+    pub fn bound(&self, last: &str) -> String {
+        match (self.round, self.way) {
+            (true, 1) => "내선순환".into(),
+            (true, _) => "외선순환".into(),
+            _ => format!("{last}행"),
+        }
+    }
     pub fn local(&self) -> bool {
         self.kind.starts_with("일반")
     }

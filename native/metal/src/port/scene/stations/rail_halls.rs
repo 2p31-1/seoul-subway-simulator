@@ -11,7 +11,7 @@
 use crate::canvas::{Pen, canvas_map};
 use crate::course::Platform;
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::concourse::{Hall, Pattern, arrow, rect, write};
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::Wall;
@@ -26,6 +26,8 @@ pub enum Ends {
     Blue,
     /// Brushed steel under a blue top, on the Gyeongchun Line (25614, 31512).
     Steel,
+    /// Steel under a blue top, blue at the wide gate only (31235).
+    Wide,
     /// A blue rim all round the steel (32931, 32939, 31402).
     Rim,
     /// Pale blue ends and rims (31780, 42280).
@@ -104,8 +106,19 @@ const SHEET: Option<Wall> = Some(Wall::Sheet);
 pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
     if line.starts_with("Kf") {
         return Some(match id {
-            // White enamel with two belts (25397, 30555; 29661, 31602; 37135).
-            "P122" => RailHall { cladding: SHEET, belts: &[0.62, 2.1], boss: true, ..NEW },
+            // White enamel with two belts, a pale grey floor with slim dark slabs and
+            // no columns (25397, 26903, 32847, 40241; 29661, 31602; 37135).
+            "P122" => RailHall {
+                cladding: SHEET,
+                belts: &[0.62, 2.1],
+                boss: true,
+                // Set by the ratio of the picture n3-sn-f to photograph 25397.
+                floor: Some(0xcdc3b8),
+                inlay: Some(0x3b3b3d),
+                pattern: Some(Pattern::Splints),
+                clear: true,
+                ..NEW
+            },
             "P125" => RailHall { cladding: SHEET, belts: &[0.85, 2.3], screen: true, ..NEW },
             "P126" => RailHall { cladding: SHEET, belts: &[0.7, 2.3], ..NEW },
             // One belt at the height of the hand (31521, 37272; 37236, 6038).
@@ -139,7 +152,8 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
             "P140" => RailHall { cladding: SHEET, screen: true, machines: 4., clear: true, over: Some(Over::Beams), ..NEW },
             // Shared with the Gyeongui-Jungang Line, see below.
             "K117" => RailHall { cladding: SHEET, machines: 4., ..NEW },
-            "K119" => RailHall { cladding: SHEET, wall: Some(0xdcdad2), post: Some(0xbfb299), belts: &[1.05], ..NEW },
+            // Blue ends (32677, 39921), unlike the steel ones beside it.
+            "K119" => RailHall { ends: Ends::Blue, cladding: SHEET, wall: Some(0xdcdad2), post: Some(0xbfb299), belts: &[1.05], ..NEW },
             "K120" => RailHall { cladding: SHEET, boss: true, machines: 4., post: Some(0xc4bfb3), ..NEW },
             _ => NEW,
         });
@@ -155,22 +169,26 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
         // 30433, 26876: two rows of thick round columns in beige, white panels.
         "K119" => RailHall { cladding: SHEET, wall: Some(0xdcdad2), post: Some(0xbfb299), belts: &[1.05], ..PLAIN },
         // Grey panels, steel columns, black strips in the floor (26872, 42005, 40120).
-        "K117" => RailHall { cladding: SHEET, machines: 4., ..PLAIN },
-        // Discs pressed into the ceiling, white panels (28017, 26877).
-        "K120" => RailHall { cladding: SHEET, boss: true, machines: 4., post: Some(0xc4bfb3), ..PLAIN },
-        // Square white tiles (31723, 37828).
-        "K125" => RailHall { cladding: Some(Wall::Square), ..PLAIN },
+        // Steel ends under a blue top (26629, 40119).
+        "K117" => RailHall { ends: Ends::Steel, cladding: SHEET, machines: 4., ..PLAIN },
+        // Discs pressed into the ceiling, white panels (28017), steel gates (26877).
+        "K120" => RailHall { ends: Ends::Steel, cladding: SHEET, boss: true, machines: 4., post: Some(0xc4bfb3), ..PLAIN },
+        // Square white tiles, pale green enamel round the columns and grey paving
+        // (31723, 37828).
+        "K125" => RailHall { cladding: Some(Wall::Square), painted: true, ..PLAIN },
         // 31794, 38015.
         "K127" => RailHall { cladding: STONE, ..PLAIN },
-        // 31051, 36215: gates and pale blue panels in the manner of Line 8.
-        "K123" => RailHall { ends: Ends::Steel, cladding: SHEET, wall: Some(0xacc3d1), post: Some(0xdfe1df), painted: true, ..PLAIN },
+        // 31051, 36215: gates and pale blue panels in the manner of Line 8, on the
+        // columns as well (29292, 36219).
+        "K123" => RailHall { ends: Ends::Steel, cladding: SHEET, wall: Some(0xacc3d1), post: Some(0xbccbd4), painted: true, ..PLAIN },
         // 31435, 29564, 31436: square columns of grey stone.
         "K126" => RailHall { cladding: SHEET, screen: true, post: Some(0xa3a4a3), square: true, ..PLAIN },
         // 31790, 28741 and 31784, 37981.
         "K128" => RailHall { cladding: STONE, screen: true, inlay: Some(0x3b3d42), pattern: Some(Pattern::Blocks), ..PLAIN },
         "K130" => RailHall { cladding: STONE, screen: true, ..PLAIN },
-        // 31787, 29796.
-        "K129" => RailHall { cladding: SHEET, ..PLAIN },
+        // Speckled stone on the walls, panels round the columns (37991, 37993, 37996;
+        // 31787, 31788).
+        "K129" => RailHall { cladding: STONE, ..PLAIN },
         // Small rooms without columns (31780, 29793; 31777, 20205; 31775, 29788).
         "K131" => RailHall { ends: Ends::Sky, cladding: STONE, clear: true, ..PLAIN },
         "K132" | "K133" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, clear: true, ..PLAIN },
@@ -202,8 +220,9 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
         "K327" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, clear: true, over: Some(Over::Sky(0xe4e6e4)), ..PLAIN },
         // 40404, 32944, 30620.
         "K330" => RailHall { ends: Ends::Rim, cladding: SHEET, screen: true, ..PLAIN },
-        // White panels and columns of pink-grey granite (30618, 32939).
-        "K331" => RailHall { ends: Ends::Rim, cladding: SHEET, boss: true, wall: Some(0xd2d3d0), post: Some(0xb3a59f), ..PLAIN },
+        // Pale speckled stone (40393, 40395, 40398) and columns of pink-grey granite
+        // (30618, 32939).
+        "K331" => RailHall { ends: Ends::Rim, cladding: STONE, boss: true, wall: Some(0xd2d3d0), post: Some(0xb3a59f), ..PLAIN },
         // Thick yellow columns with a dull coat of paint (25605).
         "K124" => RailHall { cladding: STONE, post: Some(0xd1ad1d), painted: true, over: Some(Over::Sky(0xe4e6e4)), ..PLAIN },
         // 30615, 40386: grey veined marble and a red runner.
@@ -261,40 +280,9 @@ pub fn gate_blue(ends: Ends) -> u32 {
     match ends {
         Ends::Navy => 0x2f3b7c,
         Ends::Sky => 0x6a9fd6,
-        _ => 0x4c5c98,
+        _ => 0x476398,
     }
 }
-/// One housing of the gates, without its arrows: a closed steel body down to
-/// the floor between broad ends, a black window for the flaps in both sides
-/// and one flat bow over the entry (31435, 32054, 31780, 42280, 20205). The
-/// sizes are estimates, taking a metre for the height.
-pub fn gate_housing(b: &Batch, d: f64, x: f64, y: f64, ends: Ends) {
-    let blue = gate_blue(ends);
-    b.box_(Mat::RUBBER, d, x, y + 0.025, 0.22, 0.05, 1.5, 0x24282b);
-    b.box_(Mat::STEEL, d, x, y + 0.5, 0.25, 0.92, 1.26, 0xb6babb);
-    b.box_(Mat::PAINT, d, x, y + 0.975, 0.27, 0.045, 1.58, blue);
-    if matches!(ends, Ends::Rim | Ends::Sky) {
-        b.box_(Mat::PAINT, d, x, y + 0.925, 0.262, 0.06, 1.26, blue);
-    }
-    if ends == Ends::Rim {
-        b.box_(Mat::PAINT, d, x, y + 0.09, 0.262, 0.08, 1.26, blue);
-    }
-    for s in [-1., 1.] {
-        let (key, color) = if ends == Ends::Steel { (Mat::STEEL, 0xc4c8c9) } else { (Mat::PAINT, blue) };
-        b.box_(key, d + s * 0.71, x, y + 0.5, 0.268, 0.94, 0.17, color);
-        b.box_(Mat::RUBBER, d + s * 0.71, x, y + 0.36, 0.27, 0.006, 0.172, 0x2b3140);
-        // Frame and flap, and the card reader on top.
-        b.box_(Mat::STEEL, d + s * 0.27, x, y + 0.67, 0.256, 0.4, 0.36, 0xd0d3d2);
-        b.box_(Mat::RUBBER, d + s * 0.27, x, y + 0.67, 0.262, 0.34, 0.3, 0x1c1f22);
-        b.box_(Mat::RUBBER, d + s * 0.6, x, y + 1.006, 0.19, 0.02, 0.28, 0x20262a);
-    }
-    let bow = [(-0.3, 1.), (-0.24, 1.27), (0.38, 1.27), (0.46, 1.)];
-    for p in bow.windows(2) {
-        let at = |(u, h): (f64, f64)| b.coord(d + u, x, y + h);
-        b.rod(Mat::PAINT, at(p[0]), at(p[1]), 0.018, blue, 0.07);
-    }
-}
-
 /// The stone comes out yellower than the walls on screen. In the photographs of
 /// 129 halls of the national railway blue is 0.97 of red on the floor, on screen
 /// it was 0.87, while walls and ceilings agreed.
@@ -308,13 +296,80 @@ const YELLOW: &str = "#f3b61f";
 const INK: &str = "#1c2024";
 const STEEL: u32 = 0xc3c8c9;
 
-fn sign(b: &Batch, name: &str, w: f64, h: f64, draw: &dyn Fn(&Pen)) -> Mat {
+pub(super) fn sign(b: &Batch, name: &str, w: f64, h: f64, draw: &dyn Fn(&Pen)) -> Mat {
     let key = mat(name);
     if !b.kit.has(key) {
         b.kit.sign(name, &Arc::new(canvas_map(w, h, |p, _, _| draw(p))), 1.05);
     }
     b.own_sign(key);
     key
+}
+/// Hoegi: over the stairs to the platform of the other line, with its name and where its trains go
+/// (24517). The wording for the Gyeongui-Jungang side is an estimate. Neunggok names the places on its
+/// boards for platforms 3 and 4 (43071) and 1 and 2 (31376); the rest of the wording is an estimate.
+pub fn transfer_board(b: &Batch, st: &Platform) -> Option<Mat> {
+    if WEB_LOOK {
+        return None;
+    }
+    let words = match &*st.stop.code {
+        "K118" => "1호선  인천 · 소요산",
+        "123" => "경의중앙선 · 경춘선",
+        "K321" => "서해선  김포공항 · 원시",
+        "S12" => "경의중앙선  서울역 · 용산 · 용문",
+        _ => return None,
+    };
+    Some(sign(b, &format!("Rail hall change {}", st.stop.code), 1536., 96., &|p| {
+        rect(p, BLUE, 0., 0., 1536., 96.);
+        arrow(p, 90., 48., 40., 0., "#fff");
+        write(p, "갈아타는 곳", 370., 51., 58., 420., "#fff", 700);
+        write(p, "Transfer", 740., 51., 36., 240., "#fff", 500);
+        write(p, words, 1190., 51., 54., 600., "#fff", 700);
+    }))
+}
+/// Neunggok: the platforms in their order across the tracks, 1 and 2, 3 to 6 of the Seohae Line in
+/// the middle, 7 and 8 (33344, 41457, 43069). The photographs have the four in one group. Here they
+/// flank the middle of the board, where one of the two lines hangs its departures. `right` puts 1 to
+/// 4 on the right.
+fn neunggok_ways(p: &Pen, w: f64, h: f64, right: bool, words: bool) {
+    let (y, k) = (h * 0.52, h / 160.);
+    rect(p, BLUE, 0., 0., w, h);
+    if words {
+        write(p, "타는 곳", w / 2., h * 0.42, 58. * k, 220. * k, "#fff", 700);
+        write(p, "Tracks", w / 2., h * 0.8, 28. * k, 200. * k, "#fff", 500);
+    }
+    // From the edge of the board to its middle.
+    let south = [([1, 2], ["서울역", "용문"]), ([3, 4], ["서해선", "원시"])];
+    let north = [([7, 8], ["일산", "문산"]), ([5, 6], ["서해선", "일산"])];
+    let ways = if right { [north, south] } else { [south, north] };
+    for (half, s) in ways.iter().zip([-1., 1.]) {
+        let at = |u: f64| w / 2. + s * (w / 2. - u * k);
+        arrow(p, at(50.), y, 40. * k, 0., "#fff");
+        for ((numbers, names), [boxes, text]) in half.iter().zip([[161., 300.], [576., 437.]]) {
+            for (n, o) in numbers.iter().zip([-36., 36.]) {
+                let x = at(boxes) + o * k;
+                p.set_stroke_style(crate::canvas::css("#fff"));
+                p.set_line_width(4. * k);
+                p.stroke_rect(x - 31. * k, y - 38. * k, 62. * k, 76. * k);
+                write(p, &n.to_string(), x, y + 3. * k, 58. * k, 50. * k, "#fff", 700);
+            }
+            if names[0] == "서해선" {
+                rect(p, "#8cc63f", at(text) - 60. * k, y - 59. * k, 120. * k, 54. * k);
+            }
+            for (name, o) in names.iter().zip([-31., 33.]) {
+                write(p, name, at(text), y + o * k, 44. * k, 116. * k, "#fff", 700);
+            }
+        }
+    }
+}
+/// The same over the stairs and the gates for the trains of the Seohae Line.
+pub fn neunggok_boards(b: &Batch, st: &Platform, swap: bool) -> Option<[Mat; 2]> {
+    if WEB_LOOK || st.stop.code != "S12" {
+        return None;
+    }
+    let right = (b.course.dir > 0.) == swap;
+    Some([("tracks", true), ("gates", false)].map(|(name, words)| {
+        sign(b, &format!("Rail hall S12 {right} {name}"), 1536., 96., &|p| neunggok_ways(p, 1536., 96., right, words))
+    }))
 }
 pub struct RailPrints {
     /// Over the gates, ten times as wide as high.
@@ -355,6 +410,9 @@ pub fn rail_prints(b: &Batch, st: &Platform, exits: &[&str], swap: bool) -> Rail
         ways.reverse();
     }
     let paint = |p: &Pen, w: f64, h: f64| {
+        if !WEB_LOOK && st.stop.code == "K321" {
+            return neunggok_ways(p, w, h, (c.dir > 0.) == swap, true);
+        }
         rect(p, BLUE, 0., 0., w, h);
         let (y, k) = (h * 0.52, h / 160.);
         write(p, "타는 곳", w / 2., h * 0.42, 64. * k, 250. * k, "#fff", 700);
@@ -482,8 +540,15 @@ pub fn rail_ribs(b: &Batch, hall: &Hall, top: f64, color: u32) {
         b.sweep(Mat::BASE, a, z, &[P(x - 0.14, top - 0.008), P(x + 0.14, top - 0.008)], color, 1., 3.2);
     }
 }
-/// The lamps of the halls turn stone and enamel about a tenth bluer than the
-/// photographs show them.
+/// The colour of a wall as the hall shows it. Grey and white ones stay as they
+/// are: made warmer, blue was .76 to .88 of red on screen, against .91 to 1.07 in
+/// photographs of Deokso, Ungilsan and Munsan (31435, 31787, 31402). Yellow
+/// ones, as at Goksan, agreed with theirs (42280).
+pub fn wall_shade(color: u32) -> u32 {
+    let (red, blue) = (f64::from(color >> 16 & 0xff), f64::from(color & 0xff));
+    if blue < red * 0.85 { warm(color) } else { color }
+}
+/// A tenth yellower.
 pub fn warm(color: u32) -> u32 {
     let part = |shift: u32, k: f64| (js::min(255., js::round((color >> shift & 255) as f64 * k)) as u32) << shift;
     part(16, 1.05) | part(8, 1.) | part(0, 0.945)
@@ -636,14 +701,14 @@ pub fn rail_wide_gate(b: &Batch, hall: &Hall, x1: f64, prints: &RailPrints) {
     let &Hall { y, gate, .. } = hall;
     for (s, yaw) in [(1., PI), (-1., 0.)] {
         b.box_(Mat::PAINT, gate + s * 0.77, x1 - 1.36 + 0.21, y + 0.5, 0.15, 0.94, 0.05, 0x2857a8);
-        b.face(prints.plate, gate + s * 0.798, x1 - 1.36 + 0.21, y + 0.62, 0.14, 0.56, yaw, WHITE, 0.);
+        b.face(prints.plate, gate + s * 0.81, x1 - 1.36 + 0.21, y + 0.62, 0.14, 0.56, yaw, WHITE, 0.);
     }
 }
 /// The case of notices with a bench under it, on the right wall.
 pub fn rail_notices(b: &Batch, hall: &Hall, prints: &RailPrints, d: f64) {
     let &Hall { y, right, .. } = hall;
     b.box_(Mat::PAINT, d, right - 0.04, y + 1.72, 0.08, 1.26, 3.7, 0x3c434b);
-    b.face(prints.notices, d, right - 0.084, y + 1.72, 3.6, 1.2, -HALF, WHITE, 0.);
+    b.face(prints.notices, d, right - 0.098, y + 1.72, 3.6, 1.2, -HALF, WHITE, 0.);
     for s in [-1., 1.] {
         b.box_(Mat::PAINT, d, right - 0.3 + s * 0.1, y + 0.43, 0.17, 0.045, 2.1, 0x8a5a34);
         b.box_(Mat::STEEL, d + s * 0.76, right - 0.3, y + 0.2, 0.36, 0.4, 0.06, 0x8f9597);
@@ -654,7 +719,7 @@ pub fn rail_tickets(b: &Batch, hall: &Hall, prints: &RailPrints, from: f64, to: 
     let &Hall { y, left, .. } = hall;
     let w = js::max(1.9, to - from);
     b.box_(Mat::PAINT, (from + to) / 2., left + 0.38, y + 2.09, 0.72, 0.3, w + 0.06, 0x2857a8);
-    b.face(prints.tickets, (from + to) / 2., left + 0.744, y + 2.09, js::min(w, 2.2), js::min(w, 2.2) / 8., HALF, WHITE, 0.);
+    b.face(prints.tickets, (from + to) / 2., left + 0.758, y + 2.09, js::min(w, 2.2), js::min(w, 2.2) / 8., HALF, WHITE, 0.);
 }
 /// A runner beside the tactile path, from the gates to the exits.
 pub fn rail_runner(b: &Batch, hall: &Hall, lane: f64, color: u32) {

@@ -5,6 +5,7 @@
 //! `ONLY=K1G,K1S SHIFT=0.06 cargo test --release -p seoul-port --test cross_check -- --ignored --nocapture`
 //! SHIFT는 첫 운행의 옆 선로를 옮겨, 어긋난 것을 찾아내는지 보는 값이다.
 use seoul_port::course::{Course, Platform};
+use seoul_port::scene::clearance::Clearance;
 use seoul_port::scene::daebang_platforms::daebang_aprons;
 use seoul_port::scene::guil::{guil_axis, guil_limits};
 use seoul_port::scene::guro_junction::{guro_beside, guro_bounds};
@@ -20,18 +21,21 @@ use seoul_port::scene::yongsan_flyover::flyover_roads;
 use seoul_port::scene::sindorim::sindorim_aprons;
 use seoul_port::scene::stations::neighbour::{Neighbour, island_slabs, neighbour_roads};
 use seoul_port::scene::turnout::{lone_road, platform_end};
+use seoul_port::scene::land::Land;
 use seoul_port::scene::lane_station;
+use seoul_port::scene::seoul_land::{LandData, SeoulLand};
+use seoul_port::seoul::city;
 use seoul_port::scene::way::{far_siding_at, gap_at, is_tube, laid, side_roads, siding_at};
 use seoul_port::scene::yeongdeungpo::yeongdeungpo_layout;
 use seoul_port::scene::yongsan_north_yard::yongsan_north_axes;
-use seoul_port::seoul::map::l1::{fast_levels, open_roads};
+use seoul_port::seoul::map::l1::{fast_levels, north_end, open_roads, road_kind, south_turn};
 use seoul_port::seoul::trunk::beside_view;
 use seoul_port::seoul::network::{Database, departure, seoul_network};
 use seoul_port::seoul::seongsu::seongsu_cell;
 use seoul_port::seoul::service::{Booking, available, corridor, read_runs, runs_file};
 use seoul_port::seoul::track_spacing::shared_route;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
 const TOLERANCE: f64 = 0.05;
 struct Ride {
@@ -93,11 +97,14 @@ fn rides(only: Option<&[&str]>) -> Vec<Ride> {
                 let runs = read_runs(&read(&runs_file(key, day)), key).unwrap();
                 for run in runs.iter().filter(|r| r.dir == dir && r.key == corridor(key)) {
                     let plain = run.type_ == "일반";
-                    if plain && (key == "K9X" || key != "Kd" && !key.starts_with("Kc")) {
+                    let names: Vec<&str> = line.stops.iter().map(|s| s.name.as_str()).collect();
+                    let turn = south_turn(key, &names, run);
+                    if turn.is_none() && plain && (key == "K9X" || key != "Kd" && !key.starts_with("Kc")) {
                         continue;
                     }
                     let stop = |i: f64| line.stops.get((i as usize).wrapping_sub(shift));
-                    let mut kind = run.type_.clone();
+                    // 구로에서 떠나거나 끝나는 경부선 열차, 영등포에 서는 서울 급행은 따로 정한 선로를 달린다.
+                    let mut kind = turn.or(road_kind(key, &names, run)).map_or_else(|| run.type_.clone(), String::from);
                     if run.calls.iter().skip(1).any(|c| c.arr == 0. && stop(c.station).is_some_and(|s| s.code == "K119")) {
                         kind += " 중랑 통과";
                     }
@@ -226,6 +233,38 @@ fn junction(c: &Course, d: f64, x: f64, z: f64) -> Option<(f64, f64)> {
         let (dx, dz) = (b[0] - a[0], b[2] - a[2]);
         let t = (((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
         ((a[0] + dx * t - x).hypot(a[2] + dz * t - z), a[1] + (b[1] - a[1]) * t)
+    });
+    off.min_by(|a, b| a.0.total_cmp(&b.0))
+}
+
+/// 남영 북쪽에서 경부 본선은 줄기의 끝(`north_end`)부터 지도의 배경 선로로 그린다. 거기서 이 운행의 장면이 실제로 놓는
+/// 배경 선로 가운데 이 점에 가장 가까운 것까지의 거리와 그 레일 높이.
+fn background(c: &Arc<Course>, x: f64, z: f64) -> Option<(f64, f64)> {
+    type Scenes = Mutex<HashMap<usize, (Arc<Course>, Arc<SeoulLand>)>>;
+    static DATA: LazyLock<Arc<LandData>> = LazyLock::new(|| {
+        city::set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets"));
+        LandData::load().unwrap()
+    });
+    static SCENES: LazyLock<Scenes> = LazyLock::new(Mutex::default);
+    /// 배경 선로의 높이는 바닥에서 잰다.
+    const RAIL: f64 = 0.593;
+    let map = c.map();
+    let ([a, b], [dx, dz], _) = north_end(&map)?;
+    let north = (x - a) * dx + (z - b) * dz;
+    if !(0. ..400.).contains(&north) || (x - a).hypot(z - b) > 400. {
+        return None;
+    }
+    let land = {
+        let mut scenes = SCENES.lock().unwrap();
+        let new = || (map.clone(), SeoulLand::new(&map, &DATA, &Arc::new(Clearance::new(&map))));
+        scenes.entry(Arc::as_ptr(&map) as usize).or_insert_with(new).1.clone()
+    };
+    let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+    let rows = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))).flat_map(|cell| land.background_tracks(cell));
+    let off = rows.map(|s| {
+        let (dx, dz) = (s.u - s.x, s.v - s.z);
+        let t = (((x - s.x) * dx + (z - s.z) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+        ((s.x + dx * t - x).hypot(s.z + dz * t - z), s.y + (s.h - s.y) * t + RAIL)
     });
     off.min_by(|a, b| a.0.total_cmp(&b.0))
 }
@@ -430,15 +469,8 @@ fn beside_line(e: &Course, f: f64, x: f64, y: f64, z: f64) -> Option<[f64; 2]> {
     let near = roads(e, f).into_iter().map(|q| [(q - x).abs(), (level(q) - y).abs()]);
     near.min_by(|a, b| (a[0] + a[1]).total_cmp(&(b[0] + b[1])))
 }
-/// 마천지선 상행은 강동 동쪽에서 5호선의 두 선로 아래를 건넌다. 옆 선로에 높이를 따로 줄 수 없어
-/// 두 계통의 장면이 이 350 m에서 0.57 m까지 다르다. 옆 선로의 높이를 넣으면 이 예외를 지운다.
-const GANGDONG: [f64; 2] = [250., 600.];
-const GANGDONG_OFF: f64 = 0.58;
 /// 터널 하나가 레일에서 천장 바깥까지 차지하는 높이(추정).
 const BORE: f64 = 5.;
-fn at_gangdong(c: &Course, d: f64) -> bool {
-    c.stations.iter().filter(|s| s.stop.name == "강동").any(|s| (GANGDONG[0]..=GANGDONG[1]).contains(&((d - s.d) * c.dir)))
-}
 fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
     let c = &list[n].course;
     let shifted = |m: usize| if m == 0 { shift } else { 0. };
@@ -477,6 +509,8 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
                 if (q - x).abs() < best.0 { ((q - x).abs(), level) } else { best }
             });
             let (off, y) = beyond.filter(|b| b.0 < off).unwrap_or((off, y));
+            let mapped = if off > 2.5 { background(&list[m].course, own.x, own.z) } else { None };
+            let (off, y) = mapped.filter(|b| b.0 < off).unwrap_or((off, y));
             // 서로 다른 터널로 나란히 가는 두 노선은 상대를 그리지 않는다.
             if off > 2.5 && (c.tunnel(d) || e.tunnel(f)) {
                 continue;
@@ -484,16 +518,15 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             // 아래위로 터널 하나 높이 넘게 떨어진 다른 노선은 다른 터널이다(송정~마곡, 미금). 줄기를 함께
             // 쓰는 노선은 같은 선로여야 하므로 센다.
             let trunks = |a: &Course, b: &Course| home(a, d).0.line.code == b.line.code || home(b, f).0.line.code == a.line.code;
-            if kind(&list[n], &list[m]) == "노선 사이" && c.tunnel(d) && e.tunnel(f) && (y - own.y).abs() > BORE && !trunks(c, e) {
+            // 신정지선은 신도림을 나와 2호선의 굴 아래를, 마천지선은 강동을 나와 5호선의 굴 아래를 건넌다.
+            let under = matches!((&*list[n].key, &*list[m].key), ("K2", "K2D") | ("K2D", "K2") | ("K5", "K5M") | ("K5M", "K5"));
+            if (under || kind(&list[n], &list[m]) == "노선 사이") && c.tunnel(d) && e.tunnel(f) && (y - own.y).abs() > BORE && !trunks(c, e) {
                 continue;
             }
             let known = |c: &Course, d: f64| on_map(c, d) || yard::offset(c, 0, d).is_some();
             let mapped = known(c, d) && known(e, f);
-            // 강동의 교차 밖이거나 거기서도 정한 값을 넘으면 줄기를 떠난 뒤라도 센다.
-            let macheon = matches!((&*list[n].key, &*list[m].key), ("K5", "K5M") | ("K5M", "K5"));
-            let crossing = macheon && at_gangdong(c, d);
             let mut note = |what, state, off| {
-                let mapped = mapped || settled(c, e) && !(crossing && off <= GANGDONG_OFF);
+                let mapped = mapped || settled(c, e);
                 out.push(Note { pair: (n, m), what, state, off, at: place(c, d), mapped });
             };
             note("선로", if off < 2.5 { state(off) } else { State::Missing }, off);

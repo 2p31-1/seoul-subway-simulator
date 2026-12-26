@@ -2,10 +2,9 @@
 use crate::course::Platform;
 use crate::geom::{Geometry, PlaneGeometry};
 use crate::js;
-use crate::lines::{clamp, smoothstep};
+use crate::lines::smoothstep;
 use crate::material::{Mat, WEB_LOOK};
-use crate::model::Model;
-use crate::scene::geometry::{slide, tint, Batch, Sweep, HALF, P, P3, PI, WHITE};
+use crate::scene::geometry::{tint, Batch, Sweep, HALF, P, P3, PI, WHITE};
 use crate::scene::open_station::Apron;
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
@@ -54,34 +53,6 @@ pub fn gayang_aprons(st: &Platform, gap: f64, siding: f64) -> Vec<Apron> {
 // geometry instead, so the lettering travels with the leaf on either side.
 static BANDS: LazyLock<[Arc<Geometry>; 2]> =
     LazyLock::new(|| [-HALF, HALF].map(|a| Arc::new(PlaneGeometry(&[]).rotate_y(a).bound())));
-/// One half of the doors of the passing track.
-pub struct Leaf {
-    pub model: Model,
-    moved: f64,
-}
-/// Doors that open for a train on the express road while the player waits.
-/// The station keeps it and draws both leaves ahead of its other parts.
-pub struct Passing {
-    arrival: f64,
-    departure: f64,
-    distance: f64,
-    pub leaves: [Leaf; 2],
-}
-// Same arrival, departure and two-second stroke as Traffic.overtake.
-/// True when the leaves have moved.
-pub fn update_gayang(train: &mut Passing, elapsed: f64) -> bool {
-    let open = clamp(js::min(elapsed - train.arrival, train.departure - elapsed) / 2., 0., 1.);
-    let mut changed = false;
-    for (leaf, to) in train.leaves.iter_mut().zip([-open * train.distance, open * train.distance]) {
-        let from = leaf.moved;
-        for draw in &mut leaf.model.draws {
-            leaf.moved = from;
-            changed |= slide(&mut draw.instances, &mut leaf.moved, to);
-        }
-    }
-    changed
-}
-
 // 2025-05-08 express/local header photographs and 2025-07-02 platform
 // photograph on Wikimedia Commons. The red strips identify express doors.
 // Use each physical face to select its direction, independent of the train.
@@ -96,19 +67,11 @@ pub fn gayang_doors(
     a: f64,
     z: f64,
     leaves: Option<[&Batch; 2]>,
-    spare: bool,
-) -> Option<Passing> {
+) {
     let st = b.course.nearest((a + z) / 2.);
     let mid = island_half(st);
     let remote = edge > mid;
     let fast = js::abs(edge - mid) < PAIR * 0.5;
-    let timetable = b.course.track.service.as_ref();
-    let call = timetable.and_then(|t| t.times.get(&st.i));
-    let arrival = call.and_then(|c| c.pass_at).unwrap_or(0.);
-    let departure = call.and_then(|c| c.leave).unwrap_or(0.);
-    let timed = timetable.filter(|_| !spare && fast && !remote && leaves.is_none() && arrival != 0. && departure > arrival);
-    let own = timed.map(|_| ["Gayang express A", "Gayang express B"].map(|name| Batch::new(&b.course, &b.kit, name)));
-    let leaves = own.as_ref().map(|l| [&l[0], &l[1]]).or(leaves);
     let band = if fast { 0xbb1829 } else { 0x53687c };
     let text = if fast { labels.nine_express_band } else { labels.nine_local_band };
     let header = match (remote, fast) {
@@ -201,13 +164,6 @@ pub fn gayang_doors(
         }
     }
     fixed(cursor.get(), z);
-    let start = timed?.start;
-    Some(Passing {
-        arrival: arrival - start,
-        departure: departure - start,
-        distance: js::max(0.93, b.course.line.train.door_width * 0.5 + 0.17),
-        leaves: own?.map(|leaf| Leaf { model: leaf.finish(), moved: 0. }),
-    })
 }
 
 // See the staircase, central guide path and T-shaped door markers in
@@ -461,6 +417,7 @@ pub fn gayang_station(
             b.sweep(Mat::BASE, a, z, &[P(q - 0.004, f + 0.01), P(q + 0.004, f + 0.01)], 0xacaca4, 1., 3.2);
         }
         let t = &b.course.line.train;
+        let mut crossings = vec![];
         for car in car_centres(&b.course, st) {
             for &dz in &t.doors {
                 let d = car - dz;
@@ -469,6 +426,7 @@ pub fn gayang_station(
                 }
                 // A single crossing per car keeps the guidance path out of lifts.
                 if dz == t.doors[1] && js::abs(d - st.d) > 5. && js::abs((d - st.d) * b.course.dir - 29.) > 6. {
+                    crossings.push((d - st.d) * b.course.dir);
                     b.box_r(Mat::RIBS, d, x, f + 0.015, 0.301, 0.013, right - left - 1.55, 0xffffff, HALF, 0., 0.);
                 }
             }
@@ -487,6 +445,7 @@ pub fn gayang_station(
                 b.box_(Mat::GLASS, end - dir * 0.117, q, f + 1.51, 0.584, 0.49, 0.043, GLASS);
             }
         }
+        super::stations::k9_survey::gayang(b, st.d, x, f, &crossings);
         // Pairs of plain steel boxes between the columns.
         for u in [-22., 38.] {
             let d = st.d + u * b.course.dir;

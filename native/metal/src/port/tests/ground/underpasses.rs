@@ -6,12 +6,14 @@ use seoul_port::scene::road_network::{RoadId, RoadKind};
 use std::collections::{BTreeMap, HashMap};
 
 const TILE: f64 = 4096.;
+/// 모든 운행. 양평의 지하차도에서 장면을 만들다 멈춘 것을 놓친 적이 있어 노선을 고르지 않는다.
+const ALL: &[&str] = &["K1", "K1S", "K1D", "K1G", "K2", "K2S", "K2D", "K3", "K4", "K5", "K5M", "K6", "K7", "K8", "K9", "Ka", "Kb", "Kc", "KcS", "KcN", "KcD", "Kd", "Ke", "Kf", "KfG", "Kg", "Kh", "Ki", "Kj", "KjD", "Kp", "Kk", "Kl", "Km", "Kn", "Ko", "KoS"];
 
 #[test]
 fn streets_pass_under_the_railway() {
     let mut failed = vec![];
     let mut seen = 0;
-    for key in lines(&["K1", "K1S", "K1D", "K3", "K4", "Kc", "Kg", "Kf", "Ks", "Kd", "Kb"]) {
+    for key in lines(ALL) {
         let (_, land) = land(&key, 1.);
         let grade = &land.grade;
         let mut ids: Vec<RoadId> = grade.trenches.keys().copied().collect();
@@ -33,6 +35,19 @@ fn streets_pass_under_the_railway() {
         println!("{key}: 지하차도 {}, 그 가운데 땅 밑 {}, 옹벽이 있는 토막 {}", bores.len(), bores.values().filter(|b| b.3).count(), ids.len());
         for (name, [x, z], deep, on) in bores.values() {
             println!("  {} ({x:.0}, {z:.0}) 깊이 {deep:.1}{}", name.as_deref().unwrap_or("이름 없음"), if *on { "" } else { ", 땅 위" });
+        }
+        // 지붕이 길과 출구 앞의 땅을 덮은 곳(녹천 1번과 대방 6번 출구 앞).
+        let mut lids: BTreeMap<i64, (Option<String>, [f64; 2], f64, usize)> = BTreeMap::new();
+        for (id, at, over) in seoul_port::scene::underpass::bare_lids(grade) {
+            let r = &land.roads[id];
+            let e = lids.entry(r.salt as i64).or_insert((r.name.as_deref().map(str::to_string), at, over, 0));
+            e.3 += 1;
+            if over > e.2 {
+                (e.1, e.2) = (at, over);
+            }
+        }
+        for (name, [x, z], over, count) in lids.into_values() {
+            failed.push(format!("{key} 지붕이 땅 위로 {over:.1} m 드러남 {} ({x:.0}, {z:.0}), {count}칸", name.as_deref().unwrap_or("이름 없음")));
         }
         let mut tiles: HashMap<(i32, i32), Vec<RoadId>> = HashMap::new();
         let mut nodes: HashMap<[u64; 2], Vec<RoadId>> = HashMap::new();
@@ -82,13 +97,14 @@ fn streets_pass_under_the_railway() {
                 let (l, half) = (r.length(), r.width / 2. - 0.2);
                 let (dx, dz) = ((r.u - r.x) / l, (r.v - r.z) / l);
                 let mut hits = 0;
+                let clear = seoul_port::scene::underpass::headroom(r) - 0.02;
                 for i in 0..(l / 1.5) as usize {
                     let t = 0.75 + i as f64 * 1.5;
                     let y = g.a + (g.b - g.a) * t / l;
                     for q in [-half, -half / 2., 0., half / 2., half] {
                         let (x, z) = (r.x + dx * t - dz * q, r.z + dz * t + dx * q);
                         let near = bins.get(&(bin(x), bin(z))).into_iter().flatten();
-                        hits += near.filter_map(|t| height(t, x, z)).filter(|h| *h > y + 0.05 && *h < y + 4.4).count();
+                        hits += near.filter_map(|t| height(t, x, z)).filter(|h| *h > y + 0.05 && *h < y + clear).count();
                     }
                 }
                 if hits > 0 {

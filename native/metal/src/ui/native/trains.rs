@@ -44,7 +44,7 @@ impl Booking {
         let last = &calls[calls.len() - 1];
         let stops = calls.iter().filter(|c| c.arrive != 0.).count() - usize::from(calls[0].arrive != 0.);
         Booked {
-            label: format!("{} · {} {} · {}행", clock(self.departure()), run.number, run.kind, r.stops[last.stop - shift(r)].name),
+            label: format!("{} · {} {} · {}", clock(self.departure()), run.number, run.kind, run.bound(&r.stops[last.stop - shift(r)].name)),
             summary: format!("{stops}개 구간 · {} 도착 예정", clock(last.arrive)),
             kind: run.kind.clone(),
         }
@@ -165,7 +165,7 @@ impl Trains {
                     time: clock(depart(i)),
                     kind: run.kind.clone(),
                     local: run.local(),
-                    text: format!("{}행{waits}", name(run.calls[run.calls.len() - 1].stop)),
+                    text: run.bound(name(run.calls[run.calls.len() - 1].stop)) + &waits,
                     number: run.number.clone(),
                 }
             })

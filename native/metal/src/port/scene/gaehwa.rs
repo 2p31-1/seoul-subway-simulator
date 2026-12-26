@@ -2,9 +2,10 @@
 use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
-use crate::lines::smoothstep;
+use crate::lines::{mix, smoothstep};
 use crate::material::{mat, Mat, Material, Program, WEB_LOOK};
 use crate::scene::ballast::ballast;
+use crate::scene::gaehwa_wires::{Point, Yard};
 use crate::scene::geometry::{random, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Bench;
 use crate::scene::pine::pine;
@@ -39,8 +40,14 @@ fn point(t: f64, q: f64, y: f64) -> Vector3 {
     let [dx, dz] = *DIRECTION;
     v3(-16016. + dx * t - dz * q, level(t) + y, -1380.1 + dz * t + dx * q)
 }
+/// The top of the yard before the lobby, up to the first turnout.
+pub fn gaehwa_yard(x: f64, z: f64) -> Option<f64> {
+    let [dx, dz] = *DIRECTION;
+    let (u, v) = (x + 16016., z + 1380.1);
+    let (t, q) = (u * dx + v * dz, v * dx - u * dz);
+    ((-156. ..65.).contains(&t) && (-72. ..-19.).contains(&q)).then(|| level(t) - 0.664)
+}
 
-type Point = [f64; 2];
 const UP: Vector3 = v3(0., 1., 0.);
 // The same box geometry carries 3 m and 300 m slabs. Use world metres
 // for the surface grain and normal rather than one UV repeat per box.
@@ -73,11 +80,14 @@ fn strip(b: &Batch, key: Mat, a: Vector3, z: Vector3, width: f64, height: f64, c
     b.add(&BOX_SHAPE, key, &matrix, color);
 }
 
+/// The ends of the shelter, metres from the stop towards Gimpo Airport. Beyond the second
+/// the platform is open. The ticket hall covers the other end.
+pub const SHELTER: [f64; 2] = [-37., 65.];
 fn shelter(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs, bench: Bench) {
     let dir = b.course.dir;
     let at = |t: f64| st.d + t * dir;
-    let a = js::min(at(-37.), at(65.));
-    let z = js::max(at(-37.), at(65.));
+    let [from, to] = SHELTER.map(at);
+    let (a, z) = (js::min(from, to), js::max(from, to));
     // Steel space truss under a transparent barrel vault.
     // Platform reference: m8zceTXHcBU at 02:00 and F3eXA1j1wWw at 02:05.
     let survey = station_survey(&b.course.line.code, &st.stop.code);
@@ -439,7 +449,7 @@ fn block(b: &Batch, material: Mat, t: f64, q: f64, h: f64, w: f64, y: f64, l: f6
 // the storage ladder as a headshunt. The first 41 m follow the running
 // road in way.ts. The far side of the depot remains simplified.
 const SHED_TRACKS: [f64; 11] = [62., 70.7, 76.7, 82.7, 90.5, 96.9, 102.8, 112., 116.1, 121., 126.4];
-const HEADSHUNT: [[f64; 2]; 20] = [
+pub const HEADSHUNT: [[f64; 2]; 20] = [
     [374.1, 3.1],
     [399.2, 8.6],
     [416.5, 15.2],
@@ -474,7 +484,7 @@ const SIDINGS: [&[[f64; 2]]; 8] = [
     &[[334., 37.9], [395., 47.2], [419., 52.9], [529., 79.7]],
 ];
 /// The order of the web: the loop, headshunt, joint and sidings, then the rest.
-fn fan() -> Vec<&'static [Point]> {
+pub fn fan() -> Vec<&'static [Point]> {
     const FIRST: [&[Point]; 3] = [
         &[
             [-120., 116.],
@@ -539,14 +549,20 @@ fn fan() -> Vec<&'static [Point]> {
     ];
     FIRST.into_iter().chain(SIDINGS).chain(REST.iter().copied()).collect()
 }
+/// 전선이 지나는 자리. 선로는 바뀌지 않으므로 한 번만 정한다.
+static YARD: LazyLock<Yard> = LazyLock::new(|| {
+    let rows = fan();
+    let lead = rows.iter().position(|r| *r == &HEADSHUNT[..]).expect("the headshunt");
+    Yard::new(rows, lead)
+});
 fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
     let grey = 0x888e8b;
     // Offset and lift of the roads at each mast.
-    let mut anchors: Vec<(f64, Vec<(f64, f64)>)> = vec![];
+    let mut anchors: Vec<(f64, Vec<(f64, f64)>)> = YARD.supports.iter().map(|&t| (t, vec![])).collect();
     // The two game directions have different grades. The lead meets the
     // yard at 374.1 and regains the yard grade before OSM 420058747 joins it.
     let dip = |t: f64| entry * (1. - smoothstep(HEADSHUNT[0][0], HEADSHUNT[5][0], t));
-    for &row in rows {
+    for (n, &row) in rows.iter().enumerate() {
         let main = row == &HEADSHUNT[..];
         let near = row[0][1] < 50. || row[0][0] < 0.;
         for i in js::range(1., row.len() as f64) {
@@ -573,25 +589,33 @@ fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
                 let p = (j + 0.5) / count;
                 strip(b, Mat::SLEEPER, side(p, -1.15, -0.222), side(p, 1.15, -0.222), 0.23, 0.137, 0x928d83, 0.);
             }
-            // Messenger and contact wire with suspension droppers.
-            for h in [4.6, 5.58] {
-                slab(Mat::STEEL, 0., h, 0.032, 0.034, 0x4e4a45);
-            }
-            let drops = js::ceil(d / 6.);
+        }
+        // Messenger and contact wire with suspension droppers, straight from support to support.
+        let nodes = YARD.nodes(n, 0);
+        for w in nodes.windows(2) {
+            let [[t, x], [u, z]] = [w[0], w[1]];
+            let long = js::hypot(&[u - t, z - x]);
+            let (lift, drop) = (|a: f64| if main { mix(dip(t), dip(u), a) } else { 0. }, 0.42 * js::pow(long / 35., 2.));
+            let wire = |a: f64, y: f64| point(mix(t, u, a), mix(x, z, a), y + lift(a));
+            // The messenger alone sags. The contact wire hangs level from the droppers.
+            let messenger = |a: f64| wire(a, 5.58 - 4. * a * (1. - a) * drop);
+            let drops = js::ceil(long / 6.);
+            strip(b, Mat::STEEL, wire(0., 4.6), wire(1., 4.6), 0.032, 0.034, 0x4e4a45, 0.);
             for j in js::range(0., drops) {
-                let p = (j + 0.5) / drops;
-                b.rod(Mat::BASE, side(p, 0., 4.6), side(p, 0., 5.58), 0.015, grey, 0.);
-            }
-            for t0 in js::upto(js::ceil((t - 14.) / 35.) * 35. + 14., u, 35.) {
-                let q = x + (z - x) * (t0 - t) / (u - t);
-                let at = anchors.iter().position(|a| a.0 == t0).unwrap_or_else(|| {
-                    anchors.push((t0, vec![]));
-                    anchors.len() - 1
-                });
-                let axes = &mut anchors[at].1;
-                if !axes.iter().any(|a| js::abs(a.0 - q) < 1.3) {
-                    axes.push((q, rise((t0 - t) / (u - t))));
+                let [a, z] = [j / drops, (j + 1.) / drops];
+                strip(b, Mat::STEEL, messenger(a), messenger(z), 0.032, 0.034, 0x4e4a45, 0.);
+                if j > 0. {
+                    b.rod(Mat::BASE, wire(a, 4.6), messenger(a), 0.015, grey, 0.);
                 }
+            }
+        }
+        for (t, axes) in &mut anchors {
+            if !YARD.holds(n, *t) {
+                continue;
+            }
+            let Some(q) = YARD.wire(n, *t, 0) else { continue };
+            if !axes.iter().any(|a| js::abs(a.0 - q) < 1.3) {
+                axes.push((q, if main { dip(*t) } else { 0. }));
             }
         }
         if SIDINGS.contains(&row) || main {
@@ -619,7 +643,7 @@ fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
             }
         }
     }
-    for (t, mut list) in anchors {
+    for (t, mut list) in anchors.into_iter().filter(|a| !a.1.is_empty()) {
         js::sort_by(&mut list, |a, b| a.0 - b.0);
         let mut left = 0.;
         for i in js::range(0., list.len() as f64) {
@@ -1113,6 +1137,54 @@ pub fn gaehwa(b: &Batch, st: &Platform, gap: f64, f: f64, labels: &Signs, bench:
     stabled(b, SIDINGS[0]);
     stabled(b, SIDINGS[5]);
     shelter(b, st, gap / 2., f, labels, bench);
+    super::stations::k9_survey::gaehwa(b, st.d, gap / 2., js::abs(gap) / 2. - st.edge, f);
     concourse(b, st, gap / 2., f, labels);
     lobby(b, st, gap / 2.);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::model::Shape;
+    use crate::scene::stations::gyeongin::roof_ends;
+    use crate::scene::turnout::platform_end;
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, departure};
+
+    /// Rain and snow fall on the platform from the end of the clear roof on.
+    #[test]
+    fn rain_starts_where_the_shelter_ends() {
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1_f64, -1_f64] {
+            let start = if dir > 0. { 0 } else { data.route("K9").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "K9", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let st = c.stations.iter().find(|st| &*st.stop.code == "901").unwrap();
+            let kit = Surfaces::open();
+            let signs = Signs::stand_in(&kit, true);
+            let b = Batch::new(&c, &kit, "");
+            yard_materials(&b);
+            shelter(&b, st, gap_at(&c, st.d) / 2., 1.1, &signs, &|_, _, _| {});
+            let ends = roof_ends(&c, st);
+            // Towards Gimpo Airport, and the buffers.
+            let [open, hall] = if dir > 0. { [ends[1], ends[0]] } else { ends };
+            assert_eq!(hall, platform_end(&c, st, -dir));
+            let at = c.frame(open);
+            let model = b.finish();
+            // How far the sheets of the roof that is drawn reach past that end.
+            let mut last = f64::NEG_INFINITY;
+            for draw in model.draws.iter().filter(|d| d.material == CANOPY) {
+                let Shape::Standard(shape) = &draw.shape else { continue };
+                for v in &shape.vertices {
+                    let [x, _, z] = v.position.map(f64::from);
+                    last = js::max(last, ((x - at.x) * at.dx + (z - at.z) * at.dz) * dir);
+                }
+            }
+            assert!(js::abs(last) < 0.1, "{dir:+}: the roof ends {last:.2} m from {open:.1}");
+        }
+    }
 }

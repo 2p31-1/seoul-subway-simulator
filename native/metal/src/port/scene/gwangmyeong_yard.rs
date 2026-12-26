@@ -9,6 +9,7 @@
 //! the bores in the north the section of the 광명터널 in 지하구조물 순례 (한국터널공학회지 9-4).
 //! Levels and the length of the open boxes are estimates.
 use super::geometry::{Batch, P, P3, PI, Sweep};
+use super::season::turf;
 use super::seoul_tunnel::{Dress, dress_wall};
 use super::turnout::{Axis, junction, rail_centre};
 use super::way::running_rail;
@@ -370,24 +371,94 @@ fn lay(b: &Batch, i: usize, a: f64, z: f64) {
         wires(b, i, a, z);
     });
 }
+/// 받침 사이의 간격. 홀의 기둥과 같게 놓았다. 터널의 간격은 추정이다.
+const SPAN: f64 = 30.;
+/// 받침에서 전선이 선로의 가운데에서 비켜 있는 거리. 받침마다 쪽이 바뀐다.
+const ZIGZAG: f64 = 0.2;
+/// 터널의 받침에서 조가선이 전차선보다 높은 길이. 추정.
+pub const MESSENGER: f64 = 0.48;
+/// 홀의 가운데에서 `k`번째 받침에서 전선이 서쪽으로 비켜 있는 거리.
+pub fn zigzag(k: f64) -> f64 {
+    if js::round(k) % 2. == 0. { ZIGZAG } else { -ZIGZAG }
+}
+/// 전선의 한 칸: 두 끝의 거리와 옆자리와 높이. 끝은 받침이거나 터널의 어귀이거나 옆 선로에 붙는 자리다.
+#[derive(Clone, Copy, Debug)]
+struct Span([[f64; 3]; 2]);
+impl Span {
+    fn at(&self, t: f64) -> [f64; 2] {
+        let [[a, x, h], [z, y, k]] = self.0;
+        let u = js::min(1., js::max(0., (t - a) / js::max(z - a, 1e-6)));
+        [mix(x, y, u), mix(h, k, u)]
+    }
+    /// 조가선은 받침에서 가장 높고 칸의 가운데에서 처진다.
+    fn messenger(&self, t: f64) -> f64 {
+        let [a, z] = self.0.map(|p| p[0]);
+        let u = (t - a) / js::max(z - a, 1e-6);
+        self.at(t)[1] + MESSENGER - 4. * u * (1. - u) * 0.27 * js::pow((z - a) / SPAN, 2.)
+    }
+}
+/// `t`를 지나는 `i`번 선로의 전선. `low`는 셔틀의 전선 높이.
+fn span_at(i: usize, t: f64, low: f64) -> Span {
+    let mut ends = [js::floor((t - CENTRE) / SPAN), js::floor((t - CENTRE) / SPAN) + 1.].map(|k| {
+        let s = CENTRE + k * SPAN;
+        [s, road(i, s) + zigzag(k), contact(low, i, s)]
+    });
+    // 어귀에서는 홀의 전선과 가운데에서 만난다.
+    for m in MOUTHS {
+        if ends[0][0] < m && m < ends[1][0] {
+            ends[if m <= t { 0 } else { 1 }] = [m, road(i, m), contact(low, i, m)];
+        }
+    }
+    let Some(parent) = PARENT[i] else { return Span(ends) };
+    for k in 0..2 {
+        if apart(i, ends[k][0]) {
+            continue;
+        }
+        // 옆 선로에 붙는 자리에서 그 전선에 닿는다.
+        let (mut on, mut off) = (ends[k][0], t);
+        for _ in 0..24 {
+            let m = (on + off) / 2.;
+            if apart(i, m) { off = m } else { on = m }
+        }
+        let [x, h] = span_at(parent, off, low).at(off);
+        ends[k] = [off, x, h];
+    }
+    Span(ends)
+}
 /// Contact wire over a road. The intercity pantographs reach higher than those
 /// of the shuttle, and the wire comes down where a road joins the shuttle's.
-fn contact(b: &Batch, i: usize, t: f64) -> f64 {
-    let low = b.course.line.train.wire;
+fn contact(low: f64, i: usize, t: f64) -> f64 {
     let lead = if i < 4 { 0 } else { 7 };
     mix(low, WIRE, smoothstep(0.5, 4., (road(i, t) - road(lead, t)).abs()))
 }
 fn wires(b: &Batch, i: usize, a: f64, z: f64) {
-    let x = |t: f64| road(i, t);
-    let raised = |t: f64, _: f64, y: f64| contact(b, i, t) + y;
-    let along = Sweep { shift: Some(&x), height: Some(&raised), ..Sweep::default() };
-    b.sweep_with(Mat::STEEL, a, z, &[P(-0.014, 0.023), P(0., 0.), P(0.014, 0.023)], 0x99684e, 1., 2., along);
-    b.sweep_with(Mat::STEEL, a, z, &[P(-0.012, 0.45), P(0., 0.43), P(0.012, 0.45)], 0x4c4640, 1., 4., along);
-    for t in js::upto(js::ceil(a / 7.5) * 7.5, z, 7.5) {
-        let (x, h) = (x(t), contact(b, i, t));
-        b.box_(Mat::STEEL, t, x, (h + ROOF) / 2. + 0.05, 0.05, ROOF - h - 0.1, 0.05, 0x777a7a);
-        b.pole(Mat::BASE, t, x, h + 0.3, 0.075, 0.2, 0x968c6e);
-        b.box_(Mat::STEEL, t, x, ROOF - 0.06, 1.24, 0.12, 0.13, 0x89908f);
+    let low = b.course.line.train.wire;
+    let mut from = a;
+    while from < z - 1e-6 {
+        let span = span_at(i, js::min((from + z) / 2., from + 1e-3), low);
+        let to = js::max(js::min(z, span.0[1][0]), from + 1e-3);
+        let x = |t: f64| span.at(t)[0];
+        let shoe = |t: f64, _: f64, y: f64| span.at(t)[1] + y;
+        let high = |t: f64, _: f64, y: f64| span.messenger(t) + y;
+        let lower = Sweep { shift: Some(&x), height: Some(&shoe), ..Sweep::default() };
+        let upper = Sweep { shift: Some(&x), height: Some(&high), ..Sweep::default() };
+        b.sweep_with(Mat::STEEL, from, to, &[P(-0.014, 0.023), P(0., 0.), P(0.014, 0.023)], 0x99684e, 1., 6., lower);
+        b.sweep_with(Mat::STEEL, from, to, &[P(-0.012, 0.02), P(0., 0.), P(0.012, 0.02)], 0x4c4640, 1., 4., upper);
+        for t in js::upto(js::ceil((from - CENTRE) / 6.) * 6. + CENTRE, to, 6.) {
+            b.rod(Mat::STEEL, b.coord(t, x(t), span.at(t)[1] + 0.015), b.coord(t, x(t), span.messenger(t)), 0.007, 0x575854, 0.);
+        }
+        from = to;
+    }
+    // 천장에서 내려온 관이 조가선과 곡선당김쇠를 든다. 치수는 추정.
+    for t in js::upto(js::ceil((a - CENTRE) / SPAN) * SPAN + CENTRE, z, SPAN) {
+        let span = span_at(i, t, low);
+        let ([x, h], top) = (span.at(t), span.messenger(t));
+        let foot = x - js::sign(x - road(i, t)) * 1.1;
+        b.box_(Mat::STEEL, t, foot, ROOF - 0.03, 0.34, 0.06, 0.34, 0x89908f);
+        b.pole(Mat::BASE, t, foot, (h + 0.22 + ROOF) / 2., 0.042, ROOF - h - 0.22, 0x8c9293);
+        b.rod(Mat::BASE, b.coord(t, foot, top), b.coord(t, mix(foot, x, 0.35), top), 0.055, 0x968c6e, 0.);
+        b.rod(Mat::BASE, b.coord(t, foot, top), b.coord(t, x, top), 0.024, 0x858b8c, 0.);
+        b.rod(Mat::BASE, b.coord(t, foot, h + 0.28), b.coord(t, x, h + 0.02), 0.017, 0x858b8c, 0.);
     }
 }
 fn shade(color: u32, by: f64) -> u32 {
@@ -529,7 +600,7 @@ fn bank(b: &Batch, t: f64, out: f64) {
     let (p, q) = (js::min(near, far), js::max(near, far));
     let slope = |d: f64, _: f64, y: f64| y + mix(foot, KERB - 0.75, js::min(1., js::max(0., (d - near) / (far - near))));
     let grown = Sweep { height: Some(&slope), ..Sweep::default() };
-    b.sweep_with(Mat::STONE, p, q, &[P(-13.8, 0.), P(WIDTH + 13.8, 0.)], 0x9cc19a, 4., 1.5, grown);
+    b.sweep_with(turf(b, Mat::STONE), p, q, &[P(-13.8, 0.), P(WIDTH + 13.8, 0.)], 0x9cc19a, 4., 1.5, grown);
     let middle = WIDTH / 2.;
     b.box_(Mat::CEMENT, far + out * 0.1, middle, KERB - 0.75, WIDTH + 28.2, 1.5, 0.3, 0xb0ada4);
     for x in js::through(-13.8, WIDTH + 13.8, 2.52) {
@@ -683,6 +754,35 @@ mod tests {
             }
         }
         assert!(checked > 10000);
+    }
+    /// 전선은 선로 위의 집전판 안에 있고, 칸이 바뀌어도, 어귀에서도, 옆 선로에 붙는 자리에서도 이어진다.
+    #[test]
+    fn the_wires_run_on_over_their_roads() {
+        for i in 0..8 {
+            let (mut last, mut worst): (Option<[f64; 3]>, f64) = (None, 0.);
+            for t in js::through(ENDS[0] + 0.01, ENDS[1] - 0.01, 0.25) {
+                if t > MOUTHS[0] && t < MOUTHS[1] || !apart(i, t) {
+                    last = None;
+                    continue;
+                }
+                let span = span_at(i, t, 5.);
+                let [x, h] = span.at(t);
+                worst = js::max(worst, (x - road(i, t)).abs());
+                if let Some([at, y, k]) = last {
+                    assert!((x - y).abs() < 0.05 && (h - k).abs() < 0.02, "road {} breaks between {at} and {t}", ROADS[i]);
+                }
+                assert!(span.messenger(t) > h + 0.1 && span.messenger(t) < ROOF - 0.1, "road {} at {t}", ROADS[i]);
+                last = Some([t, x, h]);
+            }
+            println!("{}: {worst:.2}", ROADS[i]);
+            assert!(worst < 0.55, "road {}: {worst:.2} m", ROADS[i]);
+        }
+        for i in [2, 3, 4, 5] {
+            for m in MOUTHS {
+                let t = if m < CENTRE { m - 1e-3 } else { m + 1e-3 };
+                assert!((span_at(i, t, 5.).at(t)[0] - PLACES[i]).abs() < 0.03, "road {} at the mouth", ROADS[i]);
+            }
+        }
     }
     /// The hole in the ground ends at the kerb on every side.
     #[test]

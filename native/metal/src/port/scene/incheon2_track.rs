@@ -7,12 +7,15 @@
 //! docs/seoul-elevated-platforms.md: jointed plinths under the rails, a white
 //! cover over the third rail, a raised walk between the roads and a plain low
 //! parapet. Sizes are estimates.
+use super::cut_sides::land_rise;
 use super::geometry::*;
+use super::props::placing::walk_steps;
 use super::turnout::Axis;
 use super::way::gap_at;
 use crate::course::Course;
+use crate::geom::{Color, rgb};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 
 pub fn slab_line(c: &Course) -> bool {
     c.line.code == "Kb"
@@ -28,6 +31,11 @@ fn every(a: f64, z: f64, pitch: f64, draw: impl Fn(f64)) {
         i += 1.;
     }
 }
+/// Every inner corner twice, so that the faces of cast concrete meet in an edge. Shared corners
+/// would round the light over them.
+fn crisp(points: &[ProfilePoint]) -> Vec<ProfilePoint> {
+    points.windows(2).flat_map(|p| [p[0], p[1]]).collect()
+}
 fn along(x0: Axis) -> Sweep {
     Sweep { shift: Some(x0), ..Default::default() }
 }
@@ -37,7 +45,7 @@ pub fn slab_track(b: &Batch, a: f64, z: f64, x0: Axis, second: bool, rail: f64, 
     let concrete = tint(SLAB, light * 1.12);
     b.sweep_with(Mat::CEMENT, a, z, &[P(-1.86, -0.41), P(1.86, -0.41)], tint(0xb5aea1, light), 2.4, 3., along(x0));
     let plinth = [P3(-1.13, -0.41, 0.55), P3(-1.1, -0.17, 0.92), P(-0.5, -0.165), P(0.5, -0.165), P3(1.1, -0.17, 0.92), P3(1.13, -0.41, 0.55)];
-    b.sweep_with(Mat::CEMENT, a, z, &plinth, concrete, 2.4, 2.5, along(x0));
+    b.sweep_with(Mat::CEMENT, a, z, &crisp(&plinth), concrete, 2.4, 2.5, along(x0));
     every(a, z, 5.2, |d| b.box_(Mat::RUBBER, d, x0(d), -0.166, 2.2, 0.012, 0.05, 0x4b463d));
     every(a, z, 0.65, |d| {
         for s in [-1., 1.] {
@@ -81,7 +89,7 @@ const PALE: u32 = 0xb9bdbd;
 /// rails, about 3 m.
 fn bracket_walk(b: &Batch, u: f64, v: f64, mid: Axis) {
     let deck = [P3(-0.5, 0.29, 0.5), P3(-0.5, 0.42, 0.95), P(0.5, 0.42), P3(0.5, 0.29, 0.5), P3(-0.5, 0.29, 0.5)];
-    b.sweep_with(Mat::CEMENT, u, v, &deck, tint(SLAB, 1.12), 2.4, 2.5, along(mid));
+    b.sweep_with(Mat::CEMENT, u, v, &crisp(&deck), tint(SLAB, 1.12), 2.4, 2.5, along(mid));
     every(u, v, 2.6, |d| {
         b.box_(Mat::CEMENT, d, mid(d), 0.2, 0.96, 0.18, 0.22, tint(SLAB, 1.));
         b.box_(Mat::CEMENT, d, mid(d), -0.16, 0.5, 0.56, 0.2, tint(SLAB, 0.92));
@@ -98,12 +106,15 @@ fn bracket_walk(b: &Batch, u: f64, v: f64, mid: Axis) {
     });
 }
 
+/// Between the axes of two roads side by side, at most. The measured ones sway up to 5 m apart, as
+/// just past Wanggil, and `track_spacing::adjacent` has the same limit.
+const APART: f64 = if WEB_LOOK { 4.4 } else { 5.4 };
 /// Raised walk with loop handrails, where the two roads run side by side.
 pub fn centre_walk(b: &Batch, a: f64, z: f64, light: f64) {
     let c = &b.course;
     let wide = |d: f64| {
         let g = js::abs(gap_at(c, d));
-        g > 3.7 && g < 4.4
+        g > 3.7 && g < APART
     };
     if !wide(a) || !wide(z) || !wide((a + z) / 2.) {
         return;
@@ -113,12 +124,15 @@ pub fn centre_walk(b: &Batch, a: f64, z: f64, light: f64) {
     let lo = st.d - st.half - 7.;
     let hi = st.d + st.half + 7.;
     for (u, v) in [(a, js::min(z, lo)), (js::max(a, hi), z)] {
+        if light == 1. {
+            walk_steps(b, u, v);
+        }
         if v - u < 1. {
             continue;
         }
         if on_piers(c, (u + v) / 2.) {
             let walk = [P3(-0.3, 0.43, 0.5), P3(-0.3, 0.75, 0.9), P(0.3, 0.75), P3(0.3, 0.43, 0.5), P3(-0.3, 0.43, 0.5)];
-            b.sweep_with(Mat::CEMENT, u, v, &walk, tint(SLAB, light), 2.4, 2.5, along(&mid));
+            b.sweep_with(Mat::CEMENT, u, v, &crisp(&walk), tint(SLAB, light), 2.4, 2.5, along(&mid));
             every(u, v, 2.6, |d| b.box_(Mat::CEMENT, d, mid(d), 0.01, 0.3, 0.86, 0.34, tint(SLAB, light * 0.8)));
             let edge = |d: f64| mid(d) + c.dir * js::sign(gap_at(c, d)) * 0.26;
             every(u, v, 2.6, |d| b.pole(Mat::STEEL, d, edge(d), 1.32, 0.024, 1.14, PALE));
@@ -137,7 +151,7 @@ pub fn centre_walk(b: &Batch, a: f64, z: f64, light: f64) {
             continue;
         }
         let kerb = [P3(-0.36, -0.41, 0.6), P(-0.36, -0.03), P(0.36, -0.03), P3(0.36, -0.41, 0.6)];
-        b.sweep_with(Mat::CEMENT, u, v, &kerb, tint(SLAB, light), 2.4, 2.5, along(&mid));
+        b.sweep_with(Mat::CEMENT, u, v, &crisp(&kerb), tint(SLAB, light), 2.4, 2.5, along(&mid));
         every(u, v, 7.8, |d| {
             if d - 0.4 < u || d + 0.4 > v {
                 return;
@@ -151,7 +165,82 @@ pub fn centre_walk(b: &Batch, a: f64, z: f64, light: f64) {
     }
 }
 
+/// Clean grey concrete. The cement print is brown, so the tint leans to blue.
+const GREY: Color = rgb(1.22, 1.32, 1.52);
+/// The retaining walls start where the land comes this near to the rails.
+pub fn in_cut(c: &Course, d: f64) -> bool {
+    land_rise(c, d) > -0.8
+}
+/// Top of the retaining walls over the rails. They start level with the parapet.
+fn wall_top(c: &Course, d: f64) -> f64 {
+    js::max(0.6, land_rise(c, d) + 0.84)
+}
+/// From the outer road to the back of the retaining walls. The land is left out as far as this.
+pub const WALL_BACK: f64 = 3.2;
+const WALL_FACE: f64 = 2.62;
+
+/// A retaining wall of the ramps to the tunnels: smooth grey concrete in one slope from the
+/// parapet to the mouth, with the lines of the formwork and no coping. Front views
+/// D0nF5q4J4-s 255, 738 and 1011-1014 s. The spacing of the lines and the thickness are estimates.
+pub fn cut_wall(b: &Batch, u: f64, v: f64, s: f64, axis: Axis) {
+    const FOOT: f64 = -1.6;
+    let c = &b.course;
+    let top = |d: f64| wall_top(c, d);
+    let rows = js::ceil(js::max_of([u, (u + v) / 2., v].map(top)) - FOOT + 0.2);
+    // Counted down from the top, so that the print keeps its size on a wall that grows.
+    let mut face: Vec<ProfilePoint> = (0..=rows as usize).rev().map(|i| P(s * WALL_FACE, -(i as f64))).collect();
+    face.extend([P(s * WALL_FACE, 0.), P(s * (WALL_BACK + 0.02), 0.), P(s * (WALL_BACK + 0.02), 0.), P(s * (WALL_BACK + 0.02), -1.)]);
+    let height = |d: f64, _: f64, h: f64| js::max(FOOT, top(d) + h);
+    let shade = |_: f64, _: f64, y: f64| 0.82 + 0.18 * js::min(1., js::max(0., y + 0.4) / 1.6);
+    b.sweep_with(Mat::CEMENT, u, v, &face, GREY, 2.6, 2., Sweep { shift: Some(axis), height: Some(&height), lum: Some(&shade), ..Default::default() });
+    let x = s * (WALL_FACE - 0.004);
+    every(u, v, 2.4, |d| {
+        let h = top(d);
+        b.box_(Mat::BASE, d, axis(d) + x, (h + FOOT) / 2., 0.012, h - FOOT, 0.022, 0x85858a);
+    });
+    if [u, v].into_iter().all(|d| top(d) > 2.4) {
+        let line = [P(x, -1.84), P(x, -1.81)];
+        b.sweep_with(Mat::BASE, u, v, &line, 0x85858a, 1., 2., Sweep { shift: Some(axis), height: Some(&height), ..Default::default() });
+    }
+}
+
+/// The mouth between those walls: a flush front of the same concrete over two openings with a
+/// pier between them (D0nF5q4J4-s 255-258 and 3057 s). `h` is the ceiling and `wall` the distance
+/// from the outer roads to the sides of the box.
+pub fn slab_mouth(b: &Batch, d: f64, left: f64, right: f64, wall: f64, h: f64) {
+    let c = &b.course;
+    let top = js::max(wall_top(c, d), h + 1.74);
+    let (l, r) = (left - WALL_BACK, right + WALL_BACK);
+    b.box_(Mat::CEMENT, d, (l + r) / 2., (h + top) / 2., r - l, top - h, 0.6, GREY);
+    for (from, to) in [(l, left - wall), (right + wall, r)] {
+        b.box_(Mat::CEMENT, d, (from + to) / 2., (h - 0.6) / 2., to - from, h + 0.6, 0.6, GREY);
+    }
+    if right - left > 3.6 {
+        b.box_(Mat::CEMENT, d, (left + right) / 2., (h - 0.4) / 2., 0.42, h + 0.4, 0.9, GREY);
+    }
+}
+
+/// The parapet of the viaducts. The retaining walls of a cutting take its place.
 pub fn slab_parapet(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
+    let pieces = js::max(1., js::ceil((z - a) / 4.));
+    let at = |i: f64| a + i * (z - a) / pieces;
+    let mut from = None;
+    for i in js::range(0., pieces) {
+        let open = !in_cut(&b.course, (at(i) + at(i + 1.)) / 2.);
+        match from {
+            None if open => from = Some(at(i)),
+            Some(u) if !open => {
+                parapet(b, u, at(i), side, x0);
+                from = None;
+            }
+            _ => {}
+        }
+    }
+    if let Some(u) = from {
+        parapet(b, u, z, side, x0);
+    }
+}
+fn parapet(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
     let x = side * 2.48;
     let wall = [
         P3(x, -0.41, 0.7),
@@ -163,7 +252,7 @@ pub fn slab_parapet(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
         P(x + side * 0.24, 0.44),
         P(x + side * 0.24, -1.2),
     ];
-    b.sweep_with(Mat::CEMENT, a, z, &wall, tint(0xece9e5, 1.12), 2.2, 2.5, along(x0));
+    b.sweep_with(Mat::CEMENT, a, z, &crisp(&wall), tint(0xece9e5, 1.12), 2.2, 2.5, along(x0));
     if on_piers(&b.course, (a + z) / 2.) {
         let (r, o) = (0.085, x + side * 0.12);
         let mut pipe = vec![P(o - side * r * 0.6, 0.6)];

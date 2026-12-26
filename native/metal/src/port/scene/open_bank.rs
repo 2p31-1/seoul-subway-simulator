@@ -1,5 +1,5 @@
 //! `src/scene/open-bank.ts`.
-use crate::course::Course;
+use crate::course::{Course, Platform};
 use crate::geom::Color;
 use crate::js;
 use crate::lines::smoothstep;
@@ -20,6 +20,15 @@ pub fn open_bank_at(c: &Course, d: f64) -> bool {
     let at = c.before(d);
     let next = c.stations.get(at.index + 1).unwrap_or(at);
     [at, next].iter().all(|s| s.stop.code.parse().is_ok_and(|n: f64| range.contains(&n)))
+}
+/// Banks with no other line on them where the two roads part all the same, over
+/// one bed of ballast: before Sangnoksu, and from Omokcheon to Sari, where the
+/// cab view 9Ea7jFvnkZQ shows it level from road to road at 18-36 s and 45-66 s.
+pub fn parting_at(c: &Course, d: f64) -> bool {
+    let at = c.before(d);
+    let next = c.stations.get(at.index + 1).unwrap_or(at);
+    let suin = |s: &Platform| matches!(s.stop.code.as_bytes(), [b'K', b'2', b'4', b'7'..=b'9'] | [b'K', b'2', b'5', b'0']);
+    c.line.code == "K4" || c.line.code == "Kd" && suin(at) && suin(next)
 }
 /// Stations and the part of the way between them, from the lower number.
 const OPEN: [(f64, f64, f64, f64); 4] = [(313., 314., 0., 1.), (314., 315., 0., 1.), (315., 316., 0.66, 1.), (316., 317., 0.1, 1.)];

@@ -1,12 +1,14 @@
 //! src/scene/platform-finish.ts
 use super::geometry::{Batch, HALF, P, Random, random};
-use super::korean_signs::station_font;
+use super::korean_signs::{is_korail, station_font};
+use super::open_concrete::tactile;
 use super::stations::door_heads::{door_head, door_panes};
 use super::stations::line2_finish::Tile;
 use super::stations::marble::{SIZE, slabs};
 use crate::canvas::{Align, Baseline, Bitmap, Cap, Font, Gradient, Join, Pen, canvas_map, css, hex, rgba};
 use crate::geom::{self, BoxGeometry, Color, CylinderGeometry, Geometry, color, v2};
 use crate::js;
+use crate::lines::Line;
 use crate::material::{Blending, Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::texture::Texture;
 use serde::Deserialize;
@@ -103,11 +105,19 @@ impl Wall {
 pub const PAVING: Mat = mat("paving");
 /// The same stone on open platforms, walked on in the rain.
 pub const OPEN_PAVING: Mat = mat("paving-open");
+/// The polished stone of the surface platforms of Line 1. Their roofless ends get wet.
+pub const WORN_PAVING: Mat = mat("paving-worn");
 /// The same stone polished like a mirror.
 pub const GLOSS_PAVING: Mat = mat("paving-gloss");
+/// The same stone worn by many feet, and as rough as fired tiles. For ticket halls.
+pub const SOFT_PAVING: Mat = mat("paving-soft");
+pub const MATT_PAVING: Mat = mat("paving-matt");
 /// Speckled granite without joints. The walls draw their own slabs.
 pub const WALL_GRAIN: Mat = mat("wall-grain");
 pub const ROOF_DECK: Mat = mat("roof-deck");
+/// Grey concrete blocks in a herringbone on the low platforms of Yangpyeong and Yongmun
+/// (53659, 53825). The picture covers 1.6 m, a block is 0.2 by 0.1 m, est.
+pub const BLOCK_PAVING: Mat = mat("paving-block");
 /// Tubes under an open roof. The world switches them off by day.
 pub const CANOPY_LAMP: Mat = mat("canopy-lamp");
 pub const PAVING_PITCH: f64 = 1.6;
@@ -162,6 +172,37 @@ pub enum Clad {
     Stone,
     /// Glazed reeds around the shaft.
     Reed,
+    /// Narrow upright flutes from foot to head, without joints.
+    Rib,
+}
+
+/// Joints of the enamelled sheets round a column.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PanelJoints {
+    /// Sheets one over the other, and round the shaft.
+    pub courses: f64,
+    pub files: u32,
+    pub tone: u32,
+}
+/// Counted on one photograph of each station named here. The files hidden behind
+/// the shaft are an estimate, and so is the rule for the other stations.
+pub fn panel_joints(route: &str, id: &str) -> PanelJoints {
+    let sheets = |courses, files, tone| PanelJoints { courses, files, tone };
+    match (route, id) {
+        ("K6", "626") => sheets(3., 4, 0x2e2a20),              // #28020
+        ("K6", "635") => sheets(4., 4, 0x2c2c2e),              // #26695
+        ("K6", "636") => sheets(3., 4, 0x9a4a30),              // #24541
+        ("K7", "717") => sheets(3., 4, 0x3c3c3a),              // #2995
+        ("K8", "811") => sheets(5., 6, 0xa3a49f),              // #24682
+        ("K8", "814") => sheets(3., 6, 0x2f5560),              // #28646
+        ("K8", "815") => sheets(4., 4, 0x8c5a4c),              // #20173
+        ("K8", "817") => sheets(6., 6, 0x3c3b22),              // #24768, #41522
+        ("K8", "820") => sheets(5., 6, 0xa89c96),              // #18800
+        ("K3", "309") => sheets(4., 4, 0xb4b4b2),              // #30278
+        ("K3", "352") => sheets(3., 4, 0x9c9484),              // #28468
+        _ if line(route).is_some_and(|n| n <= 8) => sheets(4., 4, 0x77767a),
+        _ => sheets(4., 0, 0x77767a),
+    }
 }
 /// Marking at the doors: red studs in the strip, yellow pads without one, or a
 /// strip that stays yellow.
@@ -422,8 +463,9 @@ static KNOWN: LazyLock<HashMap<(&str, &str), Known>> = LazyLock::new(|| {
             });
         }
     }
-    // Yongsan: an unbroken yellow row with red studs at the doors (26716, 27775).
-    if let Some(k) = known.get_mut(&("Kc", "K110")) {
+    // Yongsan had an unbroken yellow row with red studs at the doors until 2017
+    // (26716, 27775). Since 2022 only yellow pads lie there (38166, 29854), as in the file.
+    if WEB_LOOK && let Some(k) = known.get_mut(&("Kc", "K110")) {
         k.doors = None;
     }
     if !WEB_LOOK {
@@ -483,6 +525,11 @@ pub fn orange_pads(route: &str, id: &str) -> bool {
 pub fn red_doorways(route: &str, id: &str) -> bool {
     matches!((route, id), ("K4", "444" | "445" | "447" | "448" | "449" | "451" | "453" | "454") | ("Kd", "K253" | "K255" | "K256"))
         || !WEB_LOOK && route == "K7" && id == "710"
+}
+/// Orange pads in a single row, with the doors numbered on them. Gwanggyo has
+/// two rows.
+pub fn orange_row(route: &str, id: &str) -> bool {
+    route != "Kg" && orange_pads(route, id)
 }
 /// Gyeonggang open platforms use the same slab benches in a redder varnish.
 pub fn slab_route(route: &str) -> bool {
@@ -562,9 +609,9 @@ pub fn through_rail(b: &Batch, doors: &[f64], start: f64, end: f64, edge: f64, s
     }
 }
 
-/// Square column head, flared from the shaft to a flat slab at `top`.
-pub fn column_head(b: &Batch, d: f64, x: f64, top: f64, r: f64, color: u32) {
-    let (low, high) = (r + 0.03, r + 0.24);
+/// Square column head, flared by `flare` from the shaft to a flat slab at `top`.
+pub fn column_head(b: &Batch, d: f64, x: f64, top: f64, r: f64, flare: f64, color: u32) {
+    let (low, high) = (r + 0.03, r + flare);
     let (y, h) = (top - 0.46, top - 0.13);
     let at = |k: usize, s: f64, v: f64| b.coord(d + [1., 1., -1., -1.][k % 4] * s, x + [-1., 1., 1., -1.][k % 4] * s, v);
     for k in 0..4 {
@@ -1370,7 +1417,12 @@ fn boss(c: &Pen, w: f64, h: f64) {
 pub const FINISH_KEYS: &[Mat] = &[
     mat("paving"),
     mat("paving-gloss"),
+    mat("paving-soft"),
+    mat("paving-matt"),
     mat("paving-open"),
+    mat("paving-worn"),
+    mat("paving-block"),
+    mat("studs-open"),
     mat("paving-grain"),
     mat("paving-plank"),
     mat("wall-square"),
@@ -1409,6 +1461,7 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("post-marble"),
     mat("post-stone"),
     mat("post-reed"),
+    mat("post-rib"),
     mat("locker"),
     mat("hydrant-name"),
     mat("no-entry"),
@@ -1418,6 +1471,7 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("ui-way"),
     mat("door-studs"),
     mat("roof-deck"),
+    mat("roof-deck-open"),
     mat("canopy-lamp"),
     mat("glint"),
     mat("gate-arm"),
@@ -1498,6 +1552,10 @@ pub fn finish_materials(kit: &Surfaces) {
         // Arms and flaps of the fare gates. People walk through them.
         kit.set("gate-arm", Material { roughness: 0.3, metalness: 0.15, ..Material::standard() });
         set("roof-deck", deck.repeating(), 0.6, 0.1);
+        if !WEB_LOOK {
+            // For the upper side, where the snow lies.
+            kit.set("roof-deck-open", kit.material(ROOF_DECK).plain_copy());
+        }
         // Lacquered boards of a platform ceiling, 0.3 m wide with an open joint.
         let boards = canvas_map(64., 256., |c, w, _| {
             for (i, board) in ["#ecebe9", "#e2e0de", "#f0efed", "#e6e4e2"].into_iter().enumerate() {
@@ -1517,9 +1575,15 @@ pub fn finish_materials(kit: &Surfaces) {
             "paving-gloss",
             Material { map: stone.clone(), color: color(0xdcdbd9), roughness: 0.09, metalness: 0.05, ..Material::standard() },
         );
+        for (name, roughness) in [("paving-soft", 0.5), ("paving-matt", 0.72)] {
+            kit.set(name, Material { map: stone.clone(), color: color(0xdcdbd9), roughness, ..Material::standard() });
+        }
         // Open platforms are walked on in the rain. The same stone has lost its polish.
         kit.set("paving-open", Material { map: stone, color: color(0xd2d2d0), roughness: 0.74, ..Material::standard() });
         if !WEB_LOOK {
+            kit.set("paving-worn", kit.material(PAVING).plain_copy());
+            let blocks = canvas_map(512., 512., |c, _, _| blocks(c)).repeating();
+            kit.set("paving-block", Material { map: Some(Arc::new(blocks)), roughness: 0.88, ..Material::standard() });
             // Rougher than polished stone, or the light overhead leaves a white patch
             // on the floor that no photograph shows.
             set("paving-grain", canvas_map(1024., 1024., grained).repeating(), 0.5, 0.);
@@ -1659,15 +1723,37 @@ pub fn finish_materials(kit: &Surfaces) {
         .repeating();
         reed.repeat = v2(3., 1.);
         set("post-reed", reed, 0.36, 0.02);
+        // Flutes 3 cm wide, 112 round the shaft: Noksapyeong (#26816) and the hall of
+        // Baekseok (#31099). They take the colour of the column.
+        let mut rib = canvas_map(256., 16., |c, w, h| {
+            c.set_fill_style(css("#fbfbfa"));
+            c.fill_rect(0., 0., w, h);
+            let shade = ["#a9a9a9", "#cfcfcf", "#e9e9e8"].map(css);
+            for i in js::upto(0., 16., 1.) {
+                for (k, tone) in shade.iter().enumerate() {
+                    c.set_fill_style(*tone);
+                    c.fill_rect(i * 16. + k as f64 * 2., 0., 2., h);
+                }
+                c.set_fill_style(shade[1]);
+                c.fill_rect(i * 16. + 14., 0., 2., h);
+            }
+        })
+        .repeating();
+        rib.repeat = v2(7., 1.);
+        set("post-rib", rib, 0.42, 0.02);
         kit.sign("locker", &Arc::new(canvas_map(128., 416., locker)), 0.74);
-        kit.sign("hydrant-name", &Arc::new(canvas_map(64., 208., hydrant_name)), 0.74);
-        kit.sign("no-entry", &Arc::new(canvas_map(360., 280., no_entry)), 0.74);
+        // Painted plates have no light of their own.
+        set("hydrant-name", canvas_map(64., 208., hydrant_name), 0.6, 0.);
+        set("no-entry", canvas_map(360., 280., no_entry), 0.6, 0.);
         kit.sign("exit-lamp", &Arc::new(canvas_map(160., 88., exit_lamp)), 1.5);
         kit.sign("guide-lamp", &Arc::new(canvas_map(180., 64., guide_lamp)), 1.2);
         kit.sign("ui-exit", &Arc::new(canvas_map(96., 464., exit_post)), 0.8);
         kit.sign("ui-way", &Arc::new(canvas_map(168., 512., exit_panel)), 0.8);
         let studs = Some(Arc::new(canvas_map(256., 256., studs).repeating()));
         kit.set("door-studs", Material { map: studs.clone(), bump_map: studs, bump_scale: 0.04, roughness: 0.55, ..Material::standard() });
+        if !WEB_LOOK {
+            kit.set("studs-open", kit.material(mat("door-studs")).plain_copy());
+        }
         Installed
     });
 }
@@ -1699,6 +1785,26 @@ pub fn bucket_seats(b: &Batch, d: f64, x: f64, s: f64, f: f64, seats: &[u32], le
     b.face(Mat::SHADOW, d, wall - s * 0.3, f + 0.03, 1.2, length + 0.7, 0., 0xffffff, -HALF);
 }
 
+/// Blocks two units long and one wide, laid in a herringbone. It repeats after four units, so the
+/// picture of sixteen has no seam.
+fn blocks(c: &Pen) {
+    const UNIT: f64 = 32.;
+    c.set_fill_style(css("#5f6060"));
+    c.fill_rect(0., 0., 512., 512.);
+    for (row, col) in (0..16).flat_map(|row| (0..16).map(move |col| (row, col))) {
+        let [w, h] = match (col - row as i32).rem_euclid(4) {
+            0 => [2., 1.],
+            3 => [1., 2.],
+            _ => continue,
+        };
+        let v = 0x8c + (row * 7 + col * 13 + row * col * 5) % 5 * 5;
+        c.set_fill_style(hex(v as u32 * 0x01_01_01));
+        // A block over the edge comes in again on the other side.
+        for (x, y) in [(0., 0.), (-16., 0.), (0., -16.)] {
+            c.fill_rect((col as f64 + x) * UNIT + 1.5, (row as f64 + y) * UNIT + 1.5, w * UNIT - 3., h * UNIT - 3.);
+        }
+    }
+}
 /// Timber slab in a brushed steel frame with looped ends, along the walls
 /// of the Byeollae extension. Two thin bars divide the seat.
 pub fn loop_bench(b: &Batch, d: f64, x: f64, f: f64) {
@@ -1751,8 +1857,9 @@ const LIME: DoorFinish =
 /// Gyeongui Line below ground: satin grey head and posts, smoked glass
 /// (205, 5245, 4887, 5263).
 const SMOKED: DoorFinish = DoorFinish { head: 0xa9aaad, frame: 0x8b8d90, glass: 0x5f686a, ..PALE };
-/// Byeollae extension: warm grey frames around dark glass.
-const TAUPE: DoorFinish = DoorFinish { head: 0xe4e0da, frame: 0xb3aaa2, glass: 0x5d666b, ..PALE };
+/// Byeollae extension: warm grey frames around dark glass, and an amber bar
+/// across the fixed panes (#18678, #18798, #18799, #4852, #29287).
+const TAUPE: DoorFinish = DoorFinish { head: 0xe4e0da, frame: 0xb3aaa2, glass: 0x5d666b, bar: Some(0xd6a22c), ..PALE };
 /// Namwirye opened later with cream screens.
 const CREAM: DoorFinish = DoorFinish { head: 0xe6e2d9, frame: 0xe6e2d9, ..PALE };
 const TINTED: DoorFinish = DoorFinish { rim: Some(0x6f9c9a), ..PALE };
@@ -1763,7 +1870,8 @@ const SLATE: DoorFinish = DoorFinish { head: 0x8d9397, frame: 0x9fb0ae, rim: Som
 /// Sinnae opened in 2019 with dark frames and a dark head.
 pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
     if route == "Kn" {
-        return Some(WHITE);
+        // The panes that open in an emergency carry a red bar (5466, 5636, 6909, 6940).
+        return Some(DoorFinish { bar: if WEB_LOOK { None } else { Some(0xb5262c) }, ..WHITE });
     }
     if route == "Kl" {
         return Some(LIME);
@@ -1789,6 +1897,8 @@ pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
         // Yangjae has cream frames and Dogok grey ones, both with dark glass.
         3 if route == "K3" && id == "342" => Some(DoorFinish { frame: 0xc4bca9, ..DARK }),
         3 if route == "K3" && id == "344" => Some(DoorFinish { frame: 0x8d9092, ..DARK }),
+        // Bright metal frames at Myeong-dong (24973, 25174, 37032) and Hoehyeon (847, 24976, 40196).
+        4 if route == "K4" && matches!(id, "424" | "425") && !WEB_LOOK => Some(DoorFinish { frame: 0xa6a7a4, ..DARK }),
         1 | 3 | 4 => Some(DARK),
         // Gangnam-gu Office and Hak-dong still have white heads, Nonhyeon and
         // the stations beyond it grey ones.
@@ -1836,6 +1946,26 @@ pub fn lintel(route: &str, id: &str) -> Option<Lintel> {
     door_finish(route, id).map(|door| if door.head == SLATE.head { Lintel::Grey } else { Lintel::Pale })
 }
 
+/// Half the row of slabs before a door of `outer_triangles`: five slabs of 0.3 m
+/// where a photograph shows five, else six.
+pub fn slab_row(line: &Line, id: &str) -> f64 {
+    let five = matches!(id, "156" | "158" | "159" | "160" | "P155" | "P157" | "P158" | "P159" | "P160" | "P161" | "P162" | "P163" | "P164");
+    if line.code.starts_with("K1") && five { 0.75 } else { 0.9 }
+}
+/// Middle of the outer triangles from the axis of the door, on the surface
+/// platforms of Korail. Read off the slabs of 0.3 m: two of them at 60 stations,
+/// two and a half at Soyosan, Cheongsan, Dongducheon, Sinimun, Tangjeong and
+/// Sangnoksu. On the Seohae line under the ground two and a half from Sosa to
+/// Siheung City Hall, else two (Choji est.). Those not measured follow the 60, est. Line 3 is left as it was,
+/// without a photograph.
+pub fn outer_triangles(line: &Line, id: &str) -> Option<f64> {
+    if line.code.starts_with("K3") || !is_korail(line, id, true) {
+        return None;
+    }
+    let wide = line.code.starts_with("K1") && matches!(id, "100" | "100-1" | "101" | "121" | "P173") || line.code == "K4" && id == "448"
+        || line.code == "Ki" && matches!(id, "S16" | "S17" | "S18" | "S19" | "S20" | "S22");
+    Some(if wide { 0.75 } else { 0.6 })
+}
 /// Second-phase platforms lay red studs across each doorway. Dark arrows at
 /// both ends point to the train and one in the middle points out of it.
 /// Information screens hang over the doors, turned along the platform.
@@ -1843,8 +1973,12 @@ pub fn lintel(route: &str, id: &str) -> Option<Lintel> {
 /// most Korail platforms rebuilt with screen doors, in a single row.
 /// Sources in docs/seoul-underground-platforms.md. Sizes are read off the
 /// doors. `tone` tints the pads and, with `patch`, a row of slabs behind them.
+/// `outer` holds `outer_triangles` and `slab_row`. `open` is for platforms above the ground.
+/// That row is five slabs of 0.3 m at Yongsan (38167), Cheongnyangni (40115),
+/// Jungnang (39923) and Pyeongnae-Hopyeong (40332); the other stations follow
+/// them, est. Eungbong (39928) and Haengsin (38563) have about six.
 #[allow(clippy::too_many_arguments)]
-pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, width: f64, y: f64, doors: Doors, screens: bool, tone: Color, patch: bool, studs: Option<u32>) {
+pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, width: f64, y: f64, doors: Doors, screens: bool, tone: Color, patch: bool, studs: Option<u32>, outer: Option<[f64; 2]>, open: bool) {
     let pads = matches!(doors, Doors::Pads | Doors::Single);
     let ui = b.course.line.code == "Kl";
     let near = edge + s * if pads { 0.45 } else { 0.488 };
@@ -1854,8 +1988,12 @@ pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, wi
             Doors::Studs | Doors::Line | Doors::Arrows => 0.792,
         };
     let h = f + 0.018;
-    let half = width / 2. + if pads { 0.2 } else { 0. };
-    let (key, color, tile) = if pads { (Mat::BUMPS, tone, 0.3) } else { (mat("door-studs"), geom::color(studs.unwrap_or(0xb9626b)), 0.304) };
+    let [beside, half] = outer.unwrap_or_else(|| {
+        let half = width / 2. + if pads { 0.2 } else { 0. };
+        [half - 0.14, half]
+    });
+    let bumps = tactile(b, Mat::BUMPS, open);
+    let (key, color, tile) = if pads { (bumps, tone, 0.3) } else { (tactile(b, mat("door-studs"), open), geom::color(studs.unwrap_or(0xb9626b)), 0.304) };
     // Broad end on one edge of the studs, point towards the other.
     let arrow = |at: f64, base: f64, tip: f64, span: f64, color: u32| {
         let p = |v: f64, x: f64| b.coord(at + v, x, h + 0.003);
@@ -1863,7 +2001,7 @@ pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, wi
     };
     for (i, &d) in positions.iter().enumerate() {
         if patch {
-            b.sweep(Mat::BUMPS, d - 0.62, d + 0.62, &[P(far + s * 0.004, h), P(far + s * 0.304, h)], tone, 0.3, 3.2);
+            b.sweep(bumps, d - 0.75, d + 0.75, &[P(far + s * 0.004, h), P(far + s * 0.304, h)], tone, 0.3, 3.2);
         }
         if !matches!(doors, Doors::Line | Doors::Arrows) {
             b.sweep(key, d - half, d + half, &[P(near, h), P(far, h)], color, tile, 2.);
@@ -1877,7 +2015,7 @@ pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, wi
             continue;
         }
         for o in [-1., 1.] {
-            arrow(d + o * (half - 0.14), far, far - s * 0.21, 0.13, 0x3a383b);
+            arrow(d + o * beside, far, far - s * 0.21, 0.13, 0x3a383b);
         }
         arrow(d, near, near + s * 0.21, 0.13, 0x3a383b);
         let Some(next) = positions.get(i + 1).filter(|_| !pads && screens && i % 4 == 1) else { continue };
@@ -1911,7 +2049,7 @@ pub fn toned_way(b: &Batch, doors: &[f64], from: f64, x: f64, to: f64, f: f64, t
     }
     let (h, turn) = (f + 0.018, x - js::sign(x - from) * 0.15);
     let p = |d: f64, x: f64| b.coord(d, x, h);
-    b.quad(Mat::RIBS, p(door - 0.15, from), p(door + 0.15, from), p(door + 0.15, turn), p(door - 0.15, turn), tone, 0.3);
+    b.floor_quad(Mat::RIBS, [p(door - 0.15, from), p(door + 0.15, from), p(door + 0.15, turn), p(door - 0.15, turn)], tone, 0.3);
     let strip = [P(x - 0.15, h), P(x + 0.15, h)];
     b.sweep(Mat::BUMPS, door - 0.15, door + 0.15, &strip, tone, 0.3, 3.2);
     b.sweep(Mat::RIBS, door + 0.15, to, &strip, tone, 0.3, 3.2);
@@ -1924,7 +2062,13 @@ pub fn toned_way(b: &Batch, doors: &[f64], from: f64, x: f64, to: f64, f: f64, t
 /// Bucheon (#27779), Jemulpo (#2041), Byeongjeom (#800) and Tangjeong (#5849).
 pub fn open_paving(line: &str, code: &str) -> Mat {
     let polished = matches!(code, "102" | "106" | "107" | "108" | "109" | "110" | "120" | "135" | "146" | "148" | "158" | "P157" | "P173");
-    if polished && line.starts_with("K1") { PAVING } else { OPEN_PAVING }
+    if !(polished && line.starts_with("K1")) {
+        OPEN_PAVING
+    } else if WEB_LOOK {
+        PAVING
+    } else {
+        WORN_PAVING
+    }
 }
 /// Halls of Incheon Line 1 whose photographs show the lamps in the floor. The
 /// others are photographed too dimly to tell (docs/seoul-elevated-platforms.md).
@@ -1948,18 +2092,107 @@ pub fn floor_finish(route: &str, id: &str, outdoor: bool) -> Mat {
         // Kkachiul to Bupyeong-gu Office (#18790, #18791, #5701, #25410). Sangok and
         // Seongnam, opened later, have the same stone without the polish.
         GLOSS_PAVING
-    } else if !WEB_LOOK && route.starts_with("K9") {
+    } else if !WEB_LOOK && (route.starts_with("K9") || route == "Kn") {
         // The lamps stand in the floor of Line 9 as in a mirror (#28931, #28831, #26531).
         GLOSS_PAVING
     } else if matches!(route, "Kd" | "Kg" | "Kh" | "Kl" | "Km")
         || route == "Ka" && mirrored(id)
         || route == "Ki" && id > "S15"
-        || route.starts_with("Ko") && id != "X110"
+        // The granite is polished at Seoul Station and Dongtan (416, 28403; 126, 6300), dull
+        // from Unjeongjungang to Yeonsinnae and at Seongnam (121, 122, 415, 123; 124, 6891).
+        || route.starts_with("Ko") && (WEB_LOOK && id != "X110" || matches!(id, "X106" | "X108" | "X111"))
     {
         // Ui-Sinseol lays polished speckled granite, which mirrors its lamps.
         // So does the pale granite of the Gimpo Goldline (#30567, #6715, #30585).
         GLOSS_PAVING
     } else {
         PAVING
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn orange_rows_by_station() {
+        for (route, id) in [("Kd", "K250"), ("Kd", "K264"), ("Kh", "K417"), ("K4", "446"), ("K4", "455")] {
+            assert!(orange_row(route, id), "{route} {id}");
+        }
+        for (route, id) in [("Kg", "D19"), ("K4", "449"), ("K3", "318"), ("K1", "100"), ("K1S", "P150")] {
+            assert!(!orange_row(route, id), "{route} {id}");
+        }
+        assert!(orange_pads("Kg", "D19"));
+    }
+    /// Only the lines of Korail move their triangles. Line 3 and Gwanggyo stay.
+    #[test]
+    fn outer_triangles_by_station() {
+        use crate::seoul::network::{Database, seoul_network};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let lines = seoul_network(&db);
+        for (route, id, at) in [
+            ("Kd", "K250", Some(0.6)),
+            ("Kd", "K251", Some(0.6)),
+            ("K4", "449", Some(0.6)),
+            ("K4", "452", Some(0.6)),
+            ("Kd", "K254", Some(0.6)),
+            ("K4", "453", Some(0.6)),
+            ("Kd", "K255", Some(0.6)),
+            ("K4", "456", Some(0.6)),
+            ("Kd", "K258", Some(0.6)),
+            ("Kh", "K417", Some(0.6)),
+            ("K1S", "P150", Some(0.6)),
+            ("K1", "100-3", Some(0.6)),
+            ("K1", "100-1", Some(0.75)),
+            ("K1", "100", Some(0.75)),
+            ("K1S", "100", Some(0.75)),
+            ("K1", "101", Some(0.75)),
+            ("K1", "121", Some(0.75)),
+            ("K1S", "P173", Some(0.75)),
+            ("K4", "448", Some(0.75)),
+            ("K4", "447", Some(0.6)),
+            ("Ki", "S16", Some(0.75)),
+            ("Ki", "S22", Some(0.75)),
+            ("Ki", "S23", Some(0.6)),
+            ("Kg", "D19", None),
+            ("K3", "318", None),
+            ("K4", "411", None),
+        ] {
+            let line = lines.iter().find(|l| l.code == route).unwrap();
+            assert!(line.stops.iter().any(|s| s.code == id), "{route} {id}");
+            assert_eq!(outer_triangles(line, id), at, "{route} {id}");
+        }
+    }
+    /// The triangles are 0.26 wide and stay on their row.
+    #[test]
+    fn slab_rows_by_station() {
+        use crate::seoul::network::{Database, seoul_network};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let lines = seoul_network(&db);
+        for (route, id, half) in [
+            ("K1", "156", 0.75),
+            ("K1", "160", 0.75),
+            ("K1S", "P155", 0.75),
+            ("K1S", "P159", 0.75),
+            ("K1S", "P164", 0.75),
+            ("K1", "152", 0.9),
+            ("K1", "121", 0.9),
+            ("K1S", "P156", 0.9),
+            ("K1S", "P165", 0.9),
+            ("K1S", "P173", 0.9),
+            ("K4", "448", 0.9),
+            ("Kd", "K267", 0.9),
+        ] {
+            let line = lines.iter().find(|l| l.code == route).unwrap();
+            assert!(line.stops.iter().any(|s| s.code == id), "{route} {id}");
+            assert_eq!(slab_row(line, id), half, "{route} {id}");
+        }
+        for line in &lines {
+            for stop in &line.stops {
+                if let Some(at) = outer_triangles(line, &stop.code) {
+                    assert!(at + 0.13 < slab_row(line, &stop.code), "{} {}", line.code, stop.code);
+                }
+            }
+        }
     }
 }

@@ -209,22 +209,26 @@ pub fn bundang(code: &str) -> Option<Fit> {
             tile: Some(Wall::Herringbone),
             wall: 0x7c4436,
             dado: Some((0.6, 0x9d988f)),
+            // Large granite slabs beside the stairs and paler staves (#561).
+            core: Some(0xaea89d),
             floor: 0xccc3b7,
-            inlay: Some((Inlay::Staves, 0x8f8c86)),
+            inlay: Some((Inlay::Staves, 0x9f9d98)),
             // 561, 4233, 30460, 32722, 40018.
             lights: &[(2.3, Lamp::Along, 1.8), (-1.2, Lamp::Along, 1.8)],
             ..BASE
         },
         "K225" => {
-            Fit { red: true, pads: false, median: Some(SLAB), wall: 0xe3e0db, panel: [1.5, 0.72], floor: 0xc7bbad, lights: &[(2.4, Lamp::Along, 1.5), (-1.2, Lamp::Along, 3.)], ..BASE }
+            Fit { red: true, pads: false, median: Some(SLAB), wall: 0xe3e0db, panel: [1.5, 0.72], floor: 0xc7bbad, inlay: Some((Inlay::Hoops, 0x8f918b)), lights: &[(2.4, Lamp::Along, 1.5), (-1.2, Lamp::Along, 3.)], ..BASE }
         }
         "K226" => Fit { red: true, pads: false, guide: true, median: Some(SLAB),
             tile: Some(Wall::Brick),
-            wall: 0x9c5f4b,
-            arches: Some(0x8a4c3a),
+            // Dark brick, a third as bright as the floor, and cream tiles at the stairs (#562).
+            wall: 0x6a4845,
+            core: Some(0xc4c1ae),
+            arches: Some(0x5f3c38),
             bands: &[CORNICE],
             floor: 0xc9c6be,
-            inlay: Some((Inlay::Checker, 0x77777a)),
+            inlay: Some((Inlay::Checker, 0x5f6665)),
             lights: &[(2.4, Lamp::Along, 1.8), (-1.2, Lamp::Along, 3.6)],
             ..BASE
         },

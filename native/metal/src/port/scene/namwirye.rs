@@ -3,10 +3,11 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::board_sizes::hang_board;
-use crate::scene::catenary::{support, supports, suspension};
+use crate::scene::catenary::{support, supports_on, suspension};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
+use crate::scene::props::placing::platform::ends_metro;
 use crate::scene::signs::Signs;
 use crate::scene::stations::namwirye_hall::namwirye_hall;
 use crate::scene::stations::namwirye_platform::{escalators, glass_lift, panel_column, stone_benches, wide_board};
@@ -82,7 +83,7 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     roof_section(-st.half, -8., false);
     roof_section(-8., 1., true);
     roof_section(9., st.half, false);
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         let shorten = if (d - at(-2.)).abs() < 6. { 3.3 } else { 0. };
         b.box_(Mat::STEEL, d, center + dir * shorten / 2., 6.55, 2. * outer + 0.2 - shorten, 0.31, 0.23, ALUMINIUM);
         for s in [-1., 1.] {
@@ -103,6 +104,7 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             for h in [f + 0.09, f + 2.44, roof - 0.23] {
                 b.box_(Mat::PAINT, end, (left + right) / 2., h, right - left, 0.31, 0.17, IVORY);
             }
+            ends_metro::namwirye(b, st, end, [left, right], s, f);
         }
         for i in js::range(0., bays) {
             let t = st.half * (2. * i / bays - 1.);
@@ -218,7 +220,6 @@ fn concourse(b: &Batch, st: &Platform, labels: &Signs, f: f64, center: f64, oute
         let rise = (deck - f) * (i + 1.) / 40.;
         let d = at(-7.7 + 0.286 * i);
         b.box_(Mat::STEEL, d, stair, f + rise / 2., 2.52, rise, 0.29, 0x35383a);
-        b.box_(Mat::STEEL, d - dir * 0.131, stair, f + rise, 2.1, 0.012, 0.03, 0xc9a43a);
     }
     escalators(b, at(-7.7), dir, 11.3, stair, f, deck);
     for s in [-1., 1.] {
@@ -369,7 +370,7 @@ pub fn namwirye_approach(b: &Batch, a: f64, z: f64, st: &Platform) {
             along(Mat::STEEL, &[P(fence, h), P(fence, h + 0.042)], ALUMINIUM);
         }
     }
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         let gap = gap_at(c, d);
         support(b, d, &[0., gap], -2.72, gap + 2.72);
     });

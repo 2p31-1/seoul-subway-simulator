@@ -90,6 +90,10 @@ pub fn platform(b: &Batch, id: &str, [centre, x]: [f64; 2], s: f64, f: f64) {
         "D15" => ring(&near),
         _ => {}
     }
+    // Red baskets after the cooler (38355, 38340, 35528).
+    if matches!(id, "D07" | "D08" | "D10") {
+        baskets(&Site { d: near.d + 1.85, ..near });
+    }
     // Slatted seats on bent steel frames, in front of the name board at Pangyo
     // (2739, 2883) and beside it elsewhere (19406, 35528, 35530).
     match id {
@@ -101,7 +105,6 @@ pub fn platform(b: &Batch, id: &str, [centre, x]: [f64; 2], s: f64, f: f64) {
 
 /// Two drinks machines and a closed cooler, without a maker's mark.
 fn vending(w: &Site, bodies: [u32; 2], cooler: u32) {
-    const CANS: [u32; 6] = [0xb03b32, 0x2f6e9c, 0xd6b13c, 0x3b8a57, 0xe3e3de, 0x7a4a33];
     let w = &Site { lit: 1., ..*w };
     for (i, color) in [bodies[0], bodies[1], cooler].into_iter().enumerate() {
         let u = (i as f64 - 1.) * 0.96;
@@ -112,17 +115,7 @@ fn vending(w: &Site, bodies: [u32; 2], cooler: u32) {
             w.bar(Mat::PAINT, [u - 0.2, 0.2], [u + 0.22, 1.75], [0.07, 0.16], 0.774, 0xeeeeea);
             continue;
         }
-        w.block_at(Mat::RUBBER, [u, 1.32, 0.776], [0.8, 0.92, 0.012], 0x1b2126);
-        for row in 0..3 {
-            let h = 0.94 + f64::from(row) * 0.3;
-            w.block_at(Mat::LIGHT, [u, h, 0.784], [0.78, 0.018, 0.012], 0xe8edf0);
-            for k in 0..6 {
-                let can = CANS[(k * 2 + row as usize * 3 + i) % 6];
-                w.block_at(Mat::PAINT, [u + (k as f64 - 2.5) * 0.125, h + 0.11, 0.786], [0.07, 0.17, 0.012], can);
-            }
-        }
-        w.block_at(Mat::STEEL, [u + 0.28, 0.7, 0.778], [0.2, 0.24, 0.014], 0x9a9fa3);
-        w.block_at(Mat::RUBBER, [u - 0.12, 0.38, 0.778], [0.5, 0.2, 0.014], 0x1b1d1f);
+        super::drinks_case::drinks(w.b, w.d + u, w.x + w.s * 0.77, w.s, w.y, 0.93, i);
     }
     w.b.face(Mat::SHADOW, w.d, w.x + w.s * 0.5, w.y + 0.026, 1.7, 3.3, 0., WHITE, -HALF);
 }

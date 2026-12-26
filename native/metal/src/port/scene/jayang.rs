@@ -1,18 +1,21 @@
 //! src/scene/jayang.ts
+use crate::scene::open_concrete;
 use super::board_sizes::hang_board;
 use super::platform_details::platform_details;
 use super::platform_finish::{Doors, TACTILE_TINT, Wall, doorway_marks};
 use super::station_survey::station_survey;
-use super::catenary::{cheongdam_suspension, supports};
+use super::catenary::{cheongdam_suspension, supports_on};
 use super::geometry::*;
 use super::korean_signs::station_font;
 use super::road_network::Road;
 use super::signs::Signs;
+use super::stations::moving_stairs::{self, Rig, Steps};
 use super::stations::jayang_mouths::{Stair, broad_mouth, hood_board};
 use super::ttukseom::{jayang_ramp_rows, ttukseom_road_level};
 use super::verge::verge_land;
+use super::way::gap_at;
 use crate::canvas::{Align, Baseline, Font, Ink, Pen, canvas_map, css};
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material, Side, WEB_LOOK, mat};
@@ -105,6 +108,15 @@ pub(super) fn totem(p: &Pen, n: usize, w: f64, h: f64) {
     }
     label("Jayang", 610., 30., PALE);
     label("뚝섬한강공원", 662., 21., PALE);
+}
+
+/// The brick paving before exit 1: from and to along the line, then across it.
+const BRICK: [f64; 4] = [-69., -44., 5., 25.];
+/// The same in metres of the course.
+pub fn jayang_brick(c: &Course, st: &Platform) -> [f64; 4] {
+    let [a, z, u, v] = BRICK;
+    let mid = gap_at(c, st.d) / 2.;
+    [st.d + c.dir * a, st.d + c.dir * z, mid + c.dir * u, mid + c.dir * v]
 }
 
 // OSM 946455007, 946455008/9. Along the line, positive t points toward
@@ -213,8 +225,8 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             let centre = x(u);
             strip(mat, -h, h, &[P(centre - w / 2., y), P(centre + w / 2., y)], color, 0.3, 4.);
         };
-        tactile(edge + 0.62, 0.30, Mat::BUMPS, tint(0xdceaff, 1.27).into(), f + 0.012);
-        tactile(edge + 2.04, 0.31, Mat::RIBS, tint(0xdceaff, 1.24).into(), f + 0.012);
+        tactile(edge + 0.62, 0.30, open_concrete::tactile(b, Mat::BUMPS, true), tint(0xdceaff, 1.27).into(), f + 0.012);
+        tactile(edge + 2.04, 0.31, open_concrete::tactile(b, Mat::RIBS, true), tint(0xdceaff, 1.24).into(), f + 0.012);
         tactile(edge + 0.12, 0.22, Mat::BASE, 0x55585c.into(), f + 0.008);
         let reflection = x(edge + 1.36);
         strip(Mat::REFLECTION, -h, h, &[P(reflection - 0.53, f + 0.024), P(reflection + 0.53, f + 0.024)], 0xe5fffa.into(), 1.06, 4.);
@@ -409,7 +421,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             box_(Mat::BASE, t, 0., 6.197, 6.36, 0.32, 0.56, 0x959794);
         }
     }
-    supports(st.d - h, st.d + h, |d, _| {
+    supports_on(&b.course, st.d - h, st.d + h, |d, _| {
         b.box_(Mat::STEEL, d, gap / 2., 6.419, 7.46, 0.19, 0.29, 0x859695);
         for axis in [0., gap] {
             b.box_(Mat::PAINT, d, axis, 6.593, 0.143, 0.36, 0.149, 0x768780);
@@ -522,6 +534,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             }
         }
     }
+    super::stations::k7_river::jayang(b, st, f, gap, hall_floor);
     // Exposed gap over the expressway, with beams bearing on the halls.
     for u in [-10.1, -6.27, -2.1, 2.1, 6.27, 9.87] {
         box_(Mat::BASE, 1.5, u, -2.34, 0.47, 1.68, 45.3, 0x6c746f);
@@ -558,7 +571,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             block(Mat::BASE, l + 0.035, 0., level(i + 1.), centre, 0.025, 0.053, 0xd0c9ba);
             if n == 1. {
                 for s in [-1., 1.] {
-                    block(Mat::BASE, run * (i + 0.5) / count, s * 1.867, level(i + 1.) - 0.238, 1.66, 0.478, run / count + 0.04, 0x454847);
+                    block(Mat::BASE, run * (i + 0.5) / count, s * 1.867, level(i + 1.) - 0.5, 1.66, 0.478, run / count + 0.04, 0x454847);
                 }
             }
         }
@@ -611,7 +624,11 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
                     // by two escalators. The balustrades follow a continuous slope.
                     let x = s * 1.04;
                     if k == 0. {
-                        for r in [x, s * 2.49] {
+                        let climb = |t: f64, q: f64, h: f64| at_point(t, q, elevation + h);
+                        let edges = [s * 1.21, s * 2.49];
+                        Rig { b, at: &climb }.escalators(&Steps::over(run, rise, false), &[s * 1.85], 1.14, &edges, moving_stairs::Side::Tint(0x2f6a5c));
+                        {
+                            let r = x;
                             b.quad(
                                 Mat::GLASS,
                                 at_point(0., r, elevation),
@@ -719,7 +736,8 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             b.quad(Mat::GRANITE, corners(t, u), corners(end, u), corners(end, v), corners(t, v), tint(color, 2.15), 1.49);
         }
     };
-    forecourt(-69., -44., 5., 25., 0xe1a88d);
+    let [a, z, u, v] = BRICK;
+    forecourt(a, z, u, v, 0xe1a88d);
     forecourt(68., 90., -18., 20., 0xd4d2cd);
     forecourt(-21.9, -15.45, -44., -38., 0xcbc9bd);
     for [t, u] in [[-53., 13.27], [68., 16.89]] {

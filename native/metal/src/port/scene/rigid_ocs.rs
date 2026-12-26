@@ -1,8 +1,12 @@
 //! `src/scene/rigid-ocs.ts`.
 use super::catenary_types::{k_line, number};
+use super::catenary::wire_joins;
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep};
+use super::turnout::turnouts;
+use super::wire_spans::{crossing, point};
 use crate::course::Course;
 use crate::js;
+use crate::lines::{mix, smoothstep};
 use crate::geom::{Geometry, LatheGeometry, v2};
 use crate::material::Mat;
 use std::sync::{Arc, LazyLock};
@@ -93,20 +97,243 @@ static LONG_ROD: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
     Arc::new(LatheGeometry(&points, &[7.]).bound())
 });
 
+/// 직류 구간의 T형인지. 1호선은 서울역~청량리의 굴, 4호선은 남태령까지다.
+fn direct(c: &Course, d: f64) -> bool {
+    let code = &*c.line.code;
+    let id = number(&c.nearest(d).stop.code);
+    k_line(code, "2356789a") || code.starts_with("K1") && (124. ..=133.).contains(&id) || code == "K4" && id < 435.
+}
+/// 두 줄이 겹치는 길이의 반.
+const LAP: f64 = 2.8;
+/// 겹친 두 줄의 사이의 반.
+const BESIDE: f64 = 0.1;
+/// 강체를 바꾸는 자리들. T형은 200 m(최대 250 m), R형은 400~600 m마다 하나다(5호선 강체전차선 용어 글과
+/// 철도전철전력설비시설지침 제131조).
+/// 두 선로가 같은 자리에서 바뀐다(신분당선 신논현 남쪽 #58341). 어느 자리인지는 추정이다.
+struct Handovers(Vec<f64>);
+fn find_handovers(c: &Course) -> Handovers {
+    let mut edges = vec![0.];
+    edges.extend_from_slice(wire_joins(c));
+    edges.push(c.length);
+    // 만나는 자리의 목록에 없는 어귀와, 두 꼴이 바뀌는 자리에서도 나눈다.
+    let kind = |d: f64| (c.tunnel(d) || rigid_section(c, d)).then(|| direct(c, d));
+    let mut turns = vec![];
+    for d in js::range(0., js::floor(c.length / 10.)).map(|i| i * 10.) {
+        let (mut lo, mut hi) = (d, js::min(d + 10., c.length));
+        let first = kind(lo);
+        if first == kind(hi) {
+            continue;
+        }
+        for _ in 0..12 {
+            let m = (lo + hi) / 2.;
+            if kind(m) == first { lo = m } else { hi = m }
+        }
+        if edges.iter().all(|e| js::abs(e - hi) > 12.) {
+            turns.push((hi, first.is_some() && kind(hi).is_some()));
+        }
+    }
+    edges.extend(turns.iter().map(|t| t.0));
+    js::sort_by(&mut edges, |a, b| a - b);
+    let mut out: Vec<f64> = turns.iter().filter(|t| t.1).map(|t| t.0).collect();
+    for w in edges.windows(2) {
+        let (from, long, mid) = (w[0], w[1] - w[0], (w[0] + w[1]) / 2.);
+        if !c.tunnel(mid) && !rigid_section(c, mid) {
+            continue;
+        }
+        let most = if direct(c, mid) { 200. } else { 480. };
+        let count = js::ceil(long / most);
+        for k in js::range(1., count) {
+            let even = from + long * k / count;
+            let clear = |m: f64| !turnouts(c).iter().any(|t| js::min(t.start, t.end) < m + 8. && js::max(t.start, t.end) > m - 8.);
+            let away = |m: f64| c.stations.iter().all(|t| js::abs(t.d - m) > t.half + 8.);
+            // 역과 분기기를 피해 가까운 자리부터. 역을 못 피하면 분기기만 피한다.
+            let spots = || (0..=6).flat_map(move |i| [1., -1.].map(|s| even + s * f64::from(i) * most / 50.));
+            out.push(spots().find(|m| clear(*m) && away(*m)).or_else(|| spots().find(|m| clear(*m))).unwrap_or(even));
+        }
+    }
+    js::sort_by(&mut out, |a, b| a - b);
+    Handovers(out)
+}
+/// 강체가 겹쳐 갈아타는 자리들. 작은 것부터.
+pub fn handovers(c: &Course) -> &[f64] {
+    &c.memo.peek(|| find_handovers(c)).0
+}
+/// 한 줄. 끝은 겹침의 가운데이거나 굴 어귀다.
+#[derive(Clone, Copy)]
+struct Bar {
+    ends: [f64; 2],
+    laps: [bool; 2],
+    /// 가운데에서 비키는 쪽. 이웃한 줄은 반대쪽이라 물결이 이어진다.
+    side: f64,
+}
+impl Bar {
+    /// `d`가 든 것. 겹침의 가운데에서 다음 것으로 넘어간다.
+    fn around(c: &Course, d: f64) -> Self {
+        let near = |list: &[f64]| {
+            let i = list.partition_point(|m| *m <= d);
+            [if i > 0 { list[i - 1] } else { f64::NEG_INFINITY }, list.get(i).copied().unwrap_or(f64::INFINITY)]
+        };
+        let (edge, lap) = (near(wire_joins(c)), near(handovers(c)));
+        Self {
+            ends: [js::max(js::max(edge[0], lap[0]), 0.), js::min(js::min(edge[1], lap[1]), c.length)],
+            laps: [lap[0] > edge[0], lap[1] < edge[1]],
+            side: if handovers(c).partition_point(|m| *m <= d) % 2 == 0 { 1. } else { -1. },
+        }
+    }
+    /// 그려지는 길이. 겹치는 쪽은 가운데를 넘어간다.
+    fn reach(&self) -> [f64; 2] {
+        [self.ends[0] - if self.laps[0] { LAP } else { 0. }, self.ends[1] + if self.laps[1] { LAP } else { 0. }]
+    }
+    /// 받침에서 궤도 중심으로부터 비킨 거리. 이음에서는 두 줄이 가운데의 양옆에 서고,
+    /// 한 줄의 한가운데에서 가장 멀다(이음에서 0, 고정점에서 200 mm). 그 사이의 모양은 추정이다.
+    fn off(&self, d: f64) -> f64 {
+        let [a, z] = self.ends;
+        let t = js::max(0., js::min(1., (d - a) / js::max(1., z - a)));
+        let lead = |on: bool, away: f64| if on { BESIDE * (1. - smoothstep(4., 60., away)) } else { 0. };
+        // 짧은 줄은 덜 비킨다.
+        let wide = self.side * 0.2 * js::min(1., (z - a) / 200.);
+        wide * js::sin(js::PI * t) + lead(self.laps[0], d - a) - lead(self.laps[1], z - d)
+    }
+    /// 받침과 받침 사이에서 곧은 줄이 `d`에서 비킨 거리. `grid`는 받침의 간격과 첫 자리.
+    fn at(&self, c: &Course, d: f64, axis: Axis, [pitch, first]: [f64; 2]) -> f64 {
+        let i = js::floor((d - first) / pitch + 1e-9);
+        let seat = |i: f64| js::max(self.reach()[0], js::min(self.reach()[1], first + pitch * i));
+        let (u, v) = (seat(i), seat(i + 1.));
+        let [p, q] = [u, v].map(|e| axis(e) + self.off(e));
+        let x = if v - u > 0.5 { crossing(c, d, [point(c, u, p), point(c, v, q)]) } else { f64::NAN };
+        // 옆 선로의 값이 없는 곳이나 선로가 건너뛰는 곳에서는 선로를 그대로 따른다.
+        let own = axis(d) + self.off(d);
+        if x.is_finite() && js::abs(x - own) < 0.3 { x } else { own }
+    }
+    /// 겹친 끝은 집전판이 걸리지 않게 조금 들린다. 들림의 크기는 추정.
+    fn lift(&self, d: f64) -> f64 {
+        let [a, z] = self.reach();
+        let end = |on: bool, away: f64| if on { 0.07 * js::max(0., 1. - away / 1.2) } else { 0. };
+        end(self.laps[0], d - a) + end(self.laps[1], z - d)
+    }
+}
+/// 이 묶음에 그려질 줄들과 그 범위.
+fn bars(c: &Course, a: f64, z: f64) -> Vec<(Bar, f64, f64)> {
+    let mut out = vec![];
+    let mut d = js::max(0., a - LAP);
+    while d < js::min(z + LAP, c.length) {
+        let bar = Bar::around(c, d);
+        let [from, to] = bar.reach();
+        let (from, to) = (js::max(a, from), js::min(z, to));
+        if to - from > 1e-3 {
+            out.push((bar, from, to));
+        }
+        d = js::max(bar.ends[1], d + 1e-6);
+    }
+    out
+}
+/// 받침들의 자리와 그 자리의 줄이 비킨 거리. 겹침에서는 두 줄의 받침이 둘씩 두 쌍으로 선다(#58341).
+fn seats(c: &Course, a: f64, z: f64, axis: Axis, grid: [f64; 2]) -> Vec<(f64, f64)> {
+    let [pitch, first] = grid;
+    let laps = handovers(c);
+    let mut out = vec![];
+    let mut i = js::ceil((a - first) / pitch);
+    while first + i * pitch < z {
+        let d = first + i * pitch;
+        i += 1.;
+        let k = laps.partition_point(|m| *m < d - 3.4);
+        if laps.get(k).is_none_or(|m| *m > d + 3.4) {
+            out.push((d, Bar::around(c, d).at(c, d, axis, grid)));
+        }
+    }
+    for &m in &laps[laps.partition_point(|m| *m < a - LAP)..] {
+        if m > z + LAP {
+            break;
+        }
+        let pair = [Bar::around(c, m - 1e-3), Bar::around(c, m + 1e-3)];
+        for (bar, off) in [(0, -2.1), (1, -1.5), (0, 1.5), (1, 2.1)] {
+            let d = m + off;
+            if d >= a && d < z {
+                out.push((d, pair[bar].at(c, d, axis, grid)));
+            }
+        }
+    }
+    out
+}
+/// 겹친 두 줄을 잇는 고리꼴 전선.
+fn loops(b: &Batch, a: f64, z: f64, axis: Axis, grid: [f64; 2]) {
+    let c = b.course.clone();
+    let h = c.line.train.wire;
+    let laps = handovers(&c);
+    for &m in &laps[laps.partition_point(|m| *m < a)..] {
+        if m >= z {
+            break;
+        }
+        let ends = [-1e-3, 1e-3].map(|e| Bar::around(&c, m + e).at(&c, m, axis, grid));
+        let roll = b.frame(m).roll * c.layout_sign(m);
+        let at = |t: f64| {
+            let (x, up) = (mix(ends[0], ends[1], t), h + 0.13 + 0.26 * js::sin(js::PI * t));
+            b.coord(m + 0.5 * (t - 0.5), x - up * js::sin(roll), up * js::cos(roll))
+        };
+        for i in 0..6 {
+            let t = f64::from(i) / 6.;
+            b.rod(Mat::BASE, at(t), at(t + 1. / 6.), 0.012, 0x7a4e36, 0.024);
+        }
+    }
+}
+/// 한 줄의 가운데를 천장에 비스듬히 매어 흐르지 않게 한다. 설비시설지침의 강체 흐름방지장치이고 꼴은 추정이다.
+fn held_still(b: &Batch, a: f64, z: f64, axis: Axis, grid: [f64; 2], top: &dyn Fn(f64, f64) -> f64) {
+    let c = b.course.clone();
+    let h = c.line.train.wire;
+    for (bar, _, _) in bars(&c, a, z) {
+        let [from, to] = bar.ends;
+        // 받침 사이의 가운데에 둔다.
+        let d = grid[1] + grid[0] * (js::floor(((from + to) / 2. - grid[1]) / grid[0]) + 0.5);
+        if to - from < 60. || d < a || d >= z {
+            continue;
+        }
+        let x = bar.at(&c, d, axis, grid);
+        let roll = b.frame(d).roll * c.layout_sign(d);
+        let y = (h + 0.16) * js::cos(roll);
+        let x = x - (h + 0.16) * js::sin(roll);
+        b.box_(Mat::BASE, d, x, y, 0.12, 0.07, 0.3, SHADOW);
+        for k in [-1., 1.] {
+            let roof = js::max(y + 0.1, top(d, x) - 0.03);
+            b.rod(Mat::BASE, b.coord(d + k * 0.12, x, y), b.coord(d + k * 1.5, x, roof), 0.014, ZINC, 0.028);
+            // 줄에 끼운 애자.
+            let at = |t: f64| b.coord(d + k * (0.12 + 1.38 * t), x, y + (roof - y) * t);
+            b.rod(Mat::BASE, at(0.35), at(0.62), 0.045, 0x443e36, 0.09);
+            b.box_(Mat::BASE, d + k * 1.5, x, roof, 0.16, 0.06, 0.2, ZINC);
+        }
+    }
+}
+
 type Axis<'a> = &'a dyn Fn(f64) -> f64;
 type Ceiling<'a> = &'a dyn Fn(f64, f64) -> f64;
 
 /// Both conductors follow the banked axis of their own running road.
-fn conductor(b: &Batch, a: f64, z: f64, axis: Axis, color: u32, points: &[ProfilePoint]) {
-    b.sweep_with(Mat::STEEL, a, z, points, color, 1., 2., Sweep { shift: Some(axis), banked: true, ..Default::default() });
+fn conductor(b: &Batch, a: f64, z: f64, axis: Axis, grid: [f64; 2], color: u32, points: &[ProfilePoint]) {
+    let c = b.course.clone();
+    for (bar, from, to) in bars(&c, a, z) {
+        let shift = |d: f64| bar.at(&c, d, axis, grid);
+        let height = |d: f64, _: f64, h: f64| h + bar.lift(d);
+        // 겹치는 짧은 끝에는 들린 모양이 나오게 촘촘히 놓는다.
+        let lay = |from: f64, to: f64, step: f64, height: Option<&dyn Fn(f64, f64, f64) -> f64>| {
+            b.sweep_with(Mat::STEEL, from, to, points, color, 1., step, Sweep { shift: Some(&shift), banked: true, height, ..Default::default() });
+        };
+        let [first, last] = [bar.ends[0] + if bar.laps[0] { LAP } else { 0. }, bar.ends[1] - if bar.laps[1] { LAP } else { 0. }];
+        lay(from, js::min(to, first), 0.6, Some(&height));
+        lay(js::max(from, first), js::min(to, last), 2., None);
+        lay(js::max(js::max(from, first), last), to, 0.6, Some(&height));
+    }
 }
 fn r_bar(b: &Batch, a: f64, z: f64, axis: Axis, roof: f64, ceiling: Option<Ceiling>) {
     let c = b.course.clone();
     let h = c.line.train.wire;
+    let grid = [10., 0.];
+    loops(b, a, z, axis, grid);
+    if let Some(ceiling) = ceiling {
+        held_still(b, a, z, axis, grid, ceiling);
+    }
     // Copper in the two jaws of the extruded lower flange. Sweep about the
     // same banked axis as the pantograph, separately for each running road.
-    conductor(b, a, z, axis, 0xbe8256, &[P(-0.011, h + 0.021), P(0., h), P(0.011, h + 0.021)]);
-    conductor(b, a, z, axis, ALUMINIUM, &[
+    conductor(b, a, z, axis, grid, 0xbe8256, &[P(-0.011, h + 0.021), P(0., h), P(0.011, h + 0.021)]);
+    conductor(b, a, z, axis, grid, ALUMINIUM, &[
         P(-0.009, h + 0.014), P3(-0.028, h + 0.034, 0.6), P(-0.048, h + 0.031), P(-0.048, h + 0.045),
         P3(-0.026, h + 0.045, 0.55), P3(-0.026, h + 0.127, 0.66), P(-0.051, h + 0.127), P(-0.051, h + 0.137),
         P(0.051, h + 0.137), P(0.051, h + 0.127), P3(0.026, h + 0.127, 0.66), P3(0.026, h + 0.045, 0.55),
@@ -116,17 +343,17 @@ fn r_bar(b: &Batch, a: f64, z: f64, axis: Axis, roof: f64, ceiling: Option<Ceili
     let mut d = 1. + 12. * js::ceil((a - 1.) / 12.);
     while d < z {
         let roll = b.frame(d).roll * c.layout_sign(d);
-        let (x, y) = (axis(d) - (h + 0.083) * js::sin(roll), (h + 0.083) * js::cos(roll));
+        let bar = Bar::around(&c, d);
+        let at = bar.at(&c, d, axis, grid);
+        let (x, y) = (at - (h + 0.083) * js::sin(roll), (h + 0.083) * js::cos(roll));
         b.box_r(Mat::BASE, d, x, y, 0.091, 0.076, 0.51, SHADOW, 0., 0., roll);
         for offset in [-0.16, 0.16] {
             b.box_r(Mat::BASE, d + offset, x, y, 0.116, 0.043, 0.037, ZINC, 0., 0., roll);
         }
         d += 12.;
     }
-    let mut d = 10. * js::ceil(a / 10.);
-    while d < z {
-        let track = axis(d);
-        let side = if track > 0. { 1. } else { -1. };
+    for (d, track) in seats(&c, a, z, axis, grid) {
+        let side = if axis(d) > 0. { 1. } else { -1. };
         let roll = b.frame(d).roll * c.layout_sign(d);
         let (x, y) = (track - (h + 0.142) * js::sin(roll), (h + 0.142) * js::cos(roll));
         let (post, arm) = (x + side * 1.34, y + 0.109);
@@ -147,7 +374,6 @@ fn r_bar(b: &Batch, a: f64, z: f64, axis: Axis, roof: f64, ceiling: Option<Ceili
         b.box_(Mat::BASE, d, x + side * 0.142, arm, 0.723, 0.072, 0.12, ZINC);
         b.box_(Mat::BASE, d, x, y + 0.043, 0.104, 0.1, 0.131, SHADOW);
         b.box_r(Mat::BASE, d, x, y, 0.168, 0.049, 0.202, ALUMINIUM, 0., 0., roll);
-        d += 10.;
     }
 }
 
@@ -155,36 +381,32 @@ fn r_bar(b: &Batch, a: f64, z: f64, axis: Axis, roof: f64, ceiling: Option<Ceili
 /// flange, which in turn is fastened to the tunnel through an insulator.
 /// SR figs. 7-11–12 and §7.2.3.2.2 give a 5 m support spacing for T-bars.
 /// https://www.srail.or.kr/editor/2022/09/27/file2.pdf#page=191
-/// Retain the schematic 7.5 m pitch for unverified external corridors.
+/// 교류 구간의 굴은 모두 R형으로 본다. 수인분당선과 신분당선 말고는 추정이다.
 pub fn tunnel_ocs(b: &Batch, a: f64, z: f64, axis: Axis, roof: f64, ceiling: Ceiling) {
     let c = b.course.clone();
-    let (h, code) = (c.line.train.wire, c.line.code.as_str());
-    let id = number(&c.nearest((a + z) / 2.).stop.code);
-    if code == "Kd" || code == "K4" && id >= 435. && id <= 442. {
+    let h = c.line.train.wire;
+    if !direct(&c, (a + z) / 2.) {
         r_bar(b, a, z, axis, roof, Some(ceiling));
         return;
     }
-    let metro =
-        k_line(code, "2356789a") || code.starts_with("K1") && id >= 124. && id <= 133. || code == "K4" && id < 435.;
-    let pitch = if metro { 5. } else { 7.5 };
-    conductor(b, a, z, axis, 0x99684e, &[P(-0.014, h + 0.023), P(0., h), P(0.014, h + 0.023)]);
-    conductor(b, a, z, axis, 0x939898, &[
+    let grid = [5., 0.23];
+    loops(b, a, z, axis, grid);
+    held_still(b, a, z, axis, grid, ceiling);
+    conductor(b, a, z, axis, grid, 0x99684e, &[P(-0.014, h + 0.023), P(0., h), P(0.014, h + 0.023)]);
+    conductor(b, a, z, axis, grid, 0x939898, &[
         P(-0.025, h + 0.017), P(-0.025, h + 0.041), P(-0.011, h + 0.041), P(-0.011, h + 0.105),
         P(-0.061, h + 0.105), P(-0.061, h + 0.128), P(0.061, h + 0.128), P(0.061, h + 0.105), P(0.011, h + 0.105),
         P(0.011, h + 0.041), P(0.025, h + 0.041), P(0.025, h + 0.017), P(-0.025, h + 0.017)
     ]);
-    let mut i = js::ceil((a - 0.23) / pitch);
-    while i * pitch + 0.23 < z {
-        let d = i * pitch + 0.23;
+    for (d, at) in seats(&c, a, z, axis, grid) {
         let roll = b.frame(d).roll * c.layout_sign(d);
-        let (x, y) = (axis(d) - (h + 0.141) * js::sin(roll), (h + 0.141) * js::cos(roll));
+        let (x, y) = (at - (h + 0.141) * js::sin(roll), (h + 0.141) * js::cos(roll));
         let top = ceiling(d, x);
         b.box_r(Mat::STEEL, d, x, y, 0.23, 0.055, 0.126, ZINC, 0., 0., roll);
         b.pole(Mat::BASE, d, x, y + 0.116, 0.07, 0.201, 0x968c6e);
         b.pole(Mat::BASE, d, x, y + 0.075, 0.131, 0.041, 0xc5bdaa);
         b.box_(Mat::STEEL, d, x, (top + y + 0.1) / 2., 0.061, top - y - 0.21, 0.079, SHADOW);
         b.box_(Mat::STEEL, d, x, top - 0.05, 1.24, 0.132, 0.13, 0x89908f);
-        i += 1.;
     }
 }
 
@@ -225,22 +447,20 @@ pub fn rigid_ocs(b: &Batch, a: f64, z: f64, axis: Axis, roof: f64) -> bool {
     let h = c.line.train.wire;
     let airport = c.line.code == "Ke";
     let outside = !airport && !c.tunnel(mid);
+    // A fixed grid around the station keeps clips unique across streamed cells.
+    let grid = [10., station.d];
+    loops(b, a, z, axis, grid);
     // Contact shoe at the pantograph height, clamped in the split foot of the bar.
-    conductor(b, a, z, axis, 0x966344, &[P(-0.013, h + 0.023), P(0., h), P(0.013, h + 0.023)]);
-    conductor(b, a, z, axis, ALUMINIUM, &[
+    conductor(b, a, z, axis, grid, 0x966344, &[P(-0.013, h + 0.023), P(0., h), P(0.013, h + 0.023)]);
+    conductor(b, a, z, axis, grid, ALUMINIUM, &[
         P(-0.036, h + 0.018), P(-0.048, h + 0.109), P(-0.059, h + 0.109), P(-0.059, h + 0.139),
         P(0.059, h + 0.139), P(0.059, h + 0.109), P(0.048, h + 0.109), P(0.036, h + 0.018), P(-0.036, h + 0.018)
     ]);
 
-    // A fixed grid around the station keeps clips unique across streamed cells.
-    let pitch = 10.;
-    let mut i = js::ceil((a - station.d) / pitch);
-    while station.d + i * pitch < z {
-        let d = station.d + i * pitch;
-        i += 1.;
+    for (d, at) in seats(&c, a, z, axis, grid) {
         let x = axis(d);
         let roll = b.frame(d).roll * c.layout_sign(d);
-        let (q, y) = (x - h * js::sin(roll), h * js::cos(roll));
+        let (q, y) = (at - h * js::sin(roll), h * js::cos(roll));
         b.box_r(Mat::BASE, d, q - 0.141 * js::sin(roll), y + 0.141 * js::cos(roll), 0.188, 0.069, 0.21, SHADOW, 0., 0., roll);
         if outside {
             if js::abs(d - station.d) <= station.half {
@@ -267,4 +487,64 @@ pub fn rigid_ocs(b: &Batch, a: f64, z: f64, axis: Axis, roof: f64) -> bool {
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, departure, seoul_network};
+
+    /// 굴 안의 줄이 한도보다 길지 않고, 습판 안에 있고, 갈아타는 자리에서 두 줄이 함께 닿는지.
+    #[test]
+    fn the_rigid_bars_hand_over() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let (mut wrong, mut count) = (vec![], 0);
+        for line in seoul_network(&data).iter().filter(|l| js::truthy(l.train.wire)) {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start = if dir > 0. || line.code == "K2" { 0 } else { line.stops.len() - 1 };
+                let (plan, tracks) = departure(&data, &line.code, start, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                let list = handovers(&c);
+                assert!(list.is_sorted(), "{} {list:?}", c.line.code);
+                count += list.len();
+                let mut worst = 0.;
+                let mut d = 1.;
+                while d < c.length {
+                    if c.tunnel(d) || rigid_section(&c, d) {
+                        let bar = Bar::around(&c, d);
+                        let grid = if direct(&c, d) { [5., 0.23] } else { [10., 0.] };
+                        worst = js::max(worst, js::abs(bar.at(&c, d, &|_| 0., grid)));
+                        let most = if direct(&c, d) { 250. } else { 600. };
+                        // 목록에 없는 어귀에서는 줄이 굴의 끝까지만 그려진다.
+                        let mut end = d;
+                        while end < bar.ends[1] && (c.tunnel(end) || rigid_section(&c, end)) {
+                            end += 2.5;
+                        }
+                        if end - d > most {
+                            let st = c.nearest(d);
+                            wrong.push(format!("{} {:+} {} {:+.0}: {:.0} m", c.line.code, c.dir, st.stop.name, d - st.d, end - d));
+                            d = end;
+                        }
+                    }
+                    d += 2.5;
+                }
+                println!("{} {:+}: 갈아타는 곳 {}, 가장 큰 편위 {worst:.2}", c.line.code, c.dir, list.len());
+                if worst > 0.35 {
+                    wrong.push(format!("{} {:+}: 편위 {worst:.2}", c.line.code, c.dir));
+                }
+                for &m in list {
+                    let st = c.nearest(m);
+                    println!("{} {:+} {} {:+.0}: 강체의 겹침", c.line.code, c.dir, st.stop.name, m - st.d);
+                    let [p, q] = [-1e-3, 1e-3].map(|e| Bar::around(&c, m + e));
+                    let apart = js::abs(p.off(m) - q.off(m));
+                    if !p.laps[1] || !q.laps[0] || js::abs(apart - 2. * BESIDE) > 0.02 || p.lift(m) + q.lift(m) > 0. {
+                        wrong.push(format!("{} {:+} {m:.0}: 두 줄의 사이 {apart:.2}", c.line.code, c.dir));
+                    }
+                }
+            }
+        }
+        assert!(count > 500, "{count}");
+        assert!(wrong.is_empty(), "{}\n{}", wrong.len(), wrong.join("\n"));
+    }
 }

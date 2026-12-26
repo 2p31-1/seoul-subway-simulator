@@ -551,8 +551,11 @@ pub fn cheongdam_bridge(b: Batch, start: f64, end: f64) -> Model {
         if !JOINTS.contains(&m) {
             let base = river - b.frame(d).y;
             b.box_(Mat::CEMENT, d, MIDDLE, -2.56, 11.5, 1.32, 4.1, 0xaaa497);
-            for s in [-1., 1.] {
-                b.pole(Mat::COLUMN, d, MIDDLE + s * 3., (base - 3.) / 2., 1.14, -base - 3., 0xa5a196);
+            // North of the river two square legs can stand in place of the round columns.
+            if !NORTH.contains(&m) || !super::props::placing::arch(&b, d, MIDDLE, base) {
+                for s in [-1., 1.] {
+                    b.pole(Mat::COLUMN, d, MIDDLE + s * 3., (base - 3.) / 2., 1.14, -base - 3., 0xa5a196);
+                }
             }
         }
         if m > covered {

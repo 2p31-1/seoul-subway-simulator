@@ -174,6 +174,54 @@ fn a_booked_train_goes_on_as_the_same_train_and_on_time() {
     assert!(read(&gone.to_string()).pick(Some(runs)).is_err());
 }
 
+/// 2호선을 한 바퀴 넘게 돈 열차는 그때의 운행과 시각으로 이어지고, 다른 역으로도 옮겨 간다.
+#[test]
+fn a_train_on_its_second_lap_goes_on() {
+    for dir in [1., -1.] {
+        let mut choice = pick("K2", "강남", dir);
+        let runs = RAILWAY.runs("K2", 0.).unwrap();
+        let all = departures(&runs, "K2", choice.index, dir, 0.);
+        choice.booking = all.into_iter().find(|b| b.run.calls[b.at].dep > 36000. && b.follower().is_some_and(|f| f.next.is_some()));
+        let first = choice.booking.as_ref().unwrap().run.number.clone();
+        let mut sim = begin(&choice, Mode::Ride).sim;
+        let lap = |s: &mut Simulation| {
+            for _ in 0..9000 {
+                let position = s.position;
+                s.step(1.);
+                s.events.clear();
+                if s.position < position - 1000. {
+                    return;
+                }
+            }
+            panic!("{dir}: 성수에 닿지 못함");
+        };
+        lap(&mut sim);
+        for _ in 0..400 {
+            sim.step(1.);
+        }
+        let text = write(&sim, &choice);
+        let found = read(&text).pick(Some(runs.clone())).unwrap();
+        let now = &found.booking.as_ref().unwrap().run.number;
+        assert_ne!(*now, first, "{dir}");
+        let mut next = resume(&text, Mode::Ride, &found).unwrap();
+        assert_eq!((next.service_time(), next.elapsed, next.current), (sim.service_time(), sim.elapsed, sim.current), "{dir}");
+        assert_eq!(write(&next, &found), text, "{dir}");
+        // 곧바로 다음 바퀴까지 함께 달린다.
+        for s in [&mut sim, &mut next] {
+            lap(s);
+        }
+        assert_eq!((next.elapsed, next.position, next.current), (sim.elapsed, sim.position, sim.current), "{dir}");
+        let stations = RAILWAY.stations(&choice, &sim);
+        for name in ["시청", "성수", "잠실"] {
+            let to = stations.iter().find(|s| s.name == name).unwrap_or_else(|| panic!("{dir} {name}"));
+            let look = Look { ..LOOK };
+            let (_, moved) = RAILWAY.go_to(&choice, &sim, to.index, look, Preferences { radio: false, ..Preferences::default() }, NOW).unwrap();
+            assert_eq!(moved.sim.current_platform().stop.name, name, "{dir}");
+            assert!(moved.sim.goes_round(), "{dir} {name}");
+        }
+    }
+}
+
 #[test]
 fn what_cannot_be_read_is_dropped() {
     let choice = pick("K1", "시청", 1.);
@@ -248,4 +296,20 @@ fn the_time_of_day_goes_on_unless_another_one_is_chosen() {
     game.sim.resume(&read(&text), "06:30real", &morning, NOW).unwrap();
     let now = game.sim.environment_start / 1000. + game.sim.elapsed + 9. * 3600.;
     assert_eq!((now.rem_euclid(86400.) / 60.).floor(), 6. * 60. + 30.);
+}
+
+#[test]
+fn a_trip_in_the_rain_goes_on_with_washed_rails() {
+    let choice = pick("K2", "한양대", 1.);
+    let rain = Preferences { weather: seoul_port::seoul::environment::Weather::Rain, fall: 50., radio: false, ..Preferences::default() };
+    let begin = || RAILWAY.depart(&choice, Mode::Ride, rain.clone(), 1.7e12, None).ok().unwrap();
+    let mut game = begin();
+    game.sim.step(60.);
+    // The flat spots are heard until the end of the trip.
+    game.sim.flats = 12.5;
+    let text = write(&game.sim, &choice);
+    let mut next = begin();
+    next.resume_from(&read(&text), "real", NOW).unwrap();
+    assert_eq!(next.sim.flats, 12.5);
+    assert!(next.sim.adhesion.unwrap().fallen > 1.);
 }

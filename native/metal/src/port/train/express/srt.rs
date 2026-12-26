@@ -1,7 +1,7 @@
 //! SRT로 다니던 KTX-산천 120000호대와 130000호대. 뼈대는 sancheon.rs와 같고 도장, 앞의 통풍 살, 객실이 다르다.
 //!
 //! 2026년 9월에 코레일과 SR이 합쳐진 뒤로 이름은 KTX-산천이고, 상아색과 자주색 도장은 그대로다.
-//! 객실은 에스알이 주문한 130000호대(덮개가 달린 선반, 자주색 천, 누런 등)다. 차호는 303을 쓴다.
+//! 130000호대 303편성. 일반실은 열린 선반에 자주색 천, 특실은 덮개 선반에 베이지색 천이다.
 use super::rig::{Curve, Rig, Signal, Spec, guess, source};
 use super::sancheon::{BRAKING, CAB, CARS, KORAIL, Look, ROOMS, TRACTION, WIKI, assemble, distant};
 use super::{Detail, Model, Surfaces, mat};
@@ -11,7 +11,14 @@ const LOOK: Look = Look {
     srt: true,
     print: mat("srt print"),
     number: "303",
-    seats: "14D → 1A",
+    // 산천 B형의 1호차 13A/C/D와 14A/D, 3호차 2+1. 4·5호차는 130000호대 56·48석.
+    // https://www.korail.com/ticket/train/trainGuide/seatingPlan
+    // https://designdb.com/usr/upload/board/zboardphotogallery176/20250909051553951_4235.0.pdf#page=8
+    // https://etk.srail.kr/images/app_guide.pdf  4·5호차 잔여 좌석 예시
+    capacity: [53, 56, 33, 56, 48, 48, 56, 60],
+    // https://www.srail.or.kr/cms/archive.do?pageId=KR0402020000 일반실
+    // https://www.srail.or.kr/cms/archive.do?pageId=KR0402010000 특실
+    pitch: [0.96, 1.06],
     cloth: [rgb(0xaea596), rgb(0x80194a)],
     weave: [1., 9.],
     trim: [rgb(0x4b3138), rgb(0x763c55)],
@@ -28,7 +35,7 @@ const SPEC: Spec = Spec {
     axle_base: source(3.0, WIKI),
     wheel: guess(0.92, "같은 계열 차량의 값과 사진의 비율"),
     weight: source(406., KORAIL),
-    seats: source(410, KORAIL),
+    seats: source(410, "https://etk.srail.kr/cms/archive.do?pageId=KR0401000000"),
     top_speed: source(305., KORAIL),
     power: source(8_800., KORAIL),
     traction: guess(PULL, "기동 견인력 210 kN과 출력 8,800 kW에서 계산. 곡선의 모양은 추정"),
@@ -52,7 +59,17 @@ pub(super) fn make(kit: &Surfaces) -> Detail {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn srt_has_eight_coaches_and_two_wheelchair_bays() {
+        super::super::sancheon::tests::verify_seating(&super::LOOK, super::SPEC.seats.value, [14, 14, 11, 14, 12, 12, 14, 15]);
+    }
+
+    #[test]
     fn srt_fits() {
         super::super::sancheon::tests::fits(&super::LOOK);
+    }
+
+    #[test]
+    fn distant_srt_keeps_the_same_places() {
+        super::super::sancheon::tests::verify_distant_train(&super::LOOK);
     }
 }

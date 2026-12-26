@@ -232,20 +232,23 @@ fn direction(j: &Journey, t: &Trip) -> Option<String> {
     Some(format!("후진 중 · 제한 {REVERSE} km/h"))
 }
 
+/// Seconds of the day on the clock of the trip.
+pub fn now(j: &Journey, t: &Trip) -> f64 {
+    let origin = if j.service.is_none() { t.environment_start } else { t.clock };
+    origin / 1000. + 32400. + t.elapsed
+}
 pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
     let (d, v) = (t.remaining(j), t.velocity());
     let ride = t.mode == Mode::Ride;
-    let origin = if j.service.is_none() { t.environment_start } else { t.clock };
-    let now = origin / 1000. + 32400. + t.elapsed;
+    let now = now(j, t);
     let guide = (!ride).then(|| guide::read(j, t, now));
     let signal = t.terminal.as_ref().filter(|_| !ride);
     let stopped = t.stopped();
     let current = &j.stations[t.current];
-    let terminus = &j.stations[j.last()];
     let destination = if guide.is_some() && stopped {
         format!("{} 정차 중", current.name)
     } else {
-        format!("{}행", terminus.name)
+        j.bound()
     };
     let reversing = t.reverser == -1 && t.phase == Phase::Driving;
     let risk = guide.as_ref().map_or(0., |g| g.risk);
@@ -293,7 +296,7 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
     let pass = pass.filter(|p| times.is_none() || !passed(p));
     let limit_ahead = guide.as_ref().and_then(|g| g.next.as_ref()).map(|n| {
         let notice = if signal.is_some_and(|s| s.braking) {
-            "방호제동"
+            "신호 제동"
         } else if n.decelerate {
             "감속 예고"
         } else {

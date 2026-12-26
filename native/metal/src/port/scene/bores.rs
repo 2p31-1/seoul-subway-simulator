@@ -10,7 +10,7 @@ use super::turnout::Axis;
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -117,9 +117,30 @@ pub fn bore_ends(c: &Course) -> impl Iterator<Item = f64> {
     surveyed_bores(c).iter().flat_map(|p| [p.a, p.z])
 }
 /// Block track cast into a level slab, as on both lines' cab footage.
-pub fn slab_track(c: &Course) -> bool {
-    c.line.code == "Kg" || c.line.code.starts_with("Ko")
+///
+/// 경강선의 굴(y1SC3C0GhiI 600, 660, 990, 1560초)과 8호선 별내~암사(NNj2ehp9ba8 54, 102, 168, 210, 300초)도 같다.
+/// 장자호수공원(273초)만 침목이 보인다. 그 범위는 추정이다.
+pub fn slab_track(c: &Course, d: f64) -> bool {
+    let at = |name: &str| c.stations.iter().find(|s| &*s.stop.name == name);
+    match &*c.line.code {
+        "Kh" => !WEB_LOOK,
+        "K8" if !WEB_LOOK => at("암사").zip(at("별내")).is_some_and(|(p, q)| {
+            let sleepers = at("장자호수공원").is_some_and(|s| js::abs(d - s.d) < s.half + 100.);
+            (d - p.d) * (q.d - p.d) > 0. && js::abs(d - p.d) > p.half && !sleepers
+        }),
+        "Kd" if !WEB_LOOK => SUIN.iter().any(|(p, q)| {
+            at(p).zip(at(q)).is_some_and(|(p, q)| {
+                let (p, q) = if p.d < q.d { (p, q) } else { (q, p) };
+                d > p.d - p.half && d < q.d + q.half
+            })
+        }),
+        code => code == "Kg" || code.starts_with("Ko"),
+    }
 }
+/// The tunnels of the Suin Line that opened in 2020 have fastenings on concrete and no sleepers:
+/// Suwon (photo 5814), Gosaek (24113 and 24114), and 9Ea7jFvnkZQ 9 to 15 and 87 to 105 s. That film
+/// is cut together, so that all of the tunnels between these stations are alike is an estimate.
+const SUIN: [(&str, &str); 2] = [("수원", "어천"), ("야목", "한대앞")];
 /// Sinsa to Gangnam opened in 2022: paler walls, and lamps at half the spacing
 /// (cab frames 58319 to 58345 against 58493 to 58505).
 pub fn northern_kg(c: &Course, d: f64) -> bool {
@@ -262,6 +283,32 @@ mod tests {
             for s in c.stations.iter().filter(|s| ("752"..="756").contains(&&*s.stop.code)) {
                 assert!([-1., 0., 1.].iter().all(|k| !is_tube(&c, s.d + k * (s.half + 10.))), "{}", s.stop.code);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod slab_tests {
+    use super::*;
+    use crate::seoul::network::{Database, departure};
+
+    /// The concrete floor begins at Suwon for the trains of both directions.
+    #[test]
+    fn the_new_suin_tunnels_have_a_concrete_floor() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { db.route("Kd").stops.len() - 1 };
+            let (plan, tracks) = departure(&db, "Kd", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let at = |name: &str| c.stations.iter().find(|s| &*s.stop.name == name).unwrap().d;
+            for (name, slab) in [("매교", false), ("수원", true), ("고색", true), ("오목천", true)] {
+                assert_eq!(slab_track(&c, at(name)), slab, "{dir} {name}");
+            }
+            assert!(slab_track(&c, (at("수원") + at("고색")) / 2.0_f64), "{dir}");
+            assert!(!slab_track(&c, (at("매교") + at("수원")) / 2.0_f64), "{dir}");
         }
     }
 }

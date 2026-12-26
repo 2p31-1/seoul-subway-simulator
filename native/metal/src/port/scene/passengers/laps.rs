@@ -4,7 +4,7 @@
 use super::act::{FLESH, SEAT};
 use super::hand::{self, Fingers};
 use super::rig::{Build, FOOT, Foot, HAND, Hold, REST, SHIN, Skeleton, Stance, THIGH, Turn, V3, add, arm, dot, leg, scale, sub, unit};
-use super::wardrobe::{BACKPACKS, BARE, BOTTOMS, Piece, TOPS, hands};
+use super::wardrobe::{BACKPACKS, BARE, BOTTOMS, PADDED, Piece, TOPS, hands};
 use crate::geom::{ExtraData, Geometry};
 use rayon::prelude::*;
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -23,25 +23,40 @@ pub struct Lying {
 }
 impl Lying {
     /// `bag` without the padding of a coat, on the lap of somebody whose hips
-    /// are at `hips`. `flat` is out of the way of a phone.
-    pub fn new(bag: usize, hips: V3, height: f64, flat: bool) -> Self {
+    /// are at `hips` in `clothes`. `flat` is out of the way of a phone.
+    pub fn new(bag: usize, hips: V3, height: f64, flat: bool, clothes: &[Piece]) -> Self {
         let pack = bag < BACKPACKS;
         if flat && pack {
             // Flat on the thighs a soft bag settles a little.
             let turn = Turn(Turn::x(FRAC_PI_2).0.map(|r| std::array::from_fn(|k| r[k] * [1.04, 0.92, 0.80][k])));
             return Self { piece: BARE + bag, from: [0., 0.985, -0.128], to: [0., hips[1] + 0.090 * height, 0.085 * height], turn };
         }
-        let to = [0., hips[1] + 0.085 * height, 0.215 * height];
+        let to = [0., hips[1] + under(bag, clothes) * height, 0.215 * height];
         if pack {
             Self { piece: BARE + bag, from: [0., 0.985, -0.21], to, turn: Turn::x(-0.22).after(&Turn::y(PI)) }
         } else {
-            Self { piece: BARE + BACKPACKS, from: [-0.105, 0.865, 0.17], to, turn: Turn::x(-0.15) }
+            // The shopper is as wide as the lap, the small bag is not made in the middle.
+            Self { piece: BARE + bag, from: [if bag == BACKPACKS { -0.105 } else { 0. }, 0.865, 0.17], to, turn: Turn::x(0.10) }
         }
     }
     pub fn origin(&self) -> V3 {
         sub(self.to, self.turn.apply(self.from))
     }
 }
+
+/// How high over the hips a bag stands on the lap. A backpack leans on the
+/// belly; a small bag lies on whatever covers the thighs.
+fn under(bag: usize, clothes: &[Piece]) -> f64 {
+    if bag < BACKPACKS || clothes.is_empty() {
+        return 0.085;
+    }
+    let high = covered(clothes);
+    let part = |f: f64| (f / REACH * (ALONG - 1) as f64) as usize;
+    let under = &high[part(0.42)..=part(0.64)];
+    under.iter().sum::<f64>() / under.len() as f64 - SINKS
+}
+/// The thighs fall away towards the knees, and a small bag settles between them.
+const SINKS: f64 = 0.040;
 
 /// A surface to put hands on.
 struct Ground(Vec<[V3; 3]>);
@@ -112,6 +127,7 @@ fn thigh(piece: Piece) -> &'static [f64; ALONG] {
             hands: [back; 2],
             fingers: Fingers::Loose,
             shrug: 0.,
+            load: None,
         };
         let k = Skeleton::new(&b, &s);
         let g = piece.whole();
@@ -143,14 +159,19 @@ fn upright(along: V3) -> V3 {
     unit(sub([0., 1., 0.], scale(along, along[1] / dot(along, along))))
 }
 
-/// The hand of a side on its own thigh, from the hip at `from` to the knee at
-/// `to`. `far` is where on it the wrist is, `inward` how much it is turned.
-pub fn on_thigh(pieces: &[Piece], height: f64, side: usize, [from, to]: [V3; 2], far: f64, inward: f64) -> (V3, Turn) {
+/// Heights of the higher of a top and a bottom over a thigh.
+fn covered(pieces: &[Piece]) -> [f64; ALONG] {
     let of = |want: fn(&Piece) -> Option<usize>| pieces.iter().find_map(want).unwrap_or(0);
     let top = of(|p| if let Piece::Top(i) = p { Some(*i) } else { None });
     let bottom = of(|p| if let Piece::Bottom(i) = p { Some(*i) } else { None });
     let worn = [thigh(Piece::Top(top)), thigh(Piece::Bottom(bottom))];
-    let heights: [f64; ALONG] = std::array::from_fn(|i| worn[0][i].max(worn[1][i]));
+    std::array::from_fn(|i| worn[0][i].max(worn[1][i]))
+}
+
+/// The hand of a side on its own thigh, from the hip at `from` to the knee at
+/// `to`. `far` is where on it the wrist is, `inward` how much it is turned.
+pub fn on_thigh(pieces: &[Piece], height: f64, side: usize, [from, to]: [V3; 2], far: f64, inward: f64) -> (V3, Turn) {
+    let heights = covered(pieces);
     let along = sub(to, from);
     let long = dot(along, along).sqrt();
     let height_at = |f: f64| {
@@ -169,37 +190,38 @@ pub fn on_thigh(pieces: &[Piece], height: f64, side: usize, [from, to]: [V3; 2],
     (add(add(from, scale(along, far)), scale(up, wrist)), hand::laid(side, points, normal))
 }
 
-/// The hand of a side on the bag on the lap: flat on the front of a backpack
-/// from both sides, one over the other on top of a small bag.
-pub fn on_bag(bag: usize, side: usize, height: f64) -> (V3, Turn) {
-    static MADE: [[OnceLock<(V3, Turn)>; 2]; BACKPACKS + 1] = [const { [const { OnceLock::new() }; 2] }; BACKPACKS + 1];
+/// The hand of a side on the bag on the lap: round the foot of a backpack
+/// from both sides, side by side on top of a small bag.
+pub fn on_bag(bag: usize, side: usize, height: f64, clothes: &[Piece]) -> (V3, Turn) {
+    static MADE: [[OnceLock<(V3, Turn)>; 2]; PADDED] = [const { [const { OnceLock::new() }; 2] }; PADDED];
     let pack = bag < BACKPACKS;
-    let (at, turn) = *MADE[bag.min(BACKPACKS)][side].get_or_init(|| {
-        let lying = Lying::new(bag, [0.; 3], 1., false);
+    let (at, turn) = *MADE[bag][side].get_or_init(|| {
+        let lying = Lying::new(bag, [0.; 3], 1., false, &[]);
         let g = Piece::Bag(lying.piece).whole();
         let o = lying.origin();
         let points: Vec<V3> = g.vertices.iter().map(|v| add(o, lying.turn.apply(v.position.map(f64::from)))).collect();
         let ground = Ground::of(&g, &points);
         let s = if side == 0 { 1. } else { -1. };
+        // Along the forearms, as far as the wrists can.
         let (start, to, up) = if pack {
-            (add(lying.to, [s * 0.158, 0.150, 0.]), unit([-s, -0.30, 0.]), [0., 0., 1.])
+            (add(lying.to, [s * 0.10, 0.06, -0.02]), unit([-s * 0.1, -0.1, 1.]), unit([s, 0., 0.2]))
         } else {
-            (add(lying.to, [s * 0.088, 0., 0.004 + 0.012 * s]), unit([-s, 0., 0.22]), [0., 1., 0.])
+            (add(lying.to, [s * 0.10, 0., -0.09 + 0.012 * s]), unit([-s * 0.65, 0., 1.]), [0., 1., 0.])
         };
+        // From above the bag, or one finds the inside of its far wall.
+        let most = if pack { 0.16 } else { 0.32 };
         let mut last = 0.;
         let heights = std::array::from_fn(|i| {
             let on = add(start, scale(to, i as f64 / (STEPS - 1) as f64 * LONG));
-            last = ground.height(on, up, 0.16).unwrap_or(last);
+            last = ground.height(on, up, most).unwrap_or(last);
             last
         });
         let (wrist, slope) = lay(heights, 1.);
-        // The left hand lies on the right one.
-        let over = if pack { 0. } else { 0.012 + 0.012 * s };
         let turn = hand::laid(side, add(to, scale(up, slope)), sub(up, scale(to, slope)));
-        (sub(add(start, scale(up, wrist + over)), lying.to), turn)
+        (sub(add(start, scale(up, wrist)), lying.to), turn)
     });
     // From the point of the bag that `Lying` puts over the hips.
-    (add([0., 0.085 * height, 0.215 * height], at), turn)
+    (add([0., under(bag, clothes) * height, 0.215 * height], at), turn)
 }
 /// Measures everything ahead of time, for a worker thread.
 pub fn prepare() {
@@ -207,7 +229,7 @@ pub fn prepare() {
     clothes.into_par_iter().for_each(|p| {
         thigh(p);
     });
-    (0..2 * (BACKPACKS + 1)).into_par_iter().for_each(|i| {
-        on_bag(i / 2, i % 2, 1.);
+    (0..2 * PADDED).into_par_iter().for_each(|i| {
+        on_bag(i / 2, i % 2, 1., &[]);
     });
 }

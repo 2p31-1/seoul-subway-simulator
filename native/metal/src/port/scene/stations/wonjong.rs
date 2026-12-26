@@ -1,13 +1,15 @@
 //! src/scene/stations/wonjong.ts
 //!
 //! Commons, 20230701 and 20260703 원종역 승강장. Each island serves one
-//! direction from both faces. A lower ceiling with a winding edge runs along
+//! direction from both faces, and its trains stop at the face towards the
+//! middle: the strips over the screen doors point left (402, 2882, 4914). A lower ceiling with a winding edge runs along
 //! the middle and hides the lamps that wash the raised strips over the doors.
 //! No posts stand on the platform. Dimensions and the plan of the stairs are
 //! estimates.
 use super::fit_out::{piers, plate};
 use super::incheon2::{seat, stone};
-use super::incheon2_underground::{Access, Along, access, hall_sill, hang, hood, lid, span};
+use super::incheon2_underground::{Access, Along, access, hall_sill, hang, hang_deep, hood, lid, span};
+use super::seohae_guide::ahead;
 use crate::course::Platform;
 use crate::geom::Color;
 use crate::js;
@@ -45,7 +47,7 @@ pub fn wonjong_interior(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let dim = tint(grey, 0.6);
 
     // The box around all four tracks, with a row of piers in the middle.
-    let left = -2.48;
+    let left = aprons[0].left - st.edge - 2.48;
     let right = aprons[0].left + aprons[1].right - left;
     let axis = (left + right) / 2.;
     let shafts: Vec<_> =
@@ -63,11 +65,6 @@ pub fn wonjong_interior(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let width = p.right - p.left;
         // Half width of the lowered ceiling. The two edges wind independently.
         let lip = |t: f64, s: f64| 1.95 + 0.42 * js::sin(t * 0.21 + s * 1.1) + 0.16 * js::sin(t * 0.47 - s);
-        if index != 0 {
-            for d in [a, z] {
-                b.box_(Mat::CEMENT, d, mid, (y + f) / 2., width, y - f, 0.22, 0xa4a8a7);
-            }
-        }
         for s in [-1., 1.] {
             let x = |u: f64| mid + s * (width / 2. - u);
             let deep = width / 2.;
@@ -117,13 +114,22 @@ pub fn wonjong_interior(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     b.box_(Mat::RUBBER, at(t) + o, k, (low + c) / 2., 0.032, low - c, 0.032, 0x24262a);
                 }
                 b.box_(Mat::RUBBER, at(t), k, c, 0.12, h * 0.68 + 0.07, w + 0.07, NAVY);
-                b.face(labels.name_inside(index != 0, (s > 0.) != (index != 0)), at(t), k + s * 0.064, c, w, h * 0.68, s * HALF, WHITE, 0.);
+                b.face(labels.name_inside(index != 0, (s < 0.) != (index != 0)), at(t), k + s * 0.064, c, w, h * 0.68, s * HALF, WHITE, 0.);
             }
             let platform = labels.far_platform.filter(|_| index != 0).unwrap_or(labels.platform);
+            // The arrow points to the doors on either face.
+            let stops = ahead(&b.course.stations, st, index == 0);
+            let boards = [-1., 1.].map(|v| super::ki_survey::wonjong_board(b, st, &stops, v * s * b.course.layout_sign(st.d) < 0.));
             for t in [-41., -10.5, 10.5, 41.] {
                 let inward = if t < 0. { 1. } else { -1. };
                 for (key, o, w, h, dark) in [(platform, 0., 2.2, 0.42, NAVY), (labels.led, 2.6, 1.9, 0.54, 0x15171a)] {
                     let q = x(2.05);
+                    if o == 0. {
+                        if let [Some(p), Some(n)] = boards {
+                            hang_deep(b, at(t), &|e| q + e, roof, [0., 2.2, f + 2.78, 0.6], [p, n], dark, 0.15);
+                            continue;
+                        }
+                    }
                     hang(b, at(t) + o * inward * dir, &|e| q + e, roof, [0., w, f + 2.72, h], key, dark);
                 }
             }
@@ -154,7 +160,7 @@ pub fn wonjong_interior(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let middle = |u: f64| mid + (u - skip - HALF_WIDTH);
         for k in [-1., 1.] {
             let cut = if k * dir > 0. && station_hall(&b.course, st).is_some() { hall_sill(f) } else { upper };
-            access(b, &middle, skip + 2. * HALF_WIDTH, f, low, upper, &line.bank(k, BANK), white, dir * k, &Access::new(cut));
+            access(b, &middle, skip + 2. * HALF_WIDTH, f, low, upper, &line.bank(k, BANK), white, &Access::new(cut));
         }
         for k in [-1., 1.] {
             for j in [-1., 1.] {
@@ -182,6 +188,7 @@ pub fn wonjong_interior(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 b.face(labels.map, at(t * 6.), mid + s * 0.029, f + 1.5, 2.06, 0.52, s * HALF, WHITE, 0.);
             }
         }
+        super::ki_survey::wonjong_machine(b, at(9.75), mid, f);
         for t in [-11.6, 11.6] {
             for s in [-1., 1.] {
                 let q = mid + s * 1.3;

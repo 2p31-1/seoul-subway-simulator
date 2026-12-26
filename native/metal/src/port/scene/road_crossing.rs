@@ -303,7 +303,8 @@ impl RoadCrossings {
                         part(at.0, at.1, at.2, [-sign * angle, yaw, 0.], [0.014, r, w], tint)
                     });
                 };
-                if !green || tick < WALK_END - 6. || tick % 1. < 0.53 {
+                // 들어서는 시간 7초만 켜져 있고 나머지는 깜빡인다.
+                if !green || tick < WALK_START + 7. || tick % 1. < 0.53 {
                     let y = if green { 2.2 } else { 2.6 };
                     let by = |a: f64, b: f64| if green { a } else { b };
                     led(by(0.02, 0.), y + 0.115, 0.053, 0.052, 0.);
@@ -313,7 +314,9 @@ impl RoadCrossings {
                         led(z * by(0.047, 0.024), y - 0.083, 0.032, 0.135, -z * by(0.6, 0.16));
                     }
                 }
-                if countdown(c) && dist < 110. * 110. {
+                // 빨간불이 6초 이하로 남으면 미리 건너지 않게 숫자를 끈다.
+                // https://mediahub.seoul.go.kr/archives/2013423
+                if countdown(c) && dist < 110. * 110. && (green || seconds_left(time) > 6.) {
                     let n = seconds_left(time) as usize;
                     for j in [0, 1] {
                         if j == 0 && n < 10 {

@@ -3,6 +3,7 @@
 //! people of the station is synthesised; the levels are estimates, see
 //! docs/seoul-audio.md.
 use super::bank::{Bank, Mix, Sample};
+use super::gate::Gates;
 use super::passer::Neighbour;
 use super::screen::Screen;
 use super::space::{Room, Space};
@@ -78,6 +79,7 @@ pub(super) struct Surroundings {
     passers: [Neighbour; 3],
     /// Before the player's own train.
     screen: Screen,
+    gates: Gates,
 }
 
 impl Surroundings {
@@ -109,10 +111,12 @@ impl Surroundings {
             time: 0.,
             passers: [7919, 15_013, 40_127].map(|seed| Neighbour::new(rate, code, key, contact, seed)),
             screen: Screen::new(rate),
+            gates: Gates::new(rate),
         }
     }
 
     pub fn set(&mut self, goal: Around) {
+        self.gates.set(goal.gate, self.goal.gate);
         self.goal = goal;
     }
 
@@ -126,8 +130,9 @@ impl Surroundings {
         self.now[8]
     }
 
-    /// `cab`: how much the listener sits behind the windscreen.
-    pub fn render(&mut self, [left, right]: [&mut [f32]; 2], bank: &Bank, silent: bool, [speed, cab]: [f64; 2]) {
+    /// `cab`: how much the listener sits behind the windscreen. `pace`: how
+    /// fast the simulation runs.
+    pub fn render(&mut self, [left, right]: [&mut [f32]; 2], bank: &Bank, silent: bool, [speed, cab, pace]: [f64; 3]) {
         let n = left.len();
         let dt = n as f64 / self.rate;
         let g = self.goal;
@@ -141,8 +146,11 @@ impl Surroundings {
         }
         let [volume, away, rain, roof, sky, hall, walls, wind, _] = self.now;
         let walking = g.pace > 0.3;
-        let heard = rain + sky + hall + wind > 1e-4 || walking || self.since < 0.5;
+        let heard = rain + sky + hall + wind > 1e-4 || walking || self.since < 0.5 || self.gates.heard();
         let trains = self.passers.iter().zip(&g.passers).any(|(p, goal)| p.heard(goal.as_ref()));
+        if volume < 1e-5 && !silent {
+            self.gates.skip(dt * pace);
+        }
         if volume < 1e-5 || !(heard || trains) {
             return;
         }
@@ -168,9 +176,9 @@ impl Surroundings {
         let town = TOWN * sky * hush * (1. - 0.7 * unit(wind / 25.)) * (1. + 0.45 * traffic.clamp(-1., 1.));
         let blow = WIND * unit(wind / 32.).powf(1.4) * (1. + 0.5 * gust.clamp(-1., 1.));
 
-        // One stride a step: longer ones when running.
-        let length = 0.5 + 0.17 * g.pace;
-        let step = if walking { g.pace / length / self.rate } else { 0. };
+        let step = if walking { cadence(g.pace) / self.rate } else { 0. };
+        // Who runs comes down on the whole foot.
+        let roll = 0.055 - 0.03 * unit((g.pace - 1.5) / 3.5);
         // Stone and tiles knock. Asphalt, earth and snow do not.
         let hard = hall.max(walls);
         let crunch = unit(g.snow) * away * (1. - hard);
@@ -215,7 +223,7 @@ impl Surroundings {
                 heel = edge
                     * ((0.55 + 0.2 * hard) * sin(92. * t) * (-48. * t).exp()
                         + 0.34 * hard * sin(1130. * t) * (-190. * t).exp());
-                let late = t - 0.055;
+                let late = t - roll;
                 let scrape = |t: f64, fade: f64| if t > 0. { ramp(0., 0.006, t) * (-fade * t).exp() } else { 0. };
                 sole = 0.5 * edge * (-150. * t).exp()
                     + (0.34 + 0.3 * splash) * scrape(late, 38.)
@@ -248,10 +256,18 @@ impl Surroundings {
                 passer.render([&mut *l, &mut *r], bank, goal.as_ref(), away);
             }
         }
+        self.gates.render([&mut *l, &mut *r], pace);
         let room = Room { tunnel: 0.75 * walls, platform: hall, outside: 1., opening: 0. };
         self.space.process([&mut *l, &mut *r], &room, volume);
         for (out, x) in left.iter_mut().zip(l).chain(right.iter_mut().zip(r)) {
             *out += *x;
         }
     }
+}
+
+/// Steps in a second at so many metres in one. Beyond a brisk walk people
+/// take longer steps rather than many more: about three when running.
+fn cadence(pace: f64) -> f64 {
+    let walk = pace.min(1.5);
+    walk / (0.5 + 0.17 * walk) + 0.24 * (pace - walk)
 }

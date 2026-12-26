@@ -78,9 +78,9 @@
 | Kc | 신원 (K131) | 2 | 3 | 문산 방면 3·4번. 반대쪽은 짝 번호로 추정. 안전문이 있는 안쪽 본선의 번호를 씀 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829222377) |
 | Kc | 국수 (K132) | 2 | 3 | 문산 방면 3·4번. 반대쪽은 짝 번호로 추정. 안전문이 있는 안쪽 본선의 번호를 씀 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829234060) |
 | Kc | 아신 (K133) | 2 | 3 | 문산 방면 3·4번. 반대쪽은 짝 번호로 추정. 안전문이 있는 안쪽 본선의 번호를 씀 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829298784) |
-| Kc | 양평 (K135) | 5 | 8 | 용산·문산행 7·8번 중 8번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829407923) |
+| Kc | 양평 (K135) | 2 | 7 | 용산·문산행 7·8번 중 7번(안전문이 있고, 8번 쪽은 울타리). 용문행은 3번 승강장 옆 선로에 선 전철 사진에서 2번으로 추정. 3~6번은 일반열차 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829407923) |
 | Kc | 원덕 (K136) | 2 | 3 | 문산 방면 3·4번. 반대쪽은 짝 번호로 추정. 안전문이 있는 안쪽 본선의 번호를 씀 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829420816) |
-| Kc | 용문 (K137) | 6 | 5 | 전철 타는 곳 5·6번, 문산 방면 5번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221319492809) |
+| Kc | 용문 (K137) | 2 | 6 | 전철 타는 곳 5·6번이 모두 문산 방면이고, 앱의 상행 선로는 지도의 6번. 지평행은 지도에서 2번으로 추정. 3·4번은 일반열차 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221319492809) |
 | Kc | 지평 (K138) | 4 | 4 | 두 방향 모두 4번에서 되돌아감. 3번 쪽은 난간 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829451240) |
 | Kc | 수색 (K317) | 4 | 5 | 개찰구 안내판의 홍대입구·용산·용문 3·4번, 대곡·문산 5·6번. 본선이 4·5번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222729415490) |
 | Kc | 한국항공대 (K318) | 3 | 4 | 용문 방면 3번. 문산 방면은 지도에서 바로 옆인 4번으로 추정 | [사진1](https://commons.wikimedia.org/wiki/File:20260703_%ED%95%9C%EA%B5%AD%ED%95%AD%EA%B3%B5%EB%8C%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [사진2](https://m.blog.naver.com/qkrtmdwns0x/223766150862) |
@@ -112,7 +112,7 @@
 | Kf, KfG | 강촌 (P137) | 2 | 3 | 청량리·광운대 방면 3번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222879431227) |
 | Kf, KfG | 김유정 (P138) | 2 | 3 | 남춘천·춘천 방면 1번. 반대쪽은 짝 번호로 추정. 안전문이 있는 안쪽 본선의 번호를 씀 | [사진1](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4120) |
 | Kf, KfG | 남춘천 (P139) | 2 | 3 | 상봉 방면 3번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/ferrovia/70108691765) |
-| Kf, KfG | 춘천 (P140) | 1 | 2 | 청량리·광운대 방면 2번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221266955420) |
+| Kf, KfG | 춘천 (P140) | 4 | 2 | 섬 둘에 선로 넷. 청량리·광운대 방면 2번, 3번은 ITX-청춘, 도착 열차는 4·5번 가운데 지도의 도착 선로인 4번. 1번은 없다 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221266955420) [역 안내](https://itwiki.kr/w/춘천역) [지도](https://www.openstreetmap.org/way/942194594) |
 | Kd | 청량리 (K209) | 1 | 1 | 두 방향이 한 선로를 쓴다. 왕십리·선릉·수원 방면 1번 | [사진1](https://m.blog.naver.com/jeon704/221451149698) [지도](https://www.openstreetmap.org/way/623814227) |
 | Kd | 왕십리 (K210) | 4 | 3 | 선릉·기흥·수원·인천 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222624363301) [승강장](https://ko.wikipedia.org/wiki/왕십리역) |
 | Kd | 선정릉 (K214) | 1 | 2 | 선릉·수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223344961033) [승강장](https://ko.wikipedia.org/wiki/선정릉역) |
@@ -152,3 +152,9 @@
 | Ki | 일산 (S07) | 3 | 4 | 원시 방면 3번. 일산 종착 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223198751278) [승강장](https://ko.wikipedia.org/wiki/일산역) |
 | Ki | 대곡 (S11) | 2 | 3 | 원시 2번. 일산 방면 3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223145722692) [승강장](https://ko.wikipedia.org/wiki/대곡역_%28고양%29) |
 | Ki | 능곡 (S12) | 4 |  | 원시·김포공항 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223145739906) [승강장](https://ko.wikipedia.org/wiki/능곡역) |
+| Ke | 서울역 (A01) |  | 2 | 서울역에 닿는 열차가 2번에서 문을 엶. 떠나는 쪽은 사진이 없어 기존 규칙 | [사진1](https://commons.wikimedia.org/wiki/File:20260529_%EA%B3%B5%ED%95%AD%EC%B2%A0%EB%8F%84_%EC%84%9C%EC%9A%B8%EC%97%AD_%EC%A2%85%EC%B0%A9%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| Ke | 공덕 (A02) | 1 | 2 | 서울역 방면 2번. 공항 방면 1번은 짝으로 본 추정 | [사진1](https://commons.wikimedia.org/wiki/File:AREX-A02-Gongdeok-station-platform-20191021-062840.jpg) |
+| Ke | 홍대입구 (A03) | 1 | 2 | 공항 방면 1번. 서울역 방면 2번은 짝으로 본 추정 | [사진1](https://commons.wikimedia.org/wiki/File:AREX_Hongik_University_Station_platform.jpg) |
+| Ke | 검암 (A07) | 1 | 2 | 서울역 방면 2번(4번도 있음). 공항 방면 1번은 짝으로 본 추정 | [사진1](https://commons.wikimedia.org/wiki/File:20250703_%EA%B2%80%EC%95%94%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| Ke | 영종 (A072) | 1 | 2 | 가운데 선로가 공항 1번, 서울역 2번. 바깥은 3·4번 | [사진1](https://m.blog.naver.com/digmon2001/220671895132) |
+| Ke | 공항화물청사 (A09) | 1 | 2 | 사진 파일 이름의 승강장 번호와 사진 속 행선판을 맞춤 | [사진1](https://commons.wikimedia.org/wiki/File:AREX-Incheon_International_Airport_Cargo_Terminal_Stn-Platform_No_1-1.jpg) [사진2](https://commons.wikimedia.org/wiki/File:AREX-Incheon_International_Airport_Cargo_Terminal_Stn-Platform_No_2-1.jpg) |

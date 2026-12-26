@@ -22,16 +22,16 @@ STEP, FAR = 10, 700
 # 승강장 앞에서 왼쪽의 대피선까지. 이 범위에 선로가 없으면 앱의 식을 그대로 쓴다.
 LOOP = -1, 8, 14
 # 앱에 바깥 대피선이 없거나, 자리를 따로 정한 역에는 거리를 적지 않는다.
-WITHOUT = {'K110', 'K117', 'K120', 'K138', 'K311', 'K314', 'K316', 'K318'}
+WITHOUT = {'K110', 'K117', 'K120', 'K138', 'K311', 'K314', 'K316', 'K318', 'P140'}
 # 바깥 선로에 승강장이 있는 역의 통과선은 gyeongui-through.py가 적는다.
-THROUGH = {'K123', 'K125', 'K135', 'K137', 'S14'}
+THROUGH = {'K123', 'K125', 'K135', 'K137'}
 
 
-def profile(path, centre, tracks, road, half=90):
+def profile(path, centre, tracks, road, half=90, retry=True):
     """역 가운데에서 잰 거리마다 `road`의 선로까지의 거리. 이어지는 선로를 따라간다."""
     side, narrow, wide = road
 
-    def beside(u, last):
+    def beside(u, last, inner=False):
         found = []
         if not 0 <= centre + u <= path[-1][2]:
             return None
@@ -48,17 +48,24 @@ def profile(path, centre, tracks, road, half=90):
             return min(found, default=None)
         # 10 m에 2.6 m보다 빨리 옮겨 가는 선로는 다른 선로다.
         found = [v for v in found if -2.6 <= v - last <= 1.2]
+        if inner:
+            found = [v for v in found if abs(v - last) < 0.9]
+            return min(found, default=None)
         return min(found, key=lambda v: abs(v - last), default=None)
 
     # 섬식의 안쪽 두 선로 사이가 비어 있는 역은 지도에 구내의 반만 있다. 앞뒤를 따로 잰다.
     out = {}
-    for way in (1, -1):
+    # 대피선에서 측선이 또 갈라지면(평내호평) 가까운 것만 따라가다 본선에 닿지 못한다.
+    # 그때는 본선 쪽을 골라 다시 잰다.
+    for way, inner in ((1, False), (1, True), (-1, False), (-1, True)):
+        if inner and (not retry or any(u * way > half for u in out)):
+            continue
         middle = beside(0, None) or beside(way * 80, None)
         if middle is None:
             continue
         out[0] = last = middle
         for u in range(STEP, FAR + 1, STEP):
-            here = beside(way * u, last)
+            here = beside(way * u, last, inner)
             if here is None and u > 80 and last < 1.2:
                 # 두 측점 사이에서 본선에 닿았다.
                 here = 0
@@ -119,7 +126,7 @@ if __name__ == '__main__':
         back = base.trace(base.DATA[key]['back'])[0]
         for i, (code, name, *_) in enumerate(base.DATA[key]['stops']):
             d = base.station(key, name)
-            if code in THROUGH or key == 'Ki' and name != '능곡' or key == 'KcS' and d < base.station(key, '강매'):
+            if code in THROUGH or key == 'Ki' and name not in ('능곡', '원종') or key == 'KcS' and d < base.station(key, '강매'):
                 continue
             halves = [abs(base.station(key, base.DATA[key]['stops'][j][1]) - d) / 2 if 0 <= j < len(base.DATA[key]['stops']) else 0 for j in (i - 1, i + 1)]
             x, z, *_ = base.at(path, d)
@@ -129,7 +136,8 @@ if __name__ == '__main__':
                 d = base.foot(path, x, z)
             near = [s for s in lines if min(math.dist(s[0], (x, z)), math.dist(s[1], (x, z))) < 1100]
             other = base.foot(back, x, z)
-            both = [('down', profile(path, d, near, LOOP)), ('up', profile(back, other, near, LOOP))]
+            again = code not in WITHOUT
+            both = [('down', profile(path, d, near, LOOP, retry=again)), ('up', profile(back, other, near, LOOP, retry=again))]
             levels = [statistics.median(v for u, v in p.items() if abs(u) <= 90) for _, p in both if p]
             if levels and key != 'KcS' and code not in WITHOUT:
                 print('=', key, code, f'{sum(levels) / len(levels):.1f}')

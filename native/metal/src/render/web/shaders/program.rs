@@ -100,8 +100,6 @@ struct Patched {
 
 /// 재질 종류와 이름으로 찾은 원문. `defines`는 재질에 붙은 것이다.
 pub fn patched(kind: &str, name: &str) -> Option<Source> {
-    static TABLE: LazyLock<Vec<Patched>> =
-        LazyLock::new(|| serde_json::from_str(include_str!("programs.json")).expect("shader table"));
     if let Some(made) = super::look::made(name, || patched(kind, "intercity").expect("background train")) {
         return Some(made);
     }
@@ -111,15 +109,21 @@ pub fn patched(kind: &str, name: &str) -> Option<Source> {
     if let Some(own) = super::look::own(kind, name) {
         return Some(own);
     }
+    Some(super::look::source(name, written(kind, name)?))
+}
+
+/// 표에 적힌 원문. 앱에서 더 고치기 전의 것이다.
+pub(super) fn written(kind: &str, name: &str) -> Option<Source> {
+    static TABLE: LazyLock<Vec<Patched>> =
+        LazyLock::new(|| serde_json::from_str(include_str!("programs.json")).expect("shader table"));
     let found = TABLE.iter().find(|p| p.kind == kind && p.name == name)?;
     let plain = LIBRARY.library.get(kind);
     let side = |own: &Option<Arc<str>>, plain: Option<&Arc<str>>| own.clone().or_else(|| plain.cloned());
-    let found = Source {
+    Some(Source {
         vertex: side(&found.vertex, plain.map(|p| &p.vertex))?,
         fragment: side(&found.fragment, plain.map(|p| &p.fragment))?,
         defines: found.defines.clone(),
-    };
-    Some(super::look::source(name, found))
+    })
 }
 
 /// 글자열 목록의 해시. 실행할 때마다 같다.

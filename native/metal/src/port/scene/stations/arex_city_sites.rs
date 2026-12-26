@@ -89,7 +89,7 @@ pub fn platform(b: &Batch, st: &Platform, deck: &Deck, aprons: &[Apron]) {
         let width = right - left;
         // Green plates in the floor beside the pads at the doors (24980, 26714,
         // 19371, 25801, 525).
-        let lit = |x: f64| platform_fittings(b, ends, x, floor, None, &|_| true);
+        let lit = |x: f64| platform_fittings(b, ends, x, floor, None, None, &|_| true);
         if fence == 0. {
             lit(left + 1.45);
             lit(right - 1.45);
@@ -254,7 +254,7 @@ fn light_board(b: &Batch, d: f64, x: f64, f: f64) {
     b.face(Mat::SHADOW, d, x, f + 0.026, 0.9, 3., 0., WHITE, -HALF);
 }
 /// Wire basket with a dark bag (19371, 28474).
-fn basket(b: &Batch, d: f64, x: f64, f: f64) {
+pub(super) fn basket(b: &Batch, d: f64, x: f64, f: f64) {
     const WIRE: u32 = 0x3a3d40;
     let half = 0.2;
     b.box_(Mat::RUBBER, d, x, f + 0.4, 0.32, 0.62, 0.32, 0x55595b);
@@ -304,17 +304,7 @@ fn drinks(b: &Batch, d: f64, x: f64, s: f64, f: f64, color: u32) {
     let front = x + s * 0.74;
     b.box_(Mat::PAINT, d, x + s * 0.38, f + 0.95, 0.72, 1.84, 0.98, color);
     b.box_(Mat::BASE, d, x + s * 0.36, f + 0.02, 0.64, 0.04, 0.92, 0x26282a);
-    b.box_(Mat::RUBBER, d - 0.1, front, f + 1.24, 0.012, 0.96, 0.68, 0x1b2126);
-    let cans = [0xb03b32, 0x2f6e9c, 0xd6b13c, 0x3b8a57, 0xe3e3de];
-    for row in 0..3 {
-        let h = f + 0.86 + f64::from(row) * 0.3;
-        b.box_(Mat::LIGHT, d - 0.1, front + s * 0.008, h, 0.012, 0.018, 0.66, 0xe8edf0);
-        for k in 0..5 {
-            b.box_(Mat::PAINT, d - 0.1 + f64::from(k - 2) * 0.126, front + s * 0.01, h + 0.11, 0.012, 0.16, 0.07, cans[((k * 2 + row * 3) % 5) as usize]);
-        }
-    }
-    b.box_(Mat::STEEL, d + 0.37, front, f + 1.16, 0.014, 0.4, 0.14, 0x9a9fa3);
-    b.box_(Mat::RUBBER, d - 0.1, front, f + 0.42, 0.014, 0.2, 0.6, 0x1b1d1f);
+    super::drinks_case::drinks(b, d, front, s, f, 0.98, (color >> 20) as usize);
     b.face(Mat::SHADOW, d, x + s * 0.5, f + 0.026, 1.6, 1.3, 0., WHITE, -HALF);
 }
 /// Single slabs a little paler or darker than the rest (3072). Their order is

@@ -96,7 +96,7 @@ impl<'a> Hollow<'a> {
         if !c.line.shared || !matches!(&*c.line.code, "K1S" | "K1D") {
             return None;
         }
-        let earth = key == Mat::STONE || key == super::rail_ground::RAIL_BANK;
+        let earth = [Mat::STONE, super::ballast::SHOULDER, super::rail_ground::RAIL_BANK].contains(&key);
         if !earth && key != Mat::CEMENT && key != super::ballast::BALLAST {
             return None;
         }

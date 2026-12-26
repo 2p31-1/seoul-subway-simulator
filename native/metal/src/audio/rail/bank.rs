@@ -156,6 +156,11 @@ impl Sample {
         self.region[1] > 0
     }
 
+    /// Die away from this time of the simulation on.
+    pub(super) fn fade(&mut self, at: f64) {
+        self.end = self.end.min(at + 0.24);
+    }
+
     pub(super) fn stop(&mut self) {
         self.region[1] = 0;
     }

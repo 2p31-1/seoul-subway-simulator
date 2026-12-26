@@ -3,6 +3,7 @@
 //! picture of its own; `rider.rs` of the renderer shades them.
 use super::cast::{CLOSE, SHADOW};
 use super::faces;
+use super::hats;
 use super::light;
 use super::figure::{Grip, share_of};
 use super::wardrobe::LODS;
@@ -43,6 +44,8 @@ pub struct Head {
     pub woman: bool,
     pub senior: bool,
     pub sheets: Vec<Sheet>,
+    /// Its hair is pressed down under this one of `hats`.
+    pub hat: Option<usize>,
 }
 /// The middle of the skull. The scalp is pushed towards it, so that it stays
 /// this deep under the hair and does not come through where both are drawn
@@ -78,11 +81,21 @@ pub(super) fn light_on(g: &Geometry) -> Vec<u8> {
     open.collect()
 }
 
+/// A head as it is before its light is known.
+pub(super) fn raw(i: usize) -> Head {
+    let mut head = faces::head(hats::bare(i));
+    head.tuck();
+    if let Some(hat) = i.checked_sub(faces::BARE) {
+        head.cover(hat);
+    } else {
+        head.comb(i);
+    }
+    head
+}
 pub fn heads() -> &'static [Head] {
     static HEADS: LazyLock<Vec<Head>> = LazyLock::new(|| {
         let make = |i| {
-            let mut head = faces::head(i);
-            head.tuck();
+            let mut head = raw(i);
             head.mark(light::head(i));
             head
         };
@@ -213,14 +226,32 @@ impl Around {
     /// further than `reach` left out.
     fn open(&self, p: V3, n: V3, reach: f64) -> f64 {
         const RAYS: usize = 48;
-        let near = self.near(p, reach);
+        // Each with a ball around it. Nothing behind the surface or out of reach
+        // can be hit, and of the rest most rays miss even the ball. The slack
+        // is far more than what rounding could do.
+        const SLACK: f64 = 1e-7;
+        let near: Vec<_> = self
+            .near(p, reach)
+            .into_iter()
+            .filter_map(|t| {
+                let from = t.map(|v| sub(v, p));
+                let middle = scale(add(add(from[0], from[1]), from[2]), 1. / 3.);
+                let ball = from.iter().map(|v| rig::length(sub(*v, middle))).fold(0., f64::max) + SLACK;
+                let ahead = from.iter().any(|v| dot(*v, n) > -SLACK);
+                (ahead && rig::length(middle) - ball < reach).then_some((t, middle, ball * ball))
+            })
+            .collect();
         let side = unit(cross(n, if n[1].abs() < 0.9 { [0., 1., 0.] } else { [1., 0., 0.] }));
         let up = cross(n, side);
         let free = (0..RAYS).map(|i| {
             // Even over the cosine, turned by the golden angle.
             let (r, a) = (((i as f64 + 0.5) / RAYS as f64).sqrt(), i as f64 * PI * (3. - 5f64.sqrt()));
             let ray = add(scale(n, (1. - r * r).sqrt()), add(scale(side, r * cos(a)), scale(up, r * sin(a))));
-            let hit = near.iter().filter_map(|t| meet(p, ray, t)).fold(reach, f64::min);
+            let beside = |middle: V3| {
+                let along = dot(middle, ray);
+                dot(middle, middle) - along * along
+            };
+            let hit = near.iter().filter(|(_, middle, ball)| beside(*middle) <= *ball).filter_map(|(t, ..)| meet(p, ray, t)).fold(reach, f64::min);
             (hit / reach).powi(2)
         });
         free.sum::<f64>() / RAYS as f64
@@ -339,6 +370,9 @@ impl Head {
         let skin = Around::new(get(Layer::Skin));
         let hair = Around::new(get(Layer::Hair));
         let eyes: Vec<V3> = get(Layer::Eyes).map_or(vec![], |g| g.vertices.iter().map(|v| point(v.position)).collect());
+        let hat = self.hat.map(|i| Around::new([&hats::mesh(i)]));
+        // Under a peak or a brim there is less light.
+        let shade = |on: V3, n: V3| hat.as_ref().map_or(1., |h| 0.25 + 0.75 * h.open(on, n, 0.09));
         let mut out = vec![];
         for s in &self.sheets {
             // Out of the surface a little, so it does not meet itself.
@@ -373,7 +407,7 @@ impl Head {
                             let covered = if above < 0.9 { covered.max(crown) } else { covered };
                             let brow = rig::ease((p[2] - 0.05) / 0.02) * (1. - crown);
                             let under = ((SINK - above) / SINK).clamp(0., 1.) * mix(1., covered, brow);
-                            [open * (0.50 + 0.50 * hood), wet, ear, covered, under]
+                            [open * (0.50 + 0.50 * hood) * shade(on, n), wet, ear, covered, under]
                         })
                         .collect();
                     // The colour of the hair must not run out over the skin
@@ -386,14 +420,15 @@ impl Head {
                 }
                 Layer::Eyes => out.par_extend(vertices.par_iter().map(|v| {
                     let (_, n, on) = place(v);
-                    light::byte(skin.open(on, n, 0.012))
+                    light::byte(skin.open(on, n, 0.012) * shade(on, n))
                 })),
                 Layer::Lashes | Layer::Brows => {}
                 // Both sides of a lock are seen, the open one counts.
                 Layer::Hair => out.par_extend(vertices.par_iter().map(|v| {
                     let (p, ..) = place(v);
                     let away = unit(sub(p, [0., 1.56, 0.]));
-                    light::byte(0.22 + 0.78 * hair.open(add(p, scale(away, 1e-3)), away, 0.03))
+                    let own = 0.22 + 0.78 * hair.open(add(p, scale(away, 1e-3)), away, 0.03);
+                    light::byte(own * shade(add(p, scale(away, 1e-3)), away))
                 })),
             }
         }
@@ -432,6 +467,8 @@ impl Head {
 pub struct Fit {
     /// The middle of the left eye.
     pub eye: V3,
+    /// The ears of men reach lower.
+    pub woman: bool,
     skin: Vec<[V3; 3]>,
 }
 impl Fit {
@@ -440,6 +477,7 @@ impl Fit {
         let eyes: Vec<V3> = get(Layer::Eyes).vertices.iter().map(|v| point(v.position)).filter(|p| p[0] > 0.).collect();
         let skin = get(Layer::Skin);
         Self {
+            woman: heads()[head].woman,
             eye: scale(eyes.iter().fold([0.; 3], |a, b| add(a, *b)), 1. / eyes.len() as f64),
             skin: skin.indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]].map(|i| point(skin.vertices[i as usize].position))).collect(),
         }

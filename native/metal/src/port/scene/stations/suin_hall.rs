@@ -4,6 +4,7 @@
 //! Footprints follow the OpenStreetMap ways named below, fitted around the
 //! platforms of the game. Sources are in docs/seoul-suin-platforms.md.
 //! Storeys and panels are estimated from doors, stairs and people, in metres.
+use super::moving_stairs::{Rig, Side, Steps};
 use super::bridge_hall::{building_hall, deck_slab};
 use super::landing::{FLOOR, Landing};
 use super::forecourt::{BRICK, SLAB, flags, gate_board, letters, pave, pylon, street};
@@ -15,6 +16,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, well_centre};
 use crate::scene::rail_ground::rail_foot;
 use crate::scene::signs::Signs;
+use crate::scene::way::{gap_at, siding_at};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Roof {
@@ -189,6 +191,15 @@ pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f
         let room = js::max(1., width - 4.2);
         // Open ground floor with a glazed entrance set behind the columns.
         b.box_(Mat::BASE, d, (x + inner) / 2. - s * 1.8, (foot + 6.54) / 2., room, 6.54 - foot, 2. * half - 2., wall);
+        // Joints of the panels on the side of the platform, as upstairs.
+        let back = (x + inner) / 2. - s * (1.8 + room / 2. + 0.004);
+        let long = 2. * half - 2.;
+        for y in js::upto(foot + 1.05, 6.5, 1.05) {
+            b.box_(Mat::STEEL, d, back, y, 0.008, 0.02, long, 0xa9adae);
+        }
+        for u in js::upto(2.4, long, 2.4) {
+            b.box_(Mat::STEEL, d - long / 2. + u, back, (foot + 6.54) / 2., 0.008, 6.54 - foot, 0.02, 0xa9adae);
+        }
         let face = (x + inner) / 2. - s * 1.8 + s * room / 2.;
         let door = street(b, d, face + s * 2.) - 0.3;
         b.box_(Mat::GLASS, d, face + s * 0.05, door + 2.2, 0.1, 3.4, js::min(24., 2. * half - 6.), 0x4c7470);
@@ -285,13 +296,17 @@ fn escalators(b: &Batch, board: Mat, d: f64, x: f64, s: f64) {
         let q = out - s * (1.6 + t * 9.2);
         let h = y + rise * t * 0.62;
         for (u, w, c) in [(-2., 1.05, 0x3b3f41), (-0.55, 1.05, 0x3b3f41), (1.65, 2.5, 0xb4b2aa)] {
+            // The bodies of the escalators stay below their own steps.
+            let h = if w < 2. { js::max(y, h - 0.35) } else { h };
             b.box_(Mat::BASE, d + u, q, h / 2. + y / 2. - 0.1, 9.2 / steps + 0.02, h - y + 0.2, w, c);
         }
     }
-    for u in [-2.7, -1.28, 0.18, 0.3, 2.95] {
+    let climb = |t: f64, u: f64, h: f64| p(u, out - s * (1.6 + t), y + h);
+    Rig { b, at: &climb }.escalators(&Steps::over(9.2, rise * 0.62, true), &[-2., -0.55], 0.94, &[-2.54, -1.46, -1.09, -0.01], Side::Tint(0x2f7a62));
+    for u in [0.3, 2.95] {
         let a = p(u, out - s * 1.2, y + 0.95);
         let c = p(u, out - s * 10.8, y + rise * 0.62 + 0.95);
-        b.rod(Mat::STEEL, a, c, 0.045, if u < 0.2 { 0x202324 } else { 0xb9bdbd }, 0.);
+        b.rod(Mat::STEEL, a, c, 0.045, 0xb9bdbd, 0.);
     }
     for o in [-1., 1.] {
         b.box_(Mat::GLASS, d + o * half, x + s * 5.6, y + 2.7, 10.8, 5.2, 0.08, 0x7fb5a6);
@@ -561,16 +576,14 @@ fn darwol(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f64, lo: 
 /// Namdong Induspark. Frosted glass carries the name above both entrances,
 /// held by five triangular lattice masts.
 fn namdong(b: &Batch, st: &Platform, labels: &Signs, lo: f64, hi: f64) {
-    let half = 27.;
+    let half = NAMDONG_HALF;
     let wall = 0xdcd8cd;
     let d = st.d;
     let dir = b.course.dir;
     for s in [-1., 1.] {
         let p = if s < 0. { lo } else { hi };
-        // Four sidings lie between the platform and exit 1, up to 25 m from the
-        // running line, so that front stands beyond them.
         let beyond = s == -dir;
-        let x = p + s * if beyond { 17.9 } else { 0.9 };
+        let x = p + s * namdong_out(dir, s);
         let foot = rail_foot(&b.course, d, x, -6., 2., 2. * half);
         if foot > -3. {
             continue;
@@ -606,8 +619,24 @@ fn namdong(b: &Batch, st: &Platform, labels: &Signs, lo: f64, hi: f64) {
         // on the right at exit 1 (25257 and 25258).
         gate_board(b, labels.entrance, d - dir * 5., x + s * 1.92, -2.72, 7.2, s);
         letters(b, labels.exterior, d - dir * (half - 9.), x + s * 0.42, 4.6, 1.7, s);
-        pave(b, d - half, d + half, x - s * 2.4, x + s * 18., &BRICK);
+        let [from, to, u, v] = namdong_yard(st, x, s);
+        pave(b, from, to, u, v, &BRICK);
     }
+}
+const NAMDONG_HALF: f64 = 27.;
+/// From the station to the wall. Four sidings lie between the platform and
+/// exit 1, up to 25 m from the running line, so that front stands beyond them.
+fn namdong_out(dir: f64, s: f64) -> f64 {
+    if s == -dir { 17.9 } else { 0.9 }
+}
+fn namdong_yard(st: &Platform, x: f64, s: f64) -> [f64; 4] {
+    [st.d - NAMDONG_HALF, st.d + NAMDONG_HALF, x - s * 2.4, x + s * 18.]
+}
+/// The brick on one side of Namdong Induspark for a place outside the station:
+/// from and to along the line, then across it.
+pub fn namdong_paving(c: &Course, st: &Platform, s: f64) -> [f64; 4] {
+    let reach = js::max(st.edge + st.width.unwrap_or(5.8), 2.36 - siding_at(c, st.d)) + namdong_out(c.dir, s);
+    namdong_yard(st, if s < 0. { -reach } else { gap_at(c, st.d) + reach }, s)
 }
 
 fn mast(b: &Batch, d: f64, x: f64, s: f64) {

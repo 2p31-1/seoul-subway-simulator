@@ -21,25 +21,203 @@ const CLEAR: u32 = 0xc3d0d0;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Hood {
+    /// Exits of GTX-A, see kx_gtx.rs.
+    GtxA,
+    /// Exits of the Sillim Line, see kx_sillim.rs.
+    Sillim,
+    /// Exits of the Ui-Sinseol Line, see kw_ui.rs.
+    UiSinseol,
+    /// The exit of Gosaek, see ksb_suwon.rs.
+    Gosaek,
+    /// The south of Incheon Line 1, see ki1_songdo.rs.
+    IncheonSongdo,
+    /// More of Incheon Line 1, see ki1_centre.rs.
+    IncheonCentre,
+    /// Exits of the Cargo Terminal, see ka_airport.rs.
+    Cargo,
+    /// Exits from Sunae to Giheung, see ksb_yongin.rs.
+    Yongin,
+    /// More of Incheon Line 1, see ki1_north.rs.
+    IncheonNorth,
+    /// Exits of Nonhyeon, see kn_survey.rs.
+    Shinbundang,
+    /// Exits of Incheon Line 1, see ki1_survey.rs.
+    IncheonOne,
+    /// Exits 3 to 5 of Magongnaru, see ka_survey.rs.
+    Garden,
+    /// Exits of Gaepo-dong and Daemosan, see ksb_bundang.rs.
+    Gaepo,
+    /// Exits of the Suin-Bundang Line, see ksb_survey.rs.
+    SuinBundang,
+    /// Seokchon to VHS Medical Center, see k9_end.rs.
+    GlassBox,
+    /// Exits of Samjeon, see k9_east.rs.
+    Samjeon,
+    /// Exits of Line 9, see k9_centre.rs.
+    Nine,
     Vault,
     Lattice,
     Hoops,
     Roundel,
+    /// Line 7, see k7_survey.rs.
+    Survey,
+    /// Exit 1 of Sagajeong, see k7_east.rs.
+    East,
+    /// More of Line 7, see k7_south.rs.
+    South,
+    /// And k7_west.rs.
+    West,
+    /// And k7_bucheon.rs.
+    Bucheon,
+    /// And k7_end.rs.
+    LineEnd,
+    /// Exits of Line 4, see k4_survey.rs.
+    Fourth,
+    /// More of them, see k4_north.rs.
+    North,
+    /// Exit 1 of Gangdong, see k5_river.rs.
+    River,
+    /// Exits of Myeongil and Hanam City Hall, see k5_hanam.rs.
+    Hanam,
+    /// Those in the centre, see k4_centre.rs.
+    Centre,
+    /// Those from Ichon to Seoul Grand Park, see k4_south.rs.
+    Gwacheon,
+    /// Those from Gwacheon to Sanbon, see k4_gwacheon.rs.
+    Government,
 }
 /// Roofs that replace the kit of the exit.
 pub fn own_hood(e: &Entrance) -> Option<Hood> {
+    if super::kx_gtx::own(e) {
+        return Some(Hood::GtxA);
+    }
+    if super::kx_sillim::own(e) {
+        return Some(Hood::Sillim);
+    }
+    if super::kw_ui::own(e) {
+        return Some(Hood::UiSinseol);
+    }
+    if super::ksb_suwon::own(e) {
+        return Some(Hood::Gosaek);
+    }
+    if super::ki1_songdo::own(e) {
+        return Some(Hood::IncheonSongdo);
+    }
+    if super::ki1_centre::own(e) {
+        return Some(Hood::IncheonCentre);
+    }
+    if super::ka_airport::own(e) {
+        return Some(Hood::Cargo);
+    }
+    if super::ksb_yongin::own(e) {
+        return Some(Hood::Yongin);
+    }
+    if super::ki1_north::own(e) {
+        return Some(Hood::IncheonNorth);
+    }
+    if super::kn_survey::own(e) {
+        return Some(Hood::Shinbundang);
+    }
+    if super::ki1_survey::own(e) {
+        return Some(Hood::IncheonOne);
+    }
+    if super::ka_survey::own(e) {
+        return Some(Hood::Garden);
+    }
+    if super::ksb_bundang::own(e) {
+        return Some(Hood::Gaepo);
+    }
+    if super::ksb_survey::own(e) {
+        return Some(Hood::SuinBundang);
+    }
+    if super::k9_end::own(e) {
+        return Some(Hood::GlassBox);
+    }
+    if super::k9_east::own(e) {
+        return Some(Hood::Samjeon);
+    }
+    if super::k9_centre::own(e) {
+        return Some(Hood::Nine);
+    }
+    if super::k4_gwacheon::own(e) {
+        return Some(Hood::Government);
+    }
+    if super::k4_south::own(e) {
+        return Some(Hood::Gwacheon);
+    }
+    if super::k4_centre::own(e) {
+        return Some(Hood::Centre);
+    }
+    if super::k4_north::own(e) {
+        return Some(Hood::North);
+    }
+    if super::k4_survey::own(e) {
+        return Some(Hood::Fourth);
+    }
     Some(match (e.station, e.exit) {
         ("강남", "7") => Hood::Vault,
         ("잠실", "1" | "2") => Hood::Lattice,
         ("문래", "1" | "3") => Hood::Hoops,
         ("이대", "2" | "3") => Hood::Roundel,
+        (station, exit) if super::k7_survey::own_roof(station, exit) => Hood::Survey,
+        (station, exit) if super::k7_east::own_roof(station, exit) => Hood::East,
+        (station, exit) if super::k7_south::own_roof(station, exit) => Hood::South,
+        (station, exit) if super::k7_west::own_roof(station, exit) => Hood::West,
+        (station, exit) if super::k7_bucheon::own_roof(station, exit) => Hood::Bucheon,
+        (station, exit) if super::k7_end::own_roof(station, exit) => Hood::LineEnd,
+        (station, exit) if super::k5_river::own_roof(station, exit) => Hood::River,
+        (station, exit) if super::k5_hanam::own_roof(station, exit) => Hood::Hanam,
         _ => return None,
     })
 }
 
 /// Walls of the stairs, by exit. Others keep the tint of their station.
 pub fn lining(e: &Entrance) -> u32 {
+    if let Some(panels) = super::kx_gtx::lining(e) {
+        return panels;
+    }
+    if let Some(panels) = super::kx_sillim::lining(e) {
+        return panels;
+    }
+    if let Some(tiles) = super::kw_gimpo::lining(e) {
+        return tiles;
+    }
+    if let Some(tiles) = super::kw_ui::lining(e) {
+        return tiles;
+    }
+    if let Some(tiles) = super::ksb_yongin::lining(e) {
+        return tiles;
+    }
+    if let Some(tiles) = super::ksb_bundang::lining(e) {
+        return tiles;
+    }
+    if let Some(tiles) = super::k5_river::lining(e.station, e.exit).or_else(|| super::k5_hanam::lining(e.station, e.exit)) {
+        return tiles;
+    }
+    if let Some(tiles) = super::k7_east::lining(e.station, e.exit) {
+        return tiles;
+    }
+    if let Some(tiles) = super::k7_river::lining(e.station, e.exit) {
+        return tiles;
+    }
+    if let Some(tiles) = super::k7_south::lining(e.station, e.exit) {
+        return tiles;
+    }
+    if let Some(tiles) = super::k7_west::lining(e.station, e.exit) {
+        return tiles;
+    }
+    if let Some(tiles) = super::k7_bucheon::lining(e.station, e.exit) {
+        return tiles;
+    }
+    if let Some(tiles) = super::k7_end::lining(e.station, e.exit) {
+        return tiles;
+    }
+    if let Some(tiles) = super::k8_end::lining(e.station, e.exit) {
+        return tiles;
+    }
     match (e.station, e.exit) {
+        // Dunchon Oryun, blue-green panels (19169).
+        ("둔촌오륜", "2") if !crate::material::WEB_LOOK => 0x86a9ad,
         // Grey granite (31641, 31648, 32829, 31638).
         ("을지로입구", "2") | ("을지로3가", "12") | ("을지로4가", "5") | ("상왕십리", "") => 0xaaaaa7,
         // 1189, 1190
@@ -83,6 +261,9 @@ pub fn lining(e: &Entrance) -> u32 {
         ("봉천", "6") => 0xdcdbd4,
         // 18557
         ("신림", "1") => 0xdcdcd6,
+        // Pale green tiles (1132), cream tiles (28370, 32653).
+        ("행당", "2") => 0xbcd3cd,
+        ("마장", "1" | "3") => 0xd2c493,
         // 2537, 20243
         ("문래", "1" | "3") => 0xd6d8d8,
         // Navy tiles (20804, 28502).
@@ -107,15 +288,49 @@ pub fn lining(e: &Entrance) -> u32 {
         ("시청", "5") => 0xcfcdc6,
         // 20869
         ("서울역", "11") => 0xcfcfc8,
+        // 31925
+        ("이촌", "2") => 0xcdb594,
+        // 28572
+        ("이촌", "5") => 0xdcd8cd,
+        // 32119
+        ("남태령", "1") => 0xd9d5cc,
+        // 28394, 43137
+        ("총신대입구", "1" | "2") => 0xcabfa6,
+        // 32115
+        ("선바위", "1") => 0xe0e2de,
+        // 42167, 42173, 46852
+        ("경마공원", "1" | "2" | "5" | "6") => 0xdcdcd8,
+        // 32111
+        ("대공원", "5") => 0xb3b2ad,
+        // 46339, 46343, 46355
+        ("과천", "1" | "3") => 0x86ad97,
+        // 46353, 32107; 46346
+        ("과천", "5" | "7") => 0xbcb2a7,
+        // 46179, 46181; 46201; 46424
+        ("정부과천청사", "2" | "7" | "8") => 0xd9d6cf,
+        // 30023
+        ("인덕원", "1") => 0xc9b09c,
+        // 25374; 32092
+        ("범계", "1" | "7") => 0xddd3b4,
+        // 23801
+        ("서울역", "14") => 0x94573c,
         // 28348
         ("아현", "2") => 0xb8ab8c,
+        // Cream tiles (27078, 28458, 32749), grey granite (23446).
+        ("한티", "3" | "5" | "8") => 0xdedace,
+        ("한티", "7") => 0xb3b1ac,
+        // 31493, 46029, 46032; 32753.
+        ("서울숲", "1" | "2") => 0xb0a99f,
+        ("압구정로데오", "6") => 0xc2b49c,
+        // Cream tiles (20749, 41198).
+        (station, exit) if super::k7_survey::underpass_exit(station, exit) => 0xc9bba6,
         _ => well_tint(e.station, e.wall),
     }
 }
 
 /// Stations of the line whose stairs go down below the street.
 fn below(e: &Entrance) -> bool {
-    matches!(
+    super::kx_sillim::own(e) || matches!(
         e.station,
         "시청"
             | "서울역"
@@ -231,8 +446,38 @@ fn walls(e: &Entrance, s: &Site, stone: u32) {
 
 pub fn hood_roof(b: &Batch, e: &Entrance, s: &Site, kind: Hood) {
     match kind {
+        Hood::GtxA => super::kx_gtx::hood(b, e, s),
+        Hood::Sillim => super::kx_sillim::hood(b, e, s),
+        Hood::UiSinseol => super::kw_ui::hood(b, e, s),
+        Hood::Gosaek => super::ksb_suwon::hood(b, e, s),
+        Hood::IncheonSongdo => super::ki1_songdo::hood(b, e, s),
+        Hood::IncheonCentre => super::ki1_centre::hood(b, e, s),
+        Hood::Cargo => super::ka_airport::hood(b, e, s),
+        Hood::Yongin => super::ksb_yongin::hood(b, e, s),
+        Hood::IncheonNorth => super::ki1_north::hood(b, e, s),
+        Hood::Shinbundang => super::kn_survey::hood(b, e, s),
+        Hood::IncheonOne => super::ki1_survey::hood(b, e, s),
+        Hood::Garden => super::ka_survey::hood(b, e, s),
+        Hood::Gaepo => super::ksb_bundang::hood(b, e, s),
+        Hood::SuinBundang => super::ksb_survey::hood(b, e, s),
+        Hood::GlassBox => super::k9_end::hood(b, e, s),
+        Hood::Samjeon => super::k9_east::hood(b, e, s),
+        Hood::Nine => super::k9_centre::hood(b, e, s),
         Hood::Vault => vault(b, e, s),
+        Hood::Survey => super::k7_survey::roof(b, e, s),
+        Hood::East => super::k7_east::roof(b, e, s),
+        Hood::South => super::k7_south::roof(b, e, s),
+        Hood::West => super::k7_west::roof(b, e, s),
+        Hood::Bucheon => super::k7_bucheon::roof(b, e, s),
+        Hood::LineEnd => super::k7_end::roof(b, e, s),
+        Hood::River => super::k5_river::roof(b, e, s),
+        Hood::Hanam => super::k5_hanam::roof(b, e, s),
         Hood::Lattice => lattice(b, e, s),
+        Hood::Fourth => super::k4_survey::hood(b, e, s),
+        Hood::North => super::k4_north::hood(b, e, s),
+        Hood::Centre => super::k4_centre::hood(b, e, s),
+        Hood::Gwacheon => super::k4_south::hood(b, e, s),
+        Hood::Government => super::k4_gwacheon::hood(b, e, s),
         Hood::Hoops | Hood::Roundel => hoops(b, e, s, kind == Hood::Roundel),
     }
 }

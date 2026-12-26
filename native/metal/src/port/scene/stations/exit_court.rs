@@ -18,6 +18,8 @@ const RAMP: f64 = 1.6;
 const BESIDE: f64 = 3.6;
 const STREET: f64 = 8.;
 const AHEAD: f64 = 6.2;
+/// Top of a forecourt above the terrain.
+pub const COURT: f64 = 0.05;
 
 /// Whether a plant of this width would stand on such a forecourt.
 pub fn court_ground(x: f64, z: f64, width: f64) -> bool {
@@ -51,7 +53,7 @@ pub fn exit_court(b: &Batch, e: &Entrance, s: &Site, paving: &dyn Fn(f64, f64) -
         if !stepped && js::abs(u) < half + 0.01 && v > front - 0.01 && v < back + 0.01 {
             return 0.;
         }
-        let ground = (s.ground)(u, v) + 0.05;
+        let ground = (s.ground)(u, v) + COURT;
         for d in [0., 0.4, 0.8, 1.2] {
             for i in 0..8 {
                 let a = js::PI / 4. * f64::from(i);
@@ -140,7 +142,8 @@ pub fn exit_court(b: &Batch, e: &Entrance, s: &Site, paving: &dyn Fn(f64, f64) -
                 continue;
             }
             let at = |u: f64, v: f64| (s.point)(u, level(u, v) + 0.02, v);
-            b.quad(Mat::BUMPS, at(a0, c0), at(a1, c0), at(a1, c1), at(a0, c1), 0xffffff, 0.3);
+            // Seen from above.
+            b.quad(Mat::BUMPS, at(a0, c1), at(a1, c1), at(a1, c0), at(a0, c0), 0xffeccf, 0.3);
         }
     };
     let line = foot - 0.45;

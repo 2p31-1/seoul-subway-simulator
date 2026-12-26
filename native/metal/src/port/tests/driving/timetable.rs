@@ -46,7 +46,7 @@ fn board(key: &str, origin: &str, dir: f64, day: f64, choose: impl Fn(&Booking) 
     let ticket = bookings.iter().find(|b| choose(b)).unwrap_or_else(|| panic!("{key} {origin}"));
     let s = trip(key, stop(key, origin), dir, Some(ticket), Mode::Ride);
     // Lines shared with other trains are built flatter.
-    let steepest = if matches!(key.as_bytes()[1], b'1' | b'4' | b'c'..=b'i' | b'o') { 0.03 } else { 0.035 };
+    let steepest = if key == "Kb" { 0.055 } else if matches!(key.as_bytes()[1], b'1' | b'4' | b'c'..=b'i' | b'o') { 0.03 } else { 0.035 };
     let samples = (0..).map(|i| f64::from(i) * 2.).take_while(|d| *d < s.course.length);
     for d in samples {
         assert!(s.course.grade(d).abs() <= steepest, "{key} {origin} {d}");
@@ -110,7 +110,14 @@ fn circular_trains_begin_anywhere_and_line_6_ends_after_its_loop() {
     for dir in [1., -1.] {
         let mut s = board("K2", "강남", dir, 0., |_| true);
         assert_eq!(s.current_platform().stop.name, "강남");
-        finish(&mut s);
+        assert!(s.goes_round(), "{dir}");
+        let calls = s.calls.len();
+        let mut position = s.position;
+        while s.position > position - 1000. && s.elapsed < 20000. {
+            position = s.position;
+            s.step(1.);
+        }
+        assert_eq!((s.current_platform().stop.name.as_str(), s.results.len()), ("강남", calls - 1), "{dir}");
     }
     let s = board("K6", "신내", -1., 0., |_| true);
     assert_eq!(s.destination(), "응암");

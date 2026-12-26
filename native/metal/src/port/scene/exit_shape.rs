@@ -1,5 +1,8 @@
 //! src/scene/exit-shape.ts
+use super::exit_seen::{kit, seen};
 use super::geometry::Batch;
+use super::korean_signs::station_font;
+use super::stations::hall_fittings::print;
 use super::stations::exit_form::{Glaze, Site, TINTED, Totem, exit_form};
 use super::stations::lean_exits::{Lean, lean};
 use super::stations::line2_mouths::own_hood;
@@ -9,9 +12,10 @@ use super::stations::seohae_exits;
 use super::stations::pipe_gate::{pipe_board, pipe_exit, pipes};
 use super::stations::suin_exit::{PANEL, RIM, TOP, glass_board, panel, panel_board, panel_gate, suin};
 use super::subway_entrances::Entrance;
+use crate::canvas::{Align, Baseline, Font, css};
 use crate::geom::*;
 use crate::js::{self, PI};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
@@ -55,7 +59,7 @@ const TOTEMS: [(&str, Totem); 9] = [
     ("plum", Totem::Plum),
     ("slate", Totem::Slate),
 ];
-const KITS: [(&str, Shape); 8] = [
+pub const KITS: [(&str, Shape); 8] = [
     ("portal", Shape::Portal),
     ("wedge", Shape::Wedge),
     ("gate", Shape::Gate),
@@ -101,8 +105,12 @@ pub fn exit_shape(e: &Entrance) -> ExitShape {
         Shape::Gate
     } else if e.roof == "open" || e.roof == "wall" || read {
         Shape::Plain
-    } else if let Some(kit) = find(&KITS, e) {
-        kit
+    } else if let Some((_, shape)) = kit(e, "shape").and_then(|name| KITS.iter().find(|(k, _)| *k == name)) {
+        *shape
+    } else if kit(e, "form").is_some() {
+        Shape::Plain
+    } else if let Some(shape) = find(&KITS, e) {
+        shape
     } else if listed("level", e) {
         Shape::Curve
     } else if e.roof == "slab" {
@@ -112,7 +120,17 @@ pub fn exit_shape(e: &Entrance) -> ExitShape {
     } else {
         Shape::Plain
     };
-    let pole = form.pole.or_else(|| find(&TOTEMS, e));
+    let usual = || {
+        form.pole
+            .or_else(|| find(&TOTEMS, e))
+            .or_else(|| super::stations::k9_centre::totem(e))
+            .or_else(|| super::stations::kx_sillim::totem(e))
+            .or_else(|| super::stations::kw_ui::totem(e))
+    };
+    let pole = match seen(e).and_then(|row| row.pole) {
+        Some(pole) => pole.totem(),
+        None => usual(),
+    };
     let shape = if seohae_exits::kit(e).is_some() { Shape::Gate } else { shape };
     // Exits with a roof of their own, see line2_mouths.rs.
     let shape = if own_hood(e).is_some() { Shape::Plain } else { shape };
@@ -196,6 +214,29 @@ pub fn board(e: &Entrance, shape: Shape) -> Option<Board> {
         _ => return glass_board(e),
     })
 }
+/// Ribbed black sheet with the number in orange on the outer flank of one pier of Misa:
+/// on the right of someone who comes in at exit 1 (23655), on the left at exit 9 (42773).
+/// None can be seen at exit 2 (18566).
+fn number_pillar(b: &Batch, e: &Entrance, s: &Site) {
+    // The left of someone who comes in has the larger u.
+    let v = -e.length / 2. + 0.52;
+    let side = if e.exit == "9" { 1. } else { -1. };
+    let u = side * (e.width / 2. + 0.02);
+    (s.block)(Mat::PAINT, u, 1.35, v, 0.04, 2.7, 0.86, 0x3a3a3e);
+    for i in 0..8 {
+        (s.block)(Mat::PAINT, u + side * 0.027, 1.35, v + (f64::from(i) - 3.5) * 0.107, 0.014, 2.7, 0.03, 0x2a2a2d);
+    }
+    let key = print(b, &format!("Misa exit {}", e.exit), 128., 192., 0.95, |p| {
+        p.set_fill_style(css("#3a3a3e"));
+        p.fill_rect(0., 0., 128., 192.);
+        p.set_fill_style(css("#f0a020"));
+        p.set_font(Font::new(station_font(false, e.exit), 700, 190.));
+        p.set_text_align(Align::Center);
+        p.set_text_baseline(Baseline::Middle);
+        p.fill_text(e.exit, 64., 100., 120.);
+    });
+    (s.block)(key, u + side * 0.042, 2.1, v, 0.016, 0.75, 0.5, 0xffffff);
+}
 /// Two broad piers carry the front of a thin wedge that runs out over the
 /// pavement. Tall panes close both sides.
 pub fn portal(b: &Batch, e: &Entrance, s: &Site) {
@@ -207,7 +248,12 @@ pub fn portal(b: &Batch, e: &Entrance, s: &Site) {
     let edge = w / 2. - 0.13;
     let front = -l / 2.;
     let back = l / 2.;
-    let over = front - nose(e, 0.8);
+    // The roof of Hanam Pungsan runs out far over the way in (18567, 42770).
+    let long = !WEB_LOOK && e.station == "하남풍산" && e.exit == "1";
+    let over = front - nose(e, if long { 2.5 } else { 0.8 });
+    if !WEB_LOOK && e.station == "미사" && matches!(e.exit, "1" | "9") {
+        number_pillar(b, e, s);
+    }
     for side in [-1., 1.] {
         block(
             if suin(e) { Mat::PAINT } else { Mat::BASE },
@@ -281,6 +327,9 @@ pub fn panes(b: &Batch, s: &Site, u: f64, from: f64, to: f64, top: &dyn Fn(f64) 
         }
         let v0 = from + i * step;
         let v1 = v0 + step;
+        if glass == TINTED {
+            b.quad(glass, point(u, js::max(1.06, h), v0), point(u, js::max(1.06, top(v1)), v1), point(u, 1.05, v1), point(u, 1.05, v0), tone, 1.);
+        }
         b.quad(
             glass,
             point(u, 1.05, v0),
@@ -392,13 +441,14 @@ pub fn gate(b: &Batch, e: &Entrance, s: &Site) {
     // take it over, green ones do not occur.
     let color = e.tint;
     for side in [-1., 1.] {
+        let foot = super::stations::k9_survey::foot(e, side);
         let a = side * (u + 0.1);
         let z = side * (u - 0.32);
         prism(
             b,
             s,
             Mat::PAINT,
-            plate(js::min(a, z), js::max(a, z), front + 0.35, front + 1.05, 0.02),
+            plate(js::min(a, z) + foot, js::max(a, z) + foot, front + 0.35, front + 1.05, 0.02),
             plate(js::min(a, z), js::max(a, z), front + 0.35 - lean, front + 1.2 - lean, 2.62),
             color,
         );
@@ -426,13 +476,15 @@ pub fn gate(b: &Batch, e: &Entrance, s: &Site) {
         front + 0.7,
         0xdfe2e1,
     );
+    super::stations::k9_survey::leaning_posts(b, e, s);
     if pole != Some(Totem::Grey) {
         return;
     }
     // Line 9: round granite stubs at the feet and a train indicator under the
     // first roof beams.
     for side in [-1., 1.] {
-        b.rod(Mat::BASE, point(side * (u - 0.14), -0.45, front + 0.12), point(side * (u - 0.14), 0.5, front + 0.12), 0.27, 0x8f8d89, 0.);
+        let x = side * (u - 0.14) + super::stations::k9_survey::foot(e, side);
+        b.rod(Mat::BASE, point(x, -0.45, front + 0.12), point(x, 0.5, front + 0.12), 0.27, 0x8f8d89, 0.);
     }
     block(Mat::RUBBER, 0., 2.52, front + 1.5, js::min(1.5, w * 0.4), 0.24, 0.1, 0x232527);
     block(Mat::LAMP, -0.12, 2.55, front + 1.443, js::min(1., w * 0.27), 0.07, 0.008, 0x9fc43a);
@@ -466,7 +518,9 @@ pub fn hood(b: &Batch, e: &Entrance, s: &Site) {
             0xa3b8b8,
             1.,
         );
-        block(Mat::LAMP, q * (edge - 0.55), 2.825, (front + back) / 2., 0.1, 0.02, l * 0.62, 0xf6f5ec);
+        if !super::stations::kw_gimpo::kit(e) {
+            block(Mat::LAMP, q * (edge - 0.55), 2.825, (front + back) / 2., 0.1, 0.02, l * 0.62, 0xf6f5ec);
+        }
     }
     // Soffit, flaring faces and the upper side.
     let low = plate(-w / 2., w / 2., front - 0.1 * out, back, 2.84);
@@ -635,6 +689,9 @@ pub fn frame_roof(b: &Batch, e: &Entrance, s: &Site, height: &dyn Fn(f64) -> f64
         }
         let z = at(i + 1.);
         let y = height(z);
+        if glass == TINTED {
+            b.quad(glass, point(w / 2., h + 0.03, v), point(w / 2., y + 0.03, z), point(-w / 2., y + 0.03, z), point(-w / 2., h + 0.03, v), tone, 1.);
+        }
         b.quad(
             glass,
             point(-w / 2., h + 0.03, v),

@@ -1,4 +1,5 @@
 //! src/scene/stations/sangbong.ts
+use super::moving_stairs::{Climb, Side};
 use crate::course::{Course, Platform};
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
@@ -7,6 +8,7 @@ use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_access::{UNDERPASS_DROP, Well, underpass_steps_facing};
+use crate::scene::props::placing::platform::lamps::GOODS;
 use crate::scene::signs::SignKey;
 use crate::scene::turnout::platform_end;
 
@@ -85,31 +87,19 @@ pub fn sangbong_island(b: &Batch, st: &Platform, x: f64, f: f64, roof: f64, exit
             let wide = half - flight;
             b.box_(Mat::RUBBER, d, mid, f - 6.17, 2. * wide, 0.039, 14.02, 0x202423);
             b.box_(Mat::CEMENT, d, x - side * half, f - 3., 0.052, 6., 14., 0xa9adab);
-            b.box_(Mat::STEEL, d - dir * 6.62, mid, f - 0.05, 2. * wide - 0.06, 0.1, 0.88, 0x8d9294);
+            // Grey sides and brushed caps, a lane each (#28783).
+            let (head, foot) = (5.95, 5.85);
+            let n = 30.;
+            let low = f - UNDERPASS_DROP;
+            b.box_(Mat::STEEL, d - dir * (7. + head) / 2., mid, f - 0.05, 2. * wide - 0.06, 0.1, 7. - head, 0x8d9294);
+            b.box_(Mat::GRANITE, d + dir * (7. + foot) / 2., mid, low - 0.066, 2. * wide - 0.02, 0.132, 7. - foot, 0xb7b7b2);
+            let climb =
+                Climb { b, d: d + dir * foot, way: -dir, f: low, steps: n, run: (head + foot) / n, rise: UNDERPASS_DROP / n, drift: 0., crest: true };
             for k in [-0.5, 0.5] {
-                let q = mid + k * wide;
-                let n = 30.;
-                for i in js::range(0., n) {
-                    let t = (i + 0.5) / n;
-                    b.box_(Mat::STEEL, d + dir * (-6.2 + 12.4 * t), q, f - 0.12 - UNDERPASS_DROP * t, 0.62, 0.24, 0.415, 0x474b4e);
-                }
-                for o in [-1., 1.] {
-                    let u = q + o * 0.42;
-                    let p = |t: f64, h: f64| b.coord(d + dir * (-6.2 + 12.4 * t), u, f + h - UNDERPASS_DROP * t);
-                    let pane = |t: f64, v: f64, h: f64, k: f64, material: Mat, color: u32| {
-                        for [m, n] in [[t, v], [v, t]] {
-                            b.quad(material, p(m, h), p(n, h), p(n, k), p(m, k), color, 1.);
-                        }
-                    };
-                    pane(0., 1., -0.12, 0.3, Mat::STEEL, 0xbfc3c4);
-                    pane(0., 1., 0.3, 0.88, Mat::GLASS, 0xb9c8c9);
-                    b.rod(Mat::RUBBER, p(0., 0.92), p(1., 0.92), 0.045, 0x1b1d1f, 0.);
-                    // Level head of the balustrade over the comb plate.
-                    let head = d - dir * 6.7;
-                    b.box_(Mat::STEEL, head, u, f + 0.15, 0.05, 0.3, 1., 0xbfc3c4);
-                    b.box_(Mat::GLASS, head, u, f + 0.59, 0.03, 0.58, 1., 0xb9c8c9);
-                    b.box_(Mat::RUBBER, head, u, f + 0.92, 0.07, 0.07, 1.06, 0x1b1d1f);
-                    b.box_(Mat::RUBBER, d - dir * 7.22, u, f + 0.52, 0.07, 0.74, 0.07, 0x1b1d1f);
+                let q = mid + k * 1.3;
+                climb.lane(q, 0.95);
+                for o in [-0.55, 0.55] {
+                    climb.side(q + o, Side::Steel(0x85898b));
                 }
             }
         }
@@ -273,7 +263,7 @@ pub fn kiosk(b: &Batch, d: f64, x: f64, f: f64, amber: bool) {
             b.box_(Mat::LIGHT, u - 0.1, q + s * 0.02, f + 1.32, 0.02, 0.86, 0.8, 0xdfe6e4);
             for j in js::range(0., 3.) {
                 b.box_(
-                    Mat::BASE,
+                    GOODS,
                     u - 0.1,
                     q + s * 0.034,
                     f + 1.06 + 0.26 * j,

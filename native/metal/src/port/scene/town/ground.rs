@@ -11,7 +11,7 @@ use crate::scene::land::{Land, Surface};
 use crate::scene::street_finish::{ASPHALT, MARKING, PAINTED, SIDEWALK, street_materials};
 use std::sync::Arc;
 
-type Point = [f64; 2];
+pub(super) type Point = [f64; 2];
 const GROUND: Mat = mat("Town ground");
 const COVER: Mat = mat("Town cover");
 const PAVERS: Mat = mat("Town pavers");
@@ -123,6 +123,63 @@ pub fn split(rings: &[Vec<Point>]) -> Vec<Vec<Point>> {
     out
 }
 
+impl Cover {
+    /// Top above the terrain. The second layer lies on the yards, below the
+    /// carriageways at 19 cm.
+    pub fn rise(self) -> f64 {
+        match self {
+            Cover::Floor => 0.05,
+            Cover::Plaza => 0.12,
+            _ => 0.1,
+        }
+    }
+}
+/// Whether a point lies inside the outer ring and in none of the holes.
+pub fn within(rings: &[Vec<Point>], [x, z]: Point) -> bool {
+    let inside = |ring: &Vec<Point>| {
+        let edges = (0..ring.len()).map(|i| (ring[i], ring[(i + 1) % ring.len()]));
+        edges.filter(|([a, b], [u, v])| (*b > z) != (*v > z) && x < a + (u - a) * (z - b) / (v - b)).count() % 2 == 1
+    };
+    rings.split_first().is_some_and(|(outer, holes)| inside(outer) && !holes.iter().any(inside))
+}
+/// Nothing covers the mouth of a tunnel or an open cutting.
+pub fn masked(floor: Floor, x: f64, z: f64, ground: f64) -> bool {
+    floor(x, z, 1., 1., 0.) > ground - 0.25
+}
+
+/// 이 높이까지는 지붕이 땅 위로 나와도 레일은 땅보다 낮다. 땅 위의 선로와 고가에서는 더 높다.
+const SUNK: f64 = 4.2;
+/// 선로를 비킬 때 조각을 이만큼까지 잘게 나눈다.
+const CHIP: f64 = 1.5;
+/// 가로 `w`, 세로 `l`인 자리가 파인 선로의 열차 자리나 땅의 구멍에 걸리는가.
+pub(super) fn sunken(land: &dyn Land, floor: Floor, [x, z]: Point, [w, l]: [f64; 2]) -> bool {
+    let over = floor(x, z, w, l, 0.) - land.ground(x, z);
+    over > -0.25 && over < SUNK || land.hollow(x, z)
+}
+/// 파인 선로에 걸치는 조각에서 선로 위를 뺀 나머지. 걸치지 않으면 그대로다. 땅의 얕은 데서는
+/// 32 m짜리 조각의 가운데가 선로를 비켜도 가장자리가 열차 자리를 덮는다.
+fn beside(polygon: &[Point], land: &dyn Land, floor: Floor) -> Vec<Vec<Point>> {
+    let (mut todo, mut kept, mut cut) = (vec![polygon.to_vec()], vec![], false);
+    while let Some(part) = todo.pop() {
+        let [x, z] = [0, 1].map(|k| [js::min_of(part.iter().map(|p| p[k])), js::max_of(part.iter().map(|p| p[k]))]);
+        let (w, l) = (x[1] - x[0], z[1] - z[0]);
+        let middle = [(x[0] + x[1]) / 2., (z[0] + z[1]) / 2.];
+        let low = js::min_of(part.iter().map(|p| land.ground(p[0], p[1])));
+        let hole = part.iter().chain([&middle]).any(|p| land.hollow(p[0], p[1]));
+        if floor(middle[0], middle[1], w, l, 0.) <= low - 0.25 && !hole {
+            kept.push(part);
+        } else if js::max(w, l) > CHIP {
+            let halves = if w > l { halve(&part, |p| p[0], middle[0]) } else { halve(&part, |p| p[1], middle[1]) };
+            todo.extend(halves.into_iter().filter(|p| p.len() > 2));
+        } else if hole || sunken(land, floor, middle, [w, l]) {
+            cut = true;
+        } else {
+            kept.push(part);
+        }
+    }
+    if cut { kept } else { vec![polygon.to_vec()] }
+}
+
 /// Everything of one layer of a tile.
 struct Sheet {
     geometry: Geometry,
@@ -133,8 +190,17 @@ impl Sheet {
     fn new(material: Mat, rise: f64) -> Self {
         Self { geometry: Geometry { has: Has { normal: true, uv: true, color: true }, ..Geometry::default() }, material, rise }
     }
-    /// A convex polygon of one tone.
+    /// A convex polygon of one tone, without what lies over a sunken track.
     fn lay(&mut self, polygon: &[Point], land: &dyn Land, floor: Floor, tone: [f64; 3]) {
+        let [x, z] = [0, 1].map(|k| polygon.iter().map(|p| p[k]).sum::<f64>() / polygon.len() as f64);
+        if masked(floor, x, z, land.ground(x, z)) {
+            return;
+        }
+        for part in beside(polygon, land, floor) {
+            self.face(&part, land, tone);
+        }
+    }
+    fn face(&mut self, polygon: &[Point], land: &dyn Land, tone: [f64; 3]) {
         let g = &mut self.geometry;
         let first = g.vertices.len() as u32;
         let area: f64 = (0..polygon.len()).map(|i| {
@@ -145,10 +211,6 @@ impl Sheet {
             return;
         }
         let [x, z] = [0, 1].map(|k| polygon.iter().map(|p| p[k]).sum::<f64>() / polygon.len() as f64);
-        // Nothing covers the mouth of a tunnel or an open cutting.
-        if floor(x, z, 1., 1., 0.) > land.ground(x, z) - 0.25 {
-            return;
-        }
         for p in polygon {
             // Negative U selects paving in map metres. The blocks repeat every
             // 3.2 m and count from the tile, to keep their joints sharp.
@@ -174,7 +236,7 @@ impl Sheet {
             };
             for k in 0..count as usize {
                 let (p, q) = (at(k as f64), at(k as f64 + 1.));
-                if js::max(p.2 - p.3, q.2 - q.3) < 0.03 || floor(p.0, p.1, 1., 1., 0.) > p.3 - 0.25 {
+                if js::max(p.2 - p.3, q.2 - q.3) < 0.03 || floor(p.0, p.1, 1., 1., 0.) > p.3 - 0.25 || raised.hollow(p.0, p.1) {
                     continue;
                 }
                 let g = &mut self.geometry;
@@ -217,7 +279,7 @@ fn tone(cover: Cover, tone: u8) -> [f64; 3] {
     ];
     let (base, spread) = match cover {
         Cover::Floor => return YARDS[tone as usize],
-        Cover::Alley => ([0.124, 0.122, 0.118], 0.1),
+        Cover::Alley => ([0.1, 0.099, 0.097], 0.1),
         Cover::Parking => ([0.1, 0.099, 0.098], 0.12),
         Cover::Soil => ([0.208, 0.158, 0.106], 0.2),
         Cover::Lawn => ([0.084, 0.1, 0.043], 0.2),
@@ -237,7 +299,7 @@ fn kerb(b: &Batch, ring: &[Point], land: &dyn Land, floor: Floor) {
         let cut = |a: f64, b: f64| js::abs(a - b) < 0.12 && js::abs(a / TILE - js::round(a / TILE)) * TILE < 0.12;
         let length = js::hypot(&[u - x, v - z]);
         let (mx, mz) = ((x + u) / 2., (z + v) / 2.);
-        if length < 0.6 || cut(x, u) || cut(z, v) || b.on_street(mx, mz, 0.1) || floor(mx, mz, 1., 1., 0.) > land.ground(mx, mz) - 0.25 {
+        if length < 0.6 || cut(x, u) || cut(z, v) || b.on_street(mx, mz, 0.1) || masked(floor, mx, mz, land.ground(mx, mz)) {
             continue;
         }
         let count = (length / 8.).ceil();
@@ -246,12 +308,16 @@ fn kerb(b: &Batch, ring: &[Point], land: &dyn Land, floor: Floor) {
                 let (px, pz) = (x + (u - x) * t, z + (v - z) * t);
                 v3(px, land.ground(px, pz) + 0.07, pz)
             };
+            let middle = at((k as f64 + 0.5) / count);
+            if sunken(land, floor, [middle.x, middle.z], [length / count; 2]) {
+                continue;
+            }
             b.rod(Mat::CEMENT, at(k as f64 / count), at((k as f64 + 1.) / count), 0.1, 0xb9b6ae, 0.2);
         }
     }
 }
 /// Whether a bay of waiting taxis lies in this ring.
-fn taxi_bay(plot: &Plot, ring: &[Point]) -> bool {
+pub(super) fn taxi_bay(plot: &Plot, ring: &[Point]) -> bool {
     let inside = |[x, z]: Point| {
         (0..ring.len()).fold(false, |odd, i| {
             let ([a, b], [c, d]) = (ring[i], ring[(i + 1) % ring.len()]);
@@ -263,8 +329,7 @@ fn taxi_bay(plot: &Plot, ring: &[Point]) -> bool {
 pub fn draw(b: &Batch, plot: &Plot, raised: &Raised, floor: Floor) {
     let land = raised.land;
     surfaces(&b.kit);
-    // The second layer lies on the yards, below the carriageways at 19 cm.
-    let mut sheets = [Sheet::new(GROUND, 0.05), Sheet::new(COVER, 0.1), Sheet::new(PAVERS, 0.12), Sheet::new(LAWN, 0.1)];
+    let mut sheets = [(GROUND, Cover::Floor), (COVER, Cover::Alley), (PAVERS, Cover::Plaza), (LAWN, Cover::Lawn)].map(|(m, cover)| Sheet::new(m, cover.rise()));
     for (cover, shade, rings) in &plot.covers {
         let sheet = &mut sheets[match cover {
             Cover::Floor => 0,
@@ -289,6 +354,9 @@ pub fn draw(b: &Batch, plot: &Plot, raised: &Raised, floor: Floor) {
     plot.covers.iter().filter(|c| c.0 == Cover::Plaza).for_each(|c| kerb(b, &c.2[0], raised, floor));
     // White lines at the sides and the head of every parking space.
     for &[x, z, angle] in &plot.stalls {
+        if sunken(land, floor, [x, z], [5.6; 2]) {
+            continue;
+        }
         let (c, s) = (js::cos(angle), js::sin(angle));
         let slope = |a: f64, b: f64| (land.ground(x + a, z + b) - land.ground(x - a, z - b)) / 2.;
         let (gx, gz) = (slope(1., 0.), slope(0., 1.));
@@ -310,6 +378,27 @@ mod tests {
 
     fn area(p: &[Point]) -> f64 {
         (0..p.len()).map(|i| p[i][0] * p[(i + 1) % p.len()][1] - p[(i + 1) % p.len()][0] * p[i][1]).sum::<f64>().abs() / 2.
+    }
+    /// 선로가 땅보다 1.8 m 낮은 자리(4호선 이촌과 동작 사이). 바닥은 열차 자리만 비우고 나머지는 남긴다.
+    #[test]
+    fn covers_leave_a_sunken_track_open() {
+        struct Flat;
+        impl Surface for Flat {
+            fn ground(&self, _: f64, _: f64) -> f64 {
+                10.
+            }
+        }
+        impl Land for Flat {}
+        let at = |roof: f64| move |x: f64, _: f64, w: f64, _: f64, _: f64| if (x - 24.).abs() < w / 2. + 3.27 { roof } else { f64::NEG_INFINITY };
+        let yard = [[0., 0.], [30., 0.], [30., 30.], [0., 30.]];
+        let cut = beside(&yard, &Flat, &at(13.));
+        assert!(cut.iter().flatten().all(|p| (p[0] - 24.).abs() >= 3.27), "{cut:?}");
+        let left: f64 = cut.iter().map(|p| area(p)).sum();
+        assert!((600. ..30. * (30. - 6.54)).contains(&left), "{left}");
+        // 땅 위의 선로와 고가, 깊은 터널 곁에서는 예전 그대로다.
+        for roof in [15.2, 24., -5.] {
+            assert_eq!(beside(&yard, &Flat, &at(roof)), [yard.to_vec()], "{roof}");
+        }
     }
     #[test]
     fn facets_keep_the_area_and_stay_on_one_triangle() {

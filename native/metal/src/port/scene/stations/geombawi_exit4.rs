@@ -7,6 +7,7 @@
 //! the closed way back to the box above exit 3 and all sizes are estimates.
 use super::grand_park::{exit_boards, forecourt};
 use super::incheon2::stone;
+use super::moving_stairs::{Rig, Side, Steps};
 use crate::course::Platform;
 use crate::geom::{Color, color};
 use crate::js;
@@ -164,20 +165,8 @@ pub fn geombawi_exit4(b: &Batch, st: &Platform, deck: f64) {
         b.quad(Mat::GRANITE, p(t, u0, y), p(t, u1, y), p(v, u1, y), p(v, u0, y), tread, 1.);
         b.quad(Mat::GRANITE, p(t, u0, y - rise), p(t, u1, y - rise), p(t, u1, y), p(t, u0, y), riser, 1.);
     }
-    let (u0, u1) = (AXIS + 0.2, AXIS + 1.35);
-    b.quad(Mat::RUBBER, p(FOOT, u0, floor + 0.08), p(TOP, u0, deck + 0.08), p(TOP, u1, deck + 0.08), p(FOOT, u1, floor + 0.08), 0x33363a, 1.);
-    for u in [AXIS + 0.12, AXIS + 1.42] {
-        b.quad(
-            Mat::GLASS,
-            p(FOOT - 0.7, u, floor),
-            p(TOP, u, deck + 0.05),
-            p(TOP, u, deck + 0.98),
-            p(FOOT - 0.7, u, floor + 0.95),
-            0x2f9184,
-            1.,
-        );
-        b.rod(Mat::RUBBER, p(FOOT - 0.7, u, floor + 0.98), p(TOP, u, deck + 1.), 0.05, 0x1d2022, 0.09);
-    }
+    let climb = |t: f64, q: f64, h: f64| p(FOOT + t, AXIS + q, floor + h);
+    Rig { b, at: &climb }.escalators(&Steps::over(TOP - FOOT, deck - floor, false), &[0.77], 1.12, &[0.12, 1.42], Side::Tint(0x2f9184));
     for o in [-0.5, 0.5] {
         b.rod(Mat::STEEL, p(FOOT - 1.6, AXIS + o, floor), p(FOOT - 1.6, AXIS + o, floor + 1.), 0.05, 0xd9dbd8, 0.1);
     }

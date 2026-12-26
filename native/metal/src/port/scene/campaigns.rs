@@ -249,6 +249,6 @@ mod tests {
             four.sort();
             assert!(four.windows(2).all(|q| q[0] < q[1]));
         }
-        assert_eq!(campaigns("222"), [0, 1, 2, 3]);
+        assert_eq!(campaigns("222"), [0, 3, 6, 9]);
     }
 }

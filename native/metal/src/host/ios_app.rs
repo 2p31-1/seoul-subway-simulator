@@ -710,7 +710,14 @@ mod tests {
         phone.until("운행", |p| p.state()["screen"] == "trip" && p.state()["stage"] == "on");
         phone.until("레버", |p| p.find("메뉴").is_some());
         unsafe { seoul_metal_app_set_comfort(phone.0, true, true, true) };
-        phone.tap("비상");
+        // A tap right after the picture stood still for half a second.
+        phone.until("비상", |p| p.find("비상").is_some());
+        let at = phone.find("비상").unwrap();
+        phone.1 += 0.5;
+        phone.touch(0, at);
+        phone.frame();
+        std::thread::sleep(Duration::from_millis(100));
+        phone.touch(2, at);
         let drawn = |p: &Phone| p.json(seoul_metal_app_state_json)["frames"].as_u64().unwrap();
         let from = drawn(&phone);
         phone.until("열 장", |p| drawn(p) >= from + 10);

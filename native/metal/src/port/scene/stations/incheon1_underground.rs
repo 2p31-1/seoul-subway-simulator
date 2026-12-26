@@ -14,6 +14,7 @@ use super::incheon2_underground::AISLE;
 use crate::course::{Course, Platform};
 use crate::scene::geometry::Batch;
 use crate::scene::open_station::Apron;
+use crate::scene::props::placing::platform::under_island::Stands;
 use crate::scene::signs::Signs;
 
 const AZURE: u32 = 0x8dbede;
@@ -25,7 +26,7 @@ fn plan(code: &str) -> Option<Plan> {
         "I107" | "I108" | "I109" => Plan { wall: Wall::Panel, stripes: &[(0., 0.62, 0x8f9092)], lamps: &[(Lamp::Disc, 0.9, 2.8), (Lamp::Square, 2.3, 3.6), (Lamp::Square, 4.7, 3.6)], field: Some(0x7f9fca), floor: Some(Floor::Chips), ..PLAN },
         // 1999
         "I112" => Plan { wall: Wall::Tile, color: Some(0xd4ddd3), stripes: &[(-1.4, 1.9, 0x7fae98)], posts: Some(Post { bond: true, base: Some(0xa9abaa), ..Post::new(Kind::Tile, 0xddd8d2) }), lamps: &[(Lamp::Long, 3.4, 4.8)], trim: Some(0x6e9a80), ..PLAN },
-        "I113" => Plan { wall: Wall::Tile, color: Some(0xe4e1d3), stripes: &[(0.13, 0.23, 0xc9ba55)], motif: Some(Motif::Drip), lamps: &[(Lamp::Cross, 1.9, 2.8), (Lamp::Cross, 3.7, 2.8)], ceiling: Ceiling::Slats, ..PLAN },
+        "I113" => Plan { wall: Wall::Tile, color: Some(0xe4e1d3), stripes: &[(0.13, 0.23, 0xc9ba55)], motif: Some(Motif::Drip), flank: if crate::material::WEB_LOOK { None } else { Some(0x8d857d) }, lamps: &[(Lamp::Cross, 1.9, 2.8), (Lamp::Cross, 3.7, 2.8)], ceiling: Ceiling::Slats, ..PLAN },
         "I114" => Plan { wall: Wall::Tile, color: Some(0xd8cda2), motif: Some(Motif::Crosses), lamps: &[(Lamp::Long, 5., 2.4)], trim: Some(0x4c4f4c), ..PLAN },
         "I115" => Plan { wall: Wall::Tile, color: Some(0xdcd3a8), motif: Some(Motif::Steps), lamps: &[(Lamp::Long, 5., 2.4)], floor: Some(Floor::Shards), ..PLAN },
         "I116" => Plan { wall: Wall::Tile, color: Some(0xdcdfdd), posts: Some(Post { halo: Some(0x9a7f74), crown: true, ..Post::new(Kind::Tile, 0xe2e5e3) }), lamps: &[(Lamp::Cross, 2.6, 5.6)], ceiling: Ceiling::Slats, floor: Some(Floor::Studs), ..PLAN },
@@ -47,12 +48,13 @@ fn plan(code: &str) -> Option<Plan> {
         // grey tiles mark the stairs themselves (#18810).
         "I130" => Plan { wall: Wall::Tile, color: Some(0xdfe3df), stripes: &[(0.92, 0.23, AZURE), (1.38, 0.23, AZURE)], posts: Some(Post { few: true, ..Post::new(Kind::Enamel, 0x86c0cf) }), flank: Some(0x8f8c87), lamps: &[(Lamp::Long, 3.7, 2.4)], ceiling: Ceiling::Slats, floor: Some(Floor::Lanes), inlay: 0xb58f80, ..PLAN },
         // Heights from the station plate of 2.18 m (#19402), ceiling from #18811.
-        "I131" => Plan { wall: Wall::Tile, color: Some(0xe0e0d8), dado: Some((0.49, 0x9a938a)), stripes: &[(0.82, 0.065, 0x4f9f92), (1.24, 0.065, 0x4f9f92), (1.66, 0.065, 0x4f9f92), (2.02, 0.065, 0x4f9f92), (2.09, 0.21, 0xc9ac45), (2.31, 0.065, 0x4f9f92)], lamps: &[(Lamp::Cross, 2.8, 2.8), (Lamp::Cross, 4.7, 2.8)], middle: Some((2.1, 1., 0xc9b23c)), floor: Some(Floor::Patches), inlay: 0xb58d78, ..PLAN },
+        "I131" => Plan { wall: Wall::Tile, color: Some(0xe0e0d8), dado: Some((0.49, 0x9a938a)), stripes: &[(0.82, 0.065, 0x4f9f92), (1.24, 0.065, 0x4f9f92), (1.66, 0.065, 0x4f9f92), (2.02, 0.065, 0x4f9f92), (2.09, 0.21, 0xc9ac45), (2.31, 0.065, 0x4f9f92)], lamps: &[(Lamp::Cross, 2.8, 2.8), (Lamp::Cross, 4.7, 2.8)], middle: Some((2.1, 1., 0xc9b23c)), floor: Some(Floor::Patches), inlay: 0xc3a488, ..PLAN },
         "I132" => Plan { wall: Wall::Panel, color: Some(0xa3b39f), posts: Some(Post { fine: true, zigzag: Some(0x6ba3cc), ..Post::new(Kind::Tile, 0xd8bf5a) }), lamps: &[(Lamp::Long, 3.3, 4.8)], trim: Some(0x596055), floor: Some(Floor::Bars), inlay: 0xa38474, ..PLAN },
         // Songdo
         "I133" => Plan { wall: Wall::Panel, color: Some(0xdad7cf), posts: Some(Post::new(Kind::Mosaic, 0xffffff)), lamps: &[(Lamp::Cross, 1.6, 2.8), (Lamp::Cross, 3.6, 2.8)], floor: Some(Floor::Bars), ..PLAN },
         "I134" => Plan { wall: Wall::Panel, color: Some(0xe2e1dd), posts: Some(Post { rings: true, sash: Some(0xbfa34b), base: Some(0xa9abaa), ..Post::new(Kind::Enamel, 0xbc8c92) }), lamps: &[(Lamp::Long, 1.5, 2.8), (Lamp::Long, 2.4, 2.8), (Lamp::Long, 4.8, 2.8)], floor: Some(Floor::Bars), ..PLAN },
-        "I135" => Plan { wall: Wall::Panel, color: Some(0xd9d6d1), posts: Some(Post { rings: true, sash: Some(0xa16b35), base: Some(0xa9abaa), ..Post::new(Kind::Enamel, 0x4c74a0) }), lamps: &[(Lamp::Cross, 1.8, 2.8), (Lamp::Cross, 3.4, 5.6)], floor: Some(Floor::Bars), ..PLAN },
+        // Steel strips between the panels (34580, 34581).
+        "I135" => Plan { wall: Wall::Panel, color: Some(0xd9d6d1), stripes: if crate::material::WEB_LOOK { &[] } else { &[(0.8, 0.045, 0xa7a8a5), (1.5, 0.045, 0xa7a8a5), (2.2, 0.045, 0xa7a8a5)] }, posts: Some(Post { rings: true, sash: Some(0xa16b35), base: Some(0xa9abaa), ..Post::new(Kind::Enamel, 0x4c74a0) }), lamps: &[(Lamp::Cross, 1.8, 2.8), (Lamp::Cross, 3.4, 5.6)], floor: Some(Floor::Bars), ..PLAN },
         "I136" => Plan { wall: Wall::Granite, color: Some(0xb9b5ac), posts: Some(Post { rings: true, sash: Some(0xb5bd76), base: Some(0xa9abaa), ..Post::new(Kind::Enamel, 0xd7a857) }), drums: Some(2.6), lamps: &[(Lamp::Disc, 0.9, 2.8), (Lamp::Cross, 1.8, 2.8), (Lamp::Cross, 3.4, 5.6)], floor: Some(Floor::Bars), ..PLAN },
         // Dark slate crossed by bright steel strips, with paler piers (#34585,
         // #33121), and square orange posts (#18813). Round ones stand in the hall.
@@ -101,8 +103,21 @@ const LATER: Style = Style {
     ..FIRST
 };
 #[allow(clippy::too_many_arguments)]
-pub fn incheon1_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron], labels: &Signs, a: f64, z: f64, f: f64, y: f64) {
-    let first = ("I112"..="I132").contains(&&*st.stop.code);
-    let draw = if st.layout.as_deref() == Some("island") { islands } else { fit_out };
-    draw(b, st, aprons, labels, a, z, f, y, plan, if first { &FIRST } else { &LATER });
+pub fn incheon1_interior(
+    b: &Batch,
+    st: &Platform,
+    plan: &Plan,
+    aprons: &[Apron],
+    labels: &Signs,
+    a: f64,
+    z: f64,
+    f: f64,
+    y: f64,
+) -> Stands {
+    let style = if ("I112"..="I132").contains(&&*st.stop.code) { &FIRST } else { &LATER };
+    if st.layout.as_deref() == Some("island") {
+        return islands(b, st, aprons, labels, a, z, f, y, plan, style);
+    }
+    fit_out(b, st, aprons, labels, a, z, f, y, plan, style);
+    Stands::default()
 }
