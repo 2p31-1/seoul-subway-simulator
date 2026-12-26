@@ -685,7 +685,9 @@ const JANGAM: [(f64, f64); 4] = [(6680., -14887.), (6563., -14892.), (6583., -15
 /// the store beside Anyang, and the hall and the Line 7 shed at Dobongsan.
 /// Three filled-in houses, on no map, stood on the open square north of
 /// Dongincheon (#28230, #28231).
-const K1_FRONTS: [(f64, f64); 15] = [
+const K1_FRONTS: [(f64, f64); 17] = [
+    (8503., -59439.),
+    (8280., -50897.),
     (11149., 85902.),
     (-5361., 5433.),
     (-4606., 5882.),

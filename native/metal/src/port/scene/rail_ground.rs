@@ -8,6 +8,7 @@ use super::stations::line2_exits::in_guro_stair;
 use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
 use super::platform_access::{below_concourse, stair_holes};
 use super::stations::neighbour::{Neighbour, bush_beside, neighbour_roads};
+use super::stations::stair_plots::{slope_room, stairs_near};
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
 use super::oksu_bank::oksu_offset;
@@ -631,17 +632,19 @@ fn on_bore<'a>(c: &'a Course, a: f64, z: f64, axis: Axis<'a>) -> impl Fn(f64) ->
 struct Streets<'a> {
     c: &'a Course,
     bores: Vec<Bore>,
+    /// Covered stairs that stand in the slope (stair_plots.rs).
+    stairs: bool,
 }
 impl<'a> Streets<'a> {
     fn new(c: &'a Course, a: f64, z: f64) -> Self {
         let p = c.frame((a + z) / 2.);
         let land = verge_land(c);
         let bores = land.as_ref().and_then(|l| l.bores.as_ref()).map_or(vec![], |near| near(p.x, p.z, (z - a) / 2. + 60.));
-        Self { c, bores }
+        Self { c, bores, stairs: stairs_near(p.x, p.z, (z - a) / 2. + 40.) }
     }
     /// Sweeps go in short steps there, or a slope would reach into the bore between two of them.
     fn step(&self) -> f64 {
-        if self.bores.is_empty() { 2.5 } else { 0.7 }
+        if self.bores.is_empty() && !self.stairs { 2.5 } else { 0.7 }
     }
     fn at(&self, d: f64, x: f64) -> (f64, f64) {
         let (p, r) = (self.c.frame(d), x * self.c.layout_sign(d));
@@ -656,6 +659,10 @@ impl<'a> Streets<'a> {
                 let (u, v) = self.at(d, x + side * out);
                 room = js::min(room, out + 2. * js::max(0., bore.near(u, v).0 - GAP));
             }
+        }
+        if self.stairs {
+            let [at, ahead] = [0., 1.].map(|out| self.at(d, x + side * out)).map(|(u, v)| [u, v]);
+            room = js::min(room, slope_room(at, ahead));
         }
         js::max(0.005, js::min(1., room / reach))
     }
@@ -769,7 +776,7 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     let step = streets.step();
     let low = before_low_roads(c, a, z, side, &edge, &GRAVEL, -0.6);
     let clear = |d: f64| js::min(low(d), streets.spread(d, edge(d), side, 4.18));
-    let narrow = squeeze.is_none() && ([a, mid, z].iter().any(|d| clear(*d) < 1.) || !streets.bores.is_empty());
+    let narrow = squeeze.is_none() && ([a, mid, z].iter().any(|d| clear(*d) < 1.) || !streets.bores.is_empty() || streets.stairs);
     let spread = if narrow { Some(&clear as Axis) } else { squeeze.as_ref().map(|f| f as Axis) };
     if wall.is_some() {
         let curb = |d: f64| outer(d) + side * 1.94;
