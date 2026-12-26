@@ -146,6 +146,16 @@ pub fn underpass_roof(x: f64, z: f64) -> Option<f64> {
     let s = past(x, z, length);
     (s >= 0. && s <= length && beside(&MAIN, x, z).distance <= HALF + 4.).then_some(ROOF)
 }
+/// 지하도의 천장 판 밑면의 높이와, 어귀 밖에서 거기까지 내려가는 몫. 본선의 위치에서만 있다.
+pub fn under_the_slab(c: &Course, x: f64, z: f64) -> Option<[f64; 2]> {
+    /// 가선이 어귀 앞에서 내려가는 거리. 추정.
+    const EASE: f64 = 30.;
+    if WEB_LOOK || c.track.han.is_none() || !in_the_box(x, z, EASE) || beside(&MAIN, x, z).distance > HALF {
+        return None;
+    }
+    let (length, s) = (length(), past(x, z, length()));
+    Some([ROOF - 0.7, 1. - smoothstep(js::max(-s, s - length), 2., EASE)])
+}
 /// Where the mains are inside the box, or within `reach` metres of one of its mouths.
 pub fn in_the_box(x: f64, z: f64, reach: f64) -> bool {
     let length = length();
