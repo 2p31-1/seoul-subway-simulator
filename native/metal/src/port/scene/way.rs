@@ -77,7 +77,7 @@ use super::terminal_markers::terminal_markers;
 use super::tunnel_cover::tunnel_cover;
 use super::turnout::{Axis, far_turnout_end, lone_road, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
 use super::points::between_blades;
-use super::twin_bore::{in_twin_bore, twin_bores};
+use super::twin_bore::{easings, in_twin_bore, twin_bores, vault_rise};
 use super::verge::{bare_edges, barriers, dangsan_wall, grass_clump, scrub, trim_grass, verge, verge_land};
 use super::wayside::{Lamps, road_axes, wayside};
 use super::yard_joins::{draw_joins, join_openings, joins_beside};
@@ -1091,7 +1091,7 @@ pub fn contact_run(b: &Batch, mut a: f64, mut z: f64, x0: Axis) {
             let center = middle + extra;
             let half = middle + js::abs(extra) + (if mountain { 3.45 } else { dim.side - js::min(0., siding_at(c, d)) });
             return (if mountain { 2.12 } else { 2.54 })
-                + (if mountain { 5.03 } else { 4.05 }) * js::sqrt(js::max(0., 1. - js::pow((x - center) / half, 2.)));
+                + (if mountain { 5.03 } else { 4.05 * vault_rise(c, d) }) * js::sqrt(js::max(0., 1. - js::pow((x - center) / half, 2.)));
         });
         return;
     }
@@ -2638,6 +2638,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             saetgang_portal(b, d, 1.);
         }
     }
+    split.extend(easings(c));
     // A screen on the EverLine brings its own parapet, so the plain one has to
     // stop exactly where the screen starts.
     if c.line.code == "Kk" {
