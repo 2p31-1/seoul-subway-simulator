@@ -37,7 +37,7 @@ struct Lists<'a> {
     flare: HashSet<&'a str>,
     beak: HashMap<&'a str, Hand>,
     #[serde(rename = "poleSide")]
-    pole_side: HashMap<&'a str, Hand>,
+    pole_side: HashMap<&'a str, Stand>,
     bow: HashSet<&'a str>,
     barrel: HashSet<&'a str>,
     shell: HashSet<&'a str>,
@@ -57,6 +57,15 @@ static LISTS: LazyLock<Lists<'static>> =
 enum Hand {
     Left,
     Right,
+}
+/// Where the sign pillar stands, as one walks in: beside the mouth, or behind
+/// the far end of the stairs.
+#[derive(Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Stand {
+    Left,
+    Right,
+    Back,
 }
 
 /// Sign pillar beside an exit. The dark kits of Line 9 and of Incheon stand on
@@ -978,11 +987,9 @@ b.kit.sign(name, &Arc::new(map), 0.92);
 b.own_sign(key);
 (s.block)(key, u + side * long / 2., 2.65, front + 0.3, long - 0.1, 0.44, 0.1, 0xffffff);
 }
-/// Free-standing exit pillar with a yellow head beside the mouth. False
-/// where the map leaves no room for it.
 /// Side of the local u where the pillar of a new exit stands.
 pub fn lean_side(e: &Entrance) -> f64 {
-    if LISTS.pole_side.get(&*format!("{}/{}", e.station, e.exit)) == Some(&Hand::Right) { -1. } else { 1. }
+    if LISTS.pole_side.get(&*format!("{}/{}", e.station, e.exit)) == Some(&Stand::Right) { -1. } else { 1. }
 }
 /// Distance from the mouth to the edge of the lowest step.
 pub fn steps_reach(e: &Entrance, steps: f64) -> f64 {
@@ -993,33 +1000,42 @@ pub fn steps_reach(e: &Entrance, steps: f64) -> f64 {
     let tread = js::min(0.32, js::max(0.12, (room - 0.35) / js::max(1., steps - 1.)));
     js::max(0.35, js::min(1.1, room - tread * (steps - 1.))) + tread * (steps - 1.)
 }
-pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> bool {
-    let [left, right, ahead, _] = e.apron;
+/// The middle of the sign pillar beside an exit, in its `u` and `v`. None where
+/// the map leaves no room for it.
+pub fn pole_place(e: &Entrance) -> Option<[f64; 2]> {
     let front = -e.length / 2.;
-    let mut v = front + 0.45;
+    // The pillar of the glass dome stands outside, by its front steps.
+    if listed("dome", e) {
+        return Some([-4.5, front - 3.2]);
+    }
     // Someone who walks in has the local +u on the left.
-    let other = left >= 0.95 && LISTS.pole_side.get(&*format!("{}/{}", e.station, e.exit)) == Some(&Hand::Right);
-    let u = if right >= 0.95 && !other {
-        e.width / 2. + 0.55
-    } else if left >= 0.95 {
-        -e.width / 2. - 0.55
-    } else if ahead >= 1.6 {
-        v = front - js::min(ahead - 0.4, 2.8);
-        e.width / 2. - 0.24
-    } else {
-        return false;
-    };
+    let [right, left, ahead, rear] = e.apron;
     // On the newest extensions it stands clear of the canopy, by the foot of the
     // steps on the side of the road (44419, 44411, 29288, 18675, 29297).
-    let (u, v) = if lean(e).is_some() {
+    if lean(e).is_some() && (js::max(left, right) >= 0.95 || ahead >= 1.6) {
         let side = lean_side(e);
-        let room = if side > 0. { right } else { left };
-        (side * (e.width / 2. + js::max(0.32, js::min(room - 0.3, 1.2))), front - js::max(0.6, js::min(ahead - 0.5, 2.5)))
-    } else {
-        (u, v)
+        let room = if side > 0. { left } else { right };
+        return Some([side * (e.width / 2. + js::max(0.32, js::min(room - 0.3, 1.2))), front - js::max(0.6, js::min(ahead - 0.5, 2.5))]);
+    }
+    let seen = LISTS.pole_side.get(&*format!("{}/{}", e.station, e.exit));
+    if seen == Some(&Stand::Back) && rear >= 0.8 {
+        return Some([0., e.length / 2. + 0.5]);
+    }
+    let beside = |side: f64, room: f64| (room >= 0.95).then_some([side * (e.width / 2. + 0.55), front + 0.45]);
+    // Where a wall or the kerb is too near, photographs show it some metres
+    // ahead of the corner on that side (20787, 28551). The distance is an estimate.
+    let before = |side: f64| (ahead >= 1.6).then(|| [side * (e.width / 2. - 0.24), front - js::min(ahead - 0.4, 2.8)]);
+    let seen = match seen {
+        Some(Stand::Left) => beside(1., left).or_else(|| before(1.)),
+        Some(Stand::Right) => beside(-1., right).or_else(|| before(-1.)),
+        _ => None,
     };
-    // The pillar of the glass dome stands outside, by its front steps.
-    let (u, v) = if listed("dome", e) { (-4.5, front - 3.2) } else { (u, v) };
+    seen.or_else(|| beside(1., left)).or_else(|| beside(-1., right)).or_else(|| before(1.))
+}
+/// Free-standing exit pillar with a yellow head beside the mouth. False
+/// where the map leaves no room for it.
+pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> bool {
+    let Some([u, v]) = pole_place(e) else { return false };
     let black = !matches!(pole, Totem::Teal | Totem::Blue);
     let amber = pole == Totem::Amber;
     let (paint, cap, solid) = pole.colours();

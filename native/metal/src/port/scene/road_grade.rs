@@ -15,7 +15,7 @@ use super::seoul_bridges::metro_deck_level;
 use super::stations::hall_stands::plain_halls;
 use super::subway_entrances::to_entrance;
 use super::teal_overpass::{TEAL_DEPTH, teal_span};
-use super::underpass::{LOW, Trench, buried, headroom, mouth_level, trenches};
+use super::underpass::{LOW, Trench, buried, headroom, mouth_level, sinks, trenches};
 use super::ttukseom::ttukseom_road_level;
 use crate::course::Course;
 use crate::js;
@@ -487,10 +487,14 @@ impl RoadGrade {
             })
             .collect();
         let tilts: Vec<f64> = ids.iter().zip(&edges).map(|(id, edge)| self.tilt(&self.roads[*id], edge, self.solved[id])).collect();
-        if lifts.iter().all(Option::is_none) && tilts.iter().all(|y| *y == 0.) {
+        let sinks = sinks(self, &ids);
+        if lifts.iter().chain(&sinks).all(Option::is_none) && tilts.iter().all(|y| *y == 0.) {
             return;
         }
-        for ((edge, lift), tilt) in edges.iter_mut().zip(lifts).zip(tilts) {
+        for (((edge, lift), tilt), sink) in edges.iter_mut().zip(lifts).zip(tilts).zip(sinks) {
+            if let Some(y) = sink {
+                edge.ends.iter_mut().for_each(|p| p.cap = js::min(p.cap, y));
+            }
             if tilt > 0. {
                 edge.ends.iter_mut().for_each(|p| p.cap -= tilt);
             }
