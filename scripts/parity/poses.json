@@ -7826,6 +7826,9 @@
 {"id":"c6-637-post-f","route":"K6","view":"free","time":"12:00","headlight":false,"tags":["station","platform"],"station":"창신","dir":1,"spot":[-40,-3.6,2.75],"yaw":12,"pitch":0,"fov":55,"note":"창신 기둥 타일 (셈한 값, 그려 보지 않음)"},
 {"id":"c6-638-post-f","route":"K6","view":"free","time":"12:00","headlight":false,"tags":["station","platform"],"station":"보문","dir":1,"spot":[-40,-3.6,2.75],"yaw":12,"pitch":0,"fov":55,"note":"보문 기둥 타일 (셈한 값, 그려 보지 않음)"},
 {"id":"way56-646-hall","route":"K6","station":"화랑대","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"화랑대 대합실의 부조. 한강진 자세를 옮긴 값, 그려 보지 않음"},
-{"id":"way56-647-hall","route":"K6","station":"봉화산","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"봉화산 대합실의 벽. 한강진 자세를 옮긴 값, 그려 보지 않음"}
+{"id":"way56-647-hall","route":"K6","station":"봉화산","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"봉화산 대합실의 벽. 한강진 자세를 옮긴 값, 그려 보지 않음"},
+{"id":"deep-618-wall-r","route":"K6","station":"디지털미디어시티","dir":-1,"view":"free","spot":[-40,3.4,2.75],"yaw":-10,"tags":["line56","station"],"note":"디지털미디어시티 승강장, 반대 방향의 벽 띠. 다른 자세의 값, 그려 보지 않음"},
+{"id":"deep-617-wall","route":"K6","station":"증산","view":"free","spot":[-40,3.4,2.75],"yaw":-10,"tags":["line56","station"],"note":"증산 승강장 벽의 역명판. 다른 자세의 값, 그려 보지 않음"},
+{"id":"deep-636-hall","route":"K6","station":"동묘앞","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"동묘앞 대합실의 액자 벽. 화랑대 자세의 값, 그려 보지 않음"}
 ]
 }
