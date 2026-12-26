@@ -8210,6 +8210,11 @@
 {"id": "five-p552-r", "route": "K5M", "station": "오금", "dir": -1, "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["five", "station", "platform"], "note": "오금 승강장, 방화 쪽"},
 {"id": "five-p553-r", "route": "K5M", "station": "개롱", "dir": -1, "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["five", "station", "platform"], "note": "개롱 승강장, 방화 쪽"},
 {"id": "five-p554-r", "route": "K5M", "station": "거여", "dir": -1, "view": "free", "spot": [-36, 3.1, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["five", "station", "platform"], "note": "거여 승강장, 방화 쪽"},
-{"id": "five-p555-r", "route": "K5M", "station": "마천", "dir": -1, "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["five", "station", "platform"], "note": "마천 승강장, 방화 쪽"}
+{"id": "five-p555-r", "route": "K5M", "station": "마천", "dir": -1, "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["five", "station", "platform"], "note": "마천 승강장, 방화 쪽"},
+{"id":"l1b-gasan-north-wall","route":"K1S","station":"가산디지털단지","dir":-1,"offset":600,"view":"front","tags":["l1b"],"note":"가산 북쪽 650~900 m 동편(진행 오른쪽)의 띠 방음벽"},
+{"id":"l1b-doksan-north-pines","route":"K1S","station":"독산","dir":-1,"offset":420,"view":"front","tags":["l1b"],"note":"독산 북쪽 담 뒤 소나무"},
+{"id":"l1b-gasan-south-pines","route":"K1S","station":"독산","dir":-1,"offset":780,"view":"front","tags":["l1b"],"note":"녹색 울타리 뒤 소나무"},
+{"id":"window4-k4-banwol-overpass","route":"K4","dir":-1,"station":"상록수","offset":2400,"view":"front","headlight":false,"time":"12:00","date":"2026-10-15","tags":["front","day","window"],"note":"셈한 값, 그려 보지 않음. 둘째 굴을 나온 곳에서 높은 고가. 견줄 영상 w82nya1_t0c 108초"},
+{"id":"window4-k4-banwol-footbridge","route":"K4","dir":-1,"station":"상록수","offset":3598,"view":"front","headlight":false,"time":"12:00","date":"2026-10-15","tags":["front","day","window"],"note":"셈한 값, 그려 보지 않음. 셋째 굴을 나온 곳에서 보행 육교. 전차선 기둥이 상판에 박히지 않는지. 견줄 영상 w82nya1_t0c 162초"}
 ]
 }

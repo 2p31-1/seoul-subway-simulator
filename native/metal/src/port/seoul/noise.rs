@@ -420,6 +420,9 @@ fn build() -> Vec<(&'static str, Section)> {
         ("plank", section(&[(3.02, 0xaca89b, Vertical), (3.42, 0xb7b3a6, Vertical)], 0x9b988d, 2.5, 0.2, 0.28)),
         ("plankGreen", section(&[(2.3, 0xb3b0a4, Vertical), (2.52, 0x79bd93, Vertical), (3.42, 0xb3b0a4, Vertical)], 0x9b988d, 2.5, 0., 0.28)),
         ("creamGreen", section(&[(2.25, 0xd3d5c2, Vertical), (2.62, 0x8bcb7a, Vertical), (3.42, 0xd3d5c2, Vertical)], 0xb9bdac, 2.5, 0., 0.28)),
+        // North of Gasan, right side towards Seoul (7IZCumA9B_c 192 s): grey sheets on
+        // a concrete foot with a green band under a yellow one. Heights are estimates.
+        ("yellowGreen", section(&[(0.9, 0x8f8c83, Concrete), (1.75, 0xb7b9b3, Flat), (2.1, 0x3c8a5c, Flat), (2.5, 0xd0ae45, Flat), (3.5, 0xbdbfbc, Vertical)], 0x898d8e, 3., 0., 0.28)),
         ("greenShed", section(&[(3.2, 0x2b8574, Vertical), (3.44, 0x37907f, Flat)], 0x256f62, 5., 0., 0.28)),
         ("mosaic", section(&[(1.64, 0x85aa70, Flat), (2.51, 0xc9c7a4, Flat), (4.15, 0x8fbfc5, Flat)], 0x50585b, 2., 0., 0.28)),
         (
