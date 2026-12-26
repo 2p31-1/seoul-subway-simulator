@@ -4,7 +4,7 @@ use super::gyeongin_profile::fit_gyeongin_profile;
 use super::line1_profile::fit_surface_profile;
 use super::daebang_profile::fit_daebang;
 use super::guro_profile::{fit_guro_profile, guro_alignment, guro_local};
-use super::map::l1::{SOUTH_TURN, SOUTH_TURN_FAST, road_kind, south_turn};
+use super::map::l1::{Berth, SOUTH_TURN, SOUTH_TURN_FAST, own_roads, road_kind, south_turn};
 use super::lanes::share_track;
 use super::rail_curves::join_express_leg;
 use super::rail_map::{fit_roads, grade_roads, over_roads};
@@ -387,9 +387,11 @@ struct Working<'a> {
     fixed: Vec<bool>,
     /// Stations where this train lets an express pass, on the loop outside the mains.
     waits: Vec<String>,
+    /// Stations where this train is on a road of its own on the way down, the side of its doors there and the platform.
+    sides: Vec<(&'a str, Berth)>,
 }
 fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, working: &Working) -> Track {
-    let &Working { fast, kind, pass_jungnang, ref fixed, ref waits } = working;
+    let &Working { fast, kind, pass_jungnang, ref fixed, ref waits, ref sides } = working;
     let key = line.code.as_str();
     // Lines not on the shared map yet keep the layout they had.
     let on = line.shared;
@@ -1247,6 +1249,11 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         if on && down && (key == "K1D" && name == "광운대" || key == "K1S" && name == "병점" && express) {
             stop.side = -1.;
         }
+        // 시발 열차와 병점의 각역 열차(seoul/map/l1.rs의 `own_roads`).
+        if let Some(&(_, (side, number))) = sides.iter().find(|s| down && s.0 == name) {
+            stop.side = side;
+            stop.platform = Some(number.to_string());
+        }
         stop.layout = Some(
             if jangam || sinnae || kkachisan || shared_edge || uncheon || jipyeong || turnback || looped {
                 "stacked"
@@ -1690,7 +1697,9 @@ pub(crate) fn make_departure(
     let road_kind = if pass_jungnang { Some("중랑 통과") } else { run.and_then(|run| road_kind(key, &names, run)).or(kind) };
     let waits = if shared { refuges(key, &route.stops, booking) } else { vec![] };
     let road_kind = if waits.is_empty() || pass_jungnang { road_kind } else { Some(REFUGE) };
-    let plans = if shared { over_trunks(db, key, road_kind, &route.stops, &waits, &mut route.forward) } else { vec![] };
+    let own = run.map_or_else(Vec::new, |run| own_roads(key, &names, run));
+    let sides: Vec<(&str, Berth)> = own.iter().map(|&(row, berth)| (row.from, berth)).collect();
+    let plans = if shared { over_trunks(db, key, road_kind, &route.stops, &waits, &own, &mut route.forward) } else { vec![] };
     let mut line = build_line(key, &route, shared);
     connect(db, &mut line);
     if key.starts_with("K1") {
@@ -1713,7 +1722,7 @@ pub(crate) fn make_departure(
     let sections: HashMap<&str, &str> = base.stops.iter().enumerate().map(|(i, s)| (s.code.as_str(), signature(i))).collect();
     // Expresses of the Gyeongui-Jungang and Gyeongchun lines run on the local roads.
     let fixed = (0..route.stops.len()).map(|i| plans.iter().any(|p| p.holds(i))).collect();
-    let working = Working { fast: fast && !(shared && (key.starts_with("Kc") || key.starts_with("Kf"))) || key == "K9X", kind, pass_jungnang, fixed, waits };
+    let working = Working { fast: fast && !(shared && (key.starts_with("Kc") || key.starts_with("Kf"))) || key == "K9X", kind, pass_jungnang, fixed, waits, sides };
     let mut pair =
         [track(&line, 1., &route.forward, &sections, &working), track(&line, -1., &route.back, &sections, &working)];
     fit_sections(&line, &route.forward, &route.back, &mut pair);

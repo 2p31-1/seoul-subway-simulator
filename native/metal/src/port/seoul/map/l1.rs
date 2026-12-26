@@ -78,6 +78,44 @@ pub const SHARED: &[Shared] = &[
     Shared::new("K1S", "K1S", "가산디지털단지", "신창").only(&["일반·급행선"]).reach(1100., 160.),
 ];
 
+/// 옮겨 서는 자리의 문 쪽(+1이 오른쪽)과 승강장 번호.
+pub type Berth = (f64, u32);
+/// 하행 시발 열차가 각역 열차의 선로가 아닌 선로에서 떠나는 역: 그 선로와 `Berth`. 줄기의 그 역
+/// 하나만 따르고, 뻗는 거리는 그 선로가 본선에 닿는 곳까지다. 각역 열차의 선형과 승강장 모형은 그대로이다.
+/// 의정부와 광운대의 2번은 하행의 오른쪽, 양주의 4번은 왼쪽의 대피선이다(OSM의 정차점과 역의 승강장 표).
+static STARTS: [(Shared, Berth); 6] = [
+    (Shared::new("K1", "K1", "의정부", "의정부").beside(uijeongbu_second).reach(300., 520.), (-1., 2)),
+    (Shared::new("K1S", "K1S", "의정부", "의정부").beside(uijeongbu_second).reach(300., 520.), (-1., 2)),
+    (Shared::new("K1D", "K1S", "의정부", "의정부").beside(uijeongbu_second).reach(300., 520.), (-1., 2)),
+    (Shared::new("K1S", "K1S", "광운대", "광운대").beside(gwangun_second).reach(280., 350.), (-1., 2)),
+    (Shared::new("K1", "K1", "양주", "양주").beside(yangju_fourth).reach(290., 360.), (1., 4)),
+    (Shared::new("K1S", "K1S", "양주", "양주").beside(yangju_fourth).reach(290., 360.), (1., 4)),
+];
+/// 병점에서 신창 방면 각역 열차는 급행과 같은 2번에 선다(역의 승강장 표). 1번은 서동탄행과 대피의 것이다.
+static BYEONGJEOM_LOCAL: Shared = Shared::new("K1S", "K1S", "병점", "병점").beside(byeongjeom_second).reach(500., 320.);
+fn uijeongbu_second(c: &Course, d: f64) -> Pair {
+    onto_loop(c, d, "110")
+}
+fn gwangun_second(c: &Course, d: f64) -> Pair {
+    onto_loop(c, d, "119")
+}
+fn yangju_fourth(c: &Course, d: f64) -> Pair {
+    onto_loop(c, d, "107")
+}
+fn byeongjeom_second(c: &Course, d: f64) -> Pair {
+    onto_loop(c, d, "P157")
+}
+/// 이 시간표 열차가 한 역에서만 옮겨 서는 선로와 그 자리.
+pub fn own_roads(key: &str, stops: &[&str], run: &Run) -> Vec<(&'static Shared, Berth)> {
+    if run.dir < 0. {
+        return vec![];
+    }
+    let first = run.calls.first().and_then(|c| stops.get(c.station as usize)).copied();
+    let starts = STARTS.iter().filter(|(row, _)| row.key == key && first == Some(row.from));
+    let local = (key == "K1S" && run.type_.starts_with("일반")).then_some(&BYEONGJEOM_LOCAL);
+    starts.map(|(row, berth)| (row, *berth)).chain(local.map(|row| (row, (-1., 2)))).collect()
+}
+
 /// 영등포에 서는 서울역행 급행. 7번 줄의 본선이 아니라 5번에 선다.
 const SEOUL_CALLING: &str = "서울 급행 영등포 정차";
 /// 구로에서 떠나거나 끝나는 경부선 열차.
@@ -819,7 +857,7 @@ pub fn trunk_of(c: &Course) -> Option<&Course> {
     if let Some(lane) = &c.track.lane {
         return trunk_of(&lane.course);
     }
-    if c.line.code == "K1" && reference(c) && c.track.trunks.is_empty() {
+    if c.line.code == "K1" && reference(c) && c.track.trunks.iter().all(|on| on.one_stop()) {
         return Some(c);
     }
     c.track.trunks.iter().find_map(|on| trunk_of(&on.course))
@@ -1214,7 +1252,7 @@ fn namyeong(c: &Course, d: f64) -> Option<Pair> {
 fn four(c: &Course, d: f64) -> Option<[f64; 3]> {
     struct Four(Vec<Row<3>>);
     // 서울 급행처럼 줄기를 떠나 달리는 열차의 반대 선로는 완행의 것이 아니다.
-    let trunk = matches!(c.line.code.as_str(), "K1" | "K1S") && c.track.trunks.iter().all(|on| on.course.line.code != c.line.code);
+    let trunk = matches!(c.line.code.as_str(), "K1" | "K1S") && c.track.trunks.iter().all(|on| on.one_stop() || on.course.line.code != c.line.code);
     let table = || {
         let mut out = if trunk { project(c, &c.line.code) } else { vec![] };
         for st in c.stations.iter().filter(|_| trunk) {
