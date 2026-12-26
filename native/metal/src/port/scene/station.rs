@@ -3129,6 +3129,12 @@ impl Core {
                     for j in [0.5, 1.5, 2.5, 3.5] {
                         pole(f + length * j / 4., length / 4., 0., mat("post-stone"), post);
                     }
+                } else if !WEB_LOOK && st.stop.code == "713" && self.c.line.code == "K7" {
+                    // Pale and darker courses of granite take turns at Nowon (20163, 27935).
+                    for j in 0..4 {
+                        let tone = if j % 2 == 0 { 0x9c958e } else { post };
+                        pole(f + length * (f64::from(j) + 0.5) / 4., length / 4., 0., shaft, tone);
+                    }
                 } else {
                     pole(f + length / 2., length, 0., shaft, post);
                 }
