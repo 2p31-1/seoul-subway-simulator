@@ -26,6 +26,7 @@ pub mod settled;
 #[allow(dead_code)]
 #[path = "props/people/portrait.rs"]
 mod shapes;
+mod surface_detail;
 #[allow(dead_code)]
 #[path = "props/people/cc0.rs"]
 mod tailored;
@@ -326,6 +327,8 @@ impl Default for Passengers {
 struct Street<'a> {
     cast: &'a mut Cast,
     coaches: &'a Coaches<'a>,
+    /// What the lamps of the platform far from the eye leave dark.
+    fill: surface_detail::PlatformFill,
     trips: &'a mut HashMap<u32, (Trip, bool)>,
     eye: V3,
     /// Nobody walks through the player in the car.
@@ -340,7 +343,7 @@ impl Street<'_> {
         }
         let far = rig::length(rig::add(gap, [0., 1., 0.]));
         let base = self.cast.base().elements;
-        self.cast.add(l, s, rig::sub(at, [base[12], base[13], base[14]]), yaw, far, false, self.coaches.light(at, yaw));
+        self.cast.add(l, s, rig::sub(at, [base[12], base[13], base[14]]), yaw, far, false, self.fill.light(self.coaches.light(at, yaw), at, self.eye));
     }
     fn trip(&mut self, who: u32, make: impl FnOnce() -> Trip) -> &Trip {
         let entry = self.trips.entry(who).or_insert_with(|| (make(), true));
@@ -542,6 +545,8 @@ impl Passengers {
         let mut street = Street {
             cast: &mut self.afoot,
             coaches: t,
+            // The lamps of a platform in a tunnel are on day and night.
+            fill: surface_detail::PlatformFill::new(c, st, true),
             trips: &mut self.trips,
             eye: [eye.x, eye.y, eye.z],
             inside,

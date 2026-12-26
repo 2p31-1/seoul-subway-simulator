@@ -52,6 +52,16 @@ const MOVE: &str = "#include <begin_vertex>
 \t\tfloat riderLying = 1.0 - clamp( texelFetch( poseTexture, ivec2( position.x > 0.0 ? 46 : 58, gl_InstanceID ), 0 ).y, 0.0, 1.0 );
 \t\triderRest.y += 0.040 * riderLying * ( 1.0 - smoothstep( 0.14, 0.42, position.y ) );
 \t}
+\t// 앉은 사람의 긴 외투 앞자락은 허벅지에 내려앉고 다리 사이로 처진다. 서 있을 때의 둥근 모양 그대로면
+\t// 떠서 안감이 들여다보인다. `rig.rs`의 `drape`와 같은 식이고, 구역 0은 안감이다. 소매와 손은 뺀다.
+\tfloat riderCoat = fract( texelFetch( poseTexture, ivec2( 77, gl_InstanceID ), 0 ).y + 0.1 );
+\tif ( riderCoat > 0.3 && ( riderBones.w < 0.5 || abs( riderBones.w - 3.0 ) < 0.5 ) && position.y > 0.45 && position.y < 0.87 ) {
+\t\tfloat riderUpright = texelFetch( poseTexture, ivec2( position.x > 0.0 ? 46 : 58, gl_InstanceID ), 0 ).y;
+\t\tfloat riderWay = smoothstep( 0.0, 1.0, ( 0.8 - riderUpright ) / 0.6 ) * smoothstep( 0.0, 1.0, ( 0.87 - position.y ) / 0.12 ) * smoothstep( 0.0, 1.0, ( 0.215 - abs( position.x ) ) / 0.03 );
+\t\tfloat riderAside = ( abs( position.x ) - 0.090 ) / 0.112;
+\t\tfloat riderLap = 0.006 + ( riderBones.w < 0.5 ? 0.096 : 0.102 ) * sqrt( max( 1.0 - riderAside * riderAside, 0.10 ) );
+\t\triderRest.z -= 0.72 * riderWay * max( riderRest.z - riderLap, 0.0 );
+\t}
 \ttransformed = vec3( dot( riderX, riderRest ), dot( riderY, riderRest ), dot( riderZ, riderRest ) );
 \t// 두 뼈를 섞으면 굽힌 무릎과 팔꿈치의 바깥쪽이 관절로 끌려 들어가 모서리가 잘린다. 끌려간 만큼 되민다.
 \t// 뼈 16과 20은 정강이, 7과 12는 아래팔이다. 번호와 관절의 자리는 `rig.rs`의 것이다.
@@ -130,9 +140,10 @@ const FILL: &str = "#if defined( RE_IndirectDiffuse )
 \tradiance = mix( radiance, radiance * 0.3 + riderFill * RECIPROCAL_PI, vRiderCar.z );
 #endif
 #include <lights_fragment_end>";
-/// 차 밖에서 옷이 새까맣게 뭉개지지 않게 하는 조도의 하한. 승강장과 거리의 모습은 전과 같다.
+/// 차 밖에서 옷이 새까맣게 뭉개지지 않게 하는 조도의 하한. 거리에서는 두지 않는다.
+/// 해가 지면 길과 살갗은 어두워지는데 옷만 낮처럼 밝게 남았다. 거리 사람은 등의 세기가 -1이다(`Lamps::STREET`).
 const FLOOR: &str = "#if defined( RE_IndirectDiffuse )
-\tirradiance = max( irradiance, vec3( 2.4 * ( 0.75 + 0.25 * dot( geometryNormal, riderUp() ) ) ) * ( 1.0 - vRiderCar.z ) * ( 1.0 - vRiderGlow.w ) );
+\tirradiance = max( irradiance, vec3( 2.4 * ( 0.75 + 0.25 * dot( geometryNormal, riderUp() ) ) ) * ( 1.0 - vRiderCar.z ) * ( 1.0 - vRiderGlow.w ) * step( - 0.5, vRiderAcross.w ) );
 #endif
 ";
 /// 사람의 겉은 모두 이것을 거쳐 객실 등을 받는다.
@@ -344,10 +355,11 @@ vec2 riderCloth( vec2 p ) {
 }
 // 어깨 끝에서 겨드랑이로 도는 솔기까지의 거리(m)와 소매인지. 옆구리와 소매의 안쪽은 자리가 겹쳐 팔뼈의 무게로 가른다.
 float riderArmhole( vec3 p ) {
-\treturn abs( p.x ) - 0.106 - 0.2124 * ( 1.355 - p.y ) - 0.052 * smoothstep( 1.235, 1.320, p.y );
+\treturn abs( p.x ) - 0.106 - 0.2124 * ( 1.355 - p.y ) - mix( 0.044, 0.052, smoothstep( 1.235, 1.320, p.y ) );
 }
 float riderSleeved( vec3 p ) {
-\treturn p.y > 1.240 ? step( 0.0, riderArmhole( p ) ) : step( 0.5, vRiderBent );
+\t// 겨드랑이에서 한쪽 재는 법에서 다른 쪽으로 서서히 옮긴다. 한 높이에서 바꾸면 줄무늬가 찢긴 것처럼 끊긴다.
+\treturn step( 0.0, mix( 0.06 * ( vRiderBent - 0.78 ), riderArmhole( p ), smoothstep( 1.150, 1.230, p.y ) ) );
 }
 // 어깨에서 손목으로 간 거리(m). 손목이 0.53이다.
 float riderDown( vec3 p ) {
@@ -488,7 +500,7 @@ vec2 riderFleece( vec3 p, vec3 n, vec2 arm, float sleeve ) {
 \tbody.y = front * max( riderSeam( bag, 0.0012 ), 0.6 * riderSeam( bag + 0.007, 0.0006 ) ) * step( - 0.02, bag );
 \tvec2 cloth = mix( body, arm * vec2( 1.0, 0.0 ) + vec2( 0.0030 * fall, 0.0 ), sleeve );
 \tcloth.x = cloth.x * 0.85 - 0.0050 + 0.0034 * gather * ( 1.0 - inside );
-\tcloth.y = max( cloth.y, smoothstep( 1.225, 1.250, p.y ) * riderSeam( riderArmhole( p ), 0.0012 ) );
+\tcloth.y = max( cloth.y, smoothstep( 1.250, 1.275, p.y ) * riderSeam( riderArmhole( p ), 0.0012 ) );
 \tcloth.y = max( cloth.y, riderSeam( edge, 0.0010 ) );
 \treturn mix( cloth, vec2( 0.0028 + ribs.x, cloth.y ), ribs.y );
 }
@@ -546,7 +558,7 @@ vec2 riderDrape( vec3 p, vec3 n, int part ) {
 \tfloat seam = riderSeam( p.z + 0.004, 0.0010 ) * step( 0.6, abs( n.x ) ) * step( p.y, 1.22 );
 \tseam = max( seam, riderSeam( p.z + 0.016, 0.0010 ) * step( 0.5, n.y ) * step( 1.36, p.y ) );
 \t// 소매를 단 솔기.
-\tfloat set = smoothstep( 1.225, 1.250, p.y ) * riderSeam( riderArmhole( p ), 0.0010 );
+\tfloat set = smoothstep( 1.250, 1.275, p.y ) * riderSeam( riderArmhole( p ), 0.0010 );
 \tif ( vRiderFabric == 9 ) return riderFleece( p, n, arm, sleeve );
 \tvec2 cloth = mix( vec2( soft * ( 0.0048 * a * waist + 0.0050 * b * pit + 0.0034 * fall ) - 0.0007 * seam, seam ), arm, sleeve );
 \tcloth = mix( cloth, vec2( cloth.x - 0.0008, 1.0 ), 0.8 * set );
