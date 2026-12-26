@@ -7807,6 +7807,14 @@
 {"id": "wire-close-a-right", "route": "K1", "dir": 1, "station": "남영", "offset": 603, "view": "free", "world": [-808.21, 37.1, 3748.46, -779.3, 38.3, 3691.6], "fov": 40, "time": "12:00", "tags": ["wire", "wire-close"], "note": "반지름 약 208 m의 지상 곡선, 오른쪽 전주 높이에서 곡선을 따라 봄"},
 {"id": "wire-close-a-left", "route": "K1", "dir": 1, "station": "남영", "offset": 603, "view": "free", "world": [-813.77, 37.1, 3745.28, -779.3, 38.3, 3691.6], "fov": 40, "time": "12:00", "tags": ["wire", "wire-close"], "note": "반지름 약 208 m의 지상 곡선, 왼쪽 전주 높이에서 곡선을 따라 봄"},
 {"id": "wire-close-k2-right", "route": "K2", "dir": 1, "station": "뚝섬", "offset": 71, "view": "free", "world": [6437.76, 27.0, 2158.32, 6474.4, 26.7, 2210.4], "fov": 40, "time": "12:00", "tags": ["wire", "wire-close"], "note": "반지름 약 143 m의 지상 곡선, 오른쪽 전주 높이에서 곡선을 따라 봄"},
-{"id": "wire-close-k2-left", "route": "K2", "dir": 1, "station": "뚝섬", "offset": 71, "view": "free", "world": [6443.17, 27.0, 2154.91, 6474.4, 26.7, 2210.4], "fov": 40, "time": "12:00", "tags": ["wire", "wire-close"], "note": "반지름 약 143 m의 지상 곡선, 왼쪽 전주 높이에서 곡선을 따라 봄"}
+{"id": "wire-close-k2-left", "route": "K2", "dir": 1, "station": "뚝섬", "offset": 71, "view": "free", "world": [6443.17, 27.0, 2154.91, 6474.4, 26.7, 2210.4], "fov": 40, "time": "12:00", "tags": ["wire", "wire-close"], "note": "반지름 약 143 m의 지상 곡선, 왼쪽 전주 높이에서 곡선을 따라 봄"},
+{"id":"dongho-rail-north","route":"K3","station":"옥수","offset":180,"view":"front","tags":["front","day","bridge"],"note":"동호대교 북쪽 접속부의 주황 난간. 거리는 셈한 값, 그려 보지 않음"},
+{"id":"dongho-rail-south","route":"K3","station":"옥수","offset":950,"view":"front","tags":["front","day","bridge"],"note":"동호대교 남쪽 접속부의 주황 난간. 거리는 셈한 값, 그려 보지 않음"},
+{"id":"dongho-girder-under","route":"K3","station":"옥수","offset":520,"view":"free","spot":[0,17,-6],"yaw":30,"pitch":8,"tags":["free","day","bridge"],"note":"다리 밑에서 본 선로 거더. 자리와 방향은 그려 보지 않음"},
+{"id":"l34n-327-rider","route":"K3","dir":1,"station":"경복궁","view":"free","spot":[2,-4.5,2.75],"yaw":0,"pitch":-2,"fov":82,"tags":["station","l34"],"note":"경복궁 승강장의 돌 기마상(자리는 촬영 뒤 맞춤)"},
+{"id":"l34n-327-gate","route":"K3","dir":1,"station":"경복궁","view":"free","spot":[29,-3.0,7.9],"yaw":180,"pitch":-3,"fov":80,"tags":["station","l34"],"note":"경복궁 대합실 불로문"},
+{"id":"l34n-327-relief","route":"K3","dir":1,"station":"경복궁","view":"free","spot":[6,-3.0,7.9],"yaw":180,"pitch":-3,"fov":90,"tags":["station","l34"],"note":"경복궁 대합실 돌 부조"},
+{"id":"l34n-328-bluewell","route":"K3","dir":1,"station":"안국","view":"free","spot":[15,-3.0,7.9],"yaw":180,"pitch":0,"fov":82,"tags":["station","l34"],"note":"안국 대합실 계단 어귀의 파란 벽"},
+{"id":"l34n-328-frieze","route":"K3","dir":1,"station":"안국","view":"free","spot":[28,-1.0,7.9],"yaw":180,"pitch":0,"fov":82,"tags":["station","l34"],"note":"안국 대합실 빛 기둥과 돌 부조"}
 ]
 }
