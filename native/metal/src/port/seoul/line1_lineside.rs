@@ -69,6 +69,15 @@ pub static SEEN_AGAIN: &[LinesideRow] = &[
     ("photo", "greenPane", 0., &[-5222.2, 5508.9, -5213.5, 5513.6, -5203., 5519.4, -5192.5, 5525.2, -5182., 5531., -5174.6, 5535.1, -5159.3, 5544.6], 0.),
 ];
 
+/// Walls seen on film which only the app draws, away from the run of `SEEN_AGAIN`.
+/// The one north of Gasan (7IZCumA9B_c 192 s) stands 5.2 m outside the outermost mapped
+/// track, on the side of Beotkkot-ro. Where it begins and ends is judged from the time
+/// after the train leaves and the Nambu beltway bridge, to within some 150 m.
+#[rustfmt::skip]
+pub static SEEN_ON_FILM: &[LinesideRow] = &[
+    ("video", "yellowGreen", 0., &[-8607.4, 8830.1, -8622.1, 8782.6, -8633.5, 8734.5, -8640.4, 8685.5, -8643.7, 8635.6, -8646.1, 8585.8], 0.),
+];
+
 /// Source, height, spacing, x and z pairs. Trees along the line as the side
 /// windows show them; the exact places and the species are not mapped.
 pub type Grove = (&'static str, f64, f64, &'static [f64]);

@@ -8,7 +8,7 @@ use super::way::gap_at;
 use crate::course::Course;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
-use crate::seoul::line1_lineside::{GROVES, House, LINESIDE, LinesideRow, LowHall, SEEN_AGAIN, SHEDS};
+use crate::seoul::line1_lineside::{GROVES, House, LINESIDE, LinesideRow, LowHall, SEEN_AGAIN, SEEN_ON_FILM, SHEDS};
 use crate::seoul::map::l1::open_roads;
 use std::sync::{Arc, Mutex};
 
@@ -28,6 +28,7 @@ fn style(finish: &str) -> &'static str {
         "greenMesh" => "greenMesh",
         "twoTier" => "twoTier",
         "darkRib" => "darkRib",
+        "yellowGreen" => "yellowGreen",
         _ => unreachable!("lineside finish {finish}"),
     }
 }
@@ -145,7 +146,8 @@ fn find(c: &Course, land: Option<&VergeLand>, again: bool) -> Vec<Wall> {
         land.is_some_and(|l| l.water.as_ref().is_some_and(|f| f(x, z)) || l.rail_pier_clear.as_ref().is_some_and(|f| !f(x, z, 0.25)))
     };
     let more: &[LinesideRow] = if again { SEEN_AGAIN } else { &[] };
-    for (seed, &(_, finish, shrubs, xz, bank)) in LINESIDE.iter().chain(more).enumerate() {
+    let film: &[LinesideRow] = if again { SEEN_ON_FILM } else { &[] };
+    for (seed, &(_, finish, shrubs, xz, bank)) in LINESIDE.iter().chain(more).chain(film).enumerate() {
         let xz = if again { before_the_leads(xz) } else { xz };
         let look = seen_again(finish, xz).filter(|_| again).unwrap_or_else(|| style(finish));
         let moved = (look == "louvreCap").then(|| set_back(xz));
@@ -514,7 +516,8 @@ mod tests {
             let (plan, tracks) = departure(&data, "K1", start, dir, None, None);
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
             let mut walls = find(&c, None, true);
-            walls.retain(|w| w.seed >= LINESIDE.len() as f64 || w.style == "louvreCap");
+            let again = LINESIDE.len()..LINESIDE.len() + SEEN_AGAIN.len();
+            walls.retain(|w| again.contains(&(w.seed as usize)) || w.style == "louvreCap");
             // Style and the least length in metres.
             for (style, least) in [("louvreCap", 200.0_f64), ("twoTier", 25.0_f64), ("darkRib", 18.0_f64), ("greenPane", 55.0_f64)] {
                 let of: Vec<&Wall> = walls.iter().filter(|w| w.style == style).collect();
