@@ -960,6 +960,11 @@ impl PlatformScreen {
     fn ever(&self, p: &Pen, d: &BoardDisplay) {
         rect(p, 0., 0., 1280., 360., hex(0x17191b), 0.);
         if d.dest.is_empty() {
+            // Between trains (18833, 18842, 18845).
+            let green = hex(0x9bd32a);
+            text(p, "Trains arrive every", 640., 110., 120., green, 1160.);
+            text(p, "6", 330., 255., 120., hex(0xe8324a), 100.);
+            text(p, "minutes.", 700., 255., 120., green, 600.);
             return;
         }
         let en = d.page % 2. == 1.;

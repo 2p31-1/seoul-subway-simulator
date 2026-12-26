@@ -43,7 +43,7 @@ pub fn accesses(code: &str) -> &'static [Access] {
         ] },
         "Y112" => const { &[Access { lift: true, ..way(-6., 1., 7.4, 1.) }, Access { twin: true, ..way(-5.3, -1., 20., -1.) }] },
         "Y113" => const { &[Access { lift: true, ..way(-3.4, 1., 11.6, 1.) }, way(-4., -1., 3.2, -1.), way(12., -1., 3.2, 1.)] },
-        "Y114" => const { &[Access { lift: true, twin: true, ..way(-6., 1., 3.4, 1.) }, Access { lift: true, ..way(0., -1., 3.2, 1.) }] },
+        "Y114" => const { &[Access { lift: true, twin: true, ..way(-6., 1., 3.4, 1.) }, way(0., -1., 3.2, 1.)] },
         "Y115" => const { &[way(6., -1., 3.2, 1.)] },
         "Y116" => const { &[Access { lift: true, ..way(-10., 1., 17., -1.) }, way(13., -1., 11., 1.)] },
         "Y117" => const { &[Access { lift: true, ..way(-12., -1., 3.4, -1.) }] },
