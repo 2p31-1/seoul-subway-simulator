@@ -195,7 +195,7 @@ impl TongueMotion {
             let find = |kind: Road| roads.iter().position(|r| *r == kind);
             let near = point(t.main, t.start);
             tongues.push(Tongue {
-                turnout: *t,
+                turnout: t,
                 toe: t.start,
                 place: [near.x, near.z],
                 dir,

@@ -249,3 +249,16 @@ fn the_time_of_day_goes_on_unless_another_one_is_chosen() {
     let now = game.sim.environment_start / 1000. + game.sim.elapsed + 9. * 3600.;
     assert_eq!((now.rem_euclid(86400.) / 60.).floor(), 6. * 60. + 30.);
 }
+
+#[test]
+fn a_trip_in_the_rain_goes_on_with_washed_rails() {
+    let choice = pick("K2", "한양대", 1.);
+    let rain = Preferences { weather: seoul_port::seoul::environment::Weather::Rain, fall: 50., radio: false, ..Preferences::default() };
+    let begin = || RAILWAY.depart(&choice, Mode::Ride, rain.clone(), 1.7e12, None).ok().unwrap();
+    let mut game = begin();
+    game.sim.step(60.);
+    let text = write(&game.sim, &choice);
+    let mut next = begin();
+    next.resume_from(&read(&text), "real", NOW).unwrap();
+    assert!(next.sim.adhesion.unwrap().fallen > 1.);
+}

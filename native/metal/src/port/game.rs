@@ -455,7 +455,10 @@ impl Game {
     /// which time of day is set, as in the saved trip.
     pub fn resume_from(&mut self, saved: &Saved, clock: &str, wall: f64) -> Result<(), Unfit> {
         self.sim.resume(saved, clock, &self.preferences, wall)?;
-        self.sim.adhesion = None;
+        // It has rained for a while, as at the start of a trip.
+        if let Some(rails) = &mut self.sim.adhesion {
+            rails.asked = self.sim.accel;
+        }
         self.sim.set_fall(self.preferences.falling());
         (self.sim.signals, self.sim.radio) = (None, None);
         self.sim.set_signals(self.preferences.trains);
@@ -473,9 +476,21 @@ impl Game {
         self.sim.results = previous.results.clone();
         self.sim.distance_travelled = previous.distance_travelled;
         self.sim.environment_start = previous.environment_start;
-        self.sim.elapsed = previous.elapsed;
+        (self.sim.elapsed, self.sim.begun) = (previous.elapsed, previous.elapsed);
         self.sim.continue_at_station(previous);
-        (self.sim.adhesion, self.sim.flats) = (previous.adhesion.clone(), previous.flats);
+        // The roofs and the cars are those of the new line.
+        if let (Some(rails), Some(old)) = (&mut self.sim.adhesion, &previous.adhesion) {
+            rails.fallen = old.fallen;
+        }
+        self.sim.flats = previous.flats;
+        // They were made for a trip that begins now.
+        (self.sim.signals, self.sim.radio) = (None, None);
+        self.sim.set_signals(self.preferences.trains);
+        self.sim.set_radio(self.preferences.radio, self.preferences.falling());
+        if let (Some(radio), Some(old)) = (&mut self.sim.radio, &previous.radio) {
+            radio.marks = old.marks;
+        }
+        self.sim.set_incidents(self.preferences.incidents);
     }
     pub fn begin(&mut self, scene: &mut impl Scene, now: f64) {
         self.stage = Stage::On;
@@ -648,7 +663,14 @@ impl Game {
             // Nothing to go back to so soon after the departure.
             return self.effects.push(Effect::Restart(self.sim.mode, self.sim.plan.clone()));
         };
+        // The settings may have changed since the derailment.
+        let start = self.sim.environment_start;
         self.sim = to;
+        if self.sim.environment_start != start && self.sim.plan.service.is_none() {
+            // The intercity trains go by this clock.
+            self.sim.signals = None;
+        }
+        (self.sim.environment_start, self.sim.driver_assist) = (start, self.preferences.assist);
         self.sim.set_fall(self.preferences.falling());
         self.sim.set_signals(self.preferences.trains);
         self.sim.set_radio(self.preferences.radio, self.preferences.falling());
@@ -1314,6 +1336,10 @@ impl Game {
                 self.time_key = time;
                 let booked = self.sim.plan.service.as_ref().map(|s| s.start);
                 self.sim.environment_start = environmental_start(&self.preferences, self.sim.elapsed, wall, booked);
+                if booked.is_none() {
+                    // The intercity trains go by this clock.
+                    self.sim.signals = None;
+                }
             }
             scene.update_settings();
             if self.stage != Stage::Loading {

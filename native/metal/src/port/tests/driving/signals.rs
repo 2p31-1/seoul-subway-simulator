@@ -251,3 +251,16 @@ fn intercity_trains_share_the_road_without_meeting_anyone() {
         }
     }
 }
+
+#[test]
+fn a_train_that_touched_another_can_back_away() {
+    let mut s = creep(4.);
+    assert!(s.derailment.is_none() && s.bumped.is_some() && s.speed == 0.);
+    let from = s.position;
+    assert!(s.select_reverser(seoul_port::simulation::Reverser::Reverse));
+    for _ in 0..60 * 3 {
+        s.set_notch(2);
+        s.step(STEP);
+    }
+    assert!(s.position < from - 0.3, "{from} {}", s.position);
+}

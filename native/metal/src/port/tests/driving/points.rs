@@ -30,7 +30,9 @@ fn points_turn_back_before_the_waiting_train_may_leave() {
             let signals = s.signals.as_ref().unwrap();
             if signals.points(&course, t) == Some(Way::Side) {
                 side = Some(s.elapsed);
-                assert!(signals.held(), "the signal is clear with the points against the train");
+                let front = here + course.half_train;
+                let heads: Vec<f64> = signals.heads().map(|h| h - front).filter(|h| (-400. ..900.).contains(h)).collect();
+                assert!(signals.held(), "the signal is clear with the points {:.1} m ahead against the train: {:?} {heads:.0?}", t.start - front, signals.cab);
             } else if let Some(at) = side.filter(|_| !signals.held()) {
                 assert!(s.elapsed - at >= SECONDS - 0.5, "clear after {:.1} s", s.elapsed - at);
             }

@@ -57,6 +57,9 @@ pub struct Saved {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Unfit;
 
+fn is_zero(v: &f64) -> bool {
+    *v == 0.
+}
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct State {
@@ -80,6 +83,9 @@ struct State {
     dwell: f64,
     environment_start: f64,
     elapsed: f64,
+    /// Only after a change to another branch.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    begun: f64,
     stage: f64,
     ato: bool,
     derail_risk: f64,
@@ -184,6 +190,7 @@ impl Saved {
                 dwell: sim.dwell,
                 environment_start: sim.environment_start,
                 elapsed: sim.elapsed,
+                begun: sim.begun,
                 stage: sim.stage,
                 ato: sim.ato,
                 derail_risk: sim.derail_risk,
@@ -366,6 +373,7 @@ impl Simulation {
         (self.headlight, self.foglight, self.auto_doors) = (s.headlight, s.foglight, s.auto_doors);
         (self.buzzer, self.doors, self.dwell) = (s.buzzer, s.doors, s.dwell);
         (self.elapsed, self.stage, self.ato) = (s.elapsed, s.stage, s.ato);
+        self.begun = s.begun;
         (self.derail_risk, self.auto_braking, self.over_limit) = (s.derail_risk, s.auto_braking, s.over_limit);
         (self.distance_travelled, self.last_error) = (s.distance_travelled, s.last_error);
         (self.announcer, self.leg_time, self.maximum) = (s.announcer, s.leg_time, s.maximum);

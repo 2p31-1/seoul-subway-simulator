@@ -166,6 +166,8 @@ pub struct Simulation {
     /// Wall clock at the start in ms. The owner sets it.
     pub environment_start: f64,
     pub elapsed: f64,
+    /// `elapsed` when the trip came onto this line from another branch.
+    pub begun: f64,
     /// Seconds in the current phase.
     pub stage: f64,
     pub current: usize,
@@ -277,6 +279,7 @@ impl Simulation {
             dwell: 5.,
             environment_start: 0.,
             elapsed: 0.,
+            begun: 0.,
             stage: 0.,
             current: start,
             target: calls[1],
@@ -914,7 +917,8 @@ impl Simulation {
     /// The front meets the rear of a train that goes at `ahead` m/s.
     fn run_into(&mut self, ahead: f64) {
         let closing = (self.speed - ahead) * 3.6;
-        if closing <= 0. {
+        // The speed has no sign. Backing away is not closing in.
+        if closing <= 0. || self.reverser == Reverser::Reverse {
             return;
         }
         if closing >= COUPLING {

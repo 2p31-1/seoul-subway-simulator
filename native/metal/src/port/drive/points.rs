@@ -67,10 +67,13 @@ impl Signals {
             let o = &self.others[r];
             (r == ME || matches!(o.state, State::Running | State::Standing)) && (o.at - a).abs() < SEEN
         });
-        let rows = rows.map(|r| {
+        let rows = rows.filter_map(|r| {
             let at = self.others[r].at;
-            let front = at + self.plan.half;
-            Taker { front, rear: at - self.plan.half, to: self.free_to(r), side: r != ME && self.sided(r, station) }
+            let (front, to) = (at + self.plan.half, self.free_to(r));
+            // 대피선에 서서 남을 먼저 보내는 열차는 진로가 없다. 그 열차에 맞춰 두면
+            // 먼저 갈 열차와 서로 기다린다.
+            let waits = r != ME && self.others[r].state == State::Standing && self.aside(r) && self.kept(at, to);
+            (!waits).then(|| Taker { front, rear: at - self.plan.half, to, side: r != ME && self.sided(r, station) })
         });
         let guests = self.guests.iter().flat_map(|g| g.takers(a, z)).map(|(front, rear, to, side)| Taker { front, rear, to, side });
         let all: Vec<Taker> = rows.chain(guests).filter(|x| x.rear < z).collect();
@@ -99,6 +102,8 @@ impl Signals {
     /// 두 자리 사이에서 다른 쪽을 가리키거나 아직 옮기는 중인 첫 분기기. 플레이어의 열차가 묻는다.
     pub(super) fn turning(&self, c: &Course, from: f64, to: f64) -> Option<f64> {
         let list = turnouts(c).iter().zip(&self.points.0).map(|(t, p)| (t, span(t)[0], p));
+        // 열린 마지막 신호기 너머의 분기기도 그 신호기가 지킨다.
+        let to = self.plan.heads.iter().map(|h| h.d).find(|d| *d > to).unwrap_or(to);
         let list = list.filter(|(t, a, _)| own(t) && *a > from && *a < to.min(from + SEEN));
         let moving = list.filter(|(.., p)| p.is_some_and(|(way, since)| way == Way::Side || self.clock - since < SECONDS));
         moving.map(|x| x.1).min_by(f64::total_cmp)
