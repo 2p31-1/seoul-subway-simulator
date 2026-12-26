@@ -440,7 +440,8 @@ impl StationPa {
     fn next(&mut self, lang: Language, failed: bool, now: f64) {
         let Some(message) = &self.message else { return };
         let (korean, rate) = (lang == Language::Korean, message.rate);
-        let english = !message.text.en.is_empty();
+        // Without a Korean voice only the doors are told in English.
+        let more = !message.text.en.is_empty() || failed && message.closing;
         if failed {
             let text = match (korean, message.brief.en.as_str()) {
                 (true, _) => message.brief.ko.clone(),
@@ -450,7 +451,7 @@ impl StationPa {
             let until = now + message.duration;
             self.show(Caption { lang, text, spoken: false }, until);
         }
-        if korean && (english || failed && message.closing) {
+        if korean && more {
             let pause = if failed { 0. } else { 0.18 / rate };
             self.waiting = Some((now + pause, Wait::Speak { lang: Language::English, wait: !failed, previous: None }));
         }
