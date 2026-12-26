@@ -7818,6 +7818,12 @@
 {"id": "ride-galmae-bore-banks", "route": "Kf", "dir": -1, "station": "갈매", "offset": 1200, "view": "front", "yaw": 0, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "신내 앞 굴 어귀의 양쪽 비탈(xd6NO3G6Lh8 2625~2631초)"},
 {"id": "ride-byeollae-bank", "route": "Kf", "dir": -1, "station": "퇴계원", "offset": 1050, "view": "front", "yaw": 15, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "별내 앞 고가도로 못 미친 오른쪽 비탈(xd6NO3G6Lh8 2478~2487초)"},
 {"id": "ride-gwangundae-fence", "route": "KfG", "dir": 1, "station": "광운대", "offset": 1750, "view": "front", "yaw": 35, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "1호선 너머 오른쪽의 골판 담과 그 뒤 나무(DRWXtPhUCZU 174~207초)"},
-{"id": "ride-gwangundae-ivy", "route": "KfG", "dir": 1, "station": "광운대", "offset": 2020, "view": "front", "yaw": 35, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "1호선 너머 오른쪽의 덩굴 덮인 담(DRWXtPhUCZU 216~228초)"}
+{"id": "ride-gwangundae-ivy", "route": "KfG", "dir": 1, "station": "광운대", "offset": 2020, "view": "front", "yaw": 35, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "1호선 너머 오른쪽의 덩굴 덮인 담(DRWXtPhUCZU 216~228초)"},
+{"id": "ride-gangchon-bridge", "route": "Kf", "dir": -1, "station": "김유정", "offset": 7050, "view": "front", "time": "12:00", "tags": ["front", "ride"], "note": "굴을 나온 강촌 다리의 물결 난간과 그 앞의 투명벽 (영상 xd6NO3G6Lh8 567초)"},
+{"id": "ride-gangchon-gap", "route": "Kf", "dir": -1, "station": "김유정", "offset": 3700, "view": "front", "time": "12:00", "tags": ["front", "ride"], "note": "두 굴 사이 다리의 초록 갓 투명벽과 흰 난간 (영상 xd6NO3G6Lh8 492초)"},
+{"id": "ride-sangcheon-bridge", "route": "Kf", "dir": -1, "station": "상천", "offset": 760, "view": "front", "time": "12:00", "tags": ["front", "ride"], "note": "상천1교: 왼쪽은 투명벽, 오른쪽은 벽이 끝나고 난간 (영상 xd6NO3G6Lh8 1272초)"},
+{"id": "ride-baegyangni-mouth", "route": "Kf", "dir": -1, "station": "강촌", "offset": 4200, "view": "front", "time": "12:00", "tags": ["front", "ride"], "note": "굴을 나와 왼쪽의 짧은 투명벽 (영상 xd6NO3G6Lh8 699초)"},
+{"id": "ride-cheongpyeong-hill", "route": "Kf", "dir": -1, "station": "청평", "offset": 950, "view": "front", "time": "12:00", "tags": ["front", "ride"], "note": "굴 앞 왼쪽에 붙은 산비탈 (영상 xd6NO3G6Lh8 1407초)"},
+{"id": "ride-gapyeong-mouth", "route": "Kf", "dir": -1, "station": "가평", "offset": 370, "view": "front", "time": "12:00", "tags": ["front", "ride"], "note": "가평에서 청량리 쪽 첫 굴 앞의 양쪽 비탈 (영상 xd6NO3G6Lh8 1053초)"}
 ]
 }
