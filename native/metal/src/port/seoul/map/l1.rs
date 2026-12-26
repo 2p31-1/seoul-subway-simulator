@@ -1637,12 +1637,13 @@ mod tests {
         for c in ["K1", "K1S", "K1D"].iter().flat_map(|key| db.trunk(key)) {
             let fork = along(&c, [6520.58, -2141.07], at(&c) + c.dir * 700.);
             let mut near = at(&other);
+            // 견주는 것은 경의중앙선 하행 하나다. 1호선 상행은 섬식 승강장 너머에 있어 거기서 20 m 가까이 떨어진다.
             for t in js::through(0., js::abs(fork - at(&c)), 10.) {
                 let p = c.frame(at(&c) + c.dir * t);
                 near = along(&other, [p.x, p.z], near);
                 let q = other.frame(near);
                 println!("{} {} {t:.0} m: {:.2} {:.2}", c.line.code, c.dir, p.y, q.y);
-                assert!(js::hypot(&[p.x - q.x, p.z - q.z]) < 13. && js::abs(p.y - q.y) < 0.12, "{} {} {t:.0} m: {:.2} {:.2}", c.line.code, c.dir, p.y, q.y);
+                assert!(js::hypot(&[p.x - q.x, p.z - q.z]) < 25. && js::abs(p.y - q.y) < 0.12, "{} {} {t:.0} m: {:.2} {:.2}", c.line.code, c.dir, p.y, q.y);
             }
         }
     }
@@ -1686,7 +1687,8 @@ mod tests {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let [trunk, _] = db.trunk("K1");
         let home = trunk.stations.iter().find(|s| s.stop.name == "남영").unwrap().d;
-        let level = |t: f64| main_levels(&trunk, home - t).unwrap()[0];
+        // 본선의 높이표는 남영의 바로 북쪽부터 있다.
+        let level = |t: f64| main_levels(&trunk, home - js::max(t, 0.01)).unwrap()[0];
         let runs = read_runs(&crate::seoul::city::read(&format!("data/{}", runs_file("K1S", 0.))).unwrap(), "K1S").unwrap();
         for dir in [1., -1.] {
             let run = runs.iter().find(|r| r.key == "K1S" && r.type_ == "서울 급행" && r.dir == dir).unwrap();
