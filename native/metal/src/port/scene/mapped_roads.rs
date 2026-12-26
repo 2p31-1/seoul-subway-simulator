@@ -264,8 +264,12 @@ pub fn draw_mapped(b: &Batch, a: f64, z: f64) {
         supports(a, z, |d, _| {
             let mut x = [0, 1, 2, 3].map(|r| p.x(c, r, d));
             js::sort_by(&mut x, |p, q| p - q);
-            support(b, d, &x[..2], x[0] - 2.41, x[1] + 2.2);
-            support(b, d, &x[2..], x[2] - 2.2, x[3] + 2.41);
+            // Where the shuttle comes close, the masts of both stand halfway.
+            let gap = gap_at(c, d);
+            let (first, last) = (js::min(0., gap), js::max(0., gap));
+            let room = |next: f64| if c.line.shared && open { js::min(2.2, next / 2.) } else { 2.2 };
+            support(b, d, &x[..2], x[0] - 2.41, x[1] + room(first - x[1]));
+            support(b, d, &x[2..], x[2] - room(x[2] - last), x[3] + 2.41);
         });
     });
     if !open {
@@ -289,7 +293,12 @@ pub fn draw_mapped(b: &Batch, a: f64, z: f64) {
         ];
         b.sweep_with(Mat::CEMENT, a, z, &wall, 0x9b958a, 2.4, 2., Sweep { shift: Some(x), height: Some(&top), ..Sweep::default() });
     }
-    supports(a, z, |d, _| support(b, d, &[0., gap_at(c, d)], near(d) + 0.2, far(d) - 0.2));
+    supports(a, z, |d, _| {
+        // 0.2 m in front of the wall, or halfway between the roads where those are close.
+        let off = |wall: f64| if c.line.shared { js::max(wall - 0.2, js::min(wall, 2.41)) } else { wall - 0.2 };
+        let gap = gap_at(c, d);
+        support(b, d, &[0., gap], -off(-near(d)), gap + off(far(d) - gap));
+    });
 }
 // Halfway to the next road where that is close, and no further than the
 // retaining walls of other cuts.

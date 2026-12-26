@@ -1169,7 +1169,19 @@ fn on_the_map(c: &Course, d: f64, k: usize, own: f64) -> f64 {
 /// 반대 선로까지의 거리. `own`은 역의 폭과 표준 간격으로 정한 값이다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     let spread = gap_of_table(c, d, own);
-    if reference(c) { on_the_map(c, d, 2, spread) } else { spread }
+    if reference(c) { up_on_the_map(c, d, spread) } else { spread }
+}
+/// 상행 완행은 광명셔틀이 제 선로로 옮겨 가는 자리(GATE)에서 이미 지도 위에 있어야 두 노선의 레일이 같다.
+/// 역의 간격과 7 cm쯤 다르므로 승강장 끝에서 그 자리까지 옮긴다.
+fn up_on_the_map(c: &Course, d: f64, own: f64) -> f64 {
+    const RAMP: f64 = 12.;
+    let Some(st) = c.stations.iter().find(|s| s.stop.code == "P144").filter(|_| c.line.code == "K1S") else { return own };
+    let gate = st.d + GYEONGBU_ENDS[0];
+    if d <= gate - RAMP {
+        return own;
+    }
+    let Some((x, _, w)) = past_geumcheon(c, js::max(d, gate)) else { return own };
+    mix(own, x[2], w * smoothstep(-RAMP, 0., d - gate))
 }
 fn gap_of_table(c: &Course, d: f64, own: f64) -> f64 {
     if !reference(c) || d < -MARGIN {
