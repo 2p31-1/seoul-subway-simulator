@@ -76,6 +76,7 @@ use super::stations::ui_tunnel::{ui_bore, ui_mouth, ui_mouths, ui_points, ui_spa
 use super::terminal_markers::terminal_markers;
 use super::tunnel_cover::tunnel_cover;
 use super::turnout::{Axis, far_turnout_end, lone_road, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
+use super::platform_bed::platform_bed;
 use super::points::between_blades;
 use super::twin_bore::{in_twin_bore, twin_bores};
 use super::verge::{bare_edges, barriers, dangsan_wall, grass_clump, scrub, trim_grass, verge, verge_land};
@@ -2971,6 +2972,10 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         if !b.part {
             sunk_way(b, start, end);
             risen_way(b, start, end);
+        }
+        let main_line = ["K1", "Kc", "Kd", "Kf", "Kh"].iter().any(|k| c.line.code.starts_with(k));
+        if in_platform && !underground && st.outside && main_line && !metro_deck(c, mid) && !slab_line(c) {
+            platform_bed(b, start, end);
         }
         if in_platform
             && !underground

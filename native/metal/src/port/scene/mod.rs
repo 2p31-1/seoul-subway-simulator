@@ -148,6 +148,7 @@ pub(crate) mod pieces;
 pub mod pine;
 pub mod pits;
 pub mod platform_access;
+pub mod platform_bed;
 pub mod platform_details;
 pub mod platform_finish;
 pub mod platform_screens;
