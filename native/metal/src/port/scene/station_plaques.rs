@@ -591,7 +591,48 @@ fn wing(route: &str, st: &Platform) -> Panel {
         };
         (tone, strip, None)
     });
-    let old = wall.as_ref().map_or(stop.code == "614" || stop.code == "618", |w| w.old);
+    // Line 6 prints the far arrow and no numbers beside the neighbours. Listed
+    // here are the stops where a photograph of the wall shows it (319, 320,
+    // 551, 886, 887, 2599, 2600, 2628, 2777, 3627, 3812, 3828, 3832, 3857,
+    // 3869, 3870, 3872, 3900, 3901, 3903, 3991, 4011, 4021, 4032, 4042, 5858,
+    // 23576, 24663, 25008, 25398, 26494, 41214). Hapjeong and the newer print
+    // of Taereung keep the numbers (4116, 2872).
+    let early = !WEB_LOOK
+        && matches!(
+            &*stop.code,
+            "610"
+                | "611"
+                | "612"
+                | "613"
+                | "615"
+                | "616"
+                | "617"
+                | "619"
+                | "620"
+                | "621"
+                | "623"
+                | "624"
+                | "626"
+                | "629"
+                | "630"
+                | "631"
+                | "632"
+                | "633"
+                | "634"
+                | "635"
+                | "636"
+                | "637"
+                | "638"
+                | "639"
+                | "640"
+                | "641"
+                | "642"
+                | "643"
+                | "644"
+                | "646"
+                | "647"
+        );
+    let old = wall.as_ref().map_or(early || stop.code == "614" || stop.code == "618", |w| w.old);
     let swept = if let Some(wall) = &wall {
         wall.swept
     } else if known.is_some() {
@@ -637,10 +678,28 @@ fn wing(route: &str, st: &Platform) -> Panel {
     } else {
         Some((0.69, 5., 0xe6e5df))
     };
+    // Yaksu and Cheonggu print the way to the other line on the upper strip:
+    // Yaksu on the face towards Cheonggu (3828), Cheonggu on both faces (2623
+    // and 41217 towards Yaksu, 41212 towards Sindang). Which of the panels
+    // carry it is an estimate.
+    let change = match &*stop.code {
+        "633" if !WEB_LOOK => Some(("3호선 갈아타는 곳", "Transfer to Line 3", "3號線 換乘", &["634"][..])),
+        "634" if !WEB_LOOK => Some(("5호선 갈아타는 곳", "Transfer To Line 5", "5號線 換乘", &["633", "635"][..])),
+        _ => None,
+    };
     let stop = stop.clone();
     let six = super::stations::k6_survey::second_name(route, &stop.code).or_else(|| k5_walls::second_name(route, &stop.code));
     let second = second_name(&stop.code).filter(|_| wall.is_some()).or(six.map(|n| n.0));
-    let guide = wall.is_some() && (matches!(&*stop.code, "814" | "817") || !WEB_LOOK && stop.code == "815");
+    // Hapjeong of Line 6 prints it on the green strip as Jamsil does, and has no
+    // row of wings of its own (11606, 11600).
+    let hapjeong = !WEB_LOOK && route.starts_with("K6") && stop.code == "622";
+    let guide = wall.is_some() && (matches!(&*stop.code, "814" | "817") || !WEB_LOOK && stop.code == "815") || hapjeong;
+    // Digital Media City writes both ways to the other lines on its two blue
+    // stripes, towards World Cup Stadium from the wing on either wall (2815, 920).
+    let media_city = !WEB_LOOK && route.starts_with("K6") && stop.code == "618";
+    // Gongdeok hangs a dark board to Line 5 under the next name, on the face
+    // that names Daeheung (3640).
+    let gongdeok = !WEB_LOOK && route.starts_with("K6") && stop.code == "626";
     Panel {
         at: 2.49 + up,
         bands,
@@ -660,6 +719,20 @@ fn wing(route: &str, st: &Platform) -> Panel {
                 if stop.code == "618" {
                     p.set_fill_style(hex(if WEB_LOOK { 0x064dca } else { 0x2470c4 }));
                     p.fill_rect(0., if WEB_LOOK { 242. } else { 236. }, 1536., if WEB_LOOK { 12. } else { 25. });
+                }
+            }
+            if gongdeok && next.is_some_and(|s| s.code == "625") {
+                transfer_board(p, side);
+            }
+            if media_city {
+                let stadium = if next.is_some_and(|s| s.code == "619") { side } else { -side };
+                transfer_stripes(p, stadium);
+            }
+            if let Some((ko, en, cn, to)) = change {
+                if next.is_some_and(|s| to.contains(&&*s.code)) {
+                    text(p, ko, 180., 237., 34., 270., WHITE, 600, false);
+                    text(p, en, 430., 226., 22., 240., WHITE, 500, false);
+                    text(p, cn, 430., 249., 19., 240., WHITE, 500, false);
                 }
             }
             // Transfer guide on the trailing side: printed on the green strip at
@@ -689,6 +762,15 @@ fn wing(route: &str, st: &Platform) -> Panel {
                 p.restore();
                 let (label, size, room) = if nine { ("갈아타는 곳  9", 44., 380.) } else if orange { ("3호선 갈아타는 곳", 44., 380.) } else { ("2호선 갈아타는 곳", 34., 270.) };
                 text(p, label, x, y, size, room, WHITE, 600, false);
+            }
+            // Taereung writes the way to Line 7 on the green strip, on the side
+            // towards Hwarangdae (3569, 5593, 5595, 5937). Sizes are estimates.
+            if !WEB_LOOK && stop.code == "645" {
+                let to = if next.is_some_and(|s| s.code == "646") { side } else { -side };
+                let x = 768. + to * 470.;
+                arrow(p, x + to * 195., 237., to, 42., WHITE);
+                text(p, "7호선 갈아타는 곳", x, 228., 30., 300., WHITE, 600, false);
+                text(p, "Transfer to Line 7", x, 252., 16., 300., WHITE, 500, false);
             }
             p.save();
             p.translate(768., 329.);
@@ -766,7 +848,11 @@ fn wing(route: &str, st: &Platform) -> Panel {
             }
             if next.is_some() {
                 arrow(p, 768. + side * (if old { 691. } else { 284. }), 329., side, if old { 107. } else { 67. }, WHITE);
-                if old {
+                // The older prints have no small wedge beside the name (319, 2599,
+                // 2628, 2777, 3244, 3627, 3903, 23576, 25008, 2600). Saejeol and
+                // Hangangjin keep it, as their later prints do (885, 7592).
+                let plain = !WEB_LOOK && matches!(&*stop.code, "624" | "629" | "630" | "635" | "636" | "637" | "638" | "642");
+                if old && !plain {
                     p.save();
                     p.translate(768. + side * 268., 329.);
                     p.scale(side, 1.);
@@ -794,6 +880,41 @@ fn wing(route: &str, st: &Platform) -> Panel {
             }
         })
     }
+}
+/// The board of Gongdeok to Line 5. `way` is the side of the sheet its arrow
+/// points to. Sizes are estimates from the one photograph, which cuts off its
+/// foot.
+fn transfer_board(p: &Pen, way: f64) {
+    let c = 768. + way * 516.;
+    let left = c - 166.;
+    p.set_fill_style(hex(0x26304a));
+    p.fill_rect(left, 406., 332., 326.);
+    arrow(p, left + 58., 470., way, 62., WHITE);
+    text(p, "갈아타는 곳", left + 134., 545., 44., 232., WHITE, 600, false);
+    text(p, "Transfer", left + 70., 590., 30., 108., WHITE, 500, false);
+    text(p, "換乘  乗り換え", left + 92., 626., 22., 150., WHITE, 500, false);
+    pill(p, left + 22., 650., 60., 60., 30., hex(0x7a4f9e));
+    text(p, "5", left + 52., 682., 46., 40., WHITE, 600, false);
+    for (x, ko, en, end) in [(146., "김포공항", "Gimpo Int'l Airport", "방화"), (262., "하남검단산", "Hanam Geomdansan", "마천")] {
+        text(p, ko, left + x, 664., 25., 108., WHITE, 600, false);
+        text(p, en, left + x, 689., 13., 108., WHITE, 500, false);
+        text(p, end, left + x, 714., 23., 108., WHITE, 600, false);
+    }
+}
+/// The two blue stripes of Digital Media City. `way` is the side of the sheet
+/// on which World Cup Stadium lies. The arrow of the upper stripe points away
+/// from there and that of the lower one towards it. Sizes are estimates.
+fn transfer_stripes(p: &Pen, way: f64) {
+    let c = 768. + way * 575.;
+    p.set_fill_style(hex(0x3d9cc0));
+    p.fill_rect(c - 192., 213., 384., 23.);
+    arrow(p, c - way * 176., 224.5, -way, 22., WHITE);
+    text(p, "경의·중앙선 갈아타는 곳", c - 72., 225., 19., 160., WHITE, 600, false);
+    text(p, "Transfer to Gyeongui·Jungang Line", c + 87., 225., 13., 138., WHITE, 500, false);
+    arrow(p, c + way * 176., 248.5, way, 22., WHITE);
+    text(p, "공항철도 갈아타는곳", c + way * 72., 249., 20., 160., WHITE, 600, false);
+    text(p, "Transfer to Airport Railroad", c - way * 87., 244., 14., 144., WHITE, 500, false);
+    text(p, "空港鐵道 換乘", c - way * 87., 256., 10., 100., WHITE, 500, false);
 }
 /// Everything on the strip: the next stop, an arrow, the number and the name
 /// with its readings, and the stop before.

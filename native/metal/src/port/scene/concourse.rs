@@ -2647,6 +2647,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         line2_halls::hall_walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k6_centre::walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k6_west::walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::k6_end::walls(b, id, hall, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k4_centre::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k1i_survey::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::ki1_survey::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
@@ -3166,7 +3167,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         let runs = [0, 1].map(|i| whole_wall(&bays[i], a, hall.windows.map_or(z, |w| w[i][0])));
         super::stations::seohae_halls::seohae_hall(b, id, &room, &posts, &runs);
     }
-    if hall.windows.is_none() && !art && !sillim && rail.is_none() {
+    // Noksapyeong has screens and art on these walls instead of advertisements,
+    // Dongmyo a row of framed pictures on the right one.
+    let screens = !WEB_LOOK && code.starts_with("K6") && matches!(id, "629" | "636");
+    if hall.windows.is_none() && !art && !sillim && rail.is_none() && !screens {
         for i in 0..labels.ads.len() {
             let ad = labels.ads[(i + turn) % labels.ads.len()];
             let d = gate + 5.6 + i as f64 * 2.1;

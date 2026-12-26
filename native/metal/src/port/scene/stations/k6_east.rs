@@ -22,9 +22,10 @@ pub fn joints(route: &str, code: &str) -> Option<u32> {
 }
 
 /// The benches along the leaning wall of Korea University have no back rail
-/// (550, 7372, 18787, 25293).
+/// (550, 7372, 18787, 25293), nor have those of Yeokchon (506), Dokbawi
+/// (24999) and Gusan (299).
 pub fn backless(route: &str, code: &str) -> bool {
-    !WEB_LOOK && (route, code) == ("K6", "640")
+    !WEB_LOOK && route == "K6" && matches!(code, "611" | "613" | "615" | "640")
 }
 
 /// Orange boards on every second pier between the tracks of Korea University,

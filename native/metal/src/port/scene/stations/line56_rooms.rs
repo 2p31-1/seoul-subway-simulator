@@ -303,6 +303,10 @@ fn ogeum_plates(b: &Batch, d: f64, x: f64, floor: f64, radius: f64) {
 #[allow(clippy::too_many_arguments)]
 pub fn way_sheets(b: &Batch, route: &str, id: &str, d: f64, x: f64, floor: f64, radius: f64, front: f64) -> bool {
     let route = if route == "K5M" { "K5" } else { route };
+    if (route, id) == ("K6", "628") {
+        transfer_band(b, d, x, floor, radius);
+        return false;
+    }
     match (route, id) {
         ("K3", "349") => {
             suseo_sheets(b, d, x, floor, radius);
@@ -325,6 +329,27 @@ pub fn way_sheets(b: &Batch, route: &str, id: &str, d: f64, x: f64, floor: f64, 
         b.wrap(key, d, x, floor + 0.32 + tall / 2., r, tall, yaw, WHITE);
     }
     false
+}
+/// Light blue band with the way to Line 4 all the way round the columns of
+/// Samgakji, above the name sheets (25976, 5986, 30964). The arrow is
+/// left out, as which way it points on each column is not known. Sizes are
+/// estimates.
+fn transfer_band(b: &Batch, d: f64, x: f64, floor: f64, radius: f64) {
+    const NAME: &str = "Column band K6 628";
+    let key = mat(NAME);
+    if !b.kit.has(key) {
+        let picture = canvas_map(512., 128., |p, _, _| {
+            rect(p, "#3a9fd4", 0., 0., 512., 128.);
+            text(p, "4호선 갈아타는 곳", 256., 50., 58., 470., 600, "#f3f3f1", Align::Center);
+            text(p, "Transfer to Line 4", 256., 100., 32., 400., 500, "#f3f3f1", Align::Center);
+        });
+        b.kit.sign(NAME, &Arc::new(picture), 0.9);
+    }
+    b.own_sign(key);
+    // Four arcs close the ring. Two stand a little further out where they lap.
+    for (yaw, out) in [(0., 0.012), (PI, 0.012), (HALF, 0.0135), (-HALF, 0.0135)] {
+        b.wrap(key, d, x, floor + 2.3, radius + out, 0.24, yaw, WHITE);
+    }
 }
 /// How the boards over a side platform look.
 #[derive(Clone, Copy, PartialEq)]

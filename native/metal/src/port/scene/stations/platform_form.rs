@@ -2697,6 +2697,12 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 let arc = [0., 1., 2., 3., 4., 5., 6., 7., 8.].map(|i| P(x + 0.1 * js::cos(PI / 4. * i), h - 0.16 + 0.1 * js::sin(PI / 4. * i)));
                 b.sweep(Mat::STEEL, a + 0.4, z - 0.4, &arc, 0xc3c0b8, 1., 8.);
                 lamps(5.6, &|d| b.box_(Mat::STEEL, d, x, h - 0.12, 0.24, 0.2, 0.05, 0x8f8c86));
+                if !WEB_LOOK {
+                    // Red clamps round the duct (826 Mapo-gu Office, 3226 Mangwon).
+                    // Their spacing is an estimate.
+                    let ring = [0., 1., 2., 3., 4., 5., 6., 7., 8.].map(|i| P(x + 0.116 * js::cos(PI / 4. * i), h - 0.16 + 0.116 * js::sin(PI / 4. * i)));
+                    lamps(1.9, &|d| b.sweep(Mat::PAINT, d - 0.035, d + 0.035, &ring, 0xa8342b, 1., 8.));
+                }
             }
             // Round downlights along the doors, between the long tubes.
             if form.spots {
