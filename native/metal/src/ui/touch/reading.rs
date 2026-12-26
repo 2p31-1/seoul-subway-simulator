@@ -293,7 +293,7 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
     let pass = pass.filter(|p| times.is_none() || !passed(p));
     let limit_ahead = guide.as_ref().and_then(|g| g.next.as_ref()).map(|n| {
         let notice = if signal.is_some_and(|s| s.braking) {
-            "방호제동"
+            "신호 제동"
         } else if n.decelerate {
             "감속 예고"
         } else {
