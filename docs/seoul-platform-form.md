@@ -195,7 +195,7 @@
 | 7호선 논현 | 결이 있는 석재 바닥, 벽은 흰 판 | [1](https://commons.wikimedia.org/wiki/File:Q68920_Nonhyeon_A02.jpg) |
 | 7호선 대림 | 벽 하단만 결이 있는 석재 | [1](https://m.blog.naver.com/simbumgi0723/224407967978) |
 | 7호선 수락산 | 황갈색 점토 타일과 흰 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-711-Suraksan-station-platform-20181122-131912.jpg) [2](https://commons.wikimedia.org/wiki/File:Suraksan_Station_Platform.JPG) |
-| 8호선 복정 | 밝은 돌바닥에 흩어진 검은 돌 | [1](https://commons.wikimedia.org/wiki/File:820_Bokjeong_Platform.JPG) [2](https://commons.wikimedia.org/wiki/File:20250713_8%ED%98%B8%EC%84%A0_%EB%B3%B5%EC%A0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 8호선 복정 | 0.6 m 회색 돌 사이로 갈색 줄이 폭 방향 여섯 장, 길이 방향 네 장마다 지나고 만나는 칸은 검다. 돌 크기는 기둥 지름에 견준 추정이다. 붉은 기둥에는 밝은 이음 줄이 있고 노란 띠는 하나 걸러 있다. | [1](https://commons.wikimedia.org/wiki/File:820_Bokjeong_Platform.JPG) [2](https://commons.wikimedia.org/wiki/File:20250713_8%ED%98%B8%EC%84%A0_%EB%B3%B5%EC%A0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 7호선 까치울, 산곡, 석남 | 밝은 바닥을 가로지르는 검은 돌 띠. 까치울 기둥은 세로 타일을 붙인 원기둥이다. | [까치울](https://commons.wikimedia.org/wiki/File:Kkachiul_station_platform_20121030_1452.jpg) [산곡](https://m.blog.naver.com/qkrtmdwns0x/222787059768) [석남](https://commons.wikimedia.org/wiki/File:20210522_7%ED%98%B8%EC%84%A0_%EC%84%9D%EB%82%A8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 8호선 구리 | 바닥을 가로지르는 회색 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:20240810_8%ED%98%B8%EC%84%A0_%EA%B5%AC%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 7호선 하계 | 기둥 사이가 얕게 솟은 원통 천장 | [1](https://m.blog.naver.com/qkrtmdwns0x/222750273408) |
@@ -209,7 +209,7 @@
 | 7호선 면목 | 회색 가로 돌 띠와 선로 사이의 옅은 녹색 기둥 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-721-Myeonmok-station-platform-20181123-091204.jpg) |
 | 7호선 숭실대입구 | 회색 가로 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:20200905_%EC%88%AD%EC%8B%A4%EB%8C%80%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 7호선 보라매 | 길이 방향 한 줄과 가로 방향의 푸른 회색 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-742-Boramae-station-platform-20191023-150948.jpg) |
-| 7호선 가산디지털단지 | 네 장씩 놓인 검은 돌 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-746-Gasan-digital-complex-station-platform-20191023-180722.jpg) |
+| 7호선 가산디지털단지 | 네 장씩 놓인 검은 돌. 벽 쪽 네모 기둥은 한 면에 한 장씩 쌓은 밝은 석재 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-746-Gasan-digital-complex-station-platform-20191023-180722.jpg) |
 | 7호선 온수 | 갈색 가로 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-750-Onsu-station-platform-3-4-20191023-171838.jpg) |
 | 8호선 다산 | 짙은 회색 가로 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:Dasan_station_platform.jpg) |
 | 8호선 암사 | 갈색 가로 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-810-Amsa-station-platform-20180914-133624.jpg) |
@@ -254,6 +254,7 @@
 - 승강장 사진에 기둥이 보이지 않는 역은 기둥을 세우지 않는다(`posts: none`): 내방, 장승배기, 신대방삼거리, 남구로, 상동, 산곡, 산성. 장승배기와 신대방삼거리는 한쪽 끝 사진만 있어 추정이다.
 - 1996~2000년에 연 구간의 평천장 역은 안전문 위에서 천장이 둥글게 휘어 내려오고 그 안쪽 끝을 형광등 줄이 따라간다(`eave`). 강남구청, 논현, 숭실대입구, 상도, 신풍, 남구로, 철산, 광명사거리, 문정, 장지 사진에서 보았고 나머지는 같은 모양으로 추정했다. 휜 부분의 폭 약 0.8 m도 추정이다.
 - 그 휜 부분은 역에 따라 천장색 판이거나 광택 있는 금속이다. 금속은 사진으로 확인한 역에만 넣었다(`eaveSteel`): 태릉입구, 먹골, 면목, 용마산, 어린이대공원, 이수, 신대방삼거리, 대림, 남구로, 광명사거리, 천왕, 온수, 암사, 천호, 몽촌토성, 석촌, 송파, 가락시장, 문정, 복정, 남한산성입구, 신흥, 수진, 모란. 금속의 이음 간격 2.8 m는 추정이다.
+- 회색 안전문 머리판(7호선 논현~온수, 8호선 암사~모란)에는 노선색 줄이 없고 아래쪽에 골이 진 알루미늄 띠가 이어진다. 역 이름은 흰 글자로 바로 적고 번호를 이름 옆에, 한자와 일본어를 어두운 판 위에 둔다. 신대방삼거리, 이수, 문정 사진을 따랐고 나머지 역은 같은 모양으로 추정했다. 띠의 높이 13 cm와 골 일곱 줄은 추정이다.
 - 학동, 신풍, 남구로, 문정, 복정의 천장은 폭 0.6 m, 길이 2.8 m쯤 되는 판이 승강장 방향으로 놓인다(`plank`). 치수는 추정이다.
 - 복정은 섬 가운데에서 모란 쪽으로 [수인분당선 환승 계단](https://commons.wikimedia.org/wiki/File:20211113_8%ED%98%B8%EC%84%A0-%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%ED%99%98%EC%8A%B9%EA%B3%84%EB%8B%A8.jpg)이 내려간다. 흰 타일 벽, 천장까지 닿는 끝벽, 난간, 둘레의 흰 네모 기둥, 네 칸짜리 갈아타는 곳 안내판은 사진을 따랐다. 계단의 자리, 26단, 폭 2.2 m는 추정이다. 아래 환승 통로와 수인분당선 승강장은 이어 만들지 않았다(`stations/transfer-stairs.ts`).
 - 천호의 암사 방면 승강장은 암사 쪽 끝에서 넓은 홀로 트인다. 흰 판을 두른 굵은 네모 기둥이 두 줄로 서고 안쪽 벽 앞에서 5호선으로 계단이 내려간다([모란 쪽을 본 사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-811-Cheonho-station-platform-20180914-133038.jpg), [2026년 답사](https://m.blog.naver.com/vividgreen3/224438220650)). 어느 쪽 끝인지는 5호선이 역 가운데에서 암사 쪽으로 58 m 떨어진 곳을 가로지르는 것으로 정했다. 홀의 길이 28 m와 깊이 15 m, 기둥 폭 1.9 m와 간격 9.5 m, 계단의 자리와 방향은 추정이다(`stations/wide-hall.ts`).

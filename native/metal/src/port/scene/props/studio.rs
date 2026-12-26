@@ -75,7 +75,7 @@ pub fn arrangement(course: &Arc<crate::course::Course>, kit: &Arc<crate::materia
                 };
                 let paint = [0x23395d, 0xf1efe6, 0x8a8f90, 0xf4f2ea, 0xeee6d2, 0x7a2f2a, 0xb9bdbb][i];
                 let p = v3((i as f64 - 3.) * 4.6, y, 0.);
-                shop_frames_kr::model(&b, p, 0., lod, kind, kind.usual(), paint);
+                shop_frames_kr::model(&b, p, 0., lod, kind, kind.usual(), paint, true);
             }
         }
         "stop" => {

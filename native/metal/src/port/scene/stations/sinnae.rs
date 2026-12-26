@@ -281,7 +281,8 @@ fn seat(b: &Batch, d: f64, x: f64, f: f64) {
 pub fn wheelchair_mark(b: &Batch, d: f64, edge: f64, s: f64, f: f64) {
     const YELLOW: u32 = 0xc9a93c;
     const BLUE: u32 = 0x3c5590;
-    let (h, mid) = (f + 0.02, edge + s * 1.45);
+    // Clear of the paving, est.
+    let (h, mid) = (f + if crate::material::WEB_LOOK { 0.02 } else { 0.024 }, edge + s * 1.45);
     // u runs along the platform, v from the figure's feet up, away from the edge.
     let p = |u: f64, v: f64, lift: f64| b.coord(d + u, mid + s * v, h + lift);
     let pane = |u: f64, v: f64, w: f64, t: f64, color: u32, lift: f64| {
@@ -290,6 +291,15 @@ pub fn wheelchair_mark(b: &Batch, d: f64, edge: f64, s: f64, f: f64) {
     };
     pane(0., 0., 0.9, 0.9, YELLOW, 0.);
     pane(0., 0., 0.9 - 0.05, 0.9 - 0.05, BLUE, 0.002);
+    wheelchair_figure(b, &p, [YELLOW, BLUE]);
+}
+/// The figure on a square of 0.9 m. `p` takes metres to the right, up and off
+/// the ground of the sign.
+pub fn wheelchair_figure(b: &Batch, p: &impl Fn(f64, f64, f64) -> crate::geom::Vector3, [ink, ground]: [u32; 2]) {
+    let pane = |u: f64, v: f64, w: f64, t: f64, color: u32, lift: f64| {
+        let at = |i: f64, j: f64| p(u + i * w / 2., v + j * t / 2., lift);
+        b.quad(Mat::BASE, at(-1., -1.), at(1., -1.), at(1., 1.), at(-1., 1.), color, 1.);
+    };
     let disc = |u: f64, v: f64, r: f64, color: u32, lift: f64| {
         for i in [0., 1., 2., 3.] {
             let at = |k: f64| {
@@ -300,10 +310,10 @@ pub fn wheelchair_mark(b: &Batch, d: f64, edge: f64, s: f64, f: f64) {
             b.quad(Mat::BASE, p(u, v, lift), at(0.), at(3.), at(3.), color, 1.);
         }
     };
-    disc(0.02, -0.12, 0.2, YELLOW, 0.004);
-    disc(0.02, -0.12, 0.14, BLUE, 0.006);
-    disc(-0.06, 0.29, 0.065, YELLOW, 0.008);
-    pane(-0.05, 0.08, 0.09, 0.28, YELLOW, 0.008);
-    pane(0.05, 0.02, 0.24, 0.07, YELLOW, 0.008);
-    pane(0.17, -0.13, 0.07, 0.28, YELLOW, 0.008);
+    disc(0.02, -0.12, 0.2, ink, 0.004);
+    disc(0.02, -0.12, 0.14, ground, 0.006);
+    disc(-0.06, 0.29, 0.065, ink, 0.008);
+    pane(-0.05, 0.08, 0.09, 0.28, ink, 0.008);
+    pane(0.05, 0.02, 0.24, 0.07, ink, 0.008);
+    pane(0.17, -0.13, 0.07, 0.28, ink, 0.008);
 }

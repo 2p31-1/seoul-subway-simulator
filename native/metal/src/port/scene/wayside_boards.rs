@@ -3,8 +3,14 @@
 //! Faces sit just in front of opaque pressed-metal backs. Transparent
 //! corners allow discs and ovals to keep their outline at long range.
 use super::geometry::{Batch, PI, WHITE as PLAIN};
-use super::wayside_plan::{Control, Marker, MarkerKind, PowerAction, Signal, SignalRole};
+use super::line_signs::{self, Face};
+use super::painted::paint;
+use super::props::placing::{LOW_PLATE, distance_post, low_plates};
+use super::rail_ground::{AIR, ground_beside};
+use super::rail_signals::places::mast;
+use super::wayside_plan::{Control, Marker, MarkerKind, PowerAction, Signal, SignalRole, WaysidePlan, WaysideSite};
 use crate::canvas::{Align, Baseline, Font, Gradient, Outline, Pen, Stack, canvas_map, css};
+use crate::course::Course;
 use crate::geom::rgb;
 use crate::js;
 use crate::material::{Mat, Material, mat};
@@ -14,7 +20,7 @@ use std::sync::{Arc, OnceLock};
 
 const BLACK: &str = "#111214";
 const WHITE: &str = "#f4f5ec";
-const FACE: Stack = &["Arial", "Rail", "Apple SD Gothic Neo", "sans-serif"];
+pub(super) const FACE: Stack = &["Arial", "Rail", "Apple SD Gothic Neo", "sans-serif"];
 
 /// Every printed face beside the track, with what is written on it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -23,6 +29,8 @@ enum Board {
     Identifier(SignalRole, f64),
     Grade { gradient: f64, length: f64 },
     Metres(f64),
+    /// The same on the national railway, on a brighter blue.
+    Kilopost(f64),
     Speed(f64),
     Curve(f64),
     Cant(f64, f64),
@@ -30,6 +38,8 @@ enum Board {
     Stone(f64),
     Transition(Control),
     Power(PowerAction, Power),
+    /// A sign of the national railway as it stands today.
+    National(Face),
 }
 /// The kilometre digits, and the hundreds below a whole kilometre.
 fn metres(hundreds: f64) -> (String, f64, f64) {
@@ -69,12 +79,14 @@ impl Board {
             }
             Board::Grade { gradient, length } => format!("kr-way-grade-{}-{}", n(gradient), n(length)),
             Board::Metres(hundreds) => format!("kr-way-km-{}", n(hundreds)),
+            Board::Kilopost(hundreds) => format!("kr-way-kilopost-{}", n(hundreds)),
             Board::Speed(limit) => format!("kr-way-speed-{}", n(limit)),
             Board::Curve(radius) => format!("kr-way-curve-{}", n(radius)),
             Board::Cant(cant, _) => format!("kr-way-cant-{}", n(cant)),
             Board::Stone(radius) => format!("kr-way-stone-{}", n(radius)),
             Board::Transition(to) => format!("kr-way-control-{}", to.name()),
             Board::Power(action, to) => format!("kr-way-power-{}-{}", action.name(), to.name()),
+            Board::National(face) => face.name(),
         }
     }
     fn aspect(self) -> f64 {
@@ -84,12 +96,12 @@ impl Board {
                 w / h
             }
             Board::Grade { .. } => 4. / 3.,
-            Board::Metres(hundreds) => 1. / metres(hundreds).2,
+            Board::Metres(hundreds) | Board::Kilopost(hundreds) => 1. / metres(hundreds).2,
             Board::Curve(_) => 1.57,
             Board::Cant(_, aspect) => aspect,
             Board::Stone(_) => 0.19 / 0.34,
             Board::Transition(_) => 1.8,
-            Board::Lens | Board::Speed(_) | Board::Power(..) => 1.,
+            Board::Lens | Board::Speed(_) | Board::Power(..) | Board::National(_) => 1.,
         }
     }
     /// Pixels across and down.
@@ -102,20 +114,19 @@ impl Board {
         let name = self.name();
         let key = mat(&name);
         if !b.kit.has(key) {
-            let texture = self.picture();
-            let color = rgb(0.78, 0.78, 0.78);
-            b.kit.set(
-                &name,
-                Material {
-                    map: Some(Arc::new(texture)),
-                    color,
-                    alpha_test: 0.48,
-                    ..Material::basic()
-                },
-            );
+            b.kit.set(&name, self.look(self.picture()));
         }
         b.own_sign(key);
         key
+    }
+    /// Only the lens shines at night. The boards are painted.
+    fn look(self, picture: Texture) -> Material {
+        let map = Arc::new(picture);
+        let look = match self {
+            Board::Lens => Material { map: Some(map), color: rgb(0.78, 0.78, 0.78), ..Material::basic() },
+            _ => paint(map, 0.78),
+        };
+        Material { alpha_test: 0.48, ..look }
     }
     fn picture(self) -> Texture {
         // Signals come and go all along the line, and the lens takes longer
@@ -130,6 +141,7 @@ impl Board {
     }
     fn paint(self, p: &Pen, w: f64, h: f64) {
         match self {
+            Board::National(face) => face.paint(p, w, h),
             Board::Lens => {
                 let mut shade = Gradient::radial(w / 2., h / 2., 0., w / 2., h / 2., w / 2.);
                 shade.add_color_stop(0., css("#dedede"));
@@ -187,9 +199,9 @@ impl Board {
                 p.rotate(if gradient > 0. { -0.59 } else { 0.59 });
                 p.fill_path(&Outline::svg("M-35 -10H9V-21L38 0L9 21V10H-35Z"));
             }
-            Board::Metres(hundreds) => {
+            Board::Metres(hundreds) | Board::Kilopost(hundreds) => {
                 let (km, part, _) = metres(hundreds);
-                p.set_fill_style(css("#14265c"));
+                p.set_fill_style(css(if matches!(self, Board::Kilopost(_)) { "#1650c8" } else { "#14265c" }));
                 p.fill_rect(0., 0., w, h);
                 if part != 0. {
                     p.set_fill_style(css("#ffcb04"));
@@ -316,8 +328,12 @@ pub fn identifier(b: &Batch, sig: &Signal, x: f64, y: f64) {
     );
 }
 fn image(b: &Batch, m: &Marker) -> Mat {
+    if let Some(face) = line_signs::face(&b.course, m) {
+        return Board::National(face).key(b);
+    }
     let board = match m.kind {
         MarkerKind::Grade { gradient, length } => Board::Grade { gradient, length },
+        MarkerKind::Metres { hundreds } if low_plates(&b.course, m.post.unwrap_or(m.d)) => Board::Kilopost(hundreds),
         MarkerKind::Metres { hundreds } => Board::Metres(hundreds),
         MarkerKind::Speed { limit } => Board::Speed(limit),
         // SR 도시철도 시스템 일반, figure 8-22. The radius alone occupies
@@ -328,34 +344,66 @@ fn image(b: &Batch, m: &Marker) -> Mat {
     };
     board.key(b)
 }
+/// Concrete under a post whose foot, `wide` metres square, ends at `foot`, where
+/// a lower road beside the bank takes the shoulder away under it.
+fn footing(b: &Batch, d: f64, x: f64, foot: f64, wide: f64) {
+    /// How far it goes into the ground. An estimate.
+    const DEEP: f64 = 0.15;
+    if let Some(ground) = ground_beside(&b.course, d, x, wide / 2.).filter(|y| *y < foot - AIR) {
+        let low = ground - DEEP;
+        b.box_(Mat::CEMENT, d, x, (foot + low) / 2., wide, foot - low, wide, 0x999892);
+    }
+}
+/// A distance post on the bank, outside of the masts.
+pub fn kilopost(b: &Batch, m: &Marker, x: f64) {
+    if let MarkerKind::Metres { hundreds } = m.kind {
+        distance_post(b, image(b, m), m.post.unwrap_or(m.d), x, [0.215, 0.215 * metres(hundreds).2]);
+    }
+}
+/// Where the stone of the curve board at `d` stands: behind it, or before it where a mast or
+/// the post of another board has that place.
+fn stone_at(c: &Course, d: f64) -> f64 {
+    let plan = WaysidePlan::of(c);
+    let taken = |at: f64| {
+        let post = |s: &WaysideSite| if let WaysideSite::Marker(m) = s { Some(m.post.unwrap_or(m.d)) } else { None };
+        // A post stands up to 4.2 m from its own distance.
+        plan.sites_in(at - 5., at + 5.).iter().filter_map(post).any(|p| p != d && js::abs(p - at) < 0.4)
+    };
+    [1.2, -1.2, 1.8, -1.8].map(|o| d + o).into_iter().find(|at| !mast(c, *at) && !taken(*at)).unwrap_or(d + 1.2)
+}
 pub fn marker(b: &Batch, m: &Marker, x: f64) {
     let d = m.post.unwrap_or(m.d);
     let tube = b.course.tunnel(d);
-    let (width, height) = match m.kind {
+    let face = line_signs::face(&b.course, m);
+    let (width, height) = face.map(Face::plate).unwrap_or_else(|| match m.kind {
         MarkerKind::Metres { hundreds } => (0.215, 0.215 * metres(hundreds).2),
         MarkerKind::Grade { .. } => (0.592, 0.444),
         MarkerKind::Curve { .. } => (0.66, 0.42),
         MarkerKind::Speed { .. } => (0.547, 0.547),
         MarkerKind::Power { .. } => (0.64, 0.64),
         MarkerKind::Transition { .. } => (0.68, 0.378),
-    };
+    });
     let scale = if tube { 0.77 } else { 1. };
     let (w, h) = (width * scale, height * scale);
     let y = if tube {
         1.62
     } else {
         match m.kind {
+            _ if face.is_some() => 1.82,
             MarkerKind::Speed { .. } | MarkerKind::Power { .. } => 1.82,
+            MarkerKind::Metres { .. } if low_plates(&b.course, d) => LOW_PLATE,
             MarkerKind::Metres { .. } => 1.56,
             _ => 1.31,
         }
     };
     let sign = image(b, m);
-    if matches!(m.kind, MarkerKind::Speed { .. }) && !tube && super::props::placing::speed_post(b, d, x) {
+    if matches!(m.kind, MarkerKind::Speed { .. }) && face.is_none() && !tube && super::props::placing::speed_post(b, d, x) {
+        footing(b, d, x, -0.44, 0.32);
         b.face(sign, d - 0.052, x, y, w, h, 0., PLAIN, 0.);
         return;
     }
     b.box_(Mat::CEMENT, d, x, -0.216, 0.244, 0.446, 0.246, 0x999892);
+    footing(b, d, x, -0.439, 0.244);
     if let MarkerKind::Curve { cant, exit, .. } = m.kind {
         b.pole(Mat::STEEL, d, x, (y - h / 2.) * 0.5, 0.036, y - h / 2. + 0.012, 0xacafb2);
         b.box_(Mat::STEEL, d, x, y, w + 0.008, h + 0.008, 0.045, 0x727b80);
@@ -367,23 +415,26 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
             b.face(data, d + side * 0.026, x, y, w, h, if exit { 0. } else { PI }, PLAIN, 0.);
         }
         // Outdoors a stone with the radius marks the point itself, just past the board.
+        let at = stone_at(&b.course, d);
         if let MarkerKind::Curve { radius, .. } = m.kind
             && !tube
-            && super::props::placing::curve_post(b, d + 1.2, x)
+            && super::props::placing::curve_post(b, at, x)
         {
-            b.face(Board::Stone(radius).key(b), d + 1.2 - 0.075, x, -0.46 + 0.54, 0.19, 0.34, 0., PLAIN, 0.);
+            footing(b, at, x, -0.465, 0.24);
+            b.face(Board::Stone(radius).key(b), at - 0.075, x, -0.46 + 0.54, 0.19, 0.34, 0., PLAIN, 0.);
         }
         return;
     }
     b.pole(Mat::STEEL, d, x, y * 0.5, 0.036, y + 0.084, 0xacafb2);
-    if matches!(
+    let web = matches!(
         m.kind,
         MarkerKind::Speed { .. }
             | MarkerKind::Power {
                 action: PowerAction::Warning,
                 ..
             }
-    ) {
+    );
+    if face.map_or(web, Face::round) {
         b.rod(
             Mat::STEEL,
             b.coord(d - 0.012, x, y),
@@ -393,7 +444,8 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
             0.,
         );
     } else {
-        b.box_(Mat::BASE, d - 0.033, x, y, w + 0.01, h + 0.01, 0.053, 0x666d72);
+        let (wide, high) = face.map_or((1., 1.), Face::sheet);
+        b.box_(Mat::BASE, d - 0.033, x, y, w * wide + 0.01, h * high + 0.01, 0.053, 0x666d72);
     }
     b.face(sign, d - 0.069, x, y, w, h, 0., PLAIN, 0.);
     if !tube {
@@ -406,6 +458,60 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, departure};
+
+    /// No stone of a curve stands in the foot of a mast or of another board. Most stand just
+    /// behind their own.
+    #[test]
+    fn stones_of_the_curves_have_their_own_place() {
+        let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let (mut wrong, mut behind, mut other): (Vec<String>, usize, usize) = (vec![], 0, 0);
+        for line in ["K1", "K1S", "K4", "Kc", "Kd", "Kf", "Kh", "Ki"] {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start = if dir > 0.0_f64 { 0 } else { db.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&db, line, start, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                let plan = WaysidePlan::of(&c);
+                let boards = plan.sites.iter().filter_map(|s| if let WaysideSite::Marker(m) = s { Some(*m) } else { None });
+                let posts: Vec<(f64, bool)> = boards.map(|m| (m.post.unwrap_or(m.d), matches!(m.kind, MarkerKind::Curve { .. }))).collect();
+                for &(d, _) in posts.iter().filter(|p| p.1 && !c.tunnel(p.0)) {
+                    let at: f64 = stone_at(&c, d);
+                    if at > d + 1.0_f64 && at < d + 1.4_f64 { behind += 1 } else { other += 1 }
+                    let near: f64 = posts.iter().map(|p| js::abs(p.0 - at)).fold(f64::INFINITY, js::min);
+                    if near < 0.4_f64 || mast(&c, at) {
+                        wrong.push(format!("{line} {dir:+} {at:.1}: {near:.2} m from a post"));
+                    }
+                }
+            }
+        }
+        println!("{behind} behind their boards, {other} elsewhere");
+        assert!(behind > 100 && behind > 3 * other && wrong.is_empty(), "{behind} {other} {wrong:#?}");
+    }
+
+    #[test]
+    fn only_the_lens_shines_at_night() {
+        use crate::material::{Lighting, WEB_LOOK};
+        let boards = [
+            Board::Lens,
+            Board::Identifier(SignalRole::Block, 7_f64),
+            Board::Grade { gradient: -3.5_f64, length: 210_f64 },
+            Board::Metres(57_f64),
+            Board::Kilopost(57_f64),
+            Board::Speed(80_f64),
+            Board::Curve(140_f64),
+            Board::Stone(140_f64),
+            Board::Transition(Control::Atc),
+            Board::Power(PowerAction::Coast, Power::Ac),
+        ];
+        for board in boards {
+            let m = board.look(board.picture());
+            let shines = board == Board::Lens || WEB_LOOK;
+            assert_eq!(m.lighting == Lighting::Basic, shines, "{board:?}");
+            // The corners of discs and ovals stay cut out.
+            assert_eq!(m.alpha_test, 0.48_f64, "{board:?}");
+        }
+    }
 
     #[test]
     #[ignore = "a measurement, not a check"]

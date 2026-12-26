@@ -5,6 +5,7 @@ use crate::scene::rail_ground::Axis;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
+use crate::scene::props::placing::over_walk;
 use crate::scene::verge::verge_land;
 
 /// Beams under the platform slabs beyond either end of the ticket hall.
@@ -69,5 +70,6 @@ pub fn hazard_band(b: &Batch, d: f64, x: f64) {
     if y > -5. {
         return;
     }
+    let y = y + over_walk(&b.course, p.x, p.z, p.y + y);
     b.pole(finish(&b.kit, Tile::Hazard), d, x, y + 1.45, 1.085, 1.9, WHITE);
 }

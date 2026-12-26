@@ -89,7 +89,7 @@ pub fn platform(b: &Batch, st: &Platform, deck: &Deck, aprons: &[Apron]) {
         let width = right - left;
         // Green plates in the floor beside the pads at the doors (24980, 26714,
         // 19371, 25801, 525).
-        let lit = |x: f64| platform_fittings(b, ends, x, floor, None, &|_| true);
+        let lit = |x: f64| platform_fittings(b, ends, x, floor, None, None, &|_| true);
         if fence == 0. {
             lit(left + 1.45);
             lit(right - 1.45);
@@ -254,7 +254,7 @@ fn light_board(b: &Batch, d: f64, x: f64, f: f64) {
     b.face(Mat::SHADOW, d, x, f + 0.026, 0.9, 3., 0., WHITE, -HALF);
 }
 /// Wire basket with a dark bag (19371, 28474).
-fn basket(b: &Batch, d: f64, x: f64, f: f64) {
+pub(super) fn basket(b: &Batch, d: f64, x: f64, f: f64) {
     const WIRE: u32 = 0x3a3d40;
     let half = 0.2;
     b.box_(Mat::RUBBER, d, x, f + 0.4, 0.32, 0.62, 0.32, 0x55595b);

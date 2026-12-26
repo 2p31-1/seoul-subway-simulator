@@ -1,15 +1,19 @@
 //! src/scene/stations/canopies.ts
+use crate::scene::props::placing::platform::{along, away, front, vending};
 use super::bridge_hall::deck_reach;
 use super::sangbong::kiosk;
 use super::susaek_roof;
 use super::undercroft::{croft_bay, croft_hall, undercroft};
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::*;
+use crate::scene::open_concrete::deck as roof_sheet;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
+use crate::scene::props::placing::platform::lamps;
+use crate::scene::props::placing::platform::machines;
 use crate::scene::station_survey::station_survey;
 use crate::scene::turnout::platform_end;
 use crate::scene::way::{gap_at, siding_at};
@@ -83,7 +87,7 @@ pub struct Roof {
     pipes: Option<u32>,
     /// Dark square stone set in the floor round each column.
     mat: Option<u32>,
-    booth: Option<u32>,
+    pub booth: Option<u32>,
     /// Depth of the pipe lattice between the columns, along and across.
     girder: Option<f64>,
     /// Square stone under the foot of each column.
@@ -218,7 +222,7 @@ fn gyeongchun(id: &str) -> Option<Roof> {
         "P124" => Roof { machines: AMBER, hung: true, rim: Some(0x4fa184), tubes: true, sky: Some((5, 2.4, 5)), wall: Some(5.68), booth: Some(0x2c4f7c), ..roof(5.35, Vaulted(1.25, 8.15, 5.72, 0.1, 1.), Rib::Beam) },
         "P125" => Roof { shaft: Some(0.27), machines: STEEL, pair: Some(1.6), wide: true, hung: true, tie: true, windows: true, block: Some(0xbab5aa), booth: Some(0x9db4b0), ..roof(5.55, Vaulted(1.9, 8.3, 5.7, 3.75, 1.8), Rib::Tube) },
         "P126" => Roof { machines: STEEL, booth: Some(0xa3b9b0), ..roof(5.05, Bent(5.82, 5.16, 5.82, 0.5), Rib::Beam) },
-        "P127" => Roof { hung: true, wall: Some(5.7), mast: true, tubes: true, ..roof(5.4, Vaulted(0.95, 8.3, 5.74, 0.12, 2.1), Rib::Truss) },
+        "P127" => Roof { machines: if WEB_LOOK { None } else { AMBER }, hung: true, wall: Some(5.7), mast: true, tubes: true, ..roof(5.4, Vaulted(0.95, 8.3, 5.74, 0.12, 2.1), Rib::Truss) },
         "P128" => Roof { shaft: Some(0.3), machines: RED, hung: true, sky: Some((1, 1.35, 7)), windows: true, tie: true, booth: Some(0x86b7a8), ..roof(5.55, Vaulted(1.35, 8.35, 6.95, 3.75, 1.8), Rib::Beam) },
         "P130" => Roof { machines: AMBER, twin: true, booth: Some(0x5fa39f), ..roof(5., Barrel(5.02, 1.02, 0.55), Rib::Truss) },
         "P131" => Roof { shaft: Some(0.24), booth: Some(0x9fb3b4), ..roof(4.95, Barrel(4.98, 1., 0.55), Rib::Beam) },
@@ -342,6 +346,21 @@ pub fn station_roof(route: &str, id: &str) -> Option<Roof> {
     None
 }
 
+/// Both edges of the sheets over the platform between `left` and `right`, as `canopies`
+/// lays them.
+pub fn canopy_edges(c: &Course, st: &Platform, left: f64, right: f64) -> Option<[f64; 2]> {
+    let row = station_roof(&c.line.code, &st.stop.code)?;
+    let axis = gap_at(c, st.d) / 2.;
+    let s = if (left + right) / 2. >= axis - 0.01 { 1. } else { -1. };
+    let lone = left < axis && right > axis;
+    let (p, q) = (js::abs(left - axis), js::abs(right - axis));
+    let (near, far) = (if lone { left - axis } else { js::min(p, q) }, js::max(p, q));
+    let line = row.shape.line(Edge { near, far, post: (near + far) / 2. });
+    let inner = if row.crown.is_some() { 0. } else { line[row.open][0] };
+    let [p, q] = [inner, line[line.len() - 1][0]].map(|q| axis + s * q);
+    Some([js::min(p, q), js::max(p, q)])
+}
+
 fn level(line: &[ProfilePoint], q: f64) -> f64 {
     for w in line.windows(2) {
         let ([u, y, _], [v, h, _]) = (w[0], w[1]);
@@ -397,6 +416,7 @@ pub fn tube_post(b: &Batch, d: f64, x: f64, f: f64, top: f64, lamps: bool) {
     }
 }
 
+
 // `cut` is the bay left open where a stair climbs to a concourse overhead.
 #[allow(clippy::too_many_arguments)]
 pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f64, access: f64, cut: bool, name: Option<Mat>) {
@@ -423,7 +443,8 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             croft_bay(b, st, access + 6.1, access + croft, p.left, p.right, f);
         }
     }
-    for &Apron { left, right, .. } in aprons {
+    for &Apron { left, right, fence } in aprons {
+        let count = along(c, st, [left, right], fence, aprons.len() == 1);
         let mid = (left + right) / 2.;
         let s = if mid >= gap / 2. - 0.01 { 1. } else { -1. };
         // A lone island lies across the centre line.
@@ -452,7 +473,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 b.sweep_with(key, u, v, &top, color, 1., 3.2, Sweep { shift: Some(&centre), lum, ..Sweep::default() });
                 return;
             }
-            b.sweep_with(ROOF_DECK, u, v, &top, skin, 1.6, 3.2, Sweep { shift: Some(&centre), ..Sweep::default() });
+            b.sweep_with(roof_sheet(b), u, v, &top, skin, 1.6, 3.2, Sweep { shift: Some(&centre), ..Sweep::default() });
             let lining = row.soffit.filter(|soffit| soffit.0 == i);
             let (key, color, tile) = lining.map_or((ROOF_DECK, ceiling, 0.8), |(_, color)| (Mat::BASE, color, 2.));
             b.sweep_with(
@@ -606,6 +627,10 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     let foot = far - 1.5;
                     let head = far - 2.4;
                     let top = level(&line, head) - 0.05;
+                    let own = post_color.unwrap_or(paint);
+                    if super::kce_far::column(b, d + o, centre(d + o), s, [foot, head], [f, top], own, name) {
+                        continue;
+                    }
                     let p = |t: f64| at(d + o, foot + (head - foot) * t, f + (top - f) * t);
                     b.rod(Mat::PAINT, p(0.), p(1.), 0.35, post_color.unwrap_or(paint), 0.);
                     for t in [0.36, 0.68] {
@@ -616,17 +641,21 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             }
             // Rooms and machines share the column row; where the columns stand in the
             // wall they back onto it (#36221, #37831, #38017).
-            let mid = d + pitch / 2.;
+            let mid = if count > 0. { d + pitch / 2. } else { a + z - d - pitch / 2. };
             let back = |q: f64| centre(mid) + s * if row.wall_posts { far - q } else { post };
             if let Some(booth) = row.booth.filter(|_| (i == 5. || i == bays - 6.) && js::abs(mid - access) > 11.) {
                 waiting_room(b, mid, back(1.12), f, booth);
+                super::kcw_goyang::plant_cabin(b, &st.stop.code, mid, back(1.12), s, f, right - left);
             }
-            if let Some(machines) = row.machines.filter(|_| i == bays - 7. && js::abs(mid - access) > 11.) {
+            if let Some(machines) = row.machines.filter(|_| i == bays - 7. && js::abs(mid - access) > 11. && vending(&c.line.code, &st.stop.code).is_none()) {
                 let stand = |amber: bool| kiosk(b, mid, centre(mid) + s * post, f, amber);
                 match machines {
                     Machines::Red => stand(false),
                     Machines::Amber => stand(true),
-                    Machines::Row(paint) => vendors(b, mid, back(0.62), f, -s, paint, false),
+                    Machines::Row(paint) => {
+                        let look = if fence != 0. { -s } else { front(&c.line.code, &st.stop.code, away(c, st, [left, right], count)) };
+                        super::kcw_goyang::machines(b, &st.stop.code, [mid, count], back(0.62), f, look, paint)
+                    }
                 }
             }
             if row.wall_posts {
@@ -637,8 +666,8 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             }
             // The plain shafts are drawn, and used, in open_station.rs.
             if !stair && row.lattice {
-                // One tube of the four.
-                b.upright(d + 0.42, x + s * 0.42, 0.085, f);
+                // One tube of the four, the same for trains of either direction.
+                b.upright(d + c.dir * 0.42, x + s * 0.42, 0.085, f);
             } else if !stair && (row.tubes || row.twin || row.mast) {
                 b.upright(d, x, if row.twin { 0.15 } else { 0.21 }, f);
             }
@@ -712,6 +741,11 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                             b.pole(Mat::PAINT, d, x + s * o, f + y, 0.377, 0.045, 0xd9a24a);
                         }
                     }
+                }
+            }
+            if !stair {
+                if let Some(&o) = columns.first() {
+                    super::kf_chuncheon::post_things(b, &st.stop.code, d, x + s * o, f, i);
                 }
             }
             if let Some(skirt) = row.skirt {
@@ -968,23 +1002,29 @@ pub fn waiting_room(b: &Batch, d: f64, x: f64, f: f64, color: u32) {
         }
         b.box_(Mat::STEEL, d, x + s * w / 2., f + 0.05, 0.09, 0.1, l, 0x8b9294);
     }
-    b.box_(Mat::BASE, d, x, f + h + 0.21, w + 0.16, 0.42, l + 0.16, 0x343b43);
+    let [head, rib] = super::kcw_goyang::booth_head(&b.course, d);
+    b.box_(Mat::BASE, d, x, f + h + 0.21, w + 0.16, 0.42, l + 0.16, head);
     for j in js::range(0., 3.) {
-        b.box_(Mat::STEEL, d, x, f + h + 0.08 + j * 0.13, w + 0.19, 0.025, l + 0.19, 0x5a626a);
+        b.box_(Mat::STEEL, d, x, f + h + 0.08 + j * 0.13, w + 0.19, 0.025, l + 0.19, rib);
     }
     b.box_(Mat::LAMP, d, x, f + h - 0.03, 0.2, 0.03, l - 0.9, 0xdce8f9);
 }
 /// Paint of a green drink machine and a cream snack machine.
 pub const VENDORS: [u32; 2] = [0x2f7d4b, 0xd9d5bf];
-const DRINKS: [u32; 9] = [0x7a3b22, 0xd9d3c2, 0x3f8a4e, 0xc33a30, 0x2d5f9e, 0xd98b2b, 0xe9e4d6, 0x3a2a22, 0x8fb7c4];
 /// Drink and snack machines side by side, without the operators' marks. With
-/// `cabinet` the first of them is a stock cabinet.
+/// `cabinet` the first of them is a stock cabinet. The keys and the coin slot are
+/// on the right for somebody in front (37986, 39576, 38185, 35753, 40098), the
+/// handle of a cupboard on the left (40223, 37841, 39449).
 #[allow(clippy::too_many_arguments)]
 pub fn vendors(b: &Batch, d: f64, x: f64, f: f64, s: f64, paint: &[u32], cabinet: bool) {
     let count = paint.len() as f64;
+    let mut goods = vec![];
     for (k, &color) in paint.iter().enumerate() {
         // A bit above the colour marks a store cupboard anywhere in the row.
-        let store = cabinet && k == 0 || color >> 24 != 0;
+        let store = cabinet && k == 0 || color & (1 << 24) != 0;
+        let own = if machines::OWN_FRONTS { color } else { 0 };
+        let cups = own & lamps::CUPS != 0;
+        let kind = own & machines::KINDS;
         let color = color & 0xffffff;
         let o = (k as f64 - if count > 2. { (count - 1.) / 2. } else { 0.5 }) * 1.24;
         b.box_(Mat::PAINT, d + o, x, f + 0.93, 0.78, 1.84, 1.14, color);
@@ -992,26 +1032,36 @@ pub fn vendors(b: &Batch, d: f64, x: f64, f: f64, s: f64, paint: &[u32], cabinet
             // A print over a plain door with a flush handle.
             b.box_(Mat::PAINT, d + o, x + s * 0.395, f + 1.42, 0.02, 0.5, 0.92, 0x8fa9b5);
             b.box_(Mat::STEEL, d + o, x + s * 0.392, f + 1.11, 0.02, 0.02, 1.1, 0x8a8f92);
-            b.box_(Mat::RUBBER, d + o + 0.45, x + s * 0.395, f + 0.93, 0.02, 0.22, 0.05, 0x2e3338);
+            b.box_(Mat::RUBBER, d + o - s * 0.45, x + s * 0.395, f + 0.93, 0.02, 0.22, 0.05, 0x2e3338);
             continue;
         }
-        b.box_(Mat::LIGHT, d + o - 0.12, x + s * 0.395, f + 1.24, 0.02, 0.98, 0.74, 0xdfe6e4);
+        if cups {
+            lamps::cup_front(b, d + o, x + s * 0.39, f, s);
+            continue;
+        }
+        if kind != 0 {
+            machines::front(b, [d + o, x + s * 0.39], f, s, kind, color);
+            continue;
+        }
+        let glass = d + o - s * 0.12;
+        b.box_(Mat::LIGHT, glass, x + s * 0.395, f + 1.24, 0.02, 0.98, 0.74, 0xdfe6e4);
         // Four lit shelves of bottles and cans over a plain coloured card
         // (39449, 40223, 36826). The order of the colours is arbitrary.
         for i in 0..4 {
             let y = f + 0.8 + 0.235 * i as f64;
-            b.box_(Mat::STEEL, d + o - 0.12, x + s * 0.412, y - 0.022, 0.02, 0.036, 0.72, 0xc9ced0);
-            let h = if i > 0 { 0.165 } else { 0.12 };
-            for j in 0..8 {
-                let color = DRINKS[(i * 5 + j * 3 + k * 4 + (j >> 1)) % DRINKS.len()];
-                b.box_(Mat::BASE, d + o - 0.12 + (j as f64 - 3.5) * 0.086, x + s * 0.418, y + h / 2., 0.034, h, 0.054, color);
-            }
+            b.box_(Mat::STEEL, glass, x + s * 0.412, y - 0.022, 0.02, 0.036, 0.72, 0xc9ced0);
         }
-        b.box_(Mat::BASE, d + o - 0.27, x + s * 0.4, f + 0.61, 0.016, 0.2, 0.34, if k > 0 { 0x3d6fa3 } else { 0x2f8b5c });
-        b.box_(Mat::RUBBER, d + o - 0.12, x + s * 0.4, f + 0.32, 0.02, 0.2, 0.62, 0x22262a);
-        b.box_(Mat::RUBBER, d + o + 0.42, x + s * 0.4, f + 1.15, 0.02, 0.5, 0.18, 0x2e3338);
-        b.box_(Mat::LIGHT, d + o + 0.42, x + s * 0.412, f + 1.28, 0.012, 0.1, 0.12, 0x9fd0b4);
+        if lamps::melts() {
+            goods.push((glass, k));
+        } else {
+            lamps::bottles(b, b, [glass, x], f, s, k);
+        }
+        lamps::card(b, d + o, x + s * 0.4, f, s, if k > 0 { 0x3d6fa3 } else { 0x2f8b5c });
+        b.box_(Mat::RUBBER, glass, x + s * 0.4, f + 0.32, 0.02, 0.2, 0.62, 0x22262a);
+        b.box_(Mat::RUBBER, d + o + s * 0.42, x + s * 0.4, f + 1.15, 0.02, 0.5, 0.18, 0x2e3338);
+        b.box_(Mat::LIGHT, d + o + s * 0.42, x + s * 0.412, f + 1.28, 0.012, 0.1, 0.12, 0x9fd0b4);
     }
+    lamps::goods(b, [d, x], f, s, &goods);
     if count > 1. {
         b.face(Mat::SHADOW, d, x, f + 0.03, 1.5, 0.72 + 1.24 * count, 0., 0xffffff, -HALF);
     }

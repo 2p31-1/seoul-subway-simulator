@@ -4,6 +4,7 @@
 //! platforms. docs/seoul-line34-platforms.md links the photographs. Shapes and
 //! finishes are read from those pictures. Heights, bay lengths and purlin
 //! spacings are estimates in metres above the rail head.
+use crate::scene::open_concrete;
 use super::ansan_line::station_key;
 use super::hall_stands::plain_halls;
 use crate::course::{Course, Platform};
@@ -138,6 +139,22 @@ const PLAIN: Shed = Shed {
     end: None,
 };
 
+impl Shed {
+    /// The middle of the bay between two legs that is nearest to a place, or the place itself
+    /// where there are none. Counted from the middle of the roof, so that it is the same from
+    /// either end.
+    pub fn between_legs(&self, [a, z]: [f64; 2], d: f64) -> f64 {
+        if self.legs.is_none() {
+            return d;
+        }
+        let n = js::ceil((z - a) / self.bay);
+        let (pitch, middle) = ((z - a) / n, (a + z) / 2.);
+        let off = js::abs(d - middle) / pitch;
+        // A leg stands in the middle if the number of bays is even.
+        let bays = if n % 2. == 0. { js::floor(off) + 0.5 } else { js::round(off) };
+        middle + js::sign(d - middle) * bays * pitch
+    }
+}
 pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
     Some(match station_key(&c.line.code, &st.stop.code) {
         // Daegok. Green decking over the tracks. A grid of grey beams hangs
@@ -211,6 +228,8 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     hang: 4.86,
                     posts: Posts::None,
                     pier: Some((0.36, 0xc6c9ba)),
+                    // 30969
+                    booth: Some((0x35302f, 0x2a5fc0)),
                     wall: Some(Wall {
                         panel: 0xc9cdc0,
                         frame: 0x363c3c,
@@ -375,6 +394,8 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     column: Some(0.43),
                     lattice: true,
                     boards: Some(0.24),
+                    // 30974
+                    booth: Some((0x222428, 0x2b5cb0)),
                     wall: Some(Wall {
                         panel: 0xcfc5ae,
                         frame: 0x1f8f66,
@@ -701,7 +722,8 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                 }
             } else {
                 let lay = |from: f64, to: f64| {
-                    b.sweep(Mat::BASE, from, to, &[P(x(u), y), P(x(v), h)], shed.outside, 1., 3.2);
+                    let top = [P(x(u), y), P(x(v), h)];
+                    b.sweep(open_concrete::sheet(b, &top), from, to, &top, shed.outside, 1., 3.2);
                     b.sweep(Mat::BASE, from, to, &[P(x(u), y - COVER), P(x(v), h - COVER)], deck, 1., 3.2);
                 };
                 if skin == Skin::Amber {
@@ -1097,7 +1119,7 @@ pub fn butterfly_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, ceiling
     for k in [-1., 1.] {
         let x = |u: f64| center + k * u;
         let y = |u: f64| VALLEY + RISE * u / half;
-        b.sweep(Mat::BASE, a, z, &[P(x(0.), y(0.) + 0.12), P(x(half), y(half) + 0.12)], 0x737c7a, 1., 3.2);
+        b.sweep(open_concrete::roof(b), a, z, &[P(x(0.), y(0.) + 0.12), P(x(half), y(half) + 0.12)], 0x737c7a, 1., 3.2);
         b.sweep(Mat::BASE, a, z, &[P(x(0.), y(0.) + 0.08), P(x(half), y(half) + 0.08)], paint(ceiling, UNDERSIDE), 1., 3.2);
         b.sweep(
             Mat::PAINT,
@@ -1188,7 +1210,7 @@ pub fn vault_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ste
     }
     for k in [-1., 1.] {
         let x = |u: f64| center + k * u;
-        b.sweep(Mat::BASE, a, z, &[P(x(w), y + 0.24), P(x(half), y + 0.34)], 0x5f7f94, 1., 3.2);
+        b.sweep(open_concrete::roof(b), a, z, &[P(x(w), y + 0.24), P(x(half), y + 0.34)], 0x5f7f94, 1., 3.2);
         b.sweep(Mat::BASE, a, z, &[P(x(w), y + 0.2), P(x(half), y + 0.3)], 0x8b9290, 1., 3.2);
         b.sweep(Mat::PAINT, a, z, &[P(x(half), y + 0.02), P(x(half), y + 0.44), P(x(half - 0.08), y + 0.44)], fascia, 1., 3.2);
         b.sweep(
@@ -1218,7 +1240,7 @@ pub fn arch_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ceil
     let pitch = (z - a) / n;
     let point = |j: f64, drop: f64| P(center - half + span * j / m, y + 0.12 + 1.02 * js::sin(PI * j / m) - drop);
     let line = |drop: f64| js::range_to(0., m).map(|j| point(j, drop)).collect::<Vec<_>>();
-    b.sweep(Mat::BASE, a, z, &line(-0.05), 0x3f6d9d, 1., 3.2);
+    b.sweep(open_concrete::roof(b), a, z, &line(-0.05), 0x3f6d9d, 1., 3.2);
     b.sweep(Mat::BASE, a, z, &line(0.), paint(ceiling, UNDERSIDE), 1., 3.2);
     for j in js::range(1., m) {
         let [x, h, _] = point(j, 0.);
@@ -1274,7 +1296,7 @@ pub fn lattice_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, c
     let at = |u: f64| y + 0.96 - 0.52 * u / half;
     for k in [-1., 1.] {
         let x = |u: f64| center + k * u;
-        b.sweep(Mat::BASE, a, z, &[P(x(light), at(light) + 0.05), P(x(half), at(half) + 0.05)], 0x7b8280, 1., 3.2);
+        b.sweep(open_concrete::roof(b), a, z, &[P(x(light), at(light) + 0.05), P(x(half), at(half) + 0.05)], 0x7b8280, 1., 3.2);
         b.sweep(Mat::BASE, a, z, &[P(x(light), at(light)), P(x(half), at(half))], paint(ceiling, UNDERSIDE), 1., 3.2);
         b.sweep(SKYLIGHT, a, z, &[P(x(0.), at(0.) + 0.12), P(x(light), at(light) + 0.06)], sheet(0xe9d38f), 1., 3.2);
         b.sweep(Mat::PAINT, a, z, &[P(x(half), y + 0.12), P(x(half), y + 0.56), P(x(half - 0.09), y + 0.56)], fascia, 1., 3.2);
@@ -1361,7 +1383,7 @@ pub fn girder_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ce
     let at = |u: f64| girder_line(half, y, u);
     for k in [-1., 1.] {
         let x = |u: f64| center + k * u;
-        b.sweep(Mat::BASE, a, z, &[P(x(0.), at(0.) + 0.05), P(x(half), at(half) + 0.05)], 0x7b8280, 1., 3.2);
+        b.sweep(open_concrete::roof(b), a, z, &[P(x(0.), at(0.) + 0.05), P(x(half), at(half) + 0.05)], 0x7b8280, 1., 3.2);
         b.sweep(ROOF_DECK, a, z, &[P(x(0.), at(0.)), P(x(half), at(half))], paint(ceiling, UNDERSIDE), 0.8, 3.2);
         b.sweep(Mat::PAINT, a, z, &[P(x(half), at(half) - 0.3), P(x(half), at(half) + 0.14), P(x(half - 0.09), at(half) + 0.14)], fascia, 1., 3.2);
         for u in [0.22, 0.45, 0.68, 0.92].map(|r| r * half) {

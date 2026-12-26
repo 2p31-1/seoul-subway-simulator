@@ -3,7 +3,7 @@ use super::seohae_exits::{number, pillar};
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, Material, mat};
+use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::scene::exit_shape::listed;
 use crate::scene::stations::lean_exits::lean;
 use crate::scene::geometry::Batch;
@@ -335,11 +335,17 @@ pub fn sloped_roof(b: &Batch, e: &Entrance, s: &Site, f: &ExitForm) {
     for i in js::upto(0., n, 1.) {
         let far = [at(-w / 2., i + 1., 0.05), at(w / 2., i + 1., 0.05)];
         b.quad(roof, at(-w / 2., i, 0.05), far[0], far[1], at(w / 2., i, 0.05), over, 1.);
+        if roof == TINTED {
+            b.quad(roof, at(w / 2., i, 0.05), far[1], far[0], at(-w / 2., i, 0.05), over, 1.);
+        }
         for side in [-1., 1.] {
             let u = side * edge;
             b.rod(Mat::STEEL, at(u, i, 0.), at(u, i + 1., 0.), 0.075, rim, 0.16);
             let (from, to) = (point(u, 1.07, front + l * i / n), point(u, 1.07, front + l * (i + 1.) / n));
             b.quad(pane, from, to, at(u, i + 1., 0.), at(u, i, 0.), tone, 1.);
+            if pane == TINTED {
+                b.quad(pane, at(u, i, 0.), at(u, i + 1., 0.), to, from, tone, 1.);
+            }
         }
     }
     for i in js::through(0., n, 1.) {
@@ -725,8 +731,8 @@ pub fn cap_roof(b: &Batch, e: &Entrance, s: &Site) -> Fascia {
         }
         (s.block)(Mat::BASE, side * edge, 0.56, -e.length / 2. + 0.24, 0.34, 1.12, 0.46, 0xb3b0a9);
     }
-    // Yangjae and Namtaeryeong: split granite outside the parapet.
-    if matches!(&*e.station, "양재" | "남태령") {
+    // Yangjae, Namtaeryeong and Geumho (28546): split granite outside the parapet.
+    if matches!(&*e.station, "양재" | "남태령" | "금호") {
         // Rough upright slabs face the parapet, none quite as thick as the next.
         let n = js::round((e.length - 0.9) / 0.36);
         let w = (e.length - 0.9) / n;
@@ -993,21 +999,26 @@ pub fn steps_reach(e: &Entrance, steps: f64) -> f64 {
     let tread = js::min(0.32, js::max(0.12, (room - 0.35) / js::max(1., steps - 1.)));
     js::max(0.35, js::min(1.1, room - tread * (steps - 1.))) + tread * (steps - 1.)
 }
-pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> bool {
+/// The middle of the sign pillar beside an exit, in its `u` and `v`.
+pub fn pole_place(e: &Entrance) -> Option<[f64; 2]> {
+    // 43686, 43698, 43704.
+    if super::ka_survey::own(e) {
+        return None;
+    }
     let [left, right, ahead, _] = e.apron;
     let front = -e.length / 2.;
     let mut v = front + 0.45;
     // Someone who walks in has the local +u on the left.
-    let other = left >= 0.95 && LISTS.pole_side.get(&*format!("{}/{}", e.station, e.exit)) == Some(&Hand::Right);
+    let other = left >= 0.95 && (super::kw_gimpo::pole_right(e) || super::seohae_exits::pole_right(e) || LISTS.pole_side.get(&*format!("{}/{}", e.station, e.exit)) == Some(&Hand::Right));
     let u = if right >= 0.95 && !other {
         e.width / 2. + 0.55
     } else if left >= 0.95 {
         -e.width / 2. - 0.55
     } else if ahead >= 1.6 {
         v = front - js::min(ahead - 0.4, 2.8);
-        e.width / 2. - 0.24
+        (e.width / 2. - 0.24) * if super::kw_gimpo::pole_right(e) { -1. } else { 1. }
     } else {
-        return false;
+        return None;
     };
     // On the newest extensions it stands clear of the canopy, by the foot of the
     // steps on the side of the road (44419, 44411, 29288, 18675, 29297).
@@ -1019,7 +1030,11 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
         (u, v)
     };
     // The pillar of the glass dome stands outside, by its front steps.
-    let (u, v) = if listed("dome", e) { (-4.5, front - 3.2) } else { (u, v) };
+    let place = if listed("dome", e) { [-4.5, front - 3.2] } else { [u, v] };
+    Some(super::k6_west::pole_spot(e).or_else(|| super::kn_survey::pole_spot(e)).unwrap_or(place))
+}
+pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> bool {
+    let Some([u, v]) = pole_place(e) else { return false };
     let black = !matches!(pole, Totem::Teal | Totem::Blue);
     let amber = pole == Totem::Amber;
     let (paint, cap, solid) = pole.colours();
@@ -1055,7 +1070,8 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
             if amber {
                 text(e.exit, 196., 84., "#f3efe6");
             } else if black {
-                text(e.exit, 188., 84., "#f0b51e");
+                // The map has the exit of Solsaem without its number (45968).
+                text(if !WEB_LOOK && e.station == "솔샘" { "1" } else { e.exit }, 188., 84., "#f0b51e");
                 text("EXIT", 252., 25., "#f0eee8");
             } else {
                 text(e.exit, 146., 72., "#26272a");
@@ -1063,10 +1079,11 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
             let count = e.station.chars().count() as f64;
             let (top, room) = (if amber { 282. } else if black { 320. } else { 222. }, if black { 330. } else { 300. });
             let pitch = js::min(74., room / count);
-            for (i, t) in e.station.chars().enumerate() {
+            let both = super::k6_east::pole_names(c, e, w, top);
+            for (i, t) in e.station.chars().enumerate().filter(|_| both.is_none()) {
                 text(t.encode_utf8(&mut [0; 4]), top + pitch * (i as f64 + 0.5), js::min(64., pitch * 0.92), "#f5f4ee");
             }
-            text(e.en, top + pitch * count + 30., 20., "#f5f4ee");
+            text(e.en, both.unwrap_or(top + pitch * count) + 30., 20., "#f5f4ee");
         });
         b.kit.sign(name, &Arc::new(map), 0.92);
     }

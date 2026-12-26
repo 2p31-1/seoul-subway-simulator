@@ -9,7 +9,7 @@ use super::turnout::Axis;
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -109,8 +109,19 @@ pub fn bore_ends(c: &Course) -> impl Iterator<Item = f64> {
     surveyed_bores(c).iter().flat_map(|p| [p.a, p.z])
 }
 /// Block track cast into a level slab, as on both lines' cab footage.
-pub fn slab_track(c: &Course) -> bool {
-    c.line.code == "Kg" || c.line.code.starts_with("Ko")
+///
+/// 경강선의 굴(y1SC3C0GhiI 600, 660, 990, 1560초)과 8호선 별내~암사(NNj2ehp9ba8 54, 102, 168, 210, 300초)도 같다.
+/// 장자호수공원(273초)만 침목이 보인다. 그 범위는 추정이다.
+pub fn slab_track(c: &Course, d: f64) -> bool {
+    let at = |name: &str| c.stations.iter().find(|s| &*s.stop.name == name);
+    match &*c.line.code {
+        "Kh" => !WEB_LOOK,
+        "K8" if !WEB_LOOK => at("암사").zip(at("별내")).is_some_and(|(p, q)| {
+            let sleepers = at("장자호수공원").is_some_and(|s| js::abs(d - s.d) < s.half + 100.);
+            (d - p.d) * (q.d - p.d) > 0. && js::abs(d - p.d) > p.half && !sleepers
+        }),
+        code => code == "Kg" || code.starts_with("Ko"),
+    }
 }
 /// Sinsa to Gangnam opened in 2022: paler walls, and lamps at half the spacing
 /// (cab frames 58319 to 58345 against 58493 to 58505).

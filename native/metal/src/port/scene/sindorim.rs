@@ -1,4 +1,5 @@
 //! src/scene/sindorim.ts
+use crate::scene::open_concrete;
 use super::platform_details::platform_details;
 use crate::course::{Course, Platform};
 use crate::js;
@@ -7,7 +8,7 @@ use crate::scene::track_boards::hang_boards_of;
 use crate::scene::geometry::{Batch, HALF, P, PI, WHITE};
 use crate::scene::guro_yard::{guro_layout, guro_up};
 use crate::scene::open_station::Apron;
-use crate::scene::props::placing::platform::{Column, Columns, machine_row, shop_at, tiled_end};
+use crate::scene::props::placing::platform::{Column, Columns, machine_row_along, shop_at, tiled_end};
 use crate::scene::signs::Signs;
 use crate::scene::stations::platform_backs::passing_rails;
 
@@ -141,7 +142,11 @@ fn back_wall(b: &Batch, st: &Platform, p: &Apron, i: f64, f: f64) {
         b.box_(Mat::STEEL, a + 2.5 * j, x, f + height / 2., 0.19, height, 0.071, METAL);
     }
     // White service rooms and a shop stand against this wall (#2180, #23868).
-    for (u, v, shop) in [(24., 38., false), (41., 47., true), (-74., -60., false), (-57., -51., true)] {
+    let web = crate::material::WEB_LOOK;
+    if !web {
+        crate::scene::stations::k1s_survey::sindorim(b, [st.d, b.course.dir], x, s, f, HALF_LENGTH);
+    }
+    for (u, v, shop) in [(24., 38., false), (41., 47., true), (-74., -60., false), (-57., -51., true)].into_iter().filter(|_| web) {
         let d = st.d + b.course.dir * ((u + v) / 2.);
         let q = x - s * 1.12;
         let l = v - u;
@@ -166,6 +171,8 @@ fn access(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs) {
     let start = -24.;
     let length = 15.;
     let rise = 8.32 - f;
+    #[cfg(test)]
+    crate::scene::props::placing::platform::clear::flight([at(start), at(start + length)], x, 1.28 + 0.33 / 2.);
     for j in (0..44).map(f64::from) {
         let h = rise * (j + 1.) / 44.;
         let d = at(start + (j + 0.5) * length / 44.);
@@ -232,7 +239,7 @@ impl Roof<'_> {
         for o in [-1., 1.] {
             b.sweep(ROOF_DECK, a, z, &[P(x + o * 0.62, top(0.62) + 0.04), P(x + o * e, top(e) + 0.04)], DECK, 0.8, 8.);
             b.sweep(
-                Mat::BASE,
+                open_concrete::roof(b),
                 a,
                 z,
                 &[P(x + o * 0.62, top(0.62) + 0.13), P(x + o * e, top(e) + 0.13), P(x + o * e, top(e) - 0.1)],
@@ -297,7 +304,7 @@ impl Roof<'_> {
         let y = |q: f64| low + (high - low) * q / e;
         for o in [-1., 1.] {
             b.sweep(ROOF_DECK, a, z, &[P(x, low + 0.2), P(x + o * e, high + 0.2)], DECK, 0.8, 8.);
-            b.sweep(Mat::BASE, a, z, &[P(x, low + 0.3), P(x + o * e, high + 0.3), P(x + o * e, high - 0.02)], 0x5d8794, 2., 3.2);
+            b.sweep(open_concrete::roof(b), a, z, &[P(x, low + 0.3), P(x + o * e, high + 0.3), P(x + o * e, high - 0.02)], 0x5d8794, 2., 3.2);
             for q in [1.7, 3.2, e - 0.12] {
                 let l = x + o * q;
                 let line = [P(l - 0.05, y(q) + 0.2), P(l - 0.05, y(q) + 0.07), P(l + 0.05, y(q) + 0.07), P(l + 0.05, y(q) + 0.2)];
@@ -337,7 +344,7 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, near: &dyn Fn(f64) -> bool, f: f6
     for o in [-1., 1.] {
         let l = x + o * 1.75;
         let r = x + o * e;
-        b.sweep(Mat::BASE, d0 - 7.2, d0 + 7.2, &[P(l, 6.), P(l, 6.12), P(r, 5.73), P(r, 5.6), P(l, 6.)], 0x868b9b, 1., 3.2);
+        b.sweep(open_concrete::roof(b), d0 - 7.2, d0 + 7.2, &[P(l, 6.), P(l, 6.12), P(r, 5.73), P(r, 5.6), P(l, 6.)], 0x868b9b, 1., 3.2);
         b.sweep(ROOF_DECK, d0 - 7.2, d0 + 7.2, &[P(l, 5.99), P(r, 5.59)], DECK, 0.8, 8.);
         for [q, y] in [[1.85, CHORD], [e - 0.5, CHORD], [1.85, 5.9], [e - 0.3, 5.55]] {
             roof.tube(d0 - 7.2, d0 + 7.2, x + o * q, y, 0.04, 3.2);
@@ -364,14 +371,20 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, near: &dyn Fn(f64) -> bool, f: f6
             continue;
         }
         for o in [-1., 1.] {
+            let plain = first && !crate::material::WEB_LOOK;
+            if plain && o == p.fence {
+                continue;
+            }
             let d = at(t);
             let q = x + o * (w / 2. - 2.4);
-            b.pole(Mat::PAINT, d, q, (f + CHORD) / 2., 0.19, CHORD - f, 0x63aeb0);
-            b.pole(Mat::PAINT, d, q, f + 1.5, 0.197, 0.3, 0xc9682f);
+            b.pole(Mat::PAINT, d, q, (f + CHORD) / 2., 0.19, CHORD - f, if plain { 0x35a2c8 } else { 0x63aeb0 });
+            if !plain {
+                b.pole(Mat::PAINT, d, q, f + 1.5, 0.197, 0.3, 0xc9682f);
+                b.pole(Mat::PAINT, d, q, f + 1.2, 0.197, 0.3, 0x2f5f8f);
+            }
             if o == 1. {
                 clear.add(Column { d, x: q, r: 0.2, floor: f });
             }
-            b.pole(Mat::PAINT, d, q, f + 1.2, 0.197, 0.3, 0x2f5f8f);
             b.box_(Mat::CEMENT, d, q, f + 0.1, 0.56, 0.2, 0.56, 0x7d7c78);
             for k in [-1., 1.] {
                 b.face(labels.pole, d, q + k * 0.205, f + 2.15, 0.3, 0.82, k * HALF, WHITE, 0.);
@@ -401,10 +414,12 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, near: &dyn Fn(f64) -> bool, f: f6
         }
         let m = at(t + 3.);
         if t == 30. {
-            machine_row(b, &st.stop.code, m, x, s, f);
+            machine_row_along(b, &st.stop.code, m, x, if p.fence == 0. { s } else { -p.fence }, f, s);
         }
-        if t == 48. && !first {
-            shop_at(b, &st.stop.code, m, x, f);
+        // The shop is taller than the undersides of the boards, so it takes the
+        // place of a seat, midway between the posts.
+        if t == 24. && !first && shop_at(b, &st.stop.code, at(28.), x, f) {
+            continue;
         }
         if t % 18. == 0. {
             b.box_(Mat::BASE, m, x, f + 2.58, 0.12, 0.79, 3.54, STEEL);

@@ -112,7 +112,12 @@ pub fn exit_shape(e: &Entrance) -> ExitShape {
     } else {
         Shape::Plain
     };
-    let pole = form.pole.or_else(|| find(&TOTEMS, e));
+    let pole = form
+        .pole
+        .or_else(|| find(&TOTEMS, e))
+        .or_else(|| super::stations::k9_centre::totem(e))
+        .or_else(|| super::stations::kx_sillim::totem(e))
+        .or_else(|| super::stations::kw_ui::totem(e));
     let shape = if seohae_exits::kit(e).is_some() { Shape::Gate } else { shape };
     // Exits with a roof of their own, see line2_mouths.rs.
     let shape = if own_hood(e).is_some() { Shape::Plain } else { shape };
@@ -281,6 +286,9 @@ pub fn panes(b: &Batch, s: &Site, u: f64, from: f64, to: f64, top: &dyn Fn(f64) 
         }
         let v0 = from + i * step;
         let v1 = v0 + step;
+        if glass == TINTED {
+            b.quad(glass, point(u, js::max(1.06, h), v0), point(u, js::max(1.06, top(v1)), v1), point(u, 1.05, v1), point(u, 1.05, v0), tone, 1.);
+        }
         b.quad(
             glass,
             point(u, 1.05, v0),
@@ -392,13 +400,14 @@ pub fn gate(b: &Batch, e: &Entrance, s: &Site) {
     // take it over, green ones do not occur.
     let color = e.tint;
     for side in [-1., 1.] {
+        let foot = super::stations::k9_survey::foot(e, side);
         let a = side * (u + 0.1);
         let z = side * (u - 0.32);
         prism(
             b,
             s,
             Mat::PAINT,
-            plate(js::min(a, z), js::max(a, z), front + 0.35, front + 1.05, 0.02),
+            plate(js::min(a, z) + foot, js::max(a, z) + foot, front + 0.35, front + 1.05, 0.02),
             plate(js::min(a, z), js::max(a, z), front + 0.35 - lean, front + 1.2 - lean, 2.62),
             color,
         );
@@ -426,13 +435,15 @@ pub fn gate(b: &Batch, e: &Entrance, s: &Site) {
         front + 0.7,
         0xdfe2e1,
     );
+    super::stations::k9_survey::leaning_posts(b, e, s);
     if pole != Some(Totem::Grey) {
         return;
     }
     // Line 9: round granite stubs at the feet and a train indicator under the
     // first roof beams.
     for side in [-1., 1.] {
-        b.rod(Mat::BASE, point(side * (u - 0.14), -0.45, front + 0.12), point(side * (u - 0.14), 0.5, front + 0.12), 0.27, 0x8f8d89, 0.);
+        let x = side * (u - 0.14) + super::stations::k9_survey::foot(e, side);
+        b.rod(Mat::BASE, point(x, -0.45, front + 0.12), point(x, 0.5, front + 0.12), 0.27, 0x8f8d89, 0.);
     }
     block(Mat::RUBBER, 0., 2.52, front + 1.5, js::min(1.5, w * 0.4), 0.24, 0.1, 0x232527);
     block(Mat::LAMP, -0.12, 2.55, front + 1.443, js::min(1., w * 0.27), 0.07, 0.008, 0x9fc43a);
@@ -466,7 +477,9 @@ pub fn hood(b: &Batch, e: &Entrance, s: &Site) {
             0xa3b8b8,
             1.,
         );
-        block(Mat::LAMP, q * (edge - 0.55), 2.825, (front + back) / 2., 0.1, 0.02, l * 0.62, 0xf6f5ec);
+        if !super::stations::kw_gimpo::kit(e) {
+            block(Mat::LAMP, q * (edge - 0.55), 2.825, (front + back) / 2., 0.1, 0.02, l * 0.62, 0xf6f5ec);
+        }
     }
     // Soffit, flaring faces and the upper side.
     let low = plate(-w / 2., w / 2., front - 0.1 * out, back, 2.84);
@@ -635,6 +648,9 @@ pub fn frame_roof(b: &Batch, e: &Entrance, s: &Site, height: &dyn Fn(f64) -> f64
         }
         let z = at(i + 1.);
         let y = height(z);
+        if glass == TINTED {
+            b.quad(glass, point(w / 2., h + 0.03, v), point(w / 2., y + 0.03, z), point(-w / 2., y + 0.03, z), point(-w / 2., h + 0.03, v), tone, 1.);
+        }
         b.quad(
             glass,
             point(-w / 2., h + 0.03, v),

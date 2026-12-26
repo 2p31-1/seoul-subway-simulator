@@ -1,7 +1,9 @@
 //! `src/scene/stations/seohae.ts`.
+use crate::scene::open_concrete;
 use super::bridge_hall::{clad_shell, deck_reach, plan_deck_hall};
 use super::incheon1::{board, climb};
 use super::incheon2::seat;
+use super::neighbour::{hall_aprons, hall_sides, neunggok_hall};
 use super::over_halls::HallLook;
 use super::seohae_guide::{daegok_board, neunggok_board};
 use crate::course::{Course, Platform};
@@ -12,6 +14,7 @@ use crate::scene::concourse::Hall;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
+use crate::scene::props::placing::platform::ends_more;
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
 
@@ -79,6 +82,15 @@ pub fn seohae_station(b: &Batch, st: &Platform, kind: Kind, aprons: &[Apron], la
     b.sweep(Mat::CEMENT, a, z, &[P(lo, -1.36), P(lo, -0.42), P(hi, -0.42), P(hi, -1.36)], 0x767771, 2.2, 3.2);
     for apron in aprons {
         island(b, st, kind, apron, labels, f, a, z);
+    }
+    if neunggok_hall(&b.course, st) {
+        // The model of the Gyeongui Line builds the walls and the floor, open over the stairs of
+        // both lines. Here the hall is only planned, for somebody inside.
+        let under = hall_aprons(&b.course, st, aprons);
+        let [left, right] = hall_sides(&b.course, st, &under, [lo, hi]);
+        plan_deck_hall(&b.course, st, &under, left, right);
+        wavy_roof(b, st, lo, hi);
+        return;
     }
     if let Some(hall) = plan_deck_hall(&b.course, st, aprons, lo, hi) {
         building(b, st, lo, hi, kind, &hall);
@@ -262,7 +274,9 @@ fn island(b: &Batch, st: &Platform, kind: Kind, &Apron { left, right, .. }: &Apr
         if i % 4. == 0. {
             hang_track_boards(b, st, labels, q, [left, right, 0.], f, &|x| y(x - c) - 0.2, 0.);
         } else {
-            board(b, labels.platform, q, x, f + 2.62, 2.5, 0.484, roof);
+            if !super::ki_south::neunggok_way(b, st, near, side, [q, x, f + 2.62, roof]) {
+                board(b, labels.platform, q, x, f + 2.62, 2.5, 0.484, roof);
+            }
         }
     }
     if !vault {
@@ -290,6 +304,9 @@ fn island(b: &Batch, st: &Platform, kind: Kind, &Apron { left, right, .. }: &Apr
     glass_case(b, st, c, f, kind);
     for end in [a, z] {
         b.box_(Mat::CEMENT, end, c, (f - 0.51) / 2., 2. * half, f + 0.51, 0.16, 0x777875);
+        if ends_more::leaves(b, &st.stop.code, end, js::sign(end - (a + z) / 2.), [left, right], f) {
+            continue;
+        }
         for h in [0.42, 0.78, 1.14] {
             b.box_(Mat::STEEL, end, c, f + h, 2. * half, 0.045, 0.045, 0xb6babb);
         }
@@ -341,7 +358,7 @@ fn wavy_roof(b: &Batch, st: &Platform, lo: f64, hi: f64) {
     let p = |t: f64, d: f64, lift: f64| b.coord(d, c - span / 2. - 0.5 + t * (span + 1.), h(t) + lift);
     for j in js::range(0., n) {
         let (t, u) = (j / n, (j + 1.) / n);
-        b.quad(Mat::BASE, p(t, from - 0.7, 0.), p(u, from - 0.7, 0.), p(u, to + 0.7, 0.), p(t, to + 0.7, 0.), 0xaeb3b3, 1.);
+        b.quad(open_concrete::roof(b), p(t, from - 0.7, 0.), p(u, from - 0.7, 0.), p(u, to + 0.7, 0.), p(t, to + 0.7, 0.), 0xaeb3b3, 1.);
         for d in [from - 0.7, to + 0.7] {
             b.quad(Mat::BASE, p(t, d, 0.), p(u, d, 0.), p(u, d, -0.22), p(t, d, -0.22), 0xdcdedc, 1.);
         }

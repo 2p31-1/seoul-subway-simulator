@@ -18,6 +18,7 @@ use crate::scene::geometry::*;
 use crate::scene::platform_access::{UNDERPASS_DROP, below_concourse};
 use crate::scene::platform_finish::{ROOF_DECK, Wall};
 use crate::scene::verge::verge_land;
+use crate::scene::way::gap_at;
 use std::f64::consts::PI;
 use std::sync::Arc;
 
@@ -669,8 +670,12 @@ pub fn front_site(line: &str, x: f64, z: f64) -> bool {
 }
 /// Exits whose steps and roof belong to the front of the building.
 pub fn front_mouth(line: &str, station: &str, exit: &str) -> bool {
+    if super::house_doors_metro::built(line, station, exit) {
+        return true;
+    }
     // These fronts are only there on Line 1 (daebang_hall.rs, singil_front.rs, gyeongin.rs and others).
     !crate::material::WEB_LOOK && line.starts_with("K1") && matches!((station, exit), ("대방", "6") | ("서동탄" | "진위" | "세류" | "소사" | "신길" | "신창" | "안양", "1") | ("광운대" | "아산" | "온양온천", _) | ("청산", "2") | ("남영", "1"))
+        || !crate::material::WEB_LOOK && (line, station, exit) == ("K3", "대곡", "5")
         || matches!(line, "K3" | "K4") && matches!(station, "원당" | "대야미" | "불암산" | "상계" | "창동")
         || matches!((line, station, exit), ("K4" | "Kd", "안산" | "중앙" | "고잔" | "정왕", _) | ("K4" | "Kd", "한대앞" | "오이도", "2") | ("K4", "상록수", _) | ("K4", "신길온천", "1" | "2") | ("K4", "수리산", _))
 }
@@ -1361,6 +1366,25 @@ fn front_yard(yard: &Yard, square: &Square, halls: &[[f64; 4]], recess: f64, str
     }
 }
 
+impl Front {
+    fn middle(&self, st: &Platform, dir: f64, wanted: f64) -> f64 {
+        st.d + (self.at + if wanted < 0. { self.slip } else { 0. }) * dir
+    }
+}
+/// The yard before the front of a station with two platforms outside its
+/// roads, for a place on the side `s`: from and to along the line, then across
+/// it. A road can end it sooner.
+pub fn front_paving(c: &Course, st: &Platform, s: f64) -> Option<[f64; 4]> {
+    let f = station_front_of(c, st)?;
+    let square = f.square.as_ref()?;
+    let wanted = s * c.dir * c.layout_sign(st.d);
+    let mid = f.middle(st, c.dir, *f.sides.iter().find(|side| **side == wanted)?);
+    let reach = st.edge + st.width.unwrap_or(5.8) + f.gap.unwrap_or(0.12) + f.depth;
+    let x = if s < 0. { -reach } else { gap_at(c, st.d) + reach };
+    let [a, z] = [square.span.0, square.span.1].map(|t| mid + t * c.dir);
+    Some([a, z, x, x + s * square.out])
+}
+
 /// Street front beside the outer edges `lo` and `hi` of the station.
 pub fn station_front(b: &Batch, st: &Platform, lo: f64, hi: f64) {
     let c = &*b.course;
@@ -1379,7 +1403,7 @@ fn front(b: &Batch, st: &Platform, f: &Front, lo: f64, hi: f64) {
         let inner = edge + s * f.gap.unwrap_or(0.12);
         let out = inner + s * f.depth;
         let yaw = s * PI / 2.;
-        let face = Face { b, mid: st.d + (f.at + if *wanted < 0. { f.slip } else { 0. }) * dir, dir, street, out, s };
+        let face = Face { b, mid: f.middle(st, dir, *wanted), dir, street, out, s };
         let y = |h: f64| face.y(h);
         let half = f.length / 2.;
         // A house under the deck gives way to a road that runs below.
@@ -1602,6 +1626,7 @@ fn front(b: &Batch, st: &Platform, f: &Front, lo: f64, hi: f64) {
                 yard.guide((at, 12.), (at, 1.3));
             }
         }
+        super::k4_ansan::yard(&yard, (&*c.line.code, &*st.stop.code), *wanted, recess);
         if let Some(g) = &f.feature {
             face.feature(g);
         }

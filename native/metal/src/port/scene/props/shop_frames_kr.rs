@@ -58,13 +58,19 @@ const REACH: f64 = 1.10;
 const VALANCE: f64 = 0.20;
 
 /// `size` is rounded to 5 cm, so that similar shops share their meshes.
-/// `paint` colours the panel, the case, the fabric or the slats.
-pub fn model(b: &Batch, p: Vector3, yaw: f64, lod: Lod, kind: Frontage, size: [f64; 2], paint: u32) -> Vec<TextFace> {
+/// `paint` colours the panel, the case, the fabric or the slats. The lamps of
+/// an `open` shop burn with the street lamps, those of a closed one are dark.
+#[expect(clippy::too_many_arguments)]
+pub fn model(b: &Batch, p: Vector3, yaw: f64, lod: Lod, kind: Frontage, size: [f64; 2], paint: u32, open: bool) -> Vec<TextFace> {
     let steps = size.map(|v| js::max(4., js::round(v / 0.05)) as u32);
     let [w, h] = steps.map(|v| v as f64 * 0.05);
     let [body, fittings] = &*meshes(kind, lod, steps);
     body.scaled(b, p, yaw, v3(1., 1., 1.), paint);
-    fittings.put(b, p, yaw);
+    if kind == Plate && open {
+        fittings.lit(b, p, yaw, GLASS);
+    } else {
+        fittings.put(b, p, yaw);
+    }
     let f = Frame::new(b, p, yaw);
     let front = |y, z, width, height| vec![TextFace { center: f.at(0., y, z), yaw, width, height }];
     // Both sides of a sign across the wall, readable from left and right.
@@ -113,6 +119,7 @@ pub(super) fn meshes(kind: Frontage, lod: Lod, steps: [u32; 2]) -> Pair {
 const WHITE: u32 = 0xffffff;
 const ALUMINIUM: u32 = 0xb9bdbd;
 const DARK: u32 = 0x2b2e30;
+const GLASS: u32 = 0xf4f1e4;
 
 /// Evenly spread positions, `gap` apart at most, inside a width.
 fn spread(w: f64, gap: f64, inset: f64) -> impl Iterator<Item = f64> {
@@ -144,7 +151,7 @@ fn plate(body: &mut Form, f: &mut Form, near: bool, w: f64, h: f64) {
             },
             |f| {
                 f.block(METAL, DARK, [x, 0., 0.], [0.17, 0.045, 0.11], 0.01);
-                f.block(LENS, 0xf4f1e4, [x, -0.024, 0.], [0.14, 0.006, 0.08], 0.);
+                f.block(LENS, GLASS, [x, -0.024, 0.], [0.14, 0.006, 0.08], 0.);
             },
         );
     }
@@ -304,6 +311,7 @@ fn shutter(body: &mut Form, f: &mut Form, near: bool, w: f64, h: f64) {
 mod tests {
     use super::*;
     use crate::scene::storefronts::testing::batch;
+    use crate::scene::street_finish::{LED, street_materials};
 
     fn extent(kind: Frontage, lod: Lod) -> ([P; 2], usize) {
         let steps = kind.usual().map(|v| js::round(v / 0.05) as u32);
@@ -351,7 +359,7 @@ mod tests {
     fn faces_lie_just_in_front_of_the_body() {
         let b = batch();
         for kind in Frontage::ALL {
-            let faces = model(&b, v3(0., 0., 0.), 0., Lod::Near, kind, kind.usual(), 0x336699);
+            let faces = model(&b, v3(0., 0., 0.), 0., Lod::Near, kind, kind.usual(), 0x336699, true);
             let ([low, high], _) = extent(kind, Lod::Near);
             assert_eq!(faces.len(), if matches!(kind, Projecting | Disc) { 2 } else { 1 });
             for face in faces {
@@ -361,12 +369,27 @@ mod tests {
             }
         }
     }
+    /// Sillim 07E01407Db10000, at night: lit lamps over the sign of an open shop.
+    #[test]
+    fn the_lamps_over_a_sign_burn_while_the_shop_is_open() {
+        let f = batch();
+        street_materials(&f.kit);
+        let drawn = |open: bool| {
+            let b = Batch::new(&f.course, &f.kit, "frames");
+            model(&b, v3(0., 3., 0.), 0., Lod::Near, Plate, Plate.usual(), 0x336699, open);
+            let glass = [LENS, LED].map(|key| b.uses(key));
+            (glass, b.finish().draws.len())
+        };
+        let (open, closed) = (drawn(true), drawn(false));
+        assert_eq!([open.0, closed.0], [[false, true], [true, false]]);
+        assert_eq!(open.1, closed.1);
+    }
     #[test]
     fn similar_widths_share_a_mesh() {
         let fixture = batch();
         let b = Batch::new(&fixture.course, &fixture.kit, "frames");
         for (x, w) in [(0., 3.61), (5., 3.59)] {
-            model(&b, v3(x, 3., 0.), 0., Lod::Near, Plate, [w, 0.8], 0x336699);
+            model(&b, v3(x, 3., 0.), 0., Lod::Near, Plate, [w, 0.8], 0x336699, true);
         }
         assert!(b.finish().draws.iter().all(|d| d.instances.len() == 2));
     }

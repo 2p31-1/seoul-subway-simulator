@@ -1,5 +1,6 @@
 //! src/scene/cheongdam.ts
 use super::bridges::cheongdam_roof_end;
+use super::cheongdam_frame::{Deck, Finish, GIRDER, JOINTS, SOFFIT};
 use super::geometry::*;
 use super::road_network::Road;
 use super::street_finish::LED;
@@ -39,10 +40,11 @@ pub fn cheongdam_road(c: &Course, road: &Road, x: f64, z: f64, ground: f64) -> O
     Some(mix(ground, level, blend))
 }
 
-// The rail viaduct is shorter than the 1,211 m road bridge. Approximate
-// the 660 m main section with eight spans, longest 90 m, and use shorter
-// approach spans on the banks. All distances run south from Jayang.
-const MAIN: [f64; 9] = [160., 235., 325., 410., 490., 570., 655., 745., 820.];
+// The rail viaduct is shorter than the 1,211 m road bridge. The 660 m main
+// section is in cheongdam_frame.rs. These are the supports on both sides of
+// it, spaced as on the same drawing. All distances run south from Jayang.
+const NORTH: [f64; 3] = [0., 21., 59.];
+const SOUTH: [f64; 4] = [805., 855., 901., 945.];
 const MIDDLE: f64 = 1.93;
 fn screen(b: &Batch) -> Mat {
     if !b.kit.has(MESH) {
@@ -426,7 +428,11 @@ pub fn cheongdam_lighting(kit: &Surfaces) {
     }
     for (key, leg) in [(LEG_LIGHT, true), (PIER_LIGHT, false)] {
         if kit.has(key) {
-            kit.edit(key, false, |m| m.emissive_intensity = flood(led, leg));
+            // The legs and the round ends of the piers are drawn with
+            // colours in their corners, from a copy of the material.
+            for vertex in [false, true] {
+                kit.edit(key, vertex, |m| m.emissive_intensity = flood(led, leg));
+            }
         }
     }
 }
@@ -461,12 +467,13 @@ pub fn cheongdam_bridge(b: Batch, start: f64, end: f64) -> Model {
     // The OSM road midpoint lies 3.7–5.2 m west of the rail pair. Keep
     // the structural plate even when street fixtures and cars are hidden.
     let centre = |m: f64| MIDDLE - c.dir * (3.7 + 1.5 * smoothstep(300., 800., m));
-    let from = at(100.);
+    let from = at(JOINTS[0]);
     let to = at(850.);
+    let (near, far) = (js::min(from, to), js::max(from, to));
     b.sweep_with(
         Mat::PAINT,
-        js::min(from, to),
-        js::max(from, to),
+        near,
+        far,
         &[P(-11.7, 7.42), P(-11.7, 7.), P(11.7, 7.), P(11.7, 7.42)],
         0x5d706c,
         2.,
@@ -496,26 +503,18 @@ pub fn cheongdam_bridge(b: Batch, start: f64, end: f64) -> Model {
             2.,
             Sweep { shift: Some(&|_| wall), ..Default::default() },
         );
-        b.sweep_with(
-            Mat::PAINT,
-            lo,
-            hi,
-            &[P(-0.38, 6.87), P(-0.38, 6.1), P(0.38, 6.1), P(0.38, 6.87)],
-            0x505e5f,
-            2.,
-            3.,
-            Sweep { shift: Some(&|_| beam), ..Default::default() },
-        );
-        b.sweep_with(
-            Mat::STEEL,
-            lo,
-            hi,
-            &[P(-0.62, 6.14), P(-0.62, 5.88), P(0.62, 5.88), P(0.62, 6.14)],
-            0x727f79,
-            2.,
-            3.,
-            Sweep { shift: Some(&|_| beam), ..Default::default() },
-        );
+        // Slim beams under the approaches, box girders 3 m wide on the V legs.
+        for (from, to) in [(lo, js::min(hi, near)), (js::max(lo, far), hi)] {
+            let axis = |_: f64| beam;
+            let along = || Sweep { shift: Some(&axis), ..Default::default() };
+            let web = [P(-0.38, 6.87), P(-0.38, 6.1), P(0.38, 6.1), P(0.38, 6.87)];
+            let flange = [P(-0.62, 6.14), P(-0.62, 5.88), P(0.62, 5.88), P(0.62, 6.14)];
+            b.sweep_with(Mat::PAINT, from, to, &web, 0x505e5f, 2., 3., along());
+            b.sweep_with(Mat::STEEL, from, to, &flange, 0x727f79, 2., 3., along());
+        }
+        let girder = MIDDLE + side * GIRDER;
+        let section = [P(-1.5, 7.1), P(-1.5, SOFFIT), P(1.5, SOFFIT), P(1.5, 7.1)];
+        b.sweep_with(Mat::PAINT, near, far, &section, 0x5a6c68, 2., 3., Sweep { shift: Some(&|_| girder), ..Default::default() });
         // Short mesh panels leave the river visible from the passenger seats.
         // See UM_g4s36ukA at 4–12 s. Existing cable trays are in way.ts.
         b.sweep_with(
@@ -542,43 +541,32 @@ pub fn cheongdam_bridge(b: Batch, start: f64, end: f64) -> Model {
             b.box_(Mat::STEEL, at(m), wall, 0.99, 0.081, 0.83, 0.094, 0x454f4b);
         }
     }
-    let stations: Vec<f64> = [0., 40., 80., 120.].into_iter().chain(MAIN).chain([862., covered, (covered + length) / 2., length]).collect();
-    let [first, .., last] = MAIN;
+    let river = 5.7;
+    Deck { b: &b, at: &at, middle: MIDDLE, finish: Finish { leg, pier, led } }.build(river);
+    let ends = [covered, (covered + length) / 2., length];
+    let tail = SOUTH.into_iter().filter(|m| *m < covered - 12.).chain(ends);
+    let stations: Vec<f64> = NORTH.into_iter().chain(JOINTS).chain(tail).collect();
     for (i, &m) in stations.iter().enumerate() {
         let d = at(m);
-        let base = 5.7 - b.frame(d).y;
-        let river = m >= first && m <= last;
-        let w = if river { 12.8 } else { 11.5 };
-        b.box_(Mat::CEMENT, d, MIDDLE, -2.56, w, 1.32, 4.1, 0xaaa497);
-        if river {
-            b.box_(Mat::COLUMN, d, MIDDLE, (base - 2.42) / 2., 11.2, -base - 3.42, 3.47, 0xaca795);
-            for s in [-1., 1.] {
-                b.box_(pier, d, MIDDLE + s * 5.603, (base - 2.42) / 2., 0.041, -base - 3.42, 3.46, 0xaca795);
-                b.box_(led, d, MIDDLE + s * 6.28, -2.17, 0.32, 0.17, 1.64, 0xffb052);
-            }
-            b.box_(Mat::CEMENT, d, MIDDLE, base - 0.2, 12.5, 2.6, 4.86, 0x737069);
-            b.box_(Mat::CEMENT, d, MIDDLE, base, 12.6, 0.68, 4.94, 0x534f45);
-        } else {
-            for s in [-1., 1.] {
-                b.pole(Mat::COLUMN, d, MIDDLE + s * 3., (base - 3.) / 2., 1.14, -base - 3., 0xa5a196);
+        if !JOINTS.contains(&m) {
+            let base = river - b.frame(d).y;
+            b.box_(Mat::CEMENT, d, MIDDLE, -2.56, 11.5, 1.32, 4.1, 0xaaa497);
+            // North of the river two square legs can stand in place of the round columns.
+            if !NORTH.contains(&m) || !super::props::placing::arch(&b, d, MIDDLE, base) {
+                for s in [-1., 1.] {
+                    b.pole(Mat::COLUMN, d, MIDDLE + s * 3., (base - 3.) / 2., 1.14, -base - 3., 0xa5a196);
+                }
             }
         }
         if m > covered {
             continue;
         }
-        // The channel piers split into splayed V legs. Use straight supports
-        // at the park and portal, where the upper deck leaves the railway.
-        for s in [-1., 1.] {
-            let foot = MIDDLE + s * 5.48;
-            b.box_(Mat::CEMENT, d, foot, -0.52, 1.54, 3.1, 3.39, 0x928e83);
-            if river {
-                for sign in [-1., 1.] {
-                    let top = at(m + sign * 8.2);
-                    b.rod(leg, b.coord(d, foot, 0.21), b.coord(top, foot, 6.48), 0.72, 0x838f8a, 1.38);
-                    b.box_(Mat::STEEL, top, foot, 6.61, 1.74, 0.72, 2.07, 0x596865);
-                    b.box_(led, d + sign * 1.38, foot, 0.94, 0.67, 0.08, 0.22, 0xf6d6a5);
-                }
-            } else {
+        // Straight supports at the park and by the portal, where the upper
+        // deck leaves the railway.
+        if !JOINTS.contains(&m) {
+            for s in [-1., 1.] {
+                let foot = MIDDLE + s * 5.48;
+                b.box_(Mat::CEMENT, d, foot, -0.52, 1.54, 3.1, 3.39, 0x928e83);
                 b.box_(Mat::COLUMN, d, foot, 3.56, 1.17, 6.91, 1.57, 0xa7a59e);
             }
         }
@@ -590,28 +578,13 @@ pub fn cheongdam_bridge(b: Batch, start: f64, end: f64) -> Model {
         for j in js::range_to(1., count) {
             let n = mix(previous, m, j / count);
             let p = at(n);
-            let wide = n > 100. && n < 850.;
+            let wide = n > JOINTS[0] && n < 850.;
             let width = if wide { 22.4 } else { 12. };
             let x = if wide { centre(n) } else { MIDDLE };
             // The railway beam tops out at 6.454 m. Keep the lower bridge
             // flange above it, including at coincident transverse frames.
             b.box_(Mat::PAINT, p, x, 6.81, width, 0.48, 0.33, 0x566560);
             b.box_(Mat::STEEL, p, x, 6.54, width, 0.098, 0.59, 0x627471);
-        }
-        if river && previous >= first {
-            let mid = at((previous + m) / 2.);
-            for s in [-1., 1.] {
-                let x = MIDDLE + s * 5.16;
-                b.box_(Mat::PAINT, mid, x, 2.74, 0.49, 7.88, 0.69, 0x63746f);
-                // Flanges face approaching trains and tuck into the end collars.
-                for face in [-1., 1.] {
-                    b.box_(Mat::STEEL, mid + face * 0.38, x, 2.76, 0.75, 6.32, 0.1, 0x84938d);
-                }
-                for y in [-0.74, 6.27] {
-                    b.box_(Mat::STEEL, mid, x, y, 0.81, 0.82, 1.28, 0x445651);
-                }
-            }
-            b.box_(Mat::PAINT, mid, MIDDLE, -1.37, 11., 0.91, 0.83, 0x596a67);
         }
     }
     // Only the last few metres are cut into the bank. Keep daylight over

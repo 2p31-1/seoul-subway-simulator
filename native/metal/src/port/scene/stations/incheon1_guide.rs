@@ -62,7 +62,7 @@ pub fn incheon1_guide(b: &Batch, st: &Platform, near: bool, right: bool) -> Mat 
         // The names take the room between `lo` and `hi`, set against the arrow.
         let lay = |lo: f64, hi: f64, most: f64, end: bool| {
             let names: Vec<(&str, &str)> =
-                if stops.is_empty() { vec![("내리는 곳", "Arrivals")] } else { stops.iter().map(|s| (&*s.name, &*s.en)).collect() };
+                if stops.is_empty() { vec![super::ki1_survey::last_stop(&st.stop.code)] } else { stops.iter().map(|s| (&*s.name, &*s.en)).collect() };
             let share: Vec<f64> = names.iter().map(|(s, _)| js::max(2.4, js::length(s) as f64) + 0.55).collect();
             let all: f64 = share.iter().sum();
             let unit = js::min(most, (hi - lo) / all);

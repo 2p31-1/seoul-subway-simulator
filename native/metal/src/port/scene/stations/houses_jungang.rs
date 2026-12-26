@@ -455,8 +455,10 @@ pub fn paju(s: &Site, labels: &Signs) {
     for u in [-2.6, -0.9, 0.9, 2.6] {
         s.box_(Mat::STEEL, u, front + 0.34, 1.5, 0.1, 0.1, 3.2, 0xbfc4c4);
     }
-    s.box_(Mat::PAINT, 0., front + 1.2, 4., 15., 4.6, 0.42, 0xc08a35);
-    s.box_(Mat::BASE, 0., front + 1.2, 3.74, 14.6, 4.3, 0.1, 0xd9d4c6);
+    if !super::kcw_survey::paju_canopy(s) {
+        s.box_(Mat::PAINT, 0., front + 1.2, 4., 15., 4.6, 0.42, 0xc08a35);
+        s.box_(Mat::BASE, 0., front + 1.2, 3.74, 14.6, 4.3, 0.1, 0xd9d4c6);
+    }
     s.band(0., front + 0.6, 3.3, 4.6, 0.1, 0.5, BLUE);
     for i in js::range(0., 8.) {
         s.box_(Mat::STEEL, 0., front - 1.6, 9. + 0.3 * i, 7.6, 0.05, 0.05, 0x6d7479);

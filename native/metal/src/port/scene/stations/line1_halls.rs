@@ -80,6 +80,21 @@ pub fn end_windows(line: &str, id: &str, hall: &Hall) -> Vec<[f64; 2]> {
     }
     out
 }
+/// Parts of a course on that wall between `l` and `r` that leave the windows
+/// free, each as its ends across and its heights above the floor.
+pub fn beside_windows(panes: &[[f64; 2]], [l, r]: [f64; 2], [low, high]: [f64; 2]) -> Vec<[[f64; 2]; 2]> {
+    let mut out = vec![];
+    let mut from = l;
+    for &[u, v] in panes.iter().filter(|p| p[0] >= l && p[1] <= r) {
+        out.push([[from, u], [low, high]]);
+        out.push([[u, v], [low, js::min(high, SILL)]]);
+        out.push([[u, v], [js::max(low, DOOR_HEAD), high]]);
+        from = v;
+    }
+    out.push([[from, r], [low, high]]);
+    out.retain(|[_, h]| h[1] - h[0] > 0.005);
+    out
+}
 /// Glass and frame of one of them. The opening goes through to the outside.
 pub fn end_window(b: &Batch, hall: &Hall, [l, r]: [f64; 2]) {
     let (d, low, high) = (hall.a - 0.08, hall.y + SILL, hall.y + DOOR_HEAD);

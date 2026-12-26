@@ -1,4 +1,5 @@
 //! `src/scene/stations/onyang.ts`.
+use crate::scene::open_concrete;
 use super::gyeongin::timber_seat;
 use crate::js::{self, PI};
 use crate::material::Mat;
@@ -26,7 +27,7 @@ pub fn onyang_sides(b: &Batch, a: f64, z: f64, left: f64, right: f64) {
         b.sweep(Mat::CEMENT, s0, s1, &edge, 0x9a958b, 2., 3.2);
         b.sweep(OPEN_PAVING, s0, s1, &line(wall, rim, HEIGHT), 0x9b9791, 2.1, 3.2);
         b.sweep(Mat::PAINT, s0, s1, &line(rim + s * 0.1, rim + s * 0.02, HEIGHT + 0.014), 0xe2ded2, 1., 3.2);
-        b.sweep(Mat::BUMPS, s0, s1, &line(rim + s * 1.1, rim + s * 0.8, HEIGHT + 0.014), 0xffffff, 0.6, 3.2);
+        b.sweep(open_concrete::tactile(b, Mat::BUMPS, true), s0, s1, &line(rim + s * 1.1, rim + s * 0.8, HEIGHT + 0.014), 0xffffff, 0.6, 3.2);
         for d in [s0, s1] {
             b.box_(Mat::CEMENT, d, m, HEIGHT / 2. - 0.45, ONYANG_WIDTH, HEIGHT + 0.9, 0.16, 0x8b8781);
         }

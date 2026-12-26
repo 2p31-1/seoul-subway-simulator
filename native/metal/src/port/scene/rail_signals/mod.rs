@@ -5,9 +5,11 @@
 //!
 //! `models` draws one signal and hands each of its lamps to the caller.
 //! `places` says where they stand, `state` which lamps are lit.
-use super::geometry::Batch;
 use super::signal_traffic::{Aspect, SignalState};
+use crate::course::Course;
+use std::sync::Arc;
 
+pub mod gyeyang;
 pub mod models;
 pub mod places;
 pub mod plan_head;
@@ -20,12 +22,15 @@ pub enum Kind {
     Main { lamps: u8 },
     /// Three white lamps that repeat a signal out of sight.
     Repeater,
-    /// White rows for up to three ways, left, straight and right.
+    /// White lamps for up to three ways: an upright row, or one that turns to a side.
     RouteRows,
     /// One letter or figure for four ways and more.
     RouteText,
-    /// Lamps for moves in the yard over a dark box, on a post or low on the
-    /// ground: two, or three with `route`, the third white.
+    /// Two arrows, the upper one to the right and the lower one to the left.
+    RouteArrows,
+    /// Lamps for moves in the yard over a dark box, their route indicator, on a post or low on
+    /// the ground: two, or three with `route`, the third white. Three low ones beside the
+    /// post of a signal have no box.
     Shunt { low: bool, route: bool },
     /// A slanting row of white lamps under a home signal.
     Calling,
@@ -39,6 +44,8 @@ pub enum Mount {
     Shared,
     /// Hung from a gantry or a beam, whose underside is `Site::top`.
     Hung,
+    /// On arms from the wall of a tunnel, which is `Site::top` to the left of the driver.
+    Wall,
     /// On a low concrete foot.
     Ground,
 }
@@ -61,8 +68,10 @@ pub struct Site {
     /// The foot of the post, and the middle of the lowest lamp, over the rails.
     pub base: f64,
     pub low: f64,
-    /// Underside of the gantry for `Mount::Hung`.
+    /// Underside of the gantry for `Mount::Hung`, and how far off the wall is for `Mount::Wall`.
     pub top: f64,
+    /// The side of the post with the ladder: -1 left of the driver, 1 right.
+    pub ladder: f64,
     pub plate: Option<Plate>,
     pub control: Watch,
 }
@@ -89,12 +98,12 @@ pub enum Bulb {
     Yellow,
     Second,
     /// Of a repeater: the middle one, the ends of the level, of the slanting
-    /// and of the upright row.
+    /// and of the upright row. Of a route indicator the first is the middle and the lowest.
     Centre,
     Level,
     Slant,
     Upright,
-    /// A row of a route indicator, from the left.
+    /// The end of a row of a route indicator, from the left.
     Row(u8),
     /// The whole face of a letter indicator.
     Letter,
@@ -126,13 +135,20 @@ pub struct Display {
 
 /// Draws the heads between `a` and `z`. `lamp` puts the glass of a lamp of the
 /// head that was pushed last.
-pub fn draw(b: &Batch, a: f64, z: f64, mut head: impl FnMut(&Site, &[Lens])) {
-    for mut site in places::sites(&b.course, a, z) {
+pub fn draw(stages: &models::Stages, c: &Arc<Course>, a: f64, z: f64, mut head: impl FnMut(&Site, &[Lens])) {
+    let mut all = places::sites(c, a, z).into_iter().peekable();
+    while let Some(mut site) = all.next() {
+        // The number of the road goes below the indicator, as on the line that lends them.
+        if let Some(under) = all.peek().filter(|under| places::lends(&site, under)).cloned() {
+            let name = site.plate.take();
+            plan_head::dress(stages, &site, &under, name);
+        }
         // What a letter indicator says is lit up in its face, not on a plate.
         let says = if site.kind == Kind::RouteText { site.plate.take() } else { None };
         let mut lenses = vec![];
-        models::draw(b, &site, &mut |lens| match (&says, lens.bulb) {
+        stages.draw(&site, &mut |lens| match (&says, lens.bulb) {
             (Some(plate), Bulb::Letter) => lenses.extend(dots(&plate.text, lens, site.dir)),
+            _ if site.kind == Kind::RouteArrows => lenses.extend(arrow(lens, site.dir)),
             _ => lenses.push(lens),
         });
         head(&site, &lenses);
@@ -160,6 +176,20 @@ fn dots(text: &str, at: Lens, dir: f64) -> Vec<Lens> {
         for column in (0..5).filter(|i| bits >> (4 - i) & 1 == 1) {
             let right = (column as f64 - 2.) * pitch;
             out.push(Lens { x: at.x + dir * right, y: at.y + (3. - row as f64) * pitch, radius: pitch * 0.42, ..at });
+        }
+    }
+    out
+}
+/// An arrow as rows of lamps, seven high at its head and three along its shaft.
+fn arrow(at: Lens, dir: f64) -> Vec<Lens> {
+    let pitch = at.radius * 2. / 7.;
+    let ahead = if at.bulb == Bulb::Row(2) { dir } else { -dir };
+    let mut out = vec![];
+    for column in 0..16 {
+        let half = if column < 12 { 1 } else { 15 - column };
+        for row in -half..=half {
+            let along = (column as f64 - 7.5) * pitch;
+            out.push(Lens { x: at.x + ahead * along, y: at.y + row as f64 * pitch, radius: pitch * 0.42, ..at });
         }
     }
     out

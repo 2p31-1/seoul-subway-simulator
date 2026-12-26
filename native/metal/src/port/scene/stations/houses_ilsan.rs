@@ -257,11 +257,13 @@ pub fn baengma(s: &Site, labels: &Signs) {
         }
     }
     // Low bronze canopy along the doors, at the head of the steps.
-    s.box_(Mat::BASE, 1., bow(0.) + 2., 3.9, 40., 4., 0.26, 0x6f5b4a);
-    for u in js::through(-17., 19., 6.) {
-        s.box_(Mat::BASE, u, bow(0.) + 3.6, 1.7, 0.24, 0.24, 4.4, 0x7d6a58);
+    if !super::kcw_goyang::baengma_porch(s, bow(0.)) {
+        s.box_(Mat::BASE, 1., bow(0.) + 2., 3.9, 40., 4., 0.26, 0x6f5b4a);
+        for u in js::through(-17., 19., 6.) {
+            s.box_(Mat::BASE, u, bow(0.) + 3.6, 1.7, 0.24, 0.24, 4.4, 0x7d6a58);
+        }
+        s.band(1., bow(0.) + 4.04, 3.9, 7., 0.08, 0.5, BLUE);
     }
-    s.band(1., bow(0.) + 4.04, 3.9, 7., 0.08, 0.5, BLUE);
     for i in js::range(0., 5.) {
         s.box_(
             Mat::BASE,

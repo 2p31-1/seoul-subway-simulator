@@ -1,4 +1,5 @@
 //! src/scene/stations/arex-cheongna.ts
+use crate::scene::open_concrete;
 use super::arex_parts::{Shed, beam, cross_board, name_board, post};
 use crate::geom::color;
 use crate::js;
@@ -41,7 +42,7 @@ pub fn cheongna_roof(s: &Shed, &Apron { left, right, .. }: &Apron, hole: [f64; 2
             continue;
         }
         b.sweep(Mat::BASE, u, v, &[P(m + row, f + DECK), P(m - row, f + DECK)], deck, 1., 3.2);
-        b.sweep(Mat::BASE, u, v, &[P(m - row, f + DECK + 0.3), P(m + row, f + DECK + 0.3)], 0x9ea4a7, 1., 3.2);
+        b.sweep(open_concrete::roof(b), u, v, &[P(m - row, f + DECK + 0.3), P(m + row, f + DECK + 0.3)], 0x9ea4a7, 1., 3.2);
         for j in (-2..=2).map(f64::from) {
             let x = m + j * 0.82;
             b.sweep(
@@ -68,7 +69,7 @@ pub fn cheongna_roof(s: &Shed, &Apron { left, right, .. }: &Apron, hole: [f64; 2
             b.sweep(Mat::STEEL, a, z, &[P(inn - k * 0.006, y), P(inn - k * 0.006, y + 0.018)], 0x979c9d, 1., 3.2);
         }
         b.sweep(Mat::BASE, a, z, &[P(tip, f + WING), P(x, f + DECK + 0.14)], 0xc5c8c7, 1., 3.2);
-        b.sweep(Mat::BASE, a, z, &[P(x, f + DECK + 0.3), P(tip, f + WING + 0.16), P(tip, f + WING - 0.05)], 0xa9adae, 1., 3.2);
+        b.sweep(open_concrete::roof(b), a, z, &[P(x, f + DECK + 0.3), P(tip, f + WING + 0.16), P(tip, f + WING - 0.05)], 0xa9adae, 1., 3.2);
         b.sweep(
             Mat::PAINT,
             a,
@@ -129,8 +130,12 @@ pub fn cheongna_roof(s: &Shed, &Apron { left, right, .. }: &Apron, hole: [f64; 2
                 b.pole(Mat::PAINT, d + 0.27, x, f + DECK / 2. + 0.12, 0.055, DECK - 0.34, 0xc3c8ca);
                 b.rod(Mat::PAINT, b.coord(d + 0.27, x, f + 0.3), b.coord(d + 0.52, x, f + 0.05), 0.055, 0xc3c8ca, 0.);
             }
-            b.face(labels.pole, d - 0.2, x, f + 1.62, 0.32, 0.43, 0., WHITE, 0.);
-            b.face(labels.pole, d + 0.2, x, f + 1.62, 0.32, 0.43, PI, WHITE, 0.);
+            if WEB_LOOK {
+                b.face(labels.pole, d - 0.2, x, f + 1.62, 0.32, 0.43, 0., WHITE, 0.);
+                b.face(labels.pole, d + 0.2, x, f + 1.62, 0.32, 0.43, PI, WHITE, 0.);
+            } else {
+                super::ka_airport::cheongna_plate(s, d, x, m);
+            }
         }
         if !major || open {
             continue;

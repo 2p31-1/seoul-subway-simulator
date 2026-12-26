@@ -44,7 +44,8 @@ pub fn shells(model: &Model) -> Vec<Shell> {
     for d in &model.draws {
         let Shape::Standard(geometry) = &d.shape else { continue };
         // The groups of a mesh share its geometry.
-        if d.topology != Topology::Triangles || d.group.is_some_and(|g| g > 0) || AIRY.contains(&d.material) {
+        let airy = AIRY.contains(&d.material) || super::clipped_leaves::ALL.contains(&d.material);
+        if d.topology != Topology::Triangles || d.group.is_some_and(|g| g > 0) || airy {
             continue;
         }
         let world = model.world(d.node);

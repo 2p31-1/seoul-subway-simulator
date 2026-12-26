@@ -80,6 +80,7 @@
 | 안내판 | [수락산 방면](https://commons.wikimedia.org/wiki/File:Seoul-metro-710-Dobongsan-station-platform-20181122-125514.jpg), [환승 안내](https://m.blog.naver.com/gtree5115/224476708588) | 검은 테를 두른 긴 흰 판에 나가는 곳과 1호선 갈아타는 곳을 적어 승강장에 매달았다. 출구 이름의 글자 크기와 판 폭 3.8 m, 다는 간격은 추정이다. |
 | 지붕 가새 | [승강장 전경](https://commons.wikimedia.org/wiki/File:Seoul-Metropolitan-Rapid-Transit-7-Dobongsan-station-platform.jpg) | 트러스 사이에 비스듬한 가새와 중간 서까래를 더했다. 부재 굵기는 추정이다. |
 | 1호선 승강장과 역사 | [서쪽 상공](https://data.si.re.kr/photo/06J03513Ac32000), [남동쪽 상공](https://data.si.re.kr/photo/06J01004Dc82000), [도로 쪽 외관](https://blog.hamatokotan.com/station/kr/dobongsan/) | 네 선로 사이의 섬식 승강장 두 곳에 긴 평지붕을 씌우고, 남쪽 끝에 선로를 넘는 회색 역사와 지붕 덮인 계단 네 곳을 세웠다. 역사의 크기와 방향은 지도 윤곽(108×61 m)을 따랐다. 서쪽은 낮은 철판 지붕, 동쪽은 남으로 갈수록 좁아지는 높은 지붕이고, 7호선 쪽 끝에는 작은 창만 있는 높은 벽체가 선다. 층 높이와 안쪽 구획, 기둥 자리는 추정이다. |
+| 두 노선의 높이 | [역사심도정보](https://data.seoul.go.kr/dataList/OA-13305/F/1/datasetView.do), [1호선에서 본 7호선 벽](https://commons.wikimedia.org/wiki/File:Q68633_Dobongsan_A02.JPG), [7호선 창으로 본 1호선](https://m.blog.naver.com/gtree5115/224476708588) | 7호선 레일 33.47 m와 동쪽 지반 28.22 m는 공표값이다. 1호선은 공표값이 없어 사진으로 추정했다. 소실점으로 눈높이를 정하고 창턱까지의 높이를 재면 1호선 승강장이 7호선보다 0~0.8 m 높다. 그래서 1호선 레일은 33.9 m로 본다. 오차는 0.5 m쯤이다. |
 | 서울창포원 방문자센터 | [남쪽 상공](https://data.si.re.kr/photo/06J03502Ac42000), [동쪽 상공](https://data.si.re.kr/photo/06J03504Ac62000) | 지도 윤곽 46×18 m 위에 나무색 띠 두 줄, 1층 유리벽, 동쪽 흰 벽체, 갈색 지붕과 태양광판을 만들었다. 층 높이는 추정이다. |
 | 서울창포원 | [남쪽 상공](https://data.si.re.kr/photo/06J03502Ac42000), [동쪽 상공](https://data.si.re.kr/photo/06J03504Ac62000), [서쪽 상공](https://data.si.re.kr/photo/06J03513Ac32000), [연못](https://data.si.re.kr/photo/06J03515Ac40000), [꽃밭](https://data.si.re.kr/photo/06J03512Ac52000) | 논으로 나오던 자리를 공원으로 바꿨다. 경계·산책로·큰 연못·동쪽 광장은 지도(OSM) 윤곽이다. 둥근 연못, 꽃밭, 소나무 숲과 나무 띠의 자리는 항공사진을 산책로와 견주어 읽었다. 오차는 4 m쯤으로 본다. 나무 높이, 울타리와 나무다리 치수는 추정이다. 남쪽의 유리 승강기와 계단, 7호선 터널 입구 위로 비탈까지 이어지는 보행교도 지도 선을 따라 세웠다. 다리 높이는 비탈 높이에 맞춘 추정이다. |
 | 1호선 환승 통로 | 서쪽 상공 사진 | 7호선 서쪽 문에서 짧은 통로로 나가 지붕 덮인 경사로로 역사에 오른다. 경사는 두 층의 추정 높이에서 나왔다. |
@@ -91,6 +92,21 @@
 지붕은 가는 관을 엮은 [격자 트러스](https://commons.wikimedia.org/wiki/File:Seoul-metro-728-Ttukseom-resort-station-platform-20181123-103934.jpg)가 촘촘히 받친다. 간격 2.5 m와 깊이 0.31 m는 추정이고, 살은 구멍을 낸 띠 한 장으로 그린다.
 
 건대입구 쪽 터널 입구에서 자양 승강장까지는 지붕까지 덮인 방음 터널이다([42초](https://www.youtube.com/watch?v=GjxTana-niU&t=42s), [51초](https://www.youtube.com/watch?v=GjxTana-niU&t=51s), [57초](https://www.youtube.com/watch?v=GjxTana-niU&t=57s)). 운전사 눈높이까지는 판을 댄 벽이고, 그 위로 지붕이 굽는 곳까지 네모난 창이 격자로 이어지며 지붕 가운데는 막혀 있다. 전차선은 지붕 아래 가로대에 매달았다. 바깥에서 찍은 사진은 찾지 못했다. 높이 7.1 m와 창 간격 1.3 m, 창의 투명한 정도, 양 끝의 자리는 추정이다.
+
+### 청담대교
+
+교각과 받침은 서울시 누리집에 실린 [복층교량 청담대교를 바라보며](https://news.seoul.go.kr/citybuild/archives/208956)의 단면도와 종평면도에서 읽었다. 도로를 V자 강재 다리가 받치고, 철도 상판은 도로에서 내려온 케이블에 매달린다.
+
+| 부분 | 값 | 근거 |
+| --- | --- | --- |
+| 경간 | 60 + 90×6 + 60 = 660 m, V 교각 일곱 | 종평면도 |
+| V 다리의 벌어짐 | 교각에서 앞뒤로 약 23 m | 종평면도에서 잰 값. 밤 사진의 원근으로 잰 값도 경간의 0.22~0.26배 |
+| V 다리의 폭 | 위 3.0 m, 발 1.73 m | 단면도. 두께 2~2.5 m는 사진 눈대중 |
+| 도로 거더 | 폭 3 m, 안쪽 간격 9 m | 단면도 |
+| 교각 | 어깨 폭 17 m, 아래 15 m, 어깨 위 가운데 벽 8 m | 단면도. 두께 5 m는 눈대중 |
+| 케이블 | 7 mm 강선 187가닥, 길이 11.5 m | 본문. 자리(교각에서 26.4 m)와 한 곳에 두 줄인 것은 도면과 사진에서 추정 |
+
+첫 이음 기둥의 자리는 도면에서 북쪽 물가 바로 앞이라는 점과 앱의 강 자료로 정했고, 강변 산책로를 피해 약 8 m 남쪽에 두었다. 레일에서 도로면까지는 도면이 9.5 m이고 앱은 8.85 m이다. 뚝섬 램프가 그 높이로 이어져 있어 도로는 두고 아래 구조만 맞췄다. 도면에서는 도로와 철도의 가운데가 같지만, 앱의 도로는 지도 자료를 따라 동쪽으로 3.7~5.2 m 치우쳐 있다. 도로 폭 27 m의 가로보와 다리 양 끝의 진입부 기둥은 아직 공용 모델이다.
 
 ### 남위례
 
@@ -132,6 +148,8 @@
 | 검암 | [승강장](https://commons.wikimedia.org/wiki/File:Q54257_Geomam_B02.jpg), [전면 주행](https://www.youtube.com/watch?v=25ooQBmqNiQ&t=12s) | 완만한 철골 지붕, 노출 도리와 가는 가새, 천장 가까이까지 올라간 창을 만들었다. 양 끝은 지붕 선을 따라 바깥 모서리가 둥글게 넘어가는 은회색 판벽이 아래 대합실까지 내려온다([낮 앞창](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=786s), [밤 앞창](https://www.youtube.com/watch?v=CzhLxpfevx8&t=879s)). 판의 수와 크기는 추정이다. 공항철도 승강장과 잇는 통로는 아직 없다. |
 | 검바위 | [승강장 답사](https://m.blog.naver.com/digmon2001/220846697744), [3번 출구](https://commons.wikimedia.org/wiki/File:Q20823461_Geombawi_I208_Exit3.jpg) | 검암과 같은 지붕에 창 앞 두 줄 난간을 두었다. 바깥 승강기탑은 아직 없다. |
 | 인천대공원 | [승강장](https://commons.wikimedia.org/wiki/File:Q20823480_Incheon_grand_park_station_platform.jpg), [벽 기둥과 역명판](https://commons.wikimedia.org/wiki/File:Q208234780_Incheon_Grand_Park_A01.jpg), [역 바깥](https://commons.wikimedia.org/wiki/File:%EC%9D%B8%EC%B2%9C%EB%8C%80%EA%B3%B5%EC%9B%90%EC%97%AD_2.jpg) | 흰 판 천장, 창 쪽의 판 붙임 기둥, 녹색 유리와 흰 판이 번갈아 꺾이는 외벽을 만들었다. 2·3번 출구로 가는 보도육교는 아래에 따로 적었다. 1번 출구 건물은 아직 없다. |
+
+검암·검바위·인천대공원의 승강장 끝은 `native/metal/src/port/scene/stations/incheon2_ends.rs`가 그린다. 안전문이 끝난 뒤에도 같은 높이의 좁은 바닥이 이어지고, 선로 쪽에 세로살 난간이 선다. 건물 끝의 판벽은 그 뒤로 물러나 있고, 바닥 끝에서 선로로 내려가는 짧은 계단이 있다. 검암의 [낮 앞창](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=840s)과 [밤 앞창](https://www.youtube.com/watch?v=CzhLxpfevx8&t=882s), 검바위의 [밤 앞창](https://www.youtube.com/watch?v=CzhLxpfevx8&t=816s), 인천대공원의 [들어가는 앞창](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=2976s)과 [나가는 앞창](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=3021s)에서 보았다. 바닥 길이와 폭, 계단의 단 수, 안전문 끝에서 벽으로 꺾이는 문의 모양은 추정이다. 사진으로 확인하지 못한 반대쪽 끝도 같은 모양으로 두었다.
 
 짙은 회색 바탕에 주황 테두리를 두른 역명판은 [검단오류](https://commons.wikimedia.org/wiki/File:Q20823454_Geomdan_Oryu_A01.jpg), [왕길](https://commons.wikimedia.org/wiki/File:Q20823455_Wangil_A01.jpg), 인천대공원, [운연](https://commons.wikimedia.org/wiki/File:Q20823481_Unyeon_A02.jpg) 사진에서 같은 모양을 확인했다. 검암·검바위의 판은 같은 노선의 사진으로 추정한 것이다. 판과 의자·자판기의 자리와 수량도 추정이다.
 

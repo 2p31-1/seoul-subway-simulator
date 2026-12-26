@@ -3,10 +3,14 @@
 //! 40 m 안에 지나간다.
 use super::FILES;
 use seoul_port::course::Course;
+use seoul_port::scene::guro_junction::guro_beside;
 use seoul_port::scene::other_lines;
 use seoul_port::scene::way::gap_at;
 use seoul_port::scene::wayside::road_axes;
+use seoul_port::scene::yongsan_flyover::flyover_roads;
 use seoul_port::seoul::network::departure;
+use seoul_port::seoul::trunk::Home;
+use std::sync::Arc;
 
 const STEP: f64 = 4.;
 /// 0.05 m에서 1.5 m까지 벌어지는 길이는 12번 분기기(반지름 350 m)가 27 m, 가장 완만한 18번(700 m)이
@@ -20,6 +24,9 @@ const CROSSINGS: &[([&str; 2], &str, [f64; 2])] = &[
     (["Kc", "Kf"], "상봉", [-285., -225.]),
     // 경춘선 상행(OSM 405403199, 405047369)이 청량리를 나와 경의중앙선 하행(1225872573, 405403208)을 건넌다.
     (["Kc", "Kf"], "청량리", [415., 470.]),
+    // 광명셔틀의 상행이 5번에서 급행 하행에 닿았다가 급행 상행으로 건넌다(OSM의 건넘선 696~764 m).
+    (["K1S", "K1G"], "영등포", [660., 720.]),
+    (["K1D", "K1G"], "영등포", [660., 720.]),
 ];
 /// 두 선로가 1.5 m 안에 있는 동안 한쪽에서 다른 쪽으로 넘어가는가.
 fn crosses(row: &[f64]) -> bool {
@@ -140,13 +147,19 @@ fn neighbouring_tracks_do_not_stop_short() {
     let mut found = vec![];
     for line in FILES.net.iter().filter(|l| l.shared) {
         let (plan, tracks) = departure(&FILES.db, &line.code, 0, 1., None, None);
-        let c = Course::new(&plan.line, 1., &tracks);
+        let c = Arc::new(Course::new(&plan.line, 1., &tracks));
         let roads: Vec<_> = other_lines::other_roads(&c).collect();
         let at = |i: usize, d: f64| [other_lines::axis(&c, i, d), other_lines::rise(&c, i, d)];
         for &(i, [a, z]) in &roads {
             // 표에 적힌 유치선은 막힌 끝이 있다.
             let Some(code) = other_lines::line_code(&c, i) else { continue };
             for (d, on) in [(a, -1.), (z, 1.)] {
+                // 줄기의 선로를 그대로 달리는 토막은 줄기의 선형에서 짓는다(way.rs의 `track_beside`). 그 끝은 줄기의
+                // 노선 차례에서 잰다.
+                let home = Home::of(&c, d - 1., d + 1., |_: &Course, _: f64, _: f64| true).course;
+                if !Arc::ptr_eq(&home, &c) && FILES.net.iter().any(|l| l.shared && l.code == home.line.code) {
+                    continue;
+                }
                 let [x, up] = at(i, d);
                 let level = |y: f64| (y - up).abs() < 1.;
                 // 끝에서 바깥으로 한 걸음 나간 자리에 이어 그리는 제 선로가 있는가. 제 선로도 바로 그
@@ -169,7 +182,10 @@ fn neighbouring_tracks_do_not_stop_short() {
                         })
                     });
                 let edge = d < 8. || d > c.length - 8.;
-                if !(own || other || drawn || mouth || edge || x.abs() > FAR) {
+                // 구로 남쪽의 갈림과 용산 북쪽의 육교는 제 모형이 이 선로를 끝까지 그린다. 끝에서 바깥으로 본다.
+                let out = d + on * 0.5;
+                let model = guro_beside(&c, out).into_iter().chain(flyover_roads(&c, out)).any(|[q, y]| (q - x).abs() < JOINED && level(y));
+                if !(own || other || drawn || model || mouth || edge || x.abs() > FAR) {
                     let s = c.nearest(d);
                     found.push(format!("{} {} {:+.0} m, {code}의 선로가 {x:+.1} m 옆, {up:+.1} m 높이에서 끊김", line.code, s.stop.name, d - s.d));
                 }

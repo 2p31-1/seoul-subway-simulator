@@ -6,6 +6,7 @@ use crate::course::Course;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, P, P3, Sweep};
+use crate::scene::props::placing::{POSTS, bowed_railing, braced_railing, thinned, twin_railing};
 use crate::scene::verge::{Barrier, barriers};
 use crate::scene::way::gap_at;
 
@@ -44,6 +45,9 @@ fn railing(b: &Batch, a: f64, z: f64, side: f64, x0: &dyn Fn(f64) -> f64) {
         2.5,
         Sweep { shift: Some(x0), ..Default::default() },
     );
+    if bowed_railing(b, a, z, side, x0) || braced_railing(b, a, z, side, x0) || twin_railing(b, a, z, side, x0) {
+        return;
+    }
     let x = q + side * 0.15;
     for y in RAILS {
         b.sweep_with(
@@ -57,9 +61,11 @@ fn railing(b: &Batch, a: f64, z: f64, side: f64, x0: &dyn Fn(f64) -> f64) {
             Sweep { shift: Some(x0), ..Default::default() },
         );
     }
-    for d in js::upto(js::ceil(a / 2.) * 2., z, 2.) {
-        b.box_(Mat::PAINT, d, x0(d) + x + side * 0.05, (KERB + 1.36) / 2., 0.1, 1.36 - KERB, 0.09, tone);
-    }
+    thinned(b, [a, z], &|d| x0(d) + x, POSTS, |b| {
+        for d in js::upto(js::ceil(a / 2.) * 2., z, 2.) {
+            b.box_(Mat::PAINT, d, x0(d) + x + side * 0.05, (KERB + 1.36) / 2., 0.1, 1.36 - KERB, 0.09, tone);
+        }
+    });
 }
 // 초월역에서 곤지암 쪽으로 잰 두 탑의 자리. 영상 속 탑 간격과 화각으로 어림했다.
 const TOWERS: [f64; 2] = [1830., 1915.];

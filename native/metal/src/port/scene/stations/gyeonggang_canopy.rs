@@ -5,6 +5,7 @@
 //! Photographs are listed in docs/seoul-gyeonggang-platforms.md and in
 //! docs/seoul-suin-platforms.md. Heights and bays are estimated from the
 //! screen doors, signs and people, in metres.
+use crate::scene::open_concrete;
 use super::cross_beam::cross_beam;
 use super::express_plaques::{STRIP, strip_wraps};
 use crate::course::{Course, Platform};
@@ -130,7 +131,7 @@ pub fn gull_canopy(
             for t in &mut row {
                 *t = center + s * half * *t;
             }
-            b.sweep(Mat::BASE, u, v, &row.iter().map(|&x| P(x, at(x) + 0.27)).collect::<Vec<_>>(), 0x9a9c9b, 1.6, 3.2);
+            b.sweep(open_concrete::roof(b), u, v, &row.iter().map(|&x| P(x, at(x) + 0.27)).collect::<Vec<_>>(), 0x9a9c9b, 1.6, 3.2);
             b.sweep(Mat::BASE, u, v, &row.iter().map(|&x| P(x, at(x) + 0.13)).collect::<Vec<_>>(), plan.ceiling, 1.6, 3.2);
             // Folded gutter along the outer edge.
             let x = center + s * half;

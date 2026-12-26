@@ -54,7 +54,7 @@ impl Passages {
             let (u, v) = (k * dx - s * dz, s * dx + k * dz);
             // A high step or a post in the mouth: press on.
             let from = if who.stuck >= 0.25 && who.wish.0 * s + who.wish.1 * k > 0.5 { -1.2 } else { js::min(1.9, e.length / 2.) };
-            if u.abs() > e.width / 2. || v < from - e.length / 2. || v > e.length / 2. {
+            if u < -e.width / 2. || u > super::stations::maglev_exit::outer(e) || v < from - e.length / 2. || v > e.length / 2. {
                 continue;
             }
             let Some([low, high]) = entrance_levels(land, e) else { continue };

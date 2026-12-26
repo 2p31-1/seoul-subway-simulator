@@ -1,6 +1,6 @@
 //! src/scene/stations/escalators.ts
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 
 /// Platforms of the Gyeongui and Jungang lines whose way up is a pair of
@@ -40,11 +40,17 @@ pub fn escalators(b: &Batch, x: f64, f: f64, exit: Mat, roof: f64, base: f64, to
     for u in [-1.02, 0., 1.02] {
         let wide = if u != 0. { 0.1 } else { 0.2 };
         let p = |t: f64, h: f64| b.coord(at(t), x + u, h);
-        b.rod(Mat::CEMENT, p(0., f - 0.1), p(run, top - 0.1), 0.32, 0x6f7274, 0.36);
+        // The square end of the casing stays under the floor at the top.
+        let last = if WEB_LOOK { run } else { run - 0.3 };
+        b.rod(Mat::CEMENT, p(0., f - 0.1), p(last, top - 0.1 - (run - last) * (top - f) / run), 0.32, 0x6f7274, 0.36);
         b.quad(Mat::RUBBER, p(-0.6, f + 0.1), p(run, top + 0.1), p(run, top + 0.86), p(-0.6, f + 0.86), side, 1.);
         b.quad(Mat::RUBBER, p(run, top + 0.1), p(-0.6, f + 0.1), p(-0.6, f + 0.86), p(run, top + 0.86), side, 1.);
         b.rod(Mat::RUBBER, p(-1., f + 0.88), p(run, top + 0.9), 0.045, 0x141618, wide * 0.6);
         b.box_(Mat::STEEL, at(-0.75), x + u, f + 0.42, wide, 0.84, 0.62, 0x8d9292);
+    }
+    if !WEB_LOOK {
+        // The comb plate covers the end of the casings.
+        b.box_(Mat::STEEL, at(run - 0.2), x, top - 0.05, 2.4, 0.112, 0.44, 0x8f9494);
     }
     // A slim post with a push plate guards each side of the foot.
     for o in [-1., 1.] {

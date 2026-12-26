@@ -77,7 +77,9 @@ fn ours(b: &Batch) -> bool {
 /// Small setts in rings round common centres, and in arcs between the rings
 /// (30529, 32813, 24544).
 pub fn fans(b: &Batch, id: &str) -> Option<Mat> {
-    if !ours(b) || id != "201" {
+    // Anguk has them too (27352, 27402, 27445, 29556, 29557, 36992).
+    let anguk = !WEB_LOOK && b.course.line.code.starts_with("K3") && id == "328";
+    if !anguk && (!ours(b) || id != "201") {
         return None;
     }
     let key = mat(FANS);

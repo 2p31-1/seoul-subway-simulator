@@ -1,7 +1,8 @@
 //! src/scene/stations/arex-yeongjong.ts
+use crate::scene::open_concrete;
 use super::arex_parts::{Shed, beam, cross_board, lamps, name_board, post};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 
@@ -54,7 +55,7 @@ pub fn yeongjong_roof(s: &Shed, &Apron { left, right, .. }: &Apron, hole: [f64; 
             if u >= v {
                 continue;
             }
-            b.sweep(Mat::BASE, u, v, &[P(inn, f + EAVES + 0.2), P(m, f + VALLEY + 0.2)], 0x6b7074, 1., 3.2);
+            b.sweep(open_concrete::roof(b), u, v, &[P(inn, f + EAVES + 0.2), P(m, f + VALLEY + 0.2)], 0x6b7074, 1., 3.2);
             b.sweep(Mat::BASE, u, v, &[P(m, f + VALLEY + 0.12), P(inn, f + EAVES + 0.12)], 0xc6c1b8, 1., 3.2);
             for j in (1..5).map(f64::from) {
                 let t = j / 4.6;
@@ -142,8 +143,12 @@ pub fn yeongjong_roof(s: &Shed, &Apron { left, right, .. }: &Apron, hole: [f64; 
                 );
             }
         }
-        for o in [-1., 1.] {
-            b.face(labels.pole, d, m + o * 0.2, f + 1.62, 0.32, 0.43, o * PI / 2., WHITE, 0.);
+        if WEB_LOOK {
+            for o in [-1., 1.] {
+                b.face(labels.pole, d, m + o * 0.2, f + 1.62, 0.32, 0.43, o * PI / 2., WHITE, 0.);
+            }
+        } else {
+            super::ka_airport::yeongjong_post(s, m, d, k);
         }
     }
     b.sweep(

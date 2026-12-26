@@ -32,8 +32,12 @@ pub struct Brink<'a> {
     /// 가장자리의 윗면. 도로면에서 잰다.
     pub top: f64,
     pub ground: &'a dyn Fn(f64, f64) -> f64,
-    /// 비탈을 놓을 수 없는 자리: 다른 도로, 선로, 물, 출구.
+    /// 비탈을 놓을 수 없는 자리: 다른 도로, 선로, 물, 출구, 출구 앞의 물건.
     pub taken: &'a dyn Fn(f64, f64) -> bool,
+}
+/// 출구 앞에 세운 물건의 자리인가. 비탈은 `STEP`마다 재므로 그 사이에 있는 물건도 피할 만큼 넓게 본다.
+pub fn stood(x: f64, z: f64) -> bool {
+    super::props::placing::taken(x, z, STEP * 0.65)
 }
 /// 보도 윗면.
 pub const TOP: f64 = 0.135;
@@ -200,6 +204,44 @@ mod tests {
         let [top, foot] = slope(&side(1., &at, &|_, _| 9., &|x, _| x < -7.6), 0.).unwrap();
         let run = (foot.x - top.x).abs();
         assert!(foot.x >= -7.6 && run > 0.5, "{run}");
+    }
+
+    /// 시흥시청역 2번 출구의 자전거와 개롱역 4번 출구의 등 옆을 여러 방향으로 지나는 보도.
+    #[test]
+    fn banks_leave_the_things_before_the_exits_alone() {
+        use crate::scene::props::placing::taken;
+        let covers = |banks: &Banks, x: f64, z: f64| {
+            banks.parts.iter().any(|((i, j), part)| {
+                let (u, v) = (x - (f64::from(*i) + 0.5) * SIZE, z - (f64::from(*j) + 0.5) * SIZE);
+                part.indices.chunks(3).any(|t| {
+                    let [a, b, c] = [0, 1, 2].map(|k| part.vertices[t[k] as usize].p());
+                    let turn = |a: Vector3, b: Vector3| (b.x - a.x) * (v - a.z) - (b.z - a.z) * (u - a.x);
+                    let turns = [turn(a, b), turn(b, c), turn(c, a)];
+                    turns.iter().all(|t| *t > 0.01) || turns.iter().all(|t| *t < -0.01)
+                })
+            })
+        };
+        let mut hidden = 0;
+        for (x, z) in [(-15202.59, 20448.63), (13801.81, 7516.99)] {
+            let grid = (-20..=20).flat_map(|i| (-20..=20).map(move |j| (x + f64::from(i) * 0.2, z + f64::from(j) * 0.2)));
+            let things: Vec<_> = grid.filter(|(x, z)| taken(*x, *z, 0.)).collect();
+            assert!(!things.is_empty(), "{x} {z}");
+            for turn in 0..12 {
+                let (s, c) = js::sin_cos(f64::from(turn) * 0.5236);
+                for (near, from) in [(0.4, 10.), (0.4, 11.3), (1.5, 10.), (1.5, 12.1), (3., 11.3)] {
+                    // 보도의 가장자리는 물건의 가운데에서 `near`만큼 떨어져 있다.
+                    let at = |t: f64, q: f64, y: f64| v3(x + s * (t - from) - c * (q - 6. - near), 10. + y, z + c * (t - from) + s * (q - 6. - near));
+                    let count = |taken: &dyn Fn(f64, f64) -> bool| {
+                        let mut banks = Banks::default();
+                        banks.add(&side(1., &at, &|_, _| 8.5, taken), 0., 24.);
+                        things.iter().filter(|(x, z)| covers(&banks, *x, *z)).count()
+                    };
+                    assert_eq!(count(&stood), 0, "{x} {z}: {turn} {near} {from}");
+                    hidden += count(&|_, _| false);
+                }
+            }
+        }
+        assert!(hidden > 0, "비탈이 닿는 자리다");
     }
 
     #[test]

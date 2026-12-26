@@ -19,10 +19,16 @@ const PITCH: f64 = 0.18;
 const WHITE: f64 = 0.0415;
 const ARM: f64 = 0.19;
 pub const ROUND: f64 = 0.30;
-/// Half the square with the lit figure of a letter indicator, and half its case.
-/// Est.: as large as the lit identification sign of the same specification.
-pub const LETTER: f64 = 0.175;
-pub const CASE: f64 = 0.25;
+/// Half the square with the lit figure of a letter indicator, and half its case: as
+/// wide as the plate of the signal in photographs of Daegok, Bubal and Geumjeong, and
+/// all face but for a thin rim.
+pub const LETTER: f64 = 0.20;
+pub const CASE: f64 = 0.23;
+/// Half the width and the height of the box with two arrows, half the height of an arrow
+/// and between the two. Est. from photographs of Sangbong, by the plate of the signal.
+pub const PANEL: [f64; 2] = [0.20, 0.36];
+pub const ARROW: f64 = 0.058;
+const ARROWS: f64 = 0.135;
 /// Radius of the round cases of a shunting signal. The sizes of its parts are est. from
 /// photographs of Incheon, Sangbong, Daegok and Jukjeon, which differ by a fifth.
 pub const DRUM: f64 = 0.095;
@@ -31,7 +37,8 @@ pub const PAIR: f64 = 0.20;
 /// Between lamps in cases of their own, and how far to the left the white one is.
 const APART: f64 = 0.26;
 const ASIDE: f64 = 0.05;
-/// Width and height of the box under a shunting signal, and its middle.
+/// Width and height of the route indicator for moves in the yard, the box under a shunting
+/// signal, and its middle.
 pub const BOX: [f64; 2] = [0.30, 0.20];
 pub const UNDER: f64 = -0.26;
 
@@ -52,9 +59,11 @@ pub enum Body {
     Narrow { span: f64 },
     Round { middle: f64 },
     Letter,
+    /// A box with a deep hood for two arrows, its middle over the lower one.
+    Arrows { middle: f64 },
     /// Round cases on a stem over a wide box, the uppermost lamp at `top`. With `route`
     /// the upper two of three lamps share a case, otherwise each of two has its own.
-    Shunt { top: f64, route: bool },
+    Shunt { top: f64, route: bool, boxed: bool },
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layout {
@@ -75,7 +84,9 @@ impl Body {
             Body::Narrow { span } => [0.09, -0.105, span + 0.105],
             Body::Round { middle } => [ROUND, middle - ROUND, middle + ROUND],
             Body::Letter => [CASE, -CASE, CASE],
-            Body::Shunt { top, .. } => [(BOX[0] / 2.).max(ASIDE + DRUM), UNDER - BOX[1] / 2., top + DRUM],
+            Body::Arrows { middle } => [PANEL[0], middle - PANEL[1] / 2., middle + PANEL[1] / 2.],
+            Body::Shunt { top, boxed: true, .. } => [(BOX[0] / 2.).max(ASIDE + DRUM), UNDER - BOX[1] / 2., top + DRUM],
+            Body::Shunt { top, .. } => [ASIDE + DRUM, -DRUM, top + DRUM],
         }
     }
 }
@@ -119,9 +130,10 @@ pub fn layout(kind: Kind, mount: Mount) -> Layout {
                 ],
             }
         }
-        // A cross of five, with the upright row lit for straight on. Est.: the other
-        // ways share the lamp in the middle, so it has a bulb of its own that is lit
-        // with any of them.
+        // A cross of five. The upright row is lit for straight on; to a side the row goes up
+        // to the middle and turns there by 90 degrees (KRS SG 0023-25, table 2, and a
+        // photograph of one lit to the right). So the two lamps that every way shares have a
+        // bulb of their own.
         Kind::RouteRows => Layout {
             body: Body::Round { middle: ARM },
             lamps: vec![
@@ -129,15 +141,22 @@ pub fn layout(kind: Kind, mount: Mount) -> Layout {
                 white(Bulb::Row(0), -ARM, 0.),
                 white(Bulb::Centre, 0., 0.),
                 white(Bulb::Row(2), ARM, 0.),
-                white(Bulb::Row(1), 0., -ARM),
+                white(Bulb::Centre, 0., -ARM),
             ],
         },
         Kind::RouteText => {
             Layout { body: Body::Letter, lamps: vec![Lamp { bulb: Bulb::Letter, at: [0., 0.], radius: LETTER }] }
         }
+        // Est.: the arrow of a way is lit alone. No photograph shows either lit.
+        Kind::RouteArrows => {
+            let arrow = |way, y| Lamp { bulb: Bulb::Row(way), at: [0., y], radius: ARROW };
+            Layout { body: Body::Arrows { middle: ARROWS / 2. }, lamps: vec![arrow(2, ARROWS), arrow(0, 0.)] }
+        }
         // Three lamps as at Sangbong, two as at Incheon and Cheongnyangni. Red is on top
-        // there. Est.: the colours of the others, and that only the first has a white one.
-        Kind::Shunt { route, .. } => {
+        // there, blue under it and the white one apart (철도신호지침, 2004, article 40). Est.:
+        // that only the first has a white one.
+        // The one beside the post at Geumjeong has three and no box, as at Jukjeon.
+        Kind::Shunt { route, low } => {
             let lamp = |bulb, at| Lamp { bulb, at, radius: 0.065 };
             let lamps = if route {
                 vec![
@@ -148,7 +167,7 @@ pub fn layout(kind: Kind, mount: Mount) -> Layout {
             } else {
                 vec![lamp(Bulb::ShuntStop, [0., APART]), lamp(Bulb::ShuntGo, [0., 0.])]
             };
-            Layout { body: Body::Shunt { top: lamps[0].at[1], route }, lamps }
+            Layout { body: Body::Shunt { top: lamps[0].at[1], route, boxed: !(route && low) }, lamps }
         }
         // Two lamps at 45 degrees are seen on an indoor exhibit. The sizes are est.: the
         // glass of the other white lamps, and what fits between a signal and its indicator.

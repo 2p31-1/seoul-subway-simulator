@@ -461,6 +461,12 @@ pub fn rise_of(c: &Course, line: &str, d: f64) -> Option<f64> {
     let theirs = |i: usize| of(h)[i].1.as_ref().is_some_and(|o| *o.code == *line);
     other_roads(c).find(|(i, [from, to])| theirs(*i) && (from..=to).contains(&&d)).map(|(i, _)| rise(c, i, d))
 }
+/// 옆을 달리는 `line`의 `code` 역에서 그 하행 레일의 높이. 장면에 그 노선이 없으면 None이다.
+pub fn stop_level(c: &Course, line: &str, code: &str) -> Option<f64> {
+    let o = home(c).track.others.as_ref()?.courses().iter().find(|o| o.line.code == line)?;
+    let d = o.stations.iter().find(|s| s.stop.code == code)?.d;
+    Some(o.frame(d).y)
+}
 /// 이 선로를 `d`에서 그 노선이 스스로 그리는가.
 pub fn self_drawn(c: &Course, i: usize, d: f64) -> bool {
     let Some(line) = &of(home(c))[i].1 else { return false };
@@ -856,8 +862,13 @@ type Side<'a> = &'a dyn Fn(f64) -> Option<[f64; 3]>;
 fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to]: [f64; 2], side: Side, keep: &dyn Fn(&Point) -> bool) -> Vec<Road> {
     let far = reach(c, o);
     // 약 48도까지. 망우를 지나 굴로 드는 경춘선에서 경의중앙선은 어귀 앞에서 20도 넘게 벌어진다.
-    let mangu = c.line.shared && matches!((&*c.line.code, &*o.line.code), ("Kf" | "KfG", "Kc"));
-    let (least, jump) = if mangu || crossing(c, o) || parting(c, &c.line.code, &o.line.code) { (0.67, 5.) } else { (ALONG, 2.) };
+    let mangu = matches!((&*c.line.code, &*o.line.code), ("Kf" | "KfG", "Kc"));
+    // 도봉산 남쪽의 7호선과 석계 북쪽의 망우선은 1호선에서 28~38 m 떨어진 데서 벌써 20도 넘게 꺾인다. 거기서 끊지
+    // 않고 배경에 맡기는 거리까지 그린다.
+    let one = |c: &Course| c.line.code.starts_with("K1");
+    let bends = |c: &Course| matches!(&*c.line.code, "K7" | "KfG");
+    let wide = c.line.shared && (mangu || one(c) && bends(o) || bends(c) && one(o));
+    let (least, jump) = if wide || crossing(c, o) || parting(c, &c.line.code, &o.line.code) { (0.67, 5.) } else { (ALONG, 2.) };
     let heading = |u: f64| {
         let at = |u: f64| side(u).filter(|_| crossing(c, o)).map(|[x, ..]| o.place(u, x, 0.));
         let (p, q) = (at(u - 1.)?, at(u + 1.)?);

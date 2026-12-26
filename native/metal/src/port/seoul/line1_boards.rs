@@ -102,7 +102,7 @@ fn row(code: &str) -> Row {
         "147" => gyeongin(Pass, BIG_ROUNDEL, &["구로", "서울역", "연천"]),
         "155" => gyeongin(Pass, NAVY_BIG, &["연천", "서울역", "구로"]),
         "159" => gyeongin(Pass, BOX, CITY),
-        "144" | "149" | "151" | "153" | "157" => gyeongin(Pass, DOTS, CITY),
+        "144" | "145" | "149" | "151" | "153" | "157" => gyeongin(Pass, DOTS, CITY),
         "161" => up(NAVY, &["연천", "구로"]),
         "P142" => up(BOX, &["서울역", "청량리"]),
         "P143" => up(BoardLook { ground: Ground::Light, ..DOTS }, &["가산디지털단지", "서울역", "광운대"]),
@@ -117,7 +117,8 @@ fn row(code: &str) -> Row {
         "P152" => Row { far: Some(Names(&["서울 급행"])), ..up(BIG, &["구로", "서울", "광운대", "청량리"]) },
         "P153" => up(BIG, &["서울", "광운대", "청량리"]),
         "P157" => down(BoardLook { roundel: true, ..DOTS }, &["평택", "천안", "신창"]),
-        "P157-1" => up(DOTS, &["병점", "천안", "청량리"]),
+        // Both platforms have the same words (#30610).
+        "P157-1" => both(DOTS, &["병점", "천안", "청량리"], &["병점", "천안", "청량리"]),
         "P159" | "P161" => up(DOTS, &["수원", "구로", "서울역", "청량리"]),
         "P163" => up(BOX, &["송탄", "오산", "수원", "서울"]),
         "P167" => up(BIG_ROUNDEL, &["청량리", "서울", "구로", "수원"]),

@@ -228,6 +228,7 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
     // there keep to the sides of the opening (#3728).
     let portals = std::ptr::eq(row, &CHANGDONG);
     let square = row.posts == Posts::Square;
+    let mut stood = vec![];
     for i in js::range(0., n) {
         let at = a + (i + 0.5) * step;
         let single = row.posts == Posts::Single && !(portals && js::abs(at - st.d) > 58.);
@@ -265,6 +266,7 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
         let Some((d, feet)) = place else { continue };
         let [u, v] = beam(&feet);
         let under = rail_crosshead(b, d, mid + (u + v) / 2., top, v - u, 0.9, 1.7, 0xa8a59c);
+        stood.push((d, under, feet.clone()));
         for o in feet {
             let x = mid + o;
             let foot = js::min(under - 0.6, rail_foot(c, d, x, -16., 1.6, 1.6));
@@ -294,6 +296,7 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
             b.box_(Mat::CEMENT, d, mid, under - 0.35, wide * 0.34, 0.7, 1.7, 0xa8a59c);
         }
     }
+    crate::scene::props::placing::storey_feet(b, &st.stop.code, mid, &stood);
     if metro_storey(&c.line.code, &st.stop.code).is_some_and(|own| std::ptr::eq(own, &CHANGDONG)) {
         for (end, exit) in [(-1., "1"), (1., "2")] {
             under_gate(b, st, mid, end * c.dir, exit);

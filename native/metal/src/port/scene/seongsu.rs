@@ -1,12 +1,14 @@
 //! src/scene/seongsu.ts
 use super::geometry::*;
+use super::props::placing::over_walk;
+use super::seongsu_beds;
 use super::seoul_facades::{tree, FOLIAGE};
 use super::verge::{Barrier, Place, barrier, barriers, verge_land};
 use crate::course::Course;
 use crate::geom::{v3, Vector3};
 use crate::js;
 use crate::lines::smoothstep;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::seoul::noise::SECTIONS;
 use crate::seoul::seongsu::{Junction, Link, seongsu_cell, yard_cell};
 
@@ -118,7 +120,7 @@ fn junction_screens(b: &Batch, junction: &Junction, a: f64, z: f64) {
 }
 
 /// Whether a pier stands under track `k` at row `i`.
-fn stands(junction: &Junction, k: usize, i: usize) -> bool {
+pub(super) fn stands(junction: &Junction, k: usize, i: usize) -> bool {
     if i % 6 != 0 {
         return false;
     }
@@ -323,6 +325,9 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
             if !stands(junction, k as usize, i as usize) {
                 continue;
             }
+            if super::props::placing::junction_bent(b, junction, k as usize, i as usize, &|k| stands(junction, k, i as usize)) {
+                continue;
+            }
             let cap = p(0., -1.85);
             let mut foot = cap.clone();
             foot.y = ground.map_or_else(|| b.course.surface_level(d), |g| g(cap.x, cap.z)) - 1.;
@@ -459,6 +464,10 @@ fn seongsu_street(b: &Batch, ground: &dyn Fn(f64, f64) -> f64) {
         if !b.kit.has(FOLIAGE) {
             continue;
         }
+        if !brick && !WEB_LOOK {
+            seongsu_beds::grow(b, &point, [u, y + 0.66, v], -0.365);
+            continue;
+        }
         if !brick {
             for d in [1.2, 2.24] {
                 let p = point(u + d, y + 0.4, v - 1.56);
@@ -484,7 +493,8 @@ pub fn seongsu_bands(b: &Batch, d: f64, post: f64) {
     if 0.934 * (p.z - 2379.) - 0.357 * (p.x - 6904.) < 8. {
         return;
     }
-    let y = ground(p.x, p.z) - p.y + 1.39;
+    let foot = ground(p.x, p.z);
+    let y = foot + over_walk(&b.course, p.x, p.z, foot) - p.y + 1.39;
     b.box_(Mat::PAINT, d, post, y, 2.36, 1.92, 1.96, 0xedbe3e);
     for k in [-1., 1.] {
         for side in [true, false] {

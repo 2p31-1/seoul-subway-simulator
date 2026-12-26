@@ -22,6 +22,7 @@ use seoul_port::scene::gyeongin_station::get_gaebong;
 use seoul_port::scene::gwangmyeong::gwangmyeong_layout;
 use seoul_port::scene::han::on_han;
 use seoul_port::scene::intercity::{IntercityKind, Path, ROWS, Roads, intercity_paths};
+use seoul_port::scene::lane_station::on_map;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::Surface;
 use seoul_port::scene::seoul_land::SeoulLand;
@@ -414,6 +415,10 @@ impl<'a> Ride<'a> {
             // Up to 6 cm is within the accuracy of the swept width on a bend.
             if depth > 0.06 {
                 found.push((piece.material, depth, shape[0]));
+                // FACES=1이면 걸린 면의 세 꼭짓점(선로 거리, 옆, 레일 위)을 적는다.
+                if std::env::var_os("FACES").is_some() {
+                    let _ = writeln!(std::io::stderr(), "    face {:?} {:.2?}", piece.material, piece.at);
+                }
             }
         }
         found
@@ -550,8 +555,7 @@ impl<'a> Ride<'a> {
                 let level = before.iter().filter(|p| (p[1] - r[1]).abs() < LEVEL);
                 let Some(old) = level.min_by(|p, q| (p[0] - r[0]).abs().total_cmp(&(q[0] - r[0]).abs())) else { continue };
                 let off = (old[0] - r[0]).abs();
-                // The cuts are 4 cm apart, in which a road that crosses at a slant moves over. Such
-                // a road is far away, so more is allowed there.
+                // A road far away can bend within the 4 cm between the cuts, so more is allowed there.
                 let slant = 0.002 * r[0].abs();
                 // A road that forks here starts beside a rail which itself runs on.
                 if off > 0.015 + slant && off < 0.5 && !here.iter().any(|o| o != r && (o[0] - old[0]).abs() < 0.015) {
@@ -562,7 +566,16 @@ impl<'a> Ride<'a> {
                     self.runs.note("step", a, off, 0.);
                 }
             }
+            // Where the rails before the cut would lie past it, going on as they do over the last
+            // 0.2 m. Those under a flyover cross it at up to 36 degrees.
+            let earlier = built.rails(z - 0.22);
             before = built.rails(z - 0.02);
+            for r in &mut before {
+                let same = earlier.iter().filter(|e| (e[1] - r[1]).abs() < 0.02 && (e[0] - r[0]).abs() < 0.2);
+                if let Some(e) = same.min_by(|p, q| (p[0] - r[0]).abs().total_cmp(&(q[0] - r[0]).abs())) {
+                    r[0] += (r[0] - e[0]) * 0.2;
+                }
+            }
             for d in (0..6).map(|j| a + f64::from(j) * 10. + 0.1).take_while(|d| *d < z) {
                 let mut xs: Vec<f64> = self.roads(&built, d).iter().filter(|r| r[1].abs() < CANT).map(|r| r[0]).collect();
                 xs.sort_by(f64::total_cmp);
@@ -659,7 +672,13 @@ impl<'a> Ride<'a> {
         let c = self.c;
         for st in &c.stations {
             let model = Station::new(c, &self.kit, st, &FILES.net).model;
-            let (from, to) = ((st.d - st.half - 30.).max(0.), c.length.min(st.d + st.half + 30.));
+            // The model may be that of longer trains, about another middle.
+            let mut ends = [st.d - st.half, st.d + st.half];
+            if let Some(stand) = on_map(c, st) {
+                let [a, z] = stand.home.back(stand.st.d - stand.st.half, stand.st.d + stand.st.half);
+                ends = [ends[0].min(a), ends[1].max(z)];
+            }
+            let (from, to) = ((ends[0] - 30.).max(0.), c.length.min(ends[1] + 30.));
             for i in 0..((to - from) / SECTION).ceil() as usize {
                 let (a, z) = (from + i as f64 * SECTION, to.min(from + (i + 1) as f64 * SECTION));
                 let track = self.built(a, z);
@@ -771,7 +790,9 @@ impl Ride<'_> {
                     let hall = own.upstairs.clone().map(|up| shop.make(Key::Hall(i), Job::Hall(up)));
                     [station].into_iter().chain(hall).collect()
                 });
-                out.halls = out.halls.max(self.block(made.iter().flat_map(Made::models), a, z, "station"));
+                for (piece, what) in made.iter().zip(["station", "hall"]) {
+                    out.halls = out.halls.max(self.block(piece.models(), a, z, what));
+                }
             }
             let viewer = c.frame((a + z) / 2.);
             let cell = ((viewer.x / 250.).floor() as i32, (viewer.z / 250.).floor() as i32);

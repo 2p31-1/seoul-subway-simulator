@@ -365,8 +365,11 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         }
 
         if route == "Ka" {
+            super::ki1_survey::platform(&side, id);
             incheon_platform(&side, id);
         }
+        super::ki_survey::platform(&side, id);
+        super::ki_south::platform(&side, id);
 
         let Style { plaque, signs: boards, .. } = style;
         let face = x(width);
@@ -394,7 +397,9 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         }
         if !plan.ledge {
             for &t in style.seats {
-                seat(b, at(t), x(width - 0.36), f);
+                if !super::ki1_survey::bench(b, id, at(t), x(width - 0.36), f) && !super::ki1_north::bench(b, id, at(t), x(width - 0.36), f) && !super::ki1_centre::bench(b, id, at(t), x(width - 0.36), f) && !super::ki1_songdo::bench(b, id, at(t), x(width - 0.36), f) {
+                    seat(b, at(t), x(width - 0.36), f);
+                }
             }
         }
         // Lit posters, without a trade name.
@@ -415,7 +420,17 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
                 wire_bin(b, at(t + if t > 0. { 1.7 } else { -1.7 }), x(width - 0.36), f);
             }
         }
+        crate::scene::props::placing::platform::under::seohae_wall(b, st, face, s, f);
         for &t in style.vend {
+            if super::ki1_north::machine(b, id, [at(t), at(t - 0.94)], x(width - 0.42), s, f)
+                || super::ki1_centre::machine(b, id, [at(t), at(t - 0.94)], x(width - 0.42), s, f)
+                || super::ki1_songdo::machine(b, id, [at(t), at(t - 0.94)], x(width - 0.42), s, f)
+            {
+                continue;
+            }
+            if super::ki1_survey::machine(b, id, [at(t), at(t - 0.94)], x(width - 0.42), s, f) {
+                continue;
+            }
             b.box_(Mat::PAINT, at(t), x(width - 0.42), f + 0.92, 0.72, 1.84, 0.8, if plaque.tall { 0x3b6da8 } else { 0xeef0ee });
             b.box_(Mat::LIGHT, at(t), x(width - 0.79), f + 1.3, 0.02, 0.84, 0.62, 0xb9cbd6);
         }
@@ -442,7 +457,7 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         let leave = [-1., 1.].map(|v| seohae_exit(b, st, if toward(v) { Way::Left } else { Way::Right }));
         if let (true, [Some(p), Some(q)]) = (seohae, leave) {
             for &t in boards.exit {
-                hang_deep(b, at(t), &x, roof, [2.1, 1.64, f + 2.68, 0.44], [p, q], 0x2b2a26, 0.15);
+                hang_deep(b, at(t), &x, roof, [2.1, super::ki_survey::exit_width(id), f + 2.68, 0.44], [p, q], 0x2b2a26, 0.15);
             }
             if let Some(ahead) = seohae_exit(b, st, Way::Ahead) {
                 for t in [-44.2, 44.2].into_iter().filter(|t| js::abs(*t) < end - 1.) {
@@ -509,7 +524,7 @@ pub fn phone_flag(b: &Batch, d: f64, x: f64, s: f64, h: f64, red: bool) {
 }
 
 /// Clear bag in a ring of steel bars (#389, #516).
-fn wire_bin(b: &Batch, d: f64, x: f64, f: f64) {
+pub(crate) fn wire_bin(b: &Batch, d: f64, x: f64, f: f64) {
     let (h, r) = (0.72, 0.25);
     b.pole(Mat::GLASS, d, x, f + h / 2. + 0.03, r - 0.02, h - 0.08, 0xdfe6e6);
     for o in [0.03, h] {
@@ -1024,7 +1039,15 @@ impl Side<'_> {
         }
     }
 
-    pub fn posts(&self, post: &Post, u: f64) {
+    /// Gives the distance, the lateral place and the radius of each, with its foot.
+    pub fn posts(&self, post: &Post, u: f64) -> Vec<[f64; 3]> {
+        let foot = match post.kind {
+            Kind::Tile | Kind::Chamfer => 0.63,
+            Kind::Enamel => 0.57,
+            Kind::Panel => 0.48,
+            Kind::Mosaic => 0.52,
+        };
+        let mut stands = vec![];
         let &Self { b, x, f, roof, end, .. } = self;
         let q = x(u);
         let h = roof - f;
@@ -1066,6 +1089,7 @@ impl Side<'_> {
             if js::abs(t) > end - 3. || self.beside(t, RAIL + 1.3) || post.few && !self.beside(t, RAIL + 1.3 + 8.4) {
                 continue;
             }
+            stands.push([d, q, foot]);
             if let Some(halo) = post.halo {
                 round_plate(b, Mat::GRANITE, d, q, 1.3, f + 0.005, stone(halo, 4.6));
                 round_plate(b, Mat::GRANITE, d, q, 0.96, f + 0.008, stone(0xaca7a1, 4.6));
@@ -1162,6 +1186,7 @@ impl Side<'_> {
                 }
             }
         }
+        stands
     }
 
     pub fn pavement(&self) {

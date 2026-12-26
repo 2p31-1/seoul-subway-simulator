@@ -5,7 +5,9 @@ use seoul_port::material::{Mat, Surfaces, mat};
 use seoul_port::model::Model;
 use seoul_port::scene::daebang::underpass_roof;
 use seoul_port::scene::geometry::Batch;
-use seoul_port::scene::land::Surface;
+use seoul_port::scene::land::{Land, SideTrack, Surface};
+use seoul_port::scene::way::side_roads;
+use seoul_port::scene::wayside::cross_section;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -39,17 +41,24 @@ fn side_tracks_lie_on_the_ground_and_join() {
                     cells.extend((i - 2..=i + 2).flat_map(|a| (j - 2..=j + 2).map(move |b| (a, b))));
                 }
             }
-            let (mut beds, mut floating, mut joined, mut widest) = (0, vec![], 0, (0f64, [0; 2]));
+            let (mut beds, mut spans, mut floating, mut joined, mut widest) = (0, 0, vec![], 0, (0f64, [0; 2]));
             // The level of the rails at each end of a track, by its place.
             let mut ends: HashMap<[i64; 2], Vec<f64>> = HashMap::new();
             for cell in cells {
                 let over = land.over_roads(cell);
+                // 짧은 다리는 바닥판과 보로 받치고 땅에 닿지 않는다.
+                let decks = land.siding_bridges(cell);
                 let b = Batch::new(&c, &kit, "");
                 land.sidetracks(&b, cell);
                 let model = b.finish();
                 let walls: HashMap<_, _> = placed(&model, Mat::SEOUL_PIER).into_iter().map(|m| (middle(&m), m)).collect();
                 for bed in placed(&model, mat("yard-ballast")) {
                     beds += 1;
+                    let deck = |t: &SideTrack| ((t.x + t.u) / 2. - bed[3][0]).hypot((t.z + t.v) / 2. - bed[3][2]) < 0.05;
+                    if decks.iter().any(deck) {
+                        spans += 1;
+                        continue;
+                    }
                     let foot = walls.get(&middle(&bed)).unwrap_or(&bed);
                     let [across, up, along, at] = *foot;
                     let roof = (c.track.han.is_some() && at[1] > 24.).then(|| underpass_roof(at[0], at[2])).flatten();
@@ -91,7 +100,7 @@ fn side_tracks_lie_on_the_ground_and_join() {
                     widest = (high - low, node.map(|v| v / 50));
                 }
             }
-            println!("{key} {dir}: 측선 {beds}칸, 뜬 칸 {}, 이음 {joined}곳, 높이 차 최대 {:.3} m {:?}", floating.len(), widest.0, widest.1);
+            println!("{key} {dir}: 측선 {beds}칸(다리 {spans}), 뜬 칸 {}, 이음 {joined}곳, 높이 차 최대 {:.3} m {:?}", floating.len(), widest.0, widest.1);
             for (at, gap) in floating.iter().take(5) {
                 println!("  {at:?} {gap:.2} m");
             }
@@ -150,4 +159,76 @@ fn side_tracks_over_the_roads() {
             }
         }
     }
+}
+
+/// 남영 북쪽에서 줄기가 그리는 경부 본선이 끝나는 자리에 배경 선로가 틈과 턱 없이 이어진다.
+#[test]
+fn the_mains_run_on_into_the_mapped_tracks_north_of_namyeong() {
+    use seoul_port::scene::land::Land;
+    use seoul_port::seoul::map::l1::north_end;
+    let mut failed = vec![];
+    for key in ["K1", "K1S", "K1D"] {
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            let Some(([x, z], [dx, dz], rail)) = north_end(&c.map()) else { continue };
+            let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+            let rows: Vec<_> = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))).flat_map(|cell| land.background_tracks(cell)).collect();
+            // 본선은 가운데에서 2 m 안팎의 양쪽에 있다.
+            for side in [-1., 1.] {
+                let near = rows.iter().flat_map(|s| [([s.x, s.z], s.y), ([s.u, s.v], s.h)]).filter_map(|([a, b], y)| {
+                    let (t, q) = ((a - x) * dx + (b - z) * dz, (b - z) * dx - (a - x) * dz);
+                    (t.abs() < 0.3 && (q * side - 2.).abs() < 0.4).then_some((y + 0.593 - rail).abs())
+                });
+                let step = near.fold(f64::INFINITY, f64::min);
+                if step > 0.05 {
+                    failed.push(format!("{key} {dir} {side}: 턱 {step:.2} m"));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 지도의 조각이 장면이 그리는 대피선이나 바깥 본선 위에 한 번 더 놓이지 않는다. 두 선형은 1 m쯤
+/// 어긋나므로 겹치면 레일이 두 벌로 보인다.
+#[test]
+fn no_side_track_doubles_a_loop() {
+    let mut failed = vec![];
+    for key in lines(&["K1S", "K4", "Kh", "Ki"]) {
+        let (c, land) = land(&key, 1.);
+        let mut cells: HashMap<(i32, i32), f64> = HashMap::new();
+        for d in (0..).map(|i| f64::from(i) * 20.).take_while(|d| *d < c.length) {
+            if !c.tunnel(d) {
+                let p = c.frame(d);
+                cells.entry(((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32)).or_insert(d);
+            }
+        }
+        // 조각의 처음, 가운데, 끝이 대피선에서 벗어난 거리.
+        let off = |[x, z, u, v]: [f64; 4], near: f64| {
+            let at = [0., 0.5, 1.].map(|t| {
+                let (d, q) = cross_section(&c, x + (u - x) * t, z + (v - z) * t, near);
+                let loops = side_roads(&c, d).filter(|x| x.abs() > 0.1);
+                loops.map(|x| (x - q).abs()).fold(f64::INFINITY, f64::min)
+            });
+            at.into_iter().fold(0., f64::max)
+        };
+        let (mut left, mut twice) = (0., vec![]);
+        for (cell, near) in cells {
+            for row in land.data.yards.get(&cell).into_iter().flatten() {
+                left += if off(*row, near) < 1.5 { (row[2] - row[0]).hypot(row[3] - row[1]) } else { 0. };
+            }
+            for t in land.background_tracks(cell) {
+                let level = c.frame(cross_section(&c, t.x, t.z, near).0).y;
+                if (t.y + 0.593 - level).abs() < 1.5 && off([t.x, t.z, t.u, t.v], near) < 1.5 {
+                    twice.push([t.x, t.z, (t.u - t.x).hypot(t.v - t.z)].map(f64::round));
+                }
+            }
+        }
+        println!("{key}: 부본선 위의 지도 조각 {left:.0} m, 그 가운데 그려진 것 {}칸 {:?}", twice.len(), &twice[..twice.len().min(12)]);
+        assert!(left > 500., "{key}: 견줄 조각이 없다");
+        if !twice.is_empty() {
+            failed.push(format!("{key} {}", twice.len()));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:?}");
 }

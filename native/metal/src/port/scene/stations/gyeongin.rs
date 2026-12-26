@@ -22,35 +22,40 @@ use super::songnae_front::{songnae_deck, songnae_south};
 use super::street_face::StreetFace;
 use super::forecourt::pylon;
 use super::gasan_hall::{gasan_posts, gasan_street};
-use super::gyeongin_halls::{Form, Hall, Roof, SLAB, Wall, beside_yard, form_of, middle, shed};
+use super::gyeongin_halls::{Form, Hall, Roof, SLAB, Wall, beside_yard, form_of, gyeongin_form, middle, oryu_deck, shed};
 use super::hall_front::{
     arcade, arch_front, barrel_stair, bowed_front, brow, bugae_porch, byeongjeom_front, curved_end, disc_sign, dongam_front, floating_roof,
     front_block, front_mouth, hall_front, hall_roof, jiksan_front, juan_bulge, juan_front, lift_tower, oriel, rising_end, swept_roof,
 };
 use super::hoegi_stair::{hoegi_piers, hoegi_stair};
+use super::neighbour::hoegi_beside;
 use super::line1_halls::{SILL, end_windows};
 use super::onyang::{ONYANG_WIDTH, onyang_sides};
 use super::oryudong::oryu_dong;
 use super::osan_centre::{draw_osan_centre, osan_front};
 use super::platform_backs::{baebang_hall, bound, bucheon_tiles, jemulpo_ceiling, paving_pattern, platform_back, stone_dado};
 use super::platform_furniture::{
-    basket_stop, island_room, litter_basket, phone_stop, platform_shop, post_phone, room_stop, shop_of, vending_pair, vending_stop,
+    basket_stop, island_room, phone_stop, platform_shop, post_phone, room_stop, shop_of, vending_pair, vending_stop,
     wall_seats,
 };
 use super::pyeongtaek_front::pyeongtaek_front;
 use super::suwon_front::{suwon_east, suwon_west};
 use super::under_station::under_station;
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::geom::Vector3;
-use crate::scene::props::placing::platform::{Column, Columns, Edges, cameras, end_gate, end_steps, machine_row};
+use crate::scene::props::placing::platform::{Column, Columns, Edges, along, away, cameras, end_gate, end_steps, front, machine_row_along, row_reach, seats, uneven, vending};
 use crate::js;
+use crate::scene::props::placing::platform::stalls::stall_bay;
 use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::board_sizes::hang_board;
 use crate::scene::track_boards::{hang_track_boards, has_boards};
 use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, suspension};
 use crate::scene::concourse::{self, DOOR_HEAD, door_span};
+use crate::scene::gaehwa;
 use crate::scene::geometry::*;
-use crate::scene::open_station::{Apron, catenary_beside, lay_deck, overpass, stairs, window_wall};
+use crate::scene::open_concrete;
+use crate::scene::open_station::{Apron, catenary_beside, lay_deck, overpass, stairs, unlisted, window_wall};
+use crate::scene::other_lines::stop_level;
 use crate::scene::platform_access::{below_concourse, boarded, served};
 use crate::scene::platform_details::platform_details;
 use crate::scene::platform_finish::{self, ROOF_DECK};
@@ -60,6 +65,7 @@ use crate::scene::station_survey::{Lights, station_survey};
 use crate::scene::turnout::platform_end;
 use crate::scene::verge::verge_land;
 use crate::scene::way::{gap_at, siding_at};
+use crate::seoul::network::published_rail;
 
 const FRONT_PANEL: Mat = mat("front-panel");
 const CABLE_TRAY: Mat = mat("cable-tray");
@@ -162,7 +168,7 @@ fn lean(b: &Batch, [a, z]: Span, x: f64, w: f64, s: f64, look: &Look) {
     let ends = if s < 0. { [wall, edge] } else { [edge, wall] };
     let sweep = |key: Mat, points: &[ProfilePoint], color: u32| b.sweep(key, a, z, points, color, 1., 6.);
     b.sweep(ROOF_DECK, a, z, &ends.map(|u| P3(u, y(u) + 0.05, 2.2)), look.ceiling.unwrap_or(0x5d5a60), 0.8, 6.);
-    sweep(Mat::BASE, &ends.map(|u| P(u, y(u) + 0.14)), 0x8b9094);
+    sweep(open_concrete::roof(b), &ends.map(|u| P(u, y(u) + 0.14)), 0x8b9094);
     for (u, h) in beams {
         sweep(Mat::PAINT, &[P(u - 0.06, y(u) + 0.03), P(u - 0.06, y(u) - h), P(u + 0.06, y(u) - h), P(u + 0.06, y(u) + 0.03)], steel);
     }
@@ -203,6 +209,34 @@ fn lean(b: &Batch, [a, z]: Span, x: f64, w: f64, s: f64, look: &Look) {
 }
 fn span(p: f64, q: f64) -> Span {
     [js::min(p, q), js::max(p, q)]
+}
+/// How far the sheets end short of the platforms.
+const SKY: f64 = 8.;
+/// Where the shelter of a station begins and ends, for the rain and the snow. The
+/// buildings over the tracks go on over some of the open ends. The web takes the
+/// length of the train.
+pub fn roof_ends(c: &Course, st: &Platform) -> Span {
+    if WEB_LOOK {
+        return [st.d - st.half, st.d + st.half];
+    }
+    let [a, z] = [-1., 1.].map(|side| platform_end(c, st, side));
+    if c.line.code == "K9" && st.stop.code == "901" {
+        let open = st.d + c.dir * gaehwa::SHELTER[1];
+        return if c.dir > 0. { [a, open] } else { [open, z] };
+    }
+    let Some(form) = gyeongin_form(c, st).filter(|form| !form.covers()) else { return [a, z] };
+    let [mut from, mut to] = [a + SKY, z - SKY];
+    let deck = (&*st.stop.code == "144").then_some([oryu_deck::FROM, oryu_deck::TO]);
+    let halls = [form.hall.as_ref(), form.second.as_ref()].into_iter().flatten().map(|hall| [hall.from, hall.to]);
+    for [p, q] in halls.chain(deck).map(|[p, q]| span(st.d + c.dir * p, st.d + c.dir * q)) {
+        if p < from && q > from {
+            from = js::max(a, p);
+        }
+        if p < to && q > to {
+            to = js::min(z, q);
+        }
+    }
+    [from, to]
 }
 /// Pieces of a span which remain outside the given openings.
 fn clear([a, z]: Span, holes: &[Span]) -> Vec<Span> {
@@ -369,7 +403,7 @@ fn canopy(b: &Batch, [a, z]: Span, x: f64, form: &Form, section: Section, look: 
         // Ribs of the folded sheets run down the slope, as in every photograph.
         b.sweep(ROOF_DECK, p, q, &line(0.05, glow), under, 0.8, 6.);
         for ([p, q], paint) in roof_paint(b, [p, q]) {
-            sweep(Mat::BASE, p, q, &line(0.13, 1.), paint);
+            sweep(open_concrete::roof(b), p, q, &line(0.13, 1.), paint);
         }
     };
     // Member below the sheets at `u`, `w` wide and `h` deep.
@@ -602,7 +636,8 @@ fn hangar(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, form: &Form, look: &Look)
             b.sweep(ROOF_DECK, a, z, &line(0.05, 1.9), under, 0.8, 8.);
             // Dobong: blue sheets and yellowed rooflights (#19503, #19546).
             let (sheet, light) = if !WEB_LOOK && code == "114" { (0x3f92c4, 0xc9cc96) } else { (0x8fa7a4, 0xcfe3dc) };
-            sweep(Mat::BASE, &line(0.14, 1.), sheet);
+            let top = line(0.14, 1.);
+            sweep(open_concrete::sheet(b, &top), &top, sheet);
             sweep(Mat::GLASS, &[P(x + s * open, y(open) + 0.1), P(x + s * open * 0.5, y(open * 0.5) + 0.1), P(x, y(0.) + 0.1)], light);
         }
         for u in [open, half * 0.68] {
@@ -683,6 +718,26 @@ fn hangar(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, form: &Form, look: &Look)
     }
 }
 
+/// The side of a column its downpipe is on, as a way along the track. None where
+/// the columns show no pipe from either side: Dongducheon Jungang (#1045, #33739),
+/// Nogyang (#29673, #33465), Myeonghak (#282, #33506), Gunpo (#28758, #33598),
+/// Cheonan (#24425, #27942) and Asan (#25520, #33426).
+/// `count` is the way the bays of the platform are counted.
+fn downpipe(code: &str, dir: f64, count: f64) -> Option<f64> {
+    if WEB_LOOK {
+        return Some(1.);
+    }
+    match code {
+        "103" | "108" | "P148" | "P150" | "P169" | "P172" => None,
+        // Behind the basket at Singil (#478) and beside the extinguisher at
+        // Dobongsan (#783). At Anyang (#281, #24555) the face with the
+        // extinguisher has none, so the other one is assumed.
+        "138" | "113" | "P147" => Some(-dir),
+        // Jiksan (#5971): on the side of the basket.
+        "P167" => Some(-count),
+        _ => Some(1.),
+    }
+}
 /// Clad columns read against the 2.1 m doors: Nogyang (#20624, #29673),
 /// Dobongsan (#783), Namyeong (#29400, #26715), Jihaeng (#4609) and Hoegi
 /// (#20099, #25763).
@@ -788,7 +843,9 @@ fn post(b: &Batch, d: f64, x: f64, f: f64, top: f64, look: &Look, labels: &Signs
     let code = &*b.course.nearest(d).stop.code;
     let open = !look.round && !wide && flanged(code);
     let rings = tiers(code).filter(|_| !wide);
-    let r = if wide { 0.42 } else { girth(code).unwrap_or(if look.round { 0.165 } else { 0.15 }) };
+    // Cream drums of Kwangwoon Univ. since its works (#29537, #31394). The width is an estimate.
+    let drums = !crate::material::WEB_LOOK && code == "119" && look.round;
+    let r = if wide { 0.42 } else { girth(code).unwrap_or(if drums { 0.3 } else if look.round { 0.165 } else { 0.15 }) };
     let foot = look.base_height.unwrap_or(0.24);
     if code == "104" {
         funnel(b, d, x, f + 3.55, f + 4.35, r, 0.8, paint);
@@ -854,12 +911,23 @@ fn post(b: &Batch, d: f64, x: f64, f: f64, top: f64, look: &Look, labels: &Signs
             b.pole(Mat::BASE, d, x, f + h, drum + 0.004, 0.02, 0x8f8d84);
         }
     }
-    // The downpipe runs in the hollow of an open column.
-    b.pole(Mat::BASE, d + if open { 0.075 } else { js::max(r, drum) + 0.07 }, x, (f + top) / 2., 0.045, top - f, 0xc8cdcb);
+    // The downpipe runs in the hollow of an open column, and inside the drums
+    // of Wolgye (#33389, #34858).
+    if let Some(way) = downpipe(code, b.course.dir, bound(&b.course, d, x) * b.course.dir) {
+        let shaft = if WEB_LOOK { js::max(r, drum) } else { r };
+        b.pole(Mat::BASE, d + way * if open { 0.075 } else { shaft + 0.07 }, x, (f + top) / 2., 0.045, top - f, 0xc8cdcb);
+    }
     b.face(Mat::SHADOW, d, x, f + 0.036, 1.5, 1.7, 0., 0xffffff, -HALF);
-    if drum > 0. {
+    if drum > 0. || names_later(code) {
         return;
     }
+    post_names(b, d, x, f, r, labels, flat);
+}
+/// Jiksan (#18860): the column with the stop buttons has no name plates.
+fn names_later(code: &str) -> bool {
+    !WEB_LOOK && code == "P167"
+}
+fn post_names(b: &Batch, d: f64, x: f64, f: f64, r: f64, labels: &Signs, flat: f64) {
     for o in [-1., 1.] {
         b.box_(Mat::BASE, d, x + o * (r + 0.02), f + 1.96, 0.03, 0.94, 0.34, 0x24548f);
         b.face(labels.pole, d, x + o * (r + 0.04 + flat), f + 1.96, 0.32, 0.88, o * HALF, WHITE, 0.);
@@ -1050,6 +1118,47 @@ pub fn timber_seat(b: &Batch, d: f64, x: f64, f: f64, color: u32) {
         }
     }
     b.face(Mat::SHADOW, d, x, f + 0.03, 1.1, 2.7, 0., 0xffffff, -HALF);
+}
+
+/// Wood of the one-piece seats with two arm rests, on bent steel plates, where one was
+/// seen: Seoksu (#34954, #42740), Myeonghak (#34944), Hankuk Univ. of Foreign
+/// Studies (#34839), Wolgye (#34858), Gunpo (#35038), Kwangwoon Univ. (#26744) and Bugae
+/// (#34612).
+fn slab_wood(id: &str) -> Option<u32> {
+    if WEB_LOOK {
+        return None;
+    }
+    Some(match id {
+        "P145" => 0x7f5439,
+        "P148" => 0x9c6a3f,
+        "122" => 0x7c4a34,
+        "118" => 0xc8954e,
+        "P150" => 0xa5713f,
+        "119" => 0xb98045,
+        "151" => 0xb27a45,
+        _ => return None,
+    })
+}
+/// Where two seats were seen one after the other, and metres between their middles: end to
+/// end at Bupyeong (#794), with a gap at Suwon (#798) and Gunpo (#18857). Estimates.
+fn seats_follow(id: &str) -> Option<f64> {
+    match id {
+        "152" => Some(1.8),
+        "P150" | "P155" => Some(2.4),
+        _ => None,
+    }
+}
+/// The seat of the bay `n` of a platform, `dark` as `uneven::seat` has it.
+fn platform_seat(b: &Batch, id: &str, n: f64, [d, x]: [f64; 2], f: f64, wood: u32, dark: u32) {
+    // Bupyeong (#794, #24947): broad blocks of stone.
+    if !WEB_LOOK && id == "152" {
+        return stone_seat(b, d, x, f);
+    }
+    // At Bugae some stand on tubes (#29182).
+    match slab_wood(id).filter(|_| id != "151" || n % 4. == 1.) {
+        Some(slab) => platform_finish::slab_bench(b, d, x, f, uneven::tinted(slab, dark)),
+        None => timber_seat(b, d, x, f, uneven::tinted(wood, dark)),
+    }
 }
 
 /// Dobongsan (#783, #26750): thick timber top on two pale stone blocks.
@@ -1816,7 +1925,7 @@ fn barrel(b: &Batch, a: f64, z: f64, x: f64, half: f64, look: &Look) {
         }
     } else if closed {
         sweep(Mat::BASE, &crown(0.05, 1.8), under);
-        sweep(Mat::BASE, &crown(0.15, 1.), 0x8f9a9c);
+        sweep(open_concrete::roof(b), &crown(0.15, 1.), 0x8f9a9c);
         for d in js::upto(a + 6.4, z - 2., 12.8) {
             for s in [-1., 1.] {
                 b.sweep(Mat::GLASS, d, d + 2.4, &[P(x + s * 2.2, 9.6), P(x + s * 3., 9.56)], 0xe8f0ee, 1., 3.2);
@@ -1827,7 +1936,7 @@ fn barrel(b: &Batch, a: f64, z: f64, x: f64, half: f64, look: &Look) {
     }
     for s in [-1., 1.] {
         sweep(Mat::BASE, &line(s, 1, 3, 0.05, 1.8), under);
-        sweep(Mat::BASE, &line(s, 1, 3, 0.15, 1.), 0x8f9a9c);
+        sweep(open_concrete::roof(b), &line(s, 1, 3, 0.15, 1.), 0x8f9a9c);
         if closed {
             sweep(Mat::BASE, &line(s, 3, 5, 0.05, 1.5), under);
             sweep(Mat::BASE, &line(s, 3, 5, 0.15, 1.), 0x8f9a9c);
@@ -1847,7 +1956,7 @@ fn barrel(b: &Batch, a: f64, z: f64, x: f64, half: f64, look: &Look) {
         } else if onyang {
             b.sweep(ROOF_DECK, a, z, &line(s, 3, 5, 0.05, 1.), under, 0.8, 8.);
             sweep(Mat::BASE, &line(s, 3, 5, 0.15, 1.), 0x8f9a9c);
-            sweep(Mat::BASE, &[P(x + s * 0.55, 9.84), line(s, 1, 1, 0.15, 1.)[0]], 0x8f9a9c);
+            sweep(open_concrete::roof(b), &[P(x + s * 0.55, 9.84), line(s, 1, 1, 0.15, 1.)[0]], 0x8f9a9c);
             sweep(Mat::GLASS, &line(s, 5, 8, 0.06, 1.), 0x9fb9c2);
         } else {
             // The panes of Jihaeng look dark from the road (#2521).
@@ -1943,13 +2052,18 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         flights.retain(|(d, _)| js::abs(*d - st.d - c.dir * hall.from) > 0.01);
     }
     plan_under_hall(c, st, aprons, f, st.d, None);
+    // Hoegi: the middle of the flight from the Gyeongui-Jungang platform to the same end of the building.
+    let across = hoegi_beside(c, st).zip(flights.first()).map(|(slab, &(at, s))| {
+        let [left, right] = slab.at(at - s * FLIGHT / 2.);
+        (left + right) / 2.
+    });
     // Somebody on foot can go through one end of the building.
     let upper = hall.zip(flights.first()).and_then(|(hall, &(at, s))| {
         let [p, q] = covered[0];
         let length = js::min(q - p, 30.);
         let ends = [at, at + s * length].map(|d| middle(c, d));
         let [l, r] = if c.dir > 0. { [hall.left, hall.right] } else { [-hall.right, -hall.left] };
-        let stairs: Vec<f64> = aprons.iter().map(|p| (p.left + p.right) / 2.).collect();
+        let stairs: Vec<f64> = aprons.iter().map(|p| (p.left + p.right) / 2.).chain(across).collect();
         plan_end_hall(c, st, at, s, length, js::max_of(ends) + l + 0.5, js::min_of(ends) + r - 0.5, &stairs, FLIGHT, None)
     });
     if id == "144" {
@@ -1958,7 +2072,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     // The sheets end short of the platforms, which stay open to the sky.
     let whole = shape.covers();
     let tall = whole && id != "P172" && (st.layout.as_deref() == Some("island") || st.siding.as_deref() == Some("inner"));
-    let roofs = clear([a + 8., z - 8.], &covered);
+    let roofs = clear([a + SKY, z - SKY], &covered);
     let under = below_concourse(st);
     let bridge = hall.is_none() && !under;
     let single = matches!(shape.roof, Roof::Wing | Roof::Gull);
@@ -1990,6 +2104,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         // The platform of the trains back has boards too, although none of its own trains is here.
         let timed = stops || has_boards(b, st, labels, left, right);
         let side = if left > 0. { 1. } else { -1. };
+        let way = along(c, st, [left, right], fence, aprons.len() == 1);
+        // The side its seats and telephones face, on the ground the same as well.
+        let faces = if fence != 0. { side } else { away(c, st, [left, right], way) };
         let dir = if !split {
             0.
         } else if near {
@@ -2056,6 +2173,8 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             });
         }
         for &(d, s) in &flights {
+            #[cfg(test)]
+            crate::scene::props::placing::platform::clear::flight([d - s * FLIGHT, d], x, 0.55 + 0.33 / 2.);
             hall_stairs(b, x, f, d, s, if long { 1. - OPEN } else { 0.3 }, labels, look.beam.unwrap_or(0x5c7f78));
         }
         if below {
@@ -2095,6 +2214,10 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         };
         let beam = look.beam.unwrap_or(0xa9b1ac);
         let mut posts = Columns::new(b, id, st.d);
+        if fence != 0. {
+            posts.back = Some([if fence < 0. { left } else { right }, fence]);
+        }
+        let mut unnamed: Vec<[f64; 2]> = vec![];
         for &[p, q] in &roofs {
             let n = js::max(1., js::round((q - p) / 9.6));
             let pitch = (q - p) / n;
@@ -2155,7 +2278,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 } else {
                     &[0.]
                 };
-                let row = rows[0];
+                // The same row and the same posts from either direction.
+                let row = way * rows[0];
+                let i = if way > 0. { i } else { n - 1. - i };
                 // Gasan Digital Complex (#543): one row on the narrow ends.
                 let lone = id == "P142" && !stair && js::abs(d - (a + z) / 2.) > 62.;
                 if lone {
@@ -2164,6 +2289,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 let (rows, top) = if lone { (&[0.][..], VALLEY - 0.4) } else { (rows, if double { VALLEY - 0.28 } else { wing }) };
                 for u in rows {
                     post(b, d, x + u, f, top, &look, labels, flat, stout == Some(d));
+                    if names_later(id) {
+                        unnamed.push([d, x + u]);
+                    }
                 }
                 // Seodongtan (#25522, #30609): grey stone plinths under the posts.
                 if id == "P157-1" {
@@ -2172,16 +2300,16 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     }
                 }
                 if i % 4. == 1. && !stair && basket_stop(id) {
-                    litter_basket(b, d - 0.62, x + if lone { 0. } else { row }, f, id == "P167");
+                    uneven::basket(b, id, (i - 1.) / 4., [d - way * 0.62, x + if lone { 0. } else { row }], f, -way, id == "P167");
                 }
                 if i % 2. == 1. && !stair && id == "113" {
                     stone_seat(b, d + c.dir * 1.35, x + row, f);
                 }
                 if !stair {
-                    posts.add(Column { d, x: x + if lone { 0. } else { row }, r: 0.2, floor: f });
+                    posts.add(Column { d, x: x + if lone { 0. } else { row }, r: girth(id).unwrap_or(0.2), floor: f });
                 }
                 if i % 6. == 2. && !stair && phone_stop(id) {
-                    post_phone(b, d, x + row, if fence != 0. { -fence } else { side }, f);
+                    post_phone(b, d, x + row, if fence != 0. { -fence } else { faces }, f);
                 }
                 if shape.roof == Roof::Wing && !stair && !plain_arms(id) {
                     for o in [-1., 1.] {
@@ -2194,23 +2322,88 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 }
             }
         }
+        let buttons = posts.buttons();
+        for [d, u] in unnamed.into_iter().filter(|p| !buttons.contains(&p[0])) {
+            post_names(b, d, u, f, if look.round { 0.165 } else { 0.15 }, labels, flat);
+        }
         // Boards hang from the ridge or from the slab, midway between posts.
         let step = 9.6;
         let count = js::floor((z - a - 6.) / step);
         let first = (a + z) / 2. - (count - 1.) * step / 2.;
+        let at = |i: f64| if way > 0. { first + i * step } else { a + z - first - i * step };
         // The shop takes the free bay nearest to the ninth, clear of the stairs.
         let shop = shop_of(id).filter(|_| fence == 0.);
         let room = room_stop(id) && fence == 0.;
-        let bays = js::upto(0., count, 1.).filter(|&i| (shop.is_some() || room) && !busy(first + i * step, 3.4) && i != 13.);
-        let stall = bays.min_by(|p, q| js::abs(p - 9.).total_cmp(&js::abs(q - 9.)));
+        let bays = js::upto(0., count, 1.).filter(|&i| (shop.is_some() || room) && !busy(at(i), 3.4) && i != 13.);
+        let stands = |d: f64| posts.places().any(|[p, u]| js::abs(p - d) < 2.7 && js::abs(u - x) < 1.4);
+        let stall = stall_bay(&bays.collect::<Vec<f64>>(), |i| busy(at(i), 4.35), |i| stands(at(i)));
         let seat_inset = wall_seats(id);
         // The posts under a building stand closer than those of the sheets.
-        let mut posts: Vec<f64> = roofs.iter().flat_map(|&[p, q]| row_of([p, q], js::max(1., js::round((q - p) / 9.6)))).collect();
-        posts.extend(covered.iter().flat_map(|&[p, q]| row_of([p, q], js::max(2., js::round((q - p) / 8.4)))));
-        posts.sort_by(f64::total_cmp);
+        let mut row: Vec<f64> = roofs.iter().flat_map(|&[p, q]| row_of([p, q], js::max(1., js::round((q - p) / 9.6)))).collect();
+        row.extend(covered.iter().flat_map(|&[p, q]| row_of([p, q], js::max(2., js::round((q - p) / 8.4)))));
+        row.sort_by(f64::total_cmp);
+        // The bays move off those posts.
+        let place = |i: f64| clear_of(&row, at(i));
+        // Along a wall the machines stand in front of it instead of in the middle.
+        let shelf = if fence != 0. { (x + fence * (w / 2. - 0.8), -fence) } else { (x, front(route, id, faces)) };
+        // The posts of the roof, and those of the halls as `hall_over` sets them.
+        let mut stand: Vec<[f64; 2]> = posts.places().flat_map(|[d, u]| [[d, u], [d, 2. * x - u]]).collect();
+        let halls = hall.is_some() as usize + shape.second.is_some() as usize;
+        for &[p, q] in covered.iter().take(halls) {
+            let n = js::max(2., js::round((q - p) / 8.4));
+            let row = if id == "121" {
+                outer * (w / 2. - 0.52)
+            } else if w > 7.2 && id != "116" {
+                w / 2. - 2.15
+            } else {
+                0.
+            };
+            for i in js::upto(0., n, 1.) {
+                let d = p + (i + 0.5) * (q - p) / n;
+                stand.push([d, x + row]);
+                if id != "121" {
+                    stand.push([d, x - row]);
+                }
+            }
+        }
+        // Neither inside the row nor right in front of it.
+        let long_row = row_reach(route, id);
+        let barred = |d: f64| {
+            stand.iter().any(|&[p, u]| {
+                let (off, out) = (js::abs(p - d), (u - shelf.0) * shelf.1);
+                off < long_row && js::abs(out) < 0.9 || off < 1. && out > 0. && out < 2.5
+            })
+        };
+        // They take the free bay nearest to the fourteenth.
+        let bay = |any: bool| {
+            js::upto(0., count, 1.)
+                .filter(|&i| !busy(place(i), 3.2) && stall != Some(i) && (any || !barred(place(i))))
+                .min_by(|p, q| js::abs(p - 13.).total_cmp(&js::abs(q - 13.)))
+        };
+        let sold = bay(false).or_else(|| bay(true));
+        // What the seats keep clear of: the posts, more so where something hangs on them, the
+        // stairs and the machines. A litter basket reaches 0.9 m from its post.
+        let full = posts.laden();
+        let mut bars: Vec<seats::Bar> = stand.iter().map(|p| [p[0], p[0], if full.contains(&p[0]) { seats::LADEN } else { 2.1 }]).collect();
+        bars.extend(flights.iter().map(|&(p, s)| {
+            let [from, to] = span(p, p - s * (FLIGHT + 1.4));
+            [from, to, 3.2]
+        }));
+        if below {
+            let half = if bridge { 11. } else { 7.6 };
+            bars.push([st.d - half, st.d + half, 3.2]);
+        }
+        bars.extend(sold.map(|i| seats::row_bar(route, id, at(i), 0.93)));
+        // Splayed posts are not in the list.
+        let seat_room = |d: f64| if shape.splay { [0.; 2] } else { seats::room(d, way, &bars, [a, z]) };
+        // At every fourth seat the one two bays on comes back beside that of bay `i`.
+        let follow = |i: f64| {
+            let gap = seats_follow(id).filter(|_| i >= 0. && i % 8. == 1. && i + 2. < count)?;
+            let plain = |j: f64| j != 13. && sold != Some(j) && stall != Some(j) && !busy(at(j), 2.2);
+            uneven::two_seats(at(i), gap, way, seat_room(at(i))).filter(|_| plain(i) && plain(i + 2.))
+        };
         // Korail has an arrival board every 38 m, an estimate. One that would hang over the
         // stairs goes to the free bays on either side of them.
-        let place = |i: f64| clear_of(&posts, first + i * step);
         let (every, nth) = match (labels.boards.is_some(), labels.korail) {
             (true, true) => (4., 1.),
             (true, false) => (8., 5.),
@@ -2220,12 +2413,8 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let screens = |i: f64| {
             due(i) || labels.korail && i % 2. == 1. && [-2., -1., 1., 2.].iter().any(|k| i + k >= 0. && i + k < count && due(i + k) && busy(place(i + k), 2.2))
         };
-        // The machines take the free bay nearest to the fourteenth.
-        let sold = js::upto(0., count, 1.)
-            .filter(|&i| !busy(place(i), 3.2) && stall != Some(i))
-            .min_by(|p, q| js::abs(p - 13.).total_cmp(&js::abs(q - 13.)));
-        // Along a wall they stand in front of it instead of in the middle.
-        let shelf = if fence != 0. { (x + fence * (w / 2. - 0.8), -fence) } else { (x, -side) };
+        // The row of the common table takes the place of the machines at i = 13.
+        let rowed = vending(route, id).is_some();
         for i in js::upto(0., count, 1.) {
             let d = place(i);
             if busy(d, 2.2) {
@@ -2241,10 +2430,15 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 covered.iter().any(|[p, q]| d > *p && d < *q).then_some(SLAB - 0.2)
             };
             let kind = i % 4.;
-            if sold == Some(i) && machine_row(b, id, d, shelf.0, shelf.1, f) {
+            let served = |b: &Batch| super::k1s_cheonan::drinks(b, id, [d, x, f], shelf.1, way);
+            if sold == Some(i) && machine_row_along(b, id, d, shelf.0, shelf.1, f, way) {
                 // They take the place of a seat.
+            } else if i == 13. && !rowed && served(b) {
+                // No seat stands here. The boards above hang as usual.
             } else if i == 13. && vending_stop(id) && fence == 0. {
-                vending_pair(b, d, x, -side, f, id == "160");
+                vending_pair(b, d, x, -faces, f, id == "160", way);
+            } else if i == 13. && !rowed && super::k1i_bupyeong::drinks(b, id, [d, x, f], [-faces, way], fence, w) {
+                // No seat stands here. The boards above hang as usual.
             } else if room && stall == Some(i) {
                 island_room(b, d, x, f);
             } else if let Some(shop) = shop.as_ref().filter(|_| stall == Some(i)) {
@@ -2252,7 +2446,15 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             } else if (kind == 1. || kind == 3.) && id != "113" {
                 let against = leaning || seat_inset.is_some();
                 let q = if against { x + outer * (w / 2. - seat_inset.unwrap_or(0.52)) } else { x };
-                timber_seat(b, d, q, f, look.bench.unwrap_or(0x8a5a35));
+                let wood = look.bench.unwrap_or(0x8a5a35);
+                let (to, dark) = uneven::seat(b, id, i, [d, q], way, seat_room(d));
+                if let Some(two) = follow(i) {
+                    for d in two {
+                        platform_seat(b, id, i, [d, q], f, wood, dark);
+                    }
+                } else if follow(i - 2.).is_none() {
+                    platform_seat(b, id, i, [to, q], f, wood, dark);
+                }
             }
             let Some(soffit) = soffit else { continue };
             let y = f + 2.72;
@@ -2329,8 +2531,10 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     if id == "113" && !WEB_LOOK {
         // Line 7 and the building over the tracks are part of the view here too.
         let rail = b.coord(st.d, 0., 0.).y;
-        station_over(b, rail, None);
-        line7_shed(b, rail + 1.2);
+        station_over(b, rail, c.surface_level(st.d), None);
+        // The course of Line 7 is at hand only on the shared map.
+        let seven = stop_level(c, "K7", "710").or_else(|| published_rail("7도봉산"));
+        line7_shed(b, seven.unwrap_or(rail));
     }
     if id == "P157-1" && !WEB_LOOK {
         seodongtan_front(b, b.coord(st.d, 0., 0.).y);
@@ -2388,6 +2592,13 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     }
     let lo = js::min_of(aprons.iter().map(|p| p.left));
     let hi = js::max_of(aprons.iter().map(|p| p.right));
+    if let Some((x, &(d, s))) = across.zip(flights.first()) {
+        unlisted(b, || hall_stairs(b, x, f, d, s, 0.3, labels, 0x5c7f78));
+        // The roof of that platform is higher than those of Line 1, so its board hangs lower.
+        for k in [-0.8, 0.8] {
+            b.box_(Mat::STEEL, d - s * (FLIGHT + 0.62), x + k, (VALLEY + 6.2) / 2., 0.048, 6.2 - VALLEY, 0.048, 0x899393);
+        }
+    }
     // A portal at the height of a flight to the hall leaves it free. Its pieces
     // stand on the platforms beside the glazed covers.
     let beside = |d: f64| {

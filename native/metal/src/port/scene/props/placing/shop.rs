@@ -90,6 +90,19 @@ fn shut(k: ShopKind, mode: LightMode) -> u32 {
     }
 }
 
+/// Whether neither a house nor a way into a station stands before a shop, as
+/// far out as an awning reaches. `at` takes metres along the wall and from it.
+pub(crate) fn open_front(land: &dyn Land, width: f64, at: &dyn Fn(f64, f64) -> [f64; 2]) -> bool {
+    let [x, z] = at(0., 0.);
+    !covered(v3(x, 0., z))
+        || [-0.5, 0., 0.5].iter().all(|u| {
+            [0.6, ROLL + 1.1].iter().all(|v| {
+                let [x, z] = at(u * width, *v);
+                !at_entrance(x, z, 0.) && land.roof_at(x, z) == f64::NEG_INFINITY
+            })
+        })
+}
+
 /// Dresses one shop. None leaves it to the host as it was.
 pub(crate) fn front(b: &Batch, s: &Front, wall: &Wall<'_>, blades: &mut Vec<(Vector3, f64)>, letter: Letter<'_>) -> Option<Dressed> {
     let foot = v3(s.x, wall.ceiling, s.z);
@@ -159,7 +172,7 @@ pub(crate) fn front(b: &Batch, s: &Front, wall: &Wall<'_>, blades: &mut Vec<(Vec
         *faces.borrow_mut() = parts
             .iter()
             .map(|(kind, p, size, paint)| {
-                let list = model(b, *p, yaw, lod, *kind, *size, *paint);
+                let list = model(b, *p, yaw, lod, *kind, *size, *paint, !closed);
                 if lod == Lod::Near && *kind == Frontage::Plate {
                     list.iter().for_each(|face| channel::raise(b, s, face, palette(s)[1], wall.mode));
                 }

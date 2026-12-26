@@ -2,6 +2,7 @@
 //! already live in bus_shelter::shelter (6.64 m and 1.58 m). Do not add a
 //! second stop here. All distances in metres, Y up and +Z towards the road.
 //! The caller owns site selection, direction and range switching.
+use super::square_kr::FOOT;
 use super::*;
 use crate::canvas::{Align, Baseline, Font, Stack, canvas_map, hex};
 use crate::material::Material;
@@ -187,12 +188,13 @@ pub fn taxi_rank(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, form: Tax
     }
     const BACK: f64 = -0.56;
     for x in [-1.67, 0., 1.67] {
-        f.block(x, 1.255, BACK, 0.116, 2.51, 0.128, steel);
+        // Down into the ground, which may fall below one of them.
+        f.block(x, 1.255 - FOOT / 2., BACK, 0.116, 2.51 + FOOT, 0.128, steel);
         f.block(x, 2.571, 0., 0.101, 0.13, 2.047, steel);
         bracket(&f, x, [2.227, BACK], [2.551, 0.763], steel);
         bracket(&f, x, [2.227, BACK], [2.555, -0.983], steel);
         if lod == Lod::Near {
-            f.block(x, 0.079, BACK, 0.203, 0.158, 0.213, RIM);
+            f.block(x, 0.079 - FOOT / 2., BACK, 0.203, 0.158 + FOOT, 0.213, RIM);
             f.block(x, 0.181, BACK, 0.154, 0.055, 0.166, INK);
             f.block(x, 2.239, BACK, 0.159, 0.136, 0.164, RIM);
             for s in [-1., 1.] {
@@ -219,7 +221,7 @@ pub fn taxi_rank(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, form: Tax
             f.block(x, 2.445, BACK + 0.061, 1.465, 0.028, 0.015, RIM);
         }
     }
-    v3(3.6, 2.69, 2.088)
+    v3(3.6, 2.69 + FOOT, 2.088)
 }
 
 #[cfg(test)]
@@ -305,7 +307,8 @@ mod tests {
                         }
                     }
                 }
-                assert!(ground.abs() < 0.00001);
+                let below = if form == TaxiRank::Shelter { FOOT } else { 0_f64 };
+                assert!((ground + below).abs() < 0.00001);
             }
         }
     }

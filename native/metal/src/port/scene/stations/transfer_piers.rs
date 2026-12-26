@@ -18,6 +18,12 @@ pub struct PierRow {
     count: f64,
     color: u32,
 }
+impl PierRow {
+    /// Metres from the middle of the platform to the piers.
+    pub fn middles(&self, half: f64) -> Vec<f64> {
+        js::range(0., self.count).map(|i| half - self.inset - i * self.pitch).collect()
+    }
+}
 pub fn pier_row(station: (&str, &str)) -> Option<PierRow> {
     (station == ("K3", "322")).then_some(PierRow { toward: -1., inset: 9.5, pitch: 4.3, count: 4., color: 0xd4dcb6 })
 }
