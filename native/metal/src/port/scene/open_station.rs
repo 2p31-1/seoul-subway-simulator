@@ -510,8 +510,8 @@ pub fn station_doors(
         if strip.is_some_and(|p| p.stripe) {
             b.sweep(Mat::PAINT, a, z, &[P(q, top + 0.488), P(q, top + 0.516)], trim, 1., 3.2);
         }
-        // Names on the Gyeongui-Jungang and Gyeongchun heads stand below both seams.
-        let railway = matches!(c.line.code.as_bytes(), [b'K', b'c' | b'f', ..]) && maker.is_none();
+        // Names on the heads of Korail stand below both seams (#3882, #7409, #660).
+        let railway = labels.korail && maker.is_none();
         for h in if railway { [0.51, 0.57] } else { [0.32, 0.55] } {
             b.sweep(Mat::BASE, a, z, &[P(q, top + h), P(q, top + h + 0.009)], 0x787e85, 1., 3.2);
         }

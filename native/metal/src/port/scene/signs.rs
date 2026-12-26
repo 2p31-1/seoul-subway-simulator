@@ -921,24 +921,7 @@ impl Art {
     /// Door-head panels face passengers on the platform, opposite to a
     /// suspended name board seen from the train.
     fn header(&self, p: &Pen, before: Option<&Stop>, after: Option<&Stop>) {
-        if !self.kh() {
-            return self.ko.header(p, self.toward, before, after);
-        }
-        let s = &self.st.stop;
-        p.set_fill_style(hex(0xe8e8df));
-        p.fill_rect(0., 0., 1024., 172.);
-        disc(p, self.color, 334., 77., 36., &s.code);
-        self.text(p, &s.name, 532., 64., 62., INK, 277., BOLD);
-        self.text(p, &s.en, 532., 119., 31., INK, 285., BOLD);
-        for (o, stop) in [(-self.toward, before), (self.toward, after)] {
-            let Some(stop) = stop else { continue };
-            let x = 512. + o * 380.;
-            self.text(p, &stop.name, x, 67., 38., INK, 200., BOLD);
-            self.text(p, &stop.en, x, 110., 24., INK, 219., BOLD);
-            if same(stop, after) {
-                arrow(p, x + o * 102., 67., if o > 0. { 0. } else { js::PI }, 16., INK);
-            }
-        }
+        self.ko.header(p, self.toward, before, after);
     }
     fn wayfinding(&self, p: &Pen, i: usize) {
         let side = if i % 2 == 1 { 1. } else { -1. };
@@ -1423,7 +1406,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     });
     let car = m.make("car", (512, 160), 0.72, Art::car);
     let operator = m.make("operator", (640, 174), 0.73, Art::operator);
-    let header_size = if kh { (1024, 172) } else { (768, 128) };
+    let header_size = (768, 128);
     let header = match nine {
         Some(n) => n.header,
         None => m.make("header", header_size, PLAIN, |a, p| a.header(p, a.prev.as_ref(), a.next.as_ref())),
