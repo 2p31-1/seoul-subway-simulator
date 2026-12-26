@@ -222,12 +222,14 @@ float riderSeen( vec2 p ) {
 \tvec2 w = fwidth( p );
 \treturn 1.0 - smoothstep( 0.15, 0.45, max( w.x, w.y ) );
 }
-// 높이(m)와 색의 밝기.
+// 높이(m)와 색의 밝기. 넓은 얼룩은 앞과 옆에서 이어지는 자리로 놓는다. 투영이 바뀌는 선에서 밝기가 끊기면 다리에
+// 세로 모서리가 선 것처럼 보인다.
 vec2 riderCloth( vec2 p ) {
+\tvec2 wide = vec2( vRiderRest.x + 0.8 * vRiderRest.z, vRiderRest.y );
 \tif ( vRiderFabric == 1 ) {
 \t\t// 모직: 고르지 않은 보풀과 섞인 실.
 \t\tvec2 a = p * 420.0, b = p * vec2( 900.0, 260.0 );
-\t\treturn vec2( 0.00028 * riderCloud( a ) * riderSeen( a ), 1.0 + 0.30 * ( riderCloud( b ) - 0.5 ) * riderSeen( b ) + 0.05 * ( riderCloud( p * 60.0 ) - 0.5 ) );
+\t\treturn vec2( 0.00028 * riderCloud( a ) * riderSeen( a ), 1.0 + 0.30 * ( riderCloud( b ) - 0.5 ) * riderSeen( b ) + 0.05 * ( riderCloud( wide * 60.0 ) - 0.5 ) );
 \t}
 \tif ( vRiderFabric == 2 ) {
 \t\t// 니트: 너비 4.5 mm의 코가 V자로 이어진 세로줄.
@@ -243,7 +245,7 @@ vec2 riderCloth( vec2 p ) {
 \t\tvec2 a = p / 0.0013;
 \t\tfloat rib = 0.5 + 0.5 * sin( 6.2832 * ( a.x + a.y * 0.6 ) );
 \t\tfloat slub = riderCloud( vec2( p.x * 700.0, p.y * 45.0 ) ) - 0.5;
-\t\tfloat worn = riderCloud( p * vec2( 14.0, 7.0 ) ) - 0.5;
+\t\tfloat worn = riderCloud( wide * vec2( 14.0, 7.0 ) ) - 0.5;
 \t\treturn vec2( 0.00016 * rib * riderSeen( a ), 1.0 + 0.28 * ( rib - 0.5 ) * riderSeen( a ) + 0.22 * slub * riderSeen( vec2( p.x * 700.0, p.y * 45.0 ) ) + 0.24 * worn );
 \t}
 \tif ( vRiderFabric == 4 ) {
