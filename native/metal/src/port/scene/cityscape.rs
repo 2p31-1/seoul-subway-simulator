@@ -175,7 +175,7 @@ impl City {
     pub fn covering(&self, x: f64, z: f64) -> f64 {
         let ground = self.land.ground(x, z);
         match self.town.cover(key(x, z), x, z) {
-            Some(rise) if !town::masked(&self.clearance, x, z, ground) => self.town.level(key(x, z), &*self.land, x, z).unwrap_or(ground) + rise,
+            Some(rise) if !town::masked(&self.clearance, x, z, ground) && !self.land.hollow(x, z) => self.town.level(key(x, z), &*self.land, x, z).unwrap_or(ground) + rise,
             _ => f64::NEG_INFINITY,
         }
     }
