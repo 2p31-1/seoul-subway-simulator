@@ -433,6 +433,9 @@ pub struct Scene {
     pub car: u32,
     pub seated: bool,
     pub glide: Glide,
+    /// The speed to fly at which was chosen, in km/h.
+    #[serde(default)]
+    pub pace: f64,
     /// Speed-up of time: 1, 2 or 4.
     pub rate: u32,
     pub muted: bool,

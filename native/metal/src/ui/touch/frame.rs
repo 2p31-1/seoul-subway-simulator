@@ -3,7 +3,7 @@
 use super::{
     draw::{Area, Draw, Edge, Label, Type, label, rgb, rgba, up, wrapped},
     lever::{Fit, Lever},
-    pad::Space,
+    pad::{Form, Space},
     reading::{Control, Reading},
     trip::{Journey, Mode, Phase, Scene, Talk, Trip, View},
 };
@@ -105,6 +105,8 @@ pub enum Part {
     Lever,
     Handle(Press),
     Fly(Fly),
+    /// Fly faster or slower from now on.
+    Pace(bool),
     ResetCamera,
     Reverser(i32),
     SwitchPower,
@@ -863,11 +865,12 @@ impl Build<'_> {
                 (Up, _) => ("ChevronsUp", if view == View::Free { "점프" } else { "상승" }),
                 (Down, _) => ("ChevronsDown", "하강"),
                 (Crouch, _) => ("Minus", if glide { "계속 하강" } else { "웅크리기" }),
-                (Run, _) => ("Runner", if glide { "빠르게" } else { "뛰기" }),
+                (Run, _) => ("Runner", "뛰기"),
             };
             Some((Part::Fly(m), icon, name))
         };
         let reset = Some((Part::ResetCamera, "RotateCcw", "초기화"));
+        let [slower, faster] = [(false, "Minus", "나는 속도 줄이기"), (true, "Plus", "나는 속도 높이기")].map(|(up, icon, name)| Some((Part::Pace(up), icon, name)));
         // Three rows, or two where the height is scarce or the buttons get
         // larger that way.
         // On foot the directions lie under the left thumb, and jumping beside
@@ -878,45 +881,56 @@ impl Build<'_> {
             (false, false) => vec![move_(Up), move_(Forward), move_(Down), move_(Left), reset, move_(Right), None, move_(Back)],
             (false, true) => vec![move_(Up), move_(Forward), move_(Down), reset, move_(Left), move_(Back), move_(Right)],
             (true, false) => vec![move_(Run), move_(Forward), None, move_(Left), move_(Crouch), move_(Right), None, move_(Back), reset],
+            // Another button goes down as well.
+            (true, true) if glide => vec![slower, move_(Forward), faster, move_(Run), move_(Left), move_(Back), move_(Right), reset],
             (true, true) => vec![move_(Run), move_(Forward), move_(Crouch), reset, move_(Left), move_(Back), move_(Right)],
         };
-        let (tall, wide) = ([3, if riding { 2 } else { 3 }], [4, 2]);
-        let forms: &[[usize; 2]] = if riding { &[tall] } else if low { &[wide] } else { &[tall, wide] };
+        let g = self.scene.glide;
+        let t = Type::new(12., 400.).tabular();
+        let whole = |v: f64| super::guide::round(v) as i64;
+        let (now, chosen) = (whole(g.speed * 3.6), whole(self.scene.pace));
+        let height = label(&format!("지상 {} m", whole(g.height)), t);
+        let line = if glide { height.height + 4. } else { 0. };
+        // The speed which was chosen has a row of its own, or its buttons
+        // are beside forward.
+        const ROW: f32 = 46.;
+        let tall = Form { columns: 3, rows: if riding { 2 } else { 3 }, head: if glide { line + ROW } else { 0. } };
+        let wide = Form { columns: 4, rows: 2, head: line };
+        let forms: &[Form] = if riding { &[tall] } else if low { &[wide] } else { &[tall, wide] };
         let jumps = match view {
             _ if riding => vec![],
             View::Drone => vec![],
             View::Glide => vec![move_(Down), move_(Up)],
             _ => vec![move_(Up)],
         };
-        let mut stats = Vec::new();
-        if glide {
-            let g = self.scene.glide;
-            let t = Type::new(12., 400.).tabular();
-            let whole = |v: f64| super::guide::round(v) as i64;
-            stats = vec![
-                (label(&format!("{} km/h", whole(g.speed * 3.6)), t), WHITE),
-                (label(&format!("지상 {} m", whole(g.height)), t), WHITE),
-            ];
-        }
-        let line = stats.iter().map(|s| s.0.height).fold(0., f32::max);
-        let words = stats.iter().map(|s| s.0.width).sum::<f32>() + 8.;
         let taken: Vec<Area> = self.out.spots.iter().map(|s| s.area).chain(self.out.draws.iter().filter_map(Draw::line)).collect();
         let mut space = Space::new(self.screen, [x0, x1], bottom, self.free, self.scene.branches.len(), self.scene.lefty);
         if glide {
-            space.head = [line + 4., words];
+            // As wide as the longest ones, so that nothing moves with them.
+            space.words = label("지금 888/888 km/h", t).width + 8. + label("지상 888 m", t).width;
         }
         let (form, place) = space.fit(self.screen.pad, forms, jumps.len(), &taken);
-        let ([columns, _], cell) = (forms[form], place.cell);
-        let (x, top, pad) = (place.area.x, place.area.y, place.area.y + space.head[0]);
+        let (Form { columns, head, .. }, cell) = (forms[form], place.cell);
+        let (x, top, pad) = (place.area.x, place.area.y, place.area.y + head);
         (self.pad, self.jump) = (place.area.w, place.alone.first().map_or(0., |a| a.w));
         if covered {
             return top;
         }
-        let mut at = x;
-        for (l, color) in stats {
-            let (w, y) = (l.width, top + (line - l.height) / 2.);
-            self.text(l, at, y, color, true);
-            at += w + 8.;
+        if glide {
+            let own = head > line;
+            let now = label(&if own { format!("지금 {now} km/h") } else { format!("지금 {now}/{chosen} km/h") }, t);
+            let far = x + now.width + 8.;
+            self.text(now, x, top, WHITE, true);
+            self.text(height, far, top, WHITE, true);
+            if own {
+                let row = Area::new(x, top + line, place.area.w.min(200.), 44.);
+                let chosen = label(&format!("{chosen} km/h"), Type::new(15., 700.).tabular());
+                let (dx, dy) = ((row.w - chosen.width) / 2., (row.h - chosen.height) / 2.);
+                self.text(chosen, row.x + dx, row.y + dy, WHITE, true);
+                for ((part, icon, name), x) in [slower, faster].into_iter().flatten().zip([row.x, row.right() - 44.]) {
+                    self.fly(part, icon, name, Area::new(x, row.y, 44., 44.), false);
+                }
+            }
         }
         for (i, button) in cells(columns == 4).into_iter().enumerate() {
             let Some((part, icon, name)) = button else { continue };

@@ -124,6 +124,7 @@ pub fn part(part: Part) -> Option<Act> {
         Part::Branch(i) => Act::Branch(i as u8),
         Part::Answer => Act::Answer,
         Part::Topic(id) => Act::Topic(id),
+        Part::Pace(faster) => Act::Pace(faster),
         Part::ResetCamera | Part::Toggle(_) | Part::TopicPage | Part::Lever | Part::Handle(_) | Part::Fly(_) | Part::Panel => return None,
     })
 }
@@ -140,6 +141,8 @@ pub fn flight(f: Fly) -> FlightKey {
     }
 }
 
+/// How fast a person flies whose `Preferences::flight` is 1, in km/h.
+const USUAL: f64 = 10.9 * 3.6;
 pub fn preferences(p: &Prefs) -> Preferences {
     Preferences {
         muted: p.muted,
@@ -173,7 +176,7 @@ pub fn preferences(p: &Prefs) -> Preferences {
         debug: p.debug,
         captions: p.captions,
         wipers: p.wipers,
-        flight: 1.,
+        flight: f64::from(p.flight_speed) / USUAL,
     }
 }
 /// Rain or snow of 0 to 100 in words.

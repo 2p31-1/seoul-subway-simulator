@@ -369,7 +369,7 @@ impl TouchHud {
         use Part::*;
         matches!(
             part,
-            Reverser(_) | SwitchPower | SwitchSignal | Door | Ato | Fly(_) | ResetCamera | Branch(_)
+            Reverser(_) | SwitchPower | SwitchSignal | Door | Ato | Fly(_) | Pace(_) | ResetCamera | Branch(_)
                 | PreviousCar | NextCar | Seat | Panel
         )
     }

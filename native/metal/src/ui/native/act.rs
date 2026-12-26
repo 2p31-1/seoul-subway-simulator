@@ -50,6 +50,8 @@ pub enum Act {
     Skip,
     /// Held to move the free camera on a touch screen.
     Fly(Fly),
+    /// Fly faster or slower from now on.
+    Pace(bool),
     ResetCamera,
     Turn,
     Exit,

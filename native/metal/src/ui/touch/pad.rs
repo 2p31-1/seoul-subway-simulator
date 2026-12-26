@@ -30,8 +30,16 @@ pub(super) struct Space {
     pub lefty: bool,
     /// The words stand beside the pad and not above it.
     pub beside: bool,
-    /// Height and width of what stands on the pad.
-    pub head: [f32; 2],
+    /// Width of the words on the pad.
+    pub words: f32,
+}
+/// Numbers of the columns and the rows, and the height of what stands on
+/// them.
+#[derive(Clone, Copy)]
+pub(super) struct Form {
+    pub columns: usize,
+    pub rows: usize,
+    pub head: f32,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Pad {
@@ -57,10 +65,10 @@ impl Space {
             (s.insets[0].max(6.) + 128. + 50. * branches as f32).max(free) + words
         };
         let base = s.height - s.insets[2].max(8.);
-        Self { x0, x1, bottom, base, ceiling, lefty, beside: s.landscape() || s.tablet(), head: [0.; 2] }
+        Self { x0, x1, bottom, base, ceiling, lefty, beside: s.landscape() || s.tablet(), words: 0. }
     }
-    fn place(&self, cell: f32, [columns, rows]: [usize; 2], alone: usize) -> Pad {
-        let (w, h) = (self.head[1].max(columns as f32 * cell), self.head[0] + rows as f32 * cell);
+    fn place(&self, cell: f32, form: Form, alone: usize) -> Pad {
+        let (w, h) = (self.words.max(form.columns as f32 * cell), form.head + form.rows as f32 * cell);
         let x = if self.lefty { self.x1 - w } else { self.x0 };
         let side = Pad::side(cell);
         let far = if self.lefty { self.x0 } else { self.x1 - side };
@@ -78,8 +86,8 @@ impl Space {
             && pad.alone.iter().all(|a| own(a) && !a.meets(pad.area.grow(6., 0.)))
     }
     /// The first form with the size which was chosen, or the one that comes
-    /// closest to it. Each has a number of columns and of rows.
-    pub fn fit(&self, size: f32, forms: &[[usize; 2]], alone: usize, taken: &[Area]) -> (usize, Pad) {
+    /// closest to it.
+    pub fn fit(&self, size: f32, forms: &[Form], alone: usize, taken: &[Area]) -> (usize, Pad) {
         let wanted = (CELL * size.clamp(SMALLEST, LARGEST)).round();
         let least = LEAST.min(wanted);
         let mut cell = wanted;
@@ -115,10 +123,10 @@ impl Sample {
         space.bottom = space.base - above;
         use Fly::*;
         let forms = [vec![Some(Run), Some(Forward), None, Some(Left), Some(Crouch), Some(Right), None, Some(Back)], vec![Some(Run), Some(Forward), Some(Crouch), None, Some(Left), Some(Back), Some(Right)]];
-        let sizes = [[3, 3], [4, 2]];
+        let sizes = [(3, 3), (4, 2)].map(|(columns, rows)| Form { columns, rows, head: 0. });
         let from = usize::from(s.height <= 380.);
         let (i, pad) = space.fit(s.pad, &sizes[from..], 1, &[]);
-        let columns = sizes[from + i][0];
+        let columns = sizes[from + i].columns;
         let at = |n: usize| Area::new(pad.area.x + (n % columns) as f32 * pad.cell, pad.area.y + (n / columns) as f32 * pad.cell, pad.cell, pad.cell);
         let cells = forms[from + i].iter().enumerate().filter_map(|(n, m)| Some(((*m)?, at(n))));
         let buttons = cells.chain([(Up, pad.alone[0])]).collect();

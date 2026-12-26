@@ -1,8 +1,10 @@
 //! The key which the hint of the moment asks for.
 use super::{Desk, PANEL, key};
 use crate::{
+    act::Act,
+    icons,
     canvas::color::css,
-    core::{style::*, widget::KEY},
+    core::{style::*, widget::{KEY, Ui}},
     touch::{
         orders::Ask,
         reading::Reading,
@@ -83,7 +85,7 @@ impl Desk<'_, '_> {
         let keys = match self.s.view {
             View::Drone => "W/S·휠 거리 조절 · A/D·드래그 회전\nE 상승 · Q 하강 · Shift 가속 · R 초기화",
             View::Free => "WASD 이동 · W 두 번 달리기 · 드래그·Y 시선\nSpace 점프, 두 번 날기 · Shift 웅크리기 · R 초기화",
-            View::Glide => "WASD 이동 · W 두 번 빠르게 · 드래그·Y 시선\nSpace 상승, 두 번 걷기 · Shift 하강 · R 초기화",
+            View::Glide => "WASD 이동 · W 두 번 빠르게 · 휠 속도 · 드래그·Y 시선\nSpace 상승, 두 번 걷기 · Shift 하강 · R 초기화",
             _ => return,
         };
         let g = self.s.glide;
@@ -96,8 +98,17 @@ impl Desk<'_, '_> {
                 let row = Style { justify: Align::Evenly, ..ROW.gaps(if room <= 390. { 5. } else { 9. }).pad(sides(5., 8.)) };
                 ui.add(row, |ui| {
                     let round = crate::touch::guide::round;
-                    ui.text(BLOCK.text(green.weight(700.)).nowrap(), "날기");
-                    ui.text(BLOCK.text(t).nowrap(), &format!("{} km/h", round(g.speed * 3.6)));
+                    let mut step = |ui: &mut Ui<Act>, faster: bool| {
+                        let h = ui.over(Act::Pace(faster));
+                        let icon = if faster { icons::PLUS } else { icons::MINUS };
+                        ui.control(Act::Pace(faster), true, MIDDLE.square(26.).round(7.).fill(css("#ffffff14").mix(css("#ffffff35"), h)).fixed(), |ui| {
+                            ui.icon(icon, 15., PAPER);
+                        });
+                    };
+                    step(ui, false);
+                    ui.text(Style { text_align: Align::Center, min: [Px(58.), Auto], ..BLOCK.text(green.weight(700.)).nowrap() }, &format!("{} km/h", round(self.s.pace)));
+                    step(ui, true);
+                    ui.text(BLOCK.text(t).nowrap(), &format!("지금 {}", round(g.speed * 3.6)));
                     ui.text(BLOCK.text(t).nowrap(), &format!("지상 {} m", round(g.height)));
                 });
             }

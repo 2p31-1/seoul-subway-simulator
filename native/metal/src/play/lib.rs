@@ -88,6 +88,9 @@ pub struct Held {
 }
 /// The mouse button, for the repetition of a held control.
 const POINTER: u64 = 1;
+/// Points of the wheel for one step of the speed to fly at: a notch of a
+/// mouse.
+const WHEEL: f64 = 40.;
 
 /// A trip and what is shown of it.
 struct Ride {
@@ -115,6 +118,7 @@ impl Ride {
             car: 0,
             seated: false,
             glide: Glide::default(),
+            pace: 0.,
             rate: 1,
             muted: false,
             fps: None,
@@ -204,6 +208,9 @@ pub struct Session {
     /// Milliseconds since 1970.
     wall: f64,
     now: f64,
+    /// Turned by the wheel since the last step of the speed, and when.
+    wheeled: f64,
+    turned: f64,
     orders: Vec<Order>,
 }
 
@@ -233,6 +240,8 @@ impl Session {
             about: String::new(),
             wall: 0.,
             now: 0.,
+            wheeled: 0.,
+            turned: 0.,
             orders: Vec::new(),
         })
     }
@@ -652,6 +661,7 @@ impl Session {
         }
         let Some(scene) = scene else { return };
         match act {
+            Act::Pace(faster) => self.pace(faster),
             Act::Talk => self.ui.talk(),
             Act::TopicPage => self.ui.turn_talk(),
             Act::Topic(id) => {
@@ -672,6 +682,34 @@ impl Session {
                 }
             }
         }
+    }
+    /// Fly one step faster or slower.
+    fn pace(&mut self, faster: bool) {
+        let Some(ride) = &mut self.ride else { return };
+        if self.ui.prefs.pace(faster) {
+            ride.game.preferences.flight = convert::preferences(&self.ui.prefs).flight;
+            self.orders.push(Order::Save(self.ui.prefs.write()));
+        }
+    }
+    /// The wheel over the scene, in points, positive downwards. In the air it
+    /// sets the speed. Returns whether it was that.
+    pub fn wheel(&mut self, by: f64) -> bool {
+        if !self.riding() || !self.ride.as_ref().is_some_and(|r| r.show.view == seoul_ui::touch::trip::View::Glide && r.game.stage == Stage::On) {
+            self.wheeled = 0.;
+            return false;
+        }
+        // Another way begins anew, and so does the next turn after a while.
+        if self.wheeled * by < 0. || self.now - self.turned > 400. {
+            self.wheeled = 0.;
+        }
+        self.turned = self.now;
+        self.wheeled += by;
+        while self.wheeled.abs() >= WHEEL {
+            let faster = self.wheeled < 0.;
+            self.wheeled -= WHEEL.copysign(self.wheeled);
+            self.pace(faster);
+        }
+        true
     }
     fn touch<S: Scene>(&mut self, scene: Option<&mut S>, command: touch::Command) {
         use touch::Command;
@@ -787,6 +825,7 @@ impl Session {
         if let Some(ride) = &mut self.ride {
             let show = &mut ride.show;
             show.glide = glide.unwrap_or_default();
+            show.pace = prefs.flight_speed.into();
             (show.muted, show.lefty, show.times) = (prefs.muted, prefs.lefty, prefs.times);
             show.hidden = ride.game.hidden;
             show.rate = ride.game.rate as u32;
