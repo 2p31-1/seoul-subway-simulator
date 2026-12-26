@@ -1,6 +1,5 @@
 //! src/scene/oryu-yard.ts
 use crate::course::{Course, Platform};
-use crate::geom::Matrix4;
 use crate::js;
 use crate::material::{KeyMap, Mat};
 use crate::scene::ballast::ballast;
@@ -333,11 +332,9 @@ fn mast_near(c: &Course, a: f64, z: f64, st: &Platform) -> Option<[f64; 2]> {
 fn mast(b: &Batch, [d, x]: [f64; 2]) {
     // On the stones of the common formation.
     let center = b.coord(d, x, -0.5);
-    let mut pose = Matrix4::new();
-    pose.make_rotation_y(b.frame(d).yaw).set_position(center.x, center.y, center.z);
     for (lod, near, far) in [(Lod::Near, 0., 40.), (Lod::Mid, 40., 1500.)] {
         let part = Batch::new(&b.course, &b.kit, "Yard equipment");
-        yard_kr::mesh(yard_kr::Yard::RingMast, lod).set(&part, &pose);
+        yard_kr::put(&part, yard_kr::Yard::RingMast, lod, center, b.frame(d).yaw);
         let mut model = part.finish();
         for draw in &mut model.draws {
             draw.range = Some(Range { center, near, far, hysteresis: 0. });

@@ -38,6 +38,7 @@ use super::sites_under;
 use super::sites_viaduct;
 use super::sites_viaduct_b;
 use super::*;
+use crate::course::Course;
 use crate::geom::{Geometry, Has, Matrix4, Vertex};
 use crate::material::Mat;
 use crate::model::Range;
@@ -51,7 +52,7 @@ use crate::scene::street_finish::{LED, road_light_material};
 #[cfg(test)]
 use crate::scene::subway_entrances::ground_levels;
 use crate::scene::subway_entrances::{Entry, entrances as every_exit};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, RwLock};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Thing {
@@ -242,7 +243,7 @@ static SQUARES: &[Square] = &[
 /// those of the underground ones too.
 fn squares() -> impl Iterator<Item = &'static Square> {
     SQUARES.iter().chain(METRO.iter().chain(METRO_B)
-        .chain(METRO_C).chain(METRO_D).chain(METRO_E).chain(METRO_F).chain(METRO_G).chain(MOUTHS).chain(sites_suin::SQUARES).chain(sites_left::SQUARES).chain(sites_rest::SQUARES).chain(sites_street::SQUARES).chain(sites_viaduct_b::SQUARES).chain(sites_fittings::SQUARES).filter(|_| WITH_STREETS))
+        .chain(METRO_C).chain(METRO_D).chain(METRO_E).chain(METRO_F).chain(METRO_G).chain(MOUTHS).chain(sites_suin::SQUARES).chain(sites_left::SQUARES).chain(sites_rest::SQUARES).chain(sites_street::SQUARES).chain(sites_viaduct_b::SQUARES).chain(sites_fittings::SQUARES.iter().filter(|_| sites_fittings::ON)).filter(|_| WITH_STREETS))
 }
 
 /// On the ground before an entrance: the place `right` and `out` of its door.
@@ -272,7 +273,7 @@ fn at_door(d: &Door) -> Option<Entry> {
 }
 /// None when the streets of the lines on the surface are left bare.
 fn doors() -> impl Iterator<Item = &'static Door> {
-    DOORS.iter().chain(FRONTS).chain(sites_suin::DOORS).chain(sites_gyeongui::DOORS).chain(sites_left::DOORS).chain(sites_rest::DOORS).chain(sites_viaduct::DOORS).chain(sites_under::DOORS).chain(sites_metro_g::DOORS).chain(sites_fittings::DOORS).filter(|_| WITH_STREETS)
+    DOORS.iter().chain(FRONTS).chain(sites_suin::DOORS).chain(sites_gyeongui::DOORS).chain(sites_left::DOORS).chain(sites_rest::DOORS).chain(sites_viaduct::DOORS).chain(sites_under::DOORS).chain(sites_metro_g::DOORS).chain(sites_fittings::DOORS.iter().filter(|_| sites_fittings::ON)).filter(|_| WITH_STREETS)
 }
 /// Corners, edges and middle of the ground one part takes.
 fn footprint(thing: Thing) -> impl Iterator<Item = [f64; 2]> {
@@ -324,43 +325,63 @@ fn room(e: &Entry, spot: &Spot) -> Room {
 /// `false` lets rain and snow lie under the roofs over the cycles as well.
 const DRY: bool = true;
 /// The ground under the roof of a row of cycles, as `Room`.
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct LowRoof {
     pub at: [f64; 2],
     pub right: [f64; 2],
     pub front: [f64; 2],
     pub half: [f64; 2],
 }
-/// The shader has room for two. They stay the same ones at each station, so
-/// that nothing jumps as a train passes.
-static LOW_ROOFS: LazyLock<Vec<(&'static str, LowRoof)>> = LazyLock::new(|| {
-    let mut out: Vec<(&'static str, LowRoof)> = vec![];
-    let mut add = |station: &'static str, e: &Entry, spots: &[Spot]| {
-        for spot in spots.iter().filter(|spot| matches!(spot.0, Rack(_) | Shed(_) | Hood(_) | Banded(_))) {
-            if out.iter().filter(|r| r.0 == station).count() < 2 {
-                let Room { at, right, front, half } = room(e, spot);
-                // The panes end before the wheels do.
-                out.push((station, LowRoof { at, right, front, half: [half[0], 0.8] }));
-            }
+impl LowRoof {
+    /// The longest run of bays that are drawn, if any is.
+    fn over(e: &Entry, spot: &Spot, places: &[Seat]) -> Option<Self> {
+        if !matches!(spot.0, Rack(_) | Shed(_) | Hood(_) | Banded(_)) {
+            return None;
         }
-    };
-    for s in squares() {
-        if let Some(e) = every_exit().find(|e| e.station == s.station && e.exit == s.exit) {
-            add(s.station, e, s.spots);
-        }
+        let Room { at, right, front, .. } = room(e, spot);
+        let along = |s: &Seat| (s.at.x - at[0]) * right[0] + (s.at.z - at[1]) * right[1];
+        let run = places.chunk_by(|a, b| along(b) - along(a) < 1.5 * BAY).max_by_key(|run| run.len())?;
+        let middle = (along(&run[0]) + along(&run[run.len() - 1])) / 2.;
+        let at = [at[0] + right[0] * middle, at[1] + right[1] * middle];
+        // The panes end before the wheels do.
+        Some(Self { at, right, front, half: [run.len() as f64 * BAY / 2., 0.8] })
     }
-    for d in doors() {
-        if let Some(e) = at_door(d) {
-            add(d.station, &e, d.spots);
-        }
+}
+/// A row of the tables, by its station and its middle, and what is drawn of it.
+struct Drawn {
+    station: &'static str,
+    row: [f64; 2],
+    roof: LowRoof,
+}
+/// The roofs drawn along a course, noted as `stand` puts them there. A row that
+/// the land takes away leaves no dry ground.
+#[derive(Default)]
+struct LowRoofs(RwLock<Vec<Drawn>>);
+fn note_roof(c: &Course, e: &Entry, spot: &Spot, places: &[Seat]) {
+    if room_for(spot.0) != cycles::BAY {
+        return;
     }
-    out
-});
-/// Those of the station around a place, two at most.
-pub(crate) fn low_roofs(x: f64, z: f64) -> impl Iterator<Item = &'static LowRoof> {
-    let far = |r: &LowRoof| js::hypot(&[r.at[0] - x, r.at[1] - z]);
-    let near = LOW_ROOFS.iter().filter(|r| DRY && far(&r.1) < 400.).min_by(|a, b| far(&a.1).total_cmp(&far(&b.1)));
-    let here = near.map(|r| r.0);
-    LOW_ROOFS.iter().filter(move |r| Some(r.0) == here).map(|r| &r.1)
+    let row = of_spot(e, spot, 0., 0.);
+    let slot = c.memo.get(LowRoofs::default);
+    let mut all = slot.0.write().unwrap();
+    all.retain(|d| d.row != row);
+    if let Some(roof) = LowRoof::over(e, spot, places) {
+        all.push(Drawn { station: e.station, row, roof });
+        // In whatever order the tiles come.
+        all.sort_by(|a, b| a.row[0].total_cmp(&b.row[0]).then(a.row[1].total_cmp(&b.row[1])));
+    }
+}
+/// Those drawn at the station around a place. The shader has room for two. They
+/// stay the same ones, so that nothing jumps as a train passes.
+pub(crate) fn low_roofs(c: &Course, x: f64, z: f64) -> Vec<LowRoof> {
+    // The city stands on the course of the map.
+    let map = c.track.lane.as_ref().map_or(c, |lane| &lane.course);
+    let slot = map.memo.get(LowRoofs::default);
+    let all = slot.0.read().unwrap();
+    let far = |d: &Drawn| js::hypot(&[d.roof.at[0] - x, d.roof.at[1] - z]);
+    let near = all.iter().filter(|d| DRY && far(d) < 400.).min_by(|a, b| far(a).total_cmp(&far(b)));
+    let Some(here) = near.map(|d| d.station) else { return vec![] };
+    all.iter().filter(|d| d.station == here).take(2).map(|d| d.roof).collect()
 }
 
 static ROOMS: LazyLock<Vec<Room>> = LazyLock::new(|| {
@@ -651,6 +672,9 @@ fn room_for(thing: Thing) -> usize {
 fn stand(b: &Batch, land: &dyn Land, e: &Entry, spots: &[Spot]) {
     let aprons = Aprons::around(b, land, e);
     let rows: Vec<Vec<Seat>> = spots.iter().map(|spot| seats(b, land, &aprons, e, spot)).collect();
+    for (spot, places) in spots.iter().zip(&rows) {
+        note_roof(&b.course, e, spot, places);
+    }
     let door = before(e, 0., 2.);
     let off = |p: &Seat| js::hypot(&[p.at.x - door[0], p.at.z - door[1]]);
     let parts = spots.iter().zip(&rows).flat_map(|(spot, row)| {
@@ -1035,6 +1059,94 @@ mod tests {
         let e = found.next().unwrap_or_else(|| panic!("{} {}", s.station, s.exit));
         assert!(found.next().is_none(), "{} {} twice", s.station, s.exit);
         e
+    }
+
+    /// Level ground with something in the way at single places.
+    struct Holes(Vec<[f64; 2]>);
+    impl Surface for Holes {
+        fn ground(&self, _: f64, _: f64) -> f64 {
+            5.
+        }
+    }
+    impl Land for Holes {
+        fn water(&self, _: f64, _: f64) -> bool {
+            false
+        }
+        fn on_track(&self, _: f64, _: f64, _: f64, _: f64, _: f64) -> bool {
+            false
+        }
+        fn rail_pier_clear(&self, x: f64, z: f64, _: f64, _: bool) -> bool {
+            !self.0.iter().any(|h| js::hypot(&[x - h[0], z - h[1]]) < 0.6)
+        }
+    }
+    /// The ground is dry under the bays that are drawn and under no others.
+    #[test]
+    fn no_dry_ground_without_a_roof() {
+        let roofed = |spot: &&Spot| room_for(spot.0) == cycles::BAY;
+        let mut rows: Vec<(Entry, &Spot)> = vec![];
+        for s in squares() {
+            rows.extend(s.spots.iter().filter(roofed).map(|spot| (Entry { ..*entry(s) }, spot)));
+        }
+        for d in doors() {
+            rows.extend(d.spots.iter().filter(roofed).map(|spot| (at_door(d).unwrap(), spot)));
+        }
+        let (mut whole, mut cut) = (0_usize, 0_usize);
+        for (e, spot) in &rows {
+            let b = batch();
+            let [x, z] = of_spot(e, spot, 0., 0.);
+            let bays: Vec<f64> = parts(spot.0).collect();
+            // Nothing in the way, then the first bay, one in the middle, all of them, and nothing again.
+            let hole = |i: usize| of_spot(e, spot, bays[i], 0.);
+            let all = (0..bays.len()).map(hole).collect();
+            for holes in [vec![], vec![hole(0)], vec![hole(bays.len() / 2)], all, vec![]] {
+                let (land, none) = (Holes(holes), Aprons::around(&b, &Plain(true), e));
+                stand(&b, &land, e, std::slice::from_ref(*spot));
+                let drawn = seats(&b, &land, &none, e, spot);
+                let roofs = low_roofs(&b.course, x, z);
+                assert_eq!(roofs.len(), usize::from(!drawn.is_empty()), "{} {spot:?}", e.station);
+                let mut dry = 0_usize;
+                for r in &roofs {
+                    let n = (2. * r.half[0] / BAY).round() as usize;
+                    for i in 0..n {
+                        let u = (i as f64 + 0.5_f64) * BAY - r.half[0];
+                        let p = [r.at[0] + r.right[0] * u, r.at[1] + r.right[1] * u];
+                        let under = drawn.iter().any(|s| js::hypot(&[s.at.x - p[0], s.at.z - p[1]]) < 0.01);
+                        assert!(under, "{} {spot:?}: dry without a roof at {p:?}", e.station);
+                        dry += 1;
+                    }
+                }
+                if drawn.len() == bays.len() {
+                    assert_eq!(dry, bays.len(), "{} {spot:?}", e.station);
+                    whole += 1;
+                } else {
+                    cut += 1;
+                }
+            }
+        }
+        if WITH_STREETS {
+            assert!(rows.len() > 40_usize && whole > rows.len() && cut > 2 * rows.len(), "{} {whole} {cut}", rows.len());
+        }
+        assert!(low_roofs(&batch().course, 0., 0.).is_empty());
+    }
+    /// A station has more rows than the shader has room for. Tiles come in any order.
+    #[test]
+    fn the_same_two_roofs_in_any_order() {
+        // Away from every exit of the map.
+        let e = &Entry { x: 1e5, z: 1e5, yaw: 0.4, ..*entry(&SQUARES[0]) };
+        let spots = [0., 5., 10., 15.].map(|out| (Shed(1), 8., 20. + out, Look::Out));
+        let place = |order: [usize; 4]| {
+            let b = batch();
+            for i in order {
+                stand(&b, &Plain(true), e, &spots[i..=i]);
+            }
+            let [x, z] = of_spot(e, &spots[3], 0., 0.);
+            let found: Vec<[f64; 2]> = low_roofs(&b.course, x, z).iter().map(|r| r.at).collect();
+            assert!(low_roofs(&b.course, x + 1000., z).is_empty());
+            found
+        };
+        let two = place([0, 1, 2, 3]);
+        assert_eq!(two.len(), 2);
+        assert_eq!(two, place([3, 1, 0, 2]));
     }
 
     #[test]
@@ -1603,6 +1715,30 @@ mod tests {
                 assert!(b.finish().draws.is_empty(), "{} {}", e.station, e.exit);
             }
         }
+    }
+
+    /// Nothing stands in a fence of `town`, in a tree or a post of its squares.
+    #[test]
+    fn things_keep_off_the_fences_and_squares_of_the_town() {
+        const SIDE: f64 = 176_f64;
+        let town = crate::scene::town::Town::open();
+        let mut wrong = std::collections::BTreeSet::new();
+        for (station, ground) in grounds() {
+            let [i, j] = ground[0].map(|v| (v / SIDE).floor() as i32);
+            for plot in (-1..=1_i32).flat_map(|a| (-1..=1_i32).map(move |b| (i + a, j + b))).filter_map(|k| town.plot(k)) {
+                for [x, z] in &ground {
+                    let fence = plot.fences.iter().any(|([a, b, u, v], _)| {
+                        let (dx, dz) = (u - a, v - b);
+                        let t = (((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)).clamp(0_f64, 1_f64);
+                        js::hypot(&[x - a - dx * t, z - b - dz * t]) < 0.15_f64
+                    });
+                    if fence || plot.things.iter().any(|([a, b, _], _)| js::hypot(&[x - a, z - b]) < 0.5_f64) {
+                        wrong.insert(format!("{station} at {x:.1} {z:.1}"));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     /// What has a foot stands at the high side of a slope, and the foot that is drawn

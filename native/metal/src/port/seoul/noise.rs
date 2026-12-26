@@ -372,6 +372,9 @@ fn build() -> Vec<(&'static str, Section)> {
         ("curb", section(&[(0.05, 0x8f897d, Slab)], 0x8f897d, 5., 0., -0.45)),
         ("greyTall", section(&[(0.72, 0x8d877c, Slab), (3.75, 0x8f8c8f, Flat)], 0x77757a, 2.5, 0., -0.45)),
         ("masonry", section(&[(1.95, 0x7d6f64, Flat), (3.45, 0xdce1de, Pane)], 0xa9aca6, 2.5, 0., -0.45)),
+        // The stained retaining wall under the depot, 117-123 s: some 0.35 m above the eye of
+        // someone who stands in the train. Behind the trough on the shoulder.
+        ("yardWall", Section { setback: 3.46, ..section(&[(2.75, 0x857b70, Slab)], 0x6a6259, 12., 0., -0.45) }),
         ("low", section(&[(1.75, 0xc8cac4, Flat)], 0x949894, 2., 0., 0.28)),
         ("lowSand", section(&[(1.76, 0x9e9489, Vertical)], 0x766d64, 2., 0., 0.28)),
         ("upright", section(&[(1.68, 0x9eb9bf, Glass), (2.86, 0x9eb9bf, Glass), (4., 0x9eb9bf, Glass)], 0x838c8e, 2., 0., 0.61)),
@@ -475,6 +478,9 @@ fn build() -> Vec<(&'static str, Section)> {
         ("louvreCap", section(&[(1.35, 0xb9b8bd, Slab), (4.55, 0xb4c4d2, Flat), (4.9, 0x77757d, Flat)], 0x8794a0, 2.5, 0., -0.2)),
         ("twoTier", section(&[(2.2, 0x4d4a48, Vertical), (4.35, 0xa4a8ab, Vertical)], 0x5f666c, 2., 0., -0.4)),
         ("darkRib", section(&[(2.2, 0x4d4a48, Vertical)], 0x4a4a4b, 2., 0., -0.4)),
+        // Dark ribbed boards between pale posts on a concrete foot, before the bore to Jamsil
+        // (8NF0WlOcXkQ 2430-2439 s, gPu-4oOsXZc 3522-3525 s). Heights are estimates.
+        ("darkPanel", section(&[(0.9, 0x9d978b, Slab), (4.2, 0x5a5754, Vertical)], 0xc4c1ba, 2., 0., -0.4)),
         // Grey sheets on pale concrete at the edge of the yard west of Mangu (xd6NO3G6Lh8
         // 2862-2871 s). The height follows from its distance on the map.
         ("yardFence", section(&[(1.2, 0xcbbfa8, Slab), (2.6, 0x969c9b, Vertical)], 0x7f8583, 2., 0., 0.)),
@@ -513,6 +519,10 @@ fn build() -> Vec<(&'static str, Section)> {
         ("tierPanel", section(&[(0.6, 0xaca79c, Vertical), (1.1, 0xaca79c, Vertical), (1.6, 0xaca79c, Vertical), (2.1, 0xaca79c, Vertical)], 0x979b96, 2., 0., 0.1)),
         // The blue walls at both ends of Onyangoncheon (`acoustic_wall.rs`).
         ("blueFold", Section { setback: 3.5, ..section(&[(0.28, 0xb5b1a6, Slab), (1.44, 0x7f9fc0, Flat), (2.49, 0xbec4c4, Glass), (3.19, 0x5f86b0, Flat)], 0x5c636b, 3., 0., -1.2) }),
+        // Both sides of the line west of Bugae (45580, 45581). Heights by the eye of the
+        // photographer, some 0.5 m, est.
+        ("brownHead", section(&[(2.4, 0x857b6f, Vertical), (4.5, 0x857b6f, Vertical), (4.75, 0x4b6a5c, Flat)], 0x6f6a62, 2., 0., 0.28)),
+        ("paleHead", section(&[(1.7, 0xb3b4ae, Vertical), (2.7, 0xc6c3ae, Pane), (4.5, 0xc8cbc8, Pane), (4.75, 0x4f9a7c, Flat)], 0x87918f, 2., 0., 0.28)),
         ("mintPanes", section(&[(0.95, 0x9cc7b4, Flat), (2.05, 0x8fcdb8, Glass), (3.1, 0x8fcdb8, Glass)], 0x9fb9ae, 2., 0., 0.28)),
         ("greenHead", section(&[(1.3, 0x46ad58, Flat), (2.15, 0xc5cdd0, Glass), (2.85, 0xc5cdd0, Glass), (3.07, 0x5bbd5a, Flat)], 0x9aa3a5, 2.5, 0., 0.15)),
         ("copedWall", section(&[(2.5, 0xdcdad2, Slab)], 0xb9b6ac, 8., 0., 0.28)),

@@ -6,6 +6,7 @@
 //!   (28714, 28756), 6 to 8 m from the outer one.
 //!   The pale sheets before Sungkyunkwan University (2535) stand outside the road to Seoul, 5.2 m
 //!   from it. A course down the line off the shared map draws that road up to 15 m nearer.
+//!   The grey sheets beside the depot of Yongdap draw back behind its leads (0bzcHL8UghU 117 s).
 //!   No photograph shows the wall between Daegok and Neunggok. It is placed by the map only.
 use super::oido_walls::between;
 use super::wayside::{cross_section, road_axes};
@@ -24,7 +25,7 @@ struct Row {
     points: &'static [[f64; 2]],
 }
 #[rustfmt::skip]
-const ROWS: [Row; 4] = [
+const ROWS: [Row; 5] = [
     Row {
         leg: ["청량리", "회기"],
         style: "cutRib",
@@ -68,6 +69,19 @@ const ROWS: [Row; 4] = [
         ],
     },
     Row {
+        leg: ["용답", "신답"],
+        style: "greyTall",
+        from: 620.,
+        plan: false,
+        points: &[
+            [6226.3, -194.0], [6222.6, -202.3], [6219.2, -210.1], [6215.9, -217.5], [6212.5, -224.9],
+            [6208.9, -232.9], [6205.6, -240.3], [6202.4, -247.6], [6199.0, -255.0], [6195.8, -262.3],
+            [6192.5, -269.7], [6189.2, -277.1], [6185.9, -284.4], [6182.6, -291.7], [6179.4, -299.0],
+            [6176.0, -306.4], [6172.6, -313.9], [6169.3, -321.2], [6165.9, -328.5], [6162.6, -335.7],
+            [6158.6, -343.1], [6154.4, -349.9], [6150.1, -356.7], [6146.0, -363.4], [6142.3, -370.5],
+        ],
+    },
+    Row {
         leg: ["의왕", "성균관대"],
         style: "patchTall",
         from: 2956.,
@@ -84,7 +98,7 @@ const ROWS: [Row; 4] = [
 ];
 
 /// Distance along the course and offset, in the order of the course.
-struct Pins([Vec<[f64; 2]>; 4]);
+struct Pins([Vec<[f64; 2]>; 5]);
 fn pins(c: &Course) -> Pins {
     Pins(ROWS.map(|row| {
         let [Some(st), Some(_)] = row.leg.map(|name| c.stations.iter().find(|s| !WEB_LOOK && s.stop.name == name)) else { return vec![] };

@@ -40,6 +40,8 @@ pub(crate) struct Drawn {
     pub(super) floors: Vec<Span>,
     /// Machines side by side across an island, which are not in the list of boxes.
     pub(super) across: Vec<[f64; 2]>,
+    /// Flights up to a hall over the tracks: foot, head and the middle across the line.
+    pub(super) flights: Vec<[f64; 3]>,
 }
 type Look = (f64, f64, [f64; 2]);
 impl Drawn {
@@ -61,6 +63,11 @@ thread_local! {
     static STRIPS: RefCell<Vec<f64>> = const { RefCell::new(vec![]) };
     static LOOKS: RefCell<Vec<Look>> = const { RefCell::new(vec![]) };
     static ACROSS: RefCell<Vec<[f64; 2]>> = const { RefCell::new(vec![]) };
+    static FLIGHTS: RefCell<Vec<[f64; 3]>> = const { RefCell::new(vec![]) };
+}
+/// Called for each flight up to a hall, with its foot and its head.
+pub(crate) fn flight([foot, head]: [f64; 2], x: f64) {
+    FLIGHTS.with_borrow_mut(|list| list.push([foot, head, x]));
 }
 /// Called for each machine of a row across an island.
 pub(super) fn across(at: [f64; 2]) {
@@ -97,12 +104,14 @@ pub(crate) fn island(span: Span) {
 pub(crate) fn note(c: &Arc<Course>, st: &Platform, boxes: &[BoxCall], floors: &[Span]) {
     let (things, spans, ends) = (PLACED.with_borrow(Vec::clone), ISLANDS.take(), ENDS.take());
     let (posts, strips, looks) = (POSTS.take(), STRIPS.take(), LOOKS.take());
-    DRAWN.set(Some(Drawn { c: c.clone(), st: st.clone(), boxes: boxes.to_vec(), things, spans, ends, posts, strips, looks, floors: floors.to_vec(), across: ACROSS.take() }));
+    let (across, flights) = (ACROSS.take(), FLIGHTS.take());
+    DRAWN.set(Some(Drawn { c: c.clone(), st: st.clone(), boxes: boxes.to_vec(), things, spans, ends, posts, strips, looks, floors: floors.to_vec(), across, flights }));
 }
 /// The model drawn last, once.
 pub(crate) fn drawn() -> Option<Drawn> {
     // Those of the platforms beside it came after its own.
     ACROSS.take();
+    FLIGHTS.take();
     DRAWN.take()
 }
 
@@ -115,7 +124,7 @@ fn near(a: f64, b: f64) -> bool {
     js::abs(a - b) < 0.001
 }
 /// Whether a box stands in the way of a person between two distances.
-fn bars(b: &BoxCall, [d0, d1]: [f64; 2], [x0, x1]: [f64; 2], floor: f64) -> bool {
+pub(super) fn bars(b: &BoxCall, [d0, d1]: [f64; 2], [x0, x1]: [f64; 2], floor: f64) -> bool {
     let over = |at: f64, size: f64, low: f64, high: f64| at + js::abs(size) / 2. > low && at - js::abs(size) / 2. < high;
     let upright = b.ry == 0. && b.rx == 0. && b.rz == 0.;
     upright && over(b.y, b.h, floor + 0.15, floor + 1.9) && over(b.d, b.l, d0, d1) && over(b.x, b.w, x0, x1)

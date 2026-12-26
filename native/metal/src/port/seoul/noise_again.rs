@@ -140,7 +140,7 @@ const YONGDAP: [[f64; 2]; 2] = [[6645.0, 1396.0], [6657.7, 1332.4]];
 /// places where the two roads are not equally long: line, first station, style, start, and both
 /// ends on the map, beside the road down the line.
 type Placed = (&'static str, &'static str, &'static str, f64, [[f64; 2]; 2]);
-const PLACED: [Placed; 9] = [
+const PLACED: [Placed; 12] = [
     // From the seconds of anhTnCuVjEA (photos 10628 to 10660) and of 0bzcHL8UghU, set by
     // Gwangnaru-ro, the expressway and the houses beside the line on the map. The tables have
     // these four some 200 m nearer to Yongdap, over that road and the river. 8 to 25 m off.
@@ -151,6 +151,13 @@ const PLACED: [Placed; 9] = [
     // The rest stay where the trains down the line have them. No photograph at hand sets them.
     ("K2S", "성수", "glass", 0.06, [[6691.1, 2288.5], [6608.4, 2258.2]]),
     ("K2S", "성수", "charcoal", 0.79, [[6609.7, 860.5], [6484.2, 536.1]]),
+    // Beside the depot, after 0bzcHL8UghU 111-126 s. The sheets end where the leads of the depot
+    // are 5 to 8 m from the line on the map, some 300 m from Sindap (within 25 m), and the
+    // stained wall of `PINNED` begins. The kerb would lie across a side track nearer to Sindap, so
+    // it ends before that track, est. The masonry and the start of the sheets stay as they were.
+    ("K2S", "용답", "curb", 0.07, [[6402.6, 326.2], [6306.2, 103.2]]),
+    ("K2S", "용답", "greyTall", 0.72, [[6206.7, -198.5], [6146.4, -356.7]]),
+    ("K2S", "용답", "masonry", 0.86, [[6146.4, -356.7], [6113.8, -413.0]]),
     ("K1S", "서정리", "grey", 0.28, [[6889.5, 57778.5], [7747.8, 58461.8]]),
     ("K1S", "서정리", "glass", 0.19, [[6623.5, 57449.3], [7410.9, 58195.8]]),
     ("K1S", "두정", "grey", 0.12, [[15149.9, 81544.7], [15113.6, 82405.0]]),
@@ -172,6 +179,10 @@ pub(super) fn placed(c: &Course, from: &str, style: &str, row: [f64; 2], at: &dy
 /// The lengths are estimates.
 const HILL: [[f64; 2]; 2] = [[-21266.9, 22948.0], [-21196.6, 22775.0]];
 const CREEPER: [[f64; 2]; 2] = [[-21281.4, 22948.0], [-21231.9, 22775.0]];
+/// The stained retaining wall under the depot, from its end towards Yongdap to the sheets. In
+/// the film it goes on to some 480 m from Sindap (460 to 499 m). It stops at 418 m here, before a
+/// side track 3.6 m from the line, so that end is an estimate. See `yongdap_bank.rs`.
+const YARD_WALL: [[f64; 2]; 2] = [[6227.1, -82.7], [6206.7, -198.5]];
 struct Pinned {
     lines: &'static [&'static str],
     /// The search begins halfway between them.
@@ -181,8 +192,9 @@ struct Pinned {
     side: f64,
     style: &'static str,
 }
-const PINNED: [Pinned; 3] = [
+const PINNED: [Pinned; 4] = [
     Pinned { lines: &["K2S"], near: ["성수", "용답"], ends: YONGDAP, side: 1., style: "greyFold" },
+    Pinned { lines: &["K2S"], near: ["용답", "신답"], ends: YARD_WALL, side: 1., style: "yardWall" },
     Pinned { lines: &["K4", "Kd"], near: ["오이도", "오이도"], ends: HILL, side: 1., style: "hillWall" },
     Pinned { lines: &["K4", "Kd"], near: ["오이도", "오이도"], ends: CREEPER, side: -1., style: "ivyBank" },
 ];
@@ -340,7 +352,7 @@ mod tests {
             ("K1", 2_usize),
             ("K1S", 4_usize),
             ("K1D", 2_usize),
-            ("K2S", 1_usize),
+            ("K2S", 2_usize),
             ("Ke", 3_usize),
             ("K4", 5_usize),
             ("Kd", 5_usize),

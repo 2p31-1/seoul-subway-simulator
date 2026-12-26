@@ -10,6 +10,8 @@ use super::super::fittings_kr::Fitting::{Bench, Case, Hydrant, Papers};
 use super::forecourt::{Look, Square, Thing::Fitted};
 use super::sites_l1::Door;
 
+/// `false` takes the fittings of both tables away.
+pub(super) const ON: bool = true;
 pub(super) static SQUARES: &[Square] = &[
     // A hydrant behind the rail at the right post and a bin at the pillar, with its
     // slot to the walk (#28349).

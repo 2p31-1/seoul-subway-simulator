@@ -16,7 +16,7 @@ use crate::scene::props::{forecourt_cycles::kickboard, forecourt_transit::{TaxiR
 use crate::scene::road_traffic::park_on;
 use crate::scene::season::turf;
 use crate::scene::seoul_facades::tree;
-use crate::scene::street_finish::{LED, lamp_pool};
+use crate::scene::street_finish::{LED, after_dark, lamp_pool};
 use std::sync::{Arc, LazyLock};
 
 static ROUND: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(CylinderGeometry(&[0.5, 0.5, 1., 14.]).bound()));
@@ -135,7 +135,9 @@ pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
                 let tone = if seoul && rng.next() < 0.55 { 0xd46a22 } else { [0xc4c8ca, 0xe6e7e5][(rng.next() * 2.) as usize] };
                 let yaw = js::atan2(c, s);
                 park_on(b, v3(x, y - 0.02, z), yaw, slope(land, x, z), tone, false);
-                part(Mat::BASE, 0., 0., 1.56, [0.2, 0.13, 0.42], 0xe9d47a);
+                // The lamp on the roof burns while the cab waits (#25086, #32914).
+                let lamp = after_dark(&b.kit, Mat::BASE);
+                part(lamp, 0., 0., 1.56, [0.2, 0.13, 0.42], 0xe9d47a);
                 // One shelter to a rank, on the square behind the first cab.
                 // The street lies to the right of the direction or to its left.
                 if ranks.iter().all(|r| js::hypot(&[r[0] - x, r[1] - z]) > 60.) {
@@ -202,8 +204,11 @@ fn ranged(b: &Batch, center: Vector3, [near, far]: [f64; 2], build: impl FnOnce(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::material::Surfaces;
     use crate::model::Shape;
-    use crate::scene::storefronts::testing::batch;
+    use crate::scene::materials::LightMode;
+    use crate::scene::storefronts::testing::{Ground, batch};
+    use crate::scene::street_finish::{street_lighting, street_materials};
 
     /// All blossoms are in both bands, which meet, and nobody is closer than
     /// `CLOSE` to one that is drawn as a dot.
@@ -227,5 +232,26 @@ mod tests {
         let b = batch();
         flowers(&b, &[]);
         assert!(b.finish().draws.is_empty());
+    }
+
+    /// The lamp of a waiting cab burns with the street lamps and goes out with them.
+    #[test]
+    fn the_lamp_of_a_cab_follows_the_street_lamps() {
+        let plot = Plot { things: vec![([5_f64, 5_f64, 0.3_f64], Thing::Taxi)], ..Plot::default() };
+        for streets in [true, false] {
+            let b = batch();
+            if streets {
+                street_materials(&b.kit);
+            }
+            draw(&b, &plot, &Ground::new(true), &|_, _, _| true);
+            let lamps: usize = b.finish().draws.iter().filter(|d| d.material == LED).map(|d| d.instances.len()).sum();
+            assert_eq!(lamps, usize::from(streets && !WEB_LOOK));
+        }
+        let kit = Surfaces::open();
+        street_materials(&kit);
+        for (mode, burns) in [(LightMode::Day, false), (LightMode::Dusk, true), (LightMode::Night, true)] {
+            street_lighting(&kit, mode, 0_f64);
+            assert_eq!(kit.material(LED).color.r > 1., burns);
+        }
     }
 }

@@ -6,6 +6,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::Network;
 use crate::material::Surfaces;
+use crate::scene::geometry::BoxCall;
 use crate::scene::lane_station::on_map;
 use crate::scene::other_lines::partners;
 use crate::scene::platform_access::below_concourse;
@@ -121,6 +122,20 @@ fn the_things_by_the_walls_stand_still() {
     assert!(moved.is_empty(), "{} moved: {moved:#?}", moved.len());
 }
 
+/// What is sold or stored, by the size of its box.
+fn stored(b: &BoxCall) -> Option<&'static str> {
+    let near = |a: f64, b: f64| js::abs(a - b) < 0.001;
+    let sized = |w: f64, h: f64, l: f64| near(b.w, w) && near(b.h, h) && (l == 0. || near(b.l, l));
+    if sized(0.78, 1.84, 1.14) || sized(0.8, 1.84, 1.12) {
+        Some("machine")
+    } else if sized(0.04, 2.14, 0.) {
+        Some("booth")
+    } else if sized(2., 0.14, 3.4) {
+        Some("shop")
+    } else {
+        sized(0.56, 1.95, 0.92).then_some("locker")
+    }
+}
 /// The stairs of `open_station::stairs` take 7.8 m on either side of the middle
 /// of the platform, and the strip before their foot ends at 9.07 m. They rise or
 /// fall the way the train goes, so their foot may be at either end. Nothing
@@ -140,7 +155,8 @@ fn nothing_is_sold_before_the_stairs() {
         for c in courses(&db, line) {
             for st in &c.stations {
                 let code = &*st.stop.code;
-                // The flights of a hall over the tracks stand still already.
+                // The flights of a hall over the tracks stand still already. They are asked in
+                // `nothing_is_sold_before_the_stairs_of_a_hall`.
                 let hall = line.starts_with("K1") && !below_concourse(st) && form_of(code).is_some_and(|form| form.hall.is_some());
                 if st.absent || hall || OWN.contains(&code) || &*st.stop.name == "금정" || !st.outside && code != "430" {
                     continue;
@@ -153,19 +169,7 @@ fn nothing_is_sold_before_the_stairs() {
                 // are no part of a platform.
                 let on = |x: f64| floors.is_empty() || floors.iter().any(|p| x > p[0] - 0.01 && x < p[1] + 0.01);
                 for b in boxes.iter().filter(|b| on(b.x)) {
-                    let near = |a: f64, b: f64| js::abs(a - b) < 0.001;
-                    let sized = |w: f64, h: f64, l: f64| near(b.w, w) && near(b.h, h) && (l == 0. || near(b.l, l));
-                    let what = if sized(0.78, 1.84, 1.14) || sized(0.8, 1.84, 1.12) {
-                        "machine"
-                    } else if sized(0.04, 2.14, 0.) {
-                        "booth"
-                    } else if sized(2., 0.14, 3.4) {
-                        "shop"
-                    } else if sized(0.56, 1.95, 0.92) {
-                        "locker"
-                    } else {
-                        continue;
-                    };
+                    let Some(what) = stored(b) else { continue };
                     let free = js::abs(b.d - st.d) - b.l / 2.;
                     let least = nearest.entry(format!("{line} {} {} {what}", st.stop.code, st.stop.name)).or_insert(f64::INFINITY);
                     *least = js::min(*least, free);
@@ -180,6 +184,75 @@ fn nothing_is_sold_before_the_stairs() {
         println!("{thing}: {free:.1} m from the middle of the stairs");
     }
     for code in ["100", "412", "430", "450", "455"] {
+        assert!(nearest.keys().any(|k| k.split(' ').nth(1) == Some(code)), "nothing seen at {code}");
+    }
+    assert!(close.is_empty(), "{} too close: {close:#?}", close.len());
+}
+
+/// The stairs to a hall over the tracks of Line 1 are asked where they are drawn. The strip
+/// before their foot ends 0.72 m from it. Nothing that is sold or stored, and none of the
+/// things at the end of a platform, stands within two metres of that strip or in the flight.
+#[test]
+fn nothing_is_sold_before_the_stairs_of_a_hall() {
+    const STRIP: f64 = 0.55 + 0.33 / 2.;
+    const FREE: f64 = 2.;
+    const ENDS: [&str; 7] = ["gate", "steps", "stripes", "hut", "danger", "warning", "closing"];
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let net = seoul_network(&db);
+    let kit = Surfaces::open();
+    let mut nearest: BTreeMap<String, f64> = BTreeMap::new();
+    let mut asked = BTreeSet::new();
+    let mut unasked = BTreeSet::new();
+    let mut close = vec![];
+    for line in ["K1", "K1S", "K1D"] {
+        for c in courses(&db, line) {
+            for st in &c.stations {
+                let code = &*st.stop.code;
+                if st.absent || below_concourse(st) || form_of(code).is_none_or(|form| form.hall.is_none()) {
+                    continue;
+                }
+                PLACED.with_borrow_mut(Vec::clear);
+                drop(drawn());
+                drop(Station::new(&c, &kit, st, &net));
+                let Some(Drawn { st, boxes, floors, flights, things, .. }) = drawn() else { continue };
+                if flights.is_empty() {
+                    unasked.insert(format!("{line} {} {}", st.stop.code, st.stop.name));
+                    continue;
+                }
+                asked.insert(st.stop.code.to_string());
+                let floor = |x: f64| floors.iter().position(|p| x > p[0] - 0.01 && x < p[1] + 0.01);
+                let sold = boxes.iter().filter_map(|b| Some((stored(b)?, b.d, b.x, b.l / 2.)));
+                let ends = things.iter().filter(|p| ENDS.contains(&p.0)).map(|p| (p.0, p.1, p.2, 0.));
+                for (what, d, x, half) in sold.chain(ends) {
+                    // The machines on the square before the station are on no platform.
+                    if !floors.is_empty() && floor(x).is_none() {
+                        continue;
+                    }
+                    for &[foot, head, _] in flights.iter().filter(|p| floor(p[2]) == floor(x)) {
+                        let before = foot + js::sign(foot - head) * STRIP;
+                        // Beyond the head there is the wall of the hall.
+                        let past = js::sign(foot - head) * (d - before) - half;
+                        let behind = js::sign(head - foot) * (d - head) - half;
+                        if behind > -0.01 {
+                            continue;
+                        }
+                        let least = nearest.entry(format!("{line} {} {} {what}", st.stop.code, st.stop.name)).or_insert(f64::INFINITY);
+                        *least = js::min(*least, past);
+                        if past < FREE {
+                            let (at, foot) = (d - st.d, foot - st.d);
+                            close.push(format!("{line} {:+} {} {}: {what} at {at:.1}, foot at {foot:.1}", c.dir, st.stop.code, st.stop.name));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for (thing, free) in &nearest {
+        println!("{thing}: {free:.1} m from the strip");
+    }
+    println!("{} asked, without flights of their own: {unasked:?}", asked.len());
+    for code in ["143", "144", "150", "158", "P142", "P151", "P159", "P164"] {
+        assert!(asked.contains(code), "no flight seen at {code}: {asked:?}");
         assert!(nearest.keys().any(|k| k.split(' ').nth(1) == Some(code)), "nothing seen at {code}");
     }
     assert!(close.is_empty(), "{} too close: {close:#?}", close.len());

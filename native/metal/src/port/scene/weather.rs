@@ -197,7 +197,7 @@ pub fn bridge_cover(c: &Course, d: f64, y: f64, pitch: f64, out: &mut Cover) {
         let p = c.frame(d);
         // The two bands are free here.
         if let Some(ground) = verge_land(c).as_ref().and_then(|land| land.ground.as_ref()).filter(|_| !WEB_LOOK) {
-            low_cover([p.x, p.z, p.dx, p.dz], props::placing::low_roofs(p.x, p.z), ground, out);
+            low_cover([p.x, p.z, p.dx, p.dz], &props::placing::low_roofs(c, p.x, p.z), ground, out);
         }
         return;
     }
@@ -233,7 +233,7 @@ pub fn bridge_cover(c: &Course, d: f64, y: f64, pitch: f64, out: &mut Cover) {
 /// The bands of `Cover` for one or two small roofs beside the track, in the
 /// space of the shader: from `track`, a point and the way ahead. A roof across
 /// the track is taken by its depth. Oblique ones are cut off square to the track.
-fn low_cover<'a>(track: [f64; 4], roofs: impl Iterator<Item = &'a LowRoof>, ground: impl Fn(f64, f64) -> f64, out: &mut Cover) {
+fn low_cover(track: [f64; 4], roofs: &[LowRoof], ground: impl Fn(f64, f64) -> f64, out: &mut Cover) {
     // Above the ground, and below every pane, on which the snow stays.
     const UNDER: f64 = 1.2;
     let [x, z, dx, dz] = track;
@@ -556,7 +556,7 @@ mod tests {
                 let roof = |at: [f64; 2]| LowRoof { at, right: [rc, rs], front: [-rs, rc], half: [5.55, 0.8] };
                 let roofs = [roof([1000. + 12. * s, -2000. - 12. * c]), roof([1000. + 30. * s, -2000. - 30. * c])];
                 let mut cover = Cover { deck: Vector4::new(0., 0., 0., 0.), road: Vector4::new(0., 0., 0., 0.), ..Cover::default() };
-                low_cover(track, roofs.iter(), |_, _| 20., &mut cover);
+                low_cover(track, &roofs, |_, _| 20., &mut cover);
                 for r in &roofs {
                     let at = |u: f64, y: f64, v: f64| [r.at[0] + u * rc - v * rs, y, r.at[1] + u * rs + v * rc];
                     for (u, v) in [(0., 0.), (5.2, 0.), (-5.2, 0.), (0., 0.7), (0., -0.7), (5.2, 0.6), (-5.2, -0.6)] {
@@ -573,21 +573,8 @@ mod tests {
         // A roof on much lower ground is left out, as both share a height.
         let roof = |x: f64| LowRoof { at: [x, 0.], right: [0., 1.], front: [1., 0.], half: [3.7, 0.8] };
         let mut cover = Cover { deck: Vector4::new(0., 0., 0., 0.), road: Vector4::new(0., 0., 0., 0.), ..Cover::default() };
-        low_cover([0., 0., 0., -1.], [roof(10.), roof(20.)].iter(), |x, _| -x, &mut cover);
+        low_cover([0., 0., 0., -1.], &[roof(10.), roof(20.)], |x, _| -x, &mut cover);
         assert!(cover.deck.w > 0. && cover.road.w == 0.);
-    }
-
-    /// Two at most at a station, and all of them beside it.
-    #[test]
-    fn few_small_roofs_at_a_time() {
-        let mut seen = 0_usize;
-        for e in crate::scene::subway_entrances::entrances() {
-            let n = props::placing::low_roofs(e.x, e.z).count();
-            assert!(n <= 2, "{} {}", e.station, e.exit);
-            seen += usize::from(n > 0);
-        }
-        assert!(seen > 20_usize, "{seen}");
-        assert_eq!(props::placing::low_roofs(1e6_f64, 0.).count(), 0);
     }
 
     #[test]

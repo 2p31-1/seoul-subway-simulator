@@ -10,17 +10,25 @@
 //! and all sizes are estimates. The boards of the café are left out, and the
 //! name board is blank.
 use super::super::form::{Form, GLOSSY, MATTE, METAL, Made, P};
+use super::super::street_kr::mesh_of;
 use super::sites::WITH_STREETS;
+use super::verge::ranged;
 use super::yanghwa::limited;
 use super::*;
 use crate::geom::{Euler, Matrix4, Order, Quaternion};
 use crate::material::WEB_LOOK;
 use crate::scene::stations::lot::{GREY_BLOCK, Lot, Point};
 use crate::scene::verge::verge_land;
+use std::sync::Arc;
 
+/// `false` takes both places away.
+const ON: bool = true;
 /// How far off the large and the small things are drawn.
 const FAR: f64 = 420.;
 const SMALL: f64 = 170.;
+/// Metres to the nearest thing from where on all of them are plain. A wheel, a step or a
+/// handrail is a pixel or two wide there. Added to half the length of the place.
+const CLOSE: f64 = 90.;
 
 /// A point of the line of the map and the way of its trains towards Oido.
 struct Site4 {
@@ -78,7 +86,7 @@ const STONES: [Point; 4] = [[141., 2.1], [137., -4.5], [130.6, 2.1], [125.8, -4.
 
 /// Ground of both, where nothing else may grow.
 pub(crate) fn under_viaduct_ground(x: f64, z: f64) -> bool {
-    !WEB_LOOK && WITH_STREETS && covered(x, z)
+    !WEB_LOOK && WITH_STREETS && ON && covered(x, z)
 }
 fn covered(x: f64, z: f64) -> bool {
     let inside = |[u, v]: Point, [a, z]: [f64; 2], [p, q]: [f64; 2]| u > a && u < z && v > p && v < q;
@@ -86,12 +94,12 @@ fn covered(x: f64, z: f64) -> bool {
 }
 
 pub(crate) fn gojan_railway_park(b: &Batch) {
-    if !WEB_LOOK && WITH_STREETS {
+    if !WEB_LOOK && WITH_STREETS && ON {
         gojan(b);
     }
 }
 pub(crate) fn changdong_island(b: &Batch) {
-    if !WEB_LOOK && WITH_STREETS {
+    if !WEB_LOOK && WITH_STREETS && ON {
         changdong(b);
     }
 }
@@ -99,6 +107,14 @@ pub(crate) fn changdong_island(b: &Batch) {
 fn room(b: &Batch) -> impl Fn(Point, f64) -> bool + '_ {
     let land = verge_land(&b.course);
     move |[x, z], r| land.as_ref().and_then(|l| l.rail_pier_clear.as_ref()).is_some_and(|clear| clear(x, z, r))
+}
+/// Builds things in full up to `turn` metres from `center` and plain from there to `far`.
+fn stepped(b: &Batch, center: Vector3, turn: f64, far: f64, build: impl Fn(&Batch, Lod)) {
+    for (lod, near, far) in [(Lod::Near, 0., js::min(turn, far)), (Lod::Mid, turn, far)] {
+        if near < far {
+            ranged(b, center, "Under a viaduct", [near, far], |b| build(b, lod));
+        }
+    }
 }
 /// Laid on the slope of the ground between its two ends, `long` apart.
 fn laid(lot: &Lot, made: &Made, p: Point, yaw: f64, long: f64) {
@@ -115,12 +131,13 @@ fn gojan(b: &Batch) {
     let Some(lot) = Lot::new(b) else { return };
     let center = lot.on(on([-150., -12.]), 0.);
     let yaw = GOJAN.yaw();
-    limited(b, center, FAR, |b| {
+    let turn = CLOSE + (TRACK[1] - TRACK[0]) / 2.;
+    stepped(b, center, turn, FAR, |b, lod| {
         let Some(lot) = Lot::new(b) else { return };
         let run = |gauge: f64, [a, z]: [f64; 2], v: f64| {
             let n = js::round((z - a) / PIECE);
             let long = (z - a) / n;
-            let made = track(gauge, long);
+            let made = track(gauge, long, lod);
             for i in js::range(0., n) {
                 let p = on([a + (i + 0.5) * long, v]);
                 if free(p, 1.5) {
@@ -133,17 +150,17 @@ fn gojan(b: &Batch) {
         for (i, u) in CARS.into_iter().enumerate() {
             let p = on([u, TRAIN]);
             if free(p, 3.) {
-                laid(&lot, &car(i == 0), p, yaw, 14.);
+                laid(&lot, &car(i == 0, lod), p, yaw, 14.);
             }
         }
         for (u, long, color) in CABINS {
             let p = on([u, BELOW]);
             if free(p, 2.) {
-                laid(&lot, &cabin(long, color), p, yaw, long);
+                laid(&lot, &cabin(long, color, lod), p, yaw, long);
             }
         }
     });
-    limited(b, center, SMALL, |b| {
+    stepped(b, center, turn, SMALL, |b, _| {
         let Some(lot) = Lot::new(b) else { return };
         let low = lamp();
         for i in js::range(0., 17.) {
@@ -155,36 +172,46 @@ fn gojan(b: &Batch) {
         name_board().put(b, lot.on(on(BOARD), 0.), GOJAN.left());
     });
 }
-/// Sleepers and two rails on a low bed. The bed goes on below the ground.
-fn track(gauge: f64, long: f64) -> Made {
-    let mut f = Form::default();
+/// Sleepers and two rails on a low bed. The bed goes on below the ground. Of a plain one
+/// the sleepers show their tops alone.
+fn track(gauge: f64, long: f64, lod: Lod) -> Arc<Made> {
+    mesh_of(&format!("park track {gauge} {long}"), lod, |f, near| track_form(f, near, gauge, long))
+}
+fn track_form(f: &mut Form, near: bool, gauge: f64, long: f64) {
     f.block(MATTE, 0x9b978d, [0., -0.06, 0.], [gauge + 1.1, 0.2, long + 0.02], 0.);
     let n = (long / 0.7).round() as usize;
     for i in 0..n {
         let z = ((i as f64 + 0.5) / n as f64 - 0.5) * long;
-        f.block(MATTE, 0x5d5146, [0., 0.06, z], [gauge + 0.75, 0.08, 0.2], 0.);
+        if near {
+            f.block(MATTE, 0x5d5146, [0., 0.06, z], [gauge + 0.75, 0.08, 0.2], 0.);
+        } else {
+            let (x, y) = ((gauge + 0.75) / 2., 0.1);
+            f.quad(MATTE, 0x5d5146, [[-x, y, z + 0.1], [x, y, z + 0.1], [x, y, z - 0.1], [-x, y, z - 0.1]]);
+        }
     }
     for s in [-0.5, 0.5] {
         f.block(MATTE, 0x6b4a38, [s * (gauge + 0.05), 0.15, 0.], [0.055, 0.1, long + 0.02], 0.);
     }
-    f.done()
 }
-/// White below, red around the windows and blue under the roof. +Z is its cab.
-fn car(cab: bool) -> Made {
+/// White below, red around the windows and blue under the roof. +Z is its cab. A plain one
+/// has no wheels, steps or handrails.
+fn car(cab: bool, lod: Lod) -> Arc<Made> {
+    mesh_of(if cab { "park car with a cab" } else { "park car" }, lod, |f, near| car_form(f, near, cab))
+}
+fn car_form(f: &mut Form, near: bool, cab: bool) {
     const WHITE: u32 = 0xe4e4df;
     const PANE: u32 = 0x23292e;
-    let mut f = Form::default();
     let body = CAR - 0.3;
     f.block(MATTE, 0x2c2e30, [0., 0.86, 0.], [2.5, 0.42, body - 1.6], 0.);
     for z in [-7., 7.] {
         f.block(MATTE, 0x35322f, [0., 0.52, z], [2.1, 0.5, 3.1], 0.);
-        for o in [-1.05, 1.05] {
+        for o in if near { &[-1.05, 1.05][..] } else { &[] } {
             for s in [-0.74, 0.74] {
                 f.rod(MATTE, 0x4a3f38, [s - 0.06, 0.63, z + o], [s + 0.06, 0.63, z + o], 0.43, 12);
             }
         }
     }
-    f.block(GLOSSY, WHITE, [0., 1.58, 0.], [2.9, 1.04, body], 0.04);
+    f.block(GLOSSY, WHITE, [0., 1.58, 0.], [2.9, 1.04, body], if near { 0.04 } else { 0. });
     f.block(GLOSSY, 0xc02a30, [0., 2.58, 0.], [2.9, 0.98, body], 0.);
     f.block(GLOSSY, 0x27539b, [0., 3.17, 0.], [2.9, 0.2, body], 0.);
     f.tapered(GLOSSY, 0xd5d7d5, [0., 3.46, 0.], [2.86, 0.38, body], [1.7, body - 0.3], 0.);
@@ -197,7 +224,7 @@ fn car(cab: bool) -> Made {
         f.block(GLOSSY, PANE, [0., 2.62, z], [2.96, 0.7, 0.5], 0.);
     }
     for z in [-5.5, 0., 5.5] {
-        f.block(MATTE, 0xc3c6c5, [0., 3.74, z], [1.5, 0.24, 1.9], 0.02);
+        f.block(MATTE, 0xc3c6c5, [0., 3.74, z], [1.5, 0.24, 1.9], if near { 0.02 } else { 0. });
     }
     // The way to the other car, or the front with its two panes.
     let end = body / 2.;
@@ -211,6 +238,9 @@ fn car(cab: bool) -> Made {
         for x in [-0.95, 0.95] {
             f.block(GLOSSY, 0xf0efe6, [x, 1.5, end + 0.02], [0.3, 0.2, 0.06], 0.);
         }
+        if !near {
+            return;
+        }
         // Steps up to the door on the side of the viaduct.
         for i in 0..4 {
             let y = 0.24 + 0.24 * i as f64;
@@ -222,15 +252,16 @@ fn car(cab: bool) -> Made {
             f.rod(MATTE, 0xe6e6e2, [-1.55, -0.1, z], [-1.55, 2.05, z], 0.025, 6);
         }
     }
-    f.done()
 }
 /// A cabin with its door and windows towards the track, which is at +X.
-fn cabin(long: f64, color: u32) -> Made {
-    let mut f = Form::default();
+fn cabin(long: f64, color: u32, lod: Lod) -> Arc<Made> {
+    mesh_of(&format!("park cabin {long} {color:x}"), lod, |f, near| cabin_form(f, near, long, color))
+}
+fn cabin_form(f: &mut Form, near: bool, long: f64, color: u32) {
     let [deep, high] = CABIN;
     let face = deep / 2.;
     f.block(MATTE, 0x6e6c66, [0., 0.02, 0.], [deep - 0.2, 0.24, long - 0.2], 0.);
-    f.block(MATTE, color, [0., 0.12 + high / 2., 0.], [deep, high, long], 0.03);
+    f.block(MATTE, color, [0., 0.12 + high / 2., 0.], [deep, high, long], if near { 0.03 } else { 0. });
     f.block(MATTE, 0x7a4a26, [face, 1.17, 0.4], [0.06, 2.05, 0.95], 0.);
     let windows = (long / 3.).floor() as usize;
     for i in 0..windows {
@@ -241,7 +272,6 @@ fn cabin(long: f64, color: u32) -> Made {
         f.block(MATTE, 0xe9e9e4, [face, 1.62, z], [0.05, 0.86, 0.96], 0.);
         f.block(GLOSSY, 0x2a3238, [face + 0.01, 1.62, z], [0.05, 0.72, 0.82], 0.);
     }
-    f.done()
 }
 /// A black post with a wide metal dish.
 fn lamp() -> Made {
@@ -277,13 +307,18 @@ fn changdong(b: &Batch) {
     limited(b, center, FAR, |b| {
         let Some(lot) = Lot::new(b) else { return };
         lot.patch(GREY_BLOCK, &[on([a, p]), on([z, p]), on([z, q]), on([a, q])], LIFT);
+    });
+    let turn = CLOSE + (z - a) / 2.;
+    stepped(b, center, turn, FAR, |b, lod| {
+        let Some(lot) = Lot::new(b) else { return };
+        let post = tree_post(lod);
         for (i, (p, color)) in TREES.into_iter().enumerate() {
-            tree_post(color).put(b, lot.on(on(p), LIFT), i as f64 * 0.7);
+            post.scaled(b, lot.on(on(p), LIFT), i as f64 * 0.7, v3(1., 1., 1.), color);
         }
     });
-    limited(b, center, SMALL, |b| {
+    stepped(b, center, turn, SMALL, |b, lod| {
         let Some(lot) = Lot::new(b) else { return };
-        let [tub, stone] = [tub(), stone()];
+        let [tub, stone] = [tub(lod), stone(lod)];
         for p in TUBS {
             tub.put(b, lot.on(on(p), LIFT), 0.);
         }
@@ -292,28 +327,34 @@ fn changdong(b: &Batch) {
         }
     });
 }
-/// A straight trunk and six limbs that rise from it at two heights.
-fn tree_post(color: u32) -> Made {
-    let mut f = Form::default();
-    f.rod(GLOSSY, color, [0., -0.2, 0.], [0., 4.4, 0.], 0.11, 12);
+/// A straight trunk and six limbs that rise from it at two heights. White, so that one shape
+/// serves for all colours.
+fn tree_post(lod: Lod) -> Arc<Made> {
+    mesh_of("park tree of steel", lod, tree_form)
+}
+fn tree_form(f: &mut Form, near: bool) {
+    const WHITE: u32 = 0xffffff;
+    f.rod(GLOSSY, WHITE, [0., -0.2, 0.], [0., 4.4, 0.], 0.11, if near { 12 } else { 6 });
     for i in 0..6 {
         let (s, c) = js::sin_cos(i as f64 * js::PI / 3.);
         let (low, r) = if i % 2 == 0 { (2.9, 1.15) } else { (3.3, 0.85) };
         let tip: P = [s * r, low + 0.95, c * r];
-        f.rod(GLOSSY, color, [0., low, 0.], tip, 0.055, 8);
+        f.rod(GLOSSY, WHITE, [0., low, 0.], tip, 0.055, if near { 8 } else { 5 });
     }
-    f.done()
 }
-fn tub() -> Made {
-    let mut f = Form::default();
-    f.turned(MATTE, 0xaaa79f, [0., -0.1, 0.], &[(0.62, 0.), (0.7, 0.82), (0.6, 0.82), (0.6, 0.76)], 20);
-    f.turned(MATTE, 0x4f6a35, [0., 0.64, 0.], &[(0.59, 0.), (0.55, 0.26), (0.3, 0.44), (0., 0.48)], 12);
-    f.done()
+fn tub(lod: Lod) -> Arc<Made> {
+    mesh_of("park tub", lod, tub_form)
 }
-fn stone() -> Made {
-    let mut f = Form::default();
-    f.oval(MATTE, 0x8f908e, [0., -0.05, 0.], &[(0.42, 0.), (0.6, 0.2), (0.52, 0.42), (0.26, 0.53), (0., 0.55)], 18, 0.8);
-    f.done()
+fn tub_form(f: &mut Form, near: bool) {
+    f.turned(MATTE, 0xaaa79f, [0., -0.1, 0.], &[(0.62, 0.), (0.7, 0.82), (0.6, 0.82), (0.6, 0.76)], if near { 20 } else { 10 });
+    f.turned(MATTE, 0x4f6a35, [0., 0.64, 0.], &[(0.59, 0.), (0.55, 0.26), (0.3, 0.44), (0., 0.48)], if near { 12 } else { 7 });
+}
+fn stone(lod: Lod) -> Arc<Made> {
+    mesh_of("park stone", lod, stone_form)
+}
+fn stone_form(f: &mut Form, near: bool) {
+    let sides = if near { 18 } else { 9 };
+    f.oval(MATTE, 0x8f908e, [0., -0.05, 0.], &[(0.42, 0.), (0.6, 0.2), (0.52, 0.42), (0.26, 0.53), (0., 0.55)], sides, 0.8);
 }
 
 #[cfg(test)]
@@ -391,6 +432,29 @@ mod tests {
         let all = TREES.iter().map(|t| t.0).chain(TUBS).chain(STONES).collect::<Vec<_>>();
         for (i, p) in all.iter().enumerate() {
             assert!(all[..i].iter().all(|q| js::hypot(&[p[0] - q[0], p[1] - q[1]]) > 1.3), "{p:?}");
+        }
+    }
+    /// The shapes from afar take the same room as those nearby, for much less.
+    #[test]
+    fn things_get_plainer_from_afar() {
+        type Shape = fn(Lod) -> Arc<Made>;
+        let park: [(&str, Shape); 7] = [
+            ("track", |lod| track(0.762, PIECE, lod)),
+            ("cab", |lod| car(true, lod)),
+            ("car", |lod| car(false, lod)),
+            ("cabin", |lod| cabin(12.2, CABINS[1].2, lod)),
+            ("post", tree_post),
+            ("tub", tub),
+            ("stone", stone),
+        ];
+        for (name, shape) in park {
+            let [near, mid] = [Lod::Near, Lod::Mid].map(shape);
+            println!("{name} {} {}", near.triangles(), mid.triangles());
+            assert!(mid.triangles() * 4 < near.triangles() * 3, "{name}");
+            let ([low, high], [a, z]) = (near.bounds(), mid.bounds());
+            // The steps stand 1.2 m out from the side of the car.
+            let most: f64 = if name == "cab" { 1.3_f64 } else { 0.1_f64 };
+            assert!((0_usize..3_usize).all(|k| js::abs(low[k] - a[k]) < most && js::abs(high[k] - z[k]) < most), "{name} {a:?} {z:?}");
         }
     }
     #[test]

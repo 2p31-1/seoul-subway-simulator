@@ -8,6 +8,7 @@ use super::gyeongchun_spans::gyeongchun_bridge;
 use super::jungang::jungang_bridge;
 use super::road_network::{Edit, Road, RoadKind, RoadNetwork};
 use super::stations::line2_rails::{JAMSIL_OUTER, pickets};
+use super::street_finish::{LED, after_dark};
 use super::way::gap_at;
 use crate::course::{Course, Frame, HanCrossing};
 use crate::material::Mat;
@@ -185,6 +186,10 @@ pub fn seoul_bridge(b: Batch, start: f64, end: f64) -> Model {
             b.box_(key, d, x, y, w, h, 0.042, color);
         }
     };
+    // The lamps of Dongho are out by day (#1965). `LED` is brighter than what
+    // burnt all day, and the second colours take that back.
+    let [strip, dim, lamp] = [Mat::STRIP, Mat::DIM, Mat::LAMP].map(|key| after_dark(&b.kit, key));
+    let tone = |key: Mat, always: u32, dark: u32| if key == LED { dark } else { always };
     let width = if jamsil { 4.4 } else { 10. };
     let lateral = if jamsil { 2.4 } else { 5.9 };
     let y = 0.66;
@@ -206,7 +211,7 @@ pub fn seoul_bridge(b: Batch, start: f64, end: f64) -> Model {
             }
             if dongho {
                 member(Mat::PAINT, centre + side * width / 2., y - 0.95, 0.26, 1.43, blue);
-                member(Mat::STRIP, centre + side * (width / 2. + 0.15), y - 0.63, 0.086, 0.33, 0x497dff);
+                member(strip, centre + side * (width / 2. + 0.15), y - 0.63, 0.086, 0.33, tone(strip, 0x497dff, 0x335abb));
             }
             if cycle {
                 let path = [P(centre - 2.12, DECK_TOP + 0.009), P(centre + 2.12, DECK_TOP + 0.009)];
@@ -258,9 +263,10 @@ pub fn seoul_bridge(b: Batch, start: f64, end: f64) -> Model {
                     let cap = y > 8. && v > 8.;
                     let outside = middle + x + js::sign(x) * (w / 2. + 0.025);
                     let (from, to) = (b.coord(at(a), outside, y), b.coord(at(z), outside, v));
-                    b.rod(if cap { Mat::STRIP } else { Mat::DIM }, from, to, if cap { 0.1 } else { 0.071 }, 0xffb349, 0.09);
+                    let (key, dark) = if cap { (strip, 0xbb8233) } else { (dim, 0x714d1b) };
+                    b.rod(key, from, to, if cap { 0.1 } else { 0.071 }, tone(key, 0xffb349, dark), 0.09);
                     if cap {
-                        b.box_(Mat::LAMP, at(a), outside, y, 0.17, 0.34, 0.43, 0xffb651);
+                        b.box_(lamp, at(a), outside, y, 0.17, 0.34, 0.43, 0xffb651);
                     }
                 }
             },

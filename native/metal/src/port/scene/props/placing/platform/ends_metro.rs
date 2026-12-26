@@ -46,6 +46,23 @@ pub(crate) fn close(b: &Batch, stop: &str, d: f64, way: f64, span: [f64; 2], fen
     true
 }
 
+/// `false` leaves the glass of `namwirye_station` alone at the end of the platform.
+const NAMWIRYE: bool = true;
+/// Namwirye. The platform towards Moran is closed at the front end of its trains (3001,
+/// 7968): the wall of the screen doors turns the corner. It is drawn before the glass of
+/// `namwirye_station`. The other three ends were not seen or not told apart.
+pub(crate) fn namwirye(b: &Batch, st: &Platform, d: f64, [left, right]: [f64; 2], fence: f64, floor: f64) {
+    let dir = b.course.dir;
+    let onward = (fence == st.side) == (dir > 0.);
+    if bare() || WEB_LOOK || !NAMWIRYE || !onward || (d - st.d) * dir <= 0. {
+        return;
+    }
+    let edge = if fence < 0. { right } else { left };
+    let end = End { b, at: d - dir * 0.1, way: dir, edge, fence, floor };
+    placed("metro end", end.at, edge + fence);
+    end.windows(right - left);
+}
+
 struct End<'a> {
     b: &'a Batch,
     at: f64,
@@ -134,6 +151,42 @@ impl End<'_> {
         // Two notices on the door, a dark one and a pale one.
         self.slab(Mat::PAINT, [0.72, 1.28], [1.28, 1.48], 0.062, 0.004, 0x2b2622);
         self.slab(Mat::PAINT, [0.84, 1.16], [1.06, 1.22], 0.062, 0.004, 0xe4e0d4);
+    }
+
+    /// Namwirye (3001): a window, a steel door, three windows and a cabinet in the
+    /// corner, in parts of the width. A red case hangs beside the door (7968).
+    fn windows(&self, wide: f64) {
+        const IVORY: u32 = 0xe4e2dc;
+        const HIGH: f64 = 2.6;
+        const TOP: f64 = 2.02;
+        const LOW: f64 = 0.23;
+        let [first, door, next, last, corner, end] = [0.045, 0.165, 0.27, 0.755, 0.84, 0.945].map(|k| k * wide);
+        let third = (last - next) / 3.;
+        let panes = [[first, door], [next, next + third], [next + third, next + 2. * third], [next + 2. * third, last]];
+        self.slab(Mat::BASE, [START, wide - 0.16], [TOP, HIGH], 0., 0.12, IVORY);
+        self.slab(Mat::BASE, [START, wide - 0.16], [0., LOW], 0., 0.12, IVORY);
+        for part in [[START, first], [door, next], [last, wide - 0.16]] {
+            if part[1] > part[0] {
+                self.slab(Mat::BASE, part, [LOW, TOP], 0., 0.12, IVORY);
+            }
+        }
+        for [u, v] in panes {
+            let u = js::max(u, START);
+            self.slab(Mat::GLASS, [u + 0.06, v - 0.06], [LOW + 0.06, TOP - 0.06], 0.045, 0.012, 0xc9d8da);
+            for part in [[u, u + 0.06], [v - 0.06, v]] {
+                self.slab(Mat::BASE, part, [LOW, TOP], 0.03, 0.1, BLACK);
+            }
+            for part in [[LOW, LOW + 0.06], [TOP - 0.06, TOP]] {
+                self.slab(Mat::BASE, [u + 0.06, v - 0.06], part, 0.03, 0.1, BLACK);
+            }
+        }
+        // The leaf of the door, its latch and the case.
+        self.slab(Mat::RUBBER, [door + 0.03, next - 0.09], [0.05, TOP], 0.12, 0.004, 0x8b8d8a);
+        self.slab(Mat::BASE, [door + 0.04, next - 0.1], [0.06, TOP - 0.01], 0.124, 0.008, IVORY);
+        self.slab(Mat::RUBBER, [next - 0.15, next - 0.12], [1., 1.12], 0.132, 0.02, 0x2c2e30);
+        self.slab(Mat::PAINT, [next - 0.075, next - 0.005], [1.72, 1.9], 0.12, 0.04, 0xb9302c);
+        self.slab(Mat::PAINT, [corner, end], [0., 2.4], 0.13, 0.5, 0xdcdeda);
+        self.slab(Mat::RUBBER, [(corner + end) / 2. - 0.006, (corner + end) / 2. + 0.006], [0.08, 2.34], 0.63, 0.002, 0x7e8280);
     }
 
     /// Daerim (#8033, #8034, #8035): a glazed door beside the screen doors,
@@ -243,5 +296,60 @@ mod tests {
                 assert!(off < 3.5, "{code}: {off:.1} m from the one of the other direction");
             }
         }
+    }
+
+    /// Only the platform towards Moran has the wall, at the end towards Sanseong, on the
+    /// same ground for trains of both directions and past their ends.
+    #[test]
+    fn namwirye_is_closed_at_one_end() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let kit = Surfaces::open();
+        crate::scene::seoul_facades::load_seoul_trees(&kit);
+        let mut seen = vec![];
+        for dir in [1., -1.] {
+            let start = if dir > 0. { 0 } else { db.route("K8").stops.len() - 1 };
+            let (plan, tracks) = departure(&db, "K8", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let st = c.stations.iter().find(|st| &*st.stop.code == "821").unwrap();
+            let next = c.stations.iter().find(|st| &*st.stop.code == "822").unwrap();
+            PLACED.with_borrow_mut(Vec::clear);
+            drop(clear::drawn());
+            drop(Station::new(&c, &kit, st, &net));
+            let model = clear::drawn().unwrap();
+            let list: Vec<_> = model.things.iter().filter(|p| p.0 == "metro end").collect();
+            assert_eq!(list.len(), 1, "{dir:+}");
+            let (d, x) = (list[0].1, list[0].2);
+            assert!((d - st.d) * (next.d - st.d) > 0., "{dir:+}: not the end towards Sanseong");
+            assert!(js::abs(d - st.d) > c.half_train, "{dir:+}: beside the train");
+            assert_eq!(js::abs(x) < js::abs(x - gap_at(&c, d)), dir > 0., "{dir:+}: the other platform");
+            let p = c.place(d, x * c.layout_sign(d), 0.);
+            seen.push([p.x, p.z]);
+
+            // What it is drawn from stays behind the edge, below the roof and inside the end.
+            let gap = gap_at(&c, d);
+            let span = model.floors.iter().copied().find(|[left, right]| x > *left && x < *right).unwrap();
+            let fence = js::sign((span[0] + span[1]) / 2. - gap / 2.);
+            let edge = if fence < 0. { span[1] } else { span[0] };
+            let at = d + dir * 0.1;
+            let b = Batch::new(&c, &kit, "Namwirye end");
+            namwirye(&b, &model.st, at, span, fence, 1.);
+            let frame = c.frame(d);
+            let (mut count, mut high) = (0, 0_f64);
+            for i in b.finish().draws.iter().flat_map(|draw| draw.instances.iter()) {
+                let e = i.matrix().elements;
+                let along = (e[12] - frame.x) * frame.dx + (e[14] - frame.z) * frame.dz;
+                let across = ((e[14] - frame.z) * frame.dx - (e[12] - frame.x) * frame.dz) * c.layout_sign(d);
+                assert!((along * dir) < 0.05 && along * dir > -0.8, "{dir:+}: {along:.2} m along");
+                assert!((across - edge) * fence > 0.2 && js::abs(across - edge) < span[1] - span[0], "{dir:+}: {across:.2} m across");
+                (count, high) = (count + 1, js::max(high, e[13] - frame.y - 1.));
+            }
+            assert!(count > 25 && high < 2.6, "{dir:+}: {count} parts, {high:.2} m");
+        }
+        let off = (seen[0][0] - seen[1][0]).hypot(seen[0][1] - seen[1][1]);
+        assert!(off < 3.5, "{off:.1} m from the one of the other direction");
     }
 }

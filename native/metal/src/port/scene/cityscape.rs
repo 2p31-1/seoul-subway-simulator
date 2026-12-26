@@ -209,6 +209,7 @@ impl City {
         if k == (34, -55) {
             super::props::placing::changdong_island(&b.batch);
         }
+        super::props::placing::under_between(&b.batch, k);
         b.finish()
     }
     /// Everything between the detailed tiles and the haze.

@@ -9,6 +9,7 @@ use crate::model::{Draw, Instance, Range};
 use crate::scene::geometry::Batch;
 use crate::scene::land::Cell;
 use crate::scene::seoul_land::SeoulLand;
+use crate::scene::street_finish::after_dark;
 use std::sync::LazyLock;
 
 /// Lengths in metres. `along` is measured from `at` in the direction of
@@ -401,8 +402,10 @@ pub fn halls(b: &Batch, land: &SeoulLand, (i, j): Cell) {
             }
         }
         let places = lights(hall, land);
+        // The floodlights burn after dark only.
+        let flood = after_dark(&b.kit, Mat::LAMP);
         for [x, z] in &places {
-            b.block(Mat::LAMP, *x, y + 24.46, *z, 2.9, 0.07, 2.4, 0xfff1d6, yaw);
+            b.block(flood, *x, y + 24.46, *z, 2.9, 0.07, 2.4, 0xfff1d6, yaw);
         }
         let masts: Vec<_> = places
             .into_iter()

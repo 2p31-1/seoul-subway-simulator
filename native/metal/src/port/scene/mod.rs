@@ -238,6 +238,7 @@ pub mod yard_supplies;
 pub mod yeongdeungpo;
 pub mod yeongdeungpo_tracks;
 pub mod yeongjong;
+mod yongdap_bank;
 pub mod yongsan_flyover;
 pub mod yongsan_north_yard;
 pub mod yongsan_roof;

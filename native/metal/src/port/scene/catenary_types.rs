@@ -91,6 +91,10 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
         if !WEB_LOOK && matches!(id, "P172" | "P176") && !under_road(c, d) {
             return Lattice;
         }
+        // Laced masts and a frame for the feeder past the platforms of Singil (41125, 41124, 27302).
+        if !WEB_LOOK && id == "138" && !under_road(c, d) {
+            return Lattice;
+        }
         if !WEB_LOOK && id == "P177" {
             return Tube;
         }
@@ -112,7 +116,7 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
         Some("K9") => id == "901",
         _ => false,
     };
-    if !WEB_LOOK && open && laced && !under_road(c, d) {
+    if LACED && !WEB_LOOK && open && laced && !under_road(c, d) {
         return Lattice;
     }
     if open && tube_portal(c, d) {
@@ -154,10 +158,13 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
     Low
 }
 
+/// `false` gives the masts past Cheongnyangni, Sangbong and Gaehwa the kind of the rest of the way.
+const LACED: bool = true;
 /// Middles of the road bridges and the footbridge over the lines beside the stations with laced
 /// masts, in the metres of the street map: two at Hoegi's side of Cheongnyangni, one towards
-/// Wangsimni, two between Onyangoncheon and Baebang.
-const ROADS_OVER: [[f64; 2]; 5] = [[6281., -1756.], [6535., -2157.], [5602., -639.], [3589., 87572.], [4128., 87906.]];
+/// Wangsimni, two between Onyangoncheon and Baebang, and the two lanes at Yeongdeungpo's side of
+/// Singil, 14 m apart, as one.
+const ROADS_OVER: [[f64; 2]; 6] = [[6281., -1756.], [6535., -2157.], [5602., -639.], [3589., 87572.], [4128., 87906.], [-5421., 5417.5]];
 /// Such a deck may lie as low as 6.85 m over the rails, under the 7.5 m of the laced masts. Two
 /// spans either way keep the kind of mast from before, so that the feeder is down in time.
 fn under_road(c: &Course, d: f64) -> bool {
@@ -221,9 +228,14 @@ mod tests {
     #[test]
     fn laced_masts_stand_past_the_platforms_where_they_were_seen() {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
-        for (line, codes, next) in
-            [("Kc", &["K117", "K120"][..], "K118"), ("Kf", &["K117", "K120"], "K118"), ("Kd", &["K209"], "K210"), ("K9", &["901"], "902")]
-        {
+        for (line, codes, next) in [
+            ("Kc", &["K117", "K120"][..], "K118"),
+            ("Kf", &["K117", "K120"], "K118"),
+            ("Kd", &["K209"], "K210"),
+            ("K9", &["901"], "902"),
+            ("K1", &["138"], "137"),
+            ("K1S", &["138"], "137"),
+        ] {
             for dir in [1.0_f64, -1.0_f64] {
                 let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
                 let (plan, tracks) = departure(&data, line, start, dir, None, None);
@@ -255,7 +267,9 @@ mod tests {
             ("Kc", &ROADS_OVER[..3], SupportType::Low),
             ("Kd", &ROADS_OVER[2..3], SupportType::Low),
             ("Kf", &ROADS_OVER[..2], SupportType::Tube),
-            ("K1S", &ROADS_OVER[3..], SupportType::Concrete),
+            ("K1S", &ROADS_OVER[3..5], SupportType::Concrete),
+            ("K1", &ROADS_OVER[5..], SupportType::Low),
+            ("K1S", &ROADS_OVER[5..], SupportType::Low),
         ] {
             for dir in [1.0_f64, -1.0_f64] {
                 let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };

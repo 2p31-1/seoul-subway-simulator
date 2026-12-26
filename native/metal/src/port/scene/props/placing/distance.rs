@@ -3,7 +3,7 @@
 //! low, on a thin post outside of the masts, and there is one on either side:
 //! Bubal, Yeoju, Mangu, Daegok and Hoegi, and the film y1SC3C0GhiI from Pangyo
 //! to Yeoju (468, 834, 1122, 1134, 1254, 1467 and 2235 s).
-use super::track::{BEHIND, LINE, SLOPE, coil_in, free};
+use super::track::{BEHIND, LINE, SLOPE, cabinets, coil_in, free};
 use super::*;
 use crate::course::Course;
 use crate::material::Mat;
@@ -15,6 +15,7 @@ use crate::scene::rail_signals::plan_head::other_operator;
 use crate::scene::verge::{barriers, scrub};
 use crate::scene::way::outer_axis;
 use crate::scene::wayside::drawn_beside;
+use crate::scene::wayside_plan::{MarkerKind, WaysidePlan, WaysideSite};
 use crate::seoul::map::climbs;
 use crate::seoul::trunk::Home;
 use std::sync::Arc;
@@ -87,6 +88,37 @@ fn walled(c: &Arc<Course>, d: f64, side: f64) -> bool {
     wall(c, d, side) || wall(line, at, side * turn * c.layout_sign(d) * line.layout_sign(at))
 }
 
+/// The distance posts, the cases and the boxes on one bank within `reach` of `d`: along the
+/// course and across it.
+fn standing(b: &Batch, d: f64, side: f64, reach: f64) -> Vec<[f64; 2]> {
+    /// A post stands up to this far from its own distance.
+    const SHIFT: f64 = 4.2;
+    let c = &b.course;
+    let outer = |d: f64| outer_axis(c, d, side);
+    let plan = WaysidePlan::of(c);
+    let post = |s: &WaysideSite| match s {
+        WaysideSite::Marker(m) if matches!(m.kind, MarkerKind::Metres { .. }) => Some(m.post.unwrap_or(m.d)),
+        _ => None,
+    };
+    let posts = plan.sites_in(d - reach - SHIFT, d + reach + SHIFT).iter().filter_map(post);
+    let posts = posts.filter(|at| js::abs(at - d) < reach && own_road(c, *at) && banked(b, *at, side));
+    posts.map(|at| [at, outer(at) + side * OUT]).chain(cabinets(b, d, side, &outer, reach)).collect()
+}
+/// Whether a bush of this `width` with its root at `x` leaves what stands on the bank free.
+/// A plate among the twigs cannot be read, nor a case opened.
+pub(crate) fn off_bush(b: &Batch, d: f64, x: f64, side: f64, width: f64) -> bool {
+    /// The twigs reach 0.77 of the drawn width, which is up to 1.22 times `width`.
+    const TWIGS: f64 = 0.94;
+    /// Half the length of a case.
+    const HALF: f64 = 0.55;
+    #[cfg(test)]
+    if super::super::BARE.get() {
+        return true;
+    }
+    let reach = width * TWIGS + HALF;
+    crate::material::WEB_LOOK || standing(b, d, side, reach).iter().all(|[at, off]| js::hypot(&[at - d, off - x]) >= reach)
+}
+
 /// A plate of `size` with the picture `sign` on its post at `x`.
 pub(crate) fn distance_post(b: &Batch, sign: Mat, d: f64, x: f64, [w, h]: [f64; 2]) {
     const POST: f64 = 0.024;
@@ -102,7 +134,6 @@ mod tests {
     use super::*;
     use crate::material::Surfaces;
     use crate::scene::wayside_boards::kilopost;
-    use crate::scene::wayside_plan::{MarkerKind, WaysidePlan, WaysideSite};
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure, make_departure};
 
@@ -155,6 +186,57 @@ mod tests {
             println!("{line}: {posts} posts, {both} pairs");
             assert!(posts > 0 && both > 0, "{line}");
         }
+    }
+
+    /// The bushes that `verge` plants on the banks leave the posts, the cases and the boxes
+    /// free, with all their twigs.
+    #[test]
+    fn no_bush_grows_over_a_post_or_a_case() {
+        use crate::material::Material;
+        use crate::scene::seoul_facades::FOLIAGE;
+        use crate::scene::verge::verge;
+        // Only the app has it.
+        if crate::material::WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        kit.set("Seoul foliage", Material::standard());
+        let (mut wrong, mut things, mut bushes): (Vec<String>, usize, usize) = (vec![], 0, 0);
+        for (line, dir) in [("K1", 1.0_f64), ("K1", -1.0_f64), ("Kf", 1.0_f64)] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+            let (plan, tracks) = departure(&data, line, start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for site in &WaysidePlan::of(&c).sites {
+                let d: f64 = site.d();
+                if d < 20.0_f64 || d > c.length - 20.0_f64 {
+                    continue;
+                }
+                for side in [-1.0_f64, 1.0_f64] {
+                    let b = Batch::new(&c, &kit, "");
+                    let all: Vec<_> = standing(&b, d, side, 4.0_f64).into_iter().map(|[at, x]| (at, b.coord(at, x, 0.0_f64))).collect();
+                    if all.is_empty() {
+                        continue;
+                    }
+                    things += all.len();
+                    verge(&b, d - 10.0_f64, d + 10.0_f64, side, &|d| outer_axis(&c, d, side), false);
+                    let draws = b.finish().draws;
+                    for i in draws.iter().filter(|r| r.material == FOLIAGE).flat_map(|r| &r.instances) {
+                        let [across, root] = [0_usize, 3].map(|k| [0_usize, 2].map(|n| f64::from(i.columns[k][n])));
+                        let twigs: f64 = 0.77_f64 * js::hypot(&across);
+                        bushes += 1;
+                        for (at, p) in &all {
+                            let far: f64 = js::hypot(&[root[0] - p.x, root[1] - p.z]);
+                            if far < twigs {
+                                wrong.push(format!("{line} {dir:+} {at:.1}: twigs of {twigs:.2} m at {far:.2} m"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        println!("{things} posts and cases, {bushes} bushes");
+        assert!(things > 100 && bushes > 100 && wrong.is_empty(), "{things} {bushes} {wrong:#?}");
     }
 
     /// Nor does a post stand in the roads that the fork south of Guro lays itself: the

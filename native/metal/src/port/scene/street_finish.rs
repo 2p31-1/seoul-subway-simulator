@@ -408,6 +408,27 @@ pub fn lamp_pool(b: &Batch, at: Vector3, rotation: Quaternion, width: f64, lengt
     b.add(&MARKING, POOLS, Matrix4::new().compose(at, rotation, v3(width, 1., length)), 0xffffff);
 }
 
+/// Whether the lamps of bus shelters, stalls, cabs, yards, sheds and bridges burn with the
+/// street lamps. With `false` they look as before: some shine at any hour, some never.
+pub const AFTER_DARK: bool = true;
+/// Whether the lamps of alleys and of bus shelters light the ground below them.
+pub const LIT_GROUND: bool = true;
+/// The material of a lamp that burns after dark only, with the street lamps.
+/// `always` shines at any hour, as on the web and where there are no streets.
+pub fn after_dark(kit: &Surfaces, always: Mat) -> Mat {
+    lamp_key(AFTER_DARK, kit, always)
+}
+fn lamp_key(on: bool, kit: &Surfaces, always: Mat) -> Mat {
+    if on && !WEB_LOOK && kit.has(LED) { LED } else { always }
+}
+
+/// How high the pool of a street lamp lies over the road. The walk beside the
+/// road is 0.135 m higher and its guide tiles reach 0.170 m, so a pool on the
+/// road would leave the walk dark (#29581, #25076). An express way has none.
+fn pool_height(express: bool, web: bool) -> f64 {
+    if express || web { 0.079 } else { 0.175 }
+}
+
 pub struct LampSite<'a> {
     pub at: &'a dyn Fn(f64, f64, f64) -> Vector3,
     pub rot: Quaternion,
@@ -464,7 +485,7 @@ pub fn street_lamp(b: &Batch, signs: &StreetSigns, site: &LampSite) {
         arm(0., 4.84, -1.15, 5.07, 0.05);
         tray(-1.22, 5.07, 0.63);
     }
-    lamp_pool(b, point(reach, 0.079), rot, 10., 14.);
+    lamp_pool(b, point(reach, pool_height(express, WEB_LOOK)), rot, 10., 14.);
     // 도로명판은 앞뒤 양쪽에서 읽는다. 매다는 팔은 판의 위에 둔다.
     let hang = |key: &str, near: f64, y: f64, w: f64, h: f64, thick: f64, both: bool| {
         let bar = y + h / 2. + 0.05;
@@ -580,6 +601,52 @@ mod tests {
         let (dx, dz, rise) = (js::sin(a), js::cos(a), ((i % 4) as f64 - 1.5) * 0.02);
         let at = move |t: f64, q: f64, y: f64| v3(x + dx * t - dz * q, 21. + rise * t + y, z + dz * t + dx * q);
         (at, js::atan2(dx, dz), *Quaternion::default().set_from_euler(Euler::ordered(0.02 * n, a, 0., Order::YXZ)))
+    }
+
+    #[test]
+    fn the_light_of_a_street_lamp_lies_on_the_walk() {
+        // The top of the walk and of its guide tiles, see `seoul_roads` and `props::placing::surface`.
+        let (walk, tiles) = (-0.19_f64 + 0.65_f64 / 2_f64, 0.1695_f64);
+        let height = pool_height(false, false);
+        assert!(height > walk && height > tiles && height < walk + 0.06_f64, "{height}");
+        for (express, web) in [(true, false), (false, true), (true, true)] {
+            assert_eq!(pool_height(express, web), 0.079_f64);
+        }
+    }
+
+    /// Without the switch, or without streets, a lamp keeps the material it had.
+    #[test]
+    fn a_lamp_goes_back_to_what_it_was() {
+        let kit = Surfaces::open();
+        for always in [Mat::DIM, Mat::STRIP, Mat::LAMP, Mat::BASE] {
+            assert!(lamp_key(true, &kit, always) == always);
+        }
+        street_materials(&kit);
+        for always in [Mat::DIM, Mat::STRIP, Mat::LAMP, Mat::BASE] {
+            assert!(lamp_key(false, &kit, always) == always);
+            assert!(lamp_key(true, &kit, always) == if WEB_LOOK { always } else { LED });
+        }
+    }
+
+    /// Nothing on the bridge of Line 3 shines by day.
+    #[test]
+    fn the_lamps_of_dongho_burn_after_dark() {
+        use crate::course::Course;
+        use crate::scene::{bridges::spans, seoul_bridges::seoul_bridge};
+        use crate::seoul::network::{Database, departure};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "K3", 0, 1_f64, None, None);
+        let c = Arc::new(Course::new(&plan.line, 1_f64, &tracks));
+        let kit = Surfaces::open();
+        street_materials(&kit);
+        let draws: Vec<_> = spans(&c).iter().flat_map(|s| seoul_bridge(Batch::new(&c, &kit, ""), s.a, s.b).draws).collect();
+        let has = |key: Mat| draws.iter().any(|d| d.material == key);
+        assert_eq!([Mat::STRIP, Mat::DIM, Mat::LAMP].map(has), [WEB_LOOK; 3]);
+        assert_eq!(has(LED), !WEB_LOOK);
+        for (mode, burns) in [(LightMode::Day, false), (LightMode::Dusk, true), (LightMode::Night, true)] {
+            street_lighting(&kit, mode, 0_f64);
+            assert_eq!(kit.material(LED).color.r > 1., burns);
+        }
     }
 
     #[test]

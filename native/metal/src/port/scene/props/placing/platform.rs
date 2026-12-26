@@ -13,6 +13,7 @@ pub(crate) mod ends_light;
 pub(crate) mod ends_more;
 pub(crate) mod ends_short;
 pub(crate) mod lamps;
+pub(crate) mod machines;
 mod more;
 mod more_b;
 pub(crate) mod open_b;
@@ -209,6 +210,7 @@ fn behind(stop: &str) -> bool {
 /// stations repeat a dark coffee machine beside a pale one. Where only one was
 /// seen, only one stands.
 pub(crate) fn vending(line: &str, stop: &str) -> Option<&'static [u32]> {
+    use machines::{ESPRESSO, SLIM, SNACK, YELLOW};
     const COFFEE: u32 = 0x3b4044;
     const PALE: u32 = 0xe4e6e4;
     const GREY: u32 = 0xb4b8bb;
@@ -218,36 +220,46 @@ pub(crate) fn vending(line: &str, stop: &str) -> Option<&'static [u32]> {
     match home(line, stop) {
         _ if bare() => None,
         ("Kd", "K210") => Some(&[PALE, COFFEE]),
-        ("Kd", "K209") => Some(&[0xc9d94a, GREY]),
-        ("Kc", "K111") => Some(&[PALE, GREY]),
+        ("Kd", "K209") => Some(&[SLIM | YELLOW, GREY]),
+        ("Kc", "K111") => Some(&[PALE, SLIM | GREY]),
         ("K1", "135") => Some(&[GREY, PALE]),
         ("K1", "136" | "137" | "138" | "119") => Some(&[COFFEE, PALE]),
-        // Yeongdeungpo #2965 and #38185, Sindorim #39576, Guro #30590.
-        ("K1", "139") => Some(&[BLACK, COFFEE]),
-        ("K1", "140") => Some(&[PALE, ORANGE]),
-        ("K1", "141") => Some(&[ORANGE]),
-        ("K1", "P144" | "P147") => Some(&[PALE, COFFEE]),
+        // Yeongdeungpo #38185, Sindorim #39576, Guro #30590 and #40309. Another stand
+        // of Yeongdeungpo has one machine for snacks (#2965).
+        ("K1", "139") => Some(&[ESPRESSO | GREY, PALE]),
+        ("K1", "140") => Some(&[PALE, ESPRESSO | GREY]),
+        ("K1", "141") => Some(&[SNACK | PALE]),
+        ("K1", "P144") => Some(&[PALE, COFFEE]),
+        ("K1", "P147") => Some(&[SLIM | GREY, SNACK | GREY, PALE]),
         // The second survey. Photographs by station are in props.md. At Onsu
         // and Baegun only the booth was seen, its machines are an estimate.
-        ("K1", "143") => Some(&[GREY, PALE]),
-        ("K1", "144" | "111" | "145" | "153") => Some(&[COFFEE, PALE]),
+        // The coffee machine has pictures of cups (36526, 35882, 35892). All were taken by
+        // day: that they are lit at night is an estimate from Unjeong (40417).
+        ("K1", "143") => Some(&[lamps::CUPS | GREY, PALE]),
+        ("K1", "144" | "111") => Some(&[lamps::CUPS | GREY, PALE]),
+        ("K1", "145" | "153") => Some(&[COFFEE, PALE]),
         ("K1", "146") => Some(&[PALE, COFFEE]),
         ("K1", "147") => Some(&[PALE, COFFEE, PALE]),
         ("K1", "148" | "113") => Some(&[GREY, PALE]),
         ("K1", "150") => Some(&[GREY, GREY]),
         ("K1", "152") => Some(&[GREY, BLACK]),
         ("K1", "157") => Some(&[COFFEE]),
-        ("K1", "158") => Some(&[PALE, BLACK, GREY]),
+        ("K1", "158") => Some(&[GREY, PALE, SNACK | GREY]),
         ("K1", "159" | "P149") => Some(&[PALE]),
-        ("K1", "122") => Some(&[ORANGE, PALE]),
-        ("K1", "121") => Some(&[COFFEE, PALE, BLACK]),
+        ("K1", "122") => Some(&[ESPRESSO | GREY, PALE]),
+        ("K1", "121") => Some(&[ESPRESSO | GREY, PALE, SNACK | GREY]),
         ("K1", "117") => Some(&[PALE, PALE]),
-        ("K1", "115") => Some(&[GREY, GREY, COFFEE, PALE]),
-        ("K1", "114") | ("K4", "448") => Some(&[GREY, COFFEE]),
+        // Five of them, two are cupboards (#36867). Dobong #36862.
+        ("K1", "115") => Some(&[GREY, more::STORE | GREY, SLIM | GREY, PALE, more::STORE | GREY]),
+        ("K1", "114") => Some(&[GREY, SLIM | GREY, more::STORE | GREY]),
+        ("K4", "448") => Some(&[GREY, COFFEE]),
         ("K1", "112") => Some(&[GREY, GREY, GREY]),
         ("K1", "110") => Some(&[GREY, PALE, ORANGE]),
-        ("K1", "P145") => Some(&[0xb23a30, PALE]),
-        ("K1", "P146" | "P148") => Some(&[GREY, PALE, GREY]),
+        // Cups by day too (37800, 37790, 37772). The machine between the two cupboards of
+        // Gwanak has a dark touch screen, for which a drink machine stands in.
+        ("K1", "P145") => Some(&[lamps::CUPS | GREY, PALE]),
+        ("K1", "P146") => Some(&[more::STORE | GREY, PALE, more::STORE | GREY, lamps::CUPS | GREY]),
+        ("K1", "P148") => Some(&[lamps::CUPS | GREY, PALE, more::STORE | GREY]),
         ("K1", "P151") | ("K4", "444") => Some(&[CREAM, GREY]),
         ("K1", "P152") => Some(&[GREY]),
         ("K4", "449") => Some(&[CREAM, PALE]),
@@ -263,7 +275,7 @@ pub(crate) fn vending(line: &str, stop: &str) -> Option<&'static [u32]> {
 fn cupboard(line: &str, stop: &str) -> bool {
     matches!(
         home(line, stop),
-        ("K1", "147" | "148" | "150" | "113" | "115" | "112" | "110" | "P146" | "P148" | "P151") | ("K4", "444" | "452")
+        ("K1", "147" | "148" | "150" | "113" | "112" | "110" | "P151") | ("K4", "444" | "452")
     )
 }
 /// The booth around a row of machines: frame, header and the band on its ends.
@@ -412,7 +424,8 @@ fn machine_front(f: &Frame<'_>, at: f64, color: u32) {
             f.batch.block(lamps::GOODS, p.x, p.y, p.z, 0.055, 0.15, 0.03, tone, f.yaw);
         }
     }
-    f.block(at - 0.24, 0.62, -0.03, 0.36, 0.36, 0.012, 0x2f8b5c);
+    let p = f.at(at - 0.24, 0.62, -0.03);
+    f.batch.block(lamps::GOODS, p.x, p.y, p.z, 0.36, 0.36, 0.012, 0x2f8b5c, f.yaw);
     f.block(at + 0.4, 1.1, -0.03, 0.14, 0.4, 0.014, 0x2e3338);
     f.block(at - 0.08, 0.24, -0.03, 0.66, 0.16, 0.014, 0x22262a);
 }

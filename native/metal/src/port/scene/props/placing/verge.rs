@@ -565,6 +565,42 @@ mod tests {
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
+    /// West of Bugae the two walls stand on their own sides on the ground, from the platforms
+    /// on and clear of the trains, whichever way the train goes.
+    #[test]
+    fn two_walls_stand_west_of_bugae() {
+        // Only the app has them.
+        if crate::material::WEB_LOOK {
+            return;
+        }
+        let mut wrong: Vec<String> = vec![];
+        for c in courses("K1") {
+            let st = c.stations.iter().find(|s| s.stop.code == "151").unwrap();
+            let west = c.stations.iter().find(|s| s.stop.code == "152").unwrap();
+            let way: f64 = if west.d > st.d { 1.0_f64 } else { -1.0_f64 };
+            let runs = barriers(&c, 0.0_f64, c.length);
+            // To the right of a train for Bupyeong is north.
+            for (style, side) in [("brownHead", way), ("paleHead", -way)] {
+                let found: Vec<&Barrier> = runs.iter().filter(|r| r.style == style).collect();
+                if found.is_empty() || found.iter().any(|r| r.side != side) {
+                    wrong.push(format!("{:+} {style}: {found:?}", c.dir));
+                }
+                let first = found.iter().map(|r| if way > 0.0_f64 { r.first - st.d } else { st.d - r.last }).fold(f64::INFINITY, f64::min);
+                if first < st.half || first > st.half + 12.0_f64 {
+                    wrong.push(format!("{:+} {style}: {first:.0} m from the station", c.dir));
+                }
+                for run in found {
+                    for i in 0_i32..=20_i32 {
+                        let d: f64 = run.first + (run.last - run.first) * f64::from(i) / 20.0_f64;
+                        if !passes(&c, d, nearest_face(&c, run, side, d), 0.0_f64) {
+                            wrong.push(format!("{:+} {style} {d:.0}: in the way", c.dir));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
     /// The lids lie between the ballast and the wall, and below the rail.
     #[test]
     fn troughs_lie_at_the_foot_of_the_low_parapets() {

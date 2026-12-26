@@ -57,6 +57,7 @@ use super::gwangun_verge::{gwangun_cover, gwangun_verge};
 use super::gyeongchun_spans::gyeongchun_spans;
 use super::onyang_hood::{draw_onyang_hood, onyang_support};
 use super::sindap_bank::{banked, draw_sindap_bank};
+use super::yongdap_bank::draw_yongdap_bank;
 use super::sindorim_hood::draw_sindorim_hood;
 use super::stations::bank_scrub::bank_scrub;
 use super::stations::bubal_arch::{dark_cut, flat_headwall, hill_lift, open_shoulder, orange_arch};
@@ -2811,6 +2812,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     draw_onyang_hood(b, a, z);
     draw_sindorim_hood(b, a, z);
     draw_sindap_bank(b, a, z);
+    draw_yongdap_bank(b, a, z);
     switches(b, a, z, &|d| gap_at(c, d), &|d| siding_at(c, d), &|d| far_siding_at(c, d));
     mapped_points(b, a, z);
     draw_open_links(b, a, z);

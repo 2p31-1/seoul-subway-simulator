@@ -11,7 +11,8 @@ use crate::scene::geometry::*;
 use crate::scene::open_concrete::roof as roof_sheet;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
-use crate::scene::props::placing::platform::lamps::GOODS;
+use crate::scene::props::placing::platform::lamps::{self, GOODS};
+use crate::scene::props::placing::platform::machines;
 use crate::scene::station_survey::station_survey;
 use crate::scene::turnout::platform_end;
 use crate::scene::way::{gap_at, siding_at};
@@ -1021,7 +1022,10 @@ pub fn vendors(b: &Batch, d: f64, x: f64, f: f64, s: f64, paint: &[u32], cabinet
     let count = paint.len() as f64;
     for (k, &color) in paint.iter().enumerate() {
         // A bit above the colour marks a store cupboard anywhere in the row.
-        let store = cabinet && k == 0 || color >> 24 != 0;
+        let store = cabinet && k == 0 || color & (1 << 24) != 0;
+        let own = if machines::OWN_FRONTS { color } else { 0 };
+        let cups = own & lamps::CUPS != 0;
+        let kind = own & machines::KINDS;
         let color = color & 0xffffff;
         let o = (k as f64 - if count > 2. { (count - 1.) / 2. } else { 0.5 }) * 1.24;
         b.box_(Mat::PAINT, d + o, x, f + 0.93, 0.78, 1.84, 1.14, color);
@@ -1030,6 +1034,14 @@ pub fn vendors(b: &Batch, d: f64, x: f64, f: f64, s: f64, paint: &[u32], cabinet
             b.box_(Mat::PAINT, d + o, x + s * 0.395, f + 1.42, 0.02, 0.5, 0.92, 0x8fa9b5);
             b.box_(Mat::STEEL, d + o, x + s * 0.392, f + 1.11, 0.02, 0.02, 1.1, 0x8a8f92);
             b.box_(Mat::RUBBER, d + o - s * 0.45, x + s * 0.395, f + 0.93, 0.02, 0.22, 0.05, 0x2e3338);
+            continue;
+        }
+        if cups {
+            lamps::cup_front(b, d + o, x + s * 0.39, f, s);
+            continue;
+        }
+        if kind != 0 {
+            machines::front(b, [d + o, x + s * 0.39], f, s, kind, color);
             continue;
         }
         let glass = d + o - s * 0.12;
@@ -1045,7 +1057,7 @@ pub fn vendors(b: &Batch, d: f64, x: f64, f: f64, s: f64, paint: &[u32], cabinet
                 b.box_(GOODS, glass + s * (j as f64 - 3.5) * 0.086, x + s * 0.418, y + h / 2., 0.034, h, 0.054, color);
             }
         }
-        b.box_(Mat::BASE, d + o - s * 0.27, x + s * 0.4, f + 0.61, 0.016, 0.2, 0.34, if k > 0 { 0x3d6fa3 } else { 0x2f8b5c });
+        lamps::card(b, d + o, x + s * 0.4, f, s, if k > 0 { 0x3d6fa3 } else { 0x2f8b5c });
         b.box_(Mat::RUBBER, glass, x + s * 0.4, f + 0.32, 0.02, 0.2, 0.62, 0x22262a);
         b.box_(Mat::RUBBER, d + o + s * 0.42, x + s * 0.4, f + 1.15, 0.02, 0.5, 0.18, 0x2e3338);
         b.box_(Mat::LIGHT, d + o + s * 0.42, x + s * 0.412, f + 1.28, 0.012, 0.1, 0.12, 0x9fd0b4);

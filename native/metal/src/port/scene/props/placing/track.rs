@@ -179,12 +179,14 @@ pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> boo
             let turned = if about { js::PI } else { 0. };
             let cased = at && super::lineside::cases(b, d, right, |d| along_track(b, d, x, GROUND, turned));
             if !cased && (at || ducted(c)) {
-                let tint = if at { 0xffffff } else { super::unlike::tone(own) };
-                mesh(kind, Lod::Mid).stained(b, &along_track(b, d, x, GROUND, turned), tint);
+                let mut pose = along_track(b, d, x, GROUND, turned);
+                if at {
+                    pose.multiply(*Matrix4::new().make_scale(1., super::unlike::height(own), 1.));
+                }
+                mesh(kind, Lod::Mid).stained(b, &pose, super::unlike::tone(own));
             }
             // The coil between the rails is wired to a box behind the trough.
-            let coil = coil_beside(b, d - TROUGH / 2., d + TROUGH / 2.);
-            if coil && carried(c, d, side, outer, LINE + BEHIND, SLOPE) && !walled(c, d - 0.5, d + 0.5, side, outer) {
+            if coil_box(b, d, side, outer) {
                 let out = if right > 0. { js::PI } else { 0. };
                 mesh(Trackside::JunctionBox, Lod::Mid).set(b, &along_track(b, d, x + side * BEHIND, SLOPE, out));
             }
@@ -197,6 +199,32 @@ pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> boo
 /// From the trough to the box, on the slope that begins there.
 pub(super) const BEHIND: f64 = 0.5;
 pub(super) const SLOPE: f64 = -0.74;
+/// Whether the length of the trough at `d` has the box of a coil behind it.
+fn coil_box(b: &Batch, d: f64, side: f64, outer: Axis) -> bool {
+    let c = &*b.course;
+    coil_beside(b, d - TROUGH / 2., d + TROUGH / 2.)
+        && carried(c, d, side, outer, LINE + BEHIND, SLOPE)
+        && !walled(c, d - 0.5, d + 0.5, side, outer)
+}
+/// Where `shoulder` puts the cases and the boxes within `reach` of `d`: along the course and
+/// across it.
+pub(super) fn cabinets(b: &Batch, d: f64, side: f64, outer: Axis, reach: f64) -> Vec<[f64; 2]> {
+    let c = &*b.course;
+    if side != cable_side(c, d) {
+        return vec![];
+    }
+    let from = grid(c, d);
+    let mut at = from + (js::ceil((d - reach - from) / TROUGH - 0.5) + 0.5) * TROUGH;
+    let mut out = vec![];
+    while at < d + reach {
+        let offs = [(case_at(b, at), LINE), (coil_box(b, at, side, outer), LINE + BEHIND)];
+        if offs.iter().any(|o| o.0) && free(b, at, side, outer, LINE, GROUND) {
+            out.extend(offs.iter().filter(|o| o.0).map(|o| [at, outer(at) + side * o.1]));
+        }
+        at += TROUGH;
+    }
+    out
+}
 
 /// A pipe rail where the path beside the trough comes up to a bridge, over
 /// the last `RUN` metres of the bank. The length is an estimate.
@@ -456,6 +484,61 @@ mod tests {
                 println!("{line} {dir:+}: {cases} cases, {moved} beside a mast");
                 assert!(cases > 10 && moved < cases, "{line} {dir:+} {cases} {moved}");
             }
+        }
+    }
+
+    /// The cases differ in height and in tone and are the same when a section is built again.
+    /// They keep the width and the depth of the model and are never higher, so that they take
+    /// no room from the trains and the masts and hide no more of a signal.
+    #[test]
+    fn cases_are_not_all_alike_and_keep_their_room() {
+        use crate::scene::rail_signals::places::sites;
+        use crate::scene::rail_signals::{Kind, Mount};
+        use std::collections::HashSet;
+        let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let made = mesh(Trackside::RelayCase, Lod::Mid);
+        let roof: f64 = GROUND + made.bounds()[1][1];
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { db.route("Kf").stops.len() - 1 };
+            let (plan, tracks) = departure(&db, "Kf", start, dir, None, None);
+            // Each time from a course of its own, as after a new start.
+            let [first, again] = [0, 1].map(|_| {
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let kit = Surfaces::open();
+                let plan = WaysidePlan::of(&c);
+                let at = |s: &WaysideSite| if let WaysideSite::Signal(h) = s { Some((h.d / 60.0_f64) as usize) } else { None };
+                let mut sections: Vec<usize> = plan.sites_in(0.0_f64, c.length).iter().filter_map(at).collect();
+                sections.dedup();
+                let mut found = vec![];
+                for i in sections.into_iter().take(120) {
+                    let [a, z] = [i, i + 1].map(|i| i as f64 * 60.0_f64);
+                    for draw in &track_section(&c, &kit, a, z).model.draws {
+                        if matches!(&draw.shape, Shape::Standard(shape) if made.first(shape)) {
+                            found.extend(draw.instances.iter().map(|at| (at.columns, at.color)));
+                        }
+                    }
+                }
+                // The dwarf signals are lower than any case.
+                let heads: Vec<_> =
+                    sites(&c, 0.0_f64, c.length).into_iter().filter(|s| matches!(s.kind, Kind::Main { .. }) && s.mount != Mount::Ground).collect();
+                assert!(!heads.is_empty());
+                for s in &heads {
+                    assert!(s.low > roof, "{dir:+} {:.0}: a lamp at {:.2} m, the roof of a case at {roof:.2} m", s.d, s.low);
+                }
+                found
+            });
+            assert!(first.len() > 10 && first == again, "{dir:+}: {} and {} cases", first.len(), again.len());
+            let long = |v: [f32; 3]| f64::from(v[0]).hypot(f64::from(v[1])).hypot(f64::from(v[2]));
+            let (mut low, mut tones) = (0_usize, HashSet::new());
+            for (columns, color) in &first {
+                let [wide, tall, deep] = [0, 1, 2].map(|k| long(columns[k]));
+                assert!((wide - 1.0_f64).abs() < 1e-4_f64 && (deep - 1.0_f64).abs() < 1e-4_f64, "{wide} {deep}");
+                assert!((0.8_f64..1.0001_f64).contains(&tall), "{tall}");
+                low += usize::from(tall < 0.99_f64);
+                tones.insert(color[0].to_bits());
+            }
+            println!("{dir:+}: {} cases, {low} low ones, {} tones", first.len(), tones.len());
+            assert!(low > 0 && low < first.len() && tones.len() > 3, "{low} {}", tones.len());
         }
     }
 

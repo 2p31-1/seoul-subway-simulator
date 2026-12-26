@@ -30,6 +30,7 @@ pub(super) fn dirt(style: &str, key: Mat, points: &[ProfilePoint]) -> Option<Dir
             "bridgeWall" => (0.03, [0.2, 0.06]),
             "loopWall" => (0.08, [0.3, 0.15]),
             "stoneRib" | "stained" => (0.05, [0.6, 0.3]),
+            "yardWall" => (0.09, [0.8, 0.4]),
             _ => (0.05, [0.45, 0.16]),
         };
         return Some(Dirt { tone, marks });

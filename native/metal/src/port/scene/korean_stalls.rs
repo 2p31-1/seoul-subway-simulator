@@ -8,7 +8,7 @@ use crate::scene::land::Land;
 use crate::scene::props::form::finishes;
 use crate::scene::props::weathered::OPEN;
 use crate::scene::seoul_landmarks::pavement;
-use crate::scene::street_finish::LED;
+use crate::scene::street_finish::{LED, after_dark};
 use std::fmt;
 use std::sync::{Arc, LazyLock};
 
@@ -546,7 +546,8 @@ fn draw_list(b: &Batch, land: &dyn Land, i: f64, j: f64, rows: &[Row], own: bool
                 box_(s * (side - 0.09), 1.16, -f + 0.07, 0.11, 2.32, 0.18, metal, Mat::BASE);
                 box_(s * w * 0.26, 1.81, front + 0.135, w * 0.28, 0.047, 0.1, 0xffcd85, tube);
                 if fruit || cloth {
-                    part(&ROUND, Mat::STRIP, s * w * 0.27, 1.865, f - 0.32, 0.135, 0.114, 0.135, 0xffdd89, 0.);
+                    let bulb = after_dark(&b.kit, Mat::STRIP);
+                    part(&ROUND, bulb, s * w * 0.27, 1.865, f - 0.32, 0.135, 0.114, 0.135, 0xffdd89, 0.);
                     box_(s * w * 0.27, 2.055, f - 0.32, 0.023, 0.27, 0.023, 0x514c45, Mat::BASE);
                     part(&SIGN_FACE, glow, s * w * 0.27, 1.865, f - 0.27, 0.78, 0.75, 1., 0xffdd9e, 0.);
                 }
@@ -793,6 +794,24 @@ mod tests {
             }
         }
         assert_eq!(seen, [[true; 2]; 2]);
+    }
+
+    /// The bulbs of the three stalls with cloth burn with the street lamps, as do
+    /// the tubes: two of each to a stall. None is left that shines by day.
+    #[test]
+    fn the_bulbs_follow_the_street_lamps() {
+        use crate::scene::street_finish::street_materials;
+        for streets in [true, false] {
+            let b = batch();
+            if streets {
+                street_materials(&b.kit);
+            }
+            korean_stalls(&b, &Ground::new(true), -123_f64, 40_f64);
+            let draws = b.finish().draws;
+            let count = |key: Mat| draws.iter().filter(|d| d.material == key).map(|d| d.instances.len()).sum::<usize>();
+            let burns = streets && !WEB_LOOK;
+            assert_eq!([LED, Mat::LAMP, Mat::STRIP].map(count), if burns { [12_usize, 0, 0] } else { [0_usize, 6, 6] });
+        }
     }
 
     #[test]

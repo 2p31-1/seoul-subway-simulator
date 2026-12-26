@@ -3,6 +3,8 @@
 //! Line 1. Photographs by station are in props.md, distances are estimates.
 
 use super::Fit;
+use super::lamps::CUPS;
+use super::machines::{SLIM, SNACK, YELLOW};
 
 /// Marks a store cupboard, a print over a plain door, among the machines.
 pub const STORE: u32 = 1 << 24;
@@ -109,38 +111,46 @@ pub fn vending(line: &str, stop: &str) -> Option<&'static [u32]> {
     const PALE: u32 = 0xe4e6e4;
     const GREY: u32 = 0xb4b8bb;
     const ORANGE: u32 = 0xd0662a;
-    const BLACK: u32 = 0x222426;
     const CREAM: u32 = 0xe8dfa6;
     const RED: u32 = 0xb23a30;
     Some(match (line, stop) {
         ("Kd", "K233") | ("Kc", "K125") => &[STORE | GREY, GREY],
-        ("K4", "455") | ("K4", "456") => &[CREAM, GREY],
-        ("Kd", "K261") | ("Kc", "K319") | ("K1", "107") | ("K1", "P176") => &[GREY, GREY, STORE | GREY],
-        ("Kd", "K264") | ("Kc", "K322") | ("Kc", "K326") | ("Kc", "K333") | ("Kc", "K130") | ("Kf", "P128") | ("Kf", "P132") | ("Kf", "P134") => &[GREY, GREY],
-        ("Kd", "K265") => &[COFFEE, GREY],
+        ("K4", "455") => &[CREAM, GREY],
+        ("K4", "456") => &[SLIM | YELLOW, GREY],
+        // Pictures of cups by day (39004): lit at night is an estimate.
+        ("Kd", "K261") => &[CUPS | GREY, GREY, STORE | GREY],
+        ("Kc", "K319") | ("K1", "107") | ("K1", "P176") => &[GREY, GREY, STORE | GREY],
+        ("Kd", "K264") | ("Kc", "K322") | ("Kc", "K326") | ("Kc", "K130") | ("Kf", "P128") | ("Kf", "P132") | ("Kf", "P134") => &[GREY, GREY],
+        // Pictures of cups here (35657), at Unjeong (40417), Chuncheon (40358) and Asan
+        // (37377). Only those of Unjeong and Wollong (40392) were seen lit at night, the
+        // others are an estimate. At Wollong the drink machine looks another way.
+        ("Kc", "K333") => &[CUPS | GREY, GREY],
+        ("Kd", "K265") => &[CUPS | GREY, GREY],
         ("Kc", "K316") => &[CREAM, PALE, STORE | CREAM],
         ("Kc", "K324") | ("Kc", "K127") | ("Kf", "P125") | ("Kf", "P137") | ("K1", "109") => &[GREY, STORE | GREY],
         ("Kc", "K327") => &[CREAM, GREY, STORE | CREAM],
-        ("Kc", "K328") => &[STORE | CREAM, CREAM, GREY],
-        ("Kc", "K329") => &[GREY, BLACK],
-        ("Kc", "K331") => &[STORE | CREAM, GREY, ORANGE, RED],
+        ("Kc", "K328") => &[STORE | CREAM, SLIM | YELLOW, GREY],
+        ("Kc", "K329") => &[GREY, CUPS | GREY],
+        ("Kc", "K331") => &[STORE | CREAM, GREY, SLIM | ORANGE, SNACK | PALE],
         ("Kc", "K334") => &[RED, GREY, STORE | CREAM],
-        ("Kc", "K335") | ("Kf", "P127") => &[GREY, COFFEE],
+        ("Kc", "K335") => &[GREY, SLIM | GREY],
+        ("Kf", "P127") => &[GREY, COFFEE],
         ("Kc", "K129") => &[GREY],
         ("Kc", "K132") | ("Kc", "K135") => &[STORE | CREAM, GREY],
-        ("Kf", "P124") => &[GREY, BLACK, COFFEE],
+        // The cupboard is by that of the booth, the snacks at the other end (#36193).
+        ("Kf", "P124") => &[SNACK | GREY, GREY, STORE | GREY],
         ("Kf", "P126") => &[GREY, GREY, STORE | CREAM],
-        ("Kf", "P129") => &[GREY, CREAM, STORE | CREAM],
+        ("Kf", "P129") => &[GREY, SLIM | YELLOW, STORE | CREAM],
         ("Kf", "P130") | ("K1", "P162") => &[PALE],
-        ("Kf", "P139") => &[STORE | GREY, GREY, GREY],
-        ("Kf", "P140") => &[STORE | GREY, GREY, COFFEE],
+        // Namchuncheon by day (37593).
+        ("Kf", "P139" | "P140") => &[STORE | GREY, GREY, CUPS | GREY],
         ("K1", "100") => &[CREAM, CREAM],
         ("K1", "101") => &[PALE, COFFEE],
         ("K1", "P158") => &[STORE | CREAM, GREY, GREY],
         ("K1", "P159") => &[STORE | GREY, GREY, GREY, GREY],
-        ("K1", "P165") => &[PALE, BLACK],
+        ("K1", "P165") => &[SLIM | GREY, PALE, SNACK | GREY],
         ("K1", "P171") => &[GREY, STORE | GREY, RED, STORE | GREY],
-        ("K1", "P172") => &[COFFEE, PALE],
+        ("K1", "P172") => &[CUPS | GREY, PALE],
         _ => return None,
     })
 }

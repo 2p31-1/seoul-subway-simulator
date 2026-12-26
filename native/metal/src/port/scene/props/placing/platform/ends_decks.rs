@@ -48,7 +48,12 @@ const RAIL: u32 = 0xbec6c6;
 /// height and colour.
 const CAST: (f64, f64, u32) = (2.99, 1.76, 0xa89d8c);
 
+/// `false` leaves the wall of the viaduct closed at Daerim, without the steps.
+const DAERIM: bool = true;
 fn found(c: &Course, stop: &str, way: f64, inner: bool) -> bool {
+    if !DAERIM && stop == "233" {
+        return false;
+    }
     !bare() && !WEB_LOOK && c.line.code == "K2" && DECKS.iter().any(|p| p.stop == stop && p.last == (way * c.dir > 0.) && p.inner == inner)
 }
 /// The parts of the edge from `a` to `z` where the wall of the viaduct stands. `side` is

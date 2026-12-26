@@ -7,7 +7,7 @@ use super::noise::NoiseRow;
 use crate::material::WEB_LOOK;
 
 // From 0 or to 1: `find` keeps them clear of the platforms.
-static ROWS: [NoiseRow; 14] = [
+static ROWS: [NoiseRow; 16] = [
     // 1908-1941 s. The left wall is in the sun, the cables on the right one hardly show in the shade.
     ("K2", "구로디지털단지", "대림", 0., 1., 0., "cableCast"),
     // 1998-2028 s on the right, photos 27440, 27463 and 27416 on the left.
@@ -23,6 +23,11 @@ static ROWS: [NoiseRow; 14] = [
     ("K2", "대림", "신도림", 0.265, 0.315, 0., "plateGirder"),
     ("K2", "대림", "신도림", 0.315, 0.505, 0., "tallPane"),
     ("K2", "대림", "신도림", 0.53, 0.69, 0., "tallPane"),
+    // Tall ribbed sheets on both sides (gPu-4oOsXZc 3531-3555 s, 8NF0WlOcXkQ 2409-2427 s), then
+    // dark boards that one cannot see through, where the web has a low wire net. The places are
+    // those of the web: the two films put the change up to 200 m nearer to Jamsillaru.
+    ("K2", "잠실나루", "잠실", 0.11, 0.40, 0., "opaque"),
+    ("K2", "잠실나루", "잠실", 0.40, 0.56, 0., "darkPanel"),
     // Photo 28827 on both sides, near Buramsan. Where it ends is an estimate.
     ("K4", "불암산", "상계", 0., 0.5, 0., "ribCast"),
     // Photos 1384 and 28764 towards Buramsan, 1385, 1430 and 24485 towards Nowon, over
@@ -56,4 +61,62 @@ pub fn rows() -> &'static [NoiseRow] {
         return if on { &ROWS } else { &[] };
     }
     if WEB_LOOK { &[] } else { &ROWS }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SEEN;
+    use crate::course::Course;
+    use crate::scene::rail_signals::places::rails;
+    use crate::scene::verge::{Barrier, barriers, nearest_face};
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, departure};
+
+    /// Between Jamsillaru and the bore nobody looks through the walls on either side, whichever
+    /// way the train goes, and they stand clear of it.
+    #[test]
+    fn walls_before_jamsil_are_tall_on_both_sides() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route("K2").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "K2", start, dir, None, None);
+            // The walls are kept with the course, so each look has a course of its own.
+            let [before, now] = [false, true].map(|seen| {
+                SEEN.set(Some(seen));
+                let c = Course::new(&plan.line, dir, &tracks);
+                let [p, q] = ["잠실나루", "잠실"].map(|name| c.stations.iter().find(|s| s.stop.name == name).unwrap().d);
+                let (a, z) = (p.min(q), p.max(q));
+                let runs: Vec<Barrier> = barriers(&c, a, z).into_iter().filter(|r| r.first >= a && r.last <= z).collect();
+                SEEN.set(None);
+                (c, runs)
+            });
+            let long = |runs: &[Barrier], style: &str| -> f64 {
+                runs.iter()
+                    .filter(|r| r.style == style)
+                    .map(|r| (r.last - r.first) * if r.side == 0.0_f64 { 2.0_f64 } else { 1.0_f64 })
+                    .sum()
+            };
+            for (old, new, most) in [("mesh", "darkPanel", 1.01_f64), ("charcoal", "opaque", 2.5_f64)] {
+                let (was, is) = (long(&before.1, old), long(&now.1, new));
+                println!("{dir:+} {old} {was:.0} m, {new} {is:.0} m");
+                if was < 50.0_f64 || is < was * 0.99_f64 || is > was * most || long(&now.1, old) > 0.0_f64 {
+                    wrong.push(format!("{dir:+} {new}: {is:.0} m for {was:.0} m"));
+                }
+            }
+            let c = &now.0;
+            for run in &now.1 {
+                for side in [-1.0_f64, 1.0_f64].into_iter().filter(|side| run.side == 0.0_f64 || run.side == *side) {
+                    for i in 0_i32..=20_i32 {
+                        let d: f64 = run.first + (run.last - run.first) * f64::from(i) / 20.0_f64;
+                        let x: f64 = nearest_face(c, run, side, d);
+                        if rails(c, d).into_iter().any(|axis| (axis - x).abs() < 2.35_f64) {
+                            wrong.push(format!("{dir:+} {} {d:.0}: {x:.2}", run.style));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
 }

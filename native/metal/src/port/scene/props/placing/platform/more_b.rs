@@ -4,6 +4,7 @@
 //! waiting room or a row of machines leaves 1.5 m free in front.
 
 use super::Fit;
+use super::machines::SNACK;
 use super::more::STORE;
 
 pub fn fit(line: &str, stop: &str) -> Option<Fit> {
@@ -39,14 +40,14 @@ pub fn vending(line: &str, stop: &str) -> Option<&'static [u32]> {
     const COFFEE: u32 = 0x3b4044;
     const PALE: u32 = 0xe4e6e4;
     const GREY: u32 = 0xb4b8bb;
-    const BLACK: u32 = 0x222426;
     const CREAM: u32 = 0xe8dfa6;
     Some(match (line, stop) {
-        ("K1", "134") => &[GREY, GREY],
+        // Pictures of cups by day (36618): lit at night is an estimate.
+        ("K1", "134") => &[GREY, super::lamps::CUPS | GREY],
         ("K1", "P142") => &[COFFEE, GREY, GREY],
         ("K1", "P143") => &[PALE, PALE],
         ("K1", "P164") => &[STORE | GREY, GREY],
-        ("Kc", "P313") => &[BLACK, STORE | CREAM, STORE | CREAM],
+        ("Kc", "P313") => &[SNACK | PALE, STORE | CREAM, STORE | CREAM],
         ("Kc", "P314") => &[STORE | CREAM, GREY],
         ("K3", "314") => &[STORE | CREAM, GREY, GREY],
         ("K3", "316") => &[GREY, STORE | CREAM],

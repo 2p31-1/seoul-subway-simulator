@@ -1,14 +1,61 @@
 //! Parts of the platform things that shine by themselves, by day as well. The web has
 //! them as plain paint, so they go dark there at night.
 use super::super::super::platform::print;
-use super::super::super::{Frame, Mat};
+use super::super::super::{Frame, Lod, Mat};
+use super::super::{add_detail, verge::ranged};
 use crate::canvas::{Align, Baseline, Font, css};
 use crate::material::WEB_LOOK;
+use crate::scene::geometry::Batch;
 use crate::scene::korean_signs::station_font;
 
 /// Bottles and cans behind the glass of a drink machine. Its tubes light them, and at
 /// night they are as bright as by day (#37141, #38634, #40801).
 pub(crate) const GOODS: Mat = if WEB_LOOK { Mat::BASE } else { Mat::LIGHT };
+/// A bit above the colour of a machine that sells coffee from lit pictures of cups.
+pub(crate) const CUPS: u32 = 1 << 25;
+/// The advertising card under the window of a drink machine whose middle is at `d` and
+/// whose front is at `x`. A tube behind it lights it (#40348, #40397, #42969, #40330).
+/// It is half as wide as the machine and reaches from the slot to the window there.
+pub(crate) fn card(b: &Batch, d: f64, x: f64, f: f64, s: f64, color: u32) {
+    if WEB_LOOK {
+        return b.box_(Mat::BASE, d - s * 0.27, x, f + 0.61, 0.016, 0.2, 0.34, color);
+    }
+    b.box_(Mat::LIGHT, d - s * 0.24, x, f + 0.585, 0.016, 0.29, 0.5, color);
+}
+/// The front of a coffee machine: twelve lit pictures of cups on a dark face, red
+/// figures and the hatch (#40348, #40417, #36526, #37377). Measured on #40348 against a
+/// machine 1.84 m high. Lit at night in #40348 (a hall), #40417 and #40392 (the
+/// platforms of Unjeong and Wollong), the other two were taken by day. The tones of the
+/// pictures are arbitrary. The dark parts are always there. The cups melt into their pictures
+/// from 25 m on, and the pictures into one from 80 m on, where the gaps between them are as
+/// wide as a pixel.
+pub(crate) fn cup_front(b: &Batch, d: f64, x: f64, f: f64, s: f64) {
+    const TONES: [u32; 5] = [0xe6d3c0, 0xcfa88c, 0xd8c6dc, 0xc9d2b4, 0xdcc09a];
+    /// The same with a fifth of the brown of the cups, as much as these cover, and the mean of
+    /// all with the dark face between them. Mixed as light.
+    const MELTED: [u32; 5] = [0xd5c1af, 0xc19a80, 0xc9b5c8, 0xbbc0a4, 0xccb08c];
+    const ALL: u32 = 0xa6968b;
+    b.box_(Mat::RUBBER, d, x + s * 0.004, f + 1.385, 0.016, 0.81, 0.98, 0x16181a);
+    let center = b.coord(d, x, f + 0.93);
+    add_detail(b, center, "Platform machine", |b, lod| {
+        let near = lod == Lod::Near;
+        let tones = if near { TONES } else { MELTED };
+        for row in 0..3 {
+            for i in 0..4 {
+                let (along, y) = (d + s * (f64::from(i) - 1.5) * 0.21, f + 1.31 + 0.165 * f64::from(row));
+                b.box_(GOODS, along, x + s * 0.014, y, 0.008, 0.12, 0.16, tones[(row * 2 + i) as usize % tones.len()]);
+                if near {
+                    b.box_(GOODS, along, x + s * 0.02, y - 0.01, 0.008, 0.05, 0.075, 0x6b4026);
+                }
+            }
+        }
+        b.box_(GOODS, d + s * 0.13, x + s * 0.014, f + 1.13, 0.008, 0.03, 0.08, ALARM);
+    });
+    ranged(b, center, "Platform machine", [80., f64::INFINITY], |b| {
+        b.box_(GOODS, d, x + s * 0.014, f + 1.475, 0.008, 0.45, 0.79, ALL);
+    });
+    b.box_(Mat::RUBBER, d, x + s * 0.004, f + 0.71, 0.016, 0.28, 0.36, 0x22262a);
+}
 /// The lamp beside the bell of a hydrant.
 pub(super) const ALARM: u32 = 0xe8362a;
 const GREEN: u32 = 0x35e25f;
@@ -54,10 +101,9 @@ pub(super) fn buttons(f: &Frame<'_>) {
 #[cfg(test)]
 mod tests {
     use super::super::super::shared_ground::courses;
-    use super::super::{by_walls, machine_front, telephone, under, vendors};
+    use super::super::{by_walls, machine_front, telephone, under, vending, vendors};
     use super::*;
     use crate::material::{Surfaces, mat};
-    use crate::scene::geometry::Batch;
     use crate::seoul::network::Database;
 
     /// What gives light in the finished things, with its colour.
@@ -102,6 +148,49 @@ mod tests {
             lit.sort_by(|a, b| a.partial_cmp(b).unwrap());
             lit.dedup();
             assert!(lit.len() > 4, "{lit:?}");
+        }
+
+        // The card under the window is lit too: it is the only one of its height.
+        let tall = |key: Mat, paint: u32, high: f64| {
+            let b = Batch::new(&c, &kit, "Cards");
+            vendors(&b, d, 0., 1., 1., &[paint], false);
+            let model = b.finish();
+            let near = model.draws.iter().filter(|r| r.range.as_ref().is_none_or(|r| r.near == 0.));
+            let of = near.filter(|r| r.material == key).flat_map(|r| r.instances.iter());
+            of.filter(|i| (i.matrix().elements[5] - high).abs() < 1e-3).count()
+        };
+        assert_eq!(tall(Mat::LIGHT, 0xb4b8bb, 0.29), 1);
+        // The coffee machine has twelve pictures and neither the card nor the big window.
+        let coffee = CUPS | 0xb4b8bb;
+        assert_eq!([0.12, 0.05, 0.03, 0.29, 0.98].map(|h| tall(Mat::LIGHT, coffee, h)), [12, 12, 1, 0, 0]);
+        assert_eq!(tall(Mat::PAINT, coffee, 1.84), 1);
+        // Fewer parts from step to step, and light in each of them.
+        let b = Batch::new(&c, &kit, "Steps");
+        cup_front(&b, d, 0., 1., 1.);
+        let model = b.finish();
+        let parts = |near: f64| -> usize {
+            let of = model.draws.iter().filter(|r| r.range.as_ref().is_some_and(|r| r.near == near));
+            of.map(|r| r.instances.len()).sum()
+        };
+        assert_eq!([0_f64, 25_f64, 80_f64].map(parts), [25_usize, 13_usize, 1_usize]);
+        // Each station whose photograph shows one has one.
+        for (line, stop) in [
+            ("K1", "111"),
+            ("K1", "134"),
+            ("K1", "143"),
+            ("K1", "144"),
+            ("K1", "P145"),
+            ("K1", "P146"),
+            ("K1", "P148"),
+            ("K1", "P172"),
+            ("Kd", "K261"),
+            ("Kd", "K265"),
+            ("Kc", "K329"),
+            ("Kc", "K333"),
+            ("Kf", "P139"),
+            ("Kf", "P140"),
+        ] {
+            assert_eq!(vending(line, stop).unwrap().iter().filter(|p| *p & CUPS != 0).count(), 1, "{line} {stop}");
         }
     }
 }

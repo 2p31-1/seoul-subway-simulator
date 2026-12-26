@@ -60,7 +60,7 @@ pub(super) static METRO_C: &[Square] = &[
     Square { station: "창신", exit: "4", spots: &[(Metro(Twin(BLACK)), 0.3, -8.4, Look::Out)] },
     // At the foot of the high wall on the right (#28541).
     Square { station: "버티고개", exit: "3", spots: &[(Metro(Hedge(5)), 6.2, -1.5, Look::Left)] },
-    // Two at the corner of the steps, and a hedge from the pillar to the back
+    // Two at the corner of the steps, and a hedge from behind the pillar to the back
     // (#19129).
     Square {
         station: "내방",
@@ -68,7 +68,7 @@ pub(super) static METRO_C: &[Square] = &[
         spots: &[
             (Metro(Cycles(1)), 2.6, 3.1, Look::Out),
             (Metro(Cycles(1)), 3.6, 3.2, Look::Out),
-            (Metro(Hedge(4)), 2.3, -3.4, Look::Right),
+            (Metro(Hedge(4)), 2.3, -3.9, Look::Right),
         ],
     },
     // At the kerb on the left (#29716, #30060).
@@ -127,9 +127,9 @@ pub(super) static METRO_C: &[Square] = &[
         station: "시흥시청",
         exit: "2",
         spots: &[
-            (Metro(Cycles(1)), 2.6, -1.5, Look::Out),
-            (Metro(Cycles(1)), 2.6, -3.6, Look::Out),
-            (Metro(Cycles(1)), 2.6, -5.7, Look::Out),
+            (Metro(Cycles(1)), 2.6, -1.85, Look::Out),
+            (Metro(Cycles(1)), 2.6, -3.95, Look::Out),
+            (Metro(Cycles(1)), 2.6, -6.05, Look::Out),
         ],
     },
     // At the corner on the right, towards the road (#29428).
@@ -156,26 +156,28 @@ pub(super) static METRO_C: &[Square] = &[
     Square {
         station: "송도달빛축제공원",
         exit: "3",
-        spots: &[(Metro(Cycles(1)), -2.35, -1.9, Look::Out), (Metro(Cycles(1)), 2.35, -1.2, Look::Out)],
+        spots: &[(Metro(Cycles(1)), -2.35, -1.9, Look::Out), (Metro(Cycles(1)), 2.35, -1.9, Look::Out)],
     },
     // From the wall on the right (#24491).
     Square { station: "송도달빛축제공원", exit: "4", spots: &[(Metro(Hedge(4)), 5.4, -1.6, Look::Out)] },
     // Against the rail of the road on the left (#27248).
     Square { station: "아시아드경기장", exit: "2", spots: &[(Metro(Cycles(1)), -4.6, 3.1, Look::Out)] },
     // From the steps towards the road (#30711, #27246).
-    Square { station: "독정", exit: "1", spots: &[(Metro(Hedge(5)), 6.6, -0.4, Look::Out)] },
+    Square { station: "독정", exit: "1", spots: &[(Metro(Hedge(5)), 6.95, -0.4, Look::Out)] },
     Square { station: "독정", exit: "2", spots: &[(Metro(Hedge(4)), -5.5, 0.6, Look::Out)] },
-    // A low strip along the wall on the left (#29967).
-    Square { station: "보라매공원", exit: "2", spots: &[(Metro(Hedge(4)), -2.2, -3.3, Look::Left)] },
+    // A low strip along the wall on the left (#29967), behind the pillar (#24799).
+    Square { station: "보라매공원", exit: "2", spots: &[(Metro(Hedge(4)), -2.2, -3.9, Look::Left)] },
 ];
 
 #[cfg(test)]
 mod tests {
+    use super::super::sites::WITH_STREETS;
     use super::super::sites_metro::METRO;
     use super::super::sites_metro_b::METRO_B;
     use super::super::sites_outer::MOUTHS;
     use super::super::{sites_left, sites_rest, sites_suin};
     use super::*;
+    use crate::js;
     use crate::scene::land::{Land, Surface};
     use crate::scene::storefronts::testing::batch;
     use crate::scene::subway_entrances::entrances;
@@ -216,6 +218,40 @@ mod tests {
                 super::super::forecourt::square(&b, &Street(strip), e);
                 assert_eq!(b.finish().draws.is_empty(), strip, "{} {}", s.station, s.exit);
             }
+        }
+    }
+
+    /// In photographs the sign pillars of these exits stand on the right of the
+    /// door (#24492, #19301, #46126, #29460). Neither side is taken there.
+    #[test]
+    fn a_pillar_has_room_on_both_sides_of_the_door() {
+        for (station, exit) in [("송도달빛축제공원", "3"), ("독정", "1"), ("시흥시청", "2")] {
+            let e = entrances().find(|e| e.station == station && e.exit == exit).unwrap();
+            let (s, c) = js::sin_cos(e.yaw);
+            // The two places beside the door that `pole_place` has.
+            for side in [-1., 1.] {
+                let [u, v] = [side * (e.width / 2. + 0.55_f64), 0.45_f64 - e.length / 2.];
+                let [x, z] = [e.x + c * u + s * v, e.z - s * u + c * v];
+                assert!(!super::super::forecourt::taken(x, z, 0.3_f64), "{station} {exit} {side}");
+            }
+        }
+    }
+
+    /// The hedges at these exits begin behind the sign pillar (#19129, #24799).
+    #[test]
+    fn hedges_leave_the_pillar_its_place() {
+        for (station, exit, right) in [("내방", "5", 1.), ("보라매공원", "2", -1.)] {
+            let e = entrances().find(|e| e.station == station && e.exit == exit).unwrap();
+            let (s, c) = js::sin_cos(e.yaw);
+            // Beside the door, `back` metres behind its front. Someone who walks
+            // in has the local -u on the right.
+            let taken = |back: f64, radius: f64| {
+                let [u, v] = [-right * (e.width / 2. + 0.55_f64), back - e.length / 2.];
+                super::super::forecourt::taken(e.x + c * u + s * v, e.z - s * u + c * v, radius)
+            };
+            // The pillar stands where `pole_place` has it.
+            assert!(!taken(0.45_f64, 0.3_f64), "{station} {exit}");
+            assert_eq!(taken(3.9_f64, 0.), WITH_STREETS, "{station} {exit}");
         }
     }
 

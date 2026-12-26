@@ -467,6 +467,7 @@ pub fn lot_ground(line: &str, x: f64, z: f64) -> bool {
         "K2" => crate::scene::props::placing::yanghwa_ground(x, z),
         "K4" | "Kd" => crate::scene::props::placing::under_viaduct_ground(x, z),
         "Kc" => crate::scene::props::placing::jungnang_ground(x, z),
+        "Kj" | "KjD" | "K1" | "K1S" | "K1D" => crate::scene::props::placing::under_between_ground(line, x, z),
         "Kf" | "KfG" => crate::scene::props::placing::jungnang_ground(x, z) || crate::scene::props::placing::chuncheon_ground(x, z),
         _ => false,
     }

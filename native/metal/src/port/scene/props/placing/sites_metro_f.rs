@@ -23,8 +23,8 @@ pub(super) static METRO_F: &[Square] = &[
         exit: "2",
         spots: &[(Metro(Cycles(2)), 4., 0., Look::Right), (Metro(Grit), 3.4, -2.7, Look::Out), (Metro(Cycles(1)), 4.95, -1.5, Look::Right)],
     },
-    // Beside the steps on the right (#28658).
-    Square { station: "잠실", exit: "10", spots: &[(Metro(Cycles(4)), 3., 0.6, Look::Right)] },
+    // On the right, before the sign pillar (#28658, #46897).
+    Square { station: "잠실", exit: "10", spots: &[(Metro(Cycles(4)), 3., 1.4, Look::Right)] },
     // Along the wall on the right (#28626).
     Square { station: "사당", exit: "2", spots: &[(Metro(Grit), 2.45, -1.6, Look::Right)] },
     // At the kerb on the left (#20859).
@@ -140,7 +140,7 @@ pub(super) static METRO_F: &[Square] = &[
 mod tests {
     use super::super::super::Lod;
     use super::super::super::street_kr::mesh_of;
-    use super::super::forecourt::square;
+    use super::super::forecourt::{square, taken};
     use super::super::sites::WITH_STREETS;
     use super::super::sites_l1::kiosk;
     use super::super::sites_metro::METRO;
@@ -152,6 +152,7 @@ mod tests {
     use super::super::{sites_left, sites_rest, sites_street, sites_suin, sites_viaduct_b};
     use super::*;
     use crate::geom::color;
+    use crate::js;
     use crate::model::Shape;
     use crate::scene::land::{Land, Surface};
     use crate::scene::storefronts::testing::batch;
@@ -197,6 +198,21 @@ mod tests {
                 assert_eq!(b.finish().draws.is_empty(), strip || !WITH_STREETS, "{} {}", s.station, s.exit);
             }
         }
+    }
+
+    /// The sign pillar stands on the right of the steps at exit 10 of Jamsil
+    /// (#28658, #46897), and the cycles stand clear of it.
+    #[test]
+    fn cycles_at_jamsil_leave_the_pillar_its_place() {
+        let e = entrances().find(|e| e.station == "잠실" && e.exit == "10").unwrap();
+        let (s, c) = js::sin_cos(e.yaw);
+        // As `pole_place` has it. Someone who walks in has the local -u on the right.
+        let at = |u: f64, v: f64| [e.x + c * u + s * v, e.z - s * u + c * v];
+        let [x, z] = at(-e.width / 2. - 0.55, -e.length / 2. + 0.45);
+        assert!(!taken(x, z, 0.3_f64));
+        // The cycles are still there, nearer to the street.
+        let [x, z] = at(-3., -e.length / 2. - 1.4);
+        assert_eq!(taken(x, z, 0.), WITH_STREETS);
     }
 
     /// The kiosks at Sinchon are pale and the one at Cheongnyangni is dark. The

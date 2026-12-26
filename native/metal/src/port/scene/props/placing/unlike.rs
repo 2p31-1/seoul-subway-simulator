@@ -4,6 +4,10 @@
 //! a section is built again. Posts, sleepers and plates, which are set out alike, do
 //! not come through here.
 //!
+//! Relay cases come in two heights as well. In the film xd6NO3G6Lh8 a low case stands beside
+//! a high one at 1233 and at 2253 s, 0.74 and 0.70 of its height (measured, with the distance
+//! taken into account).
+//!
 //! Along the lids at Sindaebang the brightness goes up and down by some 5% (27439,
 //! measured). The range here is an estimate from that.
 use super::*;
@@ -31,6 +35,14 @@ pub(super) fn mixed(salt: u32, n: f64) -> u32 {
 pub(super) fn tone(seed: u32) -> u32 {
     let v = js::round(255. * (1. - RANGE * share(seed, 81))) as u32;
     v << 16 | v << 8 | v
+}
+/// A low relay case against the model. By the gauge of the track the low one at 1233 s is
+/// 1.3 to 1.5 m high and the high one 1.7 to 2.1 m. The model has 1.5 m and does not grow,
+/// because signs hang just over its roof. So the two differ less than those in the film.
+const LOW: f64 = 0.82;
+/// How high a relay case is against the model. That half of them are low is an estimate.
+pub(super) fn height(seed: u32) -> f64 {
+    if chance(seed, 83, 0.5) { LOW } else { 1. }
 }
 /// Half a turn for every other unit or so.
 pub(super) fn swapped(seed: u32) -> bool {

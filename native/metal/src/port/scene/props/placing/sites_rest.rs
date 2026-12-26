@@ -18,7 +18,7 @@ pub(super) static SQUARES: &[Square] = &[
     Square { station: "신대방", exit: "4", spots: &[(Metro(Extra::Cycles(2)), 3.1, -3., Look::Out)] },
     // A crowd of them along the green fence on the right, a few at the pillar
     // by the kerb (#28570).
-    Square { station: "대림", exit: "10", spots: &[(Metro(Extra::Cycles(7)), 4.6, 5.5, Look::Left), (Metro(Extra::Cycles(2)), -3.2, 8.5, Look::Out)] },
+    Square { station: "대림", exit: "10", spots: &[(Metro(Extra::Cycles(7)), 4.6, 4.1, Look::Left), (Metro(Extra::Cycles(2)), -3.2, 8.5, Look::Out)] },
     // One leans at the foot of the stairs on the left (#44699). Those at the
     // pillar on the right (#44701) have no room, the pavement is too narrow.
     Square { station: "의정부중앙", exit: "2", spots: &[(Metro(Extra::Cycles(1)), -3., -0.6, Look::Out)] },

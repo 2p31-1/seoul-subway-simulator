@@ -2,9 +2,8 @@
 //! the lamp mast of a yard and the heap at the end of a siding.
 #[cfg(test)]
 use super::super::yard_kr::FOOT;
-use super::super::yard_kr::{MARK, Yard, mesh};
+use super::super::yard_kr::{MARK, Yard, put};
 use super::*;
-use crate::geom::Matrix4;
 use crate::model::Range;
 use crate::scene::lane_station::drawn_reach;
 use crate::scene::rail_ground::{Axis, rail_decks};
@@ -170,11 +169,9 @@ pub(crate) fn heap_stop(b: &Batch, p: Vector3, yaw: f64) {
 
 /// The full model nearby and the plain one from there to `reach`.
 fn banded(b: &Batch, p: Vector3, kind: Yard, yaw: f64, reach: f64) {
-    let mut pose = Matrix4::new();
-    pose.make_rotation_y(yaw).set_position(p.x, p.y, p.z);
     for (lod, near, far) in [(Lod::Near, 0., 40.), (Lod::Mid, 40., reach)] {
         let part = Batch::new(&b.course, &b.kit, "Yard equipment");
-        mesh(kind, lod).set(&part, &pose);
+        put(&part, kind, lod, p, yaw);
         let mut model = part.finish();
         for draw in &mut model.draws {
             draw.range = Some(Range { center: p, near, far, hysteresis: 0. });

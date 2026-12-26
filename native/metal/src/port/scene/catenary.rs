@@ -651,7 +651,8 @@ fn cheongdam_portal(b: &Batch, d: f64, gap: f64, remaining: f64) {
         // Set the short inward-facing shelf above the canted roof envelope.
         b.box_(Mat::STEEL, d, x - s * 0.28, 4.19, 0.39, 0.059, 0.18, SHADE);
         b.box_r(Mat::STEEL, d, x - s * 0.42, 4.298, 0.254, 0.205, 0.34, 0x574c46, 0., 0., s * 0.47);
-        b.box_r(Mat::DIM, d, x - s * 0.534, 4.24, 0.021, 0.157, 0.298, 0xf5dfa9, 0., 0., s * 0.47);
+        let lamp = super::street_finish::after_dark(&b.kit, Mat::DIM);
+        b.box_r(lamp, d, x - s * 0.534, 4.24, 0.021, 0.157, 0.298, 0xf5dfa9, 0., 0., s * 0.47);
     }
 }
 

@@ -8,7 +8,7 @@ use super::open_concrete::cement;
 use super::other_lines::pair_beyond;
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::gyeongwon_yard::gyeongwon_extra;
-use super::props::placing::{POSTS, THIN, thinned, two_forms};
+use super::props::placing::{POSTS, THIN, off_bush, thinned, two_forms};
 use super::rail_ground::rail_decks;
 use super::seoul_facades::tree;
 use super::stations::bank_scrub::cut_at;
@@ -74,6 +74,10 @@ pub(crate) fn walls(from: &str, to: &str) -> &'static [Run] {
         ("간석", "동암") => &[(0.04, 0.74, -1., "sand"), (0.14, 0.93, 1., "grey")],
         ("동암", "백운") => &[(0., 0.86, -1., "grey"), (0.34, 0.75, 1., "glass")],
         ("백운", "부평") => &[(0.1, 0.46, 1., "grey")],
+        // Photo 45581 from the platform end towards Bupyeong: brown folds below the towers on
+        // the right, a pale wall with milky panes on the left, both with a green head. How far
+        // they go is an estimate.
+        ("부평", "부개") if !WEB_LOOK => &[(0.71, 0.97, -1., "brownHead"), (0.71, 0.97, 1., "paleHead")],
         ("부평", "부개") => &[(0.71, 0.97, -1., "mint")],
         ("부개", "송내") => &[(0.05, 0.86, -1., "grey")],
         ("송내", "중동") => &[(0.05, 0.83, -1., "grey"), (0.37, 0.85, 1., "glass")],
@@ -519,6 +523,9 @@ fn plinth_base(c: &Course, mid: f64, side: f64, offset: f64, style: &str) -> f64
     } else if style == "hillWall" && !WEB_LOOK {
         // Down into the slope of the bank, which lies 2.5 m below the rail there.
         -4.
+    } else if style == "greyTall" && c.line.code == "K2S" && !WEB_LOOK {
+        // It draws back from the shoulder, onto the ground of the depot.
+        -4.
     } else {
         -1.58
     }
@@ -662,6 +669,7 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
             _ if faced => 0xc9c5b9,
             _ if open => 0xb7b6af,
             _ if style == "stoneRib" => 0xd2dadf,
+            _ if style == super::yongdap_bank::STYLE => 0x857b70,
             _ => 0xa49c8f,
         };
         let kerb =
@@ -1076,7 +1084,7 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
                 let y = if offset < 4.8 { -0.48 - (offset - 3.06) * 1.16 / 1.74 } else { -1.64 - (offset - 4.8) * 6.56 / 4.3 };
                 let pt = b.coord(d, axis(d) + side * offset, y);
                 let salt = rng.next() * 4294967296.;
-                if land.as_ref().is_some_and(|land| !(land.planting_clear)(pt.x, pt.z, width)) {
+                if land.as_ref().is_some_and(|land| !(land.planting_clear)(pt.x, pt.z, width)) || !off_bush(b, d, axis(d) + side * offset, side, width) {
                     return;
                 }
                 tree(b, pt.x, pt.y, pt.z, height, &random(salt), width, true);
