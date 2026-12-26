@@ -141,6 +141,8 @@
 
 의정부경전철 범골부터 탑석까지 13개 역에서 두 계통 모두 바깥 창과 청색 사재, 은회색 기둥을 창 쪽에 배치했다. 청색 사재와 상부 차광부는 [범골](https://commons.wikimedia.org/wiki/File:U112_Bumgol_01.jpg), [동오](https://commons.wikimedia.org/wiki/File:U118_Dongo_01.jpg), [효자](https://commons.wikimedia.org/wiki/File:U121_Hyoja_01.jpg), [탑석](https://commons.wikimedia.org/wiki/File:U125_Tapseok_01.jpg) 등에서 확인했다. 방향별 기둥색은 [의정부시청](https://m.blog.naver.com/qkrtmdwns0x/223414882418) 등 [역별 자료](seoul-platform-details.md)를 따른다. 창 분할과 사재 간격을 한 형식으로 추정했고 반대편 홈까지의 연속성은 실측하지 않았다. 발곡·회룡·임시승강장은 이 창벽 적용 범위에서 제외했다.
 
+계단 둘레 난간의 납작한 기둥은 맨 스테인리스다. 갈색으로 보이는 사진(곤제 29351, 송산 29355)은 저녁 햇빛이 비친 것이고, 낮의 범골(30655)과 의정부중앙(44713)에서는 은색이다. 바닥을 가로지르는 좁은 띠는 회색 판석보다 조금만 붉은 알갱이 화강석이다(36423, 29347).
+
 인천공항 자기부상열차의 [장기주차장](https://m.blog.naver.com/xcheto/224473459155), [파라다이스시티](https://commons.wikimedia.org/wiki/File:StationParadiseCity.jpg), [워터파크](https://t1.daumcdn.net/cfile/tistory/992D54425A40A8DC1C), [용유](https://commons.wikimedia.org/wiki/File:Yongyu_Station_Platform.jpg)에서 어두운 등주와 노란 받침, 두 갈래 조명, 창가 철골을 확인했다. 용유 방면과 용유 종착 진입 홈에 적용했다. 천장 구조재와 등주를 분리하고 사진에 나무 의자가 보이는 곳은 외벽 쪽에 배치했다.
 
 신분당선 양재시민의숲과 청계산입구는 공용 안전문 모듈을 사용한다. [양재시민의숲 사진](https://m.blog.naver.com/gtree5115/224401616060)과 [청계산입구 사진](https://m.blog.naver.com/gtree5115/224401622626)을 따라 양쪽 문 위의 바탕을 흰색으로 맞췄다.

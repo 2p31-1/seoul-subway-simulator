@@ -3207,6 +3207,7 @@ pub(super) fn lay_deck(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f6
     });
 }
 
+const WELL_POST: u32 = if WEB_LOOK { 0x9a7d66 } else { 0xc6c5c2 };
 // Clear panes between flat steel posts under one thick polished rail.
 // The flight goes down the way `s`.
 #[allow(clippy::too_many_arguments)]
@@ -3220,17 +3221,17 @@ fn glass_well(b: &Batch, d: f64, x: f64, f: f64, labels: &Signs, roof: f64, out:
     }
     b.box_(Mat::GLASS, d, inner, f + 0.56, 0.02, 0.78, 13.9, 0xb9cfca);
     b.box_(Mat::GLASS, d + s * 7., x, f + 0.56, 2.18, 0.78, 0.02, 0xb9cfca);
-    // Brownish posts, clear panes and a frosted green one in every third bay
-    // (29345, 29349, 29353).
+    // Bare steel posts, brown only where the evening sun falls on them (29355, against 30655 and
+    // 44713), clear panes and a frosted green one in every third bay (29345, 29349, 29353).
     for i in js::range_to(0., 10.) {
         let u = d + s * (i / 5. - 1.) * 7.;
-        b.box_(Mat::STEEL, u, inner, f + 0.56, 0.09, 0.94, 0.03, 0x9a7d66);
+        b.box_(Mat::STEEL, u, inner, f + 0.56, 0.09, 0.94, 0.03, WELL_POST);
         if i < 10. && i % 3. == 0. {
             b.box_(Mat::BASE, u + s * 0.7, inner, f + 0.56, 0.026, 0.78, 0.92, 0xb9d2c1);
         }
     }
     for o in [0., 1.09, 2.18] {
-        b.box_(Mat::STEEL, d + s * 7., inner + out * o, f + 0.56, 0.03, 0.94, 0.09, 0x9a7d66);
+        b.box_(Mat::STEEL, d + s * 7., inner + out * o, f + 0.56, 0.03, 0.94, 0.09, WELL_POST);
     }
     b.pipe(Mat::CHROME, d - if s > 0. { 7.25 } else { 7. }, d + if s > 0. { 7. } else { 7.25 }, inner, f + 1.05, 0.045, 0xdfe2e3);
     b.rod(Mat::CHROME, b.coord(d + s * 7., inner, f + 1.05), b.coord(d + s * 7., wall, f + 1.05), 0.045, 0xdfe2e3, 0.);
@@ -3241,7 +3242,7 @@ fn glass_well(b: &Batch, d: f64, x: f64, f: f64, labels: &Signs, roof: f64, out:
         let [p, q] = [w[0], w[1]].map(|(u, o, h)| b.coord(d + s * u, inner + out * o, f + h));
         b.rod(Mat::CHROME, p, q, 0.045, 0xdfe2e3, 0.);
     }
-    b.box_(Mat::STEEL, d - s * 7.2, inner + out * 0.27, f + 0.47, 0.09, 0.94, 0.03, 0x9a7d66);
+    b.box_(Mat::STEEL, d - s * 7.2, inner + out * 0.27, f + 0.47, 0.09, 0.94, 0.03, WELL_POST);
     let thin = wall - out * 0.1;
     b.rod(Mat::CHROME, b.coord(d - s * 7., thin, f + 0.86), b.coord(d - s * 1.25, thin, f - 1.95), 0.022, 0xd3d7d8, 0.);
     for o in [-0.8, 0.8] {
