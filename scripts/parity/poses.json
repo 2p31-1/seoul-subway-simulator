@@ -6822,6 +6822,11 @@
 {"id": "bank-k1s-u-1002", "route": "K1S", "dir": -1, "station": "노량진", "offset": -1002, "train": "K1904", "view": "front", "time": "12:00", "tags": ["map"], "note": "서울 급행 앞을 막던 대방 지하도의 풀 비탈"},
 {"id": "bank-k1s-u-993", "route": "K1S", "dir": -1, "station": "노량진", "offset": -993, "train": "K1904", "view": "front", "time": "12:00", "tags": ["map"], "note": "서울 급행 앞을 막던 대방 지하도의 풀 비탈"},
 {"id": "bank-k1s-u-984", "route": "K1S", "dir": -1, "station": "노량진", "offset": -984, "train": "K1904", "view": "front", "time": "12:00", "tags": ["map"], "note": "서울 급행 앞을 막던 대방 지하도의 풀 비탈"},
-{"id": "bank-k1s-u-975", "route": "K1S", "dir": -1, "station": "노량진", "offset": -975, "train": "K1904", "view": "front", "time": "12:00", "tags": ["map"], "note": "서울 급행 앞을 막던 대방 지하도의 풀 비탈"}
+{"id": "bank-k1s-u-975", "route": "K1S", "dir": -1, "station": "노량진", "offset": -975, "train": "K1904", "view": "front", "time": "12:00", "tags": ["map"], "note": "서울 급행 앞을 막던 대방 지하도의 풀 비탈"},
+{"id": "cny-throat-low", "route": "Kc", "dir": 1, "station": "청량리", "offset": 0, "tags": ["map"], "view": "free", "world": [6300, 75, -1790, 6420, 22, -1960], "fov": 55, "note": "청량리 회기 쪽 구내의 갈림을 위에서"},
+{"id": "cny-throat-back", "route": "Kc", "dir": 1, "station": "청량리", "offset": 0, "tags": ["map"], "view": "free", "world": [6560, 75, -2190, 6450, 22, -2020], "fov": 55, "note": "회기 쪽에서 본 청량리 구내의 갈림"},
+{"id": "cny-throat-kf", "route": "Kf", "dir": 1, "station": "청량리", "offset": 0, "tags": ["map"], "view": "free", "world": [6300, 75, -1790, 6420, 22, -1960], "fov": 55, "note": "경춘선 장면의 청량리 구내"},
+{"id": "map-k1-cny-mouth-kc", "route": "Kc", "dir": 1, "station": "청량리", "offset": 0, "tags": ["map"], "view": "free", "world": [6300, 75, -1790, 6420, 22, -1960], "fov": 55, "note": "청량리와 회기 사이 1호선 굴 어귀를 위에서, 경의중앙선 장면"},
+{"id": "map-k1-cny-mouth-k1", "route": "K1", "dir": 1, "station": "회기", "offset": 0, "tags": ["map"], "view": "free", "world": [6300, 75, -1790, 6420, 22, -1960], "fov": 55, "note": "청량리와 회기 사이 1호선 굴 어귀를 위에서, 1호선 장면"}
 ]
 }
