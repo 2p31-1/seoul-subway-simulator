@@ -4819,6 +4819,11 @@
 {"id": "ramp-park-d", "route": "Kb", "dir": 1, "station": "인천대공원", "offset": 310, "view": "front", "note": "인천대공원 굴 어귀(D0nF5q4J4-s 3057초)", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
 {"id": "ramp-namdong-d", "route": "Kb", "dir": 1, "station": "남동구청", "offset": 810, "view": "front", "note": "남동구청 굴 어귀를 나온 자리(D0nF5q4J4-s 2925초)", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
 {"id": "ramp-dokjeong-top", "route": "Kb", "dir": 1, "station": "독정", "offset": 1080, "view": "drone", "orbit": {"radius": 90, "height": 45}, "note": "독정 굴 어귀와 옹벽을 위에서 본 것", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
-{"id": "ramp-asiad-top", "route": "Kb", "dir": 1, "station": "검바위", "offset": 700, "view": "drone", "orbit": {"radius": 90, "height": 45}, "note": "아시아드경기장 굴 어귀와 옹벽을 위에서 본 것", "time": "12:00", "trains": false, "tags": ["land", "kb"]}
+{"id": "ramp-asiad-top", "route": "Kb", "dir": 1, "station": "검바위", "offset": 700, "view": "drone", "orbit": {"radius": 90, "height": 45}, "note": "아시아드경기장 굴 어귀와 옹벽을 위에서 본 것", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "map-k1s-guro-1080-air", "route": "K1S", "dir": 1, "station": "구로", "offset": 1060, "view": "free", "world": [-8752, 46, 7836, -8711, 21, 7887], "fov": 55, "time": "12:00", "tags": ["map"], "note": "구로 남쪽 갈림의 아래 선로. 신호기와 고가 상판이 열차 자리에 들지 않는지"},
+{"id": "map-k1g-geumcheon-560-d", "route": "K1G", "dir": 1, "station": "금천구청", "offset": 560, "view": "front", "time": "12:00", "tags": ["map"], "note": "셔틀이 내려가기 시작하는 곳. 본선과 셔틀 사이의 전차선 기둥"},
+{"id": "map-k1g-geumcheon-600-air", "route": "K1G", "dir": 1, "station": "금천구청", "offset": 585, "view": "free", "world": [-7260, 48, 12770, -7224, 17, 12810], "fov": 55, "time": "12:00", "tags": ["map"], "note": "같은 자리를 위에서"},
+{"id": "map-k1g-doksan-740-d", "route": "K1G", "dir": 1, "station": "독산", "offset": 735, "view": "front", "time": "12:00", "tags": ["map"], "note": "담장 앞 덤불이 열차에 닿지 않는지"},
+{"id": "map-k1g-sindorim-820-d", "route": "K1G", "dir": 1, "station": "신도림", "offset": 820, "view": "front", "time": "12:00", "tags": ["map"], "note": "구로 구내 북쪽의 덤불과 옆 선로"}
 ]
 }

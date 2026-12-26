@@ -161,8 +161,11 @@ pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64
         rails.extend(neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)));
         rails.extend(joins_beside(c, d));
         rails.extend(shuttle_axes(c, d));
-        // Those of the fork south of Guro that pass near the level of these rails.
-        rails.extend(guro_beside(c, d).into_iter().filter(|[_, up]| js::abs(*up) < 5.).map(|[x, _]| x));
+        // Those of the fork south of Guro that pass near the level of the rails this post is
+        // for. The other direction runs many metres below the express flyover there.
+        let level = if reverse { c.beside(d) } else { 0. };
+        let near = |[x, up]: &[f64; 2]| js::abs(up - level) < 5. && js::abs(x - axis) > 0.5;
+        rails.extend(guro_beside(c, d).into_iter().filter(near).map(|[x, _]| x));
     }
     // Allow for the tilt of the coach at the top of the board or signal
     // and its end overhang on a curve. The U Line has a narrow guideway.

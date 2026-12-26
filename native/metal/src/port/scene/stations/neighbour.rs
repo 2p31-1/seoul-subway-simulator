@@ -4,6 +4,8 @@ use crate::js;
 use crate::lines::{Line, smoothstep};
 use crate::material::Mat;
 use crate::scene::byeongjeom_dive::way;
+use crate::scene::guro_junction::guro_beside;
+use crate::scene::guro_yard::guro_layout;
 use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
 use crate::scene::open_station::Apron;
 use crate::scene::ballast::ballast;
@@ -512,7 +514,10 @@ pub fn bush_beside(c: &Course, d: f64, x: f64, width: f64) -> Option<f64> {
     let others = neighbour_roads(c, d - 0.1, d + 0.1).into_iter().filter(level).map(|r| r.axis(c, d));
     let open = open_roads(c, d).into_iter().flatten().filter(|[_, up]| js::abs(*up) < 4.).map(|[x, _]| x);
     let own = [0., gap_at(c, d), siding_at(c, d), far_siding_at(c, d)];
-    let near = others.chain(open).chain(own).chain(joins_around(c, d)).fold(f64::INFINITY, |near, r| js::min(near, js::abs(r - x)));
+    // The yard at Guro and the fork south of it, which the station and the junction draw.
+    let yard = guro_layout(c, d).map(|g| g.positions.to_vec()).unwrap_or_default();
+    let fork = if c.line.shared { guro_beside(c, d) } else { vec![] }.into_iter().filter(|[_, up]| js::abs(*up) < 4.).map(|[x, _]| x);
+    let near = others.chain(open).chain(own).chain(yard).chain(fork).chain(joins_around(c, d)).fold(f64::INFINITY, |near, r| js::min(near, js::abs(r - x)));
     let fit = js::min(width, (near - 1.65) / 0.95);
     (fit > 0.6).then_some(fit)
 }

@@ -554,8 +554,7 @@ impl<'a> Ride<'a> {
                 let level = before.iter().filter(|p| (p[1] - r[1]).abs() < LEVEL);
                 let Some(old) = level.min_by(|p, q| (p[0] - r[0]).abs().total_cmp(&(q[0] - r[0]).abs())) else { continue };
                 let off = (old[0] - r[0]).abs();
-                // The cuts are 4 cm apart, in which a road that crosses at a slant moves over. Such
-                // a road is far away, so more is allowed there.
+                // A road far away can bend within the 4 cm between the cuts, so more is allowed there.
                 let slant = 0.002 * r[0].abs();
                 // A road that forks here starts beside a rail which itself runs on.
                 if off > 0.015 + slant && off < 0.5 && !here.iter().any(|o| o != r && (o[0] - old[0]).abs() < 0.015) {
@@ -566,7 +565,16 @@ impl<'a> Ride<'a> {
                     self.runs.note("step", a, off, 0.);
                 }
             }
+            // Where the rails before the cut would lie past it, going on as they do over the last
+            // 0.2 m. Those under a flyover cross it at up to 36 degrees.
+            let earlier = built.rails(z - 0.22);
             before = built.rails(z - 0.02);
+            for r in &mut before {
+                let same = earlier.iter().filter(|e| (e[1] - r[1]).abs() < 0.02 && (e[0] - r[0]).abs() < 0.2);
+                if let Some(e) = same.min_by(|p, q| (p[0] - r[0]).abs().total_cmp(&(q[0] - r[0]).abs())) {
+                    r[0] += (r[0] - e[0]) * 0.2;
+                }
+            }
             for d in (0..6).map(|j| a + f64::from(j) * 10. + 0.1).take_while(|d| *d < z) {
                 let mut xs: Vec<f64> = self.roads(&built, d).iter().filter(|r| r[1].abs() < CANT).map(|r| r[0]).collect();
                 xs.sort_by(f64::total_cmp);
