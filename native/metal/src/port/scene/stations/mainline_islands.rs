@@ -271,7 +271,7 @@ pub fn on_express_island(x: f64, z: f64) -> bool {
         z >= a && z <= q && x > l && x < r
     })
 }
-/// 이 섬들의 면에 붙은 선로의 자리인가. 본선과 4.3 m까지 가까운 것도 있다(상봉, OSM 634884003).
+/// 이 섬들의 면에 붙은 선로의 자리인가. 본선과 4.1 m까지 가까운 것도 있다(상봉, OSM 634883989).
 pub fn at_mainline_face(x: f64, z: f64) -> bool {
     on_mainline_island(x, z, 2.6) && !on_mainline_island(x, z, 0.9)
 }
@@ -1012,6 +1012,41 @@ mod tests {
                 );
             }
         }
+    }
+    /// 상봉 간선 섬의 두 면 앞에는 어느 노선, 어느 방향에서 보아도 선로가 본선의 높이로 끊김 없이 놓인다.
+    #[test]
+    fn both_faces_of_the_island_at_sangbong_have_a_track() {
+        use crate::course::Course;
+        use crate::scene::clearance::Clearance;
+        use crate::scene::seoul_land::{LandData, SeoulLand};
+        use crate::seoul::network::{Database, departure};
+        use std::sync::Arc;
+        if crate::material::WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let maps = LandData::load().unwrap();
+        let i = &SANGBONG[0];
+        let mut bare = vec![];
+        for line in ["Kc", "Kf"] {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, line, start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let land = SeoulLand::new(&c, &maps, &Arc::new(Clearance::new(&c)));
+                for s in js::upto(5., 335., 5.) {
+                    let [l, r] = i.edges(s);
+                    for (face, x) in [("북쪽", l - RIM), ("남쪽", r + RIM)] {
+                        let [x, z] = i.map(x, s);
+                        let rail = land.envelope.adjacent(x, z).height;
+                        if !land.siding_drawn([x, z], [rail - 0.7, rail + 0.7], 0.8) {
+                            bare.push(format!("{line} {dir:+} {face} {s:.0} m"));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(bare.is_empty(), "선로가 없는 곳 {}: {bare:?}", bare.len());
     }
     /// A track across part of a piece takes away that part only, and the rest has two ends.
     #[test]
