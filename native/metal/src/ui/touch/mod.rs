@@ -262,6 +262,10 @@ impl TouchHud {
     /// Returns whether the controls use this pointer. All others move the
     /// camera. A pointer keeps its owner from press to release.
     pub fn pointer(&mut self, e: &Pointer, t: &Trip) -> bool {
+        // Held for long enough before this, though no frame has come since.
+        if e.kind != Kind::Cancel && self.grip.as_ref().is_some_and(|g| g.id == e.id) {
+            self.run_hold(e.time);
+        }
         match e.kind {
             Kind::Down => self.down(e, t),
             Kind::Move => {
@@ -583,7 +587,7 @@ impl TouchHud {
         self.run_timers(now);
         at
     }
-    fn run_timers(&mut self, now: f64) {
+    fn run_hold(&mut self, now: f64) {
         if let Some((at, due)) = self.timer
             && at <= now
         {
@@ -600,6 +604,9 @@ impl TouchHud {
                 }
             }
         }
+    }
+    fn run_timers(&mut self, now: f64) {
+        self.run_hold(now);
         if self.idle.is_some_and(|at| at <= now) && !self.steady {
             self.idle = None;
             self.pose.awake = false;
@@ -629,7 +636,7 @@ impl TouchHud {
         if t.mode == Mode::Ride && self.grip.is_some() {
             self.cancel();
         }
-        self.pose.arming = self.arming.map(|from| if self.still { 1. } else { ((now - from) / 300.).min(1.) as f32 });
+        self.pose.arming = self.arming.map(|from| if self.still { 1. } else { ((now - from) / 300.).clamp(0., 1.) as f32 });
         let notch = if t.notch == EMERGENCY { BOTTOM - 2 } else { t.notch } as f32;
         if self.reading.is_none() || self.still {
             (self.pose.knob, self.glide) = (notch, None);

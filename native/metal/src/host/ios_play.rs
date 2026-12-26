@@ -45,6 +45,9 @@ pub struct Play<'a> {
     previous: Option<f64>,
     /// Milliseconds of the trip. Stands still while the app is away.
     clock: f64,
+    /// Time of the step under way, and where the clock will be then. The
+    /// touches it receives are told by them when they were made.
+    mark: Option<(f64, f64)>,
     /// The state of the sound as shown, and the clock when it was read.
     sound: (String, f64),
     dirty: bool,
@@ -89,6 +92,7 @@ impl<'a> Play<'a> {
             started: Instant::now(),
             previous: None,
             clock: 0.,
+            mark: None,
             sound: (String::new(), f64::NEG_INFINITY),
             dirty: true,
             drawn: 0,
@@ -148,7 +152,9 @@ impl<'a> Play<'a> {
                     gesture::Phase::Up => Phase::Up,
                     gesture::Phase::Cancel => Phase::Cancel,
                 };
-                game.session.ui.moment(seconds * 1000.);
+                if let Some((time, clock)) = self.mark {
+                    game.session.ui.moment(clock + (seconds - time) * 1e3);
+                }
                 game.event(Event::Point { phase, id: id.into(), x, y, touch: true });
             }
             In::Wheel { x, y, dx, dy, modifiers } => {
@@ -320,6 +326,9 @@ impl Engine for Play<'_> {
             self.dirty = true;
         }
         self.game.away(false);
+        let dt = self.previous.map_or(1. / 60., |before| (time - before).max(0.));
+        let clock = self.clock + if dt > GAP { 1. / 60. } else { dt } * 1e3;
+        self.mark = Some((time, clock));
         self.receive();
         let _ = self.screen.device.poll(wgpu::PollType::Poll);
         // A slow GPU would otherwise collect pictures and show every touch
@@ -327,8 +336,7 @@ impl Engine for Play<'_> {
         if self.queued.load(Ordering::Acquire) >= 2 {
             return;
         }
-        let dt = self.previous.replace(time).map_or(1. / 60., |before| (time - before).max(0.));
-        self.clock += if dt > GAP { 1. / 60. } else { dt } * 1e3;
+        (self.previous, self.clock) = (Some(time), clock);
         self.comfort();
         let start = Instant::now();
         let patches = self.game.frame(self.clock, wall_clock());
@@ -353,6 +361,7 @@ impl Engine for Play<'_> {
         // Closed already if the app came back too briefly for a step. What
         // follows may wait for the GPU, and only this thread opens the gate.
         self.game.away(false);
+        self.mark = None;
         self.receive();
         self.requests();
         // The app may be ended without a word from here on.

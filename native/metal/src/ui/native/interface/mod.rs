@@ -733,7 +733,8 @@ impl Interface {
         let s = self.small.as_mut().filter(|s| s.shown)?;
         let at = s.hud.elapse(now)?;
         self.requests.extend(std::mem::take(&mut s.hud.commands).into_iter().map(Request::Touch));
-        Some(at)
+        // A finger may have waited since before the last frame.
+        Some(at.max(self.now))
     }
     /// Draw a frame. `now` in milliseconds of a clock which never runs back,
     /// `clock` the time of day in seconds. Returns the parts of the picture
@@ -1169,8 +1170,9 @@ impl Interface {
     fn today(&self) -> String {
         crate::touch::reading::clock(self.clock)[..5].to_owned()
     }
-    /// The next event of a finger is of this time in milliseconds. Only the
-    /// time between them counts. Without it they are of the last frame.
+    /// The next event of a finger is of this time, on the clock of the frames.
+    /// Without it they are of the last frame, which may be long ago when the
+    /// picture stood still.
     pub fn moment(&mut self, ms: f64) {
         self.moment = Some(ms);
     }
@@ -1446,7 +1448,7 @@ impl Interface {
                 Phase::Up => touch::Kind::Up,
                 Phase::Cancel => touch::Kind::Cancel,
             };
-            let used = hud.pointer(&touch::Pointer { kind, id, x, y, time: now }, trip);
+            let used = hud.pointer(&touch::Pointer { kind, id, x, y, time }, trip);
             let under = hud.at(x, y);
             let over = under.is_some_and(|s| s.enabled && s.part != touch::Part::Panel);
             // A mouse is above them without a button, too.
