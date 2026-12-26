@@ -5,6 +5,7 @@
 use super::*;
 use crate::geom::{Has, Vertex, color};
 use crate::material::{Material, Surfaces, mat};
+use crate::scene::street_finish::LED;
 use std::collections::HashMap;
 
 pub type P = [f64; 3];
@@ -27,6 +28,8 @@ pub fn finishes(kit: &Surfaces) {
     kit.set("props-matte", base(0.86, 0.));
     kit.set("props-glossy", Material { polish: 0.10, ..base(0.36, 0.04) });
     kit.set("props-metal", Material { polish: 0.14, ..base(0.36, 0.72) });
+    super::weathered::copies(kit);
+    // Last, since it tells that all are there.
     kit.set("props-lens", base(0.18, 0.));
 }
 
@@ -180,11 +183,23 @@ impl Form {
     }
     /// A round bar along a path. Radii at both ends.
     pub fn tube(&mut self, finish: Mat, tint: u32, path: &[P], radius: [f64; 2], sides: usize) {
+        self.bar(finish, tint, path, radius, sides, [true; 2]);
+    }
+    /// `tube` without its ends, for one that ends inside of other things. A path
+    /// back to its start makes a ring without a seam.
+    pub fn pipe(&mut self, finish: Mat, tint: u32, path: &[P], radius: [f64; 2], sides: usize) {
+        self.bar(finish, tint, path, radius, sides, [false; 2]);
+    }
+    fn bar(&mut self, finish: Mat, tint: u32, path: &[P], radius: [f64; 2], sides: usize, caps: [bool; 2]) {
         let n = path.len();
+        let round = !caps[0] && sub(path[n - 1], path[0]).iter().all(|v| v.abs() < 1e-6);
+        // The ends of a ring lean like its other joints.
+        let (before, after) = if round { (n - 2, 1) } else { (0, n - 1) };
         let mut side = [0.; 3];
         let rings: Vec<Vec<P>> = (0..n)
             .map(|i| {
-                let along = unit(sub(path[(i + 1).min(n - 1)], path[i.saturating_sub(1)]));
+                let next = if i + 1 < n { i + 1 } else { after };
+                let along = unit(sub(path[next], path[if i > 0 { i - 1 } else { before }]));
                 // Carry the frame along, so that the tube does not twist.
                 let start = if i > 0 {
                     side
@@ -205,7 +220,7 @@ impl Form {
                     .collect()
             })
             .collect();
-        self.loft(finish, tint, &rings, [true; 2]);
+        self.loft(finish, tint, &rings, caps);
     }
     /// A disc or a rod between two points.
     pub fn rod(&mut self, finish: Mat, tint: u32, a: P, b: P, radius: f64, sides: usize) {
@@ -258,11 +273,50 @@ impl Made {
     pub fn put(&self, b: &Batch, p: Vector3, yaw: f64) {
         self.scaled(b, p, yaw, v3(1., 1., 1.), 0xffffff);
     }
-    /// The same in any pose.
-    pub fn set(&self, b: &Batch, pose: &Matrix4) {
+    /// `put` with its lenses lit whenever the street lamps are. `glass` is
+    /// their colour, as the material of the lamps has none from the mesh.
+    pub fn lit(&self, b: &Batch, p: Vector3, yaw: f64, glass: u32) {
         finishes(&b.kit);
         for (finish, shape) in &self.0 {
-            b.add(shape, *finish, pose, 0xffffff);
+            let (key, tint) = if *finish == LENS && b.kit.has(LED) { (LED, glass) } else { (*finish, 0xffffff) };
+            b.solid(shape, key, p.x, p.y, p.z, 1., 1., 1., tint, yaw);
+        }
+    }
+    /// Upright, all of it in one other material that takes the colours of the
+    /// mesh.
+    pub fn clad(&self, b: &Batch, p: Vector3, yaw: f64, key: Mat) {
+        self.clad_as(b, p, yaw, key, 1., 0xffffff);
+    }
+    /// `clad` with the height `tall` times that of the mesh and a `tint` over its colours.
+    pub fn clad_as(&self, b: &Batch, p: Vector3, yaw: f64, key: Mat, tall: f64, tint: u32) {
+        finishes(&b.kit);
+        for (_, shape) in &self.0 {
+            b.solid(shape, key, p.x, p.y, p.z, 1., tall, 1., tint, yaw);
+        }
+    }
+    /// Upright under a roof, where the weather does not reach.
+    pub fn sheltered(&self, b: &Batch, p: Vector3, yaw: f64, tint: u32) {
+        finishes(&b.kit);
+        for (finish, shape) in &self.0 {
+            b.solid(shape, super::weathered::dry(*finish), p.x, p.y, p.z, 1., 1., 1., tint, yaw);
+        }
+    }
+    /// `sheltered` in any pose.
+    pub fn sheltered_at(&self, b: &Batch, pose: &Matrix4, tint: u32) {
+        finishes(&b.kit);
+        for (finish, shape) in &self.0 {
+            b.add(shape, super::weathered::dry(*finish), pose, tint);
+        }
+    }
+    /// The same in any pose.
+    pub fn set(&self, b: &Batch, pose: &Matrix4) {
+        self.stained(b, pose, 0xffffff);
+    }
+    /// `set` with a `tint` over the colours in the mesh.
+    pub fn stained(&self, b: &Batch, pose: &Matrix4, tint: u32) {
+        finishes(&b.kit);
+        for (finish, shape) in &self.0 {
+            b.add(shape, *finish, pose, tint);
         }
     }
     /// `tint` multiplies the colours in the mesh.
@@ -329,6 +383,26 @@ mod tests {
         assert!((volume(&rod) - 0.02 * js::PI).abs() < 0.001);
         let sheet = made(&|f| f.slab(MATTE, 0xffffff, &[[0., 0.], [1., 0.], [1., 1.], [0., 1.]], 0.5, 0.1));
         assert!((volume(&sheet) - 0.1).abs() < 1e-5);
+    }
+    #[test]
+    fn a_pipe_lacks_its_ends_and_a_ring_its_seam() {
+        let made = |path: &[P], open: bool| {
+            let mut f = Form::default();
+            if open { f.pipe(MATTE, 0xffffff, path, [0.1; 2], 16) } else { f.tube(MATTE, 0xffffff, path, [0.1; 2], 16) }
+            f.done()
+        };
+        let bar = [[0., 1., 0.], [2., 1., 0.]];
+        assert_eq!(made(&bar, false).triangles() - made(&bar, true).triangles(), 2 * (16 - 2));
+        assert_eq!(made(&bar, false).bounds(), made(&bar, true).bounds());
+        let ring: Vec<P> = (0..=32)
+            .map(|i| {
+                let (s, c) = js::sin_cos(f64::from(i) / 32. * 2. * js::PI);
+                [10., c, 10. + s]
+            })
+            .collect();
+        // A gap would spoil the volume this far from the origin.
+        let ring = volume(&made(&ring, true));
+        assert!((0.1905..0.192).contains(&ring), "{ring}");
     }
     #[test]
     fn a_bend_is_smooth_and_an_edge_stays_sharp() {

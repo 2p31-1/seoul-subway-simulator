@@ -14,7 +14,9 @@ pub(crate) mod monitor_sites;
 pub use monitor::{Split, cctv, update_cctv};
 pub mod alley;
 pub mod belongings;
+pub mod board_kr;
 pub mod facade;
+pub mod fittings_kr;
 pub mod form;
 pub(crate) mod facade_sites;
 pub mod forecourt_cycles;
@@ -32,6 +34,7 @@ pub mod shelter_kr;
 pub mod shop_frames_kr;
 pub mod street;
 pub mod street_kr;
+pub mod street_more_kr;
 pub(crate) mod street_sites;
 #[cfg(feature = "captures")]
 pub mod studio;
@@ -39,6 +42,16 @@ pub mod trackside_kr;
 pub mod yard_detail;
 pub mod trees_kr;
 pub mod yard_kr;
+pub mod lineside_kr;
+pub mod mast_kr;
+pub(crate) mod door_table_kr;
+pub mod floor_marks_kr;
+pub mod square_kr;
+pub mod speaker_kr;
+pub mod stop_sign_kr;
+pub mod track_gear_kr;
+pub mod verge_kr;
+pub mod weathered;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lod {
@@ -106,6 +119,8 @@ impl<'a> Frame<'a> {
 }
 
 #[cfg(test)]
+pub(crate) mod shine;
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]
@@ -118,6 +133,10 @@ thread_local! {
 /// Keep a cluster in one distance band. Both batches own their sign keys,
 /// while all instances of a given geometry and material share a draw per band.
 fn add_detail(b: &Batch, center: Vector3, name: &'static str, build: impl Fn(&Batch, Lod)) {
+    add_changed(b, center, name, |key| key, build);
+}
+/// `add_detail` with another material for some of the draws.
+fn add_changed(b: &Batch, center: Vector3, name: &'static str, change: impl Fn(Mat) -> Mat, build: impl Fn(&Batch, Lod)) {
     #[cfg(test)]
     if BARE.get() {
         return;
@@ -127,6 +146,7 @@ fn add_detail(b: &Batch, center: Vector3, name: &'static str, build: impl Fn(&Ba
         build(&detail, lod);
         let mut model = detail.finish();
         for draw in &mut model.draws {
+            draw.material = change(draw.material);
             draw.range = Some(crate::model::Range {
                 center,
                 near,

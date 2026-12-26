@@ -60,6 +60,7 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
 pub fn own(kind: &str, name: &str) -> Option<Source> {
     let plain = super::program::LIBRARY.library.get(kind)?.clone();
     match name {
+        "seoul-clipped" => super::program::written(kind, "seoul-canopy").map(super::clipped::leaves),
         "seoul-grass" => Some(Source { fragment: super::season::grass(&plain.fragment).into(), ..plain }),
         "seoul-tunnel-lamp" => Some(tunnel_lamp(plain)),
         "seoul-bark" => Some(super::season::bark(plain)),

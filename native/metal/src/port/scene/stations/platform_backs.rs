@@ -2,7 +2,7 @@
 use super::uline::reversed;
 use crate::course::{Course, Platform};
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::geometry::{Batch, HALF, P, P3, ProfilePoint, Sweep, WHITE};
 use crate::scene::platform_finish::open_paving;
 use crate::scene::way::gap_at;
@@ -226,8 +226,13 @@ pub fn platform_back(b: &Batch, id: &str, x: f64, s: f64, a: f64, z: f64, f: f64
         }
         for i in js::upto(0., n, 2.) {
             let d = a + (i + 0.25) * pitch;
-            b.box_(Mat::STEEL, d, x - s * 0.045, f + 1.49, 1.16, 0.8, 0.05, 0x2e3332);
-            b.box_(Mat::GLASS, d, x - s * 0.075, f + 1.49, 1.04, 0.68, 0.02, 0x9fb9b4);
+            // Along the wall. The web has them across the platform.
+            let pane = |key: Mat, out: f64, high: f64, wide: f64, deep: f64, color: u32| {
+                let (w, l) = if WEB_LOOK { (wide, deep) } else { (deep, wide) };
+                b.box_(key, d, x - s * out, f + 1.49, w, high, l, color);
+            };
+            pane(Mat::STEEL, 0.045, 0.8, 1.16, 0.05, 0x2e3332);
+            pane(Mat::GLASS, 0.075, 0.68, 1.04, 0.02, 0x9fb9b4);
         }
         return true;
     }

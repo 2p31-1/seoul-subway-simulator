@@ -5,6 +5,7 @@ use crate::material::Mat;
 use crate::scene::exit_shape::{Board, frame_roof, prism};
 use crate::scene::geometry::Batch;
 use crate::scene::stations::exit_form::{Glaze, Site, TINTED};
+use crate::scene::stations::k7_survey::both;
 use crate::scene::subway_entrances::Entrance;
 
 const PIPE: u32 = 0xe6eae8;
@@ -24,7 +25,8 @@ pub enum Pipes {
 pub fn pipes(e: &Entrance) -> Option<Pipes> {
     match e.station {
         "동천" | "수지구청" | "성복" | "상현" | "광교중앙" => Some(Pipes::Gate),
-        "청계산입구" => Some(Pipes::Clam),
+        // The second swells to the other side (33099, 30744, 19412, 19069).
+        "청계산입구" | "양재시민의숲" => Some(Pipes::Clam),
         _ => None,
     }
 }
@@ -43,7 +45,7 @@ pub fn pipe_exit(b: &Batch, e: &Entrance, s: &Site, kind: Pipes) {
 
 /// Two bent red bars on the glass, `u` beside it. They meet at the top, and on
 /// Gate exits nearly at the foot too (19399). On Clam ones they stay apart (430).
-fn red_frame(b: &Batch, s: &Site, u: f64, v: f64, top: f64, foot: f64) {
+pub(super) fn red_frame(b: &Batch, s: &Site, u: f64, v: f64, top: f64, foot: f64) {
     let near = [(0.42, v - 0.08), (1.7, v - 0.3), (top, v)];
     let far = [(0.42, v + foot), (1.62, v + foot * 0.4 + 0.42), (top - 0.03, v + 0.08)];
     let bar = |a: (f64, f64), z: (f64, f64)| b.rod(Mat::PAINT, (s.point)(u, a.0, a.1), (s.point)(u, z.0, z.1), 0.035, RED, 0.09);
@@ -135,7 +137,9 @@ const RIB: [[f64; 2]; 11] = [
 ];
 fn clam(b: &Batch, e: &Entrance, s: &Site) {
     let (w, l) = (e.width, e.length);
-    let (point, u) = (s.point, w / 2.);
+    let u = w / 2.;
+    let turn = if e.station == "양재시민의숲" { -1. } else { 1. };
+    let point = |x: f64, h: f64, v: f64| (s.point)(turn * x, h, v);
     let front = -l / 2.;
     // Drawn for a mouth of 3.16 m.
     let scale = w / 3.16;
@@ -171,10 +175,10 @@ fn clam(b: &Batch, e: &Entrance, s: &Site) {
         let next = at(k + 1);
         let (start, end) = (if k == 0 { front - nose } else { v }, next);
         for i in 0..RIB.len() - 1 {
-            b.quad(TINTED, rib(i, 0.15, start), rib(i, 0.15, end), rib(i + 1, 0.15, end), rib(i + 1, 0.15, start), GREEN, 1.);
+            both(b, TINTED, [rib(i, 0.15, start), rib(i, 0.15, end), rib(i + 1, 0.15, end), rib(i + 1, 0.15, start)], GREEN);
         }
         let side = |h: f64, v: f64| point(-u - 0.04 + (post + u) * (h - 0.4) / 2.28, h, v);
-        b.quad(TINTED, side(0.45, v), side(2.6, v), side(2.6, next), side(0.45, next), GREEN, 1.);
+        both(b, TINTED, [side(0.45, v), side(2.6, v), side(2.6, next), side(0.45, next)], GREEN);
         // Pipes between the ribs.
         for i in [2, 5, 9] {
             b.rod(Mat::PAINT, rib(i, 0., v), rib(i, 0., next), 0.035, PIPE, 0.);
@@ -184,7 +188,7 @@ fn clam(b: &Batch, e: &Entrance, s: &Site) {
     for i in 0..RIB.len() - 1 {
         let foot = |i: usize| point(js::max(-u, js::min(u, u + RIB[i][0] * scale)), 0.9, last);
         if RIB[i + 1][1] > 0.9 {
-            b.quad(TINTED, foot(i), rib(i, 0., last), rib(i + 1, 0., last), foot(i + 1), GREEN, 1.);
+            both(b, TINTED, [foot(i), rib(i, 0., last), rib(i + 1, 0., last), foot(i + 1)], GREEN);
         }
     }
     hangers(b, s, front + 0.1, 3.02);

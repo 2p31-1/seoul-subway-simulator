@@ -65,11 +65,13 @@ pub fn court_on(s: &Shed, key: Mat, a: f64, z: f64, from: f64, to: f64, lift: f6
         }
     }
 }
+/// Top of the slabs of the square, above the land.
+pub const SQUARE: f64 = 0.07;
 pub fn unseo_plaza(s: &Shed) {
     let b = s.b;
     let rng = random(4208.);
     let slabs = paving(s, "Unseo slabs", 0.5, &["#b9a895", "#b39a8b", "#a99f93", "#c2b4a3", "#a88f82"], "#8f857a");
-    court(s, slabs, -35., 35., 36.5, 78., 0.07, 0xd6c6c2);
+    court(s, slabs, -35., 35., 36.5, 78., SQUARE, 0xd6c6c2);
     for q in [47., 62.] {
         court(s, Mat::CEMENT, -35., 35., q, q + 1.6, 0.085, 0x77787a);
     }

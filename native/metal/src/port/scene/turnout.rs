@@ -179,6 +179,8 @@ pub fn turnouts(c: &Course) -> &[Turnout] {
                 Turnout { start: f.start, end: f.end, main, branch: Road::Line(f.road), moves: true }
             }));
         }
+        // 벌어지지 않는 갈림에는 놓을 텅레일도 크로싱도 없다.
+        list.retain(|t| js::abs(t.end - t.start) > 1.);
         // 고무 바퀴와 자기부상에는 텅레일이 없다. 높이가 다른 선로의 레일은 따로 들어 올려 그린다.
         let railed = !matches!(&*c.line.train.code, "Kj" | "Kn" | "Kp");
         for t in &mut list {

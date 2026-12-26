@@ -4,7 +4,7 @@ use crate::course::Platform;
 use crate::js::{self, PI};
 use crate::lines::{Line, Stop};
 use crate::scene::korean_signs::same;
-use crate::scene::sign_readings::reading;
+use crate::scene::sign_readings::{plate_reading, reading};
 use crate::scene::stations::column_sheet::pier_sheet;
 use crate::scene::stations::korail_boards::blue_board;
 use crate::scene::station_plaques::{arrow, pill, spread, text, Panel, INK, WHITE};
@@ -239,7 +239,8 @@ fn framed(stop: &Stop, tone: Ink, Board { frame, ground, letters, width, height 
         text(p, &stop.code, x - wide / 2. - 64. * u, 106. * u, 36. * u, 72. * u, WHITE, 600, false);
         text(p, &plain(&stop.name), x, 106. * u, 98. * u, wide + 20., letters, 600, false);
         text(p, &stop.en, x, 190. * u, 46. * u, 640., letters, 600, false);
-        text(p, reading(&stop.name), x, 244. * u, 34. * u, 640., letters, 500, false);
+        let written = |name: &str| plate_reading(&stop.code, name).unwrap_or("undefined");
+        text(p, written(&stop.name), x, 244. * u, 34. * u, 640., letters, 500, false);
         let y = 334. * u;
         p.set_fill_style(line);
         for i in 0..46 {
@@ -257,7 +258,7 @@ fn framed(stop: &Stop, tone: Ink, Board { frame, ground, letters, width, height 
             pill(p, at - 12., y - 12., 24., 24., 12., line);
             text(p, &plain(&stop.name), at, 418. * u, 58. * u, 350., hue, 600, false);
             text(p, &stop.en, at, 476. * u, 30. * u, 350., hue, 600, false);
-            text(p, reading(&stop.name), at, 518. * u, 24. * u, 350., hue, 500, false);
+            text(p, written(&stop.name), at, 518. * u, 24. * u, 350., hue, 500, false);
         }
     };
     Panel { edge: Some(frame), enamel: true, ..Panel::new(width, height, px, py, paint) }
