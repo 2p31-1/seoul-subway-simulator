@@ -2,7 +2,7 @@
 use super::airport_stations::airport_station;
 use super::board_sizes::hang_board;
 use super::concourse::{Hall, station_hall};
-use super::catenary::{FLIGHT_ROOM, aerial, support, support_beside, supports, suspension};
+use super::catenary::{FLIGHT_ROOM, aerial, support, support_beside, supports_on, suspension};
 use super::dangsan::{dangsan_doors, dangsan_station};
 use super::geumjeong::geumjeong_station;
 use super::dobong::jangam_station;
@@ -4481,7 +4481,8 @@ pub(super) fn catenary_beside(
     let kh = c.line.code == "Kh";
     let shed = line_shed(c, st);
     let reach = (right - left) / 2.;
-    supports(
+    supports_on(
+        c,
         if approach { st.d - 174. } else { a },
         if approach { st.d + 174. } else { z },
         |d, _| {
@@ -4651,7 +4652,7 @@ fn station_yard(b: &Batch, st: &Platform, x: f64) {
         2.,
         3.2,
     );
-    supports(a, z, |d, _| {
+    supports_on(c, a, z, |d, _| {
         if js::abs(d - st.d) > st.half {
             support(
                 b,

@@ -5,7 +5,7 @@ use super::ballast::{TrackBeds, ballast, line_one_sleeper, track_bed};
 use super::bridges::{cheongdam_roof_end, covered_cheongdam, on_truss, spans};
 use super::buffer_stop::buffer_site;
 use super::buffer_stop_model::end_of_track;
-use super::catenary::{aerial, han_support, overhead, support, supports};
+use super::catenary::{aerial, han_support, overhead, support, supports_on};
 use super::gayang::{gayang_gap, gayang_siding};
 use super::geometry::*;
 use super::guideway::{guideway_deck, linear_motor, maglev_guide, plinth, power_rail, tyre_guide};
@@ -1973,7 +1973,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         }
     }
     if c.line.code.starts_with("K") {
-        supports(a, z, |d, _| {
+        supports_on(c, a, z, |d, _| {
             if hood_support(b, d) || onyang_support(b, d) {
                 return;
             }
@@ -3148,7 +3148,7 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
     if !deck {
         han_banks(b, a, z, &least, &most);
     }
-    supports(a, z, |d, _| {
+    supports_on(c, a, z, |d, _| {
         // The footbridge spans the tracks here. Keep the wires running below it.
         if js::abs((d - han.noryangjin) * c.dir + 130.) < 16. {
             return;
@@ -3179,7 +3179,7 @@ fn north_yard_portal(b: &Batch, d: f64) -> bool {
 }
 /// All of them between `a` and `z`, for a scene of another line that draws the yard.
 pub fn north_yard_portals(b: &Batch, a: f64, z: f64) {
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         north_yard_portal(b, d);
     });
 }
@@ -3333,7 +3333,7 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
         if !crate::seoul::map::climbs(c, (a + z) / 2.) {
             mains_edges(b, a, z, &roads, &|d| boxed(d, RAMP), &|d| beside_the_hall(at(d).x));
         }
-        supports(a, z, |d, _| {
+        supports_on(c, a, z, |d, _| {
             // Inside the box the wire hangs from its roof, and at the mouths from the headwalls.
             if !boxed(d, 6.) {
                 let [_, _, down, up] = roads(d);
@@ -3612,7 +3612,7 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
             );
         }
     }
-    supports(a, z, |d, _| support(b, d, &[0., gap(d)], -2.47, gap(d) + 2.47));
+    supports_on(c, a, z, |d, _| support(b, d, &[0., gap(d)], -2.47, gap(d) + 2.47));
 }
 
 #[cfg(test)]

@@ -4812,6 +4812,8 @@
 {"id": "rails-bridge-neunggok", "route": "Kc", "dir": -1, "station": "능곡", "offset": -454, "view": "free", "world": [-13587, 37.8, -5529, -13605, 13.8, -5547], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "다리 위의 옆 선로가 본선에 붙는 자리"},
 {"id": "rails-slab-kh", "route": "Kh", "dir": 1, "station": "삼동", "offset": 900, "view": "front", "tags": ["rails"], "note": "경강선 굴의 콘크리트 도상 (y1SC3C0GhiI 600초)"},
 {"id": "rails-slab-k8", "route": "K8", "dir": 1, "station": "구리", "offset": -700, "view": "front", "tags": ["rails"], "note": "별내선 굴의 콘크리트 도상 (NNj2ehp9ba8 168초)"},
+{"id": "rails-mast-gapyeong", "route": "Kf", "dir": -1, "station": "가평", "offset": -400, "view": "front", "tags": ["rails"], "note": "경춘선의 전주 간격 (xd6NO3G6Lh8 1005~1056초)"},
+{"id": "rails-mast-chowol", "route": "Kh", "dir": 1, "station": "초월", "offset": 900, "view": "front", "tags": ["rails"], "note": "경강선의 전주 간격 (y1SC3C0GhiI 1176초)"},
 {"id": "fork60-k1-d-01", "route": "K1", "dir": 1, "station": "연천", "offset": 166, "view": "front", "pitch": -5, "time": "12:00", "tags": ["fork60"], "note": "본선 분기기 60 m 앞, 크로싱 쪽"},
 {"id": "fork60-k1-d-02", "route": "K1", "dir": 1, "station": "전곡", "offset": -495, "view": "front", "pitch": -5, "time": "12:00", "tags": ["fork60"], "note": "본선 분기기 60 m 앞, 텅레일 쪽"},
 {"id": "fork60-k1-d-03", "route": "K1", "dir": 1, "station": "전곡", "offset": 130, "view": "front", "pitch": -5, "time": "12:00", "tags": ["fork60"], "note": "본선 분기기 60 m 앞, 크로싱 쪽"},

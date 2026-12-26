@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use super::catenary::{ORIGIN, SPAN as MAST_SPAN};
+use super::catenary::{ORIGIN, span};
 use super::gwangmyeong::gwangmyeong_layout;
 use super::turnout::{platform_end, platform_reach, rail_centre};
 use crate::course::{Course, Platform};
@@ -314,8 +314,8 @@ fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f6
     for offset in [0., 1.4, -1.4, 2.8, -2.8, 4.2, -4.2] {
         let at = d + offset;
         let tunnel = c.tunnel(at);
-        let grid = if tunnel { at / 24. } else { (at - ORIGIN) / MAST_SPAN };
-        if (grid - js::round(grid)).abs() * (if tunnel { 24. } else { MAST_SPAN }) < 1.2 {
+        let grid = if tunnel { at / 24. } else { (at - ORIGIN) / span(c) };
+        if (grid - js::round(grid)).abs() * (if tunnel { 24. } else { span(c) }) < 1.2 {
             continue;
         }
         let key = js::round(at) as i64;

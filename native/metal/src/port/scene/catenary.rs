@@ -18,7 +18,7 @@ use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::seoul::track_spacing::shared_route;
 use crate::geom::{CylinderGeometry, Geometry, LatheGeometry, Vector3, v2};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use std::sync::{Arc, LazyLock};
 
 // Common span grid for the station, open line and all Han River decks.
@@ -26,13 +26,24 @@ use std::sync::{Arc, LazyLock};
 // train/equipment.ts with its upper face exactly at train.wire.
 pub const SPAN: f64 = 30.;
 pub const ORIGIN: f64 = 2.;
-pub fn support_at(i: f64) -> f64 {
-    i * SPAN + ORIGIN
+/// 노선의 전주 간격. 경춘선은 가평 서쪽 380 m의 운전실 영상(xd6NO3G6Lh8 1005~1056초)에서 센 칸이 50~57 m이고,
+/// 경강선은 난간의 칸으로 어림한 약 50 m다(y1SC3C0GhiI 1176초). 두 노선의 나머지 구간은 같다고 추정했다.
+/// 다른 노선은 재지 않았다.
+pub fn span(c: &Course) -> f64 {
+    if !WEB_LOOK && matches!(&*c.line.code, "Kf" | "KfG" | "Kh") { 50. } else { SPAN }
 }
-pub fn supports(a: f64, z: f64, mut visit: impl FnMut(f64, f64)) {
-    let mut i = js::ceil((a - ORIGIN) / SPAN);
-    while support_at(i) < z {
-        visit(support_at(i), i);
+/// 간격이 `SPAN`인 노선에만 있는 자리의 전주들.
+pub fn supports(a: f64, z: f64, visit: impl FnMut(f64, f64)) {
+    every(SPAN, a, z, visit);
+}
+/// 이 노선의 간격으로 선 전주들.
+pub fn supports_on(c: &Course, a: f64, z: f64, visit: impl FnMut(f64, f64)) {
+    every(span(c), a, z, visit);
+}
+fn every(span: f64, a: f64, z: f64, mut visit: impl FnMut(f64, f64)) {
+    let mut i = js::ceil((a - ORIGIN) / span);
+    while i * span + ORIGIN < z {
+        visit(i * span + ORIGIN, i);
         i += 1.;
     }
 }
@@ -162,7 +173,9 @@ pub struct Overhead {
     pub paired: bool,
 }
 pub fn overhead(c: &Course, d: f64, axis: f64) -> Overhead {
-    let u = (d - ORIGIN) / SPAN;
+    let span = span(c);
+    let support_at = |i: f64| i * span + ORIGIN;
+    let u = (d - ORIGIN) / span;
     let i = js::floor(u);
     let t = u - i;
     let roll = c.frame(d).roll * c.layout_sign(d);
@@ -259,7 +272,7 @@ pub fn aerial(b: &Batch, a: f64, z: f64, axis: Axis) {
             let end = b.coord(d, q.p.return_x, q.p.return_y);
             b.rod(Mat::BASE, start, end, 0.012, 0x5b5752, 0.024);
         }
-        if d < z && i % 6. != 0. {
+        if d < z && i % (span(&c) / step) != 0. {
             drop(b, &q, d);
         }
         if d >= z {
@@ -268,7 +281,7 @@ pub fn aerial(b: &Batch, a: f64, z: f64, axis: Axis) {
         (p, previous) = (q, d);
         i += 1.;
     }
-    if (a - ORIGIN) % step == 0. && (a - ORIGIN) % SPAN != 0. {
+    if (a - ORIGIN) % step == 0. && (a - ORIGIN) % span(&c) != 0. {
         let q = point(b, a);
         drop(b, &q, a);
     }

@@ -5,7 +5,7 @@
 //! mains into its tunnel. All roads lie where the map has them. The trough
 //! and its walls are estimates.
 use super::ballast::ballast;
-use super::catenary::{support, supports};
+use super::catenary::{support, supports_on};
 use super::geometry::{Batch, P, P3, Sweep};
 use super::gwangmyeong::gwangmyeong_layout;
 use super::turnout::{Axis, junction};
@@ -261,7 +261,7 @@ pub fn draw_mapped(b: &Batch, a: f64, z: f64) {
                 d += 3.2;
             }
         }
-        supports(a, z, |d, _| {
+        supports_on(c, a, z, |d, _| {
             let mut x = [0, 1, 2, 3].map(|r| p.x(c, r, d));
             js::sort_by(&mut x, |p, q| p - q);
             support(b, d, &x[..2], x[0] - 2.41, x[1] + 2.2);
@@ -289,7 +289,7 @@ pub fn draw_mapped(b: &Batch, a: f64, z: f64) {
         ];
         b.sweep_with(Mat::CEMENT, a, z, &wall, 0x9b958a, 2.4, 2., Sweep { shift: Some(x), height: Some(&top), ..Sweep::default() });
     }
-    supports(a, z, |d, _| support(b, d, &[0., gap_at(c, d)], near(d) + 0.2, far(d) - 0.2));
+    supports_on(c, a, z, |d, _| support(b, d, &[0., gap_at(c, d)], near(d) + 0.2, far(d) - 0.2));
 }
 // Halfway to the next road where that is close, and no further than the
 // retaining walls of other cuts.

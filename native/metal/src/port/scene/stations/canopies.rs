@@ -5,7 +5,7 @@ use super::undercroft::{croft_bay, croft_hall, undercroft};
 use crate::course::Platform;
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
-use crate::scene::catenary::{supports, suspension};
+use crate::scene::catenary::{supports_on, suspension};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
@@ -1168,7 +1168,7 @@ pub fn canopy_wires(b: &Batch, st: &Platform) {
     if c.line.train.wire == 0. {
         return;
     }
-    supports(platform_end(c, st, -1.), platform_end(c, st, 1.), |d, _| {
+    supports_on(c, platform_end(c, st, -1.), platform_end(c, st, 1.), |d, _| {
         let gap = gap_at(c, d);
         let siding = siding_at(c, d);
         let twin = st.siding.as_deref() == Some("outer");
