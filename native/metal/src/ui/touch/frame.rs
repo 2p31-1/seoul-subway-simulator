@@ -581,11 +581,12 @@ impl Build<'_> {
     fn timetable(&mut self, x: f32, y: f32, tall: f32) {
         let Some(times) = &self.read.times else { return };
         let t = Type::new(12., 600.).line(tall.max(14.4)).tabular();
-        let (plain, strong) = (rgb(0xc9d8e6), rgb(0xeef4fb));
+        // Thin grey letters are lost before a white sky.
+        let (plain, strong) = (rgb(0xdde7f1), rgb(0xeef4fb));
         let part = |(name, value): &(&'static str, String)| {
             let mut list = vec![];
             if !name.is_empty() {
-                list.push((label(name, Type { weight: 400., ..t }), plain));
+                list.push((label(name, Type { weight: 530., ..t }), plain));
             }
             list.push((label(value, t), strong));
             list

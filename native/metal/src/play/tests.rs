@@ -786,6 +786,21 @@ fn a_held_lever_steps_by_its_own_clock() {
     let hint = all.iter().find(|e| e.label.contains("비상제동은 길게")).expect("a hint");
     // 54 below the safe area, which is at least 6.
     assert_eq!(hint.rect[1], 60.);
+
+    // The picture stands still for half a second, and a finger taps at its end.
+    let tap = |p: &mut Player, held: f64| {
+        let still = p.now;
+        p.session.ui.moment(still + 450.);
+        p.point(Finger::Down, x, y, true);
+        p.now = still + 500.;
+        p.frame();
+        p.session.ui.moment(still + 450. + held);
+        p.point(Finger::Up, x, y, true);
+        p.frame();
+        p.sim().notch
+    };
+    assert_ne!(tap(&mut p, 70.), touch::EMERGENCY);
+    assert_eq!(tap(&mut p, 400.), touch::EMERGENCY);
 }
 
 /// A small window has the instruments of a large one as long as the pointer
