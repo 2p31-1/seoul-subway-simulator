@@ -645,6 +645,27 @@ fn report(list: &[Ride], notes: &[Note]) {
         }
     }
 }
+/// 위의 표는 끈 계통까지 모두 센다. 한 지도를 말하는 것은 두 계통을 모두 켠 쌍뿐이라 따로 나누고, 어긋난 것은 노선별로 적는다.
+fn report_by_line(list: &[Ride], notes: &[Note]) {
+    let off = |i: usize| !list[i].course.line.shared;
+    let mut groups: BTreeMap<usize, BTreeMap<(usize, usize), bool>> = BTreeMap::new();
+    let mut lines: BTreeMap<(usize, String), [usize; 3]> = BTreeMap::new();
+    for n in notes {
+        let (a, b) = n.pair;
+        let group = usize::from(off(a)) + usize::from(off(b));
+        *groups.entry(group).or_default().entry(n.pair).or_default() |= n.state != State::Same;
+        let mut keys = [&*list[a].key, &*list[b].key];
+        keys.sort_unstable();
+        lines.entry((group, keys.join("–"))).or_default()[n.state as usize] += 1;
+    }
+    for (group, pairs) in &groups {
+        let name = ["두 계통을 모두 켠 쌍", "한 계통만 켠 쌍", "둘 다 끈 쌍"][*group];
+        println!("{name}: 견준 쌍 {}, 어긋난 쌍 {}", pairs.len(), pairs.values().filter(|&&off| off).count());
+        for ((_, keys), [same, moved, missing]) in lines.iter().filter(|row| row.0.0 == *group && row.1[1] + row.1[2] > 0) {
+            println!("  {keys}: 같음 {same}, 어긋남 {moved}, 없음 {missing}");
+        }
+    }
+}
 /// 같은 승강장 면에 서는 길이가 다른 열차와, 역 중심에서 잰 선두 위치.
 fn mixed_lengths(list: &[Ride]) {
     let mut faces: BTreeMap<(String, String), BTreeMap<String, String>> = BTreeMap::new();
@@ -789,6 +810,7 @@ fn every_run_shares_one_map() {
     let list: Arc<[Ride]> = rides(only.as_deref()).into();
     let notes = check(&list, shift);
     report(&list, &notes);
+    report_by_line(&list, &notes);
     mixed_lengths(&list);
     // 두 선로의 높이가 갈라지는 곳.
     for ride in list.iter().filter(|r| r.dir > 0. && r.name.ends_with("기본")) {
