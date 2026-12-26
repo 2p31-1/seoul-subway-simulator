@@ -95,7 +95,7 @@ struct Run {
 impl Runs {
     fn note(&mut self, kind: &'static str, d: f64, size: f64, reach: f64) {
         match self.0.iter_mut().rfind(|r| r.kind == kind) {
-            Some(run) if d - run.to <= reach => (run.to, run.size) = (d, run.size.max(size)),
+            Some(run) if d >= run.from && d - run.to <= reach => (run.to, run.size) = (d.max(run.to), run.size.max(size)),
             _ => self.0.push(Run { kind, from: d, to: d, size }),
         }
     }

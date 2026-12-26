@@ -431,13 +431,18 @@ impl<'a> Ride<'a> {
             let st = self.c.before(from);
             let place = (from - st.d) / 100.;
             if self.said.insert(format!("{what} {material:?} {:.0} {} {place:.0}", p[0], st.index)) {
-                println!(
+                let row = format!(
                     "    {} {:+.0} m, {what} at {:+.2} m, {:+.2} m up: {material:?} reaches in {depth:.2} m, {at:.2?}",
                     st.stop.name,
                     from - st.d,
                     p[0],
                     p[1],
                 );
+                println!("{row}");
+                // 제 선로에 걸린 자리는 묶음이 끝나기 전에도 볼 수 있게 바로 적는다.
+                if depth > OWN && p[0].abs() < 0.05 && p[1].abs() < CANT {
+                    let _ = writeln!(std::io::stderr(), "{} {}:{row}", self.c.line.code, self.c.dir);
+                }
             }
             let kind = match what {
                 "road" => "hit",
