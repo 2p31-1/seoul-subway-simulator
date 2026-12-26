@@ -302,7 +302,7 @@ pub fn namwirye_wall(c: &Course, d: f64) -> Option<f64> {
     let st = c.nearest(d);
     (&*c.line.code == "K8" && st.stop.code == "821").then(|| wall_height((d - st.d) * c.dir))
 }
-fn boundary(b: &Batch, a: f64, z: f64, st: &Platform, side: f64, edge: f64) {
+fn boundary(b: &Batch, a: f64, z: f64, st: &Platform, side: f64, edge: &dyn Fn(f64) -> f64) {
     let dir = b.course.dir;
     let at = |t: f64| st.d + dir * t;
     let lo = js::min((a - st.d) * dir, (z - st.d) * dir);
@@ -319,7 +319,7 @@ fn boundary(b: &Batch, a: f64, z: f64, st: &Platform, side: f64, edge: f64) {
             if height < 0.1 {
                 break 'next;
             }
-            let x = edge + side * 0.59;
+            let x = edge(d) + side * 0.59;
             b.box_(Mat::CEMENT, d, x, (height - 1.25) / 2., 0.44, height + 1.25, 3.031, 0x96948a);
             b.box_(Mat::BASE, d, x, height, 0.57, 0.172, 3.032, 0xbdbdb4);
             b.box_(Mat::BASE, d - 1.47, x - side * 0.219, (height - 0.55) / 2., 0.021, height + 0.55, 0.053, SLATE);
@@ -336,38 +336,41 @@ fn boundary(b: &Batch, a: f64, z: f64, st: &Platform, side: f64, edge: f64) {
 // station elevation into an artificial 27 m high wall at this portal.
 pub fn namwirye_approach(b: &Batch, a: f64, z: f64, st: &Platform) {
     let c = &b.course;
-    let gap = gap_at(c, (a + z) / 2.);
-    b.sweep(Mat::STONE, a, z, &[P(-3., -0.48), P(gap + 3., -0.48)], 0x817968, 2., 3.2);
+    // The roads draw apart towards the station, so everything beside them reads
+    // the gap where it stands. One gap for a whole section breaks at the next.
+    let (left, width) = (|_: f64| -3., |d: f64| gap_at(c, d) + 6.);
+    let bed = Sweep { shift: Some(&left), stretch: Some(&width), ..Sweep::default() };
+    b.sweep_with(Mat::STONE, a, z, &[P(0., -0.48), P(1., -0.48)], 0x817968, 2., 3.2, bed);
     for side in [-1., 1.] {
-        let axis = |_: f64| if side > 0. { gap } else { 0. };
+        let axis = |d: f64| if side > 0. { gap_at(c, d) } else { 0. };
+        let along = |key: Mat, points: &[ProfilePoint], color: u32| {
+            b.sweep_with(key, a, z, points, color, 1., 3.2, Sweep { shift: Some(&axis), ..Sweep::default() });
+        };
         let bank =
             [P(1.72, -0.31), P(2.53, -0.44), P(3.06, -0.48), P(4.8, -1.64), P(9.1, -8.2), P(13., -17.)].map(|[x, y, k]| [side * x, y, k]);
         b.sweep_with(Mat::STONE, a, z, &bank, 0x8e8571, 2., 2., Sweep { shift: Some(&axis), ..Sweep::default() });
         verge(b, a, z, side, &axis, false);
-        let u = axis(0.) + side * 2.18;
-        b.sweep(Mat::CEMENT, a, z, &[P(u - 0.18, -0.43), P(u - 0.18, -0.23), P(u + 0.18, -0.23), P(u + 0.18, -0.43)], 0xbcb7aa, 1., 3.2);
-        let edge = axis(0.) + side * 3.13;
-        b.sweep(
-            Mat::BASE,
-            a,
-            z,
-            &[P(edge, -0.7), P(edge, 0.29), P(edge + side * 0.17, 0.29), P(edge + side * 0.17, -0.7)],
-            0x97958d,
-            1.,
-            3.2,
-        );
-        boundary(b, a, z, st, side, edge);
+        let u = side * 2.18;
+        along(Mat::CEMENT, &[P(u - 0.18, -0.43), P(u - 0.18, -0.23), P(u + 0.18, -0.23), P(u + 0.18, -0.43)], 0xbcb7aa);
+        let fence = side * 3.13;
+        along(Mat::BASE, &[P(fence, -0.7), P(fence, 0.29), P(fence + side * 0.17, 0.29), P(fence + side * 0.17, -0.7)], 0x97958d);
+        let edge = |d: f64| axis(d) + fence;
+        boundary(b, a, z, st, side, &edge);
         let first = ((a - st.d) / 3.).ceil();
         let mut j = first;
         while st.d + 3. * j < z {
-            b.box_(Mat::STEEL, st.d + 3. * j, edge, 0.76, 0.067, 1.24, 0.071, ALUMINIUM);
+            let d = st.d + 3. * j;
+            b.box_(Mat::STEEL, d, edge(d), 0.76, 0.067, 1.24, 0.071, ALUMINIUM);
             j += 1.;
         }
         for h in [0.64, 1.09, 1.37] {
-            b.sweep(Mat::STEEL, a, z, &[P(edge, h), P(edge, h + 0.042)], ALUMINIUM, 1., 3.2);
+            along(Mat::STEEL, &[P(fence, h), P(fence, h + 0.042)], ALUMINIUM);
         }
     }
-    supports(a, z, |d, _| support(b, d, &[0., gap], -2.72, gap + 2.72));
+    supports(a, z, |d, _| {
+        let gap = gap_at(c, d);
+        support(b, d, &[0., gap], -2.72, gap + 2.72);
+    });
 }
 
 /// Glazed waiting room against the windows, with tiled corner posts and a
