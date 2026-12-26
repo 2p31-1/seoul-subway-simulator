@@ -23,10 +23,14 @@ pub const MORE: &[Row] = &[
     rule("K1", "양주"),
     rule("K1", "도봉산"),
     rule("K1", "창동"),
+    // Two running roads at one island. The roads beside it are those of `Kc`.
+    rule("K1", "회기"),
     // Nine platform roads, see `yeongdeungpo`.
     rule("K1", "영등포"),
     // Freight roads on both sides.
     rule("K1", "오류동"),
+    // Two pairs of running roads. Only the land can bring sidings.
+    rule("K1", "부평"),
     // The four roads of the Gyeongin Line become two.
     rule("K1", "동인천"),
     // South of Guro. The code K1 also covers K1S, K1D and K1G.

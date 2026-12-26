@@ -8,7 +8,7 @@ use super::stations::metro_pillar::metro_pillar;
 use super::stations::line2_signs::elevated_plaque;
 use super::stations::line_plaques::{line_plaque, standing_board};
 use super::stations::{suin_sheets, uncheon_board};
-use super::sign_readings::{reading, readings};
+use super::sign_readings::{plate_reading, reading, readings};
 use crate::canvas::{css, hex, Align, Baseline, Cap, Font, Gradient, Ink, Join, Outline, Pen};
 use crate::course::Platform;
 use crate::js;
@@ -474,7 +474,8 @@ fn wings(code: &str) -> Option<(u32, u32, Option<&'static str>)> {
         // 20260626 6호선 연신내역 역명판
         "614" => (0xc48841, 0xdf925c, None),
         // Digital Media City, 20191022-092436
-        "618" => (0xb06816, 0x167fbc, Some("数码媒体城")),
+        // The strip is teal over blue: 2443, 4104, 4259.
+        "618" => (0xb06816, if WEB_LOOK { 0x167fbc } else { 0x0c889c }, Some("数码媒体城")),
         // 20240810 암사역 역명판
         "810" => (0xc0607a, 0xc0607a, None),
         // 20240810 8호선 천호역 역명판
@@ -593,14 +594,14 @@ fn wing(route: &str, st: &Platform) -> Panel {
     } else if known.is_some() {
         stop.code == "614"
     } else {
-        st.layout.as_deref() == Some("island") || ["611", "613", "614", "615", "618"].contains(&&*stop.code)
+        st.layout.as_deref() == Some("island") || ["611", "613", "614", "615", "618"].contains(&&*stop.code) || !WEB_LOOK && stop.code == "616"
     };
     // Extend the enamel strip to the adjoining wall. The vertical centre
     // of the printed strip is 39 px above the plaque's mounting centre.
     let up = if among(route, "5678") { HIGH_STRIP } else { 0. };
     let mut bands = vec![(2.60 + up, 0.338, line)];
     if stop.code == "618" {
-        bands.extend([(2.878 + up, 0.102, 0x167fbc), (2.81 + up, 0.033, 0x064dca)]);
+        bands.extend(if WEB_LOOK { [(2.878 + up, 0.102, 0x167fbc), (2.81 + up, 0.033, 0x064dca)] } else { [(2.895 + up, 0.068, 0x0c889c), (2.827 + up, 0.067, 0x2470c4)] });
     } else if strip != line {
         bands.push((2.86 + up, 0.138, strip));
     }
@@ -629,8 +630,9 @@ fn wing(route: &str, st: &Platform) -> Panel {
         Some((0.69, 5., 0xe6e5df))
     };
     let stop = stop.clone();
-    let second = second_name(&stop.code).filter(|_| wall.is_some());
-    let guide = wall.is_some() && matches!(&*stop.code, "814" | "817");
+    let six = super::stations::k6_survey::second_name(route, &stop.code);
+    let second = second_name(&stop.code).filter(|_| wall.is_some()).or(six.map(|n| n.0));
+    let guide = wall.is_some() && (matches!(&*stop.code, "814" | "817") || !WEB_LOOK && stop.code == "815");
     Panel {
         at: 2.49 + up,
         bands,
@@ -641,18 +643,20 @@ fn wing(route: &str, st: &Platform) -> Panel {
                 p.set_fill_style(hex(strip));
                 p.fill_rect(0., 212., 1536., 49.);
                 if stop.code == "618" {
-                    p.set_fill_style(hex(0x064dca));
-                    p.fill_rect(0., 242., 1536., 12.);
+                    p.set_fill_style(hex(if WEB_LOOK { 0x064dca } else { 0x2470c4 }));
+                    p.fill_rect(0., if WEB_LOOK { 242. } else { 236. }, 1536., if WEB_LOOK { 12. } else { 25. });
                 }
             }
             // Transfer guide on the trailing side: printed on the green strip at
             // Jamsil (7524), on a separate orange plate at Garak Market (5505).
             if guide {
-                let orange = stop.code == "817";
+                // At Seokchon the plate is dark (2876, 5121, 33784, 39165).
+                let nine = stop.code == "815";
+                let orange = nine || stop.code == "817";
                 let x = 768. - side * if orange { 485. } else { 560. };
                 let y = if orange { 229. } else { 237. };
                 if orange {
-                    p.set_fill_style(hex(0xe07a34));
+                    p.set_fill_style(hex(if nine { 0x3a3b41 } else { 0xe07a34 }));
                     p.fill_rect(x - 270., 196., 540., 66.);
                 }
                 p.save();
@@ -668,7 +672,7 @@ fn wing(route: &str, st: &Platform) -> Panel {
                 p.line_to(1., 15.);
                 p.stroke();
                 p.restore();
-                let (label, size, room) = if orange { ("3호선 갈아타는 곳", 44., 380.) } else { ("2호선 갈아타는 곳", 34., 270.) };
+                let (label, size, room) = if nine { ("갈아타는 곳  9", 44., 380.) } else if orange { ("3호선 갈아타는 곳", 44., 380.) } else { ("2호선 갈아타는 곳", 34., 270.) };
                 text(p, label, x, y, size, room, WHITE, 600, false);
             }
             p.save();
@@ -686,7 +690,9 @@ fn wing(route: &str, st: &Platform) -> Panel {
                 p.fill_rect(-200., 388. - i * 20., 768., 15. - i * 1.9);
             }
             p.restore();
-            p.set_fill_style(hex(line));
+            // The names at Taereung stand on a newer coral strip (2872, 5589, 5595,
+            // 5887, 5938).
+            p.set_fill_style(hex(if !WEB_LOOK && stop.code == "645" { 0xbd6a50 } else { line }));
             p.fill_rect(0., 269., 1536., 120.);
             if !WEB_LOOK {
                 p.set_fill_style(hex(0xb4b7b6));
@@ -716,7 +722,7 @@ fn wing(route: &str, st: &Platform) -> Panel {
                 text(p, "(풍납토성)", 886., 340., 44., 191., WHITE, 600, false);
             }
             let cx = 768. - side * 48.;
-            text(p, &format!("{}{}", stop.en, if cheonho { " (Pungnaptoseong)" } else { "" }), cx, 437., 44., 286., WHITE, 500, false);
+            text(p, &format!("{}{}", stop.en, if cheonho { " (Pungnaptoseong)".to_owned() } else { six.map_or_else(String::new, |n| format!(" ({})", n.1)) }), cx, 437., 44., 286., WHITE, 500, false);
             text(
                 p,
                 &if let Some(cn) = cn { format!("{}  {}", cn, reading(&stop.name)) } else { reading(&stop.name).to_owned() },
@@ -1136,6 +1142,9 @@ fn seohae_capsule(p: &Pen, stop: &Stop, side: f64, prev: Option<&Stop>, next: Op
     p.arc(508., 132., 72., 0., 7.);
     p.fill();
     text(p, &stop.code, 508., 133., 60., 122., WHITE, 500, false);
+    if super::stations::ki_survey::capsule(p, stop) {
+        return;
+    }
     let (x, room) = if js::length(&stop.name) > 4 { (800., 400.) } else { (760., 330.) };
     text(p, &stop.name, x, 132., 102., room, INK, 600, false);
     text(p, &stop.en, 1165., 104., 46., 310., INK, 500, false);
@@ -1190,7 +1199,7 @@ fn line_board(stop: &Stop, tall: bool, sillim: bool) -> Panel {
         } else {
             (612., [(142., 120., 560.), (232., 48., w - 160.), (288., 34., w - 160.)])
         };
-        for ((name, weight), (y, size, width)) in [(&*stop.name, 600), (&*stop.en, 600), (readings(&stop.name).unwrap_or_default(), 500)].into_iter().zip(rows) {
+        for ((name, weight), (y, size, width)) in [(&*stop.name, 600), (&*stop.en, 600), (plate_reading(&stop.code, &stop.name).unwrap_or_default(), 500)].into_iter().zip(rows) {
             text(p, name, x, y, size, width, INK, weight, false);
         }
         let (y, reach) = if tall { (700., 200.) } else { (400., 270.) };
@@ -1444,7 +1453,7 @@ fn metro_capsule(route: &str, stop: &Stop, dir: f64) -> Option<Panel> {
             text(p, &station.code, x - 132., mid, 26., 48., tone, 600, false);
             text(p, &station.name, x - 34., mid, 45., 113., WHITE, 600, false);
             text(p, &station.en, x + 97., mid - 17., 26., 123., WHITE, 600, false);
-            text(p, reading(&station.name), x + 97., mid + 19., 18., 126., WHITE, 600, false);
+            text(p, plate_reading(&stop.code, &station.name).unwrap_or("undefined"), x + 97., mid + 19., 18., 126., WHITE, 600, false);
         }
         if next.is_some() {
             arrow(p, 1024. + side * 567., mid, side, 51., WHITE);
@@ -1458,7 +1467,7 @@ fn metro_capsule(route: &str, stop: &Stop, dir: f64) -> Option<Panel> {
         let name = if js::length(&stop.name) < 4 { spread(&stop.name, "  ") } else { stop.name.to_string() };
         text(p, &name, 580., 92., 96., 600., INK, 600, false);
         text(p, &stop.en, 580., 164., 42., 600., INK, 600, false);
-        text(p, reading(&stop.name), 580., 207., 29., 560., INK, 500, false);
+        text(p, plate_reading(&stop.code, &stop.name).unwrap_or("undefined"), 580., 207., 29., 560., INK, 500, false);
         p.restore();
     };
     Some(Panel { bands, enamel: true, ..Panel::new(4.16, 0.52, 2048., 256., paint) })
@@ -1658,7 +1667,10 @@ fn gongdeok_column(stop: &Stop) -> Panel {
 // station-sign-20181123-105434. Keep Jayang's current name at 728.
 fn round_column(stop: &Stop) -> Panel {
     let stop = stop.clone();
-    let war = stop.code == "628";
+    // Itaewon has the same white board without a second name (130, 2076, 2441,
+    // 3230, 33890).
+    let second = stop.code == "628";
+    let war = second || stop.code == "630";
     let hue = if war { INK } else { WHITE };
     Panel::new(0.5, 0.8, 400., 640., move |p, side, prev, next| {
         p.set_fill_style(if war { hex(0x252528) } else { hex(0x596525) });
@@ -1681,19 +1693,19 @@ fn round_column(stop: &Stop) -> Panel {
             text(p, s, x, y + 1., r * 0.86, r * 1.74, WHITE, 600, false);
         };
         number(p, 200., 95., 64., &stop.code, hex(0xbc7330));
-        text(p, if war { "삼각지" } else { "청  담" }, 200., 226., 91., 301., hue, 600, false);
-        if war {
+        text(p, if war { &*stop.name } else { "청  담" }, 200., 226., 91., 301., hue, 600, false);
+        if second {
             text(p, "(전쟁기념관)", 200., 301., 55., 331., hue, 600, false);
         }
-        text(p, &stop.en, 200., if war { 364. } else { 315. }, 43., 309., hue, 500, false);
-        if war {
+        text(p, &stop.en, 200., if second { 364. } else if war { 318. } else { 315. }, 43., 309., hue, 500, false);
+        if second {
             text(p, "(The War Memorial of Korea)", 200., 399., 22., 316., hue, 500, false);
         }
         text(
             p,
-            if war { "三角地   サムガクチ" } else { "清潭   チョンダム" },
+            if second { "三角地   サムガクチ" } else if war { readings(&stop.name).unwrap_or_default() } else { "清潭   チョンダム" },
             200.,
-            if war { 437. } else { 377. },
+            if second { 437. } else if war { 372. } else { 377. },
             29.,
             313.,
             hue,
@@ -1832,7 +1844,7 @@ fn namwirye(p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
     text(p, "821", 200., 131., 58., 108., WHITE, 600, false);
     text(p, "남 위 례", 200., 274., 84., 282., INK, 600, false);
     text(p, "Namwirye", 200., 348., 40., 250., INK, 500, false);
-    text(p, "南慰礼   ナムイレ", 200., 396., 30., 250., INK, 500, false);
+    text(p, "南慰礼   ナムィレ", 200., 396., 30., 250., INK, 500, false);
     p.set_stroke_style(grey);
     p.set_line_width(4.);
     p.set_line_dash(&[4., 7.]);
@@ -1956,7 +1968,7 @@ pub fn column_plaque(line: &Line, st: &Platform) -> Option<Panel> {
     if line.code.starts_with("K5") && st.stop.code == "548" {
         return Some(Panel::new(0.54, 0.486, 640., 576., gangdong));
     }
-    if (line.code == "K6" && st.stop.code == "628") || (line.code == "K7" && st.stop.code == "729") {
+    if (line.code == "K6" && (st.stop.code == "628" || !WEB_LOOK && st.stop.code == "630")) || (line.code == "K7" && st.stop.code == "729") {
         return Some(Panel { bend: line.code == "K6", ..round_column(&st.stop) });
     }
     if line.code == "K7" {

@@ -5,6 +5,7 @@ use crate::geom::*;
 use crate::js;
 use crate::material::{KeyMap, Mat, Surfaces};
 use crate::model::{Draw, Instance, Model, Range, Shape};
+use crate::seoul::trunk::Home;
 use std::cell::{Cell, RefCell};
 use std::sync::{Arc, LazyLock};
 
@@ -98,6 +99,16 @@ struct Collection {
     instances: Vec<Instance>,
 }
 
+/// Things drawn in full within `edge` of a point and plain beyond it.
+struct Forms {
+    center: Vector3,
+    edge: f64,
+    parts: [Batch; 2],
+}
+/// Whether the rest of a section goes along in both forms where it has the same shape and
+/// material, so that the walls bring no draws of their own. It takes some memory.
+const SHARE: bool = true;
+
 /// The rarely used arguments of `sweep`, in their original order. They may
 /// call the batch again: nothing is borrowed while they run.
 #[derive(Clone, Copy, Default)]
@@ -110,6 +121,8 @@ pub struct Sweep<'a> {
     /// Width factor at a distance.
     pub stretch: Option<&'a dyn Fn(f64) -> f64>,
     pub uv_origin: f64,
+    /// Counts the texture against the distances. See `Batch::back`.
+    pub back: bool,
     /// Metres across the texture before the first point.
     pub u_start: f64,
     /// Height at (d, x, y), in place of the profile's.
@@ -163,6 +176,11 @@ pub struct Batch {
     /// Columns of a roof that things can hang on: distance, lateral place, half
     /// the depth and the floor. See `props::placing::platform`.
     pub uprights: RefCell<Vec<[f64; 4]>>,
+    /// Cameras that wait for the roof: distance, lateral place, the side away from the edge,
+    /// the way they look, the floor and the roof. See `platform::overhead`.
+    pub hung: RefCell<Vec<[f64; 6]>>,
+    /// Every column that `platform::Columns` had, in the order of `uprights`.
+    pub shafts: RefCell<Vec<[f64; 4]>>,
     /// Lights placed so far, where a floor is going to mirror them.
     pub lamps: RefCell<Option<Vec<Lamp>>>,
     /// Ballast laid so far, to find where two roads share it.
@@ -178,6 +196,13 @@ pub struct Batch {
     /// The station of another line, drawn beside the one the player's train calls at
     /// (`other_lines::partners`). What both lines share is left to that one.
     pub part: bool,
+    /// Ends of the section of track that it holds, for one that holds a section.
+    pub section: Option<[f64; 2]>,
+    /// The walls, once in full and once plain. See `in_forms`.
+    forms: RefCell<Vec<Forms>>,
+    /// The train whose signals stand beside this track, and where its course has the track.
+    /// `None` where they are those of `course`.
+    pub train: Option<(Arc<Course>, Home)>,
     _building: crate::material::Building,
 }
 /// The arguments of one `box` call.
@@ -214,11 +239,16 @@ impl Batch {
             model: RefCell::default(),
             boxes: RefCell::default(),
             uprights: RefCell::default(),
+            shafts: RefCell::default(),
+            hung: RefCell::default(),
             lamps: RefCell::default(),
             beds: RefCell::default(),
             stands: RefCell::default(),
             streets: None,
             part: false,
+            section: None,
+            forms: RefCell::default(),
+            train: None,
             displays: vec![],
             _building: kit.build(),
         }
@@ -242,6 +272,11 @@ impl Batch {
         draw();
         self.axis.set(line);
         self.frame.set(known);
+    }
+    /// Whether the train runs up the line. What is counted along a wall then begins at the
+    /// far end, so that a place looks the same from both directions. The web does not do it.
+    pub fn back(&self) -> bool {
+        !crate::material::WEB_LOOK && self.course.dir < 0.
     }
     /// `course.layoutSign(d)` of the line as the batch sees it.
     pub fn layout_sign(&self, d: f64) -> f64 {
@@ -296,6 +331,10 @@ impl Batch {
     /// Whether the draw calls now belong to a road over the player's tunnel.
     pub fn above(&self) -> bool {
         self.lift.get().is_some_and(|lift| lift.0 != BESIDE)
+    }
+    /// Whether the draw calls now lie at a height of their own, which a batch made for a part does not know.
+    pub fn lifted(&self) -> bool {
+        self.lift.get().is_some()
     }
     pub fn coord(&self, d: f64, x: f64, y: f64) -> Vector3 {
         coord(&self.frame(d), x * self.layout_sign(d), y)
@@ -535,7 +574,13 @@ impl Batch {
         // Far along a line 32-bit coordinates are as coarse as the joints of
         // tiles, which then fray. Whole repeats are left out of the count.
         let whole = tile * 40.;
-        let origin = if crate::material::WEB_LOOK || o.uv_origin != 0. { o.uv_origin } else { js::floor(a / whole) * whole };
+        let origin = match () {
+            _ if crate::material::WEB_LOOK || o.uv_origin != 0. => o.uv_origin,
+            // From the other end of the line, where the trains down it begin to count.
+            _ if o.back => self.course.length - js::floor((self.course.length - b) / whole) * whole,
+            _ => js::floor(a / whole) * whole,
+        };
+        let way = if o.back { -1. } else { 1. };
         let parts = ((b - a) / step).ceil();
         let span = points.len();
         let mut diffs = vec![0.; span];
@@ -562,7 +607,7 @@ impl Batch {
                 let brightness = k * o.lum.map_or(1., |f| f(d, x, y));
                 let at = [p.x - p.dz * x, p.y + y * cosine + xx * sign * sine, p.z + p.dx * x];
                 let u = if spread { points[0][0] * width + offset + run[j] * width.abs() } else { diffs[j] + o.u_start };
-                let uv = [u / tile, (d - origin) / tile];
+                let uv = [u / tile, way * (d - origin) / tile];
                 out.push(Vertex::at(at, uv).with_color([rgb.r * brightness, rgb.g * brightness, rgb.b * brightness]));
             }
         }
@@ -628,9 +673,131 @@ impl Batch {
         self.index.borrow().keys().any(|k| k.1 == key)
             || self.meshes.borrow().iter().any(|m| m.0 == key)
             || self.model.borrow().draws.iter().any(|d| d.material == key)
+            || self.forms.borrow().iter().any(|f| f.parts[0].uses(key))
+    }
+    /// Builds something in full and once more with `true`, plain. All that has the same
+    /// centre and edge is drawn together, one form at a time.
+    pub fn in_forms(&self, center: Vector3, edge: f64, build: impl Fn(&Batch, bool)) {
+        // Nothing is borrowed while it runs.
+        let mut forms = self.forms.take();
+        let at = forms.iter().position(|f| f.center == center && f.edge == edge).unwrap_or_else(|| {
+            let parts = [(); 2].map(|_| Batch::new(&self.course, &self.kit, "Wall").turned(self.turn));
+            forms.push(Forms { center, edge, parts });
+            forms.len() - 1
+        });
+        for (part, plain) in forms[at].parts.iter().zip([false, true]) {
+            part.axis.set(self.axis.get());
+            part.frame.set((f64::NAN, Frame::default()));
+            // The list of upright boxes takes the full form alone, in the order of the calls.
+            if !plain {
+                part.boxes.replace(self.boxes.take());
+            }
+            build(part, plain);
+            if !plain {
+                self.boxes.replace(part.boxes.take());
+            }
+        }
+        self.forms.replace(forms);
+    }
+    /// Moves what has the shape and the material of a wall into both of its forms.
+    fn share(&self, Forms { parts, .. }: &Forms) {
+        self.meshes.borrow_mut().retain(|(key, from)| {
+            let own = !parts.iter().any(|p| p.meshes.borrow().iter().any(|m| m.0 == *key));
+            for part in parts.iter().filter(|_| !own) {
+                part.mesh(*key, |g| {
+                    let first = g.vertices.len() as u32;
+                    g.vertices.extend(from.vertices.iter().cloned());
+                    g.indices.extend(from.indices.iter().map(|i| i + first));
+                });
+            }
+            own
+        });
+        self.collections.borrow_mut().retain(|from| {
+            let same = |c: &Collection| c.material == from.material && Arc::ptr_eq(&c.shape, &from.shape);
+            let own = !parts.iter().any(|p| p.collections.borrow().iter().any(same));
+            for part in parts.iter().filter(|_| !own) {
+                let mut list = part.collections.borrow_mut();
+                let instances = from.instances.iter().cloned();
+                match list.iter().position(same) {
+                    Some(at) => list[at].instances.extend(instances),
+                    None => list.push(Collection { shape: from.shape.clone(), material: from.material, instances: instances.collect() }),
+                }
+            }
+            own
+        });
+    }
+    /// The triangles drawn so far that come near one of these places, `reach` metres to its
+    /// sides, below it and above it. Without what is only seen from afar, and the shadows.
+    pub fn around(&self, places: &[[f64; 3]], reach: [f64; 3]) -> Vec<(Mat, [[f64; 3]; 3])> {
+        use super::props::placing::platform::overhead::touches;
+        let [wide, low, high] = reach;
+        // Most of a station is below all of the places: rails, floors, seats and doors.
+        let level = |up: f64| places.iter().map(|p| p[1] * up).fold(f64::NEG_INFINITY, js::max) * up;
+        let (bottom, top) = (level(-1.) - low, level(1.) + high);
+        let mut out = vec![];
+        let long = |g: &Geometry| g.vertices.iter().map(|v| js::hypot(&v.position.map(f64::from))).fold(0., js::max);
+        // `long` is that of the shape, which its instances share.
+        let mut take = |key: Mat, g: &Geometry, instance: Option<(&Instance, f64)>| {
+            if let Some((i, long)) = instance {
+                let far = long * i.columns[..3].iter().map(|c| js::hypot(&c.map(f64::from))).sum::<f64>();
+                let at = i.columns[3].map(f64::from);
+                let beside = |p: &[f64; 3], k: usize| js::abs(p[k] - at[k]) < far + wide;
+                let level = |p: &[f64; 3]| at[1] + far > p[1] - low && at[1] - far < p[1] + high;
+                if !places.iter().any(|p| level(p) && beside(p, 0) && beside(p, 2)) {
+                    return;
+                }
+            }
+            let instance = instance.map(|(i, _)| i);
+            let point = |n: usize| {
+                let p = g.vertices[n].position.map(f64::from);
+                instance.map_or(p, |i| {
+                    let c = i.columns.map(|c| c.map(f64::from));
+                    std::array::from_fn(|k| c[0][k] * p[0] + c[1][k] * p[1] + c[2][k] * p[2] + c[3][k])
+                })
+            };
+            let count = if g.indices.is_empty() { g.vertices.len() } else { g.indices.len() };
+            for n in 0..count / 3 {
+                let corner = |k: usize| g.indices.get(3 * n + k).map_or(3 * n + k, |i| *i as usize);
+                if instance.is_none() {
+                    let y = [0, 1, 2].map(|k| f64::from(g.vertices[corner(k)].position[1]));
+                    if y.iter().all(|y| *y < bottom) || y.iter().all(|y| *y > top) {
+                        continue;
+                    }
+                }
+                let t: [[f64; 3]; 3] = std::array::from_fn(|k| point(corner(k)));
+                if places.iter().any(|p| touches(&t, *p, reach)) {
+                    out.push((key, t));
+                }
+            }
+        };
+        for c in self.collections.borrow().iter().filter(|c| c.material != Mat::SHADOW) {
+            let long = long(&c.shape);
+            c.instances.iter().for_each(|i| take(c.material, &c.shape, Some((i, long))));
+        }
+        for (key, g) in self.meshes.borrow().iter().filter(|m| m.0 != Mat::SHADOW) {
+            take(*key, g, None);
+        }
+        for draw in &self.model.borrow().draws {
+            let near = draw.visible && draw.range.as_ref().is_none_or(|r| r.near == 0.);
+            let Shape::Standard(g) = &draw.shape else { continue };
+            if !near || draw.material == Mat::SHADOW || draw.topology != crate::model::Topology::Triangles {
+                continue;
+            }
+            if draw.instances.is_empty() {
+                take(draw.material, g, None);
+            }
+            let long = if draw.instances.is_empty() { 0. } else { long(g) };
+            draw.instances.iter().for_each(|i| take(draw.material, g, Some((i, long))));
+        }
+        out
     }
     /// The buffers for the renderer. Shadows follow the web rules.
     pub fn finish(self) -> Model {
+        let forms = self.forms.take();
+        // Two centres would switch at different places.
+        if let ([only], true) = (&forms[..], SHARE && self.section.is_some()) {
+            self.share(only);
+        }
         let mut out = self.model.into_inner();
         for c in self.collections.into_inner() {
             let material = self.kit.material(c.material);
@@ -650,6 +817,15 @@ impl Batch {
         }
         super::avenue_trees::plant(self.stands.into_inner(), &mut out);
         out.signs.extend(self.signs.into_inner());
+        for Forms { center, edge, parts: [full, plain] } in forms {
+            for (part, [near, far]) in [(full, [0., edge]), (plain, [edge, f64::INFINITY])] {
+                let mut model = part.finish();
+                for draw in &mut model.draws {
+                    draw.range = Some(Range { center, near, far, hysteresis: 0. });
+                }
+                out.append(0, model);
+            }
+        }
         out
     }
 }

@@ -87,6 +87,14 @@ fn low_roads(c: &Course, d: f64) -> Option<f64> {
     }
     reference(c).then(|| -c.beside(d))
 }
+/// The four roads of the Gyeongin Line anywhere on its map, in the order of `CENTRES`,
+/// with the heights of their rails above those of this one. `None` without the map.
+pub fn gyeongin_axes(c: &Course, d: f64) -> Option<[Offset; 4]> {
+    let (roads, level) = (guil_roads(c, d)?, low_roads(c, d)?);
+    let high = |i: usize| if i == 0 { level } else { 0. };
+    let own = (0..4).min_by(|a, b| roads[*a].abs().total_cmp(&roads[*b].abs()))?;
+    Some(std::array::from_fn(|i| Offset { x: roads[i], y: high(i) - high(own) }))
+}
 pub fn guil_axis(c: &Course, g: &Guil, d: f64, i: f64) -> Offset {
     let t = (d - g.st.d) * c.dir;
     let fade = smoothstep(105., js::abs(g.st.d - g.entry), -t);
@@ -673,7 +681,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                     }
                     continue;
                 }
-                b.box_(Mat::PAINT, d, col - (if island { 0. } else { s * 0.53 }), y + 0.46, 0.52, 0.11, 2.54, 0x4779a7);
+                b.box_(Mat::PAINT, d, col - (if island { 0. } else { s * 0.53 }), y + 0.46, 0.52, 0.11, 2.54, if island || upper || crate::material::WEB_LOOK { 0x4779a7 } else { 0x86503a });
                 for k in [-0.91, 0.91] {
                     b.box_(Mat::STEEL, d + k, col - (if island { 0. } else { s * 0.53 }), y + 0.24, 0.26, 0.43, 0.12, 0x777e7e);
                 }

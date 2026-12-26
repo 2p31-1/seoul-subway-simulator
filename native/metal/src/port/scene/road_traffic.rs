@@ -281,6 +281,14 @@ pub fn park(batch: &Batch, x: f64, y: f64, z: f64, yaw: f64, color: u32, suv: bo
     let kind = if suv { RoadVehicle::Suv } else { RoadVehicle::Sedan };
     batch.add(standing(kind), FLEET, Matrix4::new().make_rotation_y(yaw).set_position(x, y, z), color);
 }
+/// The same on ground that rises by `slope` per metre along X and Z.
+pub fn park_on(batch: &Batch, p: Vector3, yaw: f64, slope: [f64; 2], color: u32, suv: bool) {
+    let kind = if suv { RoadVehicle::Suv } else { RoadVehicle::Sedan };
+    let ((s, c), [gx, gz]) = (js::sin_cos(yaw), slope);
+    let mut m = Matrix4::new();
+    m.set([c, 0., s, p.x, c * gx - s * gz, 1., s * gx + c * gz, p.y, -s, 0., c, p.z, 0., 0., 0., 1.]);
+    batch.add(standing(kind), FLEET, &m, color);
+}
 
 const FAR: usize = 8;
 const CONTACT: usize = 16;

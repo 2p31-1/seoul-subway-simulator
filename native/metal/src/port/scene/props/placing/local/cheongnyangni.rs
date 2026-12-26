@@ -32,7 +32,10 @@ fn draw(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod) {
     if chance(seed, 11, 0.35) {
         mesh_of("market sheet", lod, sheet).put(b, p, yaw);
     } else {
-        mesh_of("market boxes", lod, boxes).put(b, p, yaw);
+        mesh_of("market boxes", lod, boxes).put(b, p, yaw + sway(seed, 45, 0.08));
     }
-    mesh_of("market baskets", lod, baskets).put(b, p, yaw);
+    // The baskets are not always out.
+    if chance(seed, 46, 0.75) {
+        mesh_of("market baskets", lod, baskets).put(b, p, yaw + sway(seed, 47, 0.08));
+    }
 }
