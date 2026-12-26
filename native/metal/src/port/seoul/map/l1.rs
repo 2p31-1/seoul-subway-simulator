@@ -617,8 +617,11 @@ pub fn calling_ends(c: &Course) -> Option<Pair> {
 }
 /// 그 연결 선로. 완행의 장면이 본선과 함께 그리므로 어느 열차에서나 보인다. 이 열차에서 본 좌우 거리다.
 pub fn calling_road(c: &Course, d: f64) -> Option<f64> {
-    let on = |c: &Course, d: f64| calling_ends(c).filter(|[a, z]| d > *a && d < *z).map(|_| [calling_line(c, d)[1]]);
-    seen(c, d, &on).or_else(|| on(c, d)).map(|[x]| x)
+    // 경부선 계통의 상행은 그 하행을 거쳐 줄기에 이르므로 두 번 옮겨 본다.
+    fn axis(c: &Course, d: f64) -> Option<[f64; 1]> {
+        seen(c, d, &axis).or_else(|| calling_ends(c).filter(|[a, z]| d > *a && d < *z).map(|_| [calling_line(c, d)[1]]))
+    }
+    axis(c, d).map(|[x]| x)
 }
 /// 구로부터 경부선으로 가는 완행. 구로역 북쪽의 분기기에서 경인선과 갈라진다.
 pub fn south(c: &Course, d: f64) -> Pair {
