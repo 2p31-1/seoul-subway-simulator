@@ -7,6 +7,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::{OPEN_PAVING, PAVING_PITCH};
 use crate::scene::signs::Signs;
+use super::platform_charts::wall_chart;
 use super::sinnae_lobby::{FOOT, Lobby, RIB, ROOF, WIDE};
 
 // Pale panels with bright seams over a light stone skirting (#30556).
@@ -152,6 +153,15 @@ pub fn sinnae_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
             let places: &[f64] = if i % 2 != 0 { &[0.] } else { &[-1.02, 1.02] };
             for o in places {
                 seat(b, d + o, s * (back - 0.42), f);
+            }
+        }
+        // A framed row of maps with an extinguisher beside it fills a free bay
+        // (7066, 7069, 45498). Which bays is an estimate.
+        if !WEB_LOOK && i % 8 == 3 {
+            if let Some(charts) = &labels.charts {
+                wall_chart(b, charts, d, s * back, -s, f, true, None);
+                b.box_(Mat::PAINT, d + 1.75, s * (back - 0.14), f + 0.28, 0.13, 0.44, 0.13, 0xb8231c);
+                b.box_(Mat::RUBBER, d + 1.75, s * (back - 0.14), f + 0.54, 0.09, 0.08, 0.05, 0x1c1e20);
             }
         }
     }
