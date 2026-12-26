@@ -10,9 +10,10 @@ use super::way::gap_at;
 use crate::course::Course;
 use crate::material::Mat;
 
-/// 반월의 정차 자리에서 상록수 쪽으로 잰 거리.
+/// 반월의 정차 자리(승강장 한가운데)에서 상록수 쪽으로 잰 거리. 육교는 지도의 보행교
+/// 자리로, 승강장 끝에서 75 m쯤 밖이다.
 const VIADUCT: f64 = 1300.;
-const FOOTBRIDGE: f64 = 135.;
+const FOOTBRIDGE: f64 = 185.;
 const PIER: u32 = 0xb4b2aa;
 const DECK: u32 = 0xaaa9a3;
 const GREY: u32 = 0x6f7375;
