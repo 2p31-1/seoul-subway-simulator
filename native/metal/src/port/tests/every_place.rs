@@ -487,6 +487,81 @@ fn every_stair_can_be_walked() {
     });
 }
 
+/// 김포공항의 네 층을 한 번에 이어 걷는다. 지하 4층에서 3층을 지나 2층까지 갔다가 되돌아오고,
+/// 지하 3층의 개찰구를 지나 5호선으로 가는 계단을 오른다. 자리는 역 가운데에서 동쪽으로, 9호선
+/// 선로에서 섬 쪽으로, 지하 3층 바닥에서 위로 잰 값이다.
+#[test]
+fn the_floors_of_gimpo_airport_are_joined() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let mut sim = local(&db, &net, "K9X", 1.);
+    let course = sim.course.clone();
+    let c = &*course;
+    let st = c.stations.iter().find(|st| st.stop.code == "902").unwrap();
+    place(&mut sim, st.d);
+    let (mut world, mut stage) = open(&sim, &net);
+    world.switch_to(&sim, Mode::Free, &mut stage);
+    let mut now = 1e6;
+    draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+    let floor = c.line.train.floor - 0.026;
+    let spot = |[east, u, y]: [f64; 3]| {
+        let d = st.d + east;
+        let p = c.place(d, st.side * u * c.layout_sign(d), floor + y);
+        v3(p.x, p.y, p.z)
+    };
+    // 이른 곳까지의 점의 수.
+    let mut walk = |path: &[[f64; 3]]| {
+        let (a, b) = (spot(path[0]), spot(path[1]));
+        world.arrive(Arrival { feet: v3(a.x, a.y + 0.1, a.z), yaw: (a.x - b.x).atan2(a.z - b.z), d: st.d + path[0][0], way: None });
+        for _ in 0..2 {
+            draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+        }
+        for (i, goal) in path.iter().enumerate().skip(1) {
+            let q = spot(*goal);
+            let mut there = false;
+            for _ in 0..30 * 30 {
+                let (eye, feet) = (world.view.flight.person.eye, world.view.flight.person.feet);
+                if (eye.x - q.x).hypot(eye.z - q.z) < 0.5 {
+                    there = (feet - q.y).abs() < 0.3;
+                    break;
+                }
+                world.view.flight.person.yaw = (eye.x - q.x).atan2(eye.z - q.z);
+                world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+            }
+            if !there {
+                let p = &world.view.flight.person;
+                println!("{goal:?}에 닿지 못함: {:.1} m 남음, 높이 {:+.1} m", (p.eye.x - q.x).hypot(p.eye.z - q.z), p.feet - q.y);
+                return i;
+            }
+        }
+        path.len()
+    };
+    let (mid, aside) = (10.625, 17.4);
+    for lane in [-2.7, -0.9, 0.9, 2.7] {
+        let u = mid + lane;
+        let mut path = vec![
+            [-10., mid, -6.9], [-23., u, -6.9], [-45.5, u, 0.], [-45.5, aside, 0.], [-20., aside, 0.],
+            [-20., u, 0.], [-44., u, 6.9], [-47., mid, 6.9],
+        ];
+        assert_eq!(walk(&path), path.len(), "올라가기, 줄 {lane}");
+        path.reverse();
+        assert_eq!(walk(&path), path.len(), "내려가기, 줄 {lane}");
+    }
+    // 개찰구 사이의 어느 한 칸으로는 지나간다.
+    let lanes = (-20..=20).map(|i| mid + f64::from(i) * 0.3);
+    let open = lanes.filter(|&u| walk(&[[-80., u, 0.], [-93., u, 0.]]) == 2).collect::<Vec<_>>();
+    println!("개찰구를 지난 자리 {open:.1?}");
+    assert!(!open.is_empty(), "개찰구가 모두 막혔다");
+    for u in [2.5, 4.75, 6.35].map(|o| mid + o) {
+        let mut path = vec![[-100., mid, 0.], [-134., u, 0.], [-157.5, u, 6.9], [-164., mid + 4., 6.9]];
+        assert_eq!(walk(&path), path.len(), "5호선 쪽으로 오르기, {u}");
+        path.reverse();
+        assert_eq!(walk(&path), path.len(), "5호선 쪽에서 내려오기, {u}");
+    }
+}
+
 /// 걷기 시험이 막힌 길을 놓치지 않는지 본다. 계단과 개찰구의 가운데에 벽을 세우면, 그냥은
 /// 끝까지 걷던 길이 모두 실패해야 한다. 대합실로 이어지는 계단은 내려올 때도 막혀야 한다.
 /// 다른 시험의 바탕이라 노선마다 도는 시험들과 달리 늘 돌린다. 몇 분 걸린다.

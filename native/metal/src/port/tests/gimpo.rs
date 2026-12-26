@@ -56,10 +56,10 @@ fn trains_of_both_lines_stand_at_the_shared_platforms() {
             assert!(stood.iter().all(|s| *s > 100), "{key} {dir}: {stood:?}");
         }
     }
-    // 두 층의 레일은 6.9 m 떨어져 있고, 같은 층의 두 노선은 높이가 같다.
+    // 두 층의 레일은 6.9 m 떨어져 있고(노선의 높이는 5 cm 단위로 저장된다), 같은 층의 두 노선은 높이가 같다.
     let y = |key: &str, dir: f64| rails.iter().find(|r| r.0 == key && r.1 == dir).unwrap().2;
     println!("레일 {rails:?}");
-    assert!((y("K9", 1.) - y("K9", -1.) - 6.9).abs() < 0.05);
-    assert!((y("Ke", -1.) - y("Ke", 1.) - 6.9).abs() < 0.05);
+    assert!((y("K9", 1.) - y("K9", -1.) - 6.9).abs() < 0.06);
+    assert!((y("Ke", -1.) - y("Ke", 1.) - 6.9).abs() < 0.06);
     assert!((y("K9", 1.) - y("Ke", -1.)).abs() < 0.5);
 }
