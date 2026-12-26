@@ -1,4 +1,4 @@
-use super::super::{Bulb, Kind, Lens, Mount, Plate, Site, Watch};
+use super::super::{Aspect, Bulb, Display, Kind, Lens, Mount, Plate, Site, Watch, state};
 use super::{NEAR, Stages, Stand, draw, half, head, layout, summit};
 use crate::js;
 use crate::material::Mat;
@@ -191,7 +191,7 @@ fn each_lamp_comes_once_and_in_order() {
     assert_eq!(bulbs(Kind::Main { lamps: 4 }), [Yellow, Red, Green, Second]);
     assert_eq!(bulbs(Kind::Main { lamps: 3 }), [Yellow, Red, Green]);
     assert_eq!(bulbs(Kind::Repeater), [Upright, Slant, Level, Centre, Level, Slant, Upright]);
-    assert_eq!(bulbs(Kind::RouteRows), [Row(1), Row(0), Centre, Row(2), Row(1)]);
+    assert_eq!(bulbs(Kind::RouteRows), [Row(1), Row(0), Centre, Row(2), Centre]);
     assert_eq!(bulbs(Kind::RouteText), [Letter]);
     assert_eq!(bulbs(Kind::RouteArrows), [Row(2), Row(0)]);
     assert_eq!(bulbs(Kind::Calling), [Calling, Calling]);
@@ -242,6 +242,32 @@ fn ways_and_rows_lie_on_the_side_of_the_driver() {
             assert!((ends[0][0] - ends[1][0] - (ends[0][1] - ends[1][1])).abs() < 1e-3, "{ends:?}");
         }
     }
+}
+/// Three lamps for every way, from the lowest up to the middle and on to the end of the row.
+#[test]
+fn a_way_to_the_side_turns_at_the_middle() {
+    let lamps = layout::layout(Kind::RouteRows, Mount::Shared).lamps;
+    let lit = |way: Option<u8>| -> Vec<[f64; 2]> {
+        let shown = Display { aspect: way.map(|_| Aspect::G), way, ..Display::default() };
+        lamps.iter().filter(|l| state::colour(l.bulb, &shown).is_some()).map(|l| l.at).collect()
+    };
+    let arm = lamps[2].at[1];
+    assert_eq!(lit(Some(0)), [[-arm, arm], [0., arm], [0., 0.]]);
+    assert_eq!(lit(Some(1)), [[0., 2. * arm], [0., arm], [0., 0.]]);
+    assert_eq!(lit(Some(2)), [[0., arm], [arm, arm], [0., 0.]]);
+    assert!(lit(None).is_empty());
+}
+/// The box under a shunting signal has a visor that reaches farther than its foot.
+#[test]
+fn the_box_of_a_shunting_signal_has_a_deep_visor() {
+    let shown = drawn(&site(Kind::Shunt { low: false, route: false }, Mount::Shared, 1., ""));
+    let [w, h] = layout::BOX;
+    let low = 4.2 + layout::UNDER - h / 2.;
+    let far = |from: f64, to: f64| {
+        let edge = shown.faces[0].iter().flatten().filter(|p| p[0].abs() > w / 2. - 0.02);
+        edge.filter(|p| (from..to).contains(&(p[1] - low))).map(|p| p[2]).fold(f64::MIN, f64::max)
+    };
+    assert!(far(h - 0.02, h + 0.01) > far(-0.01, 0.02) + 0.05);
 }
 #[test]
 fn shunting_lamps_hang_over_their_box() {

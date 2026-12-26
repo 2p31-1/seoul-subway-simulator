@@ -22,14 +22,14 @@ pub enum Kind {
     Main { lamps: u8 },
     /// Three white lamps that repeat a signal out of sight.
     Repeater,
-    /// White rows for up to three ways, left, straight and right.
+    /// White lamps for up to three ways: an upright row, or one that turns to a side.
     RouteRows,
     /// One letter or figure for four ways and more.
     RouteText,
     /// Two arrows, the upper one to the right and the lower one to the left.
     RouteArrows,
-    /// Lamps for moves in the yard over a dark box, on a post or low on the
-    /// ground: two, or three with `route`, the third white. Three low ones beside the
+    /// Lamps for moves in the yard over a dark box, their route indicator, on a post or low on
+    /// the ground: two, or three with `route`, the third white. Three low ones beside the
     /// post of a signal have no box.
     Shunt { low: bool, route: bool },
     /// A slanting row of white lamps under a home signal.
@@ -98,12 +98,12 @@ pub enum Bulb {
     Yellow,
     Second,
     /// Of a repeater: the middle one, the ends of the level, of the slanting
-    /// and of the upright row.
+    /// and of the upright row. Of a route indicator the first is the middle and the lowest.
     Centre,
     Level,
     Slant,
     Upright,
-    /// A row of a route indicator, from the left.
+    /// The end of a row of a route indicator, from the left.
     Row(u8),
     /// The whole face of a letter indicator.
     Letter,

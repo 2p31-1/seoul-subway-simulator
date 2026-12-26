@@ -37,7 +37,8 @@ pub const PAIR: f64 = 0.20;
 /// Between lamps in cases of their own, and how far to the left the white one is.
 const APART: f64 = 0.26;
 const ASIDE: f64 = 0.05;
-/// Width and height of the box under a shunting signal, and its middle.
+/// Width and height of the route indicator for moves in the yard, the box under a shunting
+/// signal, and its middle.
 pub const BOX: [f64; 2] = [0.30, 0.20];
 pub const UNDER: f64 = -0.26;
 
@@ -129,9 +130,10 @@ pub fn layout(kind: Kind, mount: Mount) -> Layout {
                 ],
             }
         }
-        // A cross of five, with the upright row lit for straight on. Est.: the other
-        // ways share the lamp in the middle, so it has a bulb of its own that is lit
-        // with any of them.
+        // A cross of five. The upright row is lit for straight on; to a side the row goes up
+        // to the middle and turns there by 90 degrees (KRS SG 0023-25, table 2, and a
+        // photograph of one lit to the right). So the two lamps that every way shares have a
+        // bulb of their own.
         Kind::RouteRows => Layout {
             body: Body::Round { middle: ARM },
             lamps: vec![
@@ -139,7 +141,7 @@ pub fn layout(kind: Kind, mount: Mount) -> Layout {
                 white(Bulb::Row(0), -ARM, 0.),
                 white(Bulb::Centre, 0., 0.),
                 white(Bulb::Row(2), ARM, 0.),
-                white(Bulb::Row(1), 0., -ARM),
+                white(Bulb::Centre, 0., -ARM),
             ],
         },
         Kind::RouteText => {
@@ -151,7 +153,8 @@ pub fn layout(kind: Kind, mount: Mount) -> Layout {
             Layout { body: Body::Arrows { middle: ARROWS / 2. }, lamps: vec![arrow(2, ARROWS), arrow(0, 0.)] }
         }
         // Three lamps as at Sangbong, two as at Incheon and Cheongnyangni. Red is on top
-        // there. Est.: the colours of the others, and that only the first has a white one.
+        // there, blue under it and the white one apart (철도신호지침, 2004, article 40). Est.:
+        // that only the first has a white one.
         // The one beside the post at Geumjeong has three and no box, as at Jukjeon.
         Kind::Shunt { route, low } => {
             let lamp = |bulb, at| Lamp { bulb, at, radius: 0.065 };
