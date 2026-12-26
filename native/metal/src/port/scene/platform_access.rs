@@ -3,6 +3,7 @@ use super::geometry::{Batch, BoxCall, P};
 use super::open_station::Apron;
 use super::stations::everline::side_belt;
 use super::stations::ground_houses::{GROUND_WAY, TERMINAL_RUN, ground_gate, terminal_gate};
+use super::turnout::platform_end;
 use super::way::{gap_at, siding_at};
 use crate::seoul::trunk::Home;
 use crate::course::{Course, Platform};
@@ -511,8 +512,11 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
             }
             ("K9", "901") => {
                 // On either side of the columns under the hall (gaehwa.rs).
-                for lane in if WEB_LOOK { [-0.485, 0.485] } else { [-1.1, 1.1] } {
-                    level(st.d - dir * 39., gap / 2. + lane, st.d - dir * 52., gap / 2. + lane, 0.65);
+                // Up to the edge of the floor, beyond which there is only a drop
+                // of a metre: one who walks past it no longer finds the way out.
+                let (lanes, end) = if WEB_LOOK { ([-0.485, 0.485], st.d - dir * 52.) } else { ([-1.1, 1.1], platform_end(c, st, -dir) + dir * 0.3) };
+                for lane in lanes {
+                    level(st.d - dir * 39., gap / 2. + lane, end, gap / 2. + lane, 0.65);
                 }
             }
             _ => {}
