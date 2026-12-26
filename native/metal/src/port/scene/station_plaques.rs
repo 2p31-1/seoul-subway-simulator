@@ -834,7 +834,11 @@ fn wing(route: &str, st: &Platform) -> Panel {
             }
             if next.is_some() {
                 arrow(p, 768. + side * (if old { 691. } else { 284. }), 329., side, if old { 107. } else { 67. }, WHITE);
-                if old {
+                // The older prints have no small wedge beside the name (319, 2599,
+                // 2628, 2777, 3244, 3627, 3903, 23576, 25008, 2600). Saejeol and
+                // Hangangjin keep it, as their later prints do (885, 7592).
+                let plain = !WEB_LOOK && matches!(&*stop.code, "624" | "629" | "630" | "635" | "636" | "637" | "638" | "642");
+                if old && !plain {
                     p.save();
                     p.translate(768. + side * 268., 329.);
                     p.scale(side, 1.);
