@@ -8,7 +8,7 @@ use crate::seoul::pack;
 
 /// Line, the station next to it, how far from there, and the styles.
 type Near = (&'static str, &'static str, f64, &'static [&'static str]);
-const NEAR: [Near; 20] = [
+const NEAR: [Near; 21] = [
     ("K1S", "P176", 1600., &["blueFold"]),
     ("K6", "648", 900., &["tierPanel"]),
     ("Ke", "A07", 700., &["lowFence"]),
@@ -19,6 +19,7 @@ const NEAR: [Near; 20] = [
     ("K4", "456", 500., &["hillWall", "ivyBank"]),
     ("Kd", "K258", 500., &["hillWall", "ivyBank"]),
     ("Kd", "K261", 400., &["limeGreen"]),
+    ("Kd", "K249", 500., &["greenFence"]),
     ("Kf", "P133", 1300., &["paleNet", "fieldWall"]),
     ("Kf", "P130", 2800., &["lowFence"]),
     ("Kf", "P135", 250., &["greenFence"]),

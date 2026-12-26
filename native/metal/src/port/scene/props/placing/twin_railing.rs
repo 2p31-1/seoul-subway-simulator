@@ -3,6 +3,9 @@
 //! down and thin posts. Before Yeoju dark netting that lets the road show through fills
 //! it on both sides, farther on the left. All sizes and the ends of the netting are
 //! estimates from those frames.
+//! The viaducts of the Suin Line that end at Hogupo have the same two bars and thin
+//! posts, without netting (photo 25444, one end of the station). That the other end and
+//! the whole length look alike is an estimate, and so are the heights.
 use super::pale_kerb::right;
 use super::railing_parts::{POSTS, steps, tube, within};
 use super::*;
@@ -25,6 +28,9 @@ const SITES: [(&str, [f64; 2]); 2] = [("K418", [6800., 7600.]), ("K419", [4150.,
 /// Where the netting ends on the right and on the left, metres past the second.
 const NETTED: [f64; 2] = [4330., 4470.];
 
+/// Metres past Hogupo, from the platforms of Incheon Nonhyeon to past the end of the viaduct.
+const HOGUPO: (&str, [f64; 2]) = ("K263", [-1380., 600.]);
+
 /// Metres past a station, away from Seoul.
 fn past(c: &Course, code: &str, d: f64) -> Option<f64> {
     c.stations.iter().find(|s| s.stop.code == code).map(|s| (d - s.d) * c.dir)
@@ -35,7 +41,11 @@ fn site(c: &Course, d: f64) -> Option<usize> {
     if c.line.code == "Kh" { SITES.iter().position(at) } else { None }
 }
 pub(super) fn seen(c: &Course, d: f64) -> bool {
-    site(c, d).is_some()
+    site(c, d).is_some() || suin(c, d)
+}
+fn suin(c: &Course, d: f64) -> bool {
+    let (code, [from, to]) = HOGUPO;
+    c.line.code == "Kd" && past(c, code, d).is_some_and(|m| from < m && m < to)
 }
 /// Where the netting on this side ends in the course.
 fn net_end(c: &Course, d: f64, side: f64) -> Option<f64> {
@@ -59,7 +69,7 @@ fn build(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
     let mid = (a + z) / 2.;
     let x = side * LINE;
     let along = || Sweep { shift: Some(x0), ..Sweep::default() };
-    let color = if site(c, mid) == Some(1) { PALE } else { BLUE };
+    let color = if site(c, mid) == Some(0) { BLUE } else { PALE };
     for [y, r] in BARS {
         b.sweep_with(Mat::PAINT, a, z, &tube(x, y, side, r), color, 2., 2.5, along());
     }
@@ -136,6 +146,44 @@ mod tests {
                 }
             }
             assert!(nets[0] > nets[1] + 50. && nets[1] > 50., "{nets:?}");
+        }
+    }
+
+    /// The viaducts on both sides of Hogupo have it in both directions, without netting and
+    /// clear of every train, and those before Sari keep four bars.
+    #[test]
+    fn two_bars_at_hogupo() {
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        for c in courses(&data, "Kd") {
+            let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+            let (mut before, mut after): (f64, f64) = (0., 0.);
+            for deck in rail_decks(&c).iter() {
+                let mid = (deck.a + deck.z) / 2.;
+                let sari = (mid - at("K249")) * (mid - at("K250")) < 0.;
+                assert!(!(sari && seen(&c, mid)), "{mid}");
+                if !seen(&c, mid) {
+                    continue;
+                }
+                let long = if (mid - at("K263")) * c.dir < 0. { &mut before } else { &mut after };
+                *long += deck.z - deck.a;
+                for side in [-1., 1.] {
+                    let outer = |d: f64| outer_axis(&c, d, side);
+                    let b = Batch::new(&c, &kit, "");
+                    assert!(twin_railing(&b, deck.a, deck.z, side, &outer));
+                    let draws = b.finish().draws;
+                    assert!(!draws.is_empty() && draws.iter().all(|r| r.material != NET));
+                    for d in js::upto(deck.a, deck.z, 10.) {
+                        let x = outer(d) + side * (LINE - 0.04);
+                        let near = rails(&c, d).into_iter().map(|axis| (axis - x).abs()).fold(f64::INFINITY, f64::min);
+                        assert!(near > 2.35, "{side} {d}: {near}");
+                    }
+                }
+            }
+            assert!(before > 900. && after > 350., "{:+}: {before} {after}", c.dir);
         }
     }
 

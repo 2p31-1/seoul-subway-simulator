@@ -120,9 +120,19 @@ pub fn slab_track(c: &Course, d: f64) -> bool {
             let sleepers = at("장자호수공원").is_some_and(|s| js::abs(d - s.d) < s.half + 100.);
             (d - p.d) * (q.d - p.d) > 0. && js::abs(d - p.d) > p.half && !sleepers
         }),
+        "Kd" if !WEB_LOOK => SUIN.iter().any(|(p, q)| {
+            at(p).zip(at(q)).is_some_and(|(p, q)| {
+                let (p, q) = if p.d < q.d { (p, q) } else { (q, p) };
+                d > p.d - p.half && d < q.d + q.half
+            })
+        }),
         code => code == "Kg" || code.starts_with("Ko"),
     }
 }
+/// The tunnels of the Suin Line that opened in 2020 have fastenings on concrete and no sleepers:
+/// Suwon (photo 5814), Gosaek (24113 and 24114), and 9Ea7jFvnkZQ 9 to 15 and 87 to 105 s. That film
+/// is cut together, so that all of the tunnels between these stations are alike is an estimate.
+const SUIN: [(&str, &str); 2] = [("수원", "어천"), ("야목", "한대앞")];
 /// Sinsa to Gangnam opened in 2022: paler walls, and lamps at half the spacing
 /// (cab frames 58319 to 58345 against 58493 to 58505).
 pub fn northern_kg(c: &Course, d: f64) -> bool {
@@ -223,4 +233,30 @@ pub fn ring_wall(b: &Batch, d: f64, out: f64, gap: f64, side: f64, r: f64, cy: f
     let hand = if (u.x - q.x) * js::cos(p.yaw) - (u.z - q.z) * js::sin(p.yaw) < 0. { -1. } else { 1. };
     b.place(&wall, Mat::CEMENT, d, 0., 0., hand, 1., 1., 0x8f8c84);
     b.place(&dark, Mat::RUBBER, d + out * 0.215, 0., 0., hand, 1., 1., 0x090b0d);
+}
+
+#[cfg(test)]
+mod slab_tests {
+    use super::*;
+    use crate::seoul::network::{Database, departure};
+
+    /// The concrete floor begins at Suwon for the trains of both directions.
+    #[test]
+    fn the_new_suin_tunnels_have_a_concrete_floor() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { db.route("Kd").stops.len() - 1 };
+            let (plan, tracks) = departure(&db, "Kd", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let at = |name: &str| c.stations.iter().find(|s| &*s.stop.name == name).unwrap().d;
+            for (name, slab) in [("매교", false), ("수원", true), ("고색", true), ("오목천", true)] {
+                assert_eq!(slab_track(&c, at(name)), slab, "{dir} {name}");
+            }
+            assert!(slab_track(&c, (at("수원") + at("고색")) / 2.0_f64), "{dir}");
+            assert!(!slab_track(&c, (at("매교") + at("수원")) / 2.0_f64), "{dir}");
+        }
+    }
 }
