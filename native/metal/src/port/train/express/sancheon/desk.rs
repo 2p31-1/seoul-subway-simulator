@@ -13,7 +13,7 @@ const METER: Finish = display(0.72, 7.);
 const SCALE: Finish = display(1.12, 7.);
 
 // SRT와 공유하는 네 화면의 꼭짓점은 그대로다. 실제 두 삼각형의 공통 대각선은 a→c다.
-fn screen_at(i: usize, u: f64, v: f64, dz: f64) -> V {
+pub(super) fn screen_at(i: usize, u: f64, v: f64, dz: f64) -> V {
     let [a, b, c, d] = SCREENS[i].corners;
     let mut p = [0, 1, 2].map(|j| {
         if u >= v {
@@ -350,11 +350,15 @@ fn tray(x: f64, t: f64, h: f64) -> V {
 }
 
 pub(super) fn support(m: &CoachMesh) {
+    covered_support(m, FRAME);
+}
+
+pub(super) fn covered_support(m: &CoachMesh, cover: f64) {
     let edge = |h| [tray(-0.159, 0., h), tray(0.159, 0., h), tray(0.159, 1., h), tray(-0.159, 1., h)];
     let upper = edge(0.);
     m.loft(indoor(0.19), DARK, &edge(-0.041), &upper, true);
     let [a, b, c, d] = upper;
-    m.quad(indoor(0.22), FRAME, a, b, c, d, None, None, None);
+    m.quad(indoor(0.22), cover, a, b, c, d, None, None, None);
     for s in SIDES {
         let page = |x: f64, t: f64| tray(x, t, 0.001 + 0.018 * x.abs());
         let ink = |x: f64, t: f64| tray(x, t, 0.0017 + 0.018 * x.abs());
@@ -398,7 +402,7 @@ fn moving_mesh() -> CoachMesh {
 }
 
 pub(super) fn install(model: &mut Model, car: &mut Car, index: usize, node: usize, look: &Look, controls: &mut Vec<Control>) {
-    debug_assert!(!look.srt && (index == 0 || index == 9));
+    debug_assert!(index == 0 || index == 9);
     let mut put = |name: &'static str, m: CoachMesh, home: Matrix4, motion: Motion| {
         let pivot = model.node(node, home);
         attach(model, &mut car.near, &Shapes::pack(m, mesh(), mesh()), pivot, car.turned, look);
@@ -435,14 +439,16 @@ pub(super) fn install(model: &mut Model, car: &mut Car, index: usize, node: usiz
 mod tests {
     use super::*;
 
-    fn parts(index: usize) -> (Model, Vec<Control>) {
+    const VARIANTS: [Look; 2] = [LOOK, super::super::super::srt::LOOK];
+
+    fn parts(look: &Look, index: usize) -> (Model, Vec<Control>) {
         let mut model = Model::default();
         let mut controls = Vec::new();
         let mut car = Car {
             turned: index == 9,
             ..Car::default()
         };
-        install(&mut model, &mut car, index, 0, &LOOK, &mut controls);
+        install(&mut model, &mut car, index, 0, look, &mut controls);
         assert_eq!((car.near.len(), controls.len()), (7, 7));
         assert!(car.joints.is_empty() && car.middle.is_empty());
         (model, controls)
@@ -454,8 +460,26 @@ mod tests {
     }
 
     #[test]
+    fn both_variants_share_the_seven_axes_at_each_end() {
+        for index in [0, 9] {
+            let (_, a) = parts(&VARIANTS[0], index);
+            let (_, b) = parts(&VARIANTS[1], index);
+            assert_eq!(a, b);
+            for key in ["reverser", "brake", "throttle", "pressure_main", "pressure_brake", "current", "speed"] {
+                assert_eq!(b.iter().filter(|c| c.0 == index && c.1 == key).count(), 1);
+            }
+        }
+    }
+
+    #[test]
     fn physical_and_lcd_needles_track_their_own_faces() {
-        let (model, controls) = parts(0);
+        for look in &VARIANTS {
+            check_dials(look);
+        }
+    }
+
+    fn check_dials(look: &Look) {
+        let (model, controls) = parts(look, 0);
         for dial in dials() {
             let &(_, key, node, home, motion) = controls.iter().find(|c| c.1 == dial.key).unwrap();
             let draw = model.draws.iter().find(|d| d.node == node).unwrap();
@@ -472,7 +496,7 @@ mod tests {
                     let [a, b, _, d] = SCREENS[1].corners;
                     let u = (p[0] - a[0]) / (b[0] - a[0]);
                     let v = (p[1] - a[1]) / (d[1] - a[1]);
-                    assert!((0.03..0.87).contains(&u) && (0.05..0.80).contains(&v));
+                    assert!((0.03..0.87).contains(&u) && (0.05..0.65).contains(&v));
                     assert!(p[2] > screen_at(1, u, v, 0.005)[2]);
                 }
             }
@@ -481,8 +505,14 @@ mod tests {
 
     #[test]
     fn desk_tags_follow_the_correct_end_and_light() {
+        for look in &VARIANTS {
+            check_circuits(look);
+        }
+    }
+
+    fn check_circuits(look: &Look) {
         for index in [0, 9] {
-            let (model, controls) = parts(index);
+            let (model, controls) = parts(look, index);
             let rear = index == 9;
             for (_, key, node, home, _) in controls {
                 assert_eq!(model.nodes[node].local.elements, home.elements);
@@ -512,10 +542,16 @@ mod tests {
 
     #[test]
     fn tray_and_controls_clear_keys_screens_and_shell() {
+        for look in &VARIANTS {
+            check_view(look);
+        }
+    }
+
+    fn check_view(look: &Look) {
         let eye = CAB.eyes[0];
         let view = |[x, y, z]: V| [(x - eye[0]) / (eye[2] - z), (y - eye[1]) / (eye[2] - z)];
         let m = moving_mesh();
-        instrument_panel(&m, &LOOK);
+        instrument_panel(&m, look);
         let panel = m.take().body;
         let mut targets = Vec::new();
         let mut keys = 0;
@@ -542,7 +578,7 @@ mod tests {
         for &[_, slope] in &targets[..keys] {
             assert!(eye[1] + (eye[2] - edge[2]) * slope > edge[1] + 0.010);
         }
-        let (model, controls) = parts(0);
+        let (model, controls) = parts(look, 0);
         for (_, key, node, home, motion) in controls {
             if !HANDLES.iter().any(|h| h.key == key) {
                 continue;
@@ -571,7 +607,7 @@ mod tests {
 
         // 오른쪽 별도 수직봉도 큰 가로 화면의 우하단을 가리지 않아야 한다.
         let m = moving_mesh();
-        console(&m, &LOOK);
+        console(&m, look);
         let mut pole = false;
         for vertex in &m.take().body.vertices {
             let p = vertex.position.map(f64::from);

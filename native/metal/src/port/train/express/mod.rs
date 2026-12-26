@@ -260,12 +260,15 @@ pub type Control = (usize, &'static str, usize, Matrix4, rig::Motion);
 /// 조작부가 분리된 편성만 만든다. 보통의 `make_detail`과 첫 자세가 같다.
 /// 역전기는 -1..1, 나머지는 0..1이다. 속도계는 눈금의 비율로, 이음의 1은 400 km/h다.
 /// 와이퍼는 `Car::joints`와 같은 마디이므로 두 번 움직이지 않는다.
+/// 좌우 한 쌍이면 기관사 기준으로 `wiper_left`가 -x다. 산천의 단일 와이퍼는
+/// 사진에서 왼쪽(+x)에 서 있는 한 벌을 `wiper_left`로 부른다.
 pub fn make_with_controls(kit: &Surfaces, kind: IntercityKind) -> Option<(Detail, Vec<Control>)> {
     match kind {
         IntercityKind::Ktx => Some(make_lit_with_controls(kit, Circuits::RUNNING)),
-        IntercityKind::Sancheon => {
+        IntercityKind::Sancheon | IntercityKind::Srt => {
             furnish(kit);
-            Some(sancheon::make_with_controls(kit))
+            let look = if kind == IntercityKind::Srt { &srt::LOOK } else { &sancheon::LOOK };
+            Some(sancheon::make_with_controls(kit, look))
         }
         IntercityKind::Eum => {
             furnish(kit);

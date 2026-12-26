@@ -202,6 +202,9 @@ fn checked_set(kind: IntercityKind, names: &[&str]) -> (Detail, HashSet<usize>) 
             if wiper {
                 let j = car.joints().iter().find(|j| j.node == node).unwrap();
                 assert_eq!((j.part, j.home, j.motion), (rig::Part::Wiper, home, motion));
+                if kind == IntercityKind::Srt {
+                    check_paired_sweep(&set.model, car, j, if name == "wiper_left" { -1. } else { 1. });
+                }
             }
             if let rig::Motion::Turn(axis, angle) = motion {
                 assert!((axis.iter().map(|x| x * x).sum::<f64>() - 1.).abs() < 1e-6);
@@ -212,6 +215,24 @@ fn checked_set(kind: IntercityKind, names: &[&str]) -> (Detail, HashSet<usize>) 
         }
     }
     (set, nodes)
+}
+
+// 축과 두 팔, 날이 모두 자기 쪽에 있어야 한쪽만 움직이거나 양쪽 속도가 달라도 부딪히지 않는다.
+fn check_paired_sweep(model: &Model, car: &Car, j: &rig::Joint, side: f64) {
+    let mut count = 0;
+    for draw in car.near.iter().map(|&n| &model.draws[n]).filter(|d| d.node == j.node) {
+        let Shape::Coach(g) = &draw.shape else { panic!() };
+        count += g.vertices.len();
+        for k in 0..=64 {
+            let m = j.at(f64::from(k) / 64.).elements;
+            for v in &g.vertices {
+                let [x, y, z] = v.position.map(f64::from);
+                let clearance = side * (x * m[0] + y * m[4] + z * m[8] + m[12]);
+                assert!(clearance > 0.010, "와이퍼 {side} 단계 {k}/64 중심선 여유 {clearance}");
+            }
+        }
+    }
+    assert_ne!(count, 0);
 }
 
 #[test]
@@ -388,20 +409,75 @@ fn ktx_controls_pantographs_wheels_and_platform_steps() {
     }
 }
 
+const SAN_CONTROLS: [&str; 8] = [
+    "reverser",
+    "throttle",
+    "brake",
+    "pressure_main",
+    "pressure_brake",
+    "current",
+    "speed",
+    "wiper_left",
+];
+
 #[test]
 fn sancheon_controls_axles_and_retracting_treads() {
-    let names = [
-        "reverser",
-        "throttle",
-        "brake",
-        "pressure_main",
-        "pressure_brake",
-        "current",
-        "speed",
-        "wiper_left",
-    ];
-    let (set, nodes) = checked_set(IntercityKind::Sancheon, &names);
+    let (set, nodes) = checked_set(IntercityKind::Sancheon, &SAN_CONTROLS);
     check_sancheon(&set, &nodes, IntercityKind::Sancheon, 1);
+}
+
+#[test]
+fn srt_controls_keep_two_wipers_on_each_power_car() {
+    let mut names = SAN_CONTROLS.to_vec();
+    names.push("wiper_right");
+    let (set, nodes) = checked_set(IntercityKind::Srt, &names);
+    check_sancheon(&set, &nodes, IntercityKind::Srt, 2);
+    check_reading_lights(&set);
+}
+
+// 좌석과 한 묶음인 독서등으로 실제 조립한 열의 간격과 좌우 배치를 잰다.
+// 1호차 마지막 줄의 휠체어 두 자리는 고정 좌석과 독서등이 없다.
+fn check_reading_lights(set: &Detail) {
+    let mut count = 0;
+    for (i, rows) in [14, 14, 11, 14, 12, 12, 14, 15].into_iter().enumerate() {
+        let n = i + 1;
+        let car = &set.cars[n];
+        let [lo, hi] = srt::RIG.rooms[n].floors[6].z;
+        let center = (lo + hi) * if car.turned { -0.5 } else { 0.5 };
+        let pitch = if n == 3 { 1.06 } else { 0.96 };
+        let mut expected = Vec::new();
+        for row in 0..rows {
+            if n == 1 && row == 13 {
+                continue;
+            }
+            let z = center + (f64::from(row) - 0.5 * f64::from(rows - 1)) * pitch;
+            for s in SIDES {
+                expected.push((s, z - 0.1));
+                if s > 0. || !(n == 3 || (n == 1 && row == 12)) {
+                    expected.push((s, z + 0.1));
+                }
+            }
+        }
+        let mut found = vec![0_usize; expected.len()];
+        for draw in car.near.iter().map(|&k| &set.model.draws[k]) {
+            let Shape::Coach(g) = &draw.shape else { panic!() };
+            let world = set.model.world(draw.node);
+            for v in &g.vertices {
+                // 1.3 배율의 독서등만 골라 가운데 바람 구멍과 구분한다.
+                if v.finish[3] != 1 || v.finish[2] != 42 || !(2.76..2.78).contains(&v.position[1]) {
+                    continue;
+                }
+                let [x, y, z] = v.position.map(f64::from);
+                let p = *v3(x, y, z).apply_matrix4(world);
+                let k = expected.iter().position(|&(side, at)| side * p.x > 0. && (at - p.z).abs() < 0.019);
+                found[k.unwrap_or_else(|| panic!("{n}호차 독서등 위치 {}", p.z))] += 1;
+            }
+        }
+        // 한 등은 8각 옆면과 양쪽 마개다. 같은 위치에 등 두 개를 포개도 걸러낸다.
+        assert!(found.iter().all(|&vertices| vertices == 8 * (4 + 4 + 4)), "{n}호차 독서등 누락 또는 중복");
+        count += found.len();
+    }
+    assert_eq!(count, 408);
 }
 
 fn check_sancheon(set: &Detail, nodes: &HashSet<usize>, kind: IntercityKind, wipers: usize) {
