@@ -68,7 +68,7 @@ pub struct Stretch {
     slabs: HashMap<i64, Vec<u32>>,
 }
 impl Stretch {
-    fn new(model: &Model, c: &Course, from: f64, to: f64) -> Self {
+    pub fn new(model: &Model, c: &Course, from: f64, to: f64) -> Self {
         Self::beside(model, &[], c, from, to)
     }
     /// The same with the blades of the points of the sections before and after it: the section

@@ -340,6 +340,14 @@ pub enum TunnelShape {
     Arch,
     Shield,
 }
+/// The single road from Sinjeongnegeori to Kkachisan. A photo from the platform of Kkachisan shows
+/// joints only every few metres on a round wall and no segments, so it is taken for one cast in
+/// place. The pitch of the joints is estimated, as is that the rest of the bore looks the same.
+fn cast_single(c: &Course, d: f64) -> bool {
+    let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).map(|s| s.d);
+    let ends = (&*c.line.code == "K2D").then(|| at("신정네거리").zip(at("까치산"))).flatten();
+    ends.is_some_and(|(p, q)| d > js::min(p, q) && d < js::max(p, q))
+}
 fn repeat(a: f64, z: f64, pitch: f64, offset: f64, mut draw: impl FnMut(f64, i64)) {
     let mut i = ((a - offset) / pitch).ceil();
     while i * pitch + offset < z - 1e-5 {
@@ -562,6 +570,11 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         if tube {
             return [0., 0.];
         }
+        // One wall between the loop and the branch, close to either road.
+        if let Some((side, share)) = crate::seoul::map::party(c, d) {
+            let less = (crate::seoul::map::PARTY_WALL - wall) * share;
+            return if side < 0. { [less, 0.] } else { [0., less] };
+        }
         let near = js::max(0., -siding_at(c, d));
         // A third road widens the box on its own side only.
         match lone_road(c.nearest(d)) {
@@ -719,16 +732,17 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         // Shallow lining joints and alternating segment seams in the shield.
         // The surveyed bores are cast in long plain bays, without segments.
         let stride = if low.is_some() { 2 } else { 1 };
+        let cast = low.is_some() || cast_single(c, mid);
         let bay = if low.is_some() {
             12.
-        } else if tube {
+        } else if tube && !cast {
             1.5
         } else {
             10.
         };
         repeat(a, z, bay, 0., |d, i| {
             let (span, mid) = (width(d), centre(d));
-            if tube && low.is_none() {
+            if tube && !cast {
                 // Flat seams a centimetre off the lining. There are so many that
                 // round ones would weigh more than the rest of the station.
                 let near = |[x, y, _]: ProfilePoint| {
@@ -796,6 +810,10 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         if let Some(low) = low {
             // A ring closes in above the walkway; the box and the vault stand upright.
             wall_fittings(b, a, z, sign, &edge, if shield { -0.36 } else { 0. }, low);
+            continue;
+        }
+        // No room for a walkway or cables on the wall between two bores.
+        if crate::seoul::map::party(c, mid).is_some_and(|(side, _)| side == sign) {
             continue;
         }
         dress_wall(b, a, z, sign, &edge, &Dress { nine, boxed, tube, cy, pitch, lamp, lean });

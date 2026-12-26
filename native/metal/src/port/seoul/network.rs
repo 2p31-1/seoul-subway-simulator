@@ -110,9 +110,9 @@ impl Database {
 static PORTALS: LazyLock<HashMap<String, Vec<f64>>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../data/portals.json")).expect("tunnel portals"));
 /// The Sinjeong branch passes below the two roads of the loop beyond Sindorim
-/// (OSM ways 1212976942 and 1212976943). How far from the stop it is at its lowest,
+/// (OSM way 1212976943, tagged a layer below them). How far from the stop it is at its lowest,
 /// and by how much. Both are estimates.
-pub const SINJEONG_DIVE: [f64; 2] = [280., 6.5];
+pub const SINJEONG_DIVE: [f64; 2] = [290., 6.5];
 /// The published rail level there.
 const SINDORIM_RAIL: f64 = -0.72;
 /// Low points of a tunnel under a valley, from scripts/seoul/tunnel-dips.mjs.
@@ -1331,7 +1331,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     if key == "K2" || key == "K2S" {
         let at: Vec<f64> = stops.iter().map(|s| s.d).collect();
         let labels: Vec<Stop> = labels.iter().map(|s| (*s).clone()).collect();
-        seongsu_profile(&mut profile, &at, &labels, dir, key == "K2S");
+        seongsu_profile(&mut profile, &at, &labels, dir, key == "K2S", on);
     }
     if kc {
         let names: Vec<&str> = labels.iter().map(|s| s.name.as_str()).collect();

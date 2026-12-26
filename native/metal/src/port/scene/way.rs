@@ -50,7 +50,7 @@ use super::seoul_tunnel::{
 };
 use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
-use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_beside, between_level, handovers, mate_roads, other_roads, rise};
+use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_beside, between_level, handovers, mate_roads, other_roads, past_third, rise};
 use super::sunk_beside::{slab_beside, risen_way, sunk, sunk_way};
 use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads, yongsan_jungang};
 use super::split_side::split_side;
@@ -59,6 +59,7 @@ use super::stations::line2_rails::{DANGSAN_RAIL, JAMSIL_PALES, JAMSIL_RAIL, pick
 use super::gwangun_verge::gwangun_verge;
 use super::gyeongchun_spans::gyeongchun_spans;
 use super::onyang_hood::{draw_onyang_hood, onyang_support};
+use super::sillim_cut;
 use super::sindap_bank::draw_sindap_bank;
 use super::yongdap_bank::draw_yongdap_bank;
 use super::sindorim_hood::draw_sindorim_hood;
@@ -80,7 +81,7 @@ use super::tunnel_cover::tunnel_cover;
 use super::turnout::{Axis, far_turnout_end, lone_road, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
 use super::points::between_blades;
 use super::twin_bore::{in_twin_bore, twin_bores};
-use super::verge::{bare_edges, barriers, dangsan_wall, grass_clump, scrub, trim_grass, verge, verge_land};
+use super::verge::{bare_edges, barriers, dangsan_wall, grass_clump, mast_behind, scrub, trim_grass, verge, verge_land};
 use super::wayside::{Lamps, road_axes, wayside};
 use super::yard_joins::{draw_joins, join_openings, joins_beside};
 use super::wide_yards::{near_road, wide_spread, wide_yards};
@@ -143,8 +144,9 @@ fn split_at(c: &Course, d: f64) -> f64 {
         let t = clamp(side * (turnout_end(c, s, side) - d) / (if side * c.dir < 0. { 80. } else { 62. }), 0., 1.);
         return t * (1. + t - t * t);
     }
-    // The third road of Gangdong goes on in a bore of its own at one end.
-    if let Some(end) = crate::seoul::map::third_end(c, s).filter(|end| (d - s.d) * (end - s.d) >= 0.) {
+    // The outer roads of Sindorim go on to the branch at one end.
+    // So does the third road of Gangdong, in a bore of its own.
+    if let Some(end) = crate::seoul::map::outer_end(c, s).or_else(|| crate::seoul::map::third_end(c, s)).filter(|end| (d - s.d) * (end - s.d) >= 0.) {
         return if js::abs(d - s.d) <= js::abs(end - s.d) + 1e-6 { 1. } else { 0. };
     }
     let next = if d > s.d { c.stations.get(s.index + 1) } else { s.index.checked_sub(1).map(|i| &c.stations[i]) };
@@ -436,6 +438,10 @@ pub fn is_tube(c: &Course, d: f64) -> bool {
         }
     }
     if c.line.code.starts_with("K") {
+        // The branch leaves Sindorim in a box against that of the loop.
+        if crate::seoul::map::party(c, d).is_some() {
+            return false;
+        }
         if shared_route(c, d, 0.) {
             return true;
         }
@@ -1698,7 +1704,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         }
     }
     let banks = js::max(1., js::ceil((z - a) / 4.));
-    // From, to, bed and side, and whether it is ribbed.
+    // From, to, bed and side, and whether it is ribbed or, outside of Ilsan, carries sheets.
     let mut walls: Vec<(f64, f64, (usize, f64), bool)> = vec![];
     let mut wall = |u: f64, v: f64, at: (usize, f64), ribbed: bool| match walls.iter_mut().rfind(|w| w.2 == at) {
         Some(last) if last.3 == ribbed && js::abs(last.1 - u) < 0.01 => last.1 = v,
@@ -1751,7 +1757,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                     continue;
                 }
                 let d = (u + v) / 2.;
-                wall(u, v, (bed, s), ilsan && ground_walls::rise(c, d) < RIB_TOP && ribbed_at(c, d));
+                let up = ground_walls::rise(c, d);
+                wall(u, v, (bed, s), if ilsan { up < RIB_TOP && ribbed_at(c, d) } else { sillim_cut::sheeted(c, d, up) });
             }
         }
     }
@@ -1775,9 +1782,18 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             let bare = plain_trough(c, (u + v) / 2.);
             let plain = c.line.code == "K2" || bare;
             strip(Mat::CEMENT, 0.19, -1.6, crest, if plain { PALE_CUT } else { cast });
-            strip(if plain { Mat::CEMENT } else { Mat::COLUMN }, 0.23, crest, 0.84, color(if plain { 0xb4aea2 } else { 0xc3beb2 }));
-            if !bare {
-                strip(Mat::STEEL, 0.22, 0.845, 0.935, color(0x52565a));
+            if ribbed {
+                let count = js::ceil((v - u) / ground_walls::PIECE - 1e-9);
+                for i in js::range(0., count) {
+                    let [p, q] = [i, i + 1.].map(|i| u + (v - u) * i / count);
+                    let d = (p + q) / 2.;
+                    sillim_cut::sheets(b, [p, q], shift(d), s, over(d, 0., 0.));
+                }
+            } else {
+                strip(if plain { Mat::CEMENT } else { Mat::COLUMN }, 0.23, crest, 0.84, color(if plain { 0xb4aea2 } else { 0xc3beb2 }));
+                if !bare {
+                    strip(Mat::STEEL, 0.22, 0.845, 0.935, color(0x52565a));
+                }
             }
             // Smooth pale concrete at Sillim, with a joint between the pours.
             interval(
@@ -2196,6 +2212,12 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                     hi = if level { far + 2.41 } else { js::min(hi, leg) };
                 }
             }
+            if let Some(x) = mast_behind(c, d, -1.) {
+                lo = x;
+            }
+            if let Some(x) = mast_behind(c, d, 1.) {
+                hi = x;
+            }
             support(b, d, &rails, lo, hi);
         });
         return;
@@ -2509,9 +2531,9 @@ pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64, street
         terminal_markers(b, a, z);
         lamps
     };
-    // The road from Macheon leaves the box of Line 5 in the middle of a stretch.
+    // The loop lays the road of its branch only as far as the branch keeps to it.
     let down = c.track.lane.as_ref().map_or(c, |lane| &lane.course);
-    let cuts = crate::seoul::map::part_ends(down).into_iter();
+    let cuts = crate::seoul::map::party_ends(down).map(|ends| ends[0]).into_iter().chain(crate::seoul::map::part_ends(down));
     let mut cuts = cuts.map(|d| c.track.lane.as_ref().map_or(d, |lane| lane.reference(d)));
     if let Some(cut) = cuts.find(|d| *d > a + 0.01 && *d < z - 0.01) {
         let first = track_beside(c, kit, a, cut, streets.clone());
@@ -2576,7 +2598,7 @@ fn track_along(
     }
     let mut model = b.finish();
     // The way of the lines beside this one, the same from either.
-    for (o, [mut from, mut to]) in along_within(c, a, z) {
+    for (o, [mut from, mut to]) in along_within(c, a, z).into_iter().chain(past_third(c, a, z)) {
         // The Bundang Line goes into its tunnel south of Wangsimni still beside this one, as do the Seohae Line
         // south of Neunggok and the Gyeongui Line south of Gajwa: with its mouth.
         let mouth = |d: f64| o.track.zones.iter().any(|zone| js::abs(zone[0] - d) < 0.01);
@@ -2833,6 +2855,19 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             transitions.push((d, if js::truthy(pair[1][1]) { -1. } else { 1. }));
         }
     }
+    let branch = crate::seoul::map::party_ends(c);
+    if let Some([from, d]) = branch {
+        split.extend([from, d]);
+        if d >= a && d < z {
+            portal(b, d, true, 0., f64::INFINITY, false);
+        }
+    }
+    if let Some(end) = c.stations.iter().find_map(|st| crate::seoul::map::outer_end(c, st)).filter(|d| (a..z).contains(d)) {
+        // No daylight in the two mouths. The bore of the branch is built by its own line.
+        for x in [siding_at(c, end) - 0.1, far_siding_at(c, end) + 0.1] {
+            b.box_(Mat::RUBBER, end + c.dir * 0.4, x, 2.8, 4.3, 6.6, 0.1, 0x090b0d);
+        }
+    }
     third_mouth(b, a, z);
     for (d, gap) in crate::seoul::map::bores_part(c) {
         split.push(d);
@@ -3019,7 +3054,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             && rail_decks(c).iter().any(|span| mid >= span.a && mid < span.z)
         {
             rail_viaduct(b, start, end, &|d| left_edge(c, d), &|d| right_edge(c, d), false, Some(st));
-        } else if !in_platform {
+        } else if !in_platform && !branch.is_some_and(|[from, _]| (mid - from) * c.dir < 0. && js::abs(mid - st.d) < js::abs(from - st.d)) {
             if underground {
                 tunnel(b, start, end, tube);
                 if !tube && slab_line(c) && in_twin_bore(c, mid) {
@@ -3061,6 +3096,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     draw_onyang_hood(b, a, z);
     draw_sindorim_hood(b, a, z);
     draw_sindap_bank(b, a, z);
+    sillim_cut::divider(b, a, z);
     draw_yongdap_bank(b, a, z);
     switches(b, a, z);
     mapped_points(b, a, z);
