@@ -1,16 +1,19 @@
 //! Line 6 from Gongdeok to Yaksu: tile pictures of two ticket halls, the white
 //! and blue tiles of Samgakji, ledges on the vault of Beotigogae and ramps in
-//! front of four exits. Colours and kinds of things are read off the
+//! front of four exits, and the framed pictures in the ticket hall of Dongmyo. Colours and kinds of things are read off the
 //! photographs named at each piece, places and sizes are estimates.
 use super::exit_form::{Site, exit_form, steps_reach};
+use super::hall_fittings::print;
 use super::k3_survey::sheet;
 use super::k6_west::fence;
 use super::platform_form::Room;
 use super::wall_patterns::{WallFace, paint_wall, wall_pattern};
-use crate::js;
+use crate::canvas::{Align, Baseline, Font, Pen, css};
+use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::Hall;
 use crate::scene::geometry::*;
+use crate::scene::korean_signs::station_font;
 use crate::scene::platform_finish::Wall;
 use crate::scene::subway_entrances::Entrance;
 
@@ -24,6 +27,9 @@ pub fn walls(b: &Batch, id: &str, hall: &Hall, top: f64, facing: Wall, runs: &[V
     if WEB_LOOK || &*b.course.line.code != "K6" {
         return;
     }
+    if id == "636" {
+        gallery(b, hall, runs);
+    }
     let Some(pattern) = wall_pattern(ROWS, id, 0.) else { return };
     let &Hall { y, gate, left, right, .. } = hall;
     let shade = [(y, 0.82), (y + 1.2, 1.), (top, 0.92)];
@@ -34,6 +40,75 @@ pub fn walls(b: &Batch, id: &str, hall: &Hall, top: f64, facing: Wall, runs: &[V
             paint_wall(b, pattern, face);
         }
     }
+}
+
+/// Dongmyo: a navy band of Line 1 along the white walls and a row of framed
+/// pictures above it under the words of the gallery (32799, 47183, 47184). The
+/// pictures are our own. Which wall has them and all sizes are estimates.
+fn gallery(b: &Batch, hall: &Hall, runs: &[Vec<[f64; 2]>; 2]) {
+    let &Hall { y, gate, z, left, right, .. } = hall;
+    for (list, x) in runs.iter().zip([left + 0.014, right - 0.014]) {
+        for &[u, v] in list.iter().filter(|[u, v]| v - u > 0.1) {
+            b.sweep(Mat::PAINT, u, v, &[P(x, y + 1.7), P(x, y + 1.88)], 0x26367a, 1., 3.2);
+        }
+    }
+    // The right wall outside the gates, short of the hydrant beside the staff
+    // room.
+    let from = gate + 2.2;
+    let count = js::floor((z - 5. - from) / 1.25);
+    let middle = js::floor(count / 2.);
+    for i in js::range(0., count) {
+        let d = from + (i + 0.5) * 1.25;
+        if !runs[1].iter().any(|&[u, v]| d - 0.62 > u && d + 0.62 < v) {
+            continue;
+        }
+        if i == middle {
+            let words = print(b, "Line 6 Dongmyo gallery title", 512., 112., 0.95, gallery_title);
+            b.face(words, d, right - 0.03, y + 2.2, 1.15, 0.25, -HALF, WHITE, 0.);
+            continue;
+        }
+        let k = i as usize % 3;
+        let name = ["Line 6 Dongmyo picture dusk", "Line 6 Dongmyo picture lake", "Line 6 Dongmyo picture field"][k];
+        let picture = print(b, name, 160., 120., 0.9, |p| landscape(p, k));
+        b.box_(Mat::PAINT, d, right - 0.03, y + 2.2, 0.03, 0.48, 0.64, 0x26282b);
+        b.face(picture, d, right - 0.047, y + 2.2, 0.56, 0.4, -HALF, WHITE, 0.);
+    }
+}
+fn gallery_title(p: &Pen) {
+    const WORDS: &str = "동묘앞역  갤러리";
+    p.set_fill_style(css("#eceae4"));
+    p.fill_rect(0., 0., 512., 112.);
+    p.set_font(Font::new(station_font(false, WORDS), 700, 62.));
+    p.set_fill_style(css("#26367a"));
+    p.set_text_align(Align::Center);
+    p.set_text_baseline(Baseline::Middle);
+    p.fill_text(WORDS, 256., 58., 480.);
+}
+/// Sky, a sun, two ridges and a strip of water or field.
+fn landscape(p: &Pen, k: usize) {
+    let [sky, sun, far, near, foot] = [
+        ["#c9774a", "#f6d37a", "#6d4a63", "#33283c", "#7d5468"],
+        ["#8fb4d6", "#f2f4ee", "#56738c", "#2f4a3a", "#6f93b0"],
+        ["#b7c9d8", "#f4e3a8", "#7b946c", "#48633c", "#c7a94e"],
+    ][k % 3];
+    p.set_fill_style(css(sky));
+    p.fill_rect(0., 0., 160., 120.);
+    p.set_fill_style(css(sun));
+    p.begin_path();
+    p.arc(40. + 36. * k as f64, 34., 11., 0., PI * 2.);
+    p.fill();
+    for (ink, ridge) in [(far, [72., 46., 66., 40., 70.]), (near, [96., 74., 88., 66., 92.])] {
+        p.set_fill_style(css(ink));
+        p.begin_path();
+        p.move_to(0., 120.);
+        for (i, h) in ridge.into_iter().enumerate() {
+            p.line_to(40. * i as f64, h);
+        }
+        p.line_to(160., 120.);
+        p.fill();
+    }
+    p.set_fill_style(css(foot));
+    p.fill_rect(0., 96., 160., 24.);
 }
 
 /// Tiles of the walls that stand on the platform and the dado below them, where
