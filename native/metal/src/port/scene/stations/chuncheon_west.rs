@@ -22,8 +22,8 @@ const EXIT: [f64; 2] = [65262.8, -35373.73];
 /// Floor of the hall over the tracks, above the rail.
 const FLOOR: f64 = 7.62;
 const PANEL: u32 = 0xdfe2df;
-const GREEN: u32 = 0x2f5d4c;
-const GLASS: u32 = 0x5b8079;
+const GREEN: u32 = 0x3a574d;
+const GLASS: u32 = 0x8ea9a3;
 const FRAME: u32 = 0x4d5a55;
 const SHEET: u32 = 0x9aa19f;
 
@@ -251,7 +251,7 @@ fn room(s: &Site, door: f64, low: f64) {
 fn tower(s: &Site, v: f64, low: f64) {
     let (u, half, top) = ((SOUTH + INNER) / 2., 1.7, FLOOR + 4.9);
     let (foot, high) = (low - 0.4, top - low + 0.4);
-    s.box_(Mat::PAINT, u, v, foot + high / 2., 2. * half, 2. * half, high, 0x86a39c);
+    s.box_(Mat::PAINT, u, v, foot + high / 2., 2. * half, 2. * half, high, 0xa3bab4);
     s.box_(Mat::BASE, u, v, low + 0.2, 2. * half + 0.1, 2. * half + 0.1, 1., 0xb9bbb5);
     s.box_(Mat::BASE, u, v, top + 0.1, 2. * half + 0.3, 2. * half + 0.3, 0.24, 0x6f7a76);
     for p in [-1., 0., 1.] {
@@ -289,7 +289,7 @@ fn court(s: &Site, door: f64, level: &dyn Fn(f64, f64) -> f64, open: &dyn Fn(f64
             if band > 0. {
                 lay(i, j, i + 1., j + band, 0xcdbfa8);
             }
-            lay(i, j + band, i + 1., j + 1., 0xa8654f);
+            lay(i, j + band, i + 1., j + 1., 0xa67e6d);
         }
     }
 }
