@@ -284,6 +284,14 @@ float riderPattern( vec2 p ) {
 \tif ( vRiderPattern == 4 ) return 0.42 * ( riderBand( p.x / 0.024, 0.44 ) + riderBand( p.y / 0.024, 0.44 ) );
 \treturn 0.0;
 }
+// 날염한 천에서의 자리(m). 앞판과 뒤판, 소매를 따로 펴므로 무늬는 옆구리와 어깨선, 소매 안쪽의 솔기에서만 끊긴다.
+// 옆으로 돌아가는 만큼 자리도 나아가 무늬가 늘어나지 않는다. 몸의 두께와 소매 반지름은 어림이다.
+vec2 riderPanel( vec3 p ) {
+\tfloat away = abs( p.x ) - 0.106 - 0.2124 * ( 1.355 - p.y );
+\tif ( away > 0.15 * smoothstep( 1.22, 1.34, p.y ) ) return vec2( 0.050 * atan( p.z + 0.022, away - 0.058 ) + sign( p.x ) * 1.3, p.y );
+\tif ( p.z > - 0.005 ) return vec2( p.x * ( 1.0 + ( 0.12 - p.z ) / 0.15 ), p.y );
+\treturn vec2( 7.0 - p.x * ( 1.0 + ( 0.12 + p.z ) / 0.15 ), p.y );
+}
 // 날염한 꽃무늬의 색과 덮는 정도. 송이는 군데군데 뭉치고 그 사이는 바탕이 드러난다. 크기와 색은 사람마다
 // 고르며 어림이다. 송이가 화면의 몇 칸보다 작아지면 고른 색으로 섞는다.
 vec4 riderFlowers( vec2 p ) {
@@ -420,7 +428,7 @@ const WEAVE: &str = "\t// 천의 앞뒤와 옆 가운데 가까운 쪽에서 본
 \t\tdiffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.42, 0.24, 0.09 ), 0.28 * riderThread );
 \t}
 \tif ( vRiderPattern == 5 ) {
-\t\tvec4 riderPrint = riderFlowers( riderFlat );
+\t\tvec4 riderPrint = riderFlowers( riderPanel( vRiderRest ) );
 \t\tdiffuseColor.rgb = mix( diffuseColor.rgb, riderPrint.rgb, riderPrint.a );
 \t} else if ( vRiderPattern > 0 ) {
 \t\t// 짙은 천에는 밝은 실, 밝은 천에는 짙은 실.
