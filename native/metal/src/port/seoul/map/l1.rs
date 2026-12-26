@@ -513,7 +513,7 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
     // 선다. 거리는 건넘선과 굴 어귀 사이를 고르게 나눈 추정이고, 높이도 거기에 맞춘 추정이다.
     if let Some((_, at)) = stops.iter().find(|s| s.0 == "남영") {
         if let Some(level) = profile.iter().find(|p| p[0] == *at).map(|p| p[1]) {
-            profile.extend([(LEVEL_NORTH, 0.), (1190., 4.2)].map(|(t, down)| [at - dir * t, level - down, 0.]));
+            profile.extend([(LEVEL_NORTH, 0.), (1190., 3.3)].map(|(t, down)| [at - dir * t, level - down, 0.]));
             profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
         }
     }
@@ -545,11 +545,14 @@ const EXPRESS_THROAT: f64 = 720.;
 pub const PORTAL: f64 = 950.;
 /// 그 북쪽 끝에 걸친 X자 건넘선(OSM 380059557, 428893916)이 본선에서 갈라지는 마디. 건넘선은 배경 선로로 남는다.
 const SCISSORS: f64 = 909.3;
-/// 남영에서 북쪽으로 잰 거리. 완행의 건넘선(OSM 309151505, 834~913 m)과 상행에서 갈라져 본선 옆으로 가는 셋째
-/// 선로(496108972, 836~951 m)가 여기까지 이어지므로 완행과 본선의 높이가 같다. 서울 급행이 줄기를 떠나는 자리이기도 하다.
-const LEVEL_NORTH: f64 = PORTAL;
-/// 그 셋째 선로가 완행 상행에서 갈라져 본선 모형의 끝을 지날 때까지의 마디(OSM). 장면 좌표다.
-const THIRD: [[f64; 2]; 5] = [[-590.9, 1989.], [-593.1, 1963.], [-595.2, 1935.], [-597.7, 1902.], [-598.9, 1874.]];
+/// 남영에서 북쪽으로 잰 거리. 완행의 건넘선(OSM 309151505, 834~913 m)과 상행에서 갈라지는 두 선로(496108972는 836 m,
+/// 309151503은 925 m)가 여기까지 완행 바로 옆에 있으므로 완행과 본선의 높이가 같다.
+const LEVEL_NORTH: f64 = 1040.;
+/// 완행 상행에서 갈라지는 그 두 선로가 본선이나 완행의 여유를 벗어날 때까지의 마디(OSM). 장면 좌표다.
+const LEADS: [&[[f64; 2]]; 2] = [
+    &[[-590.9, 1989.], [-593.1, 1963.], [-595.2, 1935.], [-597.7, 1902.], [-598.9, 1874.]],
+    &[[-590.8, 1900.], [-592.9, 1868.], [-595.2, 1832.], [-595.5, 1823.], [-594.9, 1791.], [-594.6, 1775.]],
+];
 /// 용산 북쪽 구내 모형의 끝(yongsan_north_yard.rs). 그 앞에서 표의 값으로 옮긴다.
 const NORTH_YARD: Pair = [-1250., -1100.];
 /// 그 구내에서 완행 두 선로의 간격(OSM 308993740, 317153983). 용산에서 하행으로 잰 거리다. 구내 모형이 놓는 선로와
@@ -886,7 +889,7 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
         }))
     };
     let ([x, z], [dx, dz], half) = c.memo.peek(find).0?;
-    if on_third(row) {
+    if on_leads(row) {
         return Some(row);
     }
     // 끝에서 북쪽으로 `t`, 옆으로 `q`.
@@ -915,16 +918,16 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
     let [[a, b], [e, f]] = out;
     Some([a, b, e, f])
 }
-/// 지도의 한 칸이 `THIRD` 위에 있는가. 본선과 완행 상행 사이라 두 선로의 여유에 걸린다.
-fn on_third(row: [f64; 4]) -> bool {
-    let on = |[x, z]: [f64; 2]| {
-        THIRD.windows(2).any(|w| {
+/// 지도의 한 칸이 `LEADS` 위에 있는가. 본선과 완행 상행 사이라 두 선로의 여유에 걸린다.
+fn on_leads(row: [f64; 4]) -> bool {
+    let on = |lead: &[[f64; 2]], [x, z]: [f64; 2]| {
+        lead.windows(2).any(|w| {
             let ([a, b], [u, v]) = (w[0], w[1]);
             let t = (z - b) / (v - b);
             (-0.1..=1.1).contains(&t) && js::abs(mix(a, u, t) - x) < 0.6
         })
     };
-    on([row[0], row[1]]) && on([row[2], row[3]])
+    LEADS.iter().any(|lead| on(lead, [row[0], row[1]]) && on(lead, [row[2], row[3]]))
 }
 /// 남영을 지나는 경부 본선의 하행과 상행 사이를 나란히 달리는 배경 선로의 한 칸(OSM 428893917, 380059565). 두 본선과
 /// 4 m쯤 떨어져 있어 본선의 여유 안이지만 실제로 있는 선로다(사진 19243). 본선으로 갈라져 드는 칸은 해당하지 않는다.
@@ -1747,7 +1750,7 @@ mod tests {
             let levels: Vec<String> = js::through(800., 1720., 40.).map(|t| format!("{t}: {:.2}", y(t) - y(0.))).collect();
             println!("{} {} {levels:?}", c.line.code, c.dir);
             let steepest = js::through(LEVEL_NORTH, 1600., 20.).map(|t| (y(t) - y(t + 20.)) / 20.).fold(0., f64::max);
-            assert!(y(1030.) > y(0.) - 2.2 && y(1190.) < y(0.) - 3.5 && steepest < 0.025, "{} {}: {steepest:.4} {levels:?}", c.line.code, c.dir);
+            assert!(y(1030.) > y(0.) - 2.2 && y(1190.) < y(0.) - 3. && steepest < 0.025, "{} {}: {steepest:.4} {levels:?}", c.line.code, c.dir);
             assert!(js::through(LEVEL_NORTH + 10., 1500., 10.).into_iter().all(|t| y(t + 10.) < y(t)), "{} {}: {levels:?}", c.line.code, c.dir);
         }
     }
