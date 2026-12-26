@@ -1682,11 +1682,16 @@ fn pictures_of_the_lever() {
         {
             let mut ui = interface();
             ui.resize(Window { width, height, scale: 2. }, true, insets);
+            ui.app = "0.1.0 (50)".into();
             ui.settings();
             frame(&mut ui);
             ui.show(Act::Report(Kind::Improvement).id());
             frame(&mut ui);
             save(&mut ui, None, format!("신고-{width}x{height}"));
+            let id = ui.all_elements().into_iter().rfind(|e| e.label.contains("비공식")).unwrap().id;
+            ui.show(id);
+            frame(&mut ui);
+            save(&mut ui, None, format!("앱정보-{width}x{height}"));
         }
         for (bar, name) in [(Bar::Lever, "마스콘 크기"), (Bar::Pad, "이동 단추 크기")] {
             let mut ui = interface();
@@ -1711,11 +1716,16 @@ fn pictures_of_the_lever() {
         save(&mut ui, None, format!("맥-{width}x{height}-역으로"));
         let mut ui = interface();
         ui.resize(Window { width, height, scale: 1. }, false, [0.; 4]);
+        ui.app = "0.1.0 (50)".into();
         ui.settings();
         frame(&mut ui);
         ui.show(Act::Report(Kind::Improvement).id());
         frame(&mut ui);
         save(&mut ui, None, format!("맥-{width}x{height}-신고"));
+        let id = ui.all_elements().into_iter().rfind(|e| e.label.contains("비공식")).unwrap().id;
+        ui.show(id);
+        frame(&mut ui);
+        save(&mut ui, None, format!("맥-{width}x{height}-앱정보"));
         let mut ui = interface();
         ui.resize(Window { width, height, scale: 1. }, false, [0.; 4]);
         ui.trip();

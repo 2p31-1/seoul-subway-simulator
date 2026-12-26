@@ -10,6 +10,7 @@ struct File {
 #[derive(Deserialize)]
 pub struct Words {
     pub title: String,
+    pub version: String,
     pub unofficial: String,
 }
 static FILE: LazyLock<File> = LazyLock::new(|| serde_json::from_str(include_str!("about.json")).expect("the file is part of the program"));

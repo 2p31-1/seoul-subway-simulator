@@ -315,9 +315,11 @@ fn a_driver_can_walk_through_the_saloon() {
 #[test]
 fn settings_reach_the_trip_and_are_stored() {
     let mut p = Player::new(1440., 1300.);
+    p.session.ui.app = "1.0 (45)".into();
     p.click("직접 운전");
     p.press("Escape");
     p.click("설정");
+    assert!(p.session.ui.all_elements().iter().any(|e| e.label.contains("버전 1.0 (45)")));
     p.click("눈");
     p.click("제동 보조");
     let game = p.session.game().unwrap();
@@ -336,7 +338,7 @@ fn settings_reach_the_trip_and_are_stored() {
 #[test]
 fn the_counter_and_the_readings_are_apart() {
     let mut p = Player::new(1440., 900.);
-    p.session.about = "1.0 (45)".into();
+    p.session.ui.app = "1.0 (45)".into();
     p.click("3호선");
     p.click("직접 운전");
     p.session.debug = vec!["프레임 95% 9.0".into()];
@@ -1068,13 +1070,14 @@ fn the_time_of_the_start_screen_leaves_the_waiting_trip() {
     assert_eq!(p.session.game().unwrap().sim.environment_start, began);
 }
 
-/// The menu of a low window is taller than its place.
+/// The menu of a low window is taller than its place. Below 440 the choices go
+/// two to a row and all fit.
 #[test]
 fn a_menu_scrolls_in_a_low_window() {
     for touch in [false, true] {
-        let mut p = Player::new(640., 400.);
+        let mut p = Player::new(640., 460.);
         if touch {
-            p.session.ui.resize(Window { width: 640., height: 400., scale: 1. }, true, [0.; 4]);
+            p.session.ui.resize(Window { width: 640., height: 460., scale: 1. }, true, [0.; 4]);
             p.frame();
         }
         p.click("직접 운전");
@@ -1095,8 +1098,8 @@ fn a_menu_scrolls_in_a_low_window() {
         p.frame();
         assert!(moved(&p)[0] > 20., "{touch} {:?}", moved(&p));
         // The last button can be pressed now.
-        let (_, y) = p.at("노선도로 돌아가기");
-        assert!(y < 380.);
+        let (_, y) = p.at("개선 요청");
+        assert!(y < 440., "{touch} {y}");
         // It is a new menu after a setting was changed.
         let mut prefs = p.session.ui.prefs.clone();
         prefs.shake = !prefs.shake;
