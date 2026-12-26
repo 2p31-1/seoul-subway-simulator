@@ -280,7 +280,10 @@ impl Traffic {
             // Seen from a local, one that is passed waits on the road of the player, too, unless it
             // is where the player is.
             let passed = t.aside && (t.express || c.line.code != "K9" || (t.at - d).abs() < 2. * c.half_train + 20.);
-            let beside = passed || waits && passes && (t.at - d).abs() < 420.;
+            // The road of an express has no platform where it goes past. Every local train stops
+            // on the loop there, also one that nobody passes.
+            let loops = c.line.code == "K9X" && !t.express && station.siding.as_deref() == Some("bypass");
+            let beside = loops || passed || waits && passes && (t.at - d).abs() < 420.;
             if beside && station.siding.is_none() {
                 continue;
             }
@@ -315,7 +318,7 @@ impl Traffic {
                 standing: t.standing.is_some(),
                 limit: c.limit(t.at),
             };
-            if beside && !t.aside {
+            if beside && !t.aside && !loops {
                 // Whoever listens for a passing train finds it here too.
                 self.passing = shown.clone();
             }
