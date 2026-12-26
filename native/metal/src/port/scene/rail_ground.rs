@@ -4,6 +4,7 @@ use super::gyeongchun_spans::under_truss;
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
 use super::incheon2_track::slab_line;
 use super::stations::bridge_hall::under_hall_reach;
+use super::stations::line2_exits::in_guro_stair;
 use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
 use super::platform_access::{below_concourse, stair_holes};
 use super::stations::neighbour::{Neighbour, bush_beside, neighbour_roads};
@@ -1029,9 +1030,10 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
     for delta in &shifts {
         let s = d + delta;
         let (p, x, sign) = (c.frame(s), centre(s), c.layout_sign(s));
+        let stair = in_guro_stair(c, s);
         let available = |offset: f64| {
             let at = (x + offset) * sign;
-            clear(p.x - p.dz * at, p.z + p.dx * at) && !blocks(c, s, x + offset, 0.)
+            !stair && clear(p.x - p.dz * at, p.z + p.dx * at) && !blocks(c, s, x + offset, 0.)
         };
         if nominal.iter().all(|o| available(*o)) {
             return Some(PierSite { d: s, posts: nominal.to_vec() });
@@ -1048,6 +1050,9 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
     // the carriageway. Straddle it with a crosshead and roadside columns.
     for delta in &shifts {
         let s = d + delta;
+        if in_guro_stair(c, s) {
+            continue;
+        }
         let (p, x, sign) = (c.frame(s), centre(s), c.layout_sign(s));
         let mut posts = vec![];
         for side in [-1., 1.] {
