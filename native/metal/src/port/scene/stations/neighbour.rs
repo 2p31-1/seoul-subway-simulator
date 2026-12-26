@@ -678,9 +678,6 @@ pub fn neighbours(b: &Batch, st: &Platform, f: f64) {
     if rows.is_empty() {
         return;
     }
-    if code == "K117" && c.line.code.starts_with("Kc") {
-        mainline_island(b, st);
-    }
     let (from, to, gap) = (platform_end(c, st, -1.), platform_end(c, st, 1.), gap_at(c, st.d));
     if code == "K138" && !c.line.shared {
         rail(b, from, to, gap - st.edge - 0.32, f);

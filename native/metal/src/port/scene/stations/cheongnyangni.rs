@@ -11,7 +11,6 @@ use crate::material::Mat;
 use crate::scene::geometry::{Batch, P, P3};
 use crate::scene::other_lines::apart;
 use crate::scene::platform_finish::GLOSS_PAVING;
-use crate::scene::stations::cheongnyangni_mainline::FAR_EDGE;
 use crate::scene::way::gap_at;
 
 pub fn cheongnyangni(line: &str, code: &str) -> bool {
@@ -50,10 +49,7 @@ pub fn hall_span(c: &Course, st: &Platform, lo: f64, hi: f64) -> Option<[f64; 2]
     if !c.line.code.starts_with("Kc") {
         return None;
     }
-    // The building is 2.6 m wider on each side (cheongnyangni_hall).
-    let far = FAR_EDGE - 2.6;
-    let gap = gap_at(c, st.d);
-    Some(if c.dir > 0. { [js::min(lo, -FAR_ISLAND), js::max(hi, far)] } else { [js::min(lo, gap - far), js::max(hi, gap + FAR_ISLAND)] })
+    Some(if c.dir > 0. { [js::min(lo, -FAR_ISLAND), hi] } else { [lo, js::max(hi, gap_at(c, st.d) + FAR_ISLAND)] })
 }
 pub fn cheongnyangni_hall(b: &Batch, st: &Platform, lo: f64, hi: f64) {
     let (under, reach) = (DECK_UNDER, DECK_REACH);

@@ -1438,6 +1438,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         if let Some([lo, hi]) = hall_span(c, st, lo, hi) {
             cheongnyangni_hall(b, st, lo, hi);
         }
+        // The Jungang Line draws them, in the scene of the Gyeongchun Line too.
+        if c.line.code.starts_with("Kc") {
+            mainline_island(b, st);
+        }
         let centres: Vec<f64> = aprons.iter().map(|p| (p.left + p.right) / 2.).collect();
         cheongnyangni_floor(b, st, &centres, f);
     }

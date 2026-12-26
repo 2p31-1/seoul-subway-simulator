@@ -29,14 +29,14 @@ const MIDDLE: [[f64; 2]; 10] =
 const HALF_WIDTH: f64 = 4.5;
 /// Low, as the steps in the doors of the coaches need it (46606).
 const FLOOR: f64 = 0.55;
+/// The ground between the two beds lies up to 2 m below the rails.
+const FOOT: f64 = -2.6;
 const CEILING_AT: f64 = 4.9;
 const PITCH: f64 = 14.17;
 /// The first column behind the head of the escalators. None stands beside them.
 const COLUMN: f64 = 9.;
 /// Where the escalators go through the ceiling, from the stop.
 const WELL: [f64; 2] = [-4.8, 7.];
-/// The station building covers road 8 too (46605, 46610), up to here from the down road.
-pub const FAR_EDGE: f64 = 41.2;
 const BRICK: Mat = mat("paving-mainline");
 const BRICK_PITCH: f64 = 1.6;
 
@@ -185,7 +185,7 @@ pub fn mainline_island(b: &Batch, st: &Platform) {
     let (a, z) = span(ends[0], ends[1]);
     let h = HALF_WIDTH;
 
-    let bed = [P3(-h + 0.12, -1.36, 0.2), P3(-h + 0.12, f - 0.2, 0.5), P3(h - 0.12, f - 0.2, 0.5), P3(h - 0.12, -1.36, 0.2)];
+    let bed = [P3(-h + 0.12, FOOT, 0.2), P3(-h + 0.12, f - 0.2, 0.5), P3(h - 0.12, f - 0.2, 0.5), P3(h - 0.12, FOOT, 0.2)];
     b.sweep_with(Mat::CEMENT, a, z, &bed, 0xa4a39d, 2., 3.2, along());
     b.sweep_with(BRICK, a, z, &[P(-h + 0.7, f), P(h - 0.7, f)], 0xffffff, BRICK_PITCH, 3.2, along());
     for s in [-1., 1.] {
@@ -199,7 +199,7 @@ pub fn mainline_island(b: &Batch, st: &Platform) {
         b.sweep_with(Mat::BUMPS, a, z, &[P(mark - 0.15, f + 0.012), P(mark + 0.15, f + 0.012)], 0xf0a45c, 0.3, 2., along());
     }
     for end in [a, z] {
-        b.box_(Mat::CEMENT, end, x(end), (f - 1.36) / 2., 2. * h, f + 1.36, 0.16, 0x8f8d87);
+        b.box_(Mat::CEMENT, end, x(end), (f + FOOT) / 2., 2. * h, f - FOOT, 0.16, 0x8f8d87);
         b.box_(Mat::STEEL, end, x(end), f + 0.6, 2. * h - 1.6, 0.05, 0.05, 0xb4b9bb);
         b.box_(Mat::STEEL, end, x(end), f + 1.1, 2. * h - 1.6, 0.05, 0.05, 0xb4b9bb);
         for k in js::range_to(-3., 3.) {
