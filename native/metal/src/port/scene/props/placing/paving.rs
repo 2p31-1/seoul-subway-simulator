@@ -10,7 +10,7 @@ use crate::scene::exit_shape::{Shape, exit_shape};
 use crate::scene::land::Land;
 use crate::scene::stations::exit_form::{RISER, exit_form, steps_reach};
 use crate::scene::stations::hall_stands::plain_halls;
-use crate::scene::subway_entrances::{Entry, entrance_levels, entrances_near, ground_levels, opens, threshold};
+use crate::scene::subway_entrances::{Entry, entrance_apron, entrance_levels, entrances_near, ground_levels, opens, threshold};
 
 /// What the road builder lays beside a road.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -225,7 +225,7 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
         return None;
     }
     let (half, front, back) = (e.width / 2., -e.length / 2., e.length / 2.);
-    let [left, right, ahead, rear] = e.apron;
+    let [left, right, ahead, rear] = entrance_apron(land, e);
     let steep = || [-half - left, half + right].into_iter().any(|u| [front - ahead, back + rear].into_iter().any(|v| high - around(u, v) > DROP));
     let lifted = raised && steep();
     let ground = |u: f64, v: f64| match raised {

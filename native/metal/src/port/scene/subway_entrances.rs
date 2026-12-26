@@ -197,6 +197,11 @@ pub fn entrance_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2
     let [low, high] = ground_levels(land, e, land.dug(e))?;
     Some([low, landing(land, e, high, land.dug(e)).unwrap_or(high)])
 }
+/// 바닥의 너비. 높은 길 옆으로 올린 출구는 그 길까지 넓다.
+pub fn entrance_apron(land: &(impl Land + ?Sized), e: &Entry) -> [f64; 4] {
+    let dug = land.dug(e);
+    ground_levels(land, e, dug).and_then(|[_, high]| lifted(land, e, high, dug)).map_or(e.apron, |(_, apron)| apron)
+}
 /// The threshold of an entrance above the highest ground under it.
 fn sill(e: &Entry, raised: bool) -> f64 {
     let steps = exit_form(e).steps;
