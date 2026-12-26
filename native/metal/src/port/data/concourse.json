@@ -316,7 +316,7 @@
   {"route": "K6", "ids": ["640"], "wall": "#dcd9d2", "floor": "#cdbfa6", "inlay": "#77757a", "post": "#e4e8ec", "lights": "along"},
   {"route": "K6", "ids": ["644"], "pattern": "patch", "inlay": "#b58f8b", "wall": "#dcd9d6", "floor": "#a9a7a4", "post": "#dcd2cc", "stripe": "#dd9680"},
   {"route": "K6", "ids": ["646"], "wall": "#dcd8d0", "floor": "#c1bcb4"},
-  {"route": "K6", "ids": ["647"], "pattern": "lattice", "wall": "#dcdcd2", "floor": "#a39c98", "inlay": "#9b8578", "post": "#93bf5e"},
+  {"route": "K6", "ids": ["647"], "pattern": "lattice", "wall": "#dcdcd2", "floor": "#a39c98", "inlay": "#9b8578", "post": "#9dba7c"},
   {"route": "K6", "ids": ["611"], "wall": "#e2e0d8", "floor": "#c4beb2"},
   {"route": "K6", "ids": ["613"], "wall": "#e0ddd4", "floor": "#c2bbae", "inlay": "#8d8a86"},
   {"route": "K6", "ids": ["616"], "wall": "#e3e1db", "floor": "#cbc4b2", "post": "#d2b34c"},

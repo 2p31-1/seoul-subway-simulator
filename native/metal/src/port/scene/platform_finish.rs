@@ -737,6 +737,19 @@ const TONE: [&str; 4] = ["#eeeeec", "#e6e6e4", "#ebebe9", "#e3e3e1"];
 // The joints are twice as wide here as the 3 mm of the photographs (26802,
 // 30121, 42796), and so drawn half as dark.
 fn paving(c: &Pen, w: f64, h: f64) {
+    if !WEB_LOOK {
+        // 1.6 mm for each pixel: joints of 3 mm in their true tone, and chips close together
+        // as in 25377, 28601, 29413 and 35261. The mean stays that of the coarse picture, so
+        // the floor colours of the stations still hold.
+        c.set_fill_style(css("#8a8781"));
+        c.fill_rect(0., 0., w, h);
+        let tone = ["#f8f7f6", "#eff0ef", "#f4f3f1", "#eeedea"].map(css);
+        for (i, j) in (0..4).flat_map(|i| (0..4).map(move |j| (i, j))) {
+            c.set_fill_style(tone[(i * 3 + j * 2 + (i * j) % 3) % 4]);
+            c.fill_rect(i as f64 * w / 4. + 1., j as f64 * h / 4. + 1., w / 4. - 2., h / 4. - 2.);
+        }
+        return grains(c, w, h, 619., &["#5a57545a", "#ffffff90", "#a5a09978", "#cbc7c190", "#7d79745c"], 72000);
+    }
     c.set_fill_style(css("#b4b2ae"));
     c.fill_rect(0., 0., w, h);
     let tone = TONE.map(css);
@@ -747,10 +760,8 @@ fn paving(c: &Pen, w: f64, h: f64) {
         }
     }
     let rng = random(619.);
-    // The chips of terrazzo stand out more in photographs, and darken the stone.
-    let (speckle, count) = if WEB_LOOK { (["#5552", "#fff4", "#7a6f6528"], 6800) } else { (["#3f3b3860", "#ffffff48", "#6b5f5558"], 15000) };
-    let speckle = speckle.map(css);
-    for n in 0..count {
+    let speckle = ["#5552", "#fff4", "#7a6f6528"].map(css);
+    for n in 0..6800 {
         c.set_fill_style(speckle[n % 3]);
         let (x, y) = (rng.next() * w, rng.next() * h);
         let (w, h) = (1. + rng.next(), 1. + rng.next());
@@ -1670,7 +1681,7 @@ pub fn finish_materials(kit: &Surfaces) {
         });
         set("ceiling-board", boards.repeating(), 0.34, 0.08);
         set("ceiling-boss", canvas_map(128., 128., boss).repeating(), 0.42, 0.);
-        let stone = Some(Arc::new(canvas_map(512., 512., paving).repeating()));
+        let stone = Some(Arc::new(canvas_map(STONES, STONES, paving).repeating()));
         kit.set("paving", Material { map: stone.clone(), roughness: 0.33, ..Material::standard() });
         // Mirror-polished granite of Shinbundang, Bundang and GTX-A. It throws
         // back the separate ceiling lights instead of a broad sheen.
