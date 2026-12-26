@@ -589,7 +589,10 @@ fn wing(route: &str, st: &Platform) -> Panel {
         };
         (tone, strip, None)
     });
-    let old = wall.as_ref().map_or(stop.code == "614" || stop.code == "618", |w| w.old);
+    // Beotigogae to Bomun print the far arrow and no numbers beside the
+    // neighbours (2600, 2777, 3627, 3812, 3828, 25008, 41214).
+    let early = !WEB_LOOK && matches!(&*stop.code, "632" | "633" | "634" | "635" | "636" | "637" | "638");
+    let old = wall.as_ref().map_or(early || stop.code == "614" || stop.code == "618", |w| w.old);
     let swept = if let Some(wall) = &wall {
         wall.swept
     } else if known.is_some() {
