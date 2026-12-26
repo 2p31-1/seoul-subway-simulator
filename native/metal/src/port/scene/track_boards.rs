@@ -8,8 +8,10 @@
 //! the board, 1.34 m, and an eye 1.55 m above the floor.
 use super::board_sizes::{hang_board, hold_board};
 use super::geometry::Batch;
+use super::lane_station::hosts_island;
 use super::platform_access::{boarded, served};
 use super::signs::{SignKey, Signs};
+use super::split_side::same_side;
 use super::way::gap_at;
 use crate::course::{Course, Platform};
 use crate::js;
@@ -58,6 +60,14 @@ pub fn board_in_middle(line: &str, code: &str) -> bool {
 /// Whether the edge is that of the reference course and not of the trains back.
 /// Both edges of an island between a main and a refuge track serve one way.
 pub fn near_edge(c: &Course, st: &Platform, edge: f64) -> bool {
+    if hosts_island(c, st) {
+        // The far face belongs to the trains of another line.
+        return js::abs(edge) < st.edge + 0.5;
+    }
+    if same_side(c, st) {
+        // At Chuncheon the road of platform 3 lies nearer to that of the trains away.
+        return if st.side < 0. { edge < st.edge } else { edge < gap_at(c, st.d) };
+    }
     js::abs(edge) <= js::abs(edge - gap_at(c, st.d))
 }
 fn screen(labels: &Signs, near: bool) -> SignKey {
