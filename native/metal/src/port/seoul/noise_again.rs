@@ -41,6 +41,9 @@ pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run
             // 140-150 and 220 s). The first ends before a side road at either end.
             ("용산", "이촌") if style == "mint" => out.push((0.904, 0.952, side, "roadScreen")),
             ("이촌", "서빙고") if style == "concrete" => out.push((first, last, side, "roadWhite")),
+            // The wall of the riverside road (450, 455 s). It ends where the road on the map
+            // draws away from the line.
+            ("서빙고", "한남") if style == "concrete" => out.push((first, 0.823, side, "roadHold")),
             _ => out.push(run),
         }
     }
@@ -631,13 +634,14 @@ mod tests {
     #[test]
     fn walls_seen_again_on_the_side_of_the_river() {
         /// Station, style, how many, and both ends in metres past the station, 0 at a platform.
-        const SEEN: [(&str, &str, usize, [f64; 2]); 6] = [
+        const SEEN: [(&str, &str, usize, [f64; 2]); 7] = [
             ("K110", "patchIvy", 3, [1152.0, 1230.0]),
             ("K110", "patchHalf", 1, [1180.0, 1184.0]),
             ("K110", "patchBare", 1, [1192.0, 1196.0]),
             ("K110", "roadScreen", 1, [1776.0, 0.0]),
             ("K111", "roadWhite", 1, [0.0, 103.0]),
             ("K111", "paintBands", 1, [323.0, 360.0]),
+            ("K113", "roadHold", 1, [-511.0, -401.0]),
         ];
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
         let mut wrong: Vec<String> = vec![];

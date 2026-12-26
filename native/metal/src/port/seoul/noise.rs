@@ -564,6 +564,9 @@ fn build() -> Vec<(&'static str, Section)> {
         // Distance and heights are estimates.
         ("roadScreen", Section { setback: 13.5, ..section(&[(3.9, 0xccd6cb, Vertical), (5.2, 0x8f866f, Smoke)], 0x8a8f86, 2.5, 0., 0.) }),
         ("roadWhite", Section { setback: 13.5, ..section(&[(2.9, 0xdfe2dd, Vertical), (5.6, 0xdfe2dd, Vertical)], 0x8a8f90, 2.5, 0., 0.) }),
+        // Plain stained wall under the riverside road before Hannam, behind some 5 m of grass
+        // (Xh5pBU8MKYw 450, 455 s). Height by the cars on it, est.
+        ("roadHold", Section { setback: 7.4, ..section(&[(3.6, 0x8f8b84, Slab)], 0x7f7b74, 10., 0., 0.) }),
         // Boards painted in level bands of teal, green, blue and white, where the creeper ends
         // (235 s). Heights are estimates.
         ("paintBands", Section { setback: 7.2, ..section(&[(1.3, 0x7cb8ae, Flat), (2.2, 0x68ae8c, Flat), (3.2, 0x6f98cc, Flat), (4.4, 0xd5dedd, Flat)], 0x9aa19f, 2.5, 0., 0.) }),

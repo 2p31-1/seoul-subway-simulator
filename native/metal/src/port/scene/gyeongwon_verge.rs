@@ -122,7 +122,9 @@ const STRIPS: &[Verge] = &[
     Verge { code: "K112", start: 465., end: 600., side: 1., hedge: true, ..STRIP },
     Verge { code: "K112", start: 528., end: 886., side: 1., dense: true, ..STRIP },
     Verge { code: "K112", start: 925., end: 1141., side: 1., ..STRIP },
-    Verge { code: "K113", start: -1072., end: -132., side: 1., dense: true, ..STRIP },
+    // No trees before the wall of the riverside road (Xh5pBU8MKYw 450, 455 s).
+    Verge { code: "K113", start: -1072., end: if WEB_LOOK { -132. } else { -511. }, side: 1., dense: true, ..STRIP },
+    Verge { code: "K113", start: -401., end: if WEB_LOOK { -401. } else { -132. }, side: 1., dense: true, ..STRIP },
     // An unbroken belt of shrubs, taller than a person, fills the narrow strip
     // before Seobinggo-ro. The road and its traffic show over it (aerials of
     // July 2020, data.si.re.kr 06U00201Ba62000 and 06U00204Ba22000). West of
