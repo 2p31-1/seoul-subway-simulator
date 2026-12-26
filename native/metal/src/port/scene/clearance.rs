@@ -116,7 +116,7 @@ fn run(c: &Course, [from, to]: [f64; 2], top: f64, push: &mut dyn FnMut(Sample))
         if let (Some(x), Some(r)) = (calling_road(c, d), open_roads(c, d)) {
             let p = c.place(d, x * c.layout_sign(d), 0.);
             let rail = p.y + r[3][1];
-            push(Sample { x: p.x, z: p.z, rail, roof: rail + top, r: 3.27 });
+            push(Sample { x: p.x, z: p.z, rail, roof: rail + top, r: 3.27, track: true });
         }
         d += 3.;
     }
