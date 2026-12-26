@@ -3,6 +3,7 @@
 //! Faces sit just in front of opaque pressed-metal backs. Transparent
 //! corners allow discs and ovals to keep their outline at long range.
 use super::geometry::{Batch, PI, WHITE as PLAIN};
+use super::line_signs::{self, Face};
 use super::painted::paint;
 use super::props::placing::{LOW_PLATE, distance_post, low_plates};
 use super::rail_ground::{AIR, ground_beside};
@@ -19,7 +20,7 @@ use std::sync::{Arc, OnceLock};
 
 const BLACK: &str = "#111214";
 const WHITE: &str = "#f4f5ec";
-const FACE: Stack = &["Arial", "Rail", "Apple SD Gothic Neo", "sans-serif"];
+pub(super) const FACE: Stack = &["Arial", "Rail", "Apple SD Gothic Neo", "sans-serif"];
 
 /// Every printed face beside the track, with what is written on it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,6 +38,8 @@ enum Board {
     Stone(f64),
     Transition(Control),
     Power(PowerAction, Power),
+    /// A sign of the national railway as it stands today.
+    National(Face),
 }
 /// The kilometre digits, and the hundreds below a whole kilometre.
 fn metres(hundreds: f64) -> (String, f64, f64) {
@@ -83,6 +86,7 @@ impl Board {
             Board::Stone(radius) => format!("kr-way-stone-{}", n(radius)),
             Board::Transition(to) => format!("kr-way-control-{}", to.name()),
             Board::Power(action, to) => format!("kr-way-power-{}-{}", action.name(), to.name()),
+            Board::National(face) => face.name(),
         }
     }
     fn aspect(self) -> f64 {
@@ -97,7 +101,7 @@ impl Board {
             Board::Cant(_, aspect) => aspect,
             Board::Stone(_) => 0.19 / 0.34,
             Board::Transition(_) => 1.8,
-            Board::Lens | Board::Speed(_) | Board::Power(..) => 1.,
+            Board::Lens | Board::Speed(_) | Board::Power(..) | Board::National(_) => 1.,
         }
     }
     /// Pixels across and down.
@@ -137,6 +141,7 @@ impl Board {
     }
     fn paint(self, p: &Pen, w: f64, h: f64) {
         match self {
+            Board::National(face) => face.paint(p, w, h),
             Board::Lens => {
                 let mut shade = Gradient::radial(w / 2., h / 2., 0., w / 2., h / 2., w / 2.);
                 shade.add_color_stop(0., css("#dedede"));
@@ -323,6 +328,9 @@ pub fn identifier(b: &Batch, sig: &Signal, x: f64, y: f64) {
     );
 }
 fn image(b: &Batch, m: &Marker) -> Mat {
+    if let Some(face) = line_signs::face(&b.course, m) {
+        return Board::National(face).key(b);
+    }
     let board = match m.kind {
         MarkerKind::Grade { gradient, length } => Board::Grade { gradient, length },
         MarkerKind::Metres { hundreds } if low_plates(&b.course, m.post.unwrap_or(m.d)) => Board::Kilopost(hundreds),
@@ -366,20 +374,22 @@ fn stone_at(c: &Course, d: f64) -> f64 {
 pub fn marker(b: &Batch, m: &Marker, x: f64) {
     let d = m.post.unwrap_or(m.d);
     let tube = b.course.tunnel(d);
-    let (width, height) = match m.kind {
+    let face = line_signs::face(&b.course, m);
+    let (width, height) = face.map(Face::plate).unwrap_or_else(|| match m.kind {
         MarkerKind::Metres { hundreds } => (0.215, 0.215 * metres(hundreds).2),
         MarkerKind::Grade { .. } => (0.592, 0.444),
         MarkerKind::Curve { .. } => (0.66, 0.42),
         MarkerKind::Speed { .. } => (0.547, 0.547),
         MarkerKind::Power { .. } => (0.64, 0.64),
         MarkerKind::Transition { .. } => (0.68, 0.378),
-    };
+    });
     let scale = if tube { 0.77 } else { 1. };
     let (w, h) = (width * scale, height * scale);
     let y = if tube {
         1.62
     } else {
         match m.kind {
+            _ if face.is_some() => 1.82,
             MarkerKind::Speed { .. } | MarkerKind::Power { .. } => 1.82,
             MarkerKind::Metres { .. } if low_plates(&b.course, d) => LOW_PLATE,
             MarkerKind::Metres { .. } => 1.56,
@@ -387,7 +397,7 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
         }
     };
     let sign = image(b, m);
-    if matches!(m.kind, MarkerKind::Speed { .. }) && !tube && super::props::placing::speed_post(b, d, x) {
+    if matches!(m.kind, MarkerKind::Speed { .. }) && face.is_none() && !tube && super::props::placing::speed_post(b, d, x) {
         footing(b, d, x, -0.44, 0.32);
         b.face(sign, d - 0.052, x, y, w, h, 0., PLAIN, 0.);
         return;
@@ -416,14 +426,15 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
         return;
     }
     b.pole(Mat::STEEL, d, x, y * 0.5, 0.036, y + 0.084, 0xacafb2);
-    if matches!(
+    let web = matches!(
         m.kind,
         MarkerKind::Speed { .. }
             | MarkerKind::Power {
                 action: PowerAction::Warning,
                 ..
             }
-    ) {
+    );
+    if face.map_or(web, Face::round) {
         b.rod(
             Mat::STEEL,
             b.coord(d - 0.012, x, y),
@@ -433,7 +444,8 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
             0.,
         );
     } else {
-        b.box_(Mat::BASE, d - 0.033, x, y, w + 0.01, h + 0.01, 0.053, 0x666d72);
+        let (wide, high) = face.map_or((1., 1.), Face::sheet);
+        b.box_(Mat::BASE, d - 0.033, x, y, w * wide + 0.01, h * high + 0.01, 0.053, 0x666d72);
     }
     b.face(sign, d - 0.069, x, y, w, h, 0., PLAIN, 0.);
     if !tube {

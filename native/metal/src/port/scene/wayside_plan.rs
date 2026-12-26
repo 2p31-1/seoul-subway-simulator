@@ -10,12 +10,14 @@ use std::sync::Arc;
 use super::catenary::{ORIGIN, SPAN as MAST_SPAN};
 use super::gwangmyeong::gwangmyeong_layout;
 use super::lane_station::drawn_reach;
+use super::line_signs::{COASTING, FOREWARNED};
 use super::rail_signals::places::table::starting;
 use super::turnout::{platform_end, platform_reach, rail_centre};
 use super::way::common;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::mix;
+use crate::material::WEB_LOOK;
 use crate::seoul::changeover::{CHANGEOVER_WARNING, Power, Signal as SignalSystem, changeover_sections};
 use crate::seoul::trunk::beside_view;
 
@@ -67,6 +69,8 @@ pub struct Signal {
 pub enum PowerAction {
     Warning,
     Coast,
+    /// Where the section without power begins. The web has no board there.
+    Section,
     Resume,
 }
 impl PowerAction {
@@ -74,6 +78,7 @@ impl PowerAction {
         match self {
             PowerAction::Warning => "warning",
             PowerAction::Coast => "coast",
+            PowerAction::Section => "section",
             PowerAction::Resume => "resume",
         }
     }
@@ -215,11 +220,14 @@ fn gradients(c: &Course, out: &mut Vec<WaysideSite>) {
         let start = a + r + ease / 2.;
         let gradient = js::round(c.grade(start + (run - ease) / 2.) * 10000.) / 10.;
         if gradient.abs() >= 0.5 {
+            // Between the stations the boards of both ways stand at the change of grade itself.
+            let from = if !WEB_LOOK && r == 0. { a } else { start };
+            let more = if WEB_LOOK { 0. } else { [r, s].iter().filter(|level| **level == 0.).count() as f64 * ease / 2. };
             out.push(board(
-                start,
+                from,
                 MarkerKind::Grade {
                     gradient,
-                    length: js::round(run - ease),
+                    length: js::round(run - ease + more),
                 },
             ));
         }
@@ -504,6 +512,16 @@ fn build(c: &Course) -> Vec<WaysideSite> {
             ));
         }
         if let Some(to) = section.power {
+            let (warning, coast) = if WEB_LOOK { (warning, entry) } else { (entry - FOREWARNED, entry - COASTING) };
+            if !WEB_LOOK {
+                out.push(board(
+                    entry,
+                    MarkerKind::Power {
+                        action: PowerAction::Section,
+                        to,
+                    },
+                ));
+            }
             out.push(board(
                 warning,
                 MarkerKind::Power {
@@ -512,7 +530,7 @@ fn build(c: &Course) -> Vec<WaysideSite> {
                 },
             ));
             out.push(board(
-                entry,
+                coast,
                 MarkerKind::Power {
                     action: PowerAction::Coast,
                     to,

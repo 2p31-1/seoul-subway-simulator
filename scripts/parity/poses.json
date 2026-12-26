@@ -6495,6 +6495,11 @@
 {"id":"takec-seonjeong","tags":["free","day","station","platform"],"route":"Kd","dir":1,"station":"선정릉","spot":[18,3.4,2.7],"yaw":12,"pitch":24,"fov":50,"view":"free","note":"셈한 값, 그려 보지 않음. 봉 끝의 상자가 등을 지나가지 않는지 (364)"},
 {"id":"takec-suwoncity","tags":["free","day","station","platform"],"route":"Kd","dir":1,"station":"수원시청","spot":[18,3.4,2.7],"yaw":12,"pitch":24,"fov":50,"view":"free","note":"셈한 값, 그려 보지 않음. 봉 밑의 흰 돔 (19370)"},
 {"id":"kinds-daegok-box","route":"Ki","dir":1,"station":"대곡","offset":0,"view":"free","spot":[96,1.2,1.8],"yaw":-12,"fov":28,"time":"12:00","tags":["free","day","signals"],"note":"셈한 값(창에서 확인 안 함). shunt-post-daegok-near를 낮추고 당긴 것. 입환신호기 아래 상자의 챙이 깊고 볼이 아래로 갈수록 짧은지, 면이 안쪽에 있는지"},
-{"id":"kinds-mangu-ways","route":"Kc","dir":1,"station":"망우","offset":-250,"view":"cab","time":"12:00","tags":["cab","day","signals"],"note":"셈한 값(창에서 확인 안 함). sig-mangu-home-d에서 40 m 다가감. 장내 아래에 등렬식이 있으면 매끈한 검은 원판에 흰 등 셋: 직진은 세로, 옆은 아래-가운데-옆의 ㄴ자. 신호가 정지면 모두 꺼짐"}
+{"id":"kinds-mangu-ways","route":"Kc","dir":1,"station":"망우","offset":-250,"view":"cab","time":"12:00","tags":["cab","day","signals"],"note":"셈한 값(창에서 확인 안 함). sig-mangu-home-d에서 40 m 다가감. 장내 아래에 등렬식이 있으면 매끈한 검은 원판에 흰 등 셋: 직진은 세로, 옆은 아래-가운데-옆의 ㄴ자. 신호가 정지면 모두 꺼짐"},
+{"id":"line-signs-forewarned","route":"K1S","dir":1,"station":"회기","offset":344,"view":"front","headlight":false,"time":"12:00","date":"2026-10-15","tags":["line-signs-1"],"note":"셈한 값, 그려 보지 않음. 왼쪽에 주황 원판, 검은 빗금 둘이 오른쪽 위로"},
+{"id":"line-signs-coast","route":"K1S","dir":1,"station":"회기","offset":569,"view":"front","headlight":false,"time":"12:00","date":"2026-10-15","tags":["line-signs-1"],"note":"셈한 값, 그려 보지 않음. 왼쪽에 흰 원판, 검은 빗금 하나"},
+{"id":"line-signs-section","route":"K1S","dir":1,"station":"회기","offset":744,"view":"front","headlight":false,"time":"12:00","date":"2026-10-15","tags":["line-signs-1"],"note":"셈한 값, 그려 보지 않음. 왼쪽에 붉은 여섯모꼴, 흰 빗금 둘. 뒤판이 모서리 밖으로 나오지 않는지"},
+{"id":"line-signs-resume","route":"K1S","dir":1,"station":"회기","offset":810,"view":"front","headlight":false,"time":"12:00","date":"2026-10-15","tags":["line-signs-1"],"note":"셈한 값, 그려 보지 않음. 왼쪽에 흰 원판, 검은 네모 안의 붉은 \"동\""},
+{"id":"line-signs-section-tunnel","route":"K4","dir":1,"station":"남태령","offset":934,"view":"front","headlight":true,"time":"23:00","date":"2026-10-15","tags":["line-signs-1"],"note":"셈한 값, 그려 보지 않음. 굴 안의 붉은 여섯모꼴"}
 ]
 }
