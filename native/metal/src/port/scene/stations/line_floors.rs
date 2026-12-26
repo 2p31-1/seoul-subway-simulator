@@ -39,6 +39,8 @@ pub struct Pattern {
     rings: Option<Rings>,
     /// Single stones laid corner on.
     diamonds: Option<Diamonds>,
+    /// The pieces on small tiles are smooth stone instead of the same tiles.
+    slabs: bool,
     /// Darker diamonds point to point along the platform, on tiles only.
     chain: Option<Chain>,
 }
@@ -133,7 +135,15 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         ("K3", "309") => (4.8, loose(0x8f8a7f)),
         ("K4", "414") => (4.8, loose(0x8b8b87)),
         // Maebong: pale lines along the platform with small black insets.
-        ("K3", "343") => (1.6, vec![strip(1.95, 2.03, 0., 1.6, 0xc9c9c4),strip(3.55, 3.63, 0., 1.6, 0xc9c9c4),strip(1.6, 1.76, 0., 0.16, 0x37393b),strip(2.8, 2.96, 0.8, 0.96, 0x37393b),strip(4., 4.16, 0., 0.16, 0x37393b)]),
+        // Maebong: fields of seven by seven grey tiles between bands of pale stone,
+        // which cross at a black one (#851). The bands are 0.16 wide there.
+        ("K3", "343") => {
+            const PALE: u32 = 0xcfccc4;
+            let bands = [2.48, 4.08].into_iter().flat_map(|u| [strip(u, u + 0.2, 0., 0.2, 0x3a3c40), strip(u, u + 0.2, 0.2, 1.6, PALE)]);
+            let cross = [(1.28, 2.48), (2.68, 4.08), (4.28, 9.)].map(|(l, r)| strip(l, r, 0., 0.2, PALE));
+            let pieces = bands.chain(cross).collect();
+            return Some(Pattern { period: 1.6, pieces, tiles: Some((Floor::Setts, 0xbdb8af)), inset: Some(1.28), slabs: true, ..Pattern::default() });
+        }
         ("K3", "332") => (2.4, fret(0xa58f79, 0x85888c)),
         ("K3", "333") => (4.8, chequer(0x77766f)),
         // Geumho: dark bars across the walkway.
@@ -237,7 +247,17 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         // Jichuk: a brighter green lane along the doors.
         ("K3", "319") => (0., vec![strip(1.1, 2.5, 0., 0., 0x4c7c62)]),
         // Irwon: white tiles in grey frames.
-        ("K3", "348") => (5.6, vec![strip(1.2, 1.7, 0., 5.6, 0x838281),strip(1.7, 5.7, 0., 0.6, 0x838281)]),
+        // Irwon: fields of white tiles, two and nine wide, between smooth dark stone.
+        // A row of single tiles crosses between two dark bands (#805, #28446). How
+        // often is an estimate.
+        ("K3", "348") => {
+            const DARK: u32 = 0x7b7977;
+            const EVERY: f64 = 4.2;
+            let along = [(1.2, 1.4), (1.8, 2.2), (4., 4.4), (4.8, 9.)].map(|(l, r)| strip(l, r, 0., EVERY, DARK));
+            let across = [(1.4, 1.8), (2.2, 4.), (4.4, 4.8)].into_iter().flat_map(|(l, r)| [0., 0.4].map(|d| strip(l, r, d, d + 0.2, DARK)));
+            let pieces = along.into_iter().chain(across).collect();
+            return Some(Pattern { period: EVERY, pieces, tiles: Some((Floor::Setts, 0xd6d8d7)), inset: Some(1.4), slabs: true, ..Pattern::default() });
+        }
         // Garak Market: black bars out of step.
         ("K3", "350") => (4.8, vec![strip(1.2, 3.4, 0., 0.3, 0x45464a),strip(2.6, 5., 2.4, 2.7, 0x45464a)]),
         // National Police Hospital and Ogeum: a narrow line runs along the platform
@@ -332,8 +352,13 @@ pub fn lay_floor(
     let h = f + 0.004;
     // Pieces on small tiles are of the same tiles and end at their joints.
     let setts = pattern.tiles.filter(|(floor, _)| *floor == Floor::Setts).map(|(floor, _)| {
-        let first = left + if wall >= 0. { pattern.inset.unwrap_or(1.08) } else { 0.12 };
-        let pitch = floor.pitch();
+        let (inset, pitch) = (pattern.inset.unwrap_or(1.08), floor.pitch());
+        // The tiles start whole at the doors, so they are counted from there.
+        let first = if wall >= 0. {
+            left + inset
+        } else {
+            right - inset - js::ceil((right - left - inset) / pitch) * pitch
+        };
         (floor.material(), first, js::round(origin / pitch) * pitch, pitch)
     });
     let lay = |l: f64, r: f64, from: f64, to: f64, color: u32| {
@@ -344,6 +369,7 @@ pub fn lay_floor(
                 return;
             }
             let finish = Sweep { lum: Some(light), uv_origin: start, u_start: l - first, ..Default::default() };
+            let (key, pitch) = if pattern.slabs { (PAVING, 1.6) } else { (key, pitch) };
             b.sweep_with(key, from, to, &[P3(l, h + 0.003, 1.1), P3(r, h + 0.003, 1.1)], color, pitch, 1.55, finish);
             return;
         }
@@ -395,7 +421,8 @@ pub fn lay_floor(
                 return;
             }
             let pitch = floor.pitch();
-            let finish = Sweep { lum: Some(light), uv_origin: js::round(origin / pitch) * pitch, ..Default::default() };
+            let u_start = setts.map_or(0., |(_, first, ..)| l - first);
+            let finish = Sweep { lum: Some(light), uv_origin: js::round(origin / pitch) * pitch, u_start, ..Default::default() };
             let row = [P3(l, h, 1.1), P3((l + r) / 2., h, 1.1), P3(r, h, 1.1)];
             b.sweep_with(floor.material(), a, z, &row, color, pitch, 1.55, finish);
         };
