@@ -665,7 +665,7 @@ impl Session {
             Command::Hold(w) => game.press_lever(scene, way(w)),
             Command::Step(w) => game.step_handle(scene, way(w)),
             Command::Release => game.release_lever(),
-            Command::EmergencyHint => self.ui.toast("비상제동은 길게 누르거나 레버를 끝까지 당기세요.", 1700.),
+            Command::EmergencyHint => self.ui.toast("비상제동은 길게 누르거나 B8에서 한 번 더 당기세요.", 1700.),
             Command::Fly(m, down) => {
                 // Every direction is a finger of its own.
                 let finger = 100 + m as u64;

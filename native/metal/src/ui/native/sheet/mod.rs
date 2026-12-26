@@ -365,3 +365,26 @@ pub fn loading(ui: &mut Ui<Act>, title: &str, note: &str, turn: f32) {
     });
     ui.tree.leave(at);
 }
+
+/// The lever at its real place and in its real size, above everything, while
+/// the player changes it.
+pub fn lever(ui: &mut Ui<Act>, l: &crate::touch::Lever) {
+    let a = l.area;
+    let at = |x: f32, y: f32, w: f32, h: f32| MIDDLE.width(w).height(h).absolute_at([Px(y), Auto, Auto, Px(x)]);
+    let plate = Style { z: 110, ..at(a.x, a.y, a.w, a.h).round(14.).fill(css("#0d141ee6")).line(1., css("#cddff050")) };
+    ui.add(plate, |ui| {
+        let w = l.wide;
+        for notch in -8..=5 {
+            ui.add(at(25. * w, l.at(notch as f32) - a.y, 16. * w, 1.5).fill(css("#ffffffd9")), |_| ());
+        }
+        let word = |size: f32, ink: &str| Type::new(size, 780., css(ink)).line(1.);
+        let knob = 30. * l.knob;
+        let mut plate = |y: f32, h: f32, round: f32, back: &str, edge: &str, t: Type, words: &str| {
+            let style = at(13. * w, y - h / 2., 40. * w, h).round(round).fill(css(back)).line(1.5, css(edge));
+            ui.add(style, |ui| _ = ui.say(t, words));
+        };
+        plate(l.at(0.) - a.y, knob, 9., "#33404f", "#ffffffd0", word(14. * l.knob, "#fff"), "N");
+        let tall = 26. * l.button / 44.;
+        plate(a.h - l.button / 2., tall, tall / 2., "#3a0e11", "#ff8f85", word(12. * w.min(tall / 26.), "#ffd0cb"), "비상");
+    });
+}

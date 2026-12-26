@@ -11,6 +11,7 @@ mod draw;
 pub mod frame;
 pub(crate) mod guide;
 mod icons;
+pub mod lever;
 pub(crate) mod orders;
 pub(crate) mod reading;
 #[cfg(all(test, target_os = "macos"))]
@@ -27,18 +28,15 @@ use crate::{
 pub use draw::Area;
 pub use frame::{Cue, Fly, Part, Press, Screen, Sheet, Spot};
 use frame::{Frame, Pose};
+pub use lever::{EMERGENCY, Fit, Lever};
+use lever::{BOTTOM, Pull};
 use reading::Reading;
 use std::collections::HashMap;
 use trip::{Journey, Mode, Phase, Scene, Trip};
 
-/// Service range on the lever. Emergency is past a detent, not the next step.
-const TOP: i32 = 5;
-const BOTTOM: i32 = -8;
-pub const EMERGENCY: i32 = -9;
 const LONG_PRESS: f64 = 300.;
 /// Seconds for another colour of the knob.
 const KNOB_TINT: f32 = 0.12;
-const DETENT: f32 = 1.6;
 const DETENT_HOLD: f64 = 180.;
 const IDLE_AFTER: f64 = 4000.;
 const SHEET_IDLE: f64 = 9000.;
@@ -103,12 +101,13 @@ pub fn haptic(notch: i32) -> Haptic {
 
 struct Grip {
     id: u64,
+    /// Where it came down, and where it is.
     y: f32,
-    base: f32,
+    last: f32,
+    pull: Pull,
     press: Option<Press>,
     moved: bool,
     held: bool,
-    past: bool,
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Due {
@@ -210,6 +209,10 @@ impl TouchHud {
     }
     pub fn screen(&self) -> Screen {
         self.screen
+    }
+    /// The size and the place of the lever.
+    pub fn fit(&mut self, fit: Fit) {
+        self.screen.lever = fit;
     }
     /// Show names and secondary readings for a moment after a tap.
     fn wake(&mut self, now: f64, ms: f64) {
@@ -484,11 +487,11 @@ impl TouchHud {
         self.grip = Some(Grip {
             id: e.id,
             y: e.y,
-            base: if t.ato { 0. } else { t.notch as f32 },
+            last: e.y,
+            pull: Pull::new(if t.ato { 0 } else { t.notch }, e.y),
             press,
             moved: false,
             held: false,
-            past: false,
         });
         self.pose.gripped = true;
         let due = match press {
@@ -503,8 +506,9 @@ impl TouchHud {
         self.timer = Some((e.time + LONG_PRESS, due));
     }
     fn drag(&mut self, e: &Pointer, t: &Trip) {
-        let step = self.screen.step();
+        let step = Lever::new(&self.screen, false).step;
         let grip = self.grip.as_mut().unwrap();
+        grip.last = e.y;
         let dy = e.y - grip.y;
         if grip.held {
             // A thumb that rested first can still pull. Stop repeating and
@@ -512,12 +516,8 @@ impl TouchHud {
             if dy.abs() < SLACK {
                 return;
             }
-            let past = t.notch == EMERGENCY;
-            grip.held = false;
-            grip.moved = true;
-            grip.past = past;
-            grip.y = e.y;
-            grip.base = if past { BOTTOM - 2 } else { t.notch } as f32;
+            (grip.held, grip.moved) = (false, true);
+            grip.pull = Pull::new(t.notch, e.y);
             self.commands.push(Command::Release);
             return;
         }
@@ -529,19 +529,13 @@ impl TouchHud {
             self.timer = None;
             self.arming = None;
         }
-        let raw = grip.base - dy / step;
-        let past = raw < BOTTOM as f32 - DETENT;
-        if past != grip.past {
-            grip.past = past;
+        let before = grip.pull.past;
+        grip.pull.to(e.y, e.time, step);
+        let (next, past) = (grip.pull.notch, grip.pull.past);
+        if past != before {
             self.arming = past.then_some(e.time);
             self.timer = past.then_some((e.time + DETENT_HOLD, Due::Emergency { held: false }));
         }
-        // Emergency stays applied until the finger pulls back above the
-        // detent.
-        if past && t.notch == EMERGENCY {
-            return;
-        }
-        let next = (guide::round(f64::from(raw)) as i32).clamp(BOTTOM, TOP);
         if next != t.notch {
             self.commands.push(Command::Notch(next));
         }
@@ -600,6 +594,9 @@ impl TouchHud {
                 Due::Hold(way) => self.commands.push(Command::Hold(way)),
                 Due::Emergency { .. } => {
                     self.arming = None;
+                    if let Some(g) = &mut self.grip {
+                        g.pull.stop(g.last);
+                    }
                     self.commands.push(Command::Notch(EMERGENCY));
                 }
             }

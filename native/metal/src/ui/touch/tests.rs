@@ -5,7 +5,7 @@
 //!
 //! TOUCH_STATES narrows the states, TOUCH_OUTPUT receives pictures.
 use super::{
-    Command, EMERGENCY, Kind, Part, Pointer, Press, Screen, Sheet, TouchHud, Way,
+    Command, EMERGENCY, Fit, Kind, Part, Pointer, Press, Screen, Sheet, TouchHud, Way,
     draw::{Area, Draw, rgba},
     reading, visible_share,
     trip::{Journey, Phase, Scene, Trip, View},
@@ -17,10 +17,10 @@ fn number(v: &Value) -> f32 {
     v.as_f64().unwrap_or(0.) as f32
 }
 
-/// The same fingers as on the web controls: scripts/touch-reference.mjs
-/// recorded its requests and its state after every event.
+/// Recorded fingers, each run until one of them drags the lever. How that
+/// goes is in `lever`.
 #[test]
-fn gestures_match_the_web() {
+fn taps_and_holds_keep_their_meaning() {
     let all: Value = serde_json::from_str(include_str!("gestures.json")).unwrap();
     let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
     let first: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
@@ -58,6 +58,9 @@ fn gestures_match_the_web() {
             }
         };
         for (i, e) in run.as_array().unwrap().iter().enumerate() {
+            if e["do"] == "move" && hud.pose.gripped && number(&e["dy"]).abs() >= 8. {
+                break;
+            }
             let time = e["t"].as_f64().unwrap();
             while let Some(at) = hud.due(time).filter(|&at| at <= time) {
                 hud.update(&journey, &trip, &scene, at);
@@ -137,6 +140,31 @@ fn gestures_match_the_web() {
         }
     }
     println!("동작 {checked}개");
+    assert!(checked > 800);
+}
+
+/// While a finger has the lever its notch is written large beside it.
+#[test]
+fn the_notch_is_shown_beside_the_finger() {
+    let (j, mut t, mut scene) = example();
+    for ((w, h), lefty) in [(393., 852.), (852., 393.), (320., 568.)].into_iter().flat_map(|s| [(s, false), (s, true)]) {
+        scene.lefty = lefty;
+        let mut hud = TouchHud::new(Screen::new(w, h, 3., [0.; 4]), 0.);
+        hud.still = true;
+        for notch in [5, 0, -8, EMERGENCY] {
+            t.notch = notch;
+            hud.update(&j, &t, &scene, 0.);
+            let words = hud.frame.draws.len();
+            let lever = hud.spots().iter().find(|s| s.part == Part::Lever).unwrap().area;
+            let (x, y) = at(&hud, Part::Handle(Press::Brake));
+            hud.pointer(&Pointer { kind: Kind::Down, id: 1, x, y, time: 10. }, &t);
+            hud.update(&j, &t, &scene, 20.);
+            let large = hud.frame.draws.iter().filter_map(Draw::line).filter(|a| a.h >= 30.).last().unwrap();
+            assert!(hud.frame.draws.len() > words && !large.meets(lever), "{w}x{h} {lefty} {notch}: {large:?} {lever:?}");
+            assert!(large.x >= 0. && large.right() <= w && large.y >= 0. && large.bottom() <= h);
+            hud.pointer(&Pointer { kind: Kind::Up, id: 1, x, y, time: 30. }, &t);
+        }
+    }
 }
 
 fn at(hud: &TouchHud, part: Part) -> (f32, f32) {
@@ -163,7 +191,7 @@ fn one_thumb_brakes_while_the_other_looks_around() {
     assert!(hud.pointer(&p(Kind::Down, 1, x, y, 10.), &t));
     assert!(!hud.pointer(&p(Kind::Down, 2, 100., 300., 20.), &t), "장면은 카메라 몫");
     // The finger leaves the lever sideways and keeps it.
-    assert!(hud.pointer(&p(Kind::Move, 1, 100., y + 39., 30.), &t));
+    assert!(hud.pointer(&p(Kind::Move, 1, 100., y + 55., 30.), &t));
     assert!(!hud.pointer(&p(Kind::Move, 2, 200., 300., 40.), &t));
     assert!(!hud.pointer(&p(Kind::Up, 2, x, y, 50.), &t), "레버 위에서 떼도 카메라 몫");
     assert_eq!(hud.commands, [Command::Notch(-3)]);
@@ -235,10 +263,12 @@ fn buttons_are_large_and_the_lever_stays_free() {
         (899., 700., [0.; 4]),
         (1280., 540., [0.; 4]),
     ] {
+        let fits = [0.8, 1., 1.4, 1.5, 2.2].into_iter().flat_map(|size| [0., 1.].map(|place| Fit { size, place }));
+        for fit in fits {
         for (lefty, view) in [false, true].into_iter().flat_map(|l| [View::Cab, View::Drone, View::Free, View::Glide].map(|v| (l, v))) {
             (scene.lefty, scene.view) = (lefty, view);
             for sheet in [None, Some(Sheet::Views), Some(Sheet::Cab), Some(Sheet::Menu)] {
-                let mut hud = TouchHud::new(Screen::new(w, h, 2., insets), 0.);
+                let mut hud = TouchHud::new(Screen { lever: fit, ..Screen::new(w, h, 2., insets) }, 0.);
                 hud.pose.sheet = sheet;
                 scene.branches = if sheet.is_none() { branches.clone() } else { vec![] };
                 hud.update(&j, &t, &scene, 0.);
@@ -247,16 +277,23 @@ fn buttons_are_large_and_the_lever_stays_free() {
                         // Their margins may touch.
                         let (p, q) = (a.area.grow(0., -4.), b.area);
                         let clear = p.right() <= q.x || p.x >= q.right() || p.bottom() <= q.y || p.y >= q.bottom();
-                        assert!(clear, "{w}x{h} {view:?} 왼손 {lefty}: 분기 {p:?}와 {:?} {q:?}", b.part);
+                        assert!(clear, "{w}x{h} {view:?} 왼손 {lefty} {fit:?}: 분기 {p:?}와 {:?} {q:?}", b.part);
                     }
                 }
                 let mut numbers: Vec<_> = hud.spots().iter().filter(|s| s.part != Part::Panel).map(super::Spot::number).collect();
                 numbers.sort_unstable();
                 assert!(numbers.windows(2).all(|n| n[0] != n[1]), "{w}x{h} {sheet:?}: 같은 번호");
                 let lever = hud.spots().iter().find(|s| s.part == Part::Lever).unwrap().area;
+                assert!(lever.x >= 0. && lever.right() <= w && lever.y >= 0. && lever.bottom() <= h, "{w}x{h} {fit:?}: {lever:?}");
+                // Words as well, if they are not its own.
+                if sheet.is_none() {
+                    for (words, a) in hud.texts() {
+                        assert!(!a.meets(lever.grow(-1., -1.)), "레버와 겹침: {w}x{h} {view:?} {fit:?} 왼손 {lefty} {words} {a:?} {lever:?}");
+                    }
+                }
                 for s in hud.spots().iter().filter(|s| s.part != Part::Lever && !matches!(s.part, Part::Handle(_))) {
                     let a = s.area;
-                    let name = format!("{w}x{h} {view:?} {sheet:?} {:?} {a:?}", s.part);
+                    let name = format!("{w}x{h} {view:?} {sheet:?} {fit:?} 왼손 {lefty} {:?} {a:?}", s.part);
                     let clear = a.right() <= lever.x || a.x >= lever.right() || a.bottom() <= lever.y || a.y >= lever.bottom();
                     assert!(clear, "레버와 겹침: {name}");
                     assert!(a.x >= 0. && a.right() <= w && a.y >= 0. && a.bottom() <= h, "화면 밖: {name}");
@@ -267,6 +304,7 @@ fn buttons_are_large_and_the_lever_stays_free() {
                     }
                 }
             }
+        }
         }
     }
 }
@@ -320,8 +358,9 @@ fn the_debug_readings_have_their_own_place() {
                 scene.debug = readings.map(Into::into).to_vec();
                 hud.update(&j, &t, &scene, now);
                 let name = format!("{w}x{h} {view:?} 왼손 {lefty} 분기 {branches} {now}");
+                let narrow = lefty && w == 320.;
                 let &[(at, plate)] = &plates(&hud)[..] else {
-                    if branches == 0 || w.min(h) > 375. {
+                    if branches == 0 && !narrow || w.min(h) > 375. {
                         wrong.push(format!("{name}: 판이 없다"));
                     }
                     continue;
@@ -334,10 +373,11 @@ fn the_debug_readings_have_their_own_place() {
                     assert!(line.x >= plate.x && line.right() <= plate.right() + 0.01 && line.y >= plate.y && line.bottom() <= plate.bottom(), "{name}: 판 밖 {}", label.text);
                     said += &label.text;
                 }
-                // Only small phones lose some, and only below two branches.
+                // Only small phones lose some, below two branches or beside
+                // the lever.
                 let bare = |s: &str| s.replace(' ', "");
                 let shown = readings.iter().filter(|r| bare(&said).contains(&bare(r))).count();
-                if shown < readings.len() && (branches == 0 || w.min(h) > 375.) {
+                if shown < readings.len() && (branches == 0 && !narrow || w.min(h) > 375.) {
                     wrong.push(format!("{name}: {shown}줄만 보인다"));
                 }
                 for line in hud.frame.draws[..at].iter().filter_map(Draw::line).filter(|l| l.meets(plate)) {

@@ -53,17 +53,26 @@ impl Desk<'_, '_> {
         // On a short upright phone there is no room between the branches and
         // the lever, only beside the lever.
         let rows = insets[0].max(6.) + 120. + 50. * self.s.branches.len() as f32;
-        let lever = height - insets[2].max(8.) - crate::touch::frame::LEVER;
-        let narrow = small && height >= width && width < 700. && !self.s.branches.is_empty() && self.t.mode == Mode::Drive && rows + 120. > lever;
+        let lever = show.lever.filter(|_| small && self.t.mode == Mode::Drive);
+        // The station and the control room at once take twice the room.
+        let tall = if call.is_some() && !caption.is_empty() { 270. } else { 120. };
+        let reached = lever.filter(|l| rows + tall > l.y);
+        let narrow = height >= width && width < 700. && reached.is_some();
+        let beam = lever.map_or(0., |l| l.w) + 6.;
         // With the doors open their button is 190 above the edge. If both do
         // not fit there, the driver sees what has to be answered.
         let caption = if narrow && call.is_some() && rows + 200. > height - insets[2] - 190. { "" } else { caption };
         let [left, right] = match (narrow, self.s.lefty) {
             (false, _) => [0.; 2],
-            (true, true) => [insets[3].max(10.) + 66., insets[1]],
-            (true, false) => [insets[3], insets[1].max(10.) + 66.],
+            (true, true) => [insets[3].max(10.) + beam, insets[1]],
+            (true, false) => [insets[3], insets[1].max(10.) + beam],
         };
-        let widest = if narrow { width - left - right - 16. } else { 0.78 * width };
+        let widest = match reached {
+            _ if narrow => width - left - right - 16.,
+            // In the middle, as wide as the lever leaves it.
+            Some(l) => (0.78 * width).min(width - 2. * (width - l.x).min(l.right()) - 16.),
+            None => 0.78 * width,
+        };
         let style = Style {
             size: [Length::MaxContent, Auto],
             max: [Px(widest.min(40. * size).min(width - beside)), Auto],

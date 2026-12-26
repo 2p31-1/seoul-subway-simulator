@@ -1,5 +1,5 @@
 //! Settings of the player, stored in the form of the web edition.
-use crate::act::{Bar, Toggle};
+use crate::{act::{Bar, Toggle}, touch::Fit};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -21,6 +21,10 @@ pub struct Prefs {
     pub incidents: bool,
     /// How far subtitles move up, 0 to 1 for as high as there is room.
     pub caption_lift: f32,
+    /// Size of the lever for a finger in percent, and how far it moves up,
+    /// 0 to 1.
+    pub lever_size: f32,
+    pub lever_place: f32,
     /// It was told once that wet rails are slippery.
     pub wet_told: bool,
     /// auto, high or low
@@ -66,6 +70,8 @@ impl Default for Prefs {
             radio_captions: true,
             incidents: true,
             caption_lift: 0.,
+            lever_size: 100. * Fit::default().size,
+            lever_place: 0.,
             wet_told: false,
             quality: "auto".into(),
             light: "real".into(),
@@ -89,6 +95,8 @@ impl Default for Prefs {
         }
     }
 }
+/// The smallest and the largest lever in percent.
+const LEVER: [f32; 2] = [100. * Fit::SMALLEST, 100. * Fit::LARGEST];
 pub const WEATHERS: [&str; 5] = ["clear", "cloudy", "rain", "snow", "fog"];
 /// Values and names of the choices.
 pub const LIGHTS: [(&str, &str); 5] =
@@ -111,6 +119,9 @@ impl Prefs {
         }
         p.fall = if p.fall.is_finite() { p.fall.clamp(0., 100.) } else { 40. };
         p.caption_lift = if p.caption_lift.is_finite() { p.caption_lift.clamp(0., 1.) } else { 0. };
+        let plain = Self::default();
+        p.lever_size = if p.lever_size.is_finite() { p.lever_size.clamp(LEVER[0], LEVER[1]).round() } else { plain.lever_size };
+        p.lever_place = if p.lever_place.is_finite() { p.lever_place.clamp(0., 1.) } else { 0. };
         if !WEATHERS.contains(&&*p.weather) {
             p.weather = "clear".into();
         }
@@ -136,6 +147,8 @@ impl Prefs {
             Bar::Fall => self.fall / 100.,
             Bar::Radio => self.radio_volume,
             Bar::Captions => self.caption_lift,
+            Bar::Lever => (self.lever_size - LEVER[0]) / (LEVER[1] - LEVER[0]),
+            Bar::LeverPlace => self.lever_place,
         }
     }
     /// In whole percent. Tells whether that is new.
@@ -146,8 +159,22 @@ impl Prefs {
             Bar::Fall => (&mut self.fall, percent),
             Bar::Radio => (&mut self.radio_volume, percent / 100.),
             Bar::Captions => (&mut self.caption_lift, percent / 100.),
+            // A step of the bar is more than one percent of the size, so that
+            // none is lost.
+            Bar::Lever => (&mut self.lever_size, (LEVER[0] + (LEVER[1] - LEVER[0]) * percent / 100.).round()),
+            Bar::LeverPlace => (&mut self.lever_place, percent / 100.),
         };
         std::mem::replace(v, to) != to
+    }
+    pub fn lever(&self) -> Fit {
+        Fit { size: self.lever_size / 100., place: self.lever_place }
+    }
+    /// The lever as it comes with the app. Tells whether that is new.
+    pub fn plain_lever(&mut self) -> bool {
+        let Self { lever_size, lever_place, .. } = Self::default();
+        let before = (self.lever_size, self.lever_place);
+        (self.lever_size, self.lever_place) = (lever_size, lever_place);
+        before != (lever_size, lever_place)
     }
     /// It rains or snows, so that [`Self::fall`] matters.
     pub fn falls(&self) -> bool {
