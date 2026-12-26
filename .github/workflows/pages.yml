@@ -1,7 +1,7 @@
 name: Seoul simulator on GitHub Pages
 on:
   push:
-    branches: [main]
+    branches: [feature/web]
   workflow_dispatch:
 
 permissions:
