@@ -2286,7 +2286,8 @@ struct Gaps(RwLock<Vec<Gap>>);
 /// For the sections built from now on.
 pub fn flatten(c: &Course, list: Vec<Gap>) {
     if let Some(lane) = &c.track.lane {
-        let turn = |g: &Gap| Gap { side: g.side, a: lane.reference(g.z), z: lane.reference(g.a) };
+        // 어느 방향에서 보아도 반대 선로가 +쪽이다.
+        let turn = |g: &Gap| Gap { side: -g.side, a: lane.reference(g.z), z: lane.reference(g.a) };
         flatten(&lane.course, list.iter().map(turn).collect());
     }
     for on in &c.track.trunks {

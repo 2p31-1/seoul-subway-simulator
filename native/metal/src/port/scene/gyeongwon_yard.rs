@@ -722,7 +722,19 @@ fn yard_bed(b: &Batch, yard: &Yard, a: f64, z: f64, side: f64, axis: Axis) {
         let foot = bank_foot(b, &centre, Some(&width), 3.32);
         let top = [P(-1., -3.32), P(-1., -0.489), P(1., -0.489), P(1., -3.32)];
         let form = Sweep { shift: Some(&centre), stretch: Some(&width), height: Some(&foot), ..Sweep::default() };
-        b.sweep_with(ballast(&b.kit), a, z, &top, 0xaba08f, 1.54, 1.6, form);
+        if slope {
+            b.sweep_with(ballast(&b.kit), a, z, &top, 0xaba08f, 1.54, 1.6, form);
+        } else {
+            // 내려가는 수인분당선을 내려다보는 옆면은 콘크리트 옹벽이다. 갓돌의 크기는 추정이다.
+            b.sweep_with(ballast(&b.kit), a, z, &top[1..3], 0xaba08f, 1.54, 1.6, form);
+            for face in [&top[..2], &top[2..]] {
+                let form = Sweep { shift: Some(&centre), stretch: Some(&width), height: Some(&foot), ..Sweep::default() };
+                b.sweep_with(Mat::CEMENT, a, z, face, 0xb7b4aa, 2.42, 2.5, form);
+            }
+            let coping = [P(-0.3, -0.5), P(-0.3, -0.33), P(0.06, -0.33), P(0.06, -0.55)].map(|[x, y, l]| [x * side, y, l]);
+            let coping: Vec<_> = if side < 0. { coping.into_iter().rev().collect() } else { coping.to_vec() };
+            b.sweep_with(Mat::CEMENT, a, z, &coping, 0xc4c1b6, 2.42, 2.5, Sweep { shift: Some(to), ..Sweep::default() });
+        }
         if slope {
             let line = [P(0., -0.49), P(side * 0.71, -0.54), P(side * 3.76, -3.32)];
             let form = Sweep { shift: Some(to), height: Some(&bank_foot(b, to, None, 3.32)), ..Sweep::default() };
