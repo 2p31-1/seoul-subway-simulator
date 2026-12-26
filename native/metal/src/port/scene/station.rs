@@ -3223,7 +3223,7 @@ impl Core {
                             // The sheets round a post meet at upright seams (Sadang, Hongik University).
                             if !WEB_LOOK && round && !seams && clad == Clad::Panel {
                                 for (o, q) in [(0.707, 0.707), (0.707, -0.707), (-0.707, 0.707), (-0.707, -0.707)] {
-                                    let r = radius - 0.004;
+                                    let r = radius - 0.001;
                                     b.box_(Mat::STEEL, d + o * r, x + q * r, f + length / 2., 0.012, length, 0.012, 0x8b8a8c);
                                 }
                             }
@@ -3232,12 +3232,12 @@ impl Core {
                         if !matches!(clad, Clad::Tile | Clad::Small | Clad::Brick | Clad::Marble) {
                             let n = if seams { 3. } else { 4. };
                             for j in js::range(1., n) {
-                                pole(f + length * j / n, 0.012, 0.003, Mat::STEEL, 0x77767a);
+                                pole(f + length * j / n, 0.012, 0.006, Mat::STEEL, 0x77767a);
                             }
                         }
                         if seams && round {
                             // Two thin blades through the shaft leave four upright joints.
-                            let across = (radius + 0.003) * 2.;
+                            let across = (radius + 0.006) * 2.;
                             for [w, l] in [[across, 0.01], [0.01, across]] {
                                 b.box_(Mat::STEEL, d, x, f + length / 2., w, length, l, 0x77767a);
                             }

@@ -3188,6 +3188,9 @@ fn columns(
         }
         // Narrow tiles on end: Bulgwang (41556) and Nambu Bus Terminal (25356).
         Clad::Bond if paint.shell.is_some() && round => mat("post-bond"),
+        // Glossy sheets as on the platforms, not plaster (#26324, #28368, #29413,
+        // #30096, #38366).
+        Clad::Panel if !WEB_LOOK => mat("post-enamel"),
         _ => Mat::BASE,
     };
     // A column carries the disc or stands under the oval.
@@ -3286,9 +3289,9 @@ fn columns(
                     part(Mat::STEEL, y + 0.075, 0.15, 0.012, foot);
                     for at in [0.95, 1.75, 2.55].into_iter().filter(|_| !faced) {
                         if round {
-                            b.hoop(Mat::BASE, d, x, y + at, r + 0.004, 0.014, 0x8c8f90);
+                            b.hoop(Mat::BASE, d, x, y + at, r + 0.007, 0.012, 0x8c8f90);
                         } else {
-                            part(Mat::BASE, y + at, 0.014, 0.004, 0x8c8f90);
+                            part(Mat::BASE, y + at, 0.012, 0.007, 0x8c8f90);
                         }
                     }
                 } else if shell == Clad::Panel && round {
@@ -3302,9 +3305,9 @@ fn columns(
                 // #30096, #38366). Four to a shaft is an estimate.
                 let sheets = round && !eight && !faced && far.is_none() && (dress.finish.clad == Clad::Panel || shades.foot.is_some());
                 if sheets && !WEB_LOOK && !nine && !plain_shaft(id) && b.course.line.code != "Ki" {
-                    let across = (r + 0.003) * 2.;
+                    let across = (r + 0.007) * 2.;
                     for [w, l] in [[across, 0.01], [0.01, across]] {
-                        b.box_(Mat::STEEL, d, x, y + h / 2., w, h - 0.2, l, 0x77787a);
+                        b.box_(Mat::BASE, d, x, y + h / 2., w, h - 0.2, l, 0x6a6b6d);
                     }
                 }
                 // Joints of the curved panels.
@@ -3314,7 +3317,8 @@ fn columns(
                 let smooth = nine && id == "935" || plain_shaft(id);
                 if !smooth && shades.foot.is_none() && !eight && !faced && dress.finish.clad == Clad::Panel && dress.round {
                     for at in [0.75, 1.48, 2.21] {
-                        part(Mat::STEEL, y + at, 0.014, 0.004, 0x77787a);
+                        // At 4 mm the joints sank into the shaft here and there.
+                        part(Mat::BASE, y + at, 0.01, 0.007, 0x6a6b6d);
                     }
                 }
                 if let Some(cap) = shades.cap {
