@@ -153,6 +153,11 @@ type Key = (i32, i32);
 fn key(x: f64, z: f64) -> Key {
     ((x / CELL).floor() as i32, (z / CELL).floor() as i32)
 }
+/// 도림천을 덮은 구로디지털단지역 광장의 둘레. 32 m 격자의 모서리가 열린 물길에 떨어져, 이어서 재면
+/// 평평한 광장이 기운 것으로 나온다.
+pub fn on_guro_plaza(x: f64, z: f64) -> bool {
+    !crate::material::WEB_LOOK && (-6683. ..=-6632.).contains(&x) && (8970. ..=8999.).contains(&z)
+}
 /// 한 지도의 모든 냇물.
 #[derive(Default)]
 pub struct Streams {

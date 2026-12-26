@@ -1715,7 +1715,7 @@
 {"id": "l2x-ttukseom-one", "route": "K2", "dir": 1, "station": "뚝섬", "view": "free", "world": [6030, 11.4, 2023, 6060, 15, 2035], "fov": 60, "tags": ["map", "station"], "note": "1번 출입구 앞. 교각이 계단 바깥에 서야 함"},
 {"id": "l2x-ttukseom-east-air", "route": "K2", "dir": 1, "station": "뚝섬", "view": "free", "world": [6300, 60, 2190, 6235, 14, 2118], "fov": 60, "tags": ["map", "station"], "note": "3~6번의 네 계단과 교각"},
 {"id": "l2x-konkuk-five", "route": "K2", "dir": 1, "station": "건대입구", "view": "free", "world": [8190, 32, 2935, 8150, 10, 2890], "fov": 60, "tags": ["map", "station"], "note": "5번과 2번 계단과 교각. 셈한 값"},
-{"id": "l2x-guro-stalls-air", "route": "K2", "dir": 1, "station": "구로디지털단지", "view": "free", "world": [-6622, 14.5, 8984, -6645, 10.5, 8987], "fov": 70, "tags": ["map", "station"], "note": "고가 밑 광장의 두 줄 좌판. 15039와 견줌"},
+{"id": "l2x-guro-stalls-east", "route": "K2", "dir": 1, "station": "구로디지털단지", "view": "free", "world": [-6653, 11.8, 8987.5, -6635, 11, 8987], "fov": 65, "tags": ["map", "station"], "note": "6번 계단 앞에서 본 두 줄 좌판. 15039와 견줌"},
 {"id": "l2x-ttukseom-air", "route": "K2", "dir": 1, "station": "뚝섬", "view": "free", "world": [6030, 80, 2130, 6056, 14, 2066], "fov": 60, "tags": ["map", "station"], "note": "서쪽 두 계단"},
 {"id": "l2x-guui-west", "route": "K2", "dir": 1, "station": "구의", "view": "free", "world": [9450, 21, 3254, 9486, 23, 3238], "fov": 60, "tags": ["map", "station"], "note": "4번 출입구(28301과 견줌)"},
 {"id": "l2x-guui-air", "route": "K2", "dir": 1, "station": "구의", "view": "free", "world": [9440, 52, 3300, 9510, 24, 3228], "fov": 60, "tags": ["map", "station"], "note": "서쪽 계단"},

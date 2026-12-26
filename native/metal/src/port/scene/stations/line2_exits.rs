@@ -488,7 +488,7 @@ pub(crate) struct Climb {
     middle: f64,
 }
 impl Climb {
-    /// 가로 `x`에 선 교각이 계단이나 그 앞의 1.5 m에 닿는지. 교각의 반 폭은 1.16 m까지 본다.
+    /// 가로 `x`에 선 교각이 계단이나 사람이 드나드는 그 앞의 5 m에 닿는지. 교각의 반 폭은 1.16 m까지 본다.
     pub(crate) fn meets(&self, d: f64, x: f64) -> bool {
         const HALF: f64 = 1.16;
         d > self.reach[0] - HALF && d < self.reach[1] + HALF && js::abs(x - self.middle) < WIDE + 0.3 + HALF
@@ -507,7 +507,7 @@ pub(crate) fn climbs_near(c: &Course, d: f64) -> Vec<Climb> {
         let along = js::sign(end - start);
         // The stairs may need more room than the map leaves them, see `flight`.
         let far = start + along * (js::max(js::abs(end - start), 22.) + 1.6);
-        let front = start - along * 1.5;
+        let front = start - along * 5.;
         Climb { reach: [js::min(front, far), js::max(front, far)], middle }
     })
     .filter(|k| d > k.reach[0] - 16. && d < k.reach[1] + 16.)
