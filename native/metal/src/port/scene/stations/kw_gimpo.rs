@@ -323,7 +323,7 @@ fn boards(s: &Spot) {
 
 /// The exits of the line under the kit of `hood` in exit_shape.rs.
 pub fn kit(e: &Entrance) -> bool {
-    !WEB_LOOK && !e.exit.is_empty() && matches!(e.station, "양촌" | "마산" | "장기" | "운양" | "걸포북변" | "사우" | "풍무" | "고촌")
+    !WEB_LOOK && !e.exit.is_empty() && matches!(e.station, "양촌" | "구래" | "마산" | "장기" | "운양" | "걸포북변" | "사우" | "풍무" | "고촌")
 }
 /// Glazed white panels go down beside the moving stairs (43665, 43666, 45573,
 /// 44572). The other stations are taken to be alike.
