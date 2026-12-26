@@ -41,6 +41,9 @@ const NONE: &[&str] = &[
     // One platform road. The roads beside it are drawn as neighbours, not as its own.
     "Kc 지평",
 ];
+/// The trains of this line start and end on the third road at Gwangwoon Univ., so the signal there
+/// is the one of their block plan.
+const OWN: &[&str] = &["Kf 광운대"];
 /// The third road is only drawn on the shared map.
 const SHARED: &[&str] = &["K1 광운대"];
 
@@ -70,7 +73,9 @@ fn every_station_of_the_table_has_signals() {
         );
         let name = format!("{} {}", row.line, row.name);
         let known = !first && NONE.contains(&&*name) || !c.line.shared && SHARED.contains(&&*name);
-        if rest == 0 && !known {
+        if OWN.contains(&&*name) {
+            assert!(mains(c).iter().any(|(h, _)| h.station == st.index), "{name}: no signal of the block plan");
+        } else if rest == 0 && !known {
             bare.push(name);
         }
         if !row.calling {
@@ -563,7 +568,8 @@ fn no_head_is_lost_beside_the_roads_of_guro_and_guil() {
             }
         }
     }
-    assert!(moved > 0);
+    // On the shared map `post_position` knows these roads itself, and no post has to move.
+    assert!(moved > 0 || all().filter(|c| c.line.code.starts_with("K1")).all(|c| c.line.shared));
     assert!(lost.is_empty(), "{lost:#?}");
 }
 
