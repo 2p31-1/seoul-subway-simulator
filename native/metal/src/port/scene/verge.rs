@@ -116,6 +116,7 @@ pub(crate) fn walls(from: &str, to: &str) -> &'static [Run] {
         // Bright green folds on both sides from the platforms on (19605, 21300). The far end is an estimate.
         ("도봉", "도봉산") if !WEB_LOOK => &[(0.09, 0.5, 0., "limeSlats")],
         ("도봉", "도봉산") => &[(0.12, 0.5, -1., "mint")],
+        // Seen south of Ganeung (26459). Where it begins is an estimate.
         ("의정부", "가능") => &[(0.4, 0.88, 1., "greenBand")],
         // Only on the west, from the platforms on (2521). The far end is an estimate.
         ("지행", "동두천중앙") if !WEB_LOOK => &[(0.11, 0.84, -1., "greenBand")],
