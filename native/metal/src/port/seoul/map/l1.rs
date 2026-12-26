@@ -440,9 +440,10 @@ const PITCH: f64 = 4.3;
 /// 용산에서 북쪽으로 잰 거리. 급행은 470 m에서 완행과 만나고(yongsan_north_yard.rs), 거기부터
 /// 완행 선로를 달린다. 본선의 표는 1100 m까지다.
 const EXPRESS_THROAT: f64 = 720.;
-/// 남영에서 1호선 지하 구간의 입구 앞까지. 경부 본선은 그 남쪽에서 완행과 나란하다. 그 북쪽에 있는 X자 건넘선
-/// (OSM 380059557, 428893916)이 배경 선로에 통째로 남도록, 건넘선이 시작하는 마디에서 끝낸다.
-const PORTAL: f64 = 909.3;
+/// 남영에서 1호선 지하 구간의 입구까지. 그 남쪽에서는 1호선의 장면도 옆에 나란한 경부 본선을 제 선로로 그린다.
+const PORTAL: f64 = 950.;
+/// 그 북쪽 끝에 걸친 X자 건넘선(OSM 380059557, 428893916)이 본선에서 갈라지는 마디. 건넘선은 배경 선로로 남는다.
+const SCISSORS: f64 = 909.3;
 /// 남영에서 북쪽으로 잰 거리. 여기까지 경부선과 완행이 건넘선(OSM 309151505, 496108972)으로 이어지므로 두 선로의
 /// 높이가 같다.
 const LEVEL_NORTH: f64 = 835.;
@@ -719,7 +720,7 @@ pub fn north_end(c: &Course) -> Option<([f64; 2], [f64; 2], f64)> {
     Some(([p.x, p.z], [-f.dx, -f.dz], p.y))
 }
 /// 그 끝을 이어받는 배경 선로의 한 칸. 끝에 걸친 칸은 거기서 자르고, 본선에 닿는 끝은 본선의 축에 맞춘다. 본선의
-/// 여유 안에 있어도 그려야 하는 칸만 돌려준다. 서울 급행은 제 선로가 북쪽으로 이어지므로 해당하지 않는다.
+/// 여유 안에 있어도 그려야 하는 칸만 돌려준다. 본선 위에서 시작하는 X자 건넘선은 자르지 않고 통째로 둔다. 서울 급행은 제 선로가 북쪽으로 이어지므로 해당하지 않는다.
 pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
     // 칸의 반과 열차의 폭보다 먼 칸은 여유에 걸리지 않는다. 1호선의 두 선로는 14 m 옆이다.
     const REACH: f64 = 25.;
@@ -740,6 +741,14 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
     let ends = [to(row[0], row[1]), to(row[2], row[3])];
     let (near, far) = if ends[0][0] < ends[1][0] { (0, 1) } else { (1, 0) };
     let ([t, q], [u, v]) = (ends[near], ends[far]);
+    let snap = |at: [f64; 2]| [-half, half].into_iter().find(|a| js::abs(a - at[1]) < 0.8).map_or(at, |a| [at[0], a]);
+    let crosses = js::abs(v - q) > 0.03 * (u - t) && t > SCISSORS - PORTAL - 2. && t < 0.;
+    if crosses && js::abs(q) < half + 0.8 && js::abs(v) < half + 0.8 {
+        let mut out = [from(ends[0]), from(ends[1])];
+        out[near] = from(snap(ends[near]));
+        let [[a, b], [e, f]] = out;
+        return Some([a, b, e, f]);
+    }
     if u < 0.5 || t > REACH || js::abs(q) > ASIDE || js::abs(v) > ASIDE {
         return None;
     }
