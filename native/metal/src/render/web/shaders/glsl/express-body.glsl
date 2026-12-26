@@ -165,6 +165,8 @@
     if(hole<-.012)discard;
     float opening=plate(place.zy,vec2(doorMiddle(style)-.43,.8),vec2(doorMiddle(style)+.43,3.10),.04);
     if(opening<0.)discard;
+    // 선반 밑의 전구색 등이 창 위에서 아래로 번진다.
+    paint=mix(paint,vec3(1.,.80,.52)*1.2,.55*smoothstep(2.12,2.60,place.y));
     paint*=mix(1.,.55,smoothstep(.035,.0,hole)*.6);
     cabinLit=1.;
   }else if(part>22.5&&part<23.5){
@@ -180,11 +182,13 @@
     cabinLit=1.; // KTX 운전실의 책상과 계기
   }else if(part>24.5&&part<25.5){
     // KTX 좌석의 벨벳: 결이 눌린 얼룩과 엇갈린 작은 점
-    vec2 q=vec2(place.x,place.y+place.z*.9)/.024;
+    // 면을 따라 펴는 방향은 기운 쪽에 맞춘다. 반대로 펴면 등받이 윗면에서 늘어난다.
+    vec3 face=normalize(cross(dFdx(place),dFdy(place)));
+    float along=face.y*face.z>.1?-.9:.9;
+    vec2 q=vec2(place.x,place.y+place.z*along)/.024;
     float px=max(fwidth(q.x)+fwidth(q.y),.001);
     q.x+=.5*mod(floor(q.y),2.);
     // 옆면에서는 점이 길게 늘어나므로 지운다.
-    vec3 face=normalize(cross(dFdx(place),dFdy(place)));
     float mark=(1.-smoothstep(.035,.035+px,length(fract(q)-.5)))*(1.-smoothstep(.12,.35,px))*(1.-smoothstep(.25,.5,abs(face.x)));
     paint*=.84+.32*cloud(vec2(place.x*8.,(place.y+place.z)*6.));
     paint=mix(paint,vec3(.12,.13,.10),.5*mark);
