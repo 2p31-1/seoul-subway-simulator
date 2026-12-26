@@ -11,6 +11,7 @@ use super::{Kind, Mount, Plate, Site, Watch, plan_head};
 use crate::course::Course;
 use crate::js;
 use crate::scene::catenary::{ORIGIN, SPAN as MAST_SPAN};
+use crate::scene::guro_junction::guro_beside;
 use crate::scene::hanyang_yard::hanyang_side;
 use crate::scene::nine_loop::loop_roads;
 use crate::scene::oryu_yard::oryu_axes;
@@ -22,6 +23,7 @@ use crate::scene::way::{gap_at, outer_axis, siding_at};
 use crate::scene::wayside::{cross_section, post_position, road_axes};
 use crate::scene::wayside_plan::{Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
 use crate::scene::yard_joins::joins_beside;
+use crate::seoul::map::l1::shuttle_axes;
 use crate::seoul::trunk::{Home, beside_view};
 use crate::seoul::turnouts::turnouts_between;
 use std::sync::{Arc, Mutex, RwLock};
@@ -89,8 +91,14 @@ pub(crate) fn rails(c: &Course, d: f64) -> Vec<f64> {
     if c.line.shared {
         out.extend(neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)));
         out.extend(joins_beside(c, d));
+        out.extend(shuttle_axes(c, d));
+        out.extend(fork_roads(c, d, 0.));
     }
     out
+}
+/// The roads of the fork south of Guro that pass near the height `up` over the player's rails.
+fn fork_roads(c: &Course, d: f64, up: f64) -> Vec<f64> {
+    guro_beside(c, d).into_iter().filter(|[_, y]| (y - up).abs() < 5.).map(|[x, _]| x).collect()
 }
 /// Rails of the opposite road above those of this one.
 pub(super) fn level(c: &Course, d: f64, road: f64) -> f64 {
@@ -463,7 +471,9 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
     let mut out: Vec<Placed> = vec![];
     let clear = |p: &Placed| {
         let room = c.line.train.width * 0.5 + 0.02 + half(&p.site);
-        rails(c, p.site.d).iter().all(|x| (x - p.site.x).abs() >= room)
+        // A head of another line can stand on the lower roads of the fork.
+        let below = if c.line.shared { fork_roads(c, p.site.d, p.site.base) } else { vec![] };
+        rails(c, p.site.d).iter().chain(&below).all(|x| (x - p.site.x).abs() >= room)
     };
     for p in accompany(&map, &all_posts(&map)) {
         let Some(p) = (if lane { carry(&map, c, &p, c.length - p.site.d) } else { Some(p) }) else { continue };

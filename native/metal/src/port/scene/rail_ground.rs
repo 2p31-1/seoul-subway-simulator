@@ -1,6 +1,7 @@
 //! `src/scene/rail-ground.ts`.
 use super::gyeongchun_spans::under_truss;
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
+use super::incheon2_track::slab_line;
 use super::stations::bridge_hall::under_hall_reach;
 use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
 use super::platform_access::{below_concourse, stair_holes};
@@ -413,8 +414,30 @@ fn decks_of(c: &Course) -> Vec<Deck> {
             }
         }
     }
+    end_at_ground(c, &mut result);
     super::rail_bridges::add_road_bridges(c, &mut result, |x, z| project(c, x, z));
     result
+}
+/// 지도의 다리는 굴 어귀에서 바로 시작하기도 한다. 실제로는 어귀에서 레일이 둘레의 땅 위로
+/// 나올 때까지 옹벽 사이를 지난다(인천 2호선 D0nF5q4J4-s 249, 738, 1014초). 영상으로 확인한
+/// 노선에서만 옮긴다. 오목천처럼 어귀 앞이 둑과 다리인 곳도 있다.
+fn end_at_ground(c: &Course, decks: &mut [Deck]) {
+    const NEAR: f64 = 60.;
+    const REACH: f64 = 300.;
+    if !slab_line(c) {
+        return;
+    }
+    let mouths: Vec<f64> = c.track.zones.windows(2).filter(|z| z[0][1] != z[1][1]).map(|z| z[1][0]).collect();
+    let out = |end: f64, inward: f64| {
+        if !mouths.iter().any(|m| js::abs(m - end) < NEAR) {
+            return end;
+        }
+        let steps = js::range(0., REACH / 2.).map(|i| end + inward * i * 2.);
+        { steps }.find(|&d| !walled(c, d)).unwrap_or(end)
+    };
+    for deck in decks {
+        (deck.a, deck.z) = (out(deck.a, 1.), out(deck.z, -1.));
+    }
 }
 
 /// `railFoot(c, d, x, fallback, width, length)`; both sizes are 0 by default.
@@ -1071,7 +1094,15 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         let hi = js::min(room, js::max(half, posts[posts.len() - 1] + 1.7));
         let under_hall = platform.is_some_and(|p| js::truthy(hall) && (d - p.d).abs() < hall);
         let ceiling = if under_hall { if suspended && !shed { HALL_BASE } else { -4.90 } } else { -1.53 };
-        let soffit = rail_crosshead(b, d, x + (lo + hi) * 0.5, ceiling, hi - lo, 0.92, 2.2, 0xbdb9b2);
+        // South of Gangmae the two roads of the Seoul Station trains pass under the crosshead. It lies within
+        // the depth of the deck there, above their roofs and wires. An estimate.
+        let soffit = if platform.is_none() && crate::seoul::map::climbs(c, d) {
+            let (high, deep) = (-0.65, 0.92);
+            b.box_(Mat::CEMENT, d, x + (lo + hi) * 0.5, high - deep / 2., hi - lo, deep, 2.2, 0xbdb9b2);
+            high - deep
+        } else {
+            rail_crosshead(b, d, x + (lo + hi) * 0.5, ceiling, hi - lo, 0.92, 2.2, 0xbdb9b2)
+        };
         let top = soffit + 0.05;
         for at in posts {
             let bottom = js::min(top - 0.52, rail_foot(c, d, x + at, -16., 2.32, 1.92));

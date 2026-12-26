@@ -4101,8 +4101,8 @@
 {"id": "pass-songpa-wait", "route": "K9", "dir": 1, "station": "송파나루", "train": "C9008", "elapsed": 75, "view": "cab", "note": "송파나루: 대피선에서 E9504이 옆에 있을 때", "tags": ["passing", "k9"], "time": "12:00", "trains": true},
 {"id": "pass-songpa-clear", "route": "K9", "dir": 1, "station": "송파나루", "train": "C9008", "elapsed": 82, "view": "cab", "note": "송파나루: E9504이 앞질러 나갈 때", "tags": ["passing", "k9"], "time": "12:00", "trains": true},
 {"id": "pass-songpa-wait-top", "route": "K9", "dir": 1, "station": "송파나루", "train": "C9008", "elapsed": 75, "view": "drone", "note": "송파나루: 위에서 본 두 열차", "tags": ["passing", "k9"], "time": "12:00", "trains": true},
-{"id": "pass-songpa-by", "route": "K9X", "dir": 1, "station": "송파나루", "train": "E9504", "elapsed": 0, "offset": -190, "speed": 70, "view": "cab", "note": "송파나루: 급행에서 본 기다리는 완행 C9008", "tags": ["passing", "k9"], "time": "12:00", "trains": true},
-{"id": "pass-songpa-far", "route": "K9X", "dir": 1, "station": "송파나루", "train": "E9504", "elapsed": 0, "offset": -420, "speed": 60, "view": "cab", "note": "송파나루: 급행이 갈림을 지날 때", "tags": ["passing", "k9"], "time": "12:00", "trains": true},
+{"id": "pass-songpa-by", "route": "K9X", "dir": 1, "station": "석촌", "train": "E9504", "elapsed": 0, "offset": 695, "speed": 70, "view": "cab", "note": "송파나루: 급행에서 본 기다리는 완행 C9008", "tags": ["passing", "k9"], "time": "12:00", "trains": true},
+{"id": "pass-songpa-far", "route": "K9X", "dir": 1, "station": "석촌", "train": "E9504", "elapsed": 0, "offset": 465, "speed": 60, "view": "cab", "note": "송파나루: 급행이 갈림을 지날 때", "tags": ["passing", "k9"], "time": "12:00", "trains": true},
 {"id": "pass-dmc-wait", "route": "Ke", "dir": -1, "station": "디지털미디어시티", "train": "A2014", "elapsed": 40, "view": "cab", "note": "디지털미디어시티: 대피선에서 A1004이 옆에 있을 때", "tags": ["passing", "ke"], "time": "12:00", "trains": true},
 {"id": "pass-dmc-clear", "route": "Ke", "dir": -1, "station": "디지털미디어시티", "train": "A2014", "elapsed": 47, "view": "cab", "note": "디지털미디어시티: A1004이 앞질러 나갈 때", "tags": ["passing", "ke"], "time": "12:00", "trains": true},
 {"id": "pass-dmc-wait-top", "route": "Ke", "dir": -1, "station": "디지털미디어시티", "train": "A2014", "elapsed": 40, "view": "drone", "note": "디지털미디어시티: 위에서 본 두 열차", "tags": ["passing", "ke"], "time": "12:00", "trains": true},
@@ -4781,6 +4781,17 @@
 {"id": "straight-songpa-x-u", "route": "K9X", "dir": -1, "station": "송파나루", "offset": -230, "view": "front", "note": "송파나루 앞, 급행 상행", "time": "12:00", "tags": ["map-south", "straight"]},
 {"id": "straight-songpa-x-out-u", "route": "K9X", "dir": -1, "station": "송파나루", "offset": 60, "view": "front", "note": "송파나루 뒤, 급행 상행", "time": "12:00", "tags": ["map-south", "straight"]},
 {"id": "straight-songpa-u", "route": "K9", "dir": -1, "station": "송파나루", "offset": -230, "view": "front", "note": "송파나루 앞, 각역 상행", "time": "12:00", "tags": ["map-south", "straight"]},
-{"id": "straight-deungchon-piers-u", "route": "K9", "dir": -1, "station": "등촌", "offset": 40, "view": "front", "note": "급한 곡선에서 얇아지는 가운데 기둥", "time": "12:00", "tags": ["map-south", "straight"]}
+{"id": "straight-deungchon-piers-u", "route": "K9", "dir": -1, "station": "등촌", "offset": 40, "view": "front", "note": "급한 곡선에서 얇아지는 가운데 기둥", "time": "12:00", "tags": ["map-south", "straight"]},
+{"id": "ramp-dokjeong-d", "route": "Kb", "dir": 1, "station": "독정", "offset": 1060, "view": "front", "note": "독정 굴 어귀를 나온 옹벽 사이(D0nF5q4J4-s 738초)", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "ramp-dokjeong-rise", "route": "Kb", "dir": 1, "station": "독정", "offset": 1180, "view": "front", "note": "옹벽이 끝나고 고가로 오르는 자리(D0nF5q4J4-s 744초)", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "ramp-dokjeong-u", "route": "Kb", "dir": -1, "station": "검암", "offset": 690, "view": "front", "note": "검암 쪽에서 본 독정 굴 어귀", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "ramp-wanggil-d", "route": "Kb", "dir": 1, "station": "왕길", "offset": 485, "view": "front", "note": "왕길 굴 어귀(D0nF5q4J4-s 255초)", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "ramp-asiad-d", "route": "Kb", "dir": 1, "station": "검바위", "offset": 670, "view": "front", "note": "아시아드경기장 굴 어귀(D0nF5q4J4-s 1011초)", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "ramp-asiad-far", "route": "Kb", "dir": 1, "station": "검바위", "offset": 380, "view": "front", "note": "검바위 뒤 내리막(D0nF5q4J4-s 993초)", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "ramp-asiad-u", "route": "Kb", "dir": -1, "station": "아시아드경기장", "offset": 380, "view": "front", "note": "굴을 나와 검바위로 오르는 자리", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "ramp-park-d", "route": "Kb", "dir": 1, "station": "인천대공원", "offset": 310, "view": "front", "note": "인천대공원 굴 어귀(D0nF5q4J4-s 3057초)", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "ramp-namdong-d", "route": "Kb", "dir": 1, "station": "남동구청", "offset": 810, "view": "front", "note": "남동구청 굴 어귀를 나온 자리(D0nF5q4J4-s 2925초)", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "ramp-dokjeong-top", "route": "Kb", "dir": 1, "station": "독정", "offset": 1080, "view": "drone", "orbit": {"radius": 90, "height": 45}, "note": "독정 굴 어귀와 옹벽을 위에서 본 것", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "ramp-asiad-top", "route": "Kb", "dir": 1, "station": "검바위", "offset": 700, "view": "drone", "orbit": {"radius": 90, "height": 45}, "note": "아시아드경기장 굴 어귀와 옹벽을 위에서 본 것", "time": "12:00", "trains": false, "tags": ["land", "kb"]}
 ]
 }
