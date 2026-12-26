@@ -862,8 +862,13 @@ type Side<'a> = &'a dyn Fn(f64) -> Option<[f64; 3]>;
 fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to]: [f64; 2], side: Side, keep: &dyn Fn(&Point) -> bool) -> Vec<Road> {
     let far = reach(c, o);
     // 약 48도까지. 망우를 지나 굴로 드는 경춘선에서 경의중앙선은 어귀 앞에서 20도 넘게 벌어진다.
-    let mangu = c.line.shared && matches!((&*c.line.code, &*o.line.code), ("Kf" | "KfG", "Kc"));
-    let (least, jump) = if mangu || crossing(c, o) || parting(c, &c.line.code, &o.line.code) { (0.67, 5.) } else { (ALONG, 2.) };
+    let mangu = matches!((&*c.line.code, &*o.line.code), ("Kf" | "KfG", "Kc"));
+    // 도봉산 남쪽의 7호선과 석계 북쪽의 망우선은 1호선에서 28~38 m 떨어진 데서 벌써 20도 넘게 꺾인다. 거기서 끊지
+    // 않고 배경에 맡기는 거리까지 그린다.
+    let one = |c: &Course| c.line.code.starts_with("K1");
+    let bends = |c: &Course| matches!(&*c.line.code, "K7" | "KfG");
+    let wide = c.line.shared && (mangu || one(c) && bends(o) || bends(c) && one(o));
+    let (least, jump) = if wide || crossing(c, o) || parting(c, &c.line.code, &o.line.code) { (0.67, 5.) } else { (ALONG, 2.) };
     let heading = |u: f64| {
         let at = |u: f64| side(u).filter(|_| crossing(c, o)).map(|[x, ..]| o.place(u, x, 0.));
         let (p, q) = (at(u - 1.)?, at(u + 1.)?);
