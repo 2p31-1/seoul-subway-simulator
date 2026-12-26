@@ -513,7 +513,7 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
     // 선다. 거리는 건넘선과 굴 어귀 사이를 고르게 나눈 추정이고, 높이도 거기에 맞춘 추정이다.
     if let Some((_, at)) = stops.iter().find(|s| s.0 == "남영") {
         if let Some(level) = profile.iter().find(|p| p[0] == *at).map(|p| p[1]) {
-            profile.extend([(LEVEL_NORTH, 0.), (1190., 3.3)].map(|(t, down)| [at - dir * t, level - down, 0.]));
+            profile.extend([(LEVEL_NORTH, 0.), (1190., 2.8)].map(|(t, down)| [at - dir * t, level - down, 0.]));
             profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
         }
     }
@@ -1750,7 +1750,7 @@ mod tests {
             let levels: Vec<String> = js::through(800., 1720., 40.).map(|t| format!("{t}: {:.2}", y(t) - y(0.))).collect();
             println!("{} {} {levels:?}", c.line.code, c.dir);
             let steepest = js::through(LEVEL_NORTH, 1600., 20.).map(|t| (y(t) - y(t + 20.)) / 20.).fold(0., f64::max);
-            assert!(y(1030.) > y(0.) - 2.2 && y(1190.) < y(0.) - 3. && steepest < 0.025, "{} {}: {steepest:.4} {levels:?}", c.line.code, c.dir);
+            assert!(y(1030.) > y(0.) - 2.2 && y(1190.) < y(0.) - 2.5 && steepest < 0.025, "{} {}: {steepest:.4} {levels:?}", c.line.code, c.dir);
             assert!(js::through(LEVEL_NORTH + 10., 1500., 10.).into_iter().all(|t| y(t + 10.) < y(t)), "{} {}: {levels:?}", c.line.code, c.dir);
         }
     }
