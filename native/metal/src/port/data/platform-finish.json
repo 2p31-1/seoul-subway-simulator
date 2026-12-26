@@ -238,5 +238,7 @@
 {"route":"K5","ids":["539","542","546","547","549","550","551"],"wall":"course"},
 {"route":"K5M","ids":["P549","P551","P553"],"wall":"upright"},
 {"route":"K5M","ids":["P551"],"floor":"square"},
-{"route":"K5","ids":["534"],"capital":true}
+{"route":"K5","ids":["534"],"capital":true},
+{"route":"K7","ids":["741"],"wall":"upright"},
+{"route":"K6","ids":["621"],"wall":"course"}
 ]
