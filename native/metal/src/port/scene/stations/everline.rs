@@ -102,7 +102,7 @@ fn window_run(c: &Course, st: &Platform, a: f64, z: f64, at: f64, long: f64) -> 
 }
 /// The band on the wall at `side` as far as no bridge to the street stands before it.
 fn daylight(c: &Course, st: &Platform, a: f64, z: f64, side: f64) -> Option<[f64; 2]> {
-    let [at, long, ..] = facade(&st.stop.code).glass?;
+    let [at, long, ..] = facade(&st.stop.code, side * c.dir).glass?;
     let [mut p, mut q] = window_run(c, st, a, z, at, long);
     for o in accesses(&st.stop.code).iter().filter(|o| o.side * c.dir == side) {
         let (m, n) = (st.d + c.dir * o.at - 1.7, st.d + c.dir * o.at + 1.7);
@@ -179,10 +179,12 @@ fn train_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
     let r = hi + over;
     let half = (r - l) / 2.;
     let slit = 2.05;
-    // The plain roofs rise towards Everland, steeply at first and then
-    // almost level. The vaults keep one section along the whole platform.
+    // The plain roofs rise towards Everland, at two stations towards Giheung,
+    // steeply at first and then almost level. The vaults keep one section
+    // along the whole platform.
+    let rise = dir * lean(&st.stop.code);
     let crown = |d: f64| {
-        if arched { f + 6.5 } else { f + 6.6 - 2.85 * js::pow((1. - js::max(-1., js::min(1., (d - st.d) * dir / (z - st.d)))) / 2., 2.1) }
+        if arched { f + 6.5 } else { f + 6.6 - 2.85 * js::pow((1. - js::max(-1., js::min(1., (d - st.d) * rise / (z - st.d)))) / 2., 2.1) }
     };
     // City Hall·Yongin Univ. curls down on the Everland-bound side only. The
     // other side is a thin eave that reaches past the wall on slanted struts.
@@ -319,6 +321,7 @@ fn train_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
         let (stairs, moving) = belt.map_or((0., 0.), |w| (w.stairs, s * (w.moving - w.stairs)));
         opening(b, st, axis + s * stairs, f, labels, |d| top(d, axis), moving, hall.is_some());
         lift(b, if dir * s < 0. { z - 2.6 } else { a + 2.6 }, axis, f);
+        stone_bands(b, st, p, f, a, z);
         furniture(b, st, labels, wall, s, f, |d| top(d, wall), a, z, mid, belt.is_some());
     }
     body(b, st, a, z, lo, hi, mid, labels, hall);
@@ -759,6 +762,19 @@ fn opening(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, top: impl F
     b.box_(Mat::STEEL, d + 7., back, f + 1.12, 2.26 + more, 0.06, 0.06, RAIL);
     exit_board(b, d - 7.5, x, f, labels, top(d - 7.5));
 }
+/// Bands of brown stone across the platform (18833, 24288, 46444). Their distance is an estimate, and
+/// none is laid beside the stairs.
+fn stone_bands(b: &Batch, st: &Platform, p: &Apron, f: f64, a: f64, z: f64) {
+    if WEB_LOOK {
+        return;
+    }
+    let (l, r) = if p.left < 0. && p.right > 0. { return } else { (p.left + 0.95, p.right - 0.95) };
+    for d in js::upto(a + 2.5, z - 1., 5.) {
+        if js::abs(d - st.d) > 9.2 {
+            b.face(Mat::GRANITE, d, (l + r) / 2., f + 0.008, r - l, 0.6, 0., 0xa58f84, -HALF);
+        }
+    }
+}
 /// The glass along one side of a stairwell.
 fn balustrade(b: &Batch, d: f64, q: f64, f: f64) {
     b.box_(Mat::GRANITE, d, q, f + 0.05, 0.13, 0.1, 14., 0xb6b7b6);
@@ -884,8 +900,8 @@ fn furniture(
 
 // Panelled ticket hall below the tracks. It meets the plaza at Dongbaek and
 // Chodang and stands on the viaduct columns above a road or stream elsewhere.
-// Outer walls. Shapes follow one 2013 photograph per station, so the far side
-// is assumed to match. Positions run from -.5 at Giheung to .5 at Everland.
+// Outer walls. Shapes follow the photographs. Where they show one side only, the
+// other is assumed to match. Positions run from -.5 at Giheung to .5 at Everland.
 struct Facade {
     clad: u32,
     name: f64,
@@ -895,23 +911,56 @@ struct Facade {
     vents: &'static [(f64, f64)],
 }
 const SLOTS: &[(f64, f64)] = &[(0.2, -2.9), (0.18, -2.9), (0.16, -2.9), (0.08, -3.), (-0.02, -3.1), (-0.06, -3.1)];
-const ROW: &[(f64, f64)] = &[(0.12, -2.), (0.06, -2.1), (0.02, -2.1), (-0.04, -1.9), (-0.06, -1.9), (-0.14, -1.8)];
-fn facade(code: &str) -> Facade {
+const ROW: &[(f64, f64)] = &[(-0.12, -2.), (-0.06, -2.1), (-0.02, -2.1), (0.04, -1.9), (0.06, -1.9), (0.14, -1.8)];
+/// City Hall·Yongin Univ. from the side of its eave (25108).
+const EAVE: &[(f64, f64)] =
+    &[(0.225, -1.7), (0.14, -1.9), (0.083, -1.9), (-0.016, -1.9), (-0.06, -2.), (-0.126, -2.1), (-0.176, -1.9), (-0.28, -1.9), (-0.4, -2.)];
+/// The end with the high roof: 1 is Everland. Jiseok (19053, 25460) and Bopyeong (47011, 46592)
+/// rise the other way.
+fn lean(code: &str) -> f64 {
+    if matches!(code, "Y112" | "Y122") { -1. } else { 1. }
+}
+/// The end with the glass towers and the folded stairs, as seen at Jiseok (25460), City Hall
+/// (25108), Myongji Univ. (19058), Gimnyangjang (46713), Bopyeong (47011, 46592) and Dunjeon (47026).
+fn towers(code: &str) -> Option<f64> {
+    match code {
+        "Y112" | "Y119" | "Y122" => Some(-1.),
+        "Y117" | "Y118" | "Y121" | "Y123" => Some(1.),
+        _ => None,
+    }
+}
+/// The end wall with the name on its louvres (47033, 46714, 47026). The other ends are not seen.
+fn named_end(code: &str) -> Option<f64> {
+    match code {
+        "Y118" | "Y119" => Some(-1.),
+        "Y123" => Some(1.),
+        _ => None,
+    }
+}
+/// `side` is that of `Access`: 1 is on the left of a train bound for Everland.
+fn facade(code: &str, side: f64) -> Facade {
     let of = |clad, name, louvre, glass, vents| Facade { clad, name, louvre, glass, vents };
     match code {
         "Y110" => of(0xa39d94, -0.3, false, Some([0., 99., -2.9, 5.4, 4.]), &[]),
-        "Y112" => of(0x9b938a, 0.3, false, Some([0.06, 8., -3.5, 3.3, 3.]), &[]),
+        "Y112" => of(0x9b938a, -0.3, false, Some([-0.27, 8., -3.5, 3.3, 3.]), &[]),
         "Y113" => of(0xa3978a, 0.27, false, None, SLOTS),
+        // The side of the plaza with one flight has a tall window (46481).
+        "Y114" if side < 0. => of(0xa3917a, -0.35, false, Some([0.2, 14., -3.3, 4.2, 6.]), &[(-0.3, -2.9), (-0.24, -2.9), (-0.18, -2.8)]),
         "Y114" => of(0xa3917a, 0.32, false, None, SLOTS),
+        // Window at the low end, beside the steps (25461, 46904).
+        "Y115" if side > 0. => of(0xa5957e, 0.28, false, Some([-0.3, 12., -3.3, 2., 4.]), &SLOTS[..4]),
         "Y115" => of(0xa5957e, 0.28, false, None, &SLOTS[..4]),
         "Y116" => of(0x9c958c, 0.3, false, Some([0.04, 14.4, -3.3, 4.6, 8.]), &[(-0.14, -1.6), (-0.17, -1.6), (-0.28, -3.2)]),
-        "Y117" => of(0xb1ada5, 0.3, false, Some([-0.16, 22., -4., 1.9, 2.]), &[]),
-        "Y118" => of(0xaaa49a, 0.34, true, Some([-0.24, 20., -3.1, 2.1, 2.]), &[]),
-        "Y119" => of(0xb0aba2, 0.36, true, Some([0.36, 8., -3.3, 2., 2.]), ROW),
-        "Y120" => of(0xaca69d, 0.28, true, Some([-0.24, 20., -3., 2., 2.]), &[(0.22, -1.9), (0.14, -1.8), (0.4, -2.9)]),
+        "Y117" if side > 0. => of(0xb1ada5, -0.3, false, Some([0.38, 10., -3.3, 2.4, 3.]), EAVE),
+        "Y117" => of(0xb1ada5, -0.3, false, Some([0.2, 22., -4., 1.9, 2.]), &[]),
+        "Y118" => of(0xaaa49a, -0.34, true, Some([0.24, 20., -3.1, 2.1, 2.]), &[]),
+        "Y119" => of(0xb0aba2, -0.36, true, Some([-0.36, 8., -3.3, 2., 2.]), ROW),
+        // One photograph (19079), taken from the side without the two flights.
+        "Y120" => of(0xaca69d, -0.28, true, Some([0.24, 20., -3., 2., 2.]), &[(-0.22, -1.9), (-0.14, -1.8), (-0.4, -2.9)]),
         "Y121" => of(0xc2baad, -0.36, false, Some([0., 99., -3.6, 1.7, 2.]), &[]),
-        "Y122" => of(0xa89e92, -0.32, false, Some([-0.36, 8., -3.5, 1.9, 2.]), &[(0.02, -2.7), (0.06, -2.7), (0.2, -2.7)]),
-        _ => of(0xa3957f, 0.34, true, None, &[(0.4, -3.3), (0.1, -2.2), (0.06, -2.2), (-0.1, -2.1), (-0.24, -2.)]),
+        "Y122" => of(0xa89e92, if side > 0. { 0.3 } else { -0.32 }, false, Some([-0.36, 8., -3.5, 1.9, 2.]), &[(0.02, -2.7), (0.06, -2.7), (0.2, -2.7)]),
+        // The name is seen on the side of the stairs (25074).
+        _ => of(0xa3957f, if side > 0. { 0.34 } else { -0.34 }, true, None, &[(0.4, -3.3), (0.1, -2.2), (0.06, -2.2), (-0.1, -2.1), (-0.24, -2.)]),
     }
 }
 
@@ -933,8 +982,7 @@ fn body(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, axis: f64, l
     let mid = (l + r) / 2.;
     let u = a - 0.4;
     let v = z + 0.4;
-    let look = facade(&st.stop.code);
-    let clad = look.clad;
+    let clad = facade(&st.stop.code, 1.).clad;
     let foot = js::min(
         js::min(rail_foot(c, a, mid, -30., r - l, 1.), rail_foot(c, z, mid, -30., r - l, 1.)),
         rail_foot(c, st.d, mid, -30., r - l, 1.),
@@ -945,6 +993,7 @@ fn body(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, axis: f64, l
     let bottom = if st.stop.code != "Y117" && (foot > -9.4 || grounded) { js::min(-6.2, foot) } else { -6.2 };
     for s in [-1., 1.] {
         let x = if s < 0. { l } else { r };
+        let look = facade(&st.stop.code, s * c.dir);
         // Behind the glass the wall is open where the hall has its window.
         let light = hall.and_then(window).filter(|(_, side)| *side == s).map(|(run, _)| run);
         let beside = |[p, q]: [f64; 2]| {
@@ -1019,6 +1068,14 @@ fn body(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, axis: f64, l
             let edge = axis + s * (axis + st.edge + 0.17);
             b.box_(Mat::BASE, d, (wall + edge) / 2., -0.4, js::abs(wall - edge), 1.8, 0.12, clad);
         }
+        let out = if d == u { -1. } else { 1. };
+        if named_end(&st.stop.code) == Some(out * c.dir) {
+            b.box_(Mat::BASE, d + out * 0.08, mid, -5.5, r - l, 1.18, 0.05, 0x918a80);
+            for i in (0..8).map(f64::from) {
+                b.box_(Mat::RUBBER, d + out * 0.11, mid, -5.98 + i * 0.14, r - l, 0.03, 0.012, 0x5b5853);
+            }
+            b.face(labels.exterior, d + out * 0.14, mid, -5.5, 4.5, 0.9, if out > 0. { PI } else { 0. }, WHITE, 0.);
+        }
     }
     if let Some(hall) = hall {
         door_heads(b, hall, c.line.train.floor - 0.026);
@@ -1042,19 +1099,19 @@ fn body(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, axis: f64, l
         pave(b, js::min(m(from), m(to)), js::max(m(from), m(to)), wall + c.dir * near, wall + c.dir * far, kind);
     }
     if st.stop.code == "Y115" {
-        plaza_steps(b, st.d + c.dir * 4., if c.dir > 0. { r } else { l }, deck, c.dir);
+        plaza_steps(b, st.d - c.dir * 6., if c.dir > 0. { r } else { l }, deck, c.dir);
     }
-    // Stairs and lift outside the end towards Everland.
-    if matches!(&*st.stop.code, "Y112" | "Y119" | "Y121" | "Y122" | "Y123") {
-        let end = if c.dir > 0. { v } else { u };
+    // Stairs and lift outside one end.
+    if let Some(out) = towers(&st.stop.code).map(|end| end * c.dir) {
+        let end = if out > 0. { v } else { u };
         let f = c.line.train.floor - 0.026;
         for s in [-1., 1.] {
             let wall = if s < 0. { l } else { r };
             let exit = st.stop.code == "Y121" && s == -c.dir;
-            let ground = exit.then(|| street(b, end + c.dir * 1.75, wall - s * 1.4));
-            end_stairs(b, end, wall, c.dir, -s, f, -5.9, f + 4.4, ground);
+            let ground = exit.then(|| street(b, end + out * 1.75, wall - s * 1.4));
+            end_stairs(b, end, wall, out, -s, f, -5.9, f + 4.4, ground);
             if exit {
-                name_pylon(b, labels.pylon, end + c.dir * 5.5, wall + s * 1.2, everline_hue(&st.stop.code));
+                name_pylon(b, labels.pylon, end + out * 5.5, wall + s * 1.2, everline_hue(&st.stop.code));
             }
         }
     }
@@ -1220,10 +1277,14 @@ fn lower_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
         escalator(b, st.d - 7.8, cx(p) + s * 1.76, f);
         glazing(b, a, z, wall, s, f, |_| y, false);
         end_screens(b, a, z, wall, s, f, |_, _| y + 0.4, edge + s * 0.55, true);
+        stone_bands(b, st, p, f, a, z);
         furniture(b, st, labels, wall, s, f, |_| y, a, z, mid, true);
-        // The front of the terminus towards Giheung has no lift towers.
+        // The front of the terminus towards Giheung has no lift towers. Kangnam Univ. has one
+        // towards Everland, on the side of the hill (25106).
         for d in [a - 1.3, z + 1.3] {
-            if kangnam || (d - st.d) * dir > 0. {
+            let ahead = (d - st.d) * dir > 0.;
+            let built = if kangnam { !ahead || s != dir } else { ahead };
+            if built {
                 tower(b, d, wall - s * 1.55, f);
             }
         }
@@ -1311,8 +1372,25 @@ fn lower_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
         let s = if d == u { -1. } else { 1. };
         let top = peak + bow(d);
         b.box_(Mat::BASE, d, mid, y + 0.6, r - l, 1.4, 0.16, 0xaeaaa2);
-        b.box_(Mat::STEEL, d, mid, (y + 1.3 + top - 0.4) / 2., r - l, top - y - 1.7, 0.1, 0x587478);
         b.box_(Mat::BASE, d, mid, top - 0.2, r - l - 0.7, 0.4, 0.3, 0xb4b2aa);
+        // Panels with two rows of small panes close Kangnam Univ. towards Everland (25106).
+        if kangnam && d == everland {
+            b.box_(Mat::BASE, d, mid, (y + 1.3 + top - 0.4) / 2., r - l, top - y - 1.7, 0.1, 0xb9b5ac);
+            for h in js::upto(y + 1.9, top - 0.6, 1.15) {
+                b.box_(Mat::BASE, d + s * 0.055, mid, h, r - l, 0.024, 0.012, JOINT);
+            }
+            for i in js::range(1., 7.) {
+                b.box_(Mat::BASE, d + s * 0.055, l + (r - l) * i / 7., (y + 1.3 + top - 0.4) / 2., 0.024, top - y - 1.7, 0.012, JOINT);
+            }
+            for side in [-1., 1.] {
+                for i in (0..4).map(f64::from) {
+                    let x = mid + side * (r - l) * 0.2 + (i - 1.5) * 0.52;
+                    b.box_(Mat::RUBBER, d + s * 0.06, x, top - 1.7, 0.46, 0.3, 0.02, 0x3a4447);
+                }
+            }
+            continue;
+        }
+        b.box_(Mat::STEEL, d, mid, (y + 1.3 + top - 0.4) / 2., r - l, top - y - 1.7, 0.1, 0x587478);
         for h in [2.3, 3.35] {
             b.box_(Mat::PAINT, d + s * 0.06, mid, y + h, r - l, 0.07, 0.06, PALE);
         }
