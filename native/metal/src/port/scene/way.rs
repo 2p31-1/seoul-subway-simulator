@@ -15,7 +15,7 @@ use super::guro_yard::{guro_layout, guro_limits, guro_yard};
 use super::gwangmyeong::gwangmyeong_layout;
 use super::gwangmyeong_yard;
 use super::gyeongin_station::{gaebong_at, gaebong_junction, get_gaebong, gyeongin_bed, gyeongin_siding};
-use super::gyeongui::cutting_end;
+use super::gyeongui::{cutting_end, gyeongui_footbridge};
 use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder};
 use super::gyeongwon_yard::{gyeongwon_extra, spur_beside, spur_openings};
 use super::han::{JUNGANG_END, JUNGANG_LEVEL, han_layout, jungang_apart, on_han, sidings};
@@ -2574,6 +2574,9 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     heungseon_wood(b, a, z);
     uline_towers(b, a, z);
     gyeongchun_spans(b, a, z);
+    if !b.part {
+        gyeongui_footbridge(b, a, z);
+    }
     uline_depot(b, a, z);
     split.extend(depot_ends(c));
     split.extend(crate::seoul::map::climb_ends(c).into_iter().flatten());

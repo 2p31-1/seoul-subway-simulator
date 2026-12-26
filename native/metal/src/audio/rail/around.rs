@@ -148,6 +148,9 @@ impl Surroundings {
         let walking = g.pace > 0.3;
         let heard = rain + sky + hall + wind > 1e-4 || walking || self.since < 0.5 || self.gates.heard();
         let trains = self.passers.iter().zip(&g.passers).any(|(p, goal)| p.heard(goal.as_ref()));
+        if volume < 1e-5 && !silent {
+            self.gates.skip(dt * pace);
+        }
         if volume < 1e-5 || !(heard || trains) {
             return;
         }

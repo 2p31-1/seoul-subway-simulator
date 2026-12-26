@@ -40,7 +40,7 @@ use super::boarding::{Alighting, Boarding, Motion, Phase, Pose, Rider, SeatedRid
 use super::concourse::station_hall;
 use super::platform_access::platform_exits;
 use crate::geom::{Matrix4, Sphere, Vector3, v3};
-use crate::js::round;
+use crate::js::{hypot, round};
 use crate::material::Surfaces;
 use crate::model::{ModelId, SceneSink};
 use crate::seoul::map::l1::platform_road;
@@ -755,11 +755,19 @@ impl Passengers {
             true
         });
         // Nobody else is in the same place there.
-        match station_hall(c, st).filter(|_| near) {
+        // The hall is that of the station round the eye: whoever has got off
+        // is still there when the train has left.
+        let off = |s: &Platform| {
+            let mid = c.place(s.d, 0., 0.);
+            hypot(&[eye.x - mid.x, eye.z - mid.z])
+        };
+        let here = if inside { st } else { c.stations.iter().min_by(|a, b| off(a).total_cmp(&off(b))).unwrap_or(st) };
+        match station_hall(c, here).filter(|_| !here.absent && off(here) < here.half + 90.) {
             Some(hall) => {
                 let mut passer = |nth: u32| crowd.borrow_mut().passer(nth);
                 let seed = crowd.borrow().seed();
-                self.gathering.update(c, st, &hall, &access, eye, now, load, seed, &mut passer, &mut |l, s| {
+                let exits = if here.index == st.index { access.clone() } else { platform_exits(c, here) };
+                self.gathering.update(c, here, &hall, &exits, eye, now, load, seed, &mut passer, &mut |l, s| {
                     street.put(l, &s.stance, s.at, s.yaw, 0.35);
                 });
             }
