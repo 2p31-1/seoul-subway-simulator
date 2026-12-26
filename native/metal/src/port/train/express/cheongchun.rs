@@ -484,9 +484,9 @@ fn front(sh: &Shell, car: Coach) {
     m.box_(IRON, STEEL_GREY, [0., 0.319, -9.716], [1.215, 0.12, 0.55]);
     m.box_(IRON, MASK, [0., 0.835, -9.947], [0.314, 0.256, 0.989]);
     m.box_(IRON, DIRT, [0., 0.84, -10.377], [0.424, 0.377, 0.153]);
-    // 프리셋의 글자 마크. 앞코 가운데의 차호 위(368008, 368902).
+    // 프리셋의 글자 마크. 앞코 가운데의 차호 위(368008, 368902). 옆과 달리 아랫줄이 없어 자리를 따로 둔다.
     let hood = |x: f64, y: f64| nose((x / 1.65).asin() / (js::PI * 0.5), y, 0.026);
-    paint(m, Operator::IntercityCheongchun, Slot::Word, &hood, 0., 1.765, -0.8, 0.33);
+    paint(m, Operator::IntercityCheongchun, Slot::Symbol, &hood, 0., 1.735, -0.8, 0.28);
     let panel = |u: f64, y: f64| nose(u, y, 0.018);
     m.round(GLASS, EDGE, &panel, 0., 3.271, 0.547, 0.302, 0.062, 3.);
     if sh.view != View::Far {
@@ -522,7 +522,7 @@ fn front(sh: &Shell, car: Coach) {
     }
     if sh.near() {
         m.ring(STEEL, STEEL_GREY, &panel, 0., 3.271, 0.566, 0.316, 0.062, 0.008);
-        m.ring(IRON, STEEL_GREY, &|u, y| nose(u, y, 0.009), -0.14, 1.85, 0.169, 0.211, 0.021, 0.004);
+        m.ring(IRON, STEEL_GREY, &|u, y| nose(u, y, 0.009), -0.17, 1.875, 0.169, 0.155, 0.021, 0.004);
         for s in SIDES {
             m.rod(STEEL, STEEL_GREY, [s * 0.136, 0.927, -10.45], [s * 0.136, 0.927, -10.486], 0.036, 9., 0.028, true);
             m.rod(STEEL, STEEL_GREY, [s * 0.139, 0.718, -10.45], [s * 0.139, 0.718, -10.467], 0.024, 6., 0.021, true);
@@ -819,7 +819,7 @@ fn wall(sh: &Shell, car: Coach, s: f64) {
     // 프리셋의 글자 마크. 운전실 옆창 아래와 승무원문 뒤(368907), 복층차는 앞문 옆.
     let youth = |z: f64, y: f64, w: f64, h: f64| paint(m, Operator::IntercityCheongchun, Slot::Word, &|z, y| flank(s, z, y, 0.012), z, y, -s * w, h);
     if car.cab() {
-        youth(-7.63, 1.39, 0.9, 0.4);
+        youth(-7.63, 1.53, 0.9, 0.4);
         paint(m, Operator::Rail, Slot::Word, &side_at(s * (HALF + 0.012)), -5.5, 1.46, -s * 0.72, 0.19);
     } else if car.double() {
         youth(-5.85, 2.27, 1., 0.44);
