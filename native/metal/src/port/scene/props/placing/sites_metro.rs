@@ -106,8 +106,8 @@ pub(super) static METRO: &[Square] = &[
     },
     // Shrubs behind a kerb on the right (#2565).
     Square { station: "월드컵경기장", exit: "2", spots: &[(Metro(Bed(4)), 4.8, 4., Look::Left)] },
-    // A hedge on the left (#2567).
-    Square { station: "월드컵경기장", exit: "3", spots: &[(Metro(Hedge(5)), -4.4, 3., Look::Right)] },
+    // A hedge on the left, past the sign pillar (#2567).
+    Square { station: "월드컵경기장", exit: "3", spots: &[(Metro(Hedge(5)), -4.4, 3.9, Look::Right)] },
     // About twenty in one row along the wall and a black lamp before them
     // (#29333).
     Square {
