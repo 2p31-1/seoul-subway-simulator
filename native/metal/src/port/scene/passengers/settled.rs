@@ -104,9 +104,10 @@ static ALL: LazyLock<Vec<Settled>> = LazyLock::new(|| {
     people.par_iter().zip(&stances).map(|(l, s)| freeze(l, s)).collect()
 });
 
-/// Glasses are left out: thin wires that take as many triangles as a face.
+/// Glasses are left out: thin wires that take as many triangles as a face. So
+/// are hats, which do not fit the plain heads used here.
 fn worn(l: &Look, fingers: Fingers) -> Vec<Piece> {
-    let mut out: Vec<Piece> = l.pieces.iter().copied().filter(|p| !matches!(p, Piece::Glasses(_))).collect();
+    let mut out: Vec<Piece> = l.pieces.iter().copied().filter(|p| !matches!(p, Piece::Glasses(_) | Piece::Hat(_))).collect();
     out.push(hands(l.woman, fingers));
     if matches!(fingers, Fingers::Watching | Fingers::Typing) {
         out.push(Piece::Phone(0));

@@ -4,7 +4,9 @@
 //!
 //! Heights follow the 2020-24 Size Korea means for adults (about 172.5 and
 //! 159.6 cm); the rest is an estimate of who travels, not a survey.
+use super::faces;
 use super::portrait::heads;
+use super::hats::{self, HATS, Kind};
 use super::rig::{Build, Zone, ZONES};
 use super::wardrobe::{HOOD, PADDED, Piece, hem};
 use crate::geom::color;
@@ -70,6 +72,8 @@ pub struct Look {
     pub pieces: Vec<Piece>,
     /// A head of its own for when it is near: see `portrait`.
     pub portrait: Option<usize>,
+    /// The colour and roughness of their hat, and what it is made of.
+    pub hat: Option<([f32; 4], Fabric)>,
     pub bag: Option<usize>,
     /// What they carry besides, its colour and roughness: see `load`.
     pub load: Option<(usize, [f32; 4])>,
@@ -133,12 +137,14 @@ pub fn look(who: u32, senior: bool) -> Look {
     let top = turn(10, 7);
     let bottom = if woman && !senior && pick(100) < 24 { 4 } else { [1, 1, 0, 3, 3, 2, 5][turn(7, 2)] };
     let trainer = matches!(bottom, 1..=3);
+    // Small bags outnumber packs on the benches of the photographs, where few men hold a pack on
+    // the lap. The shares are a guess after them, not a count.
+    let [none, packs, small] = if woman { [24, 38, 72] } else { [46, 76, 100] };
     let bag = match pick(100) {
-        0..32 => None,
-        32..60 => Some([0, 1, 2][turn(3, 1)]),
-        60..80 => Some(3),
-        _ if woman => Some(4),
-        _ => Some(0),
+        n if n < none => None,
+        n if n < packs => Some([0, 1, 2][turn(3, 1)]),
+        n if n < small => Some(3),
+        _ => Some(4),
     };
     let (hem, room) = hem(top);
     let bag = if pupil { Some(1) } else { bag };
@@ -200,8 +206,29 @@ pub fn look(who: u32, senior: bool) -> Look {
     let own = if near(own, outer) && !dark(own) { BAG[if dark(outer) { 4 } else { [0, 1, 6][i % 3] }] } else { own };
     dye(Zone::Bag, own, 0.72, 0.12);
     // Long hair does not go with a hood on the back.
-    let own: Vec<usize> = (0..heads().len()).filter(|h| (heads()[*h].woman, heads()[*h].senior) == (woman, senior) && !(top == HOOD && heads()[*h].long())).collect();
+    let own: Vec<usize> = (0..faces::BARE).filter(|h| (heads()[*h].woman, heads()[*h].senior) == (woman, senior) && !(top == HOOD && heads()[*h].long())).collect();
     let portrait = (!own.is_empty()).then(|| own[turn(own.len(), 1)]);
+    // About one in eleven, and one in five or six of the old. That is a guess: one of the seven on the
+    // bench of the one photograph in light clothes has a hat, and hardly anybody in the others.
+    let hatter = Dice::new(who as u64 ^ 0x7a91_3c05 << 32);
+    let hat = portrait.and_then(hats::of).filter(|i| {
+        let kind = HATS[*i].1;
+        // Nobody needs a hood and a hat, or shade from the sun in a padded coat.
+        hatter.pick(100) < if senior { 45 } else { 21 } && top != HOOD && !(kind == Kind::Visor && matches!(top, 3 | 8 | 9))
+    });
+    let portrait = hat.map(|i| faces::BARE + i).or(portrait);
+    let hat = hat.map(|i| {
+        pieces.push(Piece::Hat(i));
+        let (list, cloth): (&[u32], Fabric) = match HATS[i].1 {
+            Kind::Cap => (&[0x1a1b1e, 0x1c1d20, 0x232a3c, 0x1a1b1e, 0xb8a98c, 0x4a4b4f, 0xd9d6cd, 0x4b4d3a, 0x232a3c], Fabric::Cotton),
+            Kind::Beanie => (&[0x1c1d20, 0x2b2c30, 0x6f7175, 0x232a3c, 0xcfc4b0, 0x5a3230], Fabric::Knit),
+            Kind::Bucket => (&[0x1c1d20, 0xb8a98c, 0x4b4d3a, 0x232a3c, 0x77706a], Fabric::Cotton),
+            Kind::Visor => (&[0x232a3c, 0x1c1d20, 0x6b2f45, 0xb8a98c], Fabric::Cotton),
+        };
+        let c = color(list[hatter.pick(list.len())]);
+        let k = 1. + 0.12 * (hatter.next() * 2. - 1.);
+        ([c.r * k, c.g * k, c.b * k, 0.95].map(|v| v as f32), cloth)
+    });
     let cloth = [
         match top {
             0 | 1 | 4 => Fabric::Wool,
@@ -241,7 +268,7 @@ pub fn look(who: u32, senior: bool) -> Look {
         },
     ];
     let load = super::load::choose(who, pupil, bag, habit, hem, bottom == 4);
-    Look { build, woman, pieces, portrait, bag, load, hem, cloth, woven, habit, senior, paint, phase, speed }
+    Look { build, woman, pieces, portrait, hat, bag, load, hem, cloth, woven, habit, senior, paint, phase, speed }
 }
 
 #[cfg(test)]
@@ -267,6 +294,22 @@ mod tests {
             if let Some(j) = twins.insert(format!("{:?}", seen(l)), i) {
                 panic!("{i} looks like {j}");
             }
+        }
+    }
+    #[test]
+    fn some_wear_hats() {
+        for senior in [false, true] {
+            let list: Vec<Look> = (0..4000).map(|i| look(i, senior)).collect();
+            let hats: Vec<&Look> = list.iter().filter(|l| l.hat.is_some()).collect();
+            for l in &hats {
+                let i = l.pieces.iter().find_map(|p| if let Piece::Hat(i) = p { Some(*i) } else { None }).unwrap();
+                assert_eq!(l.portrait, Some(faces::BARE + i), "the head has its hair under the hat");
+                assert!(!l.pieces.contains(&Piece::Top(HOOD)));
+            }
+            assert!(list.iter().all(|l| l.hat.is_some() == l.pieces.iter().any(|p| matches!(p, Piece::Hat(_)))));
+            let share = hats.len() as f64 / 4000.;
+            println!("{share} of them wear hats, old: {senior}");
+            assert!(if senior { 0.1..0.4 } else { 0.04..0.13 }.contains(&share), "{share}");
         }
     }
     #[test]

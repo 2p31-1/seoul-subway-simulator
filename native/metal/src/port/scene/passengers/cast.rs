@@ -4,7 +4,7 @@
 use super::glow::Glow;
 use super::look::Look;
 use super::portrait::{self, Coat, LAYERS};
-use super::rig::{BONES, ROW, Skeleton, Stance, V3, Zone};
+use super::rig::{ZONES, BONES, ROW, Skeleton, Stance, V3, Zone};
 use super::hand::Fingers;
 use super::laps::{self, Lying};
 use super::thin::Rack;
@@ -196,7 +196,7 @@ impl Cast {
         let slots = &mut self.slots;
         let mut fill = |slot: usize, mesh: usize, who: u32| slots[slot].list.push((mesh as u32, lod as u32, who));
         // Up close a head of its own takes the place of the plain one.
-        let portrait = l.portrait.filter(|_| lod < FAR);
+        let portrait = l.portrait.filter(|_| lod < FAR || l.hat.is_some());
         if let Some(head) = portrait {
             for (k, layer) in LAYERS.iter().enumerate() {
                 if layer.seen(lod) {
@@ -213,7 +213,7 @@ impl Cast {
             };
             fill(slot, p.index(), who);
         };
-        for p in &l.pieces {
+        for p in l.pieces.iter().filter(|p| !matches!(p, Piece::Hat(_))) {
             let replaced = portrait.is_some() && matches!(p, Piece::Face(_) | Piece::Hair(_));
             // Nobody sees the glasses of people far away.
             if !replaced && (lod < FAR - 2 || !matches!(p, Piece::Glasses(_))) {
@@ -253,6 +253,16 @@ impl Cast {
             let own = self.rows.len();
             self.rows.extend_from_within(row + BONES * 3..row + ROW);
             [Zone::Bag, Zone::Shoes].iter().for_each(|z| self.rows[own + *z as usize] = paint);
+        }
+        // A hat is cloth like a coat, but of its own colour.
+        if let (Some(hat), Some((paint, cloth))) = (l.pieces.iter().find(|p| matches!(p, Piece::Hat(_))), l.hat) {
+            put(*hat, self.places.len() as u32);
+            self.places.push(instance);
+            let own = self.rows.len();
+            self.rows.extend_from_within(row..row + ROW);
+            self.rows[own + BONES * 3 + Zone::Outer as usize] = paint;
+            let woven = &mut self.rows[own + BONES * 3 + ZONES];
+            (woven[1], woven[3]) = (cloth as u8 as f32, 0.);
         }
     }
     /// Hand everything to the renderer.

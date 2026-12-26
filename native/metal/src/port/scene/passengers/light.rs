@@ -34,9 +34,7 @@ fn bake() -> Vec<Vec<u8>> {
     use super::{hand, portrait};
     use rayon::prelude::*;
     let heads = (0..faces::HEADS).into_par_iter().map(|i| {
-        let mut head = faces::head(i);
-        head.tuck();
-        head.light()
+        portrait::raw(i).light()
     });
     let hands = (0..HANDS).into_par_iter().map(|i| portrait::light_on(&hand::hands(i % hand::SHAPES, hand::FINGERS[i / hand::SHAPES])));
     heads.chain(hands).collect()
