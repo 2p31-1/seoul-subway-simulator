@@ -6760,6 +6760,8 @@
 {"id": "map-k1s-geumcheon-424-d", "route": "K1S", "dir": 1, "station": "금천구청", "offset": 390, "view": "front", "pitch": -5, "time": "12:00", "tags": ["map"], "note": "광명 쪽 선로가 갈라지는 자리를 1호선에서"},
 {"id": "map-k1-seokgye-bridge-e", "route": "K1", "dir": 1, "station": "석계", "offset": 0, "view": "free", "world": [7828, 20, -5414, 7785, 19, -5400], "fov": 60, "time": "12:00", "tags": ["map"], "note": "석계 북쪽 옆 선로의 다리. 상판 밑에 받침이 있는지"},
 {"id": "map-k1-seokgye-bridge-w", "route": "K1", "dir": 1, "station": "석계", "offset": 0, "view": "free", "world": [7742, 20, -5386, 7785, 19, -5400], "fov": 60, "time": "12:00", "tags": ["map"], "note": "석계 북쪽 옆 선로의 다리. 상판 밑에 받침이 있는지"},
+{"id": "map-k1-dobongsan-shed-end", "route": "K1", "dir": 1, "station": "도봉산", "view": "free", "time": "12:00", "world": [6018.0, 41.0, -13830.0, 6039.0, 37.0, -13787.0], "fov": 60, "tags": ["map"], "note": "도봉산 7호선 지붕의 북쪽 끝, 1호선 장면"},
+{"id": "map-k1-dobongsan-shed-air", "route": "K1", "dir": 1, "station": "도봉산", "view": "free", "time": "12:00", "world": [6000.0, 75.0, -13860.0, 6040.0, 36.0, -13770.0], "fov": 55, "tags": ["map"], "note": "같은 곳을 위에서"},
 {"id": "map-k1-dobongsan-382-l", "route": "K1", "dir": 1, "station": "도봉산", "offset": -440, "view": "front", "yaw": -35, "time": "12:00", "tags": ["map"], "note": "옆의 7호선 선로가 끊겨 보이는지"},
 {"id": "map-kfg-sangbong-1899-l", "route": "KfG", "dir": 1, "station": "상봉", "offset": -1960, "view": "front", "yaw": -35, "time": "12:00", "tags": ["map"], "note": "옆의 1호선 선로가 끊겨 보이는지"},
 {"id": "map-k1-dobongsan-382-r", "route": "K1", "dir": 1, "station": "도봉산", "offset": -440, "view": "front", "yaw": 35, "time": "12:00", "tags": ["map"], "note": "옆의 7호선 선로가 끊겨 보이는지"},
