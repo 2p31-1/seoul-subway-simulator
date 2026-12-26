@@ -498,6 +498,10 @@ fn four_yard(b: &Batch, st: &Platform, plan: &Four, a: f64, z: f64) {
     if q - p >= 0.05 {
         b.sweep(ballast(&b.kit), p, q, &[P(-own - 2.6, -0.6), P(gap + far + 2.6, -0.6)], 0xb9b2a4, 1.48, 2.);
     }
+    let [p, q] = reach(b, st, [a, z], plan.low);
+    if q - p < 0.05 {
+        return;
+    }
     for away in [false, true] {
         let axis = |d: f64| low_axis(c, st, plan, away, d);
         let half = |d: f64| js::max(0.5, low_half(c, plan, d, axis(d)));
