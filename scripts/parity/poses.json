@@ -543,6 +543,8 @@
 {"id":"look-turnout-yangpyeong-up","route":"Kc","station":"양평","offset":-290,"view":"free","spot":[0,1,20],"pitch":-32,"note":"양평 앞 분기기를 위에서","tags":["look","track"]},
 {"id":"look-turnout-pyeongnae-cab","route":"Kf","station":"평내호평","offset":-290,"view":"front","pitch":-7,"note":"평내호평 앞 분기기, 레일 넷 밑의 어두운 띠","tags":["look","track"]},
 {"id":"look-turnout-pyeongnae-up","route":"Kf","station":"평내호평","offset":-290,"view":"free","spot":[0,1,20],"pitch":-32,"note":"평내호평 앞 분기기를 위에서","tags":["look","track"]},
+{"id": "portal-mast-p137-d", "route": "Kf", "dir": 1, "station": "강촌", "offset": 6035, "view": "front", "note": "강촌과 김유정 사이 굴 어귀에 전주가 겹치는 곳", "tags": ["portal", "track"]},
+{"id": "portal-mast-p137-u", "route": "Kf", "dir": -1, "station": "강촌", "offset": -6160, "view": "front", "note": "강촌과 김유정 사이 굴 어귀에 전주가 겹치는 곳", "tags": ["portal", "track"]},
 {"id":"look-turnout-sangnoksu-cab","route":"K4","station":"상록수","offset":-290,"view":"front","pitch":-7,"note":"상록수 앞 분기기, 레일 넷 밑의 어두운 띠","tags":["look","track"]},
 {"id": "south-sangnoksu-gap-u", "route": "K4", "dir": -1, "station": "상록수", "offset": -290, "view": "front", "pitch": -7, "note": "상록수 앞, 벌어지는 두 본선 사이의 바닥", "tags": ["map-south", "track"]},
 {"id": "south-sangnoksu-gap-back", "route": "K4", "dir": 1, "station": "상록수", "offset": 230, "view": "front", "pitch": -7, "note": "상록수를 지난 뒤 두 본선 사이의 바닥", "tags": ["map-south", "track"]},
