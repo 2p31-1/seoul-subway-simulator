@@ -26,7 +26,7 @@ use super::streams::Streams;
 use super::hanyang_seoul::{HILL_GRID, campus_offset, hanyang_roads, hill_level, on_hanyang_hill, refine_hanyang};
 use super::daebang_platforms::{beside_island, on_island};
 use super::hanyang_yard::{Overlay, hanyang_overlay};
-use super::loop_rows::loop_row;
+use super::loop_rows::{close_row, loop_row};
 use super::stations::neighbour::neighbour_mapped;
 use super::wide_yards::{on_suwon_island, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
@@ -1201,6 +1201,8 @@ pub struct SeoulLand {
     dug: HashMap<[u64; 2], f64>,
     /// 지하차도와 그리로 내려가는 길.
     bores: Vec<super::underpass::Bore>,
+    /// 부본선에 붙은 조각이 동강인지. 한 번 본 것을 적어 둔다.
+    stubs: Mutex<HashMap<[u64; 4], bool>>,
 }
 /// Middles of two short pieces that touch no other track in OpenStreetMap and
 /// lie more than 20 m from the nearest one: ways 1162787856 and 990706383.
@@ -1277,6 +1279,7 @@ impl SeoulLand {
             covers: OnceLock::new(),
             dug: HashMap::new(),
             bores: vec![],
+            stubs: Mutex::default(),
         };
         out.surface.streams = Streams::new(|x, z| out.surface.coarse(x, z));
         out.dig();
@@ -1516,6 +1519,45 @@ impl SeoulLand {
     }
     /// 지도의 조각을 놓은 모습, 또는 숨긴 까닭.
     fn placed(&self, row: [f64; 4]) -> Result<SideTrack, &'static str> {
+        let track = self.laid(row)?;
+        if self.stub(row) { Err("부본선 옆의 동강") } else { Ok(track) }
+    }
+    /// 부본선에 바싹 붙은 채 양쪽 끝이 모두 막힌 동강인가. 지도와 장면의 선형이 몇 m 어긋난 자리에서, 부본선
+    /// 위라 숨긴 조각들 사이에 남는 토막이다. 갈라져 나가는 측선은 한쪽이 부본선에서 멀어지므로 남는다.
+    fn stub(&self, row: [f64; 4]) -> bool {
+        if !close_row(&self.course, row) {
+            return false;
+        }
+        let key = row.map(f64::to_bits);
+        if let Some(known) = self.stubs.lock().unwrap().get(&key) {
+            return *known;
+        }
+        let shut = |end: bool| {
+            let (mut from, mut at) = (row, if end { [row[2], row[3]] } else { [row[0], row[1]] });
+            for _ in 0..40 {
+                let (i, j) = ((at[0] / 250.).floor() as i32, (at[1] / 250.).floor() as i32);
+                let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
+                let rows = cells.filter_map(|cell| self.data.yards.get(&cell)).flatten().copied();
+                let far = |r: &[f64; 4]| if [r[0], r[1]] == at { Some([r[2], r[3]]) } else if [r[2], r[3]] == at { Some([r[0], r[1]]) } else { None };
+                let others: Vec<_> = rows.filter(|r| *r != from).filter_map(|r| Some((r, far(&r)?))).collect();
+                // 지도에서도 끝나는 선로와, 짧은 다리로 이어지는 선로는 동강이 아니다.
+                if others.is_empty() {
+                    return false;
+                }
+                let next: Vec<_> = others.into_iter().filter(|(r, _)| self.laid(*r).is_ok()).collect();
+                let Some(&(r, to)) = next.first() else { return true };
+                if next.iter().any(|(r, _)| !close_row(&self.course, *r)) {
+                    return false;
+                }
+                (from, at) = (r, to);
+            }
+            false
+        };
+        let stub = shut(false) && shut(true);
+        self.stubs.lock().unwrap().insert(key, stub);
+        stub
+    }
+    fn laid(&self, row: [f64; 4]) -> Result<SideTrack, &'static str> {
         let c = &*self.course;
         let code = &*c.line.code;
         let overlay = if matches!(code, "K4" | "Kd") {
