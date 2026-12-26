@@ -18,6 +18,7 @@ use crate::scene::geometry::*;
 use crate::scene::platform_access::{UNDERPASS_DROP, below_concourse};
 use crate::scene::platform_finish::{ROOF_DECK, Wall};
 use crate::scene::verge::verge_land;
+use crate::scene::way::gap_at;
 use std::f64::consts::PI;
 use std::sync::Arc;
 
@@ -1365,6 +1366,25 @@ fn front_yard(yard: &Yard, square: &Square, halls: &[[f64; 4]], recess: f64, str
     }
 }
 
+impl Front {
+    fn middle(&self, st: &Platform, dir: f64, wanted: f64) -> f64 {
+        st.d + (self.at + if wanted < 0. { self.slip } else { 0. }) * dir
+    }
+}
+/// The yard before the front of a station with two platforms outside its
+/// roads, for a place on the side `s`: from and to along the line, then across
+/// it. A road can end it sooner.
+pub fn front_paving(c: &Course, st: &Platform, s: f64) -> Option<[f64; 4]> {
+    let f = station_front_of(c, st)?;
+    let square = f.square.as_ref()?;
+    let wanted = s * c.dir * c.layout_sign(st.d);
+    let mid = f.middle(st, c.dir, *f.sides.iter().find(|side| **side == wanted)?);
+    let reach = st.edge + st.width.unwrap_or(5.8) + f.gap.unwrap_or(0.12) + f.depth;
+    let x = if s < 0. { -reach } else { gap_at(c, st.d) + reach };
+    let [a, z] = [square.span.0, square.span.1].map(|t| mid + t * c.dir);
+    Some([a, z, x, x + s * square.out])
+}
+
 /// Street front beside the outer edges `lo` and `hi` of the station.
 pub fn station_front(b: &Batch, st: &Platform, lo: f64, hi: f64) {
     let c = &*b.course;
@@ -1383,7 +1403,7 @@ fn front(b: &Batch, st: &Platform, f: &Front, lo: f64, hi: f64) {
         let inner = edge + s * f.gap.unwrap_or(0.12);
         let out = inner + s * f.depth;
         let yaw = s * PI / 2.;
-        let face = Face { b, mid: st.d + (f.at + if *wanted < 0. { f.slip } else { 0. }) * dir, dir, street, out, s };
+        let face = Face { b, mid: f.middle(st, dir, *wanted), dir, street, out, s };
         let y = |h: f64| face.y(h);
         let half = f.length / 2.;
         // A house under the deck gives way to a road that runs below.

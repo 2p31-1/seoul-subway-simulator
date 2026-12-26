@@ -65,6 +65,7 @@ pub fn maglev_viaduct(b: &Batch, a: f64, z: f64) {
                 let foot = js::min(top - 0.6, rail_foot(c, d, x + at, -16., 1.4, 1.4));
                 b.box_(Mat::CEMENT, d, x + at, top - 0.25, 2.3, 0.5, 1.6, pale);
                 b.pole(Mat::COLUMN, d, x + at, (foot + top) / 2., 0.72, top - foot, 0xaeada6);
+                crate::scene::props::placing::guideway_foot(b, d, x + at);
             }
         }
     }

@@ -7,6 +7,7 @@ use crate::scene::ballast::ballast;
 use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::gyeongwon_station::gwe_parked;
+use crate::scene::open_concrete;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_access::{Room, apron_holes, around_wells};
 use crate::scene::platform_details::platform_details;
@@ -15,7 +16,7 @@ use crate::scene::seoul_facades::tree;
 use crate::scene::signs::Signs;
 use crate::scene::stations::forecourt::gate_board;
 use crate::scene::stations::gonjiam::gonjiam_walls;
-use crate::scene::stations::gyeonggang_fronts::{Openings, Plot, gwangju_hall, has_street_hall, samdong_hall, street_hall};
+use crate::scene::stations::gyeonggang_fronts::{Openings, Plot, gwangju_hall, hall_paving, has_street_hall, samdong_hall, street_hall};
 use crate::scene::stations::gyeonggang_canopy::{gull_room, gull_room_at, gull_waiting};
 use crate::scene::stations::sindun::{sindun, sindun_station};
 use crate::scene::turnout::{platform_access, platform_end};
@@ -68,10 +69,13 @@ fn vault(b: &Batch, st: &Platform, mid: f64, r: f64) {
         let v = mid + q;
         let h = height(x);
         let y = height(q);
-        b.sweep(if sun { Mat::GLASS } else { Mat::BASE }, a, z, &[P(u, h), P(v, y)], if sun { 0xc6e6ec } else if samdong { 0x7b615a } else { 0xb8bdbe }, 1., 3.2);
+        let top = [P(u, h), P(v, y)];
+        let metal = if samdong { Mat::BASE } else { open_concrete::sheet(b, &top) };
+        b.sweep(if sun { Mat::GLASS } else { metal }, a, z, &top, if sun { 0xc6e6ec } else if samdong { 0x7b615a } else { 0xb8bdbe }, 1., 3.2);
         // Brown sheets show from the platform only. The weather side is grey metal.
         if samdong && !sun {
-            b.sweep(Mat::BASE, a, z, &[P(u, h + 0.05), P(v, y + 0.05)], 0xa9b0b2, 1., 3.2);
+            let top = [P(u, h + 0.05), P(v, y + 0.05)];
+            b.sweep(open_concrete::sheet(b, &top), a, z, &top, 0xa9b0b2, 1., 3.2);
         }
         b.sweep(
             Mat::STEEL,
@@ -141,20 +145,29 @@ fn frontage(name: &str) -> Option<[f64; 4]> {
     })
 }
 
-fn forecourt(b: &Batch, st: &Platform, labels: &Signs, wells: &[[f64; 2]]) {
+/// Plot of the hall, its middle across the line and its width.
+fn hall_plot(c: &Course, st: &Platform) -> Option<(Plot, f64, f64)> {
     let name = &*st.stop.name;
-    let Some([t, q, l, w]) = frontage(name) else { return };
-    let dir = b.course.dir;
-    let access = platform_access(&b.course, st);
-    let d = access + dir * t;
-    let ground = -6.53;
+    let [t, q, length, w] = frontage(name)?;
+    let dir = c.dir;
     let x = dir * (q - (if dir < 0. { if name == "여주" { 14.5 } else { 4.3 } } else { 0. }));
     let s = if q < 0. { -dir } else { dir };
-    let front = x + s * w / 2.;
+    Some((Plot { d: platform_access(c, st) + dir * t, front: x + s * w / 2., s, ground: -6.53, length }, x, w))
+}
+/// The pavement before a hall on the street, as `hall_paving` gives it.
+pub fn street_paving(c: &Course, st: &Platform) -> Option<[f64; 4]> {
+    let (plot, ..) = hall_plot(c, st).filter(|_| has_street_hall(&st.stop.code))?;
+    Some(hall_paving(&plot))
+}
+
+fn forecourt(b: &Batch, st: &Platform, labels: &Signs, wells: &[[f64; 2]]) {
+    let Some((plot, x, w)) = hall_plot(&b.course, st) else { return };
+    let Plot { d, front, s, ground, length: l } = plot;
+    let access = platform_access(&b.course, st);
     let room = hall_room(&b.course, st);
     if has_street_hall(&st.stop.code) {
         let open = Openings { wells, access, room: room.as_ref() };
-        street_hall(b, &st.stop.code, Plot { d, front, s, ground, length: l }, labels, open);
+        street_hall(b, &st.stop.code, plot, labels, open);
         // Covered access from the hall to the stairs under the railway.
         let gap = gap_at(&b.course, access);
         let end = x - s * w / 2.;
@@ -293,12 +306,14 @@ fn station_deck(b: &Batch, st: &Platform, wells: &[[f64; 2]]) {
 
 // Pier caps transfer the outer halves of the platforms to the same
 // columns as the railway. The open area between is used for parking.
+/// Top of the slabs under the raised stations, from the rail.
+pub const UNDER: f64 = -6.31;
 fn undercroft(b: &Batch, st: &Platform, mid: f64, r: f64, a: f64, z: f64) {
     let elevated = st.stop.name == "삼동" || st.stop.name == "경기광주";
     let seed = random(st.i as f64 + 332.);
     let dir = b.course.dir;
     let wide = if st.stop.name == "삼동" { 13.4 } else { 17.2 };
-    let ground = -6.31;
+    let ground = UNDER;
     let marks = 0xded8c9;
     b.sweep(Mat::CEMENT, a, z, &[P(mid - r, ground - 0.13), P(mid + r, ground - 0.13)], 0x6a6c6c, 2.5, 3.2);
     for t in [-64., -46., -28., -10., 10., 28., 46., 64.] {

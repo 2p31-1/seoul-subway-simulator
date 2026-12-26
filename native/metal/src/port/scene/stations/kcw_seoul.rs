@@ -2,10 +2,8 @@
 //! Seoul Station, Uncheon and Imjingang: parts found by comparing the stations
 //! with their photographs. Numbers are photographs in the ledger. Places and
 //! sizes that no photograph fixes are marked as estimates.
-use super::canopies::vendors;
 use super::kcw_goyang::{Face, hang};
 use super::kcw_survey::here;
-use super::platform_furniture::litter_basket;
 use crate::canvas::{Pen, hex};
 use crate::js;
 use crate::material::Mat;
@@ -20,7 +18,6 @@ const AMBER: u32 = 0xeb9d22;
 const LEMON: u32 = 0xffd327;
 const TEAL: u32 = 0x4aa58d;
 /// Stock cabinets of the drink machines.
-const CREAM: u32 = 0xe3dcae;
 
 /// Number of a boarding side and its names, from the one beside the number.
 type Way = (&'static str, &'static [&'static str]);
@@ -240,12 +237,11 @@ pub fn no_ads(line: &str, code: &str) -> bool {
 pub fn pendants(line: &str, code: &str) -> bool {
     here(line) && code == "K337" || super::kf_survey::pendants(line, code) || super::kf_chuncheon::pendants(line, code)
 }
-/// Things in one bay of the platform: its column, its middle and the ceiling.
-/// True where they take the place of the bench or the board there.
-pub fn bay(b: &Batch, code: &str, [i, bays]: [f64; 2], [d, mid, access]: [f64; 3], [x, f, h]: [f64; 3], tube: Mat) -> bool {
+/// Things at a column of the platform and under the ceiling behind it.
+pub fn bay(b: &Batch, code: &str, i: f64, d: f64, [x, f, h]: [f64; 3], tube: Mat) {
     let line = &*b.course.line.code;
     if !here(line) {
-        return false;
+        return;
     }
     if pendants(line, code) {
         // Two to a bay. Their distance from the columns is an estimate.
@@ -256,25 +252,9 @@ pub fn bay(b: &Batch, code: &str, [i, bays]: [f64; 2], [d, mid, access]: [f64; 3
             b.pole(Mat::PAINT, d, x + o, h - 0.52, 0.17, 0.07, 0x3b4044);
             b.pole(tube, d, x + o, h - 0.562, 0.14, 0.02, 0xdce8f9);
         }
-        return false;
-    }
-    if code == "P314" && i % 2. == 1. {
+    } else if code == "P314" && i % 2. == 1. {
         column(b, d, x, f, h);
     }
-    if js::abs(mid - access) < 13. {
-        return false;
-    }
-    // Their places along the platform are estimates.
-    let paint: &[u32] = match code {
-        // 38281.
-        "P314" if i == bays - 4. => &[CREAM, 0xa4abb0],
-        // 40323.
-        "P313" if i == 4. => &[CREAM, 0x9fa3ab],
-        _ => return false,
-    };
-    vendors(b, mid, x, f, 1., paint, true);
-    litter_basket(b, mid + 1.75, x, f, true);
-    true
 }
 /// Sinchon: white square columns in one row under the hung ceiling, with a green
 /// timetable on the side along the platform (936, 26681). Their pitch is an

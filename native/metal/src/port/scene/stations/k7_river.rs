@@ -215,7 +215,6 @@ pub fn jayang(b: &Batch, st: &Platform, f: f64, gap: f64, floor: f64) {
     let dir = b.course.dir;
     let place = Place { b, d: st.d, dir, gap };
     waiting_room(&place, f);
-    vending(&place, f);
     // The halls stand on the same lines as in jayang.rs.
     under_hall(&place, floor, [-st.half, -21.], [-14., 14.73], [-29.3, -23.5]);
     under_hall(&place, floor, [24., st.half], [-14., 10.87], [51., 39.5]);
@@ -289,22 +288,6 @@ fn waiting_room(p: &Place, f: f64) {
     for i in 0..6 {
         p.block(Mat::PAINT, [a + 0.75 + f64::from(i) * 0.98, far + 0.36, f + 0.46], [0.5, 0.02, 0.9], 0x868c8f);
     }
-}
-/// White, navy and yellow machines on the eastern platform (36484).
-fn vending(p: &Place, f: f64) {
-    const BACK: f64 = 10.26;
-    let front = BACK - 0.76;
-    p.block(Mat::PAINT, [12.2, BACK - 0.38, f + 0.96], [0.74, 1.92, 1.06], 0xe6e6e0);
-    p.block(Mat::LIGHT, [12.2, front, f + 1.34], [0.01, 0.86, 0.86], 0xe9f2f4);
-    for h in [1.08, 1.36, 1.64] {
-        p.block(Mat::PAINT, [12.2, front - 0.008, f + h], [0.01, 0.05, 0.86], 0x2f63a4);
-    }
-    p.block(Mat::LIGHT, [12.36, front, f + 0.62], [0.01, 0.4, 0.46], 0xeef3f6);
-    p.block(Mat::RUBBER, [12.2, front, f + 0.24], [0.012, 0.18, 0.7], 0x24282b);
-    p.block(Mat::PAINT, [13.17, BACK - 0.36, f + 0.92], [0.7, 1.84, 0.8], 0x1c2f72);
-    p.block(Mat::PAINT, [13.98, BACK - 0.34, f + 0.9], [0.66, 1.8, 0.72], 0xe0a52a);
-    p.block(Mat::RUBBER, [13.98, BACK - 0.68, f + 1.3], [0.012, 0.8, 0.56], 0x4a3024);
-    p.block(Mat::RUBBER, [13.98, BACK - 0.68, f + 0.7], [0.012, 0.24, 0.24], 0x1c1f22);
 }
 
 /// Inside of one hall: pink white tiles below the windows, tiled columns, a

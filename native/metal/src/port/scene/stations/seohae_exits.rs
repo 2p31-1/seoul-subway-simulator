@@ -6,11 +6,11 @@
 use super::exit_form::{Site, TINTED};
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::js;
-use crate::material::{Mat, WEB_LOOK, mat};
+use crate::material::{Mat, Surfaces, WEB_LOOK, mat};
 use crate::scene::exit_shape::Board;
 use crate::scene::geometry::Batch;
+use crate::scene::painted::painted;
 use crate::scene::subway_entrances::Entrance;
-use std::sync::Arc;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kit {
@@ -305,34 +305,39 @@ fn pipes(b: &Batch, e: &Entrance, s: &Site) {
     }
     pipe([-rail, 3.05, sign.v], [rail, 3.05, sign.v], 0.07);
 }
+/// A painted plate. At night only the lamps around it light it (24213).
+pub(crate) fn shelter_plate(kit: &Surfaces) -> Mat {
+    let key = mat("Shelter plate");
+    if !kit.has(key) {
+        let map = canvas_map(96., 128., |c, w, _| {
+            c.set_fill_style(css("#c8242b"));
+            c.fill_rect(0., 0., w, 128.);
+            c.set_fill_style(css("#f7f6f2"));
+            c.begin_path();
+            c.arc(w / 2., 50., 34., 0., js::PI * 2.);
+            c.fill();
+            // Two people under a roof.
+            c.set_fill_style(css("#26282b"));
+            c.fill_rect(26., 34., 44., 7.);
+            for x in [35., 53.] {
+                c.fill_rect(x, 46., 9., 26.);
+            }
+            c.set_fill_style(css("#f7f6f2"));
+            c.set_text_align(Align::Center);
+            c.set_text_baseline(Baseline::Middle);
+            c.set_font(Font::new(&FACE, 700, 26.));
+            c.fill_text("대피소", w / 2., 107., w - 10.);
+        });
+        painted(kit, "Shelter plate", map, 0.4);
+    }
+    key
+}
 /// Red shelter plate and green notice on the front of a jamb.
 fn plates(b: &Batch, e: &Entrance, s: &Site, outer: f64, wide: f64, front: f64) {
     let [shelter, notice] = notices(e);
     let block = s.block;
     if let Some(side) = shelter {
-        let key = mat("Shelter plate");
-        if !b.kit.has(key) {
-            let map = canvas_map(96., 128., |c, w, _| {
-                c.set_fill_style(css("#c8242b"));
-                c.fill_rect(0., 0., w, 128.);
-                c.set_fill_style(css("#f7f6f2"));
-                c.begin_path();
-                c.arc(w / 2., 50., 34., 0., js::PI * 2.);
-                c.fill();
-                // Two people under a roof.
-                c.set_fill_style(css("#26282b"));
-                c.fill_rect(26., 34., 44., 7.);
-                for x in [35., 53.] {
-                    c.fill_rect(x, 46., 9., 26.);
-                }
-                c.set_fill_style(css("#f7f6f2"));
-                c.set_text_align(Align::Center);
-                c.set_text_baseline(Baseline::Middle);
-                c.set_font(Font::new(&FACE, 700, 26.));
-                c.fill_text("대피소", w / 2., 107., w - 10.);
-            });
-            b.kit.sign("Shelter plate", &Arc::new(map), 0.4);
-        }
+        let key = shelter_plate(&b.kit);
         b.own_sign(key);
         block(key, side * (outer - wide / 2.), 0.56, front - 0.012, 0.3, 0.4, 0.016, 0xffffff);
     }

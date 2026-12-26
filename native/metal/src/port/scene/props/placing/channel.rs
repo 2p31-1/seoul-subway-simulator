@@ -191,7 +191,12 @@ impl Letters {
     fn solid(rings: &[Vec<Vector2>], [w, h]: [f64; 2]) -> Option<Self> {
         let [left, top, across, tall] = CELL;
         let metres = |p: &Vector2| v2((p.x - left - across / 2.) * w / across, (top + tall / 2. - p.y) * h / tall);
-        let rings: Vec<Vec<Vector2>> = rings.iter().map(|r| r.iter().map(metres).collect()).collect();
+        let mut rings: Vec<Vec<Vector2>> = rings.iter().map(|r| r.iter().map(metres).collect()).collect();
+        // The flat sign cuts off what leaves the panel. Letters are made smaller.
+        let over = |of: fn(&Vector2) -> f64, half: f64| rings.iter().flatten().map(|p| js::abs(of(p))).fold(0., js::max) / (half * 0.995);
+        // Each way on its own, to stay on the picture of the flat sign below.
+        let [kx, ky] = [over(|p| p.x, w / 2.), over(|p| p.y, h / 2.)].map(|k| 1. / js::max(1., k));
+        rings.iter_mut().flatten().for_each(|p| (p.x, p.y) = (p.x * kx, p.y * ky));
         // In how many others each one lies: an odd number makes it a hole.
         let depth: Vec<usize> = (0..rings.len()).map(|i| (0..rings.len()).filter(|&j| j != i && inside(rings[i][0], &rings[j])).count()).collect();
         let turned = |ring: &Vec<Vector2>, sign: f64| {
@@ -316,7 +321,8 @@ mod tests {
                 let mut ink = 0.;
                 for t in made.face.vertices.chunks_exact(3) {
                     let part = area(&[0, 1, 2].map(|i| v2(t[i].position[0].into(), t[i].position[1].into())));
-                    assert!(part > -1e-9, "{name}");
+                    // The corners are rounded to 32 bits, so a sliver may turn over.
+                    assert!(part > -1e-7, "{name}: {part}");
                     ink += part;
                 }
                 let volume = super::super::super::form::volume(&made.sides) + ink * DEPTH / 3.;
@@ -337,7 +343,7 @@ mod tests {
                 let (sin, cos) = js::sin_cos(-s.angle);
                 // The cladding behind the frames is 0.04 m thick.
                 let hung = v3(s.x + sin * 0.04, 3., s.z + cos * 0.04);
-                let panel = model(&batch(), hung, -s.angle, Lod::Near, Frontage::Plate, size, 0x335577).remove(0);
+                let panel = model(&batch(), hung, -s.angle, Lod::Near, Frontage::Plate, size, 0x335577, true).remove(0);
                 let b = batch();
                 raise(&b, &s, &panel, 0xfff3d9, LightMode::Night);
                 let m = b.finish();

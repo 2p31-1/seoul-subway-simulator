@@ -30,6 +30,6 @@ fn cans(f: &mut Form, near: bool) {
 fn draw(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod) {
     let f = Frame::new(b, p, yaw);
     let (name, tint) = if chance(seed, 11, 0.5) { ("yellow crates", 0xd9a51f) } else { ("blue crates", 0x2c5da3) };
-    mesh_of(name, lod, |f, near| crates(f, tint, near)).put(b, f.at(-0.65, 0., 0.), yaw);
-    mesh_of("water cans", lod, cans).put(b, p, yaw);
+    mesh_of(name, lod, |f, near| crates(f, tint, near)).put(b, f.at(-0.65, 0., 0.), yaw + sway(seed, 45, 0.12));
+    mesh_of("water cans", lod, cans).put(b, p, yaw + sway(seed, 46, 0.05));
 }

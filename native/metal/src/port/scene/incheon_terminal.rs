@@ -1,4 +1,5 @@
 //! src/scene/incheon-terminal.ts
+use crate::scene::open_concrete;
 use crate::scene::props::placing::platform as fittings;
 use super::platform_details::{platform_details, PlatformDetails};
 use super::station_survey::station_survey;
@@ -8,7 +9,6 @@ use crate::js;
 use crate::lines::smoothstep;
 use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::track_boards::hang_track_boards;
-use crate::scene::buffer_stop_model::stop as buffer;
 use crate::scene::catenary::{support, supports};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Bench, station_doors};
@@ -36,6 +36,12 @@ const METAL: u32 = 0x788081;
 
 fn origin(c: &Course, st: &Platform) -> f64 {
     st.d + (if c.dir < 0. { OFFSET } else { 0. })
+}
+
+/// The things under the roofs are counted from the middle of track 2 in both
+/// directions. The trains out and back stop 64 m apart.
+pub fn incheon_access(c: &Course, st: &Platform) -> f64 {
+    origin(c, st) + c.dir * OFFSET
 }
 
 /// The station at the Incheon end of the course.
@@ -132,7 +138,10 @@ fn lay_track(b: &Batch, a: f64, z: f64, rails: Rails) {
             rails(b, start, end, i != usize::from(dir <= 0.), 0, Some(tracks[i]));
         }
         if face >= a && face < z {
-            buffer(b, face, q, dir);
+            crate::scene::props::placing::incheon_stop(b, face, q, dir);
+            if !crate::material::WEB_LOOK && i == 1 {
+                crate::scene::props::placing::stones_before(b, face, q, dir);
+            }
         }
     }
     let toe = at(THROAT);
@@ -192,7 +201,7 @@ fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labe
     let h = 5.16;
     let l = m - w / 2.;
     let r = m + w / 2.;
-    b.sweep(Mat::BASE, a, z, &[P(l, h - 0.14), P(l, h), P(m, h + 0.42), P(r, h), P(r, h - 0.14)], ICE, 1., 3.2);
+    b.sweep(open_concrete::roof(b), a, z, &[P(l, h - 0.14), P(l, h), P(m, h + 0.42), P(r, h), P(r, h - 0.14)], ICE, 1., 3.2);
     b.sweep(Mat::BASE, a, z, &[P(r, h - 0.14), P(m, h + 0.25), P(l, h - 0.14)], detail.ceiling.unwrap_or(ICE), 1., 3.2);
     for x in [l, r] {
         b.sweep(Mat::PAINT, a, z, &[P(x, h + 0.04), P(x, h - 0.23)], NAVY, 1., 3.2);
@@ -210,7 +219,9 @@ fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labe
             b.box_(Mat::LAMP, d, x, h - 0.25, 0.135, 0.042, 2.54, 0xfff9eb);
         }
     }
-    let eaves = fittings::Edges { from: a, to: z, left: l, right: r, fence: 0., access: st.d, floor: f };
+    // Behind track 3 there is a fence instead of a track.
+    let fence = if third { dir } else { 0. };
+    let eaves = fittings::Edges { from: a, to: z, left: l, right: r, fence, access: incheon_access(&b.course, st), floor: f };
     fittings::cameras(b, &st.stop.code, &eaves, |_| h - 0.14);
     for (j, t) in js::upto(3., z - a - 1., 10.).enumerate() {
         let d = if dir > 0. { a + t } else { z - t };
@@ -396,7 +407,7 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
     // Tactile connecting route behind both buffer frames.
     let guide = |u: f64, v: f64, q: f64| {
         b.sweep(
-            Mat::RIBS,
+            open_concrete::tactile(b, Mat::RIBS, true),
             js::min(at(u), at(v)),
             js::max(at(u), at(v)),
             &[P(x(q) - 0.15, f + 0.014), P(x(q) + 0.15, f + 0.014)],
@@ -455,7 +466,7 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
         positions.sort_by(f64::total_cmp);
         station_doors(b, labels, &positions, edge, s, f, js::max(1.96, t.door_width + 0.44), NAVY as f64, a, z, active.then_some(leaves), None);
         let strip = edge + s * 0.73;
-        b.sweep(Mat::BUMPS, a, z, &[P(strip - 0.147, f + 0.015), P(strip + 0.147, f + 0.015)], 0xffffff, 0.295, 3.2);
+        b.sweep(open_concrete::tactile(b, Mat::BUMPS, true), a, z, &[P(strip - 0.147, f + 0.015), P(strip + 0.147, f + 0.015)], 0xffffff, 0.295, 3.2);
         b.sweep(Mat::PAINT, a, z, &[P(edge + s * 0.35 - 0.021, f + 0.009), P(edge + s * 0.35 + 0.021, f + 0.009)], 0xf4d97c, 1., 3.2);
         let key = panel(b, i as f64 + 1.);
         for v in [-95., -49., 0., 49., 95.] {
@@ -488,6 +499,7 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
             }
         }
     }
+    crate::scene::props::board_kr::incheon(b, &at, &x, f, e, gap);
     let roof = |u: f64, v: f64, q: f64, w: f64, third: bool| {
         canopy(b, st, js::min(at(u), at(v)), js::max(at(u), at(v)), x(q), w, f, labels, bench, third,
             if third { PlatformDetails::default() } else { platform_details(&c.line.code, &st.stop.code, 0.) })

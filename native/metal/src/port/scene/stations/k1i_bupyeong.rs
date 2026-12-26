@@ -3,7 +3,6 @@
 //! room. Colours and kinds of things are read off the photographs named at each
 //! piece. Where a piece stands and how large it is are estimates. The words are
 //! our own.
-use super::canopies::vendors;
 use super::globe_lamp::globe;
 use super::k1n_far::{case, notices};
 use super::k1n_survey::Face::*;
@@ -14,6 +13,7 @@ use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::Hall;
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::{Wall, finish_materials};
+use crate::scene::props::placing::platform::vendors_along;
 
 fn ours(b: &Batch) -> bool {
     !WEB_LOOK && b.course.line.code.starts_with("K1")
@@ -319,18 +319,18 @@ pub fn walls(b: &Batch, id: &str, hall: &Hall, top: f64, runs: &[Vec<[f64; 2]>; 
 /// stripe at one end (35826, 53833). `side` is where they look where
 /// there is no fence, before a fence they turn their backs to it. Returns whether
 /// they stand here, so that no seat does. Which bay is an estimate.
-pub fn drinks(b: &Batch, id: &str, [d, x, f]: [f64; 3], side: f64, fence: f64, wide: f64) -> bool {
-    if !ours(b) || !matches!(id, "151" | "156") {
+pub fn drinks(b: &Batch, id: &str, [d, x, f]: [f64; 3], [side, along]: [f64; 2], fence: f64, wide: f64) -> bool {
+    if !ours(b) || id != "156" {
         return false;
     }
     let paint = [0x5d6266, 0xd3d6d5, 0xd3d6d5];
     let (q, s) = if fence == 0. { (x, side) } else { (x + fence * (wide / 2. - 0.6), -fence) };
-    vendors(b, d, q, f, s, &paint, true);
+    vendors_along(b, d, q, f, s, &paint, true, along);
     let long = 1.24 * paint.len() as f64;
     b.box_(Mat::PAINT, d, q, f + 1.98, 0.86, 0.2, long + 0.12, 0x5d6266);
     for k in [-1., 1.] {
         b.box_(Mat::PAINT, d + k * (long / 2. + 0.03), q, f + 0.935, 0.86, 1.87, 0.06, 0x5d6266);
     }
-    b.box_(Mat::PAINT, d - long / 2. - 0.063, q + s * 0.2, f + 1.04, 0.2, 2.06, 0.012, 0xe39a2e);
+    b.box_(Mat::PAINT, d - along * (long / 2. + 0.063), q + s * 0.2, f + 1.04, 0.2, 2.06, 0.012, 0xe39a2e);
     true
 }

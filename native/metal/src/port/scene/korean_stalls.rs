@@ -2,10 +2,13 @@
 use crate::canvas::{Align, Baseline, Font, Gradient, Ink, Pen, Stack, canvas_map, css, rgba};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Blending, Mat, Material, mat};
+use crate::material::{Blending, Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::scene::geometry::{Batch, random};
 use crate::scene::land::Land;
+use crate::scene::props::form::finishes;
+use crate::scene::props::weathered::OPEN;
 use crate::scene::seoul_landmarks::pavement;
+use crate::scene::street_finish::{LED, after_dark};
 use std::fmt;
 use std::sync::{Arc, LazyLock};
 
@@ -64,6 +67,12 @@ const ROWS: [Row; 6] = [
   // Leave the utility pole between the parasol and the other two counters.
   Row { kind: Kind::Fruit, x: -30421.6, z: 9906.81, angle: -0.032, width: 3.1, depth: 1.76, count: 2. },
 ];
+
+// Only the app has these. Goods and clothes under awnings below the viaduct of
+// Guro Digital Complex, at the crossing towards Sindaebang (#15037 to #15041).
+// They stand on both sides of an aisle there. Between the two roads of the map
+// is room for one, clear of the piers. Number and widths are estimates.
+const BELOW: [Row; 1] = [Row { kind: Kind::Cloth, x: -6660.01, z: 8992.58, angle: -3.1071, width: 5.4, depth: 4.2, count: 3. }];
 
 static ROOF: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
 static ROUND: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(SphereGeometry(&[0.5, 8., 5.]).bound()));
@@ -342,17 +351,44 @@ fn draw_glow(c: &Pen) {
     c.set_fill_style(&g);
     c.fill_rect(0., 0., 128., 128.);
 }
+pub const COUNTERS: Mat = mat("Market counter glow");
+/// The light before a counter. `street_lighting` puts it out by day.
+pub fn counter_glow(kit: &Surfaces) -> Mat {
+    if !kit.has(COUNTERS) {
+        let map = Arc::new(canvas_map(128., 128., |c, _, _| draw_glow(c)));
+        let pool = Material { map: Some(map), transparent: true, depth_write: false, ..Material::basic() };
+        kit.set("Market counter glow", Material { blending: Blending::Additive, ..pool });
+    }
+    COUNTERS
+}
 pub fn korean_stalls(b: &Batch, land: &dyn Land, i: f64, j: f64) {
-    for (surface, west) in draw_rows(b, land, i, j) {
+    for (surface, west) in draw_list(b, land, i, j, &ROWS, !WEB_LOOK) {
         super::props::street_sites::at_market(b, surface, west);
+    }
+    if !WEB_LOOK {
+        draw_list(b, land, i, j, &BELOW, true);
     }
 }
 
 // Keep the shared rows separate from their camera-range-dependent details.
 // Only rows that passed the land and clearance checks return a surface.
+#[cfg(test)]
 fn draw_rows(b: &Batch, land: &dyn Land, i: f64, j: f64) -> Vec<(Matrix4, bool)> {
+    draw_list(b, land, i, j, &ROWS, false)
+}
+/// The middles of the stalls that only the app has.
+#[cfg(test)]
+pub(super) fn below() -> Vec<[f64; 2]> {
+    let at = |row: &Row, k: i32| {
+        let along = -f64::from(k) * (row.width + 0.12);
+        [row.x + js::cos(row.angle) * along, row.z + js::sin(row.angle) * along]
+    };
+    BELOW.iter().flat_map(|row| (0..row.count as i32).map(move |k| at(row, k))).collect()
+}
+/// `own` lays out the goods of every stall by its place. The web has them alike.
+fn draw_list(b: &Batch, land: &dyn Land, i: f64, j: f64, rows: &[Row], own: bool) -> Vec<(Matrix4, bool)> {
     let mut markets = Vec::new();
-    for row in &ROWS {
+    for row in rows {
         let Row { angle, count, width: w, depth: l, kind, .. } = *row;
         let dx = js::cos(angle);
         let dz = js::sin(angle);
@@ -363,6 +399,7 @@ fn draw_rows(b: &Batch, land: &dyn Land, i: f64, j: f64) -> Vec<(Matrix4, bool)>
             if js::floor(x / 250.) != i || js::floor(z / 250.) != j {
                 continue;
             }
+            let mix = if own { js::floor(random(x * 211. + z * 1319.).next() * 20.) } else { 0. };
             let ax = |u: f64, v: f64| x + u * dx - v * dz;
             let az = |u: f64, v: f64| z + u * dz + v * dx;
             // Sample the oriented footprint, not the enclosing circle: some
@@ -430,6 +467,9 @@ fn draw_rows(b: &Batch, land: &dyn Land, i: f64, j: f64) -> Vec<(Matrix4, bool)>
                 0x858982
             } else if bar {
                 [0xb38a73, 0x873527, 0x2a544c][k as usize]
+            } else if cloth && row.x > -7000. {
+                // Weathered greys (#15037 to #15041).
+                [0x8e9ea2, 0xb7bdbb, 0x7f9198][k as usize]
             } else if cloth {
                 [0xb52537, 0x74473f, 0xb6ac97][k as usize]
             } else if index == 1. {
@@ -467,8 +507,15 @@ fn draw_rows(b: &Batch, land: &dyn Land, i: f64, j: f64) -> Vec<(Matrix4, bool)>
                 Mat::BASE,
             );
             part(&SIGN_FACE, shelves(b, kind), 0., 1.33, front + 0.016, w - 0.19, 1.87, 1., 0xffffff, 0.);
-            box_(0., 2.49, -overhang / 2., w, 0.13, rear, if bar { 0x52728a } else { shade }, Mat::RUBBER);
-            part(&ROOF, Mat::RUBBER, 0., 2.33, f - overhang / 2., w, 0.055, overhang, shade, 0.28 / overhang);
+            // Rain and snow lie on the roof.
+            let cover = if WEB_LOOK {
+                Mat::RUBBER
+            } else {
+                finishes(&b.kit);
+                OPEN
+            };
+            box_(0., 2.49, -overhang / 2., w, 0.13, rear, if bar { 0x52728a } else { shade }, cover);
+            part(&ROOF, cover, 0., 2.33, f - overhang / 2., w, 0.055, overhang, shade, 0.28 / overhang);
             box_(0., 2.106, f - 0.04, w, 0.18, 0.06, shade, Mat::RUBBER);
             part(
                 &SIGN_FACE,
@@ -490,19 +537,17 @@ fn draw_rows(b: &Batch, land: &dyn Land, i: f64, j: f64) -> Vec<(Matrix4, bool)>
             );
             // A broad, soft pool under the fluorescent strips. The textured
             // additive pass keeps the pavers visible without a light per stall.
-            let glow = mat("Market counter glow");
-            if !b.kit.has(glow) {
-                let map = Arc::new(canvas_map(128., 128., |c, _, _| draw_glow(c)));
-                let pool = Material { map: Some(map), transparent: true, depth_write: false, ..Material::basic() };
-                b.kit.set("Market counter glow", Material { blending: Blending::Additive, ..pool });
-            }
+            let glow = counter_glow(&b.kit);
+            // The strips burn with the street lamps.
+            let tube = if !WEB_LOOK && b.kit.has(LED) { LED } else { Mat::LAMP };
             part(&SIGN_FACE, glow, 0., 0.012, f, w * 1.25, if bar { 3.45 } else { 2.8 }, 1., 0xa68767, -js::PI / 2.);
             for s in [-1., 1.] {
                 box_(s * (side - 0.085), 1.17, front + 0.065, 0.08, 2.34, 0.09, metal, Mat::STEEL);
                 box_(s * (side - 0.09), 1.16, -f + 0.07, 0.11, 2.32, 0.18, metal, Mat::BASE);
-                box_(s * w * 0.26, 1.81, front + 0.135, w * 0.28, 0.047, 0.1, 0xffcd85, Mat::LAMP);
+                box_(s * w * 0.26, 1.81, front + 0.135, w * 0.28, 0.047, 0.1, 0xffcd85, tube);
                 if fruit || cloth {
-                    part(&ROUND, Mat::STRIP, s * w * 0.27, 1.865, f - 0.32, 0.135, 0.114, 0.135, 0xffdd89, 0.);
+                    let bulb = after_dark(&b.kit, Mat::STRIP);
+                    part(&ROUND, bulb, s * w * 0.27, 1.865, f - 0.32, 0.135, 0.114, 0.135, 0xffdd89, 0.);
                     box_(s * w * 0.27, 2.055, f - 0.32, 0.023, 0.27, 0.023, 0x514c45, Mat::BASE);
                     part(&SIGN_FACE, glow, s * w * 0.27, 1.865, f - 0.27, 0.78, 0.75, 1., 0xffdd9e, 0.);
                 }
@@ -527,7 +572,7 @@ fn draw_rows(b: &Batch, land: &dyn Land, i: f64, j: f64) -> Vec<(Matrix4, bool)>
                         0.34,
                         0.018,
                         0.27,
-                        [0xb16b2d, 0xe8d3a4, 0x74984c, 0xc14422][r as usize],
+                        [0xb16b2d, 0xe8d3a4, 0x74984c, 0xc14422][((r + mix) % 4.) as usize],
                         Mat::BASE,
                     );
                 }
@@ -585,7 +630,7 @@ fn draw_rows(b: &Batch, land: &dyn Land, i: f64, j: f64) -> Vec<(Matrix4, bool)>
                             t - 0.07,
                             0.116,
                             1. - 0.025 * h,
-                            [0xcfc3ae, 0x708596, 0x967277, 0xdddcd6, 0xa7a79c][((h + r + k) % 5.) as usize],
+                            [0xcfc3ae, 0x708596, 0x967277, 0xdddcd6, 0xa7a79c][((h + r + k + mix) % 5.) as usize],
                             Mat::RUBBER,
                         );
                         box_(u, height, f - 0.145 - 0.0125 * h, t - 0.1, 0.024, 0.018, ivory, Mat::BASE);
@@ -750,4 +795,34 @@ mod tests {
         assert_eq!(seen, [[true; 2]; 2]);
     }
 
+    /// The bulbs of the three stalls with cloth burn with the street lamps, as do
+    /// the tubes: two of each to a stall. None is left that shines by day.
+    #[test]
+    fn the_bulbs_follow_the_street_lamps() {
+        use crate::scene::street_finish::street_materials;
+        for streets in [true, false] {
+            let b = batch();
+            if streets {
+                street_materials(&b.kit);
+            }
+            korean_stalls(&b, &Ground::new(true), -123_f64, 40_f64);
+            let draws = b.finish().draws;
+            let count = |key: Mat| draws.iter().filter(|d| d.material == key).map(|d| d.instances.len()).sum::<usize>();
+            let burns = streets && !WEB_LOOK;
+            assert_eq!([LED, Mat::LAMP, Mat::STRIP].map(count), if burns { [12_usize, 0, 0] } else { [0_usize, 6, 6] });
+        }
+    }
+
+    #[test]
+    fn counters_light_the_ground_only_after_dark() {
+        use crate::scene::materials::LightMode;
+        use crate::scene::street_finish::{street_lighting, street_materials};
+        let kit = Surfaces::open();
+        street_materials(&kit);
+        let glow = counter_glow(&kit);
+        for (mode, lit) in [(LightMode::Day, false), (LightMode::Dusk, true), (LightMode::Night, true)] {
+            street_lighting(&kit, mode, 0.);
+            assert_eq!(kit.material(glow).visible, lit || WEB_LOOK);
+        }
+    }
 }

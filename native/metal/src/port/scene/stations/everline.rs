@@ -4,6 +4,7 @@
 //! linked station by station in docs/seoul-everline.md. Heights and bays are estimated from the people,
 //! doors and vehicle in the photographs, in metres.
 use super::bridge_hall::deck_slab;
+use crate::scene::open_concrete;
 use super::cross_beam::cross_beam;
 use super::everline_access::{access as exitway, accesses, end_stairs, footbridge, footbridges, name_pylon, plaza_steps};
 use super::everline_hall::{door_heads, storey_hall, upper_hall, window, window_heights};
@@ -18,6 +19,7 @@ use crate::scene::korean_signs::everline_hue;
 use crate::scene::open_station::{Apron, lay_deck, stairs};
 use crate::scene::platform_access::{STAIR_HALF, Stairwell, UNDERPASS_DROP, underpass_steps, underpass_steps_facing};
 use crate::scene::platform_details::platform_details;
+use crate::scene::props::placing::platform::ends_light;
 use crate::scene::rail_ground::{rail_foot, rail_pier_site};
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
@@ -153,6 +155,17 @@ fn paint(b: &Batch, st: &Platform) -> Tone {
     }
 }
 
+/// The posts along the walls of a hall: the depth of their axis from the wall, and
+/// their radius where they are round.
+pub(crate) const POST: [f64; 2] = [0.42, 0.19];
+/// Where they stand between the ends of the platform.
+pub(crate) fn posts(a: f64, z: f64) -> Vec<f64> {
+    let bays = js::round((z - a) / 5.);
+    let pitch = (z - a) / bays;
+    let at = |i: f64| if i == 0. { a + 0.2 } else { if i == bays { z - 0.2 } else { a + i * pitch } };
+    js::range_to(0., bays).map(at).collect()
+}
+
 fn train_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64, mid: f64, a: f64, z: f64, lo: f64, hi: f64) {
     let dir = b.course.dir;
     let tone = paint(b, st);
@@ -194,7 +207,7 @@ fn train_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
         let half = reach(s);
         let cuts: &[f64] = if arched { &[half, half * 0.86, half * 0.7, half * 0.52, half * 0.34, slit] } else { &[half, slit] };
         let row: Vec<f64> = cuts.iter().map(|q| mid + s * q).collect();
-        strip(Mat::BASE, &row.iter().map(|&x| P(x, 0.31)).collect::<Vec<_>>(), 0xa9a79f.into());
+        strip(open_concrete::roof(b), &row.iter().map(|&x| P(x, 0.31)).collect::<Vec<_>>(), 0xa9a79f.into());
         strip(Mat::BASE, &row.iter().map(|&x| P(x, 0.)).collect::<Vec<_>>(), ceiling.into());
         // Folded steel decking and its purlins.
         for q in js::upto(slit + 0.42, half - 0.2, 0.62) {
@@ -223,15 +236,14 @@ fn train_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
     }
     let bays = js::round((z - a) / 5.);
     let pitch = (z - a) / bays;
-    for i in js::range_to(0., bays) {
-        let d = if i == 0. { a + 0.2 } else { if i == bays { z - 0.2 } else { a + i * pitch } };
+    for (i, d) in js::range_to(0., bays).zip(posts(a, z)) {
         for pair in segments.windows(2) {
             let [u, v] = [pair[0], pair[1]].map(&span);
             cross_beam(b, Mat::PAINT, d, u, top(d, u) - 0.24, v, top(d, v) - 0.24, 0.2, 0.4, beam);
         }
         for s in [-1., 1.] {
             let wall = if s < 0. { lo } else { hi };
-            let x = wall - s * 0.42;
+            let x = wall - s * POST[0];
             let y = top(d, x) - 0.35;
             if arched {
                 b.box_(Mat::PAINT, d, x, (f + y) / 2., 0.34, y - f, 0.24, post);
@@ -240,7 +252,7 @@ fn train_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
                 cross_beam(b, Mat::PAINT, d, x - s * 0.02, y - 1.5, p, y - 0.55, 0.2, 0.34, post);
                 cross_beam(b, Mat::PAINT, d, p, y - 0.55, q, top(d, q) - 0.42, 0.2, 0.34, post);
             } else {
-                b.pole(Mat::PAINT, d, x, (f + y) / 2., 0.19, y - f, post);
+                b.pole(Mat::PAINT, d, x, (f + y) / 2., POST[1], y - f, post);
                 b.box_(Mat::CEMENT, d, x, f + 0.2, 0.62, 0.4, 0.62, 0xa9a498);
             }
             // Floodlight on a short bracket and the hanging lamp over the aisle.
@@ -284,7 +296,10 @@ fn train_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
         } else if arched {
             ribs(b, a, z, wall, s, f, top(st.d, wall + s * over));
         }
-        end_screens(b, a, z, wall, s, f, top, (if s < 0. { aprons[0].right } else { aprons[aprons.len() - 1].left }) + s * 0.55);
+        // The screen doors of today turn the corner at two stations.
+        let turned = ends_light::turned(&b.course.line.code, &st.stop.code);
+        let from = if turned { ends_light::REACH } else { 0.55 };
+        end_screens(b, a, z, wall, s, f, top, (if s < 0. { aprons[0].right } else { aprons[aprons.len() - 1].left }) + s * from, ends_light::cases());
     }
     let hall = storey_hall(&b.course, st, &doorways(&b.course, st, aprons, mid), [lo, hi], f, daylight(&b.course, st, a, z, -1.));
     let hall = hall.as_deref();
@@ -361,7 +376,7 @@ fn terminus(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64) {
         if s < 0. {
             line.reverse();
         }
-        b.sweep(Mat::BASE, a - 0.6, z + 0.6, &line, 0xb9b7af, 1.6, 3.2);
+        b.sweep(open_concrete::roof(b), a - 0.6, z + 0.6, &line, 0xb9b7af, 1.6, 3.2);
     }
     b.sweep(Mat::GLASS, a - 0.6, z + 0.6, &[P(mid - slit, crown), P(mid, crown + 0.1), P(mid + slit, crown)], 0xe4eff0, 1., 3.2);
     let bays = 8.;
@@ -681,7 +696,8 @@ fn eave_side(b: &Batch, a: f64, z: f64, wall: f64, s: f64, f: f64, eave: f64, to
     }
 }
 
-fn end_screens(b: &Batch, a: f64, z: f64, wall: f64, s: f64, f: f64, top: impl Fn(f64, f64) -> f64, edge: f64) {
+#[allow(clippy::too_many_arguments)]
+fn end_screens(b: &Batch, a: f64, z: f64, wall: f64, s: f64, f: f64, top: impl Fn(f64, f64) -> f64, edge: f64, cabinet: bool) {
     let w = js::abs(edge - wall);
     let frame = 0xa9a69c;
     for d in [a + 0.06, z - 0.06] {
@@ -708,8 +724,10 @@ fn end_screens(b: &Batch, a: f64, z: f64, wall: f64, s: f64, f: f64, top: impl F
         // Stainless cabinet where the platform barrier meets the end ladder.
         let q = edge - s * 0.1;
         let out = if d < (a + z) / 2. { 1. } else { -1. };
-        b.box_(Mat::STEEL, d + out * 0.42, q, f + 0.62, 0.42, 1.24, 0.5, 0x9c9f9e);
-        b.box_(Mat::PAINT, d + out * 0.42, q - s * 0.216, f + 0.92, 0.012, 0.3, 0.36, 0xe6c62e);
+        if cabinet {
+            b.box_(Mat::STEEL, d + out * 0.42, q, f + 0.62, 0.42, 1.24, 0.5, 0x9c9f9e);
+            b.box_(Mat::PAINT, d + out * 0.42, q - s * 0.216, f + 0.92, 0.012, 0.3, 0.36, 0xe6c62e);
+        }
         for k in [-1., 1.] {
             b.box_(Mat::STEEL, d - out * 0.16, edge - s * 0.02 + k * 0.2, f + 2.1, 0.035, 4.2, 0.035, frame);
         }
@@ -1222,7 +1240,7 @@ fn lower_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64
         stairs(b, st, cx(p), f, labels, false, y, access);
         escalator(b, st.d - 7.8, cx(p) + s * 1.76, f);
         glazing(b, a, z, wall, s, f, |_| y, false);
-        end_screens(b, a, z, wall, s, f, |_, _| y + 0.4, edge + s * 0.55);
+        end_screens(b, a, z, wall, s, f, |_, _| y + 0.4, edge + s * 0.55, true);
         furniture(b, st, labels, wall, s, f, |_| y, a, z, mid, true);
         // The front of the terminus towards Giheung has no lift towers.
         for d in [a - 1.3, z + 1.3] {

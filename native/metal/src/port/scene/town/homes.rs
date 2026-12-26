@@ -1,12 +1,13 @@
 //! Roofs, yard walls, trees and standing cars of a quarter.
 use super::data::{Cover, Fence, Home, Kind, Plot};
+use super::room;
 use crate::geom::*;
 use crate::js;
 use crate::material::Mat;
-use crate::scene::cityscape::Parking;
 use crate::scene::geometry::{Batch, random};
 use crate::scene::land::Land;
 use crate::scene::props::{Lod, alley::{self, Alley}, placing};
+use crate::scene::road_traffic::park_on;
 use crate::scene::seoul_facades::{SeoulBlock, tree};
 use crate::scene::seoul_landmarks::{pavement, ridge_roof};
 use std::sync::{Arc, LazyLock};
@@ -51,7 +52,7 @@ pub fn finish(b: &Batch, home: &Home, ground: f64, land: &dyn Land) {
             }
         }
         Kind::Villa | Kind::Shop => {
-            attached(b, home, ground);
+            attached(b, home, ground, land);
             // A stairwell hut, a tank and the odd tin shelter on the flat roof.
             if w > 5. && l > 5. && !(w > 7. && l > 6.) {
                 part(Mat::BASE, 0., l * 0.22, top + 1.15, [js::min(2.7, w * 0.5), 2.3, js::min(3.2, l * 0.4)], 0xb3aca0);
@@ -106,7 +107,7 @@ pub fn finish(b: &Batch, home: &Home, ground: f64, land: &dyn Land) {
 pub const DETAIL: Lod = Lod::Mid;
 
 /// Meters and condensers on the walls, and what stands at their foot.
-fn attached(b: &Batch, home: &Home, ground: f64) {
+fn attached(b: &Batch, home: &Home, ground: f64, land: &dyn Land) {
     let SeoulBlock { x, z, w, l, yaw, h, .. } = home.row;
     let rng = random(seed(&home.row) + 77.);
     let (angle, chance) = (yaw * 0.001, rng.next());
@@ -118,10 +119,16 @@ fn attached(b: &Batch, home: &Home, ground: f64) {
         let u = side * (w / 2. + out);
         v3(x + c * u - s * v, ground + y, z + s * u + c * v)
     };
+    // The house stands level on the ground at its middle. What stands beside it
+    // has ground of its own.
+    let on = |v: f64, y: f64, out: f64| {
+        let p = at(v, 0., out);
+        v3(p.x, land.ground(p.x, p.z) + y, p.z)
+    };
     let id = (rng.next() * 997.) as u32;
     let mut things = vec![];
     if chance < 0.6 {
-        things.push((at(l * 0.41, 0.1, 0.02), face, id, Alley::Meters));
+        things.push((on(l * 0.41, 0.1, 0.02), face, id, Alley::Meters));
     }
     for floor in 0..js::min(5., (h / 2.8).floor()) as usize {
         if rng.next() < 0.45 {
@@ -132,11 +139,11 @@ fn attached(b: &Batch, home: &Home, ground: f64) {
     let pots = rng.next();
     if pots < 0.3 {
         for i in 0..2 + (rng.next() * 3.) as usize {
-            things.push((at(l * 0.2 - i as f64 * 0.74, 0.08, 0.42), face, id + i as u32, Alley::Planter));
+            things.push((on(l * 0.2 - i as f64 * 0.74, 0.08, 0.42), face, id + i as u32, Alley::Planter));
         }
     } else if pots < 0.5 {
         for i in 0..2 {
-            things.push((at(l * 0.12 + i as f64 * 0.46, 0.08, 0.3), face, id + i, Alley::Sack));
+            things.push((on(l * 0.12 + i as f64 * 0.46, 0.08, 0.3), face, id + i, Alley::Sack));
         }
     }
     placing::at_house(b, at(0., 1.5, 0.3), &things);
@@ -202,8 +209,13 @@ fn gate(b: &Batch, [x, y, z]: [f64; 3], length: f64, turn: f64) {
     }
 }
 
+/// Rise of the ground per metre along X and Z.
+pub fn slope(land: &dyn Land, x: f64, z: f64) -> [f64; 2] {
+    [(1., 0.), (0., 1.)].map(|(a, b)| (land.ground(x + a, z + b) - land.ground(x - a, z - b)) / 2.)
+}
+
 /// Trees, vegetable beds and standing cars.
-pub fn yards(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear, park: Parking) {
+pub fn yards(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
     for &[x, z, height] in &plot.trees {
         if clear(x, z, height) && !land.on_track(x, z, height, height, 0.) {
             let rng = random(x * 131. + z * 1777.);
@@ -211,12 +223,12 @@ pub fn yards(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear, park: Parkin
         }
     }
     const PAINT: [u32; 9] = [0xe9eaea, 0xf4f4f1, 0x1d1f22, 0x2b2e33, 0x8d9296, 0xb9bdc0, 0x53585e, 0x27405f, 0x7a2a27];
-    for &([x, z, angle], n) in &plot.cars {
+    for ([x, z, angle], n) in room::cars(plot) {
         if !clear(x, z, 5.) || b.on_street(x, z, 1.) {
             continue;
         }
         let yaw = js::atan2(js::cos(angle), js::sin(angle));
-        park(b, x, land.ground(x, z) + 0.1, z, yaw, PAINT[n as usize % PAINT.len()], n % 5 < 2);
+        park_on(b, v3(x, land.ground(x, z) + 0.1, z), yaw, slope(land, x, z), PAINT[n as usize % PAINT.len()], n % 5 < 2);
     }
     for (cover, _, rings) in &plot.covers {
         if *cover == Cover::Beds {

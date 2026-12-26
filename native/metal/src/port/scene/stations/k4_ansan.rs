@@ -80,8 +80,6 @@ pub fn yard(y: &Yard, (route, id): (&str, &str), wanted: f64, recess: f64) {
                 }
             }
         }
-        // 25983, 26061.
-        ("451", true) if free(11., 14.4) && free(25., 14.4) => bicycles(y, [11., 25.], 14.4),
         // 46321, 53699.
         ("456", true) if free(8.6, 2.6) => kiosk(y.b, y.d + 8.6 * y.dir, y.x + y.s * 2.6, y.ground(8.6, 2.6), y.s),
         _ => {}
@@ -154,64 +152,6 @@ fn phone_box(y: &Yard, t: f64, o: f64) {
     stand(y, Mat::STEEL, [t, o - 0.36, 0.6], [0.3, 1.2, 0.12], foot, 0xb4babc);
     stand(y, Mat::PAINT, [t, o - 0.3, 1.4], [0.34, 0.5, 0.2], foot, 0x9ba3a5);
     stand(y, Mat::RUBBER, [t - 0.1, o - 0.18, 1.42], [0.07, 0.26, 0.05], foot, 0x22262a);
-}
-/// Gojan: a curved shelter on bent posts with a row of bicycles below it.
-fn bicycles(y: &Yard, [from, to]: [f64; 2], o: f64) {
-    let b = y.b;
-    let bays = js::max(1., js::round((to - from) / 3.5));
-    let line = |i: f64| from + (to - from) * i / bays;
-    let at = |t: f64, out: f64, h: f64| b.coord(y.d + t * y.dir, y.x + y.s * (o + out), y.ground(t, o) + h);
-    const ARC: [[f64; 2]; 5] = [[1.1, 0.], [1.12, 1.5], [0.85, 2.15], [0.2, 2.42], [-1., 2.3]];
-    for i in js::range_to(0., bays) {
-        for pair in ARC.windows(2) {
-            b.rod(Mat::PAINT, at(line(i), pair[0][0], pair[0][1]), at(line(i), pair[1][0], pair[1][1]), 0.04, 0x9ba19f, 0.);
-        }
-    }
-    for i in js::range(0., bays) {
-        for pair in ARC[2..].windows(2) {
-            let corner = |t: f64, k: usize| at(t, pair[k][0], pair[k][1] + 0.05);
-            super::k7_survey::both(
-                b,
-                Mat::PAINT,
-                [corner(line(i), 0), corner(line(i + 1.), 0), corner(line(i + 1.), 1), corner(line(i), 1)],
-                0x6f7a7c,
-            );
-        }
-        b.rod(Mat::PAINT, at(line(i), 0.5, 0.4), at(line(i + 1.), 0.5, 0.4), 0.03, 0x9ba19f, 0.);
-    }
-    const R: f64 = 0.31;
-    const PARTS: usize = 10;
-    let count = js::floor((to - from - 0.6) / 0.62);
-    for i in js::range(0., count) {
-        let k = i as usize;
-        // Some places are free.
-        if k % 7 == 3 {
-            continue;
-        }
-        let t = from + 0.5 + i * 0.62;
-        let tone = [0x3f6fa8, 0xb9443a, 0x2e3236, 0xc9a23a, 0xb9bfc0, 0x4f8a5a][k * 5 % 6];
-        for hub in [-0.55, 0.5] {
-            let rim = |j: usize| {
-                let (sin, cos) = js::sin_cos(PI * 2. * j as f64 / PARTS as f64);
-                at(t, hub + cos * R, R + 0.02 + sin * R)
-            };
-            for j in 0..PARTS {
-                b.rod(Mat::RUBBER, rim(j), rim(j + 1), 0.018, 0x26292c, 0.);
-            }
-        }
-        for (p, q) in [
-            ([0.5, 0.33], [0.24, 0.78]),
-            ([0.24, 0.78], [-0.42, 0.82]),
-            ([0.05, 0.3], [0.24, 0.78]),
-            ([0.05, 0.3], [-0.42, 0.82]),
-            ([0.05, 0.3], [0.5, 0.33]),
-            ([-0.55, 0.33], [-0.4, 0.98]),
-        ] {
-            b.rod(Mat::PAINT, at(t, p[0], p[1]), at(t, q[0], q[1]), 0.018, tone, 0.);
-        }
-        b.rod(Mat::RUBBER, at(t, 0.1, 0.9), at(t, 0.36, 0.9), 0.05, 0x26292c, 0.);
-        b.rod(Mat::STEEL, at(t - 0.24, -0.38, 1.), at(t + 0.24, -0.38, 1.), 0.014, 0xaab0b2, 0.);
-    }
 }
 
 /// Called when the common hall stands.

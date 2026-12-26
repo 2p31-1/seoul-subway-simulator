@@ -282,14 +282,9 @@ pub fn platform(b: &Batch, id: &str, [centre, x]: [f64; 2], s: f64, f: f64) {
         "D14" | "D15" | "D16" | "D17" => rescue_wall(b, centre + 35.6, [x, s, f]),
         _ => {}
     }
-    // Grey bins beside the name boards: 20534, 584 and 6782, 6791 and 7438.
-    let bins: &[f64] = match id {
-        "D13" | "D15" => &[-5.45],
-        "D16" => &[-5.45, -4.98],
-        _ => &[],
-    };
-    for u in bins {
-        let (d, at) = (centre + u, x + s * 0.27);
+    // A grey bin beside the name board (20534). Those of D15 and D16 are in under_c.rs.
+    if id == "D13" {
+        let (d, at) = (centre - 5.45, x + s * 0.27);
         b.box_(Mat::PAINT, d, at, f + 0.44, 0.42, 0.88, 0.42, tint(0x9b9c9a, 1.3));
         b.box_(Mat::PAINT, d, at, f + 0.93, 0.44, 0.1, 0.44, tint(0xc3c4c1, 1.3));
         b.box_(Mat::RUBBER, d, at, f + 0.983, 0.3, 0.008, 0.3, 0x24282b);

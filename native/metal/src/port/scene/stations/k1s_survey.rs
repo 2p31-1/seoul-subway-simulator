@@ -5,7 +5,6 @@
 //! hall. Colours and kinds of things are read off the photographs named at each
 //! piece. Where a piece stands and how large it is are estimates. The words and
 //! pictures are our own.
-use super::canopies::vendors;
 use super::hall_fittings::print;
 use super::k1n_far::{case, desk, notices};
 use super::k1n_survey::Face::*;
@@ -396,18 +395,3 @@ pub fn sindorim(b: &Batch, [d, dir]: [f64; 2], x: f64, s: f64, f: f64, reach: f6
     }
 }
 
-/// Doksan: two machines in one black case on a platform (37812), `[d, x, f]` at the
-/// middle of its foot, facing side `s`. The other stations have the common table.
-pub fn drinks(b: &Batch, id: &str, [d, x, f]: [f64; 3], s: f64) -> bool {
-    const CASE: u32 = 0x2f3336;
-    if !ours(b) || id != "P143" {
-        return false;
-    }
-    vendors(b, d, x, f, s, &[0xb4b9bc, 0xb4b9bc], false);
-    b.box_(Mat::PAINT, d, x, f + 1.95, 0.86, 0.16, 2.72, CASE);
-    b.box_(Mat::PAINT, d, x - s * 0.41, f + 0.95, 0.04, 1.84, 2.48, CASE);
-    for k in [-1., 1.] {
-        b.box_(Mat::PAINT, d + k * 1.3, x, f + 0.935, 0.86, 1.87, 0.12, CASE);
-    }
-    true
-}

@@ -26,8 +26,6 @@ pub enum Trackside {
     RelayCase,
     /// A low junction box on a post. 0.42 × 0.24 × 1.05 m est.
     JunctionBox,
-    /// Prefabricated electrical room. 4.8 × 2.5 × 2.95 m est.
-    PowerRoom,
     /// Concrete cable trough with loose lids, `TROUGH` along X. 0.42 m wide
     /// and 0.20 m above the ground, est.
     Trough,
@@ -50,8 +48,8 @@ pub enum Trackside {
 use Trackside::*;
 
 impl Trackside {
-    pub const ALL: [Self; 11] = [
-        RelayCase, JunctionBox, PowerRoom, Trough, Railing, CurvePost, SpeedPost, PointMachine, BufferConcrete, BufferRail,
+    pub const ALL: [Self; 10] = [
+        RelayCase, JunctionBox, Trough, Railing, CurvePost, SpeedPost, PointMachine, BufferConcrete, BufferRail,
         BufferHydraulic,
     ];
 }
@@ -92,7 +90,6 @@ pub fn mesh(kind: Trackside, lod: Lod) -> Arc<Made> {
             match kind {
                 RelayCase => relay_case(&mut f, near),
                 JunctionBox => junction_box(&mut f, near),
-                PowerRoom => power_room(&mut f, near),
                 Trough => trough(&mut f, near),
                 Railing => railing(&mut f, near),
                 CurvePost => curve_post(&mut f),
@@ -155,7 +152,9 @@ fn relay_case(f: &mut Form, near: bool) {
     }
 }
 fn junction_box(f: &mut Form, near: bool) {
-    f.turned(METAL, ZINC, [0., 0., 0.], &[(0.045, 0.), (0.045, 0.62)], if near { 14 } else { 6 });
+    // Six sides are flat enough to throw the headlamps back, so those far off are dull.
+    let (finish, sides) = if near { (METAL, 14_usize) } else { (MATTE, 6_usize) };
+    f.turned(finish, ZINC, [0., 0., 0.], &[(0.045, 0.), (0.045, 0.62)], sides);
     f.block(MATTE, CONCRETE, [0., 0.03, 0.], [0.34, 0.06, 0.34], 0.01);
     f.block(GLOSSY, CASE, [0., 0.82, 0.], [0.42, 0.42, 0.24], 0.02);
     f.block(GLOSSY, CASE + 0x060606, [0., 0.82, 0.122], [0.38, 0.38, 0.016], 0.007);
@@ -170,67 +169,6 @@ fn junction_box(f: &mut Form, near: bool) {
         }
     }
 }
-fn power_room(f: &mut Form, near: bool) {
-    let wall = 0xd3cfc0;
-    f.block(MATTE, CONCRETE, [0., 0.15, 0.], [5.0, 0.30, 2.7], 0.02);
-    f.block(GLOSSY, wall, [0., 1.55, 0.], [4.8, 2.50, 2.5], 0.02);
-    f.moved(|[x, y, z]| [x, y - 0.03 * z, z], |f| f.block(GLOSSY, 0x7f8787, [0., 2.86, 0.], [5.02, 0.09, 2.72], 0.02));
-    // Pressed panels between posts, on all four sides.
-    if near {
-        for i in 0..23 {
-            let x = -2.31 + i as f64 * 0.21;
-            for s in [-1., 1.] {
-                if s < 0. || !(-1.75..0.45).contains(&x) {
-                    f.block(GLOSSY, wall - 0x080808, [x, 1.55, s * 1.252], [0.045, 2.40, 0.010], 0.);
-                }
-            }
-        }
-        for i in 0..11 {
-            let z = -1.05 + i as f64 * 0.21;
-            for s in [-1., 1.] {
-                f.block(GLOSSY, wall - 0x080808, [s * 2.402, 1.55, z], [0.010, 2.40, 0.045], 0.);
-            }
-        }
-    }
-    for s in [-1., 1.] {
-        // Double steel door, left of the middle.
-        let x = -0.65 + s * 0.47;
-        f.block(GLOSSY, 0x7d8a8d, [x, 1.38, 1.262], [0.92, 2.10, 0.03], 0.006);
-        slats(f, near, [x, 0.68, 1.279], [0.6, 0.36], 0x7d8a8d);
-        if near {
-            f.rod(METAL, 0xb9bdbd, [-0.65 + s * 0.07, 1.25, 1.30], [-0.65 + s * 0.07, 1.45, 1.30], 0.010, 8);
-        }
-    }
-    f.block(MATTE, CONCRETE, [-0.65, 0.09, 1.60], [2.1, 0.18, 0.55], 0.015);
-    f.block(GLOSSY, 0x7f8787, [-0.65, 2.52, 1.42], [2.1, 0.04, 0.40], 0.01);
-    f.block(MATTE, 0xe8b72a, [-1.12, 1.75, 1.279], [0.26, 0.23, 0.004], 0.);
-    f.block(MATTE, 0xecead9, [-0.18, 1.80, 1.279], [0.40, 0.18, 0.004], 0.);
-    // Air conditioners and a roof fan.
-    for x in [0.95, 1.85] {
-        f.block(GLOSSY, 0xdcdcd4, [x, 0.72, 1.45], [0.80, 0.62, 0.32], 0.015);
-        let n = if near { 24 } else { 8 };
-        f.moved(|[a, b, c]| [x - 0.13 + a, 0.72 + c, 1.61 + b], |f| f.turned(MATTE, 0x3b3f40, [0., 0., 0.], &[(0.24, 0.), (0.235, 0.008), (0., 0.008)], n));
-        for z in [1.36, 1.54] {
-            f.block(METAL, ZINC, [x, 0.355, z], [0.86, 0.05, 0.05], 0.);
-        }
-        f.block(MATTE, CONCRETE, [x, 0.165, 1.45], [0.9, 0.33, 0.40], 0.01);
-        if near {
-            for i in 0..7 {
-                let r = 0.05 + i as f64 * 0.03;
-                let circle: Vec<P> = (0..=20)
-                    .map(|k| {
-                        let (s, c) = js::sin_cos(k as f64 / 20. * 2. * js::PI);
-                        [x - 0.13 + s * r, 0.72 + c * r, 1.623]
-                    })
-                    .collect();
-                f.tube(METAL, 0xb9bdbd, &circle, [0.003; 2], 3);
-            }
-            f.tube(MATTE, 0xd9d6cb, &[[x + 0.3, 0.6, 1.33], [x + 0.3, 0.6, 1.30], [x + 0.3, 2.2, 1.30], [x + 0.3, 2.2, 1.2]], [0.025; 2], 8);
-        }
-    }
-    f.turned(METAL, ZINC, [1.4, 2.86, -0.3], &[(0.17, 0.), (0.17, 0.10), (0.24, 0.13), (0.24, 0.20), (0.10, 0.27), (0., 0.28)], if near { 20 } else { 8 });
-}
-
 fn trough(f: &mut Form, near: bool) {
     for s in [-1., 1.] {
         f.block(MATTE, CONCRETE, [0., 0.075, s * 0.18], [TROUGH, 0.15, 0.055], 0.006);
@@ -258,7 +196,7 @@ fn trough(f: &mut Form, near: bool) {
     }
 }
 fn railing(f: &mut Form, near: bool) {
-    let n = if near { 12 } else { 5 };
+    let n = if near { 10 } else { 5 };
     // Posts at both ends belong to every unit: at a joint they are one post
     // drawn half each, so units can be repeated without a double post.
     let x = -RAILING / 2.;
@@ -267,7 +205,7 @@ fn railing(f: &mut Form, near: bool) {
         f.rod(METAL, ZINC, [-RAILING / 2., y, 0.], [RAILING / 2., y, 0.], if y > 1. { 0.0213 } else { 0.017 }, n);
     }
     f.block(METAL, 0x92989a, [x, 0.006, 0.], [0.13, 0.012, 0.13], 0.002);
-    f.block(METAL, ZINC, [0., 0.06, 0.012], [RAILING, 0.10, 0.004], 0.);
+    f.block(MATTE, ZINC, [0., 0.06, 0.012], [RAILING, 0.10, 0.004], 0.);
     if near {
         for (dx, dz) in [(-1., -1.), (-1., 1.), (1., -1.), (1., 1.)] {
             bolt(f, [x + dx * 0.048, 0.012, dz * 0.048], 0.011);
@@ -284,8 +222,9 @@ fn curve_post(f: &mut Form) {
 fn speed_post(f: &mut Form, near: bool) {
     let n = if near { 14 } else { 6 };
     f.turned(METAL, ZINC, [0., 0., 0.], &[(0.030, 0.), (0.030, 2.36), (0., 2.37)], n);
-    f.block(MATTE, CONCRETE, [0., 0.03, 0.], [0.32, 0.08, 0.32], 0.012);
-    f.block(METAL, 0xc9cccb, [0., 2.05, 0.040], [0.60, 0.60, 0.004], 0.);
+    // p is 0.12 m over the slab under the ballast, so the footing goes deeper.
+    f.block(MATTE, CONCRETE, [0., -0.07, 0.], [0.32, 0.28, 0.32], 0.012);
+    f.block(MATTE, 0xc9cccb, [0., 2.05, 0.040], [0.60, 0.60, 0.004], 0.);
     if near {
         for y in [1.86, 2.24] {
             f.block(METAL, 0x92989a, [0., y, 0.033], [0.50, 0.035, 0.010], 0.);
@@ -295,19 +234,26 @@ fn speed_post(f: &mut Form, near: bool) {
 }
 
 fn point_machine(f: &mut Form, near: bool) {
-    let grey = 0x70777a;
+    let dark = 0x2b2c2d;
     // Rail foot to the case: 1.35 m from the track centre, clear of the rail.
     let (x, top) = (1.40, -0.02);
     let y = |v: f64| top - 0.30 + v;
     // Two long sleepers carry the plate.
     for z in [-0.32, 0.32] {
-        f.block(MATTE, 0x4c4338, [0.95, -0.265, z], [1.95, 0.17, 0.24], 0.01);
+        f.block(MATTE, 0x4c4338, [0.50, -0.265, z], [1.05, 0.17, 0.24], 0.);
+        // Lower under the machine.
+        f.block(MATTE, 0x4c4338, [1.42, -0.426, z], [0.90, 0.17, 0.24], 0.);
     }
     f.block(METAL, 0x565b5c, [x, y(0.) - 0.012, 0.], [0.72, 0.018, 1.10], 0.);
-    f.block(GLOSSY, grey, [x, y(0.11), 0.], [0.50, 0.22, 1.02], 0.02);
-    // The lid is higher over the motor end.
-    f.block(GLOSSY, 0x7b8386, [x, y(0.235), 0.], [0.52, 0.05, 1.05], 0.016);
-    f.block(GLOSSY, 0x7b8386, [x, y(0.275), 0.27], [0.44, 0.05, 0.44], 0.018);
+    // A cast gear case with a flat lid, the box of the contacts at one end and
+    // the round motor at the other: low, dark and uneven at Incheon (3636).
+    // The sizes are estimates.
+    let sides = if near { 16 } else { 8 };
+    f.block(MATTE, dark, [x, y(0.115), -0.02], [0.48, 0.23, 0.40], 0.03);
+    f.block(MATTE, 0x3a3b3b, [x, y(0.26), -0.02], [0.40, 0.06, 0.32], 0.02);
+    f.block(MATTE, dark, [x + 0.02, y(0.095), -0.37], [0.36, 0.19, 0.32], 0.03);
+    f.rod(MATTE, dark, [x - 0.02, y(0.15), 0.17], [x - 0.02, y(0.15), 0.50], 0.125, sides);
+    f.rod(MATTE, 0x3a3b3b, [x - 0.02, y(0.15), 0.27], [x - 0.02, y(0.15), 0.30], 0.137, sides);
     // Throw rod and detector rods under both rails to the blades.
     let rod = |f: &mut Form, z: f64, r: f64, from: f64, to: f64| f.rod(METAL, 0x5b5f5f, [from, -0.225, z], [to, -0.225, z], r, if near { 10 } else { 5 });
     rod(f, 0.05, 0.022, x - 0.2, -0.62);
@@ -317,18 +263,18 @@ fn point_machine(f: &mut Form, near: bool) {
         for (dx, dz) in [(-1., -1.), (-1., 1.), (1., -1.), (1., 1.)] {
             bolt(f, [x + dx * 0.31, y(0.) - 0.004, dz * 0.48], 0.020);
         }
-        for z in [-0.38, 0., 0.42] {
-            f.block(METAL, 0x9a9e9e, [x + 0.262, y(0.215), z], [0.02, 0.07, 0.05], 0.004);
+        for z in [-0.44, -0.32, 0.08] {
+            f.block(MATTE, 0x5b5f5f, [x + 0.21, y(0.17), z], [0.08, 0.05, 0.04], 0.004);
         }
         // Crank cover, cable gland and hose.
-        f.turned(METAL, 0x9a9e9e, [x + 0.08, y(0.30), 0.30], &[(0.045, 0.), (0.045, 0.008), (0., 0.010)], 14);
+        f.turned(METAL, 0x5b5f5f, [x + 0.08, y(0.289), -0.02], &[(0.045, 0.), (0.045, 0.008), (0., 0.010)], 14);
         f.tube(MATTE, BLACK, &[[x + 0.1, y(0.08), -0.5], [x + 0.1, y(0.07), -0.62], [x + 0.2, y(-0.05), -0.75], [x + 0.42, y(-0.12), -0.82]], [0.028; 2], 10);
         // Jaws between the rods and the blades, turnbuckles.
         for s in [-1., 1.] {
-            f.block(METAL, 0x5b5f5f, [s * 0.60, -0.185, 0.05], [0.06, 0.09, 0.07], 0.008);
-            f.block(METAL, 0x5b5f5f, [s * 0.60, -0.185, if s > 0. { -0.12 } else { -0.18 }], [0.045, 0.08, 0.05], 0.008);
+            f.block(MATTE, 0x5b5f5f, [s * 0.60, -0.185, 0.05], [0.06, 0.09, 0.07], 0.008);
+            f.block(MATTE, 0x5b5f5f, [s * 0.60, -0.185, if s > 0. { -0.12 } else { -0.18 }], [0.045, 0.08, 0.05], 0.008);
         }
-        f.rod(METAL, 0x777b7b, [0.20, -0.225, 0.05], [0.38, -0.225, 0.05], 0.032, 6);
+        f.rod(MATTE, 0x777b7b, [0.20, -0.225, 0.05], [0.38, -0.225, 0.05], 0.032, 6);
         for (z, x0) in [(-0.12, 1.02), (-0.18, 0.98)] {
             f.rod(METAL, 0x777b7b, [x0, -0.225, z], [x0 + 0.09, -0.225, z], 0.020, 6);
         }
@@ -362,7 +308,7 @@ fn stripes(f: &mut Form, near: bool, [x, y, z]: P, [w, h]: [f64; 2]) {
 }
 /// The board of black wedges is the caller's texture on this blank.
 fn board(f: &mut Form, near: bool, y: f64, z: f64, foot: f64) {
-    f.block(METAL, 0xd9dbd8, [0., y, z], [0.42, 0.42, 0.008], 0.);
+    f.block(MATTE, 0xd9dbd8, [0., y, z], [0.42, 0.42, 0.008], 0.);
     f.rod(METAL, ZINC, [0., foot, z - 0.03], [0., y + 0.17, z - 0.03], 0.024, if near { 10 } else { 5 });
 }
 fn buffer_concrete(f: &mut Form, near: bool) {
@@ -376,10 +322,10 @@ fn buffer_concrete(f: &mut Form, near: bool) {
     f.block(MATTE, 0x8e8a81, [0., -0.14, -0.75], [2.80, 0.24, 1.50], 0.02);
     for s in [-1., 1.] {
         pads(f, near, s * 0.88, 0.62);
-        f.block(METAL, 0x565b5c, [s * 0.88, 0.62, -0.20], [0.46, 0.46, 0.13], 0.);
+        f.block(MATTE, 0x565b5c, [s * 0.88, 0.62, -0.20], [0.46, 0.46, 0.13], 0.);
     }
     stripes(f, near, [0., 0.22, -0.166], [2.44, 0.26]);
-    f.block(METAL, 0xd9dbd8, [0., 0.62, -0.152], [0.48, 0.48, 0.006], 0.);
+    f.block(MATTE, 0xd9dbd8, [0., 0.62, -0.152], [0.48, 0.48, 0.006], 0.);
     if near {
         // Rain streaks and form tie holes.
         for (x, w, h) in [(-1.05, 0.05, 0.30), (-0.48, 0.035, 0.22), (0.41, 0.06, 0.26), (1.12, 0.04, 0.34)] {
@@ -409,13 +355,14 @@ fn rail(f: &mut Form, x: f64, path: &[[f64; 2]], tint: u32) {
             section.iter().map(|[u, v]| [x + u, path[i][0] + uy * v, path[i][1] + uz * v]).collect()
         })
         .collect();
-    f.loft(METAL, tint, &rings, [false; 2]);
+    // Rust does not shine.
+    f.loft(MATTE, tint, &rings, [false; 2]);
     // The section is not convex, so its ends are fans from the web.
     for (ring, flip) in [(&rings[0], true), (&rings[n - 1], false)] {
         let c = std::array::from_fn(|k| ring.iter().map(|p| p[k]).sum::<f64>() / ring.len() as f64);
         for i in 0..ring.len() {
             let (p, q) = (ring[i], ring[(i + 1) % ring.len()]);
-            f.triangle(METAL, tint, if flip { [c, q, p] } else { [c, p, q] });
+            f.triangle(MATTE, tint, if flip { [c, q, p] } else { [c, p, q] });
         }
     }
 }
@@ -435,7 +382,7 @@ fn buffer_rail(f: &mut Form, near: bool) {
         rail(f, s * (RAIL - 0.17), &[[0.01, 0.30], [0.01, -1.95]], 0x5f4433);
         pads(f, near, s * 0.88, 0.92);
         if near {
-            f.block(METAL, 0x55453a, [s * RAIL, 0.05, -1.80], [0.20, 0.16, 0.22], 0.01);
+            f.block(MATTE, 0x55453a, [s * RAIL, 0.05, -1.80], [0.20, 0.16, 0.22], 0.01);
             for dy in [-0.09, 0.09] {
                 f.rod(METAL, 0x7b7f7e, [s * RAIL - 0.05, 0.92 + dy, -0.42], [s * RAIL - 0.05, 0.92 + dy, -0.10], 0.014, 6);
             }
@@ -473,9 +420,9 @@ fn buffer_hydraulic(f: &mut Form, near: bool) {
         if near {
             along(f, GLOSSY, 0x2f373b, 0.140, -0.56, -0.48);
             along(f, GLOSSY, 0x2f373b, 0.140, -1.32, -1.24);
-            along(f, METAL, 0x8d9294, 0.180, -0.155, -0.125);
+            along(f, MATTE, 0x8d9294, 0.180, -0.155, -0.125);
             for z in [-0.35, -1.2, -2.3] {
-                f.block(METAL, 0x6d7273, [x, -0.03, z], [0.26, 0.07, 0.15], 0.01);
+                f.block(MATTE, 0x6d7273, [x, -0.03, z], [0.26, 0.07, 0.15], 0.01);
                 for dx in [-0.10, 0.10] {
                     bolt(f, [x + dx, 0.005, z], 0.018);
                 }
@@ -495,10 +442,9 @@ mod tests {
     use crate::scene::storefronts::testing::batch;
 
     /// Most triangles near and far.
-    const COSTS: [(Trackside, usize, usize); 11] = [
+    const COSTS: [(Trackside, usize, usize); 10] = [
         (RelayCase, 1500, 330),
         (JunctionBox, 700, 260),
-        (PowerRoom, 5200, 940),
         (Trough, 900, 220),
         (Railing, 480, 180),
         (CurvePost, 160, 160),
@@ -511,14 +457,17 @@ mod tests {
 
     #[test]
     fn costs_and_volumes() {
+        let mut wrong = vec![];
         for (kind, near, far) in COSTS {
             for (lod, most) in [(Lod::Near, near), (Lod::Mid, far)] {
                 let made = mesh(kind, lod);
                 println!("{kind:?} {lod:?} {:.3?} {}", made.bounds(), made.triangles());
-                assert!(made.triangles() <= most, "{kind:?} {lod:?} {}", made.triangles());
-                assert!(form::volume(&made) > 0., "{kind:?}");
+                if made.triangles() > most || form::volume(&made) <= 0. {
+                    wrong.push(format!("{kind:?} {lod:?} {} of {most}, {}", made.triangles(), form::volume(&made)));
+                }
             }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
         assert_eq!(COSTS.map(|c| c.0), Trackside::ALL);
     }
     /// The first thing a train meets is the pad, exactly at the origin.
@@ -542,6 +491,15 @@ mod tests {
         let [_, high] = mesh(PointMachine, Lod::Near).bounds();
         assert!(high[1] <= 0.012, "{high:?}");
         assert!(high[0] < 1.95);
+    }
+    /// `track.rs` puts the post 0.23 m below the rail, and the deck of a viaduct
+    /// lies at 0.41 m.
+    #[test]
+    fn speed_post_stands_in_the_bed() {
+        for lod in [Lod::Near, Lod::Mid] {
+            let [low, _] = mesh(SpeedPost, lod).bounds();
+            assert!(low[1] - 0.23 < -0.41, "{low:?}");
+        }
     }
     #[test]
     fn repeated_units_meet_and_share_draws() {

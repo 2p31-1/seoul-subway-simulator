@@ -4,7 +4,10 @@ use crate::js;
 use crate::lines::{Line, smoothstep};
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::byeongjeom_dive::way;
+use crate::scene::cut_ends::without_stubs;
 use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
+use crate::scene::off_tracks::on_siding;
+use crate::scene::open_concrete;
 use crate::scene::open_station::Apron;
 use crate::scene::ballast::ballast;
 use crate::scene::split_side::CHUNCHEON_ROADS;
@@ -518,6 +521,10 @@ pub fn bush_beside(c: &Course, d: f64, x: f64, width: f64) -> Option<f64> {
 }
 /// Stretches of a trackside fence that stay clear of the neighbouring tracks.
 pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
+    open_parts(c, [0., c.length], a, z, x)
+}
+/// The same for a wall that begins and ends at `within`.
+pub fn open_parts(c: &Course, within: [f64; 2], a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
     let mut roads = neighbour_roads(c, a, z);
     // Not the roads in a bore below or on a deck above.
     let mid = (a + z) / 2.;
@@ -537,7 +544,7 @@ pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> 
         let (u, v) = (a + (z - a) * i / n, a + (z - a) * (i + 1.) / n);
         let joined = || joins_around(c, (u + v) / 2.).iter().any(|r| js::abs(r - x((u + v) / 2.)) < 2.4);
         let covered = roads.iter().any(|r| u < r.z && v > r.a && [u, v].iter().any(|&d| js::abs(r.axis(c, d) - x(d)) < 2.4));
-        if covered || on_mains(u) || on_mains(v) || joined() {
+        if covered || on_mains(u) || on_mains(v) || joined() || on_siding(c, u, x(u)) || on_siding(c, v, x(v)) {
             continue;
         }
         match out.last_mut() {
@@ -545,7 +552,7 @@ pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> 
             _ => out.push((u, v)),
         }
     }
-    out
+    without_stubs(c, within, [a, z], out, &x)
 }
 /// Neunggok: one row of gates leads to all platforms, 1 and 2, 3 to 6 of the Seohae Line, 7 and 8
 /// (33344, 41457, 43069), and one changes through the hall behind it (31376, 43070, 43071).
@@ -777,7 +784,7 @@ pub fn neighbours(b: &Batch, st: &Platform, f: f64) {
             let x = mid + s * half;
             let mark = x - s * 0.72;
             let pads = [P(mark - 0.152, f + 0.014), P(mark + 0.152, f + 0.014)];
-            b.sweep_with(Mat::BUMPS, a, z, &pads, 0xffffff, 0.304, 2., along());
+            b.sweep_with(open_concrete::tactile(b, Mat::BUMPS, true), a, z, &pads, 0xffffff, 0.304, 2., along());
             if row.doors { screens(b, a, z, x - s * 0.2, s, f, &shift) } else { rail(b, a, z, x - s * 0.32, f) }
         }
         roof(b, a, z, mid, half, f, row, &shift, hoegi_well(c, st));
@@ -848,7 +855,7 @@ fn roof(b: &Batch, a: f64, z: f64, mid: f64, half: f64, f: f64, row: &Island, sh
     for (a, z, tops) in &bays {
         for top in tops {
             let skin: Vec<ProfilePoint> = top.iter().map(|p| P(p[0], p[1] + 0.08)).collect();
-            b.sweep_with(ROOF_DECK, *a, *z, &skin, 0xc8cdcc, 1.6, 3.2, along());
+            b.sweep_with(crate::scene::open_concrete::deck(b), *a, *z, &skin, 0xc8cdcc, 1.6, 3.2, along());
             let under: Vec<ProfilePoint> = top.iter().rev().copied().collect();
             b.sweep_with(ROOF_DECK, *a, *z, &under, row.deck, 0.8, 3.2, Sweep { lum: Some(&|_, _, _| 1.5), ..along() });
         }

@@ -1,6 +1,7 @@
 //! Sites seen from the train or in a street walk. Keep the site's durable
 //! silhouette in the host model. Only the near relief uses distance ranges.
 use super::facade::{BrickDetail, PoleCover, brick_detail, pole_cover};
+use super::weathered::add_open;
 use super::{Batch, Frame, Lod, Mat, UNITS, Vector3, add_detail};
 use crate::canvas::{canvas_map, css};
 use crate::geom::v2;
@@ -146,7 +147,7 @@ impl Villa {
         // Short returns at the top of the parapet. The front faces the
         // track and the right return faces local +X in either train direction.
         let at = f.at(x + 0.006, h - 0.67, 0.006);
-        add_detail(b, f.at(0., h / 2., 0.), "Sangbong villa details", |b, lod| {
+        add_open(b, f.at(0., h / 2., 0.), "Sangbong villa details", |b, lod| {
             brick_detail(b, at, self.yaw, self.metres, lod, BrickDetail::Corner);
             for &[u, y, w, h] in reveals {
                 self.reveal(b, lod, u, y, w, h);

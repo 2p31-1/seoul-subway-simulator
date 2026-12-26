@@ -571,27 +571,16 @@ pub(super) fn grey_lockers(s: &Spot) {
     }
 }
 
-/// Machines before the wall of the open platforms: a blue cabinet beside a
-/// white drink machine (36040 Buramsan, 36031 Sanggye, there with a yellow one)
-/// and a green machine at Nowon (27919). `i` counts the bays, `at` is the
-/// middle of this one, of the platform and its floor. Whether they stand here.
-pub fn machines(b: &Batch, (route, id): (&str, &str), [i, bays]: [f64; 2], at: [f64; 3], fence: f64, wide: f64) -> bool {
-    if WEB_LOOK || route != "K4" || fence == 0. || i != bays - 8. {
+/// A green machine before the wall of the open platform at Nowon (27919). `i`
+/// counts the bays, `at` is the middle of this one, of the platform and its
+/// floor. The rows of Buramsan and Sanggye are in open_metro.rs.
+pub fn machines(b: &Batch, key: (&str, &str), [i, bays]: [f64; 2], at: [f64; 3], fence: f64, wide: f64) -> bool {
+    if WEB_LOOK || key != ("K4", "411") || fence == 0. || i != bays - 8. {
         return false;
     }
-    let (paint, cabinet): (&[u32], bool) = match id {
-        "409" => (&[0x1d3aa6, 0xe6e9ea], true),
-        // White, blue and yellow from the left of whoever faces them (36031). The
-        // bit above the colour marks the blue one as the cupboard, see `vendors`.
-        "410" if fence * b.layout_sign(at[0]) > 0. => (&[0xd99a2b, 0x0100_0000 | 0x2f86bd, 0xe6e9ea], false),
-        "410" => (&[0xe6e9ea, 0x0100_0000 | 0x2f86bd, 0xd99a2b], false),
-        "411" => (&[0x2f7d4b], false),
-        _ => return false,
-    };
     let [d, center, floor] = at;
     // One alone stands half a step before the place it is given.
-    let shift = if paint.len() == 1 { 0.62 } else { 0. };
-    vendors(b, d + shift, center + fence * (wide * 0.5 - 0.6), floor, -fence, paint, cabinet);
+    vendors(b, d + 0.62, center + fence * (wide * 0.5 - 0.6), floor, -fence, &[0x2f7d4b], false);
     true
 }
 

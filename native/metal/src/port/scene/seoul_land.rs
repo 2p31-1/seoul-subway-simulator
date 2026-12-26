@@ -36,6 +36,8 @@ use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
 use super::oksu_station::oksu_mapped;
 use super::oryu_yard::oryu_mapped_yard;
+use super::off_road::{drawn_at, set_carriageways};
+use super::off_tracks::{ROOM, set_sidings};
 use super::riverside::{RiverCover, SeoulWater, water_level};
 use super::road_grade::{Grade, RoadGrade};
 use super::road_junction::{Range, marking_range};
@@ -44,8 +46,9 @@ use super::road_over::SideTracks;
 use super::seoul_bridges::metro_bridge_roads;
 use super::sidetrack_support::{Feed, SidetrackLevels, draw_sidetrack_bed, on_platform, sidetrack_clear, sidetrack_mast_clear, yard_feed};
 use super::ttukseom::ttukseom_roads;
-use super::verge::{VergeLand, set_verge_land};
+use super::verge::{VergeLand, holding, set_verge_land};
 use super::woodland::{self, Woodland};
+use super::cut_sides::{Sides, land_rise, own_sides};
 use super::stations::pungsan::stone_cut;
 use super::rail_ground::rail_decks;
 use super::sindap_bank::bank_reach;
@@ -100,7 +103,7 @@ fn portals(c: &Course) -> Vec<f64> {
 const SKY: f64 = 100.;
 /// Height over the rails of the walls beside an open cut.
 pub fn cut_rise(c: &Course, d: f64) -> f64 {
-    namwirye_wall(c, d).unwrap_or_else(|| c.surface_level(d) - c.frame(d).y)
+    namwirye_wall(c, d).unwrap_or_else(|| land_rise(c, d))
 }
 /// 땅을 저마다 비우는 선로들. 노반을 따로 갖는 두 선로(`way::beds`)는 그 선로의 좌우 자리이고,
 /// 한 노반에 놓인 선로는 함께 비운다.
@@ -117,8 +120,13 @@ fn opening(c: &Course, d: f64, own: Option<f64>) -> (f64, f64) {
         return (0., 6.4 / 2.83);
     }
     let (left, right) = (outer_axis(c, d, -1.) - bank_reach(c, d, -1.), outer_axis(c, d, 1.) + bank_reach(c, d, 1.));
-    let wall = if namwirye_wall(c, d).is_none() { 2.83 } else { 3.72 };
-    ((left + right) / 2., 6.4 / ((right - left) / 2. + wall))
+    let wall = |side: f64| match own_sides(c, d) {
+        Some(Sides::Walls(wall)) => wall,
+        _ if namwirye_wall(c, d).is_none() => holding(c, d, side).unwrap_or(2.83),
+        _ => 3.72,
+    };
+    let (l, r) = (wall(-1.), wall(1.));
+    ((left + right) / 2. + (r - l) / 2., 6.4 / ((right - left) / 2. + (l + r) / 2.))
 }
 
 /// Elevations every 64 m, in the same local metres as the track. Only the
@@ -301,6 +309,7 @@ impl Heights {
                 && d < c.length
                 && cut_rise(c, d) > 0.8
                 && !(river(d) || plain(d) || gyeongwon(d) || yard(d) || arex_west_at(c, d) || walled_cut(c, d).is_some() || station(d))
+                && own_sides(c, d) != Some(Sides::Open)
                 && !(code.starts_with("K1") && c.nearest(d).stop.code == "139")
         };
         // Ground nearest to walls over 3 m high follows that stretch alone. The lower
@@ -555,7 +564,7 @@ impl Heights {
             let o = &*row.course;
             let portals = portals(o);
             let platform = |d: f64| o.stations.iter().any(|s| (s.d - d).abs() < s.half + 12.);
-            let walled = |d: f64| d > 0. && d < o.length && cut_rise(o, d) > 0.8 && !platform(d) && walled_cut(o, d).is_none();
+            let walled = |d: f64| d > 0. && d < o.length && cut_rise(o, d) > 0.8 && !platform(d) && walled_cut(o, d).is_none() && own_sides(o, d) != Some(Sides::Open);
             for &[_, [u, v]] in &row.spans {
                 let (from, to) = (js::min(u, v), js::max(u, v));
                 // The ends of a span lie at a tunnel mouth as often as not.
@@ -1086,6 +1095,7 @@ pub struct SeoulLand {
     junction: HashMap<Cell, Vec<YongsanPoint>>,
     levels: SidetrackLevels,
     roofs: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
+    covers: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
     /// Entrances with real stairs below the street, by place.
     dug: HashSet<[u64; 2]>,
     /// 지하차도와 그리로 내려가는 길.
@@ -1138,6 +1148,7 @@ impl SeoulLand {
             junction,
             levels: SidetrackLevels::default(),
             roofs: OnceLock::new(),
+            covers: OnceLock::new(),
             dug: HashSet::new(),
             bores: vec![],
         };
@@ -1180,15 +1191,24 @@ impl SeoulLand {
     pub fn attach_verges(self: &Arc<Self>) {
         self.attach_to(&self.course);
     }
+    /// The carriageways and the side tracks that fences keep off.
+    fn attach_roads(self: &Arc<Self>, course: &Course) {
+        let land = Arc::downgrade(self);
+        set_carriageways(course, Box::new(move |p, levels, inside| land.upgrade().is_some_and(|l| drawn_at(&l, p, levels, inside))));
+        let land = Arc::downgrade(self);
+        set_sidings(course, Box::new(move |p, levels| land.upgrade().is_some_and(|l| l.siding_drawn(p, levels, ROOM))));
+    }
     /// 같은 땅을 다른 선형에도 붙인다. 상행의 기준 선형과 다른 계통의 줄기도 함께인데,
     /// 선로 칸은 그 선형에서 지어지기 때문이다(scene/way.rs의 `track_beside`).
     pub fn attach_to(self: &Arc<Self>, course: &Course) {
+        self.attach_roads(course);
         let lane = course.track.lane.iter().map(|lane| &lane.course);
         for under in lane.chain(course.track.trunks.iter().map(|on| &on.course)) {
             self.attach_to(under);
         }
         // 함께 그리는 옆 노선의 비탈과 기둥도 이 땅에 선다.
         for row in along(course) {
+            self.attach_roads(&row.course);
             self.attach_one(&row.course);
         }
         self.attach_one(course);
@@ -1212,10 +1232,16 @@ impl SeoulLand {
             })),
             joins: Some(Box::new(move |c, i, j, near| joins.upgrade().map_or(vec![], |l| l.joins(c, (i, j), near)))),
         });
+        let walk = Arc::downgrade(self);
+        super::props::placing::set_walk(course, move |x, z| walk.upgrade().map_or(f64::NEG_INFINITY, |l| l.pavement(x, z)));
     }
     /// `roofAt`, known once the city is there.
     pub fn set_roofs(&self, roof: impl Fn(f64, f64) -> f64 + Send + Sync + 'static) {
         let _ = self.roofs.set(Box::new(roof));
+    }
+    /// What `covering` answers, known once the city is there.
+    pub fn set_covers(&self, cover: impl Fn(f64, f64) -> f64 + Send + Sync + 'static) {
+        let _ = self.covers.set(Box::new(cover));
     }
     /// `type(x, z)`.
     /// Direction and surface of a level road on the ground at a point.
@@ -1447,6 +1473,27 @@ impl SeoulLand {
             js::hypot(&[a + t * dx - x, b + t * dz - z]) < room
         })
     }
+    /// Whether a side track is drawn within `room` metres of a point, its rails between two levels.
+    pub fn siding_drawn(&self, [x, z]: [f64; 2], [low, high]: [f64; 2], room: f64) -> bool {
+        // A piece can be drawn a little beside its place on the map.
+        const MOVED: f64 = 4.;
+        let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+        let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
+        let mut rows = cells.filter_map(|cell| self.data.yards.get(&cell)).flatten();
+        let near = |[a, b, u, v]: [f64; 4]| {
+            let (dx, dz) = (u - a, v - b);
+            let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / js::or(dx * dx + dz * dz, 1.)));
+            (t, js::hypot(&[a + t * dx - x, b + t * dz - z]))
+        };
+        rows.any(|row| {
+            if near(*row).1 >= room + MOVED {
+                return false;
+            }
+            let Some(SideTrack { x, z, u, v, y, h }) = self.side_track(*row) else { return false };
+            let (t, off) = near([x, z, u, v]);
+            off < room && (low..high).contains(&(y + (h - y) * t + 0.593))
+        })
+    }
     /// Rail level of the drawn side track that passes through a point.
     pub fn siding_level(&self, x: f64, z: f64) -> Option<f64> {
         let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
@@ -1469,6 +1516,7 @@ impl SeoulLand {
             self.sidetrack(b, track);
         }
         super::siding_ends::siding_ends(b, cell, |x, z| self.siding_level(x, z));
+        super::props::placing::track_ends(b, cell, |x, z| self.siding_level(x, z));
         let clear = |x: f64, z: f64| self.envelope.floor(x, z, 1.2, 1.2, 0.) == f64::NEG_INFINITY;
         yard_portals(b, cell, &|x, z| self.formation(x, z), &clear);
     }
@@ -1671,6 +1719,7 @@ impl Land for SeoulLand {
             && !super::stations::plaza::paved(x, z, width)
             // A trunk in front of an exit bars the way, and its crown hides the sign.
             && !super::subway_entrances::at_entrance(x, z, js::min(width * 0.25, 1.5))
+            && !super::props::placing::taken(x, z, js::min(width * 0.25, 1.5))
             && planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)
     }
     fn rail_pier_clear(&self, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {
@@ -1681,6 +1730,12 @@ impl Land for SeoulLand {
     }
     fn paving(&self, x: f64, z: f64) -> f64 {
         self.pavement(x, z)
+    }
+    fn covering(&self, x: f64, z: f64) -> f64 {
+        self.covers.get().map_or(f64::NEG_INFINITY, |cover| cover(x, z))
+    }
+    fn tactile(&self, x: f64, z: f64, radius: f64) -> bool {
+        super::props::placing::on_strip(&self.roads, x, z, radius)
     }
     fn dug(&self, e: &super::subway_entrances::Entry) -> bool {
         self.dug.contains(&[e.x.to_bits(), e.z.to_bits()])

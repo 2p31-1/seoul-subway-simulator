@@ -1,4 +1,5 @@
 //! src/scene/yeongdeungpo.ts
+use crate::scene::open_concrete;
 use super::platform_details::platform_details;
 use super::station_survey::station_survey;
 use crate::canvas::{canvas_map, css, Align, Font, Pen, Stack};
@@ -11,7 +12,7 @@ use crate::scene::ballast::ballast;
 use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::{tint, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Apron;
-use crate::scene::props::placing::platform::{Column, Columns, machine_row};
+use crate::scene::props::placing::platform::{Column, Columns, machine_row_along};
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::signs::Signs;
 use crate::scene::track_boards::hang_boards_of;
@@ -440,7 +441,7 @@ fn truss_roof(b: &Batch, at: &dyn Fn(f64) -> f64, [u, v]: [f64; 2], mid: Axis, h
     for o in [-1., 1.] {
         b.sweep_with(ROOF_DECK, a, z, &[P(o * 0.14, top(0.14)), P(o, top(1.))], deck, 0.8, 3., along());
         let skin = [P(o * 0.14, top(0.14) + 0.08), P(o, top(1.) + 0.08), P(o, top(1.) - 0.13)];
-        b.sweep_with(Mat::BASE, a, z, &skin, 0x7f8587, 1., 3., along());
+        b.sweep_with(open_concrete::roof(b), a, z, &skin, 0x7f8587, 1., 3., along());
     }
     let light = [P(-0.15, top(0.14) + 0.12), P(0., top(0.) + 0.2), P(0.15, top(0.14) + 0.12)];
     b.sweep_with(Mat::GLASS, a, z, &light, 0xf1ead6, 1., 3., along());
@@ -578,7 +579,7 @@ pub fn yeongdeungpo_station(
             let face = |d: f64| section(d)[i as usize] - side * (if high { edge } else { 1.73 });
             let stripe = |d: f64| face(d) - side * (if high { 0.68 } else { 0.57 });
             b.sweep_with(
-                Mat::BUMPS,
+                open_concrete::tactile(b, Mat::BUMPS, true),
                 lo,
                 hi,
                 &[P(-0.15, h + 0.012), P(0.15, h + 0.012)],
@@ -763,7 +764,7 @@ pub fn yeongdeungpo_station(
                 b.box_(Mat::STEEL, d, q, if high { lining + 0.18 } else { roof - 0.16 }, half(d) * 1.93, 0.25, 0.21, girder);
             }
             if !sold && !under && t > 2. && t < end - 14. && js::abs(t - start - 4.) % 36. == 18. {
-                sold = machine_row(b, &st.stop.code, at(t + 4.5), mid(at(t + 4.5)), dir, h);
+                sold = machine_row_along(b, if high { &*st.stop.code } else { "139 far" }, at(t + 4.5), mid(at(t + 4.5)), dir, h, dir);
             }
             // Across the platform, one for each track (2965, 29861). The bay past the
             // stairs has some in place of those that would hang over them.
@@ -811,6 +812,8 @@ pub fn yeongdeungpo_station(
         // Stairs to the concourse above the platform.
         let w = js::min(span - 2.8, 2.48);
         stairs.push([x, w]);
+        #[cfg(test)]
+        crate::scene::props::placing::platform::clear::flight([at(-30.), at(STAIR_HEAD)], x, 0.);
         for j in (0..STEPS).map(f64::from) {
             let y = h + (HALL_FLOOR - h) * (j + 1.) / f64::from(STEPS);
             b.box_(Mat::BASE, at(-30. + j * 0.31), x, (h + y) / 2., w, y - h, 0.315, 0x969991);
@@ -883,6 +886,19 @@ fn plan_concourse(c: &Course, st: &Platform, stairs: &[[f64; 2]]) -> Arc<Hall> {
     keep_hall(c, st, hall.above())
 }
 
+/// The slab before the plaza front: from and to along the line and across it,
+/// on the plan of the station, and its top above the rail.
+const PLAZA: [f64; 4] = [-83., 49., 52., 68.];
+const PLAZA_TOP: f64 = -0.64 + 0.19 / 2.;
+/// The same on the scale of the course, with the height of its top.
+pub fn yeongdeungpo_plaza(c: &Course, st: &Platform) -> ([f64; 4], f64) {
+    let [from, to, near, far] = PLAZA;
+    let at = |t: f64| st.d + c.dir * (t - station_offset(c, st));
+    let first = platform_roads(c, st, st.d)[0];
+    let x = |q: f64| first + c.dir * (q - road(0, 0.));
+    ([at(from), at(to), x(near), x(far)], c.frame(st.d).y + PLAZA_TOP)
+}
+
 // OSM 624851882 records the stepped station footprint. The concourse,
 // shop storeys and rooftop plant are visual estimates from the aerial view.
 fn station_building(b: &Batch, st: &Platform, tracks: &[f64], hall: &Hall, stairs: &[[f64; 2]]) {
@@ -942,7 +958,8 @@ fn station_building(b: &Batch, st: &Platform, tracks: &[f64], hall: &Hall, stair
     box_(Mat::PAINT, -17., 54.3, 6.42, 6., 0.44, 84., 0xe0dfd6);
     box_(Mat::BASE, -17., 52.43, 8.21, 0.36, 2.35, 20., 0x21446a);
     b.face(nameboard(b, 0), at(-17.), x(52.63), 8.21, 13.7, 2.16, dir * HALF, WHITE, 0.);
-    box_(Mat::CEMENT, -17., 60., -0.64, 16., 0.19, 132., 0xb5afa7);
+    let [from, to, near, far] = PLAZA;
+    box_(Mat::CEMENT, (from + to) / 2., (near + far) / 2., -0.64, far - near, 0.19, to - from, 0xb5afa7);
     for [t, end] in [[-140., -1.], [70., 1.]] {
         // Glazed bays behind the station sign, framed by the existing piers.
         box_(Mat::BASE, t + end * 0.13, -17., 13.32, 56., 3.84, 0.31, 0x344e59);

@@ -6,9 +6,9 @@ use super::verge::{Barrier, FOLIAGE, Place, VergeLand, barrier, verge_land};
 use super::way::gap_at;
 use crate::course::Course;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
+use crate::seoul::line1_lineside::{GROVES, House, LINESIDE, LinesideRow, LowHall, SEEN_AGAIN, SHEDS};
 use crate::seoul::map::l1::open_roads;
-use crate::seoul::line1_lineside::{GROVES, House, LINESIDE, LowHall, SHEDS};
 use std::sync::{Arc, Mutex};
 
 // Mapped and filmed walls which stand clear of the tracks, often beyond
@@ -25,8 +25,32 @@ fn style(finish: &str) -> &'static str {
         "pastel" => "pastel",
         "foldedPale" => "foldedPale",
         "greenMesh" => "greenMesh",
+        "twoTier" => "twoTier",
+        "darkRib" => "darkRib",
         _ => unreachable!("lineside finish {finish}"),
     }
+}
+/// The fences between Byeongjeom and Seodongtan are bright green, on posts with
+/// arms (t-geiZME6lo 162-201 s). The one at Gasan keeps its straight posts. The wall
+/// opposite the platform of Namyeong has pale blue folds (19243).
+fn seen_again(finish: &str, xz: &[f64]) -> Option<&'static str> {
+    match finish {
+        "greenMesh" if xz[0] > 5000. && xz[1] > 40000. => Some("armMesh"),
+        "retaining" if xz[..2] == [-616.9, 2710.2] => Some("louvreCap"),
+        _ => None,
+    }
+}
+/// At its corner the mapped wall of Namyeong comes to 2.84 m from the outermost track,
+/// into the footing of a mast there. The app has that corner half a metre farther out.
+fn set_back(xz: &[f64]) -> Vec<f64> {
+    const CORNER: [f64; 2] = [-615.3, 2888.8];
+    xz.chunks_exact(2).flat_map(|p| [if *p == CORNER { p[0] - 0.5 } else { p[0] }, p[1]]).collect()
+}
+/// The fence before Seodongtan runs on across the throat of the depot in the row. The app ends it
+/// before the first lead there, 3 m from its rails on the map.
+fn before_the_leads(xz: &[f64]) -> &[f64] {
+    const LEAD: [f64; 2] = [5832.5, 40752.1];
+    xz.chunks_exact(2).position(|p| *p == LEAD).map_or(xz, |i| &xz[..2 * (i + 1)])
 }
 /// Chainage, distance to the right and level above the rail.
 pub type Pin = [f64; 3];
@@ -80,7 +104,7 @@ pub fn lineside_walls(c: &Course) -> Arc<Vec<Wall>> {
             return walls.clone();
         }
     }
-    let walls = Arc::new(find(c, land.as_deref()));
+    let walls = Arc::new(find(c, land.as_deref(), !WEB_LOOK));
     *saved = Some((land, walls.clone()));
     walls
 }
@@ -113,13 +137,18 @@ fn off_the_roads(c: &Course, d: f64, x: f64) -> Option<f64> {
     let out = road + if x < road { -CLEAR } else { CLEAR };
     (js::abs(out - x) < 0.8 && close(out).is_none()).then_some(out)
 }
-fn find(c: &Course, land: Option<&VergeLand>) -> Vec<Wall> {
+fn find(c: &Course, land: Option<&VergeLand>, again: bool) -> Vec<Wall> {
     let mut walls = vec![];
     let coarse = coarse_line(c);
     let blocked = |x: f64, z: f64| {
         land.is_some_and(|l| l.water.as_ref().is_some_and(|f| f(x, z)) || l.rail_pier_clear.as_ref().is_some_and(|f| !f(x, z, 0.25)))
     };
-    for (seed, &(_, finish, shrubs, xz, bank)) in LINESIDE.iter().enumerate() {
+    let more: &[LinesideRow] = if again { SEEN_AGAIN } else { &[] };
+    for (seed, &(_, finish, shrubs, xz, bank)) in LINESIDE.iter().chain(more).enumerate() {
+        let xz = if again { before_the_leads(xz) } else { xz };
+        let look = seen_again(finish, xz).filter(|_| again).unwrap_or_else(|| style(finish));
+        let moved = (look == "louvreCap").then(|| set_back(xz));
+        let xz = moved.as_deref().unwrap_or(xz);
         let mut flush = |pins: &mut Vec<Pin>, bank: f64| {
             let mut pins = std::mem::take(pins);
             if pins.len() < 2 {
@@ -136,7 +165,7 @@ fn find(c: &Course, land: Option<&VergeLand>) -> Vec<Wall> {
                 ahead
             });
             if pins.len() > 1 && pins[pins.len() - 1][0] - pins[0][0] > 12. {
-                walls.push(Wall { style: style(finish), shrubs, bank, seed: seed as f64, pins });
+                walls.push(Wall { style: look, shrubs, bank, seed: seed as f64, pins });
             }
         };
         let mut pins: Vec<Pin> = vec![];
@@ -330,6 +359,27 @@ fn draw_shed(b: &Batch, a: f64, z: f64, &Shed { ends: [first, last], across: [p,
     }
 }
 
+/// One of the `walls` between `a` and `z`, without its bank and its shrubs.
+pub(crate) fn draw_wall(b: &Batch, walls: &[Wall], wall: &Wall, a: f64, z: f64) {
+    let pins = &wall.pins;
+    let (first, last) = (pins[0][0], pins[pins.len() - 1][0]);
+    if first >= z || last <= a {
+        return;
+    }
+    let (x, lift) = (along(pins, 1), along(pins, 2));
+    let side = if x((first + last) / 2.) < 0. { -1. } else { 1. };
+    let run = Barrier { first, last, side, style: wall.style, a: js::max(a, first), z: js::min(z, last) };
+    // A pier or a street in its line parts a wall, but does not end it.
+    let ends = [pins[0], pins[pins.len() - 1]];
+    let free = ends.map(|p| {
+        !walls.iter().any(|w| {
+            let (near, far) = (w.pins[0], w.pins[w.pins.len() - 1]);
+            w.pins != *pins && [near, far].iter().any(|q| js::abs(q[0] - p[0]) < 24. && js::abs(q[1] - p[1]) < 3.)
+        })
+    });
+    barrier(b, &run, side, &x, Some(Place { x: &x, lift: &lift, deep: 7., free }));
+}
+
 pub fn line1_lineside(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
     let land = verge_land(c);
@@ -356,16 +406,7 @@ pub fn line1_lineside(b: &Batch, a: f64, z: f64) {
         }
         let (x, lift) = (along(pins, 1), along(pins, 2));
         let side = if x((first + last) / 2.) < 0. { -1. } else { 1. };
-        let run = Barrier { first, last, side, style: wall.style, a: js::max(a, first), z: js::min(z, last) };
-        // A pier or a street in its line parts a wall, but does not end it.
-        let ends = [pins[0], pins[pins.len() - 1]];
-        let free = ends.map(|p| {
-            !walls.iter().any(|w| {
-                let (near, far) = (w.pins[0], w.pins[w.pins.len() - 1]);
-                w.pins != *pins && [near, far].iter().any(|q| js::abs(q[0] - p[0]) < 24. && js::abs(q[1] - p[1]) < 3.)
-            })
-        });
-        barrier(b, &run, side, &x, Some(Place { x: &x, lift: &lift, deep: 7., free }));
+        draw_wall(b, &walls, wall, a, z);
         // Earth runs from the foot of the wall down to the formation.
         if bank != 0. {
             let mut slope = foot(bank).map(|[u, y]| P(-side * u, y));
@@ -402,5 +443,98 @@ pub fn line1_lineside(b: &Batch, a: f64, z: f64) {
             }
             tree(b, p.x, p.y, p.z, if hedge { 2. } else if dense { 1.7 } else { 1.1 } + rng.next() * 1.1, &rng, width, true);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::rail_signals::places::rails;
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, departure};
+    use crate::seoul::noise::SECTIONS;
+
+    /// The fences towards Seodongtan have arms that lean away from the track, for trains
+    /// of both directions. Every other wall stays as it was.
+    #[test]
+    fn arms_of_the_seodongtan_fence_lean_away() {
+        // `barrier` counts across from the line of the posts, away from the track.
+        let head = |name: &str| {
+            let section = &SECTIONS.iter().find(|s| s.0 == name).unwrap().1;
+            let high = section.strips.iter().flat_map(|s| &s.points).filter(|p| p[1] > section.top - 0.15);
+            high.map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max)
+        };
+        assert!(head("armMesh") > head("greenMesh") + 0.25);
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1., -1.] {
+            let start = if dir > 0. { 0 } else { data.route("K1D").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "K1D", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let (old, mut new) = (find(&c, None, false), find(&c, None, true));
+            // The rows that only this one has are looked at below.
+            new.retain(|w| w.seed < LINESIDE.len() as f64);
+            assert_eq!(old.len(), new.len());
+            let (mut fences, mut stopped) = (0, 0);
+            for (p, q) in old.iter().zip(&new) {
+                if q.style == "louvreCap" {
+                    // The same wall with its corner a little farther out.
+                    assert_eq!((p.style, p.pins.len(), p.shrubs, p.bank), ("blockWall", q.pins.len(), q.shrubs, q.bank));
+                    assert!(p.pins.iter().zip(&q.pins).all(|(p, q)| js::hypot(&[p[0] - q[0], p[1] - q[1]]) < 0.6_f64));
+                    continue;
+                }
+                assert_eq!((p.shrubs, p.bank), (q.shrubs, q.bank));
+                // The fence stops before the leads of the depot, and is the same up to there.
+                let short = q.style == "armMesh" && q.pins.len() < p.pins.len();
+                assert!(if short { q.pins.iter().all(|pin| p.pins.contains(pin)) } else { p.pins == q.pins });
+                stopped += usize::from(short);
+                if q.style != "armMesh" {
+                    assert_eq!(p.style, q.style);
+                    continue;
+                }
+                assert_eq!(p.style, "greenMesh");
+                fences += 1;
+            }
+            assert!((2..=4).contains(&fences), "{dir}: {fences}");
+            assert_eq!(stopped, 1, "{dir}");
+        }
+    }
+
+    /// The walls of Namyeong and Singil read from photographs: found by the trains of both
+    /// directions, on one side, one after the other, and clear of every track.
+    #[test]
+    fn walls_of_namyeong_and_singil_stand_clear() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route("K1").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "K1", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let mut walls = find(&c, None, true);
+            walls.retain(|w| w.seed >= LINESIDE.len() as f64 || w.style == "louvreCap");
+            // Style and the least length in metres.
+            for (style, least) in [("louvreCap", 200.0_f64), ("twoTier", 25.0_f64), ("darkRib", 18.0_f64), ("greenPane", 55.0_f64)] {
+                let of: Vec<&Wall> = walls.iter().filter(|w| w.style == style).collect();
+                let long: f64 = of.iter().map(|w| w.pins[w.pins.len() - 1][0] - w.pins[0][0]).sum::<f64>();
+                println!("{dir} {style}: {} walls, {long:.0} m", of.len());
+                if long < least {
+                    wrong.push(format!("{dir} {style}: {long:.0} m"));
+                }
+                for pin in of.iter().flat_map(|w| &w.pins) {
+                    let near: f64 = rails(&c, pin[0]).into_iter().map(|x| (x - pin[1]).abs()).fold(f64::INFINITY, f64::min);
+                    if near < 2.35_f64 + 0.15_f64 {
+                        wrong.push(format!("{dir} {style} {:.0}: {near:.2} m from a track", pin[0]));
+                    }
+                }
+            }
+            let mut row: Vec<&Wall> = walls.iter().filter(|w| w.style != "louvreCap").collect();
+            row.sort_by(|p, q| p.pins[0][0].total_cmp(&q.pins[0][0]));
+            for pair in row.windows(2) {
+                let (p, q) = (pair[0].pins[pair[0].pins.len() - 1], pair[1].pins[0]);
+                if (q[0] - p[0]).abs() > 12.0_f64 || p[1] * q[1] <= 0.0_f64 {
+                    wrong.push(format!("{dir}: {} ends at {p:.1?}, {} begins at {q:.1?}", pair[0].style, pair[1].style));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

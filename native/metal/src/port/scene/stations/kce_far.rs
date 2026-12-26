@@ -1,11 +1,11 @@
 //! Gyeongui–Jungang Line from Deokso to Guksu: parts found by comparing the
 //! stations with their photographs. Numbers are photographs in the ledger. Places
 //! and sizes that no photograph fixes are marked as estimates.
-use super::canopies::vendors;
 use super::kce_east::here;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, HALF};
+use crate::scene::props::placing::platform::vendors_along;
 
 const WHITE: u32 = 0xffffff;
 
@@ -63,11 +63,11 @@ pub fn bare_posts(line: &str, code: &str) -> bool {
 }
 
 /// Machines: a grey-blue one and its cabinet at Deokso (37022). False elsewhere.
-pub fn machines(b: &Batch, code: &str, d: f64, x: f64, f: f64, s: f64) -> bool {
+pub fn machines(b: &Batch, code: &str, [d, along]: [f64; 2], x: f64, f: f64, s: f64) -> bool {
     if code != "K126" {
         return false;
     }
-    vendors(b, d, x, f, s, &[0x93a3ad, 0xa3b1ba], true);
+    vendors_along(b, d, x, f, s, &[0x93a3ad, 0xa3b1ba], true, along);
     true
 }
 

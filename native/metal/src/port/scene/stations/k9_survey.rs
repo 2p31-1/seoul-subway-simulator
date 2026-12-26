@@ -6,7 +6,6 @@
 //! k1n_survey.rs say where there is room. Colours and kinds of things are read
 //! off the photographs named at each piece. Where a piece stands and how large
 //! it is are estimates. The words and pictures are our own.
-use super::canopies::vendors;
 use super::exit_form::Site;
 use super::goldline::purifier;
 use super::hall_fittings::print;
@@ -53,16 +52,14 @@ pub fn gaehwa(b: &Batch, middle: f64, c: f64, half: f64, f: f64) {
     let dir = b.course.dir;
     let at = |t: f64| middle + dir * t;
     waiting_room(b, at(47.), c, f);
-    // Machines between the columns (7348, 26496, 26541, 39366).
-    vendors(b, at(25.2), c - 0.1, f, 1., &[0xc9cdd0, 0xc9cdd0], false);
-    vendors(b, at(1.4), c + 0.1, f, -1., &[0x5d6266, 0xc9cdd0], false);
+    // The machine is in open_b.rs, the fence and the mirrors in ends_gaehwa.rs.
     // Red signs for the emergency telephone on the pipes (231, 7348, 26541, 26542).
     for t in [-1., 23.] {
         for s in [-1., 1.] {
             call_sign(b, at(t), c + s * 0.72, f + 2.25);
         }
     }
-    fence(b, at(60.), dir, c, half, f);
+    before_fence(b, [at(59.1), at(57.85)], dir, c, half, f);
 }
 /// A room round one of the columns: sheet above, glass below, blue seats
 /// (26550, 32439, 39366, 41390).
@@ -134,42 +131,13 @@ fn handset(p: &Pen, x: f64, y: f64, k: f64) {
     rect(p, "#fff", x - 8. * k, y - 48. * k, 28. * k, 24. * k);
     rect(p, "#fff", x - 8. * k, y + 24. * k, 28. * k, 24. * k);
 }
-/// Steel bars across the far end of the platform beside the last column, an
-/// orange mirror and box and a black chair before them (32440, 47646 to 47648).
-fn fence(b: &Batch, d: f64, dir: f64, c: f64, half: f64, f: f64) {
-    let steel = 0xc3c6c6;
-    for s in [-1., 1.] {
-        let (from, to) = (0.78, half - 0.45);
-        let mid = (from + to) / 2.;
-        if to - from < 1. {
-            continue;
-        }
-        for [l, r] in [[from, mid - 0.04], [mid + 0.04, to]] {
-            let p = |x: f64, h: f64| b.coord(d, c + s * x, f + h);
-            for h in [0.16, 1.24] {
-                b.rod(Mat::STEEL, p(l + 0.1, h), p(r - 0.1, h), 0.024, steel, 0.);
-            }
-            // The corners of each panel are bent.
-            for (x, k) in [(l, 1.), (r, -1.)] {
-                b.rod(Mat::STEEL, p(x, 0.), p(x, 1.14), 0.024, steel, 0.);
-                b.rod(Mat::STEEL, p(x, 1.14), p(x + k * 0.1, 1.24), 0.024, steel, 0.);
-            }
-            for x in js::upto(l + 0.13, r - 0.06, 0.13) {
-                b.rod(Mat::STEEL, p(x, 0.16), p(x, 1.24), 0.011, steel, 0.);
-            }
-        }
-    }
-    let orange = 0xd9652a;
-    let near = d - dir * 0.35;
-    let x = c + half - 0.9;
-    b.pole(Mat::PAINT, near, x, f + 0.75, 0.035, 1.5, orange);
-    b.pole(Mat::PAINT, near, x, f + 0.04, 0.12, 0.08, orange);
-    b.box_(Mat::PAINT, near - dir * 0.05, x, f + 1.72, 0.5, 0.66, 0.05, orange);
-    b.box_(Mat::CHROME, near - dir * 0.08, x, f + 1.72, 0.42, 0.58, 0.012, 0xdfe6e8);
-    b.box_(Mat::PAINT, near, c + half * 0.45, f + 0.45, 0.42, 0.82, 0.36, orange);
-    b.box_(Mat::PAINT, near, c + half * 0.45, f + 0.88, 0.45, 0.06, 0.39, 0xe57a3a);
-    // The chair stands before the column, whose foot is 0.77 deep.
-    let q = d - dir * 2.15;
+/// An orange box and a black chair before the fence at the far end (32440, 47646
+/// to 47648). The box is on the right of someone who looks at the fence, the
+/// chair before the last column.
+fn before_fence(b: &Batch, [near, q]: [f64; 2], dir: f64, c: f64, half: f64, f: f64) {
+    let x = c + dir * b.layout_sign(near) * half * 0.45;
+    b.box_(Mat::PAINT, near, x, f + 0.45, 0.42, 0.82, 0.36, 0xd9652a);
+    b.box_(Mat::PAINT, near, x, f + 0.88, 0.45, 0.06, 0.39, 0xe57a3a);
     b.box_(Mat::RUBBER, q, c, f + 0.44, 0.42, 0.06, 0.42, 0x202224);
     b.box_(Mat::RUBBER, q + dir * 0.2, c, f + 0.7, 0.42, 0.46, 0.05, 0x202224);
     for o in [-0.18, 0.18] {

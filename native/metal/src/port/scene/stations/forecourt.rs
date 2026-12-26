@@ -29,6 +29,8 @@ pub const BRICK: Pavement = Pavement { color: 0xb98a72, joint: 0x8b8881, pitch: 
 pub const BLOCK: Pavement = Pavement { color: 0xb08d6d, joint: 0xa68464, pitch: 7., width: 0.4 };
 pub const SETT: Pavement = Pavement { color: 0xbdb29d, joint: 0xa79d8a, pitch: 5., width: 0.5 };
 
+/// Top of a pavement above the terrain.
+pub const PAVED: f64 = 0.1;
 /// Paves `d` from `a` to `z` and `x` from `u` to `v`, following the terrain.
 pub fn pave(b: &Batch, a: f64, z: f64, u: f64, v: f64, kind: &Pavement) {
     let &Pavement { color, joint, pitch, width } = kind;
@@ -43,7 +45,7 @@ pub fn pave(b: &Batch, a: f64, z: f64, u: f64, v: f64, kind: &Pavement) {
         list
     };
     let (along, across) = (cuts(z - a), cuts(js::abs(v - u)));
-    let point = |d: f64, q: f64| b.coord(d, u + s * q, street(b, d, u + s * q) + 0.1);
+    let point = |d: f64, q: f64| b.coord(d, u + s * q, street(b, d, u + s * q) + PAVED);
     for i in along.windows(2) {
         let (d, e) = (a + i[0], a + i[1]);
         for j in across.windows(2) {

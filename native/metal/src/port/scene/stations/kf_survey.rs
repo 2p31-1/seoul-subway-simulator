@@ -203,7 +203,8 @@ pub fn bay(b: &Batch, code: &str, [i, bays]: [f64; 2], [d, mid, access]: [f64; 3
     if !line_here(&b.course.line.code) || !matches!(code, "P122" | "P123") {
         return false;
     }
-    let dir = b.course.dir;
+    // The bays are counted along the platform or against it.
+    let dir = js::sign(mid - d) * b.course.dir;
     // The same place on the ground from either direction.
     let i = if dir > 0. { i } else { bays - 2. - i };
     if code == "P122" {

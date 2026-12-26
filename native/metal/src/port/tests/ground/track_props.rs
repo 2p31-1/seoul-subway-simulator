@@ -1,7 +1,7 @@
 //! 지상 선로 옆의 케이블 트로프와 신호기함, 전환기를 센다. 열차가 지나는 자리를 비웠는지는
 //! `clearance::line::<계통>`이 잰다. `PLACES=K4 … -- track_props --nocapture`
 use super::{land, lines};
-use seoul_port::material::Surfaces;
+use seoul_port::material::{Material, Surfaces};
 use seoul_port::model::Shape;
 use seoul_port::scene::props::{Lod, trackside_kr::{TROUGH, Trackside, mesh}};
 use seoul_port::scene::way::track_section;
@@ -12,6 +12,8 @@ fn track_props_stand_once_and_leave_gaps() {
     for key in lines(&["Kc", "K1"]) {
         let (c, _) = land(&key, 1.);
         let kit = Surfaces::open();
+        // 앱에서는 도시가 먼저 등록한다.
+        kit.set("Seoul foliage", Material::standard());
         let kinds = Trackside::ALL;
         let models = kinds.map(|k| mesh(k, Lod::Mid));
         let mut found: [HashSet<[i64; 3]>; 11] = Default::default();

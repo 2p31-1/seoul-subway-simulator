@@ -1,12 +1,12 @@
 //! Gyeongui–Jungang Line from Hoegi to Yangjeong: parts found by comparing the
 //! stations with their photographs. Numbers are photographs in the ledger. Places
 //! and sizes that no photograph fixes are marked as estimates.
-use super::canopies::vendors;
 use super::kcw_goyang::{Face, hang};
 use crate::canvas::hex;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::Batch;
+use crate::scene::props::placing::platform::vendors_along;
 use crate::scene::props::korail_sites::text;
 
 const WHITE: u32 = 0xffffff;
@@ -178,29 +178,31 @@ pub fn way_boards(b: &Batch, code: &str, down: bool, center: f64, side: f64, roo
 }
 
 /// Machines beside their stock cabinets: Mangu (37045), Yangwon (37850), Guri
-/// (36221) and Donong (37841). False elsewhere.
-pub fn machines(b: &Batch, code: &str, d: f64, x: f64, f: f64, s: f64) -> bool {
+/// (36221) and Donong (37841). False elsewhere. `along` is the way the bays are
+/// counted: the row stands on the same ground from either direction.
+pub fn machines(b: &Batch, code: &str, [d, along]: [f64; 2], x: f64, f: f64, s: f64) -> bool {
     if !here(&b.course.line.code, code) {
         return false;
     }
     const CABINET: u32 = 0xb9bec4;
     const DRINKS: u32 = 0xd3d6d5;
+    let row = |o: f64, paint: &[u32], cabinet: bool| vendors_along(b, d + along * o, x, f, s, paint, cabinet, along);
     match code {
         "K121" => {
-            vendors(b, d - 1.24, x, f, s, &[CABINET], true);
-            vendors(b, d + 0.62, x, f, s, &[CABINET, DRINKS, 0x9fa3a7], true);
+            row(-1.24, &[CABINET], true);
+            row(0.62, &[CABINET, DRINKS, 0x9fa3a7], true);
         }
-        "K122" => vendors(b, d, x, f, s, &[0xe0dcae, 0x9a9da0], true),
+        "K122" => row(0., &[0xe0dcae, 0x9a9da0], true),
         "K123" => {
-            vendors(b, d - 0.62, x, f, s, &[CABINET, DRINKS, 0x9fa3a7], true);
-            vendors(b, d + 2.48, x, f, s, &[0xc9cccd], false);
+            row(-0.62, &[CABINET, DRINKS, 0x9fa3a7], true);
+            row(2.48, &[0xc9cccd], false);
             // The third sells coffee behind an orange front.
-            let (u, q) = (d + 0.62, x + s * 0.445);
-            b.box_(Mat::PAINT, u - 0.12, q, f + 1.26, 0.05, 1.04, 0.8, 0xd9742f);
-            b.box_(Mat::RUBBER, u - 0.12, q + s * 0.027, f + 1.44, 0.008, 0.6, 0.6, 0x33383b);
+            let (u, q) = (d + along * 0.62 - s * 0.12, x + s * 0.445);
+            b.box_(Mat::PAINT, u, q, f + 1.26, 0.05, 1.04, 0.8, 0xd9742f);
+            b.box_(Mat::RUBBER, u, q + s * 0.027, f + 1.44, 0.008, 0.6, 0.6, 0x33383b);
         }
-        "K124" => vendors(b, d, x, f, s, &[CABINET, DRINKS], true),
-        _ => return super::kce_far::machines(b, code, d, x, f, s),
+        "K124" => row(0., &[CABINET, DRINKS], true),
+        _ => return super::kce_far::machines(b, code, [d, along], x, f, s),
     }
     true
 }

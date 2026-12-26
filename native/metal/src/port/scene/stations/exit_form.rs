@@ -999,10 +999,11 @@ pub fn steps_reach(e: &Entrance, steps: f64) -> f64 {
     let tread = js::min(0.32, js::max(0.12, (room - 0.35) / js::max(1., steps - 1.)));
     js::max(0.35, js::min(1.1, room - tread * (steps - 1.))) + tread * (steps - 1.)
 }
-pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> bool {
+/// The middle of the sign pillar beside an exit, in its `u` and `v`.
+pub fn pole_place(e: &Entrance) -> Option<[f64; 2]> {
     // 43686, 43698, 43704.
     if super::ka_survey::own(e) {
-        return false;
+        return None;
     }
     let [left, right, ahead, _] = e.apron;
     let front = -e.length / 2.;
@@ -1017,7 +1018,7 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
         v = front - js::min(ahead - 0.4, 2.8);
         (e.width / 2. - 0.24) * if super::kw_gimpo::pole_right(e) { -1. } else { 1. }
     } else {
-        return false;
+        return None;
     };
     // On the newest extensions it stands clear of the canopy, by the foot of the
     // steps on the side of the road (44419, 44411, 29288, 18675, 29297).
@@ -1029,8 +1030,11 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
         (u, v)
     };
     // The pillar of the glass dome stands outside, by its front steps.
-    let (u, v) = if listed("dome", e) { (-4.5, front - 3.2) } else { (u, v) };
-    let [u, v] = super::k6_west::pole_spot(e).or_else(|| super::kn_survey::pole_spot(e)).unwrap_or([u, v]);
+    let place = if listed("dome", e) { [-4.5, front - 3.2] } else { [u, v] };
+    Some(super::k6_west::pole_spot(e).or_else(|| super::kn_survey::pole_spot(e)).unwrap_or(place))
+}
+pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> bool {
+    let Some([u, v]) = pole_place(e) else { return false };
     let black = !matches!(pole, Totem::Teal | Totem::Blue);
     let amber = pole == Totem::Amber;
     let (paint, cap, solid) = pole.colours();

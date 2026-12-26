@@ -1,7 +1,9 @@
 //! 승강장 밑 계단과 대합실을 위해 땅에 낸 구멍이 하늘에서 보이지 않는지 본다. 계단의
 //! 구멍은 선로의 노반이나 승강장 밑에만 있고, 대합실 위에는 지붕 높이로 땅이 덮여 있어야 한다.
 use super::{land, lines};
+use seoul_port::course::{Course, Platform};
 use seoul_port::scene::land::Surface;
+use seoul_port::scene::lane_station::on_map;
 use seoul_port::scene::pits::{pits, platforms};
 use seoul_port::scene::way::outer_axis;
 use seoul_port::geom::Geometry;
@@ -23,6 +25,10 @@ fn top(mesh: &Geometry, x: f64, z: f64) -> Option<f64> {
     });
     heights.max_by(f64::total_cmp)
 }
+/// `d`에서 `across`만큼 옆이 이 역의 승강장 밑인가.
+fn under(c: &Course, st: &Platform, d: f64, across: f64) -> bool {
+    platforms(c, st).iter().any(|[l, r]| (d - st.d).abs() < st.half + 0.5 && across > l - 0.5 && across < r + 0.5)
+}
 /// 바깥 선로의 가운데에서 노반이 덮는 폭.
 const BED: f64 = 2.;
 
@@ -35,6 +41,7 @@ fn holes_stay_below_the_tracks_and_platforms() {
     for (key, dir) in keys.iter().flat_map(|key| [(key, 1.), (key, -1.)]) {
         let (c, land) = land(key, dir);
         let mut tiles = HashMap::new();
+        let mut stands = HashMap::new();
         for pit in pits(&c, |x, z| land.ground(x, z)) {
             count += 1;
             let mut bare = 0;
@@ -57,7 +64,20 @@ fn holes_stay_below_the_tracks_and_platforms() {
                     let f = c.frame(d);
                     let across = ((z - f.z) * f.dx - (x - f.x) * f.dz) * c.layout_sign(d);
                     let (left, right) = (outer_axis(&c, d, -1.) - BED, outer_axis(&c, d, 1.) + BED);
-                    let below = platforms(&c, st).iter().any(|[l, r]| (d - st.d).abs() < st.half + 0.5 && across > l - 0.5 && across < r + 0.5);
+                    // 승강장은 모형을 지은 선형에 있고, 타는 열차의 선형과 길이나 너비가 다를 수 있다.
+                    let below = match stands.entry(st.index).or_insert_with(|| on_map(&c, st)) {
+                        None => under(&c, st, d, across),
+                        Some(stand) => {
+                            let home = &stand.home.course;
+                            let mut d = stand.home.reference(d);
+                            for _ in 0..3 {
+                                let f = home.frame(d);
+                                d += (x - f.x) * f.dx + (z - f.z) * f.dz;
+                            }
+                            let f = home.frame(d);
+                            under(home, &stand.st, d, ((z - f.z) * f.dx - (x - f.x) * f.dz) * home.layout_sign(d))
+                        }
+                    };
                     all.insert(format!("{key} {dir} {}", st.stop.name));
                     let over = if below { 0. } else { (left - across).max(across - right) };
                     if let Some(roof) = pit.roof() {

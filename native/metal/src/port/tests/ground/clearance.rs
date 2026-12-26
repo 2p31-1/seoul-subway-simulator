@@ -22,6 +22,7 @@ use seoul_port::scene::gyeongin_station::get_gaebong;
 use seoul_port::scene::gwangmyeong::gwangmyeong_layout;
 use seoul_port::scene::han::on_han;
 use seoul_port::scene::intercity::{IntercityKind, Path, ROWS, Roads, intercity_paths};
+use seoul_port::scene::lane_station::on_map;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::Surface;
 use seoul_port::scene::seoul_land::SeoulLand;
@@ -659,7 +660,13 @@ impl<'a> Ride<'a> {
         let c = self.c;
         for st in &c.stations {
             let model = Station::new(c, &self.kit, st, &FILES.net).model;
-            let (from, to) = ((st.d - st.half - 30.).max(0.), c.length.min(st.d + st.half + 30.));
+            // The model may be that of longer trains, about another middle.
+            let mut ends = [st.d - st.half, st.d + st.half];
+            if let Some(stand) = on_map(c, st) {
+                let [a, z] = stand.home.back(stand.st.d - stand.st.half, stand.st.d + stand.st.half);
+                ends = [ends[0].min(a), ends[1].max(z)];
+            }
+            let (from, to) = ((ends[0] - 30.).max(0.), c.length.min(ends[1] + 30.));
             for i in 0..((to - from) / SECTION).ceil() as usize {
                 let (a, z) = (from + i as f64 * SECTION, to.min(from + (i + 1) as f64 * SECTION));
                 let track = self.built(a, z);

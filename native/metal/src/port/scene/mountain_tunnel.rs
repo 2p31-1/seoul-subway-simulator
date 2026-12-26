@@ -60,6 +60,12 @@ pub fn vault_point(gap: f64, i: f64) -> Vector2 {
     v2(gap / 2. - (EDGE + gap / 2.) * js::cos(theta), SPRING + RISE * js::sin(theta))
 }
 
+/// How far the lining is outside of either running road at the height `y`.
+pub fn vault_reach(gap: f64, y: f64) -> f64 {
+    let up = js::max(0., y - SPRING) / RISE;
+    (EDGE + gap / 2.) * js::sqrt(js::max(0., 1. - up * up)) - gap / 2.
+}
+
 /// The mountain bores of the main lines have no lit wall lamps, only small
 /// escape signs (y1SC3C0GhiI 702 s, xd6NO3G6Lh8 474 s). The Jungang and Gyeongwon
 /// Lines are taken to be the same. Size and spacing of the signs are estimates.
@@ -197,7 +203,9 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     };
     // Flared concrete headwall and a rough, recessed earth face behind it.
     let (front, back) = (row(d + into * 0.08), row(d + into * 0.66));
-    for i in 0..JOINTS {
+    // A front of its own takes the place of the stones.
+    let faced = super::props::placing::portal_faced(c, d);
+    for i in 0..if faced { 0 } else { JOINTS } {
         let stone = |row: &Row, r: f64, width: f64, thickness: f64, color: u32| {
             b.rod(Mat::CEMENT, pos(row, i, r), pos(row, i + 1, r), width, color, thickness);
         };
@@ -359,7 +367,9 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     let foot = row(d);
     for side in [-1., 1.] {
         let x = mid + side * (radius + 0.39);
-        b.box_(Mat::CEMENT, d, x, cy / 2. - 0.32, 0.79, cy + 0.78, 1.2, 0x999587);
+        if !faced {
+            b.box_(Mat::CEMENT, d, x, cy / 2. - 0.32, 0.79, cy + 0.78, 1.2, 0x999587);
+        }
         let toe = P(mid + side * (rim - 0.19), -1.5);
         let n = shoulders.len() + 1;
         let wing = if side < 0. { [&profile[..n], &[toe]].concat() } else { [&[toe], &profile[profile.len() - n..]].concat() };
@@ -375,7 +385,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
         surface(-19., 0.5, &wing, &flare, 0x70886b, 2.8);
         let base = js::min(-1., ground(&foot, x) - 1.2);
         b.box_(Mat::CEMENT, d, x, (base - 0.56) * 0.5, 0.87, -0.56 - base, 1.2, 0x88857e);
-        for i in 0..5 {
+        for i in 0..if faced { 0 } else { 5 } {
             let color = if i % 2 != 0 { 0xedb638 } else { 0x333237 };
             b.box_(Mat::PAINT, d - into * 0.63, x, 0.58 + i as f64 * 0.21, 0.45, 0.21, 0.057, color);
         }

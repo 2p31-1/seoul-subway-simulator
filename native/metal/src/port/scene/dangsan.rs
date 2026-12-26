@@ -4,6 +4,7 @@ use super::dangsan_concourse::dangsan_concourse;
 use super::geometry::{Batch, HALF, P, PI, WHITE};
 use super::open_station::Apron;
 use super::platform_access::{STAIR_HALF, underpass_steps_facing};
+use super::props::placing::platform::ends_metro;
 use super::signs::Signs;
 use crate::course::Platform;
 use crate::js;
@@ -48,6 +49,7 @@ pub fn dangsan_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sign
                 let i = idx as f64;
                 b.box_(Mat::STEEL, d, left + 0.07 + i * (right - left - 0.14) / 5., f + 0.56, 0.047, 1.13, 0.06, 0x8b9291);
             }
+            ends_metro::close(b, &st.stop.code, d, js::sign(d - st.d), [left, right], s, f);
         }
         let north = st.d + dir * (st.half - 1.32);
         for offset in [1.15, 1.96] {

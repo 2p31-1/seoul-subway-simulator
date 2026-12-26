@@ -5,7 +5,6 @@
 //! 3 to 5 of Magongnaru. Colours and kinds of things are read off the
 //! photographs named at each piece. Where a piece stands and how large it is
 //! are estimates. The words and pictures are our own.
-use super::canopies::vendors;
 use super::exit_form::Site;
 use super::hall_fittings::print;
 use super::k1n_survey::Face::{self, *};
@@ -456,15 +455,6 @@ pub fn gyeyang_wall(b: &Batch, i: f64, d: f64, wall: f64, k: f64, f: f64) {
     match (i as i32).rem_euclid(6) {
         // 24696, 41289, 41290, 41292.
         1 => area_maps(&spot(d - 1.9)),
-        3 => {
-            // 24731, 35964.
-            let at = d + 1.4;
-            vendors(b, at + 0.62, line - k * 0.41, f, -k, &[0xe9ecee], false);
-            let case = spot(at + 1.1);
-            case.block(Mat::PAINT, [0., 0.9, 0.06], [0.92, 1.8, 0.6], 0x224f9f);
-            case.block(Mat::PAINT, [0., 0.95, 0.66], [0.006, 1.66, 0.002], 0x16356e);
-            case.block(Mat::STEEL, [0.08, 0.95, 0.66], [0.03, 0.16, 0.03], 0xb4b9bb);
-        }
         // 24696, 35965.
         5 => notices(&spot(d + 1.9)),
         _ => {}

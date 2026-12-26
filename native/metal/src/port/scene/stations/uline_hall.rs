@@ -15,6 +15,7 @@ use crate::scene::platform_access::{UNDERPASS_DROP, below_concourse};
 use crate::scene::platform_finish::GLOSS_PAVING;
 use crate::scene::stations::hall_crown::{Oval, in_oval};
 use crate::scene::stations::uline::u_line_hall;
+use crate::scene::stations::uline_ways;
 use std::sync::Arc;
 
 const FROM: f64 = 7.14;
@@ -28,15 +29,21 @@ pub fn plan_uline_hall(c: &Course, st: &Platform, aprons: &[Apron], f: f64) -> O
     }
     let left = js::min_of(aprons.iter().map(|p| p.left)) + 0.3;
     let right = js::max_of(aprons.iter().map(|p| p.right)) - 0.3;
-    let a = st.d + FROM;
+    // Below stairs that go down the other way the hall is turned with them.
+    let way = uline_ways::foot(c, st);
+    let foot = st.d + way * 7.;
+    let turn = (way < 0.).then_some(foot);
+    let a = if way > 0. { st.d + FROM } else { foot + FROM - 7. };
     let gate = a + PAID;
-    let z = st.d + st.half - TAIL;
+    let z = if way > 0. { st.d + st.half - TAIL } else { foot - 7. + st.half - TAIL };
     let off = js::min(4.1, (right - left) * 0.24);
     let mid = (left + right) / 2.;
     if z < gate + 5. || right - left < 9.5 {
         return None;
     }
-    let flight = |p: &Apron| Flight { d: st.d - 7., x: well_centre(c, st, p.left, p.right), width: WIDE, low: 0., count: 0. };
+    let head = if way > 0. { st.d - 7. } else { foot - 14. };
+    let across = |x: f64| if way > 0. { x } else { left + right - x };
+    let flight = |p: &Apron| Flight { d: head, x: across(well_centre(c, st, p.left, p.right)), width: WIDE, low: 0., count: 0. };
     let hall = Hall {
         y: f - UNDERPASS_DROP,
         a,
@@ -49,6 +56,7 @@ pub fn plan_uline_hall(c: &Course, st: &Platform, aprons: &[Apron], f: f64) -> O
         doors: true,
         under: true,
         mouths: [mid - off, mid + off],
+        turn,
         ..Hall::default()
     };
     Some(keep_hall(c, st, hall))

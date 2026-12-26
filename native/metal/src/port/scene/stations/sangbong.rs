@@ -7,6 +7,7 @@ use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_access::{UNDERPASS_DROP, Well, underpass_steps_facing};
+use crate::scene::props::placing::platform::lamps::GOODS;
 use crate::scene::signs::SignKey;
 use crate::scene::turnout::platform_end;
 
@@ -273,7 +274,7 @@ pub fn kiosk(b: &Batch, d: f64, x: f64, f: f64, amber: bool) {
             b.box_(Mat::LIGHT, u - 0.1, q + s * 0.02, f + 1.32, 0.02, 0.86, 0.8, 0xdfe6e4);
             for j in js::range(0., 3.) {
                 b.box_(
-                    Mat::BASE,
+                    GOODS,
                     u - 0.1,
                     q + s * 0.034,
                     f + 1.06 + 0.26 * j,

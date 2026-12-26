@@ -1,7 +1,6 @@
 //! Gyeongui Line from Munsan to Tanhyeon: parts found by comparing the stations
 //! with their photographs. Numbers are photographs in the ledger. Places and
 //! sizes that no photograph fixes are marked as estimates.
-use super::canopies::vendors;
 use super::house_parts::{Site, Spot};
 use super::houses_plaza::drum;
 use super::platform_furniture::litter_basket;
@@ -10,6 +9,7 @@ use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::acoustic_wall::{Kind::{Cast, Clear, Louver}, Look, Reach, acoustic_wall};
 use crate::scene::geometry::Batch;
+use crate::scene::props::placing::platform::vendors_along;
 use crate::scene::way::{far_siding_at, siding_at};
 use std::borrow::Cow;
 
@@ -35,29 +35,31 @@ pub fn plain_lintel(line: &str, code: &str) -> bool {
 /// stock cabinet stands beside those of Geumneung, with two litter baskets (40409,
 /// 40417).
 #[allow(clippy::too_many_arguments)]
-pub fn machines(b: &Batch, code: &str, d: f64, x: f64, f: f64, s: f64, paint: &[u32]) {
-    let &[first, second] = paint else { return vendors(b, d, x, f, s, paint, false) };
+pub fn machines(b: &Batch, code: &str, [d, along]: [f64; 2], x: f64, f: f64, s: f64, paint: &[u32]) {
+    let &[first, second] = paint else { return vendors_along(b, d, x, f, s, paint, false, along) };
     if !here(&b.course.line.code) || code != "K330" {
-        return vendors(b, d, x, f, s, paint, false);
+        return vendors_along(b, d, x, f, s, paint, false, along);
     }
-    vendors(b, d, x, f, s, &[0xe3dfcd, first, second], true);
+    vendors_along(b, d, x, f, s, &[0xe3dfcd, first, second], true, along);
     // Between the last machine and the next column.
     for (o, clear) in [(2.15, true), (2.72, false)] {
-        litter_basket(b, d + o, x, f, clear);
+        litter_basket(b, d + along * o, x, f, clear);
     }
 }
-/// Litter baskets beside the machines of Geumchon (40401) and Munsan (36942). `mid`
-/// is the middle of the row, whose back is on side `s`. Their places are estimates.
-pub fn baskets(b: &Batch, code: &str, mid: f64, x: f64, s: f64, f: f64) {
+/// Litter baskets beside the machines of Geumchon (40401), Munsan (36942) and
+/// Sinchon (38281). `mid` is the middle of the row, whose back is on side `s`, and
+/// `along` the way the bays are counted. Their places are estimates.
+pub fn baskets(b: &Batch, code: &str, [mid, along]: [f64; 2], x: f64, s: f64, f: f64) {
     if !here(&b.course.line.code) {
         return;
     }
     match code {
         "K331" => litter_basket(b, mid + s * 2.85, x, f, true),
         "K335" => {
-            litter_basket(b, mid - 1.75, x, f, true);
-            litter_basket(b, mid - 2.3, x, f, false);
+            litter_basket(b, mid - along * 1.75, x, f, true);
+            litter_basket(b, mid - along * 2.3, x, f, false);
         }
+        "P314" => litter_basket(b, mid + along * 1.75, x, f, true),
         _ => {}
     }
 }

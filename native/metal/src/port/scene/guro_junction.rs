@@ -9,6 +9,7 @@ use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::{Batch, PI, random};
 use crate::scene::guro_links::{LAP, TIE, exposed, guro_links, lead_level, link_nodes};
 use crate::scene::guro_yard::{guro_layout, guro_mapped_yard, guro_player, guro_station, GURO_OFFSETS};
+use crate::scene::season::turf;
 use crate::scene::turnout::rail_centre;
 use crate::scene::verge::grass_tuft;
 use crate::scene::way::gap_at;
@@ -478,6 +479,10 @@ fn on_shared_map(c: &Course, id: f64, t: f64) -> Option<Vector3> {
 /// The roads of the junction in the cross section at `d`: offset and height
 /// above the player's rails.
 pub fn guro_beside(c: &Course, d: f64) -> Vec<[f64; 2]> {
+    guro_roads(c, d).into_iter().map(|(_, q)| q).collect()
+}
+/// The same with the number of each road in `ATLAS`.
+pub fn guro_roads(c: &Course, d: f64) -> Vec<(f64, [f64; 2])> {
     let Some(j) = guro_bounds(c).filter(|j| d > j.a && d < j.b) else { return vec![] };
     let p = c.frame(d);
     let plan = layout(c, &j);
@@ -491,7 +496,7 @@ pub fn guro_beside(c: &Course, d: f64) -> Vec<[f64; 2]> {
         });
         cuts.min_by(|a, b| js::abs(a[0]).total_cmp(&js::abs(b[0])))
     };
-    plan.roads.iter().filter(|r| r.id != j.player).filter_map(cut).collect()
+    plan.roads.iter().filter(|r| r.id != j.player).filter_map(|r| Some((r.id, cut(r)?))).collect()
 }
 pub struct Plan {
     pub roads: Vec<Road>,
@@ -971,7 +976,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                         let ([x, h, _], [v, k, what]) = (p[0], p[1]);
                         let (key, color) = match what {
                             0. => (stone, 0xafa797),
-                            1. => (Mat::STONE, 0x97b085),
+                            1. => (turf(b, Mat::STONE), 0x97b085),
                             _ => (Mat::CEMENT, 0xb7b6b0),
                         };
                         face(key, [put(0., x, h), put(0., v, k), put(1., v, k), put(1., x, h)], color);

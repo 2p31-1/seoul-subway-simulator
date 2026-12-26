@@ -1,11 +1,13 @@
 //! src/scene/platform-finish.ts
 use super::geometry::{Batch, HALF, P, Random, random};
-use super::korean_signs::station_font;
+use super::korean_signs::{is_korail, station_font};
+use super::open_concrete::tactile;
 use super::stations::door_heads::{door_head, door_panes};
 use super::stations::line2_finish::Tile;
 use crate::canvas::{Align, Baseline, Cap, Font, Gradient, Join, Pen, canvas_map, css, hex, rgba};
 use crate::geom::{self, BoxGeometry, Color, CylinderGeometry, Geometry, color, v2};
 use crate::js;
+use crate::lines::Line;
 use crate::material::{Blending, Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::texture::Texture;
 use serde::Deserialize;
@@ -102,6 +104,8 @@ impl Wall {
 pub const PAVING: Mat = mat("paving");
 /// The same stone on open platforms, walked on in the rain.
 pub const OPEN_PAVING: Mat = mat("paving-open");
+/// The polished stone of the surface platforms of Line 1. Their roofless ends get wet.
+pub const WORN_PAVING: Mat = mat("paving-worn");
 /// The same stone polished like a mirror.
 pub const GLOSS_PAVING: Mat = mat("paving-gloss");
 /// Speckled granite without joints. The walls draw their own slabs.
@@ -480,6 +484,11 @@ pub fn orange_pads(route: &str, id: &str) -> bool {
 /// has short pads, and so has track 1 of Ansan, which is not told apart here.
 pub fn red_doorways(route: &str, id: &str) -> bool {
     matches!((route, id), ("K4", "444" | "445" | "447" | "448" | "449" | "451" | "453" | "454") | ("Kd", "K253" | "K255" | "K256"))
+}
+/// Orange pads in a single row, with the doors numbered on them. Gwanggyo has
+/// two rows.
+pub fn orange_row(route: &str, id: &str) -> bool {
+    route != "Kg" && orange_pads(route, id)
 }
 /// Gyeonggang open platforms use the same slab benches in a redder varnish.
 pub fn slab_route(route: &str) -> bool {
@@ -1476,6 +1485,8 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("paving"),
     mat("paving-gloss"),
     mat("paving-open"),
+    mat("paving-worn"),
+    mat("studs-open"),
     mat("paving-grain"),
     mat("paving-plank"),
     mat("wall-square"),
@@ -1523,6 +1534,7 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("ui-way"),
     mat("door-studs"),
     mat("roof-deck"),
+    mat("roof-deck-open"),
     mat("canopy-lamp"),
     mat("glint"),
     mat("gate-arm"),
@@ -1603,6 +1615,10 @@ pub fn finish_materials(kit: &Surfaces) {
         // Arms and flaps of the fare gates. People walk through them.
         kit.set("gate-arm", Material { roughness: 0.3, metalness: 0.15, ..Material::standard() });
         set("roof-deck", deck.repeating(), 0.6, 0.1);
+        if !WEB_LOOK {
+            // For the upper side, where the snow lies.
+            kit.set("roof-deck-open", kit.material(ROOF_DECK).plain_copy());
+        }
         // Lacquered boards of a platform ceiling, 0.3 m wide with an open joint.
         let boards = canvas_map(64., 256., |c, w, _| {
             for (i, board) in ["#ecebe9", "#e2e0de", "#f0efed", "#e6e4e2"].into_iter().enumerate() {
@@ -1625,6 +1641,7 @@ pub fn finish_materials(kit: &Surfaces) {
         // Open platforms are walked on in the rain. The same stone has lost its polish.
         kit.set("paving-open", Material { map: stone, color: color(0xd2d2d0), roughness: 0.74, ..Material::standard() });
         if !WEB_LOOK {
+            kit.set("paving-worn", kit.material(PAVING).plain_copy());
             // Rougher than polished stone, or the light overhead leaves a white patch
             // on the floor that no photograph shows.
             set("paving-grain", canvas_map(1024., 1024., grained).repeating(), 0.5, 0.);
@@ -1768,14 +1785,18 @@ pub fn finish_materials(kit: &Surfaces) {
         reed.repeat = v2(3., 1.);
         set("post-reed", reed, 0.36, 0.02);
         kit.sign("locker", &Arc::new(canvas_map(128., 416., locker)), 0.74);
-        kit.sign("hydrant-name", &Arc::new(canvas_map(64., 208., hydrant_name)), 0.74);
-        kit.sign("no-entry", &Arc::new(canvas_map(360., 280., no_entry)), 0.74);
+        // Painted plates have no light of their own.
+        set("hydrant-name", canvas_map(64., 208., hydrant_name), 0.6, 0.);
+        set("no-entry", canvas_map(360., 280., no_entry), 0.6, 0.);
         kit.sign("exit-lamp", &Arc::new(canvas_map(160., 88., exit_lamp)), 1.5);
         kit.sign("guide-lamp", &Arc::new(canvas_map(180., 64., guide_lamp)), 1.2);
         kit.sign("ui-exit", &Arc::new(canvas_map(96., 464., exit_post)), 0.8);
         kit.sign("ui-way", &Arc::new(canvas_map(168., 512., exit_panel)), 0.8);
         let studs = Some(Arc::new(canvas_map(256., 256., studs).repeating()));
         kit.set("door-studs", Material { map: studs.clone(), bump_map: studs, bump_scale: 0.04, roughness: 0.55, ..Material::standard() });
+        if !WEB_LOOK {
+            kit.set("studs-open", kit.material(mat("door-studs")).plain_copy());
+        }
         Installed
     });
 }
@@ -1942,6 +1963,26 @@ pub fn lintel(route: &str, id: &str) -> Option<Lintel> {
     door_finish(route, id).map(|door| if door.head == SLATE.head { Lintel::Grey } else { Lintel::Pale })
 }
 
+/// Half the row of slabs before a door of `outer_triangles`: five slabs of 0.3 m
+/// where a photograph shows five, else six.
+pub fn slab_row(line: &Line, id: &str) -> f64 {
+    let five = matches!(id, "156" | "158" | "159" | "160" | "P155" | "P157" | "P158" | "P159" | "P160" | "P161" | "P162" | "P163" | "P164");
+    if line.code.starts_with("K1") && five { 0.75 } else { 0.9 }
+}
+/// Middle of the outer triangles from the axis of the door, on the surface
+/// platforms of Korail. Read off the slabs of 0.3 m: two of them at 60 stations,
+/// two and a half at Soyosan, Cheongsan, Dongducheon, Sinimun, Tangjeong and
+/// Sangnoksu. On the Seohae line under the ground two and a half from Sosa to
+/// Siheung City Hall, else two (Choji est.). Those not measured follow the 60, est. Line 3 is left as it was,
+/// without a photograph.
+pub fn outer_triangles(line: &Line, id: &str) -> Option<f64> {
+    if line.code.starts_with("K3") || !is_korail(line, id, true) {
+        return None;
+    }
+    let wide = line.code.starts_with("K1") && matches!(id, "100" | "100-1" | "101" | "121" | "P173") || line.code == "K4" && id == "448"
+        || line.code == "Ki" && matches!(id, "S16" | "S17" | "S18" | "S19" | "S20" | "S22");
+    Some(if wide { 0.75 } else { 0.6 })
+}
 /// Second-phase platforms lay red studs across each doorway. Dark arrows at
 /// both ends point to the train and one in the middle points out of it.
 /// Information screens hang over the doors, turned along the platform.
@@ -1949,8 +1990,12 @@ pub fn lintel(route: &str, id: &str) -> Option<Lintel> {
 /// most Korail platforms rebuilt with screen doors, in a single row.
 /// Sources in docs/seoul-underground-platforms.md. Sizes are read off the
 /// doors. `tone` tints the pads and, with `patch`, a row of slabs behind them.
+/// `outer` holds `outer_triangles` and `slab_row`. `open` is for platforms above the ground.
+/// That row is five slabs of 0.3 m at Yongsan (38167), Cheongnyangni (40115),
+/// Jungnang (39923) and Pyeongnae-Hopyeong (40332); the other stations follow
+/// them, est. Eungbong (39928) and Haengsin (38563) have about six.
 #[allow(clippy::too_many_arguments)]
-pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, width: f64, y: f64, doors: Doors, screens: bool, tone: Color, patch: bool, studs: Option<u32>) {
+pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, width: f64, y: f64, doors: Doors, screens: bool, tone: Color, patch: bool, studs: Option<u32>, outer: Option<[f64; 2]>, open: bool) {
     let pads = matches!(doors, Doors::Pads | Doors::Single);
     let ui = b.course.line.code == "Kl";
     let near = edge + s * if pads { 0.45 } else { 0.488 };
@@ -1960,8 +2005,12 @@ pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, wi
             Doors::Studs | Doors::Line | Doors::Arrows => 0.792,
         };
     let h = f + 0.018;
-    let half = width / 2. + if pads { 0.2 } else { 0. };
-    let (key, color, tile) = if pads { (Mat::BUMPS, tone, 0.3) } else { (mat("door-studs"), geom::color(studs.unwrap_or(0xb9626b)), 0.304) };
+    let [beside, half] = outer.unwrap_or_else(|| {
+        let half = width / 2. + if pads { 0.2 } else { 0. };
+        [half - 0.14, half]
+    });
+    let bumps = tactile(b, Mat::BUMPS, open);
+    let (key, color, tile) = if pads { (bumps, tone, 0.3) } else { (tactile(b, mat("door-studs"), open), geom::color(studs.unwrap_or(0xb9626b)), 0.304) };
     // Broad end on one edge of the studs, point towards the other.
     let arrow = |at: f64, base: f64, tip: f64, span: f64, color: u32| {
         let p = |v: f64, x: f64| b.coord(at + v, x, h + 0.003);
@@ -1969,7 +2018,7 @@ pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, wi
     };
     for (i, &d) in positions.iter().enumerate() {
         if patch {
-            b.sweep(Mat::BUMPS, d - 0.62, d + 0.62, &[P(far + s * 0.004, h), P(far + s * 0.304, h)], tone, 0.3, 3.2);
+            b.sweep(bumps, d - 0.75, d + 0.75, &[P(far + s * 0.004, h), P(far + s * 0.304, h)], tone, 0.3, 3.2);
         }
         if !matches!(doors, Doors::Line | Doors::Arrows) {
             b.sweep(key, d - half, d + half, &[P(near, h), P(far, h)], color, tile, 2.);
@@ -1983,7 +2032,7 @@ pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, wi
             continue;
         }
         for o in [-1., 1.] {
-            arrow(d + o * (half - 0.14), far, far - s * 0.21, 0.13, 0x3a383b);
+            arrow(d + o * beside, far, far - s * 0.21, 0.13, 0x3a383b);
         }
         arrow(d, near, near + s * 0.21, 0.13, 0x3a383b);
         let Some(next) = positions.get(i + 1).filter(|_| !pads && screens && i % 4 == 1) else { continue };
@@ -2030,7 +2079,13 @@ pub fn toned_way(b: &Batch, doors: &[f64], from: f64, x: f64, to: f64, f: f64, t
 /// Bucheon (#27779), Jemulpo (#2041), Byeongjeom (#800) and Tangjeong (#5849).
 pub fn open_paving(line: &str, code: &str) -> Mat {
     let polished = matches!(code, "102" | "106" | "107" | "108" | "109" | "110" | "120" | "135" | "146" | "148" | "158" | "P157" | "P173");
-    if polished && line.starts_with("K1") { PAVING } else { OPEN_PAVING }
+    if !(polished && line.starts_with("K1")) {
+        OPEN_PAVING
+    } else if WEB_LOOK {
+        PAVING
+    } else {
+        WORN_PAVING
+    }
 }
 /// Halls of Incheon Line 1 whose photographs show the lamps in the floor. The
 /// others are photographed too dimly to tell (docs/seoul-elevated-platforms.md).
@@ -2067,5 +2122,92 @@ pub fn floor_finish(route: &str, id: &str, outdoor: bool) -> Mat {
         GLOSS_PAVING
     } else {
         PAVING
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn orange_rows_by_station() {
+        for (route, id) in [("Kd", "K250"), ("Kd", "K264"), ("Kh", "K417"), ("K4", "446"), ("K4", "455")] {
+            assert!(orange_row(route, id), "{route} {id}");
+        }
+        for (route, id) in [("Kg", "D19"), ("K4", "449"), ("K3", "318"), ("K1", "100"), ("K1S", "P150")] {
+            assert!(!orange_row(route, id), "{route} {id}");
+        }
+        assert!(orange_pads("Kg", "D19"));
+    }
+    /// Only the lines of Korail move their triangles. Line 3 and Gwanggyo stay.
+    #[test]
+    fn outer_triangles_by_station() {
+        use crate::seoul::network::{Database, seoul_network};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let lines = seoul_network(&db);
+        for (route, id, at) in [
+            ("Kd", "K250", Some(0.6)),
+            ("Kd", "K251", Some(0.6)),
+            ("K4", "449", Some(0.6)),
+            ("K4", "452", Some(0.6)),
+            ("Kd", "K254", Some(0.6)),
+            ("K4", "453", Some(0.6)),
+            ("Kd", "K255", Some(0.6)),
+            ("K4", "456", Some(0.6)),
+            ("Kd", "K258", Some(0.6)),
+            ("Kh", "K417", Some(0.6)),
+            ("K1S", "P150", Some(0.6)),
+            ("K1", "100-3", Some(0.6)),
+            ("K1", "100-1", Some(0.75)),
+            ("K1", "100", Some(0.75)),
+            ("K1S", "100", Some(0.75)),
+            ("K1", "101", Some(0.75)),
+            ("K1", "121", Some(0.75)),
+            ("K1S", "P173", Some(0.75)),
+            ("K4", "448", Some(0.75)),
+            ("K4", "447", Some(0.6)),
+            ("Ki", "S16", Some(0.75)),
+            ("Ki", "S22", Some(0.75)),
+            ("Ki", "S23", Some(0.6)),
+            ("Kg", "D19", None),
+            ("K3", "318", None),
+            ("K4", "411", None),
+        ] {
+            let line = lines.iter().find(|l| l.code == route).unwrap();
+            assert!(line.stops.iter().any(|s| s.code == id), "{route} {id}");
+            assert_eq!(outer_triangles(line, id), at, "{route} {id}");
+        }
+    }
+    /// The triangles are 0.26 wide and stay on their row.
+    #[test]
+    fn slab_rows_by_station() {
+        use crate::seoul::network::{Database, seoul_network};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let lines = seoul_network(&db);
+        for (route, id, half) in [
+            ("K1", "156", 0.75),
+            ("K1", "160", 0.75),
+            ("K1S", "P155", 0.75),
+            ("K1S", "P159", 0.75),
+            ("K1S", "P164", 0.75),
+            ("K1", "152", 0.9),
+            ("K1", "121", 0.9),
+            ("K1S", "P156", 0.9),
+            ("K1S", "P165", 0.9),
+            ("K1S", "P173", 0.9),
+            ("K4", "448", 0.9),
+            ("Kd", "K267", 0.9),
+        ] {
+            let line = lines.iter().find(|l| l.code == route).unwrap();
+            assert!(line.stops.iter().any(|s| s.code == id), "{route} {id}");
+            assert_eq!(slab_row(line, id), half, "{route} {id}");
+        }
+        for line in &lines {
+            for stop in &line.stops {
+                if let Some(at) = outer_triangles(line, &stop.code) {
+                    assert!(at + 0.13 < slab_row(line, &stop.code), "{} {}", line.code, stop.code);
+                }
+            }
+        }
     }
 }

@@ -7,6 +7,7 @@ use crate::scene::catenary::{support, supports, suspension};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, Bench};
 use crate::scene::platform_details::platform_details;
+use crate::scene::props::placing::platform::ends_metro;
 use crate::scene::signs::Signs;
 use crate::scene::stations::namwirye_hall::namwirye_hall;
 use crate::scene::stations::namwirye_platform::{escalators, glass_lift, panel_column, wide_board};
@@ -103,6 +104,7 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             for h in [f + 0.09, f + 2.44, roof - 0.23] {
                 b.box_(Mat::PAINT, end, (left + right) / 2., h, right - left, 0.31, 0.17, IVORY);
             }
+            ends_metro::namwirye(b, st, end, [left, right], s, f);
         }
         for i in js::range(0., bays) {
             let t = st.half * (2. * i / bays - 1.);

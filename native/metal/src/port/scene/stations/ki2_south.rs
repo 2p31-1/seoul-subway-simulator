@@ -418,7 +418,7 @@ pub fn safety_line(b: &Batch, id: &str, doors: &[f64], edge: f64, s: f64, f: f64
     // The stations above the ground have no triangles from station.rs
     // (40734, 40690, 40581).
     if matches!(id, "I202" | "I208" | "I226") {
-        doorway_marks(b, doors, edge, s, f, width, y, Doors::Arrows, false, color(TACTILE_TINT), false, None);
+        doorway_marks(b, doors, edge, s, f, width, y, Doors::Arrows, false, color(TACTILE_TINT), false, None, None, false);
     }
     if !queue_marks(id) {
         return;

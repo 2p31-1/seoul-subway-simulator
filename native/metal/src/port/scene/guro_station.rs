@@ -40,6 +40,8 @@ fn flight(b: &Batch, at: &dyn Fn(f64) -> f64, q: f64, start: f64, end: f64, w: f
     let z = at(end);
     let rise = DECK - f;
     let run = z - a;
+    #[cfg(test)]
+    super::props::placing::platform::clear::flight([a, z], q, 0.);
     let mid = (a + z) / 2.;
     let length = js::hypot(&[rise, run]);
     let pitch = js::atan(rise / run);
@@ -84,6 +86,7 @@ fn canopy(
     bench: &dyn Fn(f64, f64, f64),
     survey: Survey,
     detail: PlatformDetails,
+    [back, front_of]: [f64; 2],
 ) {
     let plinth = detail.base_height.unwrap_or(0.58);
     let frame_paint = survey.beam.unwrap_or(GREEN);
@@ -158,7 +161,7 @@ fn canopy(
             continue;
         }
         if !sold && i % 3. == 2. && t > 20. {
-            sold = super::props::placing::platform::machine_row(b, &st.stop.code, pos, q, 1., f);
+            sold = super::props::placing::platform::machine_row_along(b, &st.stop.code, pos, q, front_of, f, b.course.dir);
         }
         // The eighth stands in for the ninth, which the stairs displace.
         if i % 6. == 2. || i == 7. {
@@ -171,7 +174,7 @@ fn canopy(
                 b.face(labels.name_for(k > 0.), pos, q + k * 0.067, h - 0.85, 3.59, 0.701, k * HALF, WHITE, 0.);
             }
         } else if i % 3. == 1. {
-            bench(pos, q, if q > 0. { 1. } else { -1. });
+            bench(pos, q, back);
         } else if active && i % 2. == 1. {
             b.box_(Mat::RUBBER, pos, q, h - 0.94, 2.46, 0.71, 0.16, 0x1a2528);
             for k in [-1., 1.] {
@@ -408,11 +411,15 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
             }
         }
         let active = player < 9. && js::abs(q) < width / 2. + st.edge + 0.01;
+        // The backs of the seats and the fronts of the machines keep their sides
+        // on the ground, whichever track the train is on. Platform 1 has a fence
+        // on the outside.
+        let sides = [if i < 2. { s } else { -s }, if i == 0. { -s } else { s }];
         // The road of the lower number lies on the side of platform 1.
         let near = |way: f64| {
             let road = if i == 0. { 0 } else { 2 * i as usize - (way == s) as usize };
             guro_up(road) == (s < 0.)
         };
-        canopy(b, st, &at, apron, q, front, end - 16.7, f, active, &near, labels, bench, survey, detail);
+        canopy(b, st, &at, apron, q, front, end - 16.7, f, active, &near, labels, bench, survey, detail, sides);
     }
 }

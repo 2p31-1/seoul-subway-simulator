@@ -222,9 +222,9 @@ pub fn way_boards(b: &Batch, code: &str, down: bool, center: f64, side: f64, roo
 
 /// Machines of the canopies that the common table does not have.
 #[allow(clippy::too_many_arguments)]
-pub fn machines(b: &Batch, code: &str, d: f64, x: f64, f: f64, s: f64, paint: &[u32]) {
-    if !super::kce_east::machines(b, code, d, x, f, s) {
-        kcw_survey::machines(b, code, d, x, f, s, paint);
+pub fn machines(b: &Batch, code: &str, at: [f64; 2], x: f64, f: f64, s: f64, paint: &[u32]) {
+    if !super::kce_east::machines(b, code, at, x, f, s) {
+        kcw_survey::machines(b, code, at, x, f, s, paint);
     }
 }
 

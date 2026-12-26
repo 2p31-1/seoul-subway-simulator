@@ -4,7 +4,6 @@
 //! a common hall. Colours and kinds of things are read off the photographs named at
 //! each piece. Where a piece stands and how large it is are estimates. The words and
 //! pictures are our own.
-use super::canopies::vendors;
 use super::k1n_far::{case, desk, library};
 use super::k1n_survey::Face::*;
 use super::k1n_survey::{Face, Room, Spot};
@@ -15,6 +14,7 @@ use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::{DOOR_HEAD, Hall, MOUTH_WIDTH, ROOM, door_span};
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::{GLOSS_PAVING, Wall, finish_materials};
+use crate::scene::props::placing::platform::vendors_along;
 
 fn ours(b: &Batch) -> bool {
     !WEB_LOOK && b.course.line.code.starts_with("K1")
@@ -639,20 +639,18 @@ fn sheet(b: &Batch, y: f64, d: f64, [l, r]: [f64; 2], [low, high]: [f64; 2], ((k
 // ---- Platforms ----
 
 /// Two machines in one case on a platform, `[d, x, f]` at the middle of its foot,
-/// facing side `s`: Byeongjeom (35917), Jinwi (37493), Pyeongtaek Jije (37460) and
-/// Sinchang (37317). The other stations have the common table.
-pub fn drinks(b: &Batch, id: &str, [d, x, f]: [f64; 3], s: f64) -> bool {
+/// facing side `s`: Byeongjeom (35917), Jinwi (37493) and Sinchang (37317). The other stations have the common table.
+pub fn drinks(b: &Batch, id: &str, [d, x, f]: [f64; 3], s: f64, along: f64) -> bool {
     if !ours(b) {
         return false;
     }
     let (frame, paint) = match id {
         "P157" => (0xc9cdce, [0xb4b9bc, 0xdfe2e2]),
         "P161" => (0x8f979c, [0x9aa3a9, 0xb4b9bc]),
-        "P164" => (0xb4b9bc, [0xb4b9bc, 0xc3c8ca]),
         "P177" => (0x5f666a, [0xb4b9bc, 0xe2e5e6]),
         _ => return false,
     };
-    vendors(b, d, x, f, s, &paint, false);
+    vendors_along(b, d, x, f, s, &paint, false, along);
     b.box_(Mat::PAINT, d, x, f + 1.95, 0.86, 0.16, 2.72, frame);
     b.box_(Mat::PAINT, d, x - s * 0.41, f + 0.95, 0.04, 1.84, 2.48, frame);
     for k in [-1., 1.] {

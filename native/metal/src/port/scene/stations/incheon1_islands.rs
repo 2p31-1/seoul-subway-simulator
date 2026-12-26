@@ -7,7 +7,7 @@
 //! Photographs are listed in docs/seoul-underground-platforms.md. Dimensions
 //! and the plan of the stairs are estimates.
 use super::canopies::vendors;
-use super::fit_out::{Hood, SILVER, Plan, Post, ROOF, Side, Style, Wall, bays};
+use super::fit_out::{Hood, MOUTH, SILVER, Plan, Post, ROOF, Side, Style, Wall, bays};
 use super::incheon2::stone;
 use super::incheon1_guide::incheon1_guide;
 use super::incheon2_underground::{AISLE, Access, Along, access, hall_sill, hang, hang_deep, hood, lid};
@@ -19,6 +19,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
 use crate::scene::props::placing::platform::ends::bottle;
+use crate::scene::props::placing::platform::under_island::Stands;
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
 
@@ -26,7 +27,19 @@ pub const BLOCK: f64 = 3.3;
 const SQUARE_TILE: Mat = mat("square-tile");
 
 #[allow(clippy::too_many_arguments)]
-pub fn islands(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f64, z: f64, f: f64, y: f64, plan: &Plan, style: &Style) {
+pub fn islands(
+    b: &Batch,
+    st: &Platform,
+    aprons: &[Apron],
+    labels: &Signs,
+    a: f64,
+    z: f64,
+    f: f64,
+    y: f64,
+    plan: &Plan,
+    style: &Style,
+) -> Stands {
+    let mut stands = Stands::default();
     let dir = b.course.dir;
     let bank = style.bank;
     let old = style.hood == Hood::Tubes;
@@ -107,13 +120,15 @@ pub fn islands(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
             access(b, &middle, AISLE + BLOCK, f, roof, upper, &line.bank(k, bank), white, dir * k, &Access { open: true, ..Access::new(cut) });
         }
         if let Some(posts) = &plan.posts {
-            row.posts(posts, 0.);
+            stands.posts.extend(row.posts(posts, 0.));
         }
         let paint = super::ki1_north::island_paint(&st.stop.code).or_else(|| super::ki1_centre::island_paint(&st.stop.code));
-        furniture(b, &line, mid, f, end, old, st.stop.code == "I132", paint);
+        stands.seats.extend(furniture(b, &line, mid, [f, end], old, st.stop.code == "I132", paint));
         super::ki1_north::island(b, &st.stop.code, &line, mid, f);
         super::ki1_centre::island(b, &st.stop.code, &line, mid, f);
     }
+    stands.stairs = [-bank, bank].map(|t| [at(t) - MOUTH, at(t) + MOUTH]).to_vec();
+    stands
 }
 
 /// The wall across an outer road.
@@ -139,8 +154,10 @@ fn outer_wall(b: &Batch, plan: &Plan, x: f64, skin: f64, a: f64, z: f64, f: f64,
     }
 }
 
-/// Map frames, benches, machines and fire cabinets along the row of posts.
-fn furniture(b: &Batch, line: &Along, mid: f64, f: f64, end: f64, old: bool, dongmak: bool, paint: Option<u32>) {
+/// Map frames, benches, machines and fire cabinets along the row of posts. Gives
+/// the middles of the benches.
+fn furniture(b: &Batch, line: &Along, mid: f64, [f, end]: [f64; 2], old: bool, dongmak: bool, paint: Option<u32>) -> Vec<[f64; 2]> {
+    let mut seats = vec![];
     let at = |t: f64| line.at(t);
     for t in [-12.6, 12.6] {
         for o in [-1.32, 1.32] {
@@ -153,6 +170,7 @@ fn furniture(b: &Batch, line: &Along, mid: f64, f: f64, end: f64, old: bool, don
         if js::abs(t) >= end - 3. {
             continue;
         }
+        seats.push([at(t), mid]);
         b.box_(Mat::PAINT, at(t), mid, f + 0.44, 0.42, 0.08, 1.9, if old { 0x8a5f45 } else { 0xa9622f });
         for o in [-0.78, 0.78] {
             if old {
@@ -180,6 +198,7 @@ fn furniture(b: &Batch, line: &Along, mid: f64, f: f64, end: f64, old: bool, don
         // On the face away from the post behind it.
         b.box_(Mat::RED, at(t + if t < 0. { -0.066 } else { 0.066 }), mid, f + 1.22, 0.18, 0.18, 0.014, tint(0xb02020, 0.8));
     }
+    seats
 }
 
 /// A platform out of use, seen without its lights.

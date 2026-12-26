@@ -1,5 +1,6 @@
 //! src/scene/gwangun-verge.ts
 use super::geometry::*;
+use super::ground_walls::ONE_WALL;
 use super::sangbong_villas::sangbong_villas;
 use super::seoul_facades::tree;
 use super::verge::{FOLIAGE, VergeLand, acoustic_panel, verge_land};
@@ -8,7 +9,7 @@ use super::way::gap_at;
 use crate::course::Course;
 use crate::js;
 use crate::lines::clamp;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 
 // East side of the Gwangun University–Sangbong link, from the window view
 // DRWXtPhUCZU 00:30–03:30. Metres run from Gwangun University and are read
@@ -20,6 +21,9 @@ const HUT: f64 = 985.;
 /// Middle of the house. It stands between the two mains of the Gyeongwon Line, 4.4 and
 /// 19 m from the east track (OSM 425371609 and 425371598).
 const HOUSE: f64 = 9.9;
+/// The web has the screens 2.42 m from the track, before the low wall of a cutting. Here they
+/// stand this much farther out, and what belongs to their face goes with them.
+const BACK: f64 = if WEB_LOOK || !ONE_WALL { 0. } else { 3.16 - 2.42 };
 /// Louvres on the green sheds (04:09 in the video).
 const VENTS: [f64; 4] = [2321., 2323.4, 2328.6, 2331.];
 /// Teal roof over the Gyeongwon road beside the line, with a screen along its
@@ -96,7 +100,7 @@ fn shed(b: &Batch, from: f64, near: f64, far: f64, side: f64) {
     let strip = |key: Mat, points: &[[f64; 2]], color: u32, tile: f64| {
         let mut p: Vec<ProfilePoint> = points.iter().map(|&[x, y]| P(x, y)).collect();
         for _ in 0..2 {
-            let line = Sweep { shift: Some(&front), stretch: Some(&wide), uv_origin: from, height: Some(&height), ..Sweep::default() };
+            let line = Sweep { shift: Some(&front), stretch: Some(&wide), uv_origin: from, back: b.back(), height: Some(&height), ..Sweep::default() };
             b.sweep_with(key, a, z, &p, color, tile, 4., line);
             p.reverse();
         }
@@ -179,13 +183,13 @@ pub fn gwangun_verge(b: &Batch, a: f64, z: f64) {
                 // The panels past Seokgye stand closer, so the crowns are slender there.
                 for &k in if wild { &[0., 0.55, 1.1][..] } else { &[0., 0.85] } {
                     if rng.next() < 0.93 {
-                        let offset = if wild { 2.24 + rng.next() * 0.06 } else { 2.62 + rng.next() * 0.12 };
+                        let offset = if wild { 2.24 + BACK + rng.next() * 0.06 } else { 2.62 + rng.next() * 0.12 };
                         let height = least + rng.next() * spread;
                         plant(u + k, offset, height, if wild { 0.78 + rng.next() * 0.2 } else { 1.25 + rng.next() * 0.4 }, &rng, true);
                     }
                 }
                 if rng.next() < tall {
-                    let offset = if wild { 2.32 } else { 2.95 + rng.next() * 0.15 };
+                    let offset = if wild { 2.32 + BACK } else { 2.95 + rng.next() * 0.15 };
                     let height = 2.9 + rng.next() * 1.3;
                     plant(u, offset, height, if wild { 1.05 } else { 2. + rng.next() * 0.8 }, &rng, true);
                 }
@@ -208,10 +212,10 @@ pub fn gwangun_verge(b: &Batch, a: f64, z: f64) {
     }
     for u in VENTS {
         if near <= u && far > u {
-            let (d, x) = place(u, 2.33);
+            let (d, x) = place(u, 2.33 + BACK);
             b.box_(Mat::STEEL, d, x, 1.72, 0.16, 0.62, 0.95, 0x2a7c6e);
             for i in js::range(0., 5.) {
-                b.box_(Mat::STEEL, d, place(u, 2.24).1, 1.5 + i * 0.11, 0.05, 0.05, 0.85, 0x1d5c51);
+                b.box_(Mat::STEEL, d, place(u, 2.24 + BACK).1, 1.5 + i * 0.11, 0.05, 0.05, 0.85, 0x1d5c51);
             }
         }
     }

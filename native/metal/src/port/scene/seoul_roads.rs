@@ -667,7 +667,11 @@ impl Builder<'_> {
             const POST: f64 = 5.;
             let size = gap * 2. + 1.;
             !on_rails(p, gap * 2., POST) && !streets.contains(p.x, p.z, gap) && !land.on_track(p.x, p.z, size, size, 0.) && !at_entrance(p.x, p.z, gap)
+                && !super::props::placing::taken(p.x, p.z, gap)
         };
+        if let Some(rail) = &railway {
+            super::props::placing::level_crossing(street, row, rail, footway(width), &at, &clear);
+        }
         let road_name = row.name.as_deref().unwrap_or("");
         // Several OSM ways have the Korean name duplicated in name:en.
         let english = row.english.as_deref().filter(|e| *e != road_name).unwrap_or("");
@@ -687,6 +691,7 @@ impl Builder<'_> {
             junction_sign(sides, &road_destination(named(way).map_or(road_name, |n| n.0), p.x, p.z, yaw))
         };
         let block = |p: Vector3, w: f64, h: f64, d: f64, color: u32| street.block(Mat::BASE, p.x, p.y, p.z, w, h, d, color, yaw);
+        let look = super::props::placing::paving(at(length * 0.5, 0., 0.));
         for sign in [1., -1.] {
             let edge = sign * width * 0.5;
             let side = footway(width);
@@ -758,7 +763,7 @@ impl Builder<'_> {
                 let mut tight: Vec<([f64; 2], f64)> = vec![];
                 // 보도가 끊긴 자리에서는 차도의 옆면이 드러난다. 다른 길이 덮지 않는 곳만 묻는다.
                 if !raised && open {
-                    let taken = |x: f64, z: f64| streets.contains(x, z, 0.02) || land.on_track(x, z, 1., 1., 0.) || rails_below(x, z) || land.water(x, z) || at_entrance(x, z, 0.05);
+                    let taken = |x: f64, z: f64| streets.contains(x, z, 0.02) || land.on_track(x, z, 1., 1., 0.) || rails_below(x, z) || land.water(x, z) || at_entrance(x, z, 0.05) || road_bank::stood(x, z);
                     let outside = Brink { at: &at, edge: edge + sign * 0.02, sign, top: 0., ground: &|x, z| land.ground(x, z), taken: &taken };
                     for [lo, hi] in rest(0., length, &mut paved.clone()) {
                         banks.add(&outside, lo, hi);
@@ -783,11 +788,11 @@ impl Builder<'_> {
                     }
                     for ([lo, hi], reach) in pieces {
                         for ([lo, hi], [near, far]) in stair_pit::around([lo, hi], [0.1, reach], &wells) {
-                            strip_in(street, SIDEWALK, edge + sign * (near + far) * 0.5, -0.19, far - near, 0.65, 0xffffff, lo, hi);
+                            strip_in(street, SIDEWALK, edge + sign * (near + far) * 0.5, -0.19, far - near, 0.65, look.blocks, lo, hi);
                         }
                         if !raised && open {
                             let taken = |x: f64, z: f64| {
-                                streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || rails_below(x, z) || land.water(x, z) || at_entrance(x, z, 0.05)
+                                streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || rails_below(x, z) || land.water(x, z) || at_entrance(x, z, 0.05) || road_bank::stood(x, z)
                             };
                             let outside = Brink { at: &at, edge: edge + sign * reach, sign, top: road_bank::TOP, ground: &|x, z| land.ground(x, z), taken: &taken };
                             banks.add(&outside, lo, hi);
@@ -834,8 +839,8 @@ impl Builder<'_> {
                     cuts.extend(wells.iter().filter(|(_, q)| q[0] < 1.8 && q[1] > 1.4).map(|w| w.0));
                     cuts.extend(tight.iter().filter(|(_, reach)| *reach < 1.9).map(|t| t.0));
                     for [lo, hi] in rest(0., length, &mut cuts) {
-                        strip(edge + sign * 1.61, 0.14, 0.27, 0.016, 0xd4a545, lo, hi);
-                        super::props::placing::guide(street, edge + sign * 1.61, lo, hi, &at);
+                        strip(edge + sign * 1.61, 0.14, 0.27, 0.016, look.strip, lo, hi);
+                        super::props::placing::guide(street, edge + sign * 1.61, lo, hi, &look, &at);
                     }
                     for d in js::upto(from + 3.75, to - 1.25, 9.1).filter(|d| !broken(*d, 0.4)) {
                         // Cast-iron storm grates lie at the gutter, outside the edge stripe.
@@ -912,7 +917,7 @@ impl Builder<'_> {
                 if stop.span != 0. {
                     // Widen the paving behind the posts, leaving the tactile line clear.
                     let (lo, hi) = (stop.t - half - 0.67, stop.t + half + 0.67);
-                    strip_in(street, SIDEWALK, edge + sign * 2.79, -0.19, 0.3, 0.65, 0xffffff, lo, hi);
+                    strip_in(street, SIDEWALK, edge + sign * 2.79, -0.19, 0.3, 0.65, look.blocks, lo, hi);
                 }
                 let post = |key: &str, p: Vector3, yaw: f64, w: f64, h: f64| signs.post(street, key, p, yaw, w, h);
                 shelter(street, &post, &stop, &at, yaw);
@@ -958,12 +963,18 @@ impl Builder<'_> {
             if !bridge && !freeway && to - from > 10. {
                 let lamp_at = if lamp { t } else { f64::INFINITY };
                 let crossing_at = crossing_at.unwrap_or(f64::INFINITY);
+                // What stands on the walk keeps off every crossing and the houses.
+                let apart = |d: f64, r: f64| occupied(d, r) || super::props::placing::on_crossing(&walks, d, r);
+                let open = |p: Vector3, gap: f64| clear(p, gap) && land.roof_at(p.x, p.z) == f64::NEG_INFINITY;
+                let room = Side { footpath: false, at: &at, edge, sign, side, from, to, width, yaw, lamp_at, crossing_at, blocked: &apart, clear: &open };
                 if !raised {
+                    let thing = super::props::placing::kerb_room(&room);
+                    let blocked = |d: f64, r: f64| occupied(d, r) || thing.is_some_and(|[t, half]| js::abs(d - t) < half + 0.6);
                     street_trees(
                         grove,
                         land,
                         floor,
-                        &Verge { at: &at, edge, sign, side, from, to, width, yaw, lamp_at, crossing_at, blocked: &occupied, seed: &seed, taken: Some(&at_entrance) },
+                        &Verge { at: &at, edge, sign, side, from, to, width, yaw, lamp_at, crossing_at, blocked: &blocked, seed: &seed, taken: Some(&|x: f64, z: f64, r: f64| at_entrance(x, z, r) || super::props::placing::taken(x, z, r) || super::props::placing::in_columns(course, x, z)) },
                     );
                 }
                 let walk = Side {
@@ -981,7 +992,7 @@ impl Builder<'_> {
                     blocked: &occupied,
                     clear: &clear,
                 };
-                super::props::placing::along(street, &walk);
+                super::props::placing::along(street, &room);
                 if course.line.code.starts_with('K') {
                     street_walkers(walkers, land, [x, z, u], row.name.is_some(), &walk);
                 }

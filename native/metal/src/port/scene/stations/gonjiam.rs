@@ -44,6 +44,13 @@ pub fn gonjiam_wall(c: &Course, st: &Platform, side: f64) -> f64 {
     if side < 0. { -reach } else { gap_at(c, st.d) + reach }
 }
 
+/// The slabs along one wall: from and to along the line, then across it.
+pub fn gonjiam_paving(c: &Course, st: &Platform, side: f64) -> [f64; 4] {
+    let wall = gonjiam_wall(c, st, side);
+    let (near, far) = if c.dir > 0. { (FROM, TO) } else { (TO, FROM) };
+    [st.d + c.dir * near, st.d + c.dir * far, wall + side * 0.6, wall + side * 9.]
+}
+
 type Point<'a> = &'a dyn Fn(f64, f64, f64) -> Vector3;
 pub fn gonjiam_walls(b: &Batch, st: &Platform, name: Mat) {
     let c = &*b.course;
@@ -94,8 +101,8 @@ pub fn gonjiam_walls(b: &Batch, st: &Platform, name: Mat) {
             b.box_(Mat::BASE, q, x(3.1), (foot - 0.4 - 1.7) / 2., 0.6, -1.7 - foot + 0.4, 0.6, PILLAR);
         }
         b.sweep(Mat::BASE, a, z, &[P(x(0.4), -1.7), P(x(3.6), -1.7), P(x(3.6), -0.95), P(x(0.4), -0.7)], PILLAR, 2.4, 4.);
-        let (near, far) = if dir > 0. { (FROM, TO) } else { (TO, FROM) };
-        pave(b, d(near), d(far), x(0.6), x(9.), &SLAB);
+        let [near, far, inner, outer] = gonjiam_paving(c, st, s);
+        pave(b, near, far, inner, outer, &SLAB);
         for e in [-1., 1.] {
             let end = if e < 0. { FROM } else { TO };
             let low = if e < 0. { -68. } else { 36. };

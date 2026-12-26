@@ -6,6 +6,7 @@ use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::ROOF_DECK;
+use crate::scene::props::placing::platform::ends_light;
 
 // Yangchon (G100), the only surface stop of the Gimpo Goldline. A low metal
 // house stands over each platform and leaves the two tracks open to the sky.
@@ -171,7 +172,9 @@ pub fn yangchon_station(s: &Shed) {
                 b.box_(Mat::STEEL, end + e * 0.05, x, f + h, span, 0.09, 0.1, FRAME);
             }
             for i in (0..=4).map(f64::from) {
-                b.box_(Mat::STEEL, end + e * 0.05, x + (i / 4. - 0.5) * span, f + 1.62, 0.08, 3.2, 0.1, FRAME);
+                // Two wide panes below, four small sashes across above them.
+                let (y, high) = if i % 2. != 0. && ends_light::wide_panes() { (2.585, 1.27) } else { (1.62, 3.2) };
+                b.box_(Mat::STEEL, end + e * 0.05, x + (i / 4. - 0.5) * span, f + y, 0.08, high, 0.1, FRAME);
             }
             b.box_(Mat::BASE, end + e * 0.05, x, (f + HEAD + roof) / 2., span, roof - f - HEAD, 0.12, METAL);
             b.box_(Mat::CEMENT, end + e * 0.06, m, (f - 0.51) / 2., w, f + 0.51, 0.16, 0x777875);

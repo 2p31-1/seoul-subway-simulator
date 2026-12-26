@@ -8,7 +8,7 @@ use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::Batch;
 use crate::scene::platform_finish::CANOPY_LAMP;
-use crate::scene::props::placing::platform::machine_row;
+use crate::scene::props::placing::platform::machine_row_along;
 use crate::scene::props::korail_sites::text;
 
 const BLUE: u32 = 0x1c50a6;
@@ -224,12 +224,14 @@ pub fn vends(line: &str, code: &str, fence: f64) -> bool {
 /// Cheonmasan: a glass waiting room with a dark ribbed head by the wall (38873), and
 /// next to it the machines of the common table (38872).
 /// The place along the platform is an estimate. True where the room takes the place of
-/// the common parts of the bay.
-pub fn bay(b: &Batch, code: &str, [i, bays]: [f64; 2], [d, mid, access]: [f64; 3], [x, w, fence]: [f64; 3], f: f64) -> bool {
+/// the common parts of the bay. `vended` tells that the machines stand.
+pub fn bay(b: &Batch, code: &str, [i, bays]: [f64; 2], [d, mid, access]: [f64; 3], [x, w, fence]: [f64; 3], f: f64, vended: &mut bool) -> bool {
     if !vends(&b.course.line.code, code, fence) {
         return false;
     }
-    let dir = b.course.dir;
+    // The bays are counted along the platform or against it.
+    let along = js::sign(mid - d);
+    let dir = along * b.course.dir;
     // The same place on the ground from either direction.
     let i = if dir > 0. { i } else { bays - 2. - i };
     let away = |k: f64| js::abs(mid + (k - i) * 2. * (mid - d) * dir - access);
@@ -239,7 +241,7 @@ pub fn bay(b: &Batch, code: &str, [i, bays]: [f64; 2], [d, mid, access]: [f64; 3
         return true;
     }
     if i == place + 1. {
-        machine_row(b, code, mid, x + fence * (w / 2. - 0.5), -fence, f);
+        *vended = machine_row_along(b, code, mid, x + fence * (w / 2. - 0.5), -fence, f, along);
     }
     false
 }

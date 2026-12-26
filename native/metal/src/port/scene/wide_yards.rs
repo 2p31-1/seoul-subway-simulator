@@ -1,4 +1,5 @@
 //! `src/scene/wide-yards.ts`.
+use crate::scene::open_concrete;
 use super::ballast::ballast;
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
 use super::open_station::Apron;
@@ -539,7 +540,7 @@ fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
         let line = [P(-side * 0.02 - 0.06, HEIGHT + 0.012), P(-side * 0.02 + 0.06, HEIGHT + 0.012)];
         b.sweep_with(Mat::PAINT, p, q, &line, 0xe2ded2, 1., steps, Sweep { shift: Some(&edge), ..Sweep::default() });
         let studs = [P(-side * 0.95 - 0.15, HEIGHT + 0.014), P(-side * 0.95 + 0.15, HEIGHT + 0.014)];
-        b.sweep_with(Mat::BUMPS, p, q, &studs, 0xffffff, 0.6, steps, Sweep { shift: Some(&edge), ..Sweep::default() });
+        b.sweep_with(open_concrete::tactile(b, Mat::BUMPS, true), p, q, &studs, 0xffffff, 0.6, steps, Sweep { shift: Some(&edge), ..Sweep::default() });
     }
     // Suwon: a pitched roof on square posts, white over a cyan foot as on the
     // Line 1 island beside it. The others have green wings on green posts
@@ -551,7 +552,7 @@ fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
         let along = || Sweep { shift: Some(axis), stretch: Some(&w), ..Sweep::default() };
         let sheet = |h: f64, k: f64| -> [ProfilePoint; 3] { [P3(-1., rim + h, k), P3(0., mid + h, k), P3(1., rim + h, k)] };
         b.sweep_with(ROOF_DECK, u, v, &sheet(0., 2.2), if green { 0x77705f } else { 0x8d9190 }, 0.8, steps, along());
-        b.sweep_with(Mat::BASE, u, v, &sheet(0.09, 1.), if green { 0x557f67 } else { 0x87a5b3 }, 1., steps, along());
+        b.sweep_with(open_concrete::roof(b), u, v, &sheet(0.09, 1.), if green { 0x557f67 } else { 0x87a5b3 }, 1., steps, along());
         for side in [-1., 1.] {
             let edge = |d: f64| axis(d) + side * w(d);
             let tube = |d: f64| axis(d) + side * w(d) * 0.6;

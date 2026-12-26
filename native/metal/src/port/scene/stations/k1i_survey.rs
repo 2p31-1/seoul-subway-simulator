@@ -3,7 +3,6 @@
 //! is room. Colours and kinds of things are read off the photographs named at
 //! each piece. Where a piece stands and how large it is are estimates. The words
 //! and pictures are our own.
-use super::canopies::vendors;
 use super::hall_fittings::print;
 use super::k1n_survey::Face::*;
 use super::k1n_survey::{Room, Spot};
@@ -368,14 +367,3 @@ fn sheets(s: &Spot, frame: u32) {
     s.face(key, [0., 1.5, 0.066], [1.94, 0.848]);
 }
 
-/// Songnae: two machines side by side on the platforms (35846). `side` is where
-/// they look where there is no fence, before a fence they turn their backs to it.
-/// Returns whether they stand here, so that no seat does. Which bay is an estimate.
-pub fn drinks(b: &Batch, id: &str, [d, x, f]: [f64; 3], side: f64, fence: f64, wide: f64) -> bool {
-    if !ours(b) || id != "149" {
-        return false;
-    }
-    let (q, s) = if fence == 0. { (x, side) } else { (x + fence * (wide / 2. - 0.6), -fence) };
-    vendors(b, d, q, f, s, &[0xd9762c, 0x9fa3a6], false);
-    true
-}

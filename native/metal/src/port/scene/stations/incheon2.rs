@@ -5,6 +5,7 @@
 //! below the deck. Three roofs are told apart in the photographs linked from
 //! docs/seoul-elevated-platforms.md. All dimensions are estimated from the
 //! people, doors and trains in the pictures.
+use crate::scene::open_concrete;
 use super::bridge_hall::end_hall;
 use super::geombawi::geombawi_passages;
 use super::grand_park::grand_park_bridge;
@@ -160,7 +161,8 @@ fn shell(&Section { b, st, a, z, c, r, f, .. }: &Section) {
         let line = |points: &[[f64; 2]], inset: f64, light: f64| {
             points.iter().map(|[x, y]| P3(c + s * (x - inset), y - inset * 0.7, light)).collect::<Vec<_>>()
         };
-        b.sweep(Mat::BASE, low, high, &line(&roof, 0., 1.), ALUMINIUM, 1., 3.2);
+        let top_line = line(&roof, 0., 1.);
+        b.sweep(open_concrete::sheet(b, &top_line), low, high, &top_line, ALUMINIUM, 1., 3.2);
         b.sweep(Mat::BASE, low, high, &line(&roof, 0.1, 1.5), ceiling, 1., 3.2);
         b.sweep(
             Mat::BASE,
@@ -618,7 +620,6 @@ fn platform(&Section { b, st, labels, f, a, z, c, r, .. }: &Section, s: f64, kin
     b.box_(Mat::PAINT, vend, v, f + 0.92, 0.72, 1.84, 0.96, 0xeef0ee);
     b.box_(Mat::LIGHT, vend - 0.08, v - s * 0.37, f + 1.28, 0.02, 0.86, 0.66, 0xb9cbd6);
     b.box_(Mat::PAINT, vend + 1.02 * dir, v, f + 0.94, 0.7, 1.88, 0.9, 0x2a5597);
-    super::ki2_survey::platform_bin(b, &st.stop.code, vend - 0.84 * dir, x(r - 0.24), s, f);
     for (t, screen) in [(-14.6, true), (-3.4, false), (9.6, true), (18.2, false)] {
         let d = st.d + t * dir;
         let q = x(edge + 1.95);

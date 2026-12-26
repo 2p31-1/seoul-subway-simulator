@@ -385,13 +385,6 @@ fn basket(s: &Spot) {
         }
     }
 }
-/// The bin beside the machines on the platforms of Geomdan Oryu (40743). `x` is
-/// the outer wall, on the side `s` of the tracks.
-pub fn platform_bin(b: &Batch, id: &str, d: f64, x: f64, s: f64, f: f64) {
-    if ours(b) && id == "I201" {
-        basket(&Spot { b, y: f, face: if s > 0. { Right } else { Left }, at: d, line: x });
-    }
-}
 /// The timber bench of the platforms, with two handles across it.
 pub(super) fn bench(room: &mut Room, places: &[(Face, f64)]) {
     let Some(s) = first(room, places, 1.96) else { return };

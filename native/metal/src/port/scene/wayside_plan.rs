@@ -9,11 +9,15 @@ use std::sync::Arc;
 
 use super::catenary::{ORIGIN, SPAN as MAST_SPAN};
 use super::gwangmyeong::gwangmyeong_layout;
+use super::lane_station::drawn_reach;
+use super::rail_signals::places::table::starting;
 use super::turnout::{platform_end, platform_reach, rail_centre};
+use super::way::common;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::mix;
 use crate::seoul::changeover::{CHANGEOVER_WARNING, Power, Signal as SignalSystem, changeover_sections};
+use crate::seoul::trunk::beside_view;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
@@ -308,14 +312,35 @@ fn distances(s: &Platform, t: &Platform, c: &Course, out: &mut Vec<WaysideSite>)
     }
 }
 
+/// The course that has the masts at `d`, the distance there, and -1 where it runs against
+/// this one. The same as in `rail_signals::places::mast`.
+fn masts_of(c: &Course, d: f64) -> (&Course, f64, f64) {
+    if let Some(lane) = &c.track.lane {
+        let (line, at, way) = masts_of(&lane.course, lane.reference(d));
+        return (line, at, -way);
+    }
+    match beside_view(c, d) {
+        Some((trunk, at, _)) => masts_of(trunk, at),
+        None => (c, d, 1.),
+    }
+}
 /// Keep a clear metre around each mounting point, including cabinets on
 /// the tunnel walkway and the concrete bases of the overhead line masts.
+///
+/// On the shared map the masts are those of the course that lays the track, so that
+/// the trains of every line and of both directions have their signals at one place. Where
+/// the two roads have levels of their own a train back lays its road itself, with masts
+/// counted from its own start. There the posts keep off both rows.
 fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f64 {
+    let (line, there, way) = if c.line.shared { masts_of(c, d) } else { (c, d, 1.) };
+    // One section of the scenery to either side.
+    let apart = c.line.shared && !common(line, there - 60., there + 60.);
     for offset in [0., 1.4, -1.4, 2.8, -2.8, 4.2, -4.2] {
-        let at = d + offset;
-        let tunnel = c.tunnel(at);
-        let grid = if tunnel { at / 24. } else { (at - ORIGIN) / MAST_SPAN };
-        if (grid - js::round(grid)).abs() * (if tunnel { 24. } else { MAST_SPAN }) < 1.2 {
+        let at = d + way * offset;
+        let mounted = there + offset;
+        let tunnel = line.tunnel(mounted);
+        let grid = mounted / 24.;
+        if if tunnel { (grid - js::round(grid)).abs() * 24. < 1.2 } else { in_row(mounted) || apart && in_row(line.length - mounted) } {
             continue;
         }
         let key = js::round(at) as i64;
@@ -329,12 +354,18 @@ fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f6
     }
     d
 }
+/// Whether a row of masts is close to `d` on the grid of a course that has its own.
+fn in_row(d: f64) -> bool {
+    let grid = (d - ORIGIN) / MAST_SPAN;
+    (grid - js::round(grid)).abs() * MAST_SPAN < 1.2
+}
+/// The end of the platform there, which can be that of a line with longer trains.
 fn signal_boundary(c: &Course, s: &Platform, side: f64) -> f64 {
     if c.line.code == "K1G" && s.stop.name == "광명" {
         let hall = gwangmyeong_layout(s.d, c.dir);
         return if side < 0. { hall.start } else { hall.end };
     }
-    platform_end(c, s, side)
+    s.d + side * drawn_reach(c, s, side)
 }
 fn station_pair(
     c: &Course,
@@ -352,7 +383,8 @@ fn station_pair(
         .as_ref()
         .and_then(|all| all.get(s.index.min(t.index)))
         .and_then(|r| r.single);
-    let start = signal_boundary(c, s, dir) + dir * 26.;
+    let seen = starting(c, s, dir).map(|u| s.d + dir * u);
+    let start = seen.unwrap_or_else(|| signal_boundary(c, s, dir) + dir * 26.);
     let end = signal_boundary(c, t, -dir) - dir * 58.;
     // The single roads of Lines 6 and 7 run through to the buffer stop, the
     // one between Munsan and Imjingang through Uncheon.
@@ -566,4 +598,120 @@ fn build(c: &Course) -> Vec<WaysideSite> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// On the shared map a signal is at one place for the trains of both lines over the same
+    /// rails and for both directions, and it keeps off the masts of the course that has them.
+    #[test]
+    fn signals_have_one_place_on_the_shared_map() {
+        use crate::scene::rail_signals::places::mast;
+        use crate::seoul::network::{Database, make_departure};
+        use crate::seoul::trunk::Home;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (mut wrong, mut count): (Vec<String>, usize) = (vec![], 0);
+        for (line, from, to) in [("K1S", "연천", "구로"), ("K1D", "의정부", "병점"), ("Kd", "한대앞", "오이도")] {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start = if dir > 0.0_f64 { 0 } else { db.route(line).stops.len() - 1 };
+                let (plan, tracks) = make_departure(&db, line, start, dir, None, None, true);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let place = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+                let (a, z): (f64, f64) = (place(from).min(place(to)), place(from).max(place(to)));
+                for site in WaysidePlan::of(&c).sites_in(a, z) {
+                    let WaysideSite::Signal(h) = site else { continue };
+                    let home = Home::of(&c, h.d, h.d, |_, _, _| true);
+                    if h.role == SignalRole::Circuit || Arc::ptr_eq(&home.course, &c) {
+                        continue;
+                    }
+                    count += 1;
+                    let at: f64 = home.reference(h.d);
+                    let near = |s: &WaysideSite| match s {
+                        WaysideSite::Signal(o) if o.reverse == (h.reverse != home.mirrored()) => Some((o.d - at).abs()),
+                        _ => None,
+                    };
+                    let off: f64 = WaysidePlan::of(&home.course).sites.iter().filter_map(near).fold(f64::INFINITY, f64::min);
+                    if off > 1.0_f64 {
+                        wrong.push(format!("{line} {dir:+} {:.1} {:?}: {off:.1} m from that of {}", h.d, h.role, home.course.line.code));
+                    }
+                    if !c.tunnel(h.d) && mast(&c, h.d) {
+                        wrong.push(format!("{line} {dir:+} {:.1}: in a mast", h.d));
+                    }
+                }
+            }
+        }
+        println!("{count} signals");
+        assert!(count > 100 && wrong.is_empty(), "{count} {wrong:#?}");
+    }
+
+    /// Where the two roads have levels of their own, a train back lays its road itself, with
+    /// masts on a grid of its own. Signals keep off the masts of the course that lays the road.
+    #[test]
+    fn signals_keep_off_the_masts_of_the_road_that_is_laid() {
+        use crate::scene::way::common;
+        use crate::seoul::network::{Database, departure, seoul_network};
+        use crate::seoul::trunk::Home;
+        // The scenery is built in sections of this length.
+        const SECTION: f64 = 60.;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (mut wrong, mut count, mut own): (Vec<String>, usize, usize) = (vec![], 0, 0);
+        for line in seoul_network(&db).iter().filter(|l| crate::seoul::map::on(&l.code)) {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start: usize = if dir > 0.0_f64 || line.code == "K2" { 0 } else { line.stops.len() - 1 };
+                let (plan, tracks) = departure(&db, &line.code, start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                for site in &WaysidePlan::of(&c).sites {
+                    let WaysideSite::Signal(h) = site else { continue };
+                    let st = c.nearest(h.d);
+                    let hidden = (st.d - h.d).abs() < drawn_reach(&c, st, h.d - st.d) + 1.2_f64;
+                    if h.role == SignalRole::Circuit || hidden || c.tunnel(h.d) {
+                        continue;
+                    }
+                    let a: f64 = js::floor(h.d / SECTION) * SECTION;
+                    let home = Home::of(&c, a, a + SECTION, common);
+                    let at: f64 = home.reference(h.d);
+                    if home.course.tunnel(at) {
+                        continue;
+                    }
+                    count += 1;
+                    own += usize::from(c.track.lane.is_some() && Arc::ptr_eq(&home.course, &c));
+                    let grid: f64 = (at - ORIGIN) / MAST_SPAN;
+                    let off: f64 = (grid - js::round(grid)).abs() * MAST_SPAN;
+                    if off < 1.199_f64 {
+                        wrong.push(format!("{} {dir:+} {:.1} {:?}: {off:.2} m from a mast of {home:?}", line.code, h.d, h.role));
+                    }
+                }
+            }
+        }
+        println!("{count} signals, {own} beside a road that a train back lays itself");
+        assert!(count > 0 && wrong.is_empty(), "{count} {wrong:#?}");
+    }
+
+    /// The same asked everywhere, also for a line that does not ride the shared map yet, on the
+    /// course that owns its masts: the place found is clear of the rows of both directions.
+    #[test]
+    fn posts_keep_off_the_masts_of_both_roads() {
+        use crate::seoul::network::{Database, make_departure};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut count: usize = 0;
+        for line in ["K1S", "K4"] {
+            let (plan, tracks) = make_departure(&db, line, 0, 1.0_f64, None, None, true);
+            let c = Course::new(&plan.line, 1.0_f64, &tracks);
+            for i in 0..c.length as usize {
+                let d: f64 = i as f64;
+                if c.beside(d) == 0.0_f64 || c.tunnel(d) || !std::ptr::eq(masts_of(&c, d).0, &c) {
+                    continue;
+                }
+                let at: f64 = clear_post(&c, d, None);
+                if c.tunnel(at) || common(&c, at, at) {
+                    continue;
+                }
+                count += 1;
+                assert!(!in_row(at) && !in_row(c.length - at), "{line} {d}: {at}");
+            }
+        }
+        assert!(count > 0);
+    }
 }

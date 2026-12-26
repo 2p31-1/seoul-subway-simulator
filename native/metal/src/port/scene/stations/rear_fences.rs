@@ -5,10 +5,11 @@
 //! and the 2.4 m boards, colours from the same photographs. `x` is the outer
 //! edge and `s` points away from the track.
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, P, P3};
 use crate::scene::stations::mixed_brick::brick_face;
 use crate::scene::stations::platform_backs::bound;
+use crate::scene::stations::sun_fence::sun_fence;
 use crate::scene::wayside::cross_section;
 
 fn posts(a: f64, z: f64, bay: f64, draw: &dyn Fn(f64, f64)) {
@@ -40,6 +41,11 @@ fn bar(b: &Batch, d: f64, x: f64, low: f64, high: f64, wide: f64, colour: u32) {
 }
 /// True when the station has its own rear fence.
 pub fn rear_fence(b: &Batch, id: &str, x: f64, s: f64, a: f64, z: f64, f: f64) -> bool {
+    if id == "K323" && !WEB_LOOK {
+        // It stands beyond the plain rail, which the platform keeps.
+        sun_fence(b, x, s, a, z);
+        return false;
+    }
     if id == "K328" {
         // Yadang (#18935, #19367, #19024): thin steel rails on the platform and a
         // fence of brown pickets between capped posts just outside it.
