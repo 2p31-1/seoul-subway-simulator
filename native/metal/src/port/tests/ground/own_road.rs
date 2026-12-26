@@ -3,7 +3,7 @@
 //! `cargo test --release -p seoul-port --test ground own_road -- --nocapture`
 //! PLACES=K9,Kd처럼 적으면 그 계통만 본다.
 use super::clearance::Stretch;
-use super::{FILES, lines};
+use super::{FILES, db, lines};
 use seoul_port::course::Course;
 use seoul_port::material::{Mat, Surfaces};
 use seoul_port::model::Model;
@@ -42,7 +42,8 @@ struct Train {
 
 /// 이 계통에서 선로가 갈릴 수 있는 열차들. 종별, 첫 역과 끝 역, 지나는 역, 오래 서는 역이 같으면 하나만 잰다.
 fn trains(key: &str) -> Vec<Train> {
-    let stops = &FILES.db.route(key).stops;
+    let db = db();
+    let stops = &db.route(key).stops;
     let last = stops.len() - 1;
     let mut out: Vec<Train> = [1., -1.]
         .map(|dir| Train {
@@ -55,7 +56,7 @@ fn trains(key: &str) -> Vec<Train> {
         })
         .into();
     // K9X의 시각표는 9호선의 역 번호를 쓴다.
-    let numbered = &FILES.db.route(corridor(key)).stops;
+    let numbered = &db.route(corridor(key)).stops;
     let names: Vec<&str> = numbered.iter().map(|s| s.name.as_str()).collect();
     let shift = usize::from(key == "K9X");
     let mut seen = HashSet::new();
@@ -247,7 +248,7 @@ fn ride(
     out: &mut Vec<String>,
 ) {
     let (plan, tracks) = departure(
-        &FILES.db,
+        &db(),
         key,
         train.index,
         train.dir,
