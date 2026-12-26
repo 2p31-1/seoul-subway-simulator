@@ -53,7 +53,7 @@ use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, gol
 use super::stations::everline_yard::{depot_openings, service_walk};
 use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_beside, between_level, handovers, mate_roads, other_roads, past_third, rise};
 use super::sunk_beside::{slab_beside, risen_way, sunk, sunk_way};
-use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads, yongsan_jungang};
+use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads};
 use super::split_side::split_side;
 use super::stations::mainline_islands::on_mainline_island;
 use super::stations::maglev_girder::maglev_viaduct;
@@ -82,6 +82,7 @@ use super::stations::ui_tunnel::{ui_bore, ui_mouth, ui_mouths, ui_points, ui_spa
 use super::terminal_markers::terminal_markers;
 use super::tunnel_cover::tunnel_cover;
 use super::turnout::{Axis, far_turnout_end, lone_road, long_yard, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
+use super::loop_bed::loop_bed;
 use super::platform_bed::platform_bed;
 use super::points::between_blades;
 use super::twin_bore::{in_twin_bore, twin_bores};
@@ -1481,7 +1482,7 @@ fn gap_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, open_bank: bool
     if js::max(apart(a), apart(z)) < 0.02 {
         return;
     }
-    // 둑에서는 loop_fill의 자갈(-0.42)과 풀(-0.4) 밑에 깐다.
+    // 둑에서는 loop_fill의 자갈(-0.42) 밑에 깐다.
     let top = if shallow && shared { -0.43 } else { -0.39 };
     let centre = |d: f64| (left(d) + right(d)) / 2.;
     let half = |d: f64| js::max(0.02, apart(d)) / 2. + 0.15;
@@ -1880,6 +1881,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             slab();
             if !own_decks {
                 gap_floor(b, a, z, &left, &right, open_bank, deck || river_span || jungang);
+                if open_bank {
+                    loop_bed(b, a, z);
+                }
             }
         }
     }
@@ -2862,7 +2866,6 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     uline_depot(b, a, z);
     super::props::placing::guideway_things(b, a, z);
     super::props::placing::ring_masts(b, a, z);
-    gyeongui_footbridge(b, a, z);
     split.extend(depot_ends(c));
     split.extend(crate::seoul::map::climb_ends(c).into_iter().flatten());
     split.extend(crate::seoul::map::dive_ends(c).into_iter().flatten());
@@ -3222,7 +3225,7 @@ pub fn gate_of_tunnel(b: &Batch, d: f64, under: Option<f64>, turned: bool) {
 // contact wires and the ballast transitions meet at both abutments.
 /// Beyond the platform ends the loops close on the mains over one level bed,
 /// as do the two roads on either side of a single island.
-/// Daeseong-ri shows ballast with a strip of grass down the middle.
+/// On open ground `loop_bed` lies over it, with the soil between roads farther apart.
 fn loop_fill(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
     let island = c.nearest((a + z) / 2.).siding.is_none();
@@ -3256,22 +3259,8 @@ fn loop_fill(b: &Batch, a: f64, z: f64) {
         if c.line.shared && neighbour_roads(c, a, z).iter().any(sunk) {
             continue;
         }
-        let lay = |share: f64, y: f64, color: u32, ease: Axis| {
-            let o = Sweep { shift: Some(&centre), stretch: Some(&|d| half(d) / w * ease(d)), ..Sweep::default() };
-            b.sweep_with(ballast(&b.kit), a, z, &[P(-w * share, y), P(w * share, y)], color, 1.48, 3., o);
-        };
-        lay(1., -0.42, 0xc2bbb0, &|_| 1.);
-        // The weeds between the roads thin out towards the platforms, and where
-        // the inner pair passes to the line beside, whose strip lies elsewhere.
-        let weeds = |d: f64| {
-            let st = c.nearest(d);
-            let out = js::min(js::abs(d - st.d) - platform_reach(c, st, d - st.d), crate::seoul::map::from_handover(c, d));
-            if c.line.shared { 0.01 + 0.99 * smoothstep(0., 40., out) } else { 1. }
-        };
-        // At Yongsan the through road runs up the middle.
-        if w > 1.6 && c.line.code != "Ke" && !yongsan_jungang(&c.line.code, &c.nearest((a + z) / 2.).stop.code) {
-            lay(0.46, -0.4, 0x9a9a62, &weeds);
-        }
+        let form = Sweep { shift: Some(&centre), stretch: Some(&|d| half(d) / w), ..Sweep::default() };
+        b.sweep_with(ballast(&b.kit), a, z, &[P(-w, -0.42), P(w, -0.42)], 0xc2bbb0, 1.48, 3., form);
     }
 }
 /// The running lines at a distance, then the sidings where there are any.

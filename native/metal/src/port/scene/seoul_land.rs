@@ -66,7 +66,7 @@ use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
 use super::wayside::road_axes;
 use super::siding_map::Span as SidingSpan;
-use super::siding_slopes::draw_bank;
+use super::siding_slopes::{draw_bank, draw_end};
 use super::yard_joins::{Join, Piece, YardMap, led_on, loose_ends, yard_joins};
 use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
@@ -1740,7 +1740,14 @@ impl SeoulLand {
         for track in self.siding_bridges(cell) {
             self.sidetrack(b, track, true);
         }
-        super::siding_ends::siding_ends(b, cell, |x, z| self.siding_level(x, z));
+        // 다른 선로의 위에서 끝나는 노반은 바닥판이라 비탈을 두지 않는다.
+        let bank = |at: [f64; 2], out: [f64; 2], rail: f64| {
+            let row = [at[0], at[1], at[0] + out[0] * 5., at[1] + out[1] * 5.];
+            if !WEB_LOOK && self.bed_parts(row, rail - 0.593, rail - 0.593).iter().all(|part| part.1.is_none()) {
+                draw_end(b, &PAVING, &self.surface, at, out, rail - 0.593, &|x, z, level| self.open_to_bank(x, z, level));
+            }
+        };
+        super::siding_ends::siding_ends(b, cell, |x, z| self.siding_level(x, z), bank);
         super::props::placing::track_ends(b, cell, |x, z| self.siding_level(x, z));
         let clear = |x: f64, z: f64| self.envelope.floor(x, z, 1.2, 1.2, 0.) == f64::NEG_INFINITY;
         yard_portals(b, cell, &|x, z| self.formation(x, z), &clear);

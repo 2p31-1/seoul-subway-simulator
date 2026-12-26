@@ -17,7 +17,7 @@ use super::turnout::platform_reach;
 use super::way::gap_at;
 use super::wire_changes::{APART, ASIDE, LIFT, TWIN, change_near, held_still, leaving, outward, pairs_near, tied, weighted};
 use super::wide_yards::mast_between;
-use super::wire_spans::{between, crossing as cut, halved, held_from, met, piece, point as plan, post, stagger, trunk};
+use super::wire_spans::{between, crossing as cut, halved, held_from, met, middle, nearest_post, piece, point as plan, post, stagger, trunk};
 use crate::course::Course;
 use crate::js;
 use crate::lines::{mix, smoothstep};
@@ -44,8 +44,11 @@ pub fn from_mast(c: &Course, d: f64) -> f64 {
 }
 /// 격자 사이에 더 세운 전주인지. 제 번호가 없다.
 pub fn between_masts(c: &Course, d: f64) -> bool {
-    let i = (d - ORIGIN) / span(c);
-    js::abs(i - js::round(i)) * span(c) > 1.
+    nearest_post(c, d).1 > 1.
+}
+/// `d`의 전주가 격자에서 갖는 자리. 옮겨 세운 전주도 제 차례의 번호를 갖는다.
+pub fn numbered_at(c: &Course, d: f64) -> f64 {
+    nearest_post(c, d).0 * span(c) + ORIGIN
 }
 /// `SPAN` 간격의 자리들. 전주를 세우는 곳은 `supports_on`을 쓴다.
 pub fn supports(a: f64, z: f64, mut visit: impl FnMut(f64, f64)) {
@@ -62,7 +65,7 @@ pub fn supports_on(c: &Course, a: f64, z: f64, mut visit: impl FnMut(f64, f64)) 
     let mut i = js::floor((a - ORIGIN) / span) - 1.;
     while (i - 1.) * span + ORIGIN < z {
         for (part, stands) in [(0., true), (0.5, halved(c, i))] {
-            let d = if part == 0. { post(c, i) } else { (i + part) * span + ORIGIN };
+            let d = if part == 0. { post(c, i) } else { middle(c, i) };
             if stands && d >= a && d < z {
                 visit(d, i + part);
             }
@@ -256,7 +259,8 @@ impl Run {
             back: [plan(c, ends[0], axes[0] + a), plan(c, ends[1], axes[1] + z)],
             height,
             paired: ties.iter().all(|t| js::truthy(t.return_offset)),
-            slack: js::pow((ends[1] - ends[0]) / span(c), 2.),
+            // 아치를 건너는 넓은 칸은 조가선을 더 세게 당긴 것으로 보고 전차선 위에 남긴다. 한도는 추정이다.
+            slack: js::min(1.8, js::pow((ends[1] - ends[0]) / span(c), 2.)),
             low,
         }
     }

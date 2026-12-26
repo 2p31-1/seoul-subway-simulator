@@ -4,8 +4,8 @@
 use super::ballast::{BED_TONE, slope_stone, yard_stone};
 use super::geometry::Batch;
 use super::land::Surface;
-use super::sidetrack_support::{STONE_WIDTH, WIDTH, bed_of};
-use crate::geom::{BoxGeometry, Geometry};
+use super::sidetrack_support::{STONE_WIDTH, WIDTH, bed_of, draw_sidetrack_bed};
+use crate::geom::{BoxGeometry, Geometry, Matrix4};
 use crate::js;
 use crate::lines::mix;
 use std::sync::{Arc, LazyLock};
@@ -37,6 +37,65 @@ fn bank(n: usize, sides: usize) -> Arc<Geometry> {
     }
     Arc::new(shape.compute_vertex_normals().bound())
 }
+/// 막힌 끝의 비탈: 윗변이 안쪽 끝에 모이고, 밑변은 안쪽에서 자갈의 너비에 두 비탈을 더한 만큼 넓다. 모양은
+/// 안쪽 밑변에 대한 윗변의 몫으로 고른다.
+static ENDS: LazyLock<Vec<Arc<Geometry>>> = LazyLock::new(|| (0..=STEPS).map(end_bank).collect());
+fn end_bank(n: usize) -> Arc<Geometry> {
+    let part = n as f64 / STEPS as f64;
+    let mut shape = BoxGeometry(&[]);
+    for v in &mut shape.vertices {
+        let (high, outer) = (v.position[1] > 0., v.position[2] > 0.);
+        if high || outer {
+            v.position[0] = (v.position[0] as f64 * part) as f32;
+        }
+        if high {
+            v.position[2] = -0.5;
+        }
+    }
+    Arc::new(shape.compute_vertex_normals().bound())
+}
+/// 막힌 끝에서 노반이 선로보다 더 나가는 길이. 추정이다.
+const BEYOND: f64 = 0.8;
+
+/// 막힌 선로의 끝 `at`에서 바깥 `out`으로, 노반을 조금 더 깔고 그 끝을 자갈 비탈로 내린다. `y`는 선로의
+/// 높이다. 전에는 자갈이 레일 끝에서 칼로 자른 듯 섰다. 비탈이 설 자리가 없거나 너무 높으면 놓지 않는다.
+pub fn draw_end(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surface, [x, z]: [f64; 2], out: [f64; 2], y: f64, clear: &dyn Fn(f64, f64, f64) -> bool) -> bool {
+    let (nx, nz) = (out[1], -out[0]);
+    let point = |along: f64, side: f64| [x + out[0] * along + nx * side, z + out[1] * along + nz * side];
+    // 레일의 높이에서 밑변의 가장 낮은 땅까지. 밑변은 높이만큼 나가므로 한 번 더 잰다.
+    let tall = |reach: f64| {
+        let ([a, c], [u, v]) = (point(BEYOND, 0.), point(BEYOND + js::max(reach, 0.5), 0.));
+        bed_of(ground, [a, c, u, v], y, y, STONE_WIDTH + 2. * reach).elements[5]
+    };
+    let first = tall(0.);
+    let high = tall(RUN * first);
+    if high - UNDER > HIGH {
+        return false;
+    }
+    let half = STONE_WIDTH / 2.;
+    let n = js::max(1., js::floor(half / (half + RUN * high) * STEPS as f64));
+    let (wide, long) = (STONE_WIDTH * STEPS as f64 / n, RUN * high);
+    let fits = |along: f64, side: f64, level: f64| {
+        let [a, c] = point(along, side);
+        clear(a, c, level)
+    };
+    let open = [-1., 0., 1.].into_iter().all(|side| {
+        fits(BEYOND, side * TOP, y + OVER - UNDER)
+            && [0.3, 0.65, 1.].into_iter().all(|t| fits(BEYOND + long * t, side * mix(wide / 2., half, t) * 0.95, y + OVER - UNDER - high * t))
+    });
+    if !open {
+        return false;
+    }
+    let [u, v] = point(BEYOND, 0.);
+    if !draw_bank(b, ground, [x, z, u, v], y, y, clear) {
+        draw_sidetrack_bed(b, paving, ground, [x, z, u, v], y, y, false);
+    }
+    let [cx, cz] = point(BEYOND + long / 2., 0.);
+    let m = *Matrix4::new().set([wide * nx, 0., long * out[0], cx, 0., high, 0., y + OVER - high / 2., wide * nz, 0., long * out[1], cz, 0., 0., 0., 1.]);
+    b.add(&ENDS[n as usize], slope_stone(&b.kit), &m, 0x9c9386);
+    true
+}
+
 /// 비탈의 높이가 `high`일 때 윗변의 몫(`STEPS`로 나눈 것)과 밑변의 반너비.
 fn spread(high: f64) -> (usize, f64) {
     let n = js::max(1., js::floor(TOP / (TOP + RUN * high) * STEPS as f64));
@@ -104,6 +163,20 @@ mod tests {
                 let reach = |side: f32| BANKS[n * 4 + sides].vertices.iter().map(|v| v.position[0] * side).fold(0., f32::max) as f64 * 2. * half;
                 let want = |on: bool| if on { half } else { TOP };
                 assert!((reach(-1.) - want(sides & 1 != 0)).abs() < 1e-3 && (reach(1.) - want(sides & 2 != 0)).abs() < 1e-3);
+            }
+        }
+    }
+    /// 막힌 끝의 비탈은 위에서 자갈의 너비로 시작해 바깥으로만 내려가고, 면이 모두 밖을 본다.
+    #[test]
+    fn the_end_of_a_bank_falls_away() {
+        for n in 1..=STEPS {
+            let shape = &ENDS[n];
+            for v in &shape.vertices {
+                let [x, y, z] = v.position;
+                assert!(y < 0. || z == -0.5, "윗변은 안쪽 끝에 있다");
+                assert!((x.abs() - 0.5).abs() < 1e-6 || (x.abs() - 0.5 * n as f32 / STEPS as f32).abs() < 1e-6);
+                let up = v.normal[1];
+                assert!(up.is_finite() && (y < 0. || up > -1e-3));
             }
         }
     }
