@@ -754,7 +754,7 @@ impl Core {
     fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network, part: bool) -> Self {
         let mut st = st.clone();
         if between_islands(&st) {
-            st.siding = Some("middle".into());
+            st.track.siding = Some("middle".into());
         }
         let st = &st;
         let code = &*c.line.code;
