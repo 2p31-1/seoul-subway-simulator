@@ -7811,6 +7811,10 @@
 {"id": "wire-lap-ac-side", "route": "K1", "dir": 1, "station": "지행", "offset": 552, "view": "free", "spot": [260, -20, 5.5], "yaw": 90, "pitch": 0, "fov": 60, "time": "12:00", "tags": ["wire", "wire-lap"], "note": "장력 구간이 바뀌는 자리, 왼쪽 옆에서"},
 {"id": "wire-lap-ac-end", "route": "K1", "dir": 1, "station": "지행", "offset": 552, "view": "free", "spot": [306, 0.5, 4.2], "yaw": 0, "pitch": 8, "fov": 55, "time": "12:00", "tags": ["wire", "wire-lap"], "note": "장력 구간이 바뀌는 자리, 가닥이 묶이는 전주 앞에서"},
 {"id": "wire-lap-t-cab", "route": "K3", "dir": 1, "station": "정발산", "offset": 208, "view": "free", "spot": [109, 0, 2.9], "yaw": 0, "pitch": 11, "fov": 45, "time": "12:00", "tags": ["wire", "wire-lap"], "note": "강체 전차선의 두 막대가 겹치는 자리, 운전실 높이에서"},
-{"id": "wire-lap-t-close", "route": "K3", "dir": 1, "station": "정발산", "offset": 208, "view": "free", "spot": [120.5, 0.9, 4.1], "yaw": -10, "pitch": 10, "fov": 50, "time": "12:00", "tags": ["wire", "wire-lap"], "note": "강체 전차선의 두 막대가 겹치는 자리, 가까이에서"}
+{"id": "wire-lap-t-close", "route": "K3", "dir": 1, "station": "정발산", "offset": 208, "view": "free", "spot": [120.5, 0.9, 4.1], "yaw": -10, "pitch": 10, "fov": 50, "time": "12:00", "tags": ["wire", "wire-lap"], "note": "강체 전차선의 두 막대가 겹치는 자리, 가까이에서"},
+{"id": "wire-loose-dongducheon", "route": "K1", "dir": 1, "station": "동두천", "offset": -130, "view": "front", "pitch": 8, "time": "12:00", "tags": ["wire", "wire-loose"], "note": "측선 전선의 끝이 전주에 묶이는지, 역 앞 5~37 m"},
+{"id": "wire-loose-dobongsan", "route": "K1", "dir": 1, "station": "도봉산", "offset": -215, "view": "front", "pitch": 8, "time": "12:00", "tags": ["wire", "wire-loose"], "note": "측선 전선의 끝이 전주에 묶이는지, 역의 앞뒤 70 m"},
+{"id": "wire-loose-changdong-a", "route": "K1", "dir": 1, "station": "창동", "offset": -312, "view": "front", "pitch": 8, "time": "12:00", "tags": ["wire", "wire-loose"], "note": "측선 전선의 끝이 전주에 묶이는지, 역 앞 162 m의 왼쪽"},
+{"id": "wire-loose-changdong-b", "route": "K1", "dir": 1, "station": "창동", "offset": 135, "view": "front", "pitch": 8, "time": "12:00", "tags": ["wire", "wire-loose"], "note": "측선 전선의 끝이 전주에 묶이는지, 역 뒤 285 m의 왼쪽"}
 ]
 }
