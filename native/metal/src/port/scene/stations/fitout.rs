@@ -1859,7 +1859,7 @@ impl Room<'_> {
                     b.face(Mat::SHADOW, d, x + s * 0.3, f + 0.026, 0.9, 3.5, 0., 0xffffff, -HALF);
                 }
             }
-            b.box_(Mat::PAINT, d, x + s * 0.09, h, 0.07, 0.74, 1.42, if fit.niche { 0x55472d } else { 0x8a7134 });
+            b.box_(Mat::PAINT, d, x + s * 0.09, h, 0.07, 0.74, 1.42, 0x55472d);
             b.face(labels.name_for(s < 0.), d, x + s * 0.13, h, 1.34, 0.66, s * HALF, WHITE, 0.);
         }
         if width < 3. {
