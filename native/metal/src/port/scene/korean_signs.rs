@@ -201,6 +201,7 @@ pub struct KoreanSigns {
     /// A concourse below the tracks.
     low: bool,
     seoul_metro: bool,
+    city_doors: bool,
     /// Names printed straight onto the lintel of the screen doors.
     pub flush: Option<Lintel>,
     /// Gyeongui-Jungang and Gyeongchun platforms above ground.
@@ -310,11 +311,14 @@ pub fn korean_signs(line: &Arc<Line>, st: &Platform, links: &[Arc<Line>], low: b
     let guro_station = rail && s.code == "141";
     let everline = (line.code == "Kk").then(|| hex(everline_hue(&s.code)));
     let seoul_metro = station_operator(line, &s.code, st.outside) == Some(Operator::City);
+    // Beyond Onsu another operator runs the stations, but the grey door heads
+    // carry the same small white names (#18797, #6654, #302, #18790, #4846).
+    let city_doors = seoul_metro || line.code == "K7";
     let uline = line.code.starts_with("Kj") && s.code.starts_with('U');
     let special = gangnam || kwangwoon || namwirye || suwon || geumjeong || guro_station || hongik_rail;
     let banded = door_head(&line.code, &s.code).is_some_and(|head| head.band.is_some());
-    let printed = seoul_metro && !jayang && !special && !bare_head(line, s) && !banded;
-    let directional = uline || seoul_metro || kwangwoon || suwon || hongik_rail || (rail && st.outside) || arex || maglev || gold;
+    let printed = city_doors && !jayang && !special && !bare_head(line, s) && !banded;
+    let directional = uline || city_doors || kwangwoon || suwon || hongik_rail || (rail && st.outside) || arex || maglev || gold;
     let north_rail = directional && rail && st.outside && !special && !seoul_metro && !oksu_rail && among(&line.code, "cf");
     let flush = if north_rail { Some(Lintel::Pale) } else { lintel(&line.code, &s.code).filter(|_| printed) };
     KoreanSigns {
@@ -353,6 +357,7 @@ pub fn korean_signs(line: &Arc<Line>, st: &Platform, links: &[Arc<Line>], low: b
         uline,
         low,
         seoul_metro,
+        city_doors,
         flush,
         north_rail,
         directional,
@@ -2754,7 +2759,7 @@ impl KoreanSigns {
             }
             return;
         }
-        if self.seoul_metro {
+        if self.city_doors {
             return self.metro_header(p, side, prev, next);
         }
         if self.directional {
