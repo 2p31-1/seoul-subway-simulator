@@ -128,6 +128,9 @@ pub const GRAIN_PITCH: f64 = 2.4;
 /// Long narrow slabs of grey slate in the hall of Hanseong Baekje (19277, 24127,
 /// 25715). Their size is judged by the tactile pads.
 pub const PLANK_PAVING: Mat = mat("paving-plank");
+/// Charcoal slate with a split face, slabs of 0.6 by 0.3 m in running bond, in the halls of the
+/// airport railway in town and of the Gyeongui Line above it (25880, 24863, 26762).
+pub const SLATE_PAVING: Mat = mat("paving-slate");
 pub const CEILING: Mat = mat("ceiling-panel");
 /// Share of the ceiling factors of Lines 5 to 8 that is still wanted. They
 /// were set when a face that looks down had half of its present light.
@@ -853,6 +856,36 @@ fn planks(c: &Pen, w: f64, h: f64) {
         c.fill_rect(x, y, 10. + rng.next() * 46., 1.);
     }
 }
+/// Drawn pale, the halls bring the grey. The picture covers `GRAIN_PITCH`. The slabs differ in
+/// tone, and shallow steps where the stone was split run along them.
+fn slates(c: &Pen, w: f64, h: f64) {
+    const ROWS: usize = 8;
+    const LONG: usize = 4;
+    c.set_fill_style(css("#8d8b88"));
+    c.fill_rect(0., 0., w, h);
+    let rng = random(2486.);
+    let (long, row) = (w / LONG as f64, h / ROWS as f64);
+    let tone = ["#d6d4d0", "#cbc9c6", "#dedcd7", "#c3c2c1", "#d2cfc9", "#cdcccb", "#bebcb9"].map(css);
+    let [rise, fall] = ["#ffffff20", "#35343222"].map(css);
+    for i in 0..ROWS {
+        let shift = if i % 2 == 1 { long / 2. } else { 0. };
+        let row_tone: Vec<usize> = (0..LONG).map(|_| (rng.next() * 7.) as usize % 7).collect();
+        for j in 0..=LONG {
+            // The slab cut by the edge of the picture goes on at the other side.
+            let (x, y) = ((j as f64 - 1.) * long + shift, i as f64 * row);
+            c.set_fill_style(tone[row_tone[j % LONG]]);
+            c.fill_rect(x + 1., y + 1., long - 2., row - 2.);
+        }
+    }
+    for n in 0..2600 {
+        let (x, y) = (rng.next() * w, rng.next() * h);
+        let (wide, deep) = (8. + rng.next() * rng.next() * 90., 1. + rng.next() * 2.);
+        for (off, ink) in [(0., rise), (deep, fall)] {
+            c.set_fill_style(if n % 5 == 0 { fall } else { ink });
+            c.fill_rect(x, y + off, wide, deep);
+        }
+    }
+}
 fn tiles(rows: usize, columns: usize, joint: f64, color: &str, bond: bool) -> Texture {
     jointed(rows, columns, [joint; 2], color, bond)
 }
@@ -1477,6 +1510,7 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("studs-open"),
     mat("paving-grain"),
     mat("paving-plank"),
+    mat("paving-slate"),
     mat("wall-square"),
     mat("wall-mosaic"),
     mat("wall-hex"),
@@ -1642,6 +1676,7 @@ pub fn finish_materials(kit: &Surfaces) {
             // on the floor that no photograph shows.
             set("paving-grain", canvas_map(1024., 1024., grained).repeating(), 0.5, 0.);
             set("paving-plank", canvas_map(1024., 1024., planks).repeating(), 0.5, 0.);
+            set("paving-slate", canvas_map(1024., 1024., slates).repeating(), 0.78, 0.);
         }
         set("wave-tile", canvas_map(256., 256., waves).repeating(), 0.78, 0.);
         set("cable-tray", canvas_map(64., 64., cable_tray).repeating(), 0.7, 0.);

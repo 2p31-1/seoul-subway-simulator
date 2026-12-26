@@ -9,6 +9,7 @@ use super::nine_ceiling::{Room, Skip, annulus, disc, round};
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
 use crate::scene::geometry::{Batch, HALF, P, P3};
+use crate::scene::platform_finish::{GRAIN_PITCH, WALL_GRAIN};
 
 /// A column: distance, side, radius and height.
 pub type Post = [f64; 4];
@@ -577,7 +578,7 @@ pub fn own_hall(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, .. }:
                 for (i, d) in js::upto(gate - 6., z - 0.3, 0.62).enumerate() {
                     if i % 2 == 1 {
                         let strip = [P(x + s * 0.01, y + 0.13), P(x + s * 0.01, top)];
-                        b.sweep(Mat::GRANITE, d, js::min(z, d + 0.62), &strip, 0x4b4f53, 1.2, 3.2);
+                        b.sweep(WALL_GRAIN, d, js::min(z, d + 0.62), &strip, 0x777778, GRAIN_PITCH, 3.2);
                     }
                 }
             }
