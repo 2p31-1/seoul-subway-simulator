@@ -49,7 +49,7 @@ use super::road_network::{Road, RoadId, RoadMap, RoadNetwork};
 use super::road_over::SideTracks;
 use super::seoul_bridges::metro_bridge_roads;
 use super::cheongnyangni_yard;
-use super::sidetrack_support::{Feed, SidetrackLevels, draw_sidetrack_bed, on_platform, sidetrack_clear, sidetrack_mast_clear, yard_feed};
+use super::sidetrack_support::{Feed, SidetrackLevels, draw_sidetrack_bed, joined, on_platform, sidetrack_clear, sidetrack_mast_clear, wire_fed, yard_feed};
 use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, holding, set_verge_land};
 use super::woodland::{self, Woodland};
@@ -66,7 +66,7 @@ use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
 use super::wayside::road_axes;
 use super::siding_map::Span as SidingSpan;
-use super::yard_joins::{Join, Piece, YardMap, loose_ends, yard_joins};
+use super::yard_joins::{Join, Piece, YardMap, led_on, loose_ends, yard_joins};
 use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
@@ -1787,6 +1787,35 @@ impl SeoulLand {
         let track = span.map_or_else(|| self.side_track(row), |span| self.siding_bridge(span));
         track.map(|SideTrack { x, z, u, v, y, h }| Piece { x, z, u, v, y, h })
     }
+    /// 측선의 전차선이 이 칸의 두 끝에서 끝나는지. 전선이 있는 칸이 그려져 이어지거나, 본선이나 그리로
+    /// 드는 선로가 그 자리를 넘겨받으면 끝나지 않는다.
+    fn wire_ends(&self, row: [f64; 4]) -> [bool; 2] {
+        let shown = |row| self.piece(row);
+        let fouls = |row| self.fouls(row);
+        let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
+        [false, true].map(|end| {
+            let [x, z] = if end { [row[2], row[3]] } else { [row[0], row[1]] };
+            let on = |next: &[f64; 4]| *next != row && wire_fed(*next) && self.piece(*next).is_some();
+            let blocked = |next: &[f64; 4]| *next != row && self.fouls(*next);
+            let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+            let mut cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
+            // 짧은 다리는 칸의 표에 없다. 그 끝은 표의 자리와 몇 cm 다를 수 있다.
+            let mut bridged = || {
+                cells.any(|cell| {
+                    super::siding_map::spans(cell).iter().any(|span| {
+                        let [a, b, u, v] = span.row;
+                        let near = js::min(js::hypot(&[a - x, b - z]), js::hypot(&[u - x, v - z])) < 0.05;
+                        near && span.row != row && wire_fed(span.row) && self.siding_bridge(span).is_some()
+                    })
+                })
+            };
+            let next = || joined(&self.data.yards, x, z);
+            if next().any(on) || bridged() {
+                return false;
+            }
+            !next().any(blocked) || !led_on(&self.course, &map, row, end, &|d| road_axes(&self.course, d, false))
+        })
+    }
     /// `bridge`: 밑을 채우지 않고 바닥판과 양옆의 보로 받친다.
     fn sidetrack(&self, b: &Batch, SideTrack { x, z, u, v, y, h }: SideTrack, bridge: bool) {
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
@@ -1849,10 +1878,16 @@ impl SeoulLand {
                 block(Mat::BASE, ((n as f64 + 0.5) / stands - 0.5) * span, 1.4, 0.44, v3(0.12, 0.3, 0.12), 0x8f8a80);
             }
         }
-        if wired && span > 6. && !under_portals(cx, cz) {
+        let last = if wired && !WEB_LOOK { self.wire_ends([x, z, u, v]) } else { [false; 2] };
+        // 칸마다 처음에 전주가 서고, 전차선이 끝나는 자리에는 어느 끝이든 선다.
+        for (i, last) in last.into_iter().enumerate() {
+            if !wired || under_portals(cx, cz) || !(last || i == 0 && span > 6.) {
+                continue;
+            }
+            let (ex, ez) = if i == 0 { (x, z) } else { (u, v) };
             // Try either shoulder, then the narrower gap in a parallel yard.
             let free = |q: &f64| {
-                let (px, pz) = (x + normal.x * q, z + normal.z * q);
+                let (px, pz) = (ex + normal.x * q, ez + normal.z * q);
                 self.envelope.floor(px, pz, 1.52, 1.52, 0.) == f64::NEG_INFINITY
                     && sidetrack_mast_clear(&self.data.yards, px, pz)
                     && !on_platform(&self.course, px, pz)
@@ -1862,15 +1897,19 @@ impl SeoulLand {
                     && !under_flyover(&self.course, px, pz)
                     && (WEB_LOOK || !on_mainline_island(px, pz, 0.3))
             };
-            if let Some(q) = [2.32, -2.32, 2., -2.].into_iter().find(free) {
-                let (side, end) = (js::sign(q), -span / 2.);
+            // 끝나는 전차선은 멀리 선 전주의 긴 팔에라도 묶는다. 먼 거리는 추정이다.
+            let far = [2.8, -2.8, 3.3, -3.3, 3.8, -3.8, 4.4, -4.4, 5., -5., 5.7, -5.7];
+            let far = far.into_iter().filter(|_| last);
+            if let Some(q) = [2.32, -2.32, 2., -2.].into_iter().chain(far).find(free) {
+                let (side, end) = (js::sign(q), if i == 0 { -span / 2. } else { span / 2. });
+                let arm = js::max(2.465, js::abs(q) + 0.145);
                 block(Mat::BASE, end, q, 3.44, v3(0.21, 6.52, 0.21), 0x979a95);
                 for level in [2.1, 5.3, 6.58] {
                     block(Mat::BASE, end, q, level, v3(0.252, 0.092, 0.252), 0x60605a);
                 }
                 block(Mat::CEMENT, end, q, 0.73, v3(0.42, 1.12, 0.42), 0x938f84);
                 block(Mat::CEMENT, end, q - side * 0.22, 0.12, v3(0.98, 0.32, 0.74), 0x8c8980);
-                block(Mat::BASE, end, side * 0.95, 6.62, v3(3.03, 0.11, 0.11), 0x999b94);
+                block(Mat::BASE, end, side * (arm - 0.565) / 2., 6.62, v3(arm + 0.565, 0.11, 0.11), 0x999b94);
                 block(Mat::RUBBER, end, 0., 6.32, v3(0.134, 0.57, 0.14), 0x50432f);
                 block(Mat::STEEL, end, 0., 5.65, v3(0.055, 0.95, 0.055), 0x484542);
                 block(Mat::STEEL, end, side * 0.53, 5.31, v3(1.54, 0.06, 0.07), 0x5c5a53);

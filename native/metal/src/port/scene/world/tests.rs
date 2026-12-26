@@ -161,7 +161,14 @@ fn korail_name_boards_keep_their_size() {
             let names: Vec<_> = faces.iter().filter(|f| keys.contains(&f.0)).map(|f| f.1).collect();
             let list: Vec<_> = names.iter().map(|[d, x, y, w, h, _]| format!("{:.1}/{x:.2}/{y:.2} {w:.2}x{h:.2}", d - st.d)).collect();
             println!("{} {} {} {}: {}", line.code, st.stop.code, st.stop.name, st.layout.as_deref().unwrap_or("-"), list.join(", "));
-            let Some(plaque) = labels.plaque.as_ref().filter(|_| !names.is_empty()) else { continue };
+            if names.is_empty() {
+                continue;
+            }
+            // Boards without a picture of their own hung too wide on the branches.
+            let Some(plaque) = labels.plaque.as_ref() else {
+                bad.extend(names.iter().find(|f| f[3] > 2.6).map(|f| format!("{} {} {}: {:.2} x {:.2}", line.code, st.stop.code, st.stop.name, f[3], f[4])));
+                continue;
+            };
             seen += 1;
             if let Some(f) = names.iter().find(|[.., w, h, _]| (w / h / (plaque.px / plaque.py) - 1.).abs() > 0.05 || *w > 2.6) {
                 bad.push(format!("{} {} {}: {:.2} x {:.2} for {} x {}", line.code, st.stop.code, st.stop.name, f[3], f[4], plaque.px, plaque.py));
