@@ -72,12 +72,14 @@ mod tests {
                 hang(&b, eye, [d, 3_f64], 4_f64, way);
                 let p = b.coord(d, 3_f64, 4_f64);
                 let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
-                for p in b.around(&[[p.x, p.y, p.z]], [2_f64, 2_f64, 2_f64]).iter().flat_map(|(_, t)| t) {
-                    low = js::min(low, p[1]);
-                    high = js::max(high, p[1]);
+                for q in b.around(&[[p.x, p.y, p.z]], [2_f64, 2_f64, 2_f64]).iter().flat_map(|(_, t)| t) {
+                    low = js::min(low, q[1]);
+                    high = js::max(high, q[1]);
                 }
-                assert!(js::abs(high - 4_f64) < 0.01_f64, "{line} {stop}: {high}");
-                assert!(low > 3.4_f64 && low < 3.9_f64, "{line} {stop}: {low}");
+                // From the ceiling down: the track here is not at height 0.
+                let (low, high) = (low - p.y, high - p.y);
+                assert!(js::abs(high) < 0.01_f64, "{line} {stop}: {high}");
+                assert!(low > -0.6_f64 && low < -0.1_f64, "{line} {stop}: {low}");
                 seen += 1_usize;
             }
         }
