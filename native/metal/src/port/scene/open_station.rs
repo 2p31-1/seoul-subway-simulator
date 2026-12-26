@@ -1009,8 +1009,10 @@ pub fn station_doors(
             b.box_(Mat::BASE, d + o * (width * 0.5 + 0.023), x, f + 1.137, 0.235, 2.274, 0.111, jamb);
             // No coloured ticks beside the pads on the Gyeongui, Gyeongchun and Ui lines,
             // nor on the Ansan Line from Sanbon to Oido (#6583, #24865, #18773, #295, #18774).
+            // Choji has the sheets of `queue_marks` in their place (1255, 956).
+            let sheets = !WEB_LOOK && &*c.line.code == "Ki" && id == "S26";
             let ansan = station_key(&c.line.code, id).0 == "K4" && ("444"..="456").contains(&station_key(&c.line.code, id).1);
-            let plain = bundang || ansan || orange_pads(&c.line.code, id) || uline && !WEB_LOOK || sillim || ["Kc", "Kf", "Kl"].iter().any(|line| c.line.code.starts_with(line));
+            let plain = bundang || ansan || sheets || orange_pads(&c.line.code, id) || uline && !WEB_LOOK || sillim || ["Kc", "Kf", "Kl"].iter().any(|line| c.line.code.starts_with(line));
             if panes.is_none() && look.is_none() && !metro && !older && !later && !dangsan && !shin && !gtx && !gold && !nine && !airport && !line1 && !plain {
                 b.box_(Mat::PAINT, d + o * (width * 0.5 + 0.19), edge + s * 1.28, f + 0.017, 0.61, 0.01, 0.066, trim);
             }
