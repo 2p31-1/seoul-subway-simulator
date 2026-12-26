@@ -15,7 +15,7 @@ use super::stations::pungsan::stone_cut;
 use super::stations::sindun::{open_fields, walled_cut};
 use super::turnout::{Axis, platform_reach};
 use super::verge::{free_of_tables, in_tables};
-use super::way::{FENCE, gap_at, outer_axis};
+use super::way::{gap_at, outer_axis};
 use super::yard_joins::join_openings;
 use crate::course::Course;
 use crate::js;
@@ -36,6 +36,9 @@ const ROW: usize = 3;
 /// The terrain comes up to the walls where it lies higher than this (`seoul_land.rs`). Below, it
 /// is lowered beside the track and nothing leans on them.
 pub(super) const LAND: f64 = 0.8;
+/// Over an underpass shorter than this the walls go on. An estimate: it is the length up to which
+/// `rail_ground.rs` rests a deck on its two abutments alone.
+const UNDERPASS: f64 = 18.;
 
 /// The land above the rails. It comes down to where there are no walls.
 pub fn rise(c: &Course, d: f64) -> f64 {
@@ -72,6 +75,37 @@ fn number(d: f64) -> f64 {
 fn middle(i: f64) -> f64 {
     (i + 0.5) * PIECE
 }
+/// The bridge under the whole of piece `i`, if it is longer than an underpass.
+fn bridge(c: &Course, i: f64) -> Option<(f64, f64)> {
+    let under = |a: f64, z: f64| z - a >= UNDERPASS && a <= i * PIECE + 1e-6 && z >= (i + 1.) * PIECE - 1e-6;
+    let deck = super::rail_ground::rail_decks(c).iter().find(|p| under(p.a, p.z)).map(|p| (p.a, p.z));
+    deck.or_else(|| super::bridges::spans(c).iter().find(|p| under(p.a, p.b)).map(|p| (p.a, p.b)))
+}
+/// Whether nothing around piece `i` needs a wall. `land` is how high it lies at the pieces of the
+/// same bridge that would have one. A slope that climbs past `LAND` keeps its walls as a whole,
+/// because the terrain comes up to them.
+fn low(i: f64, land: impl Fn(f64) -> Option<f64>) -> bool {
+    [-1., 1.].iter().all(|way| {
+        let mut k = i;
+        while let Some(up) = land(k) {
+            if up > LAND {
+                return false;
+            }
+            k += way;
+        }
+        true
+    })
+}
+/// Whether piece `i` would stand on the deck of a bridge, which has parapets of its own. The walls
+/// begin again at the abutment.
+fn on_bridge(c: &Course, i: f64) -> bool {
+    let Some(own) = bridge(c, i) else { return false };
+    let land = |k: f64| {
+        let up = rise(c, middle(k));
+        (up > -0.8 && own.0 <= k * PIECE + 1e-6 && own.1 >= (k + 1.) * PIECE - 1e-6).then_some(up)
+    };
+    low(i, land)
+}
 fn held(c: &Course, i: f64, bed: usize, side: f64) -> bool {
     let d = middle(i);
     let apart = own_decks(c, d);
@@ -79,6 +113,7 @@ fn held(c: &Course, i: f64, bed: usize, side: f64) -> bool {
         && rise(c, d) > -0.8
         && !(c.line.code.starts_with("K1") && c.nearest(d).stop.code == "139")
         && holds(c, d, side, foot(c, d, bed, apart, side))
+        && !on_bridge(c, i)
 }
 /// Whether piece `i` stands: in a row of `ROW` at least, or before land that needs it. `land` is
 /// how high that lies at a piece with a wall.
@@ -157,7 +192,8 @@ pub fn clear_of(c: &Course, a: f64, z: f64, side: f64, x0: Axis) -> Vec<(f64, f6
 }
 /// Closes the fence that stands from `a` to `z` against the wall that begins or ends there: a
 /// post at the end, and its rails turned in to the back of the wall.
-pub fn close_fence(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
+/// `line` is the place of the fence.
+pub fn close_at(b: &Batch, a: f64, z: f64, side: f64, x0: Axis, line: Axis) {
     /// Half the wall, and a little into it.
     const BACK: f64 = OFF + 0.15;
     if WEB_LOOK {
@@ -168,9 +204,10 @@ pub fn close_fence(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
             continue;
         }
         let at = d - way * 0.035;
-        b.box_(Mat::STEEL, at, x0(at) + side * FENCE, -0.52, 0.07, 2.11, 0.07, 0x767971);
+        b.box_(Mat::STEEL, at, line(at), -0.52, 0.07, 2.11, 0.07, 0x767971);
+        let out = (line(d) - x0(d)) * side;
         for y in [-0.44, 0.03, 0.48] {
-            b.box_(Mat::STEEL, d + way * 0.05, x0(d) + side * (BACK + FENCE) / 2., y, FENCE - BACK + 0.035, 0.038, 0.032, 0x888782);
+            b.box_(Mat::STEEL, d + way * 0.05, x0(d) + side * (BACK + out) / 2., y, out - BACK + 0.035, 0.038, 0.032, 0x888782);
         }
     }
 }

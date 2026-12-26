@@ -1,4 +1,5 @@
 //! `src/scene/catenary-types.ts`.
+use super::gyeongbu_masts::laced_portals;
 use super::turnout::platform_reach;
 use crate::course::Course;
 use crate::js;
@@ -76,6 +77,9 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
         // Gyeongin: overhead truss (vVKWyFbRGKY 2305 s). Gyeongbu:
         // multiple feeder frames over the four tracks (S9hQu2RW5nw 5150 s).
         if (id.starts_with("P14") || id.starts_with("P15")) && st.track.parallel {
+            return Crossbeam;
+        }
+        if laced_portals(c, d) {
             return Crossbeam;
         }
         if n >= 142. && n <= 161. {

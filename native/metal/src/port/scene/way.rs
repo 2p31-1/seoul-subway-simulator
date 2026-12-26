@@ -18,7 +18,7 @@ use super::guro_yard::{guro_layout, guro_limits, guro_yard};
 use super::gwangmyeong::gwangmyeong_layout;
 use super::gwangmyeong_yard;
 use super::gyeongin_station::{gaebong_at, gaebong_junction, get_gaebong, gyeongin_bed, gyeongin_siding};
-use super::ground_walls::{self, clear_of, close_fence};
+use super::ground_walls;
 use super::gyeongui::{cutting_end, gyeongui_footbridge};
 use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder};
 use super::gyeongwon_yard::{gyeongwon_extra, spur_openings};
@@ -36,7 +36,7 @@ use super::far_walls::far_walls;
 use super::line1_lineside::line1_lineside;
 use super::nine_loop::loop_width;
 use super::noryangjin_market::noryangjin_market;
-use super::open_bank::{CUTTING_CAP, CUTTING_RECESS, CUTTING_WALL, RIB_TOP, grass_edge_at, open_bank_at, parting_at, ribbed_at, unfenced_at};
+use super::open_bank::{CUTTING_CAP, CUTTING_RECESS, CUTTING_WALL, RIB_TOP, grass_edge_at, open_bank_at, parting_at, ribbed_at};
 use super::hapjeong_hood::draw_hapjeong_hood;
 use super::oryu_yard::{oryu_limits, oryu_section, oryu_yard};
 use super::rail_ground::{
@@ -44,7 +44,6 @@ use super::rail_ground::{
     carried,
 };
 use super::rigid_ocs::{rigid_ocs, tunnel_ocs};
-use super::road_rail::beside_levels;
 use super::seongsu::junction_tracks;
 use super::seoul_tunnel::{
     bore_at, bore_portal, bore_spacing, city_vaults, early_bores, line_nine_shield, saetgang_cuts, saetgang_portal, seoul_tunnel, shared_arch,
@@ -68,7 +67,7 @@ use super::sindap_bank::draw_sindap_bank;
 use super::yongdap_bank::draw_yongdap_bank;
 use super::sindorim_hood::draw_sindorim_hood;
 use super::stations::bank_scrub::bank_scrub;
-use super::stations::bubal_arch::{dark_cut, flat_headwall, hill_lift, open_shoulder, orange_arch};
+use super::stations::bubal_arch::{dark_cut, flat_headwall, hill_lift, orange_arch};
 use super::stations::chowol_viaduct::{RAILING, stay_towers, viaduct_rail};
 use super::stations::gonjiam_works::gonjiam_works;
 use super::stations::gwanggyo::gwanggyo_hoops;
@@ -2028,54 +2027,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                     interval(u, v, 1.54, &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q, -0.18, 0.44, 0.025, 0.021, 0x413e36), 0.);
                 }
             }
-            // A lane beside the bank can come nearer to the track than the fence stands.
-            let clear = |(u, v)| {
-                let line = |d: f64| x0(d) + side * FENCE;
-                let off = |(u, v)| super::off_road::off_carriageways(c, u, v, line, FENCE_REACH);
-                beside_neighbours(c, u, v, line).into_iter().flat_map(off).collect::<Vec<_>>()
-            };
-            // Nor across a side track of the map, whichever line's road it joins.
-            let clear = |piece| clear(piece).into_iter().flat_map(|(u, v)| off_sidings(c, u, v, &|d| x0(d) + side * FENCE));
-            let fenced = if unfenced_at(c, mid) || open_shoulder(c, mid) { vec![] } else { standing(c, side, a, z) };
-            // The wire fences at Geomam and Banwol and those of the Gyeongchun Line take its place.
-            let own = c.line.code == "Ke" || !crate::material::WEB_LOOK && (gyeongchun || c.line.code == "K4");
-            let wire = if own { barriers(c, a, z) } else { vec![] };
-            let wire = wire.into_iter().find(|r| r.side == side && matches!(r.style, "lowFence" | "paleNet" | "fieldWall"));
-            let wire = wire.map(|r| [r.first, r.last]).or_else(|| super::props::placing::slope_fence(c, a, z, side));
-            let beside = |(u, v): (f64, f64)| match wire {
-                Some([first, last]) => vec![(u, js::min(v, first)), (js::max(u, last), v)],
-                None => vec![(u, v)],
-            };
-            // Its posts go down to 1.575 m below the rail.
-            let founded = |(u, v)| carried(c, u, v, side, x0, FENCE + 0.035, -1.575);
-            for (a1, z1) in fenced.into_iter().flat_map(beside).filter(|(u, v)| v > u).flat_map(|(u, v)| beside_levels(c, u, v)).flat_map(clear).flat_map(founded).flat_map(|(u, v)| clear_of(c, u, v, side, x0)) {
-                close_fence(b, a1, z1, side, x0);
-                interval(
-                    a1,
-                    z1,
-                    3.2,
-                    &mut |d, _| {
-                        // Over the bore at Byeongjeom the posts stand on its roof.
-                        let p = b.coord(d, x0(d) + side * FENCE, 0.);
-                        let foot = if super::byeongjeom_dive::on_roof(c, p.x, p.z, 0.3) { -0.55 } else { -1.575 };
-                        b.box_(Mat::STEEL, d, x0(d) + side * FENCE, (0.535 + foot) / 2., 0.07, 0.535 - foot, 0.07, 0x767971);
-                    },
-                    0.,
-                );
-                for y in [-0.44, 0.03, 0.48] {
-                    let x = side * FENCE;
-                    b.sweep_with(
-                        Mat::STEEL,
-                        a1,
-                        z1,
-                        &[P(x, y - 0.019), P(x, y + 0.019), P(x + 0.032, y + 0.019)],
-                        0x888782,
-                        1.,
-                        2.,
-                        Sweep { shift: Some(x0), ..Sweep::default() },
-                    );
-                }
-            }
+            super::between_lines::draw(b, a, z, side, x0, standing(c, side, a, z));
             return;
         }
         if slab_line(c) {
@@ -2554,7 +2506,7 @@ pub fn flatten(c: &Course, list: Vec<Gap>) {
 }
 /// What still stands between `a` and `z`.
 /// The parts of a row at `x` that stand clear of the side tracks of the map.
-fn off_sidings(c: &Course, a: f64, z: f64, x: Axis) -> Vec<(f64, f64)> {
+pub(super) fn off_sidings(c: &Course, a: f64, z: f64, x: Axis) -> Vec<(f64, f64)> {
     let land = verge_land(c).filter(|_| c.line.shared);
     let yard = land.as_ref().and_then(|l| l.yard.as_ref());
     if yard.is_none() && WEB_LOOK {
@@ -2730,6 +2682,15 @@ fn track_along(
             dark_end(&b, d);
         }
         model.append(0, b.finish());
+    }
+    // The fences of those whose tracks alone are drawn.
+    for (o, [from, to]) in super::between_lines::drawn_apart(c, a, z) {
+        let mut b = Batch::new(&o, kit, "Track beside");
+        b.section = Some([from, to]);
+        b.part = true;
+        b.wire = Some(Box::new(Batch::new(&o, kit, "Fence beside")));
+        track_span(&b, from, to, |_, _, _| None);
+        model.append(0, b.wire.take().unwrap().finish());
     }
     trim_grass(&mut model);
     if let Some(lamps) = &mut lamps {

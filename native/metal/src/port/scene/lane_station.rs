@@ -390,6 +390,7 @@ fn trains_of_one_platform_share_a_stop_sign() {
         }
     }
     println!("{pairs} pairs");
+    assert!(pairs > 0, "no two trains at one edge");
     assert!(wrong.is_empty(), "{} of {pairs}: {wrong:#?}", wrong.len());
 }
 

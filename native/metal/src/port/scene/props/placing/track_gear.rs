@@ -258,7 +258,9 @@ mod tests {
     fn they_lie_on_the_track() {
         let c = course("K1");
         let b = Batch::new(&c, &Surfaces::open(), "");
+        let mut seen = 0_usize;
         for site in beacons(&c).iter().filter(|s| national(&c, s.d)) {
+            seen += 1;
             for roll in [-0.08, 0., 0.08] {
                 let m = pose(&b, site, 0., 0.365, roll).elements;
                 let way = if site.reverse { -1. } else { 1. };
@@ -273,6 +275,7 @@ mod tests {
                 assert!(m[0] * (r.x - l.x) + m[2] * (r.z - l.z) > 1.8, "{site:?}");
             }
         }
+        assert!(seen > 0, "nothing on the track");
     }
     /// Each chunk builds its own, and none twice.
     #[test]
@@ -303,6 +306,7 @@ mod tests {
             let plan = WaysidePlan::of(&c);
             let kept: Vec<_> = beacons(&c).into_iter().filter(|s| s.kind == BeaconKind::Ats && !replaced(&c, s)).collect();
             let own = starting_coils(&c, -200., c.length + 200.);
+            let mut seen = 0_usize;
             for site in &plan.sites {
                 let WaysideSite::Signal(h) = site else { continue };
                 // Nothing is laid beyond the ends of the course.
@@ -315,13 +319,16 @@ mod tests {
                 }
                 let near = |s: &&Beacon| s.reverse == h.reverse && (0. ..60.).contains(&((h.d - s.d) * way));
                 let n = kept.iter().chain(&own).filter(near).count();
+                seen += 1;
                 assert!(n <= 1 && (n == 1 || !matches!(key, "K1" | "K1S" | "Kc")), "{key} {h:?} {n}");
             }
+            assert!(seen > 0 || !matches!(key, "K1" | "K1S" | "Kc"), "{key}: no starting signal");
         }
     }
     /// The coil and the plate with the number of cars never touch.
     #[test]
     fn coils_keep_clear_of_the_stop_plates() {
+        let mut seen = 0_usize;
         for key in ["K1", "K1S", "K1D", "Kc", "Kf", "Kh"] {
             let c = course(key);
             let kept = beacons(&c).into_iter().filter(|s| s.kind == BeaconKind::Ats && !replaced(&c, s));
@@ -330,10 +337,12 @@ mod tests {
                 if st.absent || st.siding.as_deref() == Some("bypass") {
                     continue;
                 }
+                seen += 1;
                 let gap = js::abs(site.d - plate(&c, st, site.reverse));
                 assert!(gap > CLEAR - 0.01, "{key} {} {site:?} {gap}", st.stop.name);
             }
         }
+        assert!(seen > 0, "no coil at any platform");
     }
     #[test]
     fn the_photographed_stations_are_found() {
@@ -353,6 +362,7 @@ mod tests {
     #[test]
     fn few_are_left_out_at_turnouts() {
         let kit = Surfaces::open();
+        let (mut seen, mut left) = (0_usize, 0_usize);
         for key in ["K1", "K1S", "K4", "Kc", "Kd", "Kf", "Kh", "Ki"] {
             let c = course(key);
             let kept = beacons(&c).into_iter().filter(|s| !replaced(&c, s));
@@ -367,7 +377,11 @@ mod tests {
                 }
             }
             println!("{key}: {out} of {}", all.len());
+            seen += all.len();
+            left += out;
         }
+        // Some are there to be looked at, and some of them are laid.
+        assert!(left < seen, "{left} of {seen}");
     }
 
     /// South of Gangmae the down road runs up to 7 m over the other one, which keeps its beacons.

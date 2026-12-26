@@ -76,6 +76,7 @@ const CABIN: [f64; 2] = [2.45, 2.6];
 
 /// The island at Changdong and what stands on it, `[u, v]`.
 const ISLAND: [[f64; 2]; 2] = [[114., 149.], [-5.6, 3.2]];
+const WHITE: u32 = 0xffffff;
 const RED: u32 = 0xc8382c;
 const ORANGE: u32 = 0xe08a2c;
 const GREEN: u32 = 0x4fb03a;
@@ -118,11 +119,14 @@ fn stepped(b: &Batch, center: Vector3, turn: f64, far: f64, build: impl Fn(&Batc
 }
 /// Laid on the slope of the ground between its two ends, `long` apart.
 fn laid(lot: &Lot, made: &Made, p: Point, yaw: f64, long: f64) {
+    made.set(lot.b, &slope(lot, p, yaw, long));
+}
+fn slope(lot: &Lot, p: Point, yaw: f64, long: f64) -> Matrix4 {
     let (s, c) = js::sin_cos(yaw);
     let end = |r: f64| lot.level([p[0] + s * r, p[1] + c * r]);
     let [front, back] = [end(long / 2.), end(-long / 2.)];
     let turn = *Quaternion::default().set_from_euler(Euler::ordered(-js::atan2((front - back) / long, 1.), yaw, 0., Order::YXZ));
-    made.set(lot.b, Matrix4::new().compose(v3(p[0], (front + back) / 2., p[1]), turn, v3(1., 1., 1.)));
+    *Matrix4::new().compose(v3(p[0], (front + back) / 2., p[1]), turn, v3(1., 1., 1.))
 }
 
 fn gojan(b: &Batch) {
@@ -156,7 +160,8 @@ fn gojan(b: &Batch) {
         for (u, long, color) in CABINS {
             let p = on([u, BELOW]);
             if free(p, 2.) {
-                laid(&lot, &cabin(long, color, lod), p, yaw, long);
+                // The deck keeps rain and snow off them (#41410).
+                cabin(long, color, lod).sheltered_at(b, &slope(&lot, p, yaw, long), WHITE);
             }
         }
     });
@@ -313,17 +318,18 @@ fn changdong(b: &Batch) {
         let Some(lot) = Lot::new(b) else { return };
         let post = tree_post(lod);
         for (i, (p, color)) in TREES.into_iter().enumerate() {
-            post.scaled(b, lot.on(on(p), LIFT), i as f64 * 0.7, v3(1., 1., 1.), color);
+            // All of the island lies below the deck.
+            post.sheltered(b, lot.on(on(p), LIFT), i as f64 * 0.7, color);
         }
     });
     stepped(b, center, turn, SMALL, |b, lod| {
         let Some(lot) = Lot::new(b) else { return };
         let [tub, stone] = [tub(lod), stone(lod)];
         for p in TUBS {
-            tub.put(b, lot.on(on(p), LIFT), 0.);
+            tub.sheltered(b, lot.on(on(p), LIFT), 0., WHITE);
         }
         for (i, p) in STONES.into_iter().enumerate() {
-            stone.put(b, lot.on(on(p), LIFT), i as f64 * 1.1);
+            stone.sheltered(b, lot.on(on(p), LIFT), i as f64 * 1.1, WHITE);
         }
     });
 }
@@ -333,7 +339,6 @@ fn tree_post(lod: Lod) -> Arc<Made> {
     mesh_of("park tree of steel", lod, tree_form)
 }
 fn tree_form(f: &mut Form, near: bool) {
-    const WHITE: u32 = 0xffffff;
     f.rod(GLOSSY, WHITE, [0., -0.2, 0.], [0., 4.4, 0.], 0.11, if near { 12 } else { 6 });
     for i in 0..6 {
         let (s, c) = js::sin_cos(i as f64 * js::PI / 3.);
@@ -360,10 +365,11 @@ fn stone_form(f: &mut Form, near: bool) {
 #[cfg(test)]
 mod tests {
     use super::super::super::form::FINISHES;
+    use super::super::super::weathered::DRY;
     use super::super::viaduct::tests::{courses, flat};
     use super::*;
     use crate::course::Course;
-    use crate::material::Surfaces;
+    use crate::material::{Mat, Surfaces};
     use crate::scene::stations::lot::lot_ground;
     use crate::scene::subway_entrances::entrances;
     use crate::scene::verge::set_verge_land;
@@ -371,6 +377,9 @@ mod tests {
     /// Half of a pier with its paint, across the line.
     const PIER: f64 = 1.2;
 
+    fn thing(key: Mat) -> bool {
+        FINISHES.contains(&key) || DRY.iter().any(|d| d.1 == key)
+    }
     /// Places of all but the paving, on open ground or with roads everywhere.
     fn built(c: &std::sync::Arc<Course>, level: f64, open: bool, build: fn(&Batch)) -> Vec<[f64; 3]> {
         set_verge_land(c, flat(level, if open { 9. } else { 0. }));
@@ -378,7 +387,7 @@ mod tests {
         build(&b);
         let draws = b.finish().draws;
         assert!(draws.iter().all(|d| d.range.is_some_and(|r| r.far <= FAR && r.near < r.far)));
-        let things = draws.iter().filter(|d| FINISHES.contains(&d.material)).flat_map(|d| &d.instances);
+        let things = draws.iter().filter(|d| thing(d.material)).flat_map(|d| &d.instances);
         let mut out: Vec<_> = things.map(|i| [0, 1, 2].map(|k| f64::from(i.columns[3][k]))).collect();
         out.sort_by(|p, q| p.partial_cmp(q).unwrap());
         out
@@ -432,6 +441,32 @@ mod tests {
         let all = TREES.iter().map(|t| t.0).chain(TUBS).chain(STONES).collect::<Vec<_>>();
         for (i, p) in all.iter().enumerate() {
             assert!(all[..i].iter().all(|q| js::hypot(&[p[0] - q[0], p[1] - q[1]]) > 1.3), "{p:?}");
+        }
+    }
+    /// Snow lies on the train and the track in the grass, and not on what stands below a deck.
+    #[test]
+    fn the_decks_keep_the_snow_off() {
+        use crate::scene::weather::WeatherEffects;
+        let c = &courses("K4")[0];
+        for (site, level, build, both) in [(&GOJAN, 9.9, gojan as fn(&Batch), true), (&CHANGDONG, 23., changdong as fn(&Batch), false)] {
+            set_verge_land(c, flat(level, 9.));
+            let kit = Surfaces::open();
+            let b = Batch::new(c, &kit, "snow");
+            build(&b);
+            let snow = WeatherEffects { ground: [0., 1.], ..WeatherEffects::default() };
+            snow.cover_ground(&kit, std::iter::empty(), None);
+            let [mut open, mut below] = [0, 0];
+            for draw in b.finish().draws.iter().filter(|d| thing(d.material)) {
+                let white = kit.material(draw.material).weather.is_some();
+                for i in &draw.instances {
+                    let [x, _, z] = i.columns[3].map(f64::from);
+                    // Everything at Gojan but the cabins is more than 17 m from the line.
+                    let under = js::abs(site.local(x, z)[1]) < 6.;
+                    assert_eq!(white, !under && !WEB_LOOK, "{:?} at {x} {z}", draw.material);
+                    *if under { &mut below } else { &mut open } += 1;
+                }
+            }
+            assert!(below > 0 && (open > 0) == both, "{open} {below}");
         }
     }
     /// The shapes from afar take the same room as those nearby, for much less.
