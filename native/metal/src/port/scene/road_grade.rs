@@ -732,6 +732,12 @@ impl RoadGrade {
     /// 굴 위는 괜찮다. 측선은 땅에 놓이므로 그 둘레의 땅은 건드리지 않는다.
     fn may_fill(&self, x: f64, z: f64, base: f64, rise: f64) -> bool {
         const AROUND: f64 = 66.;
+        // 역 앞 광장의 바닥은 거친 땅과 따로 평평하게 깔린다. 그 둘레의 격자점 하나만 돋우면 풀 덮인 뿔이 바닥을
+        // 뚫고 선다(안양역 앞 로터리). 거리는 어림이다.
+        const SQUARE: f64 = 50.;
+        if to_entrance(x, z) < SQUARE {
+            return false;
+        }
         let c = &*self.course;
         let roof = (self.clearance)(x, z, AROUND, AROUND, 0.);
         let below = || roof < base - 3. && project(c, x, z).is_none_or(|d| c.tunnel(d));
