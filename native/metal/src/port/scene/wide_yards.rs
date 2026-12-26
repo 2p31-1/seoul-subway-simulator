@@ -99,6 +99,10 @@ struct Four {
     /// road, and the loop beyond it.
     mapped: [[f64; 3]; 11],
     paving: u32,
+    /// Both ends of the low islands, away from Seoul from the middle of the high ones (OSM
+    /// 624401448, 528933603, 624370796 and 624352365). They are longer than those and reach
+    /// past them mostly on one side.
+    low: [f64; 2],
 }
 impl Four {
     /// Loops on the player's side and beyond the opposite road.
@@ -108,22 +112,22 @@ impl Four {
     }
 }
 #[rustfmt::skip]
-static OSAN: Four = Four { near: 8.35, loops: [11.2, 10.], paving: 0x847570, mapped: [
+static OSAN: Four = Four { near: 8.35, loops: [11.2, 10.], paving: 0x847570, low: [-118., 135.], mapped: [
     [8.9, 13., 7.8], [10., 16.1, 9.1], [10.6, 17.4, 9.5], [11.2, 18.7, 9.8], [11.8, 19.8, 10.1], [11.4, 20.9, 10.6],
     [11.2, 21.8, 10.], [11., 22.9, 9.1], [10.6, 23.8, 8.4], [9.5, 21.8, 9.7], [6.6, 20.5, 10.3],
 ] };
 #[rustfmt::skip]
-static SEOJEONGNI: Four = Four { near: 7.7, loops: [11.9, 12.5], paving: 0x9a8d72, mapped: [
+static SEOJEONGNI: Four = Four { near: 7.7, loops: [11.9, 12.5], paving: 0x9a8d72, low: [-160., 137.], mapped: [
     [10.1, 15.8, 9.3], [12.4, 17.5, 12.3], [12.4, 19.5, 11.8], [11.6, 20.3, 11.9], [11.7, 20.1, 12.2], [11.8, 19.7, 12.5],
     [12., 19.5, 12.7], [12.2, 19.1, 13.], [12.4, 17.3, 10.4], [9., 15.2, 7.9], [4.7, 14., 4.7],
 ] };
 #[rustfmt::skip]
-static PYEONGTAEK: Four = Four { near: 10.75, loops: [11.2, 10.2], paving: 0x74706c, mapped: [
+static PYEONGTAEK: Four = Four { near: 10.75, loops: [11.2, 10.2], paving: 0x74706c, low: [-128., 233.], mapped: [
     [6.7, 16.1, 8.6], [8.8, 20.3, 9.6], [10.5, 23.5, 10.6], [10.9, 24.1, 10.9], [11.2, 24.7, 10.6], [11.3, 25.5, 10.2],
     [11.4, 26.2, 9.9], [11.2, 26.8, 9.6], [10.5, 27., 10.2], [9.8, 27.4, 10.1], [10.5, 26.5, 9.4],
 ] };
 #[rustfmt::skip]
-static SEONGHWAN: Four = Four { near: 9.65, loops: [9.5, 9.8], paving: 0x7d7a76, mapped: [
+static SEONGHWAN: Four = Four { near: 9.65, loops: [9.5, 9.8], paving: 0x7d7a76, low: [-108., 132.], mapped: [
     [7.8, 17.8, 8.9], [9.6, 19.9, 11.], [9.9, 21.9, 10.5], [9.5, 23.4, 9.9], [9.5, 23.4, 9.9], [9.4, 23.6, 9.8],
     [9.4, 23.7, 9.7], [9.4, 23.8, 9.6], [9.5, 23.8, 9.6], [9.6, 23.7, 9.1], [10., 23.1, 8.9],
 ] };
@@ -172,10 +176,27 @@ const CHEONAN: [[f64; 5]; 7] = [
     [-35.5, -46., -50.8, -62., 32.1], [-35.8, -46.3, -50.6, -62.2, 32.1], [-35.9, -46.1, -50.3, -62.4, 32.1], [-35.5, -45.9, -49.9, -62.8, 32.4],
     [-34.9, -45.6, -49.9, -62.8, 32.3], [-34.6, -45.5, -50., -62.5, 32.1], [-34.4, -45.5, -50.1, -62.3, 31.7],
 ];
+// The four roads south of the Line 1 platforms, every 10 m from 150 m, where the road for
+// Sinchang closes up to them.
+#[rustfmt::skip]
+const CHEONAN_SOUTH: [[f64; 4]; 18] = [
+    [-32.9, -44.4, -48.8, -60.8], [-32.1, -43.6, -48., -60.1], [-31., -42.5, -46.9, -59.], [-29.9, -41.5, -45.9, -57.9],
+    [-28.8, -40.4, -44.8, -56.8], [-27.6, -39.3, -43.6, -55.5], [-27.7, -39.4, -43.6, -55.6], [-27.7, -39.5, -43.7, -55.6],
+    [-27.8, -39.6, -43.8, -55.7], [-27.9, -39.7, -43.9, -55.8], [-27.9, -39.8, -44., -55.8], [-28., -40., -44., -55.9],
+    [-28., -40., -44.1, -55.9], [-28., -40., -44.1, -55.9], [-28., -40., -44.1, -55.3], [-28., -40., -44.2, -54.3],
+    [-28.1, -40., -44.3, -53.2], [-28.1, -40., -44.4, -52.2],
+];
+/// Both ends of the low islands there (OSM 624352454 and 624352457).
+const CHEONAN_LOW: [f64; 2] = [-83., 317.];
 fn beside_road(c: &Course, st: &Platform, d: f64, n: usize) -> f64 {
-    let u = clamp(((d - st.d) * c.dir + 150.) / 50., 0., 6.);
+    let t = (d - st.d) * c.dir;
+    let u = clamp((t + 150.) / 50., 0., 6.);
     let at = |n: usize| between(|k| CHEONAN[k][n - 1], CHEONAN.len(), u);
-    if c.dir == 1. { at(n) } else { at(5) - at(n) }
+    let v = clamp((t - 150.) / 10., 0., CHEONAN_SOUTH.len() as f64 - 1.);
+    let south = between(|k| CHEONAN_SOUTH[k][n - 1], CHEONAN_SOUTH.len(), v);
+    let x = at(n) + (south - at(n)) * smoothstep(100., 150., t);
+    // The opposite Line 1 road closes up as well.
+    if c.dir == 1. { x } else { at(5) + (gap_at(c, d) - at(5)) * smoothstep(100., 150., t) - x }
 }
 /// Distance between the two Line 1 roads near a station with other roads in
 /// between.
@@ -417,7 +438,7 @@ pub fn wide_yards(b: &Batch, a: f64, z: f64) {
                     st,
                     a,
                     z,
-                    Low { wrap: false, from: -125., to: 135., hall: None, paving: 0x77706b, green: true, axis: &axis, half: &half },
+                    Low { wrap: false, from: CHEONAN_LOW[0], to: CHEONAN_LOW[1], hall: None, paving: 0x77706b, green: true, axis: &axis, half: &half },
                 );
             }
         }
@@ -471,21 +492,30 @@ fn roofless(code: &str) -> Option<[f64; 2]> {
 }
 fn four_yard(b: &Batch, st: &Platform, plan: &Four, a: f64, z: f64) {
     let c = &*b.course;
-    let [p, q] = reach(b, st, [a, z], [-128., 128.]);
-    if q - p < 0.05 {
-        return;
-    }
     let gap = gap_at(c, st.d);
     let [own, far] = plan.sides(c);
-    b.sweep(ballast(&b.kit), p, q, &[P(-own - 2.6, -0.6), P(gap + far + 2.6, -0.6)], 0xb9b2a4, 1.48, 2.);
-    for x in [plan.near / 2., gap - plan.near / 2.] {
+    let [p, q] = reach(b, st, [a, z], [-128., 128.]);
+    if q - p >= 0.05 {
+        b.sweep(ballast(&b.kit), p, q, &[P(-own - 2.6, -0.6), P(gap + far + 2.6, -0.6)], 0xb9b2a4, 1.48, 2.);
+    }
+    for away in [false, true] {
+        let x = if away { gap - plan.near / 2. } else { plan.near / 2. };
+        // Beyond the high islands, which are drawn straight, it stays in the middle between the Line 1 road
+        // and the main one next to it.
+        let axis = |d: f64| {
+            let main = open_roads(c, d).map_or_else(|| [siding_at(c, d), far_siding_at(c, d)], |r| [r[2][0], r[3][0]]);
+            let gap = gap_at(c, d);
+            let near = main.map(|m| if away { gap - m } else { m }).into_iter().fold(f64::INFINITY, js::min);
+            let middle = if away { gap - near / 2. } else { near / 2. };
+            x + (middle - x) * smoothstep(110., 150., js::abs(d - st.d))
+        };
         // The roads draw together again before the ends of the platforms.
         let half = |d: f64| {
             let roads = open_roads(c, d).into_iter().flatten().map(|[r, _]| r).chain([0., gap_at(c, d)]);
-            js::max(0.5, js::min(plan.near / 2., roads.map(|r| js::abs(r - x)).fold(f64::INFINITY, js::min)) - RIM)
+            js::max(0.5, js::min(plan.near / 2., roads.map(|r| js::abs(r - axis(d))).fold(f64::INFINITY, js::min)) - RIM)
         };
         let hall = roofless(&st.stop.code);
-        low_platform(b, st, a, z, Low { wrap: st.stop.code == "P165", from: -122., to: 122., hall, paving: plan.paving, green: true, axis: &|_| x, half: &half });
+        low_platform(b, st, a, z, Low { wrap: st.stop.code == "P165", from: plan.low[0], to: plan.low[1], hall, paving: plan.paving, green: true, axis: &axis, half: &half });
     }
 }
 fn shrub_bed(b: &Batch, st: &Platform, a: f64, z: f64) {

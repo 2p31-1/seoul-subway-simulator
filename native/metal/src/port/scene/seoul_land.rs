@@ -19,6 +19,7 @@ use super::cut_roads::cut_roads;
 use super::gyeongwon_road::{gyeongwon_roads, oksu_approach_roads, seobinggo_road_cut};
 use super::gyeongwon_yard::{gyeongwon_building, gyeongwon_cutting, gyeongwon_mapped};
 use super::stations::houses::house_site;
+use super::stations::mainline_islands::{mainline_islands, on_mainline_island};
 use super::stations::station_front::front_site;
 use super::han_crossings::far_bridge_deck;
 use super::hanyang_seoul::{HILL_GRID, campus_offset, hanyang_roads, hill_level, on_hanyang_hill, refine_hanyang};
@@ -45,6 +46,7 @@ use super::road_junction::{Range, marking_range};
 use super::road_network::{Road, RoadMap, RoadNetwork};
 use super::road_over::SideTracks;
 use super::seoul_bridges::metro_bridge_roads;
+use super::cheongnyangni_yard;
 use super::sidetrack_support::{Feed, SidetrackLevels, draw_sidetrack_bed, on_platform, sidetrack_clear, sidetrack_mast_clear, yard_feed};
 use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, holding, set_verge_land};
@@ -1641,6 +1643,12 @@ impl SeoulLand {
         super::props::placing::track_ends(b, cell, |x, z| self.siding_level(x, z));
         let clear = |x: f64, z: f64| self.envelope.floor(x, z, 1.2, 1.2, 0.) == f64::NEG_INFINITY;
         yard_portals(b, cell, &|x, z| self.formation(x, z), &clear);
+        if !WEB_LOOK {
+            let rail = |x: f64, z: f64| self.siding_level(x, z).unwrap_or_else(|| self.formation(x, z) + 0.593);
+            // 승강장의 가장자리는 선로에서 1.7 m라, 짓지 않는 것은 선로가 섬 안을 지나는 곳뿐이다.
+            let clear = |x: f64, z: f64| !self.envelope.on_track(x, z, 1.95);
+            mainline_islands(b, cell, &rail, &clear);
+        }
     }
     /// 배경 선로 한 칸을 밑이 땅인 토막과 다른 선로의 위를 건너는 토막으로 나눈다. 토막은 칸의 길이에 대한
     /// 몫이고, 건너는 토막에는 받침이 내려갈 수 있는 가장 낮은 높이가 붙는다. 땅속 깊이 지나는 선로는 세지 않는다.
@@ -1792,7 +1800,9 @@ impl SeoulLand {
                     && !on_platform(&self.course, px, pz)
                     && !on_island(&self.course, px, pz)
                     && !on_suwon_island(&self.course, px, pz)
+                    && !cheongnyangni_yard::on_mainline_island(px, pz)
                     && !under_flyover(&self.course, px, pz)
+                    && (WEB_LOOK || !on_mainline_island(px, pz, 0.3))
             };
             if let Some(q) = [2.32, -2.32, 2., -2.].into_iter().find(free) {
                 let (side, end) = (js::sign(q), -span / 2.);
@@ -1890,6 +1900,7 @@ impl Land for SeoulLand {
             && !in_ramp(&self.course, x, z, 0.3 * width)
             && !super::stations::chowol_hall::chowol_ground(x, z, width)
             && !super::stations::plaza::paved(x, z, width)
+            && !on_mainline_island(x, z, 0.3 * width)
             // A trunk in front of an exit bars the way, and its crown hides the sign.
             && !super::subway_entrances::at_entrance(x, z, js::min(width * 0.25, 1.5))
             && !super::props::placing::taken(x, z, js::min(width * 0.25, 1.5))

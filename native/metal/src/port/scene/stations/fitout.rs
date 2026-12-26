@@ -302,6 +302,8 @@ pub struct Fit {
     pub arcs: bool,
     /// Smoke glass across the ceiling before the stairs.
     pub smoke: bool,
+    /// No wall behind the platform, but gates and the lower floor of the high speed trains (dongtan.rs).
+    pub lower: bool,
     /// Green stepped wave of Migeum along the foot of the wall.
     pub wave: bool,
     /// Folded steel sheet with upright ribs instead of wall panels.
@@ -400,6 +402,7 @@ pub const FIT: Fit = Fit {
     steps: false,
     arcs: false,
     smoke: false,
+    lower: false,
     wave: false,
     ribbed: false,
     cabinet: None,
@@ -648,6 +651,7 @@ pub fn fit_station(
         tall,
         upper,
     };
+    let place = fit.lower.then(|| super::dongtan::Place { b, mid, dir, ends: [a, z], floor: f, roof: room.roof, top: y, flights: &room.flights });
     if !hall {
         let slab = |u: f64, v: f64, l: f64, r: f64| b.sweep(Mat::CEMENT, u, v, &[P(l, y), P(r, y)], fit.shell.unwrap_or(0x55585b), 2., 3.2);
         if let Some(upper) = upper {
@@ -686,6 +690,9 @@ pub fn fit_station(
         }
         let (w, h) = labels.plaque.as_ref().map_or((1.6, 0.8), |p| (p.width, p.height));
         super::bundang_sites::beyond(b, &st.stop.code, [a, z], [x, s], [f, y], mid, (labels.name_for(s < 0.), w, h));
+        if let Some(place) = &place {
+            super::dongtan::boards(place, [x, s], (labels.name_for(s < 0.), w, h));
+        }
         for h in [0.42, 0.71, 3.84] {
             b.sweep(Mat::STEEL, a, z, &[P(x + s * 0.015, h), P(x + s * 0.015, h + 0.11)], 0x494f53, 1., 3.2);
         }
@@ -706,9 +713,15 @@ pub fn fit_station(
         let edge = if fence > 0. { left } else { right };
         room.door_side(edge, fence);
         room.aisle(edge, fence, right - left);
+        if let Some(place) = &place {
+            super::dongtan::beyond(place, edge, fence);
+        }
         super::shinbundang_sites::platform(b, &st.stop.code, [st.d, edge + fence * (right - left)], -fence, f);
         super::kn_survey::platform(b, &st.stop.code, [st.d, edge + fence * (right - left)], -fence, f);
         super::kn_suji::platform(b, &st.stop.code, [st.d, edge + fence * (right - left)], -fence, f);
+    }
+    if let Some(place) = &place {
+        super::dongtan::between(place, gap_at(&b.course, mid) / 2.);
     }
     let deck = super::arex_city_sites::Deck { flights: &room.flights, ends: [a, z], floor: f, roof: room.roof };
     super::arex_city_sites::platform(b, st, &deck, aprons);
@@ -1253,7 +1266,9 @@ impl Room<'_> {
                 }
             }
         }
-        self.wall_face(x, -s, width);
+        if !fit.lower {
+            self.wall_face(x, -s, width);
+        }
         if fit.form == Some(Form::Fold) && !WEB_LOOK {
             self.folds(x, -s);
         }
@@ -2272,7 +2287,7 @@ impl Room<'_> {
             for d in self.marks(26., 7.) {
                 self.hang(self.before_stairs(d, inner, 2.36), at(w * 0.42), guide, 2.3, 0.46);
             }
-            if fit.pairs.is_some() {
+            if fit.pairs.is_some() || fit.lower {
                 return;
             }
             for d in self.marks(13., 3.) {

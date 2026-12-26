@@ -5,7 +5,8 @@
 use super::signals::Shown;
 use crate::course::Course;
 use crate::lines::clamp;
-use crate::scene::intercity::{Roads, gwangmyeong};
+use crate::scene::intercity::{ABREAST, Roads, gwangmyeong};
+use crate::scene::intercity_ends;
 use crate::scene::turnout::turnout_end;
 use crate::seoul::intercity_schedule::{IntercityClock, IntercityKind, Path, ROWS, clock_of, intercity_paths, position_on_day};
 use crate::seoul::service::Service;
@@ -20,6 +21,8 @@ const GATE: f64 = 1500.;
 const LATE: f64 = 8000.;
 /// A local waits this long for one that is on its way.
 const EXPECT: f64 = 240.;
+/// One that stands at a platform of its own goes first when it leaves within this time.
+const GOES: f64 = 20.;
 /// The road allows 150 km/h where the subway trains reach 110.
 const FASTER: f64 = 150. / 110.;
 
@@ -41,6 +44,10 @@ struct Plan {
     /// The same where the platforms are on the mains and a train that waits
     /// goes into the loop.
     refuges: Vec<[f64; 3]>,
+    /// The stops where every one of them has a platform road of its own.
+    own: Vec<f64>,
+    /// The end of the course. A road of their own that reaches it does not join again.
+    last: f64,
     /// The day, or without a timetable the clock at the start.
     day: Option<f64>,
     wall: Option<f64>,
@@ -76,6 +83,7 @@ pub(super) struct Guests {
     plan: Arc<Plan>,
     on: Vec<Guest>,
     done: Vec<usize>,
+    now: f64,
     /// The first trains have come in, wherever they are.
     begun: bool,
 }
@@ -86,14 +94,15 @@ impl Guests {
         let roads = Roads::new(c);
         let paths: Vec<(usize, Path)> =
             intercity_paths(c, &ROWS, gwangmyeong(c)).into_iter().enumerate().filter(|(_, p)| p.forward > 0.).collect();
-        let reach: Vec<(f64, f64)> = paths.iter().map(|(_, p)| roads.corridor(c, p.kind)).collect::<Option<_>>()?;
+        let reach: Vec<(f64, f64)> = paths.iter().map(|(_, p)| roads.corridor(c, p)).collect::<Option<_>>()?;
         let from = reach.iter().map(|r| r.0).min_by(f64::total_cmp)?;
         let to = reach.iter().map(|r| r.1).max_by(f64::total_cmp)?;
-        // Those to Chuncheon run on the whole of it.
-        let first = &paths.iter().find(|p| p.1.kind == IntercityKind::Cheongchun).or(paths.first())?.1;
+        // Those to Chuncheon run on the whole of it, and so do those that call at Dongtan.
+        let whole = |p: &&(usize, Path)| p.1.kind == IntercityKind::Cheongchun || roads.calls_at_dongtan(&p.1);
+        let first = &paths.iter().find(whole).or(paths.first())?.1;
         let shared: Vec<bool> = (0..=(c.length / STEP) as usize)
             .map(|i| i as f64 * STEP)
-            .map(|d| d >= from && d <= to && roads.axis(c, first, d).is_some_and(|x| x.abs() < 3.6))
+            .map(|d| d >= from && d <= to && roads.axis(c, first, d).is_some_and(|x| x.abs() < ABREAST))
             .collect();
         let mut loops: Vec<[f64; 3]> = vec![];
         for (i, s) in shared.iter().enumerate() {
@@ -109,10 +118,12 @@ impl Guests {
         for l in &mut loops {
             l[2] = c.nearest((l[0] + l[1]) / 2.).d;
         }
-        let refuges = c.stations.iter().filter(|s| s.siding.as_deref() == Some("inner") && s.d > from && s.d < to);
+        let own = |code: &str| intercity_ends::own_road(code) || c.line.code == "KoS" && code == "X111";
+        let own: Vec<f64> = c.stations.iter().filter(|s| c.line.shared && own(&s.stop.code)).map(|s| s.d).collect();
+        let refuges = c.stations.iter().filter(|s| s.siding.as_deref() == Some("inner") && s.d > from && s.d < to && !own.contains(&s.d));
         let refuges = refuges.map(|s| [turnout_end(c, s, -1.), turnout_end(c, s, 1.), s.d]).collect();
-        let plan = Plan { paths, reach, from, to, shared, loops, refuges, day: service.and_then(|s| s.day), wall: service.is_none().then_some(wall) };
-        Some(Self { plan: Arc::new(plan), on: vec![], done: vec![], begun: false })
+        let plan = Plan { paths, reach, from, to, shared, loops, refuges, own, last: c.length, day: service.and_then(|s| s.day), wall: service.is_none().then_some(wall) };
+        Some(Self { plan: Arc::new(plan), on: vec![], done: vec![], now: 0., begun: false })
     }
     fn clock(&self, time: f64) -> IntercityClock {
         clock_of(self.plan.wall.is_none().then_some(self.plan.day), time + self.plan.wall.unwrap_or(0.))
@@ -149,12 +160,27 @@ impl Guests {
     pub fn passes(&self, stop: f64, waits: bool) -> bool {
         let refuges = self.plan.refuges.iter().filter(|_| waits);
         let mut here = self.plan.loops.iter().chain(refuges).filter(|l| l[2] == stop);
+        let own = self.plan.own.contains(&stop);
         here.any(|l| {
-            self.on.iter().any(|g| {
+            self.on.iter().filter(|g| !(own && self.stays(g, stop))).any(|g| {
                 let sight = (g.v * g.v / 1.2 + 100.).max(if waits { EXPECT * g.v.max(5.) } else { 0. });
                 // Behind another train it cannot come past.
                 g.at + g.half + sight > l[0] && g.at - g.half < l[1] && (g.at > stop || g.next > stop - 50.)
             })
+        })
+    }
+    /// Whether one has yet to come to its own platform at `stop` or to stand there for a while.
+    fn stays(&self, g: &Guest, stop: f64) -> bool {
+        let calls = &self.plan.paths[g.path].1.calls;
+        let last = calls.iter().rposition(|q| !q.pass && (q.at - stop).abs() < 1.);
+        last.is_some_and(|i| g.call < i || g.call == i && g.leave.is_none_or(|t| t - self.now > GOES))
+    }
+    /// Whether one stands where a train would begin its run or comes up behind it.
+    pub fn takes(&self, train: Body) -> bool {
+        const CLEAR: f64 = 600.;
+        self.on.iter().any(|g| {
+            let near = g.at + g.half > train.at - train.half - CLEAR && g.at - g.half < train.at + 3. * train.half;
+            near && self.meets(g, train.at - train.half, train.at + train.half).is_some()
         })
     }
     /// Whether one is on the shared road or comes to it between two places.
@@ -168,6 +194,7 @@ impl Guests {
     pub fn step(&mut self, c: &Course, now: f64, dt: f64, trains: &[Body], waits: Option<f64>, block: impl Fn(f64) -> f64) {
         let plan = self.plan.clone();
         let clock = self.clock(now);
+        self.now = now;
         for i in 0..self.on.len() {
             let mut g = self.on[i];
             let (index, path) = &plan.paths[g.path];
@@ -203,7 +230,9 @@ impl Guests {
             if let Some(q) = call {
                 let there = q.at - g.at < 1.5;
                 if there && !q.pass && g.leave.is_none() && g.v < 1.5 {
-                    (g.v, g.leave) = (0., Some(clamp(now + q.time + 15. - clock.time, now + 25., now + 120.)));
+                    // The second of two calls at one place is the end of a long stand.
+                    let most = if g.call > 0 && path.calls[g.call - 1].at == q.at { 300. } else { 120. };
+                    (g.v, g.leave) = (0., Some(clamp(now + q.time + 15. - clock.time, now + 25., now + most)));
                 } else if there && (q.pass || g.leave.is_some_and(|t| now >= t)) {
                     (g.call, g.leave) = (g.call + 1, None);
                 }
@@ -240,7 +269,9 @@ impl Guests {
             let at = if begun && due > from + GATE { from } else { due };
             let half = path.kind.lengths().iter().sum::<f64>() / 2.;
             let guests = self.on.iter().map(|g| Body { at: g.at, half: g.half });
-            let free = trains.iter().copied().chain(guests).all(|b| {
+            // On a road of its own the others are not in its way.
+            let alone = self.first(at - half, at + half).is_none();
+            let free = trains.iter().copied().filter(|_| !alone).chain(guests).all(|b| {
                 let apart = (b.at - at).abs() - b.half - half;
                 apart > if b.at < at { ROOM[0] } else { ROOM[1] }
             });
@@ -269,7 +300,7 @@ impl Guests {
             end = end.min(block(o.at - o.half));
         }
         // Whoever has left the platform first goes first where the roads join.
-        for l in self.plan.loops.iter().chain(g.beside.map(|i| &self.plan.refuges[i])).filter(|l| front <= l[1]) {
+        for l in self.plan.loops.iter().chain(g.beside.map(|i| &self.plan.refuges[i])).filter(|l| front <= l[1] && l[1] < self.plan.last - 1.5 * STEP) {
             if trains.iter().any(|b| b.at > l[2] + 2. && b.at - b.half < l[1]) {
                 end = end.min(l[1] - 20.);
             }
@@ -326,7 +357,7 @@ impl Guests {
             let late = on.and_then(|g| Some((at(0.)? - g.at) / g.v.max(20.))).unwrap_or(0.).max(0.);
             // It is beyond the stop at the first of these and was not before.
             let steps = (0..=(most / 10.) as usize).map(|k| k as f64 * 10.);
-            let t = steps.into_iter().find(|t| at(*t).is_some_and(|d| d >= stop))?;
+            let t = steps.into_iter().find(|t| at(*t).is_some_and(|d| d > stop + 1.))?;
             (t > 0. || on.is_some()).then_some((*index, t + late))
         };
         self.plan.paths.iter().enumerate().filter_map(when).min_by(|a, b| a.1.total_cmp(&b.1))

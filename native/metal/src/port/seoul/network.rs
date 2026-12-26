@@ -632,10 +632,6 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         if kcf && name == "회기" {
             siding = None;
         }
-        // Yangpyeong has two islands with the through roads between them.
-        if key == "Kc" && code == "K135" {
-            siding = Some("outer");
-        }
         if key == "K2" && name == "성수" {
             siding = Some("inner");
         }
@@ -779,10 +775,18 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         } else {
             None
         };
-        // The platform roads lie outside the two mains, 36 m apart (OSM).
-        if on && key == "Kc" && code == "K137" {
-            siding = Some("outer");
+        // Yangpyeong and Yongmun: the metro has the outer two of four islands. Those between,
+        // beside the through roads, belong to the expresses (split_side.rs).
+        let beyond = on && key == "Kc" && matches!(code, "K135" | "K137");
+        if beyond {
+            siding = Some("through");
         }
+        // Dongtan: both platforms lie between the GTX, which has the outer roads, and the
+        // high-speed roads in the middle, so the doors open towards the other track
+        // (scene/stations/dongtan.rs). The strips over the screen doors name Seongnam on the
+        // right where the trains leave and on the left where they end, and trains keep left:
+        // https://m.blog.naver.com/digmon2001/223415114981
+        let dongtan = on && key == "KoS" && code == "X111";
         if jangam || sinnae || kkachisan || uncheon || jipyeong || turnback || dobongsan || terminal || gimpo {
             siding = None;
         }
@@ -833,12 +837,14 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             || mixed && !isle
             || lone && !down
             || nine && code == "925"
-            || chuncheon && down
+            || (chuncheon || beyond) && down
         {
             // PRRPS: Sinnonhyeon's third track lies behind the Gaehwa-bound platform.
             false
         } else if gwangun
             || chuncheon
+            || beyond
+            || dongtan
             || key == "KcS" && name == "가좌"
             || wangsimni
             || key == "Kd" && code == "K210"
@@ -1288,6 +1294,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             7.5
         } else if cheongnyangni || aero_dmc {
             7.7
+        } else if beyond {
+            if code == "K135" { 7.7 } else { 6.4 }
+        } else if dongtan {
+            crate::scene::split_side::DONGTAN_DECK
         } else if key == "Kc" && name == "지평" {
             6.2
         } else if key == "K3" && matches!(name, "충무로" | "교대") || key == "K4" && name == "사당" {

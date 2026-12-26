@@ -23,6 +23,9 @@ const TICK: f64 = 0.25;
 /// Seconds before a train starts at which its doors begin to close, and some to
 /// spare. A train that is held keeps them open that long before it goes. Estimate.
 const CLOSES: f64 = 6.;
+/// Seconds for which a train stands at the last station of its run. Its doors
+/// stay open until it goes.
+const ENDS: f64 = 35.;
 /// The row of the player's own train.
 pub const ME: usize = 0;
 
@@ -449,7 +452,7 @@ impl Signals {
                     was: t.at,
                     station,
                     since: time - 20.,
-                    leave: time + t.dwell,
+                    leave: if t.dwell > 0. && station == row.last { time - 20. + ENDS } else { time + t.dwell },
                     extra: 0.,
                 };
             } else if row.times[row.last].is_some_and(|t| time > t.arr) {
@@ -713,6 +716,8 @@ impl Signals {
                 // From a siding, or at the end of the course out of nothing.
                 let clear = row.first > 0
                     || self.others.iter().enumerate().all(|(o, x)| o == r || matches!(x.state, State::Done | State::Waiting) || x.at - t.at > 3. * plan.half);
+                let begins = Body { at: plan.d[row.first], half: plan.half };
+                let clear = clear && (row.first > 0 || self.guests.as_ref().is_none_or(|g| !g.takes(begins)));
                 if now >= dep - 60. && clear {
                     (t.state, t.since, t.leave) = (State::Standing, now, dep.max(now + 15.));
                     (t.at, t.v, t.was) = (plan.d[row.first], 0., plan.d[row.first]);
@@ -721,7 +726,7 @@ impl Signals {
             State::Standing => {
                 t.v = 0.;
                 if t.station == row.last {
-                    if now - t.since > 35. {
+                    if now - t.since > ENDS {
                         t.state = State::Done;
                     }
                 } else if t.leave - now < CLOSES {
@@ -753,7 +758,8 @@ impl Signals {
                     // Most trains leave in time. Now and then the doors take longer.
                     let late = 45. * x.powi(8);
                     let dwell = clamp(time.dep - time.arr, 15., 30.);
-                    t.leave = js::max(time.dep, now + dwell) + late + std::mem::take(&mut t.extra);
+                    let extra = std::mem::take(&mut t.extra);
+                    t.leave = if t.station == row.last { now + ENDS } else { js::max(time.dep, now + dwell) + late + extra };
                 }
             }
         }

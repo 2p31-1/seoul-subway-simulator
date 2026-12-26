@@ -20,22 +20,29 @@ spec.loader.exec_module(base)
 STEP, HALL, EASE = 5, 105, 60
 # 분기기 번수마다의 반지름(m). 공용 값.
 RADII = {8: 145, 10: 245, 12: 350, 15: 565, 18: 850}
-# 역, 코드, 승강장 앞에서 통과선까지의 거리(앱의 모형), 가운데에서 하행과 상행 통과선을 찾는 범위.
+# 역, 코드, 승강장 앞에서 하행과 상행의 통과선까지의 거리, 가운데에서 하행과 상행 통과선을 찾는 범위.
 PLACES = (
-    ('Kc', '구리', 'K123', 4.15, (3, 6), (3, 6)),
-    ('Kc', '양정', 'K125', 3.52, (2.5, 6), (3, 6)),
-    ('Kc', '양평', 'K135', 10.5, (8, 14), (8, 14)),
-    ('Kc', '용문', 'K137', 10.0, (8, 14), (8, 14)),
-    ('Ki', '원종', 'S14', 9.6, (8, 11), (8, 11)),
+    ('Kc', '구리', 'K123', (4.15, 4.15), (3, 6), (3, 6)),
+    ('Kc', '양정', 'K125', (3.52, 3.52), (2.5, 6), (3, 6)),
+    ('Kc', '양평', 'K135', (10.5, 20.2), (8, 14), (17, 24)),
+    ('Kc', '용문', 'K137', (10.0, 21.2), (8, 14), (17, 24)),
+    ('Ki', '원종', 'S14', (9.6, 9.6), (8, 11), (8, 11)),
 )
 # 계통의 점열이 승강장 선로가 아니라 통과선인 역. 굴 안이라 두 통과선 사이는 앱의 간격을 쓰고,
 # up과 mains는 적지 않는다.
 ON_MAIN = {'S14'}
 NARROWEST = 4
 PASSES = 2
-# 용문 상행은 승강장 섬 옆의 부본선이다. 상행 본선은 그 안쪽에 하나 더 있지만, 앱의 섬은 옆 선로까지의
-# 거리가 곧 너비라 아직 넣지 못했다. 그 지평 쪽은 가운데로부터 80 m에서 벌써 휘어, 승강장 끝에서
-# 꺾이지 않게 이만큼 바깥에서 휘게 한다.
+# 양평의 상행 열차는 7번이 아니라 8번에 선다(222829407923-37의 표지와 -42의 안전문). 계통의 점열은 7번
+# 선로에 그려져 있어, 승강장 앞을 8번 선로로 바꾼다(OSM 623678665, 623678659, 623678654, 하행이 달리는 차례).
+OUTER = {
+    '양평': (
+        (45245.1, 7836.2), (45283.3, 7920.1), (45359.9, 8048.8), (45364.5, 8056.4), (45468.7, 8227.6),
+        (45489.1, 8260.7), (45500.4, 8278.7), (45517.1, 8305.3), (45545.1, 8346.7), (45601.3, 8417.3),
+    )
+}
+# 용문 상행의 승강장 선로는 지평 쪽이 가운데로부터 80 m에서 벌써 휘어, 승강장 끝에서 꺾이지 않게 이만큼
+# 바깥에서 휘게 한다.
 LATER = {('용문', '상행', 1): 70}
 
 
@@ -142,6 +149,15 @@ def opening(profile, full, name, road):
     return out, toes
 
 
+def outside(path, outer):
+    """상행의 점열에서 `outer`와 나란한 부분을 그것으로 바꾼다."""
+    line = [(p[0], p[1]) for p in path]
+    outer = outer[::-1]
+    near = lambda q: min(range(len(line)), key=lambda i: math.dist(line[i], q))
+    a, b = near(outer[0]), near(outer[-1])
+    return along(line[:a] + list(outer) + line[b + 1:])
+
+
 def shift(path, centre, offsets, sign=1):
     out = []
     for u in sorted(offsets):
@@ -173,17 +189,19 @@ if __name__ == '__main__':
 # @ 코드 역 이름. 거리는 역 가운데에서 하행 쪽으로 잰 m다.
 # down, up: 승강장 선로의 점. near, far: 하행과 상행의 승강장 선로가 통과선에서 떨어진 거리.
 # toes: 하행의 앞뒤와 상행의 앞뒤 텅레일. mains: 두 통과선 사이. up과 mains가 없으면 앱의 간격을 쓴다.''')
-    for key, name, code, full, down, up in PLACES:
+    for key, name, code, fulls, down, up in PLACES:
         forward, back = (base.trace(base.DATA[key][k])[0] for k in ('forward', 'back'))
         on_main = code in ON_MAIN
         d = base.station(key, name)
         x, z, *_ = base.at(forward, d)
+        if name in OUTER:
+            back = outside(back, OUTER[name])
         near = [s for s in lines if min(math.dist(s[0], (x, z)), math.dist(s[1], (x, z))) < 1200]
         e = base.foot(back, x, z)
         far = 700
         ways = [('하행', forward, d, down), ('상행', back, e, up)]
         mains, loops, toes = [], [], []
-        for road, path, at, reach in ways:
+        for (road, path, at, reach), full in zip(ways, fulls):
             profile = follow(path, at, near, *reach, far, -1 if on_main else 1)
             main = level(shift(path, at, dict.fromkeys(profile, 0) if on_main else profile))
             # 하행이 달리는 차례로 둔다.
@@ -220,4 +238,7 @@ if __name__ == '__main__':
         # 고른 통과선과 만든 승강장 선로가 지도에서 벗어난 거리.
         own = base.Road(forward)
         worst = max(abs(own.beside(*base.at(along(paths[0]), end + u)) or 0) for u in range(-end + 20, end - 20, 10))
-        print(f'{name}: 하행 승강장 선로와 지도 {worst:.2f} m, 통과선 사이 {min(gaps[u] for u in keep):.2f}~{max(gaps[u] for u in keep):.2f} m', file=sys.stderr)
+        other = base.Road(back)
+        rear = along(paths[1][::-1])
+        apart = max(abs(other.beside(*base.at(rear, u)) or 0) for u in range(20, int(rear[-1][2]) - 20, 10))
+        print(f'{name}: 승강장 선로와 지도 하행 {worst:.2f} m, 상행 {apart:.2f} m, 통과선 사이 {min(gaps[u] for u in keep):.2f}~{max(gaps[u] for u in keep):.2f} m', file=sys.stderr)

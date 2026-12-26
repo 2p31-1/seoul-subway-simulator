@@ -5011,8 +5011,9 @@ impl Core {
                 b.box_(Mat::LIGHT, d + dir * 0.24, x, floor + 2.34, 0.5, 0.23, 0.041, 0x45bd8b);
             };
             // Loops run past outside the platform of an express. Close off the
-            // platforms only.
-            if !self.elevated && (siding_at(c, st.d) < 0. || self.mixed || st.siding.as_deref() == Some("middle") || self.looped.is_some()) {
+            // platforms only. So are the high-speed roads between those of Dongtan.
+            let split = super::split_side::split_side(&c.line.code, &st.stop.code).is_some();
+            if !self.elevated && (siding_at(c, st.d) < 0. || self.mixed || split || st.siding.as_deref() == Some("middle") || self.looped.is_some()) {
                 for (i, p) in self.aprons.borrow().iter().enumerate() {
                     let (middle, width) = ((p.left + p.right) / 2., p.right - p.left);
                     if i == 0 {
