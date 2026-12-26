@@ -112,8 +112,6 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
                 cladding: SHEET,
                 belts: &[0.62, 2.1],
                 boss: true,
-                // Bluer than the paint, as `warm` turns them yellow here (n3-sn-f).
-                wall: Some(0xdde9f8),
                 floor: Some(0xb8bccc),
                 inlay: Some(0x3b3b3d),
                 pattern: Some(Pattern::Splints),
@@ -275,7 +273,7 @@ pub fn gate_blue(ends: Ends) -> u32 {
     match ends {
         Ends::Navy => 0x2f3b7c,
         Ends::Sky => 0x6a9fd6,
-        _ => 0x4c5c98,
+        _ => 0x476398,
     }
 }
 /// One housing of the gates, without its arrows: a closed steel body down to
@@ -496,8 +494,15 @@ pub fn rail_ribs(b: &Batch, hall: &Hall, top: f64, color: u32) {
         b.sweep(Mat::BASE, a, z, &[P(x - 0.14, top - 0.008), P(x + 0.14, top - 0.008)], color, 1., 3.2);
     }
 }
-/// The lamps of the halls turn stone and enamel about a tenth bluer than the
-/// photographs show them.
+/// The colour of a wall as the hall shows it. Grey and white ones stay as they
+/// are: made warmer, blue was .76 to .88 of red on screen, against .91 to 1.07 in
+/// photographs of Deokso, Ungilsan and Munsan (31435, 31787, 31402). Yellow
+/// ones, as at Goksan, agreed with theirs (42280).
+pub fn wall_shade(color: u32) -> u32 {
+    let (red, blue) = (f64::from(color >> 16 & 0xff), f64::from(color & 0xff));
+    if blue < red * 0.85 { warm(color) } else { color }
+}
+/// A tenth yellower.
 pub fn warm(color: u32) -> u32 {
     let part = |shift: u32, k: f64| (js::min(255., js::round((color >> shift & 255) as f64 * k)) as u32) << shift;
     part(16, 1.05) | part(8, 1.) | part(0, 0.945)

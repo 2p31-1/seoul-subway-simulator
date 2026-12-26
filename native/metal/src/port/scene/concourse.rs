@@ -2031,7 +2031,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         paint.spot = rail.spot.or(paint.spot);
         paint.shades.inlay = rail.inlay.or(paint.shades.inlay);
         paint.shades.floor = Some(rail_halls::warm(rail.floor.or(paint.shades.floor).unwrap_or(dress.floor)));
-        paint.shades.wall = Some(rail_halls::warm(paint.shades.wall.unwrap_or(dress.wall)));
+        paint.shades.wall = Some(rail_halls::wall_shade(paint.shades.wall.unwrap_or(dress.wall)));
         paint.shades.machine = super::stations::gyeongui_sites::cabinet(code, id).or(paint.shades.machine);
         if let Some(color) = super::stations::gyeongui_sites::desk(code, id) {
             paint.open = false;
