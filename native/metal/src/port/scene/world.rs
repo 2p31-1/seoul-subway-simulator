@@ -101,9 +101,9 @@ struct Track {
 }
 struct Stop {
     station: Box<Station>,
-    /// Drawn in this order: the leaves of the passing track, the lining of
+    /// Drawn in this order: the doors for the other trains, the lining of
     /// the stairs, the body, then the three sets of sliding parts.
-    leaves: Option<[ModelId; 2]>,
+    rows: Vec<[ModelId; 2]>,
     shaft: Option<Shown>,
     body: Shown,
     slides: [ModelId; 3],
@@ -649,7 +649,7 @@ impl RailWorld {
         if let Some(stop) = self.stations.remove(&i) {
             self.air.2.drop_station(i);
             [stop.shaft, stop.hall].into_iter().flatten().chain([stop.body]).for_each(|shown| shown.remove(&self.kit, sink));
-            stop.slides.into_iter().chain(stop.leaves.into_iter().flatten()).for_each(|id| sink.remove(id));
+            stop.slides.into_iter().chain(stop.rows.into_iter().flatten()).for_each(|id| sink.remove(id));
             stop.station.labels.dispose();
         }
     }
@@ -668,13 +668,13 @@ impl RailWorld {
                 }
             }
             (Key::Station(i), Piece::Station(mut station)) => {
-                let solid = [&station.model, &station.slide_a.model, &station.slide_b.model, &station.steps.model];
+                let solid = station.models().skip(usize::from(station.shaft.is_some()));
                 self.air.2.station(i, solid, station.shaft.as_ref());
-                let leaves = station.passing.as_ref().map(|p| p.leaves.each_ref().map(|l| sink.insert(l.model.clone())));
+                let rows = station.rows.iter().map(|r| r.leaves.each_ref().map(|l| sink.insert(l.model.clone()))).collect();
                 let shaft = station.shaft.take().map(|m| Shown::new(m, sink));
                 let body = Shown::new(std::mem::take(&mut station.model), sink);
                 let slides = [&station.slide_a, &station.slide_b, &station.steps].map(|s| sink.insert(s.model.clone()));
-                self.stations.insert(i, Stop { station, leaves, shaft, body, slides, hall: None, open: false });
+                self.stations.insert(i, Stop { station, rows, shaft, body, slides, hall: None, open: false });
             }
             (Key::Hall(i), Piece::Hall(hall)) => {
                 let (mut model, shells) = *hall;
@@ -839,21 +839,7 @@ impl RailWorld {
         for (&i, stop) in &mut self.stations {
             let s = &mut stop.station;
             let open = if i == sim.current { sim.doors } else { 0. };
-            let screens = if i == sim.current { sim.screen_doors() } else { 0. };
-            let moved = s.update(screens, sim.elapsed);
-            if moved.passing
-                && let (Some(passing), Some(ids)) = (&s.passing, stop.leaves)
-            {
-                for (leaf, id) in passing.leaves.iter().zip(ids) {
-                    leaf.model.draws.iter().enumerate().for_each(|(n, d)| sink.write_instances(id, n, 0, &d.instances));
-                }
-            }
             s.labels.update_guide(if i == active { sim.position } else { f64::INFINITY }, open, sim.elapsed);
-            if moved.doors {
-                for (slide, id) in [&s.slide_a, &s.slide_b, &s.steps].into_iter().zip(stop.slides) {
-                    slide.instances().for_each(|(n, list)| sink.write_instances(id, n, 0, list));
-                }
-            }
             for (led, draw) in s.board_pictures(&board) {
                 // Only the latest picture matters.
                 self.boards.cancel(led);
@@ -868,7 +854,7 @@ impl RailWorld {
         self.boards.take_discarded();
         let signals = state::signals(sim, &self.estimates);
         let cars = if self.track.values().any(|t| t.tongues.is_some()) { self.others.cars() } else { vec![] };
-        let trains = points::Trains { position: sim.position, half: c.half_train, signals: sim.signals.as_ref(), time: signals.service_time, cars: &cars };
+        let trains = points::Trains { course: c, position: sim.position, half: c.half_train, signals: sim.signals.as_ref(), time: signals.service_time, cars: &cars };
         for track in self.track.values_mut() {
             if let Some(lamps) = &mut track.lamps
                 && let Some(range) = lamps.update(&signals)
@@ -880,6 +866,34 @@ impl RailWorld {
             }
             if let Some(tongues) = &mut track.tongues {
                 tongues.update(&trains, track.shown.id, sink);
+            }
+        }
+    }
+
+    /// The middle of each platform edge where another train than the player's
+    /// has its doors and the screen doors open, and how far, for the sound.
+    pub fn open_edges(&self) -> Vec<([f64; 3], f64)> {
+        let rows = self.stations.values().flat_map(|stop| &stop.station.rows);
+        rows.filter(|r| r.open > 0.).filter_map(|r| Some((r.edge.middle()?, r.open))).collect()
+    }
+    /// The screen doors move with the doors of the trains that stand at them.
+    fn open_screens(&mut self, sim: &Simulation, sink: &mut dyn SceneSink) {
+        let mut trains = self.others.traffic.doors();
+        trains.extend(self.others.guests().iter().filter_map(|t| t.opened()));
+        for (&i, stop) in &mut self.stations {
+            let s = &mut stop.station;
+            let moved = s.update(if i == sim.current { sim.screen_doors() } else { 0. }, &trains);
+            if moved.rows {
+                for (row, ids) in s.rows.iter().zip(&stop.rows) {
+                    for (leaf, id) in row.leaves.iter().zip(ids) {
+                        leaf.instances().for_each(|(n, list)| sink.write_instances(*id, n, 0, list));
+                    }
+                }
+            }
+            if moved.doors {
+                for (slide, id) in [&s.slide_a, &s.slide_b, &s.steps].into_iter().zip(stop.slides) {
+                    slide.instances().for_each(|(n, list)| sink.write_instances(id, n, 0, list));
+                }
             }
         }
     }
@@ -1011,6 +1025,7 @@ impl RailWorld {
         if sim.derailment.is_none() {
             self.others.update(&self.kit, sink, &sim.state(), sim.signals.as_ref(), self.view.eye.position);
         }
+        self.open_screens(sim, sink);
         self.lighting.oncoming(self.others.traffic.light);
         let (eye, clock) = (self.view.eye.position, state::clock(sim));
         // The people of a street are hidden with it.

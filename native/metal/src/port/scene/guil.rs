@@ -7,6 +7,7 @@ use crate::geom::{v3, BoxGeometry, Geometry, Matrix4, Vector3};
 use crate::js;
 use crate::lines::smoothstep;
 use crate::material::{mat, Mat, WEB_LOOK};
+use crate::scene::gates::Gates;
 use crate::scene::geometry::{random, Batch, HALF, P, PI, WHITE};
 use crate::scene::open_station::station_doors;
 use crate::scene::signs::Signs;
@@ -493,6 +494,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
         }
         // On the shared map station.rs has the doors of both outer platforms.
         if i != 1. && g.active != i && !labels.both() {
+            let row = Gates::new(b);
             station_doors(
                 b,
                 labels,
@@ -504,9 +506,10 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                 f64::from(0x285187),
                 a,
                 z,
-                None,
+                Some(row.both()),
                 None,
             );
+            row.keep(b, &positions, near, y);
         }
         let island = i == 1.;
         let back = centre + s * width / 2.;

@@ -7,8 +7,10 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use super::beacons::Clearings;
 use super::catenary::{ORIGIN, SPAN as MAST_SPAN};
 use super::gwangmyeong::gwangmyeong_layout;
+use super::home_signals;
 use super::lane_station::drawn_reach;
 use super::line_signs::{COASTING, FOREWARNED};
 use super::rail_signals::places::table::starting;
@@ -18,8 +20,8 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::mix;
 use crate::material::WEB_LOOK;
-use crate::seoul::changeover::{CHANGEOVER_WARNING, Power, Signal as SignalSystem, changeover_sections};
 use crate::seoul::trunk::beside_view;
+use crate::seoul::changeover::{CHANGEOVER_WARNING, Power, Signal as SignalSystem, changeover_sections};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
@@ -63,6 +65,8 @@ pub struct Signal {
     /// End of this block and end of its next block, in travel coordinates.
     pub end: f64,
     pub following: f64,
+    /// End of the block after that.
+    pub beyond: f64,
     pub single: Option<[f64; 2]>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -182,8 +186,9 @@ pub fn control_at(line: &str, previous: &str, next: &str) -> Control {
         }
         // Suin services share the Ansan corridor between Hanyang Univ.
         // and Oido. Use the Suin equipment west of the Suwon interface.
+        // To Cheongnyangni the trains run on the rails of the Jungang Line.
         "Kd" => {
-            if js::min(tail(previous), tail(next)) >= 245. {
+            if js::min(tail(previous), tail(next)) >= 245. || on_jungang(line, previous, next) {
                 Control::Ats
             } else {
                 Control::Atc
@@ -199,9 +204,25 @@ pub fn control_at(line: &str, previous: &str, next: &str) -> Control {
         _ => Control::Ato,
     }
 }
-/// Lines with the equipment of both ATS and ATP beside the track.
-fn both_systems(line: &str) -> bool {
-    matches!(line.get(..2).unwrap_or(line), "Kc" | "Kf" | "Kh")
+/// What the cab monitor calls the equipment at `d`. None where the name depends on the train.
+pub fn signal_name(c: &Course, d: f64) -> Option<&'static str> {
+    let s = c.before(d);
+    let t = c.stations.get(s.index + 1)?;
+    match control_at(&c.line.code, &s.stop.code, &t.stop.code) {
+        Control::Ats | Control::MetroAts => Some("ATS"),
+        Control::Atc => Some("ATC"),
+        Control::Atp => Some("ATP"),
+        _ => None,
+    }
+}
+/// The trains of the Suin–Bundang Line between Wangsimni and Cheongnyangni.
+fn on_jungang(line: &str, previous: &str, next: &str) -> bool {
+    line.starts_with("Kd") && [previous, next].iter().all(|code| matches!(*code, "K209" | "K210"))
+}
+/// Track with the equipment of both ATS and ATP beside it.
+fn both_systems(c: &Course, s: &Platform, t: &Platform) -> bool {
+    let line = c.line.code.as_str();
+    matches!(line.get(..2).unwrap_or(line), "Kc" | "Kf" | "Kh") || on_jungang(line, &s.stop.code, &t.stop.code)
 }
 fn trackside(control: Control) -> bool {
     matches!(control, Control::Ats | Control::MetroAts | Control::Mixed | Control::Atp)
@@ -381,6 +402,7 @@ fn station_pair(
     t: &Platform,
     reverse: bool,
     control: Control,
+    clearings: &Clearings,
     out: &mut Vec<WaysideSite>,
     heads: &mut Vec<Signal>,
 ) {
@@ -392,12 +414,21 @@ fn station_pair(
         .and_then(|all| all.get(s.index.min(t.index)))
         .and_then(|r| r.single);
     let seen = starting(c, s, dir).map(|u| s.d + dir * u);
-    let start = seen.unwrap_or_else(|| signal_boundary(c, s, dir) + dir * 26.);
+    // Beside the track the signals keep to the turnouts of the railway.
+    let guards = matches!(control, Control::Ats | Control::Atp);
+    let usual = signal_boundary(c, s, dir) + dir * 26.;
+    let start = match seen {
+        Some(at) => at,
+        None if guards => home_signals::starting(c, s, reverse, usual),
+        None => usual,
+    };
     let end = signal_boundary(c, t, -dir) - dir * 58.;
     // The single roads of Lines 6 and 7 run through to the buffer stop, the
     // one between Munsan and Imjingang through Uncheon.
     let last = single.filter(|_| !matches!(&*c.line.code, "K6" | "K7")).map(|pair| pair[if reverse { 0 } else { 1 }]);
-    let approach = last.filter(|last| (last - end) * dir < 0.).map_or(end, |last| last - dir * 54.);
+    // A single road that ends just beyond the station behind is not one of this station.
+    let approach = last.filter(|last| (last - end) * dir < 0. && js::abs(last - end) < js::abs(last - start)).map_or(end, |last| last - dir * 54.);
+    let approach = if guards { home_signals::home(c, s, t, reverse, approach) } else { approach };
     let span = (approach - start) * dir;
     if span < 32. {
         return;
@@ -405,7 +436,7 @@ fn station_pair(
     let colour = trackside(control);
     let distance = match control {
         Control::MetroAts | Control::Mixed => 177.,
-        Control::Ats if both_systems(&c.line.code) => 660.,
+        Control::Ats if both_systems(c, s, t) => 660.,
         Control::Ats => 480.,
         Control::Atp => 660.,
         Control::Cbtc => 320.,
@@ -448,17 +479,21 @@ fn station_pair(
             single: if i == 0. { single } else { None },
             end: d,
             following: d,
+            beyond: d,
         });
-        let mut beacon = |kind, d| out.push(WaysideSite::Beacon(Beacon { d, kind, reverse }));
-        if control == Control::Atp || both_systems(&c.line.code) {
+        // The beacons of one group move together out of the turnouts.
+        let mut beacons = |kind, before: &[f64]| {
+            let at: Vec<f64> = before.iter().map(|u| d - dir * u).collect();
+            let shift = clearings.shift(reverse, &at, Some(d));
+            out.extend(at.iter().map(|at| WaysideSite::Beacon(Beacon { d: at + shift, kind, reverse })));
+        };
+        if control == Control::Atp || both_systems(c, s, t) {
             // Two beacons per group in the rail centreline.
-            for delta in [6., 9.] {
-                beacon(BeaconKind::Balise, d - dir * delta);
-            }
+            beacons(BeaconKind::Balise, &[6., 9.]);
         }
         match control {
-            Control::Ats | Control::MetroAts | Control::Mixed => beacon(BeaconKind::Ats, d - dir * 20.),
-            Control::Cbtc if i != count => beacon(BeaconKind::Tag, d - dir * 7.),
+            Control::Ats | Control::MetroAts | Control::Mixed => beacons(BeaconKind::Ats, &[20.]),
+            Control::Cbtc if i != count => beacons(BeaconKind::Tag, &[7.]),
             _ => {}
         }
         i += 1.;
@@ -466,8 +501,9 @@ fn station_pair(
     if matches!(control, Control::Ato | Control::Mixed | Control::Cbtc) {
         let front = t.d + dir * c.half_train;
         for delta in [112., 56., 22., 5.] {
+            let d = front - dir * delta;
             out.push(WaysideSite::Beacon(Beacon {
-                d: front - dir * delta,
+                d: d + clearings.shift(reverse, &[d], None),
                 kind: BeaconKind::Stop,
                 reverse,
             }));
@@ -545,11 +581,12 @@ fn build(c: &Course) -> Vec<WaysideSite> {
             ));
         }
     }
+    let clearings = Clearings::new(c);
     for pair in c.stations.windows(2) {
         let (s, t) = (&pair[0], &pair[1]);
         let control = control_at(&c.line.code, &s.stop.code, &t.stop.code);
-        station_pair(c, s, t, false, control, &mut out, &mut forward);
-        station_pair(c, t, s, true, control, &mut out, &mut back);
+        station_pair(c, s, t, false, control, &clearings, &mut out, &mut forward);
+        station_pair(c, t, s, true, control, &clearings, &mut out, &mut back);
         distances(s, t, c, &mut out);
     }
     // A terminal must still show a stop signal beyond its buffer end.
@@ -570,6 +607,7 @@ fn build(c: &Course) -> Vec<WaysideSite> {
                 station: terminal.index,
                 end: d,
                 following: d,
+                beyond: d,
                 single: None,
             });
         }
@@ -578,6 +616,7 @@ fn build(c: &Course) -> Vec<WaysideSite> {
             let beyond = if heads[i].reverse { -180. } else { c.length + 180. };
             heads[i].end = heads.get(i + 1).map_or(beyond, |h| h.d);
             heads[i].following = heads.get(i + 2).map_or(beyond, |h| h.d);
+            heads[i].beyond = heads.get(i + 3).map_or(beyond, |h| h.d);
             out.push(WaysideSite::Signal(heads[i]));
         }
     }

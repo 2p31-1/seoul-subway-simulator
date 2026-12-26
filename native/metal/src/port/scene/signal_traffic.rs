@@ -111,7 +111,9 @@ pub fn aspect_on(h: &Signal, sim: &SignalState, adjacent: bool, road: Option<Roa
     let c = sim.course;
     let half = c.half_train;
     let (front, rear) = (sim.position + half, sim.position - half);
-    let mut near = false;
+    let (mut near, mut second) = (false, false);
+    // Two empty blocks behind a train the national railway has yellow and green.
+    let four = sim.signals.is_some() && matches!(h.control, Control::Ats | Control::Atp);
     // The lamps ahead are what the equipment in the cab goes by.
     let speed = if adjacent || h.reverse { None } else { sim.signals.and_then(|s| s.shown_at(h.d)) };
     if !adjacent && !h.reverse {
@@ -124,6 +126,7 @@ pub fn aspect_on(h: &Signal, sim: &SignalState, adjacent: bool, road: Option<Roa
             }
         }
         near = front >= h.end && rear < h.following;
+        second = four && front >= h.following && rear < h.beyond;
     } else if h.reverse {
         if h.role == SignalRole::Departure && h.station == 0 {
             return Aspect::R;
@@ -162,11 +165,13 @@ pub fn aspect_on(h: &Signal, sim: &SignalState, adjacent: bool, road: Option<Roa
                     return true;
                 }
                 near |= d - half <= h.end && d + half > h.following;
+                second |= four && d - half <= h.following && d + half > h.beyond;
             } else {
                 if d + half >= h.d && d - half < h.end {
                     return true;
                 }
                 near |= d + half >= h.end && d - half < h.following;
+                second |= four && d + half >= h.following && d - half < h.beyond;
             }
         }
         false
@@ -176,7 +181,7 @@ pub fn aspect_on(h: &Signal, sim: &SignalState, adjacent: bool, road: Option<Roa
     }
     let urban = matches!(h.control, Control::Mixed | Control::MetroAts);
     if !adjacent && !h.reverse && h.role == SignalRole::Home && h.station == sim.last {
-        return if road.is_some() || urban && !c.tunnel(h.d) {
+        return if road.is_some() || urban && !c.tunnel(h.d) || sim.signals.is_some() && h.control == Control::Atp {
             Aspect::Y
         } else {
             Aspect::YY
@@ -185,10 +190,8 @@ pub fn aspect_on(h: &Signal, sim: &SignalState, adjacent: bool, road: Option<Roa
     if near {
         return Aspect::Y;
     }
-    // A curve has boards of its own. A lamp that slowed the train for it would
-    // say what the equipment does not.
-    if sim.signals.is_none() && !h.reverse && c.limit(h.end) < c.limit(h.d) - 8. {
-        return if urban && c.tunnel(h.d) { Aspect::Y } else { Aspect::YG };
+    if second {
+        return Aspect::YG;
     }
     Aspect::G
 }

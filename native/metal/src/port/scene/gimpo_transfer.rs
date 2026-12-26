@@ -4,6 +4,7 @@ use crate::course::Platform;
 use crate::geom::Color;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK, mat};
+use crate::scene::gates::Gates;
 use crate::scene::geometry::*;
 use crate::scene::open_station::station_doors;
 use crate::scene::platform_details::platform_details;
@@ -390,6 +391,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
         // Eight-car gate banks, but only the six occupied cars open.
         let reserve = st.half >= 81. && t.count == 6.;
         let split = if reserve { 60. } else { st.half };
+        let row = (through || local != nine).then(|| Gates::new(b));
         station_doors(
             b,
             &boards,
@@ -401,9 +403,12 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
             line as f64,
             st.d - split,
             st.d + split,
-            (!through && local == nine).then_some(leaves),
+            Some(row.as_ref().map_or(leaves, Gates::both)),
             None,
         );
+        if let Some(row) = row {
+            row.keep(b, &positions, edge, f);
+        }
         if reserve {
             for o in [-1., 1.] {
                 let mut unused: Vec<f64> = gates(1).into_iter().map(|dz| st.d + o * 70. - dz).collect();

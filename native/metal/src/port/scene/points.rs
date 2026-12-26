@@ -5,6 +5,9 @@ use super::road_rail::Cars;
 use super::turnout::{Road, Turnout, rail_centre, turnouts, HEAD_WIDTH, TIP};
 use crate::course::Course;
 use crate::drive::signals::Signals;
+/// 한쪽에서 다른 쪽으로 옮겨 가는 시간(초). 신호는 다 옮긴 뒤에 진행을 낸다.
+pub use crate::drive::signals::points::SECONDS;
+use crate::drive::signals::points::Way;
 use crate::geom::*;
 use crate::js;
 use crate::lines::clamp;
@@ -14,8 +17,6 @@ use std::sync::{Arc, LazyLock};
 
 /// 텅레일 끝에서 열린 틈. 국내 선로전환기의 동정에 가까운 어림값. 추정.
 const THROW: f64 = 0.16;
-/// 한쪽에서 다른 쪽으로 옮겨 가는 시간(초). 신호가 진행을 내기 전에 끝나야 한다. 추정.
-pub const SECONDS: f64 = 5.;
 /// 이만큼 앞에서 열차의 진로를 잡는다.
 const AHEAD: f64 = 900.;
 const STEP: f64 = 1.;
@@ -121,6 +122,7 @@ pub fn lay_blades(b: &Batch, a: f64, z: f64) {
 }
 
 struct Tongue {
+    turnout: Turnout,
     /// 텅레일 끝의 거리와 자리, 끝에서 갈라지는 쪽으로 가는 방향.
     toe: f64,
     place: [f64; 2],
@@ -146,6 +148,7 @@ pub struct TongueMotion {
 }
 /// 텅레일이 볼 열차들.
 pub struct Trains<'a> {
+    pub course: &'a Course,
     /// 이 열차의 자리와 길이의 반.
     pub position: f64,
     pub half: f64,
@@ -192,6 +195,7 @@ impl TongueMotion {
             let find = |kind: Road| roads.iter().position(|r| *r == kind);
             let near = point(t.main, t.start);
             tongues.push(Tongue {
+                turnout: t,
                 toe: t.start,
                 place: [near.x, near.z],
                 dir,
@@ -246,6 +250,10 @@ impl TongueMotion {
 impl Tongue {
     /// 열려 있어야 할 쪽. 열차가 위에 있는 동안에는 바뀌지 않고, 먼저 올 열차가 정한다.
     fn route(&self, trains: &Trains) -> usize {
+        // 신호가 아는 분기기는 신호를 따른다. 진로표시기도 같은 값을 읽는다.
+        if let Some(way) = trains.signals.and_then(|s| s.points(trains.course, &self.turnout)) {
+            return usize::from(way == Way::Side);
+        }
         // 가까운 열차일수록 먼저다.
         let mut best = (f64::INFINITY, self.normal);
         let mut ask = |far: f64, road: usize| {
@@ -355,7 +363,7 @@ mod tests {
             assert_eq!(motion.tongues.len(), here.len());
             let this = here.iter().position(|u| *u == t).unwrap();
             let mut open = |position: f64, time: f64| {
-                let trains = Trains { position, half: c.half_train, signals: None, time, cars: &[] };
+                let trains = Trains { course: &c, position, half: c.half_train, signals: None, time, cars: &[] };
                 motion.update(&trains, ModelId(0), &mut Writer(&mut model));
                 let (base, moved) = (&motion.base[0], &motion.moved[0]);
                 motion.tongues[this].parts.map(|(first, ..)| {

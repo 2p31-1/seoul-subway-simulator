@@ -1,6 +1,7 @@
 //! src/simulation.ts
 use crate::course::{Course, Platform};
 use crate::drive::adhesion::Adhesion;
+use crate::drive::effort::{Ahead, Effort, response};
 use crate::drive::fall::Fall;
 use crate::drive::radio::Radio;
 use crate::drive::signals::{Hold, Signals};
@@ -170,6 +171,8 @@ pub struct Simulation {
     /// Wall clock at the start in ms. The owner sets it.
     pub environment_start: f64,
     pub elapsed: f64,
+    /// `elapsed` when the trip came onto this line from another branch.
+    pub begun: f64,
     /// Seconds in the current phase.
     pub stage: f64,
     pub current: usize,
@@ -211,6 +214,10 @@ pub struct Simulation {
     terminal_brake: bool,
     /// Only while rain or snow falls.
     pub adhesion: Option<Adhesion>,
+    /// What the motors and brakes give, some time after they are told to.
+    pub effort: Effort,
+    /// Detents the handle has passed by hand on this trip.
+    pub detents: u32,
     /// Metres which locked wheels were dragged on this trip.
     pub flats: f64,
     /// The trains ahead and behind, in timetable operation.
@@ -243,6 +250,12 @@ fn loss_at(times: &[f64], d: f64) -> f64 {
     let i = (d / 10.).floor();
     if i >= 0. { times.get(i as usize).copied().unwrap_or(f64::NAN) } else { f64::NAN }
 }
+
+/// The emergency brake in m/s², as in `rail_core::acceleration`.
+const EMERGENCY: f64 = 1.31;
+/// Seconds by which automatic driving looks further ahead along the advisory
+/// speeds, for it follows a falling speed with a delay.
+const EARLY: f64 = 0.6;
 
 impl Simulation {
     pub fn new(course: Arc<Course>, plan: Arc<Journey>, mode: Mode) -> Result<Self, AtTerminal> {
@@ -281,6 +294,7 @@ impl Simulation {
             dwell: 5.,
             environment_start: 0.,
             elapsed: 0.,
+            begun: 0.,
             stage: 0.,
             current: start,
             target: calls[1],
@@ -316,6 +330,8 @@ impl Simulation {
             reverse_boundary: position,
             terminal_brake: false,
             adhesion: None,
+            effort: Effort::new(response(&plan.line.code), 0.),
+            detents: 0,
             flats: 0.,
             signals: None,
             radio: None,
@@ -348,7 +364,7 @@ impl Simulation {
         }
         if seoul {
             sim.brakes = Some(BrakeBlend::new(&plan.line.train));
-            sim.update_brakes(0.);
+            sim.settle();
         }
         Ok(sim)
     }
@@ -363,11 +379,7 @@ impl Simulation {
         // Leaves fall on the lines of Seoul from late October into December.
         let day = crate::seoul::environment::month_day(self.environment_start + self.elapsed * 1000.);
         let leaves = ((10, 25)..=(12, 5)).contains(&day);
-        let mut rails = Adhesion::new(&self.course, fall, self.position, self.elapsed > 0., leaves);
-        if let Some(rails) = &mut rails {
-            rails.asked = self.accel;
-        }
-        self.adhesion = rails;
+        self.adhesion = Adhesion::new(&self.course, fall, self.position, self.elapsed > 0., leaves);
     }
     /// Trains ahead and behind with their signals. Only with a timetable.
     pub fn set_signals(&mut self, on: bool) {
@@ -388,10 +400,9 @@ impl Simulation {
     /// What the rail gives of the acceleration that was asked for.
     fn on_rail(&mut self, rolling: f64, dt: f64) {
         let Some(rails) = &mut self.adhesion else { return };
-        rails.asked = self.accel;
         let effort = self.accel - rolling;
         let service = self.course.line.brake / 3.6;
-        let [held, dragged] = rails.hold(&self.course, self.position, self.speed, effort, service, self.notch == -9, dt);
+        let [held, dragged] = rails.hold(&self.course, self.position, self.speed, effort, service, self.effort.rapid(), dt);
         self.accel = held + rolling;
         self.flats += dragged;
     }
@@ -481,13 +492,17 @@ impl Simulation {
     }
     pub fn braking_distance(&self) -> f64 {
         let brake = js::min(self.course.line.brake / 3.6, self.grip_to(self.target_platform().d));
-        self.speed * self.speed / (2. * brake) + self.speed * 0.45
+        self.speed * self.speed / (2. * brake) + self.speed * self.effort.kind.late(brake)
     }
     /// km/h
     pub fn reference(&self) -> f64 {
+        self.reference_after(0.)
+    }
+    /// The same so many metres on.
+    fn reference_after(&self, way: f64) -> f64 {
         js::min(
-            self.course.suggested(self.position),
-            (js::min(1.32, 2. * self.grip_to(self.target_platform().d)) * js::max(0., self.remaining())).sqrt() * 3.6,
+            self.course.suggested(self.position + way),
+            (js::min(1.32, 2. * self.grip_to(self.target_platform().d)) * js::max(0., self.remaining() - way)).sqrt() * 3.6,
         )
     }
     /// How far the screen doors of the platform are open.
@@ -508,6 +523,10 @@ impl Simulation {
     pub fn ato_available(&self) -> bool {
         let code = self.plan.line.code.as_bytes();
         code.first() == Some(&b'K') && code.get(1).is_some_and(|c| b"256789abegjklmnp".contains(c))
+    }
+    /// The share of the tractive effort which the motors give just now.
+    pub fn powering(&self) -> f64 {
+        clamp(self.effort.force() / dynamics::traction(self.speed, self.course.line.accel), 0., 1.)
     }
     pub fn traction_ready(&self) -> bool {
         if self.phase == Phase::Closed && self.notch > 0 {
@@ -545,23 +564,41 @@ impl Simulation {
         }
     }
     pub fn update_brakes(&mut self, dt: f64) {
-        let emergency = self.notch == -9;
-        let manual = clamp(-self.notch as f64 / 8., 0., 1.);
-        let assist =
-            if self.auto_braking { clamp(-self.accel * 3.6 / self.course.line.brake, 0., 1.) } else { 0. };
-        let demand = if emergency {
-            1.
-        } else if self.stopped() {
-            js::max(0.28, manual)
-        } else {
-            js::max(assist, manual)
-        };
+        // The gauges show what has come of the handle, not where it stands.
+        let emergency = self.effort.rapid();
+        let (force, service) = (js::max(0., -self.effort.force()), self.course.line.brake / 3.6);
+        // Beyond the service brake up to 440 kPa instead of 360.
+        let beyond = clamp((force - service) / (EMERGENCY - service), 0., 1.) * 80. / 360.;
+        let demand = js::min(1., force / service) + beyond;
         let (velocity, supplied) = (self.velocity(), !self.traction_blocked());
         if let Some(brakes) = &mut self.brakes {
             brakes.update(dt, demand, velocity, emergency, supplied);
         }
     }
 
+    /// What holds the train at a platform, or in other phases without driving.
+    fn hold_still(&mut self, dt: f64) {
+        let service = self.course.line.brake / 3.6;
+        let emergency = self.notch == -9;
+        let force = if emergency { EMERGENCY } else { service * clamp(js::max(0.28, -self.notch as f64 / 8.), 0., 1.) };
+        let power = dynamics::traction(0., self.course.line.accel);
+        self.effort.ask(-force, power, emergency);
+        self.effort.step(power, dt);
+    }
+    /// As if the handle had been where it is for a while, as in a picture.
+    pub fn settle(&mut self) {
+        let line = &self.course.line;
+        let power = dynamics::traction(self.speed, line.accel);
+        let service = line.brake / 3.6;
+        let force = match self.notch {
+            _ if self.stopped() => -service * clamp(js::max(0.28, -self.notch as f64 / 8.), 0., 1.),
+            -9 => -EMERGENCY,
+            n if n > 0 => power * n as f64 / 5.,
+            n => service * n as f64 / 8.,
+        };
+        self.effort.set(force, power);
+        self.update_brakes(0.);
+    }
     pub fn toggle_regen(&mut self) {
         if self.derailment.is_some() || self.mode != Mode::Drive {
             return;
@@ -762,6 +799,7 @@ impl Simulation {
                 return;
             }
         }
+        self.detents += n.clamp(-9, 5).abs_diff(self.notch);
         self.notch = n.clamp(-9, 5);
         if self.phase == Phase::Closed && self.notch > 0 {
             self.depart();
@@ -929,7 +967,8 @@ impl Simulation {
     /// The front meets the rear of a train that goes at `ahead` m/s.
     fn run_into(&mut self, ahead: f64) {
         let closing = (self.speed - ahead) * 3.6;
-        if closing <= 0. {
+        // The speed has no sign. Backing away is not closing in.
+        if closing <= 0. || self.reverser == Reverser::Reverse {
             return;
         }
         if closing >= COUPLING {
@@ -941,6 +980,7 @@ impl Simulation {
                 self.bumped = Some((self.elapsed, closing));
             }
             (self.speed, self.accel) = (ahead, 0.);
+            self.effort.lose_power();
             self.notch = self.notch.min(0);
         }
     }
@@ -969,8 +1009,9 @@ impl Simulation {
     fn reverse_step(&mut self, dt: f64, a: f64, rolling: f64) {
         let v = self.speed;
         let room = js::max(0., self.position - self.reverse_boundary);
-        let jerk = if self.notch == -9 { 6. } else { 2.9 };
-        self.accel = dynamics::slew(self.accel, a, dt, jerk);
+        let power = dynamics::traction(v, self.course.line.accel);
+        self.effort.ask(a - rolling, power, self.notch == -9);
+        self.accel = self.effort.step(power, dt) + rolling;
         self.on_rail(rolling, dt);
         let limit = js::min(REVERSE_SPEED, (1.6 * room).sqrt());
         self.speed = dynamics::velocity(v, self.accel, dt, limit);
@@ -1038,6 +1079,9 @@ impl Simulation {
             if self.phase != Phase::Driving {
                 rails.rest();
             }
+        }
+        if self.phase != Phase::Driving {
+            self.hold_still(dt);
         }
         let time = self.service_time();
         if let Some(signals) = &mut self.signals {
@@ -1121,10 +1165,6 @@ impl Simulation {
         let reversing = self.reverser == Reverser::Reverse;
         let signed_grade = if reversing { -grade } else { grade };
         let mut a = dynamics::acceleration(v, signed_grade, line.accel, line.brake, self.notch);
-        if let Some(rails) = &self.adhesion {
-            // The controls go on from what they asked for, not from what came of it.
-            self.accel = rails.asked;
-        }
         if reversing {
             return self.reverse_step(dt, a, dynamics::rolling(v, signed_grade));
         }
@@ -1133,9 +1173,17 @@ impl Simulation {
         let drag = dynamics::resistance(v);
         let rolling = dynamics::rolling(v, signed_grade);
         let target_stop = &course.stations[self.target];
-        let mut maximum = self.reference() / 3.6;
         let dist = target_stop.d - self.position;
         let grip = self.grip_to(target_stop.d);
+        // An order given now works only after a while. Whatever drives by
+        // itself looks at where the train will be then.
+        let helped = auto || self.driver_assist || self.terminal_brake || self.terminal.is_some();
+        let soon = if helped { self.effort.ahead(v, signed_grade, line.accel) } else { Ahead { speed: v, way: 0., force: self.effort.force() } };
+        let settled = self.effort.settles(&soon, signed_grade);
+        // The brake reaches a usual rate only on the way.
+        let build = |rate: f64| soon.speed * self.effort.build(soon.force, js::min(soon.force, -rate)) / 2.;
+        let far = dist - soon.way - build(js::min(0.6, grip));
+        let mut maximum = js::min(self.reference(), self.reference_after(soon.way + build(0.4) + soon.speed * EARLY)) / 3.6;
         if auto && grip < 0.59 {
             // The advisory speeds count on this braking. Follow them earlier.
             let early = v * v / 2. * (1. / grip - 1. / 0.59);
@@ -1144,10 +1192,10 @@ impl Simulation {
             }
         }
         if let Some(signals) = self.signals.as_ref().filter(|_| auto || self.driver_assist) {
-            maximum = js::min(maximum, signals.advice(v, grip));
+            maximum = js::min(maximum, signals.advice(soon.speed, grip, soon.way + build(js::min(0.5, grip))));
         }
         if let Some(radio) = &self.radio {
-            maximum = js::min(maximum, radio.advice(self.position, grip) / 3.6);
+            maximum = js::min(maximum, radio.advice(self.position + soon.way + build(js::min(0.5, grip)), grip) / 3.6);
         }
         // Reserve time for the final service brake, without exceeding the
         // curve or speed limit when the train is late.
@@ -1167,13 +1215,20 @@ impl Simulation {
         } else {
             maximum
         };
-        let approach = dist < js::max(1.3, (v * v) / (2. * js::min(0.665, grip)) + v * 0.14);
+        let u = soon.speed;
+        // Once it brakes for the stop it goes on, unless there is far less to do.
+        let usual = js::min(0.665, grip);
+        let begun = self.effort.asked(power) + rolling < -0.9 * usual;
+        let usual = if begun { 0.85 * usual } else { usual };
+        let approach = far < js::max(1.3, (u * u) / (2. * usual) + u * 0.14);
+        // The last metres are left to the exact curve.
+        let last = approach && dist < 12.;
         self.auto_braking = false;
         self.over_limit = v * 3.6 > self.line_speed() + 1.;
         if auto || self.driver_assist {
             // Keep braking down to the common stop threshold, even in the
             // final centimetres.
-            let demand = (v * v) / (2. * js::max(0.001, dist));
+            let demand = if last { (v * v) / (2. * js::max(0.001, dist)) } else { (u * u) / (2. * js::max(0.001, far)) };
             let brake = approach && v > 0.07 || dist < 0.6;
             // At walking speed the distance curve tends to zero asymptotically.
             // Finish braking with a small finite demand, without moving the marker.
@@ -1181,36 +1236,43 @@ impl Simulation {
             let mut command = if brake {
                 -js::max(demand, if finish { 0.15 } else { 0. })
             } else {
-                clamp((target - v) * 1.28, -service, power - drag)
+                clamp((target - settled) * 1.28, -service, power - drag)
             };
             if maximum <= 0. && v < 0.3 && self.signals.is_some() {
                 // Come to a stand before the signal.
                 command = if v > 0. { -0.4 } else { 0. };
             }
-            if !brake && v < target - 0.35 {
+            if !brake && settled < target - 0.35 {
                 command = js::max(0.09, command);
             }
             if let Some(rails) = self.adhesion.as_ref().filter(|_| auto && command > 0.) {
                 command = js::min(command, rails.power(v) - drag);
             }
-            if auto || a > command && (brake || v >= target - 0.12) {
+            if !brake && maximum > 0. {
+                // Its own orders on the way change what it expects. It does
+                // not answer that at once, nor every trifle.
+                let was = self.effort.asked(power) + rolling;
+                let change = command - was;
+                command = if change.abs() < 0.05 { was } else { was + change * js::min(1., dt / 0.5) };
+            }
+            if auto || a > command && (brake || settled >= target - 0.12) {
                 a = clamp(command, -1.29, power);
                 self.auto_braking = a < -0.05;
                 if auto {
-                    self.notch = if a < -0.04 {
-                        -clamp(js::round(-a / service * 8.), 1., 8.) as i32
-                    } else if a > 0.028 {
-                        clamp(js::round(a / power * 5.), 1., 5.) as i32
-                    } else {
-                        0
-                    };
+                    // The step next to what is asked for. The handle itself
+                    // rests, so that no detents are counted.
+                    let force = a - rolling;
+                    let steps = if force < 0. { force / service * 8. } else { force / power * 5. };
+                    if self.notch < -8 || (steps - f64::from(self.notch)).abs() >= 0.7 {
+                        self.notch = clamp(js::round(steps), -8., 5.) as i32;
+                    }
                 }
             }
         }
         // Game protection for the three inbound terminal platforms. Use a
         // separate stop envelope, independent of optional driver assistance.
         // Continue to respect a stronger brake command and never add power.
-        let stopping = v * v >= js::min(1.6, 2. * grip) * dist || dist <= ARRIVAL_WINDOW;
+        let stopping = u * u >= js::min(1.6, 2. * grip) * js::max(0., far) || dist <= ARRIVAL_WINDOW;
         let terminal = if auto { None } else { self.terminal_signal() };
         let held = self.terminal_brake;
         if terminal.is_some_and(|s| {
@@ -1220,7 +1282,7 @@ impl Simulation {
                 self.emit(EventName::Brake);
             }
             self.terminal_brake = true;
-            let required = v * v / (2. * js::max(0.01, dist));
+            let required = if dist < 12. { v * v / (2. * js::max(0.01, dist)) } else { u * u / (2. * js::max(0.01, far)) };
             a = js::min(a, if stopping { -clamp(required, 0.5, 1.36) } else { -1.05 });
             self.auto_braking = true;
         } else {
@@ -1230,7 +1292,7 @@ impl Simulation {
             a = js::min(a, rolling);
         }
         let ice = js::min(1.36, grip);
-        let hold = self.signals.as_mut().map_or(Hold::None, |s| s.guard(dt, self.notch, ice, auto));
+        let hold = self.signals.as_mut().map_or(Hold::None, |s| s.guard(dt, self.notch, ice, auto, &self.effort.kind));
         match hold {
             Hold::None => (),
             Hold::Service => {
@@ -1280,21 +1342,20 @@ impl Simulation {
             if self.towing {
                 a = clamp(1.5 - v, -0.3, 0.3);
             } else {
-                self.accel = js::min(self.accel, rolling);
+                self.effort.lose_power();
             }
         }
-        let jerk = if auto {
-            2.3
-        } else if self.notch == -9 || hold == Hold::Emergency {
-            6.
+        let emergency = self.notch == -9 || hold == Hold::Emergency || dist < -ARRIVAL_WINDOW;
+        // From the brake on it follows the curve to the marker without a lag,
+        // which it has allowed for before.
+        let braked = self.effort.force() < -0.2 && !emergency;
+        if self.towing || braked && (last && (auto || self.driver_assist && self.auto_braking) || self.terminal_brake && dist < 12.) {
+            self.effort.set(a - rolling, power);
         } else {
-            2.9
-        };
-        self.accel = if self.terminal_brake || (auto || self.driver_assist) && approach && dist < 12. {
-            a
-        } else {
-            dynamics::slew(self.accel, a, dt, jerk)
-        };
+            self.effort.ask(a - rolling, power, emergency);
+            self.effort.step(power, dt);
+        }
+        self.accel = self.effort.force() + rolling;
         self.on_rail(rolling, dt);
         let coasting = !auto && self.notch <= 0 && v < 0.005;
         if coasting && self.accel < 0. {

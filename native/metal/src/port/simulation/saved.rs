@@ -1,6 +1,7 @@
 //! src/seoul/saved.ts: a trip that was cut short, to go on with. The web
 //! edition writes the same text.
 use super::{Arrival, Mode, Phase, Reverser, Simulation};
+use crate::drive::effort::Effort;
 use crate::lines::Network;
 use crate::scene::world::view::Mode as View;
 use crate::seoul::changeover::{Notice, Power, Section, Signal};
@@ -57,6 +58,9 @@ pub struct Saved {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Unfit;
 
+fn is_zero(v: &f64) -> bool {
+    *v == 0.
+}
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct State {
@@ -80,6 +84,15 @@ struct State {
     dwell: f64,
     environment_start: f64,
     elapsed: f64,
+    /// Only after a change to another branch.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    begun: f64,
+    /// Metres which locked wheels were dragged.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    flats: f64,
+    /// Not in trips saved before the equipment took its time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    effort: Option<Effort>,
     stage: f64,
     ato: bool,
     derail_risk: f64,
@@ -184,6 +197,9 @@ impl Saved {
                 dwell: sim.dwell,
                 environment_start: sim.environment_start,
                 elapsed: sim.elapsed,
+                begun: sim.begun,
+                flats: sim.flats,
+                effort: Some(sim.effort.clone()),
                 stage: sim.stage,
                 ato: sim.ato,
                 derail_risk: sim.derail_risk,
@@ -358,6 +374,10 @@ impl Simulation {
         self.results = s.results.clone();
         (self.position, self.reverse_boundary) = (position, moved(s.reverse_boundary));
         (self.speed, self.accel, self.notch) = (s.speed, s.accel, s.notch);
+        match &s.effort {
+            Some(effort) => self.effort = effort.clone().of(self.effort.kind),
+            None => self.settle(),
+        }
         self.reverser = match s.reverser {
             -1 => Reverser::Reverse,
             0 => Reverser::Neutral,
@@ -366,6 +386,8 @@ impl Simulation {
         (self.headlight, self.foglight, self.auto_doors) = (s.headlight, s.foglight, s.auto_doors);
         (self.buzzer, self.doors, self.dwell) = (s.buzzer, s.doors, s.dwell);
         (self.elapsed, self.stage, self.ato) = (s.elapsed, s.stage, s.ato);
+        self.begun = s.begun;
+        self.flats = s.flats;
         (self.derail_risk, self.auto_braking, self.over_limit) = (s.derail_risk, s.auto_braking, s.over_limit);
         (self.distance_travelled, self.last_error) = (s.distance_travelled, s.last_error);
         (self.announcer, self.leg_time, self.maximum) = (s.announcer, s.leg_time, s.maximum);

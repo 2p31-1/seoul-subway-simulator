@@ -191,7 +191,7 @@ fn digest_of_every_shape() {
                 let made = attempt(|| {
                     let s = Station::new(&c, &kit, st, &net);
                     let hall = s.upstairs.as_ref().map(|u| u.build(&c, &kit, &|x, z| land.ground(x, z)));
-                    digest(s.shaft.iter().chain([&s.model, &s.slide_a.model, &s.slide_b.model, &s.steps.model]).chain(&hall), &kit)
+                    digest(s.models().chain(&hall), &kit)
                 });
                 out.push(format!("{key}\t{dir}\t역 {} {}\t{made}\t{:?}", st.stop.code, st.stop.name, platform_exits(&c, st)));
             }

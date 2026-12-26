@@ -203,6 +203,8 @@ pub struct Batch {
     /// The train whose signals stand beside this track, and where its course has the track.
     /// `None` where they are those of `course`.
     pub train: Option<(Arc<Course>, Home)>,
+    /// Doors for the other trains that call here.
+    pub(super) gates: RefCell<Vec<super::gates::Gates>>,
     _building: crate::material::Building,
 }
 /// The arguments of one `box` call.
@@ -250,6 +252,7 @@ impl Batch {
             forms: RefCell::default(),
             train: None,
             displays: vec![],
+            gates: RefCell::default(),
             _building: kit.build(),
         }
     }

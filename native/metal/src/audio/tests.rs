@@ -403,7 +403,7 @@ fn going_back_before_an_accident_does_not_click() {
             out.extend(&left);
         }
         let end = blocks * 128;
-        let before = out[end - 1];
+        let before: f32 = out[end - 1];
         worst.0 = worst.0.max(before.abs());
         worst.1 = worst.1.max((out[end] - before).abs());
         assert!(out[end + 128..].iter().any(|x| *x != 0.) || before.abs() < 1e-3);

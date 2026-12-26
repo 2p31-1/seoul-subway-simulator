@@ -80,8 +80,10 @@ fn ato_brakes_to_the_next_call_in_both_directions_before_handing_back() {
             assert_eq!(s.current, target, "{leg}");
             assert!(speed < 0.06, "{leg}");
             assert!(s.last_error.abs() < 0.005, "{leg}");
-            let distance = s.current_platform().d - origin;
-            assert!((s.distance_travelled - distance).abs() < 0.005, "{leg}");
+            // The odometer counts metres of rail, which a curve makes longer than the course.
+            let reached = s.course.shift(origin, s.distance_travelled);
+            let short = s.current_platform().d - reached;
+            assert!(short.abs() < 0.005, "{leg}: {short:.3} m");
             assert!(s.results[0].automatic && !s.results[0].corrected, "{leg}");
             s.step(15.);
             assert_eq!(s.phase, Phase::Stopped, "{leg}");

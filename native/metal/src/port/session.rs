@@ -90,8 +90,35 @@ impl Railway {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game::{Action, Scene};
+    use crate::scene::person::Controls;
+    use crate::scene::world::view::Mode as View;
 
-    
+    /// A trip has no need of a scene here.
+    struct Nowhere;
+    #[rustfmt::skip]
+    impl Scene for Nowhere {
+        fn mode(&self) -> View { View::Cab }
+        fn car(&self) -> usize { 0 }
+        fn sitting(&self) -> bool { false }
+        fn switch_to(&mut self, _: &Simulation, _: View) {}
+        fn reset(&mut self, _: &Simulation) {}
+        fn passenger_choice(&mut self, _: &Simulation, _: usize, _: bool) {}
+        fn focus_dispatch(&mut self, _: &Simulation) {}
+        fn follow_mouse(&mut self, _: f64, _: f64) {}
+        fn release_mouse(&mut self) {}
+        fn track_mouse(&mut self, _: f64, _: bool) {}
+        fn move_flight(&mut self, _: f64, _: Controls) {}
+        fn move_cab(&mut self, _: f64) {}
+        fn turn_head(&mut self, _: f64, _: f64) {}
+        fn zoom(&mut self, _: f64) {}
+        fn walk(&mut self, _: f64, _: f64) {}
+        fn render(&mut self, _: &Simulation, _: &Preferences, _: f64, _: f64) {}
+        fn check_contact(&mut self, _: &mut Simulation) {}
+        fn crash(&mut self, _: &mut Simulation) {}
+        fn restore(&mut self) {}
+        fn update_settings(&mut self) {}
+    }
 
     fn pick(railway: &Railway, key: &str, station: &str, dir: Dir) -> Pick {
         let index = railway.line(key).unwrap().stops.iter().position(|s| s.name == station).unwrap();
@@ -120,6 +147,78 @@ mod tests {
 
         trip.sim.phase = Phase::Driving;
         assert!(railway.branches(&first, &trip.sim).is_empty());
+    }
+    #[test]
+    fn going_back_keeps_the_settings_of_now() {
+        let railway = Railway::open().unwrap();
+        let mut game = depart(&railway, &pick(&railway, "K5", "광화문", 1.), None);
+        game.stage = crate::game::Stage::On;
+        game.sim.use_door();
+        game.sim.step(4.5);
+        game.sim.step(1.);
+        game.sim.set_notch(3);
+        for i in 1..=60 * 20 {
+            game.frame(&mut Nowhere, f64::from(i) * 1000. / 60.);
+        }
+        let old = game.sim.environment_start;
+        game.sim.derail(crate::simulation::Cause::Collision, 0, 1.);
+        assert!(game.sim.derailment.is_some());
+        let changed = Preferences { assist: true, time: "22:00".into(), ..game.preferences.clone() };
+        game.apply_settings(&mut Nowhere, changed, 1.7e12);
+        let start = game.sim.environment_start;
+        assert_ne!(start, old);
+        game.act(&mut Nowhere, Action::Rewind);
+        assert!(game.sim.derailment.is_none() && game.sim.driver_assist);
+        assert_eq!(game.sim.environment_start, start);
+    }
+    #[test]
+    fn branching_off_is_neither_late_nor_a_new_trip_for_the_radio() {
+        let railway = Railway::open().unwrap();
+        let first = pick(&railway, "K1", "구로", 1.);
+        let mut trip = depart(&railway, &first, None);
+        trip.sim.elapsed = 1800.;
+        trip.sim.radio.as_mut().unwrap().marks.answered = 4;
+        let options = railway.branches(&first, &trip.sim);
+        let to = options.iter().find(|b| b.key == "K1S").unwrap();
+        let mut next = depart(&railway, &first.branch(to), Some(&trip.sim));
+        assert_eq!(next.sim.timing().unwrap().late, Some(0.));
+        next.sim.step(60.);
+        let radio = next.sim.radio.as_ref().unwrap();
+        assert_eq!(radio.marks.answered, 4);
+        assert!(radio.log.iter().all(|l| l.kind != crate::drive::radio::Kind::Check));
+    }
+    #[test]
+    fn branching_off_in_the_rain_counts_the_cars_of_the_new_train() {
+        let railway = Railway::open().unwrap();
+        let wet = Preferences { weather: crate::seoul::environment::Weather::Rain, ..Preferences::default() };
+        let first = pick(&railway, "K2", "성수", 1.);
+        let mut trip = railway.depart(&first, Mode::Drive, wet.clone(), 1.7e12, None).unwrap();
+        trip.sim.adhesion.as_mut().unwrap().fallen = 3.25;
+        let options = railway.branches(&first, &trip.sim);
+        let to = options.iter().find(|b| b.key == "K2S").unwrap();
+        let next = railway.depart(&first.branch(to), Mode::Drive, wet, 1.7e12, Some(&trip.sim)).unwrap();
+        let rails = next.sim.adhesion.as_ref().unwrap();
+        assert_eq!(rails.cars.len(), next.sim.course.line.train.count as usize);
+        assert_eq!(rails.fallen, 3.25);
+    }
+    #[test]
+    fn intercity_trains_follow_a_clock_set_on_the_way() {
+        let railway = Railway::open().unwrap();
+        let choice = pick(&railway, "Kc", "용산", 1.);
+        let evening = Preferences { time: "20:00".into(), ..Preferences::default() };
+        let mut set = depart(&railway, &choice, None);
+        set.stage = crate::game::Stage::On;
+        set.apply_settings(&mut Nowhere, evening.clone(), 1.7e12);
+        let mut fresh = railway.depart(&choice, Mode::Drive, evening, 1.7e12, None).unwrap();
+        let seen = |game: &mut Game| {
+            let mut all = vec![];
+            for _ in 0..60 {
+                game.sim.step(30.);
+                all.extend(game.sim.signals.as_ref().unwrap().guests(game.sim.service_time()));
+            }
+            all
+        };
+        assert_eq!(seen(&mut set), seen(&mut fresh));
     }
     #[test]
     fn the_loop_restarts_where_it_began() {

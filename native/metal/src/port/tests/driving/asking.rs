@@ -50,6 +50,10 @@ fn ask(s: &mut Simulation, what: Ask) -> Vec<String> {
 /// On the Jungang line at 회기 with the doors open and an intercity train
 /// `ahead` metres before the front.
 fn at_hoegi(ahead: f64) -> Simulation {
+    behind(ahead).unwrap()
+}
+/// None where intercity trains have a road of their own.
+fn behind(ahead: f64) -> Option<Simulation> {
     let from = stop("Kc", "회기");
     let runs = runs("Kc", 0.);
     let trips = departures(&runs, "Kc", from, 1., 0.);
@@ -57,9 +61,11 @@ fn at_hoegi(ahead: f64) -> Simulation {
     calm(&mut s);
     quiet(&mut s, 30.);
     let front = s.position + s.course.half_train;
-    assert!(s.signals.as_mut().unwrap().park_guest(front + ahead, 1e5));
+    if !s.signals.as_mut().unwrap().park_guest(front + ahead, 1e5) {
+        return None;
+    }
     s.step(STEP);
-    s
+    Some(s)
 }
 #[test]
 fn control_tells_where_the_train_ahead_is() {
@@ -68,7 +74,7 @@ fn control_tells_where_the_train_ahead_is() {
     let gap = s.signals.as_ref().unwrap().next_ahead().unwrap().gap;
     assert!((gap - 500.).abs() < 12., "{gap}");
     let told = format!("간격 {:.0} m", (gap / 10.).round() * 10.);
-    assert!(said[0].contains(&told) && said[0].contains("정차 중") && said[0].contains("제7"), "{said:?} {told}");
+    assert!(said[0].contains(&told) && said[0].contains("정차 중") && said[0].contains("열차, 회기역~중랑역 간"), "{said:?} {told}");
 }
 #[test]
 fn control_tells_why_the_signal_is_at_stop_and_does_not_let_the_train_leave() {
@@ -158,8 +164,16 @@ fn before_the_signal(s: &mut Simulation) {
 #[test]
 fn a_stop_signal_is_passed_only_into_an_empty_section() {
     let (mut granted, mut refused) = (0, 0);
-    for ahead in [700., 900., 1100., 1300., 1500., 1700.] {
-        let mut s = at_hoegi(ahead);
+    let s = at_hoegi(500.);
+    let front = s.position + s.course.half_train;
+    let posts: Vec<f64> = s.signals.as_ref().unwrap().heads().map(|d| d - front).filter(|d| *d > 700. && *d < 1900.).collect();
+    println!("signals {posts:.0?} m ahead");
+    // The tail just beyond a signal, so that the one before it is at stop and
+    // the section between is empty, or in the middle of a section.
+    let near = posts.iter().skip(1).map(|d| d + 45.);
+    let middle = posts.windows(2).map(|w| (w[0] + w[1]) / 2.).filter(|d| *d > posts[0] + 110.);
+    for ahead in near.chain(middle).collect::<Vec<_>>() {
+        let Some(mut s) = behind(ahead) else { continue };
         before_the_signal(&mut s);
         let signals = s.signals.as_ref().unwrap();
         let (free, gap) = (signals.section_free(), signals.cab.gap);
@@ -191,18 +205,23 @@ fn a_stop_signal_is_passed_only_into_an_empty_section() {
         println!("{ahead} m: up to {top:.0} km/h, held {:.0} m past the next signal, {:.0} m behind the train", s.position + s.course.half_train - next, signals.cab.gap);
         assert!(top < 17. && signals.cab.passed == passed + 1 && s.derailment.is_none());
         assert!((s.position + s.course.half_train - next).abs() < 5. && signals.cab.gap > 0.);
+        // The equipment brings it to a stand there.
+        for _ in 0..60 * 20 {
+            s.step(1. / 60.);
+        }
+        let over = s.position + s.course.half_train - next;
+        println!("  stands {over:.0} m past it");
+        assert!(s.speed == 0. && over < 30. && s.derailment.is_none() && s.signals.as_ref().unwrap().cab.gap > 20.);
     }
     println!("{granted} granted, {refused} refused");
-    assert!(granted > 0);
+    assert!(granted > 0 && refused > 0);
 }
-/// Too near to it no permission is given.
+/// With a train in the section behind the signal no permission is given.
 #[test]
 fn a_train_close_ahead_forbids_to_pass_the_signal() {
-    let mut s = at_hoegi(700.);
+    let mut s = at_hoegi(1000.);
     before_the_signal(&mut s);
-    let front = s.position + s.course.half_train;
-    assert!(s.signals.as_mut().unwrap().park_guest(front + 60., 1e5));
-    quiet(&mut s, 2.);
+    assert!(s.signals.as_ref().unwrap().section_free().is_none());
     let said = ask(&mut s, Ask::PassRed);
     assert!(said[0].contains("승인할 수 없습니다"), "{said:?}");
     assert!(!s.signals.as_ref().unwrap().cab.special);

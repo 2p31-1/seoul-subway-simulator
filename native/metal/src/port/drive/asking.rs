@@ -125,7 +125,7 @@ impl Facts<'_> {
         let c = &self.sim.course;
         if n.intercity {
             let paths = intercity_paths(c, &ROWS, gwangmyeong(c));
-            return paths.get(n.id).map_or_else(|| "간선열차".into(), |p| format!("{} 제{}열차", kind_name(p.kind), p.number));
+            return paths.get(n.id).map_or_else(|| "일반열차".into(), |p| format!("{} 제{}열차", kind_name(p.kind), p.number));
         }
         let list = self.sim.plan.service.as_ref().and_then(|s| s.signal_trains.as_ref());
         list.and_then(|l| l.get(n.id)).map_or_else(|| "선행 열차".into(), |t| self.radio.train(&t.number))
@@ -165,6 +165,7 @@ impl Facts<'_> {
         Some(match s.cab.cause {
             Cause::Clear => return None,
             Cause::Fault => "전방 신호기 고장입니다. 폐색 구간에 열차 없습니다.".into(),
+            Cause::Points => "진로 구성 중입니다. 분기기 전환 끝나면 개통됩니다.".into(),
             Cause::Train | Cause::Guest => match who.and_then(|n| n.leaves) {
                 Some(t) if t > 0. => format!("{name}, {place} 정차 중입니다. 약 {} 뒤 출발하면 개통됩니다.", span(t)),
                 _ => format!("{name}, {place}에 있습니다. 전방 구간 비는 대로 개통됩니다."),

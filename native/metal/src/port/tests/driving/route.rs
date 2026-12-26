@@ -444,6 +444,16 @@ fn the_roads_through_yongsan_are_those_the_trains_run_on() {
                 _ => &hub.up,
             };
             assert!(hub.from < hub.yongsan && hub.yongsan < hub.to);
+            let off = |p: &YongsanPoint| {
+                let q = c.frame(hub.yongsan + dir * p.s);
+                (distance(*p, q.x, q.z), p.y - q.y)
+            };
+            let far: Vec<_> = road.points().iter().filter(|p| off(p).0 >= 0.3 || off(p).1.abs() >= 0.005).collect();
+            if let (Some(a), Some(z)) = (far.first(), far.last()) {
+                let most = far.iter().map(|p| off(p).0).fold(0., f64::max);
+                let high = far.iter().map(|p| off(p).1.abs()).fold(0., f64::max);
+                println!("{key} {dir}: {} of {} points from {:.0} to {:.0}, {most:.2} m aside and {high:.3} m in height", far.len(), road.points().len(), a.s, z.s);
+            }
             for p in road.points() {
                 let d = hub.yongsan + dir * p.s;
                 let q = c.frame(d);
