@@ -244,6 +244,9 @@ pub enum Floor {
     Quarry,
     /// Seoul Station: bars of black and grey stone laid aslant in a basket weave.
     Weave,
+    /// Dull tiles of 0.2 m between dark joints, which take the colour laid
+    /// (18619, 20118, 4201).
+    Setts,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Form {
@@ -1133,6 +1136,7 @@ impl Floor {
             Floor::Tilted => "floor-tilted",
             Floor::Quarry => "floor-quarry",
             Floor::Weave => "floor-weave",
+            Floor::Setts => "floor-setts",
         }
     }
     pub fn material(self) -> Mat {
@@ -1147,7 +1151,7 @@ impl Floor {
     /// tiles, take the colour laid.
     pub fn pitch(self) -> f64 {
         match self {
-            Floor::Checker | Floor::Octagon | Floor::Squares | Floor::Quarry => 1.6,
+            Floor::Checker | Floor::Octagon | Floor::Squares | Floor::Quarry | Floor::Setts => 1.6,
             Floor::Weave => 1.6 * js::sqrt(2.),
             Floor::Fan => 3.1,
             Floor::Clay => 2.4,
@@ -1168,6 +1172,7 @@ impl Floor {
             Floor::Checker | Floor::Squares => 0.28,
             Floor::Fan | Floor::Octagon => 0.7,
             Floor::Rosette => 0.36,
+            Floor::Setts => 0.62,
             _ => 0.45,
         }
     }
@@ -1220,6 +1225,17 @@ fn quarry(c: &Pen, rng: &Random) {
         for j in 0..8 {
             c.set_fill_style(hex(0xb0a28b + js::round(rng.next() * 14.) as u32 * 0x01_01_01));
             c.fill_rect(i as f64 * 64. + 1., j as f64 * 64. + 1., 62., 62.);
+        }
+    }
+}
+fn setts(c: &Pen, rng: &Random) {
+    c.set_fill_style(css("#67625c"));
+    c.fill_rect(0., 0., 512., 512.);
+    for i in 0..8 {
+        for j in 0..8 {
+            let v = js::round(228. + rng.next() * 16.) as u32;
+            c.set_fill_style(hex(v * 0x01_01_01));
+            c.fill_rect(i as f64 * 64. + 1.2, j as f64 * 64. + 1.2, 61.6, 61.6);
         }
     }
 }
@@ -1553,6 +1569,7 @@ pub fn form_materials(kit: &Surfaces, floor: Floor) {
                     Floor::Tilted => tilted(c, rng),
                     Floor::Quarry => quarry(c, rng),
                     Floor::Weave => weave(c),
+                    Floor::Setts => setts(c, rng),
                     Floor::Marble | Floor::Folded | Floor::Speckle | Floor::Grid | Floor::Fan => unreachable!("maps of their own"),
                 }
             });
@@ -1577,6 +1594,7 @@ pub fn form_materials(kit: &Surfaces, floor: Floor) {
         }
         Floor::Quarry => install::<14>(kit, floor),
         Floor::Weave => install::<15>(kit, floor),
+        Floor::Setts => install::<17>(kit, floor),
         Floor::Marble | Floor::Folded | Floor::Speckle | Floor::Grid => {}
     }
 }

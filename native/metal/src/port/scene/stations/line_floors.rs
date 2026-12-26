@@ -39,7 +39,23 @@ pub struct Pattern {
     rings: Option<Rings>,
     /// Single stones laid corner on.
     diamonds: Option<Diamonds>,
+    /// Darker diamonds point to point along the platform, on tiles only.
+    chain: Option<Chain>,
 }
+struct Chain {
+    /// Distance of the tips from the edge.
+    u: f64,
+    color: u32,
+    /// Half diagonals, one after the other along the track. The large ones are
+    /// hollow over half their size.
+    halves: &'static [f64],
+}
+/// Chang-dong (20118): two hollow diamonds eight tiles wide, then three of four
+/// tiles, a run of small ones and three again. How many small ones is an
+/// estimate, as they fade in the distance.
+const CHAIN: [f64; 13] = [0.8, 0.8, 0.4, 0.4, 0.4, 0.2, 0.2, 0.2, 0.2, 0.2, 0.4, 0.4, 0.4];
+/// Side of the small tiles that carry pieces of another colour.
+const SETT: f64 = 0.2;
 /// Lanes are counted from the one nearest the edge and rows along the track,
 /// both in diagonals of one stone.
 struct Diamonds {
@@ -175,7 +191,20 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         ("K3", "311") => (4.8, chequer(0xb0978c)),
         ("K3", "312") => (4.8, chequer(0xb39e94)),
         ("K3", "313") => (4.8, chequer(0xb2947f)),
-        ("K4", "411") => (4.8, chequer(0xa28672)),
+        // Nowon: beige tiles of 0.2 m with brown ones in blocks of three by three
+        // towards the wall (#18619).
+        ("K4", "411") => {
+            let pieces = [(3.6, 0., 3., 3.), (3.6, 1.2, 3., 7.), (3., 1.4, 3., 3.), (4.2, 2.4, 3., 3.), (4.6, 0.8, 3., 3.), (3., 3.4, 3., 3.), (3.6, 3.8, 3., 3.)]
+                .map(|(u, d, w, l)| strip(u, u + w * SETT, d, d + l * SETT, 0x94755f));
+            return Some(Pattern { period: 4.8, pieces: pieces.into(), tiles: Some((Floor::Setts, 0xc3b19c)), ..Pattern::default() });
+        }
+        // Chang-dong: grey tiles of 0.2 m, with a chain of darker diamonds along
+        // the middle of the walkway (#20118, #4201).
+        ("K4", "412") => {
+            let chain = Some(Chain { u: 3.08, color: 0x9a938a, halves: &CHAIN });
+            let period = 2. * CHAIN.iter().sum::<f64>();
+            return Some(Pattern { period, tiles: Some((Floor::Setts, 0xc2bcb3)), chain, ..Pattern::default() });
+        }
         ("K4", "410") => (4.8, chequer(0x8a7365)),
         // Buramsan: pale slabs down the middle. Dark ones step in and out along the
         // studs, and a second band runs by the wall (#28493, #27849).
@@ -301,7 +330,23 @@ pub fn lay_floor(
     wall: f64,
 ) {
     let h = f + 0.004;
+    // Pieces on small tiles are of the same tiles and end at their joints.
+    let setts = pattern.tiles.filter(|(floor, _)| *floor == Floor::Setts).map(|(floor, _)| {
+        let first = left + if wall >= 0. { pattern.inset.unwrap_or(1.08) } else { 0.12 };
+        let pitch = floor.pitch();
+        (floor.material(), first, js::round(origin / pitch) * pitch, pitch)
+    });
     let lay = |l: f64, r: f64, from: f64, to: f64, color: u32| {
+        if let Some((key, first, start, pitch)) = setts {
+            let [l, r] = [l, r].map(|x| first + js::round((x - first) / SETT) * SETT);
+            let r = js::min(r, right - 0.12);
+            if r - l < 0.05 {
+                return;
+            }
+            let finish = Sweep { lum: Some(light), uv_origin: start, u_start: l - first, ..Default::default() };
+            b.sweep_with(key, from, to, &[P3(l, h + 0.003, 1.1), P3(r, h + 0.003, 1.1)], color, pitch, 1.55, finish);
+            return;
+        }
         let finish = Sweep { lum: Some(light), uv_origin: origin, ..Default::default() };
         b.sweep_with(PAVING, from, to, &[P3(l, h, 1.16), P3(r, h, 1.16)], color, 1.6, 1.55, finish);
     };
@@ -398,6 +443,35 @@ pub fn lay_floor(
                 for x in [(wall >= 0.).then_some(left + q), (wall <= 0.).then_some(right - q)].into_iter().flatten() {
                     let [p, r, s, t] = [(half, 0.), (0., half), (-half, 0.), (0., -half)].map(|(dd, dx)| b.coord(d + dd, x + dx, h));
                     b.quad(PAVING, p, r, s, t, color, 1.6);
+                }
+            }
+        }
+        let base = if setts.is_some() { js::round(base / SETT) * SETT } else { base };
+        if let (Some(Chain { u, color, halves }), Some((key, first, start, pitch))) = (&pattern.chain, setts) {
+            let mut from = base;
+            for &half in *halves {
+                let d = from + half;
+                from += 2. * half;
+                // A diamond belongs to the section that holds its middle.
+                if d < a || d >= z || u + half > if wall == 0. { (right - left) / 2. } else { right - left - 0.12 } {
+                    continue;
+                }
+                let hole = if half > 0.6 { half / 2. } else { 0. };
+                for x in [(wall >= 0.).then_some(left + u), (wall <= 0.).then_some(right - u)].into_iter().flatten() {
+                    let x = first + js::round((x - first) / SETT) * SETT;
+                    let paint = tint(*color, 1.1 * light(d, x, h));
+                    let tips = [(1., 0.), (0., 1.), (-1., 0.), (0., -1.)];
+                    let at = |(dd, dx): (f64, f64), q: f64| {
+                        let (d, x) = (d + dd * q, x + dx * q);
+                        (b.coord(d, x, h + 0.003), [(x - first) / pitch, (d - start) / pitch])
+                    };
+                    for i in 0..4 {
+                        let (p, q) = (tips[i], tips[(i + 1) % 4]);
+                        let ring = [at(p, half), at(q, half), at(q, hole), at(p, hole)];
+                        let [k, l, m, _] = ring.map(|(v, _)| v);
+                        let up = (l.z - k.z) * (m.x - l.x) - (l.x - k.x) * (m.z - l.z);
+                        b.quad_uv(key, if up < 0. { [ring[1], ring[0], ring[3], ring[2]] } else { ring }, paint);
+                    }
                 }
             }
         }
