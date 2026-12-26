@@ -10,7 +10,7 @@ use super::stair_pit::{rim, stair_pit};
 use super::stairwell::{STAIRWELL, stairwell_materials};
 use super::seoul_facades::SeoulBlock;
 use super::stations::chowol_hall::chowol_hall;
-use super::stations::exit_court::exit_court;
+use super::stations::exit_court::{exit_court, walk};
 use super::stations::lean_exits::lean_roof;
 use super::stations::shell_roof::{shell_height, shell_roof, under_shell};
 use super::stations::station_front::front_mouth;
@@ -426,7 +426,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             }
         }
         // The newest exits stand on a paved forecourt.
-        let court = matches!(shape, Shape::Lean(_)) && raised.is_none() && !plain_halls();
+        let court = (matches!(shape, Shape::Lean(_)) || walk(e).is_some()) && raised.is_none() && !plain_halls();
         let paving = |u: f64, v: f64| land.paving(x + c * u + s * v, z - s * u + c * v);
         // How far along `out` the pavement of the street begins, and its level.
         let joins = !(court || raised.is_some() || plain_halls());

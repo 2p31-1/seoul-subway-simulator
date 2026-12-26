@@ -4,7 +4,7 @@
 use super::exit_form::Site;
 use super::lot::{WALK_BLOCK, paved};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::Batch;
 use crate::scene::street_finish::street_materials;
 use crate::scene::exit_shape::{Shape, exit_shape};
@@ -18,6 +18,47 @@ const RAMP: f64 = 1.6;
 const BESIDE: f64 = 3.6;
 const STREET: f64 = 8.;
 const AHEAD: f64 = 6.2;
+/// The exits of the Seohae Line stand on broad walks along the streets (4449, 4445,
+/// 29460, 29455, 23835), those of Seonbu on a paved square among lawns (19343,
+/// 27269, 27270, 27271). The streets of the map are narrower than the real ones and
+/// leave them on bare ground, 5 to 20 m away. Station, exit, the side of the local
+/// u that the street is on, and how far the kerb is from the middle of the exit.
+/// No street of the map is near Seonbu: there the size of the square is an estimate.
+const WALKS: [(&str, &str, f64, f64); 26] = [
+    ("소새울", "1", -1., 13.),
+    ("소새울", "2", 1., 4.),
+    ("소새울", "3", -1., 14.),
+    ("소새울", "4", 1., 9.),
+    ("시흥대야", "3", 1., 9.),
+    ("신천", "1", -1., 17.),
+    ("신천", "2", 1., 4.),
+    ("신천", "3", 1., 20.),
+    ("신천", "4", 1., 12.),
+    ("신천", "5", 1., 6.),
+    ("신천", "6", 1., 11.),
+    ("시흥시청", "1", 1., 6.),
+    ("시흥시청", "2", -1., 6.),
+    ("시흥능곡", "1", 1., 11.),
+    ("시흥능곡", "2", 1., 13.),
+    ("시흥능곡", "3", 1., 17.),
+    ("시흥능곡", "4", -1., 10.),
+    ("선부", "1", 1., 14.),
+    ("선부", "2", 1., 12.),
+    ("선부", "3", 1., 12.),
+    ("선부", "4", 1., 12.),
+    ("선부", "5", 1., 12.),
+    ("초지", "3", 1., 14.),
+    ("초지", "4", 1., 13.),
+    ("시우", "3", -1., 9.),
+    ("시우", "4", 1., 8.),
+];
+/// How far such a walk goes on past the forecourt, along the street, est.
+const ALONG: f64 = 4.;
+/// The side of the street and the way to it. See `WALKS`.
+pub fn walk(e: &Entrance) -> Option<[f64; 2]> {
+    let of = |w: &&(&str, &str, f64, f64)| (w.0, w.1) == (e.station, e.exit);
+    WALKS.iter().find(of).filter(|_| !WEB_LOOK).map(|w| [w.2, w.3])
+}
 /// Top of a forecourt above the terrain.
 pub const COURT: f64 = 0.05;
 
@@ -26,15 +67,19 @@ pub fn court_ground(x: f64, z: f64, width: f64) -> bool {
     let margin = js::min(width * 0.35, 3.);
     entrances_near(x, z).any(|e| {
         let (dx, dz) = (x - e.x, z - e.z);
-        if js::hypot(&[dx, dz]) > e.length / 2. + e.width / 2. + 14. {
+        if js::hypot(&[dx, dz]) > e.length / 2. + e.width / 2. + 26. {
             return false;
         }
         let (s, c) = js::sin_cos(e.yaw);
         let (u, v) = (dx * c - dz * s, dx * s + dz * c);
-        js::abs(u) < e.width / 2. + BESIDE + margin
-            && v > -e.length / 2. - AHEAD - margin
-            && v < e.length / 2. + 2.4 + margin
-            && matches!(exit_shape(e).shape, Shape::Lean(_))
+        let walk = walk(e);
+        // On the side of the street the walk goes on up to the pavement.
+        let out = walk.filter(|w| w[0] * u > 0.).map_or(BESIDE, |w| js::max(BESIDE, w[1] - e.width / 2.));
+        let more = if walk.is_some() { ALONG } else { 0. };
+        js::abs(u) < e.width / 2. + out + margin
+            && v > -e.length / 2. - AHEAD - more - margin
+            && v < e.length / 2. + 2.4 + more + margin
+            && (walk.is_some() || matches!(exit_shape(e).shape, Shape::Lean(_)))
     })
 }
 
@@ -87,13 +132,19 @@ pub fn exit_court(b: &Batch, e: &Entrance, s: &Site, paving: &dyn Fn(f64, f64) -
         all
     };
     // On the side of the road it runs on until it meets the pavement.
-    let meets = js::range_to(0., 20.).map(|i| BESIDE + (STREET - BESIDE) * i / 20.).find(|d| {
+    let own = walk(e);
+    let side = own.map_or(side, |w| w[0]);
+    let (near, most) = own.map_or((BESIDE, STREET), |w| (0.6, js::max(BESIDE, w[1] - half) + 1.));
+    let steps = js::ceil((most - near) / 0.22);
+    let meets = js::range_to(0., steps).map(|i| near + (most - near) * i / steps).find(|d| {
         [front - 3., front, 0.].iter().any(|&v| paving(side * (half + d), v).is_finite())
     });
-    let street = meets.map_or(BESIDE, |d| d + 0.6);
+    // Without a pavement it ends short of the kerb.
+    let street = meets.map_or(own.map_or(BESIDE, |w| js::max(BESIDE, w[1] - half - 0.3)), |d| d + 0.6);
     let [left, right] = if side > 0. { [BESIDE, street] } else { [street, BESIDE] };
+    let more = if own.is_some() { ALONG } else { 0. };
     let us = join([cuts(-half - left, -half), cuts(-half, half), cuts(half, half + right)]);
-    let vs = join([cuts(front - AHEAD, front), cuts(front, back), cuts(back, back + 2.4)]);
+    let vs = join([cuts(front - AHEAD - more, front), cuts(front, back), cuts(back, back + 2.4 + more)]);
     for u in us.windows(2) {
         for v in vs.windows(2) {
             let (cu, cv) = ((u[0] + u[1]) / 2., (v[0] + v[1]) / 2.);
@@ -150,4 +201,27 @@ pub fn exit_court(b: &Batch, e: &Entrance, s: &Site, paving: &dyn Fn(f64, f64) -
     studs([-0.15, 0.15], [line - 1.8, line - 0.3]);
     let turn = [line - 2.1, line - 1.8];
     studs(if side > 0. { [-0.15, half + street - 0.2] } else { [-half - street + 0.2, 0.15] }, turn);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::subway_entrances::entrances;
+
+    /// Every row names one exit, and nothing is planted on its way to the street.
+    #[test]
+    fn the_walks_belong_to_exits() {
+        if WEB_LOOK {
+            return;
+        }
+        for (station, exit, side, kerb) in WALKS {
+            let found: Vec<_> = entrances().filter(|e| (e.station, e.exit) == (station, exit)).collect();
+            assert_eq!(found.len(), 1, "{station} {exit}");
+            let e = found[0];
+            assert!(kerb > e.width / 2. + 1., "{station} {exit}");
+            let (s, c) = js::sin_cos(e.yaw);
+            let u = side * (kerb - 0.5);
+            assert!(court_ground(e.x + c * u, e.z - s * u, 0.), "{station} {exit}");
+        }
+    }
 }
