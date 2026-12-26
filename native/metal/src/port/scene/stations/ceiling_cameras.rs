@@ -19,6 +19,8 @@ pub fn eye_of(line: &str, stop: &str) -> Option<Eye> {
         ("K3", "350") | ("Kd", "K243") => Eye::Dome(0.3),
         ("K8", "804" | "807") => Eye::Dome(0.34),
         ("K7", "736") => Eye::Dome(0.),
+        // Hongik University, airport railway: #971.
+        ("Ke", "A03") => Eye::Dome(0.42),
         ("K4", "427") | ("Kd", "K214" | "K217") => Eye::Case,
         _ => return None,
     })
@@ -62,7 +64,7 @@ mod tests {
         let c = Arc::new(Course::new(&plan.line, 1_f64, &tracks));
         let kit = Surfaces::open();
         let mut seen = 0_usize;
-        for (line, stop) in [("K3", "350"), ("K4", "427"), ("K7", "736"), ("K8", "804"), ("K8", "807"), ("Kd", "K214"), ("Kd", "K217"), ("Kd", "K243")] {
+        for (line, stop) in [("K3", "350"), ("K4", "427"), ("K7", "736"), ("K8", "804"), ("K8", "807"), ("Ke", "A03"), ("Kd", "K214"), ("Kd", "K217"), ("Kd", "K243")] {
             let eye = eye_of(line, stop).unwrap();
             for way in [1_f64, -1_f64] {
                 let b = Batch::new(&c, &kit, "Ceiling camera");
@@ -79,7 +81,7 @@ mod tests {
                 seen += 1_usize;
             }
         }
-        assert_eq!(seen, 16_usize);
+        assert_eq!(seen, 18_usize);
         assert_eq!(eye_of("K5", "547"), None);
     }
 }

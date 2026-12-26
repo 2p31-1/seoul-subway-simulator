@@ -14,7 +14,7 @@ use super::stations::line2_campus::print;
 use super::stations::nine_machines::{lift_block, machines, row_at, safety_zone};
 use super::stations::nine_median::nine_median;
 use super::stations::nine_relief::{relief, relief_at};
-use super::stations::nine_rest::{SLOT, slot_lamps};
+use super::stations::nine_rest::{SLOT, bracket_camera, slot_lamps};
 use super::stations::nine_sheet::{route_sheet, transfer_sheet};
 use super::station_survey::{station_survey, Lights};
 use crate::canvas::{Align, Baseline, Font, css};
@@ -1480,6 +1480,13 @@ pub fn nine_station(
             let x = if paired && st.siding.as_deref() == Some("inner") { right - 1.92 } else { at(1.92) };
             if index == 0 {
                 board(d, x, labels.led, 2.36, 0.665);
+            }
+        }
+        // Clear of the boards and lamps, looking to the middle: photos 7 and 731.
+        for d in pitches(30., 12.).into_iter().filter(|_| !WEB_LOOK) {
+            let rows = [(at(1.1), -s), (right - 1.1, 1.)];
+            for (x, side) in rows.into_iter().take(if island { 2 } else { 1 }).filter(|&(x, _)| !cut_at(d, x, 0.5)) {
+                bracket_camera(b, [d, x], over(d, x), if d > mid { -1. } else { 1. }, side);
             }
         }
         chains(b, st, apron, f);
