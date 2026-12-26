@@ -13,6 +13,7 @@
 //! are covered.
 use super::geometry::*;
 use super::gimpo_banks::{BANKS, HALF_WELL, LANES, LEVEL, Place, UP, between, escalators};
+use super::gimpo_ceiling::outlets;
 use super::gimpo_fittings::ramp as ramp_lining;
 use super::gimpo_hall::{Board, bare, end_wall, gate_row, hang, hang_sized};
 use super::gimpo_mall;
@@ -244,6 +245,7 @@ fn slab(w: &Way) {
     // Lamps in the low part of the ceiling.
     w.lamps([HALL[0], OPEN], &[-9., -3., 0.5, 10.6, 18.2], UNDER);
     w.lamps([OPEN, GALLERY[0]], &[-9.6, -7.6], UNDER);
+    outlets(p, [HALL[0], OPEN], &[-7.9, 2.6, 16.8], UNDER);
 }
 
 /// White panels, in troughs between dropped beams over the rows of columns. The

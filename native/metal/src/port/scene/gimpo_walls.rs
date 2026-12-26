@@ -528,7 +528,7 @@ pub fn tracks(w: &Way, across: &[f64], west: &dyn Fn(f64) -> f64, east: &dyn Fn(
             let at = |u: f64, t: f64| [edge(u) + s * t, u];
             // Under the edge of the platform, and over its doors.
             w.beam(Mat::CEMENT, at(a, -0.1), at(z, -0.1), 0.2, [BED, RISE - 0.05], 0x77776f);
-            w.beam(Mat::CEMENT, at(a, -0.1), at(z, -0.1), 0.2, [TOP + 0.2, VAULT], 0x74746f);
+            w.beam(Mat::CEMENT, at(a, -0.1), at(z, -0.1), 0.2, [TOP + 0.23, VAULT], 0x74746f);
             w.beam(Mat::STEEL, at(a, 0.02), at(z, 0.02), 0.05, [RISE - 0.12, RISE], 0x8d9295);
             // Cables along the wall.
             for y in [0.5, 0.66] {
