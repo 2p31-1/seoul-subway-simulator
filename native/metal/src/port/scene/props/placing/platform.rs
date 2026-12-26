@@ -540,10 +540,19 @@ fn borrowed(c: &Course, st: &Platform) -> bool {
 /// Which way the metres of the tables run along the course. A row is counted along
 /// the first course of the line it is listed under. The trains to Imjingang leave
 /// Munsan the other way than those to Seoul, whose row they share. The Gyeongchun trains
-/// leave Cheongnyangni the other way than the Suin-Bundang ones, which have the row there.
+/// leave Cheongnyangni the other way than the Suin-Bundang ones, which have the row there,
+/// and the shuttles leave Seongsu the other way than the trains of the loop.
 pub(crate) fn counted(c: &Course, stop: &str) -> f64 {
-    let other_way = matches!((&*c.line.code, stop), ("KcN", "K335") | ("Kf", "K117" | "K209"));
-    if !bare() && other_way { -c.dir } else { c.dir }
+    let turned = matches!((&*c.line.code, stop), ("KcN", "K335") | ("Kf", "K117" | "K209")) || among_the_loop(c, stop);
+    if !bare() && turned { -c.dir } else { c.dir }
+}
+/// Whether the shuttles stand in the middle of the islands of Seongsu, as on the shared map, among
+/// the things that the row of the loop has there.
+fn among_the_loop(c: &Course, stop: &str) -> bool {
+    c.line.shared && c.line.code == "K2S" && stop == "211"
+}
+fn fit_of(c: &Course, stop: &str) -> Option<Fit> {
+    fit(if among_the_loop(c, stop) { "K2" } else { &c.line.code }, stop)
 }
 /// The side of an island away from the track of its own trains, or from the
 /// first one if it lies between the two. The seats look there. `along` is that
@@ -639,7 +648,7 @@ impl<'a> Columns<'a> {
     }
     /// Metres along the line of those with a button that stops the trains.
     pub fn buttons(&self) -> Vec<f64> {
-        let Some(fit) = fit(&self.b.course.line.code, self.stop) else { return vec![] };
+        let Some(fit) = fit_of(&self.b.course, self.stop) else { return vec![] };
         self.pick(fit.stops, &self.pick(fit.hydrants, &[])).into_iter().map(|i| self.list[i].d).collect()
     }
     /// Metres along the line of those with something that stands on the floor or that
@@ -647,7 +656,7 @@ impl<'a> Columns<'a> {
     pub fn laden(&self) -> Vec<f64> {
         let line = &self.b.course.line.code;
         let mut all = if ends::louvred(line, self.stop) { self.pick(&ends::LOUVRE, &[]) } else { vec![] };
-        if let Some(fit) = fit(line, self.stop) {
+        if let Some(fit) = fit_of(&self.b.course, self.stop) {
             let hydrants = self.pick(fit.hydrants, &[]);
             let taken = [self.pick(fit.stops, &hydrants), hydrants].concat();
             all.extend(self.pick(fit.phones, &[]));
@@ -702,7 +711,7 @@ impl Drop for Columns<'_> {
         speakers::speakers(self);
         let (b, stop) = (self.b, self.stop);
         let c = &b.course;
-        let Some(fit) = fit(&c.line.code, stop) else { return };
+        let Some(fit) = fit_of(c, stop) else { return };
         let ahead = self.way();
         // A frame on the face towards the end of the first course, or its opposite.
         let face = |at: &Column, way: f64| {
@@ -933,7 +942,7 @@ pub(crate) struct Edges {
 /// station is drawn (`overhead::hang`). Called once for each platform.
 pub(crate) fn cameras(b: &Batch, stop: &str, e: &Edges, soffit: impl Fn(f64) -> f64) {
     let c = &b.course;
-    if !fit(&c.line.code, stop).is_some_and(|f| f.cameras) {
+    if !fit_of(c, stop).is_some_and(|f| f.cameras) {
         return;
     }
     for (k, edge) in [(-1., e.left), (1., e.right)] {

@@ -270,8 +270,8 @@ fn at_columns(c: &Arc<Course>, code: &str, db: &Arc<Database>, kit: &Arc<Surface
     (list, within)
 }
 /// Seongsu: the trains of the branch stop at the outer faces of the two islands of the loop,
-/// 99 m from the middle, and draw the part of the islands beside them as a model of their own,
-/// also on the shared map (`own_stops`). On that part stands what the loop has there, and
+/// 99 m from the middle or, on the shared map, in the middle, and draw the part of the islands
+/// beside them as a model of their own, also on the shared map (`own_stops`). On that part stands what the loop has there, and
 /// nothing else.
 #[test]
 fn the_branch_at_seongsu_sees_the_things_of_the_islands_of_line_2() {

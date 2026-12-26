@@ -272,7 +272,7 @@ pub(super) fn read_board(line: &str, code: &str, up: bool) -> Option<&'static [&
 /// value is an estimate.
 pub fn board_light(line: &str, code: &str, up: bool) -> f64 {
     let white = line.starts_with("K2") && !dark_board(code) && (way_back(code).is_some() || read_board(line, code, up).is_some());
-    if white && !WEB_LOOK { 0.8 } else { 1.23 }
+    if white && !WEB_LOOK { 0.7 } else { 1.23 }
 }
 /// Two stations of Line 2 have dark boards (4508, 29777).
 fn dark_board(code: &str) -> bool {
@@ -2153,8 +2153,17 @@ impl KoreanSigns {
                 self.label(p, "·", at, 98., size * 0.9, unit * 0.3, ink, 700);
             }
             at += w;
-            self.label(p, ko, x, 98., size, w - unit * 0.35, ink, 700);
-            self.label(p, en, x, 170., js::max(24., size * 0.5), w - unit * 0.25, ink, 500);
+            // Dark letters on a white panel are heavier than the font at hand (4686, 4571).
+            // From the far end of a platform thin ones would fade into it.
+            let heavy = dots && ink != WHITE;
+            for (text, y, size, room, weight) in [(ko, 98., size, w - unit * 0.35, 700), (en, 170., js::max(24., size * 0.5), w - unit * 0.25, 500)] {
+                self.label(p, text, x, y, size, room, ink, weight);
+                if heavy {
+                    p.set_stroke_style(ink);
+                    p.set_line_width(size * 0.07);
+                    p.stroke_text(text, x, y, room);
+                }
+            }
         }
     }
     pub fn platform(&self, p: &Pen, number: &str, next: Option<&Stop>, last: &Stop, dir: f64, mirror: bool) {

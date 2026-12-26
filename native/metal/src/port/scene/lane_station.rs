@@ -333,7 +333,8 @@ fn outer_roads_of_sindorim_hold_at_the_stop() {
         for dir in [1., -1.] {
             let start = if dir > 0. || key == "K2" { 0 } else { line.stops.len() - 1 };
             let (plan, tracks) = departure(&db, key, start, dir, None, None);
-            let c = Course::new(&plan.line, dir, &tracks);
+            // 상행의 장면도 하행의 기준 선형에서 짓는다.
+            let c = std::sync::Arc::new(Course::new(&plan.line, dir, &tracks)).map();
             let d = c.stations.iter().find(|s| &*s.stop.code == "234").expect("no Sindorim").d;
             let near = [-1., 0., 1.].map(|by| siding_at(&c, d + by));
             assert!(near.iter().all(|x| (x - near[0]).abs() < 0.02 && x.abs() > 4.), "{key} {dir}: {near:?}");

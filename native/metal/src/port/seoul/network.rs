@@ -8,7 +8,7 @@ use super::map::l1::{SOUTH_TURN, SOUTH_TURN_FAST, road_kind, south_turn};
 use super::lanes::share_track;
 use super::rail_curves::join_express_leg;
 use super::rail_map::{fit_roads, grade_roads, over_roads};
-use super::seongsu::{Roads, seongsu_profile};
+use super::seongsu::{MARKER, Roads, seongsu_profile};
 use super::service::{Booking, Call, Run, apply_booking};
 use super::stock::{seoul_label, stock};
 use super::trunk::{REFUGE, join_trunks, over_trunks, trunk_pair};
@@ -277,8 +277,15 @@ fn last<T: Copy>(list: &[T]) -> T {
 /// 두 방향의 노드 사이의 절반이다. 신창, 신설동, 오이도는 OSM 승강장의 가운데와 7 m 안에서 맞는다.
 // Seongnam has no mapped platform (OSM nodes 8754538368 and 8754538369). The middle
 // lies within 4 m of that of exits 4 to 7.
-const TERMINAL_CENTRES: [(&str, &str, f64); 5] =
-    [("K1S", "신창", 104.9), ("K2S", "신설동", 97.6), ("K4", "진접", 129.7), ("K4", "오이도", 95.9), ("K7", "석남", 98.6)];
+// 성수의 99 m는 추정이다. 앞머리 너머로 승강장이 이어지는 사진과 어긋나지 않지만, 몇 m인지는 모른다.
+const TERMINAL_CENTRES: [(&str, &str, f64); 6] = [
+    ("K1S", "신창", 104.9),
+    ("K2S", "성수", MARKER),
+    ("K2S", "신설동", 97.6),
+    ("K4", "진접", 129.7),
+    ("K4", "오이도", 95.9),
+    ("K7", "석남", 98.6),
+];
 fn terminal_centre(key: &str, name: &str) -> Option<f64> {
     TERMINAL_CENTRES.iter().find(|t| t.0 == key && t.1 == name).map(|t| t.2)
 }
@@ -1247,6 +1254,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         let signed = PLATFORM_NUMBERS.get(&format!("{key} {code}")).and_then(|pair| pair[if down { 0 } else { 1 }]);
         // Neunggok counts the four of the Seohae Line between its own pairs (33344, 41457).
         let signed = if !crate::material::WEB_LOOK && !down && code == "K321" { Some(7) } else { signed };
+        // 2호선의 성수와 신도림은 내선순환이 1번, 외선순환이 2번이다. 승강장 번호판과 갈 곳의 방향으로 읽었다
+        // (성수 10739, 10740, 47592, 신도림 52945). 차선을 켜기 전에도 같다.
+        let signed =
+            if !crate::material::WEB_LOOK && key == "K2" && matches!(code, "211" | "234") { Some(pick(1, 2)) } else { signed };
         let platform = if sindorim {
             if inner_pair { pick(4, 3) } else { pick(2, 1) }
         } else if ydp {
@@ -1903,6 +1914,19 @@ mod tests {
                     let stop = tracks[key][side].stops.iter().find(|s| plan.line.stops[s.i].code == code).unwrap();
                     assert_eq!(stop.platform.as_deref(), Some(number), "{key} {code} {side}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn line_two_numbers_seongsu_and_sindorim_from_the_inner_loop() {
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        let numbers = if crate::material::WEB_LOOK { ["2", "1"] } else { ["1", "2"] };
+        for (side, dir) in [1., -1.].into_iter().enumerate() {
+            let (plan, tracks) = departure(&db, "K2", 0, dir, None, None);
+            for code in ["211", "234"] {
+                let stop = tracks["K2"][side].stops.iter().find(|s| plan.line.stops[s.i].code == code).unwrap();
+                assert_eq!(stop.platform.as_deref(), Some(numbers[side]), "{code} {dir}");
             }
         }
     }

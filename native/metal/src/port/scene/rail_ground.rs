@@ -9,6 +9,7 @@ use super::stations::line2_exits::in_guro_stair;
 use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
 use super::platform_access::{below_concourse, stair_holes};
 use super::stations::neighbour::{Neighbour, bush_beside, neighbour_roads};
+use crate::seoul::seongsu::{WestBay, west_bay};
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
 use super::oksu_bank::oksu_offset;
@@ -1249,6 +1250,10 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
     }
     let pitch = if js::truthy(length) { length / js::max(1., js::round(length / 27.)) } else { 27. };
     let origin = deck.map_or(0., |p| p.a + pitch / 2.);
+    // Between the platforms of Seongsu and its junction the search for a free place led out from
+    // under the deck to the foot of the houses, and elsewhere for the trains back.
+    let bay = if crate::material::WEB_LOOK || platform.is_some() { None } else { west_bay(c) };
+    let mut sites = vec![];
     let mut i = ((a - 12. - origin) / pitch).ceil();
     while origin + i * pitch < z + 12. {
         let at = origin + i * pitch;
@@ -1256,7 +1261,11 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         if deck.is_some_and(|p| at < p.a || at >= p.z) {
             continue;
         }
-        let Some(PierSite { d, posts }) = rail_pier_site(c, at, &centre, &[0.]) else { continue };
+        let site = rail_pier_site(c, at, &centre, &[0.]);
+        sites.extend(site.filter(|site| !bay.as_ref().is_some_and(|bay| bay.span[0] <= site.d && site.d <= bay.span[1])));
+    }
+    sites.extend(bay.map(|WestBay { row, roads, .. }| PierSite { d: row, posts: roads.map(|x| x - centre(row)).to_vec() }));
+    for PierSite { d, posts } in sites {
         if d < a || d >= z || deck.is_some_and(|p| d < p.a + 2. || d >= p.z - 2.) || under_truss(c, d) || crate::seoul::map::lead_below(c, d) {
             continue;
         }
@@ -1265,11 +1274,15 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         }
         let x = centre(d);
         let half = width(d) * 0.5 - 0.18;
+        // The concrete frame along both sides of Seongsu carries the deck. No pier stands outside
+        // of it (19851, 21707).
+        let framed = !crate::material::WEB_LOOK && platform.is_some_and(|p| p.stop.name == "성수" && js::abs(d - p.d) < p.half);
+        let posts: Vec<f64> = posts.into_iter().filter(|at| !framed || js::abs(*at) + 1.7 < half).collect();
         // A crosshead beside the steps stops short of their openings.
         let reach = if js::truthy(hall) { 8.2 } else { 11. };
         let room = steps.as_ref().filter(|(at, _)| (d - at).abs() < reach).map_or(f64::INFINITY, |(_, holes)| holes[1][0] - 0.1);
-        let lo = js::max(-room, js::min(-half, posts[0] - 1.7));
-        let hi = js::min(room, js::max(half, posts[posts.len() - 1] + 1.7));
+        let lo = js::max(-room, posts.first().map_or(-half, |at| js::min(-half, at - 1.7)));
+        let hi = js::min(room, posts.last().map_or(half, |at| js::max(half, at + 1.7)));
         let under_hall = platform.is_some_and(|p| js::truthy(hall) && (d - p.d).abs() < hall);
         let ceiling = if under_hall { if suspended && !shed { HALL_BASE } else { -4.90 } } else { -1.53 };
         // South of Gangmae a wide crosshead spans the two roads of the Seoul Station trains. It lies within
@@ -1282,7 +1295,7 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
             rail_crosshead(b, d, x + (lo + hi) * 0.5, ceiling, hi - lo, 0.92, 2.2, 0xbdb9b2)
         };
         let top = soffit + 0.05;
-        if !shed {
+        if !shed && !posts.is_empty() {
             super::props::placing::pier(b, d, x, &posts, [lo, hi], soffit, platform);
         }
         for at in posts {
