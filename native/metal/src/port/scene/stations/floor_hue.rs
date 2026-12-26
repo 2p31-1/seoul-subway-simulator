@@ -62,12 +62,15 @@ pub fn hall(line: &str, id: &str) -> Option<HallHue> {
 /// off (29808, 30416, 30383, 32474, 42791). Few throw back the lamps as
 /// spots: Wonheung (24956), Garak Market (24606), Police Hospital (32076), Ogeum
 /// (32609), Onam (32446), Singiloncheon (42781), Gimpo Airport (29516) and Godeok
-/// (26064). That Lines 2, 7 and 8 and the city part of Line 1 have worn stone too
-/// is an estimate. The airport railway has dull slate in town (24154, 24863).
+/// (26064). So it is on Line 2, but for Sangwangsimni (25345), Wangsimni (24929,
+/// 30487) and the branch to Sinseol-dong (26921, 23387, 27398), and on Lines 7 and 8
+/// (30372, 27855, 24693, 26825), whose new stations towards Byeollae are dull (18670,
+/// 18674, 18686). That the city part of Line 1 has worn stone too is an estimate.
+/// The airport railway has dull slate in town (24154, 24863).
 pub fn hall_stone(line: &str, id: &str, tiled: bool) -> (Mat, f64) {
-    const CRISP: [&str; 8] = ["317", "350", "351", "352", "406", "454", "512", "552"];
-    const DULL: [&str; 36] = [
-        "318", "319", "324", "325", "326", "327", "328", "329", "330", "332", "336", "338", "340", "341", "342", "344", "345", "410", "413", "414", "416", "417", "424",
+    const CRISP: [&str; 13] = ["207", "208", "211-1", "211-2", "211-3", "317", "350", "351", "352", "406", "454", "512", "552"];
+    const DULL: [&str; 43] = [
+        "201", "202", "215", "239", "804", "805", "808", "318", "319", "324", "325", "326", "327", "328", "329", "330", "332", "336", "338", "340", "341", "342", "344", "345", "410", "413", "414", "416", "417", "424",
         "427", "429", "430", "446", "447", "448", "450", "513", "521", "523", "540", "639", "646",
     ];
     let digit = line.as_bytes().get(1).copied().unwrap_or(b'0');
@@ -91,18 +94,19 @@ pub fn hall_stone(line: &str, id: &str, tiled: bool) -> (Mat, f64) {
 }
 /// Colour of the ribbed slabs where the way through a hall is of stone and not
 /// yellow: white in most (29830, 27884, 29412, 30074, 30376, 30393, 30400, 30409,
-/// 30413, 31425, 32117, 42177), grey (29817, 23433) or pink (30398, 29823). The
+/// 30413, 31425, 32117, 42177), grey (29817, 23433) or pink (30398, 29823).
+/// On Lines 2, 7 and 8 see 29695, 25638, 27855, 30372, 25403 and 24693. The
 /// studs at the stairs and the exits are yellow there too (30376).
 pub fn stone_way(line: &str, id: &str) -> Option<u32> {
-    if WEB_LOOK || !matches!(line.as_bytes().get(1), Some(b'3'..=b'6')) {
+    if WEB_LOOK || !matches!(line.as_bytes().get(1), Some(b'2'..=b'8')) {
         return None;
     }
     match id {
-        "514" | "517" | "518" | "520" | "522" | "526" | "527" | "528" | "533" | "545" | "547" | "549" | "550" | "551" | "552" | "553" | "P550" | "P555" => Some(0xffffff),
+        "514" | "517" | "518" | "520" | "522" | "526" | "527" | "528" | "533" | "545" | "547" | "549" | "550" | "551" | "552" | "553" | "P550" | "P555" | "202" | "209" | "726" => Some(0xffffff),
         "328" | "435" | "436" => Some(0xf2efe8),
-        "511" | "524" | "525" | "532" | "329" => Some(0xcfc8c2),
-        "530" | "546" | "543" => Some(0xe4d3c0),
-        "523" | "P549" | "P554" | "450" => Some(0xe3c8bb),
+        "511" | "524" | "525" | "532" | "329" | "714" | "715" | "721" => Some(0xcfc8c2),
+        "530" | "546" | "543" | "810" => Some(0xe4d3c0),
+        "523" | "P549" | "P554" | "450" | "722" | "723" => Some(0xe3c8bb),
         _ => None,
     }
 }
