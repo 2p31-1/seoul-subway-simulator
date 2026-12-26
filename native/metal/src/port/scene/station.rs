@@ -4088,13 +4088,13 @@ impl Core {
         if self.finish.is_some_and(|p| p.stools) && self.side < 0. {
             return steel_stools(b, d, x, f);
         }
+        if super::stations::line2_rest::bench(b, (&*self.c.line.code, &*self.st.stop.code), d - self.st.d, [d, x, f], s) {
+            return;
+        }
         if let Some((finish, seats)) = self.finish.as_ref().filter(|_| self.side < 0. && !self.outdoor).and_then(|p| Some((p, p.seats?))) {
             let back = (if x > self.platform_axis { -1. } else { 1. }) * self.c.dir < 0.;
             let seats = finish.seats_back.filter(|_| back).unwrap_or(seats);
             return bucket_seats(b, d, x, s, f, seats, finish.ledge, finish.ledge_top);
-        }
-        if super::stations::line2_rest::bench(b, (&*self.c.line.code, &*self.st.stop.code), d - self.st.d, [d, x, f], s) {
-            return;
         }
         if wall_seat(b, station_key(&self.c.line.code, &self.st.stop.code), d, x, s, f) {
             return;
@@ -4199,6 +4199,9 @@ impl Core {
         let &Core {
             batch: ref b, floor: f, ..
         } = self;
+        if super::stations::line2_rest::machine(b, (&*self.c.line.code, &*self.st.stop.code), d - self.st.d, [d, x, f], s) {
+            return;
+        }
         let front = x - s * 0.384;
         b.box_(Mat::PAINT, d, x, f + 0.939, 0.73, 1.86, 1.15, body);
         b.box_(Mat::RUBBER, d, x, f + 0.091, 0.736, 0.16, 1.17, 0x292f34);
