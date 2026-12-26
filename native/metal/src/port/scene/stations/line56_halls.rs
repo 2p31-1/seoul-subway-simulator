@@ -160,6 +160,36 @@ fn squares(b: &Batch, r: &Room, tall: f64) {
         }
     }
 }
+/// Large green relief map in a grey frame on the flank of the stairs of
+/// Noksapyeong, facing the platform (27450, 27492). `face` is the flank, `out`
+/// points from it to the platform, `mid` and `half` are the middle and half the
+/// length of the flank. The picture is our own, and sizes are estimates.
+pub fn stair_map(b: &Batch, station: (&str, &str), [face, out]: [f64; 2], [mid, half]: [f64; 2], floor: f64) {
+    const CELL: f64 = 0.14;
+    const GREENS: [u32; 6] = [0x4f7f62, 0x5d8c66, 0x6f9a6c, 0x3f6f5c, 0x88a774, 0x55807a];
+    const WATER: u32 = 0x6d9cb4;
+    if !station.0.starts_with("K6") || station.1 != "629" {
+        return;
+    }
+    let long = js::min(5.4, 2. * half - 0.8);
+    let (low, high) = (floor + 0.38, floor + 2.22);
+    if long < 2. {
+        return;
+    }
+    b.box_(Mat::STEEL, mid, face + out * 0.016, (low + high) / 2., 0.016, high - low + 0.12, long + 0.12, 0x8a9092);
+    let (cols, rows) = (js::floor(long / CELL), js::floor((high - low) / CELL));
+    let (wide, tall) = (long / cols, (high - low) / rows);
+    for i in js::range(0., cols) {
+        // A river winds along the map.
+        let river = js::floor(rows * (0.42 + 0.2 * js::sin(i * 0.21) + 0.08 * js::sin(i * 0.57)));
+        for j in js::range(0., rows) {
+            let shade = ((i * 37. + j * 91. + i * j * 7.) % 6.) as usize;
+            let ink = if j == river || j == river + 1. { WATER } else { GREENS[shade] };
+            let d = mid - long / 2. + (i + 0.5) * wide;
+            b.box_(Mat::PAINT, d, face + out * 0.028, low + (j + 0.5) * tall, 0.008, tall, wide, ink);
+        }
+    }
+}
 /// `tall` is the height of the upper storey, 0 where the ground leaves none.
 pub fn line56_hall(b: &Batch, station: (&str, &str), room: &Room, tall: f64) {
     match station {

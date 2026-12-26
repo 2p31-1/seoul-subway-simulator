@@ -4218,6 +4218,9 @@ impl Core {
                     }
                 }
                 b.sweep(Mat::BASE, mid - l, mid + l, &[P(face + o * 0.006, f), P(face + o * 0.006, f + 0.12)], 0x2a2829, 1., 3.2);
+                if !WEB_LOOK && y - f > 2.5 {
+                    super::stations::line56_halls::stair_map(b, (&self.c.line.code, &self.st.stop.code), [face, o], [mid, l], f);
+                }
                 if stone.is_some() {
                     // The same tiles go on beside the treads (#4685, #32474, #24619).
                     let q = cheek - o * 0.055;
