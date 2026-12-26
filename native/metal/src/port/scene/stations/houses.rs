@@ -93,8 +93,8 @@ static JUNGANG: [House; 31] = [
     house("K134", 43830., 6671., 12., obin),
     House { back: 10., tone: 0xb0a08d, ..house("K136", 50258., 10806., 18., wondeok) },
     // Its doors are in the north wall of the footprint, towards the town. The middle of that
-    // footprint lies over the rails.
-    house("K137", 54491.4, 9268.8, 0., yongmun),
+    // footprint lies over the rails, and the house stands clear of the mapped side track.
+    house("K137", 54488.8, 9264.3, 0., yongmun),
     house("K138", 57605., 9892., 12., jipyeong),
     House { tone: 0xd1b795, weave: Some(0xb3806a), ..house("K316", -6846., -1302., 30., media_city) },
     House { back: 7., ..house("K317", -7268., -1672., 33., susaek) },
