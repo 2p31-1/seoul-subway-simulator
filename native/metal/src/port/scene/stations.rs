@@ -360,6 +360,7 @@ pub mod platform_form;
 mod ring_floor;
 pub mod inner_floor;
 pub mod plaza;
+pub mod plaza_walk;
 pub mod ribbed_wall;
 pub mod seohae;
 pub mod seohae_underground;

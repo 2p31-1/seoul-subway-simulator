@@ -460,8 +460,8 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
                 }
                 let sill = c.body_edge(centre, dz, 1., body);
                 if e - sill > 0.112 {
-                    steps.box_r(Mat::STEEL, d, sill + 0.745, f - 0.014, t.door_width + 0.14, 0.035, 0.46, 0xb7b6af, HALF, 0., 0.);
-                    steps.box_r(Mat::PAINT, d, sill + 0.541, f + 0.007, t.door_width + 0.136, 0.012, 0.044, 0xf8bb43, HALF, 0., 0.);
+                    steps.box_r(Mat::STEEL, d, sill + 0.745, f - 0.03, t.door_width + 0.14, 0.035, 0.46, 0xb7b6af, HALF, 0., 0.);
+                    steps.box_r(Mat::PAINT, d, sill + 0.541, f - 0.0135, t.door_width + 0.136, 0.012, 0.044, 0xf8bb43, HALF, 0., 0.);
                 }
             }
         }

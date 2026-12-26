@@ -477,7 +477,7 @@ fn yamok(b: &Batch, st: &Platform, labels: &Signs, l: f64, r: f64, hi: f64, lo: 
 #[allow(clippy::too_many_arguments)]
 fn darwol(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f64, lo: f64, hi: f64) {
     let dir = b.course.dir;
-    let clay = 0xbd6a3c;
+    let clay = 0xbd8f64;
     let pale = 0xc7b48f;
     let frame = 0xe1e2de;
     let sill = f + 0.95;
@@ -501,7 +501,7 @@ fn darwol(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f64, lo: 
             b.box_(Mat::PAINT, a + (z - a) * i / n, x, (sill + head) / 2., w, head - sill, l, frame);
         }
         for i in js::through(0., n, 2.) {
-            b.box_(Mat::STEEL, a + (z - a) * i / n, x + s * 0.104, (sill - 0.9) / 2., 0.008, sill + 0.9, 0.02, 0x8f4f2e);
+            b.box_(Mat::STEEL, a + (z - a) * i / n, x + s * 0.104, (sill - 0.9) / 2., 0.008, sill + 0.9, 0.02, 0x8c6b4a);
         }
     }
     let s = dir;
@@ -545,29 +545,29 @@ fn darwol(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f64, lo: 
             wide(Mat::BASE, foot, ground + 4., 0., clay);
         }
         for y in js::upto(ground + 4.9, h, 1.1) {
-            b.rod(Mat::STEEL, a(u, y, 0.006), a(v, y, 0.006), 0.012, 0x8f4f2e, 0.);
+            b.rod(Mat::STEEL, a(u, y, 0.006), a(v, y, 0.006), 0.012, 0x8c6b4a, 0.);
         }
-        b.box_(Mat::STEEL, d(u), at(u, 0.006), (ground + 4. + h) / 2., 0.014, h - ground - 4., 0.025, 0x8f4f2e);
+        b.box_(Mat::STEEL, d(u), at(u, 0.006), (ground + 4. + h) / 2., 0.014, h - ground - 4., 0.025, 0x8c6b4a);
         let e = |q: f64, y: f64| b.coord(d(q), at(q, reach(q)), y);
         b.quad(Mat::BASE, e(u, ground + 4.5), e(v, ground + 4.5), a(v, ground + 4.5, 0.), a(u, ground + 4.5, 0.), 0xe2ded2, 1.);
         b.quad(Mat::BASE, e(u, ground + 4.1), e(v, ground + 4.1), a(v, ground + 4.1, 0.), a(u, ground + 4.1, 0.), 0xd2cec3, 1.);
         b.quad(Mat::BASE, e(u, ground + 4.1), e(v, ground + 4.1), e(v, ground + 4.5), e(u, ground + 4.5), 0xe8e4d9, 1.);
         b.quad(Mat::BASE, b.coord(d(u), near, h), b.coord(d(v), near, h), a(v, h, 0.), a(u, h, 0.), 0x9a9a94, 1.6);
-        b.quad(Mat::PAINT, a(u, h, 0.04), a(v, h, 0.04), a(v, h + 0.3, 0.04), a(u, h + 0.3, 0.04), 0xa85c34, 1.);
+        b.quad(Mat::PAINT, a(u, h, 0.04), a(v, h, 0.04), a(v, h + 0.3, 0.04), a(u, h + 0.3, 0.04), 0xa07a54, 1.);
     }
     for o in [-1., 1.] {
         let q = o * half;
         let w = bow(q);
         b.box_(Mat::BASE, d(q), near + s * w / 2., (foot + h + 0.3) / 2., w, h + 0.3 - foot, 0.3, clay);
         for y in js::upto(ground + 1.1, h, 1.1) {
-            b.box_(Mat::STEEL, d(q + o * 0.155), near + s * w / 2., y, w, 0.025, 0.01, 0x8f4f2e);
+            b.box_(Mat::STEEL, d(q + o * 0.155), near + s * w / 2., y, w, 0.025, 0.01, 0x8c6b4a);
         }
     }
     // Door in the end wall below the station board.
     let e = half + 0.2;
     let door = near + s * (bow(half) - 4.);
     b.box_(Mat::GLASS, d(e), door, ground + 1.35, 1.9, 2.6, 0.12, 0x7e8f8d);
-    b.box_(Mat::PAINT, d(e + 0.4), door, ground + 2.85, 2.9, 0.2, 1., 0xb8623a);
+    b.box_(Mat::PAINT, d(e + 0.4), door, ground + 2.85, 2.9, 0.2, 1., 0xb0835a);
     b.face(labels.entrance, d(e + 0.02), door, ground + 3.6, 4.8, 0.6, if dir > 0. { PI } else { 0. }, WHITE, 0.);
     pylon(b, labels.pylon, d(half - 3.), at(half - 3., 4.6), 7.4);
     pave(b, st.d - half - 2., st.d + half + 2., near + s * (width - 3.), near + s * (width + 7.), &SLAB);
