@@ -146,6 +146,14 @@ struct Path {
     spawn: f64,
     speed: f64,
 }
+impl Path {
+    /// 중앙 버스전용차로를 지나는 길. 차로를 바꾸지 않으므로 처음부터 버스만 들어온다.
+    fn reserved(&self) -> bool {
+        self.links.iter().any(|link| link.lane.reserved)
+    }
+}
+/// 버스전용차로의 버스 사이는 다른 차로의 차 사이보다 이만큼 멀다. 신호가 있는 큰길에서 24초쯤에 한 대(어림).
+const HEADWAY: f64 = 3.;
 fn start(lane: &TrafficLane) -> f64 {
     if lane.sign > 0. {
         lane.offset
@@ -156,6 +164,12 @@ fn start(lane: &TrafficLane) -> f64 {
 fn car(path: &Path, id: f64, s: f64) -> Driver {
     let (kind, seed) = vehicle_kind(&path.links[0].lane, id);
     let lane = &path.links[0].lane;
+    let kind = match path.reserved() {
+        // 간선 버스가 많고 지선 버스가 섞인다. 비율은 어림이다.
+        true if seed % 100 < 70 => RoadVehicle::Blue,
+        true => RoadVehicle::Green,
+        false => kind,
+    };
     // 배달 오토바이. 서울 큰길의 사진에서 스무 대에 하나쯤이다(어림). 자동차 전용 도로에는 들어오지 못한다.
     let bike = !matches!(kind, RoadVehicle::Blue | RoadVehicle::Green) && !lane.freeway && seed / 100 % 100 < 5;
     let half = if bike { delivery_spec().half } else { vehicle_half(kind) };
@@ -547,6 +561,9 @@ impl RoadFlow {
             let lane = path.links[0].lane.clone();
             let free = path.gates.iter().all(|g| g.watch != Watch::Road(Rule::Signal));
             path.interval = if free { lane.spacing / path.speed } else { 8.1 + lane.lane * 0.27 };
+            if path.reserved() {
+                path.interval *= HEADWAY;
+            }
             if *old {
                 js::sort_by(path.drivers.make_contiguous(), |a, b| b.s - a.s);
                 continue;
@@ -617,6 +634,26 @@ const WARM: f64 = 41.;
 mod tests {
     use super::*;
     use crate::scene::road_traffic::{RoadSpan, lanes};
+
+    #[test]
+    fn only_buses_drive_in_a_reserved_lane() {
+        let span = RoadSpan { x: 0., z: 0., dx: 1., dz: 0., length: 900., a: 0., b: 0., width: 13.62, forward: 4., back: 0., freeway: false, salt: 5., offset: 0., entry: 0., exit: 0. };
+        let mut road = lanes(&span);
+        road[3].reserved = true;
+        let road: Vec<Lane> = road.into_iter().map(Arc::new).collect();
+        let mut flow = RoadFlow::default();
+        let (mut buses, mut others) = (0, 0);
+        for step in 0..600 {
+            flow.update(&road, 100. + f64::from(step), step == 0, &[]);
+            for v in flow.vehicles() {
+                let bus = matches!(v.kind, RoadVehicle::Blue | RoadVehicle::Green) && !v.bike;
+                assert!(bus || !v.lane.reserved, "{:?}", v.kind);
+                (buses, others) = (buses + usize::from(v.lane.reserved), others + usize::from(!v.lane.reserved));
+            }
+        }
+        // 비지 않되 다른 차로보다 드물다.
+        assert!(buses > 600 && buses * 6 < others, "{buses} {others}");
+    }
 
     #[test]
     fn nobody_waits_between_two_close_junctions() {

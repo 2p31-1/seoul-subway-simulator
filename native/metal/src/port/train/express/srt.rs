@@ -7,7 +7,7 @@ use super::sancheon::{BRAKING, CAB, CARS, KORAIL, Look, ROOMS, TRACTION, WIKI, a
 use super::{Detail, Model, Surfaces, mat};
 use crate::train::util::rgb;
 
-const LOOK: Look = Look {
+pub(super) const LOOK: Look = Look {
     srt: true,
     print: mat("srt print"),
     number: "303",
