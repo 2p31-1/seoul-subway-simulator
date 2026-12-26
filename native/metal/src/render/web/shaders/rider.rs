@@ -126,6 +126,8 @@ float riderLobe( vec3 t, vec3 h, float power ) {
 \t// 검은 머리는 올 사이에서 여러 번 튄 빛 때문에 한 올의 색보다 밝다. 객실 사진의 검은 머리(sRGB
 \t// 가운데값 19~55)에 맞춘 어림이다. 흰머리는 한 올의 색이 이미 밝다.
 \tfloat riderMany = mix( 2.1, 1.0, smoothstep( 0.03, 0.20, dot( riderShade, vec3( 0.333333 ) ) ) );
+\t// 밝은 올은 서로의 그늘을 메워 결의 명암이 검은 머리보다 옅다.
+\triderLock = mix( riderLock, 1.0, 0.45 * smoothstep( 0.03, 0.30, dot( riderShade, vec3( 0.333333 ) ) ) );
 \tdiffuseColor.rgb = riderShade * riderMany * mix( 1.0, riderLock, 0.65 );
 \t// 먼 단계의 그림은 가는 올이 옅어진다. 옅어진 만큼 되돌려 멀리서도 숱이 줄지 않게 한다.
 \tvec2 riderTexel = fwidth( vMapUv ) * vec2( textureSize( map, 0 ) );
