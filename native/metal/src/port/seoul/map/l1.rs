@@ -489,6 +489,13 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
         }
         return;
     }
+    // 완행도 건넘선이 이어지는 데까지는 본선과 같은 높이다. 거기서 굴의 입구(PORTAL)로 내려간다. 비탈은 추정.
+    if let Some((_, at)) = stops.iter().find(|s| s.0 == "남영") {
+        if let Some(level) = profile.iter().find(|p| p[0] == *at).map(|p| p[1]) {
+            profile.extend([(LEVEL_NORTH, 0.), (LEVEL_NORTH + 125., 2.9)].map(|(t, down)| [at - dir * t, level - down, 0.]));
+            profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        }
+    }
     let Some((_, stop)) = stops.iter().find(|s| s.0 == "병점").filter(|_| key == "K1D") else { return };
     profile.extend(BESIDE_GYEONGBU.map(|(t, y)| [stop + dir * t, y, 0.]));
     profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
@@ -1615,6 +1622,19 @@ mod tests {
                 println!("{} {} {t:.0} m: {:.2} {:.2}", c.line.code, c.dir, p.y, q.y);
                 assert!(js::hypot(&[p.x - q.x, p.z - q.z]) < 13. && js::abs(p.y - q.y) < 0.12, "{} {} {t:.0} m: {:.2} {:.2}", c.line.code, c.dir, p.y, q.y);
             }
+        }
+    }
+    /// 남영 북쪽에서 완행은 셋째 선로와 건넘선이 이어지는 데까지 경부 본선과 같은 높이로 달리고, 굴의 입구까지 내려간다.
+    #[test]
+    fn the_local_keeps_level_with_the_mains_north_of_namyeong() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for c in ["K1", "K1S", "K1D"].iter().flat_map(|key| db.trunk(key)) {
+            let at = c.stations.iter().find(|s| s.stop.name == "남영").unwrap().d;
+            let y = |t: f64| c.frame(at - c.dir * t).y;
+            for t in js::through(0., LEVEL_NORTH, 5.) {
+                assert!(js::abs(y(t) - y(0.)) < 0.05, "{} {} {t} m: {:.2} {:.2}", c.line.code, c.dir, y(t), y(0.));
+            }
+            assert!(y(PORTAL) < y(0.) - 2.5 && js::through(PORTAL, 1500., 10.).into_iter().all(|t| y(t + 10.) < y(t)), "{} {}: {:.2}", c.line.code, c.dir, y(PORTAL));
         }
     }
     /// 영등포에 서는 서울역행 급행은 5번에, 구로에서 떠나고 끝나는 경부선 열차는 9번과 5번에 선다. 번호가 아니라 레일의
