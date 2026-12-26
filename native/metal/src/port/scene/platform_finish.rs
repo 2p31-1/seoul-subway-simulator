@@ -1881,6 +1881,11 @@ pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
     }
     let number = id.parse::<u32>().ok();
     let before = |n| number.is_some_and(|id| id < n);
+    // The panes of Lines 7 and 8 give the colours of the posts and gaskets.
+    let glazed = |look: DoorFinish| match door_panes(route, id) {
+        Some(p) => DoorFinish { frame: p.frame.unwrap_or(look.frame), glass: p.glass.unwrap_or(look.glass), rim: Some(p.rim), bar: Some(p.bar), ..look },
+        None => look,
+    };
     match line(route)? {
         // White heads on Line 1. Frames are bare metal at Jongno 3-ga (#26214),
         // City Hall (#24852) and Seoul (#25566), dark at the other stops.
@@ -1895,7 +1900,7 @@ pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
         1 | 3 | 4 => Some(DARK),
         // Gangnam-gu Office and Hak-dong still have white heads, Nonhyeon and
         // the stations beyond it grey ones.
-        7 if route == "K7" => Some(if before(732) { TINTED } else { SLATE }),
+        7 if route == "K7" => Some(glazed(if before(732) { TINTED } else { SLATE })),
         6 if route == "K6" && id == "648" => Some(DoorFinish {
             // Brushed metal over dark frames (#30556).
             head: if WEB_LOOK { 0x747a75 } else { 0xc6c9ca },
@@ -1913,8 +1918,8 @@ pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
             ..PALE
         }),
         8 if id == "821" => Some(CREAM),
-        8 if number.is_some_and(|n| n >= 810) => Some(SLATE),
-        8 => Some(TAUPE),
+        8 if number.is_some_and(|n| n >= 810) => Some(glazed(SLATE)),
+        8 => Some(glazed(TAUPE)),
         // Sindorim: white frames on the loop, black ones on the branch.
         2 if id == "234" => Some(if route == "K2D" { DARK } else { WHITE }),
         // Grey metal heads with white names at Sillim (#3797, #23829, #27530)

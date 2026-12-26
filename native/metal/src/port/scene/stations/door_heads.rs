@@ -25,9 +25,9 @@ pub fn door_head(route: &str, id: &str) -> Option<DoorHead> {
     Some(DoorHead { band: None, stripe: number.is_some_and(|n| n < 554) })
 }
 
-/// Glass of the platform doors on Lines 5 and 6. The leaves carry a notice at
-/// eye level and another at the foot, without a bar. Only the emergency exits
-/// between them have a push bar.
+/// Glass of the platform doors on Lines 5 to 8. The leaves carry a notice at
+/// eye level, without a bar. Only the emergency exits between them have a push
+/// bar.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DoorPanes {
     /// Edge of the glass.
@@ -39,10 +39,45 @@ pub struct DoorPanes {
     pub every: bool,
     /// Lit advertising frames that cover every other set of fixed panes.
     pub ads: bool,
+    /// Red plate at one end of the push bar that names the emergency exit.
+    pub exit: bool,
+    /// Dark strip across the leaves at waist height.
+    pub waist: bool,
+    /// The notice of the gap once more at the foot of the leaves.
+    pub foot: bool,
+}
+/// Doors of Lines 7 and 8 below ground. The first ones, as far as Gangnam-gu
+/// Office and Hak-dong, have a pale bar and a second notice at the foot (555,
+/// 28387). Those from Nonhyeon on and of old Line 8 have a yellow bar that
+/// ends in a red plate (4205, 27311, 1300, 5501). The Byeollae extension has
+/// black gaskets in white frames (4849, 4852, 4856).
+fn later_panes(route: &str, number: u32) -> Option<DoorPanes> {
+    let slate = DoorPanes {
+        rim: 0x4f7f7a,
+        frame: Some(0xc3c7c8),
+        glass: None,
+        bar: 0xd6bd2c,
+        every: true,
+        ads: false,
+        exit: true,
+        waist: true,
+        foot: false,
+    };
+    match (route, number) {
+        // The raised platforms keep their own frames.
+        ("K7", 710 | 728) | ("K8", 821) => None,
+        ("K7", 711..=731) => Some(DoorPanes { frame: Some(0xd3d5d2), bar: 0xa9cbb6, every: false, exit: false, foot: true, ..slate }),
+        ("K7", 732..=761) | ("K8", 810..=827) => Some(slate),
+        ("K8", 804..=809) => Some(DoorPanes { rim: 0x26292a, frame: Some(0xd9d6d0), glass: Some(0x5d666b), ..slate }),
+        _ => None,
+    }
 }
 pub fn door_panes(route: &str, id: &str) -> Option<DoorPanes> {
     let number = id.parse::<u32>().unwrap_or(0);
-    let pale = DoorPanes { rim: 0x5e7674, frame: None, glass: None, bar: 0xc9cf4a, every: true, ads: false };
+    if !crate::material::WEB_LOOK && (route == "K7" || route == "K8") {
+        return later_panes(route, number);
+    }
+    let pale = DoorPanes { rim: 0x5e7674, frame: None, glass: None, bar: 0xc9cf4a, every: true, ads: false, exit: false, waist: false, foot: true };
     if route == "K6" && id != "648" {
         let ads = matches!(number, 617 | 619 | 622 | 623 | 625 | 626 | 630 | 631 | 634 | 639 | 641 | 642 | 645);
         return Some(DoorPanes { ads, ..pale });
@@ -81,5 +116,21 @@ mod tests {
             assert_eq!(door_head("K5", id), Some(DoorHead { band: None, stripe: false }), "{id}");
         }
         assert_eq!(door_head("K7", "725"), None);
+    }
+
+    #[test]
+    fn lines_seven_and_eight_have_three_kinds_of_doors() {
+        if crate::material::WEB_LOOK {
+            return;
+        }
+        let panes = |route, n: u32| door_panes(route, &n.to_string());
+        for n in 711..=761 {
+            assert_eq!(panes("K7", n).map(|p| p.exit), (n != 728).then_some(n > 731), "{n}");
+        }
+        for n in 804..=827 {
+            assert_eq!(panes("K8", n).map(|p| p.rim == 0x26292a), (n != 821).then_some(n < 810), "{n}");
+        }
+        assert_eq!(panes("K7", 709), None);
+        assert_eq!(panes("K7", 710), None);
     }
 }

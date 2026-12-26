@@ -653,6 +653,11 @@ pub fn station_doors(
                 },
               );
             }
+            if panes.is_some_and(|p| p.exit) && l > 0.7 {
+                // Beside the door the exit opens towards.
+                let o = if j == 0. { -1. } else { 1. };
+                b.box_(Mat::PAINT, d + o * (l / 2. - 0.17), pane, f + 1.02, 0.035, 0.066, 0.2, 0xb0322f);
+            }
             if teal.is_some() && l > 0.9 {
                 goldline::exit_bar(b, d, pane + s * 0.024, s, f);
             }
@@ -755,6 +760,10 @@ pub fn station_doors(
             match pane_kind(i, metro, older, later) {
                 Pane::Poster => ad_frame(b, middle, x + s * 0.02, s, f, js::min(1.64, gap - 0.3), Some(labels.ads[(i / 2) % 4])),
                 Pane::Map => map_board(b, middle, x - s * 0.01, s, f, js::min(1.5, gap - 0.4)),
+                // A sheet of the network on one of the two panes (4205, 27311, 1300, 4849).
+                Pane::Clear if i % 4 == 3 && gap > 2.2 && panes.is_some_and(|p| p.exit) => {
+                    map_board(b, middle + gap / 4., x - s * 0.01, s, f, js::min(1.1, gap / 2. - 0.3));
+                }
                 Pane::Clear => {}
             }
         }
@@ -840,12 +849,12 @@ pub fn station_doors(
                 leaf.box_(Mat::PAINT, d + o * 0.2, px, f + 1.16, 0.038, 0.05, 0.05, if shin { 0xdadcdc } else { 0x7a2f63 });
             } else if let (Some(caution), true) = (labels.caution, rim.is_some() && !(nine && id <= "925")) {
                 // A dark strip at waist height and a rounded notice above it.
-                if panes.is_none() {
+                if panes.is_none_or(|p| p.waist) {
                     leaf.box_(Mat::PAINT, mid, px, f + 1.1, 0.033, 0.085, span - 0.106, 0x3c4f57);
                 }
                 leaf.face(caution, mid, px + s * 0.018, f + 1.38, 0.62, 0.155, s * HALF, WHITE, 0.);
-                // Lines 5 and 6 repeat it at the foot of the glass.
-                if panes.is_some() {
+                // Lines 5 and 6 and the first doors of Line 7 repeat it at the foot of the glass.
+                if panes.is_some_and(|p| p.foot) {
                     leaf.face(caution, mid, px + s * 0.018, f + 0.31, 0.62, 0.155, s * HALF, WHITE, 0.);
                 }
             } else if split {
