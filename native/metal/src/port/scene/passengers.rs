@@ -9,6 +9,7 @@ mod crowd;
 mod faces;
 mod figure;
 mod gait;
+mod ground;
 mod hall;
 mod hand;
 mod laps;
