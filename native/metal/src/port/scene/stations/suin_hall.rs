@@ -189,6 +189,15 @@ pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f
         let room = js::max(1., width - 4.2);
         // Open ground floor with a glazed entrance set behind the columns.
         b.box_(Mat::BASE, d, (x + inner) / 2. - s * 1.8, (foot + 6.54) / 2., room, 6.54 - foot, 2. * half - 2., wall);
+        // Joints of the panels on the side of the platform, as upstairs.
+        let back = (x + inner) / 2. - s * (1.8 + room / 2. + 0.004);
+        let long = 2. * half - 2.;
+        for y in js::upto(foot + 1.05, 6.5, 1.05) {
+            b.box_(Mat::STEEL, d, back, y, 0.008, 0.02, long, 0xa9adae);
+        }
+        for u in js::upto(2.4, long, 2.4) {
+            b.box_(Mat::STEEL, d - long / 2. + u, back, (foot + 6.54) / 2., 0.008, 6.54 - foot, 0.02, 0xa9adae);
+        }
         let face = (x + inner) / 2. - s * 1.8 + s * room / 2.;
         let door = street(b, d, face + s * 2.) - 0.3;
         b.box_(Mat::GLASS, d, face + s * 0.05, door + 2.2, 0.1, 3.4, js::min(24., 2. * half - 6.), 0x4c7470);

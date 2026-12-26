@@ -185,10 +185,14 @@ pub fn gull_canopy(
                 b.pole(Mat::STEEL, d, x, f + plinth / 2., 0.2, plinth, 0x9a9d9e);
             }
             if plan.shoe {
-                b.box_(Mat::GRANITE, d, x, f + 0.006, 1.3, 0.014, 1.3, 0x74736f);
+                // A slab like its neighbours, only cut out round the post (#373, #42929).
+                b.box_(Mat::CEMENT, d, x, f + 0.006, 1.3, 0.014, 1.3, 0xb4b1aa);
                 shoe(b, d, x, f);
             } else if plan.square {
                 b.box_(Mat::GRANITE, d, x, f + 0.004, 0.98, 0.01, 0.98, 0x7f7e7c);
+            } else if st.stop.code == "K249" {
+                // Plain grey (#372).
+                b.pole(Mat::CEMENT, d, x, f + 0.006, 0.52, 0.014, 0x969694);
             } else {
                 b.pole(Mat::GRANITE, d, x, f + 0.006, 0.52, 0.014, 0x565759);
             }

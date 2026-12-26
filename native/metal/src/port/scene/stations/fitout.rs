@@ -37,6 +37,8 @@ pub enum Inlay {
     Stagger,
     /// One dark bar at every column, from there to the wall.
     Long,
+    /// Broad courses across the aisle joined at one end in pairs.
+    Hoops,
     Weave,
     Chevron,
     Rows,
@@ -1813,6 +1815,20 @@ impl Room<'_> {
                 if !self.in_well(d, 2.) {
                     b.box_(stone, d, at((first + last) / 2.), f + 0.004, last - first, 0.007, 0.2, color);
                 }
+            }
+            return;
+        }
+        if kind == Inlay::Hoops {
+            // Moran (#87): grey granite in the shape of a U, open to the doors.
+            // The spacing is an estimate.
+            for d in self.marks(7.2, 1.8) {
+                if self.in_well(d, 1.8) {
+                    continue;
+                }
+                for o in [-1.2, 1.2] {
+                    b.box_(stone, d + o, at(middle), f + 0.004, to - from, 0.007, 0.6, color);
+                }
+                b.box_(stone, d, at(to - 0.3), f + 0.004, 0.6, 0.007, 1.8, color);
             }
             return;
         }
