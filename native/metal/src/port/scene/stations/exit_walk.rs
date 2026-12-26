@@ -7,6 +7,7 @@
 //! ground between the two is paved in straight lines. How far the walk runs on
 //! past the exit, and which ones have a hedge, are estimates.
 use super::design_plaza::design_ground;
+use super::exit_form::{exit_form, guide_blocks, steps_reach};
 use super::line34_squares::square_ground;
 use super::line78_town::landmark_ground;
 use super::lot::{lot_ground, paved};
@@ -118,7 +119,10 @@ fn walk(b: &Batch, land: &dyn Land, e: &Entry, roof: &dyn Fn(f64, f64) -> f64, r
         }
         Reach { far: STREET, top: None }
     };
-    let vs = join([cuts(front - BEFORE, front), cuts(front, back), cuts(back, back + BEHIND)]);
+    // Straight ahead of the mouth the street counts if most of the front meets it.
+    let ahead = side(&[-half, 0., half].map(|u| way([u, front], [0., -1.])), BEFORE);
+    let deep = ahead.iter().map(|w| w.far).fold(BEFORE, js::max);
+    let vs = join([cuts(front - deep, front), cuts(front, back), cuts(back, back + BEHIND)]);
     let beside = [-1., 1.].map(|o| side(&vs.iter().map(|v| way([o * half, *v], [o, 0.])).collect::<Vec<_>>(), BESIDE));
     let wide = |ways: &[Reach]| ways.iter().map(|w| w.far).fold(BESIDE, js::max);
     let [left, right] = [wide(&beside[0]), wide(&beside[1])];
@@ -201,6 +205,16 @@ fn walk(b: &Batch, land: &dyn Land, e: &Entry, roof: &dyn Fn(f64, f64) -> f64, r
             paved(b, SIDEWALK, [p, r, t], 0xffffff);
         }
     }
+    // The slab under a point, on the two triangles of its cell.
+    let slab = |u: f64, v: f64| {
+        let cell = |list: &[f64], x: f64| list.windows(2).position(|w| x < w[1]).unwrap_or(list.len() - 2);
+        let (i, j) = (cell(&us, u), cell(&vs, v));
+        let part = |list: &[f64], i: usize, x: f64| js::max(0., js::min(1., (x - list[i]) / (list[i + 1] - list[i])));
+        let (p, q) = (part(&us, i, u), part(&vs, j, v));
+        let [a, b, c, d] = [height(i, j), height(i + 1, j), height(i + 1, j + 1), height(i, j + 1)];
+        if p > q { a + (b - a) * p + (c - b) * q } else { a + (d - a) * q + (c - d) * p }
+    };
+    guide_way(b, land, e, &at, &way, &slab, road);
     // Away from the street the walk ends at a kerb, with a hedge behind some.
     let rng = random(js::abs(e.x * 7. + e.z * 13.) + 5.);
     let green = rng.next() < 0.45;
@@ -225,6 +239,74 @@ fn walk(b: &Batch, land: &dyn Land, e: &Entry, roof: &dyn Fn(f64, f64) -> f64, r
                     bush(b, true, v3(p, land.ground(p, q), q), [0.86 + rng.next() * 0.14, 0.78 + rng.next() * 0.12], [rng.next(), rng.next()]);
                 }
             }
+        }
+    }
+}
+
+/// Guide blocks from the foot of the mouth to the pavement of the street, where
+/// `subway_entrances` leaves them in the middle of the walk (1127, 1125).
+fn guide_way(
+    b: &Batch, land: &dyn Land, e: &Entry, at: &dyn Fn(f64, f64) -> [f64; 2], way: &dyn Fn([f64; 2], [f64; 2]) -> Reach,
+    slab: &dyn Fn(f64, f64) -> f64, road: &OnStreet,
+) {
+    let (half, front) = (e.width / 2., -e.length / 2.);
+    let steps = exit_form(e).steps;
+    let foot = front - if steps > 0. { steps_reach(e, steps) + 0.45 } else { e.apron[2] };
+    let ahead = way([0., front], [0., -1.]);
+    let beside = |o: f64, v: f64| way([o * half, v], [o, 0.]);
+    // A pavement this near has its own way already.
+    let near = [-1., 1.].map(|o| beside(o, front - 0.9)).into_iter().any(|w| w.top.is_some() && w.far <= 5.);
+    if near || ahead.top.is_some() && ahead.far <= e.apron[2] + 6. && steps == 0. {
+        return;
+    }
+    let turn = js::min(foot - 0.6, front - e.apron[2] - 0.15);
+    // Straight on, or round one corner to the nearer side.
+    let mut points = vec![[0., foot]];
+    if ahead.top.is_some() {
+        points.push([0., front - ahead.far - 0.9]);
+    } else {
+        let near = [-1., 1.].map(|o| (o, beside(o, turn))).into_iter().filter(|w| w.1.top.is_some()).min_by(|a, b| a.1.far.total_cmp(&b.1.far));
+        let Some((o, w)) = near else { return };
+        points.extend([[0., turn], [o * (half + w.far + 0.9), turn]]);
+    }
+    // On the pavement of the street it lies on that, before it on the walk.
+    let level = |u: f64, v: f64| {
+        let [x, z] = at(u, v);
+        let top = land.paving(x, z);
+        if top.is_finite() { top + 0.028 } else { slab(u, v) + 0.02 }
+    };
+    let last = points[points.len() - 1];
+    let [ex, ez] = at(last[0], last[1]);
+    if !land.paving(ex, ez).is_finite() {
+        return;
+    }
+    for (k, leg) in points.windows(2).enumerate() {
+        let ([u0, v0], [u1, v1]) = (leg[0], leg[1]);
+        let long = js::hypot(&[u1 - u0, v1 - v0]);
+        if long < 0.3 {
+            continue;
+        }
+        let (du, dv) = ((u1 - u0) / long, (v1 - v0) / long);
+        // The corner is a square of studs.
+        let (from, to) = (if k > 0 { 0.3 } else { 0. }, if k + 2 < points.len() { long - 0.3 } else { long });
+        let piece = |key: Mat, t0: f64, t1: f64, wide: f64| {
+            let p = |t: f64, o: f64| {
+                let (u, v) = (u0 + du * t - dv * o, v0 + dv * t + du * o);
+                let [x, z] = at(u, v);
+                v3(x, level(u, v), z)
+            };
+            guide_blocks(b, key, [p(t1, -wide), p(t1, wide), p(t0, wide), p(t0, -wide)]);
+        };
+        let n = js::max(1., js::ceil((to - from) / 0.9));
+        for i in js::range(0., n) {
+            let (t0, t1) = (from + (to - from) * i / n, from + (to - from) * (i + 1.) / n);
+            let [x, z] = at(u0 + du * t1, v0 + dv * t1);
+            if !road(x, z, 0.1) {
+                piece(Mat::RIBS, t0, t1, 0.15);
+            }
+        }
+        if k + 2 < points.len() {
+            piece(Mat::BUMPS, long - 0.3, long + 0.3, 0.3);
         }
     }
 }

@@ -18,7 +18,7 @@ use super::stations::hall_stands::plain_halls;
 use super::stations::street_lifts::at_street_lift;
 use super::stations::suin_exit::{front_parts, sheet, suin};
 use super::stations::exit_form::{
-    GUIDE, PANE, RISER, Site, barrel_roof, cap_roof, escalator_heads, exit_form, facility_plate, exit_pole, flare_roof, front_steps, front_visor, iron_rail, lanes,
+    GUIDE, PANE, RISER, Site, barrel_roof, cap_roof, escalator_heads, exit_form, facility_plate, exit_pole, flare_roof, front_steps, front_visor, guide_blocks, iron_rail, lanes,
     pier_roof, pier_signs, roof_head, round_walls, sand_bin, sloped_roof, stone_posts, truss_roof, lean_side, steps_reach, studs,
 };
 use crate::canvas::{Align, Baseline, Font, canvas_map, hex};
@@ -470,16 +470,18 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             // The guide blocks turn with the way out, on to those of the pavement.
             let strip = |from: [f64; 3], to: [f64; 3], across: [f64; 2]| {
                 let at = |p: [f64; 3], k: f64| point(p[0] + across[0] * k, p[1], p[2] + across[1] * k);
-                b.quad(Mat::RIBS, at(to, -0.15), at(to, 0.15), at(from, 0.15), at(from, -0.15), GUIDE, 0.3);
+                guide_blocks(b, Mat::RIBS, [at(to, -0.15), at(to, 0.15), at(from, 0.15), at(from, -0.15)]);
             };
+            // The faces of the paving look away from it, on either hand.
+            let edge_of = |near: bool, from: Vector3, to: Vector3| if (side > 0.) == near { hem(to, from) } else { hem(from, to) };
             strip([0., 0.026, front], [0., 0.026, middle - 0.15], [1., 0.]);
             if flight > 0. {
                 let flat = out - side * flight * TREAD;
                 let foot = [front, brink].map(|v| [point(edge, 0.008, v), point(flat, 0.008, v)]);
                 if (flat - edge) * side > 0.05 {
                     pave(b, [foot[0][0], foot[0][1], foot[1][1], foot[1][0]]);
-                    hem(foot[0][0], foot[0][1]);
-                    hem(foot[1][0], foot[1][1]);
+                    edge_of(true, foot[0][0], foot[0][1]);
+                    edge_of(false, foot[1][0], foot[1][1]);
                 }
                 for i in js::range(0., flight) {
                     let h = rise * (i + 1.) / flight;
@@ -489,7 +491,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 // Warning blocks across the whole flight at its foot and its head.
                 let warning = |u: f64, h: f64| {
                     let at = |k: f64, v: f64| point(u + side * k, h, v);
-                    b.quad(Mat::BUMPS, at(0., front - 0.06), at(0., brink + 0.06), at(0.3, brink + 0.06), at(0.3, front - 0.06), GUIDE, 0.3);
+                    guide_blocks(b, Mat::BUMPS, [at(0., front - 0.06), at(0., brink + 0.06), at(0.3, brink + 0.06), at(0.3, front - 0.06)]);
                 };
                 warning(flat - side * 0.45, 0.026);
                 warning(out + side * 0.08, rise + 0.018);
@@ -499,8 +501,8 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             } else {
                 let [near, far] = [front, brink].map(|v| [point(start, 0.008, v), point(out, level(v), v)]);
                 pave(b, [near[0], near[1], far[1], far[0]]);
-                hem(near[0], near[1]);
-                hem(far[0], far[1]);
+                edge_of(true, near[0], near[1]);
+                edge_of(false, far[0], far[1]);
                 if start * side > 0.15 {
                     strip([side * 0.15, 0.026, middle], [start, 0.026, middle], [0., 1.]);
                 }
