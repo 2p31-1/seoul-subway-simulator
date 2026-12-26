@@ -6,13 +6,15 @@
 //! pictures are our own.
 use super::canopies::vendors;
 use super::exit_form::{Site, stone_posts};
-use super::fit_out::Side;
+use super::ceiling_cameras::{Eye, hang};
+use super::fit_out::{MOUTH, Side};
 use super::hall_fittings::print;
 use super::k1n_survey::Face::{self, *};
 use super::k1n_survey::{Room, Spot};
 use super::k7_survey::both;
 use super::k9_survey::{cash, phones, photo_booth, stand};
 use super::line2_halls::Upper;
+use super::smoke_glass::smoke_glass;
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::{Hall, arrow, rect, write};
@@ -112,8 +114,40 @@ pub fn machine(b: &Batch, id: &str, [d, beside]: [f64; 2], x: f64, s: f64, f: f6
     true
 }
 
+/// Wired glass that holds smoke back hangs round the opening over the stairs,
+/// and a camera under a pole looks along the platform from its corner (975).
+/// How deep the glass hangs and where the cameras stand are estimates.
+fn smoke_curtain(side: &Side) {
+    const DEEP: f64 = 0.58;
+    /// From the edge of the opening, and the camera from the glass.
+    const OUT: f64 = 0.3;
+    const AWAY: f64 = 0.9;
+    let &Side { b, line, x, width, roof, bank, inner, .. } = side;
+    let u = inner - OUT;
+    for k in [-1., 1.] {
+        let (from, to) = (k * bank - MOUTH - OUT, k * bank + MOUTH + OUT);
+        let (d, long) = (line.at((from + to) / 2.), to - from);
+        b.box_(Mat::GLASS, d, x(u), roof - DEEP / 2., 0.012, DEEP - 0.04, long, 0xc6d2d1);
+        for h in [0.025, DEEP] {
+            b.box_(Mat::STEEL, d, x(u), roof - h, 0.05, 0.05, long, 0xb3b7b9);
+        }
+        let parts = js::round(long / 1.5);
+        for i in js::range(1., parts) {
+            b.box_(Mat::STEEL, line.at(from + long * i / parts), x(u), roof - DEEP / 2., 0.04, DEEP - 0.05, 0.04, 0xb3b7b9);
+        }
+        for (t, way) in [(from, -1.), (to, 1.)] {
+            smoke_glass(b, line.at(t), x, u, width, roof);
+            let d = line.at(t + way * AWAY);
+            hang(b, Eye::Case, [d, x(1.5)], roof, js::sign(d - line.at(t)));
+        }
+    }
+}
+
 /// Coloured panels let into the white wall. Called once for either platform.
 pub fn platform(side: &Side, id: &str) {
+    if ours(side.b) && id == "I107" {
+        smoke_curtain(side);
+    }
     if !ours(side.b) || !matches!(id, "I108" | "I109") {
         return;
     }
