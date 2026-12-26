@@ -119,7 +119,8 @@ fn transfers_are_told_as_each_operator_does() {
 fn it_is_said_where_changing_is_easier() {
     let told = |group: &str, name: &str, wanted: &dyn Fn(&Run, &str) -> bool| {
         let line = runs(group, 0.);
-        let run = line.iter().find(|r| {
+        // Those of other routes are cut where these part.
+        let run = line.iter().filter(|r| r.key == group).find(|r| {
             let stop = |at: f64| DB.route(&r.key).stops[at as usize].name.as_str();
             let calls: Vec<&str> = r.calls.iter().map(|c| stop(c.station)).collect();
             // It comes from further away and calls at the station and the next.
@@ -135,12 +136,12 @@ fn it_is_said_where_changing_is_easier() {
     };
     let metro = |r: &Run| r.number.starts_with('S');
     let words = "열차를 갈아타시면 편리합니다";
-    let west = told("K1", "신도림", &|r, last| metro(r) && r.key == "K1" && last == "인천");
+    let west = told("K1", "신도림", &|r, last| metro(r) && last == "인천");
     assert!(west.ko.contains("2호선으로 갈아타시고, 광명, 천안 방면으로") && west.ko.ends_with("우리 열차는 인천, 인천행 열차입니다."));
     assert!(west.en.contains("or for Cheonan."));
-    let west = told("K1", "신도림", &|r, last| !metro(r) && r.key == "K1" && r.type_ == "일반" && last == "인천");
+    let west = told("K1", "신도림", &|r, last| !metro(r) && r.type_ == "일반" && last == "인천");
     assert!(!west.ko.contains(words));
-    let south = told("K1", "신도림", &|r, last| !metro(r) && r.type_ == "일반" && last == "신창");
+    let south = told("K1S", "신도림", &|r, last| !metro(r) && r.type_ == "일반" && last == "신창");
     assert!(south.ko.contains("인천 방면으로 가실 고객께서도") && south.ko.contains("다음역인 구로역에서"));
     let north = told("K1", "석계", &|r, last| metro(r) && r.dir == -1. && last == "광운대");
     assert!(north.ko.contains("의정부, 소요산 방면으로 가실 고객께서도") && north.ko.contains("다음 정차역인 광운대역"));
