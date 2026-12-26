@@ -8,11 +8,14 @@
 //! Gimpo Goldline and the Seohae Line are pointed at, not reached.
 use super::geometry::*;
 use super::gimpo_banks::{BANKS, HALF_WELL, LEVEL, Place, between, escalators, run};
+use super::gimpo_transfer::gimpo_layout;
 use super::platform_finish::{PAVING, PAVING_PITCH};
 use super::signs::Signs;
 use crate::canvas::{Align, Baseline, Font, Pen, Stack, canvas_map, css};
-use crate::course::Platform;
+use crate::course::{Course, Platform};
+use crate::geom::Vector3;
 use crate::js;
+use crate::lines::smoothstep;
 use crate::material::{Mat, mat};
 use std::sync::Arc;
 
@@ -233,7 +236,7 @@ fn columns(p: &Place, run: [f64; 2], y: [f64; 2]) {
     for east in js::upto(first, run[1], 7.5) {
         for o in [-4.5, 4.5] {
             let (d, x) = (p.at(east), (p.x)(p.mid + o));
-            p.b.pole(Mat::PAINT, d, x, p.floor + (y[0] + y[1]) / 2., 0.62, y[1] - y[0], 0xc7cacb);
+            p.b.pole(Mat::PAINT, d, x, p.floor + (y[0] + y[1]) / 2., 0.62, y[1] - y[0], 0xb0b3b4);
             p.b.pole(Mat::RUBBER, d, x, p.floor + y[0] + 0.09, 0.635, 0.18, 0x33363a);
         }
     }
@@ -246,7 +249,7 @@ pub fn passage(p: &Place, st: &Platform, labels: &Signs) {
     let narrow = [0.9, PASSAGE + 0.1];
     let top = LEVEL + 2.9;
     let start = FOOT - 3.5;
-    p.strip(PAVING, [start, west], p.mid - PASSAGE, p.mid + PASSAGE, f, 0x8b8f91, PAVING_PITCH);
+    p.strip(PAVING, [start, west], p.mid - PASSAGE, p.mid + PASSAGE, f, 0x868683, PAVING_PITCH);
     p.strip(Mat::LIGHT, [FOOT, west], p.mid - PASSAGE, p.mid + PASSAGE, f + CEILING, 0xb9bbb8, 1.8);
     for s in [-1., 1.] {
         wall(p, [FOOT, west], s * PASSAGE, s, [0., CEILING]);
@@ -288,6 +291,22 @@ pub fn passage(p: &Place, st: &Platform, labels: &Signs) {
     end_wall(p, END, 1., over, narrow[1] - narrow[0], [LEVEL, top]);
     hang(p, END + 5., over, LEVEL + 2.42, top, Some(Board::LineFive), None);
 }
+/// 1 for an eye in the hall between the platform of B3 and the stairs to Line
+/// 5, 0 elsewhere. The lamps there light it like any hall.
+pub fn within_passage(c: &Course, st: &Platform, eye: Vector3) -> f64 {
+    if st.layout.as_deref() != Some("stacked") || !matches!(&*st.stop.code, "902" | "A05") {
+        return 0.;
+    }
+    let (p, own) = (c.frame(st.d), gimpo_layout(st, c.dir));
+    let [u, v] = [eye.x - p.x, eye.z - p.z];
+    let ahead = if own.upper { 1. } else { -1. };
+    let east = (u * p.dx + v * p.dz) * ahead;
+    let up = eye.y - p.y + if own.upper { 0. } else { -LEVEL };
+    if up < 0. || up > LEVEL + 5. || (v * p.dx - u * p.dz).abs() > 40. {
+        return 0.;
+    }
+    smoothstep(END, END + 1., east) * (1. - smoothstep(-st.half - 6., -st.half + 6., east))
+}
 /// A closed steel shutter where the model ends.
 fn end_wall(p: &Place, east: f64, s: f64, u: f64, w: f64, [low, high]: [f64; 2]) {
     let at = |a: f64, z: f64| if s > 0. { [east + a, east + z] } else { [east - z, east - a] };
@@ -307,7 +326,7 @@ pub fn ticket_hall(p: &Place) {
         wall(p, HALL, side * HALL_HALF, side, [LEVEL, LEVEL + HALL_CEILING]);
     }
     for part in between(HALL[0], HALL[1], &holes) {
-        p.strip(PAVING, part, p.mid - HALF_WELL, p.mid + HALF_WELL, f, 0x8b8f91, PAVING_PITCH);
+        p.strip(PAVING, part, p.mid - HALF_WELL, p.mid + HALF_WELL, f, 0x868683, PAVING_PITCH);
     }
     let top = LEVEL + HALL_CEILING;
     p.strip(Mat::LIGHT, HALL, p.mid - HALL_HALF, p.mid + HALL_HALF, p.floor + top, 0xb9bbb8, 1.8);

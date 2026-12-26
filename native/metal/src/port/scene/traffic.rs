@@ -51,6 +51,15 @@ pub struct Shown {
     pub edge: Option<[f64; 3]>,
 }
 impl Shown {
+    /// Whether the doors that are open face `p`, by the heading of the cars. True while all are shut.
+    pub fn faces(&self, p: [f64; 3]) -> bool {
+        let near = |c: &&CarPose| (c.position[0] - p[0]).hypot(c.position[2] - p[2]);
+        let Some(car) = self.cars.iter().min_by(|a, b| near(a).total_cmp(&near(b))) else { return true };
+        let (s, k) = car.rotation[1].sin_cos();
+        // It runs to (-s, -k), so that its right is (k, -s).
+        let right = (p[0] - car.position[0]) * k - (p[2] - car.position[2]) * s;
+        (if right > 0. { self.motion.left } else { self.motion.right }) == 0.
+    }
     /// How far its doors are open, on whichever side.
     pub fn open(&self) -> f64 {
         self.motion.left.max(self.motion.right)
@@ -247,8 +256,8 @@ impl Traffic {
         self.passing.updated = true;
         self.passing.motion = Motion {
             speed: speed * 3.6,
-            left: if side > 0. { door } else { 0. },
-            right: if side < 0. { door } else { 0. },
+            left: if side < 0. { door } else { 0. },
+            right: if side > 0. { door } else { 0. },
             station: station.index,
             standing: dt == 0.,
             limit: c.limit(center),
@@ -295,8 +304,8 @@ impl Traffic {
             shown.edge = (door > 0.).then(|| self::beside(c, t.at, [p.x, p.y, p.z], side));
             shown.motion = Motion {
                 speed: t.v * 3.6,
-                left: if side > 0. { door } else { 0. },
-                right: if side < 0. { door } else { 0. },
+                left: if side < 0. { door } else { 0. },
+                right: if side > 0. { door } else { 0. },
                 station: station.index,
                 standing: t.standing.is_some(),
                 limit: c.limit(t.at),

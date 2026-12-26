@@ -47,6 +47,10 @@ fn trains_of_both_lines_stand_at_the_shared_platforms() {
                     }
                 }
                 // 섬 쪽 옆면은 그 선로보다 승강장 가운데에 가깝다.
+                // 열린 문은 섬 쪽이다.
+                for road in &across.roads {
+                    assert!(!road.shown.updated || road.shown.faces([mid.x, mid.y, mid.z]), "{key} {dir}: 섬의 반대쪽 문이 열림");
+                }
                 for (p, _) in doors {
                     let away = (p[0] - mid.x).hypot(p[2] - mid.z);
                     assert!((8. ..9.8).contains(&away), "{key} {dir}: 가운데에서 {away:.2} m");

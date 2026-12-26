@@ -36,6 +36,9 @@ fn ride(s: &mut Simulation, seen: &mut Seen, wrong: &mut Vec<String>, name: &str
                 if t.open() > 0. && t.motion.speed > 1. {
                     wrong.push(format!("{name}: {who} 열차가 문을 {:.2} 연 채 {:.0} km/h", t.open(), t.motion.speed));
                 }
+                if !t.faces(p) {
+                    wrong.push(format!("{name}: {who} 열차가 {}에서 승강장 반대쪽 문을 엶", c.stations[t.motion.station].stop.name));
+                }
                 seen.entry((t.motion.station, (p[0] / 3.) as i64, (p[2] / 3.) as i64)).or_insert((p, who));
             }
         }

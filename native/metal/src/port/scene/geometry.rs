@@ -331,6 +331,11 @@ impl Batch {
         self.lift.set(None);
         self.frame.set(known);
     }
+    /// Draw from now on at the height at which `other` draws.
+    pub fn at_height_of(&self, other: &Self) {
+        self.lift.set(other.lift.get());
+        self.frame.set((f64::NAN, Frame::default()));
+    }
     /// Whether the draw calls now belong to a road over the player's tunnel.
     pub fn above(&self) -> bool {
         self.lift.get().is_some_and(|lift| lift.0 != BESIDE)

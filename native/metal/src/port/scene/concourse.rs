@@ -8,6 +8,7 @@ use super::airport_stations::DAYLIGHT;
 use super::board_sizes::face_width;
 use super::floor_mirror::{Floor, Hole, mirror_lamps};
 use super::geometry::*;
+use super::gimpo_hall::within_passage;
 use super::korean_signs::{is_korail, station_font};
 use super::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOSS, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, GRAIN_PITCH, PAVING, PAVING_PITCH, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft, floor_finish};
 use super::signs::{Sheet, Signs};
@@ -280,7 +281,7 @@ pub fn station_hall(c: &Course, st: &Platform) -> Option<Arc<Hall>> {
 /// 1 for an eye well inside the hall of a station or a room without gates, 0
 /// outside them.
 pub fn within_hall(c: &Course, st: &Platform, eye: Vector3, at: f64) -> f64 {
-    js::max(within_plan(c, st, eye, at), within_room(c, eye))
+    js::max(js::max(within_plan(c, st, eye, at), within_room(c, eye)), within_passage(c, st, eye))
 }
 /// It fades over the last three metres before the doors and over the top of the
 /// stairs.
