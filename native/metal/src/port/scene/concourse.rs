@@ -1659,7 +1659,8 @@ fn nine_gate(b: &Batch, g: f64, x: f64, y: f64, kind: NineGate, open: impl Fn(f6
             }
         } else {
             for (r, h, c) in [(0.12, 0.01, 0xd8cba6), (0.075, 0.016, 0x8b8d8e)] {
-                b.rod(Mat::PAINT, b.coord(g, x + o * w, y + 0.62), b.coord(g, x + o * (w + h), y + 0.62), r, c, 0.);
+                // Not solid: a foot would find a step on its lower edge and go up over the housing.
+                b.rod(GATE_ARM, b.coord(g, x + o * w, y + 0.62), b.coord(g, x + o * (w + h), y + 0.62), r, c, 0.);
             }
         }
     }
@@ -1669,7 +1670,7 @@ fn nine_gate(b: &Batch, g: f64, x: f64, y: f64, kind: NineGate, open: impl Fn(f6
     }
     for s in [-1., 1.] {
         let (t, h) = if square { (0.727, 0.66) } else { (0.695, 0.58) };
-        b.box_(Mat::RUBBER, g + s * t, x, y + h, 0.13, 0.2, 0.012, 0x15191b);
+        b.box_(GATE_ARM, g + s * t, x, y + h, 0.13, 0.2, 0.012, 0x15191b);
         let (lamp, color) = if open(s) { (Mat::LIGHT, 0x35e070) } else { (Mat::RED, 0xffffff) };
         b.box_(lamp, g + s * (t + 0.008), x, y + h, 0.075, 0.075, 0.008, color);
         // Card reader on the top, under a small pale plate.
