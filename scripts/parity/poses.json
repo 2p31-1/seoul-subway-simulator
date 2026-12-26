@@ -5082,6 +5082,7 @@
 {"id": "inc-wall-i212", "route": "Kb", "dir": 1, "station": "I212", "offset": 0, "spot": [15.4, 2.6, 2.75], "yaw": 42, "view": "free", "note": "역명판, 공기 청정기, 의자. 사진 41260과 41264", "time": "12:00", "tags": ["inc", "wall"]},
 {"id": "inc-wall-i220", "route": "Kb", "dir": 1, "station": "I220", "offset": 0, "spot": [-22, 3, 2.75], "yaw": 30, "view": "free", "note": "벽의 단과 짙은 아랫단. 사진 23131", "time": "12:00", "tags": ["inc", "wall"]},
 {"id": "inc-wall-i221", "route": "Kb", "dir": 1, "station": "I221", "offset": 0, "spot": [10, 2.6, 2.75], "yaw": 25, "view": "free", "note": "붉은 기둥과 벽의 줄눈. 사진 43182와 3061", "time": "12:00", "tags": ["inc", "wall"]},
+{"id": "inc-air-i221", "route": "Kb", "dir": 1, "station": "I221", "offset": 0, "spot": [17.6, 0.9, 2.75], "yaw": 90, "view": "free", "note": "역명판 아래 의자와 공기 청정기. 사진 34554", "time": "12:00", "tags": ["inc", "wall"]},
 {"id": "inc-wall-i201", "route": "Kb", "dir": 1, "station": "I201", "offset": 0, "spot": [-13, 3, 2.75], "yaw": 40, "view": "free", "note": "지상 승강장의 역명판. 사진 34167", "time": "12:00", "tags": ["inc", "wall"]},
 {"id": "inc-wall-i107", "route": "Ka", "dir": 1, "station": "I107", "offset": 0, "spot": [20.5, 3.4, 2.75], "yaw": -8, "pitch": 6, "view": "free", "note": "계단 앞 제연 유리와 카메라. 사진 975", "time": "12:00", "tags": ["inc", "wall"]},
 {"id": "well-sinsa8-front", "route": "K3", "dir": 1, "station": "신사", "view": "free", "world": [3776.6, 41.3, 5460.8, 3771.9, 38.0, 5463.0], "fov": 58, "tags": ["roads", "well"], "note": "신사 8번을 입구 쪽에서. 높이는 어림"},

@@ -68,8 +68,9 @@ pub struct Plan {
     planter: bool,
     /// The lowest row of the wall is a darker grey (#23131, #23128).
     foot: bool,
-    /// A white air purifier stands beside a name plate (#41260, #41264).
-    purifier: bool,
+    /// A white air purifier stands beside a name plate (#41260, #41264, #34554):
+    /// where it is, and the bench below the plate.
+    purifier: Option<[f64; 2]>,
     /// Unyeon lies in a cutting under an open steel deck.
     deck: bool,
 }
@@ -89,7 +90,7 @@ const PLAN: Plan = Plan {
     cowls: false,
     planter: false,
     foot: false,
-    purifier: false,
+    purifier: None,
     deck: false,
 };
 const RED: u32 = 0xb51f2c;
@@ -105,7 +106,7 @@ fn plan(code: &str) -> Option<Plan> {
         "I209" => Plan { marks: true, foot: true, cove: 0.42, floor: Some(Floor::Dashes), ..lit(&[(Cross, 2.9, 4.2), (Disc, 1.9, 4.2)]) },
         "I210" => Plan { floor: Some(Floor::Dashes), ..lit(&[(Cross, 2.9, 4.2), (Disc, 1.25, 4.2)]) },
         "I211" => Plan { posts: Some(SHELL), ..bars(&[(Cross, 2.7, 2.8), (Disc, 1.1, 2.8)]) },
-        "I212" => Plan { purifier: true, ..lit(&[(Cross, 2.9, 2.1), (Disc, 1.1, 4.2)]) },
+        "I212" => Plan { purifier: Some([16.85, 19.55]), ..lit(&[(Cross, 2.9, 2.1), (Disc, 1.1, 4.2)]) },
         "I213" => Plan { clear: true, marks: true, garden: true, ..lit(&[(Cross, 2.9, 4.2), (Disc, 1.2, 2.8)]) },
         "I214" => Plan { garden: true, ..lit(&[(Long, 3.2, 4.2), (Disc, 1.2, 4.2), (Disc, 2.4, 4.2)]) },
         "I215" => Plan { cove: 0.2, floor: Some(Floor::Dashes), planter: true, ..lit(&[(Disc, 2.3, 2.8)]) },
@@ -113,7 +114,8 @@ fn plan(code: &str) -> Option<Plan> {
         "I217" => lit(&[(Cross, 2.8, 4.2), (Disc, 1.2, 2.8)]),
         "I218" => Plan { cove: 0.2, floor: Some(Floor::Edge), single: true, ..lit(&[(Cross, 2.9, 4.2)]) },
         "I219" | "I220" => Plan { foot: code == "I220", cowls: true, floor: Some(Floor::Wave), ..lit(&[(Long, 1.1, 1.75), (Long, 3.1, 4.2), (Disc, 2.3, 4.2)]) },
-        "I221" => Plan { posts: Some(RED), row: true, ..lit(&[(Disc, 1.2, 2.8), (Disc, 2.4, 4.2), (Cross, 3.2, 8.4)]) },
+        // Between the third and the fourth red pillar.
+        "I221" => Plan { posts: Some(RED), row: true, purifier: Some([16.5, 18.05]), ..lit(&[(Disc, 1.2, 2.8), (Disc, 2.4, 4.2), (Cross, 3.2, 8.4)]) },
         "I222" => lit(&[(Cross, 2.9, 4.2), (Disc, 1.2, 4.2)]),
         "I223" => Plan { stone: true, ..lit(&[(Cross, 2.8, 2.8), (Disc, 1.2, 4.2)]) },
         "I224" => bars(&[(Cross, 1.3, 4.2), (Long, 2.9, 4.2), (Disc, 2.1, 4.2)]),
@@ -350,10 +352,10 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
         }
         // The purifier stands where a bench does elsewhere, and the bench begins
         // below the plate.
-        if plan.purifier {
-            tower_cooler(b, at(16.85), x(AISLE - 0.22), s, f, 0xe6e6e3);
+        if let Some([t, _]) = plan.purifier {
+            tower_cooler(b, at(t), x(AISLE - 0.22), s, f, 0xe6e6e3);
         }
-        for (t, u) in [(-21., AISLE), (14.6, width), (if plan.purifier { 19.55 } else { 17.2 }, AISLE)] {
+        for (t, u) in [(-21., AISLE), (14.6, width), (plan.purifier.map_or(17.2, |p| p[1]), AISLE)] {
             seat(b, at(t), x(u - 0.34), f);
         }
         let fire = at(-13.1);
