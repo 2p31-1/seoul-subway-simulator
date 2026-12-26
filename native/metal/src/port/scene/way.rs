@@ -88,7 +88,7 @@ use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard, yongsan_yard_beside};
-use crate::seoul::map::l1::{locals, on_loops, open_level, open_limits, open_roads, shuttle_axes, trunk_pair, unused};
+use crate::seoul::map::l1::{calling_ends, calling_road, locals, on_loops, open_level, open_limits, open_roads, shuttle_axes, trunk_pair, unused};
 use crate::seoul::map::{beside, fit_far, fit_gap, fit_siding, uneven};
 use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_siding};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
@@ -2682,6 +2682,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     let guil = guil_limits(c);
     split.extend(guro_limits(c));
     split.extend(open_limits(c));
+    split.extend(calling_ends(c).into_iter().flatten());
     split.extend(oryu_limits(c));
     if let Some(zone) = &fork {
         split.extend([zone.a, zone.b]);
@@ -3504,6 +3505,22 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
     };
     b.raised((BESIDE, |c, _, d| open_level(c, d, 2)), || {
         lay(&[2, 3]);
+        let calls = calling_road(c, (a + z) / 2.).is_some();
+        let calling = |d: f64| calling_road(c, js::max(from, js::min(to, d))).unwrap_or_else(|| roads(d)[3]);
+        if calls {
+            // The road from platform 5 of Yeongdeungpo to the up main.
+            TrackBeds::new(b, a, z, 1., &calling).lay(&calling, |x| *x);
+            for q in [-0.751, 0.751] {
+                running_rail(b, a, z, q, &calling, true, true);
+            }
+            // Next to the points the long sleepers of the main carry it.
+            interval(a, z, 0.625, &mut |d, _| {
+                if js::abs(calling(d) - roads(d)[3]) > 1.3 {
+                    line_one_sleeper(b, d, calling(d), 0., 0.751);
+                }
+            }, 0.);
+            aerial(b, a, z, &calling);
+        }
         if level_mains(c, (a + z) / 2.) || on_loops(c, (a + z) / 2.) {
             return;
         }
@@ -3518,7 +3535,16 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
                 if let Some([near, _, leg]) = outer_mains(c, d) {
                     if near < 0. { hi = js::min(hi, leg) } else { lo = js::max(lo, leg) }
                 }
-                support(b, d, &[down, up], lo, hi);
+                let mut rails = vec![down, up];
+                if calls {
+                    let x = calling(d);
+                    (lo, hi) = (js::min(lo, x - 2.41), js::max(hi, x + 2.41));
+                    // One arm holds both wires until they are far enough apart.
+                    if js::abs(x - up) > 1.5 {
+                        rails.push(x);
+                    }
+                }
+                support(b, d, &rails, lo, hi);
             }
         });
     });
@@ -3552,7 +3578,7 @@ fn mains_edges(b: &Batch, a: f64, z: f64, roads: &dyn Fn(f64) -> [f64; 4], walle
             let others = own.into_iter().chain(trunk_pair(c, d)).chain(open_roads(c, d).into_iter().flat_map(|r| [r[0], r[1]]));
             let others: Vec<f64> = others.filter(|[_, up]| js::abs(up - level) < 4.).map(|[x, _]| (x - edge(d)) * side).collect();
             // A crossover or the shuttle leaves the mains through the fence, anywhere on this piece.
-            let through = |d: f64| joins_beside(c, d).into_iter().chain(shuttle_axes(c, d)).map(move |x| [d, x]);
+            let through = |d: f64| joins_beside(c, d).into_iter().chain(shuttle_axes(c, d)).chain(calling_road(c, d)).map(move |x| [d, x]);
             // So does a branch that parts from them, like the one of Seodongtan.
             let parting = neighbour_roads(c, u, v);
             let parting = parting.iter().flat_map(|r| [u, d, v].map(|d| (d, r))).filter(|(d, r)| (r.a..=r.z).contains(d));
