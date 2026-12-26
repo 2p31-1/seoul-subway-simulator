@@ -24,6 +24,7 @@ use super::han_crossings::far_bridge_deck;
 use super::hanyang_seoul::{HILL_GRID, campus_offset, hanyang_roads, hill_level, on_hanyang_hill, refine_hanyang};
 use super::daebang_platforms::{beside_island, on_island};
 use super::hanyang_yard::{Overlay, hanyang_overlay};
+use super::loop_rows::loop_row;
 use super::stations::neighbour::neighbour_mapped;
 use super::wide_yards::{on_suwon_island, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
@@ -60,7 +61,8 @@ use super::underpass::{buried, underpasses};
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
 use super::wayside::road_axes;
-use super::yard_joins::{yard_joins, Join, Piece, YardMap};
+use super::siding_map::Span as SidingSpan;
+use super::yard_joins::{Join, Piece, YardMap, loose_ends, yard_joins};
 use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
@@ -70,14 +72,14 @@ use crate::course::Course;
 use crate::geom::{BoxGeometry, Euler, Extra, Geometry, Matrix4, Order, PlaneGeometry, Quaternion, Vector3, v3};
 use crate::js::{self, through, upto};
 use crate::lines::{mix, smoothstep};
-use crate::material::{KeyMap, Mat, Material, Program, Surfaces, mat};
+use crate::material::{KeyMap, Mat, Material, Program, Surfaces, WEB_LOOK, mat};
 use crate::model::Model;
 use crate::seoul::city::{read, unzip};
 use crate::seoul::cover::Cover;
 use crate::seoul::pack;
 use crate::seoul::trunk::trunk_roads;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, LazyLock, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
 const SIZE: f64 = 4096.;
 
@@ -555,6 +557,24 @@ impl Heights {
                     let q = c.place(d, mix(left, right, f64::from(k) / 4.) * c.layout_sign(d), 0.);
                     if !walled(q.x, q.z, &self.nodes) {
                         spots.push([q.x, q.z, y]);
+                    }
+                }
+            }
+        }
+        // 옆 노선이 내려가기 시작하는 얕은 자리에는 아직 옹벽이 없어 땅을 비우지 않는다. 이 노선의
+        // 높이로 고른 땅이 그 레일을 덮는다(왕십리 남쪽의 수인분당선).
+        const SHALLOW: f64 = 3.;
+        for row in along(c) {
+            let o = &*row.course;
+            for &[_, [u, v]] in &row.spans {
+                for d in upto(js::min(u, v), js::max(u, v), 4.).filter(|d| !o.tunnel(*d) && cut_rise(o, *d) < SHALLOW) {
+                    let y = o.frame(d).y - 0.85;
+                    let (left, right) = (outer_axis(o, d, -1.) - 2., outer_axis(o, d, 1.) + 2.);
+                    for k in 0..=4 {
+                        let q = o.place(d, mix(left, right, f64::from(k) / 4.) * o.layout_sign(d), 0.);
+                        if !walled(q.x, q.z, &self.nodes) {
+                            spots.push([q.x, q.z, y]);
+                        }
                     }
                 }
             }
@@ -1134,7 +1154,32 @@ const LOOSE: [[f64; 2]; 2] = [[-31879.5, -8089.7], [65366., -35602.6]];
 fn loose(x: f64, z: f64) -> bool {
     LOOSE.iter().any(|[u, v]| js::hypot(&[x - u, z - v]) < 3.)
 }
+/// 국수역 문산행 승강장 바깥의 둘째 대피선(OSM 399026482). 승강장에서 찍은 사진 넷에는 대피선이 하나뿐이고
+/// 바로 뒤에 방음벽이 있다. 승강장 밖에서도 없는지는 추정이다. 양 끝의 분기기 사이를 통째로 뺀다.
+const GUKSU: [[f64; 2]; 9] = [
+    [37537.3, 5454.3],
+    [37506.7, 5470.8],
+    [37482.8, 5480.8],
+    [37455.9, 5488.8],
+    [37408.1, 5502.4],
+    [36896.8, 5642.6],
+    [36879.8, 5646.2],
+    [36862.9, 5648.5],
+    [36823.8, 5653.5],
+];
+fn not_in_photos(x: f64, z: f64) -> bool {
+    let beside = |w: &[[f64; 2]]| {
+        let ([a, b], [u, v]) = (w[0], w[1]);
+        let (dx, dz) = (u - a, v - b);
+        let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)));
+        js::hypot(&[a + t * dx - x, b + t * dz - z]) < 0.4
+    };
+    (36800. ..37560.).contains(&x) && (5440. ..5670.).contains(&z) && GUKSU.windows(2).any(beside)
+}
 
+/// 다리의 무리마다, 다리들의 양 끝 높이.
+#[derive(Default)]
+struct BridgeLevels(Mutex<HashMap<usize, Arc<Vec<Option<[f64; 2]>>>>>);
 impl SeoulLand {
     pub fn new(course: &Arc<Course>, data: &Arc<LandData>, envelope: &Arc<Clearance>) -> Arc<Self> {
         let c = &**course;
@@ -1407,6 +1452,10 @@ impl SeoulLand {
     }
     // These tracks are scenery only. Player and traffic geometry use the route file.
     fn side_track(&self, row: [f64; 4]) -> Option<SideTrack> {
+        self.placed(row).ok()
+    }
+    /// 지도의 조각을 놓은 모습, 또는 숨긴 까닭.
+    fn placed(&self, row: [f64; 4]) -> Result<SideTrack, &'static str> {
         let c = &*self.course;
         let code = &*c.line.code;
         let overlay = if matches!(code, "K4" | "Kd") {
@@ -1416,38 +1465,42 @@ impl SeoulLand {
         };
         let (row, lead) = match overlay {
             Overlay::Keep => (row, None),
-            Overlay::Remove => return None,
+            Overlay::Remove => return Err("한대앞 구내"),
             Overlay::Lead { row, y, h } => (row, Some((y, h))),
         };
-        let (row, wide) = if code.starts_with("K1") { wide_row(c, beside_island(c, row))? } else { (row, false) };
+        let (row, wide) = if code.starts_with("K1") { wide_row(c, beside_island(c, row)).ok_or("1호선의 넓은 구내")? } else { (row, false) };
         // 남영 북쪽에서 끝나는 경부 본선을 이어받는 칸.
         let next = if code.starts_with("K1") { from_north_end(c, row) } else { None };
         let row = next.unwrap_or(row);
         let [x, z, u, v] = row;
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
         let length = js::hypot(&[dx, dz]);
-        if loose(cx, cz)
-            || gwangmyeong_yard::open(cx, cz, 0.)
-            || yongsan_north_mapped(c, cx, cz)
-            || gyeongwon_mapped(c, cx, cz)
-            || oksu_mapped(c, cx, cz)
-            || neighbour_mapped(c, [x, z, u, v])
-            || parted_mapped(c, [x, z, u, v])
-            || mapped_row(c, cx, cz)
-            || code.starts_with("K1") && yeongdeungpo_mapped(cx, cz)
-            || oryu_mapped_yard(c, cx, cz)
-            || super::stations::yeoju_yard::yeoju_mapped(c, cx, cz)
-            || guro_right_of_way(c, cx, cz)
-            || super::geumjeong::geumjeong_mapped(c, cx, cz)
-            || super::stations::arex_halls::arex_mapped_siding(c, cx, cz)
-        {
-            return None;
+        let first = code.starts_with("K1");
+        let modelled: [(&'static str, &dyn Fn() -> bool); 15] = [
+            ("외톨이 토막", &|| loose(cx, cz)),
+            ("사진에 없는 선로", &|| not_in_photos(cx, cz)),
+            ("광명역", &|| gwangmyeong_yard::open(cx, cz, 0.)),
+            ("용산 북쪽", &|| yongsan_north_mapped(c, cx, cz)),
+            ("경원 구내", &|| gyeongwon_mapped(c, cx, cz)),
+            ("옥수", &|| oksu_mapped(c, cx, cz)),
+            ("옆 노선의 역", &|| neighbour_mapped(c, row)),
+            ("갈라진 본선", &|| parted_mapped(c, row)),
+            ("한 지도의 선로", &|| mapped_row(c, cx, cz)),
+            ("영등포", &|| first && yeongdeungpo_mapped(cx, cz)),
+            ("오류동", &|| oryu_mapped_yard(c, cx, cz)),
+            ("여주", &|| super::stations::yeoju_yard::yeoju_mapped(c, cx, cz)),
+            ("구로", &|| guro_right_of_way(c, cx, cz)),
+            ("금정", &|| super::geumjeong::geumjeong_mapped(c, cx, cz)),
+            ("공항철도 역", &|| super::stations::arex_halls::arex_mapped_siding(c, cx, cz)),
+        ];
+        if let Some((name, _)) = modelled.iter().find(|(_, inside)| inside()) {
+            return Err(name);
         }
         if code == "K1" {
             let t = -0.866 * (cx + 9573.) + 0.5 * (cz - 7760.);
             let q = -0.5 * (cx + 9573.) - 0.866 * (cz - 7760.);
             if t >= -300. && t < 390. && q > -6. && q < 31. {
-                return None;
+                return Err("구로 북쪽");
             }
         }
         if code == "K9" {
@@ -1455,7 +1508,7 @@ impl SeoulLand {
             let (dx, dz) = (cx + 16016., cz + 1380.1);
             let (along, across) = (-0.940686 * dx + 0.339278 * dz, -0.339278 * dx - 0.940686 * dz);
             if along > -155. && along < 560. && across > -24. && across < 133. {
-                return None;
+                return Err("개화 기지");
             }
         }
         // The other tracks pass over or under the player's at Daebang and on
@@ -1465,26 +1518,62 @@ impl SeoulLand {
         let apart = other.is_some_and(|rail| (self.envelope.adjacent(cx, cz).height - rail).abs() > 5.5) && !self.envelope.traces(row);
         // The Gyeongbu Line runs on over the bore of the Seodongtan branch.
         let over = crossed(c, cx, cz);
-        if length < 0.4
-            || next.is_none() && lead.is_none() && !apart && !wide && over.is_none() && self.envelope.floor(cx, cz, 5., length, -js::atan2(dx, dz)) != f64::NEG_INFINITY
-        {
-            return None;
+        if length < 0.4 {
+            return Err("너무 짧음");
+        }
+        // 넓은 구내의 본선도 장면이 부본선으로 그리는 자리에서는 한 번 더 놓지 않는다.
+        let taken = || if wide { loop_row(c, row) } else { self.fouls(row) };
+        if next.is_none() && lead.is_none() && !apart && over.is_none() && taken() {
+            return Err(if loop_row(c, row) { "대피선 위" } else { "본선에 걸림" });
         }
         let level = |x: f64, z: f64| {
             super::geumjeong::geumjeong_level(c, x, z, oksu_rail_level(c, x, z, self.formation(x, z)))
         };
         let raised = |x: f64, z: f64| crossed(c, x, z).map_or_else(|| level(x, z), |rail| rail - 0.593);
         let (y, h) = lead.unwrap_or_else(|| (raised(x, z), raised(u, v)));
-        let sunk = (y - h).abs() > 0.18 * length || js::min(y, h) < 6. && self.water(cx, cz);
-        (!sunk && !self.on_junction(cx, (y + h) / 2. + 0.593, cz)).then_some(SideTrack { x, z, u, v, y, h })
+        if (y - h).abs() > 0.18 * length {
+            return Err("가파름");
+        }
+        if js::min(y, h) < 6. && self.water(cx, cz) {
+            return Err("물 위");
+        }
+        if self.on_junction(cx, (y + h) / 2. + 0.593, cz) {
+            return Err("용산 갈림");
+        }
+        Ok(SideTrack { x, z, u, v, y, h })
+    }
+    /// 지도에는 이어지는 측선이 한 점에서 끊긴 까닭: 그 점에 닿는 조각을 저마다 숨긴 까닭과, 본선에
+    /// 붙이지 못한 까닭. `near`는 노선 `c`에서 가까운 거리다. 조사 도구가 쓴다.
+    pub fn why_cut(&self, c: &Course, x: f64, z: f64, near: f64) -> Vec<&'static str> {
+        let at = |p: f64, q: f64| js::hypot(&[p - x, q - z]) < 1.2;
+        let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+        let shown = |row| self.piece(row);
+        let fouls = |row| self.fouls(row);
+        let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
+        let mut out = vec![];
+        for cell in (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))) {
+            let rows = self.data.yards.get(&cell).into_iter().flatten().filter(|r| at(r[0], r[1]) || at(r[2], r[3]));
+            out.extend(rows.filter_map(|row| self.placed(*row).err()));
+            let ends = loose_ends(c, &map, cell.0, cell.1, near, &|d| road_axes(c, d, false));
+            out.extend(ends.into_iter().filter(|(p, _)| at(p[0], p[1])).map(|(_, join)| match join {
+                Err(why) => why,
+                Ok(join) if join.points.iter().any(|&[d, x]| on_other_rails(c, d, x)) => "다른 노선의 선로에 올라탐",
+                Ok(_) => "이음을 그림",
+            }));
+        }
+        out.dedup();
+        out
+    }
+    /// 지도의 조각이 열차가 지나는 자리에 들거나, 장면이 그리는 부본선과 같은 선로인가.
+    fn fouls(&self, [x, z, u, v]: [f64; 4]) -> bool {
+        let (dx, dz) = (u - x, v - z);
+        self.envelope.floor((x + u) / 2., (z + v) / 2., 5., js::hypot(&[dx, dz]), -js::atan2(dx, dz)) != f64::NEG_INFINITY
+            || loop_row(&self.course, [x, z, u, v])
     }
     /// Sidings of one tile that run on into the player's formation.
     pub fn joins(&self, c: &Course, (i, j): Cell, near: f64) -> Vec<Join> {
-        let shown = |row| self.side_track(row).map(|SideTrack { x, z, u, v, y, h }| Piece { x, z, u, v, y, h });
-        let fouls = |[x, z, u, v]: [f64; 4]| {
-            let (dx, dz) = (u - x, v - z);
-            self.envelope.floor((x + u) / 2., (z + v) / 2., 5., js::hypot(&[dx, dz]), -js::atan2(dx, dz)) != f64::NEG_INFINITY
-        };
+        let shown = |row| self.piece(row);
+        let fouls = |row| self.fouls(row);
         let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
         let mut out = yard_joins(c, &map, i, j, near, &|d| road_axes(c, d, false));
         // 지도의 옆 선로를 따라가다 다른 노선의 본선에 올라타기도 한다(금정). 그 레일은 그 노선이 제 높이에
@@ -1543,7 +1632,10 @@ impl SeoulLand {
     /// The mapped side tracks of a 250 m cell.
     pub fn sidetracks(&self, b: &Batch, cell: Cell) {
         for track in self.background_tracks(cell) {
-            self.sidetrack(b, track);
+            self.sidetrack(b, track, false);
+        }
+        for track in self.siding_bridges(cell) {
+            self.sidetrack(b, track, true);
         }
         super::siding_ends::siding_ends(b, cell, |x, z| self.siding_level(x, z));
         super::props::placing::track_ends(b, cell, |x, z| self.siding_level(x, z));
@@ -1588,7 +1680,49 @@ impl SeoulLand {
         }
         out
     }
-    fn sidetrack(&self, b: &Batch, SideTrack { x, z, u, v, y, h }: SideTrack) {
+    /// 옆 선로가 짧은 다리로 건너는 자리. 지도의 토막에는 다리가 없어 선로가 다리 앞뒤에서 끊긴다.
+    /// 양 끝의 선로를 이 장면이 그릴 때만 그 높이를 이어 놓는다.
+    pub fn siding_bridges(&self, cell: Cell) -> Vec<SideTrack> {
+        if WEB_LOOK {
+            return vec![];
+        }
+        super::siding_map::spans(cell).iter().filter_map(|span| self.siding_bridge(span)).collect()
+    }
+    fn siding_bridge(&self, span: &SidingSpan) -> Option<SideTrack> {
+        let group = super::siding_map::bridges(span.group);
+        // 다리 끝이 이 장면의 본선에 붙기도 한다.
+        let ground = |[x, z]: [f64; 2]| {
+            let main = || Some(self.envelope.adjacent(x, z)).filter(|p| p.distance < 2.3).map(|p| p.height);
+            self.siding_level(x, z).or_else(main)
+        };
+        let seen = self.course.memo.peek(BridgeLevels::default);
+        let known = seen.0.lock().unwrap().get(&span.group).cloned();
+        let levels = known.unwrap_or_else(|| {
+            let levels = Arc::new(group.levels(ground));
+            seen.0.lock().unwrap().insert(span.group, levels.clone());
+            levels
+        });
+        let [first, last] = levels[span.way]?;
+        let long: f64 = group.line(span.way).windows(2).map(|w| js::hypot(&[w[1][0] - w[0][0], w[1][1] - w[0][1]])).sum();
+        if long < 0.4 || js::abs(last - first) > 0.4 + 0.03 * long {
+            return None;
+        }
+        let [y, h] = span.part.map(|t| mix(first, last, t) - 0.593);
+        let row = span.row;
+        let [x, z, u, v] = row;
+        let near = self.envelope.adjacent((x + u) / 2., (z + v) / 2.);
+        let beside = near.distance > 20. || js::abs(near.height - y - 0.593) < 5.;
+        let taken = beside && self.fouls(row) || neighbour_mapped(&self.course, row) || parted_mapped(&self.course, row);
+        (js::hypot(&[u - x, v - z]) > 0.1 && !taken).then_some(SideTrack { x, z, u, v, y, h })
+    }
+    /// 지도의 조각이나 다리의 토막이 그려진 모습.
+    fn piece(&self, row: [f64; 4]) -> Option<Piece> {
+        let span = if WEB_LOOK { None } else { super::siding_map::span_of(row) };
+        let track = span.map_or_else(|| self.side_track(row), |span| self.siding_bridge(span));
+        track.map(|SideTrack { x, z, u, v, y, h }| Piece { x, z, u, v, y, h })
+    }
+    /// `bridge`: 밑을 채우지 않고 바닥판과 양옆의 보로 받친다.
+    fn sidetrack(&self, b: &Batch, SideTrack { x, z, u, v, y, h }: SideTrack, bridge: bool) {
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
         let length = js::hypot(&[dx, dz]);
         let mut dir = v3(dx, h - y, dz);
@@ -1606,6 +1740,13 @@ impl SeoulLand {
         let roof = roof.or_else(|| super::byeongjeom_dive::roof_under(&self.course, [x, z, u, v], js::min(y, h)));
         let part = |t: f64| (mix(x, u, t), mix(z, v, t), mix(y, h, t));
         match roof {
+            _ if bridge => {
+                draw_sidetrack_bed(b, &PAVING, &|_: f64, _: f64| f64::INFINITY, [x, z, u, v], y, h, true);
+                // 보의 치수는 추정이다.
+                for q in [-2.3, 2.3] {
+                    block(Mat::CEMENT, 0., q, -0.4, v3(0.3, 1., span + 0.04), 0x99968c);
+                }
+            }
             Some(roof) => draw_sidetrack_bed(b, &PAVING, &move |_: f64, _: f64| roof, [x, z, u, v], y, h, true),
             // 다른 선로의 위를 건너는 토막만 받침을 그 선로의 지붕까지 내린다.
             None => {
@@ -1616,7 +1757,9 @@ impl SeoulLand {
                 }
             }
         }
-        let feed = yard_feed(cx, cz);
+        // 지도에 비전화로 적힌 선로에는 전선도 전주도 없다.
+        let bare = !WEB_LOOK && super::siding_map::unwired(cx, cz);
+        let feed = if bare { Feed::Guide } else { yard_feed(cx, cz) };
         let wired = feed == Feed::Wire;
         if wired {
             // Contact wire and headspan. The two ends of every span share
@@ -1787,6 +1930,18 @@ pub(crate) mod tests {
     use super::*;
 
     use std::collections::HashSet;
+
+    /// 국수에서는 바깥 대피선의 조각만 빠지고, 승강장 쪽 대피선(399026481)은 남는다.
+    #[test]
+    fn one_refuge_track_is_left_at_guksu() {
+        let yards = crate::seoul::pack::yards();
+        let rows = yards.values().flat_map(|r| r.iter()).filter(|[x, z, u, v]| not_in_photos((x + u) / 2., (z + v) / 2.));
+        let long: f64 = rows.map(|[x, z, u, v]| js::hypot(&[u - x, v - z])).sum();
+        assert!((700. ..800.).contains(&long), "{long}");
+        for [x, z] in [[37439.3, 5488.8], [37152., 5568.8], [36964.9, 5620.1]] {
+            assert!(!not_in_photos(x, z), "{x} {z}");
+        }
+    }
 
     /// `cargo test --release -- --ignored --nocapture seoul_land::tests::timing`
     #[test]

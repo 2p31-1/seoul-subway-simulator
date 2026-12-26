@@ -154,6 +154,7 @@ pub(crate) use yanghwa::{yanghwa_ground, yanghwa_parking};
 #[allow(unused_imports)]
 pub(crate) use yard::clearance;
 pub(crate) use yard::ring_masts;
+pub(crate) use yard::heap_stop;
 
 /// A station whose surroundings are dressed. The numbers are estimates from
 /// photographs of its streets (props.md), 1 being the common amount.
