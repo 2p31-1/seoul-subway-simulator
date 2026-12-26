@@ -1,0 +1,146 @@
+//! Where the walls of the tables stop before a platform. The tables count from the platforms
+//! as long as the trains need them. Some are drawn longer (`platform_reach`), and there a wall
+//! beside the track would stand on the slab: at Jungnang and Samdong, which have a platform on
+//! either side of all tracks, and by a hand's breadth at the halls of the EverLine.
+use super::turnout::platform_reach;
+use super::wayside::cross_section;
+use crate::course::{Course, Platform};
+use crate::js;
+use crate::material::WEB_LOOK;
+use crate::seoul::noise::NoiseRun;
+
+/// From the end of a platform to a wall, as in the tables.
+const CLEAR: f64 = 6.;
+
+/// Entrances on the line of a wall: station, place, and half the length left open. Exit 3 of
+/// Wolgye is a doorway beside the track (OSM 3404991214, `subway-entrances.json`).
+const DOORS: [(&str, [f64; 2], f64); 1] = [("월계", [7138.43, -7290.24], 2.4)];
+
+/// From the middle of a station to the end of its platform, towards the sign of `way`.
+pub(super) fn reach(c: &Course, st: &Platform, way: f64) -> f64 {
+    // Trains of the inner pair have the platforms between them and the loops. A wall stands
+    // outside the loops.
+    if WEB_LOOK || st.siding.as_deref() == Some("inner") {
+        return st.half;
+    }
+    js::max(st.half, platform_reach(c, st, way))
+}
+/// The runs without what stands beside a platform that is longer than the tables have it.
+pub(super) fn off_platforms(c: &Course, mut runs: Vec<NoiseRun>) -> Vec<NoiseRun> {
+    if WEB_LOOK {
+        return runs;
+    }
+    for st in &c.stations {
+        let [back, on] = [-1., 1.].map(|way| reach(c, st, way));
+        if back <= st.half && on <= st.half {
+            continue;
+        }
+        runs = without(runs, None, [st.d - back - CLEAR, st.d + on + CLEAR]);
+    }
+    for (name, [x, z], half) in DOORS {
+        let there = c.line.code.starts_with("K1").then(|| c.stations.iter().find(|s| s.stop.name == name)).flatten();
+        if let Some(st) = there {
+            let (d, x) = cross_section(c, x, z, st.d);
+            runs = without(runs, Some(js::sign(x)), [d - half, d + half]);
+        }
+    }
+    runs
+}
+/// The runs on one side, or on both, without the stretch from `lo` to `hi`.
+fn without(runs: Vec<NoiseRun>, side: Option<f64>, [lo, hi]: [f64; 2]) -> Vec<NoiseRun> {
+    let cut = |r: NoiseRun| {
+        if r.last <= lo || r.first >= hi || side.is_some_and(|s| js::truthy(r.side) && r.side != s) {
+            return vec![r];
+        }
+        let parts = [NoiseRun { last: lo, ..r }, NoiseRun { first: hi, ..r }];
+        parts.into_iter().filter(|p| p.last > p.first).collect()
+    };
+    runs.into_iter().flat_map(cut).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::subway_entrances::entrances;
+    use crate::scene::verge::{barriers, route_barriers, stands_at};
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, departure};
+
+    /// No wall stands on a platform, and those of these stations still come up to it.
+    #[test]
+    fn walls_stop_before_the_platforms_that_are_drawn() {
+        // Only the app has them.
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        // Line, station, and how many walls come up to its two ends.
+        let rows: [(&str, &str, usize); 4] =
+            [("Kc", "중랑", 4_usize), ("Kf", "중랑", 4_usize), ("Kh", "삼동", 2_usize), ("Kk", "강남대", 4_usize)];
+        for (line, name, many) in rows {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, line, start, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                let runs = route_barriers(&c);
+                if !c.stations.iter().any(|s| s.stop.name == name && s.siding.as_deref() != Some("inner")) {
+                    wrong.push(format!("{line} {dir:+}: {name} is not looked at"));
+                }
+                for st in c.stations.iter().filter(|s| s.siding.as_deref() != Some("inner")) {
+                    let [lo, hi] = [-1.0_f64, 1.0_f64].map(|way| st.d + way * platform_reach(&c, st, way));
+                    for r in runs.iter().filter(|r| r.last > lo - 5.9_f64 && r.first < hi + 5.9_f64) {
+                        wrong.push(format!("{line} {dir:+} {} {}: {:.0} to {:.0}", st.stop.name, r.style, r.first - st.d, r.last - st.d));
+                    }
+                    if st.stop.name == name {
+                        let near = |r: &&NoiseRun| (lo - r.last).abs() < 8.0_f64 || (r.first - hi).abs() < 8.0_f64;
+                        let there: Vec<&str> = runs.iter().filter(near).map(|r| r.style).collect();
+                        println!("{line} {dir:+} {name}: {lo:.0} to {hi:.0}, {there:?}");
+                        if there.len() != many {
+                            wrong.push(format!("{line} {dir:+} {name}: {there:?} of {many}"));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The wall at Wolgye leaves the doorway of exit 3 open and goes on at either side of it.
+    #[test]
+    fn walls_leave_the_doors_beside_the_track_open() {
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        for line in ["K1", "K1S"] {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, line, start, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                for (name, _, _) in DOORS {
+                    let st = c.stations.iter().find(|s| s.stop.name == name).unwrap();
+                    let door = entrances().find(|e| e.station == name && e.exit == "3").unwrap();
+                    let (at, x) = cross_section(&c, door.x, door.z, st.d);
+                    let side: f64 = js::sign(x);
+                    let runs = barriers(&c, at - 12.0_f64, at + 12.0_f64);
+                    let beside: Vec<_> = runs.iter().filter(|r| r.side == side).collect();
+                    println!("{line} {dir:+} {name}: door {:.1} m on, {x:.2}; {} walls", at - st.d, beside.len());
+                    if beside.len() != 2 {
+                        wrong.push(format!("{line} {dir:+} {name}: {} walls beside the door", beside.len()));
+                    }
+                    for r in beside {
+                        for d in js::upto(r.a, r.z, 0.25_f64) {
+                            let off: f64 = stands_at(&c, r, side, d).0 - x;
+                            if (d - at).abs() < door.length / 2.0_f64 + 0.3_f64 && off.abs() < door.width / 2.0_f64 + 0.3_f64 {
+                                wrong.push(format!("{line} {dir:+} {name}: {} in the door, {:.1} m, {off:.1}", r.style, d - at));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+}

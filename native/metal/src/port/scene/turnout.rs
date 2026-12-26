@@ -179,6 +179,8 @@ pub fn turnouts(c: &Course) -> &[Turnout] {
                 Turnout { start: f.start, end: f.end, main, branch: Road::Line(f.road), moves: true }
             }));
         }
+        // 벌어지지 않는 갈림에는 놓을 텅레일도 크로싱도 없다.
+        list.retain(|t| js::abs(t.end - t.start) > 1.);
         // 고무 바퀴와 자기부상에는 텅레일이 없다. 높이가 다른 선로의 레일은 따로 들어 올려 그린다.
         let railed = !matches!(&*c.line.train.code, "Kj" | "Kn" | "Kp");
         for t in &mut list {
@@ -213,13 +215,18 @@ fn inner_turnouts(c: &Course, known: &[Turnout]) -> Vec<Turnout> {
                 }
                 let Some(end) = js::through(10., LONGEST, 1.).map(|u| toe + way * u).find(|d| apart(*d) > 2.2) else { continue };
                 let twice = |t: &Turnout| t.main == main && (t.start - toe).abs() < 20. && (t.end - t.start) * way > 0.;
-                if !known.iter().chain(&out).any(twice) {
+                // 선로가 한자리에서 건너뛰면 분기기가 아니다. 텅레일 자리의 토막이 선로 사이를 가로질러 눕는다.
+                if glides(apart, toe, end) && !known.iter().chain(&out).any(twice) {
                     out.push(Turnout { start: toe, end, main, branch, moves: true });
                 }
             }
         }
     }
     out
+}
+/// `from`에서 `to`까지 두 선로 사이가 1 m에 1 m 넘게 뛰지 않는가.
+fn glides(out: impl Fn(f64) -> f64, from: f64, to: f64) -> bool {
+    js::through(0., (to - from).abs(), 1.).map(|x| out(from + js::sign(to - from) * x)).is_sorted_by(|p, q| (p - q).abs() < 1.)
 }
 fn station_turnouts(c: &Course) -> Vec<Turnout> {
     let mut list = vec![];
@@ -245,8 +252,7 @@ fn station_turnouts(c: &Course) -> Vec<Turnout> {
                 let out = |d: f64| branch.at(c, d) - main.at(c, d);
                 // South of Gangmae the inner pair passes to the line beside with 10 m still between the
                 // roads. That is no turnout: its blades would lie straight across the ballast.
-                let glides = || js::through(0., (heel(d) - d).abs(), 1.).map(|x| out(d - side * x)).is_sorted_by(|p, q| (p - q).abs() < 1.);
-                out(d).abs() <= 0.01 && out(heel(d)).abs() >= 2. && (!c.line.shared || glides())
+                out(d).abs() <= 0.01 && out(heel(d)).abs() >= 2. && (!c.line.shared || glides(out, d, heel(d)))
             };
             // The road beside or behind an island joins one running road only.
             let lone = lone_road(st);
@@ -421,6 +427,19 @@ mod tests {
                 assert!(forks.iter().any(|f| (f.start - d).abs() < 12.), "{key} {name} {at}: {forks:?}");
             }
         }
+    }
+
+    /// 강매 남쪽에서 안쪽 두 선로가 옆 노선의 장면으로 넘어가는 자리에는 분기기가 없다.
+    #[test]
+    fn no_turnout_where_the_inner_roads_are_handed_over() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure_of(&db, "Kc");
+        let c = Course::new(&plan.line, 1., &tracks);
+        let over = c.stations.iter().find(|s| s.stop.name == "강매").unwrap().d + 187.;
+        let inner = |t: &&Turnout| matches!(t.branch, Road::Siding | Road::Far);
+        let near = |t: &&Turnout| js::min(t.start, t.end) < over + 4. && js::max(t.start, t.end) > over - 4.;
+        let there: Vec<_> = turnouts(&c).iter().filter(inner).filter(near).collect();
+        assert!(there.is_empty(), "{there:?}");
     }
 
     /// 역의 분기기와 다른 노선의 분기기가 한자리에 두 번 놓이지 않는다.

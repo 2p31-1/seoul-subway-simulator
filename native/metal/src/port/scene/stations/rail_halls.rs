@@ -11,7 +11,7 @@
 use crate::canvas::{Pen, canvas_map};
 use crate::course::Platform;
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::concourse::{Hall, Pattern, arrow, rect, write};
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::Wall;
@@ -176,15 +176,17 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
         "K125" => RailHall { cladding: Some(Wall::Square), ..PLAIN },
         // 31794, 38015.
         "K127" => RailHall { cladding: STONE, ..PLAIN },
-        // 31051, 36215: gates and pale blue panels in the manner of Line 8.
-        "K123" => RailHall { ends: Ends::Steel, cladding: SHEET, wall: Some(0xacc3d1), post: Some(0xdfe1df), painted: true, ..PLAIN },
+        // 31051, 36215: gates and pale blue panels in the manner of Line 8, on the
+        // columns as well (29292, 36219).
+        "K123" => RailHall { ends: Ends::Steel, cladding: SHEET, wall: Some(0xacc3d1), post: Some(0xbccbd4), painted: true, ..PLAIN },
         // 31435, 29564, 31436: square columns of grey stone.
         "K126" => RailHall { cladding: SHEET, screen: true, post: Some(0xa3a4a3), square: true, ..PLAIN },
         // 31790, 28741 and 31784, 37981.
         "K128" => RailHall { cladding: STONE, screen: true, inlay: Some(0x3b3d42), pattern: Some(Pattern::Blocks), ..PLAIN },
         "K130" => RailHall { cladding: STONE, screen: true, ..PLAIN },
-        // 31787, 29796.
-        "K129" => RailHall { cladding: SHEET, ..PLAIN },
+        // Speckled stone on the walls, panels round the columns (37991, 37993, 37996;
+        // 31787, 31788).
+        "K129" => RailHall { cladding: STONE, ..PLAIN },
         // Small rooms without columns (31780, 29793; 31777, 20205; 31775, 29788).
         "K131" => RailHall { ends: Ends::Sky, cladding: STONE, clear: true, ..PLAIN },
         "K132" | "K133" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, clear: true, ..PLAIN },
@@ -216,8 +218,9 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
         "K327" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, clear: true, over: Some(Over::Sky(0xe4e6e4)), ..PLAIN },
         // 40404, 32944, 30620.
         "K330" => RailHall { ends: Ends::Rim, cladding: SHEET, screen: true, ..PLAIN },
-        // White panels and columns of pink-grey granite (30618, 32939).
-        "K331" => RailHall { ends: Ends::Rim, cladding: SHEET, boss: true, wall: Some(0xd2d3d0), post: Some(0xb3a59f), ..PLAIN },
+        // Pale speckled stone (40393, 40395, 40398) and columns of pink-grey granite
+        // (30618, 32939).
+        "K331" => RailHall { ends: Ends::Rim, cladding: STONE, boss: true, wall: Some(0xd2d3d0), post: Some(0xb3a59f), ..PLAIN },
         // Thick yellow columns with a dull coat of paint (25605).
         "K124" => RailHall { cladding: STONE, post: Some(0xd1ad1d), painted: true, over: Some(Over::Sky(0xe4e6e4)), ..PLAIN },
         // 30615, 40386: grey veined marble and a red runner.
@@ -330,6 +333,73 @@ pub(super) fn sign(b: &Batch, name: &str, w: f64, h: f64, draw: &dyn Fn(&Pen)) -
     b.own_sign(key);
     key
 }
+/// Hoegi: over the stairs to the platform of the other line, with its name and where its trains go
+/// (24517). The wording for the Gyeongui-Jungang side is an estimate. Neunggok names the places on its
+/// boards for platforms 3 and 4 (43071) and 1 and 2 (31376); the rest of the wording is an estimate.
+pub fn transfer_board(b: &Batch, st: &Platform) -> Option<Mat> {
+    if WEB_LOOK {
+        return None;
+    }
+    let words = match &*st.stop.code {
+        "K118" => "1호선  인천 · 소요산",
+        "123" => "경의중앙선 · 경춘선",
+        "K321" => "서해선  김포공항 · 원시",
+        "S12" => "경의중앙선  서울역 · 용산 · 용문",
+        _ => return None,
+    };
+    Some(sign(b, &format!("Rail hall change {}", st.stop.code), 1536., 96., &|p| {
+        rect(p, BLUE, 0., 0., 1536., 96.);
+        arrow(p, 90., 48., 40., 0., "#fff");
+        write(p, "갈아타는 곳", 370., 51., 58., 420., "#fff", 700);
+        write(p, "Transfer", 740., 51., 36., 240., "#fff", 500);
+        write(p, words, 1190., 51., 54., 600., "#fff", 700);
+    }))
+}
+/// Neunggok: the platforms in their order across the tracks, 1 and 2, 3 to 6 of the Seohae Line in
+/// the middle, 7 and 8 (33344, 41457, 43069). The photographs have the four in one group. Here they
+/// flank the middle of the board, where one of the two lines hangs its departures. `right` puts 1 to
+/// 4 on the right.
+fn neunggok_ways(p: &Pen, w: f64, h: f64, right: bool, words: bool) {
+    let (y, k) = (h * 0.52, h / 160.);
+    rect(p, BLUE, 0., 0., w, h);
+    if words {
+        write(p, "타는 곳", w / 2., h * 0.42, 58. * k, 220. * k, "#fff", 700);
+        write(p, "Tracks", w / 2., h * 0.8, 28. * k, 200. * k, "#fff", 500);
+    }
+    // From the edge of the board to its middle.
+    let south = [([1, 2], ["서울역", "용문"]), ([3, 4], ["서해선", "원시"])];
+    let north = [([7, 8], ["일산", "문산"]), ([5, 6], ["서해선", "일산"])];
+    let ways = if right { [north, south] } else { [south, north] };
+    for (half, s) in ways.iter().zip([-1., 1.]) {
+        let at = |u: f64| w / 2. + s * (w / 2. - u * k);
+        arrow(p, at(50.), y, 40. * k, 0., "#fff");
+        for ((numbers, names), [boxes, text]) in half.iter().zip([[161., 300.], [576., 437.]]) {
+            for (n, o) in numbers.iter().zip([-36., 36.]) {
+                let x = at(boxes) + o * k;
+                p.set_stroke_style(crate::canvas::css("#fff"));
+                p.set_line_width(4. * k);
+                p.stroke_rect(x - 31. * k, y - 38. * k, 62. * k, 76. * k);
+                write(p, &n.to_string(), x, y + 3. * k, 58. * k, 50. * k, "#fff", 700);
+            }
+            if names[0] == "서해선" {
+                rect(p, "#8cc63f", at(text) - 60. * k, y - 59. * k, 120. * k, 54. * k);
+            }
+            for (name, o) in names.iter().zip([-31., 33.]) {
+                write(p, name, at(text), y + o * k, 44. * k, 116. * k, "#fff", 700);
+            }
+        }
+    }
+}
+/// The same over the stairs and the gates for the trains of the Seohae Line.
+pub fn neunggok_boards(b: &Batch, st: &Platform, swap: bool) -> Option<[Mat; 2]> {
+    if WEB_LOOK || st.stop.code != "S12" {
+        return None;
+    }
+    let right = (b.course.dir > 0.) == swap;
+    Some([("tracks", true), ("gates", false)].map(|(name, words)| {
+        sign(b, &format!("Rail hall S12 {right} {name}"), 1536., 96., &|p| neunggok_ways(p, 1536., 96., right, words))
+    }))
+}
 pub struct RailPrints {
     /// Over the gates, ten times as wide as high.
     pub board: Mat,
@@ -369,6 +439,9 @@ pub fn rail_prints(b: &Batch, st: &Platform, exits: &[&str], swap: bool) -> Rail
         ways.reverse();
     }
     let paint = |p: &Pen, w: f64, h: f64| {
+        if !WEB_LOOK && st.stop.code == "K321" {
+            return neunggok_ways(p, w, h, (c.dir > 0.) == swap, true);
+        }
         rect(p, BLUE, 0., 0., w, h);
         let (y, k) = (h * 0.52, h / 160.);
         write(p, "타는 곳", w / 2., h * 0.42, 64. * k, 250. * k, "#fff", 700);

@@ -120,6 +120,8 @@ pub enum Act {
     Weather(u8),
     Toggle(Toggle),
     Slide(Bar),
+    /// The lever as it comes with the app.
+    PlainLever,
     Done,
     Sources,
     /// Tell of a problem, in the browser.
@@ -204,6 +206,9 @@ pub enum Bar {
     Radio,
     /// How far subtitles move up from their usual place.
     Captions,
+    /// How large the lever for a finger is, and how high.
+    Lever,
+    LeverPlace,
 }
 
 /// What the click on a name leads to.

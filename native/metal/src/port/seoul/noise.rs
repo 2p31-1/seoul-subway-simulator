@@ -2,7 +2,7 @@
 use super::{noise_w1, noise_w2, noise_w3, noise_w4, noise_w5};
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::bridges::spans;
 use std::sync::LazyLock;
 
@@ -235,6 +235,14 @@ fn with_conduits(mut profile: Section, bottom: f64) -> Section {
     }
     profile
 }
+/// Low cast parapet with upright ribs under a coping and three cables along its
+/// inner face (gPu-4oOsXZc 1926 and 2016 s, photos 27440, 27463 and 26144).
+/// The height was read against the eye of the driver, est.
+fn cable_cast() -> Section {
+    let mut profile = section(&[(1.76, 0xa89d8c, Slab)], 0x7d7467, 5., 0., 0.28);
+    profile.ribs.push([0.3, 1.64, -0.06, -0.06]);
+    with_conduits(profile, 0.62)
+}
 /// DRWXtPhUCZU 05:24–06:36: a broad sill, twin rails at eye level and a top
 /// pane that leans in, on pale posts. Heights are scaled from the car window.
 fn lattice() -> Section {
@@ -309,6 +317,17 @@ fn build() -> Vec<(&'static str, Section)> {
         // Low pale concrete with a coping: before the bore past Wondang and beside the
         // depot at Jichuk.
         ("lowPale", section(&[(1.5, 0xbdb09c, Slab)], 0xaca08d, 5., 0., 0.28)),
+        ("cableCast", cable_cast()),
+        // Drawn by `plate_girder.rs`. It stands farther out than a wall, so that its brackets have room.
+        ("plateGirder", Section { setback: 3.5, ..section(&[(2.15, 0x2e6457, Flat)], 0x2e6457, 2.5, 0., 0.28) }),
+        // Sillim to Sindaebang (8NF0WlOcXkQ 4248-4296 s): ribbed grey sheets under two
+        // rows of clear panes, square posts. The sheets end a little below the eye of a
+        // standing passenger, from which the heights are estimated.
+        ("ribPane", section(&[(2.25, 0x8f908d, Vertical), (3.1, 0xb4bfc0, Glass), (3.9, 0xb4bfc0, Glass)], 0x6f7574, 2., 0., 0.28)),
+        // Cast boards with level ribs between pale posts, photos 26272 and 28828. The height is an estimate.
+        // Folded sheet below milky panes on dark posts at Sanggye (photos 1384, 1385, 1430, 24485), est.
+        ("foldPane", section(&[(1.75, 0xa3a7a8, Corrugated), (2.8, 0xd2d8d8, Glass)], 0x6c7174, 2., 0.2, 0.28)),
+        ("ribCast", section(&[(1.45, 0xaca799, Slats)], 0xc9cdcb, 2., 0., 0.28)),
         // Opposite that wall the net is green all over, posts included.
         ("greenFence", section(&[(0.3, 0x98958c, Slab), (1.7, 0x4f8f68, Mesh)], 0x4f8f68, 2., 0., 0.28)),
         // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
@@ -364,6 +383,9 @@ fn build() -> Vec<(&'static str, Section)> {
         ("curb", section(&[(0.05, 0x8f897d, Slab)], 0x8f897d, 5., 0., -0.45)),
         ("greyTall", section(&[(0.72, 0x8d877c, Slab), (3.75, 0x8f8c8f, Flat)], 0x77757a, 2.5, 0., -0.45)),
         ("masonry", section(&[(1.95, 0x7d6f64, Flat), (3.45, 0xdce1de, Pane)], 0xa9aca6, 2.5, 0., -0.45)),
+        // The stained retaining wall under the depot, 117-123 s: some 0.35 m above the eye of
+        // someone who stands in the train. Behind the trough on the shoulder.
+        ("yardWall", Section { setback: 3.46, ..section(&[(2.75, 0x857b70, Slab)], 0x6a6259, 12., 0., -0.45) }),
         ("low", section(&[(1.75, 0xc8cac4, Flat)], 0x949894, 2., 0., 0.28)),
         ("lowSand", section(&[(1.76, 0x9e9489, Vertical)], 0x766d64, 2., 0., 0.28)),
         ("upright", section(&[(1.68, 0x9eb9bf, Glass), (2.86, 0x9eb9bf, Glass), (4., 0x9eb9bf, Glass)], 0x838c8e, 2., 0., 0.61)),
@@ -390,6 +412,8 @@ fn build() -> Vec<(&'static str, Section)> {
         ("ivyBank", section(&[(2.3, 0xffffff, Creeper)], 0x55653f, 5., 0., -0.42)),
         ("twinRail", section(&[(0.72, 0xb6bcbd, Rails)], 0xa9b0b1, 2., 0., -0.12)),
         ("whiteRail", section(&[(0.22, 0xe3e6e2, Flat), (1.4, 0xe9ebe8, Rails)], 0xe3e6e2, 2.5, 0., -0.42)),
+        // Grey wire fence at Yangchon, photos 45543 and 45547. Its barbed wire is added in verge.rs.
+        ("barbFence", section(&[(1.35, 0x969c9c, Mesh)], 0xa3a9a9, 2.5, 0., -0.42)),
         ("lowFence", section(&[(1.6, 0x5f8068, Mesh)], 0x70876f, 2.5, 0., -0.42)),
         ("bars", section(&[(1.05, 0x9a9f9f, Bars)], 0x8b9090, 2., 0., -0.2)),
         ("ivy", section(&[(2.95, 0xffffff, Creeper)], 0x55653f, 2.5, 0., 0.28)),
@@ -422,9 +446,15 @@ fn build() -> Vec<(&'static str, Section)> {
         ("greenPanel", section(&[(1.05, 0xb7b9b1, Flat), (3.62, 0x2f8a67, Vertical)], 0xdfe2dc, 2.5, 0., 0.28)),
         ("blockWall", section(&[(2.08, 0xa9a69c, Flat)], 0x8f8c83, 4., 0., 0.1)),
         ("greenMesh", section(&[(2.3, 0x588369, Mesh)], 0x466750, 2.5, 0., 0.28)),
+        // Bright green fence towards Seodongtan, t-geiZME6lo 162-201 s. The arms of its
+        // posts lean away from the track with the net on them. Sizes are estimates.
+        ("armMesh", section(&[(1.9, 0x68a673, Mesh), (2.3, 0x68a673, Mesh)], 0x86cf62, 2.5, -0.3, 0.28)),
         // Gyeongchun Line east of Sinnae, xd6NO3G6Lh8. Heights are scaled from
         // the horizon in the front window, taking the eye 2.8 m above the rail.
         ("pipeRail", section(&[(1.18, 0xb4bcbd, Rails)], 0x9ba4a5, 2., 0., 0.06)),
+        // These two draw their own bars, in `barred_railing.rs` and `cross_railing.rs`.
+        ("barRail", section(&[(1.17, 0x93a59e, Rails)], 0x93a59e, 2., 0., 0.06)),
+        ("crossRail", section(&[(1.12, 0x2c2d2e, Rails)], 0x2c2d2e, 2., 0., 0.06)),
         ("waveRail", section(&[(0.24, 0xdcdcd4, Slab)], 0xdcdcd4, 4., 0., 0.1)),
         ("balustrade", section(&[(0.18, 0xd9d6c9, Slab), (1.02, 0xe3e0d4, Vertical), (1.2, 0xe8e6db, Slab)], 0xd9d6c9, 2.5, 0., 0.06)),
         ("railGlass", section(&[(1.28, 0xe0e2d8, Slab), (2.25, 0xa9b4b3, Glass), (3.35, 0xa9b4b3, Glass)], 0xc3c8c5, 2.5, 0.3, 0.28)),
@@ -448,6 +478,23 @@ fn build() -> Vec<(&'static str, Section)> {
         ("meadowTall", section(&[(1.25, 0x74a878, Vertical), (2.55, 0xa9b3b2, Glass), (3.9, 0xa9b3b2, Glass), (5.6, 0xa6b6a3, Vertical)], 0x7b8a80, 2.5, 0.7, 0.28)),
         ("louverMesh", section(&[(3.7, 0x74777b, Vertical), (4.5, 0x74777b, Mesh)], 0x606367, 2.5, 0., 0.28)),
         ("ribWall", section(&[(2.75, 0x9b958a, Vertical), (3.3, 0x9b958a, Vertical)], 0x86817a, 2., 0.28, 0.28)),
+        // The same ribs on a retaining wall beyond the siding between Cheongnyangni and
+        // Hoegi (xd6NO3G6Lh8 3156, 3174 s). Height and distance are judged by eye.
+        ("cutRib", Section { setback: 7.6, ..section(&[(3.9, 0xa8a194, Slab), (5.9, 0x9b958a, Vertical)], 0x86817a, 2., 0., 0.28) }),
+        // Pale sheets a metre high with grey ones among them, outside the tracks north of
+        // Sungkyunkwan University (2535, by night). Bays and height by the gauge of the rails.
+        ("patchTall", Section { setback: 5.2, ..section(&[(1.1, 0xd8d2c0, Vertical), (2.2, 0xd8d2c0, Vertical), (3.3, 0xd8d2c0, Vertical), (4.4, 0xd8d2c0, Vertical)], 0xa9a59a, 4., 0., 0.) }),
+        // Beside Line 1 (`line1_lineside.rs`): pale blue folds with a dark cap on concrete at
+        // Namyeong (19243), and dark ribs east of Singil, first with a screen above (47535).
+        ("louvreCap", section(&[(1.35, 0xb9b8bd, Slab), (4.55, 0xb4c4d2, Flat), (4.9, 0x77757d, Flat)], 0x8794a0, 2.5, 0., -0.2)),
+        ("twoTier", section(&[(2.2, 0x4d4a48, Vertical), (4.35, 0xa4a8ab, Vertical)], 0x5f666c, 2., 0., -0.4)),
+        ("darkRib", section(&[(2.2, 0x4d4a48, Vertical)], 0x4a4a4b, 2., 0., -0.4)),
+        // Dark ribbed boards between pale posts on a concrete foot, before the bore to Jamsil
+        // (8NF0WlOcXkQ 2430-2439 s, gPu-4oOsXZc 3522-3525 s). Heights are estimates.
+        ("darkPanel", section(&[(0.9, 0x9d978b, Slab), (4.2, 0x5a5754, Vertical)], 0xc4c1ba, 2., 0., -0.4)),
+        // Grey sheets on pale concrete at the edge of the yard west of Mangu (xd6NO3G6Lh8
+        // 2862-2871 s). The height follows from its distance on the map.
+        ("yardFence", section(&[(1.2, 0xcbbfa8, Slab), (2.6, 0x969c9b, Vertical)], 0x7f8583, 2., 0., 0.)),
         ("ribBeige", section(&[(2.8, 0xcabba3, Vertical), (3.3, 0xcabba3, Vertical)], 0x8d857a, 2., 0.28, 0.28)),
         // Sindorim towards Daebang, left side (vVKWyFbRGKY 3300-3610 s): blue
         // sheets under pale ones, a coped concrete wall, a low green fence with a
@@ -457,6 +504,46 @@ fn build() -> Vec<(&'static str, Section)> {
         // at Obin, and green boards on the retaining wall of Jipyeong.
         // Beyond the siding.
         ("mintSlots", Section { setback: 6.9, ..section(&[(1.2, 0x9fd0b8, Flat), (1.95, 0xb9c3c4, Glass)], 0x8a8f8e, 4., 0., 0.15) }),
+        // Green net at the foot of a bank (`far_fence.rs`).
+        ("farFence", Section { setback: 6.6, ..section(&[(1.6, 0x5f8068, Mesh)], 0x70876f, 2.5, 0., -0.42) }),
+        // Cast retaining wall below a hill, with a beige railing on top, behind the masts north
+        // of the tracks at Oido (26463, 28901). Height against the train, distance est.
+        ("hillWall", Section { setback: 5.6, ..section(&[(3.1, 0xb9b2a2, Slab), (4.2, 0xb3a68c, Pickets)], 0xb3a68c, 5., 0., 0.28) }),
+        // Top of the wall above the lane beside Yeongjong, with a grey railing (44509), est.
+        ("railWall", section(&[(0.7, 0xb5b1a6, Slab), (1.8, 0x9ca3a3, Pickets)], 0x9ca3a3, 4., 0., 0.28)),
+        // Pale concrete posts with grey green netting, their heads bent in, on the ground beside
+        // the ballast: past the tunnel before Icheon (y1SC3C0GhiI 2007 s) and at a wood past
+        // Bubal (2541 s). Sizes and distance are estimates.
+        ("postFence", Section { setback: 5., ..section(&[(1.5, 0x93a69e, Mesh), (1.9, 0x93a69e, Mesh)], 0xcfcdc3, 3., 0.28, -0.42) }),
+        // Netting between grey posts with a rail halfway up, on a low kerb: before the tunnel
+        // past Gyeonggi Gwangju (861 s) and past Sejongdaewangneung (2793-2805 s), est.
+        // Behind the mast at the hood too, which stands 0.8 m farther out than the others.
+        ("bankNet", Section { setback: 3.9, parapet: Some(0xb9b3a5), ..section(&[(1.3, 0x8d9896, Mesh), (2.3, 0x8d9896, Mesh)], 0xaeb5b6, 3., 0., 0.35) }),
+        // Grey wire below one pale tube beside a tunnel mouth (xd6NO3G6Lh8 1287 s), est.
+        ("paleNet", section(&[(1.35, 0x969c9c, Mesh)], 0xb9bebc, 2.5, 0., -0.42)),
+        // Low green boards with pale bars on top, across a strip of bare ground at Sangcheon
+        // (xd6NO3G6Lh8 1233 s), est.
+        ("fieldWall", Section { setback: 7.2, ..section(&[(0.95, 0x7fae90, Flat), (1.5, 0xc3cbc6, Pickets)], 0xaab5ae, 3., 0., 0.) }),
+        // Four tiers of ribbed grey sheets between flat posts, on the wall of the ramp
+        // before Sinnae (JQwcbkAgwAA 30-81 s, 56097-56107). Sizes by the usual two metre
+        // bays, est.
+        ("tierPanel", section(&[(0.6, 0xaca79c, Vertical), (1.1, 0xaca79c, Vertical), (1.6, 0xaca79c, Vertical), (2.1, 0xaca79c, Vertical)], 0x979b96, 2., 0., 0.1)),
+        // The blue walls at both ends of Onyangoncheon (`acoustic_wall.rs`).
+        ("blueFold", Section { setback: 3.5, ..section(&[(0.28, 0xb5b1a6, Slab), (1.44, 0x7f9fc0, Flat), (2.49, 0xbec4c4, Glass), (3.19, 0x5f86b0, Flat)], 0x5c636b, 3., 0., -1.2) }),
+        // Both sides of the line west of Bugae (45580, 45581). Heights by the eye of the
+        // photographer, some 0.5 m, est.
+        ("brownHead", section(&[(2.4, 0x857b6f, Vertical), (4.5, 0x857b6f, Vertical), (4.75, 0x4b6a5c, Flat)], 0x6f6a62, 2., 0., 0.28)),
+        ("paleHead", section(&[(1.7, 0xb3b4ae, Vertical), (2.7, 0xc6c3ae, Pane), (4.5, 0xc8cbc8, Pane), (4.75, 0x4f9a7c, Flat)], 0x87918f, 2., 0., 0.28)),
+        // Upright boards with a green band and a head that leans in, on a low kerb: both sides
+        // north of Bosan (19542). Sizes by the gauge of the rails.
+        ("curlBoards", section(&[(0.6, 0xb7ab93, Vertical), (1.25, 0xa9bd84, Vertical), (2., 0xc4b698, Vertical), (2.6, 0xb3a17c, Vertical)], 0x8f8a7c, 2.5, 0.35, 0.2)),
+        // Slotted sheets on a wall of rough stones, the head leaning in: west of Onsu (25650).
+        // Sizes by the height of the train. `acoustic_wall.rs` has its stones.
+        ("stoneSlots", section(&[(1.5, 0x9a958b, Slab), (2.35, 0xb9b1a5, Vertical), (3.2, 0xb9b1a5, Vertical), (3.55, 0xb9b1a5, Vertical)], 0x9aa0a3, 3., 0.2, 0.)),
+        // Grey sheets on the high concrete foot of the slope, east of Dowon (25512, 18747 and
+        // 24542). The top by the height of a train, the foot and the distance est. The real foot
+        // slopes back.
+        ("slopeSheets", Section { setback: 4.4, ..section(&[(3.4, 0x8f877b, Slab), (5.7, 0xb6b7b4, Vertical)], 0x7d8080, 3., 0., 0.) }),
         ("mintPanes", section(&[(0.95, 0x9cc7b4, Flat), (2.05, 0x8fcdb8, Glass), (3.1, 0x8fcdb8, Glass)], 0x9fb9ae, 2., 0., 0.28)),
         ("greenHead", section(&[(1.3, 0x46ad58, Flat), (2.15, 0xc5cdd0, Glass), (2.85, 0xc5cdd0, Glass), (3.07, 0x5bbd5a, Flat)], 0x9aa3a5, 2.5, 0., 0.15)),
         ("copedWall", section(&[(2.5, 0xdcdad2, Slab)], 0xb9b6ac, 8., 0., 0.28)),
@@ -482,7 +569,14 @@ struct Cache(Vec<NoiseRun>);
 
 // Project the map pin onto the smoothed tangent at the loop seam.
 pub fn centre(c: &Course, p: &Platform) -> f64 {
-    if !c.closed_circuit() || p.index != 0 && p.index != c.stations.len() - 1 {
+    // The two trains of the branch stop at opposite ends of the station. The tables count from
+    // the stop of those down the line.
+    if !WEB_LOOK && c.line.code == "K2S" && p.stop.code == "211" {
+        return super::seongsu::branch_stop(c, p.d);
+    }
+    // Here either train begins or ends at its own end of the platforms, up to 250 m apart.
+    let ends = !WEB_LOOK && matches!((&*c.line.code, &*p.stop.name), ("K1", "인천") | ("K1S", "신창") | ("K1D", "의정부"));
+    if !c.closed_circuit() && !ends || p.index != 0 && p.index != c.stations.len() - 1 {
         return p.d;
     }
     let f = c.frame(p.d);
@@ -492,12 +586,16 @@ pub fn centre(c: &Course, p: &Platform) -> f64 {
 // Work in station pairs on the actual directional path: K2 rotates at the
 // chosen departure, and the two tracks don't have identical chainages.
 pub fn noise_runs(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run]) -> Vec<NoiseRun> {
-    c.memo.get(|| Cache(find(c, legacy))).0.clone()
+    c.memo.get(|| Cache(find(c, legacy, !WEB_LOOK))).0.clone()
 }
-fn find(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run]) -> Vec<NoiseRun> {
+pub(super) fn find(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run], corrected: bool) -> Vec<NoiseRun> {
     let key = c.line.code.as_str();
-    let rows: Vec<&NoiseRow> =
+    let mut rows: Vec<&NoiseRow> =
         noise_w1::ROWS.iter().chain(noise_w2::ROWS).chain(noise_w3::ROWS).chain(noise_w4::ROWS).chain(noise_w5::RIVERSIDE).chain(noise_w5::APPROACH).chain(noise_w5::VIADUCT).chain(noise_w5::STATIONS).chain(&*noise_w5::SHARED).filter(|r| r.0 == key || r.0 == "Kf" && key == "KfG" || r.0 == "Kc" && matches!(key, "KcS" | "KcN")).collect();
+    // An interval that was seen again replaces its rows.
+    let again: Vec<&NoiseRow> = super::noise_metro::rows().iter().filter(|r| r.0 == key).collect();
+    rows.retain(|r| !again.iter().any(|m| m.1 == r.1 && m.2 == r.2));
+    rows.extend(again);
     let mut cuts: Vec<[f64; 2]> = if key.starts_with("Kf") { vec![] } else { spans(c).iter().map(|s| [s.a, s.b]).collect() };
     let zones = &c.track.zones;
     for (i, zone) in zones.iter().enumerate() {
@@ -515,13 +613,17 @@ fn find(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run]) -> Vec<NoiseR
             if recorded {
                 runs.extend(legacy(from, to));
             }
+            if corrected {
+                runs = super::noise_again::again(key, from, to, runs);
+            }
             for (start, end, side, style) in runs {
                 let (x, y) = (centre(c, a), centre(c, b));
                 let at = |f: f64| x + (y - x) * f;
                 let first = js::max(p.d, js::min(x, y)) + p.half + 6.;
                 let last = js::min(q.d, js::max(x, y)) - q.half - 6.;
                 let (lo, hi) = if dir > 0. { (start, end) } else { (end, start) };
-                let mut pieces = vec![[js::max(first, at(lo)), js::min(last, at(hi))]];
+                let [lo, hi] = super::noise_again::placed(c, from, style, [start, end], &at).unwrap_or([at(lo), at(hi)]);
+                let mut pieces = vec![[js::max(first, lo), js::min(last, hi)]];
                 for [lo, hi] in &cuts {
                     pieces = pieces
                         .into_iter()
@@ -542,6 +644,9 @@ fn find(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run]) -> Vec<NoiseR
                 }
             }
         }
+    }
+    if corrected {
+        result.extend(super::noise_again::pinned(c));
     }
     result
 }

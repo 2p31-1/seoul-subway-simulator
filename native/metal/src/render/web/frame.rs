@@ -517,6 +517,9 @@ impl Renderer {
                 m.set_param("roofY", p.roof_y);
                 m.set_param("track", p.track.to_vec());
                 m.set_param("platform", p.platform.to_vec());
+                for (name, sky) in ["skyNear", "skyFar", "skyHalls"].into_iter().zip(p.sky) {
+                    m.set_param(name, sky.to_vec());
+                }
                 m.set_param("opening", p.opening.to_vec());
                 m.set_param("halfCoach", p.half_coach.to_vec());
                 m.set_param("coaches", p.coaches.concat());

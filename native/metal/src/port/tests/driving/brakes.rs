@@ -53,16 +53,18 @@ fn cutting_regeneration_out_lasts_until_it_is_restored() {
     s.set_notch(5);
     s.step(13.);
     s.set_notch(-4);
+    s.step(2.5);
     assert!(brakes!().regen > 0. && brakes!().air > 0.);
     assert!(brakes!().cars[1].motor && !brakes!().cars[0].motor);
     assert!(brakes!().cars[1].bc < brakes!().cars[0].bc);
     s.toggle_regen();
     assert_eq!(brakes!().regen, 0.);
-    assert_eq!(brakes!().air, 0.5);
-    assert!(brakes!().cars.iter().all(|c| c.bc == 180. && c.regen == 0.));
+    near(brakes!().air, 0.5);
+    assert!(brakes!().cars.iter().all(|c| (c.bc - 180.).abs() < 1e-6 && c.regen == 0.));
     s.set_notch(0);
     s.step(0.3);
     s.set_notch(-5);
+    s.step(1.);
     assert!(brakes!().cut_out && brakes!().regen == 0.);
     s.switch_mode();
     s.toggle_regen();
@@ -72,11 +74,13 @@ fn cutting_regeneration_out_lasts_until_it_is_restored() {
     s.toggle_regen();
     assert!(!brakes!().cut_out && brakes!().regen > 0.);
     s.set_notch(-9);
-    assert!(brakes!().air == 1. && brakes!().regen == 0.);
-    assert!(brakes!().cars.iter().all(|c| c.bc == 440. && c.regen == 0.));
-    s.step(1.);
+    s.step(1.5);
+    near(brakes!().air, 440. / 360.);
+    assert_eq!(brakes!().regen, 0.);
+    assert!(brakes!().cars.iter().all(|c| (c.bc - 440.).abs() < 1e-6 && c.regen == 0.));
     s.set_notch(0);
-    assert!(brakes!().cars.iter().all(|c| c.bc == 0.));
+    s.step(3.);
+    assert!(brakes!().cars.iter().all(|c| c.bc < 1e-6));
 }
 
 #[test]
@@ -86,18 +90,19 @@ fn a_neutral_section_suspends_regeneration_without_cutting_it_out() {
     s.use_door();
     s.step(4.5);
     s.set_notch(5);
-    s.position = cut.start - 3.;
+    s.position = cut.start - 60.;
     s.speed = 18.;
     s.step(0.05);
     s.switch_power();
     s.set_notch(-2);
+    s.step(2.);
     assert!(s.brakes.as_ref().unwrap().regen > 0.);
-    s.step(1.);
+    s.step(1.6);
     let brakes = s.brakes.as_ref().unwrap();
     assert!(s.changeover.as_ref().unwrap().neutral && !brakes.cut_out);
     assert_eq!(brakes.regen, 0.);
-    assert_eq!(brakes.air, 0.25);
-    s.step(4.);
+    near(brakes.air, 0.25);
+    s.step(5.);
     let brakes = s.brakes.as_ref().unwrap();
     assert!(!s.changeover.as_ref().unwrap().neutral && brakes.regen > 0. && !brakes.cut_out);
 }

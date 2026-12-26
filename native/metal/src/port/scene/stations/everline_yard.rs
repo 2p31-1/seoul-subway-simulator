@@ -7,7 +7,7 @@
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::smoothstep;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, P, P3, Sweep};
 use crate::scene::guideway::marks;
 use crate::scene::turnout::Axis;
@@ -26,6 +26,10 @@ fn links(code: &str) -> &'static [[f64; 2]] {
 }
 /// Railed walks outside both parapets, in the same direction.
 const WALKS: [(&str, [f64; 2]); 3] = [("Y110", [14., 195.]), ("Y116", [-392., -15.]), ("Y124", [-235., -16.])];
+
+/// The same at Gojin: Jt-wJk5vgaQ 570-576 s and RPyeaOIIqRE 1245-1251 s. The map has no
+/// crossover there, so the ends come from the seconds of both films and may be 30 m off.
+const GOJIN: (&str, [f64; 2]) = ("Y121", [-155., -55.]);
 
 /// Triangle to the depot south of Samga, OpenStreetMap 486791130 and 131:
 /// metres towards Everland and to the right of that track. The viaduct meets
@@ -298,13 +302,21 @@ pub fn depot_triangle(b: &Batch, a: f64, z: f64, gauge: f64) {
     }
 }
 
+/// From and to, along the course.
+pub(in crate::scene) fn walks(c: &Course, gojin: bool) -> Vec<[f64; 2]> {
+    let known = |code: &str| WALKS.iter().chain(gojin.then_some(&GOJIN)).filter(move |w| *w.0 == *code).map(|w| w.1).collect::<Vec<_>>();
+    c.stations
+        .iter()
+        .flat_map(|st| known(&st.stop.code).into_iter().map(|w| w.map(|t| st.d + t * c.dir)))
+        .map(|[p, q]| [js::min(p, q), js::max(p, q)])
+        .collect()
+}
 /// Walk outside the parapet with a white tube railing.
 pub fn service_walk(b: &Batch, a: f64, z: f64, side: f64, edge: f64, axis: Axis) {
     let c = &*b.course;
     let (inner, outer) = (side * edge, side * (edge + 1.05));
-    let walks = c.stations.iter().flat_map(|st| WALKS.iter().filter(|w| *w.0 == *st.stop.code).map(|w| w.1.map(|t| st.d + t * c.dir)));
     let along = || Sweep { shift: Some(axis), ..Sweep::default() };
-    for [p, q] in clip(walks.map(|[p, q]| [js::min(p, q), js::max(p, q)]), a, z, 0.) {
+    for [p, q] in clip(walks(c, !WEB_LOOK).into_iter(), a, z, 0.) {
         let deck = [P(inner, 0.98), P(inner, 1.14), P(outer, 1.14), P(outer, 0.98), P(inner, 0.98)];
         b.sweep_with(Mat::CEMENT, p, q, &deck, 0xc6ccd0, 2., 2.5, along());
         for h in [1.55, 1.92, 2.24] {

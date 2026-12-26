@@ -2,7 +2,7 @@
 use super::arex_hall_parts::{bar, front, ground, mass, panel, pillar, title};
 use super::arex_parts::{Shed, across, along, half_yard};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::open_station::Apron;
 
 // Yeongjong. The concourse crosses above the tracks. Sea-green passages with
@@ -240,14 +240,18 @@ pub fn yeongjong_hall(s: &Shed) {
             pillar(s, Mat::PAINT, 30.4, q, ground(s, 30.4, q) - 0.5, FLOOR - 0.6, 0.75, 0xb5b3aa);
         }
     }
-    let gate = ground(s, 28., -73.5);
-    mass(s, Mat::BASE, 28., -73.5, (gate - 0.4 + TOP + 0.6) / 2., 7., TOP + 1. - gate, 37., PALE);
-    for y in [gate + 2.2, FLOOR + 1.6] {
-        for t in js::upto(13., 44., 5.) {
-            mass(s, Mat::BASE, t, -77.05, y, 0.1, 1.7, 3.6, 0x4f676b);
+    if WEB_LOOK {
+        let gate = ground(s, 28., -73.5);
+        mass(s, Mat::BASE, 28., -73.5, (gate - 0.4 + TOP + 0.6) / 2., 7., TOP + 1. - gate, 37., PALE);
+        for y in [gate + 2.2, FLOOR + 1.6] {
+            for t in js::upto(13., 44., 5.) {
+                mass(s, Mat::BASE, t, -77.05, y, 0.1, 1.7, 3.6, 0x4f676b);
+            }
         }
+        mass(s, Mat::BASE, 28., -73.5, TOP + 0.75, 8., 0.3, 38., 0x8f979a);
+    } else {
+        super::ka_airport::yeongjong_far_exit(s, FLOOR, TOP);
     }
-    mass(s, Mat::BASE, 28., -73.5, TOP + 0.75, 8., 0.3, 38., 0x8f979a);
     // Covered walk along the bus stands.
     for t in js::through(8., 48., 8.) {
         let q = face + 4.4;

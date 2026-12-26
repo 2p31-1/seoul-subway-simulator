@@ -7,6 +7,7 @@ use crate::scene::catenary::{support, supports, suspension};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, Bench};
 use crate::scene::platform_details::platform_details;
+use crate::scene::props::placing::platform::ends_metro;
 use crate::scene::signs::Signs;
 use crate::scene::stations::namwirye_hall::namwirye_hall;
 use crate::scene::stations::namwirye_platform::{escalators, glass_lift, panel_column, wide_board};
@@ -103,6 +104,7 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             for h in [f + 0.09, f + 2.44, roof - 0.23] {
                 b.box_(Mat::PAINT, end, (left + right) / 2., h, right - left, 0.31, 0.17, IVORY);
             }
+            ends_metro::namwirye(b, st, end, [left, right], s, f);
         }
         for i in js::range(0., bays) {
             let t = st.half * (2. * i / bays - 1.);
@@ -289,18 +291,7 @@ fn concourse(b: &Batch, st: &Platform, labels: &Signs, f: f64, center: f64, oute
 
 // 2024 trackside photo (Commons 54220767709), EFLHdRhwE2o 00:30–00:53
 // and pJ2bq173mHo 01:16–02:07 show lattice portals and open views.
-// Short screens on the residential edges are illustrative. Their limits
-// are estimated from the neighbouring blocks, not a wall survey.
-struct Screen {
-    start: f64,
-    end: f64,
-    side: f64,
-}
-const SCREENS: [Screen; 3] = [
-    Screen { start: -372., end: -237., side: 1. },
-    Screen { start: 132., end: 339., side: -1. },
-    Screen { start: 264., end: 432., side: 1. },
-];
+// No screen stands beside the line either way (#43440, #43442, #43472).
 
 // The Sanseong hillside climbs more steeply in the final cutting.
 fn wall_height(t: f64) -> f64 {
@@ -311,36 +302,11 @@ pub fn namwirye_wall(c: &Course, d: f64) -> Option<f64> {
     let st = c.nearest(d);
     (&*c.line.code == "K8" && st.stop.code == "821").then(|| wall_height((d - st.d) * c.dir))
 }
-fn boundary(b: &Batch, a: f64, z: f64, st: &Platform, side: f64, edge: f64) {
+fn boundary(b: &Batch, a: f64, z: f64, st: &Platform, side: f64, edge: &dyn Fn(f64) -> f64) {
     let dir = b.course.dir;
     let at = |t: f64| st.d + dir * t;
     let lo = js::min((a - st.d) * dir, (z - st.d) * dir);
     let hi = lo + z - a;
-    for run in &SCREENS {
-        if run.side != side * dir || lo >= run.end || hi <= run.start {
-            continue;
-        }
-        let start = js::min(at(run.start), at(run.end));
-        let end = js::max(at(run.start), at(run.end));
-        let u = js::max(start, a);
-        let v = js::min(end, z);
-        let x = edge + side * 0.19;
-        b.sweep(Mat::GLASS, u, v, &[P(x, 1.49), P(x, 3.29)], 0x94c4c8, 1., 3.2);
-        for y in [0.29, 0.69, 1.09] {
-            b.sweep(Mat::PAINT, u, v, &[P(x, y), P(x - side * 0.03, y + 0.036), P(x - side * 0.03, y + 0.396)], 0x9aafb1, 1., 3.2);
-        }
-        for h in [1.49, 2.39, 3.29] {
-            b.sweep(
-                Mat::BASE,
-                u,
-                v,
-                &[P(x - 0.044, h - 0.033), P(x - 0.044, h + 0.035), P(x + 0.044, h + 0.035), P(x + 0.044, h - 0.033)],
-                SLATE,
-                1.,
-                3.2,
-            );
-        }
-    }
     let mut i = (lo / 3.).ceil();
     while i * 3. <= hi {
         'next: {
@@ -349,15 +315,11 @@ fn boundary(b: &Batch, a: f64, z: f64, st: &Platform, side: f64, edge: f64) {
             if d < a || d >= z {
                 break 'next;
             }
-            if SCREENS.iter().any(|r| side * dir == r.side && t >= r.start && t <= r.end) {
-                b.box_(Mat::BASE, d, edge + side * 0.19, 1.82, 0.15, 3.02, 0.121, SLATE);
-                b.box_(Mat::STEEL, d, edge + side * 0.11, 1.82, 0.035, 3.02, 0.144, ALUMINIUM);
-            }
             let height = wall_height(t);
             if height < 0.1 {
                 break 'next;
             }
-            let x = edge + side * 0.59;
+            let x = edge(d) + side * 0.59;
             b.box_(Mat::CEMENT, d, x, (height - 1.25) / 2., 0.44, height + 1.25, 3.031, 0x96948a);
             b.box_(Mat::BASE, d, x, height, 0.57, 0.172, 3.032, 0xbdbdb4);
             b.box_(Mat::BASE, d - 1.47, x - side * 0.219, (height - 0.55) / 2., 0.021, height + 0.55, 0.053, SLATE);
@@ -374,38 +336,41 @@ fn boundary(b: &Batch, a: f64, z: f64, st: &Platform, side: f64, edge: f64) {
 // station elevation into an artificial 27 m high wall at this portal.
 pub fn namwirye_approach(b: &Batch, a: f64, z: f64, st: &Platform) {
     let c = &b.course;
-    let gap = gap_at(c, (a + z) / 2.);
-    b.sweep(Mat::STONE, a, z, &[P(-3., -0.48), P(gap + 3., -0.48)], 0x817968, 2., 3.2);
+    // The roads draw apart towards the station, so everything beside them reads
+    // the gap where it stands. One gap for a whole section breaks at the next.
+    let (left, width) = (|_: f64| -3., |d: f64| gap_at(c, d) + 6.);
+    let bed = Sweep { shift: Some(&left), stretch: Some(&width), ..Sweep::default() };
+    b.sweep_with(Mat::STONE, a, z, &[P(0., -0.48), P(1., -0.48)], 0x817968, 2., 3.2, bed);
     for side in [-1., 1.] {
-        let axis = |_: f64| if side > 0. { gap } else { 0. };
+        let axis = |d: f64| if side > 0. { gap_at(c, d) } else { 0. };
+        let along = |key: Mat, points: &[ProfilePoint], color: u32| {
+            b.sweep_with(key, a, z, points, color, 1., 3.2, Sweep { shift: Some(&axis), ..Sweep::default() });
+        };
         let bank =
             [P(1.72, -0.31), P(2.53, -0.44), P(3.06, -0.48), P(4.8, -1.64), P(9.1, -8.2), P(13., -17.)].map(|[x, y, k]| [side * x, y, k]);
         b.sweep_with(Mat::STONE, a, z, &bank, 0x8e8571, 2., 2., Sweep { shift: Some(&axis), ..Sweep::default() });
         verge(b, a, z, side, &axis, false);
-        let u = axis(0.) + side * 2.18;
-        b.sweep(Mat::CEMENT, a, z, &[P(u - 0.18, -0.43), P(u - 0.18, -0.23), P(u + 0.18, -0.23), P(u + 0.18, -0.43)], 0xbcb7aa, 1., 3.2);
-        let edge = axis(0.) + side * 3.13;
-        b.sweep(
-            Mat::BASE,
-            a,
-            z,
-            &[P(edge, -0.7), P(edge, 0.29), P(edge + side * 0.17, 0.29), P(edge + side * 0.17, -0.7)],
-            0x97958d,
-            1.,
-            3.2,
-        );
-        boundary(b, a, z, st, side, edge);
+        let u = side * 2.18;
+        along(Mat::CEMENT, &[P(u - 0.18, -0.43), P(u - 0.18, -0.23), P(u + 0.18, -0.23), P(u + 0.18, -0.43)], 0xbcb7aa);
+        let fence = side * 3.13;
+        along(Mat::BASE, &[P(fence, -0.7), P(fence, 0.29), P(fence + side * 0.17, 0.29), P(fence + side * 0.17, -0.7)], 0x97958d);
+        let edge = |d: f64| axis(d) + fence;
+        boundary(b, a, z, st, side, &edge);
         let first = ((a - st.d) / 3.).ceil();
         let mut j = first;
         while st.d + 3. * j < z {
-            b.box_(Mat::STEEL, st.d + 3. * j, edge, 0.76, 0.067, 1.24, 0.071, ALUMINIUM);
+            let d = st.d + 3. * j;
+            b.box_(Mat::STEEL, d, edge(d), 0.76, 0.067, 1.24, 0.071, ALUMINIUM);
             j += 1.;
         }
         for h in [0.64, 1.09, 1.37] {
-            b.sweep(Mat::STEEL, a, z, &[P(edge, h), P(edge, h + 0.042)], ALUMINIUM, 1., 3.2);
+            along(Mat::STEEL, &[P(fence, h), P(fence, h + 0.042)], ALUMINIUM);
         }
     }
-    supports(a, z, |d, _| support(b, d, &[0., gap], -2.72, gap + 2.72));
+    supports(a, z, |d, _| {
+        let gap = gap_at(c, d);
+        support(b, d, &[0., gap], -2.72, gap + 2.72);
+    });
 }
 
 /// Glazed waiting room against the windows, with tiled corner posts and a
