@@ -22,8 +22,8 @@ pub struct Ratings {
     /// cant left out.
     pub bend: f64,
 }
-/// All lines but the GTX, as in `rail_core`. What is published of them is in
-/// docs/train-performance.md and not used yet.
+/// The metro and the Korail lines, as in `rail_core`. What is published of them
+/// is in docs/train-performance.md and not used yet.
 const COMMUTER: Ratings =
     Ratings { accel: 3., brake: 3.5, emergency: 1.31 * 3.6, forced: 1.36, base: 11., drag: [0.014, 0., 0.000086], bend: 1.02 };
 /// 16 motors of 390 kW for some 430 t with everybody aboard, or 13.4 W/kg with
@@ -41,6 +41,14 @@ const EXPRESS: Ratings = Ratings {
     bend: 9.81 * 0.26 / 1.5,
 };
 
+/// Light trains of the published rates in km/h/s: starting, full service brake
+/// and emergency brake. The power in W/kg is that of the others unless known,
+/// and the drag is theirs as well.
+const fn light(accel: f64, brake: f64, emergency: f64, power: f64) -> Ratings {
+    Ratings { accel, brake, emergency, forced: emergency / 3.6, base: power / (accel / 3.6), ..COMMUTER }
+}
+const POWER: f64 = 11. * 3. / 3.6;
+
 impl Default for Ratings {
     fn default() -> Self {
         COMMUTER
@@ -49,7 +57,16 @@ impl Default for Ratings {
 impl Ratings {
     /// By the line, as `Line::code`.
     pub fn of(code: &str) -> Self {
-        if code.starts_with("Ko") { EXPRESS } else { COMMUTER }
+        match code.get(..2) {
+            Some("Ko") => EXPRESS,
+            Some("Kb" | "Kl") => light(3.96, 3.96, 4.68, POWER),
+            // The least emergency brake of the 1.8 to 3 m/s² given, and eight
+            // motors of 65 kW for 44.9 t.
+            Some("Kj") => light(4.68, 4.68, 6.48, 10.7),
+            Some("Kn") => light(3.5, 3.5, 4.5, POWER),
+            Some("Kp") => light(3.96, 3.96, 4.5, POWER),
+            _ => COMMUTER,
+        }
     }
     /// The full tractive effort.
     pub fn traction(&self, speed: f64) -> f64 {
@@ -116,7 +133,7 @@ mod tests {
     }
     #[test]
     fn the_other_trains_run_as_before() {
-        for code in ["K1", "K1S", "K2", "K5M", "K9", "K9X", "Ka", "Kb", "Ke", "Kg", "KjD", "Kp"] {
+        for code in ["K1", "K1S", "K2", "K5M", "K9", "K9X", "Ka", "Kc", "Ke", "Kg", "Kk", "Km"] {
             assert_eq!(Ratings::of(code), Ratings::default(), "{code}");
         }
         let r = Ratings::default();
@@ -138,6 +155,16 @@ mod tests {
         assert!(t[0] < 27. && t[1] < 48. && t[2] < 95. && t[4] < 145., "{t:?}");
         // As fast as the motors allow, not more.
         assert!(r.traction(50.) * 50. <= 6240. / (430. * 1.08) + 0.01);
+    }
+    #[test]
+    fn light_trains_start_and_stop_harder() {
+        let metro = reaches(&Ratings::of("K2"), 60.);
+        for code in ["Kb", "Kj", "KjD", "Kl", "Kn", "Kp"] {
+            let r = Ratings::of(code);
+            let t = reaches(&r, 60.);
+            println!("{code} to 60 km/h: {t:.1} s, {metro:.1} s for the metro");
+            assert!(t < metro && r.rapid() > r.service() && r.forced <= r.rapid(), "{code}");
+        }
     }
     #[test]
     fn the_gtx_leans_into_bends() {
