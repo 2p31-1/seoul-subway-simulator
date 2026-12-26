@@ -39,8 +39,28 @@ impl Lying {
             Self { piece: BARE + bag, from: [if bag == BACKPACKS { -0.105 } else { 0. }, 0.865, 0.17], to, turn: Turn::x(0.10) }
         }
     }
+    /// A small bag on its back over both thighs, as steep as they are from
+    /// the hips to where the knees really came out.
+    pub fn over(bag: usize, k: &Skeleton, b: &Build, clothes: &[Piece]) -> Self {
+        let [hip, knee] = [THIGH, SHIN].map(|j| scale(add(k.at[leg(0, j)], k.at[leg(1, j)]), 0.5));
+        let fall = ((hip[1] - knee[1]) / (knee[2] - hip[2]).max(0.1)).clamp(-0.4, 0.6).atan();
+        let ahead = 0.205 * b.height;
+        let thick = resting(clothes) * b.girth * b.height / fall.cos();
+        let on = hip[1] - (ahead - hip[2]) * fall.tan() + thick;
+        Self { piece: BARE + bag, from: [-0.105, 0.947, 0.134], to: [0., on, ahead], turn: Turn::x(fall - FRAC_PI_2) }
+    }
     pub fn origin(&self) -> V3 {
         sub(self.to, self.turn.apply(self.from))
+    }
+}
+
+/// Whether the bag on the lap lies flat: a backpack out of the way of a phone,
+/// and a small bag that neither hand holds up.
+pub fn lies(bag: usize, fingers: Fingers) -> bool {
+    match fingers {
+        Fingers::Typing => bag % PADDED <= BACKPACKS,
+        Fingers::Watching | Fingers::StrapWatching => bag % PADDED < BACKPACKS,
+        _ => false,
     }
 }
 
@@ -50,10 +70,14 @@ fn under(bag: usize, clothes: &[Piece]) -> f64 {
     if bag < BACKPACKS || clothes.is_empty() {
         return 0.085;
     }
+    resting(clothes) - SINKS
+}
+/// How thick the clothes are over the thigh where a small bag comes to lie.
+fn resting(clothes: &[Piece]) -> f64 {
     let high = covered(clothes);
     let part = |f: f64| (f / REACH * (ALONG - 1) as f64) as usize;
     let under = &high[part(0.42)..=part(0.64)];
-    under.iter().sum::<f64>() / under.len() as f64 - SINKS
+    under.iter().sum::<f64>() / under.len() as f64
 }
 /// The thighs fall away towards the knees, and a small bag settles between them.
 const SINKS: f64 = 0.040;
