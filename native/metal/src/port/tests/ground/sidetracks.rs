@@ -151,3 +151,31 @@ fn side_tracks_over_the_roads() {
         }
     }
 }
+
+/// 남영 북쪽에서 줄기가 그리는 경부 본선이 끝나는 자리에 배경 선로가 틈과 턱 없이 이어진다.
+#[test]
+fn the_mains_run_on_into_the_mapped_tracks_north_of_namyeong() {
+    use seoul_port::scene::land::Land;
+    use seoul_port::seoul::map::l1::north_end;
+    let mut failed = vec![];
+    for key in ["K1", "K1S", "K1D"] {
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            let Some(([x, z], [dx, dz], rail)) = north_end(&c.map()) else { continue };
+            let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+            let rows: Vec<_> = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))).flat_map(|cell| land.background_tracks(cell)).collect();
+            // 본선은 가운데에서 2 m 안팎의 양쪽에 있다.
+            for side in [-1., 1.] {
+                let near = rows.iter().flat_map(|s| [([s.x, s.z], s.y), ([s.u, s.v], s.h)]).filter_map(|([a, b], y)| {
+                    let (t, q) = ((a - x) * dx + (b - z) * dz, (b - z) * dx - (a - x) * dz);
+                    (t.abs() < 0.3 && (q * side - 2.).abs() < 0.4).then_some((y + 0.593 - rail).abs())
+                });
+                let step = near.fold(f64::INFINITY, f64::min);
+                if step > 0.05 {
+                    failed.push(format!("{key} {dir} {side}: 턱 {step:.2} m"));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
