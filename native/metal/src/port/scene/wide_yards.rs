@@ -35,8 +35,8 @@ const DUJEONG: &[&[f64]] = &[
 // The outer road, platform 4, leads to Seodongtan.
 #[rustfmt::skip]
 const BYEONGJEOM: &[&[f64]] = &[
-    &[-150., 13.4, 18.], &[-100., 14.5, 19.2], &[-50., 15.2, 19.9], &[0., 15.2, 20.], &[50., 15.1, 20.], &[100., 15., 20.],
-    &[150., 14.2, 19.3],
+    &[-182.5, 13.4, 18.], &[-132.5, 14.5, 19.2], &[-82.5, 15.2, 19.9], &[-32.5, 15.2, 20.], &[17.5, 15.1, 20.], &[67.5, 15., 20.],
+    &[117.5, 14.2, 19.3],
 ];
 struct Plan {
     roads: &'static [&'static [f64]],
@@ -47,7 +47,7 @@ struct Plan {
     fall: [f64; 2],
 }
 static AT_SUWON: Plan = Plan { roads: SUWON, open: 4.3, gap: 64.2, rise: [-540., -195.], fall: [290., 760.] };
-static AT_BYEONGJEOM: Plan = Plan { roads: BYEONGJEOM, open: 4.3, gap: 37.1, rise: [-420., -110.], fall: [150., 540.] };
+static AT_BYEONGJEOM: Plan = Plan { roads: BYEONGJEOM, open: 4.3, gap: 37.1, rise: [-452.5, -142.5], fall: [117.5, 507.5] };
 static AT_DUJEONG: Plan = Plan { roads: DUJEONG, open: 12.6, gap: 40.7, rise: [-420., -110.], fall: [130., 520.] };
 // The two middle roads at Suwon are the Gyeongbu main line. South of the station they
 // close up to the inner pair of the four-track line, every 25 m from 300 m.
@@ -159,7 +159,7 @@ struct Garden {
     from: f64,
     to: f64,
 }
-const GARDEN: Garden = Garden { gap: 21.1, open: 12.6, from: -112., to: 140. };
+const GARDEN: Garden = Garden { gap: 21.1, open: 12.6, from: -134.5, to: 117.5 };
 fn has_garden(c: &Course, st: &Platform) -> bool {
     st.stop.code == "P154" && c.line.code.starts_with("K1")
 }

@@ -491,11 +491,16 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     // platforms. The island of platforms 2 and 3 at Haengsin and Gangmae is one for
     // both pairs, so its trains stop abreast of those for Yongsan. The mapped nodes
     // lie 4.1 and 0.3 m apart. At Cheonan platforms 5 and 8 (OSM 624352464 and
-    // 624352475) are centred 63 m south of the nodes. The map is the only evidence
-    // for that, so it is an estimate.
+    // 624352475) are centred 63 m south of the nodes. Trains of ten cars fit the mapped
+    // platforms of Hwaseo (494331226, 494331224) only 16 to 29 m south of them, and those of
+    // Byeongjeom (476267020, 624413028) 28 to 37 m: both stop at the middle of that. The map is
+    // the only evidence for the three, so they are estimates.
+    const HWASEO: XY = [1040.8, 31308.5];
+    const BYEONGJEOM: XY = [4895.1, 39871.3];
     let abreast: &[(&str, XY)] = match key {
         "KcS" if on => &[("K316", [-6871.06, -1273.2]), ("K318", [-9690.92, -4080.])],
-        "K1S" => &[("P169", [14891.9, 83867.1])],
+        "K1S" => &[("P154", HWASEO), ("P157", BYEONGJEOM), ("P169", [14891.9, 83867.1])],
+        "K1D" => &[("P154", HWASEO), ("P157", BYEONGJEOM)],
         _ => &[],
     };
     for &(code, [x, z]) in abreast {
@@ -1843,6 +1848,23 @@ mod tests {
         }
     }
 
+    /// 화서와 병점에서는 열 량이 지도의 두 승강장에 다 들어온다. 앞뒤 여유는 가장 좁은 곳이 4.3 m다.
+    #[test]
+    fn ten_cars_fit_the_platforms_of_hwaseo_and_byeongjeom() {
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        for key in ["K1S", "K1D"] {
+            let (plan, tracks) = departure(&db, key, 0, 1., None, None);
+            for dir in [1., -1.] {
+                let c = Course::new(&plan.line, dir, &tracks);
+                for (code, [x, z]) in [("P154", [1040.8, 31308.5]), ("P157", [4895.1, 39871.3])] {
+                    let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+                    let p = c.frame(st.d);
+                    let past = (x - p.x) * p.dx + (z - p.z) * p.dz;
+                    assert!(past.abs() < 4.3, "{key} {code} {dir}: {past:.1} m from the middle");
+                }
+            }
+        }
+    }
     /// 천안의 정차점은 1호선 승강장(5·8번)의 가운데다. 두 방향에서 선로를 따라 잰다.
     #[test]
     fn line_one_stops_at_the_middle_of_the_platforms_at_cheonan() {
