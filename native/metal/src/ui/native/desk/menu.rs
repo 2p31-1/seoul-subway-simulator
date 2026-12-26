@@ -118,10 +118,10 @@ impl Desk<'_, '_> {
         self.ui.add(if wide { COLUMN.flexible(1.) } else { COLUMN }, |ui| {
             let h2 = Type::new(20., 690., PAPER).spacing(0.6);
             let name = if end { format!("{last} 도착") } else { "일시 정지".into() };
-            ui.text(BLOCK.text(h2).margin(0., 0., 4., 0.), &name);
+            ui.text(Style { wrap: Wrap::WordsAnywhere, ..BLOCK.text(h2).margin(0., 0., 4., 0.) }, &name);
             let to = j.round.as_ref().unwrap_or(last);
             let line = format!("{} · {} → {to}", j.line.name, j.origin);
-            ui.rich(BLOCK.text(TEXT), &[Span(&line, TEXT.size(12.).color(css("#aebaca")))]);
+            ui.rich(Style { wrap: Wrap::WordsAnywhere, ..BLOCK.text(TEXT) }, &[Span(&line, TEXT.size(12.).color(css("#aebaca")))]);
         });
         self.ui.tree.leave(title);
 
@@ -139,15 +139,20 @@ impl Desk<'_, '_> {
         if let Some(score) = t.radio.as_ref().and_then(|r| r.score) {
             stats.push((round(score).to_string(), " 점", "무전"));
         }
-        let band = Style { border: [1., 0., 1., 0.], border_color: STROKE, ..ROW.spread().gaps(8.).pad(sides(if tight { 10. } else { 18. }, 1.)).margin(if tight { 12. } else { 20. }, 0., if tight { 4. } else { 10. }, 0.).fixed() };
+        // All four stay on one line on the narrowest phones.
+        let close = stats.len() > 3 && self.w.width < 360.;
+        if close && !manual.is_empty() {
+            stats[2].2 = "정차 점수";
+        }
+        let band = Style { border: [1., 0., 1., 0.], border_color: STROKE, ..ROW.spread().gaps(if close { 4. } else { 8. }).pad(sides(if tight { 10. } else { 18. }, 1.)).margin(if tight { 12. } else { 20. }, 0., if tight { 4. } else { 10. }, 0.).fixed() };
         let band = if wide { ROW.gaps(16.).fixed() } else { band };
         self.ui.add(band, |ui| {
             for (value, unit, name) in &stats {
                 ui.add(COLUMN, |ui| {
                     let small = Type::new(11., 400., css("#c0cddd")).tabular();
-                    let strong = Type::new(18., 700., WHITE).tabular();
-                    ui.rich(BLOCK.text(small), &[Span(value, strong), Span(unit, small)]);
-                    ui.text(BLOCK.text(small.color(css("#97a8bb"))).margin(3., 0., 0., 0.), name);
+                    let strong = Type::new(if close { 16. } else { 18. }, 700., WHITE).tabular();
+                    ui.rich(BLOCK.text(small).nowrap(), &[Span(value, strong), Span(unit, small)]);
+                    ui.text(BLOCK.text(small.color(css("#97a8bb"))).margin(3., 0., 0., 0.).nowrap(), name);
                 });
             }
         });

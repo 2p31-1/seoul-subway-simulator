@@ -1580,6 +1580,57 @@ fn the_lever_is_shown_while_its_size_changes() {
     assert!(ui.tree.nodes.iter().all(|n| n.action != Some(Act::Slide(Bar::Lever))));
 }
 
+/// The longest names and all four figures, after more than two hours.
+fn long_trip() -> (crate::touch::trip::Journey, crate::touch::trip::Trip, crate::touch::trip::Scene) {
+    use crate::touch::trip::{Radio, Score};
+    let all: serde_json::Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
+    let mut journey: crate::touch::trip::Journey = serde_json::from_value(all["journey"].clone()).unwrap();
+    let mut trip: crate::touch::trip::Trip = serde_json::from_value(all["trip"].clone()).unwrap();
+    (journey.line.name, journey.origin) = ("경의·중앙선".into(), "디지털미디어시티".into());
+    let last = journey.last();
+    journey.stations[last].name = "동대문역사문화공원".into();
+    (trip.distance, trip.elapsed) = (123_456., 7_530.);
+    trip.results = vec![Score { name: "회기".into(), error: 0., score: 100., automatic: false }];
+    trip.radio = Some(Radio { text: String::new(), driver: false, since: 99., open: false, count: 1, score: Some(100.) });
+    (journey, trip, serde_json::from_value(all["show"].clone()).unwrap())
+}
+
+/// Beside its name or below it, no figure of the pause covers another text,
+/// and the last button stays in sight.
+#[test]
+fn long_names_leave_the_figures_of_the_pause() {
+    use crate::desk::Layer;
+    let (journey, trip, scene) = long_trip();
+    for (width, height, insets) in [(568., 320., [0.; 4]), (640., 360., [0.; 4]), (667., 375., [0.; 4]), (852., 393., [0., 59., 21., 59.]), (320., 568., [20., 0., 0., 0.])] {
+        for layer in [Layer::Pause, Layer::Finish] {
+            let mut ui = interface();
+            ui.resize(Window { width, height, scale: 2. }, true, insets);
+            ui.trip();
+            let view = View { journey: &journey, trip: &trip, scene: &scene, layer: Some(layer) };
+            for _ in 0..2 {
+                let now = ui.now + 16.;
+                ui.frame(now, 43200., Some(&view));
+            }
+            let all = ui.elements();
+            let find = |label: &str| all.iter().find(|e| e.label.contains(label)).unwrap_or_else(|| panic!("{width}x{height} {layer:?} {label}: {all:#?}")).rect;
+            let texts = [if layer == Layer::Pause { "일시 정지" } else { "동대문역사문화공원 도착" }, "→ 동대문역사문화공원", "123.46", "125:30", "정차 점수", "무전"].map(find);
+            // No unit falls below its number.
+            assert!((texts[2][3] - texts[3][3]).abs() < 1. && (texts[2][1] - texts[3][1]).abs() < 1., "{width}x{height} {layer:?}: {:?} {:?}", texts[2], texts[3]);
+            for (i, a) in texts.iter().enumerate() {
+                assert!(a[0] >= 0. && a[0] + a[2] <= width, "{width}x{height} {layer:?}: {a:?}");
+                for b in &texts[i + 1..] {
+                    let apart = a[0] + a[2] <= b[0] + 0.5 || b[0] + b[2] <= a[0] + 0.5 || a[1] + a[3] <= b[1] + 0.5 || b[1] + b[3] <= a[1] + 0.5;
+                    assert!(apart, "{width}x{height} {layer:?}: {a:?} {b:?}");
+                }
+            }
+            if height <= 440. {
+                let tell = all.iter().find(|e| e.id == Act::Tell(Kind::Improvement).id()).unwrap();
+                assert!(!tell.hidden && tell.rect[1] + tell.rect[3] <= height, "{width}x{height} {layer:?}: {:?}", tell.rect);
+            }
+        }
+    }
+}
+
 /// Pictures of the lever over a plain scene: LEVER_OUTPUT=<folder>. The name
 /// tells the window, the size and the place in percent, and the hand.
 #[test]
@@ -1708,6 +1759,15 @@ fn pictures_of_the_lever() {
             ui.slide_to(bar, 70.);
             frame(&mut ui);
             save(&mut ui, None, format!("{width}x{height}-설정-{name}"));
+        }
+    }
+    let (far, done, plain) = long_trip();
+    for (width, height) in [(568., 320.), (640., 360.), (667., 375.), (320., 568.)] {
+        for layer in [crate::desk::Layer::Pause, crate::desk::Layer::Finish] {
+            let mut ui = interface();
+            ui.resize(Window { width, height, scale: 2. }, true, [0.; 4]);
+            ui.trip();
+            save(&mut ui, Some(&View { journey: &far, trip: &done, scene: &plain, layer: Some(layer) }), format!("긴이름-{width}x{height}-{layer:?}"));
         }
     }
     for (width, height) in [(1440., 900.), (900., 640.)] {
