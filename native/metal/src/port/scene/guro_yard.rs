@@ -20,6 +20,11 @@ pub fn guro_player(c: &Course) -> f64 {
     if &*c.line.code == "K1G" {
         return if up { 4. } else { 8. };
     }
+    // 구로에서 떠나거나 끝나는 경부선 열차도 셔틀의 승강장에 선다.
+    let face = c.track.stops.iter().find(|s| c.line.stops[s.i].code == "141").and_then(|s| s.platform.as_deref());
+    if let Some(face) = face.filter(|_| c.line.shared && matches!(&*c.line.code, "K1S" | "K1D")).filter(|p| matches!(*p, "5" | "9")) {
+        return if face == "5" { 4. } else { 8. };
+    }
     let road = c.track.han.as_ref().map(|h| &*h.road);
     if road == Some("main") {
         return if up { 9. } else { 10. };

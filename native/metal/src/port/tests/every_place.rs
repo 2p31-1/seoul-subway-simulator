@@ -31,6 +31,7 @@ use seoul_port::scene::world::stage::Stage;
 use seoul_port::scene::world::view::Mode;
 use seoul_port::seoul::environment::{Preferences, Quality, Weather, environmental_start};
 use seoul_port::seoul::guro_profile::guro_local;
+use seoul_port::seoul::map::l1::{road_kind, south_turn};
 use seoul_port::seoul::network::{Database, departure, seoul_network};
 use seoul_port::seoul::service::{Booking, available, corridor, read_runs, runs_file};
 use seoul_port::simulation::{self, Cause, Phase, Simulation};
@@ -196,8 +197,11 @@ fn every_place_of_every_service_can_be_built() {
             for run in runs.iter().filter(|r| r.key == corridor(key) && r.dir == dir && r.calls.len() > 1) {
                 let booking = Booking { run: run.clone(), at: 0, day, runs: runs.clone() };
                 let stop = |i: f64| stops.get((i as usize).wrapping_sub(shift));
+                let names: Vec<&str> = stops.iter().map(|s| s.name.as_str()).collect();
                 let odd = [
                     guro_local(Some(&booking)).then_some("구로 착발"),
+                    south_turn(key, &names, run),
+                    road_kind(key, &names, run),
                     (key == "Kd" && run.calls.iter().any(|c| stop(c.station).is_some_and(|s| s.name == "오이도"))).then_some("오이도"),
                     run.calls.iter().skip(1).any(|c| c.arr == 0. && stop(c.station).is_some_and(|s| s.code == "K119")).then_some("중랑 통과"),
                 ];
