@@ -404,6 +404,7 @@ mod tests {
                     let gap = gap_at(&c, st.d);
                     hall_wings(&b, st, js::min(0., gap) - 7., js::max(0., gap) + 7.);
                     let model = b.finish();
+                    let frame = Batch::new(&c, &kit, "");
                     let walls: Vec<_> = model.draws.iter().filter(|d| d.material == Mat::BASE).flat_map(|d| &d.instances).collect();
                     let mut through = 0;
                     for d in js::through(st.d + js::min(dir * from, dir * to) + 0.5, st.d + js::max(dir * from, dir * to) - 0.5, 2.) {
@@ -412,7 +413,7 @@ mod tests {
                                 continue;
                             }
                             through += 1;
-                            let p = b.coord(d, x, 2.);
+                            let p = frame.coord(d, x, 2.);
                             let inside = walls.iter().any(|i| {
                                 let m = i.columns.map(|c| c.map(f64::from));
                                 let v = [p.x - m[3][0], p.y - m[3][1], p.z - m[3][2]];
