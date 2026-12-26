@@ -453,6 +453,7 @@ impl Rack {
 #[cfg(test)]
 mod tests {
     use super::super::portrait::{self, Layer};
+    use super::super::rig::add;
     use super::*;
     use rayon::prelude::*;
 
@@ -514,7 +515,18 @@ mod tests {
             let (skin, hair) = (0, LAYERS.iter().position(|l| *l == Layer::Hair).unwrap());
             // The depth of the skin and of the hair along each ray.
             let depths = |lod: Option<usize>| -> Vec<[f64; 2]> {
-                let sheets = [of(skin, lod), of(hair, lod)];
+                // Every ray goes through one point, so it only meets a triangle
+                // whose cone around that point it is in, ahead or behind.
+                let sheets = [of(skin, lod), of(hair, lod)].map(|list| {
+                    let cone = |t: &[V3; 3]| {
+                        let to = t.map(|p| unit(sub(p, [0., 1.60, 0.])));
+                        let axis = unit(add(add(to[0], to[1]), to[2]));
+                        let least = to.iter().map(|d| dot(*d, axis)).fold(1., f64::min);
+                        // A cone wider than that says nothing.
+                        (axis, if least > 0.2 { least - 1e-6 } else { -1. })
+                    };
+                    list.into_iter().map(|t| (cone(&t), t)).collect::<Vec<_>>()
+                });
                 (0..rays)
                     .into_par_iter()
                     .map(|i| {
@@ -524,7 +536,10 @@ mod tests {
                         let out = [r * seoul_math::cos(a), y, r * seoul_math::sin(a)];
                         let from = [out[0] * 0.4, 1.60 + out[1] * 0.4, 0.4 * out[2]];
                         let ray = scale(out, -1.);
-                        [0, 1].map(|k| sheets[k].iter().filter_map(|t| portrait::meet(from, ray, t)).fold(f64::MAX, f64::min))
+                        [0, 1].map(|k| {
+                            let near = sheets[k].iter().filter(|((axis, least), _)| dot(*axis, out).abs() >= *least);
+                            near.filter_map(|(_, t)| portrait::meet(from, ray, t)).fold(f64::MAX, f64::min)
+                        })
                     })
                     .collect()
             };
