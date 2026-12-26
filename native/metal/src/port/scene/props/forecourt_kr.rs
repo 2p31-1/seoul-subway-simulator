@@ -705,30 +705,40 @@ mod tests {
         (k != 0.).then_some([k.signum(), k.abs()])
     }
 
-    /// After integrating the walk extensions. This loads one route at a time,
-    /// sequentially in its two directions, without creating any scene meshes.
-    /// Set FORECOURT_LINE to Ki, Kc or Kf. No fallback to all three.
     #[test]
-    #[ignore = "requires integrated walks and the full Seoul terrain"]
-    fn placements_on_one_real_line() {
+    fn placements_on_the_seohae_line() {
+        placements_on("Ki");
+    }
+    #[test]
+    fn placements_on_the_gyeongui_line() {
+        placements_on("Kc");
+    }
+    #[test]
+    fn placements_on_the_gyeongchun_line() {
+        placements_on("Kf");
+    }
+    /// Loads one route, one direction after the other, without creating any
+    /// scene meshes.
+    fn placements_on(line: &str) {
+        if WEB_LOOK {
+            return;
+        }
         use crate::course::Course;
         use crate::material::Surfaces;
         use crate::scene::clearance::Clearance;
         use crate::scene::seoul_land::{LandData, SeoulLand};
         use crate::seoul::network::{Database, departure};
-        let line = std::env::var("FORECOURT_LINE").expect("choose Ki, Kc or Kf");
-        let selected: &[&str] = match line.as_str() {
+        let selected: &[&str] = match line {
             "Ki" => &["시흥대야", "신천", "신현", "시흥시청", "달미", "선부", "초지"],
             "Kc" => &["곡산", "문산"],
             "Kf" => &["춘천"],
             _ => panic!("choose Ki, Kc or Kf"),
         };
-        assert!(!WEB_LOOK);
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let maps = LandData::load().unwrap();
         for dir in [1., -1.] {
-            let start = if dir > 0. { 0 } else { db.route(&line).stops.len() - 1 };
-            let (plan, tracks) = departure(&db, &line, start, dir, None, None);
+            let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
+            let (plan, tracks) = departure(&db, line, start, dir, None, None);
             let course = Arc::new(Course::new(&plan.line, dir, &tracks));
             let land = SeoulLand::new(&course, &maps, &Arc::new(Clearance::new(&course)));
             land.attach_verges();
