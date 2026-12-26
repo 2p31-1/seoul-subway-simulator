@@ -10,7 +10,7 @@
 //! KNOWN에 적힌 만큼까지만 모든 계통에서 봐준다.
 //! seam, span, bearing은 structures.rs에 있다.
 use super::structures::Structures;
-use super::{land, land_of, lines, Runs, FILES};
+use super::{land, land_of, lines, Runs, FILES, db};
 use seoul_port::course::{Course, Platform};
 use seoul_port::geom::Matrix4;
 use seoul_port::material::{mat, Mat, Surfaces};
@@ -861,7 +861,7 @@ fn neither_earth_nor_other_tracks_block_the_road() {
     // 자료의 자리는 FILES를 처음 열 때 정해진다.
     let chosen = lines(&["K4"]);
     let (_, hills, power) = Grounds::load_files().unwrap();
-    let (blocks, net) = (Blocks::load().unwrap(), Arc::new(seoul_network(&FILES.db)));
+    let (blocks, net) = (Blocks::load().unwrap(), Arc::new(seoul_network(&db())));
     for (key, dir) in chosen.into_iter().flat_map(|key| [(key.clone(), 1.), (key, -1.)]) {
         let (c, ground) = land(&key, dir);
         let mut ride = Ride::new(&c);
@@ -1088,7 +1088,7 @@ fn measure_kinds(key: &str) {
     let last = FILES.net.iter().find(|l| l.code == key).unwrap().stops.len() - 1;
     for dir in [1., -1.] {
         let start = if dir > 0. || key == "K2" { 0 } else { last };
-        let (plan, tracks) = departure(&FILES.db, key, start, dir, None, None);
+        let (plan, tracks) = departure(&db(), key, start, dir, None, None);
         look(&format!("{dir} 기본"), Course::new(&plan.line, dir, &tracks), true, None);
     }
     let mut seen = HashSet::new();
@@ -1110,7 +1110,7 @@ fn measure_kinds(key: &str) {
             let shift = i64::from(key == "K9X");
             let Ok(index) = usize::try_from(ends[0] - shift) else { continue };
             let booking = Booking { run: run.clone(), day, at: 0, runs: runs.clone() };
-            let (plan, tracks) = departure(&FILES.db, key, index, run.dir, Some(&booking), None);
+            let (plan, tracks) = departure(&db(), key, index, run.dir, Some(&booking), None);
             let c = Course::new(&plan.line, run.dir, &tracks);
             // 순환선은 어디서나 돈다. 그 밖에서는 첫 역과 끝 역 사이만 달린다.
             let at = |i: i64| c.stations.iter().find(|s| s.track.i as i64 == i - shift).map(|s| s.d);
