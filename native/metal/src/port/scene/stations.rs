@@ -401,6 +401,7 @@ pub mod k5_east;
 pub mod k5_hanam;
 pub mod k5_macheon;
 pub mod k5_river;
+pub mod k5_rooms;
 pub mod k5_survey;
 pub mod k5_walls;
 pub mod k5_west;

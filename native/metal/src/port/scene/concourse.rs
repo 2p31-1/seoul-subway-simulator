@@ -752,8 +752,6 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
             }
             // Incheon Grand Park: round columns. 18892, 25596, 26180.
             ("Kb", "I226") => paint.column = Some(Column::Round),
-            // Banghwa: square steel columns in the hall. 31858, 41928, 41931.
-            ("K5", "510") => paint.column = Some(Column::Square),
             // Gaehwasan: salmon tiles at the foot of the walls. 38136, 38138, 38143.
             ("K5", "511") => {
                 paint.shades.dado = Some(0xc79a80);
@@ -1106,8 +1104,78 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
             ("Kg", _) => paint.shades.guide = None,
             _ => {}
         }
+        if line == "K5" {
+            line_five(&mut paint, id);
+        }
     }
     Some(paint)
+}
+/// More of what sets the halls of Line 5 apart, by photograph.
+fn line_five(paint: &mut Paints, id: &str) {
+    // The walls have no violet line under the ceiling: 40903 and 41021, 41033 and
+    // 41066, 24297, 29704, 30067 and 38784, 41379, 32833, 28368, 34937.
+    if matches!(id, "526" | "527" | "529" | "531" | "532" | "534" | "535" | "536" | "538") {
+        paint.bare = true;
+    }
+    match id {
+        // Round steel columns along the vault. 26924, 41927. The square ones beside the
+        // stairs (31858, 41928) are left out.
+        "510" => paint.column = Some(Column::Round),
+        // A dark desk took the place of the green one. 38118.
+        "514" => paint.shades.booth = Some(0x2b2d2f),
+        // Pale mint tiles. 31832, 38089, 38090.
+        "517" => paint.shades.wall = Some(0xb9c6c2),
+        // Ochre and slate stones among grey ones. 29823.
+        "523" => {
+            paint.pattern = Pattern::Scatter;
+            paint.shades.floor = Some(0x9a9486);
+            paint.shades.inlay = Some(0x5e6066);
+        }
+        // 29808, 31806.
+        "525" => paint.shades.floor = Some(0xb8b4ac),
+        // Pink tiles and white tiled columns. 24632, 40903, 40907, 41021 and 40902, 41020.
+        "526" => {
+            paint.cladding = Some(Wall::Square);
+            paint.shades.wall = Some(0xdcc3b4);
+            paint.shell = Some(Clad::Tile);
+        }
+        // The orange band runs along the walls, not round the columns. 24297, 24298.
+        "529" => paint.shades.stripe = None,
+        // Apricot tiles. 30067, 38784, 38786.
+        "532" => paint.shades.wall = Some(0xe2d2c4),
+        // Pink tiles. 34937, 37690, 37691.
+        "538" => paint.shades.wall = Some(0xe0c6b6),
+        // Mint tiles. 3453, 29710, 31660.
+        "539" => paint.shades.wall = Some(0xc5dad3),
+        // Two storeys high, white round columns in steel up to a man's height. 30417,
+        // 47123, 47124. The height is an estimate.
+        "543" => {
+            paint.tall = Some(3.);
+            paint.gallery = Some(Gallery::Glass);
+            paint.column = Some(Column::Round);
+            paint.hoops = &[(0.97, 1.66, 0x9a9c9b)];
+        }
+        // Lemon tiles. 31608, 34909, 34912, 37554.
+        "545" => paint.shades.wall = Some(0xd5d6b0),
+        // Dark reddish granite. 31260, 31262, 36660.
+        "548" => {
+            paint.cladding = Some(Wall::Granite);
+            paint.shades.wall = Some(0x857b74);
+        }
+        // A flat barrel. 18885, 19874, 39846.
+        "549" => paint.arch = Some(0.9),
+        // Grey stone at the foot of the walls. 42777, 42825, 42826 and 42949, 42950.
+        "554" | "556" => {
+            paint.shades.dado = Some(if id == "554" { 0x8f8e8b } else { 0x858585 });
+            paint.dado_top = Some(if id == "554" { 0.8 } else { 0.75 });
+            paint.clean = true;
+        }
+        // Glass railings round the upper floor. 42768, 44440.
+        "557" => paint.gallery = Some(Gallery::Glass),
+        // Small beige tiles round the feet of the columns. 42581, 45724, 45734.
+        "558" => paint.hoops = &[(0.45, 0.9, 0xa89c86)],
+        _ => {}
+    }
 }
 /// Every hall of the EverLine has the same finish: grey glazed panels 0.6 m wide on the walls
 /// and the square columns, a cream ceiling with square lamps, pale granite with pinkish
@@ -3908,7 +3976,9 @@ fn columns(
                 }
                 if let Some(stripe) = shades.stripe {
                     let line = &*b.course.line.code;
-                    for &at in rail_hall(line, id).map_or(&[0.62, 2.24][..], |r| r.belts) {
+                    // One band at Euljiro 4-ga (32833).
+                    let belts = if !WEB_LOOK && line.starts_with("K5") && id == "535" { &[2.24][..] } else { &[0.62, 2.24][..] };
+                    for &at in rail_hall(line, id).map_or(belts, |r| r.belts) {
                         part(Mat::PAINT, y + at, 0.2, if rail_hall(line, id).is_some() { 0.014 } else { 0.006 }, stripe);
                     }
                 }
