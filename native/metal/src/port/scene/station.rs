@@ -2558,6 +2558,7 @@ impl Core {
             if korea {
                 for (a, z, doors) in &extensions {
                     station_doors(b, &self.labels, doors, edge_x, s, f, width, strip as f64, *a, *z, None, None);
+                    super::stations::kh_survey::notices(b, st, doors, edge_x, s, f, width);
                 }
                 // A shorter train opens the doors of its own cars only.
                 let short = animated.then_some(own.half_train).filter(|half| *half + 1. < train_half);
