@@ -103,14 +103,24 @@ pub(crate) fn walls(from: &str, to: &str) -> &'static [Run] {
         // 4460–4720 s and 5680, 6290 and 7500 s of the same recording.
         ("회기", "외대앞") => &[(0.52, 0.86, 0., "charcoal")],
         ("외대앞", "신이문") => &[(0.16, 0.52, 1., "charcoal")],
+        // Bright green folds on both sides from the platforms on (19605, 21300). The far end is an estimate.
+        ("도봉", "도봉산") if !WEB_LOOK => &[(0.09, 0.5, 0., "limeSlats")],
         ("도봉", "도봉산") => &[(0.12, 0.5, -1., "mint")],
         ("의정부", "가능") => &[(0.4, 0.88, 1., "greenBand")],
+        // Only on the west, from the platforms on (2521). The far end is an estimate.
+        ("지행", "동두천중앙") if !WEB_LOOK => &[(0.11, 0.84, -1., "greenBand")],
         ("지행", "동두천중앙") => &[(0.16, 0.84, 0., "greenBand")],
+        // Closed boards, grey but for the end at Wolgye, seen from the street (HHntXXnrROc 399 to 651 s).
+        ("광운대", "월계") if !WEB_LOOK => &[(0.44, 0.98, -1., "grey")],
         ("광운대", "월계") => &[(0.44, 0.98, -1., "mint")],
         ("월계", "녹천") => &[(0.12, 0.82, -1., "mint")],
         ("녹천", "창동") => &[(0.12, 0.74, -1., "grey")],
         // The siding of Changdong runs in before this one starts.
+        // A pale grey wall for about the first 250 m from Changdong (20598), the rest is an estimate.
+        ("창동", "방학") if !WEB_LOOK => &[(0.088, 0.153, -1., "grey"), (0.153, 0.96, -1., "mint")],
         ("창동", "방학") => &[(0.088, 0.96, -1., "mint")],
+        // 21184, 21185 and 21303. The end at Banghak is an estimate.
+        ("방학", "도봉") if !WEB_LOOK => &[(0.05, 0.96, 0., "limeSlats")],
         ("방학", "도봉") => &[(0.05, 0.96, 0., "mint")],
         ("도봉산", "망월사") => &[(0.31, 0.94, 0., "mint")],
         ("망월사", "회룡") => &[(0.06, 0.82, -1., "mint"), (0.14, 0.74, 1., "glass")],
@@ -127,6 +137,8 @@ pub(crate) fn walls(from: &str, to: &str) -> &'static [Run] {
         ("동두천", "소요산") => &[(0.12, 0.51, 1., "grey")],
         ("청산", "전곡") => &[(0.52, 0.94, -1., "glass")],
         // Short acoustic runs visible at 2:24:10, 2:30:30 and 2:31:00.
+        // The west is open for some 230 m from Jeongok (28730), the rest is an estimate.
+        ("전곡", "연천") if !WEB_LOOK => &[(0.027, 0.072, -1., "grey"), (0.796, 0.882, 0., "concrete"), (0.919, 0.979, 1., "glass")],
         ("전곡", "연천") => &[(0.018, 0.072, -1., "grey"), (0.796, 0.882, 0., "concrete"), (0.919, 0.979, 1., "glass")],
         // Gyeongbu and Janghang sections, Kwangwoon Univ. → Sinchang
         // S9hQu2RW5nw, station progress strip checked at 3800…8570 s.
@@ -135,6 +147,8 @@ pub(crate) fn walls(from: &str, to: &str) -> &'static [Run] {
         ("세류", "병점") => &[(0.61, 0.86, -1., "sand")],
         // Only a pale railing on the viaduct at 730 to 800 m (t-geiZME6lo, 144 to 150 s).
         ("병점", "세마") if WEB_LOOK => &[(0.09, 0.57, -1., "mint")],
+        // On the west up to the roof of Sema (52853). Where it begins is an estimate.
+        ("병점", "세마") => &[(0.92, 0.95, 1., "paneBoards")],
         ("세마", "오산대") => &[(0.5, 0.98, -1., "mint")],
         ("오산대", "오산") => &[(0., 0.27, -1., "mint"), (0.28, 0.79, -1., "grey"), (0.29, 0.73, 1., "sand")],
         // 1:30:30, 1:34:00–1:35:10 and 1:38:10–1:39:00 of that recording.
@@ -158,6 +172,8 @@ pub(crate) fn walls(from: &str, to: &str) -> &'static [Run] {
         // Towards Seoul in ABSAeSrvsG8, 71:20–71:50 and 74:40. The road bridge
         // south of Anyang stands at .65.
         ("명학", "안양") => &[(0.4, 0.63, -1., "grey"), (0.67, 0.9, 0., "grey")],
+        // Tall grey ribs on both sides north of Anyang (26864). Both ends are estimates.
+        ("안양", "관악") if !WEB_LOOK => &[(0.13, 0.3, 0., "greyRibs"), (0.55, 0.86, -1., "grey")],
         ("안양", "관악") => &[(0.55, 0.86, -1., "grey")],
         // K5031 (0XOtOw_jRxs 560–700 s), right side towards Seoul.
         ("월롱", "금촌") => &[(0.67, 0.94, 1., "glass")],

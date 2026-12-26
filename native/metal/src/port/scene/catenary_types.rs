@@ -98,6 +98,10 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
         if LACED && !WEB_LOOK && id == "P177" {
             return Tube;
         }
+        // Laced masts at Dobong (21184, 21303), Banghak (27050) and Wolgye (26745).
+        if LACED && !WEB_LOOK && matches!(id, "114" | "115" | "118") && !under_road(c, d) {
+            return Lattice;
+        }
         if n >= 113. && n <= 123. || id.starts_with('P') {
             return Concrete;
         }
@@ -240,6 +244,7 @@ mod tests {
             ("Kd", &["K209"], "K210"),
             ("K9", &["901"], "902"),
             ("K1", &["138"], "137"),
+            ("K1", &["114", "115", "118"], "113"),
             ("K1S", &["138"], "137"),
         ] {
             for dir in [1.0_f64, -1.0_f64] {

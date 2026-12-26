@@ -330,6 +330,13 @@ fn build() -> Vec<(&'static str, Section)> {
         ("ribCast", section(&[(1.45, 0xaca799, Slats)], 0xc9cdcb, 2., 0., 0.28)),
         // Opposite that wall the net is green all over, posts included.
         ("greenFence", section(&[(0.3, 0x98958c, Slab), (1.7, 0x4f8f68, Mesh)], 0x4f8f68, 2., 0., 0.28)),
+        // Dobong (21184, 21303): folded boards from dark green to lime under a clear strip. The
+        // heights of these three are estimates.
+        ("limeSlats", section(&[(0.8, 0x1f7a34, Slats), (1.6, 0x43ad35, Slats), (2.4, 0x7ccb45, Slats), (3.2, 0xb6c6c4, Glass)], 0x9aa09e, 2.5, 0., 0.28)),
+        // North of Anyang (26864).
+        ("greyRibs", section(&[(3.6, 0x9da09b, Vertical)], 0x8b8f8c, 2.5, 0., 0.28)),
+        // North of Sema (52853): green and beige boards with a row of panes.
+        ("paneBoards", section(&[(1.3, 0x2f8058, Slats), (2.2, 0xa9b9b4, Glass), (2.8, 0xb9b48f, Slats), (3.4, 0x4f9a74, Slats)], 0xb4bab6, 2.5, 0., 0.28)),
         // Beside Line 1 north of Gasan (7IZCumA9B_c 192 s). The heights are estimates.
         ("goldGreen", section(&[(0.8, 0x8f9390, Slab), (1.55, 0xaeb1aa, Slats), (1.85, 0x2f7d58, Flat), (2.2, 0xc9a13c, Flat), (3.1, 0xaeb1aa, Slats)], 0x8b8f8c, 2.5, 0., 0.28)),
         // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
