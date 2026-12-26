@@ -113,7 +113,7 @@ fn film_same_as_chrome() {
         let film = Film::new(&gpu.device, &gpu.gate, case.size, case.size, if case.high { 4 } else { 1 }, None);
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         paint(&film, &gpu.device, &gpu.queue, &mut encoder, &read("half"), &read("depth"));
-        let frame = Frame { exposure: case.exposure, daylight: case.daylight, high: case.high, size: case.size, quality: String::new() };
+        let frame = Frame { exposure: case.exposure, daylight: case.daylight, contrast: 0., high: case.high, size: case.size, quality: String::new() };
         film.develop(gpu, &mut encoder, &frame, case.near, case.far, None, None);
         gpu.queue.submit([encoder.finish()]);
         // `read`는 위 줄부터 주므로 웹의 그림을 뒤집는다.
