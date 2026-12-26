@@ -230,6 +230,8 @@ struct Builder<'a> {
     corners: HashMap<u32, Rc<Vec<Corner>>>,
     banks: Banks,
 }
+/// 눕힌 끝을 이웃의 도로면보다 이만큼 낮게 놓아 두 면이 다투지 않게 한다.
+const LAID: f64 = 0.004;
 /// From the top of a narrow road down to the grass at its edge. More than this
 /// shows the side of the blacktop as a dark band. The web has 0.17, which the
 /// comparisons with it keep.
@@ -361,7 +363,24 @@ impl Builder<'_> {
             pavement.add(&VERGE, Mat::BASE, Matrix4::new().compose(p, rot, size), 0x59634e);
         }
         let deck = if bridge { 0xe2e6e8 } else { 0xe6e6e5 };
-        strip_in(pavement, ASPHALT, 0., -base * 0.5, width, base, deck, -overlap, length + overlap);
+        // 이웃과 겹치는 끝을 비탈 그대로 뻗으면 고갯마루나 건널목에서 이웃의 도로면 위로 턱이 솟는다.
+        // 그런 끝은 이웃의 높이로 눕힌다.
+        let mut laps = [-overlap, length + overlap];
+        for (i, node) in [0., length].into_iter().enumerate() {
+            let (near, tip) = (at(node, 0., 0.), at(laps[i], 0., 0.));
+            let under = way.filter(|_| !raised && !boxed).and_then(|w| meets.beside(w, [tip.x, tip.z], near.y));
+            let Some(y) = under.filter(|y| tip.y - y > 0.012) else { continue };
+            laps[i] = node;
+            let ends = [v3(near.x, near.y - LAID, near.z), v3(tip.x, y - LAID, tip.z)];
+            let along = *ends[1].clone().sub(ends[0]).normalize();
+            let up = *Vector3::default().cross_vectors(along, if i == 1 { left } else { v3(-left.x, 0., -left.z) });
+            let across = *Vector3::default().cross_vectors(up, along);
+            let turn = *Quaternion::default().set_from_rotation_matrix(*Matrix4::new().make_basis(across, up, along));
+            let middle = *v3((ends[0].x + ends[1].x) / 2., (ends[0].y + ends[1].y) / 2., (ends[0].z + ends[1].z) / 2.).add_scaled_vector(up, -base * 0.5);
+            let size = v3(width, base, js::hypot(&[tip.x - near.x, y - near.y, tip.z - near.z]));
+            pavement.add(&UNIT, ASPHALT, Matrix4::new().compose(middle, turn, size), deck);
+        }
+        strip_in(pavement, ASPHALT, 0., -base * 0.5, width, base, deck, laps[0], laps[1]);
         let control = road_features(street, row, a, b);
         let teal = teal_span(row);
         if teal {

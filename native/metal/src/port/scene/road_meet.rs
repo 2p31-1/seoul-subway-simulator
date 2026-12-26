@@ -409,6 +409,14 @@ impl Meets {
         let o = &self.ways[i as usize];
         ((r.salt, r.x, r.z) < (o.salt, o.x, o.z) && (r.level(s) - y).abs() < 0.6).then_some((gap, y))
     }
+    /// 이 토막 말고 `at`을 덮는 포장 가운데 가장 낮은 높이. `y`에서 1 m 넘게 떨어진 길은 다른 층이다.
+    pub fn beside(&self, way: u32, at: [f64; 2], y: f64) -> Option<f64> {
+        let over = self.around(way).filter(|i| *i != way).map(|i| &self.ways[i as usize]).filter_map(|o| {
+            let [s, q] = o.local(at);
+            ((-0.3..=o.length + 0.3).contains(&s) && q.abs() < o.width / 2.).then(|| o.level(s))
+        });
+        over.filter(|v| (v - y).abs() < 1.).min_by(f64::total_cmp)
+    }
     /// `meeting(way).junctions[n]`에서 왼쪽과 오른쪽으로 뻗는 가장 넓은 길.
     pub fn sides(&self, way: u32, n: usize) -> [Option<u32>; 2] {
         let r = &self.ways[way as usize];
@@ -527,6 +535,14 @@ pub(crate) mod tests {
         // 양방향 도로에는 가운데 띠가 없다.
         let two_way = meets(&[[-40., 0., 40., 0., 14., 2., 2.], [40., 20., -40., 20., 14., 2., 2.]]);
         assert!(two_way.median(0, 10., 0.).is_none() && two_way.median(1, 10., 0.).is_none());
+    }
+    #[test]
+    fn the_lowest_neighbour_is_found_beyond_the_end() {
+        let mut m = meets(&[[-40., 0., 0., 0., 7., 1., 1.], [0., 0., 40., 0., 7., 1., 1.]]);
+        // 고갯마루: 두 길이 모두 이음매에서 내려간다.
+        (m.ways[0].a, m.ways[1].b) = (-2., -4.);
+        assert!((m.beside(0, [2., 0.], 0.).unwrap() + 0.2).abs() < 1e-9);
+        assert!(m.beside(0, [2., 5.], 0.).is_none() && m.beside(0, [2., 0.], 3.).is_none());
     }
     #[test]
     fn the_inside_of_a_junction_is_bare() {
