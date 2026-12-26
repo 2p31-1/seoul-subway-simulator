@@ -473,6 +473,10 @@ fn a_line_six_train_is_called_after_its_loop() {
     let (journey, trip) = (readings::journey(sim), readings::trip(sim, 0.));
     let read = seoul_ui::touch::reading::read(&journey, &trip, &trip::Scene::default());
     assert_eq!(read.when, "정차 중");
+    // For a driver the trip ends here.
+    let driven = trip::Trip { mode: trip::Mode::Drive, ..trip };
+    let read = seoul_ui::touch::reading::read(&journey, &driven, &trip::Scene::default());
+    assert_eq!(read.when, "종착역");
     for _ in 0..600 {
         p.frame();
         assert!(!p.says("응암 도착") && !p.says("종착역"), "{}", labels(&p));
