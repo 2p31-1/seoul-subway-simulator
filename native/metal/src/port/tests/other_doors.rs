@@ -121,6 +121,10 @@ fn screen_doors_open_for_every_train_that_stops() {
                         station.update(0., &[]);
                     } else if face < 1.5 {
                         wrong.lock().unwrap().push(format!("{place}: 열차 문만 열리고 안전문은 닫힘(문짝까지 {away:.2} m, 줄까지 {face:.2} m)"));
+                    } else if face < 4.6 && !key.starts_with("K1") {
+                        // 열차 폭만큼 떨어져 있으면 승강장은 열차의 반대쪽이다.
+                        // 1호선은 급행 선로를 쓰는 반대 방향 열차의 승강장 쪽을 아직 가리지 못한다.
+                        wrong.lock().unwrap().push(format!("{place}: 승강장 반대쪽 문을 엶(줄까지 {face:.1} m)"));
                     } else {
                         bare.lock().unwrap().push(format!("{place}: 가까운 줄까지 {face:.1} m"));
                     }
