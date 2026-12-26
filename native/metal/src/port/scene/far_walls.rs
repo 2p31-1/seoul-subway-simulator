@@ -165,7 +165,8 @@ pub(super) fn feet(c: &Course, d: f64) -> Vec<(f64, [f64; 2])> {
 mod tests {
     use super::*;
     use crate::material::{Mat, Surfaces};
-    use crate::model::Shape;
+    use crate::model::Model;
+    use crate::scene::pieces::{pieces, points, put};
     use crate::scene::rail_signals::places::rails;
     use crate::scene::verge::{VergeLand, set_verge_land};
     use crate::seoul::city;
@@ -265,15 +266,25 @@ mod tests {
                 build(&b, mid - 3.0_f64, mid + 3.0_f64);
                 let mut wires: [f64; 2] = [f64::INFINITY, f64::NEG_INFINITY];
                 let mut deep: f64 = f64::INFINITY;
-                for draw in b.finish().draws.iter().filter(|r| r.instances.is_empty()) {
-                    let Shape::Standard(g) = &draw.shape else { continue };
-                    for v in &g.vertices {
-                        let y: f64 = f64::from(v.position[1]) - land;
-                        deep = deep.min(y);
-                        if draw.material == Mat::STEEL {
-                            wires = [wires[0].min(y), wires[1].max(y)];
-                        }
+                let model = b.finish();
+                for piece in pieces(&model) {
+                    let [low, high] = piece.levels().map(|y| y - land);
+                    deep = deep.min(low);
+                    if piece.draw.material == Mat::STEEL {
+                        wires = [wires[0].min(low), wires[1].max(high)];
                     }
+                }
+                // The posts stand on the land one by one. The lowest of all would hide one in the air.
+                let floats = |model: &Model| -> Vec<f64> {
+                    let feet = pieces(model).into_iter().filter(|p| p.origin.is_some()).map(|p| p.levels()[0] - land);
+                    feet.filter(|foot| *foot > 0.15_f64).collect()
+                };
+                let posts: usize = pieces(&model).iter().filter(|p| p.origin.is_some()).count();
+                if posts == 0_usize || !floats(&model).is_empty() {
+                    wrong.push(format!("{dir} {depth}: {posts} parts of posts, in the air {:.2?}", floats(&model)));
+                }
+                if floats(&put(&c, &kit, [mid, net.x(mid), depth + 1.0_f64])[0]).is_empty() {
+                    wrong.push(format!("{dir} {depth}: a box in the air is not seen"));
                 }
                 println!("{dir} {depth}: wires {:.2} to {:.2}, foot {deep:.2}", wires[0], wires[1]);
                 if wires[0].abs() > 0.15_f64 || (wires[1] - 2.02_f64).abs() > 0.15_f64 || deep > -0.5_f64 {
@@ -312,10 +323,11 @@ mod tests {
                     set_verge_land(&c, ground);
                     let b = Batch::new(&c, &kit, "");
                     build(&b, mid - 3.0_f64, mid + 3.0_f64);
-                    let mut deep: f64 = f64::INFINITY;
-                    for draw in b.finish().draws.iter().filter(|r| r.instances.is_empty()) {
-                        let Shape::Standard(g) = &draw.shape else { continue };
-                        deep = g.vertices.iter().map(|v| f64::from(v.position[1]) - land).fold(deep, f64::min);
+                    let foot = |model: &Model| points(model).iter().map(|p| p.y - land).fold(f64::INFINITY, f64::min);
+                    let deep: f64 = foot(&b.finish());
+                    // A box or a mesh too deep in the ground would be seen.
+                    if put(&c, &kit, [mid, wall.x(mid), depth - 2.0_f64]).iter().any(|m| foot(m) >= -1.5_f64) {
+                        wrong.push(format!("{line} {dir} {} {depth}: a thing in the ground is not seen", wall.style));
                     }
                     println!("{line} {dir} {} {depth}: foot {deep:.2} from the land", wall.style);
                     if !(-1.5_f64..0.0_f64).contains(&deep) {

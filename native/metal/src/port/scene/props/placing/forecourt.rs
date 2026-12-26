@@ -34,6 +34,7 @@ use super::sites_outer::{self, FRONTS, MOUTHS};
 use super::sites_rest;
 use super::sites_street;
 use super::sites_suin;
+use super::sites_turned;
 use super::sites_under;
 use super::sites_viaduct;
 use super::sites_viaduct_b;
@@ -273,7 +274,8 @@ fn at_door(d: &Door) -> Option<Entry> {
 }
 /// None when the streets of the lines on the surface are left bare.
 fn doors() -> impl Iterator<Item = &'static Door> {
-    DOORS.iter().chain(FRONTS).chain(sites_suin::DOORS).chain(sites_gyeongui::DOORS).chain(sites_left::DOORS).chain(sites_rest::DOORS).chain(sites_viaduct::DOORS).chain(sites_under::DOORS).chain(sites_metro_g::DOORS).chain(sites_fittings::DOORS.iter().filter(|_| sites_fittings::ON)).filter(|_| WITH_STREETS)
+    DOORS.iter().chain(FRONTS).chain(sites_suin::DOORS).chain(sites_gyeongui::DOORS).chain(sites_left::DOORS).chain(sites_rest::DOORS).chain(sites_viaduct::DOORS).chain(sites_under::DOORS).chain(sites_metro_g::DOORS).chain(sites_fittings::DOORS.iter().filter(|_| sites_fittings::ON))
+        .chain(sites_turned::DOORS.iter().filter(|_| sites_turned::ON)).filter(|_| WITH_STREETS)
 }
 /// Corners, edges and middle of the ground one part takes.
 fn footprint(thing: Thing) -> impl Iterator<Item = [f64; 2]> {
@@ -415,7 +417,7 @@ const STEP: f64 = 0.05;
 /// over the lower side.
 const DEEP: f64 = 0.3;
 /// Where one part stands: the ground at its middle, and how that rises to its
-/// right and to its front. Only cycles, hedges and beds ask for the slope.
+/// right and to its front. Only cycles, carts, hedges and beds ask for the slope.
 #[derive(Clone, Copy)]
 struct Seat {
     at: Vector3,
@@ -433,9 +435,7 @@ impl Seat {
         // single cycle is no slope.
         let [w, d] = footprint(spot.0).fold([0.; 2], |[w, d], [u, v]| [js::max(w, js::abs(u)), js::max(d, js::abs(v))]);
         let rise = match spot.0 {
-            Rack(_) | Shed(_) | Hood(_) | Banded(_) | Metro(Extra::Cycles(_)) => {
-                [slope(y(-w, 0.), y(w, 0.), 2. * w), slope(y(0., -d), y(0., d), 2. * d)]
-            }
+            _ if wheeled(spot.0) => [slope(y(-w, 0.), y(w, 0.), 2. * w), slope(y(0., -d), y(0., d), 2. * d)],
             _ if planted(spot.0) => {
                 // They are level over a step, which is off the straight line in the middle.
                 let middle = 2. * y(0., 0.);
@@ -445,7 +445,7 @@ impl Seat {
             _ => [0.; 2],
         };
         let mut at = v3(x, y(0., 0.), z);
-        if room_for(spot.0) > 0 || planted(spot.0) {
+        if wheeled(spot.0) || planted(spot.0) {
             // Wheels show a gap. Where the ground bends below them they are half in it.
             let over: Vec<f64> = footprint(spot.0).map(|[u, v]| y(u, v) - (at.y + rise[0] * u + rise[1] * v)).collect();
             at.y += (js::min_of(over.iter().copied()) + js::max_of(over.iter().copied())) / 2.;
@@ -582,7 +582,7 @@ pub(super) struct Stood {
     pub station: &'static str,
     /// The exit and the thing.
     pub row: String,
-    /// Whether it is a row of cycles. All others have a foot that goes on for
+    /// Whether it stands on wheels, as cycles and carts do. All others have a foot that goes on for
     /// `FOOT` below the ground.
     pub loose: bool,
     /// How far it goes on below the ground, if it stays level.
@@ -611,7 +611,7 @@ pub(super) fn stood(b: &Batch, land: &dyn Land, asked: impl Fn(&str) -> bool) ->
                     let over = top - (seat.at.y + seat.rise[0] * u + seat.rise[1] * v);
                     deep = [js::min(deep[0], over), js::max(deep[1], over)];
                 }
-                let loose = room_for(spot.0) > 0;
+                let loose = wheeled(spot.0);
                 out.push(Stood { station, row: format!("{exit} {:?}", spot.0), loose, foot: foot(spot.0), paved, deep });
             }
         }
@@ -651,8 +651,8 @@ pub(super) fn seen_at_once(draws: &[crate::model::Draw], near: f64) -> usize {
 /// follow it, for wheels, for thin posts and for the box for letters.
 fn foot(thing: Thing) -> f64 {
     match thing {
-        Post | Metro(Extra::Cart | Extra::Bollard) | Other(More::Letters) => 0.,
-        _ if room_for(thing) > 0 || planted(thing) => 0.,
+        Post | Metro(Extra::Bollard) | Other(More::Letters) => 0.,
+        _ if wheeled(thing) || planted(thing) => 0.,
         Gallery => square_kr::WALL_FOOT,
         _ => FOOT,
     }
@@ -660,6 +660,10 @@ fn foot(thing: Thing) -> f64 {
 /// Hedges and beds, which follow the ground.
 fn planted(thing: Thing) -> bool {
     matches!(thing, Metro(Extra::Hedge(_) | Extra::Bed(_)))
+}
+/// Cycles and carts, whose wheels stand on the slope.
+fn wheeled(thing: Thing) -> bool {
+    room_for(thing) > 0 || thing == Metro(Extra::Cart)
 }
 /// How many cycles one part has room for.
 fn room_for(thing: Thing) -> usize {
@@ -805,6 +809,7 @@ fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, (lod, [racks, cycles]): (Lo
         Bin(dome) => mesh_of(&format!("street bin {dome:x}"), lod, |f, near| bin(f, near, dome)).put(b, p, yaw),
         Kiosk(wall) => mesh_of(&format!("street kiosk {wall:x}"), lod, |f, near| kiosk(f, near, wall)).put(b, p, yaw),
         Metro(Extra::Cycles(n)) => sites_metro::cycle(b, &seat.pose(yaw, 0., 0., true), seed, cycles, n, row),
+        Metro(extra) if wheeled(thing) => extra.roll(b, &seat.pose(yaw, 0., 0., false), seed, lod),
         Metro(extra) if planted(thing) => extra.lie(b, |turned| seat.pose(yaw, 0., 0., turned), seed, lod),
         Metro(extra) => extra.draw(b, p, yaw, seed, lod),
         Other(more) => more.draw(b, p, yaw, seed, lod),
@@ -1796,6 +1801,46 @@ mod tests {
                 for u in [-half, half] {
                     let p = *v3(u, 0_f64, 0_f64).apply_matrix4(i.matrix());
                     assert!((p.y - 10_f64 - right(p.x, p.z) * 0.2_f64).abs() < 0.01_f64, "{seed} {u}: {}", p.y);
+                }
+            }
+        }
+    }
+
+    /// A closed cart takes the slope of the ground as a cycle there does, and its four
+    /// wheels are drawn on the ground, whichever way its place turns it.
+    #[test]
+    fn carts_stand_on_a_slope_like_cycles() {
+        let cart = Metro(Extra::Cart);
+        let mut carts: Vec<(Entry, &Spot)> = vec![];
+        for s in squares() {
+            carts.extend(s.spots.iter().filter(|spot| spot.0 == cart).map(|spot| (Entry { ..*entry(s) }, spot)));
+        }
+        for d in doors() {
+            carts.extend(d.spots.iter().filter(|spot| spot.0 == cart).map(|spot| (at_door(d).unwrap(), spot)));
+        }
+        assert_eq!(!carts.is_empty(), WITH_STREETS);
+        for (e, spot) in &carts {
+            // As steep as the squares of Seoul Nat'l Univ. and of Suwon, and steeper.
+            for [along, across] in [[0.013_f64, 0.069_f64], [0.055_f64, -0.008_f64], [-0.1_f64, 0.1_f64]] {
+                let ground = |x: f64, z: f64| 10_f64 + (x - e.x) * along + (z - e.z) * across;
+                let seat = Seat::of(e, spot, 0_f64, ground);
+                let cycle = Seat::of(e, &(Metro(Extra::Cycles(1)), spot.1, spot.2, spot.3), 0_f64, ground);
+                assert!((0..2).all(|k| (seat.rise[k] - cycle.rise[k]).abs() < 1e-9_f64), "{:?} {:?}", seat.rise, cycle.rise);
+                assert!((seat.at.y - cycle.at.y).abs() < 1e-9_f64, "{} {}", seat.at.y, cycle.at.y);
+                let yaw = e.yaw + js::PI + spot.3.turn();
+                for seed in 0..8_u32 {
+                    let b = batch();
+                    draw(&b, &seat, yaw, seed, (Lod::Near, [Detail::Plain; 2]), spot.0, Row::default());
+                    let mut least = [f64::INFINITY; 4];
+                    for d in &b.finish().draws {
+                        let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
+                        for (i, v) in d.instances.iter().flat_map(|i| shape.vertices.iter().map(move |v| (i, v.p()))) {
+                            let p = *v3(v.x, v.y, v.z).apply_matrix4(i.matrix());
+                            let wheel = usize::from(v.x > 0_f64) + 2 * usize::from(v.z > 0_f64);
+                            least[wheel] = js::min(least[wheel], p.y - ground(p.x, p.z));
+                        }
+                    }
+                    assert!(least.iter().all(|gap| gap.abs() < 0.01_f64), "{} {seed}: {least:?}", e.station);
                 }
             }
         }

@@ -43,6 +43,12 @@ fn set_back(xz: &[f64]) -> Vec<f64> {
     const CORNER: [f64; 2] = [-615.3, 2888.8];
     xz.chunks_exact(2).flat_map(|p| [if *p == CORNER { p[0] - 0.5 } else { p[0] }, p[1]]).collect()
 }
+/// The fence before Seodongtan runs on across the throat of the depot in the row. The app ends it
+/// before the first lead there, 3 m from its rails on the map.
+fn before_the_leads(xz: &[f64]) -> &[f64] {
+    const LEAD: [f64; 2] = [5832.5, 40752.1];
+    xz.chunks_exact(2).position(|p| *p == LEAD).map_or(xz, |i| &xz[..2 * (i + 1)])
+}
 /// Chainage, distance to the right and level above the rail.
 pub type Pin = [f64; 3];
 #[derive(Clone, Debug, PartialEq)]
@@ -119,6 +125,7 @@ fn find(c: &Course, land: Option<&VergeLand>, again: bool) -> Vec<Wall> {
     };
     let more: &[LinesideRow] = if again { SEEN_AGAIN } else { &[] };
     for (seed, &(_, finish, shrubs, xz, bank)) in LINESIDE.iter().chain(more).enumerate() {
+        let xz = if again { before_the_leads(xz) } else { xz };
         let look = seen_again(finish, xz).filter(|_| again).unwrap_or_else(|| style(finish));
         let moved = (look == "louvreCap").then(|| set_back(xz));
         let xz = moved.as_deref().unwrap_or(xz);
@@ -428,7 +435,7 @@ mod tests {
             // The rows that only this one has are looked at below.
             new.retain(|w| w.seed < LINESIDE.len() as f64);
             assert_eq!(old.len(), new.len());
-            let mut fences = 0;
+            let (mut fences, mut stopped) = (0, 0);
             for (p, q) in old.iter().zip(&new) {
                 if q.style == "louvreCap" {
                     // The same wall with its corner a little farther out.
@@ -436,7 +443,11 @@ mod tests {
                     assert!(p.pins.iter().zip(&q.pins).all(|(p, q)| js::hypot(&[p[0] - q[0], p[1] - q[1]]) < 0.6_f64));
                     continue;
                 }
-                assert_eq!((&p.pins, p.shrubs, p.bank), (&q.pins, q.shrubs, q.bank));
+                assert_eq!((p.shrubs, p.bank), (q.shrubs, q.bank));
+                // The fence stops before the leads of the depot, and is the same up to there.
+                let short = q.style == "armMesh" && q.pins.len() < p.pins.len();
+                assert!(if short { q.pins.iter().all(|pin| p.pins.contains(pin)) } else { p.pins == q.pins });
+                stopped += usize::from(short);
                 if q.style != "armMesh" {
                     assert_eq!(p.style, q.style);
                     continue;
@@ -445,6 +456,7 @@ mod tests {
                 fences += 1;
             }
             assert!((2..=4).contains(&fences), "{dir}: {fences}");
+            assert_eq!(stopped, 1, "{dir}");
         }
     }
 

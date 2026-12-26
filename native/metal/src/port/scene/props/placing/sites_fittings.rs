@@ -4,8 +4,8 @@
 //! had no row in the other tables, but the door of Jinwi has one in `sites_metro_g`
 //! and exit 3 of Namseong one in `sites_metro_b`.
 //!
-//! No pavilion has a row. Where one was seen, its place before the door is not known,
-//! or the exit of the app looks another way than the door.
+//! No pavilion has a row here; those of Seonghwan are in `sites_turned`. Where others
+//! were seen, their place before the door is not known.
 use super::super::fittings_kr::Fitting::{Bench, Case, Hydrant, Papers};
 use super::forecourt::{Look, Square, Thing::Fitted};
 use super::sites_l1::Door;

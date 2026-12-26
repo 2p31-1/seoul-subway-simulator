@@ -9,7 +9,7 @@ use super::other_lines::pair_beyond;
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::gyeongwon_yard::gyeongwon_extra;
 use super::props::placing::{POSTS, THIN, off_bush, thinned, two_forms};
-use super::rail_ground::rail_decks;
+use super::rail_ground::{AIR, rail_decks, shoulder_level};
 use super::seoul_facades::tree;
 use super::stations::bank_scrub::cut_at;
 use super::stations::neighbour::{beside_neighbours, neighbour_roads, on_neighbour};
@@ -67,6 +67,8 @@ pub(crate) fn walls(from: &str, to: &str) -> &'static [Run] {
     match (from, to) {
         ("인천", "동인천") => &[(0.66, 0.96, -1., "grey")],
         ("동인천", "도원") => &[(0.2, 0.98, -1., "grey")],
+        // Grey sheets over a concrete slope (25512, 18747). How far they go is an estimate.
+        ("도원", "제물포") if !WEB_LOOK => &[(0., 0.3, -1., "slopeSheets"), (0.3, 0.88, -1., "sand")],
         ("도원", "제물포") => &[(0., 0.88, -1., "sand")],
         ("제물포", "도화") => &[(0.08, 0.87, -1., "sand")],
         ("도화", "주안") => &[(0., 0.84, -1., "grey")],
@@ -84,6 +86,8 @@ pub(crate) fn walls(from: &str, to: &str) -> &'static [Run] {
         ("중동", "부천") => &[(0.1, 0.74, -1., "grey"), (0.22, 0.82, 1., "grey")],
         ("부천", "소사") => &[(0.05, 0.97, 0., "grey")],
         ("소사", "역곡") => &[(0., 0.56, -1., "sand"), (0.31, 0.85, 1., "grey")],
+        // Slotted sheets on stones before the platforms (25650). Where they begin is an estimate.
+        ("역곡", "온수") if !WEB_LOOK => &[(0.08, 0.75, -1., "sand"), (0.75, 0.93, -1., "stoneSlots"), (0.52, 0.9, 1., "grey")],
         ("역곡", "온수") => &[(0.08, 0.93, -1., "sand"), (0.52, 0.9, 1., "grey")],
         ("온수", "오류동") => &[(0., 0.65, -1., "sand"), (0.13, 0.54, 1., "glass")],
         ("오류동", "개봉") => &[(0.14, 0.72, 1., "grey"), (0.54, 0.94, -1., "grey")],
@@ -109,6 +113,8 @@ pub(crate) fn walls(from: &str, to: &str) -> &'static [Run] {
         ("덕계", "덕정") => &[(0.16, 0.78, -1., "sand"), (0.4, 0.96, 1., "grey")],
         ("덕정", "지행") => &[(0.18, 0.83, -1., "sand"), (0.26, 0.94, 1., "mint")],
         ("동두천중앙", "보산") => &[(0.58, 0.96, 0., "mint")],
+        // Boards with a green band and a leaning head from the platforms on (19542).
+        ("보산", "동두천") if !WEB_LOOK => &[(0.05, 0.58, 0., "curlBoards")],
         ("보산", "동두천") => &[(0.05, 0.58, 0., "mint")],
         ("동두천", "소요산") => &[(0.12, 0.51, 1., "grey")],
         ("청산", "전곡") => &[(0.52, 0.94, -1., "glass")],
@@ -565,6 +571,16 @@ pub fn nearest_face(c: &Course, run: &Barrier, side: f64, d: f64) -> f64 {
     let lean = look_of(run.style).map_or(js::max(0., bend), |look| look.lean.map_or(0., |p| p.1));
     foot_line(c, run.style, d, side, outer_axis(c, d, side), stand(c, run).offset) - side * (lean + 0.12)
 }
+/// Where the foot of a barrier of the tables begins, to the right of the course, if any of it
+/// comes up past `level`. One on the retaining wall of a cutting has none.
+pub(crate) fn foot_face(c: &Course, run: &Barrier, side: f64, d: f64, level: f64) -> Option<f64> {
+    /// Half the width of the kerb.
+    const KERB: f64 = 0.17;
+    let Stand { offset, mounted, .. } = stand(c, run);
+    let foot = SECTIONS.iter().find(|s| s.0 == run.style).unwrap().1.foot;
+    let above = foot > level || look_of(run.style).is_some();
+    (!mounted && above).then(|| foot_line(c, run.style, d, side, outer_axis(c, d, side), offset) - side * KERB)
+}
 pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Option<Place>) {
     let Barrier { a, z, style, .. } = *run;
     let Section { strips, ribs, cast, top, knee, foot, bend, pitch, post, parapet, .. } = &SECTIONS.iter().find(|s| s.0 == style).unwrap().1;
@@ -1000,6 +1016,12 @@ pub fn scrub(c: &Course, d: f64, side: f64) -> bool {
     side * c.layout_sign(d) * c.dir > 0. && scrub_leg(&from.stop.name, &to.stop.name)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The roots of the bushes on the banks, and how many were left out because the bank is
+    /// too narrow for them.
+    pub(crate) static BUSHES: std::cell::RefCell<(Vec<[f64; 3]>, usize)> = const { std::cell::RefCell::new((Vec::new(), 0)) };
+}
 /// `verge(b, a, z, side, axis, deck = false)`.
 pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bool {
     let c = &*b.course;
@@ -1087,6 +1109,15 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
                 if land.as_ref().is_some_and(|land| !(land.planting_clear)(pt.x, pt.z, width)) || !off_bush(b, d, axis(d) + side * offset, side, width) {
                     return;
                 }
+                // Above a lower road the bank is narrower and leaves no root its ground.
+                // It is drawn in pieces of up to 2.5 m, straight in between.
+                if !WEB_LOOK && shoulder_level(c, d - 2.5, d + 2.5, side, axis, offset) < y - AIR {
+                    #[cfg(test)]
+                    BUSHES.with_borrow_mut(|b| b.1 += 1);
+                    return;
+                }
+                #[cfg(test)]
+                BUSHES.with_borrow_mut(|b| b.0.push([pt.x, pt.y, pt.z]));
                 tree(b, pt.x, pt.y, pt.z, height, &random(salt), width, true);
             };
             plant(4.43 + rng.next() * 0.53, 1.6 + rng.next() * 1.92, 1.72 + rng.next() * 1.3);

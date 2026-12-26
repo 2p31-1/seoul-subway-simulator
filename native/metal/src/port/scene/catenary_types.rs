@@ -88,14 +88,14 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
         }
         // Janghang line: laced masts at Asan (26867) and Onyangoncheon (26868), and
         // trusses on round tubes at Sinchang (26870, 26871), up to half way to the next station.
-        if !WEB_LOOK && matches!(id, "P172" | "P176") && !under_road(c, d) {
+        if LACED && !WEB_LOOK && matches!(id, "P172" | "P176") && !under_road(c, d) {
             return Lattice;
         }
         // Laced masts and a frame for the feeder past the platforms of Singil (41125, 41124, 27302).
-        if !WEB_LOOK && id == "138" && !under_road(c, d) {
+        if LACED && !WEB_LOOK && id == "138" && !under_road(c, d) {
             return Lattice;
         }
-        if !WEB_LOOK && id == "P177" {
+        if LACED && !WEB_LOOK && id == "P177" {
             return Tube;
         }
         if n >= 113. && n <= 123. || id.starts_with('P') {
@@ -158,7 +158,8 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
     Low
 }
 
-/// `false` gives the masts past Cheongnyangni, Sangbong and Gaehwa the kind of the rest of the way.
+/// `false` gives the masts past Cheongnyangni, Sangbong, Gaehwa and Singil, and those from Asan to
+/// Sinchang, the kind of the rest of the way.
 const LACED: bool = true;
 /// Middles of the road bridges and the footbridge over the lines beside the stations with laced
 /// masts, in the metres of the street map: two at Hoegi's side of Cheongnyangni, one towards

@@ -36,6 +36,7 @@ use super::oksu_bank::{oksu_ground, oksu_rail_level};
 use super::oksu_station::oksu_mapped;
 use super::oryu_yard::oryu_mapped_yard;
 use super::off_road::{drawn_at, set_carriageways};
+use super::off_tracks::{ROOM, set_sidings};
 use super::riverside::{RiverCover, SeoulWater, water_level};
 use super::road_grade::{Grade, RoadGrade};
 use super::road_junction::{Range, marking_range};
@@ -46,6 +47,7 @@ use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, on_platform,
 use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, set_verge_land};
 use super::woodland::{self, Woodland};
+use super::cut_sides::{Sides, own_sides};
 use super::stations::pungsan::stone_cut;
 use super::rail_ground::rail_decks;
 use super::sindap_bank::bank_reach;
@@ -116,7 +118,11 @@ fn opening(c: &Course, d: f64, own: Option<f64>) -> (f64, f64) {
         return (0., 6.4 / 2.83);
     }
     let (left, right) = (outer_axis(c, d, -1.) - bank_reach(c, d, -1.), outer_axis(c, d, 1.) + bank_reach(c, d, 1.));
-    let wall = if namwirye_wall(c, d).is_none() { 2.83 } else { 3.72 };
+    let wall = match own_sides(c, d) {
+        Some(Sides::Walls(wall)) => wall,
+        _ if namwirye_wall(c, d).is_none() => 2.83,
+        _ => 3.72,
+    };
     ((left + right) / 2., 6.4 / ((right - left) / 2. + wall))
 }
 
@@ -296,6 +302,7 @@ impl Heights {
                 && d < c.length
                 && cut_rise(c, d) > 0.8
                 && !(river(d) || plain(d) || gyeongwon(d) || yard(d) || arex_west_at(c, d) || walled_cut(c, d).is_some() || station(d))
+                && own_sides(c, d) != Some(Sides::Open)
                 && !(code.starts_with("K1") && c.nearest(d).stop.code == "139")
         };
         // Ground nearest to walls over 3 m high follows that stretch alone. The lower
@@ -418,7 +425,7 @@ impl Heights {
             let o = &*row.course;
             let portals = portals(o);
             let platform = |d: f64| o.stations.iter().any(|s| (s.d - d).abs() < s.half + 12.);
-            let walled = |d: f64| d > 0. && d < o.length && cut_rise(o, d) > 0.8 && !platform(d) && walled_cut(o, d).is_none();
+            let walled = |d: f64| d > 0. && d < o.length && cut_rise(o, d) > 0.8 && !platform(d) && walled_cut(o, d).is_none() && own_sides(o, d) != Some(Sides::Open);
             for &[_, [u, v]] in &row.spans {
                 let (from, to) = (js::min(u, v), js::max(u, v));
                 // The ends of a span lie at a tunnel mouth as often as not.
@@ -967,10 +974,12 @@ impl SeoulLand {
     pub fn attach_verges(self: &Arc<Self>) {
         self.attach_to(&self.course);
     }
-    /// The carriageways that fences keep off.
+    /// The carriageways and the side tracks that fences keep off.
     fn attach_roads(self: &Arc<Self>, course: &Course) {
         let land = Arc::downgrade(self);
         set_carriageways(course, Box::new(move |p, levels, inside| land.upgrade().is_some_and(|l| drawn_at(&l, p, levels, inside))));
+        let land = Arc::downgrade(self);
+        set_sidings(course, Box::new(move |p, levels| land.upgrade().is_some_and(|l| l.siding_drawn(p, levels, ROOM))));
     }
     /// 같은 땅을 다른 선형에도 붙인다. 상행의 기준 선형과 다른 계통의 줄기도 함께인데,
     /// 선로 칸은 그 선형에서 지어지기 때문이다(scene/way.rs의 `track_beside`).
@@ -1204,6 +1213,27 @@ impl SeoulLand {
             let (dx, dz) = (u - a, v - b);
             let t = (((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
             js::hypot(&[a + t * dx - x, b + t * dz - z]) < room
+        })
+    }
+    /// Whether a side track is drawn within `room` metres of a point, its rails between two levels.
+    pub fn siding_drawn(&self, [x, z]: [f64; 2], [low, high]: [f64; 2], room: f64) -> bool {
+        // A piece can be drawn a little beside its place on the map.
+        const MOVED: f64 = 4.;
+        let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+        let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
+        let mut rows = cells.filter_map(|cell| self.data.yards.get(&cell)).flatten();
+        let near = |[a, b, u, v]: [f64; 4]| {
+            let (dx, dz) = (u - a, v - b);
+            let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / js::or(dx * dx + dz * dz, 1.)));
+            (t, js::hypot(&[a + t * dx - x, b + t * dz - z]))
+        };
+        rows.any(|row| {
+            if near(*row).1 >= room + MOVED {
+                return false;
+            }
+            let Some(SideTrack { x, z, u, v, y, h }) = self.side_track(*row) else { return false };
+            let (t, off) = near([x, z, u, v]);
+            off < room && (low..high).contains(&(y + (h - y) * t + 0.593))
         })
     }
     /// Rail level of the drawn side track that passes through a point.

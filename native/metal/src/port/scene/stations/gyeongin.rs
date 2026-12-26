@@ -1969,7 +1969,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         }
         for &(d, s) in &flights {
             #[cfg(test)]
-            crate::scene::props::placing::platform::clear::flight([d - s * FLIGHT, d], x);
+            crate::scene::props::placing::platform::clear::flight([d - s * FLIGHT, d], x, 0.55 + 0.33 / 2.);
             hall_stairs(b, x, f, d, s, if long { 1. - OPEN } else { 0.3 }, labels, look.beam.unwrap_or(0x5c7f78));
         }
         if below {

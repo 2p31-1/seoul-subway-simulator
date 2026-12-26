@@ -601,6 +601,60 @@ mod tests {
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
+    /// Walls seen from the ends of platforms are of the kind in the photographs there and stand on
+    /// the side that these show, whichever way the train goes.
+    #[test]
+    fn walls_at_platform_ends_are_of_the_kind_seen_there() {
+        // Only the app has them.
+        if crate::material::WEB_LOOK {
+            return;
+        }
+        // Line, the station, the next one that way, the style, its side on the way there (0 for
+        // both), the least length and the style that stood there.
+        let seen: [(&str, [&str; 2], &str, f64, f64, &str); 7] = [
+            ("K1", ["보산", "동두천"], "curlBoards", 0.0_f64, 700.0_f64, "mint"),
+            ("K1", ["온수", "역곡"], "stoneSlots", 1.0_f64, 180.0_f64, "sand"),
+            ("K1", ["도원", "제물포"], "slopeSheets", -1.0_f64, 250.0_f64, "sand"),
+            ("K4", ["중앙", "한대앞"], "pipeRail", -1.0_f64, 400.0_f64, "ansanBands"),
+            ("K4", ["중앙", "한대앞"], "ansanBands", 1.0_f64, 400.0_f64, "pipeRail"),
+            ("Kd", ["중앙", "한대앞"], "pipeRail", -1.0_f64, 400.0_f64, "ansanBands"),
+            ("Kd", ["중앙", "한대앞"], "ansanBands", 1.0_f64, 400.0_f64, "pipeRail"),
+        ];
+        let mut wrong: Vec<String> = vec![];
+        for (line, names, style, side, least, old) in seen {
+            for c in courses(line) {
+                let [st, next] = names.map(|name| c.stations.iter().find(|s| s.stop.name == name).unwrap());
+                let way: f64 = if next.d > st.d { 1.0_f64 } else { -1.0_f64 };
+                let (a, z) = (js::min(st.d, next.d), js::max(st.d, next.d));
+                let runs: Vec<Barrier> = barriers(&c, a, z).into_iter().filter(|r| r.first >= a && r.last <= z).collect();
+                let turned = |r: &Barrier| r.side * way * c.layout_sign((r.first + r.last) / 2.0_f64);
+                let found: Vec<&Barrier> = runs.iter().filter(|r| r.style == style).collect();
+                let long: f64 = found.iter().map(|r| r.last - r.first).sum();
+                let near = |r: &Barrier| if way > 0.0_f64 { r.first - st.d } else { st.d - r.last };
+                let first: f64 = found.iter().map(|r| near(r)).fold(f64::INFINITY, f64::min);
+                println!("{line} {:+} {names:?} {style}: {long:.0} m from {first:.0} m on", c.dir);
+                if long < least || found.iter().any(|r| turned(r) != side) || first < st.half || first > st.half + 12.0_f64 {
+                    wrong.push(format!("{line} {:+} {style}: {found:?}", c.dir));
+                }
+                for run in found {
+                    // Nothing of the former kind is left beside it.
+                    let left = |r: &&Barrier| r.style == old && (side == 0.0_f64 || turned(r) == side || r.side == 0.0_f64);
+                    if runs.iter().filter(left).any(|r| r.first < run.last - 0.5_f64 && r.last > run.first + 0.5_f64) {
+                        wrong.push(format!("{line} {:+} {style}: {old} is still there", c.dir));
+                    }
+                    for at in [-1.0_f64, 1.0_f64].into_iter().filter(|at| run.side == 0.0_f64 || run.side == *at) {
+                        for i in 0_i32..=20_i32 {
+                            let d: f64 = run.first + (run.last - run.first) * f64::from(i) / 20.0_f64;
+                            if c.tunnel(d) || !passes(&c, d, nearest_face(&c, run, at, d), 0.0_f64) {
+                                wrong.push(format!("{line} {:+} {style} {d:.0}: in the way", c.dir));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
     /// The lids lie between the ballast and the wall, and below the rail.
     #[test]
     fn troughs_lie_at_the_foot_of_the_low_parapets() {

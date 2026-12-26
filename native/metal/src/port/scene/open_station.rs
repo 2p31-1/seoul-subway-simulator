@@ -5006,6 +5006,8 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
         }
         let run = 16.82;
         let rise = 7.66 - f;
+        #[cfg(test)]
+        fittings::clear::flight([at(-108.98), at(-108.98 - run)], q, 0.);
         for i in js::upto(0., 42., 1.) {
             let d = at(-108.98 - run * (i + 0.5) / 42.);
             let h = f + rise * (i + 1.) / 42.;

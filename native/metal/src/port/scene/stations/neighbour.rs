@@ -5,6 +5,7 @@ use crate::lines::{Line, smoothstep};
 use crate::material::Mat;
 use crate::scene::byeongjeom_dive::way;
 use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
+use crate::scene::off_tracks::on_siding;
 use crate::scene::open_concrete;
 use crate::scene::open_station::Apron;
 use crate::scene::ballast::ballast;
@@ -482,7 +483,7 @@ pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> 
         let (u, v) = (a + (z - a) * i / n, a + (z - a) * (i + 1.) / n);
         let joined = || joins_around(c, (u + v) / 2.).iter().any(|r| js::abs(r - x((u + v) / 2.)) < 2.4);
         let covered = roads.iter().any(|r| u < r.z && v > r.a && [u, v].iter().any(|&d| js::abs(r.axis(c, d) - x(d)) < 2.4));
-        if covered || on_mains(u) || on_mains(v) || joined() {
+        if covered || on_mains(u) || on_mains(v) || joined() || on_siding(c, u, x(u)) || on_siding(c, v, x(v)) {
             continue;
         }
         match out.last_mut() {

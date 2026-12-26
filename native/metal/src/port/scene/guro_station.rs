@@ -40,6 +40,8 @@ fn flight(b: &Batch, at: &dyn Fn(f64) -> f64, q: f64, start: f64, end: f64, w: f
     let z = at(end);
     let rise = DECK - f;
     let run = z - a;
+    #[cfg(test)]
+    super::props::placing::platform::clear::flight([a, z], q, 0.);
     let mid = (a + z) / 2.;
     let length = js::hypot(&[rise, run]);
     let pitch = js::atan(rise / run);

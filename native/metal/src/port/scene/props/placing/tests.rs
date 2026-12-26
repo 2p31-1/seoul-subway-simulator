@@ -44,14 +44,10 @@ fn heaps_leave_the_tactile_strip_and_the_road_free() {
             assert!(open || m.draws.is_empty());
             assert!(i % 6 != 5 || !heap);
             heaps += usize::from(heap);
-            for d in &m.draws {
-                let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
-                for (i, v) in d.instances.iter().flat_map(|i| shape.vertices.iter().map(move |v| (i, v))) {
-                    let axis = |k: usize| (0..3).map(|c| f64::from(i.columns[c][k]) * f64::from(v.position[c])).sum::<f64>() + f64::from(i.columns[3][k]);
-                    let q = (axis(0) - start.x) * sign - 6.;
-                    assert!(q > 0.1 && q < 1.475 || (1.75..2.66).contains(&q), "{q}");
-                    assert!(axis(1) > start.y + PAVING_FLOOR);
-                }
+            for p in points(&m) {
+                let q = (p.x - start.x) * sign - 6.;
+                assert!(q > 0.1 && q < 1.475 || (1.75..2.66).contains(&q), "{q}");
+                assert!(p.y > start.y + PAVING_FLOOR);
             }
         }
     }
@@ -70,13 +66,9 @@ fn dressed(s: &Front, wall: &Wall<'_>, road: f64) -> Option<(Vec<[f64; 3]>, Vec<
     let mut faces = vec![];
     let done = front(&b, s, wall, &mut vec![], &mut |u, v, y, w, h, _, _| faces.push([u, v, y, w, h]))?;
     let mut out = vec![];
-    for d in &b.finish().draws {
-        let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
-        for (i, v) in d.instances.iter().flat_map(|i| shape.vertices.iter().map(move |v| (i, v))) {
-            let axis = |k: usize| (0..3).map(|c| f64::from(i.columns[c][k]) * f64::from(v.position[c])).sum::<f64>() + f64::from(i.columns[3][k]);
-            let [u, q] = local(axis(0) - x0, axis(2) - z0);
-            out.push([u, axis(1), q]);
-        }
+    for p in points(&b.finish()) {
+        let [u, q] = local(p.x - x0, p.z - z0);
+        out.push([u, p.y, q]);
     }
     Some((out, faces, done.closed))
 }
@@ -201,13 +193,9 @@ fn heaps_at_poles_keep_off_the_street_and_differ_by_station() {
                 let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
                 [mesh(Street::Bags, Lod::Near), other_bags(Lod::Near), mesh(Street::FoodBins, Lod::Near)].iter().any(|k| k.first(shape))
             }));
-            for d in &m.draws {
-                let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
-                for (i, v) in d.instances.iter().flat_map(|i| shape.vertices.iter().map(move |v| (i, v))) {
-                    let axis = |k: usize| (0..3).map(|c| f64::from(i.columns[c][k]) * f64::from(v.position[c])).sum::<f64>() + f64::from(i.columns[3][k]);
-                    assert!(axis(2) - pole.z < gap && js::abs(axis(0) - pole.x) > 0.2, "{:.2} {:.2}", axis(0) - pole.x, axis(2) - pole.z);
-                    assert!(axis(1) > 2.95);
-                }
+            for p in points(&m) {
+                assert!(p.z - pole.z < gap && js::abs(p.x - pole.x) > 0.2, "{:.2} {:.2}", p.x - pole.x, p.z - pole.z);
+                assert!(p.y > 2.95);
             }
         }
         heaps
@@ -338,15 +326,10 @@ fn local_things_fit_the_room_they_ask_for() {
                 draw(&b, seed * 7919, lod);
                 let m = b.finish();
                 assert!(!m.draws.is_empty(), "{station}");
-                for d in &m.draws {
-                    let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
-                    for (i, v) in d.instances.iter().flat_map(|i| shape.vertices.iter().map(move |v| (i, v))) {
-                        let axis = |k: usize| (0..3).map(|c| f64::from(i.columns[c][k]) * f64::from(v.position[c])).sum::<f64>() + f64::from(i.columns[3][k]);
-                        let [x, y, z] = [axis(0), axis(1), axis(2)];
-                        assert!(y > -0.01, "{station} {seed}: under the ground {y:.3}");
-                        // Arms of lamps may reach out over people.
-                        assert!(y > 2.5 || x.abs() < half[0] + 0.01 && z.abs() < half[1] + 0.01, "{station} {seed}: {x:.2} {y:.2} {z:.2}");
-                    }
+                for Vector3 { x, y, z } in points(&m) {
+                    assert!(y > -0.01, "{station} {seed}: under the ground {y:.3}");
+                    // Arms of lamps may reach out over people.
+                    assert!(y > 2.5 || x.abs() < half[0] + 0.01 && z.abs() < half[1] + 0.01, "{station} {seed}: {x:.2} {y:.2} {z:.2}");
                 }
             }
         }
@@ -354,17 +337,27 @@ fn local_things_fit_the_room_they_ask_for() {
     assert!(!stations.is_empty());
 }
 
-/// Every vertex of a model in the world, with the transform of its node.
+/// Every vertex of a model in the world, with the transform of its node. A mesh, such as
+/// the cloth of an awning, has no instances.
 fn points(m: &crate::model::Model) -> Vec<Vector3> {
     let mut out = vec![];
     for d in &m.draws {
         let crate::model::Shape::Standard(shape) = &d.shape else { panic!() };
         let node: Matrix4 = m.world(d.node);
-        for i in &d.instances {
-            out.extend(shape.vertices.iter().map(|v| *v.p().apply_matrix4(i.matrix()).apply_matrix4(node)));
+        let places: Vec<Matrix4> = if d.instances.is_empty() { vec![Matrix4::new()] } else { d.instances.iter().map(|i| i.matrix()).collect() };
+        for at in places {
+            out.extend(shape.vertices.iter().map(|v| *v.p().apply_matrix4(at).apply_matrix4(node)));
         }
     }
     out
+}
+/// The tests of this file see a box and a mesh alike.
+#[test]
+fn points_are_of_boxes_and_of_meshes() {
+    let b = batch();
+    for m in &crate::scene::pieces::put(&b.course, &b.kit, [500.0_f64, 3.0_f64, 1.0_f64]) {
+        assert!(points(m).len() >= 4_usize);
+    }
 }
 
 #[test]

@@ -132,6 +132,7 @@ fn exit(b: &Batch, d: f64, way: f64, [left, right]: [f64; 2], fence: f64, floor:
 mod tests {
     use super::*;
     use crate::material::Surfaces;
+    use crate::scene::pieces::{points, put};
     use crate::scene::station::Station;
     use crate::seoul::network::{Database, departure, seoul_network};
     use std::sync::Arc;
@@ -167,18 +168,19 @@ mod tests {
                         let fence = js::sign((left + right) / 2. - gap / 2.);
                         assert!(close(&b, code, d, way, [left, right], fence, floor, &|_| floor + 3.));
                         let axis = c.frame(d);
-                        let draws = b.finish().draws;
-                        crate::scene::props::shine::dull("platform end", &draws, &kit, Some([c.frame(d).dx, c.frame(d).dz]));
-                        for draw in &draws {
-                            let crate::model::Shape::Standard(g) = &draw.shape else { continue };
-                            for (m, v) in draw.instances.iter().flat_map(|i| g.vertices.iter().map(move |v| (i.matrix(), v))) {
-                                let q = *v.p().apply_matrix4(m);
-                                let x = (-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * c.layout_sign(d);
-                                let spare = js::min(js::abs(x), js::abs(x - gap)) - c.line.train.width / 2.;
-                                assert!(spare > 0.05, "{dir:+} {code}: {spare:.3} m to the train");
-                                assert!(q.y < axis.y + floor + 3.01, "{dir:+} {code}: {:.2} m high", q.y - axis.y - floor);
-                            }
+                        let model = b.finish();
+                        crate::scene::props::shine::dull("platform end", &model.draws, &kit, Some([c.frame(d).dx, c.frame(d).dz]));
+                        let spare = |q: &crate::geom::Vector3| {
+                            let x = (-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * c.layout_sign(d);
+                            js::min(js::abs(x), js::abs(x - gap)) - c.line.train.width / 2.
+                        };
+                        for q in &points(&model) {
+                            assert!(spare(q) > 0.05, "{dir:+} {code}: {:.3} m to the train", spare(q));
+                            assert!(q.y < axis.y + floor + 3.01, "{dir:+} {code}: {:.2} m high", q.y - axis.y - floor);
                         }
+                        // A box or a mesh on the track would be seen.
+                        let seen = |m: &crate::model::Model| points(m).iter().any(|q| spare(q) < 0.0_f64);
+                        assert!(put(c, &kit, [d, 0.0_f64, 1.0_f64]).iter().all(seen), "{dir:+} {code}");
                     }
                 }
             }

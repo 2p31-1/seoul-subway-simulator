@@ -145,7 +145,7 @@ mod tests {
                     let at: [f64; 2] = [i.columns[3][0], i.columns[3][2]].map(f64::from);
                     if models()[0].first(shape) {
                         posts.push(at);
-                    } else if draw.material == Mat::BASE {
+                    } else if [Mat::BASE, Mat::CEMENT, Mat::STEEL].contains(&draw.material) {
                         let turn = i.matrix();
                         let points: Vec<[f64; 3]> =
                             shape.vertices.iter().map(|v| *v.p().apply_matrix4(turn)).map(|p| [p.x, p.y, p.z]).collect();

@@ -36,12 +36,16 @@ pub(crate) fn row_bar(line: &str, stop: &str, d: f64, half: f64) -> Bar {
     [d, d, row_reach(line, stop) + half + 0.3]
 }
 
+/// `false` leaves one seat in each place.
+const PAIRS: bool = true;
+/// `false` leaves the seats of the side platforms away from the wall.
+const BY_WALLS: bool = true;
 /// Two seats one after the other, and metres between their middles: end to end at Guri
 /// (53756), Yangpyeong (34977), Wolgot (35153) and Namdong Induspark (35145), with a gap at
 /// Incheon Nonhyeon (35149), Maseok (35336), Gajwa (35426), Neunggok (31377) and
 /// Imjingang (34834).
 pub(crate) fn follow(line: &str, stop: &str) -> Option<f64> {
-    if WEB_LOOK {
+    if WEB_LOOK || !PAIRS {
         return None;
     }
     match (line.get(..2)?, stop) {
@@ -56,7 +60,8 @@ pub(crate) fn follow(line: &str, stop: &str) -> Option<f64> {
 /// Eungbong (932, 35339), Jungnang (35338), Yangjeong (34961), Obin (34979), Gulbongsan
 /// (34925), Seoul Station (53823) and Woninjae (379).
 pub(crate) fn by_wall(line: &str, stop: &str) -> bool {
-    !WEB_LOOK
+    BY_WALLS
+        && !WEB_LOOK
         && matches!(
             (line.get(..2), stop),
             (Some("Kc"), "K113" | "K115" | "K125" | "K134" | "P313") | (Some("Kc" | "Kf"), "K119") | (Some("Kf"), "P135") | (Some("Kd"), "K265")

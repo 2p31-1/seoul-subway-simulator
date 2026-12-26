@@ -436,6 +436,7 @@ mod tests {
     use super::*;
     use crate::material::Surfaces;
     use crate::scene::lane_station::on_map;
+    use crate::scene::pieces::{points, put};
     use crate::scene::turnout::platform_end;
     use crate::seoul::network::{Database, departure};
     use std::sync::Arc;
@@ -501,32 +502,33 @@ mod tests {
                 }
                 let model = b.finish();
                 let mut bodies = std::collections::BTreeMap::new();
-                let mut spare = f64::INFINITY;
-                for draw in &model.draws {
-                    let crate::model::Shape::Standard(g) = &draw.shape else { continue };
-                    for instance in &draw.instances {
-                        let m = instance.matrix();
-                        for v in &g.vertices {
-                            let q = *v.p().apply_matrix4(m);
-                            // The distance along the line, in three steps.
-                            let mut d = st.d;
-                            for _ in 0..3 {
-                                let axis = c.frame(d);
-                                d += (q.x - axis.x) * axis.dx + (q.z - axis.z) * axis.dz;
-                            }
+                let mut spare_of = |model: &crate::model::Model| {
+                    let mut spare = f64::INFINITY;
+                    for q in points(model) {
+                        // The distance along the line, in three steps.
+                        let mut d = st.d;
+                        for _ in 0..3 {
                             let axis = c.frame(d);
-                            let side = st.side * c.layout_sign(d);
-                            let lateral = (-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * side;
-                            let body = *bodies.entry((d * 2.).round() as i64).or_insert_with(|| {
-                                let extent = c.length_of_car / 2.;
-                                (-20..=20).fold(c.line.train.width / 2., |body: f64, step| {
-                                    let z = f64::from(step) * extent / 20.;
-                                    body.max(c.body_edge(c.shift(d, z), z, st.side, None))
-                                })
-                            });
-                            spare = spare.min(lateral - body);
+                            d += (q.x - axis.x) * axis.dx + (q.z - axis.z) * axis.dz;
                         }
+                        let axis = c.frame(d);
+                        let side = st.side * c.layout_sign(d);
+                        let lateral = (-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * side;
+                        let body = *bodies.entry((d * 2.).round() as i64).or_insert_with(|| {
+                            let extent = c.length_of_car / 2.;
+                            (-20..=20).fold(c.line.train.width / 2., |body: f64, step| {
+                                let z = f64::from(step) * extent / 20.;
+                                body.max(c.body_edge(c.shift(d, z), z, st.side, None))
+                            })
+                        });
+                        spare = spare.min(lateral - body);
                     }
+                    spare
+                };
+                let spare = spare_of(&model);
+                // A box or a mesh on the track would be seen.
+                if put(c, &kit, [st.d, 0.0_f64, 1.0_f64]).iter().any(|m| spare_of(m) > 0.0_f64) {
+                    wrong.push(format!("{line} {dir} {code}: a thing on the track is not seen"));
                 }
                 println!("{line} {dir:+} {code}: {spare:.3} m to the train");
                 let roomy = spare > 0. && spare.is_finite();

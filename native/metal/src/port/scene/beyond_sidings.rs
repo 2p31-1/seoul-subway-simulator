@@ -170,13 +170,14 @@ mod tests {
         let yards = pack::yards();
         let mut wrong: Vec<String> = vec![];
         // Line, first station, style, how many, and the distance from the nearest track.
-        let rows: [(&str, &str, &str, usize, [f64; 2]); 6] = [
+        let rows: [(&str, &str, &str, usize, [f64; 2]); 7] = [
             ("Kc", "청량리", "cutRib", 2, [2.9_f64, 4.0_f64]),
             ("Kf", "청량리", "cutRib", 2, [2.9_f64, 4.0_f64]),
             ("Kc", "대곡", "greyFar", 1, [2.9_f64, 4.0_f64]),
             ("Ki", "대곡", "greyFar", 1, [2.9_f64, 4.0_f64]),
             ("K1", "전곡", "farFence", 1, [5.9_f64, 7.7_f64]),
             ("K1S", "전곡", "farFence", 1, [5.9_f64, 7.7_f64]),
+            ("K2S", "용답", "greyTall", 1, [2.9_f64, 4.0_f64]),
         ];
         for (line, from, style, many, [least, most]) in rows {
             for dir in [1.0_f64, -1.0_f64] {

@@ -27,6 +27,7 @@ mod under_b;
 mod under_c;
 pub(crate) mod under_island;
 mod under_low;
+mod under_row;
 pub(crate) mod uneven;
 #[cfg(test)]
 mod both_things;
@@ -210,7 +211,7 @@ fn behind(stop: &str) -> bool {
 /// stations repeat a dark coffee machine beside a pale one. Where only one was
 /// seen, only one stands.
 pub(crate) fn vending(line: &str, stop: &str) -> Option<&'static [u32]> {
-    use machines::{ESPRESSO, SLIM, SNACK, YELLOW};
+    use machines::{ESPRESSO, SLIM, SNACK, TOUCH, YELLOW};
     const COFFEE: u32 = 0x3b4044;
     const PALE: u32 = 0xe4e6e4;
     const GREY: u32 = 0xb4b8bb;
@@ -227,6 +228,9 @@ pub(crate) fn vending(line: &str, stop: &str) -> Option<&'static [u32]> {
         // Yeongdeungpo #38185, Sindorim #39576, Guro #30590 and #40309. Another stand
         // of Yeongdeungpo has one machine for snacks (#2965).
         ("K1", "139") => Some(&[ESPRESSO | GREY, PALE]),
+        // A stand by tracks without screens (#38194), taken to be that of the intercity platforms.
+        // Which platform it stands on is an estimate.
+        ("K1", "139 far") => Some(&[lamps::CUPS | GREY, TOUCH | GREY]),
         ("K1", "140") => Some(&[PALE, ESPRESSO | GREY]),
         ("K1", "141") => Some(&[SNACK | PALE]),
         ("K1", "P144") => Some(&[PALE, COFFEE]),
@@ -255,14 +259,18 @@ pub(crate) fn vending(line: &str, stop: &str) -> Option<&'static [u32]> {
         ("K4", "448") => Some(&[GREY, COFFEE]),
         ("K1", "112") => Some(&[GREY, GREY, GREY]),
         ("K1", "110") => Some(&[GREY, PALE, ORANGE]),
-        // Cups by day too (37800, 37790, 37772). The machine between the two cupboards of
-        // Gwanak has a dark touch screen, for which a drink machine stands in.
+        // Cups by day too (37800, 37790, 37772).
         ("K1", "P145") => Some(&[lamps::CUPS | GREY, PALE]),
-        ("K1", "P146") => Some(&[more::STORE | GREY, PALE, more::STORE | GREY, lamps::CUPS | GREY]),
+        ("K1", "P146") => Some(&[more::STORE | GREY, TOUCH | GREY, more::STORE | GREY, lamps::CUPS | GREY]),
         ("K1", "P148") => Some(&[lamps::CUPS | GREY, PALE, more::STORE | GREY]),
         ("K1", "P151") | ("K4", "444") => Some(&[CREAM, GREY]),
         ("K1", "P152") => Some(&[GREY]),
-        ("K4", "449") => Some(&[CREAM, PALE]),
+        // Handaeap (#43020).
+        ("K4", "449") => Some(&[lamps::CUPS | CREAM, TOUCH | GREY]),
+        // Jung-dong (#35846): the first is shut behind a plain sheet. Gunpo (#18857), Bugae (#35826).
+        ("K1", "149") => Some(&[more::STORE | GREY, GREY]),
+        ("K1", "P150") => Some(&[GREY, lamps::CUPS | CREAM, more::STORE | CREAM]),
+        ("K1", "151") => Some(&[GREY, GREY]),
         ("K4", "450") => Some(&[GREY, GREY]),
         ("K4", "451") => Some(&[PALE, BLACK]),
         ("K4", "452") => Some(&[GREY, PALE, BLACK]),
@@ -292,10 +300,12 @@ fn booth(line: &str, stop: &str) -> Option<Booth> {
     const FLAME: u32 = 0xe2701f;
     let dark = |band| Some(Booth { frame: DARK, header: DARK, band: Some(band), round: false });
     match home(line, stop) {
-        ("K1", "134" | "P142" | "143" | "144" | "153" | "158" | "P145") | ("K4", "444" | "449" | "450" | "451" | "453" | "455" | "456") => dark(FLAME),
+        ("K1", "134" | "P142" | "143" | "144" | "149" | "153" | "158" | "P145") | ("K4", "444" | "449" | "450" | "451" | "453" | "455" | "456") => dark(FLAME),
         ("K1", "P162" | "P165") | ("Kc", "K335") => dark(FLAME),
-        ("K1", "145" | "146" | "147" | "152" | "157" | "122" | "117" | "111" | "101" | "P172") => dark(AMBER),
+        ("K1", "145" | "146" | "147" | "151" | "152" | "157" | "122" | "117" | "111" | "101" | "P172") => dark(AMBER),
         ("Kd", "K265") | ("Kf", "P124" | "P127" | "P130" | "P132") => dark(AMBER),
+        // White in front, orange at the ends (#38194).
+        ("K1", "139 far") => Some(Booth { frame: 0xe4e4e0, header: 0xe4e4e0, band: Some(0xd9642a), round: false }),
         // The bands of these two were not seen.
         ("Kd", "K264") | ("K1", "P143") => Some(Booth { frame: DARK, header: DARK, band: None, round: false }),
         ("Kf", "P128" | "P134" | "P137" | "P139" | "P140") | ("K1", "P176") => {
@@ -413,16 +423,34 @@ fn red_booth(f: &Frame<'_>) {
 /// One machine `at` metres to the right for somebody before it.
 fn machine_front(f: &Frame<'_>, at: f64, color: u32) {
     f.block(at, 0.93, -0.42, 1.02, 1.84, 0.76, color);
+    let cans = |b: &Batch, j: i32| {
+        for i in 0..8 {
+            let tone = [0xc9c2b4, 0x3a5f96, 0x3f8f4a, 0xb23a2a, 0xe0b250][(i * 2 + j as usize) % 5];
+            let p = f.at(at - 0.4 + 0.092 * i as f64, 1.1 + 0.28 * f64::from(j), -0.018);
+            b.block(lamps::GOODS, p.x, p.y, p.z, 0.055, 0.15, 0.03, tone, f.yaw);
+        }
+    };
     // The lit window, as in `vendors` in canopies.rs.
     f.panel(Mat::LIGHT, at - 0.08, 1.36, -0.028, 0.78, 0.86, 0xdfe6e4);
     for j in 0..3 {
         let y = 1. + 0.28 * f64::from(j);
         f.block(at - 0.08, y, -0.02, 0.76, 0.035, 0.02, 0xc9ced0);
-        for i in 0..8 {
-            let tone = [0xc9c2b4, 0x3a5f96, 0x3f8f4a, 0xb23a2a, 0xe0b250][(i * 2 + j as usize) % 5];
-            let p = f.at(at - 0.4 + 0.092 * i as f64, y + 0.1, -0.018);
-            f.batch.block(lamps::GOODS, p.x, p.y, p.z, 0.055, 0.15, 0.03, tone, f.yaw);
+        if !lamps::melts() {
+            cans(f.batch, j);
         }
+    }
+    if lamps::melts() {
+        lamps::melting(
+            f.batch,
+            f.at(at, 0.93, 0.),
+            |b| (0..3).for_each(|j| cans(b, j)),
+            |b| {
+                for (j, tone) in (0..3).zip([0xc0bcab, 0xbcb5ae, 0xb9b6a9]) {
+                    let p = f.at(at - 0.078, 1.1 + 0.28 * f64::from(j), -0.018);
+                    b.block(lamps::GOODS, p.x, p.y, p.z, 0.699, 0.15, 0.03, tone, f.yaw);
+                }
+            },
+        );
     }
     let p = f.at(at - 0.24, 0.62, -0.03);
     f.batch.block(lamps::GOODS, p.x, p.y, p.z, 0.36, 0.36, 0.012, 0x2f8b5c, f.yaw);

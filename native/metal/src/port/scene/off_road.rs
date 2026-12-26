@@ -130,8 +130,11 @@ mod tests {
     use crate::model::{Draw, Shape};
     use crate::scene::avenue_trees::{LEAVES, NEEDLES};
     use crate::scene::clearance::Clearance;
+    use crate::scene::cut_sides::long_boxes;
     use crate::scene::far_walls;
     use crate::scene::gyeongui::{CUT_FACE, gyeongui_margin};
+    use crate::scene::line1_lineside::lineside_walls;
+    use crate::scene::off_tracks::{BLIND, ROOM};
     use crate::scene::props::placing::{fence_at, strip_at};
     use crate::scene::road_rail::{OPENED, level_sites};
     use crate::scene::seoul_facades::{FOLIAGE, load_seoul_trees};
@@ -259,6 +262,88 @@ mod tests {
         assert!(wrong.is_empty(), "{} {:#?}", wrong.len(), &wrong[..wrong.len().min(60)]);
     }
 
+    /// Everything of `feet`, the wire fence and the mapped walls of Line 1 between `a` and `z`:
+    /// what it is, the distance and the place to the right of the course.
+    fn along(c: &Course, a: f64, z: f64) -> Vec<(&'static str, f64, f64)> {
+        let mut out: Vec<_> = feet(c, a, z).into_iter().map(|(what, d, x, _)| (what, d, x)).collect();
+        for side in [-1., 1.] {
+            let x = |d: f64| outer_axis(c, d, side) + side * FENCE;
+            // Where a siding runs in, the whole flank is open.
+            let mut from = a;
+            let mut openings = join_openings(c, a, z, side);
+            openings.sort_by(|p, q| p[0].total_cmp(&q[0]));
+            openings.push([z, z]);
+            for [p, q] in openings {
+                if p - from > 0.05 {
+                    let parts = beside_neighbours(c, from, p, x);
+                    out.extend(parts.into_iter().flat_map(|(u, v)| js::through(u, v, 1.)).map(|d| ("wire fence", d, x(d))));
+                }
+                from = js::max(from, q);
+            }
+        }
+        for wall in lineside_walls(c).iter() {
+            for pair in wall.pins.windows(2) {
+                let ([p, x, _], [q, y, _]) = (pair[0], pair[1]);
+                let at = js::through(js::max(a, p), js::min(z, q), 1.).filter(|_| q > a && p < z);
+                out.extend(at.map(|d| (wall.style, d, x + (y - x) * (d - p) / (q - p))));
+            }
+        }
+        out
+    }
+    /// How much of that stands where a train on a side track of the map would pass, with the
+    /// cuts of `off_tracks.rs` and without them. Only tracks that the land draws are asked.
+    fn check_tracks(lines: &[&str]) {
+        // The walls are cut in pieces of 2 m, so a corner of one comes a little nearer.
+        const NEAR: f64 = ROOM - 0.25;
+        if WEB_LOOK {
+            println!("not in the look of the web");
+            return;
+        }
+        let mut wrong: Vec<String> = vec![];
+        for line in lines.iter().filter(|line| on(line)) {
+            for c in [1., -1.].into_iter().flat_map(|dir| courses(line, dir)) {
+                let name = format!("{line} {:+}", c.dir);
+                let open: Vec<f64> = js::through(0., c.length - 60., 60.).filter(|a| !c.tunnel(*a) || !c.tunnel(a + 60.)).collect();
+                if open.is_empty() {
+                    continue;
+                }
+                let land = SeoulLand::new(&c, &MAPS, &Arc::new(Clearance::new(&c)));
+                land.attach_verges();
+                let [before, now] = [true, false].map(|blind| {
+                    BLIND.set(blind);
+                    let mut bad: BTreeMap<(&str, i64), (usize, f64, f64)> = BTreeMap::new();
+                    for (what, d, x) in open.iter().flat_map(|a| along(&c, *a, a + 60.)) {
+                        let (p, rail) = (c.place(d, x * c.layout_sign(d), 0.), c.frame(d).y);
+                        if !c.tunnel(d) && land.siding_drawn([p.x, p.z], [rail - 4., rail + 4.], NEAR) {
+                            bad.entry((what, (d / 60.).floor() as i64)).or_insert((0, d, x)).0 += 1;
+                        }
+                    }
+                    BLIND.set(false);
+                    bad
+                });
+                println!("{name}: {} stretches on side tracks without the cuts, {} with them", before.len(), now.len());
+                for ((what, _), (n, d, x)) in now {
+                    let st = c.nearest(d);
+                    wrong.push(format!("{name} {what}: {n} feet from {d:.0} m, {:+.0} m from {}, {x:.1} m to the right", d - st.d, st.stop.name));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{} {:#?}", wrong.len(), &wrong[..wrong.len().min(60)]);
+    }
+    #[test]
+    fn nothing_stands_on_a_side_track_of_line_1() {
+        check_tracks(&["K1", "K1S", "K1D", "K1G"]);
+    }
+    #[test]
+    fn nothing_stands_on_a_side_track_of_the_jungang_and_gyeongchun_lines() {
+        check_tracks(&["Kc", "KcS", "Kf", "KfG"]);
+    }
+    #[test]
+    fn nothing_stands_on_a_side_track_of_the_other_lines() {
+        const SEEN: [&str; 8] = ["K1", "K1S", "K1D", "K1G", "Kc", "KcS", "Kf", "KfG"];
+        check_tracks(&listed().into_iter().filter(|line| !SEEN.contains(line)).collect::<Vec<_>>());
+    }
+
     /// The trees, bushes and grass that the sections of the track bring, without the roads on
     /// screen, which would leave more of them out.
     fn check_plants(lines: &[&str]) {
@@ -342,44 +427,53 @@ mod tests {
             (-14. ..long + 14.).contains(&t) && js::abs(q) < half - SLACK
         })
     }
-    /// Points of the swept walls, fences and wires that stand on the road beside the tracks, 0.4
-    /// to 3.5 m above the rail, as the test at Baengma counts them.
-    fn across(c: &Arc<Course>, kit: &Arc<Surfaces>, d: f64, ways: &[Way]) -> usize {
+    /// Points of the swept walls, fences and wires, and of the long concrete boxes, that stand on
+    /// the road beside the tracks, 0.4 to 3.5 m above the rail, as the test at Baengma counts them.
+    fn across(c: &Arc<Course>, kit: &Arc<Surfaces>, d: f64, ways: &[Way]) -> [usize; 2] {
         let k = (d / 60.).floor();
         let models = [-1., 0., 1.].map(|i| track_section(c, kit, (k + i) * 60., (k + i + 1.) * 60.).model);
         let swept = |draw: &&Draw| draw.instances.is_empty();
-        let mut count = 0;
+        let mut faces: Vec<[[f64; 3]; 3]> = vec![];
         for draw in models.iter().flat_map(|m| &m.draws).filter(swept) {
             let Shape::Standard(shape) = &draw.shape else { continue };
-            for face in shape.indices.chunks_exact(3) {
-                let p = [0, 1, 2].map(|i| shape.vertices[face[i] as usize].position.map(f64::from));
-                for (p, q) in [(p[0], p[1]), (p[1], p[2]), (p[2], p[0])] {
-                    // A long piece can pass over the whole road without a corner on it.
-                    let n = js::max(1., js::ceil(js::hypot(&[q[0] - p[0], q[2] - p[2]])));
-                    for i in js::range(0., n) {
-                        let [x, y, z] = [0, 1, 2].map(|k| p[k] + (q[k] - p[k]) * i / n);
-                        if !on_way(ways, [x, z]) {
-                            continue;
-                        }
-                        let (at, off) = cross_section(c, x, z, d);
-                        let out = js::max(outer_axis(c, at, -1.) - off, off - outer_axis(c, at, 1.));
-                        count += usize::from((2.4..12.).contains(&out) && (0.4..3.5).contains(&(y - c.frame(at).y)));
+            faces.extend(shape.indices.chunks_exact(3).map(|f| [0, 1, 2].map(|i| shape.vertices[f[i] as usize].position.map(f64::from))));
+        }
+        let on_road = |p: [[f64; 3]; 3]| {
+            let mut count = 0_usize;
+            for (p, q) in [(p[0], p[1]), (p[1], p[2]), (p[2], p[0])] {
+                // A long piece can pass over the whole road without a corner on it.
+                let n = js::max(1., js::ceil(js::hypot(&[q[0] - p[0], q[2] - p[2]])));
+                for i in js::range(0., n) {
+                    let [x, y, z] = [0, 1, 2].map(|k| p[k] + (q[k] - p[k]) * i / n);
+                    if !on_way(ways, [x, z]) {
+                        continue;
                     }
+                    let (at, off) = cross_section(c, x, z, d);
+                    let out = js::max(outer_axis(c, at, -1.) - off, off - outer_axis(c, at, 1.));
+                    count += usize::from((2.4..12.).contains(&out) && (0.4..3.5).contains(&(y - c.frame(at).y)));
                 }
             }
-        }
-        count
+            count
+        };
+        [faces, long_boxes(&models)].map(|all| all.into_iter().map(on_road).sum())
     }
-    /// Every level crossing but Baengma, which has a test of its own (`road_rail.rs`), and the
-    /// three streets and the yard road between Yongsan and Hannam.
+    /// Every level crossing but Baengma, which has a test of its own (`road_rail.rs`) and only
+    /// shows here that the boxes are seen, and the three streets and the yard road between
+    /// Yongsan and Hannam.
     #[test]
     fn nothing_stands_across_the_road_at_the_other_crossings() {
         let kit = Surfaces::open();
-        let (mut wrong, mut seen, mut looked) = (vec![], 0_usize, 0_usize);
+        let (mut wrong, mut seen, mut boxes, mut looked) = (vec![], 0_usize, 0_usize, 0_usize);
         for line in listed() {
             for c in [1., -1.].into_iter().flat_map(|dir| courses(line, dir)) {
-                for (name, nodes, d) in level_sites(&c).into_iter().filter(|site| !site.0.starts_with("백마")) {
+                for (name, nodes, d) in level_sites(&c) {
                     let ways = ways(&c, nodes);
+                    if name.starts_with("백마") {
+                        OPENED.set(Some(false));
+                        boxes += across(&c, &kit, d, &ways)[1];
+                        OPENED.set(None);
+                        continue;
+                    }
                     let [shut, open] = [false, true].map(|open| {
                         OPENED.set(Some(open));
                         (across(&c, &kit, d, &ways), barriers(&c, d - 1., d + 1.).len())
@@ -387,24 +481,24 @@ mod tests {
                     OPENED.set(None);
                     println!("{line} {:+} {name}: {} roads, {shut:?} without the openings, {open:?} with them", c.dir, ways.len());
                     looked += 1;
-                    seen += shut.0 + shut.1;
-                    if ways.is_empty() || open != (0, 0) {
+                    seen += shut.0.iter().sum::<usize>() + shut.1;
+                    if ways.is_empty() || open != ([0, 0], 0) {
                         wrong.push(format!("{line} {:+} {name} at {d:.0}: {} roads, {open:?}", c.dir, ways.len()));
                     }
                 }
                 for site in &gyeongwon_crossings(&c).0 {
                     let ends = site.joints.map(|j| [j[0], j[1]]);
                     let found = across(&c, &kit, site.d, &[(ends, site.width / 2.)]);
-                    println!("{line} {:+} {}: {found}", c.dir, site.name);
+                    println!("{line} {:+} {}: {found:?}", c.dir, site.name);
                     looked += 1;
-                    if found > 0 {
-                        wrong.push(format!("{line} {:+} {} at {:.0}: {found}", c.dir, site.name, site.d));
+                    if found != [0, 0] {
+                        wrong.push(format!("{line} {:+} {} at {:.0}: {found:?}", c.dir, site.name, site.d));
                     }
                 }
             }
         }
         // Without the openings the fences do cross the roads, so the test can see them.
-        assert!(looked > 12 && seen > 0, "{looked} {seen}");
+        assert!(looked > 12 && seen > 0 && boxes > 0, "{looked} {seen} {boxes}");
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 

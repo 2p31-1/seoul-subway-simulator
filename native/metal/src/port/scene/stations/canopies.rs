@@ -11,7 +11,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_concrete::roof as roof_sheet;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
-use crate::scene::props::placing::platform::lamps::{self, GOODS};
+use crate::scene::props::placing::platform::lamps;
 use crate::scene::props::placing::platform::machines;
 use crate::scene::station_survey::station_survey;
 use crate::scene::turnout::platform_end;
@@ -1012,7 +1012,6 @@ pub fn waiting_room(b: &Batch, d: f64, x: f64, f: f64, color: u32) {
 }
 /// Paint of a green drink machine and a cream snack machine.
 pub const VENDORS: [u32; 2] = [0x2f7d4b, 0xd9d5bf];
-const DRINKS: [u32; 9] = [0x7a3b22, 0xd9d3c2, 0x3f8a4e, 0xc33a30, 0x2d5f9e, 0xd98b2b, 0xe9e4d6, 0x3a2a22, 0x8fb7c4];
 /// Drink and snack machines side by side, without the operators' marks. With
 /// `cabinet` the first of them is a stock cabinet. The keys and the coin slot are
 /// on the right for somebody in front (37986, 39576, 38185, 35753, 40098), the
@@ -1020,6 +1019,7 @@ const DRINKS: [u32; 9] = [0x7a3b22, 0xd9d3c2, 0x3f8a4e, 0xc33a30, 0x2d5f9e, 0xd9
 #[allow(clippy::too_many_arguments)]
 pub fn vendors(b: &Batch, d: f64, x: f64, f: f64, s: f64, paint: &[u32], cabinet: bool) {
     let count = paint.len() as f64;
+    let mut goods = vec![];
     for (k, &color) in paint.iter().enumerate() {
         // A bit above the colour marks a store cupboard anywhere in the row.
         let store = cabinet && k == 0 || color & (1 << 24) != 0;
@@ -1051,17 +1051,18 @@ pub fn vendors(b: &Batch, d: f64, x: f64, f: f64, s: f64, paint: &[u32], cabinet
         for i in 0..4 {
             let y = f + 0.8 + 0.235 * i as f64;
             b.box_(Mat::STEEL, glass, x + s * 0.412, y - 0.022, 0.02, 0.036, 0.72, 0xc9ced0);
-            let h = if i > 0 { 0.165 } else { 0.12 };
-            for j in 0..8 {
-                let color = DRINKS[(i * 5 + j * 3 + k * 4 + (j >> 1)) % DRINKS.len()];
-                b.box_(GOODS, glass + s * (j as f64 - 3.5) * 0.086, x + s * 0.418, y + h / 2., 0.034, h, 0.054, color);
-            }
+        }
+        if lamps::melts() {
+            goods.push((glass, k));
+        } else {
+            lamps::bottles(b, b, [glass, x], f, s, k);
         }
         lamps::card(b, d + o, x + s * 0.4, f, s, if k > 0 { 0x3d6fa3 } else { 0x2f8b5c });
         b.box_(Mat::RUBBER, glass, x + s * 0.4, f + 0.32, 0.02, 0.2, 0.62, 0x22262a);
         b.box_(Mat::RUBBER, d + o + s * 0.42, x + s * 0.4, f + 1.15, 0.02, 0.5, 0.18, 0x2e3338);
         b.box_(Mat::LIGHT, d + o + s * 0.42, x + s * 0.412, f + 1.28, 0.012, 0.1, 0.12, 0x9fd0b4);
     }
+    lamps::goods(b, [d, x], f, s, &goods);
     if count > 1. {
         b.face(Mat::SHADOW, d, x, f + 0.03, 1.5, 0.72 + 1.24 * count, 0., 0xffffff, -HALF);
     }

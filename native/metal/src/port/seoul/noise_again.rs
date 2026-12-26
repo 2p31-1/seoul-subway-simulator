@@ -152,8 +152,9 @@ const PLACED: [Placed; 12] = [
     ("K2S", "성수", "glass", 0.06, [[6691.1, 2288.5], [6608.4, 2258.2]]),
     ("K2S", "성수", "charcoal", 0.79, [[6609.7, 860.5], [6484.2, 536.1]]),
     // Beside the depot, after 0bzcHL8UghU 111-126 s. The sheets end where the leads of the depot
-    // are 5 to 8 m from the line on the map, some 300 m from Sindap (within 25 m), and the
-    // stained wall of `PINNED` begins. The kerb would lie across a side track nearer to Sindap, so
+    // are 5 to 8 m from the line on the map, 241 m from the middle of a train at Sindap, and the
+    // stained wall of `PINNED` begins. The film has that some 310 m (276 to 332) from where its
+    // train stood. The kerb would lie across a side track nearer to Sindap, so
     // it ends before that track, est. The masonry and the start of the sheets stay as they were.
     ("K2S", "용답", "curb", 0.07, [[6402.6, 326.2], [6306.2, 103.2]]),
     ("K2S", "용답", "greyTall", 0.72, [[6206.7, -198.5], [6146.4, -356.7]]),
@@ -180,8 +181,9 @@ pub(super) fn placed(c: &Course, from: &str, style: &str, row: [f64; 2], at: &dy
 const HILL: [[f64; 2]; 2] = [[-21266.9, 22948.0], [-21196.6, 22775.0]];
 const CREEPER: [[f64; 2]; 2] = [[-21281.4, 22948.0], [-21231.9, 22775.0]];
 /// The stained retaining wall under the depot, from its end towards Yongdap to the sheets. In
-/// the film it goes on to some 480 m from Sindap (460 to 499 m). It stops at 418 m here, before a
-/// side track 3.6 m from the line, so that end is an estimate. See `yongdap_bank.rs`.
+/// the film it goes on to some 480 m (460 to 499) from where the train stood at Sindap. Here it
+/// stops 359 m from the middle of a train there, before a side track 3.6 m from the line, so that
+/// end is an estimate. See `yongdap_bank.rs`.
 const YARD_WALL: [[f64; 2]; 2] = [[6227.1, -82.7], [6206.7, -198.5]];
 struct Pinned {
     lines: &'static [&'static str],
@@ -198,6 +200,9 @@ const PINNED: [Pinned; 4] = [
     Pinned { lines: &["K4", "Kd"], near: ["오이도", "오이도"], ends: HILL, side: 1., style: "hillWall" },
     Pinned { lines: &["K4", "Kd"], near: ["오이도", "오이도"], ends: CREEPER, side: -1., style: "ivyBank" },
 ];
+/// `false` leaves out the wall of the yard between Yongdap and Sindap, with the earth behind it.
+/// The other rows put right where a wall stands or which one it is, so they always count.
+const YARD: bool = true;
 /// Runs between two points of the map.
 pub(super) fn pinned(c: &Course) -> Vec<NoiseRun> {
     let place = |row: &Pinned| {
@@ -207,7 +212,8 @@ pub(super) fn pinned(c: &Course) -> Vec<NoiseRun> {
         let side = row.side * c.dir * c.layout_sign((a + z) / 2.);
         Some(NoiseRun { first: js::max(0., js::min(a, z)), last: js::max(a, z), side, style: row.style })
     };
-    PINNED.iter().filter(|row| row.lines.contains(&&*c.line.code)).filter_map(place).collect()
+    let shown = |row: &&Pinned| YARD || row.style != "yardWall";
+    PINNED.iter().filter(shown).filter(|row| row.lines.contains(&&*c.line.code)).filter_map(place).collect()
 }
 
 #[cfg(test)]

@@ -6,8 +6,10 @@
 use super::noise::NoiseRow;
 use crate::material::WEB_LOOK;
 
+/// `false` leaves the walls before Jamsil, the last two rows, as the web has them.
+const JAMSIL: bool = true;
 // From 0 or to 1: `find` keeps them clear of the platforms.
-static ROWS: [NoiseRow; 16] = [
+static ROWS: [NoiseRow; 20] = [
     // 1908-1941 s. The left wall is in the sun, the cables on the right one hardly show in the shade.
     ("K2", "구로디지털단지", "대림", 0., 1., 0., "cableCast"),
     // 1998-2028 s on the right, photos 27440, 27463 and 27416 on the left.
@@ -23,11 +25,6 @@ static ROWS: [NoiseRow; 16] = [
     ("K2", "대림", "신도림", 0.265, 0.315, 0., "plateGirder"),
     ("K2", "대림", "신도림", 0.315, 0.505, 0., "tallPane"),
     ("K2", "대림", "신도림", 0.53, 0.69, 0., "tallPane"),
-    // Tall ribbed sheets on both sides (gPu-4oOsXZc 3531-3555 s, 8NF0WlOcXkQ 2409-2427 s), then
-    // dark boards that one cannot see through, where the web has a low wire net. The places are
-    // those of the web: the two films put the change up to 200 m nearer to Jamsillaru.
-    ("K2", "잠실나루", "잠실", 0.11, 0.40, 0., "opaque"),
-    ("K2", "잠실나루", "잠실", 0.40, 0.56, 0., "darkPanel"),
     // Photo 28827 on both sides, near Buramsan. Where it ends is an estimate.
     ("K4", "불암산", "상계", 0., 0.5, 0., "ribCast"),
     // Photos 1384 and 28764 towards Buramsan, 1385, 1430 and 24485 towards Nowon, over
@@ -36,6 +33,13 @@ static ROWS: [NoiseRow; 16] = [
     ("K4", "상계", "노원", 0., 0.35, 0., "foldPane"),
     // Photo 26272 on the left, beside the crossover. Its end is an estimate too.
     ("K4", "노원", "창동", 0., 0.2, -1., "ribCast"),
+    // Towards Hanyang University at Ansan from the platforms of Jungang the bands stand on the
+    // south side only (26272, and 26060 from the road there). Three tubes run along the north
+    // side as far as one can see. Beyond that it is an estimate.
+    ("K4", "한대앞", "중앙", 0.62, 1., -1., "ansanBands"),
+    ("K4", "한대앞", "중앙", 0.62, 1., 1., "pipeRail"),
+    ("Kd", "한대앞", "중앙", 0.62, 1., -1., "ansanBands"),
+    ("Kd", "한대앞", "중앙", 0.62, 1., 1., "pipeRail"),
     // Photos 45543 and 45547 on both sides. It gives way to the walls of the ramp, an estimate.
     ("Km", "양촌", "구래", 0., 0.065, 0., "barbFence"),
     // Photos 27892 and 42419: green, on the outer side of the road from Seoul, on past
@@ -46,6 +50,11 @@ static ROWS: [NoiseRow; 16] = [
     // port comes down to the rail behind its end only. Nearer to the bore the two roads spread.
     // Both ends are estimates, the second by the last bridge.
     ("K6", "봉화산", "신내", 0.46, 0.8, -1., "tierPanel"),
+    // Tall ribbed sheets on both sides (gPu-4oOsXZc 3531-3555 s, 8NF0WlOcXkQ 2409-2427 s), then
+    // dark boards that one cannot see through, where the web has a low wire net. The places are
+    // those of the web: the two films put the change up to 200 m nearer to Jamsillaru.
+    ("K2", "잠실나루", "잠실", 0.11, 0.40, 0., "opaque"),
+    ("K2", "잠실나루", "잠실", 0.40, 0.56, 0., "darkPanel"),
 ];
 
 #[cfg(test)]
@@ -60,7 +69,10 @@ pub fn rows() -> &'static [NoiseRow] {
     if let Some(on) = SEEN.get() {
         return if on { &ROWS } else { &[] };
     }
-    if WEB_LOOK { &[] } else { &ROWS }
+    if WEB_LOOK {
+        return &[];
+    }
+    if JAMSIL { &ROWS } else { &ROWS[..ROWS.len() - 2] }
 }
 
 #[cfg(test)]

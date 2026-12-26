@@ -1,5 +1,6 @@
-//! Three machines that differ from the drink machines of `vendors`: a slim one for coffee
-//! with a tall picture and one column of keys, one for espresso, and a wide one for snacks.
+//! Four machines that differ from the drink machines of `vendors`: a slim one for coffee
+//! with a tall picture and one column of keys, one for espresso, a wide one for snacks and
+//! one with a tall touch screen.
 //! Seen in the photographs named below. Sizes are estimates against the drink machines
 //! beside them, and all have the width of those: on site the slim one is narrower and the
 //! one for snacks wider. No lettering, the tones of the goods are arbitrary.
@@ -22,7 +23,9 @@ pub(crate) const ESPRESSO: u32 = 1 << 27;
 /// Guro (#40309), Sinimun (#36702), Jemulpo (#35765), Anyang (#37780), Pyeongtaek (#37440),
 /// Geumchon (#40401), Seoul Station (#40323) and Byeollae (#36193).
 pub(crate) const SNACK: u32 = 1 << 28;
-pub(crate) const KINDS: u32 = SLIM | ESPRESSO | SNACK;
+/// Yeongdeungpo (#38194), Gwanak (#37790) and Handaeap (#43020).
+pub(crate) const TOUCH: u32 = 1 << 29;
+pub(crate) const KINDS: u32 = SLIM | ESPRESSO | SNACK | TOUCH;
 /// Frame of the yellow slim machines.
 pub(crate) const YELLOW: u32 = 0xdcab26;
 /// The light machines for snacks have a teal panel (#40309, #40401, #40323), the others a
@@ -86,6 +89,28 @@ pub(crate) fn front(b: &Batch, [d, x]: [f64; 2], f: f64, s: f64, kind: u32, colo
                 }
                 for u in [-0.27, -0.12] {
                     part(b, GOODS, 0.026, [u, 1.38], [0.07, 0.52], 0x6f979e);
+                }
+            });
+        }
+        TOUCH => {
+            // A lit upright screen in a dark frame, the parts to pay beside it and a wide
+            // hatch below. The screen is orange by day in #38194 and #43020. At night it is
+            // an estimate.
+            face(Mat::RUBBER, [-0.12, 1.21], [0.8, 1.16], 0x16191c);
+            over(GOODS, [-0.12, 1.25], [0.64, 1.0], 0xdd8f4c);
+            face(Mat::RUBBER, [0.42, 1.36], [0.2, 0.62], 0x3a3f44);
+            face(Mat::STEEL, [-0.06, 0.34], [0.8, 0.22], 0x8b9093);
+            detail(&|b, lod| {
+                part(b, GOODS, 0.018, [-0.12, 1.71], [0.64, 0.08], 0xdce8ec);
+                part(b, Mat::PAINT, 0.018, [0.42, 1.27], [0.13, 0.12], 0xc8641f);
+                part(b, Mat::RUBBER, 0.018, [-0.06, 0.32], [0.7, 0.12], 0x2b3034);
+                if lod != Lod::Near {
+                    return (0..5).for_each(|i| part(b, GOODS, 0.018, [-0.12, 0.85 + 0.19 * f64::from(i)], [0.56, 0.1], 0xeab886));
+                }
+                part(b, GOODS, 0.018, [0.42, 1.55], [0.11, 0.07], 0xb9c9cc);
+                for i in 0..20_u32 {
+                    let at = [-0.345 + 0.15 * f64::from(i % 4), 0.85 + 0.19 * f64::from(i / 4)];
+                    part(b, GOODS, 0.018, at, [0.11, 0.13], [0xf3cfa4, 0xe9e2d6, 0xe7a765][(i as usize * 2 + i as usize / 4) % 3]);
                 }
             });
         }
@@ -160,6 +185,7 @@ mod tests {
         ("Kc", "P313", 3, [0, 0, 1]),
         ("Kf", "P124", 3, [0, 0, 1]),
     ];
+    const TOUCHED: [(&str, &str, usize, usize); 3] = [("K1", "139 far", 2, 1), ("K1", "P146", 4, 1), ("K4", "449", 2, 1)];
     fn data() -> Arc<Database> {
         Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap()
     }
@@ -178,6 +204,12 @@ mod tests {
             let row = vending(line, stop).unwrap();
             let count = [SLIM, ESPRESSO, SNACK].map(|kind| row.iter().filter(|p| *p & KINDS == kind).count());
             assert_eq!((row.len(), count), (all, kinds), "{line} {stop}");
+        }
+        // Which place has the touch screen.
+        for (line, stop, all, place) in TOUCHED {
+            let row = vending(line, stop).unwrap();
+            let there: Vec<usize> = (0..row.len()).filter(|&i| row[i] & KINDS == TOUCH).collect();
+            assert_eq!((row.len(), there), (all, vec![place]), "{line} {stop}");
         }
     }
 
@@ -204,7 +236,7 @@ mod tests {
             assert!(mid > 0 && mid <= 130, "{kind:x}: {mid} further off");
         }
     }
-    const KINDS_EACH: [u32; 3] = [SLIM, ESPRESSO, SNACK];
+    const KINDS_EACH: [u32; 4] = [SLIM, ESPRESSO, SNACK, TOUCH];
 
     /// In the real stations, from both directions: side by side without a machine in
     /// another, on the platform, behind the tactile strip and with room in front.
@@ -279,6 +311,9 @@ mod tests {
             }
         }
         for (_, stop, ..) in ROWS {
+            assert!(seen.contains(stop), "no machines were seen at {stop}");
+        }
+        for stop in ["P146", "449"] {
             assert!(seen.contains(stop), "no machines were seen at {stop}");
         }
         assert!(wrong.is_empty(), "{wrong:#?}");

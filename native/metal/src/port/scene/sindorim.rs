@@ -167,6 +167,8 @@ fn access(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs) {
     let start = -24.;
     let length = 15.;
     let rise = 8.32 - f;
+    #[cfg(test)]
+    crate::scene::props::placing::platform::clear::flight([at(start), at(start + length)], x, 1.28 + 0.33 / 2.);
     for j in (0..44).map(f64::from) {
         let h = rise * (j + 1.) / 44.;
         let d = at(start + (j + 0.5) * length / 44.);

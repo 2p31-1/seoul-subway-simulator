@@ -189,12 +189,14 @@ fn nothing_is_sold_before_the_stairs() {
     assert!(close.is_empty(), "{} too close: {close:#?}", close.len());
 }
 
-/// The stairs to a hall over the tracks of Line 1 are asked where they are drawn. The strip
-/// before their foot ends 0.72 m from it. Nothing that is sold or stored, and none of the
-/// things at the end of a platform, stands within two metres of that strip or in the flight.
+/// The stairs to a hall over the tracks of Line 1 are asked where they are drawn, those of
+/// Noryangjin, Yeongdeungpo, Sindorim, Guro and Geumjeong too, which have files of their own.
+/// Guil and Incheon have none on the platforms. Nothing that is sold or stored, and none of the
+/// things at the end of a platform, stands in the flight or within two metres of the strip
+/// before its foot, or of the foot where there is no strip.
 #[test]
 fn nothing_is_sold_before_the_stairs_of_a_hall() {
-    const STRIP: f64 = 0.55 + 0.33 / 2.;
+    const OWN: [&str; 6] = ["136", "139", "140", "141", "P149", "443"];
     const FREE: f64 = 2.;
     const ENDS: [&str; 7] = ["gate", "steps", "stripes", "hut", "danger", "warning", "closing"];
     let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
@@ -204,11 +206,12 @@ fn nothing_is_sold_before_the_stairs_of_a_hall() {
     let mut asked = BTreeSet::new();
     let mut unasked = BTreeSet::new();
     let mut close = vec![];
-    for line in ["K1", "K1S", "K1D"] {
+    for line in ["K1", "K1S", "K1D", "K4"] {
         for c in courses(&db, line) {
             for st in &c.stations {
                 let code = &*st.stop.code;
-                if st.absent || below_concourse(st) || form_of(code).is_none_or(|form| form.hall.is_none()) {
+                let hall = line != "K4" && !below_concourse(st) && form_of(code).is_some_and(|form| form.hall.is_some());
+                if st.absent || !hall && !OWN.contains(&code) {
                     continue;
                 }
                 PLACED.with_borrow_mut(Vec::clear);
@@ -228,8 +231,10 @@ fn nothing_is_sold_before_the_stairs_of_a_hall() {
                     if !floors.is_empty() && floor(x).is_none() {
                         continue;
                     }
-                    for &[foot, head, _] in flights.iter().filter(|p| floor(p[2]) == floor(x)) {
-                        let before = foot + js::sign(foot - head) * STRIP;
+                    // Yeongdeungpo gives no list of its platforms.
+                    let same = |u: f64| if floors.is_empty() { js::abs(u - x) < 6. } else { floor(u) == floor(x) };
+                    for &[foot, head, _, strip] in flights.iter().filter(|p| same(p[2])) {
+                        let before = foot + js::sign(foot - head) * strip;
                         // Beyond the head there is the wall of the hall.
                         let past = js::sign(foot - head) * (d - before) - half;
                         let behind = js::sign(head - foot) * (d - head) - half;
@@ -251,7 +256,10 @@ fn nothing_is_sold_before_the_stairs_of_a_hall() {
         println!("{thing}: {free:.1} m from the strip");
     }
     println!("{} asked, without flights of their own: {unasked:?}", asked.len());
-    for code in ["143", "144", "150", "158", "P142", "P151", "P159", "P164"] {
+    for code in OWN {
+        assert!(asked.contains(code), "no flight seen at {code}: {asked:?}");
+    }
+    for code in ["143", "144", "149", "150", "151", "158", "P142", "P150", "P151", "P159", "P164"] {
         assert!(asked.contains(code), "no flight seen at {code}: {asked:?}");
         assert!(nearest.keys().any(|k| k.split(' ').nth(1) == Some(code)), "nothing seen at {code}");
     }

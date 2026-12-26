@@ -4,7 +4,7 @@
 //!
 //! The wall itself is the "yardWall" of `noise_again.rs`. Its height is read against the eye
 //! of someone who stands in the train. Where it ends towards Yongdap is an estimate: the
-//! film has it some 50 m longer, but there the map has a side track 3.6 m from the line. The
+//! film has it some 120 m longer, but there the map has a side track 3.6 m from the line. The
 //! tracks of the depot lie lower here than in the film, so the earth falls to them behind the crest.
 use super::geometry::{Batch, P, P3, Sweep, random};
 use super::open_concrete::cement;

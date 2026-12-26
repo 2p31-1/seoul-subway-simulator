@@ -233,6 +233,7 @@ impl End<'_> {
 mod tests {
     use super::*;
     use crate::material::Surfaces;
+    use crate::scene::pieces::{points, put};
     use crate::scene::station::Station;
     use crate::seoul::network::{Database, departure, seoul_network};
     use std::sync::Arc;
@@ -273,20 +274,21 @@ mod tests {
                         let d = st.d + way * st.half;
                         let gap = gap_at(c, d);
                         close(&b, code, d, way, [left, right], js::sign((left + right) / 2. - gap / 2.), floor);
-                        let draws = b.finish().draws;
-                        crate::scene::props::shine::dull("platform end", &draws, &kit, Some([c.frame(d).dx, c.frame(d).dz]));
-                        for draw in &draws {
-                            let crate::model::Shape::Standard(g) = &draw.shape else { continue };
-                            for (m, v) in draw.instances.iter().flat_map(|i| g.vertices.iter().map(move |v| (i.matrix(), v))) {
-                                let q = *v.p().apply_matrix4(m);
-                                let axis = c.frame(d);
-                                let along = d + (q.x - axis.x) * axis.dx + (q.z - axis.z) * axis.dz;
-                                let axis = c.frame(along);
-                                let x = (-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * c.layout_sign(along);
-                                let spare = js::min(js::abs(x), js::abs(x - gap)) - c.line.train.width / 2.;
-                                assert!(spare > 0.2, "{dir:+} {code}: {spare:.3} m to the train");
-                            }
+                        let model = b.finish();
+                        crate::scene::props::shine::dull("platform end", &model.draws, &kit, Some([c.frame(d).dx, c.frame(d).dz]));
+                        let spare = |q: &crate::geom::Vector3| {
+                            let axis = c.frame(d);
+                            let along = d + (q.x - axis.x) * axis.dx + (q.z - axis.z) * axis.dz;
+                            let axis = c.frame(along);
+                            let x = (-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * c.layout_sign(along);
+                            js::min(js::abs(x), js::abs(x - gap)) - c.line.train.width / 2.
+                        };
+                        for q in &points(&model) {
+                            assert!(spare(q) > 0.2, "{dir:+} {code}: {:.3} m to the train", spare(q));
                         }
+                        // A box or a mesh on the track would be seen.
+                        let seen = |m: &crate::model::Model| points(m).iter().any(|q| spare(q) < 0.0_f64);
+                        assert!(put(c, &kit, [d, 0.0_f64, 1.0_f64]).iter().all(seen), "{dir:+} {code}: blind");
                     }
                 }
             }
@@ -339,7 +341,16 @@ mod tests {
             namwirye(&b, &model.st, at, span, fence, 1.);
             let frame = c.frame(d);
             let (mut count, mut high) = (0, 0_f64);
-            for i in b.finish().draws.iter().flat_map(|draw| draw.instances.iter()) {
+            let model = b.finish();
+            // Every corner, of the meshes as well, is as far from the trains as at the other ends.
+            let spare = |q: &crate::geom::Vector3| {
+                let across = ((q.z - frame.z) * frame.dx - (q.x - frame.x) * frame.dz) * c.layout_sign(d);
+                js::min(js::abs(across), js::abs(across - gap)) - c.line.train.width / 2.0_f64
+            };
+            let least = |m: &crate::model::Model| points(m).iter().map(spare).fold(f64::INFINITY, js::min);
+            assert!(least(&model) > 0.2_f64, "{dir:+}: {:.3} m to the train", least(&model));
+            assert!(put(&c, &kit, [d, 0.0_f64, 1.0_f64]).iter().all(|m| least(m) < 0.0_f64), "{dir:+}: a thing on the track is not seen");
+            for i in model.draws.iter().flat_map(|draw| draw.instances.iter()) {
                 let e = i.matrix().elements;
                 let along = (e[12] - frame.x) * frame.dx + (e[14] - frame.z) * frame.dz;
                 let across = ((e[14] - frame.z) * frame.dx - (e[12] - frame.x) * frame.dz) * c.layout_sign(d);

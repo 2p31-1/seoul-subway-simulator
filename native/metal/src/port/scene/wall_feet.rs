@@ -52,8 +52,9 @@ mod tests {
     use super::*;
     use crate::course::Course;
     use crate::material::Surfaces;
-    use crate::model::Shape;
+    use crate::model::Model;
     use crate::scene::acoustic_wall::look_of;
+    use crate::scene::pieces::{pieces, put};
     use crate::scene::verge::{Barrier, barrier, barriers, stands_at};
     use crate::scene::way::outer_axis;
     use crate::scene::wayside::cross_section;
@@ -69,20 +70,28 @@ mod tests {
             Arc::new(Course::new(&plan.line, dir, &tracks))
         })
     }
-    /// Offset from the outer track and level above the rail of what is drawn of a run.
-    fn drawn(c: &Arc<Course>, run: &Barrier, side: f64, [a, z]: [f64; 2]) -> Vec<[f64; 2]> {
+    fn built(c: &Arc<Course>, run: &Barrier, side: f64, [a, z]: [f64; 2]) -> Model {
         let b = Batch::new(c, &Surfaces::open(), "");
         barrier(&b, &Barrier { a, z, ..*run }, side, &|d| outer_axis(c, d, side), None);
-        let mut out: Vec<[f64; 2]> = vec![];
-        for draw in b.finish().draws.iter().filter(|r| r.instances.is_empty()) {
-            let Shape::Standard(g) = &draw.shape else { continue };
-            for v in &g.vertices {
-                let [x, y, w] = v.position.map(f64::from);
-                let (d, off) = cross_section(c, x, w, (a + z) / 2.0_f64);
-                out.push([(off - outer_axis(c, d, side)) * side, y - c.frame(d).y]);
-            }
-        }
-        out
+        b.finish()
+    }
+    /// Offset from the outer track and level above the rail of the corners of each piece near
+    /// `mid`, either of the meshes or of the boxes.
+    fn corners(c: &Course, model: &Model, side: f64, mid: f64, boxes: bool) -> Vec<Vec<[f64; 2]>> {
+        let place = |p: &crate::geom::Vector3| {
+            let (d, off) = cross_section(c, p.x, p.z, mid);
+            [(off - outer_axis(c, d, side)) * side, p.y - c.frame(d).y]
+        };
+        pieces(model).iter().filter(|p| p.origin.is_some() == boxes).map(|p| p.points.iter().map(place).collect()).collect()
+    }
+    /// The same of the meshes of a run. The ledge and the plinth are swept.
+    fn drawn(c: &Arc<Course>, run: &Barrier, side: f64, [a, z]: [f64; 2]) -> Vec<[f64; 2]> {
+        corners(c, &built(c, run, side, [a, z]), side, (a + z) / 2.0_f64, false).concat()
+    }
+    /// The nearest to the track of the boxes that reach through the level of the ledge.
+    fn boxes_at_the_ledge(c: &Course, model: &Model, side: f64, mid: f64) -> f64 {
+        let through = |p: &&Vec<[f64; 2]>| p.iter().any(|q| q[1] < LEDGE + 0.05_f64) && p.iter().any(|q| q[1] > LEDGE - 0.05_f64);
+        corners(c, model, side, mid, true).iter().filter(through).flatten().map(|q| q[0]).fold(f64::INFINITY, f64::min)
     }
 
     /// Two sections of one name would give a wall the drawing of the other.
@@ -131,7 +140,13 @@ mod tests {
                     if low > -2.7_f64 {
                         wrong.push(format!("{line} {:+} {style} at {mid:.0}: {low:.2}", c.dir));
                     }
-                    // The tests of the roads are told no less than that.
+                    // The tests of the roads are told no less than that, nor than the boxes of the wall.
+                    let lowest = |model: &Model| corners(&c, model, run.side, mid, true).iter().flatten().map(|p| p[1]).fold(low, f64::min);
+                    let there = put(&c, &Surfaces::open(), [mid, outer_axis(&c, mid, run.side), low - 1.0_f64]);
+                    if lowest(&there[0]) >= low {
+                        wrong.push(format!("{line} {:+} {style} at {mid:.0}: a box below it is not seen", c.dir));
+                    }
+                    let low: f64 = lowest(&built(&c, &run, run.side, [mid - 6.0_f64, mid + 6.0_f64]));
                     let told: f64 = stands_at(&c, &run, run.side, mid).1[0];
                     if told > low + 0.3_f64 {
                         wrong.push(format!("{line} {:+} {style} at {mid:.0}: drawn to {low:.2}, told {told:.2}", c.dir));
@@ -165,6 +180,15 @@ mod tests {
                                 drawn(&c, &run, side, [a, z]).into_iter().filter(level).map(|p| p[0]).fold(f64::INFINITY, f64::min)
                             };
                             let (at, past) = (edge(d - 0.4_f64, d + 0.4_f64), edge(d + 0.5_f64, d + 0.9_f64));
+                            let own = built(&c, &run, side, [d - 0.4_f64, d + 0.4_f64]);
+                            let boxes: f64 = boxes_at_the_ledge(&c, &own, side, d);
+                            if boxes < 2.79_f64 {
+                                wrong.push(format!("{:+} mast at {d:.0}, side {side}: a box at {boxes:.2}", c.dir));
+                            }
+                            let there = put(&c, &Surfaces::open(), [d, outer_axis(&c, d, side) + side * 2.6_f64, LEDGE]);
+                            if boxes_at_the_ledge(&c, &there[0], side, d) >= 2.79_f64 {
+                                wrong.push(format!("{:+} mast at {d:.0}, side {side}: a box in its foot is not seen", c.dir));
+                            }
                             if at < 2.79_f64 {
                                 wrong.push(format!("{:+} mast at {d:.0}, side {side}: {at:.2}", c.dir));
                             }

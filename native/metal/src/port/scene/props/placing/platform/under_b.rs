@@ -95,8 +95,15 @@ pub(super) fn things(line: &str, stop: &str) -> &'static [(Thing, f64)] {
         // By a notice board (37183).
         ("K7", "731") => &[(Tower, ANY)],
         // The cooler at the end of a bench (34941), the basket right of a name board
-        // (5884), a bottle beside one (836).
-        ("K7", "735") => &[(Tower, 41.7), (BASKET, ANY), (Bottle, NEXT)],
+        // (5884), a bottle beside one (836), the two machines (37711).
+        ("K7", "735") => &[(Tower, 41.7), (BASKET, ANY), (Bottle, NEXT), (Row(under_row::DRINKS_COFFEE), ANY)],
+        // The two machines (36105).
+        ("K7", "720") => &[(Row(under_row::DRINKS_DULL_COFFEE), ANY)],
+        // Of the row with the drink machine (38041) two cupboards and the coffee machine
+        // are left out: the bay has no room for them. The platform is an estimate.
+        ("K5" | "K5M", "525") => &[(DRINKS, ANY)],
+        // A blue machine (41005).
+        ("K5" | "K5M", "526") => &[(Drinks(0x1c4f9c), ANY)],
         // Between a bench and a map, the stairs in sight (46056).
         ("K7", "743") => &[(BASKET, 26.2)],
         // From a bench: the telephone, then the post (36233).
@@ -277,7 +284,10 @@ pub(super) const ROWS: &[(&str, &str, &[&str])] = &[
     ("K7", "721", &["under bottle"]),
     ("K7", "727", &["under bottle"]),
     ("K7", "731", &["under tower"]),
-    ("K7", "735", &["under tower", "under basket", "under bottle"]),
+    ("K7", "735", &["under tower", "under basket", "under bottle", "under pair"]),
+    ("K7", "720", &["under pair"]),
+    ("K5", "525", &["under drinks"]),
+    ("K5", "526", &["under drinks"]),
     ("K7", "743", &["under basket"]),
     ("K8", "808", &["under phone", "under safe post"]),
     ("K8", "809", &["under safe post", "under basket"]),

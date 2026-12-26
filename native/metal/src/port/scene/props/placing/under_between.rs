@@ -11,6 +11,8 @@ use crate::scene::stations::lot::{BLACKTOP, LINE, Lot, Path, Point, ROAD};
 use crate::scene::street_finish::ASPHALT;
 use crate::scene::verge::verge_land;
 
+/// `false` leaves the ground beside the piers without its paths.
+const ON: bool = true;
 const RED: (Mat, u32) = (ASPHALT, 0xe0806c);
 const GREEN: (Mat, u32) = (ASPHALT, 0x86b48c);
 const CONCRETE: u32 = 0x8f8d86;
@@ -112,11 +114,11 @@ impl Way {
 }
 /// Ground of the paths of a line, where nothing else may grow.
 pub(crate) fn under_between_ground(line: &str, x: f64, z: f64) -> bool {
-    !WEB_LOOK && WITH_STREETS && WAYS.iter().any(|w| w.lines.contains(&line) && w.covered(x, z))
+    ON && !WEB_LOOK && WITH_STREETS && WAYS.iter().any(|w| w.lines.contains(&line) && w.covered(x, z))
 }
 /// What the tile `k` of the city has of them.
 pub(crate) fn under_between(b: &Batch, k: (i32, i32)) {
-    if !WEB_LOOK && WITH_STREETS {
+    if ON && !WEB_LOOK && WITH_STREETS {
         WAYS.iter().filter(|w| w.tile == k).for_each(|w| draw(b, w));
     }
 }

@@ -74,7 +74,8 @@ fn draw(b: &Batch, st: &Platform, bed: [f64; 2], [first, last]: [f64; 2]) {
 mod tests {
     use super::*;
     use crate::material::Surfaces;
-    use crate::model::Shape;
+    use crate::model::{Model, Shape};
+    use crate::scene::pieces::{points, put};
     use crate::scene::station::Station;
     use crate::scene::way::{gap_at, siding_at};
     use crate::seoul::city;
@@ -99,21 +100,21 @@ mod tests {
             let bed: [f64; 2] = [lo, gap_at(&c, st.d) - lo];
             let b = Batch::new(&c, &kit, "");
             draw(&b, st, bed, [st.d - st.half, st.d + st.half]);
-            let (mut least, mut most): (f64, f64) = (f64::INFINITY, 0.0_f64);
-            for draw in &b.finish().draws {
-                let Shape::Standard(g) = &draw.shape else { continue };
-                let mut points: Vec<[f64; 2]> = vec![];
-                if draw.instances.is_empty() {
-                    points.extend(g.vertices.iter().map(|v| [f64::from(v.position[0]), f64::from(v.position[2])]));
-                }
-                points.extend(draw.instances.iter().map(|i| [f64::from(i.columns[3][0]), f64::from(i.columns[3][2])]));
-                for [x, z] in points {
-                    let (d, off) = crate::scene::wayside::cross_section(&c, x, z, st.d);
+            // Of every corner, the posts have a width too.
+            let room = |model: &Model| {
+                let (mut least, mut most): (f64, f64) = (f64::INFINITY, 0.0_f64);
+                for p in points(model) {
+                    let (d, off) = crate::scene::wayside::cross_section(&c, p.x, p.z, st.d);
                     for road in roads(d) {
                         least = least.min((off - road).abs());
                     }
                     most = most.max((d - st.d).abs());
                 }
+                (least, most)
+            };
+            let (least, most) = room(&b.finish());
+            if put(&c, &kit, [st.d, 0.0_f64, 1.0_f64]).iter().any(|m| room(m).0 >= 3.0_f64) {
+                wrong.push(format!("{code} {dir}: a thing on the track is not seen"));
             }
             println!("{code} {dir}: {least:.2} m from a track, up to {most:.0} m from the middle");
             if !(3.0_f64..12.0_f64).contains(&least) || (most - st.half).abs() > 3.0_f64 {

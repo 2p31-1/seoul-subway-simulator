@@ -67,8 +67,9 @@ mod tests {
     use crate::course::Course;
     use crate::js;
     use crate::material::{Mat, Surfaces};
-    use crate::model::Shape;
+    use crate::model::Model;
     use crate::scene::geometry::Batch;
+    use crate::scene::pieces::{pieces, put};
     use crate::scene::verge::{Barrier, VergeLand, barrier, nearest_face, set_verge_land};
     use crate::scene::way::outer_axis;
     use crate::seoul::city;
@@ -122,19 +123,25 @@ mod tests {
                     );
                     let b = Batch::new(&c, &kit, "");
                     barrier(&b, &run, side, &|d| outer_axis(&c, d, side), None);
-                    let draws = b.finish().draws;
+                    let model = b.finish();
                     // Lowest and highest point of the wires, and the lowest of the kerb.
                     let ends = |key: Mat| {
-                        let mut out: [f64; 2] = [f64::INFINITY, f64::NEG_INFINITY];
-                        for draw in draws.iter().filter(|r| r.material == key && r.instances.is_empty()) {
-                            let Shape::Standard(g) = &draw.shape else { continue };
-                            for v in &g.vertices {
-                                let y: f64 = f64::from(v.position[1]) - land;
-                                out = [out[0].min(y), out[1].max(y)];
-                            }
-                        }
-                        out
+                        let all = pieces(&model).into_iter().filter(|p| p.draw.material == key).map(|p| p.levels());
+                        let all = all.fold([f64::INFINITY, f64::NEG_INFINITY], |out: [f64; 2], y| [out[0].min(y[0]), out[1].max(y[1])]);
+                        all.map(|y| y - land)
                     };
+                    // The posts stand on the land one by one. The lowest of all would hide one in the air.
+                    let floats = |model: &Model| -> Vec<f64> {
+                        let feet = pieces(model).into_iter().filter(|p| p.origin.is_some()).map(|p| p.levels()[0] - land);
+                        feet.filter(|foot| *foot > 0.15_f64).collect()
+                    };
+                    let posts: usize = pieces(&model).iter().filter(|p| p.origin.is_some()).count();
+                    if posts == 0_usize || !floats(&model).is_empty() {
+                        wrong.push(format!("{d:.0} {side} {depth}: {posts} parts of posts, in the air {:.2?}", floats(&model)));
+                    }
+                    if floats(&put(&c, &kit, [d, x, depth + 1.0_f64])[0]).is_empty() {
+                        wrong.push(format!("{d:.0} {side} {depth}: a box in the air is not seen"));
+                    }
                     let ([low, high], [deep, _]) = (ends(Mat::STEEL), ends(Mat::CEMENT));
                     println!("{d:.0} {side} {depth}: wires {low:.2} to {high:.2}, kerb {deep:.2}");
                     if low.abs() > 0.15_f64 || (high - 2.02_f64).abs() > 0.15_f64 || deep > -0.5_f64 {

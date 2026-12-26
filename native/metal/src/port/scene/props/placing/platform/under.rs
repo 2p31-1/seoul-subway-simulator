@@ -53,6 +53,9 @@ pub(super) enum Thing {
     /// Steel doors with small panes, let into the wall.
     Doors,
     Drinks(u32),
+    /// Machines and cupboards side by side (`under_row.rs`), from left to right for
+    /// somebody before them. The bits above the colours are those of `vendors`.
+    Row(&'static [u32]),
     Heart,
     Bottle,
     /// White doors with dark panes, level with the wall under a blue strip.
@@ -70,6 +73,8 @@ impl Thing {
             Thing::Pillar => "under pillar",
             Thing::Case(_) | Thing::Doors => "under case",
             Thing::Drinks(_) => "under drinks",
+            Thing::Row([_, _]) => "under pair",
+            Thing::Row(_) => "under row",
             Thing::Heart => "under heart",
             Thing::Bottle => "under bottle",
             Thing::Niche => "under niche",
@@ -86,6 +91,7 @@ impl Thing {
             Thing::Case(_) => 0.65,
             Thing::Doors => 0.7,
             Thing::Drinks(_) => 0.65,
+            Thing::Row(row) => row.len() as f64 * 0.62 + 0.03,
             Thing::Heart => 0.33,
             Thing::Bottle => 0.2,
             Thing::Niche => 0.67,
@@ -113,7 +119,7 @@ impl Thing {
             Thing::Pillar => 0.17,
             Thing::Case(_) => 0.24,
             Thing::Doors => 0.04,
-            Thing::Drinks(_) => 0.42,
+            Thing::Drinks(_) | Thing::Row(_) => 0.42,
             Thing::Heart => 0.3,
             Thing::Bottle => 0.17,
             Thing::Niche => 0.04,
@@ -163,8 +169,9 @@ pub(super) fn things(line: &str, stop: &str) -> &'static [(Thing, f64)] {
         ("K5", "558") => &[(Doors, 39.3), (Phone(PINK, ORANGE), 28.)],
         // The cabinet beside a name board, the telephone past it (6676, 6677).
         ("K5", "557") => &[(CABINET, 25.), (Phone(PINK, ORANGE), 29.)],
-        // Past a name board and a hydrant (5836), beside a name board (36567).
-        ("K7", "757") => &[(Phone(RED, YELLOW), 30.), (Case(0x746c57), -30.)],
+        // Past a name board and a hydrant (5836), beside a name board (36567). The
+        // machine and its cupboards (36568).
+        ("K7", "757") => &[(Phone(RED, YELLOW), 30.), (Case(0x746c57), -30.), (Row(under_row::TWO_CUPBOARDS), ANY)],
         // Past a name board (6666), before the lift (6663).
         ("K7", "760") => &[(Phone(RED, YELLOW), -34.), (Case(0xc8743a), 28.)],
         // On the leaning wall, just before the foot of the stairs (6341). Both
@@ -174,12 +181,12 @@ pub(super) fn things(line: &str, stop: &str) -> &'static [(Thing, f64)] {
         // Between hydrants and a bench (6612), beside the hand lamps (6616), and
         // beside a hydrant near a corner (36185).
         ("K8", "804") => &[(Phone(PINK, ORANGE), 35.4), (Drinks(0xe9ebec), -28.), (Heart, -48.)],
-        // Beside a name board (5794) and near a hydrant (42366).
-        ("K3", "310") => &[(Phone(RED, YELLOW), 30.), (Bottle, -34.)],
+        // Beside a name board (5794) and near a hydrant (42366). The machine (36419).
+        ("K3", "310") => &[(Phone(RED, YELLOW), 30.), (Bottle, -34.), (Row(under_row::GREY_PAIR), ANY)],
         // Beside a name board (42369).
         ("K3", "311") => &[(Phone(RED, YELLOW), 30.)],
-        // Between a name board and a bench (6816).
-        ("K2", "238") => &[(Pillar, -35.)],
+        // Between a name board and a bench (6816). The row (36652), the snacks (2968).
+        ("K2", "238") => &[(Pillar, -35.), (Row(under_row::TAN_COFFEE_LAST), ANY), (under_row::SNACKS, ANY), (under_low::GREEN_BASKET, ANY)],
         // Beside a name board and the maps (29688).
         ("K2", "207") => &[(CABINET, ANY)],
         // The lamps right beside a name board (7322, 7324, 7327). The pillar stands
@@ -187,8 +194,8 @@ pub(super) fn things(line: &str, stop: &str) -> &'static [(Thing, f64)] {
         ("K2D", "234-1") => &[(Lamps, 30.7), (Pillar, 25.7)],
         // Between a name board and the blue locker (7315).
         ("K2D", "234-2") => &[(Lamps, 30.7)],
-        // At the end of a picture, past a bench (7295).
-        ("K4", "439") => &[(Bottle, 39.6)],
+        // At the end of a picture, past a bench (7295). The machine (38675).
+        ("K4", "439") => &[(Bottle, 39.6), (Row(under_row::GREY_PAIR), ANY)],
         // At the wall behind the stools (35385).
         ("K1" | "K1S" | "K1D", "128") => &[(Bottle, 30.)],
         // The case of lamps at one end of a name board (34003).
@@ -199,32 +206,65 @@ pub(super) fn things(line: &str, stop: &str) -> &'static [(Thing, f64)] {
         ("K1" | "K1S" | "K1D", "132") => &[(Tower, ANY)],
         // Lamps at one end of the board (33487, 3515), a bottle at the other (3515).
         ("K2", "202") => &[(Lamps, ANY), (Bottle, NEXT)],
-        // On both sides of the blue locker, about 25 m before stairs (18503).
-        ("K2", "203") => &[(Pillar, 40.), (Tower, NEXT)],
+        // On both sides of the blue locker, about 25 m before stairs (18503). The
+        // machines, those for snacks apart from the others (27431, 37656).
+        ("K2", "203") => {
+            &[(Pillar, 40.), (Tower, NEXT), (Row(under_row::DARK_CUPBOARD), ANY), (under_row::SNACKS, ANY), (under_low::GREEN_BASKET, ANY)]
+        }
         // Beside a name board (7531; 2776, 2821, 33993).
         ("K2", "205" | "208") => &[(Lamps, ANY)],
         // A name board between the two, the end of the platform behind them (31687).
-        ("K2", "227") => &[(Tower, 88.), (Pillar, NEXT)],
-        // Near a name board (41597, 33570).
-        ("K2", "236") => &[(Lamps, ANY), (Bottle, NEXT)],
-        // At the end of the maps, right before stairs (4189).
-        ("K2", "240") => &[(Bottle, 23.)],
+        // The snacks beside a name board (4186), the others left of them (37762).
+        ("K2", "227") => &[(Tower, 88.), (Pillar, NEXT), (under_row::SNACKS, ANY), (Row(under_row::TAN_COFFEE_MIDDLE), ANY)],
+        // Near a name board (41597, 33570). The four machines (38070) are parted: no
+        // bay has room for all.
+        ("K2", "236") => &[(Lamps, ANY), (Bottle, NEXT), (Row(under_row::COFFEE_FIRST), ANY), (under_row::SNACKS, ANY)],
+        // At the end of the maps, right before stairs (4189). The row (39439).
+        ("K2", "240") => &[(Bottle, 23.), (Row(under_row::SNACKS_FIRST), ANY), (under_low::GREEN_BASKET, ANY)],
+        // The snacks at the right end of the row (39194) stand apart, as at 236.
+        ("K2", "218") => &[(Row(under_row::COFFEE_LAST), ANY), (under_row::SNACKS, ANY)],
+        // The basket left of the machine (38854).
+        ("K2", "221") => &[(under_row::SNACKS, ANY), (under_low::GREEN_BASKET, NEXT)],
+        // The snacks (27391, 38327), the row with a basket (38328).
+        ("K2", "223") => &[(Row(under_row::COFFEE_FIRST), ANY), (under_row::SNACKS, ANY), (under_low::GREEN_BASKET, ANY)],
+        // The snacks (744, 771), the row with a basket (38843).
+        ("K2", "224") => &[(Row(under_row::COFFEE_LAST), ANY), (under_row::SNACKS, ANY), (under_low::GREEN_BASKET, ANY)],
+        // The lamps at one end of a name board (33722). The snacks (27812), the row
+        // with a basket (38831).
+        ("K2", "225") => &[(Lamps, ANY), (Row(under_row::PALE_COFFEE_LAST), ANY), (under_row::SNACKS, ANY), (under_low::GREEN_BASKET, ANY)],
+        // The row (31220). That it is on this platform is an estimate from the tiles.
+        ("K2", "226") => &[(Row(under_row::COFFEE_LAST), ANY)],
         // Beside a name board (33908).
         ("K2", "242") => &[(Lamps, ANY)],
         // Lamps past a name board (34009), the pillar past the notice beside one (25322).
         ("K1" | "K1S" | "K1D", "127") => &[(Lamps, ANY), (Pillar, NEXT)],
-        // At one end of a name board (250; 33722).
-        ("K2", "204" | "225") => &[(Lamps, ANY)],
+        // At one end of a name board (250).
+        ("K2", "204") => &[(Lamps, ANY)],
         // Left of a name board (3648).
         ("K2S", "211-3") => &[(Lamps, ANY)],
         // Past the pier beside a name board (257).
         ("K2D", "234-3") => &[(Lamps, ANY)],
         // On the floor at one end of a name board (33906).
         ("K2D", "234-4") => &[(Bottle, ANY)],
-        // At one end of a name board (33633; 33987; 24967, 805).
-        ("K3", "337" | "344" | "348") => &[(Lamps, ANY)],
-        // Below one end of a name board (5870), lamps past another (20114).
-        ("K3", "341") => &[(under_low::ORANGE_BASKET, ANY), (Lamps, ANY)],
+        // At one end of a name board (33633; 24967, 805).
+        ("K3", "337" | "348") => &[(Lamps, ANY)],
+        // The same (33987). The snacks with a basket (40061).
+        ("K3", "344") => &[(Lamps, ANY), (under_row::SNACKS, ANY), (under_low::ORANGE_BASKET, NEXT)],
+        // Below one end of a name board (5870), lamps past another (20114). The row,
+        // the snacks to the right of it (38590).
+        ("K3", "341") => &[(under_low::ORANGE_BASKET, ANY), (Lamps, ANY), (Row(under_row::PALE_COFFEE_MIDDLE), ANY), (under_row::SNACKS, ANY)],
+        // The row (36385).
+        ("K3", "312") => &[(Row(under_row::CUPBOARD_FIRST), ANY)],
+        // The row (39544), the snacks (39543).
+        ("K3", "336") => &[(Row(under_row::COFFEE_LAST), ANY), (under_row::SNACKS, ANY)],
+        // Beside a relief case (39532).
+        ("K3", "338") => &[(under_row::SNACKS, ANY)],
+        // The row (36580), the snacks (36581).
+        ("K3", "347") => &[(Row(under_row::DARK_CUPBOARD), ANY), (under_row::SNACKS, ANY)],
+        // The row with a basket (38766).
+        ("K4", "414") => &[(Row(under_row::TAN_COFFEE_LAST), ANY), (under_low::BLUE_BASKET, ANY)],
+        // The machine with the screen, right of a name board (33694, 38652).
+        ("K4", "442") => &[(Row(under_row::SCREEN), ANY)],
         // Past the relief case beside a name board (28560), beside one (851).
         ("K3", "342" | "343") => &[(under_low::ORANGE_BASKET, ANY)],
         // Below the two ends of a name board (330).
@@ -250,15 +290,15 @@ pub(super) fn things(line: &str, stop: &str) -> &'static [(Thing, f64)] {
         // Between a bench and a map (24606, 24614).
         ("K3", "350") => &[(Pillar, ANY)],
         // Against the renewed walls (38775; 38701).
-        ("K4", "413") => &[(Drinks(0xe9ebec), ANY)],
+        ("K4", "413") => &[(Row(under_row::COFFEE_LAST), ANY)],
         ("K4", "435") => &[(Drinks(0x8f949a), ANY)],
         // In a row of machines (39916), for which the wall has no room.
         ("K4", "427") => &[(under_low::BLUE_BASKET, ANY)],
-        // Between a name board and a hydrant (46543).
-        ("K3", "315") => &[(Phone(RED, YELLOW), ANY)],
+        // Between a name board and a hydrant (46543). The machine (36358).
+        ("K3", "315") => &[(Phone(RED, YELLOW), ANY), (Row(under_row::CREAM_CUPBOARD), ANY)],
         // Between a name board and a bench (7336). The lamps hang below a notice
-        // near stairs (47196).
-        ("K4", "438") => &[(Bottle, ANY), (Lamps, -23.)],
+        // near stairs (47196). The machine (38682).
+        ("K4", "438") => &[(Bottle, ANY), (Lamps, -23.), (Row(under_row::GREY_PAIR), ANY)],
         // The steel case right under a name board (6981), the basket by the wall (6995).
         ("K4", "406") => &[(under_low::GEAR, BELOW), (under_low::BASKET, ANY)],
         _ => match under_b::things(line, stop) {
@@ -280,9 +320,23 @@ fn nearest(line: &str, stop: &str) -> f64 {
 }
 
 /// No photograph of the renewed walls at Onam (6980, 6995), Ssangmun (2886,
-/// 38775) and Seonbawi (33701, 38701) shows a poster.
+/// 38775) and Seonbawi (33701, 38701) shows a poster. At the others the photographs of
+/// the walls show no rows of posters either, only name boards, maps, seats and now and
+/// then a single board of notices, and machines stand there:
+/// 203 (18503, 28544), 218 (28207), 221 (25775, 25877, 28338), 223 (26280, 29914),
+/// 224 (744, 3150, 28762), 225 (28464, 28961, 30085), 226 (772, 5605, 28960),
+/// 227 (24596, 26702), 236 (263, 23755, 27375), 238 (2794, 3154, 6816), 240 (2971, 4187),
+/// 310 (5794, 28695), 312 (5712, 33227), 315 (18752, 26449), 336 (19167, 28514),
+/// 338 (20113, 33884), 341 (5870, 20114), 344 (804, 26766), 347 (25361, 28356),
+/// 414 (24612), 438 (20133), 439 (7291, 33697) and 442 (26112, 33694).
 pub(crate) fn no_posters(line: &str, stop: &str) -> bool {
-    !bare() && !WEB_LOOK && matches!((line, stop), ("K4", "406" | "413" | "435"))
+    let plain = match line {
+        "K2" => matches!(stop, "203" | "218" | "221" | "223" | "224" | "225" | "226" | "227" | "236" | "238" | "240"),
+        "K3" => matches!(stop, "310" | "312" | "315" | "336" | "338" | "341" | "344" | "347"),
+        "K4" => matches!(stop, "406" | "413" | "414" | "435" | "438" | "439" | "442"),
+        _ => false,
+    };
+    plain && !bare() && !WEB_LOOK
 }
 
 /// Both side walls of a platform as station.rs draws them.
@@ -666,6 +720,14 @@ fn put(b: &Batch, thing: Thing, d: f64, x: f64, s: f64, f: f64, lean: bool) {
         Thing::Doors => steel_doors(b, d, x, s, f),
         // One machine of a row is drawn half a pitch before the middle.
         Thing::Drinks(body) => vendors(b, d + 0.62, x + s * 0.42, f, s, &[body], false),
+        Thing::Row(row) => {
+            // `vendors` goes along the course, to the left of somebody before the other wall.
+            let mut row = row.to_vec();
+            if s < 0. {
+                row.reverse();
+            }
+            vendors(b, d, x + s * 0.42, f, s, &row, false);
+        }
         Thing::Heart => heart_stand(b, d, x + s * 0.3, s, f),
         Thing::Bottle => bottle(b, d, x + s * 0.17, f),
         Thing::Niche => niche(b, d, x, s, f),
@@ -849,6 +911,8 @@ mod tests {
             "under pillar" => [0.21, 0.22, 0., 2.37],
             "under case" => [0.66, 0.25, 0., 1.94],
             "under drinks" => [0.58, 0.43, 0., 1.87],
+            "under pair" => [1.2, 0.43, 0., 1.87],
+            "under row" => [1.82, 0.43, 0., 1.87],
             "under heart" => [0.26, 0.21, 0., 1.62],
             "under niche" => [0.66, 0.06, 0.6, 2.08],
             "under plate" => [0.2, 0.21, 2.12, 2.52],
@@ -945,14 +1009,14 @@ mod tests {
             ("K2D", "234-1", &["under lamps", "under pillar"]),
             ("K2D", "234-2", &["under lamps"]),
             ("Ka", "I107", &["under tower"]),
-            ("K7", "757", &["under phone", "under case"]),
+            ("K7", "757", &["under phone", "under case", "under row"]),
             ("K7", "760", &["under phone", "under case"]),
             ("K7", "761", &["under phone"]),
             ("K8", "804", &["under phone", "under drinks", "under heart"]),
-            ("K3", "310", &["under phone", "under bottle"]),
+            ("K3", "310", &["under phone", "under bottle", "under pair"]),
             ("K3", "311", &["under phone"]),
-            ("K2", "238", &["under pillar"]),
-            ("K4", "439", &["under bottle"]),
+            ("K2", "238", &["under pillar", "under row", "under drinks", "under basket"]),
+            ("K4", "439", &["under bottle", "under pair"]),
             ("K1", "128", &["under bottle"]),
             ("Kd", "K211", &["under phone"]),
             ("Ki", "S16", &["under niche"]),
@@ -962,27 +1026,27 @@ mod tests {
             ("K1", "126", &["under lamps", "under tower"]),
             ("K1", "132", &["under tower"]),
             ("K2", "202", &["under lamps", "under bottle"]),
-            ("K2", "203", &["under pillar", "under tower"]),
+            ("K2", "203", &["under pillar", "under tower", "under row", "under drinks", "under basket"]),
             ("K2", "205", &["under lamps"]),
             ("K2", "208", &["under lamps"]),
-            ("K2", "227", &["under tower", "under pillar"]),
-            ("K2", "236", &["under lamps", "under bottle"]),
-            ("K2", "240", &["under bottle"]),
+            ("K2", "227", &["under tower", "under pillar", "under drinks", "under row"]),
+            ("K2", "236", &["under lamps", "under bottle", "under row", "under drinks"]),
+            ("K2", "240", &["under bottle", "under row", "under basket"]),
             ("K2", "242", &["under lamps"]),
-            ("K3", "315", &["under phone"]),
-            ("K4", "438", &["under bottle", "under lamps"]),
+            ("K3", "315", &["under phone", "under pair"]),
+            ("K4", "438", &["under bottle", "under lamps", "under pair"]),
             ("K4", "406", &["under gear", "under basket"]),
             ("K1", "127", &["under lamps", "under pillar"]),
             ("K2", "204", &["under lamps"]),
-            ("K2", "225", &["under lamps"]),
+            ("K2", "225", &["under lamps", "under row", "under drinks", "under basket"]),
             ("K2S", "211-3", &["under lamps"]),
             ("K2D", "234-3", &["under lamps"]),
             ("K2D", "234-4", &["under bottle"]),
             ("K3", "337", &["under lamps"]),
-            ("K3", "341", &["under basket", "under lamps"]),
+            ("K3", "341", &["under basket", "under lamps", "under row", "under drinks"]),
             ("K3", "342", &["under basket"]),
             ("K3", "343", &["under basket"]),
-            ("K3", "344", &["under lamps"]),
+            ("K3", "344", &["under lamps", "under drinks", "under basket"]),
             ("K3", "348", &["under lamps"]),
             ("K4", "405", &["under pillar"]),
             ("K4", "415", &["under basket", "under bottle"]),
@@ -994,11 +1058,22 @@ mod tests {
             ("K3", "325", &["under lamps", "under bottle"]),
             ("K3", "349", &["under bottle"]),
             ("K3", "350", &["under pillar"]),
-            ("K4", "413", &["under drinks"]),
+            ("K4", "413", &["under row"]),
             ("K4", "418", &["under lamps"]),
             ("K4", "427", &["under basket"]),
             ("K4", "432", &["under lamps"]),
             ("K4", "435", &["under drinks"]),
+            ("K2", "218", &["under row", "under drinks"]),
+            ("K2", "221", &["under drinks", "under basket"]),
+            ("K2", "223", &["under row", "under drinks", "under basket"]),
+            ("K2", "224", &["under row", "under drinks", "under basket"]),
+            ("K2", "226", &["under row"]),
+            ("K3", "312", &["under row"]),
+            ("K3", "336", &["under row", "under drinks"]),
+            ("K3", "338", &["under drinks"]),
+            ("K3", "347", &["under row", "under drinks"]),
+            ("K4", "414", &["under row", "under basket"]),
+            ("K4", "442", &["under pair"]),
         ];
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let net = seoul_network(&db);

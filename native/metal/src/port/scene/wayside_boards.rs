@@ -6,8 +6,10 @@ use super::geometry::{Batch, PI, WHITE as PLAIN};
 use super::painted::paint;
 use super::props::placing::{LOW_PLATE, distance_post, low_plates};
 use super::rail_ground::{AIR, ground_beside};
-use super::wayside_plan::{Control, Marker, MarkerKind, PowerAction, Signal, SignalRole};
+use super::rail_signals::places::mast;
+use super::wayside_plan::{Control, Marker, MarkerKind, PowerAction, Signal, SignalRole, WaysidePlan, WaysideSite};
 use crate::canvas::{Align, Baseline, Font, Gradient, Outline, Pen, Stack, canvas_map, css};
+use crate::course::Course;
 use crate::geom::rgb;
 use crate::js;
 use crate::material::{Mat, Material, mat};
@@ -350,6 +352,17 @@ pub fn kilopost(b: &Batch, m: &Marker, x: f64) {
         distance_post(b, image(b, m), m.post.unwrap_or(m.d), x, [0.215, 0.215 * metres(hundreds).2]);
     }
 }
+/// Where the stone of the curve board at `d` stands: behind it, or before it where a mast or
+/// the post of another board has that place.
+fn stone_at(c: &Course, d: f64) -> f64 {
+    let plan = WaysidePlan::of(c);
+    let taken = |at: f64| {
+        let post = |s: &WaysideSite| if let WaysideSite::Marker(m) = s { Some(m.post.unwrap_or(m.d)) } else { None };
+        // A post stands up to 4.2 m from its own distance.
+        plan.sites_in(at - 5., at + 5.).iter().filter_map(post).any(|p| p != d && js::abs(p - at) < 0.4)
+    };
+    [1.2, -1.2, 1.8, -1.8].map(|o| d + o).into_iter().find(|at| !mast(c, *at) && !taken(*at)).unwrap_or(d + 1.2)
+}
 pub fn marker(b: &Batch, m: &Marker, x: f64) {
     let d = m.post.unwrap_or(m.d);
     let tube = b.course.tunnel(d);
@@ -392,8 +405,7 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
             b.face(data, d + side * 0.026, x, y, w, h, if exit { 0. } else { PI }, PLAIN, 0.);
         }
         // Outdoors a stone with the radius marks the point itself, just past the board.
-        // Before the board where a mast stands behind it.
-        let at = if super::rail_signals::places::mast(&b.course, d + 1.2) { d - 1.2 } else { d + 1.2 };
+        let at = stone_at(&b.course, d);
         if let MarkerKind::Curve { radius, .. } = m.kind
             && !tube
             && super::props::placing::curve_post(b, at, x)
@@ -434,6 +446,36 @@ pub fn marker(b: &Batch, m: &Marker, x: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, departure};
+
+    /// No stone of a curve stands in the foot of a mast or of another board. Most stand just
+    /// behind their own.
+    #[test]
+    fn stones_of_the_curves_have_their_own_place() {
+        let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let (mut wrong, mut behind, mut other): (Vec<String>, usize, usize) = (vec![], 0, 0);
+        for line in ["K1", "K1S", "K4", "Kc", "Kd", "Kf", "Kh", "Ki"] {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start = if dir > 0.0_f64 { 0 } else { db.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&db, line, start, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                let plan = WaysidePlan::of(&c);
+                let boards = plan.sites.iter().filter_map(|s| if let WaysideSite::Marker(m) = s { Some(*m) } else { None });
+                let posts: Vec<(f64, bool)> = boards.map(|m| (m.post.unwrap_or(m.d), matches!(m.kind, MarkerKind::Curve { .. }))).collect();
+                for &(d, _) in posts.iter().filter(|p| p.1 && !c.tunnel(p.0)) {
+                    let at: f64 = stone_at(&c, d);
+                    if at > d + 1.0_f64 && at < d + 1.4_f64 { behind += 1 } else { other += 1 }
+                    let near: f64 = posts.iter().map(|p| js::abs(p.0 - at)).fold(f64::INFINITY, js::min);
+                    if near < 0.4_f64 || mast(&c, at) {
+                        wrong.push(format!("{line} {dir:+} {at:.1}: {near:.2} m from a post"));
+                    }
+                }
+            }
+        }
+        println!("{behind} behind their boards, {other} elsewhere");
+        assert!(behind > 100 && behind > 3 * other && wrong.is_empty(), "{behind} {other} {wrong:#?}");
+    }
 
     #[test]
     fn faces_equal_the_web() {

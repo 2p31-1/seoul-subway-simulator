@@ -22,6 +22,8 @@ pub(crate) struct Paving {
     /// Over the texture of its ribs, which are drawn close by.
     pub(super) ribs: u32,
 }
+/// `false` keeps the colours of the first six stations of `LOOKS` alone.
+const MORE: bool = true;
 const PLAIN: Paving = Paving { blocks: 0xffffff, strip: 0xd4a545, ribs: 0xffffff };
 /// Grey-green blocks. Between them lie paler ones, which are left out.
 const GREEN: Paving = Paving { blocks: 0xcedcda, ..PLAIN };
@@ -128,7 +130,7 @@ fn by_exit(p: Vector3) -> Paving {
     let far = |e: &Entry| js::hypot(&[p.x - e.x, p.z - e.z]);
     let near = entrances_near(p.x, p.z).filter(|e| far(e) < 176.).min_by(|a, b| far(a).total_cmp(&far(b)));
     let look = |e: &Entry| EXITS.iter().find(|(station, exits, _)| *station == e.station && exits.contains(&e.exit));
-    near.and_then(look).map_or(PLAIN, |l| l.2)
+    near.filter(|_| MORE).and_then(look).map_or(PLAIN, |l| l.2)
 }
 
 /// Of the pavement at `p`. A road asks once, at its middle.
@@ -137,11 +139,12 @@ pub(crate) fn paving(p: Vector3) -> Paving {
     if super::super::BARE.get() {
         return PLAIN;
     }
-    if let Some(look) = exits::look(p) {
+    if MORE && let Some(look) = exits::look(p) {
         return look;
     }
     let Some(here) = site(p) else { return by_exit(p) };
-    LOOKS.iter().find(|(station, _)| *station == here.station).map_or(PLAIN, |(_, look)| *look)
+    let looks = if MORE { &LOOKS[..] } else { &LOOKS[..6] };
+    looks.iter().find(|(station, _)| *station == here.station).map_or(PLAIN, |(_, look)| *look)
 }
 
 /// Drops smaller than this are left as they are.

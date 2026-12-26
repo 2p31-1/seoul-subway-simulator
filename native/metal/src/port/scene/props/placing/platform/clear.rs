@@ -40,8 +40,9 @@ pub(crate) struct Drawn {
     pub(super) floors: Vec<Span>,
     /// Machines side by side across an island, which are not in the list of boxes.
     pub(super) across: Vec<[f64; 2]>,
-    /// Flights up to a hall over the tracks: foot, head and the middle across the line.
-    pub(super) flights: Vec<[f64; 3]>,
+    /// Flights up to a hall over the tracks: foot, head, the middle across the line and how
+    /// far the strip before the foot reaches.
+    pub(super) flights: Vec<[f64; 4]>,
 }
 type Look = (f64, f64, [f64; 2]);
 impl Drawn {
@@ -63,11 +64,12 @@ thread_local! {
     static STRIPS: RefCell<Vec<f64>> = const { RefCell::new(vec![]) };
     static LOOKS: RefCell<Vec<Look>> = const { RefCell::new(vec![]) };
     static ACROSS: RefCell<Vec<[f64; 2]>> = const { RefCell::new(vec![]) };
-    static FLIGHTS: RefCell<Vec<[f64; 3]>> = const { RefCell::new(vec![]) };
+    static FLIGHTS: RefCell<Vec<[f64; 4]>> = const { RefCell::new(vec![]) };
 }
-/// Called for each flight up to a hall, with its foot and its head.
-pub(crate) fn flight([foot, head]: [f64; 2], x: f64) {
-    FLIGHTS.with_borrow_mut(|list| list.push([foot, head, x]));
+/// Called for each flight up to a hall, with its foot and its head. `strip` is where the
+/// tactile strip before the foot ends, 0 without one.
+pub(crate) fn flight([foot, head]: [f64; 2], x: f64, strip: f64) {
+    FLIGHTS.with_borrow_mut(|list| list.push([foot, head, x, strip]));
 }
 /// Called for each machine of a row across an island.
 pub(super) fn across(at: [f64; 2]) {

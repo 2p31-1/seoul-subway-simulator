@@ -762,7 +762,7 @@ pub fn yeongdeungpo_station(
                 b.box_(Mat::STEEL, d, q, if high { lining + 0.18 } else { roof - 0.16 }, half(d) * 1.93, 0.25, 0.21, girder);
             }
             if !sold && !under && t > 2. && t < end - 14. && js::abs(t - start - 4.) % 36. == 18. {
-                sold = machine_row_along(b, &st.stop.code, at(t + 4.5), mid(at(t + 4.5)), dir, h, dir);
+                sold = machine_row_along(b, if high { &*st.stop.code } else { "139 far" }, at(t + 4.5), mid(at(t + 4.5)), dir, h, dir);
             }
             if t < end - 10. && js::abs(t - start - 4.) % 36. == 0. {
                 for s in [-1., 1.] {
@@ -796,6 +796,8 @@ pub fn yeongdeungpo_station(
         // Stairs to the concourse above the platform.
         let w = js::min(span - 2.8, 2.48);
         stairs.push([x, w]);
+        #[cfg(test)]
+        crate::scene::props::placing::platform::clear::flight([at(-30.), at(STAIR_HEAD)], x, 0.);
         for j in (0..STEPS).map(f64::from) {
             let y = h + (HALL_FLOOR - h) * (j + 1.) / f64::from(STEPS);
             b.box_(Mat::BASE, at(-30. + j * 0.31), x, (h + y) / 2., w, y - h, 0.315, 0x969991);

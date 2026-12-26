@@ -227,6 +227,7 @@ mod tests {
     use super::super::super::shared_ground::courses;
     use super::*;
     use crate::material::Surfaces;
+    use crate::scene::pieces::{points, put};
     use crate::scene::props::shine::dull;
     use crate::scene::station::Station;
     use crate::scene::storefronts::testing::batch;
@@ -302,6 +303,26 @@ mod tests {
                     dull("hydrant", &b.finish().draws, &kit, Some([axis.dx, axis.dz]));
                 }
                 // The least room of all the points, and where.
+                let least_of = |model: &crate::model::Model, free: f64| {
+                    let mut least: (f64, f64) = (f64::INFINITY, 0.0_f64);
+                    for q in points(model) {
+                        // The end of the platform that it stands at.
+                        let near = |way: f64| {
+                            let axis = c.frame(st.d + way * st.half);
+                            (q.x - axis.x).hypot(q.z - axis.z)
+                        };
+                        let d = st.d + if near(1.) < near(-1.) { st.half } else { -st.half };
+                        let axis = c.frame(d);
+                        let along = d + (q.x - axis.x) * axis.dx + (q.z - axis.z) * axis.dz;
+                        let axis = c.frame(along);
+                        let x = (-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * c.layout_sign(along);
+                        let spare = js::min(js::abs(x), js::abs(x - gap_at(c, along))) - free;
+                        if spare.is_nan() || spare < least.0 {
+                            least = (spare, along - st.d);
+                        }
+                    }
+                    least
+                };
                 let mut least: (f64, f64) = (f64::INFINITY, 0.0_f64);
                 for &[left, right] in &model.floors {
                     let b = Batch::new(c, &kit, "platform end");
@@ -320,27 +341,15 @@ mod tests {
                     }
                     // The stripes are paint on the wall, which ends at the edge as the leaves do.
                     let free = if matches!(name, "stripes" | "leaves") { c.line.train.width / 2. + 0.02 } else { 2.35 };
-                    let (draws, axis) = (b.finish().draws, c.frame(st.d));
-                    dull("platform end", &draws, &kit, Some([axis.dx, axis.dz]));
-                    for draw in &draws {
-                        let crate::model::Shape::Standard(g) = &draw.shape else { continue };
-                        for (m, v) in draw.instances.iter().flat_map(|i| g.vertices.iter().map(move |v| (i.matrix(), v))) {
-                            let q = *v.p().apply_matrix4(m);
-                            // The end of the platform that it stands at.
-                            let near = |way: f64| {
-                                let axis = c.frame(st.d + way * st.half);
-                                (q.x - axis.x).hypot(q.z - axis.z)
-                            };
-                            let d = st.d + if near(1.) < near(-1.) { st.half } else { -st.half };
-                            let axis = c.frame(d);
-                            let along = d + (q.x - axis.x) * axis.dx + (q.z - axis.z) * axis.dz;
-                            let axis = c.frame(along);
-                            let x = (-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * c.layout_sign(along);
-                            let spare = js::min(js::abs(x), js::abs(x - gap_at(c, along))) - free;
-                            if spare.is_nan() || spare < least.0 {
-                                least = (spare, along - st.d);
-                            }
-                        }
+                    let (own, axis) = (b.finish(), c.frame(st.d));
+                    dull("platform end", &own.draws, &kit, Some([axis.dx, axis.dz]));
+                    let now = least_of(&own, free);
+                    if now.0.is_nan() || now.0 < least.0 {
+                        least = now;
+                    }
+                    // A box or a mesh on the track would be seen.
+                    if put(c, &kit, [st.d + st.half, 0.0_f64, 1.0_f64]).iter().any(|m| least_of(m, free).0 > 0.0_f64) {
+                        wrong.push(format!("{line} {dir:+} {code}: a thing on the track is not seen"));
                     }
                 }
                 let roomy = least.0 > 0.0_f64;

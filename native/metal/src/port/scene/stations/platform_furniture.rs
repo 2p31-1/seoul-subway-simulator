@@ -2,11 +2,13 @@
 use crate::js::PI;
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
+use crate::scene::props::placing::platform::vending;
 
 /// Machines on the open platforms: Dongam (#20331, #20334), Dongincheon
-/// (#35744), Jung-dong (#35846), Bugae (#35817) and Gunpo (#18857).
+/// (#35744), Jung-dong (#35846), Bugae (#35817) and Gunpo (#18857). Where the tables of the
+/// app have a row, that one takes a bay clear of the stairs instead.
 pub fn vending_stop(code: &str) -> bool {
-    matches!(code, "P150" | "149" | "151" | "154" | "160")
+    matches!(code, "P150" | "149" | "151" | "154" | "160") && vending("K1", code).is_none()
 }
 /// Green litter baskets beside the posts: Yeokgok (#29194), Jung-dong
 /// (#35846), Bugae (#4329), Anyang (#29739), Gunpo (#29879), Dangjeong (#5961),

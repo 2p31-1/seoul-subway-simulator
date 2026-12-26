@@ -179,6 +179,22 @@ static WOLLONG: Look = Look {
     accent: Some(0xb9d397),
     dusty: false,
 };
+/// West of Onsu: slotted sheets on rough stones (25650). The print has cut stones instead.
+static ONSU: Look = Look {
+    foot: 0.,
+    bands: Cow::Borrowed(&[
+        (1.5, 0x9a958b, Ashlar),
+        (2.05, 0xc3bcb1, Slots),
+        (2.6, 0xc3bcb1, Slots),
+        (3.2, 0xc3bcb1, Slots),
+        (3.55, 0xc3bcb1, Slots),
+    ]),
+    post: 0x9aa0a3,
+    bay: 3.,
+    lean: Some((3.2, 0.2)),
+    accent: None,
+    dusty: false,
+};
 /// The barrier of a style of the run tables, where it has been surveyed.
 pub fn look_of(style: &str) -> Option<&'static Look> {
     match style {
@@ -198,6 +214,9 @@ pub fn look_of(style: &str) -> Option<&'static Look> {
 pub fn sheets_of(style: &str) -> Option<&'static Look> {
     if style == "mintSlots" {
         return Some(&WOLLONG);
+    }
+    if style == "stoneSlots" {
+        return Some(&ONSU);
     }
     static LOOKS: LazyLock<Vec<(&'static str, Look)>> =
         LazyLock::new(|| SECTIONS.iter().filter_map(|(name, section)| Some((*name, sheets(name, section)?))).collect());

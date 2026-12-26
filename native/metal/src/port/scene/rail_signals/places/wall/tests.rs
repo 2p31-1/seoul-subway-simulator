@@ -4,8 +4,9 @@ use super::super::tests::courses;
 use super::super::{Kind, Mount, mains, sites};
 use super::*;
 use crate::material::Surfaces;
-use crate::model::Shape;
+use crate::model::Model;
 use crate::scene::geometry::Batch;
+use crate::scene::pieces::{points, put};
 use crate::scene::wayside::wayside;
 use std::sync::Arc;
 
@@ -16,19 +17,11 @@ const LINES: [&str; 12] = ["K1", "K1S", "K1D", "K1G", "K4", "Kd", "Kc", "KcS", "
 fn corners(c: &Arc<Course>, kit: &Arc<Surfaces>, d: f64) -> Vec<[f64; 2]> {
     let b = Batch::new(c, kit, "");
     wayside(&b, d - 0.01, d + 0.01);
+    across(c, &b.finish(), d)
+}
+fn across(c: &Course, model: &Model, d: f64) -> Vec<[f64; 2]> {
     let (f, sign) = (c.frame(d), c.layout_sign(d));
-    let mut out = vec![];
-    for draw in &b.finish().draws {
-        let Shape::Standard(g) = &draw.shape else { continue };
-        for i in &draw.instances {
-            let m = i.matrix();
-            for v in &g.vertices {
-                let mut p = v.p();
-                p.apply_matrix4(m);
-                out.push([((p.z - f.z) * f.dx - (p.x - f.x) * f.dz) * sign, p.y - f.y]);
-            }
-        }
-    }
+    let mut out: Vec<[f64; 2]> = points(model).iter().map(|p| [((p.z - f.z) * f.dx - (p.x - f.x) * f.dz) * sign, p.y - f.y]).collect();
     out.retain(|p| p[1] > 0.3);
     out
 }
@@ -75,6 +68,11 @@ fn signals_on_the_walls_keep_off_the_trains() {
             }
             println!("{} {:+}: signals {:?}, repeaters {:?} on posts and on walls", c.line.code, c.dir, count[0], count[1]);
             all += hung.len();
+            // A box or a mesh on the track would be seen.
+            let blind = |d: f64| put(c, &kit, [d, 0.0_f64, 1.0_f64]).iter().any(|m| intrusion(c, d, &across(c, m, d)) <= 0.0_f64);
+            if hung.first().is_some_and(|h| blind(h.0)) {
+                wrong.push(format!("{} {:+}: a thing on the track is not seen", c.line.code, c.dir));
+            }
             for (d, wall) in hung {
                 let points = corners(c, &kit, d);
                 let s = js::sign(wall);

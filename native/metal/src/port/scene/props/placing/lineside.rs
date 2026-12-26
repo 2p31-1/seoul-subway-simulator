@@ -51,6 +51,10 @@ fn pair_at(b: &Batch, d: f64, right: f64) -> Option<[u32; 2]> {
         on(train, at, if home.mirrored() { -right } else { right })
     })
 }
+/// Whether the pair stands at `d` instead of the relay case.
+pub(super) fn paired_at(b: &Batch, d: f64, right: f64) -> bool {
+    pair_at(b, d, right).is_some()
+}
 /// What the paint of the pair is multiplied by. The film DRWXtPhUCZU passes two pairs past
 /// Gwangun University at 126 s, just beyond the platforms: first a brown case with a pale
 /// one, then a blue grey one with one in a greenish cream. The model has the blue grey and
@@ -190,6 +194,7 @@ mod tests {
     use crate::material::{Mat, Material, Surfaces, mat};
     use crate::model::{Model, Shape};
     use crate::scene::clearance::Clearance;
+    use crate::scene::pieces::{Piece, pieces, put};
     use crate::scene::rail_ground::{AIR, carried, ground_beside, shoulder_level};
     use crate::scene::rail_signals::models::{self, mount};
     use crate::scene::rail_signals::places::mast;
@@ -389,6 +394,39 @@ mod tests {
             }
         }
         assert!(bushes > 0);
+        // Nor does anything else stand in the pair, from above the ballast to its top: no wall,
+        // post, sign or grass, drawn as a box or as a mesh.
+        const HIGH: [f64; 2] = [0.1, 1.];
+        let foot: f64 = c.frame(middle).y;
+        let inside = |p: &Piece| {
+            let far = p.draw.range.as_ref().is_some_and(|r| r.near > 0.0_f64);
+            let own = p.origin.map(|at| local(&c, middle, at));
+            let own = own.is_some_and(|at| [tall[0], short[0]].iter().any(|q| (at[0] - q[0]).hypot(at[1] - q[1]) < 0.01_f64));
+            if far || own || !p.draw.visible || p.draw.material == FOLIAGE || p.draw.material == Mat::SHADOW {
+                return false;
+            }
+            let at = c.place(middle, x * c.layout_sign(middle), 0.0_f64);
+            let at = crate::geom::v3(at.x, at.y, at.z);
+            let level = |t: &[crate::geom::Vector3; 3]| {
+                t.iter().any(|q| q.y > foot + HIGH[0]) && t.iter().any(|q| q.y < foot + HIGH[1]) && {
+                    // Within 3 m, before the slower question of the place beside the track.
+                    let near = |k: fn(&crate::geom::Vector3) -> f64| {
+                        t.iter().any(|q| k(q) > k(&at) - 3.0_f64) && t.iter().any(|q| k(q) < k(&at) + 3.0_f64)
+                    };
+                    near(|q| q.x) && near(|q| q.z)
+                }
+            };
+            p.triangles().filter(level).any(|t| {
+                let t = t.map(|q| local(&c, middle, [q.x, q.y, q.z]));
+                let spans = |k: usize, low: f64, high: f64| t.iter().any(|q| q[k] < high) && t.iter().any(|q| q[k] > low);
+                spans(0, middle - HALF[0], middle + HALF[0]) && spans(1, x - HALF[1], x + HALF[1])
+            })
+        };
+        let hits: Vec<Mat> = models.iter().flat_map(pieces).filter(|p| inside(p)).map(|p| p.draw.material).collect();
+        assert!(hits.is_empty(), "in the pair at {middle:.1}, {x:.2}: {hits:?}");
+        for m in &put(&c, &kit, [middle, x, 0.5_f64]) {
+            assert!(pieces(m).iter().any(inside), "a thing in the pair is not seen");
+        }
     }
 
     // What follows builds real sections, for a thing that is in the code may
@@ -543,6 +581,72 @@ mod tests {
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
         assert!(lying > 0 && left_out > 0, "{lying} {left_out}");
+    }
+    /// Nor does a bush hang in the air there. Each that `verge` plants has the bank that is
+    /// drawn under its root. How many are left out is counted along all lines on banks.
+    #[test]
+    fn no_bush_hangs_beside_a_narrow_shoulder() {
+        use crate::scene::verge::BUSHES;
+        use crate::scene::way::common;
+        use crate::seoul::trunk::Home;
+        // Only the app leaves them out.
+        if WEB_LOOK {
+            return;
+        }
+        let kit = Surfaces::open();
+        kit.set("Seoul foliage", Material::standard());
+        let (mut wrong, mut lying, mut three): (Vec<String>, usize, usize) = (vec![], 0, 0);
+        BUSHES.take();
+        for (line, name, from, to) in [
+            ("K1S", "구로", 380.0_f64, 500.0_f64),
+            ("Ki", "곡산", 1480.0_f64, 1590.0_f64),
+            ("Kc", "응봉", 1120.0_f64, 1240.0_f64),
+        ] {
+            let c = course(line);
+            let st: f64 = at(&c, name);
+            let models = drive(&c, &kit, &[[st + from, st + to]]);
+            let (roots, hanging) = BUSHES.take();
+            println!("{line} {name}: {} bushes, {hanging} left out", roots.len());
+            lying += roots.len();
+            three += hanging;
+            for [x, y, z] in roots {
+                let air: f64 = y - bank_below(&models, [x, z], y + 0.3_f64);
+                if air > AIR + 0.05_f64 {
+                    let [d, x] = local(&c, st + (from + to) / 2.0_f64, [x, y, z]);
+                    wrong.push(format!("{line} {name} {:+.1}, {x:.2}: {air:.2} m of air", d - st));
+                }
+            }
+        }
+        // Several lines run over one trunk. Each of its sections counts once.
+        let (mut met, mut all) = (HashSet::new(), 0_usize);
+        for line in ["K1", "K1S", "K1D", "K1G", "K4", "Kc", "KcS", "Kd", "Kf", "KfG", "Ki"] {
+            let c = course(line);
+            let mut sections = 0_usize;
+            for n in 0..(c.length / SECTION) as usize {
+                let home = Home::of(&c, n as f64 * SECTION, (n + 1) as f64 * SECTION, common);
+                let (host, [from, to]) = (&home.course, home.span(n as f64 * SECTION, (n + 1) as f64 * SECTION));
+                for i in (from / SECTION).floor() as i64..=(to / SECTION).floor() as i64 {
+                    let [a, z] = [i, i + 1].map(|i| i as f64 * SECTION);
+                    if a < 0.0_f64 || z > host.length || !met.insert((host.line.code.clone(), host.dir > 0.0_f64, i)) {
+                        continue;
+                    }
+                    let narrow = [-1.0_f64, 1.0_f64].into_iter().any(|side| {
+                        let outer = |d: f64| outer_axis(host, d, side);
+                        // The bank in full is 1.79 m below the rail there.
+                        shoulder_level(host, a - 2.5_f64, z + 2.5_f64, side, &outer, 4.9_f64) < -1.8_f64
+                    });
+                    if narrow && Arc::ptr_eq(&Home::of(host, a, z, common).course, host) {
+                        sections += 1;
+                        drop(track_section(host, &kit, a, z));
+                    }
+                }
+            }
+            let (_, hanging) = BUSHES.take();
+            println!("{line}: {hanging} bushes left out in {sections} more sections with a narrow bank");
+            all += hanging;
+        }
+        println!("{lying} bushes on the bank and {three} left out at the three places, {all} left out along all lines");
+        assert!(lying > 0 && three > 0 && all > 0 && wrong.is_empty(), "{lying} {three} {all} {wrong:#?}");
     }
     /// Where the Suin-Bundang Line climbs beside the Gyeongui-Jungang Line towards
     /// Wangsimni, up to 3 m lower on its right: metres past Eungbong. The lines beside

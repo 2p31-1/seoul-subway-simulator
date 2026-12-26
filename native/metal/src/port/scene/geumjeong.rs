@@ -857,6 +857,8 @@ fn concourse(b: &Batch, stairs: &[f64], foot: f64, d: f64, x: f64, span: f64, no
 }
 fn stair_flight(b: &Batch, at: f64, x: f64, t: f64, f: f64, labels: &Signs) {
     let w = 2.71;
+    #[cfg(test)]
+    fittings::clear::flight([at, at + t * 15.52], x, 0.56 + 0.28 / 2.);
     for i in 0..40 {
         let d = at + t * (i as f64 + 0.5) * 0.388;
         let h = (7.62 - f) * (i as f64 + 1.) / 40.;

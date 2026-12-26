@@ -3,11 +3,13 @@
 //! stops at the ends of sidings. Which side carries the cables is an estimate;
 //! it changes from one stretch between stations to the next.
 use super::super::trackside_kr::{RAILING, TROUGH, Trackside, mesh};
+use super::foot_room::{self, tables};
 use super::*;
 use crate::course::Course;
 use crate::geom::Matrix4;
 use crate::material::WEB_LOOK;
 use crate::model::Range;
+use crate::scene::cut_sides::own_sides;
 use crate::scene::gwangun_verge::gwangun_cover;
 use crate::scene::lane_station::drawn_reach;
 use crate::scene::other_lines::line_beside;
@@ -31,6 +33,8 @@ pub(super) const LINE: f64 = 2.84;
 pub(super) const GROUND: f64 = -0.46;
 /// Half the depth of the deepest thing there, the relay case.
 const DEPTH: f64 = 0.33;
+/// A wall whose foot ends below this leaves the trough alone, though its side walls begin there.
+const TOP: f64 = -0.41;
 /// No part comes nearer to any track centre. The structure gauge of the
 /// national railway is 2.1 m on straight track; curves need a little more.
 const GAUGE: f64 = 2.35;
@@ -72,6 +76,7 @@ pub(crate) fn cut_wall(c: &Course, d: f64, x: f64) -> bool {
             || walled_cut(c, d).is_some()
             || open_fields(c, d)
             || stone_cut(c, d).is_some()
+            || own_sides(c, d).is_some()
         {
             return false;
         }
@@ -165,11 +170,13 @@ pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> boo
     let from = grid(c, (a + z) / 2.);
     let first = js::ceil((a - from) / TROUGH - 0.5);
     let mut d = from + (first + 0.5) * TROUGH;
+    let walls = tables(c, a, z);
     while d < z {
         let x = outer(d) + side * LINE;
         if d >= a && free(b, d, side, outer, LINE, GROUND) {
             // A case takes the place of one length of the trough.
-            let at = case_at(b, d);
+            let case = case_off(b, d, side, outer);
+            let at = case.is_some();
             let kind = if at { Trackside::RelayCase } else { Trackside::Trough };
             let right = side * c.layout_sign(d);
             // Counted down the line from the station, and the lids lie that way or the other.
@@ -177,13 +184,17 @@ pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> boo
             // The front of a case looks at the track.
             let about = if at { right > 0. } else { (c.dir < 0.) != super::unlike::swapped(own) };
             let turned = if about { js::PI } else { 0. };
-            let cased = at && super::lineside::cases(b, d, right, |d| along_track(b, d, x, GROUND, turned));
-            if !cased && (at || ducted(c)) {
-                let mut pose = along_track(b, d, x, GROUND, turned);
-                if at {
-                    pose.multiply(*Matrix4::new().make_scale(1., super::unlike::height(own), 1.));
+            // The lids lie askew by 8 mm and more.
+            let trough = || foot_room::fit(foot_room::reach(c, &walls, d, side, outer, TOP), 0.217);
+            if let Some([off, deep]) = case.or_else(trough) {
+                let x = outer(d) + side * off;
+                let cased = at && super::lineside::cases(b, d, right, |d| along_track(b, d, x, GROUND, turned));
+                if !cased && (at || ducted(c)) {
+                    let high = if at { super::unlike::height(own) } else { 1. };
+                    let mut pose = along_track(b, d, x, GROUND, turned);
+                    pose.multiply(*Matrix4::new().make_scale(1., high, deep));
+                    mesh(kind, Lod::Mid).stained(b, &pose, super::unlike::tone(own));
                 }
-                mesh(kind, Lod::Mid).stained(b, &pose, super::unlike::tone(own));
             }
             // The coil between the rails is wired to a box behind the trough.
             if coil_box(b, d, side, outer) {
@@ -217,9 +228,9 @@ pub(super) fn cabinets(b: &Batch, d: f64, side: f64, outer: Axis, reach: f64) ->
     let mut at = from + (js::ceil((d - reach - from) / TROUGH - 0.5) + 0.5) * TROUGH;
     let mut out = vec![];
     while at < d + reach {
-        let offs = [(case_at(b, at), LINE), (coil_box(b, at, side, outer), LINE + BEHIND)];
-        if offs.iter().any(|o| o.0) && free(b, at, side, outer, LINE, GROUND) {
-            out.extend(offs.iter().filter(|o| o.0).map(|o| [at, outer(at) + side * o.1]));
+        let offs = [case_off(b, at, side, outer), coil_box(b, at, side, outer).then_some([LINE + BEHIND, 1.])];
+        if offs.iter().any(Option::is_some) && free(b, at, side, outer, LINE, GROUND) {
+            out.extend(offs.iter().flatten().map(|[off, _]| [at, outer(at) + side * off]));
         }
         at += TROUGH;
     }
@@ -294,6 +305,23 @@ fn case_at(b: &Batch, d: f64) -> bool {
     signal_in(b, d - half, d + half)
         || held(before) && signal_in(b, before, before + half)
         || held(after) && signal_in(b, after - half, after)
+}
+/// How far from the outermost track the middle of the case at `d` stands, and its share of the
+/// full depth. None where there is none. Before a wall the pair moves up to the track. The
+/// relay case is too deep for that: its front stays, and its back ends before the wall.
+fn case_off(b: &Batch, d: f64, side: f64, outer: Axis) -> Option<[f64; 2]> {
+    /// Half the depth of the pair.
+    const SLIM: f64 = 0.28;
+    if !case_at(b, d) {
+        return None;
+    }
+    let c = &*b.course;
+    let room = foot_room::reach(c, &tables(c, d, d), d, side, outer, f64::NEG_INFINITY);
+    if super::lineside::paired_at(b, d, side * c.layout_sign(d)) {
+        let off = js::min(LINE, room - SLIM);
+        return (off - SLIM >= GAUGE).then_some([off, 1.]);
+    }
+    foot_room::fit(room, DEPTH)
 }
 fn signal_in(b: &Batch, a: f64, z: f64) -> bool {
     any_site(b, a, z, |s, _| matches!(s, WaysideSite::Signal(h) if h.role != SignalRole::Circuit))
@@ -488,8 +516,8 @@ mod tests {
     }
 
     /// The cases differ in height and in tone and are the same when a section is built again.
-    /// They keep the width and the depth of the model and are never higher, so that they take
-    /// no room from the trains and the masts and hide no more of a signal.
+    /// They keep the width of the model and are never higher, so that they take no room from
+    /// the trains and the masts and hide no more of a signal. Before a wall they are less deep.
     #[test]
     fn cases_are_not_all_alike_and_keep_their_room() {
         use crate::scene::rail_signals::places::sites;
@@ -532,7 +560,8 @@ mod tests {
             let (mut low, mut tones) = (0_usize, HashSet::new());
             for (columns, color) in &first {
                 let [wide, tall, deep] = [0, 1, 2].map(|k| long(columns[k]));
-                assert!((wide - 1.0_f64).abs() < 1e-4_f64 && (deep - 1.0_f64).abs() < 1e-4_f64, "{wide} {deep}");
+                // Before a wall the back is cut off, at most down to 0.25 of 0.66 m.
+                assert!((wide - 1.0_f64).abs() < 1e-4_f64 && (0.378_f64..1.0001_f64).contains(&deep), "{wide} {deep}");
                 assert!((0.8_f64..1.0001_f64).contains(&tall), "{tall}");
                 low += usize::from(tall < 0.99_f64);
                 tones.insert(color[0].to_bits());

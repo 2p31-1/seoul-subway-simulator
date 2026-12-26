@@ -523,6 +523,16 @@ fn build() -> Vec<(&'static str, Section)> {
         // photographer, some 0.5 m, est.
         ("brownHead", section(&[(2.4, 0x857b6f, Vertical), (4.5, 0x857b6f, Vertical), (4.75, 0x4b6a5c, Flat)], 0x6f6a62, 2., 0., 0.28)),
         ("paleHead", section(&[(1.7, 0xb3b4ae, Vertical), (2.7, 0xc6c3ae, Pane), (4.5, 0xc8cbc8, Pane), (4.75, 0x4f9a7c, Flat)], 0x87918f, 2., 0., 0.28)),
+        // Upright boards with a green band and a head that leans in, on a low kerb: both sides
+        // north of Bosan (19542). Sizes by the gauge of the rails.
+        ("curlBoards", section(&[(0.6, 0xb7ab93, Vertical), (1.25, 0xa9bd84, Vertical), (2., 0xc4b698, Vertical), (2.6, 0xb3a17c, Vertical)], 0x8f8a7c, 2.5, 0.35, 0.2)),
+        // Slotted sheets on a wall of rough stones, the head leaning in: west of Onsu (25650).
+        // Sizes by the height of the train. `acoustic_wall.rs` has its stones.
+        ("stoneSlots", section(&[(1.5, 0x9a958b, Slab), (2.35, 0xb9b1a5, Vertical), (3.2, 0xb9b1a5, Vertical), (3.55, 0xb9b1a5, Vertical)], 0x9aa0a3, 3., 0.2, 0.)),
+        // Grey sheets on the high concrete foot of the slope, east of Dowon (25512, 18747 and
+        // 24542). The top by the height of a train, the foot and the distance est. The real foot
+        // slopes back.
+        ("slopeSheets", Section { setback: 4.4, ..section(&[(3.4, 0x8f877b, Slab), (5.7, 0xb6b7b4, Vertical)], 0x7d8080, 3., 0., 0.) }),
         ("mintPanes", section(&[(0.95, 0x9cc7b4, Flat), (2.05, 0x8fcdb8, Glass), (3.1, 0x8fcdb8, Glass)], 0x9fb9ae, 2., 0., 0.28)),
         ("greenHead", section(&[(1.3, 0x46ad58, Flat), (2.15, 0xc5cdd0, Glass), (2.85, 0xc5cdd0, Glass), (3.07, 0x5bbd5a, Flat)], 0x9aa3a5, 2.5, 0., 0.15)),
         ("copedWall", section(&[(2.5, 0xdcdad2, Slab)], 0xb9b6ac, 8., 0., 0.28)),

@@ -485,6 +485,10 @@ impl Extra {
         let tint = if let Hedge(_) = self { shade(seed) } else { 0xffffff };
         self.mesh(lod, self.form(seed)).stained(b, &pose(self.turn(seed) != 0.), tint);
     }
+    /// A cart on the slope that `pose` lies on, turned a little as it was left.
+    pub(super) fn roll(self, b: &Batch, pose: &Matrix4, seed: u32, lod: Lod) {
+        self.mesh(lod, self.form(seed)).set(b, &askew(pose, 0., self.turn(seed)));
+    }
     /// Draws one part. The cycles have a function of their own.
     pub(super) fn draw(self, b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod) {
         let made = self.mesh(lod, self.form(seed));
