@@ -162,6 +162,11 @@ fn beside(code: f64) -> bool {
 fn pair_belt(code: f64) -> Option<f64> {
     (code == 926. && !WEB_LOOK).then_some(1.06)
 }
+/// Dangsan has four escalators side by side across the island, with a way to
+/// either side: 24496, 24498 and 24499. The width is by the scale of the steps, as far as the island leaves it.
+fn four(code: f64) -> bool {
+    code == 913. && !WEB_LOOK
+}
 /// Sapyeong has two escalators at the end the trains leave by (23480) and broad
 /// stone stairs at the other (27314, 33805). Both photographs show one platform
 /// each, and the other is taken to be alike.
@@ -233,6 +238,7 @@ fn access_of(code: f64, &Apron { left, right, fence }: &Apron, paired: bool) -> 
         left + off
     };
     let width = match (island, moves(code)) {
+        _ if island && four(code) => (right - left - 5.2).clamp(2.64, 5.8),
         _ if !island && pair_belt(code).is_some() => 3.46,
         _ if !island && forward_only(code) => 2.26,
         (true, true) => 2.64,
@@ -772,6 +778,7 @@ pub fn nine_station(
                     (x + low * (belt / 2. - half), belt, false),
                 ]
             }
+            None if four(code) => [-1.5, -0.5, 0.5, 1.5].map(|k| (x + k * width / 4., width / 4., false)).to_vec(),
             None => [-1., 1.].map(|side| (x + side * width * 0.25, half, split && side == low)).to_vec(),
         };
         for &(q, lane, stairs) in &lanes {
@@ -804,6 +811,7 @@ pub fn nine_station(
         }
         let sides = match pair_belt(code) {
             Some(belt) => [0., 1., 2.].map(|i| x + low * (i * belt - half)).to_vec(),
+            None if four(code) => [-0.5, -0.25, 0., 0.25, 0.5].map(|k| x + k * width).to_vec(),
             None => [-1., 0., 1.].into_iter().filter(|&o| !(tubes && o == low)).map(|o| x + o * width / 2.).collect(),
         };
         for q in sides {
@@ -816,6 +824,11 @@ pub fn nine_station(
             let gate = if code == 905. { Gate::Dark } else if split { Gate::Beside(low) } else { Gate::Railed };
             match pair_belt(code) {
                 Some(belt) => landing(b, &along, [x + low * (belt - width / 2.), f, belt + 0.05], right, Gate::Railed, first),
+                None if four(code) => {
+                    for o in [-1., 1.] {
+                        landing(b, &along, [x + o * (width / 4. + 0.05), f, width / 4.], right, gate, first);
+                    }
+                }
                 // Those of Sapyeong are pale and carry the yellow notices: 23480.
                 None => landing(b, &along, [x, f, half], right, gate, first && !forward_only(code)),
             }

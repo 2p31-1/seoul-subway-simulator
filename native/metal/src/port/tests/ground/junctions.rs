@@ -133,7 +133,7 @@ fn count(key: &str, spots: usize) -> Count {
             traffic.arrange(p.x, p.z, time, true, || lanes.clone(), step == 0, false);
             flow.update(&lanes, time, step == 0, &[]);
             let mut now = HashMap::new();
-            for m in traffic.pools[..16].iter().flat_map(|p| &p.list).chain(traffic.blinds().flat_map(|b| b.2)) {
+            for m in traffic.pools[..16].iter().chain(&traffic.pools[19..]).flat_map(|p| &p.list).chain(traffic.blinds().flat_map(|b| b.2)) {
                 out.drawn += 1;
                 let e = m.matrix().elements;
                 let place = [e[12], e[14]].map(|v| (v * 100.).round() as i64);
@@ -150,7 +150,7 @@ fn count(key: &str, spots: usize) -> Count {
                 let at = lane_position(v.lane, v.t);
                 v3(at.x - p.x, 0., at.z - p.z).length() <= 535.
             });
-            let drawn = traffic.pools[..16].iter().map(|p| p.list.len()).sum::<usize>() + traffic.blinds().map(|b| b.2.len()).sum::<usize>();
+            let drawn = traffic.pools[..16].iter().chain(&traffic.pools[19..]).map(|p| p.list.len()).sum::<usize>() + traffic.blinds().map(|b| b.2.len()).sum::<usize>();
             out.hidden += near.count().saturating_sub(drawn);
         }
     }

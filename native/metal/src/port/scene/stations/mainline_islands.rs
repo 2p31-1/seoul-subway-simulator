@@ -6,6 +6,7 @@
 //! 남쪽의 초록 밑면 지붕은 19185, 18612에서 보고 만들었다. 승강장의 높이는 낮은
 //! 승강장의 0.55 m이고, 기둥 사이, 계단의 자리와 수, 역사의 높이는 추정이다.
 use super::nine_desk::sign;
+use super::seoul_hall;
 use crate::canvas::{Align, Baseline, Font, Pen, css};
 use crate::geom::*;
 use crate::js::{self, PI};
@@ -185,14 +186,12 @@ const SIDES: [[f64; 4]; 3] = [
 fn side(z: f64) -> [f64; 4] {
     SIDES.into_iter().find(|s| z < s[1]).unwrap_or(SIDES[2])
 }
-/// 역사 밑면과 바닥, 지붕의 높이(레일 위).
+/// 역사 밑면과 바닥의 높이(레일 위).
 const SOFFIT: f64 = 7.2;
 const DECK: f64 = 8.3;
-const ROOF: f64 = 20.;
 /// 계단의 아래 끝과 올라가는 쪽(남쪽이 +). 모든 섬이 같다.
 const STAIRS: [[f64; 2]; 2] = [[1240., 1.], [1446., -1.]];
 const RUN: f64 = 14.4;
-const STEPS: f64 = 48.;
 const STAIR_WIDTH: f64 = 3.2;
 /// 기둥 사이.
 const PITCH: f64 = 12.;
@@ -631,9 +630,10 @@ fn stair(d: &Draw, i: &Island, [foot, way]: [f64; 2], base: f64) {
     let x = i.middle((foot + head) / 2.);
     let f = d.floor(i, foot);
     let rise = base + DECK - f;
-    let (tread, riser) = (RUN / STEPS, rise / STEPS);
+    let steps = seoul_hall::step_count(rise) as f64;
+    let (tread, riser) = (RUN / steps, rise / steps);
     let half = STAIR_WIDTH / 2.;
-    for k in js::range(0., STEPS) {
+    for k in js::range(0., steps) {
         let (z, y) = (foot + way * (k + 0.5) * tread, f + (k + 1.) * riser);
         d.block(
             Mat::GRANITE,
@@ -683,161 +683,24 @@ fn stair(d: &Draw, i: &Island, [foot, way]: [f64; 2], base: f64) {
             0xc3c8ca,
         );
     }
-    // 위의 바닥과 구멍을 두른 벽. 벽은 위층의 방 안처럼 밝다.
-    let [a, z] = well([foot, way]);
-    let (m, long) = ((a + z) / 2., z - a);
-    let top = base + DECK + 3.;
+    // 위의 바닥. 구멍 둘레의 유리 난간은 seoul_hall이 그린다.
     d.block(
         Mat::GRANITE,
         [x, high - 0.05, head + way * 0.8],
         [STAIR_WIDTH, 0.1, 1.6],
         0xb9b7b0,
     );
-    let middle = (base + SOFFIT + top) / 2.;
-    let tall = top - base - SOFFIT;
-    for s in [-1., 1.] {
-        d.block(
-            Mat::PAINT,
-            [x + s * (half + 0.27), middle, m],
-            [0.14, tall, long],
-            0xdcdedb,
-        );
-        d.block(
-            Mat::PAINT,
-            [x, middle, m + s * (long / 2. + 0.07)],
-            [STAIR_WIDTH + 0.68, tall, 0.14],
-            0xdcdedb,
-        );
-    }
-    d.block(
-        Mat::PAINT,
-        [x, top + 0.05, m],
-        [STAIR_WIDTH + 0.68, 0.1, long + 0.28],
-        0xe4e5e2,
-    );
-    d.block(
-        Mat::LAMP,
-        [x, top - 0.03, m],
-        [0.3, 0.05, long - 1.],
-        0xf4f6ff,
-    );
 }
-/// 역사의 밑면(계단 구멍을 뺀다)과 겉. 겉은 자리와 크기만 맞춘 덩어리이다.
+/// 역사: 바닥과 밑면, 벽, 지붕, 천장의 등, 계단 구멍의 난간.
 fn hall(d: &Draw, base: &dyn Fn(f64) -> f64) {
-    let mut cuts: Vec<f64> = js::range_to(0., 21.)
-        .map(|k| mix(HALL[0], HALL[1], k / 21.))
-        .chain([SIDES[0][1], SIDES[1][1]])
-        .chain(STAIRS.into_iter().flat_map(well))
-        .collect();
-    cuts.sort_by(f64::total_cmp);
-    cuts.dedup_by(|a, b| *a - *b < 0.2);
-    for w in cuts.windows(2) {
-        let (p, q) = (w[0], w[1]);
-        let m = (p + q) / 2.;
-        let [_, _, west, east] = side(m);
-        let mut strips = vec![west];
-        if STAIRS.into_iter().map(well).any(|[a, z]| m > a && m < z) {
-            let stair = STAIRS
-                .into_iter()
-                .find(|s| {
-                    let [a, z] = well(*s);
-                    m > a && m < z
-                })
-                .unwrap();
-            let mut holes: Vec<f64> = SEOUL
-                .iter()
-                .filter(|i| has_stair(i, stair))
-                .map(|i| i.middle(stair[0] + stair[1] * RUN / 2.))
-                .collect();
-            holes.sort_by(f64::total_cmp);
-            strips.extend(
-                holes
-                    .into_iter()
-                    .flat_map(|x| [x - STAIR_WIDTH / 2. - 0.2, x + STAIR_WIDTH / 2. + 0.2]),
-            );
-        }
-        strips.push(east);
-        let (y, h) = (base(p) + SOFFIT, base(q) + SOFFIT);
-        for s in strips.chunks_exact(2) {
-            // 칸을 넘는 긴 띠는 125 m 칸마다 하나로 두고, 가운데가 있는 칸이 그린다.
-            if d.mine((s[0] + s[1]) / 2., m) {
-                d.down(
-                    Mat::CEMENT,
-                    [d.at(s[0], y, p), d.at(s[1], y, p)],
-                    [d.at(s[0], h, q), d.at(s[1], h, q)],
-                    0x77797a,
-                    2.4,
-                );
-            }
-        }
-        let wall = |x: f64, s: f64| {
-            if d.mine(x, m) {
-                let level = (y + h) / 2.;
-                let tall = base(m) + ROOF - level;
-                d.block(
-                    Mat::BASE,
-                    [x + s * 0.2, level + tall / 2., m],
-                    [0.4, tall, q - p],
-                    0xc6cac9,
-                );
-                d.block(
-                    Mat::DARK_GLASS,
-                    [x - s * 0.03, base(m) + 13.4, m],
-                    [0.08, 4.2, q - p],
-                    0x31474c,
-                );
-            }
-        };
-        wall(west, 1.);
-        wall(east, -1.);
-        let roof = (west + east) / 2.;
-        if d.mine(roof, m) {
-            d.block(
-                Mat::BASE,
-                [roof, base(m) + ROOF, m],
-                [east - west, 0.4, q - p],
-                0xaeb3b2,
-            );
-        }
+    seoul_hall::Plan {
+        sides: SIDES,
+        islands: std::array::from_fn(|i| SEOUL[i].rows),
+        stairs: STAIRS,
+        well,
+        escalator: true,
     }
-    // 끝벽: 북쪽, 남쪽, 그리고 넓어지고 좁아지는 두 곳.
-    let [north, wide, south] = SIDES;
-    for (z, west, east) in [
-        (HALL[0], north[2], north[3]),
-        (HALL[1], south[2], south[3]),
-        (wide[0], north[3], wide[3]),
-        (wide[1], south[3], wide[3]),
-    ] {
-        let x = (west + east) / 2.;
-        if d.mine(x, z) {
-            let y = base(z);
-            d.block(
-                Mat::BASE,
-                [x, y + (SOFFIT + ROOF) / 2., z],
-                [js::abs(east - west), ROOF - SOFFIT, 0.4],
-                0xc6cac9,
-            );
-        }
-    }
-    // 광장 쪽의 유리벽. 선로가 시작하는 곳 앞까지 땅에 닿는다.
-    let (a, z) = (wide[0], wide[1] - 17.);
-    let (x, m) = (wide[3] - 0.2, (a + z) / 2.);
-    if d.mine(x, m) {
-        d.block(
-            Mat::DARK_GLASS,
-            [x, base(m) + SOFFIT / 2. - 0.6, m],
-            [0.12, SOFFIT + 1.2, z - a],
-            0x31474c,
-        );
-        for k in js::range_to(0., 13.) {
-            d.block(
-                Mat::PAINT,
-                [x + 0.1, base(m) + SOFFIT / 2. - 0.6, mix(a, z, k / 13.)],
-                [0.16, SOFFIT + 1.2, 0.12],
-                0xdfe2e2,
-            );
-        }
-    }
+    .draw(d.b, d.tile, base, &|i, z| d.floor(&SEOUL[i], z));
 }
 /// 계단이 섬 안에 다 들어가고 두 옆으로 1.3 m 넘게 남는가.
 fn has_stair(i: &Island, [foot, way]: [f64; 2]) -> bool {
@@ -876,7 +739,7 @@ pub fn mainline_islands(
         }
         // 밑면은 가운데 섬 옆의 레일에서 잰다. 두 끝 사이는 고르게 기운다.
         let ends = if covered {
-            HALL.map(|z| rail(SEOUL[2].edges(z)[1] + RIM, z))
+            seoul_hall::levels(HALL.map(|z| rail(SEOUL[2].edges(z)[1] + RIM, z)))
         } else {
             [0.; 2]
         };
@@ -911,6 +774,33 @@ pub fn mainline_islands(
         }
     }
 }
+/// 섬에서 그리는 토막과, 그것이 이어진 구간. `fine`이면 선로에 막힌 토막도 5 m씩 나눠 비어 있는 만큼
+/// 살리고, 10 m가 안 되는 외톨이는 버린다.
+fn standing(cuts: &[f64], fine: bool, open: &dyn Fn(f64, f64) -> bool) -> (Vec<[f64; 2]>, Vec<[f64; 2]>) {
+    let mut pieces: Vec<[f64; 2]> = vec![];
+    for w in cuts.windows(2) {
+        let (p, q) = (w[0], w[1]);
+        if open(p, q) {
+            pieces.push([p, q]);
+        } else if fine {
+            let n = js::ceil((q - p) / 5.);
+            let at = |k: f64| if k == n { q } else { p + (q - p) * k / n };
+            pieces.extend(js::range(0., n).map(|k| [at(k), at(k + 1.)]).filter(|w| open(w[0], w[1])));
+        }
+    }
+    let mut runs: Vec<[f64; 2]> = vec![];
+    for &[p, q] in &pieces {
+        match runs.last_mut() {
+            Some(run) if run[1] == p => run[1] = q,
+            _ => runs.push([p, q]),
+        }
+    }
+    if fine {
+        runs.retain(|r| r[1] - r[0] >= 10.);
+        pieces.retain(|w| runs.iter().any(|r| w[0] >= r[0] && w[1] <= r[1]));
+    }
+    (pieces, runs)
+}
 fn island(
     d: &Draw,
     name: (&str, &str),
@@ -932,12 +822,7 @@ fn island(
             })
         })
     };
-    let pieces: Vec<[f64; 2]> = i
-        .cuts(base.is_some())
-        .windows(2)
-        .map(|w| [w[0], w[1]])
-        .filter(|w| open(w[0], w[1]))
-        .collect();
+    let (pieces, runs) = standing(&i.cuts(base.is_some()), base.is_none(), &open);
     let stands = |z: f64| pieces.iter().any(|w| z >= w[0] && z <= w[1]);
     for &[p, q] in &pieces {
         let m = (p + q) / 2.;
@@ -953,16 +838,12 @@ fn island(
             }
         } else if !under(m) {
             canopy(d, i, [p, q]);
-        } else {
-            for s in [-1., 1.] {
-                let at = |z: f64| d.at(i.middle(z) + s * 2.2, soffit(z) - 0.35, z);
-                d.bar(Mat::LAMP, at(p + 1.), at(q - 1.), 0.14, 0.06, 0xf0f4fb);
-            }
         }
     }
     let [a, z] = i.ends();
-    for (e, s) in [(a, 1.), (z, -1.)] {
-        if stands(e) && d.mine(i.middle(e), e) {
+    // 선로에 막혀 끊긴 자리도 끝이다. 서울역에서는 자료의 두 끝에만 벽이 선다.
+    for (e, s) in runs.iter().flat_map(|r| [(r[0], 1.), (r[1], -1.)]) {
+        if (base.is_none() || e == a || e == z) && d.mine(i.middle(e), e) {
             end_wall(d, i, e + s * 0.1);
         }
     }
@@ -1034,7 +915,7 @@ fn island(
     if let Some(base) = base {
         for s in stairs {
             if d.mine(i.middle(s[0]), s[0]) {
-                stair(d, i, s, base(s[0]));
+                stair(d, i, s, base(seoul_hall::landing(s)));
             }
         }
     }
@@ -1101,6 +982,17 @@ mod tests {
                 );
             }
         }
+    }
+    /// A track across part of a piece takes away that part only, and the rest has two ends.
+    #[test]
+    fn a_track_takes_away_only_what_it_crosses() {
+        let cuts = [0.0_f64, 25.0, 50.0, 75.0];
+        let open = |p: f64, q: f64| q <= 41.0 || p >= 69.0;
+        let (pieces, runs) = standing(&cuts, true, &open);
+        assert_eq!(runs, [[0.0_f64, 40.0]]);
+        assert_eq!(pieces.iter().map(|w| w[1] - w[0]).sum::<f64>(), 40.0);
+        let (pieces, runs) = standing(&cuts, false, &open);
+        assert_eq!((pieces, runs), (vec![[0.0_f64, 25.0]], vec![[0.0_f64, 25.0]]));
     }
     #[test]
     fn the_islands_do_not_overlap_and_have_stairs() {

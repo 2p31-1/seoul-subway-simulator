@@ -57,6 +57,16 @@ fn body(n: usize, section: &[[f64; 4]]) -> Arc<Geometry> {
 }
 
 pub(super) fn draw(f: &Frame<'_>, seed: u32, lod: Lod) {
+    use super::super::road_cars::street;
+    use crate::scene::road_models::FLEET;
+    // The body of the running fleet, once its materials are there. A `Batch` gives
+    // the near one its distance bands.
+    if f.batch.kit.has(FLEET) {
+        let paint = street::delivery_spec().color(seed << 10);
+        let at = *crate::geom::Matrix4::new().make_rotation_y(f.yaw).set_position(f.p.x, f.p.y, f.p.z);
+        f.batch.add(street::delivery(lod != Lod::Near, true), FLEET, &at, paint);
+        return;
+    }
     static TYRE: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
         wheel(
             16,

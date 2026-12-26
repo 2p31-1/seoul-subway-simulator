@@ -2,7 +2,7 @@
 //! 장면에서 비칠 것을 찾는다. 바닥, 유약 타일, 안전문 유리가 같은 길을 거치고 역마다 따로
 //! 하는 일은 없다. 화면 밖의 것은 비치지 않으며 그때는 환경맵의 반사가 그대로 남는다.
 //!
-//! 절반 크기에서 광선을 따라간 뒤 제 크기에서 광택에 맞춰 흐리며 섞는다.
+//! 절반 크기에서 광선을 따라가고, 같은 크기에서 광택에 맞춰 두 방향으로 흐린 뒤 제 크기에 섞는다.
 use super::{
     film::HDR,
     gate::Gate,
@@ -22,9 +22,10 @@ pub struct Lens {
 }
 
 pub struct Gloss {
-    trace: g::RenderPipeline,
-    blend: g::RenderPipeline,
-    hits: g::TextureView,
+    /// 광선 따라가기, 긴 쪽 흐리기, 짧은 쪽 흐리기, 섞기.
+    pipelines: [g::RenderPipeline; 4],
+    /// 앞의 세 패스가 차례로 쓰는 절반 크기의 그림.
+    halves: [g::TextureView; 3],
     /// 반사를 더한 장면.
     pub scene: g::TextureView,
     values: g::Buffer,
@@ -32,7 +33,7 @@ pub struct Gloss {
 }
 
 impl Gloss {
-    fn pipelines(device: &g::Device, gate: &Gate) -> (g::RenderPipeline, g::RenderPipeline) {
+    fn pipelines(device: &g::Device, gate: &Gate) -> [g::RenderPipeline; 4] {
         let module = device.create_shader_module(g::ShaderModuleDescriptor {
             label: Some("gloss"),
             source: g::ShaderSource::Wgsl(seoul_shaders::GLOSS.into()),
@@ -62,12 +63,12 @@ impl Gloss {
                 })
             })
         };
-        (pipeline("trace"), pipeline("blend"))
+        ["trace", "soften", "widen", "blend"].map(pipeline)
     }
 
     /// `old`는 크기가 바뀌기 전의 것이다. 파이프라인을 다시 써 화면이 멈추지 않게 한다.
     pub fn new(device: &g::Device, gate: &Gate, size: [u32; 2], old: Option<&Self>) -> Self {
-        let (trace, blend) = old.map_or_else(|| Self::pipelines(device, gate), |o| (o.trace.clone(), o.blend.clone()));
+        let pipelines = old.map_or_else(|| Self::pipelines(device, gate), |o| o.pipelines.clone());
         let target = |[width, height]: [u32; 2]| {
             let texture = device.create_texture(&g::TextureDescriptor {
                 label: Some("gloss"),
@@ -82,9 +83,8 @@ impl Gloss {
             texture.create_view(&Default::default())
         };
         Self {
-            trace,
-            blend,
-            hits: target(size.map(|v| v.div_ceil(2))),
+            pipelines,
+            halves: [(); 3].map(|()| target(size.map(|v| v.div_ceil(2)))),
             scene: target(size),
             values: device.create_buffer(&g::BufferDescriptor {
                 label: Some("gloss"),
@@ -126,15 +126,18 @@ impl Gloss {
             usage: g::BufferUsages::COPY_SRC,
         });
         encoder.copy_buffer_to_buffer(&staged, 0, &self.values, 0, 96);
-        for (pipeline, view, last) in [(&self.trace, &self.hits, false), (&self.blend, &self.scene, true)] {
+        // 패스마다 앞 패스의 그림을 읽는다.
+        let [hits, soft, wide] = &self.halves;
+        let steps = [(hits, None), (soft, Some(hits)), (wide, Some(soft)), (&self.scene, Some(wide))];
+        for (pipeline, (view, before)) in self.pipelines.iter().zip(steps) {
             let mut entries = vec![
                 g::BindGroupEntry { binding: 0, resource: self.values.as_entire_binding() },
                 g::BindGroupEntry { binding: 1, resource: g::BindingResource::TextureView(scene) },
                 g::BindGroupEntry { binding: 2, resource: g::BindingResource::TextureView(depth) },
                 g::BindGroupEntry { binding: 3, resource: g::BindingResource::Sampler(&self.linear) },
             ];
-            if last {
-                entries.push(g::BindGroupEntry { binding: 4, resource: g::BindingResource::TextureView(&self.hits) });
+            if let Some(before) = before {
+                entries.push(g::BindGroupEntry { binding: 4, resource: g::BindingResource::TextureView(before) });
             }
             let group = gpu.device.create_bind_group(&g::BindGroupDescriptor {
                 label: Some("gloss"),

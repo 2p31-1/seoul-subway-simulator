@@ -8,6 +8,7 @@ use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, random};
 use crate::scene::land::Land;
+use crate::scene::props::Lod;
 use crate::scene::props::alley::{self, Alley};
 use crate::scene::street_finish::{LED, LIT_GROUND, lamp_pool};
 use std::sync::{Arc, LazyLock};
@@ -82,7 +83,7 @@ pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
         if role < 0.12 && cars.iter().all(|o| !o.meets(&scooter)) {
             // On the lower of its two wheels.
             let low = js::min_of([0.85, 2.15].map(|u| land.ground(x + c * u, z + s * u)));
-            alley::model(b, v3(x + c * 1.5, low + 0.1, z + s * 1.5), js::atan2(c, s), (role * 9970.) as u32, DETAIL, Alley::Delivery);
+            alley::model(b, v3(x + c * 1.5, low + 0.1, z + s * 1.5), js::atan2(c, s), (role * 9970.) as u32, Lod::Near, Alley::Delivery);
         }
         // Drops to the nearest houses.
         let mut near: Vec<_> = plot.homes.iter().filter(|h| !matches!(h.kind, Kind::Shed | Kind::Greenhouse)).map(|h| {

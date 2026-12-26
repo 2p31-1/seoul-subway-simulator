@@ -2,7 +2,7 @@
 use super::geometry::*;
 use super::land::Surface;
 use super::park_bikes::bike_rack;
-use super::props::road_cars::standing;
+use super::props::road_cars::street::standing;
 use super::road_models::RoadVehicle;
 use super::road_network::{Edit, Road, RoadKind, RoadNetwork};
 use super::seoul_facades::tree;

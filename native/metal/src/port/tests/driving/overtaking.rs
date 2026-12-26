@@ -151,3 +151,39 @@ fn every_overtaking_of_the_timetable() {
         check(o);
     }
 }
+/// The expresses past Jungnang take the straight roads at Mangu and Yangjeong too, where the
+/// locals stand on loops. None of them calls at one of the three and goes past another.
+#[test]
+fn the_expresses_of_the_jungang_line_keep_to_the_mains() {
+    let stops = &line("Kc").stops;
+    let codes = ["K119", "K121", "K125"];
+    let all_runs = runs("Kc", 0.);
+    let mut seen = 0;
+    for r in all_runs.iter().filter(|r| r.key == "Kc") {
+        let past = |code: &str| r.calls.iter().skip(1).any(|c| c.arr == 0. && stops[c.station as usize].code == code);
+        let all = codes.map(past);
+        assert!(all[0] == all[1] && all[0] == all[2], "{}: {all:?}", r.number);
+        if !all[0] {
+            continue;
+        }
+        let from = r.calls[0].station as usize;
+        let list = departures(&all_runs, "Kc", from, r.dir, 0.);
+        let Some(booking) = list.iter().find(|b| b.run.number == r.number) else { continue };
+        let express = board("Kc", from, r.dir, Some(booking), Mode::Ride).course.clone();
+        let local = board("Kc", from, r.dir, None, Mode::Ride).course.clone();
+        for code in codes {
+            let at = |c: &Course| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+            let (d, e) = (at(&local), at(&express));
+            let loops = siding_at(&local, d);
+            let main = local.place(d, loops * local.layout_sign(d), 0.);
+            let me = express.place(e, 0., 0.);
+            let f = express.frame(e);
+            let off = ((me.x - main.x) * f.dz - (me.z - main.z) * f.dx).abs();
+            assert!(off < 0.1, "{} {code}: {off:.2} m from the main, {loops:.2} m from the loop", r.number);
+            // The road of the locals lies where the scene looks for it.
+            assert!((siding_at(&express, e).abs() - loops.abs()).abs() < 0.1, "{} {code}: {:.2} {loops:.2}", r.number, siding_at(&express, e));
+        }
+        seen += 1;
+    }
+    assert!(seen > 0);
+}

@@ -13,6 +13,7 @@
 //! hangs on the walls, and the tracks, are in gimpo_walls.rs.
 use super::geometry::*;
 use super::gimpo_banks::{Place, escalators, tilted};
+use super::gimpo_ceiling::{JOINT, joints, outlets};
 use super::gimpo_fittings::{Equipment, Fitting};
 use super::gimpo_hall::{Board, CEILING, GATE_HALF, gate_row, hang, hang_sized, lamps, shutter, wall};
 use super::gimpo_walls::{BAND, BLUE, fit, lined, mouth, tracks};
@@ -86,6 +87,7 @@ impl Way<'_> {
     }
     pub fn ceiling(&self, run: [f64; 2], u: [f64; 2], y: f64) {
         self.0.strip(Mat::LIGHT, run, u[0], u[1], self.0.floor + y, SOFFIT, 1.8);
+        joints(self.0, run, u, y);
     }
     pub fn lamps(&self, run: [f64; 2], rows: &[f64], y: f64) {
         lamps(self.0, run, &rows.iter().map(|u| self.from_mid(*u)).collect::<Vec<_>>(), y);
@@ -142,6 +144,8 @@ fn hall(w: &Way) {
     lift(w, north, 0.);
     w.lamps([-139., NECK], &[8.6, 14.6], CEILING);
     w.lamps([-153.6, -139.], &[8.9], CEILING);
+    outlets(p, [-138.9, NECK], &[10.2, 16.4], CEILING);
+    outlets(p, [-153.6, -139.], &[10.4], CEILING);
     // Long columns with round ends.
     for east in [-135., -127.5, GATES, NECK] {
         let (u, y) = (w.from_mid(11.75), [0., CEILING]);
@@ -270,6 +274,8 @@ fn landing(w: &Way) {
     w.lamps([-162.4, -146.], &[8.4], TOP);
     w.lamps([-161.5, -151.5], &[14.9], TOP);
     w.lamps([-146., -138.6], &[6.6, 9.4], TOP);
+    outlets(p, [WEST, -163.], &[8.75, 14.9], TOP);
+    outlets(p, [-162.4, -146.5], &[9.7], TOP);
 
     let height = [RISE, TOP];
     lined(w, [-164.6, -146.5], north, 1., height);
@@ -381,12 +387,22 @@ pub fn line_five(w: &Way, five: &Five) {
     cuts.sort_by(f64::total_cmp);
     for pair in cuts.windows(2) {
         let [a, z] = [pair[0], pair[1]];
-        w.sheet(PAVING, [wall_at(a), wall_at(z), inward(z, 0.), inward(a, 0.)], RISE, 0xb7b2a9, PAVING_PITCH);
-        w.sheet(Mat::LIGHT, [wall_at(a), wall_at(z), inward(z, -0.4), inward(a, -0.4)], y[1], 0xd5d8d2, 1.2);
+        w.sheet(PAVING, [wall_at(a), wall_at(z), inward(z, 0.), inward(a, 0.)], RISE, 0xc0b3a0, PAVING_PITCH);
+        w.sheet(Mat::LIGHT, [wall_at(a), wall_at(z), inward(z, -0.4), inward(a, -0.4)], y[1], 0xb8bab1, 1.2);
+        // Panels as in gimpo_ceiling.rs, along the curve.
+        for t in [0.8, 3.2, 4.4, 6.8] {
+            w.beam(Mat::BASE, inward(a, t), inward(z, t), 0.014, [y[1] - 0.006, y[1] + 0.01], JOINT);
+        }
+        for u in js::upto(js::ceil(a / 2.4) * 2.4, z - 0.01, 2.4) {
+            w.beam(Mat::BASE, inward(u, 0.1), wall_at(u), 0.014, [y[1] - 0.006, y[1] + 0.01], JOINT);
+        }
         w.sheet(Mat::RIBS, [inward(a, 0.95), inward(z, 0.95), inward(z, 0.65), inward(a, 0.65)], RISE + 0.008, 0xe3b93a, 0.3);
         for t in [2., 5.6] {
             w.beam(Mat::LIGHT, inward(a, t), inward(z, t), 0.42, [y[1] - 0.12, y[1]], 0x9a9e9f);
-            w.beam(Mat::STRIP, inward(a, t), inward(z, t), 0.3, [y[1] - 0.14, y[1] - 0.12], 0xfcfdf8);
+            // Two tubes side by side.
+            for o in [-0.09, 0.09] {
+                w.beam(Mat::STRIP, inward(a, t + o), inward(z, t + o), 0.1, [y[1] - 0.145, y[1] - 0.12], 0xfcfdf8);
+            }
         }
         let open = a >= five.mouth[0] - 1e-9 && z <= five.mouth[1] + 1e-9;
         let back = |u: f64| [along(&five.wall, u) - s * 0.1, u];
@@ -419,6 +435,11 @@ pub fn line_five(w: &Way, five: &Five) {
         let (a, z) = (ends[0] + i * step, ends[0] + (i + 1.) * step);
         w.beam(Mat::GLASS, inward(a, 0.), inward(z, 0.), 0.03, [RISE + 0.12, RISE + 2.2], 0x46525a);
         w.beam(Mat::RUBBER, inward(a, 0.03), inward(z, 0.03), 0.02, [RISE + 0.12, RISE + 0.3], 0x23272a);
+        // The dark frame of each pane.
+        w.beam(Mat::PAINT, inward(a, 0.02), inward(z, 0.02), 0.05, [RISE + 2.06, RISE + 2.2], 0x25292c);
+        for u in [a + 0.08, z - 0.05] {
+            w.beam(Mat::PAINT, inward(u - 0.035, 0.02), inward(u + 0.035, 0.02), 0.05, [RISE + 0.12, RISE + 2.06], 0x25292c);
+        }
         let post = |u: f64, wide: f64| w.beam(Mat::STEEL, inward(u - wide / 2., 0.), inward(u + wide / 2., 0.), 0.12, [RISE, RISE + 2.2], 0xc6cacb);
         post(a, if i % 2. == 0. { 0.16 } else { 0.05 });
         if i % 4. == 0. {

@@ -178,7 +178,7 @@ impl<G: Surface + ?Sized> Tile<'_, G> {
                     top * (1. - g) + bottom * g - 1024.
                 }
             };
-            if self.bank { data.water.river_bed(data.course, x, z, h) } else { h }
+            if self.bank { data.water.far_bed(data.course, x, z, h) } else { h }
         };
         // The eastern or southern neighbour owns the colour on a shared edge,
         // even when one of the two meshes uses the lower-resolution grid.

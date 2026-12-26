@@ -423,6 +423,30 @@ pub fn on_suwon_island(c: &Course, x: f64, z: f64) -> bool {
     })
 }
 
+/// 천안의 경부선 낮은 섬 둘 위인가. 섬은 `wide_yards`가 짓는 자리와 같다.
+pub fn on_cheonan_island(c: &Course, x: f64, z: f64) -> bool {
+    if !c.line.code.starts_with("K1") {
+        return false;
+    }
+    let close = |st: &&Platform| st.stop.code == "P169" && !st.absent && (x - st.stop.x).hypot(z - st.stop.y) < 420.;
+    let Some(st) = c.stations.iter().find(close) else { return false };
+    let mut d = st.d;
+    let mut p = c.frame(d);
+    for _ in 0..4 {
+        d += (x - p.x) * p.dx + (z - p.z) * p.dz;
+        p = c.frame(d);
+    }
+    let t = (d - st.d) * c.dir;
+    if t < CHEONAN_LOW[0] - ROOM || t > CHEONAN_LOW[1] + ROOM {
+        return false;
+    }
+    let across = (z - p.z) * p.dx - (x - p.x) * p.dz;
+    [1, 3].into_iter().any(|n| {
+        let (a, b) = (beside_road(c, st, d, n), beside_road(c, st, d, n + 1));
+        across > js::min(a, b) + RIM - ROOM && across < js::max(a, b) - RIM + ROOM
+    })
+}
+
 pub fn wide_yards(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
     for st in &c.stations {
@@ -591,6 +615,35 @@ mod low_tests {
             }
         }
         assert!(seen >= 16, "{seen}");
+    }
+
+    /// 천안의 낮은 섬 한가운데는 섬 위이고, 섬 옆의 선로와 두 끝 너머는 아니다.
+    #[test]
+    fn masts_keep_off_the_low_islands_at_cheonan() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut seen = 0;
+        for c in db.trunk("K1S") {
+            let Some(st) = c.stations.iter().find(|st| st.stop.code == "P169" && !st.absent) else { continue };
+            let point = |d: f64, x: f64| {
+                let p = c.frame(d);
+                [p.x - p.dz * x, p.z + p.dx * x]
+            };
+            for t in [-70., 0., 120., 200., 300.] {
+                let d = st.d + c.dir * t;
+                for n in [1, 3] {
+                    let (a, b) = (beside_road(&c, st, d, n), beside_road(&c, st, d, n + 1));
+                    let [x, z] = point(d, (a + b) / 2.);
+                    assert!(on_cheonan_island(&c, x, z), "{} {t} {n}", c.dir);
+                    let [x, z] = point(d, a);
+                    assert!(!on_cheonan_island(&c, x, z), "{} {t} {n}", c.dir);
+                    seen += 1;
+                }
+            }
+            let d = st.d + c.dir * (CHEONAN_LOW[0] - 12.);
+            let [x, z] = point(d, (beside_road(&c, st, d, 1) + beside_road(&c, st, d, 2)) / 2.);
+            assert!(!on_cheonan_island(&c, x, z), "{}", c.dir);
+        }
+        assert!(seen == 20, "{seen}");
     }
 }
 fn shrub_bed(b: &Batch, st: &Platform, a: f64, z: f64) {

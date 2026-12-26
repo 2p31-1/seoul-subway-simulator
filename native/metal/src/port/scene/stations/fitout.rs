@@ -7,6 +7,7 @@ use super::ceiling_cameras::eye_of;
 use super::ceiling_props::{Aisle, ceiling_props};
 use super::goldline::{door_marks, goldline, purifier};
 use super::gtx::gtx;
+use super::gurae_gates::Gates;
 use super::gurae_island::Island;
 use super::gyeonggang::gyeonggang;
 use super::migeum_wall::migeum_wave;
@@ -1840,12 +1841,12 @@ impl Room<'_> {
             let h = f + 1.62;
             if fit.niche {
                 b.box_(Mat::LAMP, d, x + s * 0.02, f + 1.32, 0.02, 2.5, 3.3, 0x9a5b1d);
-                b.box_(Mat::PAINT, d, x + s * 0.045, f + 1.32, 0.05, 2.44, 3.1, if fit.plate_bench { tint(0xd6bd8f, 1.25) } else { tint(0xa98d5e, 1.05) });
+                b.box_(Mat::PAINT, d, x + s * 0.045, f + 1.32, 0.05, 2.44, 3.1, if fit.plate_bench && self.st.stop.code == "G105" { tint(0xd6bd8f, 1.25) } else { tint(0xa98d5e, 1.05) });
                 for o in [-0.78, 0.78] {
                     b.box_(Mat::BASE, d + o, x + s * 0.072, f + 1.32, 0.006, 2.44, 0.01, 0x5d4a2c);
                 }
                 if fit.plate_bench {
-                    // Geolpo Bukbyeon: photo 53820.
+                    // Geolpo Bukbyeon (53820) and Sau (35417).
                     b.box_(Mat::STEEL, d, x + s * 0.29, f + 0.435, 0.44, 0.03, 3.06, 0xb4b2ae);
                     b.box_(Mat::BASE, d, x + s * 0.27, f + 0.22, 0.38, 0.4, 3., tint(0xb4b3b0, 1.5));
                     let front = |o: f64| b.coord(d + o, x + s * 0.5, f + 0.4);
@@ -1859,7 +1860,7 @@ impl Room<'_> {
                     b.face(Mat::SHADOW, d, x + s * 0.3, f + 0.026, 0.9, 3.5, 0., 0xffffff, -HALF);
                 }
             }
-            b.box_(Mat::PAINT, d, x + s * 0.09, h, 0.07, 0.74, 1.42, if fit.niche { 0x55472d } else { 0x8a7134 });
+            b.box_(Mat::PAINT, d, x + s * 0.09, h, 0.07, 0.74, 1.42, 0x55472d);
             b.face(labels.name_for(s < 0.), d, x + s * 0.13, h, 1.34, 0.66, s * HALF, WHITE, 0.);
         }
         if width < 3. {
@@ -3168,9 +3169,10 @@ impl Room<'_> {
         let high = roof + 0.42;
         let island = Island { b, ends: [a, z], mid, centre, half, lip, floor: f, roof, high, ceiling: fit.ceiling, wall: fit.wall };
         let wave = |d: f64| island.wave(d);
+        let flat = |d: f64| island.flat(d);
         let shade = |d: f64| 0.96 - 0.05 * js::cos((d - mid) * PI / 1.6);
         for s in [-1., 1.] {
-            let n = 48.;
+            let n = 160.;
             for i in js::range(0., n) {
                 let p = a + (z - a) * i / n;
                 let q = a + (z - a) * (i + 1.) / n;
@@ -3188,24 +3190,24 @@ impl Room<'_> {
                     Mat::STRIP,
                     v(p, wave(p), roof),
                     v(q, wave(q), roof),
-                    v(q, wave(q) - 0.02, roof + 0.16),
-                    v(p, wave(p) - 0.02, roof + 0.16),
+                    v(q, js::max(0., wave(q) - 0.02), roof + 0.16),
+                    v(p, js::max(0., wave(p) - 0.02), roof + 0.16),
                     0xf4f6f4,
                     1.,
                 );
                 b.quad(
                     Mat::LIGHT,
-                    v(p, wave(p) - 0.02, roof + 0.16),
-                    v(q, wave(q) - 0.02, roof + 0.16),
-                    v(q, wave(q) - 0.5, high),
-                    v(p, wave(p) - 0.5, high),
+                    v(p, js::max(0., wave(p) - 0.02), roof + 0.16),
+                    v(q, js::max(0., wave(q) - 0.02), roof + 0.16),
+                    v(q, flat(q), high),
+                    v(p, flat(p), high),
                     tint(fit.ceiling, 1.02),
                     1.,
                 );
                 b.quad(
                     Mat::LIGHT,
-                    v(p, wave(p) - 0.5, high),
-                    v(q, wave(q) - 0.5, high),
+                    v(p, flat(p), high),
+                    v(q, flat(q), high),
                     v(q, 0., high),
                     v(p, 0., high),
                     tint(fit.ceiling, 0.8),
@@ -3233,35 +3235,12 @@ impl Room<'_> {
             island.call(e);
             self.stool(mid + e * 2.6, centre + 0.42);
             self.stool(mid + e * 2.6, centre - 0.42);
-            // Fare gates across the end of the platform, then a glazed screen.
+            // Fare gates across the end of the platform, then glass doors.
             let g = mid + e * (st.half - 3.4);
-            let span = width - 2.7;
-            for i in (0..5).map(f64::from) {
-                let x = centre + (i - 2.) * span / 5.;
-                metro_gate(b, g, x, f, Body::Trim(Trim::Bronze), false, |s| (i % 2. != 0.) == (s != e));
-                let lane = span / 5. - 0.5;
-                if i == 2. && !WEB_LOOK {
-                    // The flaps of the lane people walk through are drawn in.
-                    for o in [-1., 1.] {
-                        b.box_(Mat::RUBBER, g, x + span / 10. + o * (lane / 2. + 0.08), f + 0.72, 0.14, 0.12, 0.08, 0x2b2e31);
-                    }
-                } else if i < 4. {
-                    b.box_(Mat::RUBBER, g, x + span / 10., f + 0.72, lane, 0.12, 0.08, 0x2b2e31);
-                }
-            }
+            let gates = Gates { b, gate: g, out: e, centre, right: b.course.dir, floor: f, half };
+            gates.row();
             super::kw_gimpo::gurae(b, g, e, centre, width, f);
-            let w = mid + e * (st.half - 0.35);
-            for i in (0..=5).map(f64::from) {
-                b.box_(Mat::STEEL, w, centre + (i / 5. - 0.5) * (width - 0.8), f + 1.32, 0.07, 2.64, 0.09, 0xb4b8ba);
-            }
-            b.box_(Mat::GLASS, w, centre, f + 1.3, width - 0.9, 2.5, 0.02, 0xb4cbc8);
-            b.box_(Mat::STEEL, w, centre, f + 2.6, width - 0.8, 0.12, 0.1, 0xb4b8ba);
-            b.box_(Mat::PAINT, w, centre, f + 1.06, width - 0.9, 0.09, 0.03, 0xb89b35);
-            b.box_(Mat::PAINT, w, centre, (f + 2.66 + roof) / 2., width - 0.8, roof - f - 2.6, 0.08, tint(fit.wall, 1.68));
-            b.box_(Mat::PAINT, w + e * 0.25, centre, (f + roof) / 2., width - 0.5, roof - f, 0.04, tint(fit.wall, 1.32));
-            island.close(w);
-            b.box_(Mat::RUBBER, w + e * 0.2, centre, f + 1.15, 2.1, 2.3, 0.04, 0x2b2e31);
-            self.hang(mid + e * (st.half - 1.3), centre, labels.exit, 2.2, 0.4);
+            gates.doors(3.05, roof - f, tint(fit.wall, 1.6));
             // One guide strip runs across from door to door outside the totem and
             // meets another from the fare gates. Photos 6363, 19298 and 30561.
             let away = |q: f64| js::abs(q - mid - e * 8.6);

@@ -230,6 +230,8 @@ pub struct Interface {
     car: usize,
     booking: Option<Booking>,
     pub prefs: Prefs,
+    /// Version of the app, for its settings and the debug mode. Empty if unknown.
+    pub app: String,
     /// Announcements can be heard, as far as is known.
     pub voiced: bool,
     /// Rain or snow of so many percent in words, for its slider.
@@ -380,6 +382,7 @@ impl Interface {
             car: 0,
             booking: None,
             prefs,
+            app: String::new(),
             voiced: true,
             falling: |_, percent| format!("{percent:.0}%"),
             saved: None,
@@ -1105,6 +1108,7 @@ impl Interface {
                 Open::Settings(scenery) => {
                     on = self.prefs.on(self.voiced);
                     settings = Settings {
+                        app: &self.app,
                         light: LIGHTS[scenery.light].1,
                         time: &scenery.time,
                         typed: part(Act::SceneTime),

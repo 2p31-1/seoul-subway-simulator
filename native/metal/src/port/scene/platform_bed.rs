@@ -20,7 +20,7 @@ const UNDER: f64 = 1.8;
 const TOP: f64 = -0.425;
 
 /// `d`에 있는 선로의 자리와 높이.
-fn roads(c: &Course, others: &[Neighbour], d: f64) -> Vec<[f64; 2]> {
+pub(super) fn roads(c: &Course, others: &[Neighbour], d: f64) -> Vec<[f64; 2]> {
     let mut list = vec![[0., 0.], [gap_at(c, d), c.beside(d)]];
     list.extend(side_roads(c, d).map(|x| [x, 0.]));
     list.extend(others.iter().map(|r| [r.axis(c, d), r.rise(c, d)]));
@@ -54,28 +54,33 @@ pub fn platform_bed(b: &Batch, a: f64, z: f64) {
     let mut others = if b.part { vec![] } else { neighbour_roads(c, a, z) };
     others.retain(|r| r.a <= a && r.z >= z);
     let others = &others[..];
-    for [i, j] in open_pairs(c, a, z, others) {
-        let pair = |d: f64| {
-            let r = roads(c, others, d);
-            [r[i], r[j]]
-        };
-        let half = |d: f64| {
-            let [l, r] = pair(d);
-            (r[0] - l[0]) / 2. - UNDER
-        };
-        let own = half((a + z) / 2.);
-        let centre = |d: f64| {
-            let [l, r] = pair(d);
-            (l[0] + r[0]) / 2.
-        };
-        let rise = |d: f64, x: f64, y: f64| {
-            let [l, r] = pair(d);
-            y + l[1] + (r[1] - l[1]) * (0.5 + 0.5 * x / own)
-        };
-        let stretch = |d: f64| half(d) / own;
-        let form = Sweep { shift: Some(&centre), stretch: Some(&stretch), height: Some(&rise), ..Sweep::default() };
-        b.sweep_with(ballast(&b.kit), a, z, &[P(-own, TOP), P(own, TOP)], 0xb9b2a4, 1.48, 2., form);
+    for pair in open_pairs(c, a, z, others) {
+        lay(b, a, z, others, pair, [UNDER, TOP]);
     }
+}
+/// 이웃한 두 선로(`roads`의 번호) 사이의 자갈. 선로 중심에서 `under`만큼 떨어진 데서 시작한다.
+pub(super) fn lay(b: &Batch, a: f64, z: f64, others: &[Neighbour], [i, j]: [usize; 2], [under, top]: [f64; 2]) {
+    let c = &*b.course;
+    let pair = |d: f64| {
+        let r = roads(c, others, d);
+        [r[i], r[j]]
+    };
+    let half = |d: f64| {
+        let [l, r] = pair(d);
+        (r[0] - l[0]) / 2. - under
+    };
+    let own = half((a + z) / 2.);
+    let centre = |d: f64| {
+        let [l, r] = pair(d);
+        (l[0] + r[0]) / 2.
+    };
+    let rise = |d: f64, x: f64, y: f64| {
+        let [l, r] = pair(d);
+        y + l[1] + (r[1] - l[1]) * (0.5 + 0.5 * x / own)
+    };
+    let stretch = |d: f64| half(d) / own;
+    let form = Sweep { shift: Some(&centre), stretch: Some(&stretch), height: Some(&rise), ..Sweep::default() };
+    b.sweep_with(ballast(&b.kit), a, z, &[P(-own, top), P(own, top)], 0xb9b2a4, 1.48, 2., form);
 }
 
 #[cfg(test)]

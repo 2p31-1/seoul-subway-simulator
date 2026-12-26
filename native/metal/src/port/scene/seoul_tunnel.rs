@@ -1,12 +1,13 @@
 //! src/scene/seoul-tunnel.ts
 use super::stations::gayang_shaft::{beside, end_shafts, pierced, stretches};
 use super::stations::ui_tunnel::ui_tunnel;
+use super::byeollae_bore;
 use super::bores::{BoreForm, bore_form, low_fittings, northern_kg, wall_fittings};
 use super::incheon2_track::slab_line;
 use super::lamp_pools::{far_lamp, lamp_pools, reach};
 use super::nine_loop::{draw_loop_leads, loop_width};
 use super::tunnel_links::{TIMBER, TunnelLink, draw_link, line_nine_links, open_links};
-use super::twin_bore::in_twin_bore;
+use super::twin_bore::{LOW, in_twin_bore, vault_rise};
 use super::geometry::{BESIDE, Batch, P, P3, PI, ProfilePoint, Sweep};
 use super::turnout::{Axis, lone_road};
 use super::way::{Proportions, far_siding_at, gap_at, is_tube, proportions, siding_at};
@@ -94,7 +95,9 @@ fn mouth() -> Geometry {
         .translate(0., 0., -0.23)
 }
 static SURROUND: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(mouth().bound()));
-static COLLAR: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(collar().bound()));
+static COLLAR: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(collar(4.05, 6.68).bound()));
+/// The same before a vault that begins under a ticket hall.
+static LOW_COLLAR: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(collar(4.05 * LOW, 5.96).bound()));
 pub fn bore_portal(b: &Batch, d: f64) {
     for x in [0., 8.64] {
         b.place(&SURROUND, Mat::CEMENT, d, x, 0., 1., 1., 1., 0x89897f);
@@ -191,15 +194,15 @@ pub fn line_nine_vaults(c: &Course) -> &[NineVault] {
 
 // The outer corners above the haunches are closed, with a smooth
 // intrados and a level central soffit. Scale only the horizontal axis.
-fn collar() -> Geometry {
+fn collar(rise: f64, top: f64) -> Geometry {
     let mut face = Shape::new();
     face.move_to(-1., 2.54);
     for i in 1..=48 {
         let t = PI * i as f64 / 48.;
-        face.line_to(-js::cos(t), js::min(5.66, 2.54 + 4.05 * js::sin(t)));
+        face.line_to(-js::cos(t), js::min(5.66, 2.54 + rise * js::sin(t)));
     }
-    face.line_to(1., 6.68);
-    face.line_to(-1., 6.68);
+    face.line_to(1., top);
+    face.line_to(-1., top);
     face.close_path();
     ExtrudeGeometry(&face, Extrude { depth: 0.58, bevel_enabled: false, ..Default::default() }).translate(0., 0., -0.29)
 }
@@ -209,7 +212,8 @@ pub fn saetgang_portal(b: &Batch, d: f64, tall: f64) {
     let middle = gap_at(&b.course, d) / 2.;
     let centre = middle + extra;
     let span = middle + js::abs(extra) + proportions(&b.course).side;
-    b.place(&COLLAR, Mat::CEMENT, d, centre, 0., span, tall, 1., 0x85847e);
+    let low = [-0.01, 0.01].into_iter().any(|by| vault_rise(&b.course, d + by) < 0.9);
+    b.place(if low { &LOW_COLLAR } else { &COLLAR }, Mat::CEMENT, d, centre, 0., span, tall, 1., 0x85847e);
 }
 
 /// Cab footage at 00:55 and 02:45 distinguishes the Yeouido box from the
@@ -251,7 +255,7 @@ pub fn shared_arch(c: &Course, d: f64) -> bool {
     if c.line.code.starts_with("K9") {
         return line_nine_arch(c, d);
     }
-    bore_form(c, d) == Some(BoreForm::Arch) || in_twin_bore(c, d) || city_vaults(c).iter().any(|&[a, z]| d >= a && d < z)
+    bore_form(c, d) == Some(BoreForm::Arch) || in_twin_bore(c, d) || byeollae_bore::vaulted(c, d) || city_vaults(c).iter().any(|&[a, z]| d >= a && d < z)
 }
 
 // Sillim Line cab footage shows one horseshoe vault for both roads, with a
@@ -608,6 +612,10 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
     };
     let vault = vault(c);
     let profile = tunnel_profile(shape, wall, roof, cy, &vault);
+    // The crown stays low under a ticket hall. `settled` is the lining halfway along.
+    let sunk = shape == TunnelShape::Arch && [a, mid, z].into_iter().any(|d| vault_rise(c, d) < 1.);
+    let height = |d: f64, _x: f64, y: f64| if y > vault.base { vault.base + (y - vault.base) * vault_rise(c, d.clamp(a + 1e-3, z - 1e-3)) } else { y };
+    let settled: Vec<ProfilePoint> = if sunk { profile.iter().map(|&[x, y, k]| P3(x, height(mid, x, y), k)).collect() } else { profile.clone() };
     let shafts = if boxed { end_shafts(c, a, z) } else { vec![] };
     let lining = if nine {
         0xc1beb4
@@ -619,7 +627,7 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         0xaaa7a0
     };
     let line = |u: f64, v: f64, points: &[ProfilePoint]| {
-        let lit = Sweep { shift: Some(&centre), lum: Some(&illumination), stretch: Some(&width), ..Default::default() };
+        let lit = Sweep { shift: Some(&centre), lum: Some(&illumination), stretch: Some(&width), height: if sunk { Some(&height) } else { None }, ..Default::default() };
         b.sweep_with(if shield { Mat::LINER } else { Mat::CEMENT }, u, v, points, lining, 4.8, if low.is_some() { 2. } else { 1.5 }, lit);
     };
     if shafts.is_empty() {
@@ -640,7 +648,11 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         }
         draw_loop_leads(b, a, z);
     }
-    if nine && line_nine_wall(c, (a + z) / 2.) {
+    let walled = byeollae_bore::walled(c, mid);
+    if walled {
+        byeollae_bore::wall_ledges(b, a, z);
+    }
+    if walled || nine && line_nine_wall(c, mid) {
         // A single NATM vault, divided all the way up to the crown.
         let along = || Sweep { shift: Some(&centre), ..Default::default() };
         let wall = [P(-0.105, -0.39), P(-0.105, 6.59), P(0.105, 6.59), P(0.105, -0.39)];
@@ -707,7 +719,7 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
             // Between the running roads, and beside the third one where there is room.
             let main = middle(d);
             let mut piers = vec![];
-            if !shuttle && main > 1.83 && !js::truthy(siding_at(c, d)) {
+            if !shuttle && main > 1.83 && !js::truthy(siding_at(c, d)) && !byeollae_bore::open_box(c, d) {
                 let linked = |l: &TunnelLink| d > l.low - 3. && d < l.high + 3.;
                 if !if nine { line_nine_links(c).iter().any(linked) } else { open_links(c).iter().any(linked) } {
                     piers.push(main);
@@ -774,6 +786,7 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
             }
             for j in (stride..profile.len()).step_by(stride) {
                 let ([x, y, _], [u, v, _]) = (profile[j - stride], profile[j]);
+                let [y, v] = if sunk { [height(d, x, y), height(d, u, v)] } else { [y, v] };
                 b.rod(Mat::RUBBER, b.coord(d, mid + x * span, y), b.coord(d, mid + u * span, v), if tube { 0.013 } else { 0.017 }, 0x504f4b, 0.);
             }
         });
@@ -781,7 +794,7 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         let hanger = |d: f64, _| {
             let (span, x) = (half(d), centre(d));
             for rail in if tube { vec![0.] } else { vec![0., 2. * middle(d)] } {
-                let crown = if tube { cy + wall } else { vault.base + vault.rise * (1. - js::pow((x - rail) / span, 2.)).sqrt() };
+                let crown = if tube { cy + wall } else { vault.base + vault.rise * vault_rise(c, d) * (1. - js::pow((x - rail) / span, 2.)).sqrt() };
                 if crown > roof - 0.2 {
                     b.box_(Mat::STEEL, d, rail, (roof - 0.18 + crown) / 2., 0.072, crown - roof + 0.2, 0.07, 0x646464);
                 }
@@ -802,12 +815,12 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         }
     }
     let lamp = if nine && tube { 3.04 } else if tube { cy + 0.67 } else { lamp_height(c, roof, shape == TunnelShape::Arch) };
-    let lean = if WEB_LOOK || tube { 0. } else { js::max(0., wall - reach(&profile, 1., lamp)) };
+    let lean = if WEB_LOOK || tube { 0. } else { js::max(0., wall - reach(&settled, 1., lamp)) };
     if shafts.is_empty() {
         // The heights and sides of `wall_fittings` and `dress_wall`.
         let lamp = low.map_or(lamp, |fit| fit.lamp);
         let sides: &[f64] = if low.is_none() && nine && boxed { &[-1.] } else { &[-1., 1.] };
-        lamp_pools(b, a, z, &profile, lamp, pitch, sides, &centre, &width);
+        lamp_pools(b, a, z, &settled, lamp, pitch, sides, &centre, &width);
     }
     for sign in [-1., 1.] {
         let edge = |d: f64| centre(d) + sign * (half(d) - if shield { 0.48 } else { 0. });

@@ -41,6 +41,8 @@ impl Mat {
     pub const SCREEN_GLASS: Self = if WEB_LOOK { mat("glass") } else { mat("screen-glass") };
     /// What somebody on a lit platform sees of the same panes in front of a dark track.
     pub const DARK_GLASS: Self = mat("dark-glass");
+    /// The other side of a dark pane, seen from the track.
+    pub const TRACK_GLASS: Self = mat("track-glass");
     /// Enamelled lintel over the screen doors, `base` on the web.
     pub const DOOR_HEAD: Self = if WEB_LOOK { mat("base") } else { mat("door-head") };
     pub const LIGHT: Self = mat("light");

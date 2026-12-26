@@ -811,6 +811,17 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         if beyond {
             siding = Some("through");
         }
+        // Mangu: the trains back have a loop beside their through road, those out stand on
+        // their main (seoul/map/through.rs, split_side.rs).
+        let mangu = on && key == "Kc" && code == "K121";
+        if mangu {
+            siding = Some("through");
+        }
+        // The expresses that go past Jungnang go past these two as well, on the straight roads.
+        // The one out at Mangu has the platform beside it.
+        if on && key == "Kc" && pass_jungnang && !(mangu && down) && super::map::east::PASSED.contains(&code) {
+            siding = Some("bypass");
+        }
         // Dongtan: both platforms lie between the GTX, which has the outer roads, and the
         // high-speed roads in the middle, so the doors open towards the other track
         // (scene/stations/dongtan.rs). The strips over the screen doors name Seongnam on the
@@ -845,9 +856,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // Trains arrive at platform 4 on their left and leave from 2, on the island
         // between the two roads (split_side.rs).
         let chuncheon = on && key.starts_with("Kf") && code == "P140";
-        // The map draws one island at Sinjung-dong and Bucheon City Hall, but
-        // photos show a wall opposite the doors with signs for both directions.
-        let walled = key == "K7" && matches!(code, "754" | "755");
+        // Sinjung-dong and Bucheon City Hall lie between two bores that run far
+        // apart (docs/seoul-line7-tunnels.md). Both directions open their doors on
+        // the left, onto an island with rooms down its middle.
+        let apart = key == "K7" && matches!(code, "754" | "755");
         // Both directions of the Sinjeong branch use platform 3, beyond the road of
         // the loop for Mullae.
         let sinjeong = key == "K2D" && name == "신도림";
@@ -862,7 +874,6 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             || sinjeong
             || balgok
             || dobongsan
-            || walled
             || yongsan
             || cheongnyangni
             || looped
@@ -1333,11 +1344,13 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             7.7
         } else if beyond {
             if code == "K135" { 7.7 } else { 6.4 }
+        } else if mangu {
+            if down { 7.5 } else { 5.8 }
         } else if dongtan {
             crate::scene::split_side::DONGTAN_DECK
         } else if key == "Kc" && name == "지평" {
             6.2
-        } else if key == "K3" && matches!(name, "충무로" | "교대") || key == "K4" && name == "사당" {
+        } else if key == "K3" && matches!(name, "충무로" | "교대") || key == "K4" && name == "사당" || apart {
             11.4
         } else if key == "Kp" && island {
             10.

@@ -237,7 +237,7 @@ impl Native {
     /// what was stored by [`Request::Save`].
     pub fn new(public: &Path, settings: &str, window: Window, device: g::Device, queue: g::Queue, sound: Option<Sound>) -> Result<Self, String> {
         let mut session = Session::new(public, settings, window)?;
-        session.about = about::app();
+        session.ui.app = about::app();
         let low = session.preferences().quality == Quality::Low;
         let renderer = renderer(&device, &queue, public, low);
         Ok(Self {

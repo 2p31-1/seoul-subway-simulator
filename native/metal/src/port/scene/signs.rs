@@ -1277,7 +1277,9 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     // Korail hangs the board of a side platform between the columns, so it is
     // read from the railing as well (218 and 640 Oksu, 33405 Sangcheon).
     let hung = korail && st.outside && st.layout.as_deref() != Some("island") && (["K1", "K4", "Kc", "Kf"].iter().any(|l| route.starts_with(l)) || board_in_middle(route, code));
-    let inward = (paired || hung).then(|| {
+    // The rooms down the middle of these islands carry the boards.
+    let backed = route == "K7" && matches!(code, "754" | "755");
+    let inward = (paired || hung || backed).then(|| {
         [
             m.make("name-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.prev.as_ref(), a.next.as_ref())),
             m.make("reverse-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.next.as_ref(), a.prev.as_ref())),
@@ -1403,7 +1405,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     });
     let car = m.make("car", (512, 160), 0.72, Art::car);
     let operator = m.make("operator", (640, 174), 0.73, Art::operator);
-    let header_size = (768, 128);
+    let header_size = if route == "Kn" && !crate::material::WEB_LOOK { (1152, 128) } else { (768, 128) };
     let header = match nine {
         Some(n) => n.header,
         None => m.make("header", header_size, PLAIN, |a, p| a.header(p, a.prev.as_ref(), a.next.as_ref())),
@@ -1417,7 +1419,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         Some(n) => n.far_header,
         None => m
             .make_if(
-                kh || dangsan || directional || matches!(route, "Kg" | "Kb") || route.starts_with("Ko") || matches!(route, "Ka" | "Ki") && !st.outside,
+                kh || dangsan || directional || matches!(route, "Kg" | "Kb") || route == "Kn" && !crate::material::WEB_LOOK || route.starts_with("Ko") || matches!(route, "Ka" | "Ki") && !st.outside,
                 "farHeader",
                 header_size,
                 PLAIN,
@@ -1504,7 +1506,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         a.text(p, "Transfer   换乘   乗り換え", 923., 124., 35., INK, 524., BOLD);
     });
     let warning = m.make_if(gaehwa || dangsan || matches!((route, code), ("K2", "212") | ("K6", "648")), "warning", (512, 152), PLAIN, Art::warning);
-    let network_map = m.make_if(nine_head(route, st.outside) || route == "Km", "network", (512, 384), PLAIN, |_, p| network(p));
+    let network_map = m.make_if(nine_head(route, st.outside) || route == "Km" || matches!(route, "Kn" | "Kl") && !crate::material::WEB_LOOK, "network", (512, 384), PLAIN, |_, p| network(p));
     let nine_glass = nine_head(route, st.outside);
     let poem = m.make_if(nine_glass && matches!(code, "904" | "928"), "verse", (256, 384), PLAIN, |_, p| verse(p));
     let gate_ad = (nine_glass && matches!(code, "904" | "908" | "918"))

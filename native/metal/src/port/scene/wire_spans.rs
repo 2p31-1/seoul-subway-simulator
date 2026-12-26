@@ -5,6 +5,7 @@
 //! https://www.codil.or.kr/filebank/moctroadguide/RR/CIKCRR213974/CIKCRR213974.pdf
 //! 받침의 자리는 추정이다. 전주의 격자를 그대로 두고, 표의 경간보다 넓은 굽은 칸에만 가운데에 하나를 더한다.
 use super::catenary::{ORIGIN, span};
+use super::stations::bubal_arch::masts_around;
 use super::turnout::Axis;
 use super::way::{far_siding_at, gap_at, siding_at};
 use crate::course::Course;
@@ -55,7 +56,7 @@ pub(super) fn bow(c: &Course, a: f64, z: f64, axis: Axis) -> f64 {
 struct Tight(Vec<bool>);
 fn find_tight(c: &Course) -> Tight {
     let s = span(c);
-    let most = s * s / (8. * least_radius(s));
+    let most = |long: f64| long * long / (8. * least_radius(s));
     let count = js::max(0., js::ceil((c.length - ORIGIN) / s)) as usize;
     // 두 끝의 편위까지 넣은 전선이 칸 안에서 선로에서 벗어나는 길이. 굽은 쪽이 바뀌는 칸에서 크다.
     let strays = |a: f64, z: f64, axis: Axis| {
@@ -63,10 +64,14 @@ fn find_tight(c: &Course) -> Tight {
         [0.25, 0.4, 0.5, 0.6, 0.75].iter().map(|t| a + (z - a) * t).any(|d| js::abs(crossing(c, d, ends) - axis(d)) > STRAY)
     };
     let tight = |i: usize| {
-        let (a, z) = (i as f64 * s + ORIGIN, (i + 1) as f64 * s + ORIGIN);
+        let (a, z) = (post(c, i as f64), post(c, (i + 1) as f64));
+        // 아치의 갈비 사이는 넓어도 비워 둔다.
+        if z - a > 1.3 * s {
+            return false;
+        }
         // 굴에는 전주가 없다. 두 선로 가운데 하나라도 급하면 둘 다 받친다.
         let roads: [Axis; 2] = [&|_| 0., &|d| gap_at(c, d)];
-        !c.tunnel((a + z) / 2.) && roads.into_iter().any(|axis| bow(c, a, z, axis) > most || strays(a, z, axis))
+        !c.tunnel((a + z) / 2.) && roads.into_iter().any(|axis| bow(c, a, z, axis) > most(z - a) || strays(a, z, axis))
     };
     Tight((0..count).map(tight).collect())
 }
@@ -74,10 +79,16 @@ fn find_tight(c: &Course) -> Tight {
 pub(super) fn halved(c: &Course, i: f64) -> bool {
     i >= 0. && c.memo.peek(|| find_tight(c)).0.get(i as usize).copied().unwrap_or(false)
 }
-/// 굴 어귀의 벽과 겹쳐, 어귀 밖으로 옮겨 세우는 격자의 전주들.
+/// 격자의 `i`번째 칸의 가운데.
+pub(super) fn middle(c: &Course, i: f64) -> f64 {
+    (post(c, i) + post(c, i + 1.)) / 2.
+}
+/// 제 격자의 자리에서 옮겨 세우는 전주들: 굴 어귀의 벽과 겹치는 것과, 아치의 갈비 사이에 들 것.
 struct Moved(Vec<(f64, f64)>);
 /// 어귀에서 이보다 가까운 전주를 이만큼 떨어진 밖에 세운다. 추정.
 const MOUTH: [f64; 2] = [2.5, 3.];
+/// 아치 때문에 옮긴 전주에서 이만큼의 이웃까지 간격의 차이를 고르게 나눈다. 추정.
+const SHARED: i32 = 4;
 fn find_moved(c: &Course) -> Moved {
     let s = span(c);
     if s < 45. {
@@ -92,7 +103,18 @@ fn find_moved(c: &Course) -> Moved {
         let out = if js::truthy(zones[i][1]) { -1. } else { 1. };
         (js::abs(n * s + ORIGIN - at) < MOUTH[0]).then_some((n, at + out * MOUTH[1]))
     });
-    Moved(moved.collect())
+    // 아치의 앞뒤에 한 쌍씩 서고 갈비 사이에는 없다. 옮기는 거리는 한 칸이 안 된다.
+    let arches = masts_around(c).flat_map(|[a, z]| {
+        let i = js::round(((a + z) / 2. - ORIGIN) / s - 0.5);
+        let grid = move |i: f64| i * s + ORIGIN;
+        let by = [a - grid(i), z - grid(i + 1.)];
+        (0..=SHARED).flat_map(move |k| {
+            let part = 1. - f64::from(k) / f64::from(SHARED + 1);
+            let [before, after] = [i - f64::from(k), i + 1. + f64::from(k)];
+            [(before, grid(before) + by[0] * part), (after, grid(after) + by[1] * part)]
+        })
+    });
+    Moved(moved.chain(arches.filter(|m| !c.tunnel(m.1))).collect())
 }
 /// 격자의 `i`번째 전주가 서는 거리.
 pub(super) fn post(c: &Course, i: f64) -> f64 {
@@ -103,10 +125,16 @@ pub(super) fn post(c: &Course, i: f64) -> f64 {
 pub(super) fn moved(c: &Course, i: f64) -> bool {
     c.memo.peek(|| find_moved(c)).0.iter().any(|m| m.0 == i)
 }
+/// `d`에서 가장 가까운 격자의 전주의 번호와 거기까지의 거리. 옮긴 전주는 제자리에서 한 칸이 안 되게 떨어져 있다.
+pub(super) fn nearest_post(c: &Course, d: f64) -> (f64, f64) {
+    let i = js::round((d - ORIGIN) / span(c));
+    let off = [i, i - 1., i + 1.].map(|i| (i, js::abs(post(c, i) - d)));
+    off.into_iter().fold(off[0], |p, q| if q.1 < p.1 { q } else { p })
+}
 /// `d`에 선 격자의 전주의 번호.
 fn index_at(c: &Course, d: f64) -> Option<f64> {
-    let i = js::round((d - ORIGIN) / span(c));
-    (js::abs(post(c, i) - d) < 0.01 * span(c)).then_some(i)
+    let (i, off) = nearest_post(c, d);
+    (off < 0.01 * span(c)).then_some(i)
 }
 /// 이 거리의 앞뒤 받침.
 pub(super) fn between(c: &Course, d: f64) -> [f64; 2] {
@@ -114,7 +142,7 @@ pub(super) fn between(c: &Course, d: f64) -> [f64; 2] {
     let i = js::floor((d - ORIGIN) / s);
     // 옮겨 세운 전주는 제 격자의 자리와 몇 미터 다르다.
     let i = if d < post(c, i) { i - 1. } else if d >= post(c, i + 1.) { i + 1. } else { i };
-    let (a, z, middle) = (post(c, i), post(c, i + 1.), (i + 0.5) * s + ORIGIN);
+    let (a, z, middle) = (post(c, i), post(c, i + 1.), middle(c, i));
     match (halved(c, i), d < middle) {
         (false, _) => [a, z],
         (true, true) => [a, middle],

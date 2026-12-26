@@ -18,6 +18,7 @@ use super::seoul_icons::{SeoulIcons, seoul_icon};
 use super::seoul_landmarks::{noryangjin_market, on_horizon};
 use super::stations::arex_hall_cheongna::cheongna_site;
 use super::stations::exit_walk::exit_walks;
+use super::stations::guil_house::{guil_house, guil_tile};
 use super::stations::street_lifts::street_lifts;
 use super::stations::line34_town::{has_line34_landmark, line34_landmarks};
 use super::stations::line78_town::{has_landmark, line78_landmarks};
@@ -228,6 +229,9 @@ impl City {
         exit_walks(&b.batch, land, k, &roof, &road);
         line78_landmarks(&b.batch, land, k, mode);
         line34_landmarks(&b.batch, land, k, mode);
+        if guil_tile(k) {
+            guil_house(&b.batch, land);
+        }
         if k == (-39, 20) {
             b.dangsan_street(land);
         }
@@ -485,7 +489,7 @@ impl Skyline {
         let mut missing: Vec<Key> = need
             .into_iter()
             .filter(|k| self.built.get(k).is_none_or(|b| b.0 != mode) && self.asked.get(k) != Some(&mode))
-            .filter(|k| !city.blocks.tile(*k).is_empty() || has_entrance(*k) || has_landmark(*k) || has_line34_landmark(*k) || city.town.has(*k))
+            .filter(|k| !city.blocks.tile(*k).is_empty() || has_entrance(*k) || has_landmark(*k) || has_line34_landmark(*k) || guil_tile(*k) || city.town.has(*k))
             .collect();
         missing.sort_by_key(|k| ((k.0 - here.0).abs().max((k.1 - here.1).abs()), *k));
         for k in missing {

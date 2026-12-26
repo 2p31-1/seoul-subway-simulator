@@ -52,7 +52,7 @@ const DOORS: [(&str, [f64; 3], Front); 14] = [
     ("+곤제", [9379.65, -20499.39, -2.7173], Stairs(53.53, 21.1, AMBER)),
     // Exit 2 (23904, 25066, 31149).
     ("+어룡", [9492.84, -19612.75, -2.8784], Stairs(64.1, 6.3, AMBER)),
-    // Exit 2 (31153, 44715, 44721).
+    // Exit 2 (31153, 44721). Exit 1 on the other side of the road (44715) is not built.
     ("+송산", [9672.75, -19006.4, -2.8028], Stairs(57.53, 4.4, AMBER)),
     // Exit 1 (32992). Which way it climbs is an estimate.
     ("+범골", [5818.52, -18068.35, 0.0086], Stairs(43.53, -3.7, AMBER)),

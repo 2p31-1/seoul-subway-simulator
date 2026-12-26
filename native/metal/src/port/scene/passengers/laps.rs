@@ -3,8 +3,8 @@
 //! pair of slacks or sinks into a padded coat.
 use super::act::{FLESH, SEAT};
 use super::hand::{self, Fingers};
-use super::rig::{Build, FOOT, Foot, HAND, Hold, REST, SHIN, Skeleton, Stance, THIGH, Turn, V3, add, arm, dot, leg, scale, sub, unit};
-use super::wardrobe::{BACKPACKS, BARE, BOTTOMS, PADDED, Piece, TOPS, hands};
+use super::rig::{Build, FOOT, Foot, HAND, Hold, REST, SHIN, Skeleton, Stance, THIGH, Turn, V3, add, arm, dot, drape, leg, scale, sub, unit};
+use super::wardrobe::{BACKPACKS, BARE, BOTTOMS, PADDED, Piece, TOPS, drapes, hands};
 use crate::geom::{ExtraData, Geometry};
 use rayon::prelude::*;
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -39,8 +39,28 @@ impl Lying {
             Self { piece: BARE + bag, from: [if bag == BACKPACKS { -0.105 } else { 0. }, 0.865, 0.17], to, turn: Turn::x(0.10) }
         }
     }
+    /// A small bag on its back over both thighs, as steep as they are from
+    /// the hips to where the knees really came out.
+    pub fn over(bag: usize, k: &Skeleton, b: &Build, clothes: &[Piece]) -> Self {
+        let [hip, knee] = [THIGH, SHIN].map(|j| scale(add(k.at[leg(0, j)], k.at[leg(1, j)]), 0.5));
+        let fall = ((hip[1] - knee[1]) / (knee[2] - hip[2]).max(0.1)).clamp(-0.4, 0.6).atan();
+        let ahead = 0.205 * b.height;
+        let thick = resting(clothes) * b.girth * b.height / fall.cos();
+        let on = hip[1] - (ahead - hip[2]) * fall.tan() + thick;
+        Self { piece: BARE + bag, from: [-0.105, 0.947, 0.134], to: [0., on, ahead], turn: Turn::x(fall - FRAC_PI_2) }
+    }
     pub fn origin(&self) -> V3 {
         sub(self.to, self.turn.apply(self.from))
+    }
+}
+
+/// Whether the bag on the lap lies flat: a backpack out of the way of a phone,
+/// and a small bag that neither hand holds up.
+pub fn lies(bag: usize, fingers: Fingers) -> bool {
+    match fingers {
+        Fingers::Typing => bag % PADDED <= BACKPACKS,
+        Fingers::Watching | Fingers::StrapWatching => bag % PADDED < BACKPACKS,
+        _ => false,
     }
 }
 
@@ -50,10 +70,14 @@ fn under(bag: usize, clothes: &[Piece]) -> f64 {
     if bag < BACKPACKS || clothes.is_empty() {
         return 0.085;
     }
+    resting(clothes) - SINKS
+}
+/// How thick the clothes are over the thigh where a small bag comes to lie.
+fn resting(clothes: &[Piece]) -> f64 {
     let high = covered(clothes);
     let part = |f: f64| (f / REACH * (ALONG - 1) as f64) as usize;
     let under = &high[part(0.42)..=part(0.64)];
-    under.iter().sum::<f64>() / under.len() as f64 - SINKS
+    under.iter().sum::<f64>() / under.len() as f64
 }
 /// The thighs fall away towards the knees, and a small bag settles between them.
 const SINKS: f64 = 0.040;
@@ -102,9 +126,11 @@ fn lay(ground: [f64; STEPS], size: f64) -> (f64, f64) {
 /// Heights of the clothes over a thigh, from the hip to beyond the knee.
 const ALONG: usize = 24;
 const REACH: f64 = 1.2;
-fn thigh(piece: Piece) -> &'static [f64; ALONG] {
-    static MADE: [OnceLock<[f64; ALONG]>; TOPS + BOTTOMS] = [const { OnceLock::new() }; TOPS + BOTTOMS];
+/// `lies` is of a long coat over trousers.
+fn thigh(piece: Piece, lies: bool) -> &'static [f64; ALONG] {
+    static MADE: [OnceLock<[f64; ALONG]>; 2 * TOPS + BOTTOMS] = [const { OnceLock::new() }; 2 * TOPS + BOTTOMS];
     let slot = match piece {
+        Piece::Top(i) if lies => TOPS + BOTTOMS + i,
         Piece::Top(i) => i,
         Piece::Bottom(i) => TOPS + i,
         _ => unreachable!("{piece:?} does not cover a thigh"),
@@ -131,7 +157,7 @@ fn thigh(piece: Piece) -> &'static [f64; ALONG] {
         };
         let k = Skeleton::new(&b, &s);
         let g = piece.whole();
-        let ground = Ground::of(&g, &worn(&g, &k, &b));
+        let ground = Ground::of(&g, &worn(&g, &k, &b, lies));
         let [from, to] = [THIGH, SHIN].map(|j| k.at[leg(0, j)]);
         let along = sub(to, from);
         let up = upright(along);
@@ -145,10 +171,13 @@ fn thigh(piece: Piece) -> &'static [f64; ALONG] {
         out
     })
 }
-fn worn(g: &Geometry, k: &Skeleton, b: &Build) -> Vec<V3> {
+fn worn(g: &Geometry, k: &Skeleton, b: &Build, lies: bool) -> Vec<V3> {
+    // How upright each thigh is.
+    let up = [0, 1].map(|s| sub(k.carry(b, leg(s, THIGH), [0., 1., 0.]), k.carry(b, leg(s, THIGH), [0.; 3]))[1]);
     let [ExtraData::F32(bones), ExtraData::F32(shares)] = [&g.extra[0].data, &g.extra[1].data] else { unreachable!("a piece has bones") };
     let place = |((v, bones), shares): ((&crate::geom::Vertex, &[f32]), &[f32])| {
         let p = v.position.map(f64::from);
+        let p = if lies { drape(p, up[usize::from(p[0] <= 0.)], 0.) } else { p };
         let parts = bones.iter().zip(shares).filter(|(_, w)| **w > 0.);
         parts.fold([0.; 3], |at, (bone, w)| add(at, scale(k.carry(b, *bone as usize, p), f64::from(*w))))
     };
@@ -164,7 +193,7 @@ fn covered(pieces: &[Piece]) -> [f64; ALONG] {
     let of = |want: fn(&Piece) -> Option<usize>| pieces.iter().find_map(want).unwrap_or(0);
     let top = of(|p| if let Piece::Top(i) = p { Some(*i) } else { None });
     let bottom = of(|p| if let Piece::Bottom(i) = p { Some(*i) } else { None });
-    let worn = [thigh(Piece::Top(top)), thigh(Piece::Bottom(bottom))];
+    let worn = [thigh(Piece::Top(top), drapes(pieces)), thigh(Piece::Bottom(bottom), false)];
     std::array::from_fn(|i| worn[0][i].max(worn[1][i]))
 }
 
@@ -227,7 +256,10 @@ pub fn on_bag(bag: usize, side: usize, height: f64, clothes: &[Piece]) -> (V3, T
 pub fn prepare() {
     let clothes: Vec<_> = (0..TOPS).map(Piece::Top).chain((0..BOTTOMS).map(Piece::Bottom)).collect();
     clothes.into_par_iter().for_each(|p| {
-        thigh(p);
+        thigh(p, false);
+        if drapes(&[p]) {
+            thigh(p, true);
+        }
     });
     (0..2 * PADDED).into_par_iter().for_each(|i| {
         on_bag(i / 2, i % 2, 1., &[]);

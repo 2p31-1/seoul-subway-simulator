@@ -6,7 +6,7 @@ use crate::seoul::branches::{Branch, branch_options};
 use crate::seoul::city;
 use crate::seoul::environment::Preferences;
 use crate::seoul::network::{Database, boardable, departure, seoul_network};
-use crate::seoul::service::{Booking, Runs, departures, read_runs, runs_file};
+use crate::seoul::service::{Booking, EUNGAM, Runs, departures, read_runs, runs_file};
 use crate::simulation::saved::Look;
 use crate::simulation::{AtTerminal, Mode, Phase, Simulation};
 use std::sync::Arc;
@@ -82,9 +82,19 @@ fn booking<'a>(pick: &'a Pick, sim: &'a Simulation) -> Option<&'a Booking> {
 /// The same train at another station where it stops and goes on.
 fn at_station(b: &Booking, station: usize) -> Option<Booking> {
     let on = |b: &Booking| calls_at(b, station).map(|at| Booking { at, ..b.clone() });
-    let follower = || b.follower().map(|run| Booking { run, at: 0, ..b.clone() });
+    let follower = || b.follower().filter(|_| b.run.key == "K2").map(|run| Booking { run, at: 0, ..b.clone() });
     // Those that it has left before it was boarded come again on the next run.
     on(b).filter(|x| x.at >= b.at).or_else(|| on(&follower()?)).or_else(|| on(b))
+}
+/// The train to Eungam at a station of the loop there, which it goes round
+/// under the number of its next run.
+fn round_loop(pick: &Pick, b: &Booking, i: usize) -> Option<Booking> {
+    if pick.key != "K6" || pick.dir > 0. || i >= EUNGAM {
+        return None;
+    }
+    let run = b.follower()?;
+    let next = Booking { run, at: 0, ..b.clone() };
+    calls_at(&next, EUNGAM - i).map(|at| Booking { at, ..next })
 }
 /// Where in its run a train stops at a station and goes on to another.
 fn calls_at(b: &Booking, station: usize) -> Option<usize> {
@@ -152,7 +162,7 @@ impl Railway {
             let last = pick.key != "K2" && i == terminal(&sim.plan.line, pick.dir);
             return if !boardable(&pick.key, name) { By::Local } else if last { By::Next } else { By::Same };
         };
-        if at_station(b, stop_number(pick, i)).is_some() {
+        if at_station(b, stop_number(pick, i)).is_some() || round_loop(pick, b, i).is_some() {
             return By::Same;
         }
         let passes = b.run.calls.iter().enumerate().any(|(j, c)| j > 0 && c.station == stop_number(pick, i) as f64 && c.arr == 0.);
@@ -183,6 +193,9 @@ impl Railway {
         let mut found = vec![];
         if let Some(b) = booking(pick, sim) {
             let number = stop_number(pick, index);
+            if let Some(same) = round_loop(pick, b, index) {
+                found.push(Pick { booking: Some(same), ..to.clone() });
+            }
             if let Some(same) = at_station(b, number).filter(|_| !turned) {
                 found.push(Pick { booking: Some(same), ..to.clone() });
             }
@@ -208,6 +221,30 @@ impl Railway {
             game.take_over(sim, later, look);
             Some((to, game))
         })
+    }
+    /// The trip after one that has gone round the loop at Eungam: the same
+    /// train is back at Eungam and leaves for Sinnae. None for any other end,
+    /// and for a driver, whose trip ends there with its result.
+    pub fn onward(&self, pick: &Pick, sim: &Simulation, look: Look, preferences: Preferences, wall: f64) -> Option<(Pick, Game)> {
+        let round = pick.key == "K6" && pick.dir < 0. && sim.phase == Phase::End && sim.current_platform().i == 0;
+        if !round || sim.mode != Mode::Ride || sim.derailment.is_some() {
+            return None;
+        }
+        let booking = match &pick.booking {
+            None => None,
+            Some(b) => {
+                let next = Booking { run: b.follower()?, at: 0, ..b.clone() };
+                Some(calls_at(&next, EUNGAM).map(|at| Booking { at, ..next })?)
+            }
+        };
+        let to = Pick { index: EUNGAM, dir: 1., booking, ..pick.clone() };
+        let mut game = self.depart(&to, sim.mode, preferences, wall, None).ok()?;
+        let wait = game.sim.plan.service.as_ref().map_or(0., |s| s.start - sim.service_time());
+        if wait < 0. {
+            game.sim.start_at(sim.service_time());
+        }
+        game.take_over(sim, wait.max(0.), look);
+        Some((to, game))
     }
     /// Other ways the trip may go from the station where it stands.
     pub fn branches(&self, pick: &Pick, sim: &Simulation) -> Vec<Branch> {

@@ -56,6 +56,7 @@ pub const KNIT: usize = 7;
 /// The one with a hood on its back.
 pub const HOOD: usize = 6;
 const SLACKS: usize = 0;
+const SKIRT: usize = 4;
 /// The last two are the small bag and the shopper, off the shoulder.
 pub const BAGS: usize = BARE + PADDED;
 pub const HANDS: usize = hand::SHAPES * hand::FINGERS.len();
@@ -669,6 +670,10 @@ fn cut(id: usize) -> Cut {
     }
 }
 
+/// Whether a long coat is worn over trousers. Over a skirt its front stays as wide as that.
+pub fn drapes(pieces: &[Piece]) -> bool {
+    pieces.iter().any(|p| matches!(p, Piece::Top(i) if cut(*i).vented())) && !pieces.contains(&Piece::Bottom(SKIRT))
+}
 /// The height of the hem of a top, and which of `ROOMS` a bag over it needs.
 pub fn hem(top: usize) -> (f64, usize) {
     let c = cut(top);
@@ -1292,7 +1297,7 @@ fn bottom(parts: &mut Figure, id: usize) {
         [0.074, 0.050, 0.052, 0.034],
         [0.087, 0.078, 0.076, 0.076],
     ][id];
-    let skirt = id == 4;
+    let skirt = id == SKIRT;
     let trainer = matches!(id, 1..=3);
     // Narrow ones end over the ankle.
     let short = id == 3;
@@ -1722,8 +1727,11 @@ fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
             // It is padded as far as the ribs, and a narrow band from there down to
             // the foot of the bag, drawn tight through a buckle.
             let line = [[168., 1.285], [152., 1.345], [122., 1.385], [90., 1.406], [58., 1.385], [41., 1.330], [37., 1.250], [42., 1.170]];
-            webbing(parts, &line.map(|[a, y]| [s * a, y]), 0.054, room, 0.009, 0.9);
+            webbing(parts, &line.map(|[a, y]| [s * a, y]), 0.056, room, 0.0045, 0.9);
             parts.next(Zone::Fixed, Grip::Trunk);
+            // The band is sewn on along the padding, from the top of the shoulder down.
+            let sewn = [[74., 1.398], [58., 1.385], [41., 1.330], [37., 1.250], [40.5, 1.186]];
+            Band { color: 0x2b2b2e, w: 0.022, lift: 0.0072, k: 0.95 }.lay(parts, &sewn.map(|[a, y]| [s * a, y]), room);
             let line = [[40., 1.205], [45., 1.150], [58., 1.108], [80., 1.070], [110., 1.036], [140., 1.012], [163., 1.000]];
             let band = Band { color: 0x2b2b2e, w: 0.021, lift: 0.0045, k: 1. };
             band.lay(parts, &line.map(|[a, y]| [s * a, y]), room);
@@ -1745,9 +1753,46 @@ fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
         } else {
             (0., [-0.105, 0.170])
         };
-        pack(parts, [0., 0.865, 0.], [0.110, 0.165, 0.036], 0.45, 1., 0.004).rotate_y(yaw).translate(x, 0., z);
-        pack(parts, [0., 0.925, 0.010], [0.113, 0.108, 0.036], 0.40, 0.9, 0.002).rotate_y(yaw).translate(x, 0., z);
+        // The flap is wider than the bag, so that neither comes through the folds of the other.
+        let (foot, size) = ([0., 0.925, 0.010], [0.116, 0.108, 0.036]);
+        pack(parts, [0., 0.865, 0.], [0.105, 0.165, 0.036], 0.45, 1., 0.004).rotate_y(yaw).translate(x, 0., z);
+        pack(parts, foot, size, 0.40, 0.9, 0.002).rotate_y(yaw).translate(x, 0., z);
+        let (sn, cs) = (sin(yaw), cos(yaw));
+        let put = |[px, y, pz]: Point| [x + px * cs + pz * sn, y, z + pz * cs - px * sn];
+        let flap = swollen(foot, size, 0.40, 0.002, |_| 0.);
+        let on_flap = |a: f64, t: f64| {
+            let [px, y, pz, k] = flap(a, t);
+            let [px, y, pz] = put([px, y, pz]);
+            [px, y, pz, k]
+        };
+        // Bound along its edge.
+        let edge = [[-0.47, 0.30], [-0.44, 0.17], [-0.34, 0.13], [0., 0.13], [0.34, 0.13], [0.44, 0.17], [0.47, 0.30]];
+        sewn(parts, &on_flap, &edge.map(|[a, t]| [a * PI, t]), 0.009, 0xb4b4b4, 0.0013, 0x9a9a9a);
+        // A lock that turns, and a ring at each end for the strap.
+        parts.next(Zone::Fixed, Grip::Bone(rig::PELVIS));
+        const METAL: u32 = 0x9c9283;
+        let front = flap(0., 0.30);
+        let lock = |across: f64, off: f64| put([across, front[1], front[2] + off]);
+        parts.limb(METAL, lock(0., -0.004), lock(0., 0.0065), 0.0100, 0.0092);
+        parts.limb(METAL, lock(-0.0065, 0.0082), lock(0.0065, 0.0082), 0.0026, 0.0026);
+        for s in [-1., 1.] {
+            let ring = |n: usize| {
+                let e = TAU * n as f64 / 8.;
+                put([s * (0.101 + 0.009 * sin(e)), 1.012 + 0.010 * cos(e), 0.012])
+            };
+            for n in 0..8 {
+                parts.limb(METAL, ring(n), ring(n + 1), 0.0015, 0.0015);
+            }
+        }
         if !straps {
+            // Off the shoulder the strap falls over the front.
+            parts.next(Zone::Bag, Grip::Bone(rig::PELVIS));
+            let line = [[-0.104, 1.012, 0.014], [-0.098, 0.985, 0.036], [-0.076, 0.940, 0.048], [-0.034, 0.906, 0.052], [0.018, 0.893, 0.048], [0.060, 0.913, 0.049], [0.086, 0.950, 0.046], [0.099, 0.988, 0.036], [0.104, 1.012, 0.014]].map(put);
+            strap(parts, &line, 0.013, |t| {
+                let t = t * (line.len() - 1) as f64;
+                let run = rig::sub(along(&line, (t + 0.1).min(line.len() as f64 - 1.)), along(&line, (t - 0.1).max(0.)));
+                rig::unit(rig::cross([0., 0., 1.], run))
+            }, 0.80);
             return;
         }
         parts.next(Zone::Bag, Grip::Trunk);

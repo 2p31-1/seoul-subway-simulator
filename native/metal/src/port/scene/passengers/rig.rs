@@ -59,6 +59,16 @@ pub enum Zone {
 const fn left(x: f64, y: f64, z: f64) -> [V3; 2] {
     [[x, y, z], [-x, y, z]]
 }
+/// The front of a long coat in the lap of somebody seated: it lies on the thighs and falls between
+/// them, instead of standing off as round as it hung. `p` is on the resting figure, `up` how upright
+/// the thigh of its side still is, 1 when standing, and `under` how far below the cloth, as the
+/// lining. The same sum as in `rider.rs` of the renderer. How near it lies is an estimate.
+pub fn drape([x, y, z]: V3, up: f64, under: f64) -> V3 {
+    let way = ease((0.8 - up) / 0.6) * ease((0.87 - y) / 0.12) * ease((0.215 - x.abs()) / 0.03);
+    let across = (x.abs() - 0.090) / 0.112;
+    let lap = 0.006 + (0.102 - under) * (1. - across * across).max(0.10).sqrt();
+    [x, y, z - 0.72 * way * (z - lap).max(0.)]
+}
 /// Joints of the resting figure.
 pub const REST: [V3; BONES] = {
     let mut out = [[0.; 3]; BONES];
