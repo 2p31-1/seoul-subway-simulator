@@ -17,6 +17,7 @@ mod junctions;
 mod levels;
 mod pits;
 mod masts;
+mod own_road;
 mod sidetracks;
 mod street_props;
 mod twice;
