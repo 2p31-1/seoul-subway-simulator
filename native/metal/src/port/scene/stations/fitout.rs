@@ -1840,12 +1840,12 @@ impl Room<'_> {
             let h = f + 1.62;
             if fit.niche {
                 b.box_(Mat::LAMP, d, x + s * 0.02, f + 1.32, 0.02, 2.5, 3.3, 0x9a5b1d);
-                b.box_(Mat::PAINT, d, x + s * 0.045, f + 1.32, 0.05, 2.44, 3.1, if fit.plate_bench { tint(0xd6bd8f, 1.25) } else { tint(0xa98d5e, 1.05) });
+                b.box_(Mat::PAINT, d, x + s * 0.045, f + 1.32, 0.05, 2.44, 3.1, if fit.plate_bench && self.st.stop.code == "G105" { tint(0xd6bd8f, 1.25) } else { tint(0xa98d5e, 1.05) });
                 for o in [-0.78, 0.78] {
                     b.box_(Mat::BASE, d + o, x + s * 0.072, f + 1.32, 0.006, 2.44, 0.01, 0x5d4a2c);
                 }
                 if fit.plate_bench {
-                    // Geolpo Bukbyeon: photo 53820.
+                    // Geolpo Bukbyeon (53820) and Sau (35417).
                     b.box_(Mat::STEEL, d, x + s * 0.29, f + 0.435, 0.44, 0.03, 3.06, 0xb4b2ae);
                     b.box_(Mat::BASE, d, x + s * 0.27, f + 0.22, 0.38, 0.4, 3., tint(0xb4b3b0, 1.5));
                     let front = |o: f64| b.coord(d + o, x + s * 0.5, f + 0.4);
