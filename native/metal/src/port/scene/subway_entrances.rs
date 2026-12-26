@@ -606,6 +606,18 @@ pub fn exit_treads(land: &dyn Land, e: &Entry) -> Vec<Vector3> {
         v3(x, y, z)
     }).collect())
 }
+/// Places on the plates in the floor before the moving steps of an exit that `opens`, on the map.
+pub fn exit_plates(land: &dyn Land, e: &Entry) -> Vec<Vector3> {
+    let form = exit_form(e);
+    let (Some(mouth), Some(level)) = (form.mouth, threshold_if(land, e, land.dug(e))) else { return vec![] };
+    let y = level + 0.024;
+    let (s, c) = js::sin_cos(e.yaw);
+    let lifts = lanes(e.width, mouth).into_iter().filter(|l| l.lift);
+    lifts.flat_map(|l| [-0.4, 0., 0.4].map(|k| l.u + l.width * k)).flat_map(|u| [0.7, 1.4, 2.1].map(|v| {
+        let v = v - e.length / 2.;
+        v3(e.x + c * u + s * v, y, e.z - s * u + c * v)
+    })).collect()
+}
 /// Where somebody stands who has just left an entrance.
 pub fn doorstep(land: &(impl Land + ?Sized), e: &Entry, x: f64, z: f64) -> f64 {
     ground_levels(land, e, land.dug(e)).and_then(|[_, high]| landing(land, e, high, land.dug(e))).unwrap_or_else(|| land.ground(x, z))

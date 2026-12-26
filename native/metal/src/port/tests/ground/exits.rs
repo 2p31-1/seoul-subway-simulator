@@ -15,7 +15,7 @@ use seoul_port::scene::stations::exit_form::{exit_form, steps_reach};
 use seoul_port::scene::stations::exit_walk::exit_walks;
 use seoul_port::scene::stations::station_front::front_mouth;
 use seoul_port::scene::street_finish::Streets;
-use seoul_port::scene::subway_entrances::{Entry, entrances, exit_treads, subway_entrances};
+use seoul_port::scene::subway_entrances::{Entry, entrances, exit_plates, exit_treads, subway_entrances};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 
@@ -294,6 +294,8 @@ struct Faults {
     missing: Vec<String>,
     measured: usize,
     treads: usize,
+    /// 에스컬레이터 발판의 자리.
+    plates: usize,
 }
 /// 모든 출구를 짓는 데 오래 걸려, 두 시험이 한 번 잰 것을 나누어 본다.
 static FAULTS: LazyLock<Faults> = LazyLock::new(measure);
@@ -313,14 +315,14 @@ fn the_paving_round_every_exit_is_one_floor() {
     assert!(*measured > 0);
     assert!(holes.is_empty() && edges.is_empty() && sunk.is_empty(), "구멍 {}, 턱 {}, 묻힌 점자블록 {}", holes.len(), edges.len(), sunk.len());
 }
-/// 디딤판이 바닥에 0.03 m 넘게 묻힌 출구가 없는지 모든 출구에서 잰다.
+/// 디딤판이나 에스컬레이터의 발판이 바닥에 0.03 m 넘게 묻힌 출구가 없는지 모든 출구에서 잰다.
 #[test]
 fn no_floor_covers_the_steps_of_an_exit() {
-    let Faults { buried, missing, measured, treads, .. } = &*FAULTS;
+    let Faults { buried, missing, measured, treads, plates, .. } = &*FAULTS;
     told("묻힌 디딤판", buried);
     told("그려지지 않은 디딤판", missing);
-    println!("출구 {measured}곳에서 디딤판의 자리 {treads}곳을 잼");
-    assert!(*treads > 0);
+    println!("출구 {measured}곳에서 디딤판의 자리 {treads}곳과 에스컬레이터 발판의 자리 {plates}곳을 잼");
+    assert!(*treads > 0 && *plates > 0);
     assert!(buried.is_empty() && missing.is_empty(), "묻힌 디딤판 {}, 그려지지 않은 디딤판 {}", buried.len(), missing.len());
 }
 
@@ -329,7 +331,7 @@ fn measure() -> Faults {
     const GAP: i32 = 5;
     const JUMP: f64 = 0.15;
     let mut seen = HashSet::new();
-    let (mut holes, mut edges, mut sunk, mut buried, mut missing, mut treads) = (vec![], vec![], vec![], vec![], vec![], 0);
+    let (mut holes, mut edges, mut sunk, mut buried, mut missing, mut treads, mut plates) = (vec![], vec![], vec![], vec![], vec![], 0, 0);
     // 갈라진 노선까지 모두. 한 출구는 처음 만난 노선에서 한 번만 잰다.
     let every: Vec<String> = super::FILES.net.iter().map(|l| l.code.to_string()).collect();
     for key in lines(&every.iter().map(String::as_str).collect::<Vec<_>>()) {
@@ -437,6 +439,14 @@ fn measure() -> Faults {
                 if deep.0 > 0 {
                     sunk.push(format!("{name}: 조각 {}개, {:.3} m", deep.0, deep.1));
                 }
+                let mut plate = 0_f64;
+                for p in exit_plates(&*land, e) {
+                    plates += 1;
+                    plate = plate.max(sheet.top(p.x, p.z).max(land.paving(p.x, p.z)).max(land.ground(p.x, p.z)) - p.y);
+                }
+                if plate > 0.03 {
+                    buried.push(format!("{name}: 에스컬레이터의 발판, {plate:.2} m"));
+                }
                 let (mut under, mut absent) = ((0, 0_f64, [0.; 2]), 0);
                 for p in &steps {
                     treads += 1;
@@ -458,5 +468,5 @@ fn measure() -> Faults {
     for list in [&mut holes, &mut edges, &mut sunk, &mut buried, &mut missing] {
         list.sort();
     }
-    Faults { holes, edges, sunk, buried, missing, measured: seen.len(), treads }
+    Faults { holes, edges, sunk, buried, missing, measured: seen.len(), treads, plates }
 }
