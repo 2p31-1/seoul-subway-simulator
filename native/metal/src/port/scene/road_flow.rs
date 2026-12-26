@@ -73,6 +73,7 @@ pub fn vehicle_kind(lane: &TrafficLane, id: f64) -> (RoadVehicle, u32) {
 }
 /// Bumper clearance from the model centre, shared by queue and collision tests.
 pub use super::props::road_cars::street::vehicle_half;
+use super::props::road_cars::street::delivery_spec;
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Driver {
     s: f64,
@@ -81,6 +82,7 @@ struct Driver {
     v: f64,
     half: f64,
     kind: RoadVehicle,
+    bike: bool,
     seed: u32,
     route: Option<&'static str>,
 }
@@ -153,7 +155,11 @@ fn start(lane: &TrafficLane) -> f64 {
 }
 fn car(path: &Path, id: f64, s: f64) -> Driver {
     let (kind, seed) = vehicle_kind(&path.links[0].lane, id);
-    let mut vehicle = Driver { s, stuck: 0., v: path.speed, half: vehicle_half(kind), kind, seed, route: None };
+    let lane = &path.links[0].lane;
+    // 배달 오토바이. 서울 큰길의 사진에서 스무 대에 하나쯤이다(어림). 자동차 전용 도로에는 들어오지 못한다.
+    let bike = !matches!(kind, RoadVehicle::Blue | RoadVehicle::Green) && !lane.freeway && seed / 100 % 100 < 5;
+    let half = if bike { delivery_spec().half } else { vehicle_half(kind) };
+    let mut vehicle = Driver { s, stuck: 0., v: path.speed, half, kind, bike, seed, route: None };
     // Choose from stops near the actual spawn position only once. A change
     // of OSM edge, a stream update or a LOD switch must not repaint the bus.
     if matches!(kind, RoadVehicle::Blue | RoadVehicle::Green) {
@@ -458,6 +464,8 @@ pub struct Visit<'a> {
     /// 차로 한가운데에서 오른쪽(지도 방향)으로 벗어난 거리.
     pub aside: f64,
     pub kind: RoadVehicle,
+    /// 배달 오토바이. `kind`를 쓰지 않는다.
+    pub bike: bool,
     pub seed: u32,
     pub braking: bool,
     pub route: Option<&'static str>,
@@ -584,6 +592,7 @@ impl RoadFlow {
                     t: if lane.sign > 0. { t } else { 1. - t },
                     aside: path.shifts.iter().map(ease).sum::<f64>() * lane.sign,
                     kind: car.kind,
+                    bike: car.bike,
                     seed: car.seed,
                     braking: car.v < path.speed * 0.64,
                     route: car.route,

@@ -34,6 +34,14 @@ pub fn arrangement(course: &Arc<crate::course::Course>, kit: &Arc<crate::materia
                 (draw.cast_shadow, draw.receive_shadow) = (true, true);
                 out.push(draw);
             }
+            // The delivery bikes, on its stand and running, before them.
+            for (parked, x) in [(true, -4.), (false, -1.)] {
+                let m = *Matrix4::new().compose(v3(x, 0., 5.), Quaternion::default(), v3(1., 1., 1.));
+                let shape = road_cars::street::delivery(lod == Lod::Mid, parked);
+                let mut draw = Draw::instanced(shape, fleet, vec![Instance::new(&m, color(0xca3533).to_array())]);
+                (draw.cast_shadow, draw.receive_shadow) = (true, true);
+                out.push(draw);
+            }
         }
         "street" => {
             // One row in the order of Street::ALL, 2.4 m apart.

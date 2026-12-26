@@ -2,7 +2,7 @@
 use super::geometry::Batch;
 use super::road_crossing::RoadCrossings;
 use super::road_flow::{Crossing, Lane, RoadFlow, Visit};
-use super::props::road_cars::street::{self, LAST_BEAM, LAST_BRAKE, Patch, road_body, shared, spec, standing};
+use super::props::road_cars::street::{self, LAST_BEAM, LAST_BRAKE, Patch, Spec, delivery, delivery_spec, road_body, shared, spec, standing};
 use super::road_models::{fleet_material, RoadVehicle, FLEET};
 use super::street_finish::{road_light_material, MARKING};
 use crate::geom::*;
@@ -194,8 +194,11 @@ impl VehicleGrid {
     }
     /// Reserve the place of a vehicle facing (dx, dz), if it is free.
     pub fn claim(&mut self, p: Vector3, dx: f64, dz: f64, kind: RoadVehicle) -> bool {
+        self.take(p, dx, dz, spec(kind))
+    }
+    fn take(&mut self, p: Vector3, dx: f64, dz: f64, spec: &Spec) -> bool {
         let (i, j) = ((p.x / 14.).floor() as i32, (p.z / 14.).floor() as i32);
-        let (w, l) = spec(kind).claim();
+        let (w, l) = spec.claim();
         for u in i - 1..=i + 1 {
             for v in j - 1..=j + 1 {
                 let mut at = self.bins.get(&(u, v)).copied();
@@ -274,6 +277,9 @@ const FAR: usize = 8;
 const CONTACT: usize = 16;
 const BEAMS: usize = 17;
 const BRAKING: usize = 18;
+/// Delivery bikes, near and distant.
+const BIKES: usize = 19;
+const BIKE_ROOM: [usize; 2] = [40, 140];
 struct Blind {
     pool: Pool,
     kind: RoadVehicle,
@@ -282,7 +288,7 @@ struct Blind {
 }
 /// The cars and buses around the camera. `pools` follow the draws of
 /// `model`: eight near bodies, eight distant ones, contact shadows, lamp
-/// pools and brake lamps. A bus close by shows its route, so each route has
+/// pools and brake lamps, then the bikes. A bus close by shows its route, so each route has
 /// a body of its own.
 pub struct RoadTraffic {
     pub pools: Vec<Pool>,
@@ -308,7 +314,7 @@ impl Default for RoadTraffic {
 }
 impl RoadTraffic {
     pub fn new() -> Self {
-        let limits = [180; 8].into_iter().chain([660; 8]).chain([440, 750, 480]);
+        let limits = [180; 8].into_iter().chain([660; 8]).chain([440, 750, 480]).chain(BIKE_ROOM);
         Self {
             pools: limits.map(Pool::new).collect(),
             crossings: RoadCrossings::new(),
@@ -344,6 +350,9 @@ impl RoadTraffic {
         out.push(pool_draw(&MARKING, road_light_material(kit), 750));
         let lamps = kit.set_apart("Vehicle brake lamps", Material { color: rgb(4., 0.065, 0.024), ..Material::basic() });
         out.push(pool_draw(&Arc::new(BoxGeometry(&[]).bound()), lamps, 480));
+        for (distant, limit) in [false, true].into_iter().zip(BIKE_ROOM) {
+            out.push(pool_draw(delivery(distant, false), fleet, limit));
+        }
         out
     }
     /// Work out this frame. `lanes` holds those of every tile on screen and
@@ -380,7 +389,7 @@ impl RoadTraffic {
         self.pools.iter_mut().for_each(Pool::clear);
         self.routes.values_mut().for_each(|b| b.pool.clear());
         let Self { flow, occupied, pools, routes, .. } = self;
-        for Visit { lane, t, aside, kind, seed, braking, route } in flow.vehicles() {
+        for Visit { lane, t, aside, kind, bike, seed, braking, route } in flow.vehicles() {
             let mut point = lane_position(lane, t);
             (point.x, point.z) = (point.x - lane.dz * aside, point.z + lane.dx * aside);
             let distance = (point.x - x) * (point.x - x) + (point.z - z) * (point.z - z);
@@ -391,6 +400,7 @@ impl RoadTraffic {
                     let blind = || Blind { pool: Pool::new(32), kind, model: None };
                     &mut routes.entry(route).or_insert_with(blind).pool
                 }
+                None if bike => &mut pools[BIKES + usize::from(distant)],
                 None => &mut pools[kind as usize + if near { 0 } else { FAR }],
             };
             if pool.room() == 0 {
@@ -401,11 +411,11 @@ impl RoadTraffic {
             let pitch = -js::atan2((b - a) * sign, length);
             let heading = js::atan2(dx * sign, dz * sign) + turn;
             let mut matrix = *Matrix4::new().make_rotation_from_euler(Euler::ordered(pitch, heading, 0., Order::YXZ));
-            if !occupied.claim(point, matrix.elements[8], matrix.elements[10], kind) {
+            let spec = if bike { delivery_spec() } else { spec(kind) };
+            if !occupied.take(point, matrix.elements[8], matrix.elements[10], spec) {
                 continue;
             }
             matrix.set_position(point.x, point.y, point.z);
-            let spec = spec(kind);
             pool.push(|| Instance::new(&matrix, color(spec.color(seed)).to_array()));
             let vector = |[x, y, z]: [f64; 3]| v3(x, y, z);
             // A flat or boxy part at a point of the body.

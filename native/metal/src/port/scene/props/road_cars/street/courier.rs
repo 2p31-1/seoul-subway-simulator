@@ -2,7 +2,8 @@
 //! Seoul side views: https://seoulsuburban.com/2010/04/25/seongsu-station-%ec%84%b1%ec%88%98%ec%97%ad-line-2-%e2%80%93-station-211/
 //! https://www.koreatimes.co.kr/learningenglish/business/20211130/baedal-minjok-to-abolish-on-the-spot-payment
 //! Estimated case length and height: 0.54 and 0.36 wheelbases. Width,
-//! wheel sections and chassis details are estimates. No rider or branding.
+//! wheel sections and chassis details are estimates. No branding. The rider sits
+//! on the running one only. The build and the clothes are estimates.
 use super::*;
 
 const REAR: f64 = -0.53;
@@ -355,12 +356,79 @@ fn cargo(k: &RoadKit, far: bool) {
     }
 }
 
+/// A round limb without its ends, which lie in the next part.
+fn limb(k: &RoadKit, far: bool, [a, b]: [Point; 2], [ra, rb]: [f64; 2], color: i32) {
+    if far {
+        strut(k, a, b, ra + rb, color);
+        return;
+    }
+    const N: usize = 10;
+    let [x, y, z] = std::array::from_fn(|i| b[i] - a[i]);
+    let flat = x.hypot(z).max(1e-8);
+    let length = flat.hypot(y);
+    let u = [z / flat, 0., -x / flat];
+    let v = [y * u[2] / length, flat / length, -y * u[0] / length];
+    let out = |i: usize| -> Point {
+        let (s, c) = js::sin_cos(2. * js::PI * i as f64 / N as f64);
+        std::array::from_fn(|d| c * u[d] + s * v[d])
+    };
+    let at = |p: Point, r: f64, i: usize| -> Point { std::array::from_fn(|d| p[d] + r * out(i)[d]) };
+    for i in 0..N {
+        let normal = std::array::from_fn(|d| out(i)[d] + out(i + 1)[d]);
+        common::quad(k, color, [at(a, ra, i), at(a, ra, i + 1), at(b, rb, i + 1), at(b, rb, i)], normal);
+    }
+}
+
+/// Seated upright with both feet on the floor and the hands on the grips. The back
+/// stays clear of the case.
+fn rider(k: &RoadKit, far: bool) {
+    const COAT: i32 = 0x2b2f37;
+    const JEANS: i32 = 0x3a4350;
+    const GLOVE: i32 = 0x1d1f22;
+    let coat: [[f64; 6]; 5] = [
+        [0.800, 0.168, -0.365, -0.090, 0.080, 0.080],
+        [1.020, 0.160, -0.325, -0.075, 0.085, 0.085],
+        [1.230, 0.198, -0.270, -0.015, 0.090, 0.090],
+        [1.370, 0.180, -0.225, -0.025, 0.085, 0.085],
+        [1.440, 0.075, -0.175, -0.050, 0.055, 0.055],
+    ];
+    let few = [coat[0], coat[2], coat[4]];
+    common::body(k, far, COAT, if far { &few[..] } else { &coat[..] });
+    let helmet: [[f64; 6]; 5] = [
+        [1.440, 0.082, -0.165, 0.020, 0.070, 0.070],
+        [1.500, 0.118, -0.205, 0.062, 0.105, 0.105],
+        [1.600, 0.129, -0.220, 0.075, 0.115, 0.115],
+        [1.690, 0.103, -0.190, 0.040, 0.095, 0.095],
+        [1.730, 0.045, -0.125, -0.025, 0.040, 0.040],
+    ];
+    let few = [helmet[0], helmet[2], helmet[4]];
+    common::body(k, far, PAINT, if far { &few[..] } else { &helmet[..] });
+    common::bevel(k, far, 0x20262c, [0., 1.592, 0.034], [0.176, 0.088, 0.100], 0.050);
+    for s in [-1., 1.] {
+        let (hip, knee, ankle) = ([s * 0.092, 0.875, -0.215], [s * 0.168, 0.770, 0.190], [s * 0.122, 0.285, 0.120]);
+        limb(k, far, [hip, knee], [0.086, 0.063], JEANS);
+        limb(k, far, [knee, ankle], [0.064, 0.047], JEANS);
+        let (shoulder, elbow, hand) = ([s * 0.190, 1.335, -0.115], [s * 0.272, 1.115, 0.140], [s * 0.300, 0.948, 0.440]);
+        if far {
+            limb(k, true, [shoulder, hand], [0.045, 0.040], COAT);
+            continue;
+        }
+        limb(k, false, [shoulder, elbow], [0.060, 0.047], COAT);
+        limb(k, false, [elbow, hand], [0.048, 0.036], COAT);
+        common::bevel(k, true, GLOVE, [s * 0.302, 0.934, 0.483], [0.076, 0.066, 0.088], 0.);
+        common::bevel(k, true, 0x26282b, [s * 0.120, 0.256, 0.180], [0.088, 0.078, 0.262], 0.);
+    }
+}
+
 pub(super) fn build(k: &RoadKit, distant: bool, parked: bool) {
     running_gear(k, distant, parked);
     mudguard(k, distant);
     fairings(k, distant);
     steering(k, distant);
     cargo(k, distant);
+    if !parked {
+        rider(k, distant);
+    }
 }
 
 #[cfg(test)]
@@ -379,7 +447,7 @@ mod tests {
                 let mut kickstand = false;
                 for v in &g.vertices {
                     let p = v.p();
-                    assert!(p.y >= -1e-5 && p.y <= 1.39 && p.x.abs() <= spec.width && p.z.abs() <= spec.half, "{p:?}");
+                    assert!(p.y >= -1e-5 && p.y <= if parked { 1.39 } else { 1.75 } && p.x.abs() <= spec.width && p.z.abs() <= spec.half, "{p:?}");
                     if p.y < 1e-5 {
                         if p.x > 0.27 {
                             kickstand = true;
@@ -405,7 +473,7 @@ mod tests {
                 println!("courier far={far} parked={parked} triangles={count}");
                 assert!(count <= delivery_spec().budget[usize::from(far)]);
                 let mut lid = [f64::INFINITY, f64::NEG_INFINITY, 0_f64, 0_f64];
-                for p in g.vertices.iter().map(|v| v.p()).filter(|p| p.y > 1.25) {
+                for p in g.vertices.iter().map(|v| v.p()).filter(|p| p.y > 1.25 && p.z < -0.375) {
                     lid = [lid[0].min(p.z), lid[1].max(p.z), lid[2].max(p.y), lid[3].max(p.x.abs())];
                 }
                 for (actual, expected) in lid.into_iter().zip([-1.08, -0.38, 1.32, 0.265]) {
