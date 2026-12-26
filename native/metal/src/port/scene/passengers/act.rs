@@ -335,6 +335,7 @@ pub fn strapped(l: &Look, t: f64, ride: f64, bar: V3) -> Stance {
     // The other hand hangs when both were clasped or in the pockets.
     if out.fingers == Fingers::Strap {
         out.hands[1] = Hold::Hang { swing: 0.05, out: 0.03, bend: 0.22 };
+        around(&mut out, l);
     }
     out
 }
@@ -464,8 +465,19 @@ pub fn strolling(l: &Look, w: &Walk, t: f64) -> Stance {
         out.fingers = Fingers::Watching;
         out.head[0] += 0.34;
     }
+    around(&mut out, l);
     load::walking(&mut out, l, w.stair, w.swing, w.pace);
     out
+}
+/// The right arm hangs outside a bag on that hip and goes round it as it
+/// swings forward.
+fn around(s: &mut Stance, l: &Look) {
+    if l.bag.is_none_or(|b| b % PADDED != 3) {
+        return;
+    }
+    if let Hold::Hang { swing, out, .. } = &mut s.hands[1] {
+        *out += 0.07 + 0.10 * ease((*swing + 0.15) / 0.45);
+    }
 }
 /// The step somebody takes at their own speed.
 pub fn step(l: &Look) -> f64 {

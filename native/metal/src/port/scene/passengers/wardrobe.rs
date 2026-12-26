@@ -998,11 +998,19 @@ fn shirt(parts: &mut Figure, c: &Cut, id: f64, from: f64) {
         parts.surface(WHITE, 6, 44, false, |r, n| {
             let v = r as f64 / 5.;
             let q = pow(if s > 0. { n as f64 } else { 43. - n as f64 } / 43., 1.4);
-            let low = mix(1.374, 1.4345, (q / 0.150).min(1.));
-            let y = mix(low, 1.4530 - 0.009 * pow(1. - q, 3.), v);
+            // Its points reach under the lapels, and it lies on the shoulders.
+            let low = mix(1.362, 1.4210, pow((q / 0.200).min(1.), 0.85));
+            let y = mix(low, 1.4575 - 0.0125 * pow(1. - q, 3.), v);
             let half = cloth(c, id, y, PI / 2., 0.)[0];
-            let front = (mix(0.034, 0.004, v) / half).asin();
-            let [x, y, z, k] = cloth(c, id, y, s * mix(front, PI, pow(q, 1.25)), mix(0.0100, 0.0030, ease((y - 1.424) / 0.016)));
+            let front = (mix(0.043, 0.004, v) / half).asin();
+            let a = mix(front, PI, pow(q, 1.25));
+            // It goes in under the jacket where that begins, and comes out over its neck.
+            let open = mix(c.spread[0], c.spread[1], ((y - c.open) / (1.430 - c.open)).clamp(0., 1.));
+            let under = if a > PI / 2. { 1. } else { ease((half * sin(a) - open + 0.012) / 0.011) };
+            let shown = mix(0.0100, 0.0030, ease((y - 1.424) / 0.016));
+            let over = mix(0.0095, -0.0035, ease((y - 1.436) / 0.022));
+            let out = mix(shown.min(over), mix(-0.0060, over, ease((y - 1.422) / 0.008)), under);
+            let [x, y, z, k] = cloth(c, id, y, s * a, out);
             [x, y, z, k.max(0.86) * if r == 0 || q == 0. { 0.88 } else { 1.04 }]
         });
     }
@@ -1279,10 +1287,10 @@ fn bottom(parts: &mut Figure, id: usize) {
     let [thigh, knee, calf, hem] = [
         [0.084, 0.060, 0.055, 0.047],
         [0.089, 0.068, 0.064, 0.060],
-        [0.096, 0.088, 0.092, 0.098],
+        [0.086, 0.088, 0.094, 0.101],
         [0.085, 0.062, 0.054, 0.045],
         [0.074, 0.050, 0.052, 0.034],
-        [0.093, 0.078, 0.076, 0.076],
+        [0.087, 0.078, 0.076, 0.076],
     ][id];
     let skirt = id == 4;
     let trainer = matches!(id, 1..=3);
@@ -1351,9 +1359,10 @@ fn bottom(parts: &mut Figure, id: usize) {
         parts.next(if skirt { Zone::Fixed } else { Zone::Bottom }, Grip::Shank(side));
         // Trousers break over the shoe. Heights, half breadth, shade.
         let low = if skirt { 0.085 } else if short { 0.106 } else { 0.052 };
-        // The waist of a skirt is no wider than the hips in it.
+        // The waist of a skirt is no wider than the hips in it, and legs do not
+        // stand out from the seat they hang from.
         let hip = if skirt { 0.80 } else { 1. };
-        let line = [[low, hem, 0.80], [0.13, hem * 0.99, 0.92], [0.27, calf, 0.95], [0.40, mix(calf, knee, 0.75), 0.95], [0.49, knee, 0.98], [0.60, mix(knee, thigh, 0.40), 0.97], [0.74, mix(knee, thigh, 0.86), 0.96], [0.86, thigh * hip, 0.82], [0.92, thigh * hip * 0.92, 0.62]];
+        let line = [[low, hem, 0.80], [0.13, hem * 0.99, 0.92], [0.27, calf, 0.95], [0.40, mix(calf, knee, 0.75), 0.95], [0.49, knee, 0.98], [0.60, mix(knee, thigh, 0.40), 0.97], [0.74, mix(knee, thigh, 0.86), 0.96], [0.86, thigh.min(0.081) * hip, 0.82], [0.92, thigh.min(0.078) * hip * 0.92, 0.62]];
         // Many rows where it folds over the shoe and where the knee bends.
         const TIGHT: [usize; 8] = [8, 6, 6, 9, 10, 5, 4, 2];
         const ROUND: usize = 24;
