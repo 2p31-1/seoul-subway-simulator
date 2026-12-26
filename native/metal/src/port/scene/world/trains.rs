@@ -417,7 +417,7 @@ impl OtherTrains {
         // On the next lap of Line 2 they have other places in the timetable.
         let lap = service.map_or(0, |s| std::ptr::from_ref(s) as usize);
         if std::mem::replace(&mut self.lap, lap) != lap {
-            for (id, consist) in self.same.drain() {
+            for (id, mut consist) in self.same.drain() {
                 self.works.cancel(Stock::Same(id));
                 consist.dispose(kit, sink);
             }
