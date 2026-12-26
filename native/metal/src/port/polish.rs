@@ -6,7 +6,7 @@
 //!
 //! 벽과 기둥에서는 값이 붙인 방식도 가른다. `TILED` 안이면 장마다 조금씩 기울어 비친 등이
 //! 조각나고, 밖이면 평평한 판이라 길게 이어진다. `gloss.wgsl`의 `tiled`와 같은 범위다.
-const TABLE: [(&str, f64); 55] = [
+const TABLE: [(&str, f64); 56] = [
     // 승강장 바닥. 닦은 화강석과 인조석.
     ("paving", 0.55),
     ("paving-gloss", 0.94),
@@ -47,6 +47,7 @@ const TABLE: [(&str, f64); 55] = [
     ("wall-marble", 0.76),
     ("wall-folded", 0.78),
     ("wall-granite", 0.45),
+    ("wall-coarse", 0.74),
     ("wall-speckle", 0.38),
     ("wall-board", 0.4),
     ("wall-clay", 0.3),

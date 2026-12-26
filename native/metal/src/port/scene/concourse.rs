@@ -826,7 +826,7 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
             // platform, no dark bands. 29412, 29413.
             ("K5", "548") => {
                 paint.pattern = Pattern::Plain;
-                paint.shades.floor = Some(0xaba095);
+                paint.shades.floor = Some(0xc0b4a8);
                 paint.shades.ceiling = Some(0xd6bd9f);
             }
             // Daehwa: yellow tiles round the shafts, single black and brown slabs in
@@ -1167,10 +1167,12 @@ fn line_five(paint: &mut Paints, id: &str) {
         }
         // Lemon tiles. 31608, 34909, 34912, 37554.
         "545" => paint.shades.wall = Some(0xd5d6b0),
-        // Dark reddish granite. 31260, 31262, 36660.
+        // Coarse black and white granite with a course of pale stone at the height of the
+        // hands, no stripe. 31260, 31262, 36656, 36660, 36665.
         "548" => {
-            paint.cladding = Some(Wall::Granite);
-            paint.shades.wall = Some(0x857b74);
+            paint.cladding = Some(if WEB_LOOK { Wall::Granite } else { Wall::Coarse });
+            paint.shades.wall = Some(if WEB_LOOK { 0x857b74 } else { 0xe2dcd6 });
+            paint.bare = !WEB_LOOK;
         }
         // A flat barrel. 18885, 19874, 39846.
         "549" => paint.arch = Some(0.9),

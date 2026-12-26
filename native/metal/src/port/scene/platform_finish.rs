@@ -42,6 +42,8 @@ pub enum Wall {
     /// Express Bus Terminal, app only.
     Folded,
     Granite,
+    /// White lumps of feldspar a centimetre or two across in a dark net, app only.
+    Coarse,
     Speckle,
     Board,
     Clay,
@@ -71,6 +73,7 @@ impl Wall {
             Wall::Marble => mat("wall-marble"),
             Wall::Folded => mat("wall-folded"),
             Wall::Granite => mat("wall-granite"),
+            Wall::Coarse => mat("wall-coarse"),
             Wall::Speckle => mat("wall-speckle"),
             Wall::Board => mat("wall-board"),
             Wall::Clay => mat("wall-clay"),
@@ -95,6 +98,7 @@ impl Wall {
             Wall::Ribbed => 0.48,
             Wall::Marble | Wall::Folded => 2.4,
             Wall::Granite => 1.6,
+            Wall::Coarse => 1.8,
             Wall::Speckle => 1.2,
             Wall::Board => 0.9,
             Wall::Clay => 1.2,
@@ -1101,6 +1105,27 @@ fn granite(c: &Pen, w: f64, h: f64) {
     }
 }
 
+/// Coarse granite of Gangdong in slabs of 0.6 by 0.9 m with hair-thin joints one above
+/// another (31260, 34786, 36665, 36668). The size of the slabs is an estimate from the doors
+/// beside them.
+fn coarse(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#4a4948"));
+    c.fill_rect(0., 0., w, h);
+    c.save();
+    // Grains of 8 to 25 mm.
+    c.scale(3.1, 3.1);
+    grains(c, w / 3.1, h / 3.1, 548., &["#e9e7e1", "#c9c6c1", "#605e5c", "#fdfcf8", "#b5b1ad"], 26000);
+    c.restore();
+    c.set_fill_style(css("#55534f"));
+    let joint = w / 512.;
+    for i in 0..3 {
+        c.fill_rect(f64::from(i) * w / 3., 0., joint, h);
+    }
+    for j in 0..2 {
+        c.fill_rect(0., f64::from(j) * h / 2., w, joint);
+    }
+}
+
 /// Red bricks of Taepyeong (photograph 569), 0.055 x 0.147 m. Pairs lie
 /// crosswise at 45 degrees and leave a small grey square at every corner. One
 /// cell is half a pair's length and width, so the pattern repeats every two
@@ -1589,6 +1614,7 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("wall-marble"),
     mat("wall-folded"),
     mat("wall-granite"),
+    mat("wall-coarse"),
     mat("wall-speckle"),
     mat("wall-board"),
     mat("ceiling-panel"),
@@ -1813,6 +1839,7 @@ pub fn finish_materials(kit: &Surfaces) {
         slab.repeat = v2(0.35, 1.2);
         set("wall-marble", marble, 0.24, 0.02);
         set("wall-granite", canvas_map(STONES, STONES, granite).repeating(), 0.36, 0.02);
+        set("wall-coarse", canvas_map(STONES, STONES, coarse).repeating(), 0.3, 0.02);
         set("post-marble", slab, 0.24, 0.02);
         // Polished speckled granite of the eight-sided posts at Nowon.
         let mut speckle = canvas_map(256., 256., |c, w, h| {

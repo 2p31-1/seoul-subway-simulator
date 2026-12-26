@@ -247,6 +247,7 @@ fn unit(wall: Wall) -> (f64, f64) {
         Wall::Ribbed => (0.48, 0.48),
         Wall::Marble | Wall::Folded => (0.6, 0.6),
         Wall::Granite => (0.4, 0.8),
+        Wall::Coarse => (0.6, 0.9),
         Wall::Ashlar => (0.2, 0.32),
         Wall::Lozenge => (0.12, 0.24),
         Wall::Pilaster => (0.064, 0.3),
