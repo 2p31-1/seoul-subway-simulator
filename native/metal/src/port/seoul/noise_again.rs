@@ -45,6 +45,15 @@ pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run
             ("강촌", "김유정") if style == "balustrade" => {
                 out.extend([(first, 0.49, -1., style), (0.49, last, -1., "capGlass"), (0.494, last, 1., "capGlass")]);
             }
+            // Beside the bore towards Gangchon glass stands on the hill side (699 s), and the
+            // arcs begin behind it (702 s). Its ends are estimates.
+            ("백양리", "강촌") if style == "waveRail" && side == 0. => {
+                out.extend([(first, last, -1., style), (first, 0.19, 1., style), (0.19, 0.205, 1., "mintGlass")]);
+            }
+            // The boards on the left end on the bridge, and tubes go on (1269, 1272, 1275 s).
+            ("청평", "상천") if style == "greenRail" => {
+                out.extend([(0.811, 0.8395, side, "pipeRail"), (0.8395, last, side, style)]);
+            }
             pair if style == "pipeRail" && line != "Kc" && BARRED.contains(&pair) && !OTHERWISE.contains(&(from, first)) => {
                 out.push((first, last, side, "barRail"));
             }
@@ -284,7 +293,11 @@ mod tests {
     /// the way between two stations. Both directions find it on the same sides.
     #[test]
     fn walls_change_where_the_film_shows_it() {
-        const SEEN: [(&str, &str, f64, [&str; 2]); 4] = [
+        const SEEN: [(&str, &str, f64, [&str; 2]); 8] = [
+            ("청평", "상천", 0.825, ["pipeRail", "capGlass"]),
+            ("청평", "상천", 0.85, ["greenRail", "capGlass"]),
+            ("백양리", "강촌", 0.12, ["waveRail", "waveRail"]),
+            ("백양리", "강촌", 0.198, ["waveRail", "mintGlass"]),
             ("강촌", "김유정", 0.025, ["mintGlass", "mintGlass"]),
             ("강촌", "김유정", 0.056, ["waveRail", "waveRail"]),
             ("강촌", "김유정", 0.485, ["balustrade", ""]),
