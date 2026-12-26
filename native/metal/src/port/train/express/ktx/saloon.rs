@@ -298,14 +298,6 @@ pub(super) fn door(m: &CoachMesh, z: f64, d: f64) {
             [trim(0.397, 1.153), trim(0.405, 1.153), trim(0.405, 2.958), trim(0.397, 2.958)],
             s * d,
         );
-        let reflect = |x: f64, y| at(s * x, y, 0.012);
-        panel(
-            m,
-            indoor(0.43),
-            rgb(0x83857d),
-            [reflect(0.151, 2.618), reflect(0.169, 2.618), reflect(0.286, 2.939), reflect(0.262, 2.939)],
-            s * d,
-        );
     }
 }
 
