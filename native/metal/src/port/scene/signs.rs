@@ -1299,7 +1299,8 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     };
     let north = st.outside && (route.starts_with("Kc") || route.starts_with("Kf"));
     let refuge = north && (st.siding.as_deref() == Some("inner") || route == "Kc" && code == "K120");
-    let paired = isle && matches!(st.siding.as_deref(), Some("outer" | "middle")) || refuge || super::stations::k6_survey::block_at(route, code).is_some() || super::stations::k6_west::bored(route, code);
+    let wonjong = route == "Ki" && !st.outside && st.siding.as_deref() == Some("inner");
+    let paired = isle && matches!(st.siding.as_deref(), Some("outer" | "middle")) || wonjong || refuge || super::stations::k6_survey::block_at(route, code).is_some() || super::stations::k6_west::bored(route, code);
     // Korail hangs the board of a side platform between the columns, so it is
     // read from the railing as well (218 and 640 Oksu, 33405 Sangcheon).
     let hung = korail && st.outside && st.layout.as_deref() != Some("island") && ["K1", "K4", "Kc", "Kf"].iter().any(|l| route.starts_with(l));

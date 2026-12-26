@@ -906,6 +906,7 @@ impl Core {
             && (code.starts_with("K1") && !gyeongin
                 || matches!(code.get(..2), Some("Kc" | "Kf"))
                 || matches!(code, "Kd" | "Kg")
+                || code == "Ki" && !outdoor
                 || (code == "Kh" && stop == "K418") || middle_pair(code, st));
         let numbered = code.starts_with("K1") && stop == "139";
         let dir = if !numbered && (split || paired || inner) { c.dir } else { 0. };
@@ -1027,10 +1028,13 @@ impl Core {
         // So does that of any other island with a third road behind it.
         let own = saejeol || self.isle;
         let island = st.side > 0.;
-        let twins = matches!(code, "K5" | "K6" | "K7" | "Ka" | "Ki")
-            && st.side > 0.
-            && matches!(st.siding.as_deref(), Some("outer" | "middle"))
-            && st.stop.code != "616";
+        // Trains of Wonjong stop at the faces towards the middle, those of the others outside.
+        let inner = code == "Ki" && st.siding.as_deref() == Some("inner");
+        let twins = inner
+            || matches!(code, "K5" | "K6" | "K7" | "Ka" | "Ki")
+                && st.side > 0.
+                && matches!(st.siding.as_deref(), Some("outer" | "middle"))
+                && st.stop.code != "616";
         let flank = island && st.siding.as_deref() == Some("flank");
         let plain = !self.outdoor
             && (!self.stacked || self.single)
@@ -1066,7 +1070,7 @@ impl Core {
             } else {
                 -st.edge - aisle - wall
             };
-            let isle = self.gap / 2.;
+            let isle = if inner { siding_at(c, st.d) } else { self.gap } / 2.;
             let axes = if paired {
                 vec![isle + 0.05, wall + far_wall - isle + 0.05]
             } else if twins {

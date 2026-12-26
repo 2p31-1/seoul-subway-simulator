@@ -657,8 +657,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             siding = Some("inner");
         }
         // Line Seohae uses platforms 2 and 3 at Daegok, between those of Kc. At Baengma
-        // and Neunggok it keeps to the two mains in the middle as well (OSM).
-        if on && key == "Ki" && matches!(name, "대곡" | "백마" | "능곡") {
+        // and Neunggok it keeps to the two mains in the middle as well (OSM), and at Wonjong,
+        // where the strips over the screen doors of both directions point left (402, 2882, 4914).
+        if on && key == "Ki" && matches!(name, "대곡" | "백마" | "능곡" | "원종") {
             siding = Some("inner");
         }
         if key == "K4" && matches!(name, "산본" | "상록수" | "한대앞" | "안산" | "신길온천") {

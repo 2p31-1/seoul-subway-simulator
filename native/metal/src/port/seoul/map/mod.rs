@@ -232,7 +232,7 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
         solo::to_dongtan(forward.last_mut().expect("no legs"));
     }
     roads::over(rows, key, names, forward, back);
-    if key == "Kc" || key == "Ki" {
+    if key == "Kc" {
         through::over(names, forward, back);
     }
     if key == "K1S" || key == "K1D" {
