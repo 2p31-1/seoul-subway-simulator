@@ -64,7 +64,9 @@ fn a_trip_to_dongtan_meets_the_trains_of_the_timetable() {
                     continue;
                 }
                 let at = seoul_port::scene::intercity::position_on_day(&path.calls, -1., path.days, clock);
-                let (from, to) = (c.stations[0].d + 1000., c.stations.last().unwrap().d - 1000.);
+                // 수서에서 4.45 km까지는 고속열차의 굴이 따로 있다.
+                let margins = if dir > 0. { [4800., 1000.] } else { [1000., 4800.] };
+                let (from, to) = (c.stations[0].d + margins[0], c.stations.last().unwrap().d - margins[1]);
                 if at.is_some_and(|at| (at - s.position).abs() < 100. && at > from && at < to) {
                     fast.insert(i);
                     hidden += usize::from(!drawn);

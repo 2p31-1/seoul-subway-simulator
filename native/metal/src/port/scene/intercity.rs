@@ -66,13 +66,16 @@ fn chuncheon(c: &Course) -> Option<f64> {
     matches!(c.line.code.as_str(), "Kf" | "KfG").then(|| ends::east(c).or_else(|| Some((at("P139")? + at("P140")?) / 2.))).flatten()
 }
 
-/// The tunnel the GTX-A shares with the high speed trains from Suseo. Both
-/// ends have platforms of their own for those, which are not modelled, so the
-/// trains keep 700 m away from them (a guess).
+/// How far from Suseo the roads of the GTX-A and of the high speed trains join. Until there each
+/// has a pair and a tunnel of its own, 15 to 45 m apart (OSM 1106264478, 1106264479, 1262631295
+/// and 1262631296, which end at 330060684 and 588474657).
+const SUSEO_JOIN: f64 = 4450.;
+/// The tunnel the GTX-A shares with the high speed trains from Suseo. Their platforms at Dongtan
+/// are on roads of their own, which are not modelled, so they keep 700 m away from it (a guess).
 fn suseo(c: &Course) -> Option<Corridor> {
     let at = |name: &str| Some(c.stations.iter().find(|s| s.stop.name == name)?.d * c.dir);
     let (a, b) = (at("수서").filter(|_| c.line.code == "KoS")?, at("동탄")?);
-    Some(Corridor { west: a.min(b) + 700., east: a.max(b) - 700. })
+    Some(Corridor { west: a.min(b) + SUSEO_JOIN, east: a.max(b) - 700. })
 }
 
 /// The lateral positions of the roads intercity trains run on.
