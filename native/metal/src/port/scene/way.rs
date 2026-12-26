@@ -2458,7 +2458,12 @@ fn mouth(b: &Batch, d: f64, narrow: bool, out: f64, under: f64, turned: bool, ow
     if slab_line(c) && js::truthy(out) && !narrow && under == f64::INFINITY {
         return slab_mouth(b, d, left, right, wall, h);
     }
-    for x in [left - wall - 0.45, right + wall + 0.45] {
+    // The wall between two bores runs on past the mouth. A pier there would stand on the road beyond it.
+    let shared = crate::seoul::map::party(c, d).filter(|(_, share)| *share > 0.5).map(|(side, _)| side);
+    for (s, x) in [(-1., left - wall - 0.45), (1., right + wall + 0.45)] {
+        if shared == Some(s) {
+            continue;
+        }
         b.box_(Mat::CEMENT, d, x, h / 2., 0.96, h + 1., 0.55, 0x88827d);
         b.box_(Mat::RUBBER, d, x, h * 0.5, 1.04, h - 1.3, 0.57, 0x333847);
     }

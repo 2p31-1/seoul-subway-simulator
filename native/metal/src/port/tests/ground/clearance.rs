@@ -38,6 +38,7 @@ use seoul_port::scene::street_finish::street_materials;
 use seoul_port::scene::way::{gap_at, siding_at, track_section};
 use seoul_port::scene::world::ground::{BuiltPlot, Grounds, Order, Plot};
 use seoul_port::scene::world::work::{Job, Key, Piece as Made, Workshop};
+use seoul_port::seoul::map::outer_end;
 use seoul_port::seoul::seongsu::{seongsu_cell, yard_cell};
 use seoul_port::seoul::track_spacing::shared_route;
 use std::collections::{HashMap, HashSet};
@@ -669,7 +670,9 @@ impl<'a> Ride<'a> {
         let mut x = siding_at(c, 0.);
         for d in (1..).map(f64::from).take_while(|d| *d < c.length) {
             let next = siding_at(c, d);
-            let drawn = self.junction(d) || self.junction(d - 1.) || on_han(c, d) || c.nearest(d).stop.code == "211";
+            // 신도림의 4번 선로는 방의 벽에 난 어귀에서 끝나고, 그 너머의 기지로 가는 굴은 짓지 않는다.
+            let walled = outer_end(c, c.nearest(d)).is_some_and(|end| end > d - 1.01 && end < d + 0.01) && c.dir < 0.;
+            let drawn = self.junction(d) || self.junction(d - 1.) || on_han(c, d) || c.nearest(d).stop.code == "211" || walled;
             if (next - x).abs() > 1. && !drawn && !self.goes_on(d, if next.abs() > x.abs() { next } else { x }) {
                 self.out.jump += 1;
                 self.runs.note("jump", d, (next - x).abs(), 0.);

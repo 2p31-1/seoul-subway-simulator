@@ -52,8 +52,8 @@ fn equipment_of_the_opposite_road_stands_at_its_rails() {
     println!("{beacons} beacons and {signals} signals of a road at a level of its own");
     assert!(wrong.is_empty(), "{wrong:#?}");
     assert!(signals > 0);
-    // 높이가 다른 옆 선로의 지상자는 한 지도로 옮긴 성수지선에서 나왔다. 옮기기 전에는 볼 것이 없다.
-    assert!(beacons > 0 || !land("K2S", 1.).0.line.shared);
+    // 높이가 다른 옆 선로의 지상자는 성수지선에만 있었다. 거기 두 선로가 같은 높이로 내려가게 된 뒤로는 없을 수 있어
+    // (`both_roads_of_the_seongsu_branch_descend_together`), 있는 것만 잰다.
 }
 
 /// 성수지선의 두 선로는 성수를 나와 같은 자리에서 같은 높이로 내려간다. 상행의 높이를 승강장의
