@@ -110,6 +110,8 @@ use super::stations::line2_halls::{Side, side_platform, arched_bay, platform_arc
 use super::stations::wall_patterns::{self, name_boards, paint_wall, wall_pattern, WallFace, WallPattern};
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{between_islands, platform_access, platform_end};
+use super::ballast::ballast;
+use super::platform_bed::gravelled;
 use super::way::{self, gate_of_tunnel, proportions};
 use crate::seoul::map::{PARTY_WALL, outer_end};
 use crate::around::Screens;
@@ -1776,9 +1778,13 @@ impl Core {
             let mids = well_centres(&self.c, st, &self.aprons.borrow());
             // As far as the road behind a shared island.
             let beyond = far_face(&self.c, st).map_or(0., |face| -face.s * (e + 2.48));
+            // On the ground the gravel of the tracks runs on between them; a dark grimy sheet lay
+            // over it, seen from the footbridges and past the ends of the low islands.
+            let (key, tone, tile) =
+                if self.outdoor && gravelled(&self.c) { (ballast(&b.kit), 0xb9b2a4, 1.48) } else { (Mat::BED, 0x4f4e4c, 2.8) };
             for [a, z, wall, far_wall] in self.halls() {
                 pierce(a, z, wall + js::min(0., beyond), far_wall + js::max(0., beyond), &wells, &mids, |u, v, l, r| {
-                    b.sweep(Mat::BED, u, v, &[P(l, -0.41), P(r, -0.41)], 0x4f4e4c, 2.8, 3.2);
+                    b.sweep(key, u, v, &[P(l, -0.41), P(r, -0.41)], tone, tile, 3.2);
                 });
             }
         }

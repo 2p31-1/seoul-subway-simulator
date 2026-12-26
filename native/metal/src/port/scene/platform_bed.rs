@@ -1,6 +1,7 @@
 //! 지상역의 승강장 구간에서 나란한 두 선로 사이의 자갈. 역 밖에서는 노반의 슬래브(±2.52 m)가 이
 //! 틈을 닫지만, 역 안에서는 선로마다 ±1.93 m의 자갈만 깔려 사이가 땅까지 뚫려 보인다.
 use super::ballast::ballast;
+use super::incheon2_track::slab_line;
 use super::geometry::*;
 use super::stations::mainline_islands::beside_low_island;
 use super::stations::neighbour::{Neighbour, neighbour_roads};
@@ -8,6 +9,7 @@ use super::way::{gap_at, side_roads};
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
+use crate::material::WEB_LOOK;
 
 /// 이보다 멀면 사이에 승강장이 있을 수 있다(양쪽 한계 1.6 m와 섬식 승강장의 너비).
 const WIDEST: f64 = 6.;
@@ -19,6 +21,10 @@ const BEYOND: f64 = 120.;
 const UNDER: f64 = 1.8;
 const TOP: f64 = -0.425;
 
+/// 지상역의 선로가 자갈 위에 놓이는 노선인가. 콘크리트 슬래브에 레일을 붙인 노선은 아니다.
+pub fn gravelled(c: &Course) -> bool {
+    !WEB_LOOK && ["K1", "Kc", "Kd", "Kf", "Kh"].iter().any(|k| c.line.code.starts_with(k)) && !slab_line(c)
+}
 /// `d`에 있는 선로의 자리와 높이.
 pub(super) fn roads(c: &Course, others: &[Neighbour], d: f64) -> Vec<[f64; 2]> {
     let mut list = vec![[0., 0.], [gap_at(c, d), c.beside(d)]];
