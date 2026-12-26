@@ -70,9 +70,29 @@ fn mouth(p: &Pen, [x, y, w, h]: [f64; 4]) {
     rect(p, "#3c4144", x + 8., y + h * 0.55, w - 16., h * 0.32);
 }
 
-fn rail(b: &Batch) -> Mat {
-    sign(b, "Fare machine rail", W, H, 0.34, |p| {
-        rect(p, "#3b3e40", 0., 0., W, H);
+/// How much of the railway's machine is seen, and what it is clad in.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Cut {
+    /// Down to the floor.
+    Whole,
+    /// Let into a wall above its foot (19735, 19748).
+    Hung,
+    /// Bare steel all over (37040).
+    Bare,
+}
+/// Metres across and down of a front 0.87 m wide.
+pub fn size(cut: Cut) -> [f64; 2] {
+    [0.87, 0.87 * if cut == Cut::Hung { HUNG } else { H } / W]
+}
+const HUNG: f64 = 700.;
+pub fn rail(b: &Batch, cut: Cut) -> Mat {
+    let name = match cut {
+        Cut::Whole => "Fare machine rail",
+        Cut::Hung => "Fare machine rail hung",
+        Cut::Bare => "Fare machine rail bare",
+    };
+    sign(b, name, W, if cut == Cut::Hung { HUNG } else { H }, 0.34, |p| {
+        rect(p, if cut == Cut::Bare { "#a4a7a6" } else { "#3b3e40" }, 0., 0., W, H);
         rect(p, "#22366f", 0., 0., W, 62.);
         write(p, "1회용발매·교통카드 충전기", "#fff", W / 2., 26., 30., W - 40.);
         write(p, "Ticket Vending and Card Reload Device", "#cfd6e6", W / 2., 49., 13., W - 90.);
@@ -150,7 +170,7 @@ pub fn machines(b: &Batch, make: Make, [left, y]: [f64; 2], from: f64, count: f6
         return nine_late::tickets(b, left, y, from, count - 1., fits);
     }
     let (face, body, wing) = match make {
-        Make::Rail => (rail(b), 0x5b5f61, 0x17191b),
+        Make::Rail => (rail(b, Cut::Whole), 0x5b5f61, 0x17191b),
         _ => (incheon(b), 0xc9c7bd, 0x1f2a4f),
     };
     for i in js::range(0., count) {

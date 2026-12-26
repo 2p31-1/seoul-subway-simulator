@@ -3,6 +3,8 @@
 //! floors of Cheonmasan and Chowol, seen through their glass. Colours and the
 //! order of things are read off the photographs named at each piece. Sizes and
 //! distances are estimates, and nothing carries a real name or mark.
+use super::drinks_case::fronts;
+use super::fare_machines::{Cut, rail, size};
 use super::house_parts::Site as House;
 use super::line2_halls::Upper;
 use super::nine_desk::sign;
@@ -212,7 +214,6 @@ fn vending(w: &Wall) {
         super::drinks_case::drinks(w.b, w.d + u, w.x + w.s * 0.77, w.s, w.y, 0.95, i);
     }
 }
-const CANS: [u32; 6] = [0xb03b32, 0x2f6e9c, 0xd6b13c, 0x3b8a57, 0xe3e3de, 0x7a4a33];
 
 // ---- Street floors behind glass ----
 
@@ -314,13 +315,9 @@ impl Plan<'_> {
     /// A drinks machine that faces the street.
     fn machine(&self, u: f64, v: f64, h: f64, color: u32) {
         self.block(Mat::PAINT, [u - 0.47, u + 0.47], [v, v + 0.74], [h, h + 1.83], color);
-        self.block(Mat::RUBBER, [u - 0.4, u + 0.4], [v + 0.74, v + 0.752], [h + 0.85, h + 1.72], 0x1b2126);
-        for row in 0..3 {
-            for k in 0..6 {
-                let (x, y) = (u + (f64::from(k) - 2.5) * 0.125, h + 0.94 + f64::from(row) * 0.27);
-                self.block(Mat::PAINT, [x - 0.035, x + 0.035], [v + 0.752, v + 0.762], [y, y + 0.17], CANS[(k * 2 + row * 3) as usize % 6]);
-            }
-        }
+        let [window, lower] = fronts(self.b, 1);
+        self.sheet(window, [u, v + 0.745, h + 1.37], [0.86, 0.84], [0., 1.]);
+        self.sheet(lower, [u, v + 0.745, h + 0.5], [0.86, 0.84], [0., 1.]);
     }
 }
 fn blue_board(b: &Batch, name: &str, ko: &str, en: &str) -> Mat {
@@ -450,9 +447,10 @@ pub fn cheonmasan(site: &House) {
     e.block(Mat::PAINT, [6.1, 11.9], [-4.8, -4.4], [2.5, 3.1], BLUE);
     let help = blue_board(e.b, "Cheonmasan office", "고객지원실", "Information");
     e.sheet(help, [9., -4.39, 2.8], [3.6, 0.5625], [0., 1.]);
-    for (i, u) in [13.2, 14.15].into_iter().enumerate() {
-        e.block(Mat::PAINT, [u - 0.45, u + 0.45], [back + 0.1, back + 0.8], [FLOOR, 1.95], 0x24406f);
-        e.block(Mat::LIGHT, [u - 0.25, u + 0.25], [back + 0.8, back + 0.81], [1.1, 1.5], if i == 0 { 0x9cc4e8 } else { 0xa8cdb6 });
+    for u in [13.2, 14.15] {
+        e.block(Mat::PAINT, [u - 0.45, u + 0.45], [back + 0.1, back + 0.8], [FLOOR, FLOOR + 1.95], 0x5b5f61);
+        let [wide, tall] = size(Cut::Whole);
+        e.sheet(rail(e.b, Cut::Whole), [u, back + 0.803, FLOOR + 0.98], [wide, tall], [0., 1.]);
     }
     e.machine(15.9, back + 0.1, FLOOR, 0xdfe1e0);
     for u in [6., 9., 12.] {
