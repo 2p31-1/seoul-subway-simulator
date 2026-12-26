@@ -237,6 +237,7 @@ pub mod uncheon_board;
 pub mod column_sheet;
 pub mod transfer_piers;
 pub mod bowed_gate;
+pub mod metro_gates;
 pub mod turnstile;
 pub mod platform_hedge;
 pub mod wall_gears;
