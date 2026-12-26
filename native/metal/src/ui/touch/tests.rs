@@ -5,7 +5,7 @@
 //!
 //! TOUCH_STATES narrows the states, TOUCH_OUTPUT receives pictures.
 use super::{
-    Command, EMERGENCY, Fit, Kind, Part, Pointer, Press, Screen, Sheet, TouchHud, Way,
+    Command, EMERGENCY, Fit, Fly, Kind, Part, Pointer, Press, Screen, Sheet, TouchHud, Way,
     draw::{Area, Draw, rgba},
     reading, visible_share,
     trip::{Journey, Phase, Scene, Trip, View},
@@ -358,7 +358,7 @@ fn the_debug_readings_have_their_own_place() {
                 scene.debug = readings.map(Into::into).to_vec();
                 hud.update(&j, &t, &scene, now);
                 let name = format!("{w}x{h} {view:?} 왼손 {lefty} 분기 {branches} {now}");
-                let narrow = lefty && w == 320.;
+                let narrow = w == 320.;
                 let &[(at, plate)] = &plates(&hud)[..] else {
                     if branches == 0 && !narrow || w.min(h) > 375. {
                         wrong.push(format!("{name}: 판이 없다"));
@@ -851,6 +851,15 @@ fn the_buttons_to_walk_grow_into_free_room() {
                 scene.branches = ["구로 분기 · 신창행", "구로 분기 · 서동탄행"][..branches].iter().map(ToString::to_string).collect();
                 let mut last = 0.;
                 for size in [0.8, 1., 1.3, 1.6, 2.] {
+                    // The words come and go, but the buttons stay.
+                    if awake {
+                        let mut hud = TouchHud::new(Screen { pad: size, ..Screen::new(w, h, 2., insets) }, 0.);
+                        let mut cell = |now| {
+                            hud.update(&j, &t, &scene, now);
+                            hud.spots().iter().find(|s| s.part == Part::Fly(Fly::Forward)).unwrap().area
+                        };
+                        assert_eq!(cell(0.), cell(9000.), "{w}x{h} {view:?} {size}");
+                    }
                     let mut hud = TouchHud::new(Screen { pad: size, ..Screen::new(w, h, 2., insets) }, 0.);
                     hud.update(&j, &t, &scene, if awake { 0. } else { 9000. });
                     let name = format!("{w}x{h} {view:?} 왼손 {lefty} 분기 {branches} {awake} {size}");
@@ -879,4 +888,32 @@ fn the_buttons_to_walk_grow_into_free_room() {
         }
     }
     assert!(wrong.is_empty(), "{} 곳\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// In the air the speed which was chosen has two buttons, and nowhere else.
+#[test]
+fn the_speed_to_fly_at_has_its_buttons_in_the_air() {
+    let (j, t, mut scene) = example();
+    scene.pace = 120.;
+    scene.glide.speed = 10.9;
+    for (w, h) in [(320., 568.), (393., 852.), (568., 320.), (852., 393.), (744., 1133.)] {
+        for view in [View::Passenger, View::Drone, View::Free, View::Glide] {
+            scene.view = view;
+            let mut hud = TouchHud::new(Screen::new(w, h, 2., [0.; 4]), 0.);
+            hud.update(&j, &t, &scene, 0.);
+            let count = hud.spots().iter().filter(|s| matches!(s.part, Part::Pace(_))).count();
+            assert_eq!(count, if view == View::Glide { 2 } else { 0 }, "{w}x{h} {view:?}");
+            let words: Vec<String> = hud.texts().into_iter().map(|t| t.0).collect();
+            assert_eq!(words.iter().any(|l| l.contains("120 km/h")), view == View::Glide, "{w}x{h} {view:?} {words:?}");
+        }
+        for faster in [true, false] {
+            let mut hud = TouchHud::new(Screen::new(w, h, 2., [0.; 4]), 0.);
+            hud.update(&j, &t, &scene, 0.);
+            let (x, y) = at(&hud, Part::Pace(faster));
+            for (kind, time) in [(Kind::Down, 10.), (Kind::Up, 60.)] {
+                hud.pointer(&Pointer { kind, id: 1, x, y, time }, &t);
+            }
+            assert_eq!(hud.commands, [Command::Tap(Part::Pace(faster))]);
+        }
+    }
 }

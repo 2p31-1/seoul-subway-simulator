@@ -3,7 +3,7 @@
 use super::{
     draw::{Area, Draw, Edge, Label, Type, label, rgb, rgba, up, wrapped},
     lever::{Fit, Lever},
-    pad::{Form, Space},
+    pad::{Form, Pad, Space},
     reading::{Control, Reading},
     trip::{Journey, Mode, Phase, Scene, Talk, Trip, View},
 };
@@ -233,6 +233,8 @@ pub struct Frame {
     pub overflow: f32,
     /// Height of its window.
     pub tall: f32,
+    /// Which form the pad to walk and fly has, and where it is.
+    pub(super) pad: Option<(usize, Pad)>,
 }
 impl Frame {
     pub fn room(&self) -> Room {
@@ -320,12 +322,23 @@ struct Build<'a> {
     pad: f32,
     /// Width of the buttons to jump and climb beside it.
     jump: f32,
+    /// The upper edge of these.
+    climb: f32,
+    /// The pad with all words, which stays as it is without them: nothing
+    /// moves under a thumb.
+    grown: Option<(usize, Pad)>,
     /// Passengers have none, but the same room for the rest.
     lever: Lever,
 }
 
 pub fn build(screen: &Screen, journey: &Journey, trip: &Trip, scene: &Scene, read: &Reading, pose: &Pose) -> Frame {
     let ([left, right], [top, _, bottom, _]) = (screen.sides(), screen.insets);
+    let pads = !scene.hidden && trip.phase != Phase::Derailed && (scene.view.flying() || scene.view.riding());
+    let grown = if pads && !pose.awake {
+        build(screen, journey, trip, scene, read, &Pose { awake: true, ..pose.clone() }).pad
+    } else {
+        None
+    };
     let own = if trip.mode == Mode::Drive { screen.lever } else { Fit { size: 1., place: 0. } };
     let mut b = Build {
         screen,
@@ -343,6 +356,8 @@ pub fn build(screen: &Screen, journey: &Journey, trip: &Trip, scene: &Scene, rea
         free: top.max(6.) + 52.,
         pad: 0.,
         jump: 0.,
+        climb: f32::MAX,
+        grown,
         lever: Lever::new(&Screen { lever: own, ..*screen }, scene.lefty),
     };
     if scene.hidden {
@@ -894,8 +909,10 @@ impl Build<'_> {
         // The speed which was chosen has a row of its own, or its buttons
         // are beside forward.
         const ROW: f32 = 46.;
-        let tall = Form { columns: 3, rows: if riding { 2 } else { 3 }, head: if glide { line + ROW } else { 0. } };
-        let wide = Form { columns: 4, rows: 2, head: line };
+        // As wide as the longest ones, so that nothing moves with them.
+        let words = |speed: &str| label(speed, t).width + 8. + label("지상 888 m", t).width;
+        let tall = Form { columns: 3, rows: if riding { 2 } else { 3 }, head: if glide { line + ROW } else { 0. }, words: if glide { words("지금 888 km/h") } else { 0. } };
+        let wide = Form { columns: 4, rows: 2, head: line, words: if glide { words("지금 888/888 km/h") } else { 0. } };
         let forms: &[Form] = if riding { &[tall] } else if low { &[wide] } else { &[tall, wide] };
         let jumps = match view {
             _ if riding => vec![],
@@ -904,12 +921,13 @@ impl Build<'_> {
             _ => vec![move_(Up)],
         };
         let taken: Vec<Area> = self.out.spots.iter().map(|s| s.area).chain(self.out.draws.iter().filter_map(Draw::line)).collect();
-        let mut space = Space::new(self.screen, [x0, x1], bottom, self.free, self.scene.branches.len(), self.scene.lefty);
-        if glide {
-            // As wide as the longest ones, so that nothing moves with them.
-            space.words = label("지금 888/888 km/h", t).width + 8. + label("지상 888 m", t).width;
-        }
-        let (form, place) = space.fit(self.screen.pad, forms, jumps.len(), &taken);
+        let space = Space::new(self.screen, [x0, x1], bottom, self.free, self.scene.branches.len(), self.scene.lefty);
+        let (form, place) = match self.grown.take() {
+            Some(same) => same,
+            None => space.fit(self.screen.pad, forms, jumps.len(), &taken),
+        };
+        self.out.pad = Some((form, place.clone()));
+        self.climb = place.alone.last().map_or(f32::MAX, |a| a.y);
         let (Form { columns, head, .. }, cell) = (forms[form], place.cell);
         let (x, top, pad) = (place.area.x, place.area.y, place.area.y + head);
         (self.pad, self.jump) = (place.area.w, place.alone.first().map_or(0., |a| a.w));
@@ -1513,9 +1531,12 @@ impl Build<'_> {
             (_, true) => 184_f32.max(self.pad + 12.),
             _ => 0.,
         };
+        // The buttons to climb reach up to there as well.
+        let side = if pad && self.climb < self.top + 162. + 50. * self.scene.branches.len().saturating_sub(1) as f32 { self.jump + 8. } else { 0. };
+        let lead = lead + if self.scene.lefty { side } else { 0. };
         let mut most = s.width - 90. - if high && self.scene.lefty { lead } else { 0. };
         if pad {
-            most = s.width - self.left - self.right - 196_f32.max(self.pad + 24.) - self.beam();
+            most = s.width - self.left - self.right - 196_f32.max(self.pad + 24.) - self.beam() - side;
         } else if high && !self.scene.lefty {
             most = most.min(s.width - self.left - self.right - self.beam() - 4.);
         }

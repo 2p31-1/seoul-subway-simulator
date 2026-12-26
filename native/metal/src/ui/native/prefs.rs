@@ -292,4 +292,21 @@ mod tests {
         assert!(p.fps && !p.debug);
         assert!(valid_time("23:59") && !valid_time("24:00") && !valid_time("1:00") && !valid_time("12:60"));
     }
+    #[test]
+    fn the_speed_to_fly_at_has_steps() {
+        let mut p = Prefs::default();
+        assert_eq!(p.flight_speed, 40.);
+        assert!(p.pace(true) && p.flight_speed == 60.);
+        assert!(p.pace(false) && p.pace(false) && p.flight_speed == 25.);
+        while p.pace(true) {}
+        assert_eq!(p.flight_speed, 470.);
+        assert_eq!(Prefs::read(&p.write()).flight_speed, 470.);
+        while p.pace(false) {}
+        assert_eq!(p.flight_speed, 15.);
+        // From another number to the next step.
+        p.flight_speed = 50.;
+        assert!(p.pace(false) && p.flight_speed == 40.);
+        assert_eq!(Prefs::read(r#"{"flightSpeed":9000,"padSize":10}"#).flight_speed, 470.);
+        assert_eq!(Prefs::read(r#"{"flightSpeed":9000,"padSize":10}"#).pad_size, 80.);
+    }
 }

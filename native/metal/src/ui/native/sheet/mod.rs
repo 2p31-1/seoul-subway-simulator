@@ -4,6 +4,7 @@ pub mod diagram;
 mod help;
 mod names;
 mod settings;
+pub mod stations;
 mod timetable;
 
 use crate::{
@@ -52,6 +53,7 @@ pub struct Search<'a> {
 }
 pub enum Sheet<'a> {
     Search(Search<'a>),
+    Stations(stations::Stations<'a>),
     Settings(&'a Settings<'a>),
     Names(NamesSheet<'a>),
     /// Instructions, with those for fingers.
@@ -98,6 +100,7 @@ pub fn sheet(ui: &mut Ui<Act>, sheet: &Sheet, space: &Space, scroll: f32) {
     ui.tree.reopen(panel);
     match sheet {
         Sheet::Search(s) => search(ui, s, space),
+        Sheet::Stations(s) => s.show(ui, space),
         Sheet::Settings(s) => s.show(ui, space),
         Sheet::Names(s) => s.show(ui, space),
         Sheet::Help { touch } => help::show(ui, *touch, small),

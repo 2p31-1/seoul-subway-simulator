@@ -454,6 +454,9 @@ pub struct Scene {
     pub hidden: bool,
     /// Show the result of the last stop.
     pub score: bool,
+    /// A passenger can go straight to another station.
+    #[serde(default)]
+    pub moves: bool,
     /// Other routes which start from this station.
     pub branches: Vec<String>,
     /// What the station says, while it has no voice. One line per language.

@@ -30,8 +30,6 @@ pub(super) struct Space {
     pub lefty: bool,
     /// The words stand beside the pad and not above it.
     pub beside: bool,
-    /// Width of the words on the pad.
-    pub words: f32,
 }
 /// Numbers of the columns and the rows, and the height of what stands on
 /// them.
@@ -40,6 +38,8 @@ pub(super) struct Form {
     pub columns: usize,
     pub rows: usize,
     pub head: f32,
+    /// Width of what stands there.
+    pub words: f32,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Pad {
@@ -65,10 +65,10 @@ impl Space {
             (s.insets[0].max(6.) + 128. + 50. * branches as f32).max(free) + words
         };
         let base = s.height - s.insets[2].max(8.);
-        Self { x0, x1, bottom, base, ceiling, lefty, beside: s.landscape() || s.tablet(), words: 0. }
+        Self { x0, x1, bottom, base, ceiling, lefty, beside: s.landscape() || s.tablet() }
     }
     fn place(&self, cell: f32, form: Form, alone: usize) -> Pad {
-        let (w, h) = (self.words.max(form.columns as f32 * cell), form.head + form.rows as f32 * cell);
+        let (w, h) = (form.words.max(form.columns as f32 * cell), form.head + form.rows as f32 * cell);
         let x = if self.lefty { self.x1 - w } else { self.x0 };
         let side = Pad::side(cell);
         let far = if self.lefty { self.x0 } else { self.x1 - side };
@@ -123,7 +123,7 @@ impl Sample {
         space.bottom = space.base - above;
         use Fly::*;
         let forms = [vec![Some(Run), Some(Forward), None, Some(Left), Some(Crouch), Some(Right), None, Some(Back)], vec![Some(Run), Some(Forward), Some(Crouch), None, Some(Left), Some(Back), Some(Right)]];
-        let sizes = [(3, 3), (4, 2)].map(|(columns, rows)| Form { columns, rows, head: 0. });
+        let sizes = [(3, 3), (4, 2)].map(|(columns, rows)| Form { columns, rows, head: 0., words: 0. });
         let from = usize::from(s.height <= 380.);
         let (i, pad) = space.fit(s.pad, &sizes[from..], 1, &[]);
         let columns = sizes[from + i].columns;

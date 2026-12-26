@@ -37,7 +37,7 @@ use seoul_ui::{
     interface::{Event, Interface, Request, View},
     prefs::Prefs,
     report::{self, Facts},
-    sheet::diagram::Run,
+    sheet::{diagram::Run, stations::called},
     start::{self, catalog},
     touch::{
         self,
@@ -106,6 +106,8 @@ struct Ride {
     /// Elapsed time of the last arrival.
     scored: Option<f64>,
     branches: Vec<Branch>,
+    /// The station to which it goes straight, for the loading screen.
+    to: Option<String>,
 }
 impl Ride {
     fn new(game: Game, pick: Pick, wall: f64) -> Self {
@@ -130,11 +132,12 @@ impl Ride {
             hidden: false,
             times: true,
             score: false,
+            moves: false,
             branches: Vec::new(),
             caption: String::new(),
             wiper: trip::Wiper::default(),
         };
-        Self { journey: readings::journey(sim), plan: sim.plan.clone(), trip: readings::trip(sim, clock), show, clock, scored: None, branches: Vec::new(), pick, game }
+        Self { journey: readings::journey(sim), plan: sim.plan.clone(), trip: readings::trip(sim, clock), show, clock, scored: None, branches: Vec::new(), to: None, pick, game }
     }
     fn read(&mut self) {
         let sim = &self.game.sim;
@@ -414,7 +417,12 @@ impl Session {
         if let Some(train) = &pick.booking {
             self.book(train);
         }
+        let to = game.sim.course.stations[game.sim.current].stop.name.clone();
         self.open(game, pick, None);
+        if let Some((_, ride)) = &mut self.next {
+            ride.to = Some(to);
+            self.ui.loading(&title(ride), "전동차 준비 중");
+        }
     }
     fn open(&mut self, game: Game, pick: Pick, saved: Option<Box<Simulation>>) {
         self.ticket += 1;
@@ -608,6 +616,11 @@ impl Session {
                 self.ui.toast("저장한 운행을 지웠습니다.", 3100.);
             }
             Request::CancelLoading => self.back(),
+            Request::GoTo(i) => {
+                if let Some(scene) = scene {
+                    self.go_to(&*scene, i);
+                }
+            }
             Request::Trains { pick, holiday } => {
                 let day = self.day(pick, holiday).map_err(|e| eprintln!("시간표: {e}")).ok();
                 self.ui.timetable(pick, holiday, day);
@@ -662,6 +675,8 @@ impl Session {
         let Some(scene) = scene else { return };
         match act {
             Act::Pace(faster) => self.pace(faster),
+            Act::Stations => self.offer(None),
+            Act::Halt(i) => self.offer(Some(i.into())),
             Act::Talk => self.ui.talk(),
             Act::TopicPage => self.ui.turn_talk(),
             Act::Topic(id) => {
@@ -683,6 +698,16 @@ impl Session {
             }
         }
     }
+    /// Let the passenger choose a station of the line.
+    fn offer(&mut self, to: Option<usize>) {
+        let stations = self.stations();
+        let Some(ride) = self.ride.as_ref().filter(|_| !stations.is_empty()) else { return };
+        let journey = &ride.journey;
+        let code = |i: usize| journey.stations.iter().find(|s| s.i as usize == i).map_or(String::new(), |s| s.code.clone());
+        let places = stations.into_iter().map(|s| convert::place(code(s.index), s)).collect();
+        let (about, color) = (format!("{} · {}", journey.line.name, journey.bound()), journey.line.color.clone());
+        self.ui.stations(places, about, color, to);
+    }
     /// Fly one step faster or slower.
     fn pace(&mut self, faster: bool) {
         let Some(ride) = &mut self.ride else { return };
@@ -694,7 +719,7 @@ impl Session {
     /// The wheel over the scene, in points, positive downwards. In the air it
     /// sets the speed. Returns whether it was that.
     pub fn wheel(&mut self, by: f64) -> bool {
-        if !self.riding() || !self.ride.as_ref().is_some_and(|r| r.show.view == seoul_ui::touch::trip::View::Glide && r.game.stage == Stage::On) {
+        if !self.riding() || !self.ride.as_ref().is_some_and(|r| r.show.view == trip::View::Glide && r.game.stage == Stage::On) {
             self.wheeled = 0.;
             return false;
         }
@@ -828,6 +853,7 @@ impl Session {
             show.pace = prefs.flight_speed.into();
             (show.muted, show.lefty, show.times) = (prefs.muted, prefs.lefty, prefs.times);
             show.hidden = ride.game.hidden;
+            show.moves = ride.game.sim.mode == Mode::Ride && ride.game.sim.derailment.is_none();
             show.rate = ride.game.rate as u32;
             show.fps.clone_from(&self.meter.text);
             show.debug.clear();
@@ -928,6 +954,9 @@ fn clock(p: &Prefs) -> String {
     format!("{}{}", p.time, p.light)
 }
 fn title(ride: &Ride) -> String {
+    if let Some(to) = &ride.to {
+        return format!("{}으로 이동", called(to));
+    }
     let line = &ride.journey.line;
     format!("{} · {}", line.name, line.model)
 }

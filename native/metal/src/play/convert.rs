@@ -9,11 +9,15 @@ use seoul_port::{
         network::{ROUTES, boardable},
         service,
     },
+    session::{By, Station},
 };
 use seoul_ui::{
     act::Act,
     prefs::Prefs,
-    sheet::diagram::{Call, Run},
+    sheet::{
+        diagram::{Call, Run},
+        stations::{self, Place},
+    },
     start::catalog::{Catalog, Route, Stop},
     touch::{Fly, Part, trip::View},
 };
@@ -141,6 +145,14 @@ pub fn flight(f: Fly) -> FlightKey {
     }
 }
 
+pub fn place(code: String, s: Station) -> Place {
+    let by = match s.by {
+        By::Same => stations::By::Same,
+        By::Local => stations::By::Local,
+        By::Next => stations::By::Next,
+    };
+    Place { index: s.index, name: s.name, code, here: s.here, by }
+}
 /// How fast a person flies whose `Preferences::flight` is 1, in km/h.
 const USUAL: f64 = 10.9 * 3.6;
 pub fn preferences(p: &Prefs) -> Preferences {

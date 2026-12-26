@@ -98,7 +98,7 @@ impl Desk<'_, '_> {
                 let row = Style { justify: Align::Evenly, ..ROW.gaps(if room <= 390. { 5. } else { 9. }).pad(sides(5., 8.)) };
                 ui.add(row, |ui| {
                     let round = crate::touch::guide::round;
-                    let mut step = |ui: &mut Ui<Act>, faster: bool| {
+                    let step = |ui: &mut Ui<Act>, faster: bool| {
                         let h = ui.over(Act::Pace(faster));
                         let icon = if faster { icons::PLUS } else { icons::MINUS };
                         ui.control(Act::Pace(faster), true, MIDDLE.square(26.).round(7.).fill(css("#ffffff14").mix(css("#ffffff35"), h)).fixed(), |ui| {

@@ -144,6 +144,9 @@ impl Desk<'_, '_> {
         } else {
             self.choice(Act::Resume, 10., icons::PLAY, 18., "계속 운행");
         }
+        if self.s.moves {
+            self.choice(Act::Stations, 10., icons::MAP_PIN, 17., "다른 역으로 이동");
+        }
         self.choice(Act::Restart, 10., icons::ROTATE_CCW, 17., "다시 시작");
         self.choice(Act::Exit, 10., icons::MAP_ICON, 17., "노선도로 돌아가기");
         let tools = self.ui.tree.enter(ROW.centered().gaps(8.).margin(17., 0., 0., 0.).fixed());
@@ -211,7 +214,6 @@ impl Desk<'_, '_> {
 
     fn stops(&mut self) -> (usize, usize) {
         let (j, t, route) = (self.j, self.t, self.route);
-        let last = j.last();
         let head = self.ui.tree.enter(ROW.spread().gaps(8.).fixed());
         self.badge(32., false);
         self.ui.text(BLOCK.text(TEXT.weight(700.)).flexible(1.).margin(0., 0., 0., 5.), &format!("{}　{}", j.line.name, j.bound()));
@@ -246,6 +248,12 @@ impl Desk<'_, '_> {
             let note = self.note(s, index);
             self.ui.text(Style { margin: [Px(0.), Px(8.), Px(0.), Auto], ..BLOCK.text(TEXT.size(12.).color(gray)) }, &note);
             self.ui.tree.leave(row);
+            if self.s.moves && !(now && t.stopped()) {
+                let act = Act::Halt(s.i as u16);
+                let back = self.ui.fade(act, Color::CLEAR, css("#ffffff14"));
+                let node = &mut self.ui.tree.nodes[row];
+                (node.action, node.enabled, node.style.background) = (Some(act), true, back);
+            }
             if now {
                 here = row;
             }
@@ -253,7 +261,15 @@ impl Desk<'_, '_> {
         self.ui.tree.leave(list);
         let t12 = TEXT.size(12.).color(css("#aebed0"));
         let foot = self.ui.tree.enter(ROW.spread().gaps(8.).pad([15., 0., 0., 0.]).fixed());
-        self.ui.say(t12, &format!("{} m 주행", grouped(round(t.distance) as i64)));
+        if self.s.moves {
+            self.ui.control(Act::Stations, true, MIDDLE.gaps(6.), |ui| {
+                let t = t12.weight(660.).color(css("#ffb740"));
+                ui.icon(icons::MAP_PIN, 15., t.color);
+                ui.say(t, "다른 역으로 이동");
+            });
+        } else {
+            self.ui.say(t12, &format!("{} m 주행", grouped(round(t.distance) as i64)));
+        }
         self.ui.control(Act::CloseStops, true, MIDDLE.gaps(8.), |ui| {
             let t = t12.weight(660.).color(css("#ffb740"));
             ui.say(t, "주행으로 돌아가기 ");

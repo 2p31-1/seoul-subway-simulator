@@ -61,6 +61,10 @@ pub enum Act {
     CloseStops,
     /// List of the stops, which scrolls.
     Stops,
+    /// The sheet to go straight to a station, with this one chosen, and off.
+    Stations,
+    Halt(u16),
+    Go,
     /// Background of a menu.
     Shade,
     /// The menu itself, which scrolls in a low window.

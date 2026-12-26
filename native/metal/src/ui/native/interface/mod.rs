@@ -18,7 +18,7 @@ use crate::{
     edit::{Clock, Edit, Key, Line, Part},
     names::{self, Ask, Names},
     prefs::{LIGHTS, MANUAL, Prefs, QUALITIES, WEATHERS, valid_time},
-    sheet::{self, NamesSheet, Popup, Search, Settings, Sheet, Table, chart_size},
+    sheet::{self, stations::{self, Place}, NamesSheet, Popup, Search, Settings, Sheet, Table, chart_size},
     start::{
         self, Space, Start,
         catalog::{self, Catalog, LINE_ONE_CARS, Pick},
@@ -72,6 +72,8 @@ pub enum Request {
     /// Go on with the trip that was cut short, or forget it.
     GoOn,
     Forget,
+    /// Straight to the station with this number, see [`Place::index`].
+    GoTo(usize),
     CancelLoading,
     /// A control of the trip goes down and up. `Tap` comes between them when
     /// the pointer is still there.
@@ -122,10 +124,20 @@ enum Screen {
 }
 enum Open {
     Search { line: Line, found: Vec<(usize, usize)> },
+    Stations(Box<Move>),
     Settings(Scenery),
     Names(Box<names::Sheet>),
     Help,
     Trains(Box<Trains>),
+}
+/// Where a passenger can go, and what the sheet for it shows.
+struct Move {
+    places: Vec<Place>,
+    about: String,
+    color: String,
+    line: Line,
+    found: Vec<usize>,
+    chosen: Option<usize>,
 }
 /// What the two fields for the time of the scenery show. They keep it while
 /// the sheet is open, also where the settings could not follow.
@@ -553,6 +565,18 @@ impl Interface {
         let time = self.prefs.fixed_time().map_or_else(|| self.today(), str::to_owned);
         self.sheet(Open::Settings(Scenery { time, light: self.light() }));
     }
+    /// Offer the stations of the line to a passenger, with the one that has
+    /// this number already chosen. `about` is the line and where the train goes.
+    pub fn stations(&mut self, places: Vec<Place>, about: String, color: String, to: Option<usize>) {
+        let chosen = to.and_then(|to| places.iter().position(|p| p.index == to)).filter(|&i| !places[i].here);
+        let middle = chosen.or_else(|| places.iter().position(|p| p.here));
+        let row = stations::row(self.space.small());
+        let (seen, all) = (stations::visible(&self.space), row * places.len() as f32);
+        let found = (0..places.len()).collect();
+        self.sheet(Open::Stations(Box::new(Move { places, about, color, line: Line::default(), found, chosen })));
+        let top = middle.map_or(0., |i| (i as f32 + 0.5) * row - seen / 2.);
+        self.scrolls.insert(Act::Results, top.clamp(0., (all - seen).max(0.)).round());
+    }
     /// Open the sheet for names and marks, or bring the open one up to date.
     pub fn show_names(&mut self) {
         if !matches!(self.open, Some(Open::Names(_))) {
@@ -685,6 +709,7 @@ impl Interface {
     fn line(&self) -> Option<&Line> {
         match (self.focus?, self.open.as_ref()?) {
             (Focus::Query, Open::Search { line, .. }) => Some(line),
+            (Focus::Query, Open::Stations(m)) => Some(&m.line),
             (Focus::Word(word), Open::Names(sheet)) => Some(sheet.line(word)),
             _ => None,
         }
@@ -692,6 +717,7 @@ impl Interface {
     fn line_mut(&mut self) -> Option<&mut Line> {
         match (self.focus?, self.open.as_mut()?) {
             (Focus::Query, Open::Search { line, .. }) => Some(line),
+            (Focus::Query, Open::Stations(m)) => Some(&mut m.line),
             (Focus::Word(word), Open::Names(sheet)) => Some(sheet.line_mut(word)),
             _ => None,
         }
@@ -708,6 +734,13 @@ impl Interface {
                     *found = self.catalog.search(&now);
                     self.scrolls.remove(&Act::Results);
                 }
+                (Some(Focus::Query), Some(Open::Stations(m))) => {
+                    m.found = stations::find(&m.places, &now);
+                    // Whoever types a whole name has chosen it.
+                    let only = if let [one] = m.found[..] { Some(one) } else { None };
+                    m.chosen = only.filter(|&i| !m.places[i].here).or(m.chosen.filter(|i| m.found.contains(i)));
+                    self.scrolls.remove(&Act::Results);
+                }
                 (Some(Focus::Word(word)), _) => self.requests.push(Request::Names(Ask::Word(word, now))),
                 _ => (),
             }
@@ -717,6 +750,7 @@ impl Interface {
     fn query(&self) -> String {
         match &self.open {
             Some(Open::Search { line, .. }) => line.shown(),
+            Some(Open::Stations(m)) => m.line.shown(),
             _ => String::new(),
         }
     }
@@ -1054,6 +1088,18 @@ impl Interface {
                     marked: line.marked().filter(|_| focus),
                     focus,
                     found,
+                    scroll: offset(Act::Results),
+                }),
+                Open::Stations(m) => Sheet::Stations(stations::Stations {
+                    places: &m.places,
+                    found: &m.found,
+                    about: &m.about,
+                    color: &m.color,
+                    text: &query,
+                    caret: focus.then(|| (m.line.caret(), lit)),
+                    marked: m.line.marked().filter(|_| focus),
+                    focus,
+                    chosen: m.chosen,
                     scroll: offset(Act::Results),
                 }),
                 Open::Settings(scenery) => {
@@ -2035,6 +2081,7 @@ impl Interface {
         match self.open {
             None => "",
             Some(Open::Search { .. }) => "역 검색",
+            Some(Open::Stations(_)) => "역으로 이동",
             Some(Open::Settings(_)) => "환경 설정",
             Some(Open::Names(_)) => "이름과 마크",
             Some(Open::Help) => "조작 방법",
@@ -2166,6 +2213,7 @@ impl Interface {
     fn rows(&self) -> usize {
         match &self.open {
             Some(Open::Search { found, .. }) => found.len(),
+            Some(Open::Stations(m)) => m.found.len(),
             Some(Open::Trains(t)) => t.rows.len(),
             _ => 0,
         }
@@ -2199,6 +2247,7 @@ impl Interface {
         let (small, grid) = (self.space.small(), self.tree.grid);
         let (top, tall) = match &self.open {
             Some(Open::Search { found, .. }) => sheet::result_place(&self.catalog, found, row, small, grid),
+            Some(Open::Stations(_)) => (row as f32 * stations::row(small), stations::row(small)),
             _ => {
                 let tall = sheet::train_row_height(small, grid);
                 (self.above_trains() + row as f32 * tall, tall)
@@ -2364,6 +2413,11 @@ impl Interface {
                 {
                     self.choose(self.catalog.jump(self.pick, route, stop), true);
                     self.shut();
+                } else if let Some(Open::Stations(m)) = &mut self.open
+                    && let Some(&at) = m.found.get(usize::from(i))
+                    && !m.places[at].here
+                {
+                    m.chosen = Some(at);
                 }
             }
             Act::ZoomIn => self.map.scale(1.5),
@@ -2384,6 +2438,15 @@ impl Interface {
                     self.requests.push(Request::Prefs);
                 }
                 (self.lever_sample, self.pad_sample) = (self.now + 2500., self.now + 2500.);
+            }
+            Act::Go => {
+                if let Some(Open::Stations(m)) = &self.open
+                    && let Some(at) = m.chosen
+                {
+                    let to = m.places[at].index;
+                    self.shut();
+                    self.requests.push(Request::GoTo(to));
+                }
             }
             Act::CloseSheet | Act::Done => self.shut(),
             Act::Names => self.show_names(),
