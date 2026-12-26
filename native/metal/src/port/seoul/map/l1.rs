@@ -407,6 +407,15 @@ pub fn dive_ends(c: &Course) -> Option<[f64; 4]> {
 /// 자리에서 내는 값이다. 병점에서 잰 거리.
 const BESIDE_GYEONGBU: [(f64, f64); 3] = [(400., 24.8), (590., 24.62), (760., 25.85)];
 pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
+    // 지하의 역을 지나지 않는 서울 급행. 줄기를 떠난 뒤에도 `main_levels`와 같은 비탈로 서울역에 오른다.
+    let mains = key == "K1S" && !stops.iter().any(|s| s.0 == "시청");
+    if let Some((_, at)) = stops.iter().find(|s| s.0 == "남영").filter(|_| mains) {
+        if let Some(level) = profile.iter().find(|p| p[0] == *at).map(|p| p[1]) {
+            profile.push([at - dir * LEVEL_NORTH, level, 0.]);
+            profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        }
+        return;
+    }
     let Some((_, stop)) = stops.iter().find(|s| s.0 == "병점").filter(|_| key == "K1D") else { return };
     profile.extend(BESIDE_GYEONGBU.map(|(t, y)| [stop + dir * t, y, 0.]));
     profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
@@ -431,8 +440,12 @@ const PITCH: f64 = 4.3;
 /// 용산에서 북쪽으로 잰 거리. 급행은 470 m에서 완행과 만나고(yongsan_north_yard.rs), 거기부터
 /// 완행 선로를 달린다. 본선의 표는 1100 m까지다.
 const EXPRESS_THROAT: f64 = 720.;
-/// 남영에서 1호선 지하 구간의 입구 앞까지. 경부 본선은 그 남쪽에서 완행과 나란하다.
-const PORTAL: f64 = 950.;
+/// 남영에서 1호선 지하 구간의 입구 앞까지. 경부 본선은 그 남쪽에서 완행과 나란하다. 그 북쪽에 있는 X자 건넘선
+/// (OSM 380059557, 428893916)이 배경 선로에 통째로 남도록, 건넘선이 시작하는 마디에서 끝낸다.
+const PORTAL: f64 = 909.3;
+/// 남영에서 북쪽으로 잰 거리. 여기까지 경부선과 완행이 건넘선(OSM 309151505, 496108972)으로 이어지므로 두 선로의
+/// 높이가 같다.
+const LEVEL_NORTH: f64 = 835.;
 /// 용산 북쪽 구내 모형의 끝(yongsan_north_yard.rs). 그 앞에서 표의 값으로 옮긴다.
 const NORTH_YARD: Pair = [-1250., -1100.];
 /// 남영에서 남쪽으로 잰 거리. 용산까지 1477 m이므로 위의 구간과 겹친다.
@@ -705,6 +718,40 @@ pub fn north_end(c: &Course) -> Option<([f64; 2], [f64; 2], f64)> {
     let (p, f) = (c.place(d, (a + b) / 2. * c.layout_sign(d), y), c.frame(d));
     Some(([p.x, p.z], [-f.dx, -f.dz], p.y))
 }
+/// 그 끝을 이어받는 배경 선로의 한 칸. 끝에 걸친 칸은 거기서 자르고, 본선에 닿는 끝은 본선의 축에 맞춘다. 본선의
+/// 여유 안에 있어도 그려야 하는 칸만 돌려준다. 서울 급행은 제 선로가 북쪽으로 이어지므로 해당하지 않는다.
+pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
+    // 칸의 반과 열차의 폭보다 먼 칸은 여유에 걸리지 않는다. 1호선의 두 선로는 14 m 옆이다.
+    const REACH: f64 = 25.;
+    const ASIDE: f64 = 10.;
+    struct End(Option<([f64; 2], [f64; 2], f64)>);
+    let find = || {
+        let end = north_end(c).filter(|_| c.stations.iter().any(|s| s.stop.name == "시청"));
+        End(end.and_then(|(p, dir, _)| {
+            let trunk = trunk_of(c)?;
+            let [.., [a, _], [b, _]] = open_roads(trunk, north_ends(trunk)?[0] + 1.)?;
+            Some((p, dir, js::abs(b - a) / 2.))
+        }))
+    };
+    let ([x, z], [dx, dz], half) = c.memo.peek(find).0?;
+    // 끝에서 북쪽으로 `t`, 옆으로 `q`.
+    let to = |x0: f64, z0: f64| [(x0 - x) * dx + (z0 - z) * dz, (z0 - z) * dx - (x0 - x) * dz];
+    let from = |[t, q]: [f64; 2]| [x + t * dx - q * dz, z + t * dz + q * dx];
+    let ends = [to(row[0], row[1]), to(row[2], row[3])];
+    let (near, far) = if ends[0][0] < ends[1][0] { (0, 1) } else { (1, 0) };
+    let ([t, q], [u, v]) = (ends[near], ends[far]);
+    if u < 0.5 || t > REACH || js::abs(q) > ASIDE || js::abs(v) > ASIDE {
+        return None;
+    }
+    let mut start = if t < 0. { [0., mix(q, v, -t / (u - t))] } else { [t, q] };
+    if let Some(axis) = [-half, half].into_iter().find(|a| start[0] < 1. && js::abs(a - start[1]) < 0.8) {
+        start = [0., axis];
+    }
+    let mut out = [from(ends[0]), from(ends[1])];
+    out[near] = from(start);
+    let [[a, b], [e, f]] = out;
+    Some([a, b, e, f])
+}
 /// 구로의 갈림을 지나 하행 완행이 고가에서 내려오는 동안 그 옆 아래를 달리는 경부 본선.
 /// 가산디지털단지부터는 네 선로가 같은 높이라 대피선으로 그린다.
 fn south_mains(c: &Course, d: f64) -> Option<Pair> {
@@ -910,8 +957,7 @@ fn main_levels(c: &Course, d: f64) -> Option<Pair> {
     let (seoul, namyeong) = (at("133")?, at("134")?);
     if d < namyeong {
         let level = c.frame(namyeong).y;
-        // 완행과 4 m까지 붙어 달리는 동안은 남영과 같은 높이로 둔다. 벌어지고 나서 오른다.
-        return Some([elevation(&[[seoul, SEOUL_LEVEL, 0.], [namyeong - 340., level, 0.], [namyeong, level, 0.]], d); 2]);
+        return Some([elevation(&[[seoul, SEOUL_LEVEL, 0.], [namyeong - LEVEL_NORTH, level, 0.], [namyeong, level, 0.]], d); 2]);
     }
     let from = noryangjin + 460.;
     if d <= from || d >= singil {
