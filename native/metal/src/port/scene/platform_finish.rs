@@ -1514,7 +1514,7 @@ fn boss(c: &Pen, w: f64, h: f64) {
     c.fill_rect(0., 0., w, h);
     c.set_fill_style(css("#e4e3e0"));
     c.fill_rect(1.5, 1.5, w - 3., h - 3.);
-    for (r, from, to) in [(54., "#fbfbfa", "#b9b7b3"), (46., "#cbc9c5", "#f4f3f1")] {
+    for (r, from, to) in [(54., "#f0efed", "#cbc9c5"), (46., "#d6d4d1", "#ecebe9")] {
         let mut g = Gradient::linear(w / 2. - r, 0., w / 2. + r, 0.);
         g.add_color_stop(0., css(from));
         g.add_color_stop(1., css(to));

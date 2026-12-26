@@ -204,6 +204,7 @@
 {"route":"Kf","ids":["P126"],"through":"glass"},
 {"route":"K5","ids":["511","515"],"vending":"#b3202a"},
 {"route":"K5","ids":["520","522","525"],"vending":"#f1efe9"},
+{"route":"K5","ids":["525"],"narrow":true},
 {"route":"K5","ids":["523"],"vending":"#b3202a"},
 {"route":"K5","ids":["526"],"vending":"#2348a0"},
 {"route":"K5","ids":["534","535"],"vending":"#1f7d4c"},
