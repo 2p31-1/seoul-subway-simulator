@@ -111,7 +111,7 @@ use super::station_survey::{station_survey, Lights, Survey};
 use super::stop_guide::indicator_distance;
 use super::track_boards::{board_in_middle, boards_on_columns, hang_track_boards, has_boards, hold_track_boards, near_edge};
 use super::turnout::{platform_access, platform_end};
-use super::way::{gap_at, siding_at};
+use super::way::{far_siding_at, gap_at, siding_at};
 use super::yeongdeungpo::yeongdeungpo_station;
 use super::stations::street_face::StreetFace;
 use super::stations::yongsan_front::yongsan_front;
@@ -4677,7 +4677,9 @@ pub(super) fn catenary_beside(
             } else if js::truthy(siding) {
                 vec![0., gap, siding, gap - siding]
             } else {
-                vec![0., gap]
+                // The loop of the trains back alone, at Mangu.
+                let far = far_siding_at(c, d);
+                if js::abs(far - gap) > 0.01 { vec![0., gap, far] } else { vec![0., gap] }
             };
             if kh && st.stop.code == "K420" {
                 roads.push(if c.dir > 0. { -yeoju_side(c, d, -1.) } else { gap + yeoju_side(c, d, 1.) });

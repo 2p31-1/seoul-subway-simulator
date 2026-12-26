@@ -782,6 +782,12 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         if beyond {
             siding = Some("through");
         }
+        // Mangu: the trains back have a loop beside their through road, those out stand on
+        // their main (seoul/map/through.rs, split_side.rs).
+        let mangu = on && key == "Kc" && code == "K121";
+        if mangu {
+            siding = Some("through");
+        }
         // Dongtan: both platforms lie between the GTX, which has the outer roads, and the
         // high-speed roads in the middle, so the doors open towards the other track
         // (scene/stations/dongtan.rs). The strips over the screen doors name Seongnam on the
@@ -1298,6 +1304,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             7.7
         } else if beyond {
             if code == "K135" { 7.7 } else { 6.4 }
+        } else if mangu {
+            if down { 7.5 } else { 5.8 }
         } else if dongtan {
             crate::scene::split_side::DONGTAN_DECK
         } else if key == "Kc" && name == "지평" {
