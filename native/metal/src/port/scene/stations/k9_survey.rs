@@ -201,12 +201,23 @@ pub fn gimpo_column(b: &Batch, i: f64, d: f64, x: f64, s: f64, f: f64) {
 }
 
 /// The machine for snacks and the air cleaner between the last columns of each
-/// island at Gayang (39329, 26545).
-pub fn gayang(b: &Batch, middle: f64, x: f64, f: f64) {
+/// island at Gayang (39329, 26545). `crossings` are the strips for the blind
+/// across the platform, ahead of its middle.
+pub fn gayang(b: &Batch, middle: f64, x: f64, f: f64, crossings: &[f64]) {
     if ours(b) {
         let dir = b.course.dir;
-        machines(b, "907", middle + 52.6 * dir, x - 0.42, 1., f);
+        machines(b, "907", middle + clear_of(crossings, 52.6, 1.45) * dir, x - 0.42, 1., f);
     }
+}
+/// The place nearest to `want` in the bay between the columns at 43 and 58 m
+/// for a row of twice `half`, off the strips.
+fn clear_of(strips: &[f64], want: f64, half: f64) -> f64 {
+    let free = |at: &f64| strips.iter().all(|s| js::abs(s - at) > half + 0.35);
+    (0..=80)
+        .flat_map(|i| [want + 0.05 * f64::from(i), want - 0.05 * f64::from(i)])
+        .filter(|at| *at > 43.5 + half && *at < 57.2 - half)
+        .find(free)
+        .unwrap_or(want)
 }
 
 /// Bent blades of bright metal beside the lamps of the light box, at Yangcheon
@@ -606,5 +617,17 @@ impl Spot<'_> {
         self.block(Mat::PAINT, [u, 1.36, 0.1], [0.28, 0.44, 0.12], color);
         self.block(Mat::RUBBER, [u - 0.08, 1.38, 0.22], [0.06, 0.26, 0.05], 0x22262a);
         self.block(Mat::STEEL, [u + 0.05, 1.42, 0.22], [0.12, 0.14, 0.01], 0xc3c8ca);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn the_machines_keep_off_the_strips() {
+        for strip in js::upto(42., 59., 0.1) {
+            let at = clear_of(&[strip, strip + 20.], 52.6, 1.45);
+            assert!((at - strip).abs() > 1.7 && at > 44.9 && at < 55.8, "{strip}: {at}");
+        }
     }
 }
