@@ -1360,10 +1360,16 @@ mod tests {
                     // 금정과 병점에서는 옆 선로가 아니라 지나가는 본선이다.
                     let [down, up] = passing_mains(&c, d).unwrap_or_else(|| [siding_at(&c, d), far_siding_at(&c, d)]);
                     let now = [down, up, gap_at(&c, d)];
-                    // 간격이 아니라 땅 위의 자리를 견준다. 표의 하행은 OSM의 꺾인 선 위에 있고 줄기는 거기서 조금 비껴 있다.
+                    // 간격이 아니라 땅 위의 자리를 견준다. 표는 OSM의 두 점을 이은 현 위에서 쟀고 줄기는 그 점들을 지나는
+                    // 곡선이라, 굽은 곳에서는 현의 깊이만큼 비껴 있다. 네 선로가 함께 비끼는 그만큼은 뺀다.
                     let (p, sign) = (c.frame(d), c.layout_sign(d));
+                    let chord = c.track.path.windows(2).find(|w| w[0][2] <= d && w[1][2] > d).map_or(0., |w| {
+                        let t = (d - w[0][2]) / (w[1][2] - w[0][2]);
+                        let [x, z] = [0, 1].map(|k| mix(w[0][k], w[1][k], t));
+                        (z - p.z) * p.dx - (x - p.x) * p.dz
+                    });
                     let far = |i: usize| {
-                        let (q, x) = (c.place(d, now[i] * sign, 0.), row[i + 2] * sign);
+                        let (q, x) = (c.place(d, now[i] * sign + chord, 0.), row[i + 2] * sign);
                         js::hypot(&[q.x - row[0] + p.dz * x, q.z - row[1] - p.dx * x])
                     };
                     off.push((part.code, open(&c, d) == 1., std::array::from_fn(far)));
