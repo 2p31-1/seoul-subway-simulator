@@ -4819,6 +4819,7 @@
 {"id": "straight-deungchon-piers-u", "route": "K9", "dir": -1, "station": "등촌", "offset": 40, "view": "front", "note": "급한 곡선에서 얇아지는 가운데 기둥", "time": "12:00", "tags": ["map-south", "straight"]},
 {"id": "exit-sindaebang1", "route": "K2", "dir": 1, "station": "신대방", "view": "free", "world": [-5722.9, 30.3, 8748.4, -5731.8, 26.5, 8733.0], "fov": 62, "tags": ["roads", "exit"], "note": "신대방 1번 출구가 차도에 걸리는지"},
 {"id": "lanes-one-wolgye", "route": "K1", "station": "월계", "dir": 1, "view": "free", "world": [7133.2, 27.4, -7281, 7139, 30.3, -7300], "fov": 76, "tags": ["station-front"], "note": "월계 3번 출구(20242, 27044)"},
+{"id": "lanes-strip-uijeongbu", "route": "Kj", "station": "의정부중앙", "dir": 1, "view": "free", "world": [6190, 50.8, -19706.5, 6290, 53.0, -19715], "fov": 64, "tags": ["roads", "lanes"], "note": "호국로의 교각 띠(44692, 44702)"},
 {"id": "exit-sindaebang4", "route": "K2", "dir": 1, "station": "신대방", "view": "free", "world": [-5766.3, 31.0, 8712.8, -5748.0, 27.2, 8710.6], "fov": 62, "tags": ["roads", "exit"], "note": "신대방 4번 출구가 차도에 걸리는지"},
 {"id": "exit-daeyami2", "route": "K4", "dir": 1, "station": "대야미", "view": "free", "world": [-5434.2, 71.5, 26419.4, -5424.6, 67.7, 26431.9], "fov": 62, "tags": ["roads", "exit"], "note": "대야미 2번 출구가 차도에 걸리는지"},
 {"id": "exit-nokcheon1", "route": "K1", "dir": 1, "station": "녹천", "view": "free", "world": [6423.8, 34.8, -8881.0, 6423.2, 31.0, -8862.6], "fov": 62, "tags": ["roads", "exit"], "note": "녹천 1번 출구가 차도에 걸리는지"},

@@ -194,6 +194,16 @@ def level(line, lanes, held):
 MIDDLE_BUS = [('통일로', (-3300, -2800, -1600, -700))]
 
 
+# 두 차도 사이의 띠에 고가의 교각이 서는 길: 줄기, 네모, 새 폭, 바깥으로 미는 거리. 의정부중앙역의 호국로는 방향마다 세 차로이고
+# 교각은 경계석을 두른 띠에 선다. 폭과 거리는 띠가 3 m 넘게 남도록 정한 추정이다.
+STRIPS = [({1059, 6702, 2984, 148}, (5650, -20100, 6900, -19600), 9, .7)]
+
+
+def strip(r):
+    x, z = r.middle()
+    return next(((w, d) for salts, (a, b, c, e), w, d in STRIPS if int(r.salt) in salts and a < x < c and b < z < e), None)
+
+
 def bus_lane(r, name, n):
     x, z = r.middle()
     return 2 if n > 2 and any(name == m and a < x < c and b < z < d for m, (a, b, c, d) in MIDDLE_BUS) else r.bus
@@ -242,7 +252,7 @@ for line in chains:
         inside = not area or area[0] < r.middle()[0] < area[2] and area[1] < r.middle()[1] < area[3]
         length['링크 없음' if not poll else '줄임' if lanes[-1] < r.forward else '그대로'] += r.length*inside
     level(line, lanes, held)
-    if lanes == [r.forward for r in line]:
+    if lanes == [r.forward for r in line] and not any(map(strip, line)):
         continue
     drafts.append((line, held, name, lanes, moves))
 
@@ -260,6 +270,9 @@ def oncoming(p, h, line):
 for line, held, name, lanes, moves in drafts:
     shift = []
     for r, n, own in zip(line, lanes, moves):
+        if strip(r):
+            shift.append(strip(r)[1])
+            continue
         # 차로가 그대로인 토막은 OSM에서 못 찾아도 옆 토막의 옮김을 베끼지 않는다.
         if n == r.forward:
             shift.append(0.)
@@ -380,8 +393,8 @@ for k, (line, lanes, points, bends, name) in enumerate(placed):
         if bends is None:
             if bus != r.bus:
                 table[tuple(r.key)] = (*p, *q, r.width, n, r.chain, r.begin, r.end, bus)
-        elif n < r.forward or bus != r.bus or math.dist(p, r.key[:2]) + math.dist(q, r.key[2:]) > .05:
-            table[tuple(r.key)] = (*p, *q, width(n) if n < r.forward else r.width, n, round(far*10), bends[i - 1] if i else r.begin, bends[i] if i < len(bends) else r.end, bus)
+        elif n < r.forward or strip(r) or bus != r.bus or math.dist(p, r.key[:2]) + math.dist(q, r.key[2:]) > .05:
+            table[tuple(r.key)] = (*p, *q, strip(r)[0] if strip(r) else width(n) if n < r.forward else r.width, n, round(far*10), bends[i - 1] if i else r.begin, bends[i] if i < len(bends) else r.end, bus)
         far += math.dist(p, q)
 # 지하차도는 이어지는 도로를 따라간다.
 ends = {}
