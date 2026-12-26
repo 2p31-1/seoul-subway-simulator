@@ -301,9 +301,12 @@ fn up_to_pavement(land: &(impl Land + ?Sized), e: &Entry, level: f64, ahead: f64
     }
     let paving = paving_of(land, e);
     let [near, far] = SHORT_OF_STREET.map(|d| ahead + d);
-    meet(&paving, [0., -e.length / 2.], [0., -1.], far)
-        .filter(|[d, top]| *d > near && js::abs(top - level) < DROP)
-        .map_or(ahead, |[d, _]| d + 0.3)
+    // 좁은 보도는 입구의 가운데를 비켜 지나기도 한다.
+    let found = [0., -0.25, 0.25, -0.5, 0.5].into_iter().filter_map(|k| {
+        let on = |d: f64| js::abs(paving(e.width * k, -e.length / 2. - d) - level) < DROP;
+        js::upto(near, far, 0.15).find(|d| on(*d))
+    });
+    found.min_by(f64::total_cmp).map_or(ahead, |d| d + 0.3)
 }
 /// 발자국 밖의 가까운 보도가 땅보다 이만큼까지 높으면 출구를 그 높이에 세운다. 고도 자료로는 도로와 출구의
 /// 땅이 1 m 안팎으로 비슷한데, 앱의 도로가 옆의 땅보다 3~4 m 높게 놓인 곳이 있다(강일, 금호 2, 독립문 4).
@@ -610,7 +613,17 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                     let (u, v) = at(i + 0.5);
                     let drop = high - around(u + out[0] * 0.5, v + out[1] * 0.5);
                     // Never across the way to the mouth itself (exit 3 of Singeumho, exit 4 of Seokchongobun).
-                    let mouth = out[1] < 0. && at(i).0 < w / 2. && at(i + 1.).0 > -w / 2. && drop < STEPS;
+                    let before_mouth = out[1] < 0. && at(i).0 < w / 2. && at(i + 1.).0 > -w / 2.;
+                    // Nor where the way in comes from a pavement a little farther on (exit 8 of Noryangjin).
+                    let reached = || {
+                        [-0.5, -0.25, 0., 0.25, 0.5].into_iter().any(|k| {
+                            js::upto(0.1, SHORT_OF_STREET[1], 0.2).any(|d| {
+                                let (u, v) = (w * k, before - d);
+                                js::abs(land.paving(x + c * u + s * v, z - s * u + c * v) - high) < DROP
+                            })
+                        })
+                    };
+                    let mouth = before_mouth && (drop < STEPS || reached());
                     if mouth || [0.1, 0.5, 0.9].into_iter().any(|k| open(at(i + k).0, at(i + k).1, out)) {
                         let treads = js::ceil(drop / 0.18) - 1.;
                         // Not where they would end on the roadway beside a narrow pavement.
