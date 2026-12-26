@@ -8,7 +8,7 @@ use super::stations::metro_pillar::metro_pillar;
 use super::stations::line2_signs::elevated_plaque;
 use super::stations::korail_boards::korail_board;
 use super::stations::line_plaques::{line_plaque, standing_board};
-use super::stations::{suin_sheets, uncheon_board};
+use super::stations::{k5_walls, suin_sheets, uncheon_board};
 use super::sign_readings::{plate_reading, reading, readings};
 use crate::canvas::{css, hex, Align, Baseline, Cap, Font, Gradient, Ink, Join, Outline, Pen};
 use crate::course::Platform;
@@ -567,6 +567,8 @@ fn wing(route: &str, st: &Platform) -> Panel {
     let wall = wall_wing(&stop.code);
     let (line, strip, cn) = wall.as_ref().map(|w| (w.hue, w.strip, None)).or(known).unwrap_or_else(|| {
         let tone = match &route[..2] {
+            // Deeper on the branch to Macheon (33930, 33931, 33936, 33940).
+            "K5" if !WEB_LOOK && stop.code.starts_with('P') => 0x4f3390,
             "K5" => 0x4e4585,
             "K6" => 0xb06f2c,
             "K7" => 0x5d6c36,
@@ -600,9 +602,14 @@ fn wing(route: &str, st: &Platform) -> Panel {
     // Extend the enamel strip to the adjoining wall. The vertical centre
     // of the printed strip is 39 px above the plaque's mounting centre.
     let up = if among(route, "5678") { HIGH_STRIP } else { 0. };
-    let mut bands = vec![(2.60 + up, 0.338, line)];
+    // The strip beside the boards of Gimpo Airport is a redder violet (5495, 33338).
+    let along = if !WEB_LOOK && stop.code == "512" { 0x6b1f4e } else { line };
+    let mut bands = vec![(2.60 + up, 0.338, along)];
     if stop.code == "618" {
         bands.extend(if WEB_LOOK { [(2.878 + up, 0.102, 0x167fbc), (2.81 + up, 0.033, 0x064dca)] } else { [(2.895 + up, 0.068, 0x0c889c), (2.827 + up, 0.067, 0x2470c4)] });
+    } else if stop.code == "540" && !WEB_LOOK {
+        // Teal over green at Wangsimni (915, 2781, 2822, 3552).
+        bands.extend([(2.895 + up, 0.068, 0x1f8a94), (2.827 + up, 0.067, 0x12843a)]);
     } else if strip != line {
         bands.push((2.86 + up, 0.138, strip));
     }
@@ -631,7 +638,7 @@ fn wing(route: &str, st: &Platform) -> Panel {
         Some((0.69, 5., 0xe6e5df))
     };
     let stop = stop.clone();
-    let six = super::stations::k6_survey::second_name(route, &stop.code);
+    let six = super::stations::k6_survey::second_name(route, &stop.code).or_else(|| k5_walls::second_name(route, &stop.code));
     let second = second_name(&stop.code).filter(|_| wall.is_some()).or(six.map(|n| n.0));
     let guide = wall.is_some() && (matches!(&*stop.code, "814" | "817") || !WEB_LOOK && stop.code == "815");
     Panel {
@@ -642,7 +649,14 @@ fn wing(route: &str, st: &Platform) -> Panel {
         ..Panel::new(4.32, 2.07, 1536., 736., move |p, side, prev, next| {
             if strip != line {
                 p.set_fill_style(hex(strip));
+                if stop.code == "540" && !WEB_LOOK {
+                    p.set_fill_style(hex(0x1f8a94));
+                }
                 p.fill_rect(0., 212., 1536., 49.);
+                if stop.code == "540" && !WEB_LOOK {
+                    p.set_fill_style(hex(0x12843a));
+                    p.fill_rect(0., 236., 1536., 25.);
+                }
                 if stop.code == "618" {
                     p.set_fill_style(hex(if WEB_LOOK { 0x064dca } else { 0x2470c4 }));
                     p.fill_rect(0., if WEB_LOOK { 242. } else { 236. }, 1536., if WEB_LOOK { 12. } else { 25. });
@@ -818,20 +832,29 @@ fn route_board(stop: &Stop, hue: u32, edge: u32, width: f64, height: f64) -> Pan
         let length = js::length(&stop.name) as f64;
         let size = if length > 5. { 68. } else { 86. } * z;
         let line = 289. * k;
-        let grey = hex(0x59555c);
+        // Violet as the rim at Hanam Pungsan and Hanam City Hall (6677, 7435, 42879, 42881).
+        let grey = hex(if !WEB_LOOK && matches!(&*stop.code, "556" | "557") { 0x6f4a9e } else { 0x59555c });
         // The only board at Sinnae points back to Bonghwasan.
         let head = if stop.code == "648" && next.is_none() { -side } else { side };
         p.set_fill_style(hue);
         p.fill_rect(0., 0., 960., py);
         p.set_fill_style(WHITE);
         p.fill_rect(24., 24., 912., py - 48.);
-        let wide = js::min(560., length * size * 1.02);
+        let second = !WEB_LOOK && stop.code == "557";
+        let wide = if second { 540. } else { js::min(560., length * size * 1.02) };
         let (x, r) = (480. + 52. * z, 48. * z);
         let left = x - wide / 2. - 26. * z - 2. * r;
         pill(p, left, 103. * k - r, 2. * r, 2. * r, r, hue);
         text(p, &stop.code, left + r, 105. * k, 39. * z, 80. * z, WHITE, 600, false);
-        text(p, &stop.name, x, 103. * k, size, 560., INK, 600, false);
-        text(p, &stop.en, 480., 173. * k, 40. * z, 640., INK, 600, false);
+        if second {
+            // 7435, 42879.
+            text(p, &stop.name, x - 130. * z, 103. * k, 68. * z, 280., INK, 600, false);
+            text(p, "(덕풍·신장)", x + 145. * z, 107. * k, 44. * z, 250., INK, 600, false);
+            text(p, "Hanam City Hall (Deokpung & Sinjang)", 480., 173. * k, 36. * z, 800., INK, 600, false);
+        } else {
+            text(p, &stop.name, x, 103. * k, size, 560., INK, 600, false);
+            text(p, &stop.en, 480., 173. * k, 40. * z, 640., INK, 600, false);
+        }
         text(p, readings(&stop.name).unwrap_or_default(), 480., 225. * k, 31. * z, 700., INK, 500, false);
         p.set_stroke_style(grey);
         p.set_line_width(7.);
@@ -1548,7 +1571,17 @@ pub fn station_plaque(line: &Line, st: &Platform, dir: f64) -> Option<Panel> {
     }
     // The Hanam extension has bare panel walls with framed boards.
     if line.code == "K5" && matches!(&*st.stop.code, "554" | "555" | "556" | "557" | "558") {
-        return Some(route_board(&st.stop, 0x5b3f96, 0x5b3f96, 1.2, 0.6));
+        let board = route_board(&st.stop, 0x5b3f96, 0x5b3f96, 1.2, 0.6);
+        // All but Gangil have a black case round them (2682, 42881, 42879, 7149).
+        let edge = if WEB_LOOK || st.stop.code == "554" { 0x5b3f96 } else { 0x1c1a20 };
+        let at = if WEB_LOOK { board.at } else { k5_walls::BOARD };
+        return Some(Panel { edge: Some(edge), at, ..board });
+    }
+    if !WEB_LOOK && line.code.starts_with("K5") && st.stop.code == "524" {
+        return Some(k5_walls::market_board(&st.stop));
+    }
+    if !WEB_LOOK && line.code == "K5M" && st.stop.code == "P555" {
+        return Some(k5_walls::terminal_board(&st.stop));
     }
     if line.code == "K8" && number == 820. {
         return Some(route_board(&st.stop, 0xcf4356, 0xcf4356, 1.1, 0.68));

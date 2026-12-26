@@ -55,6 +55,8 @@ pub enum Grille {
     Grid,
     Patch,
     Raft,
+    /// Bands a metre wide across the whole platform.
+    Cross,
 }
 /// Escalators beside the stairs.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -398,6 +400,9 @@ pub struct Form {
     /// Open metal ceiling, and where it hangs.
     pub grille: Option<u32>,
     pub grille_at: Option<Grille>,
+    /// Smooth panels left beside the slats of a side platform, at the wall and at
+    /// the doors.
+    pub grille_rim: Option<[f64; 2]>,
     /// Dark square around the head of each column.
     pub collar: Option<u32>,
     /// Dark course beside the columns, along each row of doors.
@@ -631,6 +636,7 @@ impl Default for Form {
             divider: None,
             grille: None,
             grille_at: None,
+            grille_rim: None,
             collar: None,
             edging: None,
             reach: None,
@@ -796,6 +802,7 @@ struct Row<'a> {
     divider: Option<&'a str>,
     grille: Option<&'a str>,
     grille_at: Option<Grille>,
+    grille_rim: Option<[f64; 2]>,
     collar: Option<&'a str>,
     edging: Option<&'a str>,
     reach: Option<f64>,
@@ -962,6 +969,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
             p.divider = hex(r.divider).or(p.divider);
             p.grille = hex(r.grille).or(p.grille);
             p.grille_at = r.grille_at.or(p.grille_at);
+            p.grille_rim = r.grille_rim.or(p.grille_rim);
             p.collar = hex(r.collar).or(p.collar);
             p.edging = hex(r.edging).or(p.edging);
             p.reach = r.reach.or(p.reach);
@@ -1062,7 +1070,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
         // Pale guiding slabs beside the columns of Sangil-dong (#28495).
         let sangil = forms.entry(("K5", "553")).or_default();
         (sangil.trail, sangil.trail_tone) = (&[-1.05], Some(0xcfc9bf));
-        forms.entry(("K5", "528")).or_default().bright = Some(1.9);
+        forms.entry(("K5", "528")).or_default().bright = Some(1.3);
         // Lit beige boards between the lamps of Gangdong (#4202, #7963, #18781).
         let gangdong = forms.entry(("K5", "548")).or_default();
         (gangdong.panel, gangdong.bright) = (Some(0xd8c2a8), Some(1.5));
@@ -2582,8 +2590,15 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                     // Dongdaemun (#270) and Jongno 5-ga (#61, #4433) keep a metre of
                     // smooth panels between the lamps over the doors and the slats.
                     let rim = if form.grille_at == Some(Grille::All) && form.lamp_line { 1.95 } else { 0.95 };
-                    let ends = [if centre { left + rim } else { back }, if centre { right - rim } else { edge - s * rim }];
+                    let [far, near] = form.grille_rim.unwrap_or([0., rim]);
+                    let ends = [if centre { left + rim } else { back + s * far }, if centre { right - rim } else { edge - s * near }];
                     grille([a + 0.2, z - 0.2], ends, h - 0.012, tone);
+                } else if form.grille_at == Some(Grille::Cross) {
+                    // Hwagok (18778, 52949) and Omokgyo (2996, 4680, 32452). The spacing is an estimate.
+                    let ends = if centre { [left + 0.4, right - 0.4] } else { [back + s * 0.05, edge - s * 0.4] };
+                    for d in js::upto(r.d - js::floor((r.d - a - 1.) / 6.2) * 6.2, z - 1., 6.2) {
+                        grille([d - 0.5, d + 0.5], ends, h - 0.012, tone);
+                    }
                 } else {
                     let raft = form.grille_at == Some(Grille::Raft);
                     let reach = if form.grille_at == Some(Grille::Patch) { 2.3 } else { 1.5 };

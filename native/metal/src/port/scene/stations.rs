@@ -402,6 +402,7 @@ pub mod k5_hanam;
 pub mod k5_macheon;
 pub mod k5_river;
 pub mod k5_survey;
+pub mod k5_walls;
 pub mod k5_west;
 pub mod houses_east;
 pub mod houses_ilsan;

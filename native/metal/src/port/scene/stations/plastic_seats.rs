@@ -493,6 +493,14 @@ fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
         ("K3", "352") => (Frame::Cubes, 0xb4b6b3, 0x7d807e),
         ("K3", "351") => (Frame::Cubes, 0xb7b2a8, 0x837e76),
         ("K3", "350") => (Frame::Cubes, 0xc4bfb4, 0x8b867c),
+        // Bare steel at Gwanghwamun (35109). Then the timber of the Hanam extension:
+        // 18782 and 54099, 42912, 42910, 42908, 7145 and 42907.
+        ("K5" | "K5M", "533") if !WEB_LOOK => (Frame::Loop(2., 0.09), 0xb9bcbd, 0x7d8082),
+        ("K5", "554") if !WEB_LOOK => (Frame::Loop(2., 0.2), 0xa05f38, 0xa5a9ab),
+        ("K5", "555") if !WEB_LOOK => (Frame::Loop(4., 0.2), 0xb98a55, 0xa5a9ab),
+        ("K5", "556") if !WEB_LOOK => (Frame::Loop(4., 0.2), 0x6a3428, 0xa5a9ab),
+        ("K5", "557") if !WEB_LOOK => (Frame::Loop(4., 0.2), 0x8c4a2c, 0xa5a9ab),
+        ("K5", "558") if !WEB_LOOK => (Frame::Loop(4., 0.2), 0x8f4a2e, 0xa5a9ab),
         _ => return None,
     })
 }
