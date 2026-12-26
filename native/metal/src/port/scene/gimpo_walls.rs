@@ -12,8 +12,9 @@
 //! not measured here.
 use super::geometry::*;
 use super::gimpo_banks::UP;
-use super::gimpo_hall::CEILING;
-use super::gimpo_ways::{NECK, RISE, TOP, Way};
+use super::gimpo_fittings::{Anchor, Display, Equipment, Fitting, Wall, draw};
+use super::gimpo_hall::{CEILING, bare};
+use super::gimpo_ways::{NECK, RISE, TOP, WEST, Way};
 use super::korean_signs::{poster, station_font};
 use super::stations::{ceiling_props::exit_lamp, metro_kit::extinguisher, wall_calls};
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
@@ -49,6 +50,29 @@ fn picture(w: &Way, key: Mat, at: [f64; 2], n: [f64; 2], y: f64, [wide, high]: [
     w.0.b.quad_uv(key, [corner(-1., -1.), corner(1., -1.), corner(1., 1.), corner(-1., 1.)], WHITE);
 }
 
+/// How far the plates stand out from the wall behind them.
+const FACE: f64 = 0.016;
+/// A fitting with its back at `at`, which looks along `n`, and what is printed on it.
+pub fn fit(w: &Way, at: [f64; 2], n: [f64; 2], y: f64, kind: Fitting, art: &[Mat]) {
+    let faces = draw(w.0.b, |at, y| w.point(at, y), Anchor { at, facing: n, y }, kind).unwrap_or_default();
+    for (face, key) in faces.iter().zip(art) {
+        face.paint(w.0.b, *key);
+    }
+}
+/// A wall along the station under pale plates: its face is at `u` and `room`
+/// points away from it. In pieces short enough for the curve.
+pub fn lined(w: &Way, [from, to]: [f64; 2], u: f64, room: f64, [low, high]: [f64; 2]) {
+    bare(w.0, [from, to], w.from_mid(u), -room, [low, high]);
+    let n = js::ceil((to - from) / 3.75);
+    let width = (to - from) / n;
+    for i in js::range(0., n) {
+        plates(w, from + (i + 0.5) * width, width, [u, room], [low, high]);
+    }
+}
+fn plates(w: &Way, east: f64, width: f64, [u, room]: [f64; 2], [low, high]: [f64; 2]) {
+    fit(w, [east, u], [0., room], low, Fitting::Wall(Wall::Panel { width, height: high - low }), &[]);
+}
+
 /// A wall along the station: its face, the way into the room and the floor before it.
 struct Side<'a> {
     w: &'a Way<'a>,
@@ -57,39 +81,47 @@ struct Side<'a> {
     y: f64,
 }
 impl Side<'_> {
+    fn put(&self, east: f64, up: f64, kind: Fitting, art: &[Mat]) {
+        fit(self.w, [east, self.u + self.room * FACE], [0., self.room], self.y + up, kind, art);
+    }
     /// A lit portrait case in a dark steel frame.
     fn ad(&self, east: f64, id: usize) {
-        let (w, h, y) = (self.w, [0.96, 1.44], self.y + 1.52);
-        let (e, high) = ([east - 0.55, east + 0.55], [y - 0.79, y + 0.79]);
-        w.0.block(Mat::STEEL, e, w.from_mid(self.u + self.room * 0.045), 0.09, high, 0x4c5054);
-        picture(w, ad(w, id), [east, self.u + self.room * 0.096], [0., self.room], y, h);
+        self.ad_over(east, id, 0.73);
+    }
+    fn ad_over(&self, east: f64, id: usize, up: f64) {
+        self.put(east, up, Fitting::Display(Display::Poster), &[ad(self.w, id)]);
     }
     /// The case for maps and notices, a grey board with sheets of paper.
     fn board(&self, east: f64) {
-        let (w, y) = (self.w, self.y + 1.5);
-        w.0.block(Mat::STEEL, [east - 1.05, east + 1.05], w.from_mid(self.u + self.room * 0.03), 0.06, [y - 0.65, y + 0.65], 0x8d9396);
-        let sheets = printed(w, "gimpo-notices", [1024., 620.], 0.8, notices);
-        picture(w, sheets, [east, self.u + self.room * 0.064], [0., self.room], y, [2., 1.21]);
+        let sheets = printed(self.w, "gimpo-notices", [1024., 620.], 0.8, notices);
+        self.put(east, 0.85, Fitting::Display(Display::Directory), &[sheets]);
     }
     fn wall_thing(&self, east: f64, make: fn(&Batch, f64, f64, f64, f64)) {
         let p = self.w.0;
         let s = js::sign((p.x)(self.u + self.room) - (p.x)(self.u));
-        make(p.b, p.at(east), (p.x)(self.u), s, p.floor + self.y);
+        make(p.b, p.at(east), (p.x)(self.u + self.room * FACE), s, p.floor + self.y);
     }
     fn hydrant(&self, east: f64) {
-        self.wall_thing(east, wall_calls::hydrant);
+        let words = printed(self.w, "gimpo-hydrant", [128., 376.], 0.6, |p, wide, high| {
+            p.set_fill_style(css("#e4e2dc"));
+            p.fill_rect(0., 0., wide, high);
+            for (i, text) in ["소", "화", "전"].into_iter().enumerate() {
+                words(p, text, [wide / 2., 78. + i as f64 * 110.], 92., 110., Align::Center, "#b02a22");
+            }
+        });
+        self.put(east, 0.3, Fitting::Equipment(Equipment::Hydrant), &[words]);
+        self.bottle(east + 0.72, 0.16);
+    }
+    fn bottle(&self, east: f64, out: f64) {
         let p = self.w.0;
-        extinguisher(p.b, p.at(east + 0.72), (p.x)(self.u + self.room * 0.16), p.floor + self.y);
+        extinguisher(p.b, p.at(east), (p.x)(self.u + self.room * out), p.floor + self.y);
     }
     fn notice(&self, east: f64) {
         self.wall_thing(east, wall_calls::notice);
     }
     /// A grey steel door of a staff room.
     fn door(&self, east: f64) {
-        let (p, u) = (self.w.0, |t: f64| self.w.from_mid(self.u + self.room * t));
-        p.block(Mat::STEEL, [east - 0.56, east + 0.56], u(0.02), 0.04, [self.y, self.y + 2.2], 0x747a7d);
-        p.block(Mat::PAINT, [east - 0.48, east + 0.48], u(0.045), 0.02, [self.y + 0.02, self.y + 2.12], 0xa9aeb0);
-        p.block(Mat::CHROME, [east + 0.34, east + 0.4], u(0.075), 0.05, [self.y + 0.95, self.y + 1.08], 0xc3c7c8);
+        self.put(east, 0., Fitting::Equipment(Equipment::ServiceDoor), &[]);
     }
 }
 
@@ -196,7 +228,8 @@ pub fn west(w: &Way) {
     north.board(-147.);
     // Banners at the end of the gates.
     for (k, u) in [12.02, 11.28].into_iter().enumerate() {
-        banner(w, k, -121.2 - 0.35 * k as f64, u);
+        let art = banner(w, k);
+        fit(w, [-122.44, u], [1., 0.], 0., Fitting::Display(Display::Banner), &[art, art]);
     }
     strip(w, [-137.2, NECK], [16.75, 17.05], 0.);
     strip(w, [-137.8, -137.2], [12.3, 17.7], 0.);
@@ -222,8 +255,15 @@ pub fn west(w: &Way) {
             guard(w, [east, 11.3], [o, -1.], RISE);
             guard(w, [east, 12.1], [o, 1.], RISE);
         }
-        side(11.3, -1., RISE).ad((run[0] + run[1]) / 2., if run[0] < -160. { 0 } else { 3 });
+        let mid = (run[0] + run[1]) / 2.;
+        for (u, room) in [(11.3, -1.), (12.1, 1.)] {
+            plates(w, mid, run[1] - run[0] - 0.2, [u, room], [RISE, TOP]);
+        }
+        side(11.3, -1., RISE).ad(mid, if run[0] < -160. { 0 } else { 3 });
     }
+    // Where the way back turns to the steps: 53920.
+    let back = printed(w, "gimpo-way-back", [430., 770.], 1., turning);
+    fit(w, [WEST, 8.4], [1., 0.], RISE + 0.62, Fitting::Display(Display::Direction), &[back]);
     strip(w, [-168.4, -141.], [8.25, 8.55], RISE);
     strip(w, [-168.4, -168.1], [8.55, 14.9], RISE);
 }
@@ -263,6 +303,21 @@ pub fn concourse(w: &Way, [north, south]: [f64; 2], ramp: &dyn Fn(f64) -> f64, s
     w.0.block(Mat::STEEL, [-15.62, -14.28], w.from_mid(south - 0.06), 0.12, [UP + 0.2, UP + 2.8], 0x8d9396);
     picture(w, yellow, [-14.95, south - 0.126], [0., -1.], UP + 1.5, [1.22, 2.44]);
     post(w, [-13., 2.5]);
+    // Seams on the two columns beside the steps.
+    for u in [6.04, 15.06] {
+        for s in [-1., 1.] {
+            fit(w, [-22.5, u + s * 0.5], [0., s], UP, Fitting::Wall(Wall::Pier { height: 11. }), &[]);
+        }
+    }
+    // Over the ticket machines: 27561.
+    let heads = ["노선도 · 운임 안내", "교통카드 발매 · 충전"].map(|text| {
+        printed(w, &format!("gimpo-fares-{text}"), [1090., 79.], 0.9, |p, wide, high| {
+            p.set_fill_style(css("#2f333a"));
+            p.fill_rect(0., 0., wide, high);
+            words(p, text, [wide / 2., high / 2. + 2.], 52., 900., Align::Center, "#f4f4f0");
+        })
+    });
+    fit(w, [-71.6, 8.9], [1., 0.], UP + 2.14, Fitting::Display(Display::FareMap), &heads);
     for u in [-3., 10.6, 18.2] {
         exit(w, [-66., u], UP + 3.3, UP + 4.2);
     }
@@ -270,13 +325,17 @@ pub fn concourse(w: &Way, [north, south]: [f64; 2], ramp: &dyn Fn(f64) -> f64, s
     let on = |east: f64, u: f64, room: f64| side(u, room, ramp(east));
     for (i, foot) in [-74.6, -84.6, -94.3, -104.].into_iter().enumerate() {
         for (k, east) in [foot - 3.2, foot - 5.6].into_iter().enumerate() {
-            on(east, sides[0], 1.).ad(east, i + k);
-            on(east, sides[1], -1.).ad(east, i + k + 2);
+            // Over the upper rail.
+            on(east, sides[0], 1.).ad_over(east, i + k, 1.02);
+            on(east, sides[1], -1.).ad_over(east, i + k + 2, 1.02);
         }
     }
     for (i, east) in [-84., -93.7, -103.4].into_iter().enumerate() {
         if i == 1 {
-            on(east, sides[0], 1.).hydrant(east);
+            // A shallow case behind the rails. The bottle stands on the level part.
+            let wall = on(east, sides[0], 1.);
+            wall.wall_thing(east, wall_calls::hydrant);
+            wall.bottle(-93.27, 0.2);
         } else {
             on(east, sides[1], -1.).notice(east);
         }
@@ -300,7 +359,7 @@ fn post(w: &Way, [east, u]: [f64; 2]) {
             p.fill_rect(30., y, 300., 96.);
             words(p, text, [wide / 2., y + 50.], 58., 270., Align::Center, "#ffffff");
             // Down the steps for the first two, along the hall for the third.
-            words(p, ["타는 곳 아래층", "타는 곳 아래층", "서쪽 끝 경사로"][i], [wide / 2., y + 160.], 40., 310., Align::Center, "#2b2d30");
+            words(p, ["타는 곳 아래층", "타는 곳 아래층", "방화 방면 경사로"][i], [wide / 2., y + 160.], 40., 310., Align::Center, "#2b2d30");
         }
     });
     for o in [-1., 1.] {
@@ -308,10 +367,9 @@ fn post(w: &Way, [east, u]: [f64; 2]) {
     }
 }
 
-/// A banner on a stand: yellow or white, as beside the gates at 31365.
-fn banner(w: &Way, kind: usize, east: f64, u: f64) {
-    let p = w.0;
-    let art = printed(w, &format!("gimpo-banner-{kind}"), [360., 1080.], 0.85, |g, wide, high| {
+/// Print of a banner on a stand: yellow or white, as beside the gates at 31365.
+fn banner(w: &Way, kind: usize) -> Mat {
+    printed(w, &format!("gimpo-banner-{kind}"), [360., 1080.], 0.85, |g, wide, high| {
         g.set_fill_style(css(if kind == 0 { "#f2f0ea" } else { "#f0b91d" }));
         g.fill_rect(0., 0., wide, high);
         let ink = if kind == 0 { "#a3322c" } else { "#2a2723" };
@@ -327,11 +385,65 @@ fn banner(w: &Way, kind: usize, east: f64, u: f64) {
             words(g, text, [wide / 2., y], 48., 240., Align::Center, "#ffffff");
         }
         words(g, "문의 고객센터", [wide / 2., 1000.], 32., 300., Align::Center, ink);
+    })
+}
+
+/// The way from Line 5 to the other lines goes on to the left: 53920.
+fn turning(p: &Pen, w: f64, h: f64) {
+    p.set_fill_style(css("#343b44"));
+    p.fill_rect(0., 0., w, h);
+    p.set_stroke_style(css("#ffffff"));
+    p.set_line_width(16.);
+    p.begin_path();
+    for (i, (x, y)) in [(300., 74.), (130., 74.), (178., 30.), (130., 74.), (178., 118.)].into_iter().enumerate() {
+        if i == 0 || i == 2 { p.move_to(x, y) } else { p.line_to(x, y) }
+    }
+    p.stroke();
+    let rows = [("9호선", "Line 9", "#a58b69"), ("공항철도", "Airport Railroad", "#287cb9"), ("김포골드라인", "Gimpo Goldline", "#9a7147"), ("서해선", "Seohae Line", "#739947")];
+    let tall = (h - 150.) / 4.;
+    for (i, (ko, en, color)) in rows.into_iter().enumerate() {
+        let y = 150. + i as f64 * tall;
+        p.set_fill_style(css(color));
+        p.fill_rect(0., y, w, tall - 4.);
+        words(p, ko, [34., y + tall * 0.4], 54., w - 60., Align::Left, "#ffffff");
+        words(p, en, [34., y + tall * 0.75], 27., w - 60., Align::Left, "#ffffff");
+    }
+}
+/// Frames, long windows and a list of the floors on the lifts of B2.
+pub fn lift_fronts(w: &Way) {
+    let head = printed(w, "gimpo-lift-head", [1136., 200.], 0.9, |p, wide, high| {
+        p.set_fill_style(css("#23262b"));
+        p.fill_rect(0., 0., wide, high);
+        words(p, "승강기", [wide * 0.28, high / 2.], 104., 420., Align::Center, "#ffffff");
+        words(p, "타는 곳 B3 · B4", [wide * 0.72, high * 0.36], 62., 560., Align::Center, "#ffffff");
+        words(p, "나가는 곳 B1", [wide * 0.72, high * 0.76], 50., 560., Align::Center, "#f3c21b");
     });
-    p.block(Mat::STEEL, [east - 0.02, east + 0.02], w.from_mid(u), 0.62, [0.1, 1.92], 0xb7bbbc);
-    p.block(Mat::RUBBER, [east - 0.2, east + 0.2], w.from_mid(u), 0.6, [0., 0.05], 0x2b2e31);
-    for o in [-1., 1.] {
-        picture(w, art, [east + o * 0.024, u], [o, 0.], 1.01, [0.58, 1.74]);
+    let here = printed(w, "gimpo-lift-floor", [370., 370.], 0.9, |p, wide, high| {
+        p.set_fill_style(css("#2b5f8f"));
+        p.fill_rect(0., 0., wide, high);
+        words(p, "B2", [wide / 2., high / 2.], 210., 320., Align::Center, "#ffffff");
+    });
+    let list = printed(w, "gimpo-lift-list", [500., 630.], 0.9, |p, wide, high| {
+        p.set_fill_style(css("#eeefeb"));
+        p.fill_rect(0., 0., wide, high);
+        let rows = [("B1", "나가는 곳"), ("B2", "대합실 · 5호선"), ("B3", "서울역 · 중앙보훈병원"), ("B4", "인천공항 · 개화")];
+        for (i, (floor, text)) in rows.into_iter().enumerate() {
+            let y = 84. + i as f64 * 154.;
+            words(p, floor, [28., y], 78., 110., Align::Left, "#2b5f8f");
+            words(p, text, [150., y], 44., 330., Align::Left, "#2b2d30");
+            p.set_fill_style(css("#b9bdbd"));
+            p.fill_rect(24., y + 74., wide - 48., 3.);
+        }
+    });
+    let part = |kind| Fitting::Equipment(kind);
+    for (shaft, s) in [(8.14, -1.), (13.11, 1.)] {
+        for east in [-57.55, -54.95] {
+            fit(w, [east, shaft], [0., s], UP, part(Equipment::LiftTrim), &[head]);
+            for o in [-0.23, 0.23] {
+                fit(w, [east + o, shaft + s * 0.09], [0., s], UP + 0.53, part(Equipment::LiftWindow), &[]);
+            }
+        }
+        fit(w, [-56.25, shaft + s * 0.05], [0., s], UP + 1.21, part(Equipment::LiftDirectory), &[here, list]);
     }
 }
 
@@ -469,6 +581,15 @@ pub fn tracks(w: &Way, across: &[f64], west: &dyn Fn(f64) -> f64, east: &dyn Fn(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_second_gates_stand_between_the_column_and_the_wall() {
+        let row = super::super::gimpo_ways::SECOND;
+        let half = super::super::gimpo_hall::GATE_HALF;
+        // The foot of the column, and the wall with its plates.
+        assert!(row[0] - half > 11.75 + 0.74 && row[5] + half < 17.8 - 0.026);
+        // The strip for the blind runs through the last lane.
+        assert!(row[4] + half < 16.75 && row[5] - half > 17.05);
+    }
     #[test]
     fn a_train_fits_under_the_bar_and_beside_the_piers() {
         assert!(VAULT - 0.52 - RAILS > 4.4);

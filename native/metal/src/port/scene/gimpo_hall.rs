@@ -7,11 +7,11 @@
 //! at, not reached.
 use super::geometry::*;
 use super::gimpo_banks::{BANKS, LEVEL, Place};
+use super::concourse::{NineGate, nine_gate};
 use super::gimpo_concourse::over_the_platforms;
 use super::gimpo_transfer::gimpo_layout;
 use super::gimpo_ways::{NECK, RISE, WEST};
 use super::platform_finish::{PAVING, PAVING_PITCH};
-use super::signs::Signs;
 use crate::canvas::{Align, Baseline, Font, Pen, Stack, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::geom::Vector3;
@@ -57,60 +57,65 @@ pub enum Board {
     Up4,
     /// To the east on B4.
     East4,
-    /// At the gates and the stairs to Line 5.
-    LineFive,
+    /// To the west of B3, where the stairs lead to the trains of Line 5 towards
+    /// Hanam and Macheon, and to the ramp of B2, for those to Banghwa.
+    FiveEast,
+    FiveWest,
     /// Back from there.
     Back,
     /// Over the head of the escalators to Line 5, where the way turns back.
     Turn,
     Hall,
+    /// Over the gates of B2 and B1, from inside and from outside.
+    Out,
+    In,
 }
-fn fields(board: Board) -> [Field; 4] {
-    let out = |arrow: f64, ko, en| Field { arrow: Some(arrow), lines: &[], ko, en, out: true };
+const fn out(arrow: f64, ko: &'static str, en: &'static str) -> Field {
+    Field { arrow: Some(arrow), lines: &[], ko, en, out: true }
+}
+const OUT: Field = out(0., "나가는 곳", "Way Out");
+fn fields(board: Board) -> Vec<Field> {
     match board {
-        Board::Up3 => [
+        Board::Up3 => vec![
             field(-1., &[AREX], "서울역 방면", "for Seoul Station"),
             field(0., &[FIVE, GOLD, SEOHAE], "갈아타는 곳", "Transfer"),
             out(0., "나가는 곳", "Way Out"),
             field(1., &[NINE], "중앙보훈병원 방면", "for VHS Medical Center"),
         ],
-        Board::Down3 => [
+        Board::Down3 => vec![
             field(-1., &[NINE], "중앙보훈병원 방면", "for VHS Medical Center"),
             field(2., &[NINE], "개화 방면 B4", "for Gaehwa"),
             field(2., &[AREX], "인천공항 방면 B4", "for Incheon Airport"),
             field(1., &[AREX], "서울역 방면", "for Seoul Station"),
         ],
-        Board::Up4 => [
+        Board::Up4 => vec![
             field(-1., &[AREX], "인천공항 방면", "for Incheon Airport"),
             field(0., &[NINE, AREX], "타는 곳 B3", "Platforms"),
             field(0., &[FIVE, GOLD, SEOHAE], "갈아타는 곳", "Transfer"),
             field(1., &[NINE], "개화 방면", "for Gaehwa"),
         ],
-        Board::East4 => [
+        Board::East4 => vec![
             field(-1., &[NINE], "개화 방면", "for Gaehwa"),
             field(0., &[], "승강기 · 타는 곳", "Lift · Platforms"),
             out(0., "나가는 곳", "Way Out"),
             field(1., &[AREX], "인천공항 방면", "for Incheon Airport"),
         ],
-        Board::LineFive => [
-            field(0., &[FIVE], "방화 방면", "for Banghwa"),
-            field(0., &[FIVE], "하남검단산·마천 방면", "for Hanam · Macheon"),
-            field(0., &[GOLD, SEOHAE], "갈아타는 곳", "Transfer"),
-            out(0., "나가는 곳", "Way Out"),
-        ],
-        Board::Back => [
+        Board::FiveEast => vec![field(0., &[FIVE], "하남검단산 · 마천 방면", "for Hanam Geomdansan · Macheon"), OUT],
+        Board::FiveWest => vec![field(0., &[FIVE], "방화 방면", "for Banghwa"), OUT],
+        Board::Back => vec![
             field(0., &[NINE], "중앙보훈병원 방면", "for VHS Medical Center"),
             field(0., &[NINE], "개화 방면 B4", "for Gaehwa"),
             field(0., &[AREX], "서울역 방면", "for Seoul Station"),
             field(0., &[AREX], "인천공항 방면 B4", "for Incheon Airport"),
         ],
-        Board::Turn => [
+        Board::Turn => vec![
             field(1., &[FIVE], "갈아타는 곳", "Transfer · Line 5"),
-            field(1., &[], "방화 방면", "for Banghwa"),
-            field(1., &[], "하남검단산·마천", "for Hanam · Macheon"),
+            field(1., &[], "하남검단산 · 마천 방면", "for Hanam Geomdansan · Macheon"),
             out(1., "나가는 곳", "Way Out"),
         ],
-        Board::Hall => [
+        Board::Out => vec![OUT],
+        Board::In => vec![field(0., &[NINE, AREX], "타는 곳 B3 · B4", "Platforms")],
+        Board::Hall => vec![
             Field { arrow: None, lines: &[FIVE], ko: "갈아타는 곳", en: "Transfer · Line 5", out: false },
             Field { arrow: None, lines: &[GOLD, SEOHAE], ko: "갈아타는 곳", en: "Goldline · Seohae Line", out: false },
             field(2., &[NINE, AREX], "타는 곳 B3 · B4", "Platforms"),
@@ -222,12 +227,16 @@ pub fn guides(p: &Place, upper: bool, ceiling: f64) {
         }
     }
     if upper {
-        hang(p, -71., 0., y, ceiling, Some(Board::LineFive), Some(Board::Down3));
+        hang(p, -71., 0., y, ceiling, Some(Board::FiveEast), Some(Board::Down3));
     }
 }
 
+/// A wall without a finish.
+pub fn bare(p: &Place, run: [f64; 2], u: f64, s: f64, height: [f64; 2]) {
+    p.block(Mat::BASE, run, u + s * 0.1, 0.2, height, 0xe2e4e3);
+}
 pub fn wall(p: &Place, run: [f64; 2], u: f64, s: f64, [low, high]: [f64; 2]) {
-    p.block(Mat::BASE, run, u + s * 0.1, 0.2, [low, high], 0xe2e4e3);
+    bare(p, run, u, s, [low, high]);
     // Joints of the white panels, and a dark skirting.
     let face = u - s * 0.004;
     p.block(Mat::BASE, run, u - s * 0.01, 0.02, [low, low + 0.15], 0x3a3e41);
@@ -257,21 +266,48 @@ fn columns(p: &Place, run: [f64; 2], y: [f64; 2]) {
     }
 }
 
+/// Fare gates in a line across the way at `east`, with a housing at each of
+/// `posts` across the station, and glass from there to `ends`. The shared row of
+/// concourse.rs keeps room for a booth and would stand in the columns here.
+pub fn gate_row(p: &Place, east: f64, y: f64, posts: &[f64], ends: [f64; 2]) {
+    let (b, d) = (p.b, p.at(east));
+    for (i, &u) in posts.iter().enumerate() {
+        // Every other lane leads out to the west.
+        nine_gate(b, d, (p.x)(u), p.floor + y, NineGate::Disc, |s| (s * p.ahead > 0.) == (i % 2 == 0));
+    }
+    for (from, to) in [(ends[0], posts[0] - GATE_HALF), (posts[posts.len() - 1] + GATE_HALF, ends[1])] {
+        if to - from < 0.12 {
+            continue;
+        }
+        let (u, wide) = ((from + to) / 2. - p.mid, to - from);
+        p.block(Mat::GLASS, [east - 0.01, east + 0.01], u, wide - 0.04, [y + 0.14, y + 1.02], 0x7da79a);
+        for h in [0.1, 1.05] {
+            p.block(Mat::STEEL, [east - 0.025, east + 0.025], u, wide, [y + h - 0.02, y + h + 0.025], 0xc3c7c8);
+        }
+        for o in [-0.5, 0.5] {
+            p.block(Mat::STEEL, [east - 0.025, east + 0.025], u + o * (wide - 0.05), 0.05, [y, y + 1.06], 0xb7bbbc);
+        }
+    }
+}
+/// Half the width of a housing.
+pub const GATE_HALF: f64 = 0.156;
+
 /// West end of B3: the gates and the hall behind them. `gimpo_ways` goes on to Line 5.
-pub fn passage(p: &Place, st: &Platform, labels: &Signs) {
+pub fn passage(p: &Place, st: &Platform) {
     let west = -st.half;
     let f = p.floor;
     p.strip(PAVING, [NECK, west], p.mid - PASSAGE, p.mid + PASSAGE, f, 0x868683, PAVING_PITCH);
     p.strip(Mat::LIGHT, [NECK, west], p.mid - PASSAGE, p.mid + PASSAGE, f + CEILING, 0xb9bbb8, 1.8);
     for s in [-1., 1.] {
-        wall(p, [NECK, west], s * PASSAGE, s, [0., CEILING]);
+        super::gimpo_walls::lined(&super::gimpo_ways::Way(p), [NECK, west], p.mid + s * PASSAGE, -s, [0., CEILING]);
     }
     lamps(p, [NECK, west], &[-5., -1.7, 1.7, 5.], CEILING);
     columns(p, [NECK + 4., west - 9.], [0., CEILING]);
-    let sides = [(p.x)(p.mid - PASSAGE + 0.1), (p.x)(p.mid + PASSAGE - 0.1)];
-    let row = [js::min(sides[0], sides[1]), js::max(sides[0], sides[1])];
-    super::concourse::gate_line(p.b, st, labels, [p.at(GATES), -p.ahead], f, row, 7., false);
-    super::gimpo_ways::west(p, st, labels);
+    // Six lanes, the widest at the right of those who leave the platform.
+    let posts = [-2.98, -1.62, -0.7, 0.22, 1.14, 2.06, 2.98].map(|o| p.mid + o);
+    gate_row(p, GATES, 0., &posts, [p.mid - PASSAGE, p.mid + PASSAGE]);
+    hang_sized(p, GATES, 0., 2.78, CEILING, 4.4, Some(Board::FiveEast), Some(Board::Back));
+    super::gimpo_ways::west(p);
 }
 /// 1 for an eye in the hall between the platform of B3 and the stairs to Line
 /// 5 or in the one over the platforms, 0 elsewhere. The lamps there light it like any hall.

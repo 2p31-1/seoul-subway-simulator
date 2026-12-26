@@ -13,12 +13,11 @@
 //! hangs on the walls, and the tracks, are in gimpo_walls.rs.
 use super::geometry::*;
 use super::gimpo_banks::{Place, escalators, tilted};
-use super::gimpo_hall::{Board, CEILING, hang, hang_sized, lamps, shutter, wall};
-use super::gimpo_walls::{BAND, BLUE, mouth, tracks};
+use super::gimpo_fittings::{Equipment, Fitting};
+use super::gimpo_hall::{Board, CEILING, GATE_HALF, gate_row, hang, hang_sized, lamps, shutter, wall};
+use super::gimpo_walls::{BAND, BLUE, fit, lined, mouth, tracks};
 use super::platform_finish::{PAVING, PAVING_PITCH};
-use super::signs::Signs;
 use crate::canvas::{Align, Baseline, Font, Pen, Stack, canvas_map, css};
-use crate::course::Platform;
 use crate::geom::{Vector3, v3};
 use crate::js;
 use crate::material::{Mat, mat};
@@ -32,6 +31,8 @@ pub const WEST: f64 = -170.2;
 /// Where the hall behind the first gates narrows.
 pub const NECK: f64 = -112.5;
 const GATES: f64 = -120.;
+/// The housings of the second gates, across.
+pub const SECOND: [f64; 6] = [12.9, 13.82, 14.74, 15.66, 16.58, 17.5];
 /// The steps of the escalators begin behind a short level run.
 const START: f64 = -139.76;
 const SHAFT: [f64; 2] = [12.1, 17.76];
@@ -111,9 +112,9 @@ impl Way<'_> {
 }
 
 /// From the neck of the hall to Line 5.
-pub fn west(p: &Place, st: &Platform, labels: &Signs) {
+pub fn west(p: &Place) {
     let w = Way(p);
-    hall(&w, st, labels);
+    hall(&w);
     climb(&w);
     landing(&w);
     line_five(&w, &WEST_SIDE);
@@ -122,7 +123,7 @@ pub fn west(p: &Place, st: &Platform, labels: &Signs) {
 }
 
 /// B3 behind the first gates.
-fn hall(w: &Way, st: &Platform, labels: &Signs) {
+fn hall(w: &Way) {
     let p = w.0;
     let (north, south) = (6.1, 17.8);
     let shaft = SHAFT[0] - 0.4;
@@ -130,9 +131,9 @@ fn hall(w: &Way, st: &Platform, labels: &Signs) {
     w.floor([-153.6, START], [north, shaft], 0.);
     w.ceiling([-139., NECK], [north, south], CEILING);
     w.ceiling([-153.6, -139.], [north, shaft], CEILING);
-    w.wall([-153.6, NECK], north, -1., [0., CEILING]);
-    w.wall([-139., NECK], south, 1., [0., CEILING]);
-    w.wall([-153.6, -139.1], shaft, 1., [0., CEILING]);
+    lined(w, [-153.6, NECK], north, 1., [0., CEILING]);
+    lined(w, [-139., NECK], south, -1., [0., CEILING]);
+    lined(w, [-153.6, -139.1], shaft, -1., [0., CEILING]);
     w.cross([NECK, NECK + 0.2], [3.4, 9.], [0., CEILING]);
     // The store at the end, and the lift up to the landing.
     w.cross([-153.8, -153.6], [north, shaft], [0., CEILING]);
@@ -152,14 +153,13 @@ fn hall(w: &Way, st: &Platform, labels: &Signs) {
             p.b.pole(Mat::RUBBER, d, x, p.floor + 0.09, 0.74, 0.18, 0x33363a);
         }
     }
-    let sides = [(p.x)(12.6), (p.x)(17.)];
-    super::concourse::gate_line(p.b, st, labels, [p.at(GATES), -p.ahead], p.floor, [js::min(sides[0], sides[1]), js::max(sides[0], sides[1])], 4.4, false);
-    p.block(Mat::GLASS, [GATES - 0.02, GATES + 0.02], w.from_mid(17.4), 0.8, [0.1, 1.05], 0x7da79a);
-    p.block(Mat::STEEL, [GATES - 0.03, GATES + 0.03], w.from_mid(17.4), 0.8, [1.05, 1.11], 0xc3c7c8);
+    // Five lanes between the column and the wall, as many as on the plan.
+    gate_row(p, GATES, 0., &SECOND, [SECOND[0] - GATE_HALF, south]);
+    hang_sized(p, GATES, w.from_mid(15.2), 2.78, CEILING, 4.4, Some(Board::FiveEast), Some(Board::Back));
     // The way beside the gates is railed off.
     w.fence(&[[GATES, 11.1], [GATES, 10.3], [-118.7, 9.], [NECK, 9.]], 0.);
-    hang(p, -97., 0., 2.72, CEILING, Some(Board::LineFive), Some(Board::Back));
-    hang_sized(p, -134., w.from_mid(14.9), 2.78, CEILING, 5.4, Some(Board::LineFive), Some(Board::Back));
+    hang(p, -97., 0., 2.72, CEILING, Some(Board::FiveEast), Some(Board::Back));
+    hang_sized(p, -134., w.from_mid(14.9), 2.78, CEILING, 5.4, Some(Board::FiveEast), Some(Board::Back));
 }
 
 /// Steel doors of the lift between B3 and the landing, in the wall at `u`.
@@ -171,6 +171,7 @@ fn lift(w: &Way, u: f64, y: f64) {
         p.block(Mat::STEEL, [-152.45 + o - 0.27, -152.45 + o + 0.27], at(0.055), 0.03, [y + 0.02, y + 2.1], 0xc3c7c8);
     }
     p.block(Mat::RUBBER, [-151.45, -151.33], at(0.03), 0.05, [y + 0.95, y + 1.2], 0x2a2d30);
+    fit(w, [-152.45, u], [0., 1.], y, Fitting::Equipment(Equipment::LandingTrim), &[]);
 }
 
 /// Depth of every tread of the stair, landings among them.
@@ -271,10 +272,10 @@ fn landing(w: &Way) {
     w.lamps([-146., -138.6], &[6.6, 9.4], TOP);
 
     let height = [RISE, TOP];
-    w.wall([-164.6, -146.5], north, -1., height);
+    lined(w, [-164.6, -146.5], north, 1., height);
     lift(w, north, RISE);
     w.cross([-164.6, -164.4], [shut, north], height);
-    w.wall([-151.7, MOUTH[1][0]], south, 1., height);
+    lined(w, [-151.7, MOUTH[1][0]], south, -1., height);
     w.cross([-151.7, -151.5], [south, SHAFT[0]], height);
     w.beam(Mat::BASE, [-146.5, north - 0.1], [MOUTH[0][0], MOUTH[0][1] - 0.1], 0.2, height, 0xe2e4e3);
     w.beam(Mat::BASE, [-146.5, north + 0.01], [MOUTH[0][0], MOUTH[0][1] + 0.01], 0.02, [RISE, RISE + 0.15], 0x3a3e41);
@@ -289,7 +290,7 @@ fn landing(w: &Way) {
         p.rail(run, w.from_mid(12.05), RISE);
     }
     hang_sized(p, -165.8, w.from_mid(14.6), RISE + 2.3, TOP, 4.6, Some(Board::Turn), Some(Board::Back));
-    hang_sized(p, -149., w.from_mid(8.37), RISE + 2.3, TOP, 4.4, Some(Board::Back), Some(Board::LineFive));
+    hang_sized(p, -149., w.from_mid(8.37), RISE + 2.3, TOP, 4.4, Some(Board::Back), Some(Board::FiveEast));
 }
 
 const FIVE: Mat = mat("gimpo-line-five-board");

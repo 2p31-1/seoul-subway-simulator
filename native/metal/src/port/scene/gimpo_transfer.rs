@@ -610,8 +610,8 @@ fn floor(b: &Batch, st: &Platform, labels: &Signs, f: f64, layout: GimpoLayout, 
     banks(&place, upper, ceiling);
     guides(&place, upper, ceiling);
     if upper {
-        passage(&place, st, labels);
-        concourse(&place, st, labels);
+        passage(&place, st);
+        concourse(&place, labels);
     }
     let lift = at(-56.25);
     b.box_(Mat::STEEL, lift, x(mid), 0.5 * (f + ceiling), 5.23, ceiling - f, 4.97, GREY);

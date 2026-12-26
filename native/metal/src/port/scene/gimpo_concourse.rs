@@ -13,11 +13,12 @@
 //! are covered.
 use super::geometry::*;
 use super::gimpo_banks::{BANKS, HALF_WELL, LANES, Place, UP, between, escalators};
-use super::gimpo_hall::{Board, end_wall, hang, hang_sized};
+use super::gimpo_fittings::ramp as ramp_lining;
+use super::gimpo_hall::{Board, bare, end_wall, gate_row, hang, hang_sized};
+use super::gimpo_walls::lined;
 use super::gimpo_ways::{EAST_SIDE, RISE, SOFFIT, STONE, TOP, Way, line_five, stair};
 use super::platform_finish::{PAVING, PAVING_PITCH};
 use super::signs::Signs;
-use crate::course::Platform;
 use crate::js;
 use crate::lines::smoothstep;
 use crate::material::Mat;
@@ -41,6 +42,9 @@ const FOOT: f64 = -25.6;
 const START: f64 = -26.5;
 /// Where what is drawn of B1 ends.
 const B1_END: f64 = -66.;
+/// Housings of the gates on B2 and on B1, across. The last lane is the wide one.
+const LOWER: [f64; 5] = [15.85, 16.77, 17.69, 18.61, 19.97];
+const UPPER: [f64; 8] = [7.1, 8.02, 8.94, 9.86, 10.78, 11.7, 12.62, 13.98];
 const ROWS: [f64; 3] = [-5.75, 6.04, 15.06];
 const PALE: u32 = 0xb9b7b0;
 const DARK: u32 = 0x62625f;
@@ -65,7 +69,7 @@ fn head() -> f64 {
     FOOT - treads().iter().sum::<f64>()
 }
 
-pub fn concourse(p: &Place, st: &Platform, labels: &Signs) {
+pub fn concourse(p: &Place, labels: &Signs) {
     let w = Way(p);
     floors(&w);
     walls(&w, labels);
@@ -74,7 +78,7 @@ pub fn concourse(p: &Place, st: &Platform, labels: &Signs) {
     columns(&w);
     up_to_b1(&w);
     lifts(&w);
-    free_area(&w, st, labels);
+    free_area(&w);
     boards(&w);
     ramp(&w);
     super::gimpo_walls::concourse(&w, SIDES, &ramp_at, RAMP);
@@ -123,8 +127,12 @@ fn floors(w: &Way) {
 fn walls(w: &Way, labels: &Signs) {
     let p = w.0;
     let tall = [UP, ROOF];
-    w.wall(HALL, SIDES[0], -1., tall);
-    w.wall(HALL, SIDES[1], 1., tall);
+    // Large plates to the ceiling on the south, under B1 on the north and in the west.
+    lined(w, HALL, SIDES[0], 1., [UP, UNDER]);
+    w.wall(HALL, SIDES[0], -1., [UNDER, ROOF]);
+    lined(w, [HALL[0], OPEN], SIDES[1], -1., [UP, UNDER]);
+    w.wall([HALL[0], OPEN], SIDES[1], 1., [UNDER, ROOF]);
+    lined(w, [OPEN, HALL[1]], SIDES[1], -1., tall);
     // East end, with the two pairs of doors of the plan.
     w.cross([HALL[1], HALL[1] + 0.2], SIDES, tall);
     for u in [4., 13.2] {
@@ -294,6 +302,9 @@ fn lifts(w: &Way) {
                 p.block(Mat::RUBBER, [-56.25 + k - 0.006, -56.25 + k + 0.006], o * 2.58, 0.01, [floor + 0.02, floor + 2.2], 0x3c4144);
             }
         }
+        if floor == UP {
+            super::gimpo_walls::lift_fronts(w);
+        }
         // The ends of the shaft are green glass in a steel frame, as at 43635.
         for (east, s) in [(-58.86, -1.), (-53.64, 1.)] {
             let at = |t: f64| [js::min(east, east + s * t), js::max(east, east + s * t)];
@@ -317,7 +328,7 @@ fn lifts(w: &Way) {
 }
 
 /// The corner of B2 outside the gates, and the gates on B1.
-fn free_area(w: &Way, st: &Platform, labels: &Signs) {
+fn free_area(w: &Way) {
     let p = w.0;
     let line = -59.2;
     w.fence(&[[-71.6, 3.1], [-66.6, 3.1]], UP);
@@ -331,18 +342,15 @@ fn free_area(w: &Way, st: &Platform, labels: &Signs) {
             p.block(Mat::STRIP, [east - 0.05, east + 0.05], w.from_mid(2.5 + o), 0.1, [UP + 1., UP + 1.006], 0x49b86b);
         }
     }
-    let gates = |east: f64, y: f64, u: [f64; 2], most: f64| {
-        let sides = [(p.x)(u[0]), (p.x)(u[1])];
-        let row = [js::min(sides[0], sides[1]), js::max(sides[0], sides[1])];
-        super::concourse::gate_line(p.b, st, labels, [p.at(east), -p.ahead], p.floor + y, row, most, false);
-    };
     w.fence(&[[line, 13.4], [line, 15.65]], UP);
-    gates(line, UP, [15.65, 20.6], 5.);
-    w.fence(&[[line, 20.6], [line, SIDES[1]]], UP);
+    gate_row(p, line, UP, &LOWER, [15.65, SIDES[1]]);
     let b1 = -50.;
     w.fence(&[[b1, SIDES[0]], [b1, 6.6]], B1);
-    gates(b1, B1, [6.6, 14.5], 8.);
+    gate_row(p, b1, B1, &UPPER, [6.6, 14.5]);
     w.fence(&[[b1, 14.5], [b1, SIDES[1]]], B1);
+    for (east, u, y, top) in [(line, 17.9, UP, UNDER), (b1, 10.55, B1, ROOF - 0.7)] {
+        hang_sized(p, east, w.from_mid(u), y + 2.75, top, 3.2, Some(Board::Out), Some(Board::In));
+    }
     // Shutters where B1 goes on.
     for (from, to) in [(SIDES[0], -2.), (-2., 8.), (8., SIDES[1])] {
         end_wall(p, B1_END, 1., w.from_mid((from + to) / 2.), to - from, [B1, ROOF]);
@@ -363,7 +371,7 @@ fn boards(w: &Way) {
     }
     frame(-22.5);
     // To the ramp.
-    hang_sized(p, -72.8, w.from_mid(-8.9), UP + 2.7, UNDER, 5.2, Some(Board::LineFive), Some(Board::Back));
+    hang_sized(p, -72.8, w.from_mid(-8.9), UP + 2.7, UNDER, 5.2, Some(Board::FiveWest), Some(Board::Back));
 }
 
 const RAMP: [f64; 2] = [-13.2, -5.93];
@@ -402,8 +410,13 @@ fn ramp(w: &Way) {
         }
     }
     let height = [UP, RISE + 3.1];
-    w.wall([-119.4, HALL[0]], sides[0], -1., height);
-    w.wall([-114.1, HALL[0]], sides[1], 1., height);
+    for (u, room, end) in [(sides[0], 1., -119.4), (sides[1], -1., -114.1)] {
+        w.wall([end, ends[7]], u, -room, height);
+        bare(p, [ends[7], ends[0]], w.from_mid(u), -room, height);
+        for i in 0..7 {
+            ramp_lining(p.b, |at, y| w.point(at, y), [ends[i], ends[i + 1]], u, room, [floor(i), floor(i + 1)]);
+        }
+    }
     // Over the low end, where the hall is higher.
     w.cross([HALL[0] - 0.1, HALL[0] + 0.1], sides, [UP + 3.1, UNDER]);
     // The top, as wide as the mouth.
@@ -413,7 +426,7 @@ fn ramp(w: &Way) {
     w.cross([-112.6, -112.4], sides, [TOP, RISE + 3.1]);
     w.beam(Mat::BASE, [-114.1, sides[1] + 0.1], [-116.9, -5.5], 0.2, [RISE, TOP], 0xe2e4e3);
     w.lamps([-117., -112.5], &[-11.3, -7.8], TOP);
-    hang_sized(p, -113.4, w.from_mid(-9.6), RISE + 2.3, TOP, 4.6, Some(Board::LineFive), Some(Board::Back));
+    hang_sized(p, -113.4, w.from_mid(-9.6), RISE + 2.3, TOP, 4.6, Some(Board::FiveWest), Some(Board::Back));
 }
 
 #[cfg(test)]

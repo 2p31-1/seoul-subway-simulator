@@ -1598,7 +1598,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
 /// 27494, 40869, 41001, 41275, 50523), and the later stages have the same box
 /// edged in champagne (24128, 32316).
 #[derive(Clone, Copy, PartialEq)]
-enum NineGate {
+pub(super) enum NineGate {
     Disc,
     Steel,
     Champagne,
@@ -1629,7 +1629,7 @@ fn arex_gate(id: &str) -> Option<(u32, Option<u32>)> {
     })
 }
 /// One housing. `open` tells which end shows the green arrow.
-fn nine_gate(b: &Batch, g: f64, x: f64, y: f64, kind: NineGate, open: impl Fn(f64) -> bool) {
+pub(super) fn nine_gate(b: &Batch, g: f64, x: f64, y: f64, kind: NineGate, open: impl Fn(f64) -> bool) {
     // Brushed steel, matched on screen to the mid grey of the photographs.
     let square = kind != NineGate::Disc;
     let champagne = kind == NineGate::Champagne;
