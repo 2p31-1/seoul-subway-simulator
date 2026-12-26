@@ -65,8 +65,8 @@ fn later_panes(route: &str, number: u32) -> Option<DoorPanes> {
         foot: false,
     };
     match (route, number) {
-        // The raised platform of Namwirye keeps its own frames.
-        ("K8", 821) => None,
+        // Ivory frames with broad black gaskets at Namwirye (6315, 6328, 6332).
+        ("K8", 821) => Some(DoorPanes { rim: 0x26292a, frame: Some(0xe6e2d9), ..slate }),
         ("K7", 710 | 728) => Some(DoorPanes { rim: 0x5f9698, frame: Some(0xe2e4e2), ..slate }),
         ("K7", 711..=731) => Some(DoorPanes { frame: Some(0xd3d5d2), bar: 0xa9cbb6, every: false, exit: false, foot: true, ..slate }),
         ("K7", 732..=761) | ("K8", 810..=827) => Some(slate),
@@ -130,7 +130,7 @@ mod tests {
             assert_eq!(panes("K7", n).map(|p| p.exit), Some(n > 731 || n == 728), "{n}");
         }
         for n in 804..=827 {
-            assert_eq!(panes("K8", n).map(|p| p.rim == 0x26292a), (n != 821).then_some(n < 810), "{n}");
+            assert_eq!(panes("K8", n).map(|p| p.rim == 0x26292a), Some(n < 810 || n == 821), "{n}");
         }
         assert_eq!(panes("K7", 709), None);
         assert_eq!(panes("K7", 710), panes("K7", 728));

@@ -5,11 +5,11 @@ use crate::material::{Mat, mat};
 use crate::scene::board_sizes::hang_board;
 use crate::scene::catenary::{support, supports, suspension};
 use crate::scene::geometry::*;
-use crate::scene::open_station::{Apron, Bench};
+use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
 use crate::scene::signs::Signs;
 use crate::scene::stations::namwirye_hall::namwirye_hall;
-use crate::scene::stations::namwirye_platform::{escalators, glass_lift, panel_column, wide_board};
+use crate::scene::stations::namwirye_platform::{escalators, glass_lift, panel_column, stone_benches, wide_board};
 use crate::scene::stations::namwirye_yard::namwirye_yard;
 use crate::scene::verge::verge;
 use crate::scene::way::gap_at;
@@ -24,7 +24,7 @@ const SLATE: u32 = 0x46515a;
 // (Heolleung-ro) side. Dimensions estimated from Esri World Imagery,
 // 37.46276 N 127.13923 E, not surveyed. Distances follow the model track.
 // Cross-platform access: https://mediahub.seoul.go.kr/archives/2003578
-pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64, gap: f64, bench: Bench) {
+pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64, gap: f64) {
     let dir = b.course.dir;
     let at = |t: f64| st.d + t * dir;
     let a = st.d - st.half;
@@ -134,8 +134,12 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 let ledge = [P(wall + s * 0.02, f + 0.55), P(wall - s * 0.4, f + 0.55), P(wall - s * 0.4, f + 0.1)];
                 b.sweep(mat("paving"), start, end, &ledge, 0xb7b3ab, 1.6, 3.2);
                 b.sweep(Mat::BASE, start, end, &[P(wall - s * 0.385, f + 0.1), P(wall - s * 0.385, f)], 0x33363a, 1., 3.2);
-                for h in [f + 0.55, f + 1.62, f + 2.28, f + 3.5, roof - 0.47] {
-                    b.sweep(Mat::PAINT, start, end, &[P(wall - s * 0.17, h), P(wall - s * 0.17, h + 0.14), P(wall, h + 0.14)], IVORY, 1., 3.2);
+                // Square bars, flat in front (342, 6319).
+                for j in js::range(0., 5.) {
+                    let at = start + (end - start) * (j + 0.5) / 5.;
+                    for h in [f + 0.62, f + 1.69, f + 2.35, f + 3.57, roof - 0.4] {
+                        b.box_(Mat::BASE, at, wall - s * 0.075, h, 0.15, 0.12, (end - start) / 5. + 0.01, IVORY);
+                    }
                 }
                 for j in js::range(1., 5.) {
                     let at = start + (end - start) * j / 5.;
@@ -169,7 +173,7 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 b.box_(Mat::PAINT, m, q, f + 1.86, 0.05, 0.72, 1.5, 0xa91c48);
                 b.face(wide_board(b, (s == st.side) == (dir > 0.)), m, q - s * 0.029, f + 1.86, 1.48, 0.7, -s * HALF, 0xffffff, 0.);
             } else if i % 4. == 2. {
-                bench(m, wall - s * 0.73, s);
+                stone_benches(b, m, wall - s * 0.73, f);
             } else if i == 15. {
                 waiting_room(b, start + 0.45, end - 0.45, wall - s * 0.42, s, f);
             }

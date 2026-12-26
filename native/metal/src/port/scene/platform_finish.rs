@@ -1919,7 +1919,7 @@ pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
             bar: Some(panes.bar),
             ..PALE
         }),
-        8 if id == "821" => Some(CREAM),
+        8 if id == "821" => Some(glazed(CREAM)),
         8 if number.is_some_and(|n| n >= 810) => Some(glazed(SLATE)),
         8 => Some(glazed(TAUPE)),
         // Sindorim: white frames on the loop, black ones on the branch.

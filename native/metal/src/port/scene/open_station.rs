@@ -573,7 +573,7 @@ pub fn station_doors(
             } else {
                 let key = if gold { Mat::BASE } else { Mat::STEEL };
                 b.box_(key, d - l / 2. + 0.04, pane, f + 1.13, 0.125, 2.26, 0.08, if airport { 0x45494d } else { metal });
-                b.box_(Mat::BASE, d, pane, f + 0.094, 0.092, 0.188, l, printed.map_or(if raised { metal } else { 0x93989c }, |look| look.frame()[1]));
+                b.box_(Mat::BASE, d, pane, f + 0.094, 0.092, 0.188, l, printed.map_or(if raised || !WEB_LOOK && namwirye { metal } else { 0x93989c }, |look| look.frame()[1]));
             }
             if let Some(turned) = recess {
                 // Service cutout around the angled cab display. Keep the mullion
@@ -1343,7 +1343,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         return;
     }
     if b.course.line.code == "K8" && st.stop.code == "821" {
-        namwirye_station(b, st, aprons, labels, f, gap, bench);
+        namwirye_station(b, st, aprons, labels, f, gap);
         return;
     }
     if st.stop.code == "901" && b.course.line.code == "K9" {

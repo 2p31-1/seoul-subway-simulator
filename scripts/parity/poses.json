@@ -4964,6 +4964,8 @@
 {"id": "l78-psd-710", "route": "K7", "dir": 1, "station": "710", "view": "free", "spot": [-10, 4.6, 1.6], "yaw": -50, "note": "안전문: 흰 기둥, 청록 테두리, 회색 역명판과 붉은 점자블록", "tags": ["l78", "l78z"]},
 {"id": "l78-psd-710-r", "route": "K7", "dir": -1, "station": "710", "view": "free", "spot": [-10, 4.6, 1.6], "yaw": -50, "note": "안전문: 장암 방면", "tags": ["l78", "l78z"]},
 {"id": "l78-psd-728", "route": "K7", "dir": 1, "station": "728", "view": "free", "spot": [-10, 4.6, 1.6], "yaw": -50, "note": "안전문: 자양", "tags": ["l78", "l78z"]},
-{"id": "l78-psd-728-r", "route": "K7", "dir": -1, "station": "728", "view": "free", "spot": [-10, 4.6, 1.6], "yaw": -50, "note": "안전문: 자양 건대입구 방면", "tags": ["l78", "l78z"]}
+{"id": "l78-psd-728-r", "route": "K7", "dir": -1, "station": "728", "view": "free", "spot": [-10, 4.6, 1.6], "yaw": -50, "note": "안전문: 자양 건대입구 방면", "tags": ["l78", "l78z"]},
+{"id": "l78-psd-821", "route": "K8", "dir": 1, "station": "821", "view": "free", "spot": [-10, 4.6, 1.6], "yaw": -50, "note": "안전문: 남위례 산성 방면", "tags": ["l78", "l78z"]},
+{"id": "l78-psd-821-r", "route": "K8", "dir": -1, "station": "821", "view": "free", "spot": [-10, 4.6, 1.6], "yaw": -50, "note": "안전문: 남위례 복정 방면", "tags": ["l78", "l78z"]}
 ]
 }
