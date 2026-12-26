@@ -1,5 +1,6 @@
 //! `src/scene/rail-ground.ts`.
 use super::ballast::shoulder_stone;
+use super::daebang::{TROUGH, in_the_box, trough};
 use super::gyeongchun_spans::under_truss;
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
 use super::incheon2_track::slab_line;
@@ -565,6 +566,23 @@ fn over_bore(room: f64, up: f64, profile: &[ProfilePoint]) -> f64 {
     };
     if reach > 0. { js::min(1., js::max(0.02, (room - WALL) / reach)) } else { 1. }
 }
+/// The same beside the mains in the trough and the box of Daebang, whose middle is `room` away: the slope
+/// ends at the outside of the walls.
+fn beside_trough(room: f64, up: f64, roofed: bool, profile: &[ProfilePoint]) -> f64 {
+    const AGAIN: f64 = 2.;
+    if room < -TROUGH {
+        return if roofed { js::max(0.02, smoothstep(0., AGAIN, -TROUGH - room)) } else { 1. };
+    }
+    let reach = match profile.windows(2).position(|p| p[1][1] <= up) {
+        Some(i) => {
+            let ([x, y, _], [u, v, _]) = (profile[i], profile[i + 1]);
+            if y > up && y - v > 1e-6 { x + (u - x) * (y - up) / (y - v) } else { x }
+        }
+        // Gravel that ends high above the rails of the mains still ends at the walls.
+        None => profile[profile.len() - 1][0],
+    };
+    if reach > 0. { js::min(1., js::max(0.02, (room - TROUGH) / reach)) } else { 1. }
+}
 /// How far a slope that starts at `axis` may spread at each distance (0..1) without running
 /// down over a neighbouring road below it. A retained foot stands there instead. Roads less
 /// than `top` below are left to the shoulder.
@@ -577,7 +595,12 @@ fn before_low_roads<'a>(c: &'a Course, a: f64, z: f64, side: f64, axis: Axis<'a>
         let here = |r: &&Neighbour| d >= r.a - PAST && d <= r.z + PAST;
         let others = roads.iter().filter(here).map(|r| js::max(r.a, js::min(r.z, d))).zip(roads.iter().filter(here));
         let others = others.map(|(at, r)| [r.axis(c, at), r.rise(c, at)]);
-        let mains = c.line.shared.then(|| open_roads(c, d)).flatten().into_iter().flatten();
+        // The mains under Daebang lie between walls, and further on under a roof.
+        let walls = if c.line.shared { trough(c, d) } else { None };
+        if let Some((middle, up, roof)) = walls.filter(|w| (-9.5..top).contains(&w.1)) {
+            f = js::min(f, beside_trough((middle - axis(d)) * side, up, roof.is_some(), profile));
+        }
+        let mains = c.line.shared.then(|| open_roads(c, d)).flatten().into_iter().flatten().take(if walls.is_some() { 2 } else { 4 });
         for [road, up] in others.chain(mains) {
             // Roads in a bore lie under the slope.
             if !(-9.5..top).contains(&up) {
@@ -624,7 +647,10 @@ fn on_bore<'a>(c: &'a Course, a: f64, z: f64, axis: Axis<'a>) -> impl Fn(f64) ->
             let at = js::max(r.a, js::min(r.z, d));
             over(r.axis(c, at), r.rise(c, at))
         });
-        own.into_iter().chain(others).fold(f64::NEG_INFINITY, f64::max)
+        // The roof over the mains at Daebang. The edge of the bank runs across it at a shallow angle.
+        let slab = if c.line.shared { trough(c, d) } else { None };
+        let slab = slab.and_then(|(middle, _, roof)| roof.filter(|_| js::abs(middle - axis(d)) < TROUGH + 0.5)).map(|y| js::min(y, -0.5));
+        own.into_iter().chain(others).chain(slab).fold(f64::NEG_INFINITY, f64::max)
     }
 }
 /// The streets that pass under the bank beside a section, each in a box of its own. The slope is folded
@@ -844,7 +870,41 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         step,
         Sweep { shift: Some(&axis), lum: Some(&light), stretch: Some(&stretch), height: Some(&foot), ..Sweep::default() },
     );
+    beside_the_mouth(b, a, z, side, &|d| outer(d) + side * 1.72);
     wall.is_some()
+}
+/// The last metres before a mouth at Daebang, where the edge of the bank already stands inside of the walls
+/// of the trough: there is no room for a slope between the two roads, so concrete holds the upper one.
+fn beside_the_mouth(b: &Batch, a: f64, z: f64, side: f64, edge: Axis) {
+    // In front of the slope, which is folded to a sheet there.
+    const FACE: f64 = 0.16;
+    const STEP: f64 = 0.5;
+    let c = &*b.course;
+    if !c.line.shared {
+        return;
+    }
+    let up = |d: f64| trough(c, d).map(|w| w.1);
+    let here = |d: f64| {
+        let Some((middle, ..)) = trough(c, d) else { return false };
+        let p = c.place(d, middle * c.layout_sign(d), 0.);
+        js::abs(middle - edge(d)) < TROUGH && !in_the_box(p.x, p.z, 0.)
+    };
+    let foot = |d: f64, _: f64, y: f64| if y < -1. { up(d).unwrap_or(-7.5) - 0.9 } else { y };
+    let face = sided(side, &[P(-0.1, -0.26), P(FACE, -0.26), P(FACE, -8.)]);
+    let n = js::max(1., js::ceil((z - a) / STEP));
+    let at = |i: f64| a + (z - a) * i / n;
+    let mut from = None;
+    for i in js::range(0., n + 1.) {
+        let on = i < n && here(at(i)) && here(at(i + 1.));
+        match from {
+            None if on => from = Some(at(i)),
+            Some(u) if !on => {
+                b.sweep_with(Mat::CEMENT, u, at(i), &face, 0x9b988f, 2.5, 1., Sweep { shift: Some(edge), height: Some(&foot), ..Sweep::default() });
+                from = None;
+            }
+            _ => {}
+        }
+    }
 }
 
 // Join the two separate 1.33 m deep slabs. Keep the outer edge under the
