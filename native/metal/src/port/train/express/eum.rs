@@ -1570,6 +1570,12 @@ fn underside(m: &CoachMesh, car: Coach, near: bool) {
 }
 
 // ---------------------------------------------------------------- 객실
+/// 머리 옆 날개의 높이와, 그 높이에서 단면의 크기.
+const WING: [UV; 5] = [[0.86, 0.05], [0.95, 0.80], [1.05, 1.], [1.15, 0.90], [1.20, 0.05]];
+/// 날개 단면의 가운데 x, z와 두 반지름.
+fn wing_at(wide: f64, y: f64, k: f64) -> [f64; 4] {
+    [wide * 0.80, 0.275 + (y - 1.) * 0.2, 0.040 * k, 0.080 * k]
+}
 /// 앞(-z)을 보는 의자 하나. 바닥 가운데가 원점이다. 여러 자리에 함께 쓴다.
 fn chair(stock: &Stock, superior: bool) -> Shapes {
     let (m, weave) = (mesh(), mesh());
@@ -1636,10 +1642,10 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
     m.fill(lit, cloth, &top_at(0.455), &rounded(0., -0.04, wide * 1.94 * 0.8, 0.40, 0.07, 2.));
     // 머리 양옆의 날개, 머리 받침과 흰 덮개
     for s in SIDES {
-        let wing = |y: f64, k: f64| -> Vec<V> {
-            span(0., 2. * js::PI, 7).into_iter().map(|a| [s * wide * 0.80 + 0.040 * k * js::cos(a), y, 0.275 + (y - 1.) * 0.2 + 0.080 * k * js::sin(a)]).collect()
-        };
-        let rings = [wing(0.86, 0.05), wing(0.95, 0.80), wing(1.05, 1.), wing(1.15, 0.90), wing(1.20, 0.05)];
+        let rings = WING.map(|[y, k]| -> Vec<V> {
+            let [x, z, p, q] = wing_at(wide, y, k);
+            span(0., 2. * js::PI, 7).into_iter().map(|a| [s * x + p * js::cos(a), y, z + q * js::sin(a)]).collect()
+        });
         super::parts::skin(&m, lit, cloth, &rings, |p| [s * wide * 0.80, 1.04, 0.275 + (p[1] - 1.) * 0.2]);
     }
     if superior {
