@@ -2038,8 +2038,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let a = platform_end(c, st, -1.);
     let z = platform_end(c, st, 1.);
     let common = station_survey(route, id);
-    let origin = b.frame(st.d);
-    let flat = if js::max(js::abs(origin.x), js::abs(origin.z)) >= 65536. { 0.015 } else { 0. };
+    let flat = b.grid_gap(st.d);
     let mut covered: Vec<Span> = vec![];
     for hall in [hall, shape.second.as_ref()].into_iter().flatten() {
         covered.push(span(st.d + c.dir * hall.from, st.d + c.dir * hall.to));

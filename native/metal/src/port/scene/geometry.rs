@@ -473,6 +473,14 @@ impl Batch {
         }
         self.place_r(&UNITS.plane, key, d, x, y, w, h, 1., c, yaw, rx, 0.);
     }
+    /// What a picture needs beyond its gap of some millimetres to stay before its
+    /// board. From 2^15 m the f32 grid of the places is 3.9 mm, and 7.8 mm from
+    /// 2^16 m, so either may land behind the other, as at Asin, Yongmun, Cheonan,
+    /// Namchuncheon or Dongducheon.
+    pub fn grid_gap(&self, d: f64) -> f64 {
+        let p = self.frame(d);
+        if js::max(js::abs(p.x), js::abs(p.z)) >= 32768. { 0.015 } else { 0. }
+    }
     /// Face mounted on an object at `d`, raised along its own normal by `out`.
     /// Offsetting `d` instead sinks the face into its board on the inside of
     /// a curve.

@@ -1414,11 +1414,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let gyeongui = c.line.code.starts_with("Kc") || c.line.code.starts_with("Ki");
     let green = b.course.line.code.starts_with("K2");
     let survey = station_survey(&c.line.code, &st.stop.code);
-    // From 2^15 m the f32 vertex grid is 3.9 mm, and 7.8 mm from 2^16 m. The
-    // normal 4–6 mm gap can then put a decal behind its board, as at Asin,
-    // Yongmun, Cheonan or Namchuncheon.
-    let origin = b.frame(st.d);
-    let extra = if origin.x.abs().max(origin.z.abs()) >= 32768. { 0.015 } else { 0. };
+    let extra = b.grid_gap(st.d);
     let fascia = survey.fascia.unwrap_or(if !WEB_LOOK && yongdap {
         // Both roofs of Yongdap have blue edges (26597, 26778).
         0x4a6f9e
