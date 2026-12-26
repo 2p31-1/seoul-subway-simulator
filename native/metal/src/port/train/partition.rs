@@ -329,7 +329,7 @@ fn flowers(m: &CoachMesh, face: Surface, x: UV, y: UV, [cx, cy, w, h]: Field) {
             if (u - cx).abs() < w && (v - cy).abs() < h {
                 continue;
             }
-            let petals: Vec<UV> = (0..6).map(|k| f64::from(k) * TAU / 6.).map(|a| [u + 0.014 * a.sin(), v + 0.014 * a.cos()]).collect();
+            let petals: Vec<UV> = (0..6).map(|k| f64::from(k) * TAU / 6.).map(|a| [u + 0.014 * a.cos(), v + 0.014 * a.sin()]).collect();
             m.fill(RAIL, rgb(0xb7bbbb), face, &petals);
         }
     }
