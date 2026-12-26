@@ -1,4 +1,6 @@
 use crate::{board, start, until};
+use seoul_port::material::WEB_LOOK;
+use seoul_port::scene::line_signs::{COASTING, FOREWARNED};
 use seoul_port::scene::wayside_plan::{Marker, MarkerKind, WaysidePlan, WaysideSite};
 use seoul_port::seoul::changeover::{CHANGEOVER_WARNING, ChangeoverState, Notice, Power, Signal, changeover_sections};
 use seoul_port::simulation::{Mode, Phase, Simulation};
@@ -48,11 +50,20 @@ fn the_cab_passes_each_board_where_the_changeover_happens() {
                 match c.signal {
                     Some(Signal::Ats) => expected.push((warning, "ats")),
                     Some(Signal::Atc) => expected.push((warning, "atc")),
-                    None => expected.extend([(warning, "warning"), (c.start, "coast"), (c.end, "resume")]),
+                    None if WEB_LOOK => expected.extend([(warning, "warning"), (c.start, "coast"), (c.end, "resume")]),
+                    None => expected.extend([
+                        (c.start - FOREWARNED, "warning"),
+                        (c.start - COASTING, "coast"),
+                        (c.start, "section"),
+                        (c.end, "resume"),
+                    ]),
                 }
             }
             expected.iter_mut().for_each(|e| e.0 += course.half_train);
-            assert_eq!(boards, expected, "{key} {dir}");
+            assert_eq!(boards.len(), expected.len(), "{key} {dir}");
+            for (found, told) in boards.iter().zip(&expected) {
+                assert!(found.1 == told.1 && (found.0 - told.0).abs() < 1e-6, "{key} {dir}: {found:?} {told:?}");
+            }
         }
     }
 }

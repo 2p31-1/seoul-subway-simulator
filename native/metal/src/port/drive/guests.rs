@@ -61,6 +61,8 @@ struct Guest {
     beside: Option<usize>,
     /// The middle of the next train on its road.
     next: f64,
+    /// Up to where the signals let it go.
+    to: f64,
 }
 /// Where a train is: its middle, half its length and whether it stands at or
 /// before its stop.
@@ -179,6 +181,7 @@ impl Guests {
             g.beside = g.beside.or(refuge);
             g.next = trains.iter().filter(|b| b.at > g.at).map(|b| b.at).fold(f64::INFINITY, f64::min);
             let end = self.free(g, trains, &block);
+            g.to = end;
             let planned = position_on_day(&path.calls, 1., path.days, clock);
             let later = IntercityClock { time: clock.time + 1., ..clock };
             let pace = match planned.zip(position_on_day(&path.calls, 1., path.days, later)) {
@@ -246,7 +249,7 @@ impl Guests {
                 let call = path.calls.iter().position(|q| q.at > at - 1.).unwrap_or(path.calls.len());
                 let v = clamp(later.map_or(0., |b| b - due), 0., c.limit(at).max(60.) * FASTER / 3.6);
                 let beside = plan.refuges.iter().position(|l| waits == Some(l[2]) && at + half > l[0] && at - half < l[1]);
-                let mut g = Guest { path: i, half, at, was: at, v, call, leave: None, held: 0., beside, next: f64::INFINITY };
+                let mut g = Guest { path: i, half, at, was: at, v, call, leave: None, held: 0., beside, next: f64::INFINITY, to: at + half };
                 let end = self.free(g, trains, &block).min(path.calls.get(call).filter(|q| !q.pass).map_or(f64::INFINITY, |q| q.at + half));
                 g.v = v.min((end - at - half).max(0.).sqrt());
                 self.on.push(g);
@@ -278,6 +281,15 @@ impl Guests {
     pub fn trains(&self, f: f64) -> impl Iterator<Item = (usize, f64, Option<[f64; 2]>)> + '_ {
         let side = move |g: &Guest| g.beside.map(|i| self.plan.refuges[i]).map(|[a, z, _]| [a, z]);
         self.on.iter().map(move |g| (self.plan.paths[g.path].0, g.was + (g.at - g.was) * f, side(g)))
+    }
+    /// Front, rear, how far the signals let it go and whether it takes the
+    /// road beside that of the player between `a` and `z`.
+    pub fn takers(&self, a: f64, z: f64) -> impl Iterator<Item = (f64, f64, f64, bool)> + '_ {
+        let over = move |l: &[f64; 3]| l[0] - 30. < z && l[1] + 30. > a;
+        self.on.iter().map(move |g| {
+            let side = self.plan.loops.iter().any(over) || g.beside.is_some_and(|i| over(&self.plan.refuges[i]));
+            (g.at + g.half, g.at - g.half, g.to, side)
+        })
     }
     /// Those on the road of the player, for the signals beside it.
     pub fn shown(&self, f: f64) -> impl Iterator<Item = Shown> + '_ {
@@ -328,7 +340,7 @@ impl Guests {
             return false;
         }
         self.on.retain(|g| (g.at - at).abs() > g.half + half + 200. && g.path != i);
-        self.on.push(Guest { path: i, half, at, was: at, v: 0., call: path.calls.len(), leave: None, held: until, beside: None, next: f64::INFINITY });
+        self.on.push(Guest { path: i, half, at, was: at, v: 0., call: path.calls.len(), leave: None, held: until, beside: None, next: f64::INFINITY, to: at + half });
         true
     }
     /// One in the place of another train or of another intercity train.

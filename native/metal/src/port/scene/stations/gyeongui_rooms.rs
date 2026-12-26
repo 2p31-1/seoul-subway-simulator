@@ -234,7 +234,7 @@ pub fn uncheon(b: &Batch, at: f64, x: f64, s: f64, f: f64) -> bool {
     true
 }
 /// The footprint of Uncheon station building.
-const UNCHEON: [f64; 2] = [-18392.8, -34849.2];
+pub(super) const UNCHEON: [f64; 2] = [-18392.8, -34849.2];
 
 /// Imjingang: the middle of the long house is one room between the doors to the
 /// square and those to the trains. The gates stand before the latter. False

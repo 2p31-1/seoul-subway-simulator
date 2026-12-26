@@ -1,7 +1,7 @@
 //! src/scene/gyeongwon-yard.ts
 use crate::course::Course;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::ballast::ballast;
 use crate::scene::catenary::{aerial, supports};
 use crate::scene::geometry::*;
@@ -170,7 +170,7 @@ static WANG_SHARED: &[Branch] = &[
         id: 778783885.,
         from: Some(779278180.),
         to: Some(779278180.),
-        points: &[[-159., 22.8], [-116., 31.68], [-85., 37.4], [136., 38.], [157., 35.], [197., 24.3], [221., 20.]],
+        points: &[[-159., 22.74], [-116., 31.68], [-85., 37.4], [136., 38.], [157., 35.], [197., 24.3], [221., 19.93]],
         ..PLAIN
     },
     Branch {
@@ -314,7 +314,7 @@ fn offset(path: &Branch, t: f64) -> f64 {
     let slope = |i: usize| (p[i][1] - p[i - 1][1]) / (p[i][0] - p[i - 1][0]);
     let tangent = |i: usize| {
         if i == 0 || i == n - 1 {
-            return 0.;
+            return if WEB_LOOK { 0. } else { joined_slope(path, i == 0) };
         }
         let (m, q) = (slope(i), slope(i + 1));
         if m * q <= 0. { 0. } else { 2. * m * q / (m + q) }
@@ -322,6 +322,15 @@ fn offset(path: &Branch, t: f64) -> f64 {
     let u = (t - a) / (z - a);
     let v = 1. - u;
     x + (y - x) * u * u * (3. - 2. * u) + (z - a) * u * v * (v * tangent(j - 1) - u * tangent(j))
+}
+
+/// 갈라지거나 붙는 끝에서 그 상대 선로의 기울기. 끝을 노선과 나란히 두면, 비스듬한 상대를 한 번
+/// 넘어갔다가 되돌아 갈라진다(왕십리의 유치선에서 0.3 m).
+fn joined_slope(path: &Branch, first: bool) -> f64 {
+    let (end, id) = if first { (path.points[0], path.from) } else { (path.points[path.points.len() - 1], path.to) };
+    let yard = [SEOB, WANG, WANG_SHARED].into_iter().find(|list| list.iter().any(|b| std::ptr::eq(b, path)));
+    let Some(parent) = yard.and_then(|list| list.iter().find(|b| Some(b.id) == id)) else { return 0. };
+    offset(parent, end[0] + 0.5) - offset(parent, end[0] - 0.5)
 }
 
 fn active(p: &Branch, t: f64) -> bool {
@@ -722,7 +731,19 @@ fn yard_bed(b: &Batch, yard: &Yard, a: f64, z: f64, side: f64, axis: Axis) {
         let foot = bank_foot(b, &centre, Some(&width), 3.32);
         let top = [P(-1., -3.32), P(-1., -0.489), P(1., -0.489), P(1., -3.32)];
         let form = Sweep { shift: Some(&centre), stretch: Some(&width), height: Some(&foot), ..Sweep::default() };
-        b.sweep_with(ballast(&b.kit), a, z, &top, 0xaba08f, 1.54, 1.6, form);
+        if slope {
+            b.sweep_with(ballast(&b.kit), a, z, &top, 0xaba08f, 1.54, 1.6, form);
+        } else {
+            // 내려가는 수인분당선을 내려다보는 옆면은 콘크리트 옹벽이다. 갓돌의 크기는 추정이다.
+            b.sweep_with(ballast(&b.kit), a, z, &top[1..3], 0xaba08f, 1.54, 1.6, form);
+            for face in [&top[..2], &top[2..]] {
+                let form = Sweep { shift: Some(&centre), stretch: Some(&width), height: Some(&foot), ..Sweep::default() };
+                b.sweep_with(Mat::CEMENT, a, z, face, 0xb7b4aa, 2.42, 2.5, form);
+            }
+            let coping = [P(-0.3, -0.5), P(-0.3, -0.33), P(0.06, -0.33), P(0.06, -0.55)].map(|[x, y, l]| [x * side, y, l]);
+            let coping: Vec<_> = if side < 0. { coping.into_iter().rev().collect() } else { coping.to_vec() };
+            b.sweep_with(Mat::CEMENT, a, z, &coping, 0xc4c1b6, 2.42, 2.5, Sweep { shift: Some(to), ..Sweep::default() });
+        }
         if slope {
             let line = [P(0., -0.49), P(side * 0.71, -0.54), P(side * 3.76, -3.32)];
             let form = Sweep { shift: Some(to), height: Some(&bank_foot(b, to, None, 3.32)), ..Sweep::default() };
@@ -843,5 +864,30 @@ pub fn gyeongwon_yard(b: &Batch, a: f64, z: f64) {
                 siding(b, yard, p, a, z);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 갈라지는 선로는 상대 선로의 한쪽에만 있다. 넘어갔다가 되돌아오지 않는다.
+    #[test]
+    fn yard_tracks_leave_their_parents_to_one_side() {
+        let mut seen = 0;
+        for list in [SEOB, WANG, WANG_SHARED] {
+            for b in list {
+                for (end, id, way) in [(b.points[0][0], b.from, 1.), (b.points[b.points.len() - 1][0], b.to, -1.)] {
+                    let Some(parent) = list.iter().find(|p| Some(p.id) == id) else { continue };
+                    let apart = |u: f64| offset(b, end + way * u) - offset(parent, end + way * u);
+                    let far = js::through(0., 60., 1.).find(|u| apart(*u).abs() > 1.5).expect("벌어지지 않음");
+                    let side = js::sign(apart(far));
+                    let back = js::through(0., far, 1.).map(|u| apart(u) * side).fold(0., js::min);
+                    assert!(apart(0.).abs() < 0.03 && back > -0.03, "{} {end}: 시작 {:.2} m, 되돌아온 {back:.2} m", b.id, apart(0.));
+                    seen += 1;
+                }
+            }
+        }
+        assert_eq!(seen, 17);
     }
 }

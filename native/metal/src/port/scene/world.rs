@@ -65,12 +65,13 @@ use super::seoul_land::SeoulLand;
 use super::signal_traffic::Estimates;
 use super::station::Station;
 use super::town::Town;
+use super::gimpo_trains::Across;
 use super::traffic::free_timetable;
 use super::street_finish::{SignSheet, street_lighting, street_materials};
 use super::street_walkers::Parade;
 use super::train_contact::Contact;
 use super::way::{Gap, flatten};
-use super::wayside::Lamps;
+use super::wayside::{Lamps, Sight};
 use super::weather::{Cover, GroundCover, WeatherEffects, WeatherFrame, bridge_cover};
 use super::windscreen::{Drops, Shower, Windscreen};
 use crate::course::{Course, Platform};
@@ -101,9 +102,9 @@ struct Track {
 }
 struct Stop {
     station: Box<Station>,
-    /// Drawn in this order: the leaves of the passing track, the lining of
+    /// Drawn in this order: the doors for the other trains, the lining of
     /// the stairs, the body, then the three sets of sliding parts.
-    leaves: Option<[ModelId; 2]>,
+    rows: Vec<[ModelId; 2]>,
     shaft: Option<Shown>,
     body: Shown,
     slides: [ModelId; 3],
@@ -256,13 +257,14 @@ impl RailWorld {
         // None of these waits for another. The trains make materials in no
         // fixed order there, so they get their places when they are shown.
         kit.order_by_draws(true);
-        let (own, other, dispatch, blocks, ground, timetable) = std::thread::scope(|s| {
+        let (own, other, dispatch, blocks, ground, timetable, across) = std::thread::scope(|s| {
             let own = s.spawn(|| Player::assemble(c, &kit, sim, net));
             let other = s.spawn(|| OtherTrains::assemble(c, &kit));
             let metro = matches!(c.line.code.as_bytes(), [b'K', b'2'..=b'8', ..]);
             let dispatch = s.spawn(move || metro.then(|| dispatch(sim, net)));
             let blocks = s.spawn(Blocks::load);
             let timetable = s.spawn(|| free_timetable(&sim.plan, c, net, |f| read(&format!("data/{f}")).ok()));
+            let across = s.spawn(|| Across::open(c, net, |f| read(&format!("data/{f}")).ok()));
             let envelope = s.spawn(|| Arc::new(Clearance::new(&map)));
             fn done<T>(thread: std::thread::ScopedJoinHandle<T>) -> T {
                 thread.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
@@ -270,7 +272,7 @@ impl RailWorld {
             let ground = Grounds::load_files().map(|(data, hills, power)| {
                 (SeoulLand::new(&map, &data, &done(envelope)), data, hills, power)
             });
-            (done(own), done(other), done(dispatch), done(blocks), ground, done(timetable))
+            (done(own), done(other), done(dispatch), done(blocks), ground, done(timetable), done(across))
         });
         kit.order_by_draws(false);
         let ((land, data, hills, power), blocks) = (ground?, blocks?);
@@ -292,6 +294,8 @@ impl RailWorld {
         let city = Arc::new(city);
         let roofs = Arc::downgrade(&city);
         land.set_roofs(move |x, z| roofs.upgrade().map_or(f64::NEG_INFINITY, |city| city.roof(x, z)));
+        let covers = Arc::downgrade(&city);
+        land.set_covers(move |x, z| covers.upgrade().map_or(f64::NEG_INFINITY, |city| city.covering(x, z)));
         let (rivers, model) = Rivers::new(c, &data.water);
         let planes = model.draws.iter().take(model.draws.len() - 2).map(|d| d.visible).collect();
         let water = sink.insert(model);
@@ -353,6 +357,7 @@ impl RailWorld {
             course,
             kit,
         };
+        out.others.across = across;
         out.switch_to(sim, mode, sink);
         Ok(out)
     }
@@ -647,26 +652,32 @@ impl RailWorld {
         if let Some(stop) = self.stations.remove(&i) {
             self.air.2.drop_station(i);
             [stop.shaft, stop.hall].into_iter().flatten().chain([stop.body]).for_each(|shown| shown.remove(&self.kit, sink));
-            stop.slides.into_iter().chain(stop.leaves.into_iter().flatten()).for_each(|id| sink.remove(id));
+            stop.slides.into_iter().chain(stop.rows.into_iter().flatten()).for_each(|id| sink.remove(id));
             stop.station.labels.dispose();
         }
     }
     fn accept(&mut self, key: Key, piece: Piece, sink: &mut dyn SceneSink) {
         match (key, piece) {
-            (Key::Section(i), Piece::Section(Section { model, lamps, crossing, tongues })) => {
+            (Key::Section(i), Piece::Section(Section { mut model, mut lamps, crossing, tongues })) => {
                 self.air.2.section(i, Some(&model));
+                if let Some(lamps) = &mut lamps {
+                    lamps.add_far(&mut model);
+                    if let Some(old) = self.track.get(&i).and_then(|t| t.lamps.as_ref()) {
+                        lamps.replace(old);
+                    }
+                }
                 if let Some(old) = self.track.insert(i, Track { shown: Shown::new(model, sink), lamps, crossing, tongues }) {
                     old.shown.remove(&self.kit, sink);
                 }
             }
             (Key::Station(i), Piece::Station(mut station)) => {
-                let solid = [&station.model, &station.slide_a.model, &station.slide_b.model, &station.steps.model];
+                let solid = station.models().skip(usize::from(station.shaft.is_some()));
                 self.air.2.station(i, solid, station.shaft.as_ref());
-                let leaves = station.passing.as_ref().map(|p| p.leaves.each_ref().map(|l| sink.insert(l.model.clone())));
+                let rows = station.rows.iter().map(|r| r.leaves.each_ref().map(|l| sink.insert(l.model.clone()))).collect();
                 let shaft = station.shaft.take().map(|m| Shown::new(m, sink));
                 let body = Shown::new(std::mem::take(&mut station.model), sink);
                 let slides = [&station.slide_a, &station.slide_b, &station.steps].map(|s| sink.insert(s.model.clone()));
-                self.stations.insert(i, Stop { station, leaves, shaft, body, slides, hall: None, open: false });
+                self.stations.insert(i, Stop { station, rows, shaft, body, slides, hall: None, open: false });
             }
             (Key::Hall(i), Piece::Hall(hall)) => {
                 let (mut model, shells) = *hall;
@@ -822,6 +833,7 @@ impl RailWorld {
         }
         let crossings = crossing_poses(c, sim.position, sim.elapsed, || self.others.cars());
         self.ground.shut(crossings.iter().map(|p| p.blink >= 0.));
+        self.ground.raise(&crossings, sink);
         self.ground.drive(&ground, prefs, sink);
         self.signs.upload(sink);
 
@@ -830,21 +842,7 @@ impl RailWorld {
         for (&i, stop) in &mut self.stations {
             let s = &mut stop.station;
             let open = if i == sim.current { sim.doors } else { 0. };
-            let screens = if i == sim.current { sim.screen_doors() } else { 0. };
-            let moved = s.update(screens, sim.elapsed);
-            if moved.passing
-                && let (Some(passing), Some(ids)) = (&s.passing, stop.leaves)
-            {
-                for (leaf, id) in passing.leaves.iter().zip(ids) {
-                    leaf.model.draws.iter().enumerate().for_each(|(n, d)| sink.write_instances(id, n, 0, &d.instances));
-                }
-            }
             s.labels.update_guide(if i == active { sim.position } else { f64::INFINITY }, open, sim.elapsed);
-            if moved.doors {
-                for (slide, id) in [&s.slide_a, &s.slide_b, &s.steps].into_iter().zip(stop.slides) {
-                    slide.instances().for_each(|(n, list)| sink.write_instances(id, n, 0, list));
-                }
-            }
             for (led, draw) in s.board_pictures(&board) {
                 // Only the latest picture matters.
                 self.boards.cancel(led);
@@ -859,7 +857,7 @@ impl RailWorld {
         self.boards.take_discarded();
         let signals = state::signals(sim, &self.estimates);
         let cars = if self.track.values().any(|t| t.tongues.is_some()) { self.others.cars() } else { vec![] };
-        let trains = points::Trains { position: sim.position, half: c.half_train, signals: sim.signals.as_ref(), time: signals.service_time, cars: &cars };
+        let trains = points::Trains { course: c, position: sim.position, half: c.half_train, signals: sim.signals.as_ref(), time: signals.service_time, cars: &cars };
         for track in self.track.values_mut() {
             if let Some(lamps) = &mut track.lamps
                 && let Some(range) = lamps.update(&signals)
@@ -871,6 +869,35 @@ impl RailWorld {
             }
             if let Some(tongues) = &mut track.tongues {
                 tongues.update(&trains, track.shown.id, sink);
+            }
+        }
+    }
+
+    /// The middle of each platform edge where another train than the player's
+    /// has its doors and the screen doors open, and how far, for the sound.
+    pub fn open_edges(&self) -> Vec<([f64; 3], f64)> {
+        let rows = self.stations.values().flat_map(|stop| &stop.station.rows);
+        rows.filter(|r| r.open > 0.).filter_map(|r| Some((r.edge.middle()?, r.open))).collect()
+    }
+    /// The screen doors move with the doors of the trains that stand at them.
+    fn open_screens(&mut self, sim: &Simulation, sink: &mut dyn SceneSink) {
+        let mut trains = self.others.traffic.doors();
+        trains.extend(self.others.guests().iter().filter_map(|t| t.opened()));
+        trains.extend(self.others.across_doors(&self.course));
+        for (&i, stop) in &mut self.stations {
+            let s = &mut stop.station;
+            let moved = s.update(if i == sim.current { sim.screen_doors() } else { 0. }, &trains);
+            if moved.rows {
+                for (row, ids) in s.rows.iter().zip(&stop.rows) {
+                    for (leaf, id) in row.leaves.iter().zip(ids) {
+                        leaf.instances().for_each(|(n, list)| sink.write_instances(*id, n, 0, list));
+                    }
+                }
+            }
+            if moved.doors {
+                for (slide, id) in [&s.slide_a, &s.slide_b, &s.steps].into_iter().zip(stop.slides) {
+                    slide.instances().for_each(|(n, list)| sink.write_instances(id, n, 0, list));
+                }
             }
         }
     }
@@ -980,6 +1007,17 @@ impl RailWorld {
             day: self.day,
         };
         self.weather.update(&frame, &mut self.lighting);
+        let night = match self.day {
+            LightMode::Night => 1.,
+            LightMode::Dusk => 0.5,
+            LightMode::Day => 0.,
+        };
+        let sight = Sight::new(self.view.eye.position, self.view.eye.fov, night, self.lighting.outside);
+        for track in self.track.values_mut() {
+            if let Some(lamps) = &mut track.lamps {
+                lamps.look(&sight, now, settle, track.shown.id, sink);
+            }
+        }
         self.wet(sim, prefs, sink);
         self.slide_ends(now, sink);
         self.cover = self.weather.cover_ground(&self.kit, self.ground.skins(), self.cover);
@@ -991,6 +1029,7 @@ impl RailWorld {
         if sim.derailment.is_none() {
             self.others.update(&self.kit, sink, &sim.state(), sim.signals.as_ref(), self.view.eye.position);
         }
+        self.open_screens(sim, sink);
         self.lighting.oncoming(self.others.traffic.light);
         let (eye, clock) = (self.view.eye.position, state::clock(sim));
         // The people of a street are hidden with it.

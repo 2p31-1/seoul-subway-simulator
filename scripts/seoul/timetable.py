@@ -17,6 +17,28 @@ def seconds(value):
     h,m,s=map(int,value.split(':'))
     return ((h+24 if h<3 else h)*60+m)*60+s
 
+# Two weekday trains of Line 5 are booked to leave a station the moment they
+# arrive. The new times are estimates, not published ones: the running and
+# standing times of the trains before and after. S5153 has no time in hand, so
+# its later stops move by a minute. S5694 is on time again at the next stop.
+# Train, station: arrival and departure in the workbook, then those used here.
+ESTIMATED={
+    ('S5694','강동'):('24:05:10','24:05:10','24:05:10','24:05:30'),
+    ('S5153','강일'):('19:26:50','19:26:50','19:26:50','19:27:20'),
+    ('S5153','미사'):('19:28:40','19:28:40','19:29:10','19:29:40'),
+    ('S5153','하남풍산'):('19:31:10','19:31:40','19:32:10','19:32:40'),
+    ('S5153','하남시청'):('19:33:30','19:34:00','19:34:30','19:35:00'),
+    ('S5153','하남검단산'):('19:36:30','','19:37:30',''),
+}
+def estimate(number,calls):
+    rows=[(c,[*map(seconds,ESTIMATED[number,c[0]])]) for c in calls if (number,c[0]) in ESTIMATED]
+    if not rows:return
+    # A newer workbook may have other times under the same number.
+    if any(c[1:]!=t[:2] for c,t in rows):
+        print('Left as booked',number)
+        return
+    for c,t in rows:c[1:]=t[2:]
+
 def match(stations,names,loop):
     if loop:stations=stations[:-1]*2
     for d in (1,-1):
@@ -47,6 +69,7 @@ for number in [*'123456789',*lines]:
                 name=s['staName']
                 if name in ('마전','시흥연결선') and k=='K1':continue
                 calls.append([alias.get(name,name),seconds(s['arr']),seconds(s['dpt'])])
+            if k=='K5' and not day:estimate(str(t['trainnum']),calls)
             names=[n for n,a,b in calls]
             kind=labels[t['express']]
             if kind=='급행' and k=='K1' and '동인천' in names and '동암' in names and not calls[names.index('동암')][1]:kind='특급'

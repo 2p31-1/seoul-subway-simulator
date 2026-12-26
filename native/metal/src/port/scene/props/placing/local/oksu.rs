@@ -9,5 +9,5 @@ fn draw(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod) {
     let f = Frame::new(b, p, yaw);
     litter(b, f.at(-0.42, 0., 0.02), yaw, seed, lod, Litter::Recycling);
     litter(b, f.at(0.14, 0., -0.05), yaw + 0.2, seed.wrapping_add(1), lod, Litter::Recycling);
-    litter(b, f.at(0.58, 0., 0.04), yaw, seed, lod, Litter::TrashBag);
+    litter(b, f.at(0.58, 0., 0.04), yaw + sway(seed, 45, js::PI), seed, lod, Litter::TrashBag);
 }

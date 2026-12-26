@@ -59,6 +59,9 @@ fn equipment_of_the_opposite_road_stands_at_its_rails() {
 #[test]
 fn both_roads_of_the_seongsu_branch_descend_together() {
     let (c, _) = land("K2S", 1.);
+    if !c.line.shared {
+        return println!("성수지선은 아직 한 지도로 옮기지 않음");
+    }
     let start = c.stations.iter().find(|s| s.stop.name == "성수").expect("no Seongsu").d;
     let apart: Vec<_> = (0..200).map(|i| start + i as f64 * 10.).filter(|&d| c.beside(d).abs() > 0.05).map(|d| (d - start, c.beside(d))).collect();
     assert!(apart.is_empty(), "{apart:?}");

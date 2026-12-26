@@ -18,6 +18,12 @@ const REFUSE: f64 = 0.25;
 /// Main streets of this width are kept clear in all the photographs.
 const MAIN: f64 = 12.;
 
+/// Whether something that takes `half` to each side of `d` comes near the
+/// blocks of any crossing of the row, which reach 1.78 m from its middle.
+pub(crate) fn on_crossing(walks: &[f64], d: f64, half: f64) -> bool {
+    walks.iter().any(|t| js::abs(d - t) < 1.9 + half)
+}
+
 /// Called once for each side of a street, after its lamps and trees.
 pub(crate) fn along(b: &Batch, walk: &Side<'_>) {
     local::by_kerb(b, walk, PAVING);

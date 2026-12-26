@@ -7,9 +7,10 @@
 //! enforcement rule on pedestrian safety facilities, table 1.
 //! No operator emblem, brand or telephone number is printed.
 use super::form::{Form, GLOSSY, LENS, MATTE, METAL, Made, P};
-use super::platform::print;
+use super::platform::matte;
 use super::*;
 use crate::canvas::{Align, Baseline, Font, Pen, hex};
+use crate::scene::street_finish::{LED, lamp_pool};
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -70,15 +71,27 @@ impl Street {
 
 /// Draw one object. Returns the size of its box, ground included.
 pub fn model(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, kind: Street) -> Vector3 {
-    let made = mesh(kind, lod);
-    made.put(b, p, yaw);
+    // Every other heap has its bags the other way round.
+    let other = kind == Bags && seed & 64 != 0;
+    let made = if other { other_bags(lod) } else { mesh(kind, lod) };
+    if kind == LampHood {
+        made.lit(b, p, yaw, HOOD_GLASS);
+        if b.kit.has(LED) {
+            // Its light on the ground, 5 m across, est.
+            let (s, c) = js::sin_cos(yaw);
+            let turn = *Quaternion::default().set_from_axis_angle(v3(0., 1., 0.), yaw);
+            lamp_pool(b, v3(p.x + 0.42 * s, p.y + 0.08, p.z + 0.42 * c), turn, 5., 5.);
+        }
+    } else {
+        made.put(b, p, yaw);
+    }
     let f = Frame::new(b, p, yaw);
     if lod == Lod::Near {
         lettering(&f, kind);
     }
     if kind == Bags && seed & 1 == 1 {
         // A late bag on the other end, so that two heaps differ.
-        mesh_of("late bag", lod, late_bag).put(b, f.at(0.62, 0., 0.42), yaw + seed as f64);
+        mesh_of("late bag", lod, late_bag).put(b, f.at(if other { -0.62 } else { 0.62 }, 0., 0.42), yaw + seed as f64);
     }
     let [low, high] = made.bounds();
     v3(2. * js::max(-low[0], high[0]), high[1], 2. * js::max(-low[2], high[2]))
@@ -98,12 +111,33 @@ pub(super) fn mesh_of(name: &str, lod: Lod, draw: impl FnOnce(&mut Form, bool)) 
         })
         .clone()
 }
+/// `Bags` with left and right exchanged. A heap is a batch of its own, so this
+/// costs no further draw.
+pub fn other_bags(lod: Lod) -> Arc<Made> {
+    mesh_of("other bags", lod, |f, near| bags(f, near, -1.))
+}
+/// How much of a cycle and of its rack is drawn.
+#[derive(Clone, Copy, PartialEq)]
+enum Tier {
+    Full,
+    /// For the many of a long row, which people come close to as well.
+    Row,
+    /// From 25 m on, where 5 mm are less than half a pixel.
+    Far,
+}
+/// The cycle, or its rack, for the back of a row that is close by.
+pub fn in_a_row(kind: Street) -> Arc<Made> {
+    mesh_of(&format!("{kind:?} in a row"), Lod::Mid, |f, _| match kind {
+        CycleRack => cycle_rack(f, Tier::Row),
+        _ => cycle(f, Tier::Row),
+    })
+}
 pub fn mesh(kind: Street, lod: Lod) -> Arc<Made> {
     mesh_of(&format!("{kind:?}"), lod, |f, near| match kind {
         Lamp => lamp(f, near, false),
         LampTwin => lamp(f, near, true),
         PoleGear => pole_gear(f, near),
-        Bags => bags(f, near),
+        Bags => bags(f, near, 1.),
         FoodBins => food_bins(f, near),
         ClothesBin => clothes_bin(f, near),
         BollardSteel => bollard(f, near, false),
@@ -114,8 +148,8 @@ pub fn mesh(kind: Street, lod: Lod) -> Arc<Made> {
         LidValve => lid_valve(f, near),
         NoParking => no_parking(f, near),
         TyrePost => tyre_post(f, near),
-        CycleRack => cycle_rack(f, near),
-        Cycle => cycle(f, near),
+        CycleRack => cycle_rack(f, if near { Tier::Full } else { Tier::Far }),
+        Cycle => cycle(f, if near { Tier::Full } else { Tier::Far }),
         PostBox => post_box(f, near),
         Barrier => barrier(f, near),
         LampHood => lamp_hood(f, near),
@@ -126,6 +160,7 @@ const GALVANISED: u32 = 0xa9aeb0;
 const DARK: u32 = 0x3a3f42;
 const CABLE: u32 = 0x202224;
 const CAST: u32 = 0x4b4a47;
+const HOOD_GLASS: u32 = 0xeae3c8;
 
 fn bolts(f: &mut Form, tint: u32, at: impl Iterator<Item = P>) {
     for [x, y, z] in at {
@@ -297,7 +332,8 @@ fn sack(f: &mut Form, near: bool, at: P, [r, h]: [f64; 2], lean: [f64; 2], seed:
         .collect();
     f.loft(GLOSSY, tint, &rings, [true, true]);
 }
-fn bags(f: &mut Form, near: bool) {
+/// `side` is -1 for the heap seen in a mirror.
+fn bags(f: &mut Form, near: bool, side: f64) {
     // General waste is white or pale, food waste yellow, recycling clear.
     for (at, size, lean, seed, tint) in [
         ([-0.46, 0., -0.05], [0.29, 0.70], [0.06, 0.02], 0.4, 0xdfe2dd),
@@ -307,14 +343,14 @@ fn bags(f: &mut Form, near: bool) {
         ([0.26, 0., 0.30], [0.13, 0.30], [-0.03, 0.03], 1.2, 0xe3c33f),
         ([-0.15, 0.50, -0.02], [0.17, 0.38], [-0.06, 0.04], 4.4, 0xe1e4e0),
     ] {
-        sack(f, near, at, size, lean, seed, tint);
+        sack(f, near, [at[0] * side, at[1], at[2]], size, [lean[0] * side, lean[1]], seed, tint);
     }
     // Flattened cartons behind, tied with tape.
     for (i, tint) in [0xa9855a, 0xb79468, 0x9f7a50, 0xb08d60].into_iter().enumerate() {
         let k = i as f64;
         f.moved(
             |[x, y, z]| [x, y, z - 0.10 * y],
-            |f| f.block(MATTE, tint, [-0.62 + k * 0.05, 0.31 - 0.02 * k, -0.36 - 0.022 * k], [0.62 - 0.04 * k, 0.62 - 0.04 * k, 0.017], 0.),
+            |f| f.block(MATTE, tint, [(-0.62 + k * 0.05) * side, 0.31 - 0.02 * k, -0.36 - 0.022 * k], [0.62 - 0.04 * k, 0.62 - 0.04 * k, 0.017], 0.),
         );
     }
 }
@@ -448,7 +484,7 @@ fn lid_sewer(f: &mut Form, near: bool) {
             f.at([x, 0.0042, z], js::atan2(x, z), |f| f.tapered(MATTE, 0x5c5b57, [0., 0.0025, 0.], [0.030, 0.005, 0.022], [0.022, 0.014], 0.));
         }
     }
-    f.turned(MATTE, 0x5c5b57, [0., 0.004, 0.], &[(0.085, 0.), (0.082, 0.005), (0.068, 0.005), (0.066, 0.0005), (0., 0.0008)], 24);
+    f.turned(MATTE, 0x5c5b57, [0., 0.004, 0.], &[(0.085, 0.), (0.082, 0.005), (0.068, 0.005), (0.066, 0.0015), (0., 0.0018)], 24);
     for s in [-1., 1.] {
         f.block(MATTE, 0x191918, [s * 0.304, 0.0045, 0.], [0.026, 0.003, 0.05], 0.);
     }
@@ -527,7 +563,7 @@ fn lamp_hood(f: &mut Form, near: bool) {
     let hood = [(0.24, 3.905), (0.34, 3.89), (0.35, 3.90), (0.345, 3.915), (0.22, 3.99), (0.10, 4.03), (0.06, 4.09), (0.03, 4.10)];
     f.turned(GLOSSY, 0x5f6665, [0., 0., z], &hood, round);
     let bowl = [(0.02, 3.66), (0.12, 3.68), (0.20, 3.74), (0.238, 3.82), (0.245, 3.905)];
-    f.turned(LENS, 0xeae3c8, [0., 0., z], &bowl, round);
+    f.turned(LENS, HOOD_GLASS, [0., 0., z], &bowl, round);
     if near {
         f.rod(METAL, steel, [0., 3.96, 0.03], [0., 3.96, z - 0.24], 0.009, 6);
         f.turned(METAL, 0x6d7271, [0., 1.02, 0.], &[(0.062, 0.), (0.062, 0.03)], sides);
@@ -582,35 +618,39 @@ fn tyre_post(f: &mut Form, near: bool) {
     }
 }
 
-fn cycle_rack(f: &mut Form, near: bool) {
-    let n = if near { 12 } else { 6 };
+fn cycle_rack(f: &mut Form, tier: Tier) {
+    let (near, far) = (tier == Tier::Full, tier == Tier::Far);
+    let n = if near { 8 } else if far { 3 } else { 6 };
+    let edge = |r: f64| if far { 0. } else { r };
     let steel = 0xb9bdbe;
-    f.block(METAL, 0x8d9294, [0., 0.02, 0.], [3.60, 0.04, 0.14], 0.006);
+    f.block(METAL, 0x8d9294, [0., 0.02, 0.], [3.60, 0.04, 0.14], edge(0.006));
     for i in 0..5 {
         let x = (i as f64 - 2.) * 0.75;
         // A hoop holds the front wheel.
         for s in [-1., 1.] {
-            f.tube(
+            f.pipe(
                 METAL,
                 steel,
                 &[[x + s * 0.045, 0.04, -0.05], [x + s * 0.045, 0.40, -0.03], [x + s * 0.040, 0.47, 0.03], [x + s * 0.045, 0.40, 0.09], [x + s * 0.045, 0.04, 0.11]],
                 [0.011; 2],
-                n.min(8),
+                n,
             );
         }
-        f.block(GLOSSY, 0x3d8f58, [x + 0.10, 0.27, -0.02], [0.05, 0.46, 0.09], 0.012);
+        f.block(GLOSSY, 0x3d8f58, [x + 0.10, 0.27, -0.02], [0.05, 0.46, 0.09], edge(0.012));
         if near {
-            f.block(GLOSSY, 0xe7e9e4, [x + 0.10, 0.42, 0.027], [0.034, 0.08, 0.004], 0.001);
+            f.block(GLOSSY, 0xe7e9e4, [x + 0.10, 0.42, 0.027], [0.034, 0.08, 0.004], 0.);
             f.block(METAL, 0x6e7476, [x + 0.10, 0.31, 0.03], [0.022, 0.03, 0.01], 0.002);
         }
     }
 }
-fn cycle(f: &mut Form, near: bool) {
+fn cycle(f: &mut Form, tier: Tier) {
+    let (near, far) = (tier == Tier::Full, tier == Tier::Far);
     // 24 inch wheels, 1.08 m apart. Coordinates from the side: z forward.
     let (r, rear, front) = (0.305, -0.55, 0.53);
     let (white, green) = (0xe6e8e4, 0x3a9a5c);
     let round = if near { 28 } else { 10 };
-    let n = if near { 10 } else { 5 };
+    let n = if near { 10 } else if far { 3 } else { 5 };
+    let edge = |r: f64| if far { 0. } else { r };
     for z in [rear, front] {
         let loop_ = |radius: f64| -> Vec<P> {
             (0..=round)
@@ -620,14 +660,14 @@ fn cycle(f: &mut Form, near: bool) {
                 })
                 .collect()
         };
-        f.tube(MATTE, 0x232425, &loop_(r - 0.021), [0.021; 2], if near { 8 } else { 4 });
-        f.tube(METAL, 0xaeb2b3, &loop_(r - 0.047), [0.010; 2], if near { 6 } else { 3 });
+        f.pipe(MATTE, 0x232425, &loop_(r - 0.021), [0.021; 2], if near { 8 } else { 4 });
+        f.pipe(METAL, 0xaeb2b3, &loop_(r - 0.047), [0.010; 2], if near { 6 } else { 3 });
         f.rod(METAL, 0x9a9fa1, [-0.045, r, z], [0.045, r, z], 0.022, n);
         if near {
             for i in 0..18 {
                 let (s, c) = js::sin_cos(i as f64 / 18. * 2. * js::PI);
                 let side = if i % 2 == 0 { 0.03 } else { -0.03 };
-                f.rod(METAL, 0xc9cccd, [side, r + c * 0.02, z + s * 0.02], [0., r + c * 0.255, z + s * 0.255], 0.0013, 3);
+                f.pipe(METAL, 0xc9cccd, &[[side, r + c * 0.02, z + s * 0.02], [0., r + c * 0.255, z + s * 0.255]], [0.0013; 2], 3);
             }
         }
         // Mudguards cover the top and the rear of the wheel.
@@ -645,26 +685,29 @@ fn cycle(f: &mut Form, near: bool) {
         };
         f.loft(GLOSSY, green, &guard(0.034, 0.012), [true; 2]);
     }
+    let wire_sides = if far { 3 } else { 6 };
     let bar = |f: &mut Form, path: &[P], a: f64, b: f64, tint: u32| f.tube(GLOSSY, tint, path, [a, b], n);
     let (crank, seat, head) = ([0., 0.29, -0.09], [0., 0.62, -0.235], [0., 0.80, 0.345]);
     // Low step-through beam, seat tube, stays, fork.
-    bar(f, &[crank, [0., 0.31, 0.02], [0., 0.42, 0.17], [0., 0.62, 0.29], [0., 0.74, 0.332]], 0.032, 0.028, white);
+    let beam = [crank, [0., 0.31, 0.02], [0., 0.42, 0.17], [0., 0.62, 0.29], [0., 0.74, 0.332]];
+    // Three sides would make this one a third thinner.
+    f.tube(GLOSSY, white, &beam, [0.032, 0.028], n.max(4));
     bar(f, &[crank, seat], 0.022, 0.019, white);
-    f.rod(METAL, 0xbabebf, seat, [0., 0.86, -0.315], 0.0135, n);
+    f.pipe(METAL, 0xbabebf, &[seat, [0., 0.86, -0.315]], [0.0135; 2], n);
     for s in [-1., 1.] {
         bar(f, &[[s * 0.02, 0.29, -0.11], [s * 0.05, r, rear]], 0.011, 0.009, white);
         bar(f, &[[s * 0.015, 0.58, -0.235], [s * 0.05, r + 0.01, rear]], 0.010, 0.008, white);
         bar(f, &[[s * 0.045, 0.68, 0.385], [s * 0.050, 0.45, 0.45], [s * 0.050, r, front]], 0.013, 0.010, white);
         // Raised bar, grips, brake levers, pedals.
-        f.tube(METAL, 0xb4b8b9, &[[0., 1.00, 0.30], [s * 0.10, 1.05, 0.30], [s * 0.20, 1.07, 0.26], [s * 0.29, 1.06, 0.17]], [0.012, 0.011], n);
+        f.pipe(METAL, 0xb4b8b9, &[[0., 1.00, 0.30], [s * 0.10, 1.05, 0.30], [s * 0.20, 1.07, 0.26], [s * 0.29, 1.06, 0.17]], [0.012, 0.011], n);
         f.rod(MATTE, 0x2b2d2f, [s * 0.225, 1.068, 0.238], [s * 0.305, 1.057, 0.155], 0.0165, n);
         if near {
             f.tube(METAL, 0x6d7274, &[[s * 0.19, 1.05, 0.28], [s * 0.24, 1.035, 0.26], [s * 0.30, 1.025, 0.18]], [0.005, 0.004], 5);
             f.tube(MATTE, 0x232425, &[[s * 0.17, 1.06, 0.28], [s * 0.10, 0.96, 0.40], [s * 0.04, 0.82, 0.38]], [0.0028; 2], 4);
         }
         let k = s * 0.165;
-        f.rod(METAL, 0x8d9294, [s * 0.07, 0.29, -0.09], [s * 0.085, 0.29 + k * 0.35, -0.09 + k], 0.010, 6);
-        f.block(MATTE, 0x2b2d2f, [s * 0.135, 0.29 + k * 0.35, -0.09 + k], [0.09, 0.022, 0.075], 0.006);
+        f.rod(METAL, 0x8d9294, [s * 0.07, 0.29, -0.09], [s * 0.085, 0.29 + k * 0.35, -0.09 + k], 0.010, wire_sides);
+        f.block(MATTE, 0x2b2d2f, [s * 0.135, 0.29 + k * 0.35, -0.09 + k], [0.09, 0.022, 0.075], edge(0.006));
     }
     bar(f, &[[0., 0.70, 0.372], head, [0., 0.88, 0.325]], 0.021, 0.021, white);
     f.rod(METAL, 0xb4b8b9, [0., 0.88, 0.325], [0., 1.00, 0.30], 0.014, n);
@@ -679,10 +722,10 @@ fn cycle(f: &mut Form, near: bool) {
     let top = [outline(0.862, 0.80), outline(0.885, 1.), outline(0.915, 0.98), outline(0.930, 0.72)];
     f.loft(MATTE, 0x26282a, &top, [true; 2]);
     // Terminal on the bar, chain case, basket, rack plate, stand.
-    f.block(GLOSSY, 0x2d3133, [0., 1.055, 0.335], [0.12, 0.075, 0.05], 0.012);
-    f.block(GLOSSY, green, [0.055, 0.30, -0.30], [0.014, 0.10, 0.54], 0.005);
-    f.block(GLOSSY, green, [0., 0.645, rear + 0.02], [0.11, 0.17, 0.19], 0.02);
-    f.rod(METAL, 0x7c8183, [-0.05, 0.25, -0.18], [-0.17, 0.005, -0.23], 0.008, 6);
+    f.block(GLOSSY, 0x2d3133, [0., 1.055, 0.335], [0.12, 0.075, 0.05], edge(0.012));
+    f.block(GLOSSY, green, [0.055, 0.30, -0.30], [0.014, 0.10, 0.54], edge(0.005));
+    f.block(GLOSSY, green, [0., 0.645, rear + 0.02], [0.11, 0.17, 0.19], edge(0.02));
+    f.rod(METAL, 0x7c8183, [-0.05, 0.25, -0.18], [-0.17, 0.005, -0.23], 0.008, wire_sides);
     let basket = |y: f64, k: f64| -> [P; 4] {
         let (w, z0, z1) = (0.165 * k, 0.40, 0.40 + 0.25 * k);
         [[-w, y, z0], [w, y, z0], [w, y, z1], [-w, y, z1]]
@@ -691,28 +734,28 @@ fn cycle(f: &mut Form, near: bool) {
     let wire = 0x3a3e41;
     for i in 0..4 {
         let j = (i + 1) % 4;
-        f.rod(GLOSSY, wire, rim[i], rim[j], 0.006, 6);
-        f.rod(GLOSSY, wire, foot[i], foot[j], 0.005, 6);
-        f.rod(GLOSSY, wire, foot[i], rim[i], 0.005, 6);
+        f.rod(GLOSSY, wire, rim[i], rim[j], 0.006, wire_sides);
+        f.rod(GLOSSY, wire, foot[i], foot[j], 0.005, wire_sides);
+        f.rod(GLOSSY, wire, foot[i], rim[i], 0.005, wire_sides);
         if near {
             let mix = |a: P, b: P, t: f64| -> P { std::array::from_fn(|k| a[k] + (b[k] - a[k]) * t) };
             for k in 1..8 {
                 let t = k as f64 / 8.;
-                f.rod(GLOSSY, wire, mix(foot[i], foot[j], t), mix(rim[i], rim[j], t), 0.0022, 4);
+                f.pipe(GLOSSY, wire, &[mix(foot[i], foot[j], t), mix(rim[i], rim[j], t)], [0.0022; 2], 4);
             }
             for t in [0.25, 0.5, 0.75] {
-                f.rod(GLOSSY, wire, mix(foot[i], rim[i], t), mix(foot[j], rim[j], t), 0.0022, 4);
+                f.pipe(GLOSSY, wire, &[mix(foot[i], rim[i], t), mix(foot[j], rim[j], t)], [0.0022; 2], 4);
             }
             if i == 0 {
                 for k in 1..8 {
                     let t = k as f64 / 8.;
-                    f.rod(GLOSSY, wire, mix(foot[0], foot[1], t), mix(foot[3], foot[2], t), 0.0022, 4);
+                    f.pipe(GLOSSY, wire, &[mix(foot[0], foot[1], t), mix(foot[3], foot[2], t)], [0.0022; 2], 4);
                 }
             }
         }
     }
-    f.block(LENS, 0xf2f1e4, [0., 0.72, 0.665], [0.05, 0.045, 0.03], 0.01);
-    f.block(LENS, 0xb7272a, [0., 0.60, rear - 0.085], [0.06, 0.035, 0.014], 0.005);
+    f.block(LENS, 0xf2f1e4, [0., 0.72, 0.665], [0.05, 0.045, 0.03], edge(0.01));
+    f.block(LENS, 0xb7272a, [0., 0.60, rear - 0.085], [0.06, 0.035, 0.014], edge(0.005));
 }
 
 fn post_box(f: &mut Form, near: bool) {
@@ -762,11 +805,11 @@ fn paper(p: &Pen, w: f64, h: f64, tint: u32) {
     p.set_fill_style(hex(tint));
     p.fill_rect(0., 0., w, h);
 }
-/// Generic words, drawn just in front of their panels.
+/// Generic words, drawn just in front of their panels. None is lit from within.
 fn lettering(f: &Frame<'_>, kind: Street) {
     match kind {
         NoParking => {
-            let key = print(f.batch, "props-kr-no-parking", 320., 560., 0.9, |p, w, h| {
+            let key = matte(f.batch, "props-kr-no-parking", 320., 560., 0.9, 1., |p, w, h| {
                 paper(p, w, h, 0xf2c12e);
                 p.begin_path();
                 p.arc(w / 2., 128., 92., 0., 2. * js::PI);
@@ -794,7 +837,7 @@ fn lettering(f: &Frame<'_>, kind: Street) {
             }
         }
         Barrier => {
-            let key = print(f.batch, "props-kr-barrier", 640., 124., 0.92, |p, w, h| {
+            let key = matte(f.batch, "props-kr-barrier", 640., 124., 0.92, 1., |p, w, h| {
                 paper(p, w, h, 0xe9ac18);
                 words(p, "안 전 제 일", [w / 2., 66.], 560., 86., 0x1f1f20);
             });
@@ -803,7 +846,7 @@ fn lettering(f: &Frame<'_>, kind: Street) {
             }
         }
         ClothesBin => {
-            let key = print(f.batch, "props-kr-clothes", 640., 260., 0.88, |p, w, h| {
+            let key = matte(f.batch, "props-kr-clothes", 640., 260., 0.88, 1., |p, w, h| {
                 paper(p, w, h, 0xe9ebe2);
                 words(p, "의류 수거함", [w / 2., 84.], 580., 112., 0x23593f);
                 words(p, "옷 · 신발 · 가방 · 담요", [w / 2., 176.], 580., 46., 0x33383a);
@@ -812,13 +855,13 @@ fn lettering(f: &Frame<'_>, kind: Street) {
             f.panel(key, 0., 0.62, 0.3775, 0.62, 0.252, 0xffffff);
         }
         PostBox => {
-            let key = print(f.batch, "props-kr-post", 360., 85., 0.92, |p, w, h| {
+            let key = matte(f.batch, "props-kr-post", 360., 85., 0.92, 1., |p, w, h| {
                 paper(p, w, h, 0xf1efe8);
                 words(p, "우 편", [w / 2. - 66., 45.], 150., 56., 0xb8242a);
                 words(p, "POST", [w / 2. + 78., 45.], 150., 44., 0xb8242a);
             });
             f.panel(key, 0., 0.93, 0.2142, 0.345, 0.0815, 0xffffff);
-            let key = print(f.batch, "props-kr-post-times", 300., 195., 0.92, |p, w, h| {
+            let key = matte(f.batch, "props-kr-post-times", 300., 195., 0.92, 1., |p, w, h| {
                 paper(p, w, h, 0xf1efe8);
                 words(p, "수집 시각", [w / 2., 32.], 260., 34., 0x2d3133);
                 for (i, row) in ["평일  14:00", "토 · 공휴일 쉼"].into_iter().enumerate() {
@@ -838,6 +881,7 @@ mod tests {
     use super::*;
     use crate::model::Shape;
     use crate::scene::storefronts::testing::batch;
+    use crate::scene::street_finish::{LED, street_materials};
 
     /// Width, height and depth in metres, and the most triangles near and far.
     const SIZES: [(Street, [f64; 3], usize, usize); 19] = [
@@ -855,8 +899,8 @@ mod tests {
         (LidValve, [0.25, 0.012, 0.25], 420, 160),
         (NoParking, [0.46, 0.93, 0.46], 700, 420),
         (TyrePost, [0.66, 1.02, 0.66], 1700, 420),
-        (CycleRack, [3.61, 0.51, 0.25], 2200, 1100),
-        (Cycle, [0.64, 1.10, 1.78], 11000, 2400),
+        (CycleRack, [3.61, 0.51, 0.25], 1600, 340),
+        (Cycle, [0.64, 1.10, 1.78], 4100, 880),
         (PostBox, [0.47, 1.29, 0.53], 900, 260),
         (Barrier, [1.18, 0.91, 0.54], 1100, 420),
         (LampHood, [0.71, 4.60, 1.56], 1700, 420),
@@ -864,6 +908,7 @@ mod tests {
 
     #[test]
     fn sizes_and_costs_stay_as_listed() {
+        let mut wrong = vec![];
         for (kind, limit, near, far) in SIZES {
             for (lod, most) in [(Lod::Near, near), (Lod::Mid, far)] {
                 let made = mesh(kind, lod);
@@ -871,15 +916,32 @@ mod tests {
                 let size = [2. * high[0].max(-low[0]), high[1], 2. * high[2].max(-low[2])];
                 let count = made.triangles();
                 println!("{kind:?} {lod:?} {size:.3?} {count}");
-                assert!((0..3).all(|i| size[i] <= limit[i] + 1e-6), "{kind:?} {lod:?} {size:?}");
-                assert!(low[1] >= -1e-6 && low[1] < 0.35 || kind == PoleGear, "{kind:?} floats: {}", low[1]);
-                assert!(count <= most, "{kind:?} {lod:?} {count} > {most}");
-                assert!(form::volume(&made) > 0., "{kind:?} is inside out");
+                for (fits, what) in [
+                    ((0..3).all(|i| size[i] <= limit[i] + 1e-6), "is too large"),
+                    (low[1] >= -1e-6 && low[1] < 0.35 || kind == PoleGear, "floats or is sunk"),
+                    (count <= most, "has too many triangles"),
+                    (form::volume(&made) > 0., "is inside out"),
+                ] {
+                    if !fits {
+                        wrong.push(format!("{kind:?} {lod:?} {what}: {low:?} {size:?} {count}"));
+                    }
+                }
             }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
         assert_eq!(SIZES.map(|s| s.0), Street::ALL);
     }
 
+    #[test]
+    fn the_hooded_lamp_burns_with_the_street_lamps() {
+        let f = batch();
+        street_materials(&f.kit);
+        let b = Batch::new(&f.course, &f.kit, "street furniture");
+        model(&b, v3(0., 0., 0.), 0.3, 0, Lod::Near, LampHood);
+        assert!(b.uses(LED) && !b.uses(LENS));
+        // Steel, hood, glass and the light on the ground.
+        assert_eq!(b.finish().draws.len(), 4);
+    }
     #[test]
     fn many_copies_share_their_draws() {
         let f = batch();

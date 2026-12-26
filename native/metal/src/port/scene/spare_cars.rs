@@ -42,7 +42,8 @@ pub fn door_centres(c: &Course, st: &Platform) -> Vec<f64> {
 pub fn chains(b: &Batch, st: &Platform, apron: &Apron, f: f64) {
     let &Apron { left, right, fence } = apron;
     let c = &b.course;
-    if st.stop.code == "907" {
+    // A fence of bars closes the island of Gaehwa.
+    if st.stop.code == "907" || super::props::placing::platform::ends_gaehwa::screens(c, st).is_some() {
         return;
     }
     let spare = spare_cars(c, st);
