@@ -11,4 +11,5 @@ for f in sorted(glob.glob(T+'gen/*.pkl')):
     cover(0,0,16); c=geo.get_coordinates(geo.segmentize(fp,1.)); w=[(_cover.get((int(x//4096),int(z//4096)))is not None and _cover[int(x//4096),int(z//4096)][int(z//16)&255,int(x//16)&255]==1) for x,z in c]
     rows=[r for r in read('buildings')+read('infill') if b[0]<r[0]<b[2] and b[1]<r[1]<b[3]]; q=footprints(rows); a,k=t.query(q,'intersects'); ov=sum(geo.area(geo.intersection(q[x],fp[y]))>1 for x,y in zip(a,k))
     a,k=t.query(fp,'intersects'); se=sum(x<y and geo.area(geo.intersection(fp[x],fp[y]))>1 for x,y in zip(a,k))
-    print(d['at'],len(fp),'선로',hit(tr),'길',hit(st),'구내',hit(yd),'출구',hit(en),'물(벽의 점)',sum(w),'기존 건물',ov,'서로',se)
+    va=[g for g in valleys() if g.intersects(geo.box(*b))]
+    print(d['at'],len(fp),'냇물',hit(va),'선로',hit(tr),'길',hit(st),'구내',hit(yd),'출구',hit(en),'물(벽의 점)',sum(w),'기존 건물',ov,'서로',se)

@@ -26,6 +26,7 @@ class World:
         s.osm=[(k,i,tg,geo.from_wkb(w)) for k,i,tg,w in pickle.load(open(T+'osm.pkl','rb'))]
         s.ot=geo.STRtree([o[3] for o in s.osm])
         s.masts=[r[:2] for r in json.loads(gzip.open(D+'seoul-power.bin').read())[0] if r[3]<2]
+        s.valleys=valleys(1.2)
         s.gates=[(e['x'],e['z']) for e in json.load(open(W+'native/metal/src/port/data/subway-entrances.json'))]
         print('자료',round(time.time()-t,1),'초',file=sys.stderr)
     def tracks(s,box):
@@ -76,6 +77,7 @@ def make(w,fi,fj):
     alley=[(g,LANES[tg['highway']],tg) for tg,g in ways if tg.get('highway') in LANES and not tg.get('area') and tg.get('service') not in ('parking_aisle',)]
     osmroad=[g.buffer(WIDE[tg['highway']],cap_style='flat') for tg,g in ways if tg.get('highway') in WIDE and not tg.get('area')]
     wet=[g for tg,g in areas if tg.get('natural')=='water' or tg.get('waterway') in('riverbank','dock')]+[g.buffer(3) for tg,g in ways if tg.get('waterway') in('stream','river','canal','ditch','drain')]
+    wet+=[g for g in w.valleys if g.intersects(frame)]
     hold=[g for tg,g in areas if on(tg,HOLD)]; green=[g for tg,g in areas if on(tg,GREEN)]; farm=[g for tg,g in areas if tg.get('landuse') in FARM]
     works=grid([g for tg,g in areas if tg.get('landuse')in('industrial','port')]); trade=grid([g for tg,g in areas if tg.get('landuse')in('commercial','retail') or tg.get('amenity')=='marketplace'])
     gates=[geo.Point(p).buffer(9) for p in w.gates if box[0]<p[0]<box[2] and box[1]<p[1]<box[3]]
