@@ -18,14 +18,19 @@ pub struct Ratings {
     pub base: f64,
     /// a + b v + c v²
     pub drag: [f64; 3],
+    /// Sideways acceleration in m/s² that the advisory speed of a bend allows,
+    /// cant left out.
+    pub bend: f64,
 }
 /// All lines but the GTX, as in `rail_core`. What is published of them is in
 /// docs/train-performance.md and not used yet.
 const COMMUTER: Ratings =
-    Ratings { accel: 3., brake: 3.5, emergency: 1.31 * 3.6, forced: 1.36, base: 11., drag: [0.014, 0., 0.000086] };
+    Ratings { accel: 3., brake: 3.5, emergency: 1.31 * 3.6, forced: 1.36, base: 11., drag: [0.014, 0., 0.000086], bend: 1.02 };
 /// 16 motors of 390 kW for some 430 t with everybody aboard, or 13.4 W/kg with
 /// the rotating masses. The drag is that measured on the ITX-Cheongchun, with
-/// half as much air again for the tunnel.
+/// half as much air again for the tunnel. In bends it may use 260 mm of cant and
+/// cant deficiency together, the limit of the rules for new track in ballast,
+/// over the 1.5 m between the rail heads. The rules allow 310 mm on slabs.
 const EXPRESS: Ratings = Ratings {
     accel: 2.5,
     brake: 3.,
@@ -33,6 +38,7 @@ const EXPRESS: Ratings = Ratings {
     forced: 4. / 3.6,
     base: 13.4 / (2.5 / 3.6),
     drag: [0.0112, 0.000453, 0.0000337],
+    bend: 9.81 * 0.26 / 1.5,
 };
 
 impl Default for Ratings {
@@ -55,6 +61,10 @@ impl Ratings {
     }
     pub fn rolling(&self, speed: f64, grade: f64) -> f64 {
         -self.resistance(speed) - grade * 9.806
+    }
+    /// The advisory speed of a bend of so many 1/m, in km/h.
+    pub fn bend_speed(&self, curvature: f64) -> f64 {
+        ((self.bend / curvature.abs().max(0.0001)).sqrt() * 3.6).max(28.)
     }
     /// The full service brake.
     pub fn service(&self) -> f64 {
@@ -128,6 +138,12 @@ mod tests {
         assert!(t[0] < 27. && t[1] < 48. && t[2] < 95. && t[4] < 145., "{t:?}");
         // As fast as the motors allow, not more.
         assert!(r.traction(50.) * 50. <= 6240. / (430. * 1.08) + 0.01);
+    }
+    #[test]
+    fn the_gtx_leans_into_bends() {
+        let speed = |code: &str, radius: f64| Ratings::of(code).bend_speed(-1. / radius);
+        assert!((speed("K9", 520.) - 82.9).abs() < 0.1 && (speed("Ko", 520.) - 107.1).abs() < 0.1);
+        assert_eq!(speed("K1", 20.), 28.);
     }
     #[test]
     fn the_way_up_costs_time() {
