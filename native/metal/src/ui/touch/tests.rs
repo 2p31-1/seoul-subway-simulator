@@ -719,6 +719,42 @@ fn the_timetable_is_written_below_the_next_stop() {
     }
 }
 
+/// A passenger reads all times in one column at the edge, above the buttons
+/// to walk and to fly.
+#[test]
+fn the_times_stay_together_above_the_pad() {
+    use super::trip::{Mode, Timing};
+    let (j, mut t, mut scene) = example();
+    scene.times = true;
+    (t.mode, t.phase, t.speed) = (Mode::Ride, Phase::Open, 0.);
+    let station = j.stations[t.target].name.clone();
+    t.timing = Some(Timing { station, stops: true, arrive: Some(43400.), dwell: Some(30.), close: Some(43425.), depart: Some(43430.), late: Some(72.), estimated: true });
+    let mut wrong = Vec::new();
+    for (w, h, insets) in [(320., 568., [20., 0., 0., 0.]), (568., 320., [0.; 4]), (667., 375., [0.; 4]), (393., 852., [59., 0., 34., 0.]), (852., 393., [0., 59., 21., 59.]), (744., 1133., [24., 0., 20., 0.])] {
+        for view in [View::Passenger, View::Window, View::Drone, View::Free, View::Glide] {
+            for (lefty, awake, size) in [false, true].into_iter().flat_map(|l| [false, true].into_iter().flat_map(move |a| [1., 2.].map(|s| (l, a, s)))) {
+                (scene.lefty, scene.view) = (lefty, view);
+                let mut hud = TouchHud::new(Screen { pad: size, ..Screen::new(w, h, 2., insets) }, 0.);
+                hud.update(&j, &t, &scene, if awake { 0. } else { 9000. });
+                let name = format!("{w}x{h} {view:?} 왼손 {lefty} {awake} {size}");
+                let texts = hud.texts();
+                let leave = texts.iter().find(|(words, _)| words.contains("출발")).unwrap_or_else(|| panic!("{name}: 출발 없음")).1;
+                let first = leave.x;
+                let title = texts.iter().map(|(_, b)| b).filter(|b| b.y < leave.y).map(|b| b.x).fold(f32::MAX, f32::min);
+                if !lefty && (first - title).abs() > 4. {
+                    wrong.push(format!("{name}: 줄이 {title}가 아니라 {first}에서 시작"));
+                }
+                for (words, b) in &texts {
+                    for a in hud.spots().iter().filter(|s| matches!(s.part, Part::Fly(_) | Part::ResetCamera) && b.grow(-1., -1.).meets(s.area)) {
+                        wrong.push(format!("{name}: {:?}와 글 {words}", a.part));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} 곳\n{}", wrong.len(), wrong.join("\n"));
+}
+
 /// The radio opens a small list beside its button, whose choices are sent and
 /// close it.
 #[test]

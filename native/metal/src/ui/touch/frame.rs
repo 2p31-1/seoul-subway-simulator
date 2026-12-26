@@ -642,7 +642,8 @@ impl Build<'_> {
         };
         let mut lines: Vec<Vec<Vec<(Label, Color)>>> = vec![times.first.iter().map(part).collect(), times.second.iter().map(part).collect()];
         lines[0].extend(times.late.iter().map(|(words, how)| vec![(label(words, t), how.color())]));
-        let (left, most) = self.upper();
+        // The pad is laid out later and stays below these lines.
+        let (left, most) = self.beside(false);
         let (mut x, mut y, high) = (x, y, tall.max(14.4) + 2.);
         let mut fresh = false;
         for (i, line) in lines.into_iter().filter(|l| !l.is_empty()).enumerate() {
@@ -1523,7 +1524,11 @@ impl Build<'_> {
     fn upper(&self) -> (f32, f32) {
         let s = self.screen;
         let short = s.landscape() && s.height <= 500.;
-        let pad = short && (self.scene.view.flying() || self.scene.view.riding());
+        self.beside(short && (self.scene.view.flying() || self.scene.view.riding()))
+    }
+    /// The same beside the lever, and beside the pad if it is there.
+    fn beside(&self, pad: bool) -> (f32, f32) {
+        let s = self.screen;
         let rows = if s.landscape() { 1. } else { self.scene.branches.len() as f32 };
         let high = self.lever.area.y < self.top + 150. + 50. * rows;
         let lead = match (high && self.scene.lefty, pad) {

@@ -1585,7 +1585,7 @@ fn the_lever_is_shown_while_its_size_changes() {
 #[test]
 #[ignore = "그림"]
 fn pictures_of_the_lever() {
-    use crate::touch::trip::{Journey, Phase as Stage, Scene, Trip, View as Seen};
+    use crate::touch::trip::{Journey, Mode, Phase as Stage, Scene, Timing, Trip, View as Seen};
     let folder = PathBuf::from(std::env::var_os("LEVER_OUTPUT").expect("LEVER_OUTPUT"));
     let all: serde_json::Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
     let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
@@ -1645,6 +1645,10 @@ fn pictures_of_the_lever() {
             ui.prefs.pad_size = size;
             (scene.lefty, scene.view) = (false, seen);
             (scene.glide.speed, scene.glide.height, scene.pace) = (10.9, 42., 40.);
+            // With the longest times beside the buttons to walk.
+            (scene.times, trip.mode, trip.phase) = (true, Mode::Ride, Stage::Open);
+            let station = journey.stations[trip.target].name.clone();
+            trip.timing = Some(Timing { station, stops: true, arrive: Some(43400.), dwell: Some(40.), close: Some(43425.), depart: Some(43430.), late: Some(72.), estimated: true });
             ui.trip();
             for _ in 0..3 {
                 let now = ui.now + 16.;
@@ -1656,6 +1660,7 @@ fn pictures_of_the_lever() {
             }
             save(&mut ui, Some(&View { journey: &journey, trip: &trip, scene: &scene, layer: None }), format!("이동-{width}x{height}-{size}-{seen:?}"));
         }
+        (scene.times, trip.mode, trip.phase, trip.timing) = (false, Mode::Drive, Stage::Driving, None);
         for chosen in [None, Some(9)] {
             let mut ui = interface();
             ui.resize(Window { width, height, scale: 2. }, true, insets);
