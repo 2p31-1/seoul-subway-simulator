@@ -3,7 +3,7 @@ use crate::canvas::{Ink, Pen, hex};
 use crate::course::Platform;
 use crate::lines::{Line, Stop};
 use crate::scene::korean_signs::same;
-use crate::scene::sign_readings::reading;
+use crate::scene::sign_readings::plate_reading;
 use crate::scene::station_plaques::{Panel, arrow, pill, spread, text};
 use crate::scene::stations::line_plaques::line_plaque;
 
@@ -39,6 +39,7 @@ fn sheet(stop: &Stop, second: Option<&'static str>, tone: Ink, route: bool, widt
     let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {
         let (black, grey, slate, line, sheet) = (hex(0x1c2025), hex(0x6f7173), hex(0x54565a), hex(0x3b3d41), hex(0xf4f4f6));
         let pick = |dotted: f64, cells: f64| if route { dotted } else { cells };
+        let reading = |name: &str| plate_reading(&s.code, name).unwrap_or("undefined");
         let disc = |x: f64, y: f64, r: f64, n: &str| {
             pill(p, x - r, y - r, 2. * r, 2. * r, r, tone);
             text(p, n, x, y + r * 0.05, r * 1.05, r * 1.75, black, 600, false);

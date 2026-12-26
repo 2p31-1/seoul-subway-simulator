@@ -1,15 +1,19 @@
 //! src/scene/stations/dobongsan-transfer.ts
+use super::landing::{Block, carve};
 use crate::geom::*;
 use crate::js;
 use super::street_face::cut_letters;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, HALF, UNITS, WHITE};
+use crate::scene::other_lines::stop_level;
+use crate::scene::verge::verge_land;
 
 // Line 1 side of Dobongsan. The two islands sit between the four mapped
 // tracks and run dead straight, so this uses world axes like the workshops in
 // dobong.rs. Layout from two aerial views of 2019–20 (data.si.re.kr
 // 06J03513Ac32000 and 06J01004Dc82000), the plan size from OSM. Heights and
 // the inner divisions are estimated. s runs south along Line 1, u to the east.
+// The hall is hollow, and one can walk from the Line 7 door to both islands.
 const YAW: f64 = 0.0653;
 const ORIGIN: (f64, f64) = (6025., -13634.);
 const WALL: u32 = 0xc8cac9;
@@ -21,18 +25,34 @@ const PALE: u32 = 0xd9dddc;
 const POST: u32 = 0xaeb2b1;
 const SHEET: u32 = 0xc3cfd6;
 const ISLANDS: [f64; 2] = [-7.6, 7.6];
+/// East and west side of the stair from the Line 7 passage.
+const RAMP: Span = [16., 20.6];
+/// The most one tread rises. An estimate.
+const RISER: f64 = 0.17;
+const TREAD: u32 = 0xb2b3ae;
 type Span = [f64; 2];
 
 /// Returns the end of the passage from the Line 7 door.
 pub fn dobongsan_transfer(b: &Batch, ground: f64, door: Vector3, floor: f64) -> Vector3 {
-    station_over(b, ground + 0.62, Some((door, floor)))
+    // The tracks of Line 1 are drawn beside this line at the level of their own course.
+    let rail = stop_level(&b.course, "K1", "113").filter(|_| !WEB_LOOK).unwrap_or(ground + 0.62);
+    station_over(b, rail, ground, Some((door, floor)))
 }
-/// The building over the tracks, with `rail` the level of Line 1. From Line 1
+/// The building over the tracks, with `rail` the level of Line 1 and `ground` the
+/// estimated land at the station of the line in the scene. From Line 1
 /// itself (`seven` is empty) the islands and the way from Line 7 are left out:
 /// the course draws its own platforms.
-pub fn station_over(b: &Batch, rail: f64, seven: Option<(Vector3, f64)>) -> Vector3 {
+pub fn station_over(b: &Batch, rail: f64, ground: f64, seven: Option<(Vector3, f64)>) -> Vector3 {
     let (sin, cos) = (js::sin(YAW), js::cos(YAW));
     let at = |s: f64, u: f64, y: f64| v3(ORIGIN.0 + s * sin + u * cos, rail + y, ORIGIN.1 + s * cos - u * sin);
+    // The land under a place, over the rail. It is the estimate where the map is not known.
+    let land = |s: f64, u: f64| {
+        let p = at(s, u, 0.);
+        let seen = verge_land(&b.course).and_then(|land| land.ground.as_ref().map(|ground| ground(p.x, p.z)));
+        js::max(seen.filter(|y| y.is_finite()).unwrap_or(ground), ground - 2.) - rail
+    };
+    // What stands on the ground goes some way into it.
+    let foot = |s: f64, u: f64| if WEB_LOOK { -0.6 } else { js::min(land(s, u), ground - rail) - 0.6 };
     // Limits are south, east and height; the box is centred between them.
     let part = |key: Mat, [s0, s1]: Span, [u0, u1]: Span, [y0, y1]: Span, color: u32| {
         let p = at((s0 + s1) / 2., (u0 + u1) / 2., (y0 + y1) / 2.);
@@ -52,8 +72,14 @@ pub fn station_over(b: &Batch, rail: f64, seven: Option<(Vector3, f64)>) -> Vect
             }
         }
     };
-    // Glazed box with a solid parapet, blue ribbon and an overhanging roof.
-    let block = |[s0, s1]: Span, [u0, u1]: Span, [y0, y1]: Span, over: f64| {
+    // Glazed box with a solid parapet, blue ribbon and an overhanging roof. The voids are the
+    // room inside and its doors.
+    let block = |[s0, s1]: Span, [u0, u1]: Span, [y0, y1]: Span, over: f64, voids: &[Block]| {
+        let part = |key: Mat, s: Span, u: Span, y: Span, color: u32| {
+            for [s, u, y] in carve([s, u, y], voids) {
+                part(key, s, u, y, color);
+            }
+        };
         part(Mat::BASE, [s0, s1], [u0, u1], [y0, y0 + 1.35], WALL);
         part(Mat::GLASS, [s0 + 0.12, s1 - 0.12], [u0 + 0.12, u1 - 0.12], [y0 + 1.35, y1 - 1.2], BLUE);
         part(Mat::BASE, [s0, s1], [u0, u1], [y1 - 1.2, y1], WALL);
@@ -78,6 +104,12 @@ pub fn station_over(b: &Batch, rail: f64, seven: Option<(Vector3, f64)>) -> Vect
     let stair = |[s0, s1]: Span, [u0, u1]: Span, low: f64, rise: f64| {
         let s = [s0, s1];
         slope(Mat::CEMENT, s, [u0, u1], [low - 0.35, low], rise, DECK);
+        // Treads on the slope, as many as the climb asks for.
+        let n = if WEB_LOOK { 0. } else { js::ceil(js::abs(rise) / RISER) };
+        for i in js::range(0., n) {
+            let [(p, y), (q, z)] = [i, i + 1.].map(|i| (s0 + (s1 - s0) * i / n, low + rise * i / n));
+            part(Mat::CEMENT, [p, q], [u0 + 0.03, u1 - 0.03], [js::min(y, z) - 0.02, js::max(y, z)], TREAD);
+        }
         slope(Mat::BASE, s, [u0, u0], [low, low + 1.], rise, WALL);
         slope(Mat::BASE, s, [u1, u1], [low, low + 1.], rise, WALL);
         slope(Mat::GLASS, s, [u0 + 0.02, u0 + 0.02], [low + 1., low + 2.7], rise, BLUE);
@@ -95,7 +127,8 @@ pub fn station_over(b: &Batch, rail: f64, seven: Option<(Vector3, f64)>) -> Vect
 
     // Islands with long flat roofs, pale on top and blue along the edges.
     for u in ISLANDS.into_iter().filter(|_| seven.is_some()) {
-        part(Mat::CEMENT, [-193., 17.], [u - 3.85, u + 3.85], [-0.5, 1.1], 0x8d8f8c);
+        let base = if WEB_LOOK { -0.5 } else { js::min_of([-193., -88., 17.].map(|s| foot(s, u))) };
+        part(Mat::CEMENT, [-193., 17.], [u - 3.85, u + 3.85], [base, 1.1], 0x8d8f8c);
         part(Mat::PAINT, [-193., 17.], [u - 3.88, u + 3.88], [0.98, 1.12], 0xc7c9c4);
         part(Mat::BASE, [-190., -52.], [u - 4.1, u + 4.1], [5.35, 5.6], PALE);
         for k in [-1., 1.] {
@@ -120,7 +153,15 @@ pub fn station_over(b: &Batch, rail: f64, seven: Option<(Vector3, f64)>) -> Vect
     // Concourse on columns. The west half sits under a low sheet roof and the
     // east half under a higher one that tapers south over a glazed strip.
     part(Mat::CEMENT, [-28., 28.], [-20., 28.], [7.35, 8.], DECK);
-    block([-28., 14.], [-20., 22.], [8., 11.7], 0.9);
+    // The room and its doors to the stairs. From Line 1 nobody comes in here.
+    let mut voids = vec![];
+    if !WEB_LOOK && seven.is_some() {
+        let gap = |u0: f64, u1: f64| [[-28.5, -27.], [u0, u1], [7.99, 10.7]];
+        voids.extend([[[-27.8, 13.55], [-19.8, 21.8], [7.99, 11.7]], gap(RAMP[0], RAMP[1])]);
+        voids.extend(ISLANDS.map(|u| gap(u - 2.5, u + 2.5)));
+        hall(&part);
+    }
+    block([-28., 14.], [-20., 22.], [8., 11.7], 0.9, &voids);
     part(Mat::PAINT, [-21., 13.], [-19.4, 0.], [12.27, 12.36], SHEET);
     let edge = |s: f64| 2. + (s + 28.) * 0.2;
     let upper = |[s, u]: [f64; 2], y: f64| at(s, u, y + if s > -28. { -(s + 28.) * 0.02 } else { 0. });
@@ -168,8 +209,9 @@ pub fn station_over(b: &Batch, rail: f64, seven: Option<(Vector3, f64)>) -> Vect
     part(Mat::CEMENT, [28., 44.2], [6.4, 12.2], [11.5, 11.56], ROOF);
     part(Mat::RUBBER, [29.5, 42.5], [11.95, 12.08], [9.6, 10.1], 0x343a40);
     // Louvred lift tower at the far corner.
-    part(Mat::BASE, [40., 44.4], [-24.6, -20.2], [-0.6, 11.6], 0x4b5055);
-    for y in js::upto(0.2, 11.4, 0.62) {
+    let base = foot(42.2, -22.4);
+    part(Mat::BASE, [40., 44.4], [-24.6, -20.2], [base, 11.6], 0x4b5055);
+    for y in js::upto(base + 0.8, 11.4, 0.62) {
         part(Mat::BASE, [39.9, 44.5], [-24.7, -20.1], [y, y + 0.3], WALL);
     }
     // Clear of the four roads: slim between the two middle ones, the next row
@@ -181,7 +223,7 @@ pub fn station_over(b: &Batch, rail: f64, seven: Option<(Vector3, f64)>) -> Vect
             if s > 17. && (js::abs(u) < 8. || u > 20.) || s > 28. && u > 10. {
                 continue;
             }
-            part(Mat::BASE, [s - 0.42, s + 0.42], [u - 0.42, u + 0.42], [-0.6, 7.35], 0xb4b6b3);
+            part(Mat::BASE, [s - 0.42, s + 0.42], [u - 0.42, u + 0.42], [foot(s, u), 7.35], 0xb4b6b3);
         }
     }
     for s in [24., 34., 42.] {
@@ -190,25 +232,29 @@ pub fn station_over(b: &Batch, rail: f64, seven: Option<(Vector3, f64)>) -> Vect
             if !WEB_LOOK && u == 0. && s > 40. {
                 continue;
             }
-            part(Mat::BASE, [s - 0.42, s + 0.42], [u - half, u + half], [-0.6, 7.35], 0xb4b6b3);
+            part(Mat::BASE, [s - 0.42, s + 0.42], [u - half, u + half], [foot(s, u), 7.35], 0xb4b6b3);
         }
     }
     // Street stair on the Dobong hill side and the one down beside Line 7.
     part(Mat::CEMENT, [21., 28.], [-26., -20.], [7.35, 8.], DECK);
-    block([21., 28.], [-26., -20.], [8., 11.4], 0.35);
-    stair([-6., 21.], [-25.6, -21.2], -0.4, 8.4);
-    part(Mat::BASE, [-10., -6.], [-26.4, -20.4], [2.5, 3.], TRIM);
+    block([21., 28.], [-26., -20.], [8., 11.4], 0.35, &[]);
+    // Both stairs start from the land at their foot.
+    let street = |s: f64, u: f64| if WEB_LOOK { -0.4 } else { js::min(land(s, u) + 0.05, 7.) };
+    let low = street(-6., -23.4);
+    stair([-6., 21.], [-25.6, -21.2], low, 8. - low);
+    part(Mat::BASE, [-10., -6.], [-26.4, -20.4], [low + 2.9, low + 3.4], TRIM);
     for s in [-9.6, -6.3] {
         for u in [-26., -20.8] {
-            part(Mat::BASE, [s - 0.2, s + 0.2], [u - 0.2, u + 0.2], [-0.6, 2.5], PALE);
+            part(Mat::BASE, [s - 0.2, s + 0.2], [u - 0.2, u + 0.2], [foot(s, u), low + 2.9], PALE);
         }
     }
     part(Mat::CEMENT, [14., 22.], [22., 34.6], [7.35, 8.], DECK);
-    block([17.2, 22.], [22.4, 34.6], [8., 11.4], 0.35);
-    stair([22., 46.], [30.2, 34.2], 8., -8.4);
+    block([17.2, 22.], [22.4, 34.6], [8., 11.4], 0.35, &[]);
+    let climb = 8. - street(46., 32.2);
+    stair([22., 46.], [30.2, 34.2], 8., -climb);
     for s in [30., 38.] {
         for u in [30.4, 34.] {
-            part(Mat::BASE, [s - 0.2, s + 0.2], [u - 0.2, u + 0.2], [-0.6, 7.6 - (s - 22.) * 0.35], 0xb4b6b3);
+            part(Mat::BASE, [s - 0.2, s + 0.2], [u - 0.2, u + 0.2], [foot(s, u), 7.6 - (s - 22.) * climb / 24.], 0xb4b6b3);
         }
     }
 
@@ -216,11 +262,11 @@ pub fn station_over(b: &Batch, rail: f64, seven: Option<(Vector3, f64)>) -> Vect
         // Road side (#19919): the name on a grey wall over rows of louvres, and
         // a stair tower of dark glass that stands above the roof.
         part(Mat::BASE, [5., 28.], [-26.25, -25.95], [4.4, 8.4], WALL);
-        for y in js::upto(-0.2, 4.2, 0.42) {
+        for y in js::upto(js::min(-0.2, land(3., -26.2) + 0.4), 4.2, 0.42) {
             part(Mat::BASE, [3., 28.], [-26.3, -26.05], [y, y + 0.16], PALE);
         }
         for s in js::through(3., 28., 5.) {
-            part(Mat::BASE, [s - 0.12, s + 0.12], [-26.05, -25.85], [-0.6, 4.4], 0x8d9294);
+            part(Mat::BASE, [s - 0.12, s + 0.12], [-26.05, -25.85], [foot(s, -26.), 4.4], 0x8d9294);
         }
         part(Mat::STEEL, [40.3, 44.1], [-24.3, -20.5], [11.6, 16.2], 0x2f5277);
         for y in js::upto(11.8, 16.1, 0.62) {
@@ -234,25 +280,69 @@ pub fn station_over(b: &Batch, rail: f64, seven: Option<(Vector3, f64)>) -> Vect
         }
     }
 
-    // Level passage from the Line 7 door, then a covered ramp to the concourse.
+    // Level passage from the Line 7 door, then a covered stair to the concourse. The landing
+    // is as long as the mouth of the passage, which meets it at an angle.
     let Some((door, floor)) = seven else { return at(0., 0., 0.) };
     let s = (door.x - ORIGIN.0) * sin + (door.z - ORIGIN.1) * cos;
     let y = floor - rail;
-    part(Mat::CEMENT, [s - 3.6, s + 3.4], [16., 20.6], [y - 0.4, y], DECK);
-    for u in [16., 20.6] {
-        part(Mat::BASE, [s - 3.6, s + 3.4], [u - 0.08, u + 0.08], [y, y + 1.], WALL);
+    let head = s + if WEB_LOOK { 3.4 } else { 5.5 };
+    part(Mat::CEMENT, [s - 3.6, head], RAMP, [y - 0.4, y], DECK);
+    for (u, end) in [(RAMP[0], head), (RAMP[1], if WEB_LOOK { head } else { s - 2.4 })] {
+        part(Mat::BASE, [s - 3.6, end], [u - 0.08, u + 0.08], [y, y + 1.], WALL);
     }
     part(Mat::GLASS, [s - 3.6, s - 3.55], [16., 20.6], [y + 1., y + 2.7], BLUE);
     part(Mat::BASE, [s - 3.6, s - 3.5], [16., 20.6], [y, y + 1.], WALL);
-    part(Mat::BASE, [s - 3.95, s + 3.4], [15.65, 20.95], [y + 2.7, y + 3.05], TRIM);
-    stair([s + 3.4, -28.], [16., 20.6], y, 8. - y);
+    part(Mat::BASE, [s - 3.95, head], [15.65, 20.95], [y + 2.7, y + 3.05], TRIM);
+    stair([head, -28.], RAMP, y, 8. - y);
     for t in js::upto(s - 2., -30., 9.) {
         for u in [16.4, 20.2] {
-            part(Mat::BASE, [t - 0.24, t + 0.24], [u - 0.24, u + 0.24], [-0.6, y - 0.4], 0xb4b6b3);
+            let up = if WEB_LOOK { -0.1 } else { js::max(0., t - 0.24 - head) * (8. - y) / (-28. - head) };
+            part(Mat::BASE, [t - 0.24, t + 0.24], [u - 0.24, u + 0.24], [foot(t, u), y + up - 0.3], 0xb4b6b3);
         }
     }
 
     at(s, 18., 0.)
+}
+
+/// Inside of the Line 1 hall: pale polished floor, white ceiling with square lamps, a row of
+/// steel gates with blue caps and blue glass beside them (photos 26898, 41183, 47000). The
+/// photos do not give the plan, so the place of the gates and all sizes are estimates. The way
+/// between the lines stays north of the gates.
+fn hall(part: &dyn Fn(Mat, Span, Span, Span, u32)) {
+    const GATES: f64 = 4.;
+    let (west, east) = (-19.8, 21.8);
+    part(Mat::GRANITE, [-28., 13.55], [west, east], [8., 8.02], 0xcfccc4);
+    part(Mat::BASE, [-27.8, 13.55], [west, east], [11.6, 11.69], 0xe9e9e6);
+    for s in js::upto(-25., 13., 4.2) {
+        for u in js::upto(-17., 21., 4.2) {
+            part(Mat::LAMP, [s - 0.6, s + 0.6], [u - 0.6, u + 0.6], [11.57, 11.6], 0xf6f7ee);
+        }
+    }
+    // Tactile way along the stair heads and on to a gate.
+    let lane = -4.05;
+    let bumps = |s: Span, u: Span| part(Mat::BUMPS, s, u, [8.02, 8.032], 0xe0b93a);
+    let ramp = (RAMP[0] + RAMP[1]) / 2.;
+    bumps([-25.75, -25.45], [ISLANDS[0] - 0.15, ramp + 0.15]);
+    for u in [ISLANDS[0], ISLANDS[1], ramp] {
+        bumps([-27.6, -25.75], [u - 0.15, u + 0.15]);
+    }
+    bumps([-25.45, GATES - 0.9], [lane - 0.15, lane + 0.15]);
+    for i in js::range(0., 10.) {
+        let u = -8.1 + 0.9 * i;
+        part(Mat::STEEL, [GATES - 0.6, GATES + 0.6], [u - 0.14, u + 0.14], [8.02, 8.98], 0xb9bdbd);
+        part(Mat::PAINT, [GATES - 0.6, GATES + 0.6], [u - 0.14, u + 0.14], [8.98, 9.03], BLUE);
+    }
+    for [u0, u1] in [[west, -8.24], [0.14, east]] {
+        part(Mat::GLASS, [GATES - 0.02, GATES + 0.02], [u0, u1], [8.02, 10.4], BLUE);
+        for y in [8.02, 10.4] {
+            part(Mat::STEEL, [GATES - 0.04, GATES + 0.04], [u0, u1], [y, y + 0.08], POST);
+        }
+        let n = js::round((u1 - u0) / 2.4);
+        for i in js::range_to(0., n) {
+            let u = u0 + 0.04 + (u1 - u0 - 0.08) * i / n;
+            part(Mat::STEEL, [GATES - 0.04, GATES + 0.04], [u - 0.04, u + 0.04], [8.02, 10.48], POST);
+        }
+    }
 }
 
 /// Visitor centre of the iris garden beyond the east wall, on its mapped

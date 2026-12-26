@@ -3,7 +3,7 @@ use super::seohae_exits::{number, pillar};
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, Material, mat};
+use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::scene::exit_seen::{kit, seen};
 use crate::scene::exit_shape::listed;
 use crate::scene::stations::lean_exits::lean;
@@ -366,11 +366,17 @@ pub fn sloped_roof(b: &Batch, e: &Entrance, s: &Site, f: &ExitForm) {
     for i in js::upto(0., n, 1.) {
         let far = [at(-w / 2., i + 1., 0.05), at(w / 2., i + 1., 0.05)];
         b.quad(roof, at(-w / 2., i, 0.05), far[0], far[1], at(w / 2., i, 0.05), over, 1.);
+        if roof == TINTED {
+            b.quad(roof, at(w / 2., i, 0.05), far[1], far[0], at(-w / 2., i, 0.05), over, 1.);
+        }
         for side in [-1., 1.] {
             let u = side * edge;
             b.rod(Mat::STEEL, at(u, i, 0.), at(u, i + 1., 0.), 0.075, rim, 0.16);
             let (from, to) = (point(u, 1.07, front + l * i / n), point(u, 1.07, front + l * (i + 1.) / n));
             b.quad(pane, from, to, at(u, i + 1., 0.), at(u, i, 0.), tone, 1.);
+            if pane == TINTED {
+                b.quad(pane, at(u, i, 0.), at(u, i + 1., 0.), to, from, tone, 1.);
+            }
         }
     }
     for i in js::through(0., n, 1.) {
@@ -756,8 +762,8 @@ pub fn cap_roof(b: &Batch, e: &Entrance, s: &Site) -> Fascia {
         }
         (s.block)(Mat::BASE, side * edge, 0.56, -e.length / 2. + 0.24, 0.34, 1.12, 0.46, 0xb3b0a9);
     }
-    // Yangjae and Namtaeryeong: split granite outside the parapet.
-    if matches!(&*e.station, "양재" | "남태령") {
+    // Yangjae, Namtaeryeong and Geumho (28546): split granite outside the parapet.
+    if matches!(&*e.station, "양재" | "남태령" | "금호") {
         // Rough upright slabs face the parapet, none quite as thick as the next.
         let n = js::round((e.length - 0.9) / 0.36);
         let w = (e.length - 0.9) / n;
@@ -1011,7 +1017,8 @@ b.own_sign(key);
 }
 fn pole_side(e: &Entrance) -> Option<Stand> {
     let listed = || LISTS.pole_side.get(&*format!("{}/{}", e.station, e.exit)).copied();
-    seen(e).and_then(|row| row.side).or_else(listed)
+    let right = || (super::kw_gimpo::pole_right(e) || super::seohae_exits::pole_right(e)).then_some(Stand::Right);
+    seen(e).and_then(|row| row.side).or_else(listed).or_else(right)
 }
 /// Side of the local u where the pillar of a new exit stands.
 pub fn lean_side(e: &Entrance) -> f64 {
@@ -1029,6 +1036,14 @@ pub fn steps_reach(e: &Entrance, steps: f64) -> f64 {
 /// The middle of the sign pillar beside an exit, in its `u` and `v`. None where
 /// the map leaves no room for it.
 pub fn pole_place(e: &Entrance) -> Option<[f64; 2]> {
+    // 43686, 43698, 43704.
+    if super::ka_survey::own(e) {
+        return None;
+    }
+    let place = pole_room(e)?;
+    Some(super::k6_west::pole_spot(e).or_else(|| super::kn_survey::pole_spot(e)).unwrap_or(place))
+}
+fn pole_room(e: &Entrance) -> Option<[f64; 2]> {
     let front = -e.length / 2.;
     // The pillar of the glass dome stands outside, by its front steps.
     if listed("dome", e) {
@@ -1097,7 +1112,8 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
             if amber {
                 text(e.exit, 196., 84., "#f3efe6");
             } else if black {
-                text(e.exit, 188., 84., "#f0b51e");
+                // The map has the exit of Solsaem without its number (45968).
+                text(if !WEB_LOOK && e.station == "솔샘" { "1" } else { e.exit }, 188., 84., "#f0b51e");
                 text("EXIT", 252., 25., "#f0eee8");
             } else {
                 text(e.exit, 146., 72., "#26272a");
@@ -1105,10 +1121,11 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
             let count = e.station.chars().count() as f64;
             let (top, room) = (if amber { 282. } else if black { 320. } else { 222. }, if black { 330. } else { 300. });
             let pitch = js::min(74., room / count);
-            for (i, t) in e.station.chars().enumerate() {
+            let both = super::k6_east::pole_names(c, e, w, top);
+            for (i, t) in e.station.chars().enumerate().filter(|_| both.is_none()) {
                 text(t.encode_utf8(&mut [0; 4]), top + pitch * (i as f64 + 0.5), js::min(64., pitch * 0.92), "#f5f4ee");
             }
-            text(e.en, top + pitch * count + 30., 20., "#f5f4ee");
+            text(e.en, both.unwrap_or(top + pitch * count) + 30., 20., "#f5f4ee");
         });
         b.kit.sign(name, &Arc::new(map), 0.92);
     }

@@ -19,7 +19,7 @@ use crate::{
     },
     icons::{self, Icon},
     touch::{
-        reading,
+        Area, reading,
         trip::{Journey, Mode, Scene, Trip, View},
     },
 };
@@ -110,6 +110,8 @@ pub struct Show<'a> {
     pub sample: bool,
     /// The list for the control room is open, with the reports or without.
     pub talk: Option<bool>,
+    /// The lever for a finger.
+    pub lever: Option<Area>,
 }
 /// Subtitles, and what they keep clear of when they move up.
 pub struct Words {

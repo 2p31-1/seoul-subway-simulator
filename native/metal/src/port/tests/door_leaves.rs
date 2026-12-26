@@ -7,7 +7,8 @@ use seoul_port::material::{Material, Surfaces};
 use seoul_port::scene::korean_signs::is_korail;
 use seoul_port::scene::lane_station::calls;
 use seoul_port::scene::solids::{Solids, shells};
-use seoul_port::scene::station::{Sliding, Station};
+use seoul_port::scene::gates::Sliding;
+use seoul_port::scene::station::Station;
 use seoul_port::seoul::network::{Database, departure, seoul_network};
 use seoul_port::seoul::service::{Booking, available, corridor, read_runs, runs_file};
 use std::collections::BTreeMap;
@@ -43,7 +44,7 @@ fn strays(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &seoul_port:
     let ways = [&shut[0], &shut[1]].map(|l| l.iter().map(|(_, p)| way(c, st, p)).collect::<Vec<_>>());
     let mut out = vec![];
     for open in [0.5, 1., 0.] {
-        station.update(open, 0.);
+        station.update(open, &[]);
         for (group, (from, to)) in shut.iter().zip([places(&station.slide_a), places(&station.slide_b)]).enumerate() {
             let mut first = None;
             for (((n, a), (_, b)), w) in from.iter().zip(&to).zip(&ways[group]) {
@@ -106,8 +107,7 @@ const PERSON: f64 = 0.2;
 fn blocked(c: &Course, station: &Station, st: &Platform) -> Vec<String> {
     let t = &c.line.train;
     let floor = t.floor - 0.026;
-    let models = [Some(&station.model), station.shaft.as_ref(), Some(&station.slide_a.model), Some(&station.slide_b.model), Some(&station.steps.model)];
-    let shells: Vec<_> = models.into_iter().flatten().flat_map(shells).collect();
+    let shells: Vec<_> = station.models().flat_map(shells).collect();
     let (mut solids, mut out) = (Solids::default(), vec![]);
     for car in 0..t.count as usize {
         let centre = c.car(st.d, car as f64);
@@ -154,7 +154,7 @@ fn open_doors_of_the_train_and_the_platform_leave_a_way() {
                         wrong.push(format!("{key} {dir} {}: 닫힌 문 {doors}곳 가운데 {shut}곳만 막힘", st.stop.name));
                     }
                 }
-                station.update(1., 0.);
+                station.update(1., &[]);
                 wrong.extend(blocked(&c, &station, st));
                 places += 1;
             }

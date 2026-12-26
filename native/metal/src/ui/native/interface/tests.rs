@@ -1446,3 +1446,120 @@ fn a_radio_that_is_off_has_no_volume() {
     assert_eq!(press("관제 자막"), (false, false));
     assert_eq!(press("관제 음성"), (true, true));
 }
+
+/// The bars for the lever show it at once in its size and its place, also
+/// before a trip, and one button takes both back.
+#[test]
+fn the_lever_is_shown_while_its_size_changes() {
+    for (width, height) in [(393., 852.), (852., 393.), (320., 568.)] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, true, [0.; 4]);
+        click(&mut ui, Act::Settings);
+        let words = |ui: &Interface| {
+            let says = |n: &&crate::core::layout::Node<Act>| matches!(&n.content, Content::Text(items) if items.iter().flat_map(|i| &i.chars).collect::<String>() == "비상");
+            ui.tree.nodes.iter().filter(says).count()
+        };
+        let area = |ui: &Interface, act| ui.tree.nodes.iter().find(|n| n.action == Some(act)).unwrap().area();
+        let slide = |ui: &mut Interface, bar, v: f32| {
+            let id = ui.all_elements().into_iter().find(|e| e.kind == "range" && e.label == if bar == Bar::Lever { "마스콘 크기" } else { "마스콘 위치" }).unwrap().id;
+            ui.show(id);
+            frame(ui);
+            let [l, t, w, h] = area(ui, Act::Slide(bar));
+            for phase in [Phase::Down, Phase::Up] {
+                ui.event(Event::Point { phase, id: 1, x: l + 8. + (w - 16.) * v, y: t + h / 2., touch: true });
+                frame(ui);
+            }
+        };
+        assert_eq!((ui.prefs.lever_size, words(&ui)), (140., 0));
+        slide(&mut ui, Bar::Lever, 1.);
+        assert_eq!((ui.prefs.lever_size, words(&ui)), (220., 1), "{width}x{height}");
+        assert!(ui.requests.iter().any(|r| matches!(r, Request::Prefs)));
+        // The picture lies over the end of the bar and does not take it away.
+        slide(&mut ui, Bar::Lever, 0.95);
+        assert_eq!(ui.prefs.lever_size, 213.);
+        slide(&mut ui, Bar::LeverPlace, 0.5);
+        assert_eq!(ui.prefs.lever_place, 0.5);
+        assert_eq!(crate::prefs::Prefs::read(&ui.prefs.write()), ui.prefs);
+        assert!(ui.prefs.plain_lever() && !ui.prefs.plain_lever());
+        assert_eq!((ui.prefs.lever_size, ui.prefs.lever_place), (140., 0.));
+        for _ in 0..200 {
+            frame(&mut ui);
+        }
+        assert_eq!(words(&ui), 0);
+    }
+    // With a mouse there is no such lever.
+    let mut ui = interface();
+    click(&mut ui, Act::Settings);
+    assert!(ui.tree.nodes.iter().all(|n| n.action != Some(Act::Slide(Bar::Lever))));
+}
+
+/// Pictures of the lever over a plain scene: LEVER_OUTPUT=<folder>. The name
+/// tells the window, the size and the place in percent, and the hand.
+#[test]
+#[ignore = "그림"]
+fn pictures_of_the_lever() {
+    use crate::touch::trip::{Journey, Phase as Stage, Scene, Trip, View as Seen};
+    let folder = PathBuf::from(std::env::var_os("LEVER_OUTPUT").expect("LEVER_OUTPUT"));
+    let all: serde_json::Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
+    let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
+    let mut trip: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
+    let mut scene: Scene = serde_json::from_value(all["show"].clone()).unwrap();
+    (trip.phase, trip.notch, scene.view) = (Stage::Driving, -5, Seen::Cab);
+    let save = |ui: &mut Interface, view: Option<&View>, name: String| {
+        let (w, h) = (ui.surface.width, ui.surface.height);
+        // The whole picture anew, as the host puts it together.
+        ui.painter.reset();
+        if let Some(s) = &mut ui.small {
+            s.hud.resize(s.hud.screen());
+        }
+        let now = ui.now + 16.;
+        let mut rgb = vec![0u8; w * h * 3];
+        for p in ui.frame(now, 43200., view) {
+            let [l, t, r, b] = p.rect.map(|v| v as usize);
+            for (row, y) in p.pixels.chunks_exact(((r - l) * 4).max(1)).zip(t..b) {
+                for (q, x) in row.chunks_exact(4).zip(l..r) {
+                    for c in 0..3 {
+                        let ground = if y * 2 < h { [150., 175., 200.] } else { [96., 100., 98.] }[c];
+                        rgb[(y * w + x) * 3 + c] = (f32::from(q[c]) + ground * (1. - f32::from(q[3]) / 255.)).min(255.) as u8;
+                    }
+                }
+            }
+        }
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = std::io::BufWriter::new(std::fs::File::create(folder.join(name + ".png")).unwrap());
+        let mut png = png::Encoder::new(file, w as u32, h as u32);
+        png.set_color(png::ColorType::Rgb);
+        png.write_header().unwrap().write_image_data(&rgb).unwrap();
+    };
+    for (width, height, insets) in [(393., 852., [59., 0., 34., 0.]), (852., 393., [0., 59., 21., 59.]), (320., 568., [20., 0., 0., 0.]), (667., 375., [0.; 4])] {
+        for (size, place, lefty) in [(80., 0., false), (100., 0., false), (140., 0., false), (220., 0., false), (140., 1., false), (220., 0., true)] {
+            let mut ui = interface();
+            ui.resize(Window { width, height, scale: 2. }, true, insets);
+            (ui.prefs.lever_size, ui.prefs.lever_place, ui.prefs.lefty) = (size, place, lefty);
+            scene.lefty = lefty;
+            ui.trip();
+            let view = View { journey: &journey, trip: &trip, scene: &scene, layer: None };
+            for _ in 0..3 {
+                let now = ui.now + 16.;
+                ui.frame(now, 43200., Some(&view));
+            }
+            let name = format!("{width}x{height}-{size}-{}{}", place * 100., if lefty { "-왼손" } else { "" });
+            save(&mut ui, Some(&view), name.clone());
+            if size == 140. && place == 0. {
+                let hud = ui.small().unwrap();
+                let a = hud.spots().iter().find(|s| s.part == touch::Part::Handle(touch::Press::Brake)).unwrap().area;
+                ui.event(Event::Point { phase: Phase::Down, id: 1, x: a.x + a.w / 2., y: a.y + a.h / 2., touch: true });
+                save(&mut ui, Some(&view), name + "-잡음");
+            }
+        }
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, true, insets);
+        click(&mut ui, Act::Settings);
+        let id = ui.all_elements().into_iter().find(|e| e.kind == "range" && e.label == "마스콘 크기").unwrap().id;
+        ui.show(id);
+        frame(&mut ui);
+        ui.slide_to(Bar::Lever, 70.);
+        frame(&mut ui);
+        save(&mut ui, None, format!("{width}x{height}-설정"));
+    }
+}

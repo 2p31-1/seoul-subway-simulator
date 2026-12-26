@@ -1,4 +1,5 @@
 //! Same-direction platform pairs seen in src/scene/geumjeong.ts
+use crate::scene::open_concrete;
 use crate::scene::props::placing::platform as fittings;
 use super::track_boards::hang_track_boards;
 use super::catenary::{FLIGHT_ROOM, support, support_beside, supports};
@@ -368,7 +369,7 @@ fn transfer_doors(b: &Batch, st: &Platform, labels: &Signs, number: usize, x: f6
         );
     }
     b.sweep(
-        Mat::BUMPS,
+        open_concrete::tactile(b, Mat::BUMPS, true),
         a,
         z,
         &[P(x - s * 0.77, f + 0.014), P(x - s * 0.47, f + 0.014)],
@@ -850,10 +851,13 @@ fn concourse(b: &Batch, stairs: &[f64], foot: f64, d: f64, x: f64, span: f64, no
             4.28,
             0x416b9d,
         );
+        crate::scene::stations::k1s_anyang::geumjeong(b, [d, x, 7.64], r, wide);
     }
 }
 fn stair_flight(b: &Batch, at: f64, x: f64, t: f64, f: f64, labels: &Signs) {
     let w = 2.71;
+    #[cfg(test)]
+    fittings::clear::flight([at, at + t * 15.52], x, 0.56 + 0.28 / 2.);
     for i in 0..40 {
         let d = at + t * (i as f64 + 0.5) * 0.388;
         let h = (7.62 - f) * (i as f64 + 1.) / 40.;
@@ -1107,6 +1111,9 @@ pub fn geumjeong_station(
             );
         }
         platform_end(b, st.d + 105. * toward, mid, f, toward, down);
+        // The edge of Line 1, whichever line the train is on.
+        let first = if c.line.code == "K4" { edge } else { start };
+        fittings::ends_more::danger(b, st.d + 105. * toward, toward, mid + js::sign(first - mid) * 1.8, first, f);
         if down {
             // Jade tiles with octagons cut into them (#2325, #983).
             form_materials(&b.kit, Floor::Octagon);
@@ -1131,7 +1138,7 @@ pub fn geumjeong_station(
         for (lo, hi) in [(a, st.d - 63.), (st.d - 42., st.d + 42.), (st.d + 63., z)] {
             b.sweep(Mat::BASE, lo, hi, &[P(mid - 3.87, roof), P(mid, roof + 0.61), P(mid + 3.87, roof)], 0x8a847c, 1., 3.2);
             b.sweep(
-                Mat::BASE,
+                open_concrete::roof(b),
                 lo,
                 hi,
                 &[P(mid + 3.87, roof), P(mid + 3.87, roof + 0.14), P(mid, roof + 0.75), P(mid - 3.87, roof + 0.14), P(mid - 3.87, roof)],
@@ -1171,7 +1178,7 @@ pub fn geumjeong_station(
         let eaves = fittings::Edges { from: a, to: z, left: mid - WIDTH / 2., right: mid + WIDTH / 2., fence: 0., access: st.d, floor: f };
         fittings::cameras(b, &st.stop.code, &eaves, |_| roof - 0.1);
         // Beyond the stairs, where no bench stands. The place is an estimate.
-        fittings::machine_row(b, &st.stop.code, st.d + 84. * c.dir, mid, 1., f);
+        fittings::machine_row_along(b, &st.stop.code, st.d + 84. * c.dir, mid, c.dir, f, c.dir);
         for i in -12i32..=12 {
             if (5..=8).contains(&i.abs()) {
                 continue;
@@ -1227,10 +1234,11 @@ pub fn geumjeong_station(
             }
             if matches!(i.abs(), 2 | 11) {
                 // The other edge has the trains of the other line, whose board shows the same calls here.
-                hang_track_boards(b, st, labels, d + 1.12, [mid - wide / 2., mid + wide / 2., 0.], f, &|_| 5.405, 0.);
+                hang_track_boards(b, st, labels, d + 1.12 * c.dir, [mid - wide / 2., mid + wide / 2., 0.], f, &|_| 5.405, 0.);
             }
             if i.abs() % 3 == 0 {
-                let at = d + 2.58;
+                // The same side of the column from trains of either direction.
+                let at = d + 2.58 * c.dir;
                 for u in [-1., 1.] {
                     let q = mid + u * 1.54;
                     let board = labels
@@ -1265,7 +1273,7 @@ pub fn geumjeong_station(
                     }
                 }
             } else if i.abs() % 3 == 1 {
-                let at = d + 2.98;
+                let at = d + 2.98 * c.dir;
                 b.box_(Mat::BASE, at, mid, 3.93, 0.119, 0.737, 3.41, 0x3d4a59);
                 for o in [-1., 1.] {
                     b.box_(
@@ -1304,7 +1312,7 @@ pub fn geumjeong_station(
                     )
                 }
             } else if i.abs() < 10 {
-                bench(d + 3.45, mid, s)
+                bench(d + 3.45 * c.dir, mid, s)
             }
         }
     }

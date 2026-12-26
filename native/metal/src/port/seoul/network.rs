@@ -4,6 +4,7 @@ use super::gyeongin_profile::fit_gyeongin_profile;
 use super::line1_profile::fit_surface_profile;
 use super::daebang_profile::fit_daebang;
 use super::guro_profile::{fit_guro_profile, guro_alignment, guro_local};
+use super::map::l1::{SOUTH_TURN, SOUTH_TURN_FAST, road_kind, south_turn};
 use super::lanes::share_track;
 use super::rail_curves::join_express_leg;
 use super::rail_map::{fit_roads, grade_roads, over_roads};
@@ -124,6 +125,10 @@ static SURFACES: LazyLock<HashMap<String, Vec<[f64; 2]>>> =
 static PLATFORM_NUMBERS: LazyLock<HashMap<String, [Option<u32>; 2]>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../data/platform-numbers.json")).expect("station platform numbers")
 });
+/// The platform of the trains one way at a station, where the table has it.
+pub fn platform_number(key: &str, code: &str, down: bool) -> Option<u32> {
+    PLATFORM_NUMBERS.get(&format!("{key} {code}"))?[if down { 0 } else { 1 }]
+}
 /// Platforms outside two or more through roads, as at Dongtan.
 fn through_section(section: &str) -> bool {
     let middle = section.strip_prefix("PR").and_then(|s| s.strip_suffix("RP"));
@@ -132,6 +137,10 @@ fn through_section(section: &str) -> bool {
 /// Ground, published rail height, and 1 for an island or 0 for side platforms.
 static HEIGHTS: LazyLock<HashMap<String, Vec<f64>>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../data/height.json")).expect("station heights"));
+/// The published rail level of a station. The key is the number of the line and the name.
+pub fn published_rail(station: &str) -> Option<f64> {
+    HEIGHTS.get(station)?.get(1).copied()
+}
 // The Gyeongwon line follows the river bank, including three grade crossings.
 // Estimated rail levels from the surrounding bare terrain and filmed roads.
 // At Oksu allow for the lower deck beneath the separate Line 3 bridge.
@@ -266,8 +275,10 @@ fn last<T: Copy>(list: &[T]) -> T {
 }
 /// 정차 노드가 승강장 끝에 있는 종점과, 거기서 승강장의 가운데까지의 거리.
 /// 두 방향의 노드 사이의 절반이다. 신창, 신설동, 오이도는 OSM 승강장의 가운데와 7 m 안에서 맞는다.
-const TERMINAL_CENTRES: [(&str, &str, f64); 4] =
-    [("K1S", "신창", 104.9), ("K2S", "신설동", 97.6), ("K4", "진접", 129.7), ("K4", "오이도", 95.9)];
+// Seongnam has no mapped platform (OSM nodes 8754538368 and 8754538369). The middle
+// lies within 4 m of that of exits 4 to 7.
+const TERMINAL_CENTRES: [(&str, &str, f64); 5] =
+    [("K1S", "신창", 104.9), ("K2S", "신설동", 97.6), ("K4", "진접", 129.7), ("K4", "오이도", 95.9), ("K7", "석남", 98.6)];
 fn terminal_centre(key: &str, name: &str) -> Option<f64> {
     TERMINAL_CENTRES.iter().find(|t| t.0 == key && t.1 == name).map(|t| t.2)
 }
@@ -389,7 +400,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     let seoul_express = kind == Some("서울 급행");
     // The Yongsan–Guro shuttle is listed under all three branches. A
     // Cheongnyangni express also stops here, but on the local pair (D).
-    let gyeongin_road = fast && key == "K1" || kind == Some("일반·급행선");
+    let gyeongin_road = fast && key == "K1" || matches!(kind, Some("일반·급행선" | SOUTH_TURN | SOUTH_TURN_FAST));
     let find = |code: &str| labels.iter().position(|s| s.code == code);
     let mut legs = std::borrow::Cow::Borrowed(legs);
     if pass_jungnang {
@@ -505,7 +516,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     }
     // A mountain tunnel on Gyeongchun or Gyeonggang is still a mainline
     // section. Keep the same rolling stock cap and curve advisory as outside.
-    let tunnel_limit = if matches!(key.as_bytes()[1], b'o' | b'e' | b'f' | b'h') { line.max } else { line.max.min(80.) };
+    // The Shinbundang Line is a tunnel but for 700 m, so its 90 km/h is that of the tunnel.
+    let tunnel_limit = if matches!(key.as_bytes()[1], b'o' | b'e' | b'f' | b'g' | b'h') { line.max } else { line.max.min(80.) };
     let mut zones: Vec<[f64; 3]> = vec![];
     let mut profile: Vec<[f64; 3]> = vec![];
     let mut water: Vec<[f64; 2]> = vec![];
@@ -1174,6 +1186,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         let sindorim = k1 && code == "140" && !seoul_express;
         let inner_pair = gyeongin_road || key == "K1G";
         let signed = PLATFORM_NUMBERS.get(&format!("{key} {code}")).and_then(|pair| pair[if down { 0 } else { 1 }]);
+        // Neunggok counts the four of the Seohae Line between its own pairs (33344, 41457).
+        let signed = if !crate::material::WEB_LOOK && !down && code == "K321" { Some(7) } else { signed };
         let platform = if sindorim {
             if inner_pair { pick(4, 3) } else { pick(2, 1) }
         } else if ydp {
@@ -1338,7 +1352,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     // Bound the slope of the eased curve, excluding both flat platform halves.
     // Clamp only the estimate used for rendering, retaining published railZ.
     let main_line = matches!(key.as_bytes()[1], b'1' | b'c'..=b'i' | b'o');
-    let cap = if main_line || key == "K4" { 0.02998 } else { 0.03498 };
+    // 인천 2호선은 검바위~아시아드경기장이 55‰로 국내에서 가장 가파르다(나무위키, 공식 자료는 찾지 못함).
+    let cap = if key == "Kb" { 0.05498 } else if main_line || key == "K4" { 0.02998 } else { 0.03498 };
     let bound = |a: [f64; 3], b: &mut [f64; 3]| {
         let run = (b[0] - a[0]).abs() - b[2] - a[2];
         let rise = cap * (run - (run * 0.145).min(70.));
@@ -1569,9 +1584,10 @@ fn build_line(key: &str, route: &Prepared, shared: bool) -> Line {
             b'o' => 180.,
             b'p' => 40.,
             b'e' | b'f' | b'h' => 110.,
+            b'4' | b'g' => 90.,
             b'1' | b'c'..=b'i' => 100.,
-            b'4' => 90.,
-            b'j' => 70.,
+            b'j' | b'l' => 70.,
+            b'n' => 60.,
             _ => 80.,
         },
         accel: 3.,
@@ -1657,12 +1673,15 @@ pub(crate) fn make_departure(
     let booked = booking.map(|b| b.run.type_.as_str());
     let fast = booked.is_some_and(|t| t != "일반" && t != "경원 급행");
     let mut route = prepare(db, key, index, dir, booking, shared);
-    let kind = if guro_local(booking) { Some("구로 착발") } else { booked };
+    let names: Vec<&str> = route.stops.iter().map(|s| s.name.as_str()).collect();
+    let run = booking.filter(|_| shared).map(|b| &*b.run);
+    let turn = run.and_then(|run| south_turn(key, &names, run));
+    let kind = if guro_local(booking) { Some("구로 착발") } else { turn.or(booked) };
     // Some Gyeongui–Jungang expresses call at Jungnang. Use the actual
     // pass flag, not the service label, to select the platform or main.
     let passes = |c: &super::service::Call| c.arr == 0. && route.stops.get(c.station as usize).is_some_and(|s| s.code == "K119");
     let pass_jungnang = booking.is_some_and(|b| b.run.calls.iter().skip(1).any(passes));
-    let road_kind = if pass_jungnang { Some("중랑 통과") } else { kind };
+    let road_kind = if pass_jungnang { Some("중랑 통과") } else { run.and_then(|run| road_kind(key, &names, run)).or(kind) };
     let waits = if shared { refuges(key, &route.stops, booking) } else { vec![] };
     let road_kind = if waits.is_empty() || pass_jungnang { road_kind } else { Some(REFUGE) };
     let plans = if shared { over_trunks(db, key, road_kind, &route.stops, &waits, &mut route.forward) } else { vec![] };
@@ -1782,12 +1801,14 @@ mod tests {
     #[test]
     fn platform_numbers_follow_service_and_direction() {
         let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        let neunggok = if crate::material::WEB_LOOK { "3" } else { "7" };
         for (key, checks) in [
             ("K4", &[("444", "2", "3"), ("448", "2", "3"), ("449", "3", "2"), ("456", "1", "3")][..]),
             ("Kd", &[("K251", "4", "1"), ("K258", "2", "4")]),
             ("K1S", &[("P157", "2", "3"), ("P165", "2", "7")]),
             ("K1D", &[("P157", "1", "4")]),
-            ("Kc", &[("K322", "1", "4")]),
+            ("Kc", &[("K322", "1", "4"), ("K321", "2", neunggok)]),
+            ("KcS", &[("K321", "2", neunggok)]),
             ("Ki", &[("S11", "2", "3")]),
         ] {
             let (plan, tracks) = departure(&db, key, 0, 1., None, None);

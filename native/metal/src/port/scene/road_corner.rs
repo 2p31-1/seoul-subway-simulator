@@ -218,7 +218,8 @@ pub fn place(pavement: &Batch, street: &Batch, c: &Corner, wells: &[[[f64; 2]; 4
     let shapes = shapes(c.size, c.side);
     pavement.add(&shapes.paving, ASPHALT, &at(0.), 0xe6e6e5);
     street.add(&shapes.kerb, Mat::BASE, &at(0.), 0xc6c4bd);
-    street.add(walk_around(&shapes.walk, c, wells).as_ref().unwrap_or(&shapes.walk), SIDEWALK, &at(0.), 0xffffff);
+    let tone = super::props::placing::paving(v3(c.at[0], 0., c.at[1])).blocks;
+    street.add(walk_around(&shapes.walk, c, wells).as_ref().unwrap_or(&shapes.walk), SIDEWALK, &at(0.), tone);
 }
 
 #[cfg(test)]

@@ -171,6 +171,14 @@ impl City {
         }
         top
     }
+    /// The top of what the quarters lay on the terrain at a point, or -∞.
+    pub fn covering(&self, x: f64, z: f64) -> f64 {
+        let ground = self.land.ground(x, z);
+        match self.town.cover(key(x, z), x, z) {
+            Some(rise) if !town::masked(&self.clearance, x, z, ground) => self.town.level(key(x, z), &*self.land, x, z).unwrap_or(ground) + rise,
+            _ => f64::NEG_INFINITY,
+        }
+    }
     /// `onStreet` for a viewer in a cell of the roads. The web lays the 5x5
     /// streets around the viewer before it builds anything here, so the
     /// answer does not depend on which of them have arrived.
@@ -199,7 +207,7 @@ impl City {
             }
         }
         if let Some(plot) = self.town.plot(k) {
-            town::draw(&mut b, &plot, land, floor, mode, self.park);
+            town::draw(&mut b, &plot, land, floor, mode);
         }
         super::stations::plaza::plaza(&b.batch, land, floor, k, self.park);
         subway_entrances(&b.batch, land, k);
@@ -209,6 +217,23 @@ impl City {
         if k == (-39, 20) {
             b.dangsan_street(land);
         }
+        // The nearest tile with a building, so that it is asked for.
+        if k == (-38, 18) {
+            super::props::placing::yanghwa_parking(&b.batch);
+        }
+        if k == (47, -21) {
+            super::props::placing::jungnang_paths(&b.batch);
+        }
+        if k == (371, -202) {
+            super::props::placing::chuncheon_square(&b.batch);
+        }
+        if k == (-77, 158) {
+            super::props::placing::gojan_railway_park(&b.batch);
+        }
+        if k == (34, -55) {
+            super::props::placing::changdong_island(&b.batch);
+        }
+        super::props::placing::under_between(&b.batch, k);
         b.finish()
     }
     /// Everything between the detailed tiles and the haze.
