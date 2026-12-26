@@ -10,7 +10,6 @@ pub mod bupyeong_front;
 pub mod cheongnyangni;
 pub mod cheongnyangni_fittings;
 pub mod cheongnyangni_house;
-pub mod cheongnyangni_fittings;
 pub mod cheongnyangni_mainline;
 pub mod cheonmasan;
 pub mod chowol_hall;

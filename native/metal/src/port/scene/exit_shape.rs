@@ -117,7 +117,7 @@ pub fn exit_shape(e: &Entrance) -> ExitShape {
     } else {
         Shape::Plain
     };
-    let listed = || {
+    let usual = || {
         form.pole
             .or_else(|| find(&TOTEMS, e))
             .or_else(|| super::stations::k9_centre::totem(e))
@@ -126,7 +126,7 @@ pub fn exit_shape(e: &Entrance) -> ExitShape {
     };
     let pole = match seen(e).and_then(|row| row.pole) {
         Some(pole) => pole.totem(),
-        None => listed(),
+        None => usual(),
     };
     let shape = if seohae_exits::kit(e).is_some() { Shape::Gate } else { shape };
     // Exits with a roof of their own, see line2_mouths.rs.
