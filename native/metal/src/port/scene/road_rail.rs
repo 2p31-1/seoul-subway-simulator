@@ -30,12 +30,18 @@ const LEVEL: &[(&str, &[[f64; 2]])] = &[
 /// 건널목에서 20 m 안에 있는 도로의 다음 점. 여기까지 레일 높이로 둔다. 건널목의 점에서 바로 내려가면 가까운
 /// 선로 앞에서 포장이 자갈과 케이블 트로프 밑으로 묻힌다. 백마의 사진(41255, 27186)에서는 아스팔트가 레일
 /// 머리까지 평평하게 이어진다. 다른 세 곳은 같은 꼴이라 함께 둔 것이고 사진으로 확인하지 않았다.
+/// 문산의 두 길은 선로를 20도쯤으로 비스듬히 건너, 다음 점까지 25~30 m를 가는 동안에도 레일 위에 있다. 거기서
+/// 땅의 높이로 돌아가면 아스팔트가 레일을 덮는다.
 const APPROACH: &[(&str, [f64; 2])] = &[
     ("백마 고풍로43번길", [-16341., -10533.]),
     ("백마 고풍로43번길", [-16367., -10515.]),
     ("임진강", [-20014., -35731.]),
     ("임진강 말우물길", [-19275., -35648.]),
     ("운천 통일로2033번길", [-18424., -34885.]),
+    ("문산 통일로 북행", [-16729.2, -33004.]),
+    ("문산 통일로 북행", [-16721.5, -32947.9]),
+    ("문산 통일로 남행", [-16715.8, -32968.]),
+    ("문산 통일로 남행", [-16723.9, -33020.]),
 ];
 /// 레일 머리에서 도로면까지.
 const HEAD: f64 = -0.02;
@@ -110,6 +116,14 @@ pub fn level_openings(c: &Course) -> Vec<[f64; 2]> {
 pub fn flat_at_level(c: &Course, d: f64, upper: f64) -> bool {
     upper < 1.5 && level_openings(c).iter().any(|[at, _]| js::abs(d - at) < 150.)
 }
+/// 길을 곧게 건너는 건널목의 차도와 보도 반폭에 기둥의 발을 더한 것. 추정.
+const KERB: f64 = 7.;
+/// `d`에 세울 전차선 기둥의 자리. 30 m마다 세우면 차도 한가운데 설 수 있어 길의 가까운 가장자리로 옮긴다.
+/// 비스듬히 건너는 길은 길어서 옮기지 않는다.
+pub fn off_the_road(c: &Course, d: f64) -> f64 {
+    let road = level_openings(c).into_iter().find(|[at, half]| *half <= 10. && js::abs(d - at) < KERB);
+    road.map_or(d, |[at, _]| if d < at { at - KERB } else { at + KERB })
+}
 /// `a`에서 `z`까지에서 건널목의 길을 뺀 나머지.
 pub fn beside_levels(c: &Course, a: f64, z: f64) -> Vec<(f64, f64)> {
     let mut out = vec![(a, z)];
@@ -128,10 +142,12 @@ pub(super) fn level_sites(c: &Course) -> Vec<(&'static str, &'static [[f64; 2]],
 pub fn level_node(c: &Course, x: f64, z: f64) -> Option<f64> {
     let levels = levels(c);
     let close = |n: &[f64; 2]| js::hypot(&[n[0] - x, n[1] - z]) < 1.;
-    let before = |l: &Level| !WEB_LOOK && APPROACH.iter().any(|(name, n)| *name == l.name && close(n));
-    let at = levels.0.iter().find(|l| l.nodes.iter().any(close) || before(l));
-    at.map(|l| l.y).or_else(|| {
-        let far = |p: &[f64; 4]| js::hypot(&[p[0] - x, p[1] - z]);
+    let before = |l: &&Level| !WEB_LOOK && APPROACH.iter().any(|(name, n)| *name == l.name && close(n));
+    let far = |p: &[f64; 4]| js::hypot(&[p[0] - x, p[1] - z]);
+    let at = levels.0.iter().find(|l| l.nodes.iter().any(close)).map(|l| l.y);
+    // 앞뒤의 점은 바로 옆 선로의 높이라, 비탈진 선로도 길과 나란히 오르내린다.
+    let beside = || levels.0.iter().find(before)?.bed.iter().min_by(|a, b| far(a).total_cmp(&far(b))).map(|p| p[2]);
+    at.or_else(beside).or_else(|| {
         let points = levels.0.iter().flat_map(|l| &l.bed);
         points.min_by(|a, b| far(a).total_cmp(&far(b))).filter(|p| far(p) < p[3]).map(|p| p[2])
     })
@@ -347,6 +363,55 @@ mod tests {
     }
 
     /// 백마에서 포장은 두 선로와 그 바깥의 트로프(선로에서 2.9 m)까지 자갈 위에 있다.
+    /// 문산의 두 길은 레일 위를 지나는 동안 레일 머리보다 높지 않다.
+    #[test]
+    fn the_pavement_leaves_the_rails_free_at_munsan() {
+        let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1., -1.] {
+            let start = if dir > 0. { 0 } else { db.route("KcN").stops.len() - 1 };
+            let (plan, tracks) = departure(&db, "KcN", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let all = levels(&c);
+            let mut seen = 0;
+            for l in all.0.iter().filter(|l| l.name.starts_with("문산")) {
+                let [x, z] = l.nodes[0];
+                for (_, n) in APPROACH.iter().filter(|(name, _)| *name == l.name) {
+                    let (from, to) = (level_node(&c, x, z).unwrap(), level_node(&c, n[0], n[1]).unwrap());
+                    let length = js::hypot(&[n[0] - x, n[1] - z]);
+                    for t in js::upto(0., length, 1.) {
+                        let (u, v) = (x + (n[0] - x) * t / length, z + (n[1] - z) * t / length);
+                        let far = |p: &[f64; 4]| js::hypot(&[p[0] - u, p[1] - v]);
+                        let bed = l.bed.iter().min_by(|a, b| far(a).total_cmp(&far(b))).unwrap();
+                        // 차도의 반폭과 레일까지.
+                        if far(bed) < 4.3 {
+                            let over = from + (to - from) * t / length - bed[2] + HEAD;
+                            assert!((-0.06..-0.004).contains(&over), "{dir} {} {t} {over}", l.name);
+                            seen += 1;
+                        }
+                    }
+                }
+            }
+            assert!(seen > 30, "{dir} {seen}");
+        }
+    }
+    /// 전차선 기둥이 곧게 건너는 길에 서지 않고, 길 밖의 기둥은 제자리에 있다.
+    #[test]
+    fn no_mast_stands_in_the_road_at_baengma() {
+        let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1., -1.] {
+            let start = if dir > 0. { 0 } else { db.route("Kc").stops.len() - 1 };
+            let (plan, tracks) = departure(&db, "Kc", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let d = levels(&c).0.iter().find(|l| l.nodes == LEVEL[1].1).unwrap().d;
+            for t in js::upto(-20., 20., 0.5) {
+                let mast = off_the_road(&c, d + t);
+                if !WEB_LOOK {
+                    assert!(js::abs(mast - d) >= KERB - 1e-6, "{dir} {t}");
+                }
+                assert!(js::abs(t) < KERB || mast == d + t, "{dir} {t}");
+            }
+        }
+    }
     #[test]
     fn the_pavement_covers_the_bed_at_baengma() {
         let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
@@ -362,7 +427,8 @@ mod tests {
                 let across = |[x, z]: [f64; 2]| (z - f.z) * f.dx - (x - f.x) * f.dz;
                 let mut sides = [f64::INFINITY, f64::NEG_INFINITY];
                 for (_, n) in APPROACH.iter().filter(|(name, _)| *name == l.name) {
-                    assert_eq!(level_node(&c, n[0], n[1]), Some(l.y));
+                    let y = level_node(&c, n[0], n[1]).unwrap();
+                    assert!(js::abs(y - l.y) < 0.1, "{line} {dir} {y} {}", l.y);
                     sides = [js::min(sides[0], across(*n)), js::max(sides[1], across(*n))];
                 }
                 println!("{line} {dir:+}: 선로 0과 {gap:.2}, 평평한 길 {sides:.2?}");
