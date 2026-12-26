@@ -138,6 +138,16 @@ impl Stretch {
         }
         Self { from, pieces, slabs }
     }
+    /// `other`가 그린 것까지 더한다. 같은 토막의 좌표로 만든 것이어야 한다.
+    fn with(mut self, other: Self) -> Self {
+        assert_eq!(self.from, other.from);
+        let first = self.pieces.len() as u32;
+        for (k, list) in other.slabs {
+            self.slabs.entry(k).or_default().extend(list.into_iter().map(|i| first + i));
+        }
+        self.pieces.extend(other.pieces);
+        self
+    }
     fn slab(&self, d: f64) -> impl Iterator<Item = &Piece> {
         let k = ((d - self.from) / SLAB).floor() as i64;
         self.slabs.get(&k).into_iter().flatten().map(|i| &self.pieces[*i as usize])
@@ -909,6 +919,8 @@ fn neither_earth_nor_other_tracks_block_the_road() {
 // 선형에 따라 달라지므로 찾아서 본다. 셔틀의 하행은 경부 본선 위를 10~14도로 건너므로, 제 선로에 직각으로
 // 자른 단면에서는 그 두 레일 사이가 궤간보다 2~5 cm 넓다. `roads`는 5 cm까지만 한 선로로 보므로
 // 여기서는 24도로 건너는 선로까지 센다.
+// 구로 남쪽의 갈림은 선로마다 구로에서 제 길이로 잰 거리로 토막에 나뉜다. 경부 본선은 셔틀 밑에 닿기까지 85 m쯤 짧아서
+// 셔틀이 그 위를 건너는 토막이 아니라 앞의 토막에 들어 있다. 앱은 앞뒤를 함께 보이므로 여기서도 함께 본다.
 #[test]
 fn a_road_overhead_is_not_taken_for_the_road() {
     let (c, _) = land("K1G", 1.);
@@ -917,7 +929,11 @@ fn a_road_overhead_is_not_taken_for_the_road() {
     let mut crossed = vec![];
     for i in (at / SECTION).floor() as i64..((at + 2000.) / SECTION).ceil() as i64 {
         let a = i as f64 * SECTION;
-        let track = Stretch::new(&track_section(&c, &ride.kit, a, a + SECTION).model, &c, a, a + SECTION);
+        let drawn = |k: i32| {
+            let u = a + f64::from(k) * SECTION;
+            Stretch::new(&track_section(&c, &ride.kit, u, u + SECTION).model, &c, a, a + SECTION)
+        };
+        let track = drawn(0).with(drawn(-2)).with(drawn(-1)).with(drawn(1)).with(drawn(2));
         let slanting = |d: f64| {
             let rails = track.rails(d);
             let mate = |(i, l): (usize, &[f64; 2])| {
