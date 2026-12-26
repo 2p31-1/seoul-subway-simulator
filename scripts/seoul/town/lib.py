@@ -13,6 +13,7 @@ def footprints(rows):
     p=mid[:,None]+np.stack((-u-v,u-v,u+v,-u+v),1); g=geo.polygons(np.stack((p.real,p.imag),2))
     for i,r in enumerate(rows):
         if len(r)>9: g[i]=geo.Polygon(np.reshape(r[9],(-1,2))+r[:2])
+    bad=~geo.is_valid(g); g[bad]=geo.make_valid(g[bad])      # 꼬인 윤곽이 몇 있다
     return g
 def lonlat(x0,z0,x1,z1): return 126.978+x0/88400,37.566-z1/110990,126.978+x1/88400,37.566-z0/110990
 def proj(c): return (c-[126.978,37.566])*[88400,-110990]
