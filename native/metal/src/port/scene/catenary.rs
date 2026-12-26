@@ -7,6 +7,8 @@ use super::geometry::Batch;
 use super::gyeongwon_yard::spur_beside;
 use super::han::han_position;
 use super::mapped_roads::in_trough;
+use super::off_tracks::on_siding;
+use super::rail_ground::rail_street;
 use super::rigid_ocs::rigid_section;
 use super::stations::gyeongin::under_slab;
 use super::stations::gyeongin_halls::{SLAB, soffit_at};
@@ -692,6 +694,17 @@ fn clip(b: &Batch, d: f64, p: &Overhead, arm: f64, height: f64) {
     b.box_(Mat::BASE, d, x, top, 0.112, 0.091, 0.16, SHADE);
     b.box_(Mat::BASE, d, arm, height, 0.112, 0.1, 0.13, SHADE);
 }
+/// 전주 기초의 밑. 승강장 바깥에 서는 전주는 땅까지 내린다. 용답에서는 기초가 승강장 벽의 중간에 떠 있었다.
+/// 땅이 이보다 깊으면 역이 고가이므로 그대로 둔다. 깊이는 추정이다.
+fn footing(c: &Course, d: f64, x: f64, bottom: f64) -> f64 {
+    const DEEP: f64 = 5.;
+    let st = c.nearest(d);
+    if WEB_LOOK || st.absent || js::abs(st.d - d) > platform_reach(c, st, d - st.d) {
+        return bottom;
+    }
+    let ground = rail_street(c, d, x, bottom);
+    if ground < bottom && ground > -DEEP { ground - 0.3 } else { bottom }
+}
 #[allow(clippy::too_many_arguments)]
 fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: bool, finish: u32, angle: u32) {
     let leg = if metro { 0.127 } else { 0.174 };
@@ -704,6 +717,7 @@ fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: boo
         }
     } else {
         let bottom = if b.course.line.code.starts_with("K1") { -0.81 } else { -0.399 };
+        let bottom = footing(&b.course, d, x, bottom);
         b.box_(Mat::CEMENT, d, x, (0.591 + bottom) / 2., 0.72, 0.591 - bottom, 0.8, 0xb7b4a6);
     }
     b.box_(Mat::BASE, d, x, 0.617, 0.62, 0.09, 0.6, SHADE);
@@ -1119,6 +1133,19 @@ pub fn support_beside(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right
         from = next;
     }
 }
+/// 그려진 측선을 밟지 않는 가장 가까운 전주 자리. 서울역과 남영 사이에서는 기초가 옆 측선의 레일을 끊고 섰다.
+/// `side`는 선로의 바깥쪽이다. 빈자리가 없으면 그대로 둔다.
+fn off_sidings(c: &Course, d: f64, rails: &[f64], x: f64, side: f64) -> f64 {
+    const STEP: f64 = 0.25;
+    if !on_siding(c, d, x) {
+        return x;
+    }
+    let free = |x: &f64| {
+        rails.iter().all(|r| js::abs(r - x) >= 2.3) && !on_siding(c, d, *x) && road_beside(c, d, *x).is_none() && mains_beside(c, d, *x).is_none()
+    };
+    let between = |x: f64| rails.iter().any(|r| (r - x) * side > 0.);
+    js::through(1., 40., 1.).flat_map(|k| [x - side * k * STEP, x + side * k * STEP]).filter(|x| !between(*x)).find(free).unwrap_or(x)
+}
 fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
     let c = b.course.clone();
     // Beside the ramp of the Gwangmyeong shuttle `draw_mapped` has found the place of every mast.
@@ -1184,6 +1211,7 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
                 *x += side * 0.25;
             }
         }
+        (left, right) = (off_sidings(&c, d, rails, left, -1.), off_sidings(&c, d, rails, right, 1.));
     }
     let station = c.nearest(d);
     if let Some(deck) = crossing(&c) {
