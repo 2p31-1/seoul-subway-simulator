@@ -5,6 +5,7 @@
 use crate::canvas::{Align, Baseline, Font, Ink, Pen, hex};
 use crate::js;
 use crate::lines::Line;
+use crate::material::WEB_LOOK;
 use crate::scene::korean_signs::station_font;
 use crate::scene::stations::hall_stands::plain_halls;
 use crate::scene::subway_entrances::entrances;
@@ -96,7 +97,10 @@ pub fn hub_board(line: &Line, code: &str, dir: f64, number: &str) -> Option<HubB
         stops.drain(2..stops.len() - 3);
     }
     if stops.is_empty() {
-        return None;
+        // The last station names the way back: 4487 (Jinjeop), 4621 (Oido).
+        let end = if up { line.stops.last() } else { line.stops.first() };
+        let back = !WEB_LOOK && end.is_some_and(|s| s.code == code);
+        return if back { hub_board(line, code, -dir, number) } else { None };
     }
     // Line 3 leaves the track number out. Photographs give 3 towards Seoul at the
     // surface stations with four tracks.

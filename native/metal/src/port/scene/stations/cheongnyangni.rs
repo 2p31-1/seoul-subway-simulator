@@ -2,10 +2,10 @@
 //!
 //! Cheongnyangni, surface platforms. The station building stands on a deck high
 //! over the tracks, and thick two-tone columns carry it through the flat
-//! platform ceilings (42002, 42003, 42011, 4223). Heights and the extent of the
-//! deck are estimates from those photographs.
+//! platform ceilings (42002, 42003, 42011, 4223). Heights are estimates from those
+//! photographs. The deck covers the whole length of the platforms (OSM 330258689).
+use super::cheongnyangni_house::cheongnyangni_house;
 use crate::course::{Course, Platform};
-use crate::geom::Vector3;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, P, P3};
@@ -18,7 +18,7 @@ pub fn cheongnyangni(line: &str, code: &str) -> bool {
 }
 /// Underside of the deck above the rail, and its reach either side of the stop.
 pub const DECK_UNDER: f64 = 12.3;
-pub const DECK_REACH: f64 = 62.;
+pub const DECK_REACH: f64 = 100.;
 /// Dark stones in a chequer between two columns, on the polished floor of the
 /// metro platforms (4223). Every second bay is an estimate.
 pub fn cheongnyangni_floor(b: &Batch, st: &Platform, centres: &[f64], f: f64) {
@@ -51,7 +51,8 @@ pub fn hall_span(c: &Course, st: &Platform, lo: f64, hi: f64) -> Option<[f64; 2]
     }
     Some(if c.dir > 0. { [js::min(lo, -FAR_ISLAND), hi] } else { [lo, js::max(hi, gap_at(c, st.d) + FAR_ISLAND)] })
 }
-pub fn cheongnyangni_hall(b: &Batch, st: &Platform, lo: f64, hi: f64) {
+/// The deck over the platforms and the buildings on it. `sign` is the name for the fronts.
+pub fn cheongnyangni_hall(b: &Batch, st: &Platform, lo: f64, hi: f64, sign: Mat) {
     let (under, reach) = (DECK_UNDER, DECK_REACH);
     let left = lo - 2.6;
     let right = hi + 2.6;
@@ -85,23 +86,5 @@ pub fn cheongnyangni_hall(b: &Batch, st: &Platform, lo: f64, hi: f64) {
             3.2,
         );
     }
-    // Teal glass storeys of the station building above the deck.
-    let low = under + 0.95;
-    let high = low + 8.4;
-    b.box_(Mat::BASE, st.d, mid, high + 0.3, w + 0.5, 0.6, 2. * reach + 0.5, 0xd4d6d3);
-    let panes = |p: &dyn Fn(f64, f64) -> Vector3, count: f64| {
-        b.quad(Mat::GLASS, p(0., low), p(1., low), p(1., high), p(0., high), 0x5f9c98, 1.);
-        for i in js::range_to(0., count) {
-            b.rod(Mat::PAINT, p(i / count, low), p(i / count, high), 0.09, 0xdfe3e1, 0.);
-        }
-        for y in [low + 0.1, (low + high) / 2.] {
-            b.rod(Mat::PAINT, p(0., y), p(1., y), 0.12, 0xdfe3e1, 0.);
-        }
-    };
-    for x in [left, right] {
-        panes(&|t: f64, y: f64| b.coord(a + (z - a) * t, x, y), js::round(2. * reach / 3.9));
-    }
-    for d in [a, z] {
-        panes(&|t: f64, y: f64| b.coord(d, left + w * t, y), js::round(w / 3.9));
-    }
+    cheongnyangni_house(b, st, sign);
 }

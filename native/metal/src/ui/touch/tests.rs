@@ -5,7 +5,7 @@
 //!
 //! TOUCH_STATES narrows the states, TOUCH_OUTPUT receives pictures.
 use super::{
-    Command, Kind, Part, Pointer, Press, Screen, Sheet, TouchHud, Way,
+    Command, EMERGENCY, Kind, Part, Pointer, Press, Screen, Sheet, TouchHud, Way,
     draw::{Area, Draw, rgba},
     reading, visible_share,
     trip::{Journey, Phase, Scene, Trip, View},
@@ -185,6 +185,32 @@ fn the_last_finger_on_the_scene_tells_a_tap() {
         p(Kind::Up, 1, 300., 9050.);
         assert_eq!(hud.awake(), awake);
     }
+}
+
+/// The picture may stand still while a finger goes down. What counts is how
+/// long it was there, not when the next frame came.
+#[test]
+fn a_tap_on_the_emergency_brake_stays_a_tap_when_the_picture_stood_still() {
+    let (j, t, scene) = example();
+    let run = |down: f64, up: f64, between: Option<f64>| {
+        let mut hud = TouchHud::new(Screen::new(393., 852., 3., [59., 0., 34., 0.]), 0.);
+        hud.update(&j, &t, &scene, 1000.);
+        let spot = hud.spots().iter().find(|s| s.part == Part::Handle(Press::Emergency)).unwrap().area;
+        let (x, y) = (spot.x + spot.w / 2., spot.y + spot.h / 2.);
+        hud.pointer(&Pointer { kind: Kind::Down, id: 1, x, y, time: down }, &t);
+        if let Some(now) = between {
+            hud.update(&j, &t, &scene, now);
+        }
+        hud.pointer(&Pointer { kind: Kind::Up, id: 1, x, y, time: up }, &t);
+        hud.commands.retain(|c| *c != Command::Release);
+        std::mem::take(&mut hud.commands)
+    };
+    // The frame of 1500 ms sees the finger of 1450 ms.
+    assert_eq!(run(1450., 1520., Some(1500.)), [Command::EmergencyHint]);
+    assert_eq!(run(1050., 1120., None), [Command::EmergencyHint]);
+    // Really held, and let go before a frame came.
+    assert_eq!(run(1050., 1450., None), [Command::Notch(EMERGENCY)]);
+    assert_eq!(run(1050., 1450., Some(1400.)), [Command::Notch(EMERGENCY)]);
 }
 
 /// Everything within reach of a thumb, on every device and in every state.

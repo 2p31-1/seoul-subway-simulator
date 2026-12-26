@@ -1001,6 +1001,8 @@ pub struct PrintState<'a> {
     /// km/h.
     pub speed: f64,
     pub notch: f64,
+    /// Whether the motors draw power.
+    pub drawing: bool,
     /// How far the doors of each side are open.
     pub left: f64,
     pub right: f64,
@@ -1018,6 +1020,8 @@ pub struct PrintState<'a> {
     pub clock: Option<f64>,
     pub display: Option<&'a CabDisplay>,
     pub changeover: Option<&'a ChangeoverState>,
+    /// What the train is signalled by here, for lines without a changeover to operate.
+    pub signal: Option<&'static str>,
     pub brakes: Option<&'a BrakeBlend>,
 }
 
@@ -1048,6 +1052,7 @@ struct CabKey {
     speed: f64,
     over: bool,
     notch: f64,
+    drawing: bool,
     open: [bool; 2],
     limit: f64,
     now: Option<f64>,
@@ -1055,6 +1060,7 @@ struct CabKey {
     /// The clock of the monitors other than those of Lines 2-8.
     second: Option<f64>,
     changeover: Option<ChangeoverKey>,
+    signal: Option<&'static str>,
     brakes: Option<Vec<i32>>,
 }
 
@@ -1133,6 +1139,7 @@ impl PrintState<'_> {
         PrintState {
             speed: 0.,
             notch: 0.,
+            drawing: false,
             left: 0.,
             right: 0.,
             next,
@@ -1144,6 +1151,7 @@ impl PrintState<'_> {
             clock: None,
             display: None,
             changeover: None,
+            signal: None,
             brakes: None,
         }
     }
@@ -1359,6 +1367,7 @@ impl Prints {
             speed: kmh,
             over: repeaters && speed > limit + 0.4,
             notch,
+            drawing: s.drawing,
             open,
             limit,
             now: s.display.map(|d| d.now),
@@ -1366,6 +1375,7 @@ impl Prints {
             distance: distances.then(|| shown_distance(remaining)),
             second: now.filter(|_| spec.code.starts_with('K') && !metro_desk(&spec.code)).map(f64::floor),
             changeover: s.changeover.map(changeover_key),
+            signal: s.signal,
             brakes: s.brakes.map(brake_key),
         };
         let same = self.travel.as_ref() == Some(&travel);
@@ -1382,6 +1392,7 @@ impl Prints {
             speed,
             limit,
             notch,
+            drawing: s.drawing,
             left,
             right,
             stopped: at_station,
@@ -1390,6 +1401,7 @@ impl Prints {
             ato: s.display.is_some_and(|d| d.ato),
             brakes: s.brakes,
             changeover: s.changeover,
+            signal: s.signal,
         };
         if airport {
             airport_display(&self.pen, &state);

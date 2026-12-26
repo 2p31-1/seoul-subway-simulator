@@ -1,5 +1,9 @@
 //! 급행이 대피역에서 완행을 앞지르는 자리. docs/driving-signals.md
 use crate::{board, line, runs};
+use seoul_port::drive::fall::Fall;
+use seoul_port::drive::radio::{Kind, Rule};
+use seoul_port::drive::signals::points::Way;
+use seoul_port::scene::turnout::{Road, turnouts};
 use seoul_port::seoul::service::departures;
 use seoul_port::scene::intercity::{IntercityTraffic, Train, TrainId};
 use seoul_port::seoul::drive_state::DriveState;
@@ -129,4 +133,58 @@ fn whoever_passes_a_waiting_local_is_drawn_beside_it() {
         }
     }
     assert!(seen > 0);
+}
+
+/// A local that is late leaves while an intercity train comes up beside it.
+/// Whoever has left the platform goes first, and the two never wait for each other.
+#[test]
+fn a_late_local_and_the_train_beside_it_do_not_wait_for_each_other() {
+    let mut level = 0;
+    for (name, dir) in [("양정", 1.), ("양정", -1.), ("양평", 1.), ("양평", -1.), ("용문", -1.)] {
+        let index = line("Kc").stops.iter().position(|s| &*s.name == name).unwrap();
+        let runs = runs("Kc", 0.);
+        let trips = departures(&runs, "Kc", index, dir, 0.);
+        let day = |b: &&seoul_port::seoul::service::Booking| (7. ..21.).contains(&(b.run.calls[b.at].dep / 3600.)) && b.run.calls.len() - b.at > 1;
+        // How far behind the player the other is when the doors may close.
+        for (b, away) in trips.iter().filter(day).step_by(5).zip([1200., 1500., 1800., 2200., 2600., 3200.]) {
+            let mut s = board("Kc", index, dir, Some(b), Mode::Ride);
+            s.set_signals(true);
+            s.set_radio(true, Fall::default());
+            s.set_incidents(false);
+            s.radio.as_mut().unwrap().rules.push((Kind::Spacing, Rule::Stay { until: f64::INFINITY }));
+            let course = s.course.clone();
+            let from = s.position;
+            let out = |t: &&seoul_port::scene::turnout::Turnout| (t.main, t.branch) == (Road::Own, Road::Siding) && t.start > from && t.start < from + 900.;
+            let points = turnouts(&course).iter().find(out);
+            let (mut freed, mut still, mut beside) = (None, 0., false);
+            while s.elapsed < 5400. && s.phase != Phase::End && s.position < from + 1500. {
+                s.step(0.1);
+                let time = s.service_time();
+                let signals = s.signals.as_ref().unwrap();
+                let near = (0..200).filter_map(|i| Some(signals.guest(i, time)?.0 - s.position));
+                let next = near.filter(|d| *d < 300.).max_by(f64::total_cmp);
+                assert_eq!(signals.overlap_of(s.position), None, "{name} {dir} {} at {:.0} s", b.run.number, s.elapsed);
+                if freed.is_none() && next.is_some_and(|d| d < -away && d > -away - 400.) {
+                    freed = Some(s.elapsed);
+                    s.radio.as_mut().unwrap().rules.clear();
+                    continue;
+                }
+                let front = s.position + course.half_train;
+                if s.phase == Phase::Driving && s.position > from + 5. && points.is_some_and(|t| front < t.start) {
+                    beside |= next.is_some_and(|d| d > -200.);
+                    // One that was on them before the player left may still clear them.
+                    let ahead = (0..200).filter_map(|i| signals.guest(i, time)).any(|g| g.0 > s.position && g.0 < from + 1200.);
+                    let side = signals.points(&course, points.unwrap()) == Some(Way::Side);
+                    assert!(!side || ahead, "{name} {dir} {}: the points turn against the player", b.run.number);
+                }
+                still = if s.speed == 0. && s.phase == Phase::Driving { still + 0.1 } else { 0. };
+                assert!(still < 240., "{name} {dir} {} {away}: stands at {:+.0} m: {:?}", b.run.number, s.position - from, signals.cab);
+            }
+            println!("{name} {dir} {} {away}: free at {freed:.0?} s, beside {beside}, {:+.0} m at {:.0} s", b.run.number, s.position - from, s.elapsed);
+            assert!(freed.is_none() || s.position >= from + 1500. || s.phase == Phase::End, "{name} {dir} {}: never got away", b.run.number);
+            level += usize::from(beside);
+        }
+    }
+    println!("{level} times side by side");
+    assert!(level > 0);
 }

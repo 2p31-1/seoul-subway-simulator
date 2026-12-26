@@ -294,6 +294,9 @@ struct Build<'a> {
     free: f32,
 }
 
+/// From the lower edge of an upright phone to the top of the lever.
+pub const LEVER: f32 = 56. + 13. * 13. + 82.;
+
 pub fn build(screen: &Screen, journey: &Journey, trip: &Trip, scene: &Scene, read: &Reading, pose: &Pose) -> Frame {
     let edge = if screen.tablet() { 18. } else { 10. };
     let [top, right, bottom, left] = screen.insets;
@@ -578,11 +581,12 @@ impl Build<'_> {
     fn timetable(&mut self, x: f32, y: f32, tall: f32) {
         let Some(times) = &self.read.times else { return };
         let t = Type::new(12., 600.).line(tall.max(14.4)).tabular();
-        let (plain, strong) = (rgb(0xc9d8e6), rgb(0xeef4fb));
+        // Thin grey letters are lost before a white sky.
+        let (plain, strong) = (rgb(0xdde7f1), rgb(0xeef4fb));
         let part = |(name, value): &(&'static str, String)| {
             let mut list = vec![];
             if !name.is_empty() {
-                list.push((label(name, Type { weight: 400., ..t }), plain));
+                list.push((label(name, Type { weight: 530., ..t }), plain));
             }
             list.push((label(value, t), strong));
             list

@@ -5,7 +5,7 @@ use super::han::{han_layout, han_siding};
 use super::mapped_roads::mapped_axes;
 use super::other_lines::{CLEAR, along, dug};
 use super::way::{far_siding_at, gap_at, proportions, siding_at};
-use crate::seoul::map::l1::open_roads;
+use crate::seoul::map::l1::{calling_road, open_roads};
 use crate::course::Course;
 use crate::js;
 use crate::seoul::seongsu::{seongsu_cell, yard_cell};
@@ -108,6 +108,12 @@ fn run(c: &Course, [from, to]: [f64; 2], top: f64, push: &mut dyn FnMut(Sample))
         for [x, rise] in open_roads(c, d).into_iter().flatten() {
             let p = c.place(d, x * c.layout_sign(d), 0.);
             push(Sample { x: p.x, z: p.z, rail: p.y + rise, roof: p.y + rise + top, r: 3.27 });
+        }
+        // It lies on the level of the mains, the last of the roads above.
+        if let (Some(x), Some(r)) = (calling_road(c, d), open_roads(c, d)) {
+            let p = c.place(d, x * c.layout_sign(d), 0.);
+            let rail = p.y + r[3][1];
+            push(Sample { x: p.x, z: p.z, rail, roof: rail + top, r: 3.27 });
         }
         d += 3.;
     }

@@ -2,7 +2,10 @@
 use super::bridges::{cheongdam_roof_end, spans};
 use super::derailment::Pose;
 use super::materials::LightMode;
+use super::props::{self, placing::LowRoof};
+use super::verge::verge_land;
 use super::way::gap_at;
+use super::weather_reach::{self, Reach};
 use super::world::lighting::Lighting;
 use super::world::view::{Body, Mode, View};
 use super::yeongjong::yeongjong_span;
@@ -86,11 +89,17 @@ pub const GROUND_COVER: [(Mat, bool, f64); 5] = [
 /// Beyond what the web covers: paved ground, platforms under the sky, roofs
 /// and trees. The last pair scales the rain and the snow. Roads have puddles of
 /// their own, and traffic keeps most of the snow off them.
-const OPEN_COVER: [(Mat, bool, f64, [f64; 2]); 27] = [
+const OPEN_COVER: [(Mat, bool, f64, [f64; 2]); 41] = [
     (mat("Sidewalk pavers"), false, 0.62, [1., 0.9]),
     (mat("Sidewalk pavers"), true, 0.62, [1., 0.9]),
     (mat("paving-open"), false, 0.6, [1., 0.8]),
     (mat("paving-open"), true, 0.6, [1., 0.8]),
+    (super::platform_finish::WORN_PAVING, false, 0.6, [1., 0.8]),
+    (super::platform_finish::WORN_PAVING, true, 0.6, [1., 0.8]),
+    // Tactile paving of the platforms, faint under thin snow in photographs 42261 and 42262.
+    (super::open_concrete::BUMPS, true, 0.6, [1., 0.8]),
+    (super::open_concrete::RIBS, true, 0.6, [1., 0.8]),
+    (super::open_concrete::STUDS, true, 0.6, [1., 0.8]),
     (mat("Street paving"), false, 0.5, [0., 0.55]),
     (mat("Street markings"), false, 0.5, [0., 0.4]),
     (mat("Seoul buildings day"), false, 0.7, [1., 1.2]),
@@ -108,12 +117,26 @@ const OPEN_COVER: [(Mat, bool, f64, [f64; 2]); 27] = [
     (mat("turf-base"), true, 0.7, [1., 1.]),
     (mat("turf-base"), false, 0.7, [1., 0.6]),
     (mat("turf-bed"), true, 0.7, [1., 1.]),
-    (mat("turf-cement"), true, 0.7, [1., 1.]),
+    // The slopes of the banks and cuttings.
     (mat("rail-bank"), true, 0.7, [1., 1.]),
+    // Creepers over banks, and the lip of those over walls. Little stays on a steep face.
+    (mat("creeper"), true, 0.7, [1., 1.]),
+    (mat("Gyeongwon ivy"), true, 0.55, [0.6, 0.5]),
+    (mat("turf-cement"), true, 0.7, [1., 1.]),
     (mat("rail-bank"), false, 0.7, [1., 1.]),
     (mat("yard-ballast"), false, 0.8, [1., 1.]),
     (mat("blade"), false, 0.55, [0.6, 0.7]),
     (mat("depot grass"), false, 0.7, [1., 1.]),
+    // Above 0.75 no puddles stand on them.
+    (super::open_concrete::OPEN, true, 0.76, [1., 1.]),
+    // White all over in photographs 42265, 42270 and 46998.
+    (super::open_concrete::ROOF, true, 0.95, [1., 1.]),
+    (super::open_concrete::DECK, true, 0.95, [1., 1.]),
+    // Props.
+    (props::form::MATTE, false, 0.76, [1., 1.]),
+    (props::form::GLOSSY, false, 0.76, [1., 1.]),
+    (props::form::METAL, false, 0.76, [1., 1.]),
+    (props::weathered::OPEN, false, 0.76, [1., 1.]),
     (mat("Town lawn"), false, 0.7, [1., 1.]),
 ];
 pub const TERRAIN_COVER: f64 = 0.68;
@@ -175,6 +198,11 @@ pub fn bridge_cover(c: &Course, d: f64, y: f64, pitch: f64, out: &mut Cover) {
     out.road = Vector4::new(0., 0., 0., 0.);
     let (code, dir) = (c.line.code.as_str(), c.dir);
     if code != "K7" && code != "Ke" {
+        let p = c.frame(d);
+        // The two bands are free here.
+        if let Some(ground) = verge_land(c).as_ref().and_then(|land| land.ground.as_ref()).filter(|_| !WEB_LOOK) {
+            low_cover([p.x, p.z, p.dx, p.dz], &props::placing::low_roofs(c, p.x, p.z), ground, out);
+        }
         return;
     }
     let span = if code == "Ke" { yeongjong_span(c).map(|s| (s.a, s.b)) } else { spans(c).first().map(|s| (s.a, s.b)) };
@@ -206,6 +234,39 @@ pub fn bridge_cover(c: &Course, d: f64, y: f64, pitch: f64, out: &mut Cover) {
     out.plane.set(y + height, js::tan(pitch), slope, side);
 }
 
+/// The bands of `Cover` for one or two small roofs beside the track, in the
+/// space of the shader: from `track`, a point and the way ahead. A roof across
+/// the track is taken by its depth. Oblique ones are cut off square to the track.
+fn low_cover(track: [f64; 4], roofs: &[LowRoof], ground: impl Fn(f64, f64) -> f64, out: &mut Cover) {
+    // Above the ground, and below every pane, on which the snow stays.
+    const UNDER: f64 = 1.2;
+    let [x, z, dx, dz] = track;
+    let turned = |[u, v]: [f64; 2]| [u * dx + v * dz, v * dx - u * dz];
+    let mut first = None;
+    for roof in roofs {
+        let [along, beside] = turned([roof.at[0] - x, roof.at[1] - z]);
+        let (row, deep) = (turned(roof.right), turned(roof.front));
+        let ([ahead, aside], long, wide) =
+            if js::abs(row[0]) >= js::abs(deep[0]) { (row, roof.half[0], roof.half[1]) } else { (deep, roof.half[1], roof.half[0]) };
+        let (slope, reach) = (aside / ahead, long * js::abs(ahead));
+        let band = Vector4::new(along - reach, along + reach, beside - along * slope, wide / js::abs(ahead));
+        let level = ground(roof.at[0], roof.at[1]) + UNDER;
+        match first {
+            None => {
+                first = Some(level);
+                out.deck = band;
+                out.plane.set(level, 0., slope, 0.);
+            }
+            // Both share the plane.
+            Some(other) if js::abs(level - other) < 0.6 => {
+                out.road = band;
+                out.plane.w = slope;
+            }
+            _ => {}
+        }
+    }
+}
+
 /// The cloud dome around the eye.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Clouds {
@@ -228,6 +289,8 @@ pub struct Field {
     /// Along the track between which the sky is open.
     pub opening: [f64; 2],
     pub platform: [f64; 3],
+    /// Open sky between the roofs there (stations/roof_sky.rs).
+    pub sky: [[f64; 4]; 3],
     pub half_coach: [f64; 2],
     /// Origin and direction of each coach: x, z, dx, dz.
     pub coaches: [[f64; 4]; 12],
@@ -258,6 +321,8 @@ pub struct WeatherEffects {
     pub cover: Cover,
     /// Rain and snow on the ground. Both 0 when dry.
     pub ground: [f64; 2],
+    /// Where the ground stays dry (weather_reach.rs).
+    pub reach: Reach,
 }
 
 /// What a frame brings besides the lighting.
@@ -279,7 +344,7 @@ pub struct WeatherFrame<'a> {
 pub struct GroundCover {
     precipitation: [f64; 2],
     track: [f64; 4],
-    platform: [f64; 3],
+    reach: Reach,
     cover: Cover,
 }
 impl WeatherEffects {
@@ -287,28 +352,33 @@ impl WeatherEffects {
     /// snow. They take part from the first rain on, and are dry without it.
     /// `last` is the result for the frame before.
     pub fn cover_ground(&self, kit: &Surfaces, skins: impl Iterator<Item = Mat>, last: Option<GroundCover>) -> Option<GroundCover> {
+        let wet = self.ground != [0., 0.];
         let now = match (&self.field, last) {
-            (Some(f), _) => GroundCover { precipitation: self.ground, track: f.track, platform: f.platform, cover: self.cover },
+            (Some(f), _) => GroundCover { precipitation: self.ground, track: f.track, reach: self.reach, cover: self.cover },
+            // The ground before the mouth, from deep in a tunnel.
+            (None, _) if wet => GroundCover { precipitation: self.ground, track: self.reach.rails, reach: self.reach, cover: self.cover },
             (None, Some(last)) => GroundCover { precipitation: [0., 0.], ..last },
             (None, None) => return None,
         };
         let vector = |v: Vector4| vec![v.x, v.y, v.z, v.w];
         let plain = |(key, copy, weight)| (key, copy, weight, [1., 1.]);
-        let open = OPEN_COVER.into_iter().filter(|_| !WEB_LOOK);
+        let more = super::clipped_leaves::COVER.into_iter().chain(super::open_concrete::COVER);
+        let open = OPEN_COVER.into_iter().chain(more).filter(|_| !WEB_LOOK);
         let skins = skins.map(|key| plain((key, false, TERRAIN_COVER)));
         for (key, copy, weight, [rain, snow]) in GROUND_COVER.into_iter().map(plain).chain(open).chain(skins) {
             if !kit.has(key) {
                 continue;
             }
             let part = if copy { kit.vertex_material(key) } else { kit.material(key) }.weather.is_some();
-            if part && last == Some(now) || !part && self.field.is_none() {
+            if part && last == Some(now) || !part && self.field.is_none() && !wet {
                 continue;
             }
             kit.edit(key, copy, |m| {
                 m.weather = Some(weight);
                 m.set_param("precipitation", vec![now.precipitation[0] * rain, now.precipitation[1] * snow]);
                 m.set_param("coverTrack", now.track.to_vec());
-                m.set_param("coverRoof", now.platform.to_vec());
+                let reach = if key == super::open_concrete::ROOF || key == super::open_concrete::DECK { now.reach.above() } else { now.reach };
+                reach.give(m);
                 m.set_param("deck", vector(now.cover.deck));
                 m.set_param("carriageway", vector(now.cover.road));
                 m.set_param("deckPlane", vector(now.cover.plane));
@@ -327,9 +397,12 @@ impl WeatherEffects {
         self.beads = None;
         self.ground = [0., 0.];
         let flying = mode == Mode::Drone || mode == Mode::Free;
-        if outside <= 0. || !flying && course.tunnel(d) {
+        let under = !flying && weather_reach::within(course, d);
+        if outside <= 0. && !under || under && WEB_LOOK {
             return;
         }
+        // The light of a tunnel stays as it is.
+        let outside = if under { 0. } else { outside };
         // The base illumination is restored each frame. Increase the
         // sky contribution in daylight, keeping the cab instruments emissive
         // and allowing the existing portal adaptation to finish gradually.
@@ -353,34 +426,47 @@ impl WeatherEffects {
             LightMode::Dusk => mood.dusk,
             LightMode::Night => mood.night,
         };
-        let sunlight = outside * (1. - 0.48 * station);
+        // The sky and the haze beyond a mouth are cloudy from inside as well.
+        let ray = if flying { f64::INFINITY } else { weather_reach::before(course, d) };
+        weather_reach::cloud(light, ray, tint);
+        let hazy = if ray < 0. && ray > -28. { light.outside } else { outside };
+        // So is the sun that comes in there.
+        let sunlight = hazy * (1. - 0.48 * station);
         light.sun.intensity *= 1. - sunlight * (1. - mood.sun);
         light.sun.color.lerp(tint, sunlight * 0.15);
         light.ambient.intensity *= 1. + sunlight * (mood.ambient - 1.);
         light.reflection_intensity *= 1. - 0.16 * sunlight;
-        light.fog.color.lerp(tint, outside);
+        light.fog.color.lerp(tint, hazy);
         // How far one sees depends on how thick it falls.
         let strength = Fall { weather, amount: frame.fall }.strength();
         let falling = matches!(weather, Weather::Rain | Weather::Snow);
         // The heaviest leaves 200 to 300 m.
         let fog = if falling { js::max(palette.moods[0].fog, mood.fog * js::pow(strength, 1.2)) } else { mood.fog };
-        light.fog.density += outside * js::max(0., fog - light.fog.density);
+        light.fog.density += hazy * js::max(0., fog - light.fog.density);
         self.clouds = Some(Clouds {
             horizon: tint,
-            cover: outside * if weather == Weather::Cloudy { 0.89 } else { 1. },
+            cover: outside * if weather == Weather::Cloudy { weather_reach::closed(ray, 0.89) } else { 1. },
             texture: match weather {
                 Weather::Fog => 0.16,
                 Weather::Cloudy => 1.,
                 _ => 0.65,
             },
         });
+        if under {
+            self.clouds = None;
+        }
         if !falling || strength == 0. {
             return;
         }
+        self.reach = weather_reach::reach(course, d, under);
+        if !self.reach.open() {
+            return;
+        }
+        let air = if flying { outside } else { weather_reach::air(course, d, outside) };
         let snow = weather == Weather::Snow;
         let (p, st) = (course.frame(d), course.nearest(d));
         bridge_cover(course, d, p.y, p.pitch, &mut self.cover);
-        let lies = outside * lying(strength);
+        let lies = air * lying(strength);
         self.ground = if snow { [0., lies] } else { [lies, 0.] };
         let cars = &view.coaches[..view.coaches.len().min(12)];
         let eye = view.eye.position;
@@ -400,21 +486,27 @@ impl WeatherEffects {
             LightMode::Dusk => 0.72,
             LightMode::Day => 1.4,
         };
+        let opening = if flying { Some(weather_opening(course, d)) } else { weather_reach::flakes(course, d) };
+        let Some(opening) = opening else { return };
+        let roofs = super::stations::roof_sky::roofs(course, st, d);
         self.field = Some(Field {
             snow,
             color: *if snow { palette.flake } else { palette.drop }.multiply_scalar(shade),
-            amount: outside * js::min(1.6, js::max(1., strength)),
+            amount: air * js::min(1.6, js::max(1., strength)),
             dense: js::min(THICK, js::pow(strength, 1.4)),
             speed: frame.speed,
             roof_y: p.y + body.height,
             track: [p.x, p.z, p.dx, p.dz],
-            opening: weather_opening(course, d),
-            platform: [st.d - st.half - d, st.d + st.half - d, js::max(8., st.width.unwrap_or(7.) + 3.)],
+            opening,
+            platform: roofs.shelter,
+            sky: roofs.sky,
             half_coach: [body.length * 0.5 + 0.28, body.width * 0.5 + 0.154],
             coaches,
             car_count: cars.len(),
         });
-        if flying || snow || station > 0.98 || matches!(mode, Mode::Exterior | Mode::Front) {
+        // The windows stay wet beside a canopy.
+        let station = if roofs.wet_track() { 0. } else { station };
+        if flying || under || snow || station > 0.98 || matches!(mode, Mode::Exterior | Mode::Front) {
             return;
         }
         let sheltered = |band: Vector4| band.x <= 0. && band.y >= 0. && band.z.abs() < band.w;
@@ -446,6 +538,48 @@ fn beads(car: Pose, view: &View, body: &Body, amount: f64) -> Beads {
 mod tests {
     use super::*;
     use crate::seoul::environment::Preferences;
+
+    /// `belowRoad` of cover-head.glsl.
+    fn below(cover: &Cover, [x, z, dx, dz]: [f64; 4], [u, y, v]: [f64; 3]) -> bool {
+        let (u, v) = (u - x, v - z);
+        let (along, lateral) = (u * dx + v * dz, v * dx - u * dz);
+        let within = |b: Vector4, slope: f64| along >= b.x && along <= b.y && js::abs(lateral - b.z - along * slope) < b.w;
+        cover.deck.w != 0.
+            && y <= cover.plane.x + along * cover.plane.y
+            && (within(cover.deck, cover.plane.z) || within(cover.road, cover.plane.w))
+    }
+    #[test]
+    fn small_roofs_keep_their_ground_dry() {
+        // The way ahead, from 60 m before two roofs to 60 m behind them.
+        for (turn, step) in [(0., -60.), (0.3, -8.), (2., 0.), (3.4, 5.), (5.1, 60.)] {
+            let (s, c) = js::sin_cos(turn);
+            let track = [1000. - c * step, -2000. - s * step, c, s];
+            // Along the track, across it and 10 degrees off it.
+            for off in [0., PI / 2., PI, 0.17] {
+                let (rs, rc) = js::sin_cos(turn + off);
+                let roof = |at: [f64; 2]| LowRoof { at, right: [rc, rs], front: [-rs, rc], half: [5.55, 0.8] };
+                let roofs = [roof([1000. + 12. * s, -2000. - 12. * c]), roof([1000. + 30. * s, -2000. - 30. * c])];
+                let mut cover = Cover { deck: Vector4::new(0., 0., 0., 0.), road: Vector4::new(0., 0., 0., 0.), ..Cover::default() };
+                low_cover(track, &roofs, |_, _| 20., &mut cover);
+                for r in &roofs {
+                    let at = |u: f64, y: f64, v: f64| [r.at[0] + u * rc - v * rs, y, r.at[1] + u * rs + v * rc];
+                    for (u, v) in [(0., 0.), (5.2, 0.), (-5.2, 0.), (0., 0.7), (0., -0.7), (5.2, 0.6), (-5.2, -0.6)] {
+                        assert!(below(&cover, track, at(u, 20., v)), "{turn} {step} {off} {u} {v}");
+                        // Not the snow on the panes.
+                        assert!(!below(&cover, track, at(u, 21.4, v)));
+                    }
+                    for (u, v) in [(6., 0.), (-6., 0.), (0., 1.), (0., -1.)] {
+                        assert!(!below(&cover, track, at(u, 20., v)), "{turn} {step} {off} {u} {v}");
+                    }
+                }
+            }
+        }
+        // A roof on much lower ground is left out, as both share a height.
+        let roof = |x: f64| LowRoof { at: [x, 0.], right: [0., 1.], front: [1., 0.], half: [3.7, 0.8] };
+        let mut cover = Cover { deck: Vector4::new(0., 0., 0., 0.), road: Vector4::new(0., 0., 0., 0.), ..Cover::default() };
+        low_cover([0., 0., 0., -1.], &[roof(10.), roof(20.)], |x, _| -x, &mut cover);
+        assert!(cover.deck.w > 0. && cover.road.w == 0.);
+    }
 
     #[test]
     fn more_falls_and_more_lies() {

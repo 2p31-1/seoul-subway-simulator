@@ -9,9 +9,11 @@ mod crowd;
 mod faces;
 mod figure;
 mod gait;
+mod hall;
 mod hand;
 mod laps;
 mod light;
+mod load;
 mod look;
 mod portrait;
 mod rig;
@@ -26,17 +28,20 @@ mod thin;
 mod trip;
 mod wardrobe;
 pub use act::{seated, standing, step, strolling};
-pub use cast::Cast;
+pub use cast::{Cast, Lamps};
 #[cfg(test)]
 pub use commuter::commuter;
 pub use gait::{Marks, Spot, walk};
+pub use hall::gate_lines;
 pub use look::{Habit, Look, look};
 pub use wardrobe::Piece;
 
 use super::boarding::{Alighting, Boarding, Motion, Phase, Pose, Rider, SeatedRider, Walker, platform_lane, terminal_queue};
+use super::concourse::station_hall;
 use super::platform_access::platform_exits;
+use crate::course::Platform;
 use crate::geom::{Matrix4, Sphere, Vector3, v3};
-use crate::js::round;
+use crate::js::{hypot, round};
 use crate::material::Surfaces;
 use crate::model::{ModelId, SceneSink};
 use crate::seoul::map::l1::platform_road;
@@ -123,8 +128,32 @@ pub struct Coaches<'a> {
     pub width: f64,
     pub floor: f64,
     pub length: f64,
+    /// How bright the lamps are, 0 to 1.
+    pub power: f64,
 }
 impl Coaches<'_> {
+    /// How the lamps of the cars fall on somebody `at` a place in the world,
+    /// facing `yaw`. Whoever steps out leaves their light within the doorway.
+    fn lamps(&self, at: V3, yaw: f64) -> Lamps {
+        /// From the inner face of the doors to where nothing of it is left.
+        const DOORWAY: [f64; 2] = [0.30, 0.25];
+        let half = self.width / 2.;
+        self.cars
+            .iter()
+            .find_map(|car| {
+                let o = car.world.elements;
+                let gap = rig::sub(at, [o[12], o[13], o[14]]);
+                // Near enough for a car on a curve or a slope.
+                let on = |k: usize| (0..3).map(|i| gap[i] * o[4 * k + i]).sum::<f64>();
+                let [x, y, z] = [on(0), on(1), on(2)];
+                if z.abs() > self.length / 2. || (y - self.floor).abs() > 0.6 || x.abs() > half + DOORWAY[1] {
+                    return None;
+                }
+                let inside = 1. - ((x.abs() - half + DOORWAY[0]) / (DOORWAY[0] + DOORWAY[1])).clamp(0., 1.);
+                Some(Lamps { inside, x, yaw: yaw - car.yaw, power: self.power })
+            })
+            .unwrap_or_default()
+    }
     /// The middle of a door in the space of its carriage.
     fn door(&self, coach: usize, k: usize) -> f64 {
         door_of(self.doors, is_turned(coach, self.cars.len()), k)
@@ -159,6 +188,20 @@ fn through_the_end(eye: V3, at: V3, length: f64) -> bool {
     let wall = at[2].signum() * length / 2.;
     let part = ((wall - eye[2]) / (at[2] - eye[2])).clamp(0., 1.);
     (eye[0] + (at[0] - eye[0]) * part).abs() < OPEN + LIMBS * part
+}
+
+/// From outside people are seen in the cars within so many metres.
+const SEEN: f64 = 100.;
+/// Those further off than the next car are looked after so often, in seconds.
+const NOW_AND_THEN: f64 = 0.2;
+/// When the cars further off were last looked after, and which those are.
+#[derive(Clone, PartialEq)]
+struct Beyond {
+    since: f64,
+    movement: i64,
+    /// In the space of this one.
+    car: usize,
+    coaches: Vec<usize>,
 }
 
 /// Seconds `Boarding` gives somebody to leave through a door.
@@ -205,18 +248,27 @@ struct Moment {
     car: usize,
     movement: i64,
     enabled: bool,
+    power: f64,
     eye: [f64; 3],
 }
 
 pub struct Passengers {
     /// In the car and in those next to it, in the space of the car.
     aboard: Cast,
+    /// In the cars further off, as seen from outside, in the space of one.
+    beyond: Cast,
+    looked: Option<Beyond>,
+    /// The car whose space the others are in: that of the player, or the one
+    /// next to an eye outside.
+    car: usize,
     /// Between the car and the platform exits, in the world.
     afoot: Cast,
     /// Who has each of the numbers below on this trip.
     crowd: Crowd,
     /// Ways of those walking, by who they are, and whether they still are.
     trips: HashMap<u32, (Trip, bool)>,
+    /// In the ticket hall of the station.
+    gathering: hall::Gathering,
     boarding: Boarding,
     /// In the same cars.
     seats: Vec<(Seating, Vec<SeatedRider>)>,
@@ -230,14 +282,20 @@ pub struct Passengers {
     load_time: f64,
     last: Option<Moment>,
     changed: bool,
+    /// The same for those further off.
+    renewed: bool,
 }
 impl Default for Passengers {
     fn default() -> Self {
         Self {
             aboard: Cast::new(false),
+            beyond: Cast::new(false),
+            looked: None,
+            car: 0,
             afoot: Cast::new(true),
             crowd: Crowd::default(),
             trips: HashMap::new(),
+            gathering: hall::Gathering::default(),
             boarding: Boarding::default(),
             seats: Vec::new(),
             straps: Vec::new(),
@@ -247,12 +305,14 @@ impl Default for Passengers {
             load_time: 0.,
             last: None,
             changed: false,
+            renewed: false,
         }
     }
 }
 /// Everything needed to put somebody on foot in the scene.
 struct Street<'a> {
     cast: &'a mut Cast,
+    coaches: &'a Coaches<'a>,
     trips: &'a mut HashMap<u32, (Trip, bool)>,
     eye: V3,
     /// Nobody walks through the player in the car.
@@ -267,7 +327,7 @@ impl Street<'_> {
         }
         let far = rig::length(rig::add(gap, [0., 1., 0.]));
         let base = self.cast.base().elements;
-        self.cast.add(l, s, rig::sub(at, [base[12], base[13], base[14]]), yaw, far, false);
+        self.cast.add(l, s, rig::sub(at, [base[12], base[13], base[14]]), yaw, far, false, self.coaches.lamps(at, yaw));
     }
     fn trip(&mut self, who: u32, make: impl FnOnce() -> Trip) -> &Trip {
         let entry = self.trips.entry(who).or_insert_with(|| (make(), true));
@@ -293,10 +353,15 @@ impl Passengers {
     pub fn prepare() {
         Cast::prepare();
     }
-    /// Hands everybody to the renderer. `car` is the one given to the last
-    /// `update`.
-    pub fn sync(&mut self, t: &Coaches, car: usize, sink: &mut dyn SceneSink) {
-        self.aboard.carry(t.cars[car].world);
+    /// Hands everybody to the renderer.
+    pub fn sync(&mut self, t: &Coaches, sink: &mut dyn SceneSink) {
+        let world = |car: usize| t.cars[car.min(t.cars.len() - 1)].world;
+        self.aboard.carry(world(self.car));
+        self.beyond.carry(world(self.looked.as_ref().map_or(self.car, |b| b.car)));
+        if std::mem::take(&mut self.renewed) {
+            self.beyond.sync(sink);
+        }
+        self.beyond.place(sink);
         if std::mem::take(&mut self.changed) {
             self.aboard.sync(sink);
             self.afoot.sync(sink);
@@ -312,19 +377,22 @@ impl Passengers {
     /// The models of those in the car. Whoever hides the train has to hide
     /// them too, as the web does for the reflections of a station.
     pub fn aboard(&self) -> impl Iterator<Item = ModelId> {
-        self.aboard.models()
+        self.aboard.models().chain(self.beyond.models())
     }
     /// The height of the view, in degrees: people seen through a long lens
     /// are drawn as finely as if they were near.
     pub fn look_through(&mut self, fov: f64) {
-        if self.aboard.look_through(fov) | self.afoot.look_through(fov) {
+        if self.aboard.look_through(fov) | self.beyond.look_through(fov) | self.afoot.look_through(fov) {
             self.last = None;
+            self.looked = None;
         }
     }
     pub fn dispose(&mut self, sink: &mut dyn SceneSink) {
         self.aboard.dispose(sink);
+        self.beyond.dispose(sink);
         self.afoot.dispose(sink);
     }
+    /// `car` is that of the player, if there is one in the train.
     pub fn update(&mut self, t: &Coaches, s: &Motion, car: usize, eye: Vector3, enabled: bool, end_time: f64) {
         let c = s.course;
         let st = c.nearest(s.position);
@@ -345,6 +413,7 @@ impl Passengers {
             self.seats.clear();
             self.straps.clear();
             self.trips.clear();
+            self.gathering.clear();
             self.last = None;
         }
         let change = (s.elapsed - self.load_time).max(0.) * 0.068;
@@ -362,7 +431,13 @@ impl Passengers {
             (door.aboard, door.entering, door.waiting, door.leaving) = (None, None, None, false);
         }
         let now = s.elapsed + end_time;
-        let moment = Moment { now, car, movement, enabled, eye: [eye.x, eye.y, eye.z] };
+        // How far the eye is from the middle of a car, and whether it is in it.
+        let gap = |i: usize| eye.distance_to(*Vector3::default().set_from_matrix_position(t.cars[i].world));
+        let local_to = |i: usize| *eye.clone().apply_matrix4(*t.cars[i].world.clone().invert());
+        let within = |p: &Vector3| p.x.abs() < t.width / 2. && p.z.abs() < t.length / 2.;
+        let car = if within(&local_to(car)) { car } else { (0..t.cars.len()).min_by(|&a, &b| gap(a).total_cmp(&gap(b))).unwrap_or(car) };
+        self.car = car;
+        let moment = Moment { now, car, movement, enabled, power: t.power, eye: [eye.x, eye.y, eye.z] };
         if self.last == Some(moment) {
             return;
         }
@@ -374,17 +449,22 @@ impl Passengers {
         self.afoot.begin(Cast::around(eye));
         if !enabled {
             self.trips.clear();
+            self.renewed = self.looked.take().is_some();
+            self.beyond.begin(t.cars[car].world);
             return;
         }
         self.trips.values_mut().for_each(|t| t.1 = false);
 
-        let local = *eye.clone().apply_matrix4(*t.cars[car].world.clone().invert());
-        let inside = local.x.abs() < t.width / 2. && local.z.abs() < t.length / 2.;
+        let local = local_to(car);
+        let inside = within(&local);
         let near_by = Neighbour::all(t.cars, car);
+        let far_off: Vec<usize> = (0..t.cars.len()).filter(|i| !inside && i.abs_diff(car) > 1 && gap(*i) < SEEN).collect();
         let rear = |coach: usize| coach > 0 && coach == t.cars.len() - 1;
         let seating = |coach: usize| Seating { car: coach, density: round(density * 1000.) };
-        if !self.seats.iter().map(|s| s.0).eq(near_by.iter().map(|n| seating(n.coach))) {
-            self.seats = near_by.iter().map(|n| (seating(n.coach), seat_riders(t, s, n.coach, rear(n.coach), density))).collect();
+        // Those further off come last.
+        let coaches = || near_by.iter().map(|n| n.coach).chain(far_off.iter().copied());
+        if !self.seats.iter().map(|s| s.0).eq(coaches().map(seating)) {
+            self.seats = coaches().map(|i| (seating(i), seat_riders(t, s, i, rear(i), density))).collect();
             self.talking = self.seats.iter().flat_map(|s| in_talk(&s.1, self.crowd.seed())).collect();
             // Who they are must not depend on whom one sees first.
             for r in self.seats.iter().flat_map(|s| &s.1) {
@@ -415,7 +495,7 @@ impl Passengers {
             let gap = rig::sub(at, eye);
             if !inside || !own || (gap[0] * gap[0] + gap[2] * gap[2]).sqrt() > clear {
                 let (l, s, lap) = pose();
-                aboard.add(&l, &s, at, yaw, rig::length(rig::add(gap, [0., 1., 0.])), lap);
+                aboard.add(&l, &s, at, yaw, rig::length(rig::add(gap, [0., 1., 0.])), lap, Lamps { inside: 1., x: at[0], yaw, power: t.power });
             }
         };
         let crowd = std::cell::RefCell::new(&mut self.crowd);
@@ -450,6 +530,7 @@ impl Passengers {
         };
         let mut street = Street {
             cast: &mut self.afoot,
+            coaches: t,
             trips: &mut self.trips,
             eye: [eye.x, eye.y, eye.z],
             inside,
@@ -458,13 +539,14 @@ impl Passengers {
         // Chainage of a door while the train stands at its marker.
         let chainage = |coach: usize, dz: f64| c.shift(c.car(marker, coach as f64), -dz);
 
+        let close_by = &self.seats[..near_by.len()];
         if !terminal {
             // A car already emptied at the terminal stays empty.
-            for (seating, seated) in self.seats.iter().filter(|s| !self.unloading.iter().any(|u| u.0 == s.0.car)) {
+            for (seating, seated) in close_by.iter().filter(|s| !self.unloading.iter().any(|u| u.0 == s.0.car)) {
                 seated.iter().for_each(|r| sit(seating.car, r));
             }
         } else {
-            for (seating, seated) in &self.seats {
+            for (seating, seated) in close_by {
                 if !self.unloading.iter().any(|u| u.0 == seating.car) {
                     let doors: Vec<f64> = (0..t.doors.len()).map(|k| t.door(seating.car, k)).collect();
                     self.unloading.push((seating.car, terminal_queue(seated, &doors)));
@@ -532,14 +614,18 @@ impl Passengers {
                 }
             }
         }
+        let last_door = self.boarding.doors.len().max(1) - 1;
+        // Where a door is in its car, and on which side of it one stands:
+        // towards the end of the car, but the wall of a cab is close to the
+        // first and the last door of the train.
+        let doorway = |i: usize| {
+            let dz = t.door(i / t.doors.len(), i % t.doors.len());
+            (dz, if (dz < 0.) == (i == 0 || i == last_door) { 1. } else { -1. })
+        };
         for (i, d) in self.boarding.doors.iter().enumerate() {
             let coach = i / t.doors.len();
-            let dz = t.door(coach, i % t.doors.len());
+            let (dz, away) = doorway(i);
             let (body, distance) = (&t.cars[coach], chainage(coach, dz));
-            // Towards the end of the car, but the wall of a cab is close to
-            // the first and the last door of the train.
-            let at_cab = i == 0 || i + 1 == self.boarding.doors.len();
-            let away = if (dz < 0.) == at_cab { 1. } else { -1. };
             let post = |r: &Rider, l: &Look| Post::new(r, l, &self.straps[coach], t.floor, dz, away);
             let mut stand = |r: &Rider| {
                 if coach.abs_diff(car) > 1 {
@@ -614,6 +700,48 @@ impl Passengers {
                 street.put(&l, &act::standing(&l, now, 0.), at, yaw, 0.);
             }
         }
+        // From afar nobody sees each breath they take.
+        let look = Beyond { since: now, movement, car, coaches: far_off };
+        let due = self.looked.as_ref().is_none_or(|b| (now - b.since).abs() >= NOW_AND_THEN || Beyond { since: now, ..b.clone() } != look);
+        if due && (!look.coaches.is_empty() || !self.beyond.is_empty()) {
+            self.beyond.bounds(Sphere::new(v3(0., t.floor + 1., 0.), SEEN + t.length));
+            self.beyond.begin(t.cars[car].world);
+            let beyond = &mut self.beyond;
+            let mut far = |n: &Neighbour, at: V3, yaw: f64, l: &Look, s: &Stance, lap: bool| {
+                let v = *v3(at[0], at[1], at[2]).apply_matrix4(n.across);
+                let off = v3(v.x, v.y + 1., v.z).distance_to(local);
+                beyond.add(l, s, [v.x, v.y, v.z], yaw + n.yaw, off, lap, Lamps { inside: 1., x: at[0], yaw, power: t.power });
+            };
+            for (seating, seated) in &self.seats[near_by.len()..] {
+                if self.unloading.iter().any(|u| u.0 == seating.car) {
+                    continue;
+                }
+                let n = Neighbour::new(t.cars, car, seating.car);
+                // At the terminal they go in turn as in the cars near by.
+                let gone: Vec<u32> = if terminal { terminal_queue(seated, t.doors).iter().filter(|q| end_time > q.start).map(|q| q.rider.rider.who).collect() } else { vec![] };
+                for r in seated.iter().filter(|r| !gone.contains(&r.rider.who)) {
+                    let (l, (x, yaw)) = (known(&r.rider), place_of(r));
+                    let lap = l.bag.is_some();
+                    far(&n, [x, t.floor, r.z], yaw, &l, &act::seated(&l, now, lap), lap);
+                }
+            }
+            for (i, d) in self.boarding.doors.iter().enumerate() {
+                let coach = i / t.doors.len();
+                if !look.coaches.contains(&coach) {
+                    continue;
+                }
+                let n = Neighbour::new(t.cars, car, coach);
+                let (dz, away) = doorway(i);
+                let stays = d.aboard.filter(|_| d.out == 0. || d.out < 1. && !aligned);
+                for r in stays.iter().chain(d.entering.iter().filter(|_| d.into == 1.)) {
+                    let l = known(r);
+                    let post = Post::new(r, &l, &self.straps[coach], t.floor, dz, away);
+                    far(&n, [post.x, t.floor, post.z], post.yaw, &l, &post.stance(&l, now, ride), false);
+                }
+            }
+            self.renewed = true;
+            self.looked = Some(look);
+        }
         // Nobody is out there twice, whatever the doors remember. Those who
         // have left through one are only here.
         let mut met: Vec<u32> = self.boarding.doors.iter().flat_map(|d| [d.aboard.filter(|_| d.out < 1.), d.entering, d.waiting]).flatten().map(|r| r.who).collect();
@@ -654,6 +782,25 @@ impl Passengers {
             street.stroll(&l, &walked, beats, all, 0.35);
             true
         });
+        // Nobody else is in the same place there.
+        // The hall is that of the station round the eye: whoever has got off
+        // is still there when the train has left.
+        let off = |s: &Platform| {
+            let mid = c.place(s.d, 0., 0.);
+            hypot(&[eye.x - mid.x, eye.z - mid.z])
+        };
+        let here = if inside { st } else { c.stations.iter().min_by(|a, b| off(a).total_cmp(&off(b))).unwrap_or(st) };
+        match station_hall(c, here).filter(|_| !here.absent && off(here) < here.half + 90.) {
+            Some(hall) => {
+                let mut passer = |nth: u32| crowd.borrow_mut().passer(nth);
+                let seed = crowd.borrow().seed();
+                let exits = if here.index == st.index { access.clone() } else { platform_exits(c, here) };
+                self.gathering.update(c, here, &hall, &exits, eye, now, load, seed, &mut passer, &mut |l, s| {
+                    street.put(l, &s.stance, s.at, s.yaw, 0.35);
+                });
+            }
+            None => self.gathering.clear(),
+        }
         self.trips.retain(|_, t| t.1);
     }
 }

@@ -140,7 +140,9 @@ impl Parts<'_> {
         if self.coarse {
             self.post(d, 0., foot, head, w * 0.69, 4.1, CONCRETE);
             if cheongdam {
-                self.post(d, 0., 0., 6.67, 3.5, 2.7, PALE);
+                for sign in SIDES {
+                    self.member(d, 0., -4.5, d + sign * 14., 0., 6.67, w * 0.6, 2.7, PALE, self.s.light);
+                }
             }
             return;
         }
@@ -155,7 +157,11 @@ impl Parts<'_> {
         } else if cheongdam {
             for side in SIDES {
                 self.member(d, side * 2.3, foot, d, side * (w / 2. - 2.), head, 2.85, 3.5, CONCRETE, 0);
-                self.post(d, side * (w / 2. - 0.7), -0.1, 6.65, 1.3, 2.3, PALE);
+                // The road stands on steel V legs, 14 m to each side at the
+                // spacing of these piers.
+                for sign in SIDES {
+                    self.member(d, side * 6.1, -4.5, d + sign * 14., side * 6., 6.65, 2.4, 2.2, PALE, self.s.light);
+                }
             }
         } else if self.is("동호대교") && d > 210. && d < 1050. {
             for q in [-10.75, 0., 10.75] {

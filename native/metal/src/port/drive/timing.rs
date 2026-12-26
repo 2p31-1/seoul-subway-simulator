@@ -90,7 +90,7 @@ impl Simulation {
         // From the beginning of the trip on, with every stop.
         let start = self.course.travel_index(self.plan.start);
         let d = |k: usize| self.course.stations[k].d;
-        let mut dep = self.day_time() - self.elapsed + DWELL;
+        let mut dep = self.day_time() - self.elapsed + self.begun + DWELL;
         let mut arr = None;
         for s in start..k {
             arr = Some(dep + pace.ride(d(s), d(s + 1), d(s + 1)));

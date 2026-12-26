@@ -9,6 +9,10 @@ use std::collections::{HashMap, VecDeque};
 /// The numbers of the doors begin here, `boarding` gives three to each and
 /// starts over after 300. Those of the seats are below, 200 to a car.
 const DOORS: u32 = 100_000;
+/// Those of people in a ticket hall are beyond all of them, and start over
+/// after so many.
+const HALL: u32 = DOORS + 997 * 300;
+const HALLS: u32 = 900;
 /// How far apart the choices for one place are: beyond every number, and
 /// without a factor in common with the kinds `look` takes in turn.
 const NEXT: u32 = 400_009;
@@ -16,6 +20,8 @@ const TRIES: u32 = 16;
 /// Of those at the doors of a car only so many are remembered, for the rest
 /// have long left.
 const RECENT: usize = 16;
+/// The same in a hall, which holds more.
+const AROUND: usize = 48;
 
 /// What one notices from across the car: the head, the top and its colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -64,6 +70,10 @@ impl Crowd {
     pub fn seed(&self) -> u32 {
         self.first
     }
+    /// Who has the number of somebody in a ticket hall.
+    pub fn passer(&mut self, nth: u32) -> Look {
+        self.person(HALL + nth % HALLS, false, 1)
+    }
     /// Who has the number of a seat or a door in a train of so many doors to
     /// a car. The answer stays the same for the whole trip.
     pub fn person(&mut self, who: u32, senior: bool, doors: usize) -> Look {
@@ -71,7 +81,8 @@ impl Crowd {
             return look(*own, senior);
         }
         let seat = who < DOORS;
-        let car = if seat { who / 200 } else { (who - DOORS) % 300 / 3 / doors as u32 };
+        let hall = who >= HALL;
+        let car = if hall { u32::MAX } else if seat { who / 200 } else { (who - DOORS) % 300 / 3 / doors as u32 };
         let (seated, standing) = (self.seated.entry(car).or_default(), self.standing.entry(car).or_default());
         let odd = |a: &Air| {
             let twin = seated.values().chain(standing.iter()).any(|o| o == a);
@@ -94,7 +105,7 @@ impl Crowd {
             seated.insert(who, air);
         } else {
             standing.push_back(air);
-            if standing.len() > RECENT {
+            if standing.len() > if hall { AROUND } else { RECENT } {
                 standing.pop_front();
             }
         }

@@ -1,7 +1,7 @@
 //! Only the direction shown in each cab recording is represented.
 use super::*;
 use crate::course::Platform;
-use crate::material::Surfaces;
+use crate::material::{Surfaces, WEB_LOOK};
 use crate::scene::stop_guide::{INDICATOR_FOOT, indicator_distance};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -86,6 +86,14 @@ impl Bank {
             // Mia to Hansung University, 93, 222, 354, 489 and 600 s. Three
             // screens at the last three, the lowest one blue.
             ("K4","415"|"416"|"417"|"418"|"419") if dir>0. => (Style::Blue, false),
+            // Jichuk from Samsong, 120 s: the table over two dark camera screens
+            // on a cabinet past the end of the screen doors.
+            // https://www.youtube.com/watch?v=-9OR7YaHIpM&t=120s
+            ("K3","319") if dir>0. => (Style::Cabinet, false),
+            // Banwol, 195 and 198 s: two screens on a post past the end of the
+            // screen doors, turned to the cab. Their pictures were dark.
+            // https://www.youtube.com/watch?v=w82nya1_t0c&t=198s
+            ("K4","447") if dir<0. => (Style::Pair(Split::Quad), true),
             // The following were read at one frame each, three seconds apart.
             // https://www.youtube.com/watch?v=p3wff0ANmMo&t=180s
             ("K1"|"K1S"|"K1D","133") if dir<0. => (Style::Cabinet, false),
@@ -109,6 +117,11 @@ impl Bank {
         // Up to five screens each.
         let number = stop.trim_start_matches(|c: char| !c.is_ascii_digit()).parse::<u32>().ok()?;
         Some(Self { base: number * 8, style, apart })
+    }
+    /// Whether the trains of a line have any at a station.
+    #[cfg(test)]
+    pub(crate) fn at(line: &str, dir: f64, stop: &str) -> bool {
+        Self::select(line, dir, stop).is_some()
     }
     /// How much nearer than the indicator, and how far from the edge.
     fn place(self) -> [f64; 2] {
@@ -138,6 +151,7 @@ impl Bank {
         // Those that stand nearer leave the view of the indicator free.
         let p = b.coord(d, st.side * (st.edge + aside), c.line.train.floor - 0.026);
         let yaw = b.frame(d).yaw - st.side * b.layout_sign(d) * 0.71;
+        super::placing::platform::overhead::held(b, "monitors", d, st.side * (st.edge + aside), v3(p.x, p.y + 1.2, p.z));
         add_detail(b, v3(p.x, p.y + 1.2, p.z), "Platform monitors", |b, lod| {
             bank.draw(b, p, yaw, lod);
         });
@@ -262,16 +276,21 @@ pub(super) fn hung(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod) -> Vector3 {
 }
 
 // Seonbu, 108 s, and Choji, 117 s, seen in small frames. The screen is as
-// wide as the indicator right above it. Its height and the post are assumed.
+// wide as the indicator right above it. Its height is assumed. The post of the
+// indicator stands right behind it and carries it.
 pub(super) fn wide(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod) -> Vector3 {
     let y = UNDER - 0.2;
     f.block(0., y, -0.04, 0.60, 0.40, 0.09, 0x33383a);
-    f.block(0., UNDER / 2., -0.12, 0.07, UNDER, 0.07, 0x7b8183);
+    if WEB_LOOK {
+        f.block(0., UNDER / 2., -0.12, 0.07, UNDER, 0.07, 0x7b8183);
+    }
     f.block(0., 0.012, -0.12, 0.24, 0.024, 0.24, 0x545451);
     screen(b, f, seed, Split::Single, [0., y, 0.02], [0.56, 0.35]);
     if lod == Lod::Near {
         f.block(0., UNDER + 0.005, -0.03, 0.62, 0.01, 0.12, 0x4a4f51);
-        f.block(0.045, 0.6, -0.12, 0.018, 1.1, 0.018, 0x1d1f20);
+        if WEB_LOOK {
+            f.block(0.045, 0.6, -0.12, 0.018, 1.1, 0.018, 0x1d1f20);
+        }
     }
     v3(0.62, UNDER + 0.01, 0.30)
 }
@@ -391,7 +410,9 @@ fn monitored_platforms_are_direction_specific() {
     let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
     let kit = Surfaces::open();
     let mut left = None;
-    for (line, dir, want) in [("K2", -1., 37), ("K4", 1., 5), ("K1", -1., 1), ("K5", -1., 3), ("K8", 1., 4), ("Kh", 1., 2), ("Ki", 1., 10)] {
+    let four = [("K4", 1., 5), ("K4", -1., 1)];
+    let others = [("K1", -1., 1), ("K3", 1., 1), ("K5", -1., 3), ("K8", 1., 4), ("Kh", 1., 2), ("Ki", 1., 10)];
+    for (line, dir, want) in [("K2", -1., 37)].into_iter().chain(four).chain(others) {
         let start = if dir > 0. || line == "K2" { 0 } else { db.route(line).stops.len() - 1 };
         let (plan, tracks) = departure(&db, line, start, dir, None, None);
         let c = Arc::new(Course::new(&plan.line, dir, &tracks));
@@ -494,7 +515,7 @@ fn monitored_platforms_are_direction_specific() {
                 "415" | "416" => continue, // not recorded
                 "201" | "219" | "228" | "229" | "230" | "234" | "239" | "241" | "243" => true,
                 // 354 s and 600 s of the recording of line 4.
-                "417" | "419" | "510" | "K413" | "K414" => true,
+                "319" | "417" | "419" | "447" | "510" | "K413" | "K414" => true,
                 code if code.starts_with('S') => true,
                 _ => false,
             };
