@@ -50,12 +50,12 @@ struct Diamonds {
     cells: &'static [(u8, u8)],
 }
 /// Express Bus Terminal: one line of dark stones that steps to and fro across
-/// the walkway, turning twice each way in eight rows.
-const MEANDER: [(u8, u8); 22] = [
-    (0, 7), (0, 0), (0, 1), (0, 2), (0, 3), (0, 4), (0, 5),
-    (1, 5), (2, 5), (2, 4), (2, 3), (3, 3), (4, 3),
-    (4, 4), (4, 5), (4, 6), (4, 7), (4, 0),
-    (3, 0), (2, 0), (2, 7), (1, 7),
+/// the walkway, turning twice each way in nine rows.
+const MEANDER: [(u8, u8); 25] = [
+    (0, 0), (0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (0, 6), (0, 7),
+    (1, 0), (2, 0), (2, 1), (2, 2), (3, 2), (4, 2),
+    (4, 1), (4, 0), (4, 8), (4, 7), (4, 6), (4, 5),
+    (3, 5), (2, 5), (2, 6), (2, 7), (1, 7),
 ];
 /// Distance of the middle from the edge, outer radius, width and colour.
 struct Rings {
@@ -182,7 +182,7 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         // across. That size and the distance from the edge are estimates.
         ("K3", "339") => {
             let diamonds = Diamonds { u: 1.5, diagonal: 0.6, color: 0x4a4b4f, cells: &MEANDER };
-            return Some(Pattern { period: 4.8, diamonds: Some(diamonds), ..Pattern::default() });
+            return Some(Pattern { period: 5.4, diamonds: Some(diamonds), ..Pattern::default() });
         }
         ("K3", "335") => (4.8, chequer(0x86857f)),
         // Yangjae: stepped patches between the edge and the walkway.
