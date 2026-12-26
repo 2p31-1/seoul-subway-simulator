@@ -1038,7 +1038,8 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         if d <= 0. || d >= c.length {
             continue;
         }
-        rail_abutment(b, d, centre(d), width(d) + 0.26, gravel);
+        // South of Gangmae the ramp stands between upright walls. Wings for a bank would shut the roads beneath.
+        rail_abutment(b, d, centre(d), width(d) + 0.26, gravel && !crate::seoul::map::climbs(c, d));
     }
     let length = deck.map_or(0., |p| p.z - p.a);
     // A short road underpass rests on its two abutments. Keep the entire
@@ -1071,9 +1072,9 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         let hi = js::min(room, js::max(half, posts[posts.len() - 1] + 1.7));
         let under_hall = platform.is_some_and(|p| js::truthy(hall) && (d - p.d).abs() < hall);
         let ceiling = if under_hall { if suspended && !shed { HALL_BASE } else { -4.90 } } else { -1.53 };
-        // South of Gangmae the two roads of the Seoul Station trains pass under the crosshead. It lies within
+        // South of Gangmae a wide crosshead spans the two roads of the Seoul Station trains. It lies within
         // the depth of the deck there, above their roofs and wires. An estimate.
-        let soffit = if platform.is_none() && crate::seoul::map::climbs(c, d) {
+        let soffit = if platform.is_none() && hi - lo > width(d) + 1. && crate::seoul::map::climbs(c, d) {
             let (high, deep) = (-0.65, 0.92);
             b.box_(Mat::CEMENT, d, x + (lo + hi) * 0.5, high - deep / 2., hi - lo, deep, 2.2, 0xbdb9b2);
             high - deep
