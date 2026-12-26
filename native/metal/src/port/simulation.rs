@@ -238,10 +238,8 @@ fn schedule_loss(course: &Course) -> Vec<f64> {
     let (train, cruise) = (&course.line.drive, course.line.max / 3.6);
     let mut speed = cruise;
     for i in 1..times.len() {
-        speed = js::min(
-            course.suggested((i * 10) as f64) / 3.6,
-            (speed * speed + 14.4 * train.traction(speed)).sqrt(),
-        );
+        let gain = if course.line.max > FAST { 14.4 * train.traction(speed) } else { 12. * js::min(1., 11. / speed) };
+        speed = js::min(course.suggested((i * 10) as f64) / 3.6, (speed * speed + gain).sqrt());
         times[i] = times[i - 1] + 10. / speed - 10. / cruise;
     }
     times
@@ -1394,13 +1392,13 @@ impl Simulation {
                 self.auto_braking = true;
             }
             Hold::Emergency => {
-                a = js::min(a, -line.drive.rapid());
+                a = js::min(a, -line.drive.forced);
                 self.auto_braking = true;
             }
         }
         // Emergency braking for a missed stop, followed by an explicit re-spot.
         if dist < -ARRIVAL_WINDOW {
-            a = -line.drive.rapid();
+            a = -line.drive.forced;
             if seoul && !auto {
                 self.auto_braking = true;
             } else {
