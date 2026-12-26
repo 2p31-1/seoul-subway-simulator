@@ -26,6 +26,8 @@ const BACK: f64 = rgb(0xc9c8bf);
 const STEEL: f64 = rgb(0xb9bec0);
 const SEAM: f64 = rgb(0x8f9494);
 const RED: f64 = rgb(0xbd2028);
+/// Farther than the side of any car.
+const FAR: f64 = 9.;
 /// The end walls of GTX-A.
 const PALE_BLUE: f64 = rgb(0x96b0c1);
 
@@ -66,6 +68,11 @@ pub struct Wall {
     pub vents: &'static [Field],
     pub hatches: &'static [Field],
     pub frames: &'static [Field],
+    /// Sheets of steel over the wall: from, to, foot and top.
+    pub plates: &'static [Field],
+    /// A cabinet which stands on the floor and carries the hatches and the
+    /// extinguisher, by its centre, width and height.
+    pub cabinet: Option<[f64; 3]>,
     /// A grab rail across the wall, by its ends and height.
     pub rail: Option<[f64; 3]>,
     /// Recess of the extinguisher, if it is on this wall, and the intercom, by centre.
@@ -84,6 +91,7 @@ const NINE: Wall = Wall {
     vents: &[[1.06, 0.18, 0.4, 0.16]],
     hatches: &[[0.14, 0.67, 1.03, 1.2], [-0.87, 1.51, 0.65, 1.05]],
     frames: &[],
+    plates: &[], cabinet: None,
     rail: None, extinguisher: Some([-0.67, 0.41]), call: [0.5, 1.5], intercom: None, bicycle: None,
 };
 /// Seen on a new train of Line 2 in July 2023, the kind that runs the Sinjeong
@@ -96,14 +104,16 @@ const SEOUL: Wall = Wall {
     vents: &[],
     hatches: &[[-0.04, 0.45, 0.6, 0.62]],
     frames: &[],
+    plates: &[], cabinet: None,
     rail: Some([-0.6, 0.26, 1.1]), extinguisher: Some([0.47, 0.47]), call: [0.47, 1.5], intercom: None, bicycle: None,
 };
-/// Seen on 371006.
+/// Seen on 371006 (61a-1gg13.jpg).
 const KORAIL: Wall = Wall {
-    door: 0.98, width: 0.56, window: [1.43, 0.32, 0.68], pane: Pane::Blind, leaf: Leaf::Steel, paint: WALL,
+    door: 0.98, width: 0.56, window: [1.43, 0.32, 0.68], pane: Pane::Blind, leaf: Leaf::Rolled, paint: WALL,
     vents: &[],
     hatches: &[[-0.91, 0.7, 0.6, 1.14], [0.15, 1.21, 0.97, 0.7], [-0.05, 0.46, 0.58, 0.64]],
     frames: &[[-0.93, 1.82, 0.53, 0.37], [0.14, 1.82, 0.53, 0.37]],
+    plates: &[], cabinet: None,
     rail: None, extinguisher: Some([0.45, 0.48]), call: [-0.49, 1.19], intercom: None, bicycle: None,
 };
 /// Seen on 351955, which is of the same design as 312014. The later sets of the
@@ -113,15 +123,18 @@ const MODERN: Wall = Wall {
     vents: &[],
     hatches: &[[0.15, 1.43, 0.95, 1.17], [-0.04, 0.45, 0.55, 0.6]],
     frames: &[[-0.8, 1.64, 0.4, 0.4]],
+    plates: &[], cabinet: None,
     rail: Some([-1.07, -0.6, 1.05]), extinguisher: Some([0.455, 0.42]), call: [-0.47, 0.99], intercom: None, bicycle: None,
 };
-/// Seen on the first batch of the 2000 series.
+/// Seen on the first batch of the 2000 series. The extinguisher and the sign are
+/// by the door on 1102 and 1105 of the express.
 const AIRPORT: Wall = Wall {
     door: 0.9, width: 0.56, window: [1.44, 0.29, 0.68], pane: Pane::Dark, leaf: Leaf::Painted, paint: WALL,
     vents: &[[-0.4, 2.06, 0.65, 0.09], [-0.4, 0.05, 0.62, 0.07]],
     hatches: &[[-0.82, 1.56, 0.39, 0.75], [-0.18, 1.56, 0.85, 0.75], [-0.82, 0.6, 0.39, 1.], [-0.18, 0.6, 0.85, 1.]],
     frames: &[],
-    rail: None, extinguisher: Some([-1.24, 0.44]), call: [-1.24, 1.55], intercom: None, bicycle: None,
+    plates: &[], cabinet: None,
+    rail: None, extinguisher: Some([0.42, 0.42]), call: [0.42, 1.5], intercom: None, bicycle: None,
 };
 /// Seen on the mock-up of the 150 km/h trains, of which 223 is one, in May 2023.
 /// Its door stood open, so the height of the window is an estimate.
@@ -131,6 +144,7 @@ const NEW_AIRPORT: Wall = Wall {
     vents: &[],
     hatches: &[[-0.68, 1.59, 0.82, 0.68], [0., 1.59, 0.52, 0.68], [-0.8, 0.57, 0.68, 1.08], [-0.1, 0.57, 0.69, 1.08]],
     frames: &[],
+    plates: &[], cabinet: None,
     rail: Some([-1.14, 0.25, 1.18]), extinguisher: Some([0.46, 0.42]), call: [0.42, 1.37], intercom: None, bicycle: None,
 };
 /// GTX-A. The doorway, just off the centre, and its blue frame are seen through
@@ -146,41 +160,114 @@ const GTX: Wall = Wall {
     vents: &[],
     hatches: &[],
     frames: &[],
+    plates: &[], cabinet: None,
     rail: None, extinguisher: None, call: [1.02, 1.5], intercom: Some([1.02, 1.15]), bicycle: None,
 };
 /// Seen on set 736 of line 7, mirrored here like NINE. People hide the lower
-/// half of its door, so the height of the window is an estimate. Lines 6 and 8,
-/// whose cars are related, take it by estimate.
+/// half of its door, so the height of the window is an estimate.
 /// https://transphoto.org/photo/1871209/
 const SEVEN: Wall = Wall {
     door: 1.01, width: 0.62, window: [1.42, 0.31, 0.7], pane: Pane::Brown, leaf: Leaf::Steel, paint: WALL,
     vents: &[],
     hatches: &[[0.08, 0.46, 0.76, 0.49]],
     frames: &[[-0.42, 1.46, 0.23, 0.33]],
+    plates: &[], cabinet: None,
     rail: None, extinguisher: Some([-0.81, 0.47]), call: [0.48, 1.3], intercom: Some([0.48, 1.72]), bicycle: Some([-0.02, 1.05]),
 };
-/// An older car of line 5, whose driver walks to a steel door in the middle with
-/// the shut cab behind its pane. The rest is taken from the walls between its cars.
-/// https://mediahub.seoul.go.kr/uploads/mediahub/2021/04/fwqeVBYiMOnXtJHuCpXRGoTzNyBsUkod.png
-const MIDDLE: Wall = Wall {
-    door: 0., width: 0.72, window: [1.32, 0.34, 0.82], pane: Pane::Blind, leaf: Leaf::Steel, paint: WALL,
-    vents: &[],
-    hatches: &[[-0.86, 0.5, 0.72, 0.76], [0.98, 0.46, 0.5, 0.6]],
-    frames: &[[-0.86, 1.36, 0.53, 0.37], [0.98, 1.36, 0.53, 0.37]],
-    rail: None, extinguisher: Some([0.56, 0.44]), call: [0.56, 1.42], intercom: None, bicycle: None,
+/// Seen on 8017 in August 2024. That of line 7 without the sign for bicycles.
+/// https://blog.naver.com/qkrtmdwns0x/223549758890
+const EIGHT: Wall = Wall {
+    door: 1.1, width: 0.58, window: [1.4, 0.3, 0.62],
+    hatches: &[[0.23, 0.48, 0.75, 0.49]], frames: &[[-0.23, 1.4, 0.22, 0.31]],
+    extinguisher: Some([-0.66, 0.42]), call: [0.63, 1.27], intercom: Some([0.67, 1.7]), bicycle: None,
+    ..SEVEN
+};
+/// Seen on 6017 in April 2025. https://blog.naver.com/sedongjae33/223847091571
+const SIX: Wall = Wall {
+    door: 1.12, width: 0.55, window: [1.42, 0.3, 0.66], pane: Pane::Dark, leaf: Leaf::Rolled,
+    hatches: &[[0.23, 1.78, 0.96, 0.66]], frames: &[[-0.5, 1.52, 0.24, 0.31]],
+    extinguisher: Some([-0.72, 0.42]), call: [0.72, 1.3], intercom: None, bicycle: None,
+    ..SEVEN
+};
+/// Seen on 1017 in May 2022, with a cabinet in the middle. How far that stands
+/// out is an estimate. https://blog.naver.com/koun15055/222732593351
+const INCHEON: Wall = Wall {
+    door: 1.09, width: 0.6, window: [1.39, 0.33, 0.72], pane: Pane::Dark, leaf: Leaf::Rolled, paint: rgb(0xcfd5d8),
+    hatches: &[[-0.295, 1.54, 0.94, 0.57], [0.02, 1.01, 0.38, 0.46], [-0.5, 1.01, 0.55, 0.46], [-0.5, 0.42, 0.55, 0.65]],
+    plates: &[[-FAR, 0.75, 0., 1.38]], cabinet: Some([-0.285, 1.02, 1.85]),
+    rail: None, extinguisher: Some([0.02, 0.42]), call: [0.57, 1.54],
+    ..SEOUL
+};
+/// Seen on 4059, of the same batch as 4058, in May 2025.
+/// https://blog.naver.com/sedongjae33/223443525769
+const FOUR: Wall = Wall {
+    leaf: Leaf::Rolled, paint: rgb(0xdcd7cb), vents: &[[1.02, 0.185, 0.35, 0.17]],
+    hatches: &[[-0.02, 0.45, 0.64, 0.62]], plates: &[[-FAR, 0.33, 0., 0.8]], rail: Some([-1.3, 0.38, 0.85]),
+    extinguisher: Some([0.5, 0.42]), call: [-0.5, 1.42], intercom: Some([-0.5, 1.11]),
+    ..SEOUL
+};
+/// Seen on 311047 in June 2024. There is a round fan over the door.
+/// https://blog.naver.com/qkrtmdwns0x/223497686464
+const SECOND: Wall = Wall {
+    door: 1.03, width: 0.54, window: [1.43, 0.31, 0.66], vents: &[[1.09, 2.1, 0.27, 0.24]],
+    hatches: &[[-0.01, 0.43, 0.62, 0.5]], frames: &[[-0.98, 1.85, 0.56, 0.4], [0.06, 1.85, 0.57, 0.4]],
+    extinguisher: Some([0.48, 0.42]), call: [-0.52, 1.3],
+    ..KORAIL
+};
+/// Seen on 321017 in June 2025. The fan over the door is on 321909.
+/// https://blog.naver.com/sedongjae33/223887070555
+const JUNGANG: Wall = Wall {
+    vents: &[[1.09, 2.1, 0.27, 0.24], [1.03, 0.185, 0.35, 0.17]],
+    frames: &[[-1.05, 1.57, 0.57, 0.41], [-0.01, 1.57, 0.57, 0.41]], call: [-0.5, 1.2], intercom: Some([-0.5, 1.48]),
+    ..SECOND
+};
+/// Seen on 361004 in August 2024 and on 361001.
+/// https://blog.naver.com/qkrtmdwns0x/222904235459
+const GYEONGCHUN: Wall = Wall {
+    window: [1.42, 0.36, 0.66], vents: &[[1.03, 0.185, 0.35, 0.17]], hatches: &[[-0.03, 0.45, 0.58, 0.6]],
+    plates: &[[-FAR, -0.36, 0., 0.33]],
+    extinguisher: Some([0.46, 0.42]), call: [-0.48, 1.2], intercom: Some([-0.48, 1.48]),
+    ..JUNGANG
+};
+/// Seen on 391016 and 391911, of the same batch as 391017. The frames hang a
+/// little lower here, clear of the number. https://blog.naver.com/qkrtmdwns0x/223309715545
+const SEOHAE: Wall = Wall {
+    window: [1.45, 0.28, 0.66], vents: &[[0.98, 0.185, 0.35, 0.17]],
+    hatches: &[[0.2, 1.26, 0.95, 0.84], [0., 0.45, 0.6, 0.66]],
+    frames: &[[-0.89, 1.9, 0.55, 0.38], [0.19, 1.9, 0.53, 0.38]],
+    extinguisher: Some([0.5, 0.42]), call: [-0.45, 1.43], intercom: Some([-0.45, 1.12]),
+    ..KORAIL
+};
+/// Seen on 312025 in May 2025, whose ceiling is higher than here, so the frames
+/// are lower and flatter. https://blog.naver.com/sedongjae33/223855127515
+const WOOJIN: Wall = Wall {
+    window: [1.41, 0.36, 0.65], vents: &[[0.98, 0.185, 0.35, 0.17]],
+    hatches: &[[0.15, 1.29, 1., 0.9], [-0.06, 0.46, 0.58, 0.63]],
+    plates: &[[-FAR, -0.43, 0., 1.17], [-0.33, 0.63, 0.86, 1.17], [-0.33, 0.21, 0.17, 0.75]],
+    frames: &[[-0.94, 1.925, 0.57, 0.33], [0.2, 1.925, 0.57, 0.33]],
+    rail: Some([-1.29, -0.68, 1.02]), extinguisher: Some([0.45, 0.42]), call: [-0.54, 1.3], intercom: Some([-0.54, 1.0]),
+    ..KORAIL
 };
 
-/// None on the driverless trains. Only the new K2, K7, K9, Kh, Ke and in part Ko have
-/// been seen. The others take the wall of a related train, which is a guess.
+/// None on the driverless trains. The walls of 2058, 3016, 5101, 5111, 2823 and
+/// 351017 have not been seen, and take that of the next relation.
 pub fn wall(f: &TrainSpec) -> Option<Wall> {
     if driverless(&f.code) {
         return None;
     }
     Some(match &*f.code {
-        "K6" | "K7" | "K8" => SEVEN,
-        "Ka" => MIDDLE,
+        "K4" => FOUR,
+        "K6" => SIX,
+        "K7" => SEVEN,
+        "K8" => EIGHT,
+        "Ka" => INCHEON,
+        "Kc" => JUNGANG,
+        "Kf" => GYEONGCHUN,
+        "Ki" => SEOHAE,
+        "K1" if f.number == "311047" => SECOND,
+        "K1" if f.number == "312025" => WOOJIN,
         "K1" if f.number == "312014" => MODERN,
-        "K1" | "Kc" | "Kd" | "Kf" | "Kh" | "Ki" => KORAIL,
+        "K1" | "Kd" | "Kh" => KORAIL,
         "Ke" => NEW_AIRPORT,
         "KeX" => AIRPORT,
         "Ko" => GTX,
@@ -191,10 +278,10 @@ pub fn wall(f: &TrainSpec) -> Option<Wall> {
         _ => SEOUL,
     })
 }
-/// The crew door is across from the desk in all that were seen but 5124, where
-/// it is on the left like the driver.
+/// The crew door is across from the desk, but on the left as well in 5124, 6017,
+/// 8017 and 1017 of Incheon.
 fn hand(f: &TrainSpec) -> f64 {
-    if f.code == "K5" || korean_eye(f).x > 0. { -1. } else { 1. }
+    if matches!(&*f.code, "K5" | "K6" | "K8" | "Ka") || korean_eye(f).x > 0. { -1. } else { 1. }
 }
 
 /// The panel around a rectangular opening.
@@ -239,7 +326,9 @@ pub fn cab_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     }
     m.ring(RAIL, STEEL, &at(0.004), door, b + 0.95, wall.width + 0.05, 1.95, 0.012, 0.025);
     let trim = at(-0.008);
-    m.ring(RUBBER, rgb(0x23282b), &trim, door, b + height, pane_width + 0.03, pane_height + 0.03, 0.07, 0.03);
+    // Lines 6 to 8 have a bright frame around the pane.
+    let (rim, tone) = if matches!(&*f.code, "K6" | "K7" | "K8") { (RAIL, STEEL) } else { (RUBBER, rgb(0x23282b)) };
+    m.ring(rim, tone, &trim, door, b + height, pane_width + 0.03, pane_height + 0.03, 0.07, 0.03);
     m.ring(RUBBER, rgb(0x23282b), &at(inside), door, b + height, pane_width + 0.03, pane_height + 0.03, 0.07, 0.03);
     // The pane reaches under the rounded trim, so no corner is left open.
     let glass = at(-0.018);
@@ -260,18 +349,30 @@ pub fn cab_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     if !m.detailed {
         return;
     }
+    for &[from, to, foot, top] in wall.plates {
+        let mut ends = [k * from, k * to].map(|x| x.clamp(-w, w));
+        ends.sort_by(f64::total_cmp);
+        m.sheet(RAIL, STEEL, &at(0.001), ends[0], b + foot, ends[1], b + top, None);
+    }
+    // The face that carries the hatches.
+    let front = z + if wall.cabinet.is_some() { CABINET } else { 0. };
+    if let Some([x, width, height]) = wall.cabinet {
+        m.box_(LINING, wall.paint, [k * x, b + height / 2., z + CABINET / 2.], [width, height, CABINET]);
+    }
     for &[x, y, width, height] in wall.hatches {
         let x = k * x;
-        m.ring(RAIL, SEAM, &at(0.002), x, b + y, width, height, 0.008, 0.005);
+        m.ring(RAIL, SEAM, &flat_at(front + 0.002), x, b + y, width, height, 0.008, 0.005);
         for v in SIDES {
             let lock = [x + k * (width / 2. - 0.04), b + y + v * (height / 2. - 0.06)];
-            m.rod(RAIL, STEEL, [lock[0], lock[1], z + 0.001], [lock[0], lock[1], z + 0.006], 0.012, 10., 0.012, true);
+            m.rod(RAIL, STEEL, [lock[0], lock[1], front + 0.001], [lock[0], lock[1], front + 0.006], 0.012, 10., 0.012, true);
         }
     }
     for &[x, y, width, height] in wall.vents {
+        // The leaf of the door lies a little behind the wall.
+        let face = if y < 1.9 && (x - wall.door).abs() < wall.width / 2. { z - 0.008 } else { z };
         let n = js::round(height / 0.03);
         for i in js::range(0., n) {
-            m.box_(RUBBER, rgb(0x4a4f51), [k * x, b + y + ((i + 0.5) / n - 0.5) * height, z - 0.008], [width, 0.011, 0.014]);
+            m.box_(RUBBER, rgb(0x4a4f51), [k * x, b + y + ((i + 0.5) / n - 0.5) * height, face], [width, 0.011, 0.014]);
         }
     }
     for &[x, y, width, height] in wall.frames {
@@ -281,8 +382,8 @@ pub fn cab_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     // A recess with the extinguisher, its red sign above it.
     if let Some([x, y]) = wall.extinguisher {
         let [x, y] = [k * x, b + y];
-        extinguisher(m, x, y, z);
-        m.sticker(STICKER, PLACARD.extinguisher, &at(0.004), x, y + 0.45, 0.15, 0.15);
+        extinguisher(m, x, y, front);
+        m.sticker(STICKER, PLACARD.extinguisher, &flat_at(front + 0.004), x, y + 0.45, 0.15, 0.15);
     }
     let [x, y] = [k * wall.call[0], b + wall.call[1]];
     m.sticker(STICKER, PLACARD.call, &at(0.004), x, y, 0.17, 0.243);
@@ -335,6 +436,8 @@ fn flowers(m: &CoachMesh, face: Surface, x: UV, y: UV, [cx, cy, w, h]: Field) {
     }
 }
 
+/// How far the cabinet of Incheon Line 1 stands out.
+const CABINET: f64 = 0.17;
 const INTERCOM: UV = [0.2, 0.28];
 const BICYCLE_SIGN: UV = [0.5, 0.5];
 
@@ -442,7 +545,7 @@ mod tests {
     }
     #[test]
     fn the_wall_has_one_small_window_and_its_parts_stay_apart() {
-        let fleets = FLEETS.into_iter().map(|c| (c, None)).chain([("K1", Some("312014")), ("K2", Some("2045"))]);
+        let fleets = FLEETS.into_iter().map(|c| (c, None)).chain([("K1", Some("312014")), ("K1", Some("311047")), ("K1", Some("5111")), ("K2", Some("2045"))]);
         for (code, number) in fleets {
             let f = &get_train_spec(code, number);
             let Some(v) = wall(f) else { continue };
@@ -479,7 +582,7 @@ mod tests {
     }
     #[test]
     fn the_crew_door_is_across_from_the_driver() {
-        for (code, side) in [("K2", 1.), ("K7", -1.), ("K9", -1.), ("Kh", 1.), ("Ke", 1.), ("K5", -1.)] {
+        for (code, side) in [("K2", 1.), ("K7", -1.), ("K9", -1.), ("Kh", 1.), ("Ke", 1.), ("K5", -1.), ("K4", 1.), ("K6", -1.), ("K8", -1.), ("Ka", -1.), ("Kc", 1.)] {
             assert_eq!(hand(&get_train_spec(code, None)), side, "{code}");
         }
     }

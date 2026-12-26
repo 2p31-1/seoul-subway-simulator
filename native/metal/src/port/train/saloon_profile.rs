@@ -66,7 +66,7 @@ fn plans(code: &str) -> Option<Saloon> {
     Some(match code {
         "K2" => ROTEM,
         "K3" => Saloon { seat: hex(0xeceeec), aisle: hex(0xbfc1bd), border: hex(0xbfc1bd), stripe: hex(0xc96a35), ..NEW_METRO },
-        "K4" => Saloon { seat: hex(0xeceeec), aisle: hex(0x4a9fdc), border: hex(0x9ba0a2), stripe: hex(0x328ccd), ..NEW_METRO },
+        "K4" => Saloon { seat: hex(0xeceeec), priority: hex(0xf5c21a), aisle: hex(0x4a9fdc), border: hex(0x9ba0a2), stripe: hex(0x328ccd), ..NEW_METRO },
         "K6" => Saloon { strap: hex(0xd4d4ce), stripe: hex(0xa5714c), ..STEEL },
         "K7" => STEEL,
         "K8" => Saloon { stripe: hex(0xba4560), ..STEEL },
@@ -125,7 +125,7 @@ fn first_series(number: &str) -> Option<Saloon> {
             stripe: hex(0x58616e), width: 0.582, ..bucket(korail_bench("312014"))
         },
         "312025" => Saloon {
-            seat: hex(0xbabdbb), strap: hex(0xc8cdcc), aisle: hex(0x7e8d9c), border: hex(0x91a0a9),
+            seat: hex(0x2b2f52), priority: hex(0x55524f), strap: hex(0xc8cdcc), aisle: hex(0x7e8d9c), border: hex(0x91a0a9),
             stripe: hex(0x2d537a), width: 0.582, ..bucket(korail_bench("312025"))
         },
         _ => return None,
@@ -157,7 +157,8 @@ pub fn maternity_seat(plan: &Saloon, side: f64, mid: f64, place: f64) -> bool {
     if mid.abs() > 0.01 {
         return false;
     }
-    if matches!(plan.trim, Trim::Moulded | Trim::Rotem | Trim::Stainless | Trim::Nine | Trim::Incheon) {
+    // 312025 is the only one with six moulded buckets.
+    if plan.trim == Trim::Bucket && plan.count == 6. || matches!(plan.trim, Trim::Moulded | Trim::Rotem | Trim::Stainless | Trim::Nine | Trim::Incheon) {
         return side == 1. && (place == 0. || place == plan.count - 1.);
     }
     place == if side == 1. { 0. } else { plan.count - 1. }
@@ -204,7 +205,7 @@ pub fn seat_colour(plan: &Saloon, kind: SeatKind) -> f64 {
         SeatKind::Regular => plan.seat,
         SeatKind::Priority => plan.priority,
         SeatKind::Maternity => hex(match plan.trim {
-            Trim::Bucket => 0xde5786,
+            Trim::Bucket => 0xdc3a68,
             Trim::Seohae => 0xbe337e,
             Trim::Nine => 0xc25879,
             Trim::Gtx => 0xc45d84,

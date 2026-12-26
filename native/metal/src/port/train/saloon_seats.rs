@@ -211,10 +211,12 @@ pub fn shaped_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bo
             );
             // Cloth lies in the pressed pan. Line 8 has it on the back as well.
             // https://transphoto.org/photo/1871369/ (628) and 1871197 (804)
+            // The priority seats of 6017 and 8017 are violet under a bare back.
+            // https://blog.naver.com/sedongjae33/223847091571, qkrtmdwns0x/223549758890
             let cloth = |from: f64, to: f64, lift: UV| {
                 m.patch(
                     UPHOLSTERY,
-                    if pink { tint(i) } else { rgb(if f.code == "K8" { 0x8f898c } else { 0xa79d9f }) },
+                    if pink { tint(i) } else if priority && f.code != "K7" { rgb(0x5a3f94) } else { rgb(if f.code == "K8" { 0x8f898c } else { 0xa79d9f }) },
                     &(|u: f64, v: f64| {
                         let t = mix(from, to, v);
                         let j = js::min(to - 1., js::floor(t));
@@ -228,7 +230,7 @@ pub fn shaped_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bo
                 );
             };
             cloth(4., 12., [0.004, 0.019]);
-            if f.code == "K8" {
+            if f.code == "K8" && !priority {
                 cloth(12., 16., [0.013, 0.002]);
             }
             m.quad(BRUSHED, seat, rib(-1., last), rib(-1., 0.), rib(1., 0.), rib(1., last), None, None, None);

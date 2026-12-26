@@ -122,7 +122,7 @@ fn korail_seats(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bool) 
                     })
                     .collect::<Vec<_>>()
             };
-            let tint = if pregnant { rgb(0xf7b4ca) } else { color };
+            let tint = if pregnant && f.number != "312025" { rgb(0xf7b4ca) } else { color };
             for n in js::range(-3., 3.) {
                 m.loft(LINING, tint, &profile(n / 3.), &profile((n + 1.) / 3.), true);
             }
@@ -138,8 +138,27 @@ fn korail_seats(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bool) 
                 }
                 m.tri(LINING, tint, edge[11], edge[17], edge[0]);
             }
-            // Grey back insert let into the off-white bucket, with a shallow rim.
             let pad = |d: f64| move |u: f64, v: f64| point(d - 0.195 * v + 0.018 * js::pow(2. * u / pitch, 4.), 0.675 + v, z + u);
+            if f.number == "312025" {
+                // The insert runs on from the back over the pan.
+                // https://blog.naver.com/sedongjae33/223855127515
+                let insert = |u: f64, v: f64| {
+                    let row = profile(s * (2. * u - 1.) * 0.86);
+                    let at = 5. + v * 9.7;
+                    let i = js::min(js::floor(at), 14.);
+                    let [lo, hi] = [row[i as usize], row[i as usize + 1]];
+                    let t = [-s * (hi[0] - lo[0]), hi[1] - lo[1]];
+                    let raise = 0.004 / js::hypot(&t);
+                    let p = [0, 1, 2].map(|k| mix(lo[k], hi[k], at - i));
+                    [p[0] - s * raise * t[1], p[1] - raise * t[0], p[2]]
+                };
+                m.patch(GEL, tint_at(j), &insert, 6., 24.);
+                if pregnant {
+                    maternity_mark(m, f, s, z);
+                }
+                continue;
+            }
+            // Grey back insert let into the off-white bucket, with a shallow rim.
             m.round(RAIL, rgb(0xaaaead), &pad(0.192), 0., 0., pitch - 0.055, 0.187, 0.029, 5.);
             m.round(GEL, tint_at(j), &pad(0.195), 0., 0., pitch - 0.066, 0.176, 0.024, 5.);
         } else if f.code == "Kd" {
@@ -319,6 +338,9 @@ fn bench(m: &CoachMesh, f: &TrainSpec, s: f64, mut a: f64, mut b: f64, priority:
         // The bank with the pink ends is pale blue between them.
         // https://transphoto.org/photo/1871748/ (set 316, February 2022)
         rgb(0x9db1e0)
+    } else if f.code == "K4" && maternity_seat(&plan, s, mid, 0.) {
+        // So is that of 4059. https://blog.naver.com/sedongjae33/223443525769
+        rgb(0x86a3d8)
     } else {
         plan.seat
     };
