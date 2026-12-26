@@ -2,6 +2,7 @@
 use super::geometry::{Batch, P, ProfilePoint, Sweep, random};
 use super::guro_yard::guro_layout;
 use super::seoul_facades::tree;
+use super::stations::neighbour::bush_beside;
 use super::verge::{Barrier, FOLIAGE, Place, VergeLand, barrier, verge_land};
 use super::way::gap_at;
 use crate::course::Course;
@@ -400,7 +401,10 @@ pub fn line1_lineside(b: &Batch, a: f64, z: f64) {
             if land.as_ref().is_some_and(|l| !(l.planting_clear)(p.x, p.z, width)) {
                 continue;
             }
-            tree(b, p.x, p.y, p.z, if hedge { 2. } else if dense { 1.7 } else { 1.1 } + rng.next() * 1.1, &rng, width, true);
+            // The twigs stay clear of the trains on the nearest road.
+            let height = if hedge { 2. } else if dense { 1.7 } else { 1.1 } + rng.next() * 1.1;
+            let Some(width) = bush_beside(c, d, x(d) - side * out, width) else { continue };
+            tree(b, p.x, p.y, p.z, height, &rng, width, true);
         }
     }
 }
