@@ -2650,6 +2650,13 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 }
             } else if i % 3. == 0. && super::stations::kf_survey::pylon(b, st, mid, center, f, near == (c.dir > 0.)) {
                 // So do those of Pyeongnae-Hopyeong.
+            } else if i % 3. == 0.
+                && gwanggyo
+                && fence != 0.
+                && between_piers(c, st, mid, 2.5, 0.) > hall + 8.2
+                && super::stations::gwanggyo::name_panel(b, between_piers(c, st, mid, 2.5, 0.), if fence < 0. { lo } else { hi }, fence, f)
+            {
+                // Gwanggyo has its purple panels on the windows.
             } else if i % 3. == 0. && !uline && !uncheon && !sheets {
                 let mid = between_piers(c, st, mid, 2.5, 0.);
                 // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
