@@ -19,7 +19,6 @@ const OTHERWISE: [(&str, f64); 2] = [("갈매", 0.079), ("신내", 0.039)];
 fn far_wall(style: &'static str) -> &'static str {
     match style {
         "meadow" => "greenPier",
-        "pale" => "paleTall",
         "ribBeige" => "stainWall",
         _ => style,
     }
@@ -50,6 +49,7 @@ pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run
             // as the portals of the masts from 3129 s on.
             ("청량리", "회기") if style == "ribWall" => out.extend([(first, TALL, side, "tallRib"), (TALL, last, side, style)]),
             // The tables have these two or three metres lower, right behind the masts.
+            ("망우", "신내") if style == "pale" => out.extend([(first, 0.32, side, "palePier"), (0.32, last, side, "paleTall")]),
             ("망우", "신내") => out.push((first, last, side, far_wall(style))),
             // The bridge beyond Gangchon: arcs up to the bore on both sides, with glass on green
             // boards nearer to the platforms (567 and 570 s). The ends are estimates.
@@ -197,7 +197,7 @@ const YONGDAP: [[f64; 2]; 2] = [[6645.0, 1396.0], [6657.7, 1332.4]];
 /// places where the two roads are not equally long: line, first station, style, start, and both
 /// ends on the map, beside the road down the line.
 type Placed = (&'static str, &'static str, &'static str, f64, [[f64; 2]; 2]);
-const PLACED: [Placed; 16] = [
+const PLACED: [Placed; 17] = [
     // From the seconds of anhTnCuVjEA (photos 10628 to 10660) and of 0bzcHL8UghU, set by
     // Gwangnaru-ro, the expressway and the houses beside the line on the map. The tables have
     // these four some 200 m nearer to Yongdap, over that road and the river. 8 to 25 m off.
@@ -223,7 +223,8 @@ const PLACED: [Placed; 16] = [
     // xd6NO3G6Lh8) the shares of these are right for the trains to Chuncheon.
     ("Kf", "망우", "greenMesh", 0.163, [[10396.5, -3882.2], [10501.9, -3917.8]]),
     ("Kf", "망우", "greenPier", 0.219, [[10501.9, -3917.8], [10630.6, -3976.3]]),
-    ("Kf", "망우", "paleTall", 0.29, [[10630.6, -3976.3], [10900.3, -4132.0]]),
+    ("Kf", "망우", "palePier", 0.29, [[10630.6, -3976.3], [10681.8, -4000.4]]),
+    ("Kf", "망우", "paleTall", 0.32, [[10681.8, -4000.4], [10900.3, -4132.0]]),
     ("Kf", "망우", "stainWall", 0.447, [[10900.3, -4132.0], [10999.1, -4243.5]]),
 ];
 /// The shares of the way count from the middle of the platforms. The two trains stop at opposite
@@ -460,7 +461,7 @@ mod tests {
             let end = runs.iter().find(|r| r.style == "stainWall").map(|r| if dir > 0.0_f64 { r.last } else { r.first }).unwrap();
             let gap = (0_i32..200_i32).find(|t| c.tunnel(end + dir * f64::from(*t)));
             assert!(gap.is_some_and(|t| (80_i32..130_i32).contains(&t)), "{line} {dir} {gap:?}");
-            for (style, long) in [("greenPier", 141.0_f64), ("paleTall", 313.0_f64), ("stainWall", 149.0_f64)] {
+            for (style, long) in [("greenPier", 141.0_f64), ("palePier", 57.0_f64), ("paleTall", 256.0_f64), ("stainWall", 149.0_f64)] {
                 let here: Vec<_> = runs.iter().filter(|r| r.style == style).collect();
                 assert_eq!(here.len(), 1_usize, "{line} {dir} {style}");
                 let r = here[0];

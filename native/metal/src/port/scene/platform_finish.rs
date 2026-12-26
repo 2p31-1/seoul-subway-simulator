@@ -2201,7 +2201,9 @@ pub fn floor_finish(route: &str, id: &str, outdoor: bool) -> Mat {
     } else if matches!(route, "Kd" | "Kg" | "Kh" | "Kl" | "Km")
         || route == "Ka" && mirrored(id)
         || route == "Ki" && id > "S15"
-        || route.starts_with("Ko") && id != "X110"
+        // The granite is polished at Seoul Station and Dongtan (416, 28403; 126, 6300), dull
+        // from Unjeongjungang to Yeonsinnae and at Seongnam (121, 122, 415, 123; 124, 6891).
+        || route.starts_with("Ko") && (WEB_LOOK && id != "X110" || matches!(id, "X106" | "X108" | "X111"))
     {
         // Ui-Sinseol lays polished speckled granite, which mirrors its lamps.
         // So does the pale granite of the Gimpo Goldline (#30567, #6715, #30585).

@@ -16,7 +16,7 @@ use super::gwangmyeong::gwangmyeong_station;
 use super::gyeonggang::{gyeonggang_station, hall_height, samdong_arm, vault_length};
 use super::gyeongwon_station::{between_piers, gyeongwon_access, gyeongwon_hall, gyeongwon_station};
 use super::gyeongwon_yard::gyeongwon_extra;
-use super::han::{han_layout, han_siding, yongsan_transfer_edge};
+use super::han::{han_layout, han_siding, jungang_apart, yongsan_transfer_edge};
 use super::hanyang_platform::hanyang_platform;
 use super::hanyang_seoul::{hanyang_hall, hanyang_seoul};
 use super::hanyang_yard::{hanyang_outer, hanyang_side};
@@ -320,8 +320,10 @@ pub fn station_doors(
     // Whole panes with a red band on the emergency exits only. Yadang opened
     // later than its neighbours and has them too (30743).
     let whole = hongdae || c.line.code == "Kc" && st.stop.code == "K328";
+    // Pink with less blue than the colour of the line: 3774, 125, 121, 415.
+    let gtx_pink = if WEB_LOOK { 0xb36fae } else { 0xb3729f };
     let header_trim = if gtx {
-        Some(0xb36fae)
+        Some(gtx_pink)
     } else if shin {
         Some(0xd3d5d4)
     } else if gold {
@@ -499,7 +501,7 @@ pub fn station_doors(
     let purple = c.line.code == "K4" && st.stop.code == "421";
     // Dongmyo (#27896) has lilac strips beside its doors.
     let lilac = maker.is_some() && c.line.code.starts_with("K1") && st.stop.code == "127";
-    let jamb = if lilac { 0x7560ab } else if purple { 0x7a66ad } else if orange { 0xeb923a } else if gtx { 0xb36fae } else if uline { 0xe6e6e2 } else { metal };
+    let jamb = if lilac { 0x7560ab } else if purple { 0x7a66ad } else if orange { 0xeb923a } else if gtx { gtx_pink } else if uline { 0xe6e6e2 } else { metal };
     let xx = x - s * 0.12;
     b.sweep(
         Mat::DOOR_HEAD,
@@ -2650,6 +2652,13 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 }
             } else if i % 3. == 0. && super::stations::kf_survey::pylon(b, st, mid, center, f, near == (c.dir > 0.)) {
                 // So do those of Pyeongnae-Hopyeong.
+            } else if i % 3. == 0.
+                && gwanggyo
+                && fence != 0.
+                && between_piers(c, st, mid, 2.5, 0.) > hall + 8.2
+                && super::stations::gwanggyo::name_panel(b, between_piers(c, st, mid, 2.5, 0.), if fence < 0. { lo } else { hi }, fence, f)
+            {
+                // Gwanggyo has its purple panels on the windows.
             } else if i % 3. == 0. && !uline && !uncheon && !sheets {
                 let mid = between_piers(c, st, mid, 2.5, 0.);
                 // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
@@ -4750,7 +4759,10 @@ pub(super) fn catenary_beside(
             let siding = siding_at(c, d);
             let han = han_layout(c, d);
             let mut roads = if let Some(han) = han {
-                [&han.positions[..], &han_siding(c, d)].concat()
+                // The first two sidings are the roads of the Gyeongui–Jungang Line, which hangs its
+                // own wires at its own level. An arm from here would reach down before its trains.
+                let siding = han_siding(c, d);
+                [&han.positions[..], if hub && jungang_apart(c) { &siding[2..] } else { &siding[..] }].concat()
             } else if js::truthy(siding) {
                 vec![0., gap, siding, gap - siding]
             } else {
@@ -4771,7 +4783,8 @@ pub(super) fn catenary_beside(
             if gyeongwon_station(c, st) {
                 roads.extend(gyeongwon_extra(c, d));
             }
-            if hub && c.line.code.starts_with("Kc") {
+            // On the shared map the model of Line 1 hangs those of the yard.
+            if hub && c.line.code.starts_with("Kc") && !yields_hall(c, &st.stop.name, b.part) {
                 roads.extend(yard_roads(gap / 2. + 32. * c.dir, c.dir));
             }
             let span = |roads: &[f64]| {

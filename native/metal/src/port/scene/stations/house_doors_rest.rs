@@ -41,7 +41,7 @@ const DOORS: [(&str, [f64; 3], Front); 14] = [
     ("+사릉", [17590.19, -9500.03, -0.6336], Door([9., 1.2, 4.2], 3.6, [0xe2e3e0, BLUE])),
     // Doors in the middle of the stone front (19035), built by houses_east.rs. The map gives
     // only the wall.
-    ("+용문", [54486.62, 9258.24, 0.5161], Model),
+    ("+용문", [54481.94, 9254.85, 0.5161], Model),
     // Glass doors of exit 1 (31628). The bridge before them is left out.
     ("+백양리", [53981.53, -29382.56, 2.9554], Door([6.4, 2.4, 3.6], 3.6, [0xdfe0dc, BLUE])),
     // 25101, 31729.

@@ -555,6 +555,8 @@ impl Station {
         let through = core.custom_aprons.is_some() && (part || c.track.han.as_ref().is_some_and(|h| h.road == "main"));
         let strip = match &core.fit {
             Some(fit) if matches!(code, "Kd" | "Kh") => Some(Strip::underground(fit)),
+            // The Seohae Line has them under the ground as well (36759, 36774).
+            _ if code == "Ki" && !core.outdoor && !WEB_LOOK => core.slabs().map(|[beside, _]| Strip::surface(true, beside)),
             _ => core.outer().filter(|_| studs && !own).map(|beside| Strip::surface(core.padded || row, beside)),
         };
         if let Some(strip) = strip.filter(|_| !back && !through) {
@@ -2605,6 +2607,7 @@ impl Core {
                     let ochre = open && !yard && !orange && matches!(&*st.stop.code, "137" | "153" | "155" | "P144" | "P165");
                     let studs = ochre.then_some(0xdba951);
                     doorway_marks(b, &doors, edge_x, s, f, width, ceiling, marks, yard || orange || !open && !red && !sinnae, tone, patch, studs, self.slabs(), self.outdoor);
+                    super::stations::ki_south::queue_marks(b, &st.stop.code, &doors, edge_x, s, f);
                     let hung = !yard && !orange && !open && !red && second_phase(&self.c.line.code, &st.stop.code);
                     if let Some(charts) = self.labels.charts.filter(|_| hung) {
                         hanging_displays(b, &charts, positions, edge_x, s, f, ceiling, st.d + 1.97);
@@ -3502,7 +3505,7 @@ impl Core {
                             }
                         }
                         if round && clad == Clad::Tile && super::stations::k5_walls::ribbed_shaft(&self.c.line.code, &st.stop.code) {
-                            b.box_(Mat::STEEL, d, x, f + length / 2., (radius + 0.004) * 2., length, 0.11, 0x9a9b98);
+                            b.box_(Mat::STEEL, d, x, f + length / 2., (radius + 0.008) * 2., length, 0.11, 0x9a9b98);
                         }
                         if seams && round {
                             // Two thin blades through the shaft leave four upright joints.
@@ -3653,7 +3656,16 @@ impl Core {
                     // front of the corners of a flat strip up the shaft.
                     let strips = plastic.iter().flat_map(|p| &p.stripe).enumerate();
                     let clear = strips.map(|(n, &(w, ..))| js::hypot(&[radius + 0.003 + n as f64 * 0.003, w / 2.]) + 0.006);
-                    let r = clear.fold(radius + 0.008, js::max);
+                    let five = !WEB_LOOK && self.c.line.code.starts_with("K5");
+                    // Clear of the map of the line at Gwanghwamun (860) and of the steel strip.
+                    let out = if five && st.stop.code == "533" && i % 4. == 0. {
+                        0.02
+                    } else if super::stations::k5_walls::ribbed_shaft(&self.c.line.code, &st.stop.code) {
+                        0.016
+                    } else {
+                        0.008
+                    };
+                    let r = clear.fold(radius + out, js::max);
                     let ratio = self.labels.column.as_ref().map_or(4. / 3., |c| c.py / c.px);
                     let height = r * WRAP_ANGLE * ratio;
                     let label = self.labels.pole_at(x == line);
@@ -3804,7 +3816,7 @@ impl Core {
                 if self.form.is_none_or(|form| form.flight_kind.is_none()) {
                     let [own, span] = self.stair_well();
                     let x = if self.lifts() == [0., 0.] { x } else if turn > 0. { own } else { self.wall + self.far_wall - own };
-                    stair_sides(b, &self.c.line.code, &st.stop.code, stairs, x, f, y, top, span);
+                    stair_sides(b, &self.c.line.code, &st.stop.code, stairs, x, f, y, top, span, turn);
                 }
             };
             let near = self.stair_axis();

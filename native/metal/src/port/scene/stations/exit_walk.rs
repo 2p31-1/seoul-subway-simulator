@@ -24,8 +24,10 @@ use crate::scene::subway_entrances::{Entry, entrances_near, opens};
 
 type Tile = (i32, i32);
 
-/// The walk is paved this far at most to meet the pavement of the street.
-const STREET: f64 = 14.;
+/// The walk is paved this far at most to meet the pavement of the street. Some exits
+/// that stand at the kerb lie up to 21 m from the narrower street of the map, as those
+/// of Boramae Park.
+const STREET: f64 = 22.;
 /// How far it runs where there is no street: beside, before and behind the exit.
 const BESIDE: f64 = 3.8;
 const BEFORE: f64 = 7.5;
@@ -178,6 +180,9 @@ fn walk(b: &Batch, land: &dyn Land, e: &Entry, roof: &dyn Fn(f64, f64) -> f64, r
     let [a0, a1, a2, a3] = if court { [3.6, 3.6, 6.2, 2.4] } else { e.apron };
     let patch = |u: f64, v: f64| u > -half - a0 && u < half + a1 && v > front - a2 && v < back + a3;
     street_materials(&b.kit);
+    // The blocks of the pavement that it runs on from.
+    let [x, z] = at(0., front);
+    let tone = crate::scene::props::placing::paving(v3(x, land.ground(x, z), z)).blocks;
     let mut laid = vec![false; us.len() * vs.len()];
     for i in 0..us.len() - 1 {
         for j in 0..vs.len() - 1 {
@@ -207,8 +212,8 @@ fn walk(b: &Batch, land: &dyn Land, e: &Entry, roof: &dyn Fn(f64, f64) -> f64, r
                 let [x, z] = at(us[corners[k][0]], vs[corners[k][1]]);
                 v3(x, tops[k], z)
             });
-            paved(b, SIDEWALK, [p, q, r], 0xffffff);
-            paved(b, SIDEWALK, [p, r, t], 0xffffff);
+            paved(b, SIDEWALK, [p, q, r], tone);
+            paved(b, SIDEWALK, [p, r, t], tone);
         }
     }
     // The slab under a point, on the two triangles of its cell.
