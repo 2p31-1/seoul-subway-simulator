@@ -2,6 +2,7 @@
 use super::concourse::{Hall, flight, hall_over, hall_rise, keep_hall};
 use super::geometry::{tint, Batch, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
 use super::korean_signs::{address, station_font};
+use super::nine_columns;
 use super::nine_hall::{draw_hall, nine_hall};
 use super::nine_oval::{COVE_HALF, COVE_SPAN, cove_at, cove_ceiling, cove_top, oval_at, oval_ceiling, stair_piers};
 use super::open_station::Apron;
@@ -1036,7 +1037,9 @@ pub fn nine_station(
                 if in_hall(d, 0.7) {
                     continue;
                 }
-                for x in row.into_iter().flatten().filter(|&x| !cut_at(d, x, 0.72)) {
+                // Dangsan has a third row between the columns: 10255.
+                let inner = Some(centre).filter(|_| island && four(code));
+                for x in row.into_iter().flatten().chain(inner).filter(|&x| !cut_at(d, x, 0.72)) {
                     transverse(d, x);
                 }
             }
@@ -1238,7 +1241,17 @@ pub fn nine_station(
             }
             // The side platforms have service piers against the tiled wall,
             // leaving the path beside the doors clear. Islands have a central row.
-            if island || t % 12. == 0. {
+            if island && four(code) {
+                for out in [-1., 1.] {
+                    let x = centre + out * nine_columns::off(span);
+                    let column = nine_columns::Column { d, x, out, floor: f, height: over(d, x) - f, paint: post, name: labels.name_for(out > 0.) };
+                    column.draw(b);
+                    stands.posts.push([d, x, nine_columns::HALF_WIDTH + 0.012]);
+                    if t == 12. {
+                        column.to_line_two(b, (d - mid).signum());
+                    }
+                }
+            } else if island || t % 12. == 0. {
                 let x = if island { centre } else { at(width - clear.map_or(0.54, |(u, _)| u)) };
                 let h = over(d, x) - f;
                 let r = clear.map_or(if island { thick } else { 0.473 }, |(_, r)| r);

@@ -144,6 +144,7 @@ pub mod materials;
 pub mod median_stop;
 pub mod mountain_tunnel;
 pub mod namwirye;
+mod nine_columns;
 pub mod nine_signs;
 pub mod nine_hall;
 pub mod nine_loop;

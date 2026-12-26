@@ -227,7 +227,8 @@ fn slab(w: &Way) {
     }
     fascia([GALLERY[0], HALL[1]], [LEDGE - 0.1, LEDGE]);
     for u in [[edge, TONGUE[0]], [TONGUE[1], SIDES[1]]] {
-        fascia([OPEN, OPEN + 0.1], u);
+        // From the inner end of the curve, which leaves a gap under it.
+        fascia([OPEN, OPEN + 0.1], [if u[0] == edge { edge - 2.2 } else { u[0] }, u[1]]);
         w.fence(&[[OPEN, u[0]], [OPEN, u[1]]], B1);
     }
     for (u, s) in [(TONGUE[0], 1.), (TONGUE[1], -1.)] {

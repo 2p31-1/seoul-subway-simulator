@@ -27,6 +27,8 @@ const BAY: f64 = 7.5;
 /// Half the width of the high part, its ceiling and that of the aisles.
 const EDGE: f64 = 5.2;
 const TALL: f64 = 3.7;
+/// Half the width of the green band in the ceiling.
+const GREEN: f64 = 0.95;
 const LOW: f64 = 2.85;
 /// Half the width of the stair and its height.
 const STAIR: f64 = 3.;
@@ -34,7 +36,7 @@ const CLIMB: f64 = 4.5;
 /// Drawn, but neither stood on nor bumped into: a leaning face would be climbed.
 const SKIN: Mat = mat("gate-arm");
 const WHITE_PANEL: u32 = 0xe3e4e1;
-const BEIGE: u32 = 0xcbb98f;
+const BEIGE: u32 = 0xdccdb0;
 
 /// `floor` is that of B1 over the platform of B3, `from` where the hall ends and `roof` its ceiling.
 pub fn passage(w: &Way, from: f64, floor: f64, roof: f64) {
@@ -71,9 +73,16 @@ impl Mall<'_> {
     fn shell(&self, roof: f64) {
         let (w, p, run) = (self.w, self.w.0, [END, self.from]);
         let level = |h: f64| p.floor + self.floor + h;
-        p.strip(PAVING, run, SIDES[0], SIDES[1], level(0.), 0xa3a19b, PAVING_PITCH);
-        p.strip(Mat::RIBS, run, MID + 2.5, MID + 2.8, level(0.008), 0xcdbd98, 0.3);
-        p.strip(Mat::LIGHT, run, MID - EDGE, MID + EDGE, level(TALL), 0xb5a680, 1.8);
+        p.strip(PAVING, run, SIDES[0], SIDES[1], level(0.), 0xd4cbbc, PAVING_PITCH);
+        // The guiding strip is of pale stone here, not yellow: 19149 and 26798.
+        p.strip(Mat::GRANITE, run, MID + 2.5, MID + 2.8, level(0.008), 0xddd4c4, 0.3);
+        // Brown panels with a dark green band along the middle: 19149.
+        p.strip(Mat::LIGHT, run, MID - EDGE, MID + EDGE, level(TALL), 0x8a7f60, 1.8);
+        p.strip(Mat::LIGHT, run, MID - GREEN, MID + GREEN, level(TALL - 0.006), 0x465a47, 1.8);
+        for k in [-4., -3., -2., -1., 1., 2., 3., 4.] {
+            let u = MID + k * 1.2;
+            p.strip(Mat::PAINT, run, u - 0.006, u + 0.006, level(TALL - 0.01), 0x4c4636, 1.);
+        }
         for (s, side) in [(-1., SIDES[0]), (1., SIDES[1])] {
             let edge = MID + s * EDGE;
             p.strip(Mat::LIGHT, run, js::min(edge, side), js::max(edge, side), level(LOW), 0xc3bda9, 1.8);
@@ -103,6 +112,12 @@ impl Mall<'_> {
                 for a in [0.07, 0.2] {
                     self.beside(Mat::STRIP, run, s, [EDGE - a - 0.05, EDGE - a], [LOW + 0.015, LOW + 0.05], 0xfffdf4);
                 }
+            }
+            // Beside the green band, from beam to beam.
+            for east in js::upto(END + 4.125, self.from - 1.5, BAY / 2.) {
+                let run = [east - 1.25, east + 1.25];
+                self.beside(Mat::STEEL, run, s, [GREEN, GREEN + 0.24], [TALL - 0.07, TALL - 0.012], 0xc9cccb);
+                self.beside(Mat::STRIP, run, s, [GREEN + 0.05, GREEN + 0.19], [TALL - 0.085, TALL - 0.07], 0xfffdf4);
             }
             for east in js::upto(END + 3.75, self.from - 2., 3.75) {
                 self.beside(Mat::STRIP, [east - 0.6, east + 0.6], s, [8.6, 8.76], [LOW - 0.03, LOW - 0.01], 0xfffdf4);
