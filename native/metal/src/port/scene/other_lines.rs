@@ -8,6 +8,7 @@ use crate::scene::turnout::{far_turnout_end, lone_road, platform_end, turnout_en
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::scene::wayside::road_axes;
 use crate::seoul::map::l1::{gyeongbu_mains, passing_mains};
+use crate::seoul::map::{outer_end, party_ends};
 use crate::seoul::trunk::{keeps_loop, shares, trunk_roads};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -323,7 +324,8 @@ pub fn along(c: &Course) -> &[Along] {
     let pair = |o: &&Arc<Course>| {
         let (a, b) = (&*c.line.code, &*o.line.code);
         // 광운대에서는 역만 함께 짓고, 곧 갈라지는 망우선은 옆 선로로 그린다.
-        if a == "KfG" || b == "KfG" {
+        // 신도림의 2호선과 신정지선은 둘 다 굴속이라 함께 지을 연선이 없다.
+        if [a, b].iter().any(|k| matches!(*k, "KfG" | "K2D")) {
             return false;
         }
         together(c, a, b) || parting(c, a, b) || PARTNERS.iter().any(|(pair, stops)| pair.contains(&a) && pair.contains(&b) && apart(c, a, b, stops[0]))
@@ -603,7 +605,7 @@ pub fn under_flyover(c: &Course, x: f64, z: f64) -> bool {
 /// 역을 저마다의 모형으로 함께 그리는 두 노선과 그 역. 어느 노선의 장면에서도 두 모형을 모두
 /// 지으므로 승강장, 지붕, 역사, 스크린도어가 같은 곳에 같은 모습으로 선다.
 pub const PARTNERS: &[([&str; 2], &[&str])] =
-    &[(["Kc", "KcS"], &["수색", "디지털미디어시티", "한국항공대"]), (["Kc", "Kf"], &["상봉", "청량리"]), (["Kc", "KfG"], &["상봉"]), (["Kc", "Ki"], &["능곡"]), (["Kc", "Kd"], &["왕십리"]), (["Kc", "K1"], &["용산"]), (["KfG", "K1"], &["광운대"])];
+    &[(["Kc", "KcS"], &["수색", "디지털미디어시티", "한국항공대"]), (["Kc", "Kf"], &["상봉", "청량리"]), (["Kc", "KfG"], &["상봉"]), (["Kc", "Ki"], &["능곡"]), (["Kc", "Kd"], &["왕십리"]), (["Kc", "K1"], &["용산"]), (["KfG", "K1"], &["광운대"]), (["K2", "K2D"], &["신도림"])];
 /// 두 노선이 이 역에 저마다의 모형을 두는가. `c`는 장면의 노선이나 그 옆 노선이다. 옆 노선은 켜지
 /// 않았어도 새 자료로 짓는다.
 pub fn apart(c: &Course, a: &str, b: &str, name: &str) -> bool {
@@ -612,6 +614,22 @@ pub fn apart(c: &Course, a: &str, b: &str, name: &str) -> bool {
 /// 경의중앙선과 서울역 계통의 승강장 위에 역사 하나가 걸쳐 있는 역. 타는 노선이 모두 그린다.
 pub fn one_hall(c: &Course, name: &str) -> bool {
     matches!(&*c.line.code, "Kc" | "KcS") && apart(c, "Kc", "KcS", name)
+}
+/// 신도림 3번 승강장이 2호선의 승강장과 한 장면에 서는가. 승강장은 신정지선의 모형이, 네 선로가 지나는
+/// 방은 2호선의 모형이 짓는다. 둘은 `THIRD_HALL`에서 맞닿는다.
+pub fn third_platform(c: &Course, name: &str) -> bool {
+    matches!(&*c.line.code, "K2" | "K2D") && apart(c, "K2", "K2D", name)
+}
+/// 3번 승강장 선로의 중심에서 두 모형이 맞닿는 면까지. 2호선의 방에서 벽이 서던 자리다.
+pub const THIRD_HALL: f64 = 2.48;
+/// 2호선에서 본 3번 승강장의 양 끝.
+pub fn third_ends(c: &Course, st: &Platform) -> Option<[f64; 2]> {
+    if c.line.code != "K2" || !third_platform(c, &st.stop.name) {
+        return None;
+    }
+    let (o, t) = partners(c, &st.stop.name).into_iter().find(|(o, _)| o.line.code == "K2D")?;
+    let ends = [-1., 1.].map(|side| (platform_end(o, t, side) - t.d) * o.dir * c.dir + st.d);
+    Some([js::min(ends[0], ends[1]), js::max(ends[0], ends[1])])
 }
 /// 이 역에서 선로와 승강장 아래의 바닥, 역사를 상대 노선이 그리는가. 능곡의 네 승강장은
 /// 경의중앙선의 땅 위에 함께 선다.
@@ -632,6 +650,28 @@ pub fn partners<'a>(c: &'a Course, name: &str) -> Vec<(&'a Arc<Course>, &'a Plat
     let beside = |o: &&Arc<Course>| apart(h, own, &o.line.code, name) && !twice(o);
     let station = |o: &'a Arc<Course>| Some((o, o.stations.iter().find(|s| s.stop.name == name)?));
     others.courses().iter().filter(beside).filter_map(station).collect()
+}
+/// 신도림에서 3번 선로가 2호선의 방을 나온 뒤, 두 노선이 저마다의 굴로 나란히 가는 구간. 방에서 어귀
+/// 너머로 보이는 데까지 상대 노선의 굴과 선로도 함께 짓는다. 상대 노선과 그 거리를 낸다.
+pub fn past_third(c: &Course, a: f64, z: f64) -> Vec<(Arc<Course>, [f64; 2])> {
+    /// 정차점에서 잰 거리. 240 m부터는 지선이 2호선 밑으로 건너간다.
+    const SEEN: f64 = 200.;
+    let name = "신도림";
+    if c.track.lane.is_some() || !third_platform(c, name) {
+        return vec![];
+    }
+    let Some(st) = c.stations.iter().find(|s| s.stop.name == name) else { return vec![] };
+    let Some(end) = outer_end(c, st).or_else(|| party_ends(c).map(|ends| ends[0])) else { return vec![] };
+    let seen = st.d + c.dir * SEEN;
+    let (from, to) = (js::max(a, js::min(end, seen)), js::min(z, js::max(end, seen)));
+    if to - from < 0.01 {
+        return vec![];
+    }
+    let there = |o: &Course, t: &Platform| {
+        let [p, q] = [from, to].map(|d| t.d + (d - st.d) * c.dir * o.dir);
+        [js::min(p, q), js::max(p, q)]
+    };
+    partners(c, name).into_iter().filter(|(o, _)| matches!(&*o.line.code, "K2" | "K2D")).map(|(o, t)| (o.clone(), there(o, t))).collect()
 }
 /// `d`에서 시작해 `x`, `z`에 가장 가까운 거리를 찾는다.
 fn settle(c: &Course, mut d: f64, x: f64, z: f64) -> f64 {

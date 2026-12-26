@@ -3,7 +3,7 @@ use super::board::{BoardInput, FarBoard, StationBoard};
 use super::board_sizes::hang_board;
 use super::concourse::{self, Bank, Dress, Upstairs, build_shaft, flight, hall_rise, keep_hall, plan_hall, station_hall};
 use super::lane_station::{calls, expresses, facing, guests, on_map, same_head};
-use super::other_lines::{apart, partners};
+use super::other_lines::{THIRD_HALL, apart, partners, third_ends, third_platform};
 use super::nine_loop::{LoopPlan, loop_plan, loop_road};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station};
 use super::yeongdeungpo::yeongdeungpo_faces;
@@ -109,6 +109,7 @@ use super::stations::wall_patterns::{self, name_boards, paint_wall, wall_pattern
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, gate_of_tunnel, proportions, siding_at};
+use crate::seoul::map::{PARTY_WALL, outer_end};
 use crate::around::Screens;
 use crate::texture::Texture;
 use crate::canvas::canvas_map;
@@ -243,6 +244,8 @@ struct Core {
     stacked: bool,
     /// One track and one platform against its own wall, as on the Eungam loop.
     single: bool,
+    /// Platform 3 of Sindorim, beside the room of the loop.
+    third: bool,
     elevated: bool,
     outdoor: bool,
     gangnam: bool,
@@ -902,6 +905,12 @@ impl Core {
             wall = if st.side > 0. { -2.48 } else { -edge };
             far_wall = if st.side > 0. { edge } else { 2.48 };
         }
+        // The room of the loop begins where platform 3 of Sindorim ends, with no
+        // wall between them.
+        let third = single && third_platform(c, name);
+        if third {
+            far_wall = -THIRD_HALL;
+        }
         if let Some(plan) = &looped {
             wall = plan.wall;
             far_wall = plan.far_wall;
@@ -971,6 +980,7 @@ impl Core {
             shibuya,
             stacked,
             single,
+            third,
             elevated,
             outdoor,
             gangnam: code == "K2" && stop == "222",
@@ -1022,7 +1032,9 @@ impl Core {
     fn plan_hall(&self) -> Option<Arc<concourse::Hall>> {
         let (c, st) = (&*self.c, &self.st);
         self.finish?;
-        let (floor, y, wall, far_wall) = (self.floor, self.y, self.wall, self.far_wall);
+        let (floor, y, wall) = (self.floor, self.y, self.wall);
+        // The hall over platform 3 reaches across its road.
+        let far_wall = if self.third { 2.45 } else { self.far_wall };
         let code = &*c.line.code;
         if ui_atrium(c, st) {
             return Some(keep_hall(c, st, plan_atrium(st, floor, y, wall, far_wall)));
@@ -1719,9 +1731,11 @@ impl Core {
         } else if &*st.stop.name != "능곡" || !self.c.line.shared {
             let wells = if self.outdoor { stair_wells(&self.c, st) } else { self.pit_wells() };
             let mids = well_centres(&self.c, st, &self.aprons.borrow());
-            pierce(a, z, wall, far_wall, &wells, &mids, |u, v, l, r| {
-                b.sweep(Mat::BED, u, v, &[P(l, -0.41), P(r, -0.41)], 0x4f4e4c, 2.8, 3.2);
-            });
+            for [a, z, wall, far_wall] in self.halls() {
+                pierce(a, z, wall, far_wall, &wells, &mids, |u, v, l, r| {
+                    b.sweep(Mat::BED, u, v, &[P(l, -0.41), P(r, -0.41)], 0x4f4e4c, 2.8, 3.2);
+                });
+            }
         }
         if self.outdoor || self.gayang {
             return;
@@ -1769,6 +1783,14 @@ impl Core {
             }
             form_between(b, form, a, z, st.d, twice, y);
         }
+        let third = third_ends(&self.c, st);
+        if let (Some(_), Some(form)) = (third, platform_form("K2D", &st.stop.code)) {
+            // Between platform 3 of Sindorim and the loop stands a row of piers with
+            // round name plates. That it goes on past the platform is an estimate.
+            let end = outer_end(&self.c, st).unwrap_or(if self.c.dir > 0. { z } else { a });
+            let [from, to] = if self.c.dir > 0. { [a, end] } else { [end, z] };
+            form_piers(b, &form, from, to, st.d, siding_at(&self.c, st.d), y, &st.stop);
+        }
         let metro = side < 0. && self.finish.is_some() && matches!(self.c.line.code.as_bytes(), [b'K', b'1'..=b'4' | b'l', ..]);
         // The wall of a station can step forward past the stairs.
         let second = second_phase(&self.c.line.code, &st.stop.code);
@@ -1776,6 +1798,19 @@ impl Core {
         // The wall across the third road has no platform and keeps its line.
         let mut runs = if self.isle { vec![WallRun { x: wall, s: 1., a, z }] } else { sides(wall, 1.) };
         runs.extend(sides(far_wall, -1.));
+        if let halls @ [_, _] = &self.halls()[..] {
+            // Past the end of the outer roads the walls stand beside the running ones.
+            runs = halls.iter().flat_map(|&[a, z, l, r]| [WallRun { x: l, s: 1., a, z }, WallRun { x: r, s: -1., a, z }]).collect();
+        }
+        if self.third {
+            runs.retain(|run| run.s > 0.);
+        }
+        if let Some([from, to]) = third {
+            // Its own model has the wall behind platform 3.
+            let left = |run: WallRun| if run.s > 0. && run.x == wall { vec![[run.a, js::min(run.z, from)], [js::max(run.a, to), run.z]] } else { vec![[run.a, run.z]] };
+            let cut = |run: WallRun| left(run).into_iter().filter(|[a, z]| z - a > 0.01).map(move |[a, z]| WallRun { a, z, ..run });
+            runs = runs.into_iter().flat_map(cut).collect();
+        }
         for s in [1., -1.] {
             let open = ui_opening(&self.c, st, s);
             if self.finish.is_some() {
@@ -4300,13 +4335,13 @@ impl Core {
         if self.finish.is_some_and(|p| p.stools) && self.side < 0. {
             return steel_stools(b, d, x, f);
         }
+        if super::stations::line2_rest::bench(b, (&*self.c.line.code, &*self.st.stop.code), d - self.st.d, [d, x, f], s) {
+            return;
+        }
         if let Some((finish, seats)) = self.finish.as_ref().filter(|_| self.side < 0. && !self.outdoor).and_then(|p| Some((p, p.seats?))) {
             let back = (if x > self.platform_axis { -1. } else { 1. }) * self.c.dir < 0.;
             let seats = finish.seats_back.filter(|_| back).unwrap_or(seats);
             return bucket_seats(b, d, x, s, f, seats, finish.ledge, finish.ledge_top);
-        }
-        if super::stations::line2_rest::bench(b, (&*self.c.line.code, &*self.st.stop.code), d - self.st.d, [d, x, f], s) {
-            return;
         }
         if wall_seat(b, station_key(&self.c.line.code, &self.st.stop.code), d, x, s, f) {
             return;
@@ -4426,6 +4461,9 @@ impl Core {
         let &Core {
             batch: ref b, floor: f, ..
         } = self;
+        if super::stations::line2_rest::machine(b, (&*self.c.line.code, &*self.st.stop.code), d - self.st.d, [d, x, f], s) {
+            return;
+        }
         let front = x - s * 0.384;
         b.box_(Mat::PAINT, d, x, f + 0.939, 0.73, 1.86, 1.15, body);
         b.box_(Mat::RUBBER, d, x, f + 0.091, 0.736, 0.16, 1.17, 0x292f34);
@@ -4495,6 +4533,9 @@ impl Core {
             };
             let roof_max = if open && st.siding.is_none() {
                 js::min(far_wall, gap + 4.6)
+            } else if self.third {
+                // Up to the roof of the loop.
+                far_wall - 0.24
             } else {
                 far_wall + 0.24
             };
@@ -4981,7 +5022,31 @@ impl Core {
             }
         }
     }
+    /// The room of the station as [from, to, wall, far wall]. At Sindorim it is
+    /// narrower where the two outer roads have left it.
+    fn halls(&self) -> Vec<[f64; 4]> {
+        let &Core { a, z, wall, far_wall, gap, .. } = self;
+        let Some(end) = outer_end(&self.c, &self.st) else { return vec![[a, z, wall, far_wall]] };
+        let (wide, narrow) = ([wall, far_wall], [-PARTY_WALL, gap + 2.48]);
+        let ([l, r], [m, n]) = if self.c.dir > 0. { (wide, narrow) } else { (narrow, wide) };
+        vec![[a, end, l, r], [end, z, m, n]]
+    }
+    /// The wall across the outer roads, with a mouth for each. An estimate: no
+    /// photograph shows it.
+    fn outer_mouths(&self) {
+        let Some(end) = outer_end(&self.c, &self.st) else { return };
+        let (b, top, low) = (&self.batch, self.y + 0.2, 4.95);
+        for (outer, inner, s) in [(self.wall, -PARTY_WALL, 1.), (self.far_wall, self.gap + 2.48, -1.)] {
+            let d = end + self.c.dir * 0.15;
+            b.box_(Mat::CEMENT, d, (outer + inner) / 2., (top + low) / 2., js::abs(outer - inner), top - low, 0.3, 0x8f8c84);
+            for x in [outer + s * 0.175, inner - s * 0.125] {
+                let width = if x == outer + s * 0.175 { 0.35 } else { 0.25 };
+                b.box_(Mat::CEMENT, d, x, (low - 0.42) / 2., width, low + 0.42, 0.3, 0x8f8c84);
+            }
+        }
+    }
     fn ends(&self) {
+        self.outer_mouths();
         let &Core {
             batch: ref b,
             a,
@@ -5003,12 +5068,18 @@ impl Core {
                 let at = hall.track_d(d);
                 at > hall.a - 0.5 && at < hall.z + hall.mouth_run() + 0.5
             });
-            gate_of_tunnel(b, d, hall.map(|hall| hall.y - 0.05), self.turned);
+            // The road of platform 3 goes on through the room of the loop.
+            if !self.third {
+                gate_of_tunnel(b, d, hall.map(|hall| hall.y - 0.05), self.turned);
+            }
             let dir = if d == z { -1. } else { 1. };
             let end_width = if side > 0. { gap - edge * 2. } else { -wall - edge };
             let center = if side > 0. { gap / 2. } else { (wall - edge) / 2. };
             if self.gayang {
                 continue;
+            }
+            if self.third {
+                b.box_(Mat::CEMENT, d, center, (floor - 0.41) / 2., end_width, floor + 0.41, 0.28, 0xa4a8a7);
             }
             // fitout.rs has a door of its own at the plain end of the Gimpo Goldline,
             // but not on the island of Gurae.

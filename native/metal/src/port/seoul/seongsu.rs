@@ -2,6 +2,7 @@
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::{mix, smoothstep, Dir, Stop};
+use crate::scene::way::gap_at;
 use std::sync::{Arc, OnceLock};
 
 // West from the station centre. The two branch stop_position nodes are
@@ -30,15 +31,18 @@ pub fn west(c: &Course, station: f64, d: f64) -> f64 {
 // Estimated, not surveyed: the central pair crests above the south
 // branch road. Keep the north road beside it, not crossing the mains.
 /// `stops` are the distances of the stops, `labels` their stations in the same order.
-pub fn seongsu_profile(profile: &mut Vec<[f64; 3]>, stops: &[f64], labels: &[Stop], dir: Dir, branch: bool) {
+/// 한 지도(`shared`)에서는 상행의 정차점도 서쪽 끝에 맞추므로, 두 방향의 지선이 같은 자리에서 내려간다.
+pub fn seongsu_profile(profile: &mut Vec<[f64; 3]>, stops: &[f64], labels: &[Stop], dir: Dir, branch: bool, shared: bool) {
     for i in 0..labels.len() {
         if labels[i].code != "211" {
             continue;
         }
         let d = stops[i];
         if branch {
-            let centre = d - MARKER;
-            profile.iter_mut().find(|p| p[0] == d).expect("no level at 211")[2] = 149. - dir * MARKER;
+            // 정차점은 가운데의 서쪽이고, 지선은 서쪽으로 나간다.
+            let west = if shared { dir * MARKER } else { MARKER };
+            let centre = d - west;
+            profile.iter_mut().find(|p| p[0] == d).expect("no level at 211")[2] = 149. - dir * west;
             profile.push([centre + dir * 454., 21.4, 24.]);
         } else if neighbour(labels, i, -dir).is_some_and(|s| s.code == "210") {
             profile.push([d - dir * 448., 30.7, 24.]);
@@ -145,12 +149,15 @@ pub fn seongsu_rows(c: &Course) -> Option<Junction> {
     let own = own_road(branch, c.dir);
     let axes = [-ISLAND_PITCH, 0., BASE, BASE + ISLAND_PITCH];
     let origins = roads.map(|r| origin(r) - if r.line.code == "K2S" { r.dir * marker(r) } else { 0. });
+    // 한 지도에서는 네 선로가 처음부터 제자리에 있다. 고른 간격에서 옮겨 가면 그만큼 어긋난다.
+    let exact = c.line.shared && roads.iter().all(|r| r.line.shared);
     let rows = (0..107)
         .map(|i| {
             let i = i as f64;
             let d = start + sign * i * 5.;
             let w = (d - centre) * sign;
-            let far = c.place(d, -BASE, 0.);
+            // 이 칸의 끝에서 이어지는 선로는 `gap_at`의 간격으로 놓인다.
+            let far = c.place(d, if exact { gap_at(c, d) * c.layout_sign(d) } else { -BASE }, 0.);
             std::array::from_fn(|k| {
                 let r = roads[k];
                 let main = k == 1 || k == 2;
@@ -164,7 +171,7 @@ pub fn seongsu_rows(c: &Course) -> Option<Junction> {
                 let passive = main == branch;
                 let run = w + if passive { js::max(0., i - 85.) * if main { 1. } else { 9. } } else { 0. };
                 let p = r.frame(origins[k] + forward * run);
-                let t = smoothstep(0., 12., i);
+                let t = if exact { 1. } else { smoothstep(0., 12., i) };
                 let u = if passive { 0. } else { smoothstep(88., 106., i) };
                 [
                     mix(mix(local.x, p.x, t), far.x, u),
@@ -292,4 +299,31 @@ pub fn yard_cell(c: &Course, a: f64, z: f64) -> Option<Arc<Junction>> {
         z > js::min(yard.start, yard.end) && a < js::max(yard.start, yard.end)
     };
     inside.then_some(yard)
+}
+
+/// Offsets, in the cross section of a course at `d`, of all the roads and crossovers that the
+/// two drawings on either side of Seongsu lay there.
+pub fn seongsu_axes(c: &Course, d: f64) -> Vec<f64> {
+    let mut out = vec![];
+    for j in [seongsu_cell(c, d, d), yard_cell(c, d, d)].into_iter().flatten() {
+        let at = js::max(0., (d - j.start) * j.sign / 5.);
+        let (i, t) = (at.floor() as usize, at.fract());
+        let p = c.frame(d);
+        let mut add = |a: &RoadPoint, b: &RoadPoint| {
+            let (x, z) = (mix(a[0], b[0], t), mix(a[2], b[2], t));
+            out.push(((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d));
+        };
+        if let [a, b, ..] = &j.rows[i.min(j.rows.len())..] {
+            let whole = j.yard.as_ref().is_none_or(|yard| i < yard.buffers);
+            for k in (0..4).filter(|k| whole || matches!(k, 1 | 2)) {
+                add(&a[k], &b[k]);
+            }
+        }
+        for link in j.yard.iter().flat_map(|yard| &yard.links).filter(|link| i >= link.i) {
+            if let Some([a, b, ..]) = link.path.get(i - link.i..) {
+                add(a, b);
+            }
+        }
+    }
+    out
 }

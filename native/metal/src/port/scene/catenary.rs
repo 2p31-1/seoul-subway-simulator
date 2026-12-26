@@ -1393,6 +1393,12 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
         }
         let tone = if deck && b.course.frame(d).x < 0. { 0xb5a88f } else { 0xc3c6c2 };
         mast(b, d, x, top + 0.13, false, deck, true, tone, tone);
+        let near = live.iter().map(|r| js::abs(x - r)).fold(f64::INFINITY, js::min);
+        if !deck && near > 2.9 {
+            // Behind the wall it stands on a corbel at the edge of the slab.
+            let s = js::sign(x - (left + right) / 2.);
+            b.box_(Mat::CEMENT, d, x - s * 0.24, -0.86, 1.2, 0.94, 0.9, 0xb7b4a6);
+        }
         b.box_(Mat::BASE, d, x - js::sign(x - (left + right) / 2.) * 0.19, 1.98, 0.02, 0.34, 0.46, 0xeae9e2);
     }
     if pipe {
