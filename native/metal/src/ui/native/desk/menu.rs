@@ -6,6 +6,7 @@ use crate::{
         Picture, Shape, Span, Stroke,
         widget::{AMBER, GLASS, STROKE},
     },
+    report::{self, Kind},
     touch::{
         guide::round,
         reading::fixed,
@@ -166,16 +167,42 @@ impl Desk<'_, '_> {
         if let Some(second) = second {
             self.ui.tree.leave(second);
         }
-        let tools = self.ui.tree.enter(ROW.centered().gaps(8.).margin(if tight { 8. } else { 17. }, 0., 0., 0.).fixed());
+        if tight {
+            self.public(8.);
+        }
+        let mut tools = self.ui.tree.enter(ROW.centered().gaps(8.).margin(if tight { 5. } else { 17. }, 0., 0., 0.).fixed());
         let sound = if self.s.muted { icons::VOLUME_OFF } else { icons::VOLUME_2 };
         for (act, icon) in [(Act::Help, icons::CIRCLE_HELP), (Act::Settings, icons::SETTINGS), (Act::Sound, sound), (Act::Full, icons::FULLSCREEN)] {
             // An app of the phone always fills its window; so does the web page there.
             if act == Act::Full && cfg!(target_os = "ios") {
                 continue;
             }
-            self.button(act, MIDDLE.square(36.), icon, 19., true, css("#c2cbd7"));
+            self.button(act, MIDDLE.square(36.).fixed(), icon, 19., true, css("#c2cbd7"));
+        }
+        if !tight {
+            self.ui.tree.leave(tools);
+            self.public(11.);
+            tools = self.ui.tree.enter(ROW.gaps(8.).margin(5., 0., 0., 0.).fixed());
+        }
+        for kind in Kind::ALL {
+            let act = Act::Report(kind);
+            let back = css("#29313f").mix(css("#374457"), self.ui.over(act));
+            let style = Style { grow: 1., basis: Px(0.), ..MIDDLE.height(36.).gaps(6.).pad(sides(0., 4.)).round(10.).line(1., css("#a5b8d038")).fill(back) };
+            self.ui.control(act, true, style, |ui| {
+                let ink = css("#c2cbd7");
+                if !tight {
+                    ui.icon(icons::EXTERNAL_LINK, 14., ink);
+                }
+                ui.text(BLOCK.text(Type::new(13., 600., ink).line(1.2)).nowrap(), kind.title());
+            });
         }
         self.ui.tree.leave(tools);
+    }
+    /// Above the buttons which lead to GitHub, so that it is read first.
+    fn public(&mut self, gap: f32) {
+        let small = Type::new(11., 400., css("#97a8bb")).line(1.2);
+        let text = Kind::ALL.map(Kind::title).join(", ") + ": " + report::public();
+        self.ui.text(Style { text_align: Align::Center, ..BLOCK.text(small).margin(gap, 0., 0., 0.).fixed() }, &text);
     }
 
     fn incident(&mut self, flat: bool, low: bool) {

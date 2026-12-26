@@ -723,12 +723,12 @@ impl Native {
                 Order::Choose { picture } => self.requests.push(Request::Choose { picture }),
                 Order::Export { name, bytes } => self.requests.push(Request::Export { name, bytes }),
                 Order::Browse(url) => self.requests.push(Request::Browse(url.into())),
-                Order::Report(mut facts) => {
+                Order::Report(kind, mut facts) => {
                     (facts.app, facts.device, facts.system) = (about::app(), about::device(), about::system());
                     if let Some(sound) = &self.sound {
                         facts.sound = format!("{} · {}", facts.sound, sound.describe().replace('\n', " · "));
                     }
-                    self.requests.push(Request::Browse(facts.address()));
+                    self.requests.push(Request::Browse(facts.address(kind)));
                 }
             }
         }

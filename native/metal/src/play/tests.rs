@@ -98,7 +98,7 @@ struct Player {
     /// What was heard.
     heard: Vec<EventName>,
     /// The problems which were told.
-    told: Vec<seoul_ui::report::Facts>,
+    told: Vec<(Kind, seoul_ui::report::Facts)>,
 }
 impl Player {
     fn new(width: f32, height: f32) -> Self {
@@ -130,7 +130,7 @@ impl Player {
                 }
                 Order::Close => self.scene = None,
                 Order::Keep(trip) => self.file = trip,
-                Order::Report(facts) => self.told.push(facts),
+                Order::Report(kind, facts) => self.told.push((kind, facts)),
                 Order::Sound(Effect::Event(name, _)) => self.heard.push(name),
                 _ => (),
             }
@@ -366,7 +366,8 @@ fn a_problem_is_told_with_the_place() {
     let mut p = Player::new(1440., 1300.);
     let told = |p: &mut Player| {
         p.click("문제 신고");
-        let f = p.told.pop().unwrap();
+        let (kind, f) = p.told.pop().unwrap();
+        assert_eq!(kind, Kind::Problem);
         // The title may have scrolled away above the button.
         assert!(p.told.is_empty() && p.session.ui.all_elements().iter().any(|e| e.label.contains("환경 설정")));
         [f.line, f.bound, f.station, f.view, f.sound]
@@ -384,6 +385,13 @@ fn a_problem_is_told_with_the_place() {
     p.click("외부");
     p.session.hide(p.scene.as_mut());
     p.frame();
+    // From the pause itself, with the time on the clock of the trip.
+    for (name, kind) in [("개선 요청", Kind::Improvement), ("문제 신고", Kind::Problem)] {
+        p.click(name);
+        let (told, f) = p.told.pop().unwrap();
+        assert!(told == kind && p.told.is_empty() && p.session.game().unwrap().stage == Stage::Pause);
+        assert_eq!((&*f.line, &*f.view, f.time.len(), &f.time[2..3]), ("3호선", "외부", 5, ":"));
+    }
     p.click("설정");
     let from = p.sim().current_platform().stop.name.clone();
     assert_eq!(told(&mut p)[..4], ["3호선".into(), format!("{}행", p.sim().destination()), format!("{from} 정차 중"), "외부".into()]);

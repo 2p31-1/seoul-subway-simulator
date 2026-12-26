@@ -92,8 +92,8 @@ pub enum Request {
     Fullscreen,
     /// Sources and licences.
     Sources,
-    /// Tell of a problem, in the browser.
-    Report,
+    /// Tell of a problem or a difference, in the browser.
+    Report(crate::report::Kind),
     MapCredit,
     /// From the sheet for names and marks. Answered with `names`.
     Names(Ask),
@@ -1926,7 +1926,7 @@ impl Interface {
             Act::Choose(c) if key == Key::Space => !self.ahead.as_ref().is_some_and(|(at, a)| *at == c && a.busy(self.now)),
             Act::Choose(_) => matches!(key, Key::Up | Key::Down),
             Act::Toggle(_) => key == Key::Space,
-            Act::Credit | Act::Sources | Act::Report => key == Key::Enter,
+            Act::Credit | Act::Sources | Act::Report(_) => key == Key::Enter,
             _ => matches!(key, Key::Enter | Key::Space),
         };
         if press && self.screen == Screen::Trip && self.open.is_none() {
@@ -2326,7 +2326,7 @@ impl Interface {
         let takes = match key {
             Key::Up | Key::Down => !matches!(act, Act::Choose(_) | Act::Slide(_)) && !field(act),
             Key::PageUp | Key::PageDown | Key::Home | Key::End => !matches!(act, Act::Slide(_)),
-            Key::Space => matches!(act, Act::Slide(_) | Act::Sources | Act::Report | Act::Credit | Act::Sheet | Act::Aside),
+            Key::Space => matches!(act, Act::Slide(_) | Act::Sources | Act::Report(_) | Act::Credit | Act::Sheet | Act::Aside),
             _ => false,
         };
         let rows = || self.place(Act::Trains).or(self.place(Act::Results));
@@ -2458,10 +2458,10 @@ impl Interface {
             Act::Export => self.requests.push(Request::Names(Ask::Export)),
             Act::Remove => self.requests.push(Request::Names(Ask::Remove)),
             Act::Sources => self.requests.push(Request::Sources),
-            Act::Report => match self.covered(act) {
+            Act::Report(kind) => match self.covered(act) {
                 // It says that all can read it: first show that.
                 Some((list, by)) => self.scroll(list, by),
-                None => self.requests.push(Request::Report),
+                None => self.requests.push(Request::Report(kind)),
             },
             Act::Free => {
                 self.booking = None;

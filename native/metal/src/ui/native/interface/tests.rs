@@ -2,6 +2,7 @@ use super::*;
 use crate::{
     core::style::Position,
     edit::{Go, Reach},
+    report::Kind,
     sheet::diagram::{Call, Run},
     start::catalog::{Route, Stop},
 };
@@ -1232,35 +1233,81 @@ fn the_room_around_the_last_buttons_covers_the_list() {
     }
 }
 
-/// The lowest row of the settings comes out from under the buttons at the end.
+/// The lowest rows of the settings come out from under the buttons at the end.
 #[test]
 fn a_problem_can_be_told_in_a_low_window() {
     for (width, height, insets) in [(667., 375., [0.; 4]), (852., 393., [0., 59., 21., 59.]), (320., 568., [0.; 4]), (1200., 800., [0.; 4])] {
-        let mut ui = interface();
-        ui.resize(Window { width, height, scale: 2. }, width != 1200., insets);
-        ui.settings();
-        frame(&mut ui);
-        for _ in 0..20 {
-            ui.event(Event::Wheel { x: width / 2., y: height / 2., dx: 0., dy: 100. });
+        for (kind, name) in Kind::ALL.into_iter().zip(["문제 신고", "개선 요청"]) {
+            let report = Act::Report(kind);
+            let mut ui = interface();
+            ui.resize(Window { width, height, scale: 2. }, width != 1200., insets);
+            ui.settings();
             frame(&mut ui);
+            for _ in 0..20 {
+                ui.event(Event::Wheel { x: width / 2., y: height / 2., dx: 0., dy: 100. });
+                frame(&mut ui);
+            }
+            // On a low phone the end of the sheet is below the first of them.
+            ui.show(report.id());
+            frame(&mut ui);
+            let area = |a| ui.tree.nodes.iter().find(|n| n.action == Some(a)).unwrap().area();
+            let ([x, y, w, h], done) = (area(report), area(Act::Done));
+            assert!(x >= 0. && x + w <= width && h >= 43. && y > 0. && y + h < done[1], "{width} {kind:?}: {y} {h} {done:?}");
+            // What all can read is told inside the button, also to a screen reader.
+            let told = ui.tree.nodes.iter().position(|n| n.action == Some(report)).unwrap();
+            let text = ui.tree.nodes.iter().enumerate().filter(|(i, n)| *i > told && matches!(n.content, Content::Text(_))).nth(1).unwrap().1.area();
+            assert!(text[0] >= x && text[0] + text[2] <= x + w && text[1] > y && text[1] + text[3] <= y + h, "{width} {kind:?}: {text:?}");
+            let button = ui.elements().into_iter().find(|e| e.id == report.id()).unwrap();
+            assert!(button.label.starts_with(name) && button.label.contains("GitHub 계정") && button.label.contains("누구에게나 보입니다"), "{}", button.label);
+            click(&mut ui, report);
+            assert!(matches!(std::mem::take(&mut ui.requests)[..], [Request::Report(k)] if k == kind));
+            // As a link: only the return key follows it.
+            ui.ring = Some(report);
+            key(&mut ui, Key::Space);
+            assert!(ui.requests.is_empty());
+            key(&mut ui, Key::Enter);
+            assert!(matches!(ui.requests[..], [Request::Report(k)] if k == kind));
         }
-        let area = |a| ui.tree.nodes.iter().find(|n| n.action == Some(a)).unwrap().area();
-        let ([x, y, w, h], done) = (area(Act::Report), area(Act::Done));
-        assert!(x >= 0. && x + w <= width && h >= 43. && y > 0. && y + h < done[1], "{width}: {y} {h} {done:?}");
-        // What all can read is told inside the button, also to a screen reader.
-        let told = ui.tree.nodes.iter().position(|n| n.action == Some(Act::Report)).unwrap();
-        let text = ui.tree.nodes.iter().enumerate().filter(|(i, n)| *i > told && matches!(n.content, Content::Text(_))).nth(1).unwrap().1.area();
-        assert!(text[0] >= x && text[0] + text[2] <= x + w && text[1] > y && text[1] + text[3] <= y + h, "{width}: {text:?}");
-        let button = ui.elements().into_iter().find(|e| e.id == Act::Report.id()).unwrap();
-        assert!(button.label.starts_with("문제 신고 GitHub 계정") && button.label.contains("누구에게나 보입니다"), "{}", button.label);
-        click(&mut ui, Act::Report);
-        assert!(matches!(std::mem::take(&mut ui.requests)[..], [Request::Report]));
-        // As a link: only the return key follows it.
-        ui.ring = Some(Act::Report);
-        key(&mut ui, Key::Space);
-        assert!(ui.requests.is_empty());
-        key(&mut ui, Key::Enter);
-        assert!(matches!(ui.requests[..], [Request::Report]));
+    }
+}
+
+/// Both are in the pause as well, below the line which says that all can read
+/// it.
+#[test]
+fn a_problem_can_be_told_from_the_pause() {
+    use crate::touch::trip::{Journey, Scene, Trip};
+    let all: serde_json::Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
+    let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
+    let trip: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
+    let mut scene: Scene = serde_json::from_value(all["show"].clone()).unwrap();
+    for (width, height, touch, insets) in
+        [(393., 852., true, [59., 0., 34., 0.]), (852., 393., true, [0., 59., 21., 59.]), (320., 568., true, [20., 0., 0., 0.]), (667., 375., true, [0.; 4]), (1440., 900., false, [0.; 4]), (900., 440., false, [0.; 4])]
+    {
+        for (moves, kind) in [false, true].into_iter().flat_map(|m| Kind::ALL.map(|k| (m, k))) {
+            scene.moves = moves;
+            let view = View { journey: &journey, trip: &trip, scene: &scene, layer: Some(crate::desk::Layer::Pause) };
+            let mut ui = interface();
+            ui.resize(Window { width, height, scale: 2. }, touch, insets);
+            ui.trip();
+            let next = |ui: &mut Interface| {
+                let now = ui.now + 16.;
+                ui.frame(now, 43200., Some(&view));
+            };
+            next(&mut ui);
+            ui.show(Act::Report(kind).id());
+            next(&mut ui);
+            next(&mut ui);
+            let all = ui.elements();
+            let button = all.iter().find(|e| e.id == Act::Report(kind).id()).unwrap();
+            let note = all.iter().find(|e| e.label.contains("GitHub에 공개로 올라갑니다")).unwrap_or_else(|| panic!("{width} {moves}: {all:#?}"));
+            assert!(!button.hidden && !note.hidden, "{width}x{height} {moves} {kind:?}");
+            let ([x, y, w, h], [_, top, _, tall]) = (button.rect, note.rect);
+            assert!(top + tall <= y && y + h <= height && h >= 35. && w >= 70., "{width}x{height} {moves}: {:?} {:?}", button.rect, note.rect);
+            for phase in [Phase::Down, Phase::Up] {
+                ui.event(Event::Point { phase, id: 1, x: x + w / 2., y: y + h / 2., touch });
+            }
+            assert!(ui.requests.iter().any(|r| matches!(r, Request::Tap(Act::Report(k)) if *k == kind)), "{width}x{height} {kind:?}");
+        }
     }
 }
 
@@ -1299,7 +1346,7 @@ fn the_settings_can_be_closed_without_scrolling() {
                 assert!(at == Act::Done || y + h <= foot + 1., "{at:?} {y} {h} {foot}");
                 seen.push(at);
             }
-            assert!([Act::Toggle(Toggle::Debug), Act::Report, Act::Done].iter().all(|a| seen.contains(a)), "{seen:?}");
+            assert!([Act::Toggle(Toggle::Debug), Act::Report(Kind::Problem), Act::Report(Kind::Improvement), Act::Done].iter().all(|a| seen.contains(a)), "{seen:?}");
         }
         click(&mut ui, Act::Done);
         assert!(ui.open.is_none());
@@ -1317,18 +1364,18 @@ fn a_problem_is_not_told_before_the_note_is_seen() {
         frame(&mut ui);
         let area = |ui: &Interface, a| ui.tree.nodes.iter().find(|n| n.action == Some(a)).unwrap().area();
         // Its name can be seen, but not the lower half.
-        let ([_, y, _, h], foot) = (area(&ui, Act::Report), area(&ui, Act::Foot)[1]);
+        let ([_, y, _, h], foot) = (area(&ui, Act::Report(Kind::Problem)), area(&ui, Act::Foot)[1]);
         ui.scroll(Act::Sheet, y + h / 2. - foot);
         frame(&mut ui);
-        let ([x, y, _, h], foot) = (area(&ui, Act::Report), area(&ui, Act::Foot)[1]);
+        let ([x, y, _, h], foot) = (area(&ui, Act::Report(Kind::Problem)), area(&ui, Act::Foot)[1]);
         assert!(y + 20. < foot && y + h > foot + 10., "{width}: {y} {h} {foot}");
         click_at(&mut ui, x + 20., y + 15.);
         frame(&mut ui);
         assert!(ui.requests.is_empty(), "{width}");
-        let ([x, y, _, h], foot) = (area(&ui, Act::Report), area(&ui, Act::Foot)[1]);
+        let ([x, y, _, h], foot) = (area(&ui, Act::Report(Kind::Problem)), area(&ui, Act::Foot)[1]);
         assert!(y + h <= foot, "{width}: {y} {h} {foot}");
         click_at(&mut ui, x + 20., y + 15.);
-        assert!(matches!(ui.requests[..], [Request::Report]), "{width}");
+        assert!(matches!(ui.requests[..], [Request::Report(Kind::Problem)]), "{width}");
     }
 }
 
@@ -1595,6 +1642,15 @@ fn pictures_of_the_lever() {
             save(&mut ui, Some(&View { journey: &journey, trip: &trip, scene: &scene, layer: Some(layer) }), format!("역으로-{width}x{height}-{layer:?}"));
             scene.moves = false;
         }
+        {
+            let mut ui = interface();
+            ui.resize(Window { width, height, scale: 2. }, true, insets);
+            ui.settings();
+            frame(&mut ui);
+            ui.show(Act::Report(Kind::Improvement).id());
+            frame(&mut ui);
+            save(&mut ui, None, format!("신고-{width}x{height}"));
+        }
         for (bar, name) in [(Bar::Lever, "마스콘 크기"), (Bar::Pad, "이동 단추 크기")] {
             let mut ui = interface();
             ui.resize(Window { width, height, scale: 2. }, true, insets);
@@ -1616,6 +1672,17 @@ fn pictures_of_the_lever() {
         ui.stations(line_three(), "3호선 · 오금행".into(), "#ef7c1c".into(), Some(9));
         frame(&mut ui);
         save(&mut ui, None, format!("맥-{width}x{height}-역으로"));
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 1. }, false, [0.; 4]);
+        ui.settings();
+        frame(&mut ui);
+        ui.show(Act::Report(Kind::Improvement).id());
+        frame(&mut ui);
+        save(&mut ui, None, format!("맥-{width}x{height}-신고"));
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 1. }, false, [0.; 4]);
+        ui.trip();
+        save(&mut ui, Some(&View { journey: &journey, trip: &trip, scene: &scene, layer: Some(crate::desk::Layer::Pause) }), format!("맥-{width}x{height}-Pause"));
     }
 }
 fn line_three() -> Vec<Place> {
