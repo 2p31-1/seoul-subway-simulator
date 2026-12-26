@@ -325,6 +325,11 @@ fn boards(s: &Spot) {
 pub fn kit(e: &Entrance) -> bool {
     !WEB_LOOK && !e.exit.is_empty() && matches!(e.station, "양촌" | "구래" | "마산" | "장기" | "운양" | "걸포북변" | "사우" | "풍무" | "고촌")
 }
+/// The boards over exits 3 and 4 of Gurae name the underground walkway and
+/// not the station (6375, 6378).
+pub fn way_name(e: &Entrance) -> Option<(&'static str, &'static str)> {
+    (!WEB_LOOK && matches!((e.station, e.exit), ("구래", "3" | "4"))).then_some(("지하보도", "Underground walkway"))
+}
 /// Glazed white panels go down beside the moving stairs (43665, 43666, 45573,
 /// 44572). The other stations are taken to be alike.
 pub fn lining(e: &Entrance) -> Option<u32> {
