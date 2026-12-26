@@ -67,7 +67,7 @@ use crate::course::Course;
 use crate::geom::{BoxGeometry, Euler, Extra, Geometry, Matrix4, Order, PlaneGeometry, Quaternion, Vector3, v3};
 use crate::js::{self, through, upto};
 use crate::lines::{mix, smoothstep};
-use crate::material::{KeyMap, Mat, Material, Program, Surfaces, mat};
+use crate::material::{KeyMap, Mat, Material, Program, Surfaces, WEB_LOOK, mat};
 use crate::model::Model;
 use crate::seoul::city::{read, unzip};
 use crate::seoul::cover::Cover;
@@ -1471,7 +1471,10 @@ impl SeoulLand {
     /// The mapped side tracks of a 250 m cell.
     pub fn sidetracks(&self, b: &Batch, cell: Cell) {
         for track in self.background_tracks(cell) {
-            self.sidetrack(b, track);
+            self.sidetrack(b, track, false);
+        }
+        for track in self.siding_bridges(cell) {
+            self.sidetrack(b, track, true);
         }
         super::siding_ends::siding_ends(b, cell, |x, z| self.siding_level(x, z));
         let clear = |x: f64, z: f64| self.envelope.floor(x, z, 1.2, 1.2, 0.) == f64::NEG_INFINITY;
@@ -1515,7 +1518,44 @@ impl SeoulLand {
         }
         out
     }
-    fn sidetrack(&self, b: &Batch, SideTrack { x, z, u, v, y, h }: SideTrack) {
+    /// 옆 선로가 짧은 다리로 건너는 자리. 지도의 토막에는 다리가 없어 선로가 다리 앞뒤에서 끊긴다.
+    /// 양 끝의 선로를 이 장면이 그릴 때만 그 높이를 이어 놓는다.
+    pub fn siding_bridges(&self, cell: Cell) -> Vec<SideTrack> {
+        let mut out = vec![];
+        if WEB_LOOK {
+            return out;
+        }
+        for line in super::siding_map::bridges(cell) {
+            let ([x, z], [u, v]) = (line[0], line[line.len() - 1]);
+            let (Some(first), Some(last)) = (self.siding_level(x, z), self.siding_level(u, v)) else { continue };
+            let long: f64 = line.windows(2).map(|w| js::hypot(&[w[1][0] - w[0][0], w[1][1] - w[0][1]])).sum();
+            if long < 0.4 || js::abs(last - first) > 0.4 + 0.03 * long {
+                continue;
+            }
+            let level = |s: f64| first + (last - first) * s / long - 0.593;
+            let mut s = 0.;
+            for w in line.windows(2) {
+                let ([x, z], [u, v]) = (w[0], w[1]);
+                let length = js::hypot(&[u - x, v - z]);
+                let n = js::ceil(length / 18.);
+                for k in 0..n as i32 {
+                    let (p, q) = (k as f64 / n, (k as f64 + 1.) / n);
+                    let row = [mix(x, u, p), mix(z, v, p), mix(x, u, q), mix(z, v, q)];
+                    let near = self.envelope.adjacent((row[0] + row[2]) / 2., (row[1] + row[3]) / 2.);
+                    let beside = near.distance > 20. || js::abs(near.height - level(s) - 0.593) < 5.;
+                    let taken = beside && self.fouls(row) || neighbour_mapped(&self.course, row) || parted_mapped(&self.course, row);
+                    if length > 0.1 && !taken {
+                        let [x, z, u, v] = row;
+                        out.push(SideTrack { x, z, u, v, y: level(s + p * length), h: level(s + q * length) });
+                    }
+                }
+                s += length;
+            }
+        }
+        out
+    }
+    /// `bridge`: 밑을 채우지 않고 바닥판과 양옆의 보로 받친다.
+    fn sidetrack(&self, b: &Batch, SideTrack { x, z, u, v, y, h }: SideTrack, bridge: bool) {
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
         let length = js::hypot(&[dx, dz]);
         let mut dir = v3(dx, h - y, dz);
@@ -1533,6 +1573,13 @@ impl SeoulLand {
         let roof = roof.or_else(|| super::byeongjeom_dive::roof_under(&self.course, [x, z, u, v], js::min(y, h)));
         let part = |t: f64| (mix(x, u, t), mix(z, v, t), mix(y, h, t));
         match roof {
+            _ if bridge => {
+                draw_sidetrack_bed(b, &PAVING, &|_: f64, _: f64| f64::INFINITY, [x, z, u, v], y, h, true);
+                // 보의 치수는 추정이다.
+                for q in [-2.3, 2.3] {
+                    block(Mat::CEMENT, 0., q, -0.4, v3(0.3, 1., span + 0.04), 0x99968c);
+                }
+            }
             Some(roof) => draw_sidetrack_bed(b, &PAVING, &move |_: f64, _: f64| roof, [x, z, u, v], y, h, true),
             // 다른 선로의 위를 건너는 토막만 받침을 그 선로의 지붕까지 내린다.
             None => {
@@ -1543,7 +1590,9 @@ impl SeoulLand {
                 }
             }
         }
-        let feed = yard_feed(cx, cz);
+        // 지도에 비전화로 적힌 선로에는 전선도 전주도 없다.
+        let bare = !WEB_LOOK && super::siding_map::unwired(cx, cz);
+        let feed = if bare { Feed::Guide } else { yard_feed(cx, cz) };
         let wired = feed == Feed::Wire;
         if wired {
             // Contact wire and headspan. The two ends of every span share

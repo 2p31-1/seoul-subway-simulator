@@ -4802,6 +4802,13 @@
 {"id": "rails-twin-ki-daegok", "route": "Ki", "dir": -1, "station": "능곡", "offset": -131, "view": "free", "world": [-13885.0, 29.6, -5880.0, -13892.0, 13.6, -5887.0], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "부본선 위에 지도의 선로가 한 번 더 놓이던 자리"},
 {"id": "rails-twin-k4-e", "route": "K4", "dir": -1, "station": "신길온천", "offset": -251, "view": "free", "world": [-18730.0, 30.5, 25307.0, -18737.0, 14.5, 25300.0], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "부본선 위에 지도의 선로가 한 번 더 놓이던 자리"},
 {"id": "rails-twin-kh-bubal", "route": "Kh", "dir": -1, "station": "부발", "offset": -210, "view": "free", "world": [45387.0, 85.5, 33906.0, 45380.0, 69.5, 33899.0], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "부본선 위에 지도의 선로가 한 번 더 놓이던 자리"},
-{"id": "rails-twin-kd-f", "route": "Kd", "dir": -1, "station": "남동인더스파크", "offset": -78, "view": "free", "world": [-24961.0, 34.5, 17609.0, -24968.0, 18.5, 17602.0], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "부본선 위에 지도의 선로가 한 번 더 놓이던 자리"}
+{"id": "rails-twin-kd-f", "route": "Kd", "dir": -1, "station": "남동인더스파크", "offset": -78, "view": "free", "world": [-24961.0, 34.5, 17609.0, -24968.0, 18.5, 17602.0], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "부본선 위에 지도의 선로가 한 번 더 놓이던 자리"},
+{"id": "rails-end-jipyeong", "route": "Kc", "dir": 1, "station": "지평", "offset": 100, "view": "free", "world": [57775, 110.0, 10106, 57765, 98.0, 10096], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "막힌 유치선 끝의 차막이"},
+{"id": "rails-end-uiwang", "route": "K1D", "dir": -1, "station": "의왕", "offset": -1400, "view": "free", "world": [-2254.2, 63.2, 28554.9, -2264.2, 51.2, 28544.9], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "표시 없이 막힌 유치선 끝의 자갈 더미"},
+{"id": "rails-bridge-jukjeon", "route": "Kd", "dir": -1, "station": "죽전", "offset": -560, "view": "free", "world": [11450, 91.9, 27204, 11432, 67.9, 27186], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "옆 선로가 짧은 다리로 이어지는 자리"},
+{"id": "rails-bridge-dorasan", "route": "KcD", "dir": -1, "station": "도라산", "offset": -60, "view": "free", "world": [-23797, 41.5, -36907, -23815, 17.5, -36925], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "옆 선로가 짧은 다리로 이어지는 자리"},
+{"id": "rails-bridge-pyeongtaek", "route": "K1S", "dir": -1, "station": "평택", "offset": 600, "view": "free", "world": [9096, 35.8, 63318, 9078, 11.8, 63300], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "옆 선로가 짧은 다리로 이어지는 자리"},
+{"id": "rails-bare-susaek", "route": "KcS", "dir": -1, "station": "수색", "offset": 900, "view": "free", "world": [-8071, 27.4, -2243, -8081, 15.4, -2253], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "지도에 비전화로 적힌 유치선"},
+{"id": "rails-bare-gwangundae", "route": "KfG", "dir": 1, "station": "광운대", "offset": 150, "view": "free", "world": [7569, 35.7, -6165, 7559, 23.7, -6175], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "지도에 비전화로 적힌 측선"}
 ]
 }
