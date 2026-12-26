@@ -136,9 +136,9 @@ pub fn look(who: u32, senior: bool) -> Look {
         _ if woman => Some(4),
         _ => Some(0),
     };
-    let (hem, padded) = hem(top);
+    let (hem, room) = hem(top);
     let bag = if pupil { Some(1) } else { bag };
-    let bag = bag.map(|b| if padded { b + PADDED } else { b });
+    let bag = bag.map(|b| b + room * PADDED);
 
     let spread = |r: f64| (r - 0.5) * 2.;
     let wide = || spread((next.next() + next.next() + next.next()) / 3.) * 1.7;

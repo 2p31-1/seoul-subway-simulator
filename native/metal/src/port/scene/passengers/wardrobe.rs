@@ -59,10 +59,12 @@ pub fn hands(woman: bool, what: hand::Fingers) -> Piece {
     let what = hand::FINGERS.iter().position(|f| *f == what).unwrap();
     Piece::Hands(what * hand::SHAPES + usize::from(!woman))
 }
-/// Bags after so many are the same again, fitted over a padded coat.
+/// Bags after so many are the same again, fitted over the next of `ROOMS`.
 pub const PADDED: usize = 5;
+/// How wide what is worn under a bag is: a shirt, a coat, a padded one.
+const ROOMS: [f64; 3] = [1.02, 1.09, 1.17];
 /// Bags from here on are on a lap, their straps out of sight.
-pub const BARE: usize = 2 * PADDED;
+pub const BARE: usize = ROOMS.len() * PADDED;
 /// Bags worn on the back. The others hang at the side or in front.
 pub const BACKPACKS: usize = 3;
 /// Of a kind worn on the back, padded coat or not.
@@ -130,7 +132,7 @@ impl Piece {
                     Self::Glasses(i) => glasses(&mut parts, i),
                     Self::Top(i) => top(&mut parts, i),
                     Self::Bottom(i) => bottom(&mut parts, i),
-                    Self::Bag(i) => bag(&mut parts, i % PADDED, if i / PADDED == 1 { 1.17 } else { 1.02 }, i < BARE),
+                    Self::Bag(i) => bag(&mut parts, i % PADDED, if i < BARE { ROOMS[i / PADDED] } else { ROOMS[0] }, i < BARE),
                     Self::Load(i) => load::build(&mut parts, i),
                     Self::Phone(i) => phone(&mut parts, i),
                     Self::Hands(_) => unreachable!(),
@@ -628,10 +630,10 @@ fn cut(id: usize) -> Cut {
     }
 }
 
-/// The height of the hem of a top, and whether it is padded.
-pub fn hem(top: usize) -> (f64, bool) {
+/// The height of the hem of a top, and which of `ROOMS` a bag over it needs.
+pub fn hem(top: usize) -> (f64, usize) {
     let c = cut(top);
-    (c.hem, c.quilt > 0.)
+    (c.hem, if c.quilt > 0. { 2 } else { usize::from(c.ease > 1.03) })
 }
 
 /// Height, half breadth, half depth, how far forward, brightness.
@@ -1178,6 +1180,23 @@ fn bottom(parts: &mut Figure, id: usize) {
         let a = TAU * (i % 28) as f64 / 28.;
         seat.face(i, [sin(a), 0., cos(a)], [1., 0.95, 0.8, 0.5][i / 28]);
     }
+    if !skirt {
+        // Between the thighs, which part when their owner sits.
+        const ROUND: usize = 24;
+        let mut web = parts.surface(WHITE, 10, ROUND, true, |r, n| {
+            let (a, t) = (TAU * n as f64 / ROUND as f64, (r as f64 - 1.).max(0.) / 8.);
+            let middle = 1. - sin(a) * sin(a);
+            let deep = mix(0.026, 0.066, ease(t / 0.8)) * if r == 0 { 0.2 } else { 1. };
+            [0.052 * sin(a), mix(0.700 + 0.064 * middle, 0.90, t), deep * cos(a) - 0.002, mix(0.62, 0.86, t)]
+        });
+        for i in 0..10 * ROUND {
+            let (side, ahead) = [sin(TAU * (i % ROUND) as f64 / ROUND as f64), cos(TAU * (i % ROUND) as f64 / ROUND as f64)].into();
+            web.face(i, [0.5 * side, 0., ahead], mix(0.66, 0.90, ease((i / ROUND) as f64 / 5.)));
+            if side.abs() > 0.45 {
+                web.grip(i, Grip::Shank(usize::from(side < 0.)));
+            }
+        }
+    }
     if skirt {
         let cone = |a: f64, y: f64, out: f64| {
             let fall = (0.90 - y).max(0.);
@@ -1231,6 +1250,10 @@ fn bottom(parts: &mut Figure, id: usize) {
             let heel = if skirt { 0. } else { 0.017 * ease((0.135 - y) / 0.05) * (-v).max(0.) };
             [mid[0] + w * u, y, z + w * 1.06 * v - heel, k * (1. + 18. * fold) * (1. - 0.10 * (0.5 - 0.5 * u * s)) * if r == 0 { 0.4 } else { 1. }]
         });
+        if trainer {
+            sneaker(parts, side);
+            continue;
+        }
         // Shape the vamp down towards the toe, with a flat outsole.
         let welt = [0.031, 0.047, 0.129, 0.050, 0.94];
         let footwear = |parts: &mut Figure, color: u32, rings: &[[f64; 5]]| {
@@ -1249,7 +1272,7 @@ fn bottom(parts: &mut Figure, id: usize) {
         parts.next(Zone::Fixed, Grip::Leg(side));
         footwear(
             parts,
-            if trainer { 0xd8d5cc } else { 0x26241f },
+            0x26241f,
             &[[0.002, 0.002, 0.004, 0.050, 0.33], [0.002, 0.044, 0.124, 0.050, 0.46], [0.012, 0.047, 0.130, 0.050, 0.82], welt],
         );
         parts.next(Zone::Shoes, Grip::Leg(side));
@@ -1266,18 +1289,86 @@ fn bottom(parts: &mut Figure, id: usize) {
                 [0.118, 0.026, 0.034, -0.006, 0.30],
             ],
         );
-        if trainer {
-            // Laces across the instep.
-            parts.next(Zone::Fixed, Grip::Leg(side));
-            for i in 0..4 {
-                let i = i as f64;
-                let (y, z) = (0.078 + 0.0105 * i, 0.098 - 0.017 * i);
-                parts.limb(0xe4e1d8, [c[0] - 0.017, y, z], [c[0] + 0.017, y, z], 0.0028, 0.0028);
-            }
-        }
     }
 }
 
+/// A sneaker: a thick sole that rises at the toe, and an upper with a cap over
+/// the toes, a panel for the laces and one round the heel.
+fn sneaker(parts: &mut Figure, side: usize) {
+    let s = if side == 0 { 1. } else { -1. };
+    let ankle = rig::REST[leg(side, rig::FOOT)][0];
+    // Seen from above, `v` from the heel -1 to the toe 1. Broad at the ball
+    // and curved inwards.
+    const BLUNT: f64 = 2.5;
+    let broad = |v: f64| 0.98 + 0.10 * v - 0.10 * v * v;
+    let half = |v: f64| pow((1. - pow(v.abs(), BLUNT)).max(0.), 1. / BLUNT) * broad(v);
+    let bend = |v: f64| -s * 0.008 * v * v;
+    let spring = |v: f64| 0.009 * ease((v - 0.45) / 0.55);
+    let set = |p: Part| {
+        p.rotate_y(s * 0.09).translate(ankle, 0., 0.);
+    };
+    parts.next(Zone::Fixed, Grip::Leg(side));
+    // Height, breadth, length and brightness; the ground side is dark rubber.
+    let sole = |parts: &mut Figure, color: u32, rings: &[[f64; 4]]| {
+        set(parts.surface(color, rings.len(), 36, true, |r, n| {
+            let ([h, w, d, k], e) = (rings[r], TAU * n as f64 / 36.);
+            let square = |x: f64| x.signum() * pow(x.abs(), 2. / BLUNT);
+            let v = square(cos(e));
+            [w * square(sin(e)) * broad(v) + bend(v), h + spring(v) * (1. - 0.5 * ease((h - 0.004) / 0.02)), 0.050 + d * v, k]
+        }));
+    };
+    sole(parts, 0x4b4843, &[[0.001, 0.004, 0.010, 0.6], [0.001, 0.045, 0.126, 0.7], [0.006, 0.0475, 0.1305, 1.]]);
+    sole(parts, 0xd9d6cd, &[[0.006, 0.0475, 0.1305, 0.72], [0.012, 0.0495, 0.1335, 0.95], [0.024, 0.0490, 0.1330, 1.], [0.0285, 0.0470, 0.1300, 0.98], [0.0285, 0.0440, 0.1260, 0.55]]);
+    // Round the foot at `v`, `a` from its outer side 0 over the top to PI.
+    const TOP: [[f64; 2]; 9] = [[-1., 0.070], [-0.75, 0.088], [-0.35, 0.104], [-0.05, 0.103], [0.20, 0.088], [0.45, 0.071], [0.70, 0.060], [0.90, 0.053], [1., 0.047]];
+    let high = |v: f64| {
+        let i = TOP.windows(2).position(|w| v < w[1][0]).unwrap_or(TOP.len() - 2);
+        along(&TOP, i as f64 + (v - TOP[i][0]) / (TOP[i + 1][0] - TOP[i][0]))[1]
+    };
+    let upper = |v: f64, a: f64, lift: f64| -> Point {
+        let low = 0.026 + 0.5 * spring(v);
+        let (x, up) = (cos(a), pow(sin(a).max(0.), 0.62));
+        // Both ends round off towards the top.
+        let lean = v.signum() * 0.024 * up * up * ease((v.abs() - 0.55) / 0.45);
+        let side = x.signum() * pow(x.abs(), 0.80) * (1. - 0.16 * up * up);
+        [(0.0455 * half(v) + lift) * side + bend(v), low + (high(v) - low) * up + lift * up, 0.050 + (0.1255 + lift) * v - lean]
+    };
+    parts.next(Zone::Shoes, Grip::Leg(side));
+    // From `from` to `to` along the foot, between the angles that `span` gives.
+    let panel = |parts: &mut Figure, [rows, cols]: [usize; 2], [from, to]: [f64; 2], span: &dyn Fn(f64) -> [f64; 2], lift: f64, k: f64| {
+        set(parts.surface(WHITE, rows, cols, false, |r, n| {
+            let v = -cos(mix(seoul_math::acos(-from), seoul_math::acos(-to), r as f64 / (rows - 1) as f64));
+            let [a, b] = span(v);
+            let t = n as f64 / (cols - 1) as f64;
+            // Its edges go down to what it is sewn on.
+            let edge = lift > 0. && (r == 0 && from > -0.99 || r == rows - 1 && to < 0.99 || n == 0 && a > 0.05 || n == cols - 1 && b < PI - 0.05);
+            let [x, y, z] = upper(v, mix(a, b, t), if edge { -0.0004 } else { lift });
+            [x, y, z, k * if edge { 0.62 } else { 1. } * (0.86 + 0.14 * sin(mix(a, b, t)))]
+        }));
+    };
+    let whole = |_: f64| [0., PI];
+    panel(parts, [30, 21], [-1., 1.], &whole, 0., 1.);
+    // Over the toes, and up the sides behind them.
+    panel(parts, [12, 21], [0.66, 1.], &whole, 0.0016, 0.86);
+    panel(parts, [12, 21], [-1., -0.52], &whole, 0.0016, 0.84);
+    for near in [true, false] {
+        let turn = move |a: [f64; 2]| if near { a } else { [PI - a[1], PI - a[0]] };
+        // Beside the laces, and a band low on the flank.
+        panel(parts, [14, 5], [-0.12, 0.56], &|v| turn([0.98 + 0.10 * v, 1.27]), 0.0018, 0.80);
+        panel(parts, [14, 6], [-0.56, 0.68], &|v| turn([0., 0.20 + 0.16 * v * v]), 0.0014, 0.88);
+    }
+    parts.next(Zone::Fixed, Grip::Leg(side));
+    for i in 0..6 {
+        let v = mix(0.50, -0.06, i as f64 / 5.);
+        // Flat laces, each lying over the tongue.
+        set(parts.surface(0xe4e1d8, 4, 7, false, |r, n| {
+            let along_it = [-0.022, -0.016, 0.016, 0.022][r];
+            let a = mix(1.12, PI - 1.12, n as f64 / 6.);
+            let [x, y, z] = upper(v + along_it, a, if r == 0 || r == 3 { 0.0012 } else { 0.0038 });
+            [x, y, z, if r == 0 || r == 3 { 0.6 } else { 1. }]
+        }));
+    }
+}
 /// A box with rounded sides standing on `at`: half breadth, height, half depth.
 /// `slack` is how far the cloth hangs in where nothing fills it.
 fn pack(parts: &mut Figure, at: Point, size: [f64; 3], round: f64, shade: f64, slack: f64) -> Part<'_> {

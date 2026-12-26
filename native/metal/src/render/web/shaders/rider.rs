@@ -183,6 +183,7 @@ flat varying int vRiderFabric;
 flat varying int vRiderPart;
 flat varying int vRiderPattern;
 flat varying vec2 vRiderSelf;
+varying float vRiderBent;
 float riderDot( vec2 p ) {
 \tvec3 q = fract( vec3( p.xyx ) * vec3( 0.1031, 0.1030, 0.0973 ) );
 \tq += dot( q, q.yzx + 33.33 );
@@ -286,14 +287,20 @@ vec2 riderDrape( vec3 p, vec3 n, int part ) {
 \t\treturn vec2( 0.0026 * sag + 0.0024 * pull + 0.0046 * riderCloud( vec2( p.x * 12.0 + p.z * 9.0, p.y * 8.0 ) + vRiderSelf ), 0.0 );
 \t}
 \tif ( part == 5 ) {
-\t\tfloat knee = exp( - pow2( ( p.y - 0.49 ) / 0.075 ) ) * ( n.z < 0.0 ? 1.0 : 0.45 );
-\t\tfloat lap = exp( - pow2( ( p.y - 0.85 ) / 0.07 ) ) * smoothstep( - 0.3, 0.5, n.z );
+\t\t// 앉으면 오금과 샅에 천이 몰려 깊게 접히고, 무릎 앞은 팽팽하게 펴진다. 허벅지의 옆에는 무릎에서
+\t\t// 엉덩이로 당기는 긴 주름이 생긴다.
+\t\tfloat bent = vRiderBent;
+\t\tfloat behind = smoothstep( 0.45, - 0.35, n.z );
+\t\tfloat knee = exp( - pow2( ( p.y - 0.49 ) / 0.075 ) ) * mix( 0.45 * ( 1.0 - bent ), 1.0 + 0.8 * bent, behind );
+\t\tfloat lap = exp( - pow2( ( p.y - 0.85 + 0.015 * bent ) / ( 0.07 + 0.035 * bent ) ) ) * smoothstep( - 0.3, 0.5, n.z ) * ( 1.0 + 1.3 * bent );
+\t\tfloat pull = bent * smoothstep( 0.50, 0.60, p.y ) * smoothstep( 0.90, 0.76, p.y ) * ( 0.35 + 0.65 * abs( n.x ) );
+\t\tfloat c = riderCrease( fine * vec2( p.y * 6.5, p.z * 34.0 + side * 16.0 - p.y * 11.0 ) + vRiderSelf );
 \t\tfloat ankle = exp( - pow2( ( p.y - 0.16 ) / 0.075 ) );
 \t\tfloat a = riderCrease( fine * vec2( p.x * 9.0 + p.z * 7.0, p.y * 38.0 + 9.0 * p.z ) + vRiderSelf );
 \t\tfloat b = riderCrease( fine * vec2( p.y * 8.0 - side * 9.0, side * 44.0 + p.y * 20.0 ) + vRiderSelf );
 \t\tfloat fall = riderCloud( vec2( p.x * 26.0 + p.z * 21.0, p.y * 3.5 ) + vRiderSelf );
 \t\tfloat seam = riderSeam( p.z - 0.004, 0.0011 ) * step( 0.35, abs( n.x ) );
-\t\treturn vec2( soft * ( 0.0042 * a * ( knee + 0.9 * ankle ) + 0.0036 * b * lap + 0.0030 * fall ) - 0.0007 * seam, seam );
+\t\treturn vec2( soft * ( 0.0042 * a * ( knee + 0.9 * ankle ) + 0.0036 * b * lap + 0.0044 * c * pull + 0.0030 * fall ) - 0.0007 * seam, seam );
 \t}
 \t// 팔의 가운뎃줄은 어깨에서 손목까지 바깥으로 벌어진다.
 \tfloat sleeve = smoothstep( - 0.007, 0.007, side - 0.106 - 0.2124 * ( 1.355 - p.y ) );
@@ -320,6 +327,15 @@ float riderHeight;
 const WEAVE: &str = "\t// 천의 앞뒤와 옆 가운데 가까운 쪽에서 본 자리로 올을 놓는다.
 \tvec2 riderFlat = abs( vRiderOut.x ) > abs( vRiderOut.z ) ? vec2( vRiderRest.z + 0.7, vRiderRest.y ) : vRiderRest.xy;
 \tvec2 riderCloths = riderCloth( riderFlat );
+\tif ( vRiderFabric == 3 && vRiderPart == 5 ) {
+\t\t// 청바지는 허벅지 앞과 무릎이 먼저 바래고, 옆 솔기에는 실이 두 줄로 지나간다.
+\t\tvec3 riderN = normalize( vRiderOut );
+\t\tfloat riderWorn = smoothstep( 0.1, 0.9, riderN.z ) * smoothstep( 0.28, 0.50, vRiderRest.y ) * smoothstep( 0.86, 0.70, vRiderRest.y );
+\t\tdiffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 1.25 + vec3( 0.030, 0.034, 0.038 ), 0.7 * riderWorn );
+\t\tdiffuseColor.rgb *= 1.0 - 0.14 * ( 1.0 - riderWorn ) * smoothstep( 0.2, 0.9, abs( riderN.x ) );
+\t\tfloat riderThread = max( riderSeam( vRiderRest.z + 0.0025, 0.0005 ), riderSeam( vRiderRest.z + 0.0085, 0.0005 ) ) * step( 0.35, abs( riderN.x ) );
+\t\tdiffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.42, 0.24, 0.09 ), 0.28 * riderThread );
+\t}
 \tif ( vRiderPattern > 0 ) {
 \t\t// 짙은 천에는 밝은 실, 밝은 천에는 짙은 실.
 \t\tvec3 riderYarn = mix( vec3( 0.50, 0.47, 0.41 ), vec3( 0.035, 0.042, 0.065 ), smoothstep( 0.12, 0.30, dot( diffuseColor.rgb, vec3( 0.3, 0.6, 0.1 ) ) ) );
@@ -355,10 +371,12 @@ fn moved(plain: &str, marked: bool, strands: bool) -> String {
 \tvRiderHair = texelFetch( poseTexture, ivec2( {}, gl_InstanceID ), 0 ).rgb;", BONES * 3 + 2))
     } else {
         // 구역 3은 겉옷, 4는 속옷, 5는 하의다. 옷감의 번호는 끝단 높이의 옆에 있다.
-        ("varying vec3 vRiderRest;\nvarying vec3 vRiderOut;\nflat varying int vRiderFabric;\nflat varying int vRiderPart;\nflat varying int vRiderPattern;\nflat varying vec2 vRiderSelf;\n", format!("\n\tvRiderRest = position;\n\tvRiderOut = normal;
+        ("varying vec3 vRiderRest;\nvarying vec3 vRiderOut;\nflat varying int vRiderFabric;\nflat varying int vRiderPart;\nflat varying int vRiderPattern;\nflat varying vec2 vRiderSelf;\nvarying float vRiderBent;\n", format!("\n\tvRiderRest = position;\n\tvRiderOut = normal;
 \tvec4 riderWear = texelFetch( poseTexture, ivec2( {}, gl_InstanceID ), 0 );
 \tint riderPart = int( riderBones.w + 0.5 );
 \tvRiderPart = riderPart;
+\t// 제 쪽 허벅지가 누운 정도: 서면 0, 앉으면 1. 뼈 15와 19가 허벅지다.
+\tvRiderBent = 1.0 - clamp( mix( texelFetch( poseTexture, ivec2( 58, gl_InstanceID ), 0 ).y, texelFetch( poseTexture, ivec2( 46, gl_InstanceID ), 0 ).y, smoothstep( - 0.02, 0.02, position.x ) ), 0.0, 1.0 );
 \tint riderWoven = int( riderWear.w + 0.5 );
 \tvRiderPattern = riderPart == 3 ? riderWoven % 8 : riderPart == 4 ? riderWoven / 8 : 0;
 \t// 같은 옷도 사람마다 다른 자리가 접힌다.
