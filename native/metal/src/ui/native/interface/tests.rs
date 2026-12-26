@@ -1294,11 +1294,11 @@ fn a_problem_can_be_told_from_the_pause() {
                 ui.frame(now, 43200., Some(&view));
             };
             next(&mut ui);
-            ui.show(Act::Report(kind).id());
+            ui.show(Act::Tell(kind).id());
             next(&mut ui);
             next(&mut ui);
             let all = ui.elements();
-            let button = all.iter().find(|e| e.id == Act::Report(kind).id()).unwrap();
+            let button = all.iter().find(|e| e.id == Act::Tell(kind).id()).unwrap();
             let note = all.iter().find(|e| e.label.contains("GitHub에 공개로 올라갑니다")).unwrap_or_else(|| panic!("{width} {moves}: {all:#?}"));
             assert!(!button.hidden && !note.hidden, "{width}x{height} {moves} {kind:?}");
             let ([x, y, w, h], [_, top, _, tall]) = (button.rect, note.rect);
@@ -1306,7 +1306,28 @@ fn a_problem_can_be_told_from_the_pause() {
             for phase in [Phase::Down, Phase::Up] {
                 ui.event(Event::Point { phase, id: 1, x: x + w / 2., y: y + h / 2., touch });
             }
-            assert!(ui.requests.iter().any(|r| matches!(r, Request::Tap(Act::Report(k)) if *k == kind)), "{width}x{height} {kind:?}");
+            assert!(ui.requests.iter().any(|r| matches!(r, Request::Tap(Act::Tell(k)) if *k == kind)), "{width}x{height} {kind:?}");
+            // The settings above it have their own button. Half covered, it
+            // first comes into sight, whatever is behind it.
+            if height < 600. {
+                ui.settings();
+                next(&mut ui);
+                let area = |ui: &Interface, a| ui.tree.nodes.iter().rfind(|n| n.action == Some(a)).unwrap().area();
+                let report = Act::Report(kind);
+                let ([_, y, _, h], foot) = (area(&ui, report), area(&ui, Act::Foot)[1]);
+                ui.scroll(Act::Sheet, y + h / 2. - foot);
+                next(&mut ui);
+                ui.requests.clear();
+                for told in [false, true] {
+                    let ([x, y, _, h], foot) = (area(&ui, report), area(&ui, Act::Foot)[1]);
+                    assert_eq!(y + h <= foot, told, "{width}x{height} {kind:?}: {y} {h} {foot}");
+                    for phase in [Phase::Down, Phase::Up] {
+                        ui.event(Event::Point { phase, id: 1, x: x + 20., y: y + 15., touch });
+                    }
+                    next(&mut ui);
+                    assert_eq!(ui.requests.iter().any(|r| matches!(r, Request::Report(_))), told, "{width}x{height} {kind:?}");
+                }
+            }
         }
     }
 }
