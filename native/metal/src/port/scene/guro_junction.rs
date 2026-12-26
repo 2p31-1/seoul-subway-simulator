@@ -712,6 +712,27 @@ pub fn guro_upper_road(id: f64, t: f64) -> bool {
     (id == 0. || id == 2. || id == 4.) && t > 262. || id == 3. && t > 620. || id == 8. && t > 515. || id == ATLAS.len() as f64
 }
 
+/// How far the ballast under the player's own road may reach to the left and right between `a` and `z`
+/// where that road runs on the deck. As with the decks of the others it ends short of the trains on a
+/// lower road close by.
+pub fn own_bed(c: &Course, a: f64, z: f64) -> Option<[f64; 2]> {
+    if !c.line.shared || !c.line.code.starts_with("K1") {
+        return None;
+    }
+    let j = guro_bounds(c).filter(|j| z > j.a && a < j.b)?;
+    let plan = layout(c, &j);
+    let room = |s: f64| {
+        let reach = |d: f64| {
+            let p = c.frame(d);
+            let side = v3(-p.dz, 0., p.dx);
+            plan.room(j.player, v3(p.x, p.y, p.z), side, s * c.layout_sign(d))
+        };
+        let on_deck = |d: &f64| *d > j.a && *d < j.b && guro_upper_road(j.player, (d - j.start) * c.dir);
+        js::through(0., js::ceil((z - a) / 2.), 1.).map(|i| js::min(z, a + 2. * i)).filter(on_deck).map(reach).fold(f64::INFINITY, js::min)
+    };
+    Some([room(-1.), room(1.)])
+}
+
 // Interpolate on the same five-metre chords used to draw the rails.
 pub fn guro_traffic(c: &Course, d: f64, inner: bool) -> Option<Vector3> {
     if &*c.line.code != "K1" {

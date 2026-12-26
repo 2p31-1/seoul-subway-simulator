@@ -139,6 +139,25 @@ pub fn in_the_box(x: f64, z: f64, reach: f64) -> bool {
 }
 /// Length of the ramps between retaining walls outside the mouths.
 pub const RAMP: f64 = 46.;
+/// From the middle of the mains to the outside of those walls and of the box.
+pub const TROUGH: f64 = 8.1;
+/// The mains where they lie in the box or on its ramps: their middle in the layout of `c`, their level
+/// over its rails, and the level of the roof slab inside of the box.
+pub fn trough(c: &Course, d: f64) -> Option<(f64, f64, Option<f64>)> {
+    // One step of a sweep past the mouth, or a slope would still reach in there.
+    const PAST: f64 = 3.;
+    c.track.han.as_ref()?;
+    let [_, _, [p, up], [q, _]] = open_roads(c, d)?;
+    if up > -1.5 {
+        return None;
+    }
+    let middle = (p + q) / 2.;
+    let at = c.place(d, middle * c.layout_sign(d), 0.);
+    if !in_the_box(at.x, at.z, RAMP) {
+        return None;
+    }
+    Some((middle, up, in_the_box(at.x, at.z, PAST).then(|| ROOF - c.frame(d).y)))
+}
 /// Along the station the hall and its wing stand close on both sides of the mains.
 pub fn beside_the_hall(x: f64) -> bool {
     (-4680. ..=-4535.).contains(&x)

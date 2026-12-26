@@ -33,7 +33,7 @@ pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
 use super::mountain_tunnel::{self, mountain_section};
-use super::other_lines::{along, dug, lines_beside, on_other_rails, parted_mapped, under_flyover};
+use super::other_lines::{along, dug, line_code, lines_beside, on_other_rails, other_roads, parted_mapped, under_flyover};
 use super::pits::{Pit, cut, mouth_pits, pits};
 use super::incheon2_track::{WALL_BACK, slab_line};
 use super::namwirye::namwirye_wall;
@@ -72,7 +72,7 @@ use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
 use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
-use crate::seoul::map::l1::from_north_end;
+use crate::seoul::map::l1::{PORTAL, between_mains, from_north_end};
 use crate::course::Course;
 use crate::geom::{BoxGeometry, Euler, Extra, Geometry, Matrix4, Order, PlaneGeometry, Quaternion, Vector3, v3};
 use crate::js::{self, through, upto};
@@ -213,7 +213,8 @@ impl Heights {
         out.cut_rivers(c, &water);
         // 금정과 용산에서는 낮게 달리는 옆 노선도 같은 땅을 판다. 노선마다 따로 깎고 낮은 쪽을 두어,
         // 어느 노선에서 보아도 땅이 같다.
-        let dug = dug(c);
+        let mut dug = dug(c);
+        dug.extend(level_with_line_one(c));
         let rivers = if dug.is_empty() { KeyMap::default() } else { out.cut.clone() };
         let before = out.cut.clone();
         out.cut_railway(c, past_ends(c, 128.));
@@ -670,15 +671,25 @@ impl Heights {
     }
     // The ramp of Line 1 towards Cheongnyangni beside the Jungang and Gyeongchun Lines.
     fn cut_ramp(&mut self, c: &Course) {
-        if !c.line.shared || !["Kc", "Kf"].iter().any(|k| c.line.code.starts_with(k)) {
+        // The express to Seoul Station leaves the trunk north of Namyeong, where Line 1 dives.
+        let express = c.line.code == "K1S" && other_roads(c).any(|(i, _)| line_code(c, i) == Some("K1"));
+        if !c.line.shared || !express && !["Kc", "Kf"].iter().any(|k| c.line.code.starts_with(k)) {
             return;
         }
         let Some(o) = c.track.others.as_ref().and_then(|o| o.courses().iter().find(|o| o.line.code == "K1")) else { return };
         let at = |name: &str| o.stations.iter().find(|s| s.stop.name == name).map(|s| s.d);
-        let (Some(from), Some(to)) = (at("회기"), at("청량리")) else { return };
         let portals = portals(o);
+        let [from, to] = if express {
+            let (Some(seoul), Some(namyeong)) = (at("서울역"), at("남영")) else { return };
+            let to = namyeong - PORTAL;
+            let Some(mouth) = portals.iter().copied().filter(|p| (seoul..to).contains(p)).reduce(js::max) else { return };
+            [mouth - 48., to]
+        } else {
+            let (Some(from), Some(to)) = (at("회기"), at("청량리")) else { return };
+            [from + 200., to - 60.]
+        };
         let before: HashMap<_, _> = self.nodes.iter().map(|(at, n)| (*at, n.range)).collect();
-        for d in upto(from + 200., to - 60., 24.) {
+        for d in upto(from, to, 24.) {
             if o.tunnel(d) {
                 self.tunnel_clearance(o, d, &portals, &|_| true);
             } else {
@@ -1022,6 +1033,29 @@ impl Ground {
             (u + v - 1.) * node(a + HILL_GRID, b + HILL_GRID) + (1. - v) * right + (1. - u) * bottom
         }
     }
+}
+
+/// 1호선의 세 계통은 역 앞에서 같은 땅을 본다(tests/ground/one_ground.rs). 서동탄 계통은 의정부에서 선로가 끝나
+/// 그 북쪽을 파지 않으므로 경원선의 선로로도 파고, 광운대에서는 서쪽의 가운데 선로에 서서 더 파므로 다른 두
+/// 계통도 그 선로로 판다.
+fn level_with_line_one(c: &Course) -> Option<(Arc<Course>, [f64; 2])> {
+    let c = c.track.lane.as_ref().map_or(c, |lane| &*lane.course);
+    let other = |c: &Course, code: &str| -> Option<Arc<Course>> { c.track.others.as_ref()?.courses().iter().find(|o| *o.line.code == *code).cloned() };
+    let (o, name, [from, to]) = match &*c.line.code {
+        _ if !c.line.shared => return None,
+        "K1D" => {
+            let mut trunks = c.track.trunks.iter().flat_map(|on| &on.course.track.trunks);
+            (trunks.find(|on| on.course.line.code == "K1")?.course.clone(), "의정부", [-600., 200.])
+        }
+        "K1S" => (other(c, "K1D")?, "광운대", [-400., 400.]),
+        "K1" => {
+            let south = c.track.fork.as_ref()?.courses().iter().find(|o| o.line.code == "K1S")?;
+            (other(south, "K1D")?, "광운대", [-400., 400.])
+        }
+        _ => return None,
+    };
+    let d = o.stations.iter().find(|s| s.stop.name == name)?.d;
+    Some((o, [d + from, d + to]))
 }
 
 /// The 250 m cells around a point.
@@ -1630,7 +1664,7 @@ impl SeoulLand {
         }
         // 넓은 구내의 본선도 장면이 부본선으로 그리는 자리에서는 한 번 더 놓지 않는다.
         let taken = || if wide { loop_row(c, row) } else { self.fouls(row) };
-        if next.is_none() && lead.is_none() && !apart && over.is_none() && taken() {
+        if next.is_none() && lead.is_none() && !apart && over.is_none() && taken() && !between_mains(c, row) {
             return Err(if loop_row(c, row) { "대피선 위" } else { "본선에 걸림" });
         }
         let level = |x: f64, z: f64| {
