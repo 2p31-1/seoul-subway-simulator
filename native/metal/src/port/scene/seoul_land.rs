@@ -196,6 +196,24 @@ impl Heights {
         self.cut.get(&(i, j)).copied().unwrap_or_else(|| self.raw(i, j))
     }
     pub fn road_base(&self, x: f64, z: f64) -> f64 {
+        // 중랑천의 둑은 32 m 격자점에서 돋운다. 길도 돋운 땅에 놓아야, 길 밑을 깎을 때 둑이 도로 낮아지지 않는다.
+        let banks = !WEB_LOOK && super::streams::has_levee(x, z);
+        if !banks {
+            return self.before_levee(x, z);
+        }
+        let (i, j) = ((x / 32.).floor(), (z / 32.).floor());
+        let (u, v) = (x / 32. - i, z / 32. - j);
+        let h = self.before_levee(x, z);
+        if u == 0. && v == 0. {
+            return super::streams::levee(x, z).map_or(h, |y| js::max(h, y));
+        }
+        let lift = |i: f64, j: f64| {
+            let (x, z) = (i * 32., j * 32.);
+            super::streams::levee(x, z).map_or(0., |y| js::max(0., y - self.before_levee(x, z)))
+        };
+        h + mix(mix(lift(i, j), lift(i + 1., j), u), mix(lift(i, j + 1.), lift(i + 1., j + 1.), u), v)
+    }
+    fn before_levee(&self, x: f64, z: f64) -> f64 {
         let (i, j) = ((x / 64.).floor(), (z / 64.).floor());
         let (u, v) = (x / 64. - i, z / 64. - j);
         let (i, j) = (i as i32, j as i32);
