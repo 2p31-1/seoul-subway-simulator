@@ -80,12 +80,53 @@ fn across(c: &Course, d: f64, road: &[[f64; 2]]) -> Option<f64> {
     let near = road.windows(2).filter_map(hit).min_by(|a, b| js::abs(*a).total_cmp(&js::abs(*b)))?;
     (js::abs(near) < 90.).then_some(near * c.layout_sign(d))
 }
+/// 두 길 사이의 승강장 위인가. 전차선 기둥이 서지 않도록 조금 넓게 본다.
+/// 두 끝은 OSM 623814221의 것이다.
+pub fn on_mainline_island(x: f64, z: f64) -> bool {
+    const ENDS: [[f64; 2]; 2] = [[6149.9, -1480.], [6286.85, -1706.8]];
+    /// 두 선로 사이는 12.4 m쯤이다. 그 바깥에서는 두 거리의 합이 이보다 빨리 커진다.
+    const BETWEEN: f64 = 12.9;
+    let [[a, b], [u, v]] = ENDS;
+    let (dx, dz) = (u - a, v - b);
+    let length = js::hypot(&[dx, dz]);
+    let t = ((x - a) * dx + (z - b) * dz) / length;
+    if !(-1. ..=length + 1.).contains(&t) || js::hypot(&[x - a - dx * t / length, z - b - dz * t / length]) > 12. {
+        return false;
+    }
+    let to = |road: &[[f64; 2]]| {
+        let far = |w: &[[f64; 2]]| {
+            let ([a, b], [u, v]) = (w[0], w[1]);
+            let (dx, dz) = (u - a, v - b);
+            let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)));
+            js::hypot(&[x - a - dx * t, z - b - dz * t])
+        };
+        road.windows(2).map(far).fold(f64::INFINITY, js::min)
+    };
+    to(SEVEN) + to(EIGHT) < BETWEEN
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::scene::way::gap_at;
     use crate::seoul::network::{Database, departure};
 
+    /// 기둥은 7번과 8번의 바깥쪽 어깨에만 선다.
+    #[test]
+    fn masts_keep_off_the_island() {
+        // 섬은 7번의 오른쪽, 8번의 왼쪽이다.
+        for (road, inner) in [(SEVEN, 1.), (EIGHT, -1.)] {
+            let i = road.windows(2).position(|w| w[0][1] > -1600. && w[1][1] <= -1600.).unwrap();
+            let ([a, b], [u, v]) = (road[i], road[i + 1]);
+            let length = js::hypot(&[u - a, v - b]);
+            let (dx, dz) = ((u - a) / length, (v - b) / length);
+            let t = (-1600. - b) / dz;
+            // 용문 쪽을 보고 오른쪽이 +다.
+            let at = |q: f64| on_mainline_island(a + dx * t - dz * q, -1600. + dx * q);
+            assert!(at(2. * inner) && at(2.32 * inner) && at(6. * inner));
+            assert!(!at(-2. * inner) && !at(-2.32 * inner));
+        }
+    }
     /// 두 노선의 양방향에서 길이 끊기거나 튀지 않고 본선에 이어진다.
     #[test]
     fn both_roads_run_from_the_platform_onto_the_mains() {

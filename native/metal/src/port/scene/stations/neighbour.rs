@@ -8,7 +8,6 @@ use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
 use crate::scene::open_station::Apron;
 use crate::scene::ballast::ballast;
 use crate::scene::split_side::CHUNCHEON_ROADS;
-use crate::scene::stations::cheongnyangni_mainline::mainline_island;
 use crate::scene::other_lines::{self, Beyond, SHOULDER, Track, beyond, one_hall, partners};
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::rail_ground::{PierSite, rail_crosshead, rail_foot, rail_pier_site};
@@ -683,9 +682,6 @@ pub fn neighbours(b: &Batch, st: &Platform, f: f64) {
     let rows = if korail(c) || c.line.code == "Ki" && c.line.shared || line_one(c) { islands(&c.line, code) } else { &[] };
     if rows.is_empty() {
         return;
-    }
-    if code == "K117" && c.line.code.starts_with("Kc") {
-        mainline_island(b, st);
     }
     let (from, to, gap) = (platform_end(c, st, -1.), platform_end(c, st, 1.), gap_at(c, st.d));
     if code == "K138" && !c.line.shared {
