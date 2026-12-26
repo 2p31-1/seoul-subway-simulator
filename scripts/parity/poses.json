@@ -1344,7 +1344,7 @@
 {"id":"skin-kk-side","route":"Kk","station":"강남대","offset":200,"view":"free","spot":[0,-7.5,2.2],"yaw":90,"fov":70,"tags":["train","skin"]},
 {"id": "map-k3-jichuk-d", "route": "K3", "dir": 1, "station": "지축", "offset": 420, "view": "free", "world": [-5713.2, 75.1, -9071.1, -5557.8, 30.1, -9090.6], "fov": 60, "tags": ["map"], "note": "한 지도 하행"},
 {"id": "map-k3-jichuk-u", "route": "K3", "dir": -1, "station": "지축", "offset": 420, "view": "free", "world": [-5713.2, 75.1, -9071.1, -5557.8, 30.1, -9090.6], "fov": 60, "tags": ["map"], "note": "한 지도 상행"},
-{"id": "leads-jichuk-d", "route": "K3", "dir": 1, "station": "지축", "offset": -175, "view": "front", "time": "12:00", "trains": false, "tags": ["map", "leads"], "note": "두 본선의 상판이 갈라지는 자리. 영상 -9OR7YaHIpM 90초"},
+{"id": "leads-jichuk-d", "route": "K3", "dir": 1, "station": "지축", "offset": -290, "view": "front", "time": "12:00", "trains": false, "tags": ["map", "leads"], "note": "두 본선의 상판이 갈라지는 자리. 영상 -9OR7YaHIpM 90초"},
 {"id": "leads-jichuk-d2", "route": "K3", "dir": 1, "station": "지축", "offset": -20, "view": "front", "time": "12:00", "trains": false, "tags": ["map", "leads"], "note": "벽 너머로 내려간 기지선. 같은 영상 108초"},
 {"id": "leads-jichuk-d3", "route": "K3", "dir": 1, "station": "지축", "offset": 0, "view": "front", "time": "12:00", "trains": false, "tags": ["map", "leads"], "note": "승강장 끝에서 본선과 만나는 기지선. 같은 영상 123초"},
 {"id": "leads-jichuk-u", "route": "K3", "dir": -1, "station": "지축", "offset": 60, "view": "front", "time": "12:00", "trains": false, "tags": ["map", "leads"], "note": "상행에서 본 갈라진 상판"},
