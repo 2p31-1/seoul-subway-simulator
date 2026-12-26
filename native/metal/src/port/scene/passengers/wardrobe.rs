@@ -57,8 +57,9 @@ pub const KNIT: usize = 7;
 pub const HOOD: usize = 6;
 const SLACKS: usize = 0;
 const SKIRT: usize = 4;
-/// The last two are the small bag and the shopper, off the shoulder.
-pub const BAGS: usize = BARE + PADDED;
+/// The last are the small bag on a lap with its strap still over the shoulder, and that strap over
+/// each of `ROOMS`.
+pub const BAGS: usize = SLING + ROOMS.len();
 pub const HANDS: usize = hand::SHAPES * hand::FINGERS.len();
 /// The piece for what the hands of a woman or a man are doing.
 pub fn hands(woman: bool, what: hand::Fingers) -> Piece {
@@ -71,6 +72,10 @@ pub const PADDED: usize = 5;
 const ROOMS: [f64; 3] = [1.02, 1.09, 1.17];
 /// Bags from here on are on a lap, their straps out of sight.
 pub const BARE: usize = ROOMS.len() * PADDED;
+/// The small bag on the lap of somebody who has not taken its strap off.
+pub const SLUNG: usize = BARE + PADDED;
+/// That strap around the body, over the first of `ROOMS`.
+pub const SLING: usize = SLUNG + 1;
 /// Bags worn on the back. The others hang at the side or in front.
 pub const BACKPACKS: usize = 3;
 /// Of a kind worn on the back, padded coat or not.
@@ -142,7 +147,10 @@ impl Piece {
                     Self::Top(i) => top(&mut parts, i),
                     Self::Bottom(i) => bottom(&mut parts, i),
                     Self::Bag(SLUMPED) => slumped(&mut parts),
-                    Self::Bag(i) => bag(&mut parts, i % PADDED, if i < BARE { ROOMS[i / PADDED] } else { ROOMS[0] }, i < BARE),
+                    Self::Bag(SLUNG) => bag(&mut parts, BACKPACKS, ROOMS[0], Strap::Over),
+                    Self::Bag(i) if i >= SLING => sling(&mut parts, ROOMS[i - SLING]),
+                    Self::Bag(i) if i < BARE => bag(&mut parts, i % PADDED, ROOMS[i / PADDED], Strap::Worn),
+                    Self::Bag(i) => bag(&mut parts, i % PADDED, ROOMS[0], Strap::Off),
                     Self::Load(i) => load::build(&mut parts, i),
                     Self::Phone(i) => phone(&mut parts, i),
                     Self::Hands(_) => unreachable!(),
@@ -1677,7 +1685,27 @@ fn strap(parts: &mut Figure, line: &[Point], w: f64, side: impl Fn(f64) -> Point
     }
 }
 
-fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
+#[derive(Clone, Copy, PartialEq)]
+enum Strap {
+    /// The bag hangs on it.
+    Worn,
+    /// It lies about the bag on a lap.
+    Off,
+    /// The bag is on the lap, and it is still over the shoulder: see `sling`.
+    Over,
+}
+/// The strap of a small bag on the lap, around the body. From the left ring of the bag it goes up
+/// the chest to the left shoulder, down the back and around the right side to the other ring.
+fn sling(parts: &mut Figure, room: f64) {
+    parts.next(Zone::Bag, Grip::Trunk);
+    let line = [
+        [336., 1.172], [326., 1.162], [312., 1.148], [292., 1.132], [264., 1.120], [228., 1.150], [196., 1.220], [164., 1.305],
+        [128., 1.370], [90., 1.402], [62., 1.374], [42., 1.325], [31., 1.250], [27., 1.180], [25.5, 1.138],
+    ];
+    webbing(parts, &line, 0.026, room, 0.002, 0.9);
+}
+fn bag(parts: &mut Figure, id: usize, room: f64, tied: Strap) {
+    let straps = tied == Strap::Worn;
     parts.next(Zone::Bag, Grip::Bone(rig::CHEST));
     if id < BACKPACKS {
         let ([w, h, d], round) = [([0.150, 0.43, 0.085], 0.55), ([0.155, 0.45, 0.075], 0.32), ([0.135, 0.40, 0.060], 0.42)][id];
@@ -1783,6 +1811,16 @@ fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
             for n in 0..8 {
                 parts.limb(METAL, ring(n), ring(n + 1), 0.0015, 0.0015);
             }
+        }
+        if tied == Strap::Over {
+            // From its rings back to the belly, where `sling` goes on. The belly of whoever holds it
+            // is 14 to 16 cm behind the middle of the bag. The ends go into the cloth.
+            parts.next(Zone::Bag, Grip::Bone(rig::PELVIS));
+            for s in [-1., 1.] {
+                let line = [[0.102, 1.014, 0.012], [0.100, 1.017, -0.030], [0.094, 1.021, -0.075], [0.080, 1.036, -0.120], [0.069, 1.058, -0.155], [0.066, 1.066, -0.180]];
+                strap(parts, &line.map(|[px, y, pz]| put([s * px, y, pz])), 0.026, |_| [1., 0., 0.], 0.80);
+            }
+            return;
         }
         if !straps {
             // Off the shoulder the strap falls over the front.
