@@ -289,7 +289,21 @@ fn landing(land: &(impl Land + ?Sized), e: &Entry, high: f64, dug: bool) -> Opti
 }
 /// 보도의 높이로 올린 출구의 바닥 높이와, 그 보도까지 닿는 앞바닥.
 fn lifted(land: &(impl Land + ?Sized), e: &Entry, high: f64, dug: bool) -> Option<(f64, [f64; 4])> {
-    covered(land, e, high, dug).map(|top| (top, e.apron)).or_else(|| beside_high_street(land, e, high))
+    let (top, apron) = covered(land, e, high, dug).map(|top| (top, e.apron)).or_else(|| beside_high_street(land, e, high))?;
+    Some((top, [apron[0], apron[1], up_to_pavement(land, e, top, apron[2]), apron[3]]))
+}
+/// 올린 앞바닥이 보도 조금 앞에서 끝나면 그 끝에 난간이 서서 입구로 가는 길을 막는다(노량진 8). 난간이 이미
+/// 열리는 거리보다 멀고 이만큼 안에 같은 높이의 보도가 있으면 앞바닥을 거기까지 늘린다.
+const SHORT_OF_STREET: [f64; 2] = [0.8, 2.];
+fn up_to_pavement(land: &(impl Land + ?Sized), e: &Entry, level: f64, ahead: f64) -> f64 {
+    if ahead <= 0.3 {
+        return ahead;
+    }
+    let paving = paving_of(land, e);
+    let [near, far] = SHORT_OF_STREET.map(|d| ahead + d);
+    meet(&paving, [0., -e.length / 2.], [0., -1.], far)
+        .filter(|[d, top]| *d > near && js::abs(top - level) < DROP)
+        .map_or(ahead, |[d, _]| d + 0.3)
 }
 /// 발자국 밖의 가까운 보도가 땅보다 이만큼까지 높으면 출구를 그 높이에 세운다. 고도 자료로는 도로와 출구의
 /// 땅이 1 m 안팎으로 비슷한데, 앱의 도로가 옆의 땅보다 3~4 m 높게 놓인 곳이 있다(강일, 금호 2, 독립문 4).
