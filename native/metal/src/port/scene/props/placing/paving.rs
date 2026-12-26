@@ -221,7 +221,7 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
     };
     let around = |u: f64, v: f64| js::max(earth(u, v), walk(u, v));
     let raised = high > highest + 0.01;
-    if !raised && matches!(exit_shape(e).shape, Shape::Lean(_)) {
+    if !raised && (matches!(exit_shape(e).shape, Shape::Lean(_)) || crate::scene::stations::exit_court::walk(e).is_some()) {
         return None;
     }
     let (half, front, back) = (e.width / 2., -e.length / 2., e.length / 2.);
