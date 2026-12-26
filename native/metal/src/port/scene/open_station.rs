@@ -2654,7 +2654,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 let wall = if fence < 0. { left } else { right };
                 // The other stops have theirs in open_b.rs.
                 if !WEB_LOOK && !matches!(code, "U114" | "U115" | "U117" | "U119" | "U120" | "U121" | "U122" | "U123") {
-                    super::stations::ku_survey::bins(b, sold + c.dir * 1.1, wall - fence * 0.42, f);
+                    super::stations::ku_survey::bins(b, sold + c.dir * 1.2, wall - fence * 0.42, f);
                 }
                 // Seats against the wall beyond each end of the stairs.
                 for at in [d + 1.1, a + z - d - 1.1] {
