@@ -4865,6 +4865,11 @@
 {"id": "straight-songpa-x-u", "route": "K9X", "dir": -1, "station": "송파나루", "offset": -230, "view": "front", "note": "송파나루 앞, 급행 상행", "time": "12:00", "tags": ["map-south", "straight"]},
 {"id": "straight-songpa-x-out-u", "route": "K9X", "dir": -1, "station": "송파나루", "offset": 60, "view": "front", "note": "송파나루 뒤, 급행 상행", "time": "12:00", "tags": ["map-south", "straight"]},
 {"id": "straight-songpa-u", "route": "K9", "dir": -1, "station": "송파나루", "offset": -230, "view": "front", "note": "송파나루 앞, 각역 상행", "time": "12:00", "tags": ["map-south", "straight"]},
-{"id": "straight-deungchon-piers-u", "route": "K9", "dir": -1, "station": "등촌", "offset": 40, "view": "front", "note": "급한 곡선에서 얇아지는 가운데 기둥", "time": "12:00", "tags": ["map-south", "straight"]}
+{"id": "straight-deungchon-piers-u", "route": "K9", "dir": -1, "station": "등촌", "offset": 40, "view": "front", "note": "급한 곡선에서 얇아지는 가운데 기둥", "time": "12:00", "tags": ["map-south", "straight"]},
+{"id": "sn-chuncheon-square", "route": "Kf", "dir": 1, "station": "춘천", "view": "free", "world": [65391.9, 80.6, -35419.7, 65360.7, 80, -35372.5], "fov": 62, "time": "12:00", "tags": ["free", "day", "station"], "note": "북쪽 광장에서 본 춘천 역사. 사진 25617"},
+{"id": "sn-chuncheon-front", "route": "Kf", "dir": 1, "station": "춘천", "view": "free", "world": [65388.6, 79.5, -35323.9, 65358.1, 82, -35367.0], "fov": 62, "time": "12:00", "tags": ["free", "day", "station"], "note": "길 건너에서 본 춘천 역사 정면. 사진 27075"},
+{"id": "sn-chuncheon-air", "route": "Kf", "dir": 1, "station": "춘천", "view": "free", "world": [65461.3, 125, -35435.5, 65359.6, 78, -35384.1], "fov": 62, "time": "12:00", "tags": ["free", "day", "station"], "note": "하늘에서 본 춘천 역사와 측선"},
+{"id": "sn-chuncheon-porch", "route": "Kf", "dir": 1, "station": "춘천", "view": "free", "world": [65376.0, 79.6, -35364.0, 65352.0, 84.0, -35373.0], "fov": 70, "time": "12:00", "tags": ["free", "day", "station"], "note": "1번 출구 앞. 사진 24141"},
+{"id": "sn-munsan-kcn", "route": "KcN", "dir": 1, "station": "문산", "view": "free", "world": [-16795.0, 45.0, -32075.0, -16848.0, 18.0, -32041.0], "fov": 62, "time": "12:00", "tags": ["free", "day", "station"], "note": "임진강행에서 본 문산 역사"}
 ]
 }

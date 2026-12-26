@@ -3246,8 +3246,11 @@ fn columns(
                 }
                 let smooth = nine && id == "935" || plain_shaft(id);
                 if !smooth && shades.foot.is_none() && !eight && !faced && dress.finish.clad == Clad::Panel && dress.round {
+                    // Tens of kilometres out, places hold to some four
+                    // millimetres, and a thinner joint sank into the shaft.
+                    let proud = if rail_hall(&b.course.line.code, id).is_some() { 0.01 } else { 0.004 };
                     for at in [0.75, 1.48, 2.21] {
-                        part(Mat::STEEL, y + at, 0.014, 0.004, 0x77787a);
+                        part(Mat::STEEL, y + at, 0.014, proud, 0x77787a);
                     }
                 }
                 if let Some(cap) = shades.cap {
@@ -3281,7 +3284,7 @@ fn columns(
                 if let Some(stripe) = shades.stripe {
                     let line = &*b.course.line.code;
                     for &at in rail_hall(line, id).map_or(&[0.62, 2.24][..], |r| r.belts) {
-                        part(Mat::PAINT, y + at, 0.2, 0.006, stripe);
+                        part(Mat::PAINT, y + at, 0.2, if rail_hall(line, id).is_some() { 0.014 } else { 0.006 }, stripe);
                     }
                 }
                 for &(at, deep, c) in paint.hoops.iter().filter(|hoop| hoop.0 + hoop.1 / 2. < h - 0.1) {
