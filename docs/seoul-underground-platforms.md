@@ -62,7 +62,7 @@
 
 강남구청·고속터미널·논현 등의 대리석은 머리카락처럼 가는 회색과 갈색 층이 판마다 다른 방향으로 흐르고, 짙은 줄과 흰 금이 섞인다. 무늬는 사진을 옮긴 것이 아니라 이 짜임을 계산해 만든 것이다.
 
-몽촌토성 벽은 분홍 띠 위아래에 흰 판을 한 줄씩 덧대고 바깥에 가는 금속 테를 둘렀다([몽촌토성](https://commons.wikimedia.org/wiki/File:813mongchontoseong.jpg)). 흰 판의 폭 0.25 m는 벽 타일과 견준 어림이다. 면목 바닥은 회색 돌띠가 승강장을 가로질러 되풀이된다([면목 2018](https://commons.wikimedia.org/wiki/File:Seoul-metro-721-Myeonmok-station-platform-20181123-091204.jpg)). 간격 2.8 m는 사진에서 잰 2.6 m쯤을 천장 등 간격에 맞춘 어림이다. 신대방삼거리는 벽 타일과 천장이 황토빛이고 바닥에 같은 꼴의 회색 돌띠가 있다([신대방삼거리 2019](https://commons.wikimedia.org/wiki/File:Seoul-metro-741-Sindaebangsamgeori-station-platform-20191023-144654.jpg)). 간격 2.4 m는 어림이다. 신풍은 양쪽 벽이 모두 흰 타일이다([신풍](https://m.blog.naver.com/digmon2001/220938739731)).
+몽촌토성 벽은 분홍 띠 위아래에 흰 판을 한 줄씩 덧대고 바깥에 가는 금속 테를 둘렀다([몽촌토성](https://commons.wikimedia.org/wiki/File:813mongchontoseong.jpg)). 흰 판의 폭 0.25 m는 벽 타일과 견준 어림이다. 면목 바닥은 회색 돌띠가 승강장을 가로질러 되풀이된다([면목 2018](https://commons.wikimedia.org/wiki/File:Seoul-metro-721-Myeonmok-station-platform-20181123-091204.jpg)). 간격 2.8 m는 사진에서 잰 2.6 m쯤을 천장 등 간격에 맞춘 어림이다. 신대방삼거리는 벽 타일과 천장이 황토빛이고 바닥에 같은 꼴의 회색 돌띠가 있다([신대방삼거리 2019](https://commons.wikimedia.org/wiki/File:Seoul-metro-741-Sindaebangsamgeori-station-platform-20191023-144654.jpg)). 간격 2.4 m는 어림이다. 천호 바닥은 기둥과 문 사이에 짙은 회색 돌띠가 긴 네모 테를 이룬다([천호 2018](https://commons.wikimedia.org/wiki/File:Seoul-metro-811-Cheonho-station-platform-20180914-133038.jpg)). 폭 0.35 m와 자리는 어림이다. 신풍은 양쪽 벽이 모두 흰 타일이다([신풍](https://m.blog.naver.com/digmon2001/220938739731)).
 
 수진의 붉은 타일벽은 모란 방면 사진에서 읽었다([수진](https://blog.hamatokotan.com/station/kr/sujin/)). 암사 방면 벽은 사진이 없어 같은 색으로 추정했다. 노원 기둥은 밝은 돌과 짙은 돌이 번갈아 쌓인 층을 사진에서 읽었고, 네 층으로 나눈 것은 추정이다.
 

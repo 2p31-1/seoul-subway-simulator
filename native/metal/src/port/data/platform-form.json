@@ -291,7 +291,7 @@
  {"route":"K7","ids":["755"],"lane":"#d9a24a","laneSides":2.1},
  {"route":"K7","ids":["717"],"lane":"#cdb7a5","laneGap":1.4},
  {"route":"K7","ids":["734"],"pad":"#2e2d2c"},
- {"route":"K8","ids":["811"],"lane":"#d8cdb8","laneGap":1.1},
+ {"route":"K8","ids":["811"],"lane":"#d8cdb8","laneGap":1.1,"trail":[-2.05,-1.1],"trailTone":"#8f8b85","trailWidth":0.35,"cross":"#8f8b85","crossWidth":0.35},
  {"route":"K8","ids":["814"],"lane":"#dcd8ce","laneGap":2.4,"cross":"#a59688","crossPitch":5,"crossWidth":0.44,"crossGap":1.65},
  {"route":"K8","ids":["820"],"lane":"#e6e1d6","laneBeside":1.65},
  {"route":"K8","ids":["815"],"girderPitch":2.8,"lane":"#e6e1d6","laneGap":1.2},
