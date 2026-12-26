@@ -21,7 +21,6 @@ use std::sync::LazyLock;
 type Row = (f64, f64, f64, f64, f64, u8);
 #[derive(Deserialize)]
 struct Course {
-    name: String,
     /// 둑에서 물까지.
     depth: f64,
     walled: u8,
@@ -454,7 +453,7 @@ mod tests {
                     for i in 1..ROWS {
                         for t in [[a[i - 1], c[i - 1], c[i]], [a[i - 1], c[i], a[i]]] {
                             let n = (t[1].z - t[0].z) * (t[2].x - t[0].x) - (t[1].x - t[0].x) * (t[2].z - t[0].z);
-                            assert!(n * SIDES[side] > -1e-6, "{} {} {}: {n}", COURSES[0].name, t[0].x, t[0].z);
+                            assert!(n * SIDES[side] > -1e-6, "{} {}: {n}", t[0].x, t[0].z);
                         }
                     }
                     let edge = a[ROWS - 1];

@@ -63,7 +63,15 @@ def build():
         # 다리 밑에서 관계가 잠깐 끊긴 곳은 앞뒤로 잇는다. 260 m 넘게 없으면 거기서 끝난다.
         gap=np.abs(seen[:,None]-np.arange(len(w))).min(0)*STEP; ok&=gap<130
         w=np.interp(np.arange(len(w)),seen,w[seen]); w=np.maximum(w,.45*np.median(w)); w=even(np.minimum(w,np.median(w)*1.8),2)
-        p=np.stack((even(p[:,0],2),even(p[:,1],2)),1); m=normals(p)
+        p=np.stack((even(p[:,0],2),even(p[:,1],2)),1)
+        # 너비에 견주어 급하게 굽은 곳은 이웃한 단면이 엇갈리지 않을 때까지 펴고 좁힌다.
+        for _ in range(60):
+            m=normals(p); u=np.diff(p,axis=0); bad=np.zeros(len(p),bool)
+            for side in (1,-1):
+                f=(np.diff(p+m*side*(w[:,None]+3),axis=0)*u).sum(1)<.12*(u*u).sum(1); bad[:-1]|=f; bad[1:]|=f
+            if not bad.any(): break
+            for i in np.flatnonzero(bad):
+                k=slice(max(0,i-4),i+5); p[i]=p[k].mean(0); w[i]=.97*w[k].mean()
         # 둑이 바깥으로 갈 수 있는 거리. 차도와 보도, 건물, 선로를 비켜 간다.
         far=np.full((len(p),2),0.); over=np.zeros(len(p),bool)
         for i in range(len(p)):
@@ -93,7 +101,7 @@ def build():
         for k,side in enumerate((1,-1)):
             e=p+m*side*far[:,k:k+1]; f=np.einsum('ij,ij->i',np.diff(e,axis=0),np.diff(p,axis=0))
             if (f<0).any(): report.append((name,'엇갈린 단면',int((f<0).sum())))
-            for i in np.flatnonzero(f<0): far[i:i+2,k]=np.minimum(far[i:i+2,k],w[i:i+2]+1.2)
+            for i in np.flatnonzero(f<.12*STEP**2): far[max(0,i-1):i+3,k]=np.minimum(far[max(0,i-1):i+3,k],w[max(0,i-1):i+3]+1.2)
         i=0
         while i<len(p):
             j=i
