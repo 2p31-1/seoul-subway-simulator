@@ -1163,7 +1163,7 @@
 {"id": "inc-xt-s25-3", "route": "Ki", "dir": 1, "station": "S25", "offset": 0, "view": "free", "world": [-14790.79, 10.99, 25732.9, -14800.81, 10.44, 25733.14], "fov": 58, "tags": ["inc"]},
 {"id": "inc-xt-s25-5", "route": "Ki", "dir": 1, "station": "S25", "offset": 0, "view": "free", "world": [-14923.83, 12.42, 25687.69, -14913.87, 11.46, 25686.59], "fov": 58, "tags": ["inc"]},
 {"id": "inc-xt-s25-4", "route": "Ki", "dir": 1, "station": "S25", "offset": 0, "view": "free", "world": [-14924.9, 12.12, 25730.71, -14917.35, 11.17, 25724.12], "fov": 58, "tags": ["inc"]},
-{"id": "inc-xt-s27-4", "route": "Ki", "dir": 1, "station": "S27", "offset": 0, "view": "free", "world": [-16125.11, 16.37, 28056.01, -16117.8, 16.21, 28049.16], "fov": 58, "tags": ["inc"]},
+{"id": "inc-xt-s27-4", "route": "Ki", "dir": 1, "station": "S27", "offset": 0, "view": "free", "world": [-16111.07, 16.56, 28044.69, -16119.18, 15.98, 28049.8], "fov": 58, "tags": ["inc"]},
 {"id": "inc-xt-s27-1", "route": "Ki", "dir": 1, "station": "S27", "offset": 0, "view": "free", "world": [-16089.39, 16.29, 28069.29, -16096.6, 15.66, 28076.25], "fov": 58, "tags": ["inc"]},
 {"id": "inc-xt-s27-2", "route": "Ki", "dir": 1, "station": "S27", "offset": 0, "view": "free", "world": [-16180.15, 15.3, 28106.63, -16172.93, 14.77, 28099.68], "fov": 58, "tags": ["inc"]},
 {"id": "inc-xt-s28-1", "route": "Ki", "dir": 1, "station": "S28", "offset": 0, "view": "free", "world": [-16911.84, 12.08, 29313.98, -16912.8, 11.73, 29304.01], "fov": 58, "tags": ["inc"]},
