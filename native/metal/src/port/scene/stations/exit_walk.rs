@@ -69,12 +69,25 @@ struct Reach {
     top: Option<f64>,
 }
 /// Every way of a side, each to its own end. Where most of them meet the
-/// street the others run as far as those do.
+/// street the others run as far as those do. A street that runs off at an
+/// angle is followed from one way to the next, or a strip of bare ground
+/// would be left along it.
 fn side(ways: &[Reach], short: f64) -> Vec<Reach> {
+    /// How much farther the next way may be, about 1.3 m on: 45 degrees and the step of `way`.
+    const NEXT: f64 = 1.6;
     let mut met: Vec<f64> = ways.iter().filter(|w| w.top.is_some()).map(|w| w.far).collect();
     met.sort_by(f64::total_cmp);
     let wide = if met.len() * 2 >= ways.len().max(1) { met[met.len() / 2] } else { short };
-    ways.iter().map(|w| if w.far <= js::max(wide + 2., short) { *w } else { Reach { far: wide, top: None } }).collect()
+    let mut kept: Vec<bool> = ways.iter().map(|w| w.far <= js::max(wide + 2., short)).collect();
+    let mut follow = |from: usize, to: usize| {
+        let (a, b) = (ways[from], ways[to]);
+        if kept[from] && a.top.is_some() && b.top.is_some() && js::abs(a.far - b.far) <= NEXT {
+            kept[to] = true;
+        }
+    };
+    (1..ways.len()).for_each(|i| follow(i - 1, i));
+    (1..ways.len()).rev().for_each(|i| follow(i, i - 1));
+    ways.iter().zip(kept).map(|(w, kept)| if kept { *w } else { Reach { far: wide, top: None } }).collect()
 }
 /// Cuts from `a` to `b`, no longer than about 1.3 m.
 fn cuts(a: f64, b: f64) -> Vec<f64> {
@@ -337,6 +350,10 @@ mod tests {
         // One corner alone does not draw the whole walk out to it.
         assert_eq!(side(&[met(9.), none, none], BESIDE), [Reach { far: BESIDE, top: None }; 3]);
         assert_eq!(side(&[met(2.), none, none], BESIDE)[0], met(2.));
+        // A street at an angle is met all along, up to the first jump.
+        let skew: Vec<_> = (0..12).map(|i| met(2. + f64::from(i))).collect();
+        assert_eq!(side(&skew, BESIDE), skew);
+        assert_eq!(side(&[met(4.), met(4.), met(4.), met(9.)], BESIDE)[3], Reach { far: 4., top: None });
     }
 
     #[test]
