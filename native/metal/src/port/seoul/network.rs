@@ -838,6 +838,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             || lone && !down
             || nine && code == "925"
             || (chuncheon || beyond) && down
+            || beyond && code == "K135"
         {
             // PRRPS: Sinnonhyeon's third track lies behind the Gaehwa-bound platform.
             false

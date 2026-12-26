@@ -16,32 +16,35 @@ pub struct Split {
     /// between the two roads. Metres from the road beside the outer platform.
     others: Option<[f64; 2]>,
     /// Both platforms lie on the left of the road for Yongmun and of the road back, as
-    /// far apart as the map has them. Width and the closed face, -1 for the left one.
-    lefts: Option<[f64; 2]>,
+    /// far apart as the map has them. Width.
+    lefts: Option<f64>,
+    /// Both platforms lie outside the two roads and have a closed face there. Width.
+    outsides: Option<f64>,
     /// Both platforms lie between the two roads, each beside its own and with room behind
     /// it for roads in the middle. Width.
     inner: Option<f64>,
 }
-const HUFS: Split = Split { pitch: 8.5, outer: 5.8, others: None, lefts: None, inner: None };
+const HUFS: Split = Split { pitch: 8.5, outer: 5.8, others: None, lefts: None, outsides: None, inner: None };
 /// Chuncheon has two islands and four roads. Trains arrive at platform 4 and leave from 2
 /// (station guide and OSM 942194594, 942194597). The roads of 5 and 3 lie at -15.0 and
 /// +4.4 m and that of 2 at +17.9 m beside the stop (OSM). They close up by up to 1.4 m
 /// at the ends, where the platforms here stay straight. Widths follow from the roads.
-const CHUNCHEON: Split = Split { pitch: 17.9, outer: 0., others: Some(CHUNCHEON_ROADS), lefts: None, inner: None };
+const CHUNCHEON: Split = Split { pitch: 17.9, outer: 0., others: Some(CHUNCHEON_ROADS), lefts: None, outsides: None, inner: None };
 pub const CHUNCHEON_ROADS: [f64; 2] = [-14.8, 4.4];
 /// Yangpyeong: islands of 1 and 2, and of 7 and 8 (OSM 623678616 and 623678608). Trains stand at
-/// 2, where 222829407923-24 has one beside platform 3, and at 8 (-37, -42). Railings with blue
-/// glass close the faces of 1 and 7 (K135_Yangpyeong_05). That the trains for Yongmun use 2 is
-/// an estimate from those two pictures. The width follows from the roads.
-const YANGPYEONG: Split = Split { pitch: 35.3, outer: 0., others: None, lefts: Some([7.7, -1.]), inner: None };
+/// 7: the doors there name Obin on the left (222829407923-33), and railings with blue glass close
+/// the face of 8 (-38, -41). Before the doors were built the railings stood at 7
+/// (K135_Yangpyeong_05). That the trains for Yongmun use 2, and that 1 is closed, is an estimate
+/// from -24, which has a train beside platform 3. The width follows from the roads.
+const YANGPYEONG: Split = Split { pitch: 23.7, outer: 0., others: None, lefts: None, outsides: Some(7.7), inner: None };
 /// Yongmun: islands of 1 and 2, and of 5 and 6 with doors at both faces (OSM 623678719 and
 /// 623678713, 221319492809-20). No photograph shows the first, which is modelled like the other.
-const YONGMUN: Split = Split { pitch: 35.6, outer: 0., others: None, lefts: Some([6.4, 0.]), inner: None };
+const YONGMUN: Split = Split { pitch: 35.6, outer: 0., others: None, lefts: Some(6.4), outsides: None, inner: None };
 /// Dongtan: the raised part of each platform, up to the row of gates and columns. What lies
 /// beyond it is in stations/dongtan.rs. The width is an estimate from the pictures there.
 pub const DONGTAN_DECK: f64 = 4.3;
 /// The pitch is the distance on the map: 3.86 m between the high-speed roads and 13.7 m beside each.
-const DONGTAN: Split = Split { pitch: 31.26, outer: 0., others: None, lefts: None, inner: Some(DONGTAN_DECK) };
+const DONGTAN: Split = Split { pitch: 31.26, outer: 0., others: None, lefts: None, outsides: None, inner: Some(DONGTAN_DECK) };
 pub fn split_side(line: &str, code: &str) -> Option<&'static Split> {
     if code == "P140" && line.starts_with("Kf") {
         return Some(&CHUNCHEON);
@@ -62,12 +65,17 @@ pub fn split_aprons(c: &Course, st: &Platform) -> Option<Vec<Apron>> {
         let gap = gap_at(c, st.d);
         return Some(vec![Apron { left: e, right: e + width, fence: 1. }, Apron { left: gap - e - width, right: gap - e, fence: -1. }]);
     }
-    if let Some([width, closed]) = plan.lefts {
+    if let Some(width) = plan.outsides {
+        // The same from either road.
+        let gap = gap_at(c, st.d);
+        return Some(vec![Apron { left: -e - width, right: -e, fence: -1. }, Apron { left: gap + e, right: gap + e + width, fence: 1. }]);
+    }
+    if let Some(width) = plan.lefts {
         let gap = gap_at(c, st.d);
         let [own, back] = [-e, gap - e].map(|right| [right - width, right]);
         // From the road back the same two islands lie the other way round.
-        let (rows, fence) = if st.side > 0. { ([back, own].map(|[l, r]| [gap - r, gap - l]), -closed) } else { ([own, back], closed) };
-        return Some(rows.map(|[left, right]| Apron { left, right, fence }).to_vec());
+        let rows = if st.side > 0. { [back, own].map(|[l, r]| [gap - r, gap - l]) } else { [own, back] };
+        return Some(rows.map(|[left, right]| Apron { left, right, fence: 0. }).to_vec());
     }
     if let Some([beyond, between]) = plan.others {
         let [outer, inner] = [[beyond + e, -e], [between + e, gap - e]];

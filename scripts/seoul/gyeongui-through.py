@@ -24,7 +24,7 @@ RADII = {8: 145, 10: 245, 12: 350, 15: 565, 18: 850}
 PLACES = (
     ('Kc', '구리', 'K123', (4.15, 4.15), (3, 6), (3, 6)),
     ('Kc', '양정', 'K125', (3.52, 3.52), (2.5, 6), (3, 6)),
-    ('Kc', '양평', 'K135', (10.5, 20.2), (8, 14), (17, 24)),
+    ('Kc', '양평', 'K135', (10.5, 9.2), (8, 14), (6, 14)),
     ('Kc', '용문', 'K137', (10.0, 21.2), (8, 14), (17, 24)),
     ('Ki', '원종', 'S14', (9.6, 9.6), (8, 11), (8, 11)),
 )
@@ -33,14 +33,6 @@ PLACES = (
 ON_MAIN = {'S14'}
 NARROWEST = 4
 PASSES = 2
-# 양평의 상행 열차는 7번이 아니라 8번에 선다(222829407923-37의 표지와 -42의 안전문). 계통의 점열은 7번
-# 선로에 그려져 있어, 승강장 앞을 8번 선로로 바꾼다(OSM 623678665, 623678659, 623678654, 하행이 달리는 차례).
-OUTER = {
-    '양평': (
-        (45245.1, 7836.2), (45283.3, 7920.1), (45359.9, 8048.8), (45364.5, 8056.4), (45468.7, 8227.6),
-        (45489.1, 8260.7), (45500.4, 8278.7), (45517.1, 8305.3), (45545.1, 8346.7), (45601.3, 8417.3),
-    )
-}
 # 용문 상행의 승강장 선로는 지평 쪽이 가운데로부터 80 m에서 벌써 휘어, 승강장 끝에서 꺾이지 않게 이만큼
 # 바깥에서 휘게 한다.
 LATER = {('용문', '상행', 1): 70}
@@ -149,15 +141,6 @@ def opening(profile, full, name, road):
     return out, toes
 
 
-def outside(path, outer):
-    """상행의 점열에서 `outer`와 나란한 부분을 그것으로 바꾼다."""
-    line = [(p[0], p[1]) for p in path]
-    outer = outer[::-1]
-    near = lambda q: min(range(len(line)), key=lambda i: math.dist(line[i], q))
-    a, b = near(outer[0]), near(outer[-1])
-    return along(line[:a] + list(outer) + line[b + 1:])
-
-
 def shift(path, centre, offsets, sign=1):
     out = []
     for u in sorted(offsets):
@@ -194,8 +177,6 @@ if __name__ == '__main__':
         on_main = code in ON_MAIN
         d = base.station(key, name)
         x, z, *_ = base.at(forward, d)
-        if name in OUTER:
-            back = outside(back, OUTER[name])
         near = [s for s in lines if min(math.dist(s[0], (x, z)), math.dist(s[1], (x, z))) < 1200]
         e = base.foot(back, x, z)
         far = 700
