@@ -564,13 +564,13 @@ fn moved(plain: &str, marked: bool, strands: bool) -> String {
 \t// 제 쪽 허벅지가 누운 정도: 서면 0, 앉으면 1. 뼈 15와 19가 허벅지다.
 \tvRiderBent = 1.0 - clamp( mix( texelFetch( poseTexture, ivec2( 58, gl_InstanceID ), 0 ).y, texelFetch( poseTexture, ivec2( 46, gl_InstanceID ), 0 ).y, smoothstep( - 0.02, 0.02, position.x ) ), 0.0, 1.0 );
 \t// 윗옷에서는 팔뼈에 붙은 무게다. 옆구리와 소매의 안쪽은 자리가 겹쳐 높이와 너비로는 가를 수 없다.
-\tif ( riderPart == 3 ) {
+\tif ( riderPart == 3 ) {{
 \t\tvRiderBent = 0.0;
-\t\tfor ( int i = 0; i < 3; i ++ ) {
+\t\tfor ( int i = 0; i < 3; i ++ ) {{
 \t\t\tint riderArm = int( riderBones[ i ] + 0.5 );
 \t\t\tif ( riderArm > 5 && riderArm < 15 && riderArm != 10 ) vRiderBent += riderWeights[ i ];
-\t\t}
-\t}
+\t\t}}
+\t}}
 \tint riderWoven = int( riderWear.w + 0.5 );
 \tvRiderPattern = riderPart == 3 ? riderWoven % 8 : riderPart == 4 ? riderWoven / 8 : 0;
 \t// 같은 옷도 사람마다 다른 자리가 접힌다.
