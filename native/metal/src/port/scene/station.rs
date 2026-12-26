@@ -83,7 +83,7 @@ use super::stations::hall_walls::lift;
 use super::stations::neighbour::{shared_aprons, yongsan_jungang, yongsan_jungang_aprons};
 use super::stations::sangbong::{sangbong_aprons, sangbong_jungang};
 use super::stations::stair_sides::stair_sides;
-use super::split_side::{split_aprons, split_side};
+use super::split_side::{idle_face, split_aprons, split_side};
 use super::wide_yards::four_aprons;
 use super::stations::seohae::{bar_edge, bar_fence};
 use super::stations::platform_charts::{hanging_displays, wall_cabinet, wall_chart, wall_phone, wire_basket};
@@ -2824,23 +2824,6 @@ impl Core {
             self.doors_aside(width);
             return;
         }
-        if self.custom_aprons.is_some() {
-            for &Apron { left, right, fence } in self.aprons.borrow().iter() {
-                if fence != -1. {
-                    pattern(left, 1., js::abs(left - edge) < 0.01);
-                }
-                if fence != 1. {
-                    pattern(right, -1., js::abs(right + edge) < 0.01);
-                }
-            }
-            return;
-        }
-        if st.siding.as_deref() == Some("bypass") {
-            let extra = siding_at(&self.c, st.d);
-            pattern(extra - edge, -1., false);
-            pattern(gap - extra + edge, 1., false);
-            return;
-        }
         // Trains stop at one face of each island. The edge of the loop or the
         // through track behind it keeps a plain railing.
         let rail = self.finish.and_then(|p| p.through).filter(|_| self.outdoor);
@@ -2852,6 +2835,38 @@ impl Core {
             let doors: Vec<f64> = extensions.iter().flat_map(|(_, _, doors)| doors).chain(doors_of(x)).copied().collect();
             through_rail(b, &doors, self.a, self.z, x, s, f, width, kind);
         };
+        let studs = |x: f64, s: f64| {
+            let marks = if self.padded { Doors::Single } else { Doors::Studs };
+            let mut doors: Vec<f64> = extensions.iter().flat_map(|(_, _, doors)| doors).chain(&positions).copied().collect();
+            js::sort_by(&mut doors, |a, b| a - b);
+            let patch = self.finish.is_some_and(|p| p.patch);
+            doorway_marks(b, &doors, x, s, f, width, self.y, marks, false, color(TACTILE_TINT), patch, None, self.slabs(), self.outdoor);
+        };
+        if self.custom_aprons.is_some() {
+            let shut = idle_face(&self.c, st);
+            let face = |x: f64, s: f64, own: bool| match shut {
+                Some(at) if js::abs(x - at) < 0.01 => {
+                    idle(x, s, rail.unwrap_or(Barrier::Bars));
+                    studs(x, s);
+                }
+                _ => pattern(x, s, own),
+            };
+            for &Apron { left, right, fence } in self.aprons.borrow().iter() {
+                if fence != -1. {
+                    face(left, 1., js::abs(left - edge) < 0.01);
+                }
+                if fence != 1. {
+                    face(right, -1., js::abs(right + edge) < 0.01);
+                }
+            }
+            return;
+        }
+        if st.siding.as_deref() == Some("bypass") {
+            let extra = siding_at(&self.c, st.d);
+            pattern(extra - edge, -1., false);
+            pattern(gap - extra + edge, 1., false);
+            return;
+        }
         let plain = loop_rail(&self.c.line.code, &st.stop.code, self.c.dir);
         // The outer face of one island, a railing where no train stops.
         let outer = |x: f64, s: f64, plain: bool| {
@@ -2901,13 +2916,8 @@ impl Core {
                     // Seobinggo keeps its red studs along the refuge tracks (24572),
                     // Mangu, Guksu and Neunggok the yellow ones (26728, 37965, 41488).
                     if matches!(&*st.stop.code, "K112" | "K121" | "K132" | "K321") {
-                        let marks = if self.padded { Doors::Single } else { Doors::Studs };
-                        let mut doors: Vec<f64> = extensions.iter().flat_map(|(_, _, doors)| doors).chain(&positions).copied().collect();
-                        js::sort_by(&mut doors, |a, b| a - b);
-                        let patch = self.finish.is_some_and(|p| p.patch);
-                        for (x, s) in [(extra + edge, 1.), (gap - extra - edge, -1.)] {
-                            doorway_marks(b, &doors, x, s, f, width, self.y, marks, false, color(TACTILE_TINT), patch, None, self.slabs(), self.outdoor);
-                        }
+                        studs(extra + edge, 1.);
+                        studs(gap - extra - edge, -1.);
                     }
                 } else if [true, false].iter().any(|&near| railed_loop(&self.c.line.code, st, self.c.dir, near)) {
                     for (x, s, near) in [(extra + edge, 1., true), (gap - extra - edge, -1., false)] {
