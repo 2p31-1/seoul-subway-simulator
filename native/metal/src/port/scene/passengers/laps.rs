@@ -112,6 +112,7 @@ fn thigh(piece: Piece) -> &'static [f64; ALONG] {
             hands: [back; 2],
             fingers: Fingers::Loose,
             shrug: 0.,
+            load: None,
         };
         let k = Skeleton::new(&b, &s);
         let g = piece.whole();

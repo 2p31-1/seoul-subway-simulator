@@ -29,7 +29,7 @@ fn everybody(cast: &Cast) -> Vec<Seen> {
     for (piece, i, row) in cast.worn() {
         let place = |bone| rig::add(joint(i, row, bone), [base[12], base[13], base[14]]);
         // The bag on a lap has bones of its own.
-        if matches!(piece, Piece::Bag(_)) {
+        if matches!(piece, Piece::Bag(_) | Piece::Load(_)) {
             continue;
         }
         let paint = format!("{:?}", &row[BONES * 3..]);
