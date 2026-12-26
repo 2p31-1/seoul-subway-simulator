@@ -4,11 +4,12 @@ use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material, mat};
-use crate::scene::exit_shape::listed;
+use crate::scene::exit_shape::{Shape, exit_shape, listed};
 use crate::scene::stations::lean_exits::lean;
 use crate::scene::geometry::Batch;
 use crate::scene::stairwell::ESCALATOR_WELL;
 use crate::scene::stations::line2_mouths::lining;
+use crate::scene::stations::moving_stairs::{Side, street_head};
 use crate::scene::subway_entrances::Entrance;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
@@ -202,8 +203,14 @@ pub const PANE: u32 = 0x87bfc7;
 pub const RISER: f64 = 0.155;
 /// Granite landing in front of the mouth and the steps up to it. The number of
 /// risers is counted on photographs, their size and the landing are estimates.
+/// Warning blocks with rows of studs. `at` takes the local across and along.
+pub fn studs(b: &Batch, at: &dyn Fn(f64, f64) -> Vector3, [u0, u1]: [f64; 2], [v0, v1]: [f64; 2]) {
+    b.quad(Mat::BUMPS, at(u0, v1), at(u1, v1), at(u1, v0), at(u0, v0), GUIDE, 0.3);
+}
+/// Shade over the print of the guide blocks in the open.
+pub const GUIDE: u32 = 0xffeccf;
 /// Where the pavement falls away in front, more of them lead down to it.
-pub fn front_steps(e: &Entrance, s: &Site, steps: f64, skirt: f64) {
+pub fn front_steps(b: &Batch, e: &Entrance, s: &Site, steps: f64, skirt: f64) {
     let front = -e.length / 2.;
     let [left, right, ahead, _] = e.apron;
     let room = ahead - 0.15;
@@ -233,8 +240,18 @@ pub fn front_steps(e: &Entrance, s: &Site, steps: f64, skirt: f64) {
         let end = front - reach + depth / 2.;
         (s.block)(Mat::BASE, 0., (top - skirt) / 2., end, w, top + skirt, depth, if i % 2. != 0. { 0xb1aea7 } else { 0xb8b5ae });
         (s.block)(Mat::BASE, 0., top - 0.012, front - reach + 0.012, w, 0.03, 0.03, 0xd0cdc6);
+        // Joints between the slabs, staggered from step to step (#528, #4661).
+        let n = js::max(2., js::round(w / 1.2));
+        let shift = if i % 2. != 0. { 0.5 } else { 0. };
+        for j in js::range(1. - shift, n) {
+            let u = w * (j / n - 0.5);
+            if js::abs(u) < w / 2. - 0.2 {
+                (s.block)(Mat::BASE, u, (top - skirt) / 2. + 0.0015, end - 0.0015, 0.008, top + skirt, depth, 0x89867f);
+            }
+        }
     }
-    (s.block)(Mat::PAINT, 0., 0.012, front - landing * 0.45, e.width - 0.5, 0.024, 0.3, 0xf1c046);
+    let v = front - landing * 0.45;
+    studs(b, &|u, v| (s.point)(u, 0.012, v), [0.25 - e.width / 2., e.width / 2. - 0.25], [v - 0.15, v + 0.15]);
 }
 
 #[derive(Clone, Copy)]
@@ -261,6 +278,11 @@ pub fn lanes(width: f64, mouth: &str) -> Vec<Lane> {
     };
     mouth.chars().map(lane).collect()
 }
+/// Whether the escalators run between panes: Line 9 (#528, #23705, #4661), and
+/// the newest stations by the same rule.
+pub fn glazed(e: &Entrance) -> bool {
+    matches!(exit_shape(e).shape, Shape::Gate | Shape::Lean(_))
+}
 /// Heads of the escalators in the mouth, from the plates in the floor to the
 /// handrails that go down out of sight, and rails between flights of stairs.
 /// The slope is that of any escalator, the other sizes are estimates.
@@ -268,35 +290,31 @@ pub fn lanes(width: f64, mouth: &str) -> Vec<Lane> {
 pub fn escalator_heads(b: &Batch, e: &Entrance, s: &Site, list: &[Lane], panel: bool) {
     let (point, block) = (s.point, s.block);
     let front = -e.length / 2.;
-    let (nose, brink) = (front + 0.95, front + 2.15);
-    let foot = brink + 1.6;
-    for &Lane { u, width, .. } in list.iter().filter(|l| l.lift) {
-        block(Mat::STEEL, u, 0.024, (front + 0.62 + brink) / 2., width - 0.06, 0.03, brink - front - 0.62, 0x8d908f);
+    let brink = front + 2.15;
+    // Glass at the newer exits, dark steel at the others.
+    let side = if glazed(e) { Side::Glass(0x9fb4b6) } else { Side::Steel(0x6f7577) };
+    let lifts: Vec<&Lane> = list.iter().filter(|l| l.lift).collect();
+    for (i, &&Lane { u, width, .. }) in lifts.iter().enumerate() {
         let back = e.length / 2. - 0.2;
         if panel {
             block(ESCALATOR_WELL, u, 0.036, (brink + back) / 2., width - 0.06, 0.016, back - brink, lining(e));
         }
-        for side in [-1., 1.] {
-            let x = u + side * (width / 2. - 0.16);
-            let at = |h: f64, v: f64| point(x, h, v);
-            block(Mat::STEEL, x, 0.15, (nose + brink) / 2. + 0.05, 0.25, 0.26, brink - nose + 0.3, 0x9da09f);
-            b.quad(Mat::GLASS, at(0.27, nose + 0.05), at(0.27, brink), at(0.9, brink), at(0.9, nose + 0.05), 0x9fb4b6, 1.);
-            b.quad(Mat::GLASS, at(0.04, brink), at(0.04, foot - 0.1), at(0.9, brink + 0.02), at(0.9, brink), 0x9fb4b6, 1.);
-            let rail = [
-                (0.3, nose + 0.06),
-                (0.42, nose - 0.12),
-                (0.7, nose - 0.13),
-                (0.88, nose),
-                (0.93, nose + 0.2),
-                (0.93, brink),
-                (0.03, foot),
-            ];
-            for p in rail.windows(2) {
-                b.rod(Mat::RUBBER, at(p[0].0, p[0].1), at(p[1].0, p[1].1), 0.036, 0x17181a, 0.075);
+        block(Mat::STEEL, u, 0.012, (front + 0.62 + brink) / 2., width - 0.06, 0.024, brink - front - 0.62, 0x8d908f);
+        let edge = width / 2. - 0.16;
+        street_head(b, &|t, q, h| point(q, h, brink + t), [u - edge, u + edge], front + 0.62 - brink, 0.5774, side);
+        // Posts with the sensor that starts the steps, black towards the street,
+        // with a light over them: green on the right of two, red on the left.
+        let enter = i + 1 == lifts.len();
+        for k in [-1., 1.] {
+            let q = u + k * (width / 2. - 0.09);
+            let v = front + 0.62;
+            block(Mat::STEEL, q, 0.52, v, 0.13, 1.04, 0.13, 0xb4b6b4);
+            block(Mat::BASE, q, 0.03, v, 0.17, 0.06, 0.17, 0x26282a);
+            block(Mat::RUBBER, q, 0.6, v - 0.068, 0.09, 0.8, 0.008, 0x1a1c1e);
+            block(Mat::LIGHT, q, 0.93, v - 0.074, 0.045, 0.045, 0.006, if enter { 0x35d060 } else { 0xe0303c });
+            for h in [0.25, 0.36, 0.47] {
+                block(Mat::PAINT, q, h, v - 0.0735, 0.06, 0.06, 0.004, 0xe4e5e1);
             }
-            // Post with the sensor that starts the steps.
-            block(Mat::STEEL, u + side * (width / 2. - 0.09), 0.49, front + 0.62, 0.13, 0.98, 0.13, 0xb4b6b4);
-            block(Mat::RUBBER, u + side * (width / 2. - 0.09), 0.62, front + 0.552, 0.085, 0.62, 0.008, 0x26282a);
         }
     }
     for pair in list.windows(2).filter(|p| !p[0].lift && !p[1].lift) {

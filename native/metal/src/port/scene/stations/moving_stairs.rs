@@ -175,6 +175,62 @@ fn signal_print(b: &Batch, enter: bool) -> Mat {
     })
 }
 
+/// Bars and faces in any frame: `at` takes metres along, across and up.
+pub struct Rig<'a> {
+    pub b: &'a Batch,
+    pub at: &'a dyn Fn(f64, f64, f64) -> Vector3,
+}
+/// Corners in the order in which they are seen from `eye`.
+fn facing(c: [(Vector3, [f64; 2]); 4], eye: Vector3) -> [(Vector3, [f64; 2]); 4] {
+    let from = |a: Vector3, p: Vector3| [p.x - a.x, p.y - a.y, p.z - a.z];
+    // Across the corners, so that a quad may end in a point.
+    let ([ax, ay, az], [bx, by, bz], [ex, ey, ez]) = (from(c[0].0, c[2].0), from(c[1].0, c[3].0), from(c[0].0, eye));
+    let to = (ay * bz - az * by) * ex + (az * bx - ax * bz) * ey + (ax * by - ay * bx) * ez;
+    if to < 0. { [c[0], c[3], c[2], c[1]] } else { c }
+}
+impl Rig<'_> {
+    /// A quad that is seen from the side of `eye`.
+    pub fn quad_to(&self, key: Mat, corners: [Vector3; 4], eye: Vector3, color: u32) {
+        let [p, q, r, s] = facing(corners.map(|c| (c, [0.; 2])), eye).map(|c| c.0);
+        self.b.quad(key, p, q, r, s, color, 1.);
+    }
+    /// A flat bar along `path`, `wide` and `thick` metres, mitred at the bends.
+    pub fn bar(&self, key: Mat, path: &[[f64; 2]], q: f64, wide: f64, thick: f64, color: u32) {
+        let n = path.len();
+        let normal = |i: usize| {
+            let (a, z) = (path[i.saturating_sub(1)], path[(i + 1).min(n - 1)]);
+            let (x, y) = (z[0] - a[0], z[1] - a[1]);
+            let l = js::hypot(&[x, y]);
+            [-y / l, x / l]
+        };
+        let edge = |i: usize, side: f64, up: f64| {
+            let ([t, h], [x, y]) = (path[i], normal(i));
+            (self.at)(t + x * up * thick / 2., q + side * wide / 2., h + y * up * thick / 2.)
+        };
+        for i in 1..n {
+            let ([t, h], [x, y]) = ([(path[i - 1][0] + path[i][0]) / 2., (path[i - 1][1] + path[i][1]) / 2.], normal(i));
+            for k in [-1., 1.] {
+                let flat = [edge(i - 1, -1., k), edge(i, -1., k), edge(i, 1., k), edge(i - 1, 1., k)];
+                self.quad_to(key, flat, (self.at)(t + x * k, q, h + y * k), color);
+                let flank = [edge(i - 1, k, -1.), edge(i, k, -1.), edge(i, k, 1.), edge(i - 1, k, 1.)];
+                self.quad_to(key, flank, (self.at)(t, q + k, h), color);
+            }
+        }
+    }
+    /// Upright faces to both sides of `q`, between a lower and an upper line.
+    pub fn faces(&self, key: Mat, line: &[[f64; 3]], q: f64, half: f64, color: u32) {
+        for pair in line.windows(2) {
+            let [[a, al, ah], [z, zl, zh]] = [pair[0], pair[1]];
+            let sides: &[f64] = if half > 0. { &[-1., 1.] } else { &[1.] };
+            for k in sides {
+                let u = q + k * half;
+                let corners = [(self.at)(a, u, al), (self.at)(z, u, zl), (self.at)(z, u, zh), (self.at)(a, u, ah)];
+                self.quad_to(key, corners, (self.at)(a, u + k, al), color);
+            }
+        }
+    }
+}
+
 impl Climb<'_> {
     fn slope(&self) -> f64 {
         self.rise / self.run
@@ -186,52 +242,17 @@ impl Climb<'_> {
     fn at(&self, t: f64, q: f64, h: f64) -> Vector3 {
         self.b.coord(self.d + self.way * t, q + self.drift * t, self.f + h)
     }
-    /// A quad that is seen from the side of `eye`.
+    fn rig<T>(&self, draw: impl FnOnce(&Rig) -> T) -> T {
+        draw(&Rig { b: self.b, at: &|t, q, h| self.at(t, q, h) })
+    }
     fn quad_to(&self, key: Mat, corners: [Vector3; 4], eye: Vector3, color: u32) {
-        let [p, q, r, s] = self.facing(corners.map(|c| (c, [0.; 2])), eye).map(|c| c.0);
-        self.b.quad(key, p, q, r, s, color, 1.);
+        self.rig(|r| r.quad_to(key, corners, eye, color));
     }
-    fn facing(&self, c: [(Vector3, [f64; 2]); 4], eye: Vector3) -> [(Vector3, [f64; 2]); 4] {
-        let from = |a: Vector3, p: Vector3| [p.x - a.x, p.y - a.y, p.z - a.z];
-        // Across the corners, so that a quad may end in a point.
-        let ([ax, ay, az], [bx, by, bz], [ex, ey, ez]) = (from(c[0].0, c[2].0), from(c[1].0, c[3].0), from(c[0].0, eye));
-        let to = (ay * bz - az * by) * ex + (az * bx - ax * bz) * ey + (ax * by - ay * bx) * ez;
-        if to < 0. { [c[0], c[3], c[2], c[1]] } else { c }
-    }
-    /// A flat bar along `path`, `wide` and `thick` metres, mitred at the bends.
     fn bar(&self, key: Mat, path: &[[f64; 2]], q: f64, wide: f64, thick: f64, color: u32) {
-        let n = path.len();
-        let normal = |i: usize| {
-            let (a, z) = (path[i.saturating_sub(1)], path[(i + 1).min(n - 1)]);
-            let (x, y) = (z[0] - a[0], z[1] - a[1]);
-            let l = js::hypot(&[x, y]);
-            [-y / l, x / l]
-        };
-        let edge = |i: usize, side: f64, up: f64| {
-            let ([t, h], [x, y]) = (path[i], normal(i));
-            self.at(t + x * up * thick / 2., q + side * wide / 2., h + y * up * thick / 2.)
-        };
-        for i in 1..n {
-            let ([t, h], [x, y]) = ([(path[i - 1][0] + path[i][0]) / 2., (path[i - 1][1] + path[i][1]) / 2.], normal(i));
-            for k in [-1., 1.] {
-                let flat = [edge(i - 1, -1., k), edge(i, -1., k), edge(i, 1., k), edge(i - 1, 1., k)];
-                self.quad_to(key, flat, self.at(t + x * k, q, h + y * k), color);
-                let flank = [edge(i - 1, k, -1.), edge(i, k, -1.), edge(i, k, 1.), edge(i - 1, k, 1.)];
-                self.quad_to(key, flank, self.at(t, q + k, h), color);
-            }
-        }
+        self.rig(|r| r.bar(key, path, q, wide, thick, color));
     }
-    /// Upright faces to both sides of `q`, between a lower and an upper line.
     fn faces(&self, key: Mat, line: &[[f64; 3]], q: f64, half: f64, color: u32) {
-        for pair in line.windows(2) {
-            let [[a, al, ah], [z, zl, zh]] = [pair[0], pair[1]];
-            let sides: &[f64] = if half > 0. { &[-1., 1.] } else { &[1.] };
-            for k in sides {
-                let u = q + k * half;
-                let corners = [self.at(a, u, al), self.at(z, u, zl), self.at(z, u, zh), self.at(a, u, ah)];
-                self.quad_to(key, corners, self.at(a, u + k, al), color);
-            }
-        }
+        self.rig(|r| r.faces(key, line, q, half, color));
     }
     /// A whole lane without its sides: the dark body, the steps and the plates.
     /// `wide` is the room between the skirts.
@@ -253,10 +274,10 @@ impl Climb<'_> {
             let (low, top) = (j * self.rise, (j + 1.) * self.rise + 0.004);
             let quad = |c: [[f64; 4]; 4]| c.map(|[t, k, h, v]| (self.at(t, q + k * wide / 2., h), [(k + 1.) / 2., v]));
             let tread = quad([[a, -1., top, 0.], [a, 1., top, 0.], [z, 1., top, 1. - RISER], [z, -1., top, 1. - RISER]]);
-            self.b.quad_uv(key, self.facing(tread, up), WHITE);
+            self.b.quad_uv(key, facing(tread, up), WHITE);
             let a = a - 0.004;
             let riser = quad([[a, -1., low, 1. - RISER], [a, 1., low, 1. - RISER], [a, 1., top, 1.], [a, -1., top, 1.]]);
-            self.b.quad_uv(key, self.facing(riser, self.at(a - 1000., q, low)), WHITE);
+            self.b.quad_uv(key, facing(riser, self.at(a - 1000., q, low)), WHITE);
         }
     }
     /// Plate in the floor with the comb at its end.
@@ -273,7 +294,7 @@ impl Climb<'_> {
         let key = plate_print(b);
         let (l, r) = (q - wide / 2., q + wide / 2.);
         let corners = [(a, l), (a, r), (z, r), (z, l)].map(|(t, u)| (self.at(t, u, 0.022), [u - l, t - a]));
-        b.quad_uv(key, self.facing(corners, self.at(0., q, 1000.)), WHITE);
+        b.quad_uv(key, facing(corners, self.at(0., q, 1000.)), WHITE);
         let along = |t: f64| self.d + self.way * t;
         b.box_(Mat::STEEL, along((a + z) / 2.), q, self.f + 0.01, wide + 0.03, 0.02, z - a + 0.03, 0x85898a);
         b.box_(Mat::STEEL, along(-0.1), q, self.f + 0.02, wide, 0.012, 0.16, 0x3f4345);
@@ -357,6 +378,67 @@ impl Climb<'_> {
         b.box_(Mat::RUBBER, along(t - 0.052), q + self.drift * t, self.f + 0.76, 0.1, 0.42, 0.006, 0x0e1011);
         let yaw = if self.way > 0. { 0. } else { PI };
         b.face(signal_print(b, enter), along(t - 0.057), q + self.drift * t, self.f + 0.88, 0.085, 0.085, yaw, WHITE, 0.);
+    }
+}
+
+/// The upper end of an escalator in a street exit, where the steps begin to go
+/// down at `t` 0, between the lines `l` and `r`. The handrail bends down until it
+/// passes below the floor (stair_pit.rs goes on from there). Round ends with
+/// steel trims and a grooved plate: 528, 23705, 1128 and 18999. `slope` is that
+/// of the steps below.
+pub fn street_head(b: &Batch, at: &dyn Fn(f64, f64, f64) -> Vector3, [l, r]: [f64; 2], front: f64, slope: f64, side: Side) {
+    const TOP: f64 = 0.93;
+    const LOW: f64 = 0.2;
+    const COVER: f64 = 0.125;
+    let rig = Rig { b, at };
+    // Middle of the round end.
+    let radius = (TOP - LOW) / 2.;
+    let turn = -0.965;
+    let last = 1.55;
+    let line = |t: f64| -bent(t, slope);
+    let bow = |i: usize| -BEND + BEND * i as f64 / 4.;
+    let round = |inset: f64| {
+        let r = radius - inset;
+        let mut path = vec![[turn + 0.16, LOW + radius - r]];
+        path.extend((0..=10).map(|i| js::PI * (i as f64 / 10. - 0.5)).map(|a| [turn - r * js::cos(a), LOW + radius + r * js::sin(a)]));
+        path.extend((0..=8).map(|i| [bow(i), TOP - inset + line(bow(i))]));
+        // Down to the floor, where the trim ends a little sooner.
+        let end = last - inset / slope;
+        path.push([end, TOP - inset + line(end)]);
+        path
+    };
+    let mut face: Vec<[f64; 3]> = (0..=6)
+        .map(|i| js::PI / 2. * i as f64 / 6.)
+        .map(|a| [turn - radius * js::cos(a), LOW + radius - radius * js::sin(a), LOW + radius + radius * js::sin(a) - 0.02])
+        .collect();
+    face.extend((0..=8).map(|i| [bow(i), js::max(0.03, LOW + line(bow(i))), TOP - 0.02 + line(bow(i))]));
+    face.push([last - 0.03, 0.03, 0.033]);
+    for p in &mut face {
+        p[2] = js::max(p[1], p[2]);
+    }
+    let base = [[turn + 0.1, 0., LOW], [-0.02, 0., LOW + line(-0.02)]];
+    for q in [l, r] {
+        match side {
+            Side::Steel(color) => rig.faces(Mat::STEEL, &face, q, 0.035, color),
+            Side::Glass(color) | Side::Tint(color) => {
+                rig.faces(if matches!(side, Side::Tint(_)) { tinted(b) } else { Mat::GLASS }, &face, q, 0., color)
+            }
+        }
+        rig.bar(Mat::STEEL, &round(0.036), q, 0.1, 0.024, 0xc3c7c8);
+        rig.bar(Mat::RUBBER, &round(0.), q, 0.082, 0.05, 0x17181a);
+        // The cover below, as wide as the one that goes on down the shaft.
+        rig.faces(Mat::STEEL, &base, q, COVER, 0x9da09f);
+        rig.bar(Mat::STEEL, &[[turn + 0.1, LOW], [-0.02, LOW + line(-0.02)]], q, 2. * COVER, 0.012, 0xb4b8b9);
+        let end = [(-1., 0.), (1., 0.), (1., LOW), (-1., LOW)].map(|(k, h)| at(turn + 0.1, q + k * COVER, h));
+        rig.quad_to(Mat::STEEL, end, at(turn - 1., q, LOW), 0x7d8183);
+    }
+    // Plate from before the ends to the comb.
+    let up = at(0., (l + r) / 2., 1000.);
+    let flat = |t: [f64; 2], q: [f64; 2], h: f64| [(t[0], q[0]), (t[0], q[1]), (t[1], q[1]), (t[1], q[0])].map(|(t, q)| (at(t, q, h), [q, t]));
+    b.quad_uv(plate_print(b), facing(flat([front, 0.], [l - COVER, r + COVER], 0.03), up), WHITE);
+    let (l, r) = (l + COVER, r - COVER);
+    for (t, h, color) in [([-0.17, 0.], 0.034, 0x3f4345), ([-0.05, 0.], 0.038, 0xe0b62e)] {
+        rig.quad_to(Mat::PAINT, flat(t, [l, r], h).map(|c| c.0), up, color);
     }
 }
 

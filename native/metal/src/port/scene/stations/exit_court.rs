@@ -140,7 +140,8 @@ pub fn exit_court(b: &Batch, e: &Entrance, s: &Site, paving: &dyn Fn(f64, f64) -
                 continue;
             }
             let at = |u: f64, v: f64| (s.point)(u, level(u, v) + 0.02, v);
-            b.quad(Mat::BUMPS, at(a0, c0), at(a1, c0), at(a1, c1), at(a0, c1), 0xffffff, 0.3);
+            // Seen from above.
+            b.quad(Mat::BUMPS, at(a0, c1), at(a1, c1), at(a1, c0), at(a0, c0), 0xffeccf, 0.3);
         }
     };
     let line = foot - 0.45;

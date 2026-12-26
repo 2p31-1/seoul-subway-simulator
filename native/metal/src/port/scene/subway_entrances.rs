@@ -18,8 +18,8 @@ use super::stations::hall_stands::plain_halls;
 use super::stations::street_lifts::at_street_lift;
 use super::stations::suin_exit::{front_parts, sheet, suin};
 use super::stations::exit_form::{
-    PANE, RISER, Site, barrel_roof, cap_roof, escalator_heads, exit_form, exit_pole, flare_roof, front_steps, front_visor, iron_rail, lanes,
-    pier_roof, pier_signs, roof_head, round_walls, sloped_roof, stone_posts, truss_roof, lean_side, steps_reach,
+    GUIDE, PANE, RISER, Site, barrel_roof, cap_roof, escalator_heads, exit_form, exit_pole, flare_roof, front_steps, front_visor, iron_rail, lanes,
+    pier_roof, pier_signs, roof_head, round_walls, sloped_roof, stone_posts, truss_roof, lean_side, steps_reach, studs,
 };
 use crate::canvas::{Align, Baseline, Font, canvas_map, hex};
 use super::campus::TRIANGLE;
@@ -470,7 +470,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             // The guide blocks turn with the way out, on to those of the pavement.
             let strip = |from: [f64; 3], to: [f64; 3], across: [f64; 2]| {
                 let at = |p: [f64; 3], k: f64| point(p[0] + across[0] * k, p[1], p[2] + across[1] * k);
-                b.quad(Mat::PAINT, at(from, -0.15), at(to, -0.15), at(to, 0.15), at(from, 0.15), 0xf1c046, 1.);
+                b.quad(Mat::RIBS, at(to, -0.15), at(to, 0.15), at(from, 0.15), at(from, -0.15), GUIDE, 0.3);
             };
             strip([0., 0.026, front], [0., 0.026, middle - 0.15], [1., 0.]);
             if flight > 0. {
@@ -489,7 +489,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 // Warning blocks across the whole flight at its foot and its head.
                 let warning = |u: f64, h: f64| {
                     let at = |k: f64, v: f64| point(u + side * k, h, v);
-                    b.quad(Mat::PAINT, at(0., front - 0.06), at(0., brink + 0.06), at(0.3, brink + 0.06), at(0.3, front - 0.06), 0xf1c046, 1.);
+                    b.quad(Mat::BUMPS, at(0., front - 0.06), at(0., brink + 0.06), at(0.3, brink + 0.06), at(0.3, front - 0.06), GUIDE, 0.3);
                 };
                 warning(flat - side * 0.45, 0.026);
                 warning(out + side * 0.08, rise + 0.018);
@@ -533,7 +533,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 ground: &|u, v| ground(u, v + out) - y,
                 ..site
             };
-            front_steps(e, &below, form.steps, skirt);
+            front_steps(b, e, &below, form.steps, skirt);
         } else if ahead > 0. && !court && beside.is_none() {
             let v = front - ahead;
             let end = |u: f64| {
@@ -544,20 +544,20 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             let on = paving(0., v - 1.);
             if to_street.is_some() && on.is_finite() {
                 let on = |u| point(u, on + 0.028 - y, v - 1.);
-                b.quad(Mat::PAINT, end(-0.15), end(0.15), on(0.15), on(-0.15), 0xf1c046, 1.);
+                b.quad(Mat::RIBS, end(-0.15), end(0.15), on(0.15), on(-0.15), GUIDE, 0.3);
             }
             b.quad(
-                Mat::PAINT,
+                Mat::RIBS,
                 point(-0.15, 0.026, front),
                 point(0.15, 0.026, front),
                 end(0.15),
                 end(-0.15),
-                0xf1c046,
-                1.,
+                GUIDE,
+                0.3,
             );
         }
         if !stepped {
-            block(Mat::PAINT, 0., 0.014, front + 0.34, w - 0.43, 0.028, 0.29, 0xf1c046);
+            studs(b, &|u, v| point(u, 0.028, v), [0.215 - w / 2., w / 2. - 0.215], [front + 0.19, front + 0.49]);
         }
         if attached || e.above {
             block(Mat::GLASS, 0., 1.32, back - 0.12, w - 0.32, 2.64, 0.12, 0x738e94);
