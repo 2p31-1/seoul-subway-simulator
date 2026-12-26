@@ -8,6 +8,7 @@ use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
 use crate::scene::open_station::Apron;
 use crate::scene::ballast::ballast;
 use crate::scene::split_side::CHUNCHEON_ROADS;
+use crate::scene::stations::cheongnyangni_mainline::mainline_island;
 use crate::scene::other_lines::{self, Beyond, SHOULDER, Track, beyond, one_hall, partners};
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::rail_ground::{PierSite, rail_crosshead, rail_foot, rail_pier_site};
@@ -60,15 +61,15 @@ fn islands(line: &Line, code: &str) -> &'static [Island] {
         (_, "K118") => {
             &[Island { left: -17.05, right: -6.25, of: Some(Beyond { line: "K1", left: Some(Track::Down), right: Some(Track::Up) }), ..HOEGI }]
         }
-        // Platforms 1 and 2, then 7 and 8, seen from platform 4 (OSM 623814227 and
-        // 623814221). Gyeongchun trains at platform 2 see 3 to 6 instead.
+        // Platforms 1 and 2, seen from platform 4 (OSM 623814227). Gyeongchun trains at
+        // platform 2 see 3 to 6 instead. For 7 and 8 see cheongnyangni_mainline.rs.
         // The Jungang island beside it, on the same level (25763).
         ("K1", "123") => &[HOEGI],
         ("Kf", "K117") => &[
             Island { left: 8., right: 15.8, of: Some(Beyond { line: "Kc", left: None, right: Some(Track::Down) }), ..CHEONGNYANGNI },
             Island { left: 24.8, right: 33.2, of: Some(Beyond { line: "Kc", left: Some(Track::Up), right: None }), ..CHEONGNYANGNI },
         ],
-        (_, "K117") => &[Island { of: Some(Beyond { line: "Kf", left: None, right: Some(Track::Down) }), ..CHEONGNYANGNI }, Island { left: 27., right: 35., doors: false, ..CHEONGNYANGNI }],
+        (_, "K117") => &[Island { of: Some(Beyond { line: "Kf", left: None, right: Some(Track::Down) }), ..CHEONGNYANGNI }],
         // Neunggok: platforms 3 to 6, Seohae Line in the middle (27939, 27940).
         (_, "K321") => &[
             Island { of: Some(Beyond { line: "Ki", left: Some(Track::Siding), right: Some(Track::Down) }), ..NEUNGGOK },
@@ -676,6 +677,9 @@ pub fn neighbours(b: &Batch, st: &Platform, f: f64) {
     let rows = if korail(c) || c.line.code == "Ki" && c.line.shared || line_one(c) { islands(&c.line, code) } else { &[] };
     if rows.is_empty() {
         return;
+    }
+    if code == "K117" && c.line.code.starts_with("Kc") {
+        mainline_island(b, st);
     }
     let (from, to, gap) = (platform_end(c, st, -1.), platform_end(c, st, 1.), gap_at(c, st.d));
     if code == "K138" && !c.line.shared {
