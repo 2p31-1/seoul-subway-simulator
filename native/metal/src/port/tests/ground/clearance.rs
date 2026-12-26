@@ -10,7 +10,7 @@
 //! KNOWN에 적힌 만큼까지만 모든 계통에서 봐준다.
 //! seam, span, bearing은 structures.rs에 있다.
 use super::structures::Structures;
-use super::{land, lines, Runs, FILES};
+use super::{land, land_of, lines, Runs, FILES};
 use seoul_port::course::{Course, Platform};
 use seoul_port::geom::Matrix4;
 use seoul_port::material::{mat, Mat, Surfaces};
@@ -527,6 +527,38 @@ impl<'a> Ride<'a> {
         let built = self.built(a, z);
         [d - 3., d + 3.].iter().all(|d| self.roads(&built, *d).iter().any(|r| (r[0] - x).abs() < 0.8))
     }
+    /// 제 선로만 `a`에서 `z`까지 본다. 두 레일 가운데 하나가 없는 가장 긴 길이와 그 끝을 돌려준다. 들어온 깊이는
+    /// `own_hit`에 남는다. `track`이 건너뛰는 구내에서도 레일을 센다.
+    fn own_road(&mut self, a: f64, z: f64) -> [f64; 2] {
+        let (c, kit) = (self.c, self.kit.clone());
+        let last = (c.length / SECTION).ceil() as usize - 1;
+        let model = |i: usize| track_section(c, &kit, i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION)).model;
+        let (first, end) = ((a / SECTION) as usize, ((z / SECTION) as usize).min(last));
+        let (mut before, mut now) = (first.checked_sub(1).map(model), model(first));
+        let (mut missing, mut longest) = ([0f64; 2], [0f64; 2]);
+        for i in first..=end {
+            let next = (i < last).then(|| model(i + 1));
+            let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
+            let around: Vec<&Model> = before.iter().chain(&next).collect();
+            let built = Stretch::beside(&now, &around, c, a, z);
+            self.hits(&built, &built, a, z);
+            for d in (0..).map(|j| a + 0.25 + f64::from(j) * 0.5).take_while(|d| *d < z) {
+                let heads = built.across(d, |m| m == Mat::CHROME);
+                for (side, missing) in [-1., 1.].iter().zip(&mut missing) {
+                    let x = side * self.gauge / 2.;
+                    let there = heads.iter().any(|[l, r]| l[0] - 0.05 < x && r[0] + 0.05 > x && l[1].max(r[1]).abs() < CANT);
+                    *missing = if there { 0. } else { *missing + 0.5 };
+                    if *missing > longest[0] {
+                        longest = [*missing, d];
+                    }
+                }
+            }
+            before = Some(now);
+            let Some(next) = next else { break };
+            now = next;
+        }
+        longest
+    }
     fn track(&mut self) {
         let c = self.c;
         let count = (c.length / SECTION).ceil() as usize;
@@ -967,6 +999,53 @@ fn every_line_is_measured() {
     measured.sort_unstable();
     assert_eq!(all, measured);
     assert!(HELD.iter().all(|key| MEASURED.contains(key)));
+}
+
+/// `measure`는 계통마다 기본 열차 하나만 잰다. 1호선에서는 종별과 서는 역에 따라 다른 선로를 달리므로, 노량진 남쪽의
+/// 배치가 갈리는 영등포부터 구로 남쪽까지를 종별마다 한 열차씩 잰다.
+#[test]
+fn every_kind_of_train_of_line_one_has_a_road() {
+    use seoul_port::seoul::map::l1::{road_kind, south_turn};
+    use seoul_port::seoul::network::departure;
+    use seoul_port::seoul::service::{Booking, read_runs, runs_file};
+    // 분기기의 결선부에서 레일 한쪽이 비는 길이보다 길면 끊긴 것이다. 추정.
+    const FROG: f64 = 4.;
+    let mut seen = HashSet::new();
+    let mut bad = vec![];
+    for (key, day) in ["K1", "K1S", "K1D"].into_iter().flat_map(|key| [(key, 0.), (key, 1.)]) {
+        let runs = read_runs(&seoul_port::seoul::city::read(&format!("data/{}", runs_file(key, day))).unwrap(), key).unwrap();
+        let stops = &FILES.db.route(key).stops;
+        let names: Vec<&str> = stops.iter().map(|s| s.name.as_str()).collect();
+        for run in runs.iter().filter(|r| r.key == key) {
+            let kind = south_turn(key, &names, run).or(road_kind(key, &names, run));
+            let through = ["영등포", "구로"].iter().any(|name| run.calls.iter().any(|c| names.get(c.station as usize) == Some(name)));
+            if !through || !seen.insert((key, run.dir > 0., run.type_.to_string(), kind)) {
+                continue;
+            }
+            let booking = Booking { run: run.clone(), day, at: 0, runs: runs.clone() };
+            let (plan, tracks) = departure(&FILES.db, key, run.calls[0].station as usize, run.dir, Some(&booking), None);
+            let c = Arc::new(Course::new(&plan.line, run.dir, &tracks));
+            if !c.line.shared {
+                continue;
+            }
+            let near: Vec<f64> = c.stations.iter().filter(|s| matches!(&*s.stop.name, "영등포" | "구로")).map(|s| s.d).collect();
+            let _land = land_of(&c);
+            let mut ride = Ride::new(&c);
+            let [a, z] = ride.reach;
+            let a = a.max(near.iter().copied().fold(f64::INFINITY, f64::min) - 1500.);
+            let z = z.min(near.iter().copied().fold(f64::NEG_INFINITY, f64::max) + 1500.);
+            let [missing, at] = ride.own_road(a, z);
+            let s = c.nearest(at);
+            let name = format!("{key} {} {} {:?} {}", run.dir, run.type_, kind, run.number);
+            let row = format!("{name}: 들어온 깊이 {:.2} m, 레일 없는 길이 {missing:.1} m ({} {:+.0} m까지)", ride.own_hit, s.stop.name, at - s.d);
+            let _ = writeln!(std::io::stderr(), "{row}");
+            ride.runs.list(&name, &c, SLAB);
+            if ride.own_hit > OWN || missing > FROG {
+                bad.push(row);
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
 }
 
 // 일부러 넣은 상자를 직선과 가장 굽은 자리에서 잡는지 본다. 한 뼘 밖의 상자는 놓아둔다.
