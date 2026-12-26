@@ -143,6 +143,8 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper, room: &Room) {
         "328" => {
             boards(b, upper);
             pillar(b, upper, room);
+            frieze(b, upper, room);
+            blue_well(b, upper, room);
         }
         "331" => wooden_bench(b, upper, room),
         "332" => black_seats(b, upper, room),
@@ -292,6 +294,134 @@ fn lines_of_text(p: &Pen) {
     p.set_fill_style(hex(0x6f6c66));
     p.fill_rect(156., 40., 82., 96.);
 }
+/// Anguk: a long stone relief of carriages high on the wall behind the lit
+/// pillar (28986, 29556, 34836). The figures are our own, the place and the
+/// size are estimates.
+fn frieze(b: &Batch, upper: &Upper, room: &Room) {
+    let &Room { left, gate, z, y, top, .. } = room;
+    let (d, half) = (gate + 13.2, 2.6);
+    let tall = js::min(0.72, top - y - 2.28);
+    if d + half > z - 0.6 || tall < 0.45 || !(upper.bare)(d, half, 0) {
+        return;
+    }
+    let h = y + 2.22 + tall / 2.;
+    b.box_(Mat::BASE, d, left + 0.03, h, 0.05, tall + 0.04, half * 2. + 0.06, 0x8c8980);
+    let key = print(b, "Anguk frieze", 1024., 144., 0.62, carriages);
+    b.face(key, d, left + 0.062, h, half * 2., tall, HALF, WHITE, 0.);
+}
+/// Wheels, shafts and walkers, each first as a shade and then as lit stone.
+fn carriages(p: &Pen) {
+    p.set_fill_style(hex(0xaeaa9f));
+    p.fill_rect(0., 0., 1024., 144.);
+    let ring = |x: f64, y: f64, r: f64| {
+        p.begin_path();
+        p.arc(x, y, r, 0., PI * 2.);
+        p.stroke();
+    };
+    let line = |from: [f64; 2], to: [f64; 2]| {
+        p.begin_path();
+        p.move_to(from[0], from[1]);
+        p.line_to(to[0], to[1]);
+        p.stroke();
+    };
+    for (shift, color) in [(4., 0x77736a), (0., 0xd2cec2)] {
+        p.set_fill_style(hex(color));
+        p.set_stroke_style(hex(color));
+        p.set_line_width(7.);
+        for i in 0..4 {
+            let x = 70. + f64::from(i) * 256. + shift;
+            let y = 92. + shift;
+            ring(x, y, 40.);
+            ring(x, y, 9.);
+            for k in 0..4 {
+                let t = f64::from(k) * PI / 4.;
+                line([x - js::cos(t) * 40., y - js::sin(t) * 40.], [x + js::cos(t) * 40., y + js::sin(t) * 40.]);
+            }
+            line([x, y - 40.], [x + 110., y - 62.]);
+            for walker in [112., 152.] {
+                let u = x + walker;
+                p.begin_path();
+                p.arc(u, y - 44., 11., 0., PI * 2.);
+                p.fill();
+                p.fill_rect(u - 10., y - 32., 20., 36.);
+                line([u - 4., y], [u - 14., y + 36.]);
+                line([u + 4., y], [u + 14., y + 36.]);
+            }
+        }
+    }
+}
+/// Side of one picture of the blue tiles in metres.
+const BLUE_PITCH: f64 = 1.2;
+/// Anguk: walls of deep blue tiles stand on both sides of the stairs down to the
+/// trains (27175, 27353, 29557). Their length and thickness are estimates.
+fn blue_well(b: &Batch, upper: &Upper, room: &Room) {
+    const THICK: f64 = 0.34;
+    const LONG: f64 = 2.6;
+    let &Room { left, right, y, top, .. } = room;
+    let &Hall { well: [_, end], ref flights, .. } = upper.hall;
+    let key = blue_tiles(b);
+    let (a, z, high) = (end - LONG, end + 0.05, top - 0.02);
+    for flight in flights {
+        for s in [-1., 1.] {
+            let x = flight.x + s * (flight.width / 2. + 0.3 + THICK / 2.);
+            let (near, far) = (x - THICK / 2., x + THICK / 2.);
+            let another = flights.iter().any(|f| near < f.x + f.width / 2. && far > f.x - f.width / 2.);
+            if another || near < left + 0.9 || far > right - 0.9 {
+                continue;
+            }
+            // The core lies behind the faces of tiles.
+            b.box_(Mat::BASE, (a + z) / 2., x, (y + high) / 2., THICK - 0.02, high - y, z - a - 0.02, 0x262a62);
+            let at = |d: f64, x: f64, h: f64| b.coord(d, x, h);
+            let face = |from: [f64; 2], to: [f64; 2]| {
+                let wide = js::hypot(&[to[0] - from[0], to[1] - from[1]]) / BLUE_PITCH;
+                let up = (high - y) / BLUE_PITCH;
+                let corners = [
+                    (at(from[0], from[1], y), [0., 0.]),
+                    (at(to[0], to[1], y), [wide, 0.]),
+                    (at(to[0], to[1], high), [wide, up]),
+                    (at(from[0], from[1], high), [0., up]),
+                ];
+                let [p, q, r, t] = corners;
+                b.quad_uv(key, [p, q, r, t], WHITE);
+                b.quad_uv(key, [t, r, q, p], WHITE);
+            };
+            face([a, near], [z, near]);
+            face([a, far], [z, far]);
+            face([z, near], [z, far]);
+            face([a, near], [a, far]);
+        }
+    }
+}
+fn blue_tiles(b: &Batch) -> Mat {
+    let name = "Anguk blue tiles";
+    let key = mat(name);
+    if !b.kit.has(key) {
+        let map = canvas_map(384., 384., |p, w, _| small_blue(p, w)).repeating();
+        b.kit.set(name, Material { map: Some(Arc::new(map)), roughness: 0.3, ..Material::standard() });
+    }
+    key
+}
+/// Six tiles each way, some with a short raised mark.
+fn small_blue(p: &Pen, w: f64) {
+    p.set_fill_style(hex(0x191c45));
+    p.fill_rect(0., 0., w, w);
+    let rng = random(3280.);
+    let side = w / 6.;
+    for i in 0..6 {
+        for j in 0..6 {
+            let (x, y) = (f64::from(i) * side, f64::from(j) * side);
+            let tone = [0x2b307a, 0x303686, 0x272b6e][(rng.next() * 2.99) as usize];
+            p.set_fill_style(hex(tone));
+            p.fill_rect(x + 1.5, y + 1.5, side - 3., side - 3.);
+            if rng.next() < 0.6 {
+                p.set_fill_style(hex(0x565cae));
+                let (u, v) = (x + 8. + rng.next() * 30., y + 8. + rng.next() * 40.);
+                p.fill_rect(u, v, 16., 5.);
+            }
+        }
+    }
+}
+
 /// Radius of the lit pillar over its corners.
 const GLOW: f64 = 0.42;
 /// Anguk: a pillar of coloured light with eight sides before a screen of bent
@@ -500,6 +630,8 @@ mod tests {
         stones(&Pen::new(1024., 1024.), 1024.);
         glow(&Pen::new(64., 512.), 64., 512.);
         lines_of_text(&Pen::new(256., 160.));
+        carriages(&Pen::new(1024., 144.));
+        small_blue(&Pen::new(384., 384.), 384.);
         gate_name(&Pen::new(256., 72.));
         procession(&Pen::new(1024., 440.));
     }
