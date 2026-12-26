@@ -8,6 +8,7 @@ use crate::scene::turnout::{far_turnout_end, lone_road, platform_end, turnout_en
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::scene::wayside::road_axes;
 use crate::seoul::map::l1::{gyeongbu_mains, passing_mains};
+use crate::seoul::map::{outer_end, party_ends};
 use crate::seoul::trunk::{keeps_loop, shares, trunk_roads};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -636,6 +637,28 @@ pub fn partners<'a>(c: &'a Course, name: &str) -> Vec<(&'a Arc<Course>, &'a Plat
     let beside = |o: &&Arc<Course>| apart(h, own, &o.line.code, name) && !twice(o);
     let station = |o: &'a Arc<Course>| Some((o, o.stations.iter().find(|s| s.stop.name == name)?));
     others.courses().iter().filter(beside).filter_map(station).collect()
+}
+/// 신도림에서 3번 선로가 2호선의 방을 나온 뒤, 두 노선이 저마다의 굴로 나란히 가는 구간. 방에서 어귀
+/// 너머로 보이는 데까지 상대 노선의 굴과 선로도 함께 짓는다. 상대 노선과 그 거리를 낸다.
+pub fn past_third(c: &Course, a: f64, z: f64) -> Vec<(Arc<Course>, [f64; 2])> {
+    /// 정차점에서 잰 거리. 240 m부터는 지선이 2호선 밑으로 건너간다.
+    const SEEN: f64 = 200.;
+    let name = "신도림";
+    if c.track.lane.is_some() || !third_platform(c, name) {
+        return vec![];
+    }
+    let Some(st) = c.stations.iter().find(|s| s.stop.name == name) else { return vec![] };
+    let Some(end) = outer_end(c, st).or_else(|| party_ends(c).map(|ends| ends[0])) else { return vec![] };
+    let seen = st.d + c.dir * SEEN;
+    let (from, to) = (js::max(a, js::min(end, seen)), js::min(z, js::max(end, seen)));
+    if to - from < 0.01 {
+        return vec![];
+    }
+    let there = |o: &Course, t: &Platform| {
+        let [p, q] = [from, to].map(|d| t.d + (d - st.d) * c.dir * o.dir);
+        [js::min(p, q), js::max(p, q)]
+    };
+    partners(c, name).into_iter().filter(|(o, _)| matches!(&*o.line.code, "K2" | "K2D")).map(|(o, t)| (o.clone(), there(o, t))).collect()
 }
 /// `d`에서 시작해 `x`, `z`에 가장 가까운 거리를 찾는다.
 fn settle(c: &Course, mut d: f64, x: f64, z: f64) -> f64 {

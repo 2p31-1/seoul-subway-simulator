@@ -2,6 +2,7 @@
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::{mix, smoothstep, Dir, Stop};
+use crate::scene::way::gap_at;
 use std::sync::{Arc, OnceLock};
 
 // West from the station centre. The two branch stop_position nodes are
@@ -148,7 +149,8 @@ pub fn seongsu_rows(c: &Course) -> Option<Junction> {
             let i = i as f64;
             let d = start + sign * i * 5.;
             let w = (d - centre) * sign;
-            let far = c.place(d, -BASE, 0.);
+            // 이 칸의 끝에서 이어지는 선로는 `gap_at`의 간격으로 놓인다.
+            let far = c.place(d, if exact { gap_at(c, d) * c.layout_sign(d) } else { -BASE }, 0.);
             std::array::from_fn(|k| {
                 let r = roads[k];
                 let main = k == 1 || k == 2;

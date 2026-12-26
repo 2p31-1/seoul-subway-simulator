@@ -3,6 +3,7 @@ use super::clearance::Stretch;
 use super::{FILES, land};
 use seoul_port::material::{Mat, Surfaces};
 use seoul_port::scene::geometry::Batch;
+use seoul_port::scene::rail_signals::plan_head;
 use seoul_port::scene::wayside::wayside;
 use seoul_port::scene::wayside_plan::{WaysidePlan, WaysideSite};
 use seoul_port::seoul::track_spacing::shared_route;
@@ -18,9 +19,12 @@ fn equipment_of_the_opposite_road_stands_at_its_rails() {
         let (c, _) = land(&line.code, 1.);
         let plan = WaysidePlan::of(&c);
         for site in &plan.sites {
-            let (d, beacon) = match site {
-                WaysideSite::Beacon(b) if b.reverse => (b.d, true),
-                WaysideSite::Signal(s) if s.reverse => (s.d, false),
+            // 지상자의 고무판과 전선은 레일 바로 아래, 신호기의 기초는 레일에서 0.39 m 아래부터다.
+            // 국철의 신호기는 기초가 더 깊어 0.66 m 아래부터다.
+            let (d, beacon, fits) = match site {
+                WaysideSite::Beacon(b) if b.reverse => (b.d, true, -0.26..-0.08),
+                WaysideSite::Signal(s) if s.reverse && plan_head::applies(&c, s) => (s.d, false, -0.72..-0.6),
+                WaysideSite::Signal(s) if s.reverse => (s.d, false, -0.45..-0.33),
                 _ => continue,
             };
             let rise = c.beside(d);
@@ -32,7 +36,6 @@ fn equipment_of_the_opposite_road_stands_at_its_rails() {
             let batch = Batch::new(&c, &kit, "");
             wayside(&batch, a, z);
             let model = Stretch::new(&batch.finish(), &c, d - 5., d + 5.);
-            // 지상자의 고무판과 전선은 레일 바로 아래, 신호기의 기초는 레일에서 0.39 m 아래부터다.
             let part = if beacon { Mat::RUBBER } else { Mat::CEMENT };
             let near = model.pieces.iter().filter(|p| p.material == part).flat_map(|p| p.at).filter(|p| (p[0] - d).abs() < 1.);
             let foot = near.map(|p| p[2] - rise).fold(f64::INFINITY, f64::min);
@@ -40,8 +43,7 @@ fn equipment_of_the_opposite_road_stands_at_its_rails() {
                 continue;
             }
             *(if beacon { &mut beacons } else { &mut signals }) += 1;
-            let fits = if beacon { (-0.26..-0.08).contains(&foot) } else { (-0.45..-0.33).contains(&foot) };
-            if !fits {
+            if !fits.contains(&foot) {
                 let kind = if beacon { "beacon" } else { "signal" };
                 wrong.push(format!("{} {kind} at {d:.0}: {foot:+.2} m from rails {rise:+.2} m up", line.code));
             }

@@ -229,19 +229,28 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
                 continue;
             }
             if yard && i == buffers - 1. {
+                // The road ends 498 m east of the centre, 2 m before the edge of the slab.
+                let stop = |r: f64, h: f64| *p(r, h).lerp(q(r, h), 0.6);
                 for s in [-1., 1.] {
-                    b.rod(Mat::STEEL, p(s * 0.75, 0.), p(s * 0.75, 1.), 0.1, 0x454746, 0.);
+                    b.rod(Mat::STEEL, stop(s * 0.75, 0.), stop(s * 0.75, 1.), 0.1, 0x454746, 0.);
                 }
-                b.rod(Mat::PAINT, p(-1.25, 1.), p(1.25, 1.), 0.17, 0xe7e2db, 0.24);
+                b.rod(Mat::PAINT, stop(-1.25, 1.), stop(1.25, 1.), 0.17, 0xe7e2db, 0.24);
                 for r in [-1., 0., 1.] {
-                    b.rod(Mat::PAINT, p(r - 0.2, 1.), p(r + 0.2, 1.), 0.18, 0xaa3029, 0.25);
+                    b.rod(Mat::PAINT, stop(r - 0.2, 1.), stop(r + 0.2, 1.), 0.18, 0xaa3029, 0.25);
                 }
             }
             let edge = outside * 2.32;
             // The deck carries on to the foot of the screen in place of a railing.
             let beside = |s: &ScreenLine| k as usize == if (i as usize) < s.split { s.branch } else { s.main };
             if screened.iter().any(beside) && !barriers(&b.course, d, d + 0.1).is_empty() {
-                strip(Mat::CEMENT, 2.45 * outside, -0.46, 3.5 * outside, -0.46, 0xa8a398);
+                // Where the screen of the mains steps in from the branch below, so does its foot.
+                let main = k == 1. || k == 2.;
+                let [u, v] = [d, d + sign * 5.].map(|d| {
+                    let inset = screened.iter().filter(|s| main && beside(s)).map(|s| s.inset(d)).fold(0., js::max);
+                    (3.5 - inset) * outside
+                });
+                let x = 2.45 * outside;
+                b.quad(Mat::CEMENT, p(x, -0.46), q(x, -0.46), q(v, -0.46), p(u, -0.46), 0xa8a398, 1.);
             } else {
                 strip(Mat::CEMENT, edge, -0.45, edge, 0.25, 0x98968b);
                 b.rod(Mat::STEEL, p(edge, 0.93), q(edge, 0.93), 0.04, 0x707571, 0.);
@@ -293,9 +302,16 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
                         0.24,
                     );
                 }
+                // The rails of two pieces meet in the cross section of the row between them.
+                let across = |n: usize| {
+                    let [[ax, _, az, _], [bx, _, bz, _]] = [rows[n.saturating_sub(1)][1], rows[(n + 1).min(rows.len() - 1)][1]];
+                    let right = *v3(az - bz, 0., bx - ax).normalize();
+                    if right.dot(normal) < 0. { v3(-right.x, 0., -right.z) } else { right }
+                };
+                let ends = [across(i + j - 1), across(i + j)];
                 for r in [-0.751, 0.751] {
-                    let mut u = *p.clone().add_scaled_vector(normal, r);
-                    let mut v = *q.clone().add_scaled_vector(normal, r);
+                    let mut u = *p.clone().add_scaled_vector(ends[0], r);
+                    let mut v = *q.clone().add_scaled_vector(ends[1], r);
                     u.y -= 0.07;
                     v.y -= 0.07;
                     b.rod(Mat::RAIL_WEB, u, v, 0.07, 0x76543c, 0.055);

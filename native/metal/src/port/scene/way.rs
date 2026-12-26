@@ -43,7 +43,7 @@ use super::seoul_tunnel::{
 };
 use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
-use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_beside, between_level, handovers, mate_roads, other_roads, rise};
+use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_beside, between_level, handovers, mate_roads, other_roads, past_third, rise};
 use super::sunk_beside::{slab_beside, risen_way, sunk, sunk_way};
 use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads, road_beside, yongsan_jungang};
 use super::split_side::split_side;
@@ -138,7 +138,7 @@ fn split_at(c: &Course, d: f64) -> f64 {
         return t * (1. + t - t * t);
     }
     // The outer roads of Sindorim go on to the branch at one end.
-    if let Some(end) = crate::seoul::map::outer_end(c, s).filter(|end| (d - s.d) * (end - s.d) > 0.) {
+    if let Some(end) = crate::seoul::map::outer_end(c, s).filter(|end| (d - s.d) * (end - s.d) >= 0.) {
         return if js::abs(d - s.d) <= js::abs(end - s.d) + 1e-6 { 1. } else { 0. };
     }
     let next = if d > s.d { c.stations.get(s.index + 1) } else { s.index.checked_sub(1).map(|i| &c.stations[i]) };
@@ -2320,6 +2320,19 @@ pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64, street
         terminal_markers(b, a, z);
         lamps
     };
+    // The loop lays the road of its branch only as far as the branch keeps to it.
+    let down = c.track.lane.as_ref().map_or(c, |lane| &lane.course);
+    let cut = crate::seoul::map::party_ends(down).map(|ends| c.track.lane.as_ref().map_or(ends[0], |lane| lane.reference(ends[0])));
+    if let Some(cut) = cut.filter(|d| *d > a + 0.01 && *d < z - 0.01) {
+        let first = track_beside(c, kit, a, cut, streets.clone());
+        let mut out = track_beside(c, kit, cut, z, streets);
+        out.model.append(0, first.model);
+        out.lamps = out.lamps.or(first.lamps);
+        if let Some(lamps) = &mut out.lamps {
+            lamps.attach(&out.model);
+        }
+        return out;
+    }
     let home = Home::of(c, a, z, common);
     if Arc::ptr_eq(&home.course, c) {
         return track_along(c, kit, a, z, streets, own);
@@ -2370,7 +2383,7 @@ fn track_along(
     }
     let mut model = b.finish();
     // The way of the lines beside this one, the same from either.
-    for (o, [from, mut to]) in along_within(c, a, z) {
+    for (o, [from, mut to]) in along_within(c, a, z).into_iter().chain(past_third(c, a, z)) {
         // The Bundang Line goes into its tunnel south of Wangsimni, still beside this one: with its mouth.
         if o.line.code == "Kd" && o.track.zones.iter().any(|zone| js::abs(zone[0] - to) < 0.01) && o.tunnel(to + 0.1) {
             to += 0.5;
