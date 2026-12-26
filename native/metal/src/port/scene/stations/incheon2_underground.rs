@@ -621,6 +621,14 @@ impl Access {
 /// Four courses of a tile picture, .69 m high.
 const COURSE: f64 = 0.1725;
 
+/// The panels beside the stairs stand upright under the lamps over the doors and
+/// look as bright as the cover of the doors, about 200 of 255 on both in #7264,
+/// #1977 and #3350. The shade they share with it came out at 241.
+const FACE: f64 = 0.6;
+fn dimmed(c: Color, k: f64) -> Color {
+    Color { r: c.r * k, g: c.g * k, b: c.b * k }
+}
+
 /// Stairs from one side and a pair of escalators from the other lead to the
 /// same landing above. White panels close the space under both flights.
 #[allow(clippy::too_many_arguments)]
@@ -718,9 +726,9 @@ pub fn access(
         };
         let tiles = flank.filter(|_| outer).and_then(|f| Some((f.tiles?, f.color)));
         let face = match flank.filter(|_| outer) {
-            None => white,
+            None => dimmed(white, FACE),
             Some(Flank { tiles: Some(_), .. }) => tint(0xc9c7c2, 1.9),
-            Some(flank) => flank.color,
+            Some(flank) => dimmed(flank.color, 0.8),
         };
         let deep = if flank.is_some_and(|f| f.line.is_some()) { 0.045 } else { 0.016 };
         // With a bay below the landing the panels stop where the flight passes
@@ -769,6 +777,12 @@ pub fn access(
         }
         let base = if bay { roof } else { f };
         if !bay {
+            // The dark plinth goes on to the foot of either flight (#7264).
+            for (low, high) in [(-FOOT, top), (start, finish)] {
+                let from = low + (high - low) * 0.13 / (hall - f);
+                let q = u + o * 1.45;
+                b.quad(Mat::GRANITE, p(from, q, f), p(high, q, f), p(high, q, f + 0.13), p(from, q, f + 0.13), 0x343536, 1.);
+            }
             b.box_(Mat::GRANITE, at((top + finish) / 2.), x(u + o * 1.4), f + 0.065, 0.01, 0.13, finish - top + 3., 0x343536);
         }
         match tiles {
