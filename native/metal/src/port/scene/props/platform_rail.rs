@@ -805,7 +805,8 @@ mod tests {
                     let mut count = 0;
                     let mut mount = [false; 2];
                     for d in b.finish().draws {
-                        assert_eq!(d.material, Mat::BASE);
+                        // The bottles and slots of the drinks machine are printed sheets.
+                        assert!(d.material == Mat::BASE || kind == Vending);
                         let Shape::Standard(g) = &d.shape else {
                             panic!("standard primitive")
                         };
