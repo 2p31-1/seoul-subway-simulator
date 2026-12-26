@@ -135,6 +135,25 @@ pub fn loose_ends(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &
     }
     out
 }
+/// 본선에 막힌 조각의 끝을 본선 쪽의 선로가 넘겨받는지. 넘겨받지 않으면 측선이 거기서 끝난다.
+/// 이 노선에서 먼 끝과 따로 만든 구내는 가리지 못하므로 넘겨받는 것으로 본다.
+pub fn led_on(c: &Course, map: &YardMap, row: [f64; 4], end: bool, roads: &dyn Fn(f64) -> Vec<f64>) -> bool {
+    let Some(piece) = (map.shown)(row) else { return true };
+    let marks = c.memo.peek(|| Marks(js::through(0., c.length, 60.).map(|d| [d, c.frame(d).x, c.frame(d).z]).collect()));
+    let (x, z) = if end { (row[2], row[3]) } else { (row[0], row[1]) };
+    let away = |m: &[f64; 3]| js::hypot(&[m[1] - x, m[2] - z]);
+    let Some(near) = marks.0.iter().min_by(|p, q| away(p).total_cmp(&away(q))) else { return true };
+    let spot = project(c, x, z, near[0]);
+    if away(near) > 80. || !roads(spot.d).into_iter().any(|q| (q - spot.x).abs() <= 17.) {
+        return true;
+    }
+    match follow(c, map, row, &piece, end, spot.d, roads) {
+        Ok(_) => true,
+        Err(why) => why == "반대쪽 끝에서 이음" || why.starts_with("따로 만든 구내"),
+    }
+}
+/// 노선을 따라 60 m마다의 거리와 자리.
+struct Marks(Vec<[f64; 3]>);
 /// 조각의 한쪽 끝에서 지도를 따라, 본선에 붙는 자리나 다시 그려지는 자리까지 간다.
 fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, near: f64, roads: &dyn Fn(f64) -> Vec<f64>) -> Result<Join, &'static str> {
     let (x, z, level) = if end { (piece.u, piece.v, piece.h) } else { (piece.x, piece.z, piece.y) };
