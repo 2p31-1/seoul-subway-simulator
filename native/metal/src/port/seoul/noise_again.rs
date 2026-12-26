@@ -155,7 +155,7 @@ const YONGDAP: [[f64; 2]; 2] = [[6645.0, 1396.0], [6657.7, 1332.4]];
 /// places where the two roads are not equally long: line, first station, style, start, and both
 /// ends on the map, beside the road down the line.
 type Placed = (&'static str, &'static str, &'static str, f64, [[f64; 2]; 2]);
-const PLACED: [Placed; 12] = [
+const PLACED: [Placed; 16] = [
     // From the seconds of anhTnCuVjEA (photos 10628 to 10660) and of 0bzcHL8UghU, set by
     // Gwangnaru-ro, the expressway and the houses beside the line on the map. The tables have
     // these four some 200 m nearer to Yongdap, over that road and the river. 8 to 25 m off.
@@ -177,13 +177,21 @@ const PLACED: [Placed; 12] = [
     ("K1S", "서정리", "grey", 0.28, [[6889.5, 57778.5], [7747.8, 58461.8]]),
     ("K1S", "서정리", "glass", 0.19, [[6623.5, 57449.3], [7410.9, 58195.8]]),
     ("K1S", "두정", "grey", 0.12, [[15149.9, 81544.7], [15113.6, 82405.0]]),
+    // The trains to Seoul stop 134 m farther west at Mangu. By the mouth of the bore (2748 s of
+    // xd6NO3G6Lh8) the shares of these are right for the trains to Chuncheon.
+    ("Kf", "망우", "greenMesh", 0.163, [[10396.5, -3882.2], [10501.9, -3917.8]]),
+    ("Kf", "망우", "greenPier", 0.219, [[10501.9, -3917.8], [10630.6, -3976.3]]),
+    ("Kf", "망우", "paleTall", 0.29, [[10630.6, -3976.3], [10900.3, -4132.0]]),
+    ("Kf", "망우", "stainWall", 0.447, [[10900.3, -4132.0], [10999.1, -4243.5]]),
 ];
 /// Where such a row lies on a course. `at` gives the distance of a share of the way.
 pub(super) fn placed(c: &Course, from: &str, style: &str, row: [f64; 2], at: &dyn Fn(f64) -> f64) -> Option<[f64; 2]> {
     if WEB_LOOK {
         return None;
     }
-    let find = |p: &&Placed| (p.0, p.1, p.2, p.3) == (&*c.line.code, from, style, row[0]);
+    // The trains from Gwangun University run beside the same walls.
+    let line = if c.line.code == "KfG" { "Kf" } else { &*c.line.code };
+    let find = |p: &&Placed| (p.0, p.1, p.2, p.3) == (line, from, style, row[0]);
     let ends = PLACED.iter().find(find)?.4;
     let [a, z] = [0, 1].map(|i| cross_section(c, ends[i][0], ends[i][1], at(row[i])).0);
     Some([js::min(a, z), js::max(a, z)])
@@ -338,6 +346,10 @@ mod tests {
             let (plan, tracks) = departure(&data, line, start, dir, None, None);
             let c = Course::new(&plan.line, dir, &tracks);
             let runs = find(&c, &|_, _| &[], true);
+            // The last wall ends some 100 m before the bore whichever way the train runs.
+            let end = runs.iter().find(|r| r.style == "stainWall").map(|r| if dir > 0.0_f64 { r.last } else { r.first }).unwrap();
+            let gap = (0_i32..200_i32).find(|t| c.tunnel(end + dir * f64::from(*t)));
+            assert!(gap.is_some_and(|t| (80_i32..130_i32).contains(&t)), "{line} {dir} {gap:?}");
             for (style, long) in [("greenPier", 141.0_f64), ("paleTall", 313.0_f64), ("stainWall", 149.0_f64)] {
                 let here: Vec<_> = runs.iter().filter(|r| r.style == style).collect();
                 assert_eq!(here.len(), 1_usize, "{line} {dir} {style}");

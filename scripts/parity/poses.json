@@ -7814,6 +7814,8 @@
 {"id": "ride-mangu-stain-wall", "route": "Kf", "dir": -1, "station": "신내", "offset": 900, "view": "front", "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "굴을 나온 오른쪽의 비탈과 얼룩진 옹벽(xd6NO3G6Lh8 2751~2763초)"},
 {"id": "ride-mangu-yard-fence", "route": "Kf", "dir": -1, "station": "망우", "offset": 150, "view": "front", "yaw": 25, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "망우를 나온 오른쪽, 구내 끝의 청록 판과 회색 판(xd6NO3G6Lh8 2853~2868초)"},
 {"id": "ride-mangu-south-wall", "route": "Kf", "dir": -1, "station": "신내", "offset": 1150, "view": "front", "yaw": -30, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "경의중앙선 너머 왼쪽의 골판 벽(xd6NO3G6Lh8 2754~2790초)"},
-{"id": "ride-sangbong-mural", "route": "Kf", "dir": -1, "station": "상봉", "offset": 400, "view": "front", "yaw": 15, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "중랑 앞 오른쪽의 언덕 그림 벽(xd6NO3G6Lh8 2985~2994초)"}
+{"id": "ride-sangbong-mural", "route": "Kf", "dir": -1, "station": "상봉", "offset": 400, "view": "front", "yaw": 15, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "중랑 앞 오른쪽의 언덕 그림 벽(xd6NO3G6Lh8 2985~2994초)"},
+{"id": "ride-galmae-bore-banks", "route": "Kf", "dir": -1, "station": "갈매", "offset": 1200, "view": "front", "yaw": 0, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "신내 앞 굴 어귀의 양쪽 비탈(xd6NO3G6Lh8 2625~2631초)"},
+{"id": "ride-byeollae-bank", "route": "Kf", "dir": -1, "station": "퇴계원", "offset": 1050, "view": "front", "yaw": 15, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "별내 앞 고가도로 못 미친 오른쪽 비탈(xd6NO3G6Lh8 2478~2487초)"}
 ]
 }
