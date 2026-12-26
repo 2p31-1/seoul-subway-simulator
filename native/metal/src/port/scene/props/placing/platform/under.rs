@@ -67,7 +67,7 @@ pub(super) enum Thing {
     Own(&'static Piece),
 }
 impl Thing {
-    fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
             Thing::Phone(..) => "under phone",
             Thing::Pillar => "under pillar",
@@ -1170,7 +1170,7 @@ mod tests {
                     let u = (d - st.d) * c.dir;
                     let [mut long, mut deep, low, high] = size(name);
                     // At a column they look along the platform.
-                    if island && !under_island::walled(line, code) {
+                    if island && !under_island::sideways(line, code, name) {
                         (long, deep) = (deep, long);
                     }
                     if island {

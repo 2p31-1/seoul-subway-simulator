@@ -205,6 +205,9 @@ pub struct Batch {
     /// The train whose signals stand beside this track, and where its course has the track.
     /// `None` where they are those of `course`.
     pub train: Option<(Arc<Course>, Home)>,
+    /// Takes the plain wire fence. Where it is set the rest of this batch is thrown away: only
+    /// the fences of another line are wanted. See `between_lines::drawn_apart`.
+    pub wire: Option<Box<Batch>>,
     /// Doors for the other trains that call here.
     pub(super) gates: RefCell<Vec<super::gates::Gates>>,
     _building: crate::material::Building,
@@ -257,6 +260,7 @@ impl Batch {
             section: None,
             forms: RefCell::default(),
             train: None,
+            wire: None,
             displays: vec![],
             gates: RefCell::default(),
             _building: kit.build(),
