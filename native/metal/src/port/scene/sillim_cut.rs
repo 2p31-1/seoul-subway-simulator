@@ -23,7 +23,8 @@ fn part(c: &Course, [from, to]: [f64; 2]) -> Option<[f64; 2]> {
     let d = |t: f64| sillim + (sindaebang - sillim) * t;
     Some([js::min(d(from), d(to)), js::max(d(from), d(to))])
 }
-/// 두 선로 사이의 매끈한 갈색 벽.
+/// 두 선로 사이의 매끈한 벽. 햇빛에서는 주황빛이 도는 갈색이고 위 모서리가 밝으며, 이음매는
+/// 드문드문 있다(2100~2118초). 색과 이음매의 간격은 추정이다.
 pub fn divider(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
     let Some([from, to]) = part(c, DIVIDER) else { return };
@@ -33,8 +34,10 @@ pub fn divider(b: &Batch, a: f64, z: f64) {
     }
     let mid = |d: f64| gap_at(c, d) / 2.;
     let line = [P(-0.06, -0.6), P(-0.06, TOP), P(0.06, TOP), P(0.06, -0.6)];
-    b.sweep_with(Mat::PAINT, a, z, &line, 0x6b4a35, 2., 3.2, Sweep { shift: Some(&mid), ..Sweep::default() });
-    interval(a, z, 4., &mut |d, _| b.box_(Mat::PAINT, d, mid(d), (TOP - 0.6) / 2., 0.17, TOP + 0.62, 0.1, 0x553a2a), 0.);
+    b.sweep_with(Mat::PAINT, a, z, &line, 0x8c5a30, 2., 3.2, Sweep { shift: Some(&mid), ..Sweep::default() });
+    let cap = [P(-0.07, TOP), P(-0.07, TOP + 0.03), P(0.07, TOP + 0.03), P(0.07, TOP)];
+    b.sweep_with(Mat::PAINT, a, z, &cap, 0xb39b80, 2., 3.2, Sweep { shift: Some(&mid), ..Sweep::default() });
+    interval(a, z, 8., &mut |d, _| b.box_(Mat::PAINT, d, mid(d), (TOP - 0.6) / 2., 0.15, TOP + 0.58, 0.08, 0x4a3220), 0.);
 }
 /// 옹벽 위에 골판이 서는가. 거기에는 난간 노릇을 하는 갓이 없다.
 pub fn sheeted(c: &Course, d: f64, upper: f64) -> bool {
