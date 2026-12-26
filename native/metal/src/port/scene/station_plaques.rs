@@ -6,6 +6,7 @@ use super::stations::column_sheet::column_sheet;
 use super::stations::express_plaques::{express_plaque, island_plate, post_strip};
 use super::stations::metro_pillar::metro_pillar;
 use super::stations::line2_signs::elevated_plaque;
+use super::stations::korail_boards::korail_board;
 use super::stations::line_plaques::{line_plaque, standing_board};
 use super::stations::{suin_sheets, uncheon_board};
 use super::sign_readings::{plate_reading, reading, readings};
@@ -1479,11 +1480,14 @@ pub fn station_plaque(line: &Line, st: &Platform, dir: f64) -> Option<Panel> {
     if suin_sheets::has_sheets(&line.code, &st.stop.code) {
         return Some(suin_sheets::panel(&st.stop));
     }
-    if st.outside && matches!(&*line.code, "K4" | "Kc" | "Kf") && st.stop.code != "K114" {
+    if st.outside && matches!(line.code.get(..2), Some("K4" | "Kc" | "Kf")) && st.stop.code != "K114" {
         return line_plaque(line, st);
     }
     if line.code.starts_with("K1") && st.stop.code == "P172" {
         return Some(standing_board(&st.stop));
+    }
+    if st.outside && let Some(board) = korail_board(line, &st.stop) {
+        return Some(board);
     }
     if line.code == "Km" {
         return Some(goldline(&st.stop));

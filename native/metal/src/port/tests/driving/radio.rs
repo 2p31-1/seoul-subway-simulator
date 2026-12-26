@@ -311,7 +311,10 @@ fn a_patient_is_helped_off_after_a_late_arrival() {
         }
         panic!("never {phase:?}, but {:?}", s.phase);
     };
-    let now = until(&mut s, Phase::Driving);
+    until(&mut s, Phase::Driving);
+    // Control calls on the way. An order given at the platform ends with the departure.
+    s.step(1.);
+    let now = s.elapsed;
     s.radio.as_mut().unwrap().rules.push((Kind::Patient, Rule::Stay { until: now + 1. }));
     let arrived = until(&mut s, Phase::Stopped);
     let left = until(&mut s, Phase::Driving);

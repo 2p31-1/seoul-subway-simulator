@@ -7,8 +7,10 @@ type Point = [f64; 2];
 // First junction of the Mangwoo crossover (OSM 404546101), measured
 // eastwards along both tracks from Jungnang's projected station centre.
 pub const JUNGNANG_FORK: f64 = 465.;
-/// From the stop at Sindorim to the crossover of the Sinjeong branch.
-const SINJEONG_FORK: f64 = 100.;
+/// From the stop at Sindorim to where the Sinjeong branch becomes double. The road from
+/// platform 3 passes below the loop alone (OSM 1212976943); that of the depot, 1212976942,
+/// joins it on the far side. How far out is an estimate.
+const SINJEONG_FORK: f64 = 330.;
 /// Yeokchon to Gusan on Line 6, one track served in one direction.
 pub fn loop_station(code: &str) -> bool {
     matches!(code, "611" | "612" | "613" | "614" | "615")
@@ -130,8 +132,7 @@ pub fn fit_sections(line: &crate::lines::Line, f: &[Vec<Point>], r: &[Vec<Point>
                 let at = if last { sections.len() - 1 } else { 0 };
                 sections[at].single = Some(if last { [d - shared, d + 700.] } else { [-700., shared] });
                 if kkachisan {
-                    // Platform 3 at Sindorim has one road as far as the crossover
-                    // beyond it (OSM 1212976939). The depot road becomes the second.
+                    // Platform 3 at Sindorim has one road until it has passed the loop.
                     let d = if last { 0. } else { t.stops.last().unwrap().d };
                     let at = sections.len() - 1 - at;
                     sections[at].single = Some(if last { [-700., SINJEONG_FORK] } else { [d - SINJEONG_FORK, d + 700.] });

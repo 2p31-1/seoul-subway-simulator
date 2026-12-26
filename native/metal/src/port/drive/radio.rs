@@ -206,6 +206,22 @@ impl Radio {
             _ => true,
         });
     }
+    /// On Line 2 distances and stations are counted anew after `length` metres.
+    pub(crate) fn go_round(&mut self, length: f64) {
+        for (kind, rule) in &mut self.rules {
+            if let Rule::Slow { from, to, .. } = rule {
+                // The orders of the weather have no end.
+                (*from, *to) = (*from - length, if WEATHER.contains(kind) { length } else { *to - length });
+            }
+        }
+        self.rules.retain(|(_, r)| !matches!(r, Rule::Skip { .. }));
+        self.current = 0;
+        self.leg.clear();
+    }
+    /// The train has another number from here on.
+    pub(crate) fn rename(&mut self, number: &str) {
+        number.clone_into(&mut self.number);
+    }
     /// Whether trains go slowly in this weather.
     fn rough(&self) -> bool {
         let least = match self.fall.weather {
@@ -604,7 +620,7 @@ impl Radio {
             return;
         }
         let moment = if standing { 1 } else if under_way { 5 } else { 2 };
-        if self.chance(moment, sim.current) > 0.25 || sim.target == sim.last && driving {
+        if self.chance(moment, sim.current) > 0.25 || sim.target == sim.last && driving && !sim.goes_round() {
             return;
         }
         let pick = self.chance(moment + 2, sim.current);
@@ -645,7 +661,7 @@ impl Radio {
                 "출입문 재개폐, 닫힘 확인 후 발차,",
                 Some(Rule::Doors { closed: false }),
             ),
-            Kind::Lost => {
+            Kind::Lost if !sim.goes_round() => {
                 let car = 1 + (self.chance(11, sim.current) * sim.plan.line.train.count) as u32;
                 let text = format!("{car}호차 유실물 신고 있습니다. 종착역 도착 후 확인하십시오.");
                 self.order(now, kind, &text, &format!("종착역에서 {car}호차 유실물 확인,"), None);
@@ -664,7 +680,7 @@ impl Radio {
                 let text = format!("{here} 막차 환승 승객 있습니다. 40초 대기 후 발차하십시오.");
                 self.order(now, kind, &text, "막차 연결, 40초 대기 후 발차,", Some(Rule::Stay { until: now + LEAD + 40. }));
             }
-            Kind::Turnback if sim.last - sim.current <= 3 => {
+            Kind::Turnback if !sim.goes_round() && sim.last - sim.current <= 3 => {
                 let end = station(&sim.course.stations[sim.last].stop.name);
                 let text = format!("{end} 회차선 변경됐습니다. 도착 후 승객 하차 완료하고 유도에 따라 회차하십시오.");
                 self.order(now, kind, &text, "회차선 변경, 도착 후 유도에 따라 회차,", None);
@@ -707,7 +723,7 @@ impl Radio {
                 "단전, 역행 중지, 타력 운전,",
                 Some(Rule::NoPower { until: now + LEAD + 25. }),
             ),
-            Kind::Skip if driving && dist > 900. && sim.target != sim.last && sim.signals.as_ref().is_none_or(|s| s.cab.free > 1500. && !s.lets_pass(sim.target)) => {
+            Kind::Skip if driving && dist > 900. && sim.target != sim.last && !sim.renames(sim.target) && sim.signals.as_ref().is_none_or(|s| s.cab.free > 1500. && !s.lets_pass(sim.target)) => {
                 let target = sim.target;
                 if !sim.skip(target) {
                     return false;

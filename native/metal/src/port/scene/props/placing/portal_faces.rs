@@ -12,7 +12,7 @@ use super::*;
 use crate::course::Course;
 use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
-use crate::scene::catenary::supports;
+use crate::scene::catenary::supports_on;
 use crate::scene::geometry::tint;
 use crate::scene::mountain_tunnel::vault_point;
 use crate::scene::open_concrete::cement;
@@ -140,7 +140,7 @@ fn mouth<'a>(c: &'a Course, face: &'static Face) -> Option<Mouth<'a>> {
     let into = if js::truthy(zone[1]) { 1. } else { -1. };
     let mut out = OUT;
     // Behind a mast that stands in the mouth, as beyond Wondang.
-    supports(zone[0] - 2., zone[0] + 2., |at, _| {
+    supports_on(c, zone[0] - 2., zone[0] + 2., |at, _| {
         let before = (zone[0] - at) * into;
         if before > 0. && before < OUT + MAST {
             out = js::max(0., before - MAST);
@@ -566,7 +566,7 @@ mod tests {
                                 }
                                 // Masts in front stand beside the tracks, within the width of the opening.
                                 if y > 0.0_f64 && y < 7.7_f64 && r < m.half {
-                                    supports(d - 2.0_f64, d + 2.0_f64, |at, _| {
+                                    supports_on(&c, d - 2.0_f64, d + 2.0_f64, |at, _| {
                                         if (at - m.d) * m.into < 0.0_f64 {
                                             mast = js::min(mast, js::abs(at - d));
                                         }

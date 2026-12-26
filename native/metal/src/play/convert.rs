@@ -9,11 +9,15 @@ use seoul_port::{
         network::{ROUTES, boardable},
         service,
     },
+    session::{By, Station},
 };
 use seoul_ui::{
     act::Act,
     prefs::Prefs,
-    sheet::diagram::{Call, Run},
+    sheet::{
+        diagram::{Call, Run},
+        stations::{self, Place},
+    },
     start::catalog::{Catalog, Route, Stop},
     touch::{Fly, Part, trip::View},
 };
@@ -124,6 +128,7 @@ pub fn part(part: Part) -> Option<Act> {
         Part::Branch(i) => Act::Branch(i as u8),
         Part::Answer => Act::Answer,
         Part::Topic(id) => Act::Topic(id),
+        Part::Pace(faster) => Act::Pace(faster),
         Part::ResetCamera | Part::Toggle(_) | Part::TopicPage | Part::Lever | Part::Handle(_) | Part::Fly(_) | Part::Panel => return None,
     })
 }
@@ -136,9 +141,20 @@ pub fn flight(f: Fly) -> FlightKey {
         Fly::Up => FlightKey::Up,
         Fly::Down => FlightKey::Down,
         Fly::Crouch => FlightKey::Crouch,
+        Fly::Run => FlightKey::Fast,
     }
 }
 
+pub fn place(code: String, s: Station) -> Place {
+    let by = match s.by {
+        By::Same => stations::By::Same,
+        By::Local => stations::By::Local,
+        By::Next => stations::By::Next,
+    };
+    Place { index: s.index, name: s.name, code, here: s.here, by }
+}
+/// How fast a person flies whose `Preferences::flight` is 1, in km/h.
+const USUAL: f64 = 10.9 * 3.6;
 pub fn preferences(p: &Prefs) -> Preferences {
     Preferences {
         muted: p.muted,
@@ -172,6 +188,7 @@ pub fn preferences(p: &Prefs) -> Preferences {
         debug: p.debug,
         captions: p.captions,
         wipers: p.wipers,
+        flight: f64::from(p.flight_speed) / USUAL,
     }
 }
 /// Rain or snow of 0 to 100 in words.
@@ -211,5 +228,6 @@ pub fn run(r: &service::Run) -> Run {
         corridor: r.key.clone(),
         way: if r.dir > 0. { 1 } else { -1 },
         calls: r.calls.iter().map(|c| Call { stop: c.station as usize, arrive: c.arr, depart: c.dep, other: c.other.clone() }).collect(),
+        round: r.next.is_some(),
     }
 }

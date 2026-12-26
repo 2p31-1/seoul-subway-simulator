@@ -3,7 +3,7 @@ use crate::course::Course;
 use crate::geom::*;
 use crate::js;
 use crate::material::Mat;
-use crate::scene::catenary::{support, supports, suspension};
+use crate::scene::catenary::{support, supports_on, suspension};
 use crate::scene::geometry::*;
 use crate::scene::way::gap_at;
 use std::sync::{Arc, LazyLock};
@@ -98,7 +98,7 @@ pub fn yeongjong_bridge(b: &Batch, a: f64, z: f64, span: &Crossing) {
             );
         }
     }
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         let t = (d - span.start) * dir;
         if t > 3620. {
             return support(b, d, &[0., 2. * mid], mid - 4.91, mid + 4.91);

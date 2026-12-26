@@ -77,9 +77,9 @@
       "triangles": 13844
     },
     "head-14.bin": {
-      "bytes": 205953,
-      "sha256": "32bc1d1884a508fa61c4a10b2cf3e95b63fe41fbe06ea5784eddd5b66aeef2d5",
-      "triangles": 12928
+      "bytes": 214309,
+      "sha256": "513739d79b0ce62ddf5b3e30c086601247fe8ea7a0f276c8afee687257d56e09",
+      "triangles": 14510
     },
     "head-15.bin": {
       "bytes": 206369,
@@ -387,14 +387,14 @@
       "sha256": "736af0e6f45c032ebefd4540980d254ba92c77ecc87f31cfb12b541521da814a"
     },
     "picture-20.bin": {
-      "source": "packs/makehuman_system_assets/hair/afro01/afro_diffuse.png",
+      "source": "curls of faces.py",
       "size": [
         2046,
         2046
       ],
       "block": 6,
       "bytes": 2486778,
-      "sha256": "ef782491117499ef5e958e2fba9798719a27f418d0147ac975b489d25299d3a4"
+      "sha256": "71b1712f38b2b099f4e29a597e732bc6348d250a1f5ecc240344792ae2aa2dfd"
     }
   },
   "sources": {
@@ -582,11 +582,6 @@
       "license": "CC0-1.0",
       "basis": "pack states CC0",
       "sha256": "8344fffef15120a05a89219f31184ca2958537223fa885c885137ad1e97edcb8"
-    },
-    "packs/makehuman_system_assets/hair/afro01/afro_diffuse.png": {
-      "license": "CC0-1.0",
-      "basis": "pack states CC0",
-      "sha256": "dc0db7dd8a13802f02303ca7e49844b219e09db134471b7061538a8af8f7c7fb"
     },
     "packs/makehuman_system_assets/hair/long01/long01.mhclo": {
       "license": "CC0-1.0",

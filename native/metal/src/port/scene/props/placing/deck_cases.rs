@@ -8,7 +8,7 @@ use super::track::along_track;
 use super::*;
 use crate::course::Course;
 use crate::material::WEB_LOOK;
-use crate::scene::catenary::{ORIGIN, SPAN};
+use crate::scene::catenary::from_mast;
 use crate::scene::rail_ground::rail_decks;
 use crate::scene::turnout::Axis;
 use crate::scene::verge::bare_edges;
@@ -75,7 +75,7 @@ fn places(c: &Course) -> Vec<f64> {
 /// Whether the pair stands on a bridge and clear of the masts, which each
 /// direction counts from its own start.
 fn roomy(c: &Course, d: f64) -> bool {
-    let mast = |d: f64| js::abs(d - ORIGIN - js::round((d - ORIGIN) / SPAN) * SPAN);
+    let mast = |d: f64| from_mast(c, d);
     mast(d) > ROOM && mast(c.length - d) > ROOM && rail_decks(c).iter().any(|s| d > s.a + 4. && d < s.z - 4.)
 }
 /// The left of a train to Chuncheon.

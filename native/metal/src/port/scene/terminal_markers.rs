@@ -55,6 +55,12 @@ fn car_count(b: &Batch, d: f64) {
     b.face(key, d - 0.009, 0., 0.037, 1., 0.189, 0., 0xffffff, -HALF / 2.);
 }
 
+/// Intermediate stations whose plate shows in cab videos: Daegok (8403), Imae
+/// (60788) and Gonjiam (60845, 1.01 m wide by the rails). The others are unknown.
+fn plate_between_rails(line: &str, code: &str) -> bool {
+    matches!((line, code), ("K3", "314") | ("Kh", "K411" | "K415"))
+}
+
 // Seoul Line 7 signalling design (CODIL CIGCSP510255 §5.1). The platform
 // TWC loop sits ahead of the ATO stopping coils already in waysidePlan.
 fn platform_loop(b: &Batch, d: f64) {
@@ -76,9 +82,15 @@ fn platform_loop(b: &Batch, d: f64) {
 // Keep each item in one streamed chunk, including on the mirrored road.
 pub fn terminal_markers(b: &Batch, a: f64, z: f64) {
     let c = &b.course;
+    let owns = |d: f64| a <= d && d < z;
+    for st in c.stations.iter().filter(|st| plate_between_rails(&c.line.code, &st.stop.code)) {
+        let tip = c.shift(st.d, c.half_train);
+        if owns(tip) {
+            car_count(b, tip);
+        }
+    }
     let Some(system) = terminal_system(c) else { return };
     let front = c.stations.last().unwrap().d + c.half_train;
-    let owns = |d: f64| a <= d && d < z;
     let limit = front + 7.8;
     if owns(limit) {
         stop_limit(b, limit, -2.12 * c.layout_sign(limit));

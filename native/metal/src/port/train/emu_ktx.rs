@@ -1,321 +1,523 @@
-//! src/train/emu-ktx.ts
-#![allow(non_snake_case)]
+//! 원거리 이음·청룡. 몸과 유리, 등을 한 벌의 불투명 모형에 담는다.
+//! 세 단계 모두 시각표의 차간 피치와 같은 차체 기준점을 쓴다.
+//! 전체 치수 https://info.korail.com/info/contents.do?key=1505 및 같은 안내의 key=2731.
+//! 앞머리는 이음 525호와 청룡 601호 측면 사진의 원근을 풀어 읽은 근사값이다.
 use crate::js;
 use crate::operators::{Operator, Slot, paint};
 use crate::train::geometry::*;
-use crate::train::intercity::{CarModel, IntercityCar, Railcar};
-use crate::train::util::*;
+use crate::train::intercity::{CarModel, IntercityCar};
+use crate::train::util::rgb;
+use dimensions::*;
 
-// Overall dimensions incl. couplers and the 3.15 m body width:
-// https://info.korail.com/info/contents.do?key=1505
-// https://info.korail.com/info/contents.do?key=2731
-// The intermediate car pitch absorbs the coupling gaps. Sections and
-// window spacing are visual estimates for the original silver liveries.
-const CAB_LENGTH: f64 = 26.25;
-const HALF: f64 = 1.575;
+/// 가까운 두 단계와 원경이 같이 쓰는 치수. 앞이 -z이며 높이는 레일면 기준 m.
+pub(super) mod dimensions {
+    use crate::js;
+    use crate::seoul::intercity_schedule::IntercityKind;
+    use crate::train::geometry::UV;
+    use crate::train::util::rgb;
 
-const SKIN: f64 = HALF - 0.022;
+    pub const fn schedule(dragon: bool) -> IntercityKind {
+        if dragon { IntercityKind::Cheongryong } else { IntercityKind::Eum }
+    }
 
-const MASK: f64 = rgb(0x172330);
-const GLAZING: f64 = rgb(0x284156);
-const SEAL: f64 = rgb(0x252a31);
-const GOLD: f64 = rgb(0xe7bf79);
+    pub const fn half(dragon: bool, cab: bool) -> f64 {
+        schedule(dragon).lengths()[if cab { 0 } else { 1 }] / 2.
+    }
 
-// Offset from the tip, half width, roof above rail and lower skirt.
-// type Section=[number,number,number,number]
+    /// 제어차 배정에는 뒤 연결막 0.325 m가 포함된다. 코끝에서 외피 끝까지는 25.925 m.
+    /// 제어차 26.25 m, 중간차 외피 23.50 m는 현대로템 고속전철 제원에 맞춘 값이다.
+    /// 한국철도공사 편성 길이에서 차체를 빼고 5/7곳에 똑같이 나누면 차간 0.80 m지만
+    /// 연결면 기준을 알 수 없다. 등간격을 가정하지 않고 시간표와 원거리 모형의 중심을 쓴다.
+    pub const CAB_HALF: f64 = half(false, true);
+    pub const CAB_END: f64 = CAB_HALF - 0.325;
+    pub const MID_END: f64 = 23.50 / 2.;
+    /// 대차 중심: 제어차는 앞이 코끝에서 5.90 m, 모두 간격 17.15 m.
+    pub const CAB_BOGIES: [f64; 2] = [5.90 - CAB_HALF, 5.90 + 17.15 - CAB_HALF];
+    pub const MID_BOGIES: [f64; 2] = [-8.575, 8.575];
+    pub const AXLES: f64 = 2.5;
+    pub const WHEEL: f64 = 0.43;
 
-const EUM: [Rect; 12] = [
-    [0., 0.47, 1.11, 0.54],
-    [0.09, 0.74, 1.22, 0.49],
-    [0.27, 0.96, 1.36, 0.43],
-    [0.62, 1.10, 1.56, 0.40],
-    [1.12, 1.18, 1.72, 0.38],
-    [1.85, 1.30, 2.01, 0.38],
-    [2.75, 1.42, 2.56, 0.42],
-    [3.65, 1.51, 3.14, 0.60],
-    [4.6, 1.56, 3.61, 0.86],
-    [5.55, HALF, 3.94, 0.96],
-    [6.55, HALF, 4.07, 0.96],
-    [7.7, HALF, 4.08, 0.96],
-];
+    pub const WIDE: f64 = 1.575;
+    pub const TOP: f64 = 4.0;
+    /// 객실 창과 승강문은 가운데 높이, 반너비, 반높이, 모서리 반경.
+    pub const SALOON_PANE: [f64; 4] = [2.345, 0.265, 0.285, 0.115];
+    pub const DOOR: [f64; 4] = [2.325, 0.55, 1.085, 0.17];
+    pub const DOOR_WINDOW: [f64; 4] = [2.43, 0.30, 0.435, 0.30];
+    pub const NIGHT: f64 = rgb(0x101216);
+    pub const GOLD: f64 = rgb(0xd9bd97);
+    pub const ROOFING: f64 = rgb(0x4b525c);
+    /// 앞머리와 곧은 몸이 만나는 자리.
+    pub const WALL: f64 = 9.24 - 0.53;
+    pub const FIRST_WINDOW: f64 = 9.24 - CAB_HALF;
+    /// 집전장치의 바탕틀과 관절 사이 길이.
+    pub const COLLECTOR: f64 = -7.6;
+    pub const ARMS: [f64; 2] = [1.30, 1.18];
+    pub const PANTO_ROOT: [f64; 3] = [0., TOP + 0.27, COLLECTOR + 0.62];
+    /// 접은 각도와 올릴 때 움직이는 각도(라디안).
+    pub const PANTO_TURNS: [[f64; 2]; 3] = [[-0.012, 0.164], [-0.023, -0.177], [0.035, 0.013]];
+    pub const ARCH: [f64; 3] = [1.18, 1.78, 0.965];
 
-const CHEONG: [Rect; 12] = [
-    [0., 0.42, 1.03, 0.50],
-    [0.12, 0.70, 1.17, 0.46],
-    [0.30, 0.91, 1.29, 0.42],
-    [0.77, 1.07, 1.54, 0.38],
-    [1.31, 1.17, 1.69, 0.37],
-    [2.15, 1.27, 1.88, 0.37],
-    [3.12, 1.40, 2.34, 0.40],
-    [4.16, 1.51, 2.97, 0.54],
-    [5.22, 1.56, 3.56, 0.79],
-    [6.22, HALF, 3.91, 0.96],
-    [7.24, HALF, 4.06, 0.96],
-    [8.2, HALF, 4.08, 0.96],
-];
+    pub const CREW_DOOR: [f64; 4] = [2.24, 0.32, 0.965, 0.13];
+    pub const SALOON_WINDOWS: usize = 20;
+    pub const FRONT_WINDOWS: usize = 12;
+    pub const REAR_WINDOWS: usize = 13;
 
-// Eum's fine gold piping follows the upper edge of the windows. The
-// original Cheongryong sets have a wider wave under the window band.
-// https://www.chosun.com/national/weekend/2021/01/16/WYLCBWHZTZGXBIJSPHL6KERBBI/
-// https://www.hyundaimotorgroup.com/ko/news/CONT0000000000145297
-// Front and three-quarter photographs. Both noses have a recessed
-// opening beside the centre seam, below the swept lamp clusters.
-// https://www.mt.co.kr/estate/2022/10/17/2022101708221277428
-// https://www.hochgeschwindigkeitszuege.com/suedkorea/ktx-eum.php
-// https://www.chosun.com/national/transport-environment/2024/04/22/ZEYYPOXP5VG3JLO3R7CXD6ME6M/
-// https://www.fnnews.com/news/202405011449528425
-fn shell(m: &CoachMesh, length: f64, cab: bool, dragon: bool) {
-    let profile = if dragon { CHEONG } else { EUM };
-    let silver = if dragon { rgb(0xb4ccdf) } else { rgb(0x97b1d6) };
-    let start = -length / 2.;
-    let shift = if dragon { 0.5 } else { 0. };
-    let mut sections = if cab {
-        [&profile[..], &[[8.55 + shift, HALF, 4.08, 0.96], [9.7 + shift, HALF, 4.08, 0.96], [10.4 + shift, HALF, 4.08, 0.96]][..]].concat()
-    } else {
-        vec![[0.15, HALF, 4.08, 0.96]]
+    pub const fn door(cab: bool) -> f64 {
+        if cab { CAB_END - 0.90 } else { -MID_END + 0.90 }
+    }
+
+    pub const fn window_pitch(superior: bool) -> f64 {
+        if superior { 1.06 } else { 0.98 }
+    }
+
+    pub fn first_window(cab: bool, superior: bool, rows: usize) -> f64 {
+        if cab { FIRST_WINDOW } else { 10.72 - window_pitch(superior) * (rows - 1) as f64 }
+    }
+
+    pub type Knots = &'static [UV];
+    pub struct Nose {
+        pub blue: f64,
+        pub skirt: f64,
+        pub top: Knots,
+        pub crease: Knots,
+        pub black: [Knots; 2],
+        pub wave: Knots,
+        pub hood: f64,
+        pub screen: [f64; 2],
+        pub brow: f64,
+        pub crew: f64,
+        pub quarter: [Knots; 2],
+        pub hatches: [[f64; 4]; 2],
+    }
+
+    pub const EUM_NOSE: Nose = Nose {
+        blue: rgb(0x95aac2),
+        skirt: rgb(0x8fa3bb),
+        top: &[
+            [0., 1.05], [0.003, 1.08], [0.012, 1.105], [0.04, 1.14], [0.11, 1.212], [0.24, 1.346], [0.38, 1.467], [0.52, 1.588], [0.65, 1.696], [0.73, 1.745], [0.92, 1.765], [1.05, 1.79], [1.32, 1.965], [1.59, 2.154],
+            [1.82, 2.329], [2.17, 2.55], [2.67, 2.83], [3.21, 3.12], [3.52, 3.285], [3.88, 3.47], [4.24, 3.625], [4.69, 3.77], [5.22, 3.90], [5.76, 3.98], [6.3, TOP],
+        ],
+        crease: &[
+            [0., 1.02], [0.003, 1.03], [0.012, 1.045], [0.04, 1.06], [0.1, 1.08], [0.35, 1.12], [0.72, 1.195], [0.86, 1.234], [1.18, 1.368], [1.55, 1.572], [1.8, 1.70], [2.29, 1.985], [2.38, 2.036], [2.77, 2.262],
+            [3.15, 2.487], [3.6, 2.718], [4.19, 2.958], [4.77, 3.121], [5.36, 3.167], [5.9, CREASE],
+        ],
+        black: [
+            &[[2.2, 1.925], [2.38, 2.022], [2.77, 2.245], [3.15, 2.466], [3.6, 2.689], [4.19, 2.91], [4.77, 3.05], [5.36, 3.103], [6.5, 3.107]],
+            &[[2.2, 1.92], [2.38, 2.018], [3.01, 2.102], [3.6, 2.207], [3.96, 2.276], [4.43, 2.392], [4.78, 2.45], [7.11, 2.449], [7.34, 2.426], [7.57, 2.321], [7.8, 2.204], [8.04, 2.087], [8.27, 1.994], [8.44, 1.948]],
+        ],
+        wave: &[[0., 0.], [1., 0.]],
+        quarter: [
+            &[[3.10, 2.405], [3.25, 2.348], [3.43, 2.277], [3.66, 2.242], [3.82, 2.241], [4.13, 2.311], [4.45, 2.392]],
+            &[[3.10, 2.420], [3.36, 2.54], [3.72, 2.68], [4.07, 2.81], [4.45, 2.92]],
+        ],
+        hood: 1.18,
+        screen: [2.09, 3.54],
+        brow: 4.82,
+        crew: 7.88,
+        hatches: [[1.95, 1.313, 0.54, 0.35], [1.545, 0.755, 0.53, 0.42]],
     };
-    sections.push([length - 0.15, HALF, 4.08, 0.96]);
-    let colors = [
-        rgb(0x455360),
-        rgb(0x72869c),
-        silver,
-        if dragon { GOLD } else { silver },
-        MASK,
-        if dragon { MASK } else { GOLD },
-        silver,
-        silver,
-        silver,
-        silver,
+    pub const DRAGON_NOSE: Nose = Nose {
+        blue: rgb(0x6d9ac3),
+        skirt: rgb(0x6792b9),
+        top: &[
+            [0., 1.09], [0.003, 1.11], [0.012, 1.13], [0.05, 1.16], [0.15, 1.225], [0.26, 1.334], [0.36, 1.439], [0.47, 1.531], [0.57, 1.622], [0.68, 1.70], [0.79, 1.78], [0.89, 1.857], [0.95, 1.89], [1.10, 1.91],
+            [1.31, 1.955], [1.49, 2.079], [1.70, 2.213], [1.98, 2.35], [2.83, 2.82], [3.25, 3.03], [3.74, 3.27], [4.09, 3.41], [4.65, 3.62], [5.22, 3.78], [5.78, 3.90], [6.34, 3.97], [7.04, 4.0],
+        ],
+        crease: &[
+            [0., 1.06], [0.003, 1.07], [0.012, 1.08], [0.04, 1.09], [0.1, 1.10], [0.35, 1.13], [0.73, 1.186], [1.07, 1.306], [1.4, 1.447], [1.72, 1.593], [2.11, 1.815], [2.49, 2.015], [2.63, 2.075], [2.93, 2.242],
+            [3.31, 2.441], [3.56, 2.56], [4.06, 2.804], [4.56, 2.972], [5.06, 3.085], [5.44, 3.135], [5.81, 3.145],
+        ],
+        black: [
+            &[[2.2, 2.05], [5.81, 3.145]],
+            &[
+                [2.2, 2.05], [2.63, 2.058], [3.18, 2.097], [3.56, 2.128], [4.06, 2.183], [4.56, 2.258], [5.06, 2.339], [5.55, 2.401], [6.05, 2.425], [6.43, 2.432], [6.80, 2.413], [7.17, 2.357], [7.42, 2.307], [7.67, 2.238],
+                [8.2, 1.98], [8.7, 1.66], [8.95, 1.53], [9.2, 1.48],
+            ],
+        ],
+        wave: &[[2.2, 0.], [2.63, 0.], [3.18, 0.032], [3.56, 0.034], [4.06, 0.066], [4.56, 0.075], [5.06, 0.088], [5.55, 0.106], [6.05, 0.118], [6.43, 0.125], [6.80, 0.143], [7.17, 0.156], [7.67, 0.174], [8.9, 0.225]],
+        quarter: [
+            &[[3.46, 2.44], [3.62, 2.366], [3.81, 2.296], [3.97, 2.271], [4.18, 2.271], [4.43, 2.314], [4.90, 2.414]],
+            &[[3.46, 2.455], [3.69, 2.565], [4.06, 2.73], [4.43, 2.855], [4.90, 2.97]],
+        ],
+        hood: 1.25,
+        screen: [2.27, 3.78],
+        brow: 5.13,
+        crew: 8.16,
+        hatches: [[2.18, 1.311, 0.62, 0.376], [1.70, 0.705, 0.62, 0.456]],
+    };
+    pub const CREASE: f64 = 3.18;
+    /// 점 사이를 넘치지 않게 부드럽게 잇는다.
+    pub fn flow(knots: &[[f64; 2]], d: f64) -> f64 {
+        let n = knots.len();
+        if d <= knots[0][0] {
+            return knots[0][1];
+        }
+        if d >= knots[n - 1][0] {
+            return knots[n - 1][1];
+        }
+        let i = knots.partition_point(|k| k[0] <= d) - 1;
+        let slope = |i: usize| (knots[i + 1][1] - knots[i][1]) / (knots[i + 1][0] - knots[i][0]);
+        let tangent = |i: usize| {
+            if i == 0 {
+                return slope(0);
+            }
+            if i == n - 1 {
+                return slope(n - 2);
+            }
+            let (a, b) = (slope(i - 1), slope(i));
+            if a * b <= 0. { 0. } else { 2. * a * b / (a + b) }
+        };
+        let h = knots[i + 1][0] - knots[i][0];
+        let t = (d - knots[i][0]) / h;
+        let (p, q) = (tangent(i) * h, tangent(i + 1) * h);
+        let (t2, t3) = (t * t, t * t * t);
+        knots[i][1] * (2. * t3 - 3. * t2 + 1.) + p * (t3 - 2. * t2 + t) + knots[i + 1][1] * (3. * t2 - 2. * t3) + q * (t3 - t2)
+    }
+    /// 겉면의 반너비. 앞면은 위에서 보아 활처럼 굽고 덮개의 옆 이음(d 0.74)에서 옆면으로 돈다.
+    pub const HALF: Knots = &[
+        [0., 0.05], [0.003, 0.10], [0.012, 0.19], [0.04, 0.33], [0.1, 0.50], [0.2, 0.685], [0.3, 0.82], [0.42, 0.96], [0.55, 1.08], [0.66, 1.165], [0.76, 1.215], [0.9, 1.26], [1.1, 1.29], [1.6, 1.37],
+        [2.3, 1.46], [3.2, 1.545], [4.5, 1.57], [6.0, WIDE],
     ];
-    let outline = |[d, w, h, b]: Rect, side: f64| {
-        let z = start + d;
-        let span = h - b;
-        let edge = if dragon { 0.59 } else { 0.66 };
-        let top = h - js::min(edge, span * 0.23);
-        let step = if cab { clamp((d - 7.7 - shift) / 2.7, 0., 1.) } else { 1. };
-        let band = js::min(top - 0.14, 1.84 + 0.63 * (1. - step));
-        let taper = if cab { clamp(1. - d / 1.35, 0., 1.) } else { 0. };
-        let at = |f: f64, y: f64| [side * js::min(SKIN, w) * f, y, z + taper * (0.035 * f * f + 0.05 * js::max(0., 0.67 - y))];
-        vec![
-            at(0., b),
-            at(0.86, b + span * 0.036 * taper),
-            at(1., b + span * (0.10 + 0.13 * taper)),
-            at(1., band - (if dragon { 0.17 } else { 0.044 }) * (if cab { clamp((d - 3.) / 2., 0.07, 1.) } else { 1. })),
-            at(1., band),
-            at(1., top - 0.047),
-            at(1., top),
-            at(0.96, h - (h - top) * 0.50),
-            at(0.84, h - (h - top) * 0.18),
-            at(0.52, h - (h - top) * 0.04),
-            at(0., h),
-        ]
+    /// 치마의 아래 끝. 대차 자리에서 올라간다.
+    pub const CHIN: Knots = &[[0., 0.62], [0.012, 0.54], [0.04, 0.49], [0.1, 0.455], [0.2, 0.42], [0.38, 0.39], [0.8, 0.35], [2., 0.33]];
+}
+
+const GLAZING: f64 = rgb(0x25343e);
+const SEAL: f64 = rgb(0x252a31);
+const FRAME: f64 = rgb(0x5b6166);
+const TYRE: f64 = rgb(0x484849);
+
+/// 원경의 앞머리는 같은 곡선표를 듬성듬성 읽는다. 단면의 맨 위와 모서리를 구분한다.
+fn side_width(d: f64, y: f64) -> f64 {
+    let width = flow(HALF, d);
+    if y < 1. {
+        width * (1. - 0.135 * ((1. - y) / 0.67).powi(2))
+    } else {
+        width * (1. - 0.05 * ((y - 1.5).max(0.) / 1.79).powi(2))
+    }
+}
+
+fn crown(nose: &Nose, d: f64, x: f64, lift: f64) -> V {
+    let shoulder = flow(nose.crease, d);
+    let u = (x.abs() / side_width(d, shoulder)).min(1.);
+    let power = mix(2.6, 4.5, clamp((d - 2.6) / 3.4, 0., 1.));
+    let h = mix(flow(nose.top, d), shoulder, js::pow(u, power));
+    [x, h + lift, d - CAB_HALF]
+}
+
+fn shell(m: &CoachMesh, nose: &Nose, cab: bool, dragon: bool) {
+    let bogies = if cab { CAB_BOGIES } else { MID_BOGIES };
+    let mut sections = if cab {
+        [0., 0.04, 0.20, 0.52, 0.74, 1.1, 1.5, 1.85, 2.2, 2.75, 3.22,
+         3.65, 4.6, 5.55, 6.6, 7.2, 7.7, 8.2, WALL]
+            .map(|d| d - CAB_HALF)
+            .to_vec()
+    } else {
+        vec![-MID_END]
     };
+    // 가려진 바퀴가 단계 전환 때 갑자기 나타나지 않게 대차마다 치마를 걷어 올린다.
+    let [a, b, high] = ARCH;
+    for z in bogies {
+        sections.extend([z - b, z - a, z + a, z + b]);
+    }
+    sections.push(if cab { CAB_END } else { MID_END });
+    sections.sort_by(f64::total_cmp);
+    let outline = |z: f64, side: f64| {
+        // 곧은 벽은 금띠의 끝 높이를 유지한다. 뒤 대차까지 비스듬히 이어지지 않는다.
+        let d = if cab && z + CAB_HALF < WALL - 1e-6 { z + CAB_HALF } else { 20. };
+        let top = flow(nose.top, d);
+        let shoulder = flow(nose.crease, d);
+        let to_axle = (z - bogies[0]).abs().min((z - bogies[1]).abs());
+        let floor = if to_axle < b - 1e-6 {
+            if cab && z < 0. { 0.77 } else { high }
+        } else {
+            flow(CHIN, d)
+        };
+        let low = flow(nose.black[1], d).min(shoulder);
+        let rim = flow(nose.black[0], d).min(shoulder);
+        let base = (floor + (shoulder - floor) * 0.25).min(1.);
+        let above = |f: f64| mix(base, shoulder, f);
+        let [stripe, dark, edge] = if d < 2.2 - 1e-6 {
+            [above(0.25), above(0.5), above(0.75)]
+        } else {
+            [low - flow(nose.wave, d), low, rim]
+        };
+        let at = |y| [side * side_width(d, y), y, z];
+        let roof = |u: f64| {
+            let x = side * side_width(d, shoulder) * u;
+            let [_, y, _] = crown(nose, d, x, 0.);
+            [x, y, z]
+        };
+        [[0., floor, z], at(floor), at(base), at(stripe), at(dark), at(edge), at(shoulder),
+         roof(0.86), roof(0.62), [0., top, z]]
+    };
+    let colors = [FRAME, nose.skirt, nose.blue, GOLD, NIGHT, if dragon { NIGHT } else { GOLD },
+                  nose.blue, nose.blue, ROOFING];
     for side in SIDES {
         let mut p = outline(sections[0], side);
-        for j in js::range(1., sections.len() as f64) {
-            let q = outline(sections[j as usize], side);
-            for i in js::range(0., colors.len() as f64) {
-                let c = if cab && i >= 3. && i <= 5. && sections[(j - 1.) as usize][0] < (if dragon { 2.15 } else { 1.85 }) {
-                    silver
+        for span in sections.windows(2) {
+            let q = outline(span[1], side);
+            for (j, &color) in colors.iter().enumerate() {
+                if p[j] == p[j + 1] && q[j] == q[j + 1] {
+                    continue;
+                }
+                let d = span[0] + CAB_HALF;
+                let color = if cab && ((j >= 3 && d < 2.2 - 1e-6) || (j == 8 && d < 6.6)) { nose.blue } else { color };
+                let [a, b, c, d] = if side > 0. {
+                    [p[j], p[j + 1], q[j + 1], q[j]]
                 } else {
-                    colors[i as usize]
+                    [q[j], q[j + 1], p[j + 1], p[j]]
                 };
-                let weights = if i == 2. {
-                    Some(&[0.54, 1., 1., 0.54][..])
-                } else if i == 4. {
-                    Some(&[0.62, 1., 1., 0.62][..])
+                if a == b {
+                    m.tri(PAINT, color, a, c, d);
+                } else if c == d {
+                    m.tri(PAINT, color, a, b, c);
                 } else {
-                    None
-                };
-                if side > 0. {
-                    m.quad(PAINT, c, p[i as usize], p[(i + 1.) as usize], q[(i + 1.) as usize], q[i as usize], None, None, weights);
-                } else {
-                    m.quad(PAINT, c, q[i as usize], q[(i + 1.) as usize], p[(i + 1.) as usize], p[i as usize], None, None, weights);
+                    m.quad(PAINT, color, a, b, c, d, None, None, None);
                 }
             }
             p = q;
         }
-    }
-    for index in [0., sections.len() as f64 - 1.] {
-        let row = sections[index as usize];
-        let center = [0., (row[2] + row[3]) / 2., start + row[0]];
-        for side in SIDES {
-            let mut path = outline(row, side);
-            if (index == 0.) == (side > 0.) {
-                path.reverse();
+        for (start, z) in [(true, sections[0]), (false, *sections.last().unwrap())] {
+            let mut end = outline(z, side);
+            let center = [0., (end[0][1] + end[9][1]) * 0.5, z];
+            if start == (side > 0.) {
+                end.reverse();
             }
-            for j in js::range(1., path.len() as f64) {
-                m.tri(PAINT, if index == 0. && cab { silver } else { SEAL }, path[(j - 1.) as usize], path[j as usize], center);
+            for edge in end.windows(2) {
+                if edge[0] != edge[1] {
+                    m.tri(PAINT, if start && cab { nose.blue } else { SEAL }, edge[0], edge[1], center);
+                }
             }
         }
     }
 }
 
-fn windscreen(m: &CoachMesh, dragon: bool) {
-    let profile = if dragon { CHEONG } else { EUM };
-    let start = -CAB_LENGTH / 2.;
-    let dz = if dragon { 0.5 } else { 0. };
-    let crown = |d: f64, u: f64, lift: f64| {
-        let j = profile.iter().position(|p| p[0] >= d).unwrap() as f64;
-        let a = profile[(j - 1.) as usize];
-        let b = profile[j as usize];
-        let t = (d - a[0]) / (b[0] - a[0]);
-        let w = js::min(SKIN, mix(a[1], b[1], t));
-        let h = mix(a[2], b[2], t);
-        let drop = js::min(if dragon { 0.59 } else { 0.66 }, (h - mix(a[3], b[3], t)) * 0.23);
-        let r = js::abs(u);
-        let f = if r < 0.52 {
-            r * 0.04 / 0.52
-        } else if r < 0.84 {
-            0.04 + (r - 0.52) * 0.14 / 0.32
-        } else {
-            0.18 + (r - 0.84) * 0.32 / 0.12
-        };
-        [w * u, h - drop * f + lift, start + d]
+fn front(m: &CoachMesh, nose: &Nose, dragon: bool, turned: bool) {
+    let [a, b] = nose.screen;
+    let panel = |first: f64, last: f64, left: f64, right: f64, lift: f64, bow: f64| {
+        move |u: f64, v: f64| {
+            let t = v * 2. - 1.;
+            let d = mix(first + bow * js::pow(t.abs(), 3.2), last, u);
+            crown(nose, d, t * mix(left, right, u), lift)
+        }
     };
-    let panel =
-        |a: f64, b: f64, left: f64, right: f64, lift: f64| move |u: f64, v: f64| crown(mix(a, b, u) + dz, (v * 2. - 1.) * mix(left, right, u), lift);
-    m.patch(RUBBER, MASK, &panel(1.61, 6.12, 0.72, 0.56, 0.034), 10., 6.);
-    m.patch(RUBBER, rgb(0x0d151c), &panel(2.65, 5.22, 0.58, 0.51, 0.074), 6., 4.);
-    m.patch(WINDOW, GLAZING, &panel(2.78, 5.06, 0.54, 0.47, 0.093), 6., 4.);
-    m.patch(WINDOW, rgb(0x415f74), &panel(4.73, 5.05, 0.48, 0.47, 0.103), 1., 4.);
-    m.patch(LED, rgb(0xf3fcff), &panel(5.55, 5.79, 0.132, 0.13, 0.071), 1., 2.);
+    m.patch(RUBBER, NIGHT, &panel(nose.hood, 6.6, 1.065, 1.01, 0.028, 0.35), 12., 6.);
+    m.patch(RUBBER, SEAL, &panel(a - 0.05, b + 0.05, 0.91, 0.965, 0.045, 0.22), 5., 4.);
+    m.patch(WINDOW, GLAZING, &panel(a, b, 0.87, 0.94, 0.061, 0.22), 5., 4.);
+    if !turned {
+        m.patch(LED, rgb(0xf4f8ff), &panel(nose.brow - 0.095, nose.brow + 0.095, 0.12, 0.155, 0.056, 0.), 1., 2.);
+    }
     for side in SIDES {
-        let lens = |u: f64, v: f64| crown(1.79 + dz + u * 0.81, side * (0.60 - 0.026 * u) + (v - 0.5) * (0.12 + u * 0.053), 0.083);
-        m.patch(WINDOW, rgb(0x40525c), &lens, 3., 1.);
-        for i in js::range(0., 4.) {
-            m.patch(
-                if i >= 2. { LIGHT } else { LED },
-                rgb(0xebfbff),
-                &(|u: f64, v: f64| {
-                    let [x, y, z] = lens((i + 0.07 + u * 0.86) / 4., 0.09 + v * 0.82);
-                    [x, y + 0.011, z]
-                }),
-                1.,
-                1.,
-            );
-        }
-        let arm = [crown(2.84 + dz, side * 0.12, 0.119), crown(3.24 + dz, side * 0.36, 0.119), crown(4.40 + dz, side * 0.45, 0.119)];
-        m.tube(RUBBER, SEAL, &arm, 0.022, 4., false);
-        for x in [0.16, 0.25] {
-            m.patch(RUBBER, rgb(0x0e1519), &(|u: f64, v: f64| crown(1.84 + dz + 0.48 * u, side * x + (v - 0.5) * 0.04, 0.066)), 2., 1.);
-        }
-        // Flush inspection covers follow the taper instead of projecting
-        // square boxes out of the nose at a fixed lateral coordinate.
-        let flank = |d: f64, y: f64| {
-            let j = profile.iter().position(|p| p[0] >= d).unwrap() as f64;
-            let a = profile[(j - 1.) as usize];
-            let b = profile[j as usize];
-            [side * (mix(a[1], b[1], (d - a[0]) / (b[0] - a[0])) + 0.009), y, start + d]
+        let lens = |u: f64, v: f64, lift: f64| {
+            let v = if side > 0. { v } else { 1. - v };
+            let x = mix(mix(0.90, 0.83, u), mix(1.065, 1.095, u), v);
+            let d = nose.hood + 0.19 + 0.78 * u * 0.76 + 0.9 * (x - 0.87);
+            crown(nose, d, side * x, lift)
         };
-        m.ring_with(RUBBER, rgb(0x485465), &flank, 1.92 + dz, 0.99, 0.66, 0.42, 0.055, 0.023, &flank, 0.032, 1.);
-        m.ring_with(RUBBER, rgb(0x485465), &flank, 2.59 + dz, 1.55, 0.71, 0.39, 0.055, 0.023, &flank, 0.032, 1.);
-    }
-    // Split cover ahead of the two lamp clusters.
-    let seam = profile[4];
-    let [d, w, h, b] = seam;
-    m.patch(RUBBER, SEAL, &(|u: f64, v: f64| crown(d + (u - 0.5) * 0.043, (v * 2. - 1.) * 0.99, 0.035)), 1., 16.);
-    for side in SIDES {
-        m.box_(RUBBER, SEAL, [side * w, (h + b) / 2., start + d], [0.035, h - b - 0.21, 0.042]);
-    }
-    let bottom = profile[0][3];
-    m.box_(RUBBER, SEAL, [0., (profile[0][2] + bottom) / 2., start + 0.003], [0.018, 0.50, 0.006]);
-    m.round(RUBBER, rgb(0x0a131b), &(|x: f64, y: f64| [x, y, start]), -0.083, bottom + 0.143, 0.166, 0.129, 0.041, 2.);
-    m.rod(ALLOY, rgb(0x505766), [-0.065, bottom + 0.14, start + 0.023], [-0.147, bottom - 0.028, start + 0.022], 0.02, 5., 0.02, true);
-    m.patch(RUBBER, SEAL, &(|u: f64, v: f64| crown(0.005 + u * (d - 0.01), (v - 0.5) * 0.018, 0.022)), 9., 1.);
-    if !dragon {
-        paint(m, Operator::HighSpeedEmu, Slot::Word, &(|x: f64, y: f64| crown(1.18 + (y - 1.95) * 1.1, x * 0.68, 0.032)), 0.02, 2.09, -1.46, 0.33);
-    }
-}
-
-fn coach(m: &CoachMesh, length: f64, cab: bool, dragon: bool, pickup: bool) {
-    shell(m, length, cab, dragon);
-    if cab {
-        windscreen(m, dragon);
-    }
-    let begin = -length / 2.;
-    let end = length / 2.;
-    let shift = if dragon { 0.5 } else { 0. };
-    let front = begin + (if cab { 6.65 + shift } else { 3.55 });
-    let back = end - 3.55;
-    m.bogie(front);
-    m.bogie(back);
-    m.box_(ALLOY, rgb(0x566878), [0., 0.69, (front + back) / 2.], [2.87, 0.58, back - front - 3.38]);
-    for side in SIDES {
-        let face = side_at(side * (SKIN + 0.009));
-        let view = side_at(side * HALF);
-        if cab {
-            let t = begin + shift;
-            m.quad(
-                WINDOW,
-                rgb(0x385061),
-                [side * 1.54, 2.46, t + 3.89],
-                [side * 1.574, 2.94, t + 4.67],
-                [side * 1.574, 3.03, t + 5.43],
-                [side * 1.574, 2.55, t + 5.36],
-                None,
-                None,
-                None,
-            );
-            m.box_(RAIL, rgb(0x738392), [side * 1.56, 1.37, t + 5.68], [0.026, 0.42, 0.036]);
-            m.quad(RUBBER, SEAL, face(t + 5.66, 1.58), face(t + 5.70, 1.58), face(t + 7.63, 3.33), face(t + 7.58, 3.33), None, None, None);
-            paint(m, if dragon { Operator::HighSpeedDragon } else { Operator::HighSpeedEmu }, Slot::Word, &view, t + 7.12, 2.09, -side * 1.46, 0.33);
-        }
-        let door = begin + (if cab { 8.52 + shift } else { 1.62 });
-        for z in [door, end - 1.62] {
-            m.ring_with(RUBBER, SEAL, &face, z, 2.29, 0.98, 2.29, 0.135, 0.043, &face, 0.09, 1.);
-            m.round(WINDOW, GLAZING, &view, z, 2.68, 0.56, 0.57, 0.10, 1.);
-            m.sheet(ALLOY, rgb(0xc1ccd3), &view, z - 0.29, 1.77, z - 0.063, 1.816, None);
-        }
-        let first = door + 1.22;
-        let last = end - 2.91;
-        let windows = if cab {
-            if dragon { 11. } else { 12. }
-        } else if dragon {
-            18.
+        m.patch(WINDOW, GLAZING, &|u, v| lens(u, v, 0.049), 3., 1.);
+        // 뒤에서는 이마등과 흰 등 네 개를 끄고 등집의 앞쪽만 붉게 비춘다.
+        if turned {
+            m.patch(LED, rgb(0xff2418), &|u, v| lens(0.08 + 0.40 * u, 0.10 + 0.80 * v, 0.061), 2., 1.);
         } else {
-            19.
+            for u in [0.63, 0.78] {
+                for v in [0.34, 0.69] {
+                    let cell = |x, y| lens(u + (x - 0.5) * 0.11, v + (y - 0.5) * 0.24, 0.061);
+                    m.patch(LED, rgb(0xf4f8ff), &cell, 1., 1.);
+                }
+            }
+        }
+        let arm = [(a - 0.07, 0.25), (a + 0.42, 0.70), (a + 0.86, 0.81)]
+            .map(|(d, x)| crown(nose, d, side * x, 0.086));
+        m.tube(RUBBER, SEAL, &arm, 0.015, 4., false);
+        let flank = |u: f64, y| {
+            let d = -side * u;
+            [side * (side_width(d, y) + 0.012), y, d - CAB_HALF]
         };
-        let pitch = (last - first) / (windows - 1.);
-        for i in js::range(0., windows) {
-            let z = first + pitch * i;
-            m.round(WINDOW, rgb(0x273f4e), &face, z, 2.60, pitch * 0.81, 0.82, 0.12, 1.);
-            m.sheet(MONITOR, if i % 4. == 1. { rgb(0x597284) } else { rgb(0x83969e) }, &view, z - pitch * 0.344, 2.37, z + pitch * 0.344, 2.91, None);
-            m.sheet(MONITOR, rgb(0xc0cccf), &view, z - pitch * 0.28, 2.91, z + pitch * 0.28, 2.96, None);
+        for [d, y, w, h] in nose.hatches {
+            m.ring_with(RUBBER, FRAME, &flank, -side * d, y, w, h, 0.045, 0.018, &flank, 0.027, 1.);
         }
+        // 운전실 옆창
+        let quarter = |u: f64, v: f64| {
+            let table = nose.quarter[0];
+            let d = mix(table[0][0], table.last().unwrap()[0], if side > 0. { 1. - u } else { u });
+            let y = mix(flow(table, d), flow(nose.quarter[1], d), v);
+            flank(-side * d, y)
+        };
+        m.patch(WINDOW, GLAZING, &quarter, 6., 1.);
     }
-    for z in (if cab { vec![end - 0.075] } else { vec![begin + 0.075, end - 0.075] }).iter().copied() {
-        m.box_(RUBBER, SEAL, [0., 2.39, z], [2.52, 2.8, 0.15]);
-    }
-    m.box_(ALLOY, rgb(0x8195a4), [0., 4.11, if cab { 3.51 } else { 0. }], [1.5, 0.11, 3.6]);
-    if cab {
-        m.box_(ALLOY, rgb(0x434d57), [0., 4.11, begin + 8.91 + shift], [1.16, 0.141, 1.27]);
-        for z in [10.64, 11.51] {
-            m.rod(PAINT, rgb(0xb1bed2), [0., 4.08, begin + z], [0., 4.25, begin + z], 0.109, 7., 0.063, true);
-        }
-    }
-    if pickup {
-        m.pantograph(-7.7, 1., 4.08);
+    // 앞 덮개 중앙 이음과 견인구. 기존 운영사 설정에 그림이 없으면 도장만 남는다.
+    m.patch(RUBBER, SEAL, &|u, v| crown(nose, 0.51 * u, (v - 0.5) * 0.018, 0.008), 6., 1.);
+    m.sheet(RUBBER, SEAL, &flat_at(-CAB_HALF - 0.003), -0.007, 0.72, 0.007, nose.top[0][1], None);
+    m.round(RUBBER, SEAL, &flat_at(-CAB_HALF - 0.006), -0.10, 0.74, 0.20, 0.13, 0.05, 2.);
+    if !dragon {
+        paint(m, Operator::HighSpeedEmu, Slot::Word, &|x, y| crown(nose, 1.18 + (y - 1.95) * 1.1, x * 0.68, 0.042), 0.02, 2.09, -1.46, 0.33);
     }
 }
 
-fn pitch(dragon: bool) -> f64 {
-    let count = if dragon { 8. } else { 6. };
-    ((if dragon { 199.1 } else { 150.5 }) - 2. * CAB_LENGTH) / (count - 2.)
+/// 대차 중심과 윤축을 구분한다. 일반 원경 대차의 2.1 m 축거를 이 차종에는 쓰지 않는다.
+fn bogie(m: &CoachMesh, z: f64) {
+    m.box_(TRIM, FRAME, [0., 0.61, z], [2.24, 0.32, 2.86]);
+    for side in SIDES {
+        m.box_(RUBBER, SEAL, [side * 1.02, 0.82, z], [0.55, 0.28, 0.68]);
+        m.box_(ALLOY, FRAME, [side * 1.21, 0.55, z + 0.16], [0.13, 0.12, 1.22]);
+        for d in SIDES {
+            let axle = z + d * AXLES / 2.;
+            m.rod(ALLOY, TYRE, [side * 0.685, WHEEL, axle], [side * 0.812, WHEEL, axle], WHEEL, 8., WHEEL, true);
+            m.box_(TRIM, FRAME, [side * 1.03, WHEEL, axle], [0.29, 0.28, 0.34]);
+        }
+    }
 }
-pub(super) fn car(m: &CoachMesh, dragon: bool, cab: bool, pickup: bool) {
-    coach(m, if cab { CAB_LENGTH } else { pitch(dragon) }, cab, dragon, pickup)
-}
-pub(super) fn formation(dragon: bool) -> Vec<IntercityCar> {
-    let cars = if dragon { 8. } else { 6. };
-    js::range(0., cars)
-        .map(|i| {
-            let end = js::min(i, cars - i - 1.);
-            IntercityCar {
-                length: if end == 0. { CAB_LENGTH } else { pitch(dragon) },
-                model: CarModel::Emu { dragon, cab: end == 0., pickup: end == 1. },
-                reverse: i >= cars / 2.,
+
+fn doors_and_windows(m: &CoachMesh, nose: &Nose, dragon: bool, cab: bool, turned: bool) {
+    let superior = cab && !turned;
+    let count = if !cab { SALOON_WINDOWS } else if superior { FRONT_WINDOWS } else { REAR_WINDOWS };
+    let first = first_window(cab, superior, count);
+    let [y, w, h, r] = SALOON_PANE;
+    for side in SIDES {
+        // 창과 문은 같은 벽에 각기 한 장씩 붙인다. 금색 띠를 가리지 않게 유리 안에 조명을 둔다.
+        let shoulder = flow(nose.crease, 20.);
+        let w_top = side_width(20., shoulder);
+        let edge = crown(nose, 20., w_top * 0.86, 0.)[1];
+        let u = |z: f64| -side * z;
+        let face = |z, y| {
+            let x = if y <= shoulder { side_width(20., y) } else {
+                mix(w_top, w_top * 0.86, (y - shoulder) / (edge - shoulder))
+            };
+            [side * (x + 0.010), y, u(z)]
+        };
+        let pane = |z, y| [side * (side_width(20., y) + 0.016), y, u(z)];
+        let rim = |z, [y, w, h, r]: Rect| {
+            // 문 위 모서리와 문설주를 따로 잇는다. 긴 직선 하나는 둥근 어깨 속에 잠긴다.
+            let outline = |inset| rounded(z, y, 2. * (w - inset), 2. * (h - inset), r - inset, 2.);
+            let a = outline(0.);
+            let b = outline(0.036);
+            for i in 0..a.len() {
+                let j = (i + 1) % a.len();
+                let [x, p] = a[i];
+                let [u, q] = a[j];
+                let [v, r] = b[i];
+                let [t, s] = b[j];
+                if (x - u).abs() < 1e-6 && (p - q).abs() > 1. {
+                    let lower = p.min(q);
+                    let upper = p.max(q);
+                    let cuts = [lower, 1.75, 2.45, shoulder.min(upper), upper];
+                    for pair in cuts.windows(2).filter(|pair| pair[1] > pair[0]) {
+                        m.sheet(RUBBER, SEAL, &face, x.min(v), pair[0], x.max(v), pair[1], None);
+                    }
+                } else {
+                    m.quad(RUBBER, SEAL, face(x, p), face(u, q), face(t, s), face(v, r), None, None, None);
+                }
             }
-        })
-        .collect()
+        };
+        if cab {
+            let z = u(nose.crew - CAB_HALF);
+            rim(z, CREW_DOOR);
+            for end in SIDES {
+                let at = z + end * 0.477;
+                for pair in [1.21, 1.55, 2.10, 2.71].windows(2) {
+                    m.sheet(TRIM, FRAME, &face, at - 0.020, pair[0], at + 0.020, pair[1], None);
+                }
+            }
+            let who = if dragon { Operator::HighSpeedDragon } else { Operator::HighSpeedEmu };
+            paint(m, who, Slot::Word, &pane, z - u(1.31), 2.09, 1.46, 0.33);
+        }
+        let z = u(door(cab));
+        rim(z, DOOR);
+        let [cy, cw, ch, cr] = DOOR_WINDOW;
+        let mut oval = rounded(z, cy, 2. * cw, 2. * ch, cr, 2.);
+        oval.dedup_by(|a, b| (a[0] - b[0]).abs() + (a[1] - b[1]).abs() < 1e-8);
+        m.fill(WINDOW, GLAZING, &pane, &oval);
+        let button = z + u(if cab { 0.735 } else { -0.735 });
+        m.sheet(RUBBER, SEAL, &face, button - 0.05, 1.77, button + 0.05, 2.11, None);
+        for i in 0..count {
+            let z = u(first + window_pitch(superior) * i as f64);
+            m.round(WINDOW, GLAZING, &face, z, y, 2. * w, 2. * h, r, 1.);
+            let glow = if i % 4 == 1 { rgb(0x5a6870) } else { rgb(0x88999f) };
+            m.sheet(MONITOR, glow, &pane, z - w + 0.05, y - h + 0.06, z + w - 0.05, y + h - 0.06, None);
+        }
+    }
+}
+
+fn shroud(m: &CoachMesh, a: f64, b: f64, w: f64, h: f64) {
+    let contour = |w: f64, y: f64, d: f64| [[-w, y, a + d], [w, y, a + d], [w, y, b - d], [-w, y, b - d]];
+    let top = contour(w - 0.10, TOP - 0.05 + h, 0.34);
+    m.loft(TRIM, SEAL, &top, &contour(w, TOP - 0.05, 0.), true);
+    m.quad(ALLOY, FRAME, top[3], top[2], top[1], top[0], None, None, None);
+}
+
+/// 세 관절을 정지 자세로만 계산한다. 뒤집힌 차는 접어 두며 원경에서 차체를 다시 돌리지 않는다.
+fn collector(m: &CoachMesh, turned: bool) {
+    let up = if turned { 0. } else { 1. };
+    let [a, b, _] = PANTO_TURNS.map(|[home, angle]| home + up * angle);
+    let [_, y, z] = PANTO_ROOT;
+    let (ey, ez) = (y + ARMS[0] * js::sin(a), z - ARMS[0] * js::cos(a));
+    let (hy, hz) = (ey - ARMS[1] * js::sin(a + b), ez + ARMS[1] * js::cos(a + b));
+    m.box_(TRIM, FRAME, [0., TOP + 0.005, COLLECTOR], [1.75, 0.03, 3.3]);
+    m.box_(TRIM, SEAL, [0., y - 0.032, z], [1.05, 0.064, 0.14]);
+    m.rod(ALLOY, FRAME, [0., y, z], [0., ey, ez], 0.05, 6., 0.038, false);
+    for s in SIDES {
+        m.rod(TRIM, rgb(0x603b2e), [s * 0.46, TOP, z], [s * 0.46, y - 0.03, z], 0.078, 5., 0.060, false);
+        m.rod(ALLOY, FRAME, [s * 0.025, ey, ez], [s * 0.32, hy, hz], 0.024, 5., 0.018, false);
+        m.box_(TRIM, FRAME, [s * 0.32, hy + 0.03, hz], [0.036, 0.084, 0.40]);
+        m.box_(RAIL, TYRE, [0., hy + 0.075, hz + s * 0.19], [1.04, 0.036, 0.046]);
+        for tip in SIDES {
+            m.rod(ALLOY, FRAME, [tip * 0.52, hy + 0.075, hz + s * 0.19],
+                  [tip * 0.84, hy - 0.105, hz + s * 0.19], 0.017, 4., 0.016, false);
+        }
+    }
+}
+
+fn gangway(m: &CoachMesh, from: f64, to: f64) {
+    let end = |z: f64, w: f64| {
+        let mut ring = [[-w, 0.66, z], [w, 0.66, z], [w, 3.18, z], [w * 0.76, 3.95, z],
+                        [-w * 0.76, 3.95, z], [-w, 3.18, z]];
+        if from > to {
+            ring.reverse();
+        }
+        ring
+    };
+    let [a, b, c, d] = [end(from, 1.53), end(mix(from, to, 0.36), 1.47), end(mix(from, to, 0.70), 1.53), end(to, 1.48)];
+    m.loft(RUBBER, FRAME, &a, &b, true);
+    m.loft(RUBBER, SEAL, &b, &c, true);
+    m.loft(RUBBER, FRAME, &c, &d, true);
+    m.box_(RUBBER, SEAL, [0., 2.32, (from + to) * 0.5], [1.52, 2.28, (to - from).abs()]);
+}
+
+pub(super) fn car(m: &CoachMesh, dragon: bool, cab: bool, pickup: bool, turned: bool) {
+    let nose = if dragon { &DRAGON_NOSE } else { &EUM_NOSE };
+    let end = if cab { CAB_END } else { MID_END };
+    let plane = half(dragon, cab);
+    shell(m, nose, cab, dragon);
+    if cab {
+        front(m, nose, dragon, turned);
+        let center = nose.crew - CAB_HALF;
+        shroud(m, center - 1.18, center + 0.72, 0.86, 0.15);
+    } else {
+        gangway(m, -end, -plane);
+        if pickup {
+            shroud(m, -3.9, -0.4, 0.92, 0.17);
+            collector(m, turned);
+        } else {
+            shroud(m, -end + 0.6, -end + 4.4, 0.92, 0.17);
+        }
+    }
+    gangway(m, end, plane);
+    shroud(m, end - 4.4, end - 0.6, 0.92, 0.17);
+    doors_and_windows(m, nose, dragon, cab, turned);
+    let [a, b] = if cab { CAB_BOGIES } else { MID_BOGIES };
+    bogie(m, a);
+    bogie(m, b);
+    m.box_(ALLOY, FRAME, [0., 0.70, (a + b) / 2.], [2.66, 0.62, b - a - 3.5]);
+}
+
+pub(super) fn formation(dragon: bool) -> Vec<IntercityCar> {
+    let lengths = schedule(dragon).lengths();
+    lengths.iter().enumerate().map(|(i, &length)| {
+        let end = i.min(lengths.len() - i - 1);
+        let reverse = i >= lengths.len() / 2;
+        // 제어차의 창과 집전차의 수전 자세만 구분하고 일반 중간차의 버퍼는 계속 공유한다.
+        let model = CarModel::Emu { dragon, cab: end == 0, pickup: end == 1, turned: reverse && end <= 1 };
+        IntercityCar { length, model, reverse }
+    }).collect()
 }

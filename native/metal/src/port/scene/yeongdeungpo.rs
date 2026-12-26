@@ -9,7 +9,7 @@ use crate::lines::{mix, smoothstep};
 use crate::seoul::map::l1::{reference, seen, six};
 use crate::material::{mat, Mat};
 use crate::scene::ballast::ballast;
-use crate::scene::catenary::{supports, suspension};
+use crate::scene::catenary::{supports_on, suspension};
 use crate::scene::geometry::{tint, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Apron;
 use crate::scene::props::placing::platform::{Column, Columns, machine_row_along};
@@ -331,7 +331,7 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
             }
         }
     }
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         let t = (d - st.d) * c.dir;
         let axes = section(d);
         let covered = t >= -141. && t < 75.;
@@ -780,7 +780,16 @@ pub fn yeongdeungpo_station(
                 let span = [mid(u) - half(u), mid(u) + half(u), if first == 0. { dir } else { 0. }];
                 hang_boards_of(b, st, labels, u, span, h, &|_| ceiling, 0., &near);
             }
-            if t < end - 10. && js::abs(t - start - 4.) % 36. == 0. {
+            let board = t < end - 10. && js::abs(t - start - 4.) % 36. == 0.;
+            if board && high && labels.plaque.is_some() {
+                // In the bays between those of the arrival boards (33587, 33588).
+                let (u, m) = (at(t + 4.5), t + 4.5);
+                if m < -34. || m > 5. {
+                    let near = |road: f64| road % 2. == active % 2.;
+                    let ceiling = if m < EAVES { lining - 0.04 } else { CHORD - 0.16 };
+                    hang_names(b, st, labels, [u, mid(u)], [h + 2.72, ceiling], |s| if first == 0. { near(first) } else { near(if s == dir { last } else { first }) });
+                }
+            } else if board {
                 for s in [-1., 1.] {
                     b.box_(Mat::BASE, d, q + s * 0.42, h + 2.07, 0.1, 0.78, 3.44, 0x172733);
                     b.face(
@@ -841,6 +850,21 @@ pub fn yeongdeungpo_station(
     station_building(b, st, &center, &hall, &stairs);
 }
 
+/// The name between two tracks. A face names the way of the trains behind it, and
+/// `near` tells whether they go that of the player.
+fn hang_names(b: &Batch, st: &Platform, labels: &Signs, [d, q]: [f64; 2], [y, ceiling]: [f64; 2], near: impl Fn(f64) -> bool) {
+    b.box_(Mat::STEEL, d, q, y, 0.136, 0.876, 2.51, super::stations::korail_boards::RIM);
+    for s in [-1., 1.] {
+        b.box_(Mat::STEEL, d + s * 0.9, q, (y + ceiling) / 2., 0.05, ceiling - y, 0.05, 0x888d92);
+        let far = !near(s);
+        // The arrow turns over where the face looks the other way.
+        let inner = far != (s == st.side);
+        if inner && st.layout.as_deref() == Some("island") {
+            continue;
+        }
+        b.face(labels.name_inside(far, inner), d, q + s * 0.072, y, 2.4, 0.8, s * HALF, WHITE, 0.);
+    }
+}
 fn station_offset(c: &Course, st: &Platform) -> f64 {
     if c.line.code == "K1G" {
         16.4

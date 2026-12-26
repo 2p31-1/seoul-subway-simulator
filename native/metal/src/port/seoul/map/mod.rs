@@ -15,6 +15,7 @@ pub mod l1;
 mod loops;
 pub mod roads;
 mod solo;
+pub use solo::{PARTY_WALL, outer_end, party, party_ends};
 mod south;
 mod spread;
 pub mod through;
@@ -114,7 +115,7 @@ pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f6
     match line.code.as_str() {
         _ if !line.shared => 0.,
         "K9" | "Ke" => south::aside(line, track, half, d),
-        "KoS" => solo::aside(track, half, d),
+        "KoS" => solo::aside(line, track, half, d),
         _ => 0.,
     }
 }
@@ -130,7 +131,7 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
 
 /// 자기 선로로 옆을 나란히 달리는 다른 계통.
 pub fn beside(key: &str) -> &'static [&'static str] {
-    east::BESIDE.iter().chain(l1::BESIDE).chain(south::BESIDE).find(|row| row.0 == key).map_or(&[], |row| row.1)
+    east::BESIDE.iter().chain(l1::BESIDE).chain(south::BESIDE).chain(solo::BESIDE).find(|row| row.0 == key).map_or(&[], |row| row.1)
 }
 /// `other`의 선로가 `key`의 장면에서 높이 지날 때 그 축대와 상판도 옆 선로와 함께 그리는가.
 pub fn carries(key: &str, other: &str) -> bool {
@@ -142,6 +143,11 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
     east::fit_profile(key, dir, stops, profile);
     south::fit_profile(key, stops, profile);
     l1::fit_profile(key, dir, stops, profile);
+    solo::fit_profile(key, dir, stops, profile);
+}
+/// 보통의 한도보다 급한 비탈을 두는 구간의 두 끝과 그 한도.
+pub fn steep(key: &str, stops: &[(&str, f64)]) -> Option<([f64; 2], f64)> {
+    south::steep(key, stops)
 }
 /// 안쪽 상행 선로까지의 거리. `own`은 네 선로가 좌우 대칭일 때의 값이다.
 pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
@@ -225,6 +231,9 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
     if key == "Kf" {
         east::from_cheongnyangni(forward, back);
     }
+    if key == "K2D" && names.first() == Some(&"신도림") {
+        solo::from_sindorim(forward, back);
+    }
     if key == "Kd" && names.first() == Some(&"청량리") {
         east::suin_from_cheongnyangni(forward, back);
     }
@@ -249,7 +258,7 @@ pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
         _ if !c.line.shared => own,
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_turnout(c, st, side, own),
         "K1" | "K1S" | "K1D" => l1::fit_turnout(c, st, side, own),
-        "K3" | "K5" | "Kh" | "KoS" => solo::fit_turnout(c, st, side, own),
+        "K2" | "K3" | "K5" | "Kh" | "KoS" => solo::fit_turnout(c, st, side, own),
         _ if uneven(&c.line) => east::fit_turnout(c, st, side, own, false),
         _ => own,
     }

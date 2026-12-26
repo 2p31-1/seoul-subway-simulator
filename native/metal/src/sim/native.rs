@@ -493,6 +493,9 @@ impl Native {
             return;
         }
         let amount = f64::from(if dy != 0. { dy } else { dx });
+        if self.session.wheel(amount) {
+            return;
+        }
         self.look(|scene| {
             if shift && scene.mode() == Camera::Cab {
                 scene.move_cab(amount * 0.0007);

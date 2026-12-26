@@ -13,7 +13,7 @@ use crate::material::{Mat, Material, Surfaces, mat};
 use crate::operators;
 use crate::scene::materials::LightMode;
 use crate::scene::shop_map::ShopKind;
-use crate::scene::shopfronts::Front;
+use crate::scene::shopfronts::{Front, SERIF_DROP};
 use seoul_canvas::ffi::{CGPathApply, CGPathCreateCopyByStrokingPath, Cf, Element, Ref};
 use seoul_canvas::font::{Spec, primary, words};
 use seoul_canvas::surface::outline;
@@ -164,11 +164,13 @@ fn rings(name: &str, set: Setting, off: f64) -> Vec<Vec<Vector2>> {
     }
     let mut out: Vec<Vec<Vector2>> = vec![];
     unsafe { CGPathApply(flat.0, (&raw mut out).cast(), step) };
-    // As `fill_text` places it: centred, on the middle of the em box.
+    // As `label` in shopfronts.rs places it: centred, on the middle of the em
+    // box, and the serif lower.
     let width = f64::from(shape.width());
     let k = js::min(1., set.room / js::max(width, 1e-6));
     let (above, below) = primary(&spec).em_box();
-    let place = |p: Vector2| v2(set.center + (p.x - width / 2.) * k, 20. + (above - below) / 2. + p.y);
+    let middle = 20. + (above - below) / 2. + if set.serif { set.size * SERIF_DROP } else { 0. };
+    let place = |p: Vector2| v2(set.center + (p.x - width / 2.) * k, middle + p.y);
     out.into_iter()
         .map(|ring| thin(ring.into_iter().map(place).collect(), off / 3.))
         .filter(|ring| ring.len() > 2 && js::abs(area(ring)) > 0.02)
@@ -196,7 +198,10 @@ impl Letters {
         let over = |of: fn(&Vector2) -> f64, half: f64| rings.iter().flatten().map(|p| js::abs(of(p))).fold(0., js::max) / (half * 0.995);
         // Each way on its own, to stay on the picture of the flat sign below.
         let [kx, ky] = [over(|p| p.x, w / 2.), over(|p| p.y, h / 2.)].map(|k| 1. / js::max(1., k));
-        rings.iter_mut().flatten().for_each(|p| (p.x, p.y) = (p.x * kx, p.y * ky));
+        // As the vertices keep them, so that the turn of a sliver is that of
+        // the triangle drawn.
+        let kept = |v: f64| f64::from(v as f32);
+        rings.iter_mut().flatten().for_each(|p| (p.x, p.y) = (kept(p.x * kx), kept(p.y * ky)));
         // In how many others each one lies: an odd number makes it a hole.
         let depth: Vec<usize> = (0..rings.len()).map(|i| (0..rings.len()).filter(|&j| j != i && inside(rings[i][0], &rings[j])).count()).collect();
         let turned = |ring: &Vec<Vector2>, sign: f64| {

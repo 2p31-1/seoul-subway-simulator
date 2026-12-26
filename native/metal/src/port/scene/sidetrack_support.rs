@@ -4,6 +4,7 @@ use super::clearance::Adjacent;
 use super::geometry::Batch;
 use super::geumjeong::gyeongbu_rail;
 use super::land::{Surface, Yards};
+use super::split_side::split_aprons;
 use super::way::{gap_at, side_roads};
 use super::wide_yards::four_aprons;
 use super::yongsan_tracks::yongsan_tracks;
@@ -99,6 +100,11 @@ pub fn on_platform(c: &Course, x: f64, z: f64) -> bool {
         if let Some(four) = four_aprons(c, st) {
             return v > four[0].left - room && v < four[1].right + room;
         }
+        if let Some(own) = split_aprons(c, st)
+            && own.iter().any(|p| v > p.left - room && v < p.right + room)
+        {
+            return true;
+        }
         let roads = || [0., gap_at(c, d)].into_iter().chain(side_roads(c, d));
         let out = if st.layout.as_deref() == Some("side") { st.edge + st.width.unwrap_or(0.) + room } else { 0. };
         v > js::min_of(roads()) - out && v < js::max_of(roads()) + out
@@ -142,7 +148,7 @@ fn yongsan_level(ground: &dyn Surface, c: &Course, nodes: &mut [Node]) {
 // tile boundaries. A junction must have the same level whichever tile loads
 // first. Only the scenery is adjusted, never the playable track profile.
 /// The sections meeting at a mapped point, whichever tiles own them.
-fn joined(yards: &Yards, x: f64, z: f64) -> impl Iterator<Item = &[f64; 4]> {
+pub(super) fn joined(yards: &Yards, x: f64, z: f64) -> impl Iterator<Item = &[f64; 4]> {
     let cells = |q: f64| ((q - 11.) / 250.).floor() as i32..=((q + 11.) / 250.).floor() as i32;
     let rows = cells(x).flat_map(move |i| cells(z).filter_map(move |j| yards.get(&(i, j)))).flat_map(|rows| rows.iter());
     rows.filter(move |&&[a, b, u, v]| a == x && b == z || u == x && v == z)

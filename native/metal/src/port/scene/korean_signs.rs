@@ -396,7 +396,6 @@ pub struct KoreanSigns {
     oksu_rail: bool,
     kwangwoon: bool,
     suwon: bool,
-    wangsimni: bool,
     arex: bool,
     maglev: bool,
     gold: bool,
@@ -423,7 +422,7 @@ pub(super) fn plain_face(code: &str) -> bool {
 }
 /// Surface stations of the Suin section with a blue board above the way in.
 pub(super) fn suin_gate(code: &str) -> bool {
-    plain_face(code) || code == "K259"
+    plain_face(code) || matches!(code, "K233" | "K259")
 }
 /// Those with a name pylon in the forecourt.
 pub(super) fn pylons(code: &str) -> bool {
@@ -508,7 +507,6 @@ pub fn korean_signs(line: &Arc<Line>, st: &Platform, links: &[Arc<Line>], low: b
     let kwangwoon = rail && s.code == "119";
     // Door heads below ground on the Suin–Bundang line share one enamel strip.
     let suwon = matches!(&*line.code, "Kd" | "Kh") && !st.outside;
-    let wangsimni = line.code == "Kd" && s.code == "K210";
     let arex = line.code == "Ke";
     let maglev = line.code == "Kp";
     let gold = line.code == "Km";
@@ -549,7 +547,6 @@ pub fn korean_signs(line: &Arc<Line>, st: &Platform, links: &[Arc<Line>], low: b
         oksu_rail,
         kwangwoon,
         suwon,
-        wangsimni,
         arex,
         maglev,
         gold,
@@ -688,82 +685,6 @@ impl KoreanSigns {
         self.label(p, english(&self.s), 795., 150., 31., 242., INK, 500);
         self.label(p, self.extra, 795., 188., 26., 261., INK, 500);
     }
-    // Commons: 141 구로 Guro.JPG. The selected route determines whether
-    // the southbound panel names Guil (142) or Gasan (P142).
-    fn guro(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
-        p.set_fill_style(hex(0x093f8d));
-        p.fill_rect(0., 0., 1536., 320.);
-        let caption = |p: &Pen, stop: &Stop, x: f64, main: bool| {
-            let w = if main { 423. } else { 338. };
-            let y = if main { 119. } else { 143. };
-            p.set_fill_style(WHITE);
-            p.fill_rect(x - w / 2., y, w, 3.);
-            p.fill_rect(x + 19., y, 3., if main { 68. } else { 52. });
-            self.badge(
-                p,
-                if main { x - 259. } else { x },
-                if main { 78. } else { 46. },
-                if main { 60. } else { 36. },
-                &stop.code,
-                hex(0x1378ab),
-                WHITE,
-            );
-            self.label(
-                p,
-                if main { &self.spaced } else { &stop.name },
-                x,
-                if main { 68. } else { 113. },
-                if main { 100. } else { 50. },
-                w,
-                WHITE,
-                700,
-            );
-            if stop.code == "P142" {
-                self.label(p, "Gasan Digital", x - 77., y + 15., 25., 174., WHITE, 500);
-                self.label(p, "Complex", x - 77., y + 41., 25., 174., WHITE, 500);
-                self.label(p, "加山디지털", x + 94., y + 15., 24., 135., WHITE, 500);
-                self.label(p, "團地", x + 94., y + 41., 24., 135., WHITE, 500);
-                return;
-            }
-            self.label(
-                p,
-                english(stop),
-                x - w * 0.23,
-                y + (if main { 38. } else { 30. }),
-                if main { 58. } else { 33. },
-                w * 0.51,
-                WHITE,
-                500,
-            );
-            self.label(
-                p,
-                readings(&stop.name).map_or("", word),
-                x + w * 0.28,
-                y + (if main { 38. } else { 30. }),
-                if main { 58. } else { 30. },
-                w * 0.41,
-                WHITE,
-                500,
-            );
-        };
-        caption(p, &self.s, 768., true);
-        if let Some(prev) = prev {
-            caption(p, prev, 768. - side * 526., false);
-        }
-        if let Some(next) = next {
-            caption(p, next, 768. + side * 526., false);
-        }
-        p.set_fill_style(YELLOW);
-        p.fill_rect(67., 211., 1402., 23.);
-        if next.is_some() {
-            p.save();
-            p.translate(768. + side * 701., 211.);
-            p.scale(side, 1.);
-            p.fill_path(&Outline::svg("M0 0L-58 57H-96L-39 0Z"));
-            p.restore();
-        }
-        self.logo(p, 768., 279., 40.);
-    }
     fn adjacent(&self, p: &Pen, current: Option<&Stop>, dir: f64, forward: bool) {
         let Some(current) = current else {
             return;
@@ -879,9 +800,6 @@ impl KoreanSigns {
         if self.oksu3 {
             return self.oksu_wall(p, side, prev, next);
         }
-        if self.guro_station {
-            return self.guro(p, side, prev, next);
-        }
         if self.maglev {
             // A pale lozenge in a navy frame, without the neighbouring stops.
             let (navy, name) = (hex(0x1c3f78), &self.s.name);
@@ -924,35 +842,6 @@ impl KoreanSigns {
                 self.label(p, "서울역", x, 210., 46., 349., WHITE, 700);
                 self.label(p, "Seoul Station  ソウル駅  首尔站", x, 262., 25., 350., WHITE, 500);
             }
-            return;
-        }
-        if self.wangsimni {
-            // 20230401 수인분당선 왕십리역 역명판. Dark text on gold badges
-            // and a turned-down end on the yellow blade under the next station.
-            let gold = hex(0xffc328);
-            p.set_fill_style(hex(0x16498c));
-            p.fill_rect(0., 0., 1536., 320.);
-            self.badge(p, 530., 71., 58., &self.s.code, gold, INK);
-            self.label(p, &self.s.name, 796., 69., 92., 344., WHITE, 700);
-            self.label(p, english(&self.s), 800., 142., 49., 389., WHITE, 700);
-            self.label(p, self.extra, 800., 189., 32., 361., WHITE, 500);
-            for (o, stop) in [(-side, prev), (side, next)] {
-                let Some(stop) = stop else {
-                    continue;
-                };
-                let x = 798. + o * 530.;
-                let c = if same(stop, next) { WHITE } else { hex(0xa6b4c3) };
-                self.badge(p, x - 137., 116., 39., &stop.code, gold, INK);
-                self.label(p, &stop.name, x, 113., 49., 183., c, 700);
-                self.label(p, english(stop), x, 157., 28., 213., c, 500);
-                self.label(p, station_reading(stop), x, 190., 21., 193., c, 500);
-            }
-            p.set_fill_style(gold);
-            p.fill_rect(49., 219., 1438., 20.);
-            if next.is_some() {
-                p.fill_rect(if side > 0. { 1467. } else { 49. }, 219., 20., 51.);
-            }
-            self.logo(p, 768., 278., 39.);
             return;
         }
         if self.unseo {

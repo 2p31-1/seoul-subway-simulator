@@ -5,7 +5,7 @@
 //! mains into its tunnel. All roads lie where the map has them. The trough
 //! and its walls are estimates.
 use super::ballast::ballast;
-use super::catenary::{support, supports, suspension};
+use super::catenary::{support, supports_on, suspension};
 use super::geometry::{Batch, P, P3, Sweep};
 use super::gwangmyeong::gwangmyeong_layout;
 use super::turnout::{Axis, junction};
@@ -273,7 +273,7 @@ pub fn draw_mapped(b: &Batch, a: f64, z: f64) {
                 d += 3.2;
             }
         }
-        supports(a, z, |d, _| {
+        supports_on(c, a, z, |d, _| {
             let mut x = [0, 1, 2, 3].map(|r| p.x(c, r, d));
             js::sort_by(&mut x, |p, q| p - q);
             if tight(d) {
@@ -308,7 +308,7 @@ pub fn draw_mapped(b: &Batch, a: f64, z: f64) {
         ];
         b.sweep_with(Mat::CEMENT, a, z, &wall, 0x9b958a, 2.4, 2., Sweep { shift: Some(x), height: Some(&top), ..Sweep::default() });
     }
-    supports(a, z, |d, _| {
+    supports_on(c, a, z, |d, _| {
         // 0.2 m in front of the wall, or halfway between the roads where those are close.
         let off = |wall: f64| if c.line.shared { js::max(wall - 0.2, js::min(wall, 2.41)) } else { wall - 0.2 };
         let gap = gap_at(c, d);

@@ -5,7 +5,6 @@
 use super::bank::Region;
 use super::traction::BodyMode;
 use super::{TAU, ramp, sin};
-use seoul_port::audio::has_door_chime;
 
 /// What moves the leaves. Air blows out for as long as they travel and stops
 /// with them. A motor and its screw are hardly heard before the last knock.
@@ -44,8 +43,55 @@ enum Warning {
     Warble,
     /// Pairs of bells every 0.47 s.
     Bells,
-    /// Three rising notes twice and the octave, before the voice.
-    Chime,
+    /// Nothing: a chime before the voice, or the voice alone.
+    Quiet,
+}
+
+/// What some trains play before the voice.
+struct Tune {
+    /// When a note starts, its frequency and level.
+    notes: &'static [[f64; 3]],
+    /// Seconds for which a note keeps its level, and its decay per second.
+    hold: f64,
+    decay: f64,
+    /// Against the note: frequency, level and decay per second.
+    partials: &'static Modes,
+}
+
+/// Line 9: C, E, G twice and the C above.
+static NINE: Tune = Tune {
+    notes: &[
+        [0., 532.5, 0.17],
+        [0.21, 671., 0.075],
+        [0.42, 799., 0.06],
+        [0.63, 532.5, 0.15],
+        [0.85, 671., 0.06],
+        [1.05, 799., 0.07],
+        [1.4, 1066., 0.12],
+    ],
+    hold: 0.,
+    decay: 2.3,
+    partials: &[[2., 0.26, 1.2]],
+};
+/// Both lines of Incheon: one note, with a fifth below it.
+static INCHEON: Tune =
+    Tune { notes: &[[0., 569.8, 0.17]], hold: 0.45, decay: 2.2, partials: &[[0.668, 0.24, 0.], [2.682, 0.16, 1.5]] };
+/// Yongin: C, G and the C above, struck like a bar.
+static YONGIN: Tune = Tune {
+    notes: &[[0., 532., 0.11], [0.47, 798., 0.13], [1.12, 1064.5, 0.12]],
+    hold: 0.5,
+    decay: 1.1,
+    partials: &[[2.681, 0.4, 6.6]],
+};
+
+/// Trains with a time for it in `door_chime`.
+fn tune(code: &str) -> Option<&'static Tune> {
+    seoul_port::audio::door_chime(code)?;
+    Some(match code.as_bytes()[1] {
+        b'a' | b'b' => &INCHEON,
+        b'k' => &YONGIN,
+        _ => &NINE,
+    })
 }
 
 fn kind(code: &str, number: &str) -> (Drive, Warning) {
@@ -58,10 +104,10 @@ fn kind(code: &str, number: &str) -> (Drive, Warning) {
         _ => Drive::Motor,
     };
     let warning = match line {
-        _ if has_door_chime(code) => Warning::Chime,
         b'2'..=b'4' | b'f' => Warning::Warble,
         b'5'..=b'8' => Warning::Bells,
-        _ => Warning::Buzzer,
+        b'1' | b'c' | b'd' | b'e' | b'h' | b'i' => Warning::Buzzer,
+        _ => Warning::Quiet,
     };
     (drive, warning)
 }
@@ -99,7 +145,7 @@ pub(super) fn render(first: usize, hz: f64, code: &str, number: &str) -> Doors {
     };
     let rates = [1., 2., 4.];
     let motion = rates.map(|rate| [false, true].map(|opening| add(door(drive, warning, opening, rate, hz))));
-    let chime = (warning == Warning::Chime).then(|| rates.map(|rate| add(chime(rate, hz))));
+    let chime = tune(code).map(|tune| rates.map(|rate| add(chime(tune, rate, hz))));
     Doors { pcm, motion, chime }
 }
 
@@ -107,7 +153,7 @@ pub(super) fn render(first: usize, hz: f64, code: &str, number: &str) -> Doors {
 /// pitches and decays do not.
 fn door(drive: Drive, warning: Warning, opening: bool, rate: f64, hz: f64) -> Vec<[f64; 2]> {
     let [from, to] = if opening { OPENING } else { CLOSING };
-    let sounds = !opening && warning != Warning::Chime;
+    let sounds = !opening && warning != Warning::Quiet;
     let (start, length) = match warning {
         Warning::Buzzer => (from + 0.55, 4.15),
         Warning::Warble => (from + 0.3, 2.95),
@@ -353,7 +399,7 @@ fn warn(warning: Warning, t: f64, rate: f64) -> f64 {
             let age = if t < PAIRS * PAIR { age } else { -1. };
             [age, past].into_iter().filter(|x| *x >= 0.).map(|x| pair(x, rate)).sum()
         }
-        Warning::Chime => 0.,
+        Warning::Quiet => 0.,
     }
 }
 
@@ -376,27 +422,19 @@ fn pair(age: f64, rate: f64) -> f64 {
     0.15 * damped * bell(age, rate, 0.1, HIGH) + 0.2 * bell(after, rate, 0.14, LOW)
 }
 
-/// Line 9 before its voice: C, E, G twice and the C above.
-fn chime(rate: f64, hz: f64) -> Vec<[f64; 2]> {
-    const NOTES: [[f64; 3]; 7] = [
-        [0., 532.5, 0.17],
-        [0.21, 671., 0.075],
-        [0.42, 799., 0.06],
-        [0.63, 532.5, 0.15],
-        [0.85, 671., 0.06],
-        [1.05, 799., 0.07],
-        [1.4, 1066., 0.12],
-    ];
+fn chime(tune: &Tune, rate: f64, hz: f64) -> Vec<[f64; 2]> {
     let count = ((3. / rate + 0.5) * hz) as usize;
     let mut speaker = vec![0.; count];
     for (i, x) in speaker.iter_mut().enumerate() {
         let t = i as f64 * rate / hz;
-        for [at, f, level] in NOTES {
+        for [at, f, level] in tune.notes {
             let age = t - at;
             if age >= 0. {
                 let real = age / rate;
-                let tone = sin(f * real) + 0.26 * sin(2. * f * real) * (-1.2 * age).exp();
-                *x += level * ramp(0., 0.006, real) * (-2.3 * age).exp() * tone * ramp(0., 0.3, 3. - t);
+                let over = tune.partials.iter().map(|[by, level, decay]| level * sin(by * f * real) * (-decay * age).exp());
+                let tone = sin(f * real) + over.sum::<f64>();
+                let fade = (-tune.decay * (age - tune.hold).max(0.)).exp();
+                *x += level * ramp(0., 0.006, real) * fade * tone * ramp(0., 0.3, 3. - t);
             }
         }
     }
@@ -532,11 +570,35 @@ mod tests {
         let [first, third] = [541., 1629.].map(|hz| level(&sound, hz, 12., [4., 6.]));
         println!("Buzzer {first:.1} {third:.1}");
         assert!((0. ..8.).contains(&(first - third)));
+        // The airport line has the same one, and no chime before the voice.
+        assert!(closing("Ke", "2001") == closing("Ki", "2001"));
+        assert!(render(0, HZ, "Ke", "2001").chime.is_none());
+    }
+
+    #[test]
+    fn each_company_has_its_own_notes_before_the_voice() {
+        let first = |code: &str, hz, at| {
+            let doors = render(0, HZ, code, "101");
+            let [from, frames] = doors.chime.unwrap()[0];
+            level(&doors.pcm[2 * from..2 * (from + frames)], hz, 20., at)
+        };
+        // Incheon stays on its note, Yongin and Line 9 rise.
+        for (code, late) in [("Ka", 569.8), ("Kb", 569.8), ("Kk", 1064.5), ("K9", 1066.)] {
+            let early = if late == 569.8 { late } else { 532. };
+            let [a, b] = [early, 798.].map(|hz| first(code, hz, [0.05, 0.2]));
+            let [c, d] = [late, 440.].map(|hz| first(code, hz, [1.5, 1.8]));
+            println!("{code} {a:.0} {b:.0}, {c:.0} {d:.0}");
+            assert!(a > b + 12. && c > d + 8., "{code}");
+        }
+        // The voice alone.
+        for code in ["Kg", "Kl", "Km"] {
+            assert!(render(0, HZ, code, "101").chime.is_none(), "{code}");
+        }
     }
 
     #[test]
     fn it_ends_in_silence_and_keeps_below_full_scale() {
-        for (code, number) in [("K1", "312025"), ("K2", "2017"), ("K5", "5101"), ("K9", "9017"), ("Kj", "A10")] {
+        for (code, number) in [("K1", "312025"), ("K2", "2017"), ("K5", "5101"), ("K9", "9017"), ("Ka", "101"), ("Kk", "101"), ("Kj", "A10")] {
             let doors = render(0, HZ, code, number);
             let regions = doors.motion.into_iter().flatten().chain(doors.chime.into_iter().flatten());
             for [at, frames] in regions {

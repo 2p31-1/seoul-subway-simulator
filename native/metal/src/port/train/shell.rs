@@ -782,10 +782,14 @@ m.box_(ALLOY, rgb(0xbfc1bf), [o + side * 0.006, f.floor + h, mid], [0.017, 0.022
 
 // The text faces the reader. The arrows point to the same physical door
 // when looking towards either gangway, including in the reversed rear coach.
-fn gangway_led(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, reverse: bool) {
+fn gangway_led(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool, reverse: bool) {
 let [u, v, w, h] = SCREEN.end_led5;
 let sign = if reverse { -1. } else { 1. };
 for side in SIDES {
+// None over the wall of the cab in 3041 and 5124.
+if cab && side > 0. && f.code != "K2" {
+continue;
+}
 let z = if side > 0. { g.cab_back } else { g.back - 0.027 };
 let y = f.floor + 2.094;
 let face = flat_at(z + side * 0.071);
@@ -814,7 +818,7 @@ let D = f.door_width;
 let b = f.floor;
 let finish = painted(f);
 if has_gangway_led(&*f.code, &*f.number) && m.detailed {
-gangway_led(m, f, g, reverse);
+gangway_led(m, f, g, cab, reverse);
 }
 if light_rail_profile(&*f.code).is_some() {
 light_rail_ends(m, f, g, reverse);
@@ -830,7 +834,7 @@ m.sticker(MONITOR, SCREEN.car_label, &flat_at(z), 0., b + 2.116, s * 0.306, 0.10
 }
 }
 let cabin = saloon_profile(f);
-if cabin.is_some() && m.detailed && !door_monitor(f) && !(f.code == "K1" && cabin.unwrap().trim == Trim::Legacy) && f.code != "Kc" {
+if cabin.is_some() && m.detailed && !door_monitor(f) && !(f.code == "K1" && cabin.unwrap().trim == Trim::Legacy) && f.code != "Kc" && f.code != "Kd" {
 // Physical arrows flank both monitors and follow the door on the
 // viewer's side of the coach, including the reversed trailing cab.
 for z in [-4.6, 4.6] {

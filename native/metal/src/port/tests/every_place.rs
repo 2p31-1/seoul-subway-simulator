@@ -572,6 +572,19 @@ fn the_floors_of_gimpo_airport_are_joined() {
         path.reverse();
         assert_eq!(walk(&path), path.len(), "지하 1층에서, {u}");
     }
+    // 지하 1층의 개찰구를 지나 승강기를 돌아 거리로 나가는 자리까지, 그리고 거꾸로.
+    for back in [false, true] {
+        let open = (0..=24).map(|i| 7.4 + f64::from(i) * 0.26).filter(|&u| {
+            let mut path = vec![[-47., u, 15.065], [-51.3, u, 15.065], [-51.3, 17.2, 15.065], [-61., 17.9, 15.065]];
+            if back {
+                path.reverse();
+            }
+            walk(&path) == path.len()
+        });
+        let open = open.collect::<Vec<_>>();
+        println!("지하 1층 개찰구를 지난 자리, 안으로 {back}: {open:.1?}");
+        assert!(!open.is_empty(), "지하 1층 개찰구가 막혔다, 안으로 {back}");
+    }
     // 지하 2층의 끝에서 끝까지, 그리고 경사로로 5호선 동쪽 승강장까지.
     for (door, by) in [(-12.2, -124.9), (-7.2, -123.9)] {
         let mut path = vec![
@@ -721,7 +734,9 @@ fn walk_halls(db: &Arc<Database>, net: &Arc<Network>, key: &str, dir: f64, wante
             let p = spot(&hall, c, stand.at);
             let person = &world.view.flight.person;
             let off = (person.eye.x - p.x).hypot(person.eye.z - p.z).max((person.feet - p.y).abs());
-            let near = around(&world, &stage, (p.x, p.z), 0.25);
+            // 그 자리에 선 승객 자신은 막는 것이 아니다.
+            let mut near = around(&world, &stage, (p.x, p.z), 0.25);
+            near.retain(|name| !name.starts_with("riders"));
             println!("{name} 자리 {i} {:?}: {} → {}, 밀림 {off:.2} m{}", stand.deed, local(stand.at), local(stand.to), if near.is_empty() { String::new() } else { format!(", 닿음 {}", near.join(", ")) });
             if off > 0.2 || !near.is_empty() {
                 failed.push(format!("{name} 자리 {i} {:?} {}", stand.deed, local(stand.at)));
@@ -1219,6 +1234,15 @@ fn every_exit_can_be_entered() {
                         let feet = v3(*x, land.paving(*x, *z).max(land.ground(*x, *z)) + 0.2, *z);
                         world.arrive(Arrival { feet, yaw: 0., d: way[0].d, way: None });
                         settle(&mut world, &mut stage);
+                        // 출구의 뒤나 옆에서는 사람도 옆벽을 돌아 앞으로 간다.
+                        if ahead(&(*x, *z)) > -0.2 {
+                            let across = (*x - e.x) * k - (*z - e.z) * s;
+                            let round = |v: f64| at((e.width / 2. + 1.1) * if across < 0. { -1. } else { 1. }, v);
+                            for v in [e.length / 2. + 0.6, -e.length / 2. - 2.] {
+                                let corner = round(v);
+                                toward(&mut world, corner.0, corner.1, 4);
+                            }
+                        }
                         let near = toward(&mut world, door.0, door.1, 7);
                         let v = 2.6 - e.length / 2.;
                         let inside = at(0., v);

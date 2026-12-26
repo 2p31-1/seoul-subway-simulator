@@ -191,6 +191,16 @@ impl City {
         b.batch.streets = Some(self.streets(near));
         b
     }
+    /// Whether a record keeps clear of the railway over a floor at `low`.
+    /// Stations have models of their own in place of the boxes of the records.
+    fn stands(&self, row: &SeoulBlock, low: f64) -> bool {
+        let SeoulBlock { x, z, w, l, yaw, .. } = *row;
+        low <= self.land.ground(x, z) && !self.land.on_track(x, z, w, l, yaw * 0.001)
+    }
+    /// The same from afar, so that nothing disappears on the way there.
+    fn stands_afar(&self, row: &SeoulBlock) -> bool {
+        self.stands(row, (self.clearance)(row.x, row.z, row.w + 0.2, row.l + 0.23, row.yaw * 0.001))
+    }
     /// One detailed tile with its shops, stairwells and trees, for a viewer
     /// in the cell `near` of the roads.
     pub fn tile(&self, k: Key, mode: LightMode, near: Cell) -> Model {
@@ -201,7 +211,7 @@ impl City {
             let SeoulBlock { x, z, w, l, yaw, .. } = *row;
             let datum = land.ground(x, z);
             let low = floor(x, z, w + 0.2, l + 0.23, yaw * 0.001);
-            if low <= datum && !land.on_track(x, z, w, l, yaw * 0.001) {
+            if self.stands(row, low) {
                 b.building(&self.footprint(k, i), datum, mode, Some(land), low);
                 b.courtyard(row, land, floor);
             }
@@ -286,7 +296,9 @@ impl City {
                     } else if h < 32. && i * i + j * j > 144 {
                         return;
                     }
-                    b.building(&self.footprint(k, n), land.ground(x, z), mode, None, NO);
+                    if self.stands_afar(&rows[n]) {
+                        b.building(&self.footprint(k, n), land.ground(x, z), mode, None, NO);
+                    }
                 };
                 if range > 12 {
                     self.blocks.skyline.get(&k).into_iter().flatten().for_each(|n| place(*n as usize));
@@ -299,7 +311,9 @@ impl City {
                         if row.h < 14. && range > 5 && small || row.h < 32. && i * i + j * j > 144 {
                             continue;
                         }
-                        b.building(row, land.ground(row.x, row.z), mode, None, NO);
+                        if self.stands_afar(row) {
+                            b.building(row, land.ground(row.x, row.z), mode, None, NO);
+                        }
                     }
                 }
             }
