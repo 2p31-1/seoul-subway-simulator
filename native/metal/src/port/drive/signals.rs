@@ -23,6 +23,9 @@ const TICK: f64 = 0.25;
 /// Seconds before a train starts at which its doors begin to close, and some to
 /// spare. A train that is held keeps them open that long before it goes. Estimate.
 const CLOSES: f64 = 6.;
+/// Seconds for which a train stands at the last station of its run. Its doors
+/// stay open until it goes.
+const ENDS: f64 = 35.;
 /// The row of the player's own train.
 pub const ME: usize = 0;
 
@@ -449,7 +452,7 @@ impl Signals {
                     was: t.at,
                     station,
                     since: time - 20.,
-                    leave: time + t.dwell,
+                    leave: if t.dwell > 0. && station == row.last { time - 20. + ENDS } else { time + t.dwell },
                     extra: 0.,
                 };
             } else if row.times[row.last].is_some_and(|t| time > t.arr) {
@@ -723,7 +726,7 @@ impl Signals {
             State::Standing => {
                 t.v = 0.;
                 if t.station == row.last {
-                    if now - t.since > 35. {
+                    if now - t.since > ENDS {
                         t.state = State::Done;
                     }
                 } else if t.leave - now < CLOSES {
@@ -755,7 +758,8 @@ impl Signals {
                     // Most trains leave in time. Now and then the doors take longer.
                     let late = 45. * x.powi(8);
                     let dwell = clamp(time.dep - time.arr, 15., 30.);
-                    t.leave = js::max(time.dep, now + dwell) + late + std::mem::take(&mut t.extra);
+                    let extra = std::mem::take(&mut t.extra);
+                    t.leave = if t.station == row.last { now + ENDS } else { js::max(time.dep, now + dwell) + late + extra };
                 }
             }
         }
