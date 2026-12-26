@@ -1441,9 +1441,8 @@ impl SeoulLand {
         Ok(SideTrack { x, z, u, v, y, h })
     }
     /// 지도에는 이어지는 측선이 한 점에서 끊긴 까닭: 그 점에 닿는 조각을 저마다 숨긴 까닭과, 본선에
-    /// 붙이지 못한 까닭. 조사 도구가 쓴다.
-    pub fn why_cut(&self, x: f64, z: f64, near: f64) -> Vec<&'static str> {
-        let c = &*self.course;
+    /// 붙이지 못한 까닭. `near`는 노선 `c`에서 가까운 거리다. 조사 도구가 쓴다.
+    pub fn why_cut(&self, c: &Course, x: f64, z: f64, near: f64) -> Vec<&'static str> {
         let at = |p: f64, q: f64| js::hypot(&[p - x, q - z]) < 1.2;
         let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
         let shown = |row| self.side_track(row).map(|SideTrack { x, z, u, v, y, h }| Piece { x, z, u, v, y, h });
