@@ -81,6 +81,15 @@ fn across(c: &Course, d: f64, road: &[[f64; 2]]) -> Option<f64> {
     let near = road.windows(2).filter_map(hit).min_by(|a, b| js::abs(*a).total_cmp(&js::abs(*b)))?;
     (js::abs(near) < 90.).then_some(near * c.layout_sign(d))
 }
+/// `d`에서 두 길이 노선의 축에서 오른쪽으로 떨어진 거리. 본선으로 옮겨 가기 전까지만 있다.
+pub fn roads(c: &Course, d: f64) -> Vec<f64> {
+    let Some(yard) = Yard::new(c) else { return vec![] };
+    let t = d * c.dir - yard.stop;
+    if !(WEST..JOIN[0]).contains(&t) {
+        return vec![];
+    }
+    [SEVEN, EIGHT].into_iter().filter_map(|road| across(c, d, road)).collect()
+}
 /// `d`에서 두 길의 한가운데가 노선의 축에서 오른쪽으로 떨어진 거리.
 pub fn between(c: &Course, d: f64) -> Option<f64> {
     Some((across(c, d, SEVEN)? + across(c, d, EIGHT)?) / 2.)
