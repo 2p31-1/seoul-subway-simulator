@@ -2261,14 +2261,16 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 continue;
             }
             if kind == 0. {
-                b.box_(Mat::STEEL, d, x, y, 0.136, 0.78, 3.49, 0x4a5055);
+                let (wide, high) = labels.plaque.as_ref().map_or((3.38, 0.704), |p| (p.width, p.height));
+                let y = f + 2.32 + high / 2.;
+                b.box_(Mat::STEEL, d, x, y, 0.136, high + 0.076, wide + 0.11, labels.plaque.as_ref().and_then(|p| p.edge).unwrap_or(0x4a5055));
                 let both = labels.korail && fence != 0.;
                 for o in [-1., 1.] {
-                    b.box_(Mat::STEEL, d + o * 1.26, x, (y + soffit) / 2., 0.05, soffit - y, 0.05, 0x888d92);
+                    b.box_(Mat::STEEL, d + o * wide * 0.373, x, (y + soffit) / 2., 0.05, soffit - y, 0.05, 0x888d92);
                     if o != fence || both {
                         // Both faces of a side platform serve one direction.
                         let far = if both { -fence == st.side } else { o == st.side };
-                        b.face(labels.name_inside(far, both && o == fence), d, x + o * (0.072 + flat), y, 3.38, 0.704, o * HALF, WHITE, 0.);
+                        b.face(labels.name_inside(far, both && o == fence), d, x + o * (0.072 + flat), y, wide, high, o * HALF, WHITE, 0.);
                     }
                 }
                 continue;

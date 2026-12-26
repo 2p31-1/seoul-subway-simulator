@@ -2468,7 +2468,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             } else if i % 3. == 0. && !uline && !uncheon && !sheets {
                 let mid = between_piers(c, st, mid, 2.5, 0.);
                 // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
-                let hung = labels.plaque.as_ref().filter(|_| matches!(&*c.line.code, "K4" | "Kc" | "Kf"));
+                let old = matches!(&*c.line.code, "K4" | "Kc" | "Kf");
+                let hung = labels.plaque.as_ref().filter(|_| old || labels.korail);
                 let (wide, high) = hung.map_or((3.38, 0.704), |p| (p.width, p.height));
                 let canopy = matches!(c.line.code.as_bytes(), [b'K', b'c' | b'f', ..]) && st.stop.code != "P313";
                 // Over the middle of a side platform too, in the row of its columns
@@ -2478,8 +2479,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 // 3582 Soraepogu, 3584 Hogupo, 3475 Woninjae), or hung near the outer side
                 // (3585 Wolgot, 3583 Incheon Nonhyeon).
                 let framed = fence != 0. && c.line.code == "Kd" && matches!(&*st.stop.code, "K259" | "K261" | "K263" | "K265");
-                let hanging = c.line.code == "Kd" && matches!(&*st.stop.code, "K260" | "K262");
-                let suspended = middle || hanging || gyeonggang || hung.is_some() && st.stop.code != "P313" || labels.korail && (fence == 0. || canopy);
+                // Nor do Namdong Induspark and Yeonsu stand them on the floor (3580, 572).
+                let hanging = c.line.code == "Kd" && matches!(&*st.stop.code, "K260" | "K262" | "K264" | "K266");
+                let suspended = middle || hanging || gyeonggang || old && hung.is_some() && st.stop.code != "P313" || labels.korail && (fence == 0. || canopy);
                 // Sindundoyechon has them on the stone wall (photographs 675 and 6087).
                 let mounted = (cut || framed) && fence != 0.;
                 // Both faces on a refuge island point the same way (#3032, #391, #2947, #4107).
@@ -2500,7 +2502,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 } else if mounted {
                     f + 2.1
                 } else if suspended {
-                    js::min(h - 0.85, f + 2.68)
+                    js::min(h - 0.85, f + 2.28 + high / 2.)
                 } else {
                     f + 1.64
                 };

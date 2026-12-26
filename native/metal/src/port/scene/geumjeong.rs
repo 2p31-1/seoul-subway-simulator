@@ -1266,11 +1266,11 @@ pub fn geumjeong_station(
                 }
             } else if i.abs() % 3 == 1 {
                 let at = d + 2.98;
-                b.box_(Mat::BASE, at, mid, 3.93, 0.119, 0.737, 3.41, 0x3d4a59);
+                b.box_(Mat::BASE, at, mid, 3.93, 0.119, 0.876, 2.51, 0x3d4a59);
                 for o in [-1., 1.] {
                     b.box_(
                         Mat::STEEL,
-                        at + o * 1.21,
+                        at + o * 0.9,
                         mid,
                         4.995,
                         0.054,
@@ -1284,8 +1284,8 @@ pub fn geumjeong_station(
                     at,
                     mid - s * 0.068,
                     3.93,
-                    labels.plaque.as_ref().map_or(3.38, |p| 0.7 * p.width / p.height),
-                    0.704,
+                    2.4,
+                    0.8,
                     -s * HALF,
                     WHITE,
                     0.,
@@ -1296,8 +1296,8 @@ pub fn geumjeong_station(
                         at,
                         mid + s * 0.068,
                         3.93,
-                        3.38,
-                        0.704,
+                        2.4,
+                        0.8,
                         s * HALF,
                         WHITE,
                         0.,
