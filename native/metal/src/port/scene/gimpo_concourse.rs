@@ -293,6 +293,19 @@ fn lifts(w: &Way) {
                 p.block(Mat::RUBBER, [-56.25 + k - 0.006, -56.25 + k + 0.006], o * 2.58, 0.01, [floor + 0.02, floor + 2.2], 0x3c4144);
             }
         }
+        // The ends of the shaft are green glass in a steel frame, as at 43635.
+        for (east, s) in [(-58.86, -1.), (-53.64, 1.)] {
+            let at = |t: f64| [js::min(east, east + s * t), js::max(east, east + s * t)];
+            for o in [-1.62, 0., 1.62] {
+                p.block(Mat::GLASS, at(0.03), o, 1.5, [floor + 0.12, top - 0.12], 0x3f6b5f);
+                for y in js::upto(floor + 1.3, top - 0.3, 1.2) {
+                    p.block(Mat::STEEL, at(0.05), o, 1.56, [y - 0.03, y + 0.03], 0xb7bbbc);
+                }
+            }
+            for o in [-2.43, -0.81, 0.81, 2.43] {
+                p.block(Mat::STEEL, at(0.07), o, 0.1, h, 0xb7bbbc);
+            }
+        }
         // The one of the platform where no train stops.
         p.block(Mat::GLASS, [-59.1, -56.], w.from_mid(-5.75), 3.1, h, 0x86a79d);
         for (east, u) in [(-59.1, -7.3), (-59.1, -4.2), (-56., -7.3), (-56., -4.2)] {
