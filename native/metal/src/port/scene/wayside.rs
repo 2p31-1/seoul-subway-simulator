@@ -305,10 +305,14 @@ pub(super) fn drawn_beside(c: &Course, d: f64) -> Vec<f64> {
 /// The same with the height of their rails above those of this road, for a post beside
 /// rails at the height `from`.
 pub(super) fn drawn_roads(c: &Course, d: f64, from: f64) -> Vec<[f64; 2]> {
+    let level = |y: f64| (-5. ..7.).contains(&(y - from));
+    all_drawn_roads(c, d).into_iter().filter(|q| level(q[1])).collect()
+}
+/// Every one of those roads, at whatever height.
+pub(super) fn all_drawn_roads(c: &Course, d: f64) -> Vec<[f64; 2]> {
     let guil = guil_limits(c).filter(|g| d > g.a && d < g.b);
     let guil = guil.iter().flat_map(|g| [0., 1., 2., 3.].map(|i| guil_axis(c, g, d, i))).map(|q| [q.x, q.y]);
-    let level = |y: f64| (-5. ..7.).contains(&(y - from));
-    guro_beside(c, d).into_iter().chain(guil).filter(|q| level(q[1])).collect()
+    guro_beside(c, d).into_iter().chain(guil).collect()
 }
 /// Where these models lay the road of the trains the other way (`reverse`), or the `second`
 /// road of the Gyeongin Line for the same way, and the height of its rails above those of
