@@ -34,7 +34,8 @@ pub fn body(code: &str, id: &str, turn: bool, lid: bool) -> Option<Body> {
         "K7" if id == "720" => Body::Cut,
         "K7" => Body::Twin { color: 0x5f7a34, side: 0xb4b8b8 },
         "K6" => Body::Twin { color: 0xd98a35, side: 0x74787a },
-        "Ka" if turn || lid => Body::Head { blue: !turn },
+        // 28719 at Gyulhyeon.
+        "Ka" if turn || lid || id == "I111" => Body::Head { blue: lid && !turn },
         _ => return None,
     })
 }
