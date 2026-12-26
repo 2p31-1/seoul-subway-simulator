@@ -9,7 +9,6 @@
 //! estimates. The real passage is longer and parts for every exit. Here one
 //! stair stands for all of them. The names over the shops say only what is sold.
 use super::concourse::{rect, write};
-use super::geometry::*;
 use super::gimpo_hall::{end_wall, shutter};
 use super::gimpo_walls::picture;
 use super::gimpo_ways::{Way, stair};
