@@ -23,6 +23,7 @@ use crate::scene::way::{gap_at, outer_axis, siding_at};
 use crate::scene::wayside::{cross_section, drawn_beside, lens_count, post_position, road_axes};
 use crate::scene::wayside_plan::{Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
 use crate::scene::yard_joins::joins_beside;
+use crate::scene::yongsan_north_yard::yongsan_north_axes;
 use crate::seoul::map::l1::shuttle_axes;
 use crate::seoul::trunk::{Home, beside_view};
 use crate::seoul::turnouts::turnouts_between;
@@ -94,6 +95,7 @@ pub(crate) fn rails(c: &Course, d: f64) -> Vec<f64> {
         out.extend(joins_beside(c, d));
         out.extend(shuttle_axes(c, d));
         out.extend(fork_roads(c, d, 0.));
+        out.extend(yongsan_north_axes(c, d).into_iter().flatten());
     }
     out
 }

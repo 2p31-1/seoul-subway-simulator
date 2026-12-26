@@ -68,7 +68,9 @@ fn part(own: &mut [f64]) {
         let from = own[..i].iter().rposition(|y| y * side < MEET).map_or(0, |k| k + 1);
         let to = own[i..].iter().position(|y| y * side < MEET).map_or(own.len(), |k| i + k);
         for k in from..to {
-            kept[k] = own[k] - side * MEET;
+            // 만나는 끝에서는 0으로 이어지고, 떨어진 곳에서는 자료의 높이 그대로다.
+            let apart = own[k] * side;
+            kept[k] = side * if apart < APART { (apart - MEET) * APART / (APART - MEET) } else { apart };
         }
         i = to;
     }

@@ -135,9 +135,14 @@ pub const BESIDE: &[(&str, &[&str])] =
     &[("K1", &["Kc", "Kf", "KfG", "K7", "K1G"]), ("K7", &["K1"]), 
     // 줄기를 따르는 곳에서도 상행은 제 선형에서 옆 노선을 찾을 때가 있다.
     ("K1S", &["K1D", "Kc", "Kf", "KfG", "K7", "K4", "K1G"]), ("K1D", &["K1S", "Kc", "Kf", "KfG", "K7", "K4", "K1G"]), ("K1G", &["K1S"])];
-/// 영등포 5번을 떠난 한 선로가 급행 하행에 닿고, 거기서 상행으로 갈라지는 자리. 영등포에서 하행으로 잰
-/// 거리이고 OSM의 선로에서 읽었다.
-const SHUTTLE_CROSS: [Pair; 2] = [[505., 690.], [688., 772.]];
+/// 영등포 5번을 떠난 한 선로가 본선 상행으로 가는 선로(CALL_IN)에서 갈라져 급행 하행에 닿기까지 옮겨 간 몫.
+/// 영등포에서 하행으로 잰 거리이고 OSM 315166256에서 쟀다. 두 끝의 분기기는 둥글렸다.
+const SHUTTLE_OUT: [Pair; 14] = [
+    [538., 0.], [548., 0.008], [558., 0.045], [566., 0.1], [574., 0.16], [582., 0.23], [598., 0.37], [614., 0.51],
+    [630., 0.67], [646., 0.825], [654., 0.9], [662., 0.955], [670., 0.988], [680., 1.],
+];
+/// 거기서 상행으로 건너가는 자리.
+const SHUTTLE_CROSS: Pair = [688., 772.];
 /// 광명셔틀. 영등포 5번에서 급행 선로로 나와 구로에서 9번과 5번 승강장 앞으로 갈라진다.
 pub fn shuttle(c: &Course, d: f64) -> Pair {
     if let Some(g) = guro_layout(c, d).filter(|_| past_guro(c, d) > -700.) {
@@ -146,12 +151,12 @@ pub fn shuttle(c: &Course, d: f64) -> Pair {
     let roads = fast(c, d);
     let Some(st) = c.stations.iter().find(|s| s.stop.code == "139") else { return roads };
     let t = (d - st.d) * c.dir;
-    let [[a, b], [e, f]] = SHUTTLE_CROSS;
+    let [e, f] = SHUTTLE_CROSS;
     if t >= f {
         return roads;
     }
-    let single = yeongdeungpo_layout(c, st, st.d + js::max(-474.9, js::min(474.9, d - st.d)))[4];
-    let down = mix(single, roads[0], smoothstep(a, b, t));
+    let single = if t > CALL_ROAD[0] { calling_line(c, d)[1] } else { yeongdeungpo_layout(c, st, st.d + js::max(-474.9, js::min(474.9, d - st.d)))[4] };
+    let down = mix(single, roads[0], along_table(&SHUTTLE_OUT, t));
     [down, mix(down, roads[1], smoothstep(e, f, t))]
 }
 /// 구로 북쪽에서 9번과 5번. 두 선로는 구내에서 급행의 하행과 상행에 합쳐진다.
@@ -208,7 +213,7 @@ pub fn shuttle_south(c: &Course, d: f64) -> Pair {
 /// 자리를 가로지르고, 뒤에서는 모형(guro_junction.rs)이 그려 `neighbour_roads`에는 없다.
 pub fn shuttle_axes(c: &Course, d: f64) -> Vec<f64> {
     if c.line.shared && c.line.code == "K1" && c.track.lane.is_none() {
-        let leaves = |s: &Platform| s.stop.code == "139" && (d - s.d) * c.dir >= SHUTTLE_CROSS[0][0];
+        let leaves = |s: &Platform| s.stop.code == "139" && (d - s.d) * c.dir >= SHUTTLE_OUT[0][0];
         return if past_guro(c, d) < 0. && c.stations.iter().any(leaves) { shuttle(c, d).to_vec() } else { vec![] };
     }
     if !c.line.shared || !matches!(&*c.line.code, "K1S" | "K1D") {
@@ -272,19 +277,25 @@ const UIJEONGBU: [Pair; 18] = [
 ];
 /// 단선 구간으로 드나드는 역의 상행. 정차점에서 잰 OSM의 값이고, 0에서 두 선로가 하나가 된다.
 /// 단선이 시작하는 자리는 `loop_end`에 있다. 창동은 실제로 5.7에서 7.8 m로 벌어지는 사이를 승강장
-/// 옆에서 가운데 값 하나로 두었다.
-const YEONCHEON_UP: [Pair; 6] = [[60., 12.38], [105., 12.38], [140., 8.4], [180., 4.6], [220., 0.9], [240., 0.]];
-const JEONGOK_UP: [Pair; 9] = [
-    [60., 12.38], [105., 12.38], [120., 10.9], [139., 9.7], [159., 7.6], [179., 4.9], [199., 2.8], [219., 1.4], [255., 0.],
+/// 옆에서 가운데 값 하나로 두었다. 분기 곡선은 반지름 200 m보다 급하지 않게 둥글렸고, 그러느라 OSM에서 전곡은 1.0 m,
+/// 연천은 1.6 m, 소요산은 1.2 m까지 벗어난다.
+const YEONCHEON_UP: [Pair; 19] = [
+    [60., 12.38], [105., 12.38], [112.9, 12.25], [120.9, 11.88], [128.8, 11.24], [136.8, 10.37], [144.7, 9.44], [152.6, 8.51], [160.6, 7.58], [168.5, 6.65],
+    [176.5, 5.73], [184.4, 4.8], [192.4, 3.87], [200.3, 2.94], [208.2, 2.01], [216.2, 1.14], [224.1, 0.5], [232.1, 0.13], [240., 0.],
 ];
-const CHEONGSAN_UP: [Pair; 11] = [
-    [-455., 0.], [-436., 1.], [-416., 2.6], [-396., 4.4], [-376., 6.], [-346., 7.4], [-296., 7.1], [-236., 7.], [-176., 6.2], [-130., 4.3],
-    [-60., 4.3],
+const JEONGOK_UP: [Pair; 19] = [
+    [60., 12.38], [105., 12.38], [112.9, 12.25], [120.9, 11.88], [128.8, 11.24], [136.8, 10.37], [144.7, 9.44], [152.6, 8.51], [160.6, 7.58], [168.5, 6.65],
+    [176.5, 5.73], [184.4, 4.8], [192.4, 3.87], [200.3, 2.94], [208.2, 2.01], [216.2, 1.14], [224.1, 0.5], [232.1, 0.13], [240., 0.],
 ];
-const SOYOSAN_UP: [Pair; 22] = [
-    [-235., 0.], [-223., 0.2], [-203., 1.1], [-183., 2.2], [-163., 3.], [-125., 3.72], [105., 3.72], [117., 3.8], [137., 4.4], [157., 5.],
-    [197., 6.5], [237., 5.9], [267., 5.1], [297., 6.9], [317., 8.3], [337., 9.2], [357., 9.8], [377., 9.6], [397., 8.6], [417., 6.4],
-    [457., 2.4], [495., 0.],
+const CHEONGSAN_UP: [Pair; 20] = [
+    [-459., 0.], [-451.1, 0.1], [-443.1, 0.42], [-435.2, 0.94], [-427.3, 1.63], [-419.4, 2.32], [-411.4, 3.01], [-403.5, 3.7], [-395.6, 4.39], [-387.6, 5.08],
+    [-379.7, 5.77], [-371.8, 6.46], [-363.9, 6.98], [-355.9, 7.3], [-348., 7.4], [-296., 7.1], [-236., 7.], [-176., 6.2], [-130., 4.3], [-60., 4.3],
+];
+const SOYOSAN_UP: [Pair; 37] = [
+    [-235., 0.], [-223., 0.2], [-203., 1.1], [-183., 2.2], [-163., 3.], [-125., 3.72], [105., 3.72], [119., 3.86], [133., 4.24], [147., 4.68],
+    [159., 5.04], [173., 5.43], [187., 5.77], [201., 5.99], [215., 6.07], [229., 6.08], [243., 6.1], [257., 6.16], [271., 6.33], [285., 6.68],
+    [299., 7.24], [313., 7.96], [327., 8.67], [341., 9.22], [355., 9.53], [369., 9.51], [383., 9.1], [397., 8.25], [411., 7.02], [425., 5.64],
+    [439., 4.28], [453., 2.95], [463., 2.], [472., 1.17], [480., 0.54], [488., 0.14], [496., 0.],
 ];
 /// 남영의 섬은 OSM에서 남쪽으로 갈수록 넓어진다(10.3~11.8 m). 곧은 승강장이라 가운데 값 하나로 둔다. 표준 폭
 /// 12.38 m로는 상행이 바로 옆의 경부 본선에 2.3 m까지 붙는다.
@@ -301,10 +312,10 @@ const CHANGDONG_UP: [Pair; 11] = [
 pub fn loop_end(name: &str, down: bool) -> Option<f64> {
     Some(match (name, down) {
         ("연천", true) => 240.,
-        ("전곡", true) => 255.,
-        ("청산", false) => 455.,
+        ("전곡", true) => 240.,
+        ("청산", false) => 459.,
         ("소요산", false) => 235.,
-        ("소요산", true) => 495.,
+        ("소요산", true) => 496.,
         ("동두천", false) => 480.,
         _ => return None,
     })
@@ -1558,7 +1569,12 @@ mod tests {
                         let (q, x) = (c.place(d, now[i] * sign + chord, 0.), row[i + 2] * sign);
                         js::hypot(&[q.x - row[0] + p.dz * x, q.z - row[1] - p.dx * x])
                     };
-                    off.push((part.code, open(&c, d) == 1., std::array::from_fn(far)));
+                    let far: [f64; 3] = std::array::from_fn(far);
+                    if open(&c, d) == 1. && far.iter().any(|x| *x >= 0.5) {
+                        let st = c.nearest(d);
+                        println!("{key} {} {:+.0} m: {far:.2?}", st.stop.name, d - st.d);
+                    }
+                    off.push((part.code, open(&c, d) == 1., far));
                 }
             }
             for part in off.chunk_by(|a, b| a.0 == b.0) {
@@ -1637,12 +1653,13 @@ mod tests {
         for c in ["K1", "K1S", "K1D"].iter().flat_map(|key| db.trunk(key)) {
             let fork = along(&c, [6520.58, -2141.07], at(&c) + c.dir * 700.);
             let mut near = at(&other);
+            // 견주는 것은 경의중앙선 하행 하나다. 1호선 상행은 섬식 승강장 너머에 있어 거기서 20 m 가까이 떨어진다.
             for t in js::through(0., js::abs(fork - at(&c)), 10.) {
                 let p = c.frame(at(&c) + c.dir * t);
                 near = along(&other, [p.x, p.z], near);
                 let q = other.frame(near);
                 println!("{} {} {t:.0} m: {:.2} {:.2}", c.line.code, c.dir, p.y, q.y);
-                assert!(js::hypot(&[p.x - q.x, p.z - q.z]) < 13. && js::abs(p.y - q.y) < 0.12, "{} {} {t:.0} m: {:.2} {:.2}", c.line.code, c.dir, p.y, q.y);
+                assert!(js::hypot(&[p.x - q.x, p.z - q.z]) < 25. && js::abs(p.y - q.y) < 0.12, "{} {} {t:.0} m: {:.2} {:.2}", c.line.code, c.dir, p.y, q.y);
             }
         }
     }
@@ -1686,7 +1703,8 @@ mod tests {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let [trunk, _] = db.trunk("K1");
         let home = trunk.stations.iter().find(|s| s.stop.name == "남영").unwrap().d;
-        let level = |t: f64| main_levels(&trunk, home - t).unwrap()[0];
+        // 본선의 높이표는 남영의 바로 북쪽부터 있다.
+        let level = |t: f64| main_levels(&trunk, home - js::max(t, 0.01)).unwrap()[0];
         let runs = read_runs(&crate::seoul::city::read(&format!("data/{}", runs_file("K1S", 0.))).unwrap(), "K1S").unwrap();
         for dir in [1., -1.] {
             let run = runs.iter().find(|r| r.key == "K1S" && r.type_ == "서울 급행" && r.dir == dir).unwrap();
@@ -1695,8 +1713,10 @@ mod tests {
             let c = Course::new(&plan.line, dir, &tracks);
             let at = c.stations.iter().find(|s| s.stop.name == "남영").unwrap().d;
             for t in js::through(0., PORTAL + 250., 10.) {
-                let y = c.frame(at - dir * t).y;
-                assert!(js::abs(y - level(t)) < 0.6, "{dir} {t} m: {y:.2} {:.2}", level(t));
+                // 줄기는 본선보다 굽어 같은 거리라도 같은 자리가 아니다. 그 자리에서 잰 줄기의 높이표와 견준다.
+                let p = c.frame(at - dir * t);
+                let there = level(home - along(&trunk, [p.x, p.z], home - t));
+                assert!(js::abs(p.y - there) < 0.6, "{dir} {t} m: {:.2} {there:.2}", p.y);
             }
             let ([x, z], [dx, dz], _) = north_end(&c).unwrap();
             assert!(from_north_end(&c, [x - dx * 10., z - dz * 10., x + dx * 10., z + dz * 10.]).is_none(), "{dir}");

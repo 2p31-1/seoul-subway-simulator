@@ -10,7 +10,7 @@
 //! KNOWN에 적힌 만큼까지만 모든 계통에서 봐준다.
 //! seam, span, bearing은 structures.rs에 있다.
 use super::structures::Structures;
-use super::{land, land_of, lines, Runs, FILES};
+use super::{land, land_of, lines, Runs, FILES, db};
 use seoul_port::course::{Course, Platform};
 use seoul_port::geom::Matrix4;
 use seoul_port::material::{mat, Mat, Surfaces};
@@ -431,13 +431,18 @@ impl<'a> Ride<'a> {
             let st = self.c.before(from);
             let place = (from - st.d) / 100.;
             if self.said.insert(format!("{what} {material:?} {:.0} {} {place:.0}", p[0], st.index)) {
-                println!(
+                let row = format!(
                     "    {} {:+.0} m, {what} at {:+.2} m, {:+.2} m up: {material:?} reaches in {depth:.2} m, {at:.2?}",
                     st.stop.name,
                     from - st.d,
                     p[0],
                     p[1],
                 );
+                println!("{row}");
+                // 제 선로에 걸린 자리는 묶음이 끝나기 전에도 볼 수 있게 바로 적는다.
+                if depth > OWN && p[0].abs() < 0.05 && p[1].abs() < CANT {
+                    let _ = writeln!(std::io::stderr(), "{} {}:{row}", self.c.line.code, self.c.dir);
+                }
             }
             let kind = match what {
                 "road" => "hit",
@@ -861,7 +866,7 @@ fn neither_earth_nor_other_tracks_block_the_road() {
     // 자료의 자리는 FILES를 처음 열 때 정해진다.
     let chosen = lines(&["K4"]);
     let (_, hills, power) = Grounds::load_files().unwrap();
-    let (blocks, net) = (Blocks::load().unwrap(), Arc::new(seoul_network(&FILES.db)));
+    let (blocks, net) = (Blocks::load().unwrap(), Arc::new(seoul_network(&db())));
     for (key, dir) in chosen.into_iter().flat_map(|key| [(key.clone(), 1.), (key, -1.)]) {
         let (c, ground) = land(&key, dir);
         let mut ride = Ride::new(&c);
@@ -906,10 +911,12 @@ fn a_road_overhead_is_not_taken_for_the_road() {
     for i in (at / SECTION).floor() as i64..((at + 2000.) / SECTION).ceil() as i64 {
         let a = i as f64 * SECTION;
         let track = Stretch::new(&track_section(&c, &ride.kit, a, a + SECTION).model, &c, a, a + SECTION);
-        let over = (0..30).map(|i| a + f64::from(i) * SLAB + 0.02).find(|d| {
-            let roads = ride.roads(&track, *d);
-            roads.iter().any(|r| r[0].abs() < 1. && r[1].abs() > LEVEL)
-        });
+        let apart = |d: f64| ride.roads(&track, d).into_iter().filter(|r| r[1].abs() > LEVEL).min_by(|a, b| a[0].abs().total_cmp(&b[0].abs()));
+        let places = || (0..30).map(|i| a + f64::from(i) * SLAB + 0.02).filter_map(|d| Some((d, apart(d)?)));
+        if let Some((d, r)) = places().min_by(|a, b| a.1[0].abs().total_cmp(&b.1[0].abs())) {
+            println!("구로 {:+.0} m: 다른 높이의 선로가 옆 {:.1} m, 위아래 {:.1} m", d - at, r[0], r[1]);
+        }
+        let over = places().find(|p| p.1[0].abs() < 1.).map(|p| p.0);
         let Some(d) = over else { continue };
         println!("구로 {:+.0} m에서 다른 높이의 선로와 엇갈림", d - at);
         ride.out = Found::default();
@@ -1088,7 +1095,7 @@ fn measure_kinds(key: &str) {
     let last = FILES.net.iter().find(|l| l.code == key).unwrap().stops.len() - 1;
     for dir in [1., -1.] {
         let start = if dir > 0. || key == "K2" { 0 } else { last };
-        let (plan, tracks) = departure(&FILES.db, key, start, dir, None, None);
+        let (plan, tracks) = departure(&db(), key, start, dir, None, None);
         look(&format!("{dir} 기본"), Course::new(&plan.line, dir, &tracks), true, None);
     }
     let mut seen = HashSet::new();
@@ -1110,7 +1117,7 @@ fn measure_kinds(key: &str) {
             let shift = i64::from(key == "K9X");
             let Ok(index) = usize::try_from(ends[0] - shift) else { continue };
             let booking = Booking { run: run.clone(), day, at: 0, runs: runs.clone() };
-            let (plan, tracks) = departure(&FILES.db, key, index, run.dir, Some(&booking), None);
+            let (plan, tracks) = departure(&db(), key, index, run.dir, Some(&booking), None);
             let c = Course::new(&plan.line, run.dir, &tracks);
             // 순환선은 어디서나 돈다. 그 밖에서는 첫 역과 끝 역 사이만 달린다.
             let at = |i: i64| c.stations.iter().find(|s| s.track.i as i64 == i - shift).map(|s| s.d);
