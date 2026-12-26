@@ -478,6 +478,29 @@ mod tests {
     use super::super::rig::{BONES, FINGERS, FORE, HAND, dot, length};
     use super::*;
 
+    /// A wrist bends about 35 degrees sideways and 65 up and down.
+    #[test]
+    fn hands_at_rest_follow_the_forearms() {
+        let mut seen = [0; 2];
+        for who in 0..600 {
+            let l = look(who, who % 7 == 0);
+            let lap = l.bag.is_some();
+            let s = seated(&l, 3., lap);
+            let k = Skeleton::new(&l.build, &s);
+            for side in 0..2 {
+                if s.fingers != Fingers::Resting && (s.fingers != Fingers::Watching || side == 1) {
+                    continue;
+                }
+                let wrist = arm(side, HAND);
+                let fore = unit(sub(k.at[wrist], k.at[arm(side, FORE)]));
+                let [along, across, back] = hand::axes(side).map(|v| dot(k.turn[wrist].apply(v), fore));
+                let [sideways, up] = [across, back].map(|v| v.atan2(along).to_degrees().abs());
+                assert!(sideways < 35. && up < 65., "{who}, bag {:?}, side {side}: {sideways:.0} and {up:.0}", l.bag);
+                seen[usize::from(lap)] += 1;
+            }
+        }
+        assert!(seen.iter().all(|n| *n > 100), "{seen:?}");
+    }
     #[test]
     fn limbs_reach_and_nobody_sinks_into_the_seat() {
         for who in 0..3000 {
