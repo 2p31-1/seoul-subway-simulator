@@ -52,7 +52,7 @@ use super::seoul_tunnel::{
 };
 use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
-use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_beside, between_level, handovers, mate_roads, other_roads, past_third, rise};
+use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_beside, between_level, handovers, mate_roads, other_roads, past_third, rise, third_dark};
 use super::sunk_beside::{slab_beside, risen_way, sunk, sunk_way};
 use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads};
 use super::split_side::split_side;
@@ -2717,6 +2717,12 @@ fn track_along(
             super::props::placing::gear_beside(b, a, z);
             None
         });
+        if let Some(d) = third_dark(&o).filter(|d| js::abs(d - from) < 0.01 || js::abs(d - to) < 0.01) {
+            let side = proportions(&o).side;
+            let (wall, _) = crate::seoul::map::party(&o, d).expect("no wall between the bores");
+            let (p, q) = (wall * (crate::seoul::map::PARTY_WALL + 0.1), -wall * (side + 0.2));
+            b.box_(Mat::RUBBER, d, (p + q) / 2., 2.8, js::abs(p - q), 6.6, 0.1, 0x090b0d);
+        }
         model.append(0, b.finish());
     }
     // The bore of the other line past the wall beyond Gangdong.
@@ -2976,10 +2982,9 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         }
     }
     if let Some(end) = c.stations.iter().find_map(|st| crate::seoul::map::outer_end(c, st)).filter(|d| (a..z).contains(d)) {
-        // No daylight in the two mouths. The bore of the branch is built by its own line.
-        for x in [siding_at(c, end) - 0.1, far_siding_at(c, end) + 0.1] {
-            b.box_(Mat::RUBBER, end + c.dir * 0.4, x, 2.8, 4.3, 6.6, 0.1, 0x090b0d);
-        }
+        // No daylight in the mouth of the road to the depot, which goes no further. The bore of the
+        // branch lies open behind the other one (`past_third`).
+        b.box_(Mat::RUBBER, end + c.dir * 0.4, far_siding_at(c, end) + 0.1, 2.8, 4.3, 6.6, 0.1, 0x090b0d);
     }
     third_mouth(b, a, z);
     macheon_mouth(b, a, z);
