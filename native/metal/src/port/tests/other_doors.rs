@@ -1,5 +1,8 @@
 //! 다른 열차가 서는 승강장의 안전문이 그 열차의 문과 함께 열리고 닫히는가. docs/driving-signals.md
 //! 보통은 급행과 대피선이 있는 노선만 보고, `ALL=1`이면 모든 계통을 본다.
+mod drawn;
+
+use drawn::Leaves;
 use seoul_port::course::Course;
 use seoul_port::material::{Material, Surfaces};
 use seoul_port::scene::gates::REACH;
@@ -23,6 +26,8 @@ type Seen = BTreeMap<(usize, i64, i64), ([f64; 3], &'static str)>;
 fn ride(s: &mut Simulation, seen: &mut Seen, wrong: &mut Vec<String>, name: &str) -> f64 {
     let c = s.course.clone();
     let mut traffic = Traffic::new(&c, s.position, 0., None);
+    let leaves = Leaves::new(&c.line.train);
+    let mut far = 0f64;
     let mut shut: HashMap<usize, f64> = HashMap::new();
     let mut longest = 0f64;
     while s.elapsed < 7200. && s.phase != Phase::End {
@@ -35,6 +40,14 @@ fn ride(s: &mut Simulation, seen: &mut Seen, wrong: &mut Vec<String>, name: &str
                 // 문이 열린 동안은 움직이지 않는다.
                 if t.open() > 0. && t.motion.speed > 1. {
                     wrong.push(format!("{name}: {who} 열차가 문을 {:.2} 연 채 {:.0} km/h", t.open(), t.motion.speed));
+                }
+                // 그려지는 문짝이 승강장 쪽에서 열린다.
+                if t.open() > 0. && !t.cars.is_empty() {
+                    let away = leaves.away(t, p, c.line.train.count as usize);
+                    if away > 0.8 && far <= 0.8 {
+                        wrong.push(format!("{name}: {who} 열차가 {}에서 승강장 반대쪽 문을 엶({away:.2} m)", c.stations[t.motion.station].stop.name));
+                    }
+                    far = far.max(away);
                 }
                 seen.entry((t.motion.station, (p[0] / 3.) as i64, (p[2] / 3.) as i64)).or_insert((p, who));
             }
@@ -50,6 +63,7 @@ fn ride(s: &mut Simulation, seen: &mut Seen, wrong: &mut Vec<String>, name: &str
         }
         shut = now;
     }
+    println!("{name}: 열린 문짝이 승강장 쪽 옆면에서 {far:.2} m까지");
     longest
 }
 

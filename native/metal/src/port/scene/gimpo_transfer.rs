@@ -349,7 +349,7 @@ fn floor(b: &Batch, st: &Platform, labels: &Signs, f: f64, layout: GimpoLayout, 
     deck(mid + 3.68, SPAN - e, arex.floor.or(survey.floor).unwrap_or(0xe2dfd4));
     // Dark polished stone between the rows of columns (photos 227 and 4160).
     for part in between(ends[0], ends[1], &below) {
-        place.strip(PAVING, part, inner, outer, f, 0x858a8d, PAVING_PITCH);
+        place.strip(PAVING, part, inner, outer, f, 0x82827f, PAVING_PITCH);
     }
     let pale = tint(survey.ceiling.unwrap_or(0xe0ded5), 0.62);
     soffit(e, inner, pale);
@@ -357,6 +357,7 @@ fn floor(b: &Batch, st: &Platform, labels: &Signs, f: f64, layout: GimpoLayout, 
     for part in between(ends[0], ends[1], &above) {
         let [a, z] = place.span(part);
         b.sweep(Mat::LIGHT, a, z, &[P(x(inner), ceiling), P(x(outer), ceiling)], pale, 1.67, 1.8);
+        panels(&place, part, ceiling - f, upper);
     }
     if upper {
         deck(SPARE + e, -e, 0xb2b0ab);
@@ -538,7 +539,7 @@ fn floor(b: &Batch, st: &Platform, labels: &Signs, f: f64, layout: GimpoLayout, 
             let d = at(i * 7.5);
             let u = if local { 5.94 } else { 14.96 };
             // Broad columns in grey sheet metal.
-            b.pole(Mat::PAINT, d, x(u), (ceiling + f) / 2., 0.7, ceiling - f, tint(post, 1.5));
+            b.pole(Mat::PAINT, d, x(u), (ceiling + f) / 2., 0.7, ceiling - f, tint(post, 0.92));
             b.pole(Mat::RUBBER, d, x(u), f + centre, 0.72, detail.base_height.unwrap_or(0.175), base);
             let q = x(u) - s * 0.711;
             let tall = if local { 0.875 } else { 0.9625 };
@@ -664,4 +665,26 @@ fn stub(p: &Place, east: f64, x: f64) {
         b.sweep(Mat::STEEL, a, z, &[P(x + o - 0.034, -0.16), P(x + o - 0.034, 0.), P(x + o + 0.034, 0.), P(x + o + 0.034, -0.16)], 0x7d6453, 1., 3.2);
     }
     b.box_(Mat::RUBBER, p.at(east + side * STUB), x, 2.3, 4.2, 5.5, 0.18, 0x08090b);
+}
+
+/// Joints of the metal ceiling over the stone, and the square air grilles
+/// between the lamps (photos 227, 4160 and 29522). The sizes are estimates.
+fn panels(p: &Place, [from, to]: [f64; 2], over: f64, upper: bool) {
+    let y = [over - 0.006, over + 0.004];
+    for u in [-3.6, -1.2, 1.2, 3.6] {
+        p.block(Mat::RUBBER, [from, to], u, 0.012, y, 0x8d8f8e);
+    }
+    for east in js::upto(js::ceil(from / 1.25) * 1.25, to, 1.25) {
+        p.block(Mat::RUBBER, [east - 0.006, east + 0.006], 0., 7.2, y, 0x8d8f8e);
+    }
+    for east in js::upto(js::ceil((from + 0.4) / 3.75) * 3.75 + if upper { 1.875 } else { 0. }, to - 0.4, 3.75) {
+        for u in [-0.01, 2.99, -3.01] {
+            let at = |t: f64| [east - t, east + t];
+            p.block(Mat::PAINT, at(0.3), u, 0.6, [over - 0.022, over - 0.002], 0xc9cbca);
+            for k in 0..5 {
+                let e = east + (f64::from(k) - 2.) * 0.1;
+                p.block(Mat::RUBBER, [e - 0.02, e + 0.02], u, 0.5, [over - 0.027, over - 0.02], 0x4a4d4e);
+            }
+        }
+    }
 }

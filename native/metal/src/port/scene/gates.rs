@@ -85,7 +85,13 @@ pub struct Gates {
 }
 impl Gates {
     pub fn new(b: &Batch) -> Self {
-        Self { leaves: ["Other doors A", "Other doors B"].map(|name| Batch::new(&b.course, &b.kit, name)), edge: Edge::default() }
+        // The doors of another floor hang at the height of that floor.
+        let leaf = |name| {
+            let new = Batch::new(&b.course, &b.kit, name);
+            new.at_height_of(b);
+            new
+        };
+        Self { leaves: ["Other doors A", "Other doors B"].map(leaf), edge: Edge::default() }
     }
     pub fn both(&self) -> [&Batch; 2] {
         self.leaves.each_ref()
