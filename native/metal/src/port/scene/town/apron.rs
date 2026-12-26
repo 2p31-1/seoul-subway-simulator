@@ -12,7 +12,7 @@ const SLOPE: f64 = 1. / 12.;
 /// the pavement keeps its retaining wall.
 const DROP: [f64; 2] = [1.8, 2.4];
 /// The square is laid this far above the land it asks for.
-const RISE: f64 = 0.135;
+const RISE: f64 = 0.12;
 
 /// The land with the square on it. Everything else answers as before.
 pub struct Raised<'a> {
@@ -87,6 +87,9 @@ impl Land for Raised<'_> {
     }
     fn paving(&self, x: f64, z: f64) -> f64 {
         self.land.paving(x, z)
+    }
+    fn dug_to(&self, e: &crate::scene::subway_entrances::Entry) -> Option<f64> {
+        self.land.dug_to(e)
     }
     fn pavement_edges(&self, area: [f64; 4]) -> Vec<SideTrack> {
         self.land.pavement_edges(area)

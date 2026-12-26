@@ -43,7 +43,7 @@ use super::off_tracks::{ROOM, set_sidings};
 use super::riverside::{RiverCover, SeoulWater, water_level};
 use super::road_grade::{Grade, RoadGrade};
 use super::road_junction::{Range, marking_range};
-use super::road_network::{Road, RoadMap, RoadNetwork};
+use super::road_network::{Road, RoadId, RoadMap, RoadNetwork};
 use super::road_over::SideTracks;
 use super::seoul_bridges::metro_bridge_roads;
 use super::cheongnyangni_yard;
@@ -978,16 +978,18 @@ fn cells(x: f64, z: f64, reach: f64) -> impl Iterator<Item = (i32, i32)> {
     let range = move |q: f64| ((q - reach) / 250.).floor() as i32..=((q + reach) / 250.).floor() as i32;
     range(x).flat_map(move |i| range(z).map(move |j| (i, j)))
 }
+/// Whether (x, z) lies at least `gap` away from a segment.
+fn off_lane([a, b, u, v]: [f64; 4], x: f64, z: f64, gap: f64) -> bool {
+    let (dx, dz) = (u - a, v - b);
+    let t = ((x - a) * dx + (z - b) * dz) / js::or(dx * dx + dz * dz, 1.);
+    let t = js::max(0., js::min(1., t));
+    let (p, q) = (x - a - dx * t, z - b - dz * t);
+    p * p + q * q >= gap * gap
+}
 /// `railPierClear`: keep support columns out of the roads, and of the
 /// service tracks in the yard overlay.
 pub fn rail_pier_clear(roads: &RoadNetwork, yards: &Yards, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {
-    let clear = |[a, b, u, v]: [f64; 4], w: f64| {
-        let (dx, dz) = (u - a, v - b);
-        let t = ((x - a) * dx + (z - b) * dz) / js::or(dx * dx + dz * dz, 1.);
-        let t = js::max(0., js::min(1., t));
-        let (p, q, r) = (x - a - dx * t, z - b - dz * t, w * 0.5 + radius);
-        p * p + q * q >= r * r
-    };
+    let clear = |row: [f64; 4], w: f64| off_lane(row, x, z, w * 0.5 + radius);
     cells(x, z, radius + 50.).all(|cell| {
         roads.cell(cell).map(|id| &roads[id]).all(|r| {
             buried(r) || ignore_paths && r.forward == 0. && r.is_campus() || clear([r.x, r.z, r.u, r.v], r.width)
@@ -1145,8 +1147,8 @@ pub struct SeoulLand {
     levels: SidetrackLevels,
     roofs: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
     covers: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
-    /// Entrances with real stairs below the street, by place.
-    dug: HashSet<[u64; 2]>,
+    /// 계단 구멍을 낸 출구와 그 구멍의 뒤끝.
+    dug: HashMap<[u64; 2], f64>,
     /// 지하차도와 그리로 내려가는 길.
     bores: Vec<super::underpass::Bore>,
 }
@@ -1223,7 +1225,7 @@ impl SeoulLand {
             levels: SidetrackLevels::default(),
             roofs: OnceLock::new(),
             covers: OnceLock::new(),
-            dug: HashSet::new(),
+            dug: HashMap::new(),
             bores: vec![],
         };
         out.dig();
@@ -1239,9 +1241,14 @@ impl SeoulLand {
             self.surface.add_well(corners);
         }
         for e in subway_entrances::entrances().filter(|e| stair_pit::digs(e)) {
-            let corners = stair_pit::outline(e);
-            if !self.on_street(&corners) && subway_entrances::opens(self, &self.course.line.code, e) {
-                self.dug.insert([e.x.to_bits(), e.z.to_bits()]);
+            let Some(level) = subway_entrances::threshold_if(self, e, true) else { continue };
+            let far = stair_pit::behind(e, level, &|x, z| self.surface.ground(x, z), &|x, z| self.pavement(x, z));
+            let corners = stair_pit::outline(e, far);
+            // 지하차도의 굴 위에 선 출구에 구멍을 내면 굴의 지붕을 뚫는다.
+            let size = js::hypot(&[e.width, e.length]) / 2.;
+            let over_bore = self.bores.iter().any(|b| b.near(e.x, e.z).0 < size);
+            if !over_bore && !self.on_street(&corners) && subway_entrances::opens(self, &self.course.line.code, e) {
+                self.dug.insert([e.x.to_bits(), e.z.to_bits()], far);
                 self.surface.add_well(corners);
             }
         }
@@ -1907,7 +1914,13 @@ impl Land for SeoulLand {
             && planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)
     }
     fn rail_pier_clear(&self, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {
+        // 지하차도로 적혀 있어도 고가 밑에서 땅 위에 놓인 길에는 기둥을 세우지 않는다(신대방역 밑의 대림로).
+        let flat = |id: RoadId| {
+            let r = &self.roads[id];
+            !buried(r) || self.grade.trenches.contains_key(&id) || off_lane([r.x, r.z, r.u, r.v], x, z, r.width * 0.5 + radius)
+        };
         rail_pier_clear(&self.roads, &self.data.yards, x, z, radius, ignore_paths)
+            && cells(x, z, radius + 50.).all(|cell| self.roads.corrected(cell).all(flat))
     }
     fn roof_at(&self, x: f64, z: f64) -> f64 {
         self.roofs.get().map_or(f64::NEG_INFINITY, |roof| roof(x, z))
@@ -1921,8 +1934,8 @@ impl Land for SeoulLand {
     fn tactile(&self, x: f64, z: f64, radius: f64) -> bool {
         super::props::placing::on_strip(&self.roads, x, z, radius)
     }
-    fn dug(&self, e: &super::subway_entrances::Entry) -> bool {
-        self.dug.contains(&[e.x.to_bits(), e.z.to_bits()])
+    fn dug_to(&self, e: &super::subway_entrances::Entry) -> Option<f64> {
+        self.dug.get(&[e.x.to_bits(), e.z.to_bits()]).copied()
     }
     fn pavement_edges(&self, area: [f64; 4]) -> Vec<SideTrack> {
         self.edges(area)

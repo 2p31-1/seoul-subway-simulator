@@ -1204,6 +1204,15 @@ fn every_exit_can_be_entered() {
                         let feet = v3(*x, land.paving(*x, *z).max(land.ground(*x, *z)) + 0.2, *z);
                         world.arrive(Arrival { feet, yaw: 0., d: way[0].d, way: None });
                         settle(&mut world, &mut stage);
+                        // 출구의 뒤나 옆에서는 사람도 옆벽을 돌아 앞으로 간다.
+                        if ahead(&(*x, *z)) > -0.2 {
+                            let across = (*x - e.x) * k - (*z - e.z) * s;
+                            let round = |v: f64| at((e.width / 2. + 1.1) * if across < 0. { -1. } else { 1. }, v);
+                            for v in [e.length / 2. + 0.6, -e.length / 2. - 2.] {
+                                let corner = round(v);
+                                toward(&mut world, corner.0, corner.1, 4);
+                            }
+                        }
                         let near = toward(&mut world, door.0, door.1, 7);
                         let v = 2.6 - e.length / 2.;
                         let inside = at(0., v);

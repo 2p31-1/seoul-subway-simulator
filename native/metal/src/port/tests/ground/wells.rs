@@ -54,17 +54,17 @@ fn nothing_lies_in_the_stairs_from_the_street() {
                     let (i, j) = ((e.x / 250.).floor() as i32, (e.z / 250.).floor() as i32);
                     let cells: HashSet<(i32, i32)> = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))).collect();
                     let streets = Streets { roads: land.roads.clone(), tiles: Arc::new(cells.clone()) };
-                    let mut parts = vec![("땅", near(&whole, e))];
+                    let mut parts = vec![("땅".to_string(), near(&whole, e))];
                     for cell in cells {
                         let mut grove = Batch::new(&c, &kit, "");
                         grove.streets = Some(streets.check());
                         let made = RoadTile::new(&source, &grove, cell, &streets);
-                        parts.push(("차도", near(&Built::new(&made.pavement).0, e)));
-                        parts.push(("보도와 시설", near(&Built::new(&made.street).0, e)));
+                        parts.push(("차도".into(), near(&Built::new(&made.pavement).0, e)));
+                        parts.extend(Built::by_material(&made.street).into_iter().map(|(what, b)| (format!("보도와 시설 {what}"), near(&b.0, e))));
                     }
                     let level = threshold(&*land, e)?;
                     let (s, k) = e.yaw.sin_cos();
-                    let mut hits: BTreeMap<&str, (usize, f64)> = BTreeMap::new();
+                    let mut hits: BTreeMap<&str, (usize, f64, f64, f64)> = BTreeMap::new();
                     for step in 0..46 {
                         let v = 0.9 + f64::from(step) * 0.3;
                         let Some([low, high]) = room(e, v) else { continue };
@@ -73,14 +73,16 @@ fn nothing_lies_in_the_stairs_from_the_street() {
                             let (x, z) = (e.x + k * u + s * w, e.z - s * u + k * w);
                             for (what, list) in &parts {
                                 for y in list.iter().filter_map(|t| height(t, x, z)).map(|y| y - level).filter(|y| *y > low && *y < high) {
-                                    let hit = hits.entry(what).or_insert((0, v));
-                                    hit.0 += 1;
-                                    let _ = y;
+                                    // 걸린 점의 수, 처음 걸린 깊이, 문턱에서 잰 가장 낮은 곳과 높은 곳.
+                                    let what = if what == "차도" && !streets.contains(x, z, 0.) { "모퉁이" } else { what };
+                                    let hit = hits.entry(what).or_insert((0, v, y, y));
+                                    *hit = (hit.0 + 1, hit.1, hit.2.min(y), hit.3.max(y));
                                 }
                             }
                         }
                     }
-                    (!hits.is_empty()).then(|| format!("{key} {} {} {:?} ({:.0}, {:.0})", e.station, e.exit, hits, e.x, e.z))
+                    let list: Vec<String> = hits.iter().map(|(what, (n, v, a, b))| format!("{what} {n}점 {v:.1} m부터 {a:.2}~{b:.2}")).collect();
+                    (!hits.is_empty()).then(|| format!("{key} {} {} [{}] 길이 {:.1} ({:.0}, {:.0})", e.station, e.exit, list.join(", "), e.length, e.x, e.z))
                 })
                 .collect();
             failed.extend(found);

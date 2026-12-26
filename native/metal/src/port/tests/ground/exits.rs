@@ -1,13 +1,18 @@
 //! 지하철 출구의 문턱에서 보도까지 걸어 나갈 수 있는지 본다. 출구를 실제로 만든 삼각형과 땅,
 //! 보도의 높이를 0.25 m 칸에 담고, 한 걸음에 0.25 m까지만 오르내리며 길을 찾는다. 보도가
 //! 가까이 없으면 출구에서 6 m 떨어진 땅까지 간다. 나무, 가로등, 건물은 보지 않는다.
+//! 길이 끊긴 곳은 둘레의 도로 칸을 실제로 지어 다시 걷는다. 보도 옆의 풀 비탈이 거기에 있다.
 //! `PLACES=all cargo test --release -p seoul-port --test ground -- exits --nocapture`
 use super::{Built, land, lines};
 use seoul_port::material::Surfaces;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::{Land, Surface};
+use seoul_port::scene::road_grade::Clear;
+use seoul_port::scene::seoul_facades::load_seoul_trees;
 use seoul_port::scene::seoul_land::SeoulLand;
+use seoul_port::scene::seoul_roads::{RoadTile, StreetSource};
 use seoul_port::scene::stations::station_front::front_mouth;
+use seoul_port::scene::street_finish::Streets;
 use seoul_port::scene::subway_entrances::{Entry, entrances, subway_entrances};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -38,11 +43,11 @@ struct Site<'a> {
     middle: [f64; 2],
 }
 impl<'a> Site<'a> {
-    fn new(land: &'a SeoulLand, built: &Built, middle: [f64; 2]) -> Self {
+    fn new(land: &'a SeoulLand, built: &[&Built], middle: [f64; 2]) -> Self {
         let mut levels: HashMap<(i32, i32), Vec<f64>> = HashMap::new();
         let cell = |p: f64, m: f64| ((p - m) / CELL).round() as i32;
         let wide = f64::from(REACH) * CELL;
-        for t in &built.0 {
+        for t in built.iter().flat_map(|b| &b.0) {
             let p = t.map(|p| p.map(f64::from));
             let apart = |k: usize, m: f64| p.iter().all(|p| p[k] < m - wide) || p.iter().all(|p| p[k] > m + wide);
             if apart(0, middle[0]) || apart(2, middle[1]) {
@@ -138,7 +143,24 @@ fn people_walk_from_every_exit_to_the_pavement() {
     let mut count = 0;
     for key in lines(&["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "Kc", "Ki"]) {
         let (c, land) = land(&key, 1.);
-        let kit = Arc::new(Surfaces::open());
+        let kit = Surfaces::open();
+        load_seoul_trees(&kit);
+        let envelope = land.envelope.clone();
+        let clearance: Arc<Clear> = Arc::new(move |x: f64, z: f64, w: f64, l: f64, r: f64| envelope.floor(x, z, w, l, r));
+        let source = StreetSource { course: c.clone(), kit: kit.clone(), land: land.clone(), clearance, grade: land.grade.clone() };
+        // 출구 둘레의 도로 칸 아홉.
+        let around = |e: &Entry| -> Vec<Built> {
+            let (i, j) = ((e.x / 250.).floor() as i32, (e.z / 250.).floor() as i32);
+            let cells: HashSet<(i32, i32)> = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))).collect();
+            let streets = Streets { roads: land.roads.clone(), tiles: Arc::new(cells.clone()) };
+            let made = cells.into_iter().flat_map(|cell| {
+                let mut grove = Batch::new(&c, &kit, "");
+                grove.streets = Some(streets.check());
+                let tile = RoadTile::new(&source, &grove, cell, &streets);
+                [Built::new(&tile.pavement), Built::new(&tile.street)]
+            });
+            made.collect()
+        };
         let mut tiles: HashMap<(i32, i32), Vec<&Entry>> = HashMap::new();
         for e in entrances() {
             let near = c.stations.iter().any(|s| {
@@ -159,9 +181,43 @@ fn people_walk_from_every_exit_to_the_pavement() {
                 count += 1;
                 let (s, co) = e.yaw.sin_cos();
                 let v = -e.length / 2. - 0.3;
-                let site = Site::new(&land, &built, [e.x + s * v, e.z + co * v]);
-                let found = site.walk((0, 0), high + 1.5);
+                let door = [e.x + s * v, e.z + co * v];
+                let mut site = Site::new(&land, &[&built], door);
+                let mut found = site.walk((0, 0), high + 1.5);
                 if found != Walk::Free {
+                    let streets = around(e);
+                    site = Site::new(&land, &std::iter::once(&built).chain(&streets).collect::<Vec<_>>(), door);
+                    let again = site.walk((0, 0), high + 1.5);
+                    println!("  다시 걸음 {} {}: {found:.2?} -> {again:.2?}", e.station, e.exit);
+                    found = again;
+                }
+                if found == Walk::Buried {
+                    // 문 앞 1.5 m 안에서 문턱 둘레에 있는 것의 높이(문턱에서 잼). 무엇이 막는지 찾을 때 본다.
+                    let near = (-6..=6).flat_map(|i| (-6..=6).map(move |j| (i, j)));
+                    let mut around: Vec<i32> = near.flat_map(|k| site.at(k)).map(|y| ((y - high) * 10.).round() as i32).filter(|y| (-10..25).contains(y)).collect();
+                    around.sort_unstable();
+                    around.dedup();
+                    println!("  설 자리 없음 {} {}: 발치의 높이 {:.1?}, 둘레 {:.1?}", e.station, e.exit, site.at((0, 0)).iter().map(|y| y - high).collect::<Vec<_>>(), around.iter().map(|y| f64::from(*y) / 10.).collect::<Vec<_>>());
+                }
+                if found != Walk::Free {
+                    // 끊긴 자리를 찾을 단면. 입구의 가운데와 두 옆에서 앞으로, 그리고 앞 0.9 m에서 옆으로. 높이는 문턱 밑의 땅에서 잰다.
+                    let ground = seoul_port::scene::subway_entrances::threshold(&*land, e).unwrap_or(high);
+                    println!("  단면 {} {}: 문턱 {:.2}, 올린 바닥 {high:.2}, 땅 {:.2}", e.station, e.exit, ground, land.ground(e.x, e.z));
+                    let ways = [("앞", [0., 0.], [0., -1.]), ("앞-", [-e.width / 2., 0.], [0., -1.]), ("앞+", [e.width / 2., 0.], [0., -1.]), ("옆-", [0., -0.6], [-1., 0.]), ("옆+", [0., -0.6], [1., 0.])];
+                    for (name, from, out) in ways {
+                        let row: Vec<String> = (0..14)
+                            .map(|i| {
+                                let d = f64::from(i) * 0.5;
+                                let (u, w) = (from[0] + out[0] * d, v + from[1] + out[1] * d);
+                                let (x, z) = (e.x + co * u + s * w, e.z - s * u + co * w);
+                                let k = [(x, 0), (z, 1)].map(|(p, a)| ((p - site.middle[a]) / CELL).round() as i32);
+                                let list: Vec<String> = site.at((k[0], k[1])).iter().map(|y| y - high).filter(|y| y.abs() < 4.).map(|y| format!("{y:.2}")).collect();
+                                let paved = land.paving(x, z);
+                                format!("{}{}", list.join("/"), if paved.is_finite() { format!("(보도 {:.2})", paved - high) } else { String::new() })
+                            })
+                            .collect();
+                        println!("    {name} {}", row.join(" | "));
+                    }
                     failed.push(format!("{key} {} {} {found:.2?}", e.station, e.exit));
                 }
             }

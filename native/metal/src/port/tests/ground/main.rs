@@ -45,6 +45,11 @@ static FILES: LazyLock<Files> = LazyLock::new(|| {
     Files { net: seoul_network(&db), land: LandData::load().unwrap() }
 });
 
+/// 도로의 이름과 차로. 시험 하나만 돌 때도 자료의 자리를 먼저 정한다.
+fn road_features() {
+    std::sync::LazyLock::force(&FILES);
+    seoul_port::scene::road_features::load_road_features(&city::unzip("data/seoul-road-features.bin").unwrap()).unwrap();
+}
 /// 시험마다 따로 읽은 노선 자료. 줄기는 자료 안에서 한 벌이고 거기 붙인 땅은 마지막 것만 남는다. 여러 시험이
 /// 한 벌을 함께 쓰면 다른 계통의 땅 위에 역 앞의 건물이 선다.
 fn db() -> Arc<Database> {
@@ -122,8 +127,21 @@ const FOLIAGE: Mat = mat("Seoul foliage");
 struct Built(Vec<[[f32; 3]; 3]>);
 impl Built {
     fn new(model: &Model) -> Self {
-        let mut out = vec![];
+        Self::of(model, |_| true)
+    }
+    /// 재질마다 따로 모은다.
+    fn by_material(model: &Model) -> Vec<(String, Self)> {
+        let mut all: Vec<Mat> = vec![];
         for draw in &model.draws {
+            if !all.contains(&draw.material) {
+                all.push(draw.material);
+            }
+        }
+        all.into_iter().map(|m| (format!("{m:?}"), Self::of(model, |of| of == m))).collect()
+    }
+    fn of(model: &Model, wanted: impl Fn(Mat) -> bool) -> Self {
+        let mut out = vec![];
+        for draw in model.draws.iter().filter(|d| wanted(d.material)) {
             let Shape::Standard(geometry) = &draw.shape else { continue };
             if draw.topology != Topology::Triangles || draw.group.is_some_and(|g| g > 0) || draw.material == FOLIAGE {
                 continue;

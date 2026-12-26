@@ -207,7 +207,7 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
     if !opens(land, line, e) {
         return None;
     }
-    let ([_, highest], [_, high]) = (ground_levels(land, e)?, entrance_levels(land, e)?);
+    let ([_, highest], [_, high]) = (ground_levels(land, e, land.dug(e))?, entrance_levels(land, e)?);
     let sill = threshold(land, e)?;
     let (s, c) = js::sin_cos(e.yaw);
     let at = |u: f64, y: f64, v: f64| v3(e.x + c * u + s * v, y, e.z - s * u + c * v);

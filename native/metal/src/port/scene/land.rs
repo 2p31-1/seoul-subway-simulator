@@ -96,8 +96,12 @@ pub trait Land: Surface {
         false
     }
     /// Whether the ground is open under an entrance, down to real stairs.
-    fn dug(&self, _e: &super::subway_entrances::Entry) -> bool {
-        false
+    fn dug(&self, e: &super::subway_entrances::Entry) -> bool {
+        self.dug_to(e).is_some()
+    }
+    /// 문턱에서 그 구멍의 뒤끝까지. 구멍이 없으면 없다.
+    fn dug_to(&self, _e: &super::subway_entrances::Entry) -> Option<f64> {
+        None
     }
     /// The outer edges of the pavements that reach into a box from (x, z) to
     /// (u, v), each with the level of its top at both ends.

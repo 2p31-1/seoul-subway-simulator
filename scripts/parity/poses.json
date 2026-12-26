@@ -5114,7 +5114,7 @@
 {"id": "under-byeongjeom-north", "route": "K1D", "dir": 1, "station": "병점", "view": "free", "world": [5074.0, 24.8, 40432.6, 5107.1, 19.4, 40467.3], "fov": 55, "tags": ["roads", "under"], "note": "태안로 지하차도 북쪽 어귀"},
 {"id": "under-byeongjeom-air", "route": "K1D", "dir": 1, "station": "병점", "view": "free", "world": [5249.3, 61.0, 40551.2, 5160.9, 19.8, 40523.7], "fov": 55, "tags": ["roads", "under"], "note": "태안로 지하차도의 위"},
 {"id": "under-changdong", "route": "K1", "dir": 1, "station": "창동", "view": "free", "world": [6128.9, 35.1, -9486.1, 6177.7, 27.7, -9500.7], "fov": 55, "tags": ["roads", "under"], "note": "창동지하차도 어귀"},
-{"id": "under-changdong-air", "route": "K1", "dir": 1, "station": "창동", "view": "free", "world": [6116.4, 74.2, -9440.6, 6177.7, 27.7, -9500.7], "fov": 55, "tags": ["roads", "under"], "note": "창동지하차도의 위"},
+{"id": "under-changdong-air", "route": "K1", "dir": 1, "station": "창동", "view": "free", "world": [6192.0, 112.0, -9462.0, 6177.7, 27.7, -9500.7], "fov": 55, "tags": ["roads", "under"], "note": "창동지하차도의 위"},
 {"id": "under-galwol", "route": "K1", "dir": 1, "station": "남영", "view": "free", "world": [-672.5, 27.3, 2342.1, -627.1, 22.1, 2335.1], "fov": 55, "tags": ["roads", "under"], "note": "갈월동지하차도 어귀"},
 {"id": "under-ichon", "route": "Kc", "dir": 1, "station": "이촌", "view": "free", "world": [384.0, 29.0, 5346.0, 430.0, 21.6, 5346.0], "fov": 55, "tags": ["roads", "under"], "note": "이촌로 지하차도 어귀"},
 {"id": "under-jeungsan", "route": "Kc", "dir": 1, "station": "디지털미디어시티", "view": "free", "world": [-6700.3, 19.2, -1216.6, -6732.8, 13.4, -1177.4], "fov": 55, "tags": ["roads", "under"], "note": "증산지하차도 어귀"},
@@ -7621,6 +7621,21 @@
 {"id": "l9-garden-931", "dir": 1, "route": "K9", "station": "931", "view": "free", "spot": [42, 0, 8.25], "yaw": 30, "pitch": -5, "tags": ["free", "day", "station", "interior", "photo-finish"], "note": "대합실 화단"},
 {"id": "l9-garden-933", "dir": 1, "route": "K9", "station": "933", "view": "free", "spot": [42, 0, 8.25], "yaw": 30, "pitch": -5, "tags": ["free", "day", "station", "interior", "photo-finish"], "note": "대합실 화단"},
 {"id": "l9-garden-937", "dir": 1, "route": "K9", "station": "937", "view": "free", "spot": [42, 0, 8.25], "yaw": 30, "pitch": -5, "tags": ["free", "day", "station", "interior", "photo-finish"], "note": "대합실 화단"},
-{"id": "l9-garden-926", "dir": 1, "route": "K9", "station": "926", "view": "free", "spot": [41, 0, 8.25], "yaw": 62, "pitch": -5, "tags": ["free", "day", "station", "interior", "photo-finish"], "note": "대합실 화단"}
+{"id": "l9-garden-926", "dir": 1, "route": "K9", "station": "926", "view": "free", "spot": [41, 0, 8.25], "yaw": 62, "pitch": -5, "tags": ["free", "day", "station", "interior", "photo-finish"], "note": "대합실 화단"},
+{"id": "exit-jichuk2-under", "route": "K3", "dir": 1, "station": "지축", "view": "free", "world": [-5674.6, 23.8, -9132.6, -5668.0, 23.3, -9128.4], "fov": 65, "tags": ["roads", "exit"], "note": "지축 2번 출구를 대합실 바닥 밑에서. 지붕이 바닥판을 뚫는지"},
+{"id": "lanes-hongje-junction", "route": "K3", "dir": 1, "station": "홍제", "view": "free", "world": [-2790.0, 112.0, -2310.0, -2738.0, 62.0, -2246.0], "fov": 50, "tags": ["roads", "lanes"], "note": "통일로 홍제삼거리의 신호 교차로"},
+{"id": "lanes-bus-dobong", "route": "K1", "dir": 1, "station": "도봉", "view": "free", "world": [5996.6, 70.0, -13138.3, 6000.5, 32.0, -13057.2], "fov": 55, "tags": ["roads", "lanes"], "note": "도봉한신아파트 앞 중앙버스차로의 위"},
+{"id": "lanes-bus-cheonho", "route": "K5", "dir": 1, "station": "답십리", "view": "free", "world": [6690.2, 52.0, 23.8, 6757.4, 14.0, 69.4], "fov": 55, "tags": ["roads", "lanes"], "note": "답십리역사거리 앞 중앙버스차로의 위"},
+{"id": "lanes-bus-noryangjin", "route": "K1", "dir": 1, "station": "노량진", "view": "free", "world": [-3080.5, 57.0, 5825.0, -3001.5, 19.0, 5806.4], "fov": 55, "tags": ["roads", "lanes"], "note": "노량진역 앞 중앙버스차로의 위"},
+{"id": "rail-wollong-cab", "route": "Kc", "dir": -1, "station": "월롱", "offset": 0, "view": "free", "world": [-16655, 27, -24720, -16683, 17, -24665], "fov": 60, "tags": ["roads", "rail"], "note": "월롱 통일로 건널목을 낮게. 전주가 차도에 서는지"},
+{"id": "exit-sindaebang1", "route": "K2", "dir": 1, "station": "신대방", "view": "free", "world": [-5722.9, 30.3, 8748.4, -5731.8, 26.5, 8733.0], "fov": 62, "tags": ["roads", "exit"], "note": "신대방 1번 출구가 차도에 걸리는지"},
+{"id": "lanes-one-wolgye", "route": "K1", "station": "월계", "dir": 1, "view": "free", "world": [7133.2, 27.4, -7281, 7139, 30.3, -7300], "fov": 76, "tags": ["station-front"], "note": "월계 3번 출구(20242, 27044)"},
+{"id": "lanes-strip-uijeongbu", "route": "Kj", "station": "의정부중앙", "dir": 1, "view": "free", "world": [6190, 50.8, -19706.5, 6290, 53.0, -19715], "fov": 64, "tags": ["roads", "lanes"], "note": "호국로의 교각 띠(44692, 44702)"},
+{"id": "lanes-chuncheon-underpass", "route": "Kf", "dir": 1, "station": "춘천", "view": "free", "world": [65461.3, 125, -35435.5, 65359.6, 78, -35384.1], "fov": 62, "time": "12:00", "tags": ["roads", "underpass"], "note": "춘천역 앞 평화로 지하차도의 지붕이 공지로 위로 솟지 않는지"},
+{"id": "exit-gyeyang1", "route": "Ka", "dir": 1, "station": "계양", "view": "free", "world": [-21350, 15.6, -567, -21361, 15.8, -589], "fov": 62, "tags": ["roads", "exit"], "note": "계양 1번 출구(41304, 42746)"},
+{"id": "exit-sindaebang4", "route": "K2", "dir": 1, "station": "신대방", "view": "free", "world": [-5766.3, 31.0, 8712.8, -5748.0, 27.2, 8710.6], "fov": 62, "tags": ["roads", "exit"], "note": "신대방 4번 출구가 차도에 걸리는지"},
+{"id": "exit-daeyami2", "route": "K4", "dir": 1, "station": "대야미", "view": "free", "world": [-5434.2, 71.5, 26419.4, -5424.6, 67.7, 26431.9], "fov": 62, "tags": ["roads", "exit"], "note": "대야미 2번 출구가 차도에 걸리는지"},
+{"id": "exit-nokcheon1", "route": "K1", "dir": 1, "station": "녹천", "view": "free", "world": [6423.8, 34.8, -8881.0, 6423.2, 31.0, -8862.6], "fov": 62, "tags": ["roads", "exit"], "note": "녹천 1번 출구가 차도에 걸리는지"},
+{"id": "exit-daebang6", "route": "K1", "dir": 1, "station": "대방", "view": "free", "world": [-4650.0, 25.9, 5921.7, -4644.5, 22.1, 5906.9], "fov": 62, "tags": ["roads", "exit"], "note": "대방 6번 출구가 차도에 걸리는지"}
 ]
 }

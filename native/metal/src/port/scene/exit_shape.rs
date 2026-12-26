@@ -1,4 +1,5 @@
 //! src/scene/exit-shape.ts
+use super::exit_seen::{kit, seen};
 use super::geometry::Batch;
 use super::stations::exit_form::{Glaze, Site, TINTED, Totem, exit_form};
 use super::stations::lean_exits::{Lean, lean};
@@ -55,7 +56,7 @@ const TOTEMS: [(&str, Totem); 9] = [
     ("plum", Totem::Plum),
     ("slate", Totem::Slate),
 ];
-const KITS: [(&str, Shape); 8] = [
+pub const KITS: [(&str, Shape); 8] = [
     ("portal", Shape::Portal),
     ("wedge", Shape::Wedge),
     ("gate", Shape::Gate),
@@ -101,8 +102,12 @@ pub fn exit_shape(e: &Entrance) -> ExitShape {
         Shape::Gate
     } else if e.roof == "open" || e.roof == "wall" || read {
         Shape::Plain
-    } else if let Some(kit) = find(&KITS, e) {
-        kit
+    } else if let Some((_, shape)) = kit(e, "shape").and_then(|name| KITS.iter().find(|(k, _)| *k == name)) {
+        *shape
+    } else if kit(e, "form").is_some() {
+        Shape::Plain
+    } else if let Some(shape) = find(&KITS, e) {
+        shape
     } else if listed("level", e) {
         Shape::Curve
     } else if e.roof == "slab" {
@@ -112,12 +117,17 @@ pub fn exit_shape(e: &Entrance) -> ExitShape {
     } else {
         Shape::Plain
     };
-    let pole = form
-        .pole
-        .or_else(|| find(&TOTEMS, e))
-        .or_else(|| super::stations::k9_centre::totem(e))
-        .or_else(|| super::stations::kx_sillim::totem(e))
-        .or_else(|| super::stations::kw_ui::totem(e));
+    let listed = || {
+        form.pole
+            .or_else(|| find(&TOTEMS, e))
+            .or_else(|| super::stations::k9_centre::totem(e))
+            .or_else(|| super::stations::kx_sillim::totem(e))
+            .or_else(|| super::stations::kw_ui::totem(e))
+    };
+    let pole = match seen(e).and_then(|row| row.pole) {
+        Some(pole) => pole.totem(),
+        None => listed(),
+    };
     let shape = if seohae_exits::kit(e).is_some() { Shape::Gate } else { shape };
     // Exits with a roof of their own, see line2_mouths.rs.
     let shape = if own_hood(e).is_some() { Shape::Plain } else { shape };
