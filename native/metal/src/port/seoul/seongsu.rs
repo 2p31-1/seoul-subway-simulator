@@ -149,6 +149,29 @@ pub fn seongsu_bounds(c: &Course) -> Option<Bounds> {
     let end = start + sign * 530.;
     Some(Bounds { start, end, sign, centre, branch })
 }
+/// 성수 승강장의 서쪽 끝과 갈림 구조 사이의 고가. 갈림 구조의 교각은 네 선로의 바로 밑에 30 m마다 서므로, 여기에도
+/// 같은 줄을 하나 더 세운다. 자리는 추정이다.
+pub struct WestBay {
+    /// 다른 교각을 세우지 않는 구간.
+    pub span: [f64; 2],
+    /// 교각 줄의 거리.
+    pub row: f64,
+    /// 네 선로가 제 선로에서 옆으로 떨어진 거리. 작은 것부터 적는다.
+    pub roads: [f64; 4],
+}
+pub fn west_bay(c: &Course) -> Option<WestBay> {
+    /// 갈림 구조의 교각 사이와 같다.
+    const PITCH: f64 = 30.;
+    let Bounds { start, sign, centre, branch, .. } = seongsu_bounds(c)?;
+    let half = c.stations.iter().find(|s| s.stop.code == "211").map_or(0., |s| s.half);
+    let platform = centre + sign * js::max(half, 100.);
+    let own = own_road(branch, c.dir);
+    let axes = [-ISLAND_PITCH, 0., BASE, BASE + ISLAND_PITCH];
+    let row = start - sign * PITCH;
+    let mut roads = axes.map(|x| (axes[own] - x) * if own < 2 { 1. } else { -1. } * c.layout_sign(row));
+    roads.sort_by(f64::total_cmp);
+    Some(WestBay { span: [js::min(platform, start), js::max(platform, start)], row, roads })
+}
 pub fn seongsu_rows(c: &Course) -> Option<Junction> {
     let Bounds { start, end, sign, centre, branch } = seongsu_bounds(c)?;
     let [east, westbound, north, south] = c.track.seongsu.as_ref()?.courses();
