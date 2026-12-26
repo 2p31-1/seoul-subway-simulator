@@ -8,6 +8,7 @@ use super::*;
 use crate::course::Course;
 use crate::material::Mat;
 use crate::scene::korean_signs::is_korail;
+use crate::scene::off_tracks::on_siding;
 use crate::scene::other_lines::line_beside;
 use crate::scene::rail_ground::{ground_beside, rail_decks};
 use crate::scene::rail_signals::places::{korail, rails};
@@ -65,6 +66,8 @@ fn banked(b: &Batch, d: f64, side: f64) -> bool {
         && !rail_decks(c).iter().any(|s| d > s.a - BRIDGE && d < s.z + BRIDGE)
         && !walled(&b.course, d, side)
         && !line_beside(c, d, outer(d) + side * LINE)
+        // Nor on the side tracks that the land draws from the map.
+        && !on_siding(c, d, outer(d) + side * OUT)
         && !scrub(c, d, side)
         && !coil_in(c, d - 3., d + 3.)
         // The fork south of Guro lays roads of its own beside this one.
