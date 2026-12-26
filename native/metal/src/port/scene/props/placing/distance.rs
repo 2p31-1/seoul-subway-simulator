@@ -359,6 +359,7 @@ mod tests {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
         let kit = Surfaces::open();
         let runs = read_runs(&city::read(&format!("data/{}", runs_file("K1S", 0.0_f64))).unwrap(), "K1S").unwrap();
+        let mut wrong: Vec<String> = vec![];
         for dir in [1.0_f64, -1.0_f64] {
             let run = runs.iter().find(|r| r.key == "K1S" && r.type_ == "서울 급행" && r.dir == dir).unwrap();
             let booking = Booking { run: run.clone(), day: 0.0_f64, at: 0, runs: runs.clone() };
@@ -367,22 +368,31 @@ mod tests {
             for site in &WaysidePlan::of(&c).sites {
                 let WaysideSite::Marker(m) = site else { continue };
                 let d: f64 = m.post.unwrap_or(m.d);
-                if !matches!(m.kind, MarkerKind::Metres { .. }) || c.tunnel(d) {
+                if c.tunnel(d) {
                     continue;
                 }
                 let st = c.nearest(d);
-                let places = places(&Batch::new(&c, &kit, ""), d);
-                println!(
-                    "{dir:+} {} {:+.0}: 거리표 {places:.2?} 바깥 {:.2?} 간격 {:.2} 옆 {:.2} {:.2} 선로 {:.2?}",
-                    st.stop.name,
-                    d - st.d,
-                    [-1.0_f64, 1.0_f64].map(|s| outer_axis(&c, d, s)),
-                    crate::scene::way::gap_at(&c, d),
-                    siding_at(&c, d),
-                    far_siding_at(&c, d),
-                    rails(&c, d)
-                );
+                let mut places = if matches!(m.kind, MarkerKind::Metres { .. }) { places(&Batch::new(&c, &kit, ""), d) } else { vec![] };
+                if !places.iter().any(|x| *x < 0.0_f64) {
+                    places.extend(crate::scene::wayside::post_position(&c, d, false, 0.345_f64, 2.12_f64, false));
+                }
+                let locals = crate::seoul::map::l1::trunk_pair(&c, d);
+                let roads: Vec<f64> = locals.iter().filter(|r| js::abs(r[1]) < 4.0_f64).map(|r| r[0]).chain([0.0_f64, crate::scene::way::gap_at(&c, d)]).collect();
+                let near = places.iter().flat_map(|x| roads.iter().map(move |r| js::abs(r - x))).fold(f64::INFINITY, f64::min);
+                if near < 1.8_f64 {
+                    wrong.push(format!(
+                        "{dir:+} {} {:+.0} {:?}: 표지 {places:.2?} 열차의 선로 {roads:.2?} 바깥 {:.2?} 옆 {:.2} {:.2} 아는 선로 {:.2?}",
+                        st.stop.name,
+                        d - st.d,
+                        m.kind,
+                        [-1.0_f64, 1.0_f64].map(|s| outer_axis(&c, d, s)),
+                        siding_at(&c, d),
+                        far_siding_at(&c, d),
+                        rails(&c, d)
+                    ));
+                }
             }
         }
+        assert!(wrong.is_empty(), "{}곳\n{}", wrong.len(), wrong.join("\n"));
     }
 }
