@@ -7,10 +7,20 @@ type Point = [f64; 2];
 // First junction of the Mangwoo crossover (OSM 404546101), measured
 // eastwards along both tracks from Jungnang's projected station centre.
 pub const JUNGNANG_FORK: f64 = 465.;
-/// From the stop at Sindorim to where the Sinjeong branch becomes double. The road from
-/// platform 3 passes below the loop alone (OSM 1212976943); that of the depot, 1212976942,
-/// joins it on the far side. How far out is an estimate.
-const SINJEONG_FORK: f64 = 330.;
+/// From the stop at Sindorim to where the Sinjeong branch becomes double. Trains of both
+/// directions use the road from platform 3 (OSM 1212976943) up to the crossovers 910 to
+/// 945 m out, just before Dorimcheon; the road beside it, 1212976942, is that of the depot.
+/// Seen from the window (cIHAxcepC0s 18 to 72 s), the wall is right beside the train for as
+/// long. The map turns too sharply there for a train, so the roads part a little earlier
+/// and are at their full width where the platforms begin. That length is an estimate.
+const SINJEONG_FORK: f64 = 856.;
+const SINJEONG_THROAT: f64 = 84.;
+/// Over what length the two roads part beyond either end of a single road.
+const THROAT: f64 = 122.;
+pub fn throat(c: &Course, [a, z]: [f64; 2]) -> f64 {
+    let sindorim = |s: &crate::course::Platform| s.stop.name == "신도림" && (a..=z).contains(&s.d);
+    if c.line.code == "K2D" && c.stations.iter().any(sindorim) { SINJEONG_THROAT } else { THROAT }
+}
 /// Yeokchon to Gusan on Line 6, one track served in one direction.
 pub fn loop_station(code: &str) -> bool {
     matches!(code, "611" | "612" | "613" | "614" | "615")
@@ -132,7 +142,7 @@ pub fn fit_sections(line: &crate::lines::Line, f: &[Vec<Point>], r: &[Vec<Point>
                 let at = if last { sections.len() - 1 } else { 0 };
                 sections[at].single = Some(if last { [d - shared, d + 700.] } else { [-700., shared] });
                 if kkachisan {
-                    // Platform 3 at Sindorim has one road until it has passed the loop.
+                    // Platform 3 at Sindorim has one road almost as far as Dorimcheon.
                     let d = if last { 0. } else { t.stops.last().unwrap().d };
                     let at = sections.len() - 1 - at;
                     sections[at].single = Some(if last { [-700., SINJEONG_FORK] } else { [d - SINJEONG_FORK, d + 700.] });
@@ -242,10 +252,10 @@ pub fn spacing(c: &Course, d: f64) -> f64 {
     let Some(section) = sections.get(s.index) else { return 3.86 };
     let pair = section.single;
     if matches!(&*c.line.code, "K6" | "K7" | "Kj") || &*c.line.code == "K2D" && c.line.shared {
-        return pair.map_or(section.metres, |p| section.metres * smoothstep(0., 122., js::max(p[0] - d, d - p[1])));
+        return pair.map_or(section.metres, |p| section.metres * smoothstep(0., throat(c, p), js::max(p[0] - d, d - p[1])));
     }
     if let Some(p) = pair {
-        return 4.3 * smoothstep(0., 122., js::max(p[0] - d, d - p[1]));
+        return 4.3 * smoothstep(0., THROAT, js::max(p[0] - d, d - p[1]));
     }
     // Bring the tracks back to a common width on either side of a platform
     // instead of changing lateral position at a station-centre boundary.
@@ -268,4 +278,40 @@ pub fn shared_route(c: &Course, d: f64, margin: f64) -> bool {
     let Some(sections) = &c.track.sections else { return false };
     let Some(section) = sections.get(c.before(d).index).and_then(|s| s.single) else { return false };
     d >= section[0] - margin && d <= section[1] + margin
+}
+
+/// The road from Sindorim is one for both directions up to the crossovers before Dorimcheon,
+/// and there are two at their full width along the platforms.
+#[test]
+fn the_sinjeong_branch_is_double_from_dorimcheon_on() {
+    use crate::scene::way::gap_at;
+    use crate::seoul::network::{Database, departure, seoul_network};
+    if !crate::seoul::map::on("K2D") {
+        return println!("신정지선은 아직 한 지도로 옮기지 않음");
+    }
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let line = seoul_network(&db).iter().find(|line| &*line.code == "K2D").expect("no such line").clone();
+    let places = [1., -1.].map(|dir| {
+        let start = if dir > 0. { 0 } else { line.stops.len() - 1 };
+        let (plan, tracks) = departure(&db, "K2D", start, dir, None, None);
+        let c = Course::new(&plan.line, dir, &tracks);
+        let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).expect("no such stop").clone();
+        let (from, to) = (at("신도림"), at("도림천"));
+        for out in [0., 200., 400., 600., 850.] {
+            let gap: f64 = gap_at(&c, from.d + dir * out);
+            assert!(gap.abs() < 0.01, "{dir:+} {out}: {gap}");
+        }
+        for along in [-1., 0., 1.] {
+            let gap: f64 = gap_at(&c, to.d + along * to.half);
+            assert!((gap.abs() - 3.86).abs() < 0.02, "{dir:+} 도림천 {along}: {gap}");
+        }
+        [100., 300., 500., 700., 850.].map(|out| {
+            let p = c.frame(from.d + dir * out);
+            [p.x, p.y, p.z]
+        })
+    });
+    for (p, q) in places[0].iter().zip(&places[1]) {
+        let off = js::hypot(&[p[0] - q[0], p[1] - q[1], p[2] - q[2]]);
+        assert!(off < 0.5, "{p:?} {q:?}");
+    }
 }

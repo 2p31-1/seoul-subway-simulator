@@ -15,6 +15,7 @@ use crate::course::Course;
 use crate::material::{Mat, WEB_LOOK};
 use crate::js;
 use crate::lines::smoothstep;
+use crate::seoul::track_spacing::shared_route;
 use std::sync::{Arc, LazyLock};
 use crate::geom::{Geometry, Extrude, ExtrudeGeometry, Shape};
 
@@ -347,10 +348,12 @@ pub enum TunnelShape {
 /// The single road from Sinjeongnegeori to Kkachisan. A photo from the platform of Kkachisan shows
 /// joints only every few metres on a round wall and no segments, so it is taken for one cast in
 /// place. The pitch of the joints is estimated, as is that the rest of the bore looks the same.
+/// From the window the single road out of Sindorim has the same plain wall (cIHAxcepC0s 24 to 63 s
+/// and 528 to 591 s).
 fn cast_single(c: &Course, d: f64) -> bool {
     let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).map(|s| s.d);
     let ends = (&*c.line.code == "K2D").then(|| at("신정네거리").zip(at("까치산"))).flatten();
-    ends.is_some_and(|(p, q)| d > js::min(p, q) && d < js::max(p, q))
+    ends.is_some_and(|(p, q)| d > js::min(p, q) && d < js::max(p, q) || shared_route(c, d, 0.))
 }
 fn repeat(a: f64, z: f64, pitch: f64, offset: f64, mut draw: impl FnMut(f64, i64)) {
     let mut i = ((a - offset) / pitch).ceil();
