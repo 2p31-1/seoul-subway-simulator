@@ -24,6 +24,7 @@ use crate::scene::platform_details::platform_details;
 use crate::scene::rail_ground::{rail_crosshead, rail_foot};
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
+use crate::scene::way::gap_at;
 
 /// Open band round a post, without the hidden faces of a full disc.
 #[allow(clippy::too_many_arguments)]
@@ -89,6 +90,9 @@ pub fn incheon2_station(b: &Batch, st: &Platform, kind: Kind, aprons: &[Apron], 
         Kind::Shell => {
             shell(s);
             shell_exits(b, st, f - UNDERPASS_DROP, r - 0.25);
+            if st.stop.code == "I201" {
+                oryu_rail(b, st, a, z);
+            }
         }
         Kind::Deck => {
             deck(s);
@@ -224,6 +228,38 @@ fn shell(&Section { b, st, a, z, c, r, f, .. }: &Section) {
                 let [from, to] = [pair[0], pair[1]].map(|[x, y]| b.coord(d, c + s * x, y - 0.08));
                 b.rod(Mat::BASE, from, to, 0.11, ALUMINIUM, 0.12);
             }
+        }
+    }
+}
+
+/// A light steel railing with one rail stands on the parapet where the viaduct
+/// leaves Geomdan Oryu, on the flank of the exits (Commons,
+/// Q20823454_GeomdanOryu_Station_Panorama.jpg). The picture shows nine posts
+/// towards Wanggil and eight towards the end of the track, up to its edges;
+/// spacing and height are estimates.
+fn oryu_rail(b: &Batch, st: &Platform, a: f64, z: f64) {
+    const STEEL: u32 = 0xaeb3b5;
+    const PITCH: f64 = 1.75;
+    let c = &*b.course;
+    let dir = c.dir;
+    // Away from the middle of the two roads, to the side of the exits.
+    let k = -dir * c.layout_sign(st.d);
+    // Over the middle of the parapet of `incheon2_track::slab_parapet`.
+    let x = |d: f64| if k < 0. { 0. } else { gap_at(c, d) } + k * 2.6;
+    // The building ends 3.4 m past the platform.
+    let ends = [(a - 3.4, -1.), (z + 3.4, 1.)];
+    for (from, way) in ends {
+        let n = if way == dir { 8. } else { 7. };
+        let at = |i: f64| from + way * PITCH * i;
+        for i in js::range_to(0., n) {
+            // Past the terminus `d` runs below zero; `coord` carries it on.
+            let d = at(i);
+            b.pole(Mat::STEEL, d, x(d), 1.0, 0.03, 0.8, STEEL);
+            if i == n {
+                continue;
+            }
+            let e = at(i + 1.);
+            b.rod(Mat::STEEL, b.coord(d, x(d), 1.38), b.coord(e, x(e), 1.38), 0.022, STEEL, 0.);
         }
     }
 }
