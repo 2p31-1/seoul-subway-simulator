@@ -4,6 +4,7 @@
 //! Footprints follow the OpenStreetMap ways named below, fitted around the
 //! platforms of the game. Sources are in docs/seoul-suin-platforms.md.
 //! Storeys and panels are estimated from doors, stairs and people, in metres.
+use super::moving_stairs::{Rig, Side, Steps};
 use super::bridge_hall::{building_hall, deck_slab};
 use super::landing::{FLOOR, Landing};
 use super::forecourt::{BRICK, SLAB, flags, gate_board, letters, pave, pylon, street};
@@ -294,13 +295,17 @@ fn escalators(b: &Batch, board: Mat, d: f64, x: f64, s: f64) {
         let q = out - s * (1.6 + t * 9.2);
         let h = y + rise * t * 0.62;
         for (u, w, c) in [(-2., 1.05, 0x3b3f41), (-0.55, 1.05, 0x3b3f41), (1.65, 2.5, 0xb4b2aa)] {
+            // The bodies of the escalators stay below their own steps.
+            let h = if w < 2. { js::max(y, h - 0.35) } else { h };
             b.box_(Mat::BASE, d + u, q, h / 2. + y / 2. - 0.1, 9.2 / steps + 0.02, h - y + 0.2, w, c);
         }
     }
-    for u in [-2.7, -1.28, 0.18, 0.3, 2.95] {
+    let climb = |t: f64, u: f64, h: f64| p(u, out - s * (1.6 + t), y + h);
+    Rig { b, at: &climb }.escalators(&Steps::over(9.2, rise * 0.62, true), &[-2., -0.55], 0.94, &[-2.54, -1.46, -1.09, -0.01], Side::Tint(0x2f7a62));
+    for u in [0.3, 2.95] {
         let a = p(u, out - s * 1.2, y + 0.95);
         let c = p(u, out - s * 10.8, y + rise * 0.62 + 0.95);
-        b.rod(Mat::STEEL, a, c, 0.045, if u < 0.2 { 0x202324 } else { 0xb9bdbd }, 0.);
+        b.rod(Mat::STEEL, a, c, 0.045, 0xb9bdbd, 0.);
     }
     for o in [-1., 1.] {
         b.box_(Mat::GLASS, d + o * half, x + s * 5.6, y + 2.7, 10.8, 5.2, 0.08, 0x7fb5a6);

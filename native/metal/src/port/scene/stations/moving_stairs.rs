@@ -175,6 +175,22 @@ fn signal_print(b: &Batch, enter: bool) -> Mat {
     })
 }
 
+/// A flight in any frame.
+#[derive(Clone, Copy)]
+pub struct Steps {
+    pub steps: f64,
+    pub run: f64,
+    pub rise: f64,
+    /// As in [`Climb`].
+    pub crest: bool,
+}
+impl Steps {
+    /// Steps of about 0.2 m over `run` and `rise` metres in all.
+    pub fn over(run: f64, rise: f64, crest: bool) -> Self {
+        let steps = js::max(2., js::ceil(js::abs(rise) / 0.2));
+        Self { steps, run: run / steps, rise: rise / steps, crest }
+    }
+}
 /// Bars and faces in any frame: `at` takes metres along, across and up.
 pub struct Rig<'a> {
     pub b: &'a Batch,
@@ -229,81 +245,25 @@ impl Rig<'_> {
             }
         }
     }
-}
-
-impl Climb<'_> {
-    fn slope(&self) -> f64 {
-        self.rise / self.run
-    }
-    fn end(&self) -> f64 {
-        self.steps * self.run
-    }
-    /// `t` along the steps, `q` across, `h` over the floor at the foot.
-    fn at(&self, t: f64, q: f64, h: f64) -> Vector3 {
-        self.b.coord(self.d + self.way * t, q + self.drift * t, self.f + h)
-    }
-    fn rig<T>(&self, draw: impl FnOnce(&Rig) -> T) -> T {
-        draw(&Rig { b: self.b, at: &|t, q, h| self.at(t, q, h) })
-    }
-    fn quad_to(&self, key: Mat, corners: [Vector3; 4], eye: Vector3, color: u32) {
-        self.rig(|r| r.quad_to(key, corners, eye, color));
-    }
-    fn bar(&self, key: Mat, path: &[[f64; 2]], q: f64, wide: f64, thick: f64, color: u32) {
-        self.rig(|r| r.bar(key, path, q, wide, thick, color));
-    }
-    fn faces(&self, key: Mat, line: &[[f64; 3]], q: f64, half: f64, color: u32) {
-        self.rig(|r| r.faces(key, line, q, half, color));
-    }
-    /// A whole lane without its sides: the dark body, the steps and the plates.
-    /// `wide` is the room between the skirts.
-    pub fn lane(&self, q: f64, wide: f64) {
-        for j in js::range(0., self.steps) {
-            let t = (j + 0.5) * self.run;
-            let top = self.f + (j + 1.) * self.rise;
-            self.b.box_(Mat::RUBBER, self.d + self.way * t, q + self.drift * t, top - 0.13, wide, 0.24, self.run + 0.006, 0x1b1c1e);
-        }
-        self.treads(q, wide);
-        self.plate(q, wide);
-    }
     /// Grooved steps `wide` metres across on the body that the caller builds.
-    pub fn treads(&self, q: f64, wide: f64) {
+    pub fn treads(&self, s: &Steps, q: f64, wide: f64) {
         let key = step_print(self.b);
-        let up = self.at(0., q, 1000.);
-        for j in js::range(0., self.steps) {
-            let (a, z) = (j * self.run, (j + 1.) * self.run);
-            let (low, top) = (j * self.rise, (j + 1.) * self.rise + 0.004);
-            let quad = |c: [[f64; 4]; 4]| c.map(|[t, k, h, v]| (self.at(t, q + k * wide / 2., h), [(k + 1.) / 2., v]));
+        let up = (self.at)(0., q, 1000.);
+        for j in js::range(0., s.steps) {
+            let (a, z) = (j * s.run, (j + 1.) * s.run);
+            let (low, top) = (j * s.rise, (j + 1.) * s.rise + 0.004);
+            let quad = |c: [[f64; 4]; 4]| c.map(|[t, k, h, v]| ((self.at)(t, q + k * wide / 2., h), [(k + 1.) / 2., v]));
             let tread = quad([[a, -1., top, 0.], [a, 1., top, 0.], [z, 1., top, 1. - RISER], [z, -1., top, 1. - RISER]]);
             self.b.quad_uv(key, facing(tread, up), WHITE);
             let a = a - 0.004;
             let riser = quad([[a, -1., low, 1. - RISER], [a, 1., low, 1. - RISER], [a, 1., top, 1.], [a, -1., top, 1.]]);
-            self.b.quad_uv(key, facing(riser, self.at(a - 1000., q, low)), WHITE);
+            self.b.quad_uv(key, facing(riser, (self.at)(a - 1000., q, low)), WHITE);
         }
-    }
-    /// Plate in the floor with the comb at its end.
-    pub fn plate(&self, q: f64, wide: f64) {
-        self.comb(q, wide);
-        if self.crest {
-            let head = Climb { d: self.d + self.way * self.end(), way: -self.way, f: self.f + self.steps * self.rise, ..*self };
-            head.comb(q + self.drift * self.end(), wide);
-        }
-    }
-    fn comb(&self, q: f64, wide: f64) {
-        let b = self.b;
-        let (a, z) = (REACH - NEWEL - 0.12, -0.01);
-        let key = plate_print(b);
-        let (l, r) = (q - wide / 2., q + wide / 2.);
-        let corners = [(a, l), (a, r), (z, r), (z, l)].map(|(t, u)| (self.at(t, u, 0.022), [u - l, t - a]));
-        b.quad_uv(key, facing(corners, self.at(0., q, 1000.)), WHITE);
-        let along = |t: f64| self.d + self.way * t;
-        b.box_(Mat::STEEL, along((a + z) / 2.), q, self.f + 0.01, wide + 0.03, 0.02, z - a + 0.03, 0x85898a);
-        b.box_(Mat::STEEL, along(-0.1), q, self.f + 0.02, wide, 0.012, 0.16, 0x3f4345);
-        b.box_(Mat::PAINT, along(-0.03), q, self.f + 0.024, wide, 0.014, 0.045, 0xe0b62e);
     }
     /// One side with its handrail over the line `q`.
-    pub fn side(&self, q: f64, side: Side) {
-        let (end, crest) = (self.end(), self.crest);
-        let level = |t: f64| line(t, self.slope(), end, crest);
+    pub fn side(&self, s: &Steps, q: f64, side: Side) {
+        let (end, crest) = (s.steps * s.run, s.crest);
+        let level = |t: f64| line(t, s.rise / s.run, end, crest);
         let steel = matches!(side, Side::Steel(_));
         let half = if steel { HALF_SIDE } else { 0. };
         // The round end and the long face behind it.
@@ -333,7 +293,7 @@ impl Climb<'_> {
             .map(|t| [t, js::max(0., level(t) - 0.24), SILL + level(t) + 0.01])
             .collect();
         let sill: Vec<[f64; 2]> = skirt.iter().map(|p| [p[0], p[2]]).collect();
-        let trim = outline(self.slope(), end, crest, 0.036);
+        let trim = outline(s.rise / s.run, end, crest, 0.036);
         match side {
             Side::Steel(color) => {
                 self.faces(Mat::STEEL, &face, q, half, color);
@@ -357,10 +317,90 @@ impl Climb<'_> {
         // The ends of the skirt under the newels.
         for (t, out) in [(REACH + 0.14, -1.), (last, 1.)].into_iter().take(if crest { 2 } else { 1 }) {
             let h = level(t);
-            let corners = [(-1., 0.), (1., 0.), (1., SILL), (-1., SILL)].map(|(k, up)| self.at(t, q + k * HALF_SIDE, h + up));
-            self.quad_to(Mat::STEEL, corners, self.at(t + out, q, h), 0x7d8183);
+            let corners = [(-1., 0.), (1., 0.), (1., SILL), (-1., SILL)].map(|(k, up)| (self.at)(t, q + k * HALF_SIDE, h + up));
+            self.quad_to(Mat::STEEL, corners, (self.at)(t + out, q, h), 0x7d8183);
         }
-        self.bar(Mat::RUBBER, &outline(self.slope(), end, crest, 0.), q, 0.082, 0.05, 0x17181a);
+        self.bar(Mat::RUBBER, &outline(s.rise / s.run, end, crest, 0.), q, 0.082, 0.05, 0x17181a);
+    }
+    /// Lanes with their sides from the first riser at `t` 0, at places across.
+    /// `wide` is the room between the skirts.
+    pub fn escalators(&self, s: &Steps, lanes: &[f64], wide: f64, sides: &[f64], side: Side) {
+        for &q in lanes {
+            self.treads(s, q, wide);
+            let up = (self.at)(0., q, 1000.);
+            let flat = |t: [f64; 2], h: f64| {
+                [(t[0], -1.), (t[0], 1.), (t[1], 1.), (t[1], -1.)].map(|(t, k)| ((self.at)(t, q + k * wide / 2., h), [k * wide / 2., t]))
+            };
+            let (end, top) = (s.steps * s.run, s.steps * s.rise);
+            let reach = NEWEL - REACH + 0.12;
+            self.b.quad_uv(plate_print(self.b), facing(flat([-reach, 0.], 0.022), up), WHITE);
+            self.quad_to(Mat::PAINT, flat([-0.05, 0.], 0.03).map(|c| c.0), up, 0xe0b62e);
+            if s.crest {
+                self.b.quad_uv(plate_print(self.b), facing(flat([end, end + reach], top + 0.022), up), WHITE);
+                self.quad_to(Mat::PAINT, flat([end, end + 0.05], top + 0.03).map(|c| c.0), up, 0xe0b62e);
+            }
+        }
+        for &q in sides {
+            self.side(s, q, side);
+        }
+    }
+}
+
+impl Climb<'_> {
+    fn end(&self) -> f64 {
+        self.steps * self.run
+    }
+    /// `t` along the steps, `q` across, `h` over the floor at the foot.
+    fn at(&self, t: f64, q: f64, h: f64) -> Vector3 {
+        self.b.coord(self.d + self.way * t, q + self.drift * t, self.f + h)
+    }
+    fn rig<T>(&self, draw: impl FnOnce(&Rig) -> T) -> T {
+        draw(&Rig { b: self.b, at: &|t, q, h| self.at(t, q, h) })
+    }
+    fn quad_to(&self, key: Mat, corners: [Vector3; 4], eye: Vector3, color: u32) {
+        self.rig(|r| r.quad_to(key, corners, eye, color));
+    }
+    /// A whole lane without its sides: the dark body, the steps and the plates.
+    /// `wide` is the room between the skirts.
+    pub fn lane(&self, q: f64, wide: f64) {
+        for j in js::range(0., self.steps) {
+            let t = (j + 0.5) * self.run;
+            let top = self.f + (j + 1.) * self.rise;
+            self.b.box_(Mat::RUBBER, self.d + self.way * t, q + self.drift * t, top - 0.13, wide, 0.24, self.run + 0.006, 0x1b1c1e);
+        }
+        self.treads(q, wide);
+        self.plate(q, wide);
+    }
+    /// Grooved steps `wide` metres across on the body that the caller builds.
+    pub fn treads(&self, q: f64, wide: f64) {
+        self.rig(|r| r.treads(&self.flight(), q, wide));
+    }
+    /// One side with its handrail over the line `q`.
+    pub fn side(&self, q: f64, side: Side) {
+        self.rig(|r| r.side(&self.flight(), q, side));
+    }
+    fn flight(&self) -> Steps {
+        Steps { steps: self.steps, run: self.run, rise: self.rise, crest: self.crest }
+    }
+    /// Plate in the floor with the comb at its end.
+    pub fn plate(&self, q: f64, wide: f64) {
+        self.comb(q, wide);
+        if self.crest {
+            let head = Climb { d: self.d + self.way * self.end(), way: -self.way, f: self.f + self.steps * self.rise, ..*self };
+            head.comb(q + self.drift * self.end(), wide);
+        }
+    }
+    fn comb(&self, q: f64, wide: f64) {
+        let b = self.b;
+        let (a, z) = (REACH - NEWEL - 0.12, -0.01);
+        let key = plate_print(b);
+        let (l, r) = (q - wide / 2., q + wide / 2.);
+        let corners = [(a, l), (a, r), (z, r), (z, l)].map(|(t, u)| (self.at(t, u, 0.022), [u - l, t - a]));
+        b.quad_uv(key, facing(corners, self.at(0., q, 1000.)), WHITE);
+        let along = |t: f64| self.d + self.way * t;
+        b.box_(Mat::STEEL, along((a + z) / 2.), q, self.f + 0.01, wide + 0.03, 0.02, z - a + 0.03, 0x85898a);
+        b.box_(Mat::STEEL, along(-0.1), q, self.f + 0.02, wide, 0.012, 0.16, 0x3f4345);
+        b.box_(Mat::PAINT, along(-0.03), q, self.f + 0.024, wide, 0.014, 0.045, 0xe0b62e);
     }
     /// Yellow notices on the steel cap between two lanes (25268, 23961).
     pub fn notice(&self, q: f64) {

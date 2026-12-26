@@ -3,6 +3,7 @@
 //! floors of Cheonmasan and Chowol, seen through their glass. Colours and the
 //! order of things are read off the photographs named at each piece. Sizes and
 //! distances are estimates, and nothing carries a real name or mark.
+use super::moving_stairs::{Rig, Side, Steps};
 use super::drinks_case::fronts;
 use super::fare_machines::{Cut, rail, size};
 use super::house_parts::Site as House;
@@ -418,10 +419,13 @@ pub fn cheonmasan(site: &House) {
         let h = FLOOR + rise * (i + 1.) / steps;
         e.block(Mat::GRANITE, [w, u], [-6.8, -5.45], [h - 0.35, h], 0xa9a7a2);
         for v in [-4.85, -3.75] {
-            e.block(Mat::STEEL, [w, u], [v - 0.42, v + 0.42], [h - 0.35, h - 0.02], 0x3d4143);
+            e.block(Mat::STEEL, [w, u], [v - 0.42, v + 0.42], [h - 0.45, h - 0.25], 0x3d4143);
         }
     }
-    for v in [-6.85, -5.4, -4.3, -3.25] {
+    let climb = |t: f64, q: f64, h: f64| (e.p)(foot - t, q, FLOOR + h);
+    let moving = Steps::over(foot - head, rise, false);
+    Rig { b: e.b, at: &climb }.escalators(&moving, &[-4.82, -3.78], 0.8, &[-5.29, -4.35, -4.25, -3.31], Side::Glass(PANE));
+    for v in [-6.85, -5.42] {
         let edge = |u: f64, h: f64| [u, v, h];
         e.rod(Mat::RUBBER, edge(foot, FLOOR + 0.95), edge(head, FLOOR + rise + 0.95), 0.04, 0x25282a);
         e.rod(Mat::STEEL, edge(foot, FLOOR + 0.12), edge(head, FLOOR + rise + 0.12), 0.05, 0xc2c6c5);
