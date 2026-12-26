@@ -594,6 +594,10 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 let base = high - y + 0.05;
                 for i in js::range_to(0., n) {
                     let (u, v) = at(i + 0.5);
+                    // A lift that stands on the edge closes it.
+                    if at_street_lift(x + c * u + s * v, z - s * u + c * v, -0.6) {
+                        continue;
+                    }
                     let drop = high - around(u + out[0] * 0.5, v + out[1] * 0.5);
                     // Never across the way to the mouth itself (exit 3 of Singeumho, exit 4 of Seokchongobun).
                     let mouth = out[1] < 0. && at(i).0 < w / 2. && at(i + 1.).0 > -w / 2. && drop < STEPS;
