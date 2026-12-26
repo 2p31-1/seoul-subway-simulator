@@ -4,7 +4,7 @@ use super::{Screens, across, lateral, through};
 use crate::course::Course;
 use crate::geom::Vector3;
 use crate::scene::intercity::{self, TrainId};
-use crate::scene::traffic::{CarPose, Traffic};
+use crate::scene::traffic::{CarPose, Shown, Traffic};
 use crate::scene::way::{gap_at, siding_at};
 use crate::scene::world::view::View;
 
@@ -77,7 +77,10 @@ impl Neighbours {
         }
         let own = |cars: &[CarPose]| -> Vec<Car> { cars.iter().map(|p| (p.car, p.position, p.rotation[1])).collect() };
         // In the train the mixer itself lets the one of the other direction pass.
-        let opposing = if view.flying() { own(&traffic.other.cars) } else { vec![] };
+        // Only while that stands are its doors heard from here.
+        let (other, passing) = (&traffic.other, &traffic.passing);
+        let opposing = if view.flying() || other.motion.speed < 1. { own(&other.cars) } else { vec![] };
+        let open = |shown: &Shown| shown.motion.left.max(shown.motion.right);
         let near = |t: &&intercity::Train| {
             let far = |p: &[f64; 3]| (p[0] - eye.x).hypot(p[2] - eye.z);
             t.cars.iter().map(|p| far(&p.position)).fold(f64::INFINITY, f64::min)
@@ -86,7 +89,7 @@ impl Neighbours {
         let long = c.length_of_car;
         let mut heard = [
             (Who::Opposing, opposing, long),
-            (Who::Overtaking, own(&traffic.passing.cars), long),
+            (Who::Overtaking, own(&passing.cars), long),
             (Who::Opposing, vec![], long),
         ];
         if let Some(t) = guest {
@@ -103,9 +106,14 @@ impl Neighbours {
             self.seen[i] = seen;
             let passer = listen(&seen?, cars, *length, [eye, view.eye.direction()], self.velocity);
             // Only the side of the platform opens.
-            let doors = guest.filter(|_| i == 2).map_or(0., |t| t.doors[0].max(t.doors[1]));
+            let doors = match i {
+                0 => open(other),
+                1 => open(passing),
+                _ => guest.map_or(0., |t| t.doors[0].max(t.doors[1])),
+            };
+            let alike = passer.alike && (i != 0 || view.flying());
             let wall = ear.map_or(0., |(s, x)| s.wall(track(c, *who, cars, view, s), x, 0.));
-            Some(Passer { level: passer.level * through, wall, doors, ..passer })
+            Some(Passer { level: passer.level * through, wall, doors, alike, ..passer })
         })
     }
 }
@@ -267,7 +275,15 @@ mod tests {
             let pose = intercity::CarPose { car: 0, position: [at.x + 4., at.y, at.z], rotation: [0.; 3] };
             let guest = intercity::Train { id: intercity::TrainId::Road(0), kind: crate::seoul::intercity_schedule::IntercityKind::Ktx, cars: vec![pose], doors: [0., 0.4] };
             let all = neighbours.hear(&c, &view, &traffic, &[guest], sim.elapsed + 0.05, None);
-            assert!(all[2].is_some_and(|p| p.doors == 0.4) && all[..2].iter().flatten().all(|p| p.doors == 0.));
+            assert!(all[2].is_some_and(|p| p.doors == 0.4));
+            // So does the train of the other direction, but not one that runs.
+            let pose = CarPose { car: 0, position: [at.x + 4., at.y, at.z], rotation: [0.; 3] };
+            traffic.other = Shown { cars: vec![pose], updated: true, ..Shown::default() };
+            traffic.other.motion.right = 0.3;
+            let hear = |n: &mut Neighbours, t: &Traffic, at| n.hear(&c, &view, t, &[], at, None)[0];
+            assert!(hear(&mut neighbours, &traffic, sim.elapsed + 0.1).is_some_and(|p| p.doors == 0.3 && p.level > 0.1 && !p.alike));
+            traffic.other.motion.speed = 30.;
+            assert!(hear(&mut neighbours, &traffic, sim.elapsed + 0.15).is_none());
         }
     }
 }

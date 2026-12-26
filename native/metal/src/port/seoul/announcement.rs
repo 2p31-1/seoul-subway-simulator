@@ -83,6 +83,15 @@ fn pronounce(text: &str) -> String {
     out
 }
 
+/// Letters stand apart for the voice only: `S 2 7 dash 1` is S27-1.
+fn written(text: &str) -> String {
+    let text = text.replace("K T X", "KTX");
+    let mark = "station number is ";
+    let Some(at) = text.find(mark).map(|i| i + mark.len()) else { return text };
+    let end = text[at..].find(['.', ',']).map_or(text.len(), |i| at + i);
+    let code = text[at..end].replace(" dash ", "-").replace(' ', "");
+    format!("{}{code}{}", &text[..at], &text[end..])
+}
 /// What a line says, in parts of about two rows on a phone, each with the
 /// second of its beginning. Voices do not tell reliably how far they are.
 pub fn subtitles(text: &str, lang: Language, rate: f64) -> Vec<(f64, String)> {
@@ -152,6 +161,8 @@ pub enum Order {
 struct Message {
     text: Bulletin,
     brief: Bulletin,
+    /// About the doors. Without a Korean voice it is said in English.
+    closing: bool,
     /// Said while the doors are already closing.
     hurried: bool,
     rate: f64,
@@ -286,10 +297,11 @@ impl StationPa {
             self.show(Caption { lang, text, spoken: true }, now + 60.);
         }
     }
-    fn show(&mut self, caption: Caption, until: f64) {
+    fn show(&mut self, mut caption: Caption, until: f64) {
         if self.wanted == Some(false) {
             return;
         }
+        caption.text = written(&caption.text);
         // Spoken lines take turns. Without a voice both languages stay.
         self.captions.retain(|c| !c.spoken);
         self.captions.push(caption);
@@ -366,6 +378,7 @@ impl StationPa {
         self.message = Some(Message {
             text,
             brief: bulletin(occasion, sim, 4.),
+            closing: occasion == Occasion::Close,
             hurried,
             rate,
             duration: if hurried { 3.6 / rate } else { js::max(5., 9. / rate) },
@@ -427,7 +440,8 @@ impl StationPa {
     fn next(&mut self, lang: Language, failed: bool, now: f64) {
         let Some(message) = &self.message else { return };
         let (korean, rate) = (lang == Language::Korean, message.rate);
-        let english = !message.text.en.is_empty();
+        // Without a Korean voice only the doors are told in English.
+        let more = !message.text.en.is_empty() || failed && message.closing;
         if failed {
             let text = match (korean, message.brief.en.as_str()) {
                 (true, _) => message.brief.ko.clone(),
@@ -437,7 +451,7 @@ impl StationPa {
             let until = now + message.duration;
             self.show(Caption { lang, text, spoken: false }, until);
         }
-        if korean && (english || failed) {
+        if korean && more {
             let pause = if failed { 0. } else { 0.18 / rate };
             self.waiting = Some((now + pause, Wait::Speak { lang: Language::English, wait: !failed, previous: None }));
         }

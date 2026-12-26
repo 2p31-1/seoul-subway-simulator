@@ -1,4 +1,5 @@
-//! The doors of another train which stands beside the listener: air while the
+//! The doors of another train which stands beside the listener, and those of
+//! the platform before it: air while the
 //! leaves move and a knock where they stop. No recording was measured, see
 //! docs/seoul-audio.md.
 use super::{random, sin, smooth, unit};

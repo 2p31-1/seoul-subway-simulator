@@ -256,7 +256,7 @@ impl Surroundings {
                 passer.render([&mut *l, &mut *r], bank, goal.as_ref(), away);
             }
         }
-        self.gates.render([&mut *l, &mut *r], if silent { 0. } else { pace });
+        self.gates.render([&mut *l, &mut *r], pace);
         let room = Room { tunnel: 0.75 * walls, platform: hall, outside: 1., opening: 0. };
         self.space.process([&mut *l, &mut *r], &room, volume);
         for (out, x) in left.iter_mut().zip(l).chain(right.iter_mut().zip(r)) {

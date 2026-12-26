@@ -691,6 +691,12 @@ impl Simulation {
         self.leg_time = self.elapsed;
         self.manual = self.mode == Mode::Drive && !self.ato;
     }
+    /// The derailment cut the announcement of the next stop short.
+    pub fn announce_again(&mut self) {
+        if self.phase == Phase::Driving {
+            self.announcer = false;
+        }
+    }
     pub fn switch_mode(&mut self) {
         let drive = self.mode == Mode::Drive;
         if self.derailment.is_some()
