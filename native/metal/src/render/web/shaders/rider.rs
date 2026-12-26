@@ -296,6 +296,14 @@ float riderCrease( vec2 p ) {
 \tfloat a = smoothstep( 0.30, 0.86, riderCloud( p ) );
 \treturn a * ( 1.6 - 0.6 * a );
 }
+// 부푼 천 사이의 좁은 골. 1이 등이고 골의 바닥에서 0에 가깝다. 자리마다 깊이가 다르고 끝이 스러진다.
+// 멀어서 골이 화면의 한 칸보다 좁아지면 없앤다.
+float riderGully( vec2 p ) {
+\tfloat near = riderSeen( p );
+\tp.y += 0.9 * riderCloud( p * vec2( 0.6, 0.23 ) + 3.1 );
+\tfloat ridge = 1.0 - smoothstep( 0.0, 0.30, abs( riderCloud( p ) - 0.5 ) );
+\treturn 1.0 - near * ridge * smoothstep( 0.25, 0.75, riderCloud( p * vec2( 0.7, 0.31 ) + 11.7 ) );
+}
 // 옷이 몸에서 당겨지고 접히는 자리의 주름(m)과 솔기. 높이는 기준 자세의 것이다: 팔꿈치 1.08, 허리 1.02,
 // 샅 0.86, 무릎 0.49, 발목 0.13 m. 두꺼운 천은 크고 무디게, 얇은 천은 잘게 접힌다.
 vec2 riderDrape( vec3 p, vec3 n, int part ) {
@@ -322,19 +330,25 @@ vec2 riderDrape( vec3 p, vec3 n, int part ) {
 \t\tfloat a = riderCrease( fine * vec2( p.x * 9.0 + p.z * 7.0, p.y * 38.0 + 9.0 * p.z ) + vRiderSelf );
 \t\tfloat b = riderCrease( fine * vec2( p.y * 8.0 - side * 9.0, side * 44.0 + p.y * 20.0 ) + vRiderSelf );
 \t\tfloat fall = riderCloud( vec2( p.x * 26.0 + p.z * 21.0, p.y * 3.5 ) + vRiderSelf );
+\t\t// 정강이와 허벅지를 비스듬히 두르는 긴 줄. 무릎 앞만 펴진다.
+\t\tfloat wind = riderGully( fine * vec2( p.y * 6.0 + p.z * 5.0, p.x * 17.0 + p.z * 14.0 - p.y * 17.0 ) + vRiderSelf.yx );
+\t\tfloat smoothed = 1.0 - 0.8 * bent * exp( - pow2( ( p.y - 0.50 ) / 0.09 ) ) * smoothstep( - 0.2, 0.5, n.z );
 \t\tfloat seam = riderSeam( p.z - 0.004, 0.0011 ) * step( 0.35, abs( n.x ) );
-\t\treturn vec2( soft * ( 0.0042 * a * ( knee + 0.9 * ankle ) + 0.0036 * b * lap + 0.0044 * c * pull + 0.0030 * fall ) - 0.0007 * seam, seam );
+\t\treturn vec2( soft * ( 0.0042 * a * ( knee + 0.9 * ankle ) + 0.0036 * b * lap + 0.0044 * c * pull + 0.0056 * wind * smoothed + 0.0026 * fall ) - 0.0007 * seam, seam );
 \t}
 \t// 팔의 가운뎃줄은 어깨에서 손목까지 바깥으로 벌어진다.
 \tfloat sleeve = smoothstep( - 0.007, 0.007, side - 0.106 - 0.2124 * ( 1.355 - p.y ) );
 \tvec2 arm = vec2( 0.0 );
 \t{
-\t\tfloat elbow = exp( - pow2( ( p.y - 1.08 ) / 0.060 ) );
+\t\tfloat elbow = exp( - pow2( ( p.y - 1.08 ) / 0.075 ) );
 \t\tfloat cuff = exp( - pow2( ( p.y - 0.905 ) / 0.045 ) );
 \t\tfloat pit = exp( - pow2( ( p.y - 1.27 ) / 0.050 ) ) * smoothstep( 0.2, - 0.6, n.x * sign( p.x ) );
 \t\tfloat a = riderCrease( fine * vec2( side * 8.0 + p.z * 10.0, p.y * 40.0 + 14.0 * p.z * clamp( 3.0 * n.x * sign( p.x ), - 1.0, 1.0 ) ) + vRiderSelf );
 \t\tfloat b = riderCloud( fine * vec2( p.z * 24.0 + side * 18.0, p.y * 7.0 ) + vRiderSelf );
-\t\tarm.x = soft * ( 0.0046 * a * ( elbow + 0.7 * cuff + 0.8 * pit ) + 0.0030 * b );
+\t\t// 팔꿈치에서 손목과 어깨 쪽으로 비스듬히 감기며 스러지는 줄. 팔을 펴도 조금 남는다.
+\t\tfloat wind = riderGully( fine * vec2( p.y * 9.0 + p.z * 6.0, p.z * 14.0 * sign( p.x ) + side * 8.0 - p.y * 16.0 ) + vRiderSelf.yx );
+\t\tfloat along = 0.35 + 0.65 * exp( - pow2( ( p.y - 1.06 ) / 0.13 ) );
+\t\tarm.x = soft * ( 0.0052 * a * ( elbow + 0.8 * cuff + 0.8 * pit ) + 0.0046 * wind * along * ( 1.0 - 0.6 * elbow ) + 0.0026 * b );
 \t}
 \tfloat waist = exp( - pow2( ( p.y - 1.01 ) / 0.080 ) );
 \tfloat pit = exp( - pow2( ( p.y - 1.25 ) / 0.080 ) ) * smoothstep( 0.05, 0.15, side );
@@ -343,7 +357,7 @@ vec2 riderDrape( vec3 p, vec3 n, int part ) {
 \tfloat fall = riderCloud( vec2( p.x * 22.0 + p.z * 17.0, p.y * 4.0 ) + vRiderSelf );
 \tfloat seam = riderSeam( p.z + 0.004, 0.0010 ) * step( 0.6, abs( n.x ) ) * step( p.y, 1.22 );
 \tseam = max( seam, riderSeam( p.z + 0.016, 0.0010 ) * step( 0.5, n.y ) * step( 1.36, p.y ) );
-\treturn mix( vec2( soft * ( 0.0040 * a * waist + 0.0042 * b * pit + 0.0034 * fall ) - 0.0007 * seam, seam ), arm, sleeve );
+\treturn mix( vec2( soft * ( 0.0048 * a * waist + 0.0050 * b * pit + 0.0034 * fall ) - 0.0007 * seam, seam ), arm, sleeve );
 }
 float riderHeight;
 ";
@@ -369,7 +383,7 @@ const WEAVE: &str = "\t// 천의 앞뒤와 옆 가운데 가까운 쪽에서 본
 \triderCloths.x *= smoothstep( 0.0, 0.22, abs( abs( vRiderOut.x ) - abs( vRiderOut.z ) ) / max( length( vRiderOut.xz ), 1e-4 ) );
 \triderHeight = riderCloths.x + riderFolds.x;
 \t// 접힌 골에는 빛이 덜 든다.
-\tdiffuseColor.rgb *= riderCloths.y * ( 0.86 + 30.0 * clamp( riderFolds.x, 0.0, 0.007 ) ) * ( 1.0 - 0.45 * riderFolds.y );
+\tdiffuseColor.rgb *= riderCloths.y * ( 0.78 + 52.0 * clamp( riderFolds.x, 0.0, 0.0065 ) ) * ( 1.0 - 0.45 * riderFolds.y );
 ";
 const RELIEF: &str = "\tif ( vRiderFabric > 0 ) {
 \t\tvec3 riderX = dFdx( - vViewPosition ), riderY = dFdy( - vViewPosition );
