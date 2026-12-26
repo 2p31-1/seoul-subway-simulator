@@ -136,26 +136,31 @@ fn briars(p: &Pen, w: f64, h: f64, tone: Ink, light: Ink) {
     stem([0.13, 0., 0.08, 0.16, 0.24, 0.26, 0.2, 0.42], 11., tone);
     stem([0.8, 0., 0.72, 0.14, 0.94, 0.28, 0.86, 0.46], 16., tone);
 }
-/// Few broad trunks which fork upwards, pale ones over darker ones.
+/// Crooked pale trunks that fork upwards, thin darker stems between them
+/// (18855).
 fn forks(p: &Pen, w: f64, h: f64, tone: Ink, light: Ink) {
     let rng = random(1010.);
-    let sway = || (rng.next() - 0.5) * 46.;
-    let turn = || if rng.next() < 0.5 { -1. } else { 1. };
-    let trunks = [(0.07, 12., tone), (0.27, 13., tone), (0.45, 16., tone), (0.93, 14., tone), (0.18, 10., light), (0.62, 30., light), (0.8, 22., light)];
-    for (q, wide, ink) in trunks {
-        let x = q * w;
+    // A bough from its foot to its head, in shares of the sheet, that bends twice.
+    let bough = |[x0, y0, x1, y1]: [f64; 4], wide: f64, sway: f64, ink: Ink| {
+        let (dx, dy) = ((x1 - x0) * w, (y1 - y0) * h);
         p.set_stroke_style(ink);
         p.set_line_width(wide);
         p.begin_path();
-        p.move_to(x, h);
-        p.bezier_curve_to(x + sway(), h * 0.7, x + sway(), h * 0.45, x + sway() * 0.6, h * 0.3);
-        p.line_to(x + sway(), 0.);
+        p.move_to(x0 * w, y0 * h);
+        p.bezier_curve_to(x0 * w + dx * 0.33 + sway, y0 * h + dy * 0.33, x0 * w + dx * 0.66 - sway, y0 * h + dy * 0.66, x1 * w, y1 * h);
         p.stroke();
-        p.set_line_width(wide * 0.55);
-        p.begin_path();
-        p.move_to(x + sway() * 0.3, h * 0.36);
-        p.quadratic_curve_to(x + turn() * w * 0.06, h * 0.2, x + turn() * w * 0.1, 0.);
-        p.stroke();
+    };
+    for x in [0.06, 0.13, 0.33, 0.52, 0.76, 0.9] {
+        let lean = (rng.next() - 0.5) * 0.08;
+        bough([x, 1., x + lean, 0.], 13. + rng.next() * 8., (rng.next() - 0.5) * 70., tone);
+    }
+    // A trunk in two lengths, a branch from the joint and one higher up.
+    for [foot, joint, wide] in [[0.3, 0.2, 34.], [0.68, 0.66, 58.], [0.84, 0.88, 30.]] {
+        let k = if foot < 0.5 { -1. } else { 1. };
+        bough([foot, 1., joint, 0.55], wide, 45. * k, light);
+        bough([joint, 0.56, joint - 0.05 * k, 0.], wide * 0.75, -50. * k, light);
+        bough([joint, 0.58, joint - 0.24 * k, 0.04], wide * 0.45, 60. * k, light);
+        bough([joint - 0.03 * k, 0.3, joint + 0.13 * k, 0.], wide * 0.3, -30. * k, light);
     }
 }
 /// Leaning purple tiles that widen towards the middle.
