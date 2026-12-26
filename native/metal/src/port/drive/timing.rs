@@ -98,6 +98,18 @@ impl Simulation {
         }
         Time { arr, dep: Some(dep) }
     }
+    /// Seconds from now until a trip without a timetable leaves the station at
+    /// `k` on the course, less than nothing for one that lies behind.
+    pub fn until(&self, k: usize) -> f64 {
+        let pace = self.course.memo.get(|| Pace::new(&self.course));
+        let d = |k: usize| self.course.stations[k].d;
+        let leg = |s: usize| pace.ride(d(s), d(s + 1), d(s + 1)) + DWELL;
+        // The seconds from the first station to a place on the course.
+        let at = self.position.clamp(d(0), d(self.course.stations.len() - 1));
+        let before = (1..self.course.stations.len()).take_while(|s| d(*s) <= at).count();
+        let part = if before + 1 < self.course.stations.len() { (at - d(before)) / (d(before + 1) - d(before)) * leg(before) } else { 0. };
+        (0..k).map(leg).sum::<f64>() - (0..before).map(leg).sum::<f64>() - part
+    }
     /// The timetable at the next station, or at this one while standing.
     pub fn timing(&self) -> Option<Timing> {
         if matches!(self.phase, Phase::End | Phase::Derailed) {
@@ -114,7 +126,7 @@ impl Simulation {
         let stops = standing || at == self.target;
         let now = self.day_time();
         let mut time = self.time_at(&pace, at);
-        let depart = time.dep.filter(|_| stops && at != self.last);
+        let depart = time.dep.filter(|_| stops && (at != self.last || self.goes_round()));
         let mut estimated = self.plan.service.is_none();
         let late = if standing {
             // Before its time nobody can tell yet.

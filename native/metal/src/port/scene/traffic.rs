@@ -334,7 +334,8 @@ impl Traffic {
     /// `d` is the player's position, `elapsed` the time since boarding and
     /// `clock` the environment time of a free run in epoch seconds.
     /// `signals` has the trains on the player's own road.
-    pub fn update(&mut self, c: &Course, d: f64, elapsed: f64, clock: Option<f64>, signals: Option<&Signals>) {
+    /// `service` is that of the trip, which changes on every lap of Line 2.
+    pub fn update(&mut self, c: &Course, service: Option<&Service>, d: f64, elapsed: f64, clock: Option<f64>, signals: Option<&Signals>) {
         let mut dt = (elapsed - self.previous).max(0.);
         self.previous = elapsed;
         while dt > 0.0001 {
@@ -357,7 +358,7 @@ impl Traffic {
         let mut run = near.map(|t| (t.at, t.v, t.dwell, STAY - t.dwell));
         let (mut inner, mut swapped) = (false, false);
         let guil = guil_limits(c);
-        if let Some(service) = c.track.service.as_deref() {
+        if let Some(service) = service {
             match signals {
                 Some(signals) => {
                     self.passing = Shown::default();
@@ -419,7 +420,10 @@ impl Traffic {
         self.distance = (at - d).abs();
         let nearest = c.nearest(at);
         let turned = crossed(c, at, swapped) && island_between(c, nearest);
-        let side = c.door_side(nearest) * if turned { -1. } else { 1. };
+        let side = match far_side(c, nearest, inner) {
+            Some(side) => side * c.layout_sign(nearest.d),
+            None => c.door_side(nearest) * if turned { -1. } else { 1. },
+        };
         let door = clamp((dwell - 1.).min(since - 1.) / 1.9, 0., 1.);
         // It faces the other way.
         self.other.edge = (door > 0.).then(|| beside(c, at, ortho(at), -side));
@@ -465,6 +469,25 @@ fn swapped(c: &Course, service: &Service) -> Vec<bool> {
 /// player who waits on the loop has the other loop across, not the main.
 fn crossed(c: &Course, p: f64, swapped: bool) -> bool {
     refuge(c, p).is_some() || swapped && c.nearest(p).siding.is_some()
+}
+/// On which side of itself an opposing train of Line 1 has its platform, where that does not
+/// mirror the player's: `side` of the stops that seoul/network.rs and gyeongin_platforms.rs make.
+/// `inner` is whether it runs on the express pair.
+fn far_side(c: &Course, st: &Platform, inner: bool) -> Option<f64> {
+    if !c.line.code.starts_with("K1") {
+        return None;
+    }
+    let down = c.dir < 0.;
+    match &*st.stop.name {
+        // The island is on the right of the trains down, and those up have a platform on their left.
+        "외대앞" => Some(if down { 1. } else { -1. }),
+        // Seen from a train up, those down open the same side as the player.
+        "구로" if down => Some(-st.side),
+        "신도림" => Some(if inner || down { 1. } else { -1. }),
+        // Two islands, each between the two roads of one direction.
+        _ if c.line.code == "K1" && st.parallel && matches!(st.siding.as_deref(), Some("inner" | "outer")) && st.layout.as_deref() == Some("twin") => Some(if inner { -1. } else { 1. }),
+        _ => None,
+    }
 }
 /// Whether the platform of a station is between the main and the loop. Trains on
 /// the two open their doors toward each other.

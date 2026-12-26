@@ -24,7 +24,7 @@ fn end(mut s: Simulation) -> Bulletin {
 #[test]
 fn trains_that_leave_the_circle_say_that_it_is_the_last_stop() {
     let stops = &DB.route("K2").stops;
-    for (day, laps) in [(0., 31), (1., 16)] {
+    for (day, laps) in [(0., 31), (1., 22)] {
         let day_runs = runs("K2", day);
         let mut seen = BTreeMap::new();
         let mut chosen = vec![];
@@ -52,7 +52,7 @@ fn trains_that_leave_the_circle_say_that_it_is_the_last_stop() {
         println!("day {day}: {seen:?}, {ends} end at Seongsu");
         assert_eq!(ends, laps);
     }
-    // Without a timetable the train goes around for ever.
+    // Without a timetable the train goes round for ever.
     assert!(!end(start("K2", 1., Some("성수"), Mode::Ride)).ko.contains("종착역"));
 }
 

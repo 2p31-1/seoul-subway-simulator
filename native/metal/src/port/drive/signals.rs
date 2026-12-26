@@ -318,7 +318,7 @@ impl Plan {
             .iter()
             .filter_map(|s| match s {
                 WaysideSite::Signal(h) if !h.reverse => {
-                    let end = h.role == SignalRole::Home && h.station == last;
+                    let end = h.role == SignalRole::Home && h.station == last && !journey.goes_round();
                     let lamps = matches!(h.control, Control::Ats | Control::MetroAts | Control::Mixed | Control::Atp);
                     Some(Head { d: h.d, post: h.d, control: h.control, end, starting: lamps && h.role == SignalRole::Departure })
                 }

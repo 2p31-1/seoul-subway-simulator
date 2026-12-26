@@ -247,8 +247,9 @@ impl Course {
         let mut tt = vec![0u8; n];
         // Sample the real approach on both sides of the loop seam. Include
         // adjacent vertices so the curve fit sees the same bend at both ends.
+        let looped = line.code == "K2" && line.stops[0].code == line.stops.last().unwrap().code && length > 2. * MARGIN;
         let padded;
-        let rails = if line.code == "K2" && line.stops[0].code == line.stops.last().unwrap().code && length > 2. * MARGIN {
+        let rails = if looped {
             padded = Track { path: loop_path(&data.path, length), stops: data.stops.clone(), ..Track::default() };
             &padded
         } else {
@@ -260,7 +261,12 @@ impl Course {
             while j + 2 < rails.path.len() && rails.path[j + 1][2] < d {
                 j += 1;
             }
-            while q + 1 < data.zones.len() && data.zones[q + 1][0] <= d {
+            // Beyond the seam of a circle lies its other end, with its levels and tunnels.
+            let ground = if looped && !(0. ..=length).contains(&d) { d.rem_euclid(length) } else { d };
+            if looped {
+                q = data.zones.partition_point(|z| z[0] <= ground).saturating_sub(1);
+            }
+            while q + 1 < data.zones.len() && data.zones[q + 1][0] <= ground {
                 q += 1;
             }
             let (a, b) = (rails.path[j], rails.path[j + 1]);
@@ -269,7 +275,7 @@ impl Course {
             zz[i] = mix(a[1], b[1], f);
             vv[i] = js::min(line.max, js::or(data.zones[q][2], line.max)) as f32;
             tt[i] = data.zones[q][1] as u8;
-            yy[i] = elevation(&data.profile, d) as f32;
+            yy[i] = elevation(&data.profile, ground) as f32;
         }
         if let Some(crate::seoul::rail_map::Rails { from, to, level }) = &data.rails {
             let mut k = 1;
@@ -491,6 +497,17 @@ impl Course {
         let stops = &self.line.stops;
         self.line.code == "K2" && stops[0].code == stops.last().unwrap().code
     }
+    /// Whether two places in `stations` are the same one: the circle ends where
+    /// it began.
+    pub fn same_station(&self, a: usize, b: usize) -> bool {
+        a == b || a.abs_diff(b) == self.stations.len() - 1 && self.closed_circuit()
+    }
+    /// Whether something from `a` to `b` is nearer than `reach` along the
+    /// track, on a circle also beyond the place where it closes.
+    pub fn within(&self, [a, b]: [f64; 2], d: f64, reach: f64) -> bool {
+        let round = if self.closed_circuit() { self.length } else { 0. };
+        [d, d - round, d + round].iter().any(|d| a < d + reach && b > d - reach)
+    }
     /// Local layout coordinates put the opposite line at positive x.
     /// Keep signs readable when placing this layout on right-running tracks.
     pub fn layout_sign(&self, d: f64) -> Dir {
@@ -613,6 +630,8 @@ impl Course {
         if d - first.d < second.d - d { first } else { second }
     }
     pub fn surface_level(&self, d: f64) -> f64 {
+        let round = self.closed_circuit() && !(0. ..=self.length).contains(&d);
+        let d = if round { d.rem_euclid(self.length) } else { d };
         // The land beside a cut is known in more detail than the ground of its leg.
         if let Some(leg) = self.track.surface.iter().find(|l| d >= l[0][0] && d <= l[l.len() - 1][0]) {
             let i = leg.partition_point(|p| p[0] < d).max(1);
