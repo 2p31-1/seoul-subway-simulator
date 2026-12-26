@@ -4944,6 +4944,11 @@
 {"id": "l78-bore7-one", "route": "K7", "dir": 1, "station": "754", "offset": -500, "view": "front", "time": "12:00", "note": "춘의~신중동의 단선 원형 굴", "tags": ["l78", "l78w"]},
 {"id": "l78-bore7-out", "route": "K7", "dir": 1, "station": "754", "offset": -215, "view": "front", "time": "12:00", "note": "굴이 끝나고 신중동 앞 상자가 나오는 자리", "tags": ["l78", "l78w"]},
 {"id": "l78-bore7-two", "route": "K7", "dir": 1, "station": "754", "offset": 500, "view": "front", "time": "12:00", "note": "신중동~부천시청의 단선 원형 굴", "tags": ["l78", "l78w"]},
-{"id": "l78-bore7-two-u", "route": "K7", "dir": -1, "station": "754", "offset": -500, "view": "front", "time": "12:00", "note": "같은 굴을 상행에서", "tags": ["l78", "l78w"]}
+{"id": "l78-bore7-two-u", "route": "K7", "dir": -1, "station": "754", "offset": -500, "view": "front", "time": "12:00", "note": "같은 굴을 상행에서", "tags": ["l78", "l78w"]},
+{"id": "l78-pillar-724-2", "route": "K7", "dir": 1, "station": "724", "world": [9397.6, 34.6, -25.9, 9396.1, 34.5, -16.2], "view": "free", "fov": 62, "time": "12:00", "note": "중곡 2번 출구의 표지 기둥", "tags": ["l78", "l78x"]},
+{"id": "l78-pillar-743-4", "route": "K7", "dir": 1, "station": "743", "world": [-6145.5, 23.0, 7301.2, -6135.9, 22.9, 7299.0], "view": "free", "fov": 62, "time": "12:00", "note": "신풍 4번 출구의 표지 기둥", "tags": ["l78", "l78x"]},
+{"id": "l78-pillar-753-8", "route": "K7", "dir": 1, "station": "753", "world": [-16797.7, 24.3, 6881.9, -16806.5, 24.2, 6886.1], "view": "free", "fov": 62, "time": "12:00", "note": "춘의 8번 출구의 표지 기둥", "tags": ["l78", "l78x"]},
+{"id": "l78-pillar-752-1", "route": "K7", "dir": 1, "station": "752", "world": [-15896.2, 46.8, 6717.4, -15904.8, 46.7, 6722.1], "view": "free", "fov": 62, "time": "12:00", "note": "부천종합운동장 1번 출구의 표지 기둥", "tags": ["l78", "l78x"]},
+{"id": "l78-pillar-815-1", "route": "K8", "dir": 1, "station": "815", "world": [11413.6, 22.0, 6693.0, 11421.1, 21.9, 6699.3], "view": "free", "fov": 62, "time": "12:00", "note": "석촌 1번 출구의 표지 기둥", "tags": ["l78", "l78x"]}
 ]
 }

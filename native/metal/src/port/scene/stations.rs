@@ -294,6 +294,7 @@ pub mod houses_ilsan;
 pub mod houses_jungang;
 pub mod houses_plaza;
 pub mod pole_sign;
+pub mod exit_pillar;
 pub mod viaduct_house;
 pub mod hannam;
 pub mod sinchon;
