@@ -104,6 +104,36 @@ pub fn notices(b: &Batch, st: &Platform, doors: &[f64], edge: f64, s: f64, f: f6
     }
 }
 
+/// Seongnam: yellow warnings low on both sliding leaves of the doorways where
+/// the train of four stops (6902, 6903, 6906), none on those past it (6908).
+/// The words are those of the same sticker at Pangyo (18829), where they can be
+/// read. The size and height are estimates.
+pub fn foot_label(leaf: &Batch, st: &Platform, door: f64, mid: f64, px: f64, s: f64, f: f64) {
+    let c = &*leaf.course;
+    if !here(&c.line.code) || &*st.stop.code != "K410" || js::abs(door - st.d) > c.half_train {
+        return;
+    }
+    let id = "Gyeonggang Seongnam door warning";
+    let key = mat(id);
+    if !leaf.kit.has(key) {
+        let map = canvas_map(800., 200., |p, w, h| {
+            p.set_fill_style(hex(0xf2cf1d));
+            p.fill_rect(0., 0., w, h);
+            p.set_stroke_style(hex(INK));
+            p.set_line_width(12.);
+            line(p, &[[95., 40.], [160., 155.], [30., 155.], [95., 40.]]);
+            line(p, &[[95., 80.], [95., 122.]]);
+            p.set_fill_style(hex(0xb8231c));
+            text(p, "발 빠짐 주의", 480., 50., 560., 66., 700);
+            p.set_fill_style(hex(INK));
+            text(p, "열차와 타는 곳 사이가 넓습니다.", 480., 118., 580., 44., 600);
+            text(p, "Watch the gap between the train and platform.", 480., 168., 580., 30., 500);
+        });
+        leaf.kit.sign(id, &Arc::new(map), 0.92);
+    }
+    leaf.face(key, mid, px + s * 0.017, f + 0.32, 0.76, 0.19, s * js::PI / 2., 0xffffff, 0.);
+}
+
 /// The college under the name: Gonjiam (674, 7408, 34119, 19773, 46491),
 /// Sindundoyechon (6087, 19313, 19781, 25455) and Yeoju (19797, 26139).
 pub fn college(line: &str, code: &str) -> Option<&'static str> {
