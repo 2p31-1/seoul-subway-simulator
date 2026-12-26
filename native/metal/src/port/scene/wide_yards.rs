@@ -498,24 +498,87 @@ fn four_yard(b: &Batch, st: &Platform, plan: &Four, a: f64, z: f64) {
     if q - p >= 0.05 {
         b.sweep(ballast(&b.kit), p, q, &[P(-own - 2.6, -0.6), P(gap + far + 2.6, -0.6)], 0xb9b2a4, 1.48, 2.);
     }
+    let [p, q] = reach(b, st, [a, z], plan.low);
+    if q - p < 0.05 {
+        return;
+    }
     for away in [false, true] {
-        let x = if away { gap - plan.near / 2. } else { plan.near / 2. };
-        // Beyond the high islands, which are drawn straight, it stays in the middle between the Line 1 road
-        // and the main one next to it.
-        let axis = |d: f64| {
-            let main = open_roads(c, d).map_or_else(|| [siding_at(c, d), far_siding_at(c, d)], |r| [r[2][0], r[3][0]]);
-            let gap = gap_at(c, d);
-            let near = main.map(|m| if away { gap - m } else { m }).into_iter().fold(f64::INFINITY, js::min);
-            let middle = if away { gap - near / 2. } else { near / 2. };
-            x + (middle - x) * smoothstep(110., 150., js::abs(d - st.d))
-        };
-        // The roads draw together again before the ends of the platforms.
-        let half = |d: f64| {
-            let roads = open_roads(c, d).into_iter().flatten().map(|[r, _]| r).chain([0., gap_at(c, d)]);
-            js::max(0.5, js::min(plan.near / 2., roads.map(|r| js::abs(r - axis(d))).fold(f64::INFINITY, js::min)) - RIM)
-        };
+        let axis = |d: f64| low_axis(c, st, plan, away, d);
+        let half = |d: f64| js::max(0.5, low_half(c, plan, d, axis(d)));
+        let [from, to] = low_ends(c, st, plan, away);
         let hall = roofless(&st.stop.code);
-        low_platform(b, st, a, z, Low { wrap: st.stop.code == "P165", from: plan.low[0], to: plan.low[1], hall, paving: plan.paving, green: true, axis: &axis, half: &half });
+        low_platform(b, st, a, z, Low { wrap: st.stop.code == "P165", from, to, hall, paving: plan.paving, green: true, axis: &axis, half: &half });
+    }
+}
+/// The middle of a low island. Beyond the high islands, which are drawn straight, it stays in the
+/// middle between the Line 1 road and the main one next to it.
+fn low_axis(c: &Course, st: &Platform, plan: &Four, away: bool, d: f64) -> f64 {
+    let own = gap_at(c, st.d);
+    let x = if away { own - plan.near / 2. } else { plan.near / 2. };
+    let main = open_roads(c, d).map_or_else(|| [siding_at(c, d), far_siding_at(c, d)], |r| [r[2][0], r[3][0]]);
+    let gap = gap_at(c, d);
+    let near = main.map(|m| if away { gap - m } else { m }).into_iter().fold(f64::INFINITY, js::min);
+    let middle = if away { gap - near / 2. } else { near / 2. };
+    x + (middle - x) * smoothstep(110., 150., js::abs(d - st.d))
+}
+/// Half the width the roads around `axis` leave. They draw together again before the ends of the
+/// platforms.
+fn low_half(c: &Course, plan: &Four, d: f64, axis: f64) -> f64 {
+    let main = open_roads(c, d).map_or_else(|| vec![siding_at(c, d), far_siding_at(c, d)], |r| r.iter().map(|r| r[0]).collect());
+    let roads = main.into_iter().chain([0., gap_at(c, d)]);
+    js::min(plan.near / 2., roads.map(|r| js::abs(r - axis)).fold(f64::INFINITY, js::min)) - RIM
+}
+/// Both ends of a low island: the mapped ones, or where the roads drawn here leave less than 2 m.
+fn low_ends(c: &Course, st: &Platform, plan: &Four, away: bool) -> [f64; 2] {
+    let fits = |u: f64| {
+        let d = st.d + c.dir * u;
+        low_half(c, plan, d, low_axis(c, st, plan, away, d)) >= 1.
+    };
+    plan.low.map(|end| {
+        let way = js::sign(end);
+        let mut u = 0.;
+        while u < js::abs(end) {
+            let next = js::min(u + 2., js::abs(end));
+            if !fits(way * next) {
+                return way * u;
+            }
+            u = next;
+        }
+        end
+    })
+}
+
+#[cfg(test)]
+mod low_tests {
+    use super::*;
+    use crate::seoul::network::Database;
+
+    /// 낮은 섬은 두 끝까지 어느 선로에도 걸리지 않는다.
+    #[test]
+    fn the_low_islands_end_before_the_roads_close_in() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut seen = 0;
+        for key in ["K1", "K1S"] {
+            for c in db.trunk(key) {
+                for st in &c.stations {
+                    let Some(plan) = four_of(&c, st) else { continue };
+                    for away in [false, true] {
+                        let [from, to] = low_ends(&c, st, plan, away);
+                        println!("{key} {} {} {away}: {from}~{to}, 지도 {:?}", c.dir, st.stop.name, plan.low);
+                        assert!(to - from > 150., "{key} {} {}: {from}~{to}", c.dir, st.stop.name);
+                        let mut u = from;
+                        while u < to {
+                            let d = st.d + c.dir * u;
+                            let room = low_half(&c, plan, d, low_axis(&c, st, plan, away, d));
+                            assert!(room > 0.9, "{key} {} {} {u}: {room}", c.dir, st.stop.name);
+                            u += 1.;
+                        }
+                        seen += 1;
+                    }
+                }
+            }
+        }
+        assert!(seen >= 16, "{seen}");
     }
 }
 fn shrub_bed(b: &Batch, st: &Platform, a: f64, z: f64) {
