@@ -56,3 +56,48 @@ fn tongil_ro_is_whole_over_the_railway() {
     }
     assert!(seen >= 14 && failed.is_empty(), "{seen} {failed:?}");
 }
+
+/// 문산에서 비스듬히 건너는 길의 포장이 레일을 덮지 않는다. 레일마다 0.5 m 간격으로 그 위에 놓인 모든 토막의
+/// 도로면을 본다. 이웃과 겹치려고 뻗은 끝은 보지 않는다.
+#[test]
+fn no_street_covers_the_rails_at_munsan() {
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let (c, land) = land("KcN", dir);
+        let ids: Vec<_> = (-68..=-66).flat_map(|i| (-133..=-131).map(move |j| (i, j))).flat_map(|cell| land.roads.corrected(cell)).collect();
+        for id in &ids {
+            let (r, g) = (&land.roads[*id], land.grade.profile(*id));
+            if ((r.x + r.u) / 2. + 16722.).hypot((r.z + r.v) / 2. + 32985.) < 90. {
+                println!("{dir} ({:.1}, {:.1})-({:.1}, {:.1}) 폭 {} 표 {} 높이 {:.3} {:.3} 막힘 {}", r.x, r.z, r.u, r.v, r.width, r.salt, g.a, g.b, g.blocked());
+            }
+        }
+        let mut seen = 0;
+        for n in 0..(c.length * 2.) as usize {
+            let p = c.frame(n as f64 / 2.);
+            if (p.x + 16722.).hypot(p.z + 32985.) > 70. {
+                continue;
+            }
+            for rail in [-0.75, 0.75] {
+                let (x, z) = (p.x - p.dz * rail, p.z + p.dx * rail);
+                for id in &ids {
+                    let r = &land.roads[*id];
+                    let length = r.length();
+                    let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
+                    let (s, q) = ((x - r.x) * dx + (z - r.z) * dz, (z - r.z) * dx - (x - r.x) * dz);
+                    let g = land.grade.profile(*id);
+                    if !(0. ..=length).contains(&s) || q.abs() > r.width / 2. || g.blocked() {
+                        continue;
+                    }
+                    seen += 1;
+                    let over = g.a + (g.b - g.a) * s / length - p.y;
+                    if over > -0.01 {
+                        failed.push(format!("{dir} 레일 {rail} ({x:.1}, {z:.1}) 표 {} s {s:.1}/{length:.1}: {over:.3}", r.salt));
+                    }
+                }
+            }
+        }
+        println!("{dir} 본 점 {seen}");
+        assert!(seen > 100, "{seen}");
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}

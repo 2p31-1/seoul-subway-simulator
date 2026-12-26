@@ -546,6 +546,7 @@ impl Builder<'_> {
             }
             if bus_lane == 2. {
                 lane.bus = lane.lane == forward - 1.;
+                lane.reserved = lane.bus;
             }
             if speed != 0. {
                 lane.speed = js::min(lane.speed, speed / 3.6);
