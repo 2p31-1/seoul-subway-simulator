@@ -16,7 +16,7 @@ use super::props::placing::{POSTS, THIN, grass_in_cases, off_bush, thinned, two_
 use super::rail_ground::{AIR, rail_decks, shoulder_level};
 use super::seoul_facades::tree;
 use super::stations::bank_scrub::cut_at;
-use super::stations::neighbour::{bush_beside, neighbour_roads, on_neighbour, open_parts};
+use super::stations::neighbour::{bush_beside, neighbour_roads, on_neighbour, wall_parts};
 use super::turnout::Axis;
 use super::wall_wear::{Bays, PLINTH, dirt, laid};
 use super::way::{gap_at, outer_axis};
@@ -737,10 +737,11 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         Some(p) => (p.x)(d),
         None => foot_line(c, style, d, side, axis(d), offset),
     };
-    // A wall is open where the road of another line on the shared map passes through it.
-    let cut = place.is_none() && c.line.shared;
+    // A wall is open where a side track, or the road of another line on the shared map, passes
+    // through it.
+    let cut = place.is_none();
     if cut {
-        let parts = open_parts(c, [run.first, run.last], a, z, x);
+        let parts = wall_parts(c, [run.first, run.last], a, z, x);
         if parts.iter().map(|(u, v)| v - u).sum::<f64>() < z - a - 0.01 {
             for (a, z) in parts {
                 barrier(b, &Barrier { a, z, ..*run }, side, axis, None);

@@ -107,7 +107,7 @@ fn files_are_whole() {
 #[test]
 fn none_on_tracks_or_platforms() {
     let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
-    let mut on = vec![];
+    let (mut on, mut open) = (vec![], [0_usize; 2]);
     for line in seoul_network(&db).iter() {
         for dir in [1., -1.] {
             let (plan, tracks) = departure(&db, &line.code, 0, dir, None, None);
@@ -117,6 +117,7 @@ fn none_on_tracks_or_platforms() {
                 if c.tunnel(d) {
                     continue;
                 }
+                open[0] += 1;
                 // The loading gauge and the walkway beside it.
                 for q in [-4., -2., 0., 2., 4.] {
                     let p = c.place(d, q, 0.);
@@ -124,6 +125,7 @@ fn none_on_tracks_or_platforms() {
                 }
             }
             for st in c.stations.iter().filter(|s| !c.tunnel(s.d)) {
+                open[1] += 1;
                 let edge = st.side * st.edge;
                 for i in -20..=20 {
                     for q in [0., 2., 4., 6.] {
@@ -134,6 +136,7 @@ fn none_on_tracks_or_platforms() {
             }
         }
     }
+    assert!(!HOMES.0.is_empty() && open.iter().all(|n| *n > 0), "{open:?} places and stations in the open");
     assert!(on.is_empty(), "{} overlaps, {:?}", on.len(), &on[..on.len().min(12)]);
 }
 
@@ -152,8 +155,10 @@ fn none_on_yards_roads_rivers_or_entrances() {
         }
     }
     let roads = network();
+    let mut seen = [HOMES.0.len(), 0, 0];
     for id in roads.cells().flat_map(|k| roads.cell(k).collect::<Vec<_>>()) {
         let r = &roads[id];
+        seen[1] += 1;
         let length = (r.u - r.x).hypot(r.v - r.z);
         let (dx, dz) = ((r.u - r.x) / length.max(0.001), (r.v - r.z) / length.max(0.001));
         for i in 0..=length as usize {
@@ -166,8 +171,10 @@ fn none_on_yards_roads_rivers_or_entrances() {
         }
     }
     for e in entrances() {
+        seen[2] += 1;
         on.entry("entrance").or_default().extend(under(e.x, e.z).map(|h| [h.row.x, h.row.z]));
     }
+    assert!(seen.iter().all(|n| *n > 0), "{seen:?} houses, roads and entrances");
     on.retain(|_, l| !l.is_empty());
     let few: Vec<_> = on.iter().map(|(k, l)| (k, l.len(), &l[..l.len().min(60)])).collect();
     assert!(few.is_empty(), "{few:?}");

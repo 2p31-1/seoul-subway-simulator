@@ -84,11 +84,12 @@ fn every_station_of_the_table_has_signals() {
 #[test]
 fn heads_stand_clear_of_every_road() {
     let kit = crate::material::Surfaces::open();
-    let mut wrong = vec![];
+    let (mut seen, mut wrong) = (0_usize, vec![]);
     for c in all() {
         for site in sites(c, -200., c.length + 200.) {
             let b = crate::scene::geometry::Batch::new(c, &kit, "");
             let mut lamps = vec![];
+            seen += 1;
             models::draw(&b, &site, &mut |lens| lamps.push((lens.x - site.x).abs() + lens.radius));
             let half = lamps.into_iter().fold(half(&site), js::max);
             let room = c.line.train.width / 2. + half;
@@ -101,7 +102,7 @@ fn heads_stand_clear_of_every_road() {
             assert!((site.d - st.d).abs() >= drawn_reach(c, st, site.d - st.d), "on a platform: {site:?}");
         }
     }
-    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(seen > 0 && wrong.is_empty(), "{seen} {wrong:#?}");
 }
 
 /// The second road of Daegok has one post towards Neunggok for both signals, and no
@@ -409,6 +410,7 @@ fn repeaters_hang_on_the_walls_of_tunnels() {
         }
     }
     println!("{count:?} repeaters on posts and on walls");
+    assert!(count.iter().all(|n| *n > 0), "{count:?} repeaters on posts and on walls");
 }
 
 /// The road that a head of the plan is for, where it is not that of the train itself: as the
@@ -537,6 +539,7 @@ fn no_head_is_lost_beside_the_roads_of_guro_and_guil() {
 /// Whatever repeats or accompanies a signal has that signal ahead of it.
 #[test]
 fn every_repeater_has_its_signal() {
+    let mut seen = [0_usize; 2];
     for c in all() {
         let plan = WaysidePlan::of(c);
         for site in sites(c, -200., c.length + 200.) {
@@ -550,6 +553,7 @@ fn every_repeater_has_its_signal() {
                 }
             }
             assert_eq!(found.len(), 1, "{} {:+} {site:?}", c.line.code, c.dir);
+            seen[usize::from(site.kind == Kind::Repeater)] += 1;
             let ahead = (at - site.d) * site.dir;
             if site.kind == Kind::Repeater {
                 assert!((80. ..=320.).contains(&ahead), "{site:?}: {ahead} m");
@@ -560,13 +564,14 @@ fn every_repeater_has_its_signal() {
             }
         }
     }
+    assert!(seen.iter().all(|n| *n > 0), "{seen:?} beside signals and repeaters");
 }
 
 /// A train the other way passes the same signals. Lines whose directions have
 /// tracks of their own are not compared.
 #[test]
 fn both_directions_see_the_same_signals() {
-    let mut wrong = vec![];
+    let (mut seen, mut wrong) = (0_usize, vec![]);
     for [down, up] in COURSES.iter().filter(|pair| pair[1].track.lane.is_some()) {
         let world = |c: &Arc<Course>| -> Vec<([f64; 2], Site)> {
             let list = sites(c, -200., c.length + 200.);
@@ -591,6 +596,7 @@ fn both_directions_see_the_same_signals() {
         };
         for (one, other, c, back) in [(&a, &b, down, up), (&b, &a, up, down)] {
             for (p, site) in one {
+                seen += 1;
                 // The signals of the plan can stand up to 4.2 m apart, clear of a mast.
                 let near = if site.mount == Mount::Shared { 9. } else { 0.3 };
                 let same = |o: &&([f64; 2], Site)| {
@@ -602,6 +608,7 @@ fn both_directions_see_the_same_signals() {
             }
         }
     }
+    assert!(seen > 0, "no line has both ways on one track");
     assert!(wrong.is_empty(), "{} seen one way only: {wrong:#?}", wrong.len());
 }
 
@@ -679,12 +686,14 @@ fn shunting_signals_are_the_same_both_ways() {
 /// of the simulation.
 #[test]
 fn ways_part_at_points() {
+    let mut seen = 0_usize;
     for [c, _] in COURSES.iter() {
         for fan in fans(c) {
             println!("{} {} {fan:?}", c.line.code, c.stations[fan.station].stop.name);
             assert!((fan.own as usize) < fan.ways.len());
             let own = &fan.ways[fan.own as usize];
             for (i, way) in fan.ways.iter().enumerate().filter(|(i, _)| *i != fan.own as usize) {
+                seen += 1;
                 // It leaves the way of this line at its last point.
                 let n = way.len() - 1;
                 assert_eq!(way[..n], own[..n], "way {i}");
@@ -692,4 +701,5 @@ fn ways_part_at_points() {
             }
         }
     }
+    assert!(seen > 0, "no way parts from another");
 }

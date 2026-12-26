@@ -51,7 +51,7 @@ use super::stations::fitout::{fit_hall, fit_station, fitting, Fit};
 use super::stations::incheon1_underground::{INCHEON1_BANK, incheon1_interior, incheon1_underground};
 use super::stations::incheon1_islands::{BLOCK, shut_screens};
 use super::stations::platform_form::air_outlet;
-use super::props::placing::platform::under_island::Stands;
+use super::props::placing::platform::{island_rule, under_island::Stands};
 use super::stations::wonjong::{WONJONG_EARLY, WONJONG_WELL};
 use super::stations::incheon2_underground::{AISLE, bank_flight, incheon2_hall, incheon2_interior, incheon2_underground};
 use super::stations::seohae_underground::{SEOHAE_BANK, seohae_interior, seohae_lane, seohae_underground};
@@ -3110,7 +3110,9 @@ impl Core {
                         self.bench(st.d + off, face + q * 0.34, -q);
                     }
                 }
-                self.vending(st.d - 45.5, face + q * 0.42, -q, 0xf1efe9);
+                if island_rule::machine(&self.c.line.code, &st.stop.code, None) {
+                    self.vending(st.d - 45.5, face + q * 0.42, -q, 0xf1efe9);
+                }
                 if finish.is_some_and(|p| p.cabinet) {
                     self.cabinet(st.d + 30.6, face + q * 0.27, q);
                 }
@@ -3793,10 +3795,11 @@ impl Core {
                     self.bench(d + 3.1, full - column - s * 0.22, -s);
                 }
             }
+            let sold = !isle || island_rule::machine(&self.c.line.code, &st.stop.code, Some(i).filter(|_| row));
             // On a single row of columns everything stands on one line.
             let off_seats = |ahead: f64| !row || !island_seats || SEATS.iter().all(|o| js::abs(d + ahead - st.d - o) > 1.6);
             let alone = !row || i % 3. != 1. && i % 4. != 2. && off_seats(2.06);
-            if !wall_bench && alone && divider.is_none() && i % 5. == 0. && !(plastic.is_some_and(|p| p.octagon) && i % 4. == 1.) && i < count * 2. - 1. && clear(2.06, 0.6, if isle { center + 0.07 } else { self.wall + 0.44 }) {
+            if sold && !wall_bench && alone && divider.is_none() && i % 5. == 0. && !(plastic.is_some_and(|p| p.octagon) && i % 4. == 1.) && i < count * 2. - 1. && clear(2.06, 0.6, if isle { center + 0.07 } else { self.wall + 0.44 }) {
                 let body = finish.and_then(|p| p.vending).filter(|_| isle).unwrap_or(vending_paint(&self.c.line.code));
                 self.vending(d + 2.06, if isle { center + 0.07 } else { self.wall + 0.44 }, s, body);
                 // The machine of the other side stands beside it on one island, where
@@ -3809,7 +3812,8 @@ impl Core {
                     self.vending(d + 2.06, if isle { full - center - 0.07 } else { self.far_wall - 0.44 }, -s, body);
                 }
             }
-            if near.forest != Some(true) && apart.is_none() && !island_seats && twin.is_none() && i % 4. == 2. && i < count * 2. - 1. && !(finish.is_some() && (!isle || self.single)) && clear(3.1, 2.1, column + s * 0.24) {
+            let mapped = !isle || island_rule::map(&self.c.line.code, &st.stop.code, d - stairs);
+            if mapped && near.forest != Some(true) && apart.is_none() && !island_seats && twin.is_none() && i % 4. == 2. && i < count * 2. - 1. && !(finish.is_some() && (!isle || self.single)) && clear(3.1, 2.1, column + s * 0.24) {
                 if isle && info_stand_stop(&self.c.line.code, &st.stop.code) {
                     info_stand(b, d + 3.1, column, f);
                     if second && js::abs(full - 2. * column) > 0.5 {
