@@ -232,6 +232,9 @@ def make(w,fi,fj):
             r=[px,pz,wd,l,t]; q=poly(r); s=cells(q)
             if full[s[0],s[1]][s[2]].any(): continue
             put(r,None,3,0,None,q); s=cells(q,1.); full[s[0],s[1]]|=s[2]; stat['fill']=stat.get('fill',0)+1; break
+    # 1 m 격자로 비킨 두 집이 모서리에서 겹치면 작은 쪽을 뺀다
+    a,b=geo.STRtree(fp).query(fp,'intersects') if fp else ([],[]); drop={i if fp[i].area<fp[j].area else j for i,j in zip(a,b) if i<j and fp[i].intersection(fp[j]).area>.5}
+    out=[o for i,o in enumerate(out) if i not in drop]; fp=[q for i,q in enumerate(fp) if i not in drop]
     # ---- 4. 갈래와 층수(추정)
     R_study=grid(study); dense=nd.uniform_filter((R_old|taken).astype(np.float32),121)
     wide=[(g,q) for g,q in zip(sl,sw) if q>=4.8]; wt=geo.STRtree([g for g,_ in wide]) if wide else None
