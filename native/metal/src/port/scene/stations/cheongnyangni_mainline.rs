@@ -14,19 +14,18 @@ use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, Material, mat};
+use crate::scene::cheongnyangni_yard::between;
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::station_font;
 use crate::scene::platform_finish::CEILING;
 use crate::scene::stations::cheongnyangni::DECK_UNDER;
-use crate::scene::way::gap_at;
 use std::sync::Arc;
 
-/// Distance from the stop towards Yongmun, then the middle between roads 7 and 8 to
-/// the right of the down road, both from OSM. The first and the last row are the ends.
-const MIDDLE: [[f64; 2]; 10] =
-    [[-154., 30.5], [-140., 30.6], [-120., 31.3], [-86., 32.35], [-40., 32.55], [0., 32.4], [40., 32.1], [80., 31.8], [110., 31.55], [111., 31.54]];
-/// Half the island: each edge 1.7 m from its road.
-const HALF_WIDTH: f64 = 4.5;
+/// Both ends, from the stop towards Yongmun (OSM 623814221).
+const ENDS: [f64; 2] = [-154., 111.];
+/// Half the island. Roads 7 and 8 lie 12.1 to 12.7 m apart, so each edge is 1.6 to 1.9 m
+/// from its road.
+const HALF_WIDTH: f64 = 4.45;
 /// Low, as the steps in the doors of the coaches need it (46606).
 const FLOOR: f64 = 0.55;
 /// The ground between the two beds lies up to 2 m below the rails.
@@ -40,15 +39,9 @@ const WELL: [f64; 2] = [-4.8, 7.];
 const BRICK: Mat = mat("paving-mainline");
 const BRICK_PITCH: f64 = 1.6;
 
-fn table(t: f64) -> f64 {
-    let j = MIDDLE.iter().position(|p| p[0] >= t).unwrap_or(MIDDLE.len() - 1).max(1);
-    let ([u, p], [v, q]) = (MIDDLE[j - 1], MIDDLE[j]);
-    p + (q - p) * js::min(1., js::max(0., (t - u) / (v - u)))
-}
-/// The middle of the island at `d`, in the frame of the player's course.
-fn middle(c: &Course, st: &Platform, d: f64) -> f64 {
-    let x = table((d - st.d) * c.dir);
-    if c.dir > 0. { x } else { gap_at(c, st.d) - x }
+/// The middle between the two roads at `d`, in the frame of the player's course.
+fn middle(c: &Course, d: f64) -> f64 {
+    between(c, d).expect("both roads run past the island")
 }
 
 /// Interlocking green bricks of 0.1 by 0.2 m. A pale pinwheel stands at every 0.4 m,
@@ -178,10 +171,10 @@ pub fn mainline_island(b: &Batch, st: &Platform) {
     }
     let (f, top) = (FLOOR, CEILING_AT);
     let at = |t: f64| st.d + t * c.dir;
-    let x = |d: f64| middle(c, st, d);
+    let x = |d: f64| middle(c, d);
     let along = || Sweep { shift: Some(&x), ..Sweep::default() };
     let span = |p: f64, q: f64| if c.dir > 0. { (at(p), at(q)) } else { (at(q), at(p)) };
-    let ends = [MIDDLE[0][0], MIDDLE[MIDDLE.len() - 1][0]];
+    let ends = ENDS;
     let (a, z) = span(ends[0], ends[1]);
     let h = HALF_WIDTH;
 
@@ -309,7 +302,7 @@ mod tests {
             for t in js::through(-135., 105., 5.) {
                 let d = st.d + t * c.dir;
                 for (road, s) in [(SEVEN, -1.), (EIGHT, 1.)] {
-                    let p = c.place(d, (middle(&c, st, d) + s * c.dir * HALF_WIDTH) * c.layout_sign(d), 0.);
+                    let p = c.place(d, (middle(&c, d) + s * c.dir * HALF_WIDTH) * c.layout_sign(d), 0.);
                     let far = from_road(road, p.x, p.z);
                     assert!((1.6..1.9).contains(&far), "dir {dir} t {t} road {}: {far:.2} m", if s < 0. { 7 } else { 8 });
                 }
