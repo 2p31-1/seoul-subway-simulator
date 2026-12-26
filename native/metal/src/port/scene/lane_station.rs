@@ -5,7 +5,7 @@ use crate::scene::gyeongin_station::EXPRESS_STOPS;
 use crate::scene::other_lines::{Others, apart};
 use crate::scene::platform_access::Face;
 use crate::scene::stop_guide::indicator_distance;
-use crate::scene::turnout::{lone_road, platform_end, platform_reach};
+use crate::scene::turnout::{between_islands, lone_road, platform_end, platform_reach};
 use crate::js;
 use crate::seoul::eungam::approach;
 use crate::seoul::lanes::Lane;
@@ -18,7 +18,7 @@ use std::sync::Arc;
 const APART: [&str; 3] = ["902", "A05", "P144-1"];
 /// Models with every road and platform at its real place, whichever of them the
 /// train uses.
-const WHOLE: [&str; 12] = ["P140", "K137", "119", "122", "135", "136", "139", "140", "141", "142", "161", "P157"];
+const WHOLE: [&str; 13] = ["U110", "P140", "K137", "119", "122", "135", "136", "139", "140", "141", "142", "161", "P157"];
 
 /// The lane a train runs on at a station. Trains bound for the Eungam loop
 /// follow one as far as Eungam.
@@ -51,6 +51,10 @@ fn on_lane(c: &Course, down: &Platform, up: &Platform) -> Option<bool> {
     if [down, up].iter().any(|s| s.layout.as_deref() == Some("stacked")) {
         // One road at one platform, as at Jangam and Sinnae.
         return (shared_route(c, d, 0.) && down.side == -up.side).then_some(false);
+    }
+    // Two islands and three roads, of which the other two lie on one side of this one.
+    if between_islands(down) {
+        return Some(false);
     }
     // The island beside a third road is modelled by the train that stops there.
     if lone_road(up) == Some(1) {

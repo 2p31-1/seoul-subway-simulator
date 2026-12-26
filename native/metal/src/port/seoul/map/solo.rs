@@ -115,7 +115,8 @@ pub const SHARED: &[Shared] = &[
     // 하행은 강동을 지나 270 m에서 갈라진다(OSM 641231859, 641231870). 상행은 강동에서 셋째 선로에 선다.
     Shared::new("K5M", "K5", "방화", "강동").beside(macheon).reach(160., 250.),
     // 발곡~탑석이 모두 같은 선로다. 임시승강장까지 이어지는 쪽이 줄기라 탑석 너머의 선로도 맞는다.
-    Shared::new("Kj", "KjD", "발곡", "탑석"),
+    // 발곡에서는 두 방향이 동쪽 선로 하나에 선다.
+    Shared::new("Kj", "KjD", "발곡", "탑석").beside(balgok),
     // 까치산행은 두 방향 모두 3번 승강장의 선로 하나에 선다. 2호선의 바깥 선로다.
     // 150 m를 지나면 두 점열이 같은 자리다.
     Shared::new("K2D", "K2", "신도림", "신도림").beside(sinjeong).levels(sinjeong_level).reach(700., SINDORIM_END).taper(35.),
@@ -185,6 +186,17 @@ pub fn from_sindorim(forward: &mut Legs, back: &mut Legs) {
     last.reverse();
 }
 /// 승강장과 그 앞에서는 2호선의 바깥 선로다.
+/// 발곡에 드는 열차는 동쪽 승강장(1번)에서 오른쪽 문을 열고, 그 자리에서 되돌아 왼쪽 문으로 손님을 태우고
+/// 나간다. 안전문 띠(6143, 34110)는 회룡이 왼쪽이고, 안내판(35470)은 다음 열차가 1번에서 떠난다고 적는다.
+/// OSM의 건넘선 554458442는 정차점에서 69~93 m에 있다. 거기를 가운데로 하여 46 m에 걸쳐 건넌다(추정).
+/// 자료가 그은 24 m로는 반지름이 20 m쯤이 된다.
+fn balgok(c: &Course, d: f64) -> [f64; 2] {
+    let gap = gap_at(c, d);
+    let past = c.stations.iter().find(|s| s.stop.code == "U110").map_or(f64::INFINITY, |s| (d - s.d) * c.dir);
+    [gap * (1. - smoothstep(BALGOK_FORK, BALGOK_FORK + 46., past)), gap]
+}
+/// 하행이 상행의 선로를 떠나기 시작하는 자리. 정차점에서 잰다.
+pub const BALGOK_FORK: f64 = 58.;
 fn sinjeong(_: &Course, _: f64) -> [f64; 2] {
     [-OUTER_ROAD; 2]
 }
@@ -342,6 +354,35 @@ mod tests {
     use super::*;
     use crate::scene::way::far_siding_at;
     use crate::seoul::network::Database;
+
+    /// 안전문 띠가 말하는 쪽의 문이 열린다. 국제업무지구의 상행과 발곡에 드는 열차는 오른쪽이다.
+    #[test]
+    fn trains_open_their_doors_where_the_gates_say() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        for (key, code) in [("Ka", "I138"), ("Kj", "U110")] {
+            let pair = db.trunk(key);
+            let mut edges = vec![];
+            for c in &pair {
+                let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+                assert_eq!(c.door_side(st), -c.dir, "{key} {}", c.dir);
+                let p = c.place(st.d, st.side * c.layout_sign(st.d) * st.edge, 0.);
+                let road = c.place(st.d, 0., 0.);
+                println!("{key} {} {code}: 선로 ({:.1}, {:.1}), 승강장 ({:.1}, {:.1})", c.dir, road.x, road.z, p.x, p.z);
+                edges.push([road.x, road.z, p.x, p.z]);
+            }
+            let apart = |i: usize| (edges[0][i] - edges[1][i]).hypot(edges[0][i + 1] - edges[1][i + 1]);
+            if key == "Kj" {
+                // 두 방향이 한 선로, 한 승강장에 선다.
+                assert!(apart(0) < 0.05 && apart(2) < 0.05, "{edges:?}");
+            } else {
+                assert!((13. ..15.).contains(&apart(0)), "{edges:?}");
+            }
+        }
+        // 건넘선을 지나면 저마다의 선로다.
+        let down = &db.trunk("Kj")[0];
+        assert!(gap_at(down, 40.).abs() < 0.05 && gap_at(down, 130.) > 3.);
+    }
 
     /// 수서~동탄의 역에서 고속열차의 두 본선은 분기기에서 꺾이지 않고 GTX만 갈라진다.
     #[test]

@@ -107,8 +107,8 @@ use super::stations::line2_gwanak;
 use super::stations::line2_halls::{Side, side_platform, arched_bay, platform_arch, platform_athletes};
 use super::stations::wall_patterns::{self, name_boards, paint_wall, wall_pattern, WallFace, WallPattern};
 use super::stop_guide::fit_stop_guide;
-use super::turnout::{platform_access, platform_end};
-use super::way::{gap_at, gate_of_tunnel, proportions, siding_at};
+use super::turnout::{between_islands, platform_access, platform_end};
+use super::way::{self, gate_of_tunnel, proportions};
 use crate::seoul::map::{PARTY_WALL, outer_end};
 use crate::around::Screens;
 use crate::texture::Texture;
@@ -742,8 +742,21 @@ impl Station {
         Moved { doors, rows }
     }
 }
+/// From the road of the model to the last one beside its platforms: the opposite one, or the
+/// third where the opposite one runs between two islands. The model is that of a middle road.
+fn gap_at(c: &Course, d: f64) -> f64 {
+    way::gap_at(c, d) * if between_islands(c.nearest(d)) { 2. } else { 1. }
+}
+fn siding_at(c: &Course, d: f64) -> f64 {
+    if between_islands(c.nearest(d)) { way::gap_at(c, d) } else { way::siding_at(c, d) }
+}
 impl Core {
     fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network, part: bool) -> Self {
+        let mut st = st.clone();
+        if between_islands(&st) {
+            st.siding = Some("middle".into());
+        }
+        let st = &st;
         let code = &*c.line.code;
         let stop = &*st.stop.code;
         let name = &*st.stop.name;

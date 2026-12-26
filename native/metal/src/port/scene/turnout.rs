@@ -47,6 +47,11 @@ pub fn lone_road(st: &Platform) -> Option<u8> {
         _ => None,
     }
 }
+/// A station with an island on both sides of the opposite road and the third road beyond, seen
+/// from the road that has none behind its platform (International Business District).
+pub fn between_islands(st: &Platform) -> bool {
+    lone_road(st) == Some(2) && st.layout.as_deref() == Some("island")
+}
 pub fn platform_end(c: &Course, st: &Platform, side: f64) -> f64 {
     st.d + side * platform_reach(c, st, side)
 }
@@ -288,6 +293,10 @@ fn station_turnouts(c: &Course) -> Vec<Turnout> {
 }
 pub fn switches(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
+    // Tyres run over the crossover at Balgok without blades or a frog.
+    if c.line.train.code == "Kj" {
+        return;
+    }
     for t in turnouts(c).iter().filter(|t| t.start >= a && t.start < z) {
         junction(b, t.start, t.end, &|d| t.main.at(c, d), &|d| t.branch.at(c, d));
     }

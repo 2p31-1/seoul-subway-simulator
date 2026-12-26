@@ -498,10 +498,14 @@ fn swapped(c: &Course, service: &Service) -> Vec<bool> {
 fn crossed(c: &Course, p: f64, swapped: bool) -> bool {
     refuge(c, p).is_some() || swapped && c.nearest(p).siding.is_some()
 }
-/// On which side of itself an opposing train of Line 1 has its platform, where that does not
+/// On which side of itself an opposing train of Line 1, or one at International Business District, has its platform, where that does not
 /// mirror the player's: `side` of the stops that seoul/network.rs and gyeongin_platforms.rs make.
 /// `inner` is whether it runs on the express pair.
 fn far_side(c: &Course, st: &Platform, inner: bool) -> Option<f64> {
+    // Each has its own island on the same side of the map.
+    if c.line.code == "Ka" && st.stop.code == "I138" {
+        return Some(-st.side);
+    }
     if !c.line.code.starts_with("K1") {
         return None;
     }
