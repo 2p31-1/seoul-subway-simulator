@@ -662,6 +662,13 @@ impl Plan {
         let k = i as usize;
         *nodes[k].p.clone().lerp(nodes[k + 1].p, js::max(0., js::min(1., u - i)))
     }
+    /// How far the deck of road `id` may reach to the side `s` of `p` before it hangs in the way
+    /// of the trains on a road beside it that lies less than their height lower.
+    fn room(&self, id: f64, t: f64, p: Vector3, normal: Vector3, s: f64) -> f64 {
+        const TRAIN: f64 = 1.7;
+        let others = self.roads.iter().take(ATLAS.len()).enumerate().filter(|(_, r)| r.id != id && js::abs(r.id - id) != 100. && t <= r.nodes[r.nodes.len() - 1].t);
+        others.map(|(m, _)| *self.at(m, t).sub(p)).filter(|q| (-6. ..-0.3).contains(&q.y)).map(|q| q.dot(normal) * s).filter(|x| *x > 2.4).fold(f64::INFINITY, js::min) - TRAIN
+    }
     /// Pass -1 for `skip` to test every road.
     pub fn clear(&self, p: Vector3, bottom: f64, top: f64, r: f64, skip: f64) -> bool {
         let cell = key(p);
@@ -862,8 +869,11 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             // #54177, #54178). Green girders cross the stream only (#54179).
             let concrete = t > 860.;
             let (key, girder, flange) = if concrete { (Mat::CEMENT, 0xa3a099, 0x96938c) } else { (Mat::PAINT, STEEL, EDGE) };
+            // The deck ends short of the trains on a lower road close by.
+            let half = [2.09, 1.745].map(|own| if high && c.line.shared { [-1., 1.].map(|s| js::min(own, plan.room(id, t, at(0.5, 0., 0.), normal, s))) } else { [own; 2] });
             if !player {
-                slab(stone, 0., -0.345, 3.49, 0.18, 0xb6ada1);
+                let [_, [left, right]] = half;
+                slab(stone, (right - left) / 2., -0.345, left + right, 0.18, 0xb6ada1);
                 let n = js::ceil(length / 0.74);
                 for k in js::range(0., n) {
                     let f = (k + 0.5) / n;
@@ -980,10 +990,11 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                 }
                 continue;
             }
-            slab(Mat::CEMENT, 0., -0.655, 4.18, 0.487, 0xb0aba1);
-            for s in [-1., 1.] {
-                slab(key, s * 1.52, -1.11, 0.43, 1.09, girder);
-                slab(key, s * 1.52, -1.65, 0.71, 0.095, flange);
+            let [wide, _] = half;
+            slab(Mat::CEMENT, (wide[1] - wide[0]) / 2., -0.655, wide[0] + wide[1], 0.487, 0xb0aba1);
+            for (s, wide) in [(-1., wide[0]), (1., wide[1])] {
+                slab(key, s * js::min(1.52, wide - 0.215), -1.11, 0.43, 1.09, girder);
+                slab(key, s * js::min(1.52, wide - 0.355), -1.65, 0.71, 0.095, flange);
                 let x = s * 2.02;
                 if !clear(at(0.5, x, 0.), u.y - 0.2, u.y + 1.08, 0.14, id) {
                     continue;
@@ -1011,7 +1022,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                     b.block(Mat::COLUMN, u.x, 10. + h / 2., u.z, 1.95, h, 1.95, 0x9a9891, 0.);
                 }
                 let cap = at(0., 0., -2.11);
-                b.block(Mat::CEMENT, cap.x, cap.y, cap.z, 4.17, 0.87, 1.81, 0xa5a29b, js::atan2(delta.x, delta.z));
+                b.block(Mat::CEMENT, cap.x, cap.y, cap.z, js::min(4.17, 2. * js::min(half[0][0], half[0][1])), 0.87, 1.81, 0xa5a29b, js::atan2(delta.x, delta.z));
             }
         }
     }
