@@ -1515,7 +1515,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let gate_ad = (nine_glass && matches!(code, "904" | "908" | "918"))
         .then(|| [m.make("gate-ad", GATE_NOTICE, PLAIN, |_, p| gate_notice(p)), m.make("gate-box", GATE_BOX, 1.25, |_, p| gate_box(p))]);
     let rim = matches!(route, "K5" | "K5M" | "K6" | "K7" | "K8") && door_finish(route, code).is_some_and(|d| d.rim.is_some());
-    let caution = m.make_if(nine_head(route, st.outside) || route == "Ke" || rim, "caution", (512, 128), PLAIN, Art::caution);
+    let caution = m.make_if(nine_head(route, st.outside) || route == "Ke" || rim || super::open_station::byeollae_doors(route, code), "caution", (512, 128), PLAIN, Art::caution);
     let four = campaigns(code);
     let ads = [("poster0", four[0]), ("poster1", four[1]), ("poster2", four[2]), ("poster3", four[3])]
         .map(|(id, i)| {

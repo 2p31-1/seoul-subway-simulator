@@ -1858,8 +1858,9 @@ const LIME: DoorFinish =
 /// Gyeongui Line below ground: satin grey head and posts, smoked glass
 /// (205, 5245, 4887, 5263).
 const SMOKED: DoorFinish = DoorFinish { head: 0xa9aaad, frame: 0x8b8d90, glass: 0x5f686a, ..PALE };
-/// Byeollae extension: warm grey frames around dark glass.
-const TAUPE: DoorFinish = DoorFinish { head: 0xe4e0da, frame: 0xb3aaa2, glass: 0x5d666b, ..PALE };
+/// Byeollae extension: warm grey frames around dark glass, and an amber bar
+/// across the fixed panes (#18678, #18798, #18799, #4852, #29287).
+const TAUPE: DoorFinish = DoorFinish { head: 0xe4e0da, frame: 0xb3aaa2, glass: 0x5d666b, bar: Some(0xd6a22c), ..PALE };
 /// Namwirye opened later with cream screens.
 const CREAM: DoorFinish = DoorFinish { head: 0xe6e2d9, frame: 0xe6e2d9, ..PALE };
 const TINTED: DoorFinish = DoorFinish { rim: Some(0x6f9c9a), ..PALE };

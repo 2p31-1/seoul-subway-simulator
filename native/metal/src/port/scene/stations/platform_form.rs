@@ -1108,8 +1108,8 @@ impl Floor {
     }
     /// Repeat in metres: 0.4 m black and white stones, fans of small setts
     /// 0.6 m across, 0.3 m clay tiles with odd patches, plain yellow-brown
-    /// clay, pale 0.4 m stones with a few black ones, dark 0.3 × 0.6 m slabs
-    /// laid aslant in running bond, 0.2 m pink tiles in fours between single
+    /// clay, pale 0.4 m stones with a few black ones, dark 0.4 × 1.2 m slabs
+    /// in a slanting herringbone, 0.2 m pink tiles in fours between single
     /// rows of grey stone, rings of setts 1.4 m across, and 0.4 m stones in
     /// two greys. Nested octagons of brown lines, each across four 0.4 m
     /// tiles, take the colour laid.
@@ -1398,29 +1398,31 @@ fn tilted(c: &Pen, rng: &Random) {
         c.fill_rect(rng.next() * 512., rng.next() * 512., 1.5, 1.5);
     }
 }
+/// Flamed slabs of 0.4 × 1.2 m in a herringbone laid aslant, all of nearly one
+/// shade between fine pale joints (#18528).
 fn slate(c: &Pen, rng: &Random) {
-    // Turned by 45°, four courses fill the square repeat exactly.
-    let u = 512. / (4. * js::sqrt(2.));
-    let tones = ["#706f6c", "#666563", "#7b7a76", "#5e5d5b", "#73706c"].map(css);
-    c.set_fill_style(css("#a19a88"));
+    // Turned by 45°, three slabs side by side fill the square repeat exactly.
+    let u = 512. / (3. * js::sqrt(2.));
+    let tones = ["#6b6c6b", "#666766", "#717170", "#686969", "#6e6e6c", "#636564"].map(css);
+    c.set_fill_style(css("#8f8b80"));
     c.fill_rect(0., 0., 512., 512.);
     c.save();
     c.rotate(PI / 4.);
-    for i in -5..5_i32 {
-        for j in -2..6_i32 {
-            let x = ((i & 1) + 2 * j) as f64 * u;
-            let y = i as f64 * u;
+    for i in -5..9_i32 {
+        for k in -2..3_i32 {
             // The slab one repeat away along either edge has the same tone.
-            c.set_fill_style(tones[((i.rem_euclid(4) * 2 + (j + i.div_euclid(2)).rem_euclid(2)) % 5) as usize]);
-            c.fill_rect(x + 1.5, y + 1.5, 2. * u - 3., u - 3.);
+            let tone = i.rem_euclid(3) as usize;
+            c.set_fill_style(tones[tone]);
+            c.fill_rect((i + 6 * k) as f64 * u + 0.9, i as f64 * u + 0.9, 3. * u - 1.8, u - 1.8);
+            c.set_fill_style(tones[tone + 3]);
+            c.fill_rect(i as f64 * u + 0.9, (i - 5 - 6 * k) as f64 * u + 0.9, u - 1.8, 3. * u - 1.8);
         }
     }
     c.restore();
-    let scratches = ["#3b3e4030", "#8b8e9030"].map(css);
-    for n in 0..2600 {
-        c.set_fill_style(scratches[n % 2]);
-        let (x, y) = (rng.next() * 512., rng.next() * 512.);
-        c.fill_rect(x, y, 2. + rng.next() * 9., 1.4);
+    let grain = ["#3b3e4038", "#9a9c9c38"].map(css);
+    for n in 0..5200 {
+        c.set_fill_style(grain[n % 2]);
+        c.fill_rect(rng.next() * 512., rng.next() * 512., 1.6, 1.6);
     }
 }
 /// Open metal ceilings, 1.2 m to a repeat: a square grid 0.15 m wide and

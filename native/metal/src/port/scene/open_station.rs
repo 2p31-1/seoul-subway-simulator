@@ -170,6 +170,11 @@ fn divided_panes(route: &str, id: &str) -> bool {
     }
 }
 
+/// The screens of the Byeollae extension, Byeollae to Amsa History Park.
+pub fn byeollae_doors(route: &str, id: &str) -> bool {
+    route == "K8" && matches!(id, "804" | "805" | "806" | "807" | "808" | "809")
+}
+
 /// Advertising frame on the platform side of the fixed panes. Many of them
 /// stand empty and only show the white back light.
 fn ad_frame(b: &Batch, d: f64, x: f64, s: f64, f: f64, w: f64, print: Option<Mat>) {
@@ -302,6 +307,11 @@ pub fn station_doors(
         && matches!(c.line.code.as_bytes(), [b'K', b'c' | b'f', ..])
         && !matches!(&*st.stop.code, "K110" | "K116" | "K118" | "K119" | "K120" | "K315" | "K316" | "K328")
         || labels.korail && divided_panes(&c.line.code, &st.stop.code);
+    // Geumjeong was refitted by 2022: a rail across the fixed panes, whole leaves with a
+    // red band (#982, #6153). Earlier photographs show whole panes (#424, #983).
+    let refit = labels.korail && matches!(station_key(&c.line.code, &st.stop.code), ("K4", "443") | (_, "P149"));
+    let split = split || refit;
+    let byeollae = byeollae_doors(&c.line.code, &st.stop.code);
     // Whole panes with a red band on the emergency exits only. Yadang opened
     // later than its neighbours and has them too (30743).
     let whole = hongdae || c.line.code == "Kc" && st.stop.code == "K328";
@@ -505,6 +515,9 @@ pub fn station_doors(
         1.,
         3.2,
     );
+    // The pink line runs along the head at Amsa History Park (#18528, #4836) and at no other
+    // stop of the extension (#18798, #4851, #18678, #4852, #18799, #18526).
+    let bare_head = byeollae && st.stop.code != "809";
     // A separate plate keeps the lit face of the lintel flat.
     let flush = maker.filter(|_| labels.flush_header || nine || gold || airport);
     if let Some(maker) = flush {
@@ -519,7 +532,9 @@ pub fn station_doors(
         if print {
             // Lines 5 to 8 run the line colour above the names.
             let h = if matches!(c.line.code.as_bytes(), [b'K', b'5'..=b'8', ..]) { 0.5 } else { 0.068 };
-            if strip.is_none_or(|p| p.stripe) {
+            if bare_head {
+                // The names stand alone on the head.
+            } else if strip.is_none_or(|p| p.stripe) {
                 b.sweep(Mat::PAINT, a, z, &[P(q, top + h), P(q, top + h + if gold { 0.052 } else { 0.031 })], trim, 1., 3.2);
             }
             b.sweep(Mat::BASE, a, z, &[P(q, top + 0.56), P(q, top + 0.566)], 0x9a9ea2, 1., 3.2);
@@ -527,7 +542,7 @@ pub fn station_doors(
         }
         if orange {
             b.sweep(Mat::PAINT, a, z, &[P(q, top), P(q, top + 0.064)], jamb, 1., 3.2);
-        } else if strip.is_none() && !maker.is_some_and(|m| m.plain) {
+        } else if strip.is_none() && !bare_head && !maker.is_some_and(|m| m.plain) {
             let (low, high) = match maker.and_then(|m| m.strip) {
                 Some(strip) => (0.004, strip),
                 None => (0.068, if gtx { 0.16 } else if gold { 0.125 } else { 0.099 }),
@@ -678,6 +693,10 @@ pub fn station_doors(
                     maker.and_then(|m| m.bar).unwrap_or(0x9ebec3)
                 },
               );
+            }
+            if byeollae && j == 0. && l > 0.7 {
+                // Red tab at the end of the amber bar.
+                b.box_(Mat::PAINT, d + (l - 0.11) / 2. - 0.09, pane, f + 1.02, 0.035, 0.052, 0.18, 0xb8343c);
             }
             if teal.is_some() && l > 0.9 {
                 goldline::exit_bar(b, d, pane + s * 0.024, s, f);
@@ -864,16 +883,18 @@ pub fn station_doors(
                     leaf.box_(Mat::PAINT, mid, px, f + 0.3, 0.034, 0.16, span - 0.13, 0xe3b81c);
                 }
                 leaf.box_(Mat::PAINT, d + o * 0.2, px, f + 1.16, 0.038, 0.05, 0.05, if shin { 0xdadcdc } else { 0x7a2f63 });
-            } else if let (Some(caution), true) = (labels.caution, rim.is_some() && !(nine && id <= "925")) {
+            } else if let (Some(caution), true) = (labels.caution, (rim.is_some() || byeollae) && !(nine && id <= "925")) {
                 // A dark strip at waist height and a rounded notice above it.
                 if panes.is_none() {
                     leaf.box_(Mat::PAINT, mid, px, f + 1.1, 0.033, 0.085, span - 0.106, 0x3c4f57);
                 }
                 leaf.face(caution, mid, px + s * 0.018, f + 1.38, 0.62, 0.155, s * HALF, WHITE, 0.);
-                // Lines 5 and 6 repeat it at the foot of the glass.
-                if panes.is_some() {
+                // Lines 5 and 6 and the Byeollae extension repeat it at the foot of the glass (#18798, #18526).
+                if panes.is_some() || byeollae {
                     leaf.face(caution, mid, px + s * 0.018, f + 0.31, 0.62, 0.155, s * HALF, WHITE, 0.);
                 }
+            } else if refit {
+                leaf.box_(Mat::PAINT, mid, px, f + 1.036, 0.033, 0.085, span - 0.106, 0x9c4543);
             } else if split {
                 // A black strip with the door number over the rail, a yellow warning at the foot.
                 divide(leaf, mid, px, span - 0.09);
