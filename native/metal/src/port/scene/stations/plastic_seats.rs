@@ -435,9 +435,9 @@ pub fn horse_rider(b: &Batch, d: f64, x: f64, f: f64) {
     for across in [-0.07, 0.07] {
         limb([0.74, across, 1.83], [0.72, across, 1.98], 0.03);
     }
-    limb([-0.6, 0., 1.32], [-0.8, 0., 0.82], 0.07);
+    limb([-0.6, 0., 1.4], [-0.95, 0., 1.66], 0.07);
     // The spout at the breast and the cup behind the saddle.
-    limb([0.58, 0., 1.22], [0.98, 0., 1.14], 0.05);
+    limb([0.55, 0., 1.18], [0.98, 0., 1.52], 0.06);
     limb([-0.42, 0., 1.42], [-0.6, 0., 1.82], 0.1);
     lump(d - 0.6, 1.83, [0.27, 0.09, 0.27]);
     // The rider: body, head, pointed cap, legs and arms to the reins.
