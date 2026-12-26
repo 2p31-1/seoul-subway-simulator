@@ -87,6 +87,8 @@ pub(super) fn raw(i: usize) -> Head {
     head.tuck();
     if let Some(hat) = i.checked_sub(faces::BARE) {
         head.cover(hat);
+    } else {
+        head.comb(i);
     }
     head
 }

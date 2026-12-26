@@ -13,6 +13,7 @@ mod ground;
 pub mod glow;
 mod hall;
 mod hand;
+mod fringe;
 mod hats;
 mod laps;
 mod light;
