@@ -24,9 +24,9 @@ const TONGIL: [([f64; 4], bool, [f64; 2]); 14] = [
     ([-16688., -24727.1, -16685., -24702.], false, [27., 38.]),
     ([-16685., -24702., -16681., -24668.], true, [38., 38.]),
     ([-16681., -24668., -16682.2, -24654.7], true, [38., 38.]),
-    ([-16682.2, -24654.7, -16681.7, -24628.5], false, [38., 24.]),
-    ([-16681.7, -24628.5, -16678.7, -24602.5], false, [24., 9.]),
-    ([-16678.7, -24602.5, -16676.5, -24576.8], false, [9., 0.]),
+    ([-16682.2, -24654.7, -16681.7, -24628.5], true, [38., 38.]),
+    ([-16681.7, -24628.5, -16678.7, -24602.5], true, [38., 19.]),
+    ([-16678.7, -24602.5, -16676.5, -24576.8], false, [19., 0.]),
     // Beside the track already, where a street on the ground would be left out.
     ([-16663.4, -24621.4, -16667.8, -24649.2], true, [16., 38.]),
     ([-16667.8, -24649.2, -16673., -24674.], true, [38., 38.]),
@@ -36,6 +36,8 @@ const TONGIL: [([f64; 4], bool, [f64; 2]); 14] = [
     ([-16670., -24760.4, -16667.8, -24790.], false, [11., 0.]),
 ];
 
+/// The widths of the tables come from the map as it was before `relane`. Where that has since narrowed a
+/// carriageway to its real lanes, the narrower one holds.
 pub fn cut_roads(c: &Course, roads: &mut RoadNetwork) {
     for (ends, bridge, lift) in TONGIL {
         change(roads, ends, |row| Edit::Replace(Box::new(Road { bridge, lift, ..row.clone() })));
@@ -45,13 +47,13 @@ pub fn cut_roads(c: &Course, roads: &mut RoadNetwork) {
             if width == 0. {
                 return Edit::Drop;
             }
-            Edit::Replace(Box::new(Road { x: x1, z: z1, u: u1, v: v1, width, ..row.clone() }))
+            Edit::Replace(Box::new(Road { x: x1, z: z1, u: u1, v: v1, width: js::min(width, row.width), ..row.clone() }))
         });
     }
     // What the ramps of the line moved no longer matches the map and stays.
     for &[x, z, u, v, x1, z1, u1, v1, width, chain] in &*BESIDE_YARDS {
         change(roads, [x, z, u, v], |row| {
-            Edit::Replace(Box::new(Road { x: x1, z: z1, u: u1, v: v1, width, chain, ..row.clone() }))
+            Edit::Replace(Box::new(Road { x: x1, z: z1, u: u1, v: v1, width: js::min(width, row.width), chain, ..row.clone() }))
         });
     }
 }
