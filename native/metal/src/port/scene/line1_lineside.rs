@@ -1,6 +1,7 @@
 //! `src/scene/line1-lineside.ts`.
 use super::geometry::{Batch, P, ProfilePoint, Sweep, random};
 use super::guro_yard::guro_layout;
+use super::pine::pine;
 use super::seoul_facades::tree;
 use super::stations::neighbour::bush_beside;
 use super::verge::{Barrier, FOLIAGE, Place, VergeLand, barrier, verge_land};
@@ -8,7 +9,7 @@ use super::way::gap_at;
 use crate::course::Course;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
-use crate::seoul::line1_lineside::{GROVES, House, LINESIDE, LinesideRow, LowHall, SEEN_AGAIN, SEEN_ON_FILM, SHEDS};
+use crate::seoul::line1_lineside::{GROVES, Grove, House, LINESIDE, LinesideRow, LowHall, PINES, SEEN_AGAIN, SEEN_ON_FILM, SHEDS};
 use crate::seoul::map::l1::open_roads;
 use std::sync::{Arc, Mutex};
 
@@ -241,6 +242,7 @@ struct Stand {
     z: f64,
     height: f64,
     seed: f64,
+    pine: bool,
 }
 struct Stands(Vec<Stand>);
 /// Trees of the rows, counted along the row so that both directions agree.
@@ -251,7 +253,10 @@ fn line_trees(c: &Course) -> &[Stand] {
             return Stands(list);
         }
         let coarse = coarse_line(c);
-        for (n, &(_, height, gap, xz)) in GROVES.iter().enumerate() {
+        let more: &[Grove] = if WEB_LOOK { &[] } else { PINES };
+        for (n, &(_, height, gap, xz)) in GROVES.iter().chain(more).enumerate() {
+            // The films show pines in the first grove, north of Doksan, and in the added one.
+            let is_pine = !WEB_LOOK && (n == 0 || n >= GROVES.len());
             let rng = random(n as f64 * 6151. + 11.);
             let mut rest = gap * rng.next();
             for leg in xz.windows(4).step_by(2) {
@@ -265,7 +270,7 @@ fn line_trees(c: &Course) -> &[Stand] {
                     let seed = js::floor(rng.next() * 1e9);
                     let height = height * (0.72 + rng.next() * 0.5);
                     if let Some([d, ..]) = locate(c, &coarse, x, z).filter(|p| !c.tunnel(p[0])) {
-                        list.push(Stand { d, x, z, height, seed });
+                        list.push(Stand { d, x, z, height, seed, pine: is_pine });
                     }
                     rest += gap * (0.6 + rng.next() * 0.8);
                 }
@@ -396,7 +401,12 @@ pub fn line1_lineside(b: &Batch, a: f64, z: f64) {
             let low = t.height < 4.3;
             let width = t.height * if low { 1.05 } else { 0.72 };
             if (land.planting_clear)(t.x, t.z, if low { 0.8 } else { width * 0.4 }) {
-                tree(b, t.x, ground(t.x, t.z) - 0.12, t.z, t.height, &random(t.seed), width, low);
+                let y = ground(t.x, t.z) - 0.12;
+                if t.pine {
+                    pine(b, t.x, y, t.z, t.height, &random(t.seed));
+                } else {
+                    tree(b, t.x, y, t.z, t.height, &random(t.seed), width, low);
+                }
             }
         }
     }
