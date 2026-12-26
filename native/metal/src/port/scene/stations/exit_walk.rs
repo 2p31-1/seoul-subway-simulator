@@ -35,10 +35,14 @@ const RAMP: f64 = 1.6;
 /// Over the ground: above the yards of the town, below its lanes.
 const LIFT: f64 = 0.065;
 
-/// Exits with such a walk. Those with leaning roofs have `exit_court`, those in
-/// a wall or over the ground none.
+/// Exits with such a walk: none for those in a wall or over the ground.
 fn walks(e: &Entry) -> bool {
-    !e.above && e.roof != "wall" && !matches!(exit_shape(e).shape, Shape::Lean(_))
+    !e.above && e.roof != "wall"
+}
+/// Leaning roofs bring `exit_court`, which ends 8 m from the exit. The walk
+/// lies just under it and runs on from there.
+fn courted(e: &Entry) -> bool {
+    matches!(exit_shape(e).shape, Shape::Lean(_))
 }
 
 /// Whether a plant of this width would stand on the walk of an exit.
@@ -103,6 +107,8 @@ fn walk(b: &Batch, land: &dyn Land, e: &Entry, roof: &dyn Fn(f64, f64) -> f64, r
         land.ground(x, z)
     };
     let (half, front, back) = (e.width / 2., -e.length / 2., e.length / 2.);
+    let court = courted(e);
+    let lift = if court { 0.04 } else { LIFT };
     // Out from a point until the pavement of a street, or the street itself.
     let way = |from: [f64; 2], out: [f64; 2]| {
         for d in js::upto(0., STREET, 0.5) {
@@ -139,7 +145,7 @@ fn walk(b: &Batch, land: &dyn Land, e: &Entry, roof: &dyn Fn(f64, f64) -> f64, r
     };
     let inside = |i: usize, j: usize| spans(i, j).into_iter().flatten().all(|(w, d)| d < w.far + 0.01);
     let height = |i: usize, j: usize| {
-        let base = ground(us[i], vs[j]) + LIFT;
+        let base = ground(us[i], vs[j]) + lift;
         let rise = |(w, d): (Reach, f64)| {
             let t = js::max(0., js::min(1., 1. - (w.far - d) / RAMP));
             w.top.map_or(base, |top| base + (top - 0.03 - base) * t)
@@ -169,7 +175,7 @@ fn walk(b: &Batch, land: &dyn Land, e: &Entry, roof: &dyn Fn(f64, f64) -> f64, r
         })
     };
     // The patch that `subway_entrances` lays at the mouth.
-    let [a0, a1, a2, a3] = e.apron;
+    let [a0, a1, a2, a3] = if court { [3.6, 3.6, 6.2, 2.4] } else { e.apron };
     let patch = |u: f64, v: f64| u > -half - a0 && u < half + a1 && v > front - a2 && v < back + a3;
     street_materials(&b.kit);
     let mut laid = vec![false; us.len() * vs.len()];
@@ -214,7 +220,9 @@ fn walk(b: &Batch, land: &dyn Land, e: &Entry, roof: &dyn Fn(f64, f64) -> f64, r
         let [a, b, c, d] = [height(i, j), height(i + 1, j), height(i + 1, j + 1), height(i, j + 1)];
         if p > q { a + (b - a) * p + (c - b) * q } else { a + (d - a) * q + (c - d) * p }
     };
-    guide_way(b, land, e, &at, &way, &slab, road);
+    if !court {
+        guide_way(b, land, e, &at, &way, &slab, road);
+    }
     // Away from the street the walk ends at a kerb, with a hedge behind some.
     let rng = random(js::abs(e.x * 7. + e.z * 13.) + 5.);
     let green = rng.next() < 0.45;
@@ -228,7 +236,7 @@ fn walk(b: &Batch, land: &dyn Land, e: &Entry, roof: &dyn Fn(f64, f64) -> f64, r
             if !end || land.paving(x, z).is_finite() || road(x, z, 0.6) || roof(x, z) > f64::NEG_INFINITY || closed(edge + o * 0.5, mid) || passed(edge + o * 0.5, mid) {
                 continue;
             }
-            let y = ground(edge, mid) + LIFT;
+            let y = ground(edge, mid) + lift;
             let [p, q] = at(edge + o * 0.06, mid);
             b.block(Mat::GRANITE, p, y + 0.01, q, 0.12, 0.16, vs[j + 1] - vs[j], 0xb3b1aa, e.yaw);
             // None beside the way out itself, where a hedge would hide the sign.
