@@ -462,6 +462,11 @@ const SANGBONG: &[(f64, f64)] =
 /// layer -4). 경의선 레일보다 약 10 m 낮게 두었다. 내려가기 전에는 나란한 경의선과 같은
 /// 높이다. 기울기는 28‰ 아래. 추정.
 const NEUNGGOK: &[(f64, f64)] = &[(300., 13.7), (560., 13.8), (1000., 3.4), (1229., 3.)];
+/// 서해선 신현과 시흥시청 사이. 신현에서 527 m에 굴을 나와(OSM 605009663) 851, 1133, 2019 m의
+/// 다리 셋을 건너고 2799 m에 다시 굴로 든다(605009665). 국토교통부 전면 주행 영상
+/// Ym81vVETkzY에서 어귀 뒤는 옹벽 사이의 오르막(63초), 가운데는 들판과 높이가 비슷한 터에
+/// 측선이 놓인 평지(66, 69초)다. 높이는 64 m 고도 격자에 맞춘 추정.
+const SINHYEON: &[(f64, f64)] = &[(200., -8.), (900., 10.), (1300., 10.), (1500., 8.8), (2400., 8.8), (3300., -8.)];
 /// 역에서 하행 쪽으로 잰 점들로 그 구간의 높이를 바꾼다.
 fn level(stop: f64, dir: f64, points: &[(f64, f64)], profile: &mut Vec<[f64; 3]>) {
     let [a, z] = [points[0].0, points[points.len() - 1].0];
@@ -480,7 +485,10 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
                 level(d, dir, &points, profile);
             }
         }
-        "Ki" => find("능곡").into_iter().for_each(|d| level(d, dir, NEUNGGOK, profile)),
+        "Ki" => {
+            find("능곡").into_iter().for_each(|d| level(d, dir, NEUNGGOK, profile));
+            find("신현").into_iter().for_each(|d| level(d, dir, SINHYEON, profile));
+        }
         _ => return,
     }
     profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
