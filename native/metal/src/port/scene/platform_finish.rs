@@ -1063,19 +1063,24 @@ fn granite(c: &Pen, w: f64, h: f64) {
     let rng = random(645.);
     c.set_fill_style(css("#efeeec"));
     c.fill_rect(0., 0., w, h);
-    let speckle = ["#8a898799", "#ffffff99", "#b9b7b399", "#5f5e5e99"].map(css);
-    for n in 0..15000 {
-        c.set_fill_style(speckle[n % 4]);
-        let (x, y) = (rng.next() * w, rng.next() * h);
-        let (w, h) = (1. + rng.next() * 2.4, 1. + rng.next() * 2.4);
-        c.fill_rect(x, y, w, h);
+    if WEB_LOOK {
+        let speckle = ["#8a898799", "#ffffff99", "#b9b7b399", "#5f5e5e99"].map(css);
+        for n in 0..15000 {
+            c.set_fill_style(speckle[n % 4]);
+            let (x, y) = (rng.next() * w, rng.next() * h);
+            let (w, h) = (1. + rng.next() * 2.4, 1. + rng.next() * 2.4);
+            c.fill_rect(x, y, w, h);
+        }
+    } else {
+        grains(c, w, h, 645., &["#8a898799", "#ffffff99", "#b9b7b399", "#5f5e5e80", "#d6d4d0a0"], 50000);
     }
     c.set_fill_style(css("#6d6b68"));
+    let joint = w / 256.;
     for i in 0..4 {
         let x = i as f64 * w / 4.;
-        c.fill_rect(x, 0., 2., h);
+        c.fill_rect(x, 0., joint, h);
         for j in 0..2 {
-            c.fill_rect(x, j as f64 * h / 2. + if i % 2 == 1 { h / 4. } else { 0. }, w / 4., 2.);
+            c.fill_rect(x, j as f64 * h / 2. + if i % 2 == 1 { h / 4. } else { 0. }, w / 4., joint);
         }
     }
 }
@@ -1254,13 +1259,20 @@ fn clay(c: &Pen, w: f64, h: f64, upright: bool) {
 }
 /// Grey granite of the Bundang line south of Seonjeongneung: quartz, feldspar
 /// and mica 3 to 7 mm across, on 1.6 m of wall (photographs 3528, 942, 5916
-/// and 2679). Grains that cross an edge go on at the opposite one.
+/// and 2679).
 fn grain(c: &Pen, w: f64, h: f64) {
     c.set_fill_style(css("#e6e7e9"));
     c.fill_rect(0., 0., w, h);
-    let rng = random(3528.);
-    let tone = ["#6b6c709e", "#ffffffb2", "#a4a5a8b2", "#4648508c", "#c3c4c7cc"].map(css);
-    for n in 0..52000 {
+    grains(c, w, h, 3528., &["#6b6c709e", "#ffffffb2", "#a4a5a8b2", "#4648508c", "#c3c4c7cc"], 52000);
+}
+/// Pixels of a square of granite slabs.
+const STONES: f64 = if WEB_LOOK { 512. } else { 1024. };
+/// Uneven grains 2 to 7 mm across, at 1.2 to 1.6 mm for each pixel. Those that cross an edge go
+/// on at the opposite one.
+fn grains(c: &Pen, w: f64, h: f64, seed: f64, tone: &[&str; 5], count: usize) {
+    let rng = random(seed);
+    let tone = tone.map(css);
+    for n in 0..count {
         c.set_fill_style(tone[n % 5]);
         let (x, y, r) = (rng.next() * w, rng.next() * h, 0.8 + rng.next() * 1.4);
         let (long, turn) = (r * (0.8 + rng.next() * 0.9), rng.next() * js::PI);
@@ -1285,20 +1297,25 @@ fn grain(c: &Pen, w: f64, h: f64) {
 fn flamed(c: &Pen, w: f64, h: f64) {
     c.set_fill_style(css("#e2dfdb"));
     c.fill_rect(0., 0., w, h);
-    let rng = random(756.);
-    let speckle = ["#8f898478", "#ffffff90", "#5f5a5668", "#c4b9ae80"].map(css);
-    for n in 0..13000 {
-        c.set_fill_style(speckle[n % 4]);
-        let (x, y) = (rng.next() * w, rng.next() * h);
-        let (w, h) = (1.5 + rng.next() * 2.6, 1.5 + rng.next() * 2.6);
-        c.fill_rect(x, y, w, h);
+    if WEB_LOOK {
+        let rng = random(756.);
+        let speckle = ["#8f898478", "#ffffff90", "#5f5a5668", "#c4b9ae80"].map(css);
+        for n in 0..13000 {
+            c.set_fill_style(speckle[n % 4]);
+            let (x, y) = (rng.next() * w, rng.next() * h);
+            let (w, h) = (1.5 + rng.next() * 2.6, 1.5 + rng.next() * 2.6);
+            c.fill_rect(x, y, w, h);
+        }
+    } else {
+        grains(c, w, h, 756., &["#8f898480", "#ffffff90", "#5f5a5670", "#c4b9ae90", "#a59d9670"], 46000);
     }
     c.set_fill_style(css("#4a4745"));
+    let joint = w * 3. / 512.;
     for x in [0., w / 2.] {
-        c.fill_rect(x, 0., 3., h);
+        c.fill_rect(x, 0., joint, h);
     }
-    c.fill_rect(0., 0., w / 2., 3.);
-    c.fill_rect(w / 2., h / 2., w / 2., 3.);
+    c.fill_rect(0., 0., w / 2., joint);
+    c.fill_rect(w / 2., h / 2., w / 2., joint);
 }
 
 /// Label of the rescue equipment locker, without the operator's mark.
@@ -1734,7 +1751,7 @@ pub fn finish_materials(kit: &Surfaces) {
         });
         set("wall-board", board.repeating(), 0.36, 0.02);
         set("wall-grain", canvas_map(1024., 1024., grain).repeating(), 0.38, 0.02);
-        set("wall-speckle", canvas_map(512., 512., flamed).repeating(), 0.42, 0.02);
+        set("wall-speckle", canvas_map(STONES, STONES, flamed).repeating(), 0.42, 0.02);
         set("ceiling-panel", tiles(2, 1, 1.4, "#8c8a86", false), 0.82, 0.02);
         let marble = marble_map(false);
         // Square post 0.85 m wide. Each face of the unit box carries the whole map.
@@ -1743,7 +1760,7 @@ pub fn finish_materials(kit: &Surfaces) {
         set("wall-folded", folded, 0.2, 0.02);
         slab.repeat = v2(0.35, 1.2);
         set("wall-marble", marble, 0.24, 0.02);
-        set("wall-granite", canvas_map(512., 512., granite).repeating(), 0.36, 0.02);
+        set("wall-granite", canvas_map(STONES, STONES, granite).repeating(), 0.36, 0.02);
         set("post-marble", slab, 0.24, 0.02);
         // Polished speckled granite of the eight-sided posts at Nowon.
         let mut speckle = canvas_map(256., 256., |c, w, h| {
