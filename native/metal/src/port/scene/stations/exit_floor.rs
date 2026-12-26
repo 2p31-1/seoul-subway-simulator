@@ -57,7 +57,7 @@ impl Kerb {
         Some(Self { line, inward })
     }
     /// How far a point outside lies from it, and the top of the pavement there.
-    fn from(&self, x: f64, z: f64) -> Option<[f64; 2]> {
+    fn away(&self, x: f64, z: f64) -> Option<[f64; 2]> {
         let l = &self.line;
         let (dx, dz) = (l.u - l.x, l.v - l.z);
         let t = js::max(0., js::min(1., ((x - l.x) * dx + (z - l.z) * dz) / (dx * dx + dz * dz)));
@@ -144,7 +144,7 @@ impl<'a> ExitFloor<'a> {
         if top.is_finite() {
             return if walked(top) { top - UNDER } else { base };
         }
-        let near = self.kerbs.iter().filter_map(|k| k.from(x, z)).filter(|k| k[0] < RAMP[1]).min_by(|a, b| a[0].total_cmp(&b[0]));
+        let near = self.kerbs.iter().filter_map(|k| k.away(x, z)).filter(|k| k[0] < RAMP[1]).min_by(|a, b| a[0].total_cmp(&b[0]));
         let Some([away, top]) = near.filter(|k| walked(k[1])) else { return base };
         let up = top - UNDER - base;
         // The forecourts have a ramp of their own.
