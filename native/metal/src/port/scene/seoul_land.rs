@@ -1104,6 +1104,28 @@ const LOOSE: [[f64; 2]; 2] = [[-31879.5, -8089.7], [65366., -35602.6]];
 fn loose(x: f64, z: f64) -> bool {
     LOOSE.iter().any(|[u, v]| js::hypot(&[x - u, z - v]) < 3.)
 }
+/// 국수역 문산행 승강장 바깥의 둘째 대피선(OSM 399026482). 승강장에서 찍은 사진 넷에는 대피선이 하나뿐이고
+/// 바로 뒤에 방음벽이 있다. 승강장 밖에서도 없는지는 추정이다. 양 끝의 분기기 사이를 통째로 뺀다.
+const GUKSU: [[f64; 2]; 9] = [
+    [37537.3, 5454.3],
+    [37506.7, 5470.8],
+    [37482.8, 5480.8],
+    [37455.9, 5488.8],
+    [37408.1, 5502.4],
+    [36896.8, 5642.6],
+    [36879.8, 5646.2],
+    [36862.9, 5648.5],
+    [36823.8, 5653.5],
+];
+fn not_in_photos(x: f64, z: f64) -> bool {
+    let beside = |w: &[[f64; 2]]| {
+        let ([a, b], [u, v]) = (w[0], w[1]);
+        let (dx, dz) = (u - a, v - b);
+        let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)));
+        js::hypot(&[a + t * dx - x, b + t * dz - z]) < 0.4
+    };
+    (36800. ..37560.).contains(&x) && (5440. ..5670.).contains(&z) && GUKSU.windows(2).any(beside)
+}
 
 impl SeoulLand {
     pub fn new(course: &Arc<Course>, data: &Arc<LandData>, envelope: &Arc<Clearance>) -> Arc<Self> {
@@ -1377,8 +1399,9 @@ impl SeoulLand {
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
         let length = js::hypot(&[dx, dz]);
         let first = code.starts_with("K1");
-        let modelled: [(&'static str, &dyn Fn() -> bool); 14] = [
+        let modelled: [(&'static str, &dyn Fn() -> bool); 15] = [
             ("외톨이 토막", &|| loose(cx, cz)),
+            ("사진에 없는 선로", &|| not_in_photos(cx, cz)),
             ("광명역", &|| gwangmyeong_yard::open(cx, cz, 0.)),
             ("용산 북쪽", &|| yongsan_north_mapped(c, cx, cz)),
             ("경원 구내", &|| gyeongwon_mapped(c, cx, cz)),
@@ -1804,6 +1827,18 @@ pub(crate) mod tests {
     use super::*;
 
     use std::collections::HashSet;
+
+    /// 국수에서는 바깥 대피선의 조각만 빠지고, 승강장 쪽 대피선(399026481)은 남는다.
+    #[test]
+    fn one_refuge_track_is_left_at_guksu() {
+        let yards = crate::seoul::pack::yards();
+        let rows = yards.values().flat_map(|r| r.iter()).filter(|[x, z, u, v]| not_in_photos((x + u) / 2., (z + v) / 2.));
+        let long: f64 = rows.map(|[x, z, u, v]| js::hypot(&[u - x, v - z])).sum();
+        assert!((700. ..800.).contains(&long), "{long}");
+        for [x, z] in [[37439.3, 5488.8], [37152., 5568.8], [36964.9, 5620.1]] {
+            assert!(!not_in_photos(x, z), "{x} {z}");
+        }
+    }
 
     /// `cargo test --release -- --ignored --nocapture seoul_land::tests::timing`
     #[test]

@@ -4809,6 +4809,7 @@
 {"id": "rails-bridge-dorasan", "route": "KcD", "dir": -1, "station": "도라산", "offset": -60, "view": "free", "world": [-23797, 41.5, -36907, -23815, 17.5, -36925], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "옆 선로가 짧은 다리로 이어지는 자리"},
 {"id": "rails-bridge-pyeongtaek", "route": "K1S", "dir": -1, "station": "평택", "offset": 600, "view": "free", "world": [9096, 35.8, 63318, 9078, 11.8, 63300], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "옆 선로가 짧은 다리로 이어지는 자리"},
 {"id": "rails-bare-susaek", "route": "KcS", "dir": -1, "station": "수색", "offset": 900, "view": "free", "world": [-8071, 27.4, -2243, -8081, 15.4, -2253], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "지도에 비전화로 적힌 유치선"},
+{"id": "rails-guksu-refuge", "route": "Kc", "dir": -1, "station": "국수", "offset": 80, "view": "free", "world": [37185, 75.0, 5590, 37165, 55.0, 5565], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "문산행 승강장 바깥의 대피선은 하나"},
 {"id": "rails-bare-gwangundae", "route": "KfG", "dir": 1, "station": "광운대", "offset": 150, "view": "free", "world": [7569, 35.7, -6165, 7559, 23.7, -6175], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "지도에 비전화로 적힌 측선"}
 ]
 }
