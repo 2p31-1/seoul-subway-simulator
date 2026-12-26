@@ -11,7 +11,7 @@ use super::own_halls::Post;
 use super::platform_form::{Vents, air_outlet};
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::concourse::Hall;
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::station_font;
@@ -165,6 +165,9 @@ fn floor_plate(b: &Batch, d: f64, x: f64, y: f64) {
 /// (#20123). They keep clear of the name board, which faces `front`.
 #[allow(clippy::too_many_arguments)]
 pub fn transfer_sheets(b: &Batch, route: &str, id: &str, d: f64, x: f64, floor: f64, radius: f64, front: f64) {
+    if !WEB_LOOK && (route, id) == ("K6", "612") {
+        return bulgwang_sheets(b, d, x, floor, radius, front);
+    }
     if (route, id) != ("K4", "421") {
         return;
     }
@@ -199,6 +202,70 @@ pub fn transfer_sheets(b: &Batch, route: &str, id: &str, d: f64, x: f64, floor: 
         b.wrap(sheet, d, x, floor + 1.85, r, tall, yaw, WHITE);
     }
 }
+/// The columns of Bulgwang on Line 6 carry the way to Line 3: a pale board with
+/// an orange head and the stops of both ways on one face (24764), and a narrow
+/// black blade on the other (824). The names of the stops are left as ticks.
+/// Which columns carry them is an estimate.
+fn bulgwang_sheets(b: &Batch, d: f64, x: f64, floor: f64, radius: f64, front: f64) {
+    const ORANGE: &str = "#e0662c";
+    let board = print(b, "Bulgwang column to Line 3", 384., 640., 0.95, |p| {
+        let text = |t: &str, x: f64, y: f64, size: f64, wide: f64, color: &str| {
+            p.set_font(Font::new(station_font(false, t), 700, size));
+            p.set_fill_style(css(color));
+            p.set_text_align(Align::Center);
+            p.set_text_baseline(Baseline::Middle);
+            p.fill_text(t, x, y, wide);
+        };
+        rect(p, "#1d2a55", 0., 0., 384., 640.);
+        rect(p, "#f2f3f0", 7., 7., 370., 626.);
+        rect(p, ORANGE, 7., 7., 370., 82.);
+        text("3호선 갈아타는 곳", 192., 38., 36., 350., "#ffffff");
+        text("Transfer to Line 3", 192., 72., 20., 300., "#ffffff");
+        rect(p, "#8d9298", 191., 96., 2., 525.);
+        for (mid, way) in [(100., "오금 방면"), (286., "대화 방면")] {
+            text(way, mid, 120., 30., 170., "#20242a");
+            stroke(p, ORANGE, 8., &[[mid, 168.], [mid, 604.]]);
+            for i in 0..14 {
+                let y = 170. + 33. * f64::from(i);
+                p.set_fill_style(css("#f2f3f0"));
+                p.begin_path();
+                p.arc(mid, y, 7., 0., PI * 2.);
+                p.fill();
+                rect(p, "#565b62", mid + 17., y - 3., 40., 6.);
+            }
+        }
+    });
+    let r = radius + 0.012;
+    let tall = r * WRAP_ANGLE * 640. / 384.;
+    let yaw = -front * 0.16;
+    b.wrap(board, d, x, floor + 1.04, r, tall, yaw, WHITE);
+    let blade = print(b, "Bulgwang blade to Line 3", 128., 512., 0.95, |p| {
+        let text = |t: &str, y: f64, size: f64, color: &str| {
+            p.set_font(Font::new(station_font(false, t), 700, size));
+            p.set_fill_style(css(color));
+            p.set_text_align(Align::Center);
+            p.set_text_baseline(Baseline::Middle);
+            p.fill_text(t, 64., y, 116.);
+        };
+        rect(p, "#1b1d21", 0., 0., 128., 512.);
+        stroke(p, "#ffffff", 8., &[[92., 40.], [36., 40.]]);
+        stroke(p, "#ffffff", 8., &[[54., 22.], [36., 40.], [54., 58.]]);
+        for (i, t) in ["갈", "아", "타", "는", "곳"].iter().enumerate() {
+            text(t, 100. + 46. * i as f64, 40., "#ffffff");
+        }
+        p.set_fill_style(css(ORANGE));
+        p.begin_path();
+        p.arc(64., 372., 34., 0., PI * 2.);
+        p.fill();
+        text("3", 374., 46., "#ffffff");
+        text("Transfer", 446., 28., "#ffffff");
+    });
+    // The blade stands off the face turned the other way.
+    let at = d + radius + 0.02;
+    b.box_(Mat::RUBBER, at, x, floor + 1.08, 0.31, 1.27, 0.03, 0x1b1d21);
+    b.face(blade, at + 0.017, x, floor + 1.08, 0.3, 1.25, PI, WHITE, 0.);
+}
+
 /// The same things along a platform below the ground: plates in the floor
 /// 4199, 907 and 18526, exit lights 303 and 2073, a camera 18526. `x` runs
 /// between the edge and the stairs. `ceiling` is missing where the platform
