@@ -375,7 +375,7 @@ impl Simulation {
         (self.position, self.reverse_boundary) = (position, moved(s.reverse_boundary));
         (self.speed, self.accel, self.notch) = (s.speed, s.accel, s.notch);
         match &s.effort {
-            Some(effort) => self.effort = Effort { kind: self.effort.kind, ..effort.clone() },
+            Some(effort) => self.effort = effort.clone().of(self.effort.kind),
             None => self.settle(),
         }
         self.reverser = match s.reverser {

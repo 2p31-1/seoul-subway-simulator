@@ -90,6 +90,10 @@ impl Effort {
         new.set(force, f64::INFINITY);
         new
     }
+    /// Of a saved trip, for the equipment is not saved.
+    pub(crate) fn of(self, kind: Response) -> Self {
+        Self { kind, ..self }
+    }
     /// m/s² at the wheels, above nought with power.
     pub fn force(&self) -> f64 {
         self.force

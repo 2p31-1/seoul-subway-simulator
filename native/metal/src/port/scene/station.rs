@@ -645,7 +645,8 @@ impl Station {
     }
     /// The edges where doors open.
     pub fn edges(&self) -> impl Iterator<Item = &Edge> {
-        [&self.edge].into_iter().filter(|_| !self.slide_a.model.draws.is_empty()).chain(self.rows.iter().map(|r| &r.edge))
+        let own = (!self.slide_a.model.draws.is_empty()).then_some(&self.edge);
+        own.into_iter().chain(self.rows.iter().map(|r| &r.edge))
     }
     /// `open`: the doors of the player's train, if it stands here. `trains`:
     /// where the others open theirs, as in `Traffic::doors`, and how far.
