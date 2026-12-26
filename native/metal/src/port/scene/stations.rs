@@ -91,6 +91,7 @@ pub mod singil_front;
 pub mod sosa_front;
 pub mod asan_front;
 pub mod cheongsan_front;
+pub mod sema_roof;
 pub mod seryu_front;
 pub mod sinchang_front;
 pub mod osandae_front;
