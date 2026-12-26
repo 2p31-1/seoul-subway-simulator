@@ -789,7 +789,7 @@ impl Session {
         if let Some(ride) = &self.ride {
             let sim = &ride.game.sim;
             let [from, to] = saved::between(sim);
-            let (line, bound, station) = (sim.course.line.name.clone(), saved::bound(sim, &ride.pick), saved::place(&from, &to));
+            let (line, bound, station) = (sim.course.line.name.clone(), saved::bound(sim), saved::place(&from, &to));
             // Without the seconds.
             let mut time = touch::reading::clock(touch::reading::now(&ride.journey, &ride.trip));
             time.truncate(5);
@@ -878,7 +878,7 @@ impl Session {
                 let [from, to] = saved::between(sim);
                 show.debug.extend(self.debug.iter().cloned());
                 show.debug.extend(Some(&self.ui.app).filter(|s| !s.is_empty()).map(|s| format!("앱 {s}")));
-                show.debug.push(format!("{} · {} · {}", sim.course.line.name, saved::bound(sim, &ride.pick), saved::place(&from, &to)));
+                show.debug.push(format!("{} · {} · {}", sim.course.line.name, saved::bound(sim), saved::place(&from, &to)));
                 show.debug.push(format!("위치 {:.0} m · 시속 {:.1} km", sim.position, sim.speed * 3.6));
             }
             show.score = ride.scored.is_some_and(|at| ride.game.sim.elapsed - at <= 5.);

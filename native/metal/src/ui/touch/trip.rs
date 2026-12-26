@@ -105,7 +105,7 @@ pub struct Journey {
     /// Number and kind of the train of the timetable.
     #[serde(default)]
     pub train: Option<String>,
-    /// "내선순환", of a train that goes round and round.
+    /// "내선순환" or "응암순환", of a train that goes on after the last call.
     #[serde(default)]
     pub round: Option<String>,
 }

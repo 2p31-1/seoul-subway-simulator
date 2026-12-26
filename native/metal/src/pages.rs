@@ -100,12 +100,15 @@ mod tests {
     }
     #[test]
     fn freed_blocks_go_back() {
-        // Other tests use memory too, so ask for more than they do.
-        let block = vec![1u8; 1 << 30];
-        assert!(used() >= 1 << 30);
+        // Other tests use memory at the same time, but never as much as this.
+        // Zeroed pages which are not touched take none.
+        const SIZE: usize = 64 << 30;
+        let mut block = vec![0u8; SIZE];
+        block[SIZE - 1] = 1;
+        assert!(used() >= SIZE);
         let at = block.as_ptr() as usize;
         assert_eq!(at % PAGE, 0);
         drop(block);
-        assert!(used() < 1 << 30);
+        assert!(used() < SIZE);
     }
 }
