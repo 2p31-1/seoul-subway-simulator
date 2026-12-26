@@ -29,6 +29,7 @@ use super::sites_metro_d::METRO_D;
 use super::sites_metro_e::METRO_E;
 use super::sites_metro_f::METRO_F;
 use super::sites_metro_g::{self, METRO_G};
+use super::sites_metro_h::{self, METRO_H};
 use super::sites_left;
 use super::sites_outer::{self, FRONTS, MOUTHS};
 use super::sites_rest;
@@ -241,7 +242,8 @@ static SQUARES: &[Square] = &[
 /// those of the underground ones too.
 fn squares() -> impl Iterator<Item = &'static Square> {
     SQUARES.iter().chain(METRO.iter().chain(METRO_B)
-        .chain(METRO_C).chain(METRO_D).chain(METRO_E).chain(METRO_F).chain(METRO_G).chain(MOUTHS).chain(sites_suin::SQUARES).chain(sites_left::SQUARES).chain(sites_rest::SQUARES).chain(sites_street::SQUARES).chain(sites_viaduct_b::SQUARES).chain(sites_fittings::SQUARES.iter().filter(|_| sites_fittings::ON)).filter(|_| WITH_STREETS))
+        .chain(METRO_C).chain(METRO_D).chain(METRO_E).chain(METRO_F).chain(METRO_G).chain(MOUTHS).chain(sites_suin::SQUARES).chain(sites_left::SQUARES).chain(sites_rest::SQUARES).chain(sites_street::SQUARES).chain(sites_viaduct_b::SQUARES).chain(sites_fittings::SQUARES.iter().filter(|_| sites_fittings::ON))
+        .chain(METRO_H.iter().filter(|_| sites_metro_h::ON)).filter(|_| WITH_STREETS))
 }
 
 /// On the ground before an entrance: the place `right` and `out` of its door.
