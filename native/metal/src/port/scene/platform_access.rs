@@ -514,7 +514,8 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
             }
             // The fare gates stand on the island itself, at both ends.
             ("Km", "G101") => {
-                let x = gap / 2. + 0.72;
+                // Through the wide gate.
+                let x = gap / 2. + dir * if WEB_LOOK { 0.72 } else { super::stations::gurae_gates::LANE };
                 for e in [-1., 1.] {
                     level(st.d + e * (st.half - 5.2), x, st.d + e * (st.half - 0.7), x, 0.9);
                 }

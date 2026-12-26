@@ -27,10 +27,18 @@ pub fn arrangement(course: &Arc<crate::course::Course>, kit: &Arc<crate::materia
                 // Two rows: cars, then buses with the truck and the van.
                 let long = matches!(kind, RoadVehicle::Blue | RoadVehicle::Green);
                 let x = i as f64 * 4. - 14.;
-                let shape = Arc::new(road_cars::road_body(kind, lod == Lod::Mid, long.then_some("143")).bound());
+                let shape = Arc::new(road_cars::street::road_body(kind, lod == Lod::Mid, long.then_some("143")).bound());
                 let paint = [0x9aa0a4, 0x20262b, 0xe08a2a, 0xffffff, 0xffffff, 0x7c1f24, 0xe9eae6, 0x3f4d63][i];
                 let m = *Matrix4::new().compose(v3(x, 0., if long { -3.5 } else { 0. }), Quaternion::default(), v3(1., 1., 1.));
                 let mut draw = Draw::instanced(&shape, fleet, vec![Instance::new(&m, color(paint).to_array())]);
+                (draw.cast_shadow, draw.receive_shadow) = (true, true);
+                out.push(draw);
+            }
+            // The delivery bikes, on its stand and running, before them.
+            for (parked, x) in [(true, -4.), (false, -1.)] {
+                let m = *Matrix4::new().compose(v3(x, 0., 5.), Quaternion::default(), v3(1., 1., 1.));
+                let shape = road_cars::street::delivery(lod == Lod::Mid, parked);
+                let mut draw = Draw::instanced(shape, fleet, vec![Instance::new(&m, color(0xca3533).to_array())]);
                 (draw.cast_shadow, draw.receive_shadow) = (true, true);
                 out.push(draw);
             }
@@ -143,7 +151,7 @@ pub fn costs() -> Vec<String> {
             out.push(line(format!("shelter {full}"), shelter_kr::made(full, !far)));
         }
         for kind in RoadVehicle::ALL {
-            let g = road_cars::road_body(kind, far, None);
+            let g = road_cars::street::road_body(kind, far, None);
             let n = if g.indices.is_empty() { g.vertices.len() } else { g.indices.len() } / 3;
             out.push(format!("{kind:?}\t{lod:?}\t{n}\t{} vertices", g.vertices.len()));
         }

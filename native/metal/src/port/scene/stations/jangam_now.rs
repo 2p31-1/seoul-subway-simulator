@@ -106,6 +106,20 @@ fn old_place(u: f64, x: f64, y: f64) -> Vector3 {
     let n = dx.hypot(dz);
     v3(px + x * dz / n, y, pz - x * dx / n)
 }
+/// 옛 승강장과 그 앞의 침목 자리를 `room`까지 차지하는가. 지도에서 선로가 빠져 나무가 설 수 있던 자리다.
+pub fn on_old_road(x: f64, z: f64, room: f64) -> bool {
+    if (x - 6636.6).hypot(z + 14892.6) > 130. {
+        return false;
+    }
+    (-86..=92).step_by(2).any(|u| {
+        let u = f64::from(u);
+        let (p, q) = (old_place(u, 0., 0.), old_place(u, 1., 0.));
+        let (sx, sz) = (q.x - p.x, q.z - p.z);
+        let (dx, dz) = (x - p.x, z - p.z);
+        let across = dx * sx + dz * sz;
+        (dz * sx - dx * sz).abs() <= 1. + room && across > -1.6 - room && across < 5.2 + room
+    })
+}
 /// The platform left behind, with its shed and its closed gates. Sizes are those the model of the
 /// old station had, the height of the gates and their colours follow 44970.
 fn old_platform(b: &Batch, rail: f64, f: f64, ground: f64) {
@@ -274,6 +288,20 @@ mod tests {
     use crate::material::Surfaces;
     use crate::seoul::network::Database;
 
+    /// 나무는 옛 침목과 승강장 위에 서지 않고, 그 너머에는 설 수 있다.
+    #[test]
+    fn nothing_grows_on_the_old_road() {
+        for u in [-80.0_f64, -31.0, 0.0, 45.0, 84.0] {
+            for x in [-1.2_f64, 0.0, 1.2, 4.0] {
+                let p = old_place(u, x, 0.0);
+                assert!(on_old_road(p.x, p.z, 0.0), "{u} {x}");
+            }
+            for x in [-4.0_f64, 8.0] {
+                let p = old_place(u, x, 0.0);
+                assert!(!on_old_road(p.x, p.z, 0.0), "{u} {x}");
+            }
+        }
+    }
     /// 옛 승강장과 침목이 새 선로를 달리는 열차에서 떨어져 있고, 옛 정차점은 자료의 자리에 있다.
     #[test]
     fn the_old_platform_keeps_clear_of_the_new_road() {

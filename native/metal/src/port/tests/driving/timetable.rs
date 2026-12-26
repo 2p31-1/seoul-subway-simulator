@@ -121,7 +121,9 @@ fn circular_trains_begin_anywhere_and_line_6_ends_after_its_loop() {
     }
     let s = board("K6", "신내", -1., 0., |_| true);
     assert_eq!(s.destination(), "응암");
-    assert_eq!(s.course.stations[s.calls[s.calls.len() - 2]].stop.name, "새절");
+    // The train goes round the loop as its next run and is back at Eungam.
+    let names: Vec<_> = s.calls.iter().map(|c| s.course.stations[*c].stop.name.as_str()).collect();
+    assert_eq!(names[names.len() - 8..], ["새절", "응암", "역촌", "불광", "독바위", "연신내", "구산", "응암"]);
 }
 
 #[test]

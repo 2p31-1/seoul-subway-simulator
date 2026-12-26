@@ -351,9 +351,9 @@ fn block_face(b: &Batch, ground: &dyn Fn(f64, f64) -> f64, from: Vector3, to: Ve
             // Every block has its own tone, and water has run down some of the joints.
             let tone = js::abs(js::sin(p.x * 12.99 + p.z * 78.23 + k * 37.72) * 43758.55) % 1.;
             let wet = js::abs(js::sin(p.x * 3.17 + p.z * 5.31) * 9151.7) % 1. < 0.22;
-            let grey = (1. - 0.12 * tone) * if wet { 0.84 } else { 1. };
-            let shade = [0x9c, 0x95, 0x86].into_iter().fold(0, |all, c| all << 8 | (f64::from(c) * grey) as u32);
-            strip(y, y + JOINT, 0x5f5a50);
+            let grey = (1. - 0.12 * tone) * if wet { 0.92 } else { 1. };
+            let shade = [0xbd, 0xb8, 0xac].into_iter().fold(0, |all, c| all << 8 | (f64::from(c) * grey) as u32);
+            strip(y, y + JOINT, 0x7d786d);
             strip(y + JOINT, y + COURSE, shade);
         }
     }

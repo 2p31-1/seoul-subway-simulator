@@ -1,5 +1,7 @@
 use super::*;
 
+mod assembly;
+
 #[test]
 fn ktx_fits_its_place_and_budget() {
     let set = ktx_set();

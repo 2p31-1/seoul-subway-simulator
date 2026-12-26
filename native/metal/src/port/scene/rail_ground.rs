@@ -1231,6 +1231,10 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
             if shed {
                 b.pole(Mat::COLUMN, d, x + at, (bottom + top) * 0.5, 1.06, top - bottom, 0xb7b3a9);
                 hazard_band(b, d, x + at);
+            } else if platform.is_none() && c.line.code == "Kb" && matches!(&*c.nearest(d).stop.code, "I201" | "I202") {
+                // One round pale column under each head by Wanggil (Commons,
+                // Q20823455_Wanggil_Station_Panorama.jpg). Its girth is an estimate.
+                b.pole(Mat::COLUMN, d, x + at, (bottom + top) * 0.5, 0.9, top - bottom, 0xc4c5c1);
             } else if platform.is_none() && super::props::placing::round_pier(c, d) {
                 b.pole(Mat::COLUMN, d, x + at, (bottom + top) * 0.5, super::props::placing::ROUND, top - bottom, super::props::placing::round_color(c));
             } else {

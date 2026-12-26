@@ -28,7 +28,7 @@ use super::daebang_platforms::{beside_island, on_island};
 use super::hanyang_yard::{Overlay, hanyang_overlay};
 use super::loop_rows::{close_row, loop_row};
 use super::stations::neighbour::neighbour_mapped;
-use super::wide_yards::{on_suwon_island, wide_row};
+use super::wide_yards::{on_cheonan_island, on_suwon_island, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
@@ -66,7 +66,7 @@ use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
 use super::wayside::road_axes;
 use super::siding_map::Span as SidingSpan;
-use super::siding_slopes::draw_bank;
+use super::siding_slopes::{draw_bank, draw_end};
 use super::yard_joins::{Join, Piece, YardMap, led_on, loose_ends, yard_joins};
 use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
@@ -869,7 +869,7 @@ fn inside(c: &Course, s: f64, portals: &[f64], walled: &dyn Fn(f64) -> bool) -> 
     if mouth < 1. && walled(near + if near < s { -4. } else { 4. }) { SKY - mouth } else { mouth }
 }
 
-/// `RoadGrade::cut`: the surface at a 32 m vertex, lowered under the roads.
+/// `RoadGrade::cut`: the surface at a 32 m vertex, lowered or filled up under the roads.
 pub type Carve = dyn Fn(f64, f64, f64) -> f64 + Send + Sync;
 /// Vertices of a 1024 m square.
 type Block = Box<[OnceLock<f64>; 1024]>;
@@ -1740,7 +1740,14 @@ impl SeoulLand {
         for track in self.siding_bridges(cell) {
             self.sidetrack(b, track, true);
         }
-        super::siding_ends::siding_ends(b, cell, |x, z| self.siding_level(x, z));
+        // 다른 선로의 위에서 끝나는 노반은 바닥판이라 비탈을 두지 않는다.
+        let bank = |at: [f64; 2], out: [f64; 2], rail: f64| {
+            let row = [at[0], at[1], at[0] + out[0] * 5., at[1] + out[1] * 5.];
+            if !WEB_LOOK && self.bed_parts(row, rail - 0.593, rail - 0.593).iter().all(|part| part.1.is_none()) {
+                draw_end(b, &PAVING, &self.surface, at, out, rail - 0.593, &|x, z, level| self.open_to_bank(x, z, level));
+            }
+        };
+        super::siding_ends::siding_ends(b, cell, |x, z| self.siding_level(x, z), bank);
         super::props::placing::track_ends(b, cell, |x, z| self.siding_level(x, z));
         let clear = |x: f64, z: f64| self.envelope.floor(x, z, 1.2, 1.2, 0.) == f64::NEG_INFINITY;
         yard_portals(b, cell, &|x, z| self.formation(x, z), &clear);
@@ -1961,6 +1968,7 @@ impl SeoulLand {
                     && !on_platform(&self.course, px, pz)
                     && !on_island(&self.course, px, pz)
                     && !on_suwon_island(&self.course, px, pz)
+                    && (WEB_LOOK || !on_cheonan_island(&self.course, px, pz))
                     && !cheongnyangni_yard::on_mainline_island(px, pz)
                     && !under_flyover(&self.course, px, pz)
                     && (WEB_LOOK || !on_mainline_island(px, pz, 0.3))
@@ -2093,6 +2101,7 @@ impl Land for SeoulLand {
             && !super::stations::chowol_hall::chowol_ground(x, z, width)
             && !super::stations::plaza::paved(x, z, width)
             && !on_mainline_island(x, z, 0.3 * width)
+            && (WEB_LOOK || !super::stations::jangam_now::on_old_road(x, z, 0.3 * width))
             && !super::jichuk::over(&self.course, x, z, 0.3 * width)
             // A trunk in front of an exit bars the way, and its crown hides the sign.
             && !super::subway_entrances::at_entrance(x, z, js::min(width * 0.25, 1.5))

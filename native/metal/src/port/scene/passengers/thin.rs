@@ -438,6 +438,7 @@ impl Rack {
                 ends[k * step][lod] = [from, mesh.indices.len() as u32];
             }
             mesh.vertices.extend_from_slice(&whole.vertices);
+            super::surface_detail::apply(first + k * step, whole, &mut mesh.vertices[base as usize..]);
         }
         mesh.extra = (0..some().next().unwrap().extra.len())
             .map(|k| {

@@ -856,9 +856,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // Trains arrive at platform 4 on their left and leave from 2, on the island
         // between the two roads (split_side.rs).
         let chuncheon = on && key.starts_with("Kf") && code == "P140";
-        // The map draws one island at Sinjung-dong and Bucheon City Hall, but
-        // photos show a wall opposite the doors with signs for both directions.
-        let walled = key == "K7" && matches!(code, "754" | "755");
+        // Sinjung-dong and Bucheon City Hall lie between two bores that run far
+        // apart (docs/seoul-line7-tunnels.md). Both directions open their doors on
+        // the left, onto an island with rooms down its middle.
+        let apart = key == "K7" && matches!(code, "754" | "755");
         // Both directions of the Sinjeong branch use platform 3, beyond the road of
         // the loop for Mullae.
         let sinjeong = key == "K2D" && name == "신도림";
@@ -873,7 +874,6 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             || sinjeong
             || balgok
             || dobongsan
-            || walled
             || yongsan
             || cheongnyangni
             || looped
@@ -1351,7 +1351,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             crate::scene::split_side::DONGTAN_DECK
         } else if key == "Kc" && name == "지평" {
             6.2
-        } else if key == "K3" && matches!(name, "충무로" | "교대") || key == "K4" && name == "사당" {
+        } else if key == "K3" && matches!(name, "충무로" | "교대") || key == "K4" && name == "사당" || apart {
             11.4
         } else if key == "Kp" && island {
             10.

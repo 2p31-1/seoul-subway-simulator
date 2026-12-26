@@ -39,7 +39,7 @@ fn words(p: &Pen, text: &str, [x, y]: [f64; 2], size: f64, wide: f64, align: Ali
 }
 
 /// A picture that hangs with its middle at `[east, u]`, `y` over B3, and faces along `n`.
-fn picture(w: &Way, key: Mat, at: [f64; 2], n: [f64; 2], y: f64, [wide, high]: [f64; 2]) {
+pub fn picture(w: &Way, key: Mat, at: [f64; 2], n: [f64; 2], y: f64, [wide, high]: [f64; 2]) {
     let c = w.point(at, y);
     let q = w.point([at[0] + n[0], at[1] + n[1]], y);
     let (nx, nz) = (q.x - c.x, q.z - c.z);
@@ -528,7 +528,7 @@ pub fn tracks(w: &Way, across: &[f64], west: &dyn Fn(f64) -> f64, east: &dyn Fn(
             let at = |u: f64, t: f64| [edge(u) + s * t, u];
             // Under the edge of the platform, and over its doors.
             w.beam(Mat::CEMENT, at(a, -0.1), at(z, -0.1), 0.2, [BED, RISE - 0.05], 0x77776f);
-            w.beam(Mat::CEMENT, at(a, -0.1), at(z, -0.1), 0.2, [TOP + 0.2, VAULT], 0x74746f);
+            w.beam(Mat::CEMENT, at(a, -0.1), at(z, -0.1), 0.2, [TOP + 0.23, VAULT], 0x74746f);
             w.beam(Mat::STEEL, at(a, 0.02), at(z, 0.02), 0.05, [RISE - 0.12, RISE], 0x8d9295);
             // Cables along the wall.
             for y in [0.5, 0.66] {

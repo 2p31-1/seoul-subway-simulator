@@ -295,6 +295,9 @@ pub fn lift(b: &Batch, d: f64, x: f64, s: f64, f: f64, [deep, high]: [f64; 2]) {
     b.sweep(Mat::BUMPS, call - 0.3, call + 0.3, &[P(js::min(near, far), f + 0.012), P(js::max(near, far), f + 0.012)], TACTILE_TINT, 0.3, 3.2);
 }
 
+/// Half of the wall that a door takes, and what stays clear of deep things on either side.
+const DOOR: f64 = 1.1;
+const BESIDE: f64 = 0.6;
 /// What the hall leaves free: `bare` as in `line2_halls::Upper`, `gates` the
 /// left end of the row, `color` that of the doors, `top` the ceiling.
 pub fn hall_walls(b: &Batch, id: &str, hall: &Hall, bare: &dyn Fn(f64, f64, usize) -> bool, gates: Option<f64>, color: u32, top: f64) {
@@ -327,6 +330,14 @@ pub fn hall_walls(b: &Batch, id: &str, hall: &Hall, bare: &dyn Fn(f64, f64, usiz
         let n = js::floor(js::abs(to - from) / 0.5);
         js::upto(0., n, 1.).map(|i| from + i * step).find(|&d| free(side, d, half))
     };
+    // A door right beside lockers or machines is hidden behind their depth, and nobody
+    // could carry anything through it.
+    let door_at = |side: usize, from: f64, to: f64| {
+        let (x, s) = walls[side];
+        let step = if to > from { 0.5 } else { -0.5 };
+        let open = |d: f64| [-1., 1.].iter().all(|o| b.clear(d + o * (DOOR + BESIDE / 2.), x, s, BESIDE / 2., [0.3, 0.8], [y + 0.2, y + 1.9]));
+        js::upto(0., js::floor(js::abs(to - from) / 0.5), 1.).map(|i| from + i * step).find(|&d| free(side, d, DOOR) && open(d))
+    };
     let odd = id.bytes().map(usize::from).sum::<usize>() % 2 == 1;
     let hand = |side: usize, d: f64| walls[side].1 * b.layout_sign(d);
     let steel = |side: usize, d: f64, tall: bool| {
@@ -357,7 +368,7 @@ pub fn hall_walls(b: &Batch, id: &str, hall: &Hall, bare: &dyn Fn(f64, f64, usiz
         defibrillator(b, d - r * 1.9, x, s, y);
         door(b, d - r * 0.5, x, s, y, color);
         steel(0, d + r * 1.5, true);
-    } else if let Some(d) = seek(0, from - 0.8, to, 1.1) {
+    } else if let Some(d) = door_at(0, from - 0.8, to) {
         door(b, d, x, s, y, color);
     } else if let Some(d) = seek(0, from - 1.1, to, 0.65) {
         steel(0, d, odd);
@@ -369,7 +380,7 @@ pub fn hall_walls(b: &Batch, id: &str, hall: &Hall, bare: &dyn Fn(f64, f64, usiz
         if from <= to {
             continue;
         }
-        if wants && let Some(d) = seek(side, from, to, 1.1) {
+        if wants && let Some(d) = door_at(side, from, to) {
             door(b, d, x, s, y, color);
         } else if let Some(d) = seek(side, from, to, 0.7) {
             steel(side, d, wants);

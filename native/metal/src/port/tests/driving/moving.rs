@@ -141,6 +141,48 @@ fn a_train_stands_at_the_chosen_station_and_goes_on() {
     assert!(count > 200 && wrong.is_empty(), "{}곳\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// 신내에서 온 6호선 열차는 응암에서 끝나지 않고 순환 구간을 돌아 다시 신내로 간다.
+#[test]
+fn a_line_six_train_goes_round_the_loop_and_back() {
+    for booked in [true, false] {
+        let (pick, mut game) = board("K6", -1., booked).unwrap();
+        let first = pick.booking.as_ref().map(|b| b.run.number.clone());
+        let mut seen = vec![];
+        let s = &mut game.sim;
+        while s.phase != Phase::End && s.elapsed < 9000. {
+            s.step(1.);
+            if s.doors == 1. && seen.last() != Some(&s.current) {
+                seen.push(s.current);
+            }
+        }
+        let names: Vec<_> = seen.iter().map(|&i| game.sim.course.stations[i].stop.name.as_str()).collect();
+        assert_eq!(names[names.len() - 8..], ["새절", "응암", "역촌", "불광", "독바위", "연신내", "구산", "응암"], "{booked}");
+        let sim = &game.sim;
+        let (to, next) = RAILWAY.onward(&pick, sim, look(sim), wishes(), NOW).expect("다시 신내로 가지 않음");
+        assert_eq!((to.dir, &*next.sim.current_platform().stop.name), (1., "응암"));
+        let ahead = next.sim.course.stations[next.sim.calls[1]].stop.name.clone();
+        assert_eq!(ahead, "새절", "{booked}");
+        assert!((-1. ..200.).contains(&(clock(&next) - clock(&game))), "{booked}: {}", clock(&next) - clock(&game));
+        if booked {
+            let number = &sim.plan.train.as_ref().unwrap().number;
+            assert_ne!(Some(number), first.as_ref());
+            assert_eq!(*number, next.sim.plan.train.as_ref().unwrap().number);
+        }
+        // 같은 자리에 같은 쪽을 보고 선다.
+        let (a, b) = (sim.course.frame(sim.position), next.sim.course.frame(next.sim.position));
+        assert!((a.x - b.x).hypot(a.z - b.z) < 3. && (a.yaw - b.yaw).cos() > 0.99, "{booked}: {} m", (a.x - b.x).hypot(a.z - b.z));
+        // 직접 몰았으면 결과를 보도록 응암에서 끝난다.
+        game.sim.mode = Mode::Drive;
+        let driven = RAILWAY.onward(&pick, &game.sim, look(&game.sim), wishes(), NOW);
+        assert!(driven.is_none(), "{booked}");
+        let mut s = next.sim;
+        for _ in 0..600 {
+            s.step(1.);
+        }
+        assert!(s.current > 6, "{booked}: {}", s.current);
+    }
+}
+
 /// 급행이 지나는 역은 완행으로 갈아타야 한다고 알리고, 옮기면 완행이 서 있다.
 #[test]
 fn a_station_the_express_passes_is_reached_by_a_local() {

@@ -49,7 +49,7 @@ struct Tracks {
     level: Box<dyn Fn(f64, f64) -> f64 + Send + Sync>,
 }
 impl SideTracks {
-    /// `ground`는 도로를 깎기 전의 땅이다. 깎은 뒤의 땅은 이보다 높지 않으므로 그 위의
+    /// `ground`는 도로를 깎기 전의 땅이다. 측선 둘레의 땅은 돋우지 않으므로 그 위의
     /// 측선도 여기서 구한 높이를 넘지 않는다.
     pub fn new(c: &Arc<Course>, data: &Arc<LandData>, ground: Arc<dyn Surface>, envelope: &Arc<Clearance>) -> Self {
         let (c, yards, envelope, levels) = (c.clone(), data.clone(), envelope.clone(), SidetrackLevels::default());

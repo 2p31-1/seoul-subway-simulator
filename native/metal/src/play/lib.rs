@@ -207,8 +207,6 @@ pub struct Session {
     shelf: names::Shelf,
     /// Measured by the app for the debug mode, one reading per line.
     pub debug: Vec<String>,
-    /// Version of the app, for the same.
-    pub about: String,
     /// Milliseconds since 1970.
     wall: f64,
     now: f64,
@@ -241,7 +239,6 @@ impl Session {
             meter: Meter::default(),
             shelf: names::Shelf::default(),
             debug: Vec::new(),
-            about: String::new(),
             wall: 0.,
             now: 0.,
             wheeled: 0.,
@@ -414,6 +411,9 @@ impl Session {
             self.ui.toast("이 역으로 이동할 수 없습니다.", 3100.);
             return;
         };
+        self.travel(game, pick);
+    }
+    fn travel(&mut self, game: Game, pick: Pick) {
         self.select(&pick.key, pick.index, pick.dir);
         if let Some(train) = &pick.booking {
             self.book(train);
@@ -423,6 +423,14 @@ impl Session {
         if let Some((_, ride)) = &mut self.next {
             ride.to = Some(to);
             self.ui.loading(&title(ride), "전동차 준비 중");
+        }
+    }
+    /// The train that has come round the loop at Eungam goes back to Sinnae.
+    fn come_round<S: Scene>(&mut self, scene: &S) {
+        let Some(ride) = self.ride.as_ref().filter(|r| r.game.stage == Stage::Finish) else { return };
+        let (look, preferences) = (ride.game.look(scene), convert::preferences(&self.ui.prefs));
+        if let Some((pick, game)) = self.railway.onward(&ride.pick, &ride.game.sim, look, preferences, self.wall) {
+            self.travel(game, pick);
         }
     }
     fn open(&mut self, game: Game, pick: Pick, saved: Option<Box<Simulation>>) {
@@ -781,7 +789,7 @@ impl Session {
         if let Some(ride) = &self.ride {
             let sim = &ride.game.sim;
             let [from, to] = saved::between(sim);
-            let (line, bound, station) = (sim.course.line.name.clone(), saved::bound(sim, &ride.pick), saved::place(&from, &to));
+            let (line, bound, station) = (sim.course.line.name.clone(), saved::bound(sim), saved::place(&from, &to));
             // Without the seconds.
             let mut time = touch::reading::clock(touch::reading::now(&ride.journey, &ride.trip));
             time.truncate(5);
@@ -848,6 +856,9 @@ impl Session {
                 wet: matches!(ride.game.preferences.weather, Weather::Rain | Weather::Snow),
             };
         }
+        if let Some(scene) = scene.as_deref() {
+            self.come_round(scene);
+        }
         self.effects(scene.as_deref_mut());
         self.meter.frame(now);
         self.shelf.save(now);
@@ -866,8 +877,8 @@ impl Session {
                 let sim = &ride.game.sim;
                 let [from, to] = saved::between(sim);
                 show.debug.extend(self.debug.iter().cloned());
-                show.debug.extend(Some(&self.about).filter(|s| !s.is_empty()).map(|s| format!("앱 {s}")));
-                show.debug.push(format!("{} · {} · {}", sim.course.line.name, saved::bound(sim, &ride.pick), saved::place(&from, &to)));
+                show.debug.extend(Some(&self.ui.app).filter(|s| !s.is_empty()).map(|s| format!("앱 {s}")));
+                show.debug.push(format!("{} · {} · {}", sim.course.line.name, saved::bound(sim), saved::place(&from, &to)));
                 show.debug.push(format!("위치 {:.0} m · 시속 {:.1} km", sim.position, sim.speed * 3.6));
             }
             show.score = ride.scored.is_some_and(|at| ride.game.sim.elapsed - at <= 5.);

@@ -14,6 +14,7 @@ use crate::js::{self, PI};
 use crate::material::Mat;
 use crate::scene::concourse::{rect, write};
 use crate::scene::geometry::{Batch, HALF, P, WHITE, tint};
+use crate::scene::nine_signs::NETWORK;
 
 pub struct Island<'a> {
     pub b: &'a Batch,
@@ -36,15 +37,21 @@ const OVAL: [f64; 2] = [1.7, 3.1];
 /// The totems stand this far from the middle, and are this long.
 const TOTEM: [f64; 2] = [6.2, 1.5];
 const PANEL: f64 = 0.6;
+/// The loop at either end of the raised ceiling: from the end of the island to
+/// its tip, and how long the bend is.
+const LOOP: [f64; 2] = [2.4, 1.9];
 
 impl Island<'_> {
-    /// Half the width of the raised ceiling at its lower edge.
+    /// Half the width of the raised ceiling at its lower edge. It ends in a
+    /// round loop over the gates (43557, 43559).
     pub fn wave(&self, d: f64) -> f64 {
-        self.half * (0.4 + 0.13 * js::cos((d - self.mid) * PI / 9.3))
+        let past = js::abs(d - self.mid) - (self.ends[1] - self.mid - LOOP[0] - LOOP[1]);
+        let round = js::max(0., 1. - js::max(0., past / LOOP[1]).powi(2)).sqrt();
+        self.half * (0.4 + 0.13 * js::cos((d - self.mid) * PI / 9.3)) * round
     }
     /// Half the flat part of the raised ceiling.
-    fn flat(&self, d: f64) -> f64 {
-        self.wave(d) - 0.5
+    pub fn flat(&self, d: f64) -> f64 {
+        js::max(0., self.wave(d) - 0.5)
     }
     pub fn ceiling(&self) {
         self.joints();
@@ -60,7 +67,9 @@ impl Island<'_> {
         let first = mid + js::ceil((a - mid) / PANEL) * PANEL;
         for d in js::upto(first, z - 0.01, PANEL) {
             let (inner, outer) = (self.wave(d) + 0.01, half - lip);
-            b.box_(Mat::BASE, d, centre, high, self.flat(d) * 2., 0.006, 0.012, ink);
+            if self.flat(d) > 0.05 {
+                b.box_(Mat::BASE, d, centre, high, self.flat(d) * 2., 0.006, 0.012, ink);
+            }
             for s in [-1., 1.] {
                 b.box_(Mat::BASE, d, centre + s * (inner + outer) / 2., roof, outer - inner, 0.006, 0.012, ink);
             }
@@ -79,7 +88,7 @@ impl Island<'_> {
                 b.box_(Mat::STRIP, d, centre + s * (half - 1.55), roof - 0.01, 0.88, 0.014, 0.28, 0xfafcfa);
             }
             for d in [4.5, 7.5, 10.5, 13.5].map(|k| mid + s * k) {
-                if d > a + 0.5 && d < z - 0.5 {
+                if self.flat(d) > 0.4 {
                     b.box_(Mat::STRIP, d, centre, high - 0.01, js::min(1.3, self.flat(d) * 2. - 0.1), 0.014, 0.13, 0xfafcfa);
                 }
             }
@@ -108,18 +117,19 @@ impl Island<'_> {
     fn small(&self) {
         let &Self { b, ends: [a, z], mid, centre, half, roof, high, .. } = self;
         let on = |d: f64| d > a + 0.6 && d < z - 0.6;
+        let raised = |d: f64| self.flat(d) > 0.8;
         for e in [-1., 1.] {
-            for d in [6., 12.].map(|k| mid + e * k).into_iter().filter(|&d| on(d)) {
+            for d in [6., 12.].map(|k| mid + e * k).into_iter().filter(|&d| raised(d)) {
                 for s in [-1., 1.] {
                     outlet(b, d, centre + s * (self.flat(d) - 0.38), high, 0.3);
                 }
             }
             for (k, x) in [(4.95, 0.3), (9., -0.3)] {
-                if on(mid + e * k) {
+                if raised(mid + e * k) {
                     detector(b, mid + e * k, centre + e * x, high);
                 }
             }
-            if on(mid + e * 9.9) {
+            if raised(mid + e * 9.9) {
                 hang(b, Eye::Dome(0.), [mid + e * 9.9, centre + e * 0.35], high, e);
             }
             for s in [-1., 1.] {
@@ -139,22 +149,16 @@ impl Island<'_> {
             }
         }
     }
-    /// The upright over the glazed screen, which closes the raised part.
-    pub fn close(&self, d: f64) {
-        let &Self { b, centre, roof, high, wall, .. } = self;
-        b.box_(Mat::PAINT, d, centre, (roof + high) / 2., self.wave(d) * 2. + 0.1, high - roof + 0.02, 0.08, tint(wall, 1.32));
-    }
-
     /// The outer end of a totem, towards the gates at `e`: telephone, signs that
     /// stand out to both sides, and an extinguisher on the floor.
     pub fn call(&self, e: f64) {
         let &Self { b, mid, centre, floor: f, .. } = self;
         let front = mid + e * (TOTEM[0] + TOTEM[1] / 2.);
         let facing = if e > 0. { PI } else { 0. };
-        let call = sign(b, "Gurae emergency call", 192., 720., 0.12, telephone);
+        let call = sign(b, "Gurae emergency call", 192., 720., 0.55, telephone);
         b.face(call, front + e * 0.006, centre, f + 1.31, 0.4, 1.5, facing, WHITE, 0.);
-        b.box_(Mat::STEEL, front + e * 0.012, centre, f + 1.37, 0.3, 0.26, 0.02, 0x85898b);
-        b.pole(Mat::PAINT, front + e * 0.03, centre, f + 1.37, 0.022, 0.04, 0xc8302a);
+        b.box_(Mat::STEEL, front + e * 0.012, centre, f + 1.262, 0.3, 0.26, 0.02, 0x85898b);
+        b.pole(Mat::PAINT, front + e * 0.03, centre, f + 1.262, 0.022, 0.04, 0xc8302a);
         for (s, name, draw) in [(e, "Gurae sign telephone", phone_sign as fn(&Pen)), (-e, "Gurae sign extinguisher", bottle_sign)] {
             let key = sign(b, name, 256., 256., 0.35, draw);
             let (d, x, y) = (front - e * 0.12, centre + s * 0.4, f + 2.38);
@@ -205,7 +209,7 @@ fn handset(p: &Pen, [x, y]: [f64; 2], tall: f64, ink: &str) {
     p.restore();
 }
 fn telephone(p: &Pen) {
-    const ORANGE: &str = "#d8602c";
+    const ORANGE: &str = "#ff7a3a";
     rect(p, "#4b4e54", 0., 0., 192., 720.);
     handset(p, [96., 120.], 190., ORANGE);
     write(p, "SOS", 96., 268., 70., 176., ORANGE, 800);
@@ -251,13 +255,25 @@ fn maps(p: &Pen) {
         write(p, head, x + 164., 42., 32., 290., "#f4f6f6", 700);
         match i {
             0 => {
-                const LINES: [&str; 7] = ["#2a62b8", "#3aa655", "#e0762e", "#3f9fd0", "#8a5bb0", "#a5552c", "#b8973a"];
-                for (k, ink) in LINES.into_iter().enumerate() {
-                    let t = k as f64;
-                    rect(p, ink, x + 26., 130. + t * 74., 276., 6.);
-                    rect(p, ink, x + 50. + t * 36., 120., 6., 500.);
-                    for n in 0..9 {
-                        rect(p, "#5a6066", x + 30. + f64::from(n) * 32., 140. + t * 74., 14., 5.);
+                // The pattern of the maps on the doors, stood upright.
+                let at = |[u, v]: [f64; 2]| (x + 14. + u * 0.586, 60. + v * 1.42);
+                rect(p, "#cfe3ee", x + 14., 374., 300., 26.);
+                p.set_line_width(5.);
+                for (color, stops) in NETWORK {
+                    let ink = format!("#{color:06x}");
+                    p.set_stroke_style(css(&ink));
+                    p.begin_path();
+                    for (k, q) in stops.iter().enumerate() {
+                        let (u, v) = at(*q);
+                        if k == 0 { p.move_to(u, v) } else { p.line_to(u, v) }
+                    }
+                    p.stroke();
+                    for pair in stops.windows(2) {
+                        let ((a, b), (c, d)) = (at(pair[0]), at(pair[1]));
+                        for k in 0..4 {
+                            let t = f64::from(k) / 4.;
+                            rect(p, "#ffffff", a + (c - a) * t - 2., b + (d - b) * t - 2., 4., 4.);
+                        }
                     }
                 }
             }

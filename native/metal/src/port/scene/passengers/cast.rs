@@ -9,7 +9,7 @@ use super::hand::Fingers;
 use super::laps::{self, Lying};
 use super::thin::Rack;
 use super::ground::{self, Ground};
-use super::wardrobe::{CLOTHES, FITTED, LODS, PADDED, PIECES, Piece, hands, is_pack};
+use super::wardrobe::{CLOTHES, FITTED, LODS, PADDED, PIECES, Piece, drapes, hands, is_pack};
 use crate::geom::{Matrix4, Sphere, Vector3, v3};
 use crate::material::{Mat, Material, Param, Program, Side, Surfaces, mat};
 use crate::model::{Draw, Instance, Model, ModelId, Part, SceneSink};
@@ -105,10 +105,15 @@ pub struct Lamps {
     pub x: f64,
     /// Which way they face in the space of the car.
     pub yaw: f64,
-    /// 0 when the current is off.
+    /// 0 when the current is off, and -1 in the street.
     pub power: f64,
     /// From the fittings over a platform.
     pub glow: Glow,
+}
+impl Lamps {
+    /// Nothing but the sky and the lamps of the scene, as on the pavement:
+    /// clothes are not kept as bright as in a station when the sun goes down.
+    pub const STREET: Self = Self { inside: 0., x: 0., yaw: 0., power: -1., glow: Glow { light: [0.; 3], share: 0. } };
 }
 /// People in one space: that of a car, or the world around the eye.
 pub struct Cast {
@@ -178,7 +183,9 @@ impl Cast {
         let row = self.rows.len();
         bones.write(&l.build, &mut self.rows);
         self.rows.extend(l.paint);
-        self.rows.push([l.hem as f32, l.cloth[0] as u8 as f32, l.cloth[1] as u8 as f32, f32::from(l.woven[0] as u8 + 8 * l.woven[1] as u8)]);
+        // A quarter more is of a coat that comes to lie on the thighs: see `rig::drape`.
+        let coat = if drapes(&l.pieces) { 0.25 } else { 0. };
+        self.rows.push([l.hem as f32, l.cloth[0] as u8 as f32 + coat, l.cloth[1] as u8 as f32, f32::from(l.woven[0] as u8 + 8 * l.woven[1] as u8)]);
         self.rows.push([lamps.inside, lamps.x, lamps.yaw, lamps.power].map(|v| v as f32));
         let [gx, gy, gz] = lamps.glow.light;
         self.rows.push([gx, gy, gz, lamps.glow.share].map(|v| v as f32));
@@ -227,13 +234,11 @@ impl Cast {
         if phone && lod < FAR {
             put(Piece::Phone(usize::from(l.phase % 0.1 < 0.035)), me);
         }
-        // Flat on the thighs, out of the way of the phone, rather than
-        // standing there in both arms.
-        let lies = phone && l.bag.is_some_and(is_pack);
         match l.bag {
             Some(bag) if lap => {
                 // The whole bag moves as one, straps and all.
-                let on = Lying::new(bag % PADDED, s.hips, l.build.height, lies, &l.pieces);
+                let (bag, flat) = (bag % PADDED, laps::lies(bag, s.fingers));
+                let on = if flat && !is_pack(bag) { Lying::over(bag, &bones, &l.build, &l.pieces) } else { Lying::new(bag, s.hips, l.build.height, flat, &l.pieces) };
                 let (turn, o) = (on.turn, on.origin());
                 let rigid: Vec<[f32; 4]> = (0..BONES).flat_map(|_| [0, 1, 2].map(|i| [turn.0[i][0] as f32, turn.0[i][1] as f32, turn.0[i][2] as f32, o[i] as f32])).collect();
                 put(Piece::Bag(on.piece), me + 1);

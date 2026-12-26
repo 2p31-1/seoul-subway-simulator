@@ -162,7 +162,8 @@ pub fn gurae(b: &Batch, gate: f64, e: f64, centre: f64, width: f64, floor: f64) 
     }
     let side = |s: f64, d: f64| Spot { b, y: floor, face: if s < 0. { Left } else { Right }, at: d, line: centre + s * (width / 2. - 0.3) };
     fares(&side(-e, gate - e * 1.5));
-    if e > 0. {
+    // The same end of the station from either train.
+    if e * b.course.dir > 0. {
         ticket(&side(-e, gate + e * 1.25));
         refund(&side(-e, gate + e * 2.2));
     }
@@ -323,7 +324,12 @@ fn boards(s: &Spot) {
 
 /// The exits of the line under the kit of `hood` in exit_shape.rs.
 pub fn kit(e: &Entrance) -> bool {
-    !WEB_LOOK && !e.exit.is_empty() && matches!(e.station, "양촌" | "마산" | "장기" | "운양" | "걸포북변" | "사우" | "풍무" | "고촌")
+    !WEB_LOOK && !e.exit.is_empty() && matches!(e.station, "양촌" | "구래" | "마산" | "장기" | "운양" | "걸포북변" | "사우" | "풍무" | "고촌")
+}
+/// The boards over exits 3 and 4 of Gurae name the underground walkway and
+/// not the station (6375, 6378).
+pub fn way_name(e: &Entrance) -> Option<(&'static str, &'static str)> {
+    (!WEB_LOOK && matches!((e.station, e.exit), ("구래", "3" | "4"))).then_some(("지하보도", "Underground walkway"))
 }
 /// Glazed white panels go down beside the moving stairs (43665, 43666, 45573,
 /// 44572). The other stations are taken to be alike.
