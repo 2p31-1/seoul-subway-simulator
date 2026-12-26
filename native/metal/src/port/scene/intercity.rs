@@ -3,6 +3,7 @@
 //! Which intercity trains are near, and where their cars stand. The models
 //! belong to the renderer, which keeps one per `Train::id`.
 use super::cheongnyangni_yard::Yard;
+use super::intercity_ends as ends;
 use super::gwangmyeong::gwangmyeong_layout;
 use super::gwangmyeong_yard;
 use super::wide_yards::suwon_main;
@@ -20,6 +21,10 @@ use crate::lines::Dir;
 use crate::seoul::drive_state::DriveState;
 pub use crate::seoul::intercity_schedule::*;
 use crate::seoul::track_spacing::JUNGNANG_FORK;
+
+/// Two roads at least this far apart carry a train each. At Yangjeong the map has the through
+/// roads 3.52 m from those at the platforms, and the widest cars need 3.2 m.
+pub(crate) const ABREAST: f64 = 3.4;
 
 pub(crate) fn gwangmyeong(c: &Course) -> Option<f64> {
     let station = c.stations.iter().find(|s| s.stop.name == "광명").filter(|_| c.line.code == "K1G")?;
@@ -40,22 +45,25 @@ fn jungang(c: &Course) -> Option<Corridor> {
     // out of sight of both platforms, not beside the one at Hoegi.
     let half = |a: &str, b: &str| Some((at(a)? + at(b)?) / 2.);
     match c.line.code.as_str() {
-        // Before Jipyeong, where the locals turn back on a road of their own.
-        "Kc" => Some(Corridor { west: half("K117", "K118")?, east: half("K137", "K138")? }),
+        // Past Jipyeong, where the locals turn back on a road of their own.
+        "Kc" => Some(Corridor { west: half("K117", "K118")?, east: ends::east(c).or_else(|| half("K137", "K138"))? }),
         "Kf" => Some(Corridor { west: half("K117", "K118")?, east: at("K119")? + JUNGNANG_FORK }),
         // The ITX-Cheongchun only, from where the roads have joined, out of
         // sight of the platforms.
         "KfG" => half("K121", "P122").map(|west| Corridor { west, east: west }),
-        // Those to Mungyeong leave at Bubal.
-        "Kh" => Some(Corridor { west: half("K409", "K410")?, east: half("K417", "K418")? }),
+        // From the sidings beyond Pangyo. Those to Mungyeong leave after Bubal.
+        "Kh" => match ends::gyeonggang(c) {
+            Some([west, east]) => Some(Corridor { west, east }),
+            None => Some(Corridor { west: half("K409", "K410")?, east: half("K417", "K418")? }),
+        },
         _ => None,
     }
 }
-/// How far east the ITX-Cheongchun is on the way of the player: not as far as
-/// the platforms of Chuncheon, where the locals stand before they go back.
+/// How far east the ITX-Cheongchun is on the way of the player: past Chuncheon,
+/// where it has roads of its own (intercity_ends.rs).
 fn chuncheon(c: &Course) -> Option<f64> {
     let at = |code: &str| Some(c.stations.iter().find(|s| s.stop.code == code)?.d * c.dir);
-    matches!(c.line.code.as_str(), "Kf" | "KfG").then(|| Some((at("P139")? + at("P140")?) / 2.)).flatten()
+    matches!(c.line.code.as_str(), "Kf" | "KfG").then(|| ends::east(c).or_else(|| Some((at("P139")? + at("P140")?) / 2.))).flatten()
 }
 
 /// The tunnel the GTX-A shares with the high speed trains from Suseo. Both
@@ -85,7 +93,8 @@ impl Roads {
         let road = self.jungang?;
         let east = if kind == IntercityKind::Cheongchun { self.chuncheon? } else { road.east };
         let (a, b) = (road.west * c.dir, east * c.dir);
-        Some((js::max(0., js::min(a, b)), js::min(c.length, js::max(a, b))))
+        // The sidings beyond a terminus are not part of the course, whose rails go on there.
+        Some((js::max(-ends::PAST, js::min(a, b)), js::min(c.length + ends::PAST, js::max(a, b))))
     }
     /// `intercityAxis`: `None` where no separate road is modelled.
     pub fn axis(&self, c: &Course, path: &Path, d: f64) -> Option<f64> {
@@ -101,8 +110,9 @@ impl Roads {
             let x = if aside { siding_at(c, d) } else { 0. };
             let at = d * c.dir;
             let back = path.forward < 0.;
-            let within = self.jungang.is_some_and(|road| at >= road.west) && (back || self.chuncheon.is_some_and(|east| at <= east));
-            return within.then(|| if back { gap_at(c, d) - x } else { x });
+            let within = self.jungang.is_some_and(|road| at >= road.west) && self.chuncheon.is_some_and(|east| at <= east);
+            let main = if back { gap_at(c, d) - x } else { x };
+            return within.then(|| ends::axis(c, d, down, main).unwrap_or(main));
         }
         if let Some(road) = self.suseo {
             // Two tracks for all trains: one ahead of the player on the same
@@ -154,13 +164,15 @@ impl Roads {
             if at >= road.west && at <= road.east {
                 // The two through roads continue across the points. Running out
                 // of siding is not the end of the physical route.
-                let refuge = matches!(siding, Some("through" | "outer"));
-                return Some(match (path.forward > 0., refuge) {
+                // At Bubal the platforms for these trains are on the outer roads.
+                let refuge = matches!(siding, Some("through" | "outer")) || code == "K418";
+                let main = match (path.forward > 0., refuge) {
                     (true, true) => siding_at(c, d),
                     (true, false) => 0.,
                     (false, true) => far_siding_at(c, d),
                     (false, false) => gap_at(c, d),
-                });
+                };
+                return Some(ends::axis(c, d, down, main).unwrap_or(main));
             }
         }
         if c.tunnel(d) {
@@ -212,6 +224,9 @@ impl Roads {
     /// low islands at Yeongdeungpo, Gwangmyeong, Suwon and further south lie
     /// outside the two main roads, so it is the side away from the other one.
     fn platform_side(&self, c: &Course, path: &Path, at: f64) -> Option<f64> {
+        if let Some(side) = self.jungang.and_then(|_| ends::platform_side(c, at, path.forward * c.dir > 0.)) {
+            return Some(side);
+        }
         if path.kind == IntercityKind::Cheongchun {
             // Both platforms of a station look alike from a train on their track.
             return Some(js::sign(c.door_side(&c.nearest(at).track)));
@@ -243,10 +258,10 @@ impl Roads {
                 return false;
             }
             previous = Some(x);
-            if x.abs() < 3.6 && (d - position).abs() < c.half_train + 6. {
+            if x.abs() < ABREAST && (d - position).abs() < c.half_train + 6. {
                 return false;
             }
-            if !opposing.is_empty() && (x - gap_at(c, d)).abs() < 3.6 {
+            if !opposing.is_empty() && (x - gap_at(c, d)).abs() < ABREAST {
                 let p = c.place(d, x * c.layout_sign(d), 0.);
                 let near = |car: &[f64; 2]| js::hypot(&[p.x - car[0], p.z - car[1]]) < c.length_of_car / 2. + 6.;
                 if opposing.iter().any(near) {
@@ -384,7 +399,7 @@ impl IntercityTraffic {
             let west = |road: Corridor| mainline.map_or(road.west, |y| y.west);
             let whole = self.roads.jungang.is_some_and(|road| at * c.dir + half >= west(road) && at * c.dir - half <= road.east);
             // They come and go behind the platforms too, on the way to Seoul.
-            let back = if mainline.is_some_and(|y| at * c.dir < y.stop) { 340. } else { 90. };
+            let back = if mainline.is_some_and(|y| at * c.dir < y.stop) || ends::around(c, at) { 340. } else { 90. };
             let tunnel = self.roads.suseo.is_some();
             let whole = whole || tunnel || kind == IntercityKind::Cheongchun;
             if whole

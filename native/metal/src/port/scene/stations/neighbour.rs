@@ -372,6 +372,12 @@ impl Neighbour {
         if c.dir > 0. { x } else { gap - x }
     }
 }
+/// The lateral place at `d` of the road in row `n` of the table for `st`, and how far beyond the stop
+/// that row goes. Before its beginning it keeps to the first place.
+pub fn beside_road(c: &Course, st: &Platform, n: usize, d: f64) -> Option<(f64, f64)> {
+    let road = roads(c, &st.stop.code).get(n)?;
+    Some((Neighbour { a: d, z: d, kind: Kind::Table(st.d, *road) }.axis(c, d), road.1[road.1.len() - 1][0]))
+}
 /// Centre lines of the neighbouring tracks between `a` and `z`.
 pub fn neighbour_roads(c: &Course, a: f64, z: f64) -> Vec<Neighbour> {
     let st = c.nearest((a + z) / 2.);

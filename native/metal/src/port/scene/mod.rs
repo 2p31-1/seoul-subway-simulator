@@ -94,6 +94,7 @@ pub mod incheon_terminal;
 pub mod incheon2_track;
 pub mod infill;
 pub mod intercity;
+pub mod intercity_ends;
 pub mod jayang;
 pub mod jayang_hood;
 pub mod jungang;
