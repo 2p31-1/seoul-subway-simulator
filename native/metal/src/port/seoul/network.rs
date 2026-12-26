@@ -282,6 +282,17 @@ const TERMINAL_CENTRES: [(&str, &str, f64); 5] =
 fn terminal_centre(key: &str, name: &str) -> Option<f64> {
     TERMINAL_CENTRES.iter().find(|t| t.0 == key && t.1 == name).map(|t| t.2)
 }
+/// OSM의 정차점이 실제 승강장의 가운데에서 벗어난 역과, 옮길 거리(m, 하행의 진행 방향이 +).
+/// 김포공항은 9호선 도면(A-102, 정거장 중심 X11)에서 5호선 선로가 중심의 서쪽 126 m를 지나는데 지도의
+/// 정차점에서는 14 m다. 이렇게 옮기면 도면의 거리표(STA)로 셈한 다른 역의 어긋남이 출구 무리의 가운데와
+/// 맞는다(가양 -105와 -107 m, 염창 -58과 -78, 여의도 23과 22). 공항시장은 그 거리표의 값이다.
+/// 증미(908)는 거리표가 -98, 출구가 -17 m로 서로 달라 지도의 정차점에 둔다.
+const RECENTRED: [(&str, &str, f64); 5] =
+    [("K9", "902", 112.), ("K9", "903", 59.), ("K9", "907", -105.), ("K9", "910", -58.), ("Ke", "A05", -112.)];
+fn recentred(key: &str, code: &str) -> Option<f64> {
+    let source = if key == "K9X" { "K9" } else { key };
+    RECENTRED.iter().find(|t| t.0 == source && t.1 == code).map(|t| t.2)
+}
 /// 들어오는 열차의 선로를 끝에서 `m`만큼 자른다.
 fn stop_short(leg: &mut Vec<XY>, mut m: f64) {
     loop {
@@ -514,6 +525,13 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     {
         distances[guro] += super::map::SHUTTLE_STOP;
     }
+    // Heights and water along a leg were read as fractions between the mapped stops.
+    let surveyed = distances.clone();
+    if on {
+        for i in (0..labels.len()).filter(|&i| !(down && fixed[i])) {
+            distances[i] += recentred(key, &labels[i].code).map_or(0., |m| m * dir);
+        }
+    }
     // A mountain tunnel on Gyeongchun or Gyeonggang is still a mainline
     // section. Keep the same rolling stock cap and curve advisory as outside.
     // The Shinbundang Line is a tunnel but for 700 m, so its 90 km/h is that of the tunnel.
@@ -631,10 +649,6 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // Both directions share one face-to-face island at Hoegi, beside Line 1's.
         if kcf && name == "회기" {
             siding = None;
-        }
-        // Yangpyeong has two islands with the through roads between them.
-        if key == "Kc" && code == "K135" {
-            siding = Some("outer");
         }
         if key == "K2" && name == "성수" {
             siding = Some("inner");
@@ -779,10 +793,18 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         } else {
             None
         };
-        // The platform roads lie outside the two mains, 36 m apart (OSM).
-        if on && key == "Kc" && code == "K137" {
-            siding = Some("outer");
+        // Yangpyeong and Yongmun: the metro has the outer two of four islands. Those between,
+        // beside the through roads, belong to the expresses (split_side.rs).
+        let beyond = on && key == "Kc" && matches!(code, "K135" | "K137");
+        if beyond {
+            siding = Some("through");
         }
+        // Dongtan: both platforms lie between the GTX, which has the outer roads, and the
+        // high-speed roads in the middle, so the doors open towards the other track
+        // (scene/stations/dongtan.rs). The strips over the screen doors name Seongnam on the
+        // right where the trains leave and on the left where they end, and trains keep left:
+        // https://m.blog.naver.com/digmon2001/223415114981
+        let dongtan = on && key == "KoS" && code == "X111";
         if jangam || sinnae || kkachisan || uncheon || jipyeong || turnback || dobongsan || terminal || gimpo {
             siding = None;
         }
@@ -833,12 +855,15 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             || mixed && !isle
             || lone && !down
             || nine && code == "925"
-            || chuncheon && down
+            || (chuncheon || beyond) && down
+            || beyond && code == "K135"
         {
             // PRRPS: Sinnonhyeon's third track lies behind the Gaehwa-bound platform.
             false
         } else if gwangun
             || chuncheon
+            || beyond
+            || dongtan
             || key == "KcS" && name == "가좌"
             || wangsimni
             || key == "Kd" && code == "K210"
@@ -908,6 +933,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                 han = Some(HanCrossing { north, south, yongsan: from, noryangjin: to, road: road.into() });
                 water.push([north.min(south), north.max(south)]);
             } else if let Some([a, b]) = f.or(r.map(|r| [1. - r[1], 1. - r[0]])) {
+                let (d, gap) = (surveyed[j], surveyed[j + 1] - surveyed[j]);
                 water.push([d + gap * a, d + gap * b]);
             }
             // Use the original leg endpoints for the survey fractions. Moving
@@ -1136,8 +1162,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             let mouth = |u: f64| if name == "능곡" { u < 0.2 } else { next.name == "능곡" && u > 0.8 };
             let sunk = on && key == "Ki" && ["S13", "S15"].iter().any(|s| code == *s || next.code == *s);
             for [u, y] in VALLEYS.get(&leg).into_iter().flatten().filter(|[u, _]| !deep && (!sunk || mouth(*u))) {
-                profile.push([d + (far - d) * u, *y, 0.]);
+                profile.push([surveyed[j] + (surveyed[j + 1] - surveyed[j]) * u, *y, 0.]);
             }
+            let (d, far) = (surveyed[j], surveyed[j + 1]);
             surface.extend(SURFACES.get(&leg).map(|l| l.iter().map(|[u, y]| [d + (far - d) * u, *y]).collect::<Vec<_>>()));
         }
         let pick = |a: u32, b: u32| if down { a } else { b };
@@ -1288,6 +1315,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             7.5
         } else if cheongnyangni || aero_dmc {
             7.7
+        } else if beyond {
+            if code == "K135" { 7.7 } else { 6.4 }
+        } else if dongtan {
+            crate::scene::split_side::DONGTAN_DECK
         } else if key == "Kc" && name == "지평" {
             6.2
         } else if key == "K3" && matches!(name, "충무로" | "교대") || key == "K4" && name == "사당" {
@@ -1344,9 +1375,11 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     if key == "K1" {
         fit_gyeongin_profile(line, &mut stops, &mut profile);
     }
+    let named: Vec<(&str, f64)> = labels.iter().map(|s| s.name.as_str()).zip(distances.iter().copied()).collect();
     if on {
-        super::map::fit_profile(key, dir, &labels.iter().map(|s| s.name.as_str()).zip(distances.iter().copied()).collect::<Vec<_>>(), &mut profile);
+        super::map::fit_profile(key, dir, &named, &mut profile);
     }
+    let steep = super::map::steep(key, &named).filter(|_| on);
     let ground = fit_surface_profile(line, &mut stops, &mut profile);
     let rails = fit_roads(key, dir, &path, &mut profile, &mut zones);
     // Bound the slope of the eased curve, excluding both flat platform halves.
@@ -1356,6 +1389,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     let cap = if key == "Kb" { 0.05498 } else if main_line || key == "K4" { 0.02998 } else { 0.03498 };
     let bound = |a: [f64; 3], b: &mut [f64; 3]| {
         let run = (b[0] - a[0]).abs() - b[2] - a[2];
+        let within = |[from, to]: [f64; 2]| [a[0], b[0]].iter().all(|d| (from..=to).contains(d));
+        let cap = steep.filter(|s| within(s.0)).map_or(cap, |s| s.1);
         let rise = cap * (run - (run * 0.145).min(70.));
         b[1] = b[1].min(a[1] + rise);
     };
@@ -1590,8 +1625,7 @@ fn build_line(key: &str, route: &Prepared, shared: bool) -> Line {
             b'n' => 60.,
             _ => 80.,
         },
-        accel: 3.,
-        brake: 3.5,
+        drive: super::dynamics::Ratings::of(key),
         length: stops.last().map_or(0., |s| s.d),
         home: stops.iter().position(|s| s.name == origin).unwrap_or(0),
         train,

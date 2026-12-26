@@ -1,7 +1,7 @@
 //! From the handle to the wheels. A command does nothing at first: contactors,
 //! relays and air take their time (공주시간), and then the force changes no
 //! faster than the jerk limit allows. docs/driving-response.md
-use crate::seoul::dynamics::{rolling, slew, traction};
+use crate::seoul::dynamics::{Ratings, slew};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -184,8 +184,8 @@ impl Effort {
         self.force
     }
     /// Where the train will be, seen from now, once a brake order given now
-    /// begins to work. `rating` as in `traction`, `grade` in the way it goes.
-    pub fn ahead(&self, speed: f64, grade: f64, rating: f64) -> Ahead {
+    /// begins to work, with the `grade` in the way it goes.
+    pub fn ahead(&self, speed: f64, grade: f64, train: &Ratings) -> Ahead {
         const STEP: f64 = 0.05;
         let mut now = Ahead { speed, way: 0., force: self.force };
         let (mut felt, mut rapid) = (self.felt, self.rapid);
@@ -195,8 +195,8 @@ impl Effort {
             while let Some((_, to, rush)) = next.next_if(|n| n.0 <= self.clock + i as f64 * STEP) {
                 (felt, rapid) = (*to, *rush);
             }
-            now.force = self.moved(now.force, felt, rapid, traction(now.speed, rating), STEP);
-            let v = (now.speed + (now.force + rolling(now.speed, grade)) * STEP).max(0.);
+            now.force = self.moved(now.force, felt, rapid, train.traction(now.speed), STEP);
+            let v = (now.speed + (now.force + train.rolling(now.speed, grade)) * STEP).max(0.);
             now.way += (now.speed + v) * 0.5 * STEP;
             now.speed = v;
         }
@@ -217,8 +217,8 @@ impl Effort {
     }
     /// The speed at which the train goes on once it neither gains nor loses,
     /// from a moment told by `ahead`.
-    pub fn settles(&self, at: &Ahead, grade: f64) -> f64 {
-        let gain = at.force + rolling(at.speed, grade);
+    pub fn settles(&self, at: &Ahead, grade: f64, train: &Ratings) -> f64 {
+        let gain = at.force + train.rolling(at.speed, grade);
         let time = self.build(at.force, at.force - gain);
         at.speed + gain * time / 2.
     }
@@ -243,7 +243,6 @@ pub fn stops_within(way: f64, rate: f64, late: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::seoul::dynamics::resistance;
 
     const DT: f64 = 1. / 60.;
     /// Seconds until the force changes and until it has reached `goal`.
@@ -311,24 +310,24 @@ mod tests {
     }
     #[test]
     fn what_is_told_ahead_comes_true() {
-        let mut e = Effort::new(INVERTER, 0.);
+        let (mut e, train) = (Effort::new(INVERTER, 0.), Ratings::default());
         let (mut v, mut d) = (15., 0.);
         for i in 0..600 {
             e.ask([0.5, -0.6, 0., -0.3, 0.7][i / 120], 1., false);
             if i % 50 == 7 {
-                let told = e.ahead(v, 0.004, 3.);
+                let told = e.ahead(v, 0.004, &train);
                 let (mut f, mut u, mut x) = (e.clone(), v, 0.);
                 for _ in 0..(e.lead() / DT).round() as usize {
-                    let a = f.step(traction(u, 3.), DT) + rolling(u, 0.004);
+                    let a = f.step(train.traction(u), DT) + train.rolling(u, 0.004);
                     x += u * DT;
                     u += a * DT;
                 }
                 assert!((told.speed - u).abs() < 0.06 && (told.way - x).abs() < 0.12, "{i}: {told:?} {u} {x}");
             }
-            v += (e.step(traction(v, 3.), DT) + rolling(v, 0.004)) * DT;
+            v += (e.step(train.traction(v), DT) + train.rolling(v, 0.004)) * DT;
             d += v * DT;
         }
-        assert!(d > 0. && resistance(v) > 0.);
+        assert!(d > 0.);
     }
     #[test]
     fn a_late_brake_needs_a_lower_speed() {

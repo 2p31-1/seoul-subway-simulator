@@ -9,12 +9,16 @@ mod crowd;
 mod faces;
 mod figure;
 mod gait;
+mod ground;
+pub mod glow;
 mod hall;
 mod hand;
+mod hats;
 mod laps;
 mod light;
 mod load;
 mod look;
+pub mod others;
 mod portrait;
 mod rig;
 pub mod settled;
@@ -130,6 +134,8 @@ pub struct Coaches<'a> {
     pub length: f64,
     /// How bright the lamps are, 0 to 1.
     pub power: f64,
+    /// Over the platform, and how far they are switched on.
+    pub fittings: Option<(&'a glow::Fittings, f64)>,
 }
 impl Coaches<'_> {
     /// How the lamps of the cars fall on somebody `at` a place in the world,
@@ -150,9 +156,14 @@ impl Coaches<'_> {
                     return None;
                 }
                 let inside = 1. - ((x.abs() - half + DOORWAY[0]) / (DOORWAY[0] + DOORWAY[1])).clamp(0., 1.);
-                Some(Lamps { inside, x, yaw: yaw - car.yaw, power: self.power })
+                Some(Lamps { inside, x, yaw: yaw - car.yaw, power: self.power, ..Lamps::default() })
             })
             .unwrap_or_default()
+    }
+    /// The same with the light of the fittings over the platform.
+    fn light(&self, at: V3, yaw: f64) -> Lamps {
+        let glow = self.fittings.map_or(glow::Glow::default(), |(f, lit)| f.on(at, lit));
+        Lamps { glow, ..self.lamps(at, yaw) }
     }
     /// The middle of a door in the space of its carriage.
     fn door(&self, coach: usize, k: usize) -> f64 {
@@ -249,6 +260,7 @@ struct Moment {
     movement: i64,
     enabled: bool,
     power: f64,
+    lit: f64,
     eye: [f64; 3],
 }
 
@@ -327,7 +339,7 @@ impl Street<'_> {
         }
         let far = rig::length(rig::add(gap, [0., 1., 0.]));
         let base = self.cast.base().elements;
-        self.cast.add(l, s, rig::sub(at, [base[12], base[13], base[14]]), yaw, far, false, self.coaches.lamps(at, yaw));
+        self.cast.add(l, s, rig::sub(at, [base[12], base[13], base[14]]), yaw, far, false, self.coaches.light(at, yaw));
     }
     fn trip(&mut self, who: u32, make: impl FnOnce() -> Trip) -> &Trip {
         let entry = self.trips.entry(who).or_insert_with(|| (make(), true));
@@ -423,6 +435,7 @@ impl Passengers {
             Some(old) => (old + change).min((old - change).max(load)),
         };
         self.seat_load = Some(density);
+        self.boarding.go_round(c, st);
         let movement = self.boarding.update(s, st, t.cars.len() * t.doors.len(), load, end_time);
         if c.line.train.code == "KeX"
             && let Some(door) = self.boarding.doors.last_mut()
@@ -437,7 +450,7 @@ impl Passengers {
         let within = |p: &Vector3| p.x.abs() < t.width / 2. && p.z.abs() < t.length / 2.;
         let car = if within(&local_to(car)) { car } else { (0..t.cars.len()).min_by(|&a, &b| gap(a).total_cmp(&gap(b))).unwrap_or(car) };
         self.car = car;
-        let moment = Moment { now, car, movement, enabled, power: t.power, eye: [eye.x, eye.y, eye.z] };
+        let moment = Moment { now, car, movement, enabled, power: t.power, lit: t.fittings.map_or(0., |f| f.1), eye: [eye.x, eye.y, eye.z] };
         if self.last == Some(moment) {
             return;
         }
@@ -464,7 +477,7 @@ impl Passengers {
         // Those further off come last.
         let coaches = || near_by.iter().map(|n| n.coach).chain(far_off.iter().copied());
         if !self.seats.iter().map(|s| s.0).eq(coaches().map(seating)) {
-            self.seats = coaches().map(|i| (seating(i), seat_riders(t, s, i, rear(i), density))).collect();
+            self.seats = coaches().map(|i| (seating(i), seat_riders(&s.course.line.train, i, rear(i), density))).collect();
             self.talking = self.seats.iter().flat_map(|s| in_talk(&s.1, self.crowd.seed())).collect();
             // Who they are must not depend on whom one sees first.
             for r in self.seats.iter().flat_map(|s| &s.1) {
@@ -495,16 +508,13 @@ impl Passengers {
             let gap = rig::sub(at, eye);
             if !inside || !own || (gap[0] * gap[0] + gap[2] * gap[2]).sqrt() > clear {
                 let (l, s, lap) = pose();
-                aboard.add(&l, &s, at, yaw, rig::length(rig::add(gap, [0., 1., 0.])), lap, Lamps { inside: 1., x: at[0], yaw, power: t.power });
+                aboard.add(&l, &s, at, yaw, rig::length(rig::add(gap, [0., 1., 0.])), lap, Lamps { inside: 1., x: at[0], yaw, power: t.power, ..Lamps::default() });
             }
         };
         let crowd = std::cell::RefCell::new(&mut self.crowd);
         let known = |r: &Rider| crowd.borrow_mut().person(r.who, senior(r), t.doors.len());
         // Across the car, and which way somebody there faces.
-        let place_of = |r: &SeatedRider| match r.row {
-            Some([x, end]) => (x, if end > 0. { 0. } else { PI }),
-            None => (r.side * (t.width / 2. - BENCH), -r.side * PI / 2.),
-        };
+        let place_of = |r: &SeatedRider| seat_place(r, t.width);
         let mut sit = |coach: usize, r: &SeatedRider| {
             let (x, yaw) = place_of(r);
             carry(coach, [x, t.floor, r.z], yaw, 0.62, &|| {
@@ -710,7 +720,7 @@ impl Passengers {
             let mut far = |n: &Neighbour, at: V3, yaw: f64, l: &Look, s: &Stance, lap: bool| {
                 let v = *v3(at[0], at[1], at[2]).apply_matrix4(n.across);
                 let off = v3(v.x, v.y + 1., v.z).distance_to(local);
-                beyond.add(l, s, [v.x, v.y, v.z], yaw + n.yaw, off, lap, Lamps { inside: 1., x: at[0], yaw, power: t.power });
+                beyond.add(l, s, [v.x, v.y, v.z], yaw + n.yaw, off, lap, Lamps { inside: 1., x: at[0], yaw, power: t.power, ..Lamps::default() });
             };
             for (seating, seated) in &self.seats[near_by.len()..] {
                 if self.unloading.iter().any(|u| u.0 == seating.car) {
@@ -849,9 +859,15 @@ fn row_riders(car: usize, rear: bool, density: f64) -> Vec<SeatedRider> {
     seated
 }
 
+/// Across the car, and which way somebody on that seat faces.
+fn seat_place(r: &SeatedRider, width: f64) -> (f64, f64) {
+    match r.row {
+        Some([x, end]) => (x, if end > 0. { 0. } else { PI }),
+        None => (r.side * (width / 2. - BENCH), -r.side * PI / 2.),
+    }
+}
 /// Everyone on a seat of the car, in the order the seats are visited.
-fn seat_riders(t: &Coaches, s: &Motion, car: usize, rear: bool, density: f64) -> Vec<SeatedRider> {
-    let spec = &s.course.line.train;
+fn seat_riders(spec: &TrainSpec, car: usize, rear: bool, density: f64) -> Vec<SeatedRider> {
     let stock = Some(Stock { code: &spec.code, number: &spec.number });
     let code = spec.code.as_str();
     let saloon = saloon_profile(spec);
@@ -868,7 +884,7 @@ fn seat_riders(t: &Coaches, s: &Motion, car: usize, rear: bool, density: f64) ->
     // Leave a gap at the player's seat and at the vertical handrails.
     let orientation = if rear { -1. } else { 1. };
     let seats = bench.map_or(6., |b| b.0);
-    let banks = (if code == "Kj" || code == "Kp" { 1. } else { 2. }) * (t.doors.len() as f64 - 1.);
+    let banks = (if code == "Kj" || code == "Kp" { 1. } else { 2. }) * (spec.doors.len() as f64 - 1.);
     let mut next_seat = seat_plan(car as f64, density, seats, banks, stock);
     let mut next_priority = (code == "Kg").then(|| priority_plan(car as f64, density, seats, banks, stock));
     let mut seated = vec![];
@@ -886,9 +902,9 @@ fn seat_riders(t: &Coaches, s: &Motion, car: usize, rear: bool, density: f64) ->
     };
 
     for sign in [-1., 1.] {
-        for j in 1..t.doors.len() {
+        for j in 1..spec.doors.len() {
             let edge = spec.door_width * 0.5 + 0.088;
-            let (a, b) = (t.doors[j - 1] + edge, t.doors[j] - edge);
+            let (a, b) = (spec.doors[j - 1] + edge, spec.doors[j] - edge);
             let mid = (a + b) / 2.;
             if !has_long_bench(code, sign, mid, false) {
                 continue;
@@ -939,19 +955,19 @@ fn seat_riders(t: &Coaches, s: &Motion, car: usize, rear: bool, density: f64) ->
                 }
                 if side < 0.
                     && end > 0.
-                    && (five || code == "K3" && car % 3 == 0 || code == "Ko" && (car < 2 || car + 2 >= t.cars.len()))
+                    && (five || code == "K3" && car % 3 == 0 || code == "Ko" && (car < 2 || car + 2 >= spec.count as usize))
                 {
                     continue;
                 }
                 let a = if end > 0. {
-                    t.doors[t.doors.len() - 1] + edge
+                    spec.doors[spec.doors.len() - 1] + edge
                 } else {
-                    -t.length / 2. + (if five { 0.386 } else { 0.406 })
+                    -spec.length / 2. + (if five { 0.386 } else { 0.406 })
                 };
                 let b = if end > 0. {
-                    t.length / 2. - (if five { 0.386 } else { 0.356 })
+                    spec.length / 2. - (if five { 0.386 } else { 0.356 })
                 } else {
-                    t.doors[0] - edge
+                    spec.doors[0] - edge
                 };
                 let mid = if code == "Ke" { end * 8.735 } else { (a + b) / 2. };
                 let count = if code == "Kb" && side < 0. { 2 } else { 3 };

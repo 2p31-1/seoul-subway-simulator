@@ -36,14 +36,14 @@ fn resume(text: &str, mode: Mode, pick: &Pick) -> Result<Simulation, Unfit> {
     Ok(game.sim)
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Hand {
+pub enum Hand {
     Drive,
     Reverse,
     Ride,
     Ato,
 }
 /// What a player does, by the time of the trip.
-fn play(hand: Hand, s: &mut Simulation) {
+pub fn play(hand: Hand, s: &mut Simulation) {
     let halt = |s: &Simulation| s.phase == Phase::Open && s.stage > 3. || s.phase == Phase::Stopped && s.stage > 1.;
     match hand {
         Hand::Drive => {
@@ -172,6 +172,54 @@ fn a_booked_train_goes_on_as_the_same_train_and_on_time() {
     let mut gone: Value = serde_json::from_str(&text).unwrap();
     gone["train"]["number"] = json!("없음");
     assert!(read(&gone.to_string()).pick(Some(runs)).is_err());
+}
+
+/// 2호선을 한 바퀴 넘게 돈 열차는 그때의 운행과 시각으로 이어지고, 다른 역으로도 옮겨 간다.
+#[test]
+fn a_train_on_its_second_lap_goes_on() {
+    for dir in [1., -1.] {
+        let mut choice = pick("K2", "강남", dir);
+        let runs = RAILWAY.runs("K2", 0.).unwrap();
+        let all = departures(&runs, "K2", choice.index, dir, 0.);
+        choice.booking = all.into_iter().find(|b| b.run.calls[b.at].dep > 36000. && b.follower().is_some_and(|f| f.next.is_some()));
+        let first = choice.booking.as_ref().unwrap().run.number.clone();
+        let mut sim = begin(&choice, Mode::Ride).sim;
+        let lap = |s: &mut Simulation| {
+            for _ in 0..9000 {
+                let position = s.position;
+                s.step(1.);
+                s.events.clear();
+                if s.position < position - 1000. {
+                    return;
+                }
+            }
+            panic!("{dir}: 성수에 닿지 못함");
+        };
+        lap(&mut sim);
+        for _ in 0..400 {
+            sim.step(1.);
+        }
+        let text = write(&sim, &choice);
+        let found = read(&text).pick(Some(runs.clone())).unwrap();
+        let now = &found.booking.as_ref().unwrap().run.number;
+        assert_ne!(*now, first, "{dir}");
+        let mut next = resume(&text, Mode::Ride, &found).unwrap();
+        assert_eq!((next.service_time(), next.elapsed, next.current), (sim.service_time(), sim.elapsed, sim.current), "{dir}");
+        assert_eq!(write(&next, &found), text, "{dir}");
+        // 곧바로 다음 바퀴까지 함께 달린다.
+        for s in [&mut sim, &mut next] {
+            lap(s);
+        }
+        assert_eq!((next.elapsed, next.position, next.current), (sim.elapsed, sim.position, sim.current), "{dir}");
+        let stations = RAILWAY.stations(&choice, &sim);
+        for name in ["시청", "성수", "잠실"] {
+            let to = stations.iter().find(|s| s.name == name).unwrap_or_else(|| panic!("{dir} {name}"));
+            let look = Look { ..LOOK };
+            let (_, moved) = RAILWAY.go_to(&choice, &sim, to.index, look, Preferences { radio: false, ..Preferences::default() }, NOW).unwrap();
+            assert_eq!(moved.sim.current_platform().stop.name, name, "{dir}");
+            assert!(moved.sim.goes_round(), "{dir} {name}");
+        }
+    }
 }
 
 #[test]

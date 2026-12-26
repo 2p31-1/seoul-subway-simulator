@@ -174,7 +174,7 @@ pub struct Lighting {
 /// Stations above the ground whose platforms are closed in by a ceiling and
 /// walls. Their own fittings light them, day and night, and no sun falls in.
 /// Line 2 at Hanyang University lies under a slab along Wangsimni-ro.
-fn enclosed(c: &Course, st: &Platform) -> bool {
+pub fn enclosed(c: &Course, st: &Platform) -> bool {
     c.line.code == "K2" && st.stop.code == "209"
 }
 /// How far the eye is inside the ticket hall of a station, 0 to 1. The track

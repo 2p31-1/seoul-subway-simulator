@@ -6,7 +6,7 @@ use super::ballast::{TrackBeds, ballast, line_one_sleeper, track_bed};
 use super::bridges::{cheongdam_roof_end, covered_cheongdam, on_truss, spans};
 use super::buffer_stop::buffer_site;
 use super::buffer_stop_model::end_of_track;
-use super::catenary::{aerial, han_support, overhead, support, supports};
+use super::catenary::{aerial, han_support, overhead, support, supports_on};
 use super::gayang::{gayang_gap, gayang_siding};
 use super::geometry::*;
 use super::guideway::{guideway_deck, linear_motor, maglev_guide, plinth, power_rail, tyre_guide};
@@ -79,6 +79,7 @@ use super::stations::ui_tunnel::{ui_bore, ui_mouth, ui_mouths, ui_points, ui_spa
 use super::terminal_markers::terminal_markers;
 use super::tunnel_cover::tunnel_cover;
 use super::turnout::{Axis, far_turnout_end, lone_road, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
+use super::platform_bed::platform_bed;
 use super::points::between_blades;
 use super::twin_bore::{in_twin_bore, twin_bores};
 use super::verge::{bare_edges, barriers, dangsan_wall, grass_clump, mast_behind, scrub, trim_grass, verge, verge_land};
@@ -630,12 +631,19 @@ fn depot_turnout(b: &Batch, station: f64, a: f64, z: f64, lead: GimpoLead) {
     );
     // Match the stagger and messenger at the toe, then ease both onto
     // the straight depot wiring at the shared OSM node.
-    let wires = |d: f64| {
+    let held = |d: f64| {
         let x = axis(d);
         let p = overhead(c, d, x);
         let t = smoothstep(start, end, (d - station) * dir);
         let q = p.x + (x - p.x) * t;
         [b.coord(d, q, p.y + 0.013 + (4.6 - p.y - 0.013) * t), b.coord(d, q, p.top + (5.58 - p.top) * t)]
+    };
+    // 본선의 받침과 나란한 자리 사이에서는 곧다.
+    let wires = |d: f64| {
+        let [u, v] = super::wire_spans::between(c, d);
+        let (u, v) = (js::max(u, js::min(at(start), at(end))), js::min(v, js::max(at(start), at(end))));
+        let (p, q, t) = (held(u), held(v), (d - u) / js::max(1e-6, v - u));
+        [0, 1].map(|j| *p[j].clone().lerp(q[j], t))
     };
     let mut previous = wires(lo);
     {
@@ -1430,19 +1438,33 @@ fn walled_ramp(b: &Batch, a: f64, z: f64, axis: Axis) {
         );
     }
 }
-/// The floor of a cutting between the slabs of two roads that part. The terrain is open from
-/// one retaining wall to the other, so nothing else closes it.
-fn cutting_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, open_bank: bool) {
+/// The floor between the slabs of two roads that part. In a cutting the terrain is open from
+/// one retaining wall to the other, so nothing else closes it. On a bank the grass would show
+/// in a ditch between the roads; there it ends at the platforms and where the levels differ.
+/// `built` is a bridge or a viaduct, which has a floor of its own.
+fn gap_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, open_bank: bool, built: bool) {
     // The slabs reach this far in from their roads, and the floor a little under them.
     const SLAB: f64 = 2.52;
     let c = &*b.course;
     let apart = |d: f64| right(d) - left(d) - 2. * SLAB;
     let shallow = [a, z].iter().any(|d| c.surface_level(*d) - c.frame(*d).y < 0.8);
-    if js::max(apart(a), apart(z)) < 0.02 || shallow && !(open_bank && one_bed(c, a, z, left, right)) {
+    let (mut a, mut z) = (a, z);
+    if shallow && (built || open_bank && !one_bed(c, a, z, left, right)) {
+        return;
+    }
+    if shallow && !open_bank {
+        let st = c.nearest((a + z) / 2.);
+        let [from, to] = [-1., 1.].map(|side| platform_end(c, st, side));
+        if a < from { z = js::min(z, from) } else { a = js::max(a, to) }
+        if z - a < 0.1 || js::max(js::abs(c.beside(a)), js::abs(c.beside(z))) > 0.3 {
+            return;
+        }
+    }
+    if js::max(apart(a), apart(z)) < 0.02 {
         return;
     }
     // 둑에서는 loop_fill의 자갈(-0.42)과 풀(-0.4) 밑에 깐다.
-    let top = if shallow { -0.43 } else { -0.39 };
+    let top = if shallow && open_bank { -0.43 } else { -0.39 };
     let centre = |d: f64| (left(d) + right(d)) / 2.;
     let half = |d: f64| js::max(0.02, apart(d)) / 2. + 0.15;
     // 무늬는 늘이기 전의 너비로 깔리므로 가운데의 실제 너비를 쓴다.
@@ -1839,7 +1861,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         } else {
             slab();
             if !own_decks {
-                cutting_floor(b, a, z, &left, &right, open_bank);
+                gap_floor(b, a, z, &left, &right, open_bank, deck || river_span || jungang);
             }
         }
     }
@@ -2110,7 +2132,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         }
     }
     if c.line.code.starts_with("K") {
-        supports(a, z, |d, _| {
+        supports_on(c, a, z, |d, _| {
             if hood_support(b, d) || onyang_support(b, d) {
                 return;
             }
@@ -3047,6 +3069,10 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             sunk_way(b, start, end);
             risen_way(b, start, end);
         }
+        let main_line = ["K1", "Kc", "Kd", "Kf", "Kh"].iter().any(|k| c.line.code.starts_with(k));
+        if in_platform && !underground && st.outside && main_line && !metro_deck(c, mid) && !slab_line(c) {
+            platform_bed(b, start, end);
+        }
         if in_platform
             && !underground
             && (c.line.code.starts_with("K1") || c.line.code.starts_with("K2"))
@@ -3401,7 +3427,7 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
     if !deck {
         han_banks(b, a, z, &least, &most);
     }
-    supports(a, z, |d, _| {
+    supports_on(c, a, z, |d, _| {
         // The footbridge spans the tracks here. Keep the wires running below it.
         if js::abs((d - han.noryangjin) * c.dir + 130.) < 16. {
             return;
@@ -3432,7 +3458,7 @@ fn north_yard_portal(b: &Batch, d: f64) -> bool {
 }
 /// All of them between `a` and `z`, for a scene of another line that draws the yard.
 pub fn north_yard_portals(b: &Batch, a: f64, z: f64) {
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         north_yard_portal(b, d);
     });
 }
@@ -3560,7 +3586,8 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
                 running_rail(b, a, z, q, &axis, true, true);
             }
             interval(a, z, 0.625, &mut |d, _| line_one_sleeper(b, d, axis(d), 0., 0.751), 0.);
-            aerial(b, a, z, &axis);
+            // 받침이 묶음의 밖에 있을 수 있어 끝에서 자르지 않은 자리를 준다.
+            aerial(b, a, z, &|d| open_roads(c, d).map_or(f64::NAN, |r| r[i][0]));
         }
     };
     // Beside the shuttle south of Guro the roads of Line 1 lie at levels of their own.
@@ -3594,7 +3621,8 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
                     line_one_sleeper(b, d, calling(d), 0., 0.751);
                 }
             }, 0.);
-            aerial(b, a, z, &calling);
+            let wire = |d: f64| calling_road(c, d).or_else(|| open_roads(c, d).map(|r| r[3][0])).unwrap_or(f64::NAN);
+            aerial(b, a, z, &wire);
         }
         if level_mains(c, (a + z) / 2.) || on_loops(c, (a + z) / 2.) {
             return;
@@ -3602,7 +3630,7 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
         if !crate::seoul::map::climbs(c, (a + z) / 2.) {
             mains_edges(b, a, z, &roads, &|d| boxed(d, RAMP), &|d| beside_the_hall(at(d).x));
         }
-        supports(a, z, |d, _| {
+        supports_on(c, a, z, |d, _| {
             // Inside the box the wire hangs from its roof, and at the mouths from the headwalls.
             if !boxed(d, 6.) {
                 let [_, _, down, up] = roads(d);
@@ -3890,7 +3918,7 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
             );
         }
     }
-    supports(a, z, |d, _| support(b, d, &[0., gap(d)], -2.47, gap(d) + 2.47));
+    supports_on(c, a, z, |d, _| support(b, d, &[0., gap(d)], -2.47, gap(d) + 2.47));
 }
 
 #[cfg(test)]

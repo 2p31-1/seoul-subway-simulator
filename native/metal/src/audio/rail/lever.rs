@@ -6,8 +6,12 @@ use super::{random, sin, unit};
 use seoul_port::around::{Desk, Lever};
 
 const LEVEL: f64 = 0.3;
-/// Seconds between the teeth when the handle is thrown over several.
-const NEXT: f64 = 0.06;
+/// Seconds between the teeth when the handle is moved over several, so that
+/// each is heard by itself. A longer throw is faster, to end within `THROW`.
+/// Both are estimates: hands on one desk took about 80 to 140 ms.
+const NEXT: f64 = 0.1;
+const THROW: f64 = 0.6;
+const FASTEST: f64 = 0.055;
 /// The pawl bounces once: when, and how much of what is higher than this.
 const BOUNCE: [f64; 3] = [0.031, 0.3, 700.];
 /// Nothing is left of a blow after so many seconds.
@@ -111,6 +115,9 @@ impl Levers {
         if from.desk != to.desk {
             return;
         }
+        let waiting = self.blows.iter().flatten().filter(|b| b.since < 0.).count() as f64;
+        let steps = (to.notch - from.notch).abs() + (to.reverser - from.reverser).abs();
+        let gap = (THROW / (waiting + f64::from(steps)).max(1.)).clamp(FASTEST, NEXT);
         let way = (to.notch - from.notch).signum();
         let mut at = from.notch;
         while at != to.notch {
@@ -127,18 +134,18 @@ impl Levers {
                 -9 => (1.45, 0.8),
                 _ => (1., 1.),
             };
-            self.strike(kind, weight, pitch);
+            self.strike(kind, weight, pitch, gap);
         }
         for _ in 0..(to.reverser - from.reverser).abs() {
-            self.strike(&KEY, 0.8, 1.);
+            self.strike(&KEY, 0.8, 1., gap);
         }
     }
-    fn strike(&mut self, kind: &'static Kind, weight: f64, pitch: f64) {
+    fn strike(&mut self, kind: &'static Kind, weight: f64, pitch: f64, gap: f64) {
         // No two teeth are quite alike.
         let weight = weight * (1. + 0.13 * random(&mut self.seed));
         let pitch = pitch * (1. + 0.035 * random(&mut self.seed));
         let before = self.blows.iter().flatten().map(|b| b.since).fold(f64::INFINITY, f64::min);
-        let since = (before - NEXT).min(0.);
+        let since = (before - gap).min(0.);
         // All are taken only after a dozen steps: the oldest gives way.
         let free = self.blows.iter().position(Option::is_none).unwrap_or_else(|| {
             let age = |i: &usize| self.blows[*i].map_or(0., |b| b.since);
@@ -242,7 +249,11 @@ mod tests {
             let (now, before) = (power(&x, t, t + 0.006), if i > 0 { power(&x, t - 0.008, t - 0.002) } else { 0. });
             assert!(now > 3. * before, "{i}: {now} {before}");
         }
-        assert!(power(&x, 0.55, 0.6) < 1e-9);
+        assert!(power(&x, 0.7, 0.75) < 1e-9);
+        // From full power to the emergency brake: the last one is not late.
+        let x = moved(at(Desk::Single, 4, 1), at(Desk::Single, -9, 1), 1.);
+        let (blow, before) = (power(&x, 0.66, 0.68), power(&x, 0.648, 0.658));
+        assert!(blow > 3. * before && power(&x, 0.98, 1.) < 1e-9, "{before} {blow}");
     }
 
     #[test]

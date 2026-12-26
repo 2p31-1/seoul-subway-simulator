@@ -122,7 +122,7 @@ fn korail_seats(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bool) 
                     })
                     .collect::<Vec<_>>()
             };
-            let tint = if pregnant { rgb(0xf7b4ca) } else { color };
+            let tint = if pregnant && f.number != "312025" { rgb(0xf7b4ca) } else { color };
             for n in js::range(-3., 3.) {
                 m.loft(LINING, tint, &profile(n / 3.), &profile((n + 1.) / 3.), true);
             }
@@ -138,8 +138,27 @@ fn korail_seats(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bool) 
                 }
                 m.tri(LINING, tint, edge[11], edge[17], edge[0]);
             }
-            // Grey back insert let into the off-white bucket, with a shallow rim.
             let pad = |d: f64| move |u: f64, v: f64| point(d - 0.195 * v + 0.018 * js::pow(2. * u / pitch, 4.), 0.675 + v, z + u);
+            if f.number == "312025" {
+                // The insert runs on from the back over the pan.
+                // https://blog.naver.com/sedongjae33/223855127515
+                let insert = |u: f64, v: f64| {
+                    let row = profile(s * (2. * u - 1.) * 0.86);
+                    let at = 5. + v * 9.7;
+                    let i = js::min(js::floor(at), 14.);
+                    let [lo, hi] = [row[i as usize], row[i as usize + 1]];
+                    let t = [-s * (hi[0] - lo[0]), hi[1] - lo[1]];
+                    let raise = 0.004 / js::hypot(&t);
+                    let p = [0, 1, 2].map(|k| mix(lo[k], hi[k], at - i));
+                    [p[0] - s * raise * t[1], p[1] - raise * t[0], p[2]]
+                };
+                m.patch(GEL, tint_at(j), &insert, 6., 24.);
+                if pregnant {
+                    maternity_mark(m, f, s, z);
+                }
+                continue;
+            }
+            // Grey back insert let into the off-white bucket, with a shallow rim.
             m.round(RAIL, rgb(0xaaaead), &pad(0.192), 0., 0., pitch - 0.055, 0.187, 0.029, 5.);
             m.round(GEL, tint_at(j), &pad(0.195), 0., 0., pitch - 0.066, 0.176, 0.024, 5.);
         } else if f.code == "Kd" {
@@ -319,6 +338,9 @@ fn bench(m: &CoachMesh, f: &TrainSpec, s: f64, mut a: f64, mut b: f64, priority:
         // The bank with the pink ends is pale blue between them.
         // https://transphoto.org/photo/1871748/ (set 316, February 2022)
         rgb(0x9db1e0)
+    } else if f.code == "K4" && maternity_seat(&plan, s, mid, 0.) {
+        // So is that of 4059. https://blog.naver.com/sedongjae33/223443525769
+        rgb(0x86a3d8)
     } else {
         plan.seat
     };
@@ -571,7 +593,7 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     let nine = plan.trim == Trim::Nine;
     let gtx = plan.trim == Trim::Gtx;
     let broken = broken_rails(&f.code, plan.trim);
-    let legacy = f.code == "K1" && !modern;
+    let legacy = f.code == "Kd" || f.code == "K1" && !modern;
     let a = ceiling_start(f, g) + 0.035;
     let b = g.back - 0.04;
     let mid = (a + b) / 2.;
@@ -794,7 +816,7 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
             }
             continue;
         }
-        m.housing(LINING, WHITE, [0., y, z], [1.091, 0.264, 0.118], 0.021, 'z', 4.);
+        m.housing(LINING, if f.code == "Kd" { rgb(0x25272b) } else { WHITE }, [0., y, z], [1.091, 0.264, 0.118], 0.021, 'z', 4.);
         m.box_(RUBBER, rgb(0x25272b), [0., y, z], [1.015, 0.207, 0.124]);
         for s in SIDES {
             m.box_(RAIL, STEEL, [s * 0.398, t - 0.051, z], [0.031, 0.116, 0.064]);
@@ -813,8 +835,10 @@ fn vestibule(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, z: f64, side: f64) {
     let modern = moulded(f);
     let at = |v: f64| flat_at(z + side * v);
     let trim = saloon_profile(f).unwrap().trim;
-    let steel_door = trim == Trim::Stainless || trim == Trim::Incheon || (f.code == "K1" && !modern);
-    let through = modern || trim == Trim::Moulded || trim == Trim::Dx || trim == Trim::Gtx || trim == Trim::Ic2;
+    // No doors between the cars of Line 9: 61a-6962kr.jpg, 61a-6963kr.jpg.
+    let nine = trim == Trim::Nine;
+    let steel_door = trim == Trim::Stainless || trim == Trim::Incheon || f.number == "5111";
+    let through = modern || trim == Trim::Moulded || trim == Trim::Dx || trim == Trim::Gtx || trim == Trim::Ic2 || nine;
     let radius = if through {
         0.556
     } else if steel_door {
@@ -826,6 +850,8 @@ fn vestibule(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, z: f64, side: f64) {
         rgb(0x758395)
     } else if trim == Trim::Gtx {
         rgb(0x96b0c1)
+    } else if matches!(&*f.code, "K3" | "K4") {
+        rgb(0xd9d0bd)
     } else {
         WHITE
     };
@@ -854,7 +880,7 @@ fn vestibule(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, z: f64, side: f64) {
     } else if trim == Trim::Dx && m.detailed {
         m.box_(RUBBER, rgb(0x444644), [0., y + 2.114, z + side * 0.021], [0.392, 0.225, 0.036]);
         m.sticker(MONITOR, SCREEN.door_ad, &at(0.041), 0., y + 2.114, side * 0.35, 0.197);
-    } else if !through || modern {
+    } else if !through || modern || nine {
         if m.detailed && f.code != "K1" {
             m.sticker(MONITOR, SCREEN.car_label, &at(0.012), 0., y + 2.116, side * 0.275, 0.098);
         } else {
@@ -894,6 +920,18 @@ fn vestibule(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, z: f64, side: f64) {
                 false,
             );
         });
+    } else if trim == Trim::Rotem {
+        // Two glass leaves in steel frames under a steel header, with a low
+        // frosted band. https://2427junction.com/61a-2s06kr.jpg
+        for q in SIDES {
+            m.leaf(-side, q * 0.4, || {
+                let x = q * 0.2215;
+                m.ring(RAIL, STEEL, &at(-0.024), x, y + 1., 0.443, 1.978, 0.026, 0.045);
+                m.round(WINDOW, rgb(0x7aa3a1), &at(-0.018), x, y + 1., 0.353, 1.869, 0.021, 5.);
+                m.sheet(GEL, rgb(0x9fafa9), &at(-0.014), x - 0.17, y + 0.09, x + 0.17, y + 0.24, None);
+                m.box_(RUBBER, rgb(0x30343a), [q * 0.022, y + 1.03, z + side * 0.004], [0.022, 0.1, 0.012]);
+            });
+        }
     } else {
         // Tinted automatic gangway door, with a low warning band. Keep the
         // aperture transparent so the adjoining coach is visible through it.
@@ -903,7 +941,7 @@ fn vestibule(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, z: f64, side: f64) {
             for [h, w] in [[0.689, 0.094], [1.182, 0.028]] {
                 m.sheet(GEL, rgb(0x9fafa9), &at(-0.014), -0.385, y + h - w / 2., 0.385, y + h + w / 2., None);
             }
-            if f.code == "Kd" {
+            if f.code == "Kd" || f.number == "311047" {
                 // Green film on the foot of the door, fading out upwards.
                 for (k, color) in [rgb(0x8fae2c), rgb(0x9cb83f), rgb(0xa9c066)].into_iter().enumerate() {
                     let from = y + 0.09 + 0.09 * k as f64;

@@ -172,6 +172,7 @@ pub fn preferences(p: &Prefs) -> Preferences {
         debug: p.debug,
         captions: p.captions,
         wipers: p.wipers,
+        flight: 1.,
     }
 }
 /// Rain or snow of 0 to 100 in words.
@@ -211,5 +212,6 @@ pub fn run(r: &service::Run) -> Run {
         corridor: r.key.clone(),
         way: if r.dir > 0. { 1 } else { -1 },
         calls: r.calls.iter().map(|c| Call { stop: c.station as usize, arrive: c.arr, depart: c.dep, other: c.other.clone() }).collect(),
+        round: r.next.is_some(),
     }
 }

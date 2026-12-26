@@ -43,9 +43,6 @@ pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run
     match (from, to) {
         // Grey bars between square posts, 2355 s.
         ("퇴계원", "사릉") if line != "Kc" => out.push((0.833, 0.862, -1., "bars")),
-        // Smoked panes over a low wall on both sides, 45-141 s on the left and 45-153 s
-        // on the right of a train to Seoul, as beyond Namchuncheon.
-        ("남춘천", "춘천") if line != "Kc" => out.extend([(0.165, 0.835, 1., "railGlass"), (0.07, 0.835, -1., "greyGlass")]),
         // Upright ribs on a high retaining wall, on the left of a train to Seoul on either
         // side of the road bridge and beyond a siding: 3151-3163 and 3167-3178 s.
         ("청량리", "회기") => out.extend([(0.325, 0.455, 1., "cutRib"), (0.49, 0.635, 1., "cutRib")]),
@@ -265,7 +262,7 @@ mod tests {
                     }
                 }
             }
-            long.push(["barRail", "crossRail", "railGlass", "greyGlass"].map(sum).to_vec());
+            long.push(["barRail", "crossRail", "railGlass"].map(sum).to_vec());
         }
         for pair in long.chunks(2) {
             assert!(pair[0].iter().zip(&pair[1]).all(|(p, q)| (p - q).abs() < 60.), "{pair:?}");

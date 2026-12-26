@@ -117,7 +117,7 @@ pub fn gtx_seats(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bool)
             if pink {
                 rgb(0xffc2d6)
             } else if priority {
-                rgb(0xeb9d5e)
+                rgb(0xf2c420)
             } else if end {
                 rgb(0xb6c6cc)
             } else {
@@ -134,7 +134,8 @@ pub fn gtx_seats(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bool)
         if pink {
             maternity_mark(m, f, s, z);
         }
-        if i == 0. {
+        // The priority seats have no arm rests between them.
+        if i == 0. || priority {
             continue;
         }
         let arm = |d: f64, y: f64| pt(d, y, z - pitch / 2.);

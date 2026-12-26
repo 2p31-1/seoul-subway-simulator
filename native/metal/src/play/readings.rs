@@ -63,6 +63,7 @@ pub fn journey(sim: &Simulation) -> trip::Journey {
         levels: (0..=180).map(|i| course.frame(from + total * f64::from(i) / 180.).y).collect(),
         origin: sim.plan.line.stops[sim.plan.start].name.clone(),
         train: sim.plan.train.as_ref().filter(|_| service.is_some()).map(|t| format!("{} · {}", t.number, t.type_)),
+        round: sim.goes_round().then(|| if course.dir > 0. { "내선순환" } else { "외선순환" }.into()),
         service,
     }
 }

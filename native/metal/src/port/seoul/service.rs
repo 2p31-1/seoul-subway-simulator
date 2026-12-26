@@ -43,7 +43,7 @@ impl From<Vec<Value>> for Call {
         }
     }
 }
-/// Read from `[number, type, key, dir, calls]`.
+/// Read from `[number, type, key, dir, calls, next]`.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct Run {
     pub number: String,
@@ -51,6 +51,10 @@ pub struct Run {
     pub key: String,
     pub dir: f64,
     pub calls: Vec<Call>,
+    /// The run which the same train takes over where this one ends, as those
+    /// around Line 2 do at Seongsu. docs/line-2-circle.md
+    #[serde(default)]
+    pub next: Option<String>,
 }
 pub type Runs = Arc<Vec<Arc<Run>>>;
 #[derive(Clone, Debug)]
@@ -68,6 +72,8 @@ pub struct SignalTrain {
     pub express: bool,
     /// 서울 급행. It has the main line to itself as far as Suwon.
     pub limited: bool,
+    /// It goes on beyond its last call here, around Line 2.
+    pub onward: bool,
 }
 #[derive(Clone, Debug, Default)]
 pub struct Service {
@@ -79,6 +85,119 @@ pub struct Service {
     pub opposing: Vec<Vec<Call>>,
     pub signal_trains: Option<Vec<SignalTrain>>,
     pub runs: Option<Runs>,
+    /// The train this is for, from the station where the course begins.
+    pub booking: Option<Booking>,
+    /// The same train on its next lap of Line 2.
+    pub next: Option<Booking>,
+    /// The stop at which the train gets another number, and that number.
+    pub renamed: Option<(usize, String)>,
+}
+impl Booking {
+    /// Service time at which a trip with this train begins.
+    pub fn start(&self) -> f64 {
+        let first = &self.run.calls[self.at];
+        if first.pass_at.is_some_and(js::truthy) { first.arr } else { first.dep - 9.5 }
+    }
+    /// The run that this train takes over at the end of its own.
+    pub fn follower(&self) -> Option<Arc<Run>> {
+        follower(&self.runs, &self.run)
+    }
+}
+/// Stations around Line 2.
+pub const CIRCLE: usize = 43;
+fn follower(runs: &[Arc<Run>], run: &Run) -> Option<Arc<Run>> {
+    let number = run.next.as_ref()?;
+    runs.iter().find(|r| r.number == *number && r.key == run.key).cloned()
+}
+/// The calls of a run and of one that takes over from it, from station to station.
+fn joined(mut calls: Vec<Call>, next: &[Call]) -> Vec<Call> {
+    if let (Some(end), Some(begin)) = (calls.last_mut(), next.first()) {
+        end.dep = begin.dep;
+    }
+    calls.extend_from_slice(&next[1..]);
+    calls
+}
+/// What a train on Line 2 does within a lap from where it is boarded.
+struct Lap {
+    calls: Vec<Call>,
+    next: Option<Booking>,
+    /// The call from which on it has another number.
+    renamed: Option<(usize, String)>,
+}
+fn lap(booking: &Booking) -> Lap {
+    let mut calls = booking.run.calls[booking.at..].to_vec();
+    let Some(run) = booking.follower() else { return Lap { calls, next: None, renamed: None } };
+    let (join, left) = (calls.len() - 1, CIRCLE.saturating_sub(calls.len() - 1));
+    calls = joined(calls, &run.calls);
+    calls.truncate(CIRCLE + 1);
+    let next = (calls.len() > CIRCLE && left + 1 < run.calls.len()).then(|| Booking { run: run.clone(), at: left, day: booking.day, runs: booking.runs.clone() });
+    Lap { calls, next, renamed: Some((join, run.number.clone())) }
+}
+/// A train on Line 2 with all the runs it takes over one after the other.
+struct Round {
+    dir: f64,
+    calls: Vec<Call>,
+    /// From which call on it has which number.
+    numbers: Vec<(usize, String)>,
+}
+fn rounds(runs: &[Arc<Run>]) -> Vec<Round> {
+    let by: HashMap<&str, &Arc<Run>> = runs.iter().filter(|r| r.key == "K2").map(|r| (&*r.number, r)).collect();
+    let after = |r: &Run| r.next.as_ref().and_then(|n| by.get(&**n).copied());
+    let taken: HashSet<&str> = by.values().filter_map(|r| after(r)).map(|r| &*r.number).collect();
+    let mut out = vec![];
+    for run in runs.iter().filter(|r| r.key == "K2" && !taken.contains(&*r.number)) {
+        let mut round = Round { dir: run.dir, calls: run.calls.clone(), numbers: vec![(0, run.number.clone())] };
+        let mut last = run;
+        while let Some(next) = after(last) {
+            round.numbers.push((round.calls.len() - 1, next.number.clone()));
+            round.calls = joined(round.calls, &next.calls);
+            last = next;
+        }
+        out.push(round);
+    }
+    out
+}
+impl Round {
+    /// Its laps from the boarding station of the player's course, as calls at
+    /// distances along it. A train that comes the other way has a call beyond
+    /// each end, for it is seen while it runs across.
+    fn laps(&self, dir: f64, index: usize, track: &Track) -> Vec<(usize, Vec<Call>)> {
+        let n = CIRCLE as i64;
+        let length = track.stops[CIRCLE].d;
+        let against = self.dir != dir;
+        let place = |c: &Call| (dir as i64 * (c.station as i64 - index as i64)).rem_euclid(n);
+        let step = if against { -1 } else { 1 };
+        let first = place(&self.calls[0]);
+        let at = |j: usize| first + step * j as i64;
+        let ends = [at(0), at(self.calls.len() - 1)];
+        let (low, high) = (ends[0].min(ends[1]).div_euclid(n), ends[0].max(ends[1]).div_euclid(n));
+        let beyond = i64::from(against);
+        let mut out = vec![];
+        for lap in low - 1..=high + 1 {
+            let mut from = 0;
+            let mut part = vec![];
+            for (j, c) in self.calls.iter().enumerate() {
+                let i = at(j) - lap * n;
+                if !(-beyond..=n + beyond).contains(&i) {
+                    continue;
+                }
+                let d = track.stops[i.rem_euclid(n) as usize].d + if i < 0 { -length } else if i >= n { length } else { 0. };
+                if part.is_empty() {
+                    from = j;
+                }
+                // One that goes the same way begins its lap when it leaves.
+                let arr = if part.is_empty() && j > 0 && !against { 0. } else { c.arr };
+                part.push(Call::new(d, arr, c.dep));
+            }
+            if part.len() > 1 {
+                out.push((from, part));
+            }
+        }
+        out
+    }
+    fn number(&self, at: usize) -> &str {
+        &self.numbers.iter().rfind(|n| n.0 <= at).unwrap_or(&self.numbers[0]).1
+    }
 }
 /// The clock face of a time in seconds.
 pub fn format_time(seconds: f64) -> String {
@@ -99,7 +218,7 @@ pub fn corridor(key: &str) -> &str {
 pub fn available(key: &str) -> bool {
     key.strip_prefix('K')
         .and_then(|k| k.bytes().next())
-        .is_some_and(|b| matches!(b, b'1'..=b'9' | b'a'..=b'i'))
+        .is_some_and(|b| matches!(b, b'1'..=b'9' | b'a'..=b'i' | b'l' | b'n' | b'o'))
         && key != "KcD"
 }
 
@@ -206,19 +325,15 @@ pub fn departures(runs: &Runs, key: &str, index: usize, dir: f64, day: f64) -> V
     out
 }
 
-/// A run's calls as distances along the player's track. `index` is the
-/// boarding station in the timetable's numbering.
-fn place_calls(other: &Run, key: &str, dir: f64, index: usize, track: &Track) -> Vec<Call> {
+/// A run's calls as distances along the player's track. Not for Line 2.
+fn place_calls(other: &Run, key: &str, dir: f64, track: &Track) -> Vec<Call> {
     let shift = if key == "K9X" { 1 } else { 0 };
     let mut result: Vec<Call> = vec![];
     for c in &other.calls {
         let id = c.station as i64;
-        let mut i = if key == "K2" { (id - index as i64 + 43) % 43 } else { id - shift };
+        let i = id - shift;
         if key == "K6" && i < 6 || i < 0 {
             continue;
-        }
-        if key == "K2" && i == 0 && if result.is_empty() { other.dir < 0. } else { other.dir > 0. } {
-            i = 43;
         }
         let at = if dir == 1. { i } else { track.stops.len() as i64 - 1 - i };
         if let Some(s) = usize::try_from(at).ok().and_then(|at| track.stops.get(at)) {
@@ -228,33 +343,39 @@ fn place_calls(other: &Run, key: &str, dir: f64, index: usize, track: &Track) ->
     result
 }
 /// `opposingCalls`: every opposite-direction run of a service day, for a run
-/// without a booking.
+/// without a booking. `index` is the boarding station in the timetable's numbering.
 pub fn opposing_calls(runs: &[Arc<Run>], key: &str, dir: f64, index: usize, track: &Track) -> Vec<Vec<Call>> {
+    if key == "K2" {
+        let against = rounds(runs).into_iter().filter(|r| r.dir != dir);
+        return against.flat_map(|r| r.laps(dir, index, track)).map(|part| part.1).collect();
+    }
     runs.iter()
         .filter(|other| other.dir != dir)
-        .map(|other| place_calls(other, key, dir, index, track))
+        .map(|other| place_calls(other, key, dir, track))
         .filter(|calls| calls.len() > 1)
         .collect()
 }
 
 pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, index: usize) {
+    book(plan, track, booking, index);
+    track.service = plan.service.clone();
+}
+/// `apply_booking` for a track that is in use.
+pub fn book(plan: &mut Journey, track: &Track, booking: &Booking, index: usize) {
     let Booking { run, at, runs, day } = booking;
-    let Run {
-        number, type_, calls: raw, ..
-    } = &**run;
+    let Run { number, type_, .. } = &**run;
     let (start, dir) = (plan.start as i64, plan.dir);
     let key = plan.line.code.clone();
     let shift = if key == "K9X" { 1 } else { 0 };
+    let circle = key == "K2";
+    let around = if circle { lap(booking) } else { Lap { calls: run.calls[*at..].to_vec(), next: None, renamed: None } };
+    let raw = &around.calls;
     let mut times = BTreeMap::new();
     let mut pass_times = BTreeMap::new();
     let mut stop_indices: Vec<usize> = vec![];
-    for (j, call) in raw.iter().enumerate().skip(*at) {
-        let i = if key == "K2" {
-            start + dir as i64 * (j - at) as i64
-        } else {
-            call.station as i64 - shift
-        };
-        if j != *at && !js::truthy(call.arr) {
+    for (j, call) in raw.iter().enumerate() {
+        let i = if circle { start + dir as i64 * j as i64 } else { call.station as i64 - shift };
+        if j != 0 && !js::truthy(call.arr) {
             // A train that comes from Gaehwa passes it before stop 0 of the
             // express. The web files it under "-1", which nothing reads.
             if js::truthy(call.dep) && i >= 0 {
@@ -267,12 +388,7 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
     }
     let destination_index = *stop_indices.last().unwrap();
     let destination = plan.line.stops[destination_index].name.clone();
-    let first = &times[&plan.start];
-    let t = if first.pass_at.is_some_and(js::truthy) {
-        first.arr
-    } else {
-        first.dep - 9.5
-    };
+    let t = booking.start();
     plan.train = Some(Vehicle {
         number: number.clone(),
         type_: type_.clone(),
@@ -292,13 +408,31 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
     });
     let mut opposing = vec![];
     let mut signal_trains = vec![];
-    for other in runs.iter() {
-        let calls = &other.calls;
-        let reverse = other.dir != dir;
-        if other.number == *number || calls.last().unwrap().arr < t || calls[0].dep > raw.last().unwrap().arr + 900. {
+    let until = raw.last().unwrap().arr + 900.;
+    for other in if circle { rounds(runs) } else { vec![] } {
+        if other.numbers.iter().any(|n| n.1 == *number) {
             continue;
         }
-        let result = place_calls(other, &key, dir, index, track);
+        let reverse = other.dir != dir;
+        for (from, calls) in other.laps(dir, index, track) {
+            let end = calls.last().unwrap();
+            if js::or(end.dep, end.arr) < t || js::or(calls[0].arr, calls[0].dep) > until {
+                continue;
+            }
+            if reverse {
+                opposing.push(calls.clone());
+            }
+            let onward = end.dep != 0.;
+            signal_trains.push(SignalTrain { number: other.number(from).into(), calls, reverse, express: false, limited: false, onward });
+        }
+    }
+    for other in runs.iter().filter(|_| !circle) {
+        let calls = &other.calls;
+        let reverse = other.dir != dir;
+        if other.number == *number || calls.last().unwrap().arr < t || calls[0].dep > until {
+            continue;
+        }
+        let result = place_calls(other, &key, dir, track);
         if result.len() > 1 {
             if reverse {
                 opposing.push(result.clone());
@@ -310,6 +444,7 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
                 reverse,
                 express: rapid(&other.key, &other.type_),
                 limited: other.type_ == "서울 급행",
+                onward: false,
             });
         }
     }
@@ -317,7 +452,8 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
         .strip_prefix('K')
         .and_then(|k| k.bytes().next())
         .is_some_and(|b| matches!(b, b'2'..=b'8'));
-    let service = Arc::new(Service {
+    let renamed = around.renamed.filter(|r| r.0 < raw.len()).map(|(j, number)| ((start + dir as i64 * j as i64) as usize, number));
+    plan.service = Some(Arc::new(Service {
         times,
         pass_times: Some(pass_times),
         start: t,
@@ -325,9 +461,10 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
         opposing,
         signal_trains: Some(signal_trains),
         runs: keep.then(|| runs.clone()),
-    });
-    track.service = Some(service.clone());
-    plan.service = Some(service);
+        booking: Some(booking.clone()),
+        next: around.next,
+        renamed,
+    }));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

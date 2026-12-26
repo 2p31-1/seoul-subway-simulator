@@ -115,7 +115,7 @@ pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f6
     match line.code.as_str() {
         _ if !line.shared => 0.,
         "K9" | "Ke" => south::aside(line, track, half, d),
-        "KoS" => solo::aside(track, half, d),
+        "KoS" => solo::aside(line, track, half, d),
         _ => 0.,
     }
 }
@@ -144,6 +144,10 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
     south::fit_profile(key, stops, profile);
     l1::fit_profile(key, dir, stops, profile);
     solo::fit_profile(key, dir, stops, profile);
+}
+/// 보통의 한도보다 급한 비탈을 두는 구간의 두 끝과 그 한도.
+pub fn steep(key: &str, stops: &[(&str, f64)]) -> Option<([f64; 2], f64)> {
+    south::steep(key, stops)
 }
 /// 안쪽 상행 선로까지의 거리. `own`은 네 선로가 좌우 대칭일 때의 값이다.
 pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {

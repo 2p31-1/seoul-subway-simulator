@@ -110,7 +110,14 @@ fn circular_trains_begin_anywhere_and_line_6_ends_after_its_loop() {
     for dir in [1., -1.] {
         let mut s = board("K2", "강남", dir, 0., |_| true);
         assert_eq!(s.current_platform().stop.name, "강남");
-        finish(&mut s);
+        assert!(s.goes_round(), "{dir}");
+        let calls = s.calls.len();
+        let mut position = s.position;
+        while s.position > position - 1000. && s.elapsed < 20000. {
+            position = s.position;
+            s.step(1.);
+        }
+        assert_eq!((s.current_platform().stop.name.as_str(), s.results.len()), ("강남", calls - 1), "{dir}");
     }
     let s = board("K6", "신내", -1., 0., |_| true);
     assert_eq!(s.destination(), "응암");

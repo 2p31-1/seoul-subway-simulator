@@ -1,7 +1,7 @@
 //! src/scene/dobong.ts
 use super::platform_details::platform_details;
 use super::station_survey::station_survey;
-use super::catenary::{support, supports};
+use super::catenary::{support, supports_on};
 use super::geometry::*;
 use super::open_station::Apron;
 use super::seoul_facades::tree;
@@ -171,5 +171,5 @@ pub fn jangam_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
     }
     jangam_hall(b, st, back, f, ground);
     jangam_yard(b, st);
-    supports(a, z, |d, _| support(b, d, &[0.], start, end));
+    supports_on(&b.course, a, z, |d, _| support(b, d, &[0.], start, end));
 }

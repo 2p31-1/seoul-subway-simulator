@@ -117,9 +117,12 @@ pub fn jipyeong(site: &Site, labels: &Signs) {
     s.box_(Mat::PAINT, 4., front + 0.04, 1.2, 1.1, 0.06, 2.3, 0xd9dbd8);
     site.sign(labels.exterior, 5.4, front + 0.32, 7.6, 6.4, 1.28);
 }
-/// Chuncheon: a bowed glass front of three storeys under a green gable.
-pub fn chuncheon(site: &Site, labels: &Signs) {
-    let s = &FromSquare(site);
+/// Chuncheon: a bowed glass front of three storeys under a green gable. The
+/// house stands east of the tracks, so u counts to the right of somebody on the
+/// square. The gable, the name and the way in share one axis right of the middle
+/// (24141, 24775, 25618, 26020, 27075); how far is read off the ends of the bow.
+pub fn chuncheon(s: &Site, labels: &Signs) {
+    let axis = 7.;
     let back = -8.;
     let half = 25.;
     let bulge = 8.5;
@@ -137,12 +140,73 @@ pub fn chuncheon(site: &Site, labels: &Signs) {
             s.quad(color(k), &[[u, v, lo], [w, x, lo], [w2, x2, hi], [u2, v2, hi]]);
         }
     };
-    s.box_(Mat::BASE, 0., (back + 1.) / 2., 6.6, 2. * half, 1. - back, 14.4, PALE);
-    // Ground floor, set back beneath the drum.
-    band(&|k| if k > 7. && k < 13. { 0x2c3436 } else { if k % 2. != 0. { 0x7b9a9b } else { 0x86a5a5 } }, -0.6, 3.6, -1.2, -1.2);
-    band(&|_| 0xc9cbc8, 3.6, 3.6, -1.2, 0.5);
-    band(&|_| WHITE, 3.6, 5., 0.5, 0.5);
-    band(&|k| if k % 3. != 0. { 0x3f8a8b } else { 0x57a09d }, 5., 12.2, 0., 0.);
+    s.box_(Mat::BASE, 0., (back + 1.) / 2., 7.03, 2. * half, 1. - back, 15.26, PALE);
+    // Ground floor, set back beneath the drum: shops behind glass, and an open
+    // porch with the stairs up to the hall (24141, 26020). Right of the porch the
+    // glass comes down to the ground in one sheet and turns the corner (25617).
+    let [near, far] = [10., 15.];
+    let open = |k: f64| k >= near && k < far;
+    for k in js::range(0., n).filter(|&k| !open(k)) {
+        let o = if k < near { -1.2 } else { 0. };
+        let [u, v] = bow(k, o);
+        let [w, x] = bow(k + 1., o);
+        s.quad(if k % 2. != 0. { 0x7b9a9b } else { 0x86a5a5 }, &[[u, v, -0.6], [w, x, -0.6], [w, x, 3.6], [u, v, 3.6]]);
+    }
+    let [left, right] = [bow(near, -1.2), bow(far, -1.2)];
+    for [u, v] in [left, [right[0], bow(far, 0.)[1]]] {
+        s.box_(Mat::BASE, u, (1. + v) / 2., 1.5, 0.2, v - 1., 4.2, PALE);
+    }
+    // Its ceiling, and the lamps in it.
+    let deep = js::min(left[1], right[1]);
+    let [mid, wide] = [(left[0] + right[0]) / 2., right[0] - left[0]];
+    s.box_(Mat::BASE, mid, (1. + deep) / 2., 3.68, wide, deep - 1., 0.16, 0xe4e5e1);
+    for u in [mid - wide / 4., mid + wide / 4.] {
+        s.box_(Mat::LAMP, u, 4.6, 3.58, 1.2, 0.3, 0.04, 0xfff4e0);
+    }
+    // Stairs rise to the right along the rear wall, an escalator in front.
+    let foot = left[0] + 1.6;
+    let run = right[0] - foot - 0.4;
+    let steps = 20.;
+    for i in js::range(0., steps) {
+        let h = 0.18 * (i + 1.);
+        s.box_(Mat::BASE, foot + run * (i + 0.5) / steps, 2.3, h / 2. - 0.3, run / steps, 2.2, h + 0.6, if i % 2. != 0. { 0x9b9a96 } else { 0xa9a8a3 });
+    }
+    let slope = |v: f64, up: f64| ([foot, v, up], [foot + run, v, 3.6 + up]);
+    for (v, color) in [(1.3, 0xc3c8ca), (3.45, 0xc3c8ca)] {
+        let (e, f) = slope(v, 0.95);
+        s.rod(e, f, 0.045, color);
+    }
+    for v in [3.75, 4.85] {
+        let (e, f) = slope(v, 0.9);
+        s.rod(e, f, 0.06, 0x24282a);
+        s.quad(0x8b9396, &[[foot, v, -0.3], [foot + run, v, 3.2], [foot + run, v, 4.4], [foot, v, 0.85]]);
+        s.quad(0x8b9396, &[[foot, v, 0.85], [foot + run, v, 4.4], [foot + run, v, 3.2], [foot, v, -0.3]]);
+    }
+    s.quad(0x3d4245, &[[foot, 4.85, 0.1], [foot + run, 4.85, 3.7], [foot + run, 3.75, 3.7], [foot, 3.75, 0.1]]);
+    for k in js::range(0., far) {
+        for (color, lo, hi, o) in [(0xc9cbc8, 3.6, 3.6, -1.2), (WHITE, 3.6, 5., 0.5)] {
+            let ([u, v], [w, x]) = (bow(k, o), bow(k + 1., o));
+            let ([u2, v2], [w2, x2]) = (bow(k, 0.5), bow(k + 1., 0.5));
+            s.quad(color, &[[u, v, lo], [w, x, lo], [w2, x2, hi], [u2, v2, hi]]);
+        }
+    }
+    for k in js::range(far, n) {
+        let ([u, v], [w, x]) = (bow(k, 0.), bow(k + 1., 0.));
+        s.quad(if k % 3. != 0. { 0x3a7873 } else { 0x4a8a84 }, &[[u, v, 3.6], [w, x, 3.6], [w, x, 5.], [u, v, 5.]]);
+        let ([u, v], [w, x]) = (bow(k, 0.06), bow(k + 1., 0.3));
+        s.rod([u, v, -0.4], [u, v, 5.], 0.05, 0xc9d6d4);
+        for y in [2.5, 5.] {
+            s.rod([bow(k, 0.3)[0], bow(k, 0.3)[1], y], [w, x, y], 0.09, 0xe2e6e3);
+        }
+    }
+    s.box_(Mat::PAINT, half, -0.6, 5.8, 0.1, 3.2, 12.8, 0x3a7873);
+    for v in [-2.2, -0.6, 1.] {
+        s.box_(Mat::STEEL, half + 0.04, v, 5.8, 0.12, 0.09, 12.8, 0xe3e8e8);
+    }
+    for y in [2.5, 5., 7.3, 9.7, 12.2] {
+        s.box_(Mat::STEEL, half + 0.04, -0.6, y, 0.12, 3.2, 0.09, 0xe3e8e8);
+    }
+    band(&|k| if k % 3. != 0. { 0x3a7873 } else { 0x4a8a84 }, 5., 12.2, 0., 0.);
     band(&|_| 0xd4d6d2, 12.2, 12.2, 0., 0.6);
     for j in js::range(0., 4.) {
         band(&|_| WHITE, 12.2 + 0.42 * j, 12.45 + 0.42 * j, 0.6, 0.6);
@@ -165,28 +229,42 @@ pub fn chuncheon(site: &Site, labels: &Signs) {
             s.rod([bow(k, 0.3)[0], bow(k, 0.3)[1], y], [w, x, y], 0.09, 0xe2e6e3);
         }
     }
-    s.band(0., 9.95, 4.3, 8.4, 0.1, 0.95, 0x2357a5);
-    // Gable: two green slopes carried above the roof on white posts.
-    for (y, color) in [(0., 0x3f9a78), (-0.35, 0xe4e6e2)] {
-        s.quad(color, &[[-1.5, back + 1., 20.6 + y], [-1.5, 8., 20.6 + y], [-11., 8., 15.6 + y], [-11., back + 1., 15.6 + y]]);
-        s.quad(color, &[[-1.5, back + 1., 20.6 + y], [-1.5, 8., 20.6 + y], [6.4, 8., 15.3 + y], [6.4, back + 1., 15.3 + y]]);
+    s.band(axis, 9.9, 4.3, 7.4, 0.1, 0.95, 0x2357a5);
+    // Gable: two green slopes carried above the roof on white posts. They run
+    // back over the upper floor (25617, 25618).
+    let rear = -42.;
+    let [low, high] = [15.4, 20.6];
+    for (y, color) in [(0., 0x2f6b58), (-0.35, 0xe4e6e2)] {
+        s.quad(color, &[[axis, rear, high + y], [axis, 8., high + y], [axis - 10.5, 8., low + y], [axis - 10.5, rear, low + y]]);
+        s.quad(color, &[[axis, rear, high + y], [axis, 8., high + y], [axis + 10.5, 8., low + y], [axis + 10.5, rear, low + y]]);
     }
-    s.rod([-1.5, 8., 20.45], [-11., 8., 15.45], 0.3, 0x3f9a78);
-    s.rod([-1.5, 8., 20.45], [6.4, 8., 15.15], 0.3, 0x3f9a78);
-    for u in [-6., 2.4] {
-        s.box_(Mat::BASE, u, 6.6, 16., 0.6, 0.6, 3.4, WHITE);
+    for o in [-1., 1.] {
+        s.rod([axis, 8., high - 0.15], [axis + o * 10.5, 8., low - 0.15], 0.3, 0x2f6b58);
+        s.box_(Mat::BASE, axis + o * 4.4, 6.6, 16.2, 0.6, 0.6, 3.6, WHITE);
+        s.box_(Mat::BASE, axis + o * 4.4, -24., 16.2, 0.6, 0.6, 3.6, WHITE);
     }
     // The upper floor runs back over the sidings on posts, as far as the
     // platforms (#25618).
-    s.box_(Mat::BASE, -3., -26., 9., 34., 36., 5.4, PALE);
-    s.box_(Mat::BASE, -3., -26., 11.85, 34.6, 36.6, 0.3, 0xb9bbb6);
-    for u in [-20.04, 14.04] {
-        s.box_(Mat::PAINT, u, -26., 9.4, 0.08, 34., 2.2, 0x54888b);
-        for v in js::upto(-43., -8.5, 1.9) {
-            s.box_(Mat::STEEL, u, v, 9.4, 0.16, 0.09, 2.2, 0xe3e8e8);
+    // Its right wall goes on from the right end of the bow.
+    s.box_(Mat::BASE, half - 17., -26., 10.45, 34., 36., 8.3, PALE);
+    s.box_(Mat::BASE, half - 17., -26., 14.65, 34.6, 36.6, 0.3, 0xb9bbb6);
+    for u in [half - 34.04, half + 0.04] {
+        // One narrow ribbon high in the white wall (25617).
+        s.box_(Mat::PAINT, u, -25., 11.6, 0.08, 36., 1.4, 0x54888b);
+        for v in js::upto(-43., -7.2, 1.9) {
+            s.box_(Mat::STEEL, u, v, 11.6, 0.16, 0.09, 1.4, 0xe3e8e8);
         }
     }
-    site.sign(labels.exterior, 0., 10.5, 12.6, 10.5, 2.1);
+    s.sign(labels.exterior, axis, 10.2, 12.6, 10.5, 2.1);
+    // The name stands once more on the rear roof, on a frame (25617, 24141).
+    let [u, v] = [half - 6., -38.];
+    for o in [-3.2, 0., 3.2] {
+        s.rod([u + o, v, 14.7], [u + o, v, 18.6], 0.07, 0xb8bcbd);
+    }
+    for y in [16.5, 18.4] {
+        s.rod([u - 3.6, v, y], [u + 3.6, v, y], 0.05, 0xb8bcbd);
+    }
+    s.sign(labels.exterior, u, v + 0.12, 17.45, 7., 1.4);
 }
 /// Cheonmasan: a folded pale shell with cut openings and red portals.
 pub fn cheonmasan(site: &Site, labels: &Signs) {
@@ -285,7 +363,9 @@ pub fn sinnae(s: &Site, labels: &Signs) {
     s.box_(Mat::BASE, 0., 0., 6.2, 2. * a, 2. * front, 13.8, 0xe3e5e8);
     s.box_(Mat::BASE, 0., -0.3, 14.6, 2. * a - 1., 2. * front - 0.8, 3.2, 0xd8dbdf);
     // Lower rooms reach back to the piers of the viaduct.
-    s.box_(Mat::BASE, 0., -front - 2.6, 2.4, 2. * a - 2., 5.4, 6.2, 0xd8dbdf);
+    // They stay under the ticket hall and its stairs.
+    let top = if WEB_LOOK { 5.5 } else { js::min(5.5, s.rail - s.base - 5.25) };
+    s.box_(Mat::BASE, 0., -front - 2.6, (top - 0.7) / 2., 2. * a - 2., 5.4, top + 0.7, 0xd8dbdf);
     for v in [front + 0.02, -front - 0.02] {
         joints(s, 0., v, 2. * a, 0.4, 13., 1.2);
     }
@@ -303,18 +383,21 @@ pub fn sinnae(s: &Site, labels: &Signs) {
     let p = |u: f64, v: f64, o: f64| [u, v, y(v) + o];
     let w = a + 1.6;
     let f = front + 2.2;
+    // It ends short of the back wall: the ticket hall over the tracks begins there,
+    // with its floor just below the height of this edge.
+    let r = -front + 0.8;
     // The side of the line decides which way round a face looks out.
     let sheet = |color: u32, p: [Spot; 4]| {
         s.quad(color, &p);
         s.quad(color, &[p[3], p[2], p[1], p[0]]);
     };
-    sheet(0x55504e, [p(-w, -f, 0.5), p(w, -f, 0.5), p(w, f, 0.5), p(-w, f, 0.5)]);
-    sheet(0x6b6563, [p(-w, -f, -0.3), p(w, -f, -0.3), p(w, f, -0.3), p(-w, f, -0.3)]);
-    for v in [-f, f] {
+    sheet(0x55504e, [p(-w, r, 0.5), p(w, r, 0.5), p(w, f, 0.5), p(-w, f, 0.5)]);
+    sheet(0x6b6563, [p(-w, r, -0.3), p(w, r, -0.3), p(w, f, -0.3), p(-w, f, -0.3)]);
+    for v in [r, f] {
         sheet(0x4a4644, [p(-w, v, -0.3), p(w, v, -0.3), p(w, v, 0.5), p(-w, v, 0.5)]);
     }
     for u in [-w, w] {
-        sheet(0x4a4644, [p(u, -f, -0.3), p(u, f, -0.3), p(u, f, 0.5), p(u, -f, 0.5)]);
+        sheet(0x4a4644, [p(u, r, -0.3), p(u, f, -0.3), p(u, f, 0.5), p(u, r, 0.5)]);
     }
     glazed(s, k * -0.6, front + 0.05, 6.2, 5.9, 8.9, 1.5, 0x3f7f9c);
     for u in [-10.4, -7.4] {

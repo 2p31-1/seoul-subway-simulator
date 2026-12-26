@@ -10,6 +10,7 @@ use super::board_sizes::{hang_board, hold_board};
 use super::geometry::Batch;
 use super::platform_access::{boarded, served};
 use super::signs::{SignKey, Signs};
+use super::stations::ansan_line::station_key;
 use super::way::gap_at;
 use crate::course::{Course, Platform};
 use crate::js;
@@ -53,6 +54,7 @@ pub fn board_reach(st: &Platform) -> f64 {
 /// have windows or a wall to carry it: 33411 Geumgok, 33204 Byeollae, 33642
 /// Galmae, 3529 Choji and Cheonmasan. Seoul Station stands it by the fence.
 pub fn board_in_middle(line: &str, code: &str) -> bool {
+    let (line, code) = station_key(line, code);
     ["K1", "K4", "Kc", "Kf"].iter().any(|l| line.starts_with(l)) && !matches!(code, "P127" | "P124" | "P123" | "P129" | "452" | "P313")
 }
 /// Whether the edge is that of the reference course and not of the trains back.

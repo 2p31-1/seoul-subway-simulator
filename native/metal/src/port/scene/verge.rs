@@ -504,6 +504,9 @@ fn waves(b: &Batch, from: f64, long: f64, axis: &dyn Fn(f64) -> f64) {
         for drop in [0., 0.15] {
             strip(i / n, top(i / n) - drop, (i + 1.) / n, top((i + 1.) / n) - drop, 0.04);
         }
+        // Short ties hold the two lines together (774 s).
+        let (t, w) = ((i + 0.5) / n, 0.0035);
+        b.quad(Mat::STEEL, at(t - w, top(t) - 0.15), at(t + w, top(t) - 0.15), at(t + w, top(t)), at(t - w, top(t)), white, 1.);
     }
     // The crest is at both ends of the drawn wave, the trough in its middle.
     for i in js::range(0., 20.) {
@@ -530,6 +533,7 @@ fn waves(b: &Batch, from: f64, long: f64, axis: &dyn Fn(f64) -> f64) {
     }
     for t in [0., 0.5] {
         b.box_(Mat::STEEL, from + t * long, axis(from + t * long), 0.75, 0.07, 1.04, 0.07, 0xd3d6d2);
+        b.box_(Mat::BASE, from + t * long, axis(from + t * long), 0.28, 0.24, 0.1, 0.24, 0xe4e2d8);
     }
 }
 /// Fences on a kerb below the ballast top, open to what grows behind them.
