@@ -43,7 +43,7 @@ use super::road_junction::{Range, marking_range};
 use super::road_network::{Road, RoadMap, RoadNetwork};
 use super::road_over::SideTracks;
 use super::seoul_bridges::metro_bridge_roads;
-use super::cheongnyangni_yard::on_mainline_island;
+use super::cheongnyangni_yard;
 use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, on_platform, sidetrack_clear, sidetrack_mast_clear};
 use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, set_verge_land};
@@ -1493,6 +1493,8 @@ impl SeoulLand {
         yard_portals(b, cell, &|x, z| self.formation(x, z), &clear);
         if !WEB_LOOK {
             let rail = |x: f64, z: f64| self.siding_level(x, z).unwrap_or_else(|| self.formation(x, z) + 0.593);
+            // 승강장의 가장자리는 선로에서 1.7 m라, 짓지 않는 것은 선로가 섬 안을 지나는 곳뿐이다.
+            let clear = |x: f64, z: f64| !self.envelope.on_track(x, z, 1.95);
             mainline_islands(b, cell, &rail, &clear);
         }
     }
@@ -1580,7 +1582,7 @@ impl SeoulLand {
                     && !on_platform(&self.course, px, pz)
                     && !on_island(&self.course, px, pz)
                     && !on_suwon_island(&self.course, px, pz)
-                    && !on_mainline_island(px, pz)
+                    && !cheongnyangni_yard::on_mainline_island(px, pz)
                     && !under_flyover(&self.course, px, pz)
                     && (WEB_LOOK || !on_mainline_island(px, pz, 0.3))
             };
