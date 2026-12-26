@@ -3,11 +3,13 @@ use super::roof_tops::flat_top;
 use crate::course::{Course, Platform};
 use crate::geom::{Vector3, color};
 use crate::js;
-use crate::material::Mat;
-use crate::scene::geometry::Batch;
+use crate::canvas::{Align, Font, Pen, canvas_map, css};
+use crate::material::{Mat, mat};
+use crate::scene::geometry::{Batch, HALF, WHITE};
 use crate::scene::other_lines::one_hall;
 use crate::scene::rail_ground::rail_foot;
 use crate::scene::way::{gap_at, siding_at};
+use std::sync::Arc;
 
 // Cladding of the ticket halls carried over the tracks, from street and
 // platform photographs in docs/seoul-station-survey.md. The size of the span
@@ -160,6 +162,51 @@ const PLAIN: HallLook = HallLook {
     vault: None,
     gable: None,
 };
+/// Exit 1 of Yangpyeong (31763): a blue band with the name over the way in, a canopy of blue
+/// glass on steel arms and dark blades above it. Sizes are estimates. The band leaves out the
+/// marks of the trains.
+fn yangpyeong_porch(b: &Batch, d: f64, face: f64, s: f64, ground: f64, bay: f64) {
+    let key = mat("yangpyeong-exit");
+    if !b.kit.has(key) {
+        let paint = |g: &Pen, w: f64, h: f64| {
+            g.set_fill_style(css("#1f66cf"));
+            g.fill_rect(0., 0., w, h);
+            g.set_fill_style(css("#fff"));
+            g.set_text_align(Align::Center);
+            g.set_font(Font::new(&["sans-serif"], 700, 72.));
+            g.fill_text("양평", 330., 88., None);
+            g.set_font(Font::new(&["sans-serif"], 500, 34.));
+            g.fill_text("Yangpyeong", 510., 56., None);
+            g.set_font(Font::new(&["sans-serif"], 400, 27.));
+            g.fill_text("楊平  ヤンピョン", 510., 98., None);
+            g.set_font(Font::new(&["sans-serif"], 500, 27.));
+            g.fill_text("출입구", 1130., 56., None);
+            g.fill_text("Entrance", 1130., 96., None);
+            g.set_font(Font::new(&["sans-serif"], 700, 84.));
+            g.fill_text("1", 1220., 94., None);
+        };
+        b.kit.sign("yangpyeong-exit", &Arc::new(canvas_map(1344., 128., paint)), 0.92);
+    }
+    b.own_sign(key);
+    let wide = bay + 0.6;
+    b.box_(Mat::BASE, d, face + s * 0.3, ground + 3.65, 0.4, 0.84, wide, 0x1f66cf);
+    b.face(key, d, face + s * 0.52, ground + 3.65, wide - 0.2, (wide - 0.2) * 128. / 1344., s * HALF, WHITE, 0.);
+    // From the wall out and a little up.
+    let glass = |t: f64, u: f64| b.coord(d + (t - 0.5) * (wide + 0.8), face + s * u, ground + 4.5 + 0.12 * u);
+    let sheet = [glass(0., 0.), glass(1., 0.), glass(1., 3.), glass(0., 3.)];
+    let [p, q, r, o] = sheet;
+    b.quad(Mat::GLASS, p, q, r, o, 0x2f7fd6, 1.);
+    b.quad(Mat::GLASS, o, r, q, p, 0x2f7fd6, 1.);
+    let arms = 7;
+    for i in 0..arms {
+        let t = 0.03 + 0.94 * f64::from(i) / f64::from(arms - 1);
+        b.rod(Mat::STEEL, glass(t, 0.), glass(t, 3.), 0.07, 0x8e9498, 0.14);
+    }
+    b.rod(Mat::STEEL, glass(0., 2.95), glass(1., 2.95), 0.05, 0xb4b9bc, 0.);
+    for i in js::range(0., 5.) {
+        b.box_(Mat::STEEL, d, face + s * 0.3, ground + 5.6 + 0.62 * i, 0.56, 0.09, wide, 0x4b5359);
+    }
+}
 pub fn hall_wings(b: &Batch, st: &Platform, lo: f64, hi: f64) {
     let c = &b.course;
     let Some([from, to, left, right, top, front]) = wing(c, st) else { return };
@@ -258,6 +305,10 @@ pub fn hall_wings(b: &Batch, st: &Platform, lo: f64, hi: f64) {
                     0.09,
                     0xbfc5c4,
                 );
+            }
+            if &*st.stop.code == "K135" && s * dir > 0. {
+                yangpyeong_porch(b, d, face, s, ground, bay);
+                continue;
             }
             b.box_(Mat::BASE, d, face + s * 1.7, ground + 3.5, 3.6, 0.32, bay + 1., look.trim);
             b.box_(Mat::PAINT, d, face + s * 3.52, ground + 3.52, 0.08, 0.66, bay * 0.8, 0x2357a5);

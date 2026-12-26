@@ -429,6 +429,94 @@ fn paint_nameboard(g: &Pen, w: f64, h: f64, number: usize) {
     g.fill_text(destination[number], 490., 122., 305.);
 }
 
+/// Hung across an intercity platform: the number, its trains and where they go (29868, 29869).
+/// The trains are named in plain letters. Platforms 6 and 7 were not photographed; their
+/// wording follows the nameboard.
+fn way_sign(b: &Batch, number: usize, right: bool) -> Mat {
+    let name = format!("yeongdeungpo-way-{number}-{}", if right { "r" } else { "l" });
+    let key = mat(&name);
+    if !b.kit.has(key) {
+        b.kit.sign(&name, &Arc::new(canvas_map(768., 192., |g, w, h| paint_way_sign(g, w, h, number, right))), 0.92);
+    }
+    b.own_sign(key);
+    key
+}
+fn paint_way_sign(g: &Pen, w: f64, h: f64, number: usize, right: bool) {
+    g.set_fill_style(css("#17489b"));
+    g.fill_rect(0., 0., w, h);
+    // From the outer edge: arrow, number, then the kinds of train.
+    let at = |x: f64| if right { w - x } else { x };
+    g.set_fill_style(css("#fff"));
+    g.set_text_align(Align::Center);
+    g.set_font(Font::new(SANS, 700, 92.));
+    g.fill_text(if right { "→" } else { "←" }, at(66.), 98., None);
+    g.set_font(Font::new(SANS, 700, 108.));
+    g.fill_text(&number.to_string(), at(172.), 104., None);
+    for (k, (kind, paint)) in [("KTX", "#2f5fb0"), ("ITX-새마을", "#5fa83c"), ("무궁화", "#5fa83c")].into_iter().enumerate() {
+        let x = at(302. + 156. * k as f64);
+        g.set_fill_style(css(paint));
+        g.fill_rect(x - 72., 34., 144., 62.);
+        g.set_fill_style(css("#fff"));
+        g.set_font(Font::new(SANS, 700, 32.));
+        g.fill_text(kind, x, 77., 136.);
+    }
+    let [korean, english] = if number > 7 {
+        ["부산 광주송정 목포 여수EXPO 장항 방면", "To Busan Gwangjusongjeong Mokpo Yeosu-EXPO Janghang"]
+    } else {
+        ["용산 서울 방면", "To Yongsan Seoul"]
+    };
+    g.set_font(Font::new(SANS, 700, 40.));
+    g.fill_text(korean, w / 2., 144., w - 40.);
+    g.set_font(Font::new(SANS, 400, 22.));
+    g.fill_text(english, w / 2., 176., w - 40.);
+}
+fn way_signs(b: &Batch, d: f64, x: f64, floor: f64, roads: [usize; 2], section: [f64; ROADS]) {
+    let (wide, tall, y) = (2.4, 0.6, floor + 2.85);
+    for road in roads {
+        let side = if section[road] > x { 1. } else { -1. };
+        let q = x + side * 1.75;
+        b.box_(Mat::BASE, d, q, y, 0.14, tall + 0.04, wide + 0.04, 0xb9bdbd);
+        for o in [-1., 1.] {
+            b.rod(Mat::STEEL, b.coord(d, q + o * 0.9, y + tall / 2.), b.coord(d, q + o * 0.9, CHORD), 0.018, 0x4c4f52, 0.);
+        }
+        // Someone looking up the line has the larger offset on the right.
+        for (ahead, yaw) in [(-1., 0.), (1., PI)] {
+            b.face(way_sign(b, road + 1, side * ahead * b.layout_sign(d) < 0.), d + ahead * 0.075, q, y, wide, tall, yaw, WHITE, 0.);
+        }
+    }
+}
+/// A steel railing along the edge with the board against passing trains (29867).
+fn caution_rail(b: &Batch, d: f64, x: f64, floor: f64, inward: f64) {
+    let name = "yeongdeungpo-caution";
+    let key = mat(name);
+    if !b.kit.has(key) {
+        b.kit.sign(name, &Arc::new(canvas_map(384., 224., |g, w, h| {
+            g.set_fill_style(css("#1d3f8f"));
+            g.fill_rect(0., 0., w, h);
+            g.set_text_align(Align::Center);
+            g.set_fill_style(css("#f08a3c"));
+            g.set_font(Font::new(SANS, 700, 58.));
+            g.fill_text("통과열차주의", w / 2., 96., w - 36.);
+            g.set_fill_style(css("#fff"));
+            g.set_font(Font::new(SANS, 400, 25.));
+            g.fill_text("안전선 안쪽으로 물러나 주세요", w / 2., 156., w - 36.);
+        })), 0.92);
+    }
+    b.own_sign(key);
+    let (long, tall) = (2.6, 1.15);
+    for y in [0.14, tall] {
+        b.box_(Mat::STEEL, d, x, floor + y, long, 0.05, 0.05, 0xb4b7b6);
+    }
+    for o in [-1., 1.] {
+        b.box_(Mat::STEEL, d + o * long / 2., x, floor + tall / 2., 0.06, tall, 0.06, 0xb4b7b6);
+    }
+    for k in js::range(1., 13.) {
+        b.box_(Mat::STEEL, d + (k / 13. - 0.5) * long, x, floor + 0.64, 0.024, 1., 0.024, 0xb4b7b6);
+    }
+    b.box_(Mat::BASE, d - 0.3, x + inward * 0.035, floor + 0.8, 0.94, 0.56, 0.02, 0x1d3f8f);
+    b.face(key, d - 0.3, x + inward * 0.05, floor + 0.8, 0.9, 0.52, inward * HALF, WHITE, 0.);
+}
+
 // 1 is a side platform. 2/3 and 4/5 are shared high islands, 6/7 and 8/9
 // are lower and displaced towards Sindorim. Their railheads share y = 0.
 // Front camera vVKWyFbRGKY 56:08–57:12, rear 11Lu96qJOYE 9:37–9:52.
@@ -437,7 +525,7 @@ fn paint_nameboard(g: &Pen, w: f64, h: f64, number: usize) {
 const EAVES: f64 = 73.;
 const CHORD: f64 = 4.86;
 const MINT: u32 = 0x5fae9c;
-fn truss_roof(b: &Batch, at: &dyn Fn(f64) -> f64, [u, v]: [f64; 2], mid: Axis, half: Axis, deck: u32) {
+fn truss_roof(b: &Batch, at: &dyn Fn(f64) -> f64, [u, v]: [f64; 2], mid: Axis, half: Axis, deck: u32, round: bool) {
     let (a, z) = (js::min(at(u), at(v)), js::max(at(u), at(v)));
     let top = |q: f64| 6. - 0.55 * js::abs(q);
     let along = || Sweep { shift: Some(mid), stretch: Some(half), ..Default::default() };
@@ -479,6 +567,17 @@ fn truss_roof(b: &Batch, at: &dyn Fn(f64) -> f64, [u, v]: [f64; 2], mid: Axis, h
                 b.rod(Mat::PAINT, node(k, l), apex(i, j), 0.026, MINT, 0.052);
             }
         }
+    }
+    if round {
+        // Round lamps in place of the tubes over the intercity platforms (29867, 29869).
+        for d in js::upto(a + 2.2, z, 7.2) {
+            for o in [-1., 1.] {
+                let x = mid(d) + o * (half(d) - 1.3);
+                b.pole(Mat::STEEL, d, x, CHORD - 0.12, 0.05, 0.16, 0x5f6164);
+                b.pole(Mat::LAMP, d, x, CHORD - 0.24, 0.21, 0.08, 0xe8ece6);
+            }
+        }
+        return;
     }
     for o in [-1., 1.] {
         let line = |d: f64| mid(d) + o * (half(d) - 0.9);
@@ -686,7 +785,7 @@ pub fn yeongdeungpo_station(
         // have roofs of their own on tubular trusses.
         let l = js::min(at(start), at(EAVES));
         let r = js::max(at(start), at(EAVES));
-        truss_roof(b, &at, [EAVES, end], &mid, &half, detail.ceiling.unwrap_or(0xa38d78));
+        truss_roof(b, &at, [EAVES, end], &mid, &half, detail.ceiling.unwrap_or(0xa38d78), !high);
         let opening = [at(-30.), at(-2.)];
         let along = || Sweep { shift: Some(&mid), stretch: Some(&half), ..Default::default() };
         for [a, z] in [[l, js::min_of(opening)], [js::max_of(opening), r]] {
@@ -752,11 +851,15 @@ pub fn yeongdeungpo_station(
                 b.box_(Mat::PAINT, d, q, h + 1.78, 0.75, 0.28, 0.8, if high { 0xa8503c } else { 0x9d4a4b });
             } else {
                 let plinth = local.base_height.unwrap_or(0.16);
-                b.pole(Mat::PAINT, d, q, (top + h) / 2., 0.25, top - h, local.post_color.filter(|_| first == 1.).unwrap_or(if high { MINT } else { 0x68bd9b }));
+                b.pole(Mat::PAINT, d, q, (top + h) / 2., 0.25, top - h, local.post_color.filter(|_| first == 1.).unwrap_or(if high { MINT } else { 0x4aa888 }));
                 b.pole(Mat::BASE, d, q, h + plinth / 2., 0.262, plinth, local.base.unwrap_or(0x26252a));
                 clear.add(Column { d, x: q, r: 0.262, floor: h });
                 if high {
                     b.pole(Mat::PAINT, d, q, h + 1.72, 0.256, 0.34, local.band.unwrap_or(0xb14f34));
+                }
+                if !high {
+                    // A drain runs down beside each post (29868, 31878).
+                    b.rod(Mat::PAINT, b.coord(d + 0.45, q, h), b.coord(d + 0.45, q, top), 0.055, 0x4aa888, 0.);
                 }
                 for s in [-1., 1.] {
                     b.rod(Mat::PAINT, b.coord(d, q, top - 0.7), b.coord(d, q + s * 1.5, CHORD), 0.05, MINT, 0.1);
@@ -768,6 +871,19 @@ pub fn yeongdeungpo_station(
             }
             if !sold && !under && t > 2. && t < end - 14. && js::abs(t - start - 4.) % 36. == 18. {
                 sold = machine_row_along(b, if high { &*st.stop.code } else { "139 far" }, at(t + 4.5), mid(at(t + 4.5)), dir, h, dir);
+            }
+            if !high && !under && t < end - 14. {
+                let turn = js::abs(t - start - 4.) % 36.;
+                if turn == 27. {
+                    way_signs(b, at(t + 4.5), mid(at(t + 4.5)), h, [first as usize, last as usize], section(at(t + 4.5)));
+                }
+                // Railings stand at the inner faces, 7 and 8 (29867). Their spacing is an estimate.
+                if turn == 0. || turn == 18. {
+                    let i = (if first == 5. { last } else { first }) as usize;
+                    let u = at(t + 2.);
+                    let side = if section(u)[i] > mid(u) { 1. } else { -1. };
+                    caution_rail(b, u, section(u)[i] - side * (1.73 + 1.), h, -side);
+                }
             }
             // Across the platform, one for each track (2965, 29861). The bay past the
             // stairs has some in place of those that would hang over them.
