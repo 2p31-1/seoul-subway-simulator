@@ -1294,6 +1294,16 @@ fn a_problem_can_be_told_from_the_pause() {
                 ui.frame(now, 43200., Some(&view));
             };
             next(&mut ui);
+            // On a phone held sideways all is in sight at once, for the driver
+            // as well.
+            if height <= 440. {
+                let all = ui.elements();
+                for act in [Act::Resume, Act::Restart, Act::Exit, Act::Settings, Act::Tell(kind)] {
+                    let button = all.iter().find(|e| e.id == act.id()).unwrap_or_else(|| panic!("{width}x{height} {moves} {act:?}"));
+                    let [_, y, _, h] = button.rect;
+                    assert!(!button.hidden && y >= 0. && y + h <= height, "{width}x{height} {moves} {act:?}: {:?}", button.rect);
+                }
+            }
             ui.show(Act::Tell(kind).id());
             next(&mut ui);
             next(&mut ui);
@@ -1662,6 +1672,12 @@ fn pictures_of_the_lever() {
             ui.trip();
             save(&mut ui, Some(&View { journey: &journey, trip: &trip, scene: &scene, layer: Some(layer) }), format!("역으로-{width}x{height}-{layer:?}"));
             scene.moves = false;
+        }
+        for layer in [crate::desk::Layer::Pause, crate::desk::Layer::Finish] {
+            let mut ui = interface();
+            ui.resize(Window { width, height, scale: 2. }, true, insets);
+            ui.trip();
+            save(&mut ui, Some(&View { journey: &journey, trip: &trip, scene: &scene, layer: Some(layer) }), format!("운전-{width}x{height}-{layer:?}"));
         }
         {
             let mut ui = interface();

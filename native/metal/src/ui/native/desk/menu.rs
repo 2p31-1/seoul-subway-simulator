@@ -78,7 +78,7 @@ impl Desk<'_, '_> {
     /// The choices of the pause go two to a row on a phone held sideways, so
     /// that all of them are in sight.
     fn pairs(&self) -> bool {
-        self.s.moves && self.w.height <= 440. && self.t.fault.is_none()
+        self.w.height <= 440. && self.t.fault.is_none()
     }
     fn choice(&mut self, act: Act, gap: f32, icon: Icon, size: f32, name: &str) {
         let amber = matches!(act, Act::Resume | Act::Turn | Act::Rewind);
