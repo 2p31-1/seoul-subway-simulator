@@ -675,8 +675,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             siding = Some("inner");
         }
         // Line Seohae uses platforms 2 and 3 at Daegok, between those of Kc. At Baengma
-        // and Neunggok it keeps to the two mains in the middle as well (OSM).
-        if on && key == "Ki" && matches!(name, "대곡" | "백마" | "능곡") {
+        // and Neunggok it keeps to the two mains in the middle as well (OSM), and at Wonjong,
+        // where the strips over the screen doors of both directions point left (402, 2882, 4914).
+        if on && key == "Ki" && matches!(name, "대곡" | "백마" | "능곡" | "원종") {
             siding = Some("inner");
         }
         if key == "K4" && matches!(name, "산본" | "상록수" | "한대앞" | "안산" | "신길온천") {
@@ -1780,6 +1781,11 @@ pub(crate) fn make_departure(
                 Guests { from: row.from, to: row.to, courses: Others::new(move || db.trunk(row.key).to_vec()) }
             })
             .collect();
+        if key == "Kf" {
+            // The Suin-Bundang trains at the other face of the island (scene/lane_station.rs).
+            let db = db.clone();
+            pair[0].guests.push(Guests { from: "청량리", to: "청량리", courses: Others::new(move || db.trunk("Kd").to_vec()) });
+        }
         if key == "K1" {
             // Those bound for Seoul Station have platform 5 of Yeongdeungpo to themselves.
             let db = db.clone();

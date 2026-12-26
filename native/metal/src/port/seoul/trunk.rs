@@ -318,6 +318,11 @@ impl Home {
         let other = c.track.lane.as_ref().map(|lane| &lane.course).or(c.track.facing.as_ref().map(|f| &f.0))?;
         Some(Self { course: other.clone(), sign: -self.sign, shift: c.length - self.shift })
     }
+    /// 나란히 선 다른 노선의 선형으로. 지금 선형의 거리 `at`이 거기서는 `there`이고, `sign`은 두
+    /// 노선이 같은 쪽으로 달리는가다. 그 둘레에서만 맞는다.
+    pub fn across(&self, course: Arc<Course>, sign: f64, at: f64, there: f64) -> Self {
+        Self { course, sign: sign * self.sign, shift: sign * (self.shift - at) + there }
+    }
     /// 이 자리에서 따르는 줄기와, 거기서 본 열차의 선로의 좌우 거리. 0이면 줄기의 선로
     /// 그대로다. `at`은 `course`의 거리다.
     pub fn on_trunk(&self, at: f64) -> Option<(Self, f64)> {

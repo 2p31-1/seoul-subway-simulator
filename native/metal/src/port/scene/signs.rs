@@ -369,6 +369,15 @@ impl Signs {
         (self.stop, self.indicator, self.guide) = (own.stop, own.indicator, own.guide.clone());
         self.keys.extend(&own.keys);
     }
+    /// Another line stops at the far face of the island and has its own boards there. `riding`:
+    /// the player is on one of its trains, so its departures are the live ones.
+    pub fn share_island(&mut self, own: &Self, riding: bool) {
+        self.add_lane(own);
+        (self.opposite, self.far_pole, self.far_exit) = (own.name, own.pole, own.exit);
+        if riding {
+            self.led = own.led;
+        }
+    }
     pub fn dispose(&self) {
         self.kit.remove(&self.keys);
     }
@@ -1261,9 +1270,10 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         None => m.make("reverse", board_size, PLAIN, |a, p| a.name(p, a.direction, a.next.as_ref(), a.prev.as_ref())),
     };
     let north = st.outside && (route.starts_with("Kc") || route.starts_with("Kf"));
-    // At Yongmun both faces of each island serve one direction as well (split_side.rs).
-    let refuge = north && (st.siding.as_deref() == Some("inner") || route == "Kc" && matches!(code, "K120" | "K137"));
-    let paired = isle && matches!(st.siding.as_deref(), Some("outer" | "middle")) || refuge || super::stations::k6_survey::block_at(route, code).is_some() || super::stations::k6_west::bored(route, code);
+    // At Yongmun and Chuncheon both faces of each island serve one direction as well (split_side.rs).
+    let refuge = north && (st.siding.as_deref() == Some("inner") || route == "Kc" && matches!(code, "K120" | "K137") || code == "P140");
+    let wonjong = route == "Ki" && !st.outside && st.siding.as_deref() == Some("inner");
+    let paired = isle && matches!(st.siding.as_deref(), Some("outer" | "middle")) || wonjong || refuge || super::stations::k6_survey::block_at(route, code).is_some() || super::stations::k6_west::bored(route, code);
     // Korail hangs the board of a side platform between the columns, so it is
     // read from the railing as well (218 and 640 Oksu, 33405 Sangcheon).
     let hung = korail && st.outside && st.layout.as_deref() != Some("island") && (["K1", "K4", "Kc", "Kf"].iter().any(|l| route.starts_with(l)) || board_in_middle(route, code));

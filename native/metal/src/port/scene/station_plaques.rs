@@ -1515,7 +1515,7 @@ pub fn station_plaque(line: &Line, st: &Platform, dir: f64) -> Option<Panel> {
             ..Panel::new(width, height, 816., 600., move |p, side, prev, next| incheon_blue(p, &stop, side, prev, next))
         });
     }
-    if line.code == "Ki" && !st.outside && st.layout.as_deref() == Some("side") {
+    if line.code == "Ki" && !st.outside && st.layout.as_deref() == Some("side") && st.siding.is_none() {
         return Some(Panel::new(4.4, 0.66, 1760., 264., move |p, side, prev, next| seohae_capsule(p, &stop, side, prev, next)));
     }
     if line.code == "Kb" {

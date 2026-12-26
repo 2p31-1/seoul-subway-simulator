@@ -17,7 +17,6 @@ use crate::material::{Mat, Material, mat};
 use crate::scene::cheongnyangni_yard::between;
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::station_font;
-use crate::scene::platform_finish::CEILING;
 use crate::scene::stations::cheongnyangni::DECK_UNDER;
 use std::sync::Arc;
 
@@ -37,6 +36,8 @@ const COLUMN: f64 = 9.;
 /// Where the escalators go through the ceiling, from the stop.
 const WELL: [f64; 2] = [-4.8, 7.];
 const BRICK: Mat = mat("paving-mainline");
+/// Dull boards (42009, 46604). The panels of the metro shine and would mirror the signs at night.
+const CEILING: Mat = mat("ceiling-mainline");
 const BRICK_PITCH: f64 = 1.6;
 
 /// The middle between the two roads at `d`, in the frame of the player's course.
@@ -51,7 +52,7 @@ fn bricks(p: &Pen, w: f64, h: f64) {
     let s = w / n;
     p.set_fill_style(css("#46564c"));
     p.fill_rect(0., 0., w, h);
-    let tone = ["#66796b", "#6d8072", "#5f7265", "#718476", "#697b6e"].map(css);
+    let tone = ["#6f7b6a", "#758170", "#687463", "#798574", "#717c6c"].map(css);
     let rng = random(421.);
     for j in js::range(0., n) {
         for i in js::range(0., n / 2.) {
@@ -67,8 +68,8 @@ fn bricks(p: &Pen, w: f64, h: f64) {
     for j in js::range(0., n / 2.) {
         for i in js::range(0., n / 4.) {
             let (x, y) = ((i * 4. + 1. + (j % 2.) * 2.) * s, (j * 2. + 1.) * s);
-            for (u, v) in [(-0.75, -0.45), (-0.05, -0.75), (-0.45, 0.), (0., -0.05)] {
-                p.fill_rect(x + u * s, y + v * s, 0.8 * s, 0.8 * s);
+            for (u, v) in [(-0.65, -0.35), (-0.1, -0.6), (-0.45, 0.), (0.1, -0.05)] {
+                p.fill_rect(x + u * s, y + v * s, 0.55 * s, 0.55 * s);
             }
         }
     }
@@ -76,6 +77,15 @@ fn bricks(p: &Pen, w: f64, h: f64) {
     for i in 0..9000 {
         p.set_fill_style(speckle[i % 2]);
         p.fill_rect(rng.next() * w, rng.next() * h, 1.6, 1.6);
+    }
+}
+/// Two boards of the ceiling, the joints between them hardly seen.
+fn boards(p: &Pen, w: f64, h: f64) {
+    p.set_fill_style(css("#7d7b77"));
+    p.fill_rect(0., 0., w, h);
+    for (i, tone) in ["#8c8a86", "#888682"].into_iter().enumerate() {
+        p.set_fill_style(css(tone));
+        p.fill_rect(i as f64 * w / 2. + 0.7, 0., w / 2. - 1.4, h);
     }
 }
 fn arrow(p: &Pen, [x, y]: [f64; 2], long: f64, left: bool) {
@@ -168,6 +178,8 @@ pub fn mainline_island(b: &Batch, st: &Platform) {
     if !b.kit.has(BRICK) {
         let map = Some(Arc::new(canvas_map(1024., 1024., bricks).repeating()));
         b.kit.set("paving-mainline", Material { map, roughness: 0.82, ..Material::standard() });
+        let map = Some(Arc::new(canvas_map(256., 256., boards).repeating()));
+        b.kit.set("ceiling-mainline", Material { map, roughness: 0.95, ..Material::standard() });
     }
     let (f, top) = (FLOOR, CEILING_AT);
     let at = |t: f64| st.d + t * c.dir;
@@ -189,7 +201,7 @@ pub fn mainline_island(b: &Batch, st: &Platform) {
         };
         b.sweep_with(Mat::CEMENT, a, z, &kerb, 0xb3b0a8, 2., 3.2, along());
         let mark = s * (h - 0.88);
-        b.sweep_with(Mat::BUMPS, a, z, &[P(mark - 0.15, f + 0.012), P(mark + 0.15, f + 0.012)], 0xf0a45c, 0.3, 2., along());
+        b.sweep_with(Mat::BUMPS, a, z, &[P(mark - 0.15, f + 0.012), P(mark + 0.15, f + 0.012)], 0xf2d2a4, 0.3, 2., along());
     }
     for end in [a, z] {
         b.box_(Mat::CEMENT, end, x(end), (f + FOOT) / 2., 2. * h, f - FOOT, 0.16, 0x8f8d87);
@@ -221,7 +233,7 @@ pub fn mainline_island(b: &Batch, st: &Platform) {
     }
 
     let plate = sign(b, "Cheongnyangni column", 160., 448., 0.5, column_name);
-    let boards = [true, false].map(|left| {
+    let plates = [true, false].map(|left| {
         let name = if left { "Cheongnyangni board left" } else { "Cheongnyangni board right" };
         sign(b, name, 512., 832., 0.35, |p| name_board(p, left))
     });
@@ -233,7 +245,7 @@ pub fn mainline_island(b: &Batch, st: &Platform) {
         let d = at(t);
         let r = 0.46;
         b.pole(Mat::BASE, d, x(d), (f + top) / 2., r, top - f, 0xb7b1a5);
-        b.pole(Mat::BASE, d, x(d), f + 0.8, r + 0.02, 1.6, 0x9a6a55);
+        b.pole(Mat::BASE, d, x(d), f + 0.8, r + 0.02, 1.6, 0x9c7a66);
         for yaw in [0., PI] {
             b.wrap(plate, d, x(d), f + 2.2, r + 0.012, 1.26, yaw, WHITE);
         }
@@ -255,7 +267,7 @@ pub fn mainline_island(b: &Batch, st: &Platform) {
             for s in [-1., 1.] {
                 // Mangu lies to the left of somebody who looks to the right.
                 let left = s * c.dir < 0.;
-                b.plate(boards[usize::from(!left)], e, mid + s * 0.068, f + 1.16, 1.28, 2.06, s * HALF, 0., WHITE);
+                b.plate(plates[usize::from(!left)], e, mid + s * 0.068, f + 1.16, 1.28, 2.06, s * HALF, 0., WHITE);
             }
         }
     }
