@@ -21,6 +21,7 @@ use super::gyeongwon_yard::{gyeongwon_building, gyeongwon_cutting, gyeongwon_map
 use super::stations::houses::house_site;
 use super::stations::station_front::front_site;
 use super::han_crossings::far_bridge_deck;
+use super::streams::Streams;
 use super::hanyang_seoul::{HILL_GRID, campus_offset, hanyang_roads, hill_level, on_hanyang_hill, refine_hanyang};
 use super::daebang_platforms::{beside_island, on_island};
 use super::hanyang_yard::{Overlay, hanyang_overlay};
@@ -780,6 +781,8 @@ pub struct Ground {
     pits: Vec<Pit>,
     /// Holes for the stairs down from the street, by the tile of their middle.
     wells: HashMap<Key, Vec<Pit>>,
+    /// 땅을 오려 내고 따로 놓는 냇물.
+    pub streams: Streams,
 }
 /// Tiles of `Ground::wells`.
 const WELL_TILE: f64 = 64.;
@@ -787,7 +790,7 @@ impl Ground {
     pub fn new(course: &Arc<Course>, heights: &Arc<Heights>, water: &Arc<SeoulWater>, carve: Arc<Carve>) -> Self {
         let around = |&(i, j): &Key| (i * 4 - 1..=i * 4 + 4).flat_map(move |u| (j * 4 - 1..=j * 4 + 4).map(move |v| (u, v)));
         let blocks = heights.raster.keys().flat_map(around).map(|k| (k, OnceLock::new())).collect();
-        let mut out = Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks, pits: vec![], wells: HashMap::new() };
+        let mut out = Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks, pits: vec![], wells: HashMap::new(), streams: Streams::default() };
         let mut holes = pits(course, |x, z| out.ground(x, z));
         holes.extend(mouth_pits(course, &portals(course), |x, z| out.ground(x, z)));
         out.pits = holes;
@@ -882,11 +885,15 @@ impl Ground {
                 cut(&mut geometry, wells, [ox, oz]);
             }
         }
+        self.streams.cut(&mut geometry, [ox, oz], SIZE);
         geometry.bound()
     }
 }
 impl Surface for Ground {
     fn ground(&self, x: f64, z: f64) -> f64 {
+        if let Some(bed) = self.streams.bed(x, z) {
+            return bed;
+        }
         if !self.course.closed_circuit() || !on_hanyang_hill(x, z) {
             return self.coarse(x, z);
         }
@@ -1128,6 +1135,7 @@ impl SeoulLand {
             roofs: OnceLock::new(),
             dug: HashSet::new(),
         };
+        out.surface.streams = Streams::new(|x, z| out.surface.coarse(x, z));
         out.dig();
         Arc::new(out)
     }
@@ -1637,6 +1645,7 @@ impl Land for SeoulLand {
             && !super::stations::plaza::paved(x, z, width)
             // A trunk in front of an exit bars the way, and its crown hides the sign.
             && !super::subway_entrances::at_entrance(x, z, js::min(width * 0.25, 1.5))
+            && self.surface.streams.planting_clear(x, z, 0.3 * width)
             && planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)
     }
     fn rail_pier_clear(&self, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {

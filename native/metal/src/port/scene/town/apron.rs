@@ -118,8 +118,8 @@ mod tests {
     fn a_square_meets_the_pavement_and_runs_out_on_the_land() {
         let hill = Hill(vec![SideTrack { x: 0., z: 0., u: 40., v: 0., y: 11., h: 10.6 }]);
         let raised = Raised::new(&hill, &plot());
-        assert!((raised.ground(0., 0.) + 0.12 - 11.).abs() < 0.01);
-        assert!((raised.ground(40., 0.) + 0.12 - 10.6).abs() < 0.01);
+        assert!((raised.ground(0., 0.) + RISE - 11.).abs() < 0.01);
+        assert!((raised.ground(40., 0.) + RISE - 10.6).abs() < 0.01);
         assert_eq!(raised.ground(20., 14.), 10.);
         for i in 0..400 {
             let z = i as f64 * 0.05;

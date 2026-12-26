@@ -245,6 +245,9 @@ impl Grounds {
             out.push(Draw { node, receive_shadow: true, ..Draw::new(shape.clone(), material) });
         }
         out.signs.push(key);
+        let streams = Batch::new(&self.land.course, &self.kit, "Streams");
+        self.land.surface.streams.draw(&streams, &|x, z| ((x / SIZE).floor() as i32, (z / SIZE).floor() as i32) == (i, j));
+        out.append(0, streams.finish());
         out
     }
     fn street(&self, cell: Cell, tiles: Arc<HashSet<Cell>>) -> StreetPiece {

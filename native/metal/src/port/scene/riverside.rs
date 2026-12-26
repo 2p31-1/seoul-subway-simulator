@@ -294,7 +294,11 @@ impl SeoulWater {
     }
     /// The land cover along EverLine, with Gyeongancheon alone.
     pub fn everline(&self) -> &RiverCover {
-        self.everline.get_or_init(|| gyeongan_cover(&Cover::open()))
+        self.everline.get_or_init(|| {
+            let mut out = gyeongan_cover(&Cover::open());
+            super::streams::dry(&mut out);
+            out
+        })
     }
     pub fn river_cover(&self, tiles: &Cover) -> RiverCover {
         let mut out = RiverCover { cover: tiles.clone(), shore: tiles.clone() };
@@ -314,6 +318,7 @@ impl SeoulWater {
         out.clear_land([-2040., 5208., -1368., 5544.], 1, |x, z| !self.han_water(x, z));
         if !WEB_LOOK {
             cheonggye_cover(self, &mut out);
+            super::streams::dry(&mut out);
         }
         out
     }
