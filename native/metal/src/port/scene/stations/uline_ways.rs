@@ -20,18 +20,24 @@ const TONE: u32 = 0xffffff;
 /// The stairs go down towards Balgok, the first stop, at City Hall (#29337),
 /// Jungang (#44711, #44713), Dongo (#7226, #45991), Hyoja (#29349), Gonje
 /// (#29351), Eoryong (#29353) and Songsan (#29355). The provincial office
-/// (#29347) and Heungseon (#8963) are less clear.
+/// (#29347) and Heungseon (#8963) are less clear. At Balgok they lead towards the buffers
+/// (#26457, #34112, #446), at Tapseok back along the line (#43852, #43853).
 fn towards_balgok(stop: &str) -> bool {
-    matches!(stop, "U114" | "U115" | "U117" | "U118" | "U120" | "U121" | "U122" | "U123" | "U124")
+    matches!(stop, "U110" | "U114" | "U115" | "U117" | "U118" | "U120" | "U121" | "U122" | "U123" | "U124" | "U125")
 }
 /// 1 where they go down the way the train runs, else -1. Towards Tapseok they
-/// do so at LRT Uijeongbu (#6459, #43835) and Saemal (#6771, #6774). At Balgok,
-/// Beomgol and Tapseok that is an estimate.
+/// do so at LRT Uijeongbu (#6459, #43835) and Saemal (#6771, #6774). At Beomgol
+/// that is an estimate.
 pub fn foot(c: &Course, st: &Platform) -> f64 {
     if WEB_LOOK || !u_line_hall(&c.line.code, &st.stop.code) {
         return 1.;
     }
     if towards_balgok(&st.stop.code) { -c.dir } else { c.dir }
+}
+/// The end of the station from which the street is reached: 1 towards larger `d`, else -1.
+/// Where the photographs show no stairs outside, it is taken to be that of the lift.
+pub fn way_out(c: &Course, st: &Platform) -> f64 {
+    super::uline_street::single_end(&st.stop.code).map_or_else(|| foot(c, st), |end| end * c.dir)
 }
 /// Where the drink machine stands. Without stairs it is in the first `bay`, as
 /// the trains for Tapseok count them.
