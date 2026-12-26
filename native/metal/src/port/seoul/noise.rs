@@ -559,6 +559,14 @@ fn build() -> Vec<(&'static str, Section)> {
         ("patchIvy", Section { setback: 5.8, ..section(&[(5.2, 0xffffff, Creeper), (6.3, 0x7f8a82, Mesh)], 0x6d756e, 5., 0., 0.) }),
         ("patchHalf", Section { setback: 5.8, ..section(&[(2.9, 0xffffff, Creeper), (5.2, 0xa9a698, Slab), (6.3, 0x7f8a82, Mesh)], 0x6d756e, 5., 0., 0.) }),
         ("patchBare", Section { setback: 5.8, ..section(&[(5.2, 0xa9a698, Slab), (6.3, 0x7f8a82, Mesh)], 0x6d756e, 5., 0., 0.) }),
+        // Beyond the road beside the line at Ichon: pale ribs under a brown band west of the
+        // platforms (Xh5pBU8MKYw 140-150 s), white boards in two tiers east of them (220 s).
+        // Distance and heights are estimates.
+        ("roadScreen", Section { setback: 13.5, ..section(&[(3.9, 0xccd6cb, Vertical), (5.2, 0x8f866f, Smoke)], 0x8a8f86, 2.5, 0., 0.) }),
+        ("roadWhite", Section { setback: 13.5, ..section(&[(2.9, 0xdfe2dd, Vertical), (5.6, 0xdfe2dd, Vertical)], 0x8a8f90, 2.5, 0., 0.) }),
+        // Boards painted in level bands of teal, green, blue and white, where the creeper ends
+        // (235 s). Heights are estimates.
+        ("paintBands", Section { setback: 7.2, ..section(&[(1.3, 0x7cb8ae, Flat), (2.2, 0x68ae8c, Flat), (3.2, 0x6f98cc, Flat), (4.4, 0xd5dedd, Flat)], 0x9aa19f, 2.5, 0., 0.) }),
         ("mintPanes", section(&[(0.95, 0x9cc7b4, Flat), (2.05, 0x8fcdb8, Glass), (3.1, 0x8fcdb8, Glass)], 0x9fb9ae, 2., 0., 0.28)),
         ("greenHead", section(&[(1.3, 0x46ad58, Flat), (2.15, 0xc5cdd0, Glass), (2.85, 0xc5cdd0, Glass), (3.07, 0x5bbd5a, Flat)], 0x9aa3a5, 2.5, 0., 0.15)),
         ("copedWall", section(&[(2.5, 0xdcdad2, Slab)], 0xb9b6ac, 8., 0., 0.28)),

@@ -95,7 +95,9 @@ const STRIPS: &[Verge] = &[
     Verge { code: "K110", start: 685., end: 871., side: -1., ..STRIP },
     // Nothing but grass stands before the wall with the bare patches (Xh5pBU8MKYw 95 s).
     Verge { code: "K111", start: -973., end: if WEB_LOOK { -120. } else { -813. }, side: 1., dense: true, ..STRIP },
-    Verge { code: "K111", start: -735., end: if WEB_LOOK { -735. } else { -120. }, side: 1., dense: true, ..STRIP },
+    Verge { code: "K111", start: -735., end: if WEB_LOOK { -735. } else { -189. }, side: 1., dense: true, ..STRIP },
+    // Low weeds before the road and its wall (Xh5pBU8MKYw 140-150 s).
+    Verge { code: "K111", start: -189., end: if WEB_LOOK { -189. } else { -120. }, side: 1., ..STRIP },
     // Overgrown bank up to the window sill, a green fence on top (59637-59644).
     Verge { code: "K111", start: if WEB_LOOK { -640. } else { -735. }, end: -195., side: 1., crest: true, ..STRIP },
     Verge { code: "K111", start: -987., end: -184., side: -1., dense: true, ..STRIP },

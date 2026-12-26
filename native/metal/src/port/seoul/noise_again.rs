@@ -37,6 +37,10 @@ pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run
             pair if style == "pipeRail" && line != "Kc" && BARRED.contains(&pair) && !OTHERWISE.contains(&(from, first)) => {
                 out.push((first, last, side, "barRail"));
             }
+            // These stand beyond the road beside the line, not at the track (Xh5pBU8MKYw
+            // 140-150 and 220 s). The first ends before a side road at either end.
+            ("용산", "이촌") if style == "mint" => out.push((0.904, 0.952, side, "roadScreen")),
+            ("이촌", "서빙고") if style == "concrete" => out.push((first, last, side, "roadWhite")),
             _ => out.push(run),
         }
     }
@@ -61,6 +65,8 @@ pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run
             (0.6066, 0.6087, 1., "patchBare"),
             (0.6087, 0.626, 1., "patchIvy"),
         ]),
+        // Painted boards go on where the overgrown wall ends (235 s). Their length is an estimate.
+        ("이촌", "서빙고") if line == "Kc" => out.push((0.235, 0.262, 1., "paintBands")),
         _ => {}
     }
     if line != "Kc" {
@@ -625,10 +631,13 @@ mod tests {
     #[test]
     fn walls_seen_again_on_the_side_of_the_river() {
         /// Station, style, how many, and both ends in metres past the station, 0 at a platform.
-        const SEEN: [(&str, &str, usize, [f64; 2]); 3] = [
+        const SEEN: [(&str, &str, usize, [f64; 2]); 6] = [
             ("K110", "patchIvy", 3, [1152.0, 1230.0]),
             ("K110", "patchHalf", 1, [1180.0, 1184.0]),
             ("K110", "patchBare", 1, [1192.0, 1196.0]),
+            ("K110", "roadScreen", 1, [1776.0, 0.0]),
+            ("K111", "roadWhite", 1, [0.0, 103.0]),
+            ("K111", "paintBands", 1, [323.0, 360.0]),
         ];
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
         let mut wrong: Vec<String> = vec![];
