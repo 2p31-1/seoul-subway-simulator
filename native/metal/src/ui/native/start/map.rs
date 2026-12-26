@@ -25,6 +25,27 @@ pub struct Hit {
 }
 type Box4 = [f64; 4];
 
+/// The first place in the window for a name of this width which is free of what
+/// is `occupied` and covers no marker of the `others`. One which `must` be seen
+/// may cover such a marker when there is no better place.
+pub(super) fn place(places: &[[f64; 2]], width: f64, window: [f64; 2], occupied: &[Box4], others: &[[f64; 2]], must: bool) -> Option<[f64; 2]> {
+    let mut second = None;
+    for &[left, top] in places {
+        let (right, below) = (left + width, top + 19.);
+        if left < 2. || top < 0. || right > window[0] - 2. || below > window[1] {
+            continue;
+        }
+        if occupied.iter().any(|b| left < b[2] + 3. && right > b[0] - 3. && top < b[3] && below > b[1]) {
+            continue;
+        }
+        if !others.iter().any(|&[x, y]| left < x + 5. && right > x - 5. && top < y + 4. && below > y - 4.) {
+            return Some([left, top]);
+        }
+        second = second.or(Some([left, top]));
+    }
+    second.filter(|_| must)
+}
+
 /// Side of the squares, in metres, whose roads are drawn together.
 const TILE: f64 = 6000.;
 /// Lines of one kind near each other.
@@ -499,7 +520,8 @@ impl Map {
         // The names of the last picture. When it only moves they fit again.
         let mut old = std::mem::take(&mut self.tags);
         let mut tags = HashMap::new();
-        for &Hit { route, stop: i, x, y } in &self.hits {
+        // All markers lie below the names, those of the chosen line on top.
+        for &Hit { route, x, y, .. } in self.hits.iter().rev() {
             let r = &catalog.routes[route];
             let (active, branch) = (route == chosen, related(route));
             circle(x, y, if active { 4.8 } else if branch { 3.8 } else { 2.8 });
@@ -508,6 +530,13 @@ impl Map {
             p.set_stroke_style(color(r));
             p.set_line_width(if active { 2.3 } else { 1.5 });
             p.stroke();
+        }
+        // Markers which only names of the chosen line and its branches may
+        // cover, if need be.
+        let others: Vec<[f64; 2]> = self.hits.iter().filter(|h| !related(h.route)).map(|h| [h.x, h.y]).collect();
+        for &Hit { route, stop: i, x, y } in &self.hits {
+            let r = &catalog.routes[route];
+            let (active, branch) = (route == chosen, related(route));
             if self.player.is_none() && active && i == self.pick.stop || z < 0.021 && !branch {
                 continue;
             }
@@ -515,13 +544,8 @@ impl Map {
             p.set_font(tag_font(if active { 2 } else { u8::from(branch) }));
             let width = p.measure_text(name).width;
             let places = [[x + 9., y - 9.], [x - 9. - width, y - 9.], [x - width / 2., y + 9.], [x - width / 2., y - 28.]];
-            for &[left, top] in &places[..if branch { 4 } else { 2 }] {
-                if left < 2. || top < 0. || left + width > w - 2. || top + 19. > h {
-                    continue;
-                }
-                if occupied.iter().any(|b| left < b[2] + 3. && left + width > b[0] - 3. && top < b[3] && top + 19. > b[1]) {
-                    continue;
-                }
+            let place = place(&places, width, [w, h], &occupied, &others, branch);
+            if let Some([left, top]) = place {
                 occupied.push([left, top, left + width, top + 19.]);
                 // Whole pixels, and what is left of the place between them.
                 let (left, top) = if rough { ((left * ratio).round() / ratio, (top * ratio).round() / ratio) } else { (left, top) };
@@ -533,7 +557,6 @@ impl Map {
                 let [w, h] = [tag.width() as f64, tag.height() as f64];
                 p.draw_image_sized(&tag, (dx - TAG) / ratio, (dy - TAG) / ratio, w / ratio, h / ratio);
                 tags.insert(key, tag);
-                break;
             }
         }
         self.tags = tags;

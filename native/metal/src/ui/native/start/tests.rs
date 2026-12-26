@@ -85,3 +85,20 @@ fn dragging_shows_no_edge() {
     }
 }
 
+/// A name keeps clear of the markers of other lines, and only one of the
+/// chosen line covers them when all places are taken.
+#[test]
+fn names_keep_clear_of_other_markers() {
+    use super::map::place;
+    let places = [[109., 91.], [51., 91.], [80., 109.], [80., 72.]];
+    let find = |occupied: &[[f64; 4]], others: &[[f64; 2]], must| place(&places, 40., [300., 200.], occupied, others, must);
+    assert_eq!(find(&[], &[], false), Some(places[0]));
+    // As the marker of Yongsan on another line beside the one of line 1.
+    assert_eq!(find(&[], &[[120., 104.]], true), Some(places[1]));
+    assert_eq!(find(&[[60., 90., 70., 100.]], &[[120., 104.]], false), Some(places[2]));
+    let all = [[120., 104.], [60., 100.], [90., 120.], [90., 80.]];
+    assert_eq!(find(&[], &all, true), Some(places[0]));
+    assert_eq!(find(&[], &all, false), None);
+    assert_eq!(find(&[[100., 90., 130., 100.]], &all, true), Some(places[1]));
+    assert_eq!(place(&places, 40., [140., 200.], &[], &[], false), Some(places[1]));
+}
