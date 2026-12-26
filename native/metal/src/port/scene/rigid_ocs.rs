@@ -251,6 +251,32 @@ fn loops(b: &Batch, a: f64, z: f64, axis: Axis, grid: [f64; 2]) {
         }
     }
 }
+/// 한 줄의 가운데를 천장에 비스듬히 매어 흐르지 않게 한다. 설비시설지침의 강체 흐름방지장치이고 꼴은 추정이다.
+fn held_still(b: &Batch, a: f64, z: f64, axis: Axis, grid: [f64; 2], top: &dyn Fn(f64, f64) -> f64) {
+    let c = b.course.clone();
+    let h = c.line.train.wire;
+    for (bar, _, _) in bars(&c, a, z) {
+        let [from, to] = bar.ends;
+        // 받침 사이의 가운데에 둔다.
+        let d = grid[1] + grid[0] * (js::floor(((from + to) / 2. - grid[1]) / grid[0]) + 0.5);
+        if to - from < 60. || d < a || d >= z {
+            continue;
+        }
+        let x = bar.at(&c, d, axis, grid);
+        let roll = b.frame(d).roll * c.layout_sign(d);
+        let y = (h + 0.16) * js::cos(roll);
+        let x = x - (h + 0.16) * js::sin(roll);
+        b.box_(Mat::BASE, d, x, y, 0.12, 0.07, 0.3, SHADOW);
+        for k in [-1., 1.] {
+            let roof = js::max(y + 0.1, top(d, x) - 0.03);
+            b.rod(Mat::BASE, b.coord(d + k * 0.12, x, y), b.coord(d + k * 1.5, x, roof), 0.014, ZINC, 0.028);
+            // 줄에 끼운 애자.
+            let at = |t: f64| b.coord(d + k * (0.12 + 1.38 * t), x, y + (roof - y) * t);
+            b.rod(Mat::BASE, at(0.35), at(0.62), 0.045, 0x443e36, 0.09);
+            b.box_(Mat::BASE, d + k * 1.5, x, roof, 0.16, 0.06, 0.2, ZINC);
+        }
+    }
+}
 
 type Axis<'a> = &'a dyn Fn(f64) -> f64;
 type Ceiling<'a> = &'a dyn Fn(f64, f64) -> f64;
@@ -276,6 +302,9 @@ fn r_bar(b: &Batch, a: f64, z: f64, axis: Axis, roof: f64, ceiling: Option<Ceili
     let h = c.line.train.wire;
     let grid = [10., 0.];
     loops(b, a, z, axis, grid);
+    if let Some(ceiling) = ceiling {
+        held_still(b, a, z, axis, grid, ceiling);
+    }
     // Copper in the two jaws of the extruded lower flange. Sweep about the
     // same banked axis as the pantograph, separately for each running road.
     conductor(b, a, z, axis, grid, 0xbe8256, &[P(-0.011, h + 0.021), P(0., h), P(0.011, h + 0.021)]);
@@ -337,6 +366,7 @@ pub fn tunnel_ocs(b: &Batch, a: f64, z: f64, axis: Axis, roof: f64, ceiling: Cei
     }
     let grid = [5., 0.23];
     loops(b, a, z, axis, grid);
+    held_still(b, a, z, axis, grid, ceiling);
     conductor(b, a, z, axis, grid, 0x99684e, &[P(-0.014, h + 0.023), P(0., h), P(0.014, h + 0.023)]);
     conductor(b, a, z, axis, grid, 0x939898, &[
         P(-0.025, h + 0.017), P(-0.025, h + 0.041), P(-0.011, h + 0.041), P(-0.011, h + 0.105),
