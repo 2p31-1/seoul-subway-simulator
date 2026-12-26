@@ -159,3 +159,7 @@ fn add_changed(b: &Batch, center: Vector3, name: &'static str, change: impl Fn(M
         b.append(model);
     }
 }
+/// Middle of the wagons that stand on a siding at `d` for good, across the track. No train runs there.
+pub fn parked_wagons(c: &crate::course::Course, d: f64) -> Vec<f64> {
+    placing::seobinggo::parked(c, d)
+}
