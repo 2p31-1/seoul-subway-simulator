@@ -1299,7 +1299,9 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     // Korail hangs the board of a side platform between the columns, so it is
     // read from the railing as well (218 and 640 Oksu, 33405 Sangcheon).
     let hung = korail && st.outside && st.layout.as_deref() != Some("island") && ["K1", "K4", "Kc", "Kf"].iter().any(|l| route.starts_with(l));
-    let inward = (paired || hung).then(|| {
+    // The rooms down the middle of these islands carry the boards.
+    let backed = route == "K7" && matches!(code, "754" | "755");
+    let inward = (paired || hung || backed).then(|| {
         [
             m.make("name-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.prev.as_ref(), a.next.as_ref())),
             m.make("reverse-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.next.as_ref(), a.prev.as_ref())),

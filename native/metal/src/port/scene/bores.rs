@@ -225,7 +225,8 @@ pub fn ring_wall(b: &Batch, d: f64, out: f64, gap: f64, side: f64, r: f64, cy: f
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::way::is_tube;
+    use crate::scene::stations::platform_form::{apart_runs, platform_form};
+    use crate::scene::way::{gap_at, is_tube, proportions};
     use crate::lines::Journey;
     use crate::seoul::network::{Database, departure};
 
@@ -243,6 +244,19 @@ mod tests {
             assert!((drives[0] - 679.).abs() < 15. && (drives[1] - 910.).abs() < 15., "{drives:?}");
             for b in surveyed_bores(&c) {
                 assert!(is_tube(&c, (b.a + b.z) / 2.));
+                // Two round bores never cut into each other.
+                let least = 2. * proportions(&c).tube_r + 1.;
+                for d in js::upto(b.a, b.z, 5.) {
+                    assert!(gap_at(&c, d) > least, "{dir} {d:.0}: {:.2}", gap_at(&c, d));
+                }
+            }
+            // The doors open on the left at both stations, onto a wide island.
+            for s in c.stations.iter().filter(|s| matches!(&*s.stop.code, "754" | "755")) {
+                assert_eq!((s.side, s.layout.as_deref()), (1., Some("island")), "{} {dir}", s.stop.code);
+                let form = platform_form("K7", &s.stop.code).unwrap();
+                let deck = [s.edge, gap_at(&c, s.d) - s.edge];
+                let [near, _, far, _] = apart_runs(form.apart.unwrap(), deck, [s.d - s.half, s.d + s.half], s.d - 9.5);
+                assert!(near.x - deck[0] > 3.9 && deck[1] - far.x > 3.9 && far.x - near.x > 2., "{} {near:?} {far:?}", s.stop.code);
             }
             // The platforms, the town hall box and the next run keep their piers.
             for s in c.stations.iter().filter(|s| ("752"..="756").contains(&&*s.stop.code)) {

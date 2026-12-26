@@ -82,7 +82,7 @@ use super::stations::seohae::{bar_edge, bar_fence};
 use super::stations::platform_charts::{hanging_displays, wall_cabinet, wall_chart, wall_phone, wire_basket};
 use super::stations::platform_form::{
     LEAN_STEP, bent_plate, wall_lean,
-    AGED_YELLOW, GREEN_SIDE, edge_ceiling, escalator, flight_sides, form_between, form_ceiling, form_dado, form_floor, form_materials, form_outer, form_piers, form_spine, form_step,
+    AGED_YELLOW, GREEN_SIDE, apart_runs, edge_ceiling, escalator, flight_sides, form_between, form_ceiling, form_dado, form_floor, form_materials, form_outer, form_piers, form_spine, form_step,
     grille_materials, platform_form, wall_runs, Form, Openings, Room, Spine, SpineBoard, WallRun, Ceiling, Flight as FlightKind, Lifts, LIFT_WIDTH,
 };
 use super::stations::gyeongin::{loop_rail, passing_rail};
@@ -1724,17 +1724,29 @@ impl Core {
             runs.extend([WallRun { x, s, a, z: open[0] }, WallRun { x, s, a: open[1], z }]);
             ui_gates(b, open, x, s, f, y, &self.dress(), &self.labels, st.stop.code == "S111");
         }
-        for WallRun { x, s: sign, a, z } in runs {
-            let (detail, pattern, wall_kind) = self.wall_look(sign);
+        let inner = self.middle_walls();
+        if let [near, _, far, _] = inner[..] {
+            // Both ends of the rooms, and their inside for whoever walks into them.
+            let (mid, wide) = ((near.x + far.x) / 2., far.x - near.x);
+            let (_, pattern, kind) = self.wall_look(1.);
+            let skin = pattern.and_then(|p| p.tile).or(self.survey.tile).unwrap_or(tiles);
+            for WallRun { a, z, .. } in &inner[..2] {
+                b.box_(kind.map_or_else(|| self.wall_finish(), Wall::material), (a + z) / 2., mid, (f + y) / 2., wide - 0.02, y - f, z - a - 0.02, skin);
+            }
+        }
+        for (WallRun { x, s: sign, a, z }, inner) in runs.into_iter().map(|run| (run, false)).chain(inner.into_iter().map(|run| (run, true))) {
+            // A wall in the middle of an island belongs to the road it looks at.
+            let (detail, pattern, wall_kind) = self.wall_look(if inner { -sign } else { sign });
+            let board = if inner { self.labels.name_inside(sign > 0., true) } else { self.labels.name_for(sign < 0.) };
             // Lamps hang over the platform only, and the doors keep their light from
             // the wall across the tracks. Through the glass it is close to black.
-            let across = if self.single { sign != -side } else if self.mixed { sign >= 0. } else { side >= 0. };
+            let across = if inner { false } else if self.single { sign != -side } else if self.mixed { sign >= 0. } else { side >= 0. };
             let shut = !WEB_LOOK && self.korea && !self.outdoor && self.finish.is_some() && !self.stacked && across;
             let gain = if shut { 0.34 } else { 1. };
             let luminous = |d: f64, x: f64, y: f64| luminous(d, x, y) * gain;
             let wall_mat = wall_kind.map_or_else(|| self.wall_finish(), Wall::material);
             let forest = detail.forest == Some(true);
-            let beside = if self.single { sign == -side } else if self.mixed { sign < 0. } else { side < 0. };
+            let beside = if inner { true } else if self.single { sign == -side } else if self.mixed { sign < 0. } else { side < 0. };
             if beside && (self.single || !self.stacked) && (self.finish.is_some() || detail.bench.is_some() || detail.bench_seat_count.is_some()) {
                 let bays: &[f64] = if st.half <= 20.8 { &[-14.1, 14.1] } else { &[-37.6, -18.8, 18.8, 37.6] };
                 for &off in bays {
@@ -2059,7 +2071,7 @@ impl Core {
                         }
                         // Allow for the chord of the board against a curved wall.
                         // At Yeonsinnae the arrow otherwise sinks into the colour band.
-                        let (key, out) = (self.labels.name_for(sign < 0.), x + 0.078 * sign);
+                        let (key, out) = (board, x + 0.078 * sign);
                         if let Some(bow) = bow {
                             let plate = bent_plate(bow, h - f, height);
                             b.place_r(&plate, key, d, out, h, width, height, 1., WHITE, facing, 0., 0.);
@@ -2075,7 +2087,7 @@ impl Core {
                     } else if is_label {
                         b.box_(Mat::STEEL, d, x + 0.073 * sign, h, 0.126, 0.861, 3.96, 0x333c44);
                         b.face(
-                            self.labels.name_for(sign < 0.),
+                            board,
                             d,
                             x + 0.145 * sign,
                             h,
@@ -2772,10 +2784,11 @@ impl Core {
         let row = row.is_some();
         // Broad drums at Gongdeok stand well back from the doors (558, 3031).
         let drums = self.c.line.code == "Kc" && st.stop.code == "K312";
+        let apart = self.form.filter(|form| s > 0. && form.apart.is_some());
         let column = if row {
             center
         } else if s > 0. {
-            e + 2.5
+            e + apart.and_then(|form| form.row).unwrap_or(2.5)
         } else {
             -(e + if drums { 3.45 } else if self.isle { 2.5 } else { self.form.as_ref().and_then(|form| form.row).unwrap_or(2.35) })
         };
@@ -2913,6 +2926,8 @@ impl Core {
                 behind + e + 2.5
             } else if s < 0. {
                 gap - line
+            } else if apart.is_some() {
+                gap - column
             } else {
                 gap - e - 2.5
             };
@@ -3444,7 +3459,7 @@ impl Core {
                 beside || d + ahead + half < stairs - 2.4 || d + ahead - half > stairs + 10.4
             };
             let near = self.details[0];
-            let wall_bench = (self.single || !isle && !self.stacked)
+            let wall_bench = apart.is_some() || (self.single || !isle && !self.stacked)
                 && (finish.is_some() || near.bench.is_some() || near.bench_seat_count.is_some() || near.forest == Some(true));
             let lines = matches!(&*self.c.line.code, "K5" | "K5M" | "K6") && self.labels.charts.is_some();
             let middle = matches!(js::round(js::abs(d - st.d) / 6.2), 4. | 5.);
@@ -3473,7 +3488,7 @@ impl Core {
                     self.vending(d + 2.06, if isle { full - center - 0.07 } else { self.far_wall - 0.44 }, -s, body);
                 }
             }
-            if near.forest != Some(true) && !island_seats && twin.is_none() && i % 4. == 2. && i < count * 2. - 1. && !(finish.is_some() && (!isle || self.single)) && clear(3.1, 2.1, column + s * 0.24) {
+            if near.forest != Some(true) && apart.is_none() && !island_seats && twin.is_none() && i % 4. == 2. && i < count * 2. - 1. && !(finish.is_some() && (!isle || self.single)) && clear(3.1, 2.1, column + s * 0.24) {
                 if isle && info_stand_stop(&self.c.line.code, &st.stop.code) {
                     info_stand(b, d + 3.1, column, f);
                     if second && js::abs(full - 2. * column) > 0.5 {
@@ -3581,7 +3596,17 @@ impl Core {
                 self.cabinet(d, full - x, 0.);
             }
         };
-        if finish.is_some_and(|p| p.cabinet) && divider.is_none() {
+        if apart.is_some() {
+            for run in self.middle_walls() {
+                let within = |o: f64| (run.a..run.z).contains(&(st.d + o));
+                if within(-43.) {
+                    self.vending(st.d - 43., run.x + run.s * 0.44, -run.s, finish.and_then(|p| p.vending).unwrap_or(vending_paint(&self.c.line.code)));
+                }
+                if within(30.55) && finish.is_some_and(|p| p.cabinet) {
+                    self.cabinet(st.d + 30.55, run.x + run.s * 0.27, run.s);
+                }
+            }
+        } else if finish.is_some_and(|p| p.cabinet) && divider.is_none() {
             for near in [-25.85, 30.55] {
                 let o = if isle && !self.single { near } else { self.locker_bay(near) };
                 if js::abs(o) + 2. >= st.half {
@@ -3734,6 +3759,11 @@ impl Core {
     /// Edge of the turning road between two islands of Incheon Line 1.
     fn turning(&self, x: f64) -> bool {
         self.fitted.is_some() && self.st.siding.as_deref() == Some("middle") && x > self.edge + 1. && x < gap_at(&self.c, self.st.d) - self.edge - 1.
+    }
+    /// Walls round the rooms in the middle of an island. None elsewhere.
+    fn middle_walls(&self) -> Vec<WallRun> {
+        let depth = self.form.and_then(|form| form.apart).filter(|_| self.on_island());
+        depth.map_or_else(Vec::new, |depth| apart_runs(depth, [self.edge, self.gap - self.edge], [self.a, self.z], self.st.d - 9.5).to_vec())
     }
     /// Stairs of Lines 7 and 8 stand open to the platform, against the wall.
     fn open_stairs(&self) -> bool {

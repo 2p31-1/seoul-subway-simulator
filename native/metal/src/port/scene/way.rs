@@ -164,7 +164,26 @@ pub fn island_width(c: &Course, d: f64) -> f64 {
     // The roads at Gaehwa close up before the scissors 174 m from the stop.
     let taper = if c.line.code == "K9" && s.stop.code == "901" { 64. } else { 85. };
     let least = if s.stop.code == "K138" { 6.2 } else { 7.4 };
-    return (clamp(js::or(s.isle.or(s.width).unwrap_or(0.), 8.), least, 11.4) - 0.92) * (1. - smoothstep(length, length + taper, js::abs(d - s.d)));
+    let own = (clamp(js::or(s.isle.or(s.width).unwrap_or(0.), 8.), least, 11.4) - 0.92) * (1. - smoothstep(length, length + taper, js::abs(d - s.d)));
+    apart_width(c, d).map_or(own, |apart| js::max(own, apart))
+}
+/// The bores of Line 7 at Sinjung-dong run beside the platforms and on, just as
+/// far apart, to Bucheon City Hall. Towards Chunui they close in from about 255 m
+/// to 430 m, and share a box from 800 m. Read off the plan named in
+/// docs/seoul-line7-tunnels.md, which draws them further apart than here.
+fn apart_width(c: &Course, d: f64) -> Option<f64> {
+    if c.line.code != "K7" {
+        return None;
+    }
+    let find = |code: &str| c.stations.iter().find(|s| s.stop.code == code);
+    let (from, to) = (find("754")?, find("755")?);
+    let toward = js::sign(to.d - from.d);
+    let (u, length) = ((d - from.d) * toward, js::abs(to.d - from.d));
+    let full = from.width? - 0.92;
+    if u > length || u < -885. {
+        return None;
+    }
+    Some(crate::lines::mix(full, 4.5, smoothstep(255., 430., -u)) * (1. - smoothstep(800., 885., -u)))
 }
 /// Whether there are roads beside the running ones: those of a station with
 /// loops, or the inner pair of the Gyeongui Line, which runs on between stations.

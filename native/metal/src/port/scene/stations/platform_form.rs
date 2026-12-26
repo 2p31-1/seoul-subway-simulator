@@ -354,6 +354,9 @@ pub struct Form {
     pub outer_top: Option<u32>,
     /// Hoop round the top of the columns.
     pub band: Option<u32>,
+    /// Rooms fill the middle of an island, with a wall this far from either edge.
+    /// It opens into one hall round the stairs (`APART_HALL`).
+    pub apart: Option<f64>,
     /// Wall down the middle of an island.
     pub core: Option<u32>,
     /// The island lies in two bores.
@@ -608,6 +611,7 @@ impl Default for Form {
             outer: None,
             outer_top: None,
             band: None,
+            apart: None,
             core: None,
             bore: false,
             stripes: false,
@@ -774,6 +778,7 @@ struct Row<'a> {
     outer: Option<Outer>,
     outer_top: Option<&'a str>,
     band: Option<&'a str>,
+    apart: Option<f64>,
     core: Option<&'a str>,
     core_shape: Option<&'a str>,
     between: Option<&'a str>,
@@ -937,6 +942,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
             p.outer = r.outer.or(p.outer);
             p.outer_top = hex(r.outer_top).or(p.outer_top);
             p.band = hex(r.band).or(p.band);
+            p.apart = r.apart.or(p.apart);
             p.core = hex(r.core).or(p.core);
             if let Some(shape) = r.core_shape {
                 p.bore = shape == "bore";
@@ -2661,6 +2667,8 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 vec![]
             } else if let Some(at) = form.broad_at.filter(|_| !centre) {
                 at.iter().map(|q| edge - s * q).collect()
+            } else if let Some(depth) = form.apart.filter(|_| centre) {
+                vec![left + depth / 2., mid, right - depth / 2.]
             } else if form.core.is_some() {
                 vec![left + w * 0.25, right - w * 0.25]
             } else if centre && r.row {
@@ -3373,6 +3381,16 @@ pub fn flight_sides(b: &Batch, kind: Flight, d: f64, x: f64, f: f64, count: usiz
         }
     }
 }
+/// Where the hall round the stairs of a divided island begins and ends, from
+/// the foot of the stairs. Estimated from photographs of Sinjung-dong.
+pub const APART_HALL: [f64; 2] = [-14.5, 20.5];
+/// The walls of such an island. Each looks out to its own road.
+pub fn apart_runs(depth: f64, [left, right]: [f64; 2], [a, z]: [f64; 2], stairs: f64) -> [WallRun; 4] {
+    let [from, to] = APART_HALL.map(|o| stairs + o);
+    let run = |x, s, a, z| WallRun { x, s, a, z };
+    let (near, far) = (left + depth, right - depth);
+    [run(near, -1., a, from), run(near, -1., to, z), run(far, 1., a, from), run(far, 1., to, z)]
+}
 /// A stretch of wall: lateral position, side of the room, start and end.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WallRun {
@@ -3523,6 +3541,10 @@ pub fn form_floor(b: &Batch, form: &Form, a: f64, z: f64, [left, right]: [f64; 2
             } else {
                 to = js::min(z, step);
             }
+        }
+        // Nor does it go on beside the rooms of a divided island.
+        if let (Some(_), Some([foot, ..]), None) = (form.apart, stairs, posts) {
+            (from, to) = (js::max(a, foot + APART_HALL[0]), js::min(z, foot + APART_HALL[1]));
         }
         for x in paths {
             if from >= to {
