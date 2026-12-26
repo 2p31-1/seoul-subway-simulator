@@ -221,6 +221,8 @@ pub fn station_doors(
     let dobong = b.course.line.code == "K7" && st.stop.code == "710";
     let dangsan = c.line.code == "K2" && st.stop.code == "237";
     let jayang = b.course.line.code == "K7" && st.stop.code == "728";
+    // White frames down to the floor and the names over every door (832, 28567).
+    let raised = !WEB_LOOK && (dobong || jayang);
     // Line 1 surface platforms have no painted lines beside the doors. From
     // Gaebong to Incheon a dull red band crosses the glass (#4413, #4329,
     // #4821, #4820, #277); Songnae has none (#30890).
@@ -328,7 +330,7 @@ pub fn station_doors(
     } else if st.stop.code == "K114" {
         0x4a977e
     } else if dobong {
-        0x576923
+        if WEB_LOOK { 0x576923 } else { 0x6c8747 }
     } else if namwirye {
         0xe4e2dc
     } else if kh {
@@ -417,7 +419,7 @@ pub fn station_doors(
     } else if st.stop.code == "K114" {
         0xc1e1d8
     } else if dobong {
-        0xd9dad6
+        if WEB_LOOK { 0xd9dad6 } else { 0xe2e4e2 }
     } else if namwirye {
         0xe6e2d9
     } else if kh {
@@ -495,7 +497,7 @@ pub fn station_doors(
                     b.sweep(Mat::STEEL, a, z, &[P3(out, y, 1.1), P3(out, y + 0.012, 1.25)], 0xd3d7d8, 1., 3.2);
                 }
             } else if strip.is_none_or(|p| p.stripe) {
-                b.sweep(Mat::PAINT, a, z, &[P(q, top + h), P(q, top + h + if gold { 0.052 } else { 0.031 })], trim, 1., 3.2);
+                b.sweep(Mat::PAINT, a, z, &[P(q, top + h), P(q, top + h + if gold || raised { 0.052 } else { 0.031 })], trim, 1., 3.2);
             }
             b.sweep(Mat::BASE, a, z, &[P(q, top + 0.56), P(q, top + 0.566)], 0x9a9ea2, 1., 3.2);
             continue;
@@ -571,7 +573,7 @@ pub fn station_doors(
             } else {
                 let key = if gold { Mat::BASE } else { Mat::STEEL };
                 b.box_(key, d - l / 2. + 0.04, pane, f + 1.13, 0.125, 2.26, 0.08, if airport { 0x45494d } else { metal });
-                b.box_(Mat::BASE, d, pane, f + 0.094, 0.092, 0.188, l, printed.map_or(0x93989c, |look| look.frame()[1]));
+                b.box_(Mat::BASE, d, pane, f + 0.094, 0.092, 0.188, l, printed.map_or(if raised { metal } else { 0x93989c }, |look| look.frame()[1]));
             }
             if let Some(turned) = recess {
                 // Service cutout around the angled cab display. Keep the mullion
@@ -952,7 +954,7 @@ pub fn station_doors(
         if let Some(map) = labels.head_map.filter(|_| uline && i % 4 == 1) {
             b.face(map, d, x + s * 0.132, top + 0.35, 3.4, 0.5, s * HALF, WHITE, 0.);
         }
-        if let (Some(header), true) = (header, !transfer && (header_trim.is_some() || i % 2 == 0)) {
+        if let (Some(header), true) = (header, !transfer && (header_trim.is_some() || raised || i % 2 == 0)) {
             b.face(header, d, x + s * if flush.is_some() { 0.134 } else { 0.132 }, top + 0.33, 2.22, 0.37, s * HALF, WHITE, 0.);
         }
         // A pair of screens set into the head of the later phases, one door in

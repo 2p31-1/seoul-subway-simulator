@@ -478,8 +478,10 @@ pub fn orange_pads(route: &str, id: &str) -> bool {
 /// studs with dark arrows across each doorway (#19357, #6583, #19358, #38612, #18773,
 /// #951, #294, #6692). At Hanyang University at Ansan the edge of the Suin line
 /// has short pads, and so has track 1 of Ansan, which is not told apart here.
+/// Dobongsan on Line 7 has the studs too (832, 6839, 41197).
 pub fn red_doorways(route: &str, id: &str) -> bool {
     matches!((route, id), ("K4", "444" | "445" | "447" | "448" | "449" | "451" | "453" | "454") | ("Kd", "K253" | "K255" | "K256"))
+        || !WEB_LOOK && route == "K7" && id == "710"
 }
 /// Gyeonggang open platforms use the same slab benches in a redder varnish.
 pub fn slab_route(route: &str) -> bool {

@@ -50,7 +50,8 @@ pub struct DoorPanes {
 /// Office and Hak-dong, have a pale bar and a second notice at the foot (555,
 /// 28387). Those from Nonhyeon on and of old Line 8 have a yellow bar that
 /// ends in a red plate (4205, 27311, 1300, 5501). The Byeollae extension has
-/// black gaskets in white frames (4849, 4852, 4856).
+/// black gaskets in white frames (4849, 4852, 4856). Dobongsan and Jayang have
+/// white frames with a paler teal round the glass (5454, 6825, 18431, 29359).
 fn later_panes(route: &str, number: u32) -> Option<DoorPanes> {
     let slate = DoorPanes {
         rim: 0x4f7f7a,
@@ -64,8 +65,9 @@ fn later_panes(route: &str, number: u32) -> Option<DoorPanes> {
         foot: false,
     };
     match (route, number) {
-        // The raised platforms keep their own frames.
-        ("K7", 710 | 728) | ("K8", 821) => None,
+        // The raised platform of Namwirye keeps its own frames.
+        ("K8", 821) => None,
+        ("K7", 710 | 728) => Some(DoorPanes { rim: 0x5f9698, frame: Some(0xe2e4e2), ..slate }),
         ("K7", 711..=731) => Some(DoorPanes { frame: Some(0xd3d5d2), bar: 0xa9cbb6, every: false, exit: false, foot: true, ..slate }),
         ("K7", 732..=761) | ("K8", 810..=827) => Some(slate),
         ("K8", 804..=809) => Some(DoorPanes { rim: 0x26292a, frame: Some(0xd9d6d0), glass: Some(0x5d666b), ..slate }),
@@ -125,12 +127,13 @@ mod tests {
         }
         let panes = |route, n: u32| door_panes(route, &n.to_string());
         for n in 711..=761 {
-            assert_eq!(panes("K7", n).map(|p| p.exit), (n != 728).then_some(n > 731), "{n}");
+            assert_eq!(panes("K7", n).map(|p| p.exit), Some(n > 731 || n == 728), "{n}");
         }
         for n in 804..=827 {
             assert_eq!(panes("K8", n).map(|p| p.rim == 0x26292a), (n != 821).then_some(n < 810), "{n}");
         }
         assert_eq!(panes("K7", 709), None);
-        assert_eq!(panes("K7", 710), None);
+        assert_eq!(panes("K7", 710), panes("K7", 728));
+        assert!(panes("K7", 710).is_some());
     }
 }

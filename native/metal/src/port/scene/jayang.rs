@@ -1,7 +1,7 @@
 //! src/scene/jayang.ts
 use super::board_sizes::hang_board;
 use super::platform_details::platform_details;
-use super::platform_finish::Wall;
+use super::platform_finish::{Doors, TACTILE_TINT, Wall, doorway_marks};
 use super::station_survey::station_survey;
 use super::catenary::{cheongdam_suspension, supports};
 use super::geometry::*;
@@ -15,7 +15,7 @@ use crate::canvas::{Align, Baseline, Font, Ink, Pen, canvas_map, css};
 use crate::course::Platform;
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, Material, Side, mat};
+use crate::material::{Mat, Material, Side, WEB_LOOK, mat};
 use crate::texture::{Filter, Format, Texture, Wrap};
 use std::sync::{Arc, LazyLock};
 
@@ -219,7 +219,14 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
         let reflection = x(edge + 1.36);
         strip(Mat::REFLECTION, -h, h, &[P(reflection - 0.53, f + 0.024), P(reflection + 0.53, f + 0.024)], 0xe5fffa.into(), 1.06, 4.);
         let train = &b.course.line.train;
-        for j in js::range(0., train.count) {
+        if !WEB_LOOK {
+            // Red studs with a dark arrow at both ends and one in the middle (36482, 28567).
+            let doors: Vec<f64> = js::range(0., train.count)
+                .flat_map(|j| train.doors.iter().map(move |door| at(dir * (b.course.half_train - (j + 0.5) * train.length - door))))
+                .collect();
+            doorway_marks(b, &doors, q(x(edge)), side * dir, f, js::max(1.96, train.door_width + 0.44), f + 4.5, Doors::Studs, false, color(TACTILE_TINT), false, None);
+        }
+        for j in js::range(0., if WEB_LOOK { train.count } else { 0. }) {
             for &door in &train.doors {
                 let t = dir * (b.course.half_train - (j + 0.5) * train.length - door);
                 let base = x(edge + 0.62);
