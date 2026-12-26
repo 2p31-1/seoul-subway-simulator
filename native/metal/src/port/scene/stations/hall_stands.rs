@@ -119,6 +119,13 @@ static PLANS: LazyLock<HashMap<(String, String), Arc<Plan>>> = LazyLock::new(|| 
 pub fn plain_halls() -> bool {
     WEB_LOOK
 }
+impl Plan {
+    /// Whether sheets go round the columns.
+    pub fn wraps(&self) -> bool {
+        self.around.is_some()
+    }
+}
+
 /// Lines that share a prefix share a row.
 pub fn hall_plan(route: &str, id: &str) -> Option<Arc<Plan>> {
     if plain_halls() {

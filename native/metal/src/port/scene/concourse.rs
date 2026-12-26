@@ -27,7 +27,9 @@ use super::stations::floor_hue;
 use super::stations::nine_desk::{nine_desk, nine_mural};
 use super::stations::fare_machines;
 use super::stations::fire_case::{Coat, fire_case};
+use super::stations::metro_kit::extinguisher;
 use super::stations::nine_late;
+use super::stations::nine_sheet;
 use super::stations::rail_halls::{self, Ends, rail_hall};
 use super::stations::turnstile::{self, Front};
 use super::stations::slat_tile::{slat_shaft, slats};
@@ -2776,6 +2778,12 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         hall_garden(b, hall, garden, seed);
     }
     hall_stands(b, id, hall, plan.as_deref(), &bays, &posts, &labels.ads, dress.line, &exits_here);
+    if nine && number <= 925. && !exits_here.is_empty() && plan.as_deref().is_none_or(|p| !p.wraps()) {
+        let near = posts.iter().filter(|p| p[0] > gate + 1.5 && p[2] > 0.3).map(|p| p[0]).fold(f64::INFINITY, js::min);
+        for &[d, x, r, _] in posts.iter().filter(|p| p[2] > 0.3 && p[0] < near + 0.5 && p[0] > gate + 1.5) {
+            nine_sheet::exit_band(b, id, &exits_here, [d, x, y], r);
+        }
+    }
     // Staff room, extinguishers and a hydrant.
     let door = z - 2.6;
     b.box_(Mat::STEEL, door, right - 0.03, y + 1.12, 0.06, 2.24, 1.86, 0x8a9296);
@@ -2797,7 +2805,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     }
     fire_case(b, door - 1.9, right - 0.02, -1., y, Coat::Steel, [0.8, 1.42, 0.18]);
     for d in [if paint.garden.is_some() { gate + 15.2 } else { gate + 7.6 }, gate - 6.6].into_iter().filter(|&d| fits(d, 0.1) && bare(d, 0.1, 0)) {
-        b.pole(Mat::PAINT, d, left + 0.2, y + 0.3, 0.085, 0.5, 0xb0231c);
+        extinguisher(b, d, left + 0.2, y);
     }
     // Bright steel lines the stairs of Dongdaemun (32807).
     let lining = (digit == b'4' && id == "421").then_some(Mat::STEEL);

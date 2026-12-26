@@ -157,6 +157,32 @@ pub fn route_sheet(b: &Batch, out: bool, [d, x, f]: [f64; 3], r: f64, yaw: f64) 
     let tall = (r + 0.012) * WRAP_ANGLE * H / W;
     b.wrap(key, d, x, f + 0.68 + tall / 2., r + 0.012, tall, yaw, WHITE);
 }
+/// Charcoal and yellow band with the numbers of the exits round the first columns
+/// past the gates: 23477 and 32342 at Sapyeong. There it points to the left; here
+/// all exits lie further on, so the arrow points ahead.
+pub fn exit_band(b: &Batch, id: &str, exits: &[&str], [d, x, f]: [f64; 3], r: f64) {
+    const W: f64 = 640.;
+    const H: f64 = 720.;
+    let name = format!("nine-exit-band-{id}");
+    let key: Mat = mat(&name);
+    if !b.kit.has(key) {
+        let map = canvas_map(W, H, |p, w, h| {
+            p.set_fill_style(css("#2b2f36"));
+            p.fill_rect(0., 0., w, h * 0.45);
+            p.set_fill_style(css("#f0bd1f"));
+            p.fill_rect(0., h * 0.45, w, h * 0.55);
+            arrow(p, [150., 238.], [150., 76.]);
+            write(p, "나가는 곳", "#f2f3f4", [250., 136.], 62., Align::Left, 340.);
+            write(p, "Way out", "#c3c8ce", [250., 202.], 34., Align::Left, 340.);
+            let list = exits.iter().take(4).copied().collect::<Vec<_>>().join(" ");
+            write(p, &list, "#1d1f22", [84., 460.], 190., Align::Left, 500.);
+            write(p, "출구  Exit", "#1d1f22", [90., 632.], 46., Align::Left, 460.);
+        });
+        b.kit.set(&name, Material { map: Some(Arc::new(map)), roughness: 0.45, ..Material::standard() });
+    }
+    b.own_sign(key);
+    b.wrap(key, d, x, f + 1.42, r + 0.012, js::min(1.34, (r + 0.012) * WRAP_ANGLE * H / W), 0., WHITE);
+}
 /// Way to the Bundang Line round the columns of Seonjeongneung: 25416, 28949
 /// and 29361. Every other column keeps its station name, which is an estimate.
 pub fn transfer_sheet(b: &Batch, [d, x, f]: [f64; 3], r: f64, yaw: f64) {

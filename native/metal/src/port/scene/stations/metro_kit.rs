@@ -100,6 +100,10 @@ pub fn extinguisher(b: &Batch, d: f64, x: f64, f: f64) {
     b.pole(Mat::PAINT, d, x, f + 0.29, 0.078, 0.46, 0xb3272a);
     b.pole(Mat::PAINT, d, x, f + 0.55, 0.035, 0.08, 0x2b2c2e);
     b.box_(Mat::BASE, d, x, f + 0.33, 0.16, 0.13, 0.06, 0xe9e7e0);
+    // Lever over the neck and the hose that hangs down one side.
+    b.box_(Mat::STEEL, d, x, f + 0.605, 0.03, 0.02, 0.15, 0xb9bcbc);
+    b.rod(Mat::RUBBER, b.coord(d + 0.03, x, f + 0.58), b.coord(d + 0.1, x, f + 0.45), 0.011, 0x1b1c1e, 0.);
+    b.rod(Mat::RUBBER, b.coord(d + 0.1, x, f + 0.45), b.coord(d + 0.095, x, f + 0.16), 0.011, 0x1b1c1e, 0.);
 }
 /// Red and grey pillar with the emergency telephone.
 pub fn sos_pillar(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
