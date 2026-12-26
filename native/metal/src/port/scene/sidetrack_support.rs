@@ -4,6 +4,7 @@ use super::clearance::Adjacent;
 use super::geometry::Batch;
 use super::geumjeong::gyeongbu_rail;
 use super::land::{Surface, Yards};
+use super::split_side::split_aprons;
 use super::way::{gap_at, side_roads};
 use super::wide_yards::four_aprons;
 use super::yongsan_tracks::yongsan_tracks;
@@ -73,6 +74,11 @@ pub fn on_platform(c: &Course, x: f64, z: f64) -> bool {
         let v = (z - f.z) * f.dx - (x - f.x) * f.dz;
         if let Some(four) = four_aprons(c, st) {
             return v > four[0].left - room && v < four[1].right + room;
+        }
+        if let Some(own) = split_aprons(c, st)
+            && own.iter().any(|p| v > p.left - room && v < p.right + room)
+        {
+            return true;
         }
         let roads = || [0., gap_at(c, d)].into_iter().chain(side_roads(c, d));
         let out = if st.layout.as_deref() == Some("side") { st.edge + st.width.unwrap_or(0.) + room } else { 0. };
