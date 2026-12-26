@@ -43,6 +43,8 @@ const REACH: f64 = 46.;
 /// 용산의 남쪽에서 경의중앙선은 1호선 구내의 동쪽 끝을 달려, 경부 본선이 하행에서 45~61 m 떨어져 있다(OSM). 상행
 /// 열차에서는 그보다 4 m 가까이 보이므로 구내의 선로는 여기까지 그린다.
 const YARD_REACH: f64 = 80.;
+/// 두 선로가 한 노반에 나란한 간격.
+const ONE_BED: f64 = 6.;
 /// 경의중앙선과 경춘선은 상봉과 망우 사이에서 92 m까지 벌어졌다가 다시 나란해진다.
 /// 경춘선이 3 m 높아 배경의 선로와는 이어지지 않으므로 끝까지 그린다. 광운대로 가는
 /// 선로도 상봉 서쪽에서 80 m까지 벌어진다. 금정의 남쪽에서 4호선 상행은 하행에서 35 m 떨어져 있어
@@ -959,7 +961,10 @@ fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to
         let [dx, dz] = heading(u).unwrap_or([p.dx, p.dz]);
         let along = js::abs(dx * q.dx + dz * q.dz) > least;
         let point = [d, x, p.y - q.y, bank];
-        (along && !c.tunnel(d) && js::abs(x) < far && keep(&point)).then_some(point)
+        // 한 노반의 두 선로 가운데 가까운 쪽에서 잰다. 하행에서만 재면, 상행의 옆 45 m에 있는 선로가 빠진다(계양).
+        let gap = gap_at(c, d);
+        let off = if js::abs(gap) < ONE_BED { js::min(js::abs(x), js::abs(x - gap)) } else { js::abs(x) };
+        (along && !c.tunnel(d) && off < far && keep(&point)).then_some(point)
     };
     // 터널 어귀나 분기기에서 끝나는 자리를 표본 사이에서 찾는다.
     let edge = |mut seen: f64, mut gone: f64| {
@@ -1064,5 +1069,35 @@ mod tests {
         assert_eq!(near.len(), osm.len(), "{near:?}");
         // 대피선의 간격은 두 방향의 평균이라 0.6 m까지 벗어난다.
         assert!(near.iter().zip(osm).all(|(x, y)| (x - y).abs() < 0.8), "{near:?}");
+    }
+    /// 계양 동쪽에서 인천 1호선 상행의 옆 45 m 안에 있는 공항철도의 두 선로를, 두 방향의 장면이 모두 그린다.
+    /// 상행 선로는 인천 1호선 하행에서는 46 m 밖이다.
+    #[test]
+    fn both_airport_roads_are_laid_beside_gyeyang() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let ([down, up], [ke, _]) = (db.trunk("Ka"), db.trunk("Ke"));
+        let st = ke.stations.iter().find(|s| s.stop.name == "계양").unwrap();
+        let mut seen = 0;
+        for t in (150..300).map(f64::from) {
+            for road in [0., gap_at(&ke, st.d - ke.dir * t)] {
+                let at = st.d - ke.dir * t;
+                let p = ke.place(at, road * ke.layout_sign(at), 0.);
+                let off = |c: &Course| {
+                    let d = settle(c, c.stations.iter().find(|s| s.stop.name == "계양").unwrap().d, p.x, p.z);
+                    let q = c.frame(d);
+                    (d, ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d))
+                };
+                if js::abs(off(&up).1) > 45. || up.tunnel(off(&up).0) {
+                    continue;
+                }
+                for c in [&down, &up] {
+                    let (d, x) = off(c);
+                    let near = other_roads(c).filter(|(_, [a, z])| (*a..=*z).contains(&d)).map(|(i, _)| js::abs(axis(c, i, d) - x)).fold(f64::INFINITY, js::min);
+                    assert!(near < 0.05, "{} 계양에서 {t} m: 선로 {road:.2}까지 {near:.2} m", c.dir);
+                    seen += 1;
+                }
+            }
+        }
+        assert!(seen > 300, "{seen}");
     }
 }

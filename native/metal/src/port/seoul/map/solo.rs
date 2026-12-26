@@ -228,6 +228,20 @@ fn balgok(c: &Course, d: f64) -> [f64; 2] {
 }
 /// 하행이 상행의 선로를 떠나기 시작하는 자리. 정차점에서 잰다.
 pub const BALGOK_FORK: f64 = 56.;
+/// 그 건넘선의 좌우 거리. 곧은 두 선로는 건넘선 옆에서도 이어지므로(#26457), 줄기가 셋을 함께 그린다.
+pub fn balgok_cross(c: &Course, d: f64) -> Option<f64> {
+    fn axis(c: &Course, d: f64) -> Option<[f64; 1]> {
+        super::l1::seen(c, d, &axis).or_else(|| {
+            let st = c.stations.iter().find(|s| s.stop.code == "U110").filter(|_| c.line.code == "KjD" && c.track.lane.is_none())?;
+            let past = (d - st.d) * c.dir;
+            (past > BALGOK_FORK && past < BALGOK_FORK + 50.).then(|| [balgok(c, d)[0]])
+        })
+    }
+    if !c.line.shared || !c.line.code.starts_with("Kj") {
+        return None;
+    }
+    axis(c, d).map(|[x]| x)
+}
 fn sinjeong(_: &Course, _: f64) -> [f64; 2] {
     [-OUTER_ROAD; 2]
 }
@@ -813,6 +827,26 @@ mod tests {
         // 건넘선을 지나면 저마다의 선로다.
         let down = &db.trunk("Kj")[0];
         assert!(gap_at(down, 40.).abs() < 0.05 && gap_at(down, 130.) > 3.);
+    }
+
+    /// 발곡의 건넘선 옆에서도 곧은 두 선로가 이어지고, 어느 열차에서나 같은 줄기가 셋을 그린다.
+    #[test]
+    fn the_two_roads_run_on_beside_the_crossover_at_balgok() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        let [branch, back] = db.trunk("Kj");
+        for past in [60., 70., 80., 90., 100.] {
+            for c in [&branch, &back] {
+                let d = c.stations.iter().find(|s| s.stop.code == "U110").unwrap().d + past * c.dir;
+                assert!(crate::scene::way::laid(c, d), "{} {past} m: 줄기가 이 선로를 그리지 않는다", c.dir);
+            }
+            let d = branch.stations.iter().find(|s| s.stop.code == "U110").unwrap().d + past;
+            let (trunk, at, own) = crate::seoul::trunk::beside_view(&branch, d).unwrap();
+            let (gap, cross) = (gap_at(trunk, at), balgok_cross(trunk, at).unwrap());
+            println!("발곡 {past} m: 두 선로 {gap:.2} m, 건넘선 {cross:.2} m");
+            assert!(gap > 3. && (cross - own).abs() < 0.001 && cross > -0.001 && cross < gap + 0.001);
+            assert!(balgok_cross(&branch, d).unwrap().abs() < 0.001);
+        }
     }
 
     /// 수서~동탄의 역에서 고속열차의 두 본선은 분기기에서 꺾이지 않고 GTX만 갈라진다.
