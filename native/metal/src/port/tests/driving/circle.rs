@@ -47,9 +47,10 @@ fn by_hand(s: &mut Simulation) {
         Phase::Closed if s.buzzer == 0. && s.stage > 1. => s.set_notch(3),
         Phase::Driving => {
             let left = s.remaining();
-            let wanted = f64::min((2. * 0.45 * (left - 0.3).max(0.)).sqrt(), 13.);
+            // 제동이 듣기까지 걸리는 시간만큼 앞서 건다.
+            let wanted = f64::min((2. * 0.45 * (left - 1.8 * s.speed - 0.3).max(0.)).sqrt(), 13.);
             let over = s.speed - wanted;
-            s.set_notch(if left < 0.5 || over > 1.5 { -6 } else if over > 0. { -3 } else if over < -1. || s.speed < 0.4 { 2 } else { 0 });
+            s.set_notch(if left < 0.5 || over > 1.5 { -6 } else if over > 0. { -3 } else if over < -1. || s.speed < 0.15 && left > 1.2 { 2 } else { 0 });
         }
         _ => {}
     }
