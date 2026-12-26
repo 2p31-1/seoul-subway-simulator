@@ -15,7 +15,8 @@ const SPAN: f64 = 30.;
 const STREET: f64 = 9.;
 /// 이보다 낮은 상판 밑에는 가로보를 둘 자리가 없어 낮은 벽을 둔다.
 const LOW: f64 = 3.4;
-const PALE: u32 = 0xbdbab2;
+/// 바탕이 갈색인 `CEMENT`에서는 이 색도 갈색 벽돌처럼 보여, 선로 고가의 교각과 같은 재질을 쓴다.
+const PALE: u32 = 0xb4b1a9;
 
 /// 이 토막에서 교각이 설 자리.
 pub fn stands(row: &Road, grade: &RoadGrade, yaw: f64) -> Vec<f64> {
@@ -43,16 +44,16 @@ fn spaced(offset: f64, length: f64) -> Vec<f64> {
 pub fn pier(b: &Batch, top: Vector3, foot: f64, width: f64, yaw: f64) {
     let (low, high) = (foot - 1., top.y - 0.6);
     if top.y - foot < LOW {
-        b.block(Mat::CEMENT, top.x, (low + high) / 2., top.z, width * 0.58, high - low, 1.4, PALE, yaw);
+        b.block(Mat::SEOUL_PIER, top.x, (low + high) / 2., top.z, width * 0.58, high - low, 1.4, PALE, yaw);
         return;
     }
     const CAP: f64 = 1.25;
-    b.block(Mat::CEMENT, top.x, high - CAP / 2., top.z, width * 0.58, CAP, 1.9, PALE, yaw);
+    b.block(Mat::SEOUL_PIER, top.x, high - CAP / 2., top.z, width * 0.58, CAP, 1.9, PALE, yaw);
     let (gap, across) = if width > 12. { (width * 0.19, 1.7) } else { (0., 1.9) };
     let (s, c) = js::sin_cos(yaw);
     let tall = high - CAP * 0.5 - low;
     for q in if gap > 0. { vec![-gap, gap] } else { vec![0.] } {
-        b.solid(&super::geometry::UNITS.pillar, Mat::CEMENT, top.x + c * q, low + tall / 2., top.z - s * q, across, tall, across, PALE, yaw);
+        b.solid(&super::geometry::UNITS.pillar, Mat::SEOUL_PIER, top.x + c * q, low + tall / 2., top.z - s * q, across, tall, across, PALE, yaw);
     }
 }
 

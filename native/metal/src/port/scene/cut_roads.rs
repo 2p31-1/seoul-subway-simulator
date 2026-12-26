@@ -36,6 +36,8 @@ const TONGIL: [([f64; 4], bool, [f64; 2]); 14] = [
     ([-16670., -24760.4, -16667.8, -24790.], false, [11., 0.]),
 ];
 
+/// The widths of the tables come from the map as it was before `relane`. Where that has since narrowed a
+/// carriageway to its real lanes, the narrower one holds.
 pub fn cut_roads(c: &Course, roads: &mut RoadNetwork) {
     for (ends, bridge, lift) in TONGIL {
         change(roads, ends, |row| Edit::Replace(Box::new(Road { bridge, lift, ..row.clone() })));
@@ -45,13 +47,13 @@ pub fn cut_roads(c: &Course, roads: &mut RoadNetwork) {
             if width == 0. {
                 return Edit::Drop;
             }
-            Edit::Replace(Box::new(Road { x: x1, z: z1, u: u1, v: v1, width, ..row.clone() }))
+            Edit::Replace(Box::new(Road { x: x1, z: z1, u: u1, v: v1, width: js::min(width, row.width), ..row.clone() }))
         });
     }
     // What the ramps of the line moved no longer matches the map and stays.
     for &[x, z, u, v, x1, z1, u1, v1, width, chain] in &*BESIDE_YARDS {
         change(roads, [x, z, u, v], |row| {
-            Edit::Replace(Box::new(Road { x: x1, z: z1, u: u1, v: v1, width, chain, ..row.clone() }))
+            Edit::Replace(Box::new(Road { x: x1, z: z1, u: u1, v: v1, width: js::min(width, row.width), chain, ..row.clone() }))
         });
     }
 }

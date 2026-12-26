@@ -50,7 +50,8 @@ fn tongil_ro_is_whole_over_the_railway() {
         seen += 1;
         let g = land.grade.profile(id);
         println!("({}, {})-({}, {}) 폭 {} 다리 {} 높이 {:.2} {:.2} 천장 {:.2}", r.x, r.z, r.u, r.v, r.width, r.bridge, g.a, g.b, g.roof);
-        if g.blocked() {
+        // 두 차로다. 선로변의 표가 옛 폭으로 되돌리면 상판이 길 밖으로 삐져나온다.
+        if g.blocked() || r.width > 7. {
             failed.push([r.x, r.z, r.u, r.v]);
         }
     }
