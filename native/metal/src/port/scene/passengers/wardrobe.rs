@@ -1722,8 +1722,11 @@ fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
             // It is padded as far as the ribs, and a narrow band from there down to
             // the foot of the bag, drawn tight through a buckle.
             let line = [[168., 1.285], [152., 1.345], [122., 1.385], [90., 1.406], [58., 1.385], [41., 1.330], [37., 1.250], [42., 1.170]];
-            webbing(parts, &line.map(|[a, y]| [s * a, y]), 0.054, room, 0.009, 0.9);
+            webbing(parts, &line.map(|[a, y]| [s * a, y]), 0.056, room, 0.0045, 0.9);
             parts.next(Zone::Fixed, Grip::Trunk);
+            // The band is sewn on along the padding, from the top of the shoulder down.
+            let sewn = [[74., 1.398], [58., 1.385], [41., 1.330], [37., 1.250], [40.5, 1.186]];
+            Band { color: 0x2b2b2e, w: 0.022, lift: 0.0072, k: 0.95 }.lay(parts, &sewn.map(|[a, y]| [s * a, y]), room);
             let line = [[40., 1.205], [45., 1.150], [58., 1.108], [80., 1.070], [110., 1.036], [140., 1.012], [163., 1.000]];
             let band = Band { color: 0x2b2b2e, w: 0.021, lift: 0.0045, k: 1. };
             band.lay(parts, &line.map(|[a, y]| [s * a, y]), room);
