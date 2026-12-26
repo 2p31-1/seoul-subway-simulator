@@ -92,6 +92,7 @@ use super::stations::neighbour::{bridge_span, clear_span, hall_aprons, hall_side
 use super::stations::panel_walls::{battens, panel_wall, panelled};
 use super::stations::pungsan::{pungsan, stone_walls};
 use super::ballast::ballast;
+use super::lane_station::far_face;
 use super::other_lines::{partners, yields_ground, yields_hall};
 use super::stations::hoegi_house::hoegi_house;
 use super::stations::over_halls::{HallLook, hall_gable, hall_look, hall_vault, hall_wings};
@@ -4680,6 +4681,9 @@ pub(super) fn catenary_beside(
             };
             if kh && st.stop.code == "K420" {
                 roads.push(if c.dir > 0. { -yeoju_side(c, d, -1.) } else { gap + yeoju_side(c, d, 1.) });
+            }
+            if let Some(face) = far_face(c, st) {
+                roads.push(face.x - face.s * st.edge);
             }
             if st.stop.name == "한대앞" {
                 let outer = hanyang_outer(c, d);

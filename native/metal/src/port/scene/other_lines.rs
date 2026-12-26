@@ -634,7 +634,7 @@ pub fn partners<'a>(c: &'a Course, name: &str) -> Vec<(&'a Arc<Course>, &'a Plat
     others.courses().iter().filter(beside).filter_map(station).collect()
 }
 /// `d`에서 시작해 `x`, `z`에 가장 가까운 거리를 찾는다.
-fn settle(c: &Course, mut d: f64, x: f64, z: f64) -> f64 {
+pub fn settle(c: &Course, mut d: f64, x: f64, z: f64) -> f64 {
     for _ in 0..12 {
         let p = c.frame(d);
         let along = (x - p.x) * p.dx + (z - p.z) * p.dz;

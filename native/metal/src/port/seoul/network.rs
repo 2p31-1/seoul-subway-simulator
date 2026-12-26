@@ -1753,6 +1753,11 @@ pub(crate) fn make_departure(
                 Guests { from: row.from, to: row.to, courses: Others::new(move || db.trunk(row.key).to_vec()) }
             })
             .collect();
+        if key == "Kf" {
+            // The Suin-Bundang trains at the other face of the island (scene/lane_station.rs).
+            let db = db.clone();
+            pair[0].guests.push(Guests { from: "청량리", to: "청량리", courses: Others::new(move || db.trunk("Kd").to_vec()) });
+        }
         if key == "K1" {
             // Those bound for Seoul Station have platform 5 of Yeongdeungpo to themselves.
             let db = db.clone();

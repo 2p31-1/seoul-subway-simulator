@@ -366,6 +366,15 @@ impl Signs {
         (self.stop, self.indicator, self.guide) = (own.stop, own.indicator, own.guide.clone());
         self.keys.extend(&own.keys);
     }
+    /// Another line stops at the far face of the island and has its own boards there. `riding`:
+    /// the player is on one of its trains, so its departures are the live ones.
+    pub fn share_island(&mut self, own: &Self, riding: bool) {
+        self.add_lane(own);
+        (self.opposite, self.far_pole, self.far_exit) = (own.name, own.pole, own.exit);
+        if riding {
+            self.led = own.led;
+        }
+    }
     pub fn dispose(&self) {
         self.kit.remove(&self.keys);
     }

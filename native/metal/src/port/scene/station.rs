@@ -2,7 +2,7 @@
 use super::board::{BoardInput, FarBoard, StationBoard};
 use super::board_sizes::hang_board;
 use super::concourse::{self, Bank, Dress, Upstairs, build_shaft, flight, hall_rise, keep_hall, plan_hall, station_hall};
-use super::lane_station::{calls, expresses, facing, guests, on_map, same_head};
+use super::lane_station::{calls, drawn_reach, expresses, facing, far_face, guests, hosts_island, on_map, same_head};
 use super::other_lines::{apart, partners};
 use super::nine_loop::{LoopPlan, loop_plan, loop_road};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station};
@@ -266,6 +266,8 @@ struct Core {
     others: Vec<Head>,
     /// Every train that calls here, in the same order whichever the player drives.
     callers: Vec<Caller>,
+    /// The signs of the line at the far face of a shared island, with the way its trains go.
+    island: Vec<(f64, Signs)>,
     /// Columns of the platforms, by distance, lateral place and radius, and the
     /// middles of the benches on an island. Columns with seats around them are left out.
     posts: RefCell<Vec<[f64; 3]>>,
@@ -450,7 +452,14 @@ impl Station {
             }
             let own = signs_of(&mut core, &c, &st);
             core.labels.keep(&own);
+            if hosts_island(&core.c, &core.st) {
+                core.island.push((c.dir, own.clone()));
+            }
             core.others.push(Head { batch: Batch::new(&c, kit, "Guest head"), st, stop: own.stop });
+        }
+        // One set for the trains there and back, whichever of them the player is on.
+        if let Some((_, own)) = core.island.iter().find(|(dir, _)| *dir > 0.).cloned() {
+            core.labels.share_island(&own, shared.as_ref().is_some_and(|s| s.guest));
         }
         // The openings in the screens and the gap fillers belong to the platform,
         // so they follow from the trains that call here, not from the player's.
@@ -887,7 +896,7 @@ impl Core {
             far_wall = if st.side > 0. { edge } else { 2.48 };
         }
         if matches!((code, stop), ("Kf", "K117") | ("Kd", "K209")) {
-            let edge = st.edge + st.width.unwrap();
+            let edge = far_face(c, st).map_or(st.edge + st.width.unwrap(), |face| js::abs(face.x));
             wall = if st.side > 0. { -2.48 } else { -edge };
             far_wall = if st.side > 0. { edge } else { 2.48 };
         }
@@ -978,6 +987,7 @@ impl Core {
             turned: false,
             others: vec![],
             callers: vec![],
+            island: vec![],
             posts: RefCell::default(),
             seats: RefCell::default(),
             climbs: RefCell::default(),
@@ -1004,7 +1014,11 @@ impl Core {
         self.steps = Batch::new(c, kit, "Gap fillers");
         self.rider = Some((c.clone(), st.clone()));
         let board = StationBoard::new(c, st, is_korail(&c.line, &st.stop.code, st.outside));
-        self.labels.take_head(&signs(kit, c, st, net, Box::new(move |p| board.paint(p)), Some(&mut self.sheets)));
+        let own = signs(kit, c, st, net, Box::new(move |p| board.paint(p)), Some(&mut self.sheets));
+        self.labels.take_head(&own);
+        if hosts_island(&self.c, &self.st) {
+            self.island.push((c.dir, own));
+        }
     }
     /// Underground platforms with stairs up to a hall over their ceiling.
     fn plan_hall(&self) -> Option<Arc<concourse::Hall>> {
@@ -1670,9 +1684,9 @@ impl Core {
         } else if matches!((&*self.c.line.code, &*st.stop.code), ("Kf", "K117") | ("Kd", "K209")) {
             // Trains of the other line stand at the far face.
             if side > 0. {
-                apron(e, far_wall, None);
+                apron(e, far_wall, Some(0.));
             } else {
-                apron(wall, -e, None);
+                apron(wall, -e, Some(0.));
             }
         } else if self.single && side > 0. {
             apron(e, far_wall, Some(1.));
@@ -1710,7 +1724,9 @@ impl Core {
         } else if &*st.stop.name != "능곡" || !self.c.line.shared {
             let wells = if self.outdoor { stair_wells(&self.c, st) } else { self.pit_wells() };
             let mids = well_centres(&self.c, st, &self.aprons.borrow());
-            pierce(a, z, wall, far_wall, &wells, &mids, |u, v, l, r| {
+            // As far as the road behind a shared island.
+            let beyond = far_face(&self.c, st).map_or(0., |face| -face.s * (e + 2.48));
+            pierce(a, z, wall + js::min(0., beyond), far_wall + js::max(0., beyond), &wells, &mids, |u, v, l, r| {
                 b.sweep(Mat::BED, u, v, &[P(l, -0.41), P(r, -0.41)], 0x4f4e4c, 2.8, 3.2);
             });
         }
@@ -2267,6 +2283,9 @@ impl Core {
     /// Whether a train here stops at a platform whose doors cannot be drawn on the course
     /// of the model: the lower level of Guil, and the bend of platform 5 at Yeongdeungpo.
     fn aside(&self, h: &Caller) -> bool {
+        if hosts_island(&self.c, &self.st) {
+            return h.batch.course.line.code != self.c.line.code;
+        }
         if self.c.line.code != "K1" || !self.labels.both() {
             return false;
         }
@@ -2300,8 +2319,15 @@ impl Core {
             let row = (!Arc::ptr_eq(&self.slide_a.course, c)).then(|| Gates::new(b));
             let leaves = Some(row.as_ref().map_or([&self.slide_a, &self.slide_b], Gates::both));
             let (edge, s) = (st.side * st.edge, st.side);
-            let ends = [-1., 1.].map(|side| platform_end(c, st, side));
-            station_doors(b, &labels, &positions, edge, s, f, width, self.palette[1] as f64, ends[0], ends[1], leaves, None);
+            let island = self.island.iter().find(|(dir, _)| *dir == c.dir).map(|(_, own)| own);
+            let labels = island.unwrap_or(&labels);
+            // The screens are as long as the platform, although its trains are shorter. An estimate.
+            let ends = if island.is_some() {
+                [-1., 1.].map(|side| st.d + side * drawn_reach(c, st, side))
+            } else {
+                [-1., 1.].map(|side| platform_end(c, st, side))
+            };
+            station_doors(b, labels, &positions, edge, s, f, width, self.palette[1] as f64, ends[0], ends[1], leaves, None);
             let marks = if self.padded {
                 Doors::Single
             } else if self.finish.and_then(|p| p.doors) == Some(Doors::Line) {
@@ -2825,6 +2851,9 @@ impl Core {
             }
         }
         pattern(edge * side, side, true);
+        if hosts_island(&self.c, st) {
+            self.doors_aside(width);
+        }
         if !self.stacked {
             pattern(gap - edge * side, -side, false);
         }
