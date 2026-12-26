@@ -75,6 +75,12 @@ shot yeouido-park.jpg --route K1 --station 용산 --offset 1300 --eye -2900,28,5
 shot seongsu-west-1.jpg --route K2 --station 211 --eye 6448,106,2140 --look-at 6515,26,2234 --fov 49 --hide-hud
 shot yangsu.jpg --route Kc --station 운길산 --offset 770 --time 11:00 --view drone --hide-hud
 
+# One map for two lines, a rebuilt station, a street exit and the pillars between the tracks, in summer.
+shot sangbong.jpg --route Kc --station 상봉 --date 2026-06-10 --eye 9470.8,67,-3390.4 --look-at 9606.9,33,-3460.7 --fov 50 --hide-hud
+shot susaek.jpg --route Kc --station 수색 --date 2026-06-10 --eye -7345,52,-1810 --look-at -7305,6,-1655 --fov 45 --hide-hud
+shot sinjeong-exit.jpg --route K5 --station 신정 --date 2026-06-10 --eye -10911.14,32.58,4559.36 --look-at -10918.3,32.32,4563.89 --fov 58 --hide-hud
+shot samseongjungang.jpg --route K9 --station 삼성중앙 --offset -100 --view front --date 2026-06-10 --hide-hud
+
 if [[ ${#files[@]} == 0 ]]; then
     echo "No such picture:$wanted" >&2
     exit 1
