@@ -933,8 +933,9 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                         title(e.en, 350., 34., 18., 130., white);
                         title(e.exit, 478., 33., 42., 50., white);
                     } else {
-                        title(e.station, 170., 33., 40., 250., white);
-                        title(e.en, 375., 35., 20., 140., white);
+                        let (ko, en) = super::stations::kw_gimpo::way_name(e).unwrap_or((e.station, e.en));
+                        title(ko, 170., 33., 40., 250., white);
+                        title(en, 375., 35., 20., 140., white);
                         title(e.exit, 476., 33., 42., 58., yellow);
                     }
                 });

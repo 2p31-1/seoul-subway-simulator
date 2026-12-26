@@ -872,6 +872,7 @@ pub fn station_doors(
                 0.059,
                 rim.or(teal).unwrap_or(0x1d2226),
             );
+            super::stations::kh_survey::foot_label(leaf, st, d, mid, px, s, f);
             if let Some(prints) = &prints {
                 prints.leaf(leaf, mid, px, span - 0.11, o);
             } else if teal.is_some() {

@@ -1072,15 +1072,23 @@ fn goldline(stop: &Stop) -> Panel {
     let tone = hex(0xa98a2c);
     let paper = hex(0xeef2f6);
     let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {
-        let spaced = |s: &Stop| if js::length(&s.name) == 2 { spread(&s.name, "  ") } else { s.name.clone() };
+        // Sau carries its second name on every plate (990, 34052).
+        let second = |s: &Stop| s.code == "G106";
+        let spaced = |s: &Stop| match js::length(&s.name) {
+            _ if second(s) => "사우(김포시청)".to_string(),
+            2 => spread(&s.name, "  "),
+            _ => s.name.clone(),
+        };
+        let english = |s: &Stop| if second(s) { "Sau(Gimpo City Hall)".to_string() } else { s.en.to_string() };
+        let third = |s: &Stop| if second(s) { "沙隅(金浦市厅)   サウ(キンポ市庁)" } else { reading(&s.name) };
         p.set_fill_style(paper);
         p.fill_rect(0., 0., 960., 472.);
-        let x = if js::length(&stop.name) > 3 { 300. } else { 368. };
+        let x = if js::length(&stop.name) > 3 || second(&stop) { 300. } else { 368. };
         pill(p, x - 44., 56., 88., 88., 44., tone);
         text(p, &stop.code, x, 101., 30., 72., WHITE, 600, false);
         text(p, &spaced(&stop), 510., 100., 82., 340., INK, 600, false);
-        text(p, &stop.en, 480., 176., 38., 460., INK, 500, false);
-        text(p, reading(&stop.name), 480., 220., 30., 460., INK, 500, false);
+        text(p, &english(&stop), 480., 176., 38., 460., INK, 500, false);
+        text(p, third(&stop), 480., 220., 30., 460., INK, 500, false);
         p.set_stroke_style(hex(0x6d747c));
         p.set_line_width(5.);
         p.set_line_dash(&[5., 7.]);
@@ -1110,8 +1118,8 @@ fn goldline(stop: &Stop) -> Panel {
             p.arc(x, 284., 9., 0., js::PI * 2.);
             p.fill();
             text(p, &spaced(station), x, 346., 46., 300., c, 600, false);
-            text(p, &station.en, x, 389., 22., 300., c, 500, false);
-            text(p, reading(&station.name), x, 419., 19., 300., c, 500, false);
+            text(p, &english(station), x, 389., 22., 300., c, 500, false);
+            text(p, third(station), x, 419., 19., 300., c, 500, false);
             if coming {
                 arrow(p, 480. + o * 388., 284., o, 58., hex(0x6d747c));
             }

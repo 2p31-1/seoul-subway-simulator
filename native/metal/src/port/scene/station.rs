@@ -2469,8 +2469,10 @@ impl Core {
                 }
             }
         }
-        // The gates of Line 9 were installed for eight cars.
-        let spare = spare_cars(&self.c, st);
+        // The gates of Line 9 were installed for eight cars, and those below
+        // ground at Pangyo, Seongnam and Chowol go on past the trains of four.
+        let mut spare = spare_cars(&self.c, st);
+        spare.extend(super::stations::kh_survey::idle_cars(&self.c, st));
         for dir in [-1., 1.] {
             let cars = spare.iter().filter(|&&d| (d - st.d) * dir > 0.);
             let mut doors: Vec<f64> = cars.flat_map(|d| t.doors.iter().map(move |dz| d - dz)).collect();
@@ -2566,6 +2568,7 @@ impl Core {
             if korea {
                 for (a, z, doors) in &extensions {
                     station_doors(b, &self.labels, doors, edge_x, s, f, width, strip as f64, *a, *z, None, None);
+                    super::stations::kh_survey::notices(b, st, doors, edge_x, s, f, width);
                 }
                 // A shorter train opens the doors of its own cars only.
                 let short = animated.then_some(own.half_train).filter(|half| *half + 1. < train_half);
