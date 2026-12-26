@@ -751,6 +751,58 @@ fn paving(c: &Pen, w: f64, h: f64) {
         c.fill_rect(x, y, w, h);
     }
 }
+/// 지붕만 있는 승강장의 돌판. 비와 발길에 줄눈이 짙어지고 판마다 색이 다르며, 줄눈을 따라 때가 번진다(성균관대 283,
+/// 신길온천 18774, 도심 6002, 신원 6004, 야목 372). 때의 자리와 세기는 추정이다. 64장을 그려 `paving`의 두 배 거리마다
+/// 되풀이된다.
+fn weathered(c: &Pen, w: f64, h: f64) {
+    const N: usize = 8;
+    let slab = w / N as f64;
+    c.set_fill_style(css("#7b7772"));
+    c.fill_rect(0., 0., w, h);
+    let rng = random(283.);
+    let tone = ["#ecebe8", "#e6e4e1", "#e9e7e3", "#e1e0dd", "#e8e8e7", "#e5e3de", "#edecea"].map(css);
+    for (i, j) in (0..N).flat_map(|i| (0..N).map(move |j| (i, j))) {
+        c.set_fill_style(tone[(rng.next() * 7.) as usize % 7]);
+        c.fill_rect(i as f64 * slab + 1., j as f64 * slab + 1., slab - 2., slab - 2.);
+    }
+    // Dirt spreads from some of the joints, softly over a few centimetres.
+    let dirt = css("#4a443c0b");
+    c.set_fill_style(dirt);
+    for _ in 0..70 {
+        let (line, at, long) = ((rng.next() * N as f64).floor() * slab, rng.next() * w, slab * (0.3 + rng.next() * 1.3));
+        let across = rng.next() < 0.5;
+        for k in 1..=4 {
+            let wide = k as f64 * (2. + rng.next() * 2.);
+            // What runs over the edge comes in again on the other side.
+            for (u, v) in [(line, at), (line, at - w), (line - w, at), (line + w, at)] {
+                let (x, y, a, b) = if across { (v, u - wide, long, 2. * wide) } else { (u - wide, v, 2. * wide, long) };
+                c.fill_rect(x, y, a, b);
+            }
+        }
+    }
+    // Faint trodden and spilled patches.
+    let patch = css("#3f3a3408");
+    c.set_fill_style(patch);
+    for _ in 0..18 {
+        let (x, y, r) = (rng.next() * w, rng.next() * h, slab * (0.15 + rng.next() * 0.4));
+        let (flat, turn) = (0.5 + rng.next() * 0.5, rng.next() * 3.);
+        for k in 1..=5 {
+            let r = r * k as f64 / 5.;
+            for (dx, dy) in [(0., 0.), (w, 0.), (-w, 0.), (0., h), (0., -h)] {
+                c.begin_path();
+                c.ellipse(x + dx, y + dy, r, r * flat, turn, 0., 2. * std::f64::consts::PI);
+                c.fill();
+            }
+        }
+    }
+    let speckle = ["#3f3b3860", "#ffffff48", "#6b5f5558"].map(css);
+    for n in 0..60000 {
+        c.set_fill_style(speckle[n % 3]);
+        let (x, y) = (rng.next() * w, rng.next() * h);
+        let (w, h) = (1. + rng.next(), 1. + rng.next());
+        c.fill_rect(x, y, w, h);
+    }
+}
 /// 16 slabs on 1024 px, a faint grain of 2 to 5 mm on each pixel or two, as in
 /// photographs 34752, 35212, 730 and 27791. The mean
 /// stays near that of `paving`, so the floor colours still hold.
@@ -1686,6 +1738,8 @@ pub fn finish_materials(kit: &Surfaces) {
         // Open platforms are walked on in the rain. The same stone has lost its polish.
         kit.set("paving-open", Material { map: stone, color: color(0xd2d2d0), roughness: 0.74, ..Material::standard() });
         if !WEB_LOOK {
+            let worn = Texture { repeat: v2(0.5, 0.5), ..canvas_map(1024., 1024., weathered).repeating() };
+            kit.set("paving-open", Material { map: Some(Arc::new(worn)), color: color(0xd8d7d4), roughness: 0.74, ..Material::standard() });
             kit.set("paving-worn", kit.material(PAVING).plain_copy());
             let blocks = canvas_map(512., 512., |c, _, _| blocks(c)).repeating();
             kit.set("paving-block", Material { map: Some(Arc::new(blocks)), roughness: 0.88, ..Material::standard() });

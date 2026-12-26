@@ -8366,6 +8366,12 @@
 {"id": "floor50-29-k3", "route": "K3", "dir": 1, "station": "경복궁", "view": "platform", "tags": ["station", "platform"], "note": "경복궁 승강장 바닥과 벽"},
 {"id": "floor50-30-k3", "route": "K3", "dir": 1, "station": "독립문", "view": "platform", "tags": ["station", "platform"], "note": "독립문 승강장 바닥과 벽"},
 {"id": "floor50-31-k2", "route": "K2", "dir": 1, "station": "뚝섬", "view": "platform", "tags": ["station", "platform"], "note": "뚝섬 승강장 바닥과 벽"},
-{"id": "floor50-32-kc", "route": "Kc", "dir": 1, "station": "도라산", "view": "platform", "tags": ["station", "platform"], "note": "도라산 승강장 바닥과 벽"}
+{"id": "floor50-32-kc", "route": "Kc", "dir": 1, "station": "도라산", "view": "platform", "tags": ["station", "platform"], "note": "도라산 승강장 바닥과 벽"},
+{"id": "open50-01-k1s", "route": "K1S", "dir": 1, "station": "성균관대", "view": "platform", "tags": ["station", "platform"], "note": "성균관대 야외 돌바닥의 줄눈"},
+{"id": "open50-02-kd", "route": "Kd", "dir": 1, "station": "야목", "view": "platform", "tags": ["station", "platform"], "note": "야목 야외 돌바닥의 줄눈"},
+{"id": "open50-03-kc", "route": "Kc", "dir": 1, "station": "신원", "view": "platform", "tags": ["station", "platform"], "note": "신원 야외 돌바닥의 줄눈"},
+{"id": "open50-04-kc", "route": "Kc", "dir": 1, "station": "도심", "view": "platform", "tags": ["station", "platform"], "note": "도심 야외 돌바닥의 줄눈"},
+{"id": "open50-05-k4", "route": "K4", "dir": 1, "station": "신길온천", "view": "platform", "tags": ["station", "platform"], "note": "신길온천 야외 돌바닥의 줄눈"},
+{"id": "open50-06-kf", "route": "Kf", "dir": 1, "station": "가평", "view": "platform", "tags": ["station", "platform"], "note": "가평 야외 돌바닥의 줄눈"}
 ]
 }
