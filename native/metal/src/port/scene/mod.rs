@@ -71,6 +71,7 @@ pub mod geumjeong;
 mod gimpo_banks;
 mod gimpo_concourse;
 mod gimpo_hall;
+mod gimpo_walls;
 mod gimpo_ways;
 pub mod gimpo_trains;
 pub mod gimpo_transfer;

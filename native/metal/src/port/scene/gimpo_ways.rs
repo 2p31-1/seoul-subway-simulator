@@ -9,10 +9,12 @@
 //! the way follows photographs 24831 and 31365, that of the platform 18777 and
 //! 28662. No photograph of the landing was found: its ceiling, lamps and boards
 //! are estimates. The stair from the unused platform is behind a shutter, and
-//! the platform of Line 5 ends where the plan does. Its trains do not come.
+//! the platform of Line 5 ends where the plan does. Its trains do not come. What
+//! hangs on the walls, and the tracks, are in gimpo_walls.rs.
 use super::geometry::*;
 use super::gimpo_banks::{Place, escalators, tilted};
 use super::gimpo_hall::{Board, CEILING, hang, hang_sized, lamps, shutter, wall};
+use super::gimpo_walls::{BAND, BLUE, mouth, tracks};
 use super::platform_finish::{PAVING, PAVING_PITCH};
 use super::signs::Signs;
 use crate::canvas::{Align, Baseline, Font, Pen, Stack, canvas_map, css};
@@ -115,6 +117,8 @@ pub fn west(p: &Place, st: &Platform, labels: &Signs) {
     climb(&w);
     landing(&w);
     line_five(&w, &WEST_SIDE);
+    tracks(&w, &ACROSS, &|u| along(&EDGE, u), &|u| along(&EAST_SIDE.edge, u));
+    super::gimpo_walls::west(&w);
 }
 
 /// B3 behind the first gates.
@@ -389,14 +393,18 @@ pub fn line_five(w: &Way, five: &Five) {
             w.beam(Mat::BASE, back(a), back(z), 0.24, [RISE + 2.45, y[1]], 0xe9ebe8);
         } else {
             w.beam(Mat::BASE, back(a), back(z), 0.2, y, 0xe9ebe8);
-            // Blue-green panels up to the height of the doors.
+            // Pale blue panels with a purple band over them: photograph 29520.
             let face = |u: f64| [along(&five.wall, u) + s * 0.015, u];
-            w.beam(Mat::PAINT, face(a), face(z), 0.03, [RISE + 0.18, RISE + 2.3], 0x9dbcb9);
+            w.beam(Mat::PAINT, face(a), face(z), 0.03, [RISE + 0.18, y[1]], BLUE);
+            w.beam(Mat::PAINT, face(a), face(z), 0.036, [RISE + 2.12, RISE + 2.3], BAND);
             w.beam(Mat::STEEL, face(a), face(z), 0.04, [RISE, RISE + 0.18], 0x9a9ea0);
+            for h in [0.72, 1.42] {
+                w.beam(Mat::RUBBER, face(a), face(z), 0.034, [RISE + h, RISE + h + 0.01], 0x6f979e);
+            }
+            for u in js::upto(a + 0.9, z - 0.2, 0.9) {
+                w.beam(Mat::RUBBER, face(u), face(u + 0.01), 0.034, [RISE + 0.18, RISE + 2.12], 0x6f979e);
+            }
         }
-        // Behind the closed doors it is dark, and nothing of the floors below shows.
-        w.sheet(Mat::RUBBER, [inward(a, 0.), inward(z, 0.), inward(z, -0.8), inward(a, -0.8)], RISE - 0.06, 0x0b0d0f, 1.);
-        w.beam(Mat::RUBBER, inward(a, -0.75), inward(z, -0.75), 0.06, y, 0x0b0d0f);
         // White box over the doors.
         w.beam(Mat::PAINT, inward(a, 0.), inward(z, 0.), 0.34, [RISE + 2.2, RISE + 2.78], 0xeef0ee);
         w.beam(Mat::PAINT, inward(a, 0.18), inward(z, 0.18), 0.02, [RISE + 2.24, RISE + 2.32], 0x8a55b5);
@@ -430,9 +438,11 @@ pub fn line_five(w: &Way, five: &Five) {
     let pier = w.from_mid((from + to) / 2.);
     p.block(Mat::BASE, run, pier, to - from, y, 0xe2e4e3);
     p.block(Mat::BASE, [run[0] - 0.02, run[1] + 0.02], pier, to - from + 0.04, [RISE, RISE + 0.15], 0x3a3e41);
+    let front = if s > 0. { [run[1], run[0]] } else { run };
+    mouth(w, front, [from, to], s, five.mouth.map(wall_at));
     // The plan ends here, the platform does not.
     for (u, s) in [(ends[0], -1.), (ends[1], 1.)] {
-        let (from, to) = (wall_at(u)[0], inward(u, -0.8)[0]);
+        let (from, to) = (wall_at(u)[0], inward(u, 0.)[0]);
         shutter(p, [js::min(from, to), js::max(from, to)], w.from_mid(u), s, y);
     }
     if !b.kit.has(FIVE) {

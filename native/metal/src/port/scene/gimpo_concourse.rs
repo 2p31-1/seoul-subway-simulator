@@ -77,6 +77,7 @@ pub fn concourse(p: &Place, st: &Platform, labels: &Signs) {
     free_area(&w, st, labels);
     boards(&w);
     ramp(&w);
+    super::gimpo_walls::concourse(&w, SIDES, &ramp_at, RAMP);
     line_five(&w, &EAST_SIDE);
 }
 
@@ -365,13 +366,23 @@ fn boards(w: &Way) {
     hang_sized(p, -72.8, w.from_mid(-8.9), UP + 2.7, UNDER, 5.2, Some(Board::LineFive), Some(Board::Back));
 }
 
+const RAMP: [f64; 2] = [-13.2, -5.93];
+/// Where the slopes and the rests of the ramp meet, from the hall on.
+const BREAKS: [f64; 8] = [-74.6, -83.4, -84.6, -93.1, -94.3, -102.8, -104., -112.5];
+/// Floor of the ramp at each of these.
+fn ramp_step(i: usize) -> f64 {
+    UP + (RISE - UP) / 4. * i.div_ceil(2) as f64
+}
+fn ramp_at(east: f64) -> f64 {
+    let i = BREAKS.partition_point(|b| *b >= east).clamp(1, 7) - 1;
+    let t = ((BREAKS[i] - east) / (BREAKS[i] - BREAKS[i + 1])).clamp(0., 1.);
+    ramp_step(i) + (ramp_step(i + 1) - ramp_step(i)) * t
+}
+
 /// Four gentle slopes with level rests between them, up to Line 5.
 fn ramp(w: &Way) {
     let p = w.0;
-    let sides = [-13.2, -5.93];
-    let ends = [-74.6, -83.4, -84.6, -93.1, -94.3, -102.8, -104., -112.5];
-    let each = (RISE - UP) / 4.;
-    let floor = |i: usize| UP + each * i.div_ceil(2) as f64;
+    let (sides, ends, floor) = (RAMP, BREAKS, ramp_step);
     for i in 0..7 {
         let (a, z) = ([ends[i], floor(i)], [ends[i + 1], floor(i + 1)]);
         let lay = |key: Mat, u: [f64; 2], over: f64, color: u32, tile: f64| {
@@ -419,6 +430,10 @@ mod tests {
         // Whoever comes up from B3 steps off under B1, clear of its fascia.
         let [west, _] = BANKS[0].hatch().unwrap();
         assert!((west - -40.2).abs() < 0.1 && UNDER - UP > 2.1);
+    }
+    #[test]
+    fn the_ramp_climbs_to_line_five() {
+        assert_eq!([0., -84., -150.].map(ramp_at), [UP, UP + (RISE - UP) / 4., RISE]);
     }
     #[test]
     fn everything_stands_clear_of_the_wells() {
