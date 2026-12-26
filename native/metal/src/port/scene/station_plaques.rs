@@ -690,6 +690,9 @@ fn wing(route: &str, st: &Platform) -> Panel {
     // Digital Media City writes both ways to the other lines on its two blue
     // stripes, towards World Cup Stadium from the wing on either wall (2815, 920).
     let media_city = !WEB_LOOK && route.starts_with("K6") && stop.code == "618";
+    // Gongdeok hangs a dark board to Line 5 under the next name, on the face
+    // that names Daeheung (3640).
+    let gongdeok = !WEB_LOOK && route.starts_with("K6") && stop.code == "626";
     Panel {
         at: 2.49 + up,
         bands,
@@ -703,6 +706,9 @@ fn wing(route: &str, st: &Platform) -> Panel {
                     p.set_fill_style(hex(if WEB_LOOK { 0x064dca } else { 0x2470c4 }));
                     p.fill_rect(0., if WEB_LOOK { 242. } else { 236. }, 1536., if WEB_LOOK { 12. } else { 25. });
                 }
+            }
+            if gongdeok && next.is_some_and(|s| s.code == "625") {
+                transfer_board(p, side);
             }
             if media_city {
                 let stadium = if next.is_some_and(|s| s.code == "619") { side } else { -side };
@@ -855,6 +861,26 @@ fn wing(route: &str, st: &Platform) -> Panel {
                 text(p, "Transfer", x - to * 190., 463., 20., 108., INK, 600, false);
             }
         })
+    }
+}
+/// The board of Gongdeok to Line 5. `way` is the side of the sheet its arrow
+/// points to. Sizes are estimates from the one photograph, which cuts off its
+/// foot.
+fn transfer_board(p: &Pen, way: f64) {
+    let c = 768. + way * 516.;
+    let left = c - 166.;
+    p.set_fill_style(hex(0x26304a));
+    p.fill_rect(left, 406., 332., 326.);
+    arrow(p, left + 58., 470., way, 62., WHITE);
+    text(p, "갈아타는 곳", left + 134., 545., 44., 232., WHITE, 600, false);
+    text(p, "Transfer", left + 70., 590., 30., 108., WHITE, 500, false);
+    text(p, "換乘  乗り換え", left + 92., 626., 22., 150., WHITE, 500, false);
+    pill(p, left + 22., 650., 60., 60., 30., hex(0x7a4f9e));
+    text(p, "5", left + 52., 682., 46., 40., WHITE, 600, false);
+    for (x, ko, en, end) in [(146., "김포공항", "Gimpo Int'l Airport", "방화"), (262., "하남검단산", "Hanam Geomdansan", "마천")] {
+        text(p, ko, left + x, 664., 25., 108., WHITE, 600, false);
+        text(p, en, left + x, 689., 13., 108., WHITE, 500, false);
+        text(p, end, left + x, 714., 23., 108., WHITE, 600, false);
     }
 }
 /// The two blue stripes of Digital Media City. `way` is the side of the sheet
