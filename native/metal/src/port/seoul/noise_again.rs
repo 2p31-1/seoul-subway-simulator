@@ -3,7 +3,7 @@
 //! xd6NO3G6Lh8. The ends come from the seconds of the film and may be some 60 m off.
 //! Fences beside other lines, which the tables leave out, stand here too.
 use super::noise::{NoiseRun, Run};
-use crate::course::Course;
+use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::WEB_LOOK;
 use crate::scene::wayside::cross_section;
@@ -160,6 +160,14 @@ const PLACED: [Placed; 12] = [
     ("K1S", "서정리", "glass", 0.19, [[6623.5, 57449.3], [7410.9, 58195.8]]),
     ("K1S", "두정", "grey", 0.12, [[15149.9, 81544.7], [15113.6, 82405.0]]),
 ];
+/// The shares of the way count from the middle of the platforms. The two trains stop at opposite
+/// ends of Byeollae, 156 m apart, so its walls would stand in two places. The middle is that of
+/// the platforms on the map (ways 623035254 and 623035255). The road bridge over the line, 2487 s
+/// of xd6NO3G6Lh8, agrees with it.
+pub(super) fn middle(c: &Course, p: &Platform) -> Option<f64> {
+    let here = !WEB_LOOK && matches!(&*c.line.code, "Kf" | "KfG") && p.stop.code == "P124";
+    here.then(|| cross_section(c, 13223.6, -8474.0, p.d).0)
+}
 /// Where such a row lies on a course. `at` gives the distance of a share of the way.
 pub(super) fn placed(c: &Course, from: &str, style: &str, row: [f64; 2], at: &dyn Fn(f64) -> f64) -> Option<[f64; 2]> {
     if WEB_LOOK {
@@ -227,6 +235,26 @@ mod tests {
     use crate::scene::wayside::cross_section;
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
+
+    /// The louvres before Byeollae stand in one place for the trains of both directions.
+    #[test]
+    fn walls_by_byeollae_stand_in_one_place() {
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let [there, back] = [1., -1.].map(|dir| {
+            let start = if dir > 0. { 0 } else { data.route("Kf").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "Kf", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let runs = find(&c, &|_, _| &[], true);
+            let run = runs.iter().find(|r| r.style == "louverMesh").unwrap();
+            let p = c.frame((run.first + run.last) / 2.);
+            (p.x, p.z)
+        });
+        let apart = (there.0 - back.0).hypot(there.1 - back.1);
+        assert!(apart < 20., "{apart:.0} m");
+    }
 
     /// Trains of both directions find the same railings on the same sides, clear of
     /// every train, and no other line changes.
