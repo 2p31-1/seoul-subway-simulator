@@ -4911,6 +4911,9 @@
 {"id": "straight-songpa-x-u", "route": "K9X", "dir": -1, "station": "송파나루", "offset": -230, "view": "front", "note": "송파나루 앞, 급행 상행", "time": "12:00", "tags": ["map-south", "straight"]},
 {"id": "straight-songpa-x-out-u", "route": "K9X", "dir": -1, "station": "송파나루", "offset": 60, "view": "front", "note": "송파나루 뒤, 급행 상행", "time": "12:00", "tags": ["map-south", "straight"]},
 {"id": "straight-songpa-u", "route": "K9", "dir": -1, "station": "송파나루", "offset": -230, "view": "front", "note": "송파나루 앞, 각역 상행", "time": "12:00", "tags": ["map-south", "straight"]},
-{"id": "straight-deungchon-piers-u", "route": "K9", "dir": -1, "station": "등촌", "offset": 40, "view": "front", "note": "급한 곡선에서 얇아지는 가운데 기둥", "time": "12:00", "tags": ["map-south", "straight"]}
+{"id": "straight-deungchon-piers-u", "route": "K9", "dir": -1, "station": "등촌", "offset": 40, "view": "front", "note": "급한 곡선에서 얇아지는 가운데 기둥", "time": "12:00", "tags": ["map-south", "straight"]},
+{"id": "l78-k8-821-joint", "route": "K8", "dir": 1, "station": "821", "offset": 100, "view": "front", "note": "남위례 앞 난간과 둑의 이음", "time": "12:00", "tags": ["l78", "l78s"]},
+{"id": "l78-k8-820-joint", "route": "K8", "dir": 1, "station": "821", "offset": -380, "view": "front", "note": "복정 쪽 난간과 둑의 이음", "time": "12:00", "tags": ["l78", "l78s"]},
+{"id": "l78-k8-821-joint-u", "route": "K8", "dir": -1, "station": "821", "offset": -350, "view": "front", "note": "산성 쪽 난간과 둑의 이음, 상행", "time": "12:00", "tags": ["l78", "l78s"]}
 ]
 }
