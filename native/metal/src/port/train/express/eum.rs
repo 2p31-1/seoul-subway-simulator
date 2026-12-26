@@ -1681,6 +1681,16 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
         let t = clamp((y - a[0]) / (b[0] - a[0]), 0., 1.);
         [x, y, mix(a[1], b[1], t) + mix(a[3], b[3], t) + 0.012 + out]
     };
+    // 양옆으로 휜 겉면. 단면은 위의 `row`와 같다.
+    let around = |x: f64, y: f64, out: f64| {
+        let k = back.partition_point(|b| b[0] < y).clamp(1, 8);
+        let (a, b) = (back[k - 1], back[k]);
+        let t = clamp((y - a[0]) / (b[0] - a[0]), 0., 1.);
+        let across = js::min(1., (x / (mix(a[2], b[2], t) * wide * 2.)).abs());
+        let round = js::sin(js::acos(js::pow(across, 1. / 0.45)));
+        let [x, y, z] = behind(x, y, out);
+        [x, y, z - 0.045 * js::pow(across, 3.) - (mix(a[3], b[3], t) + 0.010) * (1. - round)]
+    };
     let panel = |c: f64, f: Finish, w: f64, y0: f64, y1: f64, out: f64| {
         m.quad(f, c, behind(-w, y0, out), behind(w, y0, out), behind(w, y1, out), behind(-w, y1, out), None, None, None);
     };
@@ -1708,7 +1718,7 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
             let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
             let k = 0.005 / js::hypot(&[dx, dy]);
             let (ox, oy) = (-dy * k, dx * k);
-            m.quad(lit, tint(shell, 0.78), behind(a[0] + ox, a[1] + oy, 0.013), behind(b[0] + ox, b[1] + oy, 0.013), behind(b[0] - ox, b[1] - oy, 0.013), behind(a[0] - ox, a[1] - oy, 0.013), None, None, None);
+            m.quad(lit, tint(shell, 0.78), around(a[0] + ox, a[1] + oy, 0.013), around(b[0] + ox, b[1] + oy, 0.013), around(b[0] - ox, b[1] - oy, 0.013), around(a[0] - ox, a[1] - oy, 0.013), None, None, None);
         };
         for s in SIDES {
             lip([s * w, 0.93], [s * w * 0.72, 0.88]);
@@ -1728,12 +1738,13 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
             panel(rgb(c), indoor(0.36), 0.060, y - 0.003, y + 0.003, 0.016);
         }
         panel(tint(shell, 0.68), indoor(0.32), w * 0.86, 0.672, 0.695, 0.013);
-        let tray = |depth: f64| {
+        let tray = |at: &dyn Fn(f64, f64) -> V| {
             let w = wide * 0.86;
-            [behind(-w, 0.368, depth), behind(w, 0.368, depth), behind(w, 0.55, depth), behind(-w, 0.55, depth)]
+            [at(-w, 0.368), at(w, 0.368), at(w, 0.55), at(-w, 0.55)]
         };
-        let [a, b, c, d] = tray(0.048);
-        m.loft(lit, tint(shell, 0.72), &tray(0.006), &[a, b, c, d], true);
+        // 옆은 휜 등판에 닿을 때까지 내려간다.
+        let [a, b, c, d] = tray(&|x, y| behind(x, y, 0.048));
+        m.loft(lit, tint(shell, 0.72), &tray(&|x, y| around(x, y, -0.004)), &[a, b, c, d], true);
         m.quad(lit, tint(shell, 0.93), a, b, c, d, None, None, None);
         for y in [0.42, 0.478] {
             panel(tint(shell, 0.78), lit, wide * 0.575, y - 0.005, y + 0.005, 0.051);
@@ -1749,7 +1760,7 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
     if stock.dragon {
         dragon_saloon::chair(&m, stock, superior, behind);
     } else {
-        saloon::chair(&m, stock, superior, behind);
+        saloon::chair(&m, stock, superior, behind, around);
     }
     Shapes::pack(m, mesh(), weave)
 }
