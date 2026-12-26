@@ -10,12 +10,13 @@ use crate::js;
 use crate::scene::turnout::{far_turnout_end, turnout_end};
 use std::sync::LazyLock;
 pub mod east;
+pub mod jangam;
 pub mod jungnang;
 pub mod l1;
 mod loops;
 pub mod roads;
 mod solo;
-pub use solo::{LAID_FROM_GANGDONG, PARTY_WALL, Lead, beside_nose, decks_meet, in_nose, lead_below, leads, leaves_trunk, level_lead, leaving_by, nose, nose_turnout, outer_end, part_ends, party, party_ends, past_nose, third_end, widened};
+pub use solo::{BALGOK_FORK, LAID_FROM_GANGDONG, PARTY_WALL, Lead, beside_nose, decks_meet, in_nose, lead_below, leads, leaves_trunk, level_lead, leaving_by, nose, nose_turnout, outer_end, part_ends, party, party_ends, past_nose, third_end, widened};
 mod south;
 mod spread;
 pub mod through;
@@ -246,6 +247,9 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
     }
     if key == "Kd" && names.first() == Some(&"청량리") {
         east::suin_from_cheongnyangni(forward, back);
+    }
+    if key == "K7" && names.first() == Some(&"장암") {
+        jangam::lay(forward, back);
     }
     if key == "KoS" {
         solo::to_dongtan(forward.last_mut().expect("no legs"));

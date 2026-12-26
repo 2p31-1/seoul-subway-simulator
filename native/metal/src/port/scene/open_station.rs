@@ -1395,7 +1395,12 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let sinchon = sinchon_hall(&c.line.code, &st.stop.code);
     let coffers = sinchon || gyeongwon && !seobinggo;
     if b.course.line.code == "K7" && st.stop.code == "709" {
-        jangam_station(b, st, &aprons[0], labels, f);
+        // Since October 2026 the platform lies towards the depot.
+        if st.side * b.course.dir < 0. {
+            super::stations::jangam_now::jangam_now(b, st, &aprons[0], labels, f);
+        } else {
+            jangam_station(b, st, &aprons[0], labels, f);
+        }
         return;
     }
     if b.course.line.code == "K6" && st.stop.code == "648" {

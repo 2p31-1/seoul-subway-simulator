@@ -239,6 +239,8 @@ pub mod incheon2_ends;
 pub mod iris_garden;
 pub mod iris_garden_map;
 pub mod jangam_hall;
+pub mod jangam_model;
+pub mod jangam_now;
 pub mod jangam_yard;
 pub mod jayang_mouths;
 pub mod jungang_rooms;

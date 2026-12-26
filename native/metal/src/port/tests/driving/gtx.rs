@@ -1,7 +1,8 @@
 //! GTX-A의 시각표와, 수서~동탄에서 만나는 GTX와 고속열차.
 use crate::{board, line, runs};
-use seoul_port::scene::intercity::{IntercityTraffic, TrainId};
+use seoul_port::scene::intercity::{IntercityTraffic, Roads, TrainId};
 use seoul_port::scene::traffic::Traffic;
+use seoul_port::scene::way::gap_at;
 use seoul_port::seoul::service::{counterpart, departures};
 use seoul_port::simulation::{Mode, Phase};
 use std::collections::BTreeSet;
@@ -48,6 +49,7 @@ fn a_trip_to_dongtan_meets_the_trains_of_the_timetable() {
         let (mut due, mut seen) = (BTreeSet::new(), BTreeSet::new());
         let (mut fast, mut shown, mut same) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
         let mut hidden = 0;
+        let roads = Roads::new(&c);
         while s.elapsed < 2400. && s.phase != Phase::End {
             s.step(0.25);
             let time = s.service_time();
@@ -80,7 +82,9 @@ fn a_trip_to_dongtan_meets_the_trains_of_the_timetable() {
                 // 수서에서 4.45 km까지는 고속열차의 굴이 따로 있다.
                 let margins = if dir > 0. { [4800., 1000.] } else { [1000., 4800.] };
                 let (from, to) = (c.stations[0].d + margins[0], c.stations.last().unwrap().d - margins[1]);
-                if at.is_some_and(|at| (at - s.position).abs() < 100. && at > from && at < to) {
+                // 성남 앞뒤에서는 선로마다 둥근 굴이 따로 있어, 옆 굴의 열차가 보이지 않는다.
+                let walled = |at: f64| roads.walled_off(&c, at, gap_at(&c, at));
+                if at.is_some_and(|at| (at - s.position).abs() < 100. && at > from && at < to && !walled(at)) {
                     fast.insert(i);
                     hidden += usize::from(!drawn);
                     if drawn {

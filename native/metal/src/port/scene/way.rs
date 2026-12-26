@@ -55,6 +55,7 @@ use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_bes
 use super::sunk_beside::{slab_beside, risen_way, sunk, sunk_way};
 use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads, yongsan_jungang};
 use super::split_side::split_side;
+use super::stations::mainline_islands::on_mainline_island;
 use super::stations::maglev_girder::maglev_viaduct;
 use super::stations::line2_rails::{DANGSAN_RAIL, JAMSIL_PALES, JAMSIL_RAIL, pickets};
 use super::gwangun_verge::gwangun_verge;
@@ -79,7 +80,7 @@ use super::uline_towers::uline_towers;
 use super::stations::ui_tunnel::{ui_bore, ui_mouth, ui_mouths, ui_points, ui_spacing};
 use super::terminal_markers::terminal_markers;
 use super::tunnel_cover::tunnel_cover;
-use super::turnout::{Axis, far_turnout_end, lone_road, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
+use super::turnout::{Axis, far_turnout_end, lone_road, long_yard, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
 use super::platform_bed::platform_bed;
 use super::points::between_blades;
 use super::twin_bore::{in_twin_bore, twin_bores};
@@ -100,7 +101,7 @@ use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
 use crate::lines::{clamp, smoothstep};
-use crate::material::{KeyMap, Mat, Surfaces, mat};
+use crate::material::{KeyMap, Mat, Surfaces, mat, WEB_LOOK};
 use crate::model::Model;
 use crate::seoul::seongsu::{ISLAND_PITCH, seongsu_cell, west, yard_cell};
 use crate::seoul::track_spacing::{loop_station, shared_route, spacing};
@@ -168,7 +169,7 @@ fn split_at(c: &Course, d: f64) -> f64 {
         let side = if d < s.d { -1. } else { 1. };
         js::max(js::abs(turnout_end(c, s, side) - s.d), js::abs(far_turnout_end(c, s, side) - s.d))
     } else {
-        platform_reach(c, s, d - s.d) + 164.
+        platform_reach(c, s, d - s.d) + 164. + long_yard(c, s, if d < s.d { -1. } else { 1. })
     };
     return 1. - smoothstep(end - 140., end, js::abs(d - s.d));
 }
@@ -2508,11 +2509,15 @@ pub fn flatten(c: &Course, list: Vec<Gap>) {
 /// The parts of a row at `x` that stand clear of the side tracks of the map.
 fn off_sidings(c: &Course, a: f64, z: f64, x: Axis) -> Vec<(f64, f64)> {
     let land = verge_land(c).filter(|_| c.line.shared);
-    let Some(yard) = land.as_ref().and_then(|l| l.yard.as_ref()) else { return vec![(a, z)] };
+    let yard = land.as_ref().and_then(|l| l.yard.as_ref());
+    if yard.is_none() && WEB_LOOK {
+        return vec![(a, z)];
+    }
     let n = js::ceil((z - a) / 2.);
     let on = |d: f64| {
         let p = c.place(d, x(d) * c.layout_sign(d), 0.);
-        yard(p.x, p.z)
+        // Nor does the fence run through a platform of the main line, as at Anyang.
+        yard.is_some_and(|yard| yard(p.x, p.z)) || !WEB_LOOK && on_mainline_island(p.x, p.z, 0.2)
     };
     let mut out: Vec<(f64, f64)> = vec![];
     for i in js::range(0., n) {
@@ -3970,6 +3975,38 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
 pub mod tests {
     
     use super::*;
+
+    /// The fence of the bank gives way to the platform of road 2 at Anyang and stands past its end.
+    #[test]
+    fn no_fence_in_the_mainline_platform_at_anyang() {
+        use crate::seoul::network::{Database, departure};
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        let i = db.route("K1S").stops.iter().position(|s| s.name == "안양").unwrap();
+        for dir in [1., -1.] {
+            let (plan, tracks) = departure(&db, "K1S", i, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let at = c.stations.iter().find(|s| s.i == i).unwrap().d;
+            let mut inside = 0;
+            for side in [-1., 1.] {
+                let x = |d: f64| outer_axis(&c, d, side) + side * FENCE;
+                let on = |d: f64| {
+                    let p = c.place(d, x(d) * c.layout_sign(d), 0.);
+                    on_mainline_island(p.x, p.z, 0.)
+                };
+                let (a, z) = (at - 420., at + 420.);
+                let left = off_sidings(&c, a, z, &x);
+                for d in js::upto(a, z, 1.).filter(|d| on(*d)) {
+                    inside += 1;
+                    assert!(!left.iter().any(|(u, v)| d > *u && d < *v), "{dir} {side}: {:.0}", d - at);
+                }
+                assert!(left.iter().any(|(u, _)| *u == a) && left.iter().any(|(_, v)| (v - z).abs() < 0.01), "{dir} {side}: {left:?}");
+            }
+            assert!(inside > 150, "{dir}: {inside}");
+        }
+    }
 
     #[test]
     fn geumjeong_boards_by_direction() {
