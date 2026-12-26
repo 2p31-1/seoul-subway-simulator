@@ -64,7 +64,9 @@ pub fn u_line_roof(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, e
     // was taken against the sky, by the same factor as the Korail canopies.
     let soffit = lift(soffit);
     let mid = (lo + hi) / 2.;
-    let half = (hi - lo) / 2. + OVERHANG;
+    // The walls of Hoeryong run straight up to a flat line, without eaves (41808, 41813).
+    let hoeryong = !WEB_LOOK && st.stop.code == "U111";
+    let half = (hi - lo) / 2. + if hoeryong { 0.12 } else { OVERHANG };
     let top = |x: f64| SPRING + RISE * (1. - js::pow((x - mid) / half, 2.));
     let line = |from: f64, to: f64, n: f64, drop: f64| {
         (0..=n as usize)
@@ -252,6 +254,16 @@ pub fn u_line_roof(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, e
             3.2,
         );
     }
+    if hoeryong {
+        for s in [-1., 1.] {
+            let x = mid + s * half;
+            for x in [x, x - s * 0.12] {
+                b.sweep(Mat::BASE, start, end, &[P(x, SPRING - 0.4), P(x, SPRING + 0.7)], trim, 2., 6.);
+                b.sweep(Mat::BASE, start, end, &[P(x, SPRING + 0.7), P(x, SPRING - 0.4)], trim, 2., 6.);
+            }
+            b.sweep(Mat::BASE, start, end, &[P(mid + half * s - 0.12, SPRING + 0.7), P(mid + half * s + 0.12, SPRING + 0.7)], trim, 2., 6.);
+        }
+    }
     // End walls close the platforms and leave the tracks open between two fins.
     let post = edge + 1.12;
     for [d, s] in [[a - 0.32, -1.], [z + 0.32, 1.]] {
@@ -279,18 +291,23 @@ pub fn u_line_roof(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, e
             // The end by the V is of glass above a sill (46009, 26457), the one by the lift of
             // panels (44754, 25064, 25062, 44725). It is the other way at the Northern Office
             // (24780). That the stations without such a photograph are alike is an estimate.
-            let open = !WEB_LOOK && st.stop.code != "U111" && (s != way_out(&b.course, st)) != (st.stop.code == "U120");
+            // Hoeryong has the glass towards Tapseok (28715, 41804), its other end is not seen.
+            let open = !WEB_LOOK && if hoeryong { s == b.course.dir } else { (s != way_out(&b.course, st)) != (st.stop.code == "U120") };
             let head = |x: f64| if open { 1.75 } else { top(x) - 0.5 };
             face(&[P(u, -1.3), P(v, -1.3), P(v, head(v)), P(u, head(u))], if trim == AMBER { AMBER } else { 0xd0d6dc }, 0.);
             if open {
-                let q = [P(u, 1.75), P(v, 1.75), P(v, top(v) - 0.5), P(u, top(u) - 0.5)].map(|[x, y, _]| b.coord(d, x, y));
+                // The glass ends level, with panels up to the roof (26457, 24780, 28715). The
+                // height is an estimate.
+                const HIGH: f64 = 4.2;
+                face(&[P(u, HIGH), P(v, HIGH), P(v, top(v) - 0.5), P(u, top(u) - 0.5)], if trim == AMBER { AMBER } else { 0xd0d6dc }, 0.);
+                let q = [P(u, 1.75), P(v, 1.75), P(v, HIGH), P(u, HIGH)].map(|[x, y, _]| b.coord(d, x, y));
                 b.quad(Mat::GLASS, q[0], q[1], q[2], q[3], 0xb8d0dc, 1.);
                 b.quad(Mat::GLASS, q[3], q[2], q[1], q[0], 0xb8d0dc, 1.);
                 for i in js::range_to(0., 3.) {
                     let x = u + (v - u) * i / 3.;
-                    b.box_(Mat::STEEL, d, x, (1.75 + top(x) - 0.5) / 2., 0.07, top(x) - 2.25, 0.06, 0xdfe4e6);
+                    b.box_(Mat::STEEL, d, x, (1.75 + HIGH) / 2., 0.07, HIGH - 1.75, 0.06, 0xdfe4e6);
                 }
-                for y in [1.75, 2.9] {
+                for y in [1.75, 2.9, HIGH] {
                     b.box_(Mat::STEEL, d, (u + v) / 2., y, v - u, 0.07, 0.06, 0xdfe4e6);
                 }
             }
@@ -348,13 +365,31 @@ fn storey(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64) {
         }
         if !WEB_LOOK && st.stop.code == "U111" {
             // No frame and no V: two bands of windows in the amber, the upper one shorter, and
-            // the name beside it (41813, 41807). Seen from the stream; the other side is an estimate.
-            let far = way_out(c, st);
-            let name = if far > 0. { a + 4. } else { z - 4. };
+            // the name beside it at the end towards Tapseok (41813). That is the side of the stream.
+            // On the street a brown louvre comes first, then the name (41808), and what follows is
+            // not seen, so that no upper windows are drawn there.
+            let far = -c.dir;
+            let stream = s * c.layout_sign(st.d) * c.dir > 0.;
+            let place = if stream { 4. } else { 8. };
+            let name = if far > 0. { a + place } else { z - place };
             let upper = if far > 0. { [a + 9., z - 1.2] } else { [a + 1.2, z - 9.] };
             // The wall of the platforms stands back from that of the storey below.
             let above = x + s * 0.05;
-            for ([from, to], y, h, q) in [([a + 1.2, z - 1.2], -4.1, 1.15, q), (upper, 1.9, 1.25, above)] {
+            if !stream {
+                let at = if far > 0. { a + 3.4 } else { z - 3.4 };
+                b.box_(Mat::PAINT, at, above + s * 0.01, 1.9, 0.03, 3.2, 3.4, 0x6b4a22);
+                for i in js::range(0., 20.) {
+                    b.box_(Mat::PAINT, at, above + s * 0.03, 0.38 + i * 0.16, 0.04, 0.06, 3.3, 0x9a6a2c);
+                }
+                for (e, w) in [(-1.7, 0.1), (0., 0.1), (1.7, 0.1)] {
+                    b.box_(Mat::PAINT, at + e, above + s * 0.04, 1.9, 0.06, 3.2, w, AMBER);
+                }
+                for y in [0.3, 1.37, 2.43, 3.5] {
+                    b.box_(Mat::PAINT, at, above + s * 0.04, y, 0.06, 0.1, 3.5, AMBER);
+                }
+            }
+            let bands = [([a + 1.2, z - 1.2], -4.1, 1.15, q), (upper, 1.9, 1.25, above)];
+            for ([from, to], y, h, q) in bands.into_iter().take(if stream { 2 } else { 1 }) {
                 b.box_(Mat::PAINT, (from + to) / 2., q + s * 0.01, y, 0.03, h, to - from, 0x3d5a68);
                 let n = js::ceil((to - from) / 1.6);
                 for i in js::range_to(0., n) {
@@ -415,7 +450,7 @@ fn storey(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64) {
             b.rod(
                 Mat::PAINT,
                 b.coord(v, out + s * 0.1, top - 0.1),
-                b.coord(v + k * 2.6, x + s * 0.55, 4.5),
+                b.coord(v + k * if WEB_LOOK || inset { 2.6 } else { 3.7 }, x + s * 0.55, 4.5),
                 0.16,
                 TEAL,
                 0.,
@@ -433,12 +468,13 @@ fn storey(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64) {
             0.,
         );
     }
+    let ends = if !WEB_LOOK && st.stop.code == "U111" { cladding } else { 0xc6cbd0 };
     for [d, s] in [[a - 0.32, -1.], [z + 0.32, 1.]] {
         let [e, f, g, h] = [[lo, base], [hi, base], [hi, -1.3], [lo, -1.3]].map(|[x, y]| b.coord(d, x, y));
         if s > 0. {
-            b.quad(Mat::PAINT, e, f, g, h, 0xc6cbd0, 1.);
+            b.quad(Mat::PAINT, e, f, g, h, ends, 1.);
         } else {
-            b.quad(Mat::PAINT, h, g, f, e, 0xc6cbd0, 1.);
+            b.quad(Mat::PAINT, h, g, f, e, ends, 1.);
         }
     }
     b.sweep(
