@@ -2957,7 +2957,14 @@ impl Core {
                 }
             }
         }
-        if island_seats {
+        // Daechi: wooden benches back to back on the middle of the island (35253, 47135).
+        if island_seats && !WEB_LOOK && self.c.line.code == "K3" && st.stop.code == "345" {
+            for off in SEATS {
+                if js::abs(off) + 2. < st.half {
+                    twin_bench(b, st.d + off, column, f, 0x9a6238);
+                }
+            }
+        } else if island_seats {
             for (i, detail) in self.details.iter().enumerate() {
                 if detail.bench.is_none() && detail.bench_seat_count.is_none() {
                     continue;
