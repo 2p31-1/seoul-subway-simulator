@@ -484,8 +484,20 @@ pub fn guro_beside(c: &Course, d: f64) -> Vec<[f64; 2]> {
 /// The same with the number of each road in `ATLAS`.
 pub fn guro_roads(c: &Course, d: f64) -> Vec<(f64, [f64; 2])> {
     let Some(j) = guro_bounds(c).filter(|j| d > j.a && d < j.b) else { return vec![] };
-    let p = c.frame(d);
     let plan = layout(c, &j);
+    cuts(c, d, plan.roads.iter().filter(|r| r.id != j.player))
+}
+/// 갈림이 끝난 뒤 낮은 선로의 장면에 `guro_viaducts`가 잇는 위쪽 선로들.
+pub fn guro_beyond(c: &Course, d: f64) -> Vec<[f64; 2]> {
+    let Some(j) = guro_bounds(c) else { return vec![] };
+    let t = (d - j.start) * c.dir;
+    if t < 1100. || t >= if c.line.shared { 1628. } else { 2200. } {
+        return vec![];
+    }
+    cuts(c, d, layout(c, &j).beyond.iter()).into_iter().map(|(_, q)| q).collect()
+}
+fn cuts<'a>(c: &Course, d: f64, roads: impl Iterator<Item = &'a Road>) -> Vec<(f64, [f64; 2])> {
+    let p = c.frame(d);
     let cut = |road: &Road| {
         let along = |q: Vector3| (q.x - p.x) * p.dx + (q.z - p.z) * p.dz;
         let across = |q: Vector3| ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d);
@@ -496,7 +508,7 @@ pub fn guro_roads(c: &Course, d: f64) -> Vec<(f64, [f64; 2])> {
         });
         cuts.min_by(|a, b| js::abs(a[0]).total_cmp(&js::abs(b[0])))
     };
-    plan.roads.iter().filter(|r| r.id != j.player).filter_map(|r| Some((r.id, cut(r)?))).collect()
+    roads.filter_map(|r| Some((r.id, cut(r)?))).collect()
 }
 pub struct Plan {
     pub roads: Vec<Road>,

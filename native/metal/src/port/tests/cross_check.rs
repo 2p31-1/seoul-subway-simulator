@@ -8,7 +8,7 @@ use seoul_port::course::{Course, Platform};
 use seoul_port::scene::clearance::Clearance;
 use seoul_port::scene::daebang_platforms::daebang_aprons;
 use seoul_port::scene::guil::{guil_axis, guil_limits};
-use seoul_port::scene::guro_junction::{guro_beside, guro_bounds};
+use seoul_port::scene::guro_junction::{guro_beside, guro_beyond, guro_bounds};
 use seoul_port::scene::guro_station::guro_aprons;
 use seoul_port::scene::guro_yard::guro_layout;
 use seoul_port::scene::gwangmyeong::gwangmyeong_layout;
@@ -182,6 +182,7 @@ fn roads(c: &Course, d: f64) -> Vec<f64> {
         out.extend(side_roads(c, d).filter(|x| own.iter().all(|y| (x - y).abs() > 0.01)));
     }
     out.extend(neighbour_roads(c, d, d + 1.).iter().map(|r| r.axis(c, d)));
+    // 구로의 갈림이 끝나고 이어지는 위쪽 선로는 `raised`에 들어 있다(guro_junction.rs의 guro_viaducts).
     out.extend(raised(c, d).iter().map(|r| r[0]));
     // 영등포 5번에서 본선 상행으로 가는 연결 선로. 줄기가 본선과 함께 그린다(way.rs).
     out.extend(calling_road(c, d));
@@ -204,7 +205,7 @@ fn raised(c: &Course, d: f64) -> Vec<[f64; 2]> {
     }
     let lines = neighbour_roads(c, d, d + 1.);
     let lines = lines.iter().filter_map(|r| r.lift().map(|(i, rise)| [r.axis(c, d), rise(c, i, d)]));
-    let mut out: Vec<[f64; 2]> = open_roads(c, d).into_iter().flatten().chain(guro_beside(c, d)).chain(flyover_roads(c, d)).chain(mapped_levels(c, d)).chain(lines).collect();
+    let mut out: Vec<[f64; 2]> = open_roads(c, d).into_iter().flatten().chain(guro_beside(c, d)).chain(guro_beyond(c, d)).chain(flyover_roads(c, d)).chain(mapped_levels(c, d)).chain(lines).collect();
     // 안양천을 건너는 급행 두 선로는 상행 완행과 같은 높이다.
     if let Some([y, _]) = fast_levels(c, d).filter(|_| c.line.code == "K1" && c.track.lane.is_none()) {
         out.extend(side_roads(c, d).map(|x| [x, y - c.frame(d).y]));

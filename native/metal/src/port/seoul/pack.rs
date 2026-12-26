@@ -142,7 +142,11 @@ fn grid<const N: usize, T: FromIterator<(Cell, Box<[[f64; N]]>)>>(bytes: &'stati
     });
     cells.collect()
 }
+/// 서울역(지상)으로 가는 선로는 급행이 달리는 곡선 그대로 놓는다(map/l1.rs).
 pub fn yards() -> Yards {
+    super::map::l1::bend_bay(mapped_yards())
+}
+fn mapped_yards() -> Yards {
     grid(YARDS, Bytes::ends)
 }
 pub fn towers() -> Towers {
@@ -281,7 +285,7 @@ mod tests {
         for (k, rows) in &far {
             assert_eq!(Some(&**rows), packed.get(k), "{k:?}");
         }
-        same(&tiles(json("yards")), &yards());
+        same(&tiles(json("yards")), &mapped_yards());
         let dem: HashMap<Cell, Box<[f64]>> = tiles(json("dem"));
         let raster = raster();
         assert_eq!(dem.len(), raster.len());

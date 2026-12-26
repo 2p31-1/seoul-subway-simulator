@@ -256,6 +256,7 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
     }
     if key == "K1S" || key == "K1D" {
         l1::to_seoksu(names, forward);
+        l1::from_the_bay(names, forward, back);
     }
 }
 /// 대피선 분기기의 끝. `side`는 역에서 본 앞뒤이고, `own`은 승강장 끝에서 잰 지금의 식이다.

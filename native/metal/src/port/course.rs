@@ -298,6 +298,7 @@ impl Course {
             }
         } else if smooth_curves && seoul {
             ease_rail_curves(&mut xx, &mut zz, &tt, line, rails, &half_platform, STEP, MARGIN);
+            crate::seoul::map::l1::hold_bay(line, &data, &mut xx, &zz);
         } else {
             let (xs, zs) = (xx.clone(), zz.clone());
             // Flatten cartographic vertices into a continuous tangent.
