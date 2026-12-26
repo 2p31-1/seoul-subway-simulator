@@ -697,6 +697,15 @@ fn wing(route: &str, st: &Platform) -> Panel {
                 let (label, size, room) = if nine { ("갈아타는 곳  9", 44., 380.) } else if orange { ("3호선 갈아타는 곳", 44., 380.) } else { ("2호선 갈아타는 곳", 34., 270.) };
                 text(p, label, x, y, size, room, WHITE, 600, false);
             }
+            // Taereung writes the way to Line 7 on the green strip, on the side
+            // towards Hwarangdae (3569, 5593, 5595, 5937). Sizes are estimates.
+            if !WEB_LOOK && stop.code == "645" {
+                let to = if next.is_some_and(|s| s.code == "646") { side } else { -side };
+                let x = 768. + to * 470.;
+                arrow(p, x + to * 195., 237., to, 42., WHITE);
+                text(p, "7호선 갈아타는 곳", x, 228., 30., 300., WHITE, 600, false);
+                text(p, "Transfer to Line 7", x, 252., 16., 300., WHITE, 500, false);
+            }
             p.save();
             p.translate(768., 329.);
             p.scale(-side, 1.);
