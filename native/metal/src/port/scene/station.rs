@@ -1415,7 +1415,7 @@ impl Core {
                     } else if let Some(laid) = laid {
                         line_two_finish(&b.kit, laid)
                     } else if floor_hue::grained(&self.c.line.code, self.nine) {
-                        platform_finish::GRAIN_PAVING
+                        floor_hue::granite(&st.stop.code, self.nine)
                     } else if paved {
                         floor_finish(&self.c.line.code, &st.stop.code, self.outdoor)
                     } else {

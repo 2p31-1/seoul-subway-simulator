@@ -132,6 +132,10 @@ pub const PAVING_PITCH: f64 = 1.6;
 /// (photographs 730, 737, 27791). Slabs of 0.6 m, judged by the tactile pads.
 pub const GRAIN_PAVING: Mat = mat("paving-grain");
 pub const GRAIN_PITCH: f64 = 2.4;
+/// The granite of Line 9 with its dark and white flecks: square slabs, and slabs laid in bond
+/// across the platform.
+pub const FLECK_PAVING: Mat = mat("paving-fleck");
+pub const FLECK_BOND: Mat = mat("paving-fleck-bond");
 /// Long narrow slabs of grey slate in the hall of Hanseong Baekje (19277, 24127,
 /// 25715). Their size is judged by the tactile pads.
 pub const PLANK_PAVING: Mat = mat("paving-plank");
@@ -890,6 +894,33 @@ fn grained(c: &Pen, w: f64, h: f64) {
         c.fill_rect(x, y, w, h);
     }
 }
+/// Granite with crystals of 4 to 9 mm. Two or three metres off, the grain stands out of the floor by
+/// 0.12 to 0.15 of its shade on photographs (735, 733, 730), and by 0.03 with `grained`.
+/// Slabs of 0.6 m, or in bond 0.6 m across the platform and 0.3 m along it (494, 495, 496).
+fn flecked(c: &Pen, w: f64, h: f64, bond: bool) {
+    c.set_fill_style(css("#8f8d88"));
+    c.fill_rect(0., 0., w, h);
+    let tone = ["#f2f1ee", "#ecebe8", "#efeeeb", "#e8e7e4"].map(css);
+    let rows = if bond { 8 } else { 4 };
+    let (wide, deep) = (w / 4., h / rows as f64);
+    for j in 0..rows {
+        let shift = if bond && j % 2 == 1 { wide / 2. } else { 0. };
+        // The slab cut by the edge of the picture goes on at the other side.
+        for i in 0..=4 {
+            let k = (i + 3) % 4;
+            c.set_fill_style(tone[(k * 3 + j * 2 + (k * j) % 3) % 4]);
+            c.fill_rect((i as f64 - 1.) * wide + shift + 1.5, j as f64 * deep + 1.5, wide - 3., deep - 3.);
+        }
+    }
+    let rng = random(735.);
+    let grain = ["#4b484470", "#ffffffc0", "#8b847a80", "#ffffffb0", "#6e6a6470"].map(css);
+    for n in 0..60000 {
+        c.set_fill_style(grain[n % 5]);
+        let (x, y) = (rng.next() * w, rng.next() * h);
+        let (w, h) = (1.6 + rng.next() * 2.4, 1.6 + rng.next() * 2.4);
+        c.fill_rect(x, y, w, h);
+    }
+}
 /// U runs up the wall and V along the track.
 /// Twelve rows of slabs, 0.2 m by 1.2 m where the sheet covers 2.4 m, each row
 /// shifted against the last. Every slab has a grey of its own, some warmer.
@@ -1627,6 +1658,8 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("paving-block"),
     mat("studs-open"),
     mat("paving-grain"),
+    mat("paving-fleck"),
+    mat("paving-fleck-bond"),
     mat("paving-plank"),
     mat("paving-slate"),
     mat("wall-square"),
@@ -1798,6 +1831,8 @@ pub fn finish_materials(kit: &Surfaces) {
             // Rougher than polished stone, or the light overhead leaves a white patch
             // on the floor that no photograph shows.
             set("paving-grain", canvas_map(1024., 1024., grained).repeating(), 0.5, 0.);
+            set("paving-fleck", canvas_map(1024., 1024., |c, w, h| flecked(c, w, h, false)).repeating(), 0.5, 0.);
+            set("paving-fleck-bond", canvas_map(1024., 1024., |c, w, h| flecked(c, w, h, true)).repeating(), 0.5, 0.);
             set("paving-plank", canvas_map(1024., 1024., planks).repeating(), 0.5, 0.);
             set("paving-slate", canvas_map(1024., 1024., slates).repeating(), 0.78, 0.);
         }

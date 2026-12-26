@@ -6,10 +6,11 @@ use super::nine_hall::{draw_hall, nine_hall};
 use super::nine_oval::{COVE_HALF, COVE_SPAN, cove_at, cove_ceiling, cove_top, oval_at, oval_ceiling, stair_piers};
 use super::open_station::Apron;
 use super::platform_details::platform_details;
-use super::platform_finish::{Clad, Finish, GRAIN_PAVING, GRAIN_PITCH, Posts, TILE_WIDTH, Wall};
+use super::platform_finish::{Clad, Finish, FLECK_PAVING, GRAIN_PAVING, GRAIN_PITCH, Posts, TILE_WIDTH, Wall};
 use super::props::placing::platform::under_island::Stands;
 use super::signs::{SignKey, Signs};
 use super::spare_cars::{car_centres, chains};
+use super::stations::ceiling_props::louvre;
 use super::stations::line2_campus::print;
 use super::stations::moving_stairs::{Climb, Side};
 use super::stations::nine_machines::{lift_block, machines, row_at, safety_zone};
@@ -436,7 +437,7 @@ pub fn nine_station(
             // Speckled slabs as high as the benches at Seonjeongneung: 34752 and 36497.
             if code == 927. && !WEB_LOOK {
                 let slab = [P(x + s * 0.02, f + 0.13), P(x + s * 0.02, f + 0.48)];
-                b.sweep(GRAIN_PAVING, a, z, &slab, 0xc4bcb6, GRAIN_PITCH, 3.2);
+                b.sweep(FLECK_PAVING, a, z, &slab, 0xc4bcb6, GRAIN_PITCH, 3.2);
                 b.sweep(Mat::BASE, a, z, &[P(x + s * 0.022, f + 0.472), P(x + s * 0.022, f + 0.484)], 0x686866, 1., 3.2);
             }
             b.sweep(Mat::GRANITE, a, z, &[P(x + s * 0.024, f), P(x + s * 0.024, f + 0.13)], 0x515454, 1., 3.2);
@@ -1108,6 +1109,10 @@ pub fn nine_station(
                 [Some(at(3.42)), None]
             };
             for x in row.into_iter().flatten().filter(|&x| !cut_at(d, x, 0.32)) {
+                if !WEB_LOOK {
+                    louvre(b, Mat::LIGHT, [d, x], roof, [0xaaa8a2, 0x9e9c96, 0x3a3a38]);
+                    continue;
+                }
                 for i in (0..4).map(f64::from) {
                     let w = 0.584 - i * 0.118;
                     b.box_(Mat::LIGHT, d, x, roof - 0.023 - i * 0.014, w, 0.033, w, if i % 2. == 0. { 0xcbc8bf } else { 0x2e2e2d });

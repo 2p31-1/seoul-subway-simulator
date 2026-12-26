@@ -2,7 +2,7 @@
 use crate::geom::color;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, ProfilePoint, Sweep};
-use crate::scene::platform_finish::{GLOSS_PAVING, GRAIN_PAVING, MATT_PAVING, PLANK_PAVING, SLATE_PAVING, SOFT_PAVING, floor_finish};
+use crate::scene::platform_finish::{FLECK_BOND, FLECK_PAVING, GLOSS_PAVING, GRAIN_PAVING, MATT_PAVING, PLANK_PAVING, SLATE_PAVING, SOFT_PAVING, floor_finish};
 
 /// Sweeps with a colour moved towards red and away from blue.
 pub struct Hued<'a> {
@@ -29,6 +29,16 @@ pub fn hued<'a>(b: &'a Batch, line: &str, nine: bool, fit: bool) -> Hued<'a> {
 pub fn grained(line: &str, nine: bool) -> bool {
     !WEB_LOOK && (nine || line == "Km")
 }
+/// The granite of a platform for which `grained` is true. That of the Goldline shows
+/// its grain faintly. East of Sports Complex the slabs of Line 9 lie in bond (493, 18803, 6738,
+/// 494, 495, 3344), but for Hanseong Baekje and Olympic Park (30179, 19291).
+pub fn granite(id: &str, nine: bool) -> Mat {
+    match id {
+        _ if !nine => GRAIN_PAVING,
+        "931" | "932" | "933" | "934" | "937" | "938" => FLECK_BOND,
+        _ => FLECK_PAVING,
+    }
+}
 /// The finish of a ticket hall.
 #[derive(Clone, Copy)]
 pub struct HallHue {
@@ -50,7 +60,7 @@ pub struct HallHue {
 /// dim it is a neutral grey, nearly as bright as the ceiling or brighter.
 pub fn hall(line: &str, id: &str) -> Option<HallHue> {
     let slate = |floor: u32, ground: f64| Some(HallHue { stone: SLATE_PAVING, floor, ground, roof: 1., shine: 0. });
-    let granite = HallHue { stone: GRAIN_PAVING, floor: 0xf0ebe0, ground: 1.25, roof: 0.74, shine: 2. };
+    let granite = HallHue { stone: FLECK_PAVING, floor: 0xf0ebe0, ground: 1.25, roof: 0.74, shine: 2. };
     match id {
         _ if WEB_LOOK => None,
         "A01" if line.starts_with("Ke") => slate(0x9d988d, 1.35),
