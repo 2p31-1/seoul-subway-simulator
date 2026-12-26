@@ -769,6 +769,32 @@ fn curtain(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, w: f64, low: f64, h
     }
 }
 
+/// Small windows and louvres in the panels past the glass, away from the
+/// stairs (Commons, Q20823454_GeomdanOryu_Station_Panorama.jpg). Places are
+/// measured from the lift shaft with its width as the scale; sizes are estimates.
+fn oryu_windows(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, w: f64, low: f64, high: f64) {
+    // Distance from the shaft towards the end of the track, height, width, height of the opening.
+    const WINDOWS: [[f64; 4]; 3] = [[11.2, -4.04, 0.4, 0.46], [14.6, -4.04, 1.1, 0.46], [17.8, -4.04, 1.1, 0.46]];
+    const LOUVRES: [[f64; 4]; 2] = [[20.3, -2.57, 1.1, 0.4], [23.2, -2.57, 1.1, 0.4]];
+    let u = |h: f64| w - 0.2 * (-1.36 - h) / (-1.36 - HALL_BOTTOM);
+    for (list, louvre) in [(&WINDOWS[..], false), (&LOUVRES[..], true)] {
+        for &[t, h, long, tall] in list {
+            let d = st.d - t * b.course.dir;
+            if d - long / 2. < low || d + long / 2. > high {
+                continue;
+            }
+            b.box_(Mat::PAINT, d, x(u(h) + 0.02), h, 0.05, tall + 0.1, long + 0.1, 0xd7dbda);
+            if louvre {
+                for k in [-1.5, -0.5, 0.5, 1.5] {
+                    b.box_(Mat::STEEL, d, x(u(h) + 0.05), h + k * tall / 4., 0.02, 0.035, long, 0x7d8386);
+                }
+            } else {
+                b.box_(Mat::GLASS, d, x(u(h) + 0.05), h, 0.02, tall, long, 0x55777a);
+            }
+        }
+    }
+}
+
 fn ticket_hall(&Section { b, st, f, a, z, c, r, .. }: &Section, kind: Kind) {
     let floor = f - UNDERPASS_DROP;
     let low = a - 1.6;
@@ -795,6 +821,10 @@ fn ticket_hall(&Section { b, st, f, a, z, c, r, .. }: &Section, kind: Kind) {
         let x = |u: f64| c + s * u;
         if kind == Kind::Shell {
             curtain(b, st, &x, w, low, high);
+            // Only the flank with the exits of Geomdan Oryu is seen clearly enough.
+            if st.stop.code == "I201" && s == -b.course.dir * b.course.layout_sign(st.d) {
+                oryu_windows(b, st, &x, w, low, high);
+            }
         } else if !front {
             // Metal cladding with a ribbon window along the middle of the hall.
             let from = st.d - 13.;
