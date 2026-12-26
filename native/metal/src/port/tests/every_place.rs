@@ -572,6 +572,19 @@ fn the_floors_of_gimpo_airport_are_joined() {
         path.reverse();
         assert_eq!(walk(&path), path.len(), "지하 1층에서, {u}");
     }
+    // 지하 1층의 개찰구를 지나 승강기를 돌아 거리로 나가는 자리까지, 그리고 거꾸로.
+    for back in [false, true] {
+        let open = (0..=24).map(|i| 7.4 + f64::from(i) * 0.26).filter(|&u| {
+            let mut path = vec![[-47., u, 15.065], [-51.3, u, 15.065], [-51.3, 17.2, 15.065], [-61., 17.9, 15.065]];
+            if back {
+                path.reverse();
+            }
+            walk(&path) == path.len()
+        });
+        let open = open.collect::<Vec<_>>();
+        println!("지하 1층 개찰구를 지난 자리, 안으로 {back}: {open:.1?}");
+        assert!(!open.is_empty(), "지하 1층 개찰구가 막혔다, 안으로 {back}");
+    }
     // 지하 2층의 끝에서 끝까지, 그리고 경사로로 5호선 동쪽 승강장까지.
     for (door, by) in [(-12.2, -124.9), (-7.2, -123.9)] {
         let mut path = vec![

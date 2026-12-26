@@ -176,9 +176,9 @@ impl Surroundings {
         let town = TOWN * sky * hush * (1. - 0.7 * unit(wind / 25.)) * (1. + 0.45 * traffic.clamp(-1., 1.));
         let blow = WIND * unit(wind / 32.).powf(1.4) * (1. + 0.5 * gust.clamp(-1., 1.));
 
-        // One stride a step: longer ones when running.
-        let length = 0.5 + 0.17 * g.pace;
-        let step = if walking { g.pace / length / self.rate } else { 0. };
+        let step = if walking { cadence(g.pace) / self.rate } else { 0. };
+        // Who runs comes down on the whole foot.
+        let roll = 0.055 - 0.03 * unit((g.pace - 1.5) / 3.5);
         // Stone and tiles knock. Asphalt, earth and snow do not.
         let hard = hall.max(walls);
         let crunch = unit(g.snow) * away * (1. - hard);
@@ -223,7 +223,7 @@ impl Surroundings {
                 heel = edge
                     * ((0.55 + 0.2 * hard) * sin(92. * t) * (-48. * t).exp()
                         + 0.34 * hard * sin(1130. * t) * (-190. * t).exp());
-                let late = t - 0.055;
+                let late = t - roll;
                 let scrape = |t: f64, fade: f64| if t > 0. { ramp(0., 0.006, t) * (-fade * t).exp() } else { 0. };
                 sole = 0.5 * edge * (-150. * t).exp()
                     + (0.34 + 0.3 * splash) * scrape(late, 38.)
@@ -263,4 +263,11 @@ impl Surroundings {
             *out += *x;
         }
     }
+}
+
+/// Steps in a second at so many metres in one. Beyond a brisk walk people
+/// take longer steps rather than many more: about three when running.
+fn cadence(pace: f64) -> f64 {
+    let walk = pace.min(1.5);
+    walk / (0.5 + 0.17 * walk) + 0.24 * (pace - walk)
 }

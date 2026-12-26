@@ -1,6 +1,7 @@
 //! src/scene/platform-access.ts
 use super::geometry::{Batch, BoxCall, P};
 use super::open_station::Apron;
+use super::split_side::same_side;
 use super::stations::everline::{side_belt, twin_well};
 use super::stations::ground_houses::{GROUND_WAY, TERMINAL_RUN, ground_gate, terminal_gate};
 use super::turnout::platform_end;
@@ -99,7 +100,8 @@ impl Face {
 /// platform between two edges. Both see the same boards.
 pub fn served(c: &Course, st: &Platform, left: f64, right: f64) -> bool {
     let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
-    near || Face { x: gap_at(c, st.d) - st.side * st.edge, s: -st.side }.on(left, right)
+    let s = if same_side(c, st) { st.side } else { -st.side };
+    near || Face { x: gap_at(c, st.d) + s * st.edge, s }.on(left, right)
 }
 /// Whether the train of the player stops at a platform between two edges.
 pub fn boarded(b: &Batch, st: &Platform, left: f64, right: f64) -> bool {

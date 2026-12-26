@@ -13,8 +13,8 @@ use crate::scene::open_station::station_doors;
 use crate::scene::platform_details::platform_details;
 use crate::scene::platform_finish::{PAVING, PAVING_PITCH};
 use crate::scene::signs::Signs;
-use crate::scene::stations::arex_parts::door_studs;
 use crate::scene::station_survey::station_survey;
+use crate::scene::stations::arex_parts::door_studs;
 use crate::train::fleet::get_train_spec;
 use std::sync::Arc;
 

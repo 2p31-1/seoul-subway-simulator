@@ -7,7 +7,7 @@
 use super::geometry::Batch;
 use super::pits::{Pit, cut};
 use super::rail_ground::bank_surface;
-use super::rivers::WATER;
+use super::rivers::STREAM;
 use super::riverside::{RiverCover, stream_level, texel};
 use super::stations::lot::{RED_BLOCK, paved};
 use super::street_finish::street_materials;
@@ -382,11 +382,11 @@ impl Streams {
             }
         }
         for &[p, q, r, s] in self.corners.iter().filter(|c| inside(c[0].x, c[0].z)) {
-            b.quad(Mat::STONE, p, q, r, s, 0xaaa698, 2.4);
-            b.quad(Mat::STONE, q, p, s, r, 0xaaa698, 2.4);
+            b.quad(Mat::CEMENT, p, q, r, s, 0x9b978a, 3.);
+            b.quad(Mat::CEMENT, q, p, s, r, 0x9b978a, 3.);
         }
         if !water.indices.is_empty() {
-            b.push(Draw::new(water.compute_vertex_normals().bound(), WATER));
+            b.push(Draw::new(water.compute_vertex_normals().bound(), STREAM));
         }
     }
 }
@@ -440,9 +440,10 @@ fn strip(b: &Batch, walled: bool, p: &Cut, q: &Cut, side: usize) {
             (true, 5) => (Mat::CEMENT, 0x8f8b80, 3.),
             (true, _) => (Mat::CEMENT, 0x9b978a, 3.),
             (_, 1) => (Mat::STONE, 0x6d6a5a, 3.),
-            (_, 2) => (Mat::STONE, 0xa09d8e, 2.4),
-            // 자리가 좁은 곳의 가파른 비탈은 돌로 쌓았다.
-            (_, 5) if lean > 0.95 => (Mat::STONE, 0xaaa698, 2.4),
+            // 풀이 물가까지 내려온다(44739, 46008).
+            (_, 2) => (grass, 0x8f9a72, 5.),
+            // 비탈이라고 할 수 없게 가파른 곳만 쌓아 올린 벽이다.
+            (_, 5) if lean > 1.7 => (Mat::CEMENT, 0x9b978a, 3.),
             (_, 3) => (grass, 0xd9e6b4, 9.),
             _ => (grass, 0xf0f4e2, 14.),
         };
@@ -494,16 +495,21 @@ fn portal(b: &Batch, c: &Cut, along: f64) {
     }
 }
 /// 위성 지표는 이 물길을 웅덩이로 끊어 읽는다. 물은 따로 그리므로 둘레의 물 칸을 풀밭으로 바꾼다.
+/// 둑 안을 논으로 읽은 칸도 풀밭이다. 그대로 두면 논두렁이 물 위에 놓인다.
 /// `keep`은 이 물길이 드는 큰 물처럼 물로 남길 자리다.
 pub fn dry(out: &mut RiverCover, keep: impl Fn(f64, f64) -> bool) {
     for course in COURSES.iter() {
-        for &(x, z, half, ..) in course.rows.iter().step_by(2) {
-            let reach = js::ceil((half + 28.) / 16.);
+        for &(x, z, half, a, b, _) in course.rows.iter().step_by(2) {
+            let bank = js::max(a, b) + 12.;
+            let reach = js::ceil(js::max(half + 28., bank) / 16.);
             for i in js::through(-reach, reach, 1.) {
                 for j in js::through(-reach, reach, 1.) {
                     let [u, v] = [x + i * 16., z + j * 16.].map(|q| (q / 16.).floor() * 16. + 8.);
                     let (key, id) = texel(u, v);
-                    if !keep(u, v) && out.cover.tile(key).is_some_and(|t| t[id] == 1) {
+                    let field = js::hypot(&[u - x, v - z]) < bank;
+                    let far = js::max(js::abs(i), js::abs(j)) > js::ceil((half + 28.) / 16.);
+                    let wrong = |kind: u8| kind == 1 && !far || kind == 3 && field;
+                    if !keep(u, v) && out.cover.tile(key).is_some_and(|t| wrong(t[id])) {
                         let kind = if course.walled == 1 { 0 } else { 4 };
                         out.cover.tile_mut(key).unwrap()[id] = kind;
                         out.shore.tile_mut(key).unwrap()[id] = kind;

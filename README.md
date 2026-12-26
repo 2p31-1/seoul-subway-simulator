@@ -40,11 +40,15 @@
 
 **지금 이 가지는 전체 시험을 거치지 않은 중간판입니다.** 바뀐 곳의 시험과 그림만 확인했습니다. 실제 창에서의 긴 주행과 스피커로 나오는 소리는 확인하지 않았습니다. 확인한 범위와 남은 흠은 [작업 현황](docs/metal-parity/status.md)에 있습니다.
 
-| 상봉 · 한 지도를 쓰는 경의중앙선과 경춘선 | 경의중앙선 수색 |
+| 청량리 · 일반열차 승강장 | GTX-A 동탄 · 고속열차 쪽 바닥 |
 | --- | --- |
+| ![초록 타일 승강장 양쪽에 파란 열차가 서 있고 기둥과 역명판에 청량리라고 적힌 승강장](docs/images/seoul/metal/cheongnyangni.jpg) | ![줄무늬 기둥과 에스컬레이터, 고속열차 안전문이 늘어선 동탄역 지하 승강장](docs/images/seoul/metal/dongtan-low.jpg) |
+| **GTX-A 동탄 · 열차 앞** | **1호선 안양 · 간선 승강장** |
+| ![벽의 동탄 역명판과 보라색 안전문 사이로 뻗은 터널 선로](docs/images/seoul/metal/dongtan-front.jpg) | ![초록 지붕 승강장 양옆으로 전차선과 선로가 이어진 안양역](docs/images/seoul/metal/anyang.jpg) |
+| **1호선 남영 · 역명판** | **2호선 강남 · 08:10** |
+| ![초록 지붕 아래 매단 남영 역명판과 안전문](docs/images/seoul/metal/namyeong.jpg) | ![문이 열린 열차와 줄을 선 승객, 광고판이 있는 강남역 승강장](docs/images/seoul/metal/gangnam-platform.jpg) |
+| **상봉 · 한 지도를 쓰는 경의중앙선과 경춘선** | **경의중앙선 수색** |
 | ![나란히 놓인 승강장 지붕 사이로 전동차가 선 상봉역과 옆 큰길](docs/images/seoul/metal/sangbong.jpg) | ![파란 물결 지붕의 승강장과 역사, 옆의 차량기지](docs/images/seoul/metal/susaek.jpg) |
-| **5호선 신정 1번 출구** | **9호선 삼성중앙 · 선로 사이 기둥** |
-| ![역 이름 기둥과 난간, 에스컬레이터가 있는 출구와 거리](docs/images/seoul/metal/sinjeong-exit.jpg) | ![두 선로 사이에 기둥이 늘어선 지하 승강장](docs/images/seoul/metal/samseongjungang.jpg) |
 
 ## 시작하기
 
@@ -99,8 +103,8 @@ open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한�
 | 2호선 한양대 | 2호선 건대입구 |
 | --- | --- |
 | ![한양대역 승강장의 안전문과 안내](docs/images/seoul/metal/hanyang-platform.jpg) | ![건대입구역 승강장](docs/images/seoul/metal/konkuk.jpg) |
-| 신분당선 강남 08:00 객실 | 2호선 객실 |
-| ![신분당선 객실의 승객과 좌석](docs/images/seoul/metal/Kg-saloon.jpg) | ![2호선 객실의 승객과 손잡이](docs/images/seoul/metal/K2-saloon.jpg) |
+| 신분당선 강남 · 08:00 객실 | 2호선 강남 · 08:10 객실 |
+| ![신분당선 객실의 승객과 좌석](docs/images/seoul/metal/Kg-passengers.jpg) | ![2호선 객실의 승객과 손잡이](docs/images/seoul/metal/K2-passengers.jpg) |
 
 | 7호선 자양 | 6호선 신내 | 수인분당선 고잔 |
 | --- | --- | --- |
@@ -116,7 +120,7 @@ open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한�
 | 성수역 서쪽 | 경의중앙선 운길산 → 양수 |
 | ![고가 선로와 저층 건물이 있는 성수역 서쪽](docs/images/seoul/metal/seongsu-west-1.jpg) | ![북한강을 건너는 경의중앙선 전동차와 옆의 옛 철교](docs/images/seoul/metal/yangsu.jpg) |
 
-다른 화면: [한양대역 반대 방향](docs/images/seoul/metal/hanyang-outer.jpg) · [GTX-A 객실](docs/images/seoul/metal/Ko-saloon.jpg) · [2호선 외부](docs/images/seoul/metal/K2-flank.jpg) · [1호선 한강철교 창가](docs/images/seoul/metal/hangang-saloon.jpg) · [신도림](docs/images/seoul/metal/sindorim.jpg) · [도림천](docs/images/seoul/metal/dorimcheon.jpg) · [신정네거리](docs/images/seoul/metal/sinjeongnegeori.jpg)
+다른 화면: [5호선 신정 1번 출구](docs/images/seoul/metal/sinjeong-exit.jpg) · [9호선 삼성중앙](docs/images/seoul/metal/samseongjungang.jpg) · [한양대역 반대 방향](docs/images/seoul/metal/hanyang-outer.jpg) · [GTX-A 객실](docs/images/seoul/metal/Ko-saloon.jpg) · [2호선 외부](docs/images/seoul/metal/K2-flank.jpg) · [1호선 한강철교 창가](docs/images/seoul/metal/hangang-saloon.jpg) · [신도림](docs/images/seoul/metal/sindorim.jpg) · [도림천](docs/images/seoul/metal/dorimcheon.jpg) · [신정네거리](docs/images/seoul/metal/sinjeongnegeori.jpg)
 
 ## 명령줄과 화면 저장
 

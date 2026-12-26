@@ -6,7 +6,7 @@
 //! 받침의 자리는 추정이다. 전주의 격자를 그대로 두고, 표의 경간보다 넓은 굽은 칸에만 가운데에 하나를 더한다.
 use super::catenary::{ORIGIN, span};
 use super::turnout::Axis;
-use super::way::gap_at;
+use super::way::{far_siding_at, gap_at, siding_at};
 use crate::course::Course;
 use crate::js;
 
@@ -16,6 +16,8 @@ const STAGGER: f64 = 0.2;
 const AT_PLATFORM: f64 = 0.1;
 /// 이보다 작은 반지름에서는 바깥쪽으로만 당긴다.
 const OUTWARD: f64 = 1600.;
+/// 칸 안에서 전선이 선로의 가운데에서 이보다 벗어나면 가운데에 받침을 더한다. 추정.
+const STRAY: f64 = 0.33;
 /// 옆으로 이만큼 튀면 다른 선로이다. 분기기는 2.5 m에 0.4 m를 넘게 벌어지지 않는다.
 const JUMP: f64 = 0.7;
 const PROBE: f64 = 2.5;
@@ -55,10 +57,16 @@ fn find_tight(c: &Course) -> Tight {
     let s = span(c);
     let most = s * s / (8. * least_radius(s));
     let count = js::max(0., js::ceil((c.length - ORIGIN) / s)) as usize;
+    // 두 끝의 편위까지 넣은 전선이 칸 안에서 선로에서 벗어나는 길이. 굽은 쪽이 바뀌는 칸에서 크다.
+    let strays = |a: f64, z: f64, axis: Axis| {
+        let ends = [a, z].map(|d| point(c, d, axis(d) + stagger(c, d, axis(d))));
+        [0.25, 0.4, 0.5, 0.6, 0.75].iter().map(|t| a + (z - a) * t).any(|d| js::abs(crossing(c, d, ends) - axis(d)) > STRAY)
+    };
     let tight = |i: usize| {
         let (a, z) = (i as f64 * s + ORIGIN, (i + 1) as f64 * s + ORIGIN);
         // 굴에는 전주가 없다. 두 선로 가운데 하나라도 급하면 둘 다 받친다.
-        !c.tunnel((a + z) / 2.) && (bow(c, a, z, &|_| 0.) > most || bow(c, a, z, &|d| gap_at(c, d)) > most)
+        let roads: [Axis; 2] = [&|_| 0., &|d| gap_at(c, d)];
+        !c.tunnel((a + z) / 2.) && roads.into_iter().any(|axis| bow(c, a, z, axis) > most || strays(a, z, axis))
     };
     Tight((0..count).map(tight).collect())
 }
@@ -66,11 +74,47 @@ fn find_tight(c: &Course) -> Tight {
 pub(super) fn halved(c: &Course, i: f64) -> bool {
     i >= 0. && c.memo.peek(|| find_tight(c)).0.get(i as usize).copied().unwrap_or(false)
 }
+/// 굴 어귀의 벽과 겹쳐, 어귀 밖으로 옮겨 세우는 격자의 전주들.
+struct Moved(Vec<(f64, f64)>);
+/// 어귀에서 이보다 가까운 전주를 이만큼 떨어진 밖에 세운다. 추정.
+const MOUTH: [f64; 2] = [2.5, 3.];
+fn find_moved(c: &Course) -> Moved {
+    let s = span(c);
+    if s < 45. {
+        // 30 m 격자의 전주는 그대로 둔다. 어귀의 장비가 그 자리에 맞춰 놓였다.
+        return Moved(vec![]);
+    }
+    let zones = &c.track.zones;
+    let mouths = (1..zones.len()).filter(|&i| zones[i][1] != zones[i - 1][1]);
+    let moved = mouths.filter_map(|i| {
+        let at = zones[i][0];
+        let n = js::round((at - ORIGIN) / s);
+        let out = if js::truthy(zones[i][1]) { -1. } else { 1. };
+        (js::abs(n * s + ORIGIN - at) < MOUTH[0]).then_some((n, at + out * MOUTH[1]))
+    });
+    Moved(moved.collect())
+}
+/// 격자의 `i`번째 전주가 서는 거리.
+pub(super) fn post(c: &Course, i: f64) -> f64 {
+    let moved = &c.memo.peek(|| find_moved(c)).0;
+    moved.iter().find(|m| m.0 == i).map_or(i * span(c) + ORIGIN, |m| m.1)
+}
+/// 그 전주를 어귀 밖으로 옮겼는지.
+pub(super) fn moved(c: &Course, i: f64) -> bool {
+    c.memo.peek(|| find_moved(c)).0.iter().any(|m| m.0 == i)
+}
+/// `d`에 선 격자의 전주의 번호.
+fn index_at(c: &Course, d: f64) -> Option<f64> {
+    let i = js::round((d - ORIGIN) / span(c));
+    (js::abs(post(c, i) - d) < 0.01 * span(c)).then_some(i)
+}
 /// 이 거리의 앞뒤 받침.
 pub(super) fn between(c: &Course, d: f64) -> [f64; 2] {
     let s = span(c);
     let i = js::floor((d - ORIGIN) / s);
-    let (a, z, middle) = (i * s + ORIGIN, (i + 1.) * s + ORIGIN, (i + 0.5) * s + ORIGIN);
+    // 옮겨 세운 전주는 제 격자의 자리와 몇 미터 다르다.
+    let i = if d < post(c, i) { i - 1. } else if d >= post(c, i + 1.) { i + 1. } else { i };
+    let (a, z, middle) = (post(c, i), post(c, i + 1.), (i + 0.5) * s + ORIGIN);
     match (halved(c, i), d < middle) {
         (false, _) => [a, z],
         (true, true) => [a, middle],
@@ -90,14 +134,36 @@ pub(super) fn stagger(c: &Course, d: f64, axis: f64) -> f64 {
     if radius < OUTWARD {
         return js::sign(bulge) * most;
     }
-    let i = (d - ORIGIN) / span(c);
-    if js::abs(i - js::round(i)) > 0.01 {
-        return 0.;
-    }
-    if js::round(i) % 2. == 0. { most } else { -most }
+    let Some(i) = index_at(c, d) else { return 0. };
+    if i % 2. == 0. { most } else { -most }
 }
 
-/// `d`가 든 곧은 토막의 두 끝. 받침이거나, 강체 전차선과 만나는 자리(`joins`)이거나, 선로가 끊긴 자리다.
+/// 갈라지는 선로가 이만큼 붙으면 본선에 올라탄 것이다.
+const MERGED: f64 = 0.03;
+/// 제 두 본선과 그 바깥의 부본선.
+pub(super) fn trunk(c: &Course, d: f64, i: usize) -> f64 {
+    match i {
+        0 => 0.,
+        1 => gap_at(c, d),
+        2 => siding_at(c, d),
+        _ => far_siding_at(c, d),
+    }
+}
+/// `axis`의 선로가 이 자리에서 올라타 있는 선로의 번호. 본선이 먼저다.
+fn riding(c: &Course, d: f64, axis: f64) -> Option<usize> {
+    (0..4).find(|i| js::abs(axis - trunk(c, d, *i)) < MERGED)
+}
+/// 이 자리에서 다른 선로에 올라타거나 거기서 내리면 그 선로의 번호. 번호는 부를수록 작아진다.
+pub(super) fn met(c: &Course, d: f64, axis: Axis) -> Option<usize> {
+    let [before, after] = [d - 1e-3, d + 1e-3].map(|d| riding(c, d, axis(d)));
+    if before == after {
+        return None;
+    }
+    before.into_iter().chain(after).min()
+}
+
+/// `d`가 든 곧은 토막의 두 끝. 받침이거나, 강체 전차선과 만나는 자리(`joins`)이거나, 선로가 끊기거나
+/// 본선에 올라타는 자리다.
 /// 칸 전체를 보고 정하므로 묶음이 경간 가운데에서 갈려도 같다.
 pub(super) fn piece(c: &Course, d: f64, axis: Axis, joins: &[f64]) -> [f64; 2] {
     let [mut a, mut z] = between(c, d);
@@ -128,6 +194,15 @@ pub(super) fn piece(c: &Course, d: f64, axis: Axis, joins: &[f64]) -> [f64; 2] {
             }
             if hi.0 <= d { a = js::max(a, hi.0) } else { z = js::min(z, lo.0) }
         }
+        let on = |d: f64| riding(c, d, axis(d));
+        if p.1.is_finite() && q.1.is_finite() && on(p.0) != on(q.0) {
+            let (mut lo, mut hi, first) = (p.0, q.0, on(p.0));
+            for _ in 0..24 {
+                let m = (lo + hi) / 2.;
+                if on(m) == first { lo = m } else { hi = m }
+            }
+            if hi <= d { a = js::max(a, hi) } else { z = js::min(z, hi) }
+        }
         p = q;
     }
     [a, js::max(a, z)]
@@ -145,7 +220,7 @@ mod tests {
     use crate::geom::Color;
     use crate::material::Surfaces;
     use crate::model::Shape;
-    use crate::scene::catenary::{aerial, overhead, second, support, supports_on};
+    use crate::scene::catenary::{aerial, overhead, overhead_along, second, support, supports_on};
     use crate::scene::geometry::Batch;
     use crate::scene::rigid_ocs::rigid_section;
     use crate::scene::wire_changes::{LONGEST, change_near, changes, outward, pairs_near};
@@ -192,7 +267,7 @@ mod tests {
                 }
                 // 옆 선로는 갈라지는 곳에서 자신의 모양을 따로 갖는다.
                 for (k, axis) in [0., gap_at(&c, d)].into_iter().enumerate() {
-                    let p = overhead(&c, d, axis);
+                    let p = overhead_along(&c, d, &|d| if k == 0 { 0. } else { gap_at(&c, d) });
                     let roll = c.frame(d).roll * c.layout_sign(d);
                     let off = js::abs((p.x - axis + c.line.train.wire * js::sin(roll)) / js::cos(roll));
                     worst[k] = js::max(worst[k], off);

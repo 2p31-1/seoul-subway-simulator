@@ -1,6 +1,7 @@
 //! Fittings of the two platforms of Namwirye read from the photographs of
 //! 2021 to 2024: broad name boards across the windows (342, 2437, 2637, 5700)
 //! and the pair of escalators under an ivory portal (6318, 6321).
+use super::moving_stairs::{Climb, Side};
 use crate::canvas::{Align, Baseline, Font, canvas_map, css};
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
@@ -70,21 +71,16 @@ pub fn wide_board(b: &Batch, onward: bool) -> Mat {
 pub fn escalators(b: &Batch, start: f64, way: f64, run: f64, u: f64, f: f64, top: f64) {
     let at = |t: f64, o: f64, h: f64| b.coord(start + way * t, u + o, h);
     let rise = (top - f) / run;
+    // The body of the steps is that of the 40 boxes the caller builds.
+    let climb = Climb { b, d: start - way * 0.143, way, f, steps: 40., run: 0.286, rise: (top - f) / 40., drift: 0., crest: true };
     for lane in [-0.62, 0.62] {
-        // Plate in the floor with its yellow comb.
-        b.box_(Mat::STEEL, start - way * 0.45, u + lane, f + 0.02, 1., 0.03, 0.9, 0x8f9292);
-        b.box_(Mat::PAINT, start - way * 0.03, u + lane, f + 0.028, 0.98, 0.03, 0.07, 0xe0b73a);
+        climb.treads(u + lane, 0.92);
+        climb.plate(u + lane, 0.96);
         for side in [-1., 1.] {
-            let o = lane + side * 0.53;
-            b.quad(Mat::PAINT, at(-0.5, o, f), at(run, o, top), at(run, o, top + 0.34), at(-0.5, o, f + 0.34), 0x4a4d4f, 1.);
-            b.quad(Mat::GLASS, at(-0.3, o, f + 0.34), at(run, o, top + 0.34), at(run, o, top + 0.94), at(-0.3, o, f + 0.94), 0x565c5e, 1.);
-            let rail = [(-1.12, f + 0.55), (-1.2, f + 0.76), (-1.05, f + 0.93), (-0.75, f + 0.98), (0.1, f + 1.), (run, top + 1.)];
-            for p in rail.windows(2) {
-                b.rod(Mat::RUBBER, at(p[0].0, o, p[0].1), at(p[1].0, o, p[1].1), 0.038, 0x17181a, 0.08);
-            }
-            b.quad(Mat::STEEL, at(-1.1, o, f), at(-0.3, o, f), at(-0.3, o, f + 0.94), at(-1.1, o, f + 0.9), 0x5b5f61, 1.);
+            climb.side(u + lane + side * 0.53, Side::Glass(0x565c5e));
         }
     }
+    climb.notice(u + 0.09);
     // Gate posts, grey with a dark reader.
     for o in [-1.32, -0.13, 0.13, 1.32] {
         b.box_(Mat::STEEL, start - way * 1.5, u + o, f + 0.54, 0.2, 1.08, 0.24, 0x74787a);

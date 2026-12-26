@@ -89,6 +89,11 @@ pub fn split_aprons(c: &Course, st: &Platform) -> Option<Vec<Apron>> {
         vec![Apron { left: -e - plan.outer, right: -e, fence: -1. }, Apron { left: e, right: gap - e, fence: -1. }]
     })
 }
+/// Whether the trains of both ways have their platform on the same side of the map, so that
+/// the island of the trains back lies before their road and not beyond it.
+pub fn same_side(c: &Course, st: &Platform) -> bool {
+    split_side(&c.line.code, &st.stop.code).is_some_and(|plan| !st.absent && plan.outsides.is_none() && plan.inner.is_none())
+}
 /// The closed face of the island, not the outer edge of the other platform.
 pub fn closed_face(line: &str, code: &str, x: f64) -> bool {
     split_side(line, code).is_some_and(|plan| x > 0. && x < plan.pitch)

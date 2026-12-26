@@ -1,6 +1,6 @@
 //! Time, weather, scenery and sound.
 use super::*;
-use crate::{act::{Bar, Toggle}, icons::Icon, touch::guide::round};
+use crate::{act::{Bar, Toggle}, icons::Icon, report::Kind, touch::guide::round};
 
 pub struct Settings<'a> {
     /// What the list of times of day shows.
@@ -23,6 +23,8 @@ pub struct Settings<'a> {
     /// The lever for a finger: the place of its two bars and its size in
     /// words. None without touch.
     pub lever: Option<([f32; 2], String)>,
+    /// The same for the size of the buttons to walk and fly.
+    pub pad: Option<(f32, String)>,
 }
 const LABEL: Type = Type::new(13., 650., css("#c2ccda"));
 const TWO: [Track; 2] = [Track::Share(1.); 2];
@@ -118,11 +120,16 @@ impl Settings<'_> {
             // The lever itself shows on the side of its hand, over the words.
             let near = !self.on.contains(&Toggle::Lefty);
             let height = if *place > 0. { format!("위로 {}", percent(*place)) } else { "기본".into() };
-            ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| beside(ui, Bar::Lever, "마스콘 크기", *size, words, near));
+            ui.text(BLOCK.text(LABEL.color(css("#e2edff"))).margin(around, 0., 0., 0.).fixed(), "조작 크기");
+            ui.add(COLUMN.margin(9., 0., 0., 0.).fixed(), |ui| beside(ui, Bar::Lever, "마스콘 크기", *size, words, near));
             ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| beside(ui, Bar::LeverPlace, "마스콘 위치", *place, &height, near));
+            if let Some((size, words)) = &self.pad {
+                // These are on the other side.
+                ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| beside(ui, Bar::Pad, "이동 단추 크기", *size, words, !near));
+            }
             let plain = Style { min: [Auto, Px(44.)], ..MIDDLE.margin(4., 0., 0., 0.).round(10.).fill(css("#1b2635")).line(1., css("#334150")) };
-            ui.control(Act::PlainLever, true, plain.fixed(), |ui| {
-                ui.say(LABEL.color(css("#e7edf4")), "마스콘 기본값으로");
+            ui.control(Act::PlainSizes, true, plain.fixed(), |ui| {
+                ui.say(LABEL.color(css("#e7edf4")), "조작 크기 기본값으로");
             });
         }
         let height = if self.lift > 0. { format!("위로 {}", percent(self.lift)) } else { "기본".into() };
@@ -140,7 +147,7 @@ impl Settings<'_> {
                 ui.add(COLUMN.margin(if small { 10. } else { 14. }, 0., 0., 0.), |ui| bar(ui, Bar::Radio, "무전 음량", loud, &percent(loud)));
             }
         });
-        let (ink, words) = (css("#e7edf4"), crate::report::words());
+        let ink = css("#e7edf4");
         let row = if small { Style { min: [Auto, Px(45.)], ..ROW.pad(sides(9., 7.)).margin(7., 0., 0., 0.) } } else { ROW.pad(sides(12., 11.)).margin(10., 0., 0., 0.) };
         ui.control(Act::Names, true, row.gaps(12.).round(10.).fill(css("#1b2635")).line(1., css("#334150")).fixed(), |ui| {
             ui.add(COLUMN.flexible(1.), |ui| {
@@ -149,15 +156,17 @@ impl Settings<'_> {
             });
             ui.icon(icons::TRAIN_FRONT, 18., ink);
         });
-        ui.control(Act::Report, true, row.gaps(12.).round(10.).fill(css("#1b2635")).line(1., css("#334150")).fixed(), |ui| {
-            // Inside, so that nobody presses it without having seen that all
-            // can read it.
-            ui.add(COLUMN.flexible(1.), |ui| {
-                ui.say(LABEL.color(ink), &words.title);
-                ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(3., 0., 0., 0.) }, &words.note);
+        for kind in Kind::ALL {
+            ui.control(Act::Report(kind), true, row.gaps(12.).round(10.).fill(css("#1b2635")).line(1., css("#334150")).fixed(), |ui| {
+                // Inside, so that nobody presses it without having seen that
+                // all can read it.
+                ui.add(COLUMN.flexible(1.), |ui| {
+                    ui.say(LABEL.color(ink), kind.title());
+                    ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(3., 0., 0., 0.) }, kind.note());
+                });
+                ui.icon(icons::EXTERNAL_LINK, 18., ink);
             });
-            ui.icon(icons::EXTERNAL_LINK, 18., ink);
-        });
+        }
         ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| {
             ui.text(BLOCK.text(LABEL).margin(0., 0., 9., 0.), "개발자");
             let own = ui.tree.enter(pair);

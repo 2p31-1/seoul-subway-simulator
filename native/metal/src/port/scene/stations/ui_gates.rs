@@ -10,6 +10,7 @@ use crate::js;
 use crate::material::Mat;
 use crate::scene::concourse::Dress;
 use crate::scene::geometry::*;
+use super::metro_gates::{Body, Trim, metro_gate_at};
 use crate::scene::nine_signs::SignKey;
 use crate::scene::platform_finish::{CEILING, CEILING_PITCH, GLINT, PAVING, PAVING_PITCH};
 use crate::scene::signs::Signs;
@@ -44,7 +45,6 @@ const TREAD: f64 = 0.292;
 const STEPS: f64 = 13.;
 const LIME: u32 = 0xa3c62f;
 const DARK: u32 = 0x2a2d2f;
-const STEEL: u32 = 0xb4b9ba;
 #[allow(clippy::too_many_arguments)]
 pub fn ui_gates(b: &Batch, opening: [f64; 2], wall: f64, s: f64, f: f64, y: f64, dress: &Dress, labels: &Signs, pillar: bool) {
     let dir = b.course.dir;
@@ -135,26 +135,8 @@ pub fn ui_gates(b: &Batch, opening: [f64; 2], wall: f64, s: f64, f: f64, y: f64,
     let last = posts.len() - 1;
     for (i, &v) in posts.iter().enumerate() {
         let at = d(v);
-        b.box_(Mat::STEEL, at, x(LINE), f + 0.49, 1.2, 0.98, 0.27, STEEL);
-        b.box_(Mat::RUBBER, at, x(LINE), f + 1., 1.16, 0.06, 0.25, DARK);
-        for o in [-1., 1.] {
-            b.box_(Mat::PAINT, at, x(LINE + o * 0.62), f + 0.5, 0.05, 1., 0.28, LIME);
-            b.box_(Mat::RUBBER, at, x(LINE + o * 0.648), f + 0.8, 0.012, 0.17, 0.16, 0x15191b);
-            let open = i == last || if i % 3 == 0 { o < 0. } else { o > 0. };
-            b.box_(
-                if open { Mat::LIGHT } else { Mat::RED },
-                at,
-                x(LINE + o * 0.656),
-                f + 0.81,
-                0.008,
-                0.075,
-                0.075,
-                if open { 0x35e070 } else { 0xffffff },
-            );
-            for q in [-1., 1.] {
-                b.box_(Mat::RUBBER, at + q * 0.139, x(LINE + o * 0.3), f + 0.72, 0.4, 0.24, 0.008, DARK);
-            }
-        }
+        let open = |o: f64| i == last || if i % 3 == 0 { o < 0. } else { o > 0. };
+        metro_gate_at(b, &|u, o, h| b.coord(at + o, x(LINE + u), f + h), Body::Trim(Trim::Lime), i + 1 >= last, open);
         b.face(Mat::SHADOW, at, x(LINE), f + 0.012, 1.7, 0.7, 0., WHITE, -HALF);
     }
     // Tubes and glass close the rest of the line.

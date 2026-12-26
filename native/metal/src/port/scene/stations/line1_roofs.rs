@@ -68,8 +68,14 @@ pub fn vault_of(roof: Option<Roof>, room: &Room, keep: f64) -> Option<Vault> {
     let vault = match roof? {
         // The slab of the roof lies 5.18 m above the floor.
         Roof::Barrel => Vault { u: a + 1.2, v: z - 1.6, l, r, foot: top + 0.02, crown: top + 2.05, glazed: true },
-        // Hardly any room above the ceiling, so it springs from lower beams.
-        Roof::Passage => Vault { u: a + 0.9, v: gate - 1.9, l, r, foot: top - 0.5, crown: top + 0.2, glazed: false },
+        // Hardly any room above the ceiling, so it springs from lower beams. It is
+        // no wider than the row of gates before it, as in the photograph.
+        Roof::Passage => {
+            const HALF_WIDE: f64 = 3.5;
+            let mid = js::max(l + HALF_WIDE, js::min((left + right) / 2. - 1.55, r - HALF_WIDE));
+            let (l, r) = (js::max(l, mid - HALF_WIDE), js::min(r, mid + HALF_WIDE));
+            Vault { u: a + 0.9, v: gate - 1.9, l, r, foot: top - 0.5, crown: top + 0.2, glazed: false }
+        }
         _ => return None,
     };
     (r - l > 3. && vault.v - vault.u > 3.).then_some(vault)
@@ -145,11 +151,38 @@ pub fn barrel(b: &Batch, vault: &Vault, top: f64) {
     for (x, s) in [(l, 1.), (r, -1.)] {
         b.sweep(Mat::STEEL, u, v, &[P(x - s * 0.05, top), P(x - s * 0.05, low), P(x, low), P(x, high)], 0xb6babb, 1., 3.2);
     }
-    let gable = if glazed { 0xd3aca2 } else { 0x74797b };
-    for d in [u, v] {
+    if glazed {
+        for d in [u, v] {
+            for i in 0..SIDES {
+                let (x, y) = (xs[i], xs[i + 1]);
+                b.quad(Mat::BASE, b.coord(d, x, low), b.coord(d, x, at(i)), b.coord(d, y, at(i + 1)), b.coord(d, y, low), 0xd3aca2, 1.);
+            }
+        }
+    } else {
+        // The barrel is open at both ends: pale boards from the arch up to the
+        // ceiling face the room, and where the arch rises above it a dark one
+        // closes the gap from within.
+        let down = b.layout_sign(u) > 0.;
+        // `s` is the way the board looks along the hall.
+        let board = |d: f64, s: f64, [x, y]: [f64; 2], [p, q]: [f64; 2], [h, k]: [f64; 2], tone: u32| {
+            let mut c = [b.coord(d, x, p), b.coord(d, y, q), b.coord(d, y, k), b.coord(d, x, h)];
+            if (s > 0.) == down {
+                c.reverse();
+            }
+            b.quad(Mat::BASE, c[0], c[1], c[2], c[3], tone, 1.);
+        };
         for i in 0..SIDES {
-            let (x, y) = (xs[i], xs[i + 1]);
-            b.quad(Mat::BASE, b.coord(d, x, low), b.coord(d, x, at(i)), b.coord(d, y, at(i + 1)), b.coord(d, y, low), gable, 1.);
+            let (side, arc) = ([xs[i], xs[i + 1]], [at(i), at(i + 1)]);
+            let under = arc.map(|h| js::min(h, top));
+            let over = arc.map(|h| js::max(h, top));
+            for (d, s) in [(u, -1.), (v, 1.)] {
+                if under != [top; 2] {
+                    board(d, s, side, under, [top; 2], 0xd8d6cc);
+                }
+                if over != [top; 2] {
+                    board(d, -s, side, [top; 2], over, 0x74797b);
+                }
+            }
         }
     }
     if !glazed {

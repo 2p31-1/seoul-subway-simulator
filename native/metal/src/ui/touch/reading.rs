@@ -232,11 +232,15 @@ fn direction(j: &Journey, t: &Trip) -> Option<String> {
     Some(format!("후진 중 · 제한 {REVERSE} km/h"))
 }
 
+/// Seconds of the day on the clock of the trip.
+pub fn now(j: &Journey, t: &Trip) -> f64 {
+    let origin = if j.service.is_none() { t.environment_start } else { t.clock };
+    origin / 1000. + 32400. + t.elapsed
+}
 pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
     let (d, v) = (t.remaining(j), t.velocity());
     let ride = t.mode == Mode::Ride;
-    let origin = if j.service.is_none() { t.environment_start } else { t.clock };
-    let now = origin / 1000. + 32400. + t.elapsed;
+    let now = now(j, t);
     let guide = (!ride).then(|| guide::read(j, t, now));
     let signal = t.terminal.as_ref().filter(|_| !ride);
     let stopped = t.stopped();

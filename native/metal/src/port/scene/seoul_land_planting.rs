@@ -13,6 +13,7 @@ use super::seoul_facades::{SeoulBlock, tree};
 use super::seoul_landmarks::{pavement, ridge_roof};
 use super::stations::gyeyang_front::gyeyang_plot;
 use super::stations::exit_court::court_ground;
+use super::stations::exit_walk::walk_ground;
 use super::stations::design_plaza::design_ground;
 use super::stations::line34_squares::square_ground;
 use super::stations::line78_town::landmark_ground;
@@ -63,7 +64,7 @@ impl Planting<'_> {
         if code == "K7" && ttukseom_paved(x, z) || matches!(code, "Kc" | "K3") && oksu_path(x, z) || code == "Ka" && gyeyang_plot(x, z)
             || lot_ground(code, x, z)
             || court_ground(x, z, width)
-            || super::exit_path::taken(self.course, self.land, x, z, width)
+            || walk_ground(x, z, width)
             || landmark_ground(x, z, width)
             || design_ground(x, z, width)
             || square_ground(x, z, width)
@@ -263,7 +264,11 @@ impl Planting<'_> {
         static EARTH: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
         static TONES: LazyLock<[Color; 4]> = LazyLock::new(|| [0x70603a, 0x695934, 0x79743c, 0x666f2e].map(color));
         embankments(self.cover, cell, |x, z| pavement(self.land, x, z), |x, y, z, yaw, slope, r| {
-            if b.on_street(x, z, 0.69) || self.envelope.floor(x, z, 4.3, 2., -yaw) != f64::NEG_INFINITY {
+            let stream = [-2., 0., 2.].into_iter().any(|k| {
+                let (x, z) = (x + k * cos(yaw), z - k * sin(yaw));
+                self.land.uncut(x, z) - self.land.ground(x, z) > 0.1
+            });
+            if stream || b.on_street(x, z, 0.69) || self.envelope.floor(x, z, 4.3, 2., -yaw) != f64::NEG_INFINITY {
                 return;
             }
             let turn = *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, slope, Order::YXZ));

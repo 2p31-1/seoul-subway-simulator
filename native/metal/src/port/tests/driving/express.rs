@@ -4,7 +4,8 @@ use seoul_port::seoul::service::Call;
 use seoul_port::simulation::{Mode, Phase, Simulation};
 use std::collections::BTreeMap;
 
-/// Seconds from one stop to the next in the timetable of April 2025.
+/// Seconds from one stop to the next in the timetable of April 2025, without
+/// the stops themselves.
 const BOOKED: [(&str, &str, f64); 7] = [
     ("운정중앙", "킨텍스", 240.),
     ("킨텍스", "대곡", 270.),
@@ -36,7 +37,7 @@ fn ride(s: &mut Simulation) -> [f64; 3] {
 
 #[test]
 fn the_gtx_keeps_the_times_between_its_stations() {
-    let mut seen = 0;
+    let (mut seen, mut late) = (0, vec![]);
     for key in ["Ko", "KoS"] {
         for dir in [1., -1.] {
             let n = line(key).stops.len();
@@ -51,12 +52,15 @@ fn the_gtx_keeps_the_times_between_its_stations() {
                     continue;
                 };
                 println!("{key} {a} - {b}: {way:.0} m, {t:.0} s of {:.0}, up to {top:.0} km/h", booked.2);
-                assert!(t < booked.2, "{key} {a} - {b}: {t:.0} s");
+                if t >= booked.2 {
+                    late.push(format!("{key} {a} - {b}: {t:.0} s of {:.0}", booked.2));
+                }
                 seen += 1;
             }
         }
     }
     assert_eq!(seen, 14);
+    assert!(late.is_empty(), "{late:#?}");
 }
 
 #[test]

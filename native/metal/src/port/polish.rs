@@ -6,10 +6,14 @@
 //!
 //! 벽과 기둥에서는 값이 붙인 방식도 가른다. `TILED` 안이면 장마다 조금씩 기울어 비친 등이
 //! 조각나고, 밖이면 평평한 판이라 길게 이어진다. `gloss.wgsl`의 `tiled`와 같은 범위다.
-const TABLE: [(&str, f64); 49] = [
+const TABLE: [(&str, f64); 52] = [
     // 승강장 바닥. 닦은 화강석과 인조석.
     ("paving", 0.55),
     ("paving-gloss", 0.94),
+    // 1~8호선 대합실의 닳은 돌. 30074·29412·30272 사진에서 등만 흐리게 번지고 기둥은 비치지 않는다.
+    ("paving-soft", 0.46),
+    // 대합실의 구운 타일과 거친 돌. 29808·30416·24863 사진에서 멀리만 뿌옇게 밝다.
+    ("paving-matt", 0.15),
     // 9호선 화강석. 730·737 사진에서 천장등이 또렷한 줄로 비친다.
     ("paving-grain", 0.72),
     // 한성백제 대합실의 널돌. 19277·25715 사진에서 천장등이 넓고 흐리게 비친다.
@@ -51,6 +55,7 @@ const TABLE: [(&str, f64); 49] = [
     ("post-marble", 0.76),
     ("post-stone", 0.45),
     ("post-reed", 0.4),
+    ("post-rib", 0.3),
     ("post-clay", 0.3),
     ("post-enamel", 0.45),
     ("locker", 0.4),
@@ -79,6 +84,7 @@ mod tests {
         assert!(polish("paving-open") < polish("paving"));
         assert_eq!(polish("brick"), 0.);
         assert!(polish("paving-gloss") > polish("paving"));
+        assert!(polish("paving-soft") < polish("paving") && polish("paving-matt") < polish("paving-soft"));
         assert_eq!(polish("screen-glass"), 1.);
         for name in ["tile", "wall-brick", "line2-glazed", "post-tile"] {
             assert!(TILED.contains(&polish(name)), "{name}");

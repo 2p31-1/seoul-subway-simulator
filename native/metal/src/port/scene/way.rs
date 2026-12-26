@@ -1,5 +1,7 @@
 //! `src/scene/way.ts`.
 use super::arex_west::{arex_west, arex_west_cuts};
+use super::gangdong::{dark_end, macheon_mouth, third_mouth};
+use super::jichuk;
 use super::bores::{BoreForm, bore_ends, bore_form, ring_wall, slab_track as block_slab};
 use super::ballast::{TrackBeds, ballast, line_one_sleeper, track_bed};
 use super::bridges::{cheongdam_roof_end, covered_cheongdam, on_truss, spans};
@@ -21,7 +23,7 @@ use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder
 use super::gyeongwon_yard::{gyeongwon_extra, spur_openings};
 use super::han::{JUNGANG_END, JUNGANG_LEVEL, han_layout, jungang_apart, on_han, sidings};
 use super::hanyang_yard::hanyang_side;
-use super::incheon2_track::{centre_walk, slab_line, slab_parapet, slab_track};
+use super::incheon2_track::{centre_walk, cut_wall, slab_line, slab_mouth, slab_parapet, slab_track};
 use super::incheon_terminal::{incheon_gap, incheon_start, incheon_track};
 use super::bank_floor::one_bed;
 use super::jungang::jungang_viaduct;
@@ -33,7 +35,7 @@ use super::far_walls::far_walls;
 use super::line1_lineside::line1_lineside;
 use super::nine_loop::loop_width;
 use super::noryangjin_market::noryangjin_market;
-use super::open_bank::{CUTTING_CAP, CUTTING_RECESS, CUTTING_WALL, RIB_TOP, grass_edge_at, open_bank_at, ribbed_at, unfenced_at};
+use super::open_bank::{CUTTING_CAP, CUTTING_RECESS, CUTTING_WALL, RIB_TOP, grass_edge_at, open_bank_at, parting_at, ribbed_at, unfenced_at};
 use super::hapjeong_hood::draw_hapjeong_hood;
 use super::oryu_yard::{oryu_limits, oryu_section, oryu_yard};
 use super::rail_ground::{
@@ -145,8 +147,13 @@ fn split_at(c: &Course, d: f64) -> f64 {
         return t * (1. + t - t * t);
     }
     // The outer roads of Sindorim go on to the branch at one end.
-    if let Some(end) = crate::seoul::map::outer_end(c, s).filter(|end| (d - s.d) * (end - s.d) >= 0.) {
+    // So does the third road of Gangdong, in a bore of its own.
+    if let Some(end) = crate::seoul::map::outer_end(c, s).or_else(|| crate::seoul::map::third_end(c, s)).filter(|end| (d - s.d) * (end - s.d) >= 0.) {
         return if js::abs(d - s.d) <= js::abs(end - s.d) + 1e-6 { 1. } else { 0. };
+    }
+    // The leads to the depot at Jichuk lie level with the mains on one side of the station only.
+    if let Some(level) = crate::seoul::map::level_lead(c, s, d) {
+        return if level { 1. } else { 0. };
     }
     let next = if d > s.d { c.stations.get(s.index + 1) } else { s.index.checked_sub(1).map(|i| &c.stations[i]) };
     if s.parallel && next.is_some_and(|n| n.parallel && n.siding.is_some()) {
@@ -368,7 +375,9 @@ fn left_edge(c: &Course, d: f64) -> f64 {
     let own = || {
         // The express pair shares the bed of the local one.
         let express = open_roads(c, d).map_or(0., |r| js::min(r[0][0], r[1][0]));
-        js::min(outer_road(c, d) + js::min(0., loop_width(c, d)), express)
+        // The third road of Gangdong, Gwangmyeongsageori and Suseo is on one side only.
+        let outer = if c.nearest(d).siding.as_deref() == Some("beyond") { 0. } else { outer_road(c, d) };
+        js::min(outer + js::min(0., loop_width(c, d)), express)
     };
     mapped_edges(c, d).map_or_else(own, |[left, _]| left)
 }
@@ -379,7 +388,7 @@ fn right_edge(c: &Course, d: f64) -> f64 {
         let far = if crate::seoul::map::has_far(&c.line) && gaebong_at(c, d).is_none() {
             js::max(gap_at(c, d), far_siding_at(c, d))
         } else {
-            gap_at(c, d) - outer_road(c, d)
+            gap_at(c, d) - if c.nearest(d).siding.as_deref() == Some("behind") { 0. } else { outer_road(c, d) }
         };
         js::max(far + js::max(0., loop_width(c, d)), express)
     };
@@ -394,7 +403,7 @@ pub fn side_roads(c: &Course, d: f64) -> impl Iterator<Item = f64> + use<> {
         let own = (lone != Some(2)).then_some(extra);
         own.into_iter().chain((lone != Some(1)).then(|| far_siding_at(c, d)))
     });
-    mapped_axes(c, d).chain(usual.into_iter().flatten())
+    mapped_axes(c, d).chain(usual.into_iter().flatten()).chain(crate::seoul::map::beside_nose(c, d))
 }
 /// Where the middle road starts to split, measured from the stop.
 fn fork_of(c: &Course, st: &Platform) -> f64 {
@@ -416,6 +425,9 @@ fn gimpo_level(st: &Platform) -> bool {
 }
 
 pub fn is_tube(c: &Course, d: f64) -> bool {
+    if crate::seoul::map::leaves_trunk(c, d) {
+        return true;
+    }
     // A train on the opposite road runs through the same bores. The numbers of
     // the stations it has passed would put the ends of a bore elsewhere.
     if let Some(lane) = &c.track.lane {
@@ -909,6 +921,10 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             // Long timbers and bearers continue under both rails in a turnout.
             // Skip the overlapping second sleeper instead of drawing two coplanar faces.
             let single = c.track.sections.is_some() && shared_route(c, d, 122.);
+            let macheon = if c.line.code == "K5" { crate::seoul::map::beside_nose(c, d).map_or(0., js::abs) } else { 0. };
+            if axis.is_some() && macheon > 0. && macheon < 2.47 {
+                return;
+            }
             let spread = if axis.is_some() {
                 0.
             } else if let Some(beside) = mapped_bearer(c, d, x) {
@@ -923,8 +939,11 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
                         if korean && four_roads(c, d) {
                             // 두 방향의 분기기는 서로 다른 자리에 있기도 하다.
                             if siding == 2 || second && siding == 0 { far_siding_at(c, d) - gap_at(c, d) } else { siding_at(c, d) }
-                        } else {
+                        } else if second {
                             0.
+                        } else {
+                            // The first bearers of the road for Macheon.
+                            -macheon
                         }
                     }
                 }
@@ -1442,10 +1461,11 @@ fn gap_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, open_bank: bool
     let apart = |d: f64| right(d) - left(d) - 2. * SLAB;
     let shallow = [a, z].iter().any(|d| c.surface_level(*d) - c.frame(*d).y < 0.8);
     let (mut a, mut z) = (a, z);
-    if shallow && (built || open_bank && !one_bed(c, a, z, left, right)) {
+    let shared = open_bank && one_bed(c, a, z, left, right);
+    if shallow && !shared && (built || open_bank && !parting_at(c, (a + z) / 2.)) {
         return;
     }
-    if shallow && !open_bank {
+    if shallow && !shared {
         let st = c.nearest((a + z) / 2.);
         let [from, to] = [-1., 1.].map(|side| platform_end(c, st, side));
         if a < from { z = js::min(z, from) } else { a = js::max(a, to) }
@@ -1457,7 +1477,7 @@ fn gap_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, open_bank: bool
         return;
     }
     // 둑에서는 loop_fill의 자갈(-0.42)과 풀(-0.4) 밑에 깐다.
-    let top = if shallow && open_bank { -0.43 } else { -0.39 };
+    let top = if shallow && shared { -0.43 } else { -0.39 };
     let centre = |d: f64| (left(d) + right(d)) / 2.;
     let half = |d: f64| js::max(0.02, apart(d)) / 2. + 0.15;
     // 무늬는 늘이기 전의 너비로 깔리므로 가운데의 실제 너비를 쓴다.
@@ -1767,6 +1787,10 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     if !crate::material::WEB_LOOK {
         for (bed, s) in [(0, -1.), (0, 1.), (1, -1.), (1, 1.)].into_iter().filter(|w| w.0 == 0 || apart_beds) {
             for (u, v) in ground_walls::pieces(c, a, z, bed, s) {
+                if slab_line(c) {
+                    cut_wall(b, u, v, s, &|d| outer_axis(c, d, s));
+                    continue;
+                }
                 let d = (u + v) / 2.;
                 let up = ground_walls::rise(c, d);
                 wall(u, v, (bed, s), if ilsan { up < RIB_TOP && ribbed_at(c, d) } else { sillim_cut::sheeted(c, d, up) });
@@ -2383,6 +2407,9 @@ fn mouth(b: &Batch, d: f64, narrow: bool, out: f64, under: f64, turned: bool, ow
     let wall = if narrow { tube_r - 0.1 } else { side };
     // Four roads share one mouth on the Gyeongin line.
     let (left, right) = own.map_or_else(|| (left_edge(c, d), right_edge(c, d)), |x| (x, x));
+    if slab_line(c) && js::truthy(out) && !narrow && under == f64::INFINITY {
+        return slab_mouth(b, d, left, right, wall, h);
+    }
     for x in [left - wall - 0.45, right + wall + 0.45] {
         b.box_(Mat::CEMENT, d, x, h / 2., 0.96, h + 1., 0.55, 0x88827d);
         b.box_(Mat::RUBBER, d, x, h * 0.5, 1.04, h - 1.3, 0.57, 0x333847);
@@ -2541,12 +2568,25 @@ pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64, street
     };
     // The loop lays the road of its branch only as far as the branch keeps to it.
     let down = c.track.lane.as_ref().map_or(c, |lane| &lane.course);
-    let cut = crate::seoul::map::party_ends(down).map(|ends| c.track.lane.as_ref().map_or(ends[0], |lane| lane.reference(ends[0])));
-    if let Some(cut) = cut.filter(|d| *d > a + 0.01 && *d < z - 0.01) {
+    let cuts = crate::seoul::map::party_ends(down).map(|ends| ends[0]).into_iter().chain(crate::seoul::map::part_ends(down));
+    let mut cuts = cuts.map(|d| c.track.lane.as_ref().map_or(d, |lane| lane.reference(d)));
+    if let Some(cut) = cuts.find(|d| *d > a + 0.01 && *d < z - 0.01) {
         let first = track_beside(c, kit, a, cut, streets.clone());
         let mut out = track_beside(c, kit, cut, z, streets);
         out.model.append(0, first.model);
         out.lamps = out.lamps.or(first.lamps);
+        if let Some(lamps) = &mut out.lamps {
+            lamps.attach(&out.model);
+        }
+        return out;
+    }
+    // Past Gangdong the branch is still in the box of Line 5, which lays all of it.
+    if let Some((five, [from, to])) = crate::seoul::map::in_nose(c, a, z) {
+        let mut b = Batch::new(c, kit, "Trackside");
+        b.streets = streets.clone();
+        let mut out = track_along(&five, kit, from, to, streets, None, |_, _, _| None);
+        out.lamps = own(&b, a, z).or(out.lamps);
+        out.model.append(0, b.finish());
         if let Some(lamps) = &mut out.lamps {
             lamps.attach(&out.model);
         }
@@ -2625,6 +2665,18 @@ fn track_along(
             super::props::placing::gear_beside(b, a, z);
             None
         });
+        model.append(0, b.finish());
+    }
+    // The bore of the other line past the wall beyond Gangdong.
+    if let Some((o, [from, to], end)) = crate::seoul::map::past_nose(c, a, z) {
+        let mut b = Batch::new(&o, kit, "Track beside");
+        b.section = Some([from, to]);
+        b.part = true;
+        b.streets = streets.clone();
+        track_span(&b, from, to, |_, _, _| None);
+        if let Some(d) = end {
+            dark_end(&b, d);
+        }
         model.append(0, b.finish());
     }
     trim_grass(&mut model);
@@ -2875,12 +2927,18 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             b.box_(Mat::RUBBER, end + c.dir * 0.4, x, 2.8, 4.3, 6.6, 0.1, 0x090b0d);
         }
     }
-    if let Some(d) = crate::seoul::map::bores_part(c) {
+    third_mouth(b, a, z);
+    macheon_mouth(b, a, z);
+    jichuk::leads_down(b, a, z);
+    split.extend(crate::seoul::map::decks_meet(c).into_iter().flatten());
+    let nose = crate::seoul::map::nose(c);
+    split.extend(nose.into_iter().flatten());
+    for (d, gap) in crate::seoul::map::bores_part(c) {
         split.push(d);
         if d >= a && d < z {
             let Proportions { side, tube_r, cy, .. } = proportions(c);
             let before = is_tube(c, d - 0.01);
-            ring_wall(b, d, if before { 1. } else { -1. }, gap_at(c, d), side, tube_r, cy);
+            ring_wall(b, d, if before { 1. } else { -1. }, gap, side, tube_r, cy);
         }
     }
     split.extend(along(c).iter().flat_map(|row| row.spans.iter().flat_map(|s| s[0])));
@@ -2935,6 +2993,9 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             continue;
         }
         rails(b, start, end, false, 0, None);
+        if nose.is_some_and(|[from, end]| mid > from && mid < end) {
+            rails(b, start, end, true, 0, Some(&|d| -crate::seoul::map::leaving_by(c, d)));
+        }
         if let Some(fork) = &fork {
             guro_viaducts(b, start, end, fork);
         }

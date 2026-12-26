@@ -307,21 +307,10 @@ fn nursery(w: &Site) {
 }
 /// Two drinks machines without a maker's mark (37271, 37598).
 fn vending(w: &Site) {
-    const CANS: [u32; 6] = [0xb03b32, 0x2f6e9c, 0xd6b13c, 0x3b8a57, 0xe3e3de, 0x7a4a33];
     for (i, u) in [-0.5, 0.5].into_iter().enumerate() {
         w.block_at(Mat::PAINT, [u, 0.96, 0.4], [0.95, 1.8, 0.74], 0xdfe1e0);
         w.block_at(Mat::BASE, [u, 0.03, 0.38], [0.9, 0.06, 0.66], 0x26282a);
-        w.block_at(Mat::RUBBER, [u, 1.32, 0.776], [0.8, 0.92, 0.012], 0x1b2126);
-        for row in 0..3 {
-            let h = 0.94 + f64::from(row) * 0.3;
-            w.block_at(Mat::LIGHT, [u, h, 0.784], [0.78, 0.018, 0.012], 0xe8edf0);
-            for k in 0..6 {
-                let can = CANS[(k * 2 + row as usize * 3 + i) % 6];
-                w.block_at(Mat::PAINT, [u + (k as f64 - 2.5) * 0.125, h + 0.11, 0.786], [0.07, 0.17, 0.012], can);
-            }
-        }
-        w.block_at(Mat::STEEL, [u + 0.28, 0.7, 0.778], [0.2, 0.24, 0.014], 0x9a9fa3);
-        w.block_at(Mat::RUBBER, [u - 0.12, 0.38, 0.778], [0.5, 0.2, 0.014], 0x1b1d1f);
+        super::drinks_case::drinks(w.b, w.d + u, w.x + w.s * 0.77, w.s, w.y, 0.95, i);
     }
     w.b.face(Mat::SHADOW, w.d, w.x + w.s * 0.5, w.y + 0.018, 1.7, 2.4, 0., WHITE, -HALF);
 }

@@ -6,6 +6,7 @@ use super::mapped_roads::mapped_axes;
 use super::other_lines::{CLEAR, along, dug};
 use super::way::{far_siding_at, gap_at, proportions, siding_at};
 use crate::seoul::map::l1::{calling_road, open_roads};
+use crate::seoul::map::leads;
 use crate::course::Course;
 use crate::js;
 use crate::seoul::seongsu::{seongsu_cell, yard_cell};
@@ -151,6 +152,16 @@ impl Clearance {
             }
         }
         run(c, past_ends(c, 180.), top, &mut push);
+        // 지축의 기지선. 구내 선로에 잇는 끝에서는 그 선로가 가려지지 않게 멈춘다.
+        for (i, lead) in super::jichuk::home(c).map_or(&[][..], leads).iter().enumerate() {
+            let c = super::jichuk::home(c).unwrap_or(c);
+            let [from, to] = lead.span();
+            for d in js::upto(from + 4., to, 3.) {
+                let p = c.place(d, lead.at(d) * c.layout_sign(d), 0.);
+                let rail = p.y - super::jichuk::fall(c, i, d);
+                push(Sample { x: p.x, z: p.z, rail, roof: rail + top, r: 3.27, track: true });
+            }
+        }
         // 옹벽 사이로 내려가는 옆 노선. 두 노선의 장면에서 같은 땅과 건물이 보이게 한다.
         for (o, span) in dug(c) {
             run(&o, span, top, &mut push);

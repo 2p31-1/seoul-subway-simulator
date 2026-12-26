@@ -117,7 +117,7 @@ pub fn islands(
         let middle = |u: f64| mid + u - AISLE - BLOCK / 2.;
         for k in [-1., 1.] {
             let cut = if dir * k > 0. && station_hall(&b.course, st).is_some() { hall_sill(f) } else { upper };
-            access(b, &middle, AISLE + BLOCK, f, roof, upper, &line.bank(k, bank), white, dir * k, &Access { open: true, ..Access::new(cut) });
+            access(b, &middle, AISLE + BLOCK, f, roof, upper, &line.bank(k, bank), white, &Access { open: true, ..Access::new(cut) });
         }
         if let Some(posts) = &plan.posts {
             stands.posts.extend(row.posts(posts, 0.));
@@ -257,7 +257,7 @@ impl Shut<'_> {
         for k in [-1., 1.] {
             let line = line.bank(k, bank);
             let kind = Access { open: true, unlit: true, ..Access::new(roof + 0.6) };
-            access(b, &middle, AISLE + BLOCK, f, roof, roof + 0.6, &line, tint(0xb9b8b3, 0.4), b.course.dir * k, &kind);
+            access(b, &middle, AISLE + BLOCK, f, roof, roof + 0.6, &line, tint(0xb9b8b3, 0.4), &kind);
         }
     }
 }

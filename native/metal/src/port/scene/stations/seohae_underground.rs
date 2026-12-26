@@ -40,8 +40,11 @@ pub fn seohae_underground(c: &Course, st: &Platform) -> Option<Interior> {
         return None;
     }
     let code = &*st.stop.code;
+    if code == "S14" {
+        return Some(Interior::Wonjong);
+    }
     if st.layout.as_deref() != Some("side") {
-        return (code == "S14").then_some(Interior::Wonjong);
+        return None;
     }
     let enamel = |color, base| Some(Post { base: Some(base), ..Post::new(Kind::Enamel, color) });
     Some(Interior::Usual(match code {

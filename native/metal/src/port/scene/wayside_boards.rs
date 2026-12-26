@@ -476,6 +476,15 @@ mod tests {
                 let plan = WaysidePlan::of(&c);
                 let boards = plan.sites.iter().filter_map(|s| if let WaysideSite::Marker(m) = s { Some(*m) } else { None });
                 let posts: Vec<(f64, bool)> = boards.map(|m| (m.post.unwrap_or(m.d), matches!(m.kind, MarkerKind::Curve { .. }))).collect();
+                // Where to look at the boards that stand far from the origin.
+                let far = posts.iter().filter(|p| p.1 && !c.tunnel(p.0)).filter(|p| {
+                    let at = c.frame(p.0);
+                    js::abs(at.x) > 32768.0_f64 || js::abs(at.z) > 32768.0_f64
+                });
+                for &(d, _) in far.take(3) {
+                    let stop = c.nearest(d);
+                    println!("far curve {line} {dir:+} {} {:+.1}", stop.stop.name, d - stop.d);
+                }
                 for &(d, _) in posts.iter().filter(|p| p.1 && !c.tunnel(p.0)) {
                     let at: f64 = stone_at(&c, d);
                     if at > d + 1.0_f64 && at < d + 1.4_f64 { behind += 1 } else { other += 1 }

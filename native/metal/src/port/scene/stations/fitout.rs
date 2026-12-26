@@ -10,6 +10,9 @@ use super::migeum_wall::migeum_wave;
 use super::seohyeon_wall::seohyeon_bay;
 use super::smoke_glass::smoke_glass;
 use super::suseo_wall::suseo_bay;
+use super::fire_case::{Coat, fire_case};
+use super::metro_gates::{Body, Trim, metro_gate};
+use super::moving_stairs::{Climb, Side};
 use super::wall_calls::{hydrant, notice, telephone};
 use super::shinbundang::shinbundang;
 use crate::course::{Course, Platform};
@@ -35,7 +38,10 @@ pub enum Inlay {
     /// Pale bands from the doors past the middle, and between them dark ones that
     /// come from the wall.
     Stagger,
+    /// One dark bar at every column, from there to the wall.
     Long,
+    /// Broad courses across the aisle joined at one end in pairs.
+    Hoops,
     Weave,
     Chevron,
     Rows,
@@ -1832,6 +1838,36 @@ impl Room<'_> {
             b.sweep(stone, a, z, &[P(at(width - 0.36), f + 0.005), P(at(width - 0.02), f + 0.005)], color, 1., 3.2);
             return;
         }
+        if kind == Inlay::Long {
+            // One bar in line with every column, across the aisle behind it
+            // (#407, #960, #994, #1002, #579, #581). Migeum has them without
+            // columns (#961). Lengths are estimates from the columns.
+            let (pitch, first, last) = match &fit.columns {
+                _ if from < 0. => (9.6, middle - 1.25, middle + 1.25),
+                Some(c) => (c.pitch, c.u + c.r + 0.45, width - 0.3),
+                None => (9.6, width - 3.2, width - 0.7),
+            };
+            for d in self.marks(pitch, pitch / 2.) {
+                if !self.in_well(d, 2.) {
+                    b.box_(stone, d, at((first + last) / 2.), f + 0.004, last - first, 0.007, 0.2, color);
+                }
+            }
+            return;
+        }
+        if kind == Inlay::Hoops {
+            // Moran (#87): grey granite in the shape of a U, open to the doors.
+            // The spacing is an estimate.
+            for d in self.marks(7.2, 1.8) {
+                if self.in_well(d, 1.8) {
+                    continue;
+                }
+                for o in [-1.2, 1.2] {
+                    b.box_(stone, d + o, at(middle), f + 0.004, to - from, 0.007, 0.6, color);
+                }
+                b.box_(stone, d, at(to - 0.3), f + 0.004, 0.6, 0.007, 1.8, color);
+            }
+            return;
+        }
         if kind == Inlay::Stagger {
             // Photos 24887, 18826 and 19681. The spacing is an estimate.
             for (i, d) in self.marks(2.4, 0.).into_iter().enumerate() {
@@ -1975,19 +2011,23 @@ impl Room<'_> {
                 return;
             }
             Inlay::Checker => {
-                // Chequered field of small slabs along the wall, broken at intervals.
-                for d in self.marks(6., 0.) {
-                    for i in 0..9 {
-                        for j in 0..3 {
-                            if (i + j) % 2 == 0 {
-                                continue;
-                            }
-                            let (l, u) = (d - 1.8 + f64::from(i) * 0.4, to - 0.75 - f64::from(j) * 0.4);
-                            if self.in_well(l, 0.3) || u < from {
-                                continue;
-                            }
-                            let p = |o: f64, k: f64| b.coord(l + o * 0.2, at(u + k * 0.2), f + 0.008);
-                            b.quad(stone, p(-1., -1.), p(1., -1.), p(1., 1.), p(-1., 1.), color, 1.);
+                // Two columns of small slabs in turn all along the wall, and at
+                // intervals a field of three by four inside the doors (#562, #30458).
+                // How far apart the fields lie is an estimate.
+                const SLAB: f64 = 0.4;
+                let square = |l: f64, u: f64| {
+                    if !self.in_well(l, 0.7) {
+                        let p = |o: f64, k: f64| b.coord(l + o * SLAB / 2., at(u + k * SLAB / 2.), f + 0.008);
+                        b.quad(stone, p(-1., -1.), p(1., -1.), p(1., 1.), p(-1., 1.), color, 1.);
+                    }
+                };
+                for (i, d) in numbered(SLAB) {
+                    square(d, to - 0.1 - i % 2. * SLAB);
+                }
+                for d in self.marks(12., 3.) {
+                    for i in 0..4 {
+                        for j in (0..3).filter(|j| (i + j) % 2 == 0) {
+                            square(d + (f64::from(i) - 1.5) * SLAB, from + 0.3 + f64::from(j) * SLAB);
                         }
                     }
                 }
@@ -2048,8 +2088,6 @@ impl Room<'_> {
             let u = from + (to - from) * [0.16, 0.62, 0.36, 0.84, 0.5][(i % 5.) as usize];
             if kind == Inlay::Squares {
                 b.box_(stone, d, at(u), f + 0.004, 0.58, 0.007, 0.58, color);
-            } else if kind == Inlay::Long {
-                b.box_(stone, d, at(u), f + 0.004, 0.15, 0.007, 1.18, color);
             } else {
                 b.box_(stone, d, at(u), f + 0.004, 1.18, 0.007, 0.15, color);
             }
@@ -2088,33 +2126,51 @@ impl Room<'_> {
         }
         let (run, rise) = (GOING, RISE);
         let steps = js::min(if self.hall || up { CLIMB } else { 20. }, js::floor(shaft / run));
-        let slope = js::atan(rise / run);
-        let length = js::hypot(&[run, rise]) * steps;
         for i in js::range(0., steps) {
             let h = rise * (i + 1.);
             let t = (i + 0.5) * run;
             b.box_(Mat::LIGHT, along(t), lane(2.08), f + h / 2., 1.14, h, run + 0.002, if i % 2. != 0. { 0x8b8a85 } else { 0x93928c });
             b.box_(Mat::PAINT, along(t - 0.13), lane(2.08), f + h + 0.002, 1.14, 0.012, 0.04, 0x55585a);
             for u in [0.42, 1.08] {
-                b.box_(Mat::RUBBER, along(t), lane(u), f + h / 2., 0.62, h, run + 0.002, 0x24272a);
-                b.box_(Mat::STEEL, along(t - 0.13), lane(u), f + h, 0.6, 0.008, 0.03, 0x777b7e);
+                b.box_(Mat::RUBBER, along(t), lane(u), f + h / 2. - 0.01, 0.62, h - 0.02, run + 0.002, 0x24272a);
             }
         }
-        let rail = |u: f64, color: u32, key: Mat, deep: f64, h: f64| {
-            b.box_r(key, along(steps * run / 2.), lane(u), f + steps * rise / 2. + h, 0.06, deep, length, color, 0., e * slope, 0.)
-        };
-        for u in [0.08, 0.75, 1.42] {
-            rail(u, 0x8b9094, Mat::STEEL, 0.26, 0.2);
-            rail(u, 0x2f7a62, Mat::GLASS, 0.6, 0.62);
-            rail(u, 0x191c1e, Mat::RUBBER, 0.08, 0.95);
-            b.box_(Mat::STEEL, along(-0.4), lane(u), f + 0.45, 0.1, 0.9, 0.7, 0x9a9ea1);
-            b.box_(Mat::RUBBER, along(-0.45), lane(u), f + 0.94, 0.11, 0.09, 0.86, 0x1b1e20);
-            b.box_(Mat::STEEL, along(-1.1), lane(u), f + 0.5, 0.13, 1., 0.13, 0xc3c7c9);
-            b.box_(Mat::LIGHT, along(-1.17), lane(u), f + 0.86, 0.08, 0.08, 0.02, if u < 1. { 0x3fae66 } else { 0xc64336 });
+        // Escalators between green panes (24887, 41320, 581, 29521).
+        let climb = Climb { b, d: start, way: e, f, steps, run, rise, drift: 0., crest: false };
+        for u in [0.415, 1.085] {
+            climb.treads(lane(u), 0.54);
+            climb.plate(lane(u), 0.55);
         }
-        rail(2.68, 0x9da2a5, Mat::STEEL, 0.05, 0.95);
-        rail(2.68, 0x9da2a5, Mat::STEEL, 0.04, 0.5);
-        b.box_(Mat::STEEL, along(-0.42), lane(0.75), f + 0.008, 1.3, 0.016, 0.8, 0x7a7e80);
+        for u in [0.08, 0.75, 1.42] {
+            climb.side(lane(u), Side::Tint(0x2f7a62));
+        }
+        climb.post(lane(0.08), true);
+        climb.post(lane(1.42), false);
+        // Two round rails on posts over the side of the stairs. They end level
+        // before the first step.
+        {
+            const PIPE: u32 = 0xb4b8ba;
+            let line = |t: f64| f + rise * js::max(0., t) / run;
+            let bay = (steps * run - 0.3) / js::max(1., js::round((steps * run - 0.3) / 1.5));
+            let mut ends: Vec<f64> = vec![-0.3];
+            ends.extend(js::upto(0.3, steps * run + 0.01, bay));
+            for (i, &t) in ends.iter().enumerate() {
+                b.rod(Mat::STEEL, b.coord(along(t), lane(2.7), line(t) + if t > 0. { 0.1 } else { 0. }), b.coord(along(t), lane(2.7), line(t) + 0.93), 0.02, PIPE, 0.);
+                if i > 0 {
+                    // From level to sloping at the first step.
+                    let from = ends[i - 1];
+                    let mut parts = vec![from, t];
+                    if from < 0. {
+                        parts.insert(1, 0.);
+                    }
+                    for p in parts.windows(2) {
+                        for h in [0.5, 0.93] {
+                            b.rod(Mat::STEEL, b.coord(along(p[0]), lane(2.7), line(p[0]) + h), b.coord(along(p[1]), lane(2.7), line(p[1]) + h), 0.022, PIPE, 0.);
+                        }
+                    }
+                }
+            }
+        }
         b.sweep(
             self.studs(),
             js::min(along(-1.75), along(-1.45)),
@@ -2137,22 +2193,27 @@ impl Room<'_> {
             if shaft - foot > 0.05 {
                 b.quad(skin, p(foot, 0.), p(shaft, 0.), p(shaft, top - f), p(foot, top - f), cladding, pitch);
             }
-            b.quad(Mat::BASE, p(0., 0.), p(shaft, 0.), p(shaft, fit.skirt), p(0., fit.skirt), black, 1.);
+            // The skirting lies over the cladding and ends with it at the first step.
+            let low = |t: f64, h: f64| b.coord(along(t), lane(u + if u < 0. { -0.005 } else { 0.005 }), f + h);
+            let t = js::max(0., (fit.skirt - 0.12) * run / rise);
+            b.quad(Mat::BASE, low(0., 0.), low(t, 0.), low(t, fit.skirt), low(0., js::min(0.12, fit.skirt)), black, 1.);
+            b.quad(Mat::BASE, low(t, 0.), low(shaft, 0.), low(shaft, fit.skirt), low(t, fit.skirt), black, 1.);
             for t in js::upto(1.2, foot, 1.2) {
-                b.box_(Mat::PAINT, along(t), lane(u), f + rise * t / run / 2., 0.008, rise * t / run, 0.012, joint);
+                let h = rise * t / run + 0.12;
+                b.box_(Mat::PAINT, along(t), lane(u), f + h / 2., 0.008, h, 0.012, joint);
             }
         }
         // Panelled back of the shaft with the doors of a store room and a grille.
-        self.clad(along(shaft), lane(1.37), (f + top) / 2., [2.7, top - f, 0.06], core, 1.62);
+        self.clad(along(shaft), lane(1.37), (f + top) / 2., [2.77, top - f, 0.06], core, 1.62);
         let back = along(shaft) + e * 0.034;
         for u in [0.5, 2.24] {
             b.box_(Mat::PAINT, back, lane(u), (f + top) / 2., 0.012, top - f, 0.008, joint);
         }
         let [_, course] = fit.panel;
         for h in js::upto(course, top - f, course) {
-            b.box_(Mat::PAINT, back, lane(1.37), f + h, 2.7, 0.012, 0.008, joint);
+            b.box_(Mat::PAINT, back, lane(1.37), f + h, 2.77, 0.012, 0.008, joint);
         }
-        b.box_(Mat::BASE, back, lane(1.37), f + fit.skirt / 2., 2.7, fit.skirt, 0.02, black);
+        b.box_(Mat::BASE, back, lane(1.37), f + fit.skirt / 2., 2.77, fit.skirt, 0.02, black);
         b.box_(Mat::STEEL, back, lane(1.37), f + 1.07, 1.7, 2.14, 0.02, 0x9a9fa2);
         for o in [-1., 1.] {
             b.box_(Mat::PAINT, back + e * 0.012, lane(1.37 + o * 0.4), f + 1.05, 0.77, 2.04, 0.02, 0xc3c5c4);
@@ -2672,7 +2733,7 @@ impl Room<'_> {
                 b.box_(Mat::LIGHT, d, x + s * 0.05, f + 1.2, 0.08, 1.5, 1.1, 0xaeb6ba);
                 b.box_(Mat::STEEL, d, x + s * 0.03, f + 1.2, 0.05, 1.62, 1.22, 0x4b4f53);
             } else if !super::kx_gtx::wall_board(b, &self.st.stop.code, [d, x, f], s) {
-                b.box_(Mat::STEEL, d - 0.5, x + s * 0.03, f + 0.95, 0.05, 1.2, 0.8, 0xb9bcbd);
+                fire_case(b, d - 0.5, x, s, f, Coat::Steel, [0.8, 1.3, 0.3]);
                 b.box_(Mat::STEEL, d + 0.5, x + s * 0.03, f + 0.95, 0.05, 1.2, 0.8, 0xb9bcbd);
                 // Emergency telephone sign: a white handset on a red plate.
                 b.box_(Mat::PAINT, d + 1.2, x + s * 0.02, f + 2., 0.03, 0.28, 0.28, 0xb5332c);
@@ -2696,7 +2757,6 @@ impl Room<'_> {
     /// Two drinks machines and a plain cabinet, 0.75 m deep, on the wall.
     fn machines(&self, d: f64, x: f64, s: f64) {
         let &Self { b, f, .. } = self;
-        let cans = [0xb03b32, 0x2f6e9c, 0xd6b13c, 0x3b8a57, 0xe3e3de, 0x7a4a33];
         for (i, color) in [0xdcdedd, 0x5e666c, 0xd9d2a8].into_iter().enumerate() {
             let (q, front) = (d + (i as f64 - 1.) * 1.04, x + s * 0.76);
             b.box_(Mat::PAINT, q, x + s * 0.39, f + 0.94, 0.74, 1.84, 0.98, color);
@@ -2707,17 +2767,11 @@ impl Room<'_> {
                 b.box_(Mat::STEEL, q - 0.38, front, f + 0.8, 0.02, 0.2, 0.03, 0x55595c);
                 continue;
             }
-            b.box_(Mat::RUBBER, q - 0.1, front, f + 1.2, 0.012, 1.02, 0.68, 0x1b2126);
-            for row in 0..4 {
-                let h = row as f64 * 0.25;
-                b.box_(Mat::LIGHT, q - 0.1, front + s * 0.008, f + 0.8 + h, 0.012, 0.018, 0.66, 0xe8edf0);
-                for k in 0..5 {
-                    let can = cans[(k * 2 + row * 3 + i) % 6];
-                    b.box_(Mat::PAINT, q - 0.1 + (k as f64 - 2.) * 0.126, front + s * 0.01, f + 0.9 + h, 0.012, 0.15, 0.07, can);
-                }
+            if i == 0 {
+                super::drinks_case::drinks(b, q, front, s, f, 0.98, 1);
+            } else {
+                super::drinks_case::spirals(b, q, front, s, f, 0.98, true);
             }
-            b.box_(Mat::STEEL, q + 0.37, front, f + 1.16, 0.014, 0.4, 0.14, 0x9a9fa3);
-            b.box_(Mat::RUBBER, q - 0.1, front, f + 0.42, 0.014, 0.2, 0.6, 0x1b1d1f);
         }
         b.face(Mat::SHADOW, d, x + s * 0.5, f + 0.026, 1.7, 3.6, 0., WHITE, -HALF);
     }
@@ -3091,9 +3145,7 @@ impl Room<'_> {
             let span = width - 2.7;
             for i in (0..5).map(f64::from) {
                 let x = centre + (i - 2.) * span / 5.;
-                b.box_(Mat::STEEL, g, x, f + 0.5, 0.2, 1., 1.3, 0xb7bbbd);
-                b.box_(Mat::RUBBER, g, x, f + 1.02, 0.21, 0.05, 1.32, 0x26292c);
-                b.box_(Mat::LIGHT, g - e * 0.67, x, f + 0.82, 0.1, 0.1, 0.02, if i % 2. != 0. { 0x3fae66 } else { 0xc64336 });
+                metro_gate(b, g, x, f, Body::Trim(Trim::Bronze), false, |s| (i % 2. != 0.) == (s != e));
                 let lane = span / 5. - 0.5;
                 if i == 2. && !WEB_LOOK {
                     // The flaps of the lane people walk through are drawn in.

@@ -17,6 +17,7 @@ use super::seoul_facades::{BARK, SeoulBlock, SeoulBlocks, dangsan_infill, seoul_
 use super::seoul_icons::{SeoulIcons, seoul_icon};
 use super::seoul_landmarks::{noryangjin_market, on_horizon};
 use super::stations::arex_hall_cheongna::cheongna_site;
+use super::stations::exit_walk::exit_walks;
 use super::stations::street_lifts::street_lifts;
 use super::stations::line34_town::{has_line34_landmark, line34_landmarks};
 use super::stations::line78_town::{has_landmark, line78_landmarks};
@@ -175,7 +176,7 @@ impl City {
     pub fn covering(&self, x: f64, z: f64) -> f64 {
         let ground = self.land.ground(x, z);
         match self.town.cover(key(x, z), x, z) {
-            Some(rise) if !town::masked(&self.clearance, x, z, ground) => self.town.level(key(x, z), &*self.land, x, z).unwrap_or(ground) + rise,
+            Some(rise) if !town::masked(&self.clearance, x, z, ground) && !self.land.hollow(x, z) => self.town.level(key(x, z), &*self.land, x, z).unwrap_or(ground) + rise,
             _ => f64::NEG_INFINITY,
         }
     }
@@ -221,7 +222,10 @@ impl City {
         }
         super::stations::plaza::plaza(&b.batch, land, floor, k, self.park);
         subway_entrances(&b.batch, land, k);
-        street_lifts(&b.batch, land, k);
+        let middle = |i: i32| (f64::from(i) + 0.5) * 176.;
+        let (roof, road) = (|x: f64, z: f64| self.roof(x, z), self.streets(street_cell(middle(k.0), middle(k.1))));
+        street_lifts(&b.batch, land, k, &roof, &road);
+        exit_walks(&b.batch, land, k, &roof, &road);
         line78_landmarks(&b.batch, land, k, mode);
         line34_landmarks(&b.batch, land, k, mode);
         if k == (-39, 20) {

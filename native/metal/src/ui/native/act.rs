@@ -1,5 +1,8 @@
 //! Everything which can be pointed at.
-use crate::touch::{Fly, trip::View};
+use crate::{
+    report::Kind,
+    touch::{Fly, trip::View},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Act {
@@ -50,6 +53,8 @@ pub enum Act {
     Skip,
     /// Held to move the free camera on a touch screen.
     Fly(Fly),
+    /// Fly faster or slower from now on.
+    Pace(bool),
     ResetCamera,
     Turn,
     Exit,
@@ -59,6 +64,10 @@ pub enum Act {
     CloseStops,
     /// List of the stops, which scrolls.
     Stops,
+    /// The sheet to go straight to a station, with this one chosen, and off.
+    Stations,
+    Halt(u16),
+    Go,
     /// Background of a menu.
     Shade,
     /// The menu itself, which scrolls in a low window.
@@ -120,12 +129,12 @@ pub enum Act {
     Weather(u8),
     Toggle(Toggle),
     Slide(Bar),
-    /// The lever as it comes with the app.
-    PlainLever,
+    /// The sizes of the controls as they come with the app.
+    PlainSizes,
     Done,
     Sources,
-    /// Tell of a problem, in the browser.
-    Report,
+    /// Tell of a problem or a difference, in the browser.
+    Report(Kind),
     /// The sheet for names and marks, and its fields.
     Names,
     Word(Word),
@@ -209,6 +218,8 @@ pub enum Bar {
     /// How large the lever for a finger is, and how high.
     Lever,
     LeverPlace,
+    /// How large the buttons to walk and fly are.
+    Pad,
 }
 
 /// What the click on a name leads to.

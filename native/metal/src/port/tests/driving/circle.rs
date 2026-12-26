@@ -47,9 +47,10 @@ fn by_hand(s: &mut Simulation) {
         Phase::Closed if s.buzzer == 0. && s.stage > 1. => s.set_notch(3),
         Phase::Driving => {
             let left = s.remaining();
-            let wanted = f64::min((2. * 0.45 * (left - 0.3).max(0.)).sqrt(), 13.);
+            // 제동이 듣기까지 걸리는 시간만큼 앞서 건다.
+            let wanted = f64::min((2. * 0.45 * (left - 1.8 * s.speed - 0.3).max(0.)).sqrt(), 13.);
             let over = s.speed - wanted;
-            s.set_notch(if left < 0.5 || over > 1.5 { -6 } else if over > 0. { -3 } else if over < -1. || s.speed < 0.4 { 2 } else { 0 });
+            s.set_notch(if left < 0.5 || over > 1.5 { -6 } else if over > 0. { -3 } else if over < -1. || s.speed < 0.15 && left > 1.2 { 2 } else { 0 });
         }
         _ => {}
     }
@@ -147,7 +148,7 @@ fn the_train_goes_round_and_round() {
 #[test]
 fn a_driver_brings_the_train_round_by_hand() {
     for (dir, booked) in [(1., true), (-1., true), (1., false)] {
-        let booking = booked.then(|| train("강남", dir, 0., 9. * 3600., 1));
+        let booking = booked.then(|| train("강남", dir, 0., 9. * 3600., 2));
         let mut s = aboard("강남", dir, booking.as_ref(), Mode::Drive);
         for _ in 0..9000 {
             if s.target == s.last && s.phase == Phase::Closed {
@@ -164,7 +165,7 @@ fn a_driver_brings_the_train_round_by_hand() {
             assert!(s.phase != Phase::End && s.derailment.is_none(), "{dir} {booked}: {:?}", s.phase);
         }
         assert!(s.current == 1 && s.stopped(), "{dir} {booked}: {} {:?} {}", s.current, s.phase, s.position);
-        assert!(s.goes_round() && !s.ato, "{dir} {booked}");
+        assert!(s.goes_round() && !s.ato, "{dir} {booked}: {} {}", s.plan.bound(), s.ato);
     }
 }
 

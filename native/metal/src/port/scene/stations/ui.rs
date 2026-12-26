@@ -1,4 +1,5 @@
 //! src/scene/stations/ui.ts
+use super::fire_case::{Coat, fire_case};
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
@@ -112,14 +113,7 @@ pub fn ui_lamps(b: &Batch, [a, z]: [f64; 2], first: f64, x: f64, y: f64, doors: 
 /// Off-white fire cabinet let into the side wall (photograph 965): bell and
 /// call button above, a plain door with a dark pull below.
 pub fn ui_hydrant(b: &Batch, d: f64, wall: f64, f: f64) {
-    let x = wall + 0.05;
-    let front = x + 0.052;
-    b.box_(Mat::BASE, d, x, f + 0.84, 0.1, 1.42, 1.3, 0xdeddd6);
-    b.box_(Mat::BASE, d, front, f + 1.02, 0.004, 0.012, 1.24, 0x8b8c88);
-    b.box_(Mat::BASE, d + 0.5, front + 0.004, f + 0.62, 0.016, 0.2, 0.05, 0x3d4244);
-    b.box_(Mat::PAINT, d - 0.3, front + 0.012, f + 1.29, 0.03, 0.17, 0.17, 0xb5281f);
-    b.box_(Mat::PAINT, d, front + 0.008, f + 1.31, 0.02, 0.075, 0.13, 0xc23a2c);
-    b.box_(Mat::BASE, d + 0.42, front + 0.006, f + 1.29, 0.014, 0.2, 0.13, 0x33383b);
+    fire_case(b, d, wall, 1., f, Coat::White, [1.1, 1.42, 0.13]);
 }
 
 /// Timber slab between two charcoal end panels, with two low arm rests.

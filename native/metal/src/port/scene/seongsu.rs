@@ -238,6 +238,22 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
                 return v3(x + right.x * offset, y + h * js::cos(roll) + r * js::sin(roll), v + right.z * offset);
             }
         };
+        // 전선을 잡는 줄은 급한 곡선에서 20 m마다, 구내의 빔에서는 30 m마다다. 20 m는 추정이다.
+        let bay = if yard { 6. } else { 4. };
+        let pulled = |i: f64| {
+            let row = |i: f64| rows[js::max(0., js::min(last, i)) as usize][k as usize];
+            let (o, p, q) = (row(i), row(i - 2.), row(i + 2.));
+            let right = *v3(p[2] - q[2], 0., q[0] - p[0]).normalize();
+            let bow = ((p[0] + q[0]) / 2. - o[0]) * right.x + ((p[2] + q[2]) / 2. - o[2]) * right.z;
+            if js::abs(bow) > 100. / 3200. { -0.2 * js::sign(bow) } else if (i / bay) % 2. == 0. { 0.2 } else { -0.2 }
+        };
+        // 잡은 줄 사이를 곧게 지나는 전선의 점.
+        let strung = |i: f64, h: f64| {
+            let u = js::floor(i / bay) * bay;
+            let v = js::min(u + bay, last);
+            let t = if v > u { (i - u) / (v - u) } else { 0. };
+            *section(u)(pulled(u), h).lerp(section(v)(pulled(v), h), t)
+        };
         for i in js::range(0., last) {
             let extension = yard && i >= buffers;
             let outer = if extension { k == 1. || k == 2. } else { k == 0. || k == 3. };
@@ -279,9 +295,9 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
                 b.rod(Mat::SLEEPER, tie(-1.24), tie(1.24), 0.07, 0x938c81, 0.24);
             }
             for h in [5.5, 6.26] {
-                b.rod(Mat::STEEL, p(0., h), q(0., h), 0.018, 0x70523d, 0.);
+                b.rod(Mat::STEEL, strung(i, h), strung(i + 1., h), 0.018, 0x70523d, 0.);
             }
-            b.rod(Mat::STEEL, p(0., 5.5), p(0., 6.26), 0.015, 0x70523d, 0.);
+            b.rod(Mat::STEEL, strung(i, 5.5), strung(i, 6.26), 0.015, 0x70523d, 0.);
             if yard && !outer {
                 continue;
             }
@@ -313,6 +329,14 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
                 b.rod(Mat::STEEL, p(edge, 0.93), q(edge, 0.93), 0.04, 0x707571, 0.);
                 b.rod(Mat::STEEL, p(edge, 0.24), p(edge, 0.93), 0.04, 0x707571, 0.);
             }
+            if !yard && i % bay == 0. {
+                let x = pulled(i);
+                b.rod(Mat::STEEL, p(edge, -0.4), p(edge, 6.7), 0.118, 0x878885, 0.);
+                b.rod(Mat::STEEL, p(edge, 6.5), p(x, 6.5), 0.091, 0x878885, 0.);
+                b.rod(Mat::STEEL, p(x, 6.5), p(x, 6.26), 0.058, 0x454341, 0.);
+                // 전차선을 잡는 당김쇠.
+                b.rod(Mat::STEEL, p(edge, 5.75), p(x, 5.53), 0.03, 0x878885, 0.);
+            }
             if i % 6. != 0. {
                 continue;
             }
@@ -326,10 +350,6 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
                 let out = *v.clone().sub(u).normalize();
                 let foot = [*u.clone().add_scaled_vector(out, -2.32), *v.clone().add_scaled_vector(out, 2.32)];
                 yard_portal(b, foot, &(near..=far).map(road).collect::<Vec<_>>());
-            } else if !yard {
-                b.rod(Mat::STEEL, p(edge, -0.4), p(edge, 6.7), 0.118, 0x878885, 0.);
-                b.rod(Mat::STEEL, p(edge, 6.5), p(0., 6.5), 0.091, 0x878885, 0.);
-                b.rod(Mat::STEEL, p(0., 6.5), p(0., 6.26), 0.058, 0x454341, 0.);
             }
             if !stands(junction, k as usize, i as usize) {
                 continue;

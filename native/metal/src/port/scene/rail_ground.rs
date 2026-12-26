@@ -1189,7 +1189,7 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
             continue;
         }
         let Some(PierSite { d, posts }) = rail_pier_site(c, at, &centre, &[0.]) else { continue };
-        if d < a || d >= z || deck.is_some_and(|p| d < p.a + 2. || d >= p.z - 2.) || under_truss(c, d) {
+        if d < a || d >= z || deck.is_some_and(|p| d < p.a + 2. || d >= p.z - 2.) || under_truss(c, d) || crate::seoul::map::lead_below(c, d) {
             continue;
         }
         if room.is_some_and(|[u, v]| d > u - 1.2 && d < v + 1.2) {

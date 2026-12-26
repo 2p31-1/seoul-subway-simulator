@@ -11,6 +11,7 @@ use super::props::placing::platform::under_island::Stands;
 use super::signs::{SignKey, Signs};
 use super::spare_cars::{car_centres, chains};
 use super::stations::line2_campus::print;
+use super::stations::moving_stairs::{Climb, Side};
 use super::stations::nine_machines::{lift_block, machines, row_at, safety_zone};
 use super::stations::nine_median::nine_median;
 use super::stations::nine_relief::{relief, relief_at};
@@ -183,6 +184,8 @@ enum Gate {
 /// those who walk up to it. Sizes are estimates. The posts of the `first` part
 /// of the line are dark steel without notices (32430, 32393 and 32347).
 fn landing(b: &Batch, along: &dyn Fn(f64) -> f64, [x, f, half]: [f64; 3], right: f64, gate: Gate, first: bool) {
+    // Clear of the round ends of the handrails.
+    const POST: f64 = -1.7;
     let dark = gate == Gate::Dark;
     let plain = first && !WEB_LOOK;
     for o in [-1., 0., 1.] {
@@ -190,16 +193,16 @@ fn landing(b: &Batch, along: &dyn Fn(f64) -> f64, [x, f, half]: [f64; 3], right:
             continue;
         }
         let q = x + o * half;
-        let p = along(-0.93);
-        let e = along(if o == 0. { -0.6 } else { 0.75 });
+        let p = along(POST);
+        let e = along(-1.16);
         b.box_(Mat::STEEL, p, q, f + 0.5, 0.09, 1., 0.09, if dark || plain { 0x2c3033 } else { 0xe4e5e3 });
         b.box_(Mat::RUBBER, p, q, f + 1.03, 0.092, 0.13, 0.092, 0x1c1e20);
         if !WEB_LOOK {
-            let front = along(-0.93 - 0.0475);
+            let front = along(POST - 0.0475);
             b.box_(Mat::RUBBER, p, q, f + 0.06, 0.1, 0.12, 0.1, 0x1c1e20);
             for h in [0.42, 0.54, 0.66, 0.78].into_iter().filter(|_| !plain) {
                 b.box_(Mat::PAINT, front, q, f + h, 0.062, 0.075, 0.004, 0xf0bf1e);
-                b.box_(Mat::RUBBER, along(-0.93 - 0.05), q, f + h, 0.026, 0.04, 0.003, 0x24272a);
+                b.box_(Mat::RUBBER, along(POST - 0.05), q, f + h, 0.026, 0.04, 0.003, 0x24272a);
             }
             // The escalator on the right runs up, the one on the left comes down.
             let closed = o * right < 0. && !matches!(gate, Gate::Beside(_));
@@ -756,8 +759,8 @@ pub fn nine_station(
         let split = beside(code);
         let on = beyond(dir).map(|hall| &hall.flights[0]);
         let (run, rise) = if on.is_some() { (0.292, 0.157) } else { (0.32, 0.17) };
-        let angle = dir * js::atan(rise / run);
         let count = on.map_or(28., |flight| flight.count);
+        let climb = Climb { b, d: along(-run / 2.), way: dir, f, steps: count, run, rise, drift: 0., crest: false };
         // Middle and width of each lane, and whether it is the fixed stairs.
         let half = width * 0.5;
         let lanes = match pair_belt(code) {
@@ -775,10 +778,15 @@ pub fn nine_station(
             for i in js::range(0., count) {
                 let h = rise * (i + 1.);
                 let at = along(i * run);
-                let (material, paint, edge) =
-                    if stairs { (Mat::LIGHT, step(i), 0xe1ded7) } else { (Mat::BASE, 0x26282c, 0x5e6060) };
+                let (material, paint) = if stairs { (Mat::LIGHT, step(i)) } else { (Mat::BASE, 0x26282c) };
                 tread(material, i * run, at, q, h, lane, run + 0.002, paint);
-                b.box_(Mat::STEEL, at - dir * 0.137, q, f + h, lane, 0.01, 0.043, edge);
+                if stairs {
+                    b.box_(Mat::STEEL, at - dir * 0.137, q, f + h, lane, 0.01, 0.043, 0xe1ded7);
+                }
+            }
+            if !stairs {
+                climb.treads(q, lane - 0.17);
+                climb.plate(q, lane - 0.1);
             }
         }
         // Steel tubes instead of a glass panel along the outside of the stairs.
@@ -799,20 +807,8 @@ pub fn nine_station(
             None => [-1., 0., 1.].into_iter().filter(|&o| !(tubes && o == low)).map(|o| x + o * width / 2.).collect(),
         };
         for q in sides {
-            let half = (count - 2.) / 2.;
-            let length = js::hypot(&[run, rise]) * (count - 2.);
-            let middle = along(half * run);
-            let level = f + half * rise;
-            let (surface, paint) = if green { (Mat::PAINT, 0x168163) } else { (Mat::GLASS, 0xa3babc) };
-            b.box_r(Mat::STEEL, middle, q, level + 0.15, 0.127, 0.21, length, 0x747779, 0., angle, 0.);
-            b.box_r(surface, middle, q, level + 0.57, 0.082, 0.678, length, paint, 0., angle, 0.);
-            b.box_r(Mat::RUBBER, middle, q, level + 0.97, 0.123, 0.079, length, 0x1d2223, 0., angle, 0.);
-            b.box_(Mat::STEEL, along(-0.22), q, f + 0.473, 0.122, 0.935, 0.43, 0x919393);
-            b.box_(Mat::RUBBER, along(-0.22), q, f + 0.97, 0.126, 0.081, 0.46, 0x1d2223);
-            b.box_(Mat::RUBBER, along(-0.453), q, f + 0.68, 0.126, 0.59, 0.071, 0x1d2223);
-            b.box_(Mat::LAMP, along(-0.5), q, f + 0.78, 0.068, 0.064, 0.017, 0xffcf57);
+            climb.side(q, if green { Side::Tint(0x168163) } else { Side::Glass(0xa3babc) });
         }
-        b.box_(Mat::STEEL, along(-0.61), x, f + 0.012, width + 0.12, 0.024, 0.87, 0x858483);
         if !WEB_LOOK || code == 936. {
             // Beside a wall the outer post keeps in front of it.
             let half = width / 2. + if code == 936. { 0.14 } else { 0.05 };

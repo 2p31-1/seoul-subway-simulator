@@ -190,12 +190,13 @@ const SIX: Wall = Wall {
     ..SEVEN
 };
 /// Seen on 1017 in May 2022, with a cabinet in the middle. How far that stands
-/// out is an estimate. https://blog.naver.com/koun15055/222732593351
+/// out is an estimate. The wall is 2.58 m wide here, narrower than the others,
+/// and all is measured across that. https://blog.naver.com/koun15055/222732593351
 const INCHEON: Wall = Wall {
-    door: 1.09, width: 0.6, window: [1.39, 0.33, 0.72], pane: Pane::Dark, leaf: Leaf::Rolled, paint: rgb(0xcfd5d8),
-    hatches: &[[-0.295, 1.54, 0.94, 0.57], [0.02, 1.01, 0.38, 0.46], [-0.5, 1.01, 0.55, 0.46], [-0.5, 0.42, 0.55, 0.65]],
-    plates: &[[-FAR, 0.75, 0., 1.38]], cabinet: Some([-0.285, 1.02, 1.85]),
-    rail: None, extinguisher: Some([0.02, 0.42]), call: [0.57, 1.54],
+    door: 0.96, width: 0.54, window: [1.39, 0.29, 0.72], pane: Pane::Dark, leaf: Leaf::Rolled, paint: rgb(0xcfd5d8),
+    hatches: &[[-0.262, 1.54, 0.835, 0.57], [0.018, 1.01, 0.34, 0.46], [-0.444, 1.01, 0.49, 0.46], [-0.444, 0.42, 0.49, 0.65]],
+    plates: &[[-FAR, 0.67, 0., 1.38]], cabinet: Some([-0.253, 0.906, 1.85]),
+    rail: None, extinguisher: Some([0.018, 0.42]), call: [0.51, 1.54],
     ..SEOUL
 };
 /// Seen on 4059, of the same batch as 4058, in May 2025.
