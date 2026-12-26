@@ -17,16 +17,15 @@ const STEEL: u32 = 0xb4b9bb;
 
 /// Middle of the posts, direction towards the open side, length and panes.
 /// Photographs 34420 (Yeonsu), 34418 (Songdo), 34425 (Soraepogu), 34423
-/// (Incheonnonhyeon), 42902 (Sari) and 25257 and 34421 (Namdong Induspark) show them beside a hedge or a fence at
-/// the edge of the square. Which stretch of the edge is an estimate.
-const RACKS: [([f64; 2], [f64; 2], f64, u32); 7] = [
+/// (Incheonnonhyeon) and 42902 (Sari) show them beside a hedge or a fence at
+/// the edge of the square. Which stretch of the edge is an estimate. Those of
+/// Namdong Induspark are in props/placing/sites_suin.rs.
+const RACKS: [([f64; 2], [f64; 2], f64, u32); 5] = [
     ([-26427.6, 16489.8], [-0.63, 0.777], 15., SMOKE),
     ([-28618.7, 15156.6], [0.508, -0.861], 12., SMOKE),
     ([-21600.7, 18343.], [-0.6, 0.8], 12., SMOKE),
     ([-22600.3, 18386.2], [-0.248, -0.969], 12., SMOKE),
     ([-10641.3, 30504.3], [-0.217, 0.976], 12., TEAL),
-    ([-24988.4, 17616.9], [-0.6, 0.8], 10., TEAL),
-    ([-24954.7, 17562.], [0.6, -0.8], 10., TEAL),
 ];
 
 /// Whether something `r` metres wide would stand in the way.
