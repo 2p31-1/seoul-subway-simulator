@@ -1297,6 +1297,8 @@
 {"id": "stairside-dokjeong", "route": "Kb", "dir": 1, "station": "독정", "view": "free", "spot": [-30, 3.9, 2.75], "yaw": -4, "tags": ["free", "station", "stairside"], "note": "계단 옆판의 밝기와 걸레받이(#7272)"},
 {"id": "stairside-seokcheon", "route": "Kb", "dir": 1, "station": "석천사거리", "view": "free", "spot": [-36, 2.4, 2.75], "yaw": 14, "tags": ["free", "station", "stairside"], "note": "에스컬레이터 앞(#1977)"},
 {"id": "stairside-ganseok", "route": "Ka", "dir": 1, "station": "간석오거리", "view": "free", "spot": [-30, 3.9, 2.75], "yaw": -4, "tags": ["free", "station", "stairside"], "note": "계단 옆판"},
+{"id": "stairside-imhak", "route": "Ka", "dir": 1, "station": "임학", "view": "free", "spot": [-48, 3.0, 2.75], "yaw": 8, "pitch": 3, "tags": ["free", "station", "stairside"], "note": "에스컬레이터 옆 타일이 비스듬히 잘리는 모양"},
+{"id": "stairside-imhak-side", "route": "Ka", "dir": 1, "station": "임학", "view": "free", "spot": [-34, 2.4, 2.75], "yaw": 50, "tags": ["free", "station", "stairside"], "note": "계단 옆 타일"},
 {"id": "stairside-choji", "route": "Ki", "dir": 1, "station": "초지", "view": "free", "spot": [-30, -4.4, 2.75], "yaw": 6, "tags": ["free", "station", "stairside"], "note": "계단 옆판(#3351)"},
 {"id": "stairhall-cheongnyangni-kd-hall", "route": "Kd", "dir": 1, "station": "청량리", "view": "free", "spot": [24, 2, 9.32], "yaw": 180, "pitch": 0, "tags": ["free", "station", "stairhall"], "note": "선상 대합실"},
 {"id": "stairhall-cheongnyangni-kd-foot", "route": "Kd", "dir": 1, "station": "청량리", "view": "free", "spot": [-13, 6, 2.75], "yaw": 0, "pitch": 10, "tags": ["free", "station", "stairhall"], "note": "계단 아래에서"},
