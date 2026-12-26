@@ -256,6 +256,21 @@ fn only_the_seoul_express_passes_geumjeong_outside_the_islands() {
 fn bundang_and_shinbundang_trains_keep_to_the_middle_pair_between_two_islands() {
     let bundang =
         ["K232", "K233", "K237", "K241", "K246", "K249", "K255", "K256", "K258", "K260", "K262", "K264", "K267"];
+    // On the surface the roads lie as OSM has them: between the two mains, and from a main to its
+    // loop (the mean of the two sides in data/south-loops.txt, within 60 m of the middle). OSM draws
+    // the mains of Ansan and Namdong Induspark closer than two trains can pass, so there it is our
+    // least, 3.72 m.
+    let on_the_map = [
+        ("K233", 4.30, 11.09),
+        ("K249", 4.70, 11.87),
+        ("K255", 3.72, 11.30),
+        ("K256", 4.02, 11.46),
+        ("K258", 4.78, 10.45),
+        ("K260", 4.75, 10.03),
+        ("K262", 4.50, 11.17),
+        ("K264", 3.72, 11.77),
+        ("K267", 4.40, 10.04),
+    ];
     for (key, codes) in [("Kd", &bundang[..]), ("Kg", &["D18"])] {
         for dir in [1., -1.] {
             let c = start(key, dir, None, Mode::Drive).course;
@@ -263,16 +278,23 @@ fn bundang_and_shinbundang_trains_keep_to_the_middle_pair_between_two_islands() 
                 c.stations.iter().filter(|p| p.siding.as_deref() == Some("inner")).map(|p| p.stop.code.as_str()).collect();
             assert_eq!(inner, codes.iter().copied().collect());
             for p in c.stations.iter().filter(|p| codes.contains(&p.stop.code.as_str())) {
-                // The islands of Jukjeon are a metre narrower on the map (data/south-loops.txt).
-                let least = if p.stop.code == "K233" { 11. } else { 12. };
-                assert!(gap_at(&c, p.d) < 4.6 && siding_at(&c, p.d) < -least, "{}", p.stop.name);
+                let (gap, siding) = (gap_at(&c, p.d), siding_at(&c, p.d));
+                match on_the_map.iter().find(|r| r.0 == p.stop.code) {
+                    Some(&(_, mains, loops)) => assert!(
+                        (gap - mains).abs() < 0.2 && (siding + loops).abs() < 0.1,
+                        "{}: {gap:.2} {siding:.2}",
+                        p.stop.name
+                    ),
+                    None => assert!(gap < 4.6 && siding < -12., "{}: {gap:.2} {siding:.2}", p.stop.name),
+                }
                 assert_eq!(p.side, -1.);
             }
             if key == "Kd" {
                 // Both directions share the island at Wangsimni.
                 let p = c.stations.iter().find(|p| p.stop.code == "K210").unwrap();
                 assert_eq!((p.layout.as_deref(), p.siding.as_deref(), p.side), (Some("island"), None, 1.));
-                assert!((gap_at(&c, p.d) - 12.4).abs() < 0.6);
+                // OSM has 12.80 m between the mains along the platform.
+                assert!((gap_at(&c, p.d) - 12.8).abs() < 0.25);
             }
         }
     }
