@@ -100,7 +100,15 @@ pub trait Land: Surface {
         false
     }
     /// Whether the ground is open under an entrance, down to real stairs.
-    fn dug(&self, _e: &super::subway_entrances::Entry) -> bool {
+    fn dug(&self, e: &super::subway_entrances::Entry) -> bool {
+        self.dug_to(e).is_some()
+    }
+    /// 문턱에서 그 구멍의 뒤끝까지. 구멍이 없으면 없다.
+    fn dug_to(&self, _e: &super::subway_entrances::Entry) -> Option<f64> {
+        None
+    }
+    /// Whether the terrain itself has a hole here, over a cutting or a pit.
+    fn hollow(&self, _x: f64, _z: f64) -> bool {
         false
     }
     /// The outer edges of the pavements that reach into a box from (x, z) to

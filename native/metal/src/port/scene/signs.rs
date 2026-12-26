@@ -3,6 +3,7 @@
 //! Every line of the Seoul network has a code starting with `K`, so the
 //! drawings the web keeps for the Tokyo lines are not here.
 use super::stations::line2_yongdap::yongdap_name;
+use super::track_boards::board_in_middle;
 use super::campaigns::{DESIGNS, campaigns, design};
 use super::geometry::Batch;
 use super::korean_signs::{
@@ -527,27 +528,6 @@ impl Art {
             self.text(p, readings(&stop.name).unwrap_or_default(), x, 454., 25., color, 358., BOLD);
         }
     }
-    // Suspended navy sign at Yeoju (Yeoju_stn_1.jpg) and the boarding
-    // direction signs at Samdong (Samdong_stn_3.jpg).
-    fn end_board(&self, p: &Pen, before: Option<&Stop>, after: Option<&Stop>) {
-        let side = if after.is_some() { self.direction } else { -self.direction };
-        let col = hex(0xf9f9f4);
-        p.set_fill_style(hex(0x153464));
-        p.fill_rect(0., 0., 1536., 320.);
-        p.set_fill_style(hex(0xffcd28));
-        p.fill_rect(49., 261., 1438., 21.);
-        p.fill_rect(if side > 0. { 1467. } else { 49. }, 261., 20., 49.);
-        disc(p, self.color, 529., 78., 60., self.code());
-        self.text(p, "여 주", 801., 58., 97., col, 363., BOLD);
-        self.text(p, "(여주대)", 801., 135., 62., col, 382., BOLD);
-        self.text(p, "Yeoju", 801., 189., 46., col, 405., BOLD);
-        self.text(p, readings("여주").unwrap_or_default(), 801., 231., 32., col, 413., BOLD);
-        if let Some(stop) = before.or(after) {
-            let x = 768. + side * 525.;
-            self.text(p, &stop.name, x, 164., 51., col, 326., BOLD);
-            self.text(p, &stop.en, x, 220., 34., col, 371., BOLD);
-        }
-    }
     fn kh(&self) -> bool {
         self.line.code == "Kh"
     }
@@ -653,8 +633,6 @@ impl Art {
             self.dangsan_name(p, before, after)
         } else if let Some(plaque) = &self.plaque {
             (plaque.paint)(p, direction, before, after)
-        } else if self.yeoju() {
-            self.end_board(p, before, after)
         } else if self.gangnam() || self.namwirye() {
             self.enamel(p, before, after)
         } else {
@@ -1298,11 +1276,12 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         None => m.make("reverse", board_size, PLAIN, |a, p| a.name(p, a.direction, a.next.as_ref(), a.prev.as_ref())),
     };
     let north = st.outside && (route.starts_with("Kc") || route.starts_with("Kf"));
-    let refuge = north && (st.siding.as_deref() == Some("inner") || route == "Kc" && code == "K120");
+    // At Yongmun both faces of each island serve one direction as well (split_side.rs).
+    let refuge = north && (st.siding.as_deref() == Some("inner") || route == "Kc" && matches!(code, "K120" | "K137"));
     let paired = isle && matches!(st.siding.as_deref(), Some("outer" | "middle")) || refuge || super::stations::k6_survey::block_at(route, code).is_some() || super::stations::k6_west::bored(route, code);
     // Korail hangs the board of a side platform between the columns, so it is
     // read from the railing as well (218 and 640 Oksu, 33405 Sangcheon).
-    let hung = korail && st.outside && st.layout.as_deref() != Some("island") && ["K1", "K4", "Kc", "Kf"].iter().any(|l| route.starts_with(l));
+    let hung = korail && st.outside && st.layout.as_deref() != Some("island") && (["K1", "K4", "Kc", "Kf"].iter().any(|l| route.starts_with(l)) || board_in_middle(route, code));
     let inward = (paired || hung).then(|| {
         [
             m.make("name-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.prev.as_ref(), a.next.as_ref())),
@@ -1487,7 +1466,8 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         m.make("exterior", (1280, 168), PLAIN, Art::noryangjin_face)
     } else if (kh
         || matches!(route, "Kk" | "Kp")
-        || route == "Kd" && (plain_face(code) || code == "K265")
+        || route == "Kd" && (plain_face(code) || matches!(code, "K233" | "K265"))
+        || route.starts_with("K1") && code == "142"
         || jayang
         || station_house(route, code)
         || yongdap_name(route, code)

@@ -27,6 +27,16 @@ const LEVEL: &[(&str, &[[f64; 2]])] = &[
     ("운천 통일로2033번길", &[[-18436., -34873.]]),
     ("회기", &[[7268., -2811.]]),
 ];
+/// 건널목에서 20 m 안에 있는 도로의 다음 점. 여기까지 레일 높이로 둔다. 건널목의 점에서 바로 내려가면 가까운
+/// 선로 앞에서 포장이 자갈과 케이블 트로프 밑으로 묻힌다. 백마의 사진(41255, 27186)에서는 아스팔트가 레일
+/// 머리까지 평평하게 이어진다. 다른 세 곳은 같은 꼴이라 함께 둔 것이고 사진으로 확인하지 않았다.
+const APPROACH: &[(&str, [f64; 2])] = &[
+    ("백마 고풍로43번길", [-16341., -10533.]),
+    ("백마 고풍로43번길", [-16367., -10515.]),
+    ("임진강", [-20014., -35731.]),
+    ("임진강 말우물길", [-19275., -35648.]),
+    ("운천 통일로2033번길", [-18424., -34885.]),
+];
 /// 레일 머리에서 도로면까지.
 const HEAD: f64 = -0.02;
 
@@ -95,6 +105,11 @@ pub fn opened() -> bool {
 pub fn level_openings(c: &Course) -> Vec<[f64; 2]> {
     if opened() { levels(c).0.iter().map(|l| [l.d, open_half(l.name)]).collect() } else { vec![] }
 }
+/// 건널목 둘레의 땅은 선로와 같은 높이다. 사진 41255, 27186, 46462, 2505, 42716의 백마에는 철망뿐이고 벽이 없다.
+/// 땅의 자료가 거칠어 조금 높게 나와도 절토의 옹벽을 세우지 않는다. 거리와 높이는 추정.
+pub fn flat_at_level(c: &Course, d: f64, upper: f64) -> bool {
+    upper < 1.5 && level_openings(c).iter().any(|[at, _]| js::abs(d - at) < 150.)
+}
 /// `a`에서 `z`까지에서 건널목의 길을 뺀 나머지.
 pub fn beside_levels(c: &Course, a: f64, z: f64) -> Vec<(f64, f64)> {
     let mut out = vec![(a, z)];
@@ -112,7 +127,9 @@ pub(super) fn level_sites(c: &Course) -> Vec<(&'static str, &'static [[f64; 2]],
 /// 건널목 위에 놓인 도로의 끝이면 그 도로면의 높이.
 pub fn level_node(c: &Course, x: f64, z: f64) -> Option<f64> {
     let levels = levels(c);
-    let at = levels.0.iter().find(|l| l.nodes.iter().any(|n| js::hypot(&[n[0] - x, n[1] - z]) < 1.));
+    let close = |n: &[f64; 2]| js::hypot(&[n[0] - x, n[1] - z]) < 1.;
+    let before = |l: &Level| !WEB_LOOK && APPROACH.iter().any(|(name, n)| *name == l.name && close(n));
+    let at = levels.0.iter().find(|l| l.nodes.iter().any(close) || before(l));
     at.map(|l| l.y).or_else(|| {
         let far = |p: &[f64; 4]| js::hypot(&[p[0] - x, p[1] - z]);
         let points = levels.0.iter().flat_map(|l| &l.bed);
@@ -257,8 +274,18 @@ mod tests {
             let built = [k - 1., k, k + 1.].map(|k| track_section(c, &kit, k * 60., (k + 1.) * 60.).model);
             let sweeps = built.iter().flat_map(|m| &m.draws).filter(|d| d.instances.is_empty() && (!concrete || d.material == Mat::CEMENT));
             let shapes = sweeps.filter_map(|d| if let Shape::Standard(g) = &d.shape { Some(g.clone()) } else { None });
+            // 길 위에서는 상자로 놓은 벽도 본다. 기둥처럼 짧은 것은 아니다. 옹벽의 높이를 잴 때는 뽑아 만든 벽만 본다.
+            let boxes = built.iter().flat_map(|m| &m.draws).filter(|_| !concrete).flat_map(|d| &d.instances);
+            let long = boxes.map(|i| i.columns.map(|c| c.map(f64::from))).filter(|m| [m[0], m[2]].iter().any(|v| js::hypot(&[v[0], v[2]]) > 2.));
+            let corners = long.flat_map(|m| {
+                (0..8).map(move |k| {
+                    let half = |axis: usize| if k >> axis & 1 == 0 { -0.5 } else { 0.5 };
+                    std::array::from_fn(|r| m[3][r] + (0..3).map(|axis| m[axis][r] * half(axis)).sum::<f64>())
+                })
+            });
             shapes
                 .flat_map(|g| g.vertices.iter().map(|v| v.position.map(f64::from)).collect::<Vec<_>>())
+                .chain(corners)
                 .map(|[u, y, v]| [(u - x) * f.dx + (v - z) * f.dz, (v - z) * f.dx - (u - x) * f.dz, y - f.y])
                 .collect()
         };
@@ -317,6 +344,31 @@ mod tests {
             }
         }
         OPENED.set(None);
+    }
+
+    /// 백마에서 포장은 두 선로와 그 바깥의 트로프(선로에서 2.9 m)까지 자갈 위에 있다.
+    #[test]
+    fn the_pavement_covers_the_bed_at_baengma() {
+        let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for line in ["Kc", "KcS"] {
+            for dir in [1., -1.] {
+                let start = if dir > 0. { 0 } else { db.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&db, line, start, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                let l = &levels(&c).0;
+                let l = l.iter().find(|l| l.nodes == LEVEL[1].1).unwrap();
+                let f = c.frame(l.d);
+                let gap = gap_at(&c, l.d) * c.layout_sign(l.d);
+                let across = |[x, z]: [f64; 2]| (z - f.z) * f.dx - (x - f.x) * f.dz;
+                let mut sides = [f64::INFINITY, f64::NEG_INFINITY];
+                for (_, n) in APPROACH.iter().filter(|(name, _)| *name == l.name) {
+                    assert_eq!(level_node(&c, n[0], n[1]), Some(l.y));
+                    sides = [js::min(sides[0], across(*n)), js::max(sides[1], across(*n))];
+                }
+                println!("{line} {dir:+}: 선로 0과 {gap:.2}, 평평한 길 {sides:.2?}");
+                assert!(sides[0] < js::min(0., gap) - 2.9 && sides[1] > js::max(0., gap) + 2.9, "{line} {dir} {gap} {sides:?}");
+            }
+        }
     }
 
     /// 벽이 건널목 앞에서 끝나도 풍산과 백마 사이의 육교는 한 번만 서 있다.

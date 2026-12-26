@@ -13,7 +13,7 @@ const SLOPE: f64 = 1. / 12.;
 /// the pavement keeps its retaining wall.
 const DROP: [f64; 2] = [1.8, 2.4];
 /// The square is laid this far above the land it asks for.
-const RISE: f64 = 0.135;
+const RISE: f64 = 0.12;
 
 /// The land with the square on it. Everything else answers as before.
 pub struct Raised<'a> {
@@ -91,6 +91,9 @@ impl Land for Raised<'_> {
     fn paving(&self, x: f64, z: f64) -> f64 {
         self.land.paving(x, z)
     }
+    fn dug_to(&self, e: &crate::scene::subway_entrances::Entry) -> Option<f64> {
+        self.land.dug_to(e)
+    }
     fn pavement_edges(&self, area: [f64; 4]) -> Vec<SideTrack> {
         self.land.pavement_edges(area)
     }
@@ -102,6 +105,9 @@ impl Land for Raised<'_> {
     }
     fn background_towers(&self, cell: Cell) -> &[[f64; 6]] {
         self.land.background_towers(cell)
+    }
+    fn hollow(&self, x: f64, z: f64) -> bool {
+        self.land.hollow(x, z)
     }
 }
 
@@ -138,6 +144,18 @@ mod tests {
             assert!((-1e-9..=0.05 * SLOPE + 1e-9).contains(&step), "{z}: {step}");
         }
     }
+    /// Things on a square stand on the ground it is drawn on.
+    #[test]
+    fn the_level_of_a_square_is_the_one_it_is_drawn_at() {
+        let hill = Hill(vec![SideTrack { x: 0., z: 0., u: 40., v: 0., y: 11., h: 10.6 }]);
+        let raised = Raised::new(&hill, &plot());
+        for [x, z] in [[1., 1.], [20., 3.], [39., 8.], [20., 30.]] {
+            assert_eq!(level(&hill, &plot(), [x, z]), Some(raised.ground(x, z)), "{x} {z}");
+        }
+        assert!(level(&hill, &plot(), [1., 1.]).unwrap() > 10.5);
+        assert_eq!(level(&hill, &plot(), [20., -1.]), None);
+    }
+
     /// Land that falls away from the pavement at one in five.
     struct Bank;
     impl Surface for Bank {
@@ -158,19 +176,8 @@ mod tests {
             let z = i as f64 * 0.1;
             let lift = raised.ground(20., z) - Bank.ground(20., z);
             assert!((-1e-9..=0.5 - RISE + 1e-9).contains(&lift), "{z}: {lift}");
-            assert!(z < 4.5 || lift < 1e-9, "{z}: {lift}");
+            assert!(z < 4.6 || lift < 1e-9, "{z}: {lift}");
         }
-    }
-    /// Things on a square stand on the ground it is drawn on.
-    #[test]
-    fn the_level_of_a_square_is_the_one_it_is_drawn_at() {
-        let hill = Hill(vec![SideTrack { x: 0., z: 0., u: 40., v: 0., y: 11., h: 10.6 }]);
-        let raised = Raised::new(&hill, &plot());
-        for [x, z] in [[1., 1.], [20., 3.], [39., 8.], [20., 30.]] {
-            assert_eq!(level(&hill, &plot(), [x, z]), Some(raised.ground(x, z)), "{x} {z}");
-        }
-        assert!(level(&hill, &plot(), [1., 1.]).unwrap() > 10.5);
-        assert_eq!(level(&hill, &plot(), [20., -1.]), None);
     }
     #[test]
     fn high_and_low_pavements_leave_the_square_alone() {

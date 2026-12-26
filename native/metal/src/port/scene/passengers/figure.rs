@@ -17,6 +17,9 @@ pub enum Grip {
     Bone(usize),
     /// Pelvis to head, the shoulders and the hem over the thighs.
     Trunk,
+    /// The same but for the front of a long coat, which is open below and
+    /// lies on the thigh of its side alone.
+    Flap(usize),
     /// Of a side, 0 for the left.
     Arm(usize),
     /// As far as the wrist, whatever the hand does.
@@ -28,6 +31,8 @@ pub enum Grip {
     /// A trouser leg, which leaves the foot free.
     Shank(usize),
 }
+/// A long coat is not closed below this height.
+pub const VENT: f64 = 0.80;
 /// Up to three bones and their shares.
 pub type Share = ([u8; 3], [f32; 3]);
 
@@ -68,7 +73,7 @@ impl Grip {
                 chain(p, &bones, &[0.075, 0.06, 0.03, 0.02], &mut all);
             }
             Self::Shank(s) => chain(p, &[rig::PELVIS, leg(s, 0), leg(s, 1)], &[0.075, 0.06], &mut all),
-            Self::Trunk => {
+            Self::Trunk | Self::Flap(_) => {
                 let bones = [rig::PELVIS, rig::SPINE, rig::CHEST, rig::NECK, rig::HEAD];
                 chain(p, &bones, &[0.06, 0.07, 0.045, 0.04], &mut all);
                 let s = usize::from(p[0] < 0.);
@@ -82,7 +87,11 @@ impl Grip {
                 // The hem rides on the thighs.
                 // All of a long one does, or it would sink into a lap.
                 let low = (0.8 * rig::ease((0.945 - p[1]) / 0.13) + 0.2 * rig::ease((0.86 - p[1]) / 0.12)) * all[rig::PELVIS];
-                let left = rig::ease(p[0] / 0.16 + 0.5);
+                let mut left = rig::ease(p[0] / 0.16 + 0.5);
+                if let Self::Flap(side) = self {
+                    let free = rig::ease((VENT + 0.02 - p[1]) / 0.10) * rig::ease(p[2] / 0.07);
+                    left += free * ([1., 0.][side] - left);
+                }
                 all[rig::PELVIS] -= low;
                 all[leg(0, 0)] += low * left;
                 all[leg(1, 0)] += low * (1. - left);

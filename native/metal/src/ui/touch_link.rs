@@ -133,6 +133,7 @@ impl Link {
                         Fly::Up => "up",
                         Fly::Down => "down",
                         Fly::Crouch => "crouch",
+                        Fly::Run => "fast",
                     };
                     format!("fly('{name}',{down})")
                 }
@@ -303,7 +304,7 @@ fn request(part: Part) -> Option<String> {
             };
             return Some(format!("view('{mode}')"));
         }
-        Toggle(_) | Lever | Handle(_) | Fly(_) | Panel => return None,
+        Toggle(_) | Lever | Handle(_) | Fly(_) | Pace(_) | Panel => return None,
     };
     Some(format!("action('{name}')"))
 }

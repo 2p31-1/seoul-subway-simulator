@@ -8,6 +8,7 @@ use super::geometry::Batch;
 use super::gwangun_verge::gwangun_cover;
 use super::gyeongwon_yard::spur_beside;
 use super::other_lines::line_beside;
+use super::road_rail::flat_at_level;
 use super::sindap_bank::banked;
 use super::stations::neighbour::road_beside;
 use super::stations::pungsan::stone_cut;
@@ -46,6 +47,7 @@ pub fn holds(c: &Course, d: f64, side: f64, x: f64) -> bool {
     // No wall where the express pair or the mains of Line 1 run through its place.
     let mains = |d: f64| open_roads(c, d).into_iter().flatten().any(|[r, up]| js::abs(r - x) < 2.2 && js::abs(up) < 4.);
     rise(c, d) > -0.8
+        && !flat_at_level(c, d, rise(c, d))
         && walled_cut(c, d).is_none()
         && !open_fields(c, d)
         && stone_cut(c, d).is_none()

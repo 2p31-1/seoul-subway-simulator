@@ -41,7 +41,7 @@ pub fn line_two_decals(c: &Pen, f: &TrainSpec, destination: &str, service: &str,
     if code == "K2"
         && f.count == 10.
         && stops.len() > 1
-        && (destination.is_empty() || destination == stops[0].name || destination == "순환")
+        && matches!(destination, "" | "순환")
     {
         let difference = number(&stops[1].code) - number(&stops[0].code);
         if js::abs(difference) == 1. || js::abs(difference) == 42. {

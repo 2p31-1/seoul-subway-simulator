@@ -34,7 +34,7 @@ fn ride(s: &mut Simulation, seen: &mut Seen, wrong: &mut Vec<String>, name: &str
     while s.elapsed < 7200. && s.phase != Phase::End {
         s.step(STEP);
         let signals = s.signals.as_ref();
-        traffic.update(&c, s.position, s.elapsed, None, signals);
+        traffic.update(&c, s.plan.service.as_deref(), s.position, s.elapsed, None, signals);
         let same = traffic.same.iter().map(|(_, t)| (t, "같은 방향"));
         for (t, who) in [(&traffic.other, "반대 방향"), (&traffic.passing, "앞지르는 열차")].into_iter().chain(same) {
             if let Some(p) = t.edge {
@@ -130,9 +130,8 @@ fn screen_doors_open(wanted: impl Fn(&str) -> bool, least: usize) {
                         station.update(0., &[]);
                     } else if face < 1.5 {
                         wrong.lock().unwrap().push(format!("{place}: 열차 문만 열리고 안전문은 닫힘(문짝까지 {away:.2} m, 줄까지 {face:.2} m)"));
-                    } else if face < 4.6 && !key.starts_with("K1") {
+                    } else if face < 4.6 {
                         // 열차 폭만큼 떨어져 있으면 승강장은 열차의 반대쪽이다.
-                        // 1호선은 급행 선로를 쓰는 반대 방향 열차의 승강장 쪽을 아직 가리지 못한다.
                         wrong.lock().unwrap().push(format!("{place}: 승강장 반대쪽 문을 엶(줄까지 {face:.1} m)"));
                     } else {
                         bare.lock().unwrap().push(format!("{place}: 가까운 줄까지 {face:.1} m"));

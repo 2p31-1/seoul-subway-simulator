@@ -1,12 +1,14 @@
 //! Hands people to the renderer: one instanced draw for each material, which
 //! shows every piece made of it as finely as its distance asks for, with a row
 //! of bones and colours for each time somebody wears one.
+use super::glow::Glow;
 use super::look::Look;
 use super::portrait::{self, Coat, LAYERS};
-use super::rig::{BONES, ROW, Skeleton, Stance, V3, Zone};
+use super::rig::{ZONES, BONES, ROW, Skeleton, Stance, V3, Zone};
 use super::hand::Fingers;
 use super::laps::{self, Lying};
 use super::thin::Rack;
+use super::ground::{self, Ground};
 use super::wardrobe::{CLOTHES, FITTED, LODS, PADDED, PIECES, Piece, hands, is_pack};
 use crate::geom::{Matrix4, Sphere, Vector3, v3};
 use crate::material::{Mat, Material, Param, Program, Side, Surfaces, mat};
@@ -32,6 +34,7 @@ pub fn set_material(kit: &Surfaces) {
     let (program, params) = own("rider-depth");
     kit.set("riders-depth", Material::depth().with_program(program, params));
     portrait::set_material(kit);
+    ground::set_material(kit);
 }
 
 /// Beyond these distances people are drawn more coarsely, as `thin` made
@@ -104,6 +107,8 @@ pub struct Lamps {
     pub yaw: f64,
     /// 0 when the current is off.
     pub power: f64,
+    /// From the fittings over a platform.
+    pub glow: Glow,
 }
 /// People in one space: that of a car, or the world around the eye.
 pub struct Cast {
@@ -116,6 +121,7 @@ pub struct Cast {
     /// Around everybody, when they cannot leave a car.
     bounds: Option<Sphere>,
     shadows: bool,
+    ground: Ground,
     /// What the instances are relative to.
     base: Matrix4,
     /// How much nearer everything looks through the lens.
@@ -128,7 +134,7 @@ pub struct Cast {
 impl Cast {
     pub fn new(shadows: bool) -> Self {
         let slots = (0..HEADS + portrait::heads().len() * LAYERS.len()).map(|_| Slot::default()).collect();
-        Self { slots, places: vec![], rows: vec![], people: 0, bounds: None, shadows, base: Matrix4::new(), zoom: 1., before: HashMap::new(), now: HashMap::new() }
+        Self { slots, places: vec![], rows: vec![], people: 0, bounds: None, shadows, ground: Ground::default(), base: Matrix4::new(), zoom: 1., before: HashMap::new(), now: HashMap::new() }
     }
     pub fn bounds(&mut self, bounds: Sphere) {
         self.bounds = Some(bounds);
@@ -146,6 +152,7 @@ impl Cast {
         self.places.clear();
         self.rows.clear();
         self.people = 0;
+        self.ground.clear();
         self.slots.iter_mut().for_each(|s| s.list.clear());
     }
     /// A place that keeps what is near the eye precise in 32 bits.
@@ -173,6 +180,8 @@ impl Cast {
         self.rows.extend(l.paint);
         self.rows.push([l.hem as f32, l.cloth[0] as u8 as f32, l.cloth[1] as u8 as f32, f32::from(l.woven[0] as u8 + 8 * l.woven[1] as u8)]);
         self.rows.push([lamps.inside, lamps.x, lamps.yaw, lamps.power].map(|v| v as f32));
+        let [gx, gy, gz] = lamps.glow.light;
+        self.rows.push([gx, gy, gz, lamps.glow.share].map(|v| v as f32));
         let (y, c) = (sin(yaw), cos(yaw));
         let columns = [[c, 0., -y], [0., 1., 0.], [y, 0., c], at];
         let instance = Instance { columns: columns.map(|c| c.map(|v| v as f32)), color: [1.; 3] };
@@ -183,10 +192,11 @@ impl Cast {
         let me = self.places.len() as u32;
         self.places.push(instance);
         self.people += 1;
+        self.ground.add(s, l.build.height, at, yaw, far / self.zoom);
         let slots = &mut self.slots;
         let mut fill = |slot: usize, mesh: usize, who: u32| slots[slot].list.push((mesh as u32, lod as u32, who));
         // Up close a head of its own takes the place of the plain one.
-        let portrait = l.portrait.filter(|_| lod < FAR);
+        let portrait = l.portrait.filter(|_| lod < FAR || l.hat.is_some());
         if let Some(head) = portrait {
             for (k, layer) in LAYERS.iter().enumerate() {
                 if layer.seen(lod) {
@@ -203,7 +213,7 @@ impl Cast {
             };
             fill(slot, p.index(), who);
         };
-        for p in &l.pieces {
+        for p in l.pieces.iter().filter(|p| !matches!(p, Piece::Hat(_))) {
             let replaced = portrait.is_some() && matches!(p, Piece::Face(_) | Piece::Hair(_));
             // Nobody sees the glasses of people far away.
             if !replaced && (lod < FAR - 2 || !matches!(p, Piece::Glasses(_))) {
@@ -223,7 +233,7 @@ impl Cast {
         match l.bag {
             Some(bag) if lap => {
                 // The whole bag moves as one, straps and all.
-                let on = Lying::new(bag % PADDED, s.hips, l.build.height, lies);
+                let on = Lying::new(bag % PADDED, s.hips, l.build.height, lies, &l.pieces);
                 let (turn, o) = (on.turn, on.origin());
                 let rigid: Vec<[f32; 4]> = (0..BONES).flat_map(|_| [0, 1, 2].map(|i| [turn.0[i][0] as f32, turn.0[i][1] as f32, turn.0[i][2] as f32, o[i] as f32])).collect();
                 put(Piece::Bag(on.piece), me + 1);
@@ -244,9 +254,20 @@ impl Cast {
             self.rows.extend_from_within(row + BONES * 3..row + ROW);
             [Zone::Bag, Zone::Shoes].iter().for_each(|z| self.rows[own + *z as usize] = paint);
         }
+        // A hat is cloth like a coat, but of its own colour.
+        if let (Some(hat), Some((paint, cloth))) = (l.pieces.iter().find(|p| matches!(p, Piece::Hat(_))), l.hat) {
+            put(*hat, self.places.len() as u32);
+            self.places.push(instance);
+            let own = self.rows.len();
+            self.rows.extend_from_within(row..row + ROW);
+            self.rows[own + BONES * 3 + Zone::Outer as usize] = paint;
+            let woven = &mut self.rows[own + BONES * 3 + ZONES];
+            (woven[1], woven[3]) = (cloth as u8 as f32, 0.);
+        }
     }
     /// Hand everything to the renderer.
     pub fn sync(&mut self, sink: &mut dyn SceneSink) {
+        self.ground.sync(sink, self.base, self.bounds);
         let (mut instances, mut poses) = (vec![], vec![]);
         for (i, s) in self.slots.iter_mut().enumerate() {
             let n = s.list.len();
@@ -322,6 +343,7 @@ impl Cast {
         for (id, _) in self.slots.iter().filter(|s| s.shown).filter_map(|s| s.model) {
             sink.set_transform(id, 1, &self.base);
         }
+        self.ground.place(sink, &self.base);
     }
     /// The space moves on without anybody moving in it.
     pub fn carry(&mut self, base: Matrix4) {
@@ -331,7 +353,7 @@ impl Cast {
         &self.base
     }
     pub fn models(&self) -> impl Iterator<Item = ModelId> {
-        self.slots.iter().filter_map(|s| s.model.map(|m| m.0))
+        self.slots.iter().filter_map(|s| s.model.map(|m| m.0)).chain(self.ground.model())
     }
     pub fn dispose(&mut self, sink: &mut dyn SceneSink) {
         for s in &mut self.slots {
@@ -340,6 +362,7 @@ impl Cast {
             }
             s.shown = false;
         }
+        self.ground.dispose(sink);
     }
     /// Builds every mesh ahead of time, for a worker thread.
     pub fn prepare() {

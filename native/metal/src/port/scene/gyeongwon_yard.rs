@@ -3,7 +3,7 @@ use crate::course::Course;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::ballast::ballast;
-use crate::scene::catenary::{aerial, supports};
+use crate::scene::catenary::{aerial, supports_on};
 use crate::scene::geometry::*;
 use crate::scene::land::{TerrainNodes, TunnelNode};
 use crate::scene::other_lines::{apart, partners, rise_of};
@@ -560,7 +560,7 @@ fn cut_wires(b: &Batch, yard: &Yard, a: f64, z: f64, track: &Branch, x: Axis) {
     for d in js::upto((a / 5.).ceil() * 5., z, 5.) {
         b.box_(Mat::STEEL, d, x(d), h(d) + 0.44, 0.024, 0.88, 0.025, 0x47403a);
     }
-    supports(a, z, |d, _| {
+    supports_on(c, a, z, |d, _| {
         let out = x(d) + sign * c.dir * 3.48;
         let level = h(d);
         let top = level + 1.2;

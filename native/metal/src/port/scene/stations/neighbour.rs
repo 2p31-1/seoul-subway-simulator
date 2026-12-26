@@ -65,15 +65,15 @@ fn islands(line: &Line, code: &str) -> &'static [Island] {
         (_, "K118") => {
             &[Island { left: -17.05, right: -6.25, of: Some(Beyond { line: "K1", left: Some(Track::Down), right: Some(Track::Up) }), ..HOEGI }]
         }
-        // Platforms 1 and 2, then 7 and 8, seen from platform 4 (OSM 623814227 and
-        // 623814221). Gyeongchun trains at platform 2 see 3 to 6 instead.
+        // Platforms 1 and 2, seen from platform 4 (OSM 623814227). Gyeongchun trains at
+        // platform 2 see 3 to 6 instead. For 7 and 8 see cheongnyangni_mainline.rs.
         // The Jungang island beside it, on the same level (25763).
         ("K1", "123") => &[HOEGI],
         ("Kf", "K117") => &[
             Island { left: 8., right: 15.8, of: Some(Beyond { line: "Kc", left: None, right: Some(Track::Down) }), ..CHEONGNYANGNI },
             Island { left: 24.8, right: 33.2, of: Some(Beyond { line: "Kc", left: Some(Track::Up), right: None }), ..CHEONGNYANGNI },
         ],
-        (_, "K117") => &[Island { of: Some(Beyond { line: "Kf", left: None, right: Some(Track::Down) }), ..CHEONGNYANGNI }, Island { left: 27., right: 35., doors: false, ..CHEONGNYANGNI }],
+        (_, "K117") => &[Island { of: Some(Beyond { line: "Kf", left: None, right: Some(Track::Down) }), ..CHEONGNYANGNI }],
         // Neunggok: platforms 3 to 6, Seohae Line in the middle (27939, 27940).
         (_, "K321") => &[
             Island { of: Some(Beyond { line: "Ki", left: Some(Track::Siding), right: Some(Track::Down) }), ..NEUNGGOK },
@@ -375,6 +375,12 @@ impl Neighbour {
         let x = (p + (q - p) * smoothstep(u, v, t)) * if share { gap } else { 1. };
         if c.dir > 0. { x } else { gap - x }
     }
+}
+/// The lateral place at `d` of the road in row `n` of the table for `st`, and how far beyond the stop
+/// that row goes. Before its beginning it keeps to the first place.
+pub fn beside_road(c: &Course, st: &Platform, n: usize, d: f64) -> Option<(f64, f64)> {
+    let road = roads(c, &st.stop.code).get(n)?;
+    Some((Neighbour { a: d, z: d, kind: Kind::Table(st.d, *road) }.axis(c, d), road.1[road.1.len() - 1][0]))
 }
 /// Centre lines of the neighbouring tracks between `a` and `z`.
 pub fn neighbour_roads(c: &Course, a: f64, z: f64) -> Vec<Neighbour> {

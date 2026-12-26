@@ -87,6 +87,9 @@ struct State {
     /// Only after a change to another branch.
     #[serde(default, skip_serializing_if = "is_zero")]
     begun: f64,
+    /// Service time at the start of a trip that began on an earlier lap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    start: Option<f64>,
     /// Metres which locked wheels were dragged.
     #[serde(default, skip_serializing_if = "is_zero")]
     flats: f64,
@@ -156,7 +159,10 @@ impl Saved {
         let brakes = sim.brakes.as_ref()?;
         let (current, target) = (sim.current_platform(), sim.target_platform());
         let [from, to] = between(sim);
-        let train = pick.booking.as_ref().map(|b| Train {
+        // Around Line 2 the train is on another run after a lap.
+        let service = sim.plan.service.as_ref();
+        let booking = service.and_then(|s| s.booking.as_ref()).or(pick.booking.as_ref());
+        let train = booking.map(|b| Train {
             day: b.day,
             number: b.run.number.clone(),
             key: b.run.key.clone(),
@@ -198,6 +204,7 @@ impl Saved {
                 environment_start: sim.environment_start,
                 elapsed: sim.elapsed,
                 begun: sim.begun,
+                start: service.zip(booking).map(|(s, b)| (s.start, b.start())).filter(|(a, b)| a != b).map(|s| s.0),
                 flats: sim.flats,
                 effort: Some(sim.effort.clone()),
                 stage: sim.stage,
@@ -292,7 +299,7 @@ impl Saved {
 /// "오금행"
 pub fn bound(sim: &Simulation, pick: &Pick) -> String {
     match (&*pick.key, &pick.booking) {
-        ("K2", None) => if pick.dir > 0. { "내선순환" } else { "외선순환" }.into(),
+        ("K2", _) if sim.goes_round() => if pick.dir > 0. { "내선순환" } else { "외선순환" }.into(),
         _ => format!("{}행", sim.destination()),
     }
 }
@@ -337,6 +344,11 @@ impl Simulation {
         let known = self.calls.contains(&s.current) && self.calls.contains(&s.target) && s.target >= s.current;
         if !known || self.changeover.is_some() != s.changeover.is_some() {
             return Err(Unfit);
+        }
+        if let Some(start) = s.start {
+            let mut plan = (*self.plan).clone();
+            plan.set_start(start);
+            self.plan = plan.into();
         }
         let (current, target) = (&stations[s.current], &stations[s.target]);
         if current.stop.name != saved.from || !saved.to.is_empty() && target.stop.name != saved.to {
@@ -387,6 +399,12 @@ impl Simulation {
         (self.buzzer, self.doors, self.dwell) = (s.buzzer, s.doors, s.dwell);
         (self.elapsed, self.stage, self.ato) = (s.elapsed, s.stage, s.ato);
         self.begun = s.begun;
+        // The number changes under way.
+        if let Some((at, number)) = self.plan.service.as_ref().and_then(|s| s.renamed.clone())
+            && self.course.stations.iter().position(|p| p.i == at).is_some_and(|k| self.current >= k)
+        {
+            self.give_number(number);
+        }
         self.flats = s.flats;
         (self.derail_risk, self.auto_braking, self.over_limit) = (s.derail_risk, s.auto_braking, s.over_limit);
         (self.distance_travelled, self.last_error) = (s.distance_travelled, s.last_error);

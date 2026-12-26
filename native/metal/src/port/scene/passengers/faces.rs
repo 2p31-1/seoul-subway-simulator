@@ -6,8 +6,11 @@ use super::rig::{self, Zone};
 use crate::geom::{Extra, Geometry, Has, Vertex};
 use crate::texture::Baked;
 
-pub const HEADS: usize = 36;
-const FILES: [&[u8]; HEADS] = [
+/// Those in the files.
+pub const BARE: usize = 36;
+/// With those that wear a hat after them: see `hats`.
+pub const HEADS: usize = BARE + super::hats::HATS.len();
+const FILES: [&[u8]; BARE] = [
     include_bytes!("faces/head-0.bin"),
     include_bytes!("faces/head-1.bin"),
     include_bytes!("faces/head-2.bin"),
@@ -101,12 +104,13 @@ pub fn picture(i: usize) -> Baked {
     Baked { block, width, height, levels, data: r.0 }
 }
 
+/// One of the files.
 pub fn head(i: usize) -> Head {
     let mut r = Reader(FILES[i]);
     assert_eq!(r.take(4), b"SRF1");
     let [woman, senior] = [r.byte(), r.byte()].map(|v| v == 1);
     let sheets = (0..r.byte()).map(|_| sheet(&mut r)).collect();
-    Head { woman, senior, sheets }
+    Head { woman, senior, sheets, hat: None }
 }
 fn sheet(r: &mut Reader) -> Sheet {
     let (layer, zone, grip) = match r.byte() {
@@ -157,7 +161,7 @@ mod tests {
     #[test]
     fn heads_and_pictures_are_whole() {
         let mut used = [false; PICTURES.len()];
-        for i in 0..HEADS {
+        for i in 0..BARE {
             let h = head(i);
             assert_eq!(h.sheets.iter().map(|s| s.layer).collect::<Vec<_>>(), LAYERS);
             for s in &h.sheets {

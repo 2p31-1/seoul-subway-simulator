@@ -4,6 +4,7 @@ use super::other_lines::{axis, one_hall, other_roads, rise};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
+use crate::scene::platform_access::{BACK_ACCESS, stairs_back};
 use crate::scene::points::lay_blades;
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::seoul::map::uneven;
@@ -90,6 +91,7 @@ pub fn platform_access(c: &Course, st: &Platform) -> f64 {
     let susaek = one_hall(c, &st.stop.name) && st.stop.code == "K317";
     match bridge_house(c, st).or(susaek.then_some([-7290.17, -1645.83])) {
         Some([x, z]) => super::wayside::cross_section(c, x, z, st.d).0,
+        None if stairs_back(st) => st.d + c.dir * BACK_ACCESS,
         None => st.d,
     }
 }
@@ -425,6 +427,24 @@ mod tests {
             for (name, at) in places {
                 let d = c.stations.iter().find(|s| s.stop.name == *name).unwrap().d + at;
                 assert!(forks.iter().any(|f| (f.start - d).abs() < 12.), "{key} {name} {at}: {forks:?}");
+            }
+        }
+    }
+
+    /// 금천구청 남쪽에서 시흥연결선과 경부 본선이 두 방향 모두 분기기로 갈라진다. 어느 노선에서 봐도 같다.
+    #[test]
+    fn the_siheung_link_leaves_the_mains_by_turnouts() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for key in ["K1G", "K1S", "K1D"] {
+            let (plan, tracks) = departure_of(&db, key);
+            let c = Course::new(&plan.line, 1., &tracks);
+            let station = c.stations.iter().find(|s| s.stop.name == "금천구청").unwrap().d;
+            let forks: Vec<_> = line_forks(&c).into_iter().filter(|f| (300. ..560.).contains(&(f.start - station))).collect();
+            for f in &forks {
+                println!("{key} {:+.0} m, {:.0} m {}", f.start - station, f.end - f.start, if f.far { "상행" } else { "하행" });
+            }
+            for far in [false, true] {
+                assert!(forks.iter().any(|f| f.far == far && f.end > f.start), "{key} {far}: {forks:?}");
             }
         }
     }

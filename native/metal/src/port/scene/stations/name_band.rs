@@ -109,6 +109,11 @@ fn print(s: &Site, words: Words, along: f64, high: f64, color: u32) -> Mat {
     key
 }
 
+/// The name band as a picture, for one that does not face away from the tracks.
+pub fn name_print(s: &Site, along: f64, high: f64, color: u32) -> Mat {
+    print(s, Words::Name, along, high, color)
+}
+
 #[allow(clippy::too_many_arguments)]
 impl Site<'_> {
     fn lettered(&self, words: Words, [u, v, y]: [f64; 3], [along, deep, high]: [f64; 3], color: u32) {

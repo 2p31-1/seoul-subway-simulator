@@ -11,7 +11,7 @@ use crate::lines::{Network, clamp};
 use crate::material::{Mat, Surfaces};
 use crate::model::{Draw, Model, ModelId, SceneSink};
 use crate::scene::derailment::Pose;
-use crate::scene::passengers::{Carriage, Coaches, Passengers};
+use crate::scene::passengers::{Carriage, Coaches, Passengers, glow::Fittings};
 use crate::scene::wayside_plan::signal_name;
 use crate::scene::windscreen::Windscreen;
 use crate::scene::train_contact::{Bounds, Coach, Player as Moving};
@@ -89,7 +89,7 @@ impl Player {
     pub fn assemble(c: &Course, kit: &Surfaces, sim: &Simulation, net: &Arc<Network>) -> PlayerTrain {
         let booked = sim.plan.train.as_ref();
         let run = Run {
-            destination: sim.destination().into(),
+            destination: if sim.goes_round() { sim.plan.bound() } else { sim.destination() }.into(),
             number: booked.map(|t| t.number.clone()),
             type_: booked.map(|t| t.type_.clone()),
             calls: sim.calls.iter().map(|i| c.stations[*i].stop.clone()).collect(),
@@ -268,10 +268,10 @@ impl Player {
         if whole { self.own.settle(sink) } else { self.own.finish(sink) }
     }
     /// The riders, once the eye is known.
-    pub fn board(&mut self, sink: &mut dyn SceneSink, sim: &Simulation, view: &View, enabled: bool, unloading: f64) {
+    pub fn board(&mut self, sink: &mut dyn SceneSink, sim: &Simulation, view: &View, enabled: bool, unloading: f64, fittings: Option<(&Fittings, f64)>) {
         let spec = &self.own.train.spec;
         let coaches =
-            Coaches { cars: &self.carriages, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length, power: self.own.train.coatings.state.power[0] };
+            Coaches { cars: &self.carriages, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length, power: self.own.train.coatings.state.power[0], fittings };
         let car = view.listener_car();
         self.passengers.look_through(view.eye.fov);
         self.passengers.update(&coaches, &state::boarding(sim), car, view.eye.position, enabled, unloading);

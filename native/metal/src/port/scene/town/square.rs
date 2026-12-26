@@ -204,7 +204,7 @@ fn ranged(b: &Batch, center: Vector3, [near, far]: [f64; 2], build: impl FnOnce(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::material::Surfaces;
+    use crate::material::{Material, Surfaces};
     use crate::model::Shape;
     use crate::scene::materials::LightMode;
     use crate::scene::storefronts::testing::{Ground, batch};
@@ -240,6 +240,7 @@ mod tests {
         let plot = Plot { things: vec![([5_f64, 5_f64, 0.3_f64], Thing::Taxi)], ..Plot::default() };
         for streets in [true, false] {
             let b = batch();
+            b.kit.set("Seoul road vehicles", Material::standard());
             if streets {
                 street_materials(&b.kit);
             }
