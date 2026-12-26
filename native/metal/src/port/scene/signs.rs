@@ -1298,7 +1298,8 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         None => m.make("reverse", board_size, PLAIN, |a, p| a.name(p, a.direction, a.next.as_ref(), a.prev.as_ref())),
     };
     let north = st.outside && (route.starts_with("Kc") || route.starts_with("Kf"));
-    let refuge = north && (st.siding.as_deref() == Some("inner") || route == "Kc" && code == "K120");
+    // At Yongmun and Chuncheon both faces of each island serve one direction as well (split_side.rs).
+    let refuge = north && (st.siding.as_deref() == Some("inner") || route == "Kc" && matches!(code, "K120" | "K137") || code == "P140");
     let wonjong = route == "Ki" && !st.outside && st.siding.as_deref() == Some("inner");
     let paired = isle && matches!(st.siding.as_deref(), Some("outer" | "middle")) || wonjong || refuge || super::stations::k6_survey::block_at(route, code).is_some() || super::stations::k6_west::bored(route, code);
     // Korail hangs the board of a side platform between the columns, so it is
