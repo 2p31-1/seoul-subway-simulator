@@ -77,7 +77,10 @@ fn find_tight(c: &Course) -> Tight {
 }
 /// 격자의 `i`번째 칸이 가운데 받침을 갖는지.
 pub(super) fn halved(c: &Course, i: f64) -> bool {
-    i >= 0. && c.memo.peek(|| find_tight(c)).0.get(i as usize).copied().unwrap_or(false)
+    let tight = &c.memo.peek(|| find_tight(c)).0;
+    // 한 바퀴를 도는 노선의 이음 너머는 반대쪽 끝이다.
+    let i = if c.closed_circuit() && !tight.is_empty() { i.rem_euclid(js::round(c.length / span(c))) } else { i };
+    i >= 0. && tight.get(i as usize).copied().unwrap_or(false)
 }
 /// 격자의 `i`번째 칸의 가운데.
 pub(super) fn middle(c: &Course, i: f64) -> f64 {
@@ -274,6 +277,36 @@ mod tests {
     }
     fn open(c: &Course, d: f64) -> bool {
         !c.tunnel(d) && !rigid_section(c, d)
+    }
+
+    /// 2호선은 어느 역에서 떠나든, 이음의 양쪽에서 같은 전주를 본다.
+    #[test]
+    fn the_circle_closes_on_the_same_masts() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut open_at_the_seam = 0;
+        for start in 0..data.route("K2").stops.len() - 1 {
+            for dir in [1., -1.] {
+                let (plan, tracks) = departure(&data, "K2", start, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                if !c.closed_circuit() {
+                    continue;
+                }
+                let bays = c.length / span(&c);
+                assert!(js::abs(bays - js::round(bays)) < 1e-6 && js::round(bays) % 2. == 0., "{start} {dir}: {bays}");
+                let bays = js::round(bays);
+                open_at_the_seam += i32::from(!c.tunnel(1.));
+                for i in js::range(0., 12.) {
+                    let (before, after) = (post(&c, bays + i), post(&c, i));
+                    assert!(js::abs(before - c.length - after) < 1e-6, "{start} {dir} {i}");
+                    assert_eq!(halved(&c, bays + i), halved(&c, i), "{start} {dir} {i}");
+                    let ([px, pz], [qx, qz]) = (point(&c, before, 0.), point(&c, after, 0.));
+                    assert!(js::hypot(&[px - qx, pz - qz]) < 0.05, "{start} {dir} {i}");
+                    let side = |d: f64| js::sign(stagger(&c, d, 0.));
+                    assert_eq!(side(before), side(after), "{start} {dir} {i}");
+                }
+            }
+        }
+        assert!(open_at_the_seam > 0);
     }
 
     /// 집전판의 곧은 부분은 가운데에서 0.75 m까지다(`pantograph`). 바람과 차체의 흔들림 몫을 남긴다.

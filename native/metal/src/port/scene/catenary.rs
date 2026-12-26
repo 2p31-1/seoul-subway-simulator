@@ -35,7 +35,15 @@ pub const ORIGIN: f64 = 2.;
 /// 경강선은 난간의 칸으로 어림한 약 50 m다(y1SC3C0GhiI 1176초). 두 노선의 나머지 구간은 같다고 추정했다.
 /// 다른 노선은 재지 않았다.
 pub fn span(c: &Course) -> f64 {
-    if !WEB_LOOK && matches!(&*c.line.code, "Kf" | "KfG" | "Kh") { 50. } else { SPAN }
+    if !WEB_LOOK && matches!(&*c.line.code, "Kf" | "KfG" | "Kh") { 50. } else { round_the_circle(c, SPAN) }
+}
+/// 한 바퀴를 도는 노선에서 `pitch`에 가장 가까우면서 한 바퀴에 짝수 번 들어가는 간격. 이음을 넘을 때 받침의
+/// 자리와 편위의 방향이 바뀌지 않는다.
+pub(super) fn round_the_circle(c: &Course, pitch: f64) -> f64 {
+    if WEB_LOOK || !c.closed_circuit() || c.length < 24. * pitch {
+        return pitch;
+    }
+    c.length / (2. * js::round(c.length / (2. * pitch)))
 }
 /// 이 노선의 가장 가까운 전주까지의 거리. 급한 곡선의 가운데 전주도 센다.
 pub fn from_mast(c: &Course, d: f64) -> f64 {
