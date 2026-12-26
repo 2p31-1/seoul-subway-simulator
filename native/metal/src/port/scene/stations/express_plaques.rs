@@ -92,28 +92,49 @@ fn honeycomb(w: f64, h: f64, r: f64, paint: impl Fn(f64, f64)) {
         }
     }
 }
-#[allow(clippy::too_many_arguments)]
-fn trunks(p: &Pen, w: f64, h: f64, tone: Ink, light: Ink, n: usize, seed: f64, bend: f64) {
-    let rng = random(seed);
-    for i in 0..n {
-        let x = w * (i as f64 + 0.5) / n as f64 + rng.next() * 30. - 15.;
-        p.set_stroke_style(if i % 3 == 1 { light } else { tone });
-        let width = 7. + rng.next() * 11.;
-        p.set_line_width(width);
+/// Long stems that sway and cross, dark over pale, and a rose drawn in turning
+/// bows in the lower half (19406, 19078).
+fn briars(p: &Pen, w: f64, h: f64, tone: Ink, light: Ink) {
+    // A stem: foot, two handles and head, in shares of the sheet, and its width.
+    let stem = |q: [f64; 8], wide: f64, ink: Ink| {
+        p.set_stroke_style(ink);
+        p.set_line_width(wide);
         p.begin_path();
-        p.move_to(x, h);
-        let (a, b, c) = (rng.next(), rng.next(), rng.next());
-        p.bezier_curve_to(x + bend * (a - 0.5), h * 0.66, x + bend * (b - 0.5), h * 0.33, x + bend * (c - 0.5) * 0.6, 0.);
+        p.move_to(q[0] * w, q[1] * h);
+        p.bezier_curve_to(q[2] * w, q[3] * h, q[4] * w, q[5] * h, q[6] * w, q[7] * h);
         p.stroke();
-        if i % 2 == 1 {
-            continue;
-        }
-        p.set_line_width(width * 0.55);
+    };
+    stem([0.02, 0.92, 0.3, 0.72, 0.26, 0.56, 0.12, 0.3], 15., light);
+    stem([0.94, 0.98, 0.62, 0.8, 0.46, 0.64, 0.3, 0.55], 24., light);
+    stem([0.72, 1., 0.84, 0.82, 0.96, 0.7, 1.02, 0.55], 18., light);
+    stem([0.3, 0., 0.04, 0.14, 0.16, 0.3, 0.02, 0.44], 12., light);
+    stem([0.58, 0.42, 0.78, 0.28, 0.7, 0.14, 0.9, 0.], 13., light);
+    // The rose: each bow starts where the last one ended, a little further in.
+    let (cx, cy) = (0.63 * w, 0.75 * h);
+    let at = |i: f64, r: f64| (cx + r * js::cos(i * PI * 0.4), cy + r * js::sin(i * PI * 0.4));
+    p.set_stroke_style(light);
+    for i in js::range(0., 15.) {
+        let r = 0.3 * w * js::pow(0.86, i);
+        let ((x0, y0), (x1, y1), (u, v)) = (at(i, r), at(i + 1., r * 0.86), at(i + 0.5, r * 1.2));
+        p.set_line_width(9. - i * 0.4);
         p.begin_path();
-        p.move_to(x, h * (0.3 + rng.next() * 0.3));
-        p.quadratic_curve_to(x + bend * 0.2, h * 0.2, x + bend * (0.2 + rng.next() * 0.2), 0.);
+        p.move_to(x0, y0);
+        p.quadratic_curve_to(u, v, x1, y1);
         p.stroke();
     }
+    // Part of another above the name.
+    for [x, y, r, from] in [[0.66, 0.2, 0.3, 0.2], [0.6, 0.18, 0.2, 2.4], [0.7, 0.16, 0.13, 4.3]] {
+        p.set_line_width(7.);
+        p.begin_path();
+        p.arc(x * w, y * h, r * w, from, from + 2.1);
+        p.stroke();
+    }
+    stem([0.06, 1., 0.3, 0.8, 0.02, 0.66, 0.14, 0.46], 17., tone);
+    stem([0.03, 0.96, 0.18, 0.82, 0.42, 0.68, 0.34, 0.5], 22., tone);
+    stem([0.8, 1., 0.74, 0.82, 0.98, 0.7, 0.86, 0.52], 19., tone);
+    stem([0.22, 0., 0.32, 0.14, 0.14, 0.28, 0.24, 0.46], 17., tone);
+    stem([0.13, 0., 0.08, 0.16, 0.24, 0.26, 0.2, 0.42], 11., tone);
+    stem([0.8, 0., 0.72, 0.14, 0.94, 0.28, 0.86, 0.46], 16., tone);
 }
 /// Few broad trunks which fork upwards, pale ones over darker ones.
 fn forks(p: &Pen, w: f64, h: f64, tone: Ink, light: Ink) {
@@ -299,7 +320,7 @@ fn art(code: &str) -> Option<Art> {
         "D09" => art(0x96529a, 0x54285a, 0xbd62ba, 0x55155a, grids),
         "D10" => art(0x477348, 0x3a6040, 0x87a38f, 0x2a4c2e, forks),
         "D11" => art(0x1240d0, 0x6f9df2, 0x2c60ea, 0x111c66, ripples),
-        "D12" => art(0x94699f, 0x704b88, 0xad89b8, 0x3a2144, |p, w, h, tone, light| trunks(p, w, h, tone, light, 8, 1212., 240.)),
+        "D12" => art(0x94699f, 0x452a7e, 0x8f86b6, 0x3a2144, briars),
         "D13" => art(0xb3752c, 0x93601f, 0xc98d45, 0x7f2f20, comb),
         "D14" => art(0x79a06f, 0x5f6b3a, 0x6a8f61, 0x43643f, twists),
         "D15" => art(0x3b7397, 0x5c94b0, 0x33698a, 0x23508a, slants),
