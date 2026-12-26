@@ -3869,7 +3869,7 @@ fn columns(
                     nine_column(b, id, d, x, y, r, h, round && !faced);
                 }
                 let smooth = nine && id == "935" || plain_shaft(id) || !WEB_LOOK && b.course.line.code.starts_with("K3") && matches!(id, "311" | "313");
-                if !smooth && shades.foot.is_none() && !eight && !faced && dress.finish.clad == Clad::Panel && (dress.round || round && !WEB_LOOK && b.course.line.code == "Kn") {
+                if !smooth && shades.foot.is_none() && !eight && !faced && dress.finish.clad == Clad::Panel && (dress.round || round && !WEB_LOOK && b.course.line.code == "Kn" && id != "S402") {
                     // Tens of kilometres out, places hold to some four
                     // millimetres, and a thinner joint sank into the shaft.
                     let proud = if rail_hall(&b.course.line.code, id).is_some() { 0.01 } else { 0.004 };

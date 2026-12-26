@@ -129,6 +129,75 @@ pub fn platform(b: &Batch, id: &str, side: &Side) {
         cases(&spot(d));
     }
 }
+/// Names with the addition in brackets, as printed on the boards (5047, 23988, 5314, 6943).
+pub fn full_name(stop: &Stop) -> String {
+    match &*stop.name {
+        "대방" => "대방(성애병원)".into(),
+        "보라매병원" => "보라매병원(전문건설회관)".into(),
+        "관악산" => "관악산(서울대)".into(),
+        name => name.into(),
+    }
+}
+fn full_english(stop: &Stop) -> String {
+    if &*stop.name == "관악산" { "Gwanaksan(Seoul National Univ.)".into() } else { stop.en.to_string() }
+}
+/// Diagram of the line itself: white, with a green head on the Ui-Sinseol Line (408, 32) and
+/// low without one on the Sillim Line (28803, 6946).
+fn line_map(b: &Batch) -> Mat {
+    let line = &b.course.line;
+    let ui = line.code == "Kl";
+    let [w, h] = if ui { [768., 516.] } else { [1024., 360.] };
+    let stops = line.stops.clone();
+    print(b, if ui { "Ui line map" } else { "Sillim line map" }, w, h, 1., move |p| {
+        rect(p, "#f5f5f2", 0., 0., w, h);
+        let (tone, y) = if ui { ("#a3c62f", 300.) } else { ("#c03a40", 180.) };
+        if ui {
+            rect(p, tone, 0., 0., w, 74.);
+            write(p, "우이신설선 노선도", w / 2., 38., 34., w - 60., "#ffffff", 700);
+        }
+        let step = (w - 110.) / (stops.len() as f64 - 1.);
+        rect(p, tone, 55., y - 5., w - 110., 10.);
+        for (i, stop) in stops.iter().enumerate() {
+            let x = 55. + step * i as f64;
+            p.set_fill_style(css("#33363b"));
+            p.begin_path();
+            p.arc(x, y, 9., 0., PI * 2.);
+            p.fill();
+            let side = if i % 2 == 0 { -1. } else { 1. };
+            write(p, &stop.name, x, y + side * 46., 25., step * 1.9, "#26282b", 700);
+            write(p, &stop.en, x, y + side * 76., 13., step * 1.9, "#26282b", 500);
+        }
+    })
+}
+/// Maps on the fixed panes. On the Ui-Sinseol Line one hangs at the top of the pane on the right
+/// of each door, that of the network and that of the line in turn (7193, 3127, 26643, 408). On the
+/// Sillim Line both share a bay, the line on the left but at Boramae Park (28803, 29982, 6946).
+/// Bays without any are seen as well (29500), so every second one has them. `right` says
+/// whether `d` grows to the right for someone facing the doors.
+#[allow(clippy::too_many_arguments)]
+pub fn window_map(b: &Batch, st: &Platform, network: Option<Mat>, [d, x, f]: [f64; 3], s: f64, l: f64, [j, count]: [f64; 2], right: bool, bay: i32) -> bool {
+    let first = j == if right { 0. } else { count - 1. };
+    let hang = |key: Mat, h: f64, w: f64, tall: f64| b.face(key, d, x, h, w, tall, s * HALF, WHITE, 0.);
+    if b.course.line.code == "Kl" {
+        if !first {
+            return false;
+        }
+        let w = js::min(1.1, l - 0.2);
+        hang(if bay % 2 == 0 { line_map(b) } else { network.unwrap_or_else(|| line_map(b)) }, f + 1.81, w, w * 0.672);
+        return true;
+    }
+    if bay % 2 != 0 || count < 2. || !first && j != if right { count - 1. } else { 0. } {
+        return false;
+    }
+    if first != (st.stop.code == "S405") {
+        let w = js::min(1.15, l - 0.3);
+        hang(line_map(b), f + 1.62, w, w * 0.3516);
+    } else if let Some(map) = network {
+        let w = js::min(1.2, l - 0.3);
+        hang(map, f + 1.62, w, w * 0.75);
+    }
+    true
+}
 /// Charcoal board over the platform. The arrow and the badge are on the side of the
 /// track, the nearer name next to them (41910, 4575, 6972). False on other lines.
 pub fn boarding(b: &Batch, st: &Platform, near: bool, [d, x, h]: [f64; 3], roof: f64) -> bool {
@@ -140,13 +209,12 @@ pub fn boarding(b: &Batch, st: &Platform, near: bool, [d, x, h]: [f64; 3], roof:
     let up = (c.dir > 0.) == near;
     let Some(at) = stops.iter().position(|s| s.code == st.stop.code) else { return false };
     let ahead: Vec<&Stop> = if up { stops[at + 1..].iter().collect() } else { stops[..at].iter().rev().collect() };
-    let (Some(first), Some(last)) = (ahead.first(), ahead.last()) else { return false };
     let mut names: Vec<&Stop> = read_board(&c.line.code, &st.stop.code, up)
         .into_iter()
         .flatten()
-        .filter_map(|name| ahead.iter().find(|s| s.name == *name).copied())
+        .filter_map(|name| ahead.iter().find(|s| name.split('(').next() == Some(&*s.name)).copied())
         .collect();
-    if names.is_empty() {
+    if let (true, Some(first), Some(last)) = (names.is_empty(), ahead.first(), ahead.last()) {
         names.push(first);
         if first.code != last.code {
             names.push(last);
@@ -158,18 +226,27 @@ pub fn boarding(b: &Batch, st: &Platform, near: bool, [d, x, h]: [f64; 3], roof:
     for (yaw, right) in [(0., right), (PI, !right)] {
         let key = print(b, &format!("Sillim way {} {up} {right}", st.stop.code), 1280., 220., 1.05, |p| {
             rect(p, "#34363b", 0., 0., 1280., 220.);
+            // Beyond the last stop (41282).
+            if names.is_empty() {
+                write(p, "종착역", 640., 84., 66., 400., "#ffffff", 700);
+                write(p, "Last Station", 640., 158., 38., 400., "#ffffff", 500);
+                return;
+            }
             let at = |x: f64| if right { 1280. - x } else { x };
             arrow(p, at(96.), 110., 74., if right { PI / 2. } else { -PI / 2. }, "#ffffff");
             p.set_fill_style(css("#3558c8"));
             p.begin_path();
-            p.arc(at(266.), 110., 78., 0., PI * 2.);
+            p.arc(at(250.), 110., 74., 0., PI * 2.);
             p.fill();
-            write(p, "신림선", at(266.), 112., 50., 140., "#ffffff", 700);
-            let step = 880. / names.len() as f64;
-            for (i, stop) in names.iter().enumerate() {
-                let x = at(376. + step * (i as f64 + 0.5));
-                write(p, &stop.name, x, 84., 76., step - 34., "#ffffff", 700);
-                write(p, &stop.en, x, 160., 36., step - 30., "#ffffff", 500);
+            write(p, "신림선", at(250.), 112., 48., 132., "#ffffff", 700);
+            // The names follow the badge closely (41910, 4574, 6943).
+            let mut from = 352.;
+            for stop in &names {
+                let (name, en) = (full_name(stop), full_english(stop));
+                let wide = js::max(name.chars().count() as f64 * 50., en.chars().count() as f64 * 15.5);
+                write(p, &name, at(from + wide / 2.), 86., 56., wide, "#ffffff", 700);
+                write(p, &en, at(from + wide / 2.), 158., 30., wide, "#ffffff", 500);
+                from += wide + 36.;
             }
         });
         b.plate(key, d, x, h, 2.46, 0.42, yaw, 0.076, WHITE);
@@ -201,17 +278,19 @@ pub fn leaf_name(leaf: &Batch, st: &Platform, [d, x, f]: [f64; 3], s: f64) {
         p.arc(78., 75., 54., 0., PI * 2.);
         p.fill();
         write(p, &st.stop.code, 78., 77., 34., 96., "#ffffff", 600);
-        write(p, &st.stop.name, 280., 62., 60., 270., "#26282b", 700);
+        write(p, &if st.stop.code == "S402" { full_name(&st.stop) } else { st.stop.name.to_string() }, 280., 62., 60., 270., "#26282b", 700);
         write(p, &st.stop.en, 280., 116., 24., 260., "#26282b", 500);
     });
-    leaf.face(key, d, x + s * 0.021, f + 1.5, 0.48, 0.15, s * HALF, WHITE, 0.);
+    leaf.face(key, d, x + s * 0.021, f + 1.75, 0.68, 0.2125, s * HALF, WHITE, 0.);
 }
 /// Glass door in a pale frame at the end of a platform, beside the screens.
 pub fn end_door(b: &Batch, [d, x, f]: [f64; 3], dir: f64) {
     b.box_(Mat::PAINT, d + dir * 0.15, x, f + 1.09, 1.16, 2.18, 0.05, 0xe4e5e1);
     b.box_(Mat::PAINT, d + dir * 0.18, x, f + 1.06, 1., 2.02, 0.03, 0x1b2023);
-    for (o, color) in [(-0.16, 0xb5262c), (0.14, 0x1f9a58)] {
-        b.box_(Mat::PAINT, d + dir * 0.198, x + o, f + 1.62, 0.17, 0.17, 0.008, color);
+    // Red on the left for someone in front of it, at either end (41281, 41282).
+    let left = dir * b.layout_sign(d);
+    for (o, color) in [(0.15, 0xb5262c), (-0.15, 0x1f9a58)] {
+        b.box_(Mat::PAINT, d + dir * 0.198, x + left * o, f + 1.75, 0.17, 0.17, 0.008, color);
     }
 }
 /// Pictures were found at these stations (2169, 38477 for S403 and S407). The

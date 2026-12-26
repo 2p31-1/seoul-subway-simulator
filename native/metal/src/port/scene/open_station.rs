@@ -580,7 +580,7 @@ pub fn station_doors(
         // Names on the heads of Korail stand below both seams (#3882, #7409, #660),
         // so do those of Seohae and Incheon (#513, #29140).
         let railway = labels.korail && maker.is_none() || printed.is_some();
-        for h in if railway { [0.51, 0.57] } else { [0.32, 0.55] } {
+        for h in if railway { [0.51, 0.57] } else if sillim { [0.13, 0.6] } else { [0.32, 0.55] } {
             b.sweep(Mat::BASE, a, z, &[P(q, top + h), P(q, top + h + 0.009)], 0x787e85, 1., 3.2);
         }
     }
@@ -729,11 +729,19 @@ pub fn station_doors(
             if teal.is_some() && l > 0.9 {
                 goldline::exit_bar(b, d, pane + s * 0.024, s, f);
             }
+            if !WEB_LOOK && matches!(&*c.line.code, "Kl" | "Kn") && l > 1. {
+                if j == 0. {
+                    bays.set(bays.get() + 1);
+                }
+                let right = s * b.layout_sign(d) > 0.;
+                if super::stations::kx_sillim::window_map(b, st, labels.network_map, [d, pane + s * 0.022, f], s, l, [j, count], right, bays.get()) {
+                    continue;
+                }
+            }
             let mapped = labels.network_map.filter(|_| {
                 let long = j == 0. && l > 1.2;
                 bays.set(bays.get() + i32::from(long));
-                // Beside nearly every door on the Sillim Line, in turn with that of the line itself (6959, 6965).
-                long && bays.get() % if c.line.code == "Kn" { 2 } else { 4 } == if c.line.code == "Kn" { 0 } else { 2 }
+                long && !(!WEB_LOOK && matches!(&*c.line.code, "Kl" | "Kn")) && bays.get() % 4 == 2
             });
             // A network map in every fourth bay: photos 26551, 30195 and 5925, and 30575 on the Goldline.
             if let Some(map) = mapped {
@@ -950,9 +958,9 @@ pub fn station_doors(
                         Mat::PAINT,
                         mid,
                         px,
-                        f + 1.036,
+                        f + if sillim { 1.33 } else { 1.036 },
                         0.033,
-                        if kk { 0.09 } else if red { 0.085 } else { 0.058 },
+                        if kk || sillim { 0.09 } else if red { 0.085 } else { 0.058 },
                         span - 0.106,
                         if kh && !bundang {
                             0xc03526

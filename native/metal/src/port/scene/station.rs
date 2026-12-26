@@ -2213,7 +2213,8 @@ impl Core {
                         }
                         // Allow for the chord of the board against a curved wall.
                         // At Yeonsinnae the arrow otherwise sinks into the colour band.
-                        let (key, out) = (self.labels.name_for(sign < 0.), x + 0.078 * sign);
+                        let flat = !WEB_LOOK && self.c.line.code == "Kn" && bow.is_none();
+                        let (key, out) = (self.labels.name_for(sign < 0.), x + if flat { 0.014 } else { 0.078 } * sign);
                         if let Some(bow) = bow {
                             let plate = bent_plate(bow, h - f, height);
                             b.place_r(&plate, key, d, out, h, width, height, 1., WHITE, facing, 0., 0.);
@@ -4903,7 +4904,7 @@ impl Core {
                 // Single long panels, flush with the ceiling (2278, 6972, 23988, 6957, 6946).
                 for d in js::upto(first_lamp, z - 1.16, 2.8).filter(|&d| !well_at(d, x)) {
                     let (w, l) = if lighting == Some(Lights::Line) { (0.3, 1.2) } else { (1.2, 0.3) };
-                    b.box_(Mat::LAMP, d, x, y - 0.012, w, 0.034, l, 0xe8f0ff);
+                    b.box_(Mat::LAMP, d, x, y + 0.03, w, 0.034, l, 0xe8f0ff);
                 }
                 continue;
             }
@@ -5280,8 +5281,12 @@ impl Core {
                 }
                 if sillim {
                     // A dark glass door beside the screens (2278, 41281, 6972, 41910).
-                    let at = if side > 0. { x } else if x > gap / 2. { gap + edge + 0.85 } else { -edge - 0.85 };
-                    return super::stations::kx_sillim::end_door(b, [d, at, floor], dir);
+                    // The island has one beside either row of screens (2277). The second is an estimate.
+                    let places = if side > 0. { [Some(edge + 0.85), Some(gap - edge - 0.85)] } else { [Some(if x > gap / 2. { gap + edge + 0.85 } else { -edge - 0.85 }), None] };
+                    for at in places.into_iter().flatten() {
+                        super::stations::kx_sillim::end_door(b, [d, at, floor], dir);
+                    }
+                    return;
                 }
                 b.box_(Mat::RUBBER, d + dir * 0.142, x, floor + 1.04, 1.22, 2.15, 0.047, 0x393e3d);
                 b.box_(Mat::PAINT, d + dir * 0.193, x, floor + 1.04, 1.093, 2.06, 0.069, 0x787e7e);

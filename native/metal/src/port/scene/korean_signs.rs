@@ -184,6 +184,10 @@ pub(super) fn read_board(line: &str, code: &str, up: bool) -> Option<&'static [&
         // 4573.
         // 41910.
         ("Kn", "S404", false) => &["대방", "샛강"],
+        // 6943.
+        ("Kn", "S409", true) => &["관악산(서울대)"],
+        // 107, 45356, 108 and 6936. At Sillim only the hall says so (23542).
+        ("Kn", "S406" | "S407" | "S408", false) => &["보라매", "샛강"],
         ("Kn", "S403", true) => &["보라매", "관악산(서울대)"],
         // 4572, 2277.
         ("Kn", "S408", true) => &["서원", "관악산(서울대)"],
@@ -2839,18 +2843,19 @@ impl KoreanSigns {
         }
     }
     /// Printed on the pale head itself, round a small display over the door: the last
-    /// stop in grey, this one and the next, always to the right whichever way the train
-    /// runs (5636, 5466, 6959, 6965, 23988; 41910 the other way). The picture on the
-    /// display is an estimate.
+    /// stop in grey, this one and the next, to the right whichever way the train runs
+    /// (5636, 5466, 6959, 6965, 23988). At Sillim they run to the left on both sides
+    /// (5045, 6929). The picture on the display is an estimate.
     fn sillim_header(&self, p: &Pen, prev: Option<&Stop>, next: Option<&Stop>) {
+        let island = self.s.code == "S408";
         p.set_fill_style(hex(0xf0f1ee));
         p.fill_rect(0., 0., 768., 128.);
         p.set_fill_style(hex(0x15181c));
-        p.fill_rect(309., 14., 150., 98.);
+        p.fill_rect(289., 10., 190., 107.);
         p.set_fill_style(hex(0x3f8fd0));
-        p.fill_rect(313., 18., 40., 20.);
+        p.fill_rect(294., 15., 50., 22.);
         p.set_fill_style(hex(0xdfe6ee));
-        p.fill_rect(313., 40., 40., 50.);
+        p.fill_rect(294., 39., 50., 56.);
         let at = |stop: &Stop| self.line.stops.iter().position(|s| s.code == stop.code);
         let end = match (at(&self.s), next.and_then(at)) {
             (Some(i), Some(j)) if j > i => self.line.stops.last(),
@@ -2858,33 +2863,36 @@ impl KoreanSigns {
             _ => None,
         };
         if let Some(end) = end {
-            self.label(p, &format!("{} 방면", end.name), 406., 48., 21., 98., YELLOW, 700);
-            self.label(p, &format!("For {}", english(end)), 406., 78., 14., 98., WHITE, 500);
+            self.label(p, &format!("{} 방면", end.name), 411., 48., 25., 126., YELLOW, 700);
+            self.label(p, &format!("For {}", english(end)), 411., 82., 16., 126., WHITE, 500);
         }
+        let navy = hex(0x2c3a80);
         let place = |stop: &Stop, x: f64, w: f64, size: f64, ink: Ink, tint: Ink| {
             self.badge(p, x, 48., size * 0.42, &stop.code, tint, WHITE);
             let mid = x + size * 0.42 + 8. + w / 2.;
-            self.label(p, &stop.name, mid, 46., size, w, ink, 700);
+            self.label(p, &super::stations::kx_sillim::full_name(stop), mid, 46., size, w, ink, 700);
             self.label(p, english(stop), mid, 46. + size * 0.82, size * 0.5, w, ink, 500);
             self.label(p, readings(&stop.name).unwrap_or_default(), mid, 46. + size * 1.35, size * 0.36, w, ink, 500);
         };
+        let way = if island { -1. } else { 1. };
         let wedge = |x: f64, ink: Ink| {
             p.set_fill_style(ink);
             p.begin_path();
-            p.move_to(x - 6., 46.);
-            p.line_to(x + 7., 56.);
-            p.line_to(x - 6., 66.);
+            p.move_to(x - 6. * way, 46.);
+            p.line_to(x + 7. * way, 56.);
+            p.line_to(x - 6. * way, 66.);
             p.fill();
         };
+        let [before, here, after, one, two] = if island { [512., 150., 16., 494., 128.] } else { [90., 504., 668., 276., 652.] };
         let faded = hex(0xa9acad);
         if let Some(prev) = prev {
-            place(prev, 104., 150., 25., faded, hex(0x8f98b4));
-            wedge(292., faded);
+            place(prev, before, 150., 25., faded, hex(0x8f98b4));
+            wedge(one, faded);
         }
-        place(&self.s, 484., 116., 36., INK, self.color);
+        place(&self.s, here, 112., 36., INK, navy);
         if let Some(next) = next {
-            wedge(630., self.color);
-            place(next, 654., 92., 25., INK, self.color);
+            wedge(two, navy);
+            place(next, after, 80., 25., INK, navy);
         }
     }
     pub fn header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
