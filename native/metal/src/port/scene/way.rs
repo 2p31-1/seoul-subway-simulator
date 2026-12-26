@@ -737,7 +737,7 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
     let bridge = ground && (deck || c.line.code == "T" && on_truss(c, (a + z) / 2.));
     let stone = ground && c.line.code != "G" && !bridge && t.code != "Kk";
     let width = 1.82;
-    let slab = !ground && block_slab(c);
+    let slab = !ground && block_slab(c, (a + z) / 2.);
     let pat =
         |d: f64, _: f64, _: f64| if covered { 0.44 } else { if ground { 1. } else { 0.54 + 0.12 * js::pow(js::cos(d * 0.83), 2.) } };
     if bridge {

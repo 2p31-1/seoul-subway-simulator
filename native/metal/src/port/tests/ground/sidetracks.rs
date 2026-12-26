@@ -5,7 +5,7 @@ use seoul_port::material::{Mat, Surfaces, mat};
 use seoul_port::model::Model;
 use seoul_port::scene::daebang::underpass_roof;
 use seoul_port::scene::geometry::Batch;
-use seoul_port::scene::land::Surface;
+use seoul_port::scene::land::{Land, SideTrack, Surface};
 use seoul_port::scene::way::side_roads;
 use seoul_port::scene::wayside::cross_section;
 use std::collections::{HashMap, HashSet};
@@ -41,17 +41,24 @@ fn side_tracks_lie_on_the_ground_and_join() {
                     cells.extend((i - 2..=i + 2).flat_map(|a| (j - 2..=j + 2).map(move |b| (a, b))));
                 }
             }
-            let (mut beds, mut floating, mut joined, mut widest) = (0, vec![], 0, (0f64, [0; 2]));
+            let (mut beds, mut spans, mut floating, mut joined, mut widest) = (0, 0, vec![], 0, (0f64, [0; 2]));
             // The level of the rails at each end of a track, by its place.
             let mut ends: HashMap<[i64; 2], Vec<f64>> = HashMap::new();
             for cell in cells {
                 let over = land.over_roads(cell);
+                // 짧은 다리는 바닥판과 보로 받치고 땅에 닿지 않는다.
+                let decks = land.siding_bridges(cell);
                 let b = Batch::new(&c, &kit, "");
                 land.sidetracks(&b, cell);
                 let model = b.finish();
                 let walls: HashMap<_, _> = placed(&model, Mat::SEOUL_PIER).into_iter().map(|m| (middle(&m), m)).collect();
                 for bed in placed(&model, mat("yard-ballast")) {
                     beds += 1;
+                    let deck = |t: &SideTrack| ((t.x + t.u) / 2. - bed[3][0]).hypot((t.z + t.v) / 2. - bed[3][2]) < 0.05;
+                    if decks.iter().any(deck) {
+                        spans += 1;
+                        continue;
+                    }
                     let foot = walls.get(&middle(&bed)).unwrap_or(&bed);
                     let [across, up, along, at] = *foot;
                     let roof = (c.track.han.is_some() && at[1] > 24.).then(|| underpass_roof(at[0], at[2])).flatten();
@@ -93,7 +100,7 @@ fn side_tracks_lie_on_the_ground_and_join() {
                     widest = (high - low, node.map(|v| v / 50));
                 }
             }
-            println!("{key} {dir}: 측선 {beds}칸, 뜬 칸 {}, 이음 {joined}곳, 높이 차 최대 {:.3} m {:?}", floating.len(), widest.0, widest.1);
+            println!("{key} {dir}: 측선 {beds}칸(다리 {spans}), 뜬 칸 {}, 이음 {joined}곳, 높이 차 최대 {:.3} m {:?}", floating.len(), widest.0, widest.1);
             for (at, gap) in floating.iter().take(5) {
                 println!("  {at:?} {gap:.2} m");
             }

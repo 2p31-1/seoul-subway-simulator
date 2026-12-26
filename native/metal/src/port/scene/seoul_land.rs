@@ -1448,7 +1448,9 @@ impl SeoulLand {
         if length < 0.4 {
             return Err("너무 짧음");
         }
-        if lead.is_none() && !apart && !wide && over.is_none() && self.fouls(row) {
+        // 넓은 구내의 본선도 장면이 부본선으로 그리는 자리에서는 한 번 더 놓지 않는다.
+        let taken = || if wide { loop_row(c, row) } else { self.fouls(row) };
+        if lead.is_none() && !apart && over.is_none() && taken() {
             return Err(if loop_row(c, row) { "대피선 위" } else { "본선에 걸림" });
         }
         let level = |x: f64, z: f64| {

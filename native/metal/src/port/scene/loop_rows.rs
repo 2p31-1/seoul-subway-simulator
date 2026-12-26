@@ -8,6 +8,8 @@ use std::collections::HashMap;
 
 const CELL: f64 = 8.;
 const STEP: f64 = 6.;
+/// 노선의 끝 너머로 선로를 그리는 거리. 신창에서 그려진 레일을 재면 역에서 335 m까지다.
+const REACH: f64 = 335.;
 /// 분기기에서 갈라진 레일이 상대 선로의 레일을 벗어나는 거리보다 조금 넓다. `yard_joins`가 이 안에서 붙인다.
 const NEAR: f64 = 1.65;
 
@@ -18,7 +20,9 @@ fn cell(x: f64, z: f64) -> (i32, i32) {
 }
 fn loops(c: &Course) -> Loops {
     let mut cells: HashMap<_, Vec<_>> = HashMap::new();
-    for d in js::upto(0., c.length, STEP).filter(|d| !c.tunnel(*d)) {
+    let [from, to] = [c.stations.first(), c.stations.last()].map(|s| s.map_or(0., |s| s.d));
+    // 선로는 노선의 두 끝을 지나서도 그려진다.
+    for d in js::upto(from - REACH, to + REACH, STEP).filter(|d| !c.tunnel(*d)) {
         for x in side_roads(c, d).filter(|x| js::abs(*x) > 0.02) {
             let p = c.place(d, x * c.layout_sign(d), 0.);
             cells.entry(cell(p.x, p.z)).or_default().push([p.x, p.z, p.dx, p.dz]);
@@ -41,7 +45,7 @@ pub fn loop_row(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
         let near = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).filter_map(|k| loops.get(&k)).flatten();
         near.into_iter().any(|[a, b, s, w]| {
             let (p, q) = (a - px, b - pz);
-            js::abs(p * dx + q * dz) < 0.6 * STEP && js::abs(q * dx - p * dz) < NEAR && js::abs(s * dz - w * dx) < 0.15
+            js::abs(p * dx + q * dz) < STEP && js::abs(q * dx - p * dz) < NEAR && js::abs(s * dz - w * dx) < 0.15
         })
     };
     [0., 0.5, 1.].into_iter().all(on)

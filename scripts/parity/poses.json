@@ -4810,6 +4810,8 @@
 {"id": "rails-bridge-pyeongtaek", "route": "K1S", "dir": -1, "station": "평택", "offset": 600, "view": "free", "world": [9096, 35.8, 63318, 9078, 11.8, 63300], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "옆 선로가 짧은 다리로 이어지는 자리"},
 {"id": "rails-bridge-yangpyeong", "route": "Kc", "dir": -1, "station": "양평", "offset": -141, "view": "free", "world": [45507, 65.0, 8278, 45489, 41.0, 8260], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "다리 위의 옆 선로가 본선에 붙는 자리"},
 {"id": "rails-bridge-neunggok", "route": "Kc", "dir": -1, "station": "능곡", "offset": -454, "view": "free", "world": [-13587, 37.8, -5529, -13605, 13.8, -5547], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "다리 위의 옆 선로가 본선에 붙는 자리"},
+{"id": "rails-slab-kh", "route": "Kh", "dir": 1, "station": "삼동", "offset": 900, "view": "front", "tags": ["rails"], "note": "경강선 굴의 콘크리트 도상 (y1SC3C0GhiI 600초)"},
+{"id": "rails-slab-k8", "route": "K8", "dir": 1, "station": "구리", "offset": -700, "view": "front", "tags": ["rails"], "note": "별내선 굴의 콘크리트 도상 (NNj2ehp9ba8 168초)"},
 {"id": "rails-bare-susaek", "route": "KcS", "dir": -1, "station": "수색", "offset": 900, "view": "free", "world": [-8071, 27.4, -2243, -8081, 15.4, -2253], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "지도에 비전화로 적힌 유치선"},
 {"id": "rails-guksu-refuge", "route": "Kc", "dir": -1, "station": "국수", "offset": 80, "view": "free", "world": [37185, 75.0, 5590, 37165, 55.0, 5565], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "문산행 승강장 바깥의 대피선은 하나"},
 {"id": "rails-bare-gwangundae", "route": "KfG", "dir": 1, "station": "광운대", "offset": 150, "view": "free", "world": [7569, 35.7, -6165, 7559, 23.7, -6175], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "지도에 비전화로 적힌 측선"}
