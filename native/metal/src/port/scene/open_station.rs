@@ -515,7 +515,7 @@ pub fn station_doors(
         1.,
         3.2,
     );
-    // The pink line runs along the head at Amsa History Park (#18528, #4836) and at no other
+    // The pink line runs along the head at Amsa History Park (#18528, #4856) and at no other
     // stop of the extension (#18798, #4851, #18678, #4852, #18799, #18526).
     let bare_head = byeollae && st.stop.code != "809";
     // A separate plate keeps the lit face of the lintel flat.

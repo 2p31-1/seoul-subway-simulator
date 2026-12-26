@@ -4930,7 +4930,7 @@
 {"id": "night-baengma-plate", "route": "Kc", "dir": 1, "station": "백마", "offset": -537, "view": "free", "headlight": false, "spot": [140.2, 17.7, 2.4], "yaw": -70.7, "pitch": -4.0, "fov": 65, "time": "22:00", "tags": ["free", "night", "rail", "crossing"], "note": "그려 보지 않음. 파란 도로명판이 읽히되 가로등 머리와 창보다 훨씬 어두운지"},
 {"id": "doorglass-guri", "route": "K8", "dir": 1, "station": "구리", "view": "free", "spot": [-20, 3.9, 2.75], "yaw": -28, "pitch": 2, "tags": ["doorglass"], "note": "문짝의 회색 알약 둘과 짙은 띠, 고정 유리의 노란 막대, 분홍 줄 없음: 사진 18527, 4852"},
 {"id": "doorglass-dasan", "route": "K8", "dir": 1, "station": "다산", "view": "free", "spot": [-20, 3.9, 2.75], "yaw": -28, "pitch": 2, "tags": ["doorglass"], "note": "사진 18798, 4851, 29287"},
-{"id": "doorglass-amsa-park", "route": "K8", "dir": 1, "station": "암사역사공원", "view": "free", "spot": [-20, 3.9, 2.75], "yaw": -14, "pitch": -14, "tags": ["doorglass"], "note": "덮개의 분홍 줄과 헤링본 석판: 사진 18528, 4836"},
+{"id": "doorglass-amsa-park", "route": "K8", "dir": 1, "station": "암사역사공원", "view": "free", "spot": [-20, 3.9, 2.75], "yaw": -14, "pitch": -14, "tags": ["doorglass"], "note": "덮개의 분홍 줄과 헤링본 석판: 사진 18528, 4856"},
 {"id": "doorglass-geumjeong", "route": "K4", "dir": 1, "station": "금정", "view": "free", "spot": [-20, 3.9, 2.75], "yaw": -28, "pitch": 2, "tags": ["doorglass"], "note": "고정 유리만 가로대로 나뉘고 문짝은 통유리에 붉은 띠: 사진 982, 6153"},
 {"id": "doorglass-geumjeong-k1", "route": "K1", "dir": 1, "station": "금정", "view": "free", "spot": [-20, 3.9, 2.75], "yaw": -28, "pitch": 2, "tags": ["doorglass"], "note": "사진 982, 6153"},
 {"id": "postgrid-bokjeong", "route": "K8", "dir": 1, "station": "복정", "view": "free", "spot": [-28.5, 3.9, 2.75], "yaw": 8, "pitch": 2, "tags": ["postgrid"], "note": "밝은 줄눈 5단: 사진 18800, 28768"},
