@@ -2703,7 +2703,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             nine_late::adjuster(b, gate - 1.9, left, y);
         }
     }
-    let sold = if code == "Ki" && shades.machine.is_some() { None } else { fare_machines::make(&b.course.line, id) };
+    let sold = if code == "Ki" && shades.machine.is_some() { Some(fare_machines::Make::West) } else { fare_machines::make(&b.course.line, id) };
     if let Some(make) = sold {
         fare_machines::machines(b, make, [left, y], gate + 2.55, count, fits);
     }

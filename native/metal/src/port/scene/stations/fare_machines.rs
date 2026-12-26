@@ -18,6 +18,8 @@ pub enum Make {
     City,
     Rail,
     Incheon,
+    /// Green all over on the Seohae Line (18725).
+    West,
 }
 /// Lines whose machines no photograph shows get those of the railway.
 pub fn make(line: &Line, id: &str) -> Option<Make> {
@@ -79,6 +81,8 @@ pub enum Cut {
     Hung,
     /// Bare steel all over (37040).
     Bare,
+    /// Green sheet down to the floor (18725).
+    Green,
 }
 /// Metres across and down of a front 0.87 m wide.
 pub fn size(cut: Cut) -> [f64; 2] {
@@ -90,10 +94,12 @@ pub fn rail(b: &Batch, cut: Cut) -> Mat {
         Cut::Whole => "Fare machine rail",
         Cut::Hung => "Fare machine rail hung",
         Cut::Bare => "Fare machine rail bare",
+        Cut::Green => "Fare machine rail green",
     };
     sign(b, name, W, if cut == Cut::Hung { HUNG } else { H }, 0.34, |p| {
-        rect(p, if cut == Cut::Bare { "#a4a7a6" } else { "#3b3e40" }, 0., 0., W, H);
-        rect(p, "#22366f", 0., 0., W, 62.);
+        let green = cut == Cut::Green;
+        rect(p, if cut == Cut::Bare { "#a4a7a6" } else if green { "#5f9136" } else { "#3b3e40" }, 0., 0., W, H);
+        rect(p, if green { "#3f6a22" } else { "#22366f" }, 0., 0., W, 62.);
         write(p, "1회용발매·교통카드 충전기", "#fff", W / 2., 26., 30., W - 40.);
         write(p, "Ticket Vending and Card Reload Device", "#cfd6e6", W / 2., 49., 13., W - 90.);
         // The sunken screen with its four choices.
@@ -117,8 +123,8 @@ pub fn rail(b: &Batch, cut: Cut) -> Mat {
         slot(p, [292., 548., 72., 44.], "#c9cdce");
         // The steel foot stands out a little under the panel.
         rect(p, "#d6d8d6", 0., 656., W, 8.);
-        rect(p, "#a9acab", 0., 664., W, H - 664.);
-        for i in js::range(0., 98.) {
+        rect(p, if green { "#588a31" } else { "#a9acab" }, 0., 664., W, H - 664.);
+        for i in js::range(0., if green { 0. } else { 98. }) {
             rect(p, if i % 2. == 0. { "#ffffff1c" } else { "#0000000e" }, 0., 664. + i * 3., W, 1.5);
         }
         rect(p, "#6f7272", 0., H - 34., W, 3.);
@@ -171,6 +177,7 @@ pub fn machines(b: &Batch, make: Make, [left, y]: [f64; 2], from: f64, count: f6
     }
     let (face, body, wing) = match make {
         Make::Rail => (rail(b, Cut::Whole), 0x5b5f61, 0x17191b),
+        Make::West => (rail(b, Cut::Green), 0x5f9136, 0x2c3a20),
         _ => (incheon(b), 0xc9c7bd, 0x1f2a4f),
     };
     for i in js::range(0., count) {
@@ -189,6 +196,6 @@ pub fn machines(b: &Batch, make: Make, [left, y]: [f64; 2], from: f64, count: f6
             }
         }
         // Lower edge of the panel.
-        b.box_(Mat::STEEL, d, left + 0.7, y + if make == Make::Rail { 0.61 } else { 0.665 }, 0.04, 0.022, 0.87, 0xc3c6c5);
+        b.box_(Mat::STEEL, d, left + 0.7, y + if make != Make::Incheon { 0.61 } else { 0.665 }, 0.04, 0.022, 0.87, 0xc3c6c5);
     }
 }
