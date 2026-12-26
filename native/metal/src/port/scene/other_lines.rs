@@ -569,14 +569,30 @@ const DUG: [(&[&str], &str, &str, [f64; 2]); 4] = [
 /// 있어야 한다.
 pub fn dug(c: &Course) -> Vec<(Arc<Course>, [f64; 2])> {
     let code = &*c.line.code;
-    let Some(others) = home(c).track.others.as_ref().filter(|_| c.line.shared) else { return vec![] };
+    if !c.line.shared {
+        return vec![];
+    }
+    let others = home(c).track.others.as_ref();
     let rows = DUG.iter().filter(|(own, line, ..)| own.contains(&code));
     let find = |(_, line, name, [from, to]): &(&[&str], &str, &str, [f64; 2])| {
-        let o = others.courses().iter().find(|o| o.line.code == *line)?;
+        let o = others?.courses().iter().find(|o| o.line.code == *line)?;
         let d = o.stations.iter().find(|s| s.stop.name == *name)?.d;
         Some((o.clone(), [d + from, d + to]))
     };
-    rows.filter_map(find).collect()
+    rows.filter_map(find).chain(low_at_guro(home(c))).collect()
+}
+/// 구로를 지난 경인선은 경부선의 밑으로 내려간다. 경부선과 셔틀의 장면에서도 그만큼 땅이 파여 있어야, 역 앞의
+/// 건물이 어느 열차에서 보아도 같은 높이에 선다.
+fn low_at_guro(c: &Course) -> Option<(Arc<Course>, [f64; 2])> {
+    /// 승강장의 끝에서 내려가기 시작하는 자리와, 경부선이 옆으로 벗어난 자리.
+    const LOW: [f64; 2] = [145., 1300.];
+    fn trunk(c: &Course) -> Option<&Arc<Course>> {
+        let mut own = c.track.trunks.iter().map(|on| &on.course);
+        own.clone().find(|o| o.line.code == "K1").or_else(|| own.find_map(|o| trunk(o)))
+    }
+    let o = trunk(c).filter(|_| matches!(&*c.line.code, "K1S" | "K1D" | "K1G"))?;
+    let d = o.stations.iter().find(|s| s.stop.code == "141")?.d;
+    Some((o.clone(), LOW.map(|t| d + t)))
 }
 /// 연선을 함께 그리는 옆 노선이 있을 때, `d`에서 `x`만큼 옆이 다른 노선의 레일 위인가.
 pub fn on_other_rails(c: &Course, d: f64, x: f64) -> bool {
