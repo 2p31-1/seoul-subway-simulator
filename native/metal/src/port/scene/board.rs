@@ -5,6 +5,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::Stop;
 use crate::seoul::service::{format_time, Call, Service};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 /// What the board reads from the running game, by station index.
@@ -17,6 +18,8 @@ pub struct BoardInput<'a> {
     pub current: usize,
     pub target: usize,
     pub last: usize,
+    /// Around Line 2 the last station is where the next lap begins.
+    pub round: bool,
     /// The stations served, in travel order.
     pub calls: &'a [usize],
     pub service: Option<&'a Service>,
@@ -64,7 +67,6 @@ struct Arrival {
 #[derive(Clone, Debug, Default)]
 struct Timetable {
     rows: Vec<Arrival>,
-    circle: bool,
     first: Option<Arrival>,
     last: Option<Arrival>,
 }
@@ -95,6 +97,7 @@ fn timetable(course: &Course, st: &Platform, sim: &BoardInput) -> Timetable {
         0.
     };
     let index = st.index as f64;
+    let going_on: HashSet<&str> = runs.iter().filter(|r| r.next.is_some()).map(|r| &*r.number).collect();
     for run in runs.iter() {
         if run.dir != course.dir {
             continue;
@@ -104,11 +107,9 @@ fn timetable(course: &Course, st: &Platform, sim: &BoardInput) -> Timetable {
             dep: departure,
             ..
         } = run.calls.last().unwrap();
-        let full_lap = lap != 0. && end == run.calls[0].station;
+        // Around Line 2 the train takes over another run where this one ends.
+        let goes_on = lap != 0. && going_on.contains(&*run.number);
         let player = sim.train.is_some_and(|t| t.0 == run.number);
-        if player {
-            table.circle = full_lap;
-        }
         for (
             j,
             &Call {
@@ -131,7 +132,7 @@ fn timetable(course: &Course, st: &Platform, sim: &BoardInput) -> Timetable {
                     ("길동 방면".to_string(), "Toward Gil-dong".to_string())
                 }
             } else {
-                let continuing = full_lap && i != end;
+                let continuing = goes_on;
                 let to = if continuing {
                     at(&course.stations, (index + 1.) % lap).map(|s| &s.stop)
                 } else if lap != 0. {
@@ -401,7 +402,7 @@ impl StationBoard {
             self.schedule = Some(timetable(course, st, sim));
         }
         let schedule = self.schedule.as_ref();
-        let circle = code == "K2" && (schedule.is_some_and(|s| s.circle) || course.stations[sim.calls[0]].stop.name == last.stop.name);
+        let circle = sim.round;
         let dest = if circle && st.index < sim.last {
             let next = &course.stations[st.index + 1].stop;
             if en {
@@ -582,7 +583,17 @@ impl FarBoard {
         };
         if let Some((run, at)) = run {
             let call = &run[at];
-            if let Some((_, stop)) = find(run[run.len() - 1].station) {
+            if self.course.line.code == "K2" && run[run.len() - 1].dep != 0. {
+                // The other way round.
+                let inner = self.course.dir < 0.;
+                shown.dest = match (inner, en) {
+                    (true, false) => "내선순환",
+                    (false, false) => "외선순환",
+                    (true, true) => "Inner Circle",
+                    (false, true) => "Outer Circle",
+                }
+                .into();
+            } else if let Some((_, stop)) = find(run[run.len() - 1].station) {
                 shown.dest = bound(stop);
             }
             shown.here = now >= call.arr;

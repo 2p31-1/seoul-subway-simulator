@@ -424,6 +424,7 @@ impl Passengers {
             Some(old) => (old + change).min((old - change).max(load)),
         };
         self.seat_load = Some(density);
+        self.boarding.go_round(c, st);
         let movement = self.boarding.update(s, st, t.cars.len() * t.doors.len(), load, end_time);
         if c.line.train.code == "KeX"
             && let Some(door) = self.boarding.doors.last_mut()

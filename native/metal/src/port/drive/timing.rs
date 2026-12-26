@@ -126,7 +126,7 @@ impl Simulation {
         let stops = standing || at == self.target;
         let now = self.day_time();
         let mut time = self.time_at(&pace, at);
-        let depart = time.dep.filter(|_| stops && at != self.last);
+        let depart = time.dep.filter(|_| stops && (at != self.last || self.goes_round()));
         let mut estimated = self.plan.service.is_none();
         let late = if standing {
             // Before its time nobody can tell yet.

@@ -74,6 +74,18 @@ fn network_index(pick: &Pick, i: usize) -> usize {
     // The loop of Line 2 is cut open at the station of departure.
     if pick.key == "K2" { (pick.index + i) % 43 } else { i }
 }
+/// The train of the trip as it runs now: around Line 2 it takes over another
+/// run on every lap.
+fn booking<'a>(pick: &'a Pick, sim: &'a Simulation) -> Option<&'a Booking> {
+    pick.booking.as_ref().map(|b| sim.plan.service.as_ref().and_then(|s| s.booking.as_ref()).unwrap_or(b))
+}
+/// The same train at another station where it stops and goes on.
+fn at_station(b: &Booking, station: usize) -> Option<Booking> {
+    let on = |b: &Booking| calls_at(b, station).map(|at| Booking { at, ..b.clone() });
+    let follower = || b.follower().map(|run| Booking { run, at: 0, ..b.clone() });
+    // Those that it has left before it was boarded come again on the next run.
+    on(b).filter(|x| x.at >= b.at).or_else(|| on(&follower()?)).or_else(|| on(b))
+}
 /// Where in its run a train stops at a station and goes on to another.
 fn calls_at(b: &Booking, station: usize) -> Option<usize> {
     let calls = &b.run.calls;
@@ -136,11 +148,11 @@ impl Railway {
     }
     fn by(&self, pick: &Pick, sim: &Simulation, i: usize) -> By {
         let name = &sim.plan.line.stops[i].name;
-        let Some(b) = &pick.booking else {
+        let Some(b) = booking(pick, sim) else {
             let last = pick.key != "K2" && i == terminal(&sim.plan.line, pick.dir);
             return if !boardable(&pick.key, name) { By::Local } else if last { By::Next } else { By::Same };
         };
-        if calls_at(b, stop_number(pick, i)).is_some() {
+        if at_station(b, stop_number(pick, i)).is_some() {
             return By::Same;
         }
         let passes = b.run.calls.iter().enumerate().any(|(j, c)| j > 0 && c.station == stop_number(pick, i) as f64 && c.arr == 0.);
@@ -169,10 +181,10 @@ impl Railway {
         }
         let ways = [to.dir, -to.dir];
         let mut found = vec![];
-        if let Some(b) = &pick.booking {
+        if let Some(b) = booking(pick, sim) {
             let number = stop_number(pick, index);
-            if let Some(at) = calls_at(b, number).filter(|_| !turned) {
-                found.push(Pick { booking: Some(Booking { at, ..b.clone() }), ..to.clone() });
+            if let Some(same) = at_station(b, number).filter(|_| !turned) {
+                found.push(Pick { booking: Some(same), ..to.clone() });
             }
             let when = b.run.calls.iter().find(|c| c.station == number as f64).map_or_else(|| sim.service_time() + sim.until(sim.course.travel_index(index)), |c| c.dep.max(c.arr));
             for dir in ways {

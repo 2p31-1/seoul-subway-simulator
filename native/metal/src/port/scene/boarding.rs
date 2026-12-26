@@ -328,6 +328,13 @@ impl Boarding {
         self.offset = 0.;
         self.time = 0.;
     }
+    /// The last station of a circle is the first one of the next lap, with the
+    /// same people at the doors.
+    pub fn go_round(&mut self, c: &Course, st: &Platform) {
+        let Some(old) = self.station.filter(|&old| old != st.index && c.same_station(old, st.index)) else { return };
+        self.station = Some(st.index);
+        self.walkers.iter_mut().filter(|w| w.station == old).for_each(|w| w.station = st.index);
+    }
     /// Returns a number that changes whenever somebody has moved.
     pub fn update(&mut self, s: &Doorway, st: &Platform, count: usize, density: f64, end_time: f64) -> i64 {
         let now = s.elapsed + end_time;

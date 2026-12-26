@@ -212,5 +212,6 @@ pub fn run(r: &service::Run) -> Run {
         corridor: r.key.clone(),
         way: if r.dir > 0. { 1 } else { -1 },
         calls: r.calls.iter().map(|c| Call { stop: c.station as usize, arrive: c.arr, depart: c.dep, other: c.other.clone() }).collect(),
+        round: r.next.is_some(),
     }
 }

@@ -94,6 +94,8 @@ struct Ride {
     game: Game,
     pick: Pick,
     journey: trip::Journey,
+    /// What `journey` was read from.
+    plan: Arc<seoul_port::lines::Journey>,
     trip: trip::Trip,
     show: trip::Scene,
     /// Time of the timetable at the start, in ms since 1970.
@@ -128,7 +130,15 @@ impl Ride {
             caption: String::new(),
             wiper: trip::Wiper::default(),
         };
-        Self { journey: readings::journey(sim), trip: readings::trip(sim, clock), show, clock, scored: None, branches: Vec::new(), pick, game }
+        Self { journey: readings::journey(sim), plan: sim.plan.clone(), trip: readings::trip(sim, clock), show, clock, scored: None, branches: Vec::new(), pick, game }
+    }
+    fn read(&mut self) {
+        let sim = &self.game.sim;
+        // A train of the circle has a new number and new times on each lap.
+        if !Arc::ptr_eq(&self.plan, &sim.plan) {
+            (self.plan, self.journey) = (sim.plan.clone(), readings::journey(sim));
+        }
+        self.trip = readings::trip(sim, self.clock);
     }
     fn layer(&self) -> Option<Layer> {
         match self.game.stage {
@@ -292,7 +302,7 @@ impl Session {
         let out = change(&mut self.ride.as_mut()?.game, scene);
         self.effects(Some(scene));
         let ride = self.ride.as_mut()?;
-        ride.trip = readings::trip(&ride.game.sim, ride.clock);
+        ride.read();
         self.ui.toast("", 0.);
         Some(out)
     }
@@ -829,7 +839,7 @@ impl Session {
             Effect::Mix => self.orders.push(Order::Sound(Effect::Mix)),
             Effect::Rewind(at) => self.orders.push(Order::Sound(Effect::Rewind(at))),
             Effect::Refresh | Effect::Incident { .. } | Effect::Mode | Effect::Pause { .. } | Effect::Route | Effect::Resume => {
-                ride.trip = readings::trip(&ride.game.sim, ride.clock);
+                ride.read();
             }
             Effect::View { mode, car, sitting } => {
                 (ride.show.view, ride.show.car, ride.show.seated) = (convert::shown(mode), car as u32, sitting);
