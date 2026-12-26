@@ -1159,7 +1159,18 @@ pub(super) fn window_wall(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f
         stone.unwrap_or(panel)
     };
     let dado = [P(o, -1.42), P(o, sill), P(q, sill), P(q, f)];
-    if style == "square" || stone.is_some() {
+    let uline = style == "uline" && !WEB_LOOK;
+    if uline {
+        // Dark within (34633, 33251), pale as the storey below outside (25065, 44740, 46009, 43852).
+        b.sweep(Mat::BASE, a, z, &dado[..3], 0xd3d7db, 1., 3.2);
+        b.sweep(Mat::BASE, a, z, &dado[2..], apron, 1., 3.2);
+        // At City Hall and the Northern Office panels close the end by the way out (25063, 24780).
+        if matches!(&*st.stop.code, "U114" | "U120") {
+            let long = (z - a) * 0.2;
+            let d = if super::stations::uline_ways::way_out(&b.course, st) > 0. { z - long / 2. } else { a + long / 2. };
+            b.box_(Mat::BASE, d, x, (sill + head) / 2., 0.08, head - sill, long, 0xd3d7db);
+        }
+    } else if style == "square" || stone.is_some() {
         let tile = Wall::Square.pitch();
         let uv_origin = js::round(st.d / tile) * tile;
         b.sweep_with(Wall::Square.material(), a, z, &dado, apron, tile, 3.2, Sweep { uv_origin, ..Sweep::default() });
@@ -1202,7 +1213,8 @@ pub(super) fn window_wall(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f
     }
     if style == "uline" {
         rail(f + 1.17, 0.068);
-        for i in 0..5 {
+        // Each side has one V, which `uline::storey` stands on the frame below (25065, 46009).
+        for i in 0..if uline { 0 } else { 5 } {
             let d = a + (z - a) * (i as f64 + 0.5) / 5.;
             let v = x + s * 0.14;
             for k in [-1., 1.] {

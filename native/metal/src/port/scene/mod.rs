@@ -258,6 +258,7 @@ pub mod tunnel_cover;
 pub mod turnout;
 pub mod twin_bore;
 pub mod uline_depot;
+pub mod uline_deck;
 pub mod uline_towers;
 pub mod unyeon_woods;
 pub mod verge;

@@ -33,6 +33,11 @@ pub fn foot(c: &Course, st: &Platform) -> f64 {
     }
     if towards_balgok(&st.stop.code) { -c.dir } else { c.dir }
 }
+/// The end of the station from which the street is reached: 1 towards larger `d`, else -1.
+/// Where the photographs show no stairs outside, it is taken to be that of the lift.
+pub fn way_out(c: &Course, st: &Platform) -> f64 {
+    super::uline_street::single_end(&st.stop.code).map_or_else(|| foot(c, st), |end| end * c.dir)
+}
 /// Where the drink machine stands. Without stairs it is in the first `bay`, as
 /// the trains for Tapseok count them.
 pub fn machine(c: &Course, st: &Platform, bay: f64) -> f64 {

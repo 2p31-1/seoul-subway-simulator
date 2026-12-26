@@ -1523,19 +1523,26 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         return maglev_viaduct(b, a, z);
     }
     if c.line.train.code == "Kj" {
+        let mid = (a + z) / 2.;
+        let joined = !WEB_LOOK && !on_depot_yard(c, mid) && [a, mid, z].iter().all(|d| js::abs(gap_at(c, *d)) < 6.5);
+        if joined {
+            super::uline_deck::girder(b, a, z);
+        }
         for side in [-1., 1.] {
             let x = |d: f64| if side < 0. { 0. } else { gap_at(c, d) };
             let edge = side * 1.702;
-            b.sweep_with(
-                Mat::CEMENT,
-                a,
-                z,
-                &[P(-1.88, -1.58), P(-1.88, -0.41), P(1.88, -0.41), P(1.88, -1.58)],
-                0x9c978b,
-                1.6,
-                2.,
-                Sweep { shift: Some(&x), ..Sweep::default() },
-            );
+            if !joined {
+                b.sweep_with(
+                    Mat::CEMENT,
+                    a,
+                    z,
+                    &[P(-1.88, -1.58), P(-1.88, -0.41), P(1.88, -0.41), P(1.88, -1.58)],
+                    0x9c978b,
+                    1.6,
+                    2.,
+                    Sweep { shift: Some(&x), ..Sweep::default() },
+                );
+            }
             if on_depot_yard(c, (a + z) / 2.) {
                 continue;
             }
@@ -1617,6 +1624,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 let x = centre(d);
                 let left = js::min(-1.35, x + posts[0] - 1.28);
                 let right = js::max(2. * x + 1.35, x + posts[posts.len() - 1] + 1.28);
+                if joined && posts.len() == 1 && right - left < 9. {
+                    return super::uline_deck::pier(b, d, [left, right], x + posts[0]);
+                }
                 let top = rail_crosshead(b, d, (left + right) / 2., -1.24, right - left, 0.82, 1.88, 0x878378) + 0.06;
                 for at in posts.iter() {
                     let foot = js::min(top - 0.6, rail_foot(c, d, x + at, -16., 1.8, 1.69));

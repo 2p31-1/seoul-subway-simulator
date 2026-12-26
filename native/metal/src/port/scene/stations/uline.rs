@@ -11,7 +11,7 @@ use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::station_font;
-use super::uline_ways::way_to_stairs;
+use super::uline_ways::{way_out, way_to_stairs};
 use crate::scene::verge::verge_land;
 use std::sync::Arc;
 
@@ -50,6 +50,8 @@ pub fn u_line_hall(route: &str, id: &str) -> bool {
 }
 /// The platform inside the depot has no number.
 const DEPOT: &str = "임시";
+/// The cladding of Hoeryong.
+const AMBER: u32 = 0xd9992b;
 const SPRING: f64 = 4.98;
 const RISE: f64 = 2.05;
 const OVERHANG: f64 = 0.72;
@@ -73,7 +75,12 @@ pub fn u_line_roof(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, e
             })
             .collect::<Vec<_>>()
     };
-    let trim = if depot { 0x8f979b } else { 0x74c3d2 };
+    let trim = match &*st.stop.code {
+        DEPOT => 0x8f979b,
+        // Amber up to the roof (41808, 41813).
+        "U111" if !WEB_LOOK => AMBER,
+        _ => 0x74c3d2,
+    };
     let start = a - 0.5;
     let end = z + 0.5;
     // City Hall and the provincial office have narrower rooflights.
@@ -269,8 +276,25 @@ pub fn u_line_roof(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, e
                 continue;
             }
             let [u, v] = if k < 0. { [outer, inner] } else { [inner, outer] };
-            face(&[P(u, -1.3), P(v, -1.3), P(v, top(v) - 0.5), P(u, top(u) - 0.5)], 0xd0d6dc, 0.);
-            for y in [0.1, 1.5, 2.9, 4.3] {
+            // The end by the V is of glass above a sill (46009, 26457), the one by the lift of
+            // panels (44754, 25064, 25062, 44725). It is the other way at the Northern Office
+            // (24780). That the stations without such a photograph are alike is an estimate.
+            let open = !WEB_LOOK && st.stop.code != "U111" && (s != way_out(&b.course, st)) != (st.stop.code == "U120");
+            let head = |x: f64| if open { 1.75 } else { top(x) - 0.5 };
+            face(&[P(u, -1.3), P(v, -1.3), P(v, head(v)), P(u, head(u))], if trim == AMBER { AMBER } else { 0xd0d6dc }, 0.);
+            if open {
+                let q = [P(u, 1.75), P(v, 1.75), P(v, top(v) - 0.5), P(u, top(u) - 0.5)].map(|[x, y, _]| b.coord(d, x, y));
+                b.quad(Mat::GLASS, q[0], q[1], q[2], q[3], 0xb8d0dc, 1.);
+                b.quad(Mat::GLASS, q[3], q[2], q[1], q[0], 0xb8d0dc, 1.);
+                for i in js::range_to(0., 3.) {
+                    let x = u + (v - u) * i / 3.;
+                    b.box_(Mat::STEEL, d, x, (1.75 + top(x) - 0.5) / 2., 0.07, top(x) - 2.25, 0.06, 0xdfe4e6);
+                }
+                for y in [1.75, 2.9] {
+                    b.box_(Mat::STEEL, d, (u + v) / 2., y, v - u, 0.07, 0.06, 0xdfe4e6);
+                }
+            }
+            for y in [0.1, 1.5, 2.9, 4.3].into_iter().filter(|y| !open || *y < 1.7) {
                 b.box_(Mat::PAINT, d + s * 0.012, (u + v) / 2., y, v - u, 0.022, 0.02, 0x858d96);
             }
             b.box_(Mat::PAINT, d, inner, (top(inner) - 1.2) / 2., 0.42, top(inner) + 1.2, 0.62, trim);
@@ -304,7 +328,10 @@ fn storey(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64) {
     // The ticket hall lies within this storey, also where the street is high.
     let base = station_hall(c, st).map_or(base, |hall| js::min(base, hall.y - 0.1));
     let full = base < -5.6;
-    let onward = |s: f64| c.dir * s > 0.;
+    // The windows are by the way out and the V at the other end, on both sides: Saemal
+    // from the two sides (25065, 44740), Tapseok (43852), Eoryong (25066), the Northern
+    // Office (24780) and City Hall (25063).
+    let onward = |s: f64| if WEB_LOOK { c.dir * s > 0. } else { way_out(c, st) > 0. };
     for s in [-1., 1.] {
         let x = if s < 0. { lo } else { hi };
         let q = x + s * 0.13;
@@ -317,6 +344,27 @@ fn storey(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64) {
         }
         if !full {
             wall(&[P(q + s * 0.02, -1.62), P(q + s * 0.02, -1.24)], OCHRE);
+            continue;
+        }
+        if !WEB_LOOK && st.stop.code == "U111" {
+            // No frame and no V: two bands of windows in the amber, the upper one shorter, and
+            // the name beside it (41813, 41807). Seen from the stream; the other side is an estimate.
+            let far = way_out(c, st);
+            let name = if far > 0. { a + 4. } else { z - 4. };
+            let upper = if far > 0. { [a + 9., z - 1.2] } else { [a + 1.2, z - 9.] };
+            // The wall of the platforms stands back from that of the storey below.
+            let above = x + s * 0.05;
+            for ([from, to], y, h, q) in [([a + 1.2, z - 1.2], -4.1, 1.15, q), (upper, 1.9, 1.25, above)] {
+                b.box_(Mat::PAINT, (from + to) / 2., q + s * 0.01, y, 0.03, h, to - from, 0x3d5a68);
+                let n = js::ceil((to - from) / 1.6);
+                for i in js::range_to(0., n) {
+                    b.box_(Mat::STEEL, from + (to - from) * i / n, q + s * 0.02, y, 0.05, h, 0.06, 0xb9bfc2);
+                }
+                for e in [-1., 1.] {
+                    b.box_(Mat::STEEL, (from + to) / 2., q + s * 0.02, y + e * h / 2., 0.05, 0.06, to - from, 0xb9bfc2);
+                }
+            }
+            b.face(nameplate(b, st), name, above + s * 0.02, 2.2, 4., 1., s * HALF, WHITE, 0.);
             continue;
         }
         let (top, foot, from, to, rim, out) = (-2.05, -5.55, a + 3.2, z - 3.2, 0.34, q + s * 0.17);
@@ -414,7 +462,8 @@ fn nameplate(b: &Batch, st: &Platform) -> Mat {
     if !b.kit.has(key) {
         let map = canvas_map(464., 116., |g, w, h| {
             let ochre = !WEB_LOOK && matches!(&*st.stop.code, "U114" | "U120");
-            g.set_fill_style(css(if ochre { "#e0a02d" } else { "#d3d7db" }));
+            let amber = !WEB_LOOK && st.stop.code == "U111";
+            g.set_fill_style(css(if amber { "#d9992b" } else if ochre { "#e0a02d" } else { "#d3d7db" }));
             g.fill_rect(0., 0., w, h);
             g.set_fill_style(css("#3a4046"));
             g.set_text_align(Align::Center);
