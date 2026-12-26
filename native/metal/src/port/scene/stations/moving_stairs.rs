@@ -404,7 +404,7 @@ impl Climb<'_> {
     }
     /// Yellow notices on the steel cap between two lanes (25268, 23961).
     pub fn notice(&self, q: f64) {
-        let slope = self.slope();
+        let slope = self.rise / self.run;
         let t = 1.3;
         let corners = [(t, -1.), (t, 1.), (t + 0.24, 1.), (t + 0.24, -1.)].map(|(t, k)| self.at(t, q + k * 0.05, RAIL - 0.018 + bent(t, slope)));
         self.quad_to(Mat::PAINT, corners, self.at(t, q, 1000.), 0xe5bf2c);
