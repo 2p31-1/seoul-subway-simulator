@@ -240,6 +240,10 @@ pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     if w < 1. && crate::seoul::map::own_bores(c, d) {
         return own();
     }
+    // 서울역에서 오는 급행이 줄기에 닿기 전에는 1호선의 두 선로가 옆 노선의 선로로 따로 놓인다.
+    if w < 1. && d < on.from && crate::seoul::map::l1::from_seoul(c) {
+        return own();
+    }
     let [x, up] = on.roads(d);
     let (trunk, at) = (&on.course, on.at(d));
     // 줄기를 떠나 자기 분기기까지 지나면, 줄기의 본선은 이 노선의 대피선이 아니라 옆 노선의 선로다.

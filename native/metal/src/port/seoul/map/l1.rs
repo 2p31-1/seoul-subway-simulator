@@ -58,7 +58,7 @@ pub const SHARED: &[Shared] = &[
     Shared::new("K1", "K1", "용산", "인천").beside(guro_local).levels(fast_levels).only(&["구로 착발"]).reach(EXPRESS_THROAT, 160.),
     Shared::new("K1S", "K1", "연천", "구로").beside(south).levels(south_levels).only(&["일반"]).reach(160., YARD).taper(40.),
     Shared::new("K1S", "K1S", "연천", "신창").beside(rapid).only(&["급행", "경원 급행"]),
-    Shared::new("K1S", "K1", "남영", "구로").beside(main_line).levels(main_levels).only(&["서울 급행"]).reach(PORTAL, 225.),
+    Shared::new("K1S", "K1", "남영", "구로").beside(seoul_line).levels(main_levels).only(&["서울 급행"]).reach(PORTAL, 225.),
     // 5번 승강장에 서는 상행은 구내에서만 그 선로로 들어갔다가 본선으로 돌아온다.
     Shared::new("K1S", "K1", "남영", "구로").beside(calling_line).levels(main_levels).only(&[SEOUL_CALLING]).reach(PORTAL, 225.),
     Shared::new("K1S", "K1S", "가산디지털단지", "신창").beside(limited).levels(south_main_levels).only(&["서울 급행", SEOUL_CALLING]).reach(1466., 160.),
@@ -604,6 +604,70 @@ pub fn main_line(c: &Course, d: f64) -> Pair {
     }
     beside(c, d, 1)
 }
+/// 서울역(지상)에 드나드는 서울 급행의 두 선로. 상행은 X자 건넘선으로 하행의 본선에 옮겨 타고, 거기부터 서울역까지는
+/// 두 방향이 한 선로를 쓴다(OSM의 두 운행 관계가 같은 길을 지난다).
+fn seoul_line(c: &Course, d: f64) -> Pair {
+    let [down, up] = main_line(c, d);
+    [down, down + merged(c, d, up - down).unwrap_or(up - down)]
+}
+/// 그 건넘선(OSM 428893916)의 마디와, 거기서 하행 본선까지의 거리. 북쪽 끝에서는 두 선로가 한 점에 모이고,
+/// 남쪽 끝에서는 상행 본선에 닿는다.
+const MERGE: [([f64; 2], f64); 3] = [([-603.6, 1839.], 0.), ([-605.4, 1881.4], 2.09), ([-606.8, 1916.3], f64::NAN)];
+/// 두 끝의 꺾인 자리를 둥글리는 길이. 텅레일이 벌어지는 자리이고, 지도의 꺾은선에서 4 cm 안이다.
+const MERGE_EASE: f64 = 6.;
+/// 그 마디들까지의 거리. 남영을 지나는 하행 선형이면 줄기든 서울 급행이든 같은 점에서 잰다.
+fn merge_at(c: &Course) -> Option<[f64; 3]> {
+    struct Found(Option<[f64; 3]>);
+    let find = || {
+        let namyeong = c.stations.iter().find(|s| s.stop.code == "134").filter(|_| c.dir > 0.)?;
+        // 남영에서 이 마디들까지는 선로가 거의 남북으로 곧다.
+        const NAMYEONG: f64 = 2825.;
+        Some(MERGE.map(|(p, _)| along(c, p, namyeong.d - (NAMYEONG - p[1]))))
+    };
+    c.memo.peek(|| Found(find())).0
+}
+/// 서울역(지상)에서 떠나는 서울 급행의 하행 선형인가. 두 방향이 승강장 선로 하나를 쓴다.
+pub fn from_seoul(c: &Course) -> bool {
+    let bay = |s: &Platform| s.stop.code == "133" && s.layout.as_deref() == Some("stacked");
+    c.line.shared && c.line.code == "K1S" && c.dir > 0. && c.stations.iter().any(bay)
+}
+/// 하행 본선에서 그 상행까지의 거리. `open`은 두 본선의 간격이고, 건넘선의 남쪽에서는 None이다.
+fn merged(c: &Course, d: f64, open: f64) -> Option<f64> {
+    let [a, b, z] = merge_at(c)?;
+    if d >= z + MERGE_EASE / 2. {
+        return None;
+    }
+    // 마디 앞뒤의 비탈이 `MERGE_EASE`에 걸쳐 바뀌는 꺾은선.
+    let bend = |at: f64| {
+        let t = js::max(0., js::min(1., (d - at) / MERGE_EASE + 0.5));
+        if d >= at + MERGE_EASE / 2. { d - at } else { MERGE_EASE / 2. * t * t }
+    };
+    let (first, second) = (MERGE[1].1 / (b - a), (open - MERGE[1].1) / (z - b));
+    Some(first * bend(a) + (second - first) * bend(b) - second * bend(z))
+}
+/// 그 선로가 지나는 자리(OSM). 북쪽으로 갈수록 동쪽으로 비켜 2번 승강장에 닿는다. z와 x이다.
+const TO_SEOUL: [Pair; 9] = [
+    [1515.5, -570.6], [1582.4, -570.1], [1608.2, -572.8], [1635.4, -578.3], [1682.9, -589.3], [1716.8, -595.7], [1751.5, -599.8], [1775.9, -602.],
+    [1839., -603.6],
+];
+pub fn toward_seoul(z: f64) -> f64 {
+    along_table(&TO_SEOUL, z)
+}
+/// 서울 급행이 서울역(지상)을 떠나 두 방향의 선로가 갈라지는 자리까지의 거리. 하행의 선형에서 잰다.
+pub fn seoul_parting(path: &[[f64; 2]]) -> f64 {
+    let ([x, z], mut best, mut run) = (MERGE[0].0, (f64::INFINITY, 0.), 0.);
+    for w in path.windows(2) {
+        let (dx, dz) = (w[1][0] - w[0][0], w[1][1] - w[0][1]);
+        let length = js::hypot(&[dx, dz]);
+        let t = js::max(0., js::min(1., ((x - w[0][0]) * dx + (z - w[0][1]) * dz) / js::max(length * length, 1e-9)));
+        let far = js::hypot(&[w[0][0] + dx * t - x, w[0][1] + dz * t - z]);
+        if far < best.0 {
+            best = (far, run + length * t);
+        }
+        run += length;
+    }
+    best.1
+}
 /// 영등포에서 하행으로 잰 거리와, 서울역행 본선에서 5번으로 가는 선로가 거기서 벌어진 몫. 구내 배치의 끝(475 m)이 1이다.
 /// OSM 315166250과 783577233에서 쟀고, 673 m의 분기기는 둥글렸다. 신길 쪽에서는 배치의 5번 줄이 스스로 본선에 합쳐진다.
 const CALL_IN: [Pair; 14] = [
@@ -612,7 +676,7 @@ const CALL_IN: [Pair; 14] = [
 ];
 /// 영등포에 서는 서울 급행. 상행이 신도림 쪽에서 본선을 떠나 5번에 서고, 신길 쪽에서 돌아온다.
 fn calling_line(c: &Course, d: f64) -> Pair {
-    let [down, up] = main_line(c, d);
+    let [down, up] = seoul_line(c, d);
     let Some(st) = c.stations.iter().find(|s| s.stop.code == "139") else { return [down, up] };
     let t = (d - st.d) * c.dir;
     if t <= -475. || t >= CALL_IN[CALL_IN.len() - 1][0] {
@@ -1150,7 +1214,7 @@ fn south_levels(c: &Course, d: f64) -> Option<Pair> {
     (past > YARD).then(|| [elevation(&[[YARD, from, 0.], [345., 26.3, 0.], [600., 26.3, 0.]], past); 2])
 }
 /// 서울역(지상) 승강장 선로의 높이. 다른 지상역처럼 땅의 높이(height.json)에 6.5 m를 더한 추정이다.
-const SEOUL_LEVEL: f64 = 36.19;
+pub const SEOUL_LEVEL: f64 = 27.5;
 /// 경부 본선은 대방의 북쪽에서 완행과 급행 밑을 지나 동쪽으로 옮긴다(daebang_profile.rs).
 fn main_levels(c: &Course, d: f64) -> Option<Pair> {
     if let Some(y) = Some(past_guro(c, d)).filter(|past| *past > YARD).and_then(|past| run_level(9., past)) {
@@ -1273,8 +1337,8 @@ fn namyeong(c: &Course, d: f64) -> Option<Pair> {
     let rows = &c.memo.peek(|| North(project(c, "N"))).0;
     // 서울 급행은 자료가 시작하기 57 m 앞에서 줄기 옆으로 온다. 거기까지는 첫 값이다.
     let [down, up] = read(rows, js::max(d, rows.first()?.d))?;
-    // 서울역 남쪽 끝에서 자료의 상행은 하행과 같은 승강장 선로로 들어간다. 상행은 그 4 m 옆의
-    // 선로(OSM 1029993774, 1029993775)로 나란히 들어가게 둔다.
+    // 자료의 상행은 건넘선으로 하행 본선에 옮겨 탄 급행의 길이다(`seoul_line`). 상행 본선은 그 북쪽에서도 4 m 옆에
+    // 나란하다(OSM에서 z 1,900 m의 간격 3.9 m).
     Some([down, js::max(up, down + 4.)])
 }
 /// 네 선로 구간의 가운데 하행, 가운데 상행, 완행 상행.
@@ -1423,6 +1487,11 @@ fn on_the_map(c: &Course, d: f64, k: usize, own: f64) -> f64 {
 }
 /// 반대 선로까지의 거리. `own`은 역의 폭과 표준 간격으로 정한 값이다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
+    // 서울역(지상)에서 남영까지의 서울 급행. 건넘선의 남쪽은 줄기의 두 본선이다.
+    if from_seoul(c) && c.stations.iter().any(|s| s.stop.code == "134" && d < s.d) {
+        const MAINS: f64 = 4.;
+        return merged(c, d, MAINS).unwrap_or(MAINS);
+    }
     let spread = gap_of_table(c, d, own);
     if reference(c) { up_on_the_map(c, d, spread) } else { spread }
 }

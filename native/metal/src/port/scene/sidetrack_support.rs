@@ -13,7 +13,7 @@ use crate::geom::{BoxGeometry, Geometry, Matrix4};
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::{Mat, WEB_LOOK};
-use crate::seoul::map::l1::{north_end, north_end_level};
+use crate::seoul::map::l1::{north_end, north_end_level, toward_seoul};
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -236,14 +236,17 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
     nodes
 }
 /// 줄기가 그리는 경부 본선은 남영 북쪽에서 끝나고 배경 선로가 이어받는다. 그 끝에서 두 선로의 높이를 맞추고,
-/// 옆으로 45 m에 걸쳐 배경 선로의 높이로 돌아간다. 서울역 쪽으로는 200 m까지 서울 급행이 달리는 높이로 오르고,
-/// 400 m까지 배경 선로의 높이로 돌아간다.
+/// 옆으로 45 m에 걸쳐 배경 선로의 높이로 돌아간다. 서울역 쪽으로는 서울 급행이 달리는 높이를 승강장까지 따른다.
+/// 그래야 1호선에서 보는 선로와 급행이 달리는 선로가 같은 높이에 있다.
 fn meet_mains(ground: &dyn Surface, c: &Course, nodes: &mut [Node]) {
     let Some(([x, z], [dx, dz], rail)) = north_end(c) else { return };
     for p in nodes {
         let (u, v) = (p.x - x, p.z - z);
-        let (t, q) = (u * dx + v * dz, js::abs(v * dx - u * dz));
-        let away = js::max(smoothstep(12., 45., q), js::max(smoothstep(200., 400., t), smoothstep(20., 80., -t)));
+        let t = u * dx + v * dz;
+        // 급행의 선로는 서울역 쪽에서 동쪽으로 비켜난다. 본선의 연장선과 그 선로 사이는 같은 높이다.
+        let (east, bay) = (v * dx - u * dz, js::max(toward_seoul(p.z) - x - t * dx, 0.));
+        let q = js::max(0., js::max(east - bay, -east));
+        let away = js::max(smoothstep(12., 45., q), js::max(smoothstep(850., 1050., t), smoothstep(20., 80., -t)));
         if away < 1. {
             let rail = north_end_level(c, t).filter(|_| t > 0.).unwrap_or(rail);
             p.y = js::max(ground.ground(p.x, p.z), mix(rail - 0.58, p.y, away));

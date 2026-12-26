@@ -255,7 +255,8 @@ fn background(c: &Arc<Course>, x: f64, z: f64) -> Option<(f64, f64)> {
     let map = c.map();
     let ([a, b], [dx, dz], _) = north_end(&map)?;
     let north = (x - a) * dx + (z - b) * dz;
-    if !(0. ..400.).contains(&north) || (x - a).hypot(z - b) > 400. {
+    // 상행의 건넘선(OSM 428893916)은 줄기의 끝보다 41 m 남쪽에서 갈라지고, 통째로 배경 선로다.
+    if !(-45. ..400.).contains(&north) || (x - a).hypot(z - b) > 400. {
         return None;
     }
     let land = {
@@ -538,10 +539,12 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64, close: bool) -> Vec
                 let level = if let Some([_, rise]) = beside {
                     y + rise
                 } else if (q - gap - shifted(m)).abs() < 1e-6 { y + e.beside(f) } else { y };
-                if (q - x).abs() < best.0 { ((q - x).abs(), level) } else { best }
+                // 두 선로가 위아래로 엇갈리는 점(구로의 고가)에서는 높이까지 가까운 것이 같은 선로다.
+                let far = |(off, y): (f64, f64)| off + (y - own.y).abs();
+                if best.0.is_infinite() || far(((q - x).abs(), level)) < far(best) { ((q - x).abs(), level) } else { best }
             });
             let (off, y) = beyond.filter(|b| b.0 < off).unwrap_or((off, y));
-            let mapped = if off > 2.5 { background(&list[m].course, own.x, own.z) } else { None };
+            let mapped = if off > TOLERANCE { background(&list[m].course, own.x, own.z) } else { None };
             let (off, y) = mapped.filter(|b| b.0 < off).unwrap_or((off, y));
             // 서로 다른 터널로 나란히 가는 두 노선은 상대를 그리지 않는다.
             if off > 2.5 && (c.tunnel(d) || e.tunnel(f)) {

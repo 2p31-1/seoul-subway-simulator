@@ -863,7 +863,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // Both directions of the Sinjeong branch use platform 3, beyond the road of
         // the loop for Mullae.
         let sinjeong = key == "K2D" && name == "신도림";
-        let shared_edge = on && sinjeong;
+        // Both ways of the Seoul express use the road at platform 2 of the surface station
+        // (the route relations of OSM share their ways as far as the scissors, map/l1.rs).
+        let seoul_bay = on && seoul_express && name == "서울역";
+        let shared_edge = on && sinjeong || seoul_bay;
         // Trains turn back at platform 1 of Balgok, on the road of the arrivals (map/solo.rs).
         let balgok = on && key == "Kj" && code == "U110";
         let island = if jangam
@@ -872,6 +875,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             || turnback
             || riverside
             || sinjeong
+            || seoul_bay
             || balgok
             || dobongsan
             || yongsan
@@ -1024,7 +1028,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             }
         }
         let gwangmyeong = key == "K1G" && code == "P144-1";
-        let altitude = if gimpo {
+        let altitude = if seoul_bay {
+            super::map::l1::SEOUL_LEVEL
+        } else if gimpo {
             ground - if upper { 29.9 } else { 36.8 }
         } else if ydp {
             16.
@@ -1256,6 +1262,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             }
         } else if gwangmyeong {
             pick(5, 6)
+        } else if seoul_bay {
+            2
         } else if shared_edge {
             3
         } else if jangam || sinnae || kkachisan || uncheon || balgok {

@@ -215,6 +215,15 @@ pub fn fit_sections(line: &crate::lines::Line, f: &[Vec<Point>], r: &[Vec<Point>
         layout[0][0].single = Some([-700., parting]);
         layout[1].last_mut().unwrap().single = Some([d - parting, d + 700.]);
     }
+    // The Seoul express has one road from the surface station of Seoul to the scissors (map/l1.rs).
+    let bay = tracks[0].stops.iter().position(|s| on && line == "K1S" && stops[s.i].code == "133" && s.layout.as_deref() == Some("stacked"));
+    if let Some(i) = bay.filter(|i| *i < f.len()) {
+        let j = f.len() - i - 1;
+        let parting = super::map::l1::seoul_parting(&f[i]);
+        let (from, to) = (tracks[0].stops[i].d, tracks[1].stops[j + 1].d);
+        layout[0][i].single = Some([from - 700., from + parting]);
+        layout[1][j].single = Some([to - parting, to + 700.]);
+    }
     if on && line == "K1G" && stops.first().is_some_and(|s| s.name == "영등포") {
         // The shuttle has one road at its one platform. The two part 690 m
         // south of it, where the mapped paths of both directions do.
