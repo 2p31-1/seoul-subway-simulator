@@ -66,7 +66,7 @@ fn plans(code: &str) -> Option<Saloon> {
     Some(match code {
         "K2" => ROTEM,
         "K3" => Saloon { seat: hex(0xeceeec), aisle: hex(0xbfc1bd), border: hex(0xbfc1bd), stripe: hex(0xc96a35), ..NEW_METRO },
-        "K4" => Saloon { seat: hex(0x92b2eb), aisle: hex(0x83b9f3), border: hex(0x9ba0a2), stripe: hex(0x328ccd), ..NEW_METRO },
+        "K4" => Saloon { seat: hex(0xeceeec), aisle: hex(0x4a9fdc), border: hex(0x9ba0a2), stripe: hex(0x328ccd), ..NEW_METRO },
         "K6" => Saloon { strap: hex(0xd4d4ce), stripe: hex(0xa5714c), ..STEEL },
         "K7" => STEEL,
         "K8" => Saloon { stripe: hex(0xba4560), ..STEEL },
@@ -74,8 +74,10 @@ fn plans(code: &str) -> Option<Saloon> {
             count: 7., pitch: 0.45, trim: Trim::Nine, seat: hex(0xa1a1a0), priority: hex(0x948781), strap: hex(0xeebe12),
             aisle: hex(0x72726f), border: hex(0x6c6c6a), stripe: hex(0x7a6a50), width: 0.548,
         },
+        // Set 117 got a grey cloth with small coloured figures in 2023. This is their mean.
+        // https://www.discoverynews.kr/news/articleView.html?idxno=1030090
         "Ka" => Saloon {
-            count: 6., trim: Trim::Incheon, seat: hex(0x2b3463), priority: hex(0x344177), strap: hex(0xd7d8cd),
+            count: 6., trim: Trim::Incheon, seat: hex(0x76756f), priority: hex(0x344177), strap: hex(0xd7d8cd),
             aisle: hex(0x6b95a6), border: hex(0x658e9f), stripe: hex(0x5094a9), width: 0.718, ..REGIONAL
         },
         "Kb" => Saloon {
@@ -105,7 +107,7 @@ fn plans(code: &str) -> Option<Saloon> {
             aisle: hex(0xcccac8), border: hex(0x8c8f94), stripe: hex(0x469b7b), width: 0.551, ..REGIONAL
         },
         "Ko" => Saloon {
-            count: 7., pitch: 3.784 / 7., trim: Trim::Gtx, seat: hex(0x6faacb), priority: hex(0x8cb3c4), strap: hex(0x3a6d84),
+            count: 7., pitch: 3.784 / 7., trim: Trim::Gtx, seat: hex(0x6faacb), priority: hex(0xd6d5c8), strap: hex(0x3a6d84),
             aisle: hex(0x757071), border: hex(0x757071), stripe: hex(0xb42c78), width: 0.851,
         },
         _ => return None,
@@ -115,9 +117,11 @@ fn first_series(number: &str) -> Option<Saloon> {
     let bucket = |Bench { count, pitch }: Bench| Saloon { count, pitch, trim: Trim::Bucket, ..RAIL_BLUE };
     Some(match number {
         "5111" => Saloon { strap: hex(0x6c2530), seat: hex(0x2b4d8a), stripe: hex(0x9e3f30), ..RAIL_BLUE },
+        // Refitted with wine-coloured straps and glass doors between the cars.
+        "311047" => Saloon { strap: hex(0x5a3528), ..RAIL_BLUE },
         // Blue back inserts in sister set 312010: https://youtu.be/ZfjsjW0wwio?t=3
         "312014" => Saloon {
-            seat: hex(0x455fbc), strap: hex(0xadb1b0), aisle: hex(0x959498), border: hex(0x88888c),
+            seat: hex(0x455fbc), priority: hex(0xbabdbb), strap: hex(0xadb1b0), aisle: hex(0x959498), border: hex(0x88888c),
             stripe: hex(0x58616e), width: 0.582, ..bucket(korail_bench("312014"))
         },
         "312025" => Saloon {
@@ -143,6 +147,8 @@ pub fn saloon_profile(f: &TrainSpec) -> Option<Saloon> {
 
 /// Seoul Metro marks BOTH ends of the same centre row, distinct from the
 /// short protected banks at each end. X+ is the representative car side.
+/// Line 9 by set 940 and the city's table, Incheon Line 1 by a photograph of
+/// 2019 which does not tell the side of the car.
 /// On KORAIL and other suburban stock the diagonal side is an estimate.
 pub fn maternity_seat(plan: &Saloon, side: f64, mid: f64, place: f64) -> bool {
     if plan.trim == Trim::Gtx || plan.trim == Trim::Ic2 {
@@ -151,7 +157,7 @@ pub fn maternity_seat(plan: &Saloon, side: f64, mid: f64, place: f64) -> bool {
     if mid.abs() > 0.01 {
         return false;
     }
-    if plan.trim == Trim::Moulded || plan.trim == Trim::Rotem || plan.trim == Trim::Stainless {
+    if matches!(plan.trim, Trim::Moulded | Trim::Rotem | Trim::Stainless | Trim::Nine | Trim::Incheon) {
         return side == 1. && (place == 0. || place == plan.count - 1.);
     }
     place == if side == 1. { 0. } else { plan.count - 1. }

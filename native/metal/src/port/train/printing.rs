@@ -1415,7 +1415,7 @@ impl Prints {
         self.travel = Some(travel);
         let door = if door_side != 0. { door_side } else { f64::from(open[1] && !open[0]) - f64::from(open[0]) };
         let station = self.stops.iter().find(|s| s.name == next).map(|s| s.en.clone());
-        if matches!(spec.number.as_str(), "311047" | "5111") {
+        if matches!(spec.number.as_str(), "311047" | "5111") || spec.code == "Kd" {
             let destination = self.destination.clone();
             self.draw(D.travel, css("#f9faf5"), |c, w, height| {
                 let h = 172.;

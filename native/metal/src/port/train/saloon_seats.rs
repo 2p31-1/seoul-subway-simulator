@@ -145,9 +145,10 @@ pub fn shaped_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bo
     let tint = |i: f64| {
         let kind = seat_kind(f, s, mid, i, priority);
         if dx && kind != SeatKind::Maternity {
-            // Three blue seats, then four orange ones, on both sides alike. A short
-            // bank has two and one. https://transphoto.org/photo/1870810/ (set D20)
-            return if i < js::floor(count / 2.) + (if priority { 1. } else { 0. }) { plan.seat } else { plan.priority };
+            // Three blue seats, then four orange ones, on both sides alike
+            // (set D20, https://transphoto.org/photo/1870810/). A short bank is all
+            // orange. https://2427junction.com/61a-7d116.jpg, 61a-7d113.jpg
+            return if !priority && i < js::floor(count / 2.) { plan.seat } else { plan.priority };
         }
         seat_colour(&plan, kind)
     };
@@ -378,9 +379,6 @@ pub fn shaped_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bo
             }
             if dx {
                 m.rod(RAIL, STAINLESS, upright(0.122, 1.06), upright(bend, 1.06), 0.014, 8., 0.014, true);
-            }
-            if rotem {
-                m.tube(GEL, rgb(0xe7c733), &[upright(bend, 1.031), upright(bend - 0.019, 1.284), upright(bend - 0.062, 1.449)], 0.019, 8., false);
             }
             if !ledge {
                 let rail_depth = f.width / 2. - 0.726;

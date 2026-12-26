@@ -44,6 +44,13 @@ pub enum Pane {
     /// Something brown stands right behind it.
     Brown,
 }
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Leaf {
+    Painted,
+    Steel,
+    /// Steel rolled with small flowers, with slots at the foot.
+    Rolled,
+}
 /// Centre and size.
 type Field = [f64; 4];
 #[derive(Clone, Copy, Debug)]
@@ -54,7 +61,7 @@ pub struct Wall {
     pub width: f64,
     pub window: [f64; 3],
     pub pane: Pane,
-    pub steel: bool,
+    pub leaf: Leaf,
     pub paint: f64,
     pub vents: &'static [Field],
     pub hatches: &'static [Field],
@@ -73,7 +80,7 @@ pub struct Wall {
 /// is older than 2018, when Line 9 got blinds like those of the other
 /// operators (Namuwiki, Seoul Subway Line 9); until then the track could be seen.
 const NINE: Wall = Wall {
-    door: 1.06, width: 0.58, window: [1.42, 0.37, 0.71], pane: Pane::Blind, steel: true, paint: WALL,
+    door: 1.06, width: 0.58, window: [1.42, 0.37, 0.71], pane: Pane::Blind, leaf: Leaf::Rolled, paint: WALL,
     vents: &[[1.06, 0.18, 0.4, 0.16]],
     hatches: &[[0.14, 0.67, 1.03, 1.2], [-0.87, 1.51, 0.65, 1.05]],
     frames: &[],
@@ -85,7 +92,7 @@ const NINE: Wall = Wall {
 /// estimate.
 /// https://mediahub.seoul.go.kr/uploads/mediahub/2023/07/JGRQSvQGPsTQZtcwvsmiXyLaYKyzGqUa.png
 const SEOUL: Wall = Wall {
-    door: 1.02, width: 0.6, window: [1.43, 0.32, 0.7], pane: Pane::Blind, steel: true, paint: WALL,
+    door: 1.02, width: 0.6, window: [1.43, 0.32, 0.7], pane: Pane::Blind, leaf: Leaf::Steel, paint: WALL,
     vents: &[],
     hatches: &[[-0.04, 0.45, 0.6, 0.62]],
     frames: &[],
@@ -93,15 +100,24 @@ const SEOUL: Wall = Wall {
 };
 /// Seen on 371006.
 const KORAIL: Wall = Wall {
-    door: 0.98, width: 0.56, window: [1.43, 0.32, 0.68], pane: Pane::Blind, steel: true, paint: WALL,
+    door: 0.98, width: 0.56, window: [1.43, 0.32, 0.68], pane: Pane::Blind, leaf: Leaf::Steel, paint: WALL,
     vents: &[],
     hatches: &[[-0.91, 0.7, 0.6, 1.14], [0.15, 1.21, 0.97, 0.7], [-0.05, 0.46, 0.58, 0.64]],
     frames: &[[-0.93, 1.82, 0.53, 0.37], [0.14, 1.82, 0.53, 0.37]],
     rail: None, extinguisher: Some([0.45, 0.48]), call: [-0.49, 1.19], intercom: None, bicycle: None,
 };
+/// Seen on 351955, which is of the same design as 312014. The later sets of the
+/// 312000 series, 312025 among them, come from another builder.
+const MODERN: Wall = Wall {
+    door: 0.98, width: 0.56, window: [1.44, 0.35, 0.69], pane: Pane::Blind, leaf: Leaf::Steel, paint: rgb(0x777a7f),
+    vents: &[],
+    hatches: &[[0.15, 1.43, 0.95, 1.17], [-0.04, 0.45, 0.55, 0.6]],
+    frames: &[[-0.8, 1.64, 0.4, 0.4]],
+    rail: Some([-1.07, -0.6, 1.05]), extinguisher: Some([0.455, 0.42]), call: [-0.47, 0.99], intercom: None, bicycle: None,
+};
 /// Seen on the first batch of the 2000 series.
 const AIRPORT: Wall = Wall {
-    door: 0.9, width: 0.56, window: [1.44, 0.29, 0.68], pane: Pane::Dark, steel: false, paint: WALL,
+    door: 0.9, width: 0.56, window: [1.44, 0.29, 0.68], pane: Pane::Dark, leaf: Leaf::Painted, paint: WALL,
     vents: &[[-0.4, 2.06, 0.65, 0.09], [-0.4, 0.05, 0.62, 0.07]],
     hatches: &[[-0.82, 1.56, 0.39, 0.75], [-0.18, 1.56, 0.85, 0.75], [-0.82, 0.6, 0.39, 1.], [-0.18, 0.6, 0.85, 1.]],
     frames: &[],
@@ -111,7 +127,7 @@ const AIRPORT: Wall = Wall {
 /// Its door stood open, so the height of the window is an estimate.
 /// https://cdn.redaily.co.kr/news/photo/202305/5872_9228_1130.png
 const NEW_AIRPORT: Wall = Wall {
-    door: 0.96, width: 0.55, window: [1.42, 0.22, 0.66], pane: Pane::Dark, steel: false, paint: WALL,
+    door: 0.96, width: 0.55, window: [1.42, 0.22, 0.66], pane: Pane::Dark, leaf: Leaf::Painted, paint: WALL,
     vents: &[],
     hatches: &[[-0.68, 1.59, 0.82, 0.68], [0., 1.59, 0.52, 0.68], [-0.8, 0.57, 0.68, 1.08], [-0.1, 0.57, 0.69, 1.08]],
     frames: &[],
@@ -126,7 +142,7 @@ const NEW_AIRPORT: Wall = Wall {
 /// https://img1.newsis.com/2023/11/06/NISI20231106_0020118425_web.jpg
 /// https://img1.newsis.com/2023/11/06/NISI20231106_0020118427_web.jpg
 const GTX: Wall = Wall {
-    door: 0.42, width: 0.68, window: [1.42, 0.3, 0.68], pane: Pane::Dark, steel: false, paint: PALE_BLUE,
+    door: 0.42, width: 0.68, window: [1.42, 0.3, 0.68], pane: Pane::Dark, leaf: Leaf::Painted, paint: PALE_BLUE,
     vents: &[],
     hatches: &[],
     frames: &[],
@@ -137,7 +153,7 @@ const GTX: Wall = Wall {
 /// whose cars are related, take it by estimate.
 /// https://transphoto.org/photo/1871209/
 const SEVEN: Wall = Wall {
-    door: 1.01, width: 0.62, window: [1.42, 0.31, 0.7], pane: Pane::Brown, steel: true, paint: WALL,
+    door: 1.01, width: 0.62, window: [1.42, 0.31, 0.7], pane: Pane::Brown, leaf: Leaf::Steel, paint: WALL,
     vents: &[],
     hatches: &[[0.08, 0.46, 0.76, 0.49]],
     frames: &[[-0.42, 1.46, 0.23, 0.33]],
@@ -147,7 +163,7 @@ const SEVEN: Wall = Wall {
 /// the shut cab behind its pane. The rest is taken from the walls between its cars.
 /// https://mediahub.seoul.go.kr/uploads/mediahub/2021/04/fwqeVBYiMOnXtJHuCpXRGoTzNyBsUkod.png
 const MIDDLE: Wall = Wall {
-    door: 0., width: 0.72, window: [1.32, 0.34, 0.82], pane: Pane::Blind, steel: true, paint: WALL,
+    door: 0., width: 0.72, window: [1.32, 0.34, 0.82], pane: Pane::Blind, leaf: Leaf::Steel, paint: WALL,
     vents: &[],
     hatches: &[[-0.86, 0.5, 0.72, 0.76], [0.98, 0.46, 0.5, 0.6]],
     frames: &[[-0.86, 1.36, 0.53, 0.37], [0.98, 1.36, 0.53, 0.37]],
@@ -163,17 +179,22 @@ pub fn wall(f: &TrainSpec) -> Option<Wall> {
     Some(match &*f.code {
         "K6" | "K7" | "K8" => SEVEN,
         "Ka" => MIDDLE,
+        "K1" if f.number == "312014" => MODERN,
         "K1" | "Kc" | "Kd" | "Kf" | "Kh" | "Ki" => KORAIL,
         "Ke" => NEW_AIRPORT,
         "KeX" => AIRPORT,
         "Ko" => GTX,
         "K9" => NINE,
+        // Dark behind the pane in 3041, 5124 and set 259. The rest was not seen.
+        "K3" | "K5" => Wall { pane: Pane::Dark, ..SEOUL },
+        "K2" if !matches!(&*f.number, "2045" | "2545") => Wall { pane: Pane::Dark, ..SEOUL },
         _ => SEOUL,
     })
 }
-/// The crew door is across from the desk in all five that were seen.
+/// The crew door is across from the desk in all that were seen but 5124, where
+/// it is on the left like the driver.
 fn hand(f: &TrainSpec) -> f64 {
-    if korean_eye(f).x > 0. { -1. } else { 1. }
+    if f.code == "K5" || korean_eye(f).x > 0. { -1. } else { 1. }
 }
 
 /// The panel around a rectangular opening.
@@ -203,14 +224,18 @@ pub fn cab_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         around(m, c, &at(d), [-w, w], [left, right], [b, lintel], g.ceiling);
     }
     // The leaf, with one small window.
-    let skin = if wall.steel { RAIL } else { LINING };
-    let colour = if wall.steel { rgb(0xa3a7a8) } else { rgb(0xd9dbda) };
+    let steel = wall.leaf != Leaf::Painted;
+    let skin = if steel { RAIL } else { LINING };
+    let colour = if steel { rgb(0xa3a7a8) } else { rgb(0xd9dbda) };
     for (d, skin, colour) in [(-0.012, skin, colour), (inside + 0.006, LINING, BACK)] {
         let leaf = at(d);
         m.sheet(skin, colour, &leaf, left, b, right, sill, None);
         m.sheet(skin, colour, &leaf, left, head, right, lintel, None);
         m.sheet(skin, colour, &leaf, left, sill, door - edge, head, None);
         m.sheet(skin, colour, &leaf, door + edge, sill, right, head, None);
+    }
+    if wall.leaf == Leaf::Rolled && m.detailed {
+        flowers(m, &at(-0.0105), [left + 0.03, right - 0.03], [b + 0.29, lintel - 0.03], [door, b + height, edge + 0.045, pane_height / 2. + 0.045]);
     }
     m.ring(RAIL, STEEL, &at(0.004), door, b + 0.95, wall.width + 0.05, 1.95, 0.012, 0.025);
     let trim = at(-0.008);
@@ -289,6 +314,25 @@ pub fn cab_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     };
     m.sticker(MONITOR, SCREEN.car_label, &at(if f.code == "Ko" { 0.077 } else { 0.004 }), x, b + y, width, height);
     m.sticker(STICKER, PLACARD.staff, &at(-0.006), door, b + 1.84, 0.2, 0.08);
+}
+
+/// The low relief of a rolled steel sheet, in rows 45 mm apart, around a window
+/// given by its centre and half its size.
+fn flowers(m: &CoachMesh, face: Surface, x: UV, y: UV, [cx, cy, w, h]: Field) {
+    const STEP: f64 = 0.045;
+    let rise = STEP * 0.866;
+    for row in 0..((y[1] - y[0]) / rise) as usize {
+        let v = y[0] + (row as f64 + 0.5) * rise;
+        let shift = if row % 2 == 0 { 0.25 } else { 0.75 };
+        for column in 0..((x[1] - x[0]) / STEP) as usize {
+            let u = x[0] + (column as f64 + shift) * STEP;
+            if (u - cx).abs() < w && (v - cy).abs() < h {
+                continue;
+            }
+            let petals: Vec<UV> = (0..6).map(|k| f64::from(k) * TAU / 6.).map(|a| [u + 0.014 * a.sin(), v + 0.014 * a.cos()]).collect();
+            m.fill(RAIL, rgb(0xb7bbbb), face, &petals);
+        }
+    }
 }
 
 const INTERCOM: UV = [0.2, 0.28];
@@ -398,8 +442,9 @@ mod tests {
     }
     #[test]
     fn the_wall_has_one_small_window_and_its_parts_stay_apart() {
-        for code in FLEETS {
-            let f = &get_train_spec(code, None);
+        let fleets = FLEETS.into_iter().map(|c| (c, None)).chain([("K1", Some("312014")), ("K2", Some("2045"))]);
+        for (code, number) in fleets {
+            let f = &get_train_spec(code, number);
             let Some(v) = wall(f) else { continue };
             let g = car_space(f, true);
             let half = g.half - 0.112;
@@ -434,7 +479,7 @@ mod tests {
     }
     #[test]
     fn the_crew_door_is_across_from_the_driver() {
-        for (code, side) in [("K2", 1.), ("K7", -1.), ("K9", -1.), ("Kh", 1.), ("Ke", 1.)] {
+        for (code, side) in [("K2", 1.), ("K7", -1.), ("K9", -1.), ("Kh", 1.), ("Ke", 1.), ("K5", -1.)] {
             assert_eq!(hand(&get_train_spec(code, None)), side, "{code}");
         }
     }
