@@ -3608,7 +3608,7 @@ mod tests {
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
         let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
         let (plan, tracks) = departure(&db, "K3", 5, 1., None, None);
-        let c = Course::new(&plan.line, plan.dir, &tracks);
+        let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
         let d = c.stations[3].d;
         let kit = Arc::new(Surfaces::default());
         let b = Batch::new(&c, &kit, "test");
