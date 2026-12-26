@@ -16,19 +16,28 @@ def raster(gs,x0,z0,n,res,buf=0.):
     if not gs: return np.zeros((n,n),bool)
     return rasterize(gs,out_shape=(n,n),transform=Affine(res,0,x0,0,res,z0),fill=0,default_value=1,all_touched=False,dtype='uint8')>0
 class World:
-    def __init__(s):
-        t=time.time()
+    def __init__(s,tiles):
+        # 전국 자료를 다 들고 있으면 몇 GB다. 만들 칸의 둘레 1.6 km만 남긴다
+        t=time.time(); M=1600; box=[(i*FILE-M,j*FILE-M,(i+1)*FILE+M,(j+1)*FILE+M) for i,j in tiles]
+        def near(x,z): return np.any([(x>a)&(x<c)&(z>b)&(z<d) for a,b,c,d in box],0)
         s.rows=read('buildings')+read('infill'); s.towers=[r for g in read('streets')[1].values() for r in g]
         s.streets=[r for v in read('streets')[0].values() for r in v]; s.yards=[r for v in read('yards').values() for r in v]
         s.lines=json.load(open(T+'courses.json'))
-        d=np.load(T+'ov.npz',allow_pickle=True); s.ov={k:d[k] for k in d.files}; s.og=geo.from_wkb(d['wkb'])
+        d=np.load(T+'ov.npz',allow_pickle=True); wkb=d['wkb']; keep=[]
+        for k in range(0,len(wkb),50000): keep.append(near(*geo.get_coordinates(geo.centroid(geo.from_wkb(wkb[k:k+50000]))).T))
+        keep=np.concatenate(keep); s.og=geo.from_wkb(wkb[keep]); del wkb; s.ov={k:d[k][keep] for k in d.files if k!='wkb'}
         s.oc=geo.get_coordinates(geo.centroid(s.og))
-        s.osm=[(k,i,tg,geo.from_wkb(w)) for k,i,tg,w in pickle.load(open(T+'osm.pkl','rb'))]
+        zones=geo.box(*np.array(box).T); geo.prepare(zones); s.osm=[]
+        rows=pickle.load(open(T+'osm.pkl','rb'))
+        for k in range(0,len(rows),50000):
+            g=geo.from_wkb([r[3] for r in rows[k:k+50000]]); hit=np.any([geo.intersects(q,g) for q in zones],0)
+            s.osm+=[(*rows[k+int(i)][:3],g[i]) for i in np.flatnonzero(hit)]
+        del rows
         s.ot=geo.STRtree([o[3] for o in s.osm])
         s.masts=[r[:2] for r in json.loads(gzip.open(D+'seoul-power.bin').read())[0] if r[3]<2]
         s.valleys=valleys(1.2)
         s.gates=[(e['x'],e['z']) for e in json.load(open(W+'native/metal/src/port/data/subway-entrances.json'))]
-        print('자료',round(time.time()-t,1),'초',file=sys.stderr)
+        print('자료',round(time.time()-t,1),'초, 건물',len(s.og),'지도',len(s.osm),file=sys.stderr)
     def tracks(s,box):
         """[선, 터널 여부, 높이]"""
         out=[]
@@ -250,7 +259,7 @@ def make(w,fi,fj):
     extra={}; ground=floor_plan({**locals(),'hashed':hashed}); info['secs']=round(time.time()-t0,1)
     return dict(at=(fi,fj),out=out,fp=fp,ground=ground,info=info,**extra)
 if __name__=='__main__':
-    w=World(); os.makedirs(T+'gen',exist_ok=True)
+    w=World([tuple(map(int,a.split(','))) for a in sys.argv[1:] if a[:2]!='--']); os.makedirs(T+'gen',exist_ok=True)
     for a in sys.argv[1:]:
         if a[:2]=='--': continue
         i,j=map(int,a.split(',')); d=make(w,i,j)
