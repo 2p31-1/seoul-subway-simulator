@@ -825,3 +825,161 @@ fn cheongchun_wipers_can_sweep_out_of_phase() {
         }
     }
 }
+
+// 앞뒤 운전실을 한 기관차에 담는다. 반대쪽 조작기는 뒤 객차로 옮기지 않는다.
+#[test]
+fn mugunghwa_both_desks_stay_on_the_locomotive_and_share_running_gear() {
+    use rig::{Motion, Part};
+    let kit = Surfaces::default();
+    let kind = IntercityKind::Mugunghwa;
+    let (set, controls) = make_with_controls(&kit, kind).unwrap();
+    assert!(set.model == make_detail(&kit, kind).unwrap().model);
+    assert_eq!((set.cars.len(), controls.len()), (7, 24));
+    check_levels(&set);
+    let keys = [
+        "throttle",
+        "brake",
+        "independent_brake",
+        "reverser",
+        "speed",
+        "effort",
+        "pressure_main",
+        "pressure_brake",
+        "headlight_switch",
+        "wiper_switch",
+        "alert",
+        "seat",
+    ];
+    let mut seen = HashSet::new();
+    for &(car, name, node, home, motion) in &controls {
+        assert_eq!(car, 0);
+        assert!(seen.insert(name));
+        let key = name.strip_prefix("rear_").unwrap_or(name);
+        assert!(keys.contains(&key));
+        assert_eq!(matches!(motion, Motion::Slide(_)), matches!(key, "alert" | "seat"));
+        assert_eq!(name.starts_with("rear_"), home.elements[14] > 0.);
+        assert_eq!(set.model.nodes[node].parent, Some(1));
+        assert_eq!(motion.at(home, 0.), set.model.nodes[node].local);
+        assert_ne!(motion.at(home, 1.), home);
+        assert!(set.cars[0].joints().iter().all(|j| j.node != node));
+    }
+    for (i, car) in set.cars.iter().enumerate() {
+        let count = |p| car.joints().iter().filter(|j| j.part == p).count();
+        assert_eq!((count(Part::Bogie), count(Part::Wheels)), (2, 4));
+        assert_eq!((count(Part::Pantograph), count(Part::Wiper)), if i == 0 { (3, 4) } else { (0, 0) });
+        let (offset, half, radius) = if i == 0 { (4.95, 1.5, 0.625) } else { (7.95, 1.05, 0.43) };
+        for j in car.joints() {
+            match j.part {
+                Part::Pantograph | Part::Wiper => shared_joint(&set, car, j.node),
+                Part::Bogie => assert!((j.home.elements[14].abs() - offset).abs() < 1e-8),
+                Part::Wheels => {
+                    wheel_contact(&set.model, j, radius);
+                    assert!((j.home.elements[14].abs() - half).abs() < 1e-8);
+                    assert!((j.home.elements[13] - radius).abs() < 1e-8);
+                }
+                _ => (),
+            }
+        }
+    }
+}
+
+// 문 창의 고무틀은 외판보다 31 mm 안쪽이다. 중간 개도에서 둘째 문만
+// 직선 이동하면 이 부분이 설주를 넘을 때 객실 벽을 가로지른다.
+#[test]
+fn mugunghwa_windows_clear_both_reveals_before_travelling_along_the_body() {
+    let set = make_detail(&Surfaces::default(), IntercityKind::Mugunghwa).unwrap();
+    assert!(set.cars[0].opened([1., 1.]).next().is_none());
+    for car in &set.cars[1..] {
+        assert!(car.rear_plug && !car.turned);
+        for (k, s) in SIDES.into_iter().enumerate() {
+            let front = car.leaves.unwrap()[k].0;
+            let back = car.joints().iter().find(|j| j.part == rig::Part::Door(k)).unwrap().node;
+            for node in [front, back] {
+                for list in [&car.near, &car.middle] {
+                    let mut pane = false;
+                    for draw in list.iter().map(|&j| &set.model.draws[j]).filter(|d| d.node == node) {
+                        let Shape::Coach(g) = &draw.shape else { panic!() };
+                        for v in &g.vertices {
+                            let [x, y, z] = v.position.map(f64::from);
+                            if (1.965..2.714).contains(&y) {
+                                assert!(x * s > 1.5689);
+                                if x * s < 1.58 {
+                                    assert!((z.abs() - 10.97).abs() < 0.239);
+                                    pane = true;
+                                }
+                            }
+                        }
+                    }
+                    assert!(pane);
+                }
+            }
+            let mut last = (0_f64, 0_f64);
+            for n in 0..=1000 {
+                let t = n as f64 / 1000.;
+                let mut open = [0.; 2];
+                open[k] = t;
+                let mut poses = car.opened(open);
+                let first = [poses.next().unwrap(), poses.next().unwrap()];
+                let second = [poses.next().unwrap(), poses.next().unwrap()];
+                assert!(poses.next().is_none());
+                assert_eq!((first[k].0, second[k].0), (front, back));
+                for &(node, h) in &[first[1 - k], second[1 - k]] {
+                    assert_eq!(h, set.model.nodes[node].local);
+                }
+                let (out, along) = (s * first[k].1.elements[12], first[k].1.elements[14]);
+                assert!(out >= last.0 && along >= last.1);
+                assert!((out - s * second[k].1.elements[12]).abs() < 1e-9);
+                assert!((along + second[k].1.elements[14]).abs() < 1e-9);
+                // 구간 양 끝의 최악값을 사용한다. 고무틀이 설주 안쪽으로
+                // 들어설 때에는 외판 밖에 이미 35 mm 이상 나와 있어야 한다.
+                if along + 0.239 >= 0.399 {
+                    assert!(1.5689 + last.0 > 1.635);
+                }
+                last = (out, along);
+            }
+            assert!((last.0 - 0.075).abs() < 1e-9 && (last.1 - 0.97).abs() < 1e-9);
+        }
+    }
+}
+
+// 직선 정렬 때의 고정 외피 검사. 카메라가 차량 사이를 이동할 수 있는지는 별도 조건이다.
+#[test]
+fn mugunghwa_internal_passages_have_one_floor_and_no_opaque_wall() {
+    fn inside([x, y]: [f64; 2], tri: [[f64; 2]; 3]) -> bool {
+        let side = |[u, v]: [f64; 2], [a, b]: [f64; 2]| (a - u) * (y - v) - (b - v) * (x - u);
+        let [a, b, c] = tri;
+        let cross = [side(a, b), side(b, c), side(c, a)];
+        cross.iter().all(|&dx| dx > 1e-10) || cross.iter().all(|&dx| dx < -1e-10)
+    }
+    let set = make_detail(&Surfaces::default(), IntercityKind::Mugunghwa).unwrap();
+    for i in 1..=6 {
+        for end in SIDES {
+            let closed = (i == 1 && end < 0.) || (i == 6 && end > 0.);
+            let mut wall = false;
+            // 중앙 바닥, 승강대, 주름막 경계 양옆과 233 mm 연결판 끝.
+            let mut floors = [0; 5];
+            for draw in set.cars[i].near.iter().map(|&j| &set.model.draws[j]).filter(|d| d.node == i + 1) {
+                let Shape::Coach(g) = &draw.shape else { panic!() };
+                for idx in g.indices.chunks_exact(3) {
+                    let vert = |j: usize| g.vertices[idx[j] as usize].position.map(f64::from);
+                    let points = [vert(0), vert(1), vert(2)];
+                    if points.iter().all(|p| p[2] * end > 11.35) {
+                        wall |= inside([0.041, 1.833], points.map(|[x, y, _]| [x, y]));
+                    }
+                    if points.iter().all(|p| (p[1] - 1.195).abs() < 0.0001) {
+                        let floor = points.map(|[x, _, z]| [x, z * end]);
+                        for (k, at) in [10.440, 10.492, 11.5015, 11.5025, 11.747].into_iter().enumerate() {
+                            if inside([0.041, at], floor) {
+                                floors[k] += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            assert_eq!(wall, closed, "{i} {end}");
+            if !closed {
+                assert_eq!(floors, [1; 5], "{i} {end}");
+            }
+        }
+    }
+}

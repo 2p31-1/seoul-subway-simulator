@@ -174,7 +174,7 @@ pub struct Car {
     driver: Vec<usize>,
     /// 문짝이 미끄러지는 거리(m). 없으면 0.97이다.
     slide: Option<f64>,
-    /// 청춘의 둘째 문은 첫 문과 같은 시점에 차체에서 빠져나온다.
+    /// 청춘·무궁화호의 둘째 문은 첫 문과 같은 시점에 차체에서 빠져나온다.
     rear_plug: bool,
     /// 뒤로 돌려 이은 차. 차의 왼쪽이 편성의 오른쪽이다.
     turned: bool,
@@ -273,13 +273,20 @@ pub fn make_detail(kit: &Surfaces, kind: IntercityKind) -> Option<Detail> {
 pub type Control = (usize, &'static str, usize, Matrix4, rig::Motion);
 
 /// 조작부가 분리된 편성만 만든다. 보통의 `make_detail`과 첫 자세가 같다.
-/// 역전기와 청춘의 토글 스위치는 -1..1, 나머지는 0..1이다. 속도계는 눈금의 비율로, 이음의 1은 400 km/h다.
-/// 와이퍼는 `Car::joints`와 같은 마디이므로 두 번 움직이지 않는다.
+/// 역전기·청춘의 토글 스위치·무궁화호의 `effort`는 -1..1, 나머지는 0..1이다.
+/// 속도계는 눈금의 비율로, 이음의 1은 400 km/h다.
+/// 무궁화호는 0번 기관차에 두 운전실이 있다. 뒤쪽 조작부 이름에는 `rear_`가 붙는다.
+/// 와이퍼 스위치와 별개로 날은 `Car::joints`에서만 구동한다.
+/// 그 외 차종도 와이퍼는 `Car::joints`와 같은 마디이므로 두 번 움직이지 않는다.
 /// 좌우 한 쌍이면 기관사 기준으로 `wiper_left`가 -x다. 산천의 단일 와이퍼는
 /// 사진에서 왼쪽(+x)에 서 있는 한 벌을 `wiper_left`로 부른다.
 pub fn make_with_controls(kit: &Surfaces, kind: IntercityKind) -> Option<(Detail, Vec<Control>)> {
     match kind {
         IntercityKind::Ktx => Some(make_lit_with_controls(kit, Circuits::RUNNING)),
+        IntercityKind::Mugunghwa => {
+            furnish(kit);
+            Some(mugunghwa::make_with_controls(kit, mugunghwa::RUNNING))
+        }
         IntercityKind::Cheongchun => {
             furnish(kit);
             Some(cheongchun::make_with_controls(kit, cheongchun::RUNNING))
@@ -302,6 +309,7 @@ pub fn make_far(kit: &Surfaces, kind: IntercityKind) -> Option<Model> {
     furnish(kit);
     match kind {
         IntercityKind::Ktx => Some(ktx::far::make(kit)),
+        IntercityKind::Mugunghwa => Some(mugunghwa::far(kit)),
         IntercityKind::Cheongchun => Some(cheongchun::far(kit)),
         IntercityKind::Maeum => Some(maeum::far(kit)),
         IntercityKind::Sancheon => Some(sancheon::far(kit)),
