@@ -19,6 +19,7 @@ use seoul_port::scene::concourse::station_hall;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::hall_places::{facing, hall_places, spot};
 use seoul_port::scene::land::{Land, Surface};
+use seoul_port::scene::other_lines::stop_level;
 use seoul_port::scene::passages::Arrival;
 use seoul_port::scene::passengers::gate_lines;
 use seoul_port::scene::person::Controls;
@@ -880,6 +881,87 @@ fn the_transfer_at_neunggok_is_free() {
                         let why = if moved { "거리로 나감".to_string() } else { blockers(&world, &stage) };
                         println!("{key} {dir} 계단 {from}에서 {to}: {n}번째 자리 앞 {:.1} m에서 멈춤. {why}", left(&world));
                         failed.push(format!("{key} {dir} 계단 {from}에서 {to} {n}번째"));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "막힌 자리: {failed:#?}");
+}
+
+/// 도봉산역의 7호선 승강장에서 1호선 두 승강장까지 걸어갔다가 돌아온다. 자리는
+/// `dobongsan_transfer.rs`의 s(남쪽), u(동쪽)로 적고, 높이는 두 노선의 레일에서 읽는다. 걷다가 거리로 자리가
+/// 바뀌어도 실패다.
+#[cfg(feature = "app-look")]
+#[test]
+fn the_transfer_at_dobongsan_is_free() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let spot = |[s, u, y]: [f64; 3]| {
+        let (sin, cos) = 0.0653_f64.sin_cos();
+        v3(6025. + s * sin + u * cos, y, -13634. + s * cos - u * sin)
+    };
+    // 7호선 승강장, 통로 끝, 계단 밑, 대합실, 1호선 승강장으로 내려가는 계단.
+    let way = |u: f64, [seven, one, hall]: [f64; 3]| {
+        [
+            [-47.4, 28.2, seven],
+            [-45., 18.3, seven],
+            [-41.7, 18.3, seven],
+            [-25.6, 18.3, hall],
+            [-25.6, u, hall],
+            [-43.2, u, one],
+            [-50., u, one],
+        ]
+        .map(spot)
+    };
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let mut sim = local(&db, &net, "K7", dir);
+        let course = sim.course.clone();
+        let c = &*course;
+        let d = c.stations.iter().find(|s| s.stop.code == "710").unwrap().d;
+        let rail = stop_level(c, "K1", "113").expect("1호선의 레일");
+        let levels = [c.frame(d).y + c.line.train.floor - 0.026, rail + 1.12, rail + 8.02];
+        let slope = ((levels[2] - levels[0]) / 13.5).atan().to_degrees();
+        println!("{dir}: 7호선 {:.2}, 1호선 {:.2}, 대합실 {:.2}, 통로 계단 {slope:.1}도", levels[0], levels[1], levels[2]);
+        assert!((0. ..=35.).contains(&slope), "통로 계단이 {slope:.1}도다");
+        place(&mut sim, d);
+        let (mut world, mut stage) = open(&sim, &net);
+        world.switch_to(&sim, Mode::Free, &mut stage);
+        let mut now = 1e6;
+        draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+        for u in [7.6, -7.6] {
+            let out = way(u, levels);
+            let mut back = out;
+            back.reverse();
+            for (how, line) in [("1호선으로", out), ("7호선으로", back)] {
+                let (p, q) = (line[0], line[1]);
+                world.arrive(Arrival { feet: v3(p.x, p.y + 0.1, p.z), yaw: facing(p, q), d, way: None });
+                draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                for (i, &q) in line.iter().enumerate().skip(1) {
+                    let left = |world: &RailWorld| {
+                        let person = &world.view.flight.person;
+                        (person.eye.x - q.x).hypot(person.eye.z - q.z).max((person.feet - q.y).abs())
+                    };
+                    let mut moved = false;
+                    for _ in 0..30 * 40 {
+                        if left(&world) < 0.35 || moved {
+                            break;
+                        }
+                        let eye = world.view.flight.person.eye;
+                        world.view.flight.person.yaw = facing(eye, q);
+                        world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+                        let next = world.view.flight.person.eye;
+                        moved = (next.x - eye.x).hypot(next.z - eye.z) > 3.;
+                    }
+                    if moved || left(&world) >= 0.35 {
+                        let why = if moved { "거리로 나감".to_string() } else { blockers(&world, &stage) };
+                        println!("{dir} {u} {how} {i}: {:.1} m 앞에서 멈춤. {why}", left(&world));
+                        failed.push(format!("{dir} {u} {how} {i}"));
                         break;
                     }
                 }

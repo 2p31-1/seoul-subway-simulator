@@ -55,6 +55,7 @@ use crate::scene::gaehwa;
 use crate::scene::geometry::*;
 use crate::scene::open_concrete;
 use crate::scene::open_station::{Apron, catenary_beside, lay_deck, overpass, stairs, unlisted, window_wall};
+use crate::scene::other_lines::stop_level;
 use crate::scene::platform_access::{below_concourse, boarded, served};
 use crate::scene::platform_details::platform_details;
 use crate::scene::platform_finish::{self, ROOF_DECK};
@@ -64,6 +65,7 @@ use crate::scene::station_survey::{Lights, station_survey};
 use crate::scene::turnout::platform_end;
 use crate::scene::verge::verge_land;
 use crate::scene::way::{gap_at, siding_at};
+use crate::seoul::network::published_rail;
 
 const FRONT_PANEL: Mat = mat("front-panel");
 const CABLE_TRAY: Mat = mat("cable-tray");
@@ -2529,8 +2531,10 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     if id == "113" && !WEB_LOOK {
         // Line 7 and the building over the tracks are part of the view here too.
         let rail = b.coord(st.d, 0., 0.).y;
-        station_over(b, rail, None);
-        line7_shed(b, rail + 1.2);
+        station_over(b, rail, c.surface_level(st.d), None);
+        // The course of Line 7 is at hand only on the shared map.
+        let seven = stop_level(c, "K7", "710").or_else(|| published_rail("7도봉산"));
+        line7_shed(b, seven.unwrap_or(rail));
     }
     if id == "P157-1" && !WEB_LOOK {
         seodongtan_front(b, b.coord(st.d, 0., 0.).y);

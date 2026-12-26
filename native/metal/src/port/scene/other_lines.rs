@@ -461,6 +461,12 @@ pub fn rise_of(c: &Course, line: &str, d: f64) -> Option<f64> {
     let theirs = |i: usize| of(h)[i].1.as_ref().is_some_and(|o| *o.code == *line);
     other_roads(c).find(|(i, [from, to])| theirs(*i) && (from..=to).contains(&&d)).map(|(i, _)| rise(c, i, d))
 }
+/// 옆을 달리는 `line`의 `code` 역에서 그 하행 레일의 높이. 장면에 그 노선이 없으면 None이다.
+pub fn stop_level(c: &Course, line: &str, code: &str) -> Option<f64> {
+    let o = home(c).track.others.as_ref()?.courses().iter().find(|o| o.line.code == line)?;
+    let d = o.stations.iter().find(|s| s.stop.code == code)?.d;
+    Some(o.frame(d).y)
+}
 /// 이 선로를 `d`에서 그 노선이 스스로 그리는가.
 pub fn self_drawn(c: &Course, i: usize, d: f64) -> bool {
     let Some(line) = &of(home(c))[i].1 else { return false };

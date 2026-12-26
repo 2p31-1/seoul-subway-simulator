@@ -137,6 +137,10 @@ fn through_section(section: &str) -> bool {
 /// Ground, published rail height, and 1 for an island or 0 for side platforms.
 static HEIGHTS: LazyLock<HashMap<String, Vec<f64>>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../data/height.json")).expect("station heights"));
+/// The published rail level of a station. The key is the number of the line and the name.
+pub fn published_rail(station: &str) -> Option<f64> {
+    HEIGHTS.get(station)?.get(1).copied()
+}
 // The Gyeongwon line follows the river bank, including three grade crossings.
 // Estimated rail levels from the surrounding bare terrain and filmed roads.
 // At Oksu allow for the lower deck beneath the separate Line 3 bridge.
