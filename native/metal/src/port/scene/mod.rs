@@ -104,6 +104,7 @@ pub mod korean_stalls;
 pub mod land;
 pub mod lane_station;
 pub mod line1_lineside;
+pub mod loop_rows;
 pub mod magok;
 pub mod mapped_roads;
 pub mod materials;

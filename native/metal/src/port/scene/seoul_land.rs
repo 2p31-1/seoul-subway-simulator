@@ -24,6 +24,7 @@ use super::han_crossings::far_bridge_deck;
 use super::hanyang_seoul::{HILL_GRID, campus_offset, hanyang_roads, hill_level, on_hanyang_hill, refine_hanyang};
 use super::daebang_platforms::{beside_island, on_island};
 use super::hanyang_yard::{Overlay, hanyang_overlay};
+use super::loop_rows::loop_row;
 use super::stations::neighbour::neighbour_mapped;
 use super::wide_yards::{on_suwon_island, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
@@ -1411,7 +1412,7 @@ impl SeoulLand {
         // The Gyeongbu Line runs on over the bore of the Seodongtan branch.
         let over = crossed(c, cx, cz);
         if length < 0.4
-            || lead.is_none() && !apart && !wide && over.is_none() && self.envelope.floor(cx, cz, 5., length, -js::atan2(dx, dz)) != f64::NEG_INFINITY
+            || lead.is_none() && !apart && !wide && over.is_none() && self.fouls(row)
         {
             return None;
         }
@@ -1423,13 +1424,16 @@ impl SeoulLand {
         let sunk = (y - h).abs() > 0.18 * length || js::min(y, h) < 6. && self.water(cx, cz);
         (!sunk && !self.on_junction(cx, (y + h) / 2. + 0.593, cz)).then_some(SideTrack { x, z, u, v, y, h })
     }
+    /// 지도의 조각이 열차가 지나는 자리에 들거나, 장면이 그리는 부본선과 같은 선로인가.
+    fn fouls(&self, [x, z, u, v]: [f64; 4]) -> bool {
+        let (dx, dz) = (u - x, v - z);
+        self.envelope.floor((x + u) / 2., (z + v) / 2., 5., js::hypot(&[dx, dz]), -js::atan2(dx, dz)) != f64::NEG_INFINITY
+            || loop_row(&self.course, [x, z, u, v])
+    }
     /// Sidings of one tile that run on into the player's formation.
     pub fn joins(&self, c: &Course, (i, j): Cell, near: f64) -> Vec<Join> {
         let shown = |row| self.side_track(row).map(|SideTrack { x, z, u, v, y, h }| Piece { x, z, u, v, y, h });
-        let fouls = |[x, z, u, v]: [f64; 4]| {
-            let (dx, dz) = (u - x, v - z);
-            self.envelope.floor((x + u) / 2., (z + v) / 2., 5., js::hypot(&[dx, dz]), -js::atan2(dx, dz)) != f64::NEG_INFINITY
-        };
+        let fouls = |row| self.fouls(row);
         let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
         let mut out = yard_joins(c, &map, i, j, near, &|d| road_axes(c, d, false));
         // 지도의 옆 선로를 따라가다 다른 노선의 본선에 올라타기도 한다(금정). 그 레일은 그 노선이 제 높이에

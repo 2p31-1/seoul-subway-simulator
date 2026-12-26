@@ -6,6 +6,8 @@ use seoul_port::model::Model;
 use seoul_port::scene::daebang::underpass_roof;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::Surface;
+use seoul_port::scene::way::side_roads;
+use seoul_port::scene::wayside::cross_section;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -150,4 +152,48 @@ fn side_tracks_over_the_roads() {
             }
         }
     }
+}
+
+/// 지도의 조각이 장면이 그리는 대피선이나 바깥 본선 위에 한 번 더 놓이지 않는다. 두 선형은 1 m쯤
+/// 어긋나므로 겹치면 레일이 두 벌로 보인다.
+#[test]
+fn no_side_track_doubles_a_loop() {
+    let mut failed = vec![];
+    for key in lines(&["K1S", "K4", "Kh", "Ki"]) {
+        let (c, land) = land(&key, 1.);
+        let mut cells: HashMap<(i32, i32), f64> = HashMap::new();
+        for d in (0..).map(|i| f64::from(i) * 20.).take_while(|d| *d < c.length) {
+            if !c.tunnel(d) {
+                let p = c.frame(d);
+                cells.entry(((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32)).or_insert(d);
+            }
+        }
+        // 조각의 처음, 가운데, 끝이 대피선에서 벗어난 거리.
+        let off = |[x, z, u, v]: [f64; 4], near: f64| {
+            let at = [0., 0.5, 1.].map(|t| {
+                let (d, q) = cross_section(&c, x + (u - x) * t, z + (v - z) * t, near);
+                let loops = side_roads(&c, d).filter(|x| x.abs() > 0.1);
+                loops.map(|x| (x - q).abs()).fold(f64::INFINITY, f64::min)
+            });
+            at.into_iter().fold(0., f64::max)
+        };
+        let (mut left, mut twice) = (0., vec![]);
+        for (cell, near) in cells {
+            for row in land.data.yards.get(&cell).into_iter().flatten() {
+                left += if off(*row, near) < 1.5 { (row[2] - row[0]).hypot(row[3] - row[1]) } else { 0. };
+            }
+            for t in land.background_tracks(cell) {
+                let level = c.frame(cross_section(&c, t.x, t.z, near).0).y;
+                if (t.y + 0.593 - level).abs() < 1.5 && off([t.x, t.z, t.u, t.v], near) < 1.5 {
+                    twice.push([t.x, t.z, (t.u - t.x).hypot(t.v - t.z)].map(f64::round));
+                }
+            }
+        }
+        println!("{key}: 부본선 위의 지도 조각 {left:.0} m, 그 가운데 그려진 것 {}칸 {:?}", twice.len(), &twice[..twice.len().min(12)]);
+        assert!(left > 500., "{key}: 견줄 조각이 없다");
+        if !twice.is_empty() {
+            failed.push(format!("{key} {}", twice.len()));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:?}");
 }
