@@ -4,21 +4,22 @@
 //! Plans A-102 and A-103 show three banks from B3 down to B4 and three from B3
 //! up to B2, four abreast between the two rows of columns. All of them climb to
 //! the west, and those up lie over those down. Photographs 227, 24832, 41320
-//! and 41327. The rise from B3 to B2 is an estimate, as are the parts of the
-//! machines.
+//! and 41327. The parts of the machines are estimates.
 use super::geometry::*;
 use crate::js;
 use crate::material::Mat;
 
 /// Between the floors of B3 and B4: the depths of the rails in seoul/network.rs.
 pub const LEVEL: f64 = 6.9;
+/// From B3 to B2: 14.415 m less 6.75 m, dimensions on section A-111.
+pub const UP: f64 = 7.665;
 /// Half the width of the openings in the floors.
 pub const HALF_WELL: f64 = 3.68;
 /// Level length of the machines at either end.
 const PLATE: f64 = 3.5;
 const TILT: f64 = PI / 6.;
 const STEPS: f64 = 32.;
-const LANES: [f64; 4] = [-2.7, -0.9, 0.9, 2.7];
+pub const LANES: [f64; 4] = [-2.7, -0.9, 0.9, 2.7];
 
 /// Metres east of the middle of the station.
 pub struct Bank {
@@ -39,6 +40,10 @@ pub const BANKS: [Bank; 4] = [
 pub fn run() -> f64 {
     LEVEL / TILT.tan()
 }
+/// The same of a flight from B3 to B2.
+fn run_up() -> f64 {
+    UP / TILT.tan()
+}
 /// Rise of a flight for a metre along the floor.
 pub fn tilted() -> f64 {
     TILT.tan()
@@ -57,7 +62,7 @@ impl Bank {
     }
     /// The opening in the ceiling of B3, and in the floor of B2.
     pub fn hatch(&self) -> Option<[f64; 2]> {
-        self.up.map(|up| [up - PLATE - run(), up - PLATE - 1.5])
+        self.up.map(|up| [up - PLATE - run_up(), up - PLATE - 1.5])
     }
     /// What the machines take of a floor.
     pub fn taken(&self, upper: bool) -> Option<[f64; 2]> {
@@ -251,12 +256,12 @@ pub fn banks(p: &Place, upper: bool, ceiling: f64) {
                 }
             }
             if let (Some(up), Some(hole)) = (bank.up, bank.hatch()) {
-                escalators(p, up - PLATE, 0., &LANES, [PLATE - 0.2, 2.6], LEVEL);
-                p.shaft(hole, HALF_WELL, [ceiling, LEVEL - 0.02]);
+                escalators(p, up - PLATE, 0., &LANES, [PLATE - 0.2, 2.6], UP);
+                p.shaft(hole, HALF_WELL, [ceiling, UP - 0.02]);
                 for o in [-1., 1.] {
-                    p.rail(hole, o * 3.6, LEVEL);
+                    p.rail(hole, o * 3.6, UP);
                 }
-                p.cross_rail(hole[1], 3.6, LEVEL);
+                p.cross_rail(hole[1], 3.6, UP);
                 if bank.down.is_none() {
                     room(p, up - PLATE, bank.room, ceiling);
                 }

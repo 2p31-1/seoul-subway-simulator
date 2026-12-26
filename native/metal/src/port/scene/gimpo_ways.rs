@@ -24,7 +24,7 @@ use std::sync::Arc;
 
 /// Floor of the landing and of Line 5 over the platform of B3.
 pub const RISE: f64 = 10.7;
-const TOP: f64 = RISE + 2.8;
+pub const TOP: f64 = RISE + 2.8;
 /// West end of the landing.
 pub const WEST: f64 = -170.2;
 /// Where the hall behind the first gates narrows.
@@ -36,8 +36,8 @@ const SHAFT: [f64; 2] = [12.1, 17.76];
 /// The opening in the landing.
 const WELL: [f64; 2] = [-162.35, -150.8];
 const MOUTH: [[f64; 2]; 2] = [[-138., 2.8], [-135.1, 10.77]];
-const STONE: u32 = 0x868683;
-const SOFFIT: u32 = 0xc4c6c3;
+pub const STONE: u32 = 0x868683;
+pub const SOFFIT: u32 = 0xc4c6c3;
 
 /// Line 5 is curved here. Metres east at each of these places across.
 const ACROSS: [f64; 9] = [-23.9, -19.9, -15.9, -12.9, -10.7, 0.1, 4.1, 9.1, 13.1];
@@ -53,42 +53,57 @@ fn along(line: &[f64; 9], u: f64) -> f64 {
     line[i] + (line[i + 1] - line[i]) * t
 }
 
-struct Way<'a>(&'a Place<'a>);
+pub struct Way<'a>(pub &'a Place<'a>);
 impl Way<'_> {
-    fn point(&self, [east, u]: [f64; 2], y: f64) -> Vector3 {
+    pub fn point(&self, [east, u]: [f64; 2], y: f64) -> Vector3 {
         let p = self.0;
         p.b.coord(p.at(east), (p.x)(u), p.floor + y)
     }
     /// An upright box over the line between two points.
-    fn beam(&self, key: Mat, a: [f64; 2], b: [f64; 2], w: f64, [low, high]: [f64; 2], color: u32) {
+    pub fn beam(&self, key: Mat, a: [f64; 2], b: [f64; 2], w: f64, [low, high]: [f64; 2], color: u32) {
         let (p, q) = (self.point(a, (low + high) / 2.), self.point(b, (low + high) / 2.));
         let long = (q.x - p.x).hypot(q.z - p.z);
         let yaw = js::atan2(p.z - q.z, q.x - p.x);
         self.0.b.block(key, (p.x + q.x) / 2., p.y, (p.z + q.z) / 2., long, high - low, w, color, yaw);
     }
     /// A level sheet with corners in perimeter order.
-    fn sheet(&self, key: Mat, corners: [[f64; 2]; 4], y: f64, color: u32, tile: f64) {
+    pub fn sheet(&self, key: Mat, corners: [[f64; 2]; 4], y: f64, color: u32, tile: f64) {
         self.0.b.quad_uv(key, corners.map(|c| (self.point(c, y), [c[0] / tile, c[1] / tile])), color);
     }
     /// Across from the middle of the island, as `Place::block` counts.
-    fn from_mid(&self, u: f64) -> f64 {
+    pub fn from_mid(&self, u: f64) -> f64 {
         u - self.0.mid
     }
     /// A wall along the station whose face is at `u`; `s` points into it.
-    fn wall(&self, run: [f64; 2], u: f64, s: f64, height: [f64; 2]) {
+    pub fn wall(&self, run: [f64; 2], u: f64, s: f64, height: [f64; 2]) {
         wall(self.0, run, self.from_mid(u), s, height);
     }
-    fn floor(&self, run: [f64; 2], u: [f64; 2], y: f64) {
+    pub fn floor(&self, run: [f64; 2], u: [f64; 2], y: f64) {
         self.0.strip(PAVING, run, u[0], u[1], self.0.floor + y, STONE, PAVING_PITCH);
     }
-    fn ceiling(&self, run: [f64; 2], u: [f64; 2], y: f64) {
+    pub fn ceiling(&self, run: [f64; 2], u: [f64; 2], y: f64) {
         self.0.strip(Mat::LIGHT, run, u[0], u[1], self.0.floor + y, SOFFIT, 1.8);
     }
-    fn lamps(&self, run: [f64; 2], rows: &[f64], y: f64) {
+    pub fn lamps(&self, run: [f64; 2], rows: &[f64], y: f64) {
         lamps(self.0, run, &rows.iter().map(|u| self.from_mid(*u)).collect::<Vec<_>>(), y);
     }
+    /// A rail with green glass along a line on the floor.
+    pub fn fence(&self, line: &[[f64; 2]], y: f64) {
+        for pair in line.windows(2) {
+            let h = |low: f64, high: f64| [y + low, y + high];
+            self.beam(Mat::GLASS, pair[0], pair[1], 0.02, h(0.12, 0.92), 0x7da79a);
+            self.beam(Mat::STEEL, pair[0], pair[1], 0.06, h(1.04, 1.1), 0xc3c7c8);
+            self.beam(Mat::STEEL, pair[0], pair[1], 0.04, h(0.06, 0.1), 0xa8acad);
+            let long = (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]);
+            let n = js::max(1., js::ceil(long / 1.5));
+            for i in js::range_to(0., n) {
+                let at = |k: usize| pair[0][k] + (pair[1][k] - pair[0][k]) * i / n;
+                self.0.block(Mat::STEEL, [at(0) - 0.025, at(0) + 0.025], self.from_mid(at(1)), 0.05, h(0., 1.06), 0xb7bbbc);
+            }
+        }
+    }
     /// A plain wall across the station.
-    fn cross(&self, east: [f64; 2], u: [f64; 2], height: [f64; 2]) {
+    pub fn cross(&self, east: [f64; 2], u: [f64; 2], height: [f64; 2]) {
         self.0.block(Mat::BASE, east, self.from_mid((u[0] + u[1]) / 2.), u[1] - u[0], height, 0xdfe1e0);
     }
 }
@@ -99,7 +114,7 @@ pub fn west(p: &Place, st: &Platform, labels: &Signs) {
     hall(&w, st, labels);
     climb(&w);
     landing(&w);
-    line_five(&w);
+    line_five(&w, &WEST_SIDE);
 }
 
 /// B3 behind the first gates.
@@ -138,18 +153,7 @@ fn hall(w: &Way, st: &Platform, labels: &Signs) {
     p.block(Mat::GLASS, [GATES - 0.02, GATES + 0.02], w.from_mid(17.4), 0.8, [0.1, 1.05], 0x7da79a);
     p.block(Mat::STEEL, [GATES - 0.03, GATES + 0.03], w.from_mid(17.4), 0.8, [1.05, 1.11], 0xc3c7c8);
     // The way beside the gates is railed off.
-    let rail = [[GATES, 11.1], [GATES, 10.3], [-118.7, 9.], [NECK, 9.]];
-    for pair in rail.windows(2) {
-        w.beam(Mat::GLASS, pair[0], pair[1], 0.02, [0.12, 0.92], 0x7da79a);
-        w.beam(Mat::STEEL, pair[0], pair[1], 0.06, [1.04, 1.1], 0xc3c7c8);
-        w.beam(Mat::STEEL, pair[0], pair[1], 0.04, [0.06, 0.1], 0xa8acad);
-        let long = (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]);
-        let n = js::max(1., js::ceil(long / 1.5));
-        for i in js::range_to(0., n) {
-            let at = |k: usize| pair[0][k] + (pair[1][k] - pair[0][k]) * i / n;
-            p.block(Mat::STEEL, [at(0) - 0.025, at(0) + 0.025], w.from_mid(at(1)), 0.05, [0., 1.06], 0xb7bbbc);
-        }
-    }
+    w.fence(&[[GATES, 11.1], [GATES, 10.3], [-118.7, 9.], [NECK, 9.]], 0.);
     hang(p, -97., 0., 2.72, CEILING, Some(Board::LineFive), Some(Board::Back));
     hang_sized(p, -134., w.from_mid(14.9), 2.78, CEILING, 5.4, Some(Board::LineFive), Some(Board::Back));
 }
@@ -179,26 +183,27 @@ fn treads() -> Vec<f64> {
 }
 const FOOT: f64 = -139.12;
 
-/// The shaft with two escalators and the stair on the side of Line 9.
-fn climb(w: &Way) {
+/// A stair of stone that climbs west from `foot` by `rise`, with the rails of
+/// photograph 24831 and posts under the one to the south.
+pub fn stair(w: &Way, foot: f64, [north, south]: [f64; 2], base: f64, rise: f64, treads: &[f64]) {
     let p = w.0;
-    escalators(p, START, 0., &[w.from_mid(15.1), w.from_mid(16.9)], [2.4, 2.5], RISE);
-    let treads = treads();
-    let riser = RISE / (treads.len() as f64 + 1.);
-    let mut east = FOOT;
-    let mut noses = vec![[FOOT, 0.]];
+    let (mid, wide) = (w.from_mid((north + south) / 2.), south - north);
+    let riser = rise / (treads.len() as f64 + 1.);
+    let mut east = foot;
+    let mut noses = vec![[foot, base]];
     for (i, depth) in treads.iter().enumerate() {
-        let y = (i as f64 + 1.) * riser;
-        p.block(Mat::GRANITE, [east - depth, east], w.from_mid(13.175), 1.85, [y - 0.4, y], 0xc9c6bf);
-        p.block(Mat::RUBBER, [east - 0.06, east - 0.02], w.from_mid(13.175), 1.8, [y, y + 0.004], 0x55585a);
+        let y = base + (i as f64 + 1.) * riser;
+        p.block(Mat::GRANITE, [east - depth, east], mid, wide, [y - 0.4, y], 0xc9c6bf);
+        p.block(Mat::RUBBER, [east - 0.06, east - 0.02], mid, wide - 0.05, [y, y + 0.004], 0x55585a);
         if *depth > 1. {
             noses.push([east, y]);
             noses.push([east - depth, y]);
         }
         east -= depth;
     }
-    noses.push([east, RISE]);
-    for u in [12.24, 14.05] {
+    noses.push([east, base + rise]);
+    let rail = south - 0.05;
+    for u in [north - 0.01, rail] {
         for over in [0.62, 0.92] {
             for pair in noses.windows(2) {
                 let end = |[e, y]: [f64; 2]| w.point([e, u], y + over);
@@ -206,11 +211,17 @@ fn climb(w: &Way) {
             }
         }
     }
-    for k in js::range(0., 11.) {
-        let e = FOOT - 1. - k * 2.;
-        let y = noses.windows(2).find(|n| e <= n[0][0] && e >= n[1][0]).map_or(0., |n| n[0][1] + (n[1][1] - n[0][1]) * (n[0][0] - e) / (n[0][0] - n[1][0]));
-        p.block(Mat::STEEL, [e - 0.02, e + 0.02], w.from_mid(14.05), 0.04, [y, y + 0.92], 0xb7bbbc);
+    for e in js::upto(east + 0.5, foot, 2.) {
+        let y = noses.windows(2).find(|n| e <= n[0][0] && e >= n[1][0]).map_or(base, |n| n[0][1] + (n[1][1] - n[0][1]) * (n[0][0] - e) / (n[0][0] - n[1][0]));
+        p.block(Mat::STEEL, [e - 0.02, e + 0.02], w.from_mid(rail), 0.04, [y, y + 0.92], 0xb7bbbc);
     }
+}
+
+/// The shaft with two escalators and the stair on the side of Line 9.
+fn climb(w: &Way) {
+    let p = w.0;
+    escalators(p, START, 0., &[w.from_mid(15.1), w.from_mid(16.9)], [2.4, 2.5], RISE);
+    stair(w, FOOT, [12.25, 14.1], 0., RISE, &treads());
     // Walls of the shaft. The one towards the hall ends at the landing.
     w.wall([WEST, -139.], SHAFT[1] + 0.04, 1., [0., TOP]);
     w.wall([WELL[0], -139.1], SHAFT[0], -1., [0., RISE]);
@@ -285,8 +296,8 @@ fn board(ctx: &Pen, w: f64, h: f64) {
     ctx.set_stroke_style(css("#24262a"));
     ctx.set_line_width(12.);
     ctx.begin_path();
-    // Left, into the mouth. Whoever comes from the other side reads the mirror.
-    for (i, (x, y)) in [(150., 90.), (40., 90.), (78., 50.), (40., 90.), (78., 130.)].into_iter().enumerate() {
+    // Ahead, for either direction.
+    for (i, (x, y)) in [(95., 148.), (95., 38.), (55., 78.), (95., 38.), (135., 78.)].into_iter().enumerate() {
         if i == 0 || i == 2 { ctx.move_to(x, y) } else { ctx.line_to(x, y) }
     }
     ctx.stroke();
@@ -323,17 +334,44 @@ fn board(ctx: &Pen, w: f64, h: f64) {
     ctx.fill_text("Transfer", left + 30., 130., w - left - 50.);
 }
 
-/// The west platform of Line 5 on either side of the mouth.
-fn line_five(w: &Way) {
+/// One platform of Line 5 and the opening in its wall.
+pub struct Five {
+    wall: [f64; 9],
+    edge: [f64; 9],
+    columns: &'static [[f64; 2]],
+    /// Both ends of the mouth and its pier, across.
+    mouth: [f64; 2],
+    pier: ([f64; 2], [f64; 2]),
+    /// Where the boards hang, clear of the columns.
+    boards: [f64; 2],
+    /// 1 where the wall is west of the track.
+    s: f64,
+}
+const WEST_SIDE: Five = Five { wall: WALL, edge: EDGE, columns: &COLUMNS, mouth: [2.8, 10.77], pier: ([-138., -136.4], [6.3, 7.5]), boards: [0.6, 12.6], s: 1. };
+/// Away from its mouth the wall of the other platform is not on the plan. It is
+/// taken to run beside the edge, 7.7 m from it, as it does there.
+pub const EAST_SIDE: Five = Five {
+    wall: [-122.4, -121.28, -120.16, -119.4, -118.4, -115.13, -113.71, -112.03, -110.46],
+    edge: [-130.1, -128.98, -127.86, -126.92, -126.29, -122.83, -121.41, -119.73, -118.16],
+    columns: &[[-124.6, -15.4], [-123.2, -10.7], [-121.7, -6.], [-120.1, -1.3]],
+    mouth: [-13.2, -5.6],
+    pier: ([-118.3, -116.1], [-10.15, -8.6]),
+    boards: [-14.5, -3.7],
+    s: -1.,
+};
+
+/// A platform of Line 5 on either side of the mouth.
+pub fn line_five(w: &Way, five: &Five) {
+    let s = five.s;
     let p = w.0;
     let b = p.b;
     let ends = [ACROSS[0], ACROSS[8]];
     let y = [RISE, TOP + 0.2];
-    let wall_at = |u: f64| [along(&WALL, u), u];
+    let wall_at = |u: f64| [along(&five.wall, u), u];
     // `t` metres from the edge of the platform towards the wall.
-    let inward = |u: f64, t: f64| [along(&EDGE, u) - t, u];
+    let inward = |u: f64, t: f64| [along(&five.edge, u) - s * t, u];
     // Pieces short enough for the curve, with a joint at both posts of the mouth.
-    let mut cuts: Vec<f64> = ACROSS.into_iter().chain([MOUTH[0][1], MOUTH[1][1]]).collect();
+    let mut cuts: Vec<f64> = ACROSS.into_iter().chain(five.mouth).collect();
     cuts.sort_by(f64::total_cmp);
     for pair in cuts.windows(2) {
         let [a, z] = [pair[0], pair[1]];
@@ -344,14 +382,14 @@ fn line_five(w: &Way) {
             w.beam(Mat::LIGHT, inward(a, t), inward(z, t), 0.42, [y[1] - 0.12, y[1]], 0x9a9e9f);
             w.beam(Mat::STRIP, inward(a, t), inward(z, t), 0.3, [y[1] - 0.14, y[1] - 0.12], 0xfcfdf8);
         }
-        let open = a >= MOUTH[0][1] - 1e-9 && z <= MOUTH[1][1] + 1e-9;
-        let back = |u: f64| [along(&WALL, u) - 0.1, u];
+        let open = a >= five.mouth[0] - 1e-9 && z <= five.mouth[1] + 1e-9;
+        let back = |u: f64| [along(&five.wall, u) - s * 0.1, u];
         if open {
             w.beam(Mat::BASE, back(a), back(z), 0.24, [RISE + 2.45, y[1]], 0xe9ebe8);
         } else {
             w.beam(Mat::BASE, back(a), back(z), 0.2, y, 0xe9ebe8);
             // Blue-green panels up to the height of the doors.
-            let face = |u: f64| [along(&WALL, u) + 0.015, u];
+            let face = |u: f64| [along(&five.wall, u) + s * 0.015, u];
             w.beam(Mat::PAINT, face(a), face(z), 0.03, [RISE + 0.18, RISE + 2.3], 0x9dbcb9);
             w.beam(Mat::STEEL, face(a), face(z), 0.04, [RISE, RISE + 0.18], 0x9a9ea0);
         }
@@ -376,7 +414,7 @@ fn line_five(w: &Way) {
             w.beam(Mat::PAINT, inward(a + 0.3, 0.05), inward(z - 0.3, 0.05), 0.012, [RISE + 1.28, RISE + 1.4], 0xe0b42c);
         }
     }
-    for [east, u] in COLUMNS.into_iter().filter(|c| c[1] > ends[0] + 0.7 && c[1] < ends[1] - 0.2) {
+    for [east, u] in five.columns.iter().copied().filter(|c| c[1] > ends[0] + 0.7 && c[1] < ends[1] - 0.2) {
         let (d, x) = (p.at(east), (p.x)(u));
         let f = p.floor;
         b.pole(Mat::PAINT, d, x, f + (y[0] + y[1]) / 2., 0.6, y[1] - y[0], 0xe8ebea);
@@ -386,19 +424,21 @@ fn line_five(w: &Way) {
         }
     }
     // The pier in the middle of the mouth.
-    p.block(Mat::BASE, [-138., -136.4], w.from_mid(6.9), 1.2, y, 0xe2e4e3);
-    p.block(Mat::BASE, [-138.02, -136.38], w.from_mid(6.9), 1.24, [RISE, RISE + 0.15], 0x3a3e41);
+    let (run, [from, to]) = five.pier;
+    let pier = w.from_mid((from + to) / 2.);
+    p.block(Mat::BASE, run, pier, to - from, y, 0xe2e4e3);
+    p.block(Mat::BASE, [run[0] - 0.02, run[1] + 0.02], pier, to - from + 0.04, [RISE, RISE + 0.15], 0x3a3e41);
     // The plan ends here, the platform does not.
     for (u, s) in [(ends[0], -1.), (ends[1], 1.)] {
-        let ([from, _], [to, _]) = (wall_at(u), inward(u, -0.8));
-        shutter(p, [from, to], w.from_mid(u), s, y);
+        let (from, to) = (wall_at(u)[0], inward(u, -0.8)[0]);
+        shutter(p, [js::min(from, to), js::max(from, to)], w.from_mid(u), s, y);
     }
     if !b.kit.has(FIVE) {
         b.kit.sign("gimpo-line-five-board", &Arc::new(canvas_map(1900., 180., board)), 1.02);
     }
     b.own_sign(FIVE);
     // Across the platform on both sides of the mouth, for those who walk there.
-    for (u, s) in [(0.6, 1.), (12.6, -1.)] {
+    for (u, s) in [(five.boards[0], 1.), (five.boards[1], -1.)] {
         let (a, z) = (inward(u, 6.1), inward(u, 1.4));
         let mid = [(a[0] + z[0]) / 2., u];
         w.beam(Mat::RUBBER, a, z, 0.14, [RISE + 2.22, RISE + 2.71], 0x2a2d31);
