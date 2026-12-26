@@ -312,6 +312,15 @@ pub struct Along {
     pub spans: Vec<[[f64; 2]; 2]>,
 }
 struct Alongs(Vec<Along>);
+/// 옆 노선의 기준 선형.
+pub fn lines_beside(c: &Course) -> &[Arc<Course>] {
+    home(c).track.others.as_ref().map_or(&[], |others| others.courses())
+}
+/// `x`, `z`에서 가장 가까운 `o`의 거리. 격자는 한 번만 만든다.
+pub fn nearest_on(o: &Course, x: f64, z: f64) -> Option<f64> {
+    struct Grid(HashMap<(i32, i32), Vec<f64>>);
+    foot(o, &o.memo.peek(|| Grid(grid(o))).0, x, z)
+}
 /// 두 노선이 나란한 구간. 어느 쪽의 장면에서도 두 노선의 연선(자갈, 비탈, 전주, 울타리)을 모두
 /// 짓는다. 줄기를 함께 쓰는 곳, 터널, 두 노선의 선로가 `CLEAR`보다 가까운 곳은 뺀다. 기준
 /// 선형에만 있다.

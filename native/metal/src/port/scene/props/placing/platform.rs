@@ -12,6 +12,7 @@ pub(crate) mod ends_metro;
 pub(crate) mod ends_light;
 pub(crate) mod ends_more;
 pub(crate) mod ends_short;
+pub(crate) mod island_rule;
 pub(crate) mod lamps;
 pub(crate) mod machines;
 mod more;
@@ -485,7 +486,9 @@ pub(crate) fn island_vendors(b: &Batch, stop: &str, d: f64, x: f64, f: f64, s: f
         let at = (k as f64 - (paint.len() as f64 - 1.) / 2.) * 1.16;
         #[cfg(test)]
         clear::across([d, x + at]);
-        let store = cabinet && k == 0 || color >> 24 != 0;
+        // The other kinds have no front of their own that stands across. They get that of a
+        // drink machine and not the door of a cupboard.
+        let store = cabinet && k == 0 || color & more::STORE != 0;
         let color = color & 0xffffff;
         if !store {
             machine_front(&f, at, color);

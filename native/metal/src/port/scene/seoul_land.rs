@@ -33,7 +33,7 @@ pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
 use super::mountain_tunnel::{self, mountain_section};
-use super::other_lines::{along, dug, on_other_rails, parted_mapped, under_flyover};
+use super::other_lines::{along, dug, lines_beside, on_other_rails, parted_mapped, under_flyover};
 use super::pits::{Pit, cut, mouth_pits, pits};
 use super::incheon2_track::{WALL_BACK, slab_line};
 use super::namwirye::namwirye_wall;
@@ -1346,6 +1346,10 @@ impl SeoulLand {
         for row in along(course) {
             self.attach_roads(&row.course);
             self.attach_one(&row.course);
+        }
+        // 그 밖의 옆 노선은 철망만 그린다(between_lines.rs). 철망은 이 땅의 길과 옆 선로를 비킨다.
+        for o in lines_beside(course) {
+            self.attach_roads(o);
         }
         self.attach_one(course);
     }

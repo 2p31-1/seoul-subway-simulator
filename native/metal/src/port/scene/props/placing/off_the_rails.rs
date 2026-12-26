@@ -221,12 +221,15 @@ fn things_before_stations_stand_off_the_side_tracks() {
         js::hypot(&[x - a - dx * t, z - b - dz * t])
     };
     let things = grounds();
+    let mut seen = 0_usize;
     for row in pack::yards().values().flatten() {
         let reach = js::hypot(&[row[2] - row[0], row[3] - row[1]]) + 30_f64;
         for (station, ground) in things.iter().filter(|(_, g)| js::hypot(&[g[0][0] - row[0], g[0][1] - row[1]]) < reach) {
             for p in ground {
+                seen += 1;
                 assert!(off(*row, *p) > CLEAR, "{station}: {p:.1?} is {:.2} m from a side track", off(*row, *p));
             }
         }
     }
+    assert!(seen > 0, "nothing stands near a side track");
 }

@@ -45,9 +45,17 @@ const ROWS: &[Row] = &[
     // sides only from 123 s, the tunnel at 132 s. By those seconds the walls end some 230 m from
     // it.
     Row { lines: &["K1", "K1S", "K1D"], from: "서울역", to: "남영", metres: [560., 1200.], sides: Sides::Open },
-    // vVKWyFbRGKY 3441-3501 s: a low green fence on the north side. To the south the other tracks
-    // of the Gyeongbu Line run beside these. No wall stands from 525 m on (`ground_walls.rs`).
+    // From the written record only (docs/noise-walls/cab-survey.md, vVKWyFbRGKY 3441-3501 s). The
+    // frames themselves were not seen. A low green fence on the north side, and to the south the
+    // other tracks of the Gyeongbu Line. No wall stands from 525 m on (`ground_walls.rs`).
     Row { lines: &["K1", "K1S", "K1D"], from: "신길", to: "영등포", metres: [0., 530.], sides: Sides::Open },
+    // yHWBW80aEOk 600-615 s: open grass on the right as far as low walls near the hill, and on the
+    // left the low wall of `noise_walls.rs`. The high walls stand at the tunnel alone. By those
+    // seconds they begin some 100 m from it.
+    Row { lines: &["K3"], from: "원당", to: "원흥", metres: [500., 640.], sides: Sides::Open },
+    // D0nF5q4J4-s 954-1008 s: a viaduct with parapets and railings. Walls stand on both sides only
+    // at 1014 s, before the tunnel. Their length is an estimate.
+    Row { lines: &["Kb"], from: "검바위", to: "아시아드경기장", metres: [0., 670.], sides: Sides::Open },
     // 9Ea7jFvnkZQ 93-99 s: grass slopes on both sides of the platforms, as far as the tunnels.
     Row { lines: &["Kd"], from: "야목", to: "사리", metres: [4465., f64::INFINITY], sides: Sides::Open },
     Row { lines: &["Kd"], from: "사리", to: "한대앞", metres: [0., 216.], sides: Sides::Open },

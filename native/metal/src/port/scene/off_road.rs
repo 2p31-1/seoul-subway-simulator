@@ -140,7 +140,7 @@ mod tests {
     use crate::scene::seoul_facades::{FOLIAGE, load_seoul_trees};
     use crate::scene::seoul_land::{LandData, line_roads};
     use crate::scene::stations::bank_scrub::{cut_banks, slope_top};
-    use crate::scene::stations::neighbour::beside_neighbours;
+    use crate::scene::stations::neighbour::{beside_neighbours, wall_parts};
     use crate::scene::verge::{barriers, stands_at};
     use crate::scene::way::{FENCE, FENCE_REACH, track_beside, track_section};
     use crate::scene::wayside::cross_section;
@@ -171,6 +171,12 @@ mod tests {
         };
         maps.iter().map(course).collect()
     }
+    /// The course that the trains of the line run on now.
+    fn ridden(line: &str, dir: f64) -> Arc<Course> {
+        let start = if dir > 0. { 0 } else { DATA.route(line).stops.len() - 1 };
+        let (plan, tracks) = make_departure(&DATA, line, start, dir, None, None, on(line));
+        Arc::new(Course::new(&plan.line, dir, &tracks))
+    }
     /// The feet of all that this project puts along the line between `a` and `z`: what it is,
     /// the distance, to the right of the course, and its reach above the rail.
     fn feet(c: &Course, a: f64, z: f64) -> Vec<(&'static str, f64, f64, [f64; 2])> {
@@ -178,7 +184,7 @@ mod tests {
         for run in barriers(c, a, z) {
             let sides = if run.side == 0. { vec![-1., 1.] } else { vec![run.side] };
             for side in sides {
-                for (u, v) in beside_neighbours(c, run.a, run.z, |d| stands_at(c, &run, side, d).0) {
+                for (u, v) in wall_parts(c, [run.first, run.last], run.a, run.z, |d| stands_at(c, &run, side, d).0) {
                     for d in js::through(u, v, 2.) {
                         let (x, reach) = stands_at(c, &run, side, d);
                         out.push((run.style, d, x, reach));
@@ -211,6 +217,7 @@ mod tests {
             return;
         }
         let mut wrong: Vec<String> = vec![];
+        let (mut opened, mut seen) = (0_usize, 0_usize);
         for line in lines {
             for c in [1., -1.].into_iter().flat_map(|dir| courses(line, dir)) {
                 let name = format!("{line} {:+} shared {}", c.dir, c.line.shared);
@@ -218,6 +225,7 @@ mod tests {
                 if open.is_empty() {
                     continue;
                 }
+                opened += 1;
                 let land = SeoulLand::new(&c, &MAPS, &Arc::new(Clearance::new(&c)));
                 land.attach_verges();
                 let (mut looked, mut left_out) = (0_usize, 0.);
@@ -252,6 +260,7 @@ mod tests {
                         }
                     }
                 }
+                seen += looked;
                 println!("{name}: {looked} feet, {left_out:.0} m where the wire fence would stand in a road");
                 for ((what, _), (n, d, x)) in bad {
                     let st = c.nearest(d);
@@ -259,6 +268,7 @@ mod tests {
                 }
             }
         }
+        assert!(seen > 0, "nothing was looked at on {opened} courses in the open");
         assert!(wrong.is_empty(), "{} {:#?}", wrong.len(), &wrong[..wrong.len().min(60)]);
     }
 
@@ -291,8 +301,10 @@ mod tests {
         out
     }
     /// How much of that stands where a train on a side track of the map would pass, with the
-    /// cuts of `off_tracks.rs` and without them. Only tracks that the land draws are asked.
-    fn check_tracks(lines: &[&str]) {
+    /// cuts of `off_tracks.rs` and without them. Only tracks that the land draws are asked, and
+    /// every line in the course that its trains run on now. At least one has to have open track,
+    /// and with `some` each of them something for the cuts to do.
+    fn check_tracks(lines: &[&str], some: bool) {
         // The walls are cut in pieces of 2 m, so a corner of one comes a little nearer.
         const NEAR: f64 = ROOM - 0.25;
         if WEB_LOOK {
@@ -300,13 +312,15 @@ mod tests {
             return;
         }
         let mut wrong: Vec<String> = vec![];
-        for line in lines.iter().filter(|line| on(line)) {
-            for c in [1., -1.].into_iter().flat_map(|dir| courses(line, dir)) {
+        let mut ran = 0_usize;
+        for line in lines {
+            for c in [1., -1.].map(|dir| ridden(line, dir)) {
                 let name = format!("{line} {:+}", c.dir);
                 let open: Vec<f64> = js::through(0., c.length - 60., 60.).filter(|a| !c.tunnel(*a) || !c.tunnel(a + 60.)).collect();
                 if open.is_empty() {
                     continue;
                 }
+                ran += 1;
                 let land = SeoulLand::new(&c, &MAPS, &Arc::new(Clearance::new(&c)));
                 land.attach_verges();
                 let [before, now] = [true, false].map(|blind| {
@@ -322,26 +336,72 @@ mod tests {
                     bad
                 });
                 println!("{name}: {} stretches on side tracks without the cuts, {} with them", before.len(), now.len());
+                if some && before.is_empty() {
+                    wrong.push(format!("{name}: no side track was found in the way"));
+                }
                 for ((what, _), (n, d, x)) in now {
                     let st = c.nearest(d);
                     wrong.push(format!("{name} {what}: {n} feet from {d:.0} m, {:+.0} m from {}, {x:.1} m to the right", d - st.d, st.stop.name));
                 }
             }
         }
+        assert!(ran > 0, "no line was looked at: {lines:?}");
         assert!(wrong.is_empty(), "{} {:#?}", wrong.len(), &wrong[..wrong.len().min(60)]);
     }
+    /// Lines with side tracks in the way of a fence, each with a test of its own.
+    const CROSSED: [&str; 9] = ["K1", "K1S", "K1D", "K1G", "Kd", "Kc", "KcS", "Kf", "KfG"];
     #[test]
-    fn nothing_stands_on_a_side_track_of_line_1() {
-        check_tracks(&["K1", "K1S", "K1D", "K1G"]);
+    fn nothing_stands_on_a_side_track_of_line_1_to_incheon() {
+        check_tracks(&["K1"], true);
     }
     #[test]
-    fn nothing_stands_on_a_side_track_of_the_jungang_and_gyeongchun_lines() {
-        check_tracks(&["Kc", "KcS", "Kf", "KfG"]);
+    fn nothing_stands_on_a_side_track_of_line_1_to_sinchang() {
+        check_tracks(&["K1S"], true);
     }
     #[test]
-    fn nothing_stands_on_a_side_track_of_the_other_lines() {
-        const SEEN: [&str; 8] = ["K1", "K1S", "K1D", "K1G", "Kc", "KcS", "Kf", "KfG"];
-        check_tracks(&listed().into_iter().filter(|line| !SEEN.contains(line)).collect::<Vec<_>>());
+    fn nothing_stands_on_a_side_track_of_line_1_to_seodongtan() {
+        check_tracks(&["K1D"], true);
+    }
+    #[test]
+    fn nothing_stands_on_a_side_track_of_the_shuttle_to_gwangmyeong() {
+        check_tracks(&["K1G"], true);
+    }
+    #[test]
+    fn nothing_stands_on_a_side_track_of_the_suin_bundang_line() {
+        check_tracks(&["Kd"], true);
+    }
+    #[test]
+    fn nothing_stands_on_a_side_track_of_the_jungang_line() {
+        check_tracks(&["Kc"], true);
+    }
+    #[test]
+    fn nothing_stands_on_a_side_track_of_the_line_from_seoul_station() {
+        check_tracks(&["KcS"], true);
+    }
+    #[test]
+    fn nothing_stands_on_a_side_track_of_the_gyeongchun_line() {
+        check_tracks(&["Kf"], true);
+    }
+    #[test]
+    fn nothing_stands_on_a_side_track_of_the_gyeongchun_line_from_gwangundae() {
+        check_tracks(&["KfG"], true);
+    }
+    /// One of three parts of all the other lines.
+    fn check_others(part: usize) {
+        let others = listed().into_iter().filter(|line| !CROSSED.contains(line));
+        check_tracks(&others.skip(part).step_by(3).collect::<Vec<_>>(), false);
+    }
+    #[test]
+    fn nothing_stands_on_a_side_track_of_the_first_part_of_the_other_lines() {
+        check_others(0);
+    }
+    #[test]
+    fn nothing_stands_on_a_side_track_of_the_second_part_of_the_other_lines() {
+        check_others(1);
+    }
+    #[test]
+    fn nothing_stands_on_a_side_track_of_the_third_part_of_the_other_lines() {
+        check_others(2);
     }
 
     /// The trees, bushes and grass that the sections of the track bring, without the roads on
@@ -355,6 +415,7 @@ mod tests {
         let kit = Surfaces::open();
         load_seoul_trees(&kit);
         let mut wrong: Vec<String> = vec![];
+        let (mut opened, mut seen) = (0_usize, 0_usize);
         for line in lines {
             for c in [1., -1.].into_iter().flat_map(|dir| courses(line, dir)) {
                 let name = format!("{line} {:+} shared {}", c.dir, c.line.shared);
@@ -362,6 +423,7 @@ mod tests {
                 if open.is_empty() {
                     continue;
                 }
+                opened += 1;
                 let land = SeoulLand::new(&c, &MAPS, &Arc::new(Clearance::new(&c)));
                 land.attach_verges();
                 let mut grown = [0_usize; 2];
@@ -396,9 +458,11 @@ mod tests {
                         ));
                     }
                 }
+                seen += grown[0] + grown[1];
                 println!("{name}: {} trees and bushes, {} tufts of grass", grown[0], grown[1]);
             }
         }
+        assert!(seen > 0, "nothing was looked at on {opened} courses in the open");
         assert!(wrong.is_empty(), "{} {:#?}", wrong.len(), &wrong[..wrong.len().min(60)]);
     }
 

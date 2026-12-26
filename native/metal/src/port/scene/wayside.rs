@@ -1244,6 +1244,7 @@ mod tests {
     /// From one step to the next a lamp neither jumps in size nor in light.
     #[test]
     fn lamps_grow_smoothly_on_the_screen() {
+        let mut seen = 0_usize;
         for (c, list) in &mut sections() {
             let estimates = Estimates::default();
             for lamps in list {
@@ -1251,6 +1252,7 @@ mod tests {
                 for g in &lamps.groups {
                     let all = &lamps.instances[g.lamps.clone()];
                     let Some(&lamp) = lit(all).first() else { continue };
+                    seen += 1;
                     for dim in [0., 1.] {
                         let mut last: Option<[f64; 2]> = None;
                         let mut d = 780.;
@@ -1275,10 +1277,12 @@ mod tests {
                 }
             }
         }
+        assert!(seen > 0, "no lamp is lit");
     }
     /// Lamps of one head stay apart and in their order, and none reaches the next post.
     #[test]
     fn discs_are_not_mistaken_for_others() {
+        let mut seen = [0_usize; 2];
         for (c, list) in &mut sections() {
             let estimates = Estimates::default();
             for lamps in list {
@@ -1290,6 +1294,8 @@ mod tests {
                         for d in [100., 200., 400., 680.] {
                             let mut out = vec![];
                             discs(all, g, &before(&all[0], d, 0.), 1., &mut out);
+                            seen[0] += out.len();
+                            seen[1] += out.len().saturating_sub(1);
                             for (k, a) in out.iter().enumerate() {
                                 assert!(width(a) <= js::max(SPOT * d, width(&lit[k])) + 1e-6);
                                 assert!(width(a) <= g.room + 1e-6);
@@ -1307,6 +1313,7 @@ mod tests {
                 }
             }
         }
+        assert!(seen.iter().all(|n| *n > 0), "{seen:?} discs and neighbours");
     }
     /// A lamp of a head at `y`, looking along +z.
     fn lamp(y: f64, size: f64, color: Color) -> Instance {
