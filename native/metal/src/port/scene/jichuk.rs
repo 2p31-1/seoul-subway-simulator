@@ -24,6 +24,8 @@ const UNDER: f64 = -1.33;
 /// 본선 상판의 밑면과 바깥 면.
 const SOFFIT: f64 = -1.5;
 const DECK: f64 = 2.74;
+/// 전차선의 높이.
+const WIRE: f64 = 5.19;
 const WALL: u32 = 0xb1afa9;
 
 /// 기지선은 기준 선형에만 적는다.
@@ -168,19 +170,36 @@ fn under_mains(b: &Batch, i: usize, lead: &Lead, a: f64, z: f64) {
         b.sweep_with(Mat::CEMENT, js::max(a, *first), js::min(z, *last), &face, 0xa8a59c, 2., 3.2, o);
     }
 }
+/// 전차선의 높이. 본선의 상판 밑에서는 그 밑면을 비켜 내려가고, 앞뒤로 3 %로 되올라간다.
+fn contact(c: &Course, i: usize, under: Option<[f64; 2]>, d: f64) -> f64 {
+    under.map_or(WIRE, |[from, to]| {
+        let edge = d.clamp(from, to);
+        js::min(WIRE, SOFFIT + fall(c, i, edge) - 0.2 + 0.03 * js::abs(d - edge))
+    })
+}
+/// 기지선이 본선의 상판 밑을 지나는 구간.
+fn covered(c: &Course, i: usize, lead: &Lead) -> Option<[f64; 2]> {
+    let below = |d: &f64| (-6. ..gap_at(c, *d) + 6.).contains(&lead.at(*d));
+    let mut at = js::through(lead.span()[0], lead.low, 1.).filter(below).filter(|_| i == 0);
+    let first = at.next()?;
+    Some([first, at.last().unwrap_or(first)])
+}
 /// 전차선과 조가선, 바깥쪽 난간에 선 전주. 본선 밑에서는 조가선 없이 낮게 지난다.
 fn wires(b: &Batch, i: usize, lead: &Lead, a: f64, z: f64) {
     let c = &*b.course;
-    let covered = |d: f64| i == 0 && d < lead.low && (-6. ..gap_at(c, d) + 6.).contains(&lead.at(d));
+    let under = covered(c, i, lead);
     let axis: Axis = &|d| lead.at(d);
-    let line = |y: f64, r: f64, limit: bool| {
-        let height = move |d: f64, _: f64, q: f64| if limit { js::min(q, SOFFIT + fall(c, i, d) - 0.2) } else { q };
-        let o = Sweep { shift: Some(axis), height: Some(&height), ..Sweep::default() };
-        let (u, v) = if limit { (a, z) } else { (js::max(a, js::through(lead.span()[0], z, 2.).filter(|d| covered(*d)).last().unwrap_or(a)), z) };
-        b.sweep_with(Mat::STEEL, u, v, &[P(-r, y - r), P(0., y + r), P(r, y - r)], 0x443d34, 1., 4., o);
+    let line = |r: f64, height: &dyn Fn(f64) -> f64, from: f64, to: f64| {
+        if to - from > 0.01 {
+            let height = |d: f64, _: f64, q: f64| height(d) + q;
+            let o = Sweep { shift: Some(axis), height: Some(&height), ..Sweep::default() };
+            b.sweep_with(Mat::STEEL, from, to, &[P(-r, -r), P(0., r), P(r, -r)], 0x443d34, 1., 4., o);
+        }
     };
-    line(5.19, 0.016, true);
-    line(6.1, 0.014, false);
+    line(0.016, &|d| contact(c, i, under, d), a, z);
+    let [low, high] = under.unwrap_or([a, a]);
+    line(0.014, &|_| 6.1, a, js::min(z, low));
+    line(0.014, &|_| 6.1, js::max(a, high), z);
     let out = if i == 0 { -1. } else { 1. };
     let to = lead.span()[1];
     interval(
@@ -188,7 +207,7 @@ fn wires(b: &Batch, i: usize, lead: &Lead, a: f64, z: f64) {
         z,
         44.,
         &mut |d, _| {
-            if covered(d) || d > to - 6. {
+            if under.is_some_and(|[low, high]| (low..=high).contains(&d)) || d > to - 6. {
                 return;
             }
             let x = lead.at(d) + out * 2.86;
@@ -224,11 +243,16 @@ mod tests {
             assert!((lead.at(to) - if i == 0 { -5. } else { gap + 5. }).abs() < 0.01 && fall(&c, i, to).abs() < 0.001);
             let rail = |d: f64| c.frame(d).y - fall(&c, i, d);
             let mut crossed = 0;
+            let under = covered(&c, i, lead);
+            assert_eq!(under.is_some(), i == 0);
             for d in js::through(from, to - 1., 1.) {
                 let grade = rail(d + 1.) - rail(d);
                 assert!((-0.001..0.04).contains(&grade), "{i} {}: {grade}", d - st.d);
                 assert!((lead.at(d + 1.) - lead.at(d)).abs() < 0.3, "{i} {}", d - st.d);
                 let x = lead.at(d);
+                // 열차의 지붕(3.9 m)보다 높고, 본선 밑이 아니면 제 높이다.
+                let wire = contact(&c, i, under, d);
+                assert!(wire > 3.95 && (wire == WIRE || d < lead.low + 40.), "{i} {}: {wire}", d - st.d);
                 for main in [0., gap_at(&c, d)] {
                     let away = js::abs(x - main);
                     assert!(away > 4.5 || fall(&c, i, d) > 5.6, "{i} {}: {away} {}", d - st.d, fall(&c, i, d));
