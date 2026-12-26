@@ -528,8 +528,9 @@ impl Art {
             self.text(p, readings(&stop.name).unwrap_or_default(), x, 454., 25., color, 358., BOLD);
         }
     }
-    // Suspended navy sign at Yeoju (Yeoju_stn_1.jpg) and the boarding
-    // direction signs at Samdong (Samdong_stn_3.jpg).
+    fn kh(&self) -> bool {
+        self.line.code == "Kh"
+    }
     fn yeoju(&self) -> bool {
         self.kh() && self.code() == "K420"
     }
