@@ -367,6 +367,8 @@ struct Walk {
     /// 걸은 줄. 가운데가 0이고, 옆줄은 너비의 몇 배만큼 비켰는지다.
     lane: f64,
     goal: f64,
+    /// 거리로 나가기 전에 앞을 막고 서 있던 것. 나간 뒤에는 찾을 수 없다.
+    by: String,
 }
 impl Walk {
     fn good(&self) -> bool {
@@ -404,7 +406,7 @@ fn walk_stair(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, now: &
                 draw(world, stage, sim, &noon(), now, 0.);
             };
             arrive(world, start);
-            let mut walk = Walk { way, left: f64::INFINITY, passed: false, walled: false, lane, goal: q.y };
+            let mut walk = Walk { way, left: f64::INFINITY, passed: false, walled: false, lane, goal: q.y, by: String::new() };
             for _ in 0..30 * 40 {
                 let (eye, feet) = (world.view.flight.person.eye, world.view.flight.person.feet);
                 walk.left = walk.left.min((eye.x - q.x).hypot(eye.z - q.z).max((feet - q.y).abs()));
@@ -421,6 +423,13 @@ fn walk_stair(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, now: &
                     arrive(world, at);
                     world.step_flight(sim, 1. / 30., Controls::default());
                     walk.walled = world.view.flight.person.walled(yaw);
+                    if walk.walled {
+                        let found = [0.3, 0.6, 0.9].iter().flat_map(|t| around(world, stage, (at.x - yaw.sin() * t, at.z - yaw.cos() * t), 0.3));
+                        let mut found: Vec<_> = found.collect();
+                        found.sort();
+                        found.dedup();
+                        walk.by = found.join(", ");
+                    }
                     stood = Some((lane, at));
                     break;
                 }
@@ -479,7 +488,7 @@ fn every_stair_can_be_walked() {
                     println!("{key} {dir} {} 계단 {i} {way}: {how}{lane}", st.stop.name);
                     if !walk.good() {
                         blocked(world, c, st.d, walk.goal);
-                        println!("    막은 것: {}", blockers(world, stage));
+                        println!("    막은 것: {}{}", walk.by, blockers(world, stage));
                         failed.push(format!("{key} {dir} {} 계단 {i} {way} {left:.1} m", st.stop.name));
                     }
                 });
