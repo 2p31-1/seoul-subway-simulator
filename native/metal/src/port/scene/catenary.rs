@@ -295,6 +295,12 @@ impl Run {
 pub fn overhead(c: &Course, d: f64, axis: f64) -> Overhead {
     Run::around(c, d, &|_| axis).at(c, d, axis)
 }
+/// 제 꼴로 전선을 그리는 구내에서, 받침 사이를 곧게 지나는 전선이 `d`에서 놓이는 옆 거리.
+pub fn strung(c: &Course, d: f64, axis: Axis) -> f64 {
+    let own = axis(d);
+    let x = if own.is_finite() { Run::around(c, d, axis).at(c, d, own).x } else { own };
+    if js::abs(x - own) < 1. { x } else { own }
+}
 /// 나란하지 않은 선로의 위에 걸린 전선들.
 #[cfg(test)]
 pub(super) fn overhead_along(c: &Course, d: f64, axis: Axis) -> Overhead {

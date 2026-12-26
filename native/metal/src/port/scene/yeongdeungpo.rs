@@ -9,7 +9,7 @@ use crate::lines::{mix, smoothstep};
 use crate::seoul::map::l1::{reference, seen, six};
 use crate::material::{mat, Mat};
 use crate::scene::ballast::ballast;
-use crate::scene::catenary::{supports_on, suspension};
+use crate::scene::catenary::{strung, supports_on, suspension};
 use crate::scene::geometry::{tint, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Apron;
 use crate::scene::props::placing::platform::{Column, Columns, machine_row_along};
@@ -284,6 +284,7 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
                 Sweep { shift: Some(axis), lum: Some(&|d, _, _| shade(d)), ..Default::default() },
             );
         }
+        let taut = |d: f64| strung(c, d, axis);
         for h in if wired { &[5.2, 5.96][..] } else { &[] } {
             b.sweep_with(
                 Mat::STEEL,
@@ -293,7 +294,7 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
                 0x47433d,
                 1.,
                 3.,
-                Sweep { shift: Some(axis), ..Default::default() },
+                Sweep { shift: Some(&taut), ..Default::default() },
             );
         }
     };
@@ -372,7 +373,9 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
             } else {
                 b.box_(Mat::STEEL, d, x, 6.29, 0.056, 0.66, 0.058, 0x747674);
                 b.box_(Mat::STEEL, d, x + 0.73, 5.92, 0.04, 1.4, 0.04, 0x747674);
-                b.box_(Mat::STEEL, d, x + 0.36, 5.2, 0.78, 0.043, 0.043, 0x747674);
+                // 당김쇠는 비켜 잡은 전선까지 닿는다.
+                let toe = if i < ROADS as f64 { strung(c, d, &|d| section(d)[i as usize]) } else { x };
+                b.box_(Mat::STEEL, d, (toe + x + 0.75) / 2., 5.2, js::abs(x + 0.75 - toe) + 0.03, 0.043, 0.043, 0x747674);
             }
         }
     });

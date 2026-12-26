@@ -1,6 +1,6 @@
 //! src/scene/yard-joins.ts
 use super::ballast::ballast;
-use super::catenary::aerial;
+use super::catenary::{aerial, strung};
 use super::geometry::{Batch, Sweep, P};
 use super::guro_yard::guro_layout;
 use super::han::han_layout;
@@ -525,13 +525,14 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         if !join.wired {
             continue;
         }
+        // 측선에 이어지는 끝에서는 전선도 거기서 끝나, 측선의 전선이 시작하는 가운데로 온다.
+        let own = |d: f64| if join.meets[0] && d < first - 1e-6 || join.meets[1] && d > last + 1e-6 { f64::NAN } else { x(d) };
         if js::max_of(join.rise.iter().map(|r| r.abs())) <= 0.4 {
-            // 측선에 이어지는 끝에서는 전선도 거기서 끝나, 측선의 전선이 시작하는 가운데로 온다.
-            let own = |d: f64| if join.meets[0] && d < first - 1e-6 || join.meets[1] && d > last + 1e-6 { f64::NAN } else { x(d) };
             aerial(b, from, to, &own);
         } else {
+            let taut = |d: f64| strung(&c, d, &own);
             for y in [5.19, 5.98] {
-                b.sweep_with(Mat::STEEL, from, to, &[P(-0.02, y), P(0.02, y)], 0x443d34, 1., 3., along());
+                b.sweep_with(Mat::STEEL, from, to, &[P(-0.02, y), P(0.02, y)], 0x443d34, 1., 3., Sweep { shift: Some(&taut), height: Some(&height), ..Sweep::default() });
             }
         }
     }
