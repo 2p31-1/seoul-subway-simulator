@@ -374,7 +374,7 @@ fn doors(p: &Place, at: &dyn Fn(f64) -> f64) {
         }
         let (y, tall, long) = ((low + high) / 2., high - low, BAY - 0.14);
         b.face(Mat::DARK_GLASS, c, at(DOORS - 0.02), y, long, tall, toward * HALF, 0xffffff, 0.);
-        b.face(Mat::SCREEN_GLASS, c, at(DOORS + 0.02), y, long, tall, -toward * HALF, 0x66747a, 0.);
+        b.face(Mat::TRACK_GLASS, c, at(DOORS + 0.02), y, long, tall, -toward * HALF, 0x66747a, 0.);
         if k.rem_euclid(4.) < 2. {
             b.box_(Mat::PAINT, c, at(DOORS - 0.05), LOW + 1.05, 0.03, 0.06, 1.3, tint(0xb02a2c, 1.3));
         }

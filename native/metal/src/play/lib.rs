@@ -411,6 +411,9 @@ impl Session {
             self.ui.toast("이 역으로 이동할 수 없습니다.", 3100.);
             return;
         };
+        self.travel(game, pick);
+    }
+    fn travel(&mut self, game: Game, pick: Pick) {
         self.select(&pick.key, pick.index, pick.dir);
         if let Some(train) = &pick.booking {
             self.book(train);
@@ -420,6 +423,14 @@ impl Session {
         if let Some((_, ride)) = &mut self.next {
             ride.to = Some(to);
             self.ui.loading(&title(ride), "전동차 준비 중");
+        }
+    }
+    /// The train that has come round the loop at Eungam goes back to Sinnae.
+    fn come_round<S: Scene>(&mut self, scene: &S) {
+        let Some(ride) = self.ride.as_ref().filter(|r| r.game.stage == Stage::Finish) else { return };
+        let (look, preferences) = (ride.game.look(scene), convert::preferences(&self.ui.prefs));
+        if let Some((pick, game)) = self.railway.onward(&ride.pick, &ride.game.sim, look, preferences, self.wall) {
+            self.travel(game, pick);
         }
     }
     fn open(&mut self, game: Game, pick: Pick, saved: Option<Box<Simulation>>) {
@@ -844,6 +855,9 @@ impl Session {
                 step: scene.wiper(false) as u8,
                 wet: matches!(ride.game.preferences.weather, Weather::Rain | Weather::Snow),
             };
+        }
+        if let Some(scene) = scene.as_deref() {
+            self.come_round(scene);
         }
         self.effects(scene.as_deref_mut());
         self.meter.frame(now);
