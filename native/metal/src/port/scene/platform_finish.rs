@@ -24,7 +24,9 @@ pub enum Wall {
     /// Hexagons 6 cm across.
     Hex,
     Brick,
-    /// The same tile without a bond.
+    /// Bonded tiles three times as long as high (Line 1).
+    Slim,
+    /// The same tile as `Brick` without a bond.
     Course,
     Upright,
     /// Narrow tiles on end, every other one half a tile higher.
@@ -58,6 +60,7 @@ impl Wall {
             Wall::Mosaic => mat("wall-mosaic"),
             Wall::Hex => mat("wall-hex"),
             Wall::Brick => mat("wall-brick"),
+            Wall::Slim => mat("wall-slim"),
             Wall::Course => mat("wall-course"),
             Wall::Upright => mat("wall-upright"),
             Wall::Stave => mat("wall-stave"),
@@ -83,7 +86,7 @@ impl Wall {
             Wall::Square => 0.8,
             Wall::Mosaic => 0.4,
             Wall::Hex => 0.42,
-            Wall::Brick => 0.4,
+            Wall::Brick | Wall::Slim => 0.4,
             Wall::Course => 0.4,
             Wall::Upright | Wall::Stave => 0.4,
             Wall::Wide => 0.6,
@@ -1541,6 +1544,7 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("wall-mosaic"),
     mat("wall-hex"),
     mat("wall-brick"),
+    mat("wall-slim"),
     mat("wall-course"),
     mat("wall-upright"),
     #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
@@ -1715,8 +1719,20 @@ pub fn finish_materials(kit: &Surfaces) {
         for name in ["wall-square", "wall-mosaic"] {
             kit.set(name, Material { map: square.clone(), roughness: 0.31, metalness: 0.02, ..Material::standard() });
         }
+        if !WEB_LOOK {
+            // The joints take about a twentieth of the tile and are nearly black
+            // (878, 3819, 3868, 3894, 3914, 20285, 26476).
+            joined("wall-square", tiles(4, 4, 3.4, "#3b3936", false));
+        }
         set("wall-hex", canvas_map(512., 512., hexagons).repeating(), 0.27, 0.02);
-        joined("wall-brick", tiles(4, 2, 3., "#5c5a55", true));
+        if WEB_LOOK {
+            joined("wall-brick", tiles(4, 2, 3., "#5c5a55", true));
+        } else {
+            // Dark joints, wider between the courses (20196, 28935, 28957, 4070).
+            joined("wall-brick", jointed(4, 2, [4.2, 3.2], "#47443f", true));
+        }
+        // Jegidong, Jongno 3-ga and Jonggak (4111, 33742, 52970).
+        joined("wall-slim", jointed(6, 2, [3.6, 2.6], "#47443f", true));
         // Daecheong lays the same tile without a bond, Hangnyeoul on end.
         joined("wall-course", tiles(4, 2, 3.6, "#3f3e3b", false));
         joined("wall-upright", tiles(2, 4, 3.6, "#3f3e3b", false));

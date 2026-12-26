@@ -39,6 +39,7 @@ const TABLE: [(&str, f64); 54] = [
     ("wall-square", 0.55),
     ("wall-mosaic", 0.5),
     ("wall-brick", 0.55),
+    ("wall-slim", 0.55),
     ("wall-course", 0.55),
     ("wall-upright", 0.55),
     ("wall-stave", 0.55),
