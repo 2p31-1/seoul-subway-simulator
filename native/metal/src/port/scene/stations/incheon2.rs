@@ -727,6 +727,26 @@ fn curtain(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, w: f64, low: f64, h
         let h = if js::abs(t) <= narrow { sill } else { sill + (js::abs(t) - narrow) * (top - sill) / (wide - narrow) };
         b.rod(Mat::PAINT, p(t, h, 0.02), p(t, top, 0.02), 0.04, frame, 0.08);
     }
+    // Joints of the panels beside and below the glass (panoramas of both stations).
+    // Eight even rows; `ticket_hall` draws the second and the sixth.
+    const JOINT: u32 = 0x989ea1;
+    for h in [1., 3., 4., 5., 7.].map(|k| foot + (top - foot) * k / 8.) {
+        let spans = if h < sill { vec![[low - st.d, high - st.d]] } else { vec![[low - st.d, -side(h)], [side(h), high - st.d]] };
+        for [u, v] in spans {
+            b.rod(Mat::PAINT, p(u, h, 0.012), p(v, h, 0.012), 0.014, JOINT, 0.014);
+        }
+    }
+    for t in js::upto(low - st.d + 0.6, high - st.d - 0.1, 1.2) {
+        // Up to the foot of the glass, which rises to either side of the shaft.
+        let h = if js::abs(t) >= wide {
+            top
+        } else if js::abs(t) <= narrow {
+            sill
+        } else {
+            sill + (js::abs(t) - narrow) * (top - sill) / (wide - narrow)
+        };
+        b.rod(Mat::PAINT, p(t, foot, 0.012), p(t, h, 0.012), 0.014, JOINT, 0.014);
+    }
     let mid = (sill + top) / 2.;
     b.rod(Mat::PAINT, p(-side(mid), mid, 0.02), p(side(mid), mid, 0.02), 0.05, frame, 0.);
     // The shaft passes the window band and ends in a panelled head.
