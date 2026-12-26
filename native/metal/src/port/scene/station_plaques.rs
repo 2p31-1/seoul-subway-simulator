@@ -618,6 +618,16 @@ fn wing(route: &str, st: &Platform) -> Panel {
         if top > 2.8 && stop.code != "618" {
             bands.push((top + up, 0.018, 0xb4b7b6));
         }
+        // White plates run above and below the strip at Mongchontoseong, each with
+        // a thin metal edge (photographs 2449, 2477, 2688 and 5947).
+        if stop.code == "813" {
+            bands.extend([
+                (2.909 + up, 0.25, 0xe9e8e6),
+                (2.289 + up, 0.25, 0xe9e8e6),
+                (3.043 + up, 0.018, 0xb4b7b6),
+                (2.155 + up, 0.018, 0xb4b7b6),
+            ]);
+        }
     }
     let panels = if let Some(wall) = &wall {
         wall.panels
