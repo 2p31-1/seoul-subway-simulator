@@ -4,7 +4,6 @@
 //! 1554~1566초)에서는 분기기의 목이 모두 자갈이고, 부본선이 멀어지면 본선 쪽의 좁은 콘크리트 홈통 너머가
 //! 마른 흙과 성긴 풀이다. 다른 역에도 그렇다고 본 것과 치수는 추정이다.
 use super::geometry::{Batch, P, Sweep, random};
-use super::guro_junction::DRY;
 use super::mapped_roads::mapped_axes;
 use super::platform_bed::{lay, roads};
 use super::stations::neighbour::{Neighbour, neighbour_roads};
@@ -23,6 +22,8 @@ const TOP: f64 = -0.335;
 /// 선로 중심에서 자갈이 끝나고 흙이 시작하는 자리와, 흙의 높이.
 const SHOULDER: f64 = 3.1;
 const SOIL: f64 = -0.32;
+/// 마른 흙. 바탕 그림(stone)이 누런 자갈이라 푸른 쪽으로 물들여야 옆의 자갈보다 조금 따뜻한 빛깔이 된다(추정).
+const DRY: u32 = 0xaabbd2;
 /// 홈통을 두는 가장 좁은 틈.
 const CHANNEL: f64 = 7.6;
 
