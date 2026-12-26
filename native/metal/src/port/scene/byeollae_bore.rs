@@ -1,8 +1,9 @@
 //! Line 8 from Byeollae to Amsa, opened in 2024.
 //!
 //! Seen in the front view <https://www.youtube.com/watch?v=NNj2ehp9ba8>, 3 to 318 s,
-//! read every 3 s (times in docs/seoul-line8-tunnels.md). The film is speeded up. Its times fit a steady run between two stops with 160 m to gain or lose
-//! speed, which gives the distances below. Each may be some 50 m out.
+//! read every 3 s (times in docs/seoul-line8-tunnels.md). The film is speeded up.
+//! Its times fit a steady run between two stops with 160 m to gain or lose speed,
+//! which gives the distances below. Each may be some 50 m out.
 //!
 //! One vault holds both roads, with a railed walk between them. A short box with
 //! piers joins it to the platforms. Under the Han a shield drove one wide bore,
