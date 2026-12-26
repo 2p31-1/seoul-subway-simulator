@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::beacons::Clearings;
-use super::catenary::{ORIGIN, SPAN as MAST_SPAN};
+use super::catenary::from_mast;
 use super::gwangmyeong::gwangmyeong_layout;
 use super::home_signals;
 use super::lane_station::drawn_reach;
@@ -369,7 +369,7 @@ fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f6
         let mounted = there + offset;
         let tunnel = line.tunnel(mounted);
         let grid = mounted / 24.;
-        if if tunnel { (grid - js::round(grid)).abs() * 24. < 1.2 } else { in_row(mounted) || apart && in_row(line.length - mounted) } {
+        if if tunnel { (grid - js::round(grid)).abs() * 24. < 1.2 } else { in_row(line, mounted) || apart && in_row(line, line.length - mounted) } {
             continue;
         }
         let key = js::round(at) as i64;
@@ -384,9 +384,8 @@ fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f6
     d
 }
 /// Whether a row of masts is close to `d` on the grid of a course that has its own.
-fn in_row(d: f64) -> bool {
-    let grid = (d - ORIGIN) / MAST_SPAN;
-    (grid - js::round(grid)).abs() * MAST_SPAN < 1.2
+fn in_row(c: &Course, d: f64) -> bool {
+    from_mast(c, d) < 1.2
 }
 /// The end of the platform there, which can be that of a line with longer trains.
 fn signal_boundary(c: &Course, s: &Platform, side: f64) -> f64 {
@@ -734,8 +733,7 @@ mod tests {
                     }
                     count += 1;
                     own += usize::from(c.track.lane.is_some() && Arc::ptr_eq(&home.course, &c));
-                    let grid: f64 = (at - ORIGIN) / MAST_SPAN;
-                    let off: f64 = (grid - js::round(grid)).abs() * MAST_SPAN;
+                    let off: f64 = from_mast(&home.course, at);
                     if off < 1.199_f64 {
                         wrong.push(format!("{} {dir:+} {:.1} {:?}: {off:.2} m from a mast of {home:?}", line.code, h.d, h.role));
                     }
@@ -766,7 +764,7 @@ mod tests {
                     continue;
                 }
                 count += 1;
-                assert!(!in_row(at) && !in_row(c.length - at), "{line} {d}: {at}");
+                assert!(!in_row(&c, at) && !in_row(&c, c.length - at), "{line} {d}: {at}");
             }
         }
         assert!(count > 0);

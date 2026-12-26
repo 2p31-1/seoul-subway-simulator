@@ -331,14 +331,16 @@ fn ktx_lit(lights: Circuits) -> Detail {
     let wired = |shapes: Shapes, power: bool| Shapes { body: lights.wire(&shapes.body, power), ..shapes };
     let power = [ktx::power_near(&style), ktx::power_mid()].map(|s| wired(s, true));
     let crew = wired(ktx_cab::crew(), true);
-    let coach = |kind, centre, seeds: &[u32]| -> (Vec<Shapes>, Shapes) {
-        (seeds.iter().map(|s| wired(ktx::coach_near(kind, *s), false)).collect(), wired(ktx::coach_mid(kind, centre), false))
+    let coach = |kind, centre, pairs: &[(u32, usize)]| -> (Vec<Shapes>, Shapes) {
+        let near = pairs.iter().map(|&(seed, number)| wired(ktx::coach_near(kind, seed, number), false)).collect();
+        (near, wired(ktx::coach_mid(kind, centre), false))
     };
-    // 속이 다른 둘을 번갈아 써서 이웃한 차의 승객이 같지 않다.
-    let end = coach(Kind::End, false, &[11]);
-    let first = coach(Kind::First, false, &[23]);
-    let middle = coach(Kind::Middle, false, &[37, 52]);
-    let centre = coach(Kind::Middle, true, &[71]);
+    // 근거리 모형마다 승객 배치용 시드와 좌석 배치가 같은 대표 호차를 짝짓는다.
+    let end = coach(Kind::End, false, &[(11, 1)]);
+    let first = coach(Kind::First, false, &[(23, 2)]);
+    let middle = coach(Kind::Middle, false, &[(37, 6), (52, 7)]);
+    // 마지막 근거리 모형은 5호차의 일방향 좌석, 중거리 모형은 9호차의 양쪽 관절 대차에 쓴다.
+    let centre = coach(Kind::Middle, true, &[(71, 5)]);
     let leaves = [false, true].map(|first| SIDES.map(|s| wired(ktx::leaf(s, first), false)));
     let one = |draw: &dyn Fn(&CoachMesh)| {
         let m = CoachMesh::new(false, false, false);
@@ -411,13 +413,16 @@ fn ktx_lit(lights: Circuits) -> Detail {
             }
         } else {
             // 2~4호차가 특실이다.
-            let (kind, (near, mid)) = match i {
+            let (kind, (_, mid)) = match i {
                 1 | 18 => (Kind::End, &end),
                 2..=4 => (Kind::First, &first),
                 9 => (Kind::Middle, &centre),
                 _ => (Kind::Middle, &middle),
             };
-            car.near = put(&mut model, &near[i % near.len()], node);
+            car.near = put(&mut model, ktx::coach_body(i, &end.0, &first.0, &middle.0, &centre.0), node);
+            if let Some(extra) = ktx::first_extension(i) {
+                car.near.extend(put(&mut model, &wired(extra, false), node));
+            }
             car.middle = put(&mut model, mid, node);
             ktx::bogies(kind, i == 9, |z, shared| truck(&mut model, &mut car, z, shared));
             let text = Shapes::pack(CoachMesh::new(false, false, false), CoachMesh::new(false, false, false), ktx::labels(kind, i, &style));

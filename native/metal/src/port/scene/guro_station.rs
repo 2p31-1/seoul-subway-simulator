@@ -168,10 +168,10 @@ fn canopy(
             hang_boards_of(b, st, labels, pos, [apron.left, apron.right, apron.fence], f, &|_| h, 0., near);
         }
         if i % 3. == 0. {
-            b.box_(Mat::BASE, pos, q, h - 0.85, 0.12, 0.733, 3.71, 0x384b57);
+            b.box_(Mat::STEEL, pos, q, h - 0.85, 0.12, 0.876, 2.51, super::stations::korail_boards::RIM);
             for k in [-1., 1.] {
-                b.box_(Mat::STEEL, pos + k * 1.26, q, h - 0.38, 0.047, 0.73, 0.063, FRAME);
-                b.face(labels.name_for(k > 0.), pos, q + k * 0.067, h - 0.85, 3.59, 0.701, k * HALF, WHITE, 0.);
+                b.box_(Mat::STEEL, pos + k * 0.9, q, h - 0.2, 0.047, 0.42, 0.063, FRAME);
+                b.face(labels.name_for(k > 0.), pos, q + k * 0.067, h - 0.85, 2.4, 0.8, k * HALF, WHITE, 0.);
             }
         } else if i % 3. == 1. {
             bench(pos, q, back);

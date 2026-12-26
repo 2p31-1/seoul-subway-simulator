@@ -108,6 +108,8 @@ sheet!(Placard A PLACARD (2048., ATLAS_HEIGHT) {
     call 2. = [1280., 192., 224., 320.];
     caution 2. = [1504., 192., 64., 320.];
     label 2. = [1568., 192., 480., 192.];
+    // The red pictogram of an extinguisher within `label`.
+    extinguisher 2. = [1598., 256., 64., 64.];
     tail_number 16. = [1568., 384., 480., 128.];
     set_number 2. = [1024., 1024., 236., 320.];
     cab_number 2. = [1260., 1024., 788., 512.];
@@ -1260,6 +1262,14 @@ impl Prints {
             let place = if index == last { 8. } else { index + 1. };
             number = Some(format!("{}{place}{}", &spec.number[..1], &spec.number[2..]));
         }
+        // The cars in between are numbered by a rule that no photograph shows.
+        if matches!(spec.code.as_str(), "Kc" | "Kd" | "Kf" | "Kh" | "Ki") {
+            if index == 0. {
+                number = Some(spec.number.clone());
+            } else if index == last {
+                number = Some(rear_number(&spec));
+            }
+        }
         self.draw(D.car, css("#112139"), |c, _, h| {
             c.scale(1., h / 128.);
             text(c, js::string(index + 1.), 64., 69., 91., css("#f6f6ec"), 700., 109.);
@@ -1305,6 +1315,8 @@ impl Prints {
         let ground = match spec.code.as_str() {
             "K5" | "K6" => css("#e1e1db"),
             "KeX" => css("#8fcf8b"),
+            // 9003 and 371006 have a pale plate that glows in the dark.
+            "K9" | "Kc" | "Kd" | "Kf" | "Kh" | "Ki" => css("#c6d6ab"),
             _ => css("#c9cbc6"),
         };
         self.draw(D.car_label, ground, |c, _, _| match number.as_deref().filter(|n| !n.is_empty()) {
@@ -1415,7 +1427,7 @@ impl Prints {
         self.travel = Some(travel);
         let door = if door_side != 0. { door_side } else { f64::from(open[1] && !open[0]) - f64::from(open[0]) };
         let station = self.stops.iter().find(|s| s.name == next).map(|s| s.en.clone());
-        if matches!(spec.number.as_str(), "311047" | "5111") {
+        if matches!(spec.number.as_str(), "311047" | "5111") || spec.code == "Kd" {
             let destination = self.destination.clone();
             self.draw(D.travel, css("#f9faf5"), |c, w, height| {
                 let h = 172.;

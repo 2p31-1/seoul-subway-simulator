@@ -4,7 +4,7 @@ use super::board_sizes::hang_board;
 use super::platform_details::platform_details;
 use super::platform_finish::Wall;
 use super::station_survey::station_survey;
-use super::catenary::{cheongdam_suspension, supports};
+use super::catenary::{cheongdam_suspension, supports_on};
 use super::geometry::*;
 use super::korean_signs::station_font;
 use super::road_network::Road;
@@ -413,7 +413,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             box_(Mat::BASE, t, 0., 6.197, 6.36, 0.32, 0.56, 0x959794);
         }
     }
-    supports(st.d - h, st.d + h, |d, _| {
+    supports_on(&b.course, st.d - h, st.d + h, |d, _| {
         b.box_(Mat::STEEL, d, gap / 2., 6.419, 7.46, 0.19, 0.29, 0x859695);
         for axis in [0., gap] {
             b.box_(Mat::PAINT, d, axis, 6.593, 0.143, 0.36, 0.149, 0x768780);

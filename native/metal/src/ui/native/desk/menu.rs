@@ -102,7 +102,8 @@ impl Desk<'_, '_> {
             let h2 = Type::new(20., 690., PAPER).spacing(0.6);
             let name = if end { format!("{last} 도착") } else { "일시 정지".into() };
             ui.text(BLOCK.text(h2).margin(0., 0., 4., 0.), &name);
-            let line = format!("{} · {} → {last}", j.line.name, j.origin);
+            let to = j.round.as_ref().unwrap_or(last);
+            let line = format!("{} · {} → {to}", j.line.name, j.origin);
             ui.rich(BLOCK.text(TEXT), &[Span(&line, TEXT.size(12.).color(css("#aebaca")))]);
         });
         self.ui.tree.leave(title);
@@ -213,7 +214,7 @@ impl Desk<'_, '_> {
         let last = j.last();
         let head = self.ui.tree.enter(ROW.spread().gaps(8.).fixed());
         self.badge(32., false);
-        self.ui.text(BLOCK.text(TEXT.weight(700.)).flexible(1.).margin(0., 0., 0., 5.), &format!("{}　{}행", j.line.name, j.stations[last].name));
+        self.ui.text(BLOCK.text(TEXT.weight(700.)).flexible(1.).margin(0., 0., 0., 5.), &format!("{}　{}", j.line.name, j.bound()));
         self.button(Act::CloseStops, MIDDLE.square(36.), icons::X, 19., true, css("#c2cbd7"));
         self.ui.tree.leave(head);
         let train = format!("{} · {}량 · {}", j.line.model, j.line.cars, j.train.as_deref().unwrap_or("자유 운행"));

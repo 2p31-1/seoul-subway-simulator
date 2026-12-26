@@ -5,6 +5,7 @@
 //! 장면은 `이름=종류:수,수...`이고 끝에 `@초`를 붙이면 그만큼 운행을 돌린 뒤 찍는다. 초는 앞 장면보다 늦어야 한다.
 //! - `seat:오른쪽,위[,화각]`: 앉은 자리에서 본다. 각도는 도.
 //! - `ride:거리,오른쪽,위[,화각]`: 열차를 역에서 그만큼 지난 곳에 놓고 앉은 자리에서 본다.
+//! - `dark:초,오른쪽,위[,화각]`: `ride` 뒤에, 열차가 부딪혀 객실등이 깜빡인 지 그만큼 지난 때를 같은 자리에서 본다(0.4초에 꺼짐, 0.8초 뒤에는 승객이 없음).
 //! - `rail:d,x,h,d,x,h[,화각]`: 역 가운데에서 잰 선로 거리, 문이 열리는 쪽으로 간 거리, 레일 위 높이로 눈과 볼 곳.
 //! - `eye:x,y,z,x,y,z[,화각]`: 월드 좌표의 눈과 볼 곳. 앱의 `--eye`, `--look-at`과 같다. 앱에서 타고 내리는 사람을 보려면 `--doors --elapsed 0 --frames <초×60>`도 준다. 자리는 같지만 나오는 사람은 다를 수 있다.
 //! - `row:번호,수,노인(0|1),돌린 각도,거리,높이[,화각]`: 승강장에 여러 사람을 나란히 세워 앞에서 본다. 높이는 바닥에서 잰다.
@@ -14,6 +15,7 @@
 use seoul_port::{
     geom::{Vector3, v3},
     scene::{
+        derailment::Cause,
         flight::Stand,
         passengers::{Cast, Habit, Look, Piece, look as person, standing},
         platform_access::platform_exits,
@@ -60,6 +62,13 @@ fn main() -> Result<(), String> {
             game.sim.position = game.sim.current_platform().d + far;
             if *far != 0. {
                 (game.sim.phase, game.sim.doors) = (Phase::Driving, 0.);
+            }
+        }
+        if let ("dark", [after, ..]) = (kind, &n[..]) {
+            game.sim.derail(Cause::Collision, 0, 1.);
+            world.crash(&mut game.sim, &mut renderer);
+            while game.sim.derailment.as_ref().ok_or("달리는 중이 아님")?.elapsed < *after {
+                game.sim.step(1. / 60.);
             }
         }
         let place = |d: f64, x: f64, h: f64| {
@@ -110,7 +119,7 @@ fn main() -> Result<(), String> {
                 }
                 world.stand(&game.sim, None, turn.to_radians(), tilt.to_radians(), fov.first().copied());
             }
-            ("ride", [_, turn, tilt, fov @ ..]) => {
+            ("ride" | "dark", [_, turn, tilt, fov @ ..]) => {
                 if world.view.flying() {
                     world.switch_to(&game.sim, View::Passenger, &mut renderer);
                 }

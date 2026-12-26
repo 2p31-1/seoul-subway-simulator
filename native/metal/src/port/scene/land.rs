@@ -6,6 +6,10 @@ use std::collections::HashMap;
 /// `{ground(x, z): number}`. A closure will do.
 pub trait Surface: Send + Sync {
     fn ground(&self, x: f64, z: f64) -> f64;
+    /// 냇물을 파기 전의 땅. 땅의 메시가 이 높이를 쓰므로 먼 땅의 가장자리도 여기에 맞춘다.
+    fn uncut(&self, x: f64, z: f64) -> f64 {
+        self.ground(x, z)
+    }
 }
 impl<F: Fn(f64, f64) -> f64 + Send + Sync> Surface for F {
     fn ground(&self, x: f64, z: f64) -> f64 {
@@ -102,6 +106,10 @@ pub trait Land: Surface {
     /// 문턱에서 그 구멍의 뒤끝까지. 구멍이 없으면 없다.
     fn dug_to(&self, _e: &super::subway_entrances::Entry) -> Option<f64> {
         None
+    }
+    /// Whether the terrain itself has a hole here, over a cutting or a pit.
+    fn hollow(&self, _x: f64, _z: f64) -> bool {
+        false
     }
     /// The outer edges of the pavements that reach into a box from (x, z) to
     /// (u, v), each with the level of its top at both ends.

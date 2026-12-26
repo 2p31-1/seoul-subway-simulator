@@ -418,7 +418,7 @@ impl Place<'_> {
         for u in js::upto(from + 6., to - 12., 21.) {
             for k in js::range(0., 6.) {
                 let u = u + k * 0.75;
-                self.strip(Mat::BASE, [[u, -0.1], [u + 4., 0.8]], 0.12, TOP + 0.008, 0x8b8b89);
+                self.strip(Mat::BASE, [[u, -0.1], [u + 4., 0.8]], 0.045, TOP + 0.008, 0x8b8b89);
             }
         }
     }

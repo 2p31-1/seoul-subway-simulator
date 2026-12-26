@@ -503,8 +503,8 @@ fn every_stair_can_be_walked() {
     });
 }
 
-/// 김포공항의 네 층을 한 번에 이어 걷는다. 지하 4층에서 3층을 지나 2층까지 갔다가 되돌아오고,
-/// 지하 3층의 개찰구를 지나 5호선으로 가는 계단을 오른다. 자리는 역 가운데에서 동쪽으로, 9호선
+/// 김포공항의 네 층을 한 번에 이어 걷는다. 지하 4층에서 3층과 2층을 지나 1층까지 갔다가 되돌아오고,
+/// 지하 3층의 개찰구와 지하 2층의 경사로로 5호선의 두 승강장에 간다. 자리는 역 가운데에서 동쪽으로, 9호선
 /// 선로에서 섬 쪽으로, 지하 3층 바닥에서 위로 잰 값이다.
 #[test]
 fn the_floors_of_gimpo_airport_are_joined() {
@@ -559,22 +559,47 @@ fn the_floors_of_gimpo_airport_are_joined() {
         let u = mid + lane;
         let mut path = vec![
             [-10., mid, -6.9], [-23., u, -6.9], [-45.5, u, 0.], [-45.5, aside, 0.], [-20., aside, 0.],
-            [-20., u, 0.], [-44., u, 6.9], [-47., mid, 6.9],
+            [-20., u, 0.], [-43.6, u, 7.665], [-47., u, 7.665], [-47., 0.5, 7.665], [-20.8, 0.5, 7.665], [-20.8, u, 7.665], [-43., u, 15.065], [-47., mid, 15.065],
         ];
         assert_eq!(walk(&path), path.len(), "올라가기, 줄 {lane}");
         path.reverse();
         assert_eq!(walk(&path), path.len(), "내려가기, 줄 {lane}");
+    }
+    // 지하 1층으로 가는 두 계단.
+    for u in [4.27, 16.77] {
+        let mut path = vec![[-22., u, 7.665], [-47., u, 15.065], [-47., mid, 15.065]];
+        assert_eq!(walk(&path), path.len(), "지하 1층으로, {u}");
+        path.reverse();
+        assert_eq!(walk(&path), path.len(), "지하 1층에서, {u}");
+    }
+    // 지하 2층의 끝에서 끝까지, 그리고 경사로로 5호선 동쪽 승강장까지.
+    for (door, by) in [(-12.2, -124.9), (-7.2, -123.9)] {
+        let mut path = vec![
+            [40., 0., 7.665], [-70., 0., 7.665], [-73., -9., 7.665], [-112., -9., 10.7], [-114.5, door, 10.7],
+            [by, door, 10.7], [-123.9, -6.8, 10.7], [-121.5, 0., 10.7],
+        ];
+        assert_eq!(walk(&path), path.len(), "5호선 동쪽 승강장으로, {door}");
+        path.reverse();
+        assert_eq!(walk(&path), path.len(), "5호선 동쪽 승강장에서, {door}");
     }
     // 개찰구 사이의 어느 한 칸으로는 지나간다.
     let lanes = (-20..=20).map(|i| mid + f64::from(i) * 0.3);
     let open = lanes.filter(|&u| walk(&[[-80., u, 0.], [-93., u, 0.]]) == 2).collect::<Vec<_>>();
     println!("개찰구를 지난 자리 {open:.1?}");
     assert!(!open.is_empty(), "개찰구가 모두 막혔다");
-    for u in [2.5, 4.75, 6.35].map(|o| mid + o) {
-        let mut path = vec![[-100., mid, 0.], [-134., u, 0.], [-157.5, u, 6.9], [-164., mid + 4., 6.9]];
-        assert_eq!(walk(&path), path.len(), "5호선 쪽으로 오르기, {u}");
+    // 둘째 개찰구도 어느 한 칸으로는 지나간다.
+    let open = (0..=22).map(|i| 12.7 + f64::from(i) * 0.2).filter(|&u| walk(&[[-115., 14.8, 0.], [-117., u, 0.], [-123., u, 0.]]) == 3).collect::<Vec<_>>();
+    println!("둘째 개찰구를 지난 자리 {open:.1?}");
+    assert!(!open.is_empty(), "둘째 개찰구가 모두 막혔다");
+    // 오르고, 디딤판에서 뒤로 돌아 5호선 승강장까지. 입에는 가운데 기둥의 양쪽으로 문이 둘 있다.
+    for (u, door) in [(13.2, 5.), (15.1, 9.), (16.9, 5.)] {
+        let mut path = vec![
+            [-124., 14.8, 0.], [-137., u, 0.], [-162.8, u, 10.7], [-167., 13., 10.7], [-167., 8.4, 10.7], [-148., 8.4, 10.7], [-141., door, 10.7],
+            [-134.5, door, 10.7], [-133., -4., 10.7], [-139., -18., 10.7],
+        ];
+        assert_eq!(walk(&path), path.len(), "5호선 승강장으로, {u}");
         path.reverse();
-        assert_eq!(walk(&path), path.len(), "5호선 쪽에서 내려오기, {u}");
+        assert_eq!(walk(&path), path.len(), "5호선 승강장에서, {u}");
     }
 }
 
@@ -696,7 +721,9 @@ fn walk_halls(db: &Arc<Database>, net: &Arc<Network>, key: &str, dir: f64, wante
             let p = spot(&hall, c, stand.at);
             let person = &world.view.flight.person;
             let off = (person.eye.x - p.x).hypot(person.eye.z - p.z).max((person.feet - p.y).abs());
-            let near = around(&world, &stage, (p.x, p.z), 0.25);
+            // 그 자리에 선 승객 자신은 막는 것이 아니다.
+            let mut near = around(&world, &stage, (p.x, p.z), 0.25);
+            near.retain(|name| !name.starts_with("riders"));
             println!("{name} 자리 {i} {:?}: {} → {}, 밀림 {off:.2} m{}", stand.deed, local(stand.at), local(stand.to), if near.is_empty() { String::new() } else { format!(", 닿음 {}", near.join(", ")) });
             if off > 0.2 || !near.is_empty() {
                 failed.push(format!("{name} 자리 {i} {:?} {}", stand.deed, local(stand.at)));
