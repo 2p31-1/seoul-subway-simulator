@@ -7,7 +7,8 @@ use super::gyeongwon_yard::spur_beside;
 use super::han::han_position;
 use super::rigid_ocs::rigid_section;
 use super::stations::gyeongin::under_slab;
-use super::stations::gyeongin_halls::soffit_at;
+use super::stations::gyeongin_halls::{SLAB, soffit_at};
+use super::stations::hoegi_house::below_hoegi;
 use super::stations::neighbour::{Neighbour, beam_end, beam_gaps, island_middle, mains_beside, mast_beside, neighbour_roads, road_beside};
 use super::stations::road_boxes::box_support;
 use super::turnout::platform_reach;
@@ -782,6 +783,9 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
         if live.last().is_none_or(|last| x - last >= 0.026) {
             live.push(x);
         }
+    }
+    if below_hoegi(&c, d) {
+        return under_slab(b, d, &live, SLAB);
     }
     if c.line.code.starts_with("K1") {
         if let Some(soffit) = soffit_at(&c, d) {

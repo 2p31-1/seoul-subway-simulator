@@ -796,6 +796,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // 624711397 and 425545580). Those from Seoul stop at side platform 1.
         // Hankuk Univ. of Foreign Studies has the same plan (#26741, #790).
         let gwangun = matches!(name, "광운대" | "외대앞") && k1 && dir == 1.;
+        // Trains arrive at platform 4 on their left and leave from 2, on the island
+        // between the two roads (split_side.rs).
+        let chuncheon = on && key.starts_with("Kf") && code == "P140";
         // The map draws one island at Sinjung-dong and Bucheon City Hall, but
         // photos show a wall opposite the doors with signs for both directions.
         let walled = key == "K7" && matches!(code, "754" | "755");
@@ -818,10 +821,12 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             || mixed && !isle
             || lone && !down
             || nine && code == "925"
+            || chuncheon && down
         {
             // PRRPS: Sinnonhyeon's third track lies behind the Gaehwa-bound platform.
             false
         } else if gwangun
+            || chuncheon
             || key == "KcS" && name == "가좌"
             || wangsimni
             || key == "Kd" && code == "K210"

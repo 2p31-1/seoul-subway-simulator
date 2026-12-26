@@ -458,7 +458,7 @@ impl<'a> Ride<'a> {
             let b = Batch::new(self.c, &self.kit, "");
             land.sidetracks(&b, cell);
             let model = b.finish();
-            let heads = model.draws.iter().filter(|o| o.material == Mat::STEEL).flat_map(|o| &o.instances);
+            let heads = model.draws.iter().filter(|o| o.material == Mat::CHROME).flat_map(|o| &o.instances);
             let ends = heads.map(|i| i.columns.map(|c| c.map(f64::from))).filter(|m| (m[1][1].abs() - 0.018).abs() < 2e-3);
             let list = ends.map(|m| {
                 let ([u, _, v], [x, _, z]) = (m[2], m[3]);
@@ -879,7 +879,7 @@ const TIGHT: &[Tight] = &[
     ("Kf", -1., "회기", [49., 115.], 0.24),
 ];
 const HELD: &[&str] = &[
-    "K1G", "K2D", "K3", "K4", "K5", "K5M", "K6", "K8", "K9", "K9X", "Ka", "Kb", "KcD", "KcN", "Kd", "Ke", "Kf", "Kg", "Kh", "Ki", "Kk", "Km",
+    "K1G", "K2", "K2D", "K2S", "K3", "K4", "K5", "K5M", "K6", "K8", "K9", "K9X", "Ka", "Kb", "KcD", "KcN", "Kd", "Ke", "Kf", "Kg", "Kh", "Ki", "Kk", "Km",
     "Ko", "KoS",
 ];
 

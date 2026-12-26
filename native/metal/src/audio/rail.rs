@@ -17,6 +17,7 @@ mod bank;
 mod body;
 mod coupler;
 mod doors;
+mod gate;
 mod leaves;
 mod passer;
 mod pump;
@@ -972,7 +973,8 @@ impl Mixer {
         let silent = !self.started || self.since_frame > 0.85 || self.goal.is_none_or(|g| g.paused);
         if let Some(place) = &mut self.around {
             place.behind([&mut *left, &mut *right]);
-            place.render([left, right], &self.bank, silent, [self.speed, self.cab]);
+            let pace = self.goal.map_or(1., |g| g.rate.max(0.1));
+            place.render([left, right], &self.bank, silent, [self.speed, self.cab, pace]);
         }
     }
 

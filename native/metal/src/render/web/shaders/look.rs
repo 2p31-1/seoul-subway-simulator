@@ -126,6 +126,8 @@ fn yard_ballast(plain: Source) -> Source {
 /// 이름으로 찾는 원문을 고친다.
 pub fn source(name: &str, source: Source) -> Source {
     match name {
+        // 기지의 자갈도 본선의 사진이다. 한 장이 4.15 m만 한 땅이다.
+        "depot ballast" => Source { vertex: swap(&source.vertex, "*0.58;", "/4.15;").into(), ..source },
         "floor-mirror-v2" => Source {
             // 더하는 빛은 그대로이고, 등이 비친 만큼을 알파에 남긴다(`material.rs`의 `sheen`).
             // 윤이 덜한 돌(세기 1, 2)의 등은 사진(공항철도 서울역 18713, 26714, 디지털미디어시티 24642)에서
