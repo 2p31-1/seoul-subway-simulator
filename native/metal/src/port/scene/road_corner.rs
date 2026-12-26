@@ -3,6 +3,7 @@
 use super::geometry::Batch;
 use super::road_meet::{Meets, Way};
 use super::street_finish::{ASPHALT, SIDEWALK};
+use super::subway_entrances::{Entrance, entrances_near};
 use crate::geom::*;
 use crate::material::Mat;
 use std::collections::HashMap;
@@ -88,7 +89,10 @@ fn corner(meets: &Meets, r: &Way, o: &Way, u: f64, v: f64) -> Option<Corner> {
             meets.paved(point(p, d, nr, -0.4), y) && !meets.paved(point(p, d, nr, 0.4), y) && meets.paved(point(q, d, no, -0.4), y) && !meets.paved(point(q, d, no, 0.4), y)
         }) && !meets.paved(point(p, size * 0.5, q, size * 0.5), y)
     };
-    let size = SIZES.into_iter().filter(|s| *s <= wanted).find(|s| fits(*s))?;
+    // 지하 출구의 계단과 앞바닥까지 아스팔트가 파고들면 더 작게 돈다(청구 3번).
+    let doors: Vec<_> = entrances_near(at[0], at[1]).filter(|e| (e.x - at[0]).hypot(e.z - at[1]) < 30.).flat_map(court).collect();
+    let free = |size: f64| !doors.iter().any(|d| inside(at, [p, q], size, *d));
+    let size = SIZES.into_iter().filter(|s| *s <= wanted).find(|s| fits(*s) && free(*s))?;
     let slope = |w: &Way, d: [f64; 2]| (w.b - w.a) / w.length * if w.dx * d[0] + w.dz * d[1] > 0. { 1. } else { -1. };
     let level = [y, y + slope(r, p) * size, y + slope(o, q) * size];
     let mut corner = Corner { at, arms: [p, q], size, level, side: [footway(r.width), footway(o.width)] };
@@ -99,6 +103,25 @@ fn corner(meets: &Meets, r: &Way, o: &Way, u: f64, v: f64) -> Option<Corner> {
         corner.side.swap(0, 1);
     }
     Some(corner)
+}
+
+/// 출구의 발자국과 그 앞바닥을 0.8 m 안쪽 간격으로 덮는 점들.
+fn court(e: &Entrance) -> Vec<[f64; 2]> {
+    let (s, c) = e.yaw.sin_cos();
+    let (half, front, back) = (e.width / 2. + 0.3, -e.length / 2. - e.apron[2].min(2.4), e.length / 2.);
+    let spread = |a: f64, b: f64| {
+        let n = ((b - a) / 0.8).ceil().max(1.);
+        (0..=n as usize).map(move |i| a + (b - a) * i as f64 / n)
+    };
+    let place = |u: f64, v: f64| [e.x + c * u + s * v, e.z - s * u + c * v];
+    spread(-half, half).flat_map(|u| spread(front, back).map(move |v| (u, v))).map(|(u, v)| place(u, v)).collect()
+}
+/// 모서리와 호 사이의 아스팔트와 연석 위인가.
+fn inside(at: [f64; 2], [p, q]: [[f64; 2]; 2], size: f64, [x, z]: [f64; 2]) -> bool {
+    let (x, z, area) = (x - at[0], z - at[1], (p[0] * q[1] - p[1] * q[0]) * size);
+    let (a, b) = ((x * q[1] - z * q[0]) / area, (z * p[0] - x * p[1]) / area);
+    let edge = 1. - KERB / size;
+    a >= 0. && b >= 0. && a <= 1. && b <= 1. && (1. - a).hypot(1. - b) > edge
 }
 
 /// 모서리를 원점, 두 팔을 x축과 z축의 1로 둔 모양. 호는 두 팔의 끝에서 가장자리에 닿는다.
@@ -227,6 +250,13 @@ mod tests {
     use super::*;
     use crate::scene::road_meet::tests::divided;
 
+    /// 모서리와 호 사이만 아스팔트다.
+    #[test]
+    fn the_blacktop_of_a_corner_lies_outside_its_arc() {
+        let at = |x: f64, z: f64| inside([5., 5.], [[1., 0.], [0., 1.]], 10., [5. + x, 5. + z]);
+        assert!(at(0.5, 0.5) && at(9., 0.02) && at(2.5, 2.5));
+        assert!(!at(4., 4.) && !at(-0.5, 0.5) && !at(11., 0.1) && !at(5., 2.));
+    }
     #[test]
     fn four_round_corners() {
         let m = divided();

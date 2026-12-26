@@ -1078,6 +1078,8 @@ pub fn support(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) 
         return;
     }
     let c = b.course.clone();
+    // 건널목의 차도에는 기둥이 서지 않는다.
+    let d = super::road_rail::off_the_road(&c, d);
     let mut rails = rails.to_vec();
     with_joins(&c, d, &mut rails, &mut left, &mut right);
     stand(b, d, &rails, left, right);
