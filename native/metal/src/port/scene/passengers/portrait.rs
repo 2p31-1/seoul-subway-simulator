@@ -257,6 +257,20 @@ impl Around {
         free.sum::<f64>() / RAYS as f64
     }
 }
+/// How far below the hair of a man the clipped stubble ends. An estimate.
+#[cfg(test)]
+const CLIPPED: f64 = 0.042;
+/// How far a place is from a triangle, by the nearest of a grid of points on it.
+#[cfg(test)]
+fn beside(p: V3, [a, b, c]: &[V3; 3]) -> f64 {
+    const STEPS: usize = 6;
+    let on = |i: usize, j: usize| {
+        let (u, v) = (i as f64 / STEPS as f64, j as f64 / STEPS as f64);
+        add(scale(*a, 1. - u - v), add(scale(*b, u), scale(*c, v)))
+    };
+    let all = (0..=STEPS).flat_map(|i| (0..=STEPS - i).map(move |j| (i, j)));
+    all.map(|(i, j)| rig::length(sub(on(i, j), p))).fold(f64::MAX, f64::min)
+}
 /// How far along the ray it meets the triangle.
 pub fn meet(p: V3, ray: V3, [a, b, c]: &[V3; 3]) -> Option<f64> {
     let (u, v) = (sub(*b, *a), sub(*c, *a));
@@ -416,6 +430,17 @@ impl Head {
                         Self::shrink(&s.mesh, &mut rows, 3);
                     }
                     Self::shrink(&s.mesh, &mut rows, 4);
+                    if !self.woman {
+                        // Cut shorter and shorter down to the nape.
+                        rows.par_iter_mut().zip(vertices).for_each(|(row, v)| {
+                            let (p, ..) = place(v);
+                            let behind = rig::ease((0.045 - (p[2] - rig::REST[rig::HEAD][2])) / 0.03) * (1. - row[2]);
+                            if behind > 0. {
+                                let far = hair.near(p, CLIPPED).iter().map(|t| beside(p, t)).fold(CLIPPED, f64::min);
+                                row[3] = row[3].max(0.90 * behind * (1. - far / CLIPPED));
+                            }
+                        });
+                    }
                     out.extend(rows.into_iter().flatten().map(light::byte));
                 }
                 Layer::Eyes => out.par_extend(vertices.par_iter().map(|v| {
