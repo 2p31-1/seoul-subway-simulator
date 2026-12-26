@@ -843,10 +843,10 @@ fn paving(c: &Pen, w: f64, h: f64) {
 fn weathered(c: &Pen, w: f64, h: f64) {
     const N: usize = 8;
     let slab = w / N as f64;
-    c.set_fill_style(css("#7b7772"));
+    c.set_fill_style(css("#6a6661"));
     c.fill_rect(0., 0., w, h);
     let rng = random(283.);
-    let tone = ["#ecebe8", "#e6e4e1", "#e9e7e3", "#e1e0dd", "#e8e8e7", "#e5e3de", "#edecea"].map(css);
+    let tone = ["#f4f3f0", "#eae8e4", "#f0eeea", "#e3e1dd", "#efefee", "#eae7e1", "#f6f5f3"].map(css);
     for (i, j) in (0..N).flat_map(|i| (0..N).map(move |j| (i, j))) {
         c.set_fill_style(tone[(rng.next() * 7.) as usize % 7]);
         c.fill_rect(i as f64 * slab + 1., j as f64 * slab + 1., slab - 2., slab - 2.);
@@ -881,11 +881,12 @@ fn weathered(c: &Pen, w: f64, h: f64) {
             }
         }
     }
-    let speckle = ["#3f3b3860", "#ffffff48", "#6b5f5558"].map(css);
+    // Chips of 4 to 8 mm, as plain as at Anyang (281) and Hoegi (20181).
+    let speckle = ["#36322e98", "#ffffffb0", "#665b5180"].map(css);
     for n in 0..60000 {
         c.set_fill_style(speckle[n % 3]);
         let (x, y) = (rng.next() * w, rng.next() * h);
-        let (w, h) = (1. + rng.next(), 1. + rng.next());
+        let (w, h) = (1.2 + rng.next() * 1.4, 1.2 + rng.next() * 1.4);
         c.fill_rect(x, y, w, h);
     }
 }
