@@ -7,6 +7,7 @@
 //! 46614). Its place comes from OSM: roads 1225872571 and 1025050678 with their
 //! neighbours, and the ends of platform 623814221. Heights, the column pitch and the
 //! places of the boards are estimates from those photographs.
+use super::cheongnyangni_fittings::{Island, fittings};
 use super::escalators::escalators;
 use super::nine_desk::sign;
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
@@ -97,12 +98,12 @@ fn arrow(p: &Pen, [x, y]: [f64; 2], long: f64, left: bool) {
 }
 /// The board of 42009 and 46602. The arrow points to Mangu.
 fn name_board(p: &Pen, left: bool) {
-    p.set_fill_style(css("#0b49c4"));
+    p.set_fill_style(css("#0c50d1"));
     p.fill_rect(0., 0., 512., 544.);
-    p.set_fill_style(css("#33312f"));
+    p.set_fill_style(css("#35352f"));
     p.fill_rect(0., 544., 512., 288.);
     for y in [600., 656., 712., 768.] {
-        p.set_fill_style(css("#272523"));
+        p.set_fill_style(css("#292924"));
         p.fill_rect(0., y, 512., 3.);
     }
     p.set_text_align(Align::Center);
@@ -243,17 +244,21 @@ pub fn mainline_island(b: &Batch, st: &Platform) {
         for yaw in [0., PI] {
             b.wrap(plate, d, x(d), f + 2.2, r + 0.012, 1.26, yaw, WHITE);
         }
-        // Tubes across the middle of the ceiling between the columns.
-        for s in [-1., 1.] {
-            let e = at(t + PITCH / 2.);
-            b.box_(Mat::LAMP, e, x(e) + s * 1.7, top - 0.07, 0.1, 0.05, 2.4, 0xf4f6ff);
+        // Two rows of tubes across the ceiling between the columns (42009, 42013).
+        for e in [1., 2.].map(|k| at(t + PITCH * k / 3.)) {
+            for s in [-1., 1.] {
+                b.box_(Mat::LAMP, e, x(e) + s * 0.66, top - 0.07, 1.24, 0.05, 0.22, 0xf4f6ff);
+            }
         }
+        fittings(b, &Island { at: &at, middle: &x, floor: f, ceiling: top, half: h, column: r }, i as i32, t);
         if i as i32 % 3 == 0 {
             let e = at(t + 4.2);
             let mid = x(e);
-            b.box_(Mat::CEMENT, e, mid, f + 0.06, 0.34, 0.12, 1.62, 0xb9b8b2);
-            b.box_(Mat::PAINT, e, mid, f + 1.16, 0.12, 2.08, 1.3, 0x33312f);
-            b.pole(Mat::PAINT, at(t + 5.), x(at(t + 5.)), f + 1.24, 0.085, 2.48, 0x4a4745);
+            b.box_(Mat::CEMENT, e, mid, f + 0.06, 0.34, 0.12, 1.62, 0xb0b4ad);
+            b.box_(Mat::PAINT, e, mid, f + 1.16, 0.12, 2.08, 1.3, 0x35352f);
+            let side = at(t + 4.95);
+            b.pole(Mat::PAINT, side, x(side), f + 1.2, 0.085, 2.4, 0x4b4b49);
+            b.pole(Mat::STEEL, side, x(side), f + 2.47, 0.088, 0.14, 0xd3d5d4);
             for s in [-1., 1.] {
                 // Mangu lies to the left of somebody who looks to the right.
                 let left = s * c.dir < 0.;
