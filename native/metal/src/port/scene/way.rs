@@ -21,7 +21,7 @@ use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder
 use super::gyeongwon_yard::{gyeongwon_extra, spur_openings};
 use super::han::{JUNGANG_END, JUNGANG_LEVEL, han_layout, jungang_apart, on_han, sidings};
 use super::hanyang_yard::hanyang_side;
-use super::incheon2_track::{centre_walk, slab_line, slab_parapet, slab_track};
+use super::incheon2_track::{centre_walk, cut_wall, slab_line, slab_mouth, slab_parapet, slab_track};
 use super::incheon_terminal::{incheon_gap, incheon_start, incheon_track};
 use super::bank_floor::one_bed;
 use super::jungang::jungang_viaduct;
@@ -1736,6 +1736,10 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     if !crate::material::WEB_LOOK {
         for (bed, s) in [(0, -1.), (0, 1.), (1, -1.), (1, 1.)].into_iter().filter(|w| w.0 == 0 || apart_beds) {
             for (u, v) in ground_walls::pieces(c, a, z, bed, s) {
+                if slab_line(c) {
+                    cut_wall(b, u, v, s, &|d| outer_axis(c, d, s));
+                    continue;
+                }
                 let d = (u + v) / 2.;
                 wall(u, v, (bed, s), ilsan && ground_walls::rise(c, d) < RIB_TOP && ribbed_at(c, d));
             }
@@ -2336,6 +2340,9 @@ fn mouth(b: &Batch, d: f64, narrow: bool, out: f64, under: f64, turned: bool, ow
     let wall = if narrow { tube_r - 0.1 } else { side };
     // Four roads share one mouth on the Gyeongin line.
     let (left, right) = own.map_or_else(|| (left_edge(c, d), right_edge(c, d)), |x| (x, x));
+    if slab_line(c) && js::truthy(out) && !narrow && under == f64::INFINITY {
+        return slab_mouth(b, d, left, right, wall, h);
+    }
     for x in [left - wall - 0.45, right + wall + 0.45] {
         b.box_(Mat::CEMENT, d, x, h / 2., 0.96, h + 1., 0.55, 0x88827d);
         b.box_(Mat::RUBBER, d, x, h * 0.5, 1.04, h - 1.3, 0.57, 0x333847);

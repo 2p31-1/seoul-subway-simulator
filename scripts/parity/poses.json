@@ -6869,6 +6869,17 @@
 {"id": "lamps-kfg-stop", "route": "KfG", "station": "P130", "view": "passenger", "pitch": -4, "time": "08:10", "tags": ["people", "lamps"], "note": "역에 선 객실"},
 {"id": "lamps-kfg-run", "route": "KfG", "station": "P130", "view": "passenger", "pitch": -4, "time": "08:10", "offset": 3314, "tags": ["people", "lamps"], "note": "역 사이를 달리는 객실. 얼굴의 밝기가 -stop과 같아야 한다"},
 {"id": "lamps-kos-stop", "route": "KoS", "station": "X110", "view": "passenger", "pitch": -4, "time": "08:10", "tags": ["people", "lamps"], "note": "역에 선 객실"},
-{"id": "lamps-kos-run", "route": "KoS", "station": "X110", "view": "passenger", "pitch": -4, "time": "08:10", "offset": 4906, "tags": ["people", "lamps"], "note": "역 사이를 달리는 객실. 얼굴의 밝기가 -stop과 같아야 한다"}
+{"id": "lamps-kos-run", "route": "KoS", "station": "X110", "view": "passenger", "pitch": -4, "time": "08:10", "offset": 4906, "tags": ["people", "lamps"], "note": "역 사이를 달리는 객실. 얼굴의 밝기가 -stop과 같아야 한다"},
+{"id": "sinnae-bore-in", "route": "Kf", "dir": -1, "station": "신내", "offset": 110, "view": "front", "note": "신내~망우 굴 어귀(xd6NO3G6Lh8 2718초)", "time": "12:00", "trains": false, "tags": ["land", "kf"]},
+{"id": "sinnae-bore-mid", "route": "Kf", "dir": -1, "station": "신내", "offset": 400, "view": "front", "note": "굴 안, 기둥 없는 둥근 굴(2721초)", "time": "12:00", "trains": false, "tags": ["land", "kf"]},
+{"id": "sinnae-bore-out", "route": "Kf", "dir": -1, "station": "신내", "offset": 700, "view": "front", "note": "망우 쪽으로 나오는 자리(2745초)", "time": "12:00", "trains": false, "tags": ["land", "kf"]},
+{"id": "sinnae-bore-back", "route": "Kf", "dir": 1, "station": "망우", "offset": 1232, "view": "front", "note": "망우 쪽에서 본 어귀", "time": "12:00", "trains": false, "tags": ["land", "kf"]},
+{"id": "kb-gap-geomdan-d", "route": "Kb", "dir": 1, "station": "검단오류", "offset": 20, "view": "front", "note": "검단오류 승강장에서 본 두 선로", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "kb-gap-geomdan-u", "route": "Kb", "dir": -1, "station": "검단오류", "offset": -60, "view": "front", "note": "검단오류로 드는 두 선로", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "kb-gap-geomdan-mid", "route": "Kb", "dir": 1, "station": "검단오류", "offset": 460, "view": "drone", "orbit": {"radius": 70, "height": 45}, "note": "두 선로가 OSM에서 2.7 m까지 좁아지는 자리", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "kb-gap-namdong", "route": "Kb", "dir": 1, "station": "남동구청", "offset": 970, "view": "front", "note": "인천대공원 앞의 고가, 두 선로 간격", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "ramp-wanggil-fence", "route": "Kb", "dir": 1, "station": "왕길", "offset": 430, "view": "front", "note": "왕길 내리막의 초록 울타리와 어귀(D0nF5q4J4-s 252초)", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "ramp-wanggil-mouth", "route": "Kb", "dir": 1, "station": "왕길", "offset": 532, "view": "front", "note": "왕길 굴 어귀의 앞면(D0nF5q4J4-s 258초)", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "ramp-park-fence", "route": "Kb", "dir": 1, "station": "인천대공원", "offset": 270, "view": "front", "note": "인천대공원 내리막(D0nF5q4J4-s 3051초)", "time": "12:00", "trains": false, "tags": ["land", "kb"]}
 ]
 }

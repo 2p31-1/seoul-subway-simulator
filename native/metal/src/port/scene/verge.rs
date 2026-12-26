@@ -226,6 +226,10 @@ fn fronts(c: &Course) -> &[Front] {
     let found = c.memo.peek(|| {
         let whole = |NoiseRun { first, last, side, style }: NoiseRun| Barrier { first, last, side, style, a: first, z: last };
         let runs = route_barriers(c).into_iter().map(whole).flat_map(|run| outside_branch(c, run)).flat_map(|run| off_crossings(c, run));
+        // 인천 2호선의 옹벽은 촬영 영상에서 옮긴 것이라 표의 벽에 자리를 내주지 않는다.
+        if super::incheon2_track::slab_line(c) {
+            return Fronts(vec![]);
+        }
         let front = |run: Barrier| {
             let Stand { offset, mounted, holds, .. } = stand(c, &run);
             (!mounted && !on_land(run.style) && js::abs(offset - ground_walls::OFF) < SAME).then_some(Front { run, offset, holds })
@@ -583,7 +587,10 @@ fn climbs(c: &Course, run: &Barrier, setback: f64) -> bool {
 }
 fn stand(c: &Course, run: &Barrier) -> Stand {
     let at = (run.first + run.last) / 2.;
-    let mounted = run.style == "cutting" || matches!(run.style, "topMesh" | "frost" | "tierPanel") && c.surface_level(at) > c.frame(at).y;
+    let high = c.surface_level(at) > c.frame(at).y;
+    // 인천 2호선의 철망은 굴로 내려가는 옹벽 위에 선다(D0nF5q4J4-s 3048초).
+    let on_top = matches!(run.style, "topMesh" | "frost" | "tierPanel" | "wireFence" | "wireCoil");
+    let mounted = run.style == "cutting" || high && (on_top || run.style == "barbFence" && super::incheon2_track::slab_line(c));
     // Between Gwangun University and Sangbong the web has the screens on the inner face of the
     // low wall of the cutting, to hide it. Without that wall they stand where all others do.
     let faced = c.line.code == "KfG" && !mounted && c.surface_level(at) > c.frame(at).y - 0.8;
@@ -645,7 +652,11 @@ fn on_land(style: &str) -> bool {
 }
 /// Height of the sill of a barrier on the retaining wall of a cutting.
 fn sill_of(style: &str, foot: f64) -> f64 {
-    if style == "topMesh" { 2.24 } else { foot }
+    match style {
+        "topMesh" => 2.24,
+        "wireFence" | "wireCoil" => 1.02,
+        _ => foot,
+    }
 }
 fn mounted_lift(c: &Course, d: f64, sill: f64) -> f64 {
     js::max(0., c.surface_level(d) - c.frame(d).y + 0.86 - sill)

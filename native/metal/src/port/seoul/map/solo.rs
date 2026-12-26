@@ -168,8 +168,16 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         "K2" if c.frame(d).x < 0. => mix(own, mapped, off_bridge(c, d)),
         // 잠실철교는 4.2~4.6 m인데 잠실나루 쪽 끝 90 m에서 3.5 m까지 준다. 거더에 맞춰 고르게 둔다.
         "K2" => mix(4.4, mapped, off_bridge(c, d)),
+        // OSM의 두 선은 2.69~7.14 m로 흔들린다. 차 폭이 2.65 m라 가장 좁은 값은 그린 이의 오차다.
+        // 가운데 값은 4.3 m이고, 좁은 곳만 3.5 m로 받친다. 설계 간격의 자료는 찾지 못했다(추정).
+        "Kb" if !c.tunnel(d) => at_least(3.5, mapped),
         _ => mapped,
     }
+}
+/// `x`를 `least`보다 작지 않게 한다. 닿는 자리에서 꺾이지 않게 0.4 m에 걸쳐 옮긴다.
+fn at_least(least: f64, x: f64) -> f64 {
+    const EASE: f64 = 0.4;
+    x.max(least) + js::max(0., EASE - (x - least).abs()).powi(2) / (4. * EASE)
 }
 /// 한강 다리 위에서 0, 벗어나면 1. 상판과 트러스는 두 선로가 나란한 것으로 지었고, OSM의 두
 /// 선이 다리 위에서 흔들리는 것은 그린 이의 오차로 본다. 승강장의 간격은 끝까지 같아야 하므로,
@@ -249,6 +257,24 @@ mod tests {
     use crate::scene::way::far_siding_at;
     use crate::seoul::network::Database;
 
+    /// 인천 2호선의 두 선로는 지상과 고가에서 3.5 m보다 가까워지지 않고, 간격이 갑자기 바뀌지 않는다.
+    #[test]
+    fn the_roads_of_incheon_2_keep_apart() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        for c in db.trunk("Kb") {
+            let mut open = 0;
+            for d in (1..c.length as usize).map(|d| d as f64) {
+                let (was, gap) = (gap_at(&c, d - 1.), gap_at(&c, d));
+                if !c.tunnel(d) {
+                    open += 1;
+                    assert!((gap - was).abs() < 0.2, "{} {d}: {was} {gap}", c.nearest(d).stop.name);
+                    assert!(gap >= 3.5, "{} {d}: {gap}", c.nearest(d).stop.name);
+                }
+            }
+            assert!(open > 4000, "{open}");
+        }
+    }
     /// 수서~동탄의 역에서 고속열차의 두 본선은 분기기에서 꺾이지 않고 GTX만 갈라진다.
     #[test]
     fn the_high_speed_roads_run_straight_past_the_gtx() {
