@@ -1595,7 +1595,7 @@ fn lobby(car: Coach) -> Lobby {
     let [a, b] = car.room();
     if car.cab { Lobby { screen: b, far: car.end() - 0.06 } } else { Lobby { screen: a, far: -car.end() + 0.06 } }
 }
-fn cabin(m: &CoachMesh, glass: &CoachMesh, text: &CoachMesh, stock: &Stock, car: Coach, index: usize) {
+fn cabin(m: &CoachMesh, text: &CoachMesh, stock: &Stock, car: Coach, index: usize) {
     let [z0, z1] = car.room();
     let lit = indoor(0.46);
     let superior = car.superior;
@@ -1686,11 +1686,17 @@ fn cabin(m: &CoachMesh, glass: &CoachMesh, text: &CoachMesh, stock: &Stock, car:
         }
         // 창 위의 등, 선반의 옆면과 밑, 비치는 푸른 유리, 선반 위의 벽과 등
         along(s, rgb(0xd8d3c6), indoor(0.62), [1.41, 2.925], [1.33, 2.935], [z0, z1]);
-        along(s, rgb(0xb4b0a5), indoor(0.44), [1.33, 2.935], [1.02, 3.045], [z0, z1]);
-        along(s, rgb(0xc4d6c6), indoor(0.62), [1.02, 3.045], [0.80, 3.075], [z0, z1]);
+        along(s, rgb(0xa49f93), indoor(0.42), [1.33, 2.935], [1.02, 3.045], [z0, z1]);
+        // 유리는 뒤에서 빛을 받아 창 쪽에서 안으로 서서히 옅어지는 초록이고, 짙은 틀이 양옆을 문다.
+        for (k, c) in [0xa2d9c0, 0xabdac5, 0xb3dbc9, 0xbbdccd, 0xc2ddd0].into_iter().enumerate() {
+            let [a, b] = [k, k + 1].map(|k| [mix(1.02, 0.80, k as f64 / 5.), mix(3.045, 3.075, k as f64 / 5.)]);
+            along(s, rgb(c), indoor(0.70), a, b, [z0, z1]);
+        }
+        along(s, rgb(0x585b54), indoor(0.36), [1.025, 3.0415], [1.005, 3.0442], [z0, z1]);
+        along(s, rgb(0x585b54), indoor(0.36), [0.822, 3.0691], [0.80, 3.0721], [z0, z1]);
         for k in 1..js::floor((z1 - z0) / 1.96) as usize {
             let z = z0 + 1.96 * k as f64;
-            along(s, rgb(0x9da79c), indoor(0.44), [1.02, 3.0435], [0.80, 3.0735], [z - 0.012, z + 0.012]);
+            along(s, rgb(0x5e625a), indoor(0.38), [1.02, 3.0435], [0.80, 3.0735], [z - 0.012, z + 0.012]);
         }
         along(s, rgb(0xe2ded2), indoor(0.52), [0.80, 3.062], [0.785, 3.085], [z0, z1]);
         along(s, rgb(0xe2ded2), indoor(0.50), [0.785, 3.085], [0.80, 3.118], [z0, z1]);
@@ -1736,9 +1742,9 @@ fn cabin(m: &CoachMesh, glass: &CoachMesh, text: &CoachMesh, stock: &Stock, car:
             m.box_(lit, tint(IVORY, 0.97), [0., 2.13, z], [0.80, 1.76, 0.045]);
             m.box_(indoor(0.3), RIM, [0.33, 2.14, z + d * 0.04], [0.09, 0.05, 0.04]);
         } else {
-            // 자동문: 짙은 유리와 은빛 틀
-            for k in SIDES {
-                glass.quad(CLEAR, SMOKE, [-k * 0.38, FLOOR + 0.02, z], [k * 0.38, FLOOR + 0.02, z], [k * 0.38, 3.0, z], [-k * 0.38, 3.0, z], None, None, None);
+            // 자동문: 맑은 유리라 승강대의 갈색이 그대로 보이고, 눈높이에 흐린 띠와 은빛 틀이 있다.
+            for k in 0..5 {
+                m.box_(indoor(0.50), rgb(0xb4b9bd), [0.148 * (k as f64 - 2.), 2.12, z], [0.128, 0.17, 0.008]);
             }
             for x in SIDES {
                 m.box_(STEEL, SILVER, [x * 0.39, 2.13, z], [0.035, 1.76, 0.06]);
@@ -1828,7 +1834,8 @@ fn vestibule(m: &CoachMesh, stock: &Stock, car: Coach, index: usize) {
         m.box_(lit, wood, [s * 0.90, 2.31, hall.far], [0.98, 2.14, 0.05]);
     }
     m.box_(lit, wood, [0., 3.30, hall.far], [0.84, 0.16, 0.05]);
-    m.box_(indoor(0.34), rgb(0x4e4b46), [0., 2.24, hall.far + d * 0.02], [0.84, 1.96, 0.03]);
+    m.box_(indoor(0.34), rgb(0x57392c), [0., 2.24, hall.far + d * 0.02], [0.84, 1.96, 0.03]);
+    m.box_(indoor(0.24), rgb(0x1f2224), [0., 2.84, hall.far + d * 0.02], [0.54, 0.42, 0.036]);
     // 문에서 객실 쪽의 칸: 한쪽은 화장실, 다른 쪽은 짐 선반
     let inner = door - d * 0.62;
     let len = (inner - hall.screen).abs();
@@ -2530,7 +2537,7 @@ fn coach(stock: &Stock, car: Coach, index: usize, near: bool, lights: Lights, fr
     roof(&body, stock, car, near);
     underside(&body, car, near);
     if near {
-        cabin(&body, &glass, &text, stock, car, index);
+        cabin(&body, &text, stock, car, index);
     }
     markings(&text, stock, car, index);
     let whole = Shapes::pack(body, glass, text);

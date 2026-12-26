@@ -79,7 +79,7 @@ pub struct Look {
     pub seats: &'static str,
     /// 특실과 일반실 의자의 천.
     pub cloth: [f64; 2],
-    /// 의자 천의 무늬: 산천은 흩뿌린 점, SRT의 일반실은 마름모.
+    /// 의자 천의 무늬: 산천은 흩뿌린 점(특실 13, 일반실 8), SRT의 일반실은 마름모.
     pub weave: [f64; 2],
     /// 특실 의자의 어깨 띠와 머리받침.
     pub trim: [f64; 2],
@@ -97,9 +97,9 @@ const LOOK: Look = Look {
     print: mat("sancheon print"),
     number: "16",
     seats: "14D → 1A",
-    cloth: [rgb(0x74608a), rgb(0x6b666c)],
-    weave: [8., 8.],
-    trim: [rgb(0x74608a), rgb(0xd9b98c)],
+    cloth: [rgb(0x6b5571), rgb(0x6b6466)],
+    weave: [13., 8.],
+    trim: [rgb(0x6b5571), rgb(0xd9b98c)],
     rest: rgb(0xd6d5d0),
     wall: rgb(0xcfcbc2),
     carpet: rgb(0x55595a),
@@ -323,8 +323,7 @@ pub fn power_near(look: &Look) -> Shapes {
     cab(&m);
     // 운전실의 안벽. 유리 자리는 셰이더가 비운다.
     shell(&m, finish(0.7, 0., 0.17, look.part(45.)), WHITE, [1.30, 5.60], 0.045, true);
-    let y = curve(&TOP, 3.80);
-    m.housing(finish(0.7, 0., 0.17, 5.), rgb(0x7f8486), [0., y - 0.24, TIP + 3.80], [0.34, 0.10, 0.48], 0.04, 'z', 3.);
+    overhead(&m);
     roof_gear(&m);
     chin(&m);
     for s in SIDES {
@@ -340,6 +339,42 @@ pub fn power_near(look: &Look) -> Shapes {
         label(&text, NUMBER, &at, s, TIP + 2.34, 1.545, 0.54, 0.27);
     }
     Shapes::pack(m, glass, text)
+}
+/// 가운데에서 x만큼 벗어난 지붕의 높이.
+fn roof_at(x: f64, d: f64) -> f64 {
+    let (w, h, n) = (curve(&HALF, d), curve(&TOP, d) - BELT, curve(&FULL, d));
+    BELT + h * js::pow(1. - js::pow((x / w).abs(), n), 1. / n)
+}
+/// 앞유리 위 천장의 기기함. 지붕 전조등의 몸통을 안에서 가리고, 뒤로 가며 천장에 붙는다.
+/// 운전실 사진이 없어 모양은 추정이다.
+fn overhead(m: &CoachMesh) {
+    const HALF_WIDE: f64 = 0.44;
+    let dull = finish(0.7, 0., 0.17, 5.);
+    let low = [[3.52, 3.300], [3.55, 3.285], [3.88, 3.285], [4.02, 3.325], [4.16, 3.390], [4.62, 3.690]];
+    let at = |x: f64, d: f64, down: f64| {
+        let roof = roof_at(x, d) - 0.035;
+        let k = 1. - js::pow((x / HALF_WIDE).abs().min(1.), 7.);
+        [x, mix(roof, roof.min(curve(&low, d)), k * down), TIP + d]
+    };
+    let row = |d: f64, down: f64| (-14..=14).map(|k| at(HALF_WIDE * js::sin(k as f64 / 14. * js::PI / 2.), d, down)).collect::<Vec<V>>();
+    let mut rows = vec![row(3.50, 0.), row(3.505, 0.85)];
+    rows.extend(low.iter().map(|p| row(p[0], 1.)));
+    rows.push(row(4.72, 0.));
+    skin(m, dull, rgb(0x7f8486), &rows, |p| [0., 3.62, clamp(p[2], TIP + 3.75, TIP + 4.2)]);
+    // 기운 면의 스피커 구멍과 양옆의 작은 등
+    for k in 0..6 {
+        let d = 4.22 + 0.035 * k as f64;
+        let p = |x: f64, d: f64| {
+            let q = at(x, d, 1.);
+            [q[0], q[1] - 0.003, q[2]]
+        };
+        let quad = [p(-0.11, d), p(0.11, d), p(0.11, d + 0.014), p(-0.11, d + 0.014)];
+        m.quad(dull, rgb(0x1f2224), quad[0], quad[1], quad[2], quad[3], None, None, None);
+    }
+    for s in SIDES {
+        let q = at(s * 0.25, 4.31, 1.);
+        m.rod(dull, rgb(0x2b2e31), [q[0], q[1] + 0.01, q[2]], [q[0], q[1] - 0.007, q[2] + 0.004], 0.034, 14., 0.030, true);
+    }
 }
 fn chin(m: &CoachMesh) {
     // 치마 아래의 검은 고무 날과 견인 고리
@@ -412,18 +447,14 @@ fn lamps(m: &CoachMesh) {
 }
 const PANTO: f64 = TIP + 19.45;
 fn roof_gear(m: &CoachMesh) {
-    let roof = |x: f64, d: f64| {
-        let (w, h, n) = (curve(&HALF, d), curve(&TOP, d) - BELT, curve(&FULL, d));
-        BELT + h * js::pow(1. - js::pow((x / w).abs(), n), 1. / n)
-    };
     // 안테나 다섯, 경적, 점검 판
     for (x, d, tall) in [(-0.46, 6.05, 0.15), (0., 6.30, 0.20), (0.46, 6.05, 0.15), (0., 7.45, 0.13), (-0.30, 8.6, 0.12)] {
-        let (y, z) = (roof(x, d) - 0.005, TIP + d);
+        let (y, z) = (roof_at(x, d) - 0.005, TIP + d);
         m.rod(COATED, rgb(0xb9bbbb), [x, y, z], [x, y + 0.06, z], 0.088, 14., 0.055, true);
         m.rod(COATED, rgb(0x33363a), [x, y + 0.06, z], [x, y + tall, z + 0.02], 0.016, 6., 0.009, true);
     }
     for s in SIDES {
-        m.rod(STEEL, SILVER, [s * 0.16, roof(0.16, 6.9) + 0.045, TIP + 7.05], [s * 0.16, roof(0.16, 6.9) + 0.05, TIP + 6.62], 0.022, 10., 0.055, false);
+        m.rod(STEEL, SILVER, [s * 0.16, roof_at(0.16, 6.9) + 0.045, TIP + 7.05], [s * 0.16, roof_at(0.16, 6.9) + 0.05, TIP + 6.62], 0.022, 10., 0.055, false);
         // 지붕 양옆의 골과 걷는 판의 가장자리
         m.box_(COATED, rgb(0x4a4d50), [s * 0.82, CROWN - 0.012, TIP + 13.6], [0.03, 0.035, 10.8]);
     }
@@ -880,7 +911,7 @@ fn coach_shell(m: &CoachMesh, kind: Kind, look: &Look) {
 }
 /// 동력차와 높이를 맞춘 끝 객차의 지붕. 1.6 m쯤에 걸쳐 낮아진다.
 fn fairing(m: &CoachMesh, look: &Look) {
-    let paint = if look.srt { rgb(0x43193c) } else { rgb(0x5964b6) };
+    let paint = if look.srt { rgb(0x492a40) } else { rgb(0x5964b6) };
     let row = |z: f64, k: f64, s: f64| -> Vec<V> {
         half_ring(20., s, 0.004, 33)
             .into_iter()

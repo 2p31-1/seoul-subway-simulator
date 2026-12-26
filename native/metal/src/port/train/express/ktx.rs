@@ -817,6 +817,21 @@ fn saloon(m: &CoachMesh, kind: Kind, seed: u32) {
             m.box_(indoor(0.26), rgb(0x4c5254), [s * (wall - 0.030 + 0.010 * k as f64), 1.7735, (z0 + z1) / 2.], [0.0035, 0.0015, z1 - z0 - 0.06]);
         }
         m.box_(indoor(0.36), rgb(0x9b9c99), [s * (wall - 0.05), FLOOR + 0.10, (z0 + z1) / 2.], [0.08, 0.17, z1 - z0]);
+        // 덮개의 바람 구멍과 창 사이 기둥의 옷걸이 한 쌍
+        for pair in bays.windows(2) {
+            let z = (pair[0][1] + pair[1][0]) / 2.;
+            if z < z0 + 0.3 || z > z1 - 0.3 {
+                continue;
+            }
+            for k in 0..4 {
+                m.box_(indoor(0.20), rgb(0x34383a), [s * (wall - 0.0905), FLOOR + 0.065 + 0.022 * k as f64, z], [0.002, 0.009, 0.42]);
+            }
+            for d in [-0.05, 0.05] {
+                let at = |out: f64, y: f64| [s * (wall - out), y, z + d];
+                m.rod(indoor(0.42), rgb(0xb4b6b2), at(0.0, 2.27), at(0.008, 2.27), 0.016, 10., 0.014, true);
+                m.tube(indoor(0.42), rgb(0xb4b6b2), &[at(0.004, 2.27), at(0.034, 2.262), at(0.046, 2.285)], 0.005, 6., false);
+            }
+        }
         // 창틀의 안쪽 깊이와 내린 가리개
         for &[a, b] in &bays {
             let (x0, x1) = (s * wall, s * 1.432);

@@ -4,7 +4,7 @@
   float grime=0.,cabinLit=0.,supply=1.,rough=vPart.x/255.,metal=vPart.y/255.;
   vec3 paint=diffuseColor.rgb;
   vec3 BASE=mix(vec3(.735,.735,.715),vec3(.735,.695,.580),srt);
-  vec3 ACCENT=mix(vec3(.100,.128,.470),vec3(.058,.011,.046),srt);
+  vec3 ACCENT=mix(vec3(.100,.128,.470),vec3(.066,.023,.051),srt);
   vec3 ROOF=mix(vec3(.066,.068,.074),vec3(.042,.041,.046),srt);
   const vec3 INKED=vec3(.012,.013,.016);
   float fine=cloud(place.zy*vec2(2.1,5.))*.6+cloud(place.zy*vec2(17.,3.))*.4;
@@ -35,7 +35,7 @@
       paint=mix(paint,INKED,side*seam(max(abs(y-middle-.05-.05*knee(1.5,3.,d))-.001,1.7-d),.011));
     }
     // 앞유리 둘레와 지붕 가운데의 검은 면
-    float mask=max(x-.835-.15*knee(4.2,6.4,d),3.15-y);
+    float mask=max(x-.835-mix(.15,.02,srt)*knee(4.2,6.4,d),3.15-y);
     mask=max(mask,d-8.05);
     float corner=windscreen(place,d)-.055;
     paint=mix(paint,ROOF,inside(min(corner,mask)));
@@ -159,7 +159,7 @@
       // 문의 둥근 창을 두르는 가는 줄
       if(leafed>.5)lines=max(lines,seam(doorGlass(place,style)-.055,.004));
     }
-    if(y>3.425&&(srt>.5||abs(z)<face-2.1&&z>m+1.6))paint=mix(paint,srt>.5?vec3(.060,.055,.060):vec3(.42,.42,.41),smoothstep(3.425,3.44,y));
+    if(y>mix(3.425,3.455,srt)&&(srt>.5||abs(z)<face-2.1&&z>m+1.6))paint=mix(paint,srt>.5?vec3(.060,.055,.060):vec3(.42,.42,.41),smoothstep(3.425,3.44,y));
     paint=mix(paint,skirt,inside(y-.745));
     if(leafed<.5){
       lines=max(lines,seam(opening-.012,.012));
@@ -215,25 +215,31 @@
     // 창 사이 기둥의 세로 이음
     paint*=1.-.35*seam((fract((place.z-firstBay(style)+.255)/1.78)-.5)*1.78-.89,.003);
     cabinLit=1.;supply=innerLamps.x;
-  }else if(part>.5&&part<1.5||part>4.5&&part<12.5){
-    // 1 객실, 5 운전실, 6 안내 표시, 7 운전대의 화면과 단추, 8 점무늬 천, 9 마름모 천, 10 머리 덮개, 11 점무늬 깔개, 12 고리무늬 깔개
+  }else if(part>.5&&part<1.5||part>4.5&&part<13.5){
+    // 1 객실, 5 운전실, 6 안내 표시, 7 운전대의 화면과 단추, 8 점무늬 천, 9 마름모 천, 10 머리 덮개, 11 점무늬 깔개, 12 고리무늬 깔개, 13 특실의 점무늬 천
     cabinLit=1.;
     if(part>7.5){
       // 기운 등받이와 방석을 한 식으로 두른다.
       // 옆을 보는 면은 z와 y로 펴서 무늬가 늘어지지 않게 한다.
       vec3 lie=normalize(cross(dFdx(place),dFdy(place)));
-      vec2 q=abs(lie.x)>.72?place.zy:vec2(place.x,place.y+place.z);
-      if(part<8.5){
+      // 뒤쪽 위를 보는 면(등받이 윗면)에서는 y+z가 거의 변하지 않으므로 y-z로 편다.
+      vec2 q=abs(lie.x)>.72?place.zy:vec2(place.x,lie.y*lie.z>.02?place.y-place.z:place.y+place.z);
+      if(part<8.5||part>12.5){
         // 앉은 자리의 털이 누워 희끗하고, 그 위에 가는 점이 흩어져 있다.
-        paint=mix(paint*.86,paint*1.22+vec3(.012,.008,.006),smoothstep(.42,.85,cloud(q*5.5)));
+        // 닳은 자리는 등받이와 방석의 가운데다. 의자의 가운데는 sancheon.rs의 places와 같다.
+        float middle=part>12.5?(place.x<-.3?-1.02:place.x<.72?.42:1.02):sign(place.x)*(abs(place.x)>.8225?1.08:.565);
+        float off=abs(place.x-middle)+.05*(cloud(q*7.)-.5);
+        float worn=(1.-smoothstep(.05,.20,off))*(place.y>1.62?1.-smoothstep(.10,.32,abs(place.y-1.86)):1.);
+        worn*=(1.-smoothstep(.6,.8,abs(lie.x)))*(.65+.35*cloud(q*13.));
+        paint=mix(paint*.88,paint*1.6+vec3(.160,.140,.148),.9*worn);
         vec2 g=q/.021;
         g.x+=.5*mod(floor(g.y),2.);
         vec2 cell=floor(g);
-        vec2 at=vec2(speck(cell),speck(cell+7.))*.24-.12;
+        vec2 at=vec2(speck(cell),speck(cell+7.))*.5-.25;
         // 화소의 크기는 칸에서 끊기지 않는 q로 잰다. 점이 화소보다 작아지면 옅어진다.
         float px=clamp(length(fwidth(q))*.7,.0001,.02),away=length(fract(g)-.5-at)*.021;
-        float ink=clamp((.0019-away)/px+.5,0.,1.)*min(1.,.0038/px);
-        paint=mix(paint,paint*1.9+vec3(.050,.034,.044),.8*ink);
+        float ink=clamp((.0016-away)/px+.5,0.,1.)*min(1.,.0032/px);
+        paint=mix(paint,paint*1.9+vec3(.050,.034,.044),ink*(.35+.45*speck(cell+3.)));
       }else if(part>10.5){
         // 깔개의 거친 털과 무늬. 멀어지면 무늬가 옅어진다.
         paint*=mix(.80,1.14,cloud(q*170.)*.5+cloud(q*9.)*.5);
