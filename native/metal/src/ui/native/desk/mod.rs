@@ -115,6 +115,8 @@ pub struct Show<'a> {
 pub struct Words {
     column: usize,
     above: Vec<usize>,
+    /// How far they go down at most.
+    most: f32,
 }
 
 /// A panel of the instruments.
@@ -163,7 +165,7 @@ pub fn build<'h>(ui: Ui<'h, Act>, window: Window, show: &Show) -> (Ui<'h, Act>, 
         if s.hidden { desk.shown_again() } else { desk.instruments() }
     }
     if t.fault.is_none() && !s.hidden {
-        words = desk.subtitles(show).map(|column| Words { column, above: std::mem::take(&mut desk.above) });
+        words = desk.subtitles(show).map(|column| Words { column, above: std::mem::take(&mut desk.above), most: lowest(window, show) });
     }
     // Also without the instruments and in an accident.
     if !show.bare && !s.debug.is_empty() {
@@ -186,23 +188,27 @@ pub fn raise(tree: &mut Tree<Act>, words: &Words, share: f32, others: &[[f32; 4]
     let Some([left, top, right, bottom]) = panels.map(|p| [p[0], p[1], p[0] + p[2], p[1] + p[3]]).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]) else { return };
     let own = words.above.iter().map(|&i| tree.nodes[i].area());
     let all: Vec<_> = own.chain(others.iter().copied()).collect();
-    let by = shift([left, top, right - left, bottom - top], &all, share, least);
+    let by = shift([left, top, right - left, bottom - top], &all, share, least, words.most);
     if by != 0. {
         tree.nodes[words.column].layout.location.y += by;
         tree.settle();
     }
 }
+/// How far down subtitles go at most, so that they stay above a sheet. In the
+/// lowest window it is 93 to below the branches. An upright phone has these in
+/// rows of 50, one below the other.
+fn lowest(window: Window, show: &Show) -> f32 {
+    let rows = if show.bare && window.height >= window.width { show.scene.branches.len() } else { 0 };
+    100. + 50. * rows as f32
+}
 /// How far subtitles at `area` move down, or up if negative.
-fn shift(area: [f32; 4], all: &[[f32; 4]], share: f32, least: f32) -> f32 {
+fn shift(area: [f32; 4], all: &[[f32; 4]], share: f32, least: f32, most: f32) -> f32 {
     const GAP: f32 = 6.;
-    /// They do not go further down, as below a sheet. In the lowest window it
-    /// is 93 to below the branches.
-    const MOST: f32 = 100.;
     let [x, top, w, h] = area;
     let near: Vec<_> = all.iter().filter(|a| a[2] * a[3] > 0. && a[0] < x + w + GAP && a[0] + a[2] > x - GAP).collect();
     // Below one line there may be the next.
     let mut y = top.max(least);
-    while let Some(next) = near.iter().filter(|a| a[1] < y + h && a[1] + a[3] + GAP > y).map(|a| a[1] + a[3] + GAP).filter(|&to| to <= top + MOST).reduce(f32::max) {
+    while let Some(next) = near.iter().filter(|a| a[1] < y + h && a[1] + a[3] + GAP > y).map(|a| a[1] + a[3] + GAP).filter(|&to| to <= top + most).reduce(f32::max) {
         y = next;
     }
     if y > top {
