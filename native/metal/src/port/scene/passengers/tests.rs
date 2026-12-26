@@ -256,7 +256,9 @@ fn the_renderer_follows_the_crowd() {
         // Heads up close come in layers beside the pieces.
         let heads = (0..n).filter(|who| look(*who, false).portrait.is_some()).count();
         assert!(n < 60 || heads > 30);
-        let layers = |who: u32| if far(who) < 4.6 { LAYERS.len() } else if far(who) < 32. { LAYERS.len() - 1 } else { 0 };
+        // A hat is made for one head, which stays under it at every distance.
+        let hat = |who: u32| look(who, false).hat.is_some();
+        let layers = |who: u32| if far(who) < 4.6 { LAYERS.len() } else if far(who) < 32. || hat(who) { LAYERS.len() - 1 } else { 0 };
         let layers = (0..n).filter(|who| look(*who, false).portrait.is_some()).map(layers).sum::<usize>();
         assert_eq!(shown(&screen), cast.worn().len() + layers);
         // Each instance is part of its draw exactly once, but where hair is
