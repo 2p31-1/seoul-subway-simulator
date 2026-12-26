@@ -252,6 +252,24 @@ pub fn make_detail(kit: &Surfaces, kind: IntercityKind) -> Option<Detail> {
         _ => return None,
     })
 }
+
+/// 차의 순번(0부터), 조작부 이름, 마디, 기준 자세, 그 자세에 대한 변위.
+/// 마디에 `motion.at(home, amount)`를 적용한다. 뒤쪽 운전실의 회전은 이미 부모에 들어 있다.
+pub type Control = (usize, &'static str, usize, Matrix4, rig::Motion);
+
+/// 조작부가 분리된 편성만 만든다. 보통의 `make_detail`과 첫 자세가 같다.
+/// 이음의 역전기는 -1..1, 나머지는 0..1이다. 속도계는 400 km/h가 1이다.
+/// 와이퍼는 `Car::joints`와 같은 마디이므로 두 번 움직이지 않는다.
+pub fn make_with_controls(kit: &Surfaces, kind: IntercityKind) -> Option<(Detail, Vec<Control>)> {
+    match kind {
+        IntercityKind::Eum => {
+            furnish(kit);
+            Some(eum::make_with_controls(kit))
+        }
+        _ => None,
+    }
+}
+
 /// 먼 단계까지 새로 만든 차종의 먼 모형. 나머지는 `intercity::make_intercity`가 만든다.
 pub fn make_far(kit: &Surfaces, kind: IntercityKind) -> Option<Model> {
     furnish(kit);
