@@ -323,16 +323,19 @@ pub fn deck_slab(b: &Batch, st: &Platform, hall: &Hall, [from, to]: [f64; 2], [l
             b.box_(Mat::CEMENT, o + (u + v) / 2., (p + q) / 2., 7.03, q - p, 1.14, v - u, color);
         }
     };
-    slab(from, WELL[0], l, r);
-    slab(WELL[1], to, l, r);
+    // Its edges lie 3 cm behind the lining of the stairs, or the two would
+    // flicker through each other.
+    let [near, far] = [WELL[0] - 0.03, WELL[1] + 0.03];
+    slab(from, near, l, r);
+    slab(far, to, l, r);
     let mut edge = l;
-    let mut holes: Vec<[f64; 2]> = hall.flights.iter().map(|f| [f.x - f.width / 2. - 0.11, f.x + f.width / 2. + 0.11]).collect();
+    let mut holes: Vec<[f64; 2]> = hall.flights.iter().map(|f| [f.x - f.width / 2. - 0.14, f.x + f.width / 2. + 0.14]).collect();
     js::sort_by(&mut holes, |p, q| p[0] - q[0]);
     for [p, q] in holes {
-        slab(WELL[0], WELL[1], edge, p);
+        slab(near, far, edge, p);
         edge = q;
     }
-    slab(WELL[0], WELL[1], edge, r);
+    slab(near, far, edge, r);
 }
 /// The hollow building: a slab open over the stairs, walls and a flat roof.
 pub fn deck_shell(b: &Batch, st: &Platform, lo: f64, hi: f64, hall: &Hall, fascia: u32) {

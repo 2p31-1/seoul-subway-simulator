@@ -10,7 +10,7 @@
 use super::geometry::Batch;
 use super::stations::line2_mouths::lining as wall_tint;
 use super::stairwell::{ESCALATOR_WELL, STAIRWELL, stairwell_materials};
-use super::stations::exit_form::{Lane, Site, exit_form, lanes};
+use super::stations::exit_form::{Lane, Site, exit_form, glazed, lanes};
 use super::exit_shape::{Shape, exit_shape};
 use super::stations::hall_stands::plain_halls;
 use super::subway_entrances::{Entrance, Entry};
@@ -260,7 +260,7 @@ pub fn stair_pit(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
     for (lane, [l, r]) in &lanes {
         let wide = [*l, *r];
         if lane.lift {
-            escalator(&well, &mut stone, &mut metal, lane, wide, end);
+            escalator(&well, &mut stone, &mut metal, lane, wide, end, glazed(e));
             continue;
         }
         let mut v = START;
@@ -328,7 +328,7 @@ pub fn stair_pit(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
     name_board(b, e, s, back, roof(back));
 }
 
-fn escalator(well: &Well, stone: &mut Sheet, metal: &mut Sheet, lane: &Lane, wide: [f64; 2], end: f64) {
+fn escalator(well: &Well, stone: &mut Sheet, metal: &mut Sheet, lane: &Lane, wide: [f64; 2], end: f64, clear: bool) {
     const STEP: f64 = 0.4;
     let [plate, tread, riser, yellow, deck, rubber] = [0x8d908f, 0x5a5d5e, 0x3a3c3e, 0xd9b033, 0x9da09f, 0x17181a].map(Color::of);
     well.across(stone, wide, [0., START], [0., BRINK], plate, 1.);
@@ -353,6 +353,11 @@ fn escalator(well: &Well, stone: &mut Sheet, metal: &mut Sheet, lane: &Lane, wid
             well.along(stone, u, ends, &|v| escalator_line(v) - 0.35, &|v| escalator_line(v) + 0.2, deck);
         }
         well.across(metal, [u - 0.125, u + 0.125], [a, ends[0]], [z, ends[1]], deck, 1.);
+        // 덮개와 손잡이 사이의 짙은 강철 옆판. 문턱 위로는 나오지 않는다.
+        let top = |v: f64| js::min(-0.01, escalator_line(v) + 0.88);
+        for u in [u - 0.035, u + 0.035].into_iter().filter(|_| !clear) {
+            well.along(metal, u, [BRINK + 0.36, js::min(foot, end)], &|v| js::min(-0.01, escalator_line(v) + 0.2), &top, Color::of(0x6f7577));
+        }
         let rail = [BRINK + 1.55, js::min(foot, end)].map(|v| [u, escalator_line(v) + 0.93, v]);
         well.bar(metal, &rail, 0.036, rubber);
         well.along(metal, u, [BRINK + 1.55, js::min(foot, end)], &|v| escalator_line(v) + 0.84, &|v| escalator_line(v) + 0.9, deck);

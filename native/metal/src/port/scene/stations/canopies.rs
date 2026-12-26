@@ -1,6 +1,7 @@
 //! src/scene/stations/canopies.ts
 use crate::scene::props::placing::platform::{along, away, front, vending};
 use super::bridge_hall::deck_reach;
+use super::drinks_case::{drinks, spirals};
 use super::sangbong::kiosk;
 use super::susaek_roof;
 use super::undercroft::{croft_bay, croft_hall, undercroft};
@@ -1018,7 +1019,6 @@ pub const VENDORS: [u32; 2] = [0x2f7d4b, 0xd9d5bf];
 #[allow(clippy::too_many_arguments)]
 pub fn vendors(b: &Batch, d: f64, x: f64, f: f64, s: f64, paint: &[u32], cabinet: bool) {
     let count = paint.len() as f64;
-    let mut goods = vec![];
     for (k, &color) in paint.iter().enumerate() {
         // A bit above the colour marks a store cupboard anywhere in the row.
         let store = cabinet && k == 0 || color & (1 << 24) != 0;
@@ -1043,25 +1043,14 @@ pub fn vendors(b: &Batch, d: f64, x: f64, f: f64, s: f64, paint: &[u32], cabinet
             machines::front(b, [d + o, x + s * 0.39], f, s, kind, color);
             continue;
         }
-        let glass = d + o - s * 0.12;
-        b.box_(Mat::LIGHT, glass, x + s * 0.395, f + 1.24, 0.02, 0.98, 0.74, 0xdfe6e4);
-        // Four lit shelves of bottles and cans over a plain coloured card
-        // (39449, 40223, 36826). The order of the colours is arbitrary.
-        for i in 0..4 {
-            let y = f + 0.8 + 0.235 * i as f64;
-            b.box_(Mat::STEEL, glass, x + s * 0.412, y - 0.022, 0.02, 0.036, 0.72, 0xc9ced0);
-        }
-        if lamps::melts() {
-            goods.push((glass, k));
+        // Black ones show bottles on spirals (39272), the others three lit shelves.
+        let front = x + s * 0.39;
+        if (color >> 16) + (color >> 8 & 255) + (color & 255) < 0xf0 {
+            spirals(b, d + o, front, s, f, 1.14, false);
         } else {
-            lamps::bottles(b, b, [glass, x], f, s, k);
+            drinks(b, d + o, front, s, f, 1.14, k + (color >> 4) as usize);
         }
-        lamps::card(b, d + o, x + s * 0.4, f, s, if k > 0 { 0x3d6fa3 } else { 0x2f8b5c });
-        b.box_(Mat::RUBBER, glass, x + s * 0.4, f + 0.32, 0.02, 0.2, 0.62, 0x22262a);
-        b.box_(Mat::RUBBER, d + o + s * 0.42, x + s * 0.4, f + 1.15, 0.02, 0.5, 0.18, 0x2e3338);
-        b.box_(Mat::LIGHT, d + o + s * 0.42, x + s * 0.412, f + 1.28, 0.012, 0.1, 0.12, 0x9fd0b4);
     }
-    lamps::goods(b, [d, x], f, s, &goods);
     if count > 1. {
         b.face(Mat::SHADOW, d, x, f + 0.03, 1.5, 0.72 + 1.24 * count, 0., 0xffffff, -HALF);
     }

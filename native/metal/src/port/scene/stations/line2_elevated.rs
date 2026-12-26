@@ -96,8 +96,7 @@ pub fn line_two_elevated(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Si
             } else if i % 6. == 4. {
                 guide(b, labels, d, &x, &y, f);
             } else if vendor(st, look) == Some(i) {
-                // The coin panel is at the right of those before it.
-                machine(b, d, &x, f, if WEB_LOOK { 1. } else { s });
+                machine(b, d, &x, f);
             } else if i % 6. == 5. {
                 tidy(b, d, &x, f, way);
             }
@@ -529,27 +528,10 @@ pub fn guide(b: &Batch, labels: &Signs, d: f64, x: &dyn Fn(f64) -> f64, y: &dyn 
     }
 }
 
-/// `way` is 1 or -1, the way from the shelves to the coin panel.
-pub fn machine(b: &Batch, d: f64, x: &dyn Fn(f64) -> f64, f: f64, way: f64) {
+/// Drinks machine of the platforms.
+pub fn machine(b: &Batch, d: f64, x: &dyn Fn(f64) -> f64, f: f64) {
     b.box_(Mat::PAINT, d, x(0.62), f + 0.94, 0.78, 1.82, 1.06, 0x24806f);
-    // Lit shelves behind glass, with the coin panel beside them.
-    b.box_(Mat::LIGHT, d - way * 0.14, x(1.012), f + 1.28, 0.012, 0.92, 0.7, 0xb9c6c2);
-    for i in (0..3).map(f64::from) {
-        b.box_(Mat::RUBBER, d - way * 0.14, x(1.02), f + 0.9 + i * 0.3, 0.02, 0.03, 0.7, 0x3a4342);
-        for j in (0..6).map(f64::from) {
-            b.pole(
-                Mat::PAINT,
-                d - way * 0.43 + way * j * 0.116,
-                x(1.022),
-                f + 1.02 + i * 0.3,
-                0.034,
-                0.19,
-                [0xa8443a, 0x3f6f9f, 0xc3a24a, 0xd5d6cf, 0x4d8a58][((i * 4. + j * 3.) % 5.) as usize],
-            );
-        }
-    }
-    b.box_(Mat::STEEL, d + way * 0.37, x(1.02), f + 1.25, 0.03, 0.62, 0.2, 0xa3a8a6);
-    b.box_(Mat::RUBBER, d - way * 0.1, x(1.02), f + 0.42, 0.03, 0.2, 0.62, 0x222828);
+    super::drinks_case::drinks(b, d, x(1.011), js::sign(x(1.) - x(0.)), f, 1.06, 0);
     b.box_(Mat::RUBBER, d, x(0.62), f + 0.03, 0.8, 0.06, 1.08, DARK);
     b.face(Mat::SHADOW, d, x(0.7), f + 0.026, 1.7, 2., 0., WHITE, -HALF);
 }

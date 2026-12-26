@@ -30,7 +30,7 @@ use super::platform_access::{below_concourse, pierce, register_exits, set_platfo
 use super::platform_details::{forest_bay, platform_details, PlatformDetails};
 use super::floor_mirror::{Floor, Hole, mirror_lamps};
 use super::open_concrete::tactile as tactile_paving;
-use super::platform_finish::{self, POST_LIGHT, TILE_WIDTH, orange_pads, orange_row, outer_triangles, red_doorways, slab_route, tile_shaft, wall_light, bucket_seats, column_head, doorway_marks, finish_materials, second_phase, floor_finish, guide_way, loop_bench, platform_finish, railway_open, slab_bench, steel_stools, through_rail, Barrier, Clad, Doors, Finish, Posts, Row, Wall, TACTILE_TINT};
+use super::platform_finish::{self, POST_LIGHT, TILE_WIDTH, orange_pads, orange_row, outer_triangles, red_doorways, slab_route, tile_shaft, wall_light, bucket_seats, column_head, doorway_marks, finish_materials, second_phase, floor_finish, guide_way, loop_bench, panel_joints, platform_finish, railway_open, slab_bench, steel_stools, through_rail, Barrier, Clad, Doors, Finish, Posts, Row, Wall, TACTILE_TINT};
 use super::props::floor_marks_kr::Strip;
 use super::stations;
 use super::nine_signs::SignKey;
@@ -56,7 +56,7 @@ use super::stations::incheon2_underground::{AISLE, bank_flight, incheon2_hall, i
 use super::stations::seohae_underground::{SEOHAE_BANK, seohae_interior, seohae_lane, seohae_underground};
 use super::stations::line34_props::{centre_block, centre_block_at, foot_seat, foot_seat_stop, info_stand, info_stand_stop, plum_fascia, relief_case, twin_bench, twin_bench_color, vending_paint, wall_shop};
 use super::stations::platform_furniture::platform_shop;
-use super::stations::platform_lift::{lift_shaft, platform_lift};
+use super::stations::platform_lift::{ISLAND_LIFT, island_lift, lift_shaft, platform_lift};
 use super::stations::lean_wall::{LEAN_DEPTH, LeanWall, lean_wall};
 use super::stations::loop_rail::{loop_rail as chained_rail, railed_loop};
 use super::stations::stair_walls::{StairWalls, stair_walls};
@@ -78,6 +78,7 @@ use super::stations::stone_core;
 use super::stations::hall_fittings::{metro_stairs, platform_fittings, stair_curtain, stair_stone, transfer_sheets};
 use super::stations::line56_rooms::{board_by_leaning_wall, way_board, way_sheets};
 use super::stations::hall_stands::plain_halls;
+use super::stations::hall_walls::lift;
 use super::stations::neighbour::{shared_aprons, yongsan_jungang, yongsan_jungang_aprons};
 use super::stations::sangbong::{sangbong_aprons, sangbong_jungang};
 use super::stations::stair_sides::stair_sides;
@@ -90,6 +91,7 @@ use super::stations::platform_form::{
     AGED_YELLOW, GREEN_SIDE, edge_ceiling, escalator, flight_sides, form_between, form_ceiling, form_dado, form_floor, form_materials, form_outer, form_piers, form_spine, form_step,
     grille_materials, platform_form, wall_runs, Form, Openings, Room, Spine, SpineBoard, WallRun, Ceiling, Flight as FlightKind, Lifts, LIFT_WIDTH,
 };
+use super::stations::moving_stairs::BRUSHED;
 use super::stations::gyeongin::{loop_rail, passing_rail};
 use super::stations::platform_backs::passing_rails;
 use super::stations::ceiling_cameras::eye_of;
@@ -501,6 +503,7 @@ impl Station {
             core.furniture();
             core.canopy();
             core.ends();
+            core.wall_lifts();
         }
         if !part && !st.absent {
             let home = shared.as_ref().map(|s| &s.home);
@@ -3203,6 +3206,7 @@ impl Core {
                     Some(Clad::Marble) => mat("post-marble"),
                     Some(Clad::Stone) => mat("post-stone"),
                     Some(Clad::Reed) => mat("post-reed"),
+                    Some(Clad::Rib) => mat("post-rib"),
                     Some(Clad::Bond) => mat("post-bond"),
                     Some(Clad::Steel) => Mat::STEEL,
                     _ if self.luxury => Mat::STEEL,
@@ -3352,25 +3356,37 @@ impl Core {
                                     b.box_(Mat::STEEL, d + u * radius, x + v * radius, f + length / 2., 0.09, length, 0.09, 0xb4b6b7);
                                 }
                             }
-                            // The sheets round a post meet at upright seams (Sadang, Hongik University).
-                            if !WEB_LOOK && round && !seams && clad == Clad::Panel {
-                                for (o, q) in [(0.707, 0.707), (0.707, -0.707), (-0.707, 0.707), (-0.707, -0.707)] {
-                                    let r = radius - 0.004;
-                                    b.box_(Mat::STEEL, d + o * r, x + q * r, f + length / 2., 0.012, length, 0.012, 0x8b8a8c);
-                                }
+                        }
+                        let sheets = panel_joints(&self.c.line.code, &st.stop.code);
+                        // The sheets round a post meet at upright seams (Sadang, Hongik University).
+                        let sheeted = !WEB_LOOK && round && !seams && clad == Clad::Panel;
+                        if sheeted && spiral.is_none() {
+                            for k in 0..sheets.files {
+                                let turn = (k as f64 + 0.5) / sheets.files as f64 * 2. * PI;
+                                let r = radius - 0.001;
+                                b.box_(Mat::STEEL, d + js::cos(turn) * r, x + js::sin(turn) * r, f + length / 2., 0.012, length, 0.012, sheets.tone);
                             }
                         }
                         // Enamelled panels meet at open joints. Tiles run to the ceiling.
-                        if !matches!(clad, Clad::Tile | Clad::Small | Clad::Brick | Clad::Marble) {
-                            let n = if drum8 { 5. } else if seams { 3. } else { 4. };
+                        if !matches!(clad, Clad::Tile | Clad::Small | Clad::Brick | Clad::Marble | Clad::Rib) {
+                            // The colour of a station's own joints comes first.
+                            let (n, tone) = if drum8 {
+                                (5., joint_tone)
+                            } else if seams {
+                                (3., joint_tone)
+                            } else if sheeted {
+                                (sheets.courses, sheets.tone)
+                            } else {
+                                (4., joint_tone)
+                            };
                             let deep = if sheet.is_some() { 0.02 } else if drum8 { 0.018 } else { 0.012 };
                             for j in js::range(if sheet.is_some() { 2. } else { 1. }, n) {
-                                pole(f + length * j / n, deep, 0.003, joint, joint_tone);
+                                pole(f + length * j / n, deep, 0.006, joint, tone);
                             }
                         }
                         if seams && round {
                             // Two thin blades through the shaft leave four upright joints.
-                            let across = (radius + 0.003) * 2.;
+                            let across = (radius + 0.006) * 2.;
                             for [w, l] in [[across, joint_wide], [joint_wide, across]] {
                                 b.box_(joint, d, x, f + length / 2., w, length, l, joint_tone);
                             }
@@ -4102,7 +4118,7 @@ impl Core {
         if open || beside {
             for (lifts, o) in lifts.into_iter().zip([-1., 1.]) {
                 for k in js::range(0., lifts) {
-                    escalator(b, d, x + turn * o * (width / 2. + (k + 0.5) * LIFT_WIDTH), f, count as usize, if beside { 0xb3bab9 } else { GREEN_SIDE });
+                    escalator(b, d, x + turn * o * (width / 2. + (k + 0.5) * LIFT_WIDTH), f, count as usize, if beside { BRUSHED } else { GREEN_SIDE });
                 }
             }
         }
@@ -4413,25 +4429,15 @@ impl Core {
         let &Core {
             batch: ref b, floor: f, ..
         } = self;
-        let front = x - s * 0.384;
         b.box_(Mat::PAINT, d, x, f + 0.939, 0.73, 1.86, 1.15, body);
         b.box_(Mat::RUBBER, d, x, f + 0.091, 0.736, 0.16, 1.17, 0x292f34);
-        b.box_(Mat::LIGHT, d, front, f + 1.376, 0.038, 0.82, 1.053, 0xa9bdc9);
-        b.box_(Mat::STRIP, d, front, f + 1.829, 0.059, 0.074, 1.054, 0x7a9aea);
-        let rng = random(143.);
-        for j in js::upto(0., 3., 1.) {
-            b.box_(Mat::PAINT, d, front - s * 0.024, f + 1. + j * 0.235, 0.045, 0.06, 1.05, 0x3469ac);
-            for i in js::upto(0., 10., 1.) {
-                let dd = d + (i - 4.5) * 0.098;
-                let col = [0x489c4d, 0xbd3b20, 0x426294, 0xfbc467, 0x865137, 0xcfdaee][(rng.next() * 6.) as usize];
-                b.pole(Mat::LIGHT, dd, front - s * 0.028, f + 1.114 + j * 0.235, 0.031, 0.151, col);
-                b.box_(Mat::LIGHT, dd, front - s * 0.053, f + 1. + j * 0.235, 0.02, 0.032, 0.055, 0xedf7ee);
-            }
+        // The green ones have the green card (36442, 38603, 25204).
+        let green = (body >> 8 & 255) > (body >> 16 & 255) + 0x20;
+        let seed = if green { 0 } else { js::abs(d / 7.) as usize };
+        super::stations::drinks_case::drinks(b, d, x - s * 0.365, -s, f, 1.15, seed);
+        if green {
+            super::stations::drinks_case::sides(b, d, x, f, 1.15);
         }
-        b.box_(Mat::GLASS, d, front - s * 0.065, f + 1.39, 0.024, 0.78, 1.064, 0x869eb8);
-        b.box_(Mat::RUBBER, d, front, f + 0.33, 0.04, 0.234, 0.87, 0x20242a);
-        b.box_(Mat::BASE, d + 0.29, front, f + 0.795, 0.065, 0.239, 0.28, 0x485465);
-        b.box_(Mat::LIGHT, d + 0.29, front - s * 0.045, f + 0.811, 0.012, 0.065, 0.171, 0x90d486);
     }
     fn canopy(&self) {
         if self.nine || self.fit.is_some() || self.fitted.is_some() || self.gayang {
@@ -4965,6 +4971,59 @@ impl Core {
                         0.,
                     );
                 }
+            }
+        }
+    }
+    /// A lift at the wall of each side platform below the ground, where the
+    /// things that stand there leave room (21113, 18678, 7249, 6753), and one in
+    /// the middle of an island (26232 of Dongjak). Its place is a guess.
+    fn wall_lifts(&self) {
+        let (b, st, f) = (&self.batch, &self.st, self.floor);
+        let line = &*self.c.line.code;
+        let form = self.form;
+        if WEB_LOOK || self.outdoor || self.isle || form.is_some_and(|p| p.tilt) || platform_lift(line, &st.stop.code).is_some() {
+            return;
+        }
+        let high = form.filter(|p| p.ceiling == Some(Ceiling::Flat)).map_or(self.y - f, |p| p.height);
+        if self.side > 0. {
+            // People pass on both sides, so narrow islands have none.
+            let half = ISLAND_LIFT[0] / 2.;
+            if self.flank.get() || self.stacked || self.single || !(2.6..6.).contains(&high) {
+                return;
+            }
+            let room = |d: f64| {
+                let x = gap_at(&self.c, d) / 2.;
+                let wide = x - self.edge > half + 2.;
+                let free = |o: f64| b.clear(d + o, x, 1., 0.4, [-half - 0.25, half + 0.25], [f + 0.2, f + js::min(high - 0.4, 2.9)]);
+                (wide && [0., -0.8, 0.8, -1.6, 1.4, -2.3].into_iter().all(free)).then_some((d, x))
+            };
+            let far = js::min(16., js::floor((st.half - 24.) / 2.4));
+            if let Some((d, x)) = js::upto(0., far, 1.).flat_map(|i| [1., -1.].map(|way| st.d + way * (16. + i * 2.4))).find_map(room) {
+                island_lift(b, line.starts_with("K9"), d, x, f, js::min(high, 3.6));
+            }
+            return;
+        }
+        let walls = [(self.wall, 1.), (self.far_wall, -1.)];
+        for &(wall, s) in &walls[..if self.stacked || self.mixed { 1 } else { 2 }] {
+            let aprons = self.aprons.borrow();
+            let Some(broad) = aprons.iter().find(|p| p.left - 0.6 < wall && wall < p.right + 0.6).map(|p| p.right - p.left) else { continue };
+            let nine = line.starts_with("K9");
+            let deep = if nine { 0.05 } else { js::min(1.5, broad - 3.6) };
+            if !nine && deep < 0.4 || !(2.4..6.).contains(&high) {
+                continue;
+            }
+            let runs = wall_runs(form.as_ref(), self.a, self.z, st.d, wall, s, Some(self.c.dir));
+            let room = |d: f64| {
+                let run = runs.iter().find(|run| d - 1.4 >= run.a && d + 1.4 <= run.z)?;
+                let free = [0.3, -0.9, 0.9, -0.3].into_iter().all(|o| b.clear(d + o, run.x, s, 0.32, [0.02, deep + 0.9], [f + 0.2, f + 2.35]));
+                free.then_some((d, run.x))
+            };
+            // Away from the stairs in the middle, first the way the platform's
+            // own train runs.
+            let far = js::min(14., js::floor((st.half - 24.) / 2.4));
+            let spot = js::upto(0., far, 1.).flat_map(|i| [s, -s].map(|way| st.d + way * (18. + i * 2.4))).find_map(room);
+            if let Some((d, x)) = spot {
+                lift(b, d, x, s, f, [deep, js::min(high, 3.4)]);
             }
         }
     }

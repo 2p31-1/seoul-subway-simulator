@@ -523,6 +523,13 @@ impl Batch {
             g.indices.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
         });
     }
+    /// A `quad` on a floor, turned face up whichever way round its corners go.
+    /// Floors are drawn from above only.
+    pub fn floor_quad<'a>(&self, key: Mat, [p, q, r, s]: [Vector3; 4], color: impl Into<Shade<'a>>, tile: f64) {
+        let up = (q.z - p.z) * (s.x - p.x) - (q.x - p.x) * (s.z - p.z);
+        let [p, q, r, s] = if up < 0. { [q, p, s, r] } else { [p, q, r, s] };
+        self.quad(key, p, q, r, s, color, tile);
+    }
     /// `quad` with its own place on the picture for every corner, so that a
     /// pattern runs on across neighbouring quads.
     pub fn quad_uv<'a>(&self, key: Mat, corners: [(Vector3, [f64; 2]); 4], color: impl Into<Shade<'a>>) {
@@ -675,6 +682,58 @@ impl Batch {
     /// `b.group.add(other.finish().group)`.
     pub fn append(&self, other: Model) {
         self.model.borrow_mut().append(0, other);
+    }
+    /// Whether nothing drawn so far reaches into a space beside the wall `x`:
+    /// `half` metres to both sides of `d`, from `near` to `far` in front of the
+    /// wall on its side `s`, between the heights `low` and `high`.
+    pub fn clear(&self, d: f64, x: f64, s: f64, half: f64, [near, far]: [f64; 2], [low, high]: [f64; 2]) -> bool {
+        let p = self.frame(d);
+        let k = self.layout_sign(d);
+        // Along the wall, out from it and up.
+        let local = |q: Vector3| {
+            let (u, v) = (q.x - p.x, q.z - p.z);
+            [u * p.dx + v * p.dz, ((v * p.dx - u * p.dz) * k - x) * s, q.y - p.y]
+        };
+        let (from, to) = ([-half, near, low], [half, far, high]);
+        let outside = |corners: &[Vector3]| {
+            let mut span = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
+            for &c in corners {
+                for (i, v) in local(c).into_iter().enumerate() {
+                    span[0][i] = js::min(span[0][i], v);
+                    span[1][i] = js::max(span[1][i], v);
+                }
+            }
+            (0..3).any(|i| span[1][i] <= from[i] || span[0][i] >= to[i])
+        };
+        let empty = |shape: &Geometry, at: Option<&Instance>| {
+            let point = |v: &Vertex| {
+                let [a, b, c] = v.position;
+                let q = at.map_or([a, b, c], |i| std::array::from_fn(|r| i.columns[0][r] * a + i.columns[1][r] * b + i.columns[2][r] * c + i.columns[3][r]));
+                v3(q[0] as f64, q[1] as f64, q[2] as f64)
+            };
+            // A shape that lies outside as a whole needs no closer look.
+            if at.is_some() && outside(&shape.vertices.iter().map(point).collect::<Vec<_>>()) {
+                return true;
+            }
+            if shape.indices.is_empty() {
+                return shape.vertices.chunks_exact(3).all(|t| outside(&[point(&t[0]), point(&t[1]), point(&t[2])]));
+            }
+            shape.indices.chunks_exact(3).all(|t| outside(&[0, 1, 2].map(|i| point(&shape.vertices[t[i] as usize]))))
+        };
+        // Far instances are left out by their place alone.
+        let close = |i: &Instance| {
+            let [a, b, c] = &i.columns[3];
+            let long = |v: &[f32; 3]| js::hypot(&[v[0] as f64, v[1] as f64, v[2] as f64]);
+            let at = local(v3(*a as f64, *b as f64, *c as f64));
+            js::hypot(&at) - half - far - js::abs(low) - js::abs(high) < 2. * (long(&i.columns[0]) + long(&i.columns[1]) + long(&i.columns[2]))
+        };
+        self.collections.borrow().iter().all(|c| c.instances.iter().filter(|i| close(i)).all(|i| empty(&c.shape, Some(i))))
+            && self.meshes.borrow().iter().all(|(_, g)| empty(g, None))
+            && self.model.borrow().draws.iter().all(|draw| match &draw.shape {
+                Shape::Standard(g) if draw.instances.is_empty() => empty(g, None),
+                Shape::Standard(g) => draw.instances.iter().all(|i| empty(g, Some(i))),
+                Shape::Coach(_) => true,
+            })
     }
     /// Whether anything so far has this material.
     pub fn uses(&self, key: Mat) -> bool {
