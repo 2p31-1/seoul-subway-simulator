@@ -48,7 +48,7 @@ use super::road_network::{Road, RoadId, RoadMap, RoadNetwork};
 use super::road_over::SideTracks;
 use super::seoul_bridges::metro_bridge_roads;
 use super::cheongnyangni_yard;
-use super::sidetrack_support::{Feed, SidetrackLevels, draw_sidetrack_bed, joined, on_platform, sidetrack_clear, sidetrack_mast_clear, yard_feed};
+use super::sidetrack_support::{Feed, SidetrackLevels, draw_sidetrack_bed, joined, on_platform, sidetrack_clear, sidetrack_mast_clear, wire_fed, yard_feed};
 use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, holding, set_verge_land};
 use super::woodland::{self, Woodland};
@@ -1751,16 +1751,12 @@ impl SeoulLand {
     /// 측선의 전차선이 이 칸의 두 끝에서 끝나는지. 전선이 있는 칸이 그려져 이어지거나, 본선이나 그리로
     /// 드는 선로가 그 자리를 넘겨받으면 끝나지 않는다.
     fn wire_ends(&self, row: [f64; 4]) -> [bool; 2] {
-        let wired = |[x, z, u, v]: [f64; 4]| {
-            let (cx, cz) = ((x + u) / 2., (z + v) / 2.);
-            !super::siding_map::unwired(cx, cz) && yard_feed(cx, cz) == Feed::Wire
-        };
         let shown = |row| self.piece(row);
         let fouls = |row| self.fouls(row);
         let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
         [false, true].map(|end| {
             let [x, z] = if end { [row[2], row[3]] } else { [row[0], row[1]] };
-            let on = |next: &[f64; 4]| *next != row && wired(*next) && self.piece(*next).is_some();
+            let on = |next: &[f64; 4]| *next != row && wire_fed(*next) && self.piece(*next).is_some();
             let blocked = |next: &[f64; 4]| *next != row && self.fouls(*next);
             let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
             let mut cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
@@ -1770,7 +1766,7 @@ impl SeoulLand {
                     super::siding_map::spans(cell).iter().any(|span| {
                         let [a, b, u, v] = span.row;
                         let near = js::min(js::hypot(&[a - x, b - z]), js::hypot(&[u - x, v - z])) < 0.05;
-                        near && span.row != row && wired(span.row) && self.siding_bridge(span).is_some()
+                        near && span.row != row && wire_fed(span.row) && self.siding_bridge(span).is_some()
                     })
                 })
             };

@@ -77,6 +77,12 @@ pub fn yard_feed(x: f64, z: f64) -> Feed {
     RAIL_FED.iter().find(inside).map_or(Feed::Wire, |yard| yard.1)
 }
 
+/// 지도의 이 칸 위에 전차선이 걸리는지.
+pub fn wire_fed([x, z, u, v]: [f64; 4]) -> bool {
+    let (x, z) = ((x + u) / 2., (z + v) / 2.);
+    !super::siding_map::unwired(x, z) && yard_feed(x, z) == Feed::Wire
+}
+
 // The mapped sidings run past the platforms, whose floors reach beyond the
 // swept space of the player's roads. No mast stands on them.
 pub fn on_platform(c: &Course, x: f64, z: f64) -> bool {
