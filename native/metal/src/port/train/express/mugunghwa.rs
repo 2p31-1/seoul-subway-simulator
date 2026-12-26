@@ -4,6 +4,8 @@ use super::parts::{self, COATED, FRONT, IRON, RUBBERY, STEEL, TAIL, finish, indo
 use super::rig::{CarPlan, Curve, Floor, Joint, Motion, Part, Proof, Room, Screen, Signal, guess, source};
 use super::*;
 use crate::train::geometry::{Finish, V, flat_at, side_at, top_at};
+use crate::operators::{Slot, paint};
+use crate::train::conventional::lettering;
 use crate::train::util::rgb;
 
 const IVORY: f64 = rgb(0xecece5);
@@ -233,7 +235,6 @@ fn surfaces(kit: &Surfaces) {
             c.fill_text(text, x, y, None);
         };
         write("8224", 128., 52., 94., 0x1d2331);
-        write("일반열차", 384., 50., 52., 0x183f70);
         for n in 1..=6 {
             write(&n.to_string(), 40. + 80. * (n - 1) as f64, 136., 64., 0x1a2030);
         }
@@ -1312,10 +1313,13 @@ fn locomotive(near: bool, lights: Lights) -> Shapes {
         }
     }
     equipment(&shell, 2.31);
+    // 프리셋의 글자 마크. 없으면 도장만 남는다. 먼 모형(conventional.rs)과 같은 자리다.
+    for s in SIDES {
+        paint(m, lettering(), Slot::Word, &|u, y| [s * 1.512, y, -s * u], 0., 2.35, 3.2, 0.74);
+    }
     if near {
         for s in SIDES {
             let side = |u, y| [s * 1.509, y, -s * u];
-            shell.text.sticker(COATED, label(256., 0., 256., 96.), &side, 0., 2.343, 2.125, 0.736);
             shell.text.sticker(COATED, label(0., 0., 256., 96.), &side, 0., 1.925, 0.371, 0.139);
         }
     }
@@ -1931,6 +1935,7 @@ fn coach(near: bool, lights: Lights) -> Shapes {
     crown(&shell.body, END, 1.6);
     for s in SIDES {
         coach_side(&shell, s);
+        paint(&shell.body, lettering(), Slot::Word, &|x, y| [s * (coach_half(y) + 0.012), y, s * (7.55 - x)], 0., 1.46, 1.62, 0.38);
     }
     for z in [-4.673, 1.346, 7.365] {
         cooler(&shell, z, 4.385);

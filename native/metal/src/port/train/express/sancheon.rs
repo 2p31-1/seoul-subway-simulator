@@ -8,6 +8,7 @@ use super::rig::{Cab, CarPlan, Curve, Floor, Joint, Motion, Part, Proof, Rig, Ro
 use super::{Align, Arc, Baseline, Car, Detail, Draw, Euler, Font, LETTERS, Mat, Material, Matrix4, Model, Program, Shape, Shapes, Side, Surfaces, canvas_map, color, hex, mat, posed, v3};
 use crate::js;
 use crate::material::Param;
+use crate::operators::{Operator, Slot, paint};
 use crate::train::geometry::*;
 use crate::train::util::rgb;
 
@@ -316,6 +317,12 @@ fn power_shell(m: &CoachMesh, look: &Look, near: bool) {
     // 대차 사이의 바닥 기기와 그 위의 어두운 속
     m.box_(IRON, rgb(0x2b2c2d), [0., 0.66, TIP + 13.], [2.3, 0.72, 9.6]);
     m.box_(IRON, rgb(0x202122), [0., 0.98, TIP + 12.6], [2.5, 0.10, 18.0]);
+    // 프리셋의 글자 마크. 옆 사진에서 차호와 승무원 문 사이, 옆창 아래에 있다.
+    if !look.srt {
+        for s in SIDES {
+            paint(m, Operator::HighSpeed, Slot::Word, &|z, y| flank_at(s, z - TIP, y, 0.012), TIP + 4.5, 1.65, -s * 1.5, 0.5);
+        }
+    }
 }
 pub fn power_mid(look: &Look) -> Shapes {
     let m = mesh();

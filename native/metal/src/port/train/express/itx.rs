@@ -6,6 +6,7 @@ use super::parts::*;
 use super::rig::{self, Cab, CarPlan, Curve, Floor, Joint, Motion, Part, Proof, Room, Screen, Signal, Spec, guess, source};
 use super::{BODY, Car, Detail, Draw, Euler, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, mat, posed, v3};
 use crate::js;
+use crate::operators::{Operator, Slot, paint};
 use crate::train::geometry::{CoachMesh, Finish, SIDES, Surface, V, along, clamp, flat_at, mix, side_at, top_at};
 use crate::train::util::rgb;
 
@@ -1929,6 +1930,8 @@ fn shell(m: &CoachMesh, glass: &CoachMesh, car: Coach, s: f64, near: bool) {
     }
     if car.cab() {
         crew(m, s, near);
+        // 프리셋의 글자 마크. 먼 모형(conventional.rs)과 같은 자리다.
+        paint(m, Operator::Intercity, Slot::WordOnDark, &side_at(s * (HALF + 0.022)), -7.14, 1.489, -s * 0.66, 0.247);
     }
     // 어깨를 지붕까지 감는다. 전두부 맨 위의 검은 도색은 운전실 뒤에서 끝난다.
     let mut front = vec![];
