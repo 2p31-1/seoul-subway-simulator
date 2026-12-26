@@ -56,6 +56,7 @@ pub const KNIT: usize = 7;
 /// The one with a hood on its back.
 pub const HOOD: usize = 6;
 const SLACKS: usize = 0;
+const SKIRT: usize = 4;
 /// The last two are the small bag and the shopper, off the shoulder.
 pub const BAGS: usize = BARE + PADDED;
 pub const HANDS: usize = hand::SHAPES * hand::FINGERS.len();
@@ -669,6 +670,10 @@ fn cut(id: usize) -> Cut {
     }
 }
 
+/// Whether a long coat is worn over trousers. Over a skirt its front stays as wide as that.
+pub fn drapes(pieces: &[Piece]) -> bool {
+    pieces.iter().any(|p| matches!(p, Piece::Top(i) if cut(*i).vented())) && !pieces.contains(&Piece::Bottom(SKIRT))
+}
 /// The height of the hem of a top, and which of `ROOMS` a bag over it needs.
 pub fn hem(top: usize) -> (f64, usize) {
     let c = cut(top);
@@ -1292,7 +1297,7 @@ fn bottom(parts: &mut Figure, id: usize) {
         [0.074, 0.050, 0.052, 0.034],
         [0.087, 0.078, 0.076, 0.076],
     ][id];
-    let skirt = id == 4;
+    let skirt = id == SKIRT;
     let trainer = matches!(id, 1..=3);
     // Narrow ones end over the ankle.
     let short = id == 3;

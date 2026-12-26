@@ -52,6 +52,16 @@ const MOVE: &str = "#include <begin_vertex>
 \t\tfloat riderLying = 1.0 - clamp( texelFetch( poseTexture, ivec2( position.x > 0.0 ? 46 : 58, gl_InstanceID ), 0 ).y, 0.0, 1.0 );
 \t\triderRest.y += 0.040 * riderLying * ( 1.0 - smoothstep( 0.14, 0.42, position.y ) );
 \t}
+\t// 앉은 사람의 긴 외투 앞자락은 허벅지에 내려앉고 다리 사이로 처진다. 서 있을 때의 둥근 모양 그대로면
+\t// 떠서 안감이 들여다보인다. `rig.rs`의 `drape`와 같은 식이고, 구역 0은 안감이다. 소매와 손은 뺀다.
+\tfloat riderCoat = fract( texelFetch( poseTexture, ivec2( 77, gl_InstanceID ), 0 ).y + 0.1 );
+\tif ( riderCoat > 0.3 && ( riderBones.w < 0.5 || abs( riderBones.w - 3.0 ) < 0.5 ) && position.y > 0.45 && position.y < 0.87 ) {
+\t\tfloat riderUpright = texelFetch( poseTexture, ivec2( position.x > 0.0 ? 46 : 58, gl_InstanceID ), 0 ).y;
+\t\tfloat riderWay = smoothstep( 0.0, 1.0, ( 0.8 - riderUpright ) / 0.6 ) * smoothstep( 0.0, 1.0, ( 0.87 - position.y ) / 0.12 ) * smoothstep( 0.0, 1.0, ( 0.215 - abs( position.x ) ) / 0.03 );
+\t\tfloat riderAside = ( abs( position.x ) - 0.090 ) / 0.112;
+\t\tfloat riderLap = 0.006 + ( riderBones.w < 0.5 ? 0.096 : 0.102 ) * sqrt( max( 1.0 - riderAside * riderAside, 0.10 ) );
+\t\triderRest.z -= 0.72 * riderWay * max( riderRest.z - riderLap, 0.0 );
+\t}
 \ttransformed = vec3( dot( riderX, riderRest ), dot( riderY, riderRest ), dot( riderZ, riderRest ) );
 \t// 두 뼈를 섞으면 굽힌 무릎과 팔꿈치의 바깥쪽이 관절로 끌려 들어가 모서리가 잘린다. 끌려간 만큼 되민다.
 \t// 뼈 16과 20은 정강이, 7과 12는 아래팔이다. 번호와 관절의 자리는 `rig.rs`의 것이다.

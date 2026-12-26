@@ -9,7 +9,7 @@ use super::hand::Fingers;
 use super::laps::{self, Lying};
 use super::thin::Rack;
 use super::ground::{self, Ground};
-use super::wardrobe::{CLOTHES, FITTED, LODS, PADDED, PIECES, Piece, hands, is_pack};
+use super::wardrobe::{CLOTHES, FITTED, LODS, PADDED, PIECES, Piece, drapes, hands, is_pack};
 use crate::geom::{Matrix4, Sphere, Vector3, v3};
 use crate::material::{Mat, Material, Param, Program, Side, Surfaces, mat};
 use crate::model::{Draw, Instance, Model, ModelId, Part, SceneSink};
@@ -183,7 +183,9 @@ impl Cast {
         let row = self.rows.len();
         bones.write(&l.build, &mut self.rows);
         self.rows.extend(l.paint);
-        self.rows.push([l.hem as f32, l.cloth[0] as u8 as f32, l.cloth[1] as u8 as f32, f32::from(l.woven[0] as u8 + 8 * l.woven[1] as u8)]);
+        // A quarter more is of a coat that comes to lie on the thighs: see `rig::drape`.
+        let coat = if drapes(&l.pieces) { 0.25 } else { 0. };
+        self.rows.push([l.hem as f32, l.cloth[0] as u8 as f32 + coat, l.cloth[1] as u8 as f32, f32::from(l.woven[0] as u8 + 8 * l.woven[1] as u8)]);
         self.rows.push([lamps.inside, lamps.x, lamps.yaw, lamps.power].map(|v| v as f32));
         let [gx, gy, gz] = lamps.glow.light;
         self.rows.push([gx, gy, gz, lamps.glow.share].map(|v| v as f32));

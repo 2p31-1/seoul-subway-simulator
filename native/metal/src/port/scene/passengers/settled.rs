@@ -4,9 +4,9 @@
 use super::act::seated;
 use super::hand::{Fingers, laid};
 use super::look::{Fabric, Habit, Look, look};
-use super::rig::{BONES, Hold, NECK, REST, Skeleton, Stance, V3, Zone};
+use super::rig::{BONES, Hold, NECK, REST, Skeleton, Stance, V3, Zone, drape};
 use super::thin;
-use super::wardrobe::{Piece, hands};
+use super::wardrobe::{Piece, drapes, hands};
 use crate::geom::{ExtraData, Geometry};
 use rayon::prelude::*;
 use std::sync::{Arc, LazyLock};
@@ -148,6 +148,9 @@ fn freeze(l: &Look, stance: &Stance) -> Settled {
                 rest[2] *= k;
                 let lying = 1. - f64::from(rows[if rest[0] > 0. { 46 } else { 58 }][1]).clamp(0., 1.);
                 rest[1] += 0.040 * lying * (1. - smooth(0.14, 0.42, rest[1]));
+            }
+            if matches!(p, Piece::Top(_)) && drapes(&l.pieces) && matches!(zone, 0 | COAT) {
+                rest = drape(rest, f64::from(rows[if rest[0] > 0. { 46 } else { 58 }][1]), if zone == 0 { 0.006 } else { 0. });
             }
             // The collar is coarser than the neck in it, which would show through.
             if zone == Zone::Skin as usize && matches!(p, Piece::Face(_)) {
