@@ -216,15 +216,15 @@ pub fn from_gangdong(leg: &mut Vec<XY>) {
 /// 승강장과 그 앞에서는 2호선의 바깥 선로다.
 /// 발곡에 드는 열차는 동쪽 승강장(1번)에서 오른쪽 문을 열고, 그 자리에서 되돌아 왼쪽 문으로 손님을 태우고
 /// 나간다. 안전문 띠(6143, 34110)는 회룡이 왼쪽이고, 안내판(35470)은 다음 열차가 1번에서 떠난다고 적는다.
-/// OSM의 건넘선 554458442는 정차점에서 69~93 m에 있다. 거기를 가운데로 하여 46 m에 걸쳐 건넌다(추정).
+/// OSM의 건넘선 554458442는 정차점에서 69~93 m에 있다. 거기를 가운데로 하여 50 m에 걸쳐 건넌다(추정).
 /// 자료가 그은 24 m로는 반지름이 20 m쯤이 된다.
 fn balgok(c: &Course, d: f64) -> [f64; 2] {
     let gap = gap_at(c, d);
     let past = c.stations.iter().find(|s| s.stop.code == "U110").map_or(f64::INFINITY, |s| (d - s.d) * c.dir);
-    [gap * (1. - smoothstep(BALGOK_FORK, BALGOK_FORK + 46., past)), gap]
+    [gap * (1. - smoothstep(BALGOK_FORK, BALGOK_FORK + 50., past)), gap]
 }
 /// 하행이 상행의 선로를 떠나기 시작하는 자리. 정차점에서 잰다.
-pub const BALGOK_FORK: f64 = 58.;
+pub const BALGOK_FORK: f64 = 56.;
 fn sinjeong(_: &Course, _: f64) -> [f64; 2] {
     [-OUTER_ROAD; 2]
 }
