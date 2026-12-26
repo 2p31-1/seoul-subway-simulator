@@ -7,14 +7,15 @@
 //! show. The finish follows those two. Under B1 the ceiling is at 4.2 m, by
 //! 24834. The lifts, ticket machines and what is on B1 are estimates.
 //!
-//! B1 goes on in every direction. Here it ends behind its gates at shutters: its
-//! shops, the exits and the ways to the Gimpo Goldline and the Seohae Line are
-//! not modelled. The escalators and the stair down to the unused platform of B3
+//! B1 goes on in every direction. Here only the passage of gimpo_mall.rs goes on
+//! behind the gates, to one stair up to the street: the ways to the Gimpo
+//! Goldline and the Seohae Line are not modelled. The escalators and the stair down to the unused platform of B3
 //! are covered.
 use super::geometry::*;
 use super::gimpo_banks::{BANKS, HALF_WELL, LANES, LEVEL, Place, UP, between, escalators};
 use super::gimpo_fittings::ramp as ramp_lining;
 use super::gimpo_hall::{Board, bare, end_wall, gate_row, hang, hang_sized};
+use super::gimpo_mall;
 use super::gimpo_transfer::gimpo_layout;
 use super::gimpo_walls::lined;
 use super::gimpo_ways::{EAST_SIDE, RISE, SOFFIT, STONE, TOP, Way, line_five, stair};
@@ -43,7 +44,7 @@ const TONGUE: [f64; 2] = [3.15, 17.9];
 const STAIRS: [[f64; 2]; 2] = [[3.15, 5.4], [15.65, 17.9]];
 const FOOT: f64 = -25.6;
 const START: f64 = -26.5;
-/// Where what is drawn of B1 ends. Who walks on there comes out in the street.
+/// Where the hall of B1 ends and the passage to the street begins.
 const B1_END: f64 = -66.;
 /// Housings of the gates on B2 and on B1, across. The last lane is the wide one.
 const LOWER: [f64; 5] = [15.85, 16.77, 17.69, 18.61, 19.97];
@@ -88,8 +89,8 @@ pub fn concourse(p: &Place, labels: &Signs) {
     line_five(&w, &EAST_SIDE);
 }
 
-/// Where the exits to the street are: on B1 outside the gates, from there to
-/// the shutters, past the south side of the lifts. The model ends at them, so they stand for the ways on.
+/// Where the exits to the street are: at the end of the passage on B1, before the
+/// stair that stands for all of them.
 /// Returns the place before the gates and the one to stand at, with its distance along the track.
 pub fn way_out(c: &Course, st: &Platform) -> Option<([Vector3; 2], f64)> {
     if st.layout.as_deref() != Some("stacked") || !matches!(&*st.stop.code, "902" | "A05") {
@@ -99,19 +100,19 @@ pub fn way_out(c: &Course, st: &Platform) -> Option<([Vector3; 2], f64)> {
     let up = c.line.train.floor - 0.026 + B1 + if own.upper { 0. } else { LEVEL };
     let d = |east: f64| st.d + east * own.ahead;
     let at = |east: f64| {
-        let p = c.place(d(east), own.x(17.9) * c.layout_sign(d(east)), up);
+        let p = c.place(d(east), own.x(gimpo_mall::MID) * c.layout_sign(d(east)), up);
         v3(p.x, p.y, p.z)
     };
-    Some(([at(B1_END + 10.), at(B1_END + 4.)], d(B1_END + 4.)))
+    Some(([at(gimpo_mall::END + 10.), at(gimpo_mall::END + 4.)], d(gimpo_mall::END + 4.)))
 }
-/// Whether someone at `x`, `z` walks against the shutters. `wish` is where they are heading.
+/// Whether someone at `x`, `z` walks up the stair at the end or against the shutters beside it. `wish` is where they are heading.
 pub fn at_the_shutters([inner, stand]: [Vector3; 2], [x, feet, z]: [f64; 3], wish: (f64, f64)) -> bool {
     let (dx, dz) = (stand.x - inner.x, stand.z - inner.z);
     let run = js::hypot(&[dx, dz]);
     let (u, v) = (dx / run, dz / run);
     let on = (x - stand.x) * u + (z - stand.z) * v;
     let off = (x - stand.x) * v - (z - stand.z) * u;
-    on > 3. && on < 5. && off.abs() < SIDES[1] - SIDES[0] && (feet - stand.y).abs() < 1. && wish.0 * u + wish.1 * v > 0.5
+    on > 3. && on < 6. && off.abs() < SIDES[1] - SIDES[0] && (feet - stand.y).abs() < 1. && wish.0 * u + wish.1 * v > 0.5
 }
 
 /// Pale granite with a dark band across it at every other row of columns.
@@ -380,12 +381,10 @@ fn free_area(w: &Way) {
     for (east, u, y, top) in [(line, 17.9, UP, UNDER), (b1, 10.55, B1, ROOF - 0.7)] {
         hang_sized(p, east, w.from_mid(u), y + 2.75, top, 3.2, Some(Board::Out), Some(Board::In));
     }
-    // Who walks on under this one comes out in the street.
-    hang_sized(p, B1_END + 2.2, w.from_mid(17.9), B1 + 2.75, ROOF - 0.7, 3.2, Some(Board::Out), None);
-    // Shutters where B1 goes on.
-    for (from, to) in [(SIDES[0], -2.), (-2., 8.), (8., SIDES[1])] {
-        end_wall(p, B1_END, 1., w.from_mid((from + to) / 2.), to - from, [B1, ROOF]);
-    }
+    // North of the passage B1 goes on behind a shutter.
+    let (from, to) = (SIDES[0], gimpo_mall::SIDES[0]);
+    end_wall(p, B1_END, 1., w.from_mid((from + to) / 2.), to - from, [B1, ROOF]);
+    gimpo_mall::passage(w, B1_END, B1, ROOF);
     w.lamps([B1_END, OPEN], &[-9.4, 0.4, 10.6, 19.], ROOF - 0.7);
 }
 

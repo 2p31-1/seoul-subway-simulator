@@ -39,7 +39,7 @@ fn words(p: &Pen, text: &str, [x, y]: [f64; 2], size: f64, wide: f64, align: Ali
 }
 
 /// A picture that hangs with its middle at `[east, u]`, `y` over B3, and faces along `n`.
-fn picture(w: &Way, key: Mat, at: [f64; 2], n: [f64; 2], y: f64, [wide, high]: [f64; 2]) {
+pub fn picture(w: &Way, key: Mat, at: [f64; 2], n: [f64; 2], y: f64, [wide, high]: [f64; 2]) {
     let c = w.point(at, y);
     let q = w.point([at[0] + n[0], at[1] + n[1]], y);
     let (nx, nz) = (q.x - c.x, q.z - c.z);
