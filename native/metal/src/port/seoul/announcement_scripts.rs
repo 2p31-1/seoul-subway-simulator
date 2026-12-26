@@ -130,15 +130,33 @@ impl<'a> Script<'a> {
     fn down(&self) -> bool {
         self.sim.course.dir == 1.
     }
-    /// The last stop of the train. Line 2 goes on around the circle.
+    /// The last stop of the train.
     fn terminal(&self) -> bool {
-        self.sim.target == self.sim.last && self.key != "K2"
+        self.sim.target == self.sim.last && (self.key != "K2" || self.leaves_the_circle())
+    }
+    /// Line 2 goes on around the circle, and its timetable cuts every lap at
+    /// Seongsu. A train really ends there if none sets out between its arrival
+    /// and the next one. Other ends are real.
+    fn leaves_the_circle(&self) -> bool {
+        let Some(train) = &self.sim.plan.train else { return false };
+        if self.target().name != "성수" {
+            return true;
+        }
+        let Some(runs) = self.sim.service().and_then(|s| s.runs.as_ref()) else { return false };
+        let circle = || runs.iter().filter(|r| r.key == "K2" && r.dir == train.dir);
+        let Some(end) = circle().find(|r| r.number == train.number).and_then(|r| r.calls.last()) else { return false };
+        let next = circle()
+            .filter_map(|r| r.calls.last())
+            .filter(|c| c.station == end.station && c.arr > end.arr)
+            .fold(end.arr + 900., |next, c| next.min(c.arr));
+        !circle().filter_map(|r| r.calls.first()).any(|c| c.station == end.station && (end.arr..next).contains(&c.dep))
     }
 
     /// Only name the other service before the fork, never after the merge.
     fn connection(&self) -> Option<(&'static str, &'static str)> {
         let (key, name) = (self.key, self.target().name.as_str());
-        if self.terminal() {
+        // The branches of Line 2 begin where some of its trains end.
+        if self.terminal() && key != "K2" {
             return None;
         }
         if self.down() {
@@ -182,8 +200,9 @@ impl<'a> Script<'a> {
     fn via(&self) -> String {
         let sim = self.sim;
         let names: &[&str] = match self.line {
-            'm' if self.down() => return "김포한강신도시, 사우, 고촌을 경유하는 ".into(),
-            'm' => return "고촌, 사우(김포시청), 김포한강신도시를 경유하는 ".into(),
+            // The new town lasts from Gurae to Unyang: its far end counts.
+            'm' if self.down() => &["운양", "사우", "고촌"],
+            'm' => &["고촌", "사우", "구래"],
             'a' => &["인천시청", "부평", "계양"],
             'b' => &["인천시청", "주안", "석남", "검암"],
             _ => return String::new(),
@@ -198,9 +217,15 @@ impl<'a> Script<'a> {
         if ahead.is_empty() {
             return String::new();
         }
-        let names: Vec<_> = ahead.into_iter().map(|a| a.1).collect();
-        // Each of them ends in a consonant.
-        format!("{}을 경유하는 ", names.join(", "))
+        let said = ahead.into_iter().map(|a| match a.1 {
+            "운양" | "구래" => "김포한강신도시",
+            "사우" if !self.down() => "사우(김포시청)",
+            name => name,
+        });
+        let names: Vec<&str> = said.collect();
+        // The others end in a consonant.
+        let object = if names.last() == Some(&"김포한강신도시") { "를" } else { "을" };
+        format!("{}{object} 경유하는 ", names.join(", "))
     }
     /// `A, B역에만 정차하며, C역부터 D역까지는 모든 역에 정차합니다.` for the
     /// stops after the first, or None if the train skips none.
@@ -408,7 +433,7 @@ impl<'a> Script<'a> {
         let alt = if other_operator { None } else { alias(self.base, name) };
         let ko = if matches!(self.line, 'j' | 'p') {
             with_station(name)
-        } else if self.line == '1' && name == "서울역" {
+        } else if self.line == '1' && name == "서울역" && self.service() != "서울 급행" {
             "서울역, 지하 서울역".into()
         } else {
             format!("{name}, {}", with_station(alt.map_or(name, |a| a.0)))
@@ -557,7 +582,8 @@ impl<'a> Script<'a> {
         let gtx = self.line == 'o' && terminal;
         if !route.is_empty() && !early && !gtx || change {
             let closed = ["선", "인", "철"].iter().any(|end| route.ends_with(end));
-            let particle = if closed { "으로" } else { "로" };
+            // After ㄹ it is 로 as well.
+            let particle = if closed && !route.ends_with('철') { "으로" } else { "로" };
             if korail {
                 ko += &format!(" {route}{particle} 갈아타실 고객께서는 이번 역에서 내리시기 바랍니다.");
             } else if nine {

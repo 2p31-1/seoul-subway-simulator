@@ -1,0 +1,151 @@
+//! Words and captions of the announcements.
+use crate::{DB, board, runs, start, until};
+use seoul_port::seoul::announcement::{Language, Order, Progress, StationPa, Voice};
+use seoul_port::seoul::announcement_scripts::{Bulletin, Occasion, bulletin};
+use seoul_port::seoul::service::{Booking, Run, departures};
+use seoul_port::simulation::{EventName, Mode, Simulation};
+use std::collections::BTreeMap;
+
+/// The whole trip of a run in the timetable.
+fn booked(run: &Run, day: f64) -> Simulation {
+    let index = run.calls[0].station as usize;
+    let all: Vec<Booking> = departures(&runs(&run.key, day), &run.key, index, run.dir, day);
+    let ticket = all.iter().find(|b| b.run.number == run.number && b.at == 0).unwrap();
+    board(&run.key, index, run.dir, Some(ticket), Mode::Ride)
+}
+fn end(mut s: Simulation) -> Bulletin {
+    s.target = s.last;
+    s.current = s.last - 1;
+    bulletin(Occasion::Approach, &s.state(), 1.)
+}
+
+#[test]
+fn trains_that_leave_the_circle_say_that_it_is_the_last_stop() {
+    let stops = &DB.route("K2").stops;
+    for (day, laps) in [(0., 31), (1., 16)] {
+        let day_runs = runs("K2", day);
+        let mut ends = BTreeMap::new();
+        let mut seen = BTreeMap::new();
+        for run in day_runs.iter().filter(|r| r.key == "K2") {
+            let name = stops[run.calls.last().unwrap().station as usize].name.as_str();
+            // Of the other stations a few tell enough.
+            if name != "성수" && *seen.entry(name).or_insert(0) >= 2 {
+                continue;
+            }
+            *seen.entry(name).or_insert(0) += 1;
+            let said = end(booked(run, day));
+            let last = said.ko.contains("종착역인");
+            assert_eq!(last, said.ko.contains("안녕히 가십시오"), "{}", said.ko);
+            assert_eq!(last, said.en.contains("last station"), "{}", said.en);
+            assert!(last || name == "성수", "{} {name}: {}", run.number, said.ko);
+            if name == "신도림" {
+                assert!(said.ko.contains("까치산행 열차로 갈아타시기 바랍니다"), "{}", said.ko);
+            }
+            *ends.entry(name).or_insert(0) += u32::from(last);
+        }
+        println!("day {day}: {seen:?}, last stops {ends:?}");
+        assert_eq!(ends["성수"], laps);
+    }
+    // Without a timetable the train goes around for ever.
+    assert!(!end(start("K2", 1., Some("성수"), Mode::Ride)).ko.contains("종착역"));
+}
+
+#[test]
+fn gimpo_names_only_what_lies_ahead() {
+    let depart = |origin, dir| bulletin(Occasion::Depart, &start("Km", dir, Some(origin), Mode::Ride).state(), 1.).ko;
+    assert!(depart("양촌", 1.).contains("열차는 김포한강신도시, 사우, 고촌을 경유하는 김포공항"), "{}", depart("양촌", 1.));
+    assert!(depart("김포공항", -1.).contains("열차는 고촌, 사우(김포시청), 김포한강신도시를 경유하는 양촌"));
+    assert!(depart("걸포북변", 1.).contains("열차는 사우, 고촌을 경유하는 "));
+    assert!(depart("풍무", 1.).contains("열차는 고촌을 경유하는 "));
+    assert!(depart("사우", -1.).contains("열차는 김포한강신도시를 경유하는 "));
+    assert!(!depart("고촌", 1.).contains("경유"));
+    assert!(!depart("구래", -1.).contains("경유"));
+}
+
+#[test]
+fn particles_and_the_platforms_of_seoul_station_are_right() {
+    let approach = |key: &str, before: &str, dir| bulletin(Occasion::Approach, &start(key, dir, Some(before), Mode::Ride).state(), 1.).ko;
+    let hoeryong = approach("K1", "의정부", 1.);
+    assert!(hoeryong.contains("의정부경전철로 "), "{hoeryong}");
+    let line = runs("K1S", 0.);
+    let express = line.iter().find(|r| r.type_ == "서울 급행" && r.dir == -1.).unwrap();
+    let said = end(booked(express, 0.)).ko;
+    assert!(said.contains("서울역, 서울역입니다") && !said.contains("지하"), "{said}");
+    let below = approach("K1", "남영", -1.);
+    assert!(below.contains("서울역, 지하 서울역"), "{below}");
+}
+
+fn voices(tags: &[&str]) -> Vec<Voice> {
+    let voice = |tag: &&str| Voice { id: tag.to_string(), name: tag.to_string(), lang: tag.to_string(), local: true, default: false };
+    tags.iter().map(voice).collect()
+}
+/// What is said and written until nothing more comes. Every line lasts 20 s,
+/// and Korean ones fail if `mute`.
+fn play(occasion: Occasion, s: &Simulation, tags: &[&str], mute: bool) -> (Vec<String>, Vec<String>) {
+    let mut pa = StationPa { natural: true, ..Default::default() };
+    pa.set_voices(voices(tags), 0.);
+    pa.set_captions(Some(true), 0.);
+    pa.say(occasion, &s.state(), 1., 1., 0.);
+    let (mut said, mut written, mut ends) = (vec![], vec![], vec![]);
+    for i in 0..1200 {
+        let now = f64::from(i) * 0.1;
+        for order in pa.orders() {
+            match order {
+                Order::Speak(line) => {
+                    if mute && line.language == Language::Korean {
+                        pa.progress(line.id, Progress::Error, now);
+                    } else {
+                        pa.progress(line.id, Progress::Start, now);
+                        ends.push((now + 20., line.id));
+                        said.push(line.text);
+                    }
+                }
+                Order::Caption(all) => written.extend(all.into_iter().map(|c| c.1)),
+                _ => (),
+            }
+        }
+        while let Some(at) = ends.iter().position(|(end, _)| now >= *end) {
+            pa.progress(ends.remove(at).1, Progress::End, now);
+        }
+        pa.advance(now);
+    }
+    (said, written)
+}
+
+#[test]
+fn only_the_doors_are_announced_in_english_when_korean_fails() {
+    let s = start("Ko", 1., None, Mode::Ride);
+    let english = |occasion, tags: &[&str], mute| {
+        let (said, _) = play(occasion, &s, tags, mute);
+        said.iter().any(|x| x.contains("Doors closing"))
+    };
+    assert!(bulletin(Occasion::Depart, &s.state(), 1.).en.is_empty());
+    assert!(english(Occasion::Close, &["en-US"], false));
+    assert!(english(Occasion::Close, &["ko-KR", "en-US"], true));
+    assert!(!english(Occasion::Depart, &["en-US"], false));
+    assert!(!english(Occasion::Depart, &["ko-KR", "en-US"], true));
+}
+
+#[test]
+fn captions_write_station_numbers_as_on_the_signs() {
+    let s = start("K1", -1., Some("남영"), Mode::Ride);
+    let (said, written) = play(Occasion::Approach, &s, &["ko-KR", "en-US"], false);
+    let (said, written) = (said.join(" "), written.join(" "));
+    assert!(said.contains("station number is 1 3 3."), "{said}");
+    assert!(written.contains("station number is 133."), "{written}");
+    assert!(said.contains("K T X") && written.contains("KTX") && !written.contains("K T X"), "{written}");
+}
+
+#[test]
+fn the_next_stop_is_announced_again_after_a_derailment() {
+    let mut s = start("K4", 1., None, Mode::Ride);
+    let called = |s: &Simulation| s.events.iter().filter(|e| e.0 == EventName::Approach).count();
+    until(&mut s, |s| called(s) == 1);
+    s.events.clear();
+    let mut back = s.clone();
+    back.announce_again();
+    for train in [&mut s, &mut back] {
+        train.step(0.1);
+    }
+    assert_eq!((called(&s), called(&back)), (0, 1));
+}

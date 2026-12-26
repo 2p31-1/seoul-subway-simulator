@@ -649,6 +649,7 @@ impl Game {
             return self.effects.push(Effect::Restart(self.sim.mode, self.sim.plan.clone()));
         };
         self.sim = to;
+        self.sim.announce_again();
         self.sim.set_fall(self.preferences.falling());
         self.sim.set_signals(self.preferences.trains);
         self.sim.set_radio(self.preferences.radio, self.preferences.falling());
