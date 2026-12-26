@@ -544,6 +544,7 @@ mod tests {
     #[test]
     fn the_leaves_of_every_intercity_train_open_on_the_side_asked_for() {
         use crate::model::Shape;
+        use crate::train::intercity::IntercityKind;
         let kit = crate::material::Surfaces::open();
         for kind in [
             IntercityKind::Ktx, IntercityKind::Mugunghwa, IntercityKind::Itx, IntercityKind::Sancheon, IntercityKind::Srt,
