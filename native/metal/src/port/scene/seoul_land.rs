@@ -522,6 +522,24 @@ impl Heights {
                 }
             }
         }
+        // 옆 노선이 내려가기 시작하는 얕은 자리에는 아직 옹벽이 없어 땅을 비우지 않는다. 이 노선의
+        // 높이로 고른 땅이 그 레일을 덮는다(왕십리 남쪽의 수인분당선).
+        const SHALLOW: f64 = 3.;
+        for row in along(c) {
+            let o = &*row.course;
+            for &[_, [u, v]] in &row.spans {
+                for d in upto(js::min(u, v), js::max(u, v), 4.).filter(|d| !o.tunnel(*d) && cut_rise(o, *d) < SHALLOW) {
+                    let y = o.frame(d).y - 0.85;
+                    let (left, right) = (outer_axis(o, d, -1.) - 2., outer_axis(o, d, 1.) + 2.);
+                    for k in 0..=4 {
+                        let q = o.place(d, mix(left, right, f64::from(k) / 4.) * o.layout_sign(d), 0.);
+                        if !walled(q.x, q.z, &self.nodes) {
+                            spots.push([q.x, q.z, y]);
+                        }
+                    }
+                }
+            }
+        }
         // 한 점을 낮추면 둘레의 다른 자리도 낮아진다. 남은 만큼만 거듭 낮춘다.
         for _ in 0..12 {
             for &[x, z, y] in &spots {
