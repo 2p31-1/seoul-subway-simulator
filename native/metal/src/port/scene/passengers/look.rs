@@ -48,6 +48,11 @@ pub enum Fabric {
     Denim,
     Nylon,
     Cotton,
+    /// Nylon quilted in rolls of 6 cm, and of 7 cm. 6 is that of bags.
+    Down = 7,
+    LongDown,
+    /// Brushed inside, with ribbed bands: a hooded sweatshirt.
+    Fleece,
 }
 /// What is woven into the cloth, by the numbers in `rider.rs` as well.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,7 +163,10 @@ pub fn look(who: u32, senior: bool) -> Look {
         legs: 1. + 0.020 * wide(),
         shoulders: if woman { 0.905 } else { 1.015 } + 0.030 * wide() - if pupil { 0.03 } else { 0. },
         girth: if woman { 0.90 } else { 0.99 } + 0.075 * wide() + if senior { 0.04 } else { 0. },
-        head: 0.965 / height.sqrt() * if woman { 0.985 } else { 1. },
+        // The women's heads are modelled a good deal smaller than the 22.3 cm
+        // of the 2004 survey (men 23.6), on necks that are too long for them.
+        head: 0.965 / height.sqrt() * if woman { 1.065 } else { 1.025 },
+        neck: if woman { 0.78 } else { 0.92 },
     };
     let mut pieces = vec![Piece::Face(face), Piece::Hair(hair), Piece::Top(top), Piece::Bottom(bottom)];
     if pick(100) < 13 {
@@ -233,7 +241,10 @@ pub fn look(who: u32, senior: bool) -> Look {
         match top {
             0 | 1 | 4 => Fabric::Wool,
             5 | 7 => Fabric::Knit,
-            2 | 6 => Fabric::Cotton,
+            2 => Fabric::Cotton,
+            HOOD => Fabric::Fleece,
+            3 => Fabric::Down,
+            9 => Fabric::LongDown,
             _ => Fabric::Nylon,
         },
         match bottom {

@@ -190,8 +190,8 @@ pub fn on_thigh(pieces: &[Piece], height: f64, side: usize, [from, to]: [V3; 2],
     (add(add(from, scale(along, far)), scale(up, wrist)), hand::laid(side, points, normal))
 }
 
-/// The hand of a side on the bag on the lap: flat on the front of a backpack
-/// from both sides, one over the other on top of a small bag.
+/// The hand of a side on the bag on the lap: round the foot of a backpack
+/// from both sides, side by side on top of a small bag.
 pub fn on_bag(bag: usize, side: usize, height: f64, clothes: &[Piece]) -> (V3, Turn) {
     static MADE: [[OnceLock<(V3, Turn)>; 2]; PADDED] = [const { [const { OnceLock::new() }; 2] }; PADDED];
     let pack = bag < BACKPACKS;
@@ -202,22 +202,23 @@ pub fn on_bag(bag: usize, side: usize, height: f64, clothes: &[Piece]) -> (V3, T
         let points: Vec<V3> = g.vertices.iter().map(|v| add(o, lying.turn.apply(v.position.map(f64::from)))).collect();
         let ground = Ground::of(&g, &points);
         let s = if side == 0 { 1. } else { -1. };
+        // Along the forearms, as far as the wrists can.
         let (start, to, up) = if pack {
-            (add(lying.to, [s * 0.158, 0.150, 0.]), unit([-s, -0.30, 0.]), [0., 0., 1.])
+            (add(lying.to, [s * 0.10, 0.06, -0.02]), unit([-s * 0.1, -0.1, 1.]), unit([s, 0., 0.2]))
         } else {
-            (add(lying.to, [s * 0.088, 0., 0.004 + 0.012 * s]), unit([-s, 0., 0.22]), [0., 1., 0.])
+            (add(lying.to, [s * 0.10, 0., -0.09 + 0.012 * s]), unit([-s * 0.65, 0., 1.]), [0., 1., 0.])
         };
+        // From above the bag, or one finds the inside of its far wall.
+        let most = if pack { 0.16 } else { 0.32 };
         let mut last = 0.;
         let heights = std::array::from_fn(|i| {
             let on = add(start, scale(to, i as f64 / (STEPS - 1) as f64 * LONG));
-            last = ground.height(on, up, 0.16).unwrap_or(last);
+            last = ground.height(on, up, most).unwrap_or(last);
             last
         });
         let (wrist, slope) = lay(heights, 1.);
-        // The left hand lies on the right one.
-        let over = if pack { 0. } else { 0.012 + 0.012 * s };
         let turn = hand::laid(side, add(to, scale(up, slope)), sub(up, scale(to, slope)));
-        (sub(add(start, scale(up, wrist + over)), lying.to), turn)
+        (sub(add(start, scale(up, wrist)), lying.to), turn)
     });
     // From the point of the bag that `Lying` puts over the hips.
     (add([0., under(bag, clothes) * height, 0.215 * height], at), turn)

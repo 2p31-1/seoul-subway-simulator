@@ -759,8 +759,6 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
             }
             // Incheon Grand Park: round columns. 18892, 25596, 26180.
             ("Kb", "I226") => paint.column = Some(Column::Round),
-            // Banghwa: square steel columns in the hall. 31858, 41928, 41931.
-            ("K5", "510") => paint.column = Some(Column::Square),
             // Gaehwasan: salmon tiles at the foot of the walls. 38136, 38138, 38143.
             ("K5", "511") => {
                 paint.shades.dado = Some(0xc79a80);
@@ -1113,8 +1111,81 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
             ("Kg", _) => paint.shades.guide = None,
             _ => {}
         }
+        if line == "K5" {
+            line_five(&mut paint, id);
+        }
     }
     Some(paint)
+}
+/// More of what sets the halls of Line 5 apart, by photograph.
+fn line_five(paint: &mut Paints, id: &str) {
+    // The walls have no violet line under the ceiling: 40903 and 41021, 41033 and
+    // 41066, 24297, 29704, 30067 and 38784, 41379, 32833, 28368, 34937. In the west 38138,
+    // 36886, 29842, 38118, 38097, 38089, 39408, 39400, 39386, 31829, 41074 and 30075.
+    if matches!(id, "511" | "512" | "513" | "514" | "516" | "517" | "519" | "520" | "521" | "522" | "524" | "528")
+        || matches!(id, "526" | "527" | "529" | "531" | "532" | "534" | "535" | "536" | "538")
+    {
+        paint.bare = true;
+    }
+    match id {
+        // Round steel columns along the vault. 26924, 41927. The square ones beside the
+        // stairs (31858, 41928) are left out.
+        "510" => paint.column = Some(Column::Round),
+        // A dark desk took the place of the green one. 38118.
+        "514" => paint.shades.booth = Some(0x2b2d2f),
+        // Pale mint tiles. 31832, 38089, 38090.
+        "517" => paint.shades.wall = Some(0xb9c6c2),
+        // Ochre and slate stones among grey ones. 29823.
+        "523" => {
+            paint.pattern = Pattern::Scatter;
+            paint.shades.floor = Some(0x9a9486);
+            paint.shades.inlay = Some(0x5e6066);
+        }
+        // 29808, 31806.
+        "525" => paint.shades.floor = Some(0xb8b4ac),
+        // Pink tiles and white tiled columns. 24632, 40903, 40907, 41021 and 40902, 41020.
+        "526" => {
+            paint.cladding = Some(Wall::Square);
+            paint.shades.wall = Some(0xdcc3b4);
+            paint.shell = Some(Clad::Tile);
+        }
+        // The orange band runs along the walls, not round the columns. 24297, 24298.
+        "529" => paint.shades.stripe = None,
+        // Apricot tiles. 30067, 38784, 38786.
+        "532" => paint.shades.wall = Some(0xe2d2c4),
+        // Pink tiles. 34937, 37690, 37691.
+        "538" => paint.shades.wall = Some(0xe0c6b6),
+        // Mint tiles. 3453, 29710, 31660.
+        "539" => paint.shades.wall = Some(0xc5dad3),
+        // Two storeys high, white round columns in steel up to a man's height. 30417,
+        // 47123, 47124. The height is an estimate.
+        "543" => {
+            paint.tall = Some(3.);
+            paint.gallery = Some(Gallery::Glass);
+            paint.column = Some(Column::Round);
+            paint.hoops = &[(0.97, 1.66, 0x9a9c9b)];
+        }
+        // Lemon tiles. 31608, 34909, 34912, 37554.
+        "545" => paint.shades.wall = Some(0xd5d6b0),
+        // Dark reddish granite. 31260, 31262, 36660.
+        "548" => {
+            paint.cladding = Some(Wall::Granite);
+            paint.shades.wall = Some(0x857b74);
+        }
+        // A flat barrel. 18885, 19874, 39846.
+        "549" => paint.arch = Some(0.9),
+        // Grey stone at the foot of the walls. 42777, 42825, 42826 and 42949, 42950.
+        "554" | "556" => {
+            paint.shades.dado = Some(if id == "554" { 0x8f8e8b } else { 0x858585 });
+            paint.dado_top = Some(if id == "554" { 0.8 } else { 0.75 });
+            paint.clean = true;
+        }
+        // Glass railings round the upper floor. 42768, 44440.
+        "557" => paint.gallery = Some(Gallery::Glass),
+        // Small beige tiles round the feet of the columns. 42581, 45724, 45734.
+        "558" => paint.hoops = &[(0.45, 0.9, 0xa89c86)],
+        _ => {}
+    }
 }
 /// Every hall of the EverLine has the same finish: grey glazed panels 0.6 m wide on the walls
 /// and the square columns, a cream ceiling with square lamps, pale granite with pinkish
@@ -1607,7 +1678,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
 /// 27494, 40869, 41001, 41275, 50523), and the later stages have the same box
 /// edged in champagne (24128, 32316).
 #[derive(Clone, Copy, PartialEq)]
-enum NineGate {
+pub(super) enum NineGate {
     Disc,
     Steel,
     Champagne,
@@ -1627,7 +1698,7 @@ fn plain_shaft(id: &str) -> bool {
     matches!(id, "A01" | "A02" | "A03" | "A04" | "A11")
 }
 /// One housing. `open` tells which end shows the green arrow.
-fn nine_gate(b: &Batch, g: f64, x: f64, y: f64, kind: NineGate, open: impl Fn(f64) -> bool) {
+pub(super) fn nine_gate(b: &Batch, g: f64, x: f64, y: f64, kind: NineGate, open: impl Fn(f64) -> bool) {
     // Brushed steel, matched on screen to the mid grey of the photographs.
     let square = kind != NineGate::Disc;
     let champagne = kind == NineGate::Champagne;
@@ -1662,7 +1733,10 @@ fn nine_gate(b: &Batch, g: f64, x: f64, y: f64, kind: NineGate, open: impl Fn(f6
     }
     for (i, pair) in line.windows(2).enumerate() {
         let c = if i == 0 || i == 4 { edge } else { lid };
-        b.quad(Mat::BASE, at(pair[0], -1.), at(pair[0], 1.), at(pair[1], 1.), at(pair[1], -1.), c, 1.);
+        // The fronts lean out: a foot under one would find a step there and go up over the housing.
+        // The sides and the top stop a person.
+        let key = if !square && (i == 0 || i == 4) { GATE_ARM } else { Mat::BASE };
+        b.quad(key, at(pair[0], -1.), at(pair[0], 1.), at(pair[1], 1.), at(pair[1], -1.), c, 1.);
     }
     for s in [-1., 1.] {
         let (t, h) = if square { (0.727, 0.66) } else { (0.695, 0.58) };
@@ -2579,6 +2653,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         line2_halls::hall_walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k6_centre::walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k6_west::walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::k6_end::walls(b, id, hall, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k4_centre::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::k1i_survey::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         super::stations::ki1_survey::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
@@ -3098,7 +3173,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         let runs = [0, 1].map(|i| whole_wall(&bays[i], a, hall.windows.map_or(z, |w| w[i][0])));
         super::stations::seohae_halls::seohae_hall(b, id, &room, &posts, &runs);
     }
-    if hall.windows.is_none() && !art && !sillim && rail.is_none() {
+    // Noksapyeong has screens and art on these walls instead of advertisements,
+    // Dongmyo a row of framed pictures on the right one.
+    let screens = !WEB_LOOK && code.starts_with("K6") && matches!(id, "629" | "636");
+    if hall.windows.is_none() && !art && !sillim && rail.is_none() && !screens {
         for i in 0..labels.ads.len() {
             let ad = labels.ads[(i + turn) % labels.ads.len()];
             let d = gate + 5.6 + i as f64 * 2.1;
@@ -3826,7 +3904,9 @@ fn columns(
                 }
                 if let Some(stripe) = shades.stripe {
                     let line = &*b.course.line.code;
-                    for &at in rail_hall(line, id).map_or(&[0.62, 2.24][..], |r| r.belts) {
+                    // One band at Euljiro 4-ga (32833).
+                    let belts = if !WEB_LOOK && line.starts_with("K5") && id == "535" { &[2.24][..] } else { &[0.62, 2.24][..] };
+                    for &at in rail_hall(line, id).map_or(belts, |r| r.belts) {
                         part(Mat::PAINT, y + at, 0.2, if rail_hall(line, id).is_some() { 0.014 } else { 0.006 }, stripe);
                     }
                 }

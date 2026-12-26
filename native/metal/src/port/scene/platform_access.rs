@@ -496,9 +496,15 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
                 level(st.d + 0.55, hall - dir * 1.38, st.d + 0.55, hall + dir * 2.45, 0.77);
             }
             ("K7", "709") => {
-                let hall = st.d - dir * 23.6;
-                let back = if dir > 0. { aprons[0].right } else { aprons[0].left };
-                level(hall, back - dir * 0.7, hall, dir * 28.95, 3.2);
+                let back = if side > 0. { aprons[0].right } else { aprons[0].left };
+                if side * dir < 0. {
+                    // To the foot of the stair up to the red bridge.
+                    let hall = st.d + dir * super::stations::jangam_now::CROSSING;
+                    level(hall, back - side * 0.7, hall, back + side * 2.4, 3.2);
+                } else {
+                    let hall = st.d - dir * 23.6;
+                    level(hall, back - dir * 0.7, hall, dir * 28.95, 3.2);
+                }
             }
             // The gates of Terminal 1 stand on the island, at the end of the line
             // (20090, 43822, 52908). The way leads between two of them.

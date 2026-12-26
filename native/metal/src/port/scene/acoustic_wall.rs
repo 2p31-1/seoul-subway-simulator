@@ -195,6 +195,40 @@ static ONSU: Look = Look {
     accent: None,
     dusty: false,
 };
+/// Between Jungnang and Sangbong, beyond the tracks: a picture of hills in louvred sheets of one
+/// colour each (xd6NO3G6Lh8 2982-2997 s). `mural` has their paint. Heights and bays are estimates.
+static MURAL: Look = Look {
+    foot: 0.28,
+    bands: Cow::Borrowed(&[
+        (1.04, MINT, Louver),
+        (1.8, MINT, Louver),
+        (2.56, MINT, Louver),
+        (3.32, MINT, Louver),
+        (4.08, MINT, Louver),
+        (4.84, MINT, Louver),
+        (5.6, MINT, Louver),
+    ]),
+    post: 0x8d9a9c,
+    bay: 2.,
+    lean: None,
+    accent: None,
+    dusty: false,
+};
+const MINT: u32 = 0xa9cdc6;
+/// Paint of the sheet in bay `n` and row `k` of that picture: green hills with a sandy ridge and a
+/// few red sheets under a pale sky, and a dark blue field now and then. The film shows the colours
+/// and that they come in blocks. Which sheet has which is made up.
+fn mural(n: f64, k: usize) -> u32 {
+    const GREENS: [u32; 3] = [0x8fae6c, 0xa9bd7c, 0x7fa58a];
+    let ridge = 3. + 1.9 * js::sin(n * 0.21) + 0.9 * js::sin(n * 0.57 + 1.);
+    let (row, place) = (k as f64, n as usize + 2 * k);
+    match row {
+        _ if n % 26. >= 22. => 0x4a6a8f,
+        row if row < ridge - 1.4 => GREENS[place % 3],
+        row if row < ridge => if place % 7 == 0 { 0xc56a52 } else { 0xcfc39a },
+        _ => if place % 2 == 0 { 0x9cc3cf } else { MINT },
+    }
+}
 /// The barrier of a style of the run tables, where it has been surveyed.
 pub fn look_of(style: &str) -> Option<&'static Look> {
     match style {
@@ -217,6 +251,9 @@ pub fn sheets_of(style: &str) -> Option<&'static Look> {
     }
     if style == "stoneSlots" {
         return Some(&ONSU);
+    }
+    if style == "mosaic" && !WEB_LOOK {
+        return Some(&MURAL);
     }
     static LOOKS: LazyLock<Vec<(&'static str, Look)>> =
         LazyLock::new(|| SECTIONS.iter().filter_map(|(name, section)| Some((*name, sheets(name, section)?))).collect());
@@ -523,6 +560,7 @@ pub(super) fn bays_of(
                 Louver => {
                     // Sheets half a metre high. Dust washes down from each seam and
                     // gathers at the foot.
+                    let color = if std::ptr::eq(look, &MURAL) { mural(bays.number(i), k) } else { color };
                     let shade = mix(color, 0.95 + rng.next() * 0.07);
                     let sheets = js::max(1., js::round(tall / 0.45));
                     let wash = |d: f64, _: f64, y: f64| {
@@ -672,5 +710,27 @@ fn post(b: &Batch, look: &Look, d: f64, s: f64, x: f64, rise: f64, sill: f64, hi
     b.box_(Mat::STEEL, d, x, sill + 0.012 + rise, 0.27, 0.024, 0.26, 0x8d9291);
     for o in [-1., 1.] {
         b.box_(Mat::STEEL, d + o * 0.1, x - s * 0.108, sill + 0.045 + rise, 0.026, 0.045, 0.026, 0x6b6f6e);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The picture between Jungnang and Sangbong has all of its colours within the length of the
+    /// wall, and the greens lie below the sky.
+    #[test]
+    fn the_mural_has_hills_under_a_sky() {
+        if WEB_LOOK {
+            return;
+        }
+        assert!(std::ptr::eq(sheets_of("mosaic").unwrap(), &MURAL));
+        let rows = MURAL.bands.len();
+        let all: Vec<u32> = js::range(0., 90.).flat_map(|n| (0..rows).map(move |k| mural(n, k))).collect();
+        for color in [0x8fae6c, 0xa9bd7c, 0x7fa58a, 0xcfc39a, 0xc56a52, 0x9cc3cf, MINT, 0x4a6a8f] {
+            assert!(all.contains(&color), "{color:06x}");
+        }
+        let green = |k: usize| js::range(0., 90.).filter(|n| [0x8fae6c, 0xa9bd7c, 0x7fa58a].contains(&mural(*n, k))).count();
+        assert!(green(0) > green(3) && green(rows - 1) == 0, "{} {} {}", green(0), green(3), green(rows - 1));
     }
 }

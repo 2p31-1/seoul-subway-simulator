@@ -195,16 +195,18 @@ pub struct Build {
     pub girth: f64,
     /// Of the head alone. Children have large ones.
     pub head: f64,
+    /// Length of the neck alone.
+    pub neck: f64,
 }
 impl Build {
-    pub const PLAIN: Self = Self { height: 1., legs: 1., shoulders: 1., girth: 1., head: 1. };
+    pub const PLAIN: Self = Self { height: 1., legs: 1., shoulders: 1., girth: 1., head: 1., neck: 1. };
     /// Stretch of a bone along the axes of the resting figure.
     fn stretch(&self, bone: usize) -> V3 {
         let h = self.height;
         let k = match bone {
             PELVIS | SPINE => [self.girth, 1., self.girth],
             CHEST => [self.shoulders, 1., self.girth],
-            NECK => [self.head.sqrt(); 3],
+            NECK => [1., self.neck, 1.].map(|k| k * self.head.sqrt()),
             HEAD => [self.head; 3],
             5..=14 => match (bone - 5) % 5 {
                 COLLAR => [self.shoulders, 1., self.girth],
@@ -463,7 +465,7 @@ mod tests {
     }
     #[test]
     fn feet_and_hands_go_where_they_are_sent() {
-        for b in [Build::PLAIN, Build { height: 0.7, legs: 0.93, shoulders: 0.9, girth: 0.9, head: 1.3 }] {
+        for b in [Build::PLAIN, Build { height: 0.7, legs: 0.93, shoulders: 0.9, girth: 0.9, head: 1.3, neck: 0.8 }] {
             let mut s = upright(&b);
             s.hips[1] *= 0.93;
             s.feet[0].at = [0.1 * b.height, 0.2 * b.height, 0.2 * b.height];

@@ -616,6 +616,29 @@ fn the_floors_of_gimpo_airport_are_joined() {
     }
 }
 
+/// 김포공항에서 거리로 드나드는 자리는 9호선과 공항철도의 어느 방향 열차에서 내려도 한곳이다.
+#[test]
+fn the_way_out_of_gimpo_airport_is_one_place() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let mut first: Option<Vector3> = None;
+    for key in ["K9", "K9X", "Ke"] {
+        for dir in [1., -1.] {
+            let mut sim = local(&db, &net, key, dir);
+            let course = sim.course.clone();
+            let st = course.stations.iter().find(|st| matches!(&*st.stop.code, "902" | "A05")).unwrap();
+            place(&mut sim, st.d);
+            let (world, _) = open(&sim, &net);
+            let p = world.ways(st.index)[1].feet;
+            println!("{key} {dir}: ({:.2}, {:.2}, {:.2})", p.x, p.y, p.z);
+            let q = *first.get_or_insert(p);
+            assert!((p.x - q.x).hypot(p.z - q.z) < 1. && (p.y - q.y).abs() < 0.5, "{key} {dir}: {:.2} m 떨어진 곳", (p.x - q.x).hypot(p.z - q.z));
+        }
+    }
+}
+
 /// 걷기 시험이 막힌 길을 놓치지 않는지 본다. 계단과 개찰구의 가운데에 벽을 세우면, 그냥은
 /// 끝까지 걷던 길이 모두 실패해야 한다. 대합실로 이어지는 계단은 내려올 때도 막혀야 한다.
 /// 다른 시험의 바탕이라 노선마다 도는 시험들과 달리 늘 돌린다. 몇 분 걸린다.

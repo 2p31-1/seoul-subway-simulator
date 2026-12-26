@@ -55,7 +55,7 @@ use super::props::placing::platform::under_island::Stands;
 use super::stations::wonjong::WONJONG_WELL;
 use super::stations::incheon2_underground::{AISLE, bank_flight, incheon2_hall, incheon2_interior, incheon2_underground};
 use super::stations::seohae_underground::{SEOHAE_BANK, seohae_interior, seohae_lane, seohae_underground};
-use super::stations::line34_props::{centre_block, centre_block_at, foot_seat, foot_seat_stop, info_stand, info_stand_stop, plum_fascia, relief_case, twin_bench, twin_bench_color, vending_paint, wall_shop};
+use super::stations::line34_props::{centre_block, centre_block_at, foot_seat, foot_seat_stop, info_stand, info_stand_stop, plum_fascia, relief_case, twin_bench, twin_bench_color, twin_bench_on, vending_paint, wall_shop};
 use super::stations::platform_furniture::platform_shop;
 use super::stations::platform_lift::{ISLAND_LIFT, island_lift, lift_shaft, platform_lift};
 use super::stations::lean_wall::{LEAN_DEPTH, LeanWall, lean_wall};
@@ -73,7 +73,7 @@ use super::stations::line2_finish::{door_lining, elevated, finish as line_two_fi
 use super::stations::line_floors::{floor_pattern, lay_floor};
 use super::stations::idle_edge::{door_rails, idle_edge, idle_outer, middle_pair};
 use super::stations::plastic_seats::{
-    octagon_bench, outer_seat, plastic_seats, ring_seats, seat_materials, slab_seat, stone_column, twin_seats, wall_seat, FRET, STONE_RADIUS,
+    horse_rider, octagon_bench, outer_seat, plastic_seats, ring_seats, seat_materials, slab_seat, stone_column, twin_seats, wall_seat, FRET, STONE_RADIUS,
 };
 use super::stations::stone_core;
 use super::stations::hall_fittings::{metro_stairs, platform_fittings, stair_curtain, stair_stone, transfer_sheets};
@@ -109,8 +109,8 @@ use super::stations::line2_gwanak;
 use super::stations::line2_halls::{Side, side_platform, arched_bay, platform_arch, platform_athletes};
 use super::stations::wall_patterns::{self, name_boards, paint_wall, wall_pattern, WallFace, WallPattern};
 use super::stop_guide::fit_stop_guide;
-use super::turnout::{platform_access, platform_end};
-use super::way::{gap_at, gate_of_tunnel, proportions, siding_at};
+use super::turnout::{between_islands, platform_access, platform_end};
+use super::way::{self, gate_of_tunnel, proportions};
 use crate::seoul::map::{PARTY_WALL, outer_end};
 use crate::around::Screens;
 use crate::texture::Texture;
@@ -555,6 +555,8 @@ impl Station {
         let through = core.custom_aprons.is_some() && (part || c.track.han.as_ref().is_some_and(|h| h.road == "main"));
         let strip = match &core.fit {
             Some(fit) if matches!(code, "Kd" | "Kh") => Some(Strip::underground(fit)),
+            // The Seohae Line has them under the ground as well (36759, 36774).
+            _ if code == "Ki" && !core.outdoor && !WEB_LOOK => core.slabs().map(|[beside, _]| Strip::surface(true, beside)),
             _ => core.outer().filter(|_| studs && !own).map(|beside| Strip::surface(core.padded || row, beside)),
         };
         if let Some(strip) = strip.filter(|_| !back && !through) {
@@ -754,8 +756,21 @@ impl Station {
         Moved { doors, rows }
     }
 }
+/// From the road of the model to the last one beside its platforms: the opposite one, or the
+/// third where the opposite one runs between two islands. The model is that of a middle road.
+fn gap_at(c: &Course, d: f64) -> f64 {
+    way::gap_at(c, d) * if between_islands(c.nearest(d)) { 2. } else { 1. }
+}
+fn siding_at(c: &Course, d: f64) -> f64 {
+    if between_islands(c.nearest(d)) { way::gap_at(c, d) } else { way::siding_at(c, d) }
+}
 impl Core {
     fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network, part: bool) -> Self {
+        let mut st = st.clone();
+        if between_islands(&st) {
+            st.track.siding = Some("middle".into());
+        }
+        let st = &st;
         let code = &*c.line.code;
         let stop = &*st.stop.code;
         let name = &*st.stop.name;
@@ -2093,6 +2108,7 @@ impl Core {
                 super::stations::k8_south::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
                 super::stations::kx_sillim::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
                 super::stations::k8_survey::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
+                super::stations::k5_walls::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
                 super::stations::line1_jongno_sites::platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
                 side_platform(b, &st.stop.code, &Side { a, z, x, sign, floor: f, ceiling, centre: st.d, half: st.half, boards: &boards });
             }
@@ -2200,7 +2216,8 @@ impl Core {
                             let bench = |at: f64| [-37.6, -18.8, 18.8, 37.6].iter().any(|off| js::abs(at - st.d - off) < 2.1);
                             let locker = |at: f64| [-25.85, 30.55].iter().any(|&o| js::abs(at - st.d - self.locker_bay(o)) < 1.4);
                             let free = |at: f64| at > a + 1. && at < z - 1. && !bench(at) && !locker(at);
-                            wall_safety(b, &st.stop.code, &Spot { d, x, sign, floor: f, top: self.form.map_or(high, |form| js::min(high, f + form.height)) }, (index / 3.) as usize, free);
+                            let lean = bow.map_or(0., |lean| lean.at(2.38));
+                            wall_safety(b, &st.stop.code, &Spot { d, x, sign, floor: f, top: self.form.map_or(high, |form| js::min(high, f + form.height)), lean }, (index / 3.) as usize, free);
                         }
                     } else if is_label {
                         b.box_(Mat::STEEL, d, x + 0.073 * sign, h, 0.126, 0.861, 3.96, 0x333c44);
@@ -2554,12 +2571,15 @@ impl Core {
                 let orange = self.outdoor && orange_pads(&self.c.line.code, &st.stop.code);
                 let own = self.finish.and_then(|p| p.doors);
                 let red = self.outdoor && red_doorways(&self.c.line.code, &st.stop.code);
+                // Sinnae is outside the second phase, yet its doors have the red studs
+                // with black triangles too (30556, 40245, 7061).
+                let sinnae = !WEB_LOOK && self.c.line.code == "K6" && st.stop.code == "648";
                 let marks = if orange && self.c.line.code != "Kg" {
                     // One row: Namdong Induspark, Sari, Yamok and Jungang.
                     Some(Doors::Single)
                 } else if yard || orange {
                     Some(Doors::Pads)
-                } else if red {
+                } else if red || sinnae {
                     Some(Doors::Studs)
                 } else if open {
                     Some(if self.padded { Doors::Single } else if own == Some(Doors::Line) { Doors::Line } else { Doors::Studs })
@@ -2586,7 +2606,8 @@ impl Core {
                     // and Geumcheon-gu Office (#279), at Ganseok (#20491), Baegun and Pyeongtaek, not red.
                     let ochre = open && !yard && !orange && matches!(&*st.stop.code, "137" | "153" | "155" | "P144" | "P165");
                     let studs = ochre.then_some(0xdba951);
-                    doorway_marks(b, &doors, edge_x, s, f, width, ceiling, marks, yard || orange || !open && !red, tone, patch, studs, self.slabs(), self.outdoor);
+                    doorway_marks(b, &doors, edge_x, s, f, width, ceiling, marks, yard || orange || !open && !red && !sinnae, tone, patch, studs, self.slabs(), self.outdoor);
+                    super::stations::ki_south::queue_marks(b, &st.stop.code, &doors, edge_x, s, f);
                     let hung = !yard && !orange && !open && !red && second_phase(&self.c.line.code, &st.stop.code);
                     if let Some(charts) = self.labels.charts.filter(|_| hung) {
                         hanging_displays(b, &charts, positions, edge_x, s, f, ceiling, st.d + 1.97);
@@ -2993,7 +3014,15 @@ impl Core {
                 }
             }
         }
-        if island_seats {
+        // Daechi: wooden benches back to back on the middle of the island, on bright
+        // metal legs (35253, 47135).
+        if island_seats && !WEB_LOOK && self.c.line.code == "K3" && st.stop.code == "345" {
+            for off in SEATS {
+                if js::abs(off) + 2. < st.half {
+                    twin_bench_on(b, st.d + off, column, f, 0x9a6238, 0xaeb2b4, 0xaeb2b4);
+                }
+            }
+        } else if island_seats {
             for (i, detail) in self.details.iter().enumerate() {
                 if detail.bench.is_none() && detail.bench_seat_count.is_none() {
                     continue;
@@ -3465,6 +3494,9 @@ impl Core {
                                 pole(f + length * j / n, deep, 0.006, joint, tone);
                             }
                         }
+                        if round && clad == Clad::Tile && super::stations::k5_walls::ribbed_shaft(&self.c.line.code, &st.stop.code) {
+                            b.box_(Mat::STEEL, d, x, f + length / 2., (radius + 0.008) * 2., length, 0.11, 0x9a9b98);
+                        }
                         if seams && round {
                             // Two thin blades through the shaft leave four upright joints.
                             let across = (radius + 0.006) * 2.;
@@ -3501,7 +3533,12 @@ impl Core {
                             }
                         }
                         if finish.is_some_and(|p| p.capital) {
-                            column_head(b, d, x, y, radius, detail.post_color.or(self.survey.post_color).unwrap_or(paint));
+                            // Under the low ceiling beside the gable of Jongno 3-ga (28964, 41384, 47010).
+                            let (top, flare) = match self.form.as_ref().filter(|_| st.stop.code == "534") {
+                                Some(form) => (js::min(y, f + form.height), 0.32),
+                                None => (y, 0.24),
+                            };
+                            column_head(b, d, x, top, radius, flare, detail.post_color.or(self.survey.post_color).unwrap_or(paint));
                         // A low ceiling hides the collar.
                         } else if self.form.as_ref().is_none_or(|p| p.ceiling.is_none() || f + p.height > y - 0.2) {
                             pole(y - 0.05, 0.1, 0.02, Mat::STEEL, 0x9a9c9d);
@@ -3553,6 +3590,11 @@ impl Core {
                     if plastic.octagon && x == column && i % 4. == 1. && (d < stairs - 4. || d > stairs + 13.) {
                         octagon_bench(b, d + 3.1, center, f);
                     }
+                    // One stone rider past the stairs, between two benches.
+                    if plastic.octagon && x == column && i % 4. == 3. && (stairs + 14. ..stairs + 38.8).contains(&d) {
+                        horse_rider(b, d + 3.1, center, f);
+                        self.posts.borrow_mut().push([d + 3.1, center, 0.9]);
+                    }
                     // Leave the way to the stairs free on both sides.
                     let clear = i % 4. == if x == line { 1. } else { 3. } && (d < stairs - 3. || d > stairs + 12.);
                     if let Some(ring) = ring.filter(|_| clear) {
@@ -3587,19 +3629,33 @@ impl Core {
                         transfer_sheets(b, &self.c.line.code, &st.stop.code, d, x, f, radius, -delta);
                     }
                 }
-                if round && i % 4. == 2. && !WEB_LOOK {
-                    way_sheets(b, &self.c.line.code, &st.stop.code, d, x, f, radius, delta);
+                let taken = round && i % 4. == 2. && !WEB_LOOK && way_sheets(b, &self.c.line.code, &st.stop.code, d, x, f, radius, delta);
+                if round && aside {
+                    super::stations::k5_walls::column_map(b, &st.stop.code, i, [d, x, f], radius);
                 }
                 if round && i % 2. == 0. {
                     super::stations::line1_east_sites::roses(b, &st.stop.code, [d, x, f], radius, delta);
                 }
                 let sign_x = x + delta * (radius + 0.025);
-                if self.korea && round && finish.is_some() && radius > 0.4 && self.labels.column.as_ref().is_none_or(|c| c.bend) {
+                // At Bulgwang every other column has the blade to Line 3 where the
+                // name sheet would be (824).
+                let blade = !WEB_LOOK && round && i % 2. == 0. && self.c.line.code == "K6" && st.stop.code == "612";
+                if blade || taken {
+                } else if self.korea && round && finish.is_some() && radius > 0.4 && self.labels.column.as_ref().is_none_or(|c| c.bend) {
                     // Large sheets follow the curve of the wide Seoul columns, in
                     // front of the corners of a flat strip up the shaft.
                     let strips = plastic.iter().flat_map(|p| &p.stripe).enumerate();
                     let clear = strips.map(|(n, &(w, ..))| js::hypot(&[radius + 0.003 + n as f64 * 0.003, w / 2.]) + 0.006);
-                    let r = clear.fold(radius + 0.008, js::max);
+                    let five = !WEB_LOOK && self.c.line.code.starts_with("K5");
+                    // Clear of the map of the line at Gwanghwamun (860) and of the steel strip.
+                    let out = if five && st.stop.code == "533" && i % 4. == 0. {
+                        0.02
+                    } else if super::stations::k5_walls::ribbed_shaft(&self.c.line.code, &st.stop.code) {
+                        0.016
+                    } else {
+                        0.008
+                    };
+                    let r = clear.fold(radius + out, js::max);
                     let ratio = self.labels.column.as_ref().map_or(4. / 3., |c| c.py / c.px);
                     let height = r * WRAP_ANGLE * ratio;
                     let label = self.labels.pole_at(x == line);
@@ -3667,6 +3723,9 @@ impl Core {
                 super::stations::line1_jongno_sites::island(b, &st.stop.code, [i, count], [d, center, f]);
                 super::stations::line1_rest::island(b, &st.stop.code, [i, count], [d, center, f]);
                 super::stations::k7_survey::island(b, &st.stop.code, [d, center, f]);
+            }
+            if isle {
+                super::stations::k5_walls::island(b, &st.stop.code, [i, count], [d, center, f]);
             }
             // Nothing stands in the way to the foot of the stairs.
             let clear = |ahead: f64, half: f64, x: f64| {
@@ -3747,7 +3806,7 @@ impl Core {
                 if self.form.is_none_or(|form| form.flight_kind.is_none()) {
                     let [own, span] = self.stair_well();
                     let x = if self.lifts() == [0., 0.] { x } else if turn > 0. { own } else { self.wall + self.far_wall - own };
-                    stair_sides(b, &self.c.line.code, &st.stop.code, stairs, x, f, y, top, span);
+                    stair_sides(b, &self.c.line.code, &st.stop.code, stairs, x, f, y, top, span, turn);
                 }
             };
             let near = self.stair_axis();
@@ -4266,6 +4325,9 @@ impl Core {
                     }
                 }
                 b.sweep(Mat::BASE, mid - l, mid + l, &[P(face + o * 0.006, f), P(face + o * 0.006, f + 0.12)], 0x2a2829, 1., 3.2);
+                if !WEB_LOOK && y - f > 2.5 {
+                    super::stations::line56_halls::stair_map(b, (&self.c.line.code, &self.st.stop.code), [face, o], [mid, l], f);
+                }
                 if stone.is_some() {
                     // The same tiles go on beside the treads (#4685, #32474, #24619).
                     let q = cheek - o * 0.055;
@@ -4404,6 +4466,9 @@ impl Core {
         if super::stations::k8_south::bench(b, &self.st.stop.code, [d, x, f]) {
             return;
         }
+        if super::stations::k5_walls::bench(b, (&*self.c.line.code, &*self.st.stop.code), d - self.st.d, [d, x, f], s) {
+            return;
+        }
         if super::stations::k5_east::bench(b, (&*self.c.line.code, &*self.st.stop.code), [d, x, f]) {
             return;
         }
@@ -4455,7 +4520,7 @@ impl Core {
                 b.box_(Mat::PAINT, d, x + o * 0.152, f + 0.432, 0.143, 0.06, 1.86, wood);
             }
             let wall = if self.mixed { x > gap_at(&self.c, self.st.d) } else { self.side < 0. || self.single };
-            if wall && !self.outdoor && !super::stations::k6_east::backless(&self.c.line.code, &self.st.stop.code) {
+            if wall && !self.outdoor && !super::stations::k6_east::backless(&self.c.line.code, &self.st.stop.code) && !super::stations::k5_walls::backless(&self.c.line.code, &self.st.stop.code) {
                 b.box_(Mat::PAINT, d, x + s * 0.44, f + 0.8, 0.04, 0.15, 1.86, wood);
             }
             for o in [-0.62, 0.62] {
@@ -4998,6 +5063,9 @@ impl Core {
                 Some(track) => (track + js::abs(x), 1., false),
                 None => (if paired { full } else { gap } - x, -s, false),
             });
+            // One board for both ways over the middle of the island at Cheonggu.
+            let clear = 2. * (gap / 2. - e - 2.5) - 1.5;
+            let wide = s > 0. && !exit && !paired && guide.is_none() && self.on_island() && !well_at(d, gap / 2.) && super::stations::k5_walls::both_ways(b, st, [d, gap / 2., h], y, clear);
             for (x, s, near) in [(x, s, true)].into_iter().chain(far) {
                 let key = if exit { self.labels.exit } else { self.labels.boarding(near) };
                 let width = if exit { 2.08 } else { 2.54 };
@@ -5011,7 +5079,7 @@ impl Core {
                     for off in [-0.95, 0.95] {
                         b.box_(Mat::STEEL, d, x + off, (y + h + 0.2) / 2., 0.022, y - h - 0.2, 0.022, 0x2f3236);
                     }
-                } else if guide.is_none() && super::stations::k5_survey::boarding(b, st, [d, x, h], y, s, if near { self.c.dir } else { -self.c.dir }, j) {
+                } else if wide || guide.is_none() && super::stations::k5_survey::boarding(b, st, [d, x, h], y, s, if near { self.c.dir } else { -self.c.dir }, j) {
                     // Drawn there.
                 } else if guide.is_none() && !exit && super::stations::kcw_seoul::boarding(b, &st.stop.code, near == (self.c.dir > 0.), [d, x, h], y, s) {
                     // Drawn there.

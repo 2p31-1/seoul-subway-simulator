@@ -56,6 +56,8 @@ pub enum Grille {
     Grid,
     Patch,
     Raft,
+    /// Bands a metre wide across the whole platform.
+    Cross,
 }
 /// Escalators beside the stairs.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -399,6 +401,12 @@ pub struct Form {
     /// Open metal ceiling, and where it hangs.
     pub grille: Option<u32>,
     pub grille_at: Option<Grille>,
+    /// Smooth panels left beside the slats of a side platform, at the wall and at
+    /// the doors.
+    pub grille_rim: Option<[f64; 2]>,
+    /// Lamps that belong to the curve of a cove or vault: round ones along the cove
+    /// of Wangsimni, bows across the vault of Cheonggu.
+    pub curve_lamps: bool,
     /// Dark square around the head of each column.
     pub collar: Option<u32>,
     /// Dark course beside the columns, along each row of doors.
@@ -632,6 +640,8 @@ impl Default for Form {
             divider: None,
             grille: None,
             grille_at: None,
+            grille_rim: None,
+            curve_lamps: false,
             collar: None,
             edging: None,
             reach: None,
@@ -797,6 +807,7 @@ struct Row<'a> {
     divider: Option<&'a str>,
     grille: Option<&'a str>,
     grille_at: Option<Grille>,
+    grille_rim: Option<[f64; 2]>,
     collar: Option<&'a str>,
     edging: Option<&'a str>,
     reach: Option<f64>,
@@ -963,6 +974,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
             p.divider = hex(r.divider).or(p.divider);
             p.grille = hex(r.grille).or(p.grille);
             p.grille_at = r.grille_at.or(p.grille_at);
+            p.grille_rim = r.grille_rim.or(p.grille_rim);
             p.collar = hex(r.collar).or(p.collar);
             p.edging = hex(r.edging).or(p.edging);
             p.reach = r.reach.or(p.reach);
@@ -1059,11 +1071,15 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
         forms.entry(("K6", "628")).or_default().vents = Some(Vents::Holes);
         forms.entry(("K6", "636")).or_default().vents = Some(Vents::Square);
         forms.entry(("K5", "P555")).or_default().crossed = true;
+        // 915, 26406 and 28008, 41223 and 41226.
+        for id in ["537", "540"] {
+            forms.entry(("K5", id)).or_default().curve_lamps = true;
+        }
         forms.entry(("K5", "544")).or_default().duct = true;
         // Pale guiding slabs beside the columns of Sangil-dong (#28495).
         let sangil = forms.entry(("K5", "553")).or_default();
         (sangil.trail, sangil.trail_tone) = (&[-1.05], Some(0xcfc9bf));
-        forms.entry(("K5", "528")).or_default().bright = Some(1.9);
+        forms.entry(("K5", "528")).or_default().bright = Some(1.3);
         // Lit beige boards between the lamps of Gangdong (#4202, #7963, #18781).
         let gangdong = forms.entry(("K5", "548")).or_default();
         (gangdong.panel, gangdong.bright) = (Some(0xd8c2a8), Some(1.5));
@@ -2585,8 +2601,15 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                     // Dongdaemun (#270) and Jongno 5-ga (#61, #4433) keep a metre of
                     // smooth panels between the lamps over the doors and the slats.
                     let rim = if form.grille_at == Some(Grille::All) && form.lamp_line { 1.95 } else { 0.95 };
-                    let ends = [if centre { left + rim } else { back }, if centre { right - rim } else { edge - s * rim }];
+                    let [far, near] = form.grille_rim.unwrap_or([0., rim]);
+                    let ends = [if centre { left + rim } else { back + s * far }, if centre { right - rim } else { edge - s * near }];
                     grille([a + 0.2, z - 0.2], ends, h - 0.012, tone);
+                } else if form.grille_at == Some(Grille::Cross) {
+                    // Hwagok (18778, 52949) and Omokgyo (2996, 4680, 32452). The spacing is an estimate.
+                    let ends = if centre { [left + 0.4, right - 0.4] } else { [back + s * 0.05, edge - s * 0.4] };
+                    for d in js::upto(r.d - js::floor((r.d - a - 1.) / 6.2) * 6.2, z - 1., 6.2) {
+                        grille([d - 0.5, d + 0.5], ends, h - 0.012, tone);
+                    }
                 } else {
                     let raft = form.grille_at == Some(Grille::Raft);
                     let reach = if form.grille_at == Some(Grille::Patch) { 2.3 } else { 1.5 };
@@ -2674,6 +2697,12 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 let arc = [0., 1., 2., 3., 4., 5., 6., 7., 8.].map(|i| P(x + 0.1 * js::cos(PI / 4. * i), h - 0.16 + 0.1 * js::sin(PI / 4. * i)));
                 b.sweep(Mat::STEEL, a + 0.4, z - 0.4, &arc, 0xc3c0b8, 1., 8.);
                 lamps(5.6, &|d| b.box_(Mat::STEEL, d, x, h - 0.12, 0.24, 0.2, 0.05, 0x8f8c86));
+                if !WEB_LOOK {
+                    // Red clamps round the duct (826 Mapo-gu Office, 3226 Mangwon).
+                    // Their spacing is an estimate.
+                    let ring = [0., 1., 2., 3., 4., 5., 6., 7., 8.].map(|i| P(x + 0.116 * js::cos(PI / 4. * i), h - 0.16 + 0.116 * js::sin(PI / 4. * i)));
+                    lamps(1.9, &|d| b.sweep(Mat::PAINT, d - 0.035, d + 0.035, &ring, 0xa8342b, 1., 8.));
+                }
             }
             // Round downlights along the doors, between the long tubes.
             if form.spots {
@@ -2969,12 +2998,29 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 .collect();
             points.push(P(edge - s * 0.05, top));
             // Slats run along the platform, and coloured hoops hold them.
-            if let Some(tone) = form.rib_tone {
+            if let Some(tone) = form.rib_tone.filter(|_| form.holes) {
+                // Smooth ribbed lining up the curve, punched boards beyond it
+                // (20113, 33883, 33884).
+                let (curve, flat) = points.split_at(points.len() - 1);
+                plane(curve, panel);
+                hoops(curve, form.rib.unwrap_or(1.4), tone);
+                lay(&[curve[curve.len() - 1], flat[0]], panel, mat(PUNCHED.name));
+            } else if let Some(tone) = form.rib_tone {
                 lay(&points, panel, mat(LOUVER.name));
                 hoops(&points, form.rib.unwrap_or(1.4), tone);
             } else {
                 plane(&points, panel);
                 seams(&points, form.rib.unwrap_or(1.4));
+            }
+            if form.curve_lamps && !centre {
+                let at = arc(turn + (PI / 2. - turn) * 0.62, 1.);
+                lamps(2., &|d| {
+                    if in_well(d, at[0], 0.2) {
+                        return;
+                    }
+                    b.pole(Mat::STEEL, d, at[0], at[1], 0.1, 0.05, 0xd5d8cf);
+                    b.pole(Mat::LAMP, d, at[0], at[1] - 0.028, 0.08, 0.012, 0xfff6e2);
+                });
             }
             // Joints along the curve where its panels are nearly square.
             if form.squares {
@@ -3151,6 +3197,21 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                         let rise = h + 0.044 + top * js::sqrt(js::max(0., 1. - u * u));
                         along(x, &[P(x - 0.012, rise), P(x + 0.012, rise)]);
                     }
+                }
+                if form.curve_lamps && vault {
+                    // Bows of tubes across the vault with round lamps between them.
+                    let bow: Vec<_> = points[4..=12].iter().map(|p| P(p[0], p[1] - 0.02)).collect();
+                    lamps(5.6, &|d| {
+                        if !in_well(d, mid, 0.7) {
+                            b.sweep(Mat::LAMP, d - 0.07, d + 0.07, &bow, COOL, 1., 3.2);
+                        }
+                        // The outer ones are well down the vault (41223, 41224, 41226).
+                        for p in [points[3], points[8], points[13]] {
+                            if d + 2.8 < z - 1. && !in_well(d + 2.8, p[0], 0.2) {
+                                b.pole(Mat::LAMP, d + 2.8, p[0], p[1] - 0.03, 0.09, 0.03, COOL);
+                            }
+                        }
+                    });
                 }
                 if vault {
                     lamps(2.8, &|d| {

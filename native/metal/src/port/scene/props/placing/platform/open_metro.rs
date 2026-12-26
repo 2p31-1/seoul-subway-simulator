@@ -96,8 +96,6 @@ pub(super) fn things(line: &str, stop: &str) -> &'static [(Item, f64)] {
         ("K4", "412") => &[(One(Thing::Pillar), 44.), (One(BLUE_BASKET), NEXT)],
         // White machine with something blue behind it, taken for a cupboard (28624).
         ("K4", "431") => &[(Row(&[WHITE_DRINKS, STORE | 0x2a4fa0]), 44.)],
-        // Red pillar at the railing (5653, 6833).
-        ("K7", "709") => &[(One(Thing::Pillar), 20.)],
         // The pillar (41190), and a machine beside a name board (7536).
         ("K7", "710") => &[(One(Thing::Pillar), 44.), (One(Thing::Drinks(WHITE_DRINKS)), -44.)],
         // White machine, blue cupboard, coffee machine before blue tiles (36484).
@@ -118,7 +116,6 @@ fn inset(stop: &str) -> f64 {
         "209" => 0.18,
         "212" => 0.115,
         "237" => 0.15,
-        "709" => 0.12,
         "710" => 0.23,
         "409" | "410" | "411" | "412" | "431" => 0.13,
         _ => 0.17,
@@ -132,8 +129,6 @@ fn reach(stop: &str, half: f64) -> [f64; 2] {
         "212" => [62., half - 8.],
         // The last stretch of the wall between the stairs and the shutters.
         "237" => [72., 84.],
-        // From the hall to the end.
-        "709" => [6., half - 8.],
         // Between the two flights.
         "728" => [5., 36.],
         _ => [26., half - 8.],
@@ -315,7 +310,6 @@ mod tests {
             ("K4", "411", &[("under pillar", 2), ("under bottle", 2)]),
             ("K4", "412", &[("under pillar", 2), ("under basket", 2)]),
             ("K4", "431", &[("open machines", 2)]),
-            ("K7", "709", &[("under pillar", 1)]),
             ("K7", "710", &[("under pillar", 2), ("under drinks", 2)]),
             ("K7", "728", &[("open machines", 2)]),
             ("K2", "211", &[("phone", 1), ("basket", 1)]),

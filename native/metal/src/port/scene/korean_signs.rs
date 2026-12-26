@@ -586,6 +586,36 @@ pub fn korean_signs(line: &Arc<Line>, st: &Platform, links: &[Arc<Line>], low: b
         directional,
     }
 }
+/// The hanging boards of the airport railway that were photographed, in the
+/// order they are read. Elsewhere the board is made up from the hubs ahead.
+/// Only Terminal 1 (#413) has the service and platform number on the board;
+/// the others have the names and the mark of the line alone.
+fn airport_hubs(code: &str, towards_seoul: bool) -> Option<&'static [(&'static str, &'static str)]> {
+    const SEOUL: (&str, &str) = ("서울역", "Seoul Station");
+    const GONGDEOK: (&str, &str) = ("공덕", "Gongdeok");
+    const HONGIK: (&str, &str) = ("홍대입구", "Hongik Univ.");
+    const DMC: (&str, &str) = ("디지털미디어시티", "Digital Media City");
+    const GIMPO: (&str, &str) = ("김포공항", "Gimpo Int'l Airport");
+    const GYEYANG: (&str, &str) = ("계양", "Gyeyang");
+    const GEOMAM: (&str, &str) = ("검암", "Geomam");
+    const CHEONGNA: (&str, &str) = ("청라국제도시", "Cheongna Int'l City");
+    const UNSEO: (&str, &str) = ("운서", "Unseo");
+    const AIRPORT: (&str, &str) = ("인천국제공항", "Incheon Int'l Airport");
+    Some(match (code, towards_seoul) {
+        // #4415, #972, #4348
+        ("A03", false) => &[AIRPORT, GEOMAM, GYEYANG, GIMPO, DMC],
+        ("A042", false) => &[GIMPO, GYEYANG, GEOMAM, AIRPORT],
+        ("A06", false) => &[AIRPORT, UNSEO, CHEONGNA, GEOMAM],
+        // #6408, #973, #413, #526
+        ("A042", true) => &[SEOUL, HONGIK],
+        ("A06", true) => &[GIMPO, HONGIK, GONGDEOK, SEOUL],
+        ("A10", true) => &[GEOMAM, GIMPO, HONGIK, SEOUL],
+        ("A11", true) => &[SEOUL, HONGIK, GIMPO],
+        // #44808: the same names as the board made up for Geomam.
+        ("A072", false) => &[UNSEO, ("공항화물청사", "Cargo Terminal"), AIRPORT],
+        _ => return None,
+    })
+}
 impl KoreanSigns {
     fn label(&self, p: &Pen, t: &str, x: f64, y: f64, size: f64, w: f64, c: Ink, weight: u16) {
         p.set_font(Font::new(station_font(self.rail, t), weight, size));
@@ -2186,12 +2216,15 @@ impl KoreanSigns {
             return;
         }
         let ahead = self.ahead(self.s.code == "A11" || dir < 0.);
-        if self.airport || !ahead.is_empty() || (self.arex && self.s.code == "A07") {
+        let photographed = if self.arex { airport_hubs(&self.s.code, self.s.code == "A11" || dir < 0.) } else { None };
+        if self.airport || !ahead.is_empty() || photographed.is_some() || (self.arex && self.s.code == "A07") {
             // 202403 AREX Local Platform 1,2, Terminal 1, and A07 Geomam
             // Platform 2.JPG. These signs advertise the all-stop service.
             let towards_seoul = self.s.code == "A11" || dir < 0.;
             let ahead: Vec<_> = ahead.iter().map(|s| (&*s.name, english(s))).collect();
-            let hubs: &[(&str, &str)] = if !ahead.is_empty() {
+            let hubs: &[(&str, &str)] = if let Some(photographed) = photographed {
+                photographed
+            } else if !ahead.is_empty() {
                 &ahead
             } else if towards_seoul {
                 &[("김포공항", "Gimpo Int'l Airport"), ("홍대입구", "Hongik Univ."), ("서울역", "Seoul Station")]
@@ -2202,16 +2235,28 @@ impl KoreanSigns {
             };
             p.set_fill_style(hex(0x252936));
             p.fill_rect(0., 0., 1280., 256.);
-            let w = 887. / hubs.len() as f64;
+            let bare = photographed.is_some() && self.s.code != "A10";
+            // The end of the board with the mark: #4415, #6408 and #44808 at the left.
+            let at_left = matches!((&*self.s.code, towards_seoul), ("A03", false) | ("A042", true) | ("A072", false));
+            let (from, span) = match (bare, at_left) {
+                (false, _) => (20., 887.),
+                (true, true) => (200., 1060.),
+                (true, false) => (20., 1060.),
+            };
+            let w = span / hubs.len() as f64;
             for (i, (ko, en)) in hubs.iter().enumerate() {
                 let i = i as f64;
-                let x = 22. + w * (i + 0.5);
+                let x = from + 2. + w * (i + 0.5);
                 if i != 0. {
                     p.set_fill_style(hex(0xb2b7bd));
-                    p.fill_rect(20. + w * i, 62., 3., 128.);
+                    p.fill_rect(from + w * i, 62., 3., 128.);
                 }
                 self.label(p, ko, x, 94., 60., w - 27., WHITE, 700);
                 self.label(p, en, x, 169., 31., w - 23., WHITE, 500);
+            }
+            if bare {
+                airport_mark(p, if at_left { 110. } else { 1170. }, 128., 72.);
+                return;
             }
             self.badge(p, 1010., 128., 87., "일반열차", hex(0x10539a), WHITE);
             p.set_stroke_style(WHITE);

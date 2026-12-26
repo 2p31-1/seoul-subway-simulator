@@ -634,6 +634,8 @@ struct Cut {
     hood: bool,
     /// Where the sleeve ends, from the shoulder 0 to the wrist 1.
     sleeve: f64,
+    /// Height of the ribbed band that gathers the hem and the cuffs.
+    band: f64,
 }
 impl Cut {
     /// Long enough to be left open below, or one could not sit in it.
@@ -642,7 +644,7 @@ impl Cut {
     }
 }
 const PLAIN: Cut =
-    Cut { ease: 1., hem: 0.86, open: 2., spread: [0.; 2], shirt: false, lapel: false, collar: 0.012, quilt: 0., hood: false, sleeve: 1.01 };
+    Cut { ease: 1., hem: 0.86, open: 2., spread: [0.; 2], shirt: false, lapel: false, collar: 0.012, quilt: 0., hood: false, sleeve: 1.01, band: 0. };
 fn cut(id: usize) -> Cut {
     match id {
         // Suit jacket.
@@ -655,13 +657,13 @@ fn cut(id: usize) -> Cut {
         3 => Cut { ease: 1.12, hem: 0.88, collar: 0.045, quilt: 0.060, ..PLAIN },
         4 => Cut { ease: 0.97, hem: 0.76, open: 1.20, spread: [0., 0.055], shirt: true, lapel: true, ..PLAIN },
         // Cardigan.
-        5 => Cut { ease: 0.99, hem: 0.835, open: 0.97, spread: [0.004, 0.056], ..PLAIN },
+        5 => Cut { ease: 0.99, hem: 0.835, open: 0.97, spread: [0.004, 0.056], band: 0.050, ..PLAIN },
         // Hooded sweatshirt.
-        6 => Cut { ease: 1.07, hem: 0.87, collar: 0.02, hood: true, ..PLAIN },
+        6 => Cut { ease: 1.07, hem: 0.87, collar: 0.02, hood: true, band: 0.055, ..PLAIN },
         // Knitted pullover.
         7 => Cut { ease: 1., hem: 0.875, ..PLAIN },
         // Zipped blouson, half open.
-        8 => Cut { ease: 1.05, hem: 0.88, open: 1.21, spread: [0.004, 0.042], collar: 0.030, ..PLAIN },
+        8 => Cut { ease: 1.05, hem: 0.88, open: 1.21, spread: [0.004, 0.042], collar: 0.030, band: 0.050, ..PLAIN },
         // Long quilted coat.
         _ => Cut { ease: 1.13, hem: 0.53, collar: 0.045, quilt: 0.070, ..PLAIN },
     }
@@ -691,12 +693,12 @@ const TRUNK: [[f64; 5]; 14] = [
     [1.440, 0.069, 0.062, -0.013, 0.70],
 ];
 
-/// How far a quilted roll stands out, 0 at its seams. The seams wander, and
-/// the down has slipped so that no two rolls are filled alike.
+/// How far a quilted roll stands out, 0 at its seams. The seams are sewn
+/// straight, and `rider.rs` of the renderer draws the thread in the same
+/// places. The down has slipped a little, so no two rolls are filled alike.
 fn puff(row: f64, a: f64, id: f64) -> f64 {
-    let row = row + 0.085 * sin(row * 2.3 + id) + 0.055 * sin(a * 2. + row * 1.1 + id * 1.9);
     let (n, t) = (row.floor(), row - row.floor());
-    let fill = 0.80 + 0.20 * sin(n * 2.4 + id + 1.3 * sin(a + n)) + 0.10 * sin(a * 5. + n * 4.1);
+    let fill = 0.90 + 0.06 * sin(n * 2.4 + id + 1.3 * sin(a + n)) + 0.05 * sin(a * 5. + n * 4.1);
     // Fullest below the middle, where the down has settled.
     sin(PI * pow(t, 0.86)).max(0.).sqrt() * fill
 }
@@ -729,7 +731,17 @@ fn cloth(c: &Cut, id: f64, y: f64, a: f64, out: f64) -> Sample {
         let zip = 0.25 + 0.75 * ease((sin(a * 0.5).abs() - 0.02) / 0.10);
         // The yoke over the shoulders lies flat, for the sleeves are set in it.
         let yoke = ease((y - YOKE) / 0.03);
-        fold = 0.35 * fold * (1. - yoke) + 0.018 * puff((y - YOKE) / c.quilt, a, id) * zip * (1. - 0.92 * yoke) - 0.006 * (1. - yoke);
+        fold = 0.15 * fold * (1. - yoke) + 0.018 * puff((y - YOKE) / c.quilt, a, id) * zip * (1. - 0.92 * yoke) - 0.006 * (1. - yoke);
+    }
+    if c.quilt == 0. && c.open > 1.5 {
+        // A zip holds the cloth on both sides of it.
+        fold *= 0.2 + 0.8 * ease((sin(a * 0.5).abs() - 0.03) / 0.12);
+    }
+    if c.band > 0. {
+        // The band is tight, and the cloth above it hangs over it in gathers.
+        let over = y - c.hem - c.band;
+        let slack = ease(over / 0.012) * exp(-pow((over - 0.030) / 0.040, 2.));
+        fold = mix(-0.0075, fold, ease((over + 0.006) / 0.012)) + slack * (0.0065 + 0.0022 * sin(a * 11. + 1.7 * sin(a * 3. + id)));
     }
     let shade = k * (1. + 16. * fold.clamp(-0.02, 0.012)) * (1. - 0.20 * u * u * ease((1.36 - y) / 0.1));
     let body = 1. + fold / 0.14;
@@ -904,7 +916,7 @@ fn top(parts: &mut Figure, id: usize) {
         parts.next(Zone::Outer, Grip::Trunk);
     }
     // Pocket openings on the hips.
-    if c.hem < 0.9 && id != 7 {
+    if c.hem < 0.9 && id != 7 && !c.hood {
         for s in [-1., 1.] {
             parts.surface(0x9a9a9a, 2, 6, false, |r, n| {
                 let a = s * (0.62 + 0.10 * if s > 0. { n as f64 } else { 5. - n as f64 });
@@ -917,8 +929,9 @@ fn top(parts: &mut Figure, id: usize) {
     if c.hood {
         // It hangs down the back from the neck: the outside from its lower
         // edge up to the rim, and then what one sees of the inside.
-        parts.surface(WHITE, 13, 25, false, |r, n| {
-            let a = PI * (0.28 + 1.44 * n as f64 / 24.);
+        parts.surface(WHITE, 13, 31, false, |r, n| {
+            // Its two ends meet over the zip.
+            let a = PI * (0.06 + 1.88 * n as f64 / 30.);
             let back = ease((0.22 - cos(a)) / 1.2);
             let ring = |r: f64, y: f64| [r * 1.12 * sin(a), y, -0.020 + r * cos(a)];
             let [x, y, z, _] = cloth(&c, idf, 1.428 - 0.125 * back, a, 0.002);
@@ -937,6 +950,22 @@ fn top(parts: &mut Figure, id: usize) {
                 [x, y + 0.006 * sin(PI * t), z, mix(0.92, 0.34, t)]
             }
         });
+        // The ends of the cord that draws it shut.
+        parts.next(Zone::Inner, Grip::Trunk);
+        for (s, long) in [(-1., 0.150), (1., 0.168)] {
+            let at = |t: f64| {
+                let y = 1.418 - long * t;
+                let half = cloth(&c, idf, y, PI / 2., 0.)[0];
+                let [x, y, z, _] = cloth(&c, idf, y, ((0.034 + 0.010 * t + 0.003 * sin(t * 5. + s)) * s / half).asin(), 0.0036);
+                [x, y, z]
+            };
+            const STEPS: usize = 6;
+            for i in 0..STEPS {
+                parts.limb(WHITE, at(i as f64 / STEPS as f64), at((i as f64 + 1.08) / STEPS as f64), 0.0024, 0.0024);
+            }
+            parts.limb(0x9a9a9a, at(1.), at(1.09), 0.0030, 0.0027);
+        }
+        parts.next(Zone::Outer, Grip::Trunk);
     }
     for side in 0..2 {
         sleeve(parts, &c, idf, side);
@@ -969,11 +998,19 @@ fn shirt(parts: &mut Figure, c: &Cut, id: f64, from: f64) {
         parts.surface(WHITE, 6, 44, false, |r, n| {
             let v = r as f64 / 5.;
             let q = pow(if s > 0. { n as f64 } else { 43. - n as f64 } / 43., 1.4);
-            let low = mix(1.374, 1.4345, (q / 0.150).min(1.));
-            let y = mix(low, 1.4530 - 0.009 * pow(1. - q, 3.), v);
+            // Its points reach under the lapels, and it lies on the shoulders.
+            let low = mix(1.362, 1.4210, pow((q / 0.200).min(1.), 0.85));
+            let y = mix(low, 1.4575 - 0.0125 * pow(1. - q, 3.), v);
             let half = cloth(c, id, y, PI / 2., 0.)[0];
-            let front = (mix(0.034, 0.004, v) / half).asin();
-            let [x, y, z, k] = cloth(c, id, y, s * mix(front, PI, pow(q, 1.25)), mix(0.0100, 0.0030, ease((y - 1.424) / 0.016)));
+            let front = (mix(0.043, 0.004, v) / half).asin();
+            let a = mix(front, PI, pow(q, 1.25));
+            // It goes in under the jacket where that begins, and comes out over its neck.
+            let open = mix(c.spread[0], c.spread[1], ((y - c.open) / (1.430 - c.open)).clamp(0., 1.));
+            let under = if a > PI / 2. { 1. } else { ease((half * sin(a) - open + 0.012) / 0.011) };
+            let shown = mix(0.0100, 0.0030, ease((y - 1.424) / 0.016));
+            let over = mix(0.0095, -0.0035, ease((y - 1.436) / 0.022));
+            let out = mix(shown.min(over), mix(-0.0060, over, ease((y - 1.422) / 0.008)), under);
+            let [x, y, z, k] = cloth(c, id, y, s * a, out);
             [x, y, z, k.max(0.86) * if r == 0 || q == 0. { 0.88 } else { 1.04 }]
         });
     }
@@ -1127,8 +1164,16 @@ fn sleeve(parts: &mut Figure, c: &Cut, id: f64, side: usize) {
         let mut fold = 0.0040 * bend * sin(at * 150. + id + 1.4 * out) * (0.55 + 0.45 * front)
             + 0.0026 * cuff * sin(at * 190. + id * 2. + out)
             + 0.0018 * sin(a * 3. + at * 13. + id);
+        if c.band > 0. {
+            // The cuff lies on the wrist, which is 23 to 27 mm round its axis there.
+            let over = c.sleeve - c.band / 0.53 - at;
+            let slack = ease(over / 0.03) * exp(-pow((over - 0.07) / 0.09, 2.));
+            radius += slack * (0.0045 + 0.0014 * sin(a * 5. + id + 3. * at));
+            radius = mix(mix(0.0285, 0.0315, ease(-over / -0.10 + 1.)), radius, ease((over + 0.015) / 0.03));
+            fold *= ease(over / 0.05);
+        }
         if c.quilt > 0. {
-            fold = 0.4 * fold + 0.011 * puff(at * 0.53 / c.quilt, a, id + side as f64) * ease(at / 0.1) - 0.003;
+            fold = 0.2 * fold + 0.011 * puff(at * 0.53 / c.quilt, a, id + side as f64) * ease(at / 0.1) - 0.003;
         }
         let (p, across) = arm_line(side, at);
         let on = |radius: f64| rig::add(p, rig::add(rig::scale(across, radius * out * s), [0., 0., radius * 1.04 * front]));
@@ -1242,10 +1287,10 @@ fn bottom(parts: &mut Figure, id: usize) {
     let [thigh, knee, calf, hem] = [
         [0.084, 0.060, 0.055, 0.047],
         [0.089, 0.068, 0.064, 0.060],
-        [0.096, 0.088, 0.092, 0.098],
+        [0.086, 0.088, 0.094, 0.101],
         [0.085, 0.062, 0.054, 0.045],
         [0.074, 0.050, 0.052, 0.034],
-        [0.093, 0.078, 0.076, 0.076],
+        [0.087, 0.078, 0.076, 0.076],
     ][id];
     let skirt = id == 4;
     let trainer = matches!(id, 1..=3);
@@ -1314,9 +1359,10 @@ fn bottom(parts: &mut Figure, id: usize) {
         parts.next(if skirt { Zone::Fixed } else { Zone::Bottom }, Grip::Shank(side));
         // Trousers break over the shoe. Heights, half breadth, shade.
         let low = if skirt { 0.085 } else if short { 0.106 } else { 0.052 };
-        // The waist of a skirt is no wider than the hips in it.
+        // The waist of a skirt is no wider than the hips in it, and legs do not
+        // stand out from the seat they hang from.
         let hip = if skirt { 0.80 } else { 1. };
-        let line = [[low, hem, 0.80], [0.13, hem * 0.99, 0.92], [0.27, calf, 0.95], [0.40, mix(calf, knee, 0.75), 0.95], [0.49, knee, 0.98], [0.60, mix(knee, thigh, 0.40), 0.97], [0.74, mix(knee, thigh, 0.86), 0.96], [0.86, thigh * hip, 0.82], [0.92, thigh * hip * 0.92, 0.62]];
+        let line = [[low, hem, 0.80], [0.13, hem * 0.99, 0.92], [0.27, calf, 0.95], [0.40, mix(calf, knee, 0.75), 0.95], [0.49, knee, 0.98], [0.60, mix(knee, thigh, 0.40), 0.97], [0.74, mix(knee, thigh, 0.86), 0.96], [0.86, thigh.min(0.081) * hip, 0.82], [0.92, thigh.min(0.078) * hip * 0.92, 0.62]];
         // Many rows where it folds over the shoe and where the knee bends.
         const TIGHT: [usize; 8] = [8, 6, 6, 9, 10, 5, 4, 2];
         const ROUND: usize = 24;

@@ -11,6 +11,7 @@ use super::bridges::spans;
 use super::catenary::{ORIGIN, span, wire_joins};
 use super::catenary_types::{k_line, number};
 use super::rigid_ocs::rigid_section;
+use super::road_rail::off_the_road;
 use super::stations::gyeongin_halls::soffit_at;
 use super::stations::hoegi_house::below_hoegi;
 use super::stations::neighbour::neighbour_roads;
@@ -52,6 +53,14 @@ fn clear(c: &Course, i: f64, [before, after]: [i32; 2]) -> bool {
     let steps = || (0..=16).map(move |k| a - 0.4 * s + f64::from(k) * (z - a + 0.8 * s) / 16.);
     let quiet = |d: f64| open(c, d) && !below_hoegi(c, d) && soffit_at(c, d).is_none();
     if !steps().all(quiet) || (-before..after).any(|k| halved(c, i + f64::from(k))) || (-before..=after).any(|k| moved(c, i + f64::from(k))) {
+        return false;
+    }
+    // 건널목의 차도를 피해 옮겨 서는 전주에는 가닥을 묶을 수 없다.
+    let shifted = |k: i32| {
+        let post = d + f64::from(k) * s;
+        off_the_road(c, post) != post
+    };
+    if (-before..=after).any(shifted) {
         return false;
     }
     let near = |p: f64, q: f64| js::min(p, q) < z + 15. && js::max(p, q) > a - 15.;

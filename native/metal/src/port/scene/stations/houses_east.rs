@@ -9,6 +9,8 @@ use crate::scene::signs::Signs;
 // read from the photographs in docs/seoul-station-survey.md. Depths are
 // estimates: only the fronts and the track side are pictured.
 /// Yongmun: a stone gate under a wide tiled roof, with stepped wings.
+/// The square is north of the tracks: `u` grows to the left of someone who stands there,
+/// and has the pylon and the lit window on the left (19035).
 pub fn yongmun(s: &Site, labels: &Signs) {
     let stone = 0xd3c3ba;
     let front = 8.;
@@ -24,8 +26,8 @@ pub fn yongmun(s: &Site, labels: &Signs) {
     for o in [-1., 1.] {
         s.box_(Mat::BASE, o * 3.52, front + 1.1, 0.8, 0.45, 0.1, 2.8, 0xbeaca2);
     }
-    s.box_(Mat::RUBBER, 1.3, front + 1.12, 1.1, 2., 0.06, 2.2, 0x26282b);
-    s.box_(Mat::PAINT, -1.4, front + 1.12, 1.5, 1.7, 0.06, 1.1, 0x9fc0b4);
+    s.box_(Mat::RUBBER, -1.3, front + 1.12, 1.1, 2., 0.06, 2.2, 0x26282b);
+    s.box_(Mat::PAINT, 1.4, front + 1.12, 1.5, 1.7, 0.06, 1.1, 0x9fc0b4);
     joints(s, 0., front + 0.02, 26., -0.4, 7.4, 1.2);
     // Glass behind lattice screens above the stone.
     s.box_(Mat::BASE, 0., -0.3, 11.4, 24.6, 14., 7.4, 0xc8cccb);
@@ -64,8 +66,8 @@ pub fn yongmun(s: &Site, labels: &Signs) {
         tiled(s, o * 25.4, -2., 5.2, 6.2, 5., 7.2, Axis::U, 0xdcd9d0, soffit);
     }
     // Blue pylon beside the forecourt.
-    s.box_(Mat::PAINT, -14.5, front + 5., 3.4, 1.5, 0.4, 7.6, 0x22509a);
-    s.sign(pole_print(s.b, s.stop), -14.5, front + 5.21, 4., 1.42, 5.77);
+    s.box_(Mat::PAINT, 14.5, front + 5., 3.4, 1.5, 0.4, 7.6, 0x22509a);
+    s.sign(pole_print(s.b, s.stop), 14.5, front + 5.21, 4., 1.42, 5.77);
     s.sign(labels.exterior, 0., front - 0.1, 12.3, 7.4, 1.48);
 }
 /// Jipyeong: a glazed stair hall under a falling parapet, and a brick wing.

@@ -19,6 +19,7 @@ use super::stations::yeoju_yard::yeoju_roads;
 use super::signal_traffic::{aspect_on, gyeongin_road, Aspect, Road, SignalState};
 use super::turnout::rail_centre;
 use super::red_footbridge::red_footbridge;
+use super::banwol_crossings::banwol_crossings;
 use super::way::{gap_at, is_tube, side_roads, siding_at};
 use super::wayside_boards::{identifier, kilopost, lens, marker};
 use super::wayside_plan::{Beacon, BeaconKind, Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
@@ -959,6 +960,7 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
         return None;
     }
     red_footbridge(b, a, z, gap_at(c, (a + z) / 2.) / 2.);
+    banwol_crossings(b, a, z);
     for beacon in super::props::placing::starting_coils(c, a, z) {
         super::props::placing::lay(b, &beacon);
     }

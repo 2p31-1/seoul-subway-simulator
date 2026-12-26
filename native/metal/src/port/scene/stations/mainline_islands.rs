@@ -13,7 +13,7 @@ use crate::lines::mix;
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, UNITS, WHITE};
 use crate::scene::korean_signs::station_font;
-use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK, finish_materials};
+use crate::scene::platform_finish::{BLOCK_PAVING, CANOPY_LAMP, OPEN_PAVING, ROOF_DECK, finish_materials};
 
 /// 지도의 섬 하나. 줄은 `from`에서 `way`로 간 거리와 왼쪽, 오른쪽 가장자리의 자리이다.
 /// 남쪽으로 갈 때 동쪽이 +이다. 서울역은 from이 0이고 남쪽으로 가므로 그대로 지도의 z와 x이다.
@@ -98,8 +98,12 @@ static SANGBONG: [Island; 1] = [
     ] },
 ];
 #[rustfmt::skip]
-static ANYANG: [Island; 1] = [
-    // 2번 승강장(OSM 624436706)은 옹벽과 배수로 위에 걸쳐 서서 뺐다. 그 자리의 땅을 고친 뒤에 짓는다.
+static ANYANG: [Island; 2] = [
+    // OSM 624436706. 1호선 선로의 둑과 옆 본선 사이의 낮은 땅에 선다. 둑의 울타리는 way.rs가 비운다.
+    Island { roads: [2,0], from: [-4923.4, 18170.4], way: [-0.54357, -0.83936], rows: &[
+        [0.6, -0.42, 4.98], [26.2, -0.47, 4.83], [51.9, -0.50, 4.65], [77.5, -0.61, 4.56], [103.1, -0.69, 4.39],
+        [128.7, -0.69, 4.23], [154.4, -0.78, 4.14], [180.0, -0.88, 3.98], [205.6, -0.98, 3.81],
+    ] },
     // OSM 624436707
     Island { roads: [3,0], from: [-4909.7, 18165.7], way: [-0.56429, -0.82558], rows: &[
         [0.6, 0.15, 6.68], [24.7, -0.38, 5.99], [48.8, -0.97, 5.29], [72.9, -1.51, 4.64], [97.0, -2.05, 3.96],
@@ -192,6 +196,12 @@ const STEPS: f64 = 48.;
 const STAIR_WIDTH: f64 = 3.2;
 /// 기둥 사이.
 const PITCH: f64 = 12.;
+/// 양평과 용문의 기둥 사이, 그리고 두 끝에서 지붕이 없는 길이. 28750과 53659에서 어림했다.
+const NEAR_PITCH: f64 = 9.;
+const BARE: f64 = 20.;
+/// 그 두 역의 색: 휜 보와 둥근 기둥, 골판 밑면.
+const CREAM: u32 = 0xcfc9b8;
+const DECK_GREY: u32 = 0x9a9590;
 
 impl Island {
     fn height(&self) -> f64 {
@@ -252,6 +262,18 @@ pub fn on_mainline_island(x: f64, z: f64, room: f64) -> bool {
         }
         let [l, r] = i.edges(s);
         x > l - room && x < r + room
+    })
+}
+/// 양평과 용문의 낮은 섬이 놓인 두 선로 사이인가. 섬은 승강장보다 짧아, 두 끝 너머도 `beyond`까지는 같은 틈이다.
+/// 이 섬들에는 밑으로 내려가는 계단이 없다.
+pub fn beside_low_island(x: f64, z: f64, beyond: f64) -> bool {
+    YANGPYEONG.iter().chain(&YONGMUN).any(|i| {
+        let ([a, b], [u, v]) = (i.from, i.way);
+        let (dx, dz) = (x - a, z - b);
+        let (s, x) = (dx * u + dz * v, dx * v - dz * u);
+        let [a, q] = i.ends();
+        let [l, r] = i.edges(s);
+        s > a - beyond && s < q + beyond && x > l && x < r
     })
 }
 /// 계단이 올라가는 구멍: 두 끝의 z. 머리 위가 2.3 m보다 낮아지는 곳부터 위의 바닥까지.
@@ -346,7 +368,7 @@ impl Draw<'_> {
     }
 }
 
-fn slab(d: &Draw, i: &Island, [p, q]: [f64; 2]) {
+fn slab(d: &Draw, i: &Island, [p, q]: [f64; 2], blocks: bool) {
     let ([l, r], [m, n]) = (i.edges(p), i.edges(q));
     let (f, g) = (d.floor(i, p), d.floor(i, q));
     // 가장자리에서 안쪽으로 `t`만큼, 바닥에서 `h`만큼.
@@ -355,37 +377,32 @@ fn slab(d: &Draw, i: &Island, [p, q]: [f64; 2]) {
     let lay = |key: Mat, a: [Vector3; 2], b: [Vector3; 2], color: u32, tile: f64| {
         d.up(key, [a[0], b[0]], [a[1], b[1]], color, tile)
     };
-    lay(OPEN_PAVING, west(0.5, 0.), east(0.5, 0.), 0x8b8d8c, 2.1);
+    if blocks {
+        lay(BLOCK_PAVING, west(0.5, 0.), east(0.5, 0.), 0xd8d6d0, 1.6);
+    } else {
+        lay(OPEN_PAVING, west(0.5, 0.), east(0.5, 0.), 0x8b8d8c, 2.1);
+    }
     lay(Mat::CEMENT, west(0., 0.), west(0.5, 0.), 0xb3b0a8, 2.);
     lay(Mat::CEMENT, east(0.5, 0.), east(0., 0.), 0xb3b0a8, 2.);
-    lay(
-        Mat::BUMPS,
-        west(0.8, 0.012),
-        west(1.1, 0.012),
-        0xf0c060,
-        0.3,
-    );
-    lay(
-        Mat::BUMPS,
-        east(1.1, 0.012),
-        east(0.8, 0.012),
-        0xf0c060,
-        0.3,
-    );
+    // 양평에서는 점자 띠가 갓돌에 바로 붙는다(53659).
+    let (near, paint) = if blocks { (0.5, 0xd9a05c) } else { (0.8, 0xf0c060) };
+    lay(Mat::BUMPS, west(near, 0.012), west(near + 0.3, 0.012), paint, 0.3);
+    lay(Mat::BUMPS, east(near + 0.3, 0.012), east(near, 0.012), paint, 0.3);
     // 옆면: 갓돌과 그 밑의 어두운 벽.
     for (a, s) in [(l, m), (r, n)].into_iter().zip([1., -1.]) {
         let at = |o: f64, h: f64| [d.at(a.0 + s * o, f + h, p), d.at(a.1 + s * o, g + h, q)];
         let ([a, b], [c, e]) = (at(0.09, -0.1), at(0.16, -0.95));
         d.bar(Mat::CEMENT, a, b, 0.18, 0.195, 0xaaa79f);
-        d.bar(Mat::CEMENT, c, e, 0.2, 1.5, 0x5c5b57);
+        d.bar(Mat::CEMENT, c, e, 0.2, 1.5, if blocks { 0x9b978d } else { 0x5c5b57 });
     }
 }
 fn end_wall(d: &Draw, i: &Island, z: f64) {
     let ([l, r], f) = (i.edges(z), d.floor(i, z));
     d.block(
         Mat::CEMENT,
-        [(l + r) / 2., f - 0.85, z],
-        [r - l - 0.1, 1.68, 0.16],
+        // 옆의 땅이 레일보다 1.6 m 낮은 곳(안양)에서도 밑이 뜨지 않는다.
+        [(l + r) / 2., f - 1.21, z],
+        [r - l - 0.1, 2.4, 0.16],
         0x8f8d87,
     );
     let wide = r - l - 1.;
@@ -461,6 +478,64 @@ fn canopy_post(d: &Draw, i: &Island, z: f64) {
             0.24,
             0x8b8e8d,
         );
+    }
+}
+/// 양평과 용문의 지붕: 가운데의 낮은 보에서 양쪽 처마로 볼록하게 올라가는 회색 골판(53660, 위에서 본 25296).
+/// 높이는 추정이다. `t`는 가운데 0에서 처마 1까지이다.
+fn vault(t: f64) -> f64 {
+    3.95 + 0.7 * (1. - (1. - t) * (1. - t))
+}
+const VAULT_PARTS: f64 = 5.;
+fn vaults(d: &Draw, i: &Island, [p, q]: [f64; 2]) {
+    let at = |s: f64, t: f64, h: f64, z: f64| {
+        let ([l, r], f) = (i.edges(z), d.floor(i, z));
+        let m = (l + r) / 2.;
+        d.at(mix(m, if s < 0. { l + 0.3 } else { r - 0.3 }, t), f + vault(t) + h, z)
+    };
+    for s in [-1., 1.] {
+        for k in js::range(0., VAULT_PARTS) {
+            let (t, u) = (k / VAULT_PARTS, (k + 1.) / VAULT_PARTS);
+            // 왼쪽 끝이 먼저 온다.
+            let [t, u] = if s < 0. { [u, t] } else { [t, u] };
+            let row = |h: f64, z: f64| [at(s, t, h, z), at(s, u, h, z)];
+            d.down(ROOF_DECK, row(0., p), row(0., q), DECK_GREY, 0.8);
+            d.up(Mat::BASE, row(0.1, p), row(0.1, q), 0xb4b8ba, 1.);
+        }
+        let run = |key: Mat, t: f64, h: f64, wide: f64, tall: f64, color: u32| {
+            d.bar(key, at(s, t, h, p), at(s, t, h, q), wide, tall, color)
+        };
+        run(Mat::PAINT, 1., 0.02, 0.1, 0.34, 0xc3c6c6);
+        run(Mat::PAINT, 0.36, -0.05, 0.06, 0.1, CREAM);
+        run(Mat::PAINT, 0.72, -0.05, 0.06, 0.1, CREAM);
+        run(CANOPY_LAMP, 0.55, -0.16, 0.09, 0.05, 0xffffff);
+    }
+    d.bar(Mat::PAINT, at(1., 0., -0.16, p), at(1., 0., -0.16, q), 0.3, 0.3, CREAM);
+}
+/// 휜 보 한 쌍. `post`이면 그 밑에 둥근 기둥이 선다.
+fn vault_rib(d: &Draw, i: &Island, z: f64, post: bool) {
+    let ([l, r], f) = (i.edges(z), d.floor(i, z));
+    let m = (l + r) / 2.;
+    for end in [l + 0.45, r - 0.45] {
+        for k in js::range(0., VAULT_PARTS) {
+            let at = |t: f64| d.at(mix(m, end, t), f + vault(t) - 0.17, z);
+            d.bar(Mat::PAINT, at(k / VAULT_PARTS), at((k + 1.) / VAULT_PARTS), 0.14, 0.22, CREAM);
+        }
+    }
+    if post {
+        let at = |y: f64, r: f64, h: f64, key: Mat, color: u32| {
+            let p = d.at(m, y, z);
+            d.b.solid(&UNITS.pillar, key, p.x, p.y, p.z, 2. * r, h, 2. * r, color, 0.);
+        };
+        at(f + 1.9, 0.19, 3.8, Mat::PAINT, 0xe2ddd0);
+        at(f + 0.09, 0.2, 0.18, Mat::BASE, 0x2a2b2c);
+    }
+}
+/// 콘크리트 두 받침에 얹은 나무 의자(53825, 28750).
+fn timber_bench(d: &Draw, i: &Island, z: f64) {
+    let (x, f) = (i.middle(z), d.floor(i, z));
+    d.block(Mat::PAINT, [x, f + 0.42, z], [0.44, 0.08, 1.8], 0xb07a45);
+    for o in [-0.62, 0.62] {
+        d.block(Mat::CEMENT, [x, f + 0.19, z + o], [0.36, 0.38, 0.22], 0x9a9993);
     }
 }
 /// 역사 밑의 굵은 은색 기둥(19680).
@@ -544,7 +619,7 @@ fn hanging_board(d: &Draw, (name, english): (&str, &str), i: &Island, z: f64, to
         });
         d.plate(
             key,
-            [x, y, z + s * 0.055],
+            [x, y, z + s * 0.07],
             2.8,
             0.7,
             if s > 0. { 0. } else { PI },
@@ -844,6 +919,8 @@ fn island(
     clear: &dyn Fn(f64, f64) -> bool,
 ) {
     let under = |z: f64| base.is_some() && i.covered(z);
+    let vaulted = matches!(name.1, "Yangpyeong" | "Yongmun");
+    let roofed = |z: f64| !vaulted || z > i.ends()[0] + BARE && z < i.ends()[1] - BARE;
     let soffit = |z: f64| base.map_or(0., |base| base(z) + SOFFIT);
     // 달리는 선로와 겹치는 토막은 그리지 않는다.
     let open = |p: f64, q: f64| {
@@ -867,8 +944,14 @@ fn island(
         if !d.mine(i.middle(m), m) {
             continue;
         }
-        slab(d, i, [p, q]);
-        if !under(m) {
+        slab(d, i, [p, q], vaulted);
+        if vaulted {
+            let [a, z] = i.ends();
+            let (p, q) = (js::max(p, a + BARE), js::min(q, z - BARE));
+            if q > p {
+                vaults(d, i, [p, q]);
+            }
+        } else if !under(m) {
             canopy(d, i, [p, q]);
         } else {
             for s in [-1., 1.] {
@@ -893,6 +976,24 @@ fn island(
             .iter()
             .any(|&[foot, way]| (v - foot) * way > -2.5 && (v - foot) * way < RUN + 2.5)
     };
+    if vaulted {
+        // 첫 기둥은 지붕의 끝에서 2 m 안이고, 기둥 사이의 가운데에도 휜 보가 있다.
+        for k in js::range(0., js::floor((z - a - 2. * BARE - 4.) / (NEAR_PITCH / 2.)) + 1.) {
+            let v = a + BARE + 2. + k * NEAR_PITCH / 2.;
+            if !stands(v) || !d.mine(i.middle(v), v) {
+                continue;
+            }
+            let post = k % 2. == 0.;
+            vault_rib(d, i, v, post);
+            if k % 8. == 3. {
+                timber_bench(d, i, v);
+            }
+            if k % 8. == 5. && roofed(v + 1.) {
+                hanging_board(d, name, i, v, d.floor(i, v) + 3.65);
+            }
+        }
+        return;
+    }
     for k in js::range(0., js::floor((z - a - 4.) / PITCH) + 1.) {
         let v = a + 2. + k * PITCH;
         // 역사의 벽 바로 밑에서는 비켜 선다.

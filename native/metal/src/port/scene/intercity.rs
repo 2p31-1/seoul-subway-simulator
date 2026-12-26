@@ -2,6 +2,7 @@
 //!
 //! Which intercity trains are near, and where their cars stand. The models
 //! belong to the renderer, which keeps one per `Train::id`.
+use super::bores::{BoreForm, bore_form};
 use super::cheongnyangni_yard::Yard;
 use super::intercity_ends as ends;
 use super::gwangmyeong::gwangmyeong_layout;
@@ -11,7 +12,7 @@ use super::han::han_layout;
 use super::traffic::beside;
 use super::yongsan_north_yard::yongsan_north_pairs;
 use crate::seoul::map::l1::{open_roads, seen};
-use super::way::{far_siding_at, gap_at, siding_at};
+use super::way::{far_siding_at, gap_at, is_tube, siding_at};
 use super::yeongdeungpo::yeongdeungpo_axis;
 use super::yongsan_north_yard::yongsan_north_main;
 use super::yongsan_traffic::{YongsanTraffic, yongsan_cars, yongsan_traffic};
@@ -112,6 +113,12 @@ impl Roads {
         let (a, b) = (road.west * c.dir, east * c.dir);
         // The sidings beyond a terminus are not part of the course, whose rails go on there.
         Some((js::max(-ends::PAST, js::min(a, b)), js::min(c.length + ends::PAST, js::max(a, b))))
+    }
+    /// Whether a train at `x` runs in the round bore beside the player's. That bore is not drawn, and
+    /// the two overlap: the roads are 3.9 m apart and each bore is 3.06 m in radius. The metro trains
+    /// are left out there too (traffic.rs).
+    pub fn walled_off(&self, c: &Course, d: f64, x: f64) -> bool {
+        x.abs() > 1. && bore_form(c, d) == Some(BoreForm::Ring) && is_tube(c, d)
     }
     /// `intercityAxis`: `None` where no separate road is modelled.
     pub fn axis(&self, c: &Course, path: &Path, d: f64) -> Option<f64> {
@@ -439,6 +446,7 @@ impl IntercityTraffic {
                 continue;
             }
             self.poses.clear();
+            let mut hidden = 0;
             let mut remaining = half;
             for (i, length) in lengths.iter().enumerate() {
                 let center = at + forward * (remaining - length / 2.);
@@ -460,6 +468,10 @@ impl IntercityTraffic {
                 if (a - b).abs() > 3.5 {
                     continue;
                 }
+                if self.roads.walled_off(c, center, (a + b) / 2.) {
+                    hidden += 1;
+                    continue;
+                }
                 if forward > 0. && held.is_none() {
                     // Leave the road free for an express overtaking the player here.
                     let pass = c.track.service.as_ref().and_then(|s| s.times.get(&c.nearest(center).i));
@@ -473,7 +485,7 @@ impl IntercityTraffic {
                 let q = c.place(center + span, b * c.layout_sign(center + span), self.roads.level(c, center + span));
                 self.poses.push(pose(i, &p, &q, forward));
             }
-            if self.poses.is_empty() || whole && self.poses.len() != lengths.len() {
+            if self.poses.is_empty() || whole && self.poses.len() + hidden != lengths.len() {
                 continue;
             }
             let open = standing(&path.calls, path.days, clock).map_or(0., opening);
@@ -676,6 +688,42 @@ mod tests {
             println!("KoS {dir}: {}편", seen.len());
             let due = due(&traffic, |t| intercity_clock(&state(&c, &plan, t, middle)), middle);
             assert!(due.len() > 50 && due.is_subset(&times(&traffic, &seen)), "{} {}", due.len(), seen.len());
+        }
+    }
+
+    /// Before and after Seongnam each road has a round bore. The trains in the other one do not come
+    /// through the wall, and are seen again where the bores end.
+    #[test]
+    fn trains_in_the_other_bore_stay_behind_its_wall() {
+        let railway = crate::session::Railway::open().unwrap();
+        for dir in [1., -1.] {
+            let line = railway.line("KoS").unwrap();
+            let index = if dir > 0. { 0 } else { line.stops.len() - 1 };
+            let pick = crate::session::Pick { key: "KoS".into(), index, dir, booking: None, vehicle: line.train.number.clone() };
+            let prefs = crate::seoul::environment::Preferences::default();
+            let Ok(game) = railway.depart(&pick, crate::simulation::Mode::Drive, prefs, 1_797_562_800_000., None) else { panic!("{dir}") };
+            let c = game.sim.course.clone();
+            let mut traffic = IntercityTraffic::new(&c).unwrap();
+            let plan = plan(&c, None);
+            let here = c.stations.iter().find(|s| s.stop.name == "성남").unwrap().d;
+            // The middle of the other road, away from the ends of the bores.
+            let inside = |d: f64| [-13., 0., 13.].iter().all(|o| bore_form(&c, d + o) == Some(BoreForm::Ring) && is_tube(&c, d + o));
+            let axis: Vec<_> = js::upto(here - 700., here + 700., 2.).filter(|d| inside(*d)).map(|d| c.place(d, gap_at(&c, d) * c.layout_sign(d), 0.)).collect();
+            assert!(axis.len() > 150, "{}", axis.len());
+            let (mut whole, mut part) = (0, 0);
+            for t in (0..86400).step_by(5) {
+                traffic.update(&state(&c, &plan, t as f64, here), &[], None);
+                for train in traffic.trains() {
+                    if train.cars.len() == train.kind.lengths().len() { whole += 1 } else { part += 1 }
+                    for car in &train.cars {
+                        let [x, _, z] = car.position;
+                        let off = axis.iter().map(|p| (p.x - x).hypot(p.z - z)).fold(f64::INFINITY, f64::min);
+                        assert!(off > 1.5, "{dir} {t} s, car {}: {off:.2} m", car.car);
+                    }
+                }
+            }
+            println!("KoS {dir}: 온전한 편성 {whole}번, 벽에 가린 편성 {part}번");
+            assert!(whole > 50 && part > 50);
         }
     }
 

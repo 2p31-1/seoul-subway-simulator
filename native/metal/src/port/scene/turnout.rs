@@ -47,6 +47,11 @@ pub fn lone_road(st: &Platform) -> Option<u8> {
         _ => None,
     }
 }
+/// A station with an island on both sides of the opposite road and the third road beyond, seen
+/// from the road that has none behind its platform (International Business District).
+pub fn between_islands(st: &Platform) -> bool {
+    lone_road(st) == Some(2) && st.layout.as_deref() == Some("island")
+}
 pub fn platform_end(c: &Course, st: &Platform, side: f64) -> f64 {
     st.d + side * platform_reach(c, st, side)
 }
@@ -65,6 +70,11 @@ pub fn swap_length(c: &Course, st: &Platform, side: f64) -> Option<f64> {
 
 // OSM 405047350 and 405047349 share the same two junctions with the
 // inner roads. From the platform centre, Hoegi is west and Sangbong east.
+/// How much later than usual the roads draw together past a station. South of Pyeongtaek the low
+/// islands reach 233 m, and in OSM the two Line 1 roads are still 27 m apart there and 18 m at 390 m.
+pub fn long_yard(c: &Course, st: &Platform, side: f64) -> f64 {
+    if c.line.code.starts_with("K1") && st.stop.code == "P165" && side * c.dir > 0. { 121. } else { 0. }
+}
 pub fn turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
     if swap_length(c, st, side).is_some() {
         let next = &c.stations[(st.index as f64 + side) as usize];
@@ -76,7 +86,7 @@ pub fn turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
         }
         return st.d + side * if side * c.dir < 0. { 185. } else { 239. };
     }
-    crate::seoul::map::fit_turnout(c, st, side, platform_end(c, st, side) + side * 164.)
+    crate::seoul::map::fit_turnout(c, st, side, platform_end(c, st, side) + side * (164. + long_yard(c, st, side)))
 }
 
 /// The same for the loop of the opposite road.
@@ -305,6 +315,10 @@ fn station_turnouts(c: &Course) -> Vec<Turnout> {
 }
 pub fn switches(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
+    // Tyres run over the crossover at Balgok without blades or a frog.
+    if c.line.train.code == "Kj" {
+        return;
+    }
     for t in turnouts(c).iter().filter(|t| t.start >= a && t.start < z) {
         junction(b, t.start, t.end, &|d| t.main.at(c, d), &|d| t.branch.at(c, d));
     }

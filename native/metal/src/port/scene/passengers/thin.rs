@@ -264,7 +264,7 @@ impl<'a> Folding<'a> {
         let apart = length(sub(from, to));
         let one = |(mine, other): &(u32, u32)| {
             // The new triangle that covers the place, on this side of a seam.
-            let mut best: Option<(f64, [(u32, f64); 3], f64)> = None;
+            let mut best: Option<(f64, [(u32, f64); 3], f64, f64)> = None;
             for t in &self.around[a as usize] {
                 let own = self.triangles[*t as usize];
                 if !own.contains(mine) || self.places(*t).contains(&b) {
@@ -278,12 +278,18 @@ impl<'a> Folding<'a> {
                     let turn = gap(&uv(new[0]), &uv(new[1])) + gap(&uv(new[1]), &uv(new[2]));
                     let long = length(sub(at[0], at[1])) + length(sub(at[1], at[2]));
                     let scale = if turn > 1e-9 { long / turn } else { 0. };
-                    best = Some((inside, std::array::from_fn(|i| (new[i], shares[i])), scale));
+                    best = Some((inside, std::array::from_fn(|i| (new[i], shares[i])), scale, long));
                 }
             }
             let own = look(self.g, &[(*mine, 1.)]);
             match best {
-                Some((_, shares, scale)) => differs(&own, &look(self.g, &shares), apart, scale),
+                Some((_, shares, scale, long)) => {
+                    let new = look(self.g, &shares);
+                    // A shade that is quite wrong here is so all over the new triangle: the dark
+                    // edge turned in under a hem would run far up the skirt.
+                    let stain = (gap(&own.colour, &new.colour) - 0.12).max(0.) * 0.10 * long;
+                    differs(&own, &new, apart, scale) + stain
+                }
                 None => differs(&own, &look(self.g, &[(*other, 1.)]), apart, 0.),
             }
         };

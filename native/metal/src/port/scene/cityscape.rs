@@ -238,6 +238,9 @@ impl City {
         if k == (47, -21) {
             super::props::placing::jungnang_paths(&b.batch);
         }
+        if k == super::props::placing::WATER_TOWERS {
+            super::props::placing::water_towers(&b.batch, &|x, z| land.ground(x, z));
+        }
         if k == (371, -202) {
             super::props::placing::chuncheon_square(&b.batch);
         }

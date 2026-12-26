@@ -114,6 +114,9 @@ pub const MATT_PAVING: Mat = mat("paving-matt");
 /// Speckled granite without joints. The walls draw their own slabs.
 pub const WALL_GRAIN: Mat = mat("wall-grain");
 pub const ROOF_DECK: Mat = mat("roof-deck");
+/// Grey concrete blocks in a herringbone on the low platforms of Yangpyeong and Yongmun
+/// (53659, 53825). The picture covers 1.6 m, a block is 0.2 by 0.1 m, est.
+pub const BLOCK_PAVING: Mat = mat("paving-block");
 /// Tubes under an open roof. The world switches them off by day.
 pub const CANOPY_LAMP: Mat = mat("canopy-lamp");
 pub const PAVING_PITCH: f64 = 1.6;
@@ -603,9 +606,9 @@ pub fn through_rail(b: &Batch, doors: &[f64], start: f64, end: f64, edge: f64, s
     }
 }
 
-/// Square column head, flared from the shaft to a flat slab at `top`.
-pub fn column_head(b: &Batch, d: f64, x: f64, top: f64, r: f64, color: u32) {
-    let (low, high) = (r + 0.03, r + 0.24);
+/// Square column head, flared by `flare` from the shaft to a flat slab at `top`.
+pub fn column_head(b: &Batch, d: f64, x: f64, top: f64, r: f64, flare: f64, color: u32) {
+    let (low, high) = (r + 0.03, r + flare);
     let (y, h) = (top - 0.46, top - 0.13);
     let at = |k: usize, s: f64, v: f64| b.coord(d + [1., 1., -1., -1.][k % 4] * s, x + [-1., 1., 1., -1.][k % 4] * s, v);
     for k in 0..4 {
@@ -1523,6 +1526,7 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("paving-matt"),
     mat("paving-open"),
     mat("paving-worn"),
+    mat("paving-block"),
     mat("studs-open"),
     mat("paving-grain"),
     mat("paving-plank"),
@@ -1683,6 +1687,8 @@ pub fn finish_materials(kit: &Surfaces) {
         kit.set("paving-open", Material { map: stone, color: color(0xd2d2d0), roughness: 0.74, ..Material::standard() });
         if !WEB_LOOK {
             kit.set("paving-worn", kit.material(PAVING).plain_copy());
+            let blocks = canvas_map(512., 512., |c, _, _| blocks(c)).repeating();
+            kit.set("paving-block", Material { map: Some(Arc::new(blocks)), roughness: 0.88, ..Material::standard() });
             // Rougher than polished stone, or the light overhead leaves a white patch
             // on the floor that no photograph shows.
             set("paving-grain", canvas_map(1024., 1024., grained).repeating(), 0.5, 0.);
@@ -1887,6 +1893,26 @@ pub fn bucket_seats(b: &Batch, d: f64, x: f64, s: f64, f: f64, seats: &[u32], le
     b.face(Mat::SHADOW, d, wall - s * 0.3, f + 0.03, 1.2, length + 0.7, 0., 0xffffff, -HALF);
 }
 
+/// Blocks two units long and one wide, laid in a herringbone. It repeats after four units, so the
+/// picture of sixteen has no seam.
+fn blocks(c: &Pen) {
+    const UNIT: f64 = 32.;
+    c.set_fill_style(css("#5f6060"));
+    c.fill_rect(0., 0., 512., 512.);
+    for (row, col) in (0..16).flat_map(|row| (0..16).map(move |col| (row, col))) {
+        let [w, h] = match (col - row as i32).rem_euclid(4) {
+            0 => [2., 1.],
+            3 => [1., 2.],
+            _ => continue,
+        };
+        let v = 0x8c + (row * 7 + col * 13 + row * col * 5) % 5 * 5;
+        c.set_fill_style(hex(v as u32 * 0x01_01_01));
+        // A block over the edge comes in again on the other side.
+        for (x, y) in [(0., 0.), (-16., 0.), (0., -16.)] {
+            c.fill_rect((col as f64 + x) * UNIT + 1.5, (row as f64 + y) * UNIT + 1.5, w * UNIT - 3., h * UNIT - 3.);
+        }
+    }
+}
 /// Timber slab in a brushed steel frame with looped ends, along the walls
 /// of the Byeollae extension. Two thin bars divide the seat.
 pub fn loop_bench(b: &Batch, d: f64, x: f64, f: f64) {
@@ -2175,7 +2201,9 @@ pub fn floor_finish(route: &str, id: &str, outdoor: bool) -> Mat {
     } else if matches!(route, "Kd" | "Kg" | "Kh" | "Kl" | "Km")
         || route == "Ka" && mirrored(id)
         || route == "Ki" && id > "S15"
-        || route.starts_with("Ko") && id != "X110"
+        // The granite is polished at Seoul Station and Dongtan (416, 28403; 126, 6300), dull
+        // from Unjeongjungang to Yeonsinnae and at Seongnam (121, 122, 415, 123; 124, 6891).
+        || route.starts_with("Ko") && (WEB_LOOK && id != "X110" || matches!(id, "X106" | "X108" | "X111"))
     {
         // Ui-Sinseol lays polished speckled granite, which mirrors its lamps.
         // So does the pale granite of the Gimpo Goldline (#30567, #6715, #30585).

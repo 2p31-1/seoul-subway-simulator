@@ -7,7 +7,7 @@
 //! over the pavement to a door in the wall (25862, 28632, OSM 187161239).
 use super::line2_finish::LINE_TWO_HALL;
 use crate::canvas::{Align, Baseline, Font, canvas_map, css};
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::geom::{Vector3, v3};
 use crate::js;
 use crate::material::{Mat, Material, WEB_LOOK, mat};
@@ -480,15 +480,27 @@ fn hood(way: &Way, st: &Platform, e: &Exit, base: f64) {
     way.slab(Mat::LAMP, [-1.2, 1.2], [0.4, 0.5], [base + 2.83, base + 2.86], 0xf5f2e4);
 }
 
+const GURO_MOUTH: [f64; 2] = [-6655., 8991.5];
+
+/// 구로디지털단지 6번 출구의 계단이 고가 밑을 차지하는 거리인지. 여기에는 교각을 세우지 않는다. 벽과 계단의
+/// 옆벽이 선로 밑까지 올라간다. 벽 앞 2 m부터 계단 끝(어림 22 m)까지로 잡는다.
+pub(crate) fn in_guro_stair(c: &Course, d: f64) -> bool {
+    if crate::material::WEB_LOOK || !c.line.code.starts_with("K2") {
+        return false;
+    }
+    let Some(st) = c.stations.iter().find(|s| s.stop.code == "232") else { return false };
+    let (start, _) = cross_section(c, GURO_MOUTH[0], GURO_MOUTH[1], st.d);
+    (-2. ..22.).contains(&((d - start) * js::sign(st.d - start)))
+}
+
 /// Exit 6 of Guro Digital Complex (3706, 20261, 31677, OSM node 3404819664): a
 /// white wall closes the end of the station below the tracks, with a wide and a
 /// narrow flight behind chamfered openings. Coloured lines run over the wall.
 /// Returns how far from the middle of the station the hall has to reach.
 fn guro_wall(b: &Batch, st: &Platform, lo: f64, hi: f64) -> f64 {
-    const MOUTH: [f64; 2] = [-6655., 8991.5];
     const WHITE_WALL: u32 = 0xe9eae6;
     let c = &*b.course;
-    let (start, q) = cross_section(c, MOUTH[0], MOUTH[1], st.d);
+    let (start, q) = cross_section(c, GURO_MOUTH[0], GURO_MOUTH[1], st.d);
     let (middle, half) = ((lo + hi) / 2., (hi - lo) / 2.);
     let along = js::sign(st.d - start);
     let street = st.ground.unwrap_or(c.frame(st.d).y);

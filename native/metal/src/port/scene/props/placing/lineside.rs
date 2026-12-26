@@ -589,7 +589,7 @@ mod tests {
     /// Highest point of the gravel and the grass that are drawn at a place, up to `top`.
     fn bank_below(models: &[Model], [x, z]: [f64; 2], top: f64) -> f64 {
         let mut y = f64::NEG_INFINITY;
-        for draw in models.iter().flat_map(|m| &m.draws).filter(|d| d.instances.is_empty() && [Mat::STONE, mat("rail-bank")].contains(&d.material)) {
+        for draw in models.iter().flat_map(|m| &m.draws).filter(|d| d.instances.is_empty() && [Mat::STONE, mat("rail-shoulder"), mat("rail-bank")].contains(&d.material)) {
             let Shape::Standard(shape) = &draw.shape else { continue };
             for corners in shape.indices.chunks_exact(3) {
                 let [p, q, r] = [0, 1, 2].map(|i| shape.vertices[corners[i] as usize].position.map(f64::from));

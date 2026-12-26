@@ -98,6 +98,7 @@ mod unlike;
 mod verge;
 mod viaduct;
 mod walk_steps;
+mod water_towers;
 #[cfg(test)]
 mod whole_trees;
 mod yanghwa;
@@ -149,6 +150,7 @@ pub(crate) use under_viaduct::{changdong_island, gojan_railway_park, under_viadu
 pub(crate) use verge::{toe_drain, wall_door, wall_trough};
 pub(crate) use viaduct::{ROUND, arch, junction_bent, pier, round_color, round_pier};
 pub(crate) use walk_steps::walk_steps;
+pub(crate) use water_towers::{WATER_TOWERS, water_towers};
 pub(crate) use yanghwa::{yanghwa_ground, yanghwa_parking};
 // Called from the turnouts of the other lane once both are together.
 #[allow(unused_imports)]

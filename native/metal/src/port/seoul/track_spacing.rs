@@ -105,8 +105,8 @@ pub fn fit_sections(line: &crate::lines::Line, f: &[Vec<Point>], r: &[Vec<Point>
     let on = shared;
     let kkachisan = on && line == "K2D" && stops.last().is_some_and(|s| s.name == "까치산");
     if jangam || sinnae || kkachisan {
-        // Both directions use OSM way 321131946 at Jangam. The common
-        // vertices end at the turnout into 455642404 / 554737600. Sinnae is
+        // Both directions use one road at Jangam, OSM way 321131946 and the
+        // piece laid in 2026 (map/jangam.rs). The common vertices end at the turnout into 455642404 / 554737600. Sinnae is
         // the other end of Line 6, with one road at its platform. Extend
         // the single road past the drawable terminal margin to avoid a
         // second switch behind the stop. Other sections stay paired.
@@ -139,6 +139,18 @@ pub fn fit_sections(line: &crate::lines::Line, f: &[Vec<Point>], r: &[Vec<Point>
                 }
                 t.sections = Some(sections);
             }
+        }
+        return;
+    }
+    if on && line == "Kj" {
+        // One road at Balgok until the crossover to the road for Tapseok.
+        for (i, t) in tracks.iter_mut().enumerate() {
+            let mut sections = vec![RunningSection { metres: 3.86, single: None }; t.stops.len() - 1];
+            let d = t.stops.last().unwrap().d;
+            let at = if i > 0 { sections.len() - 1 } else { 0 };
+            let end = super::map::BALGOK_FORK;
+            sections[at].single = Some(if i > 0 { [d - end, d + 700.] } else { [-700., end] });
+            t.sections = Some(sections);
         }
         return;
     }
@@ -229,7 +241,7 @@ pub fn spacing(c: &Course, d: f64) -> f64 {
     let s = c.before(d);
     let Some(section) = sections.get(s.index) else { return 3.86 };
     let pair = section.single;
-    if matches!(&*c.line.code, "K6" | "K7") || &*c.line.code == "K2D" && c.line.shared {
+    if matches!(&*c.line.code, "K6" | "K7" | "Kj") || &*c.line.code == "K2D" && c.line.shared {
         return pair.map_or(section.metres, |p| section.metres * smoothstep(0., 122., js::max(p[0] - d, d - p[1])));
     }
     if let Some(p) = pair {
