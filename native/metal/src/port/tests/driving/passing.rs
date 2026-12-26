@@ -89,7 +89,23 @@ fn locals(key: &str, dir: f64, from: &str, most: usize) -> (BTreeMap<String, usi
                 (stood, here) = (0., 0);
             }
             still = if s.speed == 0. && s.phase == Phase::Driving { still + 0.1 } else { 0. };
-            assert!(still < 600., "{key} {dir} {} stands at {:.0}: {:?}", b.run.number, s.position, signals.cab);
+            if still >= 600. {
+                // Who stands where, to tell which of them wait for each other.
+                let near = |at: f64| (-500. ..9000.).contains(&(at - s.position));
+                for x in s.course.stations.iter().filter(|x| near(x.d)) {
+                    println!("  {:.0} {}", x.d, x.stop.name);
+                }
+                for g in signals.guests(time).filter(|g| near(g.at)) {
+                    println!("  {:.0} intercity on this road, {:.1} m/s", g.at, g.v);
+                }
+                for (i, at) in before.iter().copied().filter(|g| near(g.1)) {
+                    println!("  {at:.0} intercity {i}");
+                }
+                for t in signals.trains(time).filter(|t| near(t.at)) {
+                    println!("  {:.0} local {}, {:.1} m/s, standing {:?}, aside {}", t.at, t.id, t.v, t.standing, t.aside);
+                }
+                panic!("{key} {dir} {} stands at {:.0}: {:?}", b.run.number, s.position, signals.cab);
+            }
             assert_ne!(s.phase, Phase::Missed);
         }
     }
