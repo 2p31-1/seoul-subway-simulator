@@ -63,6 +63,7 @@ impl Planting<'_> {
         if code == "K7" && ttukseom_paved(x, z) || matches!(code, "Kc" | "K3") && oksu_path(x, z) || code == "Ka" && gyeyang_plot(x, z)
             || lot_ground(code, x, z)
             || court_ground(x, z, width)
+            || super::exit_path::taken(self.course, self.land, x, z, width)
             || landmark_ground(x, z, width)
             || design_ground(x, z, width)
             || square_ground(x, z, width)

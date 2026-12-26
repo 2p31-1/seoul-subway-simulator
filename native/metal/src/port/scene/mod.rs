@@ -1,4 +1,5 @@
 //! src/scene. One file per web module, named in snake case.
+pub mod exit_path;
 pub mod exit_seen;
 pub mod exit_shape;
 pub mod acoustic_wall;

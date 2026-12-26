@@ -386,6 +386,14 @@ fn covered(land: &(impl Land + ?Sized), e: &Entry, high: f64, dug: bool) -> Opti
     let on_walk = land.paving(e.x, e.z).is_finite();
     (top - high > REACH || top - high > LEAN_REACH && on_walk).then_some(top)
 }
+/// 땅 위에 그대로 서서 아직 어느 보도에도 이어지지 않은 출구인가.
+pub fn threshold_on_ground(land: &(impl Land + ?Sized), e: &Entry) -> bool {
+    let Some([_, high]) = ground_levels(land, e, land.dug(e)) else { return false };
+    if plain_halls() || elsewhere(e) || landing(land, e, high, land.dug(e)).is_some() {
+        return false;
+    }
+    matches!(joined(land, e, high, high + sill(e, false)), (None, None))
+}
 /// Where somebody stands who has just left an entrance.
 pub fn doorstep(land: &(impl Land + ?Sized), e: &Entry, x: f64, z: f64) -> f64 {
     ground_levels(land, e, land.dug(e)).and_then(|[_, high]| landing(land, e, high, land.dug(e))).unwrap_or_else(|| land.ground(x, z))
@@ -646,6 +654,9 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             if on.is_finite() {
                 strip([out, rise + 0.018, middle], [out + side, on + 0.028 - y, middle], [0., 1.]);
             }
+        }
+        if joins && to_street.is_none() && beside.is_none() {
+            super::exit_path::draw(b, land, e);
         }
         if court {
             let paving = |u: f64, v: f64| paving(u, v) - y;
