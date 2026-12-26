@@ -923,10 +923,18 @@ pub fn station_doors(
                 leaf.box_(Mat::PAINT, d + o * 0.2, px, f + 1.16, 0.038, 0.05, 0.05, if shin { 0xdadcdc } else { 0x7a2f63 });
             } else if let (Some(caution), true) = (labels.caution, (rim.is_some() || byeollae) && !(nine && id <= "925")) {
                 // A dark strip at waist height and a rounded notice above it.
-                if panes.is_none_or(|p| p.waist) {
+                if panes.is_none_or(|p| p.waist && p.strip.is_none()) {
                     leaf.box_(Mat::PAINT, mid, px, f + 1.1, 0.033, 0.085, span - 0.106, 0x3c4f57);
                 }
-                leaf.face(caution, mid, px + s * 0.018, f + 1.38, 0.62, 0.155, s * HALF, WHITE, 0.);
+                if let Some(color) = panes.and_then(|p| p.strip) {
+                    // The print stands on the left leaf, as seen from the platform.
+                    leaf.box_(Mat::PAINT, mid, px, f + 1.1, 0.035, 0.1, span - 0.106, color);
+                    if o * s * b.layout_sign(d) < 0. {
+                        leaf.face(caution, mid, px + s * 0.0195, f + 1.1, 0.7, 0.07, s * HALF, WHITE, 0.);
+                    }
+                } else {
+                    leaf.face(caution, mid, px + s * 0.018, f + 1.38, 0.62, 0.155, s * HALF, WHITE, 0.);
+                }
                 // Lines 5 and 6, the first doors of Line 7 and the Byeollae extension repeat it at the
                 // foot of the glass (#18798, #18526).
                 if panes.is_some_and(|p| p.foot) || byeollae {

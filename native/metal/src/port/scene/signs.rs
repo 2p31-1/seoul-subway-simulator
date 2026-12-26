@@ -1081,6 +1081,29 @@ impl Art {
         self.text(p, "발빠짐 주의!", 312., 48., 54., hex(0xf7cf55), 310., BOLD);
         self.text(p, "Watch your step", 312., 97., 28., IVORY, 280., Type { weight: 550, latin: true, ..BOLD });
     }
+    /// Line of small print with two red signs and a yellow one on the doors of
+    /// the western end of Line 7 (5614, 5501, 1300).
+    fn rush(&self, p: &Pen, ground: u32) {
+        p.set_fill_style(hex(ground));
+        p.fill_rect(0., 0., 960., 96.);
+        self.text(p, "무리한 승하차는 안전사고를 유발할 수 있습니다.", 330., 49., 36., IVORY, 620., BOLD);
+        for (x, strokes) in [(714., "M704 60L724 36M706 38L722 58"), (796., "M786 62L796 34L806 62M784 46H808")] {
+            p.set_fill_style(hex(0xc9343a));
+            p.begin_path();
+            p.arc(x, 48., 34., 0., 2. * js::PI);
+            p.fill();
+            p.set_fill_style(IVORY);
+            p.begin_path();
+            p.arc(x, 48., 25., 0., 2. * js::PI);
+            p.fill();
+            p.set_stroke_style(hex(0x2a2d30));
+            p.set_line_width(6.);
+            p.stroke_path(&Outline::svg(strokes));
+        }
+        p.set_fill_style(hex(0xf0c22e));
+        p.fill_path(&Outline::svg("M842 80L880 14L918 80Z"));
+        self.text(p, "!", 880., 58., 46., hex(0x24272c), 26., BOLD);
+    }
     fn tower_ad(&self, p: &Pen) {
         poster(p, 0);
         p.set_fill_style(hex(0x04345d));
@@ -1512,7 +1535,12 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let gate_ad = (nine_glass && matches!(code, "904" | "908" | "918"))
         .then(|| [m.make("gate-ad", GATE_NOTICE, PLAIN, |_, p| gate_notice(p)), m.make("gate-box", GATE_BOX, 1.25, |_, p| gate_box(p))]);
     let rim = matches!(route, "K5" | "K5M" | "K6" | "K7" | "K8") && door_finish(route, code).is_some_and(|d| d.rim.is_some());
-    let caution = m.make_if(nine_head(route, st.outside) || route == "Ke" || rim || super::open_station::byeollae_doors(route, code), "caution", (512, 128), PLAIN, Art::caution);
+    let strip = super::stations::door_heads::door_panes(route, code).and_then(|p| p.strip);
+    let caution = if let Some(color) = strip {
+        Some(m.make("rush", (960, 96), PLAIN, move |a, p| a.rush(p, color)))
+    } else {
+        m.make_if(nine_head(route, st.outside) || route == "Ke" || rim || super::open_station::byeollae_doors(route, code), "caution", (512, 128), PLAIN, Art::caution)
+    };
     let four = campaigns(code);
     let ads = [("poster0", four[0]), ("poster1", four[1]), ("poster2", four[2]), ("poster3", four[3])]
         .map(|(id, i)| {
