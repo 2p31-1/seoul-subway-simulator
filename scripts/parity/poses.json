@@ -4953,6 +4953,7 @@
 {"id": "fare-incheon2", "route": "Kb", "dir": 1, "station": "I221", "view": "free", "spot": [16, -1.2, 7.73], "yaw": 222, "pitch": -2, "fov": 66, "tags": ["fare"], "note": "인천 발매기: 사진 25933, 40619"},
 {"id": "fire-seolleung", "route": "K2", "dir": 1, "station": "선릉", "view": "free", "spot": [-14, 2.6, 2.75], "yaw": 42, "pitch": -2, "fov": 66, "tags": ["fare"], "note": "강철 소화전함: 사진 3534"},
 {"id": "fire-gyodae", "route": "K2", "dir": 1, "station": "교대", "view": "free", "spot": [-14, 2.6, 2.75], "yaw": 42, "pitch": -2, "fov": 66, "tags": ["fare"], "note": "강철 소화전함: 사진 26249, 33621"},
-{"id": "fire-hwagye", "route": "Kl", "dir": 1, "station": "화계", "view": "free", "spot": [-2, 2.4, 2.75], "yaw": 40, "pitch": -2, "fov": 66, "tags": ["fare"], "note": "흰 소화전함: 사진 965"}
+{"id": "fire-hwagye", "route": "Kl", "dir": 1, "station": "화계", "view": "free", "spot": [-2, 2.4, 2.75], "yaw": 40, "pitch": -2, "fov": 66, "tags": ["fare"], "note": "흰 소화전함: 사진 965"},
+{"id": "tower-gwacheon", "route": "K4", "dir": 1, "station": "과천", "view": "free", "world": [1733.85, 50.77, 14715.78, 1742.35, 51.07, 14716.00], "fov": 62, "tags": ["street", "lift"], "note": "초록 유리 승강기 탑: 사진 23517"}
 ]
 }

@@ -9,7 +9,7 @@
 use crate::canvas::{Align, Baseline, Font, canvas_map, css};
 use crate::geom::v3;
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, Material, mat};
 use crate::scene::geometry::Batch;
 use crate::scene::land::Land;
 use std::sync::Arc;
@@ -118,6 +118,16 @@ fn band_sign(b: &Batch, band: Band) -> Mat {
     key
 }
 
+/// Panes whose green or blue is seen against the shaft (23918, 23517). The usual
+/// glass shows next to nothing of its colour.
+fn deep_glass(b: &Batch) -> Mat {
+    let name = "lift-deep-glass";
+    if !b.kit.has(mat(name)) {
+        b.kit.set(name, Material { transparent: true, opacity: 0.46, depth_write: false, roughness: 0.1, metalness: 0.15, ..Material::standard() });
+    }
+    mat(name)
+}
+
 pub fn street_lifts(b: &Batch, land: &dyn Land, tile: (i32, i32)) {
     let at_tile = |e: &&Lift| (js::floor(e.x / 176.) as i32, js::floor(e.z / 176.) as i32) == tile;
     for e in LIFTS.iter().filter(at_tile) {
@@ -137,6 +147,7 @@ pub fn street_lifts(b: &Batch, land: &dyn Land, tile: (i32, i32)) {
         let at = |u: f64, h: f64, v: f64| v3(e.x + c * u + s * v, y + h, e.z - s * u + c * v);
         let skirt = y - low + 0.2;
         let &Lift { glass, frame, base, .. } = e;
+        let pane = if glass >> 16 < 0x80 { deep_glass(b) } else { Mat::GLASS };
         block(Mat::GRANITE, 0., -skirt / 2. + 0.02, -0.7, SIZE, skirt, SIZE + 1.4, 0xb0aea7);
         // Three glazed sides on a stone plinth. The door side stays clear below.
         if base > 0. {
@@ -146,15 +157,15 @@ pub fn street_lifts(b: &Batch, land: &dyn Land, tile: (i32, i32)) {
             }
         }
         let (mid, tall) = ((base + height) / 2., height - base);
-        block(Mat::GLASS, 0., mid, r - 0.05, SIZE - 0.1, tall, 0.04, glass);
+        block(pane, 0., mid, r - 0.05, SIZE - 0.1, tall, 0.04, glass);
         for o in [-1., 1.] {
-            block(Mat::GLASS, o * (r - 0.05), mid, 0., 0.04, tall, SIZE - 0.1, glass);
+            block(pane, o * (r - 0.05), mid, 0., 0.04, tall, SIZE - 0.1, glass);
         }
-        block(Mat::GLASS, 0., (2.55 + height) / 2., -r + 0.05, SIZE - 0.1, height - 2.55, 0.04, glass);
+        block(pane, 0., (2.55 + height) / 2., -r + 0.05, SIZE - 0.1, height - 2.55, 0.04, glass);
         for o in [-1., 1.] {
-            block(Mat::GLASS, o * 1.08, 1.28, -r + 0.05, 0.7, 2.5, 0.04, glass);
+            block(pane, o * 1.08, 1.28, -r + 0.05, 0.7, 2.5, 0.04, glass);
         }
-        block(Mat::GLASS, 0., height + 0.02, 0., SIZE, 0.05, SIZE, glass);
+        block(pane, 0., height + 0.02, 0., SIZE, 0.05, SIZE, glass);
         // Steel posts, two rails and the head frame.
         for u in [-1., 1.] {
             for v in [-1., 1.] {
@@ -174,7 +185,7 @@ pub fn street_lifts(b: &Batch, land: &dyn Land, tile: (i32, i32)) {
             block(Mat::STEEL, o * 0.27, 1.08, -0.52, 0.52, 2.1, 0.03, 0xb7bcbd);
         }
         // Glass awning on two stays over the door.
-        b.quad(Mat::GLASS, at(-1.35, 2.62, -r), at(1.35, 2.62, -r), at(1.35, 2.78, -r - 1.15), at(-1.35, 2.78, -r - 1.15), glass, 1.);
+        b.quad(pane, at(-1.35, 2.62, -r), at(1.35, 2.62, -r), at(1.35, 2.78, -r - 1.15), at(-1.35, 2.78, -r - 1.15), glass, 1.);
         for o in [-1., 1.] {
             b.rod(Mat::STEEL, at(o * 1.2, 3.6, -r), at(o * 1.2, 2.8, -r - 1.05), 0.022, frame, 0.);
         }
