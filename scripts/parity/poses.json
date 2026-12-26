@@ -5080,7 +5080,7 @@
 {"id": "inc-end-geomam-u", "route": "Kb", "dir": -1, "station": "I207", "offset": -60, "view": "front", "note": "검바위 쪽에서 들어가며 본 끝벽", "time": "12:00", "tags": ["inc", "ends"]},
 {"id": "inc-fire-i209", "route": "Kb", "dir": 1, "station": "I209", "offset": 0, "spot": [-15.8, 3, 2.75], "yaw": 66, "view": "free", "note": "비상전화, 소화전 함, 역명판과 벽의 단", "time": "12:00", "tags": ["inc", "ends"]},
 {"id": "inc-wall-i212", "route": "Kb", "dir": 1, "station": "I212", "offset": 0, "spot": [15.4, 2.6, 2.75], "yaw": 42, "view": "free", "note": "역명판, 공기 청정기, 의자. 사진 41260과 41264", "time": "12:00", "tags": ["inc", "wall"]},
-{"id": "inc-wall-i220", "route": "Kb", "dir": 1, "station": "I220", "offset": 0, "spot": [-22, 3, 2.75], "yaw": 30, "view": "free", "note": "벽의 단과 짙은 아랫단. 사진 23131", "time": "12:00", "tags": ["inc", "wall"]},
+{"id": "inc-wall-i220", "route": "Kb", "dir": 1, "station": "I220", "offset": 0, "spot": [-16.6, 2.3, 2.75], "yaw": 48, "view": "free", "note": "벽의 단과 짙은 아랫단. 사진 23131", "time": "12:00", "tags": ["inc", "wall"]},
 {"id": "inc-wall-i221", "route": "Kb", "dir": 1, "station": "I221", "offset": 0, "spot": [10, 2.6, 2.75], "yaw": 25, "view": "free", "note": "붉은 기둥과 벽의 줄눈. 사진 43182와 3061", "time": "12:00", "tags": ["inc", "wall"]},
 {"id": "inc-air-i221", "route": "Kb", "dir": 1, "station": "I221", "offset": 0, "spot": [17.6, 0.9, 2.75], "yaw": 90, "view": "free", "note": "역명판 아래 의자와 공기 청정기. 사진 34554", "time": "12:00", "tags": ["inc", "wall"]},
 {"id": "inc-wall-i201", "route": "Kb", "dir": 1, "station": "I201", "offset": 0, "spot": [-13, 3, 2.75], "yaw": 40, "view": "free", "note": "지상 승강장의 역명판. 사진 34167", "time": "12:00", "tags": ["inc", "wall"]},
