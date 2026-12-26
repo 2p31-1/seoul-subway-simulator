@@ -35,6 +35,7 @@ pub enum Inlay {
     /// Pale bands from the doors past the middle, and between them dark ones that
     /// come from the wall.
     Stagger,
+    /// One dark bar at every column, from there to the wall.
     Long,
     Weave,
     Chevron,
@@ -1799,6 +1800,22 @@ impl Room<'_> {
             b.sweep(stone, a, z, &[P(at(width - 0.36), f + 0.005), P(at(width - 0.02), f + 0.005)], color, 1., 3.2);
             return;
         }
+        if kind == Inlay::Long {
+            // One bar in line with every column, across the aisle behind it
+            // (#407, #960, #994, #1002, #579, #581). Migeum has them without
+            // columns (#961). Lengths are estimates from the columns.
+            let (pitch, first, last) = match &fit.columns {
+                _ if from < 0. => (9.6, middle - 1.25, middle + 1.25),
+                Some(c) => (c.pitch, c.u + c.r + 0.45, width - 0.3),
+                None => (9.6, width - 3.2, width - 0.7),
+            };
+            for d in self.marks(pitch, pitch / 2.) {
+                if !self.in_well(d, 2.) {
+                    b.box_(stone, d, at((first + last) / 2.), f + 0.004, last - first, 0.007, 0.2, color);
+                }
+            }
+            return;
+        }
         if kind == Inlay::Stagger {
             // Photos 24887, 18826 and 19681. The spacing is an estimate.
             for (i, d) in self.marks(2.4, 0.).into_iter().enumerate() {
@@ -2015,8 +2032,6 @@ impl Room<'_> {
             let u = from + (to - from) * [0.16, 0.62, 0.36, 0.84, 0.5][(i % 5.) as usize];
             if kind == Inlay::Squares {
                 b.box_(stone, d, at(u), f + 0.004, 0.58, 0.007, 0.58, color);
-            } else if kind == Inlay::Long {
-                b.box_(stone, d, at(u), f + 0.004, 0.15, 0.007, 1.18, color);
             } else {
                 b.box_(stone, d, at(u), f + 0.004, 1.18, 0.007, 0.15, color);
             }
