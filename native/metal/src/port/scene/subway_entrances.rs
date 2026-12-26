@@ -18,7 +18,7 @@ use super::stations::hall_stands::plain_halls;
 use super::stations::street_lifts::at_street_lift;
 use super::stations::suin_exit::{front_parts, sheet, suin};
 use super::stations::exit_form::{
-    GUIDE, PANE, RISER, Site, barrel_roof, cap_roof, escalator_heads, exit_form, exit_pole, flare_roof, front_steps, front_visor, iron_rail, lanes,
+    GUIDE, PANE, RISER, Site, barrel_roof, cap_roof, escalator_heads, exit_form, facility_plate, exit_pole, flare_roof, front_steps, front_visor, iron_rail, lanes,
     pier_roof, pier_signs, roof_head, round_walls, sloped_roof, stone_posts, truss_roof, lean_side, steps_reach, studs,
 };
 use crate::canvas::{Align, Baseline, Font, canvas_map, hex};
@@ -640,8 +640,13 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 block(pane, u, 1.91, 0., 0.029, 1.69, l - 0.22, tone)
             }
         }
-        if kind.stone {
+        // Posts stand before the lattice beams as well (#1128, #18999).
+        let posts = kind.stone || form.truss;
+        if posts {
             stone_posts(b, e, &site);
+        }
+        if posts || form.pier {
+            facility_plate(b, e, &site, &form);
         }
         if kind.iron {
             iron_rail(b, e, &site);

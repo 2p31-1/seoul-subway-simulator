@@ -623,6 +623,50 @@ pub fn stone_posts(b: &Batch, e: &Entrance, s: &Site) {
     }
 }
 
+/// Grey plate of the city's operator about the facilities for the disabled, on
+/// the left post of the mouth: 1128, 20856, 1127 and 28352. At one exit of five
+/// it hangs on the right (20767).
+pub fn facility_plate(b: &Batch, e: &Entrance, s: &Site, form: &ExitForm) {
+    if !matches!(form.pole, Some(Totem::Teal | Totem::Black)) {
+        return;
+    }
+    let key = mat("Seoul exit facilities");
+    if !b.kit.has(key) {
+        let map = canvas_map(128., 256., |c, w, h| {
+            c.set_fill_style(css("#6f777c"));
+            c.fill_rect(0., 0., w, h);
+            c.set_fill_style(css("#eef0ef"));
+            c.set_stroke_style(css("#eef0ef"));
+            c.begin_path();
+            c.arc(57., 34., 9., 0., js::PI * 2.);
+            c.fill();
+            c.set_line_width(8.);
+            c.begin_path();
+            c.move_to(58., 48.);
+            c.line_to(61., 84.);
+            c.line_to(85., 84.);
+            c.line_to(94., 109.);
+            c.stroke();
+            c.begin_path();
+            c.arc(60., 96., 24., 0.3, js::PI * 1.35);
+            c.stroke();
+            c.set_text_align(Align::Center);
+            c.set_text_baseline(Baseline::Middle);
+            for (text, y, size) in [("편의시설", 150., 25.), ("이용안내", 179., 25.), ("Accessibility", 212., 14.), ("information", 230., 14.)] {
+                c.set_font(Font::new(&FACE, 700, size));
+                c.fill_text(text, w / 2., y, w - 14.);
+            }
+        });
+        b.kit.sign("Seoul exit facilities", &Arc::new(map), 0.7);
+    }
+    b.own_sign(key);
+    let front = -e.length / 2.;
+    // In front of the engraved post, or of the pier over its base.
+    let (u, v, h) = if form.pier { (e.width / 2. - 0.19, front - 0.03, 0.97) } else { (e.width / 2. - 0.17, front - 0.046, 0.9) };
+    (s.block)(Mat::STEEL, u, h, v, 0.33, 0.66, 0.014, 0x5c6367);
+    (s.block)(key, u, h, v - 0.0095, 0.32, 0.64, 0.005, 0xffffff);
+}
+
 /// Granite walls without a railing. Their rounded tops climb towards the far
 /// end, where a straight wall closes the well.
 pub fn round_walls(b: &Batch, e: &Entrance, s: &Site) {
