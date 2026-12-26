@@ -9,11 +9,13 @@ import pickle,sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent/'town'))
 from lib import *
-STEP=8
+STEP=8; JOIN=656
 # 이름, 이어지는 OSM 길, 물가 관계, 물의 절반 너비(관계가 없을 때), 둑에서 물까지(사진에서 어림), 옹벽 물길인가, 자르는 자리
 STREAMS=[
- # 의정부의 부용천을 지나 중랑천으로. 남쪽 끝은 seoul-han-water의 중랑천이 시작하는 곳이다.
- ('부용천',[468745010,871750510],16259781,None,4.2,0,lambda x,z:(z<-19343 or x<9500) and z<-16384),
+ # 의정부의 부용천을 지나 중랑천으로. 군자교 밑에서 seoul-han-water의 중랑천으로 이어진다(han-water.py가 거기서 나눈다).
+ ('부용천',[468745010,871750510],16259781,None,4.2,0,lambda x,z:(z<-19343 or x<9500) and z<JOIN),
+ # 석계역 서쪽의 복개가 끝나는 곳부터
+ ('우이천',[701286549],16259781,None,4.2,0,lambda x,z:True),
  ('회룡천',[455630435],None,4.5,3.2,0,lambda x,z:True),
  ('신갈천',[554718315],718114705,None,4.,0,lambda x,z:x>12150 and (x<14205 or z>32560)),
  ('도림천',[877773357],11576503,None,4.6,1,lambda x,z:True),
@@ -21,8 +23,8 @@ STREAMS=[
  ('도림천 위쪽',[389628717],11576503,None,4.6,1,lambda x,z:x<-4950),
 ]
 WALK=2.7            # 차도 옆 보도
-# 물가에 선 역 출구. 출구에서 둑의 끝까지 ROOM만큼 두고, 모자라면 물도 좁힌다(scene/stations/house_doors_*.rs의 자리: 지석, 곤제)
-EXITS=[(14045.95,32908.42),(9379.65,-20499.39)]; ROOM=6.5
+# 물가에 선 역 출구. 출구에서 둑의 끝까지 ROOM만큼 두고, 모자라면 물도 좁힌다(scene/stations/house_doors_*.rs의 자리: 지석, 곤제, 석계 4·7)
+EXITS=[(14045.95,32908.42),(9379.65,-20499.39),(7846.17,-5414.12),(7706.42,-5373.83)]; ROOM=6.5
 # 물길을 덮은 광장. 구로디지털단지역 6번 출구 앞(사진 20261), 역의 벽 뒤 20 m에서 시흥대로 다리까지. 동서의 끝은 어림이다.
 LIDS=[('도림천',-6684,-6631)]
 def unit(v): return v/np.hypot(*v)
@@ -81,7 +83,7 @@ def build():
         # 둑이 바깥으로 갈 수 있는 거리. 차도와 보도, 건물, 선로를 비켜 간다.
         far=np.full((len(p),2),0.); over=np.zeros(len(p),bool)
         for i in range(len(p)):
-            want=w[i]+(1. if walled else 17.)
+            want=w[i]+(1. if walled else 27. if name=='부용천' and p[i][1]>-16384 else 17.)      # 하류는 둔치가 넓다(56236)
             for k,side in enumerate((1,-1)):
                 ray=geo.LineString([p[i],p[i]+m[i]*side*(want+20)]); best=want
                 for j in tree.query(ray.buffer(9)):

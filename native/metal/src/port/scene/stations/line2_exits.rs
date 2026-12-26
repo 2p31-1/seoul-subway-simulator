@@ -2,7 +2,8 @@
 //! on one pavement climb towards each other to the same landing of the hall:
 //! exits 7 and 8 of Ttukseom (18466, 20695, 29767, 31737), exits 1 and 4 of
 //! Guui (19334, 19872, 28301, 29770). The feet follow the numbered entrances
-//! of OSM. The other flights repeat the photographed ones, and heights and
+//! of OSM. Where the carriageway of the map covers one, foot and landing are
+//! moved sideways to the pavement beyond it. The other flights repeat the photographed ones, and heights and
 //! sizes are estimates in metres. Exit 4 of Hanyang University is a footbridge
 //! over the pavement to a door in the wall (25862, 28632, OSM 187161239).
 use super::line2_finish::LINE_TWO_HALL;
@@ -42,25 +43,25 @@ const fn exit(station: &'static str, code: &'static str, number: &'static str, f
     Exit { station, code, number, foot, landing, roof }
 }
 static EXITS: [Exit; 16] = [
-    exit("뚝섬", "210", "1", [6047., 2036.], [6066., 2043.], Roof::Slab),
-    exit("뚝섬", "210", "2", [6083.9, 2047.9], [6066., 2043.], Roof::Arch),
+    exit("뚝섬", "210", "1", [6049.5, 2030.5], [6068.5, 2037.5], Roof::Slab),
+    exit("뚝섬", "210", "2", [6085.4, 2044.2], [6067.5, 2039.3], Roof::Arch),
     exit("뚝섬", "210", "3", [6209.8, 2094.7], [6228., 2102.], Roof::Arch),
-    exit("뚝섬", "210", "4", [6273.9, 2119.7], [6228., 2102.], Roof::Slab),
-    exit("뚝섬", "210", "5", [6249.7, 2145.], [6214., 2136.], Roof::Slab),
+    exit("뚝섬", "210", "4", [6272.5, 2119.2], [6228., 2102.], Roof::Slab),
+    exit("뚝섬", "210", "5", [6248.5, 2148.], [6212.8, 2139.], Roof::Slab),
     exit("뚝섬", "210", "6", [6195.1, 2128.4], [6214., 2136.], Roof::Arch),
-    exit("뚝섬", "210", "7", [6076.3, 2078.1], [6058., 2069.], Roof::Arch),
-    exit("뚝섬", "210", "8", [6039.2, 2056.4], [6058., 2069.], Roof::Slab),
+    exit("뚝섬", "210", "7", [6074.5, 2082.2], [6056.2, 2073.1], Roof::Arch),
+    exit("뚝섬", "210", "8", [6036.4, 2062.5], [6055.2, 2075.1], Roof::Slab),
     exit("구의", "213", "1", [9466.9, 3217.8], [9507., 3205.], Roof::Glass),
     exit("구의", "213", "4", [9473.8, 3242.3], [9512., 3230.], Roof::Slab),
     exit("구의", "213", "2", [9633.6, 3167.7], [9594., 3180.], Roof::Glass),
     exit("구의", "213", "3", [9644.5, 3188.7], [9604., 3201.], Roof::Slab),
     // Guro Digital Complex (28528). The viaduct is on the left of who climbs.
-    exit("구로디지털단지", "232", "1", [-6707.9, 8992.4], [-6683., 8997.], Roof::Open),
+    exit("구로디지털단지", "232", "1", [-6706.6, 8987.3], [-6681.7, 8991.9], Roof::Open),
     // Konkuk University (1378, 4716, 7603). The strips beside the hall in the
     // outline of the station, OSM 628519406, give the way they climb.
     exit("건대입구", "212", "2", [8171.2, 2870.6], [8124., 2850.], Roof::Slab),
-    exit("건대입구", "212", "5", [8165.6, 2893.5], [8141., 2884.], Roof::Slab),
-    exit("건대입구", "212", "6", [7991., 2824.], [8011., 2832.5], Roof::Slab),
+    exit("건대입구", "212", "5", [8163.3, 2899.], [8138.7, 2889.5], Roof::Slab),
+    exit("건대입구", "212", "6", [7990.8, 2824.6], [8010.8, 2833.1], Roof::Slab),
 ];
 const WIDE: f64 = 1.95;
 /// Hall floor below the rail, as in line2_elevated.
@@ -670,6 +671,7 @@ fn fence(way: &Way, from: [f64; 3], to: [f64; 3]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::seoul_land::{LandData, rail_pier_clear};
     #[test]
     fn exits_climb_towards_the_hall() {
         for e in &EXITS {
@@ -677,5 +679,27 @@ mod tests {
             assert!((12. ..60.).contains(&long), "{} {}", e.station, e.number);
             assert!(at_viaduct_stairs(e.foot[0], e.foot[1], 0.1) && viaduct_stairs(e.station, e.number));
         }
+    }
+    /// `flight` leaves an exit out where a carriageway covers its foot, and the
+    /// entrance of the table is not drawn there either.
+    #[test]
+    fn no_carriageway_covers_the_foot_of_an_exit() {
+        let maps = LandData::load().unwrap();
+        let mut wrong = vec![];
+        for e in &EXITS {
+            let (dx, dz) = (e.landing[0] - e.foot[0], e.landing[1] - e.foot[1]);
+            let long = js::hypot(&[dx, dz]);
+            let (dx, dz) = (dx / long, dz / long);
+            let covered = [0., 2., 4., 6.].into_iter().any(|t| {
+                [-WIDE, 0., WIDE].into_iter().any(|u| {
+                    let (x, z) = (e.foot[0] + dx * t - dz * u, e.foot[1] + dz * t + dx * u);
+                    !rail_pier_clear(&maps.streets, &maps.yards, x, z, 0.2, false)
+                })
+            });
+            if covered {
+                wrong.push((e.station, e.number));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:?}");
     }
 }
