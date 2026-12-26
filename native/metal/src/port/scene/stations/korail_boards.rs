@@ -53,6 +53,8 @@ fn second_name(route: &str, code: &str) -> Option<&'static str> {
         ("K1", "115") => "(도봉구청)",
         ("K1", "118") => "(인덕대학)",
         ("K1", "147") => "(서울신대)",
+        // 3542
+        ("K1", "161") => "(차이나타운)",
         ("K1", "P148") => "(성결대학교)",
         ("K1", "P150") => "(지샘병원)",
         ("K1", "P151") => "(한세대)",
@@ -119,7 +121,7 @@ pub fn blue_board(line: &Line, stop: &Stop) -> Option<Panel> {
         _ => return None,
     }
     let disc = match route {
-        "Kc" | "Kf" if green_disc(&line.code, &stop.code) => Disc::Full(hex(0x1f9c86), hex(0x19688f), WHITE),
+        "Kc" | "Kf" if green_disc(route, &stop.code) => Disc::Full(hex(0x1f9c86), hex(0x19688f), WHITE),
         "K4" if !matches!(number, 443 | 453) => Disc::Full(hex(0x3aa3d6), hex(0x3aa3d6), WHITE),
         "Kd" if yellow_disc(&stop.code) => Disc::Full(hex(0xf6b52c), hex(0x9a8a55), INK),
         _ => Disc::Open,

@@ -636,8 +636,8 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
             }
             for offset in [-64., 0., 64.] {
                 let d = st.d + offset;
-                b.box_(Mat::PAINT, d, back, y + 2.4, 0.31, 1.17, 7.36, 0xd7ddd8);
-                b.face(labels.exterior, d, back + s * 0.17, y + 2.4, 7.1, 0.88, s * HALF, WHITE, 0.);
+                b.box_(Mat::PAINT, d, back, y + 2.4, 0.31, 1.17, 4.66, 0xd7ddd8);
+                b.face(labels.exterior, d, back + s * 0.17, y + 2.4, 4.4, 0.88, s * HALF, WHITE, 0.);
                 // The name hangs from the roof, clear of the posts (27301).
                 let bay = (z - a) / 34.;
                 let d = a + js::round((d - a) / bay) * bay;

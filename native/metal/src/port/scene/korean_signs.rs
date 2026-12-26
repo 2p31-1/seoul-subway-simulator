@@ -422,7 +422,7 @@ pub(super) fn plain_face(code: &str) -> bool {
 }
 /// Surface stations of the Suin section with a blue board above the way in.
 pub(super) fn suin_gate(code: &str) -> bool {
-    plain_face(code) || code == "K259"
+    plain_face(code) || matches!(code, "K233" | "K259")
 }
 /// Those with a name pylon in the forecourt.
 pub(super) fn pylons(code: &str) -> bool {

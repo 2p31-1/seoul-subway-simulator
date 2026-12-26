@@ -2575,7 +2575,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             } else if i % 3. == 0. && !uline && !uncheon && !sheets {
                 let mid = between_piers(c, st, mid, 2.5, 0.);
                 // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
-                let old = matches!(&*c.line.code, "K4" | "Kc" | "Kf");
+                let old = matches!(c.line.code.get(..2), Some("K4" | "Kc" | "Kf"));
                 let hung = labels.plaque.as_ref().filter(|_| old || labels.korail);
                 let (wide, high) = hung.map_or((3.38, 0.704), |p| (p.width, p.height));
                 let canopy = matches!(c.line.code.as_bytes(), [b'K', b'c' | b'f', ..]) && st.stop.code != "P313";
