@@ -51,7 +51,7 @@ fn a_trip_to_dongtan_meets_the_trains_of_the_timetable() {
         while s.elapsed < 2400. && s.phase != Phase::End {
             s.step(0.25);
             let time = s.service_time();
-            traffic.update(&c, s.position, s.elapsed, None, s.signals.as_ref());
+            traffic.update(&c, s.plan.service.as_deref(), s.position, s.elapsed, None, s.signals.as_ref());
             // 화면에 나올 만큼 가까운 GTX.
             let near = service
                 .opposing
