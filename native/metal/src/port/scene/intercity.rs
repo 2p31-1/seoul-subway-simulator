@@ -90,7 +90,7 @@ impl Roads {
     }
     /// From where to where along the player's way trains of a kind share the mains.
     pub fn corridor(&self, c: &Course, kind: IntercityKind) -> Option<(f64, f64)> {
-        let road = self.jungang?;
+        let road = self.jungang.or(self.suseo)?;
         let east = if kind == IntercityKind::Cheongchun { self.chuncheon? } else { road.east };
         let (a, b) = (road.west * c.dir, east * c.dir);
         // The sidings beyond a terminus are not part of the course, whose rails go on there.
@@ -115,11 +115,10 @@ impl Roads {
             return within.then(|| ends::axis(c, d, down, main).unwrap_or(main));
         }
         if let Some(road) = self.suseo {
-            // Two tracks for all trains: one ahead of the player on the same
-            // track is never in sight, so only the other direction is shown.
-            // At the stations they keep to the straight road in the middle.
+            // Two tracks for all trains. At the stations these keep to the straight road in the middle.
             let at = d * c.dir;
-            return (path.forward < 0. && at >= road.west && at <= road.east).then(|| far_siding_at(c, d));
+            let within = at >= road.west && at <= road.east;
+            return within.then(|| if path.forward < 0. { far_siding_at(c, d) } else { siding_at(c, d) });
         }
         if let Some(han) = han_layout(c, d) {
             // A Gyeongbu express player may already be on the main pair.
