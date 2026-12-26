@@ -628,6 +628,29 @@ mod tests {
             }
         }
     }
+    /// 출구의 계단은 `subway_entrances`가 비워 두므로 여기서 그리지 않으면 드나들 곳이 없다.
+    #[test]
+    fn sheds_have_their_stairs_to_the_street() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let (plan, tracks) = departure(&db, "K2", 0, 1., None, None);
+        let c = Arc::new(Course::new(&plan.line, 1., &tracks));
+        let kit = Surfaces::open();
+        let mut missing = vec![];
+        for (code, numbers) in [("210", "12345678"), ("213", "1234"), ("232", "16")] {
+            let st = c.stations.iter().find(|s| s.stop.code == code && !s.absent).unwrap();
+            drop(Station::new(&c, &kit, st, &net));
+            for number in numbers.chars() {
+                if !kit.has(crate::material::mat(&format!("Seoul station front exit board {code} {number}"))) {
+                    missing.push(format!("{code}-{number}"));
+                }
+            }
+        }
+        assert!(missing.is_empty(), "{missing:?}");
+    }
     /// What a train of either direction sees in the sheds stands at one place on
     /// the ground: name boards, hydrants, machines and the sashes that slide.
     #[test]

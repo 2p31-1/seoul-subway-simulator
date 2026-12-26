@@ -17,6 +17,8 @@ use crate::model::{Draw, Model};
 use std::sync::Arc;
 
 pub const WATER: Mat = mat("seoul-water");
+/// 냇물. 좁고 얕아 하늘빛보다 바닥과 둑의 빛이 짙다(51944, 46008, 41812).
+pub const STREAM: Mat = mat("seoul-stream");
 /// `waterVertex` and `waterPixel` with SEOUL defined.
 pub fn water_material(kit: &Surfaces) {
     let number = |v: f64| Param::from(v);
@@ -27,10 +29,14 @@ pub fn water_material(kit: &Surfaces) {
         ("reflection", number(0.)),
         ("mirrorLevel", number(0.)),
     ];
-    let program = Material::custom(Program("seoul-water"));
-    kit.set("seoul-water", Material { fog: true, params, ..program });
+    for key in ["seoul-water", "seoul-stream"] {
+        let program = Material::custom(Program("seoul-water"));
+        kit.set(key, Material { fog: true, params: params.clone(), ..program });
+    }
     // Not from `Surfaces.set` on the web: unseen from under the water.
-    kit.edit(WATER, false, |m| m.side = Side::Front);
+    for key in [WATER, STREAM] {
+        kit.edit(key, false, |m| m.side = Side::Front);
+    }
 }
 
 /// The camera as far as the water needs it.
@@ -188,10 +194,16 @@ impl Rivers {
             let dim = if weather == Weather::Rain { 0.78 } else { 0.92 };
             tint = rgb(1.17 * dim, 0.90 * dim, 0.76 * dim);
         }
-        kit.edit(WATER, false, |m| {
-            m.set_param("phase", time % 2056.);
-            m.set_param("tint", vec![tint.r, tint.g, tint.b]);
-        });
+        let murky = match mode {
+            LightMode::Day => rgb(1.02, 0.86, 0.66),
+            _ => rgb(tint.r, tint.g * 0.95, tint.b * 0.82),
+        };
+        for (key, tint) in [(WATER, tint), (STREAM, murky)] {
+            kit.edit(key, false, |m| {
+                m.set_param("phase", time % 2056.);
+                m.set_param("tint", vec![tint.r, tint.g, tint.b]);
+            });
+        }
     }
     /// Render the skyline and bridge from below the waterline. Reuse the
     /// small view between updates, while the waves themselves move every

@@ -1231,6 +1231,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let wells: Vec<f64> = aprons.iter().map(|p| stair_axis(p.left, p.right, p.fence)).collect();
         plan_under_hall(&b.course, st, aprons, f, platform_access(&b.course, st), Some(&wells));
         line_two_elevated(b, st, aprons, labels, f, gap);
+        super::stations::line2_exits::viaduct_exits(b, st, aprons[0].left - 0.2, aprons[1].right + 0.2);
         catenary(b, st, aprons[0].left, aprons[1].right, false, true, None);
         return;
     }
