@@ -147,12 +147,24 @@ fn moves(code: f64) -> bool {
 /// the track: 32430, 32425, 232, 35218, 32397, 32393, 734, 32380, 40980, 50536,
 /// 20098, 32363, 32359, 42690, 32347, 18802, 52322, 6723 and 494. At 911 and 916
 /// only the escalator shows (32388, 26128) and the stairs follow the others.
-/// Some have a second escalator, for which these flights are too narrow.
+/// Some have a second escalator, for which these flights are too narrow where
+/// columns stand before the wall. Eonju has none and room for it.
 fn beside(code: f64) -> bool {
     if WEB_LOOK {
         return code == 926. || code == 934.;
     }
     matches!(code as u32, 903 | 904 | 906 | 908..=912 | 914..=922 | 926 | 930 | 933 | 934)
+}
+/// Eonju has two escalators along the wall and the stairs beside them: photo
+/// 18802. This is the width of each, by the scale of the stairs next to it.
+fn pair_belt(code: f64) -> Option<f64> {
+    (code == 926. && !WEB_LOOK).then_some(1.06)
+}
+/// Sapyeong has two escalators at the end the trains leave by (23480) and broad
+/// stone stairs at the other (27314, 33805). Both photographs show one platform
+/// each, and the other is taken to be alike.
+fn forward_only(code: f64) -> bool {
+    code == 924. && !WEB_LOOK
 }
 /// What stands before the escalators.
 #[derive(Clone, Copy, PartialEq)]
@@ -207,14 +219,18 @@ fn landing(b: &Batch, along: &dyn Fn(f64) -> f64, [x, f, half]: [f64; 3], right:
 /// Centre and width of the flights over one platform.
 fn access_of(code: f64, &Apron { left, right, fence }: &Apron, paired: bool) -> [f64; 2] {
     let island = paired || fence == 0.;
+    // From the middle of the flight to the wall.
+    let off = if pair_belt(code).is_some() { 1.87 } else { 1.27 };
     let centre = if island {
         (left + right) / 2.
     } else if fence > 0. {
-        right - 1.27
+        right - off
     } else {
-        left + 1.27
+        left + off
     };
     let width = match (island, moves(code)) {
+        _ if !island && pair_belt(code).is_some() => 3.46,
+        _ if !island && forward_only(code) => 2.26,
         (true, true) => 2.64,
         (true, false) => 2.24,
         (false, true) => 2.26,
@@ -746,16 +762,27 @@ pub fn nine_station(
         let (run, rise) = if on.is_some() { (0.292, 0.157) } else { (0.32, 0.17) };
         let angle = dir * js::atan(rise / run);
         let count = on.map_or(28., |flight| flight.count);
-        for side in [-1., 1.] {
-            let stairs = split && side == low;
+        // Middle and width of each lane, and whether it is the fixed stairs.
+        let half = width * 0.5;
+        let lanes = match pair_belt(code) {
+            Some(belt) => {
+                let fixed = width - 2. * belt;
+                vec![
+                    (x + low * (half - fixed / 2.), fixed, true),
+                    (x + low * (1.5 * belt - half), belt, false),
+                    (x + low * (belt / 2. - half), belt, false),
+                ]
+            }
+            None => [-1., 1.].map(|side| (x + side * width * 0.25, half, split && side == low)).to_vec(),
+        };
+        for &(q, lane, stairs) in &lanes {
             for i in js::range(0., count) {
                 let h = rise * (i + 1.);
                 let at = along(i * run);
-                let q = x + side * width * 0.25;
                 let (material, paint, edge) =
                     if stairs { (Mat::LIGHT, step(i), 0xe1ded7) } else { (Mat::BASE, 0x26282c, 0x5e6060) };
-                tread(material, i * run, at, q, h, width * 0.5, run + 0.002, paint);
-                b.box_(Mat::STEEL, at - dir * 0.137, q, f + h, width * 0.5, 0.01, 0.043, edge);
+                tread(material, i * run, at, q, h, lane, run + 0.002, paint);
+                b.box_(Mat::STEEL, at - dir * 0.137, q, f + h, lane, 0.01, 0.043, edge);
             }
         }
         // Steel tubes instead of a glass panel along the outside of the stairs.
@@ -771,8 +798,11 @@ pub fn nine_station(
                 b.box_(Mat::STEEL, along(u), q, f + u * rise / run + 0.52, 0.04, 0.9, 0.04, 0xc9c7c2);
             }
         }
-        for o in [-1., 0., 1.].into_iter().filter(|&o| !(tubes && o == low)) {
-            let q = x + o * width / 2.;
+        let sides = match pair_belt(code) {
+            Some(belt) => [0., 1., 2.].map(|i| x + low * (i * belt - half)).to_vec(),
+            None => [-1., 0., 1.].into_iter().filter(|&o| !(tubes && o == low)).map(|o| x + o * width / 2.).collect(),
+        };
+        for q in sides {
             let half = (count - 2.) / 2.;
             let length = js::hypot(&[run, rise]) * (count - 2.);
             let middle = along(half * run);
@@ -791,10 +821,16 @@ pub fn nine_station(
             // Beside a wall the outer post keeps in front of it.
             let half = width / 2. + if code == 936. { 0.14 } else { 0.05 };
             let right = dir * b.course.layout_sign(d);
-            landing(b, &along, [x, f, half], right, if code == 905. { Gate::Dark } else if split { Gate::Beside(low) } else { Gate::Railed }, first);
+            let gate = if code == 905. { Gate::Dark } else if split { Gate::Beside(low) } else { Gate::Railed };
+            match pair_belt(code) {
+                Some(belt) => landing(b, &along, [x + low * (belt - width / 2.), f, belt + 0.05], right, Gate::Railed, first),
+                // Those of Sapyeong are pale and carry the yellow notices: 23480.
+                None => landing(b, &along, [x, f, half], right, gate, first && !forward_only(code)),
+            }
         }
         flank(x, d, dir, width, rise / run);
-        board(along(-0.9), x, labels.exit, width, 0.2 * width);
+        let sign = js::min(width, 2.64);
+        board(along(-0.9), x, labels.exit, sign, 0.2 * sign);
     };
     let stair = |x: f64, d: f64, dir: f64, width: f64| {
         let on = beyond(dir).map(|hall| &hall.flights[0]);
@@ -1075,7 +1111,8 @@ pub fn nine_station(
         }
         for dir in [-1., 1.] {
             let approach = mid + dir * 12.89;
-            if moving {
+            // The platform of trains towards greater distances is left of theirs.
+            if moving || forward_only(code) && dir == -s {
                 // Away from the wall. On an island both sides are alike.
                 let low = if WEB_LOOK || island { -1. } else { -s };
                 escalator(access, mid + dir * 14., dir, span, low);
@@ -1092,7 +1129,13 @@ pub fn nine_station(
             // The strip crosses the whole floor at 919 and 932: photos 497 and 30187.
             let ends = if code == 919. || code == 932. {
                 if island { [left + 1., right - 1.] } else { [at(1.), at(width - 0.25)] }
-            } else if island { [left + dest, right - dest] } else { [at(dest), access] };
+            } else if island {
+                [left + dest, right - dest]
+            } else if pair_belt(code).is_some() {
+                [at(dest), at(width - 0.3)]
+            } else {
+                [at(dest), access]
+            };
             b.sweep(
                 Mat::OCHRE_BUMPS,
                 approach - 0.15,
