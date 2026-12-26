@@ -487,19 +487,26 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             }
         }
     }
-    if key == "KcS" && on {
-        // The island of platforms 2 and 3 is one for both pairs, so its trains stop
-        // abreast of those for Yongsan. The mapped nodes lie 4.1 and 0.3 m apart.
-        for (code, [x, z]) in [("K316", [-6871.06, -1273.2]), ("K318", [-9690.92, -4080.])] {
-            let index = find(code).expect("a stop of the Seoul Station branch");
-            let near = path.windows(2).filter_map(|w| {
-                let ([p, q, a], [u, v, b]) = (w[0], w[1]);
-                let t = (((x - p) * (u - p) + (z - q) * (v - q)) / ((b - a) * (b - a))).clamp(0., 1.);
-                let away = hypot(&[p + (u - p) * t - x, q + (v - q) * t - z]);
-                (away < 45.).then_some((away, a + t * (b - a)))
-            });
-            distances[index] = near.min_by(|p, q| p.0.total_cmp(&q.0)).expect("the pair for Yongsan is close").1;
-        }
+    // Places where the middle between the mapped stop nodes is not that of the
+    // platforms. The island of platforms 2 and 3 at Haengsin and Gangmae is one for
+    // both pairs, so its trains stop abreast of those for Yongsan. The mapped nodes
+    // lie 4.1 and 0.3 m apart. At Cheonan platforms 5 and 8 (OSM 624352464 and
+    // 624352475) are centred 63 m south of the nodes. The map is the only evidence
+    // for that, so it is an estimate.
+    let abreast: &[(&str, XY)] = match key {
+        "KcS" if on => &[("K316", [-6871.06, -1273.2]), ("K318", [-9690.92, -4080.])],
+        "K1S" => &[("P169", [14891.9, 83867.1])],
+        _ => &[],
+    };
+    for &(code, [x, z]) in abreast {
+        let index = find(code).expect("a stop with a place of its own");
+        let near = path.windows(2).filter_map(|w| {
+            let ([p, q, a], [u, v, b]) = (w[0], w[1]);
+            let t = (((x - p) * (u - p) + (z - q) * (v - q)) / ((b - a) * (b - a))).clamp(0., 1.);
+            let away = hypot(&[p + (u - p) * t - x, q + (v - q) * t - z]);
+            (away < 45.).then_some((away, a + t * (b - a)))
+        });
+        distances[index] = near.min_by(|p, q| p.0.total_cmp(&q.0)).expect("a road beside that place").1;
     }
     if key == "K2" {
         centre_loop(&mut path, &mut distances, &mut markers);
@@ -1833,6 +1840,23 @@ mod tests {
                     assert_eq!(stop.platform.as_deref(), Some(number), "{key} {code} {side}");
                 }
             }
+        }
+    }
+
+    /// 천안의 정차점은 1호선 승강장(5·8번)의 가운데다. 두 방향에서 선로를 따라 잰다.
+    #[test]
+    fn line_one_stops_at_the_middle_of_the_platforms_at_cheonan() {
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        let (plan, tracks) = departure(&db, "K1S", 0, 1., None, None);
+        let [x, z] = [14891.9, 83867.1];
+        for dir in [1., -1.] {
+            let c = Course::new(&plan.line, dir, &tracks);
+            let st = c.stations.iter().find(|s| s.stop.code == "P169").unwrap();
+            let p = c.frame(st.d);
+            let past = (x - p.x) * p.dx + (z - p.z) * p.dz;
+            assert!(past.abs() < 6., "{dir}: {past:.1} m from the middle");
+            // 짧은 쪽인 8번 승강장(197 m, OSM 624352475)에도 열 량이 다 들어온다.
+            assert!(past.abs() + c.half_train <= 98.5, "{dir}: {past:.1} + {} m past the platform", c.half_train);
         }
     }
 

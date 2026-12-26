@@ -166,14 +166,16 @@ fn has_garden(c: &Course, st: &Platform) -> bool {
 
 // Cheonan (#25340, #27916, #27933): two low islands for the Gyeongbu line east of
 // the Line 1 ones. Offsets of their four roads from the road for Sinchang, and
-// that of the opposite Line 1 road, read from the OSM tracks every 50 m.
+// that of the opposite Line 1 road, read from the OSM tracks every 50 m, starting at
+// `CHEONAN_FIRST`, measured from the stop.
 #[rustfmt::skip]
 const CHEONAN: [[f64; 5]; 7] = [
     [-35.5, -46., -50.8, -62., 32.1], [-35.8, -46.3, -50.6, -62.2, 32.1], [-35.9, -46.1, -50.3, -62.4, 32.1], [-35.5, -45.9, -49.9, -62.8, 32.4],
     [-34.9, -45.6, -49.9, -62.8, 32.3], [-34.6, -45.5, -50., -62.5, 32.1], [-34.4, -45.5, -50.1, -62.3, 31.7],
 ];
+const CHEONAN_FIRST: f64 = -213.;
 fn beside_road(c: &Course, st: &Platform, d: f64, n: usize) -> f64 {
-    let u = clamp(((d - st.d) * c.dir + 150.) / 50., 0., 6.);
+    let u = clamp(((d - st.d) * c.dir - CHEONAN_FIRST) / 50., 0., 6.);
     let at = |n: usize| between(|k| CHEONAN[k][n - 1], CHEONAN.len(), u);
     if c.dir == 1. { at(n) } else { at(5) - at(n) }
 }
