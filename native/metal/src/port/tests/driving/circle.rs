@@ -148,7 +148,7 @@ fn the_train_goes_round_and_round() {
 #[test]
 fn a_driver_brings_the_train_round_by_hand() {
     for (dir, booked) in [(1., true), (-1., true), (1., false)] {
-        let booking = booked.then(|| train("강남", dir, 0., 9. * 3600., 1));
+        let booking = booked.then(|| train("강남", dir, 0., 9. * 3600., 2));
         let mut s = aboard("강남", dir, booking.as_ref(), Mode::Drive);
         for _ in 0..9000 {
             if s.target == s.last && s.phase == Phase::Closed {
@@ -165,7 +165,7 @@ fn a_driver_brings_the_train_round_by_hand() {
             assert!(s.phase != Phase::End && s.derailment.is_none(), "{dir} {booked}: {:?}", s.phase);
         }
         assert!(s.current == 1 && s.stopped(), "{dir} {booked}: {} {:?} {}", s.current, s.phase, s.position);
-        assert!(s.goes_round() && !s.ato, "{dir} {booked}");
+        assert!(s.goes_round() && !s.ato, "{dir} {booked}: {} {}", s.plan.bound(), s.ato);
     }
 }
 
