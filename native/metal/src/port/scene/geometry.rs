@@ -195,10 +195,10 @@ pub struct BoxCall {
     pub rz: f64,
 }
 
-#[allow(clippy::too_many_arguments)]
 /// Every flat picture placed while a test listens: along, across, height, width, height of the picture and turn.
 #[cfg(test)]
 pub static FACES: std::sync::Mutex<Option<Vec<(Mat, [f64; 6])>>> = std::sync::Mutex::new(None);
+#[allow(clippy::too_many_arguments)]
 impl Batch {
     pub fn new(course: &Arc<Course>, kit: &Arc<Surfaces>, name: &'static str) -> Self {
         Self {
