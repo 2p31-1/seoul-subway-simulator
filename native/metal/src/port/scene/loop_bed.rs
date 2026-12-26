@@ -1,23 +1,34 @@
 //! 역 밖의 땅 위에서 본선과 부본선 사이의 자갈. 노반의 슬래브는 선로마다 따로 깔려, 사이가 벌어지면
 //! 슬래브의 옆면이 드러난 도랑이 된다. 병점 남쪽의 운전실 영상(ABSAeSrvsG8 2370~2382초)에서는 나란한
-//! 네 선로가 턱도 도랑도 없는 한 노반 위에 있다. 다른 역에도 그렇다고 본 것은 추정이다.
-use super::geometry::Batch;
+//! 네 선로가 턱도 도랑도 없는 한 노반 위에 있다. 경춘선 청평과 대성리의 영상(xd6NO3G6Lh8 1365~1389초,
+//! 1554~1566초)에서는 분기기의 목이 모두 자갈이고, 부본선이 멀어지면 본선 쪽의 좁은 콘크리트 홈통 너머가
+//! 마른 흙과 성긴 풀이다. 다른 역에도 그렇다고 본 것과 치수는 추정이다.
+use super::geometry::{Batch, P, Sweep, random};
+use super::guro_junction::DRY;
 use super::mapped_roads::mapped_axes;
 use super::platform_bed::{lay, roads};
 use super::stations::neighbour::{Neighbour, neighbour_roads};
 use super::turnout::platform_end;
+use super::verge::grass_clump;
+use super::way::interval;
 use crate::course::Course;
 use crate::js;
+use crate::material::Mat;
 
 /// 이보다 멀면 저마다의 노반으로 본다(추정).
-const WIDEST: f64 = 12.;
+const WIDEST: f64 = 15.;
 /// 선로의 자갈 비탈 밑으로 들어가는 자리와, 슬래브(-0.35 m)를 덮는 높이.
 const UNDER: f64 = 1.64;
 const TOP: f64 = -0.335;
+/// 선로 중심에서 자갈이 끝나고 흙이 시작하는 자리와, 흙의 높이.
+const SHOULDER: f64 = 3.1;
+const SOIL: f64 = -0.32;
+/// 홈통을 두는 가장 좁은 틈.
+const CHANNEL: f64 = 7.6;
 
-/// 경의중앙선과 경춘선은 `loop_fill`이 깔고, 4호선의 틈에는 풀이 있다(w82nya1_t0c 0초).
+/// 4호선의 틈에는 풀이 있다(w82nya1_t0c 0초).
 fn shares(c: &Course) -> bool {
-    ["K1", "Kd", "Kh", "Ki"].iter().any(|k| c.line.code.starts_with(k))
+    ["K1", "Kc", "Kd", "Kf", "Kh", "Ki"].iter().any(|k| c.line.code.starts_with(k))
 }
 /// 자갈을 깔 이웃한 두 선로(`roads`의 번호). `near`는 그 둘레의 다른 노선이다.
 fn pairs(c: &Course, a: f64, z: f64, near: &[Neighbour]) -> Vec<[usize; 2]> {
@@ -55,8 +66,65 @@ pub fn loop_bed(b: &Batch, a: f64, z: f64) {
     if z - a < 0.1 {
         return;
     }
-    for pair in pairs(c, a, z, &neighbour_roads(c, a, z)) {
+    let near = neighbour_roads(c, a, z);
+    for pair in pairs(c, a, z, &near) {
         lay(b, a, z, &[], pair, [UNDER, TOP]);
+        soil(b, a, z, pair, &near);
+    }
+}
+/// 멀어진 두 선로 사이의 흙과 풀, 본선 쪽 가장자리의 홈통.
+fn soil(b: &Batch, a: f64, z: f64, [i, j]: [usize; 2], near: &[Neighbour]) {
+    let c = &*b.course;
+    let at = |d: f64| {
+        let r = roads(c, &[], d);
+        [r[i], r[j]]
+    };
+    let mid = (a + z) / 2.;
+    let room = |d: f64| {
+        let [l, r] = at(d);
+        r[0] - l[0] - 2. * SHOULDER
+    };
+    let [l, r] = at(mid);
+    if js::min(room(a), room(z)) < 0.05 || near.iter().any(|n| (l[0]..r[0]).contains(&n.axis(c, mid))) {
+        return;
+    }
+    let centre = |d: f64| {
+        let [l, r] = at(d);
+        (l[0] + r[0]) / 2.
+    };
+    let height = |d: f64| {
+        let [l, r] = at(d);
+        (l[1] + r[1]) / 2.
+    };
+    let lift = |d: f64, _: f64, y: f64| y + height(d);
+    // 무늬는 늘이기 전의 너비로 깔린다.
+    let own = room(mid) / 2.;
+    let form = Sweep { shift: Some(&centre), stretch: Some(&|d| room(d) / 2. / own), height: Some(&lift), ..Sweep::default() };
+    b.sweep_with(Mat::STONE, a, z, &[P(-own, SOIL), P(own, SOIL)], DRY, 4., 2., form);
+    let rng = random(js::round(a * 13.) + i as f64 * 7. + j as f64 * 31.);
+    interval(
+        a,
+        z,
+        0.8,
+        &mut |d, _| {
+            // 풀은 무더기로 나고, 폭이 0.8 m까지 퍼진다.
+            let patch = 0.45 + 0.35 * js::sin(d * 0.21) + 0.2 * js::sin(d * 0.067 + 1.);
+            let free = room(d) / 2. - 0.3;
+            if free > 0. && rng.next() < patch {
+                let x = centre(d) + (2. * rng.next() - 1.) * free;
+                grass_clump(b, d, x, SOIL + height(d), 0.1 + 0.3 * rng.next(), &rng);
+            }
+        },
+        0.,
+    );
+    // 0과 1이 본선이다.
+    for (road, side) in [(i, 1.), (j, -1.)] {
+        if road > 1 || js::min(room(a), room(z)) < CHANNEL - 2. * SHOULDER {
+            continue;
+        }
+        let edge = |d: f64| roads(c, &[], d)[road][0] + side * SHOULDER;
+        let form = Sweep { shift: Some(&edge), height: Some(&lift), ..Sweep::default() };
+        b.sweep_with(Mat::CEMENT, a, z, &[P(-0.14, -0.4), P(-0.14, -0.29), P(0.14, -0.29), P(0.14, -0.4)], 0xbdb8ab, 0.8, 2., form);
     }
 }
 
@@ -69,9 +137,9 @@ mod tests {
     #[test]
     fn no_ditch_opens_between_a_main_and_its_loop() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
-        for name in ["연천", "창동", "도봉산"] {
+        for (line, name) in [("K1", "연천"), ("K1", "창동"), ("K1", "도봉산"), ("Kf", "청평"), ("Kf", "대성리"), ("Kc", "국수")] {
             let mut open = 0;
-            for c in db.trunk("K1") {
+            for c in db.trunk(line) {
                 let Some(st) = c.stations.iter().find(|s| s.stop.name == name) else { continue };
                 for side in [-1., 1.] {
                     for u in 1..20 {
