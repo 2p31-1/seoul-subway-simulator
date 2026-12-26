@@ -34,12 +34,27 @@ pub fn below_concourse(st: &Platform) -> bool {
         // from the platforms and nothing over the tracks.
         || matches!(numbered(code, "K"), Some(119 | 120 | 123 | 125 | 127..=129 | 131 | 132 | 134 | 318 | 331 | 333 | 334 | 338))
         || matches!(numbered(code, "P"), Some(124 | 125 | 127 | 128 | 130..=139))
+        || stairs_back(st)
         // U Line exit signs point down. Hoeryong and the depot platform have the
         // gates beside the platform, so no stairs are drawn there.
         || matches!(numbered(code, "U"), Some(110 | 112..=125))
         || matches!(numbered(code, "Y"), Some(110 | 112..=123))
         || LOW_CONCOURSE.contains(&&*st.stop.name)
 }
+/// The stairs of Sinnae lead down to the hall as well (45534, 45536, 32847). They
+/// go towards Mangu, because Line 6 crosses under the platforms on the other side.
+/// The photographs do not tell the direction, so it is an estimate.
+pub fn stairs_back(st: &Platform) -> bool {
+    !WEB_LOOK && st.stop.code == "P122"
+}
+/// Which way along the course the stairs down lead.
+pub fn stairs_way(c: &Course, st: &Platform) -> f64 {
+    if stairs_back(st) { -c.dir } else { 1. }
+}
+/// From the middle of the platforms of Sinnae towards Chuncheon to the middle of
+/// the stairs. It keeps the hall off the road at one end and the stairs off
+/// Line 6 at the other.
+pub const BACK_ACCESS: f64 = 7.;
 /// Uncheon and Imjingang stand level with their platforms: the photographs
 /// show gates and doors at the back of the platform and no stairs.
 pub fn level_gates(c: &Course, st: &Platform) -> bool {
@@ -188,19 +203,23 @@ const PASSAGE_RUN: f64 = 2.65;
 /// The cut face of the platform and deck above the foot of the steps. Without
 /// a ticket hall below, a short tiled passage turns away out of sight.
 pub fn underpass_end(b: &Batch, d: f64, x: f64, f: f64, hall: bool) {
+    underpass_end_facing(b, d, x, f, hall, 1.)
+}
+/// `dir` is the way down, as for `underpass_steps_facing`.
+pub fn underpass_end_facing(b: &Batch, d: f64, x: f64, f: f64, hall: bool, dir: f64) {
     let foot = f - UNDERPASS_DROP;
     let head = foot + 2.5;
-    let end = d + 7.;
-    b.box_(Mat::CEMENT, end + 0.05, x, (f - 0.15 + head) / 2., 2.21, f - 0.15 - head, 0.1, 0xa9adab);
+    let end = d + dir * 7.;
+    b.box_(Mat::CEMENT, end + dir * 0.05, x, (f - 0.15 + head) / 2., 2.21, f - 0.15 - head, 0.1, 0xa9adab);
     if hall {
         return;
     }
     let run = PASSAGE_RUN - 0.05;
-    let mid = end + run / 2.;
+    let mid = end + dir * (run / 2.);
     b.box_(Mat::GRANITE, mid, x, foot - 0.066, 2.2, 0.132, run, 0xb7b7b2);
     b.box_(Mat::BASE, mid, x, head + 0.06, 2.2, 0.12, run, 0xd8d8d2);
     b.box_(Mat::LAMP, mid, x, head - 0.02, 0.16, 0.04, 1.8, 0xf6f3e8);
-    b.box_(Mat::BASE, end + run, x, (foot + head) / 2., 2.2, head - foot, 0.1, 0xd5d3ca);
+    b.box_(Mat::BASE, end + dir * run, x, (foot + head) / 2., 2.2, head - foot, 0.1, 0xd5d3ca);
     for side in [-1., 1.] {
         b.box_(Mat::BASE, mid, x + side * 1.1, (foot + head) / 2., 0.06, head - foot, run, 0xd5d3ca);
     }
