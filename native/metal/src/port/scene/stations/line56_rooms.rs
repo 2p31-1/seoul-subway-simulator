@@ -197,6 +197,9 @@ fn paint(p: &Pen, sheet: &Sheet) {
 #[allow(clippy::too_many_arguments)]
 pub fn way_sheets(b: &Batch, route: &str, id: &str, d: f64, x: f64, floor: f64, radius: f64, front: f64) {
     let route = if route == "K5M" { "K5" } else { route };
+    if (route, id) == ("K6", "628") {
+        return transfer_band(b, d, x, floor, radius, front);
+    }
     let Some(sheet) = SHEETS.iter().find(|s| (s.route, s.id) == (route, id)) else { return };
     let name = format!("Column way {route} {id}");
     let key = mat(&name);
@@ -209,6 +212,26 @@ pub fn way_sheets(b: &Batch, route: &str, id: &str, d: f64, x: f64, floor: f64, 
     for yaw in [-front * 0.16, PI + front * 0.16] {
         b.wrap(Mat::STEEL, d, x, floor + 0.32 + tall / 2., r - 0.003, tall + 0.03, yaw, 0x6d7174);
         b.wrap(key, d, x, floor + 0.32 + tall / 2., r, tall, yaw, WHITE);
+    }
+}
+/// Light blue band with the way to Line 4 round the columns of Samgakji, above
+/// the name sheets (25976; 5986 and 30964 show it still there). The arrow is
+/// left out, as which way it points on each column is not known. Sizes are
+/// estimates.
+fn transfer_band(b: &Batch, d: f64, x: f64, floor: f64, radius: f64, front: f64) {
+    const NAME: &str = "Column band K6 628";
+    let key = mat(NAME);
+    if !b.kit.has(key) {
+        let picture = canvas_map(512., 128., |p, _, _| {
+            rect(p, "#3a9fd4", 0., 0., 512., 128.);
+            text(p, "4호선 갈아타는 곳", 256., 50., 58., 470., 600, "#f3f3f1", Align::Center);
+            text(p, "Transfer to Line 4", 256., 100., 32., 400., 500, "#f3f3f1", Align::Center);
+        });
+        b.kit.sign(NAME, &Arc::new(picture), 0.9);
+    }
+    b.own_sign(key);
+    for yaw in [-front * 0.16, PI + front * 0.16] {
+        b.wrap(key, d, x, floor + 2.3, radius + 0.012, 0.24, yaw, WHITE);
     }
 }
 /// How the boards over a side platform look.
