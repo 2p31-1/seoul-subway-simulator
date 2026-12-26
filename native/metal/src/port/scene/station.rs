@@ -3813,7 +3813,7 @@ impl Core {
                 if self.form.is_none_or(|form| form.flight_kind.is_none()) {
                     let [own, span] = self.stair_well();
                     let x = if self.lifts() == [0., 0.] { x } else if turn > 0. { own } else { self.wall + self.far_wall - own };
-                    stair_sides(b, &self.c.line.code, &st.stop.code, stairs, x, f, y, top, span);
+                    stair_sides(b, &self.c.line.code, &st.stop.code, stairs, x, f, y, top, span, turn);
                 }
             };
             let near = self.stair_axis();

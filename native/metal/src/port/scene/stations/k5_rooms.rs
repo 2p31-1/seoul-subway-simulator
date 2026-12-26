@@ -9,8 +9,8 @@ use super::line2_halls::Upper;
 use crate::canvas::{Pen, hex};
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK};
-use crate::scene::concourse::MOUTH_WIDTH;
 use crate::scene::geometry::*;
+use crate::scene::station_plaques::text;
 
 /// Below the trays of the common lamps, as in k5_west.rs.
 const LID: f64 = 0.075;
@@ -25,7 +25,7 @@ pub(super) fn hall(b: &Batch, id: &str, upper: &Upper) {
         "513" => pleats(b, upper),
         "514" => {
             light_well(b, upper);
-            end_picture(b, upper, "Magok leaves", [8., 2.2], leaves);
+            back_picture(b, upper, "Magok leaves", [8., 2.2], leaves);
         }
         "516" => {
             // 33576, 38097. How far apart the bands lie is an estimate.
@@ -36,9 +36,8 @@ pub(super) fn hall(b: &Batch, id: &str, upper: &Upper) {
         "517" => downlit_lattice(b, upper),
         "519" => {
             coves(b, upper);
-            if let Some(x) = end_picture(b, upper, "Sinjeong village", [4., 1.6], village) {
-                octagon(b, hall.z - 2.4, x, hall.y);
-            }
+            let x = back_picture(b, upper, "Sinjeong village", [4., 2.3], village);
+            octagon(b, hall.a + 2.4, x, hall.y);
         }
         // 32450, 39389.
         "521" => side_picture(b, upper, "Omokgyo mosaic", [5., 2.2], mosaic),
@@ -83,11 +82,11 @@ fn pleats(b: &Batch, upper: &Upper) {
         }
     }
 }
-/// A long bright field over the hall outside the gates of Magok (27818, 28766,
+/// A long bright field over the hall inside the gates of Magok (27818, 28766,
 /// 31844). The hall has no room above, so that it is flush here and not sunk.
 fn light_well(b: &Batch, upper: &Upper) {
     let hall = upper.hall;
-    let (u, v) = (hall.gate + 2., hall.z - 3.);
+    let (u, v) = (hall.a + 1., hall.gate - 2.);
     if hall.tall.is_some() || hall.high.is_some() || v - u < 3. {
         return;
     }
@@ -179,8 +178,11 @@ fn truss(b: &Batch, upper: &Upper, steel: u32, ground: Option<u32>) {
     const TUBE: f64 = 0.03;
     let Some([u, v]) = gate_bay(upper) else { return };
     let Some([left, right]) = between_rows(upper) else { return };
-    // The boards of the gates hang in the middle of it.
-    let (u, v) = (js::max(u, upper.hall.gate - 2.5), js::min(v, upper.hall.gate + 2.5));
+    // Outside the boards and the display of the gates, which hang as low as the rods.
+    let (u, v) = (js::max(u, upper.hall.gate + 1.5), js::min(v, upper.hall.gate + 6.));
+    if v - u < 2.4 {
+        return;
+    }
     let lid = upper.top - LID;
     if let Some(ground) = ground {
         b.sweep(Mat::BASE, u, v, &[P(left, lid), P(right, lid)], ground, 1., 3.2);
@@ -223,9 +225,11 @@ fn keels(b: &Batch, upper: &Upper) {
     let Some([left, right]) = between_rows(upper) else { return };
     let (u, v) = (js::max(hall.a + 1., hall.gate - 8.), hall.z - 3.);
     let (mid, wide, lid) = ((left + right) / 2., right - left - 0.3, upper.top - LID);
+    // How far the ends of a beam lie before and behind its middle.
+    let lean = wide / 2. * js::sin(0.3);
     for (i, d) in js::upto(u + 1., v - 1., 1.8).enumerate() {
-        // Keep clear of the boards over the gates.
-        if js::abs(d - hall.gate) < 1.2 {
+        // Keep clear of the boards over the gates and of the long one beyond them.
+        if js::abs(d - hall.gate) < 1.5 + lean || js::abs(d - hall.gate - 6.5) < 0.3 + lean {
             continue;
         }
         for (k, thick) in [0.34, 0.24, 0.14, 0.06].into_iter().enumerate() {
@@ -263,28 +267,24 @@ fn tall_wall(b: &Batch, upper: &Upper) {
     let key = print(b, "Yangpyeong whirls", 1024., 192., 0.9, whirls);
     b.face(key, hall.a + 0.04, mid, y + tall * 0.6, 4.8, 0.9, PI, 0xffffff, 0.);
 }
-/// Hang a picture on the end wall between the two ways out. It keeps its
-/// proportions where there is less room, and gives back its middle.
-fn end_picture(b: &Batch, upper: &Upper, name: &str, [w, h]: [f64; 2], draw: fn(&Pen)) -> Option<f64> {
+/// Hang a picture on the wall behind the stairs, which faces the gates. It keeps its
+/// proportions where there is less room. Gives back its middle.
+fn back_picture(b: &Batch, upper: &Upper, name: &str, [w, h]: [f64; 2], draw: fn(&Pen)) -> f64 {
     let hall = upper.hall;
-    let [p, q] = hall.mouths;
-    let (l, r) = (js::min(p, q) + MOUTH_WIDTH / 2. + 0.3, js::max(p, q) - MOUTH_WIDTH / 2. - 0.3);
-    let k = js::min(1., (r - l) / w);
-    if k < 0.4 {
-        return None;
-    }
-    let x = (l + r) / 2.;
+    let k = js::min(1., (hall.right - hall.left - 1.) / w);
+    let x = (hall.left + hall.right) / 2.;
     let key = print(b, name, 1024., js::round(1024. * h / w), 0.9, draw);
-    b.box_(Mat::STEEL, hall.z - 0.012, x, hall.y + 1.55, w * k + 0.08, h * k + 0.08, 0.024, 0x6d7072);
-    b.face(key, hall.z - 0.03, x, hall.y + 1.55, w * k, h * k, 0., 0xffffff, 0.);
-    Some(x)
+    b.box_(Mat::STEEL, hall.a + 0.012, x, hall.y + 1.55, w * k + 0.08, h * k + 0.08, 0.024, 0x6d7072);
+    b.face(key, hall.a + 0.03, x, hall.y + 1.55, w * k, h * k, PI, 0xffffff, 0.);
+    x
 }
-/// Hang a picture on the first bare stretch of a side wall near the gates.
+/// Hang a picture on the first bare stretch of a side wall, inside the gates if there is
+/// room. Machines and maps, which `bare` does not know, fill the first metres outside.
 fn side_picture(b: &Batch, upper: &Upper, name: &str, [w, h]: [f64; 2], draw: fn(&Pen)) {
     let hall = upper.hall;
     for k in [1., 0.75, 0.5] {
         let half = w * k / 2.;
-        for o in [3.2, -3.2, 5., -5., 7., -7., 9., -9.] {
+        for o in [-7., -9., 12.2, -3.2, 3.2] {
             for (i, x, s) in [(0, hall.left, 1.), (1, hall.right, -1.)] {
                 let d = hall.gate + o + js::sign(o) * half;
                 if d - half < hall.a + 0.3 || d + half > hall.z - 0.3 || !(upper.bare)(d, half, i) {
@@ -341,16 +341,18 @@ fn leaves(p: &Pen) {
 }
 /// The old village in black and white over a green line (32458, 39408).
 fn village(p: &Pen) {
-    fill(p, 0xc4c5c1, 0., 0., 1024., 410.);
-    hill(p, 0x8f918d, 210., 90., 1.5, 0.6);
-    hill(p, 0x6f716d, 260., 50., 2.3, 2.);
-    fill(p, 0xa3a49f, 0., 262., 1024., 148.);
+    fill(p, 0xc4c5c1, 0., 0., 1024., 589.);
+    hill(p, 0x8f918d, 389., 90., 1.5, 0.6);
+    hill(p, 0x6f716d, 439., 50., 2.3, 2.);
+    fill(p, 0xa3a49f, 0., 441., 1024., 148.);
     for i in js::range(0., 34.) {
-        let (x, y) = ((i * 173.) % 1000., 250. + (i * 47.) % 104.);
+        let (x, y) = ((i * 173.) % 1000., 429. + (i * 47.) % 104.);
         fill(p, 0xd9d9d4, x, y + 12., 44., 16.);
         fill(p, 0x474946, x - 4., y, 52., 13.);
     }
-    fill(p, 0x7fae5a, 0., 396., 1024., 14.);
+    fill(p, 0x7fae5a, 0., 575., 1024., 14.);
+    // The letter in brackets is not sharp in the photograph.
+    text(p, "은행정(옛) 전경", 620., 60., 52., 420., hex(0x4a4c4b), 500, false);
 }
 /// Brown hills of pebbles under a sky of white splinters, with red discs.
 fn mosaic(p: &Pen) {
@@ -389,27 +391,37 @@ fn whirls(p: &Pen) {
         p.stroke();
     }
 }
-/// A flock of sheep inside large teal leaves and two brown horses on white
-/// tiles, under a band of lilac and orange.
+/// Grazing horses of several colours and a flock of sheep on a teal field, on white
+/// tiles, with distant hills above them.
 fn flock(p: &Pen) {
     const COAT: u32 = 0x4a2620;
     fill(p, 0xe9e7e0, 0., 0., 1024., 246.);
-    fill(p, 0xb9a9cf, 0., 8., 1024., 12.);
-    fill(p, 0xd98a4a, 0., 20., 1024., 8.);
-    for (x, turn) in [(330., 0.), (560., 0.12), (1010., 3.1)] {
-        leaf(p, 0x1f7f6c, [x, 146.], 330., turn);
+    fill(p, 0xb9a9cf, 270., 14., 260., 30.);
+    fill(p, 0x8fb4dc, 530., 26., 200., 10.);
+    fill(p, 0xc9783f, 700., 22., 90., 14.);
+    // One teal field, pointed at its left end.
+    p.set_fill_style(hex(0x1f7f6c));
+    p.begin_path();
+    p.move_to(450., 116.);
+    for (x, y) in [(480., 74.), (540., 48.), (640., 40.), (1024., 40.), (1024., 222.), (700., 222.), (560., 200.), (490., 160.)] {
+        p.line_to(x, y);
     }
+    p.fill();
     for i in js::range(0., 16.) {
-        let (x, y) = (410. + (i * 71.) % 480., 118. + (i * 29.) % 56.);
+        let (x, y) = (560. + (i * 71.) % 430., 118. + (i * 29.) % 56.);
         disc(p, 0xf3f2ec, x, y, 10.);
         disc(p, 0xf3f2ec, x + 11., y + 1., 9.);
         disc(p, 0x3b3733, x + 21., y - 3., 4.);
     }
-    for x in [90., 210.] {
-        fill(p, COAT, x, 112., 78., 34.);
-        leaf(p, COAT, [x + 66., 132.], 66., -0.9);
-        for o in [4., 18., 58., 70.] {
-            fill(p, COAT, x + o, 140., 7., 62.);
+    // Horses that graze towards the left, those behind first.
+    for (color, x, y, k) in [(0xc2703a, 20., 40., 0.5), (0xb59a4e, 80., 30., 0.7), (0x2a8a78, 150., 48., 0.75), (0x6b4a36, 240., 36., 0.9), (COAT, 250., 92., 1.2)] {
+        let part = |u: f64, v: f64, w: f64, h: f64| fill(p, color, x + u * k, y + v * k, w * k, h * k);
+        part(30., 0., 90., 40.);
+        part(12., 8., 26., 34.);
+        part(0., 32., 20., 36.);
+        part(118., 6., 9., 62.);
+        for u in [36., 52., 98., 112.] {
+            part(u, 36., 9., 50.);
         }
     }
     p.set_stroke_style(hex(0xd3d0c7));

@@ -26,6 +26,8 @@ pub fn second_name(route: &str, code: &str) -> Option<(&'static str, &'static st
     Some(match code {
         // 811, 875, 2589
         "519" => ("은행정", "Eunhaengjeong"),
+        // 897, 3971, 33860
+        "521" => ("목동운동장앞", "Mokdong Stadium"),
         // 823, 33944
         "552" => ("강동경희대병원", "Kyung Hee Univ. Hospital at Gangdong"),
         // 33937, 52972
@@ -63,7 +65,8 @@ pub fn market_board(stop: &Stop) -> Panel {
             text(p, readings(&near.name).unwrap_or_default(), x, 418., 24., 330., c, 500, false);
         }
     };
-    Panel { at: BOARD, edge: Some(0x241f2b), ..Panel::new(1.2, 0.6, 960., 480., paint) }
+    // In the middle of the dark sheet (5420, 25183).
+    Panel { at: 3.35, edge: Some(0x241f2b), ..Panel::new(1.2, 0.6, 960., 480., paint) }
 }
 /// Lit violet board of Macheon, the end of the line (3898, 26470, 33929, 52974).
 /// A yellow wedge points to the only neighbour.
@@ -78,12 +81,15 @@ pub fn terminal_board(stop: &Stop) -> Panel {
         text(p, readings(&stop.name).unwrap_or_default(), 480., 232., 30., 420., WHITE, 500, false);
         let to = if next.is_some() { side } else { -side };
         if let Some(near) = next.or(prev) {
-            p.set_fill_style(hex(0xf2c51d));
-            p.begin_path();
-            p.move_to(480. + to * 250., 120.);
-            p.line_to(480. + to * 216., 98.);
-            p.line_to(480. + to * 216., 142.);
-            p.fill();
+            // Not where the trains end (26470).
+            if next.is_some() {
+                p.set_fill_style(hex(0xf2c51d));
+                p.begin_path();
+                p.move_to(480. + to * 250., 120.);
+                p.line_to(480. + to * 216., 98.);
+                p.line_to(480. + to * 216., 142.);
+                p.fill();
+            }
             let x = 480. + to * 290.;
             text(p, &near.name, x, 350., 66., 260., WHITE, 600, false);
             text(p, &near.en, x, 402., 36., 260., WHITE, 500, false);
@@ -103,7 +109,11 @@ pub fn platform(b: &Batch, id: &str, side: &Side) {
     }
     match id {
         // Grey stone along the foot of the wall (35011 and 18779, 35239).
-        "516" => foot_stone(b, side, 0x706d66),
+        "516" => {
+            foot_stone(b, side, 0x706d66);
+            piers(b, side, 0.3, 0x90897f);
+        }
+        "519" => piers(b, side, 0.89, 0x818287),
         "520" => foot_stone(b, side, 0x8b8a85),
         "524" => dark_sheets(b, side),
         "547" => teal_beams(b, side),
@@ -296,6 +306,16 @@ fn paint_map(p: &Pen, east_left: bool) {
     stops(e + 50., 160., 490., 1.);
     p.restore();
 }
+/// The stone piers of data/wall-patterns.json once more, before the violet strip, which
+/// they cut (810, 811, 2589).
+fn piers(b: &Batch, side: &Side, wide: f64, color: u32) {
+    for i in js::range(-12., 13.) {
+        let d = side.centre + (i * 9.4 + 2.35) * b.course.dir;
+        if d - wide > side.a && d + wide < side.z {
+            b.box_(Mat::BASE, d, side.x + side.sign * 0.015, side.floor + side.ceiling / 2., 0.03, side.ceiling, wide, color);
+        }
+    }
+}
 fn foot_stone(b: &Batch, side: &Side, color: u32) {
     let (p, q) = (side.x + side.sign * 0.02, side.x + side.sign * 0.32);
     let y = side.floor + 0.005;
@@ -388,13 +408,13 @@ pub fn bench(b: &Batch, (route, id): (&str, &str), from: f64, at: [f64; 3], s: f
     }
     true
 }
-/// Two wavy steel seats with a pale green rail behind them.
+/// Two wavy seats in pale green with a rail behind them (41101, 53786).
 fn wavy_bench(b: &Batch, [d, x, f]: [f64; 3], s: f64) {
     const STEEL: u32 = 0x9a9d9c;
-    for i in js::range(0., 12.) {
-        // Each seat dips in its middle.
+    for i in js::range(0., 24.) {
+        // Each seat dips twice.
         let dip = 0.05 * js::abs(js::sin((i + 0.5) / 6. * js::PI));
-        b.box_(Mat::STEEL, d + (i - 5.5) * 0.2, x, f + 0.45 - dip, 0.4, 0.025, 0.204, STEEL);
+        b.box_(Mat::PAINT, d + (i - 11.5) * 0.1, x, f + 0.45 - dip, 0.4, 0.025, 0.104, 0x9db39a);
     }
     b.box_(Mat::PAINT, d, x + s * 0.22, f + 0.84, 0.04, 0.06, 2.4, 0x9db39a);
     for o in [-1.18, 0., 1.18] {
@@ -415,7 +435,7 @@ mod tests {
         let (a, z) = (stop("523", "영등포구청", "Yeongdeungpo-gu Office"), stop("525", "신길", "Singil"));
         for side in [-1., 1.] {
             (market_board(&stop("524", "영등포시장", "Yeongdeungpo Market")).paint)(&Pen::new(960., 480.), side, Some(&a), Some(&z));
-            paint_map(&Pen::new(640., 1024.));
+            paint_map(&Pen::new(640., 1024.), side > 0.);
             for (prev, next) in [(Some(&a), None), (None, Some(&a))] {
                 (terminal_board(&stop("P555", "마천", "Macheon")).paint)(&Pen::new(960., 480.), side, prev, next);
             }

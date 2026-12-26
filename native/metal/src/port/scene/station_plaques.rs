@@ -689,6 +689,7 @@ fn wing(route: &str, st: &Platform) -> Panel {
     };
     let stop = stop.clone();
     let six = super::stations::k6_survey::second_name(route, &stop.code).or_else(|| k5_walls::second_name(route, &stop.code));
+    let split = route.starts_with("K5");
     let second = second_name(&stop.code).filter(|_| wall.is_some()).or(six.map(|n| n.0));
     // Hapjeong of Line 6 prints it on the green strip as Jamsil does, and has no
     // row of wings of its own (11606, 11600).
@@ -822,7 +823,13 @@ fn wing(route: &str, st: &Platform) -> Panel {
                 text(p, "(풍납토성)", 886., 340., 44., 191., WHITE, 600, false);
             }
             let cx = 768. - side * 48.;
-            text(p, &format!("{}{}", stop.en, if cheonho { " (Pungnaptoseong)".to_owned() } else { six.map_or_else(String::new, |n| format!(" ({})", n.1)) }), cx, 437., 44., 286., WHITE, 500, false);
+            // On Line 5 the second name has a line of its own (875, 897, 33944, 52972).
+            if let Some((_, own)) = six.filter(|_| split) {
+                text(p, &stop.en, cx, 424., 42., 286., WHITE, 500, false);
+                text(p, &format!("({own})"), cx, 462., 28., 286., WHITE, 500, false);
+            } else {
+                text(p, &format!("{}{}", stop.en, if cheonho { " (Pungnaptoseong)".to_owned() } else { six.map_or_else(String::new, |n| format!(" ({})", n.1)) }), cx, 437., 44., 286., WHITE, 500, false);
+            }
             text(
                 p,
                 &if let Some(cn) = cn { format!("{}  {}", cn, reading(&stop.name)) } else { reading(&stop.name).to_owned() },
@@ -980,18 +987,37 @@ fn route_board(stop: &Stop, hue: u32, edge: u32, width: f64, height: f64) -> Pan
             text(p, &stop.en, 480., 173. * k, 40. * z, 640., INK, 600, false);
         }
         text(p, readings(&stop.name).unwrap_or_default(), 480., 225. * k, 31. * z, 700., INK, 500, false);
+        // Hanam Geomdansan ends the line: nothing leads to its empty side, and no arrow
+        // stands where the trains arrive (333, 42878; 46720, 46765).
+        let lone = |near: Option<&Stop>| !WEB_LOOK && stop.code == "558" && near.is_none();
+        let empty = |o: f64| lone(if o == side { next } else { prev });
         p.set_stroke_style(grey);
         p.set_line_width(7.);
         p.set_line_dash(&[7., 6.]);
         p.begin_path();
-        p.move_to(68., line);
-        p.line_to(893., line);
+        p.move_to(if empty(-1.) { 480. } else { 68. }, line);
+        p.line_to(if empty(1.) { 480. } else { 893. }, line);
         p.stroke();
         p.set_line_dash(&[]);
+        // Misa: a black line with a second small arrow to the next stop (2171, 2682).
+        let misa = !WEB_LOOK && stop.code == "555";
+        if misa && next.is_some() {
+            p.set_stroke_style(INK);
+            p.begin_path();
+            p.move_to(480., line);
+            p.line_to(480. + side * 381., line);
+            p.stroke();
+            arrow(p, 480. + side * 110., line, side, 30., INK);
+        }
         pill(p, 452., line - 28., 56., 56., 28., grey);
         pill(p, 459., line - 21., 42., 42., 21., WHITE);
-        arrow(p, 480. + head * 381., line, head, 76., grey);
+        if !lone(next) {
+            arrow(p, 480. + head * 381., line, head, 76., if misa { INK } else { grey });
+        }
         for (near, o) in [(prev, -side), (next, side)] {
+            if lone(near) {
+                continue;
+            }
             let u = 480. + o * 225.;
             pill(p, u - 16., line - 16., 32., 32., 16., grey);
             let Some(near) = near else { continue };
