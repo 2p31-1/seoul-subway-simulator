@@ -51,7 +51,7 @@ fn bricks(p: &Pen, w: f64, h: f64) {
     let s = w / n;
     p.set_fill_style(css("#46564c"));
     p.fill_rect(0., 0., w, h);
-    let tone = ["#66796b", "#6d8072", "#5f7265", "#718476", "#697b6e"].map(css);
+    let tone = ["#6f7b6a", "#758170", "#687463", "#798574", "#717c6c"].map(css);
     let rng = random(421.);
     for j in js::range(0., n) {
         for i in js::range(0., n / 2.) {
@@ -67,8 +67,8 @@ fn bricks(p: &Pen, w: f64, h: f64) {
     for j in js::range(0., n / 2.) {
         for i in js::range(0., n / 4.) {
             let (x, y) = ((i * 4. + 1. + (j % 2.) * 2.) * s, (j * 2. + 1.) * s);
-            for (u, v) in [(-0.75, -0.45), (-0.05, -0.75), (-0.45, 0.), (0., -0.05)] {
-                p.fill_rect(x + u * s, y + v * s, 0.8 * s, 0.8 * s);
+            for (u, v) in [(-0.65, -0.35), (-0.1, -0.6), (-0.45, 0.), (0.1, -0.05)] {
+                p.fill_rect(x + u * s, y + v * s, 0.55 * s, 0.55 * s);
             }
         }
     }
@@ -189,7 +189,7 @@ pub fn mainline_island(b: &Batch, st: &Platform) {
         };
         b.sweep_with(Mat::CEMENT, a, z, &kerb, 0xb3b0a8, 2., 3.2, along());
         let mark = s * (h - 0.88);
-        b.sweep_with(Mat::BUMPS, a, z, &[P(mark - 0.15, f + 0.012), P(mark + 0.15, f + 0.012)], 0xf0a45c, 0.3, 2., along());
+        b.sweep_with(Mat::BUMPS, a, z, &[P(mark - 0.15, f + 0.012), P(mark + 0.15, f + 0.012)], 0xf2d2a4, 0.3, 2., along());
     }
     for end in [a, z] {
         b.box_(Mat::CEMENT, end, x(end), (f + FOOT) / 2., 2. * h, f - FOOT, 0.16, 0x8f8d87);
@@ -233,7 +233,7 @@ pub fn mainline_island(b: &Batch, st: &Platform) {
         let d = at(t);
         let r = 0.46;
         b.pole(Mat::BASE, d, x(d), (f + top) / 2., r, top - f, 0xb7b1a5);
-        b.pole(Mat::BASE, d, x(d), f + 0.8, r + 0.02, 1.6, 0x9a6a55);
+        b.pole(Mat::BASE, d, x(d), f + 0.8, r + 0.02, 1.6, 0x9c7a66);
         for yaw in [0., PI] {
             b.wrap(plate, d, x(d), f + 2.2, r + 0.012, 1.26, yaw, WHITE);
         }
