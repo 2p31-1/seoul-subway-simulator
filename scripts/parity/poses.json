@@ -7818,6 +7818,9 @@
 {"id": "korail-ydp-low-over", "route": "K1", "dir": 1, "station": "영등포", "view": "free", "spot": [60, -46, 13], "yaw": -8, "pitch": -12, "fov": 66, "time": "12:00", "tags": ["korail"], "note": "영등포 6~9번을 위에서"},
 {"id": "korail-pyeongtaek-low", "route": "K1S", "dir": 1, "station": "평택", "view": "free", "spot": [20, 7.8, 2.1], "yaw": -3, "pitch": 3, "fov": 66, "time": "12:00", "tags": ["korail"], "note": "평택 3·4번 승강장: 사진 25519, 37434"},
 {"id": "korail-pyeongtaek-room", "route": "K1S", "dir": 1, "station": "평택", "view": "free", "spot": [48, 2.9, 2.1], "yaw": 8, "pitch": 3, "fov": 66, "time": "12:00", "tags": ["korail"], "note": "평택 대합실: 사진 37435"},
-{"id": "korail-pyeongtaek-low-u", "route": "K1S", "dir": -1, "station": "평택", "view": "free", "spot": [20, 7.8, 2.1], "yaw": -3, "pitch": 3, "fov": 66, "time": "12:00", "tags": ["korail"], "note": "상행에서 본 평택 5·6번"}
+{"id": "korail-pyeongtaek-low-u", "route": "K1S", "dir": -1, "station": "평택", "view": "free", "spot": [20, 7.8, 2.1], "yaw": -3, "pitch": 3, "fov": 66, "time": "12:00", "tags": ["korail"], "note": "상행에서 본 평택 5·6번"},
+{"id": "korail-yongmun-front", "route": "Kc", "dir": 1, "station": "용문", "view": "free", "world": [54463.7, 74, 9220.1, 54491.4, 76, 9268.8], "fov": 60, "time": "12:00", "tags": ["korail"], "note": "용문역 정면: 사진 19035"},
+{"id": "korail-yongmun-front-air", "route": "Kc", "dir": 1, "station": "용문", "view": "free", "world": [54412.3, 100, 9255.2, 54498.5, 72, 9275.1], "fov": 60, "time": "12:00", "tags": ["korail"], "note": "용문역 정면과 선로 위 대합실"},
+{"id": "korail-yongmun-front-back", "route": "Kc", "dir": 1, "station": "용문", "view": "free", "world": [54550.0, 92, 9274.6, 54493.4, 74, 9272.3], "fov": 60, "time": "12:00", "tags": ["korail"], "note": "선로 쪽에서 본 용문역 뒷벽"}
 ]
 }
