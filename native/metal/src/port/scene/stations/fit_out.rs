@@ -357,7 +357,7 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         for k in [-1., 1.] {
             let cut = if dir * k > 0. && station_hall(&b.course, st).is_some() { hall_sill(f) } else { upper };
             let kind = Access { lane, mixed, flank: (!mixed).then_some(flank), ..Access::new(cut) };
-            access(b, &x, width, f, roof, upper, &line.bank(k, bank), white, dir * k, &kind);
+            access(b, &x, width, f, roof, upper, &line.bank(k, bank), white, &kind);
         }
         side.pavement();
         if let Some(post) = &plan.posts {

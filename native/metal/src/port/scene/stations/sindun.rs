@@ -4,6 +4,7 @@
 //! stone, and the ticket hall crosses the tracks one floor above the street.
 //! Sources are in docs/seoul-gyeonggang-platforms.md. Levels are estimated
 //! from the ground around the station, stairs and catenary, in metres.
+use super::moving_stairs::{Climb, Side};
 use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
@@ -220,12 +221,24 @@ fn rise(b: &Batch, st: &Platform, x: f64, s: f64, f: f64, labels: &Signs) {
         let u = start + (i + 0.5) * run / n;
         let h = up(start + (i + 1.) * run / n);
         b.box_(Mat::CEMENT, d(u), x - s * 0.62, (f + h) / 2., 1.1, h - f, run / n + 0.006, 0xa8a59d);
-        if i % 2. == 0. {
-            b.box_(Mat::STEEL, d(u), x + s * 0.62, h - 0.12, 0.98, 0.3, 2. * run / n, 0x3d4143);
+    }
+    // The escalator ends level before the hall. Deep green panes, dark posts
+    // before the first step (#19707).
+    let climb = {
+        let steps = js::ceil((FLOOR - f) / 0.2);
+        Climb { b, d: d(start), way: dir, f, steps, run: (run - 1.) / steps, rise: (FLOOR - f) / steps, drift: 0., crest: true }
+    };
+    climb.lane(x + s * 0.57, 0.9);
+    for q in [0.05, 1.09] {
+        climb.side(x + s * q, Side::Tint(0x2f7a62));
+        b.box_(Mat::PAINT, d(start - 1.4), x + s * q, f + 0.53, 0.13, 1.06, 0.16, 0x1f2123);
+        for i in js::range(0., 4.) {
+            b.box_(Mat::PAINT, d(start - 1.483), x + s * q, f + 0.31 + i * 0.14, 0.066, 0.066, 0.01, 0xe6e6e2);
         }
     }
-    for q in [-1.2, -0.04, 1.16] {
-        b.rod(Mat::RUBBER, b.coord(d(start), x + s * q, f + 0.98), b.coord(d(start + run), x + s * q, FLOOR + 0.98), 0.04, 0x25282a, 0.);
+    b.box_(Mat::STEEL, d(start + run - 0.5), x + s * 0.57, FLOOR - 0.06, 1.1, 0.12, 1., 0x9a9c9b);
+    for q in [-1.14, -0.1] {
+        b.rod(Mat::STEEL, b.coord(d(start), x + s * q, f + 0.92), b.coord(d(start + run), x + s * q, FLOOR + 0.92), 0.025, 0xc2c6c5, 0.);
         b.rod(Mat::STEEL, b.coord(d(start), x + s * q, f + 0.5), b.coord(d(start + run), x + s * q, FLOOR + 0.5), 0.025, 0xc2c6c5, 0.);
     }
     for q in [-1.22, 1.2] {

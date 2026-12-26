@@ -3,14 +3,15 @@ use crate::canvas::{Align, Baseline, Font, Pen, Stack, canvas_map, css};
 use crate::course::Platform;
 use crate::geom::Color;
 use crate::js;
-use crate::material::{Mat, WEB_LOOK, mat};
+use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::station_doors;
 use crate::scene::platform_details::platform_details;
 use crate::scene::platform_finish::{PAVING, PAVING_PITCH};
 use crate::scene::signs::Signs;
-use crate::scene::stations::arex_parts::door_studs;
 use crate::scene::station_survey::station_survey;
+use crate::scene::stations::arex_parts::door_studs;
+use crate::scene::stations::moving_stairs::{Climb, Side};
 use std::sync::Arc;
 
 // Seoul Metro 9, Gimpo Airport plans A-102/A-103 and section A-111.
@@ -195,6 +196,41 @@ fn level_sign(b: &Batch, upper: bool, nine: bool) -> Mat {
     key
 }
 
+/// Two escalators between green panes and stone steps with a round rail on both
+/// sides: #24831, #24832 and #227. `q` takes metres from the middle.
+fn flights(climb: &Climb, q: &dyn Fn(f64) -> f64) {
+    let &Climb { b, d, way, f, .. } = climb;
+    let (run, rise) = (climb.steps * climb.run, climb.steps * climb.rise);
+    for u in [-1.4, -0.12] {
+        climb.lane(q(u), 0.95);
+        for o in [-0.55, 0.55] {
+            climb.side(q(u + o), Side::Tint(0x2f7a62));
+        }
+    }
+    // Broad steel covers between the lanes and beside the steps.
+    let slope = js::atan(rise / run);
+    let length = js::hypot(&[run, rise]);
+    for (u, w) in [(-2.02, 0.07), (0.53, 0.08)] {
+        b.box_r(Mat::STEEL, d + way * run / 2., q(u), f + rise / 2. + 0.02, w, 0.24, length, 0xaeb2b3, 0., way * slope, 0.);
+    }
+    let n = js::ceil(rise / 0.165);
+    let (go, up) = (run / n, rise / n);
+    for i in js::range(0., n) {
+        let (t, h) = (d + way * (i + 0.5) * go, f + (i + 1.) * up);
+        b.box_(Mat::GRANITE, t, q(1.31), h - 0.12, 1.48, 0.24, go + 0.003, 0xb7b7b2);
+        b.box_(Mat::STEEL, t - way * (go / 2. - 0.03), q(1.31), h + 0.002, 1.46, 0.008, 0.04, 0x8d9091);
+    }
+    for u in [0.66, 1.98] {
+        let p = |t: f64, h: f64| b.coord(d + way * t, q(u), f + rise * t / run + h);
+        for h in [0.55, 0.9] {
+            b.rod(Mat::STEEL, p(0., h), p(run, h), 0.022, 0xc2c6c6, 0.);
+        }
+        for t in js::upto(0.2, run, 1.4) {
+            b.rod(Mat::STEEL, p(t, 0.), p(t, 0.9), 0.018, 0xb4b8b9, 0.);
+        }
+    }
+}
+
 pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: [&Batch; 2], steps: &Batch) {
     let c = &b.course;
     let t = &c.line.train;
@@ -220,7 +256,17 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
         b.sweep(material, a, z, &[P(x(u), y), P(x(v), y)], color, 1.67, 1.8);
     };
     let soffit = |u: f64, v: f64, color: Color| b.sweep(Mat::LIGHT, a, z, &[P(x(u), ceiling), P(x(v), ceiling)], color, 1.67, 1.8);
-    strip(Mat::BED, left, right, -0.425, 0x585450);
+    // The bed lies open below the escalators that lead on down.
+    strip(Mat::BED, left, mid - 2.15, -0.425, 0x585450);
+    strip(Mat::BED, mid + 2.15, right, -0.425, 0x585450);
+    {
+        let mut from = a;
+        let ends = if upper { &escalators[..] } else { &[] };
+        for to in ends.iter().map(|&c| at(c) - 6.94).chain([z]) {
+            b.sweep(Mat::BED, from, to, &[P(x(mid - 2.15), -0.425), P(x(mid + 2.15), -0.425)], 0x585450, 1.67, 1.8);
+            from = to + 13.88;
+        }
+    }
     strip(Mat::LINER, left, right, roof, 0x959596);
     // The player's rail and contact wire come from trackSection.
     for q in [Some(nine_track), Some(airport_track), siding].into_iter().flatten() {
@@ -539,53 +585,66 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
             b.box_(Mat::RUBBER, at(east + 0.68), x(14.96), f + 0.579, 0.193, 0.052, 0.087, 0x342f2b);
         }
     }
-    // Paired escalators in the middle, between the two rows of columns.
+    // Two escalators and stone steps between the two rows of columns.
     for &centre in &escalators {
-        let d = at(centre);
+        let way = js::sign(at(1.) - at(0.));
+        let q = |o: f64| x(mid + o);
         if upper {
-            b.box_(Mat::RUBBER, d, x(mid), -0.38, 4.31, 0.023, 13.9, 0x25292d);
-        } else {
-            // Pale casing under the two flights.
-            let (run, rise, way) = (6.1, ceiling - f, js::sign(at(1.) - at(0.)));
-            let slope = way * js::atan(rise / run);
-            let length = js::hypot(&[run, rise]);
-            b.box_r(Mat::PAINT, at(centre - 6.6 + run / 2.), x(mid), f + rise / 2. - 0.13, 4.1, 0.08, length, 0xc6c9ca, 0., slope, 0.);
-            if !WEB_LOOK {
-                // The low end below the casing is walled in, up to where people
-                // can walk under it. How far is an estimate.
-                let far = run * 2.15 / rise;
-                let p = |u: f64, o: f64, h: f64| b.coord(at(centre - 6.6 + u), x(mid + o * 2.05), f + h);
-                let top = far * rise / run - 0.14;
-                for o in [-1., 1.] {
-                    b.quad(Mat::PAINT, p(0.3, o, 0.), p(far, o, 0.), p(far, o, top), p(0.3, o, 0.02), 0xb9bcbd, 1.);
-                    b.quad(Mat::BASE, p(0.5, o * 1.003, 0.), p(far, o * 1.003, 0.), p(far, o * 1.003, 0.12), p(0.5, o * 1.003, 0.1), 0x35383a, 1.);
-                }
-                b.quad(Mat::PAINT, p(far, -1., 0.), p(far, 1., 0.), p(far, 1., top), p(far, -1., top), 0xc2c5c6, 1.);
-                b.quad(Mat::BASE, p(far + 0.01, -1., 0.), p(far + 0.01, 1., 0.), p(far + 0.01, 1., 0.12), p(far + 0.01, -1., 0.12), 0x35383a, 1.);
-            }
-        }
-        for i in js::range(0., 42.) {
-            let y = f + (if upper { -1. } else { 1. }) * i * 0.164;
-            if y < -0.29 || y > ceiling {
-                break;
-            }
+            // Down to the other basement, in a pit with pale walls (#31364).
+            let (head, foot, drop) = (5.95, 4.45, 5.25);
+            let low = f - drop;
+            let d = at(centre);
+            b.box_(PAVING, d, q(0.), low - 0.07, 4.3, 0.14, 13.88, 0x858a8d);
             for o in [-1., 1.] {
-                b.box_(Mat::STEEL, at(centre - 6.7 + i * 0.323), x(mid + o), y + 0.043, 1.84, 0.18, 0.327, 0x61676a);
+                b.box_(Mat::PAINT, d, q(o * 2.17), (low + f) / 2. - 0.01, 0.05, drop, 13.88, 0xc9cccb);
+                for k in js::range_to(-2., 2.) {
+                    b.box_(Mat::RUBBER, d + k * 2.6, q(o * 2.143), (low + f) / 2. - 0.02, 0.006, drop - 0.04, 0.012, 0x6c7071);
+                }
             }
+            b.box_(Mat::PAINT, at(centre + 6.92), q(0.), (low + f) / 2. - 0.01, 4.3, drop, 0.05, 0xc9cccb);
+            b.box_(Mat::STEEL, at(centre - (6.94 + head) / 2.), q(-0.76), f - 0.05, 2.56, 0.1, 6.94 - head, 0x9a9c9b);
+            b.box_(Mat::GRANITE, at(centre - (6.94 + head) / 2.), q(1.3), f - 0.05, 1.56, 0.1, 6.94 - head, 0xb7b7b2);
+            let steps = js::ceil(drop / 0.2);
+            let climb =
+                Climb { b, d: at(centre + foot), way: -way, f: low, steps, run: (head + foot) / steps, rise: drop / steps, drift: 0., crest: true };
+            flights(&climb, &q);
+            // Glass and steel guard round the pit, open at the head.
+            for o in [-1., 1.] {
+                b.box_(Mat::GLASS, d, q(o * 2.17), f + 0.52, 0.02, 0.8, 13.8, 0x8fbcae);
+                b.pipe(Mat::STEEL, d - 6.94, d + 6.94, q(o * 2.17), f + 1.06, 0.03, 0xc2c6c6);
+                for k in js::range_to(-5., 5.) {
+                    b.box_(Mat::STEEL, d + k * 1.38, q(o * 2.17), f + 0.52, 0.05, 1.04, 0.05, 0xb4b8b9);
+                }
+            }
+            let end = at(centre + 6.92);
+            b.box_(Mat::GLASS, end, q(0.), f + 0.52, 4.3, 0.8, 0.02, 0x8fbcae);
+            b.box_(Mat::STEEL, end, q(0.), f + 1.06, 4.36, 0.05, 0.05, 0xc2c6c6);
+            for k in [-1., 0., 1.] {
+                b.box_(Mat::STEEL, end, q(k * 1.08), f + 0.52, 0.05, 1.04, 0.05, 0xb4b8b9);
+            }
+            continue;
         }
-        for u in [mid - 2., mid, mid + 2.] {
-            let d1 = at(centre - 6.93);
-            let d2 = at(centre + (if upper { 6.93 } else { -0.5 }));
-            let y0 = f + 0.96;
-            let y1 = if upper { y0 } else { ceiling };
-            if !upper {
-                b.rod(Mat::STEEL, b.coord(d1, x(u), y0 - 0.45), b.coord(d2, x(u), y1 - 0.45), 0.08, 0x9eb7b9, 0.12);
-            }
-            b.rod(Mat::RUBBER, b.coord(d1, x(u), y0), b.coord(d2, x(u), y1), 0.057, 0x222426, 0.);
-            if upper {
-                b.box_(Mat::STEEL, d, x(u), f + 0.48, 0.125, 0.96, 13.9, 0xa8aaaa);
-            }
+        // Pale casing under the flights.
+        let (run, rise) = (6.1, ceiling - f);
+        let slope = way * js::atan(rise / run);
+        let length = js::hypot(&[run, rise]);
+        b.box_r(Mat::PAINT, at(centre - 6.6 + run / 2.), q(0.), f + rise / 2. - 0.25, 4.1, 0.08, length, 0xc6c9ca, 0., slope, 0.);
+        // The low end below the casing is walled in, up to where people
+        // can walk under it. How far is an estimate.
+        let far = run * 2.15 / rise;
+        let p = |u: f64, o: f64, h: f64| b.coord(at(centre - 6.6 + u), q(o * 2.05), f + h);
+        let top = far * rise / run - 0.26;
+        for o in [-1., 1.] {
+            b.quad(Mat::PAINT, p(0.5, o, 0.), p(far, o, 0.), p(far, o, top), p(0.5, o, 0.02), 0xb9bcbd, 1.);
+            b.quad(Mat::BASE, p(0.7, o * 1.003, 0.), p(far, o * 1.003, 0.), p(far, o * 1.003, 0.12), p(0.7, o * 1.003, 0.1), 0x35383a, 1.);
         }
+        b.quad(Mat::PAINT, p(far, -1., 0.), p(far, 1., 0.), p(far, 1., top), p(far, -1., top), 0xc2c5c6, 1.);
+        b.quad(Mat::BASE, p(far + 0.01, -1., 0.), p(far + 0.01, 1., 0.), p(far + 0.01, 1., 0.12), p(far + 0.01, -1., 0.12), 0x35383a, 1.);
+        let steps = js::ceil(rise / 0.2);
+        let climb = Climb { b, d: at(centre - 6.6), way, f, steps, run: run / steps, rise: rise / steps, drift: 0., crest: false };
+        flights(&climb, &q);
+        climb.post(q(-2.), true);
+        climb.post(q(0.48), true);
     }
     let lift = at(-56.25);
     b.box_(Mat::STEEL, lift, x(mid), 0.5 * (f + ceiling), 5.23, ceiling - f, 4.97, GREY);

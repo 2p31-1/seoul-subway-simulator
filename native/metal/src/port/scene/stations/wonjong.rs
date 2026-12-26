@@ -154,7 +154,7 @@ pub fn wonjong_interior(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let middle = |u: f64| mid + (u - skip - HALF_WIDTH);
         for k in [-1., 1.] {
             let cut = if k * dir > 0. && station_hall(&b.course, st).is_some() { hall_sill(f) } else { upper };
-            access(b, &middle, skip + 2. * HALF_WIDTH, f, low, upper, &line.bank(k, BANK), white, dir * k, &Access::new(cut));
+            access(b, &middle, skip + 2. * HALF_WIDTH, f, low, upper, &line.bank(k, BANK), white, &Access::new(cut));
         }
         for k in [-1., 1.] {
             for j in [-1., 1.] {

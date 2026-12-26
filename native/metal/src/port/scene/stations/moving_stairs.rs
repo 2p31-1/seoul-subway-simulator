@@ -233,6 +233,17 @@ impl Climb<'_> {
             }
         }
     }
+    /// A whole lane without its sides: the dark body, the steps and the plates.
+    /// `wide` is the room between the skirts.
+    pub fn lane(&self, q: f64, wide: f64) {
+        for j in js::range(0., self.steps) {
+            let t = (j + 0.5) * self.run;
+            let top = self.f + (j + 1.) * self.rise;
+            self.b.box_(Mat::RUBBER, self.d + self.way * t, q + self.drift * t, top - 0.13, wide, 0.24, self.run + 0.006, 0x1b1c1e);
+        }
+        self.treads(q, wide);
+        self.plate(q, wide);
+    }
     /// Grooved steps `wide` metres across on the body that the caller builds.
     pub fn treads(&self, q: f64, wide: f64) {
         let key = step_print(self.b);
