@@ -1,6 +1,7 @@
 //! src/scene/seoul-tunnel.ts
 use super::stations::gayang_shaft::{beside, end_shafts, pierced, stretches};
 use super::stations::ui_tunnel::ui_tunnel;
+use super::byeollae_bore;
 use super::bores::{BoreForm, bore_form, low_fittings, northern_kg, wall_fittings};
 use super::incheon2_track::slab_line;
 use super::lamp_pools::{far_lamp, lamp_pools, reach};
@@ -251,7 +252,7 @@ pub fn shared_arch(c: &Course, d: f64) -> bool {
     if c.line.code.starts_with("K9") {
         return line_nine_arch(c, d);
     }
-    bore_form(c, d) == Some(BoreForm::Arch) || in_twin_bore(c, d) || city_vaults(c).iter().any(|&[a, z]| d >= a && d < z)
+    bore_form(c, d) == Some(BoreForm::Arch) || in_twin_bore(c, d) || byeollae_bore::vaulted(c, d) || city_vaults(c).iter().any(|&[a, z]| d >= a && d < z)
 }
 
 // Sillim Line cab footage shows one horseshoe vault for both roads, with a
@@ -640,7 +641,11 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         }
         draw_loop_leads(b, a, z);
     }
-    if nine && line_nine_wall(c, (a + z) / 2.) {
+    let walled = byeollae_bore::walled(c, mid);
+    if walled {
+        byeollae_bore::wall_ledges(b, a, z);
+    }
+    if walled || nine && line_nine_wall(c, mid) {
         // A single NATM vault, divided all the way up to the crown.
         let along = || Sweep { shift: Some(&centre), ..Default::default() };
         let wall = [P(-0.105, -0.39), P(-0.105, 6.59), P(0.105, 6.59), P(0.105, -0.39)];
@@ -707,7 +712,7 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
             // Between the running roads, and beside the third one where there is room.
             let main = middle(d);
             let mut piers = vec![];
-            if !shuttle && main > 1.83 && !js::truthy(siding_at(c, d)) {
+            if !shuttle && main > 1.83 && !js::truthy(siding_at(c, d)) && !byeollae_bore::open_box(c, d) {
                 let linked = |l: &TunnelLink| d > l.low - 3. && d < l.high + 3.;
                 if !if nine { line_nine_links(c).iter().any(linked) } else { open_links(c).iter().any(linked) } {
                     piers.push(main);

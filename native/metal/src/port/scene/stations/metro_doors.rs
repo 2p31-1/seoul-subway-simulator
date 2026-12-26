@@ -9,6 +9,7 @@
 //! University of Education and Jongno 3-ga. Lines 7 and 8 have a few posters
 //! too: seen at Konkuk University, Express Bus Terminal, Gasan Digital Complex
 //! and Jamsil, estimated elsewhere.
+use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, HALF, WHITE};
 use crate::scene::nine_signs::network;
@@ -55,6 +56,19 @@ pub fn pane(i: usize, metro: bool, older: bool, later: bool) -> Pane {
         3 if older && i % 8 == 3 => Pane::Map,
         _ => Pane::Clear,
     }
+}
+
+/// Lit advertisement of Lines 7 and 8 before the door whose opening starts at
+/// `door`. It hangs from the lintel almost to the floor in a slim white frame
+/// and ends at the door post (5507, 5491, 5582, 21395). The opened leaf slides
+/// behind it.
+pub fn door_ad(b: &Batch, print: Mat, door: f64, gap: f64, x: f64, s: f64, f: f64) {
+    let h = 1.96;
+    let w = js::min(h, gap - 0.26);
+    let (d, y) = (door - 0.13 - w / 2., f + 0.24 + h / 2.);
+    b.box_(Mat::PAINT, d, x + s * 0.091, y, 0.122, h, w, 0xe6e8e7);
+    b.box_(Mat::STRIP, d, x + s * 0.153, y, 0.004, h - 0.09, w - 0.09, 0xf3f5f4);
+    b.face(print, d, x + s * 0.157, y, w - 0.1, w - 0.1, s * HALF, WHITE, 0.);
 }
 
 /// Map of the network on the upper part of a fixed pane.

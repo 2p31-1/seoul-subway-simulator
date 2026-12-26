@@ -107,7 +107,7 @@ use super::stations::{suin_sheets, uncheon_board};
 use super::stations::plastic_seats::window_seat;
 use super::stations::platform_hedge::platform_hedge;
 use super::stations::line_sheds::{GIRDER_ENDS, Posts, VALLEY, arch_arms, arch_roof, arched, build_line_shed, butterfly, butterfly_roof, girder_arms, girder_roof, lattice_roof, latticed, line_shed, shed_height, shed_inset, shed_under_deck, steel_room, vault_roof, vaulted, waiting_booth};
-use super::stations::metro_doors::{PUSH_BAR, Pane, later_doors, map_board, metro_doors, older_doors, pane as pane_kind};
+use super::stations::metro_doors::{PUSH_BAR, Pane, door_ad, later_doors, map_board, metro_doors, older_doors, pane as pane_kind};
 use super::station_survey::{station_survey, Lights, Survey};
 use super::stop_guide::indicator_distance;
 use super::track_boards::{board_in_middle, boards_on_columns, hang_track_boards, has_boards, hold_track_boards, near_edge};
@@ -263,6 +263,8 @@ pub fn station_doors(
     let dobong = b.course.line.code == "K7" && st.stop.code == "710";
     let dangsan = c.line.code == "K2" && st.stop.code == "237";
     let jayang = b.course.line.code == "K7" && st.stop.code == "728";
+    // White frames down to the floor and the names over every door (832, 28567).
+    let raised = !WEB_LOOK && (dobong || jayang);
     // Line 1 surface platforms have no painted lines beside the doors. From
     // Gaebong to Incheon a dull red band crosses the glass (#4413, #4329,
     // #4821, #4820, #277); Songnae has none (#30890).
@@ -382,7 +384,7 @@ pub fn station_doors(
     } else if st.stop.code == "K114" {
         0x4a977e
     } else if dobong {
-        0x576923
+        if WEB_LOOK { 0x576923 } else { 0x6c8747 }
     } else if namwirye {
         0xe4e2dc
     } else if kh {
@@ -471,7 +473,7 @@ pub fn station_doors(
     } else if st.stop.code == "K114" {
         0xc1e1d8
     } else if dobong {
-        0xd9dad6
+        if WEB_LOOK { 0xd9dad6 } else { 0xe2e4e2 }
     } else if namwirye {
         0xe6e2d9
     } else if kh {
@@ -555,7 +557,7 @@ pub fn station_doors(
                     b.sweep(Mat::STEEL, a, z, &[P3(out, y, 1.1), P3(out, y + 0.012, 1.25)], 0xd3d7d8, 1., 3.2);
                 }
             } else if strip.is_none_or(|p| p.stripe) {
-                b.sweep(Mat::PAINT, a, z, &[P(q, top + h), P(q, top + h + if gold { 0.052 } else { 0.031 })], trim, 1., 3.2);
+                b.sweep(Mat::PAINT, a, z, &[P(q, top + h), P(q, top + h + if gold || raised { 0.052 } else { 0.031 })], trim, 1., 3.2);
             }
             b.sweep(Mat::BASE, a, z, &[P(q, top + 0.56), P(q, top + 0.566)], 0x9a9ea2, 1., 3.2);
             continue;
@@ -632,7 +634,7 @@ pub fn station_doors(
             } else {
                 let key = if gold { Mat::BASE } else { Mat::STEEL };
                 b.box_(key, d - l / 2. + 0.04, pane, f + 1.13, 0.125, 2.26, 0.08, if airport { 0x45494d } else { metal });
-                b.box_(Mat::BASE, d, pane, f + 0.094, 0.092, 0.188, l, printed.map_or(if uline && !WEB_LOOK { 0xe2e5e7 } else { 0x93989c }, |look| look.frame()[1]));
+                b.box_(Mat::BASE, d, pane, f + 0.094, 0.092, 0.188, l, printed.map_or(if raised || !WEB_LOOK && namwirye { metal } else if uline && !WEB_LOOK { 0xe2e5e7 } else { 0x93989c }, |look| look.frame()[1]));
             }
             if let Some(turned) = recess {
                 // Service cutout around the angled cab display. Keep the mullion
@@ -718,9 +720,10 @@ pub fn station_doors(
                 },
               );
             }
-            if byeollae && j == 0. && l > 0.7 {
-                // Red tab at the end of the amber bar.
-                b.box_(Mat::PAINT, d + (l - 0.11) / 2. - 0.09, pane, f + 1.02, 0.035, 0.052, 0.18, 0xb8343c);
+            if panes.is_some_and(|p| p.exit) && l > 0.7 {
+                // Beside the door the exit opens towards.
+                let o = if j == 0. { -1. } else { 1. };
+                b.box_(Mat::PAINT, d + o * (l / 2. - 0.17), pane, f + 1.02, 0.035, 0.066, 0.2, 0xb0322f);
             }
             if uline && !WEB_LOOK {
                 super::stations::ku_survey::pane(b, d, pane, s, f, l);
@@ -833,8 +836,13 @@ pub fn station_doors(
         }
         if gap > 1.4 && gap < 5. && clear(middle, 2.6) {
             match pane_kind(i, metro, older, later) {
+                Pane::Poster if later => door_ad(b, labels.ads[(i / 2) % 4], d - width * 0.5, gap, x, s, f),
                 Pane::Poster => ad_frame(b, middle, x + s * 0.02, s, f, js::min(1.64, gap - 0.3), Some(labels.ads[(i / 2) % 4])),
                 Pane::Map => map_board(b, middle, x - s * 0.01, s, f, js::min(1.5, gap - 0.4)),
+                // A sheet of the network on one of the two panes (4205, 27311, 1300, 4849).
+                Pane::Clear if i % 4 == 3 && gap > 2.2 && panes.is_some_and(|p| p.exit) => {
+                    map_board(b, middle + gap / 4., x - s * 0.01, s, f, js::min(1.1, gap / 2. - 0.3));
+                }
                 Pane::Clear => {}
             }
         }
@@ -921,12 +929,13 @@ pub fn station_doors(
                 leaf.box_(Mat::PAINT, d + o * 0.2, px, f + 1.16, 0.038, 0.05, 0.05, if shin { 0xdadcdc } else { 0x7a2f63 });
             } else if let (Some(caution), true) = (labels.caution, (rim.is_some() || byeollae) && !(nine && id <= "925")) {
                 // A dark strip at waist height and a rounded notice above it.
-                if panes.is_none() {
+                if panes.is_none_or(|p| p.waist) {
                     leaf.box_(Mat::PAINT, mid, px, f + 1.1, 0.033, 0.085, span - 0.106, 0x3c4f57);
                 }
                 leaf.face(caution, mid, px + s * 0.018, f + 1.38, 0.62, 0.155, s * HALF, WHITE, 0.);
-                // Lines 5 and 6 and the Byeollae extension repeat it at the foot of the glass (#18798, #18526).
-                if panes.is_some() || byeollae {
+                // Lines 5 and 6, the first doors of Line 7 and the Byeollae extension repeat it at the
+                // foot of the glass (#18798, #18526).
+                if panes.is_some_and(|p| p.foot) || byeollae {
                     leaf.face(caution, mid, px + s * 0.018, f + 0.31, 0.62, 0.155, s * HALF, WHITE, 0.);
                 }
             } else if refit {
@@ -1045,7 +1054,7 @@ pub fn station_doors(
         if let Some(map) = labels.head_map.filter(|_| uline && i % 4 == 1) {
             b.face(map, d, x + s * 0.132, top + 0.35, 3.4, 0.5, s * HALF, WHITE, 0.);
         }
-        if let (Some(header), true) = (header, !transfer && (header_trim.is_some() || i % 2 == 0 || kk && !WEB_LOOK || sillim)) {
+        if let (Some(header), true) = (header, !transfer && (header_trim.is_some() || raised || i % 2 == 0 || kk && !WEB_LOOK || sillim)) {
             if sillim {
                 // The red lamp under the display (5466, 5636, 6959).
                 b.box_(Mat::LIGHT, d, x + s * 0.136, top + 0.1, 0.02, 0.035, 0.3, 0xb3202a);
@@ -1464,7 +1473,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         return;
     }
     if b.course.line.code == "K8" && st.stop.code == "821" {
-        namwirye_station(b, st, aprons, labels, f, gap, bench);
+        namwirye_station(b, st, aprons, labels, f, gap);
         return;
     }
     if st.stop.code == "901" && b.course.line.code == "K9" {

@@ -1,9 +1,10 @@
 //! src/scene/bores.ts
 //!
-//! Tunnel sections read off cab video at five-second steps. The fractions run
-//! between station centres and carry about 2% of error, since they are timed
-//! rather than measured. Stretches not listed keep the box with centre piers.
-//! See docs/seoul-shinbundang-platforms.md and docs/seoul-gtx-platforms.md.
+//! Tunnel sections, read off cab video at five-second steps unless noted. The
+//! fractions run between station centres and carry about 2% of error, since they
+//! are timed rather than measured. Stretches not listed keep the box with centre
+//! piers. See docs/seoul-shinbundang-platforms.md, docs/seoul-gtx-platforms.md and
+//! docs/seoul-line7-tunnels.md.
 use super::geometry::{Batch, P, PI, Sweep};
 use super::turnout::Axis;
 use crate::course::Course;
@@ -24,7 +25,7 @@ pub enum BoreForm {
 }
 use BoreForm::*;
 type Row = (&'static str, &'static str, &'static str, f64, f64, BoreForm);
-const ROWS: [Row; 36] = [
+const ROWS: [Row; 38] = [
     // te6Zs1Dt26g
     ("Kg", "신사", "논현", 0., 0.42, Arch),
     ("Kg", "신사", "논현", 0.42, 1., Divided),
@@ -69,6 +70,13 @@ const ROWS: [Row; 36] = [
     ("KoS", "성남", "구성", 0., 0.055, Ring),
     ("KoS", "성남", "구성", 0.055, 0.96, Arch),
     ("KoS", "구성", "동탄", 0.03, 0.87, Arch),
+    // Not from film: a shield of 7.4 m drove both roads apart here. The plan in
+    // https://koreascience.kr/article/JAKO200625459313930.pdf (Fig. 1) gives the
+    // chainage of Sinjung-dong (its 754), both ends of the contract and drives of
+    // 673 to 685 m and 899 to 921 m. Read to scale they lie 800 to 115 m short of
+    // that station and 128 to 1037 m past it, some 20 m either way.
+    ("K7", "춘의", "신중동", 0.191, 0.884, Ring),
+    ("K7", "신중동", "부천시청", 0.11, 0.888, Ring),
 ];
 #[derive(Clone, Copy, Debug)]
 pub struct Bore {
@@ -233,6 +241,50 @@ pub fn ring_wall(b: &Batch, d: f64, out: f64, gap: f64, side: f64, r: f64, cy: f
     let hand = if (u.x - q.x) * js::cos(p.yaw) - (u.z - q.z) * js::sin(p.yaw) < 0. { -1. } else { 1. };
     b.place(&wall, Mat::CEMENT, d, 0., 0., hand, 1., 1., 0x8f8c84);
     b.place(&dark, Mat::RUBBER, d + out * 0.215, 0., 0., hand, 1., 1., 0x090b0d);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::stations::platform_form::{apart_runs, platform_form};
+    use crate::scene::way::{gap_at, is_tube, proportions};
+    use crate::lines::Journey;
+    use crate::seoul::network::{Database, departure};
+
+    /// Both roads of Line 7 are bored apart on either side of Sinjung-dong, and
+    /// the lengths agree with the published drives.
+    #[test]
+    fn line_seven_runs_in_two_bores_through_bucheon() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1., -1.] {
+            let (plan, tracks): (Journey, _) = departure(&db, "K7", 0, dir, None, None);
+            let c = Course::new(&plan.line, plan.dir, &tracks);
+            let mut drives: Vec<f64> = surveyed_bores(&c).iter().map(|b| b.z - b.a).collect();
+            js::sort_by(&mut drives, |a, b| a - b);
+            assert_eq!(drives.len(), 2);
+            assert!((drives[0] - 679.).abs() < 15. && (drives[1] - 910.).abs() < 15., "{drives:?}");
+            for b in surveyed_bores(&c) {
+                assert!(is_tube(&c, (b.a + b.z) / 2.));
+                // Two round bores never cut into each other.
+                let least = 2. * proportions(&c).tube_r + 1.;
+                for d in js::upto(b.a, b.z, 5.) {
+                    assert!(gap_at(&c, d) > least, "{dir} {d:.0}: {:.2}", gap_at(&c, d));
+                }
+            }
+            // The doors open on the left at both stations, onto a wide island.
+            for s in c.stations.iter().filter(|s| matches!(&*s.stop.code, "754" | "755")) {
+                assert_eq!((s.side, s.layout.as_deref()), (1., Some("island")), "{} {dir}", s.stop.code);
+                let form = platform_form("K7", &s.stop.code).unwrap();
+                let deck = [s.edge, gap_at(&c, s.d) - s.edge];
+                let [near, _, far, _] = apart_runs(form.apart.unwrap(), deck, [s.d - s.half, s.d + s.half], s.d - 9.5);
+                assert!(near.x - deck[0] > 3.9 && deck[1] - far.x > 3.9 && far.x - near.x > 2., "{} {near:?} {far:?}", s.stop.code);
+            }
+            // The platforms, the town hall box and the next run keep their piers.
+            for s in c.stations.iter().filter(|s| ("752"..="756").contains(&&*s.stop.code)) {
+                assert!([-1., 0., 1.].iter().all(|k| !is_tube(&c, s.d + k * (s.half + 10.))), "{}", s.stop.code);
+            }
+        }
+    }
 }
 
 #[cfg(test)]

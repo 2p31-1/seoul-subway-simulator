@@ -1216,6 +1216,10 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
     let black = !matches!(pole, Totem::Teal | Totem::Blue);
     let amber = pole == Totem::Amber;
     let (paint, cap, solid) = pole.colours();
+    if pole == Totem::Black && !listed("arm", e) && super::exit_pillar::serves(e) {
+        super::exit_pillar::exit_pillar(b, e, s, u, v, name);
+        return true;
+    }
     let key = mat(name);
     let seohae = number(e).filter(|_| pole == Totem::Blue);
     if !b.kit.has(key) {

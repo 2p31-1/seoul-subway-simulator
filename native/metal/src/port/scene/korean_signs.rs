@@ -551,7 +551,7 @@ pub fn korean_signs(line: &Arc<Line>, st: &Platform, links: &[Arc<Line>], low: b
     let uline = line.code.starts_with("Kj") && s.code.starts_with('U');
     let special = gangnam || kwangwoon || namwirye || suwon || geumjeong || guro_station || hongik_rail;
     let banded = door_head(&line.code, &s.code).is_some_and(|head| head.band.is_some());
-    let printed = city_doors && !jayang && !special && !bare_head(line, s) && !banded;
+    let printed = city_doors && (!jayang || !WEB_LOOK) && !special && !bare_head(line, s) && !banded;
     // Korail prints the names on the door heads themselves, on the surface and below it:
     // Line 1 (#3882, #4976, #1049, #5259), Line 3 (#4867), Line 4 (#20133, #7409, #983),
     // the Suin-Bundang (#5106, #30119) and Gyeonggang (#660) lines, besides the
@@ -2626,6 +2626,9 @@ impl KoreanSigns {
         if !WEB_LOOK && self.flush == Some(Lintel::Grey) {
             return self.grey_header(p, side, prev, next);
         }
+        if !WEB_LOOK && self.line.code == "K7" && self.s.code == "710" {
+            return self.plate_header(p, side, prev, next);
+        }
         let stripe = if among(&self.line.code, "5678") { 0. } else { 117. };
         let tone = if self.jayang { hex(0x697623) } else { self.color };
         // Names are printed straight onto the lintel, which carries its own stripe.
@@ -2677,6 +2680,33 @@ impl KoreanSigns {
         }
         if next.is_some() {
             self.horizontal(p, if side > 0. { 536. } else { 231. }, y, side, 29., hue);
+        }
+    }
+    /// A grey plate on the white heads of Dobongsan: dark roundels, black names
+    /// with the readings below, and the arrow at the end beyond the next stop
+    /// (5454, 5455, 6825, 5876).
+    fn plate_header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
+        p.set_fill_style(hex(0xcccbc4));
+        p.fill_rect(14., 14., 740., 96.);
+        let olive = hex(0x5b6349);
+        let entry = |stop: &Stop, x: f64, big: bool| {
+            let (r, size, room) = if big { (25., 43., 132.) } else { (18., 28., 92.) };
+            let half = js::min(room, js::length(&stop.name) as f64 * size) / 2.;
+            self.badge(p, x - half - r - 6., 54., r, &stop.code, olive, WHITE);
+            self.label(p, &stop.name, x, 50., size, room, INK, 700);
+            self.label(p, english(stop), x - half * 0.4, if big { 84. } else { 77. }, if big { 14. } else { 11. }, room * 0.7, INK, 600);
+            self.label(p, station_reading(stop), x + half * 0.85, if big { 84. } else { 77. }, if big { 11. } else { 8.5 }, room * 0.7, INK, 500);
+        };
+        // The three names sit off the middle to leave the arrow its place.
+        let middle = 384. - side * 24.;
+        entry(&self.s, middle + 14., true);
+        for (o, stop) in [(-side, prev), (side, next)] {
+            if let Some(stop) = stop {
+                entry(stop, middle + o * 228. + 14., false);
+            }
+        }
+        if next.is_some() {
+            self.horizontal(p, 384. + side * 332., 54., side, 44., INK);
         }
     }
     /// White names on the bare grey heads of Lines 7 and 8: the number stands

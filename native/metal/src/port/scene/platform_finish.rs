@@ -4,7 +4,8 @@ use super::korean_signs::{is_korail, station_font};
 use super::open_concrete::tactile;
 use super::stations::door_heads::{door_head, door_panes};
 use super::stations::line2_finish::Tile;
-use crate::canvas::{Align, Baseline, Cap, Font, Gradient, Join, Pen, canvas_map, css, hex, rgba};
+use super::stations::marble::{SIZE, slabs};
+use crate::canvas::{Align, Baseline, Bitmap, Cap, Font, Gradient, Join, Pen, canvas_map, css, hex, rgba};
 use crate::geom::{self, BoxGeometry, Color, CylinderGeometry, Geometry, color, v2};
 use crate::js;
 use crate::lines::Line;
@@ -520,8 +521,10 @@ pub fn orange_pads(route: &str, id: &str) -> bool {
 /// studs with dark arrows across each doorway (#19357, #6583, #19358, #38612, #18773,
 /// #951, #294, #6692). At Hanyang University at Ansan the edge of the Suin line
 /// has short pads, and so has track 1 of Ansan, which is not told apart here.
+/// Dobongsan on Line 7 has the studs too (832, 6839, 41197).
 pub fn red_doorways(route: &str, id: &str) -> bool {
     matches!((route, id), ("K4", "444" | "445" | "447" | "448" | "449" | "451" | "453" | "454") | ("Kd", "K253" | "K255" | "K256"))
+        || !WEB_LOOK && route == "K7" && id == "710"
 }
 /// Orange pads in a single row, with the doors numbered on them. Gwanggyo has
 /// two rows.
@@ -965,118 +968,10 @@ fn front_panel(c: &Pen, w: f64, h: f64) {
     }
 }
 
-/// Veined slabs, 0.6 × 0.3 m on a 2.4 m repeat. The veins of each slab
-/// wander at their own slant, as if the stones were laid without matching.
-fn marble(c: &Pen, w: f64, h: f64) {
-    let rng = random(730.);
-    let (across, along) = (w / 8., h / 4.);
-    c.set_fill_style(css("#8f8882"));
-    c.fill_rect(0., 0., w, h);
-    for i in 0..8 {
-        for j in 0..4 {
-            let x = i as f64 * across;
-            let y = (j as f64 + (i % 2) as f64 / 2.) % 4. * along;
-            let slant = (rng.next() - 0.5) * 1.5 + if rng.next() < 0.3 { 1.2 } else { 0. };
-            let light = 0.5 + rng.next() * 0.5;
-            // A slab that runs off the bottom edge continues at the top.
-            for top in if y + along > h { vec![y, y - h] } else { vec![y] } {
-                let seed = random((i * 31 + j * 7 + 1) as f64);
-                c.save();
-                c.begin_path();
-                c.rect(x + 1., top + 1., across - 2., along - 2.);
-                c.clip();
-                c.set_fill_style(css(if light > 0.85 {
-                    "#d5cfc8"
-                } else if light > 0.65 {
-                    "#cac3bb"
-                } else {
-                    "#beb6ae"
-                }));
-                c.fill_rect(x, top, across, along);
-                c.translate(x + across / 2., top + along / 2.);
-                c.rotate(slant);
-                for _ in 0..34 {
-                    vein(c, &seed);
-                }
-                c.restore();
-            }
-        }
-    }
-}
-fn vein(c: &Pen, seed: &Random) {
-    let thin = seed.next() < 0.72;
-    let phase = seed.next() * 6.28;
-    let sway = 6. + seed.next() * 16.;
-    let wave = 0.012 + seed.next() * 0.02;
-    let mut u = (seed.next() * 2. - 1.) * 210.;
-    let tone = ["#857a72", "#f1ede8", "#a59a91", "#5f5650", "#ddd6ce"][(seed.next() * 5.) as usize];
-    c.set_stroke_style(css(&format!("{tone}{}", if thin { "b0" } else { "50" })));
-    c.set_line_width(if thin { 0.8 + seed.next() * 2.2 } else { 7. + seed.next() * 20. });
-    c.begin_path();
-    for v in js::through(-190., 190., 19.) {
-        u += (seed.next() - 0.5) * 7.;
-        c.line_to(u + sway * js::sin(v * wave + phase), v);
-    }
-    c.stroke();
-}
-/// Folded marble of Express Bus Terminal (platform photographs of 2009 to
-/// 2023), on the grid of `marble`. White, grey and brown slabs lie mixed. The
-/// layers of a slab bend together and many of them end inside it.
-fn folded_marble(c: &Pen, w: f64, h: f64) {
-    const STONE: [(&str, [&str; 6]); 3] = [
-        ("#cfccc8", ["#75726f", "#f2f0ed", "#9b9896", "#4d4b4a", "#e4e1dd", "#b5aca4"]),
-        ("#b3b0ad", ["#5d5b5a", "#dddad6", "#8b8886", "#3f3d3d", "#c9c6c2", "#9b9087"]),
-        ("#aaa097", ["#6b5f56", "#d9d2ca", "#8d8177", "#48403b", "#c4bab0", "#e8e3dd"]),
-    ];
-    let rng = random(734.);
-    let (across, along) = (w / 8., h / 4.);
-    c.set_fill_style(css("#77736f"));
-    c.fill_rect(0., 0., w, h);
-    for i in 0..8 {
-        for j in 0..4 {
-            let x = i as f64 * across;
-            let y = (j as f64 + (i % 2) as f64 / 2.) % 4. * along;
-            let (base, tones) = STONE[[0, 0, 1, 0, 2, 1, 0, 2, 1, 0][(rng.next() * 10.) as usize]];
-            let slant = (rng.next() - 0.5) * 2.4;
-            for top in if y + along > h { vec![y, y - h] } else { vec![y] } {
-                let seed = random((i * 31 + j * 7 + 1) as f64);
-                let fold = [(4., 14., 0.012, 0.02), (4., 14., 0.012, 0.02), (2., 3., 0.05, 0.04)]
-                    .map(|(a, b, k, l)| (a + seed.next() * b, k + seed.next() * l, seed.next() * 6.28, (seed.next() - 0.5) * 0.05));
-                c.save();
-                c.begin_path();
-                c.rect(x + 1., top + 1., across - 2., along - 2.);
-                c.clip();
-                c.set_fill_style(css(base));
-                c.fill_rect(x, top, across, along);
-                c.translate(x + across / 2., top + along / 2.);
-                c.rotate(slant);
-                for n in 0..96 {
-                    let broad = n < 16;
-                    let u = (seed.next() * 2. - 1.) * 165.;
-                    let tone = tones[(seed.next() * 6.) as usize];
-                    let (wide, alpha) = if broad {
-                        (9. + seed.next() * 20., 0.28)
-                    } else {
-                        (0.7 + seed.next() * seed.next() * 4.2, 0.3 + seed.next() * 0.45)
-                    };
-                    let (from, to) = if broad || seed.next() < 0.4 {
-                        (-190., 190.)
-                    } else {
-                        let from = seed.next() * 300. - 190.;
-                        (from, from + 40. + seed.next() * 160.)
-                    };
-                    c.set_stroke_style(css(&format!("{tone}{:02x}", (alpha * 255.) as u8)));
-                    c.set_line_width(wide);
-                    c.begin_path();
-                    for v in js::through(from, to, 9.5) {
-                        c.line_to(u + fold.iter().map(|(a, k, p, q)| a * js::sin(v * k + p + u * q)).sum::<f64>(), v);
-                    }
-                    c.stroke();
-                }
-                c.restore();
-            }
-        }
-    }
+fn marble_map(folded: bool) -> Texture {
+    let mut map = Texture::canvas(Bitmap { width: SIZE, height: SIZE, pixels: slabs(folded) });
+    (map.srgb, map.anisotropy) = (true, 8.);
+    map.repeating()
 }
 /// Speckled slabs of 0.4 × 0.8 m in running bond.
 fn granite(c: &Pen, w: f64, h: f64) {
@@ -1752,14 +1647,11 @@ pub fn finish_materials(kit: &Surfaces) {
         set("wall-grain", canvas_map(1024., 1024., grain).repeating(), 0.38, 0.02);
         set("wall-speckle", canvas_map(512., 512., flamed).repeating(), 0.42, 0.02);
         set("ceiling-panel", tiles(2, 1, 1.4, "#8c8a86", false), 0.82, 0.02);
-        let marble = canvas_map(1024., 1024., marble).repeating();
+        let marble = marble_map(false);
         // Square post 0.85 m wide. Each face of the unit box carries the whole map.
-        let mut slab = marble.copy();
-        {
-            let folded = canvas_map(1024., 1024., folded_marble).repeating();
-            slab = folded.copy();
-            set("wall-folded", folded, 0.2, 0.02);
-        }
+        let folded = marble_map(true);
+        let mut slab = folded.copy();
+        set("wall-folded", folded, 0.2, 0.02);
         slab.repeat = v2(0.35, 1.2);
         set("wall-marble", marble, 0.24, 0.02);
         set("wall-granite", canvas_map(512., 512., granite).repeating(), 0.36, 0.02);
@@ -1989,6 +1881,11 @@ pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
     }
     let number = id.parse::<u32>().ok();
     let before = |n| number.is_some_and(|id| id < n);
+    // The panes of Lines 7 and 8 give the colours of the posts and gaskets.
+    let glazed = |look: DoorFinish| match door_panes(route, id) {
+        Some(p) => DoorFinish { frame: p.frame.unwrap_or(look.frame), glass: p.glass.unwrap_or(look.glass), rim: Some(p.rim), bar: Some(p.bar), ..look },
+        None => look,
+    };
     match line(route)? {
         // White heads on Line 1. Frames are bare metal at Jongno 3-ga (#26214),
         // City Hall (#24852) and Seoul (#25566), dark at the other stops.
@@ -2005,7 +1902,7 @@ pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
         1 | 3 | 4 => Some(DARK),
         // Gangnam-gu Office and Hak-dong still have white heads, Nonhyeon and
         // the stations beyond it grey ones.
-        7 if route == "K7" => Some(if before(732) { TINTED } else { SLATE }),
+        7 if route == "K7" => Some(glazed(if before(732) { TINTED } else { SLATE })),
         6 if route == "K6" && id == "648" => Some(DoorFinish {
             // Brushed metal over dark frames (#30556).
             head: if WEB_LOOK { 0x747a75 } else { 0xc6c9ca },
@@ -2022,9 +1919,9 @@ pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
             bar: Some(panes.bar),
             ..PALE
         }),
-        8 if id == "821" => Some(CREAM),
-        8 if number.is_some_and(|n| n >= 810) => Some(SLATE),
-        8 => Some(TAUPE),
+        8 if id == "821" => Some(glazed(CREAM)),
+        8 if number.is_some_and(|n| n >= 810) => Some(glazed(SLATE)),
+        8 => Some(glazed(TAUPE)),
         // Sindorim: white frames on the loop, black ones on the branch.
         2 if id == "234" => Some(if route == "K2D" { DARK } else { WHITE }),
         // Grey metal heads with white names at Sillim (#3797, #23829, #27530)
