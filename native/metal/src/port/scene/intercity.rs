@@ -430,7 +430,7 @@ impl IntercityTraffic {
             let edge = side.zip(self.roads.axis(c, path, at)).map(|(side, x)| {
                 let p = c.place(at, x * c.layout_sign(at), self.roads.level(c, at));
                 // The right of a train the other way is the left of the course.
-                beside(c, at, [p.x, p.y, p.z], side * forward)
+                super::traffic::beside(c, at, [p.x, p.y, p.z], side * forward)
             });
             self.place(TrainId::Road(index), kind, doors, edge);
             self.occupied.push(Occupied { center: at, half, forward });

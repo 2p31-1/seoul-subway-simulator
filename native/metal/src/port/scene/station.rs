@@ -7,7 +7,7 @@ use super::other_lines::{apart, partners};
 use super::nine_loop::{LoopPlan, loop_plan, loop_road};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station};
 use super::yeongdeungpo::yeongdeungpo_faces;
-use super::gates::{Edge, Gates, Row, Sliding, stroke};
+use super::gates::{Edge, Gates, Row as GateRow, Sliding, stroke};
 use super::geometry::{OnStreet, random, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
 use super::daebang_platforms::daebang_aprons;
 use super::geumjeong::geumjeong_aprons;
@@ -309,7 +309,7 @@ pub struct Station {
     pub slide_b: Sliding,
     pub steps: Sliding,
     /// The doors for the trains on the other roads.
-    pub rows: Vec<Row>,
+    pub rows: Vec<GateRow>,
     /// Where the player's train calls.
     edge: Edge,
     /// What the doors keep from the ears of those on the platforms.
@@ -586,7 +586,7 @@ impl Station {
         } = core;
         let mut faces = screened.into_inner();
         let slide_a = Sliding::leaves(slide_a);
-        let rows = batch.gates.take().into_iter().filter_map(Row::new).collect();
+        let rows = batch.gates.take().into_iter().filter_map(GateRow::new).collect();
         let own = Edge::new((0..rider.line.train.count as usize).flat_map(|i| {
             let centre = rider.car(station.d, i as f64);
             let edge = rider.door_side(station) * station.edge;

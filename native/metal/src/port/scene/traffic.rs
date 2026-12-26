@@ -292,7 +292,7 @@ impl Traffic {
             let door = t.standing.map_or(0., |[since, left]| clamp((since - 1.).min(left - 3.) / 1.9, 0., 1.));
             let side = c.door_side(station) * if beside && passed_at(c, station.d).is_none() && island_between(c, station) { -1. } else { 1. };
             let p = point(t.at);
-            shown.edge = (door > 0.).then(|| beside(c, t.at, [p.x, p.y, p.z], side));
+            shown.edge = (door > 0.).then(|| self::beside(c, t.at, [p.x, p.y, p.z], side));
             shown.motion = Motion {
                 speed: t.v * 3.6,
                 left: if side > 0. { door } else { 0. },
