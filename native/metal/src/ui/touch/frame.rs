@@ -89,6 +89,8 @@ pub enum Fly {
     Down,
     /// Down until it is pressed again.
     Crouch,
+    /// On until it is pressed again or the walk ends.
+    Run,
 }
 /// What lies under a finger. Everything which is not listed is the scene.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -209,6 +211,8 @@ pub struct Pose {
     pub pressed: Option<Part>,
     /// How far that button has given way, 0 to 1.
     pub sink: f32,
+    /// The person runs as long as it goes forward.
+    pub running: bool,
     /// Distance an open sheet is scrolled.
     pub scroll: f32,
     /// How much its scroll bar shows, 0 to 1.
@@ -307,6 +311,8 @@ struct Build<'a> {
     right: f32,
     /// Where the room below the next stop and the branches begins.
     free: f32,
+    /// Width of the pad to walk and fly, 0 without one.
+    pad: f32,
     /// Passengers have none, but the same room for the rest.
     lever: Lever,
 }
@@ -328,6 +334,7 @@ pub fn build(screen: &Screen, journey: &Journey, trip: &Trip, scene: &Scene, rea
         left,
         right,
         free: top.max(6.) + 52.,
+        pad: 0.,
         lever: Lever::new(&Screen { lever: own, ..*screen }, scene.lefty),
     };
     if scene.hidden {
@@ -736,12 +743,13 @@ impl Build<'_> {
         }
         // Clear of the button to jump.
         let clear = if self.scene.view.person() { 70. } else { 20. };
+        let beside = 170_f32.max(self.pad + 12.);
         let (a, b, bottom) = if s.landscape() && lefty {
-            (x0 + clear, x1 - 170., base)
+            (x0 + clear, x1 - beside, base)
         } else if s.tablet() {
             (x0 + 150., x1 - 90., base)
         } else if s.landscape() {
-            (x0 + 170., x1 - clear, base)
+            (x0 + beside, x1 - clear, base)
         } else {
             (x0, x1, y - 6.)
         };
@@ -849,6 +857,7 @@ impl Build<'_> {
                 (Up, _) => ("ChevronsUp", if view == View::Free { "점프" } else { "상승" }),
                 (Down, _) => ("ChevronsDown", "하강"),
                 (Crouch, _) => ("Minus", if glide { "계속 하강" } else { "웅크리기" }),
+                (Run, _) => ("Runner", if glide { "빠르게" } else { "뛰기" }),
             };
             Some((Part::Fly(m), icon, name))
         };
@@ -860,10 +869,10 @@ impl Build<'_> {
             _ if riding => vec![None, move_(Forward), None, move_(Left), move_(Back), move_(Right)],
             (false, false) => vec![move_(Up), move_(Forward), move_(Down), move_(Left), reset, move_(Right), None, move_(Back)],
             (false, true) => vec![move_(Up), move_(Forward), move_(Down), reset, move_(Left), move_(Back), move_(Right)],
-            (true, false) => vec![None, move_(Forward), None, move_(Left), move_(Crouch), move_(Right), None, move_(Back), reset],
-            (true, true) => vec![reset, move_(Forward), move_(Crouch), move_(Left), move_(Back), move_(Right)],
+            (true, false) => vec![move_(Run), move_(Forward), None, move_(Left), move_(Crouch), move_(Right), None, move_(Back), reset],
+            (true, true) => vec![move_(Run), move_(Forward), move_(Crouch), reset, move_(Left), move_(Back), move_(Right)],
         };
-        let columns = if low && !person { 4 } else { 3 };
+        let columns = if low && !riding { 4 } else { 3 };
         let rows = if low || riding { 2 } else { 3 };
         let mut stats = Vec::new();
         if glide {
@@ -881,6 +890,7 @@ impl Build<'_> {
         let x = if self.scene.lefty { x1 - width } else { x0 };
         let pad = bottom - rows as f32 * 44.;
         let top = if glide { pad - line - 4. } else { pad };
+        self.pad = columns as f32 * 44.;
         if covered {
             return top;
         }
@@ -919,13 +929,18 @@ impl Build<'_> {
             self.draw(Draw::Fill(at, 26., rgba(0x0d141e52)));
             self.draw(Draw::Ring(at, 26., border, rgba(0xffffffa6)));
         }
-        let color = if pressed { rgb(0xffce7a) } else { WHITE };
-        self.icon(icon, at.middle(25., 25.), color, Edge::Icon);
+        let on = (part == Part::Fly(Fly::Run)).then_some(self.pose.running);
+        let lit = on == Some(true);
+        if lit {
+            self.draw(Draw::Fill(at.grow(-3., -3.), 12., AMBER));
+        }
+        let color = if lit { ON_AMBER } else if pressed { rgb(0xffce7a) } else { WHITE };
+        self.icon(icon, at.middle(25., 25.), color, if lit { Edge::None } else { Edge::Icon });
         if part == Part::ResetCamera {
             self.draw(Draw::Pop);
         }
         self.end(pressed);
-        self.spot(part, at, true, name);
+        self.spot(part, at, true, name).on = on;
     }
 
     /// Messages and the one action the train waits for, in a column which
@@ -1469,12 +1484,12 @@ impl Build<'_> {
         let high = self.lever.area.y < self.top + 150. + 50. * rows;
         let lead = match (high && self.scene.lefty, pad) {
             (true, _) => self.beam() + 12.,
-            (_, true) => 184.,
+            (_, true) => 184_f32.max(self.pad + 12.),
             _ => 0.,
         };
         let mut most = s.width - 90. - if high && self.scene.lefty { lead } else { 0. };
         if pad {
-            most = s.width - self.left - self.right - 196. - self.beam();
+            most = s.width - self.left - self.right - 196_f32.max(self.pad + 24.) - self.beam();
         } else if high && !self.scene.lefty {
             most = most.min(s.width - self.left - self.right - self.beam() - 4.);
         }

@@ -133,6 +133,7 @@ impl Link {
                         Fly::Up => "up",
                         Fly::Down => "down",
                         Fly::Crouch => "crouch",
+                        Fly::Run => "fast",
                     };
                     format!("fly('{name}',{down})")
                 }

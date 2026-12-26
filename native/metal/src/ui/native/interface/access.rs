@@ -163,6 +163,7 @@ impl Act {
                 Fly::Up => "상승",
                 Fly::Down => "하강",
                 Fly::Crouch => "웅크리기",
+                Fly::Run => "뛰기",
             },
             Self::Talk => "관제에 물어보기",
             Self::ResetCamera => "시점 초기화",

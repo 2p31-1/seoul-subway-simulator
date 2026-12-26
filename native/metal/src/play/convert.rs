@@ -136,6 +136,7 @@ pub fn flight(f: Fly) -> FlightKey {
         Fly::Up => FlightKey::Up,
         Fly::Down => FlightKey::Down,
         Fly::Crouch => FlightKey::Crouch,
+        Fly::Run => FlightKey::Fast,
     }
 }
 

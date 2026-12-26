@@ -44,6 +44,8 @@ const SHEET_IDLE: f64 = 9000.;
 const SLACK: f32 = 8.;
 const KNOB_GLIDE: f64 = 90.;
 const PRESS: f64 = 160.;
+/// Forward twice within this time runs, as with the key.
+const TWICE: f64 = 320.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Way {
@@ -159,6 +161,8 @@ pub struct TouchHud {
     /// Keep the labels: a screen reader is running.
     pub steady: bool,
     pub commands: Vec<Command>,
+    /// When forward was last pressed.
+    strode: f64,
     /// Colours of the buttons on their way: backgrounds, borders and ink.
     /// A part may be there twice, as the stops above and in the menu: the
     /// number tells which one it is.
@@ -192,6 +196,7 @@ impl TouchHud {
             still: false,
             steady: false,
             commands: Vec::new(),
+            strode: f64::NEG_INFINITY,
         };
         // The first labels stand in for an introduction.
         hud.wake(now, 8000.);
@@ -327,7 +332,16 @@ impl TouchHud {
                 }
                 return true;
             }
-            Part::Fly(m) => self.commands.push(Command::Fly(m, true)),
+            Part::Fly(Fly::Run) => self.run(!self.pose.running),
+            Part::Fly(m) => {
+                self.commands.push(Command::Fly(m, true));
+                if m == Fly::Forward {
+                    if e.time - self.strode < TWICE {
+                        self.run(true);
+                    }
+                    self.strode = e.time;
+                }
+            }
             _ => (),
         }
         if enabled && !finger.far {
@@ -337,6 +351,16 @@ impl TouchHud {
         }
         self.touches.push(finger);
         true
+    }
+    fn run(&mut self, on: bool) {
+        if std::mem::replace(&mut self.pose.running, on) != on {
+            self.commands.push(Command::Fly(Fly::Run, on));
+        }
+    }
+    /// Something lies over the controls or takes the window, and the trip
+    /// forgets what was held.
+    pub fn halt(&mut self) {
+        self.run(false);
     }
     /// Buttons of the column which grows with the labels.
     fn loose(part: Part) -> bool {
@@ -355,7 +379,7 @@ impl TouchHud {
         if f.part.is_none() {
             return false;
         }
-        if let Some(Part::Fly(key @ (Fly::Forward | Fly::Back | Fly::Left | Fly::Right))) = f.part {
+        if let Some(Part::Fly(key)) = f.part.filter(|p| matches!(p, Part::Fly(m) if walks(*m))) {
             let edges = |key| {
                 let a = self.frame.spots.iter().find(|s| s.part == Part::Fly(key))?.area;
                 Some([a.x, a.y, a.x + a.w, a.y + a.h])
@@ -418,7 +442,14 @@ impl TouchHud {
             return false;
         };
         if let Part::Fly(m) = part {
+            if m == Fly::Run {
+                return true;
+            }
             self.commands.push(Command::Fly(m, false));
+            // Whoever stops walks the next time.
+            if walks(m) && !self.touches.iter().any(|f| matches!(f.part, Some(Part::Fly(m)) if walks(m))) {
+                self.run(false);
+            }
             return true;
         }
         let hit = self.frame.at(e.x, e.y).filter(|s| s.part == part && s.enabled).map(|s| s.sheet);
@@ -442,6 +473,10 @@ impl TouchHud {
             }
             Part::TopicPage => {
                 self.turn(now);
+                return;
+            }
+            Part::Fly(Fly::Run) => {
+                self.run(!self.pose.running);
                 return;
             }
             Part::Panel | Part::Lever => return,
@@ -630,6 +665,9 @@ impl TouchHud {
                 self.pose.cues.retain(|&c| c != cue);
             }
         }
+        if !scene.view.person() {
+            self.halt();
+        }
         if t.mode == Mode::Ride && self.grip.is_some() {
             self.cancel();
         }
@@ -755,6 +793,10 @@ impl TouchHud {
     }
 }
 
+/// The four directions of the pad.
+fn walks(m: Fly) -> bool {
+    matches!(m, Fly::Forward | Fly::Back | Fly::Left | Fly::Right)
+}
 /// Colour of a background (0), a border (1), or a text or icon (2), with the
 /// middle of the drawing.
 fn ink(d: &mut draw::Draw) -> Option<(usize, (f32, f32), &mut Color)> {

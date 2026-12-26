@@ -843,12 +843,16 @@ impl Interface {
             match view.filter(|v| self.screen == Screen::Trip && v.trip.fault.is_none()) {
                 Some(v) => {
                     small.hud.fit(self.prefs.lever());
+                    if self.layered || self.open.is_some() {
+                        small.hud.halt();
+                    }
                     small.hud.update(v.journey, v.trip, v.scene, now);
                     self.requests.extend(std::mem::take(&mut small.hud.commands).into_iter().map(Request::Touch));
                     small.trip = Some(v.trip.clone());
                     small.shown = true;
                 }
                 None => {
+                    small.hud.halt();
                     if std::mem::take(&mut small.shown) {
                         small.hud.blank();
                     }
@@ -1231,6 +1235,9 @@ impl Interface {
             Event::Blur => {
                 self.blur();
                 self.release();
+                if let Some(small) = &mut self.small {
+                    small.hud.halt();
+                }
                 (self.hands.over, self.mouse) = (None, None);
                 false
             }

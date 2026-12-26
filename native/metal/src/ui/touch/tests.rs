@@ -772,3 +772,58 @@ fn the_control_room_is_asked_from_a_small_list() {
     hud.update(&j, &t, &scene, 30.);
     assert_eq!(hud.sheet(), None);
 }
+
+/// The button to run stays lit until it is pressed again or nobody walks any
+/// more. Forward twice does the same.
+#[test]
+fn a_person_runs_with_the_button_or_with_forward_twice() {
+    let (j, t, mut scene) = example();
+    let run = |hud: &TouchHud| hud.spots().iter().find(|s| s.part == Part::Fly(Fly::Run)).and_then(|s| s.on);
+    for (w, h, view) in [(393., 852., View::Free), (393., 852., View::Glide), (568., 320., View::Free), (852., 393., View::Glide)] {
+        scene.view = view;
+        let mut hud = TouchHud::new(Screen::new(w, h, 2., [0.; 4]), 0.);
+        hud.update(&j, &t, &scene, 0.);
+        let mut now = 0.;
+        let mut press = |hud: &mut TouchHud, id: u64, m: Fly, kind: Kind, after: f64| {
+            now += after;
+            let (x, y) = at(hud, Part::Fly(m));
+            assert!(hud.pointer(&Pointer { kind, id, x, y, time: now }, &t));
+            hud.update(&j, &t, &scene, now);
+            std::mem::take(&mut hud.commands)
+        };
+        assert_eq!(run(&hud), Some(false));
+        assert_eq!(press(&mut hud, 1, Fly::Run, Kind::Down, 500.), [Command::Fly(Fly::Run, true)]);
+        assert!(press(&mut hud, 1, Fly::Run, Kind::Up, 50.).is_empty());
+        assert_eq!(press(&mut hud, 1, Fly::Forward, Kind::Down, 500.), [Command::Fly(Fly::Forward, true)]);
+        assert_eq!(run(&hud), Some(true));
+        // Another finger beside it does not end the walk.
+        press(&mut hud, 2, Fly::Left, Kind::Down, 50.);
+        assert_eq!(press(&mut hud, 2, Fly::Left, Kind::Up, 50.), [Command::Fly(Fly::Left, false)]);
+        assert_eq!(press(&mut hud, 1, Fly::Forward, Kind::Up, 900.), [Command::Fly(Fly::Forward, false), Command::Fly(Fly::Run, false)]);
+        assert_eq!(run(&hud), Some(false));
+        // On and off again by the button.
+        press(&mut hud, 1, Fly::Run, Kind::Down, 500.);
+        press(&mut hud, 1, Fly::Run, Kind::Up, 50.);
+        assert_eq!(press(&mut hud, 1, Fly::Run, Kind::Down, 500.), [Command::Fly(Fly::Run, false)]);
+        press(&mut hud, 1, Fly::Run, Kind::Up, 50.);
+        // Twice, but slowly, and then quickly.
+        for (pause, runs) in [(400., false), (200., true)] {
+            press(&mut hud, 1, Fly::Forward, Kind::Down, 900.);
+            press(&mut hud, 1, Fly::Forward, Kind::Up, 60.);
+            press(&mut hud, 1, Fly::Forward, Kind::Down, pause - 60.);
+            assert_eq!(run(&hud), Some(runs), "{view:?} {pause}");
+            press(&mut hud, 1, Fly::Forward, Kind::Up, 60.);
+        }
+        // A menu forgets it.
+        press(&mut hud, 1, Fly::Run, Kind::Down, 900.);
+        hud.halt();
+        assert_eq!(hud.commands, [Command::Fly(Fly::Run, false)]);
+    }
+    // Inside the train and with the drone nobody runs.
+    for view in [View::Passenger, View::Drone] {
+        scene.view = view;
+        let mut hud = TouchHud::new(Screen::new(393., 852., 2., [0.; 4]), 0.);
+        hud.update(&j, &t, &scene, 0.);
+        assert_eq!(run(&hud), None);
+    }
+}
