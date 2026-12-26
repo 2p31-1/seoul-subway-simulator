@@ -34,6 +34,8 @@ const BEFORE: f64 = 7.5;
 const BEHIND: f64 = 4.8;
 /// Length over which it rises to the pavement of the street.
 const RAMP: f64 = 1.6;
+/// How much farther the next way may run, 1.3 m on, to a street that lies aslant.
+const SLANT: f64 = 2.4;
 /// Over the ground: above the yards of the town, below its lanes.
 const LIFT: f64 = 0.065;
 
@@ -74,7 +76,16 @@ fn side(ways: &[Reach], short: f64) -> Vec<Reach> {
     let mut met: Vec<f64> = ways.iter().filter(|w| w.top.is_some()).map(|w| w.far).collect();
     met.sort_by(f64::total_cmp);
     let wide = if met.len() * 2 >= ways.len().max(1) { met[met.len() / 2] } else { short };
-    ways.iter().map(|w| if w.far <= js::max(wide + 2., short) { *w } else { Reach { far: wide, top: None } }).collect()
+    let mut kept: Vec<bool> = ways.iter().map(|w| w.far <= js::max(wide + 2., short)).collect();
+    // 길이 비스듬하면 끝이 고르게 멀어진다. 옆의 끝에서 이어지는 것은 멀어도 길까지 간다.
+    let next = |i: usize, j: usize| ways[i].top.is_some() && ways[j].top.is_some() && js::abs(ways[i].far - ways[j].far) < SLANT;
+    for i in 1..ways.len() {
+        kept[i] |= kept[i - 1] && next(i, i - 1);
+    }
+    for i in (1..ways.len()).rev() {
+        kept[i - 1] |= kept[i] && next(i, i - 1);
+    }
+    ways.iter().zip(kept).map(|(w, kept)| if kept { *w } else { Reach { far: wide, top: None } }).collect()
 }
 /// Cuts from `a` to `b`, no longer than about 1.3 m.
 fn cuts(a: f64, b: f64) -> Vec<f64> {
@@ -337,6 +348,10 @@ mod tests {
         // One corner alone does not draw the whole walk out to it.
         assert_eq!(side(&[met(9.), none, none], BESIDE), [Reach { far: BESIDE, top: None }; 3]);
         assert_eq!(side(&[met(2.), none, none], BESIDE)[0], met(2.));
+        // A street aslant is met all along, one round a corner is not.
+        let slant = [met(1.), met(3.), met(5.), met(7.), met(9.)];
+        assert_eq!(side(&slant, BESIDE), slant);
+        assert_eq!(side(&[met(1.), met(1.), met(1.), met(15.)], BESIDE)[3], Reach { far: 1., top: None });
     }
 
     #[test]
