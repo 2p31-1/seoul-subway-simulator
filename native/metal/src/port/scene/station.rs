@@ -51,7 +51,7 @@ use super::stations::incheon2_underground::{AISLE, bank_flight, incheon2_hall, i
 use super::stations::seohae_underground::{SEOHAE_BANK, seohae_interior, seohae_lane, seohae_underground};
 use super::stations::line34_props::{centre_block, centre_block_at, foot_seat, foot_seat_stop, info_stand, info_stand_stop, plum_fascia, relief_case, twin_bench, twin_bench_color, vending_paint, wall_shop};
 use super::stations::platform_furniture::platform_shop;
-use super::stations::platform_lift::{lift_shaft, platform_lift};
+use super::stations::platform_lift::{ISLAND_LIFT, island_lift, lift_shaft, platform_lift};
 use super::stations::lean_wall::{LEAN_DEPTH, LeanWall, lean_wall};
 use super::stations::loop_rail::{loop_rail as chained_rail, railed_loop};
 use super::stations::stair_walls::{StairWalls, stair_walls};
@@ -4712,16 +4712,34 @@ impl Core {
         }
     }
     /// A lift at the wall of each side platform below the ground, where the
-    /// things that stand there leave room (21113, 18678, 7249, 6753). Its place
-    /// is a guess.
+    /// things that stand there leave room (21113, 18678, 7249, 6753), and one in
+    /// the middle of an island (26232 of Dongjak). Its place is a guess.
     fn wall_lifts(&self) {
         let (b, st, f) = (&self.batch, &self.st, self.floor);
         let line = &*self.c.line.code;
         let form = self.form;
-        if WEB_LOOK || self.outdoor || self.isle || self.side > 0. || form.is_some_and(|p| p.tilt) || platform_lift(line, &st.stop.code).is_some() {
+        if WEB_LOOK || self.outdoor || self.isle || form.is_some_and(|p| p.tilt) || platform_lift(line, &st.stop.code).is_some() {
             return;
         }
         let high = form.filter(|p| p.ceiling == Some(Ceiling::Flat)).map_or(self.y - f, |p| p.height);
+        if self.side > 0. {
+            // People pass on both sides, so narrow islands have none.
+            let half = ISLAND_LIFT[0] / 2.;
+            if self.flank.get() || self.stacked || self.single || !(2.6..6.).contains(&high) {
+                return;
+            }
+            let room = |d: f64| {
+                let x = gap_at(&self.c, d) / 2.;
+                let wide = x - self.edge > half + 2.;
+                let free = |o: f64| b.clear(d + o, x, 1., 0.4, [-half - 0.25, half + 0.25], [f + 0.2, f + js::min(high - 0.4, 2.9)]);
+                (wide && [0., -0.8, 0.8, -1.6, 1.4, -2.3].into_iter().all(free)).then_some((d, x))
+            };
+            let far = js::min(16., js::floor((st.half - 24.) / 2.4));
+            if let Some((d, x)) = js::upto(0., far, 1.).flat_map(|i| [1., -1.].map(|way| st.d + way * (16. + i * 2.4))).find_map(room) {
+                island_lift(b, line.starts_with("K9"), d, x, f, js::min(high, 3.6));
+            }
+            return;
+        }
         let walls = [(self.wall, 1.), (self.far_wall, -1.)];
         for &(wall, s) in &walls[..if self.stacked || self.mixed { 1 } else { 2 }] {
             let aprons = self.aprons.borrow();

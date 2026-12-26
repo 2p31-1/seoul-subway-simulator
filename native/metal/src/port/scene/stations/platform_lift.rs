@@ -3,7 +3,8 @@
 //! Glazed lift shafts against the rear wall of a side platform. Sources and
 //! what is estimated in docs/seoul-platform-form.md.
 use crate::material::Mat;
-use crate::scene::geometry::Batch;
+use crate::scene::geometry::{Batch, P};
+use crate::scene::platform_finish::TACTILE_TINT;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -96,4 +97,24 @@ pub fn lift_shaft(b: &Batch, o: &PlatformLift, d: f64, wall: f64, s: f64, f: f64
     // Cabin that waits behind the doors: a dark back and a lit ceiling.
     b.box_(Mat::PAINT, far - 0.12, x, f + 1.2, w - 0.36, 2.2, 0.03, 0x6d7675);
     b.box_(Mat::LAMP, d, x, f + 2.36, w * 0.5, 0.03, l * 0.4, 0xe8f0ff);
+}
+
+/// Width across the island and depth along it of the lifts in its middle.
+pub const ISLAND_LIFT: [f64; 2] = [2.2, 2.1];
+/// A shaft in the middle of an island, glazed all round, with its door along the
+/// platform (26232). `x` is the axis of the island. The colours of the lines
+/// follow the lifts in their halls.
+pub fn island_lift(b: &Batch, nine: bool, d: f64, x: f64, f: f64, height: f64) {
+    let [width, depth] = ISLAND_LIFT;
+    let (glass, frame) = if nine { (0x9fb2b2, 0xb4b8b8) } else { (0x3f8a78, 0xb9bebe) };
+    let own = PlatformLift { at: 0., width, depth, glass, frame, flank: None };
+    // As at a wall just behind the shaft, whose other side is glass too.
+    lift_shaft(b, &own, d, x - width / 2. - 0.06, 1., f, height);
+    let back = x - width / 2. + 0.01;
+    b.box_(Mat::GLASS, d, back, f + 1.28, 0.02, 2.28, depth - 0.1, glass);
+    b.box_(Mat::STEEL, d, back, f + 1.05, 0.05, 0.07, depth - 0.1, frame);
+    // Studs before the button beside the door.
+    let (near, call) = (d - depth / 2., x + 0.8);
+    b.sweep(Mat::BUMPS, near - 0.66, near - 0.36, &[P(call - 0.3, f + 0.012), P(call + 0.3, f + 0.012)], TACTILE_TINT, 0.3, 3.2);
+    b.box_(Mat::RUBBER, near - 0.04, call, f + 1.13, 0.14, 0.05, 0.05, 0x1b1e20);
 }
