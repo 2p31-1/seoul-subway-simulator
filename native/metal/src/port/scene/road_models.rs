@@ -172,27 +172,33 @@ fn draw_atlas(c: &Pen, atlas_height: f64) {
                 // The far side of the aisle keeps some light down to the sill.
                 c.set_fill_style(css("#1d272c"));
                 c.fill_rect(0., 40., 512., 24.);
-                c.set_fill_style(css("#c9d6d2"));
-                c.fill_rect(0., 8., 512., 2.);
-                c.set_fill_style(css("#93aaa6"));
-                c.fill_rect(0., 14., 512., 1.);
-                c.set_fill_style(css("#e7c75d90"));
-                c.fill_rect(360., 17., 7., 40.);
-                c.set_stroke_style(css("#b3c3c0"));
-                c.set_line_width(2.);
-                for x in [64., 162., 260., 358., 456.] {
-                    c.begin_path();
-                    c.move_to(x, 14.);
-                    c.line_to(x, 18.);
-                    c.move_to(x - 14., 22.);
-                    c.line_to(x, 18.);
-                    c.line_to(x + 14., 22.);
-                    c.close_path();
-                    c.stroke();
-                }
                 // The cell is spread over a pane of about 1.65 by 1.36 m, so
-                // that a metre is 310 pixels wide and 47 high. Two seat backs
-                // reach just over the sill. One rider sits, one stands.
+                // that a metre is 310 pixels wide and 47 high. All that is
+                // inside is seen through dark glass: by day only a shade
+                // brighter than the far side (photograph 28910).
+                c.set_fill_style(css("#5f6b68"));
+                c.fill_rect(0., 8., 512., 1.4);
+                c.set_fill_style(css("#46514f"));
+                c.fill_rect(0., 14., 512., 1.);
+                c.set_fill_style(css("#e7c75d50"));
+                c.fill_rect(360., 17., 7., 40.);
+                // Hand straps: a band 2 cm wide and a ring of 8 cm, 1 cm thick.
+                // Sizes are estimates. Filled, as a stroke would be 4 cm high.
+                c.set_fill_style(css("#46514f"));
+                for x in [64., 162., 260., 358., 456.] {
+                    c.fill_rect(x - 3., 15., 6., 3.);
+                    c.fill_rect(x - 12.5, 21.3, 25., 0.5);
+                    for k in [-1., 1.] {
+                        c.begin_path();
+                        c.move_to(x - k * 1.5, 18.);
+                        c.line_to(x + k * 1.5, 18.);
+                        c.line_to(x + k * 12.5, 21.8);
+                        c.line_to(x + k * 9.5, 21.8);
+                        c.close_path();
+                        c.fill();
+                    }
+                }
+                // Two seat backs reach just over the sill. One rider sits, one stands.
                 c.set_fill_style(css("#07090b"));
                 for x in [70., 398.] {
                     c.begin_path();
