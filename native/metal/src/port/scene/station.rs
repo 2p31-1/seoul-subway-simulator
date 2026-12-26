@@ -3502,7 +3502,7 @@ impl Core {
                             }
                         }
                         if round && clad == Clad::Tile && super::stations::k5_walls::ribbed_shaft(&self.c.line.code, &st.stop.code) {
-                            b.box_(Mat::STEEL, d, x, f + length / 2., (radius + 0.004) * 2., length, 0.11, 0x9a9b98);
+                            b.box_(Mat::STEEL, d, x, f + length / 2., (radius + 0.008) * 2., length, 0.11, 0x9a9b98);
                         }
                         if seams && round {
                             // Two thin blades through the shaft leave four upright joints.
@@ -3653,7 +3653,16 @@ impl Core {
                     // front of the corners of a flat strip up the shaft.
                     let strips = plastic.iter().flat_map(|p| &p.stripe).enumerate();
                     let clear = strips.map(|(n, &(w, ..))| js::hypot(&[radius + 0.003 + n as f64 * 0.003, w / 2.]) + 0.006);
-                    let r = clear.fold(radius + 0.008, js::max);
+                    let five = !WEB_LOOK && self.c.line.code.starts_with("K5");
+                    // Clear of the map of the line at Gwanghwamun (860) and of the steel strip.
+                    let out = if five && st.stop.code == "533" && i % 4. == 0. {
+                        0.02
+                    } else if super::stations::k5_walls::ribbed_shaft(&self.c.line.code, &st.stop.code) {
+                        0.016
+                    } else {
+                        0.008
+                    };
+                    let r = clear.fold(radius + out, js::max);
                     let ratio = self.labels.column.as_ref().map_or(4. / 3., |c| c.py / c.px);
                     let height = r * WRAP_ANGLE * ratio;
                     let label = self.labels.pole_at(x == line);

@@ -228,20 +228,26 @@ pub fn column_map(b: &Batch, id: &str, i: f64, [d, x, f]: [f64; 3], radius: f64)
     if WEB_LOOK || !b.course.line.code.starts_with("K5") || id != "533" || i % 4. != 0. {
         return;
     }
-    const NAME: &str = "Gwanghwamun column map";
-    let key = mat(NAME);
-    if !b.kit.has(key) {
-        b.kit.sign(NAME, &Arc::new(canvas_map(SIZE[0], SIZE[1], |p, _, _| paint_map(p))), 0.9);
-    }
-    b.own_sign(key);
+    let print = |east_left: bool| {
+        let name = format!("Gwanghwamun column map {}", if east_left { "west" } else { "east" });
+        let key = mat(&name);
+        if !b.kit.has(key) {
+            b.kit.sign(&name, &Arc::new(canvas_map(SIZE[0], SIZE[1], |p, _, _| paint_map(p, east_left))), 0.9);
+        }
+        b.own_sign(key);
+        key
+    };
     let r = radius + 0.012;
     let tall = js::min(1.95, r * WRAP_ANGLE * SIZE[1] / SIZE[0]);
-    for yaw in [0., PI] {
+    // The way east is on the right when looking east. The face read looking west
+    // is on no photograph.
+    let near = (b.layout_sign(d) > 0.) == (b.course.dir > 0.);
+    for (yaw, east_left) in [(0., near), (PI, !near)] {
         b.wrap(Mat::STEEL, d, x, f + 0.45 + tall / 2., r - 0.003, tall + 0.03, yaw, 0xe6e6e3);
-        b.wrap(key, d, x, f + 0.45 + tall / 2., r, tall, yaw, 0xffffff);
+        b.wrap(print(east_left), d, x, f + 0.45 + tall / 2., r, tall, yaw, 0xffffff);
     }
 }
-fn paint_map(p: &Pen) {
+fn paint_map(p: &Pen, east_left: bool) {
     let fill = |color: u32, x: f64, y: f64, w: f64, h: f64| {
         p.set_fill_style(hex(color));
         p.fill_rect(x, y, w, h);
@@ -252,17 +258,31 @@ fn paint_map(p: &Pen) {
     p.save();
     p.translate(64., 0.);
     fill(0x1d1d20, 0., 0., 512., 84.);
-    for (s, name) in [(-1., "방화"), (1., "하남검단산·마천")] {
+    let east = if east_left { -1. } else { 1. };
+    for (s, name) in [(-east, "방화"), (east, "하남검단산·마천")] {
         let x = 256. + s * 128.;
         arrow(p, x + s * 104., 42., s, 34., WHITE);
-        text(p, name, x - s * 12., 42., 30., 160., WHITE, 600, false);
+        pill(p, x + s * 66. - 17., 25., 34., 34., 17., hex(LINE));
+        text(p, "5", x + s * 66., 43., 25., 28., WHITE, 700, false);
+        text(p, name, x - s * 36., 42., 28., 150., WHITE, 600, false);
     }
+    let tip = |x: f64, y: f64, way: f64| {
+        p.set_fill_style(hex(LINE));
+        p.begin_path();
+        p.move_to(x - 16., y);
+        p.line_to(x + 16., y);
+        p.line_to(x, y + way * 26.);
+        p.fill();
+    };
     // One road to the west. To the east it parts in two.
-    fill(LINE, 122., 130., 12., 850.);
-    fill(LINE, 372., 520., 12., 460.);
-    fill(LINE, 322., 508., 112., 12.);
-    for x in [322., 422.] {
-        fill(LINE, x, 130., 12., 390.);
+    let (w, e) = (256. - east * 128., 256. + east * 122.);
+    fill(LINE, w - 6., 130., 12., 820.);
+    tip(w, 950., 1.);
+    fill(LINE, e - 6., 520., 12., 460.);
+    fill(LINE, e - 56., 508., 112., 12.);
+    for x in [e - 50., e + 50.] {
+        fill(LINE, x - 6., 140., 12., 380.);
+        tip(x, 140., -1.);
     }
     let stops = |x: f64, from: f64, to: f64, side: f64| {
         for y in js::upto(from, to, 34.) {
@@ -270,10 +290,10 @@ fn paint_map(p: &Pen) {
             fill(0x8b8b90, if side < 0. { x - 74. } else { x + 16. }, y - 4., 58., 8.);
         }
     };
-    stops(128., 150., 970., 1.);
-    stops(378., 560., 970., 1.);
-    stops(328., 150., 490., -1.);
-    stops(428., 150., 490., 1.);
+    stops(w, 150., 940., 1.);
+    stops(e, 560., 970., 1.);
+    stops(e - 50., 160., 490., -1.);
+    stops(e + 50., 160., 490., 1.);
     p.restore();
 }
 fn foot_stone(b: &Batch, side: &Side, color: u32) {
@@ -334,11 +354,11 @@ fn relief(b: &Batch, side: &Side) {
     }
 }
 
-/// Columns of upright tiles with a steel strip behind the name sheets: 2465,
-/// 18780 and 28452 (Seodaemun), 2478, 5952 and 41383 (Jongno 3-ga), 2479 and
-/// 41225 (Cheonggu).
+/// Columns of upright tiles with a steel strip behind the name sheets: 2465 and
+/// 18780 (Seodaemun), 2478, 5952 and 41383 (Jongno 3-ga), 28452 (Euljiro 4-ga),
+/// 2479 and 41225 (Cheonggu). It runs over the coloured bands.
 pub fn ribbed_shaft(route: &str, id: &str) -> bool {
-    !WEB_LOOK && route.starts_with("K5") && matches!(id, "532" | "534" | "537")
+    !WEB_LOOK && route.starts_with("K5") && matches!(id, "532" | "534" | "535" | "537")
 }
 /// Wooden benches without a back rail on the wall: 26172 and 41007 (Yeouido), 816
 /// and 35116 (Aeogae), 915, 26406 and 35375 (Wangsimni), 35303 and 52972

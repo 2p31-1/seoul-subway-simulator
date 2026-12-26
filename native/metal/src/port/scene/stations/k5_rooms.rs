@@ -46,8 +46,9 @@ pub(super) fn hall(b: &Batch, id: &str, upper: &Upper) {
         // 24630 and 41013 to 41016.
         "526" => side_picture(b, upper, "Yeouido flock", [10., 2.4], flock),
         // 24297, 24298. Of the two below 29704, 53966 and 32833.
-        "529" => belt(b, upper, [1.9, 2.1], 0xd58a4a),
-        "531" | "535" => belt(b, upper, [1.95, 2.15], 0x2f9a5f),
+        "529" => belt(b, upper, [1.4, 1.6], 0xd58a4a),
+        "531" => belt(b, upper, [1.45, 1.65], 0x2f9a5f),
+        "535" => belt(b, upper, [1.95, 2.15], 0x2f9a5f),
         "538" => squares(b, upper),
         // 19150. Older photographs show another ceiling.
         "547" => truss(b, upper, 0x7d7468, Some(0x24201d)),

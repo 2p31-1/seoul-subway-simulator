@@ -650,7 +650,7 @@ fn wing(route: &str, st: &Platform) -> Panel {
         bands.extend(if WEB_LOOK { [(2.878 + up, 0.102, 0x167fbc), (2.81 + up, 0.033, 0x064dca)] } else { [(2.895 + up, 0.068, 0x0c889c), (2.827 + up, 0.067, 0x2470c4)] });
     } else if stop.code == "540" && !WEB_LOOK {
         // Teal over green at Wangsimni (915, 2781, 2822, 3552).
-        bands.extend([(2.895 + up, 0.068, 0x1f8a94), (2.827 + up, 0.067, 0x12843a)]);
+        bands.extend([(2.981 + up, 0.125, 0x1f8a94), (2.856 + up, 0.125, 0x12843a)]);
     } else if strip != line {
         bands.push((2.86 + up, 0.138, strip));
     }
@@ -663,7 +663,7 @@ fn wing(route: &str, st: &Platform) -> Panel {
     }
     if !WEB_LOOK && among(route, "5678") {
         // Aluminium edges hold the enamel.
-        let top = if bands.len() > 1 { 2.935 } else { 2.775 };
+        let top = if stop.code == "540" { 3.05 } else if bands.len() > 1 { 2.935 } else { 2.775 };
         bands.extend([(2.425 + up, 0.022, 0xb4b7b6), (2.775 + up, 0.018, 0xb4b7b6)]);
         if top > 2.8 && stop.code != "618" {
             bands.push((top + up, 0.018, 0xb4b7b6));
@@ -711,10 +711,13 @@ fn wing(route: &str, st: &Platform) -> Panel {
                 if stop.code == "540" && !WEB_LOOK {
                     p.set_fill_style(hex(0x1f8a94));
                 }
-                p.fill_rect(0., 212., 1536., 49.);
                 if stop.code == "540" && !WEB_LOOK {
+                    // Together almost as high as the violet one (915, 3552, 33995).
+                    p.fill_rect(0., 171., 1536., 45.);
                     p.set_fill_style(hex(0x12843a));
-                    p.fill_rect(0., 236., 1536., 25.);
+                    p.fill_rect(0., 216., 1536., 45.);
+                } else {
+                    p.fill_rect(0., 212., 1536., 49.);
                 }
                 if stop.code == "618" {
                     p.set_fill_style(hex(if WEB_LOOK { 0x064dca } else { 0x2470c4 }));
