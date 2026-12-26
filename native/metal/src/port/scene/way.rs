@@ -1422,19 +1422,33 @@ fn walled_ramp(b: &Batch, a: f64, z: f64, axis: Axis) {
         );
     }
 }
-/// The floor of a cutting between the slabs of two roads that part. The terrain is open from
-/// one retaining wall to the other, so nothing else closes it.
-fn cutting_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, open_bank: bool) {
+/// The floor between the slabs of two roads that part. In a cutting the terrain is open from
+/// one retaining wall to the other, so nothing else closes it. On a bank the grass would show
+/// in a ditch between the roads; there it ends at the platforms and where the levels differ.
+/// `built` is a bridge or a viaduct, which has a floor of its own.
+fn gap_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, open_bank: bool, built: bool) {
     // The slabs reach this far in from their roads, and the floor a little under them.
     const SLAB: f64 = 2.52;
     let c = &*b.course;
     let apart = |d: f64| right(d) - left(d) - 2. * SLAB;
     let shallow = [a, z].iter().any(|d| c.surface_level(*d) - c.frame(*d).y < 0.8);
-    if js::max(apart(a), apart(z)) < 0.02 || shallow && !(open_bank && one_bed(c, a, z, left, right)) {
+    let (mut a, mut z) = (a, z);
+    if shallow && (built || open_bank && !one_bed(c, a, z, left, right)) {
+        return;
+    }
+    if shallow && !open_bank {
+        let st = c.nearest((a + z) / 2.);
+        let [from, to] = [-1., 1.].map(|side| platform_end(c, st, side));
+        if a < from { z = js::min(z, from) } else { a = js::max(a, to) }
+        if z - a < 0.1 || js::max(js::abs(c.beside(a)), js::abs(c.beside(z))) > 0.3 {
+            return;
+        }
+    }
+    if js::max(apart(a), apart(z)) < 0.02 {
         return;
     }
     // 둑에서는 loop_fill의 자갈(-0.42)과 풀(-0.4) 밑에 깐다.
-    let top = if shallow { -0.43 } else { -0.39 };
+    let top = if shallow && open_bank { -0.43 } else { -0.39 };
     let centre = |d: f64| (left(d) + right(d)) / 2.;
     let half = |d: f64| js::max(0.02, apart(d)) / 2. + 0.15;
     // 무늬는 늘이기 전의 너비로 깔리므로 가운데의 실제 너비를 쓴다.
@@ -1817,7 +1831,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         } else {
             slab();
             if !own_decks {
-                cutting_floor(b, a, z, &left, &right, open_bank);
+                gap_floor(b, a, z, &left, &right, open_bank, deck || river_span || jungang);
             }
         }
     }

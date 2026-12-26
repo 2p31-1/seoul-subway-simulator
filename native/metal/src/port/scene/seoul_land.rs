@@ -1953,6 +1953,9 @@ impl Land for SeoulLand {
     fn dug_to(&self, e: &super::subway_entrances::Entry) -> Option<f64> {
         self.dug.get(&[e.x.to_bits(), e.z.to_bits()]).copied()
     }
+    fn hollow(&self, x: f64, z: f64) -> bool {
+        self.surface.open(x, z)
+    }
     fn pavement_edges(&self, area: [f64; 4]) -> Vec<SideTrack> {
         self.edges(area)
     }

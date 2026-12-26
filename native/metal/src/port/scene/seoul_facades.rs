@@ -779,6 +779,10 @@ impl Contact {
         let distance = a.distance_to(b);
         let width = js::min(5.8, 1.1 + h * 0.083);
         let count = (distance / 9.).ceil();
+        // 9 m마다 잰 땅을 곧게 이은 그늘은, 그 사이에 파인 선로가 있으면 열차 자리 위에 뜬다. 땅이 그늘에서
+        // 이만큼 벗어나거나 땅에 구멍이 난 칸은 그리지 않는다.
+        const LIFT: f64 = 0.8;
+        let mut last = [0f64; 2];
         for j in 0..=count as usize {
             let x = a.x + distance * j as f64 / count * dx;
             let z = a.y + distance * j as f64 / count * dz;
@@ -791,7 +795,18 @@ impl Contact {
                 self.vertices.push(Vertex::at([x, pavement(land, x, z) + 0.024, z], [0., 0.]));
                 self.rgba.extend([0.012, 0.019, 0.026, alpha]);
             }
-            if j > 0 {
+            let before = last;
+            last = [1, 2].map(|n| self.vertices[k as usize + n].p().y);
+            let on_ground = |n: usize| {
+                let q = width * [0.22, 1.][n];
+                [0., 0.25, 0.5, 0.75, 1.].iter().all(|t| {
+                    let back = distance / count * (1. - t);
+                    let (x, z) = (x - dx * back - dz * q, z - dz * back + dx * q);
+                    let ground = pavement(land, x, z) + 0.024;
+                    !land.hollow(x, z) && js::abs(before[n] + (last[n] - before[n]) * t - ground) < LIFT
+                })
+            };
+            if j > 0 && on_ground(0) && on_ground(1) {
                 for n in [k, k + 1] {
                     self.indices.extend([n - 3, n - 2, n, n, n - 2, n + 1]);
                 }

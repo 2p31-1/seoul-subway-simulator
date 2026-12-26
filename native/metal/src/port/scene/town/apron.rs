@@ -106,6 +106,9 @@ impl Land for Raised<'_> {
     fn background_towers(&self, cell: Cell) -> &[[f64; 6]] {
         self.land.background_towers(cell)
     }
+    fn hollow(&self, x: f64, z: f64) -> bool {
+        self.land.hollow(x, z)
+    }
 }
 
 #[cfg(test)]
