@@ -848,10 +848,34 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
             continue;
         }
         // No room for a walkway or cables on the wall between two bores.
-        if crate::seoul::map::party(c, mid).is_some_and(|(side, _)| side == sign) {
+        let shared = |d: f64| crate::seoul::map::party(c, d).is_some_and(|(side, _)| side == sign);
+        let dress = Dress { nine, boxed, tube, cy, pitch, lamp, lean };
+        if WEB_LOOK {
+            if !shared(mid) {
+                dress_wall(b, a, z, sign, &edge, &dress);
+            }
             continue;
         }
-        dress_wall(b, a, z, sign, &edge, &Dress { nine, boxed, tube, cy, pitch, lamp, lean });
+        // Just before both ends, so that each end of that wall belongs to one piece alone.
+        let [before, last] = [a, z].map(|d| shared(d - 0.02));
+        if before == last {
+            if !last {
+                dress_wall(b, a, z, sign, &edge, &dress);
+            }
+            continue;
+        }
+        let (mut p, mut q) = (a - 0.02, z - 0.02);
+        while q - p > 0.01 {
+            let m = (p + q) / 2.;
+            if shared(m) == before { p = m } else { q = m }
+        }
+        let end = js::max(a, js::min(z, q));
+        let run = if before { [end, z] } else { [a, end] };
+        if run[1] - run[0] > 0.1 {
+            dress_wall(b, run[0], run[1], sign, &edge, &dress);
+        }
+        // The cables leave the wall through a box over their ends. Its form is an estimate.
+        b.box_(Mat::STEEL, end, edge(end) - sign * 0.23, 0.95, 0.5, 1.5, 0.9, 0x858784);
     }
     true
 }
