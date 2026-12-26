@@ -328,6 +328,8 @@ fn monitors(b: &Batch, id: &str, upper: &Upper) {
 fn canopy<'a>(e: &Entrance<'a>) -> Option<&'a str> {
     Some(match (e.station, e.exit) {
         ("북한산우이", "1" | "2") | ("가오리", "2") | ("삼양" | "삼양사거리" | "북한산보국문" | "정릉", "1") => e.exit,
+        // Of the same kind as exit 1 (45900, 45901, 45902).
+        ("삼양", "2") => e.exit,
         // The map has one exit without a number. This kind stands over exit 1 (45968, 45969).
         ("솔샘", "") => "1",
         _ => return None,
@@ -519,8 +521,32 @@ fn house(b: &Batch, e: &Entrance, s: &Site) {
     for h in js::upto(from + 1.1, TOP - 0.5, 1.1) {
         block(Mat::BASE, 0., h, mid, 2. * half + 0.012, 0.014, long + 0.012, 0xa3a29f);
     }
+    // Solbat Park is of glass at the corner by the doors, with one bay of panels
+    // behind it (19063, 24784, 30628).
+    let glazed = e.station == "솔밭공원";
+    if glazed {
+        const PANE: u32 = 0x8fb0b4;
+        let end = front + long * 0.66;
+        let (mid, long) = ((front + end) / 2., end - front);
+        block(Mat::PAINT, 0., from + high / 2., front - 0.012, 2. * half, high - 0.1, 0.02, PANE);
+        for side in [-1., 1.] {
+            block(Mat::PAINT, side * (half + 0.012), from + high / 2., mid, 0.02, high - 0.1, long, PANE);
+        }
+        for h in js::upto(from + 0.05, TOP, (high - 0.1) / 6.) {
+            block(Mat::PAINT, 0., h, front - 0.03, 2. * half + 0.08, 0.05, 0.05, 0x5b6063);
+            for side in [-1., 1.] {
+                block(Mat::PAINT, side * (half + 0.03), h, mid, 0.05, 0.05, long, 0x5b6063);
+            }
+        }
+        for i in js::range_to(0., 3.) {
+            block(Mat::PAINT, -half + 2. * half * i / 3., from + high / 2., front - 0.03, 0.05, high - 0.1, 0.05, 0x5b6063);
+            for side in [-1., 1.] {
+                block(Mat::PAINT, side * (half + 0.03), from + high / 2., front + long * i / 3., 0.05, high - 0.1, 0.05, 0x5b6063);
+            }
+        }
+    }
     // Louvres from top to bottom (26656, 30631).
-    for side in [-1., 1.] {
+    for side in [-1., 1.].into_iter().filter(|_| !glazed) {
         block(Mat::PAINT, side * (half + 0.01), from + high / 2., mid + long * 0.12, 0.03, high - 0.1, 1.2, 0x85888a);
         for h in js::upto(from + 0.15, TOP - 0.15, 0.24) {
             block(Mat::PAINT, side * (half + 0.03), h, mid + long * 0.12, 0.03, 0.05, 1.16, 0xa9acad);
@@ -534,7 +560,11 @@ fn house(b: &Batch, e: &Entrance, s: &Site) {
         rect(p, "#4b4643", 0., 0., 720., 96.);
         rect(p, "#a3c62f", 24., 26., 44., 44.);
         write(p, e.station, 250., 50., 50., 330., "#f6f5ee", 700);
-        write(p, e.en, 560., 52., 24., 290., "#f6f5ee", 700);
+        write(p, e.en, 540., 52., 24., 230., "#f6f5ee", 700);
+        // Its number at the far end (24784, 30628).
+        if glazed {
+            write(p, "2", 690., 52., 46., 40., "#f0bd16", 700);
+        }
     });
     block(Mat::PAINT, 0., 2.52, front - 0.04, 2. * door, 0.44, 0.16, 0x4b4643);
     let wide = js::min(2. * door - 0.1, 2.9);

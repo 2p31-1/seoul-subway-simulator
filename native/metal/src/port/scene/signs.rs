@@ -1504,7 +1504,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         a.text(p, "Transfer   换乘   乗り換え", 923., 124., 35., INK, 524., BOLD);
     });
     let warning = m.make_if(gaehwa || dangsan || matches!((route, code), ("K2", "212") | ("K6", "648")), "warning", (512, 152), PLAIN, Art::warning);
-    let network_map = m.make_if(nine_head(route, st.outside) || route == "Km" || route == "Kn" && !WEB_LOOK, "network", (512, 384), PLAIN, |_, p| network(p));
+    let network_map = m.make_if(nine_head(route, st.outside) || route == "Km" || matches!(route, "Kn" | "Kl") && !WEB_LOOK, "network", (512, 384), PLAIN, |_, p| network(p));
     let nine_glass = nine_head(route, st.outside);
     let poem = m.make_if(nine_glass && matches!(code, "904" | "928"), "verse", (256, 384), PLAIN, |_, p| verse(p));
     let gate_ad = (nine_glass && matches!(code, "904" | "908" | "918"))
