@@ -476,7 +476,9 @@ fn far_side(c: &Course, st: &Platform, inner: bool) -> Option<f64> {
     let down = c.dir < 0.;
     match &*st.stop.name {
         // The island is on the right of the trains down, and those up have a platform on their left.
-        "광운대" | "외대앞" => Some(if down { 1. } else { -1. }),
+        "외대앞" => Some(if down { 1. } else { -1. }),
+        // Seen from a train up, those down open the same side as the player.
+        "구로" if down => Some(-st.side),
         "신도림" => Some(if inner || down { 1. } else { -1. }),
         // Two islands, each between the two roads of one direction.
         _ if c.line.code == "K1" && st.parallel && matches!(st.siding.as_deref(), Some("inner" | "outer")) && st.layout.as_deref() == Some("twin") => Some(if inner { -1. } else { 1. }),
