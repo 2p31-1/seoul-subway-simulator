@@ -465,6 +465,10 @@ fn a_line_six_train_is_called_after_its_loop() {
     assert!(p.says("응암순환") && !p.says("외선순환"));
     p.click("탑승하기");
     assert_eq!(p.session.ride.as_ref().unwrap().journey.bound(), "응암순환");
+    // Its next run ends at Bonghwasan or at Sinnae.
+    let onward = p.session.ride.as_ref().unwrap().pick.booking.as_ref().unwrap().follower().expect("another run");
+    let end = p.sim().plan.line.stops[onward.calls.last().unwrap().station as usize].name.clone();
+    assert!(["봉화산", "신내"].contains(&&*end), "{end}");
     let sim = &mut p.session.ride.as_mut().unwrap().game.sim;
     while sim.phase != Phase::End && sim.elapsed < 4000. {
         sim.step(1.);
@@ -485,7 +489,7 @@ fn a_line_six_train_is_called_after_its_loop() {
         }
     }
     let ride = p.session.ride.as_ref().unwrap();
-    assert_eq!((ride.journey.bound(), &*ride.game.sim.current_platform().stop.name), ("신내행".into(), "응암"));
+    assert_eq!((ride.journey.bound(), &*ride.game.sim.current_platform().stop.name), (format!("{end}행"), "응암"));
 }
 
 #[test]
