@@ -274,14 +274,21 @@ fn sheet(b: &Batch, name: &str, size: [f64; 2], lit: Option<f64>, draw: impl FnO
     b.own_sign(key);
     key
 }
+/// Window and lower part of the usual front, for a machine that places them itself.
+pub fn fronts(b: &Batch, seed: usize) -> [Mat; 2] {
+    let n = seed % 3;
+    [
+        sheet(b, &format!("Drinks window {n}"), WINDOW, Some(1.06), |p, w, h| window(p, w, h, n)),
+        sheet(b, &format!("Drinks front {n}"), LOWER, None, |p, w, h| lower(p, w, h, n)),
+    ]
+}
 /// The usual front on the plane `x` of a machine 1.84 m high and `wide` metres
 /// across, looking to the side `s`. `seed` picks the bottles and the card.
 #[allow(clippy::too_many_arguments)]
 pub fn drinks(b: &Batch, d: f64, x: f64, s: f64, f: f64, wide: f64, seed: usize) {
-    let (n, yaw, k) = (seed % 3, s * HALF, (wide - 0.1) / WINDOW[0]);
-    let win = sheet(b, &format!("Drinks window {n}"), WINDOW, Some(1.06), |p, w, h| window(p, w, h, n));
+    let (yaw, k) = (s * HALF, (wide - 0.1) / WINDOW[0]);
+    let [win, low] = fronts(b, seed);
     b.face(win, d, x + s * 0.008, f + 1.37, WINDOW[0] * k, WINDOW[1], yaw, WHITE, 0.);
-    let low = sheet(b, &format!("Drinks front {n}"), LOWER, None, |p, w, h| lower(p, w, h, n));
     b.face(low, d, x + s * 0.008, f + 0.51, LOWER[0] * k, LOWER[1], yaw, WHITE, 0.);
 }
 /// Print on both sides of a green machine `wide` metres across: a paler sweep and

@@ -114,7 +114,7 @@ use super::stations::yongsan_front::yongsan_front;
 use super::yongsan_roof::yongsan_roof;
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::{Mat, WEB_LOOK};
+use crate::material::{Mat, WEB_LOOK, mat};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
@@ -2284,7 +2284,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     let color = survey.post_color.unwrap_or(if hanyang { 0x38828a } else { 0x909493 });
                     if round {
                         let polished = own.as_ref().is_some_and(|own| own.polished);
-                        b.pole(if polished { Mat::CHROME } else { Mat::PAINT }, d, x, (top + f) / 2., r, top - f, color);
+                        // Sprayed granite grains on both halves at Cheongnyangni (#24103, #42003).
+                        let skin = if polished { Mat::CHROME } else if lobby && !WEB_LOOK { mat("post-stone") } else { Mat::PAINT };
+                        b.pole(skin, d, x, (top + f) / 2., r, top - f, color);
                         // Buramsan: joints in pairs between the panels (#2983, #28493).
                         if !WEB_LOOK && &*c.line.code == "K4" && &*st.stop.code == "409" {
                             for k in [0.3, 0.335, 0.64, 0.675, 0.95] {
@@ -2346,7 +2348,13 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     // Stone or paint to chest height at Cheongnyangni (4223) and
                     // Namchuncheon (33468), where metal would mirror the dark roof.
                     let tall = plinth > 1. && matches!(c.line.code.get(..2), Some("Kc" | "Kf"));
-                    b.pole(if tall { Mat::BASE } else { Mat::STEEL }, d, x, f + plinth / 2., r + 0.031, plinth, base);
+                    let (skin, grow) = if lobby && !WEB_LOOK {
+                        // One coat over the other, almost flush (#24103).
+                        (mat("post-stone"), 0.004)
+                    } else {
+                        (if tall { Mat::BASE } else { Mat::STEEL }, 0.031)
+                    };
+                    b.pole(skin, d, x, f + plinth / 2., r + grow, plinth, base);
                 }
                 if !stripes.is_empty() {
                     for &(at, deep, color) in stripes {

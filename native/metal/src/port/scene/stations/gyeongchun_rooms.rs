@@ -209,14 +209,7 @@ fn seats(w: &Wall) {
 fn vending(w: &Wall) {
     for (i, u) in [-0.5, 0.5].into_iter().enumerate() {
         w.block(Mat::PAINT, [u, 0.93, 0.4], [0.95, 1.8, 0.74], if i == 0 { 0xdfe1e0 } else { 0x3f6fae });
-        w.block(Mat::RUBBER, [u, 1.3, 0.776], [0.8, 0.9, 0.012], 0x1b2126);
-        for row in 0..3 {
-            for k in 0..6 {
-                let at = [u + (f64::from(k) - 2.5) * 0.125, 1.02 + f64::from(row) * 0.29, 0.786];
-                w.block(Mat::PAINT, at, [0.07, 0.17, 0.012], CANS[((k * 2 + row * 3) as usize + i) % 6]);
-            }
-        }
-        w.block(Mat::RUBBER, [u - 0.1, 0.36, 0.778], [0.5, 0.2, 0.014], 0x1b1d1f);
+        super::drinks_case::drinks(w.b, w.d + u, w.x + w.s * 0.77, w.s, w.y, 0.95, i);
     }
 }
 const CANS: [u32; 6] = [0xb03b32, 0x2f6e9c, 0xd6b13c, 0x3b8a57, 0xe3e3de, 0x7a4a33];

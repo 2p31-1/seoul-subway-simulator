@@ -460,40 +460,19 @@ fn bench(f: &Frame<'_>, near: bool, seat: Seat, seed: u32) {
     }
 }
 
-// DMC has three shelves, a right-side payment strip and a low outlet.
-// Oksu has a pale front and blue sides. The samples are plain
-// silhouettes against a dark background, without product labels or prices.
+// Three lit shelves over the slots and a low outlet at DMC, a pale front and
+// blue sides at Oksu. No maker's name.
 fn vending(f: &Frame<'_>, near: bool, seed: u32) {
     let side = if seed & 1 == 0 { 0x3872a2 } else { 0xdc9434 };
     f.block(0., 0.055, -0.014, 1.13, 0.11, 0.73, INK);
     f.block(0., 0.987, -0.043, 1.17, 1.766, 0.734, side);
     f.block(0., 0.987, 0.342, 1.154, 1.738, 0.060, LIGHT);
-    f.face(-0.096, 1.255, 0.382, 0.88, 0.99, 0x415660);
-    f.face(0.437, 1.005, 0.382, 0.16, 0.83, IRON);
-    f.face(-0.096, 0.368, 0.382, 0.808, 0.243, INK);
-    for i in 0..3 {
-        let base = 0.802 + i as f64 * 0.314;
-        f.face(-0.096, base, 0.396, 0.868, 0.046, 0x80a9bb);
-        if near {
-            for j in 0..8 {
-                let x = -0.096 + (j as f64 - 3.5) * 0.106;
-                let shade = [0xc7d6db, 0x8d9fa8, 0xdfc4a2, 0x9fbcaa, 0x88a6b7][((seed % 5) as usize + i * 3 + j * 7) % 5];
-                f.face(x, base + 0.137, 0.392, 0.060, 0.171, shade);
-                f.face(x, base + 0.234, 0.392, 0.036, 0.020, ALU);
-                f.face(x, base, 0.404, 0.051, 0.018, LIGHT);
-            }
-        }
-    }
+    // The bottles and slots are printed, as on every other platform.
+    let [window, lower] = crate::scene::stations::drinks_case::fronts(f.batch, seed as usize);
+    f.panel(window, 0., 1.4, 0.38, 1.06, 0.84, 0xffffff);
+    f.panel(lower, 0., 0.54, 0.38, 1.06, 0.84, 0xffffff);
     if near {
-        f.block(-0.096, 1.756, 0.388, 0.88, 0.031, 0.044, 0xe8f6f4);
-        f.block(0.437, 1.207, 0.39, 0.128, 0.177, 0.04, INK);
-        f.face(0.437, 1.224, 0.418, 0.1, 0.058, 0x86bdaa);
-        f.block(0.437, 0.899, 0.39, 0.134, 0.048, 0.04, ALU);
-        f.face(0.437, 0.897, 0.418, 0.096, 0.012, INK);
-        f.block(-0.096, 0.468, 0.386, 0.849, 0.046, 0.048, 0x363e43);
-        f.face(-0.096, 0.366, 0.395, 0.734, 0.116, IRON);
         for s in SIDES {
-            f.block(-0.096 + s * 0.409, 0.356, 0.384, 0.031, 0.226, 0.047, 0x9da4a2);
             let side = Frame::new(f.batch, f.at(s * 0.585, 0., 0.), f.yaw + s * js::PI / 2.);
             for i in 0..5 {
                 side.face(0., 0.224 + i as f64 * 0.038, 0.006, 0.402, 0.015, IRON);
@@ -779,7 +758,7 @@ mod tests {
         (Bench(Seat::Divided), 456, 108),
         (Bench(Seat::Slatted), 414, 36),
         (Bench(Seat::Paired), 468, 120),
-        (Vending, 290, 48),
+        (Vending, 60, 40),
         (FireCabinet, 88, 28),
         (EmergencyPhone, 70, 30),
         (Extinguisher, 448, 96),

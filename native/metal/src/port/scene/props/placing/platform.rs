@@ -320,18 +320,9 @@ fn red_booth(f: &Frame<'_>) {
     f.block(0., 2.12, -0.43, 2.04, 0.26, 1., RED);
     f.block(0., 0.95, -0.42, 1.02, 1.82, 0.76, 0xc6cacc);
     f.block(0., 1.92, -0.3, 1.04, 0.1, 0.5, 0x1c1e20);
-    f.block(-0.08, 1.36, -0.034, 0.78, 0.86, 0.012, 0xdfe6e4);
-    for j in 0..3 {
-        let y = 1. + 0.28 * f64::from(j);
-        f.block(-0.08, y, -0.02, 0.76, 0.035, 0.02, 0xc9ced0);
-        for i in 0..8 {
-            let tone = [0xc9c2b4, 0x3a5f96, 0x3f8f4a, 0xb23a2a, 0xe0b250][(i * 2 + j as usize) % 5];
-            f.block(-0.4 + 0.092 * i as f64, y + 0.1, -0.018, 0.055, 0.15, 0.03, tone);
-        }
-    }
-    f.block(-0.24, 0.62, -0.03, 0.36, 0.36, 0.012, 0x2f8b5c);
-    f.block(0.4, 1.1, -0.03, 0.14, 0.4, 0.014, 0x2e3338);
-    f.block(-0.08, 0.24, -0.03, 0.66, 0.16, 0.014, 0x22262a);
+    let [window, lower] = crate::scene::stations::drinks_case::fronts(f.batch, 0);
+    f.panel(window, 0., 1.36, -0.032, 0.94, 0.84, 0xffffff);
+    f.panel(lower, 0., 0.51, -0.032, 0.94, 0.84, 0xffffff);
 }
 /// The machines of a station file with a row of its own, `s` the side they
 /// face. False if the station has none.
