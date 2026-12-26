@@ -19,6 +19,9 @@ use crate::seoul::service::{Call, Service, counterpart, rapid};
 use std::sync::Arc;
 
 const TICK: f64 = 0.25;
+/// Seconds before a train starts at which its doors begin to close, and some to
+/// spare. A train that is held keeps them open that long before it goes. Estimate.
+const CLOSES: f64 = 6.;
 /// The row of the player's own train.
 pub const ME: usize = 0;
 
@@ -720,9 +723,14 @@ impl Signals {
                     if now - t.since > 35. {
                         t.state = State::Done;
                     }
-                } else if now >= t.leave && !self.kept(t.at, self.free_to(r)) && !self.shut(r) {
-                    t.state = State::Running;
-                    t.station = row.next_stop(t.station + 1);
+                } else if t.leave - now < CLOSES {
+                    if self.kept(t.at, self.free_to(r)) || self.shut(r) {
+                        // The doors stay open until the signal clears.
+                        t.leave = now + CLOSES;
+                    } else if now >= t.leave {
+                        t.state = State::Running;
+                        t.station = row.next_stop(t.station + 1);
+                    }
                 }
             }
             State::Running => {

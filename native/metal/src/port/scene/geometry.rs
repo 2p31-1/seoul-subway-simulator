@@ -178,6 +178,8 @@ pub struct Batch {
     /// The station of another line, drawn beside the one the player's train calls at
     /// (`other_lines::partners`). What both lines share is left to that one.
     pub part: bool,
+    /// Doors for the other trains that call here.
+    pub(super) gates: RefCell<Vec<super::gates::Gates>>,
     _building: crate::material::Building,
 }
 /// The arguments of one `box` call.
@@ -220,6 +222,7 @@ impl Batch {
             streets: None,
             part: false,
             displays: vec![],
+            gates: RefCell::default(),
             _building: kit.build(),
         }
     }

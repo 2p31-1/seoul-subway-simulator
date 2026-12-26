@@ -5,9 +5,10 @@ use super::concourse::{self, Bank, Dress, Upstairs, build_shaft, flight, hall_ri
 use super::lane_station::{calls, facing, guests, on_map, same_head};
 use super::other_lines::{apart, partners};
 use super::nine_loop::{LoopPlan, loop_plan, loop_road};
-use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
+use super::gayang::{gayang_aprons, gayang_doors, gayang_station};
 use super::yeongdeungpo::yeongdeungpo_faces;
-use super::geometry::{OnStreet, random, slide, slide_along, tint, track_ways, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
+use super::gates::{Edge, Gates, Row, Sliding, stroke};
+use super::geometry::{OnStreet, random, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
 use super::daebang_platforms::daebang_aprons;
 use super::geumjeong::geumjeong_aprons;
 use super::gimpo_transfer::gimpo_transfer;
@@ -105,11 +106,11 @@ use crate::around::Screens;
 use crate::texture::Texture;
 use crate::canvas::canvas_map;
 use crate::course::{Course, Platform};
-use crate::geom::{Color, color};
+use crate::geom::{Color, Vector3, color};
 use crate::js;
 use crate::lines::{clamp, Network};
 use crate::material::{mat, Mat, Surfaces, WEB_LOOK};
-use crate::model::{Instance, Model};
+use crate::model::Model;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::sync::Arc;
 
@@ -251,7 +252,6 @@ struct Core {
     seed: f64,
     /// Seoul has fixed strips over the doors and wider column signs.
     korea: bool,
-    passing: RefCell<Option<Passing>>,
     /// The course and the station of a train on the lane beside `c`.
     rider: Option<(Arc<Course>, Platform)>,
     /// That train runs on the opposite road.
@@ -293,45 +293,6 @@ impl Fitted {
     }
 }
 
-/// Parts that move along the platform as the doors open.
-pub struct Sliding {
-    pub model: Model,
-    moved: f64,
-    /// For the door leaves, the way along the track at each flat print.
-    along: Vec<Vec<[f64; 2]>>,
-}
-impl Sliding {
-    fn new(b: Batch) -> Self {
-        Self {
-            model: b.finish(),
-            moved: 0.,
-            along: vec![],
-        }
-    }
-    /// The panes and prints of a leaf stand square to its boxes. They have to
-    /// go along the track with them, not towards the train.
-    fn leaves(b: Batch) -> Self {
-        let mut new = Self::new(b);
-        new.along = track_ways(&new.model);
-        new
-    }
-    fn slide(&mut self, distance: f64) {
-        // The draws of one batch have moved by the same distance.
-        let from = self.moved;
-        for (i, draw) in self.model.draws.iter_mut().enumerate() {
-            let mut moved = from;
-            match self.along.get(i).filter(|ways| !ways.is_empty()) {
-                Some(ways) => slide_along(&mut draw.instances, ways, &mut moved, distance),
-                None => slide(&mut draw.instances, &mut moved, distance),
-            };
-            self.moved = moved;
-        }
-    }
-    /// The instances of each draw, for the renderer after `update`.
-    pub fn instances(&self) -> impl Iterator<Item = (usize, &[Instance])> {
-        self.model.draws.iter().enumerate().map(|(i, d)| (i, &*d.instances))
-    }
-}
 /// A finished station. `new` may run on a worker thread.
 pub struct Station {
     pub st: Platform,
@@ -341,13 +302,16 @@ pub struct Station {
     pub shaft: Option<Model>,
     /// The ticket hall, for somebody on foot nearby.
     pub upstairs: Option<Arc<Upstairs>>,
-    /// Draw in this order: the leaves of `passing`, `shaft`, `model`,
+    /// Draw in this order: the leaves of `rows`, `shaft`, `model`,
     /// `slide_a`, `slide_b`, `steps`.
     pub model: Model,
     pub slide_a: Sliding,
     pub slide_b: Sliding,
     pub steps: Sliding,
-    pub passing: Option<Passing>,
+    /// The doors for the trains on the other roads.
+    pub rows: Vec<Row>,
+    /// Where the player's train calls.
+    edge: Edge,
     /// What the doors keep from the ears of those on the platforms.
     pub screens: Screens,
     board: StationBoard,
@@ -362,8 +326,8 @@ pub struct Station {
 pub struct Moved {
     /// `slide_a`, `slide_b` and `steps`.
     pub doors: bool,
-    /// The leaves of `passing`.
-    pub passing: bool,
+    /// Any of `rows`.
+    pub rows: bool,
 }
 /// Plates that slide out below the doors where a bend leaves a wide gap.
 struct GapFiller {
@@ -564,8 +528,9 @@ impl Station {
         let unpainted: Vec<_> = if core.gayang { core.sheets.extract_if(.., |s| !kit.has(s.key)).collect() } else { vec![] };
         {
             let parts = [&core.batch, &core.slide_a, &core.slide_b, &core.steps];
+            let gates = core.batch.gates.borrow();
             let across = core.others.iter().map(|h| &h.batch).chain(core.callers.iter().map(|h| &h.batch));
-            paint_shown(kit, if core.gayang { &unpainted } else { &core.sheets }, &parts.into_iter().chain(&head).chain(across).collect::<Vec<_>>());
+            paint_shown(kit, if core.gayang { &unpainted } else { &core.sheets }, &parts.into_iter().chain(&head).chain(across).chain(gates.iter().flat_map(|g| &g.leaves)).collect::<Vec<_>>());
         }
         if let Some(head) = head {
             core.batch.append(head.finish());
@@ -580,7 +545,8 @@ impl Station {
         if !part {
             for (c, st) in partners(c, &st.stop.name) {
                 let other = Self::build(c, kit, st, net, None, true);
-                for model in other.shaft.into_iter().chain([other.model, other.slide_a.model, other.slide_b.model, other.steps.model]) {
+                let rows = other.rows.into_iter().flat_map(|r| r.leaves).map(|l| l.model);
+                for model in other.shaft.into_iter().chain([other.model, other.slide_a.model, other.slide_b.model, other.steps.model]).chain(rows) {
                     core.batch.append(model);
                 }
                 core.labels.keep(&other.labels);
@@ -612,7 +578,6 @@ impl Station {
             slide_b,
             steps,
             labels,
-            passing,
             screened,
             edge,
             gap,
@@ -621,6 +586,12 @@ impl Station {
         } = core;
         let mut faces = screened.into_inner();
         let slide_a = Sliding::leaves(slide_a);
+        let rows = batch.gates.take().into_iter().filter_map(Row::new).collect();
+        let own = Edge::new((0..rider.line.train.count as usize).flat_map(|i| {
+            let centre = rider.car(station.d, i as f64);
+            let edge = rider.door_side(station) * station.edge;
+            rider.line.train.doors_of(i).map(move |dz| rider.place(rider.shift(centre, -dz), edge, 0.)).collect::<Vec<_>>()
+        }).map(|p| Vector3 { x: p.x, y: p.y, z: p.z }));
         if faces.is_empty() && !slide_a.model.draws.is_empty() {
             // The two terminals with platforms of their own.
             faces = vec![side * edge, gap - side * edge];
@@ -638,7 +609,8 @@ impl Station {
             slide_a,
             slide_b: Sliding::leaves(slide_b),
             steps: Sliding::new(steps),
-            passing: passing.into_inner(),
+            rows,
+            edge: own,
             screens: Screens::new(rider, station, faces),
             board: StationBoard::new(rider, station, korail),
             far_board,
@@ -665,12 +637,29 @@ impl Station {
         }
         new.into_iter().map(|(led, screen, shown)| (led, move || canvas_map(1280., 360., |p, _, _| screen.draw(p, &shown)))).collect()
     }
+    /// Everything there is to draw but the hall.
+    pub fn models(&self) -> impl Iterator<Item = &Model> {
+        let rows = self.rows.iter().flat_map(|r| &r.leaves);
+        let slides = [&self.slide_a, &self.slide_b, &self.steps];
+        self.shaft.iter().chain([&self.model]).chain(slides.into_iter().chain(rows).map(|s| &s.model))
+    }
+    /// The edges where doors open.
+    pub fn edges(&self) -> impl Iterator<Item = &Edge> {
+        [&self.edge].into_iter().filter(|_| !self.slide_a.model.draws.is_empty()).chain(self.rows.iter().map(|r| &r.edge))
+    }
+    /// `open`: the doors of the player's train, if it stands here. `trains`:
+    /// where the others open theirs, as in `Traffic::doors`, and how far.
     /// Call `labels.update_guide` for the stopping guide.
-    pub fn update(&mut self, open: f64, elapsed: f64) -> Moved {
-        let passing = self.passing.as_mut().is_some_and(|p| update_gayang(p, elapsed));
+    pub fn update(&mut self, open: f64, trains: &[([f64; 3], f64)]) -> Moved {
+        let stroke = stroke(self.door_width);
+        let mut rows = false;
+        for row in &mut self.rows {
+            rows |= row.update(row.edge.open(trains), stroke);
+        }
+        let open = js::max(open, self.edge.open(trains));
         let doors = js::abs(open - self.open) >= 0.0001;
         if doors {
-            let distance = open * js::max(0.93, self.door_width * 0.5 + 0.17);
+            let distance = open * stroke;
             self.slide_a.slide(-distance);
             self.slide_b.slide(distance);
             self.steps.slide(js::min(open * 4., 1.) * 0.49);
@@ -679,7 +668,7 @@ impl Station {
             }
             self.open = open;
         }
-        Moved { doors, passing }
+        Moved { doors, rows }
     }
 }
 impl Core {
@@ -927,7 +916,6 @@ impl Core {
             metal: ["H", "M", "Z", "E", "N", "I"].contains(&code),
             seed: seat(c, st) * 23. + code.as_bytes()[0] as f64 * 31.,
             korea: code.starts_with('K'),
-            passing: RefCell::default(),
             rider: None,
             turned: false,
             others: vec![],
@@ -2220,7 +2208,8 @@ impl Core {
                 positions.extend(t.doors_of(i as usize).map(|dz| c.shift(centre, -dz)));
             }
             js::sort_by(&mut positions, |a, b| a - b);
-            let leaves = Arc::ptr_eq(&self.slide_a.course, c).then_some([&self.slide_a, &self.slide_b]);
+            let row = (!Arc::ptr_eq(&self.slide_a.course, c)).then(|| Gates::new(b));
+            let leaves = Some(row.as_ref().map_or([&self.slide_a, &self.slide_b], Gates::both));
             let (edge, s) = (st.side * st.edge, st.side);
             let ends = [-1., 1.].map(|side| platform_end(c, st, side));
             station_doors(b, &labels, &positions, edge, s, f, width, self.palette[1] as f64, ends[0], ends[1], leaves, None);
@@ -2233,6 +2222,10 @@ impl Core {
             };
             let patch = self.finish.is_some_and(|p| p.patch);
             doorway_marks(b, &positions, edge, s, f, width, self.y, marks, true, color(TACTILE_TINT), patch, None);
+            if let Some(mut row) = row {
+                row.edge = Edge::new(positions.iter().map(|d| b.coord(*d, edge, f)));
+                self.batch.gates.borrow_mut().push(row);
+            }
         }
     }
     fn platform_doors(&self) {
@@ -2326,8 +2319,7 @@ impl Core {
         let (side, edge) = (self.side, self.edge);
         let doors_of = |x: f64| if x > gap / 2. && !beside.is_empty() { &beside } else { &positions };
         let strip = self.palette[1];
-        let pattern = |edge_x: f64, s: f64, animated: bool| {
-            let animated = b.far.map_or(animated, |face| face.is(edge_x, s));
+        let draw = |edge_x: f64, s: f64, animated: bool, leaves: Option<[&Batch; 2]>| {
             let positions = doors_of(edge_x);
             // Trains turn back from one edge at Jipyeong. The other has a railing.
             if !animated && self.c.line.code == "Kc" && st.stop.code == "K138" && !self.c.line.shared {
@@ -2341,14 +2333,11 @@ impl Core {
                 return;
             }
             self.screened.borrow_mut().push(edge_x);
-            let leaves = animated.then_some([&self.slide_a, &self.slide_b]);
             if self.gayang {
                 for (a, z, doors) in &extensions {
-                    gayang_doors(b, &self.labels, doors, edge_x, s, f, width, *a, *z, None, true);
+                    gayang_doors(b, &self.labels, doors, edge_x, s, f, width, *a, *z, None);
                 }
-                if let Some(passing) = gayang_doors(b, &self.labels, positions, edge_x, s, f, width, start, end, leaves, false) {
-                    self.passing.replace(Some(passing));
-                }
+                gayang_doors(b, &self.labels, positions, edge_x, s, f, width, start, end, leaves);
                 return;
             }
             let x = edge_x + s * 0.17;
@@ -2521,13 +2510,7 @@ impl Core {
                 panel(cursor, d - width * 0.5);
                 cursor = d + width * 0.5;
                 for o in [-1., 1.] {
-                    let leaf = if !animated {
-                        b
-                    } else if o < 0. {
-                        &self.slide_a
-                    } else {
-                        &self.slide_b
-                    };
+                    let leaf = leaves.map_or(b, |l| if o < 0. { l[0] } else { l[1] });
                     let center = d + o * width * 0.25;
                     let xx = x + s * 0.086;
                     let span = width * 0.5 - 0.017;
@@ -2591,6 +2574,14 @@ impl Core {
                 }
             }
             panel(cursor, self.z - 0.36);
+        };
+        let pattern = |edge_x: f64, s: f64, animated: bool| {
+            if b.far.map_or(animated, |face| face.is(edge_x, s)) {
+                return draw(edge_x, s, true, Some([&self.slide_a, &self.slide_b]));
+            }
+            let gates = Gates::new(b);
+            draw(edge_x, s, false, Some(gates.both()));
+            gates.keep(b, doors_of(edge_x), edge_x, f);
         };
         if st.stop.code == "139" && self.c.line.code.starts_with("K1") {
             if self.labels.both() {

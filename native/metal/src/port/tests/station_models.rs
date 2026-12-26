@@ -100,7 +100,7 @@ fn points(model: &Model, kit: &Surfaces, out: &mut Vec<Point>) {
 fn built(c: &Arc<Course>, kit: &Arc<Surfaces>, i: usize, net: &seoul_port::lines::Network) -> (Vec<Point>, Fixtures) {
     let s = Station::new(c, kit, &c.stations[i], net);
     let mut out = vec![];
-    for model in s.shaft.iter().chain([&s.model, &s.slide_a.model, &s.slide_b.model, &s.steps.model]) {
+    for model in s.models() {
         points(model, kit, &mut out);
     }
     let own = on_platform(c, &c.stations[i], &out);
