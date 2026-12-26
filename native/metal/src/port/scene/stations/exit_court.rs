@@ -94,8 +94,9 @@ fn cuts(a: f64, b: f64) -> Vec<f64> {
 }
 /// `paving` is the top of the street pavement against the floor of the exit,
 /// -∞ away from it. `foot` is the edge of the lowest step, `side` the hand of
-/// the road along the local u.
-pub fn exit_court(b: &Batch, e: &Entrance, s: &Site, paving: &dyn Fn(f64, f64) -> f64, foot: f64, stepped: bool, side: f64) {
+/// the road along the local u. `under` is how high the floor may lie beside the
+/// steps, above the ground given to it.
+pub fn exit_court(b: &Batch, e: &Entrance, s: &Site, paving: &dyn Fn(f64, f64) -> f64, under: &dyn Fn(f64, f64, f64) -> f64, foot: f64, stepped: bool, side: f64) {
     street_materials(&b.kit);
     let (half, front, back) = (e.width / 2., -e.length / 2., e.length / 2.);
     let rise = |u: f64, v: f64| {
@@ -120,7 +121,7 @@ pub fn exit_court(b: &Batch, e: &Entrance, s: &Site, paving: &dyn Fn(f64, f64) -
         if let Some(&y) = known.borrow().get(&key) {
             return y;
         }
-        let y = rise(u, v);
+        let y = js::min(rise(u, v), under(u, v, (s.ground)(u, v) + COURT));
         known.borrow_mut().insert(key, y);
         y
     };

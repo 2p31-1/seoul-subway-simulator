@@ -8,7 +8,7 @@
 //! past the exit, and which ones have a hedge, are estimates.
 use super::design_plaza::design_ground;
 use super::exit_floor::ExitFloor;
-use super::exit_form::{exit_form, steps_reach};
+use super::exit_form::steps_reach;
 use super::line34_squares::square_ground;
 use super::line78_town::landmark_ground;
 use super::lot::{lot_ground, paved};
@@ -32,6 +32,8 @@ const STREET: f64 = 22.;
 const BESIDE: f64 = 3.8;
 const BEFORE: f64 = 7.5;
 const BEHIND: f64 = 4.8;
+/// Size of the pieces of the walk.
+const CUT: f64 = 1.3;
 
 /// Exits with such a walk: none for those in a wall or over the ground.
 fn walks(e: &Entry) -> bool {
@@ -97,9 +99,9 @@ fn side(ways: &[Reach], short: f64) -> Vec<Reach> {
     (1..ways.len()).rev().for_each(|i| follow(i, i - 1));
     ways.iter().zip(kept).map(|(w, kept)| if kept { *w } else { Reach { far: wide, top: None } }).collect()
 }
-/// Cuts from `a` to `b`, no longer than about 1.3 m.
-fn cuts(a: f64, b: f64) -> Vec<f64> {
-    let n = js::max(1., js::ceil((b - a) / 1.3));
+/// Cuts from `a` to `b`, no longer than `most`.
+fn cuts(a: f64, b: f64, most: f64) -> Vec<f64> {
+    let n = js::max(1., js::ceil((b - a) / most));
     js::range_to(0., n).map(|i| a + (b - a) * i / n).collect()
 }
 fn join(parts: [Vec<f64>; 3]) -> Vec<f64> {
@@ -170,7 +172,9 @@ impl<'a> Walk<'a> {
         // Straight ahead of the mouth the street counts if most of the front meets it.
         let ahead = side(&[-half, 0., half].map(|u| way([u, front], [0., -1.])), BEFORE);
         let deep = ahead.iter().map(|w| w.far).fold(BEFORE, js::max);
-        // No cell lies across the edge of the apron.
+        // Smaller ones where the floor goes under steps. No cell lies across the edge of the apron.
+        let most = if floor.flights.is_empty() { CUT } else { CUT / 2. };
+        let cuts = |a: f64, b: f64| cuts(a, b, most);
         let [u0, u1, v0, v1] = floor.bounds();
         let vs = through(join([cuts(front - deep, front), cuts(front, back), cuts(back, back + BEHIND)]), [v0, v1]);
         let beside = [-1., 1.].map(|o| side(&vs.iter().map(|v| way([o * half, *v], [o, 0.])).collect::<Vec<_>>(), BESIDE));
@@ -294,7 +298,7 @@ fn through(mut all: Vec<f64>, more: [f64; 2]) -> Vec<f64> {
 fn guide_way(b: &Batch, land: &dyn Land, e: &Entry, floor: &ExitFloor, road: Road) {
     let way = |from: [f64; 2], out: [f64; 2]| way(land, floor, road, from, out);
     let (half, front) = (e.width / 2., -e.length / 2.);
-    let steps = exit_form(e).steps;
+    let steps = floor.steps;
     let foot = front - if steps > 0. { steps_reach(e, steps) + 0.45 } else { e.apron[2] };
     let ahead = way([0., front], [0., -1.]);
     let beside = |o: f64, v: f64| way([o * half, v], [o, 0.]);
@@ -372,7 +376,7 @@ mod tests {
 
     #[test]
     fn cuts_keep_the_edges_of_the_exit() {
-        let all = join([cuts(-5., -1.5), cuts(-1.5, 1.5), cuts(1.5, 9.)]);
+        let all = join([cuts(-5., -1.5, CUT), cuts(-1.5, 1.5, CUT), cuts(1.5, 9., CUT)]);
         assert!(all.contains(&-1.5) && all.contains(&1.5) && all[0] == -5. && all[all.len() - 1] == 9.);
         assert!(all.windows(2).all(|w| w[1] > w[0] && w[1] - w[0] < 1.31));
     }
