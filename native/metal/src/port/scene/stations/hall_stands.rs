@@ -485,26 +485,8 @@ fn stand(b: &Batch, wall: f64, s: f64, y: f64, bay: &Bay) {
         Vend => {
             for (i, d) in [mid - 0.55, mid + 0.55].into_iter().enumerate() {
                 let shade = [0xb8292b, 0x2456a6][i];
-                let front = print(b, &format!("Hall drinks {i}"), 256., 480., 0.98, |p| {
-                    rect(p, &format!("#{shade:06x}"), 0., 0., 256., 480.);
-                    rect(p, "#eef4f6", 14., 16., 228., 262.);
-                    let rng = random(i as f64 * 37. + 3.);
-                    let list = ["#d8362f", "#f2b827", "#2d7fc4", "#3c9a4f", "#7a4a2d", "#e9eef0"];
-                    for row in 0..3 {
-                        for k in 0..8 {
-                            let x = 22. + f64::from(k) * 27.;
-                            let top = 28. + f64::from(row) * 84.;
-                            rect(p, list[(rng.next() * 6.) as usize], x, top, 20., 54.);
-                            rect(p, "#22272b", x, top + 60., 20., 8.);
-                        }
-                    }
-                    rect(p, "#22272b", 176., 296., 62., 84.);
-                    rect(p, "#63d0ff", 184., 304., 46., 26.);
-                    rect(p, "#15181a", 26., 402., 150., 46.);
-                    write(p, "음료", 90., 338., 46., 130., "#fff");
-                });
                 b.box_(Mat::PAINT, d, wall + s * 0.41, y + 0.94, 0.78, 1.84, 1., shade);
-                b.face(front, d, wall + s * 0.803, y + 0.94, 0.98, 1.82, s * HALF, WHITE, 0.);
+                super::drinks_case::drinks(b, d, wall + s * 0.8, s, y, 1., 2 - i);
             }
         }
         Info => {

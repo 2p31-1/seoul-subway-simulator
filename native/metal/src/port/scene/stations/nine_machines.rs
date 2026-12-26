@@ -3,8 +3,8 @@
 //! Machines against the platform walls of Line 9. No maker's mark is copied.
 //! The order comes from the photograph; the place along the platform is
 //! estimated. s points from the wall to the walking area.
+use super::drinks_case::{drinks, spirals};
 use crate::geom::Color;
-use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, HALF, WHITE, tint};
 use crate::scene::nine_signs::SignKey;
@@ -44,7 +44,6 @@ fn width(kind: Kind) -> f64 {
         Bin => 0.52,
     }
 }
-const BOTTLES: [u32; 6] = [0x5fae9c, 0xd98a3c, 0xe9e2cf, 0x6f9fc4, 0xb8453c, 0x8fb75a];
 pub fn machines(b: &Batch, code: &str, d: f64, wall: f64, s: f64, f: f64, dir: f64) {
     let row = row(code);
     if row.is_empty() {
@@ -96,39 +95,10 @@ pub fn machines(b: &Batch, code: &str, d: f64, wall: f64, s: f64, f: f64, dir: f
             on(Mat::RUBBER, 0., 0.8, w - 0.2, 0.3, 0x101113, 0.006);
             continue;
         }
-        // A lit window with four or five shelves of bottles, and the keypad beside it.
-        let glass = if dark { w - 0.3 } else { w - 0.12 };
-        let o = if dark { -0.09 * dir } else { 0. };
-        let low = if dark { 0.42 } else { 1.02 };
-        let high = 1.76;
-        let shelves = if dark { 5. } else { 3. };
-        let step = (high - low) / shelves;
-        on(Mat::STRIP, o, (low + high) / 2., glass, high - low, 0xdde7e4, 0.006);
-        for i in js::range(0., shelves) {
-            let y = low + step * i;
-            on(Mat::STEEL, o, y + 0.02, glass, 0.025, 0x9aa0a2, 0.012);
-            let m = js::floor(glass / 0.13);
-            for k in js::range(0., m) {
-                on(
-                    Mat::LIGHT,
-                    o + (k - (m - 1.) / 2.) * 0.13,
-                    y + 0.04 + step * 0.33,
-                    0.07,
-                    step * 0.62,
-                    BOTTLES[((i * 2. + js::floor(k / 2.) + n) % 6.) as usize],
-                    0.012,
-                );
-            }
-        }
         if dark {
-            on(Mat::RUBBER, (w / 2. - 0.09) * dir, 1.2, 0.13, 0.9, 0x111214, 0.006);
-            on(Mat::LIGHT, (w / 2. - 0.09) * dir, 1.32, 0.08, 0.12, 0x7fb4d8, 0.012);
-            on(Mat::RUBBER, o, 0.24, glass, 0.16, 0x111214, 0.006);
+            spirals(b, q, front, s, f, w, false);
         } else {
-            b.box_(Mat::PAINT, q, front + s * 0.004, f + 1.84, 0.02, 0.09, w, 0xb73a34);
-            on(Mat::LIGHT, -0.2 * dir, 0.78, 0.4, 0.26, 0x2b6ea8, 0.006);
-            on(Mat::RUBBER, 0.24 * dir, 0.8, 0.26, 0.16, 0x1b1d1f, 0.006);
-            on(Mat::RUBBER, 0., 0.34, 0.7, 0.18, 0x1b1d1f, 0.006);
+            drinks(b, q, front, s, f, w, n as usize + 2);
         }
     }
 }

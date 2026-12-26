@@ -2668,7 +2668,6 @@ impl Room<'_> {
     /// Two drinks machines and a plain cabinet, 0.75 m deep, on the wall.
     fn machines(&self, d: f64, x: f64, s: f64) {
         let &Self { b, f, .. } = self;
-        let cans = [0xb03b32, 0x2f6e9c, 0xd6b13c, 0x3b8a57, 0xe3e3de, 0x7a4a33];
         for (i, color) in [0xdcdedd, 0x5e666c, 0xd9d2a8].into_iter().enumerate() {
             let (q, front) = (d + (i as f64 - 1.) * 1.04, x + s * 0.76);
             b.box_(Mat::PAINT, q, x + s * 0.39, f + 0.94, 0.74, 1.84, 0.98, color);
@@ -2679,17 +2678,11 @@ impl Room<'_> {
                 b.box_(Mat::STEEL, q - 0.38, front, f + 0.8, 0.02, 0.2, 0.03, 0x55595c);
                 continue;
             }
-            b.box_(Mat::RUBBER, q - 0.1, front, f + 1.2, 0.012, 1.02, 0.68, 0x1b2126);
-            for row in 0..4 {
-                let h = row as f64 * 0.25;
-                b.box_(Mat::LIGHT, q - 0.1, front + s * 0.008, f + 0.8 + h, 0.012, 0.018, 0.66, 0xe8edf0);
-                for k in 0..5 {
-                    let can = cans[(k * 2 + row * 3 + i) % 6];
-                    b.box_(Mat::PAINT, q - 0.1 + (k as f64 - 2.) * 0.126, front + s * 0.01, f + 0.9 + h, 0.012, 0.15, 0.07, can);
-                }
+            if i == 0 {
+                super::drinks_case::drinks(b, q, front, s, f, 0.98, 1);
+            } else {
+                super::drinks_case::spirals(b, q, front, s, f, 0.98, true);
             }
-            b.box_(Mat::STEEL, q + 0.37, front, f + 1.16, 0.014, 0.4, 0.14, 0x9a9fa3);
-            b.box_(Mat::RUBBER, q - 0.1, front, f + 0.42, 0.014, 0.2, 0.6, 0x1b1d1f);
         }
         b.face(Mat::SHADOW, d, x + s * 0.5, f + 0.026, 1.7, 3.6, 0., WHITE, -HALF);
     }

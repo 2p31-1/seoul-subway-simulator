@@ -4164,25 +4164,11 @@ impl Core {
         let &Core {
             batch: ref b, floor: f, ..
         } = self;
-        let front = x - s * 0.384;
         b.box_(Mat::PAINT, d, x, f + 0.939, 0.73, 1.86, 1.15, body);
         b.box_(Mat::RUBBER, d, x, f + 0.091, 0.736, 0.16, 1.17, 0x292f34);
-        b.box_(Mat::LIGHT, d, front, f + 1.376, 0.038, 0.82, 1.053, 0xa9bdc9);
-        b.box_(Mat::STRIP, d, front, f + 1.829, 0.059, 0.074, 1.054, 0x7a9aea);
-        let rng = random(143.);
-        for j in js::upto(0., 3., 1.) {
-            b.box_(Mat::PAINT, d, front - s * 0.024, f + 1. + j * 0.235, 0.045, 0.06, 1.05, 0x3469ac);
-            for i in js::upto(0., 10., 1.) {
-                let dd = d + (i - 4.5) * 0.098;
-                let col = [0x489c4d, 0xbd3b20, 0x426294, 0xfbc467, 0x865137, 0xcfdaee][(rng.next() * 6.) as usize];
-                b.pole(Mat::LIGHT, dd, front - s * 0.028, f + 1.114 + j * 0.235, 0.031, 0.151, col);
-                b.box_(Mat::LIGHT, dd, front - s * 0.053, f + 1. + j * 0.235, 0.02, 0.032, 0.055, 0xedf7ee);
-            }
-        }
-        b.box_(Mat::GLASS, d, front - s * 0.065, f + 1.39, 0.024, 0.78, 1.064, 0x869eb8);
-        b.box_(Mat::RUBBER, d, front, f + 0.33, 0.04, 0.234, 0.87, 0x20242a);
-        b.box_(Mat::BASE, d + 0.29, front, f + 0.795, 0.065, 0.239, 0.28, 0x485465);
-        b.box_(Mat::LIGHT, d + 0.29, front - s * 0.045, f + 0.811, 0.012, 0.065, 0.171, 0x90d486);
+        // The green ones have the green card (36442, 38603, 25204).
+        let seed = if (body >> 8 & 255) > (body >> 16 & 255) + 0x20 { 0 } else { (d / 7.) as i64 as usize };
+        super::stations::drinks_case::drinks(b, d, x - s * 0.365, -s, f, 1.15, seed);
     }
     fn canopy(&self) {
         if self.nine || self.fit.is_some() || self.fitted.is_some() || self.gayang {

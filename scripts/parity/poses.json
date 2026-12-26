@@ -109,6 +109,7 @@
 {"id": "doorname-incheon2-seoknam", "route": "Kb", "dir": 1, "station": "I213", "view": "free", "spot": [-10, 4.4, 2.75], "yaw": -28, "pitch": 8, "tags": ["doorname"]},
 {"id": "doorname-unyeon", "route": "Kb", "dir": 1, "station": "I227", "view": "free", "spot": [-10, 4.4, 2.75], "yaw": -28, "pitch": 8, "tags": ["doorname"]},
 {"id": "doorname-madu", "route": "K3", "dir": 1, "station": "312", "view": "free", "spot": [-10, 3.0, 2.75], "yaw": -28, "pitch": 8, "tags": ["doorname"]},
+{"id": "vendor-yaksu", "route": "K3", "dir": -1, "station": "333", "view": "free", "spot": [-31, -4.6, 2.75], "yaw": -24, "tags": ["vendor"], "note": "자판기 앞면: 사진 38330, 25204"},
 {"id": "l78-mid-761", "route": "K7", "dir": 1, "station": "761", "view": "free", "spot": [-26, 3.0, 1.7], "yaw": 8, "tags": ["l78", "l78b"]},
 {"id": "l78-mid-804", "route": "K8", "dir": 1, "station": "804", "view": "free", "spot": [-26, 3.0, 1.7], "yaw": 8, "tags": ["l78", "l78b"]},
 {"id": "l78-mid-806", "route": "K8", "dir": 1, "station": "806", "view": "free", "spot": [-26, 3.0, 1.7], "yaw": 8, "tags": ["l78", "l78b"]},

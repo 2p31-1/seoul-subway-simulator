@@ -1,5 +1,6 @@
 //! src/scene/stations/canopies.ts
 use super::bridge_hall::deck_reach;
+use super::drinks_case::{drinks, spirals};
 use super::sangbong::kiosk;
 use super::susaek_roof;
 use super::undercroft::{croft_bay, croft_hall, undercroft};
@@ -976,7 +977,6 @@ pub fn waiting_room(b: &Batch, d: f64, x: f64, f: f64, color: u32) {
 }
 /// Paint of a green drink machine and a cream snack machine.
 pub const VENDORS: [u32; 2] = [0x2f7d4b, 0xd9d5bf];
-const DRINKS: [u32; 9] = [0x7a3b22, 0xd9d3c2, 0x3f8a4e, 0xc33a30, 0x2d5f9e, 0xd98b2b, 0xe9e4d6, 0x3a2a22, 0x8fb7c4];
 /// Drink and snack machines side by side, without the operators' marks. With
 /// `cabinet` the first of them is a stock cabinet.
 #[allow(clippy::too_many_arguments)]
@@ -995,22 +995,13 @@ pub fn vendors(b: &Batch, d: f64, x: f64, f: f64, s: f64, paint: &[u32], cabinet
             b.box_(Mat::RUBBER, d + o + 0.45, x + s * 0.395, f + 0.93, 0.02, 0.22, 0.05, 0x2e3338);
             continue;
         }
-        b.box_(Mat::LIGHT, d + o - 0.12, x + s * 0.395, f + 1.24, 0.02, 0.98, 0.74, 0xdfe6e4);
-        // Four lit shelves of bottles and cans over a plain coloured card
-        // (39449, 40223, 36826). The order of the colours is arbitrary.
-        for i in 0..4 {
-            let y = f + 0.8 + 0.235 * i as f64;
-            b.box_(Mat::STEEL, d + o - 0.12, x + s * 0.412, y - 0.022, 0.02, 0.036, 0.72, 0xc9ced0);
-            let h = if i > 0 { 0.165 } else { 0.12 };
-            for j in 0..8 {
-                let color = DRINKS[(i * 5 + j * 3 + k * 4 + (j >> 1)) % DRINKS.len()];
-                b.box_(Mat::BASE, d + o - 0.12 + (j as f64 - 3.5) * 0.086, x + s * 0.418, y + h / 2., 0.034, h, 0.054, color);
-            }
+        // Black ones show bottles on spirals (39272), the others three lit shelves.
+        let front = x + s * 0.39;
+        if (color >> 16) + (color >> 8 & 255) + (color & 255) < 0xf0 {
+            spirals(b, d + o, front, s, f, 1.14, false);
+        } else {
+            drinks(b, d + o, front, s, f, 1.14, k + (color >> 4) as usize);
         }
-        b.box_(Mat::BASE, d + o - 0.27, x + s * 0.4, f + 0.61, 0.016, 0.2, 0.34, if k > 0 { 0x3d6fa3 } else { 0x2f8b5c });
-        b.box_(Mat::RUBBER, d + o - 0.12, x + s * 0.4, f + 0.32, 0.02, 0.2, 0.62, 0x22262a);
-        b.box_(Mat::RUBBER, d + o + 0.42, x + s * 0.4, f + 1.15, 0.02, 0.5, 0.18, 0x2e3338);
-        b.box_(Mat::LIGHT, d + o + 0.42, x + s * 0.412, f + 1.28, 0.012, 0.1, 0.12, 0x9fd0b4);
     }
     if count > 1. {
         b.face(Mat::SHADOW, d, x, f + 0.03, 1.5, 0.72 + 1.24 * count, 0., 0xffffff, -HALF);
