@@ -12,6 +12,7 @@ use crate::material::{Mat, Surfaces};
 use crate::model::{Draw, Model, ModelId, SceneSink};
 use crate::scene::derailment::Pose;
 use crate::scene::passengers::{Carriage, Coaches, Passengers};
+use crate::scene::wayside_plan::signal_name;
 use crate::scene::windscreen::Windscreen;
 use crate::scene::train_contact::{Bounds, Coach, Player as Moving};
 use crate::scene::world::view::Mode;
@@ -204,6 +205,7 @@ impl Player {
         let print = PrintState {
             speed: sim.rim_speed() * 3.6,
             notch: sim.notch as f64,
+            drawing: sim.powering() > 0.02,
             left: sim.left(),
             right: sim.right(),
             next: &at.stop.name,
@@ -214,6 +216,7 @@ impl Player {
             remaining: if sim.stopped() { 0. } else { at.d - sim.position },
             display: display.map(|d| &*d),
             changeover: sim.changeover.as_ref(),
+            signal: signal_name(&sim.course, sim.position),
             brakes: sim.brakes.as_ref(),
             clock: Some(state::clock(sim)),
         };
