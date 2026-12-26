@@ -4977,6 +4977,9 @@
 {"id": "hallfloor-jungang", "route": "K4", "dir": 1, "station": "중앙", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤: 사진 42791"},
 {"id": "hallfloor-gongdeok", "route": "Ke", "dir": 1, "station": "공덕", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤: 사진 24154"},
 {"id": "hallfloor-hongdae", "route": "Ke", "dir": 1, "station": "홍대입구", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤: 사진 24863"},
+{"id": "hallfloor-sogang", "route": "Kc", "dir": 1, "station": "서강대", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤: 검은 석판: 사진 26762, 28011"},
+{"id": "hallfloor-jonggak", "route": "K1", "dir": 1, "station": "종각", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤: 사진 30113"},
+{"id": "hallfloor-jegi", "route": "K1", "dir": 1, "station": "제기동", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤: 흐린 돌"},
 {"id": "hallfloor-gunja", "route": "K7", "dir": 1, "station": "군자", "view": "free", "spot": [23, 3, 7.9], "yaw": 180, "tags": ["hallwall"], "note": "대합실 바닥의 윤"}
 ]
 }
