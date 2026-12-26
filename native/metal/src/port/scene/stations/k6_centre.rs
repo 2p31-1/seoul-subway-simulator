@@ -42,15 +42,15 @@ pub fn walls(b: &Batch, id: &str, hall: &Hall, top: f64, facing: Wall, runs: &[V
     }
 }
 
-/// Dongmyo: a navy band of Line 1 along the white walls and a row of framed
-/// pictures above it under the words of the gallery (32799, 47183, 47184). The
-/// pictures are our own. Which wall has them and all sizes are estimates.
+/// Dongmyo: one white wall has a navy band of Line 1, a row of framed pictures
+/// above it and the words of the gallery over the row (32799, 47183, 47184).
+/// The other walls keep to orange (32800). The pictures are our own. Which side
+/// is the gallery and all sizes are estimates.
 fn gallery(b: &Batch, hall: &Hall, runs: &[Vec<[f64; 2]>; 2]) {
     let &Hall { y, gate, z, left, right, .. } = hall;
-    for (list, x) in runs.iter().zip([left + 0.014, right - 0.014]) {
-        for &[u, v] in list.iter().filter(|[u, v]| v - u > 0.1) {
-            b.sweep(Mat::PAINT, u, v, &[P(x, y + 1.7), P(x, y + 1.88)], 0x26367a, 1., 3.2);
-        }
+    let x = right - 0.014;
+    for &[u, v] in runs[1].iter().filter(|[u, v]| v - u > 0.1) {
+        b.sweep(Mat::PAINT, u, v, &[P(x, y + 1.5), P(x, y + 1.66)], 0x26367a, 1., 3.2);
     }
     // The right wall outside the gates, short of the hydrant beside the staff
     // room.
@@ -62,16 +62,16 @@ fn gallery(b: &Batch, hall: &Hall, runs: &[Vec<[f64; 2]>; 2]) {
         if !runs[1].iter().any(|&[u, v]| d - 0.62 > u && d + 0.62 < v) {
             continue;
         }
+        // Under the high stripe of the wall.
         if i == middle {
             let words = print(b, "Line 6 Dongmyo gallery title", 512., 112., 0.95, gallery_title);
-            b.face(words, d, right - 0.03, y + 2.2, 1.15, 0.25, -HALF, WHITE, 0.);
-            continue;
+            b.face(words, d, right - 0.03, y + 2.4, 1.15, 0.25, -HALF, WHITE, 0.);
         }
         let k = i as usize % 3;
         let name = ["Line 6 Dongmyo picture dusk", "Line 6 Dongmyo picture lake", "Line 6 Dongmyo picture field"][k];
-        let picture = print(b, name, 160., 120., 0.9, |p| landscape(p, k));
-        b.box_(Mat::PAINT, d, right - 0.03, y + 2.2, 0.03, 0.48, 0.64, 0x26282b);
-        b.face(picture, d, right - 0.047, y + 2.2, 0.56, 0.4, -HALF, WHITE, 0.);
+        let picture = print(b, name, 160., 120., 0.9, |p| matted(p, k));
+        b.box_(Mat::PAINT, d, right - 0.03, y + 1.98, 0.03, 0.48, 0.64, 0x26282b);
+        b.face(picture, d, right - 0.047, y + 1.98, 0.58, 0.42, -HALF, WHITE, 0.);
     }
 }
 fn gallery_title(p: &Pen) {
@@ -83,6 +83,16 @@ fn gallery_title(p: &Pen) {
     p.set_text_align(Align::Center);
     p.set_text_baseline(Baseline::Middle);
     p.fill_text(WORDS, 256., 58., 480.);
+}
+/// A picture inside the pale mat of its frame.
+fn matted(p: &Pen, k: usize) {
+    p.set_fill_style(css("#e6e0cf"));
+    p.fill_rect(0., 0., 160., 120.);
+    p.save();
+    p.translate(20., 18.);
+    p.scale(0.75, 0.7);
+    landscape(p, k);
+    p.restore();
 }
 /// Sky, a sun, two ridges and a strip of water or field.
 fn landscape(p: &Pen, k: usize) {
