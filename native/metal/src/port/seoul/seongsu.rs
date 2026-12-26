@@ -145,7 +145,12 @@ pub fn seongsu_bounds(c: &Course) -> Option<Bounds> {
     let s = seongsu(c, branch, -c.dir, "210");
     let sign = if branch { c.dir } else { -c.dir };
     let centre = s.d - west(c, s.d, s.d) * sign;
-    let start = 5. * js::round((centre + sign * 145.) / 5.);
+    let mut start = 5. * js::round((centre + sign * 145.) / 5.);
+    // 한 지도의 상행은 하행과 같은 자리에서 시작한다. 저마다 5 m에 맞추면 교각이 몇 미터 어긋난다.
+    if let Some(lane) = c.track.lane.as_ref().filter(|_| !crate::material::WEB_LOOK) {
+        let home = seongsu_bounds(&lane.course).map(|b| lane.reference(b.start));
+        start = home.filter(|d| js::abs(d - start) < 10.).unwrap_or(start);
+    }
     let end = start + sign * 530.;
     Some(Bounds { start, end, sign, centre, branch })
 }

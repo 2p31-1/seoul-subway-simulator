@@ -875,7 +875,11 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
             dress_wall(b, run[0], run[1], sign, &edge, &dress);
         }
         // The cables leave the wall through a box over their ends. Its form is an estimate.
-        b.box_(Mat::STEEL, end, edge(end) - sign * 0.23, 0.95, 0.5, 1.5, 0.9, 0x858784);
+        // Beside the wall between the two bores it is no deeper than leaves the train its room.
+        let deep = js::min(0.5, js::abs(edge(end)) - 1.72);
+        if deep > 0.05 {
+            b.box_(Mat::STEEL, end, edge(end) + sign * (0.02 - deep / 2.), 0.95, deep, 1.5, 0.9, 0x858784);
+        }
     }
     true
 }
