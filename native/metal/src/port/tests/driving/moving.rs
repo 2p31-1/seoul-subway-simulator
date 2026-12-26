@@ -168,6 +168,7 @@ fn a_line_six_train_goes_round_the_loop_and_back() {
         let sim = &game.sim;
         let (to, next) = RAILWAY.onward(&pick, sim, look(sim), wishes(), NOW).expect("다시 신내로 가지 않음");
         assert_eq!((to.dir, &*next.sim.current_platform().stop.name), (1., "응암"));
+        assert_eq!((next.sim.distance_travelled, next.sim.results.len()), (sim.distance_travelled, sim.results.len()), "{booked}");
         let ahead = next.sim.course.stations[next.sim.calls[1]].stop.name.clone();
         assert_eq!(ahead, "새절", "{booked}");
         assert!((-1. ..200.).contains(&(clock(&next) - clock(&game))), "{booked}: {}", clock(&next) - clock(&game));
