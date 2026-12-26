@@ -273,7 +273,8 @@ pub struct Stance {
     pub knees: [f64; 2],
     pub hands: [Hold; 2],
     pub fingers: Fingers,
-    /// Lift of the shoulders.
+    /// How far the shoulders are lifted over those of the resting figure, which
+    /// are square, as a part of the height.
     pub shrug: f64,
     /// What stands beside them or hangs from a hand: see `load`.
     pub load: Option<Carried>,
@@ -345,7 +346,10 @@ impl Skeleton {
                 Hold::Reach { at, .. } | Hold::Set { at, .. } => ((at[1] - out.at[CHEST][1]) / build.height / 0.5 - 0.35).clamp(0., 1.),
                 Hold::Hang { .. } => 0.,
             };
-            set(&mut out, bone(COLLAR), chest.after(&Turn::z(sign * (s.shrug + 0.38 * raised))));
+            set(&mut out, bone(COLLAR), chest.after(&Turn::z(sign * 0.38 * raised)));
+            // Moved and not turned, or the coat opens where a sleeve is set in.
+            let lift = chest.apply([0., s.shrug * build.height * (1. - raised), 0.]);
+            out.at[bone(COLLAR)] = add(out.at[bone(COLLAR)], lift);
             set(&mut out, bone(UPPER), chest);
             match s.hands[side] {
                 Hold::Hang { swing, out: apart, bend } => {

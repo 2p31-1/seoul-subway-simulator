@@ -52,7 +52,8 @@ pub const KNIT: usize = 7;
 /// The one with a hood on its back.
 pub const HOOD: usize = 6;
 const SLACKS: usize = 0;
-pub const BAGS: usize = BARE + BACKPACKS + 1;
+/// The last two are the small bag and the shopper, off the shoulder.
+pub const BAGS: usize = BARE + PADDED;
 pub const HANDS: usize = hand::SHAPES * hand::FINGERS.len();
 /// The piece for what the hands of a woman or a man are doing.
 pub fn hands(woman: bool, what: hand::Fingers) -> Piece {
@@ -132,6 +133,7 @@ impl Piece {
                     Self::Glasses(i) => glasses(&mut parts, i),
                     Self::Top(i) => top(&mut parts, i),
                     Self::Bottom(i) => bottom(&mut parts, i),
+                    Self::Bag(SLUMPED) => slumped(&mut parts),
                     Self::Bag(i) => bag(&mut parts, i % PADDED, if i < BARE { ROOMS[i / PADDED] } else { ROOMS[0] }, i < BARE),
                     Self::Load(i) => load::build(&mut parts, i),
                     Self::Phone(i) => phone(&mut parts, i),
@@ -1108,6 +1110,10 @@ fn sleeve(parts: &mut Figure, c: &Cut, id: f64, side: usize) {
         let a = TAU * n as f64 / 20.;
         let (front, out) = (cos(a), sin(a));
         radius *= c.room();
+        // Closed at the top, for that end lies open to the eye on the shoulder.
+        if r == rows - 1 {
+            radius = 0.;
+        }
         // Creases gather inside the elbow and above the cuff.
         let bend = exp(-pow((at - 0.53) / 0.085, 2.));
         let cuff = exp(-pow((at - 0.93) / 0.055, 2.));
@@ -1731,6 +1737,85 @@ fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
                 [q[0], q[1], q[2], 0.85 + 0.12 * cos(e).abs()]
             });
         }
+    }
+}
+
+/// The shopper on a lap.
+const SLUMPED: usize = BARE + PADDED - 1;
+/// Half empty, its mouth fallen shut towards the belly and the handles over
+/// its front. It stands on the same spot as the small bag.
+fn slumped(parts: &mut Figure) {
+    const FOOT: Point = [0., 0.865, 0.170];
+    /// Less is squarer.
+    const BOXY: f64 = 0.58;
+    // How high, half its breadth, half its depth, how far back.
+    const SHAPE: [[f64; 4]; 8] = [
+        [0.000, 0.105, 0.030, 0.000],
+        [0.004, 0.150, 0.054, 0.000],
+        [0.028, 0.163, 0.066, 0.000],
+        [0.066, 0.164, 0.062, 0.004],
+        [0.102, 0.163, 0.046, 0.014],
+        [0.130, 0.163, 0.026, 0.026],
+        [0.150, 0.164, 0.010, 0.036],
+        [0.160, 0.165, 0.005, 0.041],
+    ];
+    let skin = |t: f64, a: f64, out: f64| -> Sample {
+        let [y, w, d, back] = along(&SHAPE, t);
+        let (u, v) = (sin(a), cos(a));
+        let square = |c: f64| c.signum() * pow(c.abs(), BOXY);
+        let h = t / (SHAPE.len() - 1) as f64;
+        // Creases run up from the corners of the foot, and the cloth hangs in
+        // between. Few and deep, for it is heavy.
+        let crease = |k: f64| pow(1. - (sin(k)).abs(), 3.);
+        let free = ease(h / 0.25) * ease((1.02 - h) / 0.2);
+        let side = u.abs();
+        let deep = 0.62 * crease(3.1 * side + 2.3 * h + 0.5 * v + 0.4 * u) + 0.38 * crease(5.3 * u - 3.4 * h + 1.1 + v);
+        // Stitched all the way round under the mouth.
+        let hem = 1. - 0.30 * exp(-pow((h - 0.84) / 0.010, 2.));
+        let lump = 0.007 * sin(2.6 * u + 1.9 * h + 0.8) * sin(3.4 * h + 1.2 * u) * v.abs();
+        let fold = free * (lump - 0.016 * deep) + out;
+        // Its top sinks between what is in it, and at the corners.
+        let sag = pow(h, 1.6) * (0.026 * pow(side, 2.) + 0.009 * sin(4.3 * u + 0.9) + 0.004 * sin(9.7 * u));
+        [FOOT[0] + w * square(u) + fold * u, FOOT[1] + y - sag, FOOT[2] - back + d * square(v) + fold * v, (1.04 - 0.42 * free * deep - 0.25 * (1. - ease(h / 0.2))) * hem]
+    };
+    let whole = Grip::Bone(rig::PELVIS);
+    parts.next(Zone::Bag, whole);
+    const ROWS: usize = 40;
+    const COLS: usize = 64;
+    let last = (SHAPE.len() - 1) as f64;
+    parts.surface(WHITE, ROWS, COLS, true, |r, n| {
+        let a = TAU * n as f64 / COLS as f64;
+        match r {
+            // Its foot is closed.
+            0 => [FOOT[0], FOOT[1], FOOT[2], 0.6],
+            // A turned hem round the mouth, and dark inside.
+            _ if r == ROWS - 1 => {
+                let [x, y, z, _] = skin(last, a, -0.004);
+                [x, y - 0.012, z, 0.22]
+            }
+            _ => skin(last * (r - 1) as f64 / (ROWS - 3) as f64, a, 0.),
+        }
+    });
+    // One handle over the front and one over that, not quite together.
+    for (dx, low, lift) in [(0.012, 0.044, 0.0040), (-0.022, 0.024, 0.0068)] {
+        let at = |x: f64, y: f64| -> Point {
+            // The row of the front that is so high there.
+            let t = (0..=60).map(|i| last * i as f64 / 60.).find(|t| skin(*t, 0., 0.)[1] >= FOOT[1] + y).unwrap_or(last);
+            let [_, w, ..] = along(&SHAPE, t);
+            let a = pow((x / w).abs().min(1.), 1. / BOXY).asin().copysign(x);
+            let [_, _, z, _] = skin(t, a, 0.);
+            [x, FOOT[1] + y, z + lift + 0.003]
+        };
+        const REACH: [[f64; 2]; 9] = [[-0.074, 0.118], [-0.075, 0.098], [-0.070, 0.072], [-0.048, 0.030], [0., 0.], [0.048, 0.030], [0.070, 0.072], [0.075, 0.098], [0.074, 0.118]];
+        let line = REACH.map(|[x, y]| {
+            let y = low + y * (0.132 - low) / 0.118;
+            at(x + dx * ease((0.118 - y) / 0.05), y)
+        });
+        let run = |t: f64| {
+            let t = t * (line.len() - 1) as f64;
+            rig::sub(along(&line, (t + 0.1).min(line.len() as f64 - 1.)), along(&line, (t - 0.1).max(0.)))
+        };
+        strap(parts, &line, 0.026, |t| rig::unit(rig::cross([0., 0., 1.], run(t))), 0.80);
     }
 }
 

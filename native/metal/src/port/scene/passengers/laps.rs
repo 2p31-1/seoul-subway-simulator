@@ -4,7 +4,7 @@
 use super::act::{FLESH, SEAT};
 use super::hand::{self, Fingers};
 use super::rig::{Build, FOOT, Foot, HAND, Hold, REST, SHIN, Skeleton, Stance, THIGH, Turn, V3, add, arm, dot, leg, scale, sub, unit};
-use super::wardrobe::{BACKPACKS, BARE, BOTTOMS, Piece, TOPS, hands};
+use super::wardrobe::{BACKPACKS, BARE, BOTTOMS, PADDED, Piece, TOPS, hands};
 use crate::geom::{ExtraData, Geometry};
 use rayon::prelude::*;
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -35,7 +35,8 @@ impl Lying {
         if pack {
             Self { piece: BARE + bag, from: [0., 0.985, -0.21], to, turn: Turn::x(-0.22).after(&Turn::y(PI)) }
         } else {
-            Self { piece: BARE + BACKPACKS, from: [-0.105, 0.865, 0.17], to, turn: Turn::x(0.10) }
+            // The shopper is as wide as the lap, the small bag is not made in the middle.
+            Self { piece: BARE + bag, from: [if bag == BACKPACKS { -0.105 } else { 0. }, 0.865, 0.17], to, turn: Turn::x(0.10) }
         }
     }
     pub fn origin(&self) -> V3 {
@@ -192,9 +193,9 @@ pub fn on_thigh(pieces: &[Piece], height: f64, side: usize, [from, to]: [V3; 2],
 /// The hand of a side on the bag on the lap: flat on the front of a backpack
 /// from both sides, one over the other on top of a small bag.
 pub fn on_bag(bag: usize, side: usize, height: f64, clothes: &[Piece]) -> (V3, Turn) {
-    static MADE: [[OnceLock<(V3, Turn)>; 2]; BACKPACKS + 1] = [const { [const { OnceLock::new() }; 2] }; BACKPACKS + 1];
+    static MADE: [[OnceLock<(V3, Turn)>; 2]; PADDED] = [const { [const { OnceLock::new() }; 2] }; PADDED];
     let pack = bag < BACKPACKS;
-    let (at, turn) = *MADE[bag.min(BACKPACKS)][side].get_or_init(|| {
+    let (at, turn) = *MADE[bag][side].get_or_init(|| {
         let lying = Lying::new(bag, [0.; 3], 1., false, &[]);
         let g = Piece::Bag(lying.piece).whole();
         let o = lying.origin();
@@ -227,7 +228,7 @@ pub fn prepare() {
     clothes.into_par_iter().for_each(|p| {
         thigh(p);
     });
-    (0..2 * (BACKPACKS + 1)).into_par_iter().for_each(|i| {
+    (0..2 * PADDED).into_par_iter().for_each(|i| {
         on_bag(i / 2, i % 2, 1., &[]);
     });
 }

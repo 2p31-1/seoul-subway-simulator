@@ -21,6 +21,7 @@ const BOTTOM: [u32; 11] =
 const LEATHER: [u32; 7] = [0x1a1817, 0x201f22, 0x2a1d17, 0x161618, 0x4a2f20, 0x1f1c1b, 0x232326];
 const TRAINER: [u32; 6] = [0xdedcd6, 0x2a2b2f, 0x9a9da3, 0xe8e6e1, 0x3d465c, 0xb9b2a4];
 const BAG: [u32; 9] = [0x1b1c1f, 0x2b3142, 0x6a4a34, 0x4b4e54, 0xb59f82, 0x3d4438, 0x232326, 0x8b3f3d, 0xd2cabb];
+const SHOPPER: [u32; 9] = [0xd8d3c6, 0x1b1c1f, 0xcfc5b0, 0x6b2f35, 0x2b3142, 0xd8d3c6, 0x232326, 0xb59f82, 0x4b4e54];
 const SKIN: [u32; 9] = [0xd8b69d, 0xd3b197, 0xdab9a1, 0xcfab91, 0xd6b49b, 0xcca88d, 0xd9b8a0, 0xd4b299, 0xc9a48a];
 const HAIRS: [u32; 7] = [0x1d1a19, 0x211d1b, 0x1b1918, 0x25201e, 0x1f1c1b, 0x2f2622, 0x1c1a1a];
 const GREY: [u32; 4] = [0x8d8b89, 0xa8a6a1, 0x5e5a58, 0x3c3634];
@@ -194,7 +195,8 @@ pub fn look(who: u32, senior: bool) -> Look {
     // A bag that is not dark is not of the colour of the coat it is held against.
     let near = |a: u32, b: u32| [16, 8, 0].iter().map(|s| (a >> s & 255).abs_diff(b >> s & 255)).max().unwrap() < 0x34;
     let dark = |hex: u32| (hex >> 8 & 255) < 0x38;
-    let own = BAG[turn(9, 2)];
+    // Shoppers are mostly of plain canvas.
+    let own = if bag.is_some_and(|b| b % PADDED == PADDED - 1) { SHOPPER } else { BAG }[turn(9, 2)];
     let own = if near(own, outer) && !dark(own) { BAG[if dark(outer) { 4 } else { [0, 1, 6][i % 3] }] } else { own };
     dye(Zone::Bag, own, 0.72, 0.12);
     // Long hair does not go with a hood on the back.

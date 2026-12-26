@@ -37,6 +37,12 @@ fn own(l: &Look, n: f64) -> f64 {
     ((l.phase * (7.31 + 4.17 * n) + 0.37 * n) % 1.) * 2. - 1.
 }
 
+/// Shoulders hang lower than those of the resting figure, on some more than
+/// on others. By eye from people in photographs.
+fn slope(l: &Look) -> f64 {
+    -0.028 - 0.008 * own(l, 8.)
+}
+
 fn dot2([a, b]: [f64; 2]) -> f64 {
     a * a + b * b
 }
@@ -134,7 +140,7 @@ pub fn seated(l: &Look, t: f64, lap: bool) -> Stance {
         knees,
         hands: [Hold::Hang { swing: 0.3, out: 0., bend: 1. }; 2],
         fingers: Fingers::Loose,
-        shrug: 0.,
+        shrug: slope(l),
         load: None,
     };
     load::seated(&mut out, l);
@@ -264,7 +270,7 @@ pub fn standing(l: &Look, t: f64, ride: f64) -> Stance {
         knees: [0.12; 2],
         hands: [Hold::Hang { swing: 0.03, out: 0.03, bend: 0.18 }, Hold::Hang { swing: 0.05, out: 0.03, bend: 0.22 }],
         fingers: Fingers::Loose,
-        shrug: 0.,
+        shrug: slope(l),
         load: None,
     };
     let shoulders = [hips[0], hips[1] + (REST[arm(0, 1)][1] - REST[leg(0, 0)][1]) * h, hips[2] + 0.3 * out.trunk[0] * h];
@@ -449,6 +455,7 @@ pub fn strolling(l: &Look, w: &Walk, t: f64) -> Stance {
         stoop: if l.senior { 0.16 } else { 0.02 + 0.05 * ((l.phase * 7.1) % 1.) },
     };
     let mut out = super::gait::striding(&l.build, w, &c);
+    out.shrug = slope(l);
     out.head[1] += 0.14 * drift(t * 0.4, l.phase, 3.);
     if l.habit == Habit::Watching {
         let h = l.build.height;
