@@ -43,13 +43,13 @@ fn front(f: &StreetFace) {
     let b = f.b;
     let (half, low, top) = (31.9, -1.2, 7.4);
     // The part along the tracks and the one towards the square.
-    hall(f, [-83.2, 7.], [-23.6, -13.2], top - 0.4);
+    hall(f, [-83.2, 7.], [-23.1, -13.2], top - 0.4);
     hall(f, [-half, half], [-13.2, -0.5], top);
     // Windows towards the trains.
     for a in js::upto(-79., 4., 9.) {
-        f.slab(f.glass(), [a, a + 6.], [-23.66, -23.6], [3.6, 6.], 0x4f7fa6);
+        f.slab(f.glass(), [a, a + 6.], [-23.16, -23.1], [3.6, 6.], 0x4f7fa6);
         for i in js::range_to(0., 4.) {
-            f.box_(Mat::PAINT, a + 1.5 * i, -23.69, 4.8, 0.07, 2.4, 0.08, 0xd9dcdb);
+            f.box_(Mat::PAINT, a + 1.5 * i, -23.19, 4.8, 0.07, 2.4, 0.08, 0xd9dcdb);
         }
     }
     for [p, q] in [[-half, -13.], [10., half]] {
