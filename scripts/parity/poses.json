@@ -8550,6 +8550,22 @@
 {"id": "exit50-27", "route": "K7", "dir": 1, "station": "신대방삼거리", "view": "free", "size": [1440, 1080], "world": [-4529.8, 30.58, 7345.78, -4521.71, 29.48, 7341.88], "fov": 66, "tags": ["station", "exits"], "note": "신대방삼거리 4번 출구 앞, 지붕 open"},
 {"id": "exit50-28", "route": "Kg", "dir": 1, "station": "양재시민의숲", "view": "free", "size": [1440, 1080], "world": [5353.55, 21.69, 10605.35, 5351.18, 20.59, 10614.01], "fov": 66, "tags": ["station", "exits"], "note": "양재시민의숲 1번 출구 앞, 지붕 arch"},
 {"id": "exit50-29", "route": "Ka", "dir": 1, "station": "예술회관", "view": "free", "size": [1440, 1080], "world": [-24540.37, 27.44, 12882.08, -24532.12, 26.34, 12878.52], "fov": 66, "tags": ["station", "exits"], "note": "예술회관 9번 출구 앞, 지붕 glass"},
-{"id": "exit50-30", "route": "K4", "dir": 1, "station": "총신대입구", "view": "free", "size": [1440, 1080], "world": [409.8, 23.81, 8616.36, 405.72, 22.46, 8624.36], "fov": 66, "tags": ["station", "exits"], "note": "총신대입구 1번 출구 앞, 지붕 slab"}
+{"id": "exit50-30", "route": "K4", "dir": 1, "station": "총신대입구", "view": "free", "size": [1440, 1080], "world": [409.8, 23.81, 8616.36, 405.72, 22.46, 8624.36], "fov": 66, "tags": ["station", "exits"], "note": "총신대입구 1번 출구 앞, 지붕 slab"},
+{"id": "stale50-01-k2", "route": "K2", "dir": 1, "station": "대림", "view": "platform", "tags": ["station", "platform"], "note": "대림 승강장"},
+{"id": "stale50-02-k2", "route": "K2", "dir": 1, "station": "낙성대", "view": "platform", "tags": ["station", "platform"], "note": "낙성대 승강장"},
+{"id": "stale50-03-kf", "route": "Kf", "dir": 1, "station": "가평", "view": "platform", "tags": ["station", "platform"], "note": "가평 승강장"},
+{"id": "stale50-04-kc", "route": "Kc", "dir": 1, "station": "지평", "view": "platform", "tags": ["station", "platform"], "note": "지평 승강장"},
+{"id": "stale50-05-kc", "route": "Kc", "dir": 1, "station": "덕소", "view": "platform", "tags": ["station", "platform"], "note": "덕소 승강장"},
+{"id": "stale50-06-kc", "route": "Kc", "dir": 1, "station": "응봉", "view": "platform", "tags": ["station", "platform"], "note": "응봉 승강장"},
+{"id": "stale50-07-k3", "route": "K3", "dir": 1, "station": "안국", "view": "platform", "tags": ["station", "platform"], "note": "안국 승강장"},
+{"id": "stale50-08-k3", "route": "K3", "dir": 1, "station": "종로3가", "view": "platform", "tags": ["station", "platform"], "note": "종로3가 승강장"},
+{"id": "stale50-09-k3", "route": "K3", "dir": 1, "station": "신사", "view": "platform", "tags": ["station", "platform"], "note": "신사 승강장"},
+{"id": "stale50-10-k3", "route": "K3", "dir": 1, "station": "매봉", "view": "platform", "tags": ["station", "platform"], "note": "매봉 승강장"},
+{"id": "stale50-11-k3", "route": "K3", "dir": 1, "station": "경찰병원", "view": "platform", "tags": ["station", "platform"], "note": "경찰병원 승강장"},
+{"id": "stale50-12-k4", "route": "K4", "dir": 1, "station": "정부과천청사", "view": "platform", "tags": ["station", "platform"], "note": "정부과천청사 승강장"},
+{"id": "stale50-13-k5", "route": "K5", "dir": 1, "station": "천호", "view": "platform", "tags": ["station", "platform"], "note": "천호 승강장"},
+{"id": "stale50-14-k5", "route": "K5", "dir": 1, "station": "마천", "view": "platform", "tags": ["station", "platform"], "note": "마천 승강장"},
+{"id": "stale50-15-k6", "route": "K6", "dir": 1, "station": "동묘앞", "view": "platform", "tags": ["station", "platform"], "note": "동묘앞 승강장"},
+{"id": "stale50-16-kw", "route": "Kw", "dir": 1, "station": "장기", "view": "platform", "tags": ["station", "platform"], "note": "장기 승강장"}
 ]
 }
