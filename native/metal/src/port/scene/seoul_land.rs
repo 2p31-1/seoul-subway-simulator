@@ -1145,7 +1145,7 @@ impl SeoulLand {
             self.surface.add_well(corners);
         }
         for e in subway_entrances::entrances().filter(|e| stair_pit::digs(e)) {
-            let Some(level) = subway_entrances::threshold(self, e) else { continue };
+            let Some(level) = subway_entrances::threshold_if(self, e, true) else { continue };
             let far = stair_pit::behind(e, level, &|x, z| self.surface.ground(x, z), &|x, z| self.pavement(x, z));
             let corners = stair_pit::outline(e, far);
             // 지하차도의 굴 위에 선 출구에 구멍을 내면 굴의 지붕을 뚫는다.

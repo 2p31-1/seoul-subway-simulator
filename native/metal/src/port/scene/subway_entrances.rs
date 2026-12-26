@@ -179,8 +179,8 @@ pub fn clear_entrances(b: &mut SeoulBlock) {
 /// The lowest and the highest ground under an entrance. Nothing where none
 /// can be built: on a track, a cliff or beyond the map.
 pub fn entrance_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2]> {
-    let [low, high] = ground_levels(land, e)?;
-    Some([low, landing(land, e, high).unwrap_or(high)])
+    let [low, high] = ground_levels(land, e, land.dug(e))?;
+    Some([low, landing(land, e, high, land.dug(e)).unwrap_or(high)])
 }
 /// The threshold of an entrance above the highest ground under it.
 fn sill(e: &Entry, raised: bool) -> f64 {
@@ -193,8 +193,12 @@ fn sill(e: &Entry, raised: bool) -> f64 {
 }
 /// The level of the threshold of an entrance that `opens`.
 pub fn threshold(land: &(impl Land + ?Sized), e: &Entry) -> Option<f64> {
-    let [_, highest] = ground_levels(land, e)?;
-    let raised = landing(land, e, highest);
+    threshold_if(land, e, land.dug(e))
+}
+/// 땅에 계단 구멍을 냈을 때(`dug`)와 내지 못했을 때의 문턱.
+pub fn threshold_if(land: &(impl Land + ?Sized), e: &Entry, dug: bool) -> Option<f64> {
+    let [_, highest] = ground_levels(land, e, dug)?;
+    let raised = landing(land, e, highest, dug);
     Some(raised.unwrap_or(highest) + sill(e, raised.is_some()))
 }
 /// Entrances that other modules build whole.
@@ -203,9 +207,13 @@ fn elsewhere(e: &Entry) -> bool {
 }
 /// Whether an entrance is built here, and not as a part of a station.
 pub fn opens(land: &(impl Land + ?Sized), line: &str, e: &Entry) -> bool {
-    !front_mouth(line, e.station, e.exit) && !elsewhere(e) && ground_levels(land, e).is_some()
+    !front_mouth(line, e.station, e.exit) && !elsewhere(e) && ground_levels(land, e, false).is_some()
 }
-fn ground_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2]> {
+/// 사진에서 본 출구의 문턱은 앞의 보도보다 한 단에서 세 단 높다. 비탈에서는 문턱을 뒤의 높은 땅이 아니라
+/// 앞의 땅에 맞춘다. 뒤의 땅은 옆벽이 막는데, 벽이 이만큼까지만 막는다.
+const HELD: f64 = 0.9;
+/// `dug`: 계단 구멍이 있어 뒤의 땅이 출구 안으로 솟지 않는다.
+fn ground_levels(land: &(impl Land + ?Sized), e: &Entry, dug: bool) -> Option<[f64; 2]> {
     let (x, z, w, l) = (e.x, e.z, e.width, e.length);
     if land.on_track(x, z, w, l, -e.yaw) {
         return None;
@@ -221,7 +229,15 @@ fn ground_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2]> {
             high = js::max(high, y);
         }
     }
-    ((low + high).is_finite() && high - low <= 2.5).then_some([low, high])
+    if !(low + high).is_finite() || high - low > 2.5 {
+        return None;
+    }
+    if dug {
+        let before = [-edge, 0., edge].into_iter().flat_map(|u| [0., 0.6].map(|d| (u, -l / 2. - d)));
+        let front = before.map(|(u, v)| land.ground(x + c * u + s * v, z - s * u + c * v)).filter(|y| y.is_finite()).fold(low, js::max);
+        high = js::min(high, js::max(front, high - HELD));
+    }
+    Some([low, high])
 }
 /// A pavement higher than this above the ground would cover the threshold.
 const COVER: f64 = 0.15;
@@ -245,12 +261,12 @@ const TREAD: f64 = 0.3;
 /// The pavement an entrance opens to, where it lies so high above the ground
 /// that it would bury the entrance: exit 5 of City Hall. `high` is the highest
 /// ground under the entrance.
-fn landing(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Option<f64> {
-    lifted(land, e, high).map(|(top, _)| top)
+fn landing(land: &(impl Land + ?Sized), e: &Entry, high: f64, dug: bool) -> Option<f64> {
+    lifted(land, e, high, dug).map(|(top, _)| top)
 }
 /// 보도의 높이로 올린 출구의 바닥 높이와, 그 보도까지 닿는 앞바닥.
-fn lifted(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Option<(f64, [f64; 4])> {
-    covered(land, e, high).map(|top| (top, e.apron)).or_else(|| beside_high_street(land, e, high))
+fn lifted(land: &(impl Land + ?Sized), e: &Entry, high: f64, dug: bool) -> Option<(f64, [f64; 4])> {
+    covered(land, e, high, dug).map(|top| (top, e.apron)).or_else(|| beside_high_street(land, e, high))
 }
 /// 발자국 밖의 가까운 보도가 땅보다 이만큼까지 높으면 출구를 그 높이에 세운다. 고도 자료로는 도로와 출구의
 /// 땅이 1 m 안팎으로 비슷한데, 앱의 도로가 옆의 땅보다 3~4 m 높게 놓인 곳이 있다(강일, 금호 2, 독립문 4).
@@ -335,7 +351,7 @@ fn joined(land: &(impl Land + ?Sized), e: &Entry, high: f64, y: f64) -> (Option<
     (to_street, beside)
 }
 /// 발자국 안의 보도가 출구를 덮는 높이.
-fn covered(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Option<f64> {
+fn covered(land: &(impl Land + ?Sized), e: &Entry, high: f64, dug: bool) -> Option<f64> {
     if plain_halls() {
         return None;
     }
@@ -343,7 +359,9 @@ fn covered(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Option<f64> {
     let mut top = f64::NEG_INFINITY;
     for u in [-e.width / 2., 0., e.width / 2.] {
         for v in [-e.length / 2. - 1.3, -e.length / 2., 0., e.length / 2.] {
-            top = js::max(top, land.paving(e.x + c * u + s * v, e.z - s * u + c * v));
+            // 구멍이 있으면 뒤의 높은 보도도 옆벽이 막는다.
+            let held = if dug && v >= 0. { HELD } else { 0. };
+            top = js::max(top, land.paving(e.x + c * u + s * v, e.z - s * u + c * v) - held);
         }
     }
     // These stand on the pavement with their own forecourt.
@@ -355,7 +373,7 @@ fn covered(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Option<f64> {
 }
 /// Where somebody stands who has just left an entrance.
 pub fn doorstep(land: &(impl Land + ?Sized), e: &Entry, x: f64, z: f64) -> f64 {
-    ground_levels(land, e).and_then(|[_, high]| landing(land, e, high)).unwrap_or_else(|| land.ground(x, z))
+    ground_levels(land, e, land.dug(e)).and_then(|[_, high]| landing(land, e, high, land.dug(e))).unwrap_or_else(|| land.ground(x, z))
 }
 
 pub fn has_entrance(tile: Tile) -> bool {
@@ -395,8 +413,8 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             chowol_hall(b, land);
         }
         let (x, z, w, l, yaw, roof, wall, tint) = (e.x, e.z, e.width, e.length, e.yaw, e.roof, e.wall, e.tint);
-        let Some([low, highest]) = ground_levels(land, e) else { continue };
-        let lifted = lifted(land, e, highest);
+        let Some([low, highest]) = ground_levels(land, e, land.dug(e)) else { continue };
+        let lifted = lifted(land, e, highest, land.dug(e));
         let raised = lifted.map(|(top, _)| top);
         let high = raised.unwrap_or(highest);
         let (s, c) = js::sin_cos(yaw);
