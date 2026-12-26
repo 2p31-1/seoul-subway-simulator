@@ -45,7 +45,7 @@ const ROWS: &[Row] = &[
     // sides only from 123 s, the tunnel at 132 s. By those seconds the walls end some 230 m from
     // it.
     Row { lines: &["K1", "K1S", "K1D"], from: "서울역", to: "남영", metres: [560., 1200.], sides: Sides::Open },
-    // vVKWyFbRGKY 3441-3501 s: a low green fence on the north side. To the south the other tracks
+    // 낮은 녹색 난간은 운전실 기록(gpNHWPGDwVA 7:05~7:35), 530 m는 추정: a low green fence on the north side. To the south the other tracks
     // of the Gyeongbu Line run beside these. No wall stands from 525 m on (`ground_walls.rs`).
     Row { lines: &["K1", "K1S", "K1D"], from: "신길", to: "영등포", metres: [0., 530.], sides: Sides::Open },
     // 9Ea7jFvnkZQ 93-99 s: grass slopes on both sides of the platforms, as far as the tunnels.

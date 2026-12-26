@@ -124,9 +124,8 @@ struct Attachment {
 fn attachment(c: &Course, d: f64, axis: f64) -> Attachment {
     if c.track.sections.is_some() && shared_route(c, d, 0.) {
         let s = -c.dir;
-        // Jeongok–Yeoncheon cab views at 8810 and 8970 s show the upper
-        // suspension inboard and a second run outside the mast. Offsets estimated.
-        // https://www.youtube.com/watch?v=vVKWyFbRGKY&t=8970s
+        // The upper suspension inboard and a second run outside the mast.
+        // 추정, 확인하지 못함.
         return Attachment {
             offset: s * 1.53,
             height: 6.88,

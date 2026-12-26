@@ -28,7 +28,7 @@ use std::sync::Arc;
 
 const SANS: Stack = &["sans-serif"];
 /// Distances from the platforms. +1 is the Sindorim side.
-/// Read off the film named at the Sindorim rows of `noise_w4`.
+/// 벽이 있는 것은 신도림 줄(`noise_w4`)의 근거로 확인, 꼴과 끝은 추정.
 const OUTER_EDGE: [(f64, f64, f64, &str); 4] =
     [(153., 357., 1., "ivyBank"), (367., 475., 1., "copedWall"), (153., 210., -1., "lowFence"), (337., 475., -1., "fenceRail")];
 

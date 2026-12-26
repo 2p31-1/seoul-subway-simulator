@@ -150,12 +150,10 @@ pub static ROWS: &[NoiseRow] = &[
     ("Kk", "전대·에버랜드", "둔전", 0.186, 0.298, -1., "parapetRib"),
     // Jt-wJk5vgaQ 195–204 s, RPyeaOIIqRE 1599–1608 s
     ("Kk", "전대·에버랜드", "둔전", 0.552, 0.614, 1., "fieldFence"),
-    // vVKWyFbRGKY, left of the slow track towards Seoul. The overpasses at
-    // 670, 1231 and 1416 m past Sindorim and at 847 m past Yeongdeungpo give
-    // the pace; ends are read to within some 60 m. The Gwangmyeong shuttle
-    // uses other tracks here.
-    // Kinds and order of the walls are read off the film; heights and colours are
-    // judged by eye. https://www.youtube.com/watch?v=vVKWyFbRGKY&t=3300s
+    // 고가 뒤(0.4부터) 북서쪽에 벽이 있는 것은 항공 사진(992)과 운전실 기록
+    // (gpNHWPGDwVA 3:45, 7:05~7:35, docs/photo-audit/k12-central-runs.md)으로 확인,
+    // 꼴과 끝, 높이, 색은 추정. 덩굴 비탈은 사진에서 나무만 보인다. The Gwangmyeong
+    // shuttle uses other tracks here.
     ("K1", "신도림", "영등포", 0.4, 0.455, -1., "bluePale"),
     ("K1", "신도림", "영등포", 0.455, 0.77, -1., "copedWall"),
     ("K1", "신도림", "영등포", 0.78, 0.905, -1., "ivyBank"),

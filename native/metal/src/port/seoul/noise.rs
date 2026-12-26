@@ -510,7 +510,7 @@ fn build() -> Vec<(&'static str, Section)> {
         // 2862-2871 s). The height follows from its distance on the map.
         ("yardFence", section(&[(1.2, 0xcbbfa8, Slab), (2.6, 0x969c9b, Vertical)], 0x7f8583, 2., 0., 0.)),
         ("ribBeige", section(&[(2.8, 0xcabba3, Vertical), (3.3, 0xcabba3, Vertical)], 0x8d857a, 2., 0.28, 0.28)),
-        // Sindorim towards Daebang, left side (vVKWyFbRGKY 3300-3610 s): blue
+        // Sindorim towards Daebang, left side. 꼴은 추정(`noise_w4.rs`): blue
         // sheets under pale ones, a coped concrete wall, a low green fence with a
         // thick grey rail, and green panels crossed by a paler band.
         ("bluePale", section(&[(1.9, 0x5f7f9f, Flat), (4.3, 0xa3b0bd, Flat)], 0x8d979e, 3., 0., 0.28)),

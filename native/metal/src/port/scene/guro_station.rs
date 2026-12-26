@@ -219,8 +219,7 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
         b.box_(Mat::CEMENT, at(t), q, (bottom + top) / 2., w, top - bottom, l, 0xb9b9b1);
     };
     // The ticket hall (OSM 252928033) spans the tracks beyond the last
-    // doors. Roof breaks and stair enclosures follow the KORAIL cab views
-    // vVKWyFbRGKY 48:16 / S9hQu2RW5nw 31:20. Heights are estimated.
+    // doors. 지붕의 꺾임과 계단 덮개, 높이는 추정, 확인하지 못함.
     let wing = |a: f64, z: f64, l: f64, r: f64, color: u32, hollow: Option<&Hollow>| {
         let t = (a + z) / 2.;
         let q = x((l + r) / 2.);
