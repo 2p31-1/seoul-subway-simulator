@@ -271,7 +271,7 @@ impl Player {
     pub fn board(&mut self, sink: &mut dyn SceneSink, sim: &Simulation, view: &View, enabled: bool, unloading: f64) {
         let spec = &self.own.train.spec;
         let coaches =
-            Coaches { cars: &self.carriages, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length };
+            Coaches { cars: &self.carriages, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length, power: self.own.train.coatings.state.power[0] };
         let car = view.listener_car();
         self.passengers.look_through(view.eye.fov);
         self.passengers.update(&coaches, &state::boarding(sim), car, view.eye.position, enabled, unloading);

@@ -121,7 +121,7 @@ impl Parade {
             let go = walk(&l.build, d / step + 1., &Marks::Endless { step }, &|d| round_trip(w, d));
             let [x, y, z] = go.body.at;
             let far = v3(x, y + 1., z).distance_to(eye);
-            self.cast.add(l, &strolling(l, &go, elapsed), [x - base.x, y, z - base.z], go.body.yaw, far, false);
+            self.cast.add(l, &strolling(l, &go, elapsed), [x - base.x, y, z - base.z], go.body.yaw, far, false, Default::default());
         }
         self.looks.retain(|_, l| l.1);
         self.cast.sync(sink);

@@ -14,8 +14,9 @@ pub const BONES: usize = 23;
 /// Colours a person can have changed: see `Zone`.
 pub const ZONES: usize = 8;
 /// Texels per person: three rows of a matrix for each bone, the zones, and
-/// the height of the hem that hides the trousers beside both fabrics.
-pub const ROW: usize = BONES * 3 + ZONES + 1;
+/// the height of the hem that hides the trousers beside both fabrics, and the
+/// place under the lamps of a car: see `cast::Lamps`.
+pub const ROW: usize = BONES * 3 + ZONES + 2;
 
 pub const PELVIS: usize = 0;
 pub const SPINE: usize = 1;

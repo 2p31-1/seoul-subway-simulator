@@ -60,11 +60,11 @@ static RACKS: LazyLock<Vec<Rack>> = LazyLock::new(|| {
 const WORN: usize = 0;
 const HANDS: usize = 1;
 const NEAR_HANDS: usize = 2;
-const HEADS: usize = 3;
+pub(super) const HEADS: usize = 3;
 
 /// Everything with the same materials.
 #[derive(Default)]
-struct Slot {
+pub(super) struct Slot {
     /// The mesh, how finely it is drawn, and whose it is.
     list: Vec<(u32, u32, u32)>,
     /// Shown by the renderer, with room for so many.
@@ -82,7 +82,7 @@ impl Slot {
             _ => 2 + (slot - HEADS) % LAYERS.len(),
         }]
     }
-    fn coats(slot: usize) -> Vec<Coat> {
+    pub(super) fn coats(slot: usize) -> Vec<Coat> {
         let plain = |material| vec![Coat { material, shadow: Some(SHADOW), reach: LODS }];
         match slot {
             WORN | HANDS => plain(RIDERS),
@@ -90,6 +90,20 @@ impl Slot {
             _ => LAYERS[(slot - HEADS) % LAYERS.len()].coats((slot - HEADS) / LAYERS.len()),
         }
     }
+}
+/// How the lamps of a car fall on somebody. Its two rows of tubes hang at the
+/// same place over the floor in every car, so `rider.rs` of the renderer needs
+/// no more than this to light people like the seats and walls round them.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Lamps {
+    /// 1 in the car and 0 outside. In a doorway some of the light of both.
+    pub inside: f64,
+    /// How far to the side of the middle of the car.
+    pub x: f64,
+    /// Which way they face in the space of the car.
+    pub yaw: f64,
+    /// 0 when the current is off.
+    pub power: f64,
 }
 /// People in one space: that of a car, or the world around the eye.
 pub struct Cast {
@@ -151,12 +165,14 @@ impl Cast {
     }
     /// Somebody at `at` in the space of the base, facing `yaw`, `far` from
     /// the eye. `lap` puts the bag there instead of on the back.
-    pub fn add(&mut self, l: &Look, s: &Stance, at: V3, yaw: f64, far: f64, lap: bool) {
+    #[allow(clippy::too_many_arguments)]
+    pub fn add(&mut self, l: &Look, s: &Stance, at: V3, yaw: f64, far: f64, lap: bool, lamps: Lamps) {
         let bones = Skeleton::new(&l.build, s);
         let row = self.rows.len();
         bones.write(&l.build, &mut self.rows);
         self.rows.extend(l.paint);
         self.rows.push([l.hem as f32, l.cloth[0] as u8 as f32, l.cloth[1] as u8 as f32, f32::from(l.woven[0] as u8 + 8 * l.woven[1] as u8)]);
+        self.rows.push([lamps.inside, lamps.x, lamps.yaw, lamps.power].map(|v| v as f32));
         let (y, c) = (sin(yaw), cos(yaw));
         let columns = [[c, 0., -y], [0., 1., 0.], [y, 0., c], at];
         let instance = Instance { columns: columns.map(|c| c.map(|v| v as f32)), color: [1.; 3] };
