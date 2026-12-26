@@ -6,7 +6,7 @@
 //! size of the piers is an estimate from the door height.
 use super::ansan_line::station_key;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, P};
 use crate::scene::platform_finish::Wall as Skin;
 
@@ -43,11 +43,14 @@ fn side(route: &str, id: &str) -> Option<Side> {
         ("K3", "330") => (Skin::Square, 0xdedbd3, 0x3a3634, None),
         ("K3", "332") => (Skin::Brick, 0x7d4a3f, 0x26282a, None),
         ("K4", "419") => (Skin::Square, 0xd9d4c4, 0x26282a, None),
+        // 41446, 41447.
+        ("K5" | "K5M", "547") if !WEB_LOOK => (Skin::Course, 0xdcd0b4, 0x26282a, None),
         _ => return None,
     };
     let figure = match (route, id) {
         ("K3", "321") => Figure::Climb(0xc8702e),
         ("K3", "330") => Figure::Climb(0xc9713f),
+        ("K5" | "K5M", "547") => Figure::Climb(0x5b3a8e),
         ("K4", "419") => Figure::Courses(0xc7a27c),
         _ => Figure::Plain,
     };

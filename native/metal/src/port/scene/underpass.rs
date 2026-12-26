@@ -457,6 +457,8 @@ pub fn bores(grade: &RoadGrade, ground: &dyn Fn(f64, f64) -> f64) -> Vec<Bore> {
 pub struct Walls {
     stone: Option<Sheet>,
     lamps: Option<Sheet>,
+    /// 땅 위로 드러난 지붕의 윗면.
+    lids: Vec<[Vector3; 4]>,
 }
 const CONCRETE: u32 = 0xb3b0a8;
 const COPING: u32 = 0xc3c0b8;
@@ -565,7 +567,10 @@ impl Walls {
                 face(stone, across(c0, c1), v3(0., -1., 0.), [k0, k1, k1, k0], SOFFIT);
                 // 땅이 낮아 드러난 자리의 지붕.
                 let (a, b) = (y0 + b0, y1 + b1);
-                face(stone, [run.at(from, -o, a), run.at(to, -o, b), run.at(to, o, b), run.at(from, o, a)], up, [1.; 4], CONCRETE);
+                // 땅에서 비운 자리를 메우는 바닥이라 맨 콘크리트가 아니라 보도의 블록을 깐다. 녹천과 창동에서 흰 판으로 보였다.
+                if js::min(run.soil(from, ground), run.soil(to, ground)) < js::max(b0, b1) + 0.3 {
+                    self.lids.push([run.at(from, -o, a), run.at(to, -o, b), run.at(to, o, b), run.at(from, o, a)]);
+                }
                 for side in [-1., 1.] {
                     let q = side * o;
                     face(stone, [run.at(from, q, y0 - 0.5), run.at(to, q, y1 - 0.5), run.at(to, q, b), run.at(from, q, a)], v3(-dz * side, 0., dx * side), [0.85, 0.85, 1., 1.], CONCRETE);
@@ -589,6 +594,10 @@ impl Walls {
             return;
         }
         materials(&b.kit);
+        for lid in self.lids {
+            let tone = super::props::placing::paving(lid[0]).blocks;
+            super::subway_entrances::pave(b, tone, lid);
+        }
         for (key, sheet) in [(STONE, self.stone), (LAMPS, self.lamps)] {
             let Some(sheet) = sheet.filter(|s| !s.0.indices.is_empty()) else { continue };
             b.kit.vertex_material(key);

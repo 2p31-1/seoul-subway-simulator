@@ -243,7 +243,7 @@ fn crown(parts: &mut Figure, shell: &Shell) {
     parts.surface(0xffffff, rows, cols, true, |r, c| {
         let a = c as f64 / cols as f64 * 2. * PI;
         let t = r as f64 / (rows - 1) as f64;
-        
+
         let gone = 1. - ease((t - 0.80) / 0.20);
         let [out, k] = if knit {
             let [out, k] = rib(c);

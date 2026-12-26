@@ -7,11 +7,16 @@
 //! 고속열차 쪽은 <https://commons.wikimedia.org/wiki/File:%EB%8F%99%ED%83%84%EC%97%AD_002.jpg>에서 보았다.
 //! 바닥의 높이차, 폭, 기둥 간격, 개찰구의 자리, 색이 바뀌는 자리는 추정이다. 사진의 네 단은 승강장 끝에서
 //! 선로를 따라 내려가고, 개찰구 뒤에 놓은 것은 사진 속 안전문의 발치가 낮은 데서 끌어낸 추정이다.
-//! 안내판의 글자와 운영사의 표지는 그리지 않는다.
+//! 개찰구 위의 행선지와 기둥에 두른 노란 판의 글은 같은 글의 사진(하행 쪽 7·26번째, 상행 쪽 84번째, 노란 판
+//! 20·21번째)에서 읽었다. 운영사의 표지는 그리지 않고, 이름은 '고속열차'로 적는다. 판의 크기는 추정이다.
+use super::nine_desk::sign;
+use crate::canvas::{Align, Baseline, Font, Pen, css};
 use crate::geom::Color;
 use crate::js;
 use crate::material::Mat;
+use crate::scene::concourse::arrow;
 use crate::scene::geometry::*;
+use crate::scene::korean_signs::station_font;
 use crate::scene::split_side::DONGTAN_DECK;
 
 /// 레일에서 낮은 바닥까지.
@@ -131,6 +136,12 @@ pub fn beyond(p: &Place, edge: f64, s: f64) {
             railing(p, at, from, d - GATES);
             railing(p, at, d + GATES, to);
             row(p, at, d);
+            // 두 방향의 승강장이 한 장면에 있다. `s`가 1이면 달리는 쪽의 승강장이다.
+            guide(p, at(3.45 - 0.066), d, s);
+            let beside = d - s * PITCH / 2.;
+            if beside > a + COLUMN.1 + 0.2 && beside < z - COLUMN.1 - 0.2 {
+                way_out(p, at(COLUMN.0), beside, s);
+            }
             steps(p, at, d);
         } else if to > from + 0.5 {
             railing(p, at, from, to);
@@ -234,6 +245,72 @@ fn row(p: &Place, at: &dyn Fn(f64) -> f64, d: f64) {
         b.pole(Mat::STEEL, d + o * 1.4, at(middle), roof - 0.19, 0.015, 0.38, 0x3a3d40);
     }
     b.box_(Mat::PAINT, d, at(middle), roof - 0.55, 0.12, 0.34, 3.4, 0x2e3238);
+}
+/// 왼쪽에 맞춘 흰 글.
+fn text(p: &Pen, words: &str, [x, y]: [f64; 2], size: f64, weight: u16, color: &str) {
+    p.set_fill_style(css(color));
+    p.set_text_align(Align::Left);
+    p.set_text_baseline(Baseline::Middle);
+    p.set_font(Font::new(station_font(true, words), weight, size));
+    p.fill_text(words, x, y, None);
+}
+/// 개찰구 너머의 고속열차가 가는 곳. `way`가 1이면 하행이다.
+fn places(way: f64) -> &'static [(&'static str, &'static str, f64)] {
+    if way > 0. {
+        &[("부산", "Busan", 330.), ("포항", "Pohang", 560.), ("진주", "Jinju", 790.), ("목포", "Mokpo", 1020.), ("여수EXPO", "YeosuEXPO", 1250.)]
+    } else {
+        &[("수서", "Suseo", 330.)]
+    }
+}
+/// 개찰구 위 안내판의 앞면: 화살표, 열차 그림, 가는 곳.
+fn guide(p: &Place, x: f64, d: f64, s: f64) {
+    let way = p.dir * s;
+    let name = if way > 0. { "dongtan-guide-down" } else { "dongtan-guide-up" };
+    let key = sign(p.b, name, 1760., 160., 0.8, |c| {
+        c.set_fill_style(css("#2e3238"));
+        c.fill_rect(0., 0., 1760., 160.);
+        arrow(c, 90., 82., 48., 0., "#ffffff");
+        c.set_fill_style(css("#ffffff"));
+        c.fill_rect(180., 30., 100., 100.);
+        // 앞에서 본 열차.
+        c.set_fill_style(css("#2e3238"));
+        c.fill_rect(204., 44., 52., 58.);
+        c.fill_rect(196., 112., 68., 6.);
+        c.set_fill_style(css("#ffffff"));
+        c.fill_rect(212., 54., 36., 20.);
+        for lamp in [212., 240.] {
+            c.fill_rect(lamp, 86., 8., 8.);
+        }
+        for (i, &(name, english, at)) in places(way).iter().enumerate() {
+            if i > 0 {
+                text(c, "·", [at - 62., 62.], 62., 700, "#ffffff");
+            }
+            text(c, name, [at, 62.], 68., 700, "#ffffff");
+            text(c, english, [at, 122.], 34., 500, "#ffffff");
+        }
+        if way < 0. {
+            text(c, "타는 곳", [1010., 80.], 76., 700, "#ffffff");
+            text(c, "Tracks", [1270., 52.], 36., 500, "#ffffff");
+            text(c, "乘车处 のりば", [1270., 108.], 34., 500, "#ffffff");
+        }
+    });
+    p.b.face(key, d, x, p.roof - 0.55, 3.3, 0.3, -s * HALF, WHITE, 0.);
+}
+/// 개찰구 옆 기둥에 두른 노란 판. 개찰구가 늘 왼쪽에 있는 기둥이다.
+fn way_out(p: &Place, x: f64, d: f64, s: f64) {
+    let r = COLUMN.1 + 0.02;
+    let (w, h) = (640., js::round(640. * 1.8 / (r * WRAP_ANGLE)));
+    let key = sign(p.b, "dongtan-way-out", w, h, 0.5, |c| {
+        const INK: &str = "#26282a";
+        c.set_fill_style(css("#e6dc1e"));
+        c.fill_rect(0., 0., w, h);
+        arrow(c, w * 0.3, h * 0.25, w * 0.19, -HALF, INK);
+        text(c, "나가는 곳", [w * 0.1, h * 0.52], w * 0.17, 700, INK);
+        text(c, "Exit 出口", [w * 0.1, h * 0.64], w * 0.075, 500, INK);
+        text(c, "고속열차 승강장을 통해", [w * 0.1, h * 0.76], w * 0.07, 700, INK);
+        text(c, "나가실 수 있습니다.", [w * 0.1, h * 0.83], w * 0.07, 700, INK);
+    });
+    p.b.wrap(key, d, x, p.floor + 1.25, r, 1.8, -s * HALF, WHITE);
 }
 /// 개찰구 뒤에서 낮은 바닥으로 내려가는 네 단과 양쪽 손잡이.
 fn steps(p: &Place, at: &dyn Fn(f64) -> f64, d: f64) {
@@ -344,6 +421,14 @@ pub fn boards(p: &Place, [x, s]: [f64; 2], (board, w, h): (Mat, f64, f64)) {
 mod tests {
     use super::*;
     use crate::scene::split_side::split_aprons;
+
+    /// 하행 승강장의 개찰구는 부산 쪽으로, 상행 승강장의 것은 수서로 이끈다. 이름은 서로 겹치지 않는다.
+    #[test]
+    fn the_guides_name_the_way_of_the_high_speed_trains() {
+        assert_eq!(places(1.).first().map(|p| p.0), Some("부산"));
+        assert_eq!(places(-1.).iter().map(|p| p.0).collect::<Vec<_>>(), ["수서"]);
+        assert!(places(1.).windows(2).all(|w| w[1].2 - w[0].2 > 200.));
+    }
     use crate::scene::way::{far_siding_at, gap_at, siding_at};
     use crate::seoul::network::Database;
 

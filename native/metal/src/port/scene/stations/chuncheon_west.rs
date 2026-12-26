@@ -10,7 +10,9 @@ use super::name_band::name_print;
 use crate::course::Platform;
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK, mat};
-use crate::scene::geometry::Batch;
+use crate::scene::avenue_trees;
+use crate::scene::geometry::{Batch, random};
+use crate::scene::props::trees_kr::Species;
 use crate::scene::turnout::platform_access;
 use crate::scene::verge::verge_land;
 use crate::scene::wayside::cross_section;
@@ -22,8 +24,8 @@ const EXIT: [f64; 2] = [65262.8, -35373.73];
 /// Floor of the hall over the tracks, above the rail.
 const FLOOR: f64 = 7.62;
 const PANEL: u32 = 0xdfe2df;
-const GREEN: u32 = 0x2f5d4c;
-const GLASS: u32 = 0x5b8079;
+const GREEN: u32 = 0x3a574d;
+const GLASS: u32 = 0x8ea9a3;
 const FRAME: u32 = 0x4d5a55;
 const SHEET: u32 = 0x9aa19f;
 
@@ -251,7 +253,7 @@ fn room(s: &Site, door: f64, low: f64) {
 fn tower(s: &Site, v: f64, low: f64) {
     let (u, half, top) = ((SOUTH + INNER) / 2., 1.7, FLOOR + 4.9);
     let (foot, high) = (low - 0.4, top - low + 0.4);
-    s.box_(Mat::PAINT, u, v, foot + high / 2., 2. * half, 2. * half, high, 0x86a39c);
+    s.box_(Mat::PAINT, u, v, foot + high / 2., 2. * half, 2. * half, high, 0xa3bab4);
     s.box_(Mat::BASE, u, v, low + 0.2, 2. * half + 0.1, 2. * half + 0.1, 1., 0xb9bbb5);
     s.box_(Mat::BASE, u, v, top + 0.1, 2. * half + 0.3, 2. * half + 0.3, 0.24, 0x6f7a76);
     for p in [-1., 0., 1.] {
@@ -269,13 +271,15 @@ fn tower(s: &Site, v: f64, low: f64) {
 /// Red brick with pale bands, draped over the ground.
 fn court(s: &Site, door: f64, level: &dyn Fn(f64, f64) -> f64, open: &dyn Fn(f64, f64) -> bool) {
     const STEP: f64 = 2.5;
-    let [south, east] = [-25.4, door - 9.];
+    let [south, east] = [-25.4, door - 6.5];
     let on = |i: f64, j: f64| {
         let (u, v) = (south + i * STEP, east + j * STEP);
         s.at([u, v, level(u, v) + 0.09])
     };
+    // West as far as the road on the map. How the square ends there is an estimate.
+    let far = js::through(9., 48., 1.).find(|&j| !open(south + 2. * STEP, east + (j + 1.) * STEP)).unwrap_or(9.);
     for i in js::range(0., 8.) {
-        for j in js::range(0., 9.) {
+        for j in js::range(0., far) {
             let corners = [[i, j], [i + 1., j], [i + 1., j + 1.], [i, j + 1.]];
             if !corners.iter().all(|&[i, j]| open(south + i * STEP, east + j * STEP)) {
                 continue;
@@ -289,7 +293,30 @@ fn court(s: &Site, door: f64, level: &dyn Fn(f64, f64) -> f64, open: &dyn Fn(f64
             if band > 0. {
                 lay(i, j, i + 1., j + band, 0xcdbfa8);
             }
-            lay(i, j + band, i + 1., j + 1., 0xa8654f);
+            lay(i, j + band, i + 1., j + 1., 0xa67e6d);
+        }
+    }
+    planting(s, door, level, open);
+}
+/// Clipped hedges with ginkgos behind them, between the square and the tracks (25276).
+/// Their number and places are estimates.
+fn planting(s: &Site, door: f64, level: &dyn Fn(f64, f64) -> f64, open: &dyn Fn(f64, f64) -> bool) {
+    let rng = random(140.);
+    let chance = || [rng.next(), rng.next()];
+    let edge = door - ROOM / 2. - 1.6;
+    for u in js::through(-25., SOUTH - 1., 0.9) {
+        for v in [edge, edge - 0.9] {
+            let (c, p) = (chance(), s.at([u, v, level(u, v)]));
+            if open(u, v) {
+                avenue_trees::bush(s.b, u > -16., p, [1.5, 1.3], c);
+            }
+        }
+    }
+    for u in [-23., -16., -9.5] {
+        let v = edge - 1.6;
+        let (c, p) = (chance(), s.at([u, v, level(u, v)]));
+        if open(u, v) {
+            avenue_trees::stand(s.b, Species::Ginkgo, p, [3.2, 6.4, 0.92], c);
         }
     }
 }

@@ -1,4 +1,5 @@
 //! `src/scene/stations/gyeyang-access.ts`.
+use super::moving_stairs::{Climb, Side};
 use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
@@ -52,26 +53,16 @@ pub fn gyeyang_access(b: &Batch, st: &Platform, labels: &Signs, x: f64, s: f64, 
     let w = far - near;
     let (head, foot) = (-5.9, 4.6);
     let run = foot - head;
-    let len = js::hypot(&[run, UNDERPASS_DROP]);
-    let lean = -js::atan2(UNDERPASS_DROP, run);
-    let t = d + (head + foot) / 2.;
-    let h = f - UNDERPASS_DROP / 2.;
-    b.box_r(Mat::RUBBER, t, mid, h - 0.05, w - 0.3, 0.1, len, 0x2b2d30, 0., lean, 0.);
-    for i in js::range(0., 26.) {
-        let k = (i + 0.5) / 26.;
-        b.box_(Mat::STEEL, d + head + run * k, mid, f - UNDERPASS_DROP * k + 0.02, w - 0.34, 0.012, 0.05, 0x6c6f72);
-    }
+    let n = 30.;
+    // Deep green panes, posts before the lower end (#30935).
+    let climb = Climb { b, d: d + foot, way: -1., f: low, steps: n, run: run / n, rise: UNDERPASS_DROP / n, drift: 0., crest: true };
+    climb.lane(mid, w - 0.3);
     b.box_(Mat::STEEL, d - 6.45, mid, f - 0.01, w, 0.024, 1.1, 0x9a9c9b);
-    b.box_(Mat::STEEL, d + 5.8, mid, low + 0.01, w, 0.024, 2.4, 0x9a9c9b);
+    b.box_(Mat::STEEL, d + 5.8, mid, low - 0.002, w, 0.024, 2.4, 0x9a9c9b);
     for q in [near + 0.07, far - 0.07] {
-        b.box_r(Mat::STEEL, t, u(q), h + 0.06, 0.14, 0.26, len, 0xaeb0b0, 0., lean, 0.);
-        b.box_r(Mat::PAINT, t, u(q), h + 0.56, 0.03, 0.74, len, GREEN, 0., lean, 0.);
-        b.box_r(Mat::RUBBER, t, u(q), h + 0.98, 0.08, 0.07, len, 0x1d2022, 0., lean, 0.);
-        for [a, z, y] in [[-7.3, head, f], [foot, foot + 1.3, low]] {
-            b.box_(Mat::PAINT, d + (a + z) / 2., u(q), y + 0.5, 0.03, 0.96, z - a, GREEN);
-            b.box_(Mat::RUBBER, d + (a + z) / 2., u(q), y + 1.01, 0.08, 0.07, z - a + 0.12, 0x1d2022);
-        }
+        climb.side(u(q), Side::Tint(0x2f7a62));
     }
+    climb.post(u(near + 0.07), true);
     // Panelling below the escalator closes the side seen from the stairs.
     let p = |v: f64, y: f64| b.coord(d + v, u(near - 0.02), y);
     b.quad(Mat::BASE, p(head, f - 1.7), p(foot, low - 0.2), p(foot, low + 0.1), p(head, f + 0.04), 0xc9cbc8, 1.);

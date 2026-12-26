@@ -231,7 +231,11 @@ mod tests {
                         let TrainId::Road(i) = train.id else { continue };
                         assert_eq!(train.cars.len(), train.kind.lengths().len());
                         let p = c.place(s.d, 0., 0.);
-                        let near = train.cars.iter().any(|car| js::hypot(&[car.position[0] - p.x, car.position[2] - p.z]) < 30.);
+                        // 선로를 따라 잰다. 춘천의 5번 선로는 상행의 자리에서 옆으로 32.7 m 떨어져 있다.
+                        let near = train.cars.iter().any(|car| {
+                            let (x, z) = (car.position[0] - p.x, car.position[2] - p.z);
+                            js::abs(x * p.dx + z * p.dz) < 30. && js::abs(z * p.dx - x * p.dz) < 45.
+                        });
                         if near && train.doors != [0.; 2] {
                             assert!(train.doors[0] == 0. || train.doors[1] == 0.);
                             opened.insert(i);

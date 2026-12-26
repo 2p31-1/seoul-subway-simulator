@@ -1,12 +1,13 @@
 //! src/scene/yard-joins.ts
 use super::ballast::ballast;
-use super::catenary::aerial;
+use super::catenary::{aerial_down, strung};
 use super::geometry::{Batch, Sweep, P};
 use super::guro_yard::guro_layout;
 use super::han::han_layout;
 use super::mapped_roads::on_map;
 use super::rail_ground::bank_foot;
 use super::siding_map::{span_of, spans};
+use super::sidetrack_support::wire_fed;
 use super::turnout::rail_centre;
 use super::verge::verge_land;
 use super::wayside::road_axes;
@@ -36,6 +37,10 @@ pub struct Join {
     pub rise: [f64; 2],
     pub side: f64,
     pub merges: bool,
+    /// 두 끝이 그려진 측선에 이어지는지. 아니면 본선에 올라탄다.
+    pub meets: [bool; 2],
+    /// 이어지는 측선에 모두 전차선이 있는지. 전철화하지 않은 측선으로 드는 선로에는 전선이 없다.
+    pub wired: bool,
     /// 다리 위에 놓이는 구간들.
     pub decks: Vec<[f64; 2]>,
 }
@@ -135,6 +140,25 @@ pub fn loose_ends(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &
     }
     out
 }
+/// 본선에 막힌 조각의 끝을 본선 쪽의 선로가 넘겨받는지. 넘겨받지 않으면 측선이 거기서 끝난다.
+/// 이 노선에서 먼 끝과 따로 만든 구내는 가리지 못하므로 넘겨받는 것으로 본다.
+pub fn led_on(c: &Course, map: &YardMap, row: [f64; 4], end: bool, roads: &dyn Fn(f64) -> Vec<f64>) -> bool {
+    let Some(piece) = (map.shown)(row) else { return true };
+    let marks = c.memo.peek(|| Marks(js::through(0., c.length, 60.).map(|d| [d, c.frame(d).x, c.frame(d).z]).collect()));
+    let (x, z) = if end { (row[2], row[3]) } else { (row[0], row[1]) };
+    let away = |m: &[f64; 3]| js::hypot(&[m[1] - x, m[2] - z]);
+    let Some(near) = marks.0.iter().min_by(|p, q| away(p).total_cmp(&away(q))) else { return true };
+    let spot = project(c, x, z, near[0]);
+    if away(near) > 80. || !roads(spot.d).into_iter().any(|q| (q - spot.x).abs() <= 17.) {
+        return true;
+    }
+    match follow(c, map, row, &piece, end, spot.d, roads) {
+        Ok(join) => join.wired,
+        Err(why) => why == "반대쪽 끝에서 이음" || why.starts_with("따로 만든 구내"),
+    }
+}
+/// 노선을 따라 60 m마다의 거리와 자리.
+struct Marks(Vec<[f64; 3]>);
 /// 조각의 한쪽 끝에서 지도를 따라, 본선에 붙는 자리나 다시 그려지는 자리까지 간다.
 fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, near: f64, roads: &dyn Fn(f64) -> Vec<f64>) -> Result<Join, &'static str> {
     let (x, z, level) = if end { (piece.u, piece.v, piece.h) } else { (piece.x, piece.z, piece.y) };
@@ -157,6 +181,7 @@ fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, near: f
     let outside = |d: f64, x: f64| (x - outermost(roads(d), side)) * side;
     let (mut points, mut decks) = (vec![[start.d, start.x]], vec![]);
     let (mut from, mut at, mut rise, mut merges, mut done) = (row, [x, z], 0., false, false);
+    let mut wired = WEB_LOOK || wire_fed(row);
     for _ in 0..24 {
         if done {
             break;
@@ -199,8 +224,9 @@ fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, near: f
             done = true;
         } else {
             points.push([p.d, p.x]);
-            let again = except(around(map, to[0], to[1]), r).into_iter().find_map(|q| (map.shown)(q));
-            if let Some(again) = again {
+            let again = except(around(map, to[0], to[1]), r).into_iter().find_map(|q| Some((q, (map.shown)(q)?)));
+            if let Some((q, again)) = again {
+                wired &= WEB_LOOK || wire_fed(q);
                 rise = (if again.x == to[0] && again.z == to[1] { again.y } else { again.h }) + 0.58 - p.y;
                 done = true;
             }
@@ -213,13 +239,14 @@ fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, near: f
     }
     // Two ends of the same stretch find each other. Keep the first.
     if !merges && heading < 0. {
-        return Err("반대쪽 끝에서 이음");
+        return Err(if wired { "반대쪽 끝에서 이음" } else { "반대쪽 끝에서 전선 없이 이음" });
     }
     let lift = level + 0.58 - start.y;
     if heading < 0. {
         points.reverse();
     }
-    Ok(Join { points, rise: if heading < 0. { [rise, lift] } else { [lift, rise] }, side, merges, decks })
+    let meets = if heading < 0. { [!merges, true] } else { [true, !merges] };
+    Ok(Join { points, rise: if heading < 0. { [rise, lift] } else { [lift, rise] }, side, merges, meets, wired, decks })
 }
 
 /// Offset of a join at d, on a smooth curve through the mapped points.
@@ -402,7 +429,7 @@ pub fn with_joins(c: &Course, d: f64, rails: &mut Vec<f64>, left: &mut f64, righ
             continue;
         }
         let x = join_offset(&j, d);
-        if (x - edge_road(c, d, j.side)).abs() > 1.5 {
+        if j.wired && (x - edge_road(c, d, j.side)).abs() > 1.5 {
             rails.push(x);
         }
         if j.side < 0. {
@@ -495,11 +522,23 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
             let yaw = js::atan((x(d + 0.3) - x(d - 0.3)) / 0.6);
             b.box_r(Mat::SLEEPER, d, q, -0.2445 + rise(d), 2.47, 0.18, 0.26, 0x8c857a, -yaw, 0., 0.);
         }
+        if !join.wired {
+            continue;
+        }
+        // 측선에 이어지는 끝에서는 전선도 거기서 끝나, 측선의 전선이 시작하는 가운데로 온다.
+        let own = |d: f64| if join.meets[0] && d < first - 1e-6 || join.meets[1] && d > last + 1e-6 { f64::NAN } else { x(d) };
         if js::max_of(join.rise.iter().map(|r| r.abs())) <= 0.4 {
-            aerial(b, from, to, &x);
+            aerial_down(b, from, to, &own, [join.meets[0].then_some(first), join.meets[1].then_some(last)]);
         } else {
+            let taut = |d: f64| strung(&c, d, &own);
+            // 레일을 따라 오르내리다가 측선 앞 30 m에서 그 전선의 높이로 내려온다. 길이는 추정이다.
+            let near = |d: f64| {
+                let [p, q] = [(join.meets[0], d - first), (join.meets[1], last - d)].map(|(meets, away)| if meets { 1. - away / 30. } else { 0. });
+                js::max(0., js::max(p, q))
+            };
+            let height = |d: f64, x: f64, y: f64| height(d, x, y) - 0.593 * near(d);
             for y in [5.19, 5.98] {
-                b.sweep_with(Mat::STEEL, from, to, &[P(-0.02, y), P(0.02, y)], 0x443d34, 1., 3., along());
+                b.sweep_with(Mat::STEEL, from, to, &[P(-0.02, y), P(0.02, y)], 0x443d34, 1., 3., Sweep { shift: Some(&taut), height: Some(&height), ..Sweep::default() });
             }
         }
     }

@@ -4,6 +4,7 @@ pub mod diagram;
 mod help;
 mod names;
 mod settings;
+pub mod stations;
 mod timetable;
 
 use crate::{
@@ -52,6 +53,7 @@ pub struct Search<'a> {
 }
 pub enum Sheet<'a> {
     Search(Search<'a>),
+    Stations(stations::Stations<'a>),
     Settings(&'a Settings<'a>),
     Names(NamesSheet<'a>),
     /// Instructions, with those for fingers.
@@ -98,6 +100,7 @@ pub fn sheet(ui: &mut Ui<Act>, sheet: &Sheet, space: &Space, scroll: f32) {
     ui.tree.reopen(panel);
     match sheet {
         Sheet::Search(s) => search(ui, s, space),
+        Sheet::Stations(s) => s.show(ui, space),
         Sheet::Settings(s) => s.show(ui, space),
         Sheet::Names(s) => s.show(ui, space),
         Sheet::Help { touch } => help::show(ui, *touch, small),
@@ -387,4 +390,25 @@ pub fn lever(ui: &mut Ui<Act>, l: &crate::touch::Lever) {
         let tall = 26. * l.button / 44.;
         plate(a.h - l.button / 2., tall, tall / 2., "#3a0e11", "#ff8f85", word(12. * w.min(tall / 26.), "#ffd0cb"), "비상");
     });
+}
+/// The buttons to walk where they are during a trip, at their true size.
+pub fn pad(ui: &mut Ui<Act>, sample: &crate::touch::pad::Sample) {
+    use crate::touch::Fly;
+    for (way, a) in &sample.buttons {
+        let icon = match way {
+            Fly::Forward => icons::CHEVRON_UP,
+            Fly::Back => icons::CHEVRON_DOWN,
+            Fly::Left => icons::CHEVRON_LEFT,
+            Fly::Right => icons::CHEVRON_RIGHT,
+            Fly::Up => icons::CHEVRONS_UP,
+            Fly::Down => icons::CHEVRONS_DOWN,
+            Fly::Crouch => icons::MINUS,
+            Fly::Run => icons::RUNNER,
+        };
+        let round = if *way == Fly::Up { a.w / 2. } else { 12. };
+        let at = MIDDLE.width(a.w - 4.).height(a.h - 4.).absolute_at([Px(a.y + 2.), Auto, Auto, Px(a.x + 2.)]);
+        ui.add(Style { z: 110, ..at.round(round).fill(css("#0d141ee6")).line(1., css("#cddff050")) }, |ui| {
+            ui.icon(icon, (a.w * 0.5).round(), WHITE);
+        });
+    }
 }

@@ -3,7 +3,7 @@ use crate::course::Course;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::ballast::ballast;
-use crate::scene::catenary::{aerial, supports_on};
+use crate::scene::catenary::{aerial, strung, supports_on};
 use crate::scene::geometry::*;
 use crate::scene::land::{TerrainNodes, TunnelNode};
 use crate::scene::other_lines::{apart, partners, rise_of};
@@ -545,6 +545,7 @@ fn cut_wires(b: &Batch, yard: &Yard, a: f64, z: f64, track: &Branch, x: Axis) {
     let sign = if std::ptr::eq(track, &WANG[0]) { -1. } else { 1. };
     let c = &b.course;
     let h = |d: f64| c.line.train.wire - bundang_cut_depth((d - yard.d) * c.dir);
+    let taut = |d: f64| strung(c, d, x);
     for dy in [0., 0.88] {
         b.sweep_with(
             Mat::STEEL,
@@ -554,11 +555,11 @@ fn cut_wires(b: &Batch, yard: &Yard, a: f64, z: f64, track: &Branch, x: Axis) {
             0x443f38,
             1.,
             1.7,
-            Sweep { shift: Some(x), height: Some(&|d, _q, y| y + h(d)), ..Sweep::default() },
+            Sweep { shift: Some(&taut), height: Some(&|d, _q, y| y + h(d)), ..Sweep::default() },
         );
     }
     for d in js::upto((a / 5.).ceil() * 5., z, 5.) {
-        b.box_(Mat::STEEL, d, x(d), h(d) + 0.44, 0.024, 0.88, 0.025, 0x47403a);
+        b.box_(Mat::STEEL, d, taut(d), h(d) + 0.44, 0.024, 0.88, 0.025, 0x47403a);
     }
     supports_on(c, a, z, |d, _| {
         let out = x(d) + sign * c.dir * 3.48;
@@ -566,8 +567,8 @@ fn cut_wires(b: &Batch, yard: &Yard, a: f64, z: f64, track: &Branch, x: Axis) {
         let top = level + 1.2;
         let bottom = js::min(0., level - 1.);
         b.pole(Mat::STEEL, d, out, (bottom + top) / 2., 0.108, top - bottom, 0x918f86);
-        b.rod(Mat::STEEL, b.coord(d, out, top), b.coord(d, x(d), level + 0.88), 0.059, 0x797770, 0.);
-        b.rod(Mat::STEEL, b.coord(d, out, level - 0.58), b.coord(d, x(d), level), 0.032, 0x605e59, 0.);
+        b.rod(Mat::STEEL, b.coord(d, out, top), b.coord(d, taut(d), level + 0.88), 0.059, 0x797770, 0.);
+        b.rod(Mat::STEEL, b.coord(d, out, level - 0.58), b.coord(d, taut(d), level), 0.032, 0x605e59, 0.);
         b.rod(Mat::STEEL, b.coord(d, out, level - 0.66), b.coord(d, (out + x(d)) / 2., level + 1.04), 0.04, 0x888987, 0.);
     });
 }

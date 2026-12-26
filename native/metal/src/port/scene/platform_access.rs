@@ -1,6 +1,7 @@
 //! src/scene/platform-access.ts
 use super::geometry::{Batch, BoxCall, P};
 use super::open_station::Apron;
+use super::split_side::same_side;
 use super::stations::everline::{side_belt, twin_well};
 use super::stations::ground_houses::{GROUND_WAY, TERMINAL_RUN, ground_gate, terminal_gate};
 use super::turnout::platform_end;
@@ -99,7 +100,8 @@ impl Face {
 /// platform between two edges. Both see the same boards.
 pub fn served(c: &Course, st: &Platform, left: f64, right: f64) -> bool {
     let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
-    near || Face { x: gap_at(c, st.d) - st.side * st.edge, s: -st.side }.on(left, right)
+    let s = if same_side(c, st) { st.side } else { -st.side };
+    near || Face { x: gap_at(c, st.d) + s * st.edge, s }.on(left, right)
 }
 /// Whether the train of the player stops at a platform between two edges.
 pub fn boarded(b: &Batch, st: &Platform, left: f64, right: f64) -> bool {
@@ -494,9 +496,15 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
                 level(st.d + 0.55, hall - dir * 1.38, st.d + 0.55, hall + dir * 2.45, 0.77);
             }
             ("K7", "709") => {
-                let hall = st.d - dir * 23.6;
-                let back = if dir > 0. { aprons[0].right } else { aprons[0].left };
-                level(hall, back - dir * 0.7, hall, dir * 28.95, 3.2);
+                let back = if side > 0. { aprons[0].right } else { aprons[0].left };
+                if side * dir < 0. {
+                    // To the foot of the stair up to the red bridge.
+                    let hall = st.d + dir * super::stations::jangam_now::CROSSING;
+                    level(hall, back - side * 0.7, hall, back + side * 2.4, 3.2);
+                } else {
+                    let hall = st.d - dir * 23.6;
+                    level(hall, back - dir * 0.7, hall, dir * 28.95, 3.2);
+                }
             }
             // The gates of Terminal 1 stand on the island, at the end of the line
             // (20090, 43822, 52908). The way leads between two of them.

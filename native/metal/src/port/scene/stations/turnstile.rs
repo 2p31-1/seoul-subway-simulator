@@ -81,25 +81,25 @@ pub fn turnstile(b: &Batch, d: f64, x: f64, y: f64, front: Front, index: usize, 
     let [half, long] = BODY;
     b.box_(Mat::BASE, d, x, y + 0.035, 0.25, 0.07, 1.22, 0x767b7d);
     for s in [-1., 1.] {
-        b.box_(Mat::BASE, d + s * (long - 0.13), x, y + 0.48, 2. * half, 0.84, 0.26, POST);
+        b.box_(Mat::STEEL, d + s * (long - 0.13), x, y + 0.48, 2. * half, 0.84, 0.26, POST);
     }
     let inner = 2. * (long - 0.26);
-    b.box_(Mat::BASE, d, x, y + 0.78, 2. * half - 0.006, 0.24, inner, SIDE);
-    b.box_(Mat::BASE, d, x - 0.08, y + 0.365, 0.104, 0.59, inner, SIDE);
+    b.box_(Mat::STEEL, d, x, y + 0.78, 2. * half - 0.006, 0.24, inner, SIDE);
+    b.box_(Mat::STEEL, d, x - 0.08, y + 0.365, 0.104, 0.59, inner, SIDE);
     // The sill under the arms.
     let sill = |e: f64, o: f64, h: f64| b.coord(d + e * inner / 2., x + o, y + h);
-    b.quad(Mat::BASE, sill(-1., -0.028, 0.33), sill(1., -0.028, 0.33), sill(1., half - 0.004, 0.1), sill(-1., half - 0.004, 0.1), CAP, 1.);
+    b.quad(Mat::STEEL, sill(-1., -0.028, 0.33), sill(1., -0.028, 0.33), sill(1., half - 0.004, 0.1), sill(-1., half - 0.004, 0.1), CAP, 1.);
     // The cap leans in on all sides.
     let low = |e: f64, o: f64| b.coord(d + e * long, x + o * half, y + SHOULDER);
     let high = |e: f64, o: f64| b.coord(d + e * TOP[1], x + o * TOP[0], y + CROWN);
     for s in [-1., 1.] {
-        b.quad(Mat::BASE, low(s, -1.), low(s, 1.), high(s, 1.), high(s, -1.), CAP, 1.);
-        b.quad(Mat::BASE, low(-1., s), low(1., s), high(1., s), high(-1., s), SIDE, 1.);
+        b.quad(Mat::STEEL, low(s, -1.), low(s, 1.), high(s, 1.), high(s, -1.), CAP, 1.);
+        b.quad(Mat::STEEL, low(-1., s), low(1., s), high(1., s), high(-1., s), SIDE, 1.);
     }
-    b.quad(Mat::BASE, high(-1., -1.), high(1., -1.), high(1., 1.), high(-1., 1.), CAP, 1.);
+    b.quad(Mat::STEEL, high(-1., -1.), high(1., -1.), high(1., 1.), high(-1., 1.), CAP, 1.);
     // Hub of the arms.
     let hub = |o: f64| b.coord(d + 0.05, x + o, y + 0.78);
-    b.rod(Mat::BASE, hub(half - 0.01), hub(half + 0.03), 0.055, 0x8c9193, 0.);
+    b.rod(Mat::STEEL, hub(half - 0.01), hub(half + 0.03), 0.055, 0x8c9193, 0.);
     for s in [-1., 1.] {
         let face = d + s * long;
         // Seen from its own side the higher `x` lies on the left for `s` = 1.

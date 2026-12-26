@@ -115,7 +115,26 @@ fn find_handovers(c: &Course) -> Handovers {
     let mut edges = vec![0.];
     edges.extend_from_slice(wire_joins(c));
     edges.push(c.length);
-    let mut out = vec![];
+    // 만나는 자리의 목록에 없는 어귀와, 두 꼴이 바뀌는 자리에서도 나눈다.
+    let kind = |d: f64| (c.tunnel(d) || rigid_section(c, d)).then(|| direct(c, d));
+    let mut turns = vec![];
+    for d in js::range(0., js::floor(c.length / 10.)).map(|i| i * 10.) {
+        let (mut lo, mut hi) = (d, js::min(d + 10., c.length));
+        let first = kind(lo);
+        if first == kind(hi) {
+            continue;
+        }
+        for _ in 0..12 {
+            let m = (lo + hi) / 2.;
+            if kind(m) == first { lo = m } else { hi = m }
+        }
+        if edges.iter().all(|e| js::abs(e - hi) > 12.) {
+            turns.push((hi, first.is_some() && kind(hi).is_some()));
+        }
+    }
+    edges.extend(turns.iter().map(|t| t.0));
+    js::sort_by(&mut edges, |a, b| a - b);
+    let mut out: Vec<f64> = turns.iter().filter(|t| t.1).map(|t| t.0).collect();
     for w in edges.windows(2) {
         let (from, long, mid) = (w[0], w[1] - w[0], (w[0] + w[1]) / 2.);
         if !c.tunnel(mid) && !rigid_section(c, mid) {
@@ -132,6 +151,7 @@ fn find_handovers(c: &Course) -> Handovers {
             out.push(spots().find(|m| clear(*m) && away(*m)).or_else(|| spots().find(|m| clear(*m))).unwrap_or(even));
         }
     }
+    js::sort_by(&mut out, |a, b| a - b);
     Handovers(out)
 }
 /// 강체가 겹쳐 갈아타는 자리들. 작은 것부터.
@@ -496,10 +516,15 @@ mod tests {
                         let grid = if direct(&c, d) { [5., 0.23] } else { [10., 0.] };
                         worst = js::max(worst, js::abs(bar.at(&c, d, &|_| 0., grid)));
                         let most = if direct(&c, d) { 250. } else { 600. };
-                        if bar.ends[1] - bar.ends[0] > most {
+                        // 목록에 없는 어귀에서는 줄이 굴의 끝까지만 그려진다.
+                        let mut end = d;
+                        while end < bar.ends[1] && (c.tunnel(end) || rigid_section(&c, end)) {
+                            end += 2.5;
+                        }
+                        if end - d > most {
                             let st = c.nearest(d);
-                            wrong.push(format!("{} {:+} {} {:+.0}: {:.0} m", c.line.code, c.dir, st.stop.name, d - st.d, bar.ends[1] - bar.ends[0]));
-                            d = bar.ends[1];
+                            wrong.push(format!("{} {:+} {} {:+.0}: {:.0} m", c.line.code, c.dir, st.stop.name, d - st.d, end - d));
+                            d = end;
                         }
                     }
                     d += 2.5;
@@ -509,6 +534,8 @@ mod tests {
                     wrong.push(format!("{} {:+}: 편위 {worst:.2}", c.line.code, c.dir));
                 }
                 for &m in list {
+                    let st = c.nearest(m);
+                    println!("{} {:+} {} {:+.0}: 강체의 겹침", c.line.code, c.dir, st.stop.name, m - st.d);
                     let [p, q] = [-1e-3, 1e-3].map(|e| Bar::around(&c, m + e));
                     let apart = js::abs(p.off(m) - q.off(m));
                     if !p.laps[1] || !q.laps[0] || js::abs(apart - 2. * BESIDE) > 0.02 || p.lift(m) + q.lift(m) > 0. {

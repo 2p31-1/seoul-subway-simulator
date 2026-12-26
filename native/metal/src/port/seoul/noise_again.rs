@@ -3,7 +3,7 @@
 //! xd6NO3G6Lh8. The ends come from the seconds of the film and may be some 60 m off.
 //! Fences beside other lines, which the tables leave out, stand here too.
 use super::noise::{NoiseRun, Run};
-use crate::course::Course;
+use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::WEB_LOOK;
 use crate::scene::wayside::cross_section;
@@ -14,6 +14,18 @@ const BARRED: [(&str, &str); 6] =
     [("신내", "갈매"), ("갈매", "별내"), ("별내", "퇴계원"), ("퇴계원", "사릉"), ("사릉", "금곡"), ("금곡", "평내호평")];
 /// These begin where the film shows one tube only (2547-2556 s) or a net (2691 s).
 const OTHERWISE: [(&str, f64); 2] = [("갈매", 0.079), ("신내", 0.039)];
+
+/// The walls between Mangu and the bore as the film has them, 2757-2802 s.
+fn far_wall(style: &'static str) -> &'static str {
+    match style {
+        "meadow" => "greenPier",
+        "pale" => "paleTall",
+        "ribBeige" => "stainWall",
+        _ => style,
+    }
+}
+/// Where the high wall before Hoegi comes down to the low one by the platforms.
+const TALL: f64 = 0.905;
 
 /// The runs of the tables between two stations, `from` being nearer to Seoul.
 pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run> {
@@ -34,9 +46,41 @@ pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run
             ("회기", "중랑") if style == "pipeRail" && side == 0. => {
                 out.extend([(first, last, 1., "crossRail"), (first, last, -1., "parapet")]);
             }
+            // The table has one low wall from the platforms of Hoegi to the bridge. It is as high
+            // as the portals of the masts from 3129 s on.
+            ("청량리", "회기") if style == "ribWall" => out.extend([(first, TALL, side, "tallRib"), (TALL, last, side, style)]),
+            // The tables have these two or three metres lower, right behind the masts.
+            ("망우", "신내") => out.push((first, last, side, far_wall(style))),
+            // The bridge beyond Gangchon: arcs up to the bore on both sides, with glass on green
+            // boards nearer to the platforms (567 and 570 s). The ends are estimates.
+            ("강촌", "김유정") if style == "mintGlass" => {
+                out.extend([(first, 0.0325, -1., style), (0.0325, 0.065, -1., "waveRail")]);
+                out.extend([(first, 0.0465, 1., style), (0.0465, 0.065, 1., "waveRail")]);
+            }
+            // Between the first two bores: a green cap over glass on both sides (492 s), then the
+            // pale balustrade on the left alone (495 s). Where they meet is an estimate.
+            ("강촌", "김유정") if style == "balustrade" => {
+                out.extend([(first, 0.49, -1., style), (0.49, last, -1., "capGlass"), (0.494, last, 1., "capGlass")]);
+            }
+            // Beside the bore towards Gangchon glass stands on the hill side (699 s), and the
+            // arcs begin behind it (702 s). Its ends are estimates.
+            ("백양리", "강촌") if style == "waveRail" && side == 0. => {
+                out.extend([(first, last, -1., style), (first, 0.19, 1., style), (0.19, 0.205, 1., "mintGlass")]);
+            }
+            // The boards on the left end on the bridge, and tubes go on (1269, 1272, 1275 s).
+            ("청평", "상천") if style == "greenRail" => {
+                out.extend([(0.811, 0.8395, side, "pipeRail"), (0.8395, last, side, style)]);
+            }
             pair if style == "pipeRail" && line != "Kc" && BARRED.contains(&pair) && !OTHERWISE.contains(&(from, first)) => {
                 out.push((first, last, side, "barRail"));
             }
+            // These stand beyond the road beside the line, not at the track (Xh5pBU8MKYw
+            // 140-150 and 220 s). The first ends before a side road at either end.
+            ("용산", "이촌") if style == "mint" => out.push((0.904, 0.952, side, "roadScreen")),
+            ("이촌", "서빙고") if style == "concrete" => out.push((first, last, side, "roadWhite")),
+            // The wall of the riverside road (450, 455 s). It ends where the road on the map
+            // draws away from the line.
+            ("서빙고", "한남") if style == "concrete" => out.push((first, 0.823, side, "roadHold")),
             _ => out.push(run),
         }
     }
@@ -45,13 +89,25 @@ pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run
         ("퇴계원", "사릉") if line != "Kc" => out.push((0.833, 0.862, -1., "bars")),
         // Upright ribs on a high retaining wall, on the left of a train to Seoul on either
         // side of the road bridge and beyond a siding: 3151-3163 and 3167-3178 s.
-        ("청량리", "회기") => out.extend([(0.325, 0.455, 1., "cutRib"), (0.49, 0.635, 1., "cutRib")]),
+        // Between the siding and the bridge at 3141 s bushes hang over a lower wall: 3144-3149 s.
+        ("청량리", "회기") => out.extend([(0.325, 0.455, 1., "cutRib"), (0.49, 0.635, 1., "cutRib"), (0.642, 0.785, 1., "ivyCut")]),
         // The trains from Gwangun University come onto the road of the others some 300 m before
         // Sangbong, beside the wall that the tables give to those from Jungnang only.
         ("광운대", "상봉") if line == "KfG" => out.push((0.929, 0.977, -1., "rainbow")),
         // The wall south of the Jungang Line, seen across its tracks at 2751-2790 s. A train
         // hides what lies farther east.
         ("망우", "양원") if line == "Kc" => out.push((0.32, 0.67, 1., "ribWall")),
+        // The wall goes on past the overgrown screen, farther out and with bare patches
+        // (Xh5pBU8MKYw 95 s). It begins behind the end of the screen. The places are estimates.
+        ("용산", "이촌") if line == "Kc" => out.extend([
+            (0.5863, 0.6005, 1., "patchIvy"),
+            (0.6005, 0.6025, 1., "patchHalf"),
+            (0.6025, 0.6066, 1., "patchIvy"),
+            (0.6066, 0.6087, 1., "patchBare"),
+            (0.6087, 0.626, 1., "patchIvy"),
+        ]),
+        // Painted boards go on where the overgrown wall ends (235 s). Their length is an estimate.
+        ("이촌", "서빙고") if line == "Kc" => out.push((0.235, 0.262, 1., "paintBands")),
         _ => {}
     }
     if line != "Kc" {
@@ -124,6 +180,10 @@ fn fences(line: &str, from: &str, to: &str) -> &'static [Run] {
         // side of exit 2 (photos 24751 and 26492). The other side is not seen.
         // Where they end is an estimate.
         ("Kd", "소래포구", "인천논현") => &[(0., 0.26, 1., "limeGreen")],
+        // Green mesh behind the kerb on both sides of the bank, from the points of Yamok
+        // towards Sari (photos 28746, 28787 and 28811; 9Ea7jFvnkZQ 66 s has the same view).
+        // It runs on past several masts there. Both ends are estimates, short of the viaduct.
+        ("Kd", "야목", "사리") => &[(0.052, 0.091, -1., "greenFence"), (0.052, 0.091, 1., "greenFence")],
         _ => &[],
     }
 }
@@ -137,7 +197,7 @@ const YONGDAP: [[f64; 2]; 2] = [[6645.0, 1396.0], [6657.7, 1332.4]];
 /// places where the two roads are not equally long: line, first station, style, start, and both
 /// ends on the map, beside the road down the line.
 type Placed = (&'static str, &'static str, &'static str, f64, [[f64; 2]; 2]);
-const PLACED: [Placed; 12] = [
+const PLACED: [Placed; 16] = [
     // From the seconds of anhTnCuVjEA (photos 10628 to 10660) and of 0bzcHL8UghU, set by
     // Gwangnaru-ro, the expressway and the houses beside the line on the map. The tables have
     // these four some 200 m nearer to Yongdap, over that road and the river. 8 to 25 m off.
@@ -159,13 +219,29 @@ const PLACED: [Placed; 12] = [
     ("K1S", "서정리", "grey", 0.28, [[6889.5, 57778.5], [7747.8, 58461.8]]),
     ("K1S", "서정리", "glass", 0.19, [[6623.5, 57449.3], [7410.9, 58195.8]]),
     ("K1S", "두정", "grey", 0.12, [[15149.9, 81544.7], [15113.6, 82405.0]]),
+    // The trains to Seoul stop 134 m farther west at Mangu. By the mouth of the bore (2748 s of
+    // xd6NO3G6Lh8) the shares of these are right for the trains to Chuncheon.
+    ("Kf", "망우", "greenMesh", 0.163, [[10396.5, -3882.2], [10501.9, -3917.8]]),
+    ("Kf", "망우", "greenPier", 0.219, [[10501.9, -3917.8], [10630.6, -3976.3]]),
+    ("Kf", "망우", "paleTall", 0.29, [[10630.6, -3976.3], [10900.3, -4132.0]]),
+    ("Kf", "망우", "stainWall", 0.447, [[10900.3, -4132.0], [10999.1, -4243.5]]),
 ];
+/// The shares of the way count from the middle of the platforms. The two trains stop at opposite
+/// ends of Byeollae, 156 m apart, so its walls would stand in two places. The middle is that of
+/// the platforms on the map (ways 623035254 and 623035255). The road bridge over the line, 2487 s
+/// of xd6NO3G6Lh8, agrees with it.
+pub(super) fn middle(c: &Course, p: &Platform) -> Option<f64> {
+    let here = !WEB_LOOK && matches!(&*c.line.code, "Kf" | "KfG") && p.stop.code == "P124";
+    here.then(|| cross_section(c, 13223.6, -8474.0, p.d).0)
+}
 /// Where such a row lies on a course. `at` gives the distance of a share of the way.
 pub(super) fn placed(c: &Course, from: &str, style: &str, row: [f64; 2], at: &dyn Fn(f64) -> f64) -> Option<[f64; 2]> {
     if WEB_LOOK {
         return None;
     }
-    let find = |p: &&Placed| (p.0, p.1, p.2, p.3) == (&*c.line.code, from, style, row[0]);
+    // The trains from Gwangun University run beside the same walls.
+    let line = if c.line.code == "KfG" { "Kf" } else { &*c.line.code };
+    let find = |p: &&Placed| (p.0, p.1, p.2, p.3) == (line, from, style, row[0]);
     let ends = PLACED.iter().find(find)?.4;
     let [a, z] = [0, 1].map(|i| cross_section(c, ends[i][0], ends[i][1], at(row[i])).0);
     Some([js::min(a, z), js::max(a, z)])
@@ -228,6 +304,26 @@ mod tests {
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
 
+    /// The louvres before Byeollae stand in one place for the trains of both directions.
+    #[test]
+    fn walls_by_byeollae_stand_in_one_place() {
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let [there, back] = [1., -1.].map(|dir| {
+            let start = if dir > 0. { 0 } else { data.route("Kf").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "Kf", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let runs = find(&c, &|_, _| &[], true);
+            let run = runs.iter().find(|r| r.style == "louverMesh").unwrap();
+            let p = c.frame((run.first + run.last) / 2.);
+            (p.x, p.z)
+        });
+        let apart = (there.0 - back.0).hypot(there.1 - back.1);
+        assert!(apart < 20., "{apart:.0} m");
+    }
+
     /// Trains of both directions find the same railings on the same sides, clear of
     /// every train, and no other line changes.
     #[test]
@@ -269,6 +365,46 @@ mod tests {
         }
     }
 
+    /// What the film shows on the left and on the right of a train to Chuncheon at a share of
+    /// the way between two stations. Both directions find it on the same sides.
+    #[test]
+    fn walls_change_where_the_film_shows_it() {
+        const SEEN: [(&str, &str, f64, [&str; 2]); 8] = [
+            ("청평", "상천", 0.825, ["pipeRail", "capGlass"]),
+            ("청평", "상천", 0.85, ["greenRail", "capGlass"]),
+            ("백양리", "강촌", 0.12, ["waveRail", "waveRail"]),
+            ("백양리", "강촌", 0.198, ["waveRail", "mintGlass"]),
+            ("강촌", "김유정", 0.025, ["mintGlass", "mintGlass"]),
+            ("강촌", "김유정", 0.056, ["waveRail", "waveRail"]),
+            ("강촌", "김유정", 0.485, ["balustrade", ""]),
+            ("강촌", "김유정", 0.502, ["capGlass", "capGlass"]),
+        ];
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        for (line, dir) in ["Kf", "KfG"].into_iter().flat_map(|line| [(line, 1.0_f64), (line, -1.0_f64)]) {
+            let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+            let (plan, tracks) = departure(&data, line, start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let runs = find(&c, &|_, _| &[], true);
+            let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+            for (from, to, share, sides) in SEEN {
+                let d: f64 = at(from) + (at(to) - at(from)) * share;
+                for (side, want) in [-1.0_f64, 1.0_f64].into_iter().zip(sides) {
+                    let here: f64 = side * dir * c.layout_sign(d);
+                    let there = runs.iter().filter(|r| r.first < d && r.last > d && (r.side == 0.0_f64 || r.side == here));
+                    let found: Vec<&str> = there.map(|r| r.style).collect();
+                    if found != Vec::from_iter(Some(want).filter(|w| !w.is_empty())) {
+                        wrong.push(format!("{line} {dir} {from} {share} {side}: {found:?}, not {want}"));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
     /// High walls that the film shows: on the same side for both directions, as long on
     /// each line of a shared ground, and behind the masts and every train.
     #[test]
@@ -276,7 +412,12 @@ mod tests {
         const MAST: f64 = 2.94;
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
         // Style, side towards Chuncheon or Yongmun, metres on Kf and on Kc.
-        let walls: [(&str, f64, [f64; 2]); 2] = [("cutRib", 1.0_f64, [365.0_f64, 365.0_f64]), ("ribWall", 1.0_f64, [0.0_f64, 572.0_f64])];
+        let walls: [(&str, f64, [f64; 2]); 4] = [
+            ("cutRib", 1.0_f64, [365.0_f64, 365.0_f64]),
+            ("tallRib", 1.0_f64, [113.0_f64, 113.0_f64]),
+            ("ivyCut", 1.0_f64, [190.0_f64, 190.0_f64]),
+            ("ribWall", 1.0_f64, [20.0_f64, 592.0_f64]),
+        ];
         for (k, line) in ["Kf", "Kc"].into_iter().enumerate() {
             for dir in [1.0_f64, -1.0_f64] {
                 let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
@@ -300,6 +441,37 @@ mod tests {
                             );
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /// Between Mangu and the bore the three walls take the places of the tables, on the left of the
+    /// trains to Chuncheon, with room for the masts before them.
+    #[test]
+    fn walls_behind_the_grass_at_mangu() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for (line, dir) in [("Kf", 1.0_f64), ("Kf", -1.0_f64), ("KfG", 1.0_f64), ("KfG", -1.0_f64)] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+            let (plan, tracks) = departure(&data, line, start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let runs = find(&c, &|_, _| &[], true);
+            // The last wall ends some 100 m before the bore whichever way the train runs.
+            let end = runs.iter().find(|r| r.style == "stainWall").map(|r| if dir > 0.0_f64 { r.last } else { r.first }).unwrap();
+            let gap = (0_i32..200_i32).find(|t| c.tunnel(end + dir * f64::from(*t)));
+            assert!(gap.is_some_and(|t| (80_i32..130_i32).contains(&t)), "{line} {dir} {gap:?}");
+            for (style, long) in [("greenPier", 141.0_f64), ("paleTall", 313.0_f64), ("stainWall", 149.0_f64)] {
+                let here: Vec<_> = runs.iter().filter(|r| r.style == style).collect();
+                assert_eq!(here.len(), 1_usize, "{line} {dir} {style}");
+                let r = here[0];
+                assert!((r.last - r.first - long).abs() < 25.0_f64, "{line} {dir} {style} {}", r.last - r.first);
+                assert!(r.side * dir * c.layout_sign((r.first + r.last) / 2.0_f64) < 0.0_f64, "{line} {dir} {style}");
+                let run = Barrier { first: r.first, last: r.last, side: r.side, style: r.style, a: r.first, z: r.last };
+                for i in 0_i32..=20_i32 {
+                    let d: f64 = r.first + (r.last - r.first) * f64::from(i) / 20.0_f64;
+                    let x: f64 = nearest_face(&c, &run, r.side, d);
+                    assert!((x - outer_axis(&c, d, r.side)) * r.side > 4.0_f64, "{line} {dir} {style} {d}");
+                    assert!(!c.tunnel(d) && rails(&c, d).into_iter().all(|axis| (axis - x).abs() > 2.35_f64), "{line} {dir} {style} {d}");
                 }
             }
         }
@@ -358,7 +530,7 @@ mod tests {
             ("K2S", 2_usize),
             ("Ke", 3_usize),
             ("K4", 5_usize),
-            ("Kd", 5_usize),
+            ("Kd", 7_usize),
             ("Kh", 8_usize),
         ] {
             // Style and both ends of every fence, on the map.
@@ -407,6 +579,25 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The mesh past Yamok stands on both sides, beyond the points and short of the viaduct.
+    #[test]
+    fn mesh_past_yamok_stands_on_the_bank() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route("Kd").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "Kd", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let at: f64 = c.stations.iter().find(|s| s.stop.code == "K249").unwrap().d;
+            let runs: Vec<_> = find(&c, &|_, _| &[], true).into_iter().filter(|r| r.style == "greenFence").collect();
+            assert!(runs.len() == 2 && runs[0].side * runs[1].side < 0.0_f64, "{dir}: {}", runs.len());
+            for d in runs.iter().flat_map(|r| [r.first, r.last]) {
+                let past: f64 = (d - at) * dir;
+                assert!((235.0_f64..560.0_f64).contains(&past), "{dir}: {past:.0}");
+                assert!(!crate::scene::rail_ground::rail_decks(&c).iter().any(|s| s.a < d && d < s.z), "{dir}: {past:.0}");
+            }
+        }
     }
 
     /// The walls of the branch between Seongsu and Yongdap stand at one place for the trains of
@@ -605,6 +796,58 @@ mod tests {
                 }
                 if found.windows(2).any(|w| (w[1][0] - w[0][1]).abs() > 0.5_f64) {
                     wrong.push(format!("{dir} {code} {style}: a gap in {found:.1?}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Walls on the side of the river between Yongsan and Hannam: at one place for the trains of
+    /// both directions and clear of every train.
+    #[test]
+    fn walls_seen_again_on_the_side_of_the_river() {
+        /// Station, style, how many, and both ends in metres past the station, 0 at a platform.
+        const SEEN: [(&str, &str, usize, [f64; 2]); 7] = [
+            ("K110", "patchIvy", 3, [1152.0, 1230.0]),
+            ("K110", "patchHalf", 1, [1180.0, 1184.0]),
+            ("K110", "patchBare", 1, [1192.0, 1196.0]),
+            ("K110", "roadScreen", 1, [1776.0, 0.0]),
+            ("K111", "roadWhite", 1, [0.0, 103.0]),
+            ("K111", "paintBands", 1, [323.0, 360.0]),
+            ("K113", "roadHold", 1, [-511.0, -401.0]),
+        ];
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route("Kc").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "Kc", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let runs = find(&c, &|_, _| &[], true);
+            for (code, style, many, [from, to]) in SEEN {
+                let at: f64 = c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+                let of: Vec<_> = runs.iter().filter(|r| r.style == style).collect();
+                if of.len() != many {
+                    wrong.push(format!("{dir} {style}: {} of {many}", of.len()));
+                }
+                let mut ends = [f64::INFINITY, f64::NEG_INFINITY];
+                for r in of {
+                    let [p, q] = [r.first, r.last].map(|d| (d - at) * dir);
+                    ends = [ends[0].min(p).min(q), ends[1].max(p).max(q)];
+                    if r.side * dir * c.layout_sign((r.first + r.last) / 2.0_f64) <= 0.0_f64 {
+                        wrong.push(format!("{dir} {style}: on the other side"));
+                    }
+                    let run = Barrier { first: r.first, last: r.last, side: r.side, style: r.style, a: r.first, z: r.last };
+                    for i in 0_i32..=10_i32 {
+                        let d: f64 = r.first + (r.last - r.first) * f64::from(i) / 10.0_f64;
+                        let x: f64 = nearest_face(&c, &run, r.side, d);
+                        if rails(&c, d).into_iter().any(|axis| (axis - x).abs() < 2.35_f64) {
+                            wrong.push(format!("{dir} {style}: {d:.0} {x:.2}"));
+                        }
+                    }
+                }
+                let off = |end: f64, want: f64| want != 0.0_f64 && (end - want).abs() > 15.0_f64;
+                if off(ends[0], from) || off(ends[1], to) {
+                    wrong.push(format!("{dir} {style}: {ends:.0?}"));
                 }
             }
         }

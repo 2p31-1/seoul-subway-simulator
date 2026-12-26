@@ -20,6 +20,9 @@ const MOUTH: f64 = 160.;
 /// vault begins at the south end of some platforms; a box follows others.
 /// South of Siheung City Hall and before Wonsi the box is seen to go on.
 const VAULT_AT_ONCE: [&str; 4] = ["S16", "S19", "S24", "S27"];
+/// Its crown stands higher than the floor of the ticket hall, which reaches some
+/// 35 m beyond the platform. The box goes on below that floor.
+const PAST_HALL: f64 = 40.;
 const LONG: f64 = 120.;
 const USUAL: f64 = 60.;
 /// Upstairs the ticket halls reach 61.6 m from the middle of the platforms, over
@@ -48,7 +51,7 @@ fn find(c: &Course) -> Vec<[f64; 2]> {
         if if seohae { north < "S16" } else { BOXED.contains(&north) } {
             continue;
         }
-        let below = if VAULT_AT_ONCE.contains(&north) { 2. } else { LONG };
+        let below = if VAULT_AT_ONCE.contains(&north) { PAST_HALL } else { LONG };
         let above = if south == "S28" { LONG } else { USUAL };
         let (first, last) = if !seohae {
             (THROAT, THROAT)

@@ -38,6 +38,23 @@ fn dispatch(s: &mut Simulation) {
         s.operate_ato();
     }
 }
+/// 노치로 모는 기관사: 남은 거리에 맞는 속도를 넘으면 제동하고, 멈출 자리 앞에서 세운다.
+fn by_hand(s: &mut Simulation) {
+    match s.phase {
+        Phase::Open if s.stage > 5. => {
+            s.use_door();
+        }
+        Phase::Closed if s.buzzer == 0. && s.stage > 1. => s.set_notch(3),
+        Phase::Driving => {
+            let left = s.remaining();
+            // 제동이 듣기까지 걸리는 시간만큼 앞서 건다.
+            let wanted = f64::min((2. * 0.45 * (left - 1.8 * s.speed - 0.3).max(0.)).sqrt(), 13.);
+            let over = s.speed - wanted;
+            s.set_notch(if left < 0.5 || over > 1.5 { -6 } else if over > 0. { -3 } else if over < -1. || s.speed < 0.15 && left > 1.2 { 2 } else { 0 });
+        }
+        _ => {}
+    }
+}
 fn number(s: &Simulation) -> String {
     s.plan.train.as_ref().map_or(String::new(), |t| t.number.clone())
 }
@@ -130,9 +147,8 @@ fn the_train_goes_round_and_round() {
 /// 강남에서 직접 운전해 한 바퀴를 돌고, 넘는 앞뒤의 두 구간은 손으로 몬다.
 #[test]
 fn a_driver_brings_the_train_round_by_hand() {
-    use crate::saved::{Hand, play};
     for (dir, booked) in [(1., true), (-1., true), (1., false)] {
-        let booking = booked.then(|| train("강남", dir, 0., 9. * 3600., 1));
+        let booking = booked.then(|| train("강남", dir, 0., 9. * 3600., 2));
         let mut s = aboard("강남", dir, booking.as_ref(), Mode::Drive);
         for _ in 0..9000 {
             if s.target == s.last && s.phase == Phase::Closed {
@@ -144,12 +160,12 @@ fn a_driver_brings_the_train_round_by_hand() {
         assert!(s.target == s.last && s.phase == Phase::Closed, "{dir} {booked}: {} {:?}", s.current, s.phase);
         let end = s.elapsed + 900.;
         while s.elapsed < end && !(s.current == 1 && s.stopped()) {
-            play(Hand::Drive, &mut s);
+            by_hand(&mut s);
             s.step(1. / 20.);
             assert!(s.phase != Phase::End && s.derailment.is_none(), "{dir} {booked}: {:?}", s.phase);
         }
         assert!(s.current == 1 && s.stopped(), "{dir} {booked}: {} {:?} {}", s.current, s.phase, s.position);
-        assert!(s.goes_round() && !s.ato, "{dir} {booked}");
+        assert!(s.goes_round() && !s.ato, "{dir} {booked}: {} {}", s.plan.bound(), s.ato);
     }
 }
 

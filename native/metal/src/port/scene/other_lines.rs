@@ -674,7 +674,7 @@ pub fn past_third(c: &Course, a: f64, z: f64) -> Vec<(Arc<Course>, [f64; 2])> {
     partners(c, name).into_iter().filter(|(o, _)| matches!(&*o.line.code, "K2" | "K2D")).map(|(o, t)| (o.clone(), there(o, t))).collect()
 }
 /// `d`에서 시작해 `x`, `z`에 가장 가까운 거리를 찾는다.
-fn settle(c: &Course, mut d: f64, x: f64, z: f64) -> f64 {
+pub fn settle(c: &Course, mut d: f64, x: f64, z: f64) -> f64 {
     for _ in 0..12 {
         let p = c.frame(d);
         let along = (x - p.x) * p.dx + (z - p.z) * p.dz;

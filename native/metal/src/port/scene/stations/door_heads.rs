@@ -21,8 +21,10 @@ pub fn door_head(route: &str, id: &str) -> Option<DoorHead> {
         let branch = id.starts_with('P') || id == "548";
         return Some(DoorHead { band: Some(if branch { 0x555a66 } else { 0x747b87 }), stripe: id == "536" });
     }
-    // The extension to Hanam prints the names on plain white panels.
-    Some(DoorHead { band: None, stripe: number.is_some_and(|n| n < 554) })
+    // The extension to Hanam prints the names on plain white panels, and so do the
+    // new doors of Gimpo Airport (18777, 28662, 41310).
+    let renewed = number == Some(512) && !crate::material::WEB_LOOK;
+    Some(DoorHead { band: None, stripe: number.is_some_and(|n| n < 554) && !renewed })
 }
 
 /// Glass of the platform doors on Lines 5 and 6. The leaves carry a notice at
@@ -53,8 +55,20 @@ pub fn door_panes(route: &str, id: &str) -> Option<DoorPanes> {
     if number >= 554 {
         return Some(DoorPanes { rim: 0x2f3434, frame: Some(0xb9bbb8), glass: Some(0x5c6262), bar: 0xc98f45, ..pale });
     }
+    if !crate::material::WEB_LOOK {
+        // Black glass in cream frames at Gimpo Airport (18777, 28662, 41310, 41313),
+        // slate frames at Woojangsan (29834).
+        let renewed = DoorPanes { glass: Some(0x5c6262), ..pale };
+        match number {
+            512 => return Some(DoorPanes { rim: 0x2f3434, frame: Some(0xd9d6ca), bar: 0xd0ac35, ..renewed }),
+            516 => return Some(DoorPanes { rim: 0x3c4548, frame: Some(0x536269), bar: 0xd9b02e, ..renewed }),
+            _ => {}
+        }
+    }
     let east = door_head(route, id).is_some_and(|head| head.band.is_some());
-    let ads = matches!(number, 520 | 521 | 523 | 524 | 528 | 534 | 537 | 539 | 545..=547);
+    let ads = matches!(number, 520 | 521 | 523 | 524 | 528 | 534 | 537 | 539 | 545..=547)
+        // 4547 and 29844, 4546 and 27786, 4545 and 29837, 27893 and 30344, 814 and 27463.
+        || !crate::material::WEB_LOOK && matches!(number, 513 | 514 | 515 | 518 | 525);
     // Singeumho has bare metal round the glass (#28371).
     let rim = if !crate::material::WEB_LOOK && number == 538 { 0xaeb2b3 } else { pale.rim };
     Some(DoorPanes { rim, bar: if east { 0xc9cf4a } else { 0xa9cbb6 }, every: east, ads, ..pale })

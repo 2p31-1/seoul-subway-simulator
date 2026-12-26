@@ -8,7 +8,7 @@ use super::nine_loop::{draw_loop_leads, loop_width};
 use super::tunnel_links::{TIMBER, TunnelLink, draw_link, line_nine_links, open_links};
 use super::twin_bore::{LOW, in_twin_bore, vault_rise};
 use super::geometry::{BESIDE, Batch, P, P3, PI, ProfilePoint, Sweep};
-use super::turnout::Axis;
+use super::turnout::{Axis, lone_road};
 use super::way::{Proportions, far_siding_at, gap_at, is_tube, proportions, siding_at};
 use crate::course::Course;
 use crate::material::{Mat, WEB_LOOK};
@@ -573,12 +573,27 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         if tube {
             return [0., 0.];
         }
+        // Past Gangdong the box widens with the road for Macheon.
+        let leaving = crate::seoul::map::widened(c, mid, d);
+        if leaving > 0. {
+            return [leaving, 0.];
+        }
+        // The third road there ends at a wall, where the next span starts without it.
+        if crate::seoul::map::third_end(c, c.nearest(mid)).is_some_and(|end| (mid - end) * c.dir > 0.) {
+            return [0., 0.];
+        }
         // One wall between the loop and the branch, close to either road.
         if let Some((side, share)) = crate::seoul::map::party(c, d) {
             let less = (crate::seoul::map::PARTY_WALL - wall) * share;
             return if side < 0. { [less, 0.] } else { [0., less] };
         }
         let near = js::max(0., -siding_at(c, d));
+        // A third road widens the box on its own side only.
+        match lone_road(c.nearest(d)) {
+            Some(1) => return [near, 0.],
+            Some(_) => return [0., near],
+            None => {}
+        }
         [near, if crate::seoul::map::has_far(&c.line) { js::max(0., far_siding_at(c, d) - gap_at(c, d)) } else { near }]
     };
     let centre = |d: f64| middle(d) + wider(d) + (loops(d)[1] - loops(d)[0]) / 2.;

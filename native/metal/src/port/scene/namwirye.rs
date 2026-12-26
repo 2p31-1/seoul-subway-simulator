@@ -216,7 +216,6 @@ fn concourse(b: &Batch, st: &Platform, labels: &Signs, f: f64, center: f64, oute
         let rise = (deck - f) * (i + 1.) / 40.;
         let d = at(-7.7 + 0.286 * i);
         b.box_(Mat::STEEL, d, stair, f + rise / 2., 2.52, rise, 0.29, 0x35383a);
-        b.box_(Mat::STEEL, d - dir * 0.131, stair, f + rise, 2.1, 0.012, 0.03, 0xc9a43a);
     }
     escalators(b, at(-7.7), dir, 11.3, stair, f, deck);
     for s in [-1., 1.] {

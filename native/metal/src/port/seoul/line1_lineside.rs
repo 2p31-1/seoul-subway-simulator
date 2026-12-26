@@ -69,6 +69,15 @@ pub static SEEN_AGAIN: &[LinesideRow] = &[
     ("photo", "greenPane", 0., &[-5222.2, 5508.9, -5213.5, 5513.6, -5203., 5519.4, -5192.5, 5525.2, -5182., 5531., -5174.6, 5535.1, -5159.3, 5544.6], 0.),
 ];
 
+/// Walls seen on film which only the app draws, away from the run of `SEEN_AGAIN`.
+/// The one north of Gasan (7IZCumA9B_c 192 s) stands 5.2 m outside the outermost mapped
+/// track, on the side of Beotkkot-ro. Where it begins and ends is judged from the time
+/// after the train leaves and the Nambu beltway bridge, to within some 150 m.
+#[rustfmt::skip]
+pub static SEEN_ON_FILM: &[LinesideRow] = &[
+    ("video", "yellowGreen", 0., &[-8607.4, 8830.1, -8622.1, 8782.6, -8633.5, 8734.5, -8640.4, 8685.5, -8643.7, 8635.6, -8646.1, 8585.8], 0.),
+];
+
 /// Source, height, spacing, x and z pairs. Trees along the line as the side
 /// windows show them; the exact places and the species are not mapped.
 pub type Grove = (&'static str, f64, f64, &'static [f64]);
@@ -80,6 +89,13 @@ pub static GROVES: &[Grove] = &[
     ("cab", 8.2, 6.4, &[5317.4, 40594.7, 5352.5, 40606.2, 5388.2, 40614.9, 5427.1, 40626.1, 5465.8, 40635.5, 5504.1, 40644.5, 5541.9, 40653.9, 5579.5, 40664.2, 5617.3, 40675.1, 5655.7, 40685.5, 5694., 40695.2, 5730.2, 40705.8, 5764., 40720.2, 5796.7, 40739.1, 5830.2, 40760.6, 5866.4, 40780.6, 5905.6, 40795.1, 5945.6, 40804.4, 5984.4, 40811.7]),
     // Thicket on the bank between Gasan and Guro (#54175-#54177).
     ("cab", 2.6, 1.9, &[-8650.7, 8500.7, -8651.7, 8467.4, -8652.7, 8434., -8653.8, 8400.6, -8653.7, 8367.1, -8653.7, 8333.7, -8653.7, 8300.3, -8659.4, 8270.6, -8665.2, 8241., -8672.3, 8201.3, -8674.6, 8161.4, -8676.9, 8121.4, -8679.3, 8081.5, -8681.7, 8041.6, -8683.9, 8001.7, -8686., 7961.8, -8688.2, 7921.7]),
+];
+
+/// Pines which only the app draws, behind the green fence south of Gasan
+/// (7IZCumA9B_c 153 to 162 s). They stand 3.5 m behind the fence, an estimate.
+#[rustfmt::skip]
+pub static PINES: &[Grove] = &[
+    ("video", 7.4, 9., &[-8052.2, 10397.4, -8161.7, 10088.2]),
 ];
 
 /// Source, height above the rail, depth away from the line, the two ends of

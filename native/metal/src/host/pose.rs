@@ -349,6 +349,14 @@ impl Posed {
     }
 
     pub fn arrange(&mut self, p: &Pose, sink: &mut dyn SceneSink) -> Result<(), String> {
+        if p.lap.as_deref() == Some("after") {
+            // Come from the end of the lap, as the train does.
+            let (now, begin) = (self.now, self.sim.environment_start);
+            let end = Pose { lap: Some("before".into()), ..p.clone() };
+            place(&end, &self.station, &mut self.sim, &mut self.world, sink)?;
+            self.refresh(sink);
+            (self.now, self.sim.environment_start, self.sim.current) = (now, begin, 0);
+        }
         place(p, &self.station, &mut self.sim, &mut self.world, sink)?;
         self.after = p.derail.as_ref().map_or(0., |d| d.after);
         self.refresh(sink);

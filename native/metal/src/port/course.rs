@@ -348,7 +348,7 @@ impl Course {
         for i in (0..n).rev() {
             let (a, b) = (i.saturating_sub(7), (i + 7).min(n - 1));
             cc[i] = ((hh[b] - hh[a]) / ((b - a) as f64 * STEP)) as f32;
-            let curve_v = js::max(28., (1.02 / js::max(0.0001, (cc[i] as f64).abs())).sqrt() * 3.6);
+            let curve_v = line.drive.bend_speed(cc[i] as f64);
             let upper = js::min(vv[i] as f64 - 0.8, curve_v);
             guide = js::min((js::pow(guide / 3.6, 2.) + 1.18 * STEP).sqrt() * 3.6, upper);
             signs[i] = guide as f32;

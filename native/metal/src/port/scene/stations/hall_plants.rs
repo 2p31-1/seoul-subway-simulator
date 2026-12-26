@@ -93,9 +93,9 @@ fn stalk(g: &Pen, a: [f64; 2], b: [f64; 2], wide: f64, color: &str) {
     g.stroke();
 }
 
-const DEEP: [&str; 2] = ["#1f4a22", "#3f7638"];
-const FRESH: [&str; 2] = ["#2f6229", "#5b9440"];
-const PALE: [&str; 2] = ["#47782e", "#86b04c"];
+const DEEP: [&str; 2] = ["#2f6630", "#5b984d"];
+const FRESH: [&str; 2] = ["#43843a", "#7bb258"];
+const PALE: [&str; 2] = ["#64993f", "#abcb68"];
 const GREENS: [[&str; 2]; 3] = [DEEP, FRESH, PALE];
 
 /// 칸의 아래 가운데가 밑동이다.
@@ -198,7 +198,7 @@ fn leaves(b: &Batch) -> Mat {
     let key = mat(PLANTS);
     if !b.kit.has(key) {
         let map = canvas_map(CELL * 4., CELL * 2., |g, _, _| sheet(g));
-        b.kit.set(PLANTS, Material { map: Some(Arc::new(map)), vertex_colors: true, alpha_test: 0.4, roughness: 0.6, ..Material::standard() });
+        b.kit.set(PLANTS, Material { map: Some(Arc::new(map)), vertex_colors: true, alpha_test: 0.4, roughness: 0.85, ..Material::standard() });
     }
     key
 }
@@ -373,14 +373,16 @@ pub fn planted(b: &Batch, line: &[[f64; 2]], y: f64, spots: &[[f64; 3]], mix: &[
 pub fn creeper(b: &Batch, d: f64, x: [f64; 2], high: [f64; 2]) {
     let key = leaves(b);
     let rng = random(39126.);
-    let count = js::floor((x[1] - x[0]) * (high[1] - high[0]) * 13.) as usize;
+    let count = js::floor((x[1] - x[0]) * (high[1] - high[0]) * 34.) as usize;
     for i in 0..count {
         let k = i as f64;
-        let at = [d - 0.03 - 0.1 * rng.next(), x[0] + (k * 0.61803 % 1.) * (x[1] - x[0]), high[0] + (k * 0.75488 % 1.) * (high[1] - high[0])];
-        let long = 0.3 + 0.2 * rng.next();
-        let kind = [Tree, Heart, Low][i % 3];
-        let turn = PI + (rng.next() - 0.5) * 2.;
-        Card { kind, at, turn, lift: 0.5 - 0.9 * rng.next(), droop: 1.1, long, wide: long, light: 0.7 + 0.3 * rng.next() }.draw(b, key);
+        let at = [d - 0.03 - 0.12 * rng.next(), x[0] + (k * 0.61803 % 1.) * (x[1] - x[0]), high[0] + (k * 0.75488 % 1.) * (high[1] - high[0])];
+        let long = 0.34 + 0.24 * rng.next();
+        let kind = [Tree, Heart, Low, Heart, Tree, Croton, Low][i % 7];
+        let turn = PI + (rng.next() - 0.5) * 1.6;
+        // 넷 가운데 셋은 벽을 따라 늘어져 잎의 앞면이 보이고, 하나는 솟았다가 숙는다.
+        let (lift, droop) = if i % 4 == 0 { (0.8, 1.9) } else { (-0.35 - 0.7 * rng.next(), 0.4) };
+        Card { kind, at, turn, lift, droop, long, wide: long, light: 0.72 + 0.28 * rng.next() }.draw(b, key);
     }
 }
 

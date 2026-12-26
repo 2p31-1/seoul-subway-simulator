@@ -16,7 +16,7 @@ use super::stations::hoegi_house::below_hoegi;
 use super::stations::neighbour::neighbour_roads;
 use super::turnout::turnouts;
 use super::way::gap_at;
-use super::wire_spans::{bow, halved};
+use super::wire_spans::{bow, halved, moved};
 use crate::course::Course;
 use crate::js;
 
@@ -51,7 +51,7 @@ fn clear(c: &Course, i: f64, [before, after]: [i32; 2]) -> bool {
     let (a, z) = (d - f64::from(before) * s, d + f64::from(after) * s);
     let steps = || (0..=16).map(move |k| a - 0.4 * s + f64::from(k) * (z - a + 0.8 * s) / 16.);
     let quiet = |d: f64| open(c, d) && !below_hoegi(c, d) && soffit_at(c, d).is_none();
-    if !steps().all(quiet) || (-before..after).any(|k| halved(c, i + f64::from(k))) {
+    if !steps().all(quiet) || (-before..after).any(|k| halved(c, i + f64::from(k))) || (-before..=after).any(|k| moved(c, i + f64::from(k))) {
         return false;
     }
     let near = |p: f64, q: f64| js::min(p, q) < z + 15. && js::max(p, q) > a - 15.;

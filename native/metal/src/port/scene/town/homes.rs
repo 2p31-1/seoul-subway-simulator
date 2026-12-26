@@ -167,6 +167,11 @@ pub fn fences(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
             continue;
         }
         let length = js::hypot(&[u - x, v - z]);
+        // 긴 담은 가운데가 비켜도 끝이 선로에 닿는다.
+        let n = js::ceil(length / 2.);
+        if js::through(0., n, 1.).any(|i| !clear(x + (u - x) * i / n, z + (v - z) * i / n, 1.)) {
+            continue;
+        }
         let turn = -js::atan2(v - z, u - x);
         let ends = [pavement(land, x, z), pavement(land, u, v)];
         let (low, high) = (js::min(ends[0], ends[1]) - 0.3, js::max(ends[0], ends[1]));
@@ -233,12 +238,12 @@ pub fn yards(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
     }
     for (cover, _, rings) in &plot.covers {
         if *cover == Cover::Beds {
-            beds(b, &rings[0], land);
+            beds(b, &rings[0], land, clear);
         }
     }
 }
 /// Rows of vegetables across a small plot.
-fn beds(b: &Batch, ring: &[[f64; 2]], land: &dyn Land) {
+fn beds(b: &Batch, ring: &[[f64; 2]], land: &dyn Land, clear: Clear) {
     // Rows run along the longest edge.
     let edge = (0..ring.len()).map(|i| (ring[i], ring[(i + 1) % ring.len()]));
     let Some((p, q)) = edge.max_by(|a, b| {
@@ -269,7 +274,9 @@ fn beds(b: &Batch, ring: &[[f64; 2]], land: &dyn Land) {
                 let m = u + len / 2.;
                 let (x, z) = (m * c - v * s, m * s + v * c);
                 let (a, e) = (land.ground(x - c * len / 2., z - s * len / 2.), land.ground(x + c * len / 2., z + s * len / 2.));
-                b.rod(Mat::RUBBER, v3(x - c * len / 2., a + 0.2, z - s * len / 2.), v3(x + c * len / 2., e + 0.2, z + s * len / 2.), 0.21, tone, 0.62);
+                if clear(x, z, len) {
+                    b.rod(Mat::RUBBER, v3(x - c * len / 2., a + 0.2, z - s * len / 2.), v3(x + c * len / 2., e + 0.2, z + s * len / 2.), 0.21, tone, 0.62);
+                }
                 u += len + 0.06;
             }
         }

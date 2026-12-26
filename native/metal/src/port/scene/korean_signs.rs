@@ -255,6 +255,18 @@ fn read_board(line: &str, code: &str, up: bool) -> Option<&'static [&'static str
     };
     Some(names)
 }
+/// How bright the board over the platform is drawn. The dark ones shine. The white ones of
+/// Line 2 are plain panels, a pale grey under the lamps of the ceiling (4603, 4686, 4702,
+/// 4571), and drawn as bright as the dark ones they drown their own thin letters. The
+/// value is an estimate.
+pub fn board_light(line: &str, code: &str, up: bool) -> f64 {
+    let white = line.starts_with("K2") && !dark_board(code) && (way_back(code).is_some() || read_board(line, code, up).is_some());
+    if white && !WEB_LOOK { 0.8 } else { 1.23 }
+}
+/// Two stations of Line 2 have dark boards (4508, 29777).
+fn dark_board(code: &str) -> bool {
+    matches!(code, "202" | "217")
+}
 /// English of the names on `read_board` that are not stops of the line itself.
 fn far_name(name: &str) -> &'static str {
     match name {
@@ -352,7 +364,7 @@ pub struct Agency {
     pub ko: &'static str,
     pub en: &'static str,
 }
-fn station_operator(line: &Line, code: &str, outside: bool) -> Option<Operator> {
+pub fn station_operator(line: &Line, code: &str, outside: bool) -> Option<Operator> {
     if is_korail(line, code, outside) {
         return Some(Operator::Rail);
     }
@@ -410,9 +422,10 @@ pub struct KoreanSigns {
     /// A concourse below the tracks.
     low: bool,
     seoul_metro: bool,
+    city_doors: bool,
     /// Names printed straight onto the lintel of the screen doors.
     pub flush: Option<Lintel>,
-    /// Gyeongui-Jungang and Gyeongchun platforms above ground.
+    /// Korail stations whose door heads carry the names without a plate.
     north_rail: bool,
     pub directional: bool,
 }
@@ -422,7 +435,7 @@ pub(super) fn plain_face(code: &str) -> bool {
 }
 /// Surface stations of the Suin section with a blue board above the way in.
 pub(super) fn suin_gate(code: &str) -> bool {
-    plain_face(code) || code == "K259"
+    plain_face(code) || matches!(code, "K233" | "K259")
 }
 /// Those with a name pylon in the forecourt.
 pub(super) fn pylons(code: &str) -> bool {
@@ -518,12 +531,19 @@ pub fn korean_signs(line: &Arc<Line>, st: &Platform, links: &[Arc<Line>], low: b
     let guro_station = rail && s.code == "141";
     let everline = (line.code == "Kk").then(|| hex(everline_hue(&s.code)));
     let seoul_metro = station_operator(line, &s.code, st.outside) == Some(Operator::City);
+    // Beyond Onsu another operator runs the stations, but the grey door heads
+    // carry the same small white names (#18797, #6654, #302, #18790, #4846).
+    let city_doors = seoul_metro || line.code == "K7";
     let uline = line.code.starts_with("Kj") && s.code.starts_with('U');
     let special = gangnam || kwangwoon || namwirye || suwon || geumjeong || guro_station || hongik_rail;
     let banded = door_head(&line.code, &s.code).is_some_and(|head| head.band.is_some());
-    let printed = seoul_metro && !jayang && !special && !bare_head(line, s) && !banded;
-    let directional = uline || seoul_metro || kwangwoon || suwon || hongik_rail || (rail && st.outside) || arex || maglev || gold;
-    let north_rail = directional && rail && st.outside && !special && !seoul_metro && !oksu_rail && among(&line.code, "cf");
+    let printed = city_doors && !jayang && !special && !bare_head(line, s) && !banded;
+    // Korail prints the names on the door heads themselves, on the surface and below it:
+    // Line 1 (#3882, #4976, #1049, #5259), Line 3 (#4867), Line 4 (#20133, #7409, #983),
+    // the Suin-Bundang (#5106, #30119) and Gyeonggang (#660) lines, besides the
+    // Gyeongui-Jungang and Gyeongchun lines.
+    let north_rail = rail && !oksu_rail && !hongik_rail && among(&line.code, "134cdfh");
+    let directional = uline || north_rail || city_doors || kwangwoon || suwon || hongik_rail || (rail && st.outside) || arex || maglev || gold;
     let flush = if north_rail { Some(Lintel::Pale) } else { lintel(&line.code, &s.code).filter(|_| printed) };
     KoreanSigns {
         line: line.clone(),
@@ -560,6 +580,7 @@ pub fn korean_signs(line: &Arc<Line>, st: &Platform, links: &[Arc<Line>], low: b
         uline,
         low,
         seoul_metro,
+        city_doors,
         flush,
         north_rail,
         directional,
@@ -2253,9 +2274,8 @@ impl KoreanSigns {
         }
         if let Some(names) = read.as_deref().filter(|_| self.line.code.starts_with("K2")) {
             // The badge and the names alone, dark on white (4603, 4686, 4702,
-            // 4715). Two stations have dark boards (4508, 29777).
-            let night = matches!(&*self.s.code, "202" | "217");
-            let (ground, ink) = if night { (hex(0x27282d), WHITE) } else { (hex(0xecedea), hex(0x232528)) };
+            // 4715).
+            let (ground, ink) = if dark_board(&self.s.code) { (hex(0x27282d), WHITE) } else { (hex(0xecedea), hex(0x232528)) };
             p.set_fill_style(ground);
             p.fill_rect(0., 0., 1280., 256.);
             self.badge(p, 121., 126., 87., "2", self.color, WHITE);
@@ -2632,9 +2652,8 @@ impl KoreanSigns {
         }
     }
     fn rail_header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
-        // On the Gyeongui-Jungang and Gyeongchun lines the names are printed
-        // straight onto the door head (4853, 4957, 5293, 7425). A red pilot lamp
-        // sits under the station and a black arrow beyond the next stop.
+        // The names are printed straight onto the door head (4853, 4957, 5293, 7425).
+        // A red pilot lamp sits under the station and an arrow beyond the next stop.
         let north = self.north_rail;
         let (centre, lead) = if north { (384., -side) } else { (361., 1.) };
         if north {
@@ -2652,7 +2671,8 @@ impl KoreanSigns {
         }
         let caption = |p: &Pen, stop: &Stop, x: f64, large: bool| {
             let hue = if same(stop, prev) { hex(if north { 0x868b8b } else { 0x747878 }) } else { INK };
-            self.badge(p, x + lead * (if large { 92. } else { 70. }), 49., if large { 24. } else { 18. }, &stop.code, self.color, WHITE);
+            let digits = if self.line.code == "Kd" { INK } else { WHITE };
+            self.badge(p, x + lead * (if large { 92. } else { 70. }), 49., if large { 24. } else { 18. }, &stop.code, self.color, digits);
             self.label(p, &short_name(stop), x, 49., if large { 45. } else { 32. }, if large { 114. } else { 88. }, hue, 700);
             self.label(p, english(stop), x, 79., 17., 153., hue, 500);
             self.label(p, word(station_reading(stop)), x, 98., 14., 146., hue, 500);
@@ -2663,11 +2683,14 @@ impl KoreanSigns {
         }
         if let Some(next) = next {
             caption(p, next, centre + 230. * side, false);
-            if north {
+            // Older heads end in a yellow triangle (#4829, #4827, #2774, #3800, #983, #5063).
+            let old = matches!((&*self.line.code, &*self.s.code), ("K4", "440" | "443"))
+                || self.line.code.starts_with("K1") && matches!(&*self.s.code, "120" | "143" | "146" | "148" | "151" | "152" | "P147" | "P149");
+            if north && !old {
                 return self.horizontal(p, centre + 314. * side, 49., side, 34., INK);
             }
             p.save();
-            p.translate(384. + side * 344., 54.);
+            p.translate(if north { centre + 314. * side } else { 384. + side * 344. }, if north { 49. } else { 54. });
             p.scale(side, 1.);
             p.set_fill_style(hex(0xe3b324));
             p.fill_path(&Outline::svg("M-15 -13L14 0L-15 13Z"));
@@ -2712,17 +2735,13 @@ impl KoreanSigns {
     /// doors. Hoods of 1999 carry the station numbers (#589, #1973), those of
     /// 2009 an orange pointer (#2173), and the sheets renewed in 2025 thin
     /// arrows (#975, #977, #980).
+    /// Printed straight on the head, without a ground (#955, #513, #7102, #29140,
+    /// #18810, #20178, #128, #1974).
     fn incheon_header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
         let n = if self.line.code == "Ki" { 0 } else { self.s.code.get(1..).and_then(|n| n.parse::<u32>().ok()).unwrap_or(0) };
         let bare = n > 132 || n != 0 && (n < 110 || n == 120);
         let head = super::stations::ki_south::head(&self.line.code, &self.s.code, side, next);
         let grey = hex(0x868c90);
-        p.set_fill_style(hex(match &*self.line.code {
-            "Ka" => 0xdfe2e4,
-            "Kb" => 0xeff0ee,
-            _ => 0xe9ebea,
-        }));
-        p.fill_rect(0., 0., 768., 128.);
         if let Some(tone) = super::stations::ki_south::stripe(&self.line.code, &self.s.code) {
             p.set_fill_style(hex(tone));
             p.fill_rect(0., 117., 768., 11.);
@@ -2938,6 +2957,9 @@ impl KoreanSigns {
         // The two Guro branches have different lintels (Commons,
         // Korail-141-Guro-station-sign-20191023-175124 and -175142).
         // Suwon and Geumjeong use left badges on their light grey fascias.
+        if self.north_rail {
+            return self.rail_header(p, side, prev, next);
+        }
         if self.gangnam || self.kwangwoon || self.namwirye || self.suwon || self.geumjeong || self.guro_station {
             let right_badge =
                 self.kwangwoon || (self.guro_station && prev.is_none_or(|s| s.code != "P142") && next.is_none_or(|s| s.code != "P142"));
@@ -2994,7 +3016,7 @@ impl KoreanSigns {
             }
             return;
         }
-        if self.seoul_metro {
+        if self.city_doors {
             return self.metro_header(p, side, prev, next);
         }
         if self.directional {

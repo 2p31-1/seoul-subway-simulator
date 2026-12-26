@@ -16,12 +16,13 @@ use super::sangbong_house::sangbong_house;
 use super::viaduct_house::viaduct_house;
 use crate::course::Platform;
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::concourse::exit_numbers;
 use crate::scene::geometry::Batch;
+use crate::scene::split_side::idle_face;
 use crate::scene::signs::Signs;
 use crate::scene::turnout::bridge_house;
-use crate::scene::verge::verge_land;
+use crate::scene::verge::{VergeLand, verge_land};
 use crate::scene::way::{gap_at, siding_at};
 use crate::scene::wayside::cross_section;
 use std::cell::{Cell, RefCell};
@@ -91,7 +92,9 @@ static JUNGANG: [House; 31] = [
     House { back: 8.4, ..house("K133", 41115., 5801., 12., asin) },
     house("K134", 43830., 6671., 12., obin),
     House { back: 10., tone: 0xb0a08d, ..house("K136", 50258., 10806., 18., wondeok) },
-    house("K137", 54519., 9321., 0., yongmun),
+    // Its doors are in the north wall of the footprint, towards the town. The middle of that
+    // footprint lies over the rails.
+    house("K137", 54491.4, 9268.8, 0., yongmun),
     house("K138", 57605., 9892., 12., jipyeong),
     House { tone: 0xd1b795, weave: Some(0xb3806a), ..house("K316", -6846., -1302., 30., media_city) },
     House { back: 7., ..house("K317", -7268., -1672., 33., susaek) },
@@ -112,8 +115,7 @@ static JUNGANG: [House; 31] = [
     House { tone: 0xc3b299, weave: Some(0xb07a6a), ..house("K334", -16371., -27661., 18., paju) },
     House { back: 9., ..house("K335", -16848., -32041., 12., munsan) },
 ];
-static NORTH: [House; 4] = [
-    House { back: 9., ..house("K335", -16848., -32041., 12., munsan) },
+static NORTH: [House; 3] = [
     // The footprint itself: its rear wall is the back of the platform.
     house("K336", -18392.8, -34849.2, 12., uncheon),
     House { pole: false, tone: 0xb9b8a6, weave: Some(0x8f9384), ..house("K337", -20194., -35787., 21., imjingang) },
@@ -162,6 +164,20 @@ pub fn house_site(line: &str, x: f64, z: f64) -> bool {
     ground_site(line, x, z) || !rows.is_empty() && (REPLACED.contains(&[x, z]) || rows.iter().any(|h| h.x == x && h.z == z))
 }
 
+/// How much farther out Munsan has to stand to clear the mapped side track behind it, which
+/// the trains to Imjingang see beside its rear wall. That wall is 57 m long.
+fn off_the_yard(row: &House, land: Option<&VergeLand>, [x, z]: [f64; 2], along: [f64; 2], out: [f64; 2]) -> f64 {
+    let Some(yard) = land.and_then(|l| l.yard.as_ref()).filter(|_| !WEB_LOOK && row.code == "K335") else { return 0. };
+    let blocked = |push: f64| {
+        js::through(-30., 28., 2.).any(|u| {
+            // The bed counts up to 2.6 m from the middle of the track. Leave a walkway.
+            let v = push - row.back - 0.9;
+            yard(x + along[0] * u + out[0] * v, z + along[1] * u + out[1] * v)
+        })
+    };
+    js::through(0., 9., 0.25).find(|&push| !blocked(push)).unwrap_or(0.)
+}
+
 pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
     let c = &b.course;
     super::street_poles::street_poles(b, st);
@@ -171,8 +187,7 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
     let p = c.frame(d);
     let s = js::or(js::sign(mapped), 1.);
     let gap = gap_at(c, d);
-    // Trains leave Yongmun from a road drawn beside the real one, where the
-    // footprint would stand across the rails.
+    // A house whose place falls between the roads would stand across the rails.
     if mapped > -10. && mapped < gap + 10. {
         return;
     }
@@ -180,14 +195,17 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
     // clear of the outer one, and of the refuge track where one runs outside
     // the island platform.
     let refuge = st.siding.as_deref() == Some("inner") && row.back > 0.;
-    let track = if refuge { -js::min(0., siding_at(c, d)) } else { 0. };
+    // At Mangu the platform for Seoul lies there, against its own wall.
+    let wall = idle_face(c, st).map_or(0., |_| st.edge + 5.8 - 2.2);
+    let track = if refuge { -js::min(0., siding_at(c, d)) } else { wall };
     let push = js::max(0., row.back + track + 2.6 - if s > 0. { mapped - gap } else { -mapped });
-    let q = mapped + s * push;
     let turn = c.layout_sign(d) * s;
     let along = [p.dx * c.dir, p.dz * c.dir];
     let land = verge_land(c);
     let ground = land.as_ref().and_then(|l| l.ground.as_ref());
     let out = [-p.dz * turn, p.dx * turn];
+    let push = push + off_the_yard(row, land.as_deref(), [x + out[0] * push, z + out[1] * push], along, out);
+    let q = mapped + s * push;
     let exits = exit_numbers(c, st);
     let site = Site {
         b,

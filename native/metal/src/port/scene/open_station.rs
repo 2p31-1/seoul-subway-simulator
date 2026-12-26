@@ -32,6 +32,7 @@ use super::platform_finish::{self, DoorFinish, Lintel, Wall, door_finish, lintel
 use super::platform_details::platform_details;
 use super::stations::arex::{arex_station, arex_surface};
 use super::stations::arex_parts::Shed;
+use super::stations::moving_stairs::{BRUSHED, Climb};
 use super::stations::escalators::{escalator_pair, escalators};
 use super::stations::stair_house::stair_house;
 use super::stations::roof_tops::{Top, flat_top};
@@ -92,6 +93,7 @@ use super::stations::neighbour::{bridge_span, clear_span, hall_aprons, hall_side
 use super::stations::panel_walls::{battens, panel_wall, panelled};
 use super::stations::pungsan::{pungsan, stone_walls};
 use super::ballast::ballast;
+use super::lane_station::far_face;
 use super::other_lines::{partners, yields_ground, yields_hall};
 use super::stations::hoegi_house::hoegi_house;
 use super::stations::over_halls::{HallLook, hall_gable, hall_look, hall_vault, hall_wings};
@@ -110,14 +112,14 @@ use super::station_survey::{station_survey, Lights, Survey};
 use super::stop_guide::indicator_distance;
 use super::track_boards::{board_in_middle, boards_on_columns, hang_track_boards, has_boards, hold_track_boards, near_edge};
 use super::turnout::{platform_access, platform_end};
-use super::way::{gap_at, siding_at};
+use super::way::{far_siding_at, gap_at, siding_at};
 use super::yeongdeungpo::yeongdeungpo_station;
 use super::stations::street_face::StreetFace;
 use super::stations::yongsan_front::yongsan_front;
 use super::yongsan_roof::yongsan_roof;
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::{Mat, WEB_LOOK};
+use crate::material::{Mat, WEB_LOOK, mat};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
@@ -142,6 +144,40 @@ fn refuge_header(c: &Course, st: &Platform, labels: &Signs, refuge: [SignKey; 2]
     } else {
         labels.header
     }
+}
+
+/// Doors of Korail with a broad rail across the glass at waist height, a black strip
+/// under the upper pane and a yellow warning at the foot. Read off photographs of each
+/// station. Line 1 has whole panes at the stops listed (#542, #783, #785, #5563, #789,
+/// #790, #471, #243, #4828, #63, #4827, #274, #27779, #4825, #4331, #4824, #4823, #4820,
+/// #244, #2199, #752, #280, #424, #798, #800, #2200) and divided ones at 40 others. The
+/// stops of Line 1 without a clear photograph follow the majority, which is an estimate.
+fn divided_panes(route: &str, id: &str) -> bool {
+    let (route, id) = station_key(route, id);
+    let number = |id: &str| id.trim_start_matches('K').parse::<u32>().unwrap_or(0);
+    if route.starts_with("K1") {
+        return !matches!(
+            id,
+            "111" | "113" | "115" | "120" | "121" | "122" | "134" | "143" | "144" | "145" | "146" | "147" | "148" | "149" | "150" | "151" | "152" | "155" | "160"
+                | "P142" | "P143" | "P146" | "P149" | "P155" | "P157" | "P165"
+        );
+    }
+    match route {
+        // Daegok (#28611, #46566). The stops below ground and Wondang have whole panes.
+        "K3" => id == "314",
+        // Sanbon to Oido (#6583, #30010, #24738, #7409, #18773, #295, #3007, #24628).
+        "K4" => (444..=456).contains(&number(id)),
+        // Gosaek to Songdo (#370, #42802, #372, #373, #6023, #6024, #30127, #29122, #30122).
+        "Kd" => (246..=267).contains(&number(id)),
+        // Pangyo (#6030, #18829). Imae and the open stations have whole panes (#665, #680).
+        "Kh" => id == "K409",
+        _ => false,
+    }
+}
+
+/// The screens of the Byeollae extension, Byeollae to Amsa History Park.
+pub fn byeollae_doors(route: &str, id: &str) -> bool {
+    route == "K8" && matches!(id, "804" | "805" | "806" | "807" | "808" | "809")
 }
 
 /// Advertising frame on the platform side of the fixed panes. Many of them
@@ -231,7 +267,9 @@ pub fn station_doors(
     // Gaebong to Incheon a dull red band crosses the glass (#4413, #4329,
     // #4821, #4820, #277); Songnae has none (#30890).
     let line1 = c.line.code.starts_with("K1") && labels.korail;
-    let red = line1 && st.stop.code.parse::<u32>().is_ok_and(|n| matches!(n, 143..=149 | 151..=161));
+    let red = line1 && st.stop.code.parse::<u32>().is_ok_and(|n| matches!(n, 143..=149 | 151..=161))
+        // The same band north of Seoul and on the Gyeongbu branch (#783, #785, #5563, #543, #752, #280, #798, #2200).
+        || line1 && matches!(&*st.stop.code, "113" | "115" | "120" | "P142" | "P143" | "P146" | "P155" | "P165");
     let hongdae = b.course.line.code.starts_with("Kc") && ("K311"..="K315").contains(&&*st.stop.code);
     // The back of Yongsan platform 3 is Gyeongui–Jungang platform 2.
     // Keep the mint stripe and omit the Line 1 next-station strip here.
@@ -272,7 +310,13 @@ pub fn station_doors(
     // Yongsan, Wangsimni, Jungnang and Sangbong show no clear photograph.
     let split = jungang
         && matches!(c.line.code.as_bytes(), [b'K', b'c' | b'f', ..])
-        && !matches!(&*st.stop.code, "K110" | "K116" | "K118" | "K119" | "K120" | "K315" | "K316" | "K328");
+        && !matches!(&*st.stop.code, "K110" | "K116" | "K118" | "K119" | "K120" | "K315" | "K316" | "K328")
+        || labels.korail && divided_panes(&c.line.code, &st.stop.code);
+    // Geumjeong was refitted by 2022: a rail across the fixed panes, whole leaves with a
+    // red band (#982, #6153). Earlier photographs show whole panes (#424, #983).
+    let refit = labels.korail && matches!(station_key(&c.line.code, &st.stop.code), ("K4", "443") | (_, "P149"));
+    let split = split || refit;
+    let byeollae = byeollae_doors(&c.line.code, &st.stop.code);
     // Whole panes with a red band on the emergency exits only. Yadang opened
     // later than its neighbours and has them too (30743).
     let whole = hongdae || c.line.code == "Kc" && st.stop.code == "K328";
@@ -478,6 +522,9 @@ pub fn station_doors(
         1.,
         3.2,
     );
+    // The pink line runs along the head at Amsa History Park (#18528, #4856) and at no other
+    // stop of the extension (#18798, #4851, #18678, #4852, #18799, #18526).
+    let bare_head = byeollae && st.stop.code != "809";
     // A separate plate keeps the lit face of the lintel flat.
     let ribbed = !WEB_LOOK && lintel(&c.line.code, &st.stop.code) == Some(Lintel::Grey);
     let flush = maker.filter(|_| labels.flush_header || nine || gold || airport);
@@ -493,7 +540,9 @@ pub fn station_doors(
         if print {
             // Lines 5 to 8 run the line colour above the names.
             let h = if matches!(c.line.code.as_bytes(), [b'K', b'5'..=b'8', ..]) { 0.5 } else { 0.068 };
-            if ribbed {
+            if bare_head {
+                // The names stand alone on the head.
+            } else if ribbed {
                 // The grey heads of Lines 7 and 8 have no coloured line. A ribbed
                 // strip of bare metal runs along their foot (347, 52961, 20174).
                 b.sweep(Mat::PAINT, a, z, &[P(q, top + 0.004), P(q, top + 0.138)], 0x7f8588, 1., 3.2);
@@ -510,7 +559,7 @@ pub fn station_doors(
         }
         if orange {
             b.sweep(Mat::PAINT, a, z, &[P(q, top), P(q, top + 0.064)], jamb, 1., 3.2);
-        } else if strip.is_none() && !maker.is_some_and(|m| m.plain) && (WEB_LOOK || !uline) {
+        } else if strip.is_none() && !bare_head && !maker.is_some_and(|m| m.plain) && (WEB_LOOK || !uline) {
             let (low, high) = match maker.and_then(|m| m.strip) {
                 Some(strip) => (0.004, strip),
                 None => (0.068, if gtx { 0.16 } else if gold { 0.125 } else { 0.099 }),
@@ -525,8 +574,9 @@ pub fn station_doors(
         if strip.is_some_and(|p| p.stripe) {
             b.sweep(Mat::PAINT, a, z, &[P(q, top + 0.488), P(q, top + 0.516)], trim, 1., 3.2);
         }
-        // Names on the Gyeongui-Jungang and Gyeongchun heads stand below both seams.
-        let railway = matches!(c.line.code.as_bytes(), [b'K', b'c' | b'f', ..]) && maker.is_none();
+        // Names on the heads of Korail stand below both seams (#3882, #7409, #660),
+        // so do those of Seohae and Incheon (#513, #29140).
+        let railway = labels.korail && maker.is_none() || printed.is_some();
         for h in if railway { [0.51, 0.57] } else { [0.32, 0.55] } {
             b.sweep(Mat::BASE, a, z, &[P(q, top + h), P(q, top + h + 0.009)], 0x787e85, 1., 3.2);
         }
@@ -665,6 +715,10 @@ pub fn station_doors(
                 },
               );
             }
+            if byeollae && j == 0. && l > 0.7 {
+                // Red tab at the end of the amber bar.
+                b.box_(Mat::PAINT, d + (l - 0.11) / 2. - 0.09, pane, f + 1.02, 0.035, 0.052, 0.18, 0xb8343c);
+            }
             if uline && !WEB_LOOK {
                 super::stations::ku_survey::pane(b, d, pane, s, f, l);
                 continue;
@@ -697,7 +751,7 @@ pub fn station_doors(
                 if l > 0.9 {
                     b.box_(Mat::PAINT, d, pane, f + 1.02, 0.034, 0.018, 0.52, 0xeccfce);
                 }
-            } else if panes.is_none() && j == 0. && l > 0.7 {
+            } else if panes.is_none() && !labels.korail && j == 0. && l > 0.7 {
                 b.face(labels.operator, d, pane + s * 0.021, f + 1.31, 0.407, 0.11, s * HALF, WHITE, 0.);
             }
         }
@@ -857,16 +911,18 @@ pub fn station_doors(
                     leaf.box_(Mat::PAINT, mid, px, f + 0.3, 0.034, 0.16, span - 0.13, 0xe3b81c);
                 }
                 leaf.box_(Mat::PAINT, d + o * 0.2, px, f + 1.16, 0.038, 0.05, 0.05, if shin { 0xdadcdc } else { 0x7a2f63 });
-            } else if let (Some(caution), true) = (labels.caution, rim.is_some() && !(nine && id <= "925")) {
+            } else if let (Some(caution), true) = (labels.caution, (rim.is_some() || byeollae) && !(nine && id <= "925")) {
                 // A dark strip at waist height and a rounded notice above it.
                 if panes.is_none() {
                     leaf.box_(Mat::PAINT, mid, px, f + 1.1, 0.033, 0.085, span - 0.106, 0x3c4f57);
                 }
                 leaf.face(caution, mid, px + s * 0.018, f + 1.38, 0.62, 0.155, s * HALF, WHITE, 0.);
-                // Lines 5 and 6 repeat it at the foot of the glass.
-                if panes.is_some() {
+                // Lines 5 and 6 and the Byeollae extension repeat it at the foot of the glass (#18798, #18526).
+                if panes.is_some() || byeollae {
                     leaf.face(caution, mid, px + s * 0.018, f + 0.31, 0.62, 0.155, s * HALF, WHITE, 0.);
                 }
+            } else if refit {
+                leaf.box_(Mat::PAINT, mid, px, f + 1.036, 0.033, 0.085, span - 0.106, 0x9c4543);
             } else if split {
                 // A black strip with the door number over the rail, a yellow warning at the foot.
                 divide(leaf, mid, px, span - 0.09);
@@ -900,6 +956,9 @@ pub fn station_doors(
                             0x4d5253
                         } else if airport {
                             0xb5463e
+                        } else if bundang && !kh {
+                            // A pale strip with the door number (#30119, #25260).
+                            0xc4c6c5
                         } else if bundang {
                             0xb13a3c
                         } else if red {
@@ -913,6 +972,11 @@ pub fn station_doors(
                             maker.and_then(|m| m.bar).unwrap_or(0xbfe1c8)
                         },
                     );
+                }
+                // The name of the operator in blue on each leaf, without a ground
+                // (#4829, #4827, #2200, #274, #785, #20628, #2059).
+                if let Some(word) = labels.glass_word {
+                    leaf.face(word, d + o * 0.36, px + s * 0.019, f + if red { 1.2 } else { 0.86 }, 0.36, 0.1, s * HALF, WHITE, 0.);
                 }
                 // Dark band with the gap warning at the foot, on the airport railway
                 // (#39347, #36893, #36555, #40372, #6411).
@@ -1232,6 +1296,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let wells: Vec<f64> = aprons.iter().map(|p| stair_axis(p.left, p.right, p.fence)).collect();
         plan_under_hall(&b.course, st, aprons, f, platform_access(&b.course, st), Some(&wells));
         line_two_elevated(b, st, aprons, labels, f, gap);
+        super::stations::line2_exits::viaduct_exits(b, st, aprons[0].left - 0.2, aprons[1].right + 0.2);
         catenary(b, st, aprons[0].left, aprons[1].right, false, true, None);
         return;
     }
@@ -1330,7 +1395,12 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let sinchon = sinchon_hall(&c.line.code, &st.stop.code);
     let coffers = sinchon || gyeongwon && !seobinggo;
     if b.course.line.code == "K7" && st.stop.code == "709" {
-        jangam_station(b, st, &aprons[0], labels, f);
+        // Since October 2026 the platform lies towards the depot.
+        if st.side * b.course.dir < 0. {
+            super::stations::jangam_now::jangam_now(b, st, &aprons[0], labels, f);
+        } else {
+            jangam_station(b, st, &aprons[0], labels, f);
+        }
         return;
     }
     if b.course.line.code == "K6" && st.stop.code == "648" {
@@ -2296,7 +2366,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     let color = survey.post_color.unwrap_or(if hanyang { 0x38828a } else { 0x909493 });
                     if round {
                         let polished = own.as_ref().is_some_and(|own| own.polished);
-                        b.pole(if polished { Mat::CHROME } else { Mat::PAINT }, d, x, (top + f) / 2., r, top - f, color);
+                        // Sprayed granite grains on both halves at Cheongnyangni (#24103, #42003).
+                        let skin = if polished { Mat::CHROME } else if lobby && !WEB_LOOK { mat("post-stone") } else { Mat::PAINT };
+                        b.pole(skin, d, x, (top + f) / 2., r, top - f, color);
                         // Buramsan: joints in pairs between the panels (#2983, #28493).
                         if !WEB_LOOK && &*c.line.code == "K4" && &*st.stop.code == "409" {
                             for k in [0.3, 0.335, 0.64, 0.675, 0.95] {
@@ -2358,7 +2430,13 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     // Stone or paint to chest height at Cheongnyangni (4223) and
                     // Namchuncheon (33468), where metal would mirror the dark roof.
                     let tall = plinth > 1. && matches!(c.line.code.get(..2), Some("Kc" | "Kf"));
-                    b.pole(if tall { Mat::BASE } else { Mat::STEEL }, d, x, f + plinth / 2., r + 0.031, plinth, base);
+                    let (skin, grow) = if lobby && !WEB_LOOK {
+                        // One coat over the other, almost flush (#24103).
+                        (mat("post-stone"), 0.004)
+                    } else {
+                        (if tall { Mat::BASE } else { Mat::STEEL }, 0.031)
+                    };
+                    b.pole(skin, d, x, f + plinth / 2., r + grow, plinth, base);
                 }
                 if !stripes.is_empty() {
                     for &(at, deep, color) in stripes {
@@ -2575,7 +2653,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             } else if i % 3. == 0. && !uline && !uncheon && !sheets {
                 let mid = between_piers(c, st, mid, 2.5, 0.);
                 // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
-                let old = matches!(&*c.line.code, "K4" | "Kc" | "Kf");
+                let old = matches!(c.line.code.get(..2), Some("K4" | "Kc" | "Kf"));
                 let hung = labels.plaque.as_ref().filter(|_| old || labels.korail);
                 let (wide, high) = hung.map_or((3.38, 0.704), |p| (p.width, p.height));
                 let canopy = matches!(c.line.code.as_bytes(), [b'K', b'c' | b'f', ..]) && st.stop.code != "P313";
@@ -3566,30 +3644,26 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
             b.box_(Mat::BASE, at(t), stair(t), h - 0.245, 3.55, 0.49, 0.438, 0xa6a6a2);
             b.box_(Mat::STEEL, at(t + 0.206), stair(t), h - 0.013, 3.55, 0.028, 0.036, 0xcdcfc9);
             b.box_(Mat::RUBBER, at(t), escalator(t), h - 0.19, 1.13, 0.38, 0.428, 0x363739);
-            b.box_(Mat::STEEL, at(t + 0.192), escalator(t), h, 1.1, 0.026, 0.039, 0x83837f);
+        }
+        let climb = Climb {
+            b,
+            d: at(foot),
+            way: -dir,
+            f: 0.59,
+            steps: 43.,
+            run: (foot - top) / 43.,
+            rise: (8.18 - 0.59) / 43.,
+            drift: (escalator(top) - escalator(foot)) / (foot - top),
+            crest: false,
+        };
+        climb.treads(escalator(foot), 1.1);
+        climb.plate(escalator(foot), 1.12);
+        for k in [-1., 1.] {
+            climb.side(escalator(foot) + k * 0.64, BRUSHED);
         }
         for k in [-1., 1.] {
             let lo = stair(foot) + k * 1.76;
             let hi = stair(top) + k * 1.76;
-            let x = escalator(foot) + k * 0.64;
-            let y = escalator(top) + k * 0.64;
-            b.rod(
-                Mat::STEEL,
-                b.coord(at(foot), x, 0.86),
-                b.coord(at(top), y, 8.45),
-                0.58,
-                0x8f9495,
-                0.144,
-            );
-            b.rod(
-                Mat::RUBBER,
-                b.coord(at(foot), x, 1.56),
-                b.coord(at(top), y, 9.15),
-                0.067,
-                0x1c2023,
-                0.,
-            );
-            b.pole(Mat::STEEL, at(foot), x, 1.07, 0.079, 0.98, 0xa0a6a7);
             for h in [-0.41, 0.35, 0.94] {
                 let start = b.coord(at(foot), lo, 0.59 + h);
                 let end = b.coord(at(top), hi, 8.18 + h);
@@ -4680,10 +4754,15 @@ pub(super) fn catenary_beside(
             } else if js::truthy(siding) {
                 vec![0., gap, siding, gap - siding]
             } else {
-                vec![0., gap]
+                // The loop of the trains back alone, at Mangu.
+                let far = far_siding_at(c, d);
+                if js::abs(far - gap) > 0.01 { vec![0., gap, far] } else { vec![0., gap] }
             };
             if kh && st.stop.code == "K420" {
                 roads.push(if c.dir > 0. { -yeoju_side(c, d, -1.) } else { gap + yeoju_side(c, d, 1.) });
+            }
+            if let Some(face) = far_face(c, st) {
+                roads.push(face.x - face.s * st.edge);
             }
             if st.stop.name == "한대앞" {
                 let outer = hanyang_outer(c, d);

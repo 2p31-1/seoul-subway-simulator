@@ -6,6 +6,7 @@
 //! the west, and those up lie over those down. Photographs 227, 24832, 41320
 //! and 41327. The parts of the machines are estimates.
 use super::geometry::*;
+use super::stations::moving_stairs::{Climb, Side};
 use crate::js;
 use crate::material::Mat;
 
@@ -167,41 +168,21 @@ pub fn escalators(p: &Place, start: f64, y: f64, lanes: &[f64], plates: [f64; 2]
     let (b, f) = (p.b, p.floor + y);
     let run = height / TILT.tan();
     let steps = js::round(height / LEVEL * STEPS);
-    let (rise, tread) = (height / steps, run / steps);
     let line = |t: f64| (start - t) * TILT.tan();
     // Along the slope: across, width, height over the noses, thickness.
     let slope = |key: Mat, u: f64, w: f64, over: f64, h: f64, color: u32| {
         let t = start - run / 2.;
         b.box_r(key, p.at(t), (p.x)(p.mid + u), f + line(t) + over, w, h, run / js::cos(TILT), color, 0., -p.ahead * TILT, 0.);
     };
+    let climb = Climb { b, d: p.at(start), way: -p.ahead, f, steps, run: run / steps, rise: height / steps, drift: 0., crest: true };
     for &u in lanes {
-        for i in js::range(0., steps) {
-            let t = start - (i + 0.5) * tread;
-            let top = f + (i + 1.) * rise;
-            b.box_(Mat::STEEL, p.at(t), (p.x)(p.mid + u), top - 0.13, 1.0, 0.26, tread, 0x2f3234);
-            b.box_(Mat::PAINT, p.at(t + tread / 2. - 0.02), (p.x)(p.mid + u), top + 0.002, 0.98, 0.006, 0.035, 0xd9ab2c);
+        climb.lane((p.x)(p.mid + u), 1.);
+        for o in [-0.58, 0.58] {
+            climb.side((p.x)(p.mid + u + o), Side::Tint(0x2f7a62));
         }
         for (level, from, long) in [(0., start, plates[0]), (height, start - run, -plates[1])] {
             let part = [js::min(from, from + long), js::max(from, from + long)];
             p.block(Mat::STEEL, part, u, 1.0, [y + level - 0.02, y + level + 0.012], 0x8b9093);
-            p.block(Mat::PAINT, [from - 0.03, from + 0.03], u, 1.0, [y + level, y + level + 0.016], 0xd9ab2c);
-        }
-        for o in [-1., 1.] {
-            let v = u + o * 0.58;
-            slope(Mat::STEEL, v, 0.13, 0.17, 0.42, 0xb4b9ba);
-            slope(Mat::GLASS, v, 0.03, 0.62, 0.52, 0x5f9c88);
-            slope(Mat::RUBBER, v, 0.075, 0.93, 0.06, 0x17191b);
-            // Level at both ends, as far as the comb plates.
-            for (level, from, long) in [(0., start, plates[0]), (height, start - run, -plates[1])] {
-                let to = from + long * 0.72;
-                let part = [js::min(from, to), js::max(from, to)];
-                let h = |low: f64, high: f64| [y + level + low, y + level + high];
-                p.block(Mat::STEEL, part, v, 0.13, h(0., 0.36), 0xb4b9ba);
-                p.block(Mat::GLASS, part, v, 0.03, h(0.36, 0.88), 0x5f9c88);
-                p.block(Mat::RUBBER, part, v, 0.075, h(0.88, 0.95), 0x17191b);
-                let nose = to + js::sign(long) * 0.03;
-                b.box_(Mat::RUBBER, p.at(nose), (p.x)(p.mid + v), f + level + 0.6, 0.075, 0.64, 0.06, 0x17191b);
-            }
         }
     }
     // Brushed steel between the lanes, and the casing underneath.

@@ -15,6 +15,7 @@ use crate::scene::nine_signs::SignKey;
 use crate::scene::stations::arex_hall_parts::{bar, bar_in, ground, mass as block, panel};
 use crate::scene::stations::arex_parts::{Shed, across, along, turn_of};
 use crate::scene::stations::maglev_ground::exit_court;
+use crate::scene::stations::moving_stairs::{Rig, Side, Steps};
 use crate::scene::subway_entrances::Entrance;
 
 const PALE: u32 = 0xe3e4e0;
@@ -83,17 +84,15 @@ pub fn maglev_exit(s: &Shed, way: &Way, under: f64, sign: SignKey) {
     } else {
         (&[4.15], &[3.55, 4.75], &[1.4, 2.7, 4.], &[3.24])
     };
-    for &o in flights {
-        for i in js::range(0., n) {
-            mass(s, Mat::BASE, at((i + 0.5) / n), x(o), h((i + 1.) / n) - 0.1, 1., 0.2, run / n + 0.02, 0x34383b);
-        }
-    }
+    // Green panes and yellow edges, as on the platforms.
+    let climb = |t: f64, o: f64, h: f64| {
+        let [d, q] = place(foot + t, x(o));
+        b.coord(d, q, low + h)
+    };
+    let edges: Vec<f64> = flights.iter().flat_map(|o| [o - 0.54, o + 0.54]).collect();
+    Rig { b, at: &climb }.escalators(&Steps::over(run, drop, false), flights, 0.94, &edges, Side::Tint(0x3f8f7a));
     for &o in sides {
-        panel(s, Mat::GLASS, p(top, o, under + 0.1), p(foot, o, low + 0.1), p(foot, o, low + 1.), p(top, o, under + 1.), 0x3f8f7a);
         panel(s, Mat::BASE, p(top, o, under - 0.25), p(foot, o, low - 0.1), p(foot, o, low + 0.12), p(top, o, under + 0.12), TRIM);
-        bar(s, p(top, o, under + 1.02), p(foot, o, low + 1.02), 0.045, 0x1c1f21);
-        bar(s, p(foot, o, low + 1.02), p(foot - 0.7, o, low + 1.), 0.045, 0x1c1f21);
-        mass(s, Mat::GLASS, foot - 0.35, x(o), low + 0.55, 0.03, 0.9, 0.7, 0x3f8f7a);
     }
     for o in [0.42, 2.92] {
         bar_in(s, Mat::STEEL, p(top, o, under + 0.95), p(foot, o, low + 0.95), 0.035, TRIM);

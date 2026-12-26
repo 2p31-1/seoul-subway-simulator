@@ -12,12 +12,16 @@
 //! not modelled. The escalators and the stair down to the unused platform of B3
 //! are covered.
 use super::geometry::*;
-use super::gimpo_banks::{BANKS, HALF_WELL, LANES, Place, UP, between, escalators};
-use super::gimpo_hall::{Board, end_wall, hang, hang_sized};
+use super::gimpo_banks::{BANKS, HALF_WELL, LANES, LEVEL, Place, UP, between, escalators};
+use super::gimpo_fittings::ramp as ramp_lining;
+use super::gimpo_hall::{Board, bare, end_wall, gate_row, hang, hang_sized};
+use super::gimpo_transfer::gimpo_layout;
+use super::gimpo_walls::lined;
 use super::gimpo_ways::{EAST_SIDE, RISE, SOFFIT, STONE, TOP, Way, line_five, stair};
 use super::platform_finish::{PAVING, PAVING_PITCH};
 use super::signs::Signs;
-use crate::course::Platform;
+use crate::course::{Course, Platform};
+use crate::geom::{Vector3, v3};
 use crate::js;
 use crate::lines::smoothstep;
 use crate::material::Mat;
@@ -39,8 +43,11 @@ const TONGUE: [f64; 2] = [3.15, 17.9];
 const STAIRS: [[f64; 2]; 2] = [[3.15, 5.4], [15.65, 17.9]];
 const FOOT: f64 = -25.6;
 const START: f64 = -26.5;
-/// Where what is drawn of B1 ends.
+/// Where what is drawn of B1 ends. Who walks on there comes out in the street.
 const B1_END: f64 = -66.;
+/// Housings of the gates on B2 and on B1, across. The last lane is the wide one.
+const LOWER: [f64; 5] = [15.85, 16.77, 17.69, 18.61, 19.97];
+const UPPER: [f64; 8] = [7.1, 8.02, 8.94, 9.86, 10.78, 11.7, 12.62, 13.98];
 const ROWS: [f64; 3] = [-5.75, 6.04, 15.06];
 const PALE: u32 = 0xb9b7b0;
 const DARK: u32 = 0x62625f;
@@ -65,7 +72,7 @@ fn head() -> f64 {
     FOOT - treads().iter().sum::<f64>()
 }
 
-pub fn concourse(p: &Place, st: &Platform, labels: &Signs) {
+pub fn concourse(p: &Place, labels: &Signs) {
     let w = Way(p);
     floors(&w);
     walls(&w, labels);
@@ -74,10 +81,37 @@ pub fn concourse(p: &Place, st: &Platform, labels: &Signs) {
     columns(&w);
     up_to_b1(&w);
     lifts(&w);
-    free_area(&w, st, labels);
+    free_area(&w);
     boards(&w);
     ramp(&w);
+    super::gimpo_walls::concourse(&w, SIDES, &ramp_at, RAMP);
     line_five(&w, &EAST_SIDE);
+}
+
+/// Where the exits to the street are: on B1 outside the gates, from there to
+/// the shutters, past the south side of the lifts. The model ends at them, so they stand for the ways on.
+/// Returns the place before the gates and the one to stand at, with its distance along the track.
+pub fn way_out(c: &Course, st: &Platform) -> Option<([Vector3; 2], f64)> {
+    if st.layout.as_deref() != Some("stacked") || !matches!(&*st.stop.code, "902" | "A05") {
+        return None;
+    }
+    let own = gimpo_layout(st, c.dir);
+    let up = c.line.train.floor - 0.026 + B1 + if own.upper { 0. } else { LEVEL };
+    let d = |east: f64| st.d + east * own.ahead;
+    let at = |east: f64| {
+        let p = c.place(d(east), own.x(17.9) * c.layout_sign(d(east)), up);
+        v3(p.x, p.y, p.z)
+    };
+    Some(([at(B1_END + 10.), at(B1_END + 4.)], d(B1_END + 4.)))
+}
+/// Whether someone at `x`, `z` walks against the shutters. `wish` is where they are heading.
+pub fn at_the_shutters([inner, stand]: [Vector3; 2], [x, feet, z]: [f64; 3], wish: (f64, f64)) -> bool {
+    let (dx, dz) = (stand.x - inner.x, stand.z - inner.z);
+    let run = js::hypot(&[dx, dz]);
+    let (u, v) = (dx / run, dz / run);
+    let on = (x - stand.x) * u + (z - stand.z) * v;
+    let off = (x - stand.x) * v - (z - stand.z) * u;
+    on > 3. && on < 5. && off.abs() < SIDES[1] - SIDES[0] && (feet - stand.y).abs() < 1. && wish.0 * u + wish.1 * v > 0.5
 }
 
 /// Pale granite with a dark band across it at every other row of columns.
@@ -122,8 +156,12 @@ fn floors(w: &Way) {
 fn walls(w: &Way, labels: &Signs) {
     let p = w.0;
     let tall = [UP, ROOF];
-    w.wall(HALL, SIDES[0], -1., tall);
-    w.wall(HALL, SIDES[1], 1., tall);
+    // Large plates to the ceiling on the south, under B1 on the north and in the west.
+    lined(w, HALL, SIDES[0], 1., [UP, UNDER]);
+    w.wall(HALL, SIDES[0], -1., [UNDER, ROOF]);
+    lined(w, [HALL[0], OPEN], SIDES[1], -1., [UP, UNDER]);
+    w.wall([HALL[0], OPEN], SIDES[1], 1., [UNDER, ROOF]);
+    lined(w, [OPEN, HALL[1]], SIDES[1], -1., tall);
     // East end, with the two pairs of doors of the plan.
     w.cross([HALL[1], HALL[1] + 0.2], SIDES, tall);
     for u in [4., 13.2] {
@@ -293,6 +331,22 @@ fn lifts(w: &Way) {
                 p.block(Mat::RUBBER, [-56.25 + k - 0.006, -56.25 + k + 0.006], o * 2.58, 0.01, [floor + 0.02, floor + 2.2], 0x3c4144);
             }
         }
+        if floor == UP {
+            super::gimpo_walls::lift_fronts(w);
+        }
+        // The ends of the shaft are green glass in a steel frame, as at 43635.
+        for (east, s) in [(-58.86, -1.), (-53.64, 1.)] {
+            let at = |t: f64| [js::min(east, east + s * t), js::max(east, east + s * t)];
+            for o in [-1.62, 0., 1.62] {
+                p.block(Mat::GLASS, at(0.03), o, 1.5, [floor + 0.12, top - 0.12], 0x3f6b5f);
+                for y in js::upto(floor + 1.3, top - 0.3, 1.2) {
+                    p.block(Mat::STEEL, at(0.05), o, 1.56, [y - 0.03, y + 0.03], 0xb7bbbc);
+                }
+            }
+            for o in [-2.43, -0.81, 0.81, 2.43] {
+                p.block(Mat::STEEL, at(0.07), o, 0.1, h, 0xb7bbbc);
+            }
+        }
         // The one of the platform where no train stops.
         p.block(Mat::GLASS, [-59.1, -56.], w.from_mid(-5.75), 3.1, h, 0x86a79d);
         for (east, u) in [(-59.1, -7.3), (-59.1, -4.2), (-56., -7.3), (-56., -4.2)] {
@@ -303,7 +357,7 @@ fn lifts(w: &Way) {
 }
 
 /// The corner of B2 outside the gates, and the gates on B1.
-fn free_area(w: &Way, st: &Platform, labels: &Signs) {
+fn free_area(w: &Way) {
     let p = w.0;
     let line = -59.2;
     w.fence(&[[-71.6, 3.1], [-66.6, 3.1]], UP);
@@ -317,18 +371,17 @@ fn free_area(w: &Way, st: &Platform, labels: &Signs) {
             p.block(Mat::STRIP, [east - 0.05, east + 0.05], w.from_mid(2.5 + o), 0.1, [UP + 1., UP + 1.006], 0x49b86b);
         }
     }
-    let gates = |east: f64, y: f64, u: [f64; 2], most: f64| {
-        let sides = [(p.x)(u[0]), (p.x)(u[1])];
-        let row = [js::min(sides[0], sides[1]), js::max(sides[0], sides[1])];
-        super::concourse::gate_line(p.b, st, labels, [p.at(east), -p.ahead], p.floor + y, row, most, false);
-    };
     w.fence(&[[line, 13.4], [line, 15.65]], UP);
-    gates(line, UP, [15.65, 20.6], 5.);
-    w.fence(&[[line, 20.6], [line, SIDES[1]]], UP);
+    gate_row(p, line, UP, &LOWER, [15.65, SIDES[1]]);
     let b1 = -50.;
     w.fence(&[[b1, SIDES[0]], [b1, 6.6]], B1);
-    gates(b1, B1, [6.6, 14.5], 8.);
+    gate_row(p, b1, B1, &UPPER, [6.6, 14.5]);
     w.fence(&[[b1, 14.5], [b1, SIDES[1]]], B1);
+    for (east, u, y, top) in [(line, 17.9, UP, UNDER), (b1, 10.55, B1, ROOF - 0.7)] {
+        hang_sized(p, east, w.from_mid(u), y + 2.75, top, 3.2, Some(Board::Out), Some(Board::In));
+    }
+    // Who walks on under this one comes out in the street.
+    hang_sized(p, B1_END + 2.2, w.from_mid(17.9), B1 + 2.75, ROOF - 0.7, 3.2, Some(Board::Out), None);
     // Shutters where B1 goes on.
     for (from, to) in [(SIDES[0], -2.), (-2., 8.), (8., SIDES[1])] {
         end_wall(p, B1_END, 1., w.from_mid((from + to) / 2.), to - from, [B1, ROOF]);
@@ -349,16 +402,26 @@ fn boards(w: &Way) {
     }
     frame(-22.5);
     // To the ramp.
-    hang_sized(p, -72.8, w.from_mid(-8.9), UP + 2.7, UNDER, 5.2, Some(Board::LineFive), Some(Board::Back));
+    hang_sized(p, -72.8, w.from_mid(-8.9), UP + 2.7, UNDER, 5.2, Some(Board::FiveWest), Some(Board::Back));
+}
+
+const RAMP: [f64; 2] = [-13.2, -5.93];
+/// Where the slopes and the rests of the ramp meet, from the hall on.
+const BREAKS: [f64; 8] = [-74.6, -83.4, -84.6, -93.1, -94.3, -102.8, -104., -112.5];
+/// Floor of the ramp at each of these.
+fn ramp_step(i: usize) -> f64 {
+    UP + (RISE - UP) / 4. * i.div_ceil(2) as f64
+}
+fn ramp_at(east: f64) -> f64 {
+    let i = BREAKS.partition_point(|b| *b >= east).clamp(1, 7) - 1;
+    let t = ((BREAKS[i] - east) / (BREAKS[i] - BREAKS[i + 1])).clamp(0., 1.);
+    ramp_step(i) + (ramp_step(i + 1) - ramp_step(i)) * t
 }
 
 /// Four gentle slopes with level rests between them, up to Line 5.
 fn ramp(w: &Way) {
     let p = w.0;
-    let sides = [-13.2, -5.93];
-    let ends = [-74.6, -83.4, -84.6, -93.1, -94.3, -102.8, -104., -112.5];
-    let each = (RISE - UP) / 4.;
-    let floor = |i: usize| UP + each * i.div_ceil(2) as f64;
+    let (sides, ends, floor) = (RAMP, BREAKS, ramp_step);
     for i in 0..7 {
         let (a, z) = ([ends[i], floor(i)], [ends[i + 1], floor(i + 1)]);
         let lay = |key: Mat, u: [f64; 2], over: f64, color: u32, tile: f64| {
@@ -378,8 +441,13 @@ fn ramp(w: &Way) {
         }
     }
     let height = [UP, RISE + 3.1];
-    w.wall([-119.4, HALL[0]], sides[0], -1., height);
-    w.wall([-114.1, HALL[0]], sides[1], 1., height);
+    for (u, room, end) in [(sides[0], 1., -119.4), (sides[1], -1., -114.1)] {
+        w.wall([end, ends[7]], u, -room, height);
+        bare(p, [ends[7], ends[0]], w.from_mid(u), -room, height);
+        for i in 0..7 {
+            ramp_lining(p.b, |at, y| w.point(at, y), [ends[i], ends[i + 1]], u, room, [floor(i), floor(i + 1)]);
+        }
+    }
     // Over the low end, where the hall is higher.
     w.cross([HALL[0] - 0.1, HALL[0] + 0.1], sides, [UP + 3.1, UNDER]);
     // The top, as wide as the mouth.
@@ -389,7 +457,7 @@ fn ramp(w: &Way) {
     w.cross([-112.6, -112.4], sides, [TOP, RISE + 3.1]);
     w.beam(Mat::BASE, [-114.1, sides[1] + 0.1], [-116.9, -5.5], 0.2, [RISE, TOP], 0xe2e4e3);
     w.lamps([-117., -112.5], &[-11.3, -7.8], TOP);
-    hang_sized(p, -113.4, w.from_mid(-9.6), RISE + 2.3, TOP, 4.6, Some(Board::LineFive), Some(Board::Back));
+    hang_sized(p, -113.4, w.from_mid(-9.6), RISE + 2.3, TOP, 4.6, Some(Board::FiveWest), Some(Board::Back));
 }
 
 #[cfg(test)]
@@ -406,6 +474,10 @@ mod tests {
         // Whoever comes up from B3 steps off under B1, clear of its fascia.
         let [west, _] = BANKS[0].hatch().unwrap();
         assert!((west - -40.2).abs() < 0.1 && UNDER - UP > 2.1);
+    }
+    #[test]
+    fn the_ramp_climbs_to_line_five() {
+        assert_eq!([0., -84., -150.].map(ramp_at), [UP, UP + (RISE - UP) / 4., RISE]);
     }
     #[test]
     fn everything_stands_clear_of_the_wells() {
