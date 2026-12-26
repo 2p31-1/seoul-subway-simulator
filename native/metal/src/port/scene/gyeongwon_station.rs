@@ -17,6 +17,7 @@ use crate::scene::signs::Signs;
 use crate::scene::stations::canopies::{name_strip, vendors};
 use crate::scene::turnout::platform_end;
 use crate::scene::stations::escalators::{escalator_pair, escalators};
+use crate::scene::stations::wangsimni_porch::wangsimni_porch;
 use crate::scene::way::gap_at;
 use std::sync::Arc;
 
@@ -181,7 +182,9 @@ fn footbridge(b: &Batch, st: &Platform, river: bool) {
         let z = t - l * 0.5 + 0.13;
         let h = z - a;
         let q = x(side * (if river { 6.34 } else { 7.2 }));
-        b.box_(Mat::CEMENT, at((a + z) / 2.), q, 6.86, 3.91, 0.61, h + 0.5, 0xaeada9);
+        // Its floor begins at the last tread. Further out it would lie over the stairs.
+        let (from, to) = (if WEB_LOOK { a - 0.25 } else { (gyeongwon_access(c, st).unwrap() - st.d) * s + 7.75 }, z + 0.25);
+        b.box_(Mat::CEMENT, at((from + to) / 2.), q, 6.86, 3.91, 0.61, to - from, 0xaeada9);
         b.box_(Mat::BASE, at((a + z) / 2.), q, 10.48, 3.99, 0.19, h + 0.5, PALE);
         for k in [-1., 1.] {
             b.box_(Mat::GLASS, at((a + z) / 2.), q + k * 1.82, 8.78, 0.063, 3.42, h, 0x94aeb1);
@@ -219,7 +222,12 @@ fn footbridge(b: &Batch, st: &Platform, river: bool) {
             if j % 3. != 0. {
                 continue;
             }
-            b.box_r(Mat::STEEL, d, x(-11.), h + 3.04, 4.53, 0.19, 1.18, 0x93a596, 0., -s * 0.476, 0.);
+            if WEB_LOOK {
+                b.box_r(Mat::STEEL, d, x(-11.), h + 3.04, 4.53, 0.19, 1.18, 0x93a596, 0., -s * 0.476, 0.);
+            } else {
+                let next = at(106. + 0.334 * (j + 3.));
+                super::stations::kce_survey::vault(b, [d, next], x(-11.), [h + 3.15, h + 3.15 - 3. * 0.172]);
+            }
             for sign in [-1., 1.] {
                 b.box_(Mat::GLASS, d, x(-11. + sign * 2.09), h + 1.48, 0.091, 3.42, 1.08, 0x8ba6ad);
                 b.box_(Mat::STEEL, d, x(-11. + sign * 2.12), h + 1.47, 0.132, 3.44, 0.105, 0x737d7e);
@@ -468,9 +476,11 @@ fn wangsimni_hall(c: &Course, st: &Platform) -> Arc<Hall> {
 fn wang_strips(l: f64, r: f64) -> Vec<[f64; 2]> {
     let mut from = l;
     let mut list = vec![];
+    // Behind the tiles of the hall, which line the openings at 1.23 m.
+    let half = if WEB_LOOK { 1.23 } else { 1.26 };
     for q in WANG_STAIRS {
-        list.push([from, q - 1.23]);
-        from = q + 1.23;
+        list.push([from, q - half]);
+        from = q + half;
     }
     list.push([from, r]);
     list
@@ -519,6 +529,7 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
         }
     };
     let ([u, v], [m, n], [l, r]) = (WANG_ROOM, WANG_WELL, WANG_SIDES);
+    let [m, n] = if WEB_LOOK { [m, n] } else { [m - 0.03, n + 0.03] };
     slab([-131., u], [-28.6, 42.6], 8.285);
     slab([v, 153.], [-28.6, 42.6], 8.285);
     slab([u, v], [-28.6, l - 0.3], 8.285);
@@ -782,6 +793,7 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
         }
     }
     wangsimni_mall(b, st);
+    wangsimni_porch(b, st);
 }
 
 // OSM 159603684, 1258113340/41 and 1258207418 give the station plan
@@ -874,24 +886,25 @@ fn wangsimni_mall(b: &Batch, st: &Platform) {
     box_(Mat::BASE, -45.31, -7.27, 25.91, 39.24, 13.43, 51.59, cream);
     box_(Mat::BASE, -45.31, -7.27, 32.63, 39.72, 0.43, 52.24, pink);
     box_(Mat::BASE, 5.14, 5.02, 23.11, 13.98, 7.82, 50.19, cream);
-    box_(Mat::BASE, 4.92, -35.16, 15.16, 15.77, 13.63, 65.49, cream);
+    box_(Mat::BASE, 29.85, -35.16, 15.16, 15.77, 13.63, 15.63, cream);
     box_(Mat::BASE, 80.46, -34.38, 17.44, 18.3, 18.36, 94.58, cream);
     box_(Mat::BASE, 84.84, -35.82, 26.8, 15.11, 0.37, 80.41, 0x75824a);
-    // The west elevation steps out over the passenger drop-off. Keep the
+    // The west elevation steps out over the passenger drop-off. South of it
+    // stands the porch of wangsimni_porch.rs. Keep the
     // road clear beneath the canopy and support it inside the kerb line.
-    box_(Mat::CEMENT, 50., -35.77, 8.07, 15.26, 0.69, 154.91, pink);
-    box_(Mat::BASE, 50., -30.98, 3.21, 9.97, 9.12, 154.86, cream);
-    box_(Mat::BASE, 50., -36.04, 3.08, 0.23, 7.61, 151.63, glass);
-    for t in js::upto(-25., 126., 5.61) {
+    box_(Mat::CEMENT, 74.75, -35.77, 8.07, 15.26, 0.69, 105.41, pink);
+    box_(Mat::BASE, 74.75, -30.98, 3.21, 9.97, 9.12, 105.36, cream);
+    box_(Mat::BASE, 74.75, -36.04, 3.08, 0.23, 7.61, 102.13, glass);
+    for t in js::upto(25.49, 126., 5.61) {
         box_(Mat::CEMENT, t, -36.97, 3.12, 1.39, 9.34, 0.85, cream);
         box_(Mat::LAMP, t + 2.71, -39.92, 7.66, 0.21, 0.09, 4.68, 0xfff1ce);
         box_(Mat::STEEL, t, -43.14, 14.87, 0.29, 12.9, 0.088, 0xaa9381);
     }
     for h in [10.09, 14.04, 17.51] {
-        box_(Mat::BASE, 56.76, -43.64, h, 0.31, 1.89, 137.31, 0x493e36);
-        box_(Mat::BASE, 56.76, -43.83, h, 0.16, 1.71, 136.88, glass);
-        box_(Mat::CEMENT, 56.76, -43.96, h - 1.12, 0.78, 0.32, 138.22, cream);
-        for t in js::through(-11., 124., 2.16) {
+        box_(Mat::BASE, 73.7, -43.64, h, 0.31, 1.89, 103.43, 0x493e36);
+        box_(Mat::BASE, 73.7, -43.83, h, 0.16, 1.71, 103., glass);
+        box_(Mat::CEMENT, 73.7, -43.96, h - 1.12, 0.78, 0.32, 104.34, cream);
+        for t in js::through(23.56, 124., 2.16) {
             box_(Mat::STEEL, t, -43.94, h, 0.18, 1.79, 0.092, 0x896f59);
         }
     }

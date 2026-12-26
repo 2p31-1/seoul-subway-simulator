@@ -6,7 +6,7 @@ use super::platform_korail::{self as kit, Kind, Layout, Seat};
 use super::{Batch, Frame, Lod, js};
 use crate::canvas::{Align, Baseline, Font, Pen, hex};
 use crate::geom::Vector3;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::model::Range;
 use crate::scene::korean_signs::station_font;
 
@@ -42,32 +42,79 @@ fn side(code: &str, down: bool) -> Option<Side> {
         // 20180.
         ("K116", true) => ("1", &["청량리", "가평", "춘천"], &["회기", "덕소", "용문"]),
         ("K116", false) => ("2", &["옥수", "용산"], &["용산", "대곡", "문산"]),
+        // 4787, 1053.
+        ("K327", true) if !WEB_LOOK => ("1", &[], &["서울역", "용산", "용문"]),
+        ("K327", false) if !WEB_LOOK => ("2", &[], &["운정", "금촌", "문산"]),
+        // 4794.
+        ("K328", true) if !WEB_LOOK => ("1", &[], &["서울역", "용산", "용문"]),
+        // 4786 and 4784.
+        ("K329" | "K331", true) if !WEB_LOOK => ("2", &[], &["서울역", "용산", "용문"]),
         _ => return None,
     };
     Some(Side { number, express, local })
 }
-fn english(name: &str) -> &'static str {
+pub(crate) fn english(name: &str) -> &'static str {
     match name {
+        "가좌" => "Gajwa",
         "가평" => "Gapyeong",
+        "강촌" => "Gangchon",
         "공덕" => "Gongdeok",
+        "구리" => "Guri",
+        "국수" => "Guksu",
+        "갈매" => "Galmae",
+        "금곡" => "Geumgok",
+        "굴봉산" => "Gulbongsan",
+        "금촌" => "Geumchon",
+        "김유정" => "Gimyujeong",
+        "남춘천" => "Namchuncheon",
+        "김포공항" => "Gimpo Int'l Airport",
         "대곡" => "Daegok",
+        "대성리" => "Daeseong-ri",
         "덕소" => "Deokso",
+        "도농" => "Donong",
+        "디지털미디어시티" => "Digital Media City",
+        "마석" => "Maseok",
+        "망우" => "Mangu",
+        "별내" => "Byeollae",
+        "사릉" => "Sareung",
         "문산" => "Munsan",
+        "백양리" => "Baegyang-ri",
+        "상봉" => "Sangbong",
+        "상천" => "Sangcheon",
+        "서울" => "Seoul",
+        "서울역" => "Seoul Station",
+        "소사" => "Sosa",
+        "수색" => "Susaek",
+        "신내" => "Sinnae",
+        "신촌" => "Sinchon",
+        "아신" => "Asin",
+        "양원" => "Yangwon",
         "양평" => "Yangpyeong",
         "옥수" => "Oksu",
         "왕십리" => "Wangsimni",
         "용문" => "Yongmun",
         "용산" => "Yongsan",
+        "운정" => "Unjeong",
+        "원시" => "Wonsi",
         "응봉" => "Eungbong",
+        "이촌" => "Ichon",
+        "일산" => "Ilsan",
+        "임진강" => "Imjingang",
+        "중랑" => "Jungnang",
+        "천마산" => "Cheonmasan",
         "청량리" => "Cheongnyangni",
+        "청평" => "Cheongpyeong",
         "춘천" => "Chuncheon",
+        "퇴계원" => "Toegyewon",
         "평내호평" => "Pyeongnaehopyeong",
+        "행신" => "Haengsin",
+        "화전" => "Hwajeon",
         "회기" => "Hoegi",
         _ => "",
     }
 }
 
-fn text(p: &Pen, value: &str, x: f64, y: f64, width: f64, size: f64, weight: u16) {
+pub(crate) fn text(p: &Pen, value: &str, x: f64, y: f64, width: f64, size: f64, weight: u16) {
     p.set_text_align(Align::Center);
     p.set_text_baseline(Baseline::Middle);
     p.set_font(Font::new(station_font(true, value), weight, size));
@@ -203,8 +250,21 @@ pub(crate) fn overhead(b: &Batch, code: &str, down: bool, center: f64, side: f64
     if code == "K116" {
         return true;
     }
+    if crate::scene::stations::kf_chuncheon::way_boards(b, code, down, center, side, room, island, d, soffit, y) {
+        return true;
+    }
+    if crate::scene::stations::kf_survey::way_boards(b, code, down, center, side, room, island, d, soffit, y) {
+        return true;
+    }
+    if crate::scene::stations::kce_east::way_boards(b, code, down, center, side, room, island, d, soffit, y) {
+        return true;
+    }
+    if crate::scene::stations::kcw_goyang::way_boards(b, code, down, center, side, room, island, d, soffit, y) {
+        return true;
+    }
     let top = y + 0.22;
-    if !island || room < 6.6 {
+    // Both edges of an island beside a refuge track serve one direction.
+    if !island || room < 6.6 || matches!(code, "K329" | "K331") {
         return direction(b, code, down, -side, d, center - side * 0.55, soffit, top);
     }
     let out = js::min(1.9, room / 2. - 2.1);

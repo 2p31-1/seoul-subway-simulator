@@ -114,7 +114,7 @@ pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f6
     match line.code.as_str() {
         _ if !line.shared => 0.,
         "K9" | "Ke" => south::aside(line, track, half, d),
-        "KoS" => solo::aside(track, half, d),
+        "KoS" => solo::aside(line, track, half, d),
         _ => 0.,
     }
 }
@@ -183,6 +183,9 @@ pub fn dive_ends(c: &Course) -> Option<[f64; 4]> {
 /// 줄기의 안쪽에 다른 계통의 두 선로가 분기기 너머까지 이어지는 곳인가. 그 양 끝에서 조각을 나눈다.
 pub fn inner_roads(c: &Course, d: f64) -> bool {
     c.line.shared && east::inner_roads(c, d)
+}
+pub fn inner_toes(c: &Course) -> Vec<f64> {
+    if c.line.shared { east::inner_toes(c) } else { vec![] }
 }
 /// 바닥의 모형이 바뀌는 자리까지의 거리. 없으면 무한대다.
 pub fn from_handover(c: &Course, d: f64) -> f64 {

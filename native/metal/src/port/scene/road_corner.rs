@@ -166,7 +166,7 @@ pub fn place(pavement: &Batch, street: &Batch, c: &Corner) {
     let shapes = shapes(c.size, c.side);
     pavement.add(&shapes.paving, ASPHALT, &at(0.), 0xe6e6e5);
     street.add(&shapes.kerb, Mat::BASE, &at(0.), 0xc6c4bd);
-    street.add(&shapes.walk, SIDEWALK, &at(0.), 0xffffff);
+    street.add(&shapes.walk, SIDEWALK, &at(0.), super::props::placing::paving(v3(c.at[0], 0., c.at[1])).blocks);
 }
 
 #[cfg(test)]

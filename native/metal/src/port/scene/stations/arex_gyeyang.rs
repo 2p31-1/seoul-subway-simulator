@@ -1,7 +1,7 @@
 //! src/scene/stations/arex-gyeyang.ts
 use super::arex_parts::{LINING_LIGHT, Point, Shed, Skin, cross_board, rib, shell, skylight, stools};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 
@@ -150,14 +150,12 @@ pub fn gyeyang_roof(s: &Shed) {
         for i in js::range(0., count) {
             let d = a + (i + 0.5) * step;
             // Outer tubular post carrying the arch, clear of the windows.
-            b.rod(
-                Mat::PAINT,
-                b.coord(d + step / 2., x - k * 0.12, f),
-                b.coord(d + step / 2., x - k * 0.12, height(x) - 0.15),
-                0.1,
-                PALE,
-                0.2,
-            );
+            let (q, r) = if WEB_LOOK { (x - k * 0.12, 0.1) } else { (x - k * 0.2, 0.16) };
+            b.rod(Mat::PAINT, b.coord(d + step / 2., q, f), b.coord(d + step / 2., q, height(x) - 0.15), r, PALE, r * 2.);
+            // 4348, 33164, 35965, 41287.
+            if !WEB_LOOK {
+                super::ka_survey::bent_plate(b, "A06", [d + step / 2., q], r, f + 1.62, 1.04, -k * HALF);
+            }
             if js::abs(d - st.d) < 9. {
                 continue;
             }
@@ -176,6 +174,8 @@ pub fn gyeyang_roof(s: &Shed) {
             b.face(labels.pole, d, m - k * (radius + 0.03), f + 1.66, 0.56, 0.75, -k * HALF, WHITE, 0.);
             if i % 2. == 0. {
                 stools(b, d + step / 2., wall - k * 0.55, f, 6., 0x926044);
+            } else {
+                super::ka_survey::gyeyang_wall(b, i, d + step / 2., wall, k, f);
             }
             if i % 3. == 1. {
                 cross_board(b, labels.platform, d + 2.4, m, f + 2.9, 2.6, 0.52, height(m) - 0.25);

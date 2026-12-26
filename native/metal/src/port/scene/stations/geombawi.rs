@@ -6,8 +6,7 @@
 //! behind the mapped positions of exits 2 and 3. The closed way to exit 4
 //! leaves the same box. All sizes beyond those positions are estimates.
 use super::geombawi_exit4::geombawi_exit4;
-use super::grand_park::{exit_boards, forecourt};
-use super::incheon2::stone;
+use super::grand_park::{exit_boards, forecourt, paved};
 use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
@@ -118,16 +117,16 @@ pub fn geombawi_passages(b: &Batch, st: &Platform, c: f64) {
         let n = js::round((DECK - foot) / 0.17);
         let run = js::abs(to - from) / n;
         let h = |t: f64| DECK + (foot - DECK) * (t - from) / (to - from);
-        let tread = stone(0xc0bdb5, 3.4);
-        let riser = stone(0x9d9a93, 3.4);
+        // As pale as the stringers beside them (27247, 19443).
+        let (tread, riser) = (0xc2bfb7, 0xaeaba3);
         let flip = -1.25 * s;
         for i in js::range(0., n) {
             let t = from + s * run * i;
             let v = t + s * run;
             let y = DECK - (DECK - foot) * (i + 1.) / n;
             let up = y + (DECK - foot) / n;
-            b.quad(Mat::GRANITE, p(t, u - flip, y), p(t, u + flip, y), p(v, u + flip, y), p(v, u - flip, y), tread, 1.);
-            b.quad(Mat::GRANITE, p(t, u - flip, y), p(t, u - flip, up), p(t, u + flip, up), p(t, u + flip, y), riser, 1.);
+            b.quad(Mat::BASE, p(t, u - flip, y), p(t, u + flip, y), p(v, u + flip, y), p(v, u - flip, y), tread, 1.);
+            b.quad(Mat::BASE, p(t, u - flip, y), p(t, u - flip, up), p(t, u + flip, up), p(t, u + flip, y), riser, 1.);
         }
         b.quad(
             Mat::CEMENT,
@@ -171,7 +170,13 @@ pub fn geombawi_passages(b: &Batch, st: &Platform, c: f64) {
         for (y, w) in [(4.32, 0.24), (4.46, 0.34), (4.6, 0.24)] {
             block(Mat::BASE, lamp - s * 0.75, q, base + y, w, 0.14, w, 0xe9ece8);
         }
-        forecourt(b, &p, &ground, [to, to + s * 4.5], [u - 2.6, u + 2.6]);
+        let (along, across) = ([to, to + s * 4.5], [u - 2.6, u + 2.6]);
+        if exit == "3" {
+            forecourt(b, &p, &ground, along, across);
+        } else {
+            // Grey stone at the hillside (19443, 27247). The green pavers are at exit 3 (27253, 30708).
+            paved(b, &p, &ground, along, across, (Mat::TILE, 0xb3ada2, 1.2));
+        }
         // The numbered pillar at the foot of the flight.
         let [_, post] = exit_boards(b, "검바위", "Geombawi", exit);
         let t = to + s * 1.4;

@@ -5,7 +5,7 @@
 //! mains into its tunnel. All roads lie where the map has them. The trough
 //! and its walls are estimates.
 use super::ballast::ballast;
-use super::catenary::{support, supports};
+use super::catenary::{support, supports, suspension};
 use super::geometry::{Batch, P, P3, Sweep};
 use super::gwangmyeong::gwangmyeong_layout;
 use super::turnout::{Axis, junction};
@@ -23,6 +23,11 @@ const ROADS: std::ops::Range<usize> = 0..4;
 const APART: f64 = 0.05;
 /// Length over which the gravel between the roads begins beside the station. An estimate.
 const THIN: f64 = 45.;
+/// Least distance between two roads with a mast in the middle: 1.7 m of train to both sides and the
+/// footing.
+const NO_MAST: f64 = 4.2;
+/// Underside of the beam of a portal over its rails.
+const BEAM: f64 = 6.36;
 struct Plan {
     a: f64,
     z: f64,
@@ -233,6 +238,13 @@ pub fn draw_mapped(b: &Batch, a: f64, z: f64) {
         }
         return;
     }
+    // Where the link has only just parted there is no room for a mast on either side of it
+    // (3.1 to 3.4 m between the roads on OSM). One portal reaches over all six there.
+    let tight = |d: f64| {
+        let gap = gap_at(c, d);
+        let x = ROADS.map(|r| p.x(c, r, d)).fold(f64::INFINITY, |least, x| js::min(least, js::max(js::min(0., gap) - x, x - js::max(0., gap))));
+        c.line.shared && open && x < NO_MAST
+    };
     let near = |d: f64| -wall_at(c, d, -1.);
     let far = |d: f64| gap_at(c, d) + wall_at(c, d, 1.);
     b.raised((1, rise), || {
@@ -264,8 +276,15 @@ pub fn draw_mapped(b: &Batch, a: f64, z: f64) {
         supports(a, z, |d, _| {
             let mut x = [0, 1, 2, 3].map(|r| p.x(c, r, d));
             js::sort_by(&mut x, |p, q| p - q);
-            support(b, d, &x[..2], x[0] - 2.41, x[1] + 2.2);
-            support(b, d, &x[2..], x[2] - 2.2, x[3] + 2.41);
+            if tight(d) {
+                return support(b, d, &x, x[0] - 2.2, x[3] + 2.2);
+            }
+            // Where the shuttle comes close, the masts of both stand halfway.
+            let gap = gap_at(c, d);
+            let (first, last) = (js::min(0., gap), js::max(0., gap));
+            let room = |next: f64| if c.line.shared && open { js::min(2.2, next / 2.) } else { 2.2 };
+            support(b, d, &x[..2], x[0] - 2.41, x[1] + room(first - x[1]));
+            support(b, d, &x[2..], x[2] - room(x[2] - last), x[3] + 2.41);
         });
     });
     if !open {
@@ -289,7 +308,18 @@ pub fn draw_mapped(b: &Batch, a: f64, z: f64) {
         ];
         b.sweep_with(Mat::CEMENT, a, z, &wall, 0x9b958a, 2.4, 2., Sweep { shift: Some(x), height: Some(&top), ..Sweep::default() });
     }
-    supports(a, z, |d, _| support(b, d, &[0., gap_at(c, d)], near(d) + 0.2, far(d) - 0.2));
+    supports(a, z, |d, _| {
+        // 0.2 m in front of the wall, or halfway between the roads where those are close.
+        let off = |wall: f64| if c.line.shared { js::max(wall - 0.2, js::min(wall, 2.41)) } else { wall - 0.2 };
+        let gap = gap_at(c, d);
+        if tight(d) {
+            for (q, side) in [(0., js::sign(gap)), (gap, -js::sign(gap))] {
+                suspension(b, d, q, side, BEAM + rise(c, 1, d), None);
+            }
+            return;
+        }
+        support(b, d, &[0., gap], -off(-near(d)), gap + off(far(d) - gap));
+    });
 }
 // Halfway to the next road where that is close, and no further than the
 // retaining walls of other cuts.

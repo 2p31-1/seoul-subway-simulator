@@ -6,6 +6,7 @@
 //! Education (#28519), Gasan Digital Complex (#28511) and Konkuk University
 //! (#4717). Elsewhere, and in the spacing everywhere, they are an estimate.
 //! Sizes are read against the ceiling panels, not measured.
+use super::ceiling_cameras::{self, Eye};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::Batch;
@@ -30,6 +31,8 @@ pub struct Aisle<'a> {
     pub vented: bool,
     /// Round lights along the doors, where the intakes would stand.
     pub spots: bool,
+    /// The shape of the cameras where a photograph shows another than the barrel.
+    pub eye: Option<Eye>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -62,7 +65,10 @@ pub fn ceiling_props(b: &Batch, r: &Aisle, height: impl Fn(f64) -> f64, open: im
             Prop::Outlet => outlet(b, at, h),
             Prop::Speaker => speaker(b, at, h),
             Prop::Detector => detector(b, at, h),
-            Prop::Camera(way) => camera(b, at, h, way),
+            Prop::Camera(way) => match r.eye {
+                Some(eye) => ceiling_cameras::hang(b, eye, at, h, way),
+                None => camera(b, at, h, way),
+            },
         }
     }
 }
@@ -86,7 +92,8 @@ fn places(r: &Aisle, open: impl Fn(f64, f64, f64) -> bool) -> Vec<(Prop, [f64; 2
         d > r.a + 1. && d < r.z - 1. && !lamp && !open(d, x, m + 0.3)
     };
     let row = r.lamps.iter().map(|x| js::abs(x - r.edge)).fold(w, js::min);
-    let first = r.centre - js::floor((r.centre - r.a - 1.) / 8.4) * 8.4;
+    let steps = js::floor((r.centre - r.a - 1.) / 8.4);
+    let first = r.centre - steps * 8.4;
     // Round lights stand where the rest would, so all of it moves on by half.
     let turn = if r.spots { 1.4 } else { 0. };
     for (i, o) in js::upto(first, r.z, 8.4).map(|o| o + turn).enumerate() {
@@ -102,7 +109,9 @@ fn places(r: &Aisle, open: impl Fn(f64, f64, f64) -> bool) -> Vec<(Prop, [f64; 2
         out.push((Prop::Speaker, [o + 4.2, at(0.6)]));
         out.push((Prop::Detector, [o + 7., at(0.32)]));
         out.push((Prop::Detector, [o + 1.4, at(0.86)]));
-        if i % 3 == 1 {
+        // Counted from the middle, so that trains of both directions find the same ones.
+        let k = i as f64 - steps;
+        if k.rem_euclid(3.) == 1. && k < steps {
             let x = r.edge - r.s * js::max(0.95, r.rim + 0.15);
             out.push((Prop::Camera(if even { 1. } else { -1. }), [o + 4.2, x]));
         }
@@ -179,7 +188,21 @@ mod tests {
                 for (pitch, spots) in [(2.8, false), (5.6, false), (0.1, false), (0.1, true)] {
                     let edge = 2. * s;
                     let lamps: Vec<f64> = rows.iter().map(|u| edge - s * u).collect();
-                    let r = Aisle { a: 100., z: 305., centre: 202.5, edge, back: edge - s * w, s, rim: 0.5, post, lamps: &lamps, pitch, vented: false, spots };
+                    let r = Aisle {
+                        a: 100.,
+                        z: 305.,
+                        centre: 202.5,
+                        edge,
+                        back: edge - s * w,
+                        s,
+                        rim: 0.5,
+                        post,
+                        lamps: &lamps,
+                        pitch,
+                        vented: false,
+                        spots,
+                        eye: None,
+                    };
                     let hole = |d: f64, _: f64, m: f64| d > 180. - m && d < 190. + m;
                     let all = places(&r, hole);
                     assert!(all.iter().any(|p| p.0 == Prop::Speaker) && all.iter().any(|p| matches!(p.0, Prop::Camera(_))), "{w} {pitch}");
@@ -203,5 +226,41 @@ mod tests {
             }
         }
         assert!(seen > 1000, "{seen}");
+    }
+    /// The course of the other direction runs from the far end.
+    #[test]
+    fn the_cameras_are_the_same_ones_for_both_directions() {
+        let mut seen = 0;
+        // Trains of six, eight and ten cars, and odd lengths between.
+        for half in [40., 61., 66., 81., 85., 92., 101., 102.5] {
+            let lamps = [-3.];
+            let r = Aisle {
+                a: 300. - half,
+                z: 300. + half,
+                centre: 300.,
+                edge: -2.,
+                back: -7.,
+                s: 1.,
+                rim: 1.02,
+                post: 3.1,
+                lamps: &lamps,
+                pitch: 2.8,
+                vented: false,
+                spots: false,
+                eye: None,
+            };
+            let all: Vec<(f64, f64)> = places(&r, |_, _, _| false)
+                .into_iter()
+                .filter_map(|(prop, at)| match prop {
+                    Prop::Camera(way) => Some((at[0] - r.centre, way)),
+                    _ => None,
+                })
+                .collect();
+            for &(u, way) in &all {
+                assert!(all.iter().any(|&(v, other)| (u + v).abs() < 0.001 && way == -other), "{half}: {u} {way} in {all:?}");
+                seen += 1;
+            }
+        }
+        assert!(seen > 20, "{seen}");
     }
 }

@@ -1,9 +1,10 @@
 //! src/scene/stations/dobongsan.ts
+use crate::scene::open_concrete;
 use super::dobongsan_board::way_board;
 use super::dobongsan_transfer::{dobongsan_transfer, iris_garden_centre};
 use crate::course::Platform;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::board_sizes::hang_board;
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, lay_deck};
@@ -64,7 +65,8 @@ pub fn dobongsan_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Si
     // Pale sheeting, purlins and the glazed ridge.
     for k in [-1., 1.] {
         let x = |u: f64| if k < 0. { lo + u } else { hi - u };
-        b.sweep(Mat::BASE, a - 0.3, z + 0.3, &[P(x(FOLD.0), FOLD.1), P(x(half - SLOT), roof_at(half - SLOT, half))], PALE, 1., 3.2);
+        let sheet = [P(x(FOLD.0), FOLD.1), P(x(half - SLOT), roof_at(half - SLOT, half))];
+        b.sweep(open_concrete::sheet(b, &sheet), a - 0.3, z + 0.3, &sheet, PALE, 1., 3.2);
         b.sweep(Mat::GLASS, a, z, &[P(x(half - SLOT), roof_at(half - SLOT, half)), P(mid, RIDGE)], 0xdcecef, 1., 3.2);
         for u in [FOLD.0, 4.1, 5.9, 7.5, half - SLOT] {
             let y = roof_at(u, half);
@@ -391,15 +393,23 @@ fn passage(b: &Batch, st: &Platform, d: f64, wall: f64, k: f64, f: f64, pitch: f
     b.box_(Mat::BASE, d, x, top + 0.13, reach, 0.26, w + 0.5, 0xe0e2dd);
     for s in [-1., 1.] {
         let q = d + s * w / 2.;
-        b.box_(Mat::BASE, q, x, f + 0.5, reach, 1., 0.16, 0xd8d5cb);
-        b.box_(Mat::GLASS, q, x, (f + 1. + top) / 2., reach, top - f - 1., 0.05, 0x9fbfcb);
+        // The passage meets the Line 1 landing at an angle. Each wall ends at its edge.
+        let long = reach - if WEB_LOOK { 0. } else if s == c.dir { 1.6 } else { 3.4 };
+        let x = wall + k * long / 2.;
+        b.box_(Mat::BASE, q, x, f + 0.5, long, 1., 0.16, 0xd8d5cb);
+        b.box_(Mat::GLASS, q, x, (f + 1. + top) / 2., long, top - f - 1., 0.05, 0x9fbfcb);
         for j in (0..=6).map(f64::from) {
-            b.box_(Mat::BASE, q, wall + k * (0.1 + j * (reach - 0.2) / 6.), (f + 1. + top) / 2., 0.12, top - f - 1., 0.13, 0xe3e4df);
+            b.box_(Mat::BASE, q, wall + k * (0.1 + j * (long - 0.2) / 6.), (f + 1. + top) / 2., 0.12, top - f - 1., 0.13, 0xe3e4df);
         }
-        b.box_(Mat::STRIP, d + s * 1.3, x, top - 0.03, reach - 1., 0.04, 0.1, 0xf6f7ee);
+        b.box_(Mat::STRIP, d + s * 1.3, wall + k * reach / 2., top - 0.03, reach - 1., 0.04, 0.1, 0xf6f7ee);
     }
     b.box_(Mat::PAINT, d, wall - k * 0.12, top - 0.3, 0.13, 0.44, 3.5, NAVY);
     b.face(labels.exit, d, wall - k * 0.2, top - 0.3, 3.2, 0.4, -k * HALF, WHITE, 0.);
     b.box_(Mat::BASE, d, wall, top + 0.06, 0.24, 0.24, pitch, 0xd6d2c5);
-    b.box_(Mat::PAINT, st.d, wall + k * 0.3, SILL - 0.42, 0.05, 0.1, 2. * st.half, GREEN);
+    // The green band outside passes the door at the height of a head, so it stops on both sides.
+    let ends = [st.d - st.half, st.d + st.half];
+    let runs = if WEB_LOOK { vec![ends] } else { vec![[ends[0], d - pitch / 2.], [d + pitch / 2., ends[1]]] };
+    for [u, v] in runs {
+        b.box_(Mat::PAINT, (u + v) / 2., wall + k * 0.3, SILL - 0.42, 0.05, 0.1, v - u, GREEN);
+    }
 }

@@ -6,7 +6,7 @@ use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material, Program, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Instance, Model, Range, Reach};
-use crate::texture::{Filter, Format, Texture};
+use crate::texture::Texture;
 use std::cell::OnceCell;
 use std::sync::{Arc, LazyLock};
 
@@ -304,112 +304,16 @@ impl Layer {
     }
 }
 
-/// Edge of the square `ballast_texels` in pixels.
-const BALLAST_SIZE: usize = 512;
-// Seamless crushed stone. The nearest two jittered cell centres describe
-// an angular grain and its joints. All lengths below are in texture pixels.
-/// RGBA colour (sRGB) and normal map, row by row.
-pub fn ballast_texels() -> [Vec<u8>; 2] {
-    const SIZE: usize = BALLAST_SIZE;
-    const GRID: i32 = 32;
-    let pitch = SIZE as f64 / GRID as f64;
-    let seed = random(7361.);
-    struct Cell {
-        x: f64,
-        y: f64,
-        tone: f64,
-        rust: f64,
-        angle: f64,
-    }
-    let cells: Vec<Cell> = (0..GRID * GRID)
-        .map(|_| Cell {
-            x: seed.next(),
-            y: seed.next(),
-            tone: 83. + seed.next() * 63. + seed.next() * 37.,
-            rust: js::pow(seed.next(), 6.),
-            angle: seed.next() * 6.28,
-        })
-        .collect();
-    // Drawn by lot in the order of the pixels, so that the rows can be
-    // worked out side by side.
-    let grain: Vec<f64> = (0..SIZE * SIZE).map(|_| seed.next()).collect();
-    let mut pixels = vec![0u8; SIZE * SIZE * 4];
-    let mut normals = vec![0u8; SIZE * SIZE * 4];
-    // Uint8Array truncates; nothing here is negative.
-    let byte = |v: f64| js::to_int32(v) as u8;
-    let cells = &cells;
-    let row = |y: usize, pixels: &mut [u8], normals: &mut [u8], grain: &[f64]| {
-        for x in 0..SIZE {
-            let (a, b) = (x as f64 / pitch, y as f64 / pitch);
-            let i = x * 4;
-            let (mut closest, mut next) = (f64::INFINITY, f64::INFINITY);
-            let (mut c, mut dx, mut dy) = (&cells[0], 0., 0.);
-            let (row, column) = (b.floor() as i32 - 1, a.floor() as i32 - 1);
-            for r in (row..).take_while(|r| *r as f64 <= b + 1.) {
-                for q in (column..).take_while(|q| *q as f64 <= a + 1.) {
-                    let point = &cells[(((r + GRID) % GRID) * GRID + (q + GRID) % GRID) as usize];
-                    let (u, v) = (a - q as f64 - point.x, b - r as f64 - point.y);
-                    let rr = u * u + v * v;
-                    if rr < closest {
-                        next = closest;
-                        closest = rr;
-                        (c, dx, dy) = (point, u, v);
-                    } else if rr < next {
-                        next = rr;
-                    }
-                }
-            }
-            let edge = js::min(1., (next - closest) * 5.);
-            let facet = ((js::atan2(dy, dx) + c.angle) * 0.83).floor() / 0.83 - c.angle;
-            let (nx, ny) = (js::cos(facet), js::sin(facet));
-            let shade = (c.tone + (grain[x] - 0.5) * 43.) * (1. + 0.13 * ny - 0.08 * nx) * (0.55 + 0.45 * edge);
-            pixels[i] = byte(js::min(255., shade * (1. + c.rust * 0.19)));
-            pixels[i + 1] = byte(js::min(255., shade * (0.98 - c.rust * 0.13)));
-            pixels[i + 2] = byte(js::min(255., shade * (0.98 - c.rust * 0.3)));
-            normals[i] = byte(128. + nx * 68.);
-            normals[i + 1] = byte(128. + ny * 68.);
-            normals[i + 2] = 228;
-            normals[i + 3] = 255;
-            pixels[i + 3] = 255;
-        }
-    };
-    // Plain threads: a thread of a shared pool could pick up work that waits
-    // for this very texture.
-    const BAND: usize = SIZE / 8;
-    std::thread::scope(|s| {
-        let bands = pixels.chunks_mut(BAND * SIZE * 4).zip(normals.chunks_mut(BAND * SIZE * 4));
-        for (k, ((pixels, normals), grain)) in bands.zip(grain.chunks(BAND * SIZE)).enumerate() {
-            let row = &row;
-            s.spawn(move || {
-                let rows = pixels.chunks_mut(SIZE * 4).zip(normals.chunks_mut(SIZE * 4));
-                for (y, ((pixels, normals), grain)) in rows.zip(grain.chunks(SIZE)).enumerate() {
-                    row(k * BAND + y, pixels, normals, grain);
-                }
-            });
-        }
-    });
-    [pixels, normals]
-}
 pub(super) const BALLAST: Mat = mat("ballast");
-/// Worked out once, whichever thread or scene asks first.
-static CRUSHED_STONE: LazyLock<Material> = LazyLock::new(|| {
-    let [map, normal_map] = ballast_texels().map(|bytes| Texture {
-        min: Filter::LinearMipLinear,
-        mag: Filter::Linear,
-        mipmaps: true,
-        anisotropy: 8.,
-        ..Texture::pixels(bytes, BALLAST_SIZE as u32, BALLAST_SIZE as u32, Format::Rgba8).repeating()
-    });
-    Material {
-        map: Some(Arc::new(Texture { srgb: true, ..map })),
-        normal_map: Some(Arc::new(normal_map)),
-        roughness: 0.94,
-        ..Material::standard()
-    }
-});
+/// 선로 사이와 구내의 넓은 자갈 바닥. 본선과 같은 사진을 쓴다. 부르는 쪽은 무늬 한 장을 1.5~1.8 m로 깔므로
+/// 사진을 늘려 돌의 크기를 맞춘다. 3/8이라야 무늬를 마흔 장마다 새로 세는 곳에서 이어진다.
 pub fn ballast(kit: &Surfaces) -> Mat {
     if !kit.has(BALLAST) {
-        kit.set("ballast", CRUSHED_STONE.clone());
+        let wide = |t: Option<Arc<Texture>>| t.map(|t| Arc::new(Texture { repeat: v2(0.375, 0.375), ..t.copy() }));
+        let stone = gravel();
+        // 부르는 쪽의 색은 본선의 `BED_TONE`보다 밝다. 그만큼 어둡게 한다.
+        let color = Color::of(0xe0e0e0);
+        kit.set("ballast", Material { map: wide(stone.map.clone()), normal_map: wide(stone.normal_map.clone()), color, ..stone });
     }
     BALLAST
 }

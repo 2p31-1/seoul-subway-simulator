@@ -328,20 +328,27 @@ fn paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>, through: bool) -> V
                 continue;
             }
         }
-        if matches!(key, "Kc" | "Kf") && kind != IntercityKind::Cheongchun {
-            rest(&mut calls, stops);
+        let end = match key {
+            "Kh" => Some("판교"),
+            _ if kind == IntercityKind::Cheongchun => Some("춘천"),
+            "Kc" | "Kf" => Some("청량리"),
+            _ => None,
+        };
+        if let Some(end) = end.filter(|name| positions.get(name).is_some()) {
+            rest(&mut calls, stops, end);
         }
         paths.push(Path { number: row.number, kind, days, calls, forward, via_gm, stop_gm });
     }
     paths
 }
 
-/// Trains that begin or end at Cheongnyangni stand at the platform for a while. How long
-/// is an estimate. Two trains of one direction come at least eight minutes apart.
-fn rest(calls: &mut Vec<Call>, stops: &[(&str, f64)]) {
+/// Trains that begin or end at Cheongnyangni, Chuncheon or Pangyo stand at the platform for a
+/// while. How long is an estimate. Two trains of one direction come at least eight minutes apart,
+/// and no local leaves Pangyo in the twelve minutes before one of these or the four after it.
+fn rest(calls: &mut Vec<Call>, stops: &[(&str, f64)], end: &str) {
     const BEFORE: f64 = 240.;
     const AFTER: f64 = 180.;
-    let ends = |stop: Option<&(&str, f64)>| stop.is_some_and(|s| s.0 == "청량리");
+    let ends = |stop: Option<&(&str, f64)>| stop.is_some_and(|s| s.0 == end);
     if ends(stops.first()) {
         let call = calls[0];
         calls.insert(0, Call { time: call.time - BEFORE, ..call });
@@ -429,7 +436,7 @@ pub(crate) mod tests {
     fn a_train_that_begins_at_cheongnyangni_stands_there_first() {
         let call = |at, time| Call { at, time, pass: false };
         let mut calls = vec![call(500., 27240.), call(9000., 28170.)];
-        rest(&mut calls, &[("청량리", 27240.), ("덕소", 28170.)]);
+        rest(&mut calls, &[("청량리", 27240.), ("덕소", 28170.)], "청량리");
         let clock = |time| IntercityClock { day: 1, time };
         for t in 27000..=27240 {
             assert_eq!(intercity_position(&calls, 1., t as f64), Some(500.));
@@ -438,7 +445,7 @@ pub(crate) mod tests {
         assert_eq!(standing(&calls, Days(1 << 1), clock(27100.)), Some([115., 155.]));
         assert!(intercity_position(&calls, 1., 27270.).unwrap() > 500.);
         let mut calls = vec![call(9000., 1000.), call(500., 1900.)];
-        rest(&mut calls, &[("덕소", 1000.), ("청량리", 1900.)]);
+        rest(&mut calls, &[("덕소", 1000.), ("청량리", 1900.)], "청량리");
         assert_eq!(intercity_position(&calls, -1., 2080.), Some(500.));
     }
     #[test]

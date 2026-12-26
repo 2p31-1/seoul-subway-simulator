@@ -19,18 +19,22 @@ use seoul_port::scene::concourse::station_hall;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::hall_places::{facing, hall_places, spot};
 use seoul_port::scene::land::{Land, Surface};
+use seoul_port::scene::other_lines::stop_level;
 use seoul_port::scene::passages::Arrival;
+use seoul_port::scene::passengers::gate_lines;
 use seoul_port::scene::person::Controls;
 use seoul_port::scene::platform_access::{PlatformExit, platform_exits};
 use seoul_port::scene::clearance::Clearance;
 use seoul_port::scene::seoul_land::{LandData, SeoulLand};
 use seoul_port::scene::solids::{Solids, shells};
+use seoul_port::scene::cityscape::beside_building;
 use seoul_port::scene::subway_entrances::{Entry, at_entrance, doorstep, entrance_levels, entrances};
 use seoul_port::scene::world::RailWorld;
 use seoul_port::scene::world::stage::Stage;
 use seoul_port::scene::world::view::Mode;
 use seoul_port::seoul::environment::{Preferences, Quality, Weather, environmental_start};
 use seoul_port::seoul::guro_profile::guro_local;
+use seoul_port::seoul::map::l1::{road_kind, south_turn};
 use seoul_port::seoul::network::{Database, departure, seoul_network};
 use seoul_port::seoul::service::{Booking, available, corridor, read_runs, runs_file};
 use seoul_port::simulation::{self, Cause, Phase, Simulation};
@@ -196,8 +200,11 @@ fn every_place_of_every_service_can_be_built() {
             for run in runs.iter().filter(|r| r.key == corridor(key) && r.dir == dir && r.calls.len() > 1) {
                 let booking = Booking { run: run.clone(), at: 0, day, runs: runs.clone() };
                 let stop = |i: f64| stops.get((i as usize).wrapping_sub(shift));
+                let names: Vec<&str> = stops.iter().map(|s| s.name.as_str()).collect();
                 let odd = [
                     guro_local(Some(&booking)).then_some("구로 착발"),
+                    south_turn(key, &names, run),
+                    road_kind(key, &names, run),
                     (key == "Kd" && run.calls.iter().any(|c| stop(c.station).is_some_and(|s| s.name == "오이도"))).then_some("오이도"),
                     run.calls.iter().skip(1).any(|c| c.arr == 0. && stop(c.station).is_some_and(|s| s.code == "K119")).then_some("중랑 통과"),
                 ];
@@ -496,6 +503,81 @@ fn every_stair_can_be_walked() {
     });
 }
 
+/// 김포공항의 네 층을 한 번에 이어 걷는다. 지하 4층에서 3층을 지나 2층까지 갔다가 되돌아오고,
+/// 지하 3층의 개찰구를 지나 5호선으로 가는 계단을 오른다. 자리는 역 가운데에서 동쪽으로, 9호선
+/// 선로에서 섬 쪽으로, 지하 3층 바닥에서 위로 잰 값이다.
+#[test]
+fn the_floors_of_gimpo_airport_are_joined() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let mut sim = local(&db, &net, "K9X", 1.);
+    let course = sim.course.clone();
+    let c = &*course;
+    let st = c.stations.iter().find(|st| st.stop.code == "902").unwrap();
+    place(&mut sim, st.d);
+    let (mut world, mut stage) = open(&sim, &net);
+    world.switch_to(&sim, Mode::Free, &mut stage);
+    let mut now = 1e6;
+    draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+    let floor = c.line.train.floor - 0.026;
+    let spot = |[east, u, y]: [f64; 3]| {
+        let d = st.d + east;
+        let p = c.place(d, st.side * u * c.layout_sign(d), floor + y);
+        v3(p.x, p.y, p.z)
+    };
+    // 이른 곳까지의 점의 수.
+    let mut walk = |path: &[[f64; 3]]| {
+        let (a, b) = (spot(path[0]), spot(path[1]));
+        world.arrive(Arrival { feet: v3(a.x, a.y + 0.1, a.z), yaw: (a.x - b.x).atan2(a.z - b.z), d: st.d + path[0][0], way: None });
+        for _ in 0..2 {
+            draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+        }
+        for (i, goal) in path.iter().enumerate().skip(1) {
+            let q = spot(*goal);
+            let mut there = false;
+            for _ in 0..30 * 30 {
+                let (eye, feet) = (world.view.flight.person.eye, world.view.flight.person.feet);
+                if (eye.x - q.x).hypot(eye.z - q.z) < 0.5 {
+                    there = (feet - q.y).abs() < 0.3;
+                    break;
+                }
+                world.view.flight.person.yaw = (eye.x - q.x).atan2(eye.z - q.z);
+                world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+            }
+            if !there {
+                let p = &world.view.flight.person;
+                println!("{goal:?}에 닿지 못함: {:.1} m 남음, 높이 {:+.1} m", (p.eye.x - q.x).hypot(p.eye.z - q.z), p.feet - q.y);
+                return i;
+            }
+        }
+        path.len()
+    };
+    let (mid, aside) = (10.625, 17.4);
+    for lane in [-2.7, -0.9, 0.9, 2.7] {
+        let u = mid + lane;
+        let mut path = vec![
+            [-10., mid, -6.9], [-23., u, -6.9], [-45.5, u, 0.], [-45.5, aside, 0.], [-20., aside, 0.],
+            [-20., u, 0.], [-44., u, 6.9], [-47., mid, 6.9],
+        ];
+        assert_eq!(walk(&path), path.len(), "올라가기, 줄 {lane}");
+        path.reverse();
+        assert_eq!(walk(&path), path.len(), "내려가기, 줄 {lane}");
+    }
+    // 개찰구 사이의 어느 한 칸으로는 지나간다.
+    let lanes = (-20..=20).map(|i| mid + f64::from(i) * 0.3);
+    let open = lanes.filter(|&u| walk(&[[-80., u, 0.], [-93., u, 0.]]) == 2).collect::<Vec<_>>();
+    println!("개찰구를 지난 자리 {open:.1?}");
+    assert!(!open.is_empty(), "개찰구가 모두 막혔다");
+    for u in [2.5, 4.75, 6.35].map(|o| mid + o) {
+        let mut path = vec![[-100., mid, 0.], [-134., u, 0.], [-157.5, u, 6.9], [-164., mid + 4., 6.9]];
+        assert_eq!(walk(&path), path.len(), "5호선 쪽으로 오르기, {u}");
+        path.reverse();
+        assert_eq!(walk(&path), path.len(), "5호선 쪽에서 내려오기, {u}");
+    }
+}
+
 /// 걷기 시험이 막힌 길을 놓치지 않는지 본다. 계단과 개찰구의 가운데에 벽을 세우면, 그냥은
 /// 끝까지 걷던 길이 모두 실패해야 한다. 대합실로 이어지는 계단은 내려올 때도 막혀야 한다.
 /// 다른 시험의 바탕이라 노선마다 도는 시험들과 달리 늘 돌린다. 몇 분 걸린다.
@@ -577,10 +659,12 @@ fn walk_halls(db: &Arc<Database>, net: &Arc<Network>, key: &str, dir: f64, wante
             draw(world, stage, &sim, &noon(), &mut now, 0.);
             draw(world, stage, &sim, &noon(), &mut now, 0.);
         };
-        for (i, way) in places.ways.iter().enumerate() {
-            println!("{name} 길 {i}: {}", way.line.iter().map(|&p| local(p)).collect::<Vec<_>>().join(" "));
-            let back: Vec<_> = way.line.iter().rev().copied().collect();
-            for (how, line) in [("나감", &way.line), ("들어옴", &back)] {
+        // 길마다, 그리고 승객이 지나는 개찰구 칸마다.
+        let lines: Vec<Vec<_>> = places.ways.iter().map(|way| way.line.clone()).chain(gate_lines(c, st, &hall).into_iter().map(Vec::from)).collect();
+        for (i, line) in lines.iter().enumerate() {
+            println!("{name} 길 {i}: {}", line.iter().map(|&p| local(p)).collect::<Vec<_>>().join(" "));
+            let back: Vec<_> = line.iter().rev().copied().collect();
+            for (how, line) in [("나감", line), ("들어옴", &back)] {
                 arrive(&mut world, &mut stage, line[0], line[1]);
                 for leg in line.windows(2) {
                     let q = spot(&hall, c, leg[1]);
@@ -638,6 +722,328 @@ fn the_hall_ways_of_bongeunsa_are_free() {
         walk_halls(&db, &net, "K9", dir, Some("봉은사"), &mut failed);
     }
     assert!(failed.is_empty(), "막힌 길과 자리: {failed:#?}");
+}
+
+/// 옥수역 3호선 승강장과 경의중앙선 승강장 사이를 통로로 오간다. 두 노선의 장면에서, 양방향 열차로 모두 걷는다.
+/// 통로는 앱의 모습에서만 열려 있다. 걷다가 거리로 자리가 바뀌어도 실패다.
+#[cfg(feature = "app-look")]
+#[test]
+fn the_transfer_at_oksu_is_free() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    // `p`에서 `q` 쪽으로 `t`, 그 왼쪽으로 `u` 떨어진 자리.
+    let on = |p: [f64; 2], q: [f64; 2], t: f64, u: f64, y: f64| {
+        let (dx, dz) = (q[0] - p[0], q[1] - p[1]);
+        let len = dx.hypot(dz);
+        v3(p[0] + (t * dx + u * dz) / len, y, p[1] + (t * dz - u * dx) / len)
+    };
+    // 대합실 가운데, 나가는 곳 사이, 통로 앞, 꺾이는 곳, 경의중앙선 대합실 앞과 안.
+    let middle = [
+        v3(3488., 23.75, 2718.),
+        v3(3490.7, 23.75, 2723.4),
+        v3(3520., 23.75, 2779.2),
+        v3(3548., 23.76, 2766.),
+        v3(3592.1, 23.76, 2820.4),
+        v3(3596.3, 23.77, 2825.9),
+    ];
+    let mut failed = vec![];
+    for (key, code) in [("K3", "335"), ("Kc", "K114")] {
+        for dir in [1., -1.] {
+            let mut sim = local(&db, &net, key, dir);
+            let course = sim.course.clone();
+            let c = &*course;
+            let st = c.stations.iter().find(|st| st.stop.code == code).unwrap();
+            place(&mut sim, st.d);
+            let (mut world, mut stage) = open(&sim, &net);
+            world.switch_to(&sim, Mode::Free, &mut stage);
+            let mut now = 1e6;
+            draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+            // 달리는 노선의 계단은 등록된 자리에서, 다른 노선의 계단은 모형의 자리에서 잡는다. 승강장이 먼저다.
+            let own: Vec<[Vector3; 2]> = platform_exits(c, st).iter().map(|e| {
+                let ahead = (e.end_d - e.d).signum();
+                let (beyond, y) = if key == "K3" { (3.3, 23.75) } else { (0.8, 23.76) };
+                let (p, q) = (c.place(e.d - ahead, e.x, e.y), c.place(e.end_d + ahead * beyond, e.end_x, 0.));
+                [v3(p.x, p.y, p.z), v3(q.x, y, q.z)]
+            }).collect();
+            assert!(!own.is_empty(), "{key} {dir}: 승강장 계단이 없다");
+            let other: Vec<[Vector3; 2]> = if key == "K3" {
+                let (p, q) = ([3586.9, 2841.7], [3618.2, 2816.7]);
+                [(-1., -1.), (-1., 1.), (1., -1.), (1., 1.)].map(|(s, e)| [(19.1, 17.245), (4.2, 23.79)].map(|(t, y)| on(p, q, 20.03 + e * t, s * 8.29, y))).to_vec()
+            } else {
+                let (p, q) = ([3480.4, 2700.8], [3488.4, 2718.9]);
+                [-1., 1.].map(|s| [(1., 28.935), (17.2, 23.75)].map(|(t, y)| on(p, q, t, s * 5.74, y))).to_vec()
+            };
+            let (upper, lower) = if key == "K3" { (&own, &other) } else { (&other, &own) };
+            for (i, low) in lower.iter().enumerate() {
+                let high = &upper[i % upper.len()];
+                let there: Vec<Vector3> = high.iter().chain(&middle).chain(low.iter().rev()).copied().collect();
+                let back: Vec<Vector3> = there.iter().rev().copied().collect();
+                for (how, line) in [("경의중앙선으로", &there), ("3호선으로", &back)] {
+                    let (p, q) = (line[0], line[1]);
+                    let mut d = st.d;
+                    for _ in 0..20 {
+                        let at = c.frame(d);
+                        d += (p.x - at.x) * at.dx + (p.z - at.z) * at.dz;
+                    }
+                    world.arrive(Arrival { feet: v3(p.x, p.y + 0.1, p.z), yaw: facing(p, q), d, way: None });
+                    draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                    draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                    for (n, &q) in line.iter().enumerate().skip(1) {
+                        let left = |world: &RailWorld| {
+                            let person = &world.view.flight.person;
+                            (person.eye.x - q.x).hypot(person.eye.z - q.z).max((person.feet - q.y).abs())
+                        };
+                        let mut moved = false;
+                        for _ in 0..30 * 40 {
+                            if left(&world) < 0.35 || moved {
+                                break;
+                            }
+                            let eye = world.view.flight.person.eye;
+                            world.view.flight.person.yaw = facing(eye, q);
+                            world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+                            let next = world.view.flight.person.eye;
+                            moved = (next.x - eye.x).hypot(next.z - eye.z) > 3.;
+                        }
+                        if moved || left(&world) >= 0.35 {
+                            let why = if moved { "거리로 나감".to_string() } else { blockers(&world, &stage) };
+                            println!("{key} {dir} 계단 {i} {how}: {n}번째 자리 앞 {:.1} m에서 멈춤. {why}", left(&world));
+                            failed.push(format!("{key} {dir} 계단 {i} {how} {n}번째"));
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "막힌 자리: {failed:#?}");
+}
+
+/// 회기역 1호선 승강장과 경의중앙·경춘선 승강장 사이를 선로 위 대합실로 오간다. 세 노선의 장면에서, 양방향 열차로
+/// 양쪽을 걷는다. 개찰구 안쪽만 지난다. 걷다가 거리로 자리가 바뀌어도 실패다.
+#[cfg(feature = "app-look")]
+#[test]
+fn the_transfer_at_hoegi_is_free() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let mut failed = vec![];
+    for (key, code) in [("Kc", "K118"), ("Kf", "K118"), ("K1", "123")] {
+        for dir in [1., -1.] {
+            let mut sim = local(&db, &net, key, dir);
+            let course = sim.course.clone();
+            let c = &*course;
+            let st = c.stations.iter().find(|st| st.stop.code == code).unwrap();
+            place(&mut sim, st.d);
+            let (mut world, mut stage) = open(&sim, &net);
+            world.switch_to(&sim, Mode::Free, &mut stage);
+            let mut now = 1e6;
+            draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+            let hall = station_hall(c, st).expect("회기의 대합실");
+            assert_eq!(hall.flights.len(), 2, "{key} {dir}: 두 승강장의 계단이 대합실에 닿지 않는다");
+            // 승강장 끝 계단 앞과, 계단을 다 오른 대합실 안. 두 자리 모두 개찰구 안쪽이다.
+            let floor = c.line.train.floor - 0.026;
+            let [p, q] = [0, 1].map(|i| {
+                let flight = &hall.flights[i];
+                let head = hall.well[1] + 1.4;
+                assert!(head < hall.gate - 1.);
+                [(flight.d - 1.4, floor), (head, hall.y)].map(|(d, y)| hall.place(c, d, flight.x, y))
+            });
+            let there = [p[0], p[1], q[1], q[0]];
+            let back = [q[0], q[1], p[1], p[0]];
+            for (how, line) in [("첫 승강장에서", there), ("둘째 승강장에서", back)] {
+                let mut d = st.d;
+                for _ in 0..20 {
+                    let at = c.frame(d);
+                    d += (line[0].x - at.x) * at.dx + (line[0].z - at.z) * at.dz;
+                }
+                let feet = v3(line[0].x, line[0].y + 0.1, line[0].z);
+                world.arrive(Arrival { feet, yaw: facing(line[0], line[1]), d, way: None });
+                draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                for (n, &goal) in line.iter().enumerate().skip(1) {
+                    let left = |world: &RailWorld| {
+                        let person = &world.view.flight.person;
+                        (person.eye.x - goal.x).hypot(person.eye.z - goal.z).max((person.feet - goal.y).abs())
+                    };
+                    let mut moved = false;
+                    for _ in 0..30 * 40 {
+                        if left(&world) < 0.35 || moved {
+                            break;
+                        }
+                        let eye = world.view.flight.person.eye;
+                        world.view.flight.person.yaw = facing(eye, goal);
+                        world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+                        let next = world.view.flight.person.eye;
+                        moved = (next.x - eye.x).hypot(next.z - eye.z) > 3.;
+                    }
+                    if moved || left(&world) >= 0.35 {
+                        let why = if moved { "거리로 나감".to_string() } else { blockers(&world, &stage) };
+                        println!("{key} {dir} {how}: {n}번째 자리 앞 {:.1} m에서 멈춤. {why}", left(&world));
+                        failed.push(format!("{key} {dir} {how} {n}번째"));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "막힌 자리: {failed:#?}");
+}
+
+/// 능곡역 경의중앙선 승강장과 서해선 승강장 사이를 한 대합실로 오간다. 두 노선의 장면에서, 양방향 열차로 두 노선의
+/// 승강장을 짝지어 모두 걷는다. 개찰구 안쪽만 지난다. 걷다가 거리로 자리가 바뀌어도 실패다.
+#[cfg(feature = "app-look")]
+#[test]
+fn the_transfer_at_neunggok_is_free() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let mut failed = vec![];
+    for (key, code) in [("Kc", "K321"), ("KcS", "K321"), ("Ki", "S12")] {
+        for dir in [1., -1.] {
+            let mut sim = local(&db, &net, key, dir);
+            let course = sim.course.clone();
+            let c = &*course;
+            let st = c.stations.iter().find(|st| st.stop.code == code).unwrap();
+            place(&mut sim, st.d);
+            let (mut world, mut stage) = open(&sim, &net);
+            world.switch_to(&sim, Mode::Free, &mut stage);
+            let mut now = 1e6;
+            draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+            let hall = station_hall(c, st).expect("능곡의 대합실");
+            assert_eq!(hall.flights.len(), 4, "{key} {dir}: 네 승강장의 계단이 대합실에 닿지 않는다");
+            // 승강장 끝 계단 앞과, 계단을 다 오른 대합실 안. 두 자리 모두 개찰구 안쪽이다.
+            let floor = c.line.train.floor - 0.026;
+            let head = hall.well[1] + 1.4;
+            assert!(head < hall.gate - 1.);
+            let ends = |i: usize| {
+                let flight = &hall.flights[i];
+                [(flight.d - 1.4, floor), (head, hall.y)].map(|(d, y)| hall.place(c, d, flight.x, y))
+            };
+            // 계단은 왼쪽부터 경의중앙선, 서해선 둘, 경의중앙선이다.
+            for (from, to) in [(0, 1), (0, 2), (3, 1), (3, 2), (1, 0), (2, 0), (1, 3), (2, 3)] {
+                let ([a, b], [z, y]) = (ends(from), ends(to));
+                let line = [a, b, y, z];
+                let mut d = st.d;
+                for _ in 0..20 {
+                    let at = c.frame(d);
+                    d += (line[0].x - at.x) * at.dx + (line[0].z - at.z) * at.dz;
+                }
+                let feet = v3(line[0].x, line[0].y + 0.1, line[0].z);
+                world.arrive(Arrival { feet, yaw: facing(line[0], line[1]), d, way: None });
+                draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                for (n, &goal) in line.iter().enumerate().skip(1) {
+                    let left = |world: &RailWorld| {
+                        let person = &world.view.flight.person;
+                        (person.eye.x - goal.x).hypot(person.eye.z - goal.z).max((person.feet - goal.y).abs())
+                    };
+                    let mut moved = false;
+                    for _ in 0..30 * 60 {
+                        if left(&world) < 0.35 || moved {
+                            break;
+                        }
+                        let eye = world.view.flight.person.eye;
+                        world.view.flight.person.yaw = facing(eye, goal);
+                        world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+                        let next = world.view.flight.person.eye;
+                        moved = (next.x - eye.x).hypot(next.z - eye.z) > 3.;
+                    }
+                    if moved || left(&world) >= 0.35 {
+                        let why = if moved { "거리로 나감".to_string() } else { blockers(&world, &stage) };
+                        println!("{key} {dir} 계단 {from}에서 {to}: {n}번째 자리 앞 {:.1} m에서 멈춤. {why}", left(&world));
+                        failed.push(format!("{key} {dir} 계단 {from}에서 {to} {n}번째"));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "막힌 자리: {failed:#?}");
+}
+
+/// 도봉산역의 7호선 승강장에서 1호선 두 승강장까지 걸어갔다가 돌아온다. 자리는
+/// `dobongsan_transfer.rs`의 s(남쪽), u(동쪽)로 적고, 높이는 두 노선의 레일에서 읽는다. 걷다가 거리로 자리가
+/// 바뀌어도 실패다.
+#[cfg(feature = "app-look")]
+#[test]
+fn the_transfer_at_dobongsan_is_free() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let spot = |[s, u, y]: [f64; 3]| {
+        let (sin, cos) = 0.0653_f64.sin_cos();
+        v3(6025. + s * sin + u * cos, y, -13634. + s * cos - u * sin)
+    };
+    // 7호선 승강장, 통로 끝, 계단 밑, 대합실, 1호선 승강장으로 내려가는 계단.
+    let way = |u: f64, [seven, one, hall]: [f64; 3]| {
+        [
+            [-47.4, 28.2, seven],
+            [-45., 18.3, seven],
+            [-41.7, 18.3, seven],
+            [-25.6, 18.3, hall],
+            [-25.6, u, hall],
+            [-43.2, u, one],
+            [-50., u, one],
+        ]
+        .map(spot)
+    };
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let mut sim = local(&db, &net, "K7", dir);
+        let course = sim.course.clone();
+        let c = &*course;
+        let d = c.stations.iter().find(|s| s.stop.code == "710").unwrap().d;
+        let rail = stop_level(c, "K1", "113").expect("1호선의 레일");
+        let levels = [c.frame(d).y + c.line.train.floor - 0.026, rail + 1.12, rail + 8.02];
+        let slope = ((levels[2] - levels[0]) / 13.5).atan().to_degrees();
+        println!("{dir}: 7호선 {:.2}, 1호선 {:.2}, 대합실 {:.2}, 통로 계단 {slope:.1}도", levels[0], levels[1], levels[2]);
+        assert!((0. ..=35.).contains(&slope), "통로 계단이 {slope:.1}도다");
+        place(&mut sim, d);
+        let (mut world, mut stage) = open(&sim, &net);
+        world.switch_to(&sim, Mode::Free, &mut stage);
+        let mut now = 1e6;
+        draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+        for u in [7.6, -7.6] {
+            let out = way(u, levels);
+            let mut back = out;
+            back.reverse();
+            for (how, line) in [("1호선으로", out), ("7호선으로", back)] {
+                let (p, q) = (line[0], line[1]);
+                world.arrive(Arrival { feet: v3(p.x, p.y + 0.1, p.z), yaw: facing(p, q), d, way: None });
+                draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+                for (i, &q) in line.iter().enumerate().skip(1) {
+                    let left = |world: &RailWorld| {
+                        let person = &world.view.flight.person;
+                        (person.eye.x - q.x).hypot(person.eye.z - q.z).max((person.feet - q.y).abs())
+                    };
+                    let mut moved = false;
+                    for _ in 0..30 * 40 {
+                        if left(&world) < 0.35 || moved {
+                            break;
+                        }
+                        let eye = world.view.flight.person.eye;
+                        world.view.flight.person.yaw = facing(eye, q);
+                        world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+                        let next = world.view.flight.person.eye;
+                        moved = (next.x - eye.x).hypot(next.z - eye.z) > 3.;
+                    }
+                    if moved || left(&world) >= 0.35 {
+                        let why = if moved { "거리로 나감".to_string() } else { blockers(&world, &stage) };
+                        println!("{dir} {u} {how} {i}: {:.1} m 앞에서 멈춤. {why}", left(&world));
+                        failed.push(format!("{dir} {u} {how} {i}"));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "막힌 자리: {failed:#?}");
 }
 
 /// `x`, `z`에서 `reach` 안에 있어 사람을 막을 수 있는 것. 재질과 닿은 자리(세계 좌표), 발에서 잰 높이를 적는다.
@@ -764,19 +1170,26 @@ fn every_exit_can_be_entered() {
                     format!("앞 {:.1} 옆 {:.1} 높이 {:.1}", x * s + z * k, x * k - z * s, person.feet - from.1)
                 };
                 // 보도 높이로 올린 출구는 보도에서 걸어 올라갈 수 있어야 한다. 가로등이나
-                // 정류장이 막는 자리가 있으므로 둘레의 보도 여덟 곳까지 차례로 본다.
+                // 정류장이 막는 자리가 있으므로 둘레의 보도 스물네 곳까지 차례로 본다.
                 let (s, k) = e.yaw.sin_cos();
                 let at = |u: f64, v: f64| (e.x + k * u + s * v, e.z - s * u + k * v);
                 let door = at(0., -e.length / 2. - 1.);
                 let step = doorstep(&*land, e, door.0, door.1);
                 if step > land.ground(door.0, door.1) + 0.01 {
                     println!("  출구 {name} 올림 {:.2} m, 바닥 {step:.2}", step - land.ground(door.0, door.1));
-                    let from: Vec<_> = [7., 10., 5., 13.].into_iter().flat_map(|far| (0..16).map(move |i| (far, f64::from(i) * std::f64::consts::PI / 8.)))
+                    let mut from: Vec<_> = [7., 10., 5., 13.].into_iter().flat_map(|far| (0..32).map(move |i| (far, f64::from(i) * std::f64::consts::PI / 16.)))
                         .map(|(far, turn)| (door.0 + turn.sin() * far, door.1 + turn.cos() * far))
                         .filter(|(x, z)| !at_entrance(*x, *z, 0.5) && land.paving(*x, *z).is_finite())
-                        .take(8)
                         .collect();
+                    // 건물이 보도를 덮은 자리에는 설 수 없다. 거기서 떠나면 건물 안에서 벽에 막힌다.
+                    let paved = from.len();
+                    from.retain(|(x, z)| !beside_building(*x, *z, 0.4));
+                    // 똑바로 걷기만 하므로 출구의 뒤나 옆에서 떠나면 제 벽에 막힌다. 앞쪽부터 본다.
+                    let ahead = |&(x, z): &(f64, f64)| ((x - door.0) * s + (z - door.1) * k) / (x - door.0).hypot(z - door.1);
+                    from.sort_by(|a, b| ahead(a).total_cmp(&ahead(b)));
+                    from.truncate(24);
                     let mut left = f64::INFINITY;
+                    let mut tried = vec![];
                     for (x, z) in &from {
                         let feet = v3(*x, land.paving(*x, *z).max(land.ground(*x, *z)) + 0.2, *z);
                         world.arrive(Arrival { feet, yaw: 0., d: way[0].d, way: None });
@@ -784,16 +1197,28 @@ fn every_exit_can_be_entered() {
                         let near = toward(&mut world, door.0, door.1, 7);
                         let v = 2.6 - e.length / 2.;
                         let inside = at(0., v);
-                        left = left.min(if near == 0. { 0. } else { toward(&mut world, inside.0, inside.1, 4) });
+                        // 출구에서 본 자리(옆, 안쪽)와 높이.
+                        let own = |x: f64, z: f64| format!("({:.1}, {:.1})", (x - e.x) * k - (z - e.z) * s, (x - e.x) * s + (z - e.z) * k);
+                        let stood = |world: &RailWorld| {
+                            let person = &world.view.flight.person;
+                            format!("{} 높이 {:.2} [{}]", own(person.eye.x, person.eye.z), person.feet, blockers(world, &stage))
+                        };
+                        let first = stood(&world);
+                        let rest = if near == 0. { 0. } else { toward(&mut world, inside.0, inside.1, 4) };
+                        left = left.min(rest);
                         if left == 0. {
                             break;
                         }
+                        tried.push(format!("  {}에서 떠나 문 앞까지 {near:.1} m: {first}, 안까지 {rest:.1} m: {}", own(*x, *z), stood(&world)));
                     }
-                    if from.is_empty() {
+                    if from.is_empty() && paved > 0 {
+                        say("거리에서, 보도가 모두 건물 안", 1.);
+                    } else if from.is_empty() {
                         println!("{key} {dir} {} 출구 {name} 거리에서: 둘레에 보도 없음", st.stop.name);
                     } else {
                         if !say("거리에서", left) {
                             println!("  막은 것: {}", blockers(&world, &stage));
+                            tried.iter().for_each(|line| println!("{line}"));
                         }
                     }
                 }

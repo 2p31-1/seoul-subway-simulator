@@ -32,6 +32,10 @@ fn way(site: &Site, _sim: &SignalState) -> Option<u8> {
 }
 /// The row for a way: left, upright or right of the one that goes straight on.
 fn row(site: &Site, way: u8, sim: &SignalState) -> u8 {
+    if site.kind == Kind::RouteArrows {
+        // The left and the right of two.
+        return way * 2;
+    }
     if site.kind != Kind::RouteRows {
         return way;
     }
@@ -48,10 +52,12 @@ pub fn display(site: &Site, sim: &SignalState) -> Display {
     };
     match site.kind {
         // Dark while its signal is at danger.
-        Kind::RouteRows | Kind::RouteText => {
-            let open = aspect.is_some_and(|a| a != Aspect::R);
+        Kind::RouteRows | Kind::RouteText | Kind::RouteArrows => {
+            // Est.: two arrows say nothing of one way or of three.
+            let told = site.kind != Kind::RouteArrows || matches!(site.control, Watch::Way { ways: 2, .. });
+            let open = told && aspect.is_some_and(|a| a != Aspect::R);
             let way = if open { way(site, sim).map(|w| row(site, w, sim)) } else { None };
-            // The ways share the lamp in the middle.
+            // The ways share the lamps in the middle and below it.
             Display { aspect: aspect.filter(|_| way.is_some()), way, ..Display::default() }
         }
         Kind::Shunt { .. } => Display { shunt: Some(false), ..Display::default() },
@@ -70,7 +76,7 @@ pub fn colour(bulb: Bulb, shown: &Display) -> Option<Color> {
         Bulb::Yellow => (aspect(&[Y, YY, YG]), AMBER),
         Bulb::Second => (aspect(&[YY]), AMBER),
         // Level at danger, slanting for every restriction, upright for proceed.
-        // Every row of a route indicator shares the lamp in the middle too.
+        // Every row of a route indicator shares two such lamps too.
         Bulb::Centre => (shown.aspect.is_some() || shown.way.is_some(), WHITE),
         Bulb::Level => (aspect(&[R]), WHITE),
         Bulb::Slant => (aspect(&[Y, YY, YG]), WHITE),

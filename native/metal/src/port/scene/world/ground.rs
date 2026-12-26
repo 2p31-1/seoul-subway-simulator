@@ -21,6 +21,7 @@ use crate::scene::cheonggye::cheonggye_banks;
 use crate::scene::oksu_park::oksu_park;
 use crate::scene::stations::iris_garden::iris_garden;
 use crate::scene::powerlines;
+use crate::scene::props::placing::CrossingBarriers;
 use crate::scene::road_bank::{terrain_cells, terrain_name};
 use crate::scene::road_features::load_road_features;
 use crate::scene::road_grade::Clear;
@@ -81,6 +82,7 @@ pub struct StreetPiece {
     walkers: Vec<Walker>,
     /// Holds the labels on the shared sheet.
     signs: StreetSigns,
+    barriers: Option<CrossingBarriers>,
 }
 pub enum BuiltPlot {
     Model(Model),
@@ -269,7 +271,8 @@ impl Grounds {
                 self.skin(cell);
             }
         }
-        let tile = RoadTile::new(&self.source, &b, cell, &streets);
+        let mut tile = RoadTile::new(&self.source, &b, cell, &streets);
+        let barriers = CrossingBarriers::attach(&land.course, &mut tile.street);
         korean_stalls(&b, land, i as f64, j as f64);
         let banks = batch("Fields");
         let planting = self.planting();
@@ -293,6 +296,7 @@ impl Grounds {
             lanes: tile.traffic,
             walkers: tile.walkers,
             signs: tile.signs,
+            barriers,
         }
     }
     fn far(&self, (i, j): Cell) -> Model {
@@ -371,6 +375,7 @@ struct Street {
     lanes: Vec<Arc<TrafficLane>>,
     walkers: Vec<Walker>,
     _signs: StreetSigns,
+    barriers: Option<CrossingBarriers>,
     serial: u64,
 }
 /// As they were put in, like a `Map` of the web. The vehicles of the first
@@ -600,6 +605,18 @@ impl GroundStream {
         self.traffic.shut.clear();
         self.traffic.shut.extend(sites);
     }
+    /// Move the barriers and lamps of the level crossings on the streets.
+    pub fn raise(&mut self, poses: &[crate::scene::gyeongwon_river::Pose], sink: &mut dyn SceneSink) {
+        for s in self.streets.values_mut() {
+            if let Some(barriers) = &mut s.barriers
+                && let Some(pose) = poses.get(barriers.site)
+            {
+                for (draw, first, list) in barriers.update(*pose) {
+                    sink.write_instances(s.fixtures.id, draw, first, list);
+                }
+            }
+        }
+    }
     /// The vehicles. Call it after the new tiles have been accepted: lanes
     /// fill with cars when the traffic first hears of them.
     pub fn drive(&mut self, view: &GroundView, prefs: &Preferences, sink: &mut dyn SceneSink) {
@@ -675,10 +692,10 @@ impl GroundStream {
             BuiltPlot::Model(model) => model,
             BuiltPlot::Street(piece) => {
                 let Plot::Street(cell) = plot else { unreachable!("a street for another plot") };
-                let StreetPiece { mut street, mut fields, mut pavement, mut fixtures, lanes, walkers, mut signs } = *piece;
+                let StreetPiece { mut street, mut fields, mut pavement, mut fixtures, lanes, walkers, mut signs, barriers } = *piece;
                 signs.claim([&mut pavement, &mut fixtures, &mut fields, &mut street]);
                 let [pavement, fixtures, fields, street] = [pavement, fixtures, fields, street].map(|m| Shown::new(m, sink));
-                let street = Street { street, fields, pavement, fixtures, lanes, walkers, _signs: signs, serial: self.serials };
+                let street = Street { street, fields, pavement, fixtures, lanes, walkers, _signs: signs, barriers, serial: self.serials };
                 self.serials += 1;
                 if self.flags != [true; 3] {
                     street.show(self.flags, sink);
