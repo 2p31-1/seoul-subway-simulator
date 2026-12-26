@@ -1425,10 +1425,12 @@ fn gap_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, open_bank: bool
     let apart = |d: f64| right(d) - left(d) - 2. * SLAB;
     let shallow = [a, z].iter().any(|d| c.surface_level(*d) - c.frame(*d).y < 0.8);
     let (mut a, mut z) = (a, z);
-    if shallow && (built || open_bank && !one_bed(c, a, z, left, right)) {
+    let shared = open_bank && one_bed(c, a, z, left, right);
+    // The bank before Sangnoksu carries no other line, but its two roads part all the same.
+    if shallow && !shared && (built || open_bank && c.line.code != "K4") {
         return;
     }
-    if shallow && !open_bank {
+    if shallow && !shared {
         let st = c.nearest((a + z) / 2.);
         let [from, to] = [-1., 1.].map(|side| platform_end(c, st, side));
         if a < from { z = js::min(z, from) } else { a = js::max(a, to) }
@@ -1440,7 +1442,7 @@ fn gap_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, open_bank: bool
         return;
     }
     // 둑에서는 loop_fill의 자갈(-0.42)과 풀(-0.4) 밑에 깐다.
-    let top = if shallow && open_bank { -0.43 } else { -0.39 };
+    let top = if shallow && shared { -0.43 } else { -0.39 };
     let centre = |d: f64| (left(d) + right(d)) / 2.;
     let half = |d: f64| js::max(0.02, apart(d)) / 2. + 0.15;
     // 무늬는 늘이기 전의 너비로 깔리므로 가운데의 실제 너비를 쓴다.
