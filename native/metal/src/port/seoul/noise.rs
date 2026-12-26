@@ -490,6 +490,11 @@ fn build() -> Vec<(&'static str, Section)> {
         // The same ribs on a retaining wall beyond the siding between Cheongnyangni and
         // Hoegi (xd6NO3G6Lh8 3156, 3174 s). Height and distance are judged by eye.
         ("cutRib", Section { setback: 7.6, ..section(&[(3.9, 0xa8a194, Slab), (5.9, 0x9b958a, Vertical)], 0x86817a, 2., 0., 0.28) }),
+        // Between Hoegi and the first road bridge towards Cheongnyangni: the same ribs on a high
+        // stained wall right beside the track, and past the bridge a low wall under a bank grown
+        // over (xd6NO3G6Lh8 3129-3138 and 3144-3147 s). Heights by the portals of the masts, est.
+        ("tallRib", section(&[(3.5, 0xa8a194, Slab), (7., 0x9b958a, Vertical)], 0x86817a, 2., 0., 0.28)),
+        ("ivyCut", section(&[(2.4, 0x9c9588, Slab), (6.4, 0xffffff, Creeper)], 0x4d5a3c, 5., 0., 0.28)),
         // Pale sheets a metre high with grey ones among them, outside the tracks north of
         // Sungkyunkwan University (2535, by night). Bays and height by the gauge of the rails.
         ("patchTall", Section { setback: 5.2, ..section(&[(1.1, 0xd8d2c0, Vertical), (2.2, 0xd8d2c0, Vertical), (3.3, 0xd8d2c0, Vertical), (4.4, 0xd8d2c0, Vertical)], 0xa9a59a, 4., 0., 0.) }),

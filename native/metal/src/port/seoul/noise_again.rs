@@ -15,6 +15,9 @@ const BARRED: [(&str, &str); 6] =
 /// These begin where the film shows one tube only (2547-2556 s) or a net (2691 s).
 const OTHERWISE: [(&str, f64); 2] = [("갈매", 0.079), ("신내", 0.039)];
 
+/// Where the high wall before Hoegi comes down to the low one by the platforms.
+const TALL: f64 = 0.905;
+
 /// The runs of the tables between two stations, `from` being nearer to Seoul.
 pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run> {
     if !matches!(line, "Kf" | "KfG" | "Kc") {
@@ -34,6 +37,9 @@ pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run
             ("회기", "중랑") if style == "pipeRail" && side == 0. => {
                 out.extend([(first, last, 1., "crossRail"), (first, last, -1., "parapet")]);
             }
+            // The table has one low wall from the platforms of Hoegi to the bridge. It is as high
+            // as the portals of the masts from 3129 s on.
+            ("청량리", "회기") if style == "ribWall" => out.extend([(first, TALL, side, "tallRib"), (TALL, last, side, style)]),
             pair if style == "pipeRail" && line != "Kc" && BARRED.contains(&pair) && !OTHERWISE.contains(&(from, first)) => {
                 out.push((first, last, side, "barRail"));
             }
@@ -45,7 +51,8 @@ pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run
         ("퇴계원", "사릉") if line != "Kc" => out.push((0.833, 0.862, -1., "bars")),
         // Upright ribs on a high retaining wall, on the left of a train to Seoul on either
         // side of the road bridge and beyond a siding: 3151-3163 and 3167-3178 s.
-        ("청량리", "회기") => out.extend([(0.325, 0.455, 1., "cutRib"), (0.49, 0.635, 1., "cutRib")]),
+        // Between the siding and the bridge at 3141 s bushes hang over a lower wall: 3144-3149 s.
+        ("청량리", "회기") => out.extend([(0.325, 0.455, 1., "cutRib"), (0.49, 0.635, 1., "cutRib"), (0.642, 0.785, 1., "ivyCut")]),
         // The trains from Gwangun University come onto the road of the others some 300 m before
         // Sangbong, beside the wall that the tables give to those from Jungnang only.
         ("광운대", "상봉") if line == "KfG" => out.push((0.929, 0.977, -1., "rainbow")),
@@ -276,7 +283,12 @@ mod tests {
         const MAST: f64 = 2.94;
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
         // Style, side towards Chuncheon or Yongmun, metres on Kf and on Kc.
-        let walls: [(&str, f64, [f64; 2]); 2] = [("cutRib", 1.0_f64, [365.0_f64, 365.0_f64]), ("ribWall", 1.0_f64, [0.0_f64, 572.0_f64])];
+        let walls: [(&str, f64, [f64; 2]); 4] = [
+            ("cutRib", 1.0_f64, [365.0_f64, 365.0_f64]),
+            ("tallRib", 1.0_f64, [113.0_f64, 113.0_f64]),
+            ("ivyCut", 1.0_f64, [190.0_f64, 190.0_f64]),
+            ("ribWall", 1.0_f64, [20.0_f64, 592.0_f64]),
+        ];
         for (k, line) in ["Kf", "Kc"].into_iter().enumerate() {
             for dir in [1.0_f64, -1.0_f64] {
                 let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
