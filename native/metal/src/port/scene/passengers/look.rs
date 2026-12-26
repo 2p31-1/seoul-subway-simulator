@@ -17,7 +17,8 @@ const OUTER: [u32; 18] = [
 const INNER: [u32; 9] = [0xe9e8e4, 0xb9c8da, 0x2b2c31, 0xd9cfbd, 0x8d9096, 0xf0efec, 0x3c4a63, 0x8794a3, 0x6d7a6c];
 const BOTTOM: [u32; 11] =
     [0x1b1c20, 0x2c3850, 0x3b3c41, 0x4d6484, 0x24262b, 0x8f8168, 0x222c44, 0x6b7f9c, 0x5a5a5c, 0x34302c, 0xb7ab94];
-const LEATHER: [u32; 5] = [0x1a1817, 0x2a1d17, 0x4a2f20, 0x201f22, 0x5b4030];
+/// Mostly black: of the few pairs told apart in photographs of carriages, about one in four was brown.
+const LEATHER: [u32; 7] = [0x1a1817, 0x201f22, 0x2a1d17, 0x161618, 0x4a2f20, 0x1f1c1b, 0x232326];
 const TRAINER: [u32; 6] = [0xdedcd6, 0x2a2b2f, 0x9a9da3, 0xe8e6e1, 0x3d465c, 0xb9b2a4];
 const BAG: [u32; 9] = [0x1b1c1f, 0x2b3142, 0x6a4a34, 0x4b4e54, 0xb59f82, 0x3d4438, 0x232326, 0x8b3f3d, 0xd2cabb];
 const SKIN: [u32; 9] = [0xd8b69d, 0xd3b197, 0xdab9a1, 0xcfab91, 0xd6b49b, 0xcca88d, 0xd9b8a0, 0xd4b299, 0xc9a48a];
@@ -129,8 +130,8 @@ pub fn look(who: u32, senior: bool) -> Look {
         (false, false) => [0, 10, 2, 11, 3, 6][turn(6, 1)],
     };
     let top = turn(10, 7);
-    let bottom = if woman && !senior && pick(100) < 24 { 4 } else { [1, 0, 3, 2, 5][turn(5, 2)] };
-    let trainer = matches!(bottom, 1 | 2);
+    let bottom = if woman && !senior && pick(100) < 24 { 4 } else { [1, 1, 0, 3, 3, 2, 5][turn(7, 2)] };
+    let trainer = matches!(bottom, 1..=3);
     let bag = match pick(100) {
         0..32 => None,
         32..60 => Some([0, 1, 2][turn(3, 1)]),
@@ -179,14 +180,17 @@ pub fn look(who: u32, senior: bool) -> Look {
     dye(Zone::Hair, hairs, 0.70, 0.12);
     // Quilted nylon shines a little, wool does not.
     let sheen = if matches!(top, 3 | 8 | 9) { 0.62 } else { 1. };
-    let outer = OUTER[turn(18, 7)];
+    // Padding is mostly black: about eleven of fourteen in the one winter photograph where they
+    // can be told apart. The rest of the shares follows from the list.
+    let night = Dice::new(who as u64 ^ 0x6d1c_40e7 << 32);
+    let outer = if matches!(top, 3 | 8 | 9) && night.pick(100) < 60 { [0x17181b, 0x1c1d22, 0x20242e][night.pick(3)] } else { OUTER[turn(18, 7)] };
     dye(Zone::Outer, outer, sheen, 0.16);
     dye(Zone::Inner, INNER[turn(9, 4)], 1., 0.08);
     // Nobody goes in white from head to foot.
     let pale = |hex: u32| (hex >> 8 & 255) > 0x90;
     let trousers = BOTTOM[turn(11, 5)];
     dye(Zone::Bottom, if pale(outer) && pale(trousers) { BOTTOM[pick(3)] } else { trousers }, 1., 0.14);
-    dye(Zone::Shoes, if trainer { TRAINER[turn(6, 1)] } else { LEATHER[turn(5, 1)] }, if trainer { 0.8 } else { 0.42 }, 0.12);
+    dye(Zone::Shoes, if trainer { TRAINER[turn(6, 1)] } else { LEATHER[turn(7, 1)] }, if trainer { 0.8 } else { 0.42 }, 0.12);
     // A bag that is not dark is not of the colour of the coat it is held against.
     let near = |a: u32, b: u32| [16, 8, 0].iter().map(|s| (a >> s & 255).abs_diff(b >> s & 255)).max().unwrap() < 0x34;
     let dark = |hex: u32| (hex >> 8 & 255) < 0x38;

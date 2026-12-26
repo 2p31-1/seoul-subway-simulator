@@ -70,8 +70,8 @@ impl Legs {
         }
         let free = !lap && !tied && !l.senior && l.hem > 0.80;
         match (l.phase * 23.7) % 1. {
-            v if v < 0.16 && free => Self::Knees,
-            v if v < 0.34 && !tied => Self::Ankles,
+            v if v < 0.26 && free => Self::Knees,
+            v if v < 0.44 && !tied => Self::Ankles,
             _ => Self::Apart,
         }
     }

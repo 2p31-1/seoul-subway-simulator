@@ -1174,21 +1174,50 @@ fn pullover() -> Geometry {
     g
 }
 
-/// Trousers over boots, whose shafts are drawn in and cut short: they go with
-/// the foot and would come through the cloth on a bent ankle.
+/// Trousers that came over boots with round toes. Those give way to our shoes.
 fn slacks() -> Geometry {
     let mut g = tailored::garment(tailored::SLACKS).expect("the trousers come with the game");
-    let ExtraData::F32(bones) = &g.extra[0].data else { unreachable!() };
-    for (v, b) in g.vertices.iter_mut().zip(bones.chunks_exact(4)) {
-        let [x, y, z] = v.position.map(f64::from);
-        if b[3] == Zone::Shoes as usize as f32 {
-            let [ax, _, az] = rig::REST[leg(usize::from(x < 0.), rig::FOOT)];
-            let k = 1. - 0.34 * ease((y - 0.075) / 0.045);
-            let y = y.min(0.128 + 0.1 * (y - 0.128).max(0.));
-            v.position = [ax + (x - ax) * k, y, az + (z - az) * k].map(|v| v as f32);
-        }
+    let mut parts = Figure::default();
+    for side in 0..2 {
+        sock(&mut parts, side, DARK_SOCK);
+        shoe(&mut parts, side, Shoe::Laced);
     }
-    g
+    let shod = parts.build();
+    let ExtraData::F32(bones) = &g.extra[0].data else { unreachable!() };
+    let kept: Vec<bool> = bones.chunks_exact(4).map(|b| b[3] != Zone::Shoes as usize as f32).collect();
+    let mut place = vec![0; kept.len()];
+    let mut n = 0;
+    for (at, k) in place.iter_mut().zip(&kept) {
+        *at = n;
+        n += u32::from(*k);
+    }
+    g.indices = g.indices.chunks_exact(3).filter(|t| t.iter().all(|i| kept[*i as usize])).flatten().map(|i| place[*i as usize]).collect();
+    g.indices.extend(shod.indices.iter().map(|i| i + n));
+    let mut of = kept.iter();
+    g.vertices.retain(|_| *of.next().unwrap());
+    g.vertices.extend(shod.vertices);
+    for (mine, theirs) in g.extra.iter_mut().zip(shod.extra) {
+        assert_eq!((mine.name, mine.size), (theirs.name, theirs.size));
+        let (ExtraData::F32(rows), ExtraData::F32(more)) = (&mut mine.data, theirs.data) else { unreachable!() };
+        *rows = rows.chunks_exact(mine.size).zip(&kept).filter(|(_, k)| **k).flat_map(|(r, _)| r.iter().copied()).chain(more).collect();
+    }
+    g.bound()
+}
+
+const PALE_SOCK: u32 = 0xdcdad4;
+const DARK_SOCK: u32 = 0x26272b;
+/// Seen where the trousers end or ride up on a seat.
+fn sock(parts: &mut Figure, side: usize, color: u32) {
+    let (knee, foot) = (rig::REST[leg(side, rig::SHIN)], rig::REST[leg(side, rig::FOOT)]);
+    parts.next(Zone::Fixed, Grip::Shank(side));
+    parts.surface(color, 9, 16, true, |r, n| {
+        let (t, e) = (r as f64 / 8., TAU * n as f64 / 16.);
+        let y = mix(0.078, 0.205, t);
+        let mid = rig::mix(foot, knee, (y - foot[1]) / (knee[1] - foot[1]));
+        let (w, d) = (mix(0.0345, 0.0390, t), mix(0.0430, 0.0420, t));
+        // In the shade of the trousers further up.
+        [mid[0] + w * sin(e), y, mid[2] - 0.004 + d * cos(e), mix(0.92, 0.45, ease((y - 0.12) / 0.06))]
+    });
 }
 
 /// Of thick black yarn.
@@ -1201,12 +1230,14 @@ fn bottom(parts: &mut Figure, id: usize) {
         [0.084, 0.060, 0.055, 0.047],
         [0.089, 0.068, 0.064, 0.060],
         [0.096, 0.088, 0.092, 0.098],
-        [0.087, 0.065, 0.061, 0.056],
+        [0.085, 0.062, 0.054, 0.045],
         [0.074, 0.050, 0.052, 0.034],
         [0.093, 0.078, 0.076, 0.076],
     ][id];
     let skirt = id == 4;
-    let trainer = matches!(id, 1 | 2);
+    let trainer = matches!(id, 1..=3);
+    // Narrow ones end over the ankle.
+    let short = id == 3;
     parts.next(Zone::Bottom, Grip::Trunk);
     let mut seat = parts.surface(WHITE, 8, 28, true, |r, n| {
         let a = TAU * n as f64 / 28.;
@@ -1269,7 +1300,7 @@ fn bottom(parts: &mut Figure, id: usize) {
         // Under a skirt there are stockings.
         parts.next(if skirt { Zone::Fixed } else { Zone::Bottom }, Grip::Shank(side));
         // Trousers break over the shoe. Heights, half breadth, shade.
-        let low = if skirt { 0.085 } else { 0.052 };
+        let low = if skirt { 0.085 } else if short { 0.106 } else { 0.052 };
         // The waist of a skirt is no wider than the hips in it.
         let hip = if skirt { 0.80 } else { 1. };
         let line = [[low, hem, 0.80], [0.13, hem * 0.99, 0.92], [0.27, calf, 0.95], [0.40, mix(calf, knee, 0.75), 0.95], [0.49, knee, 0.98], [0.60, mix(knee, thigh, 0.40), 0.97], [0.74, mix(knee, thigh, 0.86), 0.96], [0.86, thigh * hip, 0.82], [0.92, thigh * hip * 0.92, 0.62]];
@@ -1292,7 +1323,7 @@ fn bottom(parts: &mut Figure, id: usize) {
             let z = mid[2] + shape * (0.010 * exp(-pow((y - 0.50) / 0.05, 2.)) - 0.016 * exp(-pow((y - 0.34) / 0.10, 2.)));
             let slack = if skirt { 0. } else { 1. };
             let behind = exp(-pow((y - 0.485) / 0.055, 2.)) * (0.6 - 0.4 * v);
-            let ankle = exp(-pow((y - 0.115) / 0.050, 2.));
+            let ankle = if short { 0.3 } else { 1. } * exp(-pow((y - 0.115) / 0.050, 2.));
             let fold = slack
                 * (0.0042 * behind * sin(y * 135. + idf + 1.3 * u)
                     + 0.0046 * ankle * sin(y * 128. + idf * 2. + 1.1 * u)
@@ -1301,9 +1332,12 @@ fn bottom(parts: &mut Figure, id: usize) {
                     + if id == 0 || id == 5 { 0.0050 * pow(v.abs(), 14.) } else { 0. });
             let w = (radius + fold) * if r == 0 { 0.8 } else { 1. };
             // They hang over the heel of the shoe.
-            let heel = if skirt { 0. } else { 0.017 * ease((0.135 - y) / 0.05) * (-v).max(0.) };
+            let heel = if skirt || short { 0. } else { 0.017 * ease((0.135 - y) / 0.05) * (-v).max(0.) };
             [mid[0] + w * u, y, z + w * 1.06 * v - heel, k * (1. + 18. * fold) * (1. - 0.10 * (0.5 - 0.5 * u * s)) * if r == 0 { 0.4 } else { 1. }]
         });
+        if !skirt {
+            sock(parts, side, if trainer && id != 2 { PALE_SOCK } else { DARK_SOCK });
+        }
         shoe(parts, side, if trainer { Shoe::Sneaker } else if skirt { Shoe::Loafer } else { Shoe::Laced });
     }
 }
@@ -1685,7 +1719,17 @@ fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
             let (top, out) = outside(room, end[0].to_radians(), end[1]);
             let top = rig::add(top, rig::scale(out, 0.006 + 0.07 * (room - 1.02)));
             let line = [[0.262, 1.075, z], [0.246, 1.200, z + 0.45 * (top[2] - z)], top];
-            strap(parts, &line, 0.024, |_| [0., 0., 1.], 0.85);
+            // Broad along the bag where it is sewn on, and turned to lie on the shoulder.
+            const ROWS: usize = 13;
+            parts.surface(WHITE, ROWS, 10, true, |r, n| {
+                let (t, e) = (r as f64 / (ROWS - 1) as f64 * 2., TAU * n as f64 / 10.);
+                let run = rig::unit(rig::sub(along(&line, (t + 0.1).min(2.)), along(&line, (t - 0.1).max(0.))));
+                let flat = rig::mix([0., 0., 1.], [1., 0., 0.], ease((t - 0.3) / 1.5));
+                let side = rig::unit(rig::sub(flat, rig::scale(run, rig::dot(flat, run))));
+                let out = rig::cross(side, run);
+                let q = rig::add(along(&line, t), rig::add(rig::scale(side, 0.012 * sin(e)), rig::scale(out, 0.0036 * cos(e))));
+                [q[0], q[1], q[2], 0.85 + 0.12 * cos(e).abs()]
+            });
         }
     }
 }

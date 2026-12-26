@@ -43,6 +43,9 @@ const MOVE: &str = "#include <begin_vertex>
 \t\tfloat riderLoose = length( position.xz / vec2( 0.160, 0.113 + 0.07 * max( 0.9 - position.y, 0.0 ) ) );
 \t\tfloat riderFrom = riderHem - 0.16 + 0.11 * smoothstep( 0.60, 0.75, riderHem );
 \t\triderRest.xz *= mix( 1.0, min( 1.0, 1.0 / max( riderLoose, 0.001 ) ), smoothstep( riderFrom, riderHem - 0.005, position.y ) );
+\t\t// 앉으면 무릎이 천을 당겨 밑단이 올라가고 양말이 보인다. 4 cm는 어림이다. 뼈 15와 19가 허벅지다.
+\t\tfloat riderLying = 1.0 - clamp( texelFetch( poseTexture, ivec2( position.x > 0.0 ? 46 : 58, gl_InstanceID ), 0 ).y, 0.0, 1.0 );
+\t\triderRest.y += 0.040 * riderLying * ( 1.0 - smoothstep( 0.14, 0.42, position.y ) );
 \t}
 \ttransformed = vec3( dot( riderX, riderRest ), dot( riderY, riderRest ), dot( riderZ, riderRest ) );
 \t// 두 뼈를 섞으면 굽힌 무릎과 팔꿈치의 바깥쪽이 관절로 끌려 들어가 모서리가 잘린다. 끌려간 만큼 되민다.
