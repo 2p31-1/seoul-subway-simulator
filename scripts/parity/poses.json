@@ -4914,6 +4914,13 @@
 {"id": "straight-deungchon-piers-u", "route": "K9", "dir": -1, "station": "등촌", "offset": 40, "view": "front", "note": "급한 곡선에서 얇아지는 가운데 기둥", "time": "12:00", "tags": ["map-south", "straight"]},
 {"id": "l78-k8-821-joint", "route": "K8", "dir": 1, "station": "821", "offset": 100, "view": "front", "note": "남위례 앞 난간과 둑의 이음", "time": "12:00", "tags": ["l78", "l78s"]},
 {"id": "l78-k8-820-joint", "route": "K8", "dir": 1, "station": "821", "offset": -380, "view": "front", "note": "복정 쪽 난간과 둑의 이음", "time": "12:00", "tags": ["l78", "l78s"]},
-{"id": "l78-k8-821-joint-u", "route": "K8", "dir": -1, "station": "821", "offset": -350, "view": "front", "note": "산성 쪽 난간과 둑의 이음, 상행", "time": "12:00", "tags": ["l78", "l78s"]}
+{"id": "l78-k8-821-joint-u", "route": "K8", "dir": -1, "station": "821", "offset": -350, "view": "front", "note": "산성 쪽 난간과 둑의 이음, 상행", "time": "12:00", "tags": ["l78", "l78s"]},
+{"id": "l78-bridge-v", "route": "K7", "dir": 1, "station": "728", "offset": 280, "view": "front", "time": "12:00", "note": "청담대교 V 받침과 매단 케이블, 하행", "tags": ["l78", "l78t"]},
+{"id": "l78-bridge-v-u", "route": "K7", "dir": -1, "station": "728", "offset": -540, "view": "front", "time": "12:00", "note": "같은 다리를 상행에서", "tags": ["l78", "l78t"]},
+{"id": "l78-bridge-joint", "route": "K7", "dir": 1, "station": "728", "offset": 100, "view": "front", "time": "12:00", "note": "다리에 들어서는 이음 기둥", "tags": ["l78", "l78t"]},
+{"id": "l78-bridge-side", "route": "K7", "dir": 1, "station": "728", "offset": 300, "view": "free", "world": [7560, 17, 4190, 7702, 20, 4224], "fov": 60, "time": "12:00", "note": "강에서 본 교각", "tags": ["l78", "l78t"]},
+{"id": "l78-bridge-side-night", "route": "K7", "dir": 1, "station": "728", "offset": 300, "view": "free", "world": [7560, 17, 4190, 7702, 20, 4224], "fov": 60, "time": "21:00", "note": "강에서 본 교각의 밤 조명", "tags": ["l78", "l78t"]},
+{"id": "l78-bridge-air", "route": "K7", "dir": 1, "station": "728", "offset": 300, "view": "free", "world": [7440, 75, 4080, 7690, 15, 4270], "fov": 55, "time": "12:00", "note": "하늘에서 본 다리 전체", "tags": ["l78", "l78t"]},
+{"id": "l78-bridge-bank", "route": "K7", "dir": 1, "station": "728", "offset": 300, "view": "free", "world": [7718, 9, 4042, 7756, 14, 4072], "fov": 65, "time": "12:00", "note": "강변 산책로의 이음 기둥", "tags": ["l78", "l78t"]}
 ]
 }
