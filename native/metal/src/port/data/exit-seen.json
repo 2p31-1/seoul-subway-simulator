@@ -783,5 +783,16 @@
  "한성대입구/4": {"side":"back","steps":2},
  "한성대입구/5": {"side":"left","steps":2},
  "한티/4": {"side":"left","steps":2,"kit":"shape.slope","roof":"glass"},
- "홍대입구/2": {"pole":"black","side":"left","steps":2,"kit":"shape.slope","roof":"glass"}
+ "홍대입구/2": {"pole":"black","side":"left","steps":2,"kit":"shape.slope","roof":"glass"},
+ "내방/5": {"side":"right","steps":2,"stone":true},
+ "독정/1": {"side":"right"},
+ "보라매공원/2": {"pole":"grey","side":"left"},
+ "상월곡/2": {"pole":"black","steps":1,"mouth":"ee","city":true},
+ "송도달빛축제공원/3": {"side":"right","steps":3},
+ "시흥시청/2": {"side":"right","steps":5},
+ "신촌/1": {"pole":"black"},
+ "영등포시장/4": {"side":"right","steps":4},
+ "인덕원/1": {"side":"right"},
+ "인덕원/8": {"side":"right","steps":2},
+ "잠실/10": {"side":"right","mouth":"ees"}
 }

@@ -136,6 +136,7 @@ pub mod loop_rows;
 pub mod magok;
 pub mod mapped_roads;
 pub mod materials;
+pub mod median_stop;
 pub mod mountain_tunnel;
 pub mod namwirye;
 pub mod nine_signs;
