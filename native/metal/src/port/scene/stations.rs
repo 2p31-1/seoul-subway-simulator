@@ -198,6 +198,7 @@ pub mod escalators;
 pub mod everline;
 pub mod everline_hall;
 pub mod exit_court;
+pub mod exit_floor;
 pub mod exit_walk;
 pub mod tower_cooler;
 pub mod exit_form;

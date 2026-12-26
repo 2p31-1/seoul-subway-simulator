@@ -7,20 +7,20 @@
 //! ground between the two is paved in straight lines. How far the walk runs on
 //! past the exit, and which ones have a hedge, are estimates.
 use super::design_plaza::design_ground;
-use super::exit_form::{exit_form, guide_blocks, steps_reach};
+use super::exit_floor::ExitFloor;
+use super::exit_form::{exit_form, steps_reach};
 use super::line34_squares::square_ground;
 use super::line78_town::landmark_ground;
 use super::lot::{lot_ground, paved};
 use super::plaza;
-use crate::geom::v3;
+use crate::geom::{Vector3, v3};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::avenue_trees::bush;
-use crate::scene::exit_shape::{Shape, exit_shape};
 use crate::scene::geometry::{Batch, OnStreet, random};
 use crate::scene::land::Land;
 use crate::scene::street_finish::{SIDEWALK, street_materials};
-use crate::scene::subway_entrances::{Entry, entrances_near, opens};
+use crate::scene::subway_entrances::{Entry, entrances_near, exit_floor, opens};
 
 type Tile = (i32, i32);
 
@@ -32,21 +32,11 @@ const STREET: f64 = 22.;
 const BESIDE: f64 = 3.8;
 const BEFORE: f64 = 7.5;
 const BEHIND: f64 = 4.8;
-/// Length over which it rises to the pavement of the street.
-const RAMP: f64 = 1.6;
-/// Over the ground: above the yards of the town, below its lanes.
-const LIFT: f64 = 0.065;
 
 /// Exits with such a walk: none for those in a wall or over the ground.
 fn walks(e: &Entry) -> bool {
     !e.above && e.roof != "wall"
 }
-/// Leaning roofs bring `exit_court`, which ends 8 m from the exit. The walk
-/// lies just under it and runs on from there.
-fn courted(e: &Entry) -> bool {
-    matches!(exit_shape(e).shape, Shape::Lean(_))
-}
-
 /// Whether a plant of this width would stand on the walk of an exit.
 pub fn walk_ground(x: f64, z: f64, width: f64) -> bool {
     let margin = js::min(width * 0.35, 3.);
@@ -87,181 +77,191 @@ fn join(parts: [Vec<f64>; 3]) -> Vec<f64> {
     all
 }
 
+/// The walk of one exit, in the cells between `us` and `vs`.
+struct Walk<'a> {
+    e: &'a Entry,
+    line: &'a str,
+    land: &'a dyn Land,
+    floor: ExitFloor<'a>,
+    others: Vec<&'static Entry>,
+    us: Vec<f64>,
+    vs: Vec<f64>,
+    beside: [Vec<Reach>; 2],
+    /// The cells that are paved, whoever does it.
+    laid: Vec<bool>,
+    /// Those that are drawn here.
+    drawn: Vec<[[f64; 3]; 4]>,
+}
+/// Out from a point until the pavement of a street, or the street itself.
+fn way(land: &dyn Land, floor: &ExitFloor, road: Road, from: [f64; 2], out: [f64; 2]) -> Reach {
+    for d in js::upto(0., STREET, 0.5) {
+        let [x, z] = floor.at(from[0] + out[0] * d, from[1] + out[1] * d);
+        let top = land.paving(x, z);
+        if top.is_finite() {
+            let low = land.ground(x, z);
+            // A street on a wall or in a cutting is not walked to.
+            return if (-0.4..1.).contains(&(top - low)) { Reach { far: d, top: Some(top) } } else { Reach { far: js::max(0., d - 1.5), top: None } };
+        }
+        if road(x, z, 0.3) {
+            return Reach { far: js::max(0., d - 0.5), top: None };
+        }
+    }
+    Reach { far: STREET, top: None }
+}
+type Road<'a> = &'a dyn Fn(f64, f64, f64) -> bool;
+type Roof<'a> = &'a dyn Fn(f64, f64) -> f64;
+
 /// `roof` tells how high a house stands over a point, `road` whether cars drive
 /// within a distance of one.
-pub fn exit_walks(b: &Batch, land: &dyn Land, tile: Tile, roof: &dyn Fn(f64, f64) -> f64, road: &OnStreet) {
+pub fn exit_walks(b: &Batch, land: &dyn Land, tile: Tile, roof: Roof, road: &OnStreet) {
     let middle = |i: i32| (f64::from(i) + 0.5) * 176.;
     let here = |e: &&Entry| ((e.x / 176.).floor() as i32, (e.z / 176.).floor() as i32) == tile;
     for e in entrances_near(middle(tile.0), middle(tile.1)).filter(here) {
-        let taken = lot_ground(&b.course.line.code, e.x, e.z) || square_ground(e.x, e.z, 0.) || design_ground(e.x, e.z, 0.) || landmark_ground(e.x, e.z, 0.);
-        // One that stands on the pavement needs no more.
-        if !walks(e) || taken || land.paving(e.x, e.z).is_finite() || !opens(land, &b.course.line.code, e) {
-            continue;
+        if let Some(walk) = Walk::of(&b.course.line.code, land, e, roof, &**road) {
+            walk.draw(b, roof, &**road);
         }
-        walk(b, land, e, roof, road);
     }
 }
-fn walk(b: &Batch, land: &dyn Land, e: &Entry, roof: &dyn Fn(f64, f64) -> f64, road: &OnStreet) {
-    let (s, c) = js::sin_cos(e.yaw);
-    let at = |u: f64, v: f64| [e.x + c * u + s * v, e.z - s * u + c * v];
-    let ground = |u: f64, v: f64| {
-        let [x, z] = at(u, v);
-        land.ground(x, z)
-    };
-    let (half, front, back) = (e.width / 2., -e.length / 2., e.length / 2.);
-    let court = courted(e);
-    let lift = if court { 0.04 } else { LIFT };
-    // Out from a point until the pavement of a street, or the street itself.
-    let way = |from: [f64; 2], out: [f64; 2]| {
-        for d in js::upto(0., STREET, 0.5) {
-            let [x, z] = at(from[0] + out[0] * d, from[1] + out[1] * d);
-            let top = land.paving(x, z);
-            if top.is_finite() {
-                let low = land.ground(x, z);
-                // A street on a wall or in a cutting is not walked to.
-                return if (-0.4..1.).contains(&(top - low)) { Reach { far: d, top: Some(top) } } else { Reach { far: js::max(0., d - 1.5), top: None } };
-            }
-            if road(x, z, 0.3) {
-                return Reach { far: js::max(0., d - 0.5), top: None };
+/// The pieces of the walk that `exit_walks` draws at an exit, on the map.
+pub(crate) fn walk_faces(line: &str, land: &dyn Land, e: &Entry, roof: Roof, road: Road) -> Vec<[Vector3; 4]> {
+    Walk::of(line, land, e, roof, road).map_or(vec![], |w| w.drawn.iter().map(|c| w.floor.world(*c)).collect())
+}
+impl<'a> Walk<'a> {
+    fn of(line: &'a str, land: &'a dyn Land, e: &'a Entry, roof: Roof, road: Road) -> Option<Self> {
+        let taken = lot_ground(line, e.x, e.z) || square_ground(e.x, e.z, 0.) || design_ground(e.x, e.z, 0.) || landmark_ground(e.x, e.z, 0.);
+        // One that stands on the pavement needs no more.
+        if !walks(e) || taken || land.paving(e.x, e.z).is_finite() || !opens(land, line, e) {
+            return None;
+        }
+        let floor = exit_floor(land, e)?;
+        let (half, front, back) = (e.width / 2., -e.length / 2., e.length / 2.);
+        let way = |from: [f64; 2], out: [f64; 2]| way(land, &floor, road, from, out);
+        // Straight ahead of the mouth the street counts if most of the front meets it.
+        let ahead = side(&[-half, 0., half].map(|u| way([u, front], [0., -1.])), BEFORE);
+        let deep = ahead.iter().map(|w| w.far).fold(BEFORE, js::max);
+        // No cell lies across the edge of the apron.
+        let [u0, u1, v0, v1] = floor.bounds();
+        let vs = through(join([cuts(front - deep, front), cuts(front, back), cuts(back, back + BEHIND)]), [v0, v1]);
+        let beside = [-1., 1.].map(|o| side(&vs.iter().map(|v| way([o * half, *v], [o, 0.])).collect::<Vec<_>>(), BESIDE));
+        let wide = |ways: &[Reach]| ways.iter().map(|w| w.far).fold(BESIDE, js::max);
+        let [left, right] = [wide(&beside[0]), wide(&beside[1])];
+        let us = through(join([cuts(-half - left, -half), cuts(-half, half), cuts(half, half + right)]), [u0, u1]);
+        let before = side(&us.iter().map(|u| way([*u, front], [0., -1.])).collect::<Vec<_>>(), BEFORE);
+        let behind = side(&us.iter().map(|u| way([*u, back], [0., 1.])).collect::<Vec<_>>(), BEHIND);
+        // Whether a corner lies inside the walk, by the edges it is measured from.
+        let inside = |i: usize, j: usize| {
+            let (u, v) = (us[i], vs[j]);
+            let across = js::abs(u) <= half || js::abs(u) - half < beside[usize::from(u > 0.)][j].far + 0.01;
+            let along = if v < front { front - v < before[i].far + 0.01 } else { v <= back || v - back < behind[i].far + 0.01 };
+            across && along
+        };
+        let others: Vec<&Entry> = entrances_near(e.x, e.z).filter(|o| !std::ptr::eq(*o, e) && js::hypot(&[o.x - e.x, o.z - e.z]) < 40.).collect();
+        // Somebody else's ground: a mouth, a street, a square, a railway.
+        let shut = |u: f64, v: f64| {
+            let [x, z] = floor.at(u, v);
+            road(x, z, 0.) || others.iter().any(|o| {
+                let [p, q] = local(o, x, z);
+                js::abs(p) < o.width / 2. + 0.02 && js::abs(q) < o.length / 2. + 0.02
+            })
+        };
+        // Each corner belongs to four cells.
+        let open: Vec<bool> = us.iter().flat_map(|u| vs.iter().map(|v| (*u, *v))).map(|(u, v)| !shut(u, v)).collect();
+        let tops: Vec<f64> = us.iter().flat_map(|u| vs.iter().map(|v| (*u, *v))).map(|(u, v)| floor.level(u, v)).collect();
+        let (mut laid, mut drawn) = (vec![false; us.len() * vs.len()], vec![]);
+        for i in 0..us.len() - 1 {
+            for j in 0..vs.len() - 1 {
+                let (cu, cv) = ((us[i] + us[i + 1]) / 2., (vs[j] + vs[j + 1]) / 2.);
+                if js::abs(cu) < half && cv > front && cv < back {
+                    continue;
+                }
+                let corners = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+                let n = |[i, j]: [usize; 2]| i * vs.len() + j;
+                // The last row goes under the edge of the pavement.
+                if !corners.iter().any(|&[i, j]| inside(i, j)) || closed(line, land, floor.at(cu, cv)) || !corners.iter().all(|c| open[n(*c)]) {
+                    continue;
+                }
+                let heights = corners.map(|c| tops[n(c)]);
+                if js::max_of(heights) - js::min_of(heights) > 0.6 {
+                    continue;
+                }
+                laid[n([i, j])] = true;
+                let clear = corners.iter().any(|&[i, j]| {
+                    let [x, z] = floor.at(us[i], vs[j]);
+                    roof(x, z) == f64::NEG_INFINITY
+                });
+                if !floor.within(cu, cv) && clear {
+                    drawn.push(corners.map(|c| [us[c[0]], tops[n(c)], vs[c[1]]]));
+                }
             }
         }
-        Reach { far: STREET, top: None }
-    };
-    // Straight ahead of the mouth the street counts if most of the front meets it.
-    let ahead = side(&[-half, 0., half].map(|u| way([u, front], [0., -1.])), BEFORE);
-    let deep = ahead.iter().map(|w| w.far).fold(BEFORE, js::max);
-    let vs = join([cuts(front - deep, front), cuts(front, back), cuts(back, back + BEHIND)]);
-    let beside = [-1., 1.].map(|o| side(&vs.iter().map(|v| way([o * half, *v], [o, 0.])).collect::<Vec<_>>(), BESIDE));
-    let wide = |ways: &[Reach]| ways.iter().map(|w| w.far).fold(BESIDE, js::max);
-    let [left, right] = [wide(&beside[0]), wide(&beside[1])];
-    let us = join([cuts(-half - left, -half), cuts(-half, half), cuts(half, half + right)]);
-    let before = side(&us.iter().map(|u| way([*u, front], [0., -1.])).collect::<Vec<_>>(), BEFORE);
-    let behind = side(&us.iter().map(|u| way([*u, back], [0., 1.])).collect::<Vec<_>>(), BEHIND);
-    // How far a corner lies inside the walk, by the nearest edge that it is
-    // measured from, and the pavement it rises to.
-    let spans = |i: usize, j: usize| {
-        let (u, v) = (us[i], vs[j]);
-        let across = if js::abs(u) > half { Some((beside[usize::from(u > 0.)][j], js::abs(u) - half)) } else { None };
-        let along = if v < front { Some((before[i], front - v)) } else if v > back { Some((behind[i], v - back)) } else { None };
-        [across, along]
-    };
-    let inside = |i: usize, j: usize| spans(i, j).into_iter().flatten().all(|(w, d)| d < w.far + 0.01);
-    let height = |i: usize, j: usize| {
-        let base = ground(us[i], vs[j]) + lift;
-        let rise = |(w, d): (Reach, f64)| {
-            let t = js::max(0., js::min(1., 1. - (w.far - d) / RAMP));
-            w.top.map_or(base, |top| base + (top - 0.03 - base) * t)
+        Some(Self { e, line, land, floor, others, us, vs, beside, laid, drawn })
+    }
+    fn draw(&self, b: &Batch, roof: Roof, road: Road) {
+        let Self { e, line, land, floor, others, us, vs, beside, laid, drawn } = self;
+        let front = -e.length / 2.;
+        // The way to another exit stays open.
+        let passed = |u: f64, v: f64| {
+            let [x, z] = floor.at(u, v);
+            others.iter().any(|o| {
+                let [p, q] = local(o, x, z);
+                js::abs(p) < o.width / 2. + 2.4 && q > -o.length / 2. - 5. && q < o.length / 2. + 1.
+            })
         };
-        spans(i, j).into_iter().flatten().map(rise).max_by(|a, b| js::abs(a - base).total_cmp(&js::abs(b - base))).unwrap_or(base)
-    };
-    let line = &b.course.line.code;
-    let others: Vec<&Entry> = entrances_near(e.x, e.z).filter(|o| !std::ptr::eq(*o, e) && js::hypot(&[o.x - e.x, o.z - e.z]) < 40.).collect();
-    // Somebody else's ground: a mouth, a street, a square, a railway.
-    let shut = |u: f64, v: f64| {
-        let [x, z] = at(u, v);
-        road(x, z, 0.) || others.iter().any(|o| {
-            let [p, q] = local(o, x, z);
-            js::abs(p) < o.width / 2. + 0.02 && js::abs(q) < o.length / 2. + 0.02
-        })
-    };
-    let closed = |u: f64, v: f64| {
-        let [x, z] = at(u, v);
-        land.water(x, z) || land.on_track(x, z, 1., 1., 0.) || plaza::paved(x, z, 0.) || square_ground(x, z, 0.) || lot_ground(line, x, z)
-    };
-    // The way to another exit stays open.
-    let passed = |u: f64, v: f64| {
-        let [x, z] = at(u, v);
-        others.iter().any(|o| {
-            let [p, q] = local(o, x, z);
-            js::abs(p) < o.width / 2. + 2.4 && q > -o.length / 2. - 5. && q < o.length / 2. + 1.
-        })
-    };
-    // The patch that `subway_entrances` lays at the mouth.
-    let [a0, a1, a2, a3] = if court { [3.6, 3.6, 6.2, 2.4] } else { e.apron };
-    let patch = |u: f64, v: f64| u > -half - a0 && u < half + a1 && v > front - a2 && v < back + a3;
-    street_materials(&b.kit);
-    // The blocks of the pavement that it runs on from.
-    let [x, z] = at(0., front);
-    let tone = crate::scene::props::placing::paving(v3(x, land.ground(x, z), z)).blocks;
-    let mut laid = vec![false; us.len() * vs.len()];
-    for i in 0..us.len() - 1 {
-        for j in 0..vs.len() - 1 {
-            let (cu, cv) = ((us[i] + us[i + 1]) / 2., (vs[j] + vs[j + 1]) / 2.);
-            if js::abs(cu) < half && cv > front && cv < back {
-                continue;
-            }
-            let corners = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
-            // The last row goes under the edge of the pavement.
-            if !corners.iter().any(|&[i, j]| inside(i, j)) || closed(cu, cv) || corners.iter().any(|&[i, j]| shut(us[i], vs[j])) {
-                continue;
-            }
-            let tops = corners.map(|[i, j]| height(i, j));
-            if js::max_of(tops) - js::min_of(tops) > 0.6 {
-                continue;
-            }
-            laid[i * vs.len() + j] = true;
-            let bare = corners.iter().any(|&[i, j]| !patch(us[i], vs[j]));
-            let open = corners.iter().any(|&[i, j]| {
-                let [x, z] = at(us[i], vs[j]);
-                roof(x, z) == f64::NEG_INFINITY
-            });
-            if !bare || !open {
-                continue;
-            }
-            let [p, q, r, t] = [0, 1, 2, 3].map(|k| {
-                let [x, z] = at(us[corners[k][0]], vs[corners[k][1]]);
-                v3(x, tops[k], z)
-            });
+        street_materials(&b.kit);
+        // The blocks of the pavement that it runs on from.
+        let [x, z] = floor.at(0., front);
+        let tone = crate::scene::props::placing::paving(v3(x, land.ground(x, z), z)).blocks;
+        for cell in drawn {
+            let [p, q, r, t] = floor.world(*cell);
             paved(b, SIDEWALK, [p, q, r], tone);
             paved(b, SIDEWALK, [p, r, t], tone);
         }
-    }
-    // The slab under a point, on the two triangles of its cell.
-    let slab = |u: f64, v: f64| {
-        let cell = |list: &[f64], x: f64| list.windows(2).position(|w| x < w[1]).unwrap_or(list.len() - 2);
-        let (i, j) = (cell(&us, u), cell(&vs, v));
-        let part = |list: &[f64], i: usize, x: f64| js::max(0., js::min(1., (x - list[i]) / (list[i + 1] - list[i])));
-        let (p, q) = (part(&us, i, u), part(&vs, j, v));
-        let [a, b, c, d] = [height(i, j), height(i + 1, j), height(i + 1, j + 1), height(i, j + 1)];
-        if p > q { a + (b - a) * p + (c - b) * q } else { a + (d - a) * q + (c - d) * p }
-    };
-    if !court {
-        guide_way(b, land, e, &at, &way, &slab, road);
-    }
-    // Away from the street the walk ends at a kerb, with a hedge behind some.
-    let rng = random(js::abs(e.x * 7. + e.z * 13.) + 5.);
-    let green = rng.next() < 0.45;
-    for (o, i) in [(-1., 0), (1., us.len() - 2)] {
-        let ways = &beside[usize::from(o > 0.)];
-        let edge = if o < 0. { us[0] } else { us[us.len() - 1] };
-        for j in 0..vs.len() - 1 {
-            let mid = (vs[j] + vs[j + 1]) / 2.;
-            let [x, z] = at(edge + o * 0.5, mid);
-            let end = ways[j].top.is_none() && ways[j + 1].top.is_none() && laid[i * vs.len() + j];
-            if !end || land.paving(x, z).is_finite() || road(x, z, 0.6) || roof(x, z) > f64::NEG_INFINITY || closed(edge + o * 0.5, mid) || passed(edge + o * 0.5, mid) {
-                continue;
-            }
-            let y = ground(edge, mid) + lift;
-            let [p, q] = at(edge + o * 0.06, mid);
-            b.block(Mat::GRANITE, p, y + 0.01, q, 0.12, 0.16, vs[j + 1] - vs[j], 0xb3b1aa, e.yaw);
-            // None beside the way out itself, where a hedge would hide the sign.
-            if green && mid > front - 1. {
-                let n = js::max(1., js::round((vs[j + 1] - vs[j]) / 0.62));
-                for k in js::range(0., n) {
-                    let [p, q] = at(edge + o * 0.52, vs[j] + (vs[j + 1] - vs[j]) * (k + 0.5) / n);
-                    bush(b, true, v3(p, land.ground(p, q), q), [0.86 + rng.next() * 0.14, 0.78 + rng.next() * 0.12], [rng.next(), rng.next()]);
+        if !floor.apron.court {
+            guide_way(b, *land, e, floor, road);
+        }
+        // Away from the street the walk ends at a kerb, with a hedge behind some.
+        let rng = random(js::abs(e.x * 7. + e.z * 13.) + 5.);
+        let green = rng.next() < 0.45;
+        for (o, i) in [(-1., 0), (1., us.len() - 2)] {
+            let ways = &beside[usize::from(o > 0.)];
+            let edge = if o < 0. { us[0] } else { us[us.len() - 1] };
+            for j in 0..vs.len() - 1 {
+                let mid = (vs[j] + vs[j + 1]) / 2.;
+                let [x, z] = floor.at(edge + o * 0.5, mid);
+                let end = ways[j].top.is_none() && ways[j + 1].top.is_none() && laid[i * vs.len() + j];
+                if !end || land.paving(x, z).is_finite() || road(x, z, 0.6) || roof(x, z) > f64::NEG_INFINITY || closed(line, *land, [x, z]) || passed(edge + o * 0.5, mid) {
+                    continue;
+                }
+                let y = floor.level(edge, mid);
+                let [p, q] = floor.at(edge + o * 0.06, mid);
+                b.block(Mat::GRANITE, p, y + 0.01, q, 0.12, 0.16, vs[j + 1] - vs[j], 0xb3b1aa, e.yaw);
+                // None beside the way out itself, where a hedge would hide the sign.
+                if green && mid > front - 1. {
+                    let n = js::max(1., js::round((vs[j + 1] - vs[j]) / 0.62));
+                    for k in js::range(0., n) {
+                        let [p, q] = floor.at(edge + o * 0.52, vs[j] + (vs[j + 1] - vs[j]) * (k + 0.5) / n);
+                        bush(b, true, v3(p, land.ground(p, q), q), [0.86 + rng.next() * 0.14, 0.78 + rng.next() * 0.12], [rng.next(), rng.next()]);
+                    }
                 }
             }
         }
     }
 }
+fn closed(line: &str, land: &dyn Land, [x, z]: [f64; 2]) -> bool {
+    land.water(x, z) || land.on_track(x, z, 1., 1., 0.) || plaza::paved(x, z, 0.) || square_ground(x, z, 0.) || lot_ground(line, x, z)
+}
+/// The cuts with two more of them, if they lie between the ends.
+fn through(mut all: Vec<f64>, more: [f64; 2]) -> Vec<f64> {
+    let (first, last) = (all[0], all[all.len() - 1]);
+    all.extend(more.into_iter().filter(|x| *x > first && *x < last));
+    all.sort_by(f64::total_cmp);
+    join([all, vec![], vec![]])
+}
 
 /// Guide blocks from the foot of the mouth to the pavement of the street, where
 /// `subway_entrances` leaves them in the middle of the walk (1127, 1125).
-fn guide_way(
-    b: &Batch, land: &dyn Land, e: &Entry, at: &dyn Fn(f64, f64) -> [f64; 2], way: &dyn Fn([f64; 2], [f64; 2]) -> Reach,
-    slab: &dyn Fn(f64, f64) -> f64, road: &OnStreet,
-) {
+fn guide_way(b: &Batch, land: &dyn Land, e: &Entry, floor: &ExitFloor, road: Road) {
+    let way = |from: [f64; 2], out: [f64; 2]| way(land, floor, road, from, out);
     let (half, front) = (e.width / 2., -e.length / 2.);
     let steps = exit_form(e).steps;
     let foot = front - if steps > 0. { steps_reach(e, steps) + 0.45 } else { e.apron[2] };
@@ -282,15 +282,8 @@ fn guide_way(
         let Some((o, w)) = near else { return };
         points.extend([[0., turn], [o * (half + w.far + 0.9), turn]]);
     }
-    // On the pavement of the street it lies on that, before it on the walk.
-    let level = |u: f64, v: f64| {
-        let [x, z] = at(u, v);
-        let top = land.paving(x, z);
-        if top.is_finite() { top + 0.028 } else { slab(u, v) + 0.02 }
-    };
     let last = points[points.len() - 1];
-    let [ex, ez] = at(last[0], last[1]);
-    if !land.paving(ex, ez).is_finite() {
+    if floor.paving(last[0], last[1]).is_none() {
         return;
     }
     for (k, leg) in points.windows(2).enumerate() {
@@ -302,24 +295,11 @@ fn guide_way(
         let (du, dv) = ((u1 - u0) / long, (v1 - v0) / long);
         // The corner is a square of studs.
         let (from, to) = (if k > 0 { 0.3 } else { 0. }, if k + 2 < points.len() { long - 0.3 } else { long });
-        let piece = |key: Mat, t0: f64, t1: f64, wide: f64| {
-            let p = |t: f64, o: f64| {
-                let (u, v) = (u0 + du * t - dv * o, v0 + dv * t + du * o);
-                let [x, z] = at(u, v);
-                v3(x, level(u, v), z)
-            };
-            guide_blocks(b, key, [p(t1, -wide), p(t1, wide), p(t0, wide), p(t0, -wide)]);
-        };
-        let n = js::max(1., js::ceil((to - from) / 0.9));
-        for i in js::range(0., n) {
-            let (t0, t1) = (from + (to - from) * i / n, from + (to - from) * (i + 1.) / n);
-            let [x, z] = at(u0 + du * t1, v0 + dv * t1);
-            if !road(x, z, 0.1) {
-                piece(Mat::RIBS, t0, t1, 0.15);
-            }
-        }
+        let shut = |x: f64, z: f64| road(x, z, 0.1);
+        let on = |t: f64| [u0 + du * t, v0 + dv * t];
+        floor.strip(b, Mat::RIBS, on(from), on(to), 0.15, &shut);
         if k + 2 < points.len() {
-            piece(Mat::BUMPS, long - 0.3, long + 0.3, 0.3);
+            floor.strip(b, Mat::BUMPS, on(long - 0.3), on(long + 0.3), 0.3, &shut);
         }
     }
 }

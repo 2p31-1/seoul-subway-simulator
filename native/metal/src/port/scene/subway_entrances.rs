@@ -11,6 +11,7 @@ use super::stairwell::{STAIRWELL, stairwell_materials};
 use super::seoul_facades::SeoulBlock;
 use super::stations::chowol_hall::chowol_hall;
 use super::stations::exit_court::exit_court;
+use super::stations::exit_floor::{Apron, ExitFloor};
 use super::stations::lean_exits::lean_roof;
 use super::stations::shell_roof::{shell_height, shell_roof, under_shell};
 use super::stations::station_front::front_mouth;
@@ -18,7 +19,7 @@ use super::stations::hall_stands::plain_halls;
 use super::stations::street_lifts::at_street_lift;
 use super::stations::suin_exit::{front_parts, sheet, suin};
 use super::stations::exit_form::{
-    GUIDE, PANE, RISER, Site, barrel_roof, cap_roof, escalator_heads, exit_form, facility_plate, exit_pole, flare_roof, front_steps, front_visor, guide_blocks, iron_rail, lanes,
+    PANE, RISER, Site, barrel_roof, cap_roof, escalator_heads, exit_form, facility_plate, exit_pole, flare_roof, front_steps, front_visor, guide_blocks, iron_rail, lanes,
     pier_roof, pier_signs, roof_head, round_walls, sand_bin, sloped_roof, plated_posts, truss_roof, lean_side, steps_reach, studs,
 };
 use crate::canvas::{Align, Baseline, Font, canvas_map, hex};
@@ -27,7 +28,6 @@ use super::street_finish::{SIDEWALK, street_materials};
 use crate::geom::{Matrix4, Vector3, v3};
 use crate::js;
 use crate::material::{Mat, mat};
-use crate::lines::mix;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -386,6 +386,46 @@ fn covered(land: &(impl Land + ?Sized), e: &Entry, high: f64, dug: bool) -> Opti
     let on_walk = land.paving(e.x, e.z).is_finite();
     (top - high > REACH || top - high > LEAN_REACH && on_walk).then_some(top)
 }
+/// The floor round an entrance that `opens`: its apron and the walk beyond it.
+pub(crate) fn exit_floor<'a>(land: &'a dyn Land, e: &Entry) -> Option<ExitFloor<'a>> {
+    let dug = land.dug(e);
+    let [_, highest] = ground_levels(land, e, dug)?;
+    let lifted = lifted(land, e, highest, dug);
+    let raised = lifted.map(|(top, _)| top);
+    let high = raised.unwrap_or(highest);
+    let y = high + sill(e, raised.is_some());
+    let [left, right, ahead, rear] = lifted.map_or(e.apron, |(_, apron)| apron);
+    let (half, front, back) = (e.width / 2., -e.length / 2., e.length / 2.);
+    let (s, c) = js::sin_cos(e.yaw);
+    let around = |u: f64, v: f64| {
+        let (x, z) = (e.x + c * u + s * v, e.z - s * u + c * v);
+        js::max(land.ground(x, z), land.paving(x, z))
+    };
+    // A landing carries the paving around an entrance that was lifted to the
+    // pavement of a high street, if the land beside it is far below.
+    let steep = |h: f64| [-half - left, half + right].into_iter().any(|u| [front - ahead, back + rear].into_iter().any(|v| h - around(u, v) > DROP));
+    let flat = raised.filter(|h| steep(*h));
+    // The newest exits stand on a paved forecourt.
+    let court = matches!(exit_shape(e).shape, Shape::Lean(_)) && raised.is_none() && !plain_halls();
+    let joins = !(court || raised.is_some() || plain_halls());
+    let (to_street, beside) = if joins { joined(land, e, high, y) } else { (None, None) };
+    // On under the edge of the pavement ahead.
+    let ahead = to_street.map_or(ahead, |m| m[0] + 0.3);
+    // The edge of the landing beside a street, or of the entrance itself.
+    let (brink, ahead) = if beside.is_some() { (front - LANDING, js::max(1.2, ahead - LANDING)) } else { (front, ahead) };
+    let apron = Apron {
+        brink,
+        out: if court { [3.6, 3.6, 6.2, 2.4] } else { [left, right, ahead, rear] },
+        sill: (exit_form(e).steps <= 0. && !court).then_some(y),
+        flat,
+        raised: raised.is_some(),
+        rear: if dug { y + 0.05 - beam(e) } else { f64::NEG_INFINITY },
+        court,
+        to_street,
+        beside,
+    };
+    Some(ExitFloor::new(land, e, apron))
+}
 /// Where somebody stands who has just left an entrance.
 pub fn doorstep(land: &(impl Land + ?Sized), e: &Entry, x: f64, z: f64) -> f64 {
     ground_levels(land, e, land.dug(e)).and_then(|[_, high]| landing(land, e, high, land.dug(e))).unwrap_or_else(|| land.ground(x, z))
@@ -445,16 +485,13 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let [left, right, ahead, rear] = lifted.map_or(e.apron, |(_, apron)| apron);
         // What somebody walks on beside an entrance that was lifted.
         let around = |u: f64, v: f64| js::max(earth(u, v), land.paving(x + c * u + s * v, z - s * u + c * v));
-        let steep = |h: f64| {
-            [-w / 2. - left, w / 2. + right].into_iter().any(|u| [front - ahead, back + rear].into_iter().any(|v| h - around(u, v) > DROP))
-        };
-        // A landing carries the paving around an entrance that was lifted to the
-        // pavement of a high street, if the land beside it is far below.
-        let landing = raised.filter(|h| steep(*h));
-        let ground = |u: f64, v: f64| match (landing, raised) {
-            (Some(h), _) => h,
-            (None, Some(_)) => around(u, v),
-            _ => earth(u, v),
+        let Some(floor) = exit_floor(land, e) else { continue };
+        let landing = floor.apron.flat;
+        // What the things of an exit stand on, 5 cm below the top of its paving.
+        let ground = |u: f64, v: f64| match landing {
+            Some(h) => h,
+            None if floor.apron.court || plain_halls() => earth(u, v),
+            None => floor.paving(u, v).unwrap_or_else(|| floor.level(u, v)) - 0.05,
         };
         let form = exit_form(e);
         let stepped = form.steps > 0.;
@@ -559,33 +596,13 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 }
             }
         }
-        // The newest exits stand on a paved forecourt.
-        let court = matches!(shape, Shape::Lean(_)) && raised.is_none() && !plain_halls();
+        let Apron { court, to_street, beside, brink, .. } = floor.apron;
         let paving = |u: f64, v: f64| land.paving(x + c * u + s * v, z - s * u + c * v);
-        let joins = !(court || raised.is_some() || plain_halls());
-        let (to_street, beside) = if joins { joined(land, e, high, y) } else { (None, None) };
         let middle = front - LANDING / 2.;
         // 보도의 블록이 회색이 아닌 역에서는 출구의 둘레도 같은 색이다.
         let tone = super::props::placing::paving(point(0., 0., front)).blocks;
         let ahead = to_street.map_or(ahead, |m| m[0]);
-        // The edge of the landing, or of the entrance itself.
-        let brink = if beside.is_some() { front - LANDING } else { front };
         let ahead = if beside.is_some() { js::max(1.2, ahead - LANDING) } else { ahead };
-        let pavement = |u, v| point(u, ground(u, v) - y + 0.05, v);
-        // Without steps the paving slopes up to the threshold.
-        // 출구 뒤의 바닥은 계단의 천장 밑으로 내려가지 않는다.
-        let behind = |u: f64| {
-            let level = ground(u, back + rear) - y + 0.05;
-            point(u, if dug { js::max(level, 0.05 - beam(e)) } else { level }, back + rear)
-        };
-        let foot = |u, v| if stepped { pavement(u, v) } else { point(u, 0., v) };
-        let inside = [foot(-w / 2., brink), foot(w / 2., brink), foot(w / 2., back), foot(-w / 2., back)];
-        let far = |u: f64| {
-            let v = brink - ahead;
-            let level = to_street.map_or(f64::NEG_INFINITY, |m| m[1] + 0.01);
-            point(u, js::max(ground(u, v) + 0.05, level) - y, v)
-        };
-        let outside = [far(-w / 2. - left), far(w / 2. + right), behind(w / 2. + right), behind(-w / 2. - left)];
         // A slab is closed down to the ground.
         let hem = |from: Vector3, to: Vector3| {
             let down = |p: Vector3| v3(p.x, js::min(p.y, land.ground(p.x, p.z)) - 0.1, p.z);
@@ -653,16 +670,17 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             let paving = |u: f64, v: f64| paving(u, v) - y;
             exit_court(b, e, &site, &paving, front - steps_reach(e, form.steps), stepped, lean_side(e));
         }
-        for (i, distance) in [ahead, right, rear, left].into_iter().enumerate() {
-            if distance <= 0. || court {
-                continue;
-            }
-            let j = (i + 1) % 4;
-            pave(b, tone, [inside[i], inside[j], outside[j], outside[i]]);
-            if to_street.is_some() {
-                hem(outside[i], outside[j]);
+        for piece in if court { vec![] } else { floor.pieces() } {
+            let corners = floor.world(piece.corners);
+            pave(b, tone, corners);
+            // Where it stands above the land there is a side to it.
+            let [.., near, far] = corners;
+            if piece.outer && landing.is_none() && [near, far].iter().any(|p| p.y > land.ground(p.x, p.z) + 0.12) {
+                hem(far, near);
             }
         }
+        // The guide blocks end at a carriageway.
+        let shut = |x: f64, z: f64| b.on_street(x, z, 0.) && !land.paving(x, z).is_finite();
         if stepped {
             let out = brink - front;
             let below = Site {
@@ -674,42 +692,16 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             let foot = brink - front_steps(b, e, &below, form.steps, skirt);
             // Warning blocks across the way 0.3 m before the lowest step (#4709, #28377),
             // on the slab in front or on the pavement beyond it.
-            let floor = |u: f64, v: f64| {
-                let t = (brink - v) / js::max(ahead, 0.01);
-                if t > 1. || ahead <= 0. {
-                    return Some(paving(u, v)).filter(|h| h.is_finite()).map(|h| h + 0.028 - y);
-                }
-                let k = (u + w / 2. + left * t) / (w + (left + right) * t);
-                let near = mix(inside[0].y, inside[1].y, k);
-                Some(mix(near, mix(outside[0].y, outside[1].y, k), t) + 0.018 - y)
-            };
             let half = w / 2. - 0.25;
             let ends = [(-half, foot - 0.3), (half, foot - 0.3), (half, foot - 0.6), (-half, foot - 0.6)];
-            let corners = ends.map(|(u, v)| floor(u, v).map(|h| point(u, h, v)));
-            if let ([Some(_), Some(_), Some(_), Some(_)], false) = (corners, court) {
-                studs(b, &|u, v| point(u, floor(u, v).unwrap_or(0.), v), [-half, half], [foot - 0.6, foot - 0.3]);
+            if !court && ends.iter().all(|(u, v)| floor.within(*u, *v) || floor.paving(*u, *v).is_some()) {
+                floor.strip(b, Mat::BUMPS, [-half, foot - 0.45], [half, foot - 0.45], 0.15, &shut);
             }
         } else if ahead > 0. && !court && beside.is_none() {
             let v = front - ahead;
-            let end = |u: f64| {
-                let level = to_street.map_or_else(|| ground(u, v) + 0.08, |m| m[1] + 0.035);
-                point(u, level - y, v)
-            };
             // On to the guide blocks in the middle of the pavement.
-            let on = paving(0., v - 1.);
-            if to_street.is_some() && on.is_finite() {
-                let on = |u| point(u, on + 0.028 - y, v - 1.);
-                b.quad(Mat::RIBS, end(-0.15), end(0.15), on(0.15), on(-0.15), GUIDE, 0.3);
-            }
-            b.quad(
-                Mat::RIBS,
-                point(-0.15, 0.026, front),
-                point(0.15, 0.026, front),
-                end(0.15),
-                end(-0.15),
-                GUIDE,
-                0.3,
-            );
+            let on = if to_street.is_some() && paving(0., v - 1.).is_finite() { v - 1. } else { v };
+            floor.strip(b, Mat::RIBS, [0., front], [0., on], 0.15, &shut);
         }
         if !stepped {
             studs(b, &|u, v| point(u, 0.028, v), [0.215 - w / 2., w / 2. - 0.215], [front + 0.19, front + 0.49]);
