@@ -2849,13 +2849,13 @@ impl KoreanSigns {
     fn sillim_header(&self, p: &Pen, prev: Option<&Stop>, next: Option<&Stop>) {
         let island = self.s.code == "S408";
         p.set_fill_style(hex(0xf0f1ee));
-        p.fill_rect(0., 0., 768., 128.);
+        p.fill_rect(0., 0., 1152., 128.);
         p.set_fill_style(hex(0x15181c));
-        p.fill_rect(289., 10., 190., 107.);
+        p.fill_rect(481., 10., 190., 107.);
         p.set_fill_style(hex(0x3f8fd0));
-        p.fill_rect(294., 15., 50., 22.);
+        p.fill_rect(486., 15., 50., 22.);
         p.set_fill_style(hex(0xdfe6ee));
-        p.fill_rect(294., 39., 50., 56.);
+        p.fill_rect(486., 39., 50., 56.);
         let at = |stop: &Stop| self.line.stops.iter().position(|s| s.code == stop.code);
         let end = match (at(&self.s), next.and_then(at)) {
             (Some(i), Some(j)) if j > i => self.line.stops.last(),
@@ -2863,16 +2863,32 @@ impl KoreanSigns {
             _ => None,
         };
         if let Some(end) = end {
-            self.label(p, &format!("{} 방면", end.name), 411., 48., 25., 126., YELLOW, 700);
-            self.label(p, &format!("For {}", english(end)), 411., 82., 16., 126., WHITE, 500);
+            self.label(p, &format!("{} 방면", end.name), 603., 48., 25., 126., YELLOW, 700);
+            self.label(p, &format!("For {}", english(end)), 603., 82., 16., 126., WHITE, 500);
         }
-        let navy = hex(0x2c3a80);
-        let place = |stop: &Stop, x: f64, w: f64, size: f64, ink: Ink, tint: Ink| {
-            self.badge(p, x, 48., size * 0.42, &stop.code, tint, WHITE);
-            let mid = x + size * 0.42 + 8. + w / 2.;
-            self.label(p, &super::stations::kx_sillim::full_name(stop), mid, 46., size, w, ink, 700);
-            self.label(p, english(stop), mid, 46. + size * 0.82, size * 0.5, w, ink, 500);
-            self.label(p, readings(&stop.name).unwrap_or_default(), mid, 46. + size * 1.35, size * 0.36, w, ink, 500);
+        let (navy, faded) = (hex(0x2c3a80), hex(0xa9acad));
+        // Badge and names from `x` on, or up to it. Gives the other edge. What is in brackets
+        // is smaller (6974, 5047).
+        let place = |stop: &Stop, x: f64, back: bool, size: f64, ink: Ink, tint: Ink| {
+            let full = super::stations::kx_sillim::full_name(stop);
+            let (name, more) = full.split_at(full.find('(').unwrap_or(full.len()));
+            let main = name.chars().count() as f64 * size * 0.96;
+            let rest = more.chars().count() as f64 * size * 0.36;
+            let wide = js::max(main + rest, js::min(170., js::length(english(stop)) as f64 * size * 0.26));
+            let r = size * 0.42;
+            let whole = 2. * r + 8. + wide;
+            let left = if back { x - whole } else { x };
+            self.badge(p, left + r, 48., r, &stop.code, tint, WHITE);
+            let from = left + 2. * r + 8.;
+            let start = from + (wide - main - rest) / 2.;
+            self.label(p, name, start + main / 2., 46., size, main, ink, 700);
+            if !more.is_empty() {
+                self.label(p, more, start + main + rest / 2., 50., size * 0.55, rest, ink, 600);
+            }
+            let mid = from + wide / 2.;
+            self.label(p, english(stop), mid, 46. + size * 0.82, size * 0.5, wide, ink, 500);
+            self.label(p, readings(&stop.name).unwrap_or_default(), mid, 46. + size * 1.35, size * 0.36, wide, ink, 500);
+            if back { left } else { left + whole }
         };
         let way = if island { -1. } else { 1. };
         let wedge = |x: f64, ink: Ink| {
@@ -2883,16 +2899,16 @@ impl KoreanSigns {
             p.line_to(x - 6. * way, 66.);
             p.fill();
         };
-        let [before, here, after, one, two] = if island { [512., 150., 16., 494., 128.] } else { [90., 504., 668., 276., 652.] };
-        let faded = hex(0xa9acad);
-        if let Some(prev) = prev {
-            place(prev, before, 150., 25., faded, hex(0x8f98b4));
-            wedge(one, faded);
-        }
-        place(&self.s, here, 112., 36., INK, navy);
+        // This station and the next lie on one side of the display, the last on the other.
+        let (near, far) = if island { (469., 683.) } else { (683., 469.) };
+        let edge = place(&self.s, near, island, 36., INK, navy);
         if let Some(next) = next {
-            wedge(two, navy);
-            place(next, after, 80., 25., INK, navy);
+            wedge(edge + way * 15., navy);
+            place(next, edge + way * 30., island, 23., INK, navy);
+        }
+        if let Some(prev) = prev {
+            wedge(far - way * 8., faded);
+            place(prev, far - way * 26., !island, 23., faded, hex(0x8f98b4));
         }
     }
     pub fn header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {

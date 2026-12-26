@@ -1403,7 +1403,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     });
     let car = m.make("car", (512, 160), 0.72, Art::car);
     let operator = m.make("operator", (640, 174), 0.73, Art::operator);
-    let header_size = (768, 128);
+    let header_size = if route == "Kn" && !WEB_LOOK { (1152, 128) } else { (768, 128) };
     let header = match nine {
         Some(n) => n.header,
         None => m.make("header", header_size, PLAIN, |a, p| a.header(p, a.prev.as_ref(), a.next.as_ref())),

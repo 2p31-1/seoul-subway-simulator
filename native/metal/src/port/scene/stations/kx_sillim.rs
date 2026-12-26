@@ -141,62 +141,74 @@ pub fn full_name(stop: &Stop) -> String {
 fn full_english(stop: &Stop) -> String {
     if &*stop.name == "관악산" { "Gwanaksan(Seoul National Univ.)".into() } else { stop.en.to_string() }
 }
-/// Diagram of the line itself: white, with a green head on the Ui-Sinseol Line (408, 32) and
-/// low without one on the Sillim Line (28803, 6946).
-fn line_map(b: &Batch) -> Mat {
+/// Diagram of the line itself: on the Ui-Sinseol Line with a green head, green stops on a grey line
+/// and slanting names (1057, 34099, 32), on the Sillim Line low, with this station in red
+/// (28803, 20191). Some boards of the Sillim Line are higher and have a dark head (6974).
+fn line_map(b: &Batch, here: &str) -> Mat {
     let line = &b.course.line;
     let ui = line.code == "Kl";
     let [w, h] = if ui { [768., 516.] } else { [1024., 360.] };
     let stops = line.stops.clone();
-    print(b, if ui { "Ui line map" } else { "Sillim line map" }, w, h, 1., move |p| {
+    let here = here.to_string();
+    print(b, &if ui { "Ui line map".to_string() } else { format!("Sillim line map {here}") }, w, h, 1., move |p| {
         rect(p, "#f5f5f2", 0., 0., w, h);
-        let (tone, y) = if ui { ("#a3c62f", 300.) } else { ("#c03a40", 180.) };
+        let (tone, dot, y, size) = if ui { ("#8f9396", "#a3c62f", 330., 24.) } else { ("#3a3f55", "#7f93c8", 262., 30.) };
         if ui {
-            rect(p, tone, 0., 0., w, 74.);
-            write(p, "우이신설선 노선도", w / 2., 38., 34., w - 60., "#ffffff", 700);
+            rect(p, "#a3c62f", 0., 0., w, 84.);
+            write(p, "우이신설선 노선도", 210., 36., 38., 360., "#26282b", 700);
+            write(p, "Ui-Sinseol Line", 210., 68., 18., 360., "#26282b", 500);
         }
-        let step = (w - 110.) / (stops.len() as f64 - 1.);
-        rect(p, tone, 55., y - 5., w - 110., 10.);
+        let (left, right) = (50., 150.);
+        let step = (w - left - right) / (stops.len() as f64 - 1.);
+        rect(p, tone, left, y - 5., w - left - right, 10.);
         for (i, stop) in stops.iter().enumerate() {
-            let x = 55. + step * i as f64;
-            p.set_fill_style(css("#33363b"));
+            let x = left + step * i as f64;
+            let red = !ui && stop.code == here;
+            p.set_fill_style(css(if red { "#c03a40" } else { dot }));
             p.begin_path();
-            p.arc(x, y, 9., 0., PI * 2.);
+            p.arc(x, y, 12., 0., PI * 2.);
             p.fill();
-            let side = if i % 2 == 0 { -1. } else { 1. };
-            write(p, &stop.name, x, y + side * 46., 25., step * 1.9, "#26282b", 700);
-            write(p, &stop.en, x, y + side * 76., 13., step * 1.9, "#26282b", 500);
+            let ink = if red { "#c03a40" } else { "#26282b" };
+            p.save();
+            p.translate(x + 4., y - 20.);
+            p.rotate(-PI / 4.);
+            let wide = stop.name.chars().count() as f64 * size;
+            write(p, &stop.name, wide / 2., 0., size, wide, ink, 700);
+            write(p, &stop.en, wide / 2., size * 0.8, size * 0.42, wide, ink, 500);
+            p.restore();
         }
     })
 }
 /// Maps on the fixed panes. On the Ui-Sinseol Line one hangs at the top of the pane on the right
 /// of each door, that of the network and that of the line in turn (7193, 3127, 26643, 408). On the
-/// Sillim Line both share a bay, the line on the left but at Boramae Park (28803, 29982, 6946).
-/// Bays without any are seen as well (29500), so every second one has them. `right` says
-/// whether `d` grows to the right for someone facing the doors.
+/// Sillim Line both are between two doors, the line on the left (28803, 29982), at Boramae Park and
+/// Sillim on the right (6946, 20191, 28577). Bays without any are seen as well (29500), so every
+/// second one has them. `right` says whether `d` grows to the right for someone facing the doors.
 #[allow(clippy::too_many_arguments)]
-pub fn window_map(b: &Batch, st: &Platform, network: Option<Mat>, [d, x, f]: [f64; 3], s: f64, l: f64, [j, count]: [f64; 2], right: bool, bay: i32) -> bool {
-    let first = j == if right { 0. } else { count - 1. };
+pub fn window_map(b: &Batch, st: &Platform, network: Option<Mat>, [d, x, f]: [f64; 3], s: f64, l: f64, right: bool, doors: &[f64], width: f64) {
+    let after = doors.iter().position(|door| js::abs(d - l / 2. - door - width / 2.) < 0.05);
+    let before = doors.iter().position(|door| js::abs(d + l / 2. - door + width / 2.) < 0.05);
+    // The door on the left of this pane, and the one on its right.
+    let (left, other) = if right { (after, before) } else { (before, after) };
     let hang = |key: Mat, h: f64, w: f64, tall: f64| b.face(key, d, x, h, w, tall, s * HALF, WHITE, 0.);
     if b.course.line.code == "Kl" {
-        if !first {
-            return false;
-        }
+        let Some(door) = left else { return };
         let w = js::min(1.1, l - 0.2);
-        hang(if bay % 2 == 0 { line_map(b) } else { network.unwrap_or_else(|| line_map(b)) }, f + 1.81, w, w * 0.672);
-        return true;
+        hang(network.filter(|_| door % 2 == 0).unwrap_or_else(|| line_map(b, "")), f + 1.81, w, w * 0.672);
+        return;
     }
-    if bay % 2 != 0 || count < 2. || !first && j != if right { count - 1. } else { 0. } {
-        return false;
+    // Bays count from the lower end, and those at the ends of the platform have no map.
+    let bay = doors.iter().filter(|door| **door < d).count();
+    if bay % 2 == 0 || bay == doors.len() || left.is_some() == other.is_some() {
+        return;
     }
-    if first != (st.stop.code == "S405") {
+    if left.is_some() != matches!(&*st.stop.code, "S405" | "S408") {
         let w = js::min(1.15, l - 0.3);
-        hang(line_map(b), f + 1.62, w, w * 0.3516);
+        hang(line_map(b, &st.stop.code), f + 1.62, w, w * 0.3516);
     } else if let Some(map) = network {
         let w = js::min(1.2, l - 0.3);
         hang(map, f + 1.62, w, w * 0.75);
     }
-    true
 }
 /// Charcoal board over the platform. The arrow and the badge are on the side of the
 /// track, the nearer name next to them (41910, 4575, 6972). False on other lines.
@@ -242,7 +254,9 @@ pub fn boarding(b: &Batch, st: &Platform, near: bool, [d, x, h]: [f64; 3], roof:
             // The names follow the badge closely (41910, 4574, 6943).
             let mut from = 352.;
             for stop in &names {
-                let (name, en) = (full_name(stop), full_english(stop));
+                // Only the last stop has its addition here (4575, 41279, 104).
+                let name = if &*stop.name == "관악산" { full_name(stop) } else { stop.name.to_string() };
+                let en = full_english(stop);
                 let wide = js::max(name.chars().count() as f64 * 50., en.chars().count() as f64 * 15.5);
                 write(p, &name, at(from + wide / 2.), 86., 56., wide, "#ffffff", 700);
                 write(p, &en, at(from + wide / 2.), 158., 30., wide, "#ffffff", 500);

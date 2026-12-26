@@ -730,18 +730,13 @@ pub fn station_doors(
                 goldline::exit_bar(b, d, pane + s * 0.024, s, f);
             }
             if !WEB_LOOK && matches!(&*c.line.code, "Kl" | "Kn") && l > 1. {
-                if j == 0. {
-                    bays.set(bays.get() + 1);
-                }
                 let right = s * b.layout_sign(d) > 0.;
-                if super::stations::kx_sillim::window_map(b, st, labels.network_map, [d, pane + s * 0.022, f], s, l, [j, count], right, bays.get()) {
-                    continue;
-                }
+                super::stations::kx_sillim::window_map(b, st, labels.network_map, [d, pane + s * 0.022, f], s, l, right, positions, width);
             }
-            let mapped = labels.network_map.filter(|_| {
+            let mapped = labels.network_map.filter(|_| WEB_LOOK || !matches!(&*c.line.code, "Kl" | "Kn")).filter(|_| {
                 let long = j == 0. && l > 1.2;
                 bays.set(bays.get() + i32::from(long));
-                long && !(!WEB_LOOK && matches!(&*c.line.code, "Kl" | "Kn")) && bays.get() % 4 == 2
+                long && bays.get() % 4 == 2
             });
             // A network map in every fourth bay: photos 26551, 30195 and 5925, and 30575 on the Goldline.
             if let Some(map) = mapped {
@@ -1052,7 +1047,7 @@ pub fn station_doors(
                 // The red lamp under the display (5466, 5636, 6959).
                 b.box_(Mat::LIGHT, d, x + s * 0.136, top + 0.1, 0.02, 0.035, 0.3, 0xb3202a);
             }
-            b.face(header, d, x + s * if flush.is_some() { 0.134 } else { 0.132 }, top + 0.33, 2.22, 0.37, s * HALF, WHITE, 0.);
+            b.face(header, d, x + s * if flush.is_some() { 0.134 } else { 0.132 }, top + 0.33, if sillim { 3.33 } else { 2.22 }, 0.37, s * HALF, WHITE, 0.);
         }
         // A pair of screens set into the head of the later phases, one door in
         // four: photos 33257, 31168, 33792 and 33773. The spacing is estimated.
