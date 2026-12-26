@@ -180,7 +180,7 @@ pub fn blue_board(line: &Line, stop: &Stop) -> Option<Panel> {
         // Names of four letters and more push the number to the left.
         let long = spacious && js::length(&stop.name) > 3;
         let y = match (second.is_some(), stacked) {
-            (true, true) => 50.,
+            (true, true) => 42.,
             (true, false) => 58.,
             (false, true) => 68.,
             (false, false) if ruled => 66.,
@@ -194,6 +194,8 @@ pub fn blue_board(line: &Line, stop: &Stop) -> Option<Panel> {
             text(p, lower, 500., 107., 58., 330., WHITE, 700, true);
         } else {
             let size = match second {
+                // A row more leaves less for each (674, 6087).
+                Some(_) if stacked => 64.,
                 Some(_) => 78.,
                 None if long => 74.,
                 None => 92.,
@@ -201,11 +203,11 @@ pub fn blue_board(line: &Line, stop: &Stop) -> Option<Panel> {
             text(p, &wide(&stop.name, "  "), x, y, size, width, WHITE, 700, true);
         }
         if let Some(second) = second {
-            text(p, second, 480., if stacked { 102. } else { 117. }, if stacked { 44. } else { 34. }, 270., WHITE, 600, true);
+            text(p, second, 480., if stacked { 97. } else { 117. }, if stacked { 38. } else { 34. }, 270., WHITE, 600, true);
         }
         if stacked {
-            let (en, own) = if second.is_some() { (141., 171.) } else { (134., 172.) };
-            text(p, &stop.en, 490., en, 38., 330., WHITE, 500, true);
+            let (en, own) = if second.is_some() { (140., 173.) } else { (134., 172.) };
+            text(p, &stop.en, 490., en, if second.is_some() { 34. } else { 38. }, 330., WHITE, 500, true);
             text(p, &whole_reading(&stop), 490., own, 24., 330., WHITE, 500, true);
         } else {
             let (at, large, small) = if second.is_some() { (161., 35., 29.) } else { (160., 41., 34.) };
