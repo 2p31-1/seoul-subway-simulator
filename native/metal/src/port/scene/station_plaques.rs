@@ -649,6 +649,9 @@ fn wing(route: &str, st: &Platform) -> Panel {
     // row of wings of its own (11606, 11600).
     let hapjeong = !WEB_LOOK && route.starts_with("K6") && stop.code == "622";
     let guide = wall.is_some() && (matches!(&*stop.code, "814" | "817") || !WEB_LOOK && stop.code == "815") || hapjeong;
+    // Digital Media City writes both ways to the other lines on its two blue
+    // stripes, towards World Cup Stadium from the wing on either wall (2815, 920).
+    let media_city = !WEB_LOOK && route.starts_with("K6") && stop.code == "618";
     Panel {
         at: 2.49 + up,
         bands,
@@ -662,6 +665,10 @@ fn wing(route: &str, st: &Platform) -> Panel {
                     p.set_fill_style(hex(if WEB_LOOK { 0x064dca } else { 0x2470c4 }));
                     p.fill_rect(0., if WEB_LOOK { 242. } else { 236. }, 1536., if WEB_LOOK { 12. } else { 25. });
                 }
+            }
+            if media_city {
+                let stadium = if next.is_some_and(|s| s.code == "619") { side } else { -side };
+                transfer_stripes(p, stadium);
             }
             if let Some((ko, en, cn, to)) = change {
                 if next.is_some_and(|s| to.contains(&&*s.code)) {
@@ -811,6 +818,21 @@ fn wing(route: &str, st: &Platform) -> Panel {
             }
         })
     }
+}
+/// The two blue stripes of Digital Media City. `way` is the side of the sheet
+/// on which World Cup Stadium lies. The arrow of the upper stripe points away
+/// from there and that of the lower one towards it. Sizes are estimates.
+fn transfer_stripes(p: &Pen, way: f64) {
+    let c = 768. + way * 575.;
+    p.set_fill_style(hex(0x3d9cc0));
+    p.fill_rect(c - 192., 213., 384., 23.);
+    arrow(p, c - way * 176., 224.5, -way, 22., WHITE);
+    text(p, "경의·중앙선 갈아타는 곳", c - 72., 225., 19., 160., WHITE, 600, false);
+    text(p, "Transfer to Gyeongui·Jungang Line", c + 87., 225., 13., 138., WHITE, 500, false);
+    arrow(p, c + way * 176., 248.5, way, 22., WHITE);
+    text(p, "공항철도 갈아타는곳", c + way * 72., 249., 20., 160., WHITE, 600, false);
+    text(p, "Transfer to Airport Railroad", c - way * 87., 244., 14., 144., WHITE, 500, false);
+    text(p, "空港鐵道 換乘", c - way * 87., 256., 10., 100., WHITE, 500, false);
 }
 /// Everything on the strip: the next stop, an arrow, the number and the name
 /// with its readings, and the stop before.
