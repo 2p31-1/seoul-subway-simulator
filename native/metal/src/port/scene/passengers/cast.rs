@@ -207,7 +207,7 @@ impl Cast {
         match l.bag {
             Some(bag) if lap => {
                 // The whole bag moves as one, straps and all.
-                let on = Lying::new(bag % PADDED, s.hips, l.build.height, lies);
+                let on = Lying::new(bag % PADDED, s.hips, l.build.height, lies, &l.pieces);
                 let (turn, o) = (on.turn, on.origin());
                 let rigid: Vec<[f32; 4]> = (0..BONES).flat_map(|_| [0, 1, 2].map(|i| [turn.0[i][0] as f32, turn.0[i][1] as f32, turn.0[i][2] as f32, o[i] as f32])).collect();
                 put(Piece::Bag(on.piece), me + 1);

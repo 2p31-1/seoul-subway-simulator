@@ -151,7 +151,7 @@ pub fn seated(l: &Look, t: f64, lap: bool) -> Stance {
         }
         let (at, turn) = match l.bag {
             Some(bag) if lap => {
-                let (at, turn) = laps::on_bag(bag % PADDED, side, h);
+                let (at, turn) = laps::on_bag(bag % PADDED, side, h, &l.pieces);
                 (add(out.hips, at), turn)
             }
             _ => {
