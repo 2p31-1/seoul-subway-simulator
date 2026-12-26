@@ -25,6 +25,7 @@ use seoul_port::scene::platform_access::{PlatformExit, platform_exits};
 use seoul_port::scene::clearance::Clearance;
 use seoul_port::scene::seoul_land::{LandData, SeoulLand};
 use seoul_port::scene::solids::{Solids, shells};
+use seoul_port::scene::cityscape::beside_building;
 use seoul_port::scene::subway_entrances::{Entry, at_entrance, doorstep, entrance_levels, entrances};
 use seoul_port::scene::world::RailWorld;
 use seoul_port::scene::world::stage::Stage;
@@ -455,7 +456,7 @@ fn every_stair_can_be_walked() {
             draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
             if let Some(hall) = station_hall(c, st).filter(|hall| hall.climb() < 0.) {
                 // 땅이 낮아 짓지 못한 대합실. 계단 위가 막힌다.
-                let land = SeoulLand::new(&course, LAND.get_or_init(|| LandData::load().unwrap()), &Arc::new(Clearance::new(&course)));
+                let land = SeoulLand::new(&course.map(), LAND.get_or_init(|| LandData::load().unwrap()), &Arc::new(Clearance::new(&course.map())));
                 let covers: Vec<_> = (0..=8)
                     .map(|i| hall.place(c, hall.a + (hall.z + 5. - hall.a) * f64::from(i) / 8., (hall.left + hall.right) / 2., hall.y))
                     .map(|p| format!("{:.1}", land.ground(p.x, p.z) - p.y))
@@ -689,7 +690,7 @@ fn every_exit_can_be_entered() {
         let mut sim = local(db, net, key, dir);
         let course = sim.course.clone();
         let c = &*course;
-        let land = SeoulLand::new(&course, LAND.get_or_init(|| LandData::load().unwrap()), &Arc::new(Clearance::new(&course)));
+        let land = SeoulLand::new(&course.map(), LAND.get_or_init(|| LandData::load().unwrap()), &Arc::new(Clearance::new(&course.map())));
         for (i, st) in c.stations.iter().enumerate() {
             if wanted.as_ref().is_some_and(|w| !w.split(',').any(|w| w == st.stop.name)) {
                 continue;
@@ -755,19 +756,26 @@ fn every_exit_can_be_entered() {
                     format!("앞 {:.1} 옆 {:.1} 높이 {:.1}", x * s + z * k, x * k - z * s, person.feet - from.1)
                 };
                 // 보도 높이로 올린 출구는 보도에서 걸어 올라갈 수 있어야 한다. 가로등이나
-                // 정류장이 막는 자리가 있으므로 둘레의 보도 여덟 곳까지 차례로 본다.
+                // 정류장이 막는 자리가 있으므로 둘레의 보도 스물네 곳까지 차례로 본다.
                 let (s, k) = e.yaw.sin_cos();
                 let at = |u: f64, v: f64| (e.x + k * u + s * v, e.z - s * u + k * v);
                 let door = at(0., -e.length / 2. - 1.);
                 let step = doorstep(&*land, e, door.0, door.1);
                 if step > land.ground(door.0, door.1) + 0.01 {
                     println!("  출구 {name} 올림 {:.2} m, 바닥 {step:.2}", step - land.ground(door.0, door.1));
-                    let from: Vec<_> = [7., 10., 5., 13.].into_iter().flat_map(|far| (0..16).map(move |i| (far, f64::from(i) * std::f64::consts::PI / 8.)))
+                    let mut from: Vec<_> = [7., 10., 5., 13.].into_iter().flat_map(|far| (0..32).map(move |i| (far, f64::from(i) * std::f64::consts::PI / 16.)))
                         .map(|(far, turn)| (door.0 + turn.sin() * far, door.1 + turn.cos() * far))
                         .filter(|(x, z)| !at_entrance(*x, *z, 0.5) && land.paving(*x, *z).is_finite())
-                        .take(8)
                         .collect();
+                    // 건물이 보도를 덮은 자리에는 설 수 없다. 거기서 떠나면 건물 안에서 벽에 막힌다.
+                    let paved = from.len();
+                    from.retain(|(x, z)| !beside_building(*x, *z, 0.4));
+                    // 똑바로 걷기만 하므로 출구의 뒤나 옆에서 떠나면 제 벽에 막힌다. 앞쪽부터 본다.
+                    let ahead = |&(x, z): &(f64, f64)| ((x - door.0) * s + (z - door.1) * k) / (x - door.0).hypot(z - door.1);
+                    from.sort_by(|a, b| ahead(a).total_cmp(&ahead(b)));
+                    from.truncate(24);
                     let mut left = f64::INFINITY;
+                    let mut tried = vec![];
                     for (x, z) in &from {
                         let feet = v3(*x, land.paving(*x, *z).max(land.ground(*x, *z)) + 0.2, *z);
                         world.arrive(Arrival { feet, yaw: 0., d: way[0].d, way: None });
@@ -775,16 +783,28 @@ fn every_exit_can_be_entered() {
                         let near = toward(&mut world, door.0, door.1, 7);
                         let v = 2.6 - e.length / 2.;
                         let inside = at(0., v);
-                        left = left.min(if near == 0. { 0. } else { toward(&mut world, inside.0, inside.1, 4) });
+                        // 출구에서 본 자리(옆, 안쪽)와 높이.
+                        let own = |x: f64, z: f64| format!("({:.1}, {:.1})", (x - e.x) * k - (z - e.z) * s, (x - e.x) * s + (z - e.z) * k);
+                        let stood = |world: &RailWorld| {
+                            let person = &world.view.flight.person;
+                            format!("{} 높이 {:.2} [{}]", own(person.eye.x, person.eye.z), person.feet, blockers(world, &stage))
+                        };
+                        let first = stood(&world);
+                        let rest = if near == 0. { 0. } else { toward(&mut world, inside.0, inside.1, 4) };
+                        left = left.min(rest);
                         if left == 0. {
                             break;
                         }
+                        tried.push(format!("  {}에서 떠나 문 앞까지 {near:.1} m: {first}, 안까지 {rest:.1} m: {}", own(*x, *z), stood(&world)));
                     }
-                    if from.is_empty() {
+                    if from.is_empty() && paved > 0 {
+                        say("거리에서, 보도가 모두 건물 안", 1.);
+                    } else if from.is_empty() {
                         println!("{key} {dir} {} 출구 {name} 거리에서: 둘레에 보도 없음", st.stop.name);
                     } else {
                         if !say("거리에서", left) {
                             println!("  막은 것: {}", blockers(&world, &stage));
+                            tried.iter().for_each(|line| println!("{line}"));
                         }
                     }
                 }

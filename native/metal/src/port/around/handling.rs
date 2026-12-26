@@ -33,6 +33,17 @@ pub struct Bump {
     pub cars: usize,
 }
 
+/// The screen doors beside the listener, while the train is being shut.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Gate {
+    /// Seconds since the doors were told to close.
+    pub since: f64,
+    /// They sound a note before they move and a reed when they have met.
+    pub note: bool,
+    /// 1 on the platform beside them, less in the train.
+    pub near: f64,
+}
+
 /// The wipers of the windscreen.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Wiper {

@@ -260,18 +260,21 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
             m.quad(TRIM, rgb(0x4a392d), p, q, r, s, None, None, None);
         }
     }
-    // Three pinstripes rising towards the sides.
+    // Three pinstripes rising towards the sides. They share the columns of the orange
+    // below: on the round corners a coarser strip would sink into it.
     for h in RIBBONS.iter().copied() {
-        m.patch(
-            PAINT,
-            IVORY,
-            &(|u: f64, v: f64| {
-                let x = (2. * u - 1.) * half;
-                at(0.014)(x, h - 0.041 * js::pow(1. - js::pow(x / half, 2.), 4.) + 0.05 * v)
-            }),
-            2. * n,
-            1.,
-        );
+        for [a, b] in [[-half, -0.745], [-0.745, 0.745], [0.745, half]] {
+            m.patch(
+                PAINT,
+                IVORY,
+                &(|u: f64, v: f64| {
+                    let x = mix(a, b, u);
+                    at(0.014)(x, h - 0.041 * js::pow(1. - js::pow(x / half, 2.), 4.) + 0.05 * v)
+                }),
+                n,
+                1.,
+            );
+        }
     }
     for d in SIDES {
         let lens = |width: f64, height: f64, y: f64, x: f64, lift: f64, color: f64, mat: Finish| {

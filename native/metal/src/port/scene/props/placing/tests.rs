@@ -239,6 +239,7 @@ fn korail_platforms_carry_what_the_table_says() {
     let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
     let net = seoul_network(&db);
     let kit = Surfaces::open();
+    crate::scene::seoul_facades::load_seoul_trees(&kit);
     let mut missing = vec![];
     for line in ["Kc", "KcS", "Kf", "Kd", "K1", "K1S", "K1D", "K4"] {
         for dir in [1., -1.] {

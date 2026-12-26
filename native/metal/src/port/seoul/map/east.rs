@@ -3,7 +3,7 @@
 //! 땅 위의 선로 간격은 OSM에서 잰 표(data/gyeongui-spread.txt)를 따른다. 대곡~강매에는
 //! 경의중앙선, 서해선, 서울역 계통의 여섯 선로가 나란하고, 세 계통이 모두 경의중앙선
 //! 하행에서 잰 같은 값으로 자리를 찾는다.
-use super::{Shared, jungnang};
+use super::{Shared, jungnang, through};
 use super::loops::Loops;
 use super::roads::Road;
 use super::spread::Spread;
@@ -71,14 +71,6 @@ pub const ROADS: &[Road] = &[
         ],
         up: &[],
     },
-    // 원종의 각역 열차는 바깥 선로에 서고 본선은 두 섬의 안쪽을 지난다(OSM 1058238445).
-    // 점열은 본선을 따라 그어져 있어, 섬이 본선 자리에 겹쳤다.
-    Road {
-        key: "Ki",
-        at: "원종",
-        down: &[[-15300.78, 4221.42], [-15301.42, 4260.90], [-15288.88, 4439.02], [-15291.71, 4880.86], [-15299.46, 4981.90], [-15299.25, 5021.59]],
-        up: &[],
-    },
 ];
 /// 용문에서 지평으로 가는 열차는 하행 본선을 달리다 지평 앞 건넘선에서 4번 선로로 들어간다(OSM).
 const DOWN_MAIN: [[f64; 2]; 21] = [
@@ -127,13 +119,17 @@ pub fn suin_from_cheongnyangni(forward: &mut Legs, back: &mut Legs) {
     *last = laid(last);
     last.reverse();
 }
+/// 강매 정차점에서 서울역 계통이 경의중앙선과 같은 노반을 떠나는 곳까지.
+const GANGMAE_END: f64 = 187.;
 /// 줄기 위를 달리는 구간. 한 줄에 하나. 바깥으로 더 가는 길이는 OSM의 분기 자리다.
 pub const SHARED: &[Shared] = &[
-    Shared::new("KcS", "Kc", "문산", "강매").beside(seoul_roads).reach(160., 187.),
+    Shared::new("KcS", "Kc", "문산", "강매").beside(seoul_roads).reach(160., GANGMAE_END),
     // 임진강을 지나 290 m부터는 단선이라, 그 앞에서 도라산 쪽 간격으로 옮겨 간다.
     Shared::new("KcD", "KcN", "임진강", "임진강").taper(125.),
     Shared::new("Ki", "Kc", "일산", "능곡").beside(seohae_roads).reach(160., 300.).loops(&["능곡"]),
-    Shared::new("Kf", "Kc", "회기", "중랑").reach(743., 371.),
+    // OSM의 두 갈림은 회기 앞 812 m와 중랑 뒤 459 m다. 갈림에 이르도록 같은 선로를 두고, 분기기 둘레에서
+    // 짧게 자기 선형으로 옮겨야 제 각으로 갈라진다.
+    Shared::new("Kf", "Kc", "회기", "중랑").reach(743., 435.).taper(60.),
     // 망우선의 하행은 상봉 앞 305 m의 분기기에서 경춘선 하행에 붙는다(OSM). 거기부터 경춘선의 선로다.
     Shared::new("KfG", "Kf", "상봉", "춘천").beside(mangu_roads).reach(305., 160.).taper(60.),
     // 중랑을 지나는 급행만 본선을 달리고, 나머지는 승강장이 있는 옆 선로에 선다.
@@ -241,26 +237,32 @@ fn mangu_fork(u: f64) -> f64 {
     const LEAD: f64 = SLOPE * CURVE;
     if u < LEAD { js::max(0., u).powi(2) / 2. / CURVE } else { SLOPE * (u - LEAD / 2.) }
 }
-/// 곧은 두 선로 사이의 거리 `left`를, 만나는 점 앞뒤에서 호로 접하게 바꾼다. `slope`는 두 선로의 각이다.
-fn joined(left: f64, slope: f64) -> f64 {
-    let half = slope * CURVE / 2.;
-    let v = left / slope + half;
-    if v <= 0. {
-        0.
-    } else if v < 2. * half {
-        v * v / 2. / CURVE
-    } else {
-        left
-    }
+/// 망우선 상행이 경춘선 상행에 붙으며 남은 거리. `MANGU_MERGE`에서 `from`만큼 떨어져 `SLOPE`로 곧게 다가가고,
+/// 마지막은 호로 접한다. 경춘선 상행이 그 앞에서 굽어, 두 선로의 차이를 그대로 쓰면 30 cm쯤 떨어진 채
+/// 40 m를 나란히 간다. 반지름은 추정이다.
+fn mangu_merge(u: f64, from: f64) -> f64 {
+    const SLOPE: f64 = 0.067;
+    const ARC: f64 = 500.;
+    const LONG: f64 = SLOPE * ARC;
+    let v = js::max(0., MANGU_MERGE + from / SLOPE + LONG / 2. - u);
+    if v < LONG { v * v / 2. / ARC } else { SLOPE * (v - LONG / 2.) }
 }
+/// 상행이 경춘선 상행에 다가가기 시작하는 자리. 텅레일에서 잰 거리.
+const MANGU_MERGE: f64 = 88.;
 /// 경춘선에서 본 망우선의 두 선로. 하행은 경춘선 하행이고, 상행은 하행에서 갈라져 나와 승강장 앞에서
 /// 경춘선 상행에 붙는다.
 fn mangu_roads(c: &Course, d: f64) -> [f64; 2] {
-    const ANGLE: f64 = 0.055;
     let up = gap_at(c, d);
     let Some(s) = c.stations.iter().find(|s| s.stop.name == "상봉") else { return [0., up] };
     let u = (d - s.d) * c.dir + MANGU_FORK;
-    [0., if u < 200. { up - joined(up - mangu_fork(u), ANGLE) } else { up }]
+    if u < MANGU_MERGE {
+        return [0., mangu_fork(u)];
+    }
+    if u > 200. {
+        return [0., up];
+    }
+    let from = gap_at(c, s.d + (MANGU_MERGE - MANGU_FORK) * c.dir) - mangu_fork(MANGU_MERGE);
+    [0., up - mangu_merge(u, from)]
 }
 /// 반대 선로까지의 거리. OSM에서 4 m보다 좁은 곳은 그린 선의 오차로 본다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
@@ -283,6 +285,12 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         let along = column(c, d, BACK).map_or(own, |gap| js::max(gap, NARROWEST));
         return mix(along, jungnang::gap(u), jungnang::trust(u));
     }
+    let plain = measured(c, d, s, own);
+    // 통과선 표의 끝에서는 표 밖의 값과 섞는다. 굴 안에서는 OSM의 간격이 아니라 식의 값이다.
+    through::gap(c, s, d).map_or(plain, |near| through::blend(plain, near))
+}
+/// 표에서 잰 간격. 굴 안과 표의 바깥에서는 식의 값 `own`이다.
+fn measured(c: &Course, d: f64, s: &Platform, own: f64) -> f64 {
     let out = past(c, d, s);
     let mut w = trust(c, d);
     if out < THROAT {
@@ -303,7 +311,7 @@ fn inner_pair(c: &Course, d: f64) -> Option<[usize; 2]> {
         "대곡" => Some(SEOHAE),
         // 강매를 지나면 서울역 계통은 다른 구조물을 달린다.
         "행신" => Some(SEOUL),
-        "강매" if d < s.d + 187. => Some(SEOUL),
+        "강매" if d < s.d + GANGMAE_END => Some(SEOUL),
         _ => None,
     }
 }
@@ -323,7 +331,7 @@ pub fn inner_ends(c: &Course) -> Vec<f64> {
         let [near, next] = [&p[0], &p[1]].map(|s| inner_pair(c, s.d).is_some());
         (near || next).then(|| (p[0].d + p[1].d) / 2. - if near && !next { BEFORE } else { 0. })
     };
-    let south = c.stations.iter().find(|s| s.stop.name == "강매").map(|s| s.d + 187. - BEFORE);
+    let south = c.stations.iter().find(|s| s.stop.name == "강매").map(|s| s.d + GANGMAE_END - BEFORE);
     let mut ends: Vec<f64> = c.stations.windows(2).filter_map(half).chain(south).collect();
     ends.extend(inner_forks(c, &ends));
     ends
@@ -349,6 +357,9 @@ fn inner_forks(c: &Course, ends: &[f64]) -> Vec<f64> {
 /// 경의중앙선 안쪽에 나란한 두 선로. 대곡에서는 서해선, 행신과 강매에서는 서울역 계통이다.
 /// 능곡의 대피선은 식에 맡긴다.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
+    if let Some(x) = through::apart(c, c.nearest(d), d, false) {
+        return x;
+    }
     let own = own * widened(c, c.nearest(d));
     if let Some((full, share)) = looped(c, d, false) {
         return full * share;
@@ -385,6 +396,9 @@ fn looped(c: &Course, d: f64, far: bool) -> Option<(f64, f64)> {
 }
 /// 반대 선로의 대피선까지의 거리.
 pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
+    if let Some(x) = through::apart(c, c.nearest(d), d, true) {
+        return gap_at(c, d) - x;
+    }
     if let Some((full, share)) = looped(c, d, true) {
         return gap_at(c, d) - full * share;
     }
@@ -394,6 +408,14 @@ pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
     }
 }
 pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64, far: bool) -> f64 {
+    // 서울역 계통의 역 모형에서 바깥 두 선로는 경의중앙선의 본선이라 분기기로 끝나지 않는다. 줄기를 떠나는
+    // 자리부터는 옆 노선의 선로가 잇는다.
+    if c.line.code == "KcS" && s.stop.name == "강매" && side * c.dir > 0. {
+        return s.d + side * GANGMAE_END;
+    }
+    if let Some(u) = through::toe(c, s, side, far) {
+        return s.d + side * u;
+    }
     let toe = s.siding.as_ref().and_then(|_| loops(c).toe(c, s, side, far));
     toe.map_or(own, |u| s.d + side * u)
 }
