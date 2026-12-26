@@ -2,7 +2,7 @@
 use super::board_sizes::hang_board;
 use super::platform_details::platform_details;
 use super::station_survey::station_survey;
-use super::catenary::{supports, suspension};
+use super::catenary::{supports_on, suspension};
 use super::geometry::*;
 use super::open_station::{Apron, Bench};
 use super::platform_access::{STAIR_HALF, Well, apron_holes, pierce, underpass_end, underpass_steps};
@@ -556,7 +556,7 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     }
     // No independent portal penetrates the shed. Hang the registers off a
     // portal beam attached to each roof, on the player's existing span grid.
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         let top = 6.55;
         let x = gap / 2.;
         b.box_(Mat::STEEL, d, x, top, gap + 4.32, 0.14, 0.216, METAL);

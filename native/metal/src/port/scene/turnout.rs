@@ -431,6 +431,24 @@ mod tests {
         }
     }
 
+    /// 금천구청 남쪽에서 시흥연결선과 경부 본선이 두 방향 모두 분기기로 갈라진다. 어느 노선에서 봐도 같다.
+    #[test]
+    fn the_siheung_link_leaves_the_mains_by_turnouts() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for key in ["K1G", "K1S", "K1D"] {
+            let (plan, tracks) = departure_of(&db, key);
+            let c = Course::new(&plan.line, 1., &tracks);
+            let station = c.stations.iter().find(|s| s.stop.name == "금천구청").unwrap().d;
+            let forks: Vec<_> = line_forks(&c).into_iter().filter(|f| (300. ..560.).contains(&(f.start - station))).collect();
+            for f in &forks {
+                println!("{key} {:+.0} m, {:.0} m {}", f.start - station, f.end - f.start, if f.far { "상행" } else { "하행" });
+            }
+            for far in [false, true] {
+                assert!(forks.iter().any(|f| f.far == far && f.end > f.start), "{key} {far}: {forks:?}");
+            }
+        }
+    }
+
     /// 강매 남쪽에서 안쪽 두 선로가 옆 노선의 장면으로 넘어가는 자리에는 분기기가 없다.
     #[test]
     fn no_turnout_where_the_inner_roads_are_handed_over() {

@@ -5,7 +5,7 @@ use super::ballast::{TrackBeds, ballast, line_one_sleeper, track_bed};
 use super::bridges::{cheongdam_roof_end, covered_cheongdam, on_truss, spans};
 use super::buffer_stop::buffer_site;
 use super::buffer_stop_model::end_of_track;
-use super::catenary::{aerial, han_support, overhead, support, supports};
+use super::catenary::{aerial, han_support, overhead, support, supports_on};
 use super::gayang::{gayang_gap, gayang_siding};
 use super::geometry::*;
 use super::guideway::{guideway_deck, linear_motor, maglev_guide, plinth, power_rail, tyre_guide};
@@ -615,12 +615,19 @@ fn depot_turnout(b: &Batch, station: f64, a: f64, z: f64, lead: GimpoLead) {
     );
     // Match the stagger and messenger at the toe, then ease both onto
     // the straight depot wiring at the shared OSM node.
-    let wires = |d: f64| {
+    let held = |d: f64| {
         let x = axis(d);
         let p = overhead(c, d, x);
         let t = smoothstep(start, end, (d - station) * dir);
         let q = p.x + (x - p.x) * t;
         [b.coord(d, q, p.y + 0.013 + (4.6 - p.y - 0.013) * t), b.coord(d, q, p.top + (5.58 - p.top) * t)]
+    };
+    // 본선의 받침과 나란한 자리 사이에서는 곧다.
+    let wires = |d: f64| {
+        let [u, v] = super::wire_spans::between(c, d);
+        let (u, v) = (js::max(u, js::min(at(start), at(end))), js::min(v, js::max(at(start), at(end))));
+        let (p, q, t) = (held(u), held(v), (d - u) / js::max(1e-6, v - u));
+        [0, 1].map(|j| *p[j].clone().lerp(q[j], t))
     };
     let mut previous = wires(lo);
     {
@@ -2081,7 +2088,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         }
     }
     if c.line.code.starts_with("K") {
-        supports(a, z, |d, _| {
+        supports_on(c, a, z, |d, _| {
             if hood_support(b, d) || onyang_support(b, d) {
                 return;
             }
@@ -3338,7 +3345,7 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
     if !deck {
         han_banks(b, a, z, &least, &most);
     }
-    supports(a, z, |d, _| {
+    supports_on(c, a, z, |d, _| {
         // The footbridge spans the tracks here. Keep the wires running below it.
         if js::abs((d - han.noryangjin) * c.dir + 130.) < 16. {
             return;
@@ -3369,7 +3376,7 @@ fn north_yard_portal(b: &Batch, d: f64) -> bool {
 }
 /// All of them between `a` and `z`, for a scene of another line that draws the yard.
 pub fn north_yard_portals(b: &Batch, a: f64, z: f64) {
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         north_yard_portal(b, d);
     });
 }
@@ -3497,7 +3504,8 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
                 running_rail(b, a, z, q, &axis, true, true);
             }
             interval(a, z, 0.625, &mut |d, _| line_one_sleeper(b, d, axis(d), 0., 0.751), 0.);
-            aerial(b, a, z, &axis);
+            // 받침이 묶음의 밖에 있을 수 있어 끝에서 자르지 않은 자리를 준다.
+            aerial(b, a, z, &|d| open_roads(c, d).map_or(f64::NAN, |r| r[i][0]));
         }
     };
     // Beside the shuttle south of Guro the roads of Line 1 lie at levels of their own.
@@ -3531,7 +3539,8 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
                     line_one_sleeper(b, d, calling(d), 0., 0.751);
                 }
             }, 0.);
-            aerial(b, a, z, &calling);
+            let wire = |d: f64| calling_road(c, d).or_else(|| open_roads(c, d).map(|r| r[3][0])).unwrap_or(f64::NAN);
+            aerial(b, a, z, &wire);
         }
         if level_mains(c, (a + z) / 2.) || on_loops(c, (a + z) / 2.) {
             return;
@@ -3539,7 +3548,7 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
         if !crate::seoul::map::climbs(c, (a + z) / 2.) {
             mains_edges(b, a, z, &roads, &|d| boxed(d, RAMP), &|d| beside_the_hall(at(d).x));
         }
-        supports(a, z, |d, _| {
+        supports_on(c, a, z, |d, _| {
             // Inside the box the wire hangs from its roof, and at the mouths from the headwalls.
             if !boxed(d, 6.) {
                 let [_, _, down, up] = roads(d);
@@ -3827,7 +3836,7 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
             );
         }
     }
-    supports(a, z, |d, _| support(b, d, &[0., gap(d)], -2.47, gap(d) + 2.47));
+    supports_on(c, a, z, |d, _| support(b, d, &[0., gap(d)], -2.47, gap(d) + 2.47));
 }
 
 #[cfg(test)]

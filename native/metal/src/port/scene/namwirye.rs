@@ -3,7 +3,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::board_sizes::hang_board;
-use crate::scene::catenary::{support, supports, suspension};
+use crate::scene::catenary::{support, supports_on, suspension};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, Bench};
 use crate::scene::platform_details::platform_details;
@@ -83,7 +83,7 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     roof_section(-st.half, -8., false);
     roof_section(-8., 1., true);
     roof_section(9., st.half, false);
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         let shorten = if (d - at(-2.)).abs() < 6. { 3.3 } else { 0. };
         b.box_(Mat::STEEL, d, center + dir * shorten / 2., 6.55, 2. * outer + 0.2 - shorten, 0.31, 0.23, ALUMINIUM);
         for s in [-1., 1.] {
@@ -367,7 +367,7 @@ pub fn namwirye_approach(b: &Batch, a: f64, z: f64, st: &Platform) {
             along(Mat::STEEL, &[P(fence, h), P(fence, h + 0.042)], ALUMINIUM);
         }
     }
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         let gap = gap_at(c, d);
         support(b, d, &[0., gap], -2.72, gap + 2.72);
     });

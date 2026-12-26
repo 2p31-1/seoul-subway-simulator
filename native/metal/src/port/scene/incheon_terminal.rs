@@ -9,7 +9,7 @@ use crate::js;
 use crate::lines::smoothstep;
 use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::track_boards::hang_track_boards;
-use crate::scene::catenary::{support, supports};
+use crate::scene::catenary::{support, supports_on};
 use crate::scene::gates::Gates;
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Bench, station_doors};
@@ -152,7 +152,7 @@ fn lay_track(b: &Batch, a: f64, z: f64, rails: Rails) {
     let mut edges = [x(-4.), x(25.)];
     edges.sort_by(f64::total_cmp);
     b.sweep(Mat::STONE, lo, hi, &[P3(edges[0], -0.53, 0.61), P3(edges[1], -0.53, 0.61)], 0xafa99c, 1.7, 3.2);
-    supports(lo, hi, |d, _| {
+    supports_on(&b.course, lo, hi, |d, _| {
         let u = (d - zero) * dir;
         if u > OFFSET + CLEARANCE {
             return;

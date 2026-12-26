@@ -1,0 +1,327 @@
+//! 전차선이 걸리는 자리와 그 사이. 전선은 받침과 받침 사이에서 위에서 볼 때 곧다.
+//!
+//! 치수는 철도전철전력설비시설지침(건설교통부)의 전주 경간 표, 제122조(편위)와
+//! KR E-03060 Rev.3(전철주의 경간)에서 가져왔다.
+//! https://www.codil.or.kr/filebank/moctroadguide/RR/CIKCRR213974/CIKCRR213974.pdf
+//! 받침의 자리는 추정이다. 전주의 격자를 그대로 두고, 표의 경간보다 넓은 굽은 칸에만 가운데에 하나를 더한다.
+use super::catenary::{ORIGIN, span};
+use super::turnout::Axis;
+use super::way::gap_at;
+use crate::course::Course;
+use crate::js;
+
+/// 직선과 큰 곡선에서 좌우로, 작은 곡선에서 바깥쪽으로 두는 편위.
+const STAGGER: f64 = 0.2;
+/// 승강장에서의 편위.
+const AT_PLATFORM: f64 = 0.1;
+/// 이보다 작은 반지름에서는 바깥쪽으로만 당긴다.
+const OUTWARD: f64 = 1600.;
+/// 옆으로 이만큼 튀면 다른 선로이다. 분기기는 2.5 m에 0.4 m를 넘게 벌어지지 않는다.
+const JUMP: f64 = 0.7;
+const PROBE: f64 = 2.5;
+
+/// 이 경간으로 걸 수 있는 가장 작은 반지름. 지침의 표에서 50 m는 1,000 m, 30 m는 300 m까지다.
+fn least_radius(span: f64) -> f64 {
+    if span > 45. { 1000. } else { 300. }
+}
+
+fn lateral(c: &Course, d: f64) -> ([f64; 2], [f64; 2]) {
+    let (p, sign) = (c.frame(d), c.layout_sign(d));
+    ([p.x, p.z], [-p.dz * sign, p.dx * sign])
+}
+/// 거리 `d`에서 옆으로 `x`인 자리의 평면 좌표.
+pub(super) fn point(c: &Course, d: f64, x: f64) -> [f64; 2] {
+    let (p, n) = lateral(c, d);
+    [p[0] + n[0] * x, p[1] + n[1] * x]
+}
+/// 두 점을 지나는 직선이 거리 `d`의 단면과 만나는 옆 거리.
+pub(super) fn crossing(c: &Course, d: f64, [p, q]: [[f64; 2]; 2]) -> f64 {
+    let (at, n) = lateral(c, d);
+    let along = [q[0] - p[0], q[1] - p[1]];
+    let cross = |v: [f64; 2]| along[0] * v[1] - along[1] * v[0];
+    -cross([at[0] - p[0], at[1] - p[1]]) / cross(n)
+}
+
+/// 두 거리를 잇는 곧은 선에서 선로가 가장 멀리 벗어나는 길이.
+pub(super) fn bow(c: &Course, a: f64, z: f64, axis: Axis) -> f64 {
+    let ends = [point(c, a, axis(a)), point(c, z, axis(z))];
+    let off = [0.25, 0.5, 0.75].map(|t| a + (z - a) * t).map(|d| js::abs(crossing(c, d, ends) - axis(d)));
+    js::max_of(off)
+}
+
+/// 가운데에 받침을 하나 더 세우는 칸.
+struct Tight(Vec<bool>);
+fn find_tight(c: &Course) -> Tight {
+    let s = span(c);
+    let most = s * s / (8. * least_radius(s));
+    let count = js::max(0., js::ceil((c.length - ORIGIN) / s)) as usize;
+    let tight = |i: usize| {
+        let (a, z) = (i as f64 * s + ORIGIN, (i + 1) as f64 * s + ORIGIN);
+        // 굴에는 전주가 없다. 두 선로 가운데 하나라도 급하면 둘 다 받친다.
+        !c.tunnel((a + z) / 2.) && (bow(c, a, z, &|_| 0.) > most || bow(c, a, z, &|d| gap_at(c, d)) > most)
+    };
+    Tight((0..count).map(tight).collect())
+}
+/// 격자의 `i`번째 칸이 가운데 받침을 갖는지.
+pub(super) fn halved(c: &Course, i: f64) -> bool {
+    i >= 0. && c.memo.peek(|| find_tight(c)).0.get(i as usize).copied().unwrap_or(false)
+}
+/// 이 거리의 앞뒤 받침.
+pub(super) fn between(c: &Course, d: f64) -> [f64; 2] {
+    let s = span(c);
+    let i = js::floor((d - ORIGIN) / s);
+    let (a, z, middle) = (i * s + ORIGIN, (i + 1.) * s + ORIGIN, (i + 0.5) * s + ORIGIN);
+    match (halved(c, i), d < middle) {
+        (false, _) => [a, z],
+        (true, true) => [a, middle],
+        (true, false) => [middle, z],
+    }
+}
+
+/// 받침에서 전선이 궤도 중심에서 비켜 있는 거리.
+pub(super) fn stagger(c: &Course, d: f64, axis: f64) -> f64 {
+    let half = span(c) / 2.;
+    let ends = [point(c, d - half, axis), point(c, d + half, axis)];
+    // 선로가 곧은 선의 어느 쪽으로 불룩한지가 곡선의 바깥쪽이다.
+    let bulge = axis - crossing(c, d, ends);
+    let radius = half * half / (2. * js::max(js::abs(bulge), 1e-9));
+    let st = c.nearest(d);
+    let most = if js::abs(st.d - d) <= st.half && radius > 600. { AT_PLATFORM } else { STAGGER };
+    if radius < OUTWARD {
+        return js::sign(bulge) * most;
+    }
+    let i = (d - ORIGIN) / span(c);
+    if js::abs(i - js::round(i)) > 0.01 {
+        return 0.;
+    }
+    if js::round(i) % 2. == 0. { most } else { -most }
+}
+
+/// `d`가 든 곧은 토막의 두 끝. 받침이거나, 강체 전차선과 만나는 자리(`joins`)이거나, 선로가 끊긴 자리다.
+/// 칸 전체를 보고 정하므로 묶음이 경간 가운데에서 갈려도 같다.
+pub(super) fn piece(c: &Course, d: f64, axis: Axis, joins: &[f64]) -> [f64; 2] {
+    let [mut a, mut z] = between(c, d);
+    let (first, last) = (a, z);
+    for &j in joins.iter().filter(|j| **j > first && **j < last) {
+        if j <= d { a = js::max(a, j) } else { z = js::min(z, j) }
+    }
+    let at = |d: f64| axis(d) * c.layout_sign(d);
+    // 값이 없는 곳(NaN)과의 사이는 무한히 튄 것으로 본다.
+    let gap = |p: f64, q: f64| match (p.is_finite(), q.is_finite()) {
+        (true, true) => js::abs(p - q),
+        (false, false) => 0.,
+        _ => f64::INFINITY,
+    };
+    let n = js::ceil((last - first) / PROBE);
+    let step = (last - first) / n;
+    let mut p = (first, at(first));
+    let mut i = 1.;
+    while i <= n {
+        let q = (first + step * i, at(first + step * i));
+        i += 1.;
+        if gap(p.1, q.1) > JUMP {
+            let (mut lo, mut hi) = (p, q);
+            for _ in 0..18 {
+                let m = (lo.0 + hi.0) / 2.;
+                let m = (m, at(m));
+                if gap(lo.1, m.1) >= gap(m.1, hi.1) { hi = m } else { lo = m }
+            }
+            if hi.0 <= d { a = js::max(a, hi.0) } else { z = js::min(z, lo.0) }
+        }
+        p = q;
+    }
+    [a, js::max(a, z)]
+}
+
+/// 받침에서 전선이 곡선당김쇠를 끌어당기는 반대쪽, 곧 당김쇠의 뿌리가 있어야 할 쪽. 곧게 지나가면 0.
+pub(super) fn held_from(c: &Course, d: f64, x: f64, before: [f64; 2], after: [f64; 2]) -> f64 {
+    let off = x - crossing(c, d, [before, after]);
+    if js::abs(off) < 0.004 { 0. } else { js::sign(off) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geom::Color;
+    use crate::material::Surfaces;
+    use crate::model::Shape;
+    use crate::scene::catenary::{aerial, overhead, second, support, supports_on};
+    use crate::scene::geometry::Batch;
+    use crate::scene::rigid_ocs::rigid_section;
+    use crate::scene::wire_changes::{LONGEST, change_near, changes, outward, pairs_near};
+    use crate::seoul::city;
+    use crate::seoul::network::{Database, departure, seoul_network};
+    use std::sync::Arc;
+
+    /// 가공 전차선이 있는 모든 계통의 양방향.
+    fn courses() -> Vec<Arc<Course>> {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut out = vec![];
+        for line in seoul_network(&data).iter() {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start = if dir > 0. || line.code == "K2" { 0 } else { line.stops.len() - 1 };
+                let (plan, tracks) = departure(&data, &line.code, start, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                if js::truthy(c.line.train.wire) {
+                    out.push(Arc::new(c));
+                }
+            }
+        }
+        out
+    }
+    fn open(c: &Course, d: f64) -> bool {
+        !c.tunnel(d) && !rigid_section(c, d)
+    }
+
+    /// 집전판의 곧은 부분은 가운데에서 0.75 m까지다(`pantograph`). 바람과 차체의 흔들림 몫을 남긴다.
+    #[test]
+    fn the_wire_stays_on_the_strip() {
+        let mut wrong = vec![];
+        for c in courses() {
+            let (mut worst, mut more, mut all) = ([0., 0.], 0, 0);
+            supports_on(&c, 0., c.length, |d, i| {
+                if open(&c, d) {
+                    all += 1;
+                    more += i32::from(i.fract() != 0.);
+                }
+            });
+            for step in 0..(c.length / 2.5) as usize {
+                let d = step as f64 * 2.5;
+                if !open(&c, d) {
+                    continue;
+                }
+                // 옆 선로는 갈라지는 곳에서 자신의 모양을 따로 갖는다.
+                for (k, axis) in [0., gap_at(&c, d)].into_iter().enumerate() {
+                    let p = overhead(&c, d, axis);
+                    let roll = c.frame(d).roll * c.layout_sign(d);
+                    let off = js::abs((p.x - axis + c.line.train.wire * js::sin(roll)) / js::cos(roll));
+                    worst[k] = js::max(worst[k], off);
+                    if off > 0.35 && wrong.len() < 80 {
+                        let s = c.nearest(d);
+                        wrong.push(format!("{} {:+} {} {:+.0} 선로 {k}: {off:.2}", c.line.code, c.dir, s.stop.name, d - s.d));
+                    }
+                }
+            }
+            println!("{} {:+}: 받침 {all}, 더한 것 {more}, 가장 큰 편위 {:.2} {:.2}", c.line.code, c.dir, worst[0], worst[1]);
+        }
+        assert!(wrong.is_empty(), "{}\n{}", wrong.len(), wrong.join("\n"));
+    }
+
+    /// 전선이 바뀌는 자리의 표를 적고, 두 가닥이 습판 안에 있는지와 들려 나간 가닥의 끝이 모두 전주나 빔에 묶이는지 본다.
+    #[test]
+    fn every_wire_ends_on_a_support() {
+        let kit = Surfaces::open();
+        let (mut wrong, mut count) = (vec![], 0);
+        for c in courses() {
+            let s = crate::scene::catenary::span(&c);
+            let mut last = 0.;
+            for &m in changes(&c) {
+                let st = c.nearest(m);
+                let name = format!("{} {:+} {} {:+.0}", c.line.code, c.dir, st.stop.name, m - st.d);
+                // 앞 자리에서 이곳까지 굴이나 강체가 없으면 한 가닥이다.
+                let whole = (0..((m - last) / 10.) as usize).all(|i| open(&c, last + i as f64 * 10.));
+                let note = if whole && m - last > LONGEST { ", 한도보다 긺" } else { "" };
+                println!("{name} m, 앞에서 {:.0} m{note}", m - last);
+                last = m;
+                count += 1;
+                let gap = gap_at(&c, m);
+                for axis in if js::abs(gap) < 0.05 { vec![0.] } else { vec![0., gap] } {
+                    if outward(&c, m, axis).is_none() {
+                        wrong.push(format!("{name}: 바깥쪽을 모름"));
+                        continue;
+                    }
+                    let road = |d: f64| if axis == 0. { 0. } else { gap_at(&c, d) };
+                    // 내려와 있는 동안의 두 가닥.
+                    for e in [m - 0.05 * s, m + 0.05 * s] {
+                        let q = second(&c, e, &road).unwrap();
+                        let off = [q.x, overhead(&c, e, road(e)).x].map(|x| js::abs(x - road(e) + c.line.train.wire * js::sin(c.frame(e).roll * c.layout_sign(e))));
+                        if js::max(off[0], off[1]) > 0.35 {
+                            wrong.push(format!("{name}: 편위 {off:.2?}"));
+                        }
+                    }
+                }
+            }
+            let mouths: Vec<_> = pairs_near(&c, 0., c.length).collect();
+            if !mouths.is_empty() {
+                println!("{} {:+}: 굴 어귀의 두 줄 {}곳", c.line.code, c.dir, mouths.len());
+            }
+            let ends = changes(&c).iter().flat_map(|&m| [(m, m - 2. * s), (m, m + 2. * s)]);
+            for (m, d) in ends.chain(mouths.iter().map(|[m, j]| (*m, m + js::sign(m - j) * 2. * s))) {
+                let st = c.nearest(m);
+                let name = format!("{} {:+} {} {:+.0}", c.line.code, c.dir, st.stop.name, m - st.d);
+                let gap = gap_at(&c, d);
+                let roads = if js::abs(gap) < 0.05 { vec![0.] } else { vec![0., gap] };
+                let b = Batch::new(&c, &kit, "");
+                support(&b, d, &roads, js::min(0., gap) - 2.41, js::max(0., gap) + 2.41);
+                // 받침이 그린 것 가운데 구리 전선은 묶이는 가닥뿐이다.
+                let copper = Color::of(0x53_433a);
+                let same = |k: &[f32]| [copper.r, copper.g, copper.b].iter().zip(k).all(|(p, q)| js::abs(p - f64::from(*q)) < 1e-5);
+                let tails: usize = b.finish().draws.iter().map(|w| w.instances.iter().filter(|i| same(&i.color[..3])).count()).sum();
+                if tails != roads.len() {
+                    wrong.push(format!("{name}: {:+.0} m 전주에 묶인 가닥 {tails}, 선로 {}", d - m, roads.len()));
+                }
+            }
+        }
+        println!("{count}곳");
+        assert!(count > 40, "{count}");
+        assert!(wrong.is_empty(), "{}\n{}", wrong.len(), wrong.join("\n"));
+    }
+
+    /// 그려진 전선을 잰다. 묶음이 경간 가운데에서 갈려도 받침 사이의 토막들은 한 직선에 있고, 받침에서 이어진다.
+    #[test]
+    fn the_drawn_wire_is_straight_between_supports() {
+        const COPPER: u32 = 0x53_433a;
+        let copper = Color::of(COPPER);
+        let kit = Surfaces::open();
+        let mut seen = 0;
+        for c in courses() {
+            // 굽은 정도가 큰 칸부터 몇 곳.
+            let mut spans: Vec<(f64, [f64; 2])> = vec![];
+            let mut d = 60.;
+            while d < c.length - 60. {
+                let [a, z] = between(&c, d);
+                // 전선이 바뀌는 칸에는 다른 가닥도 있다.
+                let single = change_near(&c, (a + z) / 2., 2.6).is_none() && pairs_near(&c, a, z).next().is_none();
+                if single && open(&c, a) && open(&c, z) && open(&c, (a + z) / 2.) {
+                    spans.push((bow(&c, a, z, &|_| 0.), [a, z]));
+                }
+                d = z + 0.1;
+            }
+            spans.sort_by(|p, q| q.0.total_cmp(&p.0));
+            for (_, [a, z]) in spans.into_iter().take(6) {
+                let cuts = [a - 4., a + (z - a) * 0.37, z + 3.];
+                let mut middles: Vec<[f64; 2]> = vec![];
+                for w in cuts.windows(2) {
+                    let b = Batch::new(&c, &kit, "");
+                    aerial(&b, w[0], w[1], &|_| 0.);
+                    for draw in b.finish().draws {
+                        assert!(matches!(draw.shape, Shape::Standard(_)));
+                        for i in &draw.instances {
+                            let same = [copper.r, copper.g, copper.b].iter().zip(i.color).all(|(p, q)| js::abs(p - f64::from(q)) < 1e-5);
+                            if same {
+                                middles.push([f64::from(i.columns[3][0]), f64::from(i.columns[3][2])]);
+                            }
+                        }
+                    }
+                }
+                let ends = [a, z].map(|d| point(&c, d, overhead(&c, d, 0.).x));
+                let along = [ends[1][0] - ends[0][0], ends[1][1] - ends[0][1]];
+                let long = js::hypot(&along);
+                let mut inside = 0;
+                for m in middles {
+                    let v = [m[0] - ends[0][0], m[1] - ends[0][1]];
+                    let t = (v[0] * along[0] + v[1] * along[1]) / long;
+                    if t > 0. && t < long {
+                        inside += 1;
+                        let off = js::abs(v[0] * along[1] - v[1] * along[0]) / long;
+                        // 좌표를 f32로 담으므로 원점에서 먼 곳은 8 mm까지 어긋난다.
+                        assert!(off < 0.02, "{} {:+} {a}..{z}: {off:.3}", c.line.code, c.dir);
+                    }
+                }
+                assert!(inside >= 3, "{} {a}: {inside}", c.line.code);
+                seen += 1;
+            }
+        }
+        assert!(seen > 100, "{seen}");
+    }
+}
