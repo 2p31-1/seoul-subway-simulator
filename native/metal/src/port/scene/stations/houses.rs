@@ -164,6 +164,7 @@ pub fn house_site(line: &str, x: f64, z: f64) -> bool {
 
 pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
     let c = &b.course;
+    super::street_poles::street_poles(b, st);
     let Some(row) = row(&c.line.code, &st.stop.code) else { return };
     let [x, z] = bridge_house(c, st).unwrap_or([row.x, row.z]);
     let (d, mapped) = cross_section(c, x, z, st.d);

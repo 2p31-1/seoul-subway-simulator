@@ -95,6 +95,7 @@ pub mod cheongsan_front;
 pub mod seryu_front;
 pub mod sinchang_front;
 pub mod osandae_front;
+pub mod street_poles;
 pub mod uiwang_front;
 pub mod own_halls;
 pub mod pipe_gate;
