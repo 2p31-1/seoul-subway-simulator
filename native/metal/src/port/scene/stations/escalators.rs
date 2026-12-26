@@ -42,6 +42,8 @@ pub fn escalators(b: &Batch, x: f64, f: f64, exit: Mat, roof: f64, base: f64, to
     for u in [-1.02, -0.09, 0.09, 1.02] {
         lane.side(x + u, side);
     }
+    // The comb plate covers the end of the sides.
+    b.box_(Mat::STEEL, at(run - 0.2), x, top - 0.05, 2.4, 0.112, 0.44, 0x8f9494);
     lane.notice(x);
     // The board hangs from two rods.
     for o in [-1., 1.] {

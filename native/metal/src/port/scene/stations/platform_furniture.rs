@@ -3,11 +3,13 @@ use super::drinks_case::{drinks, spirals};
 use crate::js::PI;
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
+use crate::scene::props::placing::platform::vending;
 
 /// Machines on the open platforms: Dongam (#20331, #20334), Dongincheon
-/// (#35744), Jung-dong (#35846), Bugae (#35817) and Gunpo (#18857).
+/// (#35744), Jung-dong (#35846), Bugae (#35817) and Gunpo (#18857). Where the tables of the
+/// app have a row, that one takes a bay clear of the stairs instead.
 pub fn vending_stop(code: &str) -> bool {
-    matches!(code, "P150" | "149" | "151" | "154" | "160")
+    matches!(code, "P150" | "149" | "151" | "154" | "160") && vending("K1", code).is_none()
 }
 /// Green litter baskets beside the posts: Yeokgok (#29194), Jung-dong
 /// (#35846), Bugae (#4329), Anyang (#29739), Gunpo (#29879), Dangjeong (#5961),
@@ -19,16 +21,18 @@ pub fn basket_stop(code: &str) -> bool {
 }
 /// Snack and drink machines side by side along the platform, facing side s.
 /// The snack machine is black at Dongam (#20331), pale grey at Dongincheon.
-pub fn vending_pair(b: &Batch, d: f64, x: f64, s: f64, f: f64, pale: bool) {
+/// `along` is the way the bays are counted (`platform::along`).
+pub fn vending_pair(b: &Batch, d: f64, x: f64, s: f64, f: f64, pale: bool, along: f64) {
+    let at = |o: f64| d + along * o;
     let front = x + s * 0.4;
-    b.box_(Mat::PAINT, d - 0.58, x, f + 0.96, 0.8, 1.84, 1.12, if pale { 0xb4b9bc } else { 0x33363a });
-    b.box_(Mat::PAINT, d + 0.55, x, f + 0.96, 0.8, 1.84, 1.08, 0xd9dad8);
+    b.box_(Mat::PAINT, at(-0.58), x, f + 0.96, 0.8, 1.84, 1.12, if pale { 0xb4b9bc } else { 0x33363a });
+    b.box_(Mat::PAINT, at(0.55), x, f + 0.96, 0.8, 1.84, 1.08, 0xd9dad8);
     for o in [-0.58, 0.55] {
-        b.box_(Mat::RUBBER, d + o, x, f + 0.03, 0.76, 0.06, 1.06, 0x24272a);
+        b.box_(Mat::RUBBER, at(o), x, f + 0.03, 0.76, 0.06, 1.06, 0x24272a);
     }
     // Packets on spirals behind one pane, and the usual lit window beside them.
-    spirals(b, d - 0.58, front, s, f, 1.12, true);
-    drinks(b, d + 0.55, front, s, f, 1.08, 1);
+    spirals(b, at(-0.58), front, s, f, 1.12, true);
+    drinks(b, at(0.55), front, s, f, 1.08, 1);
     b.face(Mat::SHADOW, d, x, f + 0.03, 1.6, 3.2, 0., WHITE, -HALF);
 }
 /// Plastic drum with a clear liner over the rim.

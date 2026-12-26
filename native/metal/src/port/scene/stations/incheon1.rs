@@ -1,4 +1,5 @@
 //! `src/scene/stations/incheon1.ts`.
+use crate::scene::open_concrete;
 use super::bridge_hall::{deck_slab, plan_under_hall, stairs_hall};
 use super::gyeyang_access::gyeyang_access;
 use super::gyeyang_front::gyeyang_front;
@@ -14,6 +15,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_access::{stair_holes, under_deck};
 use crate::scene::platform_finish::GLOSS_PAVING;
+use crate::scene::props::placing::platform::ends_light;
 use crate::scene::signs::{SignKey, Signs};
 use crate::scene::station_survey::station_survey;
 use std::sync::Arc;
@@ -120,7 +122,7 @@ fn shed(section: &Section) {
         let d = a + i * bay;
         let sky = d + bay / 2.;
         for [u, v] in [[d, sky - 0.72], [sky + 0.72, d + bay]] {
-            b.sweep(Mat::BASE, u, v, &arc(0.16), 0xa9aeb0, 1., 4.);
+            b.sweep(open_concrete::roof(b), u, v, &arc(0.16), 0xa9aeb0, 1., 4.);
             b.sweep(Mat::BASE, u, v, &arc(0.), ceiling, 1., 4.);
         }
         b.sweep(Mat::GLASS, sky - 0.72, sky + 0.72, &arc(0.1), 0xe6efef, 1., 4.);
@@ -156,6 +158,7 @@ fn shed(section: &Section) {
     let (from, to) = (st.edge + c + 0.55, r + 0.1);
     for d in [a + 0.1, z - 0.1] {
         for s in [-1., 1.] {
+            let from = from + ends_light::room(&b.course, st, js::sign(d - (a + z) / 2.), s);
             b.box_(Mat::BASE, d, c + s * (from + to) / 2., f + 1.5, to - from, 3., 0.16, 0xb9bcbb);
             b.box_(Mat::STEEL, d, c + s * (from + to) / 2., f + 1.5, to - from + 0.01, 0.02, 0.18, 0x82878a);
         }
@@ -217,7 +220,9 @@ fn shed_side(&Section { b, st, labels, f, a, z, c, r }: &Section, s: f64, bay: f
     let own = (s == -1.) == (st.side == -1.);
     gyeyang_access(b, st, labels, c + s * (e + r) / 2., s, f);
     for t in [-61., -46., -23., 23., 46., 61.] {
-        seat(b, st.d + t * dir, x(r - 1.5), f);
+        if !super::ki1_survey::bench(b, &st.stop.code, st.d + t * dir, x(r - 1.5), f) {
+            seat(b, st.d + t * dir, x(r - 1.5), f);
+        }
     }
     for t in [-54., -31., -15.5, 15.5, 31., 54.] {
         plaque(b, labels, st.d + t * dir, x(wall - 0.13), x(wall - 0.155), f + 2.02, s, own);
@@ -389,7 +394,7 @@ fn canopy(&Section { b, st, f, c, r, .. }: &Section, s: f64, u: f64, v: f64) {
     let sweep = |key: Mat, points: &[ProfilePoint], color: u32, step: f64| b.sweep(key, u, v, points, color, 1., step);
     // Shallow corrugated roof draining to the outside wall.
     let sheet = [P(x(e - 0.1), roof + 0.42), P(x(e - 0.1), roof + 0.62), P(x(wall + 0.5), roof + 0.24), P(x(wall + 0.5), roof + 0.02)];
-    sweep(Mat::BASE, &sheet, 0x8e9496, 5.);
+    sweep(open_concrete::roof(b), &sheet, 0x8e9496, 5.);
     sweep(Mat::BASE, &[P3(x(e - 0.1), roof + 0.42, 1.3), P3(x(wall + 0.5), roof + 0.02, 1.3)], survey.ceiling.unwrap_or(0x787a80), 5.);
     for q in js::upto(e + 0.5, r, 1.05) {
         let fall = 0.066 * (q - e);
@@ -418,7 +423,9 @@ fn canopy(&Section { b, st, f, c, r, .. }: &Section, s: f64, u: f64, v: f64) {
         }
         b.rod(Mat::PAINT, b.coord(d, x(e), roof + 0.22), b.coord(d, x(wall), roof - 0.06), 0.15, 0x9ba0a2, 0.11);
         if i % 3. == 1. {
-            seat(b, d + 2.3, x(r - 0.55), f);
+            if !super::ki1_survey::bench(b, &st.stop.code, d + 2.3, x(r - 0.55), f) {
+                seat(b, d + 2.3, x(r - 0.55), f);
+            }
         }
     });
     let lamp = x((e + r) / 2. + 0.1);

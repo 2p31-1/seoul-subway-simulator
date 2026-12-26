@@ -5,15 +5,17 @@
 //! below the deck. Three roofs are told apart in the photographs linked from
 //! docs/seoul-elevated-platforms.md. All dimensions are estimated from the
 //! people, doors and trains in the pictures.
+use crate::scene::open_concrete;
 use super::bridge_hall::end_hall;
 use super::geombawi::geombawi_passages;
 use super::grand_park::grand_park_bridge;
+use super::incheon2_ends::{EndWalk, end_walk, set_back};
 use super::incheon2_guide::{incheon2_exit, incheon2_guide};
 use super::shell_exits::shell_exits;
 use crate::course::{Course, Platform};
 use crate::geom::Color;
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::Mat;
 use crate::scene::concourse::{keep_hall, station_hall};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
@@ -159,7 +161,8 @@ fn shell(&Section { b, st, a, z, c, r, f, .. }: &Section) {
         let line = |points: &[[f64; 2]], inset: f64, light: f64| {
             points.iter().map(|[x, y]| P3(c + s * (x - inset), y - inset * 0.7, light)).collect::<Vec<_>>()
         };
-        b.sweep(Mat::BASE, low, high, &line(&roof, 0., 1.), ALUMINIUM, 1., 3.2);
+        let top_line = line(&roof, 0., 1.);
+        b.sweep(open_concrete::sheet(b, &top_line), low, high, &top_line, ALUMINIUM, 1., 3.2);
         b.sweep(Mat::BASE, low, high, &line(&roof, 0.1, 1.5), ceiling, 1., 3.2);
         b.sweep(
             Mat::BASE,
@@ -302,6 +305,7 @@ fn deck(&Section { b, st, a, z, c, r, f, .. }: &Section) {
     let wall = r + 0.12;
     let ridge = 6.42;
     let eave = 5.78;
+    let back = c + set_back(st.edge);
     let y = |x: f64| ridge - (ridge - eave) * (x - open) / (wall - open);
     let sill = f + (if geomam { 0.98 } else { 1.16 });
     let head = if geomam { 5.22 } else { f + 3.42 };
@@ -409,18 +413,15 @@ fn deck(&Section { b, st, a, z, c, r, f, .. }: &Section) {
                 }
             };
             for (d, out) in [(low - 0.1, -1.), (high + 0.1, 1.)] {
-                panelled_end(b, d, out, &x, st.edge + c + 0.5, wall, &top);
+                panelled_end(b, d, out, &x, back, wall, &top);
             }
-            // Large pale green tiles face the platform at the Dokjeong end (#19365).
-            let ahead = b.course.dir > 0.;
-            let d = if ahead { low + 0.02 } else { high - 0.02 };
-            let (u, v) = (st.edge + c + 0.52, wall - 0.05);
-            let (p, q) = if ahead == (s > 0.) { (u, v) } else { (v, u) };
-            let top = eave + 0.3;
-            let corner = |u: f64, h: f64| b.coord(d, x(u), h);
-            b.quad(mat("square-tile"), corner(p, f), corner(q, f), corner(q, top), corner(p, top), tint(0xa3c9b8, 2.6), 2.);
         } else {
-            end_walls(b, [low - 0.1, high + 0.1], c, s, st.edge + c + 0.5, wall + 0.9, ridge + 0.75);
+            end_walls(b, [low - 0.1, high + 0.1], c, s, back, wall + 0.9, ridge + 0.75);
+        }
+        for (d, skin) in [(a, low), (z, high)] {
+            // The roof ends in a deep white beam over the walk.
+            b.box_(Mat::PAINT, skin, x((open + back) / 2.), ridge - 0.12, back - open + 0.1, 0.72, 0.24, PALE);
+            end_walk(b, &EndWalk { d, skin, x: &x, s, edge: st.edge + c, back, wall, f, ceiling: &y, tiled: geomam });
         }
     }
     frames(low, high, if geomam { 4.5 } else { 4.1 }, |d, _, _| b.box_(Mat::PAINT, d, c, ridge - 0.2, 2. * open, 0.34, 0.22, PALE));
@@ -435,6 +436,7 @@ fn hall(&Section { b, st, a, z, c, r, f, .. }: &Section) {
     let ceiling_y = 4.92;
     let roof = 6.72;
     let wall = r + 0.1;
+    let back = c + set_back(st.edge);
     for s in [-1., 1.] {
         let (_, ceiling) = paints(b, st, s);
         let x = |u: f64| c + s * u;
@@ -493,7 +495,17 @@ fn hall(&Section { b, st, a, z, c, r, f, .. }: &Section) {
         for d in [low, high] {
             b.box_(Mat::BASE, d, x((open + wall + 0.5) / 2.), (roof + ceiling_y) / 2., wall + 0.5 - open, roof - ceiling_y, 0.2, PALE);
         }
-        end_walls(b, [low - 0.12, high + 0.12], c, s, st.edge + c + 0.5, wall + SWING + 0.25, roof + 0.3);
+        end_walls(b, [low - 0.12, high + 0.12], c, s, back, wall + SWING + 0.25, roof + 0.3);
+        for (d, skin) in [(a, low), (z, high)] {
+            end_walk(b, &EndWalk { d, skin, x: &x, s, edge: st.edge + c, back, wall, f, ceiling: &|_| ceiling_y, tiled: false });
+            // A dark pipe drains the roof beside the walk (front view 3021 s).
+            let q = skin + js::sign(skin - d) * 0.16;
+            let line = [[open + 0.2, ceiling_y + 0.1], [open + 0.2, ceiling_y - 0.32], [back - 0.09, ceiling_y - 0.42], [back - 0.09, f]];
+            for pair in line.windows(2) {
+                let [from, to] = [pair[0], pair[1]].map(|[u, h]| b.coord(q, x(u), h));
+                b.rod(Mat::PAINT, from, to, 0.05, 0x43474a, 0.);
+            }
+        }
     }
     frames(low, high, 8., |d, _, _| b.box_(Mat::PAINT, d, c, ceiling_y + 0.72, 2. * open, 0.56, 0.5, PALE));
 }

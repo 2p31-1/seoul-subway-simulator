@@ -14,8 +14,9 @@ pub const BONES: usize = 23;
 /// Colours a person can have changed: see `Zone`.
 pub const ZONES: usize = 8;
 /// Texels per person: three rows of a matrix for each bone, the zones, and
-/// the height of the hem that hides the trousers beside both fabrics.
-pub const ROW: usize = BONES * 3 + ZONES + 1;
+/// the height of the hem that hides the trousers beside both fabrics, and the
+/// place under the lamps of a car: see `cast::Lamps`.
+pub const ROW: usize = BONES * 3 + ZONES + 2;
 
 pub const PELVIS: usize = 0;
 pub const SPINE: usize = 1;
@@ -275,6 +276,16 @@ pub struct Stance {
     pub fingers: Fingers,
     /// Lift of the shoulders.
     pub shrug: f64,
+    /// What stands beside them or hangs from a hand: see `load`.
+    pub load: Option<Carried>,
+}
+/// A thing somebody has along, in the space of the person.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Carried {
+    /// Of `Piece::Load`.
+    pub piece: usize,
+    pub at: V3,
+    pub turn: Turn,
 }
 
 /// A place and a turn for every bone.
@@ -416,6 +427,7 @@ mod tests {
             hands: [Hold::Hang { swing: 0., out: 0.12, bend: 0. }; 2],
             fingers: Fingers::Loose,
             shrug: 0.,
+            load: None,
         }
     }
     impl Skeleton {

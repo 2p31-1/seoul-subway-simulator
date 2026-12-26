@@ -90,6 +90,10 @@ pub fn platform(b: &Batch, id: &str, [centre, x]: [f64; 2], s: f64, f: f64) {
         "D15" => ring(&near),
         _ => {}
     }
+    // Red baskets after the cooler (38355, 38340, 35528).
+    if matches!(id, "D07" | "D08" | "D10") {
+        baskets(&Site { d: near.d + 1.85, ..near });
+    }
     // Slatted seats on bent steel frames, in front of the name board at Pangyo
     // (2739, 2883) and beside it elsewhere (19406, 35528, 35530).
     match id {

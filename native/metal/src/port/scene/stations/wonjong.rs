@@ -7,7 +7,8 @@
 //! estimates.
 use super::fit_out::{piers, plate};
 use super::incheon2::{seat, stone};
-use super::incheon2_underground::{Access, Along, access, hall_sill, hang, hood, lid, span};
+use super::incheon2_underground::{Access, Along, access, hall_sill, hang, hang_deep, hood, lid, span};
+use super::seohae_guide::ahead;
 use crate::course::Platform;
 use crate::geom::Color;
 use crate::js;
@@ -120,10 +121,19 @@ pub fn wonjong_interior(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 b.face(labels.name_inside(index != 0, (s > 0.) != (index != 0)), at(t), k + s * 0.064, c, w, h * 0.68, s * HALF, WHITE, 0.);
             }
             let platform = labels.far_platform.filter(|_| index != 0).unwrap_or(labels.platform);
+            // The arrow points to the doors on either face.
+            let stops = ahead(&b.course.stations, st, index == 0);
+            let boards = [-1., 1.].map(|v| super::ki_survey::wonjong_board(b, st, &stops, v * s * b.course.layout_sign(st.d) < 0.));
             for t in [-41., -10.5, 10.5, 41.] {
                 let inward = if t < 0. { 1. } else { -1. };
                 for (key, o, w, h, dark) in [(platform, 0., 2.2, 0.42, NAVY), (labels.led, 2.6, 1.9, 0.54, 0x15171a)] {
                     let q = x(2.05);
+                    if o == 0. {
+                        if let [Some(p), Some(n)] = boards {
+                            hang_deep(b, at(t), &|e| q + e, roof, [0., 2.2, f + 2.78, 0.6], [p, n], dark, 0.15);
+                            continue;
+                        }
+                    }
                     hang(b, at(t) + o * inward * dir, &|e| q + e, roof, [0., w, f + 2.72, h], key, dark);
                 }
             }
@@ -182,6 +192,7 @@ pub fn wonjong_interior(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 b.face(labels.map, at(t * 6.), mid + s * 0.029, f + 1.5, 2.06, 0.52, s * HALF, WHITE, 0.);
             }
         }
+        super::ki_survey::wonjong_machine(b, at(9.75), mid, f);
         for t in [-11.6, 11.6] {
             for s in [-1., 1.] {
                 let q = mid + s * 1.3;

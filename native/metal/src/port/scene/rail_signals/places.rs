@@ -11,17 +11,19 @@ use super::{Kind, Mount, Plate, Site, Watch, plan_head};
 use crate::course::Course;
 use crate::js;
 use crate::scene::catenary::{ORIGIN, SPAN as MAST_SPAN};
+use crate::scene::guro_junction::guro_beside;
 use crate::scene::hanyang_yard::hanyang_side;
+use crate::scene::lane_station::drawn_reach;
 use crate::scene::nine_loop::loop_roads;
 use crate::scene::oryu_yard::oryu_axes;
 use crate::scene::signal_traffic::gyeongin_road;
 use crate::scene::stations::neighbour::neighbour_roads;
-use crate::scene::turnout::platform_reach;
 use crate::scene::verge::verge_land;
 use crate::scene::way::{gap_at, outer_axis, siding_at};
-use crate::scene::wayside::{cross_section, post_position, road_axes};
+use crate::scene::wayside::{cross_section, drawn_beside, lens_count, post_position, road_axes};
 use crate::scene::wayside_plan::{Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
 use crate::scene::yard_joins::joins_beside;
+use crate::seoul::map::l1::shuttle_axes;
 use crate::seoul::trunk::{Home, beside_view};
 use crate::seoul::turnouts::turnouts_between;
 use std::sync::{Arc, Mutex, RwLock};
@@ -31,6 +33,7 @@ mod measure;
 mod more;
 mod sight;
 pub mod table;
+pub(crate) mod wall;
 #[cfg(test)]
 mod tests;
 mod yard;
@@ -73,7 +76,7 @@ impl Fan {
 }
 
 /// Lines with signals beside the track that belong to the national railway.
-fn korail(c: &Course) -> bool {
+pub(crate) fn korail(c: &Course) -> bool {
     matches!(c.line.code.get(..2), Some("K1" | "K4" | "Kc" | "Kd" | "Kf" | "Kh" | "Ki"))
 }
 fn top(kind: Kind, mount: Mount, low: f64) -> f64 {
@@ -89,8 +92,14 @@ pub(crate) fn rails(c: &Course, d: f64) -> Vec<f64> {
     if c.line.shared {
         out.extend(neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)));
         out.extend(joins_beside(c, d));
+        out.extend(shuttle_axes(c, d));
+        out.extend(fork_roads(c, d, 0.));
     }
     out
+}
+/// The roads of the fork south of Guro that pass near the height `up` over the player's rails.
+fn fork_roads(c: &Course, d: f64, up: f64) -> Vec<f64> {
+    guro_beside(c, d).into_iter().filter(|[_, y]| (y - up).abs() < 5.).map(|[x, _]| x).collect()
 }
 /// Rails of the opposite road above those of this one.
 pub(super) fn level(c: &Course, d: f64, road: f64) -> f64 {
@@ -98,7 +107,7 @@ pub(super) fn level(c: &Course, d: f64, road: f64) -> f64 {
 }
 /// The place of a post left of a road, clear of the trains on all of them. The same
 /// room as in `post_position`, for a head `half` to either side and `height` up.
-fn fit(c: &Course, d: f64, axis: f64, dir: f64, half: f64, height: f64, rails: &[f64]) -> Option<f64> {
+pub(super) fn fit(c: &Course, d: f64, axis: f64, dir: f64, half: f64, height: f64, rails: &[f64]) -> Option<f64> {
     let s = -dir;
     let train = &c.line.train;
     let lean = -height * js::sin(c.frame(d).roll) * c.layout_sign(d);
@@ -114,7 +123,7 @@ fn fit(c: &Course, d: f64, axis: f64, dir: f64, half: f64, height: f64, rails: &
     Some(axis + s * js::min(max, js::max(2.168, min)))
 }
 /// Whether a row of masts is close, on the grid of the course that draws them.
-fn mast(c: &Course, d: f64) -> bool {
+pub(crate) fn mast(c: &Course, d: f64) -> bool {
     if let Some(lane) = &c.track.lane {
         return mast(&lane.course, lane.reference(d));
     }
@@ -128,7 +137,7 @@ fn mast(c: &Course, d: f64) -> bool {
 fn free(c: &Course, d: f64, x: f64, posts: &[[f64; 2]]) -> bool {
     let st = c.nearest(d);
     !mast(c, d)
-        && (d - st.d).abs() >= platform_reach(c, st, d - st.d) + 1.2
+        && (d - st.d).abs() >= drawn_reach(c, st, d - st.d) + 1.2
         && !posts.iter().any(|p| (p[0] - d).abs() < 1.4 && (p[1] - x).abs() < 0.9)
 }
 
@@ -139,7 +148,7 @@ fn planned(c: &Course) -> Vec<Signal> {
     let lit = |h: &Signal| matches!(h.role, SignalRole::Home | SignalRole::Departure | SignalRole::Block);
     let open = |h: &Signal| {
         let st = c.nearest(h.d);
-        (st.d - h.d).abs() >= platform_reach(c, st, h.d - st.d) + 1.2
+        (st.d - h.d).abs() >= drawn_reach(c, st, h.d - st.d) + 1.2
     };
     signals.filter(lit).filter(open).collect()
 }
@@ -217,17 +226,46 @@ fn parting(map: &Arc<Course>, h: &Signal) -> Option<Fan> {
 /// may stand a little farther out. The narrow head on the ground has nothing under it.
 fn hung(c: &Course, h: &Signal, kind: Kind, low: f64) -> Option<f64> {
     let own = plan_head::place(c, h, false).filter(|p| p.tall)?;
-    let (axis, dir) = if h.reverse { (gap_at(c, h.d), -1.) } else { (0., 1.) };
-    let room = fit(c, h.d, axis, dir, width(kind, Mount::Shared), top(kind, Mount::Shared, low), &rails(c, h.d))?;
+    // Narrower and lower than the head that the post has room for.
+    if matches!(kind, Kind::Shunt { .. }) {
+        return Some(own.x);
+    }
+    let ([axis, up], dir) = if h.reverse { (plan_head::back_road(c, h.d), -1.) } else { ([0.; 2], 1.) };
+    let all = if h.reverse { plan_head::roads(c, h.d, up) } else { rails(c, h.d) };
+    let room = fit(c, h.d, axis, dir, width(kind, Mount::Shared), top(kind, Mount::Shared, low), &all)?;
     ((room - own.x).abs() < 0.12).then_some(room)
+}
+/// What photographs show on the post of the signal.
+pub(super) fn known(map: &Course, h: &Signal) -> Option<&'static table::Post> {
+    let way = if h.reverse { -map.dir } else { map.dir };
+    let post = table::post(&map.line.code, &map.stations.get(h.station)?.stop.name, way, true)?;
+    (h.role == SignalRole::Departure && plan_head::applies(map, h)).then_some(post)
+}
+/// The lamps of a signal of the plan in the open: as many as were seen on it, or else those
+/// of its equipment.
+pub fn lamps(map: &Course, h: &Signal) -> usize {
+    known(map, h).map_or_else(|| lens_count(h, false), |p| p.lamps as usize)
+}
+/// Whether a shunting signal hangs on it, with everything else that was seen.
+fn laden(map: &Course, h: &Signal) -> bool {
+    known(map, h).is_some_and(|p| p.shunt)
 }
 /// The route indicator of a signal: the ways, its kind and its place.
 fn indicator(map: &Arc<Course>, h: &Signal) -> Option<(Fan, Kind, f64)> {
     if !plan_head::applies(map, h) {
         return None;
     }
-    let fan = parting(map, h)?;
-    let kind = if fan.ways.len() > 3 { Kind::RouteText } else { Kind::RouteRows };
+    let (fan, kind) = if let Some(post) = known(map, h) {
+        // As it was seen, however many ways the points of the map give.
+        let kind = post.route?;
+        // Without the course of the trains the other way nobody knows its points.
+        let alone = || Fan { at: h.d, reverse: h.reverse, station: h.station, own: 0, ways: vec![vec![]] };
+        (fan(map, h).unwrap_or_else(alone), kind)
+    } else {
+        let fan = parting(map, h)?;
+        let kind = if fan.ways.len() > 3 { Kind::RouteText } else { Kind::RouteRows };
+        (fan, kind)
+    };
     let low = plan_head::hang(plan_head::MAIN, &[kind])[0];
     Some((fan, kind, hung(map, h, kind, low)?))
 }
@@ -254,12 +292,13 @@ fn accompany(map: &Arc<Course>, posts: &[[f64; 2]]) -> Vec<Placed> {
             continue;
         }
         let dir = if h.reverse { -1. } else { 1. };
-        let road = |d: f64| if h.reverse { gap_at(map, d) } else { 0. };
+        let back = |d: f64| if h.reverse { plan_head::back_road(map, d) } else { [0.; 2] };
+        let road = |d: f64| back(d)[0];
+        let around = |d: f64| if h.reverse { plan_head::roads(map, d, back(d)[1]) } else { rails(map, d) };
         let site = |d: f64, x: f64, kind: Kind, mount: Mount, low: f64, control: Watch| {
-            let (axis, tunnel) = (road(d), map.tunnel(d));
-            let up = level(map, d, axis);
+            let ([axis, up], tunnel) = (back(d), map.tunnel(d));
             let base = up + if tunnel { 0.253 } else { -0.27 };
-            Placed { site: Site { d, x, dir, kind, mount, base, low: up + low, top: 0., plate: None, control }, road: axis, straight: None }
+            Placed { site: Site { d, x, dir, kind, mount, base, low: up + low, top: 0., ladder: -1., plate: None, control }, road: axis, straight: None }
         };
         let row = table::row(&map.line.code, &map.stations[h.station].stop.name);
         let calling = h.role == SignalRole::Home && row.is_some_and(|r| r.calling) && !map.tunnel(h.d);
@@ -284,6 +323,22 @@ fn accompany(map: &Arc<Course>, posts: &[[f64; 2]]) -> Vec<Placed> {
         {
             out.push(site(h.d, x, Kind::Calling, Mount::Shared, low, Watch::With { at: h.d }));
         }
+        let below = Kind::Shunt { low: false, route: false };
+        if laden(map, h)
+            && let Some(x) = hung(map, h, below, 0.)
+        {
+            out.push(site(h.d, x, below, Mount::Shared, plan_head::shunt(plan_head::MAIN), Watch::With { at: h.d }));
+        }
+        // Three lamps by themselves left of the post at Geumjeong, a little before it. Est.:
+        // how far, and that the lowest lamp is 0.25 m up. They stay at danger.
+        if known(map, h).is_some_and(|p| p.aside) {
+            let (kind, mount, low) = (Kind::Shunt { low: true, route: true }, Mount::Ground, 0.25);
+            out.extend((1..=6).find_map(|i| {
+                let d = h.d - dir * 2. * i as f64;
+                let x = fit(map, d, road(d), dir, width(kind, mount), top(kind, mount, low), &around(d))?;
+                free(map, d, x, posts).then(|| site(d, x, kind, mount, low, Watch::Rest))
+            }));
+        }
         // A repeater where the signal comes into view too late. It stands about where
         // that is, and not before the signal behind.
         let far = sight::seen(map, h.d, *x, dir, SIGHT);
@@ -300,13 +355,18 @@ fn accompany(map: &Arc<Course>, posts: &[[f64; 2]]) -> Vec<Placed> {
             }
             // Low ones of the special kind in tunnels.
             let low = if map.tunnel(d) { 2. } else { 4.2 };
-            let Some(x) = fit(map, d, road(d), dir, width(Kind::Repeater, Mount::Post), top(Kind::Repeater, Mount::Post, low), &rails(map, d)) else { continue };
+            let Some(x) = fit(map, d, road(d), dir, width(Kind::Repeater, Mount::Post), top(Kind::Repeater, Mount::Post, low), &around(d)) else { continue };
             if !free(map, d, x, posts) {
                 continue;
             }
             let view = sight::seen(map, d, x, dir, SIGHT);
             if best.as_ref().is_none_or(|b| view > b.0) {
-                best = Some((view, site(d, x, Kind::Repeater, Mount::Post, low, Watch::With { at: h.d })));
+                let mut p = site(d, x, Kind::Repeater, Mount::Post, low, Watch::With { at: h.d });
+                if let Some(wall) = wall::wall(map, d, h.reverse, low) {
+                    p.site.mount = Mount::Wall;
+                    p.site.top = (wall - x).abs();
+                }
+                best = Some((view, p));
             }
             if view >= SIGHT {
                 break;
@@ -316,6 +376,42 @@ fn accompany(map: &Arc<Course>, posts: &[[f64; 2]]) -> Vec<Placed> {
         out.extend(best.filter(|b| b.0 >= 100.).map(|b| b.1));
     }
     out
+}
+
+/// The posts of `table::POSTS` with a shunting signal on the roads of this line, as the lines beside it see
+/// them: the signal of the plan and then what hangs on its post. Nobody there knows the
+/// trains, so all of it is at danger.
+fn lent(map: &Arc<Course>) -> Vec<(String, Placed)> {
+    let hosts: Vec<Signal> = planned(map).into_iter().filter(|h| laden(map, h)).collect();
+    if hosts.is_empty() {
+        return vec![];
+    }
+    let hung = accompany(map, &all_posts(map));
+    let mut out = vec![];
+    for h in &hosts {
+        let Some(at) = plan_head::place(map, h, false).filter(|at| at.tall) else { continue };
+        let own = plan_head::site(map, h, at, lamps(map, h), plan_head::MAIN);
+        let dir = own.dir;
+        let main = Placed { site: own, road: if h.reverse { gap_at(map, h.d) } else { 0. }, straight: None };
+        let below = hung.iter().filter(|p| p.site.mount == Mount::Shared && p.site.d == h.d && p.site.dir == dir).cloned();
+        let name = &map.stations[h.station].stop.name;
+        out.extend(std::iter::once(main).chain(below).map(|mut p| {
+            p.site.control = Watch::Rest;
+            p.straight = None;
+            (name.to_string(), p)
+        }));
+    }
+    out
+}
+/// Whether `under` is the indicator on the post of `host`, both from `lent`. No other
+/// indicator with letters is at rest.
+pub(super) fn lends(host: &Site, under: &Site) -> bool {
+    host.mount == Mount::Post
+        && matches!(host.kind, Kind::Main { .. })
+        && (under.kind, under.mount) == (Kind::RouteText, Mount::Shared)
+        && [host.control, under.control] == [Watch::Rest; 2]
+        && (host.d - under.d).abs() < 0.01
+        && host.dir == under.dir
 }
 
 /// Finds a point of `from` on `to`, near the distance `hint`.
@@ -335,7 +431,9 @@ fn carry(from: &Course, to: &Course, p: &Placed, hint: f64) -> Option<Placed> {
     let (f, t) = (from.frame(p.site.d), to.frame(d));
     let way = js::sign(f.dx * t.dx + f.dz * t.dz);
     let up = f.y - t.y;
-    let mut site = Site { d, x, dir: p.site.dir * way, base: p.site.base + up, low: p.site.low + up, top: p.site.top + up, ..p.site.clone() };
+    // On a wall `top` is no height.
+    let top = p.site.top + if p.site.mount == Mount::Wall { 0. } else { up };
+    let mut site = Site { d, x, dir: p.site.dir * way, base: p.site.base + up, low: p.site.low + up, top, ..p.site.clone() };
     // The plan of the other course may have moved its signal a few metres for a mast.
     let same = |at: f64| -> Option<f64> {
         let near = locate(from, to, at, p.road, hint + (at - p.site.d) * way)?.0;
@@ -365,12 +463,56 @@ fn carry(from: &Course, to: &Course, p: &Placed, hint: f64) -> Option<Placed> {
         });
         let h = head?;
         let was = level(from, p.site.d, p.road);
-        let now = if h.reverse { level(to, at, gap_at(to, at)) } else { 0. };
+        let now = if h.reverse { plan_head::back_road(to, at)[1] } else { 0. };
         site.x = hung(to, &h, site.kind, p.site.low - was)?;
         site.base = p.site.base - was + now;
         site.low = p.site.low - was + now;
     }
     Some(Placed { site, road, straight: p.straight })
+}
+
+/// The same for a head beside a station that both lines call at.
+fn bring(line: &Course, c: &Course, name: &str, p: &Placed) -> Option<Placed> {
+    let own = |c: &Course| c.stations.iter().find(|s| s.stop.name == name).map(|s| s.d);
+    let (there, here) = (own(line)?, own(c)?);
+    let (f, t) = (line.frame(there), c.frame(here));
+    // The stations of two lines can lie apart.
+    if js::hypot(&[f.x - t.x, f.z - t.z]) > 400. {
+        return None;
+    }
+    let way = js::sign(f.dx * t.dx + f.dz * t.dz);
+    carry(line, c, p, here + (p.site.d - there) * way)
+}
+
+/// How far a post that another line lends has to go to stand beyond the platform here:
+/// along the road, and the post and the road across. The trains of that line can be
+/// shorter than those of this one at the same island, and so is the platform it knows.
+fn beyond(c: &Course, p: &Placed) -> Option<[f64; 3]> {
+    const STEP: f64 = 1.4;
+    let (st, site) = (c.nearest(p.site.d), &p.site);
+    let run = site.d - st.d;
+    let (side, reach) = (js::sign(run), drawn_reach(c, st, run) + 1.2);
+    if run.abs() >= reach {
+        return Some([0.; 3]);
+    }
+    let (mut d, mut road, mut best) = (site.d, p.road, None);
+    // As far out as the signals of the block plan, if there is room.
+    while (d + side * STEP - st.d).abs() <= reach + 24.8 {
+        d += side * STEP;
+        let all = rails(c, d);
+        let Some(next) = all.iter().copied().min_by(|a, b| (a - road).abs().total_cmp(&(b - road).abs())) else { break };
+        if (next - road).abs() > 0.9 {
+            break;
+        }
+        road = next;
+        if (d - st.d).abs() >= reach
+            && !mast(c, d)
+            && let Some(x) = fit(c, d, road, site.dir, half(site), top(site.kind, site.mount, site.low), &all)
+        {
+            best = Some([d - site.d, x - site.x, road - p.road]);
+        }
+    }
+    best
 }
 
 type Kept<T> = Mutex<Option<(u8, Arc<T>)>>;
@@ -447,11 +589,11 @@ fn lines(map: &Arc<Course>) -> Vec<Arc<Course>> {
 }
 /// Whether the block plan has a signal of its own for the road at `x`.
 fn own_road(c: &Course, d: f64, x: f64, dir: f64) -> bool {
-    let gap = gap_at(c, d);
-    let road = if dir > 0. { 0. } else { gap };
+    let road = if dir > 0. { 0. } else { plan_head::back_road(c, d)[0] };
     let extra = siding_at(c, d);
     let paired = gyeongin_road(c, d, true).is_some() && extra.abs() >= 4.14;
-    (x - road).abs() < 1. || paired && (x - road - dir * extra).abs() < 1.
+    let second = || plan_head::second_road(c, d, dir < 0.).map_or(road + dir * extra, |q| q[0]);
+    (x - road).abs() < 1. || paired && (x - second()).abs() < 1.
 }
 fn build(c: &Arc<Course>) -> Vec<Placed> {
     if !korail(c) {
@@ -463,7 +605,9 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
     let mut out: Vec<Placed> = vec![];
     let clear = |p: &Placed| {
         let room = c.line.train.width * 0.5 + 0.02 + half(&p.site);
-        rails(c, p.site.d).iter().all(|x| (x - p.site.x).abs() >= room)
+        // A head of another line can stand on the lower roads of the fork, and the shuttle runs beside it.
+        let below: Vec<f64> = if c.line.shared { fork_roads(c, p.site.d, p.site.base).into_iter().chain(shuttle_axes(c, p.site.d)).collect() } else { vec![] };
+        plan_head::roads(c, p.site.d, p.site.base + 0.27).iter().chain(&drawn_beside(c, p.site.d)).chain(&below).all(|x| (x - p.site.x).abs() >= room)
     };
     for p in accompany(&map, &all_posts(&map)) {
         let Some(p) = (if lane { carry(&map, c, &p, c.length - p.site.d) } else { Some(p) }) else { continue };
@@ -473,7 +617,40 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
     }
     // Whether the head before stands here, for what hangs on its post.
     let mut host = false;
-    for line in lines(&map) {
+    let lines = lines(&map);
+    // First the posts that a line beside this one knows better. The rules for the
+    // stations then leave their roads alone. `free` is not asked: the masts and boards
+    // of this course must not move a signal that the other one shows.
+    for line in lines.iter().filter(|l| l.line.code != map.line.code && table::lends(&l.line.code, &map)) {
+        let mut post: Option<f64> = None;
+        let mut moved = None;
+        for (name, p) in lent(line) {
+            let hangs = p.site.mount == Mount::Shared;
+            // What hangs on the post goes with it.
+            let shifted = bring(line, &map, &name, &p).and_then(|mut p| {
+                if !hangs {
+                    moved = beyond(&map, &p);
+                }
+                let [along, across, road] = moved?;
+                p.site.d += along;
+                p.site.x += across;
+                p.road += road;
+                if lane { carry(&map, c, &p, c.length - p.site.d) } else { Some(p) }
+            });
+            let found = shifted.filter(|p| {
+                clear(p) && rails(c, p.site.d).iter().any(|x| (x - p.road).abs() < 0.5) && !own_road(c, p.site.d, p.road, p.site.dir)
+            });
+            if !hangs {
+                post = found.as_ref().map(|p| p.site.d);
+            }
+            // At the very distance of the post, so that they stay behind it in the list.
+            if let (Some(d), Some(mut p)) = (post, found) {
+                p.site.d = d;
+                out.push(p);
+            }
+        }
+    }
+    for line in lines {
         let same = Arc::ptr_eq(&line, c);
         for (name, p) in yards(&line).iter() {
             let hangs = p.site.mount == Mount::Shared;
@@ -481,19 +658,7 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
                 continue;
             }
             host = false;
-            let own = |c: &Course| c.stations.iter().find(|s| s.stop.name == *name).map(|s| s.d);
-            let found = if same {
-                Some(p.clone())
-            } else {
-                let (Some(there), Some(here)) = (own(&line), own(c)) else { continue };
-                let (f, t) = (line.frame(there), c.frame(here));
-                // The stations of two lines can lie apart.
-                if js::hypot(&[f.x - t.x, f.z - t.z]) > 400. {
-                    continue;
-                }
-                let way = js::sign(f.dx * t.dx + f.dz * t.dz);
-                carry(&line, c, p, here + (p.site.d - there) * way)
-            };
+            let found = if same { Some(p.clone()) } else { bring(&line, c, name, p) };
             let Some(p) = found.filter(|p| p.site.x.abs() < 100.) else { continue };
             if hangs {
                 if clear(&p) {
@@ -502,8 +667,14 @@ fn build(c: &Arc<Course>) -> Vec<Placed> {
                 continue;
             }
             let (d, main) = (p.site.d, matches!(p.site.kind, Kind::Main { .. }));
+            // One of `table::beside` belongs to the post ahead of it.
+            let low = p.site.kind == Kind::Shunt { low: true, route: false } && table::attends(&line.line.code, name, p.site.dir * c.dir);
+            let with = |o: &Placed| low && matches!(o.site.kind, Kind::Main { .. }) && (0. ..17.).contains(&((o.site.d - d) * p.site.dir));
             // Another line can lay its rails to the same platform.
             let again = |o: &Placed| {
+                if with(o) {
+                    return false;
+                }
                 o.site.control == Watch::Rest && o.site.dir == p.site.dir && (o.road - p.road).abs() < 1.5 && (o.site.d - d).abs() < 60.
             };
             if main && own_road(c, d, p.road, p.site.dir)

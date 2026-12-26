@@ -6,7 +6,7 @@ use crate::material::Mat;
 use crate::scene::ballast::{ballast, track_bed};
 use crate::scene::catenary::{aerial, support, supports};
 use crate::scene::geometry::{Batch, Sweep, P, P3};
-use crate::seoul::map::l1::{Pair, along_table, reference, seen, six, trunk_of};
+use crate::seoul::map::l1::{Pair, along_table, reference, seen, six, trunk_of, turns_at_guro};
 use crate::seoul::track_spacing::spacing;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -19,6 +19,10 @@ pub fn guro_player(c: &Course) -> f64 {
     let up = c.dir < 0.;
     if &*c.line.code == "K1G" {
         return if up { 4. } else { 8. };
+    }
+    // 구로에서 떠나거나 끝나는 경부선 열차도 셔틀의 승강장에 선다.
+    if let Some(road) = turns_at_guro(c) {
+        return road as f64;
     }
     let road = c.track.han.as_ref().map(|h| &*h.road);
     if road == Some("main") {

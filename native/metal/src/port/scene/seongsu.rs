@@ -1,12 +1,14 @@
 //! src/scene/seongsu.ts
 use super::geometry::*;
+use super::props::placing::over_walk;
+use super::seongsu_beds;
 use super::seoul_facades::{tree, FOLIAGE};
 use super::verge::{Barrier, Place, barrier, barriers, verge_land};
 use crate::course::Course;
 use crate::geom::{v3, Vector3};
 use crate::js;
 use crate::lines::smoothstep;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::seoul::noise::SECTIONS;
 use crate::seoul::seongsu::{Junction, Link, seongsu_cell, yard_cell};
 
@@ -118,7 +120,7 @@ fn junction_screens(b: &Batch, junction: &Junction, a: f64, z: f64) {
 }
 
 /// Whether a pier stands under track `k` at row `i`.
-fn stands(junction: &Junction, k: usize, i: usize) -> bool {
+pub(super) fn stands(junction: &Junction, k: usize, i: usize) -> bool {
     if i % 6 != 0 {
         return false;
     }
@@ -142,6 +144,61 @@ pub fn junction_piers(c: &Course, a: f64, z: f64) -> Vec<[f64; 2]> {
 
 // Use world sections, not offsets on the player track: beyond the flyunder
 // the adjacent formation turns through almost a right angle.
+/// 성수 동쪽 구내의 네 선로를 한 번에 넘는 흰 격자 문형(영상 gPu-4oOsXZc 3915~3954초).
+/// 서쪽 네 선로에는 없다(같은 영상 51~90초). 보와 기둥의 굵기, 높이는 영상에서 잰 어림값.
+/// `ends`는 두 기둥 자리의 레일 높이, `roads`는 전차선을 매다는 선로들의 가운데.
+fn yard_portal(b: &Batch, ends: [Vector3; 2], roads: &[Vector3]) {
+    const WHITE: u32 = 0xd3d6d6;
+    let [p, q] = ends;
+    let span = q.clone().sub(p).length();
+    let along = *q.clone().sub(p).multiply_scalar(1. / span);
+    // 보의 두께 방향.
+    let deep = *v3(along.z, 0., -along.x).normalize();
+    let at = |from: Vector3, u: f64, h: f64, w: f64| {
+        let mut o = *from.clone().add_scaled_vector(along, u).add_scaled_vector(deep, w);
+        o.y += h;
+        o
+    };
+    let (low, high, half) = (7.35, 8.05, 0.25);
+    let bays = js::round(span / 1.1);
+    for w in [-half, half] {
+        for h in [low, high] {
+            b.rod(Mat::PAINT, at(p, 0., h, w), at(p, span, h, w), 0.04, WHITE, 0.08);
+        }
+        for i in js::range(0., bays) {
+            let (u, v) = (span * i / bays, span * (i + 1.) / bays);
+            let mid = (u + v) / 2.;
+            b.rod(Mat::PAINT, at(p, u, low, w), at(p, mid, high, w), 0.025, WHITE, 0.05);
+            b.rod(Mat::PAINT, at(p, mid, high, w), at(p, v, low, w), 0.025, WHITE, 0.05);
+        }
+    }
+    for i in js::range_to(0., bays) {
+        let u = span * i / bays;
+        b.rod(Mat::PAINT, at(p, u, low, -half), at(p, u, low, half), 0.025, WHITE, 0.05);
+    }
+    for end in [p, q] {
+        let posts = [[-0.2, -half], [0.2, -half], [0.2, half], [-0.2, half]];
+        for j in 0..4 {
+            let ([u, w], [v, x]) = (posts[j], posts[(j + 1) % 4]);
+            b.rod(Mat::PAINT, at(end, u, -0.45, w), at(end, u, high, w), 0.035, WHITE, 0.07);
+            for n in js::range(0., 14.) {
+                let h = |i: f64| -0.4 + (low + 0.4) * i / 14.;
+                let (from, to) = if n % 2. == 0. { ([u, w], [v, x]) } else { ([v, x], [u, w]) };
+                b.rod(Mat::PAINT, at(end, from[0], h(n), from[1]), at(end, to[0], h(n + 1.), to[1]), 0.018, WHITE, 0.036);
+            }
+        }
+        // 보와 기둥이 만나는 자리를 감싼 판.
+        b.rod(Mat::PAINT, at(end, -0.38, (low + high) / 2., 0.), at(end, 0.38, (low + high) / 2., 0.), 0.35, WHITE, 0.7);
+    }
+    for road in roads {
+        let hang = at(*road, 0., 6.42, 0.);
+        for u in [-0.5, 0.5] {
+            b.rod(Mat::PAINT, at(*road, u, low, 0.), hang, 0.03, WHITE, 0.);
+        }
+        b.rod(Mat::PAINT, hang, at(*road, 0., 6.26, 0.), 0.05, 0x6d4a38, 0.);
+    }
+}
+
 pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
     let Junction { start, sign, ref rows, .. } = *junction;
     let yard = junction.yard.is_some();
@@ -250,14 +307,25 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
             if i % 6. != 0. {
                 continue;
             }
-            b.rod(Mat::STEEL, p(edge, -0.4), p(edge, 6.7), 0.118, 0x878885, 0.);
-            b.rod(Mat::STEEL, p(edge, 6.5), p(0., 6.5), 0.091, 0x878885, 0.);
             if yard && k < 2. {
-                let [x, y, v, _] = rows[i as usize][(if extension { 2. } else { 3. }) as usize];
-                b.rod(Mat::STEEL, p(edge, 6.65), v3(x, y + 6.65, v), 0.13, 0x878885, 0.);
+                let road = |k: usize| {
+                    let [x, y, z, _] = rows[i as usize][k];
+                    v3(x, y, z)
+                };
+                let (near, far) = if extension { (1, 2) } else { (0, 3) };
+                let (u, v) = (road(near), road(far));
+                let out = *v.clone().sub(u).normalize();
+                let foot = [*u.clone().add_scaled_vector(out, -2.32), *v.clone().add_scaled_vector(out, 2.32)];
+                yard_portal(b, foot, &(near..=far).map(road).collect::<Vec<_>>());
+            } else if !yard {
+                b.rod(Mat::STEEL, p(edge, -0.4), p(edge, 6.7), 0.118, 0x878885, 0.);
+                b.rod(Mat::STEEL, p(edge, 6.5), p(0., 6.5), 0.091, 0x878885, 0.);
+                b.rod(Mat::STEEL, p(0., 6.5), p(0., 6.26), 0.058, 0x454341, 0.);
             }
-            b.rod(Mat::STEEL, p(0., 6.5), p(0., 6.26), 0.058, 0x454341, 0.);
             if !stands(junction, k as usize, i as usize) {
+                continue;
+            }
+            if super::props::placing::junction_bent(b, junction, k as usize, i as usize, &|k| stands(junction, k, i as usize)) {
                 continue;
             }
             let cap = p(0., -1.85);
@@ -396,6 +464,10 @@ fn seongsu_street(b: &Batch, ground: &dyn Fn(f64, f64) -> f64) {
         if !b.kit.has(FOLIAGE) {
             continue;
         }
+        if !brick && !WEB_LOOK {
+            seongsu_beds::grow(b, &point, [u, y + 0.66, v], -0.365);
+            continue;
+        }
         if !brick {
             for d in [1.2, 2.24] {
                 let p = point(u + d, y + 0.4, v - 1.56);
@@ -421,7 +493,8 @@ pub fn seongsu_bands(b: &Batch, d: f64, post: f64) {
     if 0.934 * (p.z - 2379.) - 0.357 * (p.x - 6904.) < 8. {
         return;
     }
-    let y = ground(p.x, p.z) - p.y + 1.39;
+    let foot = ground(p.x, p.z);
+    let y = foot + over_walk(&b.course, p.x, p.z, foot) - p.y + 1.39;
     b.box_(Mat::PAINT, d, post, y, 2.36, 1.92, 1.96, 0xedbe3e);
     for k in [-1., 1.] {
         for side in [true, false] {

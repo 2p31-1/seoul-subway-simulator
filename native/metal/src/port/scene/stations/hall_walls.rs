@@ -492,7 +492,9 @@ pub fn column_notes(b: &Batch, id: &str, hall: &Hall, posts: &[[f64; 4]], shaft:
     let mut out: Vec<[f64; 4]> = posts.iter().copied().filter(|p| p[0] > gate + 1.5 && p[0] < z - 1.5 && p[2] > 0.28).collect();
     js::sort_by(&mut out, |p, q| p[0] - q[0]);
     // Nothing stands before that side of the column.
-    let open = |[d, x, r, _]: [f64; 4], way: f64| b.clear(d + way * (r + 0.32), x - 0.3, 1., 0.26, [0., 0.6], [y + 0.9, y + 2.3]);
+    // Sheets on it start 2 cm from the shaft, its own rims end at 1.4 cm.
+    let near = |r: f64| 0.278 + if shaft == Shaft::Square { r * 0.8 } else { r };
+    let open = |[d, x, r, _]: [f64; 4], way: f64| b.clear(d + way * near(r), x - 0.3, 1., 0.26, [0., 0.6], [y + 0.9, y + 2.3]);
     for (i, &post) in out.iter().enumerate() {
         let [d, x, r, high] = post;
         if high < 2.4 {

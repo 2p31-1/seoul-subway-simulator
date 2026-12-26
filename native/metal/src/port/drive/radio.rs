@@ -26,6 +26,7 @@ pub enum Kind {
     Snow,
     Wind,
     Ice,
+    WeatherEnd,
     Debris,
     Doors,
     Lost,
@@ -146,6 +147,8 @@ pub struct Radio {
     broken: bool,
 }
 
+/// Orders to go slowly until told otherwise.
+const WEATHER: [Kind; 3] = [Kind::Wind, Kind::Rain, Kind::Snow];
 /// Seconds before control calls again, and how often it does.
 const AGAIN: f64 = 14.;
 const CALLS: u32 = 3;
@@ -194,6 +197,23 @@ impl Radio {
     }
     pub fn set_fall(&mut self, fall: Fall) {
         self.fall = fall;
+        // What the weather asked for ends with it.
+        let still = |weather: Weather, rate: f64| fall.weather == weather && fall.rate() >= rate;
+        self.rules.retain(|(kind, _)| match kind {
+            Kind::Wind => still(Weather::Rain, 45.),
+            Kind::Rain => still(Weather::Rain, 25.),
+            Kind::Snow => still(Weather::Snow, 3.),
+            _ => true,
+        });
+    }
+    /// Whether trains go slowly in this weather.
+    fn rough(&self) -> bool {
+        let least = match self.fall.weather {
+            Weather::Rain => 25.,
+            Weather::Snow => 3.,
+            _ => return false,
+        };
+        self.fall.rate() >= least
     }
     /// The order that waits for an answer.
     pub fn open(&self) -> Option<&str> {
@@ -298,31 +318,53 @@ impl Radio {
     pub fn no_power(&self, now: f64) -> bool {
         self.rules.iter().any(|(_, r)| matches!(r, Rule::NoPower { until } if now < *until))
     }
+    /// Whether one of `begins` was the matter and nobody has told of its `end` since.
+    fn untold(&self, begins: &[Kind], end: Kind) -> bool {
+        self.trip.iter().rposition(|k| begins.contains(k)) > self.trip.iter().rposition(|k| *k == end)
+    }
     /// Whether the train must stay at the platform.
     pub fn stay(&self, now: f64) -> bool {
-        self.rules.iter().any(|(_, r)| matches!(r, Rule::Stay { until } if now < *until) || matches!(r, Rule::Doors { .. }))
+        self.rules.iter().any(|(_, r)| matches!(r, Rule::Stay { until } if now < *until) || matches!(r, Rule::Doors { closed: false }))
     }
 
     /// Rules that have run out, and how they were kept.
     fn settle(&mut self, sim: &Simulation) {
         let now = sim.elapsed;
-        let left = sim.phase == Phase::Driving && self.phase != Phase::Driving;
+        // Backing up to the mark after a missed stop is no departure.
+        let left = sim.phase == Phase::Driving && self.phase == Phase::Closed;
         let arrived = sim.phase == Phase::Stopped && self.phase == Phase::Driving;
-        if sim.mode == Mode::Drive && !sim.ato && sim.velocity() > self.limit(sim.position) + 3. {
+        // The rules of the weather have no end at which they are scored.
+        let over = |(kind, rule): &(Kind, Rule)| match *rule {
+            Rule::Slow { from, to, limit } => {
+                let weather = WEATHER.contains(kind);
+                !weather && sim.position >= from && sim.position <= to && sim.velocity() > limit + 3.
+            }
+            _ => false,
+        };
+        if sim.mode == Mode::Drive && !sim.ato && self.rules.iter().any(over) {
             self.broken = true;
         }
         let mut marks = self.marks;
         let mut broken = self.broken;
         let doors = sim.phase == Phase::Opening;
-        self.rules.retain_mut(|(_, rule)| {
+        self.rules.retain_mut(|(kind, rule)| {
             let kept = match rule {
                 Rule::Slow { to, .. } if sim.position > *to => !std::mem::take(&mut broken),
+                // However late the train comes, the passenger has to be helped off.
+                Rule::Stay { until } if arrived && *kind == Kind::Patient => {
+                    *until = until.max(now + 60.);
+                    return true;
+                }
                 Rule::Stay { until } if left => now >= *until - 1.,
                 Rule::Stay { until } if now >= *until && sim.phase != Phase::Driving => return true,
                 Rule::Skip { station } if sim.current >= *station || sim.position > sim.course.stations[*station].d + 30. => {
                     sim.current != *station
                 }
-                Rule::NoRegen if arrived => true,
+                // By itself the train has no hand on the switch. The arrival
+                // has ended its automatic running, but tells of it.
+                Rule::NoRegen if arrived => {
+                    sim.results.last().is_some_and(|r| r.automatic) || sim.brakes.as_ref().is_some_and(|b| b.cut_out)
+                }
                 Rule::Doors { closed } => {
                     if doors {
                         *closed = true;
@@ -353,7 +395,7 @@ impl Radio {
         self.settle(sim);
         let now = sim.elapsed;
         self.speak(now);
-        if sim.phase == Phase::Driving && self.phase != Phase::Driving || sim.current != self.current {
+        if sim.phase == Phase::Driving && self.phase == Phase::Closed || sim.current != self.current {
             self.leg.clear();
         }
         self.still = if sim.speed == 0. && sim.phase == Phase::Driving { self.still + dt } else { 0. };
@@ -368,6 +410,10 @@ impl Radio {
             return;
         }
         let automatic = sim.mode == Mode::Ride || sim.ato;
+        if automatic {
+            // Nobody is there to open and close them by hand.
+            self.rules.retain(|r| !matches!(r.1, Rule::Doors { .. }));
+        }
         if let Some(order) = &mut self.waiting {
             if !order.given {
                 return;
@@ -378,7 +424,8 @@ impl Radio {
             } else if now - order.called > AGAIN {
                 if order.times < CALLS {
                     (order.called, order.times) = (now, order.times + 1);
-                    let (kind, text) = (order.kind, format!("{}열차 나오십시오. {}", self.number, order.text));
+                    let (kind, text) = (order.kind, order.text.clone());
+                    let text = format!("{} 나오십시오. {text}", self.call_sign());
                     self.say(From::Control, kind, text, now);
                 } else {
                     self.marks.missed += 1;
@@ -414,6 +461,8 @@ impl Radio {
         });
         let ahead_name = ahead.as_ref().map_or_else(|| "선행 열차".into(), |a| format!("선행 {}열차", a.0));
 
+        // New signals count from nought.
+        (self.passed, self.stops) = (self.passed.min(passed), self.stops.min(stops));
         if passed > self.passed {
             self.passed = passed;
             self.stops = stops;
@@ -455,8 +504,8 @@ impl Radio {
             return self.order(
                 now,
                 Kind::SignalFault,
-                "전방 신호기 고장으로 정지 현시 중입니다. 폐색 구간에 열차 없습니다. 다음 신호기까지 15 km 이하 주의운전하십시오.",
-                "전방 신호기 고장, 다음 신호기까지 15 km 이하 주의운전,",
+                "전방 신호기 고장으로 정지 현시 중입니다. 폐색 구간에 열차 없습니다. 정지신호 통과 승인합니다. 다음 신호기까지 15 km 이하 주의운전하십시오.",
+                "정지신호 통과 승인, 다음 신호기까지 15 km 이하 주의운전,",
                 None,
             );
         }
@@ -478,15 +527,18 @@ impl Radio {
         }
         let guest = sim.signals.as_ref().is_some_and(|s| s.cab.cause == Cause::GuestPasses);
         if standing && held && (guest || sim.signals.as_ref().is_some_and(|s| s.waits())) && self.once(Kind::LetPass) {
-            let (who, repeat) = if guest { ("간선열차", "간선열차 대피, 출발신호 확인 후 발차,") } else { ("급행열차", "급행 대피, 출발신호 확인 후 발차,") };
-            let text = format!("{here}에서 {who} 대피합니다. 출발신호 진행 현시까지 대기하십시오.");
+            let (who, repeat) = if guest { ("후속 열차", "후속 열차 대피, 출발신호 확인 후 발차,") } else { ("급행열차", "급행 대피, 출발신호 확인 후 발차,") };
+            let text = format!("{here}에서 대피합니다. {who} 먼저 통과합니다. 출발신호 진행 현시까지 대기하십시오.");
             return self.order(now, Kind::LetPass, &text, repeat, None);
         }
-        let zone = |r: &(Kind, Rule)| matches!(r.1, Rule::Slow { .. });
-        if self.trip.last().is_some_and(|k| matches!(k, Kind::SlowZone | Kind::Debris)) && !self.rules.iter().any(zone) && driving {
+        let zone = |r: &(Kind, Rule)| matches!(r.0, Kind::SlowZone | Kind::Debris);
+        if self.untold(&[Kind::SlowZone, Kind::Debris], Kind::ZoneEnd) && !self.rules.iter().any(zone) && driving {
             return self.order(now, Kind::ZoneEnd, "서행 구간 통과 확인했습니다. 서행 해제합니다.", "서행 해제,", None);
         }
-        if self.trip.last() == Some(&Kind::PowerOff) && !self.no_power(now) {
+        if self.untold(&WEATHER, Kind::WeatherEnd) && !self.rough() && !self.rules.iter().any(|r| WEATHER.contains(&r.0)) {
+            return self.order(now, Kind::WeatherEnd, "기상 호전으로 지상 구간 서행 해제합니다. 제한속도 확인하고 운전하십시오.", "지상 구간 서행 해제,", None);
+        }
+        if self.untold(&[Kind::PowerOff], Kind::PowerOn) && !self.no_power(now) {
             return self.order(now, Kind::PowerOn, "전차선 급전됐습니다. 전압 확인하고 운전 계속하십시오.", "전차선 전압 정상, 운전 계속,", None);
         }
         if now < self.quiet {
@@ -506,7 +558,7 @@ impl Radio {
                     slow(45.),
                 );
             }
-            if self.fall.weather == Weather::Rain && rate >= 25. && self.first(Kind::Rain) && self.first(Kind::Wind) {
+            if self.fall.weather == Weather::Rain && (25. ..45.).contains(&rate) && self.first(Kind::Rain) && !self.rules.iter().any(|r| r.0 == Kind::Wind) {
                 return self.order(
                     now,
                     Kind::Rain,
@@ -545,7 +597,7 @@ impl Radio {
         }
         // One leg in three brings something of its own.
         let arrived = sim.phase == Phase::Open && was == Phase::Opening;
-        let leaves = driving && was != Phase::Driving;
+        let leaves = driving && was == Phase::Closed;
         let entered = driving && dist > 0. && dist < 600.;
         let under_way = driving && (25. ..26.).contains(&sim.stage);
         if !(arrived || leaves || entered || under_way || standing && sim.stage > 4.) {
@@ -655,7 +707,7 @@ impl Radio {
                 "단전, 역행 중지, 타력 운전,",
                 Some(Rule::NoPower { until: now + LEAD + 25. }),
             ),
-            Kind::Skip if driving && dist > 900. && sim.target != sim.last && sim.signals.as_ref().is_none_or(|s| s.cab.free > 1500.) => {
+            Kind::Skip if driving && dist > 900. && sim.target != sim.last && sim.signals.as_ref().is_none_or(|s| s.cab.free > 1500. && !s.lets_pass(sim.target)) => {
                 let target = sim.target;
                 if !sim.skip(target) {
                     return false;
@@ -668,8 +720,8 @@ impl Radio {
                 let text = format!("{next} 승강장 혼잡합니다. 주의운전으로 진입하고 안내방송 시행하십시오.");
                 self.order(now, kind, &text, &format!("{next} 주의운전 진입, 안내방송 시행,"), None);
             }
-            Kind::Overtake if driving && sim.target_platform().siding.is_some() && dist < 600. => {
-                let text = format!("{next}에서 급행열차 대피 있습니다. 정차 후 출발신호 확인하고 발차하십시오.");
+            Kind::Overtake if driving && dist < 600. && sim.signals.as_ref().is_some_and(|s| s.lets_pass(sim.target)) => {
+                let text = format!("{next}에서 대피합니다. 급행열차 먼저 통과합니다. 정차 후 출발신호 확인하고 발차하십시오.");
                 self.order(now, kind, &text, &format!("{next} 대피, 출발신호 확인 후 발차,"), None);
             }
             _ => return false,
@@ -703,8 +755,10 @@ impl Simulation {
         radio.rules.retain(|r| !r.0.incident());
         // Nobody has to be told of the end of what is no more. One who has not
         // been called yet still is.
-        if radio.trip.last().is_some_and(|k| k.incident()) {
-            radio.trip.push(Kind::Check);
+        for (begins, end) in [(&[Kind::SlowZone, Kind::Debris][..], Kind::ZoneEnd), (&[Kind::PowerOff], Kind::PowerOn), (&WEATHER, Kind::WeatherEnd)] {
+            if radio.untold(begins, end) {
+                radio.trip.push(end);
+            }
         }
         if rescue && let Some(signals) = &mut self.signals {
             signals.hurry_ahead();

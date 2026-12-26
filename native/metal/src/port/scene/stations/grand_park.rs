@@ -217,7 +217,7 @@ fn flight(site: &Site, from: f64, to: f64, exit: &str) {
 /// Length after which the pattern of the pavers returns.
 pub const PAVERS: f64 = 1.6;
 /// Green pavers of 20 cm with a white one in every eighth place, the same
-/// round all elevated stations of the line (#27239, #27241, #3284, #22714).
+/// round all elevated stations of the line (#27239, #27241, #3284, #27253).
 pub fn green_pavers(b: &Batch) -> Mat {
     const NAME: &str = "green-pavers";
     if !b.kit.has(mat(NAME)) {
@@ -233,11 +233,11 @@ pub fn green_pavers(b: &Batch) -> Mat {
                     let tone = if white {
                         "#d9dcd6"
                     } else if light < 0.3 {
-                        "#6d9a8b"
+                        "#6f9187"
                     } else if light < 0.65 {
-                        "#7ba596"
+                        "#7d9b91"
                     } else {
-                        "#88b0a2"
+                        "#8aa79d"
                     };
                     p.set_fill_style(css(tone));
                     p.fill_rect(f64::from(i) * step + 0.8, f64::from(j) * step + 0.8, step - 1.6, step - 1.6);
@@ -256,8 +256,18 @@ pub fn forecourt(
     [from, to]: [f64; 2],
     [near, far]: [f64; 2],
 ) {
+    paved(b, p, ground, [from, to], [near, far], (green_pavers(b), 0xffffff, PAVERS));
+}
+/// The same in another material, given with its colour and pitch.
+pub fn paved(
+    b: &Batch,
+    p: &dyn Fn(f64, f64, f64) -> Vector3,
+    ground: &dyn Fn(f64, f64) -> f64,
+    [from, to]: [f64; 2],
+    [near, far]: [f64; 2],
+    (key, color, pitch): (Mat, u32, f64),
+) {
     let n = 4.;
-    let key = green_pavers(b);
     let q = |i: f64, j: f64| {
         let t = from + (to - from) * i / n;
         let u = near + (far - near) * j / 2.;
@@ -265,7 +275,7 @@ pub fn forecourt(
     };
     for i in js::range(0., n) {
         for j in [0., 1.] {
-            b.quad(key, q(i, j), q(i + 1., j), q(i + 1., j + 1.), q(i, j + 1.), 0xffffff, PAVERS);
+            b.quad(key, q(i, j), q(i + 1., j), q(i + 1., j + 1.), q(i, j + 1.), color, pitch);
         }
     }
 }

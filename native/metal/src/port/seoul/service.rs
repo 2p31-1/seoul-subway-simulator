@@ -334,7 +334,9 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
 pub struct Counterpart {
     pub at: f64,
     pub v: f64,
+    /// Seconds until it leaves, and since it came.
     pub dwell: f64,
+    pub since: f64,
 }
 /// Interpolate a train (opposing by default) at simulated service time.
 /// Position in these rows is chainage in the player's direction of travel.
@@ -357,6 +359,7 @@ pub fn counterpart(calls: &[Call], time: f64, reverse: bool) -> Option<Counterpa
                 at: from + (at - from) * t,
                 v: (from - at).abs() / dt,
                 dwell: 0.,
+                since: 0.,
             });
         }
         if time <= js::or(dep, arr) {
@@ -364,6 +367,8 @@ pub fn counterpart(calls: &[Call], time: f64, reverse: bool) -> Option<Counterpa
                 at,
                 v: 0.,
                 dwell: js::or(dep, arr) - time,
+                // Where it begins it has stood for a while.
+                since: if arr > 0. { time - arr } else { f64::INFINITY },
             });
         }
     }

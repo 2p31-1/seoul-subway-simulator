@@ -1,3 +1,4 @@
+use super::cast::HEADS;
 use super::portrait::LAYERS;
 use super::rig::BONES;
 use super::wardrobe::Piece;
@@ -29,7 +30,7 @@ fn everybody(cast: &Cast) -> Vec<Seen> {
     for (piece, i, row) in cast.worn() {
         let place = |bone| rig::add(joint(i, row, bone), [base[12], base[13], base[14]]);
         // The bag on a lap has bones of its own.
-        if matches!(piece, Piece::Bag(_)) {
+        if matches!(piece, Piece::Bag(_) | Piece::Load(_)) {
             continue;
         }
         let paint = format!("{:?}", &row[BONES * 3..]);
@@ -61,7 +62,7 @@ impl Ride {
             })
             .collect();
         let eye = *v3(spec.width / 2. - 0.6, spec.floor + 1.2, 0.3).apply_matrix4(cars[self.car].world);
-        let coaches = Coaches { cars: &cars, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length };
+        let coaches = Coaches { cars: &cars, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length, power: 1. };
         let doorway = Doorway {
             elapsed: 200. + after,
             stage,
@@ -74,6 +75,29 @@ impl Ride {
         };
         let motion = Motion { doorway, target: self.station, course: c, clock: 8.5 * 3600. + after };
         self.people.update(&coaches, &motion, self.car, eye, true, unloading);
+    }
+}
+/// 급행이 지나는 역에서 승강장 앞에 완행 선로가 있으면, 기다리는 사람은 그 선로 너머에 선다.
+#[test]
+fn people_wait_beyond_the_road_of_the_locals() {
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    for dir in [1., -1.] {
+        let beyond = |key: &str| -> Vec<String> {
+            let count = crate::seoul::network::seoul_network(&db).iter().find(|l| l.code == key).unwrap().stops.len();
+            let (plan, tracks): (Journey, _) = departure(&db, key, if dir > 0. { 0 } else { count - 1 }, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let far = |st: &&crate::course::Platform| {
+                let x = crate::scene::way::platform_road(&c, st, st.d) * st.side;
+                assert!(x == 0. || (3.5..5.).contains(&x), "{key} {dir} {}: {x:.2}", st.stop.name);
+                x != 0.
+            };
+            c.stations.iter().filter(far).map(|st| st.stop.name.clone()).collect()
+        };
+        assert_eq!(beyond("K9"), [""; 0]);
+        let express = beyond("K9X");
+        println!("K9X {dir}: {express:?}");
+        assert!(["샛강", "사평", "송파나루"].iter().all(|n| express.iter().any(|e| e == n)), "{express:?}");
+        assert!(["가양", "여의도", "노량진"].iter().all(|n| express.iter().all(|e| e != n)), "{express:?}");
     }
 }
 /// In the middle of a line and at its end, nobody is there twice, and those on
@@ -126,6 +150,37 @@ fn nobody_is_there_twice_or_jumps() {
     }
     println!("{met} people, fastest {fastest:.2} m/s");
     assert!(met > 5000);
+}
+/// Everybody in a car is lit by its lamps alone, whatever they are made of, and
+/// nobody on the platform is.
+#[test]
+fn the_lamps_of_the_car_light_all_of_everybody_in_it() {
+    let kit = Surfaces::open();
+    Passengers::set_material(&kit);
+    for slot in 0..HEADS + portrait::heads().len() * LAYERS.len() {
+        for coat in cast::Slot::coats(slot) {
+            let program = kit.material(coat.material).program.expect("riders have a shader of their own");
+            // `rider.rs` of the renderer tests that these four read the lamps.
+            assert!(["rider", "rider-skin", "rider-eye", "rider-hair"].contains(&program.0), "{:?}", program.0);
+        }
+    }
+    let world = |x: f64, z: f64, yaw: f64| {
+        let mut world = *Matrix4::new().make_rotation_y(yaw);
+        (world.elements[12], world.elements[14]) = (x, z);
+        Carriage { world, yaw }
+    };
+    let cars = [world(40., -20., 0.2), world(41., 0., 0.3)];
+    let coaches = Coaches { cars: &cars, doors: &[], width: 2.8, floor: 1.1, length: 19.5, power: 0.4 };
+    let at = |car: usize, x: f64| coaches.lamps(cars[car].to_world(x, 1.1, 3.), 1.);
+    for car in 0..2 {
+        let sat = at(car, -1.);
+        assert!(sat.inside == 1. && (sat.x + 1.).abs() < 1e-9 && (sat.yaw - 1. + cars[car].yaw).abs() < 1e-9 && sat.power == 0.4);
+    }
+    let through: Vec<f64> = (0..12).map(|i| at(1, 1. + 0.07 * f64::from(i)).inside).collect();
+    assert!(through.is_sorted_by(|a, b| a >= b) && through.windows(2).all(|w| w[0] - w[1] < 0.15), "{through:?}");
+    assert_eq!(at(1, 1.8), Lamps::default());
+    // Upstairs, over the train.
+    assert_eq!(coaches.lamps(cars[1].to_world(0., 6., 0.), 0.), Lamps::default());
 }
 #[test]
 fn the_next_car_shows_through_its_end() {
@@ -216,7 +271,7 @@ fn the_renderer_follows_the_crowd() {
         cast.begin(Matrix4::new());
         for who in 0..n {
             let l = look(who, false);
-            cast.add(&l, &act::standing(&l, 0., 0.), [who as f64, 1., 2.], 0.3, far(who), false);
+            cast.add(&l, &act::standing(&l, 0., 0.), [who as f64, 1., 2.], 0.3, far(who), false, Lamps::default());
         }
         cast.sync(&mut screen);
         cast.place(&mut screen);
@@ -275,7 +330,7 @@ fn speed() {
         for (k, l) in looks.iter().enumerate() {
             let marks = Marks::Endless { step: step(l) };
             let w = walk(&l.build, i as f64 * 0.1, &marks, &|d| Spot { at: [k as f64, 0., d], yaw: 0. });
-            cast.add(l, &strolling(l, &w, i as f64), w.body.at, 0., 5., false);
+            cast.add(l, &strolling(l, &w, i as f64), w.body.at, 0., 5., false, Lamps::default());
         }
     }
     println!("120 walkers: {:?}", (busy() - start) / 1000);
