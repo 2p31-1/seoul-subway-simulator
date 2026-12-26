@@ -2,6 +2,7 @@
 //! 높이인데, 거친 땅 자료의 높은 쪽에 맞추면 차도가 광장 위에 턱처럼 솟는다.
 use super::land;
 use seoul_port::scene::land::Surface;
+use seoul_port::scene::subway_entrances::to_entrance;
 
 /// 노선, 이름, 자리. 자리는 자세 `junction-anyang-eye`와 `junction-donong-eye`의 가운데.
 const FRONTS: [(&str, &str, [f64; 2]); 2] = [("K1S", "안양", [-4925., 18302.]), ("Kc", "도농", [17128., -5165.])];
@@ -26,7 +27,7 @@ fn roads_before_a_station_lie_on_the_square() {
                 let q = side * (r.width / 2. + 4.);
                 y - land.ground(u - dz * q, v + dx * q)
             });
-            println!("{name} ({:.0}, {:.0})-({:.0}, {:.0}) 폭 {} 도로 {y:.2} 땅보다 가운데 {:.2}, 오른쪽 {:.2}, 왼쪽 {:.2}, 자료 {:.2}", r.x, r.z, r.u, r.v, r.width, sides[0], sides[1], sides[2], (land.grade.ground)(u, v));
+            println!("{name} ({:.0}, {:.0})-({:.0}, {:.0}) 폭 {} 도로 {y:.2} 땅보다 가운데 {:.2}, 오른쪽 {:.2}, 왼쪽 {:.2}, 자료 {:.2}, 출구까지 {:.0}", r.x, r.z, r.u, r.v, r.width, sides[0], sides[1], sides[2], (land.grade.ground)(u, v), to_entrance(u, v));
             if sides.iter().any(|s| *s > 1.3) {
                 failed.push(format!("{name} ({u:.0}, {v:.0}) {:.2}", sides.into_iter().fold(0., f64::max)));
             }

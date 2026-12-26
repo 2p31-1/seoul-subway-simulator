@@ -30,20 +30,43 @@ const COAT: &str = "
 	}
 	";
 
-/// 밤의 시내버스는 실내등이 환해 안이 들여다보인다. 하늘빛이 어두울 때만 켠다.
+/// 밤의 시내버스는 실내등이 켜져 안이 들여다보인다. 하늘빛이 어두울 때만 켠다.
 /// `lamp`가 -2인 면이 시내버스의 유리이고, 그림판의 아홉째 칸에 의자와 손잡이가 있다.
-/// 밝기는 추정이다.
+/// 위에서부터 등이 달린 천장, 통로 건너편의 어두운 창과 창 기둥, 창턱 밑의 벽이 보인다.
+/// 건너편은 2.2 m 안쪽에 있는 것으로 보고 보는 방향에 따라 옆으로 민다. 밝기와 깊이는 추정이다.
 const CABIN: &str = "
 	if(lamp<-1.5){
 		vec3 zenith=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);
 		float day=dot(getIBLRadiance(zenith,zenith,.9),vec3(.25,.65,.1));
 		float dusk=1.-smoothstep(.06,.30,day);
 		float down=fract((1.-vMapUv.y)*float(textureSize(map,0).y)/64.);
-		float print=texture2D(map,vMapUv).g;
-		float room=mix(1.,.40,smoothstep(.10,.80,down))+.55*(1.-smoothstep(.05,.14,down));
-		float seat=smoothstep(.28,.32,down)*(1.-smoothstep(.004,.013,print));
-		vec3 lit=vec3(1.,.95,.85)*room*mix(1.,.24,seat)*.60;
-		totalEmissiveRadiance=mix(totalEmissiveRadiance,lit,dusk);
+		vec3 print=texture2D(map,vMapUv).rgb;
+		vec3 look=normalize(vViewPosition);
+		vec3 right=normalize(cross(zenith,normal)+vec3(1e-5,0.,0.));
+		float lean=clamp(-dot(look,right)/max(dot(look,normal),.15),-3.,3.);
+		float along=vMapUv.x+lean*1.33*(dFdx(vMapUv.x)<0.?-1.:1.);
+		float bay=abs(fract(along)-.5);
+		float tube=smoothstep(.030,.040,down)*(1.-smoothstep(.066,.076,down))*smoothstep(.03,.05,abs(fract(along*1.5)-.5));
+		float ceiling=1.-smoothstep(.13,.17,down);
+		float pillar=smoothstep(.430,.445,bay);
+		float open=smoothstep(.20,.22,down)*(1.-smoothstep(.62,.64,down))*(1.-pillar);
+		vec3 room=mix(vec3(.150,.145,.130),vec3(.245,.235,.205),ceiling);
+		room=mix(room,vec3(.020,.024,.030),open);
+		room+=vec3(.62,.60,.53)*tube;
+		float held=smoothstep(.045,.075,print.g);
+		room=mix(room,min(print*2.6,vec3(.34)),held*step(.10,down));
+		float shade=smoothstep(.28,.32,down)*(1.-smoothstep(.004,.013,print.g));
+		room*=mix(1.,.16,shade);
+		totalEmissiveRadiance=mix(totalEmissiveRadiance,room,dusk);
+	}
+	";
+
+/// 천은 빛나지 않는다. `lamp`가 0.0002인 면이 옷감이다.
+const METAL: &str = "float metalnessFactor = metalness;";
+const CLOTH: &str = "
+	if(lamp>.0001&&lamp<.0004){
+		roughnessFactor=.93;
+		metalnessFactor=0.;
 	}
 	";
 
@@ -52,5 +75,5 @@ fn patch(_: &mut String, fragment: &mut String) {
     if !fragment.contains("vec3 getIBLRadiance(") || !fragment.contains(SUM) {
         return;
     }
-    *fragment = fragment.replacen(OLD, "", 1).replacen(SUM, &format!("{COAT}{CABIN}{SUM}"), 1);
+    *fragment = fragment.replacen(METAL, &format!("{METAL}{CLOTH}"), 1).replacen(OLD, "", 1).replacen(SUM, &format!("{COAT}{CABIN}{SUM}"), 1);
 }
