@@ -76,31 +76,34 @@ pub fn walls(b: &Batch, id: &str, hall: &Hall, facing: Wall, runs: &[Vec<[f64; 2
         }
     }
 }
-/// The long relief of dark iron behind the bench of Hwarangdae: a ridge with
-/// small shapes on it, two roads across the wall and two lines that cross them
+/// The long relief of dark iron behind the bench of Hwarangdae: a dark field
+/// under a ridge with small shapes on it, two roads across it and two lines that cross them
 /// (60138). The shapes are simplified and the sizes are estimates.
 fn relief(s: &Spot, wide: f64) {
     const IRON: u32 = 0x35302b;
+    // The rods stand out of the field and catch a little more light.
+    const ROD: u32 = 0x4b433b;
+    const FOOT: f64 = 0.55;
     // Height of the ridge, from the left end to the right one.
     const RIDGE: [f64; 24] = [
-        2.02, 2.1, 2.22, 2.3, 2.27, 2.42, 2.55, 2.52, 2.4, 2.43, 2.36, 2.3, 2.34, 2.24, 2.18, 2.2, 2.12, 2.08, 2.12, 2.04, 2.0, 2.03, 1.97, 1.94,
+        2.28, 2.3, 2.33, 2.35, 2.38, 2.38, 2.4, 2.42, 2.43, 2.7, 2.7, 2.3, 2.2, 2.12, 1.95, 1.85, 1.75, 1.65, 1.55, 1.48, 1.43, 1.4, 1.35, 1.3,
     ];
     let long = wide - 0.3;
     let step = long / 24.;
     for (i, top) in RIDGE.into_iter().enumerate() {
         let u = -long / 2. + step * (i as f64 + 0.5);
-        s.block(Mat::PAINT, [u, (1.86 + top) / 2., 0.004], [step + 0.004, top - 1.86, 0.03], IRON);
+        s.block(Mat::PAINT, [u, (FOOT + top) / 2., 0.004], [step + 0.004, top - FOOT, 0.03], IRON);
         if i % 3 == 1 {
             s.block(Mat::PAINT, [u, top + 0.06, 0.004], [0.09, 0.14, 0.03], IRON);
         }
     }
-    for (h, high) in [(1.7, 0.17), (1.38, 0.11)] {
-        s.block(Mat::PAINT, [0., h, 0.004], [long, high, 0.04], IRON);
+    for (h, high) in [(1.21, 0.14), (0.84, 0.1)] {
+        s.block(Mat::PAINT, [0., h, 0.024], [long, high, 0.04], ROD);
     }
     for way in [-1., 1.] {
         for i in 0..20 {
             let t = i as f64 / 19. - 0.5;
-            s.block(Mat::PAINT, [way * t * 1.7 - 0.4, 1.72 - t * 1.2, 0.03], [0.13, 0.09, 0.025], IRON);
+            s.block(Mat::PAINT, [way * t * 2.2 - 0.4, 1.4 - t * 1.7, 0.034], [0.15, 0.11, 0.025], ROD);
         }
     }
 }
