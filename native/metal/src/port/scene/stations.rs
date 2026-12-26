@@ -213,6 +213,7 @@ pub mod line2_yongdap;
 pub mod line2_rest;
 pub mod line2_houses;
 pub mod line2_walls;
+pub mod marble;
 pub mod metro_doors;
 pub mod ceiling_props;
 pub mod wall_safety;
