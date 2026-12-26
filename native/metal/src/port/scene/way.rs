@@ -4071,11 +4071,13 @@ pub mod tests {
                 assert_eq!(c.layout_sign(st.d), 1.);
                 assert_eq!(c.door_side(st), if outer { 1. } else { -1. });
                 let gap = gap_at(&c, st.d);
-                assert!((gap - if outer { 35.492 } else { 13.9 }).abs() < 1e-6);
+                // 한 지도의 4호선은 두 섬이 1호선과의 사이만큼 넓다(`own_gap`).
+                let wide = if outer && c.line.shared { 13.9 + 2. * (8.04 + 2. * st.edge) } else if outer { 35.492 } else { 13.9 };
+                assert!((gap - wide).abs() < 1e-6, "{key} {dir}: {gap} {wide}");
                 for side in [1., -1.] {
                     assert_eq!(gap_at(&c, st.d + side * 135.), gap);
                     let end = st.d + side * 460.;
-                    assert!((gap_at(&c, end) - spacing(&c, end)).abs() < 1e-6);
+                    assert!((gap_at(&c, end) - spacing(&c, end)).abs() < 1e-6, "{key} {dir} {side}");
                 }
             }
         }

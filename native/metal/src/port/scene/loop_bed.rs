@@ -5,7 +5,7 @@
 //! 마른 흙과 성긴 풀이다. 다른 역에도 그렇다고 본 것과 치수는 추정이다.
 use super::geometry::{Batch, P, Sweep, random};
 use super::mapped_roads::mapped_axes;
-use super::platform_bed::{lay, roads};
+use super::platform_bed::{across, lay, roads};
 use super::rail_ground::bank_surface;
 use super::stations::neighbour::{Neighbour, neighbour_roads};
 use super::turnout::platform_end;
@@ -45,9 +45,7 @@ fn pairs(c: &Course, a: f64, z: f64, near: &[Neighbour]) -> Vec<[usize; 2]> {
     if ends.iter().any(|r| r.len() != ends[1].len()) {
         return vec![];
     }
-    let mut order: Vec<usize> = (0..ends[1].len()).collect();
-    order.sort_by(|i, j| ends[1][*i][0].total_cmp(&ends[1][*j][0]));
-    order.dedup_by(|j, i| js::abs(ends[1][*j][0] - ends[1][*i][0]) < 0.5);
+    let order = across(&ends[1]);
     let level = |p: &[usize]| {
         ends.iter().zip(at).all(|(r, d)| {
             let ([l, low], [x, high]) = (r[p[0]], r[p[1]]);

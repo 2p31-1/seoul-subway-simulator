@@ -276,7 +276,8 @@ pub fn beside_low_island(x: f64, z: f64, beyond: f64) -> bool {
         let (s, x) = (dx * u + dz * v, dx * v - dz * u);
         let [a, q] = i.ends();
         let [l, r] = i.edges(s);
-        s > a - beyond && s < q + beyond && x > l && x < r
+        // 선로가 굽어 섬의 두 끝 너머에서는 가운데가 조금 옮겨 간다. 여유는 추정이다.
+        s > a - beyond && s < q + beyond && x > l - 2. && x < r + 2.
     })
 }
 /// 계단이 올라가는 구멍: 두 끝의 z. 머리 위가 2.3 m보다 낮아지는 곳부터 위의 바닥까지.
