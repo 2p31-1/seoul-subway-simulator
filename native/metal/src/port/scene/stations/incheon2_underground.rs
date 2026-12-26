@@ -618,8 +618,6 @@ impl Access {
         Self { open: false, unlit: false, cut, lane: AISLE, mixed: false, garden: false, tone: 0x4f8f7b, flank: None }
     }
 }
-/// Four courses of a tile picture, .69 m high.
-const COURSE: f64 = 0.1725;
 
 /// The panels beside the stairs stand upright under the lamps over the doors and
 /// look as bright as the cover of the doors, about 200 of 255 on both in #7264,
@@ -755,11 +753,13 @@ pub fn access(
             );
             if let Some((key, color)) = tiles {
                 if !bay {
-                    for h in js::upto(0., sill - f - COURSE, COURSE) {
-                        let (d, e) = line.run(low + (high - low) * (h + COURSE + 0.3) / (hall - f), high);
-                        let q = x(u + o * 0.6);
-                        b.sweep(key, d, e, &[P(q, f + h), P(q, f + h + COURSE)], color, 0.69, 3.2);
-                    }
+                    // Cut along the stringer like the real tiles, in step with
+                    // those under the landing.
+                    const PICTURE: f64 = 0.69;
+                    let whole = PICTURE * 40.;
+                    let origin = js::floor(line.run(low, high).0 / whole) * whole;
+                    let corner = |t: f64, h: f64| (p(t, u + o * 0.6, f + h), [h / PICTURE, (at(t) - origin) / PICTURE]);
+                    b.quad_uv(key, [corner(low, 0.), corner(high, 0.), corner(high, sill - f + 0.05), corner(low, 0.05)], color);
                 }
                 continue;
             }
