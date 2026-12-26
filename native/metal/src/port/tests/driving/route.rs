@@ -195,7 +195,10 @@ impl Guro {
 }
 /// Both tracks of a train that is booked on them.
 fn guro(runs: &[Arc<Run>], key: &str, type_: &str) -> [Guro; 2] {
-    let run = runs.iter().find(|r| r.type_ == type_ && r.key == key).unwrap_or_else(|| panic!("{key} {type_}"));
+    // A train that begins or ends here has a platform of its own.
+    let ends = |r: &Run| [r.calls.first(), r.calls.last()].into_iter().flatten().any(|c| c.station as usize == stop(key, "구로"));
+    let through = |r: &&Arc<Run>| type_.contains('·') || key == "K1G" || !ends(r);
+    let run = runs.iter().filter(through).find(|r| r.type_ == type_ && r.key == key).unwrap_or_else(|| panic!("{key} {type_}"));
     let (plan, tracks) = departure(&DB, key, run.calls[0].station as usize, run.dir, Some(&booked(runs, run)), None);
     let train = &plan.line.train;
     let half = train.count * train.length / 2.;

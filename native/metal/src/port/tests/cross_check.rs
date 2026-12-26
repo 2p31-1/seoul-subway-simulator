@@ -24,7 +24,7 @@ use seoul_port::scene::lane_station;
 use seoul_port::scene::way::{far_siding_at, gap_at, is_tube, laid, side_roads, siding_at};
 use seoul_port::scene::yeongdeungpo::yeongdeungpo_layout;
 use seoul_port::scene::yongsan_north_yard::yongsan_north_axes;
-use seoul_port::seoul::map::l1::{fast_levels, open_roads};
+use seoul_port::seoul::map::l1::{fast_levels, open_roads, road_kind, south_turn};
 use seoul_port::seoul::trunk::beside_view;
 use seoul_port::seoul::network::{Database, departure, seoul_network};
 use seoul_port::seoul::seongsu::seongsu_cell;
@@ -93,11 +93,14 @@ fn rides(only: Option<&[&str]>) -> Vec<Ride> {
                 let runs = read_runs(&read(&runs_file(key, day)), key).unwrap();
                 for run in runs.iter().filter(|r| r.dir == dir && r.key == corridor(key)) {
                     let plain = run.type_ == "일반";
-                    if plain && (key == "K9X" || key != "Kd" && !key.starts_with("Kc")) {
+                    let names: Vec<&str> = line.stops.iter().map(|s| s.name.as_str()).collect();
+                    let turn = south_turn(key, &names, run);
+                    if turn.is_none() && plain && (key == "K9X" || key != "Kd" && !key.starts_with("Kc")) {
                         continue;
                     }
                     let stop = |i: f64| line.stops.get((i as usize).wrapping_sub(shift));
-                    let mut kind = run.type_.clone();
+                    // 구로에서 떠나거나 끝나는 경부선 열차, 영등포에 서는 서울 급행은 따로 정한 선로를 달린다.
+                    let mut kind = turn.or(road_kind(key, &names, run)).map_or_else(|| run.type_.clone(), String::from);
                     if run.calls.iter().skip(1).any(|c| c.arr == 0. && stop(c.station).is_some_and(|s| s.code == "K119")) {
                         kind += " 중랑 통과";
                     }

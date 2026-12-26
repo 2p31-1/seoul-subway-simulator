@@ -4,6 +4,7 @@ use super::gyeongin_profile::fit_gyeongin_profile;
 use super::line1_profile::fit_surface_profile;
 use super::daebang_profile::fit_daebang;
 use super::guro_profile::{fit_guro_profile, guro_alignment, guro_local};
+use super::map::l1::{SOUTH_TURN, SOUTH_TURN_FAST, road_kind, south_turn};
 use super::lanes::share_track;
 use super::rail_curves::join_express_leg;
 use super::rail_map::{fit_roads, grade_roads, over_roads};
@@ -389,7 +390,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     let seoul_express = kind == Some("서울 급행");
     // The Yongsan–Guro shuttle is listed under all three branches. A
     // Cheongnyangni express also stops here, but on the local pair (D).
-    let gyeongin_road = fast && key == "K1" || kind == Some("일반·급행선");
+    let gyeongin_road = fast && key == "K1" || matches!(kind, Some("일반·급행선" | SOUTH_TURN | SOUTH_TURN_FAST));
     let find = |code: &str| labels.iter().position(|s| s.code == code);
     let mut legs = std::borrow::Cow::Borrowed(legs);
     if pass_jungnang {
@@ -1658,12 +1659,15 @@ pub(crate) fn make_departure(
     let booked = booking.map(|b| b.run.type_.as_str());
     let fast = booked.is_some_and(|t| t != "일반" && t != "경원 급행");
     let mut route = prepare(db, key, index, dir, booking, shared);
-    let kind = if guro_local(booking) { Some("구로 착발") } else { booked };
+    let names: Vec<&str> = route.stops.iter().map(|s| s.name.as_str()).collect();
+    let run = booking.filter(|_| shared).map(|b| &*b.run);
+    let turn = run.and_then(|run| south_turn(key, &names, run));
+    let kind = if guro_local(booking) { Some("구로 착발") } else { turn.or(booked) };
     // Some Gyeongui–Jungang expresses call at Jungnang. Use the actual
     // pass flag, not the service label, to select the platform or main.
     let passes = |c: &super::service::Call| c.arr == 0. && route.stops.get(c.station as usize).is_some_and(|s| s.code == "K119");
     let pass_jungnang = booking.is_some_and(|b| b.run.calls.iter().skip(1).any(passes));
-    let road_kind = if pass_jungnang { Some("중랑 통과") } else { kind };
+    let road_kind = if pass_jungnang { Some("중랑 통과") } else { run.and_then(|run| road_kind(key, &names, run)).or(kind) };
     let waits = if shared { refuges(key, &route.stops, booking) } else { vec![] };
     let road_kind = if waits.is_empty() || pass_jungnang { road_kind } else { Some(REFUGE) };
     let plans = if shared { over_trunks(db, key, road_kind, &route.stops, &waits, &mut route.forward) } else { vec![] };
