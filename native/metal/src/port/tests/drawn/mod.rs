@@ -21,7 +21,7 @@ impl Leaves {
             })
         }))
     }
-    /// 문을 연 열차에서, 열리는 문짝이 승강장 쪽 옆면에서 벗어난 거리(m). 열린 문짝이 없으면 끝없이 멀다.
+    /// 문을 연 열차에서, 열리는 문짝이 승강장에서 먼 쪽이면 승강장까지의 거리(m), 가까운 쪽이면 0. 열린 문짝이 없으면 끝없이 멀다.
     pub fn away(&self, t: &Shown, edge: [f64; 3], count: usize) -> f64 {
         let near = |p: &[f64; 3]| (p[0] - edge[0]).hypot(p[2] - edge[2]);
         let Some(car) = t.cars.iter().min_by(|a, b| near(&a.position).total_cmp(&near(&b.position))) else { return f64::INFINITY };
@@ -30,8 +30,14 @@ impl Leaves {
         let mut world = *Matrix4::new().compose(v3(x, y, z), turn, v3(1., 1., 1.));
         let mut at = v3(edge[0], edge[1], edge[2]);
         at.apply_matrix4(*world.invert());
+        // 멀어서 그리지 않은 차의 문은 볼 수 없다. 먼 차로 재면 굽은 곳에서 옆으로 벌어진다.
+        if at.z.abs() > 15. {
+            return 0.;
+        }
         let role = if car.car == 0 { 0 } else if car.car + 1 == count { 2 } else { 1 };
         let open = [t.motion.left, t.motion.right];
-        (0..2).filter(|k| open[*k] > 0.).map(|k| (self.0[role][k] - at.x).abs()).fold(if open == [0.; 2] { f64::INFINITY } else { 0. }, f64::max)
+        // 승강장이 열차의 양 옆면 가운데 어느 쪽에 가까운가. 굽은 승강장에서는 가까운 쪽도 조금 떨어진다.
+        let off = |k: usize| (self.0[role][k] - at.x).abs();
+        (0..2).filter(|k| open[*k] > 0.).map(|k| if off(k) < off(1 - k) { 0. } else { off(k) }).fold(if open == [0.; 2] { f64::INFINITY } else { 0. }, f64::max)
     }
 }

@@ -16,7 +16,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-const SOME: [&str; 10] = ["K1", "K1S", "K4", "K5", "K9", "K9X", "Kc", "Kd", "Ke", "Kf"];
+const NINE: [&str; 2] = ["K9", "K9X"];
+const SOME: [&str; 8] = ["K1", "K1S", "K4", "K5", "Kc", "Kd", "Ke", "Kf"];
 const STEP: f64 = 0.25;
 
 /// 한 열차가 문을 연 자리: 역, 지도 위의 점, 누구인가.
@@ -69,13 +70,21 @@ fn ride(s: &mut Simulation, seen: &mut Seen, wrong: &mut Vec<String>, name: &str
 
 #[test]
 fn screen_doors_open_for_every_train_that_stops() {
+    let all = std::env::var("ALL").is_ok();
+    screen_doors_open(|key| !NINE.contains(&key) && (all || SOME.contains(&key)), 100);
+}
+/// 급행이 지나는 역에서 비켜 선 완행의 문도 본다.
+#[test]
+fn screen_doors_open_for_every_train_of_line_9() {
+    screen_doors_open(|key| NINE.contains(&key), 60);
+}
+fn screen_doors_open(wanted: impl Fn(&str) -> bool, least: usize) {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
     seoul_port::seoul::city::set_source_dir(root);
     let read = |name: &str| std::fs::read(format!("{root}/data/{name}")).unwrap();
     let db = Database::read(&read("seoul.json")).unwrap();
     let net = Arc::new(seoul_network(&db));
-    let all = std::env::var("ALL").is_ok();
-    let keys: Vec<&str> = net.iter().map(|l| &*l.code).filter(|k| k.starts_with('K') && available(k) && (all || SOME.contains(k))).collect();
+    let keys: Vec<&str> = net.iter().map(|l| &*l.code).filter(|k| k.starts_with('K') && available(k) && wanted(k)).collect();
     let jobs: Vec<(&str, f64)> = keys.iter().flat_map(|k| [(*k, 1.), (*k, -1.)]).collect();
     let next = AtomicUsize::new(0);
     let (wrong, bare, count) = (Mutex::new(vec![]), Mutex::new(vec![]), AtomicUsize::new(0));
@@ -138,7 +147,7 @@ fn screen_doors_open_for_every_train_that_stops() {
     wrong.sort();
     bare.sort();
     println!("본 자리 {}곳, 안전문이 없는 자리 {}곳\n{}", count.load(Ordering::Relaxed), bare.len(), bare.join("\n"));
-    assert!(count.load(Ordering::Relaxed) > 100);
+    assert!(count.load(Ordering::Relaxed) > least);
     assert!(wrong.is_empty(), "{}곳\n{}", wrong.len(), wrong.join("\n"));
 }
 
