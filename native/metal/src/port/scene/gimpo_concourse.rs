@@ -351,6 +351,8 @@ fn free_area(w: &Way) {
     for (east, u, y, top) in [(line, 17.9, UP, UNDER), (b1, 10.55, B1, ROOF - 0.7)] {
         hang_sized(p, east, w.from_mid(u), y + 2.75, top, 3.2, Some(Board::Out), Some(Board::In));
     }
+    // Who walks on under this one comes out in the street.
+    hang_sized(p, B1_END + 2.2, w.from_mid(17.9), B1 + 2.75, ROOF - 0.7, 3.2, Some(Board::Out), None);
     // Shutters where B1 goes on.
     for (from, to) in [(SIDES[0], -2.), (-2., 8.), (8., SIDES[1])] {
         end_wall(p, B1_END, 1., w.from_mid((from + to) / 2.), to - from, [B1, ROOF]);
