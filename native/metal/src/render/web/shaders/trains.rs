@@ -11,6 +11,8 @@ const EDITS: [(&str, &str); 5] = [
     // 앞면의 때와 옆면의 때를 이어 준다.
     ("float low=1.-smoothstep(-.70,.37,vHeight);", "float low=(1.-smoothstep(-.70,.37,vHeight))*(1.-smoothstep(.12,.58,vCar.z+railSize.z));"),
     ("wash=detail*clamp(.64*sill", "wash=detail*smoothstep(.58,1.2,vCar.z+railSize.z)*clamp(.64*sill"),
+    // 지붕의 때는 앞머리 뒤에서 서서히 시작한다. 4호선의 흰 앞머리는 0.58 m보다 길다.
+    ("wash=detail*clamp(.33+gutter", "wash=detail*smoothstep(1.1,2.1,vCar.z+railSize.z)*clamp(.33+gutter"),
     // 차 끝에서 3 m 안의 칠한 면은 하부 기기가 아니라 앞머리다.
     (
         "bool underframe=seoulSkin && vHeight<-.225 && vCar.z>.62-railSize.z;",
