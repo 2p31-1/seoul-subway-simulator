@@ -25,6 +25,7 @@ use super::stations::line56_halls::{leaning_shaft, line56_hall};
 use super::stations::nine_ceiling::{Room, Skip, nine_beds, nine_ceiling, nine_clear, nine_column, nine_vault};
 use super::stations::floor_hue;
 use super::stations::nine_desk::{nine_desk, nine_mural};
+use super::stations::fare_machines;
 use super::stations::nine_late;
 use super::stations::rail_halls::{self, Ends, rail_hall};
 use super::stations::turnstile::{self, Front};
@@ -2689,12 +2690,16 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     // Seoul Metro runs Line 9 from Eonju on, with machines and offices of its own.
     let metro = nine && number > 925. && !WEB_LOOK;
     if metro {
-        nine_late::tickets(b, left, y, gate + 2.55, fits);
+        nine_late::tickets(b, left, y, gate + 2.55, 2., fits);
         if fits(gate - 1.9, 0.4) && bare(gate - 1.9, 0.4, 0) {
             nine_late::adjuster(b, gate - 1.9, left, y);
         }
     }
-    for i in js::range(0., if metro { 0. } else { count }) {
+    let sold = if code == "Ki" && shades.machine.is_some() { None } else { fare_machines::make(&b.course.line, id) };
+    if let Some(make) = sold {
+        fare_machines::machines(b, make, [left, y], gate + 2.55, count, fits);
+    }
+    for i in js::range(0., if metro || sold.is_some() { 0. } else { count }) {
         let d = gate + 3. + i * 0.94;
         if !fits(d, 0.45) {
             continue;

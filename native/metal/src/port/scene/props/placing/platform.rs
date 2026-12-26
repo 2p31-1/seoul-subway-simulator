@@ -8,6 +8,7 @@ use super::super::{Frame, Mat};
 use super::*;
 use crate::material::mat;
 use crate::scene::stations::canopies::vendors;
+use crate::scene::stations::fire_case;
 use crate::scene::stations::platform_furniture::{Shop, litter_basket, platform_shop};
 use crate::material::WEB_LOOK;
 
@@ -557,19 +558,9 @@ fn hydrant(f: &Frame<'_>) {
     let p = f.at(0., 0.98, 0.125);
     f.batch.block(Mat::STEEL, p.x, p.y, p.z, 0.74, 1.62, 0.25, 0xa3a6a5, f.yaw);
     f.block(0., 0.085, 0.12, 0.70, 0.17, 0.22, 0x6d7171);
-    for y in [1.785, 1.2, 0.178] {
-        f.block(0., y, 0.25, 0.70, 0.008, 0.004, 0x4c4f4f);
-    }
-    for x in [-0.35, 0.35] {
-        f.block(x, 0.98, 0.25, 0.008, 1.6, 0.004, 0x4c4f4f);
-    }
-    f.block(-0.06, 1.46, 0.262, 0.13, 0.13, 0.024, 0xb3201f);
-    f.block(0.14, 1.5, 0.262, 0.07, 0.05, 0.024, 0xc9322c);
-    f.block(0., 1.68, 0.251, 0.24, 0.05, 0.004, 0xe9e6e0);
-    // The plates are painted for the app only.
-    if !WEB_LOOK {
-        f.panel(mat("hydrant-name"), 0., 0.72, 0.254, 0.14, 0.455, 0xffffff);
-    }
+    f.panel(fire_case::print(f.batch, fire_case::Coat::Steel), 0., 0.98, 0.253, 0.73, 1.61, 0xffffff);
+    f.block(-0.19, 1.63, 0.262, 0.15, 0.15, 0.02, 0xb8261f);
+    f.block(-0.045, 1.64, 0.262, 0.04, 0.04, 0.024, 0xe0382c);
 }
 
 /// From the edge to the pole of a camera, the height of the lens over the

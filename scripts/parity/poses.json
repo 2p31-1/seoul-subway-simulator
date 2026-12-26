@@ -4945,6 +4945,14 @@
 {"id": "esc-cheongnyangni", "route": "Kc", "dir": 1, "station": "K117", "view": "free", "spot": [-6, 6.6, 2.75], "yaw": 8, "pitch": 6, "tags": ["escalator"], "note": "강철 옆판 에스컬레이터 둘: 사진 42003"},
 {"id": "esc-goksan", "route": "Kc", "dir": 1, "station": "K323", "view": "free", "spot": [-14, 6.4, 2.75], "yaw": 0, "pitch": 6, "tags": ["escalator"], "note": "강철 옆판 에스컬레이터 둘: 사진 5774"},
 {"id": "esc-unjeong", "route": "Kc", "dir": 1, "station": "K329", "view": "free", "spot": [-14, 6.4, 2.75], "yaw": 0, "pitch": 6, "tags": ["escalator"], "note": "초록 유리 에스컬레이터 둘: 사진 20626"},
-{"id": "esc-magongnaru", "route": "K9", "dir": 1, "station": "905", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["escalator"], "note": "에스컬레이터 둘과 앞 기둥: 사진 26005"}
+{"id": "esc-magongnaru", "route": "K9", "dir": 1, "station": "905", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["escalator"], "note": "에스컬레이터 둘과 앞 기둥: 사진 26005"},
+{"id": "fare-samseong", "route": "K2", "dir": 1, "station": "삼성", "view": "free", "spot": [22, -0.5, 7.9], "yaw": 222, "pitch": -2, "fov": 66, "tags": ["fare"], "note": "도시철도 발매기: 사진 39204, 36502"},
+{"id": "fare-yaksu", "route": "K6", "dir": 1, "station": "약수", "view": "free", "spot": [22, -2, 8.0], "yaw": 222, "pitch": -2, "fov": 66, "tags": ["fare"], "note": "도시철도 발매기: 사진 39204, 36502"},
+{"id": "fare-ilsan", "route": "Kc", "dir": 1, "station": "일산", "view": "free", "spot": [22, -1, 9.3], "yaw": 222, "pitch": -2, "fov": 66, "tags": ["fare"], "note": "광역전철 발매기: 사진 36069, 40794"},
+{"id": "fare-wangsimni", "route": "Kc", "dir": 1, "station": "왕십리", "view": "free", "spot": [21, 1, 9.32], "yaw": 222, "pitch": -2, "fov": 66, "tags": ["fare"], "note": "광역전철 발매기: 사진 19748"},
+{"id": "fare-incheon2", "route": "Kb", "dir": 1, "station": "I221", "view": "free", "spot": [16, -1.2, 7.73], "yaw": 222, "pitch": -2, "fov": 66, "tags": ["fare"], "note": "인천 발매기: 사진 25933, 40619"},
+{"id": "fire-seolleung", "route": "K2", "dir": 1, "station": "선릉", "view": "free", "spot": [-14, 2.6, 2.75], "yaw": 42, "pitch": -2, "fov": 66, "tags": ["fare"], "note": "강철 소화전함: 사진 3534"},
+{"id": "fire-gyodae", "route": "K2", "dir": 1, "station": "교대", "view": "free", "spot": [-14, 2.6, 2.75], "yaw": 42, "pitch": -2, "fov": 66, "tags": ["fare"], "note": "강철 소화전함: 사진 26249, 33621"},
+{"id": "fire-hwagye", "route": "Kl", "dir": 1, "station": "화계", "view": "free", "spot": [-2, 2.4, 2.75], "yaw": 40, "pitch": -2, "fov": 66, "tags": ["fare"], "note": "흰 소화전함: 사진 965"}
 ]
 }

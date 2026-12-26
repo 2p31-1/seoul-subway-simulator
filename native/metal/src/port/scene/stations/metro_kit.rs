@@ -4,6 +4,7 @@
 //! 4: Samgakji (#20129), Suyu (#20119), Nambu Bus Terminal (#20114), Daecheong
 //! (#18761) and Nokbeon (#4688). They are a common set. Where each one stands
 //! along a platform is an estimate, see docs/seoul-line34-platforms.md.
+use super::fire_case::{Coat, fire_case};
 use crate::canvas::{Align, Baseline, Font, canvas_map, css};
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
@@ -91,10 +92,7 @@ pub fn notice_board(b: &Batch, d: f64, x: f64, y: f64, s: f64) {
 }
 /// Recessed hydrant door with its red lamp, and an extinguisher on the floor.
 pub fn hydrant(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
-    b.box_(Mat::STEEL, d, x + s * 0.025, f + 0.92, 0.05, 1.5, 0.78, 0xb3b7b9);
-    b.box_(Mat::STEEL, d, x + s * 0.055, f + 0.92, 0.012, 1.4, 0.68, 0xc3c7c8);
-    b.box_(Mat::PAINT, d, x + s * 0.064, f + 1.36, 0.008, 0.12, 0.4, 0xa8302c);
-    b.box_(Mat::RED, d + 0.2, x + s * 0.07, f + 1.77, 0.06, 0.09, 0.09, 0xb8302a);
+    fire_case(b, d, x, s, f, Coat::Steel, [0.84, 1.42, 0.2]);
     extinguisher(b, d + 0.62, x + s * 0.17, f);
 }
 pub fn extinguisher(b: &Batch, d: f64, x: f64, f: f64) {

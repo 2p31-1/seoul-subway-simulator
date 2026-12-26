@@ -142,7 +142,7 @@ pub struct Agency {
     pub ko: &'static str,
     pub en: &'static str,
 }
-fn station_operator(line: &Line, code: &str, outside: bool) -> Option<Operator> {
+pub fn station_operator(line: &Line, code: &str, outside: bool) -> Option<Operator> {
     if is_korail(line, code, outside) {
         return Some(Operator::Rail);
     }
