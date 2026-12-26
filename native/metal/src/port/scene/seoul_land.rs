@@ -1563,9 +1563,19 @@ impl SeoulLand {
         if WEB_LOOK {
             return out;
         }
-        for line in super::siding_map::bridges(cell) {
-            let ([x, z], [u, v]) = (line[0], line[line.len() - 1]);
-            let (Some(first), Some(last)) = (self.siding_level(x, z), self.siding_level(u, v)) else { continue };
+        // 다리 끝이 이 장면의 본선에 붙기도 한다.
+        let ground = |[x, z]: [f64; 2]| {
+            let main = || Some(self.envelope.adjacent(x, z)).filter(|p| p.distance < 2.3).map(|p| p.height);
+            self.siding_level(x, z).or_else(main)
+        };
+        let (mut last_group, mut levels) = (std::ptr::null::<super::siding_map::Bridges>(), vec![]);
+        for (group, way) in super::siding_map::bridges(cell) {
+            if !std::ptr::eq(last_group, group) {
+                last_group = group;
+                levels = group.levels(ground);
+            }
+            let line = group.line(way);
+            let Some([first, last]) = levels[way] else { continue };
             let long: f64 = line.windows(2).map(|w| js::hypot(&[w[1][0] - w[0][0], w[1][1] - w[0][1]])).sum();
             if long < 0.4 || js::abs(last - first) > 0.4 + 0.03 * long {
                 continue;
