@@ -2463,7 +2463,12 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             }
             if kind == 0. {
                 let (wide, high) = labels.plaque.as_ref().map_or((3.38, 0.704), |p| (p.width, p.height));
-                let y = f + 2.32 + high / 2.;
+                let mut y = f + 2.32 + high / 2.;
+                if soffit == VALLEY + 0.5 {
+                    // Under the flange of the girder, not through it (25324, 25143). The foot of
+                    // the board at Osan is about 1.8 m over the platform (33450).
+                    y = js::min(y, VALLEY - 0.36 - high / 2. - 0.038);
+                }
                 b.box_(Mat::STEEL, d, x, y, 0.136, high + 0.076, wide + 0.11, labels.plaque.as_ref().and_then(|p| p.edge).unwrap_or(0x4a5055));
                 let both = labels.korail && fence != 0.;
                 for o in [-1., 1.] {

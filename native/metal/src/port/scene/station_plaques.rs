@@ -1480,7 +1480,7 @@ pub fn station_plaque(line: &Line, st: &Platform, dir: f64) -> Option<Panel> {
     if suin_sheets::has_sheets(&line.code, &st.stop.code) {
         return Some(suin_sheets::panel(&st.stop));
     }
-    if st.outside && matches!(&*line.code, "K4" | "Kc" | "Kf") && st.stop.code != "K114" {
+    if st.outside && matches!(line.code.get(..2), Some("K4" | "Kc" | "Kf")) && st.stop.code != "K114" {
         return line_plaque(line, st);
     }
     if line.code.starts_with("K1") && st.stop.code == "P172" {
