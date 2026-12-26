@@ -565,6 +565,9 @@ mod low_tests {
                     for away in [false, true] {
                         let [from, to] = low_ends(&c, st, plan, away);
                         println!("{key} {} {} {away}: {from}~{to}, 지도 {:?}", c.dir, st.stop.name, plan.low);
+                        if st.stop.code == "P165" {
+                            assert!(to == plan.low[1], "{key} {}: 평택의 섬이 {to} m에서 끊김", c.dir);
+                        }
                         assert!(to - from > 150., "{key} {} {}: {from}~{to}", c.dir, st.stop.name);
                         let mut u = from;
                         while u < to {

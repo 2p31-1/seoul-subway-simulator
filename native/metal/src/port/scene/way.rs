@@ -77,7 +77,7 @@ use super::uline_towers::uline_towers;
 use super::stations::ui_tunnel::{ui_bore, ui_mouth, ui_mouths, ui_points, ui_spacing};
 use super::terminal_markers::terminal_markers;
 use super::tunnel_cover::tunnel_cover;
-use super::turnout::{Axis, far_turnout_end, lone_road, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
+use super::turnout::{Axis, far_turnout_end, lone_road, long_yard, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
 use super::platform_bed::platform_bed;
 use super::points::between_blades;
 use super::twin_bore::{in_twin_bore, twin_bores};
@@ -161,7 +161,7 @@ fn split_at(c: &Course, d: f64) -> f64 {
         let side = if d < s.d { -1. } else { 1. };
         js::max(js::abs(turnout_end(c, s, side) - s.d), js::abs(far_turnout_end(c, s, side) - s.d))
     } else {
-        platform_reach(c, s, d - s.d) + 164.
+        platform_reach(c, s, d - s.d) + 164. + long_yard(c, s, if d < s.d { -1. } else { 1. })
     };
     return 1. - smoothstep(end - 140., end, js::abs(d - s.d));
 }
