@@ -11,7 +11,9 @@ use crate::canvas::{Pen, hex};
 use crate::js;
 use crate::lines::{Line, Stop};
 use crate::material::{Mat, WEB_LOOK};
+use crate::scene::concourse::Hall;
 use crate::scene::geometry::*;
+use crate::scene::platform_finish::Wall;
 use crate::scene::sign_readings::readings;
 use crate::scene::station_plaques::{INK, Panel, WHITE as PALE, arrow, pill, text};
 
@@ -46,6 +48,23 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
         // 36180.
         if let Some(s) = room.slot(Left, -1.65, 0.8) {
             s.adjuster();
+        }
+    }
+}
+/// Bonghwasan: two courses of olive tiles run through the white ones on the
+/// side walls of the ticket hall (36169, 36170, 36175, 36177). Their heights are
+/// estimates, and the stepped patches are left out. `runs` holds the free
+/// lengths of the left and of the right wall.
+pub fn walls(b: &Batch, id: &str, hall: &Hall, facing: Wall, runs: &[Vec<[f64; 2]>; 2]) {
+    if WEB_LOOK || !b.course.line.code.starts_with("K6") || id != "647" {
+        return;
+    }
+    let &Hall { y, left, right, .. } = hall;
+    for (list, x) in runs.iter().zip([left + 0.006, right - 0.006]) {
+        for &[a, z] in list.iter().filter(|[a, z]| z - a > 0.1) {
+            for low in [0.4, 2.2] {
+                b.sweep(facing.material(), a, z, &[P(x, y + low), P(x, y + low + 0.2)], 0x96b459, facing.pitch(), 3.2);
+            }
         }
     }
 }
