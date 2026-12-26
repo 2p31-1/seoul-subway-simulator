@@ -117,7 +117,17 @@ const SEVEN: Link = Link("7", "#6d7a34", "장암 · 석남", "Jangam · Seongnam
 /// Photographs 5405 (Yeouido), 18777 (Gimpo Airport), 20136 (Yeongdeungpo-gu
 /// Office), 28649 (Jongno 3-ga), 24635 (Gunja), 24310 (Gongdeok) and 5592
 /// (Taereung). The exits at 523 and 534 follow the exit list of the station.
-const SHEETS: [Sheet; 7] = [
+/// Line 3 has the same at Suseo (file 20260117 on Wikimedia Commons, exits on
+/// yellow and the other lines on dark) and Ogeum (28468).
+const SHEETS: [Sheet; 9] = [
+    Sheet {
+        route: "K3",
+        id: "349",
+        ground: "#3a3b40",
+        links: &[Link("수인분당", "#e5a11c", "청량리 · 인천", "Cheongnyangni · Incheon"), Link("GTX", "#8d5b8e", "동탄", "Dongtan")],
+        exits: Some("나가는 곳"),
+    },
+    Sheet { route: "K3", id: "352", ground: "#2b2234", links: &[Link("5", "#6a3f96", "방화 · 마천", "Banghwa · Macheon")], exits: None },
     Sheet { route: "K5", id: "526", ground: "#1b1c20", links: &[NINE], exits: None },
     Sheet {
         route: "K5",
