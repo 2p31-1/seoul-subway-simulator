@@ -33,7 +33,7 @@ use super::far_walls::far_walls;
 use super::line1_lineside::line1_lineside;
 use super::nine_loop::loop_width;
 use super::noryangjin_market::noryangjin_market;
-use super::open_bank::{CUTTING_CAP, CUTTING_RECESS, CUTTING_WALL, RIB_TOP, grass_edge_at, open_bank_at, ribbed_at, unfenced_at};
+use super::open_bank::{CUTTING_CAP, CUTTING_RECESS, CUTTING_WALL, RIB_TOP, grass_edge_at, open_bank_at, parting_at, ribbed_at, unfenced_at};
 use super::hapjeong_hood::draw_hapjeong_hood;
 use super::oryu_yard::{oryu_limits, oryu_section, oryu_yard};
 use super::rail_ground::{
@@ -1426,8 +1426,7 @@ fn gap_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, open_bank: bool
     let shallow = [a, z].iter().any(|d| c.surface_level(*d) - c.frame(*d).y < 0.8);
     let (mut a, mut z) = (a, z);
     let shared = open_bank && one_bed(c, a, z, left, right);
-    // The bank before Sangnoksu carries no other line, but its two roads part all the same.
-    if shallow && !shared && (built || open_bank && c.line.code != "K4") {
+    if shallow && !shared && (built || open_bank && !parting_at(c, (a + z) / 2.)) {
         return;
     }
     if shallow && !shared {
