@@ -1116,6 +1116,33 @@ pub fn support_beside(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right
         from = next;
     }
 }
+/// Where the outer mast at `x` of a portal over `rails` clears `roads`: before the ones it would
+/// stand on, or behind them where there is no room for it next to the rails of the portal.
+fn off_roads(roads: &[f64], rails: &[f64], x: f64, side: f64) -> f64 {
+    const ROOM: f64 = 2.41;
+    // Counted outwards.
+    let out: Vec<f64> = roads.iter().map(|r| r * side).collect();
+    let clear = |step: f64| {
+        let mut at = x * side;
+        for _ in 0..=roads.len() {
+            let hit = out.iter().copied().filter(|r| js::abs(r - at) < ROOM - 0.01);
+            let Some(r) = hit.reduce(if step < 0. { js::min } else { js::max }) else { break };
+            at = r + step * ROOM;
+        }
+        at
+    };
+    let before = clear(-1.);
+    side * if rails.iter().all(|r| before - r * side >= 2.2) { before } else { clear(1.) }
+}
+#[test]
+fn a_mast_stands_before_or_behind_the_roads_of_other_trains() {
+    let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-9, "{a}, not {b}");
+    near(off_roads(&[20.], &[0., 4.], 6.41, 1.), 6.41);
+    near(off_roads(&[15.], &[0., 4.], 15.3, 1.), 12.59);
+    near(off_roads(&[15., 17.], &[0., 4.], 15.9, 1.), 12.59);
+    near(off_roads(&[7.], &[0., 4.], 6.41, 1.), 9.41);
+    near(off_roads(&[-15.], &[-4., 0.], -14.5, -1.), -12.59);
+}
 fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
     let c = b.course.clone();
     // Beside the ramp of the Gwangmyeong shuttle `draw_mapped` has found the place of every mast.
@@ -1172,6 +1199,9 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
         // Nor in the doors of the next line's platform, as beside the Gyeongchun Line at Sangbong.
         let clear = |x: f64| island_middle(&c, d, x).filter(|m| rails.iter().all(|r| js::abs(r - m) >= 2.41)).unwrap_or(x);
         (left, right) = (clear(left), clear(right));
+        // Nor on the roads of the intercity trains between the mains and platforms 7 and 8 of Cheongnyangni.
+        let express = super::cheongnyangni_yard::roads(&c, d);
+        (left, right) = (off_roads(&express, rails, left, -1.), off_roads(&express, rails, right, 1.));
         // Nor on the spurs of the yard at Wangsimni beyond the Bundang mains.
         for (x, side) in [(&mut left, -1.), (&mut right, 1.)] {
             for _ in 0..40 {
