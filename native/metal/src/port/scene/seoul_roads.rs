@@ -741,10 +741,12 @@ impl Builder<'_> {
             let side = footway(width);
             // 다른 길이 붙는 곳과 둥근 모퉁이에서는 연석과 보도를 끊는다.
             // 지하 출구의 계단 구멍. 보도와 점자 띠를 그 둘레로 돌린다.
-            let wells = stair_pit::gaps(entrances_near(cx, cz).filter_map(|e| Some(stair_pit::outline(e, land.dug_to(e)?))), |px, pz| {
+            let beside = |px: f64, pz: f64| {
                 let (t, q) = ((px - x) * dx + (pz - z) * dz, (pz - z) * dx - (px - x) * dz);
                 [t, sign * q - width * 0.5]
-            });
+            };
+            let wells = stair_pit::gaps(entrances_near(cx, cz).filter_map(|e| Some(stair_pit::outline(e, land.dug_to(e)?))), beside);
+            let poles = stair_pit::gaps(entrances_near(cx, cz).filter_map(stair_pit::pole), beside);
             let gone = |low: f64, high: f64| {
                 let mut cuts = way.map_or_else(Vec::new, |i| meets.openings(i, sign * low, sign * high));
                 cuts.extend(&rounded[usize::from(sign < 0.)]);
@@ -935,6 +937,7 @@ impl Builder<'_> {
                 if side > 2. && to - from > 3. {
                     let mut cuts = gone(width * 0.5 + 1.4, width * 0.5 + 1.8);
                     cuts.extend(wells.iter().filter(|(_, q)| q[0] < 1.8 && q[1] > 1.4).map(|w| w.0));
+                    cuts.extend(poles.iter().filter(|(_, q)| q[0] < 1.745 && q[1] > 1.475).map(|p| p.0));
                     cuts.extend(tight.iter().filter(|(_, reach)| *reach < 1.9).map(|t| t.0));
                     for [lo, hi] in rest(0., length, &mut cuts) {
                         strip(edge + sign * 1.61, 0.14, 0.27, 0.016, 0xd4a545, lo, hi);

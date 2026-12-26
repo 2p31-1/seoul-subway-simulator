@@ -10,7 +10,7 @@
 use super::geometry::Batch;
 use super::stations::line2_mouths::lining as wall_tint;
 use super::stairwell::{ESCALATOR_WELL, STAIRWELL, stairwell_materials};
-use super::stations::exit_form::{Lane, Site, exit_form, lanes};
+use super::stations::exit_form::{Lane, Site, exit_form, lanes, pole_place};
 use super::exit_shape::{Shape, exit_shape};
 use super::stations::hall_stands::plain_halls;
 use super::subway_entrances::{Entrance, Entry};
@@ -65,6 +65,16 @@ pub fn outline(e: &Entrance, far: f64) -> [[f64; 2]; 4] {
     let (s, c) = js::sin_cos(e.yaw);
     let (u, near, far) = (e.width / 2. - 0.12, -e.length / 2. + START - 0.15, far - e.length / 2.);
     [[-u, near], [u, near], [u, far], [-u, far]].map(|[u, v]| [e.x + c * u + s * v, e.z - s * u + c * v])
+}
+
+/// 표지 기둥이 보도에서 차지하는 네모. 점자 띠는 여기서 끊긴다.
+pub fn pole(e: &Entrance) -> Option<[[f64; 2]; 4]> {
+    // 기둥의 반폭 0.235 m에 틈을 더한 것.
+    const HALF: f64 = 0.29;
+    exit_shape(e).pole?;
+    let [u, v] = pole_place(e)?;
+    let (s, c) = js::sin_cos(e.yaw);
+    Some([[-HALF, -HALF], [HALF, -HALF], [HALF, HALF], [-HALF, HALF]].map(|[i, j]| [e.x + c * (u + i) + s * (v + j), e.z - s * (u + i) + c * (v + j)]))
 }
 
 /// 구멍이 출구 안에서 끝날 때의 뒤끝.

@@ -71,6 +71,9 @@ for r in sorted(roads, key=lambda r: ((r.salt, r.x, r.z) in stops, r.chain)):
 
 by_hand = set()
 for path in SCENE.rglob('*.rs'):
+    # 이화교의 거더는 다리의 폭을 따라간다. 그 줄의 좌표는 소금도 아니다.
+    if path.name == 'blue_span.rs':
+        continue
     for row in path.read_text().splitlines():
         if 'salt' in row or 'GALLERY' in row:
             by_hand.update(int(v) for v in re.findall(r'\b(\d{2,4})\b', row))
