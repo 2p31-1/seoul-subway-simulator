@@ -48,7 +48,7 @@
 | **1호선 남영 · 역명판** | **2호선 강남 · 08:10** |
 | ![초록 지붕 아래 매단 남영 역명판과 안전문](docs/images/seoul/metal/namyeong.jpg) | ![문이 열린 열차와 줄을 선 승객, 광고판이 있는 강남역 승강장](docs/images/seoul/metal/gangnam-platform.jpg) |
 | **상봉 · 한 지도를 쓰는 경의중앙선과 경춘선** | **경의중앙선 수색** |
-| ![나란히 놓인 승강장 지붕 사이로 전동차가 선 상봉역과 옆 큰길](docs/images/seoul/metal/sangbong.jpg) | ![파란 물결 지붕의 승강장과 역사, 옆의 차량기지](docs/images/seoul/metal/susaek.jpg) |
+| ![지붕 셋이 나란히 놓인 상봉역의 승강장과 옆 큰길](docs/images/seoul/metal/sangbong.jpg) | ![파란 물결 지붕의 승강장과 역사, 옆의 차량기지](docs/images/seoul/metal/susaek.jpg) |
 
 ## 시작하기
 
