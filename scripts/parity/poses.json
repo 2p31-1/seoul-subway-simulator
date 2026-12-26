@@ -4964,6 +4964,11 @@
 {"id": "hallwall-sapyeong", "route": "K9", "dir": 1, "station": "사평", "view": "free", "spot": [23, 0, 7.9], "yaw": 318, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "대합실 벽의 철문과 점검함: 사진 39371, 39372, 36335"},
 {"id": "hallstand-samseong", "route": "K2", "dir": 1, "station": "삼성", "view": "free", "spot": [22, 0, 7.9], "yaw": 190, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "개찰구 옆 세움 간판: 사진 32326, 23435"},
 {"id": "hallstand-banghwa", "route": "K5", "dir": 1, "station": "방화", "view": "free", "spot": [22, 0, 7.9], "yaw": 190, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "개찰구 옆 세움 간판: 사진 32326, 23435"},
-{"id": "hallstand-yaksu", "route": "K6", "dir": 1, "station": "약수", "view": "free", "spot": [22, 0, 7.9], "yaw": 190, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "개찰구 옆 세움 간판: 사진 32326, 23435"}
+{"id": "hallstand-yaksu", "route": "K6", "dir": 1, "station": "약수", "view": "free", "spot": [22, 0, 7.9], "yaw": 190, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "개찰구 옆 세움 간판: 사진 32326, 23435"},
+{"id": "hallnote-ganseok-out", "route": "Ka", "dir": 1, "station": "간석오거리", "view": "free", "spot": [17, 0, 7.9], "yaw": 0, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "기둥의 출구 안내와 안내문: 사진 29093, 18891"},
+{"id": "hallnote-ganseok-in", "route": "Ka", "dir": 1, "station": "간석오거리", "view": "free", "spot": [30, 0, 7.9], "yaw": 180, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "기둥의 출구 안내와 안내문: 사진 29093, 18891"},
+{"id": "hallnote-gangdong-out", "route": "K5", "dir": 1, "station": "강동", "view": "free", "spot": [17, 0, 7.9], "yaw": 0, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "기둥의 출구 안내와 안내문: 사진 29093, 18891"},
+{"id": "hallnote-gangdong-in", "route": "K5", "dir": 1, "station": "강동", "view": "free", "spot": [30, 0, 7.9], "yaw": 180, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "기둥의 출구 안내와 안내문: 사진 29093, 18891"},
+{"id": "hallnote-gupabal", "route": "K3", "dir": 1, "station": "구파발", "view": "free", "spot": [17, 0, 7.9], "yaw": 0, "pitch": -2, "fov": 66, "tags": ["hallwall"], "note": "기둥의 출구 안내와 안내문: 사진 29093, 18891"}
 ]
 }

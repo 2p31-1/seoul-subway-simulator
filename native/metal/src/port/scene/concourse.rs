@@ -27,7 +27,7 @@ use super::stations::floor_hue;
 use super::stations::nine_desk::{nine_desk, nine_mural};
 use super::stations::fare_machines;
 use super::stations::fire_case::{Coat, fire_case};
-use super::stations::hall_walls::hall_walls;
+use super::stations::hall_walls::{Shaft, column_notes, hall_walls};
 use super::stations::metro_kit::extinguisher;
 use super::stations::nine_late;
 use super::stations::nine_sheet;
@@ -2784,6 +2784,12 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         for &[d, x, r, _] in posts.iter().filter(|p| p[2] > 0.3 && p[0] < near + 0.5 && p[0] > gate + 1.5) {
             nine_sheet::exit_band(b, id, &exits_here, [d, x, y], r);
         }
+    }
+    let banded = nine && number <= 925. && !exits_here.is_empty();
+    if !banded && !paint.globe && paint.shades.far.is_none() && paint.shades.tree.is_none() && plan.as_deref().is_none_or(|p| !p.wraps()) {
+        let round = paint.column.map_or(dress.round, |c| c == Column::Round);
+        let shaft = if paint.eight { Shaft::Eight } else if round { Shaft::Round } else { Shaft::Square };
+        column_notes(b, id, hall, &posts, shaft, &exits_here);
     }
     // Staff room, extinguishers and a hydrant.
     let door = z - 2.6;

@@ -262,3 +262,138 @@ pub fn hall_walls(b: &Batch, id: &str, hall: &Hall, bare: &dyn Fn(f64, f64, usiz
         }
     }
 }
+
+/// How the shafts of a hall are cut.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Shaft {
+    Round,
+    /// Four sides, `0.8` of the radius from the middle.
+    Square,
+    /// Eight sides, the radius from the middle.
+    Eight,
+}
+/// A sheet of `w` by `h` metres on the column `[d, x, r]`, its middle at the
+/// height `at`, on the side that looks along the line (`way` 1) or back. It lies
+/// `off` metres to the reader's right.
+fn on_shaft(b: &Batch, key: Mat, [d, x, r]: [f64; 3], shaft: Shaft, way: f64, off: f64, at: f64, [w, h]: [f64; 2]) {
+    // The reader's right as a lateral place.
+    let right = -way * b.layout_sign(d);
+    let n = if shaft == Shaft::Round { 6 } else { 1 };
+    let point = |u: f64| {
+        let along = off + (u - 0.5) * w;
+        if shaft == Shaft::Round {
+            let q = r + 0.014;
+            let t = along / q;
+            (d + way * q * js::cos(t), x + right * q * js::sin(t))
+        } else {
+            (d + way * (if shaft == Shaft::Square { r * 0.8 } else { r } + 0.012), x + right * along)
+        }
+    };
+    for i in 0..n {
+        let [u, v] = [i, i + 1].map(|i| f64::from(i) / f64::from(n));
+        let corner = |u: f64, up: f64| {
+            let (d, x) = point(u);
+            (b.coord(d, x, at + (up - 0.5) * h), [u, up])
+        };
+        b.quad_uv(key, [corner(u, 0.), corner(v, 0.), corner(v, 1.), corner(u, 1.)], WHITE);
+    }
+}
+fn ahead(p: &Pen, color: &str, x: f64, y: f64, r: f64) {
+    p.set_stroke_style(css(color));
+    p.set_line_width(r * 0.32);
+    p.begin_path();
+    p.move_to(x, y + r);
+    p.line_to(x, y - r * 0.8);
+    p.move_to(x - r * 0.7, y - r * 0.15);
+    p.line_to(x, y - r * 0.88);
+    p.line_to(x + r * 0.7, y - r * 0.15);
+    p.stroke();
+}
+/// The exits by number: black on a white sheet in Incheon (29093), elsewhere on
+/// the yellow of the signs, which is an estimate.
+fn way_out(b: &Batch, id: &str, exits: &[&str]) -> Mat {
+    let code = &*b.course.line.code;
+    let white = matches!(code.get(..2), Some("Ka" | "Kb"));
+    let name = format!("Hall column exits {code} {id}");
+    let key = mat(&name);
+    if !b.kit.has(key) {
+        let map = canvas_map(288., 512., |p, w, h| {
+            rect(p, if white { "#f2f3f0" } else { "#efbb1c" }, 0., 0., w, h);
+            if white {
+                for (i, c) in ["#f08a24", "#6cb544", "#2f7fc4"].into_iter().enumerate() {
+                    rect(p, c, i as f64 * w / 3., 0., w / 3., 16.);
+                }
+            }
+            write(p, "나가는 곳", w / 2., 72., 58., w - 36., "#1c1e21");
+            write(p, "Way out", w / 2., 122., 28., w - 60., "#3a3d42");
+            ahead(p, "#1c1e21", w / 2., 202., 48.);
+            for (i, e) in exits.iter().take(4).enumerate() {
+                let one = exits.len() == 1 || i == 2 && exits.len() == 3;
+                let (x, y) = (if one { w / 2. } else { w * (0.29 + 0.42 * (i % 2) as f64) }, 332. + 108. * (i / 2) as f64);
+                disc(p, "#1c1e21", x, y, 46.);
+                write(p, e, x, y + 2., 58., 70., if white { "#f2f3f0" } else { "#f6c935" });
+            }
+        });
+        b.kit.set(&name, Material { map: Some(Arc::new(map)), roughness: 0.5, ..Material::standard() });
+    }
+    b.own_sign(key);
+    key
+}
+/// Two paper notices: rules in small print and a warning (18891).
+fn notices(b: &Batch) -> [Mat; 2] {
+    let rules = sheet(b, "Hall column rules", [256., 360.], [0.7, 0.], |p| {
+        rect(p, "#f4f5f3", 0., 0., 256., 360.);
+        rect(p, "#2f62a5", 0., 0., 256., 62.);
+        write(p, "역사 이용 안내", 128., 33., 32., 230., "#ffffff");
+        for i in 0..3 {
+            let y = 86. + 88. * f64::from(i);
+            rect(p, ["#dce8f4", "#e4f0df", "#f6ead6"][i as usize], 18., y, 66., 66.);
+            disc(p, ["#4c86c0", "#5d9f57", "#d08d35"][i as usize], 51., y + 33., 20.);
+            for k in 0..3 {
+                rect(p, "#8c9298", 98., y + 10. + 20. * f64::from(k), 138. - 34. * f64::from(k), 6.);
+            }
+        }
+    });
+    let care = sheet(b, "Hall column warning", [256., 360.], [0.7, 0.], |p| {
+        rect(p, "#ef8d22", 0., 0., 256., 360.);
+        disc(p, "#c8322a", 128., 132., 88.);
+        disc(p, "#ffffff", 128., 132., 68.);
+        // A cigarette under a bar.
+        rect(p, "#2b2d30", 82., 124., 74., 16.);
+        rect(p, "#e0862c", 156., 124., 16., 16.);
+        p.save();
+        p.translate(128., 132.);
+        p.rotate(PI / 4.);
+        rect(p, "#c8322a", -72., -9., 144., 18.);
+        p.restore();
+        write(p, "금연구역", 128., 264., 48., 220., "#ffffff");
+        write(p, "No Smoking", 128., 316., 28., 200., "#ffffff");
+    });
+    [rules, care]
+}
+/// What sticks to the columns outside the gates: the way to the exits where one
+/// comes from the gates, and notices on every other one towards the street.
+pub fn column_notes(b: &Batch, id: &str, hall: &Hall, posts: &[[f64; 4]], shaft: Shaft, exits: &[&str]) {
+    let &Hall { y, z, gate, .. } = hall;
+    let mut out: Vec<[f64; 4]> = posts.iter().copied().filter(|p| p[0] > gate + 1.5 && p[0] < z - 1.5 && p[2] > 0.28).collect();
+    js::sort_by(&mut out, |p, q| p[0] - q[0]);
+    // Nothing stands before that side of the column.
+    let open = |[d, x, r, _]: [f64; 4], way: f64| b.clear(d + way * (r + 0.32), x - 0.3, 1., 0.26, [0., 0.6], [y + 0.9, y + 2.3]);
+    for (i, &post) in out.iter().enumerate() {
+        let [d, x, r, high] = post;
+        if high < 2.4 {
+            continue;
+        }
+        let turn = i % 2 != i / 2 % 2;
+        if turn && !exits.is_empty() && open(post, -1.) {
+            let w = js::min(0.5, r * 1.1);
+            on_shaft(b, way_out(b, id, exits), [d, x, r], shaft, -1., 0., y + 1.75, [w, w * 512. / 288.]);
+        }
+        if !turn && i < 6 && open(post, 1.) {
+            let [rules, care] = notices(b);
+            let w = js::min(0.3, r * 0.55);
+            on_shaft(b, rules, [d, x, r], shaft, 1., -w * 0.62, y + 1.5, [w, w * 1.41]);
+            on_shaft(b, care, [d, x, r], shaft, 1., w * 0.62, y + 1.5, [w, w * 1.41]);
+        }
+    }
+}
