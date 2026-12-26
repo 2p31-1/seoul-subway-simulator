@@ -1134,7 +1134,15 @@ fn airport_slate(line: &Line, stop: &Stop, wide: bool) -> Panel {
         } else {
             p.fill_rect(64., 627., 544., 4.);
         }
-        let Some(next) = next else { return };
+        let Some(next) = next else {
+            // Trains end at Seoul Station, and the plate says so (#18534, #26713).
+            if stop.code == "A01" {
+                text(p, "종착역", x, 708., 62., w, WHITE, 600, false);
+                text(p, "Terminal Station", x, 775., 36., w, WHITE, 500, false);
+                text(p, "終着駅 · 终点站", x, 825., 29., w, WHITE, 500, false);
+            }
+            return;
+        };
         let find = |code: &str| stops.iter().position(|s| s.code == code).map_or(-1., |i| i as f64);
         let at = find(&stop.code);
         let step = js::sign(find(&next.code) - at);
