@@ -905,8 +905,10 @@ fn neither_earth_nor_other_tracks_block_the_road() {
 }
 
 // 다른 높이로 넘어가는 선로를 제 선로와 잇지 않는지 본다. 구로와 가산디지털단지 사이에서는 고가 선로가
-// 광명셔틀 위를 비스듬히 지난다. 둘을 이으면 제 선로의 침목이 앞을 막은 것으로 나온다. 어디서 건너는지는
-// 선형에 따라 달라지므로 찾아서 본다.
+// 광명셔틀과 비스듬히 엇갈린다. 둘을 이으면 제 선로의 침목이 앞을 막은 것으로 나온다. 어디서 건너는지는
+// 선형에 따라 달라지므로 찾아서 본다. 셔틀의 하행은 경부 본선 위를 10~14도로 건너므로, 제 선로에 직각으로
+// 자른 단면에서는 그 두 레일 사이가 궤간보다 2~5 cm 넓다. `roads`는 5 cm까지만 한 선로로 보므로
+// 여기서는 24도로 건너는 선로까지 센다.
 #[test]
 fn a_road_overhead_is_not_taken_for_the_road() {
     let (c, _) = land("K1G", 1.);
@@ -916,7 +918,15 @@ fn a_road_overhead_is_not_taken_for_the_road() {
     for i in (at / SECTION).floor() as i64..((at + 2000.) / SECTION).ceil() as i64 {
         let a = i as f64 * SECTION;
         let track = Stretch::new(&track_section(&c, &ride.kit, a, a + SECTION).model, &c, a, a + SECTION);
-        let apart = |d: f64| ride.roads(&track, d).into_iter().filter(|r| r[1].abs() > LEVEL).min_by(|a, b| a[0].abs().total_cmp(&b[0].abs()));
+        let slanting = |d: f64| {
+            let rails = track.rails(d);
+            let mate = |(i, l): (usize, &[f64; 2])| {
+                let r = rails[i + 1..].iter().find(|r| (-0.05..0.15).contains(&(r[0] - l[0] - ride.gauge)) && (r[1] - l[1]).abs() < 2. * CANT)?;
+                Some([(l[0] + r[0]) / 2., (l[1] + r[1]) / 2.])
+            };
+            rails.iter().enumerate().filter_map(mate).collect::<Vec<_>>()
+        };
+        let apart = |d: f64| slanting(d).into_iter().filter(|r| r[1].abs() > LEVEL).min_by(|a, b| a[0].abs().total_cmp(&b[0].abs()));
         let places = || (0..30).map(|i| a + f64::from(i) * SLAB + 0.02).filter_map(|d| Some((d, apart(d)?)));
         if let Some((d, r)) = places().min_by(|a, b| a.1[0].abs().total_cmp(&b.1[0].abs())) {
             println!("구로 {:+.0} m: 다른 높이의 선로가 옆 {:.1} m, 위아래 {:.1} m", d - at, r[0], r[1]);
