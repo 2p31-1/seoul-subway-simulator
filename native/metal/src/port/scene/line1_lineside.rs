@@ -28,6 +28,7 @@ fn style(finish: &str) -> &'static str {
         "greenMesh" => "greenMesh",
         "twoTier" => "twoTier",
         "darkRib" => "darkRib",
+        "goldGreen" => "goldGreen",
         _ => unreachable!("lineside finish {finish}"),
     }
 }

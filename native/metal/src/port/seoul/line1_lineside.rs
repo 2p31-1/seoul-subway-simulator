@@ -67,6 +67,9 @@ pub static SEEN_AGAIN: &[LinesideRow] = &[
     ("photo", "twoTier", 0., &[-5273.7, 5485.1, -5262.5, 5489.6, -5254.4, 5492.9, -5243.7, 5498.2], 0.),
     ("photo", "darkRib", 0., &[-5243.7, 5498.2, -5233., 5503.5, -5222.2, 5508.9], 0.),
     ("photo", "greenPane", 0., &[-5222.2, 5508.9, -5213.5, 5513.6, -5203., 5519.4, -5192.5, 5525.2, -5182., 5531., -5174.6, 5535.1, -5159.3, 5544.6], 0.),
+    // Panels with a yellow over a green band on a low concrete wall, east of the tracks north of
+    // Gasan (7IZCumA9B_c 192 s). Ends within some 80 m, and the distance from the track is an estimate.
+    ("cab", "goldGreen", 0., &[-8638.9, 8708., -8634.2, 8736.6, -8627.9, 8764.5, -8620.6, 8792.5, -8611.8, 8819.9, -8602.8, 8847.5], 0.),
 ];
 
 /// Source, height, spacing, x and z pairs. Trees along the line as the side

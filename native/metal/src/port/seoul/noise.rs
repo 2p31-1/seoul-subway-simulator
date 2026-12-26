@@ -330,6 +330,8 @@ fn build() -> Vec<(&'static str, Section)> {
         ("ribCast", section(&[(1.45, 0xaca799, Slats)], 0xc9cdcb, 2., 0., 0.28)),
         // Opposite that wall the net is green all over, posts included.
         ("greenFence", section(&[(0.3, 0x98958c, Slab), (1.7, 0x4f8f68, Mesh)], 0x4f8f68, 2., 0., 0.28)),
+        // Beside Line 1 north of Gasan (7IZCumA9B_c 192 s). The heights are estimates.
+        ("goldGreen", section(&[(0.8, 0x8f9390, Slab), (1.55, 0xaeb1aa, Slats), (1.85, 0x2f7d58, Flat), (2.2, 0xc9a13c, Flat), (3.1, 0xaeb1aa, Slats)], 0x8b8f8c, 2.5, 0., 0.28)),
         // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
         ("parapetRib", on_parapet(&[(3.05, 0x7c8987, Fluted)], 0x8b9795, 0., 1.15)),
         // Fence on the ground beside a low kerb, its tips bent away from the track.
