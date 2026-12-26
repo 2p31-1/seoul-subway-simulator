@@ -749,7 +749,9 @@ impl Signals {
                 let wanted = js::min(c.suggested(t.at) / 3.6, pace)
                     .min((1.2 * dist.max(0.)).sqrt())
                     .min((1.2 * free.max(0.)).sqrt());
-                let a = clamp((wanted - t.v) * 2., -1.1, 0.75);
+                // On the fast lines a train takes long to get up to speed.
+                let pull = if c.line.max > crate::simulation::FAST { c.line.drive.acceleration(t.v, 0., 5) } else { 0.75 };
+                let a = clamp((wanted - t.v) * 2., -1.1, js::min(0.75, pull));
                 t.v = (t.v + a * TICK).max(0.);
                 t.at += t.v * TICK;
                 if dist < 1.2 && t.v < 1.5 {
