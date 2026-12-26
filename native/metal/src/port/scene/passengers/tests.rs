@@ -62,7 +62,7 @@ impl Ride {
             })
             .collect();
         let eye = *v3(spec.width / 2. - 0.6, spec.floor + 1.2, 0.3).apply_matrix4(cars[self.car].world);
-        let coaches = Coaches { cars: &cars, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length, power: 1. };
+        let coaches = Coaches { cars: &cars, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length, power: 1., fittings: None };
         let doorway = Doorway {
             elapsed: 200. + after,
             stage,
@@ -170,7 +170,7 @@ fn the_lamps_of_the_car_light_all_of_everybody_in_it() {
         Carriage { world, yaw }
     };
     let cars = [world(40., -20., 0.2), world(41., 0., 0.3)];
-    let coaches = Coaches { cars: &cars, doors: &[], width: 2.8, floor: 1.1, length: 19.5, power: 0.4 };
+    let coaches = Coaches { cars: &cars, doors: &[], width: 2.8, floor: 1.1, length: 19.5, power: 0.4, fittings: None };
     let at = |car: usize, x: f64| coaches.lamps(cars[car].to_world(x, 1.1, 3.), 1.);
     for car in 0..2 {
         let sat = at(car, -1.);
@@ -263,7 +263,7 @@ fn the_renderer_follows_the_crowd() {
     let mut cast = Cast::new(true);
     cast.sync(&mut screen);
     assert!(screen.models.is_empty());
-    let shown = |s: &Screen| s.models.iter().flatten().map(|m| m[0].1).sum::<usize>();
+    let shown = |s: &Screen| s.models.iter().flatten().filter(|m| !m[0].0.poses.is_empty()).map(|m| m[0].1).sum::<usize>();
     // Across every distance.
     let far = |who: u32| 0.6 * 1.08f64.powi(who as i32);
     // One, then many of them: the draws make room.
@@ -279,12 +279,14 @@ fn the_renderer_follows_the_crowd() {
         // Heads up close come in layers beside the pieces.
         let heads = (0..n).filter(|who| look(*who, false).portrait.is_some()).count();
         assert!(n < 60 || heads > 30);
-        let layers = |who: u32| if far(who) < 4.6 { LAYERS.len() } else if far(who) < 32. { LAYERS.len() - 1 } else { 0 };
+        // A hat is made for one head, which stays under it at every distance.
+        let hat = |who: u32| look(who, false).hat.is_some();
+        let layers = |who: u32| if far(who) < 4.6 { LAYERS.len() } else if far(who) < 32. || hat(who) { LAYERS.len() - 1 } else { 0 };
         let layers = (0..n).filter(|who| look(*who, false).portrait.is_some()).map(layers).sum::<usize>();
         assert_eq!(shown(&screen), cast.worn().len() + layers);
         // Each instance is part of its draw exactly once, but where hair is
         // too far away for its soft edges, and nobody far casts a shadow.
-        for (id, m) in screen.models.iter().enumerate().filter_map(|(id, m)| Some((id, m.as_ref()?))) {
+        for (id, m) in screen.models.iter().enumerate().filter_map(|(id, m)| Some((id, m.as_ref()?))).filter(|(_, m)| !m[0].0.poses.is_empty()) {
             for (k, (d, count)) in m.iter().enumerate().filter(|(_, (_, count))| *count > 0) {
                 let Shape::Standard(shape) = &d.shape else { unreachable!() };
                 for (thrown, parts) in screen.parts[&(id as u64, k)].iter().enumerate() {
@@ -298,7 +300,8 @@ fn the_renderer_follows_the_crowd() {
             }
         }
         for (d, count) in screen.models.iter().flatten().flatten() {
-            assert!(*count <= d.instances.len() && d.poses.len() == d.instances.len() * rig::ROW);
+            // The shade on the floor has no bones.
+            assert!(*count <= d.instances.len() && (d.poses.is_empty() || d.poses.len() == d.instances.len() * rig::ROW));
         }
     }
     cast.dispose(&mut screen);
@@ -334,4 +337,41 @@ fn speed() {
         }
     }
     println!("120 walkers: {:?}", (busy() - start) / 1000);
+}
+/// 옆 열차의 사람은 가까운 차에만 있고, 모두 제 차 안에 있으며, 열차가 멀어지거나 끄면 사라진다.
+#[test]
+fn strangers_ride_inside_the_cars_near_by() {
+    use super::others::{Sight, Strangers};
+    use crate::train::fleet::get_train_spec;
+    for code in ["K1", "K3", "K5", "K8", "K9", "Ke", "Kg", "Kj", "Kk"] {
+        let spec = get_train_spec(code, None);
+        let mut screen = Screen::default();
+        let mut people = Strangers::new(code, [1, 2, 3], 0.6);
+        // 곧은 선로에 선 열차. 앞은 -z다.
+        let train = |ahead: f64| -> Vec<(usize, Carriage)> {
+            (0..spec.count as usize).map(|i| (i, Carriage { world: *Matrix4::new().make_translation(0., 0., i as f64 * spec.length - ahead), yaw: 0. })).collect()
+        };
+        let sight = |now: f64, x: f64, enabled: bool| Sight { eye: v3(x, 2.5, 0.), fov: 65., now, enabled };
+        people.update(&spec, &train(0.), 0., &sight(0., 5., true), &mut screen);
+        let all: Vec<V3> = people.places().collect();
+        println!("{code}: {}명", all.len());
+        assert!(all.len() > 12, "{code}: {}명", all.len());
+        for p in &all {
+            assert!(p[0].abs() < spec.width / 2., "{code}: 옆으로 {:.2} m", p[0]);
+            assert!(p[2] > -spec.length / 2. && p[2] < spec.length * 2.5, "{code}: 앞뒤로 {:.2} m", p[2]);
+        }
+        // 0.2초 안에는 자세를 새로 잡지 않고 차와 함께 옮긴다.
+        let models = screen.models.len();
+        people.update(&spec, &train(2.), 20., &sight(0.1, 5., true), &mut screen);
+        assert_eq!(people.places().collect::<Vec<_>>(), all);
+        assert_eq!(screen.models.len(), models);
+        people.update(&spec, &train(4.), 20., &sight(0.4, 200., true), &mut screen);
+        assert_eq!(people.places().count(), 0, "{code}: 멀리 있음");
+        people.update(&spec, &train(0.), 0., &sight(1., 5., true), &mut screen);
+        assert!(people.places().count() > 12);
+        people.update(&spec, &train(0.), 0., &sight(2., 5., false), &mut screen);
+        assert_eq!(people.places().count(), 0, "{code}: 끔");
+        people.dispose(&mut screen);
+        assert!(screen.models.iter().all(Option::is_none), "{code}");
+    }
 }

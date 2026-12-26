@@ -183,6 +183,8 @@ pub struct Batch {
     pub shafts: RefCell<Vec<[f64; 4]>>,
     /// Lights placed so far, where a floor is going to mirror them.
     pub lamps: RefCell<Option<Vec<Lamp>>>,
+    /// The same in the world with their areas, where they are to light people.
+    pub fittings: RefCell<Option<Vec<[f64; 4]>>>,
     /// Ballast laid so far, to find where two roads share it.
     pub(super) beds: RefCell<Vec<super::ballast::Bed>>,
     /// Trees of solid models, drawn together at the end.
@@ -222,6 +224,9 @@ pub struct BoxCall {
     pub rz: f64,
 }
 
+/// Every flat picture placed while a test listens: along, across, height, width, height of the picture and turn.
+#[cfg(test)]
+pub static FACES: std::sync::Mutex<Option<Vec<(Mat, [f64; 6])>>> = std::sync::Mutex::new(None);
 #[allow(clippy::too_many_arguments)]
 impl Batch {
     pub fn new(course: &Arc<Course>, kit: &Arc<Surfaces>, name: &'static str) -> Self {
@@ -244,6 +249,7 @@ impl Batch {
             shafts: RefCell::default(),
             hung: RefCell::default(),
             lamps: RefCell::default(),
+            fittings: RefCell::default(),
             beds: RefCell::default(),
             stands: RefCell::default(),
             streets: None,
@@ -427,6 +433,17 @@ impl Batch {
         }
     }
     fn light(&self, key: Mat, c: Color, lamp: Lamp) {
+        if let Some(list) = &mut *self.fittings.borrow_mut()
+            && (luminous(key, c) || key == super::platform_finish::CANOPY_LAMP)
+            && js::min(lamp.w, lamp.l) >= 0.03
+        {
+            let n = js::ceil(lamp.l / 2.);
+            let x = lamp.x * self.layout_sign(lamp.d);
+            list.extend(js::range(0., n).map(|i| {
+                let p = self.frame(lamp.d + ((i + 0.5) / n - 0.5) * lamp.l);
+                [p.x - p.dz * x, p.y + lamp.y, p.z + p.dx * x, lamp.w * lamp.l / n]
+            }));
+        }
         if let Some(list) = &mut *self.lamps.borrow_mut()
             && luminous(key, c)
         {
@@ -469,7 +486,19 @@ impl Batch {
         self.place(&UNITS.hoop, key, d, x, y, r * 2., h, r * 2., c);
     }
     pub fn face<'a>(&self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, c: impl Into<Shade<'a>>, rx: f64) {
+        #[cfg(test)]
+        if let Some(faces) = &mut *FACES.lock().unwrap() {
+            faces.push((key, [d, x, y, w, h, yaw]));
+        }
         self.place_r(&UNITS.plane, key, d, x, y, w, h, 1., c, yaw, rx, 0.);
+    }
+    /// What a picture needs beyond its gap of some millimetres to stay before its
+    /// board. From 2^15 m the f32 grid of the places is 3.9 mm, and 7.8 mm from
+    /// 2^16 m, so either may land behind the other, as at Asin, Yongmun, Cheonan,
+    /// Namchuncheon or Dongducheon.
+    pub fn grid_gap(&self, d: f64) -> f64 {
+        let p = self.frame(d);
+        if js::max(js::abs(p.x), js::abs(p.z)) >= 32768. { 0.015 } else { 0. }
     }
     /// Face mounted on an object at `d`, raised along its own normal by `out`.
     /// Offsetting `d` instead sinks the face into its board on the inside of
@@ -579,7 +608,7 @@ impl Batch {
             return;
         }
         let sign = self.layout_sign((a + b) / 2.);
-        if self.lamps.borrow().is_some() && o.shift.is_none() && o.stretch.is_none() && o.height.is_none() {
+        if (self.lamps.borrow().is_some() || self.fittings.borrow().is_some()) && o.shift.is_none() && o.stretch.is_none() && o.height.is_none() {
             let of = |i: usize| points.iter().map(move |p| p[i]);
             let (l, r, low) = (js::min_of(of(0)), js::max_of(of(0)), js::min_of(of(1)));
             if js::max_of(of(1)) - low < 0.16 {
@@ -605,7 +634,7 @@ impl Batch {
         // Stones and concrete keep their size however wide the sheet grows. Its texture
         // is counted in metres to the side, so that sheets beside each other agree.
         let level = points.iter().all(|p| js::abs(p[1] - points[0][1]) < 0.8);
-        let spread = !crate::material::WEB_LOOK && o.stretch.is_some() && level && (key == super::ballast::BALLAST || key == Mat::STONE || key == Mat::CEMENT);
+        let spread = !crate::material::WEB_LOOK && o.stretch.is_some() && level && (key == super::ballast::BALLAST || key == super::ballast::SHOULDER || key == Mat::STONE || key == Mat::CEMENT);
         let run: Vec<f64> = if spread { points.iter().map(|p| p[0] - points[0][0]).collect() } else { vec![] };
         let rings = parts as usize + 1;
         let mut out = Vec::with_capacity(rings * span);
@@ -871,7 +900,7 @@ impl Batch {
             let mut draw = Draw::instanced(&c.shape, c.material, c.instances);
             draw.receive_shadow = material.lighting == crate::material::Lighting::Standard;
             draw.cast_shadow = draw.receive_shadow && !material.transparent;
-            super::props::road_cars::banded(draw).into_iter().for_each(|d| {
+            super::props::road_cars::street::banded(draw).into_iter().for_each(|d| {
                 out.push(d);
             });
         }
@@ -887,6 +916,7 @@ impl Batch {
         for Forms { center, edge, parts: [full, plain] } in forms {
             for (part, [near, far]) in [(full, [0., edge]), (plain, [edge, f64::INFINITY])] {
                 let mut model = part.finish();
+                super::props::road_cars::street::one_band(&mut model);
                 for draw in &mut model.draws {
                     draw.range = Some(Range { center, near, far, hysteresis: 0. });
                 }

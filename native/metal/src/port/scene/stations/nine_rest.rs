@@ -35,3 +35,25 @@ pub fn slot_lamps(b: &Batch, mid: f64, [a, z]: [f64; 2], roof: f64, rows: [Optio
         }
     }
 }
+
+/// White camera under a visor, on a pole that turns up beneath it: Gayang (731)
+/// and Seonjeongneung (7). The other stations get the same as an estimate.
+/// `h` is the ceiling, `way` where it looks along the platform and `s` the side
+/// of the track.
+pub fn bracket_camera(b: &Batch, [d, x]: [f64; 2], h: f64, way: f64, s: f64) {
+    let at = |u: f64, v: f64, y: f64| b.coord(d + way * u, x + s * v, h - y);
+    let pole = 0xc9cac8;
+    b.pole(Mat::PAINT, d, x - s * 0.17, h - 0.015, 0.05, 0.03, pole);
+    b.pole(Mat::PAINT, d, x - s * 0.17, h - 0.26, 0.017, 0.5, pole);
+    // The turn at its foot.
+    let turn = [(-0.17, 0.5), (-0.15, 0.565), (-0.085, 0.6), (-0.02, 0.565), (0., 0.48)];
+    for pair in turn.windows(2) {
+        b.rod(Mat::PAINT, at(0., pair[0].0, pair[0].1), at(0., pair[1].0, pair[1].1), 0.017, pole, 0.);
+    }
+    // It looks a little down.
+    let axis = |u: f64, up: f64| at(u, 0., 0.42 - up + u * 0.22);
+    b.rod(Mat::PAINT, axis(-0.17, 0.), axis(0.17, 0.), 0.115, 0xe4e4e0, 0.125);
+    b.rod(Mat::PAINT, axis(-0.19, 0.068), axis(0.23, 0.068), 0.012, 0xeeeeea, 0.15);
+    b.rod(Mat::RUBBER, axis(0.17, 0.), axis(0.176, 0.), 0.095, 0x17191b, 0.105);
+    b.rod(Mat::BASE, axis(0.176, 0.), axis(0.182, 0.), 0.03, 0x4a5560, 0.);
+}

@@ -4,13 +4,11 @@ use seoul_port::geom::v3;
 use seoul_port::material::Surfaces;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::Cell;
-use seoul_port::scene::road_features::load_road_features;
 use seoul_port::scene::road_grade::Clear;
 use seoul_port::scene::road_traffic::{TrafficLane, lane_position};
 use seoul_port::scene::seoul_facades::load_seoul_trees;
 use seoul_port::scene::seoul_roads::{RoadTile, StreetSource};
 use seoul_port::scene::street_finish::Streets;
-use seoul_port::seoul::city;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -19,7 +17,7 @@ const ROOM: f64 = 5.15;
 
 #[test]
 fn both_decks_of_the_gallery_carry_traffic() {
-    load_road_features(&city::unzip("data/seoul-road-features.bin").unwrap()).unwrap();
+    super::road_features();
     let mut failed = vec![];
     for key in lines(&["Kc", "K3"]).into_iter().filter(|k| k == "Kc" || k == "K3") {
         let (c, land) = land(&key, 1.);

@@ -237,7 +237,7 @@ impl Native {
     /// what was stored by [`Request::Save`].
     pub fn new(public: &Path, settings: &str, window: Window, device: g::Device, queue: g::Queue, sound: Option<Sound>) -> Result<Self, String> {
         let mut session = Session::new(public, settings, window)?;
-        session.about = about::app();
+        session.ui.app = about::app();
         let low = session.preferences().quality == Quality::Low;
         let renderer = renderer(&device, &queue, public, low);
         Ok(Self {
@@ -493,6 +493,9 @@ impl Native {
             return;
         }
         let amount = f64::from(if dy != 0. { dy } else { dx });
+        if self.session.wheel(amount) {
+            return;
+        }
         self.look(|scene| {
             if shift && scene.mode() == Camera::Cab {
                 scene.move_cab(amount * 0.0007);
@@ -720,12 +723,12 @@ impl Native {
                 Order::Choose { picture } => self.requests.push(Request::Choose { picture }),
                 Order::Export { name, bytes } => self.requests.push(Request::Export { name, bytes }),
                 Order::Browse(url) => self.requests.push(Request::Browse(url.into())),
-                Order::Report(mut facts) => {
+                Order::Report(kind, mut facts) => {
                     (facts.app, facts.device, facts.system) = (about::app(), about::device(), about::system());
                     if let Some(sound) = &self.sound {
                         facts.sound = format!("{} · {}", facts.sound, sound.describe().replace('\n', " · "));
                     }
-                    self.requests.push(Request::Browse(facts.address()));
+                    self.requests.push(Request::Browse(facts.address(kind)));
                 }
             }
         }

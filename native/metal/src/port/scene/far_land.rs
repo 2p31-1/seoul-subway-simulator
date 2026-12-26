@@ -165,7 +165,7 @@ impl<G: Surface + ?Sized> Tile<'_, G> {
         // All detailed samples between 128 m nodes are on an edge or on a bank.
         let surface = shared || self.detail.is_some() && (u & 1 != 0 || v & 1 != 0);
         let h = if surface {
-            data.ground.ground(x, z)
+            data.ground.uncut(x, z)
         } else {
             let h = match self.detail {
                 Some(detail) => detail[(v >> 1) * 65 + (u >> 1)].into(),
@@ -178,7 +178,7 @@ impl<G: Surface + ?Sized> Tile<'_, G> {
                     top * (1. - g) + bottom * g - 1024.
                 }
             };
-            if self.bank { data.water.river_bed(data.course, x, z, h) } else { h }
+            if self.bank { data.water.far_bed(data.course, x, z, h) } else { h }
         };
         // The eastern or southern neighbour owns the colour on a shared edge,
         // even when one of the two meshes uses the lower-resolution grid.

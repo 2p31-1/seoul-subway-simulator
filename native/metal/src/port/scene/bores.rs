@@ -1,9 +1,10 @@
 //! src/scene/bores.ts
 //!
-//! Tunnel sections read off cab video at five-second steps. The fractions run
-//! between station centres and carry about 2% of error, since they are timed
-//! rather than measured. Stretches not listed keep the box with centre piers.
-//! See docs/seoul-shinbundang-platforms.md and docs/seoul-gtx-platforms.md.
+//! Tunnel sections, read off cab video at five-second steps unless noted. The
+//! fractions run between station centres and carry about 2% of error, since they
+//! are timed rather than measured. Stretches not listed keep the box with centre
+//! piers. See docs/seoul-shinbundang-platforms.md, docs/seoul-gtx-platforms.md and
+//! docs/seoul-line7-tunnels.md.
 use super::geometry::{Batch, P, PI, Sweep};
 use super::turnout::Axis;
 use crate::course::Course;
@@ -24,7 +25,7 @@ pub enum BoreForm {
 }
 use BoreForm::*;
 type Row = (&'static str, &'static str, &'static str, f64, f64, BoreForm);
-const ROWS: [Row; 36] = [
+const ROWS: [Row; 38] = [
     // te6Zs1Dt26g
     ("Kg", "신사", "논현", 0., 0.42, Arch),
     ("Kg", "신사", "논현", 0.42, 1., Divided),
@@ -69,6 +70,13 @@ const ROWS: [Row; 36] = [
     ("KoS", "성남", "구성", 0., 0.055, Ring),
     ("KoS", "성남", "구성", 0.055, 0.96, Arch),
     ("KoS", "구성", "동탄", 0.03, 0.87, Arch),
+    // Not from film: a shield of 7.4 m drove both roads apart here. The plan in
+    // https://koreascience.kr/article/JAKO200625459313930.pdf (Fig. 1) gives the
+    // chainage of Sinjung-dong (its 754), both ends of the contract and drives of
+    // 673 to 685 m and 899 to 921 m. Read to scale they lie 800 to 115 m short of
+    // that station and 128 to 1037 m past it, some 20 m either way.
+    ("K7", "춘의", "신중동", 0.191, 0.884, Ring),
+    ("K7", "신중동", "부천시청", 0.11, 0.888, Ring),
 ];
 #[derive(Clone, Copy, Debug)]
 pub struct Bore {
@@ -120,9 +128,19 @@ pub fn slab_track(c: &Course, d: f64) -> bool {
             let sleepers = at("장자호수공원").is_some_and(|s| js::abs(d - s.d) < s.half + 100.);
             (d - p.d) * (q.d - p.d) > 0. && js::abs(d - p.d) > p.half && !sleepers
         }),
+        "Kd" if !WEB_LOOK => SUIN.iter().any(|(p, q)| {
+            at(p).zip(at(q)).is_some_and(|(p, q)| {
+                let (p, q) = if p.d < q.d { (p, q) } else { (q, p) };
+                d > p.d - p.half && d < q.d + q.half
+            })
+        }),
         code => code == "Kg" || code.starts_with("Ko"),
     }
 }
+/// The tunnels of the Suin Line that opened in 2020 have fastenings on concrete and no sleepers:
+/// Suwon (photo 5814), Gosaek (24113 and 24114), and 9Ea7jFvnkZQ 9 to 15 and 87 to 105 s. That film
+/// is cut together, so that all of the tunnels between these stations are alike is an estimate.
+const SUIN: [(&str, &str); 2] = [("수원", "어천"), ("야목", "한대앞")];
 /// Sinsa to Gangnam opened in 2022: paler walls, and lamps at half the spacing
 /// (cab frames 58319 to 58345 against 58493 to 58505).
 pub fn northern_kg(c: &Course, d: f64) -> bool {
@@ -223,4 +241,74 @@ pub fn ring_wall(b: &Batch, d: f64, out: f64, gap: f64, side: f64, r: f64, cy: f
     let hand = if (u.x - q.x) * js::cos(p.yaw) - (u.z - q.z) * js::sin(p.yaw) < 0. { -1. } else { 1. };
     b.place(&wall, Mat::CEMENT, d, 0., 0., hand, 1., 1., 0x8f8c84);
     b.place(&dark, Mat::RUBBER, d + out * 0.215, 0., 0., hand, 1., 1., 0x090b0d);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::stations::platform_form::{apart_runs, platform_form};
+    use crate::scene::way::{gap_at, is_tube, proportions};
+    use crate::lines::Journey;
+    use crate::seoul::network::{Database, departure};
+
+    /// Both roads of Line 7 are bored apart on either side of Sinjung-dong, and
+    /// the lengths agree with the published drives.
+    #[test]
+    fn line_seven_runs_in_two_bores_through_bucheon() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1., -1.] {
+            let (plan, tracks): (Journey, _) = departure(&db, "K7", 0, dir, None, None);
+            let c = Course::new(&plan.line, plan.dir, &tracks);
+            let mut drives: Vec<f64> = surveyed_bores(&c).iter().map(|b| b.z - b.a).collect();
+            js::sort_by(&mut drives, |a, b| a - b);
+            assert_eq!(drives.len(), 2);
+            assert!((drives[0] - 679.).abs() < 15. && (drives[1] - 910.).abs() < 15., "{drives:?}");
+            for b in surveyed_bores(&c) {
+                assert!(is_tube(&c, (b.a + b.z) / 2.));
+                // Two round bores never cut into each other.
+                let least = 2. * proportions(&c).tube_r + 1.;
+                for d in js::upto(b.a, b.z, 5.) {
+                    assert!(gap_at(&c, d) > least, "{dir} {d:.0}: {:.2}", gap_at(&c, d));
+                }
+            }
+            // The doors open on the left at both stations, onto a wide island.
+            for s in c.stations.iter().filter(|s| matches!(&*s.stop.code, "754" | "755")) {
+                assert_eq!((s.side, s.layout.as_deref()), (1., Some("island")), "{} {dir}", s.stop.code);
+                let form = platform_form("K7", &s.stop.code).unwrap();
+                let deck = [s.edge, gap_at(&c, s.d) - s.edge];
+                let [near, _, far, _] = apart_runs(form.apart.unwrap(), deck, [s.d - s.half, s.d + s.half], s.d - 9.5);
+                assert!(near.x - deck[0] > 3.9 && deck[1] - far.x > 3.9 && far.x - near.x > 2., "{} {near:?} {far:?}", s.stop.code);
+            }
+            // The platforms, the town hall box and the next run keep their piers.
+            for s in c.stations.iter().filter(|s| ("752"..="756").contains(&&*s.stop.code)) {
+                assert!([-1., 0., 1.].iter().all(|k| !is_tube(&c, s.d + k * (s.half + 10.))), "{}", s.stop.code);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod slab_tests {
+    use super::*;
+    use crate::seoul::network::{Database, departure};
+
+    /// The concrete floor begins at Suwon for the trains of both directions.
+    #[test]
+    fn the_new_suin_tunnels_have_a_concrete_floor() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { db.route("Kd").stops.len() - 1 };
+            let (plan, tracks) = departure(&db, "Kd", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let at = |name: &str| c.stations.iter().find(|s| &*s.stop.name == name).unwrap().d;
+            for (name, slab) in [("매교", false), ("수원", true), ("고색", true), ("오목천", true)] {
+                assert_eq!(slab_track(&c, at(name)), slab, "{dir} {name}");
+            }
+            assert!(slab_track(&c, (at("수원") + at("고색")) / 2.0_f64), "{dir}");
+            assert!(!slab_track(&c, (at("매교") + at("수원")) / 2.0_f64), "{dir}");
+        }
+    }
 }

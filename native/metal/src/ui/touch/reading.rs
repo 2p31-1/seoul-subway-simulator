@@ -232,20 +232,23 @@ fn direction(j: &Journey, t: &Trip) -> Option<String> {
     Some(format!("후진 중 · 제한 {REVERSE} km/h"))
 }
 
+/// Seconds of the day on the clock of the trip.
+pub fn now(j: &Journey, t: &Trip) -> f64 {
+    let origin = if j.service.is_none() { t.environment_start } else { t.clock };
+    origin / 1000. + 32400. + t.elapsed
+}
 pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
     let (d, v) = (t.remaining(j), t.velocity());
     let ride = t.mode == Mode::Ride;
-    let origin = if j.service.is_none() { t.environment_start } else { t.clock };
-    let now = origin / 1000. + 32400. + t.elapsed;
+    let now = now(j, t);
     let guide = (!ride).then(|| guide::read(j, t, now));
     let signal = t.terminal.as_ref().filter(|_| !ride);
     let stopped = t.stopped();
     let current = &j.stations[t.current];
-    let terminus = &j.stations[j.last()];
     let destination = if guide.is_some() && stopped {
         format!("{} 정차 중", current.name)
     } else {
-        format!("{}행", terminus.name)
+        j.bound()
     };
     let reversing = t.reverser == -1 && t.phase == Phase::Driving;
     let risk = guide.as_ref().map_or(0., |g| g.risk);
@@ -255,11 +258,13 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
     let arrived = t.current == j.last();
     let target = if arrived { current } else { &j.stations[t.target] };
     let shown = if stopped && guide.is_none() { current } else { target };
-    let when = if arrived {
+    // Passengers go on where it goes round. For a driver the trip ends there.
+    let ends = !ride || j.round.is_none();
+    let when = if arrived && ends {
         "종착역"
     } else if guide.is_some() {
         "정차 목표"
-    } else if stopped {
+    } else if stopped || arrived {
         "정차 중"
     } else if d < 160. {
         "잠시 후"
@@ -349,6 +354,7 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
                 Phase::Opening => "출입문 여는 중",
                 Phase::Missed => "정차 위치 초과",
                 Phase::Derailed => "Derailed",
+                Phase::End if !ends => "정차",
                 Phase::End => "종착역",
             }
         };

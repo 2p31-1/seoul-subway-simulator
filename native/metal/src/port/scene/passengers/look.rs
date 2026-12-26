@@ -4,7 +4,9 @@
 //!
 //! Heights follow the 2020-24 Size Korea means for adults (about 172.5 and
 //! 159.6 cm); the rest is an estimate of who travels, not a survey.
+use super::faces;
 use super::portrait::heads;
+use super::hats::{self, HATS, Kind};
 use super::rig::{Build, Zone, ZONES};
 use super::wardrobe::{HOOD, PADDED, Piece, hem};
 use crate::geom::color;
@@ -17,12 +19,16 @@ const OUTER: [u32; 18] = [
 const INNER: [u32; 9] = [0xe9e8e4, 0xb9c8da, 0x2b2c31, 0xd9cfbd, 0x8d9096, 0xf0efec, 0x3c4a63, 0x8794a3, 0x6d7a6c];
 const BOTTOM: [u32; 11] =
     [0x1b1c20, 0x2c3850, 0x3b3c41, 0x4d6484, 0x24262b, 0x8f8168, 0x222c44, 0x6b7f9c, 0x5a5a5c, 0x34302c, 0xb7ab94];
-const LEATHER: [u32; 5] = [0x1a1817, 0x2a1d17, 0x4a2f20, 0x201f22, 0x5b4030];
+/// Mostly black: of the few pairs told apart in photographs of carriages, about one in four was brown.
+const LEATHER: [u32; 7] = [0x1a1817, 0x201f22, 0x2a1d17, 0x161618, 0x4a2f20, 0x1f1c1b, 0x232326];
 const TRAINER: [u32; 6] = [0xdedcd6, 0x2a2b2f, 0x9a9da3, 0xe8e6e1, 0x3d465c, 0xb9b2a4];
+/// Of running shoes and the lighter ones for walks.
+const RUNNER: [u32; 7] = [0x4b4f57, 0x1d1e21, 0x9b3f3c, 0x2f5a86, 0x6c7178, 0xb45f5a, 0x4d5d4a];
 const BAG: [u32; 9] = [0x1b1c1f, 0x2b3142, 0x6a4a34, 0x4b4e54, 0xb59f82, 0x3d4438, 0x232326, 0x8b3f3d, 0xd2cabb];
+const SHOPPER: [u32; 9] = [0xd8d3c6, 0x1b1c1f, 0xcfc5b0, 0x6b2f35, 0x2b3142, 0xd8d3c6, 0x232326, 0xb59f82, 0x4b4e54];
 const SKIN: [u32; 9] = [0xd8b69d, 0xd3b197, 0xdab9a1, 0xcfab91, 0xd6b49b, 0xcca88d, 0xd9b8a0, 0xd4b299, 0xc9a48a];
 const HAIRS: [u32; 7] = [0x1d1a19, 0x211d1b, 0x1b1918, 0x25201e, 0x1f1c1b, 0x2f2622, 0x1c1a1a];
-const GREY: [u32; 4] = [0x8d8b89, 0xb9b7b3, 0x5e5a58, 0x3c3634];
+const GREY: [u32; 4] = [0x8d8b89, 0xa8a6a1, 0x5e5a58, 0x3c3634];
 
 /// What the hands and the mind are on when there is nothing else to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,6 +50,11 @@ pub enum Fabric {
     Denim,
     Nylon,
     Cotton,
+    /// Nylon quilted in rolls of 6 cm, and of 7 cm. 6 is that of bags.
+    Down = 7,
+    LongDown,
+    /// Brushed inside, with ribbed bands: a hooded sweatshirt.
+    Fleece,
 }
 /// What is woven into the cloth, by the numbers in `rider.rs` as well.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +68,8 @@ pub enum Pattern {
     /// Down a shirt.
     Pinstripes,
     Gingham,
+    /// Printed on what some women wear, mostly the older ones.
+    Flowers,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look {
@@ -66,6 +79,8 @@ pub struct Look {
     pub pieces: Vec<Piece>,
     /// A head of its own for when it is near: see `portrait`.
     pub portrait: Option<usize>,
+    /// The colour and roughness of their hat, and what it is made of.
+    pub hat: Option<([f32; 4], Fabric)>,
     pub bag: Option<usize>,
     /// What they carry besides, its colour and roughness: see `load`.
     pub load: Option<(usize, [f32; 4])>,
@@ -127,18 +142,20 @@ pub fn look(who: u32, senior: bool) -> Look {
         (false, false) => [0, 10, 2, 11, 3, 6][turn(6, 1)],
     };
     let top = turn(10, 7);
-    let bottom = if woman && !senior && pick(100) < 24 { 4 } else { [1, 0, 3, 2, 5][turn(5, 2)] };
-    let trainer = matches!(bottom, 1 | 2);
+    let bottom = if woman && !senior && pick(100) < 24 { 4 } else { [1, 1, 0, 3, 3, 2, 5][turn(7, 2)] };
+    let trainer = matches!(bottom, 1..=3);
+    // Small bags outnumber packs on the benches of the photographs, where few men hold a pack on
+    // the lap. The shares are a guess after them, not a count.
+    let [none, packs, small] = if woman { [24, 38, 72] } else { [46, 76, 100] };
     let bag = match pick(100) {
-        0..32 => None,
-        32..60 => Some([0, 1, 2][turn(3, 1)]),
-        60..80 => Some(3),
-        _ if woman => Some(4),
-        _ => Some(0),
+        n if n < none => None,
+        n if n < packs => Some([0, 1, 2][turn(3, 1)]),
+        n if n < small => Some(3),
+        _ => Some(4),
     };
-    let (hem, padded) = hem(top);
+    let (hem, room) = hem(top);
     let bag = if pupil { Some(1) } else { bag };
-    let bag = bag.map(|b| if padded { b + PADDED } else { b });
+    let bag = bag.map(|b| b + room * PADDED);
 
     let spread = |r: f64| (r - 0.5) * 2.;
     let wide = || spread((next.next() + next.next() + next.next()) / 3.) * 1.7;
@@ -148,7 +165,10 @@ pub fn look(who: u32, senior: bool) -> Look {
         legs: 1. + 0.020 * wide(),
         shoulders: if woman { 0.905 } else { 1.015 } + 0.030 * wide() - if pupil { 0.03 } else { 0. },
         girth: if woman { 0.90 } else { 0.99 } + 0.075 * wide() + if senior { 0.04 } else { 0. },
-        head: 0.965 / height.sqrt() * if woman { 0.985 } else { 1. },
+        // The women's heads are modelled a good deal smaller than the 22.3 cm
+        // of the 2004 survey (men 23.6), on necks that are too long for them.
+        head: 0.965 / height.sqrt() * if woman { 1.065 } else { 1.025 },
+        neck: if woman { 0.78 } else { 0.92 },
     };
     let mut pieces = vec![Piece::Face(face), Piece::Hair(hair), Piece::Top(top), Piece::Bottom(bottom)];
     if pick(100) < 13 {
@@ -173,27 +193,64 @@ pub fn look(who: u32, senior: bool) -> Look {
         paint[zone as usize] = [c.r * k * (1. + warm), c.g * k, c.b * k * (1. - warm), rough].map(|v| v as f32);
     };
     dye(Zone::Skin, SKIN[turn(9, 4)], 0.62, 0.06);
-    let hairs = if senior { GREY[turn(4, 1)] } else { HAIRS[turn(7, 3)] };
+    // Many of the old dye their hair: nobody on the benches of the photographs in light clothes is
+    // white. How many is a guess.
+    let own = Dice::new(who as u64 ^ 0x3be5_7a19 << 32);
+    let dyed = own.pick(100) < if woman { 60 } else { 35 };
+    let hairs = if senior && !dyed { GREY[turn(4, 1)] } else { HAIRS[turn(7, 3)] };
     dye(Zone::Hair, hairs, 0.70, 0.12);
     // Quilted nylon shines a little, wool does not.
     let sheen = if matches!(top, 3 | 8 | 9) { 0.62 } else { 1. };
-    let outer = OUTER[turn(18, 7)];
+    // Padding is mostly black: about eleven of fourteen in the one winter photograph where they
+    // can be told apart. The rest of the shares follows from the list.
+    let night = Dice::new(who as u64 ^ 0x6d1c_40e7 << 32);
+    let outer = if matches!(top, 3 | 8 | 9) && night.pick(100) < 60 { [0x17181b, 0x1c1d22, 0x20242e][night.pick(3)] } else { OUTER[turn(18, 7)] };
     dye(Zone::Outer, outer, sheen, 0.16);
     dye(Zone::Inner, INNER[turn(9, 4)], 1., 0.08);
     // Nobody goes in white from head to foot.
     let pale = |hex: u32| (hex >> 8 & 255) > 0x90;
     let trousers = BOTTOM[turn(11, 5)];
     dye(Zone::Bottom, if pale(outer) && pale(trousers) { BOTTOM[pick(3)] } else { trousers }, 1., 0.14);
-    dye(Zone::Shoes, if trainer { TRAINER[turn(6, 1)] } else { LEATHER[turn(5, 1)] }, if trainer { 0.8 } else { 0.42 }, 0.12);
-    dye(Zone::Bag, BAG[turn(9, 2)], 0.72, 0.12);
+    dye(Zone::Shoes, if trainer && own.pick(100) < if senior { 60 } else { 32 } { RUNNER[own.pick(7)] } else if trainer { TRAINER[turn(6, 1)] } else { LEATHER[turn(7, 1)] }, if trainer { 0.8 } else { 0.42 }, 0.12);
+    // A bag that is not dark is not of the colour of the coat it is held against.
+    let near = |a: u32, b: u32| [16, 8, 0].iter().map(|s| (a >> s & 255).abs_diff(b >> s & 255)).max().unwrap() < 0x34;
+    let dark = |hex: u32| (hex >> 8 & 255) < 0x38;
+    // Shoppers are mostly of plain canvas.
+    let own = if bag.is_some_and(|b| b % PADDED == PADDED - 1) { SHOPPER } else { BAG }[turn(9, 2)];
+    let own = if near(own, outer) && !dark(own) { BAG[if dark(outer) { 4 } else { [0, 1, 6][i % 3] }] } else { own };
+    dye(Zone::Bag, own, 0.72, 0.12);
     // Long hair does not go with a hood on the back.
-    let own: Vec<usize> = (0..heads().len()).filter(|h| (heads()[*h].woman, heads()[*h].senior) == (woman, senior) && !(top == HOOD && heads()[*h].long())).collect();
+    let own: Vec<usize> = (0..faces::BARE).filter(|h| (heads()[*h].woman, heads()[*h].senior) == (woman, senior) && !(top == HOOD && heads()[*h].long())).collect();
     let portrait = (!own.is_empty()).then(|| own[turn(own.len(), 1)]);
+    // About one in eleven, and one in five or six of the old. That is a guess: one of the seven on the
+    // bench of the one photograph in light clothes has a hat, and hardly anybody in the others.
+    let hatter = Dice::new(who as u64 ^ 0x7a91_3c05 << 32);
+    let hat = portrait.and_then(hats::of).filter(|i| {
+        let kind = HATS[*i].1;
+        // Nobody needs a hood and a hat, or shade from the sun in a padded coat.
+        hatter.pick(100) < if senior { 45 } else { 21 } && top != HOOD && !(kind == Kind::Visor && matches!(top, 3 | 8 | 9))
+    });
+    let portrait = hat.map(|i| faces::BARE + i).or(portrait);
+    let hat = hat.map(|i| {
+        pieces.push(Piece::Hat(i));
+        let (list, cloth): (&[u32], Fabric) = match HATS[i].1 {
+            Kind::Cap => (&[0x1a1b1e, 0x1c1d20, 0x232a3c, 0x1a1b1e, 0xb8a98c, 0x4a4b4f, 0xd9d6cd, 0x4b4d3a, 0x232a3c], Fabric::Cotton),
+            Kind::Beanie => (&[0x1c1d20, 0x2b2c30, 0x6f7175, 0x232a3c, 0xcfc4b0, 0x5a3230], Fabric::Knit),
+            Kind::Bucket => (&[0x1c1d20, 0xb8a98c, 0x4b4d3a, 0x232a3c, 0x77706a], Fabric::Cotton),
+            Kind::Visor => (&[0x232a3c, 0x1c1d20, 0x6b2f45, 0xb8a98c], Fabric::Cotton),
+        };
+        let c = color(list[hatter.pick(list.len())]);
+        let k = 1. + 0.12 * (hatter.next() * 2. - 1.);
+        ([c.r * k, c.g * k, c.b * k, 0.95].map(|v| v as f32), cloth)
+    });
     let cloth = [
         match top {
             0 | 1 | 4 => Fabric::Wool,
             5 | 7 => Fabric::Knit,
-            2 | 6 => Fabric::Cotton,
+            2 => Fabric::Cotton,
+            HOOD => Fabric::Fleece,
+            3 => Fabric::Down,
+            9 => Fabric::LongDown,
             _ => Fabric::Nylon,
         },
         match bottom {
@@ -207,8 +264,12 @@ pub fn look(who: u32, senior: bool) -> Look {
     // first throw is never that of anybody else.
     next.next();
     let phase = Dice::new(who as u64 ^ 0x51ab_72e3 << 32).next();
+    // Dice of their own, so that everybody else stays as they are. The shares are a guess.
+    let print = Dice::new(who as u64 ^ 0x2f6e_2b1d << 32).pick(100);
+    let printed = woman && matches!(top, 2 | 3 | 5 | 7) && print < if senior { 30 } else { 11 };
     // Most winter clothes are plain.
     let top = match cloth[0] {
+        _ if printed => Pattern::Flowers,
         Fabric::Knit if pick(100) < 24 => Pattern::Stripes,
         Fabric::Wool if pick(100) < 12 => Pattern::Glen,
         _ => Pattern::Plain,
@@ -224,7 +285,7 @@ pub fn look(who: u32, senior: bool) -> Look {
         },
     ];
     let load = super::load::choose(who, pupil, bag, habit, hem, bottom == 4);
-    Look { build, woman, pieces, portrait, bag, load, hem, cloth, woven, habit, senior, paint, phase, speed }
+    Look { build, woman, pieces, portrait, hat, bag, load, hem, cloth, woven, habit, senior, paint, phase, speed }
 }
 
 #[cfg(test)]
@@ -250,6 +311,22 @@ mod tests {
             if let Some(j) = twins.insert(format!("{:?}", seen(l)), i) {
                 panic!("{i} looks like {j}");
             }
+        }
+    }
+    #[test]
+    fn some_wear_hats() {
+        for senior in [false, true] {
+            let list: Vec<Look> = (0..4000).map(|i| look(i, senior)).collect();
+            let hats: Vec<&Look> = list.iter().filter(|l| l.hat.is_some()).collect();
+            for l in &hats {
+                let i = l.pieces.iter().find_map(|p| if let Piece::Hat(i) = p { Some(*i) } else { None }).unwrap();
+                assert_eq!(l.portrait, Some(faces::BARE + i), "the head has its hair under the hat");
+                assert!(!l.pieces.contains(&Piece::Top(HOOD)));
+            }
+            assert!(list.iter().all(|l| l.hat.is_some() == l.pieces.iter().any(|p| matches!(p, Piece::Hat(_)))));
+            let share = hats.len() as f64 / 4000.;
+            println!("{share} of them wear hats, old: {senior}");
+            assert!(if senior { 0.1..0.4 } else { 0.04..0.13 }.contains(&share), "{share}");
         }
     }
     #[test]

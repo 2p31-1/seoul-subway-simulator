@@ -5,6 +5,7 @@ use super::data::{Cover, Plot, Thing};
 use super::ground::{Point, taxi_bay, within};
 use crate::js;
 use crate::scene::land::{Cell, Land, SideTrack, Surface};
+use crate::scene::subway_entrances::Entry;
 
 /// Rise over run. Ramps for wheelchairs may be this steep in Korea.
 const SLOPE: f64 = 1. / 12.;
@@ -12,7 +13,7 @@ const SLOPE: f64 = 1. / 12.;
 /// the pavement keeps its retaining wall.
 const DROP: [f64; 2] = [1.8, 2.4];
 /// The square is laid this far above the land it asks for.
-const RISE: f64 = 0.135;
+const RISE: f64 = 0.12;
 
 /// The land with the square on it. Everything else answers as before.
 pub struct Raised<'a> {
@@ -57,11 +58,13 @@ impl Surface for Raised<'_> {
             let (dx, dz) = (e.u - e.x, e.v - e.z);
             let t = (((x - e.x) * dx + (z - e.z) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
             let away = js::hypot(&[x - e.x - dx * t, z - e.z - dz * t]);
-            let level = e.y + (e.h - e.y) * t - RISE - away * SLOPE;
+            let drop = drop[0] + (drop[1] - drop[0]) * t;
+            // Land that falls faster than the ramp takes the square down with it.
+            let level = js::min(e.y + (e.h - e.y) * t, ground + drop) - RISE - away * SLOPE;
             if level <= top {
                 return top;
             }
-            let part = ((DROP[1] - drop[0] - (drop[1] - drop[0]) * t) / (DROP[1] - DROP[0])).clamp(0., 1.);
+            let part = ((DROP[1] - drop) / (DROP[1] - DROP[0])).clamp(0., 1.);
             js::max(top, ground + (level - ground) * part)
         })
     }
@@ -88,8 +91,14 @@ impl Land for Raised<'_> {
     fn paving(&self, x: f64, z: f64) -> f64 {
         self.land.paving(x, z)
     }
+    fn dug_to(&self, e: &crate::scene::subway_entrances::Entry) -> Option<f64> {
+        self.land.dug_to(e)
+    }
     fn pavement_edges(&self, area: [f64; 4]) -> Vec<SideTrack> {
         self.land.pavement_edges(area)
+    }
+    fn dug(&self, e: &Entry) -> bool {
+        self.land.dug(e)
     }
     fn background_tracks(&self, cell: Cell) -> Vec<SideTrack> {
         self.land.background_tracks(cell)
@@ -126,8 +135,8 @@ mod tests {
     fn a_square_meets_the_pavement_and_runs_out_on_the_land() {
         let hill = Hill(vec![SideTrack { x: 0., z: 0., u: 40., v: 0., y: 11., h: 10.6 }]);
         let raised = Raised::new(&hill, &plot());
-        assert!((raised.ground(0., 0.) + 0.12 - 11.).abs() < 0.01);
-        assert!((raised.ground(40., 0.) + 0.12 - 10.6).abs() < 0.01);
+        assert!((raised.ground(0., 0.) + RISE - 11.).abs() < 0.01);
+        assert!((raised.ground(40., 0.) + RISE - 10.6).abs() < 0.01);
         assert_eq!(raised.ground(20., 14.), 10.);
         for i in 0..400 {
             let z = i as f64 * 0.05;
@@ -145,6 +154,30 @@ mod tests {
         }
         assert!(level(&hill, &plot(), [1., 1.]).unwrap() > 10.5);
         assert_eq!(level(&hill, &plot(), [20., -1.]), None);
+    }
+
+    /// Land that falls away from the pavement at one in five.
+    struct Bank;
+    impl Surface for Bank {
+        fn ground(&self, _: f64, z: f64) -> f64 {
+            10. - z * 0.2
+        }
+    }
+    impl Land for Bank {
+        fn pavement_edges(&self, _: [f64; 4]) -> Vec<SideTrack> {
+            vec![SideTrack { x: 0., z: 0., u: 40., v: 0., y: 10.5, h: 10.5 }]
+        }
+    }
+    #[test]
+    fn a_square_below_a_steep_street_is_not_lifted_off_the_land() {
+        let raised = Raised::new(&Bank, &plot());
+        assert!((raised.ground(20., 0.) + RISE - 10.5).abs() < 1e-9);
+        for i in 0..400 {
+            let z = i as f64 * 0.1;
+            let lift = raised.ground(20., z) - Bank.ground(20., z);
+            assert!((-1e-9..=0.5 - RISE + 1e-9).contains(&lift), "{z}: {lift}");
+            assert!(z < 4.6 || lift < 1e-9, "{z}: {lift}");
+        }
     }
     #[test]
     fn high_and_low_pavements_leave_the_square_alone() {

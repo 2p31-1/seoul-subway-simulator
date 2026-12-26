@@ -1,5 +1,8 @@
 //! src/scene/exit-shape.ts
+use super::exit_seen::{kit, seen};
 use super::geometry::Batch;
+use super::korean_signs::station_font;
+use super::stations::hall_fittings::print;
 use super::stations::exit_form::{Glaze, Site, TINTED, Totem, exit_form};
 use super::stations::lean_exits::{Lean, lean};
 use super::stations::line2_mouths::own_hood;
@@ -9,9 +12,10 @@ use super::stations::seohae_exits;
 use super::stations::pipe_gate::{pipe_board, pipe_exit, pipes};
 use super::stations::suin_exit::{PANEL, RIM, TOP, glass_board, panel, panel_board, panel_gate, suin};
 use super::subway_entrances::Entrance;
+use crate::canvas::{Align, Baseline, Font, css};
 use crate::geom::*;
 use crate::js::{self, PI};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
@@ -55,7 +59,7 @@ const TOTEMS: [(&str, Totem); 9] = [
     ("plum", Totem::Plum),
     ("slate", Totem::Slate),
 ];
-const KITS: [(&str, Shape); 8] = [
+pub const KITS: [(&str, Shape); 8] = [
     ("portal", Shape::Portal),
     ("wedge", Shape::Wedge),
     ("gate", Shape::Gate),
@@ -101,8 +105,12 @@ pub fn exit_shape(e: &Entrance) -> ExitShape {
         Shape::Gate
     } else if e.roof == "open" || e.roof == "wall" || read {
         Shape::Plain
-    } else if let Some(kit) = find(&KITS, e) {
-        kit
+    } else if let Some((_, shape)) = kit(e, "shape").and_then(|name| KITS.iter().find(|(k, _)| *k == name)) {
+        *shape
+    } else if kit(e, "form").is_some() {
+        Shape::Plain
+    } else if let Some(shape) = find(&KITS, e) {
+        shape
     } else if listed("level", e) {
         Shape::Curve
     } else if e.roof == "slab" {
@@ -112,12 +120,17 @@ pub fn exit_shape(e: &Entrance) -> ExitShape {
     } else {
         Shape::Plain
     };
-    let pole = form
-        .pole
-        .or_else(|| find(&TOTEMS, e))
-        .or_else(|| super::stations::k9_centre::totem(e))
-        .or_else(|| super::stations::kx_sillim::totem(e))
-        .or_else(|| super::stations::kw_ui::totem(e));
+    let usual = || {
+        form.pole
+            .or_else(|| find(&TOTEMS, e))
+            .or_else(|| super::stations::k9_centre::totem(e))
+            .or_else(|| super::stations::kx_sillim::totem(e))
+            .or_else(|| super::stations::kw_ui::totem(e))
+    };
+    let pole = match seen(e).and_then(|row| row.pole) {
+        Some(pole) => pole.totem(),
+        None => usual(),
+    };
     let shape = if seohae_exits::kit(e).is_some() { Shape::Gate } else { shape };
     // Exits with a roof of their own, see line2_mouths.rs.
     let shape = if own_hood(e).is_some() { Shape::Plain } else { shape };
@@ -201,6 +214,29 @@ pub fn board(e: &Entrance, shape: Shape) -> Option<Board> {
         _ => return glass_board(e),
     })
 }
+/// Ribbed black sheet with the number in orange on the outer flank of one pier of Misa:
+/// on the right of someone who comes in at exit 1 (23655), on the left at exit 9 (42773).
+/// None can be seen at exit 2 (18566).
+fn number_pillar(b: &Batch, e: &Entrance, s: &Site) {
+    // The left of someone who comes in has the larger u.
+    let v = -e.length / 2. + 0.52;
+    let side = if e.exit == "9" { 1. } else { -1. };
+    let u = side * (e.width / 2. + 0.02);
+    (s.block)(Mat::PAINT, u, 1.35, v, 0.04, 2.7, 0.86, 0x3a3a3e);
+    for i in 0..8 {
+        (s.block)(Mat::PAINT, u + side * 0.027, 1.35, v + (f64::from(i) - 3.5) * 0.107, 0.014, 2.7, 0.03, 0x2a2a2d);
+    }
+    let key = print(b, &format!("Misa exit {}", e.exit), 128., 192., 0.95, |p| {
+        p.set_fill_style(css("#3a3a3e"));
+        p.fill_rect(0., 0., 128., 192.);
+        p.set_fill_style(css("#f0a020"));
+        p.set_font(Font::new(station_font(false, e.exit), 700, 190.));
+        p.set_text_align(Align::Center);
+        p.set_text_baseline(Baseline::Middle);
+        p.fill_text(e.exit, 64., 100., 120.);
+    });
+    (s.block)(key, u + side * 0.042, 2.1, v, 0.016, 0.75, 0.5, 0xffffff);
+}
 /// Two broad piers carry the front of a thin wedge that runs out over the
 /// pavement. Tall panes close both sides.
 pub fn portal(b: &Batch, e: &Entrance, s: &Site) {
@@ -212,7 +248,12 @@ pub fn portal(b: &Batch, e: &Entrance, s: &Site) {
     let edge = w / 2. - 0.13;
     let front = -l / 2.;
     let back = l / 2.;
-    let over = front - nose(e, 0.8);
+    // The roof of Hanam Pungsan runs out far over the way in (18567, 42770).
+    let long = !WEB_LOOK && e.station == "하남풍산" && e.exit == "1";
+    let over = front - nose(e, if long { 2.5 } else { 0.8 });
+    if !WEB_LOOK && e.station == "미사" && matches!(e.exit, "1" | "9") {
+        number_pillar(b, e, s);
+    }
     for side in [-1., 1.] {
         block(
             if suin(e) { Mat::PAINT } else { Mat::BASE },

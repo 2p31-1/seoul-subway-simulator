@@ -3,8 +3,12 @@ use super::arex_parts::{Shed, door_studs};
 use super::arex_terminal::{terminal_hall, under_vault};
 use super::arex_underground::arex_underground;
 use super::bundang::bundang;
+use super::ceiling_cameras::eye_of;
+use super::ceiling_props::{Aisle, ceiling_props};
 use super::goldline::{door_marks, goldline, purifier};
 use super::gtx::gtx;
+use super::gurae_gates::Gates;
+use super::gurae_island::Island;
 use super::gyeonggang::gyeonggang;
 use super::migeum_wall::migeum_wave;
 use super::seohyeon_wall::seohyeon_bay;
@@ -308,6 +312,8 @@ pub struct Fit {
     pub arcs: bool,
     /// Smoke glass across the ceiling before the stairs.
     pub smoke: bool,
+    /// No wall behind the platform, but gates and the lower floor of the high speed trains (dongtan.rs).
+    pub lower: bool,
     /// Green stepped wave of Migeum along the foot of the wall.
     pub wave: bool,
     /// Folded steel sheet with upright ribs instead of wall panels.
@@ -406,6 +412,7 @@ pub const FIT: Fit = Fit {
     steps: false,
     arcs: false,
     smoke: false,
+    lower: false,
     wave: false,
     ribbed: false,
     cabinet: None,
@@ -436,7 +443,11 @@ fn reread(route: &str, id: &str, mut fit: Fit) -> Fit {
         part(16, k[0]) | part(8, k[1]) | part(0, k[2])
     };
     match (route, id) {
-        ("Km", _) => fit.wall = scale(fit.wall, [0.84, 0.825, 0.8]),
+        ("Km", _) => {
+            fit.wall = scale(fit.wall, [0.84, 0.825, 0.8]);
+            // Thin and grey, not black: 519, 520 and 524.
+            fit.joint = fit.joint.or(Some(0x74726c));
+        }
         ("Ke", "A01") => fit.ceiling = 0x747573,
         ("Ke", "A02") => fit.ceiling = 0x838583,
         ("Ke", "A03") => fit.ceiling = 0x72716e,
@@ -654,6 +665,7 @@ pub fn fit_station(
         tall,
         upper,
     };
+    let place = fit.lower.then(|| super::dongtan::Place { b, mid, dir, ends: [a, z], floor: f, roof: room.roof, top: y, flights: &room.flights });
     if !hall {
         let slab = |u: f64, v: f64, l: f64, r: f64| b.sweep(Mat::CEMENT, u, v, &[P(l, y), P(r, y)], fit.shell.unwrap_or(0x55585b), 2., 3.2);
         if let Some(upper) = upper {
@@ -692,6 +704,9 @@ pub fn fit_station(
         }
         let (w, h) = labels.plaque.as_ref().map_or((1.6, 0.8), |p| (p.width, p.height));
         super::bundang_sites::beyond(b, &st.stop.code, [a, z], [x, s], [f, y], mid, (labels.name_for(s < 0.), w, h));
+        if let Some(place) = &place {
+            super::dongtan::boards(place, [x, s], (labels.name_for(s < 0.), w, h));
+        }
         for h in [0.42, 0.71, 3.84] {
             b.sweep(Mat::STEEL, a, z, &[P(x + s * 0.015, h), P(x + s * 0.015, h + 0.11)], 0x494f53, 1., 3.2);
         }
@@ -712,9 +727,15 @@ pub fn fit_station(
         let edge = if fence > 0. { left } else { right };
         room.door_side(edge, fence);
         room.aisle(edge, fence, right - left);
+        if let Some(place) = &place {
+            super::dongtan::beyond(place, edge, fence);
+        }
         super::shinbundang_sites::platform(b, &st.stop.code, [st.d, edge + fence * (right - left)], -fence, f);
         super::kn_survey::platform(b, &st.stop.code, [st.d, edge + fence * (right - left)], -fence, f);
         super::kn_suji::platform(b, &st.stop.code, [st.d, edge + fence * (right - left)], -fence, f);
+    }
+    if let Some(place) = &place {
+        super::dongtan::between(place, gap_at(&b.course, mid) / 2.);
     }
     let deck = super::arex_city_sites::Deck { flights: &room.flights, ends: [a, z], floor: f, roof: room.roof };
     super::arex_city_sites::platform(b, st, &deck, aprons);
@@ -1259,7 +1280,9 @@ impl Room<'_> {
                 }
             }
         }
-        self.wall_face(x, -s, width);
+        if !fit.lower {
+            self.wall_face(x, -s, width);
+        }
         if fit.form == Some(Form::Fold) && !WEB_LOOK {
             self.folds(x, -s);
         }
@@ -1294,6 +1317,10 @@ impl Room<'_> {
         }
         self.crossings(at, 1.05, width - 0.03);
         self.fittings(at, width);
+        if (self.gold_line || self.arex_line) && !WEB_LOOK {
+            let post = fit.columns.as_ref().map_or(99., |c| c.u);
+            self.overhead([edge, x], s, &points, post);
+        }
         if let Some((timber, long)) = fit.timber {
             for &[q, e, _] in flights {
                 let (lo, hi) = (js::min(q - e * long, q + e * 1.3), js::max(q - e * long, q + e * 1.3));
@@ -1357,6 +1384,61 @@ impl Room<'_> {
         }
         b.box_(Mat::PAINT, q + end * 0.04, at(width * 0.56), f + 1.06, 1.02, 2.12, 0.05, tint(0xbcc2c2, 1.14));
         b.box_(Mat::LIGHT, q + end * 0.06, at(width * 0.56), f + 2.34, 0.36, 0.17, 0.05, 0x42a874);
+    }
+
+    /// Louvres, loudspeakers, detectors and cameras: 405, 519 to 524 and 6400 on
+    /// the Goldline, 971 on the airport railway. How far apart is an estimate.
+    fn overhead(&self, [edge, back]: [f64; 2], s: f64, points: &[ProfilePoint], post: f64) {
+        let &Self { b, st, fit, a, z, mid, roof, gold_line, .. } = self;
+        let width = js::abs(back - edge);
+        let level = |x: f64| {
+            let u = (x - edge) * s;
+            points.windows(2).find(|p| u >= p[0][0] && u <= p[1][0]).map_or(roof, |p| {
+                let long = p[1][0] - p[0][0];
+                p[0][1] + (p[1][1] - p[0][1]) * if long > 0. { (u - p[0][0]) / long } else { 0. }
+            })
+        };
+        // Lamps this near the doors are not drawn.
+        let lamps: Vec<f64> = fit
+            .lights
+            .iter()
+            .filter(|&&(row, kind, _)| kind != Lamp::Cross && !(kind == Lamp::Spot && (0. ..1.7).contains(&row)))
+            .map(|&(row, ..)| edge + s * if row < 0. { width + row } else { row })
+            .collect();
+        // Slats, battens and the curve of a vault have nothing hanging from them.
+        let bare = match fit.form {
+            Some(Form::Slats) => [1.1, 3.],
+            Some(Form::Battens) => [width * 0.5, width],
+            Some(Form::Vault) => [1.95, width - 1.2],
+            _ => [0., 0.],
+        };
+        // Those that lie across the platform leave room between them.
+        let crossed = |d: f64, u: f64, m: f64| {
+            fit.lights.iter().filter(|l| l.1 == Lamp::Cross).any(|&(row, _, pitch)| {
+                let row = if row < 0. { width + row } else { row };
+                let away = js::abs(d - mid - pitch / 2. - js::round((d - mid) / pitch - 0.5) * pitch);
+                js::abs(u - row) < 0.68 + m && away < 0.18 + m
+            })
+        };
+        let aisle = Aisle {
+            a,
+            z,
+            centre: mid,
+            edge,
+            back,
+            s: -s,
+            rim: 1.05,
+            post,
+            lamps: &lamps,
+            pitch: 0.1,
+            vented: !gold_line,
+            spots: false,
+            eye: eye_of(&b.course.line.code, &st.stop.code),
+        };
+        ceiling_props(b, &aisle, level, |d, x, m| {
+            let u = (x - edge) * s;
+            crossed(d, u, m) || u < 1.05 + m || u > width - m || u > bare[0] - m && u < bare[1] + m || self.in_tall(d, m + 0.2) || u > width - 2.75 - m && self.in_well(d, 1.4 + m)
+        });
     }
 
     /// Panelled room in front of the flight, open to the slab of the hall, with
@@ -1759,12 +1841,12 @@ impl Room<'_> {
             let h = f + 1.62;
             if fit.niche {
                 b.box_(Mat::LAMP, d, x + s * 0.02, f + 1.32, 0.02, 2.5, 3.3, 0x9a5b1d);
-                b.box_(Mat::PAINT, d, x + s * 0.045, f + 1.32, 0.05, 2.44, 3.1, if fit.plate_bench { tint(0xd6bd8f, 1.25) } else { tint(0xa98d5e, 1.05) });
+                b.box_(Mat::PAINT, d, x + s * 0.045, f + 1.32, 0.05, 2.44, 3.1, if fit.plate_bench && self.st.stop.code == "G105" { tint(0xd6bd8f, 1.25) } else { tint(0xa98d5e, 1.05) });
                 for o in [-0.78, 0.78] {
                     b.box_(Mat::BASE, d + o, x + s * 0.072, f + 1.32, 0.006, 2.44, 0.01, 0x5d4a2c);
                 }
                 if fit.plate_bench {
-                    // Geolpo Bukbyeon: photo 53820.
+                    // Geolpo Bukbyeon (53820) and Sau (35417).
                     b.box_(Mat::STEEL, d, x + s * 0.29, f + 0.435, 0.44, 0.03, 3.06, 0xb4b2ae);
                     b.box_(Mat::BASE, d, x + s * 0.27, f + 0.22, 0.38, 0.4, 3., tint(0xb4b3b0, 1.5));
                     let front = |o: f64| b.coord(d + o, x + s * 0.5, f + 0.4);
@@ -1778,7 +1860,7 @@ impl Room<'_> {
                     b.face(Mat::SHADOW, d, x + s * 0.3, f + 0.026, 0.9, 3.5, 0., 0xffffff, -HALF);
                 }
             }
-            b.box_(Mat::PAINT, d, x + s * 0.09, h, 0.07, 0.74, 1.42, if fit.niche { 0x55472d } else { 0x8a7134 });
+            b.box_(Mat::PAINT, d, x + s * 0.09, h, 0.07, 0.74, 1.42, 0x55472d);
             b.face(labels.name_for(s < 0.), d, x + s * 0.13, h, 1.34, 0.66, s * HALF, WHITE, 0.);
         }
         if width < 3. {
@@ -2166,7 +2248,8 @@ impl Room<'_> {
             3.2,
         );
         // The board hangs before the first step, or it would be in the way of heads.
-        self.hang(along(-0.35), lane(1.6), labels.exit, 2.2, 0.4);
+        let exit = super::kx_gtx::exits(b, &self.st.stop.code).unwrap_or(labels.exit);
+        self.hang(along(-0.35), lane(1.6), exit, 2.2, 0.4);
         // Cladding below the flight, following the slope of the steps.
         let (foot, peak) = (steps * run, steps * rise);
         let (skin, glow, pitch) = if fit.grain { (WALL_GRAIN, GRAIN_LIGHT, GRAIN_PITCH) } else { (Mat::PAINT, 1., 1.) };
@@ -2333,7 +2416,30 @@ impl Room<'_> {
             for d in self.marks(26., 7.) {
                 self.hang(self.before_stairs(d, inner, 2.36), at(w * 0.42), guide, 2.3, 0.46);
             }
-            if fit.pairs.is_some() {
+            let hung: Vec<f64> = self.marks(26., -6.).into_iter().chain(self.marks(26., 7.)).collect();
+            for (from, inward) in [(self.a, 1.), (self.z, -1.)] {
+                // Clear of the screens and of the boards to the trains.
+                let d = [6., 8.5, 11.].map(|o| from + inward * o).into_iter().find(|d| hung.iter().all(|q| js::abs(q - d) > 2.));
+                if let Some(d) = d {
+                    super::kx_gtx::refuge(self.b, &self.st.stop.code, [d, at(w * 0.55), self.f, self.roof], s);
+                }
+            }
+            if fit.pairs.is_some() || fit.lower {
+                return;
+            }
+            // Sinnonhyeon and the Suji-gu Office have them on both sides of each
+            // name panel instead (2238, 35523).
+            if super::kn_survey::seats_by_names(self.b, &self.st.stop.code) {
+                for name in self.marks(16., 8. * self.dir) {
+                    for o in [-1.6, 1.6] {
+                        let d = name + o;
+                        // The steel bin of the Suji-gu Office keeps its place, see under_c.rs.
+                        let taken = &*self.st.stop.code == "D15" && js::abs(d - mid + 38.4) < 1.3;
+                        if !taken && !self.in_well(d, 1.2) {
+                            self.stool(d, x - s * 0.36);
+                        }
+                    }
+                }
                 return;
             }
             for d in self.marks(13., 3.) {
@@ -2519,6 +2625,7 @@ impl Room<'_> {
             for k in [0.9, 1.8, 2.7] {
                 b.pole(Mat::BASE, d, x, f + k, r + 0.004, 0.012, 0x6c7073);
             }
+            super::kn_survey::seams(b, &st.stop.code, [d, x, f], r, h);
         } else if style == Shaft::Clay {
             // Narrow stainless bands divide the tiled shaft.
             for k in [0.86, 1.72, 2.58] {
@@ -2661,6 +2768,7 @@ impl Room<'_> {
                 }
                 b.face(labels.name_for(s < 0.), d, x + s * 0.066, level, w, h, s * HALF, WHITE, 0.);
             }
+            super::kx_gtx::name_doors(b, &self.st.stop.code, [self.mid, d, x, f], s, crate::scene::props::placing::platform::under::Way::Down.here(b, self.st, x));
             if let Some(brick) = fit.arches {
                 let p = |t: f64, k: f64| b.coord(d - js::cos(t * PI) * (2.35 + k), x + s * 0.03, f + 1.5 + js::sin(t * PI) * (1.02 + k));
                 for i in js::range(0., 12.) {
@@ -2838,6 +2946,12 @@ impl Room<'_> {
             let at = |u: f64| centre + s * (half - u);
             if let Some((from, to, color)) = fit.border {
                 b.sweep(Mat::LIGHT, a, z, &[P(at(from), roof - 0.006), P(at(to), roof - 0.006)], tint(color, 0.9), 1., 3.2);
+            }
+            if self.arex_line && !self.hall && !WEB_LOOK {
+                // Speakers, detectors and cameras, clear of the columns and of what
+                // hangs lower beside them: 18534, 24980.
+                let width = if fit.soffit { 3.42 } else { half - 1.25 };
+                self.overhead([at(0.), at(width)], -s, &[P(0., roof), P(width, roof)], 99.);
             }
             for &(row, kind, pitch) in fit.lights {
                 for d in self.marks(pitch, pitch / 2.) {
@@ -3053,10 +3167,12 @@ impl Room<'_> {
         let half = width / 2.;
         let lip = 1.02;
         let high = roof + 0.42;
-        let wave = |d: f64| half * 0.4 + half * 0.13 * js::cos((d - mid) * PI / 9.3);
+        let island = Island { b, ends: [a, z], mid, centre, half, lip, floor: f, roof, high, ceiling: fit.ceiling, wall: fit.wall };
+        let wave = |d: f64| island.wave(d);
+        let flat = |d: f64| island.flat(d);
         let shade = |d: f64| 0.96 - 0.05 * js::cos((d - mid) * PI / 1.6);
         for s in [-1., 1.] {
-            let n = 48.;
+            let n = 160.;
             for i in js::range(0., n) {
                 let p = a + (z - a) * i / n;
                 let q = a + (z - a) * (i + 1.) / n;
@@ -3074,40 +3190,33 @@ impl Room<'_> {
                     Mat::STRIP,
                     v(p, wave(p), roof),
                     v(q, wave(q), roof),
-                    v(q, wave(q) - 0.02, roof + 0.16),
-                    v(p, wave(p) - 0.02, roof + 0.16),
+                    v(q, js::max(0., wave(q) - 0.02), roof + 0.16),
+                    v(p, js::max(0., wave(p) - 0.02), roof + 0.16),
                     0xf4f6f4,
                     1.,
                 );
                 b.quad(
                     Mat::LIGHT,
-                    v(p, wave(p) - 0.02, roof + 0.16),
-                    v(q, wave(q) - 0.02, roof + 0.16),
-                    v(q, wave(q) - 0.5, high),
-                    v(p, wave(p) - 0.5, high),
+                    v(p, js::max(0., wave(p) - 0.02), roof + 0.16),
+                    v(q, js::max(0., wave(q) - 0.02), roof + 0.16),
+                    v(q, flat(q), high),
+                    v(p, flat(p), high),
                     tint(fit.ceiling, 1.02),
                     1.,
                 );
                 b.quad(
                     Mat::LIGHT,
-                    v(p, wave(p) - 0.5, high),
-                    v(q, wave(q) - 0.5, high),
+                    v(p, flat(p), high),
+                    v(q, flat(q), high),
                     v(q, 0., high),
                     v(p, 0., high),
                     tint(fit.ceiling, 0.8),
                     1.,
                 );
             }
-            for d in self.marks(3.1, 1.55) {
-                b.box_(Mat::STRIP, d, centre + s * (half - 1.75), roof - 0.016, 0.3, 0.014, 1.16, 0xfafcfa);
-            }
         }
-        // Suspended oval over the middle bench.
-        for i in (0..28).map(f64::from) {
-            let g = |k: f64, r: f64| b.coord(mid + 2.9 * r * js::cos(k * PI / 14.), centre + 1.15 * r * js::sin(k * PI / 14.), roof + 0.2);
-            b.quad(Mat::STRIP, g(i, 1.), g(i + 1., 1.), g(i + 1., 0.9), g(i, 0.9), 0xf8f4e8, 1.);
-            b.quad(Mat::LIGHT, g(i, 0.9), g(i + 1., 0.9), g(i + 1., 0.3), g(i, 0.3), tint(fit.ceiling, 0.92), 1.);
-        }
+        island.ceiling();
+        island.board();
         for e in [-1., 1.] {
             // Charcoal totems with a name board on both faces.
             let d = mid + e * 6.2;
@@ -3123,36 +3232,15 @@ impl Room<'_> {
             for o in [-1., 1.] {
                 self.screen(mid + e * 3., centre + o * 1.6, self.above(centre + o * half)[0]);
             }
-            self.stool(mid + e * 1.3, centre + 0.42);
-            self.stool(mid + e * 1.3, centre - 0.42);
-            // Fare gates across the end of the platform, then a glazed screen.
+            island.call(e);
+            self.stool(mid + e * 2.6, centre + 0.42);
+            self.stool(mid + e * 2.6, centre - 0.42);
+            // Fare gates across the end of the platform, then glass doors.
             let g = mid + e * (st.half - 3.4);
-            let span = width - 2.7;
-            for i in (0..5).map(f64::from) {
-                let x = centre + (i - 2.) * span / 5.;
-                metro_gate(b, g, x, f, Body::Trim(Trim::Bronze), false, |s| (i % 2. != 0.) == (s != e));
-                let lane = span / 5. - 0.5;
-                if i == 2. && !WEB_LOOK {
-                    // The flaps of the lane people walk through are drawn in.
-                    for o in [-1., 1.] {
-                        b.box_(Mat::RUBBER, g, x + span / 10. + o * (lane / 2. + 0.08), f + 0.72, 0.14, 0.12, 0.08, 0x2b2e31);
-                    }
-                } else if i < 4. {
-                    b.box_(Mat::RUBBER, g, x + span / 10., f + 0.72, lane, 0.12, 0.08, 0x2b2e31);
-                }
-            }
+            let gates = Gates { b, gate: g, out: e, centre, right: b.course.dir, floor: f, half };
+            gates.row();
             super::kw_gimpo::gurae(b, g, e, centre, width, f);
-            let w = mid + e * (st.half - 0.35);
-            for i in (0..=5).map(f64::from) {
-                b.box_(Mat::STEEL, w, centre + (i / 5. - 0.5) * (width - 0.8), f + 1.32, 0.07, 2.64, 0.09, 0xb4b8ba);
-            }
-            b.box_(Mat::GLASS, w, centre, f + 1.3, width - 0.9, 2.5, 0.02, 0xb4cbc8);
-            b.box_(Mat::STEEL, w, centre, f + 2.6, width - 0.8, 0.12, 0.1, 0xb4b8ba);
-            b.box_(Mat::PAINT, w, centre, f + 1.06, width - 0.9, 0.09, 0.03, 0xb89b35);
-            b.box_(Mat::PAINT, w, centre, (f + 2.66 + roof) / 2., width - 0.8, roof - f - 2.6, 0.08, tint(fit.wall, 1.68));
-            b.box_(Mat::PAINT, w + e * 0.25, centre, (f + roof) / 2., width - 0.5, roof - f, 0.04, tint(fit.wall, 1.32));
-            b.box_(Mat::RUBBER, w + e * 0.2, centre, f + 1.15, 2.1, 2.3, 0.04, 0x2b2e31);
-            self.hang(mid + e * (st.half - 1.3), centre, labels.exit, 2.2, 0.4);
+            gates.doors(3.05, roof - f, tint(fit.wall, 1.6));
             // One guide strip runs across from door to door outside the totem and
             // meets another from the fare gates. Photos 6363, 19298 and 30561.
             let away = |q: f64| js::abs(q - mid - e * 8.6);

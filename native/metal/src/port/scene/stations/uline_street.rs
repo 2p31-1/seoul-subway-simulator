@@ -36,6 +36,11 @@ const SINGLE: [(&str, [f64; 2]); 5] = [
     ("U125", [-1., -4.]),
 ];
 
+/// The end of the hall that has the only flight, 1 towards Tapseok.
+pub fn single_end(code: &str) -> Option<f64> {
+    SINGLE.iter().find(|(id, _)| *id == code).map(|(_, [end, _])| *end)
+}
+
 fn plate(b: &Batch, st: &Platform, exit: u8, pole: bool) -> Mat {
     const EXIT: &str = "출입구";
     let name_of_key = format!("uline {}{exit} {}", if pole { "pole " } else { "exit " }, st.stop.code);
@@ -177,6 +182,21 @@ pub fn u_line_street(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64,
                 b.box_(Mat::PAINT, at(t), x + q, y + h / 2., 0.08, h, 0.08, RAIL);
             }
             b.box_(Mat::PAINT, at(0.1), x + q, base + h / 2., 0.08, h, 0.08, RAIL);
+            if !WEB_LOOK {
+                // Blue panes at the height of the head, all the way up (46005, 19051, 44717), over
+                // a concrete string beside the steps.
+                let pane = |t: f64, v: f64, y: f64, u: f64, low: f64, high: f64, key: Mat, color: u32| {
+                    let p = [(t, y + low), (v, u + low), (v, u + high), (t, y + high)].map(|(t, y)| b.coord(at(t), x + q, y));
+                    b.quad(key, p[0], p[1], p[2], p[3], color, 1.);
+                    b.quad(key, p[3], p[2], p[1], p[0], color, 1.);
+                };
+                line(q, 1.75, RAIL, 0.03, Mat::PAINT);
+                for (t, v, y, u) in [(0., 1.8, base, base), (1.8, 1.8 + run, base, foot)] {
+                    pane(t, v, y, u, 1.75, h, Mat::GLASS, SKY);
+                    pane(t, v, y, u, -0.42, 0.1, Mat::CEMENT, 0xb9bcbc);
+                }
+                continue;
+            }
             // Blue glass beside the lowest steps.
             let e = 1.8 + run * 0.72;
             let f = base - rise * 0.72;
@@ -201,8 +221,10 @@ pub fn u_line_street(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64,
             b.quad(Mat::GLASS, p[0], p[1], p[2], p[3], color, 1.);
             b.quad(Mat::GLASS, p[3], p[2], p[1], p[0], color, 1.);
         };
-        roof(0., 1.8, base + h + 0.05, base + h + 0.05, 0xb9d3df);
-        roof(1.8, 1.8 + run * 0.8, base + h + 0.05, base - rise * 0.8 + h + 0.05, 0xb9d3df);
+        // Clear blue (46001, 46005, 25066).
+        let sheet = if WEB_LOOK { 0xb9d3df } else { SKY };
+        roof(0., 1.8, base + h + 0.05, base + h + 0.05, sheet);
+        roof(1.8, 1.8 + run * 0.8, base + h + 0.05, base - rise * 0.8 + h + 0.05, sheet);
         let mouth = 1.8 + run + 0.9;
         let y = foot + h + 0.35;
         roof(1.8 + run * 0.62, mouth, y, y, SKY);

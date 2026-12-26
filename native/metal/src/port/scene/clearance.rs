@@ -6,6 +6,7 @@ use super::mapped_roads::mapped_axes;
 use super::other_lines::{CLEAR, along, dug};
 use super::way::{far_siding_at, gap_at, proportions, siding_at};
 use crate::seoul::map::l1::{calling_road, open_roads};
+use crate::seoul::map::leads;
 use crate::course::Course;
 use crate::js;
 use crate::seoul::seongsu::{seongsu_cell, yard_cell};
@@ -22,6 +23,8 @@ struct Sample {
     roof: f64,
     r: f64,
     rail: f64,
+    /// 선로인가. 승강장이 서는 자리를 비우려고 둔 것이면 거짓이다.
+    track: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Adjacent {
@@ -92,6 +95,7 @@ fn run(c: &Course, [from, to]: [f64; 2], top: f64, push: &mut dyn FnMut(Sample))
             offsets.extend(han.positions);
             offsets.extend(han_siding(c, d));
         }
+        let fillers = if station { [gap * 0.5, -3.6, gap + 3.6].map(|x| if x == gap || x == 0. { f64::NAN } else { x }) } else { [f64::NAN; 3] };
         if station && s.layout.as_deref() == Some("stacked") && c.line.shared && shared_route(c, s.d, 0.) {
             // One road at one platform, on the same side for both directions.
             offsets.push(3.6 * s.side.signum());
@@ -103,17 +107,17 @@ fn run(c: &Course, [from, to]: [f64; 2], top: f64, push: &mut dyn FnMut(Sample))
             let (x, z) = (p.x - p.dz * dx, p.z + p.dx * dx);
             // 두 선로의 높이가 다르면 옆 땅과 유치선은 가까운 쪽 선로의 높이를 따른다.
             let rail = if local == gap && gap != 0. { p.y + c.beside(d) } else { p.y };
-            push(Sample { x, z, rail, roof: rail + top, r: if station { 3.85 } else { 3.27 } });
+            push(Sample { x, z, rail, roof: rail + top, r: if station { 3.85 } else { 3.27 }, track: !fillers.contains(&local) });
         }
         for [x, rise] in open_roads(c, d).into_iter().flatten() {
             let p = c.place(d, x * c.layout_sign(d), 0.);
-            push(Sample { x: p.x, z: p.z, rail: p.y + rise, roof: p.y + rise + top, r: 3.27 });
+            push(Sample { x: p.x, z: p.z, rail: p.y + rise, roof: p.y + rise + top, r: 3.27, track: true });
         }
         // It lies on the level of the mains, the last of the roads above.
         if let (Some(x), Some(r)) = (calling_road(c, d), open_roads(c, d)) {
             let p = c.place(d, x * c.layout_sign(d), 0.);
             let rail = p.y + r[3][1];
-            push(Sample { x: p.x, z: p.z, rail, roof: rail + top, r: 3.27 });
+            push(Sample { x: p.x, z: p.z, rail, roof: rail + top, r: 3.27, track: true });
         }
         d += 3.;
     }
@@ -135,7 +139,7 @@ impl Clearance {
         for rows in junctions.into_iter().flatten() {
             for row in rows {
                 for [x, y, z, _] in row {
-                    push(Sample { x, z, rail: y, roof: y + top, r: 3.85 });
+                    push(Sample { x, z, rail: y, roof: y + top, r: 3.85, track: true });
                 }
             }
         }
@@ -144,10 +148,20 @@ impl Clearance {
             // that of the kerb, so that streets nearby keep to the ground.
             let rail = c.frame(c.stations.iter().find(|s| s.stop.code == "P144-1").expect("no Gwangmyeong").d).y;
             for [x, z] in gwangmyeong_yard::strips() {
-                push(Sample { x, z, rail, roof: rail + 14.2, r: 3. });
+                push(Sample { x, z, rail, roof: rail + 14.2, r: 3., track: false });
             }
         }
         run(c, past_ends(c, 180.), top, &mut push);
+        // 지축의 기지선. 구내 선로에 잇는 끝에서는 그 선로가 가려지지 않게 멈춘다.
+        for (i, lead) in super::jichuk::home(c).map_or(&[][..], leads).iter().enumerate() {
+            let c = super::jichuk::home(c).unwrap_or(c);
+            let [from, to] = lead.span();
+            for d in js::upto(from + 4., to, 3.) {
+                let p = c.place(d, lead.at(d) * c.layout_sign(d), 0.);
+                let rail = p.y - super::jichuk::fall(c, i, d);
+                push(Sample { x: p.x, z: p.z, rail, roof: rail + top, r: 3.27, track: true });
+            }
+        }
         // 옹벽 사이로 내려가는 옆 노선. 두 노선의 장면에서 같은 땅과 건물이 보이게 한다.
         for (o, span) in dug(c) {
             run(&o, span, top, &mut push);
@@ -162,6 +176,12 @@ impl Clearance {
             }
         }
         Self { bins, ..Self::default() }
+    }
+    /// 달리는 노선의 선로 가운데가 이 자리에서 `room` 안을 지나는가. 표본은 3 m마다 있다.
+    pub fn on_track(&self, x: f64, z: f64, room: f64) -> bool {
+        let bin = |a: f64| js::floor(a / SIZE) as i64;
+        let cells = (bin(x - room)..=bin(x + room)).flat_map(|a| (bin(z - room)..=bin(z + room)).map(move |b| cell(a as f64, b as f64)));
+        cells.filter_map(|at| self.bins.get(&at)).flatten().any(|p| p.track && js::hypot(&[p.x - x, p.z - z]) < room)
     }
     pub fn adjacent(&self, x: f64, z: f64) -> Adjacent {
         let mut out = Adjacent { distance: 60., height: 0. };

@@ -103,6 +103,19 @@ pub fn escalators(b: &Batch, start: f64, way: f64, run: f64, u: f64, f: f64, top
     }
 }
 
+/// Two benches end to end: a dark red plank in a grey frame between blocks of
+/// pale granite, with a low arm rest halfway (6325, 6331, 6333).
+pub fn stone_benches(b: &Batch, d: f64, x: f64, f: f64) {
+    for o in [-1.13, 1.13] {
+        for k in [-0.98, 0.98] {
+            b.box_(mat("paving"), d + o + k, x, f + 0.21, 0.46, 0.42, 0.26, 0xc4c2bc);
+        }
+        b.box_(Mat::BASE, d + o, x, f + 0.35, 0.42, 0.09, 1.7, 0x55575a);
+        b.box_(Mat::PAINT, d + o, x, f + 0.41, 0.4, 0.04, 1.7, 0x8c4a37);
+        b.box_(Mat::STEEL, d + o, x, f + 0.5, 0.3, 0.14, 0.08, 0xb4b7b8);
+    }
+}
+
 /// Square column of ivory panels on a granite foot (6326, 18697), `s` towards
 /// the track. It carries the narrow name board.
 pub fn panel_column(b: &Batch, d: f64, u: f64, f: f64, top: f64, plate: Option<(Mat, f64)>) {

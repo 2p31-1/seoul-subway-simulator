@@ -1,6 +1,9 @@
 //! `src/scene/stations/gwanggyo.ts`.
+use crate::canvas::{Pen, css};
+use crate::geom::v3;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
+use crate::scene::concourse::{rect, write};
 use crate::scene::geometry::*;
 use crate::scene::signs::Signs;
 use crate::scene::way::gap_at;
@@ -63,6 +66,75 @@ pub fn gwanggyo_walls(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, f: f64, steel
             let d = a + i * pitch;
             b.rod(Mat::STEEL, b.coord(d, x, f + 0.92), b.coord(d, x - s * 0.2, f + 0.92), 0.018, 0xa9adae, 0.);
         }
+    }
+}
+
+/// The name panel on the windows above the handrails: a purple sheet of glass
+/// between two sheets of pink flowers (19408, 46509). The next station is
+/// written on the side towards it, so to the right on one wall (19408) and to
+/// the left on the other (46509). `x` is the plane of the windows and `s` the
+/// side they stand on. The sizes are estimates.
+pub fn name_panel(b: &Batch, d: f64, x: f64, s: f64, f: f64) -> bool {
+    if WEB_LOOK {
+        return false;
+    }
+    const WIDE: f64 = 2.5;
+    const HIGH: f64 = 0.9;
+    // Whether Gwanggyo Jungang lies to the right of a person who faces the wall.
+    let o = b.coord(d, x, 0.);
+    let (east, front) = (b.coord(d + 1., x, 0.) - o, b.coord(d, x - s * 0.1, 0.) - o);
+    let at = |code: &str| b.course.stations.iter().find(|st| st.stop.code == code).map(|st| st.d);
+    let ahead = at("D18").zip(at("D19")).is_some_and(|(next, here)| next > here);
+    let right = (v3(0., 1., 0.).cross(front).dot(east) > 0.) == ahead;
+    let (name, near) = if right { ("Gwanggyo name panel right", 730.) } else { ("Gwanggyo name panel left", 520.) };
+    let key = super::nine_desk::sign(b, name, 1250., 450., 0.95, |p| {
+        flowers(p, 1250., 450.);
+        rect(p, "#8f3a94", 338., 0., 574., 450.);
+        for (x, y) in [(358., 20.), (892., 20.), (358., 430.), (892., 430.)] {
+            p.set_fill_style(css("#c9cbcc"));
+            p.begin_path();
+            p.arc(x, y, 8., 0., PI * 2.);
+            p.fill();
+        }
+        write(p, "D19", 400., 70., 36., 90., "#cdb5d2", 500);
+        write(p, "광   교", 625., 106., 100., 330., "#fff", 700);
+        write(p, "(경기대)", 625., 184., 48., 260., "#fff", 700);
+        write(p, "Gwanggyo (Kyonggi Univ.)", 625., 230., 30., 380., "#fff", 500);
+        write(p, "光敎 (京畿大)", 625., 266., 26., 260., "#fff", 500);
+        write(p, "광교중앙 (아주대)", near, 336., 40., 320., "#fff", 700);
+        write(p, "Gwanggyo Jungang (Ajou Univ.)", near, 376., 24., 320., "#fff", 500);
+        write(p, "光敎中央 (亞洲大)", near, 410., 22., 260., "#fff", 500);
+    });
+    let y = f + 1.01 + HIGH / 2.;
+    b.box_(Mat::STEEL, d, x - s * 0.112, y, 0.012, HIGH + 0.04, WIDE + 0.04, 0xc3c7c8);
+    b.face(key, d, x - s * 0.122, y, WIDE, HIGH, -s * HALF, WHITE, 0.);
+    true
+}
+
+/// Six petals round every point of a lattice of triangles, tip to tip.
+fn flowers(p: &Pen, w: f64, h: f64) {
+    const LONG: f64 = 45.;
+    const ROW: f64 = LONG * 2. * 0.866;
+    rect(p, "#8e2a68", 0., 0., w, h);
+    let mut j = 0.;
+    while j * ROW < h + ROW {
+        let mut i = 0.;
+        while i * LONG * 2. < w + LONG * 2. {
+            let (x, y) = ((i + j % 2. / 2.) * LONG * 2., j * ROW);
+            for k in 0..6 {
+                let t = PI / 3. * f64::from(k);
+                let at = |r: f64, turn: f64| (x + r * js::cos(t + turn), y + r * js::sin(t + turn));
+                let ((u, v), (l, m), (q, n)) = (at(LONG, 0.), at(LONG * 0.55, -0.5), at(LONG * 0.55, 0.5));
+                p.set_fill_style(css(if k % 2 == 0 { "#c98ab0" } else { "#ad5a8b" }));
+                p.begin_path();
+                p.move_to(x, y);
+                p.quadratic_curve_to(l, m, u, v);
+                p.quadratic_curve_to(q, n, x, y);
+                p.fill();
+            }
+            i += 1.;
+        }
+        j += 1.;
     }
 }
 

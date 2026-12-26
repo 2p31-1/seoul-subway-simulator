@@ -19,6 +19,7 @@ use super::stations::yeoju_yard::yeoju_roads;
 use super::signal_traffic::{aspect_on, gyeongin_road, Aspect, Road, SignalState};
 use super::turnout::rail_centre;
 use super::red_footbridge::red_footbridge;
+use super::banwol_crossings::banwol_crossings;
 use super::way::{gap_at, is_tube, side_roads, siding_at};
 use super::wayside_boards::{identifier, kilopost, lens, marker};
 use super::wayside_plan::{Beacon, BeaconKind, Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
@@ -32,6 +33,7 @@ use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::{Mat, WEB_LOOK};
 use crate::model::{Draw, Instance, Model, ModelId, SceneSink, Shape};
+use crate::seoul::seongsu::seongsu_axes;
 use crate::seoul::track_spacing::shared_route;
 
 // One colour buffer per track batch. Only its small lens collection changes
@@ -269,9 +271,16 @@ pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
     out.extend(yeoju_roads(c, d));
     if joins {
         out.extend(join_axes(c, d));
+        out.extend(yard_axes(c, d));
         out.extend(spur_axes(c, d));
     }
     out
+}
+/// The roads on either side of Seongsu apart from the two of the course itself, which that
+/// drawing may lay a few centimetres away from `gap_at`.
+fn yard_axes(c: &Course, d: f64) -> impl Iterator<Item = f64> + use<> {
+    let gap = gap_at(c, d);
+    seongsu_axes(c, d).into_iter().filter(move |x| x.abs() > 0.3 && (x - gap).abs() > 0.3)
 }
 /// Whether a mast at world coordinates would stand on a road.
 pub fn on_road(c: &Course, x: f64, z: f64, near: f64) -> bool {
@@ -374,8 +383,9 @@ pub(super) fn post_beside(c: &Course, d: f64, reverse: bool, margin: f64, height
         rails.extend(drawn);
     }
     // The third road of Sinnonhyeon and VHS Medical Center and its stub,
-    // between the points and the platforms.
-    let loops = loop_roads(c, d);
+    // between the points and the platforms, and the outer roads of Seongsu.
+    let mut loops = loop_roads(c, d);
+    loops.extend(yard_axes(c, d));
     rails.extend(&loops);
     // The roads of other lines on the shared map.
     if c.line.shared {
@@ -933,6 +943,16 @@ impl Lamps {
         changed
     }
 }
+/// Draw equipment of a direction at the level of its own rails. The opposite road
+/// may climb or fall apart from the player's, and its rails are laid the same way.
+fn on_own_level(b: &Batch, d: f64, reverse: bool, draw: impl FnOnce()) {
+    let c = &b.course;
+    if reverse && c.beside(d) != 0. && running_axis(c, d, true).is_some_and(|x| x != 0.) {
+        b.raised((BESIDE, |c, _, d| c.beside(d)), draw);
+    } else {
+        draw();
+    }
+}
 /// Fills the batch and returns its lamps, if it has any.
 pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
     let c = &b.course;
@@ -940,6 +960,7 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
         return None;
     }
     red_footbridge(b, a, z, gap_at(c, (a + z) / 2.) / 2.);
+    banwol_crossings(b, a, z);
     for beacon in super::props::placing::starting_coils(c, a, z) {
         super::props::placing::lay(b, &beacon);
     }
@@ -952,12 +973,7 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
                 if super::props::placing::replaced(c, beacon) {
                     continue;
                 }
-                // Where the other road lies at a level of its own, so do its beacons.
-                if beacon.reverse && c.beside(beacon.d) != 0. {
-                    b.raised((BESIDE, |c, _, d| c.beside(d)), || receiver(b, beacon));
-                } else {
-                    receiver(b, beacon);
-                }
+                on_own_level(b, beacon.d, beacon.reverse, || receiver(b, beacon));
                 continue;
             }
             WaysideSite::Signal(h) => h.d,
@@ -1011,7 +1027,7 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
                 let x = post_position(c, d, h.reverse, if tunnel { 0.27 } else { 0.231 }, top, false);
                 let road = gyeongin_road(c, d, false);
                 if let Some(x) = x {
-                    housing(b, h, x, &mut cluster, road, false);
+                    on_own_level(b, d, h.reverse, || housing(b, h, x, &mut cluster, road, false));
                 }
                 // The two central tracks are present only on the four-track part
                 // of the line. Fit a separate head on the left of each approach.

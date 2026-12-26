@@ -15,6 +15,7 @@ mod parts;
 mod sedan;
 pub mod service;
 mod shape;
+pub mod street;
 mod truck;
 mod utility;
 mod wheels;

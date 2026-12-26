@@ -44,6 +44,8 @@ fn cell(x: f64) -> i32 {
     (x / 128.).floor() as i32
 }
 pub const HAN_LEVEL: f64 = 5.7;
+/// 군자교 밑. 여기까지는 중랑천도 `streams`의 물길이다(scripts/seoul/streams.py의 JOIN).
+pub const JOIN: f64 = 656.;
 /// The 4096 m tile and the 16 m cell of a cell centre.
 pub fn texel(x: f64, z: f64) -> ((i32, i32), usize) {
     let (column, row) = ((x / 16.).floor() as i32, (z / 16.).floor() as i32);
@@ -269,6 +271,10 @@ impl SeoulWater {
     pub fn han_water(&self, x: f64, z: f64) -> bool {
         self.han.wet(x, z)
     }
+    /// 가까이에서 이 자료로 그리는 중랑천의 물가까지. 군자교 위쪽은 `streams`가 그린다.
+    fn stream_shore(&self, x: f64, z: f64) -> f64 {
+        if z < JOIN && !WEB_LOOK { f64::INFINITY } else { self.jangam.shore(x, z) }
+    }
     pub fn tidal_shore(&self, x: f64, z: f64) -> f64 {
         if !(-35700. ..=-33450.).contains(&x) || !(1340. ..=3100.).contains(&z) {
             return f64::INFINITY;
@@ -282,7 +288,7 @@ impl SeoulWater {
     pub fn river_surface(&self, x: f64, z: f64) -> f64 {
         if self.han_shore(x, z) <= 14. {
             HAN_LEVEL
-        } else if self.jangam.shore(x, z) <= 13. {
+        } else if self.stream_shore(x, z) <= 13. {
             stream_level(z)
         } else if let Some(s) = cheonggye(x, z).filter(|s| !WEB_LOOK && s.shore < 1.) {
             s.stage
@@ -294,7 +300,11 @@ impl SeoulWater {
     }
     /// The land cover along EverLine, with Gyeongancheon alone.
     pub fn everline(&self) -> &RiverCover {
-        self.everline.get_or_init(|| gyeongan_cover(&Cover::open()))
+        self.everline.get_or_init(|| {
+            let mut out = gyeongan_cover(&Cover::open());
+            super::streams::dry(&mut out, |_, _| false);
+            out
+        })
     }
     pub fn river_cover(&self, tiles: &Cover) -> RiverCover {
         let mut out = RiverCover { cover: tiles.clone(), shore: tiles.clone() };
@@ -314,6 +324,8 @@ impl SeoulWater {
         out.clear_land([-2040., 5208., -1368., 5544.], 1, |x, z| !self.han_water(x, z));
         if !WEB_LOOK {
             cheonggye_cover(self, &mut out);
+            // 군자교 아래의 중랑천은 물로 남긴다.
+            super::streams::dry(&mut out, |x, z| self.stream_shore(x, z) <= 14.);
         }
         out
     }
@@ -321,6 +333,15 @@ impl SeoulWater {
     // Bring both banks to the same stage as the rendered surface, tapering
     // to the original 32 m terrain mesh outside the immediate channel.
     pub fn river_bed(&self, c: &Course, x: f64, z: f64, h: f64) -> f64 {
+        let h = if WEB_LOOK { h } else { super::streams::levee(x, z).map_or(h, |y| js::max(h, y)) };
+        self.bed_with(c, x, z, h, self.stream_shore(x, z))
+    }
+    /// 멀리서 보는 땅에는 `streams`의 물길이 없다. 중랑천 전체를 이 자료로 눌러 물낯이 보이게 한다.
+    pub fn far_bed(&self, c: &Course, x: f64, z: f64, h: f64) -> f64 {
+        self.bed_with(c, x, z, h, self.jangam.shore(x, z))
+    }
+    /// `u`는 중랑천의 물가까지.
+    fn bed_with(&self, c: &Course, x: f64, z: f64, h: f64, u: f64) -> f64 {
         if c.line.code == "Kk" {
             return gyeongan_bed(x, z, h);
         }
@@ -348,7 +369,6 @@ impl SeoulWater {
         let mut stream = false;
         if x > 5800. && x < 9200. && z > -16450. && z < 2500. {
             // Both channels overlap at the confluence. The deeper one shapes the bed.
-            let u = self.jangam.shore(x, z);
             if u < d {
                 d = u;
                 stream = true;
@@ -359,7 +379,11 @@ impl SeoulWater {
         }
         let stage = if stream { stream_level(z) } else { HAN_LEVEL };
         let bed = stage + js::max(if stream { -2.2 } else { -12. }, 0.1 * (d - if stream { 6. } else { 0. }));
-        let y = bed + (h - bed) * smoothstep(32., 64., d);
+        // 중랑천의 둔치는 물가에서 바로 올라선다(사진 56236). 멀리까지 누르면 옆의 길이 땅에서 뜬다.
+        let [near, far] = if stream && !WEB_LOOK { [14., 40.] } else { [32., 64.] };
+        let y = bed + (h - bed) * smoothstep(near, far, d);
+        // 표고가 물길을 읽은 자리에서도 둔치는 물보다 높다.
+        let y = if stream && !WEB_LOOK { js::max(y, js::min(bed, stage + 0.8)) } else { y };
         if !stream && d > 8. { ttukseom_ground(x, z, y, d) } else { y }
     }
 }
@@ -377,7 +401,10 @@ pub fn seoul_water(water: &SeoulWater, stream: bool) -> Geometry {
     let shapes: Vec<_> = channel.surface.iter().map(shape).collect();
     let mut geometry = ShapeGeometries(&shapes, 12).rotate_x(-js::PI / 2.);
     for v in &mut geometry.vertices {
-        let level = if stream { stream_level(v.position[2] as f64) } else { v.position[1] as f64 + HAN_LEVEL };
+        let z = v.position[2] as f64;
+        // 군자교 위쪽의 물낯은 멀리서만 보인다. 가까이에서는 `streams`의 물 밑에 숨는다.
+        let under = if z < JOIN && !WEB_LOOK { 0.35 } else { 0. };
+        let level = if stream { stream_level(z) - under } else { v.position[1] as f64 + HAN_LEVEL };
         v.position[1] = level as f32;
     }
     geometry.bound()

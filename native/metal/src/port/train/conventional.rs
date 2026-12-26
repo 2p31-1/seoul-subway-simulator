@@ -33,7 +33,7 @@ fn chassis(m: &CoachMesh, spacing: f64) {
 
 /// Whose wordmark the locomotive and its coaches wear. They have a slot of
 /// their own, and share the one of the commuter trains while it is empty.
-fn lettering() -> Operator {
+pub(in crate::train) fn lettering() -> Operator {
     let own = book().get(Operator::Intercity).own(Slot::Word).is_some();
     if own { Operator::Intercity } else { Operator::Rail }
 }

@@ -1,25 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
-import {device,reportAddress,soundState,words} from '../src/report.ts'
-
-const read=address=>{
-  const url=new URL(address)
-  return {page:url.origin+url.pathname,title:url.searchParams.get('title'),body:url.searchParams.get('body')}
-}
-
-test('the app writes the same address',()=>{
-  // native/metal/src/ui/native/report.rs has the same facts.
-  const facts={line:'3호선 & #1',bound:'오금행',station:'옥수 → 압구정',view:words.ko.views.free,sound:"100% '가' (나)\n+?=/😀"}
-  const address=reportAddress(words.ko,facts)
-  assert.equal(address,readFileSync(new URL('../native/metal/src/ui/native/report-address.txt',import.meta.url),'utf8').trimEnd())
-  const {page,title,body}=read(address)
-  assert.equal(page,'https://github.com/2p31-1/seoul-subway-simulator/issues/new')
-  assert.equal(title,'문제 신고: 3호선 & #1 오금행')
-  assert.ok(body.endsWith("### 앱과 기기\n- 노선: 3호선 & #1\n- 방향: 오금행\n- 역: 옥수 → 압구정\n- 시점: 걷기\n- 소리: 100% '가' (나)\n+?=/😀\n"),body)
-  // GitHub refuses addresses above about 8,000 characters.
-  assert.ok(reportAddress(words.ko,{...facts,sound:'가'.repeat(5000)}).length<6000)
-})
+import {device,soundState,words} from '../src/report.ts'
 
 test('all languages have all words',()=>{
   const keys=o=>Object.entries(o).flatMap(([k,v])=>typeof v==='object'?keys(v).map(s=>k+'.'+s):[k])

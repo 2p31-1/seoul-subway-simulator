@@ -78,8 +78,11 @@ fn gap(a: &[f64], b: &[f64]) -> f64 {
 /// many metres out of place. `scale` is the size of the picture. The shares
 /// are guesses that hold up side by side with the whole mesh.
 fn differs(a: &Look, b: &Look, wide: f64, scale: f64) -> f64 {
+    // A share of the wrong bone moves cloth as far as it is from the joint,
+    // when that bends, however short the stretch is.
+    let bent = 0.02 * gap(&a.bones, &b.bones);
     let shade = 0.25 * gap(&unit(a.normal), &unit(b.normal)) + 0.35 * gap(&a.colour, &b.colour) + 0.15 * gap(&a.mark, &b.mark) + 0.15 * gap(&a.bones, &b.bones);
-    shade * wide + 0.6 * scale * gap(&a.uv, &b.uv)
+    shade * wide + bent + 0.6 * scale * gap(&a.uv, &b.uv)
 }
 /// Shares of the corners in the point of a triangle next to `at`.
 fn within([a, b, c]: [V3; 3], at: V3) -> (f64, [f64; 3]) {
@@ -261,7 +264,7 @@ impl<'a> Folding<'a> {
         let apart = length(sub(from, to));
         let one = |(mine, other): &(u32, u32)| {
             // The new triangle that covers the place, on this side of a seam.
-            let mut best: Option<(f64, [(u32, f64); 3], f64)> = None;
+            let mut best: Option<(f64, [(u32, f64); 3], f64, f64)> = None;
             for t in &self.around[a as usize] {
                 let own = self.triangles[*t as usize];
                 if !own.contains(mine) || self.places(*t).contains(&b) {
@@ -275,12 +278,18 @@ impl<'a> Folding<'a> {
                     let turn = gap(&uv(new[0]), &uv(new[1])) + gap(&uv(new[1]), &uv(new[2]));
                     let long = length(sub(at[0], at[1])) + length(sub(at[1], at[2]));
                     let scale = if turn > 1e-9 { long / turn } else { 0. };
-                    best = Some((inside, std::array::from_fn(|i| (new[i], shares[i])), scale));
+                    best = Some((inside, std::array::from_fn(|i| (new[i], shares[i])), scale, long));
                 }
             }
             let own = look(self.g, &[(*mine, 1.)]);
             match best {
-                Some((_, shares, scale)) => differs(&own, &look(self.g, &shares), apart, scale),
+                Some((_, shares, scale, long)) => {
+                    let new = look(self.g, &shares);
+                    // A shade that is quite wrong here is so all over the new triangle: the dark
+                    // edge turned in under a hem would run far up the skirt.
+                    let stain = (gap(&own.colour, &new.colour) - 0.12).max(0.) * 0.10 * long;
+                    differs(&own, &new, apart, scale) + stain
+                }
                 None => differs(&own, &look(self.g, &[(*other, 1.)]), apart, 0.),
             }
         };
@@ -429,6 +438,7 @@ impl Rack {
                 ends[k * step][lod] = [from, mesh.indices.len() as u32];
             }
             mesh.vertices.extend_from_slice(&whole.vertices);
+            super::surface_detail::apply(first + k * step, whole, &mut mesh.vertices[base as usize..]);
         }
         mesh.extra = (0..some().next().unwrap().extra.len())
             .map(|k| {
@@ -453,6 +463,7 @@ impl Rack {
 #[cfg(test)]
 mod tests {
     use super::super::portrait::{self, Layer};
+    use super::super::rig::add;
     use super::*;
     use rayon::prelude::*;
 
@@ -514,7 +525,18 @@ mod tests {
             let (skin, hair) = (0, LAYERS.iter().position(|l| *l == Layer::Hair).unwrap());
             // The depth of the skin and of the hair along each ray.
             let depths = |lod: Option<usize>| -> Vec<[f64; 2]> {
-                let sheets = [of(skin, lod), of(hair, lod)];
+                // Every ray goes through one point, so it only meets a triangle
+                // whose cone around that point it is in, ahead or behind.
+                let sheets = [of(skin, lod), of(hair, lod)].map(|list| {
+                    let cone = |t: &[V3; 3]| {
+                        let to = t.map(|p| unit(sub(p, [0., 1.60, 0.])));
+                        let axis = unit(add(add(to[0], to[1]), to[2]));
+                        let least = to.iter().map(|d| dot(*d, axis)).fold(1., f64::min);
+                        // A cone wider than that says nothing.
+                        (axis, if least > 0.2 { least - 1e-6 } else { -1. })
+                    };
+                    list.into_iter().map(|t| (cone(&t), t)).collect::<Vec<_>>()
+                });
                 (0..rays)
                     .into_par_iter()
                     .map(|i| {
@@ -524,7 +546,10 @@ mod tests {
                         let out = [r * seoul_math::cos(a), y, r * seoul_math::sin(a)];
                         let from = [out[0] * 0.4, 1.60 + out[1] * 0.4, 0.4 * out[2]];
                         let ray = scale(out, -1.);
-                        [0, 1].map(|k| sheets[k].iter().filter_map(|t| portrait::meet(from, ray, t)).fold(f64::MAX, f64::min))
+                        [0, 1].map(|k| {
+                            let near = sheets[k].iter().filter(|((axis, least), _)| dot(*axis, out).abs() >= *least);
+                            near.filter_map(|(_, t)| portrait::meet(from, ray, t)).fold(f64::MAX, f64::min)
+                        })
                     })
                     .collect()
             };

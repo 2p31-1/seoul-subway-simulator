@@ -153,14 +153,14 @@ fn world(p: vec3f) -> vec3f {
     return found;
 }
 
-@fragment fn blend(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
-    let at = vec2i(pixel.xy);
-    let here = textureLoad(image, at, 0);
-    let gloss = 1. - here.a;
-    if gloss < .02 { return vec4f(here.rgb, 1.); }
-    let z = away(at);
-    let p = place(pixel.xy, z);
-    let n = facing(at, p);
+// 비친 것을 흐리는 크기와 방향. 제 크기의 화소 단위다.
+struct Spread {
+    shape: vec2f,
+    axis: vec2f,
+};
+fn spread(at: vec2f, p: vec3f, gloss: f32) -> Spread {
+    let z = -p.z;
+    let n = facing(vec2i(at), p);
     let level = abs(dot(n, c.up.xyz));
     // 덜 닦인 면일수록 넓게 흐린다. 바닥에서는 비친 등이 보는 쪽으로 길게 늘어난다.
     let blur = mix(.030, .0022, smoothstep(.1, .9, gloss)) * c.size.y / (1. + .10 * z) + 1.;
@@ -169,19 +169,50 @@ fn world(p: vec3f) -> vec3f {
     let shape = (mix(vec2f(1.), vec2f(.55, 1.9), level) + panel * vec2f(-.4, 2.2)) * blur;
     let lean = length(n.xy);
     let axis = select(vec2f(0., 1.), n.xy / max(lean, .001), lean > .05);
-    let turn = hash(pixel.xy) * 6.2832;
+    return Spread(shape, axis);
+}
+
+// 절반 크기에서 한 방향씩 두 번 흐린다. 화소마다 같은 자리를 읽어 알갱이가 생기지 않고, 움직여도 지글거리지
+// 않는다. 흩은 점으로 원을 읽으면 넓게 흐리는 거친 면에서 화소마다 비친 등에 걸리는 점의 수가 달라졌다.
+fn smear(pixel: vec2f, second: bool) -> vec4f {
+    let at = pixel * 2.;
+    let here = textureLoad(image, vec2i(pixel) * 2, 0).a;
+    let gloss = 1. - here;
+    if gloss < .02 { return vec4f(0.); }
+    let z = away(vec2i(pixel) * 2);
+    let s = spread(at, place(at, z), gloss);
+    let way = select(s.axis, vec2f(s.axis.y, -s.axis.x), second);
+    let reach = select(s.shape.y, s.shape.x, second);
     var sum = vec4f(0.);
     var weight = 0.;
-    for (var i = 0; i < 14; i++) {
-        let a = f32(i) * 2.39996 + turn;
-        let spot = vec2f(cos(a), sin(a)) * sqrt((f32(i) + .5) / 14.) * shape;
-        let to = pixel.xy + spot.y * axis + spot.x * vec2f(axis.y, -axis.x);
+    for (var i = -6; i <= 6; i++) {
+        let f = f32(i) / 6.;
+        let to = at + way * f * reach;
         let other = textureLoad(image, clamp(vec2i(to), vec2i(0), vec2i(c.size) - 1), 0).a;
-        let w = 1. - smoothstep(.04, .22, abs(other - here.a));
+        let w = exp(-2.2 * f * f) * (1. - smoothstep(.04, .22, abs(other - here)));
         sum += textureSampleLevel(hits, smp, to / c.size, 0.) * w;
         weight += w;
     }
-    sum /= max(weight, .001);
+    return sum / max(weight, .001);
+}
+
+@fragment fn soften(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
+    return smear(pixel.xy, false);
+}
+
+@fragment fn widen(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
+    return smear(pixel.xy, true);
+}
+
+@fragment fn blend(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
+    let at = vec2i(pixel.xy);
+    let here = textureLoad(image, at, 0);
+    let gloss = 1. - here.a;
+    if gloss < .02 { return vec4f(here.rgb, 1.); }
+    let z = away(at);
+    let p = place(pixel.xy, z);
+    let n = facing(at, p);
+    let sum = textureSampleLevel(hits, smp, pixel.xy / c.size, 0.);
     let grazing = pow(1. - saturate(dot(normalize(-p), n)), 5.);
     // 광택이 약하면 거친 면이라 옆에서 보아도 거울이 되지 않는다.
     let share = (.045 + .11 * gloss + mix(.42, .85, gloss) * grazing) * smoothstep(0., .25, gloss) * (1. - smoothstep(60., 90., z));

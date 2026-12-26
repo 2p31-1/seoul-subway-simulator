@@ -3,7 +3,7 @@ use crate::geom::*;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::ballast::concrete_tie;
-use crate::scene::catenary::{ORIGIN, SPAN};
+use crate::scene::wire_spans::between;
 use crate::scene::geometry::{Batch, Random, random, tint};
 use crate::scene::han::{han_layout, han_siding, on_han};
 use crate::scene::seoul_facades::{FOLIAGE, tree};
@@ -221,8 +221,8 @@ pub fn yard_supplies(b: &Batch, a: f64, z: f64) {
         // Tie the site to the station and use a single streaming owner. Shift
         // only enough to clear a portal footing, including on the reverse run.
         let target = h.noryangjin + c.dir * metres;
-        let phase = target - ORIGIN - js::floor((target - ORIGIN) / SPAN) * SPAN;
-        let d = target + js::max(7., js::min(SPAN - 7., phase)) - phase;
+        let [before, after] = between(c, target);
+        let d = js::max(before + 7., js::min(after - 7., target));
         if d < a || d >= z {
             continue;
         }

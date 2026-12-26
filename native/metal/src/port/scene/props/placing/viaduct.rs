@@ -63,12 +63,17 @@ fn seen(c: &Course, d: f64) -> Option<[u32; 2]> {
 fn round(c: &Course, d: f64) -> bool {
     seen(c, d).is_some_and(|s| SEEN_4.contains(&s) || s == [210, 211] && &*c.nearest(d).stop.code == "210")
 }
-/// Whether the column at `d` is round.
+/// Whether the column at `d` is round. All of the EverLine follows the stretch at Bopyeong
+/// (46588, 46589). The other stretches are an estimate.
 pub(crate) fn round_pier(c: &Course, d: f64) -> bool {
-    !WEB_LOOK && round(c, d)
+    !WEB_LOOK && (round(c, d) || c.line.code == "Kk")
 }
 pub(crate) fn round_color(c: &Course) -> u32 {
-    if c.line.code == "K4" { GREY } else { BLUE }
+    match &*c.line.code {
+        "K4" => GREY,
+        "Kk" => 0xb7b3a9,
+        _ => BLUE,
+    }
 }
 
 /// A beam on one or two columns whose underside falls towards each of them.

@@ -37,6 +37,12 @@ fn own(l: &Look, n: f64) -> f64 {
     ((l.phase * (7.31 + 4.17 * n) + 0.37 * n) % 1.) * 2. - 1.
 }
 
+/// Shoulders hang lower than those of the resting figure, on some more than
+/// on others. By eye from people in photographs.
+fn slope(l: &Look) -> f64 {
+    -0.028 - 0.008 * own(l, 8.)
+}
+
 fn dot2([a, b]: [f64; 2]) -> f64 {
     a * a + b * b
 }
@@ -70,8 +76,8 @@ impl Legs {
         }
         let free = !lap && !tied && !l.senior && l.hem > 0.80;
         match (l.phase * 23.7) % 1. {
-            v if v < 0.16 && free => Self::Knees,
-            v if v < 0.34 && !tied => Self::Ankles,
+            v if v < 0.26 && free => Self::Knees,
+            v if v < 0.44 && !tied => Self::Ankles,
             _ => Self::Apart,
         }
     }
@@ -134,7 +140,7 @@ pub fn seated(l: &Look, t: f64, lap: bool) -> Stance {
         knees,
         hands: [Hold::Hang { swing: 0.3, out: 0., bend: 1. }; 2],
         fingers: Fingers::Loose,
-        shrug: 0.,
+        shrug: slope(l),
         load: None,
     };
     load::seated(&mut out, l);
@@ -151,7 +157,7 @@ pub fn seated(l: &Look, t: f64, lap: bool) -> Stance {
         }
         let (at, turn) = match l.bag {
             Some(bag) if lap => {
-                let (at, turn) = laps::on_bag(bag % PADDED, side, h);
+                let (at, turn) = laps::on_bag(bag % PADDED, side, h, &l.pieces);
                 (add(out.hips, at), turn)
             }
             _ => {
@@ -264,7 +270,7 @@ pub fn standing(l: &Look, t: f64, ride: f64) -> Stance {
         knees: [0.12; 2],
         hands: [Hold::Hang { swing: 0.03, out: 0.03, bend: 0.18 }, Hold::Hang { swing: 0.05, out: 0.03, bend: 0.22 }],
         fingers: Fingers::Loose,
-        shrug: 0.,
+        shrug: slope(l),
         load: None,
     };
     let shoulders = [hips[0], hips[1] + (REST[arm(0, 1)][1] - REST[leg(0, 0)][1]) * h, hips[2] + 0.3 * out.trunk[0] * h];
@@ -329,6 +335,7 @@ pub fn strapped(l: &Look, t: f64, ride: f64, bar: V3) -> Stance {
     // The other hand hangs when both were clasped or in the pockets.
     if out.fingers == Fingers::Strap {
         out.hands[1] = Hold::Hang { swing: 0.05, out: 0.03, bend: 0.22 };
+        around(&mut out, l);
     }
     out
 }
@@ -449,6 +456,7 @@ pub fn strolling(l: &Look, w: &Walk, t: f64) -> Stance {
         stoop: if l.senior { 0.16 } else { 0.02 + 0.05 * ((l.phase * 7.1) % 1.) },
     };
     let mut out = super::gait::striding(&l.build, w, &c);
+    out.shrug = slope(l);
     out.head[1] += 0.14 * drift(t * 0.4, l.phase, 3.);
     if l.habit == Habit::Watching {
         let h = l.build.height;
@@ -457,8 +465,19 @@ pub fn strolling(l: &Look, w: &Walk, t: f64) -> Stance {
         out.fingers = Fingers::Watching;
         out.head[0] += 0.34;
     }
+    around(&mut out, l);
     load::walking(&mut out, l, w.stair, w.swing, w.pace);
     out
+}
+/// The right arm hangs outside a bag on that hip and goes round it as it
+/// swings forward.
+fn around(s: &mut Stance, l: &Look) {
+    if l.bag.is_none_or(|b| b % PADDED != 3) {
+        return;
+    }
+    if let Hold::Hang { swing, out, .. } = &mut s.hands[1] {
+        *out += 0.07 + 0.10 * ease((*swing + 0.15) / 0.45);
+    }
 }
 /// The step somebody takes at their own speed.
 pub fn step(l: &Look) -> f64 {
@@ -471,6 +490,29 @@ mod tests {
     use super::super::rig::{BONES, FINGERS, FORE, HAND, dot, length};
     use super::*;
 
+    /// A wrist bends about 35 degrees sideways and 65 up and down.
+    #[test]
+    fn hands_at_rest_follow_the_forearms() {
+        let mut seen = [0; 2];
+        for who in 0..600 {
+            let l = look(who, who % 7 == 0);
+            let lap = l.bag.is_some();
+            let s = seated(&l, 3., lap);
+            let k = Skeleton::new(&l.build, &s);
+            for side in 0..2 {
+                if s.fingers != Fingers::Resting && (s.fingers != Fingers::Watching || side == 1) {
+                    continue;
+                }
+                let wrist = arm(side, HAND);
+                let fore = unit(sub(k.at[wrist], k.at[arm(side, FORE)]));
+                let [along, across, back] = hand::axes(side).map(|v| dot(k.turn[wrist].apply(v), fore));
+                let [sideways, up] = [across, back].map(|v| v.atan2(along).to_degrees().abs());
+                assert!(sideways < 35. && up < 65., "{who}, bag {:?}, side {side}: {sideways:.0} and {up:.0}", l.bag);
+                seen[usize::from(lap)] += 1;
+            }
+        }
+        assert!(seen.iter().all(|n| *n > 100), "{seen:?}");
+    }
     #[test]
     fn limbs_reach_and_nobody_sinks_into_the_seat() {
         for who in 0..3000 {

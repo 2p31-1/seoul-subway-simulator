@@ -4,8 +4,8 @@
 //! the Gyeongbu main and takes the Siheung link, which drops between the
 //! mains into its tunnel. All roads lie where the map has them. The trough
 //! and its walls are estimates.
-use super::ballast::ballast;
-use super::catenary::{support, supports, suspension};
+use super::ballast::{ballast, shoulder_stone};
+use super::catenary::{support, supports_on, suspension};
 use super::geometry::{Batch, P, P3, Sweep};
 use super::gwangmyeong::gwangmyeong_layout;
 use super::turnout::{Axis, junction};
@@ -261,7 +261,8 @@ pub fn draw_mapped(b: &Batch, a: f64, z: f64) {
             } else {
                 [P3(1.6, -0.33, 0.6), P(2.6, -0.5), P(3.2, -0.6), P3(5.2, -2.4, 0.6)]
             };
-            b.sweep_with(Mat::STONE, a, z, &bank, 0x988b75, 2.15, 2.5, Sweep { shift: Some(edge), ..Sweep::default() });
+            let (stone, tone) = shoulder_stone(&b.kit, 0x988b75);
+            b.sweep_with(stone, a, z, &bank, tone, 2.15, 2.5, Sweep { shift: Some(edge), ..Sweep::default() });
             let fence = |d: f64| edge(d) + side * 4.;
             for y in [-0.3, 0.18, 0.64] {
                 let rail = [P(0., y - 0.019), P(0., y + 0.019), P(side * 0.03, y + 0.019)];
@@ -273,7 +274,7 @@ pub fn draw_mapped(b: &Batch, a: f64, z: f64) {
                 d += 3.2;
             }
         }
-        supports(a, z, |d, _| {
+        supports_on(c, a, z, |d, _| {
             let mut x = [0, 1, 2, 3].map(|r| p.x(c, r, d));
             js::sort_by(&mut x, |p, q| p - q);
             if tight(d) {
@@ -308,7 +309,7 @@ pub fn draw_mapped(b: &Batch, a: f64, z: f64) {
         ];
         b.sweep_with(Mat::CEMENT, a, z, &wall, 0x9b958a, 2.4, 2., Sweep { shift: Some(x), height: Some(&top), ..Sweep::default() });
     }
-    supports(a, z, |d, _| {
+    supports_on(c, a, z, |d, _| {
         // 0.2 m in front of the wall, or halfway between the roads where those are close.
         let off = |wall: f64| if c.line.shared { js::max(wall - 0.2, js::min(wall, 2.41)) } else { wall - 0.2 };
         let gap = gap_at(c, d);

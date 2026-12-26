@@ -1,6 +1,7 @@
 //! Which people are on a train. Numbers of seats and doors are the same on
 //! every train; here each of them becomes a person that no other train is
 //! likely to have, and that nobody else in the car looks like.
+use super::hats;
 use super::look::{Dice, Look, look};
 use super::rig::Zone;
 use super::wardrobe::Piece;
@@ -36,7 +37,7 @@ impl Air {
         Self {
             // Heads with pictures have hair of their own.
             head: match l.portrait {
-                Some(head) => [usize::MAX, head],
+                Some(head) => [usize::MAX, hats::bare(head)],
                 None => [of(|p| if let Piece::Face(i) = p { Some(*i) } else { None }), of(|p| if let Piece::Hair(i) = p { Some(*i) } else { None })],
             },
             top: of(|p| if let Piece::Top(i) = p { Some(*i) } else { None }),

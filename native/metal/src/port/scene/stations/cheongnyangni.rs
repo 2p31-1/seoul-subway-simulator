@@ -38,8 +38,8 @@ pub fn cheongnyangni_floor(b: &Batch, st: &Platform, centres: &[f64], f: f64) {
     }
 }
 /// Far edge of platforms 1 and 2 from the nearer Jungang track: OSM 903353258 lies
-/// 17.1 m from it, and the island beyond is 8.9 m wide.
-const FAR_ISLAND: f64 = 27.7;
+/// 17.1 m from it, and the island beyond is 9.2 m wide.
+const FAR_ISLAND: f64 = 28.;
 /// Platforms under the station building. On the shared map the Jungang line builds
 /// it over the island of the Gyeongchun Line too, so it has one roof in either scene.
 pub fn hall_span(c: &Course, st: &Platform, lo: f64, hi: f64) -> Option<[f64; 2]> {

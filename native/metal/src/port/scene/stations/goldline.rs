@@ -104,6 +104,8 @@ pub fn goldline(code: &str) -> Option<Fit> {
             ceiling: 0xd7d9da,
             lights: &[(1.3, Lamp::Spot, 1.5), (2.6, Lamp::Line, 1.), (-1.1, Lamp::Panel, 4.2)],
             niche: true,
+            // The same steel seat as at Geolpo Bukbyeon: photo 35417.
+            plate_bench: true,
             stairs: -1.,
             ..FIT
         },

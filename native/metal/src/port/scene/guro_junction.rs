@@ -5,7 +5,7 @@ use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use crate::scene::ballast::ballast;
-use crate::scene::catenary::{supports, suspension};
+use crate::scene::catenary::{supports_on, suspension};
 use crate::scene::geometry::{Batch, PI, random};
 use crate::scene::guro_links::{LAP, TIE, exposed, guro_links, lead_level, link_nodes};
 use crate::scene::guro_yard::{guro_layout, guro_mapped_yard, guro_player, guro_station, GURO_OFFSETS};
@@ -645,7 +645,7 @@ fn twin(id: f64) -> Option<usize> {
     }
 }
 /// 마른 흙과 풀. 바탕 그림(stone)이 붉은 갈색이라 푸른 쪽으로 물들여야 영상의 빛깔이 된다.
-const DRY: u32 = 0xb0bda1;
+pub(super) const DRY: u32 = 0xb0bda1;
 impl Plan {
     /// 고가의 `i`번째 토막을 받치는 기둥의 자리. 30 m마다 서고, 밑으로 선로가 지나면 없다.
     fn pier(&self, id: f64, nodes: &[Axis], i: usize) -> Option<Vector3> {
@@ -766,7 +766,7 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
     let clear = |p: Vector3, bottom: f64, top: f64, r: f64, skip: f64| plan.clear(p, bottom, top, r, skip);
     // These supports follow the actual wire grid, even in the reverse
     // direction. Where an overpass is close, use a suspended arm.
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         // 고가 기둥 바로 옆에 전주가 붙는 자리에서는 9 m 안에서 앞뒤로 비켜 세운다. 상판이 높으면
         // 기둥에 가로대를 단다.
         let at = |d: f64, s: f64| b.coord(d, s * 2.43, 0.);

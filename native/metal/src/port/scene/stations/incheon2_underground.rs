@@ -12,6 +12,7 @@ use super::hall_garden::planting;
 use super::incheon2::{band, incheon2, seat, stone};
 use super::incheon2_guide::{incheon2_exit, incheon2_guide, incheon2_mark};
 use super::moving_stairs::{Climb, Side};
+use super::tower_cooler::tower_cooler;
 use crate::course::{Course, Platform};
 use crate::geom::Color;
 use crate::js;
@@ -66,6 +67,11 @@ pub struct Plan {
     cowls: bool,
     /// A pale flower box stands under a name plate (3591).
     planter: bool,
+    /// The lowest row of the wall is a darker grey (#23131, #23128).
+    foot: bool,
+    /// A white air purifier stands beside a name plate (#41260, #41264, #34554):
+    /// where it is, and the bench below the plate.
+    purifier: Option<[f64; 2]>,
     /// Unyeon lies in a cutting under an open steel deck.
     deck: bool,
 }
@@ -84,6 +90,8 @@ const PLAN: Plan = Plan {
     marks: false,
     cowls: false,
     planter: false,
+    foot: false,
+    purifier: None,
     deck: false,
 };
 const RED: u32 = 0xb51f2c;
@@ -96,18 +104,19 @@ fn plan(code: &str) -> Option<Plan> {
         "I204" => Plan { cove: 0.14, ..bars(&[(Cross, 3.3, 4.2), (Disc, 1.9, 4.2)]) },
         "I205" => Plan { cove: 0.5, ..lit(&[(Cross, 2.9, 4.2)]) },
         "I206" => Plan { clear: true, marks: true, cove: 0.5, wash: true, ..lit(&[(Cross, 2.7, 4.2)]) },
-        "I209" => Plan { marks: true, cove: 0.42, floor: Some(Floor::Dashes), ..lit(&[(Cross, 2.9, 4.2), (Disc, 1.9, 4.2)]) },
+        "I209" => Plan { marks: true, foot: true, cove: 0.42, floor: Some(Floor::Dashes), ..lit(&[(Cross, 2.9, 4.2), (Disc, 1.9, 4.2)]) },
         "I210" => Plan { floor: Some(Floor::Dashes), ..lit(&[(Cross, 2.9, 4.2), (Disc, 1.25, 4.2)]) },
         "I211" => Plan { posts: Some(SHELL), ..bars(&[(Cross, 2.7, 2.8), (Disc, 1.1, 2.8)]) },
-        "I212" => lit(&[(Cross, 2.9, 2.1), (Disc, 1.1, 4.2)]),
+        "I212" => Plan { purifier: Some([16.85, 19.55]), ..lit(&[(Cross, 2.9, 2.1), (Disc, 1.1, 4.2)]) },
         "I213" => Plan { clear: true, marks: true, garden: true, ..lit(&[(Cross, 2.9, 4.2), (Disc, 1.2, 2.8)]) },
         "I214" => Plan { garden: true, ..lit(&[(Long, 3.2, 4.2), (Disc, 1.2, 4.2), (Disc, 2.4, 4.2)]) },
         "I215" => Plan { cove: 0.2, floor: Some(Floor::Dashes), planter: true, ..lit(&[(Disc, 2.3, 2.8)]) },
         "I216" => Plan { wash: true, ..lit(&[(Cross, 2.8, 4.2), (Disc, 1.2, 4.2)]) },
         "I217" => lit(&[(Cross, 2.8, 4.2), (Disc, 1.2, 2.8)]),
         "I218" => Plan { cove: 0.2, floor: Some(Floor::Edge), single: true, ..lit(&[(Cross, 2.9, 4.2)]) },
-        "I219" | "I220" => Plan { cowls: true, floor: Some(Floor::Wave), ..lit(&[(Long, 1.1, 1.75), (Long, 3.1, 4.2), (Disc, 2.3, 4.2)]) },
-        "I221" => Plan { posts: Some(RED), row: true, ..lit(&[(Disc, 1.2, 2.8), (Disc, 2.4, 4.2), (Cross, 3.2, 8.4)]) },
+        "I219" | "I220" => Plan { foot: code == "I220", cowls: true, floor: Some(Floor::Wave), ..lit(&[(Long, 1.1, 1.75), (Long, 3.1, 4.2), (Disc, 2.3, 4.2)]) },
+        // Between the third and the fourth red pillar.
+        "I221" => Plan { posts: Some(RED), row: true, purifier: Some([16.5, 18.05]), ..lit(&[(Disc, 1.2, 2.8), (Disc, 2.4, 4.2), (Cross, 3.2, 8.4)]) },
         "I222" => lit(&[(Cross, 2.9, 4.2), (Disc, 1.2, 4.2)]),
         "I223" => Plan { stone: true, ..lit(&[(Cross, 2.8, 2.8), (Disc, 1.2, 4.2)]) },
         "I224" => bars(&[(Cross, 1.3, 4.2), (Long, 2.9, 4.2), (Disc, 2.1, 4.2)]),
@@ -129,6 +138,21 @@ pub fn incheon2_hall(st: &Platform) -> bool {
 }
 
 const JOINT: u32 = 0x585a5b;
+/// Joints between the panels of a wall: the lowest over the floor, the height
+/// of a row and the width of a panel.
+#[derive(Clone, Copy)]
+pub struct Joints {
+    pub first: f64,
+    pub row: f64,
+    pub pitch: f64,
+    /// Lowest joint in the shaft over the stairs, above the ceiling.
+    pub shaft: f64,
+}
+/// Five rows reach the ceiling beside a door of two metres (#23131), and a name
+/// plate fills one panel (#600, #41260, #34554). Sizes follow the ceiling here.
+const PANELS: Joints = Joints { first: 0.72, row: 0.66, pitch: 1.2, shaft: 0.47 };
+/// Middle of a name plate, in the third row.
+const PLATE: f64 = PANELS.first + PANELS.row * 1.5;
 const CHARCOAL: u32 = 0x2a2c2f;
 /// Service rooms narrow the platform beyond the stairs.
 const ROOM: f64 = 16.2;
@@ -229,10 +253,14 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
             let lining = [P3(x(u), f, 0.62), P3(x(u), f + 0.9, 0.86), P3(x(u), f + 2.2, 1.02), P3(x(u), top, 0.84)];
             b.sweep(key, lo, hi, &lining, color, 1.6, 2.4);
             b.sweep(Mat::GRANITE, lo, hi, &[P(x(u) + s * 0.02, f), P(x(u) + s * 0.02, f + 0.13)], 0x343536, 1., 3.2);
-            for h in js::upto(0.86, top - f - 0.2, 0.9) {
+            if plan.foot && !plan.stone {
+                let q = x(u) + s * 0.008;
+                b.sweep(Mat::PAINT, lo, hi, &[P3(q, f + 0.13, 0.44), P3(q, f + PANELS.first, 0.58)], panel, 1.6, 2.4);
+            }
+            for h in js::upto(PANELS.first, top - f - 0.15, PANELS.row) {
                 b.sweep(Mat::BASE, lo, hi, &[P(face, f + h), P(face, f + h + 0.016)], JOINT, 1., 3.2);
             }
-            for (q, _) in span(t + 0.2, v - 0.2, 1.8) {
+            for (q, _) in span(t + 0.2, v - 0.2, PANELS.pitch) {
                 b.box_(Mat::BASE, at(q), face, (f + top) / 2., 0.012, top - f, 0.014, JOINT);
             }
         };
@@ -244,7 +272,7 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
             let mid = x(AISLE + w / 2.);
             b.box_(Mat::PAINT, at(k * ROOM), mid, (f + roof) / 2., w, roof - f, 0.03, panel);
             b.box_(Mat::GRANITE, at(k * (ROOM - 0.03)), mid, f + 0.065, w, 0.13, 0.03, 0x343536);
-            for h in js::upto(0.86, roof - f - 0.2, 0.9) {
+            for h in js::upto(PANELS.first, roof - f - 0.15, PANELS.row) {
                 b.box_(Mat::BASE, at(k * (ROOM - 0.018)), mid, f + h, w, 0.016, 0.014, JOINT);
             }
             // Steel service door.
@@ -279,7 +307,7 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
         // The stairs climb along the track in both directions, as the ticket hall
         // does. No photograph tells which end of the platform has them.
         let cut = if below { hall_sill(f) } else { upper };
-        let kind = Access { garden: plan.garden, tone: if plan.clear { 0x9aa5a4 } else { 0x4f8f7b }, ..Access::new(cut) };
+        let kind = Access { garden: plan.garden, tone: if plan.clear { 0x9aa5a4 } else { 0x4f8f7b }, joints: PANELS, ..Access::new(cut) };
         access(b, &x, width, f, roof, upper, &Along::new(st.d, 1.), white, &kind);
         pavement(b, plan, &x, width, f, &line, end);
 
@@ -297,20 +325,21 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
                 for [w, l] in [[1.146, 0.01], [0.01, 1.146]] {
                     b.box_(Mat::BASE, d, x(u), f + h / 2., w, h - 0.02, l, if red { 0x71151d } else { JOINT });
                 }
-                for q in js::upto(0.86, h - 0.2, 0.9) {
+                for q in js::upto(PANELS.first, h - 0.15, PANELS.row) {
                     band(b, Mat::BASE, d, x(u), f + q - 0.008, f + q + 0.008, 0.575, if red { 0x71151d } else { JOINT });
                 }
             }
         }
 
         // Boards, benches, map cases and fire points against the walls.
-        for t in [-14.5, 18.9] {
+        for t in [-15., 18.6] {
             let u = depth(t);
-            b.box_(Mat::PAINT, at(t), x(u) + s * 0.035, f + 1.62, 0.07, 1.03, 1.79, 0xe0692a);
-            b.face(labels.name_for(!near), at(t), x(u) + s * 0.074, f + 1.62, 1.74, 0.98, yaw, WHITE, 0.);
+            let h = f + PLATE;
+            b.box_(Mat::PAINT, at(t), x(u) + s * 0.035, h, 0.07, 0.69, 1.2, 0xe0692a);
+            b.face(labels.name_for(!near), at(t), x(u) + s * 0.074, h, 1.17, 0.66, yaw, WHITE, 0.);
             for k in [-1., 1.] {
                 for h in [-1., 1.] {
-                    b.box_(Mat::STEEL, at(t + k * 0.6), x(u) + s * 0.08, f + 1.62 + h * 0.49, 0.03, 0.07, 0.05, 0xc7c8c6);
+                    b.box_(Mat::STEEL, at(t + k * 0.42), x(u) + s * 0.08, f + PLATE + h * 0.33, 0.03, 0.06, 0.04, 0xc7c8c6);
                 }
             }
         }
@@ -330,7 +359,12 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
             b.face(labels.map, at(t), x(AISLE) + s * 0.103, f + 1.52, 2.6, 0.65, yaw, WHITE, 0.);
             b.box_(Mat::STRIP, at(t), x(AISLE) + s * 0.1, f + 2.18, 0.012, 0.12, 2.6, 0xd9e6e8);
         }
-        for (t, u) in [(-21., AISLE), (14.6, width), (17.2, AISLE)] {
+        // The purifier stands where a bench does elsewhere, and the bench begins
+        // below the plate.
+        if let Some([t, _]) = plan.purifier {
+            tower_cooler(b, at(t), x(AISLE - 0.22), s, f, 0xe6e6e3);
+        }
+        for (t, u) in [(-21., AISLE), (14.6, width), (plan.purifier.map_or(17.2, |p| p[1]), AISLE)] {
             seat(b, at(t), x(u - 0.34), f);
         }
         let fire = at(-13.1);
@@ -397,22 +431,27 @@ pub fn hang_deep(b: &Batch, d: f64, x: Lateral, roof: f64, [u, w, h, k]: [f64; 4
 /// Dark cover over the track box. It leaves out the shafts that rise above
 /// the banks of stairs, or the lit hall over them would be shut off.
 pub fn lid(b: &Batch, [a, z]: [f64; 2], [left, right]: [f64; 2], h: f64, banks: &[f64], shafts: &[[f64; 2]], color: u32) {
+    let wells: Vec<_> = banks.iter().map(|d| [d - SHAFT, d + SHAFT]).collect();
+    lid_around(b, [a, z], [left, right], h, &wells, shafts, color);
+}
+/// The same where each opening is given by its two ends.
+pub fn lid_around(b: &Batch, [a, z]: [f64; 2], [left, right]: [f64; 2], h: f64, wells: &[[f64; 2]], shafts: &[[f64; 2]], color: u32) {
     let sheet = |from: f64, to: f64, l: f64, r: f64| b.sweep(Mat::CEMENT, from, to, &[P(l, h), P(r, h)], color, 2., 3.2);
     let mut from = a;
-    let mut banks = banks.to_vec();
-    banks.sort_by(f64::total_cmp);
-    for d in banks {
-        if d - SHAFT > from {
-            sheet(from, d - SHAFT, left, right);
+    let mut wells = wells.to_vec();
+    wells.sort_by(|p, q| p[0].total_cmp(&q[0]));
+    for [start, stop] in wells {
+        if start > from {
+            sheet(from, start, left, right);
         }
         let mut edge = left;
         for &[lo, hi] in shafts.iter().chain([&[right, right]]) {
             if lo > edge + 0.01 {
-                sheet(d - SHAFT, d + SHAFT, edge, lo);
+                sheet(start, stop, edge, lo);
             }
             edge = hi;
         }
-        from = d + SHAFT;
+        from = stop;
     }
     if z > from {
         sheet(from, z, left, right);
@@ -620,6 +659,9 @@ pub struct Access {
     /// The opening above ends here, where the ticket hall takes over
     /// (concourse.rs), or else at `upper`.
     pub cut: f64,
+    /// How much sooner the opening starts over the foot of the stairs, where
+    /// the ceiling hangs too low for a head on the treads.
+    pub early: f64,
     /// Free width beside the stairs.
     pub lane: f64,
     /// One escalator climbs beside the stairs, along the wall.
@@ -629,10 +671,12 @@ pub struct Access {
     /// Shade of the glass balustrades.
     pub tone: u32,
     pub flank: Option<Flank>,
+    pub joints: Joints,
 }
 impl Access {
     pub const fn new(cut: f64) -> Self {
-        Self { open: false, unlit: false, cut, lane: AISLE, mixed: false, garden: false, tone: 0x4f8f7b, flank: None }
+        let joints = Joints { first: 0.86, row: 0.9, pitch: 1.8, shaft: 0.75 };
+        Self { open: false, unlit: false, cut, early: 0., lane: AISLE, mixed: false, garden: false, tone: 0x4f8f7b, flank: None, joints }
     }
 }
 
@@ -658,7 +702,7 @@ pub fn access(
     white: Color,
     kind: &Access,
 ) {
-    let &Access { open, unlit, cut, lane, mixed, garden, tone, flank } = kind;
+    let &Access { open, unlit, cut, early, lane, mixed, garden, tone, flank, joints } = kind;
     let at = |t: f64| line.at(t);
     let lo = lane + 0.12;
     let hi = width - 0.12;
@@ -767,13 +811,13 @@ pub fn access(
                 }
                 continue;
             }
-            for h in js::upto(0.86, sill - f, 0.9) {
+            for h in js::upto(joints.first, sill - f, joints.row) {
                 let t = low + (high - low) * h / (sill - f);
                 if !bay || f + h + 0.34 < roof {
                     joint(t, stop, f + h, f + h + deep);
                 }
             }
-            for q in js::upto(1.8, js::abs(high - low), 1.8) {
+            for q in js::upto(joints.pitch, js::abs(high - low), joints.pitch) {
                 let t = high - js::sign(high - low) * q;
                 let k = edge(t) + 0.05;
                 if k > 0.2 && (!bay || slope(t) < roof) {
@@ -798,7 +842,7 @@ pub fn access(
             }
             _ => {
                 if tiles.is_none() {
-                    for h in js::upto(0.86, hall - f, 0.9).filter(|h| f + h > base) {
+                    for h in js::upto(joints.first, hall - f, joints.row).filter(|h| f + h > base) {
                         joint(top, finish, f + h, f + h + deep);
                     }
                 }
@@ -827,7 +871,7 @@ pub fn access(
     }
     // The opening through the ceiling and the lit hall above it.
     let lit = tint(0xdddcd8, 0.8);
-    let (d, e) = line.run(-SHAFT, SHAFT);
+    let (d, e) = line.run(-SHAFT - early, SHAFT);
     // Its walls are lit from above, out of reach of the platform lights.
     b.sweep(Mat::LIGHT, d, e, &[P3(x(lane), roof, 0.62), P3(x(lane), cut, 0.8)], lit, 2., 3.2);
     b.sweep(Mat::LIGHT, d, e, &[P3(x(width), roof, 0.66), P3(x(width), cut, 0.84)], lit, 2., 3.2);
@@ -835,15 +879,15 @@ pub fn access(
         b.sweep(Mat::LIGHT, d, e, &[P(x(lane), upper), P(x(width), upper)], tint(0xd4d3d0, 0.86), 1., 3.2);
         b.sweep(Mat::STRIP, d, e, &[P(x(lane + 0.9), upper - 0.02), P(x(lane + 1.05), upper - 0.02)], 0xffffff, 1., 3.2);
     }
-    for h in js::upto(roof + 0.75, cut, 0.9) {
+    for h in js::upto(roof + joints.shaft, cut, joints.row) {
         for u in [lane + 0.01, width - 0.01] {
             b.sweep(Mat::BASE, d, e, &[P(x(u), h), P(x(u), h + 0.016)], JOINT, 1., 3.2);
         }
     }
-    for k in [-1., 1.] {
+    for (k, end) in [(-1., SHAFT + early), (1., SHAFT)] {
         let mid = x((lane + width) / 2.);
-        b.box_(Mat::PAINT, at(k * SHAFT), mid, (roof + cut) / 2., width - lane, cut - roof, 0.05, well);
-        b.box_(Mat::STEEL, at(k * (SHAFT + 0.03)), mid, roof + 0.02, width - lane, 0.05, 0.03, 0x8e9092);
+        b.box_(Mat::PAINT, at(k * end), mid, (roof + cut) / 2., width - lane, cut - roof, 0.05, well);
+        b.box_(Mat::STEEL, at(k * (end + 0.03)), mid, roof + 0.02, width - lane, 0.05, 0.03, 0x8e9092);
     }
 }
 /// Whether glass is green rather than colourless.

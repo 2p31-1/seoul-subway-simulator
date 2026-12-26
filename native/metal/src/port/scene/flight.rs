@@ -1,6 +1,7 @@
 //! src/scene/flight.ts
 use super::passages::Arrival;
 use super::person::{Controls, EYES, Person, Terrain};
+use super::world::seam::PAST;
 use super::world::view::{direction, look_at};
 use crate::course::Course;
 use crate::js::{self, PI};
@@ -369,6 +370,10 @@ impl Flight {
             let p = c.frame(self.distance);
             let step = (v.x - p.x) * p.dx + (v.z - p.z) * p.dz;
             self.distance = clamp(self.distance + clamp(step, -40., 40.), -180., c.length + 180.);
+            // A circle goes on at its other end.
+            if c.closed_circuit() && !(-PAST..=c.length + PAST).contains(&self.distance) {
+                self.distance -= js::sign(self.distance) * c.length;
+            }
             let track = c.frame(self.distance);
             let sampled = land.ground(v.x, v.z);
             let earth = if sampled.is_finite() { sampled } else { track.y };

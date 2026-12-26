@@ -1,0 +1,418 @@
+//! 일반실의 그물, 접상, 끝문은 133열차 승차 사진, 허리 곡선은 158열차 사진의 비례다.
+//! 특실은 2015년 25편성의 단독석과 두 자리 사진을 형상에만 참고했다. 치수는 추정이다.
+//! https://commons.wikimedia.org/wiki/File:KTX-I_first_01.jpg
+//! https://commons.wikimedia.org/wiki/File:KTX-I_first_02.jpg
+use super::*;
+
+// 좌석 뒤를 보는 면은 좌석 진행 방향 f와 반대로, 막음판과 천은 겉으로 향하게 한다.
+fn panel(m: &CoachMesh, finish: Finish, color: f64, mut points: [V; 4], direction: f64) {
+    if direction < 0. {
+        points.reverse();
+    }
+    let [a, b, c, d] = points;
+    m.quad(finish, color, a, b, c, d, None, None, None);
+}
+
+/// 특실 팔걸이 한 개의 받침과 완충재. d는 좌석 앞쪽으로 갈수록 커진다.
+fn pad(m: &CoachMesh, [x, y, z]: V, f: f64, cloth: f64, pair_side: f64) {
+    let double = pair_side != 0.;
+    let w = if double { 0.0175 } else { 0.034 };
+    let at = |u: f64, h: f64, d: f64| [x + u, y + h, z + f * d];
+    let sweep = |finish: Finish, c: f64, sections: [[f64; 4]; 4]| {
+        let rows = sections.map(|[d, b, t, k]| [at(-w * k, b, d), at(w * k, b, d), at(w * k, t, d), at(-w * k, t, d)]);
+        upholstery(m, &rows, true, f, finish, c);
+        panel(m, finish, c, rows[0], -f);
+        panel(m, finish, c, rows[3], f);
+    };
+    let base = if double { 0.565 } else { 0.496 };
+    sweep(
+        indoor(0.43),
+        rgb(0xb4aea3),
+        [
+            [-0.213, 0.534, 0.643, 0.84],
+            [-0.109, base, 0.628, 0.96],
+            [0.203, base + 0.027, 0.631, 0.96],
+            [0.246, 0.559, 0.623, 0.85],
+        ],
+    );
+    // 두 개의 안쪽 팔걸이는 천이 각각 앞까지 감긴다. 바깥에는 금속 뚜껑이 드러난다.
+    let end = if double { 0.249 } else { 0.169 };
+    sweep(
+        velour(0.40),
+        cloth,
+        [
+            [-0.182, 0.613, 0.650, 0.88],
+            [-0.148, 0.597, 0.682, 1.],
+            [end - 0.029, 0.592, 0.683, 1.],
+            [end, 0.604, 0.658, 0.91],
+        ],
+    );
+    for s in SIDES {
+        if s * pair_side < 0. {
+            continue;
+        }
+        let side = |d, h| at(s * (w + 0.001), h, d);
+        panel(
+            m,
+            indoor(0.40),
+            SILVER,
+            [side(0.054, 0.616), side(0.054, 0.650), side(0.121, 0.650), side(0.121, 0.616)],
+            s * f,
+        );
+    }
+    if !double {
+        let lid = |d, h| [at(-0.031, h, d), at(0.031, h, d)];
+        let [a, b] = lid(0.162, 0.668);
+        let [c, d] = lid(0.239, 0.664);
+        let [e, g] = lid(0.246, 0.614);
+        panel(m, STEEL, SILVER, [a, c, d, b], f);
+        panel(m, STEEL, rgb(0x8a8985), [c, e, g, d], f);
+        for s in SIDES {
+            let side = |h, d| at(s * 0.031, h, d);
+            panel(
+                m,
+                STEEL,
+                SILVER,
+                [side(0.614, 0.162), side(0.668, 0.162), side(0.664, 0.239), side(0.614, 0.246)],
+                s * f,
+            );
+        }
+        panel(
+            m,
+            indoor(0.28),
+            DARK,
+            [
+                at(-0.007, 0.670, 0.184),
+                at(-0.007, 0.666, 0.238),
+                at(0.007, 0.666, 0.238),
+                at(0.007, 0.670, 0.184),
+            ],
+            f,
+        );
+    }
+}
+
+/// 두 자리 사이의 이중 팔걸이와 마지막 줄의 독립 팔걸이를 구별한다.
+pub(super) fn first_arm(m: &CoachMesh, [x, y, z]: V, f: f64, cloth: f64, stands: bool, pair: bool) {
+    if pair {
+        for s in SIDES {
+            pad(m, [x + s * 0.0195, y, z], f, cloth, s);
+        }
+        let foot = |u, h, d| [x + u, y + h, z + f * d];
+        block(m, indoor(0.33), SILVER, &foot, f, [-0.059, 0.059], [0.302, 0.329], [-0.16, -0.072]);
+        block(m, indoor(0.33), SILVER, &foot, f, [-0.016, 0.016], [0.319, 0.587], [-0.149, -0.083]);
+        return;
+    }
+    // 통로 쪽 끝점은 옆의 스위치 1 mm까지 포함해 원래의 x±22 mm에 맞춘다.
+    let mid = if stands { x + x.signum() * 0.013 } else { x };
+    pad(m, [mid, y, z], f, cloth, 0.);
+    if stands {
+        let leg = |u: f64, h: f64, d: f64| [mid + u, y + h, z + f * (d - 0.02 - (h - 0.02) * 0.30)];
+        block(m, indoor(0.35), rgb(0x89877f), &leg, f, [-0.016, 0.016], [0., 0.588], [-0.025, 0.04]);
+    }
+}
+
+type Back<'a> = &'a dyn Fn(f64, f64, f64) -> V;
+
+fn wings(m: &CoachMesh, at: Back<'_>, f: f64, cloth: f64) {
+    for s in SIDES {
+        // 흰 덮개의 반폭 0.245를 피해, 어깨에서 머리 옆을 지나 꼭대기 아래로 말아 넣는다.
+        let sections = [
+            [0.896, 0.418, 0.057],
+            [0.960, 0.420, 0.099],
+            [1.075, 0.422, 0.151],
+            [1.137, 0.396, 0.144],
+            [1.172, 0.353, 0.035],
+        ]
+        .map(|[h, edge, t]| {
+            [
+                at(s * 0.249, h, js::min(t * 0.9, 0.055)),
+                at(s * 0.304, h, t - 0.010),
+                at(s * (edge - 0.031), h, t),
+                at(s * (edge - 0.022), h, 0.011),
+            ]
+        });
+        upholstery(m, &sections, false, s * f, velour(0.42), cloth);
+    }
+    // 등 중간을 가로지르는 봉제선.
+    let line = |u, h| at(u, h, 0.081);
+    panel(
+        m,
+        velour(0.34),
+        tint(cloth, 0.69),
+        [line(-0.28, 0.777), line(0.28, 0.777), line(0.28, 0.781), line(-0.28, 0.781)],
+        f,
+    );
+}
+
+fn net_and_tray(m: &CoachMesh, at: Back<'_>, f: f64) {
+    let patch = |a, b, p, q, d, c| panel(m, indoor(0.45), c, [at(a, p, d), at(b, p, d), at(b, q, d), at(a, q, d)], -f);
+    for s in SIDES {
+        let x = s * 0.42;
+        // 철선의 고리와 나사 머리. 책자 앞에서 위쪽 끈이 가운데로 살짝 처진다.
+        let rim = |i: f64| {
+            let angle = js::PI * i / 3.;
+            at(x + 0.018 * js::cos(angle), 0.925 + 0.008 * js::sin(angle), -0.082)
+        };
+        panel(m, STEEL, SILVER, [rim(0.), rim(1.), rim(2.), rim(3.)], -f);
+        panel(m, STEEL, SILVER, [rim(0.), rim(3.), rim(4.), rim(5.)], -f);
+        patch(x - 0.006, x + 0.006, 0.923, 0.927, -0.084, DARK);
+        let top = |u, h| at(u, h, -0.080);
+        panel(
+            m,
+            indoor(0.33),
+            DARK,
+            [top(0., 0.908), top(x, 0.923), top(x, 0.927), top(0., 0.912)],
+            -s * f,
+        );
+        // 접상 양단 금속 경첩
+        let u = 0.382 * s;
+        patch(u - 0.036, u + 0.036, 0.361, 0.380, -0.096, SILVER);
+        patch(u - 0.025, u + 0.025, 0.368, 0.373, -0.098, DARK);
+    }
+    patch(-0.061, 0.061, 0.579, 0.587, -0.097, SILVER);
+    patch(-0.419, 0.419, 0.632, 0.637, -0.106, rgb(0xd1d2cd));
+}
+
+pub(super) fn chair(m: &CoachMesh, [x, y, z]: V, f: f64, cloth: f64, wide: f64, number: usize) {
+    let first = (2..=4).contains(&number);
+    let at = |u: f64, h: f64, d: f64| [x + wide * u, y + h, z + f * (d - 0.17 - (h - 0.40) * 0.27)];
+    // 옆구리를 감싸고 어깨로 갈수록 안으로 들어가는 허리 단면. 일반실은 굴곡이 얕다.
+    let bulge = if first { 0.042 } else { 0.016 };
+    let lumbar = [
+        [0.435, 0.414, 0.058],
+        [0.593, 0.459, 0.065 + bulge],
+        [0.773, 0.438, 0.077],
+        [0.892, 0.400, 0.057],
+    ]
+    .map(|[h, w, t]| [at(-w, h, 0.026), at(-0.74 * w, h, t), at(0.74 * w, h, t), at(w, h, 0.026)]);
+    upholstery(m, &lumbar, false, f, velour(0.44), cloth);
+    if first {
+        wings(m, &at, f, cloth);
+    } else {
+        net_and_tray(m, &at, f);
+    }
+}
+
+/// 마주 보는 일반실 8·9열 사이. 접힌 두 겹 측면의 틈, 경첩과 통로 쪽 삼각형 단면.
+pub(super) fn table(m: &CoachMesh, s: f64, z: f64) {
+    let x = 0.831 * s;
+    for k in SIDES {
+        let edge = |u, h| [x + u, FLOOR + h, z + k * 0.093];
+        panel(
+            m,
+            indoor(0.32),
+            rgb(0x777872),
+            [edge(-0.455, 0.737), edge(0.455, 0.737), edge(0.455, 0.740), edge(-0.455, 0.740)],
+            k,
+        );
+        // 기존 경첩 몸통의 바깥 면은 중앙에서 95 mm다.
+        let hinge = |u, h| [x + u, FLOOR + h, z + k * 0.097];
+        for u in [-0.329, 0.329] {
+            panel(
+                m,
+                STEEL,
+                SILVER,
+                [
+                    hinge(u - 0.016, 0.727),
+                    hinge(u + 0.016, 0.727),
+                    hinge(u + 0.016, 0.735),
+                    hinge(u - 0.016, 0.735),
+                ],
+                k,
+            );
+        }
+        let end = |h, d| [x - s * 0.461, FLOOR + h, z + k * d];
+        panel(
+            m,
+            indoor(0.40),
+            rgb(0xb2b0a7),
+            [end(0.720, 0.088), end(0.724, 0.091), end(0.755, 0.020), end(0.751, 0.016)],
+            -s * k,
+        );
+    }
+}
+
+/// 선반의 유리빛 테와 창 위 짧은 전구색 등. 기존 발광판과 독서등은 유지한다.
+pub(super) fn shelf(m: &CoachMesh, s: f64, [z0, z1]: UV, bays: &[UV]) {
+    let face = |z, h| [s * 0.842, h, z];
+    panel(m, STEEL, SILVER, [face(z0, 2.691), face(z1, 2.691), face(z1, 2.702), face(z0, 2.702)], s);
+    let cap = |a, b| {
+        let at = |x: f64, z| [s * x, 2.617, z];
+        panel(
+            m,
+            indoor(0.46),
+            rgb(0x97958a),
+            [at(1.201, a), at(1.295, a), at(1.295, b), at(1.201, b)],
+            s,
+        );
+    };
+    let mut last = z0;
+    for &[a, b] in bays {
+        let inset = (b - a) * 0.14;
+        cap(last, a + inset);
+        last = b - inset;
+    }
+    cap(last, z1);
+}
+
+/// 객실의 고정된 양 끝문. 승하차용 외부 슬라이딩 문과 독립된 안쪽 손잡이다.
+pub(super) fn door(m: &CoachMesh, z: f64, d: f64) {
+    let at = |x, y, t| [x, y, z + d * t];
+    let plate = |w: f64, h: f64, t: f64| {
+        let x = 0.362;
+        let y = 2.375;
+        let r = 0.007;
+        let mut rim = [
+            [-w + r, -h],
+            [w - r, -h],
+            [w, -h + r],
+            [w, h - r],
+            [w - r, h],
+            [-w + r, h],
+            [-w, h - r],
+            [-w, -h + r],
+        ]
+        .map(|[u, v]| at(x + u, y + v, t));
+        if d < 0. {
+            rim.reverse();
+        }
+        rim
+    };
+    let base = plate(0.032, 0.110, 0.010);
+    let top = plate(0.031, 0.109, 0.026);
+    let rim = plate(0.017, 0.077, 0.026);
+    let inset = plate(0.013, 0.073, 0.014);
+    m.loft(indoor(0.35), rgb(0x686961), &base, &top, true);
+    m.loft(STEEL, SILVER, &top, &rim, true);
+    m.loft(indoor(0.26), rgb(0x555852), &rim, &inset, true);
+    for j in [1, 3, 5] {
+        m.quad(indoor(0.23), DARK, inset[0], inset[j], inset[j + 1], inset[j + 2], None, None, None);
+    }
+    for s in SIDES {
+        let trim = |x: f64, y| at(s * x, y, 0.015);
+        panel(
+            m,
+            STEEL,
+            SILVER,
+            [trim(0.397, 1.153), trim(0.405, 1.153), trim(0.405, 2.958), trim(0.397, 2.958)],
+            s * d,
+        );
+        let reflect = |x: f64, y| at(s * x, y, 0.012);
+        panel(
+            m,
+            indoor(0.43),
+            rgb(0x83857d),
+            [reflect(0.151, 2.618), reflect(0.169, 2.618), reflect(0.286, 2.939), reflect(0.262, 2.939)],
+            s * d,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn empty() -> CoachMesh {
+        CoachMesh::new(false, false, false)
+    }
+
+    #[test]
+    fn first_class_arms_keep_the_aisle_and_the_last_row_single() {
+        for number in 2..=4 {
+            let aisle = ROOMS[number].floors[1].x;
+            seat_rows(number, |row| {
+                let (m, old) = (empty(), empty());
+                for &x in row.arms {
+                    let stands = row.arms.iter().all(|other| other * x <= 0. || other.abs() >= x.abs());
+                    first_arm(&m, [x, FLOOR, row.z], row.facing, WHITE, stands, row.places.len() == 3 && x == -0.71);
+                    armrest(&old, [x, FLOOR, row.z], row.facing, WHITE, stands);
+                }
+                let arm = m.take().body;
+                let mut gap = f64::INFINITY;
+                for v in &arm.vertices {
+                    let [x, y, z] = v.position.map(f64::from);
+                    assert!(x < aisle[0] || x > aisle[1]);
+                    assert!(x.abs() < 1.297 && y >= FLOOR - 1e-5 && (z - row.z).abs() < 0.26);
+                    if y > FLOOR + 0.680 {
+                        gap = gap.min((x + 0.71).abs());
+                    }
+                }
+                if row.index == 11 {
+                    assert!(gap > 0.015);
+                } else {
+                    assert!((gap - 0.002).abs() < 1e-5);
+                }
+                for &x in row.places {
+                    chair(&m, [x, FLOOR, row.z], row.facing, WHITE, 0.52, number);
+                }
+                let delta = (arm.indices.len() + m.take().body.indices.len() - old.take().body.indices.len()) / 3;
+                assert!(delta <= 140 * row.places.len());
+            });
+        }
+    }
+
+    #[test]
+    fn wings_clear_the_cover_and_do_not_extend_to_converted_car_five() {
+        for number in [2, 3, 4, 5, 6, 18] {
+            let first = (2..=4).contains(&number);
+            let wide = if first { 0.52 } else { 0.45 };
+            for f in SIDES {
+                let m = empty();
+                chair(&m, [0.; 3], f, WHITE, wide, number);
+                let g = m.take().body;
+                let mut sides = [false; 2];
+                for v in &g.vertices {
+                    let [x, h, z] = v.position.map(f64::from);
+                    assert!(x.abs() < wide * 0.47 && h < 1.18);
+                    let front = f * z + 0.17 + (h - 0.40) * 0.27;
+                    if h > 0.95 && front > 0.10 {
+                        assert!(x.abs() > 0.245 * wide);
+                        sides[usize::from(x > 0.)] = true;
+                    }
+                }
+                assert_eq!(sides, [first; 2]);
+                if !first {
+                    assert!(g.indices.len() / 3 <= 60);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn door_pull_is_recessed_and_faces_the_saloon() {
+        for d in SIDES {
+            let m = empty();
+            door(&m, 0., d);
+            let g = m.take().body;
+            assert!(g.indices.len() / 3 <= 80);
+            for p in [[0.331, 2.273, 0.026], [0.393, 2.477, 0.026], [0.349, 2.309, 0.014]] {
+                assert!(g.vertices.iter().any(|v| {
+                    let [x, y, z] = v.position.map(f64::from);
+                    (x - p[0]).abs() < 1e-5 && (y - p[1]).abs() < 1e-5 && (d * z - p[2]).abs() < 1e-5
+                }));
+            }
+        }
+    }
+
+    #[test]
+    fn folded_tables_keep_the_hinges_exposed_and_the_aisle_open() {
+        for s in SIDES {
+            let m = empty();
+            table(&m, s, 0.);
+            let g = m.take().body;
+            for v in &g.vertices {
+                let [x, _, z] = v.position.map(f64::from);
+                assert!(s * x > 0.33 && x.abs() < WALL && z.abs() < 0.10);
+            }
+            for u in [-0.329, 0.329] {
+                for d in SIDES {
+                    assert!(g.vertices.iter().any(|v| {
+                        let [x, y, z] = v.position.map(f64::from);
+                        (x - s * 0.831 - u).abs() < 0.017 && y < FLOOR + 0.736 && d * z > 0.095
+                    }));
+                }
+            }
+        }
+    }
+}

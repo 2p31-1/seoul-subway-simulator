@@ -4,7 +4,7 @@ use super::skins::Skin;
 
 pub const SKINS: &[Skin] = &[Skin { key: "rail-v3-body", patch }];
 
-const EDITS: [(&str, &str); 4] = [
+const EDITS: [(&str, &str); 5] = [
     // 면의 방향에 따라 x와 z를 갈아 쓰면 모서리에 이음매가 생긴다. 이 값은 앞면의 가운데에서
     // 옆면까지 한 방향으로 늘고, 옆면에서는 z에 상수를 더한 것과 같다.
     ("vec2(axis.x>axis.z?vCar.z:vCar.x,vHeight)", "vec2(vCar.z+abs(vCar.x),vHeight)"),
@@ -16,6 +16,9 @@ const EDITS: [(&str, &str); 4] = [
         "bool underframe=seoulSkin && vHeight<-.225 && vCar.z>.62-railSize.z;",
         "bool underframe=seoulSkin && vHeight<-.225 && vCar.z>.62-railSize.z && !(coat>.5 && coat<1.5 && vCar.z<3.-railSize.z);",
     ),
+    // 창틀 밑의 그늘을 높이 0.824 m의 띠로 칠해, 창이 없는 끝 벽과 문 옆 벽에도 가로줄이 났다.
+    // 창틀의 그늘은 화면 공간의 차폐가 만든다.
+    ("    occ*=1.0-.28*(1.0-smoothstep(.0,.058,abs(cabinY-.824)))*smoothstep(.48,1.11,abs(vCar.x));\n", ""),
 ];
 
 fn patch(_: &mut String, fragment: &mut String) {
@@ -30,7 +33,7 @@ mod tests {
 
     #[test]
     fn every_edit_finds_its_place() {
-        let programs = include_str!("programs.json");
+        let programs = include_str!("programs.json").replace("\\n", "\n");
         for (old, _) in EDITS {
             assert!(programs.contains(old), "{old}");
         }

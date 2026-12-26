@@ -21,13 +21,15 @@ pub fn door_head(route: &str, id: &str) -> Option<DoorHead> {
         let branch = id.starts_with('P') || id == "548";
         return Some(DoorHead { band: Some(if branch { 0x555a66 } else { 0x747b87 }), stripe: id == "536" });
     }
-    // The extension to Hanam prints the names on plain white panels.
-    Some(DoorHead { band: None, stripe: number.is_some_and(|n| n < 554) })
+    // The extension to Hanam prints the names on plain white panels, and so do the
+    // new doors of Gimpo Airport (18777, 28662, 41310).
+    let renewed = number == Some(512) && !crate::material::WEB_LOOK;
+    Some(DoorHead { band: None, stripe: number.is_some_and(|n| n < 554) && !renewed })
 }
 
-/// Glass of the platform doors on Lines 5 and 6. The leaves carry a notice at
-/// eye level and another at the foot, without a bar. Only the emergency exits
-/// between them have a push bar.
+/// Glass of the platform doors on Lines 5 to 8. The leaves carry a notice at
+/// eye level, without a bar. Only the emergency exits between them have a push
+/// bar.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DoorPanes {
     /// Edge of the glass.
@@ -39,10 +41,47 @@ pub struct DoorPanes {
     pub every: bool,
     /// Lit advertising frames that cover every other set of fixed panes.
     pub ads: bool,
+    /// Red plate at one end of the push bar that names the emergency exit.
+    pub exit: bool,
+    /// Dark strip across the leaves at waist height.
+    pub waist: bool,
+    /// The notice of the gap once more at the foot of the leaves.
+    pub foot: bool,
+}
+/// Doors of Lines 7 and 8 below ground. The first ones, as far as Gangnam-gu
+/// Office and Hak-dong, have a pale bar and a second notice at the foot (555,
+/// 28387). Those from Nonhyeon on and of old Line 8 have a yellow bar that
+/// ends in a red plate (4205, 27311, 1300, 5501). The Byeollae extension has
+/// black gaskets in white frames (4849, 4852, 4856). Dobongsan and Jayang have
+/// white frames with a paler teal round the glass (5454, 6825, 18431, 29359).
+fn later_panes(route: &str, number: u32) -> Option<DoorPanes> {
+    let slate = DoorPanes {
+        rim: 0x4f7f7a,
+        frame: Some(0xc3c7c8),
+        glass: None,
+        bar: 0xd6bd2c,
+        every: true,
+        ads: false,
+        exit: true,
+        waist: true,
+        foot: false,
+    };
+    match (route, number) {
+        // Ivory frames with broad black gaskets at Namwirye (6315, 6328, 6332).
+        ("K8", 821) => Some(DoorPanes { rim: 0x26292a, frame: Some(0xe6e2d9), ..slate }),
+        ("K7", 710 | 728) => Some(DoorPanes { rim: 0x5f9698, frame: Some(0xe2e4e2), ..slate }),
+        ("K7", 711..=731) => Some(DoorPanes { frame: Some(0xd3d5d2), bar: 0xa9cbb6, every: false, exit: false, foot: true, ..slate }),
+        ("K7", 732..=761) | ("K8", 810..=827) => Some(slate),
+        ("K8", 804..=809) => Some(DoorPanes { rim: 0x26292a, frame: Some(0xd9d6d0), glass: Some(0x5d666b), ..slate }),
+        _ => None,
+    }
 }
 pub fn door_panes(route: &str, id: &str) -> Option<DoorPanes> {
     let number = id.parse::<u32>().unwrap_or(0);
-    let pale = DoorPanes { rim: 0x5e7674, frame: None, glass: None, bar: 0xc9cf4a, every: true, ads: false };
+    if !crate::material::WEB_LOOK && (route == "K7" || route == "K8") {
+        return later_panes(route, number);
+    }
+    let pale = DoorPanes { rim: 0x5e7674, frame: None, glass: None, bar: 0xc9cf4a, every: true, ads: false, exit: false, waist: false, foot: true };
     if route == "K6" && id != "648" {
         let ads = matches!(number, 617 | 619 | 622 | 623 | 625 | 626 | 630 | 631 | 634 | 639 | 641 | 642 | 645);
         return Some(DoorPanes { ads, ..pale });
@@ -53,8 +92,20 @@ pub fn door_panes(route: &str, id: &str) -> Option<DoorPanes> {
     if number >= 554 {
         return Some(DoorPanes { rim: 0x2f3434, frame: Some(0xb9bbb8), glass: Some(0x5c6262), bar: 0xc98f45, ..pale });
     }
+    if !crate::material::WEB_LOOK {
+        // Black glass in cream frames at Gimpo Airport (18777, 28662, 41310, 41313),
+        // slate frames at Woojangsan (29834).
+        let renewed = DoorPanes { glass: Some(0x5c6262), ..pale };
+        match number {
+            512 => return Some(DoorPanes { rim: 0x2f3434, frame: Some(0xd9d6ca), bar: 0xd0ac35, ..renewed }),
+            516 => return Some(DoorPanes { rim: 0x3c4548, frame: Some(0x536269), bar: 0xd9b02e, ..renewed }),
+            _ => {}
+        }
+    }
     let east = door_head(route, id).is_some_and(|head| head.band.is_some());
-    let ads = matches!(number, 520 | 521 | 523 | 524 | 528 | 534 | 537 | 539 | 545..=547);
+    let ads = matches!(number, 520 | 521 | 523 | 524 | 528 | 534 | 537 | 539 | 545..=547)
+        // 4547 and 29844, 4546 and 27786, 4545 and 29837, 27893 and 30344, 814 and 27463.
+        || !crate::material::WEB_LOOK && matches!(number, 513 | 514 | 515 | 518 | 525);
     // Singeumho has bare metal round the glass (#28371).
     let rim = if !crate::material::WEB_LOOK && number == 538 { 0xaeb2b3 } else { pale.rim };
     Some(DoorPanes { rim, bar: if east { 0xc9cf4a } else { 0xa9cbb6 }, every: east, ads, ..pale })
@@ -81,5 +132,22 @@ mod tests {
             assert_eq!(door_head("K5", id), Some(DoorHead { band: None, stripe: false }), "{id}");
         }
         assert_eq!(door_head("K7", "725"), None);
+    }
+
+    #[test]
+    fn lines_seven_and_eight_have_three_kinds_of_doors() {
+        if crate::material::WEB_LOOK {
+            return;
+        }
+        let panes = |route, n: u32| door_panes(route, &n.to_string());
+        for n in 711..=761 {
+            assert_eq!(panes("K7", n).map(|p| p.exit), Some(n > 731 || n == 728), "{n}");
+        }
+        for n in 804..=827 {
+            assert_eq!(panes("K8", n).map(|p| p.rim == 0x26292a), Some(n < 810 || n == 821), "{n}");
+        }
+        assert_eq!(panes("K7", 709), None);
+        assert_eq!(panes("K7", 710), panes("K7", 728));
+        assert!(panes("K7", 710).is_some());
     }
 }
