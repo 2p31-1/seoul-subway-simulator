@@ -1565,3 +1565,38 @@ fn a_trip_goes_on_with_its_new_names() {
     p.frame();
     assert_eq!(p.session.ticket, before + 1);
 }
+/// The words of the control room leave the buttons free which it asks for,
+/// also on the smallest phone and while a station is announced.
+#[test]
+fn an_order_leaves_the_buttons_free() {
+    let caption = "이번 역은 압구정, 압구정역입니다. 내리실 문은 오른쪽입니다. 고객 여러분께서는 안전하게 내리시기 바랍니다.";
+    for (width, height, insets) in [(320., 568., [20., 0., 0., 0.]), (375., 667., [20., 0., 0., 0.]), (393., 852., [59., 0., 34., 0.])] {
+        for lefty in [false, true] {
+            let mut p = Player::new(width, height);
+            p.session.ui.resize(Window { width, height, scale: 1. }, true, insets);
+            p.session.ui.prefs.lefty = lefty;
+            p.frame();
+            p.click("직접 운전");
+            for _ in 0..60 {
+                if p.sim().radio.as_ref().is_some_and(|r| r.open().is_some()) {
+                    break;
+                }
+                p.run(1.);
+            }
+            p.run(0.5);
+            p.session.caption(caption);
+            p.run(0.1);
+            let all = p.session.ui.elements();
+            let name = format!("{width}x{height} {lefty}");
+            assert!(all.iter().any(|e| e.label.contains("복창")), "{name}: {all:#?}");
+            let words: Vec<_> = all.iter().filter(|e| e.label.contains("관제  ") || e.label.contains("이번 역은 압구정")).collect();
+            assert_eq!(words.len(), if height == 568. { 1 } else { 2 }, "{name}: {all:#?}");
+            for w in &words {
+                let [x, y, wide, high] = w.rect;
+                let hit = |e: &&seoul_ui::interface::Element| e.rect[0] < x + wide && x < e.rect[0] + e.rect[2] && e.rect[1] < y + high && y < e.rect[1] + e.rect[3];
+                let covered: Vec<_> = all.iter().filter(|e| e.rect != w.rect).filter(hit).map(|e| &e.label).collect();
+                assert!(covered.is_empty(), "{name}: {covered:?}");
+            }
+        }
+    }
+}
