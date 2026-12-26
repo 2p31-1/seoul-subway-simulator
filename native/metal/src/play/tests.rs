@@ -502,7 +502,8 @@ fn a_driver_sees_the_result_after_the_loop_at_eungam() {
     p.run(1.);
     let sim = &mut p.session.ride.as_mut().unwrap().game.sim;
     assert_eq!((&*sim.course.line.code, sim.mode, sim.course.dir), ("K6", Mode::Drive, -1.));
-    // The automatic operation brings it round.
+    // The automatic operation brings it round, and the doors open by themselves.
+    sim.auto_doors = true;
     while sim.phase != Phase::End && sim.elapsed < 6000. {
         if sim.phase == Phase::Open && sim.stage > 20. {
             sim.use_door();
