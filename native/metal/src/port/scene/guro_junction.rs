@@ -663,11 +663,15 @@ impl Plan {
         *nodes[k].p.clone().lerp(nodes[k + 1].p, js::max(0., js::min(1., u - i)))
     }
     /// How far the deck of road `id` may reach to the side `s` of `p` before it hangs in the way
-    /// of the trains on a road beside it that lies less than their height lower.
-    fn room(&self, id: f64, t: f64, p: Vector3, normal: Vector3, s: f64) -> f64 {
+    /// of the trains on a road beside it that lies less than their height lower. Looks where the
+    /// roads are: the distance `t` of the triangle is not that of the roads beside it.
+    fn room(&self, id: f64, p: Vector3, normal: Vector3, s: f64) -> f64 {
         const TRAIN: f64 = 1.7;
-        let others = self.roads.iter().take(ATLAS.len()).enumerate().filter(|(_, r)| r.id != id && js::abs(r.id - id) != 100. && t <= r.nodes[r.nodes.len() - 1].t);
-        others.map(|(m, _)| *self.at(m, t).sub(p)).filter(|q| (-6. ..-0.3).contains(&q.y)).map(|q| q.dot(normal) * s).filter(|x| *x > 2.4).fold(f64::INFINITY, js::min) - TRAIN
+        let cell = key(p);
+        let near = [-65536, 0, 65536].into_iter().flat_map(|i| (-1..=1).map(move |k| cell + i + k)).filter_map(|i| self.cells.get(&i)).flatten();
+        let others = near.filter(|(o, _)| *o != id && js::abs(o - id) != 100.).map(|(_, q)| *q.clone().sub(p));
+        let abreast = others.filter(|q| (-6. ..-0.3).contains(&q.y) && js::abs(q.x * normal.z - q.z * normal.x) < 0.8);
+        abreast.map(|q| q.dot(normal) * s).filter(|x| *x > 2.4).fold(f64::INFINITY, js::min) - TRAIN
     }
     /// Pass -1 for `skip` to test every road.
     pub fn clear(&self, p: Vector3, bottom: f64, top: f64, r: f64, skip: f64) -> bool {
@@ -872,7 +876,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             // The deck ends short of the trains on a lower road close by.
             // The other road closes in along the five metres, so both ends count, with the
             // half of a pier head that stands out behind the first.
-            let room = |s: f64| [-0.2, 0.5, 1.].map(|f| plan.room(id, mix(first.t, last.t, f), at(f, 0., 0.), normal, s)).into_iter().fold(f64::INFINITY, js::min);
+            let room = |s: f64| [-0.2, 0.5, 1.].map(|f| plan.room(id, at(f, 0., 0.), normal, s)).into_iter().fold(f64::INFINITY, js::min);
             let half = if high && c.line.shared { [room(-1.), room(1.)] } else { [f64::INFINITY; 2] };
             let half = [2.09, 1.745].map(|own| half.map(|x| js::min(own, x)));
             if !player {
