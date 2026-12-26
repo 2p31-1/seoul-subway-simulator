@@ -420,6 +420,16 @@ pub fn in_nose(c: &Course, a: f64, z: f64) -> Option<(Arc<Course>, [f64; 2])> {
     let rows = leaving(five);
     (!rows.is_empty()).then(|| (five.clone(), [a, z].map(|d| read(rows, 2, 0, d))))
 }
+/// `a..z`에 걸친 마천지선의 분기기를 짓는 5호선과 그 구간, 마천지선에서 잰 텅레일의 자리.
+pub fn nose_turnout(c: &Course, a: f64, z: f64) -> Option<(Arc<Course>, [f64; 2], f64)> {
+    let run = past_gangdong(c, a).filter(|_| c.track.lane.is_none())?;
+    let [from, to] = [PART, NOSE].map(|r| a + (r - run) * c.dir);
+    let (p, q) = (js::max(a, js::min(from, to)), js::min(z, js::max(from, to)));
+    if q - p < 0.01 {
+        return None;
+    }
+    in_nose(c, p, q).map(|(five, span)| (five, span, from))
+}
 /// 끝벽 너머에서 함께 지을 상대 노선과 그 구간, 그 구간이 짓기를 그치는 끝이면 그 거리.
 pub fn past_nose(c: &Course, a: f64, z: f64) -> Option<(Arc<Course>, [f64; 2], Option<f64>)> {
     if !c.line.shared || c.track.lane.is_some() || !matches!(&*c.line.code, "K5" | "K5M") {

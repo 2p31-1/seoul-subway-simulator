@@ -132,6 +132,8 @@ struct Tongue {
     /// 이 열차의 선로와 같은 방향의 옆 선로.
     own: Option<usize>,
     aside: Option<usize>,
+    /// 다른 노선이 지은 분기기인가. 이 열차의 신호는 이 분기기를 모른다.
+    lent: bool,
     /// 열차가 없을 때 붙어 있는 쪽: 덜 꺾이는 선로.
     normal: usize,
     /// 0이면 `main`, 1이면 `branch`로 열려 있다.
@@ -170,6 +172,16 @@ fn turn(c: &Course, road: Road, toe: f64, dir: f64) -> f64 {
 }
 
 impl TongueMotion {
+    /// 이 노선의 분기기. 강동을 지나는 마천지선에서는 5호선이 지은 분기기를 갈라지는 열차로서 지난다.
+    pub fn of(c: &Course, a: f64, z: f64, model: &Model) -> Option<Self> {
+        let Some((trunk, [from, to], toe)) = crate::seoul::map::nose_turnout(c, a, z) else { return Self::new(c, a, z, model) };
+        let mut motion = Self::new(&trunk, from, to, model)?;
+        for t in &mut motion.tongues {
+            (t.lent, t.toe, t.aside) = (true, toe, None);
+            t.own = [t.turnout.main, t.turnout.branch].iter().position(|r| *r == Road::Macheon);
+        }
+        Some(motion)
+    }
     pub fn new(c: &Course, a: f64, z: f64, model: &Model) -> Option<Self> {
         let find = |shape: &Arc<Geometry>| model.draws.iter().position(|d| matches!(&d.shape, Shape::Standard(g) if Arc::ptr_eq(g, shape)));
         let draws = [find(&HEAD)?, find(&WEB)?];
@@ -205,6 +217,7 @@ impl TongueMotion {
                 }),
                 own: find(Road::Own),
                 aside: find(Road::Siding),
+                lent: false,
                 normal: usize::from(turn(c, t.branch, t.start, dir) < turn(c, t.main, t.start, dir)),
                 now: f64::NAN,
                 parts,
@@ -251,7 +264,8 @@ impl Tongue {
     /// 열려 있어야 할 쪽. 열차가 위에 있는 동안에는 바뀌지 않고, 먼저 올 열차가 정한다.
     fn route(&self, trains: &Trains) -> usize {
         // 신호가 아는 분기기는 신호를 따른다. 진로표시기도 같은 값을 읽는다.
-        if let Some(way) = trains.signals.and_then(|s| s.points(trains.course, &self.turnout)) {
+        let signals = trains.signals.filter(|_| !self.lent);
+        if let Some(way) = signals.and_then(|s| s.points(trains.course, &self.turnout)) {
             return usize::from(way == Way::Side);
         }
         // 가까운 열차일수록 먼저다.
@@ -268,7 +282,7 @@ impl Tongue {
             if comes(trains.position, trains.half) {
                 ask(js::max(away(trains.position, trains.half), 0.) - 1., own);
             }
-            if let Some(signals) = trains.signals {
+            if let Some(signals) = signals {
                 for t in signals.trains(trains.time).filter(|t| comes(t.at, trains.half)) {
                     let beside = t.aside || signals.waits() && (t.at - trains.position).abs() < 420.;
                     let road = if beside { self.aside } else { Some(own) };
@@ -335,6 +349,27 @@ mod tests {
         fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
     }
 
+    /// 강동을 지나는 마천지선 열차 앞에서 5호선이 지은 분기기가 갈라지는 쪽으로 열린다.
+    #[test]
+    fn the_tongues_beyond_gangdong_open_for_macheon() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [c, _] = db.trunk("K5M");
+        let st = c.stations.iter().find(|s| s.stop.name == "강동").unwrap();
+        let kit = Surfaces::open();
+        crate::scene::seoul_facades::load_seoul_trees(&kit);
+        let (a, z) = (st.d + 230., st.d + 300.);
+        let mut model = track_beside(&c, &kit, a, z, None).model;
+        let mut motion = TongueMotion::of(&c, a, z, &model).expect("a turnout beyond Gangdong");
+        assert_eq!(motion.tongues.len(), 1);
+        let mut now = |position: f64, time: f64| {
+            let trains = Trains { course: &c, position, half: c.half_train, signals: None, time, cars: &[] };
+            motion.update(&trains, ModelId(0), &mut Writer(&mut model));
+            motion.tongues[0].now
+        };
+        // 평소에 어느 쪽인지는 두 선로의 굽이가 정한다. 열차가 오면 갈라지는 쪽이다.
+        println!("평소 {}", now(st.d - 5000., 0.));
+        assert_eq!(now(st.d, 100.), 1.);
+    }
     /// 중랑의 네 분기기: 통과선이 정위이고, 내 열차가 대피선으로 오면 그쪽으로 옮겨 간다.
     #[test]
     fn tongues_lie_for_the_train_that_comes() {
