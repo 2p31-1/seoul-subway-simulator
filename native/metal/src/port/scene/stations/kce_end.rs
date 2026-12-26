@@ -16,29 +16,31 @@ pub fn way(code: &str, down: bool) -> Option<(&'static str, &'static [&'static s
         // 4529, and the board at the gates (20206, 31770).
         ("K134", true) => ("1", &["양평", "용문"]),
         ("K134", false) => ("2", HOEGI),
-        // 6005, 33544, 34977, 37942.
-        ("K135", false) => ("8", HOEGI),
+        // The face of 8, closed now, has the same words (6005, 33544, 34977, 37942).
+        ("K135", false) => ("7", HOEGI),
         // 1970, 31761. 1971, 4528.
         ("K136", true) => ("2", &["용문"]),
         ("K136", false) => ("3", GURI),
+        // The end of the line. No board of this island is photographed, an estimate.
+        ("K137", true) => ("2", &["지평"]),
         // After the board at the gates (32909), the same for both edges.
-        ("K137", true) => ("6", GURI),
-        ("K137", false) => ("5", GURI),
+        ("K137", false) => ("6", GURI),
         // 29780, 31758.
         ("K138", _) => ("4", &["양평", "청량리"]),
         _ => return None,
     })
 }
 /// Number of the other edge of the island: Asin (4530), Yangpyeong (28750),
-/// Wondeok (1970, 4528) and Jipyeong (29780).
+/// Wondeok (1970, 4528) and Jipyeong (29780). Yongmun after the board at the gates (32909).
 pub fn far(line: &str, code: &str, number: &str) -> Option<&'static str> {
     if !here(line, code) {
         return None;
     }
     match (code, number) {
-        ("K133" | "K136", "2") => Some("1"),
+        ("K133" | "K135" | "K136" | "K137", "2") => Some("1"),
         ("K133" | "K136", "3") => Some("4"),
-        ("K135", "8") => Some("7"),
+        ("K135", "7") => Some("8"),
+        ("K137", "6") => Some("5"),
         ("K138", "4") => Some("3"),
         _ => None,
     }
