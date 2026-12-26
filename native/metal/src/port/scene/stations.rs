@@ -178,6 +178,7 @@ pub mod door_heads;
 pub mod escalators;
 pub mod everline;
 pub mod exit_court;
+pub mod exit_walk;
 pub mod tower_cooler;
 pub mod exit_form;
 pub mod express_plaques;
