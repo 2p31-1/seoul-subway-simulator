@@ -4796,6 +4796,10 @@
 {"id": "sinnae-bore-in", "route": "Kf", "dir": -1, "station": "신내", "offset": 110, "view": "front", "note": "신내~망우 굴 어귀(xd6NO3G6Lh8 2718초)", "time": "12:00", "trains": false, "tags": ["land", "kf"]},
 {"id": "sinnae-bore-mid", "route": "Kf", "dir": -1, "station": "신내", "offset": 400, "view": "front", "note": "굴 안, 기둥 없는 둥근 굴(2721초)", "time": "12:00", "trains": false, "tags": ["land", "kf"]},
 {"id": "sinnae-bore-out", "route": "Kf", "dir": -1, "station": "신내", "offset": 700, "view": "front", "note": "망우 쪽으로 나오는 자리(2745초)", "time": "12:00", "trains": false, "tags": ["land", "kf"]},
-{"id": "sinnae-bore-back", "route": "Kf", "dir": 1, "station": "망우", "offset": 1232, "view": "front", "note": "망우 쪽에서 본 어귀", "time": "12:00", "trains": false, "tags": ["land", "kf"]}
+{"id": "sinnae-bore-back", "route": "Kf", "dir": 1, "station": "망우", "offset": 1232, "view": "front", "note": "망우 쪽에서 본 어귀", "time": "12:00", "trains": false, "tags": ["land", "kf"]},
+{"id": "kb-gap-geomdan-d", "route": "Kb", "dir": 1, "station": "검단오류", "offset": 20, "view": "front", "note": "검단오류 승강장에서 본 두 선로", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "kb-gap-geomdan-u", "route": "Kb", "dir": -1, "station": "검단오류", "offset": -60, "view": "front", "note": "검단오류로 드는 두 선로", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "kb-gap-geomdan-mid", "route": "Kb", "dir": 1, "station": "검단오류", "offset": 460, "view": "drone", "orbit": {"radius": 70, "height": 45}, "note": "두 선로가 OSM에서 2.7 m까지 좁아지는 자리", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "kb-gap-namdong", "route": "Kb", "dir": 1, "station": "남동구청", "offset": 970, "view": "front", "note": "인천대공원 앞의 고가, 두 선로 간격", "time": "12:00", "trains": false, "tags": ["land", "kb"]}
 ]
 }
