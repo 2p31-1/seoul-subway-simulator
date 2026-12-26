@@ -6825,6 +6825,14 @@
 {"id": "bank-k1s-u-1002", "route": "K1S", "dir": -1, "station": "노량진", "offset": -1002, "train": "K1904", "view": "front", "time": "12:00", "tags": ["map"], "note": "서울 급행 앞을 막던 대방 지하도의 풀 비탈"},
 {"id": "bank-k1s-u-993", "route": "K1S", "dir": -1, "station": "노량진", "offset": -993, "train": "K1904", "view": "front", "time": "12:00", "tags": ["map"], "note": "서울 급행 앞을 막던 대방 지하도의 풀 비탈"},
 {"id": "bank-k1s-u-984", "route": "K1S", "dir": -1, "station": "노량진", "offset": -984, "train": "K1904", "view": "front", "time": "12:00", "tags": ["map"], "note": "서울 급행 앞을 막던 대방 지하도의 풀 비탈"},
-{"id": "bank-k1s-u-975", "route": "K1S", "dir": -1, "station": "노량진", "offset": -975, "train": "K1904", "view": "front", "time": "12:00", "tags": ["map"], "note": "서울 급행 앞을 막던 대방 지하도의 풀 비탈"}
+{"id": "bank-k1s-u-975", "route": "K1S", "dir": -1, "station": "노량진", "offset": -975, "train": "K1904", "view": "front", "time": "12:00", "tags": ["map"], "note": "서울 급행 앞을 막던 대방 지하도의 풀 비탈"},
+{"id": "side-k1s-daebang-wall", "route": "K1S", "dir": -1, "station": "노량진", "offset": -1430, "train": "K1904", "view": "front", "time": "12:00", "tags": ["map"], "note": "대방역 옆 흰 벽과 청록 띠, 상행 서울 급행"},
+{"id": "side-k1-daebang-box", "route": "K1", "dir": 1, "station": "대방", "offset": -60, "view": "free", "world": [-4470, 30, 5915, -4440, 22, 5855], "fov": 66, "time": "12:00", "tags": ["map"], "note": "대방 지하도의 도로 쪽 기둥 열"},
+{"id": "side-k1-daebang-face", "route": "K1", "dir": 1, "station": "대방", "offset": 0, "view": "free", "world": [-4700, 27, 5862, -4600, 24, 5852], "fov": 66, "time": "12:00", "tags": ["map"], "note": "대방역 바깥벽, 본선 쪽에서"},
+{"id": "side-k1s-sema-n", "route": "K1S", "dir": 1, "station": "세마", "offset": -190, "view": "front", "time": "12:00", "tags": ["map"], "note": "세마 북쪽 어귀의 맞배지붕"},
+{"id": "side-k1s-sema-in", "route": "K1S", "dir": 1, "station": "세마", "offset": 0, "view": "free", "spot": [-40, -4.6, 2.6], "yaw": 8, "pitch": 4, "time": "12:00", "tags": ["map"], "note": "세마 승강장의 지붕 속과 창"},
+{"id": "side-k1s-sema-air", "route": "K1S", "dir": 1, "station": "세마", "offset": 0, "view": "free", "spot": [-190, 45, 34], "yaw": -22, "pitch": -14, "time": "12:00", "tags": ["map"], "note": "세마 지붕, 하늘에서"},
+{"id": "side-k1s-gasan-wall", "route": "K1S", "dir": -1, "station": "가산디지털단지", "offset": 400, "view": "front", "time": "12:00", "tags": ["map"], "note": "가산 북쪽 동쪽의 띠무늬 방음벽"},
+{"id": "side-k1s-byeongjeom", "route": "K1S", "dir": 1, "station": "병점", "offset": 700, "view": "front", "time": "12:00", "tags": ["map"], "note": "병점~세마 고가, 녹색 벽이 없는지"}
 ]
 }
