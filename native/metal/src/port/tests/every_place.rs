@@ -575,7 +575,7 @@ fn the_floors_of_gimpo_airport_are_joined() {
     // 지하 1층의 개찰구를 지나 승강기를 돌아 거리로 나가는 자리까지, 그리고 거꾸로.
     for back in [false, true] {
         let open = (0..=24).map(|i| 7.4 + f64::from(i) * 0.26).filter(|&u| {
-            let mut path = vec![[-47., u, 15.065], [-51.3, u, 15.065], [-51.3, 17.2, 15.065], [-61., 17.9, 15.065]];
+            let mut path = vec![[-47., u, 15.065], [-51.3, u, 15.065], [-51.3, 17.2, 15.065], [-61., 17.9, 15.065], [-68., mid, 15.065], [-92., mid, 15.065]];
             if back {
                 path.reverse();
             }
@@ -616,14 +616,14 @@ fn the_floors_of_gimpo_airport_are_joined() {
     }
 }
 
-/// 김포공항에서 거리로 드나드는 자리는 9호선과 공항철도의 어느 방향 열차에서 내려도 한곳이다.
+/// 김포공항에서 거리로 드나드는 자리가 9호선과 공항철도의 두 방향에서 얼마나 떨어져 있는지 잰다.
 #[test]
-fn the_way_out_of_gimpo_airport_is_one_place() {
+fn the_ways_out_of_gimpo_airport_lie_together() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
     seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
     let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
     let net = Arc::new(seoul_network(&db));
-    let mut first: Option<Vector3> = None;
+    let mut found: Vec<(&str, f64, Vector3)> = vec![];
     for key in ["K9", "K9X", "Ke"] {
         for dir in [1., -1.] {
             let mut sim = local(&db, &net, key, dir);
@@ -633,8 +633,16 @@ fn the_way_out_of_gimpo_airport_is_one_place() {
             let (world, _) = open(&sim, &net);
             let p = world.ways(st.index)[1].feet;
             println!("{key} {dir}: ({:.2}, {:.2}, {:.2})", p.x, p.y, p.z);
-            let q = *first.get_or_insert(p);
-            assert!((p.x - q.x).hypot(p.z - q.z) < 1. && (p.y - q.y).abs() < 0.5, "{key} {dir}: {:.2} m 떨어진 곳", (p.x - q.x).hypot(p.z - q.z));
+            found.push((key, dir, p));
+        }
+    }
+    // 9호선의 완행과 급행은 꼭 한곳이다. 실제로는 두 노선의 두 층이 위아래로 겹치고 두 노선의
+    // 선로가 21.25 m 떨어져 있으나, 지도의 네 선로는 저마다 달라 노선과 방향 사이에는 어긋남이 남는다.
+    for (i, &(key, dir, p)) in found.iter().enumerate() {
+        for &(other, to, q) in &found[..i] {
+            let (gap, most) = ((p.x - q.x).hypot(p.z - q.z), if (key == "Ke") == (other == "Ke") && dir == to { 0.1 } else { 11. });
+            println!("{key} {dir}와 {other} {to}: {gap:.2} m, 높이 {:+.2} m", p.y - q.y);
+            assert!(gap < most && (p.y - q.y).abs() < 0.5, "{key} {dir}와 {other} {to}: {gap:.2} m 떨어진 곳");
         }
     }
 }

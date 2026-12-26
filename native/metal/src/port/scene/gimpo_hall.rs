@@ -302,6 +302,8 @@ pub fn passage(p: &Place, st: &Platform) {
         super::gimpo_walls::lined(&super::gimpo_ways::Way(p), [NECK, west], p.mid + s * PASSAGE, -s, [0., CEILING]);
     }
     lamps(p, [NECK, west], &[-5., -1.7, 1.7, 5.], CEILING);
+    super::gimpo_ceiling::joints(p, [NECK, west], [p.mid - PASSAGE, p.mid + PASSAGE], CEILING);
+    super::gimpo_ceiling::outlets(p, [NECK, west], &[p.mid - 3.25, p.mid + 3.25], CEILING);
     columns(p, [NECK + 4., west - 9.], [0., CEILING]);
     // Six lanes, the widest at the right of those who leave the platform.
     let posts = [-2.98, -1.62, -0.7, 0.22, 1.14, 2.06, 2.98].map(|o| p.mid + o);

@@ -1826,6 +1826,10 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
             flap_gate(b, g, x, y, line, open);
             continue;
         }
+        if gold && !WEB_LOOK {
+            super::stations::gurae_gates::housing(b, g, x, y, i, posts.len());
+            continue;
+        }
         if let Some(notes) = arex {
             bowed_gate::bowed_gate(b, g, x, y, notes, [i > 0, !end], open);
             continue;
