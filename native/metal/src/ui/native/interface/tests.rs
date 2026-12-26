@@ -1281,7 +1281,7 @@ fn a_problem_can_be_told_from_the_pause() {
     let trip: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
     let mut scene: Scene = serde_json::from_value(all["show"].clone()).unwrap();
     for (width, height, touch, insets) in
-        [(393., 852., true, [59., 0., 34., 0.]), (852., 393., true, [0., 59., 21., 59.]), (320., 568., true, [20., 0., 0., 0.]), (667., 375., true, [0.; 4]), (1440., 900., false, [0.; 4]), (900., 440., false, [0.; 4])]
+        [(393., 852., true, [59., 0., 34., 0.]), (852., 393., true, [0., 59., 21., 59.]), (320., 568., true, [20., 0., 0., 0.]), (667., 375., true, [0.; 4]), (568., 320., true, [0.; 4]), (1440., 900., false, [0.; 4]), (900., 440., false, [0.; 4])]
     {
         for (moves, kind) in [false, true].into_iter().flat_map(|m| Kind::ALL.map(|k| (m, k))) {
             scene.moves = moves;
