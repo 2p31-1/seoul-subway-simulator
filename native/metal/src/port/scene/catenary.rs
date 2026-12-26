@@ -95,6 +95,10 @@ fn joins(c: &Course) -> Joins {
     js::sort_by(&mut points, |a, b| a - b);
     Joins(points)
 }
+/// 전차선과 강체가 만나는 자리들. 작은 것부터.
+pub(super) fn wire_joins(c: &Course) -> &[f64] {
+    &c.memo.peek(|| joins(c)).0
+}
 fn run_in(c: &Course, d: f64) -> f64 {
     let joins = c.memo.get(|| joins(c));
     let points = &joins.0;
