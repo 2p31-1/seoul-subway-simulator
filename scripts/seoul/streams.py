@@ -21,6 +21,10 @@ STREAMS=[
  ('도림천 위쪽',[389628717],11576503,None,4.6,1,lambda x,z:x<-4950),
 ]
 WALK=2.7            # 차도 옆 보도
+# 물가에 선 역 출구. 출구에서 둑의 끝까지 ROOM만큼 두고, 모자라면 물도 좁힌다(scene/stations/house_doors_*.rs의 자리: 지석, 곤제)
+EXITS=[(14045.95,32908.42),(9379.65,-20499.39)]; ROOM=6.5
+# 물길을 덮은 광장. 구로디지털단지역 6번 출구 앞(사진 20261), 역의 벽 뒤 20 m에서 시흥대로 다리까지. 동서의 끝은 어림이다.
+LIDS=[('도림천',-6684,-6631)]
 def unit(v): return v/np.hypot(*v)
 def cross(poly,p,n,m=70):
     for q in geo.get_parts(geo.LineString([p-n*m,p+n*m]).intersection(poly)):
@@ -88,6 +92,9 @@ def build():
                 if not walled:
                     d=min((rails[j].distance(geo.Point(p[i])) for j in rail.query(ray,predicate='intersects')),default=1e9)
                     if d>w[i]+4: best=min(best,d-2.6)
+                for e in EXITS:
+                    v=np.array(e)-p[i]
+                    if (d:=np.hypot(*v))<60 and v@m[i]*side>0 and abs(v@np.array([m[i][1],-m[i][0]]))<ROOM+STEP: best=min(best,max(v@m[i]*side-ROOM,.6*w[i]+1.2)); w[i]=min(w[i],max(best-1.2,.6*w[i]))
                 far[i,k]=best
             here=geo.LineString([p[i]-m[i]*w[i],p[i]+m[i]*w[i]])
             for j in tree.query(here,predicate='intersects'):
@@ -121,10 +128,20 @@ def build():
                 e=np.array(a['rows'][-1][:2]); d=np.hypot(*(q[:,:2]-e).T); k=d.argmin()
                 if d[k]>=q[k,2]-1: break
                 a['rows'].pop()
-            t=np.gradient(q[:,:2],axis=0)[k]; left=(e-q[k,:2])@np.array([t[1],-t[0]])>0
-            for i in np.flatnonzero(d<q[k,2]+a['rows'][-1][2]+5): b['rows'][i][3 if left else 4]=b['rows'][i][2]
+            t=np.gradient(q[:,:2],axis=0)[k]; t/=np.hypot(*t); left=(e-q[k,:2])@np.array([t[1],-t[0]])>0
+            # 물가 바로 밖이 드는 물의 두 둑 사이인 단면만 튼다. 그 밖을 트면 땅의 옆면이 열린다.
+            def normal(r): v=np.gradient(r[:,:2],axis=0); v/=np.hypot(*v.T)[:,None]; return np.stack((v[:,1],-v[:,0]),1)
+            r=np.array(a['rows'][-30:]); v=normal(r); l,o=r[:,:2]+v*r[:,3:4],r[:,:2]-v*r[:,4:5]; side=1 if left else -1
+            mouth=geo.union_all([geo.Polygon([l[i],l[i+1],o[i+1],o[i]]) for i in range(len(r)-1)]); v=normal(q)
+            for i in np.flatnonzero(d<60):
+                if mouth.contains(geo.Point(q[i,:2]+v[i]*side*(q[i,2]+2))): b['rows'][i][3 if left else 4]=b['rows'][i][2]
             a['into']=b['name']
     out[0]['into']='중랑천'
+    for name,x0,x1 in LIDS:
+        for s in out:
+            if s['name']==name:
+                for r in s['rows']:
+                    if x0<r[0]<x1: r[5]=2
     return out,report
 def smooth(streams):
     '''부용천 가의 땅을 고른다. 64 m 표고는 아파트를 땅으로 읽어 새말역 앞에 13 m 둔덕이 있다. 둑의 높이는 어림이다.'''

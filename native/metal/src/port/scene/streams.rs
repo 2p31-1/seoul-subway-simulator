@@ -9,6 +9,8 @@ use super::pits::{Pit, cut};
 use super::rail_ground::bank_surface;
 use super::rivers::WATER;
 use super::riverside::{RiverCover, stream_level, texel};
+use super::stations::lot::{RED_BLOCK, paved};
+use super::street_finish::street_materials;
 use crate::geom::{Geometry, Vector3, Vertex, v3};
 use crate::js;
 use crate::material::{KeyMap, Mat};
@@ -17,7 +19,7 @@ use crate::seoul::city::unzip;
 use serde::Deserialize;
 use std::sync::LazyLock;
 
-/// 가운데의 자리, 물의 절반 너비, 왼쪽과 오른쪽 둑의 끝, 도로 다리 밑인가.
+/// 가운데의 자리, 물의 절반 너비, 왼쪽과 오른쪽 둑의 끝, 도로 다리 밑(1)이나 덮인 광장(2)인가.
 type Row = (f64, f64, f64, f64, f64, u8);
 #[derive(Deserialize)]
 struct Course {
@@ -46,12 +48,16 @@ struct Cut {
     /// 둑의 끝. 왼쪽, 오른쪽.
     out: [f64; 2],
     stage: f64,
-    /// 도로 다리 밑.
+    /// 도로 다리나 광장의 밑.
     covered: bool,
+    /// 둑에서 둑까지 덮어 사람이 다니는 광장이다.
+    lid: bool,
     /// 가운데에서 둑의 끝까지, 왼쪽과 오른쪽.
     rows: [[Vector3; ROWS]; 2],
 }
 const ROWS: usize = 6;
+/// 물에서 둑의 끝까지 적어도 이만큼은 남긴다.
+const FREEBOARD: f64 = 1.3;
 const SIDES: [f64; 2] = [1., -1.];
 impl Cut {
     fn at(&self, side: usize, r: f64, y: f64) -> Vector3 {
@@ -130,6 +136,8 @@ pub struct Streams {
     reaches: Vec<Reach>,
     /// 단면 둘 사이의 조각이 닿는 칸.
     cells: KeyMap<Key, Vec<(usize, usize)>>,
+    /// 물이 만나는 곳에서 두 물길 사이에 남은 땅의 옆면.
+    corners: Vec<[Vector3; 4]>,
 }
 /// 물길에서 본 자리.
 struct Spot {
@@ -155,7 +163,7 @@ impl Streams {
                     let l = js::hypot(&[q.0 - p.0, q.1 - p.1]);
                     let &(x, z, half, a, b, covered) = &course.rows[i];
                     let left = [(q.1 - p.1) / l, (p.0 - q.0) / l];
-                    Cut { x, z, left, half, out: [a, b], stage: 0., covered: covered == 1, rows: Default::default() }
+                    Cut { x, z, left, half, out: [a, b], stage: 0., covered: covered > 0, lid: covered == 2, rows: Default::default() }
                 })
                 .collect();
             let level = |c: &Cut, side: usize| {
@@ -170,6 +178,12 @@ impl Streams {
                 .map(|c| if joined(c) { stream_level(c.z) } else { js::min(level(c, 0), level(c, 1)) - course.depth })
                 .collect();
             let mut stages = averaged(&downhill(&averaged(&banks, 6)), 4);
+            // 둑이 깊이보다 많이 꺼진 곳에서도 물은 둑 밑에 있다. 그 아래로는 더 높아지지 않는다.
+            let mut top = f64::INFINITY;
+            for (y, bank) in stages.iter_mut().zip(&banks) {
+                top = js::min(top, js::min(*y, bank + course.depth - FREEBOARD));
+                *y = top;
+            }
             // 드는 물과 높이를 맞춘다.
             let end = cuts.last().map(|c| [c.x, c.z]).unwrap();
             let main = course.into.as_ref().and_then(|_| if river { Some(stream_level(end[1])) } else { out.nearest(end) });
@@ -197,6 +211,39 @@ impl Streams {
             }
             out.reaches.push(Reach { walled: course.walled == 1, cuts, caps: [true, course.into.is_none()] });
         }
+        out.corners = out.corners(ground);
+        out
+    }
+    /// 둑을 튼 단면과 다른 물에 드는 끝에서, 바로 밖이 물길이 아닌 자리에 땅까지 면을 세운다.
+    fn corners(&self, ground: &dyn Fn(f64, f64) -> f64) -> Vec<[Vector3; 4]> {
+        let mut edges: Vec<([Vector3; 2], [f64; 2])> = vec![];
+        for reach in &self.reaches {
+            for pair in reach.cuts.windows(2) {
+                for side in (0..2).filter(|side| !reach.walled && pair.iter().any(|c| c.mouth(*side))) {
+                    let k = SIDES[side] * 0.2;
+                    edges.push(([0, 1].map(|i| pair[i].rows[side][ROWS - 1]), pair[0].left.map(|v| v * k)));
+                }
+            }
+            if let Some(c) = reach.cuts.last().filter(|_| !reach.caps[1]) {
+                let ahead = [-c.left[1] * 0.2, c.left[0] * 0.2];
+                edges.extend(c.rows.iter().flat_map(|r| r.windows(2)).map(|r| ([r[0], r[1]], ahead)));
+            }
+        }
+        let mut out = vec![];
+        for ([a, b], [u, v]) in edges {
+            let n = js::max(1., js::ceil(js::hypot(&[b.x - a.x, b.z - a.z]) / 0.5));
+            let at = |k: f64| v3(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k);
+            for i in js::range(0., n) {
+                let (p, q) = (at(i / n), at((i + 1.) / n));
+                if [p, q].iter().all(|p| self.bed(p.x + u, p.z + v).is_some()) {
+                    continue;
+                }
+                let up = |p: Vector3| v3(p.x, js::max(p.y, ground(p.x, p.z)), p.z);
+                if js::max(up(p).y - p.y, up(q).y - q.y) > 0.02 {
+                    out.push([p, q, up(q), up(p)]);
+                }
+            }
+        }
         out
     }
     fn nearest(&self, [x, z]: [f64; 2]) -> Option<f64> {
@@ -209,10 +256,17 @@ impl Streams {
             (reach, &reach.cuts[i], &reach.cuts[i + 1])
         })
     }
-    /// 바닥과 둔치의 높이. 물길 밖에는 없다. 그려 놓은 면과 같다.
+    /// 바닥과 둔치, 또는 덮은 광장의 높이. 물길 밖에는 없다. 그려 놓은 면과 같다.
     pub fn bed(&self, x: f64, z: f64) -> Option<f64> {
         let mut best: Option<f64> = None;
         for (_, p, q) in self.pairs(x, z) {
+            if p.lid && q.lid {
+                let [a, b, c, d] = lid(p, q);
+                if let Some(y) = height([a, b, c], x, z).or_else(|| height([a, c, d], x, z)) {
+                    return Some(y);
+                }
+                continue;
+            }
             for side in 0..2 {
                 for i in 1..ROWS {
                     let (a, b, c, d) = (p.rows[side][i - 1], q.rows[side][i - 1], q.rows[side][i], p.rows[side][i]);
@@ -287,6 +341,7 @@ impl Streams {
     }
     /// 땅 한 칸에 드는 바닥, 둔치, 옹벽과 물.
     pub fn draw(&self, b: &Batch, inside: &dyn Fn(f64, f64) -> bool) {
+        street_materials(&b.kit);
         let mut water = Geometry::default();
         for reach in &self.reaches {
             for (i, pair) in reach.cuts.windows(2).enumerate() {
@@ -299,6 +354,14 @@ impl Streams {
                     if reach.walled && !(p.covered || q.covered) {
                         parapet(b, p, q, side, i);
                     }
+                }
+                if p.lid && q.lid {
+                    let [a, d, c, e] = lid(p, q);
+                    let (key, color) = RED_BLOCK;
+                    paved(b, key, [a, d, c], color);
+                    paved(b, key, [a, c, e], color);
+                } else if p.lid != q.lid {
+                    lid_edge(b, if p.lid { p } else { q }, if p.lid { 1. } else { -1. });
                 }
                 // 물의 가장자리는 비탈 밑으로 조금 들어간다.
                 let k = water.vertices.len() as u32;
@@ -318,9 +381,35 @@ impl Streams {
                 }
             }
         }
+        for &[p, q, r, s] in self.corners.iter().filter(|c| inside(c[0].x, c[0].z)) {
+            b.quad(Mat::STONE, p, q, r, s, 0xaaa698, 2.4);
+            b.quad(Mat::STONE, q, p, s, r, 0xaaa698, 2.4);
+        }
         if !water.indices.is_empty() {
             b.push(Draw::new(water.compute_vertex_normals().bound(), WATER));
         }
+    }
+}
+/// 광장의 윗면. 두 둑의 끝을 잇고, 위에서 보이게 돈다.
+fn lid(p: &Cut, q: &Cut) -> [Vector3; 4] {
+    let edge = |c: &Cut, side: usize| c.rows[side][ROWS - 1];
+    [edge(p, 1), edge(q, 1), edge(q, 0), edge(p, 0)]
+}
+/// 광장이 끝나는 곳의 보와 난간. `along`은 물이 열린 쪽이 하류면 1이다.
+fn lid_edge(b: &Batch, c: &Cut, along: f64) {
+    let [l, r] = [0, 1].map(|side| c.rows[side][ROWS - 1]);
+    let up = |p: Vector3, y: f64| v3(p.x, p.y + y, p.z);
+    let (a, d) = if along > 0. { (r, l) } else { (l, r) };
+    b.quad(Mat::CEMENT, up(a, -0.9), up(d, -0.9), up(d, 0.), up(a, 0.), 0x9b978c, 3.);
+    b.quad(Mat::CEMENT, up(d, -0.9), up(a, -0.9), up(a, 0.), up(d, 0.), 0x8a867c, 3.);
+    for y in [0.15, 0.62, 1.1] {
+        b.rod(Mat::STEEL, up(l, y), up(r, y), 0.03, 0x7f8a86, 0.);
+    }
+    let n = js::ceil(js::hypot(&[r.x - l.x, r.z - l.z]) / 1.6);
+    for i in js::through(0., n, 1.) {
+        let k = i / n;
+        let p = v3(l.x + (r.x - l.x) * k, l.y + (r.y - l.y) * k, l.z + (r.z - l.z) * k);
+        b.rod(Mat::STEEL, p, up(p, 1.1), 0.035, 0x7f8a86, 0.);
     }
 }
 /// 세모 안이면 그 자리의 높이.
@@ -405,14 +494,16 @@ fn portal(b: &Batch, c: &Cut, along: f64) {
     }
 }
 /// 위성 지표는 이 물길을 웅덩이로 끊어 읽는다. 물은 따로 그리므로 둘레의 물 칸을 풀밭으로 바꾼다.
-pub fn dry(out: &mut RiverCover) {
+/// `keep`은 이 물길이 드는 큰 물처럼 물로 남길 자리다.
+pub fn dry(out: &mut RiverCover, keep: impl Fn(f64, f64) -> bool) {
     for course in COURSES.iter() {
         for &(x, z, half, ..) in course.rows.iter().step_by(2) {
             let reach = js::ceil((half + 28.) / 16.);
             for i in js::through(-reach, reach, 1.) {
                 for j in js::through(-reach, reach, 1.) {
-                    let (key, id) = texel(x + i * 16., z + j * 16.);
-                    if out.cover.tile(key).is_some_and(|t| t[id] == 1) {
+                    let [u, v] = [x + i * 16., z + j * 16.].map(|q| (q / 16.).floor() * 16. + 8.);
+                    let (key, id) = texel(u, v);
+                    if !keep(u, v) && out.cover.tile(key).is_some_and(|t| t[id] == 1) {
                         let kind = if course.walled == 1 { 0 } else { 4 };
                         out.cover.tile_mut(key).unwrap()[id] = kind;
                         out.shore.tile_mut(key).unwrap()[id] = kind;
@@ -427,6 +518,9 @@ pub fn dry(out: &mut RiverCover) {
 mod tests {
     use super::*;
     use crate::geom::PlaneGeometry;
+    use crate::scene::clearance::Clearance;
+    use crate::scene::land::Surface;
+    use crate::scene::seoul_land::SeoulLand;
 
     fn hill(x: f64, z: f64) -> f64 {
         60. - (x - 7000.) * 0.001 + js::sin(z * 0.01) * 0.6
@@ -468,7 +562,7 @@ mod tests {
     fn the_bed_lies_under_the_water() {
         let streams = Streams::new(hill);
         for reach in &streams.reaches {
-            for c in reach.cuts.iter().skip(1).step_by(5) {
+            for c in reach.cuts.iter().skip(1).step_by(5).filter(|c| !c.lid) {
                 let bed = streams.bed(c.x + 0.01, c.z + 0.01).unwrap();
                 let level = streams.level(c.x, c.z);
                 assert!((level - c.stage).abs() < 0.5 && (0.2..1.6).contains(&(level - bed)), "{} {}: {bed} {level}", c.x, c.z);
@@ -500,6 +594,71 @@ mod tests {
             let (x, z) = ((p[0][0] + p[1][0] + p[2][0]) / 3. + middle[0], (p[0][1] + p[1][1] + p[2][1]) / 3. + middle[1]);
             let size = js::abs((p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]));
             assert!(size < 0.05 || streams.bed(x, z).is_none(), "{x} {z}");
+        }
+    }
+    /// 노선마다 깎인 진짜 땅에서 잰다. 땅의 메시가 둑의 끝에 닿고, 물이 둑을 넘지 않고,
+    /// 덮은 광장은 거리의 높이에 있어야 한다.
+    #[test]
+    fn real_land_meets_the_banks() {
+        use crate::course::Course;
+        use crate::scene::world::ground::Grounds;
+        use crate::seoul::network::{Database, departure, seoul_network};
+        use std::sync::Arc;
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
+        crate::seoul::city::set_source_dir(root);
+        let db = Database::read(&std::fs::read(format!("{root}/data/seoul.json")).unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let (data, ..) = Grounds::load_files().unwrap();
+        for code in ["Kj", "K2", "K1", "Kk"] {
+            let line = net.iter().find(|l| l.code == code).unwrap();
+            let (plan, tracks) = departure(&db, &line.code, 0, 1., None, None);
+            let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+            let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
+            let streams = &land.surface.streams;
+            let mut spots: KeyMap<Key, Vec<[f64; 2]>> = KeyMap::default();
+            let (mut wet, mut lids) = (vec![], 0);
+            for cut in streams.reaches.iter().flat_map(|r| &r.cuts) {
+                for side in 0..2 {
+                    let rim = cut.rows[side][ROWS - 1];
+                    if !cut.mouth(side) && cut.z < -16480. && rim.y - cut.stage < FREEBOARD - 0.05 {
+                        wet.push(format!("{:.0} {:.0}: {:.2}", cut.x, cut.z, rim.y - cut.stage));
+                    }
+                    if cut.lid {
+                        lids += 1;
+                        assert!((land.ground(cut.x, cut.z) - rim.y).abs() < 1., "{} {}", cut.x, cut.z);
+                    }
+                    let p = cut.at(side, cut.out[side] + 0.5, 0.);
+                    if streams.bed(p.x, p.z).is_none() && !land.surface.open(p.x, p.z) {
+                        spots.entry(((p.x / 4096.).floor() as i32, (p.z / 4096.).floor() as i32)).or_default().push([p.x, p.z]);
+                    }
+                }
+            }
+            assert!(lids > 0 && wet.is_empty(), "{code}: {wet:#?}");
+            let (mut seen, mut bad) = (0, vec![]);
+            for (key, spots) in spots.iter().filter(|(k, _)| data.raster.contains_key(k)) {
+                let mesh = land.surface.mesh(*key);
+                let [ox, oz] = [key.0, key.1].map(|k| (f64::from(k) + 0.5) * 4096.);
+                let near: Vec<[Vector3; 3]> = mesh.indices.as_chunks::<3>().0.iter().map(|t| t.map(|i| mesh.vertices[i as usize].p())).collect();
+                let mut index: KeyMap<Key, Vec<usize>> = KeyMap::default();
+                for (n, t) in near.iter().enumerate() {
+                    let bound = |f: fn(&Vector3) -> f64| (js::min_of(t.iter().map(f)), js::max_of(t.iter().map(f)));
+                    let ((x0, x1), (z0, z1)) = (bound(|p| p.x), bound(|p| p.z));
+                    let (a, b) = (super::key(x0, z0), super::key(x1, z1));
+                    for k in (a.0..=b.0).flat_map(|u| (a.1..=b.1).map(move |v| (u, v))) {
+                        index.entry(k).or_default().push(n);
+                    }
+                }
+                for [x, z] in spots {
+                    let (u, v) = (x - ox, z - oz);
+                    let Some(y) = index.get(&super::key(u, v)).into_iter().flatten().find_map(|&n| height(near[n], u, v)) else { continue };
+                    seen += 1;
+                    if (y - land.surface.land(*x, *z)).abs() > 0.1 {
+                        bad.push(format!("{x:.0} {z:.0}: {y:.2}"));
+                    }
+                }
+            }
+            println!("{code}: 둑 {seen}곳");
+            assert!(seen > 200 && bad.is_empty(), "{code}: {bad:#?}");
         }
     }
 }

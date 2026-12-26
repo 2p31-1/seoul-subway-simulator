@@ -296,7 +296,7 @@ impl SeoulWater {
     pub fn everline(&self) -> &RiverCover {
         self.everline.get_or_init(|| {
             let mut out = gyeongan_cover(&Cover::open());
-            super::streams::dry(&mut out);
+            super::streams::dry(&mut out, |_, _| false);
             out
         })
     }
@@ -318,7 +318,8 @@ impl SeoulWater {
         out.clear_land([-2040., 5208., -1368., 5544.], 1, |x, z| !self.han_water(x, z));
         if !WEB_LOOK {
             cheonggye_cover(self, &mut out);
-            super::streams::dry(&mut out);
+            // 부용천이 드는 중랑천은 물로 남긴다.
+            super::streams::dry(&mut out, |x, z| self.jangam.shore(x, z) <= 14.);
         }
         out
     }

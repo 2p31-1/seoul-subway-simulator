@@ -873,7 +873,7 @@ impl Ground {
         for vertex in &mut geometry.vertices {
             let p = vertex.p();
             let (x, z) = (ox + p.x, oz + p.z);
-            vertex.set_p(v3(p.x, self.ground(x, z), p.z));
+            vertex.set_p(v3(p.x, self.land(x, z), p.z));
             frames.extend(self.mask(x, z).map(|v| v as f32));
         }
         geometry.extra.push(Extra::f32("tunnelFrame", 3, frames));
@@ -891,9 +891,13 @@ impl Ground {
 }
 impl Surface for Ground {
     fn ground(&self, x: f64, z: f64) -> f64 {
-        if let Some(bed) = self.streams.bed(x, z) {
-            return bed;
-        }
+        self.streams.bed(x, z).unwrap_or_else(|| self.land(x, z))
+    }
+}
+impl Ground {
+    /// 냇물을 파기 전의 땅. 메시의 꼭짓점은 이 높이에 두고 물길은 오려 낸다. 바닥의 높이를 주면
+    /// 둑 밖의 세모까지 물 쪽으로 기운다.
+    pub fn land(&self, x: f64, z: f64) -> f64 {
         if !self.course.closed_circuit() || !on_hanyang_hill(x, z) {
             return self.coarse(x, z);
         }
@@ -1622,6 +1626,9 @@ impl SeoulLand {
 impl Surface for SeoulLand {
     fn ground(&self, x: f64, z: f64) -> f64 {
         self.surface.ground(x, z)
+    }
+    fn uncut(&self, x: f64, z: f64) -> f64 {
+        self.surface.land(x, z)
     }
 }
 impl Land for SeoulLand {
