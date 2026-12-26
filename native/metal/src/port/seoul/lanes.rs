@@ -174,6 +174,7 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
         let main = matches!(s.siding.as_deref(), None | Some("flank")) && s.stop.code != "211";
         s.outside && s.side > 0. && main && s.layout.as_deref() == Some("island") && !single(s.d)
     };
+    let steady = super::map::steady_gap(c);
     let halls: Vec<(f64, f64, f64)> = c
         .stations
         .iter()
@@ -181,6 +182,9 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
         .filter_map(|s| {
             if open_island(s) && !south {
                 return Some((s.d, s.half + 10., gap_at(c, s.d)));
+            }
+            if let Some((gap, true)) = steady {
+                return Some((s.d, s.half + 10., gap));
             }
             let mut own: Vec<f64> = (0..n).filter(|&i| js::abs(at(i) - s.d) < s.half).filter_map(|i| mapped[i]).collect();
             own.sort_by(f64::total_cmp);
@@ -227,7 +231,7 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
             let (sum, count) = part.iter().flatten().fold((0., 0.), |(s, k), x| (s + x, k + 1.));
             let over = if throat { left(at(i)) } else { 0. };
             let gap = if count > 0. { clamp(sum / count - over, least, limits[1]) } else { 0. };
-            let gap = super::map::steady_gap(c).filter(|_| count > 0.).unwrap_or(gap);
+            let gap = steady.filter(|_| count > 0.).map_or(gap, |s| s.0);
             let open = if throat { 1. } else if room[i].is_finite() { smoothstep(0., EASE, room[i]) } else { 1. };
             // 굴 입구가 바로 앞에 있어도 승강장 사이는 곧다.
             let hall = halls.iter().map(|(d, half, own)| (js::abs(at(i) - d) - half, *own)).min_by(|a, b| a.0.total_cmp(&b.0));

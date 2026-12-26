@@ -467,12 +467,21 @@ pub fn third_end(c: &Course, st: &Platform) -> Option<f64> {
     (c.line.shared && matches!(&*c.line.code, "K5" | "K5M") && st.stop.code == "548").then(|| st.d + c.dir * DIVE)
 }
 
-/// 지상과 고가의 역 사이에서 두 선로의 간격이 고른 노선의 그 간격.
-/// 인천 2호선은 OSM의 두 선이 2.69~7.14 m로 흔들리나, 앞창 영상에서는 두 선로 사이의 통로와 함께 끝까지 고르다
-/// (D0nF5q4J4-s 102~159초, 2928~2967초, 3027~3045초). 궤간으로 재면 120초가 4.45 m, 153초가 4.31 m이고, OSM의
-/// 가운데 값도 4.3 m다. 설계 간격의 자료는 찾지 못했다(추정).
-pub fn steady_gap(c: &Course) -> Option<f64> {
-    (c.line.code == "Kb").then_some(4.3)
+/// 지상과 고가에서 두 선로의 간격이 고른 노선의 그 간격과, 상대식 승강장 사이도 그 값인지.
+/// OSM의 두 선은 흔들리나 앞창 영상에서는 두 선로 사이의 통로와 함께 끝까지 고르다. 설계 간격의 자료는 찾지 못했다.
+/// - 인천 2호선: OSM은 2.7~7.1 m이고 가운데 값이 4.3 m다. D0nF5q4J4-s 102~159초, 2928~2967초, 3027~3045초에 고르고,
+///   궤간으로 재면 120초가 4.45 m, 153초가 4.31 m다. 검암의 승강장 사이는 3.3 m쯤으로 더 좁아 역마다 잰 값을 둔다.
+/// - 용인선: OSM은 1.7~8.6 m이고 가운데 값이 4.4 m다. Jt-wJk5vgaQ 186~1770초에 역 안까지 고르고, 궤간으로 재면
+///   1167초가 4.27 m, 1770초가 4.31 m다.
+/// - 의정부선: OSM은 2.2~7.3 m이고 가운데 값이 4.0 m다. BxtZRlTuhHQ 339~1239초에 역 안까지 고르다. 레일이 없는
+///   고무차륜이라 영상에서 재지 못해 OSM의 가운데 값을 쓴다(추정).
+pub fn steady_gap(c: &Course) -> Option<(f64, bool)> {
+    match c.line.code.as_str() {
+        "Kb" => Some((4.3, false)),
+        "Kk" => Some((4.3, true)),
+        "Kj" | "KjD" => Some((4., true)),
+        _ => None,
+    }
 }
 /// 반대 선로까지의 거리. 지상과 고가의 역 사이는 OSM에서 잰 값이다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
@@ -716,6 +725,31 @@ mod tests {
             }
             assert!(steady > 2000, "{steady}");
             assert!(open > 4000, "{open}");
+        }
+    }
+    /// 용인선과 의정부선의 두 선로는 상대식 승강장 사이에서도 한 간격이다. 섬식 승강장과 단선, 굴의 둘레는 뺀다.
+    #[test]
+    fn the_light_lines_keep_one_spacing() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        for (key, want) in [("Kk", 4.3), ("Kj", 4.)] {
+            for c in db.trunk(key) {
+                let mut seen = 0;
+                let island = |d: f64| {
+                    let s = c.nearest(d);
+                    s.layout.as_deref() != Some("side") && (d - s.d).abs() < s.half + 140.
+                };
+                let single = |d: f64| c.track.sections.iter().flatten().filter_map(|s| s.single).any(|[a, z]| d > a - 300. && d < z + 300.);
+                for d in (200..c.length as usize - 200).map(|d| d as f64) {
+                    if island(d) || single(d) || js::through(-140., 140., 10.).any(|o| c.tunnel(d + o)) {
+                        continue;
+                    }
+                    seen += 1;
+                    let gap = gap_at(&c, d);
+                    assert!((gap - want).abs() < 0.02, "{key} {} {d}: {gap}", c.nearest(d).stop.name);
+                }
+                assert!(seen as f64 > c.length / 2., "{key}: {seen}");
+            }
         }
     }
     /// 마천에서 오는 선로는 5호선의 두 선로를 굴 하나 넘게 아래에서 건너고, 갈라지는 자리에서 두 노선의
