@@ -16,7 +16,7 @@ use super::gwangmyeong::gwangmyeong_station;
 use super::gyeonggang::{gyeonggang_station, hall_height, samdong_arm, vault_length};
 use super::gyeongwon_station::{between_piers, gyeongwon_access, gyeongwon_hall, gyeongwon_station};
 use super::gyeongwon_yard::gyeongwon_extra;
-use super::han::{han_layout, han_siding, yongsan_transfer_edge};
+use super::han::{han_layout, han_siding, jungang_apart, yongsan_transfer_edge};
 use super::hanyang_platform::hanyang_platform;
 use super::hanyang_seoul::{hanyang_hall, hanyang_seoul};
 use super::hanyang_yard::{hanyang_outer, hanyang_side};
@@ -4750,7 +4750,10 @@ pub(super) fn catenary_beside(
             let siding = siding_at(c, d);
             let han = han_layout(c, d);
             let mut roads = if let Some(han) = han {
-                [&han.positions[..], &han_siding(c, d)].concat()
+                // The first two sidings are the roads of the Gyeongui–Jungang Line, which hangs its
+                // own wires at its own level. An arm from here would reach down before its trains.
+                let siding = han_siding(c, d);
+                [&han.positions[..], if hub && jungang_apart(c) { &siding[2..] } else { &siding[..] }].concat()
             } else if js::truthy(siding) {
                 vec![0., gap, siding, gap - siding]
             } else {
@@ -4771,7 +4774,8 @@ pub(super) fn catenary_beside(
             if gyeongwon_station(c, st) {
                 roads.extend(gyeongwon_extra(c, d));
             }
-            if hub && c.line.code.starts_with("Kc") {
+            // On the shared map the model of Line 1 hangs those of the yard.
+            if hub && c.line.code.starts_with("Kc") && !yields_hall(c, &st.stop.name, b.part) {
                 roads.extend(yard_roads(gap / 2. + 32. * c.dir, c.dir));
             }
             let span = |roads: &[f64]| {
