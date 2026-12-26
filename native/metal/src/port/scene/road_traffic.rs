@@ -1,8 +1,8 @@
 //! `src/scene/road-traffic.ts`.
 use super::geometry::Batch;
 use super::road_crossing::RoadCrossings;
-use super::road_flow::{vehicle_half, Crossing, Lane, RoadFlow, Visit};
-use super::props::road_cars::{road_body, shared, standing};
+use super::road_flow::{Crossing, Lane, RoadFlow, Visit};
+use super::props::road_cars::street::{self, LAST_BEAM, LAST_BRAKE, Patch, road_body, shared, spec, standing};
 use super::road_models::{fleet_material, RoadVehicle, FLEET};
 use super::street_finish::{road_light_material, MARKING};
 use crate::geom::*;
@@ -195,7 +195,7 @@ impl VehicleGrid {
     /// Reserve the place of a vehicle facing (dx, dz), if it is free.
     pub fn claim(&mut self, p: Vector3, dx: f64, dz: f64, kind: RoadVehicle) -> bool {
         let (i, j) = ((p.x / 14.).floor() as i32, (p.z / 14.).floor() as i32);
-        let (w, l) = (body(kind).width, vehicle_half(kind) + 0.18);
+        let (w, l) = spec(kind).claim();
         for u in i - 1..=i + 1 {
             for v in j - 1..=j + 1 {
                 let mut at = self.bins.get(&(u, v)).copied();
@@ -220,31 +220,6 @@ impl VehicleGrid {
         let next = self.bins.insert((i, j), self.items.len() as u32);
         self.items.push(Footprint { x: p.x, y: p.y, z: p.z, dx, dz, w, l, next });
         true
-    }
-}
-
-const PALETTE: [u32; 10] = [0xeceeea, 0xc7cbcd, 0x283339, 0x303237, 0x838992, 0xdee2e3, 0x364354, 0xbdbbb5, 0x1c1d23, 0x772624];
-const VANS: [u32; 8] = [0x25262b, 0x373d44, 0x222327, 0xa7adb2, 0xc3c8cc, 0xe9eceb, 0xf4f3ee, 0x414b58];
-const TRUCKS: [u32; 7] = [0xf2f2eb, 0xe8ebe9, 0xf4f4f2, 0x224984, 0x2b4b78, 0x173a70, 0xb2b9bc];
-/// Width includes mirror clearance. Tail lamp centres and sizes follow each
-/// body in road-models and road-commercial, in local metres (+Z forward).
-struct Body {
-    width: f64,
-    paint: &'static [u32],
-    lamp: [f64; 5],
-}
-fn body(kind: RoadVehicle) -> &'static Body {
-    const SALOON: Body = Body { width: 1.07, paint: &PALETTE, lamp: [0.644, 0.621, -2.383, 0.455, 0.051] };
-    match kind {
-        RoadVehicle::Sedan => &SALOON,
-        RoadVehicle::Suv => &Body { lamp: [0.65, 0.62, -2.39, 0.46, 0.095], ..SALOON },
-        // 2021년부터 법인도 흰색, 은색, 꽃담황토색에서 고른다. 요즘 사진에는 흰색이 가장 많다.
-        // https://news.seoul.go.kr/traffic/archives/504753
-        RoadVehicle::Taxi => &Body { paint: &[0xeceeea, 0xeceeea, 0xc7cbcd, 0xf17522], ..SALOON },
-        RoadVehicle::Blue | RoadVehicle::Green => &Body { width: 1.42, paint: &PALETTE, lamp: [1.08, 0.89, -5.466, 0.13, 0.49] },
-        RoadVehicle::Kia => &Body { width: 1.06, paint: &PALETTE, lamp: [0.705, 0.727, -2.465, 0.31, 0.055] },
-        RoadVehicle::Truck => &Body { width: 1.01, paint: &TRUCKS, lamp: [0.63, 0.603, -2.593, 0.26, 0.105] },
-        RoadVehicle::Van => &Body { width: 1.13, paint: &VANS, lamp: [0.876, 1.105, -2.646, 0.096, 0.42] },
     }
 }
 
@@ -409,10 +384,8 @@ impl RoadTraffic {
             let mut point = lane_position(lane, t);
             (point.x, point.z) = (point.x - lane.dz * aside, point.z + lane.dx * aside);
             let distance = (point.x - x) * (point.x - x) + (point.z - z) * (point.z - z);
-            if distance > 535. * 535. {
-                continue;
-            }
-            let near = distance < 168. * 168.;
+            let Some(distant) = street::distant_at(distance) else { continue };
+            let near = !distant;
             let pool = match route.filter(|_| near) {
                 Some(route) => {
                     let blind = || Blind { pool: Pool::new(32), kind, model: None };
@@ -428,41 +401,35 @@ impl RoadTraffic {
             let pitch = -js::atan2((b - a) * sign, length);
             let heading = js::atan2(dx * sign, dz * sign) + turn;
             let mut matrix = *Matrix4::new().make_rotation_from_euler(Euler::ordered(pitch, heading, 0., Order::YXZ));
-            let bus = matches!(kind, RoadVehicle::Blue | RoadVehicle::Green);
             if !occupied.claim(point, matrix.elements[8], matrix.elements[10], kind) {
                 continue;
             }
             matrix.set_position(point.x, point.y, point.z);
-            let &Body { width, paint, lamp } = body(kind);
-            let half = vehicle_half(kind);
-            pool.push(|| Instance::new(&matrix, color(paint[(seed >> 10) as usize % paint.len()]).to_array()));
+            let spec = spec(kind);
+            pool.push(|| Instance::new(&matrix, color(spec.color(seed)).to_array()));
+            let vector = |[x, y, z]: [f64; 3]| v3(x, y, z);
             // A flat or boxy part at a point of the body.
-            let part = |at: Vector3, size: Vector3, color: [f64; 3]| {
-                let p = *at.clone().apply_matrix4(matrix);
-                Instance::new(matrix.clone().set_position(p.x, p.y, p.z).scale(size), color)
+            let part = |p: Patch| {
+                let at = *vector(p.center).apply_matrix4(matrix);
+                Instance::new(matrix.clone().set_position(at.x, at.y, at.z).scale(vector(p.size)), p.color)
             };
-            if distance < 240. * 240. && braking && pools[BRAKING].room() >= 2 {
-                let [x, y, z, w, h] = lamp;
-                for side in [-1., 1.] {
-                    pools[BRAKING].push(|| part(v3(side * x, y, z), v3(w, h, 0.036), [1.; 3]));
+            let fill = |pool: &mut Pool, patches: &mut dyn ExactSizeIterator<Item = Patch>| {
+                if pool.room() >= patches.len() {
+                    patches.for_each(|p| pool.push(|| part(p)));
                 }
+            };
+            if braking && distance < LAST_BRAKE * LAST_BRAKE {
+                fill(&mut pools[BRAKING], &mut spec.brakes());
             }
             // Project short, paired pools onto the graded local pavement.
             // Avoid per-car point lights and their shader recompilations.
-            if lamps_on && distance < 225. * 225. && pools[BEAMS].room() >= 3 {
-                for side in [-1., 1.] {
-                    let at = v3(side * if bus { 0.91 } else { 0.68 }, 0.093, half + 2.66);
-                    pools[BEAMS].push(|| part(at, v3(2.77, 1., 7.92), [0.65, 0.81, 1.08]));
-                }
-                if braking {
-                    let size = v3(if bus { 3.4 } else { 2.7 }, 1., 2.25);
-                    pools[BEAMS].push(|| part(v3(0., 0.087, -half - 0.42), size, [0.65, 0.023, 0.008]));
-                }
+            if lamps_on && distance < LAST_BEAM * LAST_BEAM {
+                fill(&mut pools[BEAMS], &mut spec.beams(braking));
             }
             if near {
-                point.y += 0.045;
-                matrix.set_position(point.x, point.y, point.z).scale(v3(width + 2., 1., half * 2. + 1.95));
-                pools[CONTACT].push(|| Instance::new(&matrix, [1.; 3]));
+                let Patch { center, size, color } = spec.contact();
+                matrix.set_position(point.x + center[0], point.y + center[1], point.z + center[2]).scale(vector(size));
+                pools[CONTACT].push(|| Instance::new(&matrix, color));
             }
         }
         true

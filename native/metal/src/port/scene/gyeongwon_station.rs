@@ -11,7 +11,7 @@ use crate::scene::open_station::Apron;
 use crate::scene::other_lines::apart;
 use crate::scene::platform_finish::ROOF_DECK;
 use crate::scene::props::korail_sites;
-use crate::scene::props::road_cars::standing;
+use crate::scene::props::road_cars::street::standing;
 use crate::scene::road_models::RoadVehicle;
 use crate::scene::signs::Signs;
 use crate::scene::stations::canopies::{name_strip, vendors};

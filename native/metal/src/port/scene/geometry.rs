@@ -900,7 +900,7 @@ impl Batch {
             let mut draw = Draw::instanced(&c.shape, c.material, c.instances);
             draw.receive_shadow = material.lighting == crate::material::Lighting::Standard;
             draw.cast_shadow = draw.receive_shadow && !material.transparent;
-            super::props::road_cars::banded(draw).into_iter().for_each(|d| {
+            super::props::road_cars::street::banded(draw).into_iter().for_each(|d| {
                 out.push(d);
             });
         }
@@ -916,6 +916,7 @@ impl Batch {
         for Forms { center, edge, parts: [full, plain] } in forms {
             for (part, [near, far]) in [(full, [0., edge]), (plain, [edge, f64::INFINITY])] {
                 let mut model = part.finish();
+                super::props::road_cars::street::one_band(&mut model);
                 for draw in &mut model.draws {
                     draw.range = Some(Range { center, near, far, hysteresis: 0. });
                 }

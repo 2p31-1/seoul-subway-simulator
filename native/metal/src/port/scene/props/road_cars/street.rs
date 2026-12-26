@@ -232,6 +232,7 @@ pub fn shared(kind: RoadVehicle, distant: bool) -> &'static Arc<Geometry> {
 }
 
 pub fn standing(kind: RoadVehicle) -> &'static Arc<Geometry> {
+    // Whole stations are compared without the new props.
     #[cfg(test)]
     if super::super::BARE.get() {
         return super::standing(kind);
@@ -246,6 +247,12 @@ pub fn delivery(distant: bool, parked: bool) -> &'static Arc<Geometry> {
         courier::build(&k, distant, parked);
         Arc::new(shape::pressed_flat(k.complete()).bound())
     })
+}
+
+/// Leaves only the near bodies of `banded` in a model that is given one range
+/// as a whole. Both would be drawn over each other otherwise.
+pub(crate) fn one_band(model: &mut crate::model::Model) {
+    model.draws.retain(|d| d.material != FLEET || d.range.is_none_or(|r| r.near == 0.));
 }
 
 /// Substitute at the stationary batch boundary. Older callers and service

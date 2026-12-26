@@ -57,7 +57,8 @@ pub fn vehicle_kind(lane: &TrafficLane, id: f64) -> (RoadVehicle, u32) {
         RoadVehicle::Van
     } else if r >= if lane.lane == 0. { 50 } else { 56 } {
         RoadVehicle::Truck
-    } else if r >= 35 {
+    } else if r >= 44 {
+        // 이 칸은 경차다. 서울 사진의 큰길에서는 열에 하나쯤이라 세단보다 드물다(어림).
         RoadVehicle::Kia
     } else {
         RoadVehicle::Sedan
@@ -71,15 +72,7 @@ pub fn vehicle_kind(lane: &TrafficLane, id: f64) -> (RoadVehicle, u32) {
     (kind, seed)
 }
 /// Bumper clearance from the model centre, shared by queue and collision tests.
-pub fn vehicle_half(kind: RoadVehicle) -> f64 {
-    match kind {
-        RoadVehicle::Sedan | RoadVehicle::Suv | RoadVehicle::Taxi => 2.46,
-        RoadVehicle::Kia => 2.47,
-        RoadVehicle::Truck => 2.60,
-        RoadVehicle::Van => 2.65,
-        RoadVehicle::Blue | RoadVehicle::Green => 5.54,
-    }
-}
+pub use super::props::road_cars::street::vehicle_half;
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Driver {
     s: f64,

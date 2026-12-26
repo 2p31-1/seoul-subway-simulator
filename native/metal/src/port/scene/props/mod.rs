@@ -145,6 +145,7 @@ fn add_changed(b: &Batch, center: Vector3, name: &'static str, change: impl Fn(M
         let detail = Batch::new(&b.course, &b.kit, name);
         build(&detail, lod);
         let mut model = detail.finish();
+        road_cars::street::one_band(&mut model);
         for draw in &mut model.draws {
             draw.material = change(draw.material);
             draw.range = Some(crate::model::Range {

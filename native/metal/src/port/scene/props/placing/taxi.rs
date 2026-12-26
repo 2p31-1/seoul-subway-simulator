@@ -10,7 +10,7 @@ use super::yanghwa::limited;
 use super::*;
 use crate::geom::Matrix4;
 use crate::scene::land::Land;
-use crate::scene::props::road_cars::standing;
+use crate::scene::props::road_cars::street::standing;
 use crate::scene::road_models::{FLEET, RoadVehicle, fleet_material};
 use crate::scene::stations::lot::{BLACKTOP, Lot};
 use crate::scene::subway_entrances::{Entry, entrances as every_exit};
