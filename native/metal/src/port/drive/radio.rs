@@ -306,6 +306,10 @@ impl Radio {
     pub fn no_power(&self, now: f64) -> bool {
         self.rules.iter().any(|(_, r)| matches!(r, Rule::NoPower { until } if now < *until))
     }
+    /// Whether one of `begins` was the matter and nobody has told of its `end` since.
+    fn untold(&self, begins: &[Kind], end: Kind) -> bool {
+        self.trip.iter().rposition(|k| begins.contains(k)) > self.trip.iter().rposition(|k| *k == end)
+    }
     /// Whether the train must stay at the platform.
     pub fn stay(&self, now: f64) -> bool {
         self.rules.iter().any(|(_, r)| matches!(r, Rule::Stay { until } if now < *until) || matches!(r, Rule::Doors { closed: false }))
@@ -331,9 +335,14 @@ impl Radio {
         let mut marks = self.marks;
         let mut broken = self.broken;
         let doors = sim.phase == Phase::Opening;
-        self.rules.retain_mut(|(_, rule)| {
+        self.rules.retain_mut(|(kind, rule)| {
             let kept = match rule {
                 Rule::Slow { to, .. } if sim.position > *to => !std::mem::take(&mut broken),
+                // However late the train comes, the passenger has to be helped off.
+                Rule::Stay { until } if arrived && *kind == Kind::Patient => {
+                    *until = until.max(now + 60.);
+                    return true;
+                }
                 Rule::Stay { until } if left => now >= *until - 1.,
                 Rule::Stay { until } if now >= *until && sim.phase != Phase::Driving => return true,
                 Rule::Skip { station } if sim.current >= *station || sim.position > sim.course.stations[*station].d + 30. => {
@@ -510,10 +519,10 @@ impl Radio {
             return self.order(now, Kind::LetPass, &text, repeat, None);
         }
         let zone = |r: &(Kind, Rule)| matches!(r.0, Kind::SlowZone | Kind::Debris);
-        if self.trip.last().is_some_and(|k| matches!(k, Kind::SlowZone | Kind::Debris)) && !self.rules.iter().any(zone) && driving {
+        if self.untold(&[Kind::SlowZone, Kind::Debris], Kind::ZoneEnd) && !self.rules.iter().any(zone) && driving {
             return self.order(now, Kind::ZoneEnd, "서행 구간 통과 확인했습니다. 서행 해제합니다.", "서행 해제,", None);
         }
-        if self.trip.last() == Some(&Kind::PowerOff) && !self.no_power(now) {
+        if self.untold(&[Kind::PowerOff], Kind::PowerOn) && !self.no_power(now) {
             return self.order(now, Kind::PowerOn, "전차선 급전됐습니다. 전압 확인하고 운전 계속하십시오.", "전차선 전압 정상, 운전 계속,", None);
         }
         if now < self.quiet {
@@ -730,8 +739,10 @@ impl Simulation {
         radio.rules.retain(|r| !r.0.incident());
         // Nobody has to be told of the end of what is no more. One who has not
         // been called yet still is.
-        if radio.trip.last().is_some_and(|k| k.incident()) {
-            radio.trip.push(Kind::Check);
+        for (begins, end) in [(&[Kind::SlowZone, Kind::Debris][..], Kind::ZoneEnd), (&[Kind::PowerOff], Kind::PowerOn)] {
+            if radio.untold(begins, end) {
+                radio.trip.push(end);
+            }
         }
         if rescue && let Some(signals) = &mut self.signals {
             signals.hurry_ahead();

@@ -86,6 +86,9 @@ struct State {
     /// Only after a change to another branch.
     #[serde(default, skip_serializing_if = "is_zero")]
     begun: f64,
+    /// Metres which locked wheels were dragged.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    flats: f64,
     stage: f64,
     ato: bool,
     derail_risk: f64,
@@ -191,6 +194,7 @@ impl Saved {
                 environment_start: sim.environment_start,
                 elapsed: sim.elapsed,
                 begun: sim.begun,
+                flats: sim.flats,
                 stage: sim.stage,
                 ato: sim.ato,
                 derail_risk: sim.derail_risk,
@@ -374,6 +378,7 @@ impl Simulation {
         (self.buzzer, self.doors, self.dwell) = (s.buzzer, s.doors, s.dwell);
         (self.elapsed, self.stage, self.ato) = (s.elapsed, s.stage, s.ato);
         self.begun = s.begun;
+        self.flats = s.flats;
         (self.derail_risk, self.auto_braking, self.over_limit) = (s.derail_risk, s.auto_braking, s.over_limit);
         (self.distance_travelled, self.last_error) = (s.distance_travelled, s.last_error);
         (self.announcer, self.leg_time, self.maximum) = (s.announcer, s.leg_time, s.maximum);

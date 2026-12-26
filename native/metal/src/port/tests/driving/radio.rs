@@ -263,3 +263,26 @@ fn doors_opened_again_may_close_by_themselves() {
     radio.rules[0].1 = Rule::Doors { closed: true };
     assert!(!radio.stay(0.));
 }
+
+/// However late the train comes, the passenger is still to be helped off.
+#[test]
+fn a_patient_is_helped_off_after_a_late_arrival() {
+    let mut s = trip("K5", 1., 11., Mode::Ride).unwrap();
+    s.set_signals(false);
+    s.set_radio(true, Fall { weather: Weather::Clear, amount: 40. });
+    s.set_incidents(false);
+    let until = |s: &mut seoul_port::simulation::Simulation, phase: Phase| {
+        for _ in 0..60 * 900 {
+            if s.phase == phase {
+                return s.elapsed;
+            }
+            s.step(STEP);
+        }
+        panic!("never {phase:?}, but {:?}", s.phase);
+    };
+    let now = until(&mut s, Phase::Driving);
+    s.radio.as_mut().unwrap().rules.push((Kind::Patient, Rule::Stay { until: now + 1. }));
+    let arrived = until(&mut s, Phase::Stopped);
+    let left = until(&mut s, Phase::Driving);
+    assert!(left - arrived >= 60., "left after {:.0} s", left - arrived);
+}

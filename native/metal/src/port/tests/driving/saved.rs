@@ -257,8 +257,11 @@ fn a_trip_in_the_rain_goes_on_with_washed_rails() {
     let begin = || RAILWAY.depart(&choice, Mode::Ride, rain.clone(), 1.7e12, None).ok().unwrap();
     let mut game = begin();
     game.sim.step(60.);
+    // The flat spots are heard until the end of the trip.
+    game.sim.flats = 12.5;
     let text = write(&game.sim, &choice);
     let mut next = begin();
     next.resume_from(&read(&text), "real", NOW).unwrap();
+    assert_eq!(next.sim.flats, 12.5);
     assert!(next.sim.adhesion.unwrap().fallen > 1.);
 }
