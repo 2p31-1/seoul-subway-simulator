@@ -185,7 +185,12 @@ pub fn look(who: u32, senior: bool) -> Look {
     let trousers = BOTTOM[turn(11, 5)];
     dye(Zone::Bottom, if pale(outer) && pale(trousers) { BOTTOM[pick(3)] } else { trousers }, 1., 0.14);
     dye(Zone::Shoes, if trainer { TRAINER[turn(6, 1)] } else { LEATHER[turn(5, 1)] }, if trainer { 0.8 } else { 0.42 }, 0.12);
-    dye(Zone::Bag, BAG[turn(9, 2)], 0.72, 0.12);
+    // A bag that is not dark is not of the colour of the coat it is held against.
+    let near = |a: u32, b: u32| [16, 8, 0].iter().map(|s| (a >> s & 255).abs_diff(b >> s & 255)).max().unwrap() < 0x34;
+    let dark = |hex: u32| (hex >> 8 & 255) < 0x38;
+    let own = BAG[turn(9, 2)];
+    let own = if near(own, outer) && !dark(own) { BAG[if dark(outer) { 4 } else { [0, 1, 6][i % 3] }] } else { own };
+    dye(Zone::Bag, own, 0.72, 0.12);
     // Long hair does not go with a hood on the back.
     let own: Vec<usize> = (0..heads().len()).filter(|h| (heads()[*h].woman, heads()[*h].senior) == (woman, senior) && !(top == HOOD && heads()[*h].long())).collect();
     let portrait = (!own.is_empty()).then(|| own[turn(own.len(), 1)]);

@@ -729,9 +729,12 @@ fn cloth(c: &Cut, id: f64, y: f64, a: f64, out: f64) -> Sample {
     [x, y, z + (d * body + out) * v - hang, shade]
 }
 
-/// Where the front of a long top is open its edges hang inwards.
+/// How far inside the hem of a long coat its lining is sewn on.
+const HEMMED: f64 = -0.010;
+/// Where the front of a long top is open its edges hang inwards a little. Any
+/// more and they sink into the thighs of somebody seated.
 fn hang(x: f64, y: f64) -> f64 {
-    0.040 * ease((VENT - y) / 0.22) * exp(-pow(x / 0.060, 2.))
+    0.012 * ease((VENT - y) / 0.22) * exp(-pow(x / 0.060, 2.))
 }
 
 fn top(parts: &mut Figure, id: usize) {
@@ -756,8 +759,8 @@ fn top(parts: &mut Figure, id: usize) {
         let y = height(r);
         let edge = if c.open < 1.5 { (gap(y) - 0.012).max(0.) } else { 0. };
         let a = mix(edge, TAU - edge, if split { n as f64 / (ROUND - 1) as f64 } else { n as f64 / ROUND as f64 });
-        // The first row turns in under the hem.
-        let [x, y, z, k] = cloth(&c, idf, y, a, if r == 0 { -0.030 } else { 0. });
+        // The first row turns in under the hem, as far as the lining if any.
+        let [x, y, z, k] = cloth(&c, idf, y, a, if r > 0 { 0. } else if c.vented() { HEMMED } else { -0.030 });
         let hem = [0.45, 0.88].get(r).copied().unwrap_or(1.);
         let join = hole.join([x, y, z], None);
         let [x, y, z] = join.at;
@@ -773,8 +776,17 @@ fn top(parts: &mut Figure, id: usize) {
         const LINED: usize = 8;
         parts.next(Zone::Fixed, Grip::Trunk);
         let mut lining = parts.surface(0x33343a, LINED, ROUND, false, |r, n| {
-            let y = mix(c.hem + 0.004, VENT + 0.06, r as f64 / (LINED - 1) as f64);
-            let a = mix(0.02, TAU - 0.02, (ROUND - 1 - n) as f64 / (ROUND - 1) as f64);
+            let y = mix(c.hem, VENT + 0.06, r as f64 / (LINED - 1) as f64);
+            let round = (ROUND - 1 - n) as f64 / (ROUND - 1) as f64;
+            let front = (n == 0 || n == ROUND - 1) && y < VENT;
+            if r == 0 || front {
+                // Sewn to the hem all the way round, and to both fronts. It has
+                // fewer rows than they have, so there it reaches out a little.
+                let edge = if c.open < 1.5 { (gap(y) - 0.012).max(0.) } else { 0. } - if front { 0.018 } else { 0. };
+                let [x, y, z, _] = cloth(&c, idf, y, mix(edge, TAU - edge, round), if front { -0.001 } else { HEMMED });
+                return [x, y, z, 1. - 0.55 * r as f64 / (LINED - 1) as f64];
+            }
+            let a = mix(0.02, TAU - 0.02, round);
             // Smooth, for the folds and the quilting are on the outside.
             let [x, _, z] = outside(c.ease, a, y.max(TRUNK[0][0])).0;
             let (fall, thick) = ((0.90 - y).max(0.), if c.quilt > 0. { 0.016 } else { 0.012 });
