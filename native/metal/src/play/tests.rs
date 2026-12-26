@@ -465,6 +465,10 @@ fn a_line_six_train_is_called_after_its_loop() {
     assert!(p.says("응암순환") && !p.says("외선순환"));
     p.click("탑승하기");
     assert_eq!(p.session.ride.as_ref().unwrap().journey.bound(), "응암순환");
+    // Its next run ends at Bonghwasan or at Sinnae.
+    let onward = p.session.ride.as_ref().unwrap().pick.booking.as_ref().unwrap().follower().expect("another run");
+    let end = p.sim().plan.line.stops[onward.calls.last().unwrap().station as usize].name.clone();
+    assert!(["봉화산", "신내"].contains(&&*end), "{end}");
     let sim = &mut p.session.ride.as_mut().unwrap().game.sim;
     while sim.phase != Phase::End && sim.elapsed < 4000. {
         sim.step(1.);
@@ -473,6 +477,10 @@ fn a_line_six_train_is_called_after_its_loop() {
     let (journey, trip) = (readings::journey(sim), readings::trip(sim, 0.));
     let read = seoul_ui::touch::reading::read(&journey, &trip, &p.session.ride.as_ref().unwrap().show);
     assert_eq!(read.when, "정차 중");
+    // For a driver the trip ends here.
+    let driven = trip::Trip { mode: trip::Mode::Drive, ..trip };
+    let read = seoul_ui::touch::reading::read(&journey, &driven, &p.session.ride.as_ref().unwrap().show);
+    assert_eq!(read.when, "종착역");
     for _ in 0..600 {
         p.frame();
         assert!(!p.says("응암 도착") && !p.says("종착역"), "{}", labels(&p));
@@ -481,7 +489,7 @@ fn a_line_six_train_is_called_after_its_loop() {
         }
     }
     let ride = p.session.ride.as_ref().unwrap();
-    assert_eq!((ride.journey.bound(), &*ride.game.sim.current_platform().stop.name), ("신내행".into(), "응암"));
+    assert_eq!((ride.journey.bound(), &*ride.game.sim.current_platform().stop.name), (format!("{end}행"), "응암"));
 }
 
 #[test]

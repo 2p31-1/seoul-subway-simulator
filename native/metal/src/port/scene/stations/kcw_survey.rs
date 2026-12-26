@@ -7,11 +7,8 @@ use super::platform_furniture::litter_basket;
 use crate::course::Platform;
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK};
-use crate::scene::acoustic_wall::{Kind::{Cast, Clear, Louver}, Look, Reach, acoustic_wall};
 use crate::scene::geometry::Batch;
 use crate::scene::props::placing::platform::vendors_along;
-use crate::scene::way::{far_siding_at, siding_at};
-use std::borrow::Cow;
 
 pub(super) fn here(line: &str) -> bool {
     !WEB_LOOK && line.starts_with("Kc")
@@ -114,8 +111,7 @@ pub fn yadang_corner(s: &Site) -> bool {
     true
 }
 
-/// Parts of the square in front of a station, and the wall behind the house at
-/// Wollong. `front` is the front of the house, `land` the ground at u, v.
+/// Parts of the square in front of a station. `front` is the front of the house, `land` the ground at u, v.
 pub fn square(s: &Site, st: &Platform, front: f64, land: &dyn Fn(f64, f64) -> f64) {
     if !here(&s.b.course.line.code) {
         return;
@@ -125,7 +121,6 @@ pub fn square(s: &Site, st: &Platform, front: f64, land: &dyn Fn(f64, f64) -> f6
         "K333" => {
             circle(s, -3., 12., land);
             statue(s, 9., 11.5, land);
-            fence(s, st);
         }
         "K329" => terraces(s),
         _ => {}
@@ -188,27 +183,6 @@ fn statue(s: &Site, u: f64, v: f64, land: &dyn Fn(f64, f64) -> f64) {
     };
     turn(0xa9a7a0, &[(1.05, -0.2), (0.98, 0.42), (0.36, 0.46)]);
     turn(0x34443e, &[(0.36, 0.44), (0.47, 1.), (0.5, 1.6), (0.43, 2.3), (0.29, 2.9), (0.17, 3.25), (0.12, 3.45), (0., 3.55)]);
-}
-/// Steel wall between the track and the house of Wollong: clear panes over mint
-/// and yellow-green sheets (25042). Its length is an estimate.
-static WOLLONG: Look = Look {
-    foot: -0.9,
-    bands: Cow::Borrowed(&[(0.35, 0x8f8c85, Cast), (1.5, 0xa9d0bd, Louver), (2.35, 0xb3bfc4, Clear)]),
-    post: 0x8d9698,
-    bay: 4.,
-    lean: None,
-    accent: Some(0xc3d9a8),
-    dusty: false,
-};
-fn fence(s: &Site, st: &Platform) {
-    let c = &*s.b.course;
-    let axis = |d: f64| s.s * 3.7 + if s.s < 0. { siding_at(c, d) } else { far_siding_at(c, d) };
-    // The rear wall of the house is 13.2 m behind the middle of its plan.
-    if (s.q - axis(s.d)) * s.s - 13.2 < 0.5 {
-        return;
-    }
-    let (a, z) = (st.d - 70., st.d + 70.);
-    acoustic_wall(s.b, &WOLLONG, Reach { first: a, last: z, step: [true; 2] }, [a, z + 1.], s.s, &axis, &|_| 0.);
 }
 /// Broad stone tiers beside the steps of Unjeong, with lamps (25244).
 fn terraces(s: &Site) {

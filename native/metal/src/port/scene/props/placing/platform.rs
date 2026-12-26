@@ -99,6 +99,8 @@ pub(super) struct Fit {
 /// share the platforms of the Ansan line from Hanyang Univ. at Ansan to Oido.
 fn home<'a>(line: &'a str, stop: &'a str) -> (&'a str, &'a str) {
     match (line, stop) {
+        // One island with the Suin-Bundang Line (lane_station.rs).
+        ("Kf", "K117") => ("Kd", "K209"),
         ("KfG", _) => ("Kf", stop),
         // Gajwa has the trains for Seoul Station on a platform of its own.
         ("KcS", "K315") => (line, stop),
@@ -123,7 +125,7 @@ pub(super) fn fit(line: &str, stop: &str) -> Option<Fit> {
     Some(match home(line, stop) {
         ("Kc", "K111") => Fit { phones: &[18.], baskets: &[18.], cameras: true, ..none },
         ("Kc", "K112") => Fit { baskets: &[33.], ..none },
-        ("Kc" | "Kf", "K117") => Fit { hydrants: &[-40., 40.], ..none },
+        ("Kc", "K117") => Fit { hydrants: &[-40., 40.], ..none },
         ("Kc" | "Kf", "K118") => Fit { phones: &[-18., 18.], double: true, baskets: &[-33., 33.], ..none },
         ("Kc" | "Kf", "K119") => Fit { cameras: true, ..none },
         ("Kc", "K120") => Fit { phones: &[18.], hydrants: &[18.], bottles: &[18.], cameras: true, ..none },
@@ -518,7 +520,9 @@ pub(crate) fn along(c: &Course, st: &Platform, [left, right]: [f64; 2], fence: f
         clear::island([left, right]);
     }
     let middle = gap_at(c, st.d) / 2.;
-    let way = if one || left < middle && right > middle {
+    let way = if one {
+        counted(c, &st.stop.code)
+    } else if left < middle && right > middle {
         c.dir
     } else if (left + right) / 2. < middle {
         1.
@@ -535,9 +539,11 @@ fn borrowed(c: &Course, st: &Platform) -> bool {
 }
 /// Which way the metres of the tables run along the course. A row is counted along
 /// the first course of the line it is listed under. The trains to Imjingang leave
-/// Munsan the other way than those to Seoul, whose row they share.
+/// Munsan the other way than those to Seoul, whose row they share. The Gyeongchun trains
+/// leave Cheongnyangni the other way than the Suin-Bundang ones, which have the row there.
 pub(crate) fn counted(c: &Course, stop: &str) -> f64 {
-    if !bare() && c.line.code == "KcN" && stop == "K335" { -c.dir } else { c.dir }
+    let other_way = matches!((&*c.line.code, stop), ("KcN", "K335") | ("Kf", "K117" | "K209"));
+    if !bare() && other_way { -c.dir } else { c.dir }
 }
 /// The side of an island away from the track of its own trains, or from the
 /// first one if it lies between the two. The seats look there. `along` is that
