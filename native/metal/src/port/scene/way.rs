@@ -1460,10 +1460,13 @@ fn gap_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, open_bank: bool
     // The slabs reach this far in from their roads, and the floor a little under them.
     const SLAB: f64 = 2.52;
     let c = &*b.course;
-    let apart = |d: f64| right(d) - left(d) - 2. * SLAB;
     let shallow = [a, z].iter().any(|d| c.surface_level(*d) - c.frame(*d).y < 0.8);
     let (mut a, mut z) = (a, z);
     let shared = open_bank && one_bed(c, a, z, left, right);
+    // Grass and shrubs grow between a main and its loop: w82nya1_t0c at 0 s. Only the two mains share a bed.
+    let mains: [Axis; 2] = [&|_| 0., &|d| gap_at(c, d)];
+    let [left, right] = if shallow && !shared && open_bank { mains } else { [left, right] };
+    let apart = |d: f64| right(d) - left(d) - 2. * SLAB;
     if shallow && !shared && (built || open_bank && !parting_at(c, (a + z) / 2.)) {
         return;
     }
