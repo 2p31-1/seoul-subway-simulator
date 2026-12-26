@@ -372,8 +372,8 @@ pub fn nine_column(b: &Batch, id: &str, d: f64, x: f64, y: f64, r: f64, h: f64, 
     if id != "935" {
         if panels && !WEB_LOOK {
             for s in [-1., 1.] {
-                b.box_(Mat::BASE, d + s * r, x, y + h / 2., 0.012, h - 0.2, 0.006, 0x8c8f90);
-                b.box_(Mat::BASE, d, x + s * r, y + h / 2., 0.006, h - 0.2, 0.012, 0x8c8f90);
+                b.box_(Mat::BASE, d + s * r, x, y + h / 2., 0.012, h - 0.2, 0.014, 0x8c8f90);
+                b.box_(Mat::BASE, d, x + s * r, y + h / 2., 0.014, h - 0.2, 0.012, 0x8c8f90);
             }
         }
         return;

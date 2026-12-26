@@ -29,12 +29,38 @@ fn under_jungang(c: &Course, st: &Platform) -> bool {
     st.stop.code == "K210" && apart(c, &c.line.code, "Kc", &st.stop.name)
 }
 const ROOF: f64 = 4.62;
+/// Half the width of the ticket hall over the island there.
+const ROOM_HALF: f64 = 7.6;
+
+/// The ticket hall in the storey of the Jungang line's deck, which leaves room
+/// for it, and its floor. The room is an estimate as wide as the island and the
+/// two tracks beside it.
+fn jungang_room(b: &Batch, st: &Platform, aprons: &[Apron]) {
+    let Some(p) = aprons.first() else { return };
+    let mid = (p.left + p.right) / 2.;
+    let hall = building_hall(&b.course, st, aprons, mid - ROOM_HALF, mid + ROOM_HALF, f64::INFINITY);
+    let (soffit, top) = (6.9, hall.y - 0.02);
+    let slab = |u: f64, v: f64, l: f64, r: f64| {
+        b.box_(Mat::CEMENT, (u + v) / 2., (l + r) / 2., (soffit + top) / 2., r - l, top - soffit, v - u, 0x777779);
+    };
+    // Under the edges of the storey around it.
+    let (from, to, l, r) = (hall.a - 3., hall.z + 5., mid - 9., mid + 9.);
+    slab(from, hall.well[0], l, r);
+    slab(hall.well[1], to, l, r);
+    let mut edge = l;
+    for [p, q] in hall.holes() {
+        slab(hall.well[0], hall.well[1], edge, p);
+        edge = q;
+    }
+    slab(hall.well[0], hall.well[1], edge, r);
+}
 
 pub fn deck_station(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, lo: f64, hi: f64) {
     if under_jungang(&b.course, st) {
         for p in aprons {
             ceiling(b, st, p, a, z);
         }
+        jungang_room(b, st, aprons);
         return;
     }
     // The deck at Wangsimni also covers the island of the Gyeongui-Jungang line.

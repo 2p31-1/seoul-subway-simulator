@@ -60,9 +60,9 @@ fn tray(p: &Pen, x: f64, y: f64) {
     rect(p, "#5d6064", x + 10., y + 26., 58., 20.);
 }
 
-/// Two ticket machines and a deposit refund machine in a row along the left
+/// `count` ticket machines and a deposit refund machine in a row along the left
 /// wall, from `from` onwards.
-pub fn tickets(b: &Batch, left: f64, y: f64, from: f64, fits: impl Fn(f64, f64) -> bool) {
+pub fn tickets(b: &Batch, left: f64, y: f64, from: f64, count: f64, fits: impl Fn(f64, f64) -> bool) {
     let ticket = sign(b, "nine-late-ticket", 360., 780., 0.3, |p| {
         let (w, h) = (360., 780.);
         front(p, w, h, "1회용 발매·교통카드 충전기", "Ticket Vending and Card Reload Device");
@@ -103,7 +103,7 @@ pub fn tickets(b: &Batch, left: f64, y: f64, from: f64, fits: impl Fn(f64, f64) 
         tray(p, 26., 530.);
     });
     let mut d = from;
-    for (face, wide) in [(ticket, 0.9), (ticket, 0.9), (refund, 0.65)] {
+    for (face, wide) in std::iter::repeat_n((ticket, 0.9), count as usize).chain([(refund, 0.65)]) {
         let mid = d + wide / 2.;
         d += wide + 0.02;
         if !fits(mid, wide / 2.) {

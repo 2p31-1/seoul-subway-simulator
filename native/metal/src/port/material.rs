@@ -57,6 +57,8 @@ impl Mat {
     /// railway and the Goldline, where blue is about half of red.
     pub const OCHRE_BUMPS: Self = if WEB_LOOK { mat("bumps") } else { mat("bumps-ochre") };
     pub const OCHRE_RIBS: Self = if WEB_LOOK { mat("ribs") } else { mat("ribs-ochre") };
+    /// Ribbed slabs of pale stone in the older halls.
+    pub const STONE_RIBS: Self = if WEB_LOOK { mat("ribs") } else { mat("ribs-stone") };
     pub const CEMENT: Self = mat("cement");
     pub const LINER: Self = mat("liner");
     pub const BED: Self = mat("bed");

@@ -7,6 +7,7 @@
 //! it are seen at Cheonho and Konkuk University. The other stations have the
 //! same pieces as an estimate. Sizes are read against the height of the name
 //! strip, not measured.
+use super::fire_case::{Coat, fire_case, tag};
 use crate::material::{Mat, mat};
 use crate::scene::geometry::Batch;
 
@@ -84,18 +85,6 @@ fn relay(b: &Batch, d: f64, x: f64, s: f64, y: f64, size: f64) {
 }
 
 fn hydrant(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
-    let front = x + s * 0.062;
-    b.box_(Mat::STEEL, d, x + s * 0.03, f + 0.98, 0.06, 1.62, 0.74, 0xa3a6a5);
-    // The door leaves a dark gap all around, and one below the alarm panel.
-    for (y, h) in [(1.785, 0.008), (1.2, 0.008), (0.178, 0.008)] {
-        b.box_(Mat::BASE, d, front, f + y, 0.004, h, 0.7, 0x4c4f4f);
-    }
-    for o in [-0.35, 0.35] {
-        b.box_(Mat::BASE, d + o, front, f + 0.98, 0.004, 1.6, 0.008, 0x4c4f4f);
-    }
-    b.box_(Mat::PAINT, d - 0.06, front + s * 0.01, f + 1.46, 0.024, 0.13, 0.13, 0xb3201f);
-    b.box_(Mat::LAMP, d + 0.14, front + s * 0.01, f + 1.5, 0.024, 0.05, 0.07, 0xc9322c);
-    b.box_(Mat::BASE, d, front, f + 1.68, 0.004, 0.05, 0.24, 0xe9e6e0);
-    b.box_(Mat::BASE, d + 0.22, front, f + 1.06, 0.004, 0.2, 0.15, 0xe6ddd8);
-    b.face(mat("hydrant-name"), d, front + s * 0.004, f + 0.72, 0.14, 0.455, s * crate::js::PI / 2., 0xffffff, 0.);
+    fire_case(b, d, x, s, f, Coat::Steel, [0.8, 1.62, 0.17]);
+    tag(b, d, x, s, f + 1.92);
 }

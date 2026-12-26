@@ -11,9 +11,10 @@ use super::fit_out::{cowl, phone_flag};
 use super::hall_garden::planting;
 use super::incheon2::{band, incheon2, seat, stone};
 use super::incheon2_guide::{incheon2_exit, incheon2_guide, incheon2_mark};
+use super::moving_stairs::{Climb, Side};
 use super::tower_cooler::tower_cooler;
 use crate::course::{Course, Platform};
-use crate::geom::{Color, Vector3};
+use crate::geom::Color;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::concourse::{Flight, station_hall};
@@ -236,7 +237,9 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
         let yaw = s * HALF;
         let detail = platform_details(route, id, if near { dir } else { -dir });
         let tile = detail.tile.or(survey.tile);
-        let panel = tint(tile.unwrap_or(0xdad8d3), 2.6);
+        // The panels are 165 to 190 of 255 in #7272, #1977 and #6487. At 2.6 they
+        // came out at 245 and lost their joints.
+        let panel = tint(tile.unwrap_or(0xdad8d3), 1.6);
         let pale = tint(detail.ceiling.or(survey.ceiling).unwrap_or(0xd0cecb), 0.86);
         let white = tint(0xe9e8e4, 3.1);
 
@@ -290,7 +293,9 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
             }
         }
 
-        hood(b, a, z, &x, f, roof, y, plan.deck, white, true);
+        // The cover of the doors is 140 to 205 in #1977, #7272, #29891 and #30699,
+        // and came out at 249, at Unyeon in the open at 217.
+        hood(b, a, z, &x, f, roof, y, plan.deck, dimmed(white, if plan.deck { 0.8 } else { FACE }), true);
         door_lamps(b, st, &x, s, f, labels.led, if near { labels.header } else { labels.far_header });
         if plan.deck {
             deck(b, a, z, &x, width, y, f);
@@ -301,7 +306,7 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
         // does. No photograph tells which end of the platform has them.
         let cut = if below { hall_sill(f) } else { upper };
         let kind = Access { garden: plan.garden, tone: if plan.clear { 0x9aa5a4 } else { 0x4f8f7b }, joints: PANELS, ..Access::new(cut) };
-        access(b, &x, width, f, roof, upper, &Along::new(st.d, 1.), white, 1., &kind);
+        access(b, &x, width, f, roof, upper, &Along::new(st.d, 1.), white, &kind);
         pavement(b, plan, &x, width, f, &line, end);
 
         if let Some(posts) = plan.posts {
@@ -312,8 +317,12 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
                 let u = AISLE - 0.75;
                 let d = at(t);
                 let h = roof - f;
-                b.pole(Mat::PAINT, d, x(u), f + h / 2., 0.55, h, tint(posts, if red { 2.3 } else { 2.6 }));
+                b.pole(Mat::PAINT, d, x(u), f + h / 2., 0.55, h, tint(posts, if red { 1.6 } else { 1.7 }));
                 b.pole(Mat::STEEL, d, x(u), f + 0.07, 0.565, 0.14, 0x9d9e9c);
+                // Upright joints of the curved sheets, as in the hall (#27396).
+                for [w, l] in [[1.146, 0.01], [0.01, 1.146]] {
+                    b.box_(Mat::BASE, d, x(u), f + h / 2., w, h - 0.02, l, if red { 0x71151d } else { JOINT });
+                }
                 for q in js::upto(PANELS.first, h - 0.15, PANELS.row) {
                     band(b, Mat::BASE, d, x(u), f + q - 0.008, f + q + 0.008, 0.575, if red { 0x71151d } else { JOINT });
                 }
@@ -660,8 +669,14 @@ impl Access {
         Self { open: false, unlit: false, cut, lane: AISLE, mixed: false, garden: false, tone: 0x4f8f7b, flank: None, joints }
     }
 }
-/// Four courses of a tile picture, .69 m high.
-const COURSE: f64 = 0.1725;
+
+/// The panels beside the stairs stand upright under the lamps over the doors and
+/// look as bright as the cover of the doors, about 200 of 255 on both in #7264,
+/// #1977 and #3350. The shade they share with it came out at 241.
+const FACE: f64 = 0.6;
+fn dimmed(c: Color, k: f64) -> Color {
+    Color { r: c.r * k, g: c.g * k, b: c.b * k }
+}
 
 /// Stairs from one side and a pair of escalators from the other lead to the
 /// same landing above. White panels close the space under both flights.
@@ -675,7 +690,6 @@ pub fn access(
     upper: f64,
     line: &Along,
     white: Color,
-    dir: f64,
     kind: &Access,
 ) {
     let &Access { open, unlit, cut, lane, mixed, garden, tone, flank, joints } = kind;
@@ -685,6 +699,8 @@ pub fn access(
     let w = hi - lo;
     let mid = x((lo + hi) / 2.);
     let hall = f + STEPS * RISE;
+    // The rest of the well is no brighter than its flank. An estimate.
+    let well = if flank.is_none() { dimmed(white, 0.7) } else { white };
     let top = -FOOT + STEPS * RUN;
     let split = if mixed { hi - 1.24 } else { hi };
     let flight = split - lo;
@@ -699,29 +715,17 @@ pub fn access(
     let start = FOOT - 0.4;
     let finish = top + 1.9;
     let moving = |start: f64, finish: f64, lanes: &[f64], wide: f64, rails: &[f64]| {
-        let len = js::hypot(&[start - finish, hall - f]);
-        let tilt = js::atan((hall - f) / (start - finish));
+        let (from, to) = (at(start), at(finish));
         let out = js::sign(start - finish);
-        let mt = (start + finish) / 2.;
-        let mh = (f + hall) / 2.;
-        let sloped = |key: Mat, q: f64, h: f64, w: f64, k: f64, c: u32| b.box_r(key, at(mt), q, h, w, k, len, c, 0., -dir * tilt, 0.);
+        let steps = js::ceil((hall - f) / 0.2);
+        let climb = Climb { b, d: from, way: js::sign(to - from), f, steps, run: js::abs(to - from) / steps, rise: (hall - f) / steps, drift: 0., crest: true };
         for &q in lanes {
-            sloped(Mat::RUBBER, q, mh + 0.02, wide - 0.3, 0.1, 0x1b1c1e);
+            climb.lane(q, wide - 0.33);
         }
-        for j in js::range(0., 32.) {
-            let t = start + (finish - start) * (j + 0.5) / 32.;
-            let h = f + (hall - f) * (j + 0.5) / 32.;
-            for &q in lanes {
-                b.box_(Mat::STEEL, at(t), q, h + 0.085, wide - 0.34, 0.012, 0.05, 0x6c6f72);
-            }
-        }
+        // Deep green or colourless panes.
+        let side = if green(tone) { Side::Tint(0x2f7a62) } else { Side::Glass(tone) };
         for &q in rails {
-            sloped(Mat::STEEL, q, mh + 0.14, 0.16, 0.24, 0xaeb0b0);
-            sloped(Mat::GLASS, q, mh + 0.62, 0.03, 0.72, tone);
-            sloped(Mat::RUBBER, q, mh + 1.02, 0.09, 0.07, 0x1d2022);
-            newel(b, &|o, h| b.coord(at(start + out * o), q, f + h), tone);
-            b.box_(Mat::STEEL, at(start + out * 0.4), q, f + 0.15, 0.16, 0.3, 0.8, 0xaeb0b0);
-            b.box_(Mat::RUBBER, at(start + out * 0.86), q, f + 0.15, 0.17, 0.24, 0.2, 0x1a1b1d);
+            climb.side(q, side);
         }
         // Slim black posts with a strip of yellow pictograms and a signal light
         // (#23128, #1977, #7272, #23132). One of them stops, the others are dark.
@@ -739,8 +743,6 @@ pub fn access(
         if lanes.len() > 1 {
             b.pole(Mat::STEEL, at(start + out * 1.2), lanes[1] + (rails[0] - rails[1]) * 0.12, f + 0.47, 0.03, 0.94, 0xc4c7c7);
         }
-        let mid = (rails[0] + rails[rails.len() - 1]) / 2.;
-        b.box_(Mat::STEEL, at(start + out * 0.6), mid, f + 0.012, wide * lanes.len() as f64, 0.024, 1., 0x8a8c8c);
     };
     moving(start, finish, &[-1., 1.].map(|k| mid + k * w * 0.25), w * 0.5, &[-1., 0., 1.].map(|u| mid + u * (w / 2. - 0.09)));
     if mixed {
@@ -760,9 +762,9 @@ pub fn access(
         };
         let tiles = flank.filter(|_| outer).and_then(|f| Some((f.tiles?, f.color)));
         let face = match flank.filter(|_| outer) {
-            None => white,
+            None => dimmed(white, FACE),
             Some(Flank { tiles: Some(_), .. }) => tint(0xc9c7c2, 1.9),
-            Some(flank) => flank.color,
+            Some(flank) => dimmed(flank.color, 0.8),
         };
         let deep = if flank.is_some_and(|f| f.line.is_some()) { 0.045 } else { 0.016 };
         // With a bay below the landing the panels stop where the flight passes
@@ -771,10 +773,12 @@ pub fn access(
         // White wall panels fill the flank. The steel stringer is a narrow band.
         for (low, high) in [(-FOOT, top), (start, finish)] {
             let slope = |t: f64| f + (hall - f) * (t - low) / (high - low);
+            // The lower edge of the stringer: every joint runs up to it.
+            let edge = |t: f64| (sill - f) * (t - low) / (high - low);
             let stop = if bay { low + (high - low) * (roof - f) / (hall - f) } else { high };
             b.quad(Mat::PAINT, p(low, u, f), p(stop, u, f), p(stop, u, if bay { roof } else { hall }), p(low, u, f + 0.01), face, 1.);
             if bay {
-                b.quad(Mat::PAINT, p(stop, u, roof), p(high, u, roof), p(high, u, hall), p(stop, u, roof + 0.01), white, 1.);
+                b.quad(Mat::PAINT, p(stop, u, roof), p(high, u, roof), p(high, u, hall), p(stop, u, roof + 0.01), well, 1.);
             }
             b.quad(
                 Mat::STEEL,
@@ -787,23 +791,25 @@ pub fn access(
             );
             if let Some((key, color)) = tiles {
                 if !bay {
-                    for h in js::upto(0., sill - f - COURSE, COURSE) {
-                        let (d, e) = line.run(low + (high - low) * (h + COURSE + 0.3) / (hall - f), high);
-                        let q = x(u + o * 0.6);
-                        b.sweep(key, d, e, &[P(q, f + h), P(q, f + h + COURSE)], color, 0.69, 3.2);
-                    }
+                    // Cut along the stringer like the real tiles, in step with
+                    // those under the landing.
+                    const PICTURE: f64 = 0.69;
+                    let whole = PICTURE * 40.;
+                    let origin = js::floor(line.run(low, high).0 / whole) * whole;
+                    let corner = |t: f64, h: f64| (p(t, u + o * 0.6, f + h), [h / PICTURE, (at(t) - origin) / PICTURE]);
+                    b.quad_uv(key, [corner(low, 0.), corner(high, 0.), corner(high, sill - f + 0.05), corner(low, 0.05)], color);
                 }
                 continue;
             }
             for h in js::upto(joints.first, sill - f, joints.row) {
-                let t = low + (high - low) * (h + 0.34) / (hall - f);
+                let t = low + (high - low) * h / (sill - f);
                 if !bay || f + h + 0.34 < roof {
                     joint(t, stop, f + h, f + h + deep);
                 }
             }
             for q in js::upto(joints.pitch, js::abs(high - low), joints.pitch) {
                 let t = high - js::sign(high - low) * q;
-                let k = slope(t) - 0.34 - f;
+                let k = edge(t) + 0.05;
                 if k > 0.2 && (!bay || slope(t) < roof) {
                     joint(t - 0.007, t + 0.007, f, f + k);
                 }
@@ -811,6 +817,12 @@ pub fn access(
         }
         let base = if bay { roof } else { f };
         if !bay {
+            // The dark plinth goes on to the foot of either flight (#7264).
+            for (low, high) in [(-FOOT, top), (start, finish)] {
+                let from = low + (high - low) * 0.13 / (hall - f);
+                let q = u + o * 1.45;
+                b.quad(Mat::GRANITE, p(from, q, f), p(high, q, f), p(high, q, f + 0.13), p(from, q, f + 0.13), 0x343536, 1.);
+            }
             b.box_(Mat::GRANITE, at((top + finish) / 2.), x(u + o * 1.4), f + 0.065, 0.01, 0.13, finish - top + 3., 0x343536);
         }
         match tiles {
@@ -840,7 +852,7 @@ pub fn access(
         }
     }
     if garden {
-        planted(b, x, line, [lo, hi], [f, roof, hall], [(-FOOT, top), (start, finish)], white);
+        planted(b, x, line, [lo, hi], [f, roof, hall], [(-FOOT, top), (start, finish)], well);
     }
     let (d, e) = line.run(top, finish);
     b.sweep(Mat::GRANITE, d, e, &[P(x(lo), hall), P(x(hi), hall)], stone(0xb9b7b1, 4.2), 2., 3.2);
@@ -864,32 +876,13 @@ pub fn access(
     }
     for k in [-1., 1.] {
         let mid = x((lane + width) / 2.);
-        b.box_(Mat::PAINT, at(k * SHAFT), mid, (roof + cut) / 2., width - lane, cut - roof, 0.05, white);
+        b.box_(Mat::PAINT, at(k * SHAFT), mid, (roof + cut) / 2., width - lane, cut - roof, 0.05, well);
         b.box_(Mat::STEEL, at(k * (SHAFT + 0.03)), mid, roof + 0.02, width - lane, 0.05, 0.03, 0x8e9092);
     }
 }
-
-/// Rounded foot of a glass balustrade: the handrail turns down and back in a
-/// half circle. `p` takes the way out from the first step and the height.
-fn newel(b: &Batch, p: &dyn Fn(f64, f64) -> Vector3, tone: u32) {
-    let (r, from, n) = (0.37, 0.5, 6.);
-    let mid = 1.02 - r;
-    let ring = |i: f64| [from + r * js::sin(i * PI / n), mid + r * js::cos(i * PI / n)];
-    let rubber = |[o, h]: [f64; 2], [q, k]: [f64; 2]| b.rod(Mat::RUBBER, p(o, h), p(q, k), 0.042, 0x1d2022, 0.);
-    rubber([-0.02, 1.02], [from, 1.02]);
-    for i in js::range(0., n) {
-        rubber(ring(i), ring(i + 1.));
-    }
-    // Glass on both sides of the pane, in upright strips.
-    let pane = |a: f64, c: f64, [al, ah]: [f64; 2], [cl, ch]: [f64; 2]| {
-        b.quad(Mat::GLASS, p(a, al), p(c, cl), p(c, ch), p(a, ah), tone, 1.);
-        b.quad(Mat::GLASS, p(c, cl), p(a, al), p(a, ah), p(c, ch), tone, 1.);
-    };
-    pane(0., from, [mid - r, mid + r], [mid - r, mid + r]);
-    for i in js::range(0., n / 2.) {
-        let ([a, h], [c, k]) = (ring(i), ring(i + 1.));
-        pane(a, c, [2. * mid - h, h], [2. * mid - k, k]);
-    }
+/// Whether glass is green rather than colourless.
+fn green(tone: u32) -> bool {
+    (tone >> 8 & 0xff) > (tone >> 16 & 0xff) + 24
 }
 
 /// The bay below the landing: sloping soffits at both ends, two lamps and a bed

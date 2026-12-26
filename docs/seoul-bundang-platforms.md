@@ -17,9 +17,9 @@
 | 수서 | 작은 크림색 타일과 옅은 보라부터 짙은 파랑까지 네 줄 띠, 벽 위 노란 띠, 아래가 파란 타일 원기둥, 사선 무늬 바닥, 길이 방향 조명 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46157_Suseo_A01.JPG), [사진 2](https://commons.wikimedia.org/wiki/File:Korail-bundang-line-Suseo-station-platform.jpg) |
 | 복정 | 가운데 승강장, 나무 의자를 두른 산호색 원기둥, 길이 방향 조명 | [사진 1](https://commons.wikimedia.org/wiki/File:20250713_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EB%B3%B5%EC%A0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:20250713_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EB%B3%B5%EC%A0%95%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 | 가천대 | 밀짚색 타일 벽을 흰 타일 줄이 가로세로로 나눈다. 벽 위 노란 띠, 회색 판이 섞인 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K223-Gachon-university-station-platform-20181124-152922.jpg), [벽](https://m.blog.naver.com/simbumgi0723/221235847601) |
-| 태평 | 붉은 벽돌을 두 장씩 짝지어 비스듬히 엮고 사이마다 작은 회색 네모를 둔 벽, 벽 아래 밝은 석재, 선로 방향으로 반 칸씩 어긋난 두 톤 회색 긴 판 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K224-Taepyeong-station-sign-20181124-151326.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K224-Taepyeong-station-platform-20181124-151432.jpg), [사진 3](https://commons.wikimedia.org/wiki/File:Q46180_Taepyeong_B03.jpg) |
-| 모란 | 흰 벽판, 길이 방향 줄 조명. 2018년 사진의 파란 타일 벽 대신 2024년 9월 사진을 따랐다 | [사진 1](https://commons.wikimedia.org/wiki/File:20240902_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EB%AA%A8%EB%9E%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:20240902_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EB%AA%A8%EB%9E%80%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
-| 야탑 | 짙은 벽돌 벽과 역명판을 감싸는 벽돌 아치, 벽 위 노란 띠, 벽 쪽 바둑판 무늬 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46186_Yatap_A02.JPG), [사진 2](https://m.blog.naver.com/qkrtmdwns0x/222624449304) |
+| 태평 | 붉은 벽돌을 두 장씩 짝지어 비스듬히 엮고 사이마다 작은 회색 네모를 둔 벽, 벽 아래 밝은 석재, 선로 방향으로 반 칸씩 어긋난 두 톤 회색 긴 판 바닥. 계단 옆은 벽돌이 아니라 밝은 화강석이다 | [사진 1](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K224-Taepyeong-station-sign-20181124-151326.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K224-Taepyeong-station-platform-20181124-151432.jpg), [사진 3](https://commons.wikimedia.org/wiki/File:Q46180_Taepyeong_B03.jpg) |
+| 모란 | 흰 벽판, 길이 방향 줄 조명. 2018년 사진의 파란 타일 벽 대신 2024년 9월 사진을 따랐다. 바닥에는 ㄷ자 화강석 테가 되풀이되며, 테의 간격과 폭은 사진에서 어림했다 | [사진 1](https://commons.wikimedia.org/wiki/File:20240902_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EB%AA%A8%EB%9E%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:20240902_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EB%AA%A8%EB%9E%80%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 야탑 | 짙은 벽돌 벽과 역명판을 감싸는 벽돌 아치, 벽 위 노란 띠, 벽을 따라 두 줄로 이어진 짙은 네모 무늬와 문 앞의 작은 네모밭, 크림색 타일을 붙인 계단 옆 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46186_Yatap_A02.JPG), [사진 2](https://m.blog.naver.com/qkrtmdwns0x/222624449304) |
 | 이매 | 밝은 회색 타일 위 크림색 세로 줄, 줄마다 위쪽에 짙은 갈색과 회갈색 토막, 흰 원기둥, 노란 띠 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46188_Imae_A01.JPG), [사진 2](https://commons.wikimedia.org/wiki/File:K227_imae_01.jpg), [사진 3](https://m.blog.naver.com/jeon704/222157818073) |
 | 서현 | 흰 판 천장과 길이 방향 조명 두 줄, 아래와 위에 갈색·황토색 띠를 두른 타일 원기둥 한 줄, 역명판 둘레의 갈색 계단 무늬 타일, 벽 위 노란 띠, 기둥 양옆과 벽 쪽을 잇는 회색 바닥 띠 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46190_Seohyeon_A02.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46190_Seohyeon_A01.jpg), [사진 3](https://commons.wikimedia.org/wiki/File:20240429_%EC%84%9C%ED%98%84%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg), [사진 4](https://m.blog.naver.com/qkrtmdwns0x/222624455347) |
 | 수내 | 흰 세로 타일(10×20 cm)에 하늘색 가로 띠 두 줄, 벽 위 노란 띠, 장미색·갈색·크림색 세로 벽돌을 두른 굵은 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46201_Sunae_B01.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46201_Sunae_B02.jpg), [사진 3](https://commons.wikimedia.org/wiki/File:20260707_%EC%88%98%EB%82%B4%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
@@ -55,7 +55,7 @@
 
 오리, 죽전, 기흥, 망포, 고색, 야목, 안산, 신길온천, 오이도, 월곶, 인천논현, 남동인더스파크, 송도에는 섬식 승강장 두 개가 있다. 열차는 가운데 두 선로에 서고, 바깥쪽 두 선로는 대피선이다. OpenStreetMap 노선 경로에서 상행과 하행의 간격이 3~8 m로 재어진다. 바깥 선로를 쓴다면 28 m쯤 되어야 한다. 죽전, 월곶, 인천논현, 남동인더스파크의 스크린도어 설치 전 사진에도 본선 두 가닥이 두 승강장 사이로 지나간다. 송도는 3번 쪽에만 안전문이 있고 4번 쪽은 난간뿐이라 바깥 두 면을 난간으로 만들었다. 1번 쪽은 4번과 같다고 본 추정이다.
 
-한대앞은 두 방향의 간격이 27 m로, 승강장 두 개를 사이에 둔 바깥 선로가 맞다. 왕십리는 14 m로, 승강장 하나를 양쪽에서 쓴다. 3번과 4번이 한 승강장의 양면인 사진과 같다. 그 옆 경의중앙선 승강장과 두 선로는 OpenStreetMap 노선 경로의 간격 5.8 m와 18.4 m에 맞춰 [따로 세웠다](../src/scene/stations/deck-hall.ts). 안전문과 기둥만 단순하게 만들었고 계단은 없다.
+한대앞은 두 방향의 간격이 27 m로, 승강장 두 개를 사이에 둔 바깥 선로가 맞다. 왕십리는 14 m로, 승강장 하나를 양쪽에서 쓴다. 3번과 4번이 한 승강장의 양면인 사진과 같다. 그 옆 경의중앙선 승강장과 두 선로는 OpenStreetMap 노선 경로의 간격 5.8 m와 18.4 m에 맞춰 [따로 세웠다](../src/scene/stations/deck-hall.ts). 안전문과 기둥만 단순하게 만들었고 계단은 없다. 한 지도에서는 두 노선이 저마다의 승강장과 대합실을 짓는다. 두 계단이 서로 반대쪽으로 올라가므로 대합실도 둘이고, 경의중앙선의 역사 층이 수인분당선 대합실 자리를 비워 둔다. 방의 크기는 추정이다.
 
 ## 추정하거나 줄인 것
 
@@ -63,12 +63,12 @@
 - 복정은 8호선 승강장이 위, 수인분당선 승강장이 아래에 있고 계단이나 에스컬레이터 하나로 갈아탄다. 공용 깊이 17 m로는 두 노선이 겹쳐서 수인분당선을 23 m로 두었다. 층 차례는 공개된 역 설명을 따랐고 깊이 m는 추정이다.
 - 기둥 길이 1.15 m와 간격 3.4 m는 사진에서 어림했다. 폭은 양쪽 차체에서 0.25 m씩 떨어지도록 정했다. 역명판 아래 화살표는 보는 사람의 왼쪽 역을 가리킨다. 정자와 미금 사진이 모두 그렇다.
 - 천장 높이 3.24 m와 벽판, 기둥 크기는 안전문과 견주어 잡았다. 기둥 간격과 계단 자리는 공통값이다.
-- 역명판, 의자, 자판기, 게시판의 간격은 공통값이다. 실제 자리와 개수는 역마다 다르다. 자판기 상품과 게시물 내용은 색 네모로만 나타냈다.
+- 역명판, 의자, 자판기, 게시판의 간격은 공통값이다. 실제 자리와 개수는 역마다 다르다. 게시물 내용은 색 네모로만 나타냈다.
 - 윤 나는 바닥의 짙은 토막은 바닥과 같은 돌 재질로 그린다. 전에는 갈색이 짙은 화강석 그림 위에 색을 얹어 회색과 베이지 토막이 검게 보였다.
 - 한티, 수서, 선정릉 바닥 무늬의 치수와 되풀이 간격은 사진에서 어림했다. 한티는 여덟 장마다 지나는 짙은 가로줄과 그 사이의 ㄷ자 짙은 테두리, 분홍 돌이 섞인 가운데 판으로 만들었다. 승강장 폭에 맞춰 돌 한 장을 0.6 m보다 작게 줄였다.
 - 인천 바닥의 짙은 가로줄은 문 쪽에서 두 장 길이로 끊는다. 옆벽 앞을 따라가는 짙은 줄은 아직 없다.
 - 야탑 벽돌은 가로로 쌓은 무늬로 줄였다. 벽돌 아치는 사진에 역명판 위의 한 곳만 보여 모든 역명판에 같은 크기로 되풀이했다.
-- 수서 기둥의 간격과 굵기, 야탑 바둑판 무늬가 끊기는 간격은 추정이다.
+- 수서 기둥의 간격과 굵기, 야탑 문 앞 네모밭의 간격은 추정이다.
 - 벽 위 노란 띠의 글자는 역명판 바로 위에만 있다. 실제 띠에는 다른 자리에도 되풀이되며, 수서의 환승 안내와 병기 역명은 넣지 않았다. 띠의 높이와 폭은 사진에서 어림한 값이다.
 - 수내에는 기둥과 같은 세로 벽돌을 붙인 벽도 있다. 자리를 사진으로 정하지 못해 긴 옆벽은 모두 흰 타일로 두었다.
 - 정자의 타일 그림은 색 띠로만 나타냈다. 수서의 파란 띠는 역명판 오른쪽에서 끊기고 사분원 두 줄로 내려와 한 단 낮은 띠로 이어진다. 사분원의 반지름과 역명판마다 되풀이한 것은 추정이다.

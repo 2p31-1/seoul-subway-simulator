@@ -12,6 +12,7 @@ use crate::scene::stations::ceiling_cameras::eye_of;
 use crate::scene::stations::ceiling_props::{Aisle, ceiling_props};
 use crate::scene::stations::folded_ceiling::folded_ceiling;
 use crate::scene::stations::line56_rooms::{Barrel, cove_color, door_cove, duct, duct_names, holed_tile};
+use crate::scene::stations::moving_stairs::{BRUSHED, Climb, Side};
 use crate::scene::stations::pier_signs::pier_plates;
 use crate::scene::stations::ribbed_wall::ribbed_wall;
 use crate::scene::stations::stair_bay::{Bay, stair_bay};
@@ -1112,8 +1113,8 @@ impl Floor {
     }
     /// Repeat in metres: 0.4 m black and white stones, rings of small setts
     /// round the columns, 0.3 m clay tiles with odd patches, plain yellow-brown
-    /// clay, 0.6 m stones in a grid of brown rows, dark 0.3 × 0.6 m slabs
-    /// laid aslant in running bond, 0.2 m pink tiles in fours between single
+    /// clay, 0.6 m stones in a grid of brown rows, dark 0.4 × 1.2 m slabs
+    /// in a slanting herringbone, 0.2 m pink tiles in fours between single
     /// rows of grey stone, rings of setts 1.4 m across, and 0.4 m stones in
     /// two greys. Nested octagons of brown lines, each across four 0.4 m
     /// tiles, take the colour laid.
@@ -1392,29 +1393,31 @@ fn tilted(c: &Pen, rng: &Random) {
         c.fill_rect(rng.next() * 512., rng.next() * 512., 1.5, 1.5);
     }
 }
+/// Flamed slabs of 0.4 × 1.2 m in a herringbone laid aslant, all of nearly one
+/// shade between fine pale joints (#18528).
 fn slate(c: &Pen, rng: &Random) {
-    // Turned by 45°, four courses fill the square repeat exactly.
-    let u = 512. / (4. * js::sqrt(2.));
-    let tones = ["#706f6c", "#666563", "#7b7a76", "#5e5d5b", "#73706c"].map(css);
-    c.set_fill_style(css("#a19a88"));
+    // Turned by 45°, three slabs side by side fill the square repeat exactly.
+    let u = 512. / (3. * js::sqrt(2.));
+    let tones = ["#6b6c6b", "#666766", "#717170", "#686969", "#6e6e6c", "#636564"].map(css);
+    c.set_fill_style(css("#8f8b80"));
     c.fill_rect(0., 0., 512., 512.);
     c.save();
     c.rotate(PI / 4.);
-    for i in -5..5_i32 {
-        for j in -2..6_i32 {
-            let x = ((i & 1) + 2 * j) as f64 * u;
-            let y = i as f64 * u;
+    for i in -5..9_i32 {
+        for k in -2..3_i32 {
             // The slab one repeat away along either edge has the same tone.
-            c.set_fill_style(tones[((i.rem_euclid(4) * 2 + (j + i.div_euclid(2)).rem_euclid(2)) % 5) as usize]);
-            c.fill_rect(x + 1.5, y + 1.5, 2. * u - 3., u - 3.);
+            let tone = i.rem_euclid(3) as usize;
+            c.set_fill_style(tones[tone]);
+            c.fill_rect((i + 6 * k) as f64 * u + 0.9, i as f64 * u + 0.9, 3. * u - 1.8, u - 1.8);
+            c.set_fill_style(tones[tone + 3]);
+            c.fill_rect(i as f64 * u + 0.9, (i - 5 - 6 * k) as f64 * u + 0.9, u - 1.8, 3. * u - 1.8);
         }
     }
     c.restore();
-    let scratches = ["#3b3e4030", "#8b8e9030"].map(css);
-    for n in 0..2600 {
-        c.set_fill_style(scratches[n % 2]);
-        let (x, y) = (rng.next() * 512., rng.next() * 512.);
-        c.fill_rect(x, y, 2. + rng.next() * 9., 1.4);
+    let grain = ["#3b3e4038", "#9a9c9c38"].map(css);
+    for n in 0..5200 {
+        c.set_fill_style(grain[n % 2]);
+        c.fill_rect(rng.next() * 512., rng.next() * 512., 1.6, 1.6);
     }
 }
 /// Open metal ceilings, 1.2 m to a repeat: a square grid 0.15 m wide and
@@ -3282,31 +3285,24 @@ pub fn form_dado(b: &Batch, form: &Form, a: f64, z: f64, x: f64, s: f64, f: f64,
 }
 
 /// Usual balustrades of an escalator.
-pub const GREEN_SIDE: u32 = 0x4f8f72;
+pub const GREEN_SIDE: Side = Side::Tint(0x4f8f72);
 /// Lane of one escalator with its balustrades.
 pub const LIFT_WIDTH: f64 = 1.3;
 /// A stopped escalator on the slope of the stairs beside it. The treads are
 /// narrower than a flight of stairs, which keeps passengers on the stairs.
-pub fn escalator(b: &Batch, d: f64, x: f64, f: f64, count: usize, side: u32) {
-    let (run, rise, count) = (0.292, 0.157, count as f64);
-    let length = js::hypot(&[run, rise]) * count;
-    let angle = js::atan(rise / run);
-    let mid = d + count * run / 2.;
-    let h = f + count * rise / 2.;
-    for j in js::upto(0., count, 1.) {
+pub fn escalator(b: &Batch, d: f64, x: f64, f: f64, count: usize, side: Side) {
+    let (run, rise, steps) = (0.292, 0.157, count as f64);
+    for j in js::upto(0., steps, 1.) {
         let top = f + (j + 1.) * rise;
         b.box_(Mat::RUBBER, d + j * run, x, top - 0.2, 0.94, 0.4, run + 0.002, 0x2b2d30);
-        b.box_(Mat::STEEL, d + j * run - 0.135, x, top, 0.94, 0.012, 0.03, 0x6b6e70);
     }
+    let climb = Climb { b, d: d - run / 2., way: 1., f, steps, run, rise, drift: 0., crest: false };
+    climb.treads(x, 0.94);
+    climb.plate(x, 0.98);
     for o in [-1., 1.] {
-        let q = x + o * (LIFT_WIDTH / 2. - 0.09);
-        b.box_r(Mat::STEEL, mid, q, h - 0.02, 0.14, 0.42, length, 0x8d9294, 0., angle, 0.);
-        b.box_r(Mat::PAINT, mid, q, h + 0.5, 0.05, 0.66, length, side, 0., angle, 0.);
-        b.box_r(Mat::RUBBER, mid, q, h + 0.87, 0.1, 0.07, length, 0x1d2223, 0., angle, 0.);
-        b.box_(Mat::STEEL, d - 0.45, q, f + 0.42, 0.13, 0.84, 0.62, 0x8d9294);
-        b.box_(Mat::RUBBER, d - 0.45, q, f + 0.88, 0.11, 0.08, 0.7, 0x1d2223);
+        climb.side(x + o * (LIFT_WIDTH / 2. - 0.09), side);
     }
-    b.box_(Mat::STEEL, d - 0.55, x, f + 0.012, 1.06, 0.024, 0.8, 0x8a8b8a);
+    climb.notice(x + LIFT_WIDTH / 2. - 0.09);
 }
 /// What closes the sides of a flight in place of the tiled shaft.
 #[allow(clippy::too_many_arguments)]
@@ -3320,7 +3316,7 @@ pub fn flight_sides(b: &Batch, kind: Flight, d: f64, x: f64, f: f64, count: usiz
     if matches!(kind, Flight::Lift | Flight::Pair) {
         let (broad, lanes) = if kind == Flight::Pair { (LIFT_WIDTH * 2. - 0.1, &[-0.5, 0.5][..]) } else { (1.2, &[0.][..]) };
         for o in lanes {
-            escalator(b, d, x + o * LIFT_WIDTH, f, count, 0xb3bab9);
+            escalator(b, d, x + o * LIFT_WIDTH, f, count, BRUSHED);
         }
         // The truss is boxed in down to the floor.
         b.box_r(Mat::STEEL, mid, x, h - 0.5, broad, 0.5, length, 0xa9acac, 0., angle, 0.);
