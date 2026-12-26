@@ -114,15 +114,15 @@ mod tests {
     /// 기둥은 7번과 8번의 바깥쪽 어깨에만 선다.
     #[test]
     fn masts_keep_off_the_island() {
-        for road in [SEVEN, EIGHT] {
+        // 섬은 7번의 오른쪽, 8번의 왼쪽이다.
+        for (road, inner) in [(SEVEN, 1.), (EIGHT, -1.)] {
             let i = road.windows(2).position(|w| w[0][1] > -1600. && w[1][1] <= -1600.).unwrap();
             let ([a, b], [u, v]) = (road[i], road[i + 1]);
             let length = js::hypot(&[u - a, v - b]);
             let (dx, dz) = ((u - a) / length, (v - b) / length);
             let t = (-1600. - b) / dz;
-            // 용문 쪽을 보고 오른쪽이 +다. 섬은 7번의 오른쪽, 8번의 왼쪽이다.
+            // 용문 쪽을 보고 오른쪽이 +다.
             let at = |q: f64| on_mainline_island(a + dx * t - dz * q, -1600. + dx * q);
-            let inner = if std::ptr::eq(road, SEVEN) { 1. } else { -1. };
             assert!(at(2. * inner) && at(2.32 * inner) && at(6. * inner));
             assert!(!at(-2. * inner) && !at(-2.32 * inner));
         }

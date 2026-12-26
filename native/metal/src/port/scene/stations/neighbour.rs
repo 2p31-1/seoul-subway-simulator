@@ -8,7 +8,6 @@ use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
 use crate::scene::open_station::Apron;
 use crate::scene::ballast::ballast;
 use crate::scene::split_side::CHUNCHEON_ROADS;
-use crate::scene::stations::cheongnyangni_mainline::mainline_island;
 use crate::scene::other_lines::{self, Beyond, SHOULDER, Track, beyond, one_hall, partners};
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::rail_ground::{PierSite, rail_crosshead, rail_foot, rail_pier_site};
