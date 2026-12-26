@@ -132,6 +132,18 @@ pub fn metro_pillar(line: &Line, st: &Platform) -> Option<Panel> {
         ("K6", "647") if !crate::material::WEB_LOOK => Some(super::k6_end::column_board(stop)),
         // Sinnae has its own boards, and the Hanam extension no such sheet.
         ("K6", "648") => None,
+        // A dark plate above the sheet points the way to Line 1 at Dongmyo
+        // (1233, 2079). Its size is an estimate.
+        ("K6", "636") if !crate::material::WEB_LOOK => bend(Panel::new(0.5, 0.68 * 632. / 522., 384., 632., move |p, side, prev, next| {
+            p.set_fill_style(hex(0x1d2640));
+            p.fill_rect(0., 0., 384., 110.);
+            text(p, "1호선 갈아타는 곳", 192., 42., 40., 350., WHITE, 600, false);
+            text(p, "Transfer To Line 1   1號線 換乘", 192., 84., 22., 350., WHITE, 500, false);
+            p.save();
+            p.translate(0., 110.);
+            orange(p, &stop, side, prev, next);
+            p.restore();
+        })),
         ("K6", _) => bend(Panel::new(0.5, 0.68, 384., 522., move |p, side, prev, next| orange(p, &stop, side, prev, next))),
         (line, code) if line.starts_with("K5") && !code.parse::<u32>().is_ok_and(|n| n > 553) => {
             bend(Panel::new(0.6, 0.5, 614., 512., move |p, side, prev, next| violet(p, &stop, side, prev, next)))
