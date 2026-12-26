@@ -478,11 +478,25 @@ fn fitted_mask(parts: &mut Figure, fit: &Fit) {
     });
     let [_, head, z] = SKULL;
     for (s, c) in [(-1., 0), (1., COLS - 1)] {
-        for r in [0, ROWS - 1] {
-            let behind = [s * 0.076, head - 0.006 - 0.014 * r as f64 / (ROWS - 1) as f64, z - 0.007];
-            parts.limb(0xf3eee8, place(r, c, 0.003), behind, 0.0013, 0.0013);
+        // The loop goes over the ear and comes back from under it, both ends
+        // lying on the cheek.
+        for (r, up, back) in [(0, 0.009, 0.002), (ROWS - 1, if fit.woman { -0.030 } else { -0.039 }, 0.010)] {
+            let line = loop_line(fit, place(r, c, 0.003), [s * 0.076, head + up, z - back]);
+            for two in line.windows(2) {
+                parts.limb(0xf3eee8, two[0], two[1], 0.0013, 0.0013);
+            }
         }
     }
+}
+/// Straight from the corner of a mask to an ear, but for the cheek between.
+fn loop_line(fit: &Fit, from: Point, to: Point) -> Vec<Point> {
+    let s = from[0].signum();
+    let on = |i: usize| {
+        let [x, y, z] = rig::mix(from, to, i as f64 / 10.);
+        let skin = if z > EAR { fit.reach([0., y, z], [s, 0., 0.]).unwrap_or(0.) + 0.0017 } else { 0. };
+        [s * x.abs().max(skin), y, z]
+    };
+    (0..=10).map(on).collect()
 }
 
 fn glasses(parts: &mut Figure, id: usize) {
@@ -544,25 +558,39 @@ fn spectacles(parts: &mut Figure, fit: &Fit, color: u32, half: [f64; 2]) {
         let rest = front(pad[0], pad[1]).min(z);
         parts.limb(0xc9c4bb, [pad[0], pad[1] + 0.003, rest + 0.0008], [pad[0] + s * 0.0012, pad[1] - 0.003, rest + 0.0006], 0.0012, 0.0012);
         parts.limb(color, [s * (inner + 0.001), pad[1] + 0.003, z], [pad[0], pad[1] + 0.002, rest + 0.0012], 0.0004, 0.0004);
-        // Straight back beside the temple, over the ear and down behind it.
-        let beside = |y: f64, z: f64| fit.reach([0., y, z], [s, 0., 0.]).unwrap_or(0.) + 0.0016;
-        let top = y + 0.35 * half[1];
         let outer = across + half[0] * cos(WRAP) * 0.97;
-        let corner = [s * outer, top, z - half[0] * sin(WRAP)];
-        let hinge = [s * (outer + 0.004).max(beside(top, corner[2] - 0.010)), top + 0.0005, corner[2] - 0.004];
-        parts.limb(color, corner, hinge, WIRE, 0.0013);
-        let mut last = hinge;
-        for i in 1..=6 {
-            let z = hinge[2] + (0.006 - hinge[2]) * i as f64 / 6.;
-            // The ear itself is no part of the side it runs along.
-            let next = [s * beside(top + 0.010, z).max(last[0].abs() - 0.004), top + 0.0005 + 0.003 * i as f64 / 6., z];
-            parts.limb(color, last, next, 0.0011, 0.0011);
-            last = next;
+        let corner = [s * outer, y + 0.35 * half[1], z - half[0] * sin(WRAP)];
+        let line = temple(fit, s, corner);
+        parts.limb(color, corner, line[0], WIRE, 0.0013);
+        for two in line.windows(2) {
+            parts.limb(color, two[0], two[1], 0.0011, 0.0011);
         }
+        let last = line[line.len() - 1];
         parts.limb(color, last, [last[0], last[1] - 0.018, -0.012], 0.0012, 0.0014);
     }
 }
-
+/// Behind this is the ear, which is no part of the side of a head.
+const EAR: f64 = 0.026;
+/// The arm of glasses from a corner of them, straight back beside the temple
+/// and over the ear.
+fn temple(fit: &Fit, s: f64, corner: Point) -> Vec<Point> {
+    const STEPS: usize = 14;
+    let top = corner[1] + 0.0005;
+    let beside = |y: f64, z: f64| fit.reach([0., y, z], [s, 0., 0.]).unwrap_or(0.) + 0.0019;
+    let from = corner[2] - 0.004;
+    let mut line: Vec<Point> = Vec::with_capacity(STEPS + 1);
+    for i in 0..=STEPS {
+        let t = i as f64 / STEPS as f64;
+        let (y, z) = (top + 0.003 * t, mix(from, 0.006, t));
+        let side = if z > EAR { [-0.002, 0., 0.003].map(|up| beside(y + up, z)).into_iter().fold(0., f64::max) } else { beside(top + 0.010, z) };
+        let x = match line.last() {
+            Some(last) => side.max(last[0].abs() - 0.002),
+            None => side.max(corner[0].abs() + 0.004),
+        };
+        line.push([s * x, y, z]);
+    }
+    line
+}
 /// Smooth curve through rows of numbers, `t` counted in rows.
 fn along<const N: usize>(rows: &[[f64; N]], t: f64) -> [f64; N] {
     let last = rows.len() - 1;
@@ -1658,6 +1686,31 @@ mod tests {
     use super::super::rig::{BONES, ZONES};
     use super::*;
 
+    #[test]
+    fn the_arms_of_glasses_do_not_go_into_the_temples() {
+        use rayon::prelude::*;
+        let sunk: Vec<String> = (0..super::super::faces::HEADS)
+            .into_par_iter()
+            .flat_map_iter(|h| {
+                let fit = Fit::new(h);
+                let mut out = vec![];
+                for s in [-1., 1.] {
+                    let corner = [s * (fit.eye[0] + 0.0209), fit.eye[1] + 0.0027, fit.eye[2] + 0.017];
+                    for two in temple(&fit, s, corner).windows(2) {
+                        for k in 0..4 {
+                            let [x, y, z] = rig::mix(two[0], two[1], k as f64 / 4.);
+                            let skin = fit.reach([0., y, z], [s, 0., 0.]).unwrap_or(0.);
+                            if z > 0.028 && x.abs() < skin + 0.0005 {
+                                out.push(format!("head {h}: {:.1} mm deep at z {z:.3}", (skin - x.abs()) * 1e3));
+                            }
+                        }
+                    }
+                }
+                out
+            })
+            .collect();
+        assert!(sunk.is_empty(), "{}", sunk.join("\n"));
+    }
     #[test]
     fn every_piece_is_whole_at_every_distance() {
         let mut seen = std::collections::HashSet::new();

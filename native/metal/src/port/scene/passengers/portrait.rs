@@ -432,6 +432,8 @@ impl Head {
 pub struct Fit {
     /// The middle of the left eye.
     pub eye: V3,
+    /// The ears of men reach lower.
+    pub woman: bool,
     skin: Vec<[V3; 3]>,
 }
 impl Fit {
@@ -440,6 +442,7 @@ impl Fit {
         let eyes: Vec<V3> = get(Layer::Eyes).vertices.iter().map(|v| point(v.position)).filter(|p| p[0] > 0.).collect();
         let skin = get(Layer::Skin);
         Self {
+            woman: heads()[head].woman,
             eye: scale(eyes.iter().fold([0.; 3], |a, b| add(a, *b)), 1. / eyes.len() as f64),
             skin: skin.indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]].map(|i| point(skin.vertices[i as usize].position))).collect(),
         }
