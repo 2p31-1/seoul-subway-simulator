@@ -66,6 +66,7 @@ use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
 use super::wayside::road_axes;
 use super::siding_map::Span as SidingSpan;
+use super::siding_slopes::draw_bank;
 use super::yard_joins::{Join, Piece, YardMap, led_on, loose_ends, yard_joins};
 use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
@@ -1858,6 +1859,28 @@ impl SeoulLand {
             !next().any(blocked) || !led_on(&self.course, &map, row, end, &|d| road_axes(&self.course, d, false))
         })
     }
+    /// 옆 선로의 둑이 `level`까지 덮어도 되는 자리인가. 길과 물, 그보다 낮은 선로를 덮지 않는다.
+    fn open_to_bank(&self, x: f64, z: f64, level: f64) -> bool {
+        // 침목의 반너비에 자갈의 어깨를 더한 값이다.
+        const TRACK: f64 = 1.7;
+        let main = self.envelope.adjacent(x, z);
+        if main.distance < TRACK + 0.7 && level > main.height - 0.45 {
+            return false;
+        }
+        let low = |&[a, b, u, v]: &[f64; 4]| {
+            // 조각은 20 m를 넘지 않는다.
+            if js::abs(a - x) > 24. || js::abs(b - z) > 24. || off_lane([a, b, u, v], x, z, TRACK) {
+                return false;
+            }
+            let (dx, dz) = (u - a, v - b);
+            let t = ((x - a) * dx + (z - b) * dz) / js::or(dx * dx + dz * dz, 1.);
+            let t = js::max(0., js::min(1., t));
+            level > mix(self.formation(a, b), self.formation(u, v), t) + 0.14
+        };
+        cells(x, z, 24.).filter_map(|cell| self.data.yards.get(&cell)).all(|rows| !rows.iter().any(&low))
+            && !self.water(x, z)
+            && cells(x, z, 50.).all(|cell| self.roads.cell(cell).map(|id| &self.roads[id]).all(|r| buried(r) || off_lane([r.x, r.z, r.u, r.v], x, z, r.width * 0.5 + 0.3)))
+    }
     /// `bridge`: 밑을 채우지 않고 바닥판과 양옆의 보로 받친다.
     fn sidetrack(&self, b: &Batch, SideTrack { x, z, u, v, y, h }: SideTrack, bridge: bool) {
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
@@ -1889,6 +1912,9 @@ impl SeoulLand {
             None => {
                 for ([s, t], roof) in self.bed_parts([x, z, u, v], y, h) {
                     let ((x, z, y), (u, v, h)) = (part(s), part(t));
+                    if !WEB_LOOK && roof.is_none() && draw_bank(b, &self.surface, [x, z, u, v], y, h, &|x, z, level| self.open_to_bank(x, z, level)) {
+                        continue;
+                    }
                     let ground = |a: f64, b: f64| roof.map_or_else(|| self.surface.ground(a, b), |roof| js::max(roof, self.surface.ground(a, b)));
                     draw_sidetrack_bed(b, &PAVING, &ground, [x, z, u, v], y, h, roof.is_some());
                 }

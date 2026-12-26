@@ -223,6 +223,7 @@ pub mod shopfronts;
 pub mod sidetrack_support;
 pub mod siding_ends;
 pub mod siding_map;
+pub mod siding_slopes;
 pub mod sign_readings;
 pub mod signal_traffic;
 pub mod signs;
