@@ -1,5 +1,5 @@
 //! `src/scene/sidetrack-support.ts`.
-use super::ballast::yard_stone;
+use super::ballast::{BED_TONE, yard_stone};
 use super::clearance::Adjacent;
 use super::geometry::Batch;
 use super::geumjeong::gyeongbu_rail;
@@ -12,6 +12,7 @@ use crate::geom::{BoxGeometry, Geometry, Matrix4};
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::{Mat, WEB_LOOK};
+use crate::seoul::map::l1::north_end;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -194,7 +195,21 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
         }
         n += 1;
     }
+    meet_mains(ground, c, &mut nodes);
     nodes
+}
+/// 줄기가 그리는 경부 본선은 남영 북쪽에서 끝나고 배경 선로가 이어받는다. 그 끝에서 두 선로의 높이를 맞추고,
+/// 서울역 쪽으로 200 m, 옆으로 45 m에 걸쳐 배경 선로의 높이로 돌아간다.
+fn meet_mains(ground: &dyn Surface, c: &Course, nodes: &mut [Node]) {
+    let Some(([x, z], [dx, dz], rail)) = north_end(c) else { return };
+    for p in nodes {
+        let (u, v) = (p.x - x, p.z - z);
+        let (t, q) = (u * dx + v * dz, js::abs(v * dx - u * dz));
+        let away = js::max(smoothstep(12., 45., q), js::max(smoothstep(20., 200., t), smoothstep(20., 80., -t)));
+        if away < 1. {
+            p.y = js::max(ground.ground(p.x, p.z), mix(rail - 0.58, p.y, away));
+        }
+    }
 }
 
 const WIDTH: f64 = 4.88;
@@ -264,7 +279,8 @@ pub fn sidetrack_bed(ground: &dyn Surface, [x, z, u, v]: [f64; 4], y: f64, h: f6
 
 // One gravel bed on level ground. For deep cuts let a tapered retaining
 // wall take the load under the ballast, including the outside of bends.
-pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64) {
+/// `over`: the bed passes over another road, whose trains see it from below.
+pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64, over: bool) {
     let mut bed = sidetrack_bed(ground, row, y, h);
     let mut top = bed;
     let e = &mut top.elements;
@@ -276,10 +292,17 @@ pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surfac
         bed.elements[5] -= 0.55;
         bed.elements[13] -= 0.275;
         b.add(&WALL, Mat::SEOUL_PIER, &bed, 0x99968c);
+    } else if over {
+        // A concrete slab closes the gravel from below. Its thickness is an estimate.
+        const SLAB: f64 = 0.3;
+        let e = &mut bed.elements;
+        e[13] += (SLAB - e[5]) / 2. - 0.02;
+        e[5] = SLAB;
+        b.add(paving, Mat::CEMENT, &bed, 0x99968c);
     }
     if WEB_LOOK {
         b.add(paving, Mat::STONE, &top, 0x80776d);
     } else {
-        b.add(paving, yard_stone(&b.kit), &top, 0xf0f0f0);
+        b.add(paving, yard_stone(&b.kit), &top, BED_TONE);
     }
 }
