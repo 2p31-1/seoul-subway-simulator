@@ -264,6 +264,10 @@ pub fn daebang_underpass(b: &Batch, a: f64, z: f64) {
         }
         block(Mat::CEMENT, mouth + out * 0.3, 0., ROOF - 0.7, ROOF + 0.75, 2. * HALF + 1.6, 0.6, 0xa6a399);
         block(Mat::CEMENT, mouth + out * 0.34, 0., ROOF + 0.75, ROOF + 0.93, 2. * HALF + 1.9, 0.8, cap);
+        // The walls of the ramp begin half a metre in front of those of the box and further out.
+        for side in [-1., 1.].into_iter().filter(|_| !WEB_LOOK) {
+            block(Mat::CEMENT, mouth + out * 0.25, side * (HALF - 0.1), 18.4, ROOF - 0.7, 1.44, 1.2, concrete);
+        }
         for side in [-1., 1.] {
             block(Mat::STEEL, mouth + out * 0.3, side * (HALF - 1.), ROOF + 0.93, ROOF + 1.95, 0.06, 0.06, 0x687073);
         }
