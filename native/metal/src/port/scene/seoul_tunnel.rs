@@ -8,7 +8,7 @@ use super::nine_loop::{draw_loop_leads, loop_width};
 use super::tunnel_links::{TIMBER, TunnelLink, draw_link, line_nine_links, open_links};
 use super::twin_bore::in_twin_bore;
 use super::geometry::{BESIDE, Batch, P, P3, PI, ProfilePoint, Sweep};
-use super::turnout::Axis;
+use super::turnout::{Axis, lone_road};
 use super::way::{Proportions, far_siding_at, gap_at, is_tube, proportions, siding_at};
 use crate::course::Course;
 use crate::material::{Mat, WEB_LOOK};
@@ -563,6 +563,12 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
             return [0., 0.];
         }
         let near = js::max(0., -siding_at(c, d));
+        // A third road widens the box on its own side only.
+        match lone_road(c.nearest(d)) {
+            Some(1) => return [near, 0.],
+            Some(_) => return [0., near],
+            None => {}
+        }
         [near, if crate::seoul::map::has_far(&c.line) { js::max(0., far_siding_at(c, d) - gap_at(c, d)) } else { near }]
     };
     let centre = |d: f64| middle(d) + wider(d) + (loops(d)[1] - loops(d)[0]) / 2.;

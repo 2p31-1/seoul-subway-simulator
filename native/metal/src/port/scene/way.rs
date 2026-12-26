@@ -367,7 +367,9 @@ fn left_edge(c: &Course, d: f64) -> f64 {
     let own = || {
         // The express pair shares the bed of the local one.
         let express = open_roads(c, d).map_or(0., |r| js::min(r[0][0], r[1][0]));
-        js::min(outer_road(c, d) + js::min(0., loop_width(c, d)), express)
+        // The third road of Gangdong, Gwangmyeongsageori and Suseo is on one side only.
+        let outer = if c.nearest(d).siding.as_deref() == Some("beyond") { 0. } else { outer_road(c, d) };
+        js::min(outer + js::min(0., loop_width(c, d)), express)
     };
     mapped_edges(c, d).map_or_else(own, |[left, _]| left)
 }
@@ -378,7 +380,7 @@ fn right_edge(c: &Course, d: f64) -> f64 {
         let far = if crate::seoul::map::has_far(&c.line) && gaebong_at(c, d).is_none() {
             js::max(gap_at(c, d), far_siding_at(c, d))
         } else {
-            gap_at(c, d) - outer_road(c, d)
+            gap_at(c, d) - if c.nearest(d).siding.as_deref() == Some("behind") { 0. } else { outer_road(c, d) }
         };
         js::max(far + js::max(0., loop_width(c, d)), express)
     };

@@ -107,8 +107,8 @@ pub fn aside(track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f64) -> f64 {
 /// 줄기 위를 달리는 구간. 한 줄에 하나.
 pub const SHARED: &[Shared] = &[
     // 하행은 강동을 지나 263 m에서 갈라진다(OSM 641231859, 641231870). 상행은 강동에서 셋째 선로에 선다.
-    // 거기까지는 두 점열이 같다.
-    Shared::new("K5M", "K5", "방화", "강동").beside(macheon).levels(macheon_level).reach(160., PART).tapers([TAPER, 20.]),
+    // 거기까지는 두 점열이 같으므로, 옆 선로가 두 자리 사이에 놓이지 않게 짧게 옮긴다.
+    Shared::new("K5M", "K5", "방화", "강동").beside(macheon).levels(macheon_level).reach(160., PART).tapers([TAPER, 9.]),
     // 발곡~탑석이 모두 같은 선로다. 임시승강장까지 이어지는 쪽이 줄기라 탑석 너머의 선로도 맞는다.
     Shared::new("Kj", "KjD", "발곡", "탑석"),
     // 까치산행은 두 방향 모두 3번 승강장의 선로 하나에 선다. 2호선의 바깥 선로다.
@@ -133,7 +133,7 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
     {
         // 갈라지는 자리까지는 길동으로 내려가는 5호선의 높이다.
         let level = profile.iter().find(|p| p[0] == *d).expect("no level at Gangdong")[1];
-        profile.push([d + dir * (PART + 10.), level - FALL, 0.]);
+        profile.push([d + dir * (PART + 9.), level - FALL, 0.]);
         profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
     }
 }
