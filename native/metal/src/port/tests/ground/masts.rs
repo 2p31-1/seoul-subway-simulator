@@ -17,7 +17,7 @@ fn portal_masts_keep_clear_of_the_gyeongbu_roads() {
             for t in -60..=60 {
                 let d = st.d + t as f64 * 5. * dir;
                 let (gap, roads) = (gap_at(&c, d), between_roads(&c, d));
-                if gap < 27. || roads.is_empty() {
+                if gap < 24. || roads.is_empty() {
                     continue;
                 }
                 let near = |x: f64| roads.iter().map(|r| (r - x).abs()).fold(f64::INFINITY, f64::min);

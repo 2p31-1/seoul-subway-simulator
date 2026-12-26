@@ -147,14 +147,16 @@ fn line_1_raises_the_outer_rail_and_keeps_its_published_curve() {
         let height = |d: f64| (c.line.train.gauge + 0.067) * c.frame(d).roll.sin();
         for d in upto(c.length - 29., 2.) {
             let d = d + 14.;
-            // 두 선로의 높이가 같은 곳에서는 상행도 기준 선형의 방위각과 기울기를 따른다. 높이가 다르면 상행의 레일은 제
-            // 굽이대로 기우므로 레일이 놓인 자리에서 잰 방위각과 견준다.
+            // 두 선로의 높이가 같은 곳에서는 상행의 레일도 기준 선형의 캔트로 놓인다. 두 선로가 벌어지는 직선에서는 상행의
+            // 방위각이 그 선형과 조금 다르므로, 기준 선형의 굽이와 견준다. 높이가 다르면 상행의 레일은 제 굽이대로
+            // 기우므로 레일이 놓인 자리에서 잰 방위각과 견준다.
             let laid = |d: f64| {
                 let (p, q) = (c.frame(d - 6.), c.frame(d + 6.));
                 (p.x - q.x).atan2(p.z - q.z)
             };
             let turn = if c.beside(d) == 0. {
-                c.frame(d + 14.).yaw - c.frame(d - 14.).yaw
+                let yaw = |d: f64| c.track.lane.as_ref().map_or_else(|| c.frame(d).yaw, |lane| lane.course.frame(lane.reference(d)).yaw);
+                yaw(d + 14.) - yaw(d - 14.)
             } else {
                 let turn = laid(d + 14.) - laid(d - 14.);
                 turn.sin().atan2(turn.cos())

@@ -11,10 +11,12 @@ use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::verge::verge_land;
 
-/// Middle and half the width of the footprint, north to south.
+/// Middle and half the width of the footprint, north to south. The west wall of the northern
+/// places stands 0.6 m in from the outline: the eaves of the dormers reach 0.34 m past it, and
+/// the outer road of Line 1 runs 2 m from the outline there (OSM 704261082).
 const PLAN: [([f64; 2], f64); 6] = [
-    ([6039.2, -13787.5], 9.3),
-    ([6042.6, -13747.6], 8.8),
+    ([6039.5, -13787.5], 9.),
+    ([6042.9, -13747.6], 8.5),
     ([6051.4, -13706.], 8.6),
     ([6059.6, -13676.6], 8.8),
     ([6066.6, -13655.5], 9.3),
