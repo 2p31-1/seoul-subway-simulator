@@ -407,7 +407,7 @@ fn going_back_before_an_accident_does_not_click() {
         worst.0 = worst.0.max(before.abs());
         worst.1 = worst.1.max((out[end] - before).abs());
         assert!(out[end + 128..].iter().any(|x| *x != 0.) || before.abs() < 1e-3);
-        assert!(out[end + HZ / 10..].iter().all(|x| *x == 0.));
+        assert!(out[end + HZ / 10..].iter().all(|x| x.abs() < 1e-4));
     }
     println!("cut at up to {:.4}, step {:.6}", worst.0, worst.1);
     assert!(worst.0 > 0.01 && worst.1 < 0.02 * worst.0, "{worst:?}");

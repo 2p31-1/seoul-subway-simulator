@@ -1,15 +1,17 @@
 //! Words and captions of the announcements.
 use crate::{DB, board, runs, start, until};
+use rayon::prelude::*;
 use seoul_port::seoul::announcement::{Language, Order, Progress, StationPa, Voice};
 use seoul_port::seoul::announcement_scripts::{Bulletin, Occasion, bulletin};
-use seoul_port::seoul::service::{Booking, Run, departures};
+use seoul_port::seoul::service::{Booking, Run, Runs, departures};
 use seoul_port::simulation::{EventName, Mode, Simulation};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// The whole trip of a run in the timetable.
-fn booked(run: &Run, day: f64) -> Simulation {
+fn booked(run: &Run, runs: &Runs, day: f64) -> Simulation {
     let index = run.calls[0].station as usize;
-    let all: Vec<Booking> = departures(&runs(&run.key, day), &run.key, index, run.dir, day);
+    let all: Vec<Booking> = departures(runs, &run.key, index, run.dir, day);
     let ticket = all.iter().find(|b| b.run.number == run.number && b.at == 0).unwrap();
     board(&run.key, index, run.dir, Some(ticket), Mode::Ride)
 }
@@ -24,8 +26,8 @@ fn trains_that_leave_the_circle_say_that_it_is_the_last_stop() {
     let stops = &DB.route("K2").stops;
     for (day, laps) in [(0., 31), (1., 16)] {
         let day_runs = runs("K2", day);
-        let mut ends = BTreeMap::new();
         let mut seen = BTreeMap::new();
+        let mut chosen = vec![];
         for run in day_runs.iter().filter(|r| r.key == "K2") {
             let name = stops[run.calls.last().unwrap().station as usize].name.as_str();
             // Of the other stations a few tell enough.
@@ -33,7 +35,10 @@ fn trains_that_leave_the_circle_say_that_it_is_the_last_stop() {
                 continue;
             }
             *seen.entry(name).or_insert(0) += 1;
-            let said = end(booked(run, day));
+            chosen.push((name, run));
+        }
+        let told = |&(name, run): &(&'static str, &Arc<Run>)| {
+            let said = end(booked(run, &day_runs, day));
             let last = said.ko.contains("종착역인");
             assert_eq!(last, said.ko.contains("안녕히 가십시오"), "{}", said.ko);
             assert_eq!(last, said.en.contains("last station"), "{}", said.en);
@@ -41,10 +46,11 @@ fn trains_that_leave_the_circle_say_that_it_is_the_last_stop() {
             if name == "신도림" {
                 assert!(said.ko.contains("까치산행 열차로 갈아타시기 바랍니다"), "{}", said.ko);
             }
-            *ends.entry(name).or_insert(0) += u32::from(last);
-        }
-        println!("day {day}: {seen:?}, last stops {ends:?}");
-        assert_eq!(ends["성수"], laps);
+            name == "성수" && last
+        };
+        let ends = chosen.par_iter().filter(|c| told(c)).count();
+        println!("day {day}: {seen:?}, {ends} end at Seongsu");
+        assert_eq!(ends, laps);
     }
     // Without a timetable the train goes around for ever.
     assert!(!end(start("K2", 1., Some("성수"), Mode::Ride)).ko.contains("종착역"));
@@ -69,7 +75,7 @@ fn particles_and_the_platforms_of_seoul_station_are_right() {
     assert!(hoeryong.contains("의정부경전철로 "), "{hoeryong}");
     let line = runs("K1S", 0.);
     let express = line.iter().find(|r| r.type_ == "서울 급행" && r.dir == -1.).unwrap();
-    let said = end(booked(express, 0.)).ko;
+    let said = end(booked(express, &line, 0.)).ko;
     assert!(said.contains("서울역, 서울역입니다") && !said.contains("지하"), "{said}");
     let below = approach("K1", "남영", -1.);
     assert!(below.contains("서울역, 지하 서울역"), "{below}");

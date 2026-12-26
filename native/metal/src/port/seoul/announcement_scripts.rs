@@ -143,7 +143,8 @@ impl<'a> Script<'a> {
             return true;
         }
         let Some(runs) = self.sim.service().and_then(|s| s.runs.as_ref()) else { return false };
-        let circle = || runs.iter().filter(|r| r.key == "K2" && r.dir == train.dir);
+        let dir = train.dir;
+        let circle = || runs.iter().filter(move |r| r.key == "K2" && r.dir == dir);
         let Some(end) = circle().find(|r| r.number == train.number).and_then(|r| r.calls.last()) else { return false };
         let next = circle()
             .filter_map(|r| r.calls.last())
