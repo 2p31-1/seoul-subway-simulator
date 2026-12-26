@@ -412,7 +412,8 @@ impl Radio {
             } else if now - order.called > AGAIN {
                 if order.times < CALLS {
                     (order.called, order.times) = (now, order.times + 1);
-                    let (kind, text) = (order.kind, format!("{}열차 나오십시오. {}", self.number, order.text));
+                    let (kind, text) = (order.kind, order.text.clone());
+                    let text = format!("{} 나오십시오. {text}", self.call_sign());
                     self.say(From::Control, kind, text, now);
                 } else {
                     self.marks.missed += 1;
@@ -491,8 +492,8 @@ impl Radio {
             return self.order(
                 now,
                 Kind::SignalFault,
-                "전방 신호기 고장으로 정지 현시 중입니다. 폐색 구간에 열차 없습니다. 다음 신호기까지 15 km 이하 주의운전하십시오.",
-                "전방 신호기 고장, 다음 신호기까지 15 km 이하 주의운전,",
+                "전방 신호기 고장으로 정지 현시 중입니다. 폐색 구간에 열차 없습니다. 정지신호 통과 승인합니다. 다음 신호기까지 15 km 이하 주의운전하십시오.",
+                "정지신호 통과 승인, 다음 신호기까지 15 km 이하 주의운전,",
                 None,
             );
         }
@@ -514,8 +515,8 @@ impl Radio {
         }
         let guest = sim.signals.as_ref().is_some_and(|s| s.cab.cause == Cause::GuestPasses);
         if standing && held && (guest || sim.signals.as_ref().is_some_and(|s| s.waits())) && self.once(Kind::LetPass) {
-            let (who, repeat) = if guest { ("간선열차", "간선열차 대피, 출발신호 확인 후 발차,") } else { ("급행열차", "급행 대피, 출발신호 확인 후 발차,") };
-            let text = format!("{here}에서 {who} 대피합니다. 출발신호 진행 현시까지 대기하십시오.");
+            let (who, repeat) = if guest { ("후속 열차", "후속 열차 대피, 출발신호 확인 후 발차,") } else { ("급행열차", "급행 대피, 출발신호 확인 후 발차,") };
+            let text = format!("{here}에서 대피합니다. {who} 먼저 통과합니다. 출발신호 진행 현시까지 대기하십시오.");
             return self.order(now, Kind::LetPass, &text, repeat, None);
         }
         let zone = |r: &(Kind, Rule)| matches!(r.0, Kind::SlowZone | Kind::Debris);
@@ -542,7 +543,7 @@ impl Radio {
                     slow(45.),
                 );
             }
-            if self.fall.weather == Weather::Rain && rate >= 25. && self.first(Kind::Rain) && self.first(Kind::Wind) {
+            if self.fall.weather == Weather::Rain && (25. ..45.).contains(&rate) && self.first(Kind::Rain) && !self.rules.iter().any(|r| r.0 == Kind::Wind) {
                 return self.order(
                     now,
                     Kind::Rain,
@@ -705,7 +706,7 @@ impl Radio {
                 self.order(now, kind, &text, &format!("{next} 주의운전 진입, 안내방송 시행,"), None);
             }
             Kind::Overtake if driving && dist < 600. && sim.signals.as_ref().is_some_and(|s| s.lets_pass(sim.target)) => {
-                let text = format!("{next}에서 급행열차 대피 있습니다. 정차 후 출발신호 확인하고 발차하십시오.");
+                let text = format!("{next}에서 대피합니다. 급행열차 먼저 통과합니다. 정차 후 출발신호 확인하고 발차하십시오.");
                 self.order(now, kind, &text, &format!("{next} 대피, 출발신호 확인 후 발차,"), None);
             }
             _ => return false,

@@ -78,7 +78,13 @@ impl Signals {
         let guests = self.guests.iter().flat_map(|g| g.takers(a, z)).map(|(front, rear, to, side)| Taker { front, rear, to, side });
         let all: Vec<Taker> = rows.chain(guests).filter(|x| x.rear < z).collect();
         let on = all.iter().find(|x| x.front > a);
-        let next = || all.iter().filter(|x| x.front <= a && x.to > a).max_by(|x, y| x.front.total_cmp(&y.front));
+        let me = &self.others[ME];
+        // 옆 선로의 열차는 승강장을 먼저 떠난 플레이어를 기다린다. 분기기도 그 차례를 따른다.
+        if on.is_none() && self.plan.d.get(station).is_some_and(|d| me.at > d + 2.) && me.at + self.plan.half <= a {
+            return Some(Way::Main);
+        }
+        // 나란히 선 열차 가운데서는 본선의 열차가 먼저다.
+        let next = || all.iter().filter(|x| x.front <= a && x.to > a).max_by(|x, y| x.front.total_cmp(&y.front).then(y.side.cmp(&x.side)));
         Some(if on.or_else(next)?.side { Way::Side } else { Way::Main })
     }
     /// 이 역에서 열차 `r`이 대피선을 쓰는가. 플레이어의 열차는 늘 제 선로로 간다.
