@@ -35,7 +35,7 @@ use super::far_walls::far_walls;
 use super::line1_lineside::line1_lineside;
 use super::nine_loop::loop_width;
 use super::noryangjin_market::noryangjin_market;
-use super::open_bank::{CUTTING_CAP, CUTTING_RECESS, CUTTING_WALL, RIB_TOP, grass_edge_at, open_bank_at, parting_at, ribbed_at, unfenced_at};
+use super::open_bank::{CUTTING_CAP, CUTTING_RECESS, CUTTING_WALL, RIB_TOP, grass_edge_at, open_bank_at, parting_at, ribbed_at};
 use super::hapjeong_hood::draw_hapjeong_hood;
 use super::oryu_yard::{oryu_limits, oryu_section, oryu_yard};
 use super::rail_ground::{
