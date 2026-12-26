@@ -1832,16 +1832,26 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
             }
         }
     }
+    // Shade of the ceiling against that of the floor below it, by line, in the scene and in
+    // photographs of the same stations: Line 2 0.95 and 0.79 (20 stations), Line 3 0.84 and
+    // 0.76 (34), Line 5 0.88 and 0.69 (15), Line 4 0.79 and 0.77 (36). Line 6 is lit as Line 5.
+    let share = |own: f64| match b.course.line.code.get(..2) {
+        _ if WEB_LOOK => ceiling_glow(own),
+        Some("K2") => 0.7,
+        Some("K3") => 0.85,
+        Some("K5" | "K6") => 0.7,
+        _ => ceiling_glow(own),
+    };
     let bright = |c: u32| *lamplit(c, form.glow).multiply_scalar(ceiling_glow(form.glow) / form.glow);
     let panel = match form.panel {
         _ if form.bright.is_some() => {
             // Only the warm ground light reaches a face that looks down.
             // Photographs of the bright ceilings are lighter and close to
             // neutral. The narrow side platforms need more of it than the islands.
-            let bounce = ceiling_glow(form.bright.unwrap()) * if r.side < 0. { 1.2 } else { 1. };
+            let bounce = share(form.bright.unwrap()) * if r.side < 0. { 1.2 } else { 1. };
             *color(form.panel.unwrap_or(r.ceiling)).multiply(rgb(bounce, bounce * 1.03, bounce * 1.14))
         }
-        None if r.glow != 1. => lit(r.ceiling, ceiling_glow(r.glow)),
+        None if r.glow != 1. => lit(r.ceiling, share(r.glow)),
         panel => bright(panel.unwrap_or(r.ceiling)),
     };
     let inner = form.inner.map_or(panel, bright);
