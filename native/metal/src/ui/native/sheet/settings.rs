@@ -25,6 +25,8 @@ pub struct Settings<'a> {
     pub lever: Option<([f32; 2], String)>,
     /// The same for the size of the buttons to walk and fly.
     pub pad: Option<(f32, String)>,
+    /// "0.1.0 (48)", empty if unknown.
+    pub app: &'a str,
 }
 const LABEL: Type = Type::new(13., 650., css("#c2ccda"));
 const TWO: [Track; 2] = [Track::Share(1.); 2];
@@ -176,6 +178,9 @@ impl Settings<'_> {
         let about = crate::about::words();
         ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| {
             ui.text(BLOCK.text(LABEL).margin(0., 0., 6., 0.), &about.title);
+            if !self.app.is_empty() {
+                ui.say(note.line(1.6).color(ink), &format!("{} {}", about.version, self.app));
+            }
             ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.6)) }, &about.unofficial);
         });
         let wide = Style { at_column: [Place::Line(1), Place::Line(-1)], min: [Auto, Px(42.)], ..MIDDLE.round(10.).fill(LIME) };

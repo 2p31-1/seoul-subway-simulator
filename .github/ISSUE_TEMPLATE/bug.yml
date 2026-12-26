@@ -36,7 +36,7 @@ body:
     id: app
     attributes:
       label: 앱 버전 (App version)
-      description: 설정에서 디버그 모드를 켜면 화면에 나옵니다. (Shown in debug mode)
+      description: 설정 맨 아래의 앱 정보에 있습니다. 없으면 디버그 모드를 켜면 나옵니다. (At the bottom of the settings, or in debug mode)
       placeholder: "0.1.0 (48)"
   - type: input
     id: device

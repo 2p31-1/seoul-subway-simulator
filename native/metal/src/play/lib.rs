@@ -207,8 +207,6 @@ pub struct Session {
     shelf: names::Shelf,
     /// Measured by the app for the debug mode, one reading per line.
     pub debug: Vec<String>,
-    /// Version of the app, for the same.
-    pub about: String,
     /// Milliseconds since 1970.
     wall: f64,
     now: f64,
@@ -241,7 +239,6 @@ impl Session {
             meter: Meter::default(),
             shelf: names::Shelf::default(),
             debug: Vec::new(),
-            about: String::new(),
             wall: 0.,
             now: 0.,
             wheeled: 0.,
@@ -866,7 +863,7 @@ impl Session {
                 let sim = &ride.game.sim;
                 let [from, to] = saved::between(sim);
                 show.debug.extend(self.debug.iter().cloned());
-                show.debug.extend(Some(&self.about).filter(|s| !s.is_empty()).map(|s| format!("앱 {s}")));
+                show.debug.extend(Some(&self.ui.app).filter(|s| !s.is_empty()).map(|s| format!("앱 {s}")));
                 show.debug.push(format!("{} · {} · {}", sim.course.line.name, saved::bound(sim, &ride.pick), saved::place(&from, &to)));
                 show.debug.push(format!("위치 {:.0} m · 시속 {:.1} km", sim.position, sim.speed * 3.6));
             }

@@ -1294,6 +1294,16 @@ fn a_problem_can_be_told_from_the_pause() {
                 ui.frame(now, 43200., Some(&view));
             };
             next(&mut ui);
+            // On a phone held sideways all is in sight at once, for the driver
+            // as well.
+            if height <= 440. {
+                let all = ui.elements();
+                for act in [Act::Resume, Act::Restart, Act::Exit, Act::Settings, Act::Tell(kind)] {
+                    let button = all.iter().find(|e| e.id == act.id()).unwrap_or_else(|| panic!("{width}x{height} {moves} {act:?}"));
+                    let [_, y, _, h] = button.rect;
+                    assert!(!button.hidden && y >= 0. && y + h <= height, "{width}x{height} {moves} {act:?}: {:?}", button.rect);
+                }
+            }
             ui.show(Act::Tell(kind).id());
             next(&mut ui);
             next(&mut ui);
@@ -1663,14 +1673,25 @@ fn pictures_of_the_lever() {
             save(&mut ui, Some(&View { journey: &journey, trip: &trip, scene: &scene, layer: Some(layer) }), format!("역으로-{width}x{height}-{layer:?}"));
             scene.moves = false;
         }
+        for layer in [crate::desk::Layer::Pause, crate::desk::Layer::Finish] {
+            let mut ui = interface();
+            ui.resize(Window { width, height, scale: 2. }, true, insets);
+            ui.trip();
+            save(&mut ui, Some(&View { journey: &journey, trip: &trip, scene: &scene, layer: Some(layer) }), format!("운전-{width}x{height}-{layer:?}"));
+        }
         {
             let mut ui = interface();
             ui.resize(Window { width, height, scale: 2. }, true, insets);
+            ui.app = "0.1.0 (50)".into();
             ui.settings();
             frame(&mut ui);
             ui.show(Act::Report(Kind::Improvement).id());
             frame(&mut ui);
             save(&mut ui, None, format!("신고-{width}x{height}"));
+            let id = ui.all_elements().into_iter().rfind(|e| e.label.contains("비공식")).unwrap().id;
+            ui.show(id);
+            frame(&mut ui);
+            save(&mut ui, None, format!("앱정보-{width}x{height}"));
         }
         for (bar, name) in [(Bar::Lever, "마스콘 크기"), (Bar::Pad, "이동 단추 크기")] {
             let mut ui = interface();
@@ -1695,11 +1716,16 @@ fn pictures_of_the_lever() {
         save(&mut ui, None, format!("맥-{width}x{height}-역으로"));
         let mut ui = interface();
         ui.resize(Window { width, height, scale: 1. }, false, [0.; 4]);
+        ui.app = "0.1.0 (50)".into();
         ui.settings();
         frame(&mut ui);
         ui.show(Act::Report(Kind::Improvement).id());
         frame(&mut ui);
         save(&mut ui, None, format!("맥-{width}x{height}-신고"));
+        let id = ui.all_elements().into_iter().rfind(|e| e.label.contains("비공식")).unwrap().id;
+        ui.show(id);
+        frame(&mut ui);
+        save(&mut ui, None, format!("맥-{width}x{height}-앱정보"));
         let mut ui = interface();
         ui.resize(Window { width, height, scale: 1. }, false, [0.; 4]);
         ui.trip();
