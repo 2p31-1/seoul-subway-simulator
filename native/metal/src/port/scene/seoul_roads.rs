@@ -6,6 +6,7 @@ use super::campus::{campus_surface, campus_verge};
 use super::geometry::{random, Batch};
 use super::gyeongwon_road::{banpo_ramp, banpo_ramp_edges, Bearing};
 use super::han_crossings::{dongho_pier, far_bridge_deck};
+use super::median_stop::{self, Halt};
 use super::oksu_bank::in_gallery;
 use super::oksu_park::{oksu_pier, oksu_ramps};
 use super::road_features::{road_features, Control};
@@ -199,6 +200,7 @@ impl RoadTile {
             meets: Meets::new(grade, cell),
             corners: HashMap::new(),
             banks: Banks::default(),
+            halts: median_stop::halts(roads, cell),
         };
         let mut walls = underpass::Walls::default();
         for id in roads.corrected(cell) {
@@ -240,6 +242,8 @@ struct Builder<'a> {
     meets: Meets,
     corners: HashMap<u32, Rc<Vec<Corner>>>,
     banks: Banks,
+    /// 이 칸에 닿는 중앙 정류장.
+    halts: Vec<Halt>,
 }
 /// 눕힌 끝을 이웃의 도로면보다 이만큼 낮게 놓아 두 면이 다투지 않게 한다.
 const LAID: f64 = 0.004;
@@ -282,7 +286,7 @@ impl Builder<'_> {
                 road_corner::place(&self.pavement, &self.street, c, &wells);
             }
         }
-        let Self { land, floor, grade, streets, grove, pavement, street, signs, traffic, walkers, placed, meets, banks, .. } = self;
+        let Self { land, floor, grade, streets, grove, pavement, street, signs, traffic, walkers, placed, meets, banks, halts, .. } = self;
         let (land, floor, grade, grove) = (*land, *floor, *grade, *grove);
         let course = &*grade.course;
         let row = &grade.roads[id];
@@ -483,6 +487,10 @@ impl Builder<'_> {
                 entry,
                 exit,
             }));
+        }
+        if let Some(lane) = median_stop::given_lane(halts, row) {
+            let own = traffic.split_off(first_lane);
+            traffic.extend(own.into_iter().filter(|l| l.lane != lane));
         }
         if upper {
             // Half of the 27 m box-girder deck. Both carriageways are one-way.
@@ -707,6 +715,11 @@ impl Builder<'_> {
                     }
                 }
             }
+        }
+        if !raised && !boxed && !halts.is_empty() {
+            let band = |key: Mat, q: f64, y: f64, w: f64, d: f64, color: u32, lo: f64, hi: f64| strip_in(street, key, q, y, w, d, color, lo, hi);
+            let post = |key: &str, p: Vector3, yaw: f64, w: f64, h: f64| signs.post(street, key, p, yaw, w, h);
+            median_stop::place(street, halts, row, id, &at, &band, &runs, &post, yaw);
         }
         let seed = random(x * 15471. + z * 671.);
         // 보도 옆 비탈의 끝이 닿는 땅에 열차가 다니는지.
