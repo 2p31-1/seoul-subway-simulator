@@ -337,6 +337,11 @@ fn build() -> Vec<(&'static str, Section)> {
         ("greyRibs", section(&[(3.6, 0x9da09b, Vertical)], 0x8b8f8c, 2.5, 0., 0.28)),
         // North of Sema (52853): green and beige boards with a row of panes.
         ("paneBoards", section(&[(1.3, 0x2f8058, Slats), (2.2, 0xa9b9b4, Glass), (2.8, 0xb9b48f, Slats), (3.4, 0x4f9a74, Slats)], 0xb4bab6, 2.5, 0., 0.28)),
+        // Between Dohwa and Daebang (30857, 1102, 1085, 45582, 19547). Heights are estimates.
+        ("beigeHead", section(&[(2.7, 0xcbbd9f, Vertical), (3.5, 0x9b9e9c, Flat)], 0x8d9291, 2.5, 0.35, 0.28)),
+        ("lowSlate", Section { setback: 5.6, ..section(&[(2.3, 0x5c6062, Vertical)], 0x4c5052, 2.5, 0., 0.) }),
+        ("tallWhite", section(&[(3.9, 0xdadbd6, Flat), (5., 0xc3c7c7, Flat)], 0xb9bdbb, 4., 0., 0.28)),
+        ("brownRibs", section(&[(3.6, 0x9a8d7d, Vertical)], 0x857c70, 2.5, 0., 0.28)),
         // Beside Line 1 north of Gasan (7IZCumA9B_c 192 s). The heights are estimates.
         ("goldGreen", section(&[(0.8, 0x8f9390, Slab), (1.55, 0xaeb1aa, Slats), (1.85, 0x2f7d58, Flat), (2.2, 0xc9a13c, Flat), (3.1, 0xaeb1aa, Slats)], 0x8b8f8c, 2.5, 0., 0.28)),
         // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
@@ -557,7 +562,6 @@ fn build() -> Vec<(&'static str, Section)> {
         ("greenHead", section(&[(1.3, 0x46ad58, Flat), (2.15, 0xc5cdd0, Glass), (2.85, 0xc5cdd0, Glass), (3.07, 0x5bbd5a, Flat)], 0x9aa3a5, 2.5, 0., 0.15)),
         ("copedWall", section(&[(2.5, 0xdcdad2, Slab)], 0xb9b6ac, 8., 0., 0.28)),
         ("fenceRail", section(&[(0.92, 0x35895f, Flat), (1.12, 0x9da5a6, Flat)], 0x8b9392, 2., 0., -0.2)),
-        ("greenPlaid", section(&[(0.95, 0x2f8f6b, Flat), (1.55, 0x7cc4a4, Flat), (2.6, 0x2f8f6b, Flat)], 0x5f8f7c, 2.5, 0., 0.28)),
     ]
 }
 /// `sections`, in the order of the web.

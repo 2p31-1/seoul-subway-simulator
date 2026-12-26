@@ -79,6 +79,8 @@ pub(crate) fn walls(from: &str, to: &str) -> &'static [Run] {
         ("도원", "제물포") if !WEB_LOOK => &[(0., 0.3, -1., "slopeSheets"), (0.3, 0.88, -1., "sand")],
         ("도원", "제물포") => &[(0., 0.88, -1., "sand")],
         ("제물포", "도화") => &[(0.08, 0.87, -1., "sand")],
+        // Slotted beige boards with a bent head beside the platform (30857, 4314). The rest is an estimate.
+        ("도화", "주안") if !WEB_LOOK => &[(0., 0.1, -1., "beigeHead"), (0.1, 0.84, -1., "grey")],
         ("도화", "주안") => &[(0., 0.84, -1., "grey")],
         ("주안", "간석") => &[(0.26, 0.93, -1., "grey"), (0.36, 0.83, 1., "sand")],
         ("간석", "동암") => &[(0.04, 0.74, -1., "sand"), (0.14, 0.93, 1., "grey")],
@@ -89,6 +91,8 @@ pub(crate) fn walls(from: &str, to: &str) -> &'static [Run] {
         // they go is an estimate.
         ("부평", "부개") if !WEB_LOOK => &[(0.71, 0.97, -1., "brownHead"), (0.71, 0.97, 1., "paleHead")],
         ("부평", "부개") => &[(0.71, 0.97, -1., "mint")],
+        // Tall ribbed boards on the south from the platform end (45582). Their far end is an estimate.
+        ("부개", "송내") if !WEB_LOOK => &[(0.05, 0.86, -1., "grey"), (0.1, 0.4, 1., "brownRibs")],
         ("부개", "송내") => &[(0.05, 0.86, -1., "grey")],
         ("송내", "중동") => &[(0.05, 0.83, -1., "grey"), (0.37, 0.85, 1., "glass")],
         ("중동", "부천") => &[(0.1, 0.74, -1., "grey"), (0.22, 0.82, 1., "grey")],
@@ -97,8 +101,14 @@ pub(crate) fn walls(from: &str, to: &str) -> &'static [Run] {
         // Slotted sheets on stones before the platforms (25650). Where they begin is an estimate.
         ("역곡", "온수") if !WEB_LOOK => &[(0.08, 0.75, -1., "sand"), (0.75, 0.93, -1., "stoneSlots"), (0.52, 0.9, 1., "grey")],
         ("역곡", "온수") => &[(0.08, 0.93, -1., "sand"), (0.52, 0.9, 1., "grey")],
+        // Low dark boards by the street on the north, closed grey ones on the south (19583, 1102, 1296). The north past .35 and all ends are estimates.
+        ("온수", "오류동") if !WEB_LOOK => &[(0., 0.07, -1., "sand"), (0.07, 0.35, -1., "lowSlate"), (0.35, 0.65, -1., "sand"), (0.06, 0.54, 1., "greyRibs")],
         ("온수", "오류동") => &[(0., 0.65, -1., "sand"), (0.13, 0.54, 1., "glass")],
+        // A tall white wall on the north from the end of the park over the tracks (1085, 1067). Its ends are estimates.
+        ("오류동", "개봉") if !WEB_LOOK => &[(0.14, 0.72, 1., "grey"), (0.25, 0.8, -1., "tallWhite")],
         ("오류동", "개봉") => &[(0.14, 0.72, 1., "grey"), (0.54, 0.94, -1., "grey")],
+        // Tall slotted beige boards beside the platform (4829). The rest is an estimate.
+        ("개봉", "구일") if !WEB_LOOK => &[(0., 0.1, -1., "beigeHead"), (0.1, 0.36, -1., "grey")],
         ("개봉", "구일") => &[(0., 0.36, -1., "grey")],
         // 4460–4720 s and 5680, 6290 and 7500 s of the same recording.
         ("회기", "외대앞") => &[(0.52, 0.86, 0., "charcoal")],

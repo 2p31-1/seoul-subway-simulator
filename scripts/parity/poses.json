@@ -6833,6 +6833,17 @@
 {"id": "side-k1s-sema-in", "route": "K1S", "dir": 1, "station": "세마", "offset": 0, "view": "free", "spot": [-40, -4.6, 2.6], "yaw": 8, "pitch": 4, "time": "12:00", "tags": ["map"], "note": "세마 승강장의 지붕 속과 창"},
 {"id": "side-k1s-sema-air", "route": "K1S", "dir": 1, "station": "세마", "offset": 0, "view": "free", "spot": [-190, 45, 34], "yaw": -22, "pitch": -14, "time": "12:00", "tags": ["map"], "note": "세마 지붕, 하늘에서"},
 {"id": "side-k1s-gasan-wall", "route": "K1S", "dir": -1, "station": "가산디지털단지", "offset": 400, "view": "front", "time": "12:00", "tags": ["map"], "note": "가산 북쪽 동쪽의 띠무늬 방음벽"},
-{"id": "side-k1s-byeongjeom", "route": "K1S", "dir": 1, "station": "병점", "offset": 700, "view": "front", "time": "12:00", "tags": ["map"], "note": "병점~세마 고가, 녹색 벽이 없는지"}
+{"id": "side-k1s-byeongjeom", "route": "K1S", "dir": 1, "station": "병점", "offset": 700, "view": "front", "time": "12:00", "tags": ["map"], "note": "병점~세마 고가, 녹색 벽이 없는지"},
+{"id": "wall-k1-dobong-s", "route": "K1", "dir": 1, "station": "도봉", "offset": 200, "view": "front", "time": "12:00", "tags": ["map"], "note": "도봉 남쪽 양쪽의 초록 판과 격자 철주"},
+{"id": "wall-k1-dobong-n", "route": "K1", "dir": -1, "station": "도봉", "offset": 110, "view": "front", "time": "12:00", "tags": ["map"], "note": "도봉 북쪽 양쪽의 초록 판"},
+{"id": "wall-k1-anyang", "route": "K1S", "dir": -1, "station": "안양", "offset": 200, "view": "front", "time": "12:00", "tags": ["map"], "note": "안양 북쪽 양쪽의 회색 벽"},
+{"id": "wall-k1-jihaeng", "route": "K1", "dir": -1, "station": "지행", "offset": 120, "view": "front", "time": "12:00", "tags": ["map"], "note": "지행 북쪽, 서쪽만의 벽"},
+{"id": "wall-k1-wolgye", "route": "K1", "dir": 1, "station": "월계", "offset": 120, "view": "front", "time": "12:00", "tags": ["map"], "note": "월계 남쪽 서쪽의 회색 판과 격자 철주"},
+{"id": "wall-k1-onsu", "route": "K1", "dir": -1, "station": "온수", "offset": 150, "view": "front", "time": "12:00", "tags": ["map"], "note": "온수~오류동 남쪽의 회색 판과 북쪽의 낮은 판"},
+{"id": "wall-k1-oryu", "route": "K1", "dir": -1, "station": "오류동", "offset": 330, "view": "front", "time": "12:00", "tags": ["map"], "note": "오류동~개봉 북쪽의 높은 흰 벽"},
+{"id": "wall-k1-singil", "route": "K1", "dir": -1, "station": "신길", "offset": 420, "view": "front", "time": "12:00", "tags": ["map"], "note": "신길~대방 서쪽의 갈색 판"},
+{"id": "wall-k1-daebang", "route": "K1", "dir": 1, "station": "대방", "offset": 60, "view": "front", "time": "12:00", "tags": ["map"], "note": "대방 남쪽 서쪽의 초록 머리 벽"},
+{"id": "wall-k1-bugae", "route": "K1", "dir": 1, "station": "송내", "offset": 500, "view": "front", "time": "12:00", "tags": ["map"], "note": "송내~부개 남쪽의 갈색 벽"},
+{"id": "wall-k1-dohwa", "route": "K1", "dir": -1, "station": "도화", "offset": -60, "view": "front", "time": "12:00", "tags": ["map"], "note": "도화 승강장 북쪽의 베이지 판"}
 ]
 }
