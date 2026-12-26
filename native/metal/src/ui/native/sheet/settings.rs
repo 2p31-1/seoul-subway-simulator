@@ -1,6 +1,6 @@
 //! Time, weather, scenery and sound.
 use super::*;
-use crate::{act::{Bar, Toggle}, icons::Icon, touch::guide::round};
+use crate::{act::{Bar, Toggle}, icons::Icon, report::Kind, touch::guide::round};
 
 pub struct Settings<'a> {
     /// What the list of times of day shows.
@@ -147,7 +147,7 @@ impl Settings<'_> {
                 ui.add(COLUMN.margin(if small { 10. } else { 14. }, 0., 0., 0.), |ui| bar(ui, Bar::Radio, "무전 음량", loud, &percent(loud)));
             }
         });
-        let (ink, words) = (css("#e7edf4"), crate::report::words());
+        let ink = css("#e7edf4");
         let row = if small { Style { min: [Auto, Px(45.)], ..ROW.pad(sides(9., 7.)).margin(7., 0., 0., 0.) } } else { ROW.pad(sides(12., 11.)).margin(10., 0., 0., 0.) };
         ui.control(Act::Names, true, row.gaps(12.).round(10.).fill(css("#1b2635")).line(1., css("#334150")).fixed(), |ui| {
             ui.add(COLUMN.flexible(1.), |ui| {
@@ -156,15 +156,17 @@ impl Settings<'_> {
             });
             ui.icon(icons::TRAIN_FRONT, 18., ink);
         });
-        ui.control(Act::Report, true, row.gaps(12.).round(10.).fill(css("#1b2635")).line(1., css("#334150")).fixed(), |ui| {
-            // Inside, so that nobody presses it without having seen that all
-            // can read it.
-            ui.add(COLUMN.flexible(1.), |ui| {
-                ui.say(LABEL.color(ink), &words.title);
-                ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(3., 0., 0., 0.) }, &words.note);
+        for kind in Kind::ALL {
+            ui.control(Act::Report(kind), true, row.gaps(12.).round(10.).fill(css("#1b2635")).line(1., css("#334150")).fixed(), |ui| {
+                // Inside, so that nobody presses it without having seen that
+                // all can read it.
+                ui.add(COLUMN.flexible(1.), |ui| {
+                    ui.say(LABEL.color(ink), kind.title());
+                    ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(3., 0., 0., 0.) }, kind.note());
+                });
+                ui.icon(icons::EXTERNAL_LINK, 18., ink);
             });
-            ui.icon(icons::EXTERNAL_LINK, 18., ink);
-        });
+        }
         ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| {
             ui.text(BLOCK.text(LABEL).margin(0., 0., 9., 0.), "개발자");
             let own = ui.tree.enter(pair);

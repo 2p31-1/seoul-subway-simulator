@@ -36,7 +36,7 @@ use seoul_ui::{
     edit,
     interface::{Event, Interface, Request, View},
     prefs::Prefs,
-    report::{self, Facts},
+    report::{self, Facts, Kind},
     sheet::{diagram::Run, stations::called},
     start::{self, catalog},
     touch::{
@@ -65,8 +65,9 @@ pub enum Order {
     Haptic(i32),
     Fullscreen,
     Browse(&'static str),
-    /// Tell of a problem. The owner knows the device and the sound.
-    Report(Facts),
+    /// Tell of a problem or a difference. The owner knows the device and the
+    /// sound.
+    Report(Kind, Facts),
     /// Let the user choose a file, a PNG picture or a preset, and answer with
     /// `Session::chosen`.
     Choose { picture: bool },
@@ -635,7 +636,7 @@ impl Session {
             }
             Request::Fullscreen => self.orders.push(Order::Fullscreen),
             Request::Sources => self.orders.push(Order::Browse(SOURCES)),
-            Request::Report => self.orders.push(Order::Report(self.facts())),
+            Request::Report(kind) => self.orders.push(Order::Report(kind, self.facts())),
             Request::Names(ask) => self.ask(scene, ask),
             Request::MapCredit => self.orders.push(Order::Browse(MAP_SOURCE)),
             Request::Press(Act::Fly(m)) => {
@@ -675,6 +676,7 @@ impl Session {
         let Some(scene) = scene else { return };
         match act {
             Act::Pace(faster) => self.pace(faster),
+            Act::Report(kind) => self.orders.push(Order::Report(kind, self.facts())),
             Act::Stations => self.offer(None),
             Act::Halt(i) => self.offer(Some(i.into())),
             Act::Talk => self.ui.talk(),
@@ -780,7 +782,10 @@ impl Session {
             let sim = &ride.game.sim;
             let [from, to] = saved::between(sim);
             let (line, bound, station) = (sim.course.line.name.clone(), saved::bound(sim, &ride.pick), saved::place(&from, &to));
-            return Facts { line, bound, station, view: words.view(ride.show.view).into(), sound, ..Facts::default() };
+            // Without the seconds.
+            let mut time = touch::reading::clock(touch::reading::now(&ride.journey, &ride.trip));
+            time.truncate(5);
+            return Facts { line, bound, station, view: words.view(ride.show.view).into(), time, sound, ..Facts::default() };
         }
         let (catalog, pick) = (self.ui.catalog(), self.ui.pick());
         let route = &catalog.routes[pick.route];

@@ -1,5 +1,8 @@
 //! Everything which can be pointed at.
-use crate::touch::{Fly, trip::View};
+use crate::{
+    report::Kind,
+    touch::{Fly, trip::View},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Act {
@@ -130,8 +133,8 @@ pub enum Act {
     PlainSizes,
     Done,
     Sources,
-    /// Tell of a problem, in the browser.
-    Report,
+    /// Tell of a problem or a difference, in the browser.
+    Report(Kind),
     /// The sheet for names and marks, and its fields.
     Names,
     Word(Word),
