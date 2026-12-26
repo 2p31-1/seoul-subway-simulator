@@ -475,7 +475,7 @@ fn a_line_six_train_is_called_after_its_loop() {
     assert_eq!(read.when, "정차 중");
     // For a driver the trip ends here.
     let driven = trip::Trip { mode: trip::Mode::Drive, ..trip };
-    let read = seoul_ui::touch::reading::read(&journey, &driven, &trip::Scene::default());
+    let read = seoul_ui::touch::reading::read(&journey, &driven, &p.session.ride.as_ref().unwrap().show);
     assert_eq!(read.when, "종착역");
     for _ in 0..600 {
         p.frame();
