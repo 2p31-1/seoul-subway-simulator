@@ -24,6 +24,10 @@ pub fn mountain_section(c: &Course, d: f64) -> bool {
         return pair.iter().any(|s| s.name == "청산");
     }
     if code.starts_with("Kf") {
+        // 신내와 망우 사이도 기둥 없는 둥근 굴 하나다(xd6NO3G6Lh8 2718~2745초). 망우는 중앙선의 번호를 쓴다.
+        if ["신내", "망우"].iter().all(|name| pair.iter().any(|s| s.name == *name)) {
+            return true;
+        }
         // /^P1[23]\d$/
         return pair.iter().all(|s| s.code.len() == 4 && (s.code.starts_with("P12") || s.code.starts_with("P13")) && digits(&s.code[3..]));
     }

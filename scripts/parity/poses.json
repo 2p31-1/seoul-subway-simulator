@@ -4792,6 +4792,10 @@
 {"id": "ramp-park-d", "route": "Kb", "dir": 1, "station": "인천대공원", "offset": 310, "view": "front", "note": "인천대공원 굴 어귀(D0nF5q4J4-s 3057초)", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
 {"id": "ramp-namdong-d", "route": "Kb", "dir": 1, "station": "남동구청", "offset": 810, "view": "front", "note": "남동구청 굴 어귀를 나온 자리(D0nF5q4J4-s 2925초)", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
 {"id": "ramp-dokjeong-top", "route": "Kb", "dir": 1, "station": "독정", "offset": 1080, "view": "drone", "orbit": {"radius": 90, "height": 45}, "note": "독정 굴 어귀와 옹벽을 위에서 본 것", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
-{"id": "ramp-asiad-top", "route": "Kb", "dir": 1, "station": "검바위", "offset": 700, "view": "drone", "orbit": {"radius": 90, "height": 45}, "note": "아시아드경기장 굴 어귀와 옹벽을 위에서 본 것", "time": "12:00", "trains": false, "tags": ["land", "kb"]}
+{"id": "ramp-asiad-top", "route": "Kb", "dir": 1, "station": "검바위", "offset": 700, "view": "drone", "orbit": {"radius": 90, "height": 45}, "note": "아시아드경기장 굴 어귀와 옹벽을 위에서 본 것", "time": "12:00", "trains": false, "tags": ["land", "kb"]},
+{"id": "sinnae-bore-in", "route": "Kf", "dir": -1, "station": "신내", "offset": 110, "view": "front", "note": "신내~망우 굴 어귀(xd6NO3G6Lh8 2718초)", "time": "12:00", "trains": false, "tags": ["land", "kf"]},
+{"id": "sinnae-bore-mid", "route": "Kf", "dir": -1, "station": "신내", "offset": 400, "view": "front", "note": "굴 안, 기둥 없는 둥근 굴(2721초)", "time": "12:00", "trains": false, "tags": ["land", "kf"]},
+{"id": "sinnae-bore-out", "route": "Kf", "dir": -1, "station": "신내", "offset": 700, "view": "front", "note": "망우 쪽으로 나오는 자리(2745초)", "time": "12:00", "trains": false, "tags": ["land", "kf"]},
+{"id": "sinnae-bore-back", "route": "Kf", "dir": 1, "station": "망우", "offset": 1232, "view": "front", "note": "망우 쪽에서 본 어귀", "time": "12:00", "trains": false, "tags": ["land", "kf"]}
 ]
 }
