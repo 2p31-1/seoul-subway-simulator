@@ -13,7 +13,7 @@ use super::seoul_facades::{SeoulBlock, tree};
 use super::seoul_landmarks::{pavement, ridge_roof};
 use super::stations::gyeyang_front::gyeyang_plot;
 use super::stations::exit_court::court_ground;
-use super::stations::exit_walk::walk_ground;
+use super::stations::exit_walk::{walk_ground, way_ground};
 use super::stations::design_plaza::design_ground;
 use super::stations::line34_squares::square_ground;
 use super::stations::line78_town::landmark_ground;
@@ -72,6 +72,9 @@ impl Planting<'_> {
             return None;
         }
         let span = 1.26 * width;
+        if way_ground(self.land, x, z, width) {
+            return None;
+        }
         if !self.land.planting_clear(x, z, width) || self.envelope.floor(x, z, span, span, 0.) != f64::NEG_INFINITY {
             return None;
         }

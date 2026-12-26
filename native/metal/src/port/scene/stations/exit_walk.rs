@@ -45,6 +45,24 @@ pub fn walk_ground(x: f64, z: f64, width: f64) -> bool {
         js::abs(u) < e.width / 2. + BESIDE + margin && v > -e.length / 2. - BEFORE - margin && v < e.length / 2. + BEHIND + margin && walks(e)
     })
 }
+/// Whether such a plant would stand farther out, on the way from an exit to its street.
+pub fn way_ground(land: &dyn Land, x: f64, z: f64, width: f64) -> bool {
+    let margin = js::min(width * 0.35, 3.);
+    entrances_near(x, z).filter(|e| walks(e)).any(|e| {
+        let (s, c) = js::sin_cos(e.yaw);
+        let paving = |[u, v]: [f64; 2]| land.paving(e.x + u * c + v * s, e.z - u * s + v * c).is_finite();
+        out_to_street([e.width / 2., e.length / 2.], local(e, x, z), margin, &paving) && !land.paving(e.x, e.z).is_finite()
+    })
+}
+fn out_to_street([half, long]: [f64; 2], [u, v]: [f64; 2], margin: f64, paving: &dyn Fn([f64; 2]) -> bool) -> bool {
+    let abreast = v > -long - BEFORE - margin && v < long + BEHIND + margin;
+    let across = js::abs(u) < half + BESIDE + margin;
+    let ways = [(abreast, js::abs(u) - half, [js::sign(u), 0.]), (across, js::abs(v) - long, [0., js::sign(v)])];
+    ways.into_iter().any(|(on, off, [du, dv])| {
+        // The street may lie just inside of the plant, whose crown reaches over the walk.
+        on && off > 0. && off < STREET + margin && js::upto(js::max(-margin, -off), STREET - off, 0.5).any(|d| paving([u + du * d, v + dv * d]))
+    })
+}
 fn local(e: &Entry, x: f64, z: f64) -> [f64; 2] {
     let (s, c) = js::sin_cos(e.yaw);
     let (dx, dz) = (x - e.x, z - e.z);
@@ -334,6 +352,18 @@ mod tests {
         let skew: Vec<_> = (0..12).map(|i| met(2. + f64::from(i))).collect();
         assert_eq!(side(&skew, BESIDE), skew);
         assert_eq!(side(&[met(4.), met(4.), met(4.), met(9.)], BESIDE)[3], Reach { far: 4., top: None });
+    }
+
+    #[test]
+    fn nothing_grows_between_an_exit_and_its_street() {
+        // The street runs along the side of the exit, 16 m from its wall.
+        let street = |[u, _]: [f64; 2]| (18. ..21.).contains(&u);
+        let stands = |at: [f64; 2]| !out_to_street([2., 4.], at, 1., &street);
+        assert!(!stands([9., 0.]) && !stands([17., -8.]));
+        // On the other side, past its ends and beyond the street.
+        assert!(stands([-9., 0.]) && stands([9., 20.]) && stands([30., 0.]));
+        // One that is too far off is not walked to.
+        assert!(!out_to_street([2., 4.], [9., 0.], 1., &|[u, _]| u > 26.));
     }
 
     #[test]
