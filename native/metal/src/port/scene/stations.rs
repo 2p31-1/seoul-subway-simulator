@@ -186,6 +186,7 @@ pub mod gyeongui_sites;
 pub mod incheon1;
 pub mod incheon1_islands;
 pub mod incheon2;
+pub mod incheon2_ends;
 pub mod iris_garden;
 pub mod iris_garden_map;
 pub mod jangam_hall;

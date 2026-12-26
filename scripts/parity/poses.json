@@ -4785,6 +4785,17 @@
 {"id": "straight-songpa-x-u", "route": "K9X", "dir": -1, "station": "송파나루", "offset": -230, "view": "front", "note": "송파나루 앞, 급행 상행", "time": "12:00", "tags": ["map-south", "straight"]},
 {"id": "straight-songpa-x-out-u", "route": "K9X", "dir": -1, "station": "송파나루", "offset": 60, "view": "front", "note": "송파나루 뒤, 급행 상행", "time": "12:00", "tags": ["map-south", "straight"]},
 {"id": "straight-songpa-u", "route": "K9", "dir": -1, "station": "송파나루", "offset": -230, "view": "front", "note": "송파나루 앞, 각역 상행", "time": "12:00", "tags": ["map-south", "straight"]},
-{"id": "straight-deungchon-piers-u", "route": "K9", "dir": -1, "station": "등촌", "offset": 40, "view": "front", "note": "급한 곡선에서 얇아지는 가운데 기둥", "time": "12:00", "tags": ["map-south", "straight"]}
+{"id": "straight-deungchon-piers-u", "route": "K9", "dir": -1, "station": "등촌", "offset": 40, "view": "front", "note": "급한 곡선에서 얇아지는 가운데 기둥", "time": "12:00", "tags": ["map-south", "straight"]},
+{"id": "inc-end-geomam-out", "route": "Kb", "dir": 1, "station": "I207", "offset": 3, "view": "front", "note": "승강장 끝을 지나며 본 난간과 끝벽", "time": "12:00", "tags": ["inc", "ends"]},
+{"id": "inc-end-geomam-in", "route": "Kb", "dir": 1, "station": "I207", "offset": -66, "view": "front", "note": "들어가며 본 끝벽과 계단", "time": "12:00", "tags": ["inc", "ends"]},
+{"id": "inc-end-geomam-plat", "route": "Kb", "dir": 1, "station": "I207", "offset": 0, "spot": [11, 3.6, 2.75], "yaw": 0, "view": "free", "note": "승강장에서 본 끝벽", "time": "12:00", "tags": ["inc", "ends"]},
+{"id": "inc-end-geombawi-out", "route": "Kb", "dir": 1, "station": "I208", "offset": 3, "view": "front", "note": "승강장 끝을 지나며 본 난간과 끝벽", "time": "12:00", "tags": ["inc", "ends"]},
+{"id": "inc-end-geombawi-in", "route": "Kb", "dir": 1, "station": "I208", "offset": -66, "view": "front", "note": "들어가며 본 끝벽과 계단", "time": "12:00", "tags": ["inc", "ends"]},
+{"id": "inc-end-geombawi-plat", "route": "Kb", "dir": 1, "station": "I208", "offset": 0, "spot": [11, 3.6, 2.75], "yaw": 0, "view": "free", "note": "승강장에서 본 끝벽", "time": "12:00", "tags": ["inc", "ends"]},
+{"id": "inc-end-grandpark-out", "route": "Kb", "dir": 1, "station": "I226", "offset": 3, "view": "front", "note": "승강장 끝을 지나며 본 난간과 끝벽", "time": "12:00", "tags": ["inc", "ends"]},
+{"id": "inc-end-grandpark-in", "route": "Kb", "dir": 1, "station": "I226", "offset": -66, "view": "front", "note": "들어가며 본 끝벽과 계단", "time": "12:00", "tags": ["inc", "ends"]},
+{"id": "inc-end-grandpark-plat", "route": "Kb", "dir": 1, "station": "I226", "offset": 0, "spot": [11, 3.6, 2.75], "yaw": 0, "view": "free", "note": "승강장에서 본 끝벽", "time": "12:00", "tags": ["inc", "ends"]},
+{"id": "inc-end-geomam-u", "route": "Kb", "dir": -1, "station": "I207", "offset": -60, "view": "front", "note": "검바위 쪽에서 들어가며 본 끝벽", "time": "12:00", "tags": ["inc", "ends"]},
+{"id": "inc-fire-i209", "route": "Kb", "dir": 1, "station": "I209", "offset": 0, "spot": [-9, 3.4, 2.75], "yaw": 20, "view": "free", "note": "비상전화와 소화전 함", "time": "12:00", "tags": ["inc", "ends"]}
 ]
 }
