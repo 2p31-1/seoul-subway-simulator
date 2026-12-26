@@ -713,6 +713,8 @@ impl Signals {
                 // From a siding, or at the end of the course out of nothing.
                 let clear = row.first > 0
                     || self.others.iter().enumerate().all(|(o, x)| o == r || matches!(x.state, State::Done | State::Waiting) || x.at - t.at > 3. * plan.half);
+                let begins = Body { at: plan.d[row.first], half: plan.half };
+                let clear = clear && (row.first > 0 || self.guests.as_ref().is_none_or(|g| !g.takes(begins)));
                 if now >= dep - 60. && clear {
                     (t.state, t.since, t.leave) = (State::Standing, now, dep.max(now + 15.));
                     (t.at, t.v, t.was) = (plan.d[row.first], 0., plan.d[row.first]);
