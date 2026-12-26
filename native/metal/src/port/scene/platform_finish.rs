@@ -291,7 +291,6 @@ struct Observation<'a> {
     band_height: Option<f64>,
     collar: Option<bool>,
     seams: Option<bool>,
-    narrow: Option<bool>,
 }
 #[derive(Clone, Copy, Default)]
 struct Known {
@@ -323,7 +322,6 @@ struct Known {
     band_height: Option<f64>,
     collar: Option<bool>,
     seams: Option<bool>,
-    narrow: Option<bool>,
 }
 impl Known {
     /// What `later` says goes before what is known so far.
@@ -357,7 +355,6 @@ impl Known {
             band_height: later.band_height.or(self.band_height),
             collar: later.collar.or(self.collar),
             seams: later.seams.or(self.seams),
-            narrow: later.narrow.or(self.narrow),
         }
     }
 }
@@ -462,7 +459,6 @@ static KNOWN: LazyLock<HashMap<(&str, &str), Known>> = LazyLock::new(|| {
                 band_height: row.band_height,
                 collar: row.collar,
                 seams: row.seams,
-                narrow: row.narrow,
             });
         }
     }
@@ -694,20 +690,22 @@ pub fn platform_finish(route: &str, id: &str, side: f64, dir: f64) -> Option<Fin
         band_height: known.band_height.unwrap_or(2.36),
         collar: known.collar == Some(true),
         seams: known.seams == Some(true),
-        tile_width: if known.narrow == Some(true) { 0.07 } else { TILE_WIDTH },
+        tile_width: TILE_WIDTH,
         // Columns of lines 7 and 8 stand on a low foot in every photograph.
         plinth: matches!(number, 7 | 8).then_some(0.1),
     })
 }
 
-/// Usual width of the tiles round a column.
-pub const TILE_WIDTH: f64 = 0.1;
+/// Usual width of the tiles round a column. They are three times as tall as wide:
+/// 28531, 28601, 27504, 28424, 28019 and 20136 (Line 5), 18785, 20151 and 20149
+/// (Line 6), 25404 and 25405 (Line 7), 24600, 28446 and 27944 (Line 3).
+pub const TILE_WIDTH: f64 = if WEB_LOOK { 0.1 } else { 0.2 / 3. };
 /// Unit post whose tiles keep their size whatever its girth and height. Whole
 /// tiles go round it, so no seam shows.
 pub fn tile_shaft(radius: f64, height: f64, round: bool, wide: f64) -> Arc<Geometry> {
     type Shafts = HashMap<(bool, i64, i64), Arc<Geometry>>;
     static SHAFTS: LazyLock<Mutex<Shafts>> = LazyLock::new(Default::default);
-    let around = js::round(if round { 2. * js::PI * radius / wide } else { 2. * radius / 0.1 });
+    let around = js::round(if round { 2. * js::PI * radius / wide } else { 2. * radius / wide });
     let up = js::round(height / 0.05);
     let make = || {
         let mut shape = if round { CylinderGeometry(&[0.5, 0.5, 1., 28., 1.]) } else { BoxGeometry(&[]) };
@@ -1789,9 +1787,10 @@ pub fn finish_materials(kit: &Surfaces) {
         .repeating();
         speckle.repeat = v2(4., 3.);
         set("post-stone", speckle, 0.3, 0.02);
-        // Tiles of 0.1 × 0.2 m, U around the post and V up. The shaft carries its
+        // Upright tiles 0.2 m high, U around the post and V up. The shaft carries its
         // own size in its coordinates, see tile_shaft.
-        let post = jointed(4, 4, [5., 2.6], "#57554f", false);
+        let (gap, grout) = if WEB_LOOK { ([5., 2.6], "#57554f") } else { ([6.5, 2.8], "#4a4843") };
+        let post = jointed(4, 4, gap, grout, false);
         // Dongnimmun and Seoul Station: small square tiles.
         let mut small = post.copy();
         // 0.12 m high on a post that runs on above the low ceiling.
