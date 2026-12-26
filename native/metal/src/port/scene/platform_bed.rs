@@ -21,10 +21,6 @@ const BEYOND: f64 = 120.;
 const UNDER: f64 = 1.8;
 const TOP: f64 = -0.425;
 
-/// 지상역의 선로가 자갈 위에 놓이는 노선인가. 콘크리트 슬래브에 레일을 붙인 노선은 아니다.
-pub fn gravelled(c: &Course) -> bool {
-    !WEB_LOOK && ["K1", "Kc", "Kd", "Kf", "Kh"].iter().any(|k| c.line.code.starts_with(k)) && !slab_line(c)
-}
 /// `d`에 있는 선로의 자리와 높이.
 pub(super) fn roads(c: &Course, others: &[Neighbour], d: f64) -> Vec<[f64; 2]> {
     let mut list = vec![[0., 0.], [gap_at(c, d), c.beside(d)]];
@@ -87,6 +83,10 @@ pub(super) fn lay(b: &Batch, a: f64, z: f64, others: &[Neighbour], [i, j]: [usiz
     let stretch = |d: f64| half(d) / own;
     let form = Sweep { shift: Some(&centre), stretch: Some(&stretch), height: Some(&rise), ..Sweep::default() };
     b.sweep_with(ballast(&b.kit), a, z, &[P(-own, top), P(own, top)], 0xb9b2a4, 1.48, 2., form);
+}
+/// 지상역의 선로가 자갈 위에 놓이는 노선인가. 콘크리트 슬래브에 레일을 붙인 노선은 아니다.
+pub fn gravelled(c: &Course) -> bool {
+    !WEB_LOOK && ["K1", "Kc", "Kd", "Kf", "Kh"].iter().any(|k| c.line.code.starts_with(k)) && !slab_line(c)
 }
 
 #[cfg(test)]
