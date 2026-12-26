@@ -14,6 +14,7 @@ use crate::canvas::Pen;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::{rect, write};
+use crate::scene::gimpo_fittings::{Anchor, Fitting, Shop, draw};
 use crate::scene::geometry::{Batch, WHITE};
 use crate::scene::subway_entrances::Entrance;
 
@@ -139,7 +140,14 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
         }
         // 34825, 43638; 36894, 41471, 43639.
         "G109" => {
-            stand(room, End, 0., 3., shop);
+            // Left of the way down: 29524, 34825 and 43638. It has an inside where
+            // the ceiling leaves room for it.
+            let tall = room.top - room.y >= 2.9;
+            stand(room, End, 0., 3., |s| {
+                if !(tall && convenience(s)) {
+                    shop(s);
+                }
+            });
             stand(room, Right, 2.6, 2.8, |s| s.shop(2.8, "#8a4a2a", "갓 구운 빵", 0xb98a5c));
         }
         _ => {}
@@ -246,6 +254,18 @@ fn rescue(s: &Spot) {
     });
     s.block(Mat::PAINT, [0., 0.98, 0.], [0.86, 1.72, 0.16], 0xe9ebe9);
     s.face(key, [0., 0.98, 0.166], [0.84, 1.68]);
+}
+fn convenience(s: &Spot) -> bool {
+    let back = Anchor { at: [0., 0.], facing: [0., 1.], y: 0. };
+    let Some(faces) = draw(s.b, |[u, out], h| s.point(u, h, out), back, Fitting::Shop(Shop::Compact)) else { return false };
+    let head = print(s.b, "Gimpo shop head", 672., 100., 1.2, |p| {
+        rect(p, "#40327e", 0., 0., 672., 100.);
+        write(p, "편의점", 336., 54., 66., 400., "#fff", 800);
+    });
+    for face in faces {
+        face.paint(s.b, head);
+    }
+    true
 }
 fn shop(s: &Spot) {
     let wide = if matches!(s.face, End) { 2.9 } else { 2.7 };

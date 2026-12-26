@@ -24,6 +24,7 @@ pub mod gonjiam;
 pub mod gate_fence;
 pub mod gonjiam_works;
 pub mod gurae_ring;
+pub mod gurae_island;
 pub mod gyeonggang_fronts;
 pub mod hall_crown;
 pub mod hall_decks;
