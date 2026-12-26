@@ -130,9 +130,10 @@ const FILL: &str = "#if defined( RE_IndirectDiffuse )
 \tradiance = mix( radiance, radiance * 0.3 + riderFill * RECIPROCAL_PI, vRiderCar.z );
 #endif
 #include <lights_fragment_end>";
-/// 차 밖에서 옷이 새까맣게 뭉개지지 않게 하는 조도의 하한. 승강장과 거리의 모습은 전과 같다.
+/// 차 밖에서 옷이 새까맣게 뭉개지지 않게 하는 조도의 하한. 거리에서는 두지 않는다.
+/// 해가 지면 길과 살갗은 어두워지는데 옷만 낮처럼 밝게 남았다. 거리 사람은 등의 세기가 -1이다(`Lamps::STREET`).
 const FLOOR: &str = "#if defined( RE_IndirectDiffuse )
-\tirradiance = max( irradiance, vec3( 2.4 * ( 0.75 + 0.25 * dot( geometryNormal, riderUp() ) ) ) * ( 1.0 - vRiderCar.z ) * ( 1.0 - vRiderGlow.w ) );
+\tirradiance = max( irradiance, vec3( 2.4 * ( 0.75 + 0.25 * dot( geometryNormal, riderUp() ) ) ) * ( 1.0 - vRiderCar.z ) * ( 1.0 - vRiderGlow.w ) * step( - 0.5, vRiderAcross.w ) );
 #endif
 ";
 /// 사람의 겉은 모두 이것을 거쳐 객실 등을 받는다.
