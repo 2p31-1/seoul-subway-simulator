@@ -30,13 +30,15 @@ pub struct Run {
     pub corridor: String,
     pub way: i8,
     pub calls: Vec<Call>,
-    /// It goes on round the circle after the last call.
+    /// It goes on after the last call, round Line 2 or the loop at Eungam.
     pub round: bool,
 }
 impl Run {
     /// Where it goes, `last` being the name of the last station.
     pub fn bound(&self, last: &str) -> String {
         match (self.round, self.way) {
+            // It goes back to Sinnae after the loop.
+            (true, _) if self.corridor == "K6" => "응암순환".into(),
             (true, 1) => "내선순환".into(),
             (true, _) => "외선순환".into(),
             _ => format!("{last}행"),

@@ -258,11 +258,11 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
     let arrived = t.current == j.last();
     let target = if arrived { current } else { &j.stations[t.target] };
     let shown = if stopped && guide.is_none() { current } else { target };
-    let when = if arrived {
+    let when = if arrived && j.round.is_none() {
         "종착역"
-    } else if guide.is_some() {
+    } else if guide.is_some() && !arrived {
         "정차 목표"
-    } else if stopped {
+    } else if stopped || arrived {
         "정차 중"
     } else if d < 160. {
         "잠시 후"
@@ -352,6 +352,7 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
                 Phase::Opening => "출입문 여는 중",
                 Phase::Missed => "정차 위치 초과",
                 Phase::Derailed => "Derailed",
+                Phase::End if j.round.is_some() => "정차",
                 Phase::End => "종착역",
             }
         };

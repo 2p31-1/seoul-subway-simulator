@@ -504,6 +504,17 @@ impl Simulation {
     pub fn goes_round(&self) -> bool {
         self.last == self.course.stations.len() - 1 && self.plan.goes_round()
     }
+    /// What a train is called that has no end where its course ends: one on
+    /// Line 2, and one from Sinnae, which goes back after the loop at Eungam.
+    pub fn circuit(&self) -> Option<&'static str> {
+        let (c, around) = (&self.course, self.last == self.course.stations.len() - 1);
+        match (&*c.line.code, c.dir > 0.) {
+            ("K6", false) if around => Some("응암순환"),
+            (_, true) if self.goes_round() => Some("내선순환"),
+            (_, false) if self.goes_round() => Some("외선순환"),
+            _ => None,
+        }
+    }
     /// At the end of a lap of Line 2 begin the next one. The course starts and
     /// ends on the same ground, so the train only counts its metres and stations
     /// anew. The clock runs on. docs/line-2-circle.md
