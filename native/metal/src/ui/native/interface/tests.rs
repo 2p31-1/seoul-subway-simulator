@@ -1484,7 +1484,7 @@ fn the_lever_is_shown_while_its_size_changes() {
         assert!(ui.prefs.plain_sizes() && !ui.prefs.plain_sizes());
         assert_eq!((ui.prefs.lever_size, ui.prefs.lever_place), (140., 0.));
         // The buttons to walk show in the same way, and not with the lever.
-        let runs = |ui: &Interface| ui.tree.nodes.iter().filter(|n| matches!(&n.content, Content::Icon(i, ..) if *i == crate::icons::RUNNER)).count();
+        let runs = |ui: &Interface| usize::from(ui.tree.nodes.iter().filter(|n| n.style.z == 110).count() == 7);
         assert_eq!((ui.prefs.pad_size, runs(&ui)), (100., 0));
         slide(&mut ui, Bar::Lever, 0.5);
         slide(&mut ui, Bar::Pad, 1.);
@@ -1566,7 +1566,7 @@ fn pictures_of_the_lever() {
             ui.resize(Window { width, height, scale: 2. }, true, insets);
             ui.prefs.pad_size = size;
             (scene.lefty, scene.view) = (false, seen);
-            (scene.glide.speed, scene.glide.height) = (10.9, 42.);
+            (scene.glide.speed, scene.glide.height, scene.pace) = (10.9, 42., 40.);
             ui.trip();
             for _ in 0..3 {
                 let now = ui.now + 16.;
@@ -1577,6 +1577,23 @@ fn pictures_of_the_lever() {
                 ui.event(Event::Point { phase: Phase::Down, id: 1, x: a.x + a.w / 2., y: a.y + a.h / 2., touch: true });
             }
             save(&mut ui, Some(&View { journey: &journey, trip: &trip, scene: &scene, layer: None }), format!("이동-{width}x{height}-{size}-{seen:?}"));
+        }
+        for chosen in [None, Some(9)] {
+            let mut ui = interface();
+            ui.resize(Window { width, height, scale: 2. }, true, insets);
+            ui.trip();
+            ui.stations(line_three(), "3호선 · 오금행".into(), "#ef7c1c".into(), chosen);
+            frame(&mut ui);
+            frame(&mut ui);
+            save(&mut ui, None, format!("역으로-{width}x{height}-{}", if chosen.is_some() { "고름" } else { "처음" }));
+        }
+        for layer in [crate::desk::Layer::Stops, crate::desk::Layer::Pause] {
+            let mut ui = interface();
+            ui.resize(Window { width, height, scale: 2. }, true, insets);
+            scene.moves = true;
+            ui.trip();
+            save(&mut ui, Some(&View { journey: &journey, trip: &trip, scene: &scene, layer: Some(layer) }), format!("역으로-{width}x{height}-{layer:?}"));
+            scene.moves = false;
         }
         for (bar, name) in [(Bar::Lever, "마스콘 크기"), (Bar::Pad, "이동 단추 크기")] {
             let mut ui = interface();
@@ -1590,4 +1607,23 @@ fn pictures_of_the_lever() {
             save(&mut ui, None, format!("{width}x{height}-설정-{name}"));
         }
     }
+    for (width, height) in [(1440., 900.), (900., 640.)] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 1. }, false, [0.; 4]);
+        (scene.view, scene.pace) = (Seen::Glide, 120.);
+        ui.trip();
+        save(&mut ui, Some(&View { journey: &journey, trip: &trip, scene: &scene, layer: None }), format!("맥-{width}x{height}-날기"));
+        ui.stations(line_three(), "3호선 · 오금행".into(), "#ef7c1c".into(), Some(9));
+        frame(&mut ui);
+        save(&mut ui, None, format!("맥-{width}x{height}-역으로"));
+    }
+}
+fn line_three() -> Vec<Place> {
+    let names = ["대화", "주엽", "정발산", "마두", "백석", "대곡", "화정", "원당", "원흥", "삼송", "지축", "구파발", "연신내", "불광", "녹번", "홍제", "무악재", "독립문", "경복궁", "안국", "종로3가"];
+    let by = |i| match i {
+        3 => stations::By::Local,
+        20 => stations::By::Next,
+        _ => stations::By::Same,
+    };
+    names.into_iter().enumerate().map(|(index, name)| Place { index, name: name.into(), code: format!("{}", 309 + index), here: index == 6, by: by(index) }).collect()
 }

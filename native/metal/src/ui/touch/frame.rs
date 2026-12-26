@@ -652,7 +652,7 @@ impl Build<'_> {
             for part in line {
                 let wide = part.iter().map(|p| p.0.width + 4.).sum::<f32>() - 4.;
                 if !fresh && x + wide > left + most.min(340.) {
-                    (x, y, fresh) = (left, y + high, true);
+                    (x, y) = (left, y + high);
                 }
                 for (l, color) in part {
                     let w = l.width;

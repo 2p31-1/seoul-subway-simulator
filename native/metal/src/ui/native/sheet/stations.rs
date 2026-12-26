@@ -50,27 +50,51 @@ pub fn row(small: bool) -> f32 {
 }
 /// Height of the list, and of the button below it.
 const FOOT: f32 = 46.;
+/// A phone held sideways: the field goes beside the title and the words beside
+/// the button, which leaves the height to the list.
+fn flat(space: &Space) -> bool {
+    space.small() && space.height <= 440.
+}
 pub fn visible(space: &Space) -> f32 {
     let small = space.small();
     // The title, the line, the field and the button to go, with their gaps.
-    let rest = if small { 24. + 2. + 52. + 24. + 44. + 12. + 28. + FOOT + 12. } else { 46. + 2. + 50. + 24. + 44. + 12. + 28. + FOOT + 12. };
+    let rest = match small {
+        _ if flat(space) => 24. + 2. + 44. + 8. + 8. + FOOT,
+        true => 24. + 2. + 52. + 24. + 44. + 12. + 6. + 28. + FOOT + 6.,
+        false => 46. + 2. + 50. + 24. + 44. + 12. + 6. + 28. + FOOT + 6.,
+    };
     let window = space.height - space.keyboard - space.insets[0] - space.insets[2] - 24.;
     (window - rest).min(0.52 * space.height).max(row(small))
 }
 
 impl Stations<'_> {
     pub(super) fn show(&self, ui: &mut Ui<Act>, space: &Space) {
-        let small = space.small();
-        title(ui, "역으로 이동", small);
+        let (small, flat) = (space.small(), flat(space));
         let gray = Type::new(13., 500., MUTED).line(1.2);
-        ui.text(BLOCK.height(24.).text(gray).margin(if small { -8. } else { -14. }, 0., 0., 0.).nowrap().fixed(), self.about);
+        let head = flat.then(|| {
+            // Clear of the button to close.
+            let head = ui.tree.enter(ROW.height(44.).gaps(14.).margin(0., 52., 0., 0.).fixed());
+            ui.add(COLUMN.fixed(), |ui| {
+                ui.text(BLOCK.text(Type::new(17., 700., WHITE).line(1.35)).nowrap(), "역으로 이동");
+                ui.text(BLOCK.text(gray.size(12.)).nowrap(), self.about);
+            });
+            head
+        });
+        if !flat {
+            title(ui, "역으로 이동", small);
+            ui.text(BLOCK.height(24.).text(gray).margin(if small { -8. } else { -14. }, 0., 0., 0.).nowrap().fixed(), self.about);
+        }
         let field = Field::Text { value: self.text.to_owned(), placeholder: "역 이름, 역번호", caret: self.caret.map(|(at, lit)| (at, lit && self.marked.is_none())), marked: self.marked.clone() };
-        let at = ui.field(Act::Query, input(small).fixed(), field);
+        let style = if flat { Style { grow: 1., basis: Px(0.), min: [Px(0.), Auto], ..input(small) } } else { input(small).fixed() };
+        let at = ui.field(Act::Query, style, field);
         if self.focus {
             ui.tree.nodes[at].style.outline = Some((2., 2., css("#ffbd55")));
         }
+        if let Some(head) = head {
+            ui.tree.leave(head);
+        }
         let (tall, seen) = (row(small), visible(space));
-        let list = Style { max: [Auto, Px(seen)], overflow: Overflow::Scroll, ..COLUMN.margin(12., 0., 0., 0.) };
+        let list = Style { max: [Auto, Px(seen)], overflow: Overflow::Scroll, ..COLUMN.margin(if flat { 8. } else { 12. }, 0., 0., 0.) };
         let list = ui.solid(Act::Results, list, |_| ());
         ui.tree.nodes[list].scroll = self.scroll;
         ui.tree.reopen(list);
@@ -112,12 +136,18 @@ impl Stations<'_> {
             Some(By::Local) => "이 열차가 서지 않아 완행으로 갈아탑니다.",
             Some(By::Next) => "이 열차가 가지 않아 다른 열차로 갈아탑니다.",
         };
-        ui.text(BLOCK.height(28.).text(gray.line(28. / 13.)).nowrap().fixed(), words);
+        let foot = flat.then(|| ui.tree.enter(ROW.gaps(12.).margin(8., 0., 0., 0.).fixed()));
+        let line = if flat { Style { grow: 1., basis: Px(0.), min: [Px(0.), Auto], wrap: Wrap::Words, ..BLOCK.text(gray) } } else { BLOCK.height(28.).text(gray.line(28. / 13.)).margin(6., 0., 0., 0.).nowrap().fixed() };
+        ui.text(line, words);
         let (back, ink) = if chosen.is_some() { (LIME, css("#122016")) } else { (css("#263241"), css("#8b99a9")) };
-        ui.control(Act::Go, chosen.is_some(), MIDDLE.height(FOOT).round(10.).fill(back).fixed(), |ui| {
+        let go = MIDDLE.height(FOOT).round(10.).fill(back).fixed();
+        ui.control(Act::Go, chosen.is_some(), if flat { go.width(230.) } else { go }, |ui| {
             let name = chosen.map_or("역으로 이동".into(), |p| format!("{}으로 이동", called(&p.name)));
             ui.say(Type::new(15., 750., ink), &name);
         });
+        if let Some(foot) = foot {
+            ui.tree.leave(foot);
+        }
     }
 }
 
