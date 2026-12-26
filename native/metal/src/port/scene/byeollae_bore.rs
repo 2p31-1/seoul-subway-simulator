@@ -128,7 +128,8 @@ mod tests {
     use super::*;
     use crate::scene::seoul_tunnel::shared_arch;
     use crate::scene::way::is_tube;
-    use crate::seoul::network::{Database, Journey, departure};
+    use crate::lines::Journey;
+    use crate::seoul::network::{Database, departure};
 
     fn course(key: &str, dir: f64) -> Course {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();

@@ -226,7 +226,8 @@ pub fn ring_wall(b: &Batch, d: f64, out: f64, gap: f64, side: f64, r: f64, cy: f
 mod tests {
     use super::*;
     use crate::scene::way::is_tube;
-    use crate::seoul::network::{Database, Journey, departure};
+    use crate::lines::Journey;
+    use crate::seoul::network::{Database, departure};
 
     /// Both roads of Line 7 are bored apart on either side of Sinjung-dong, and
     /// the lengths agree with the published drives.
