@@ -353,7 +353,7 @@ mod tests {
         assert_eq!(side(&skew, BESIDE), skew);
         assert_eq!(side(&[met(4.), met(4.), met(4.), met(9.)], BESIDE)[3], Reach { far: 4., top: None });
         // A street aslant is met all along, one round a corner is not.
-        let slant = [met(1.), met(3.), met(5.), met(7.), met(9.)];
+        let slant = [met(1.), met(2.5), met(4.), met(5.5), met(7.)];
         assert_eq!(side(&slant, BESIDE), slant);
         assert_eq!(side(&[met(1.), met(1.), met(1.), met(15.)], BESIDE)[3], Reach { far: 1., top: None });
     }
