@@ -634,6 +634,8 @@ struct Cut {
     hood: bool,
     /// Where the sleeve ends, from the shoulder 0 to the wrist 1.
     sleeve: f64,
+    /// Height of the ribbed band that gathers the hem and the cuffs.
+    band: f64,
 }
 impl Cut {
     /// Long enough to be left open below, or one could not sit in it.
@@ -642,7 +644,7 @@ impl Cut {
     }
 }
 const PLAIN: Cut =
-    Cut { ease: 1., hem: 0.86, open: 2., spread: [0.; 2], shirt: false, lapel: false, collar: 0.012, quilt: 0., hood: false, sleeve: 1.01 };
+    Cut { ease: 1., hem: 0.86, open: 2., spread: [0.; 2], shirt: false, lapel: false, collar: 0.012, quilt: 0., hood: false, sleeve: 1.01, band: 0. };
 fn cut(id: usize) -> Cut {
     match id {
         // Suit jacket.
@@ -655,13 +657,13 @@ fn cut(id: usize) -> Cut {
         3 => Cut { ease: 1.12, hem: 0.88, collar: 0.045, quilt: 0.060, ..PLAIN },
         4 => Cut { ease: 0.97, hem: 0.76, open: 1.20, spread: [0., 0.055], shirt: true, lapel: true, ..PLAIN },
         // Cardigan.
-        5 => Cut { ease: 0.99, hem: 0.835, open: 0.97, spread: [0.004, 0.056], ..PLAIN },
+        5 => Cut { ease: 0.99, hem: 0.835, open: 0.97, spread: [0.004, 0.056], band: 0.050, ..PLAIN },
         // Hooded sweatshirt.
-        6 => Cut { ease: 1.07, hem: 0.87, collar: 0.02, hood: true, ..PLAIN },
+        6 => Cut { ease: 1.07, hem: 0.87, collar: 0.02, hood: true, band: 0.055, ..PLAIN },
         // Knitted pullover.
         7 => Cut { ease: 1., hem: 0.875, ..PLAIN },
         // Zipped blouson, half open.
-        8 => Cut { ease: 1.05, hem: 0.88, open: 1.21, spread: [0.004, 0.042], collar: 0.030, ..PLAIN },
+        8 => Cut { ease: 1.05, hem: 0.88, open: 1.21, spread: [0.004, 0.042], collar: 0.030, band: 0.050, ..PLAIN },
         // Long quilted coat.
         _ => Cut { ease: 1.13, hem: 0.53, collar: 0.045, quilt: 0.070, ..PLAIN },
     }
@@ -730,6 +732,16 @@ fn cloth(c: &Cut, id: f64, y: f64, a: f64, out: f64) -> Sample {
         // The yoke over the shoulders lies flat, for the sleeves are set in it.
         let yoke = ease((y - YOKE) / 0.03);
         fold = 0.15 * fold * (1. - yoke) + 0.018 * puff((y - YOKE) / c.quilt, a, id) * zip * (1. - 0.92 * yoke) - 0.006 * (1. - yoke);
+    }
+    if c.quilt == 0. && c.open > 1.5 {
+        // A zip holds the cloth on both sides of it.
+        fold *= 0.2 + 0.8 * ease((sin(a * 0.5).abs() - 0.03) / 0.12);
+    }
+    if c.band > 0. {
+        // The band is tight, and the cloth above it hangs over it in gathers.
+        let over = y - c.hem - c.band;
+        let slack = ease(over / 0.012) * exp(-pow((over - 0.030) / 0.040, 2.));
+        fold = mix(-0.0075, fold, ease((over + 0.006) / 0.012)) + slack * (0.0065 + 0.0022 * sin(a * 11. + 1.7 * sin(a * 3. + id)));
     }
     let shade = k * (1. + 16. * fold.clamp(-0.02, 0.012)) * (1. - 0.20 * u * u * ease((1.36 - y) / 0.1));
     let body = 1. + fold / 0.14;
@@ -904,7 +916,7 @@ fn top(parts: &mut Figure, id: usize) {
         parts.next(Zone::Outer, Grip::Trunk);
     }
     // Pocket openings on the hips.
-    if c.hem < 0.9 && id != 7 {
+    if c.hem < 0.9 && id != 7 && !c.hood {
         for s in [-1., 1.] {
             parts.surface(0x9a9a9a, 2, 6, false, |r, n| {
                 let a = s * (0.62 + 0.10 * if s > 0. { n as f64 } else { 5. - n as f64 });
@@ -917,8 +929,9 @@ fn top(parts: &mut Figure, id: usize) {
     if c.hood {
         // It hangs down the back from the neck: the outside from its lower
         // edge up to the rim, and then what one sees of the inside.
-        parts.surface(WHITE, 13, 25, false, |r, n| {
-            let a = PI * (0.28 + 1.44 * n as f64 / 24.);
+        parts.surface(WHITE, 13, 31, false, |r, n| {
+            // Its two ends meet over the zip.
+            let a = PI * (0.06 + 1.88 * n as f64 / 30.);
             let back = ease((0.22 - cos(a)) / 1.2);
             let ring = |r: f64, y: f64| [r * 1.12 * sin(a), y, -0.020 + r * cos(a)];
             let [x, y, z, _] = cloth(&c, idf, 1.428 - 0.125 * back, a, 0.002);
@@ -937,6 +950,22 @@ fn top(parts: &mut Figure, id: usize) {
                 [x, y + 0.006 * sin(PI * t), z, mix(0.92, 0.34, t)]
             }
         });
+        // The ends of the cord that draws it shut.
+        parts.next(Zone::Inner, Grip::Trunk);
+        for (s, long) in [(-1., 0.150), (1., 0.168)] {
+            let at = |t: f64| {
+                let y = 1.418 - long * t;
+                let half = cloth(&c, idf, y, PI / 2., 0.)[0];
+                let [x, y, z, _] = cloth(&c, idf, y, ((0.034 + 0.010 * t + 0.003 * sin(t * 5. + s)) * s / half).asin(), 0.0036);
+                [x, y, z]
+            };
+            const STEPS: usize = 6;
+            for i in 0..STEPS {
+                parts.limb(WHITE, at(i as f64 / STEPS as f64), at((i as f64 + 1.08) / STEPS as f64), 0.0024, 0.0024);
+            }
+            parts.limb(0x9a9a9a, at(1.), at(1.09), 0.0030, 0.0027);
+        }
+        parts.next(Zone::Outer, Grip::Trunk);
     }
     for side in 0..2 {
         sleeve(parts, &c, idf, side);
@@ -1127,6 +1156,14 @@ fn sleeve(parts: &mut Figure, c: &Cut, id: f64, side: usize) {
         let mut fold = 0.0040 * bend * sin(at * 150. + id + 1.4 * out) * (0.55 + 0.45 * front)
             + 0.0026 * cuff * sin(at * 190. + id * 2. + out)
             + 0.0018 * sin(a * 3. + at * 13. + id);
+        if c.band > 0. {
+            // The cuff lies on the wrist, which is 23 to 27 mm round its axis there.
+            let over = c.sleeve - c.band / 0.53 - at;
+            let slack = ease(over / 0.03) * exp(-pow((over - 0.07) / 0.09, 2.));
+            radius += slack * (0.0045 + 0.0014 * sin(a * 5. + id + 3. * at));
+            radius = mix(mix(0.0285, 0.0315, ease(-over / -0.10 + 1.)), radius, ease((over + 0.015) / 0.03));
+            fold *= ease(over / 0.05);
+        }
         if c.quilt > 0. {
             fold = 0.2 * fold + 0.011 * puff(at * 0.53 / c.quilt, a, id + side as f64) * ease(at / 0.1) - 0.003;
         }
