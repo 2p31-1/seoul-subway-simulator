@@ -7821,6 +7821,8 @@
 {"id": "korail-pyeongtaek-low-u", "route": "K1S", "dir": -1, "station": "평택", "view": "free", "spot": [20, 7.8, 2.1], "yaw": -3, "pitch": 3, "fov": 66, "time": "12:00", "tags": ["korail"], "note": "상행에서 본 평택 5·6번"},
 {"id": "korail-yongmun-front", "route": "Kc", "dir": 1, "station": "용문", "view": "free", "world": [54463.7, 74, 9220.1, 54491.4, 76, 9268.8], "fov": 60, "time": "12:00", "tags": ["korail"], "note": "용문역 정면: 사진 19035"},
 {"id": "korail-yongmun-front-air", "route": "Kc", "dir": 1, "station": "용문", "view": "free", "world": [54412.3, 100, 9255.2, 54498.5, 72, 9275.1], "fov": 60, "time": "12:00", "tags": ["korail"], "note": "용문역 정면과 선로 위 대합실"},
-{"id": "korail-yongmun-front-back", "route": "Kc", "dir": 1, "station": "용문", "view": "free", "world": [54550.0, 92, 9274.6, 54493.4, 74, 9272.3], "fov": 60, "time": "12:00", "tags": ["korail"], "note": "선로 쪽에서 본 용문역 뒷벽"}
+{"id": "korail-yongmun-front-back", "route": "Kc", "dir": 1, "station": "용문", "view": "free", "world": [54550.0, 92, 9274.6, 54493.4, 74, 9272.3], "fov": 60, "time": "12:00", "tags": ["korail"], "note": "선로 쪽에서 본 용문역 뒷벽"},
+{"id": "korail-suwon-towers", "route": "K1S", "dir": 1, "station": "수원", "offset": 380, "view": "free", "world": [2212, 36, 33628, 2184, 38, 33660], "fov": 60, "time": "12:00", "tags": ["korail"], "note": "수원 급수탑 둘: 사진 42617. 높이는 어림"},
+{"id": "korail-suwon-towers-air", "route": "K1S", "dir": 1, "station": "수원", "offset": 380, "view": "free", "world": [2240, 58, 33610, 2190, 36, 33668], "fov": 60, "time": "12:00", "tags": ["korail"], "note": "수원 급수탑 둘을 위에서"}
 ]
 }
