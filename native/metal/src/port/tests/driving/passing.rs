@@ -158,8 +158,9 @@ fn a_late_local_and_the_train_beside_it_do_not_wait_for_each_other() {
         let runs = runs("Kc", 0.);
         let trips = departures(&runs, "Kc", index, dir, 0.);
         let day = |b: &&seoul_port::seoul::service::Booking| (7. ..21.).contains(&(b.run.calls[b.at].dep / 3600.)) && b.run.calls.len() - b.at > 1;
-        // How far behind the player the other is when the doors may close.
-        for (b, away) in trips.iter().filter(day).step_by(5).zip([1200., 1500., 1800., 2200., 2600., 3200.]) {
+        // How far behind the player the other is when the doors may close. The player needs half a
+        // minute from there to the points, in which the other covers some 600 to 1200 m.
+        for (b, away) in trips.iter().filter(day).step_by(5).zip([500., 700., 900., 1200., 1500., 2200.]) {
             let mut s = board("Kc", index, dir, Some(b), Mode::Ride);
             s.set_signals(true);
             s.set_radio(true, Fall::default());
@@ -169,7 +170,7 @@ fn a_late_local_and_the_train_beside_it_do_not_wait_for_each_other() {
             let from = s.position;
             let out = |t: &&seoul_port::scene::turnout::Turnout| (t.main, t.branch) == (Road::Own, Road::Siding) && t.start > from && t.start < from + 900.;
             let points = turnouts(&course).iter().find(out);
-            let (mut freed, mut still, mut beside) = (None, 0., false);
+            let (mut freed, mut still, mut beside, mut nearest) = (None, 0., false, f64::NEG_INFINITY);
             while s.elapsed < 5400. && s.phase != Phase::End && s.position < from + 1500. {
                 s.step(0.1);
                 let time = s.service_time();
@@ -177,7 +178,7 @@ fn a_late_local_and_the_train_beside_it_do_not_wait_for_each_other() {
                 let near = (0..200).filter_map(|i| Some(signals.guest(i, time)?.0 - s.position));
                 let next = near.filter(|d| *d < 300.).max_by(f64::total_cmp);
                 assert_eq!(signals.overlap_of(s.position), None, "{name} {dir} {} at {:.0} s", b.run.number, s.elapsed);
-                if freed.is_none() && next.is_some_and(|d| d < -away && d > -away - 400.) {
+                if freed.is_none() && next.is_some_and(|d| d < -away && d > -away - 200.) {
                     freed = Some(s.elapsed);
                     s.radio.as_mut().unwrap().rules.clear();
                     continue;
@@ -185,6 +186,7 @@ fn a_late_local_and_the_train_beside_it_do_not_wait_for_each_other() {
                 let front = s.position + course.half_train;
                 if s.phase == Phase::Driving && s.position > from + 5. && points.is_some_and(|t| front < t.start) {
                     beside |= next.is_some_and(|d| d > -200.);
+                    nearest = nearest.max(next.unwrap_or(nearest));
                     // One that was on them before the player left may still clear them.
                     let ahead = (0..200).filter_map(|i| signals.guest(i, time)).any(|g| g.0 > s.position && g.0 < from + 1200.);
                     let side = signals.points(&course, points.unwrap()) == Some(Way::Side);
@@ -193,7 +195,7 @@ fn a_late_local_and_the_train_beside_it_do_not_wait_for_each_other() {
                 still = if s.speed == 0. && s.phase == Phase::Driving { still + 0.1 } else { 0. };
                 assert!(still < 240., "{name} {dir} {} {away}: stands at {:+.0} m: {:?}", b.run.number, s.position - from, signals.cab);
             }
-            println!("{name} {dir} {} {away}: free at {freed:.0?} s, beside {beside}, {:+.0} m at {:.0} s", b.run.number, s.position - from, s.elapsed);
+            println!("{name} {dir} {} {away}: free at {freed:.0?} s, beside {beside}, nearest {nearest:.0} m, {:+.0} m at {:.0} s", b.run.number, s.position - from, s.elapsed);
             assert!(freed.is_none() || s.position >= from + 1500. || s.phase == Phase::End, "{name} {dir} {}: never got away", b.run.number);
             level += usize::from(beside);
         }
