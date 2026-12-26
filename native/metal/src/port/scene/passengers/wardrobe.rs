@@ -1514,35 +1514,50 @@ fn onto(room: f64, p: Point, out: Point) -> (Point, Point) {
 /// Webbing lying on the cloth along angles in degrees and heights. It has
 /// edges that go down into the cloth, so no light shows under it.
 fn webbing(parts: &mut Figure, line: &[[f64; 2]], w: f64, room: f64, lift: f64, k: f64) {
-    let rows = (line.len() - 1) * 6 + 1;
-    let at = |t: f64| {
-        let [a, y] = along(line, t);
-        outside(room, a.to_radians(), y)
-    };
-    let cut = Cut { ease: room, ..PLAIN };
-    let hole = Armhole { cut: &cut, id: 0. };
-    // Across it: how far to the side, how high and how bright. It is flat with
-    // a bound edge, so the corners are there twice for the light to break on.
-    const ACROSS: [[f64; 3]; 11] = [[-1., -0.020, 0.4], [-1., 0.0045, 0.75], [-1., 0.0045, 0.90], [-0.80, 0.0062, 0.94], [-0.76, 0.0052, 0.62], [0., 0.0064, 1.04], [0.76, 0.0052, 0.62], [0.80, 0.0062, 0.94], [1., 0.0045, 0.90], [1., 0.0045, 0.75], [1., -0.020, 0.4]];
-    let mut joins = Vec::with_capacity(rows * ACROSS.len());
-    let mut strip = parts.surface(WHITE, rows, ACROSS.len(), false, |r, n| {
-        let t = r as f64 / 6.;
-        let (p, out) = at(t);
-        // Lifted with the cloth where the sleeve fills out the shoulder.
-        let join = hole.join(p, None);
-        joins.push(join);
-        let p = join.at;
-        let (ahead, behind) = (at((t + 0.1).min(line.len() as f64 - 1.)).0, at((t - 0.1).max(0.)).0);
-        let side = rig::unit(rig::cross(rig::sub(ahead, behind), out));
-        let [x, up, shade] = ACROSS[n];
-        // Padding gives way under a strap and stands up beside it.
-        let beside = rig::add(p, rig::scale(side, x * w * 0.5));
-        let (on, out) = if join.share > 0. { (beside, out) } else { onto(room, beside, out) };
-        let q = rig::add(on, rig::scale(out, up + lift + 0.07 * (room - 1.02)));
-        [q[0], q[1], q[2], k * shade]
-    });
-    for (i, join) in joins.iter().enumerate().filter(|(_, j)| j.share > 0.) {
-        strip.grip(i, join.grip());
+    Band { color: WHITE, w, lift, k }.lay(parts, line, room);
+}
+struct Band {
+    color: u32,
+    w: f64,
+    /// How thick it is.
+    lift: f64,
+    k: f64,
+}
+impl Band {
+    fn lay(&self, parts: &mut Figure, line: &[[f64; 2]], room: f64) {
+        let Self { color, w, lift, k } = *self;
+        let rows = (line.len() - 1) * 6 + 1;
+        let at = |t: f64| {
+            let [a, y] = along(line, t);
+            outside(room, a.to_radians(), y)
+        };
+        let cut = Cut { ease: room, ..PLAIN };
+        let hole = Armhole { cut: &cut, id: 0. };
+        // Across it: how far to the side, how high and how bright. It is flat with
+        // a bound edge, so the corners are there twice for the light to break on.
+        const ACROSS: [[f64; 3]; 11] = [[-1., -0.020, 0.4], [-1., 0.0045, 0.75], [-1., 0.0045, 0.90], [-0.80, 0.0062, 0.94], [-0.76, 0.0052, 0.62], [0., 0.0064, 1.04], [0.76, 0.0052, 0.62], [0.80, 0.0062, 0.94], [1., 0.0045, 0.90], [1., 0.0045, 0.75], [1., -0.020, 0.4]];
+        let mut joins = Vec::with_capacity(rows * ACROSS.len());
+        let mut strip = parts.surface(color, rows, ACROSS.len(), false, |r, n| {
+            let t = r as f64 / 6.;
+            let (p, out) = at(t);
+            // Lifted with the cloth where the sleeve fills out the shoulder.
+            let join = hole.join(p, None);
+            joins.push(join);
+            let p = join.at;
+            let (ahead, behind) = (at((t + 0.1).min(line.len() as f64 - 1.)).0, at((t - 0.1).max(0.)).0);
+            let side = rig::unit(rig::cross(rig::sub(ahead, behind), out));
+            let [x, up, shade] = ACROSS[n];
+            // Padding gives way under a strap and stands up beside it.
+            let beside = rig::add(p, rig::scale(side, x * w * 0.5));
+            let (on, out) = if join.share > 0. { (beside, out) } else { onto(room, beside, out) };
+            let q = rig::add(on, rig::scale(out, up + lift + 0.07 * (room - 1.02)));
+            // Its ends go down into the cloth as its sides do.
+            let q = if r == 0 || r == rows - 1 { rig::add(q, rig::scale(out, -0.020 - lift)) } else { q };
+            [q[0], q[1], q[2], k * shade]
+        });
+        for (i, join) in joins.iter().enumerate().filter(|(_, j)| j.share > 0.) {
+            strip.grip(i, join.grip());
+        }
     }
 }
 /// A flat strap through points, `w` wide across `side`.
@@ -1604,8 +1619,17 @@ fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
         }
         for s in [-1., 1.].into_iter().filter(|_| straps) {
             // Over the shoulder, down the front and back under the arm.
-            let line = [[168., 1.285], [152., 1.345], [122., 1.385], [90., 1.406], [58., 1.385], [41., 1.330], [38., 1.240], [47., 1.150], [70., 1.080], [100., 1.050], [140., 1.040], [163., 1.045]];
-            webbing(parts, &line.map(|[a, y]| [s * a, y]), 0.056, room, 0.009, 0.9);
+            // It is padded as far as the ribs, and a narrow band from there down to
+            // the foot of the bag, drawn tight through a buckle.
+            let line = [[168., 1.285], [152., 1.345], [122., 1.385], [90., 1.406], [58., 1.385], [41., 1.330], [37., 1.250], [42., 1.170]];
+            webbing(parts, &line.map(|[a, y]| [s * a, y]), 0.054, room, 0.009, 0.9);
+            parts.next(Zone::Fixed, Grip::Trunk);
+            let line = [[40., 1.205], [45., 1.150], [58., 1.108], [80., 1.070], [110., 1.036], [140., 1.012], [163., 1.000]];
+            let band = Band { color: 0x2b2b2e, w: 0.021, lift: 0.0045, k: 1. };
+            band.lay(parts, &line.map(|[a, y]| [s * a, y]), room);
+            let buckle = Band { color: 0x1b1b1d, w: 0.034, lift: 0.011, k: 1. };
+            buckle.lay(parts, &[[42.4, 1.176], [44.6, 1.158]].map(|[a, y]| [s * a, y]), room);
+            parts.next(Zone::Bag, Grip::Trunk);
         }
         return;
     }
