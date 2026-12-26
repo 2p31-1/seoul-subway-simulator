@@ -124,6 +124,10 @@ fn fences(line: &str, from: &str, to: &str) -> &'static [Run] {
         // side of exit 2 (photos 24751 and 26492). The other side is not seen.
         // Where they end is an estimate.
         ("Kd", "소래포구", "인천논현") => &[(0., 0.26, 1., "limeGreen")],
+        // Green mesh behind the kerb on both sides of the bank, from the points of Yamok
+        // towards Sari (photos 28746, 28787 and 28811; 9Ea7jFvnkZQ 66 s has the same view).
+        // It runs on past several masts there. Both ends are estimates, short of the viaduct.
+        ("Kd", "야목", "사리") => &[(0.052, 0.091, -1., "greenFence"), (0.052, 0.091, 1., "greenFence")],
         _ => &[],
     }
 }
@@ -358,7 +362,7 @@ mod tests {
             ("K2S", 2_usize),
             ("Ke", 3_usize),
             ("K4", 5_usize),
-            ("Kd", 5_usize),
+            ("Kd", 7_usize),
             ("Kh", 8_usize),
         ] {
             // Style and both ends of every fence, on the map.
@@ -407,6 +411,25 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The mesh past Yamok stands on both sides, beyond the points and short of the viaduct.
+    #[test]
+    fn mesh_past_yamok_stands_on_the_bank() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route("Kd").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "Kd", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let at: f64 = c.stations.iter().find(|s| s.stop.code == "K249").unwrap().d;
+            let runs: Vec<_> = find(&c, &|_, _| &[], true).into_iter().filter(|r| r.style == "greenFence").collect();
+            assert!(runs.len() == 2 && runs[0].side * runs[1].side < 0.0_f64, "{dir}: {}", runs.len());
+            for d in runs.iter().flat_map(|r| [r.first, r.last]) {
+                let past: f64 = (d - at) * dir;
+                assert!((235.0_f64..560.0_f64).contains(&past), "{dir}: {past:.0}");
+                assert!(!crate::scene::rail_ground::rail_decks(&c).iter().any(|s| s.a < d && d < s.z), "{dir}: {past:.0}");
+            }
+        }
     }
 
     /// The walls of the branch between Seongsu and Yongdap stand at one place for the trains of
