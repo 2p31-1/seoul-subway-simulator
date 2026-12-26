@@ -268,7 +268,13 @@ pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
 /// 옆 선로를 달리는 열차에서 줄기의 반대 선로까지. 줄기의 선로를 달리면 None.
 /// `own`은 줄기가 없을 때 반대 방향의 대피선이고, 자기 대피선이 있는 역에서 쓴다.
 pub fn trunk_far(c: &Course, d: f64, own: impl Fn() -> f64) -> Option<f64> {
-    let (on, _) = on(c, d).filter(|(on, w)| *w == 1. && on.roads(d)[0] != 0.)?;
+    // 하행은 줄기의 선로 그대로이고 상행만 옆 선로를 달리는 역(망우)도 있다.
+    let aside = |on: &On| {
+        let [down, up] = on.roads(d);
+        let own = on.row.on == on.row.key && crate::seoul::map::uneven(&c.line);
+        down != 0. || own && js::abs(up - gap_at(&on.course, on.at(d))) > 1e-6
+    };
+    let (on, _) = on(c, d).filter(|(on, w)| *w == 1. && aside(on))?;
     let trunk = on.across(c, d, |at| gap_at(&on.course, at));
     Some(on.looped(c, d, trunk, own))
 }
