@@ -8,6 +8,7 @@
 //! same pieces as an estimate. Sizes are read against the height of the name
 //! strip, not measured.
 use super::hall_fittings::print;
+use super::platform_charts::wire_basket;
 use crate::canvas::{Pen, css};
 use crate::js::PI;
 use crate::material::{Mat, WEB_LOOK, mat};
@@ -43,6 +44,11 @@ pub fn wall_safety(b: &Batch, id: &str, spot: &Spot, count: usize, free: impl Fn
     // bay is an estimate.
     if !WEB_LOOK && count == 1 && top > f + 2.6 && wheelchair_stop(id) {
         wheelchair_blade(b, d + right * 3., x + sign * lean, sign, f + 2.38);
+    }
+    // Baskets of black bars stand by the wall at Yeokchon (506), Digital Media
+    // City (2443) and Mapo-gu Office (2993). The bay is an estimate.
+    if !WEB_LOOK && count == 1 && matches!(id, "611" | "618" | "620") && free(d - right * 3.) {
+        wire_basket(b, d - right * 3., x + sign * 0.27, f);
     }
     // Every 28 m. The benches take the foot of about every other of these boards.
     if count % 2 == 0 {
