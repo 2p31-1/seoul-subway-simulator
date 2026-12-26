@@ -7,7 +7,7 @@ use crate::material::{Mat, WEB_LOOK};
 use crate::scene::platform_access::{BACK_ACCESS, stairs_back};
 use crate::scene::points::lay_blades;
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
-use crate::seoul::map::uneven;
+use crate::seoul::map::{leaving_by, nose, uneven};
 
 // Projected platform outlines (OSM 627907293/4, 628199122/5 and
 // 628199084/7) relative to each formation centre. The 5 m clearance
@@ -148,6 +148,8 @@ pub enum Road {
     Far,
     /// `other_roads`의 번호.
     Line(usize),
+    /// 강동을 지나 5호선에서 갈라지는 마천지선.
+    Macheon,
 }
 impl Road {
     pub fn at(self, c: &Course, d: f64) -> f64 {
@@ -157,6 +159,10 @@ impl Road {
             Self::Siding => siding_at(c, d),
             Self::Far => far_siding_at(c, d),
             Self::Line(i) => axis(c, i, d),
+            Self::Macheon => match &c.track.lane {
+                Some(lane) => gap_at(c, d) + leaving_by(&lane.course, lane.reference(d)),
+                None => -leaving_by(c, d),
+            },
         }
     }
 }
@@ -175,6 +181,7 @@ pub fn turnouts(c: &Course) -> &[Turnout] {
     &c.memo.peek(|| {
         let mut list = station_turnouts(c);
         list.extend(inner_turnouts(c, &list));
+        list.extend(macheon_turnout(c));
         if c.line.shared {
             list.extend(line_forks(c).iter().map(|f| {
                 let main = if f.far { Road::Gap } else { Road::Own };
@@ -190,6 +197,16 @@ pub fn turnouts(c: &Course) -> &[Turnout] {
         }
         Turnouts(list)
     }).0
+}
+/// 마천지선이 5호선의 하행에서 갈라지는 분기기. 상행에서는 반대 선로에 있다.
+fn macheon_turnout(c: &Course) -> Option<Turnout> {
+    let down = c.track.lane.as_ref().map_or(c, |lane| &lane.course);
+    let [from, end] = nose(down)?;
+    let heel = js::through(from, end, 1.).into_iter().find(|d| leaving_by(down, *d) > 2.2)?;
+    // 선로의 토막도 `from`에서 나뉜다.
+    let at = |d: f64| c.track.lane.as_ref().map_or(d, |lane| lane.reference(d));
+    let main = if c.track.lane.is_some() { Road::Gap } else { Road::Own };
+    Some(Turnout { start: at(from + 0.01), end: at(heel), main, branch: Road::Macheon, moves: true })
 }
 /// 내 선로나 반대 선로(`opposite`)에서 텅레일 끝부터 크로싱까지의 구간. 앞의 값이 늘 작다.
 /// 레일 사이에 놓는 물건이 비켜야 할 자리다. 가드레일의 몫은 들어 있지 않다.

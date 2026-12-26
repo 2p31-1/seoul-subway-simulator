@@ -15,7 +15,7 @@ pub mod l1;
 mod loops;
 pub mod roads;
 mod solo;
-pub use solo::{LAID_FROM_GANGDONG, PARTY_WALL, leaves_trunk, outer_end, part_ends, party, party_ends, third_end};
+pub use solo::{LAID_FROM_GANGDONG, PARTY_WALL, beside_nose, in_nose, leaves_trunk, leaving_by, nose, outer_end, part_ends, party, party_ends, past_nose, third_end, widened};
 mod south;
 mod spread;
 pub mod through;

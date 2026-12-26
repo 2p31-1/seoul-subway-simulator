@@ -1,6 +1,6 @@
 //! `src/scene/way.ts`.
 use super::arex_west::{arex_west, arex_west_cuts};
-use super::gangdong::third_mouth;
+use super::gangdong::{dark_end, macheon_mouth, third_mouth};
 use super::bores::{BoreForm, bore_ends, bore_form, ring_wall, slab_track as block_slab};
 use super::ballast::{TrackBeds, ballast, line_one_sleeper, track_bed};
 use super::bridges::{cheongdam_roof_end, covered_cheongdam, on_truss, spans};
@@ -398,7 +398,7 @@ pub fn side_roads(c: &Course, d: f64) -> impl Iterator<Item = f64> + use<> {
         let own = (lone != Some(2)).then_some(extra);
         own.into_iter().chain((lone != Some(1)).then(|| far_siding_at(c, d)))
     });
-    mapped_axes(c, d).chain(usual.into_iter().flatten())
+    mapped_axes(c, d).chain(usual.into_iter().flatten()).chain(crate::seoul::map::beside_nose(c, d))
 }
 /// Where the middle road starts to split, measured from the stop.
 fn fork_of(c: &Course, st: &Platform) -> f64 {
@@ -916,6 +916,10 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             // Long timbers and bearers continue under both rails in a turnout.
             // Skip the overlapping second sleeper instead of drawing two coplanar faces.
             let single = c.track.sections.is_some() && shared_route(c, d, 122.);
+            let macheon = if c.line.code == "K5" { crate::seoul::map::beside_nose(c, d).map_or(0., js::abs) } else { 0. };
+            if axis.is_some() && macheon > 0. && macheon < 2.47 {
+                return;
+            }
             let spread = if axis.is_some() {
                 0.
             } else if let Some(beside) = mapped_bearer(c, d, x) {
@@ -930,8 +934,11 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
                         if korean && four_roads(c, d) {
                             // 두 방향의 분기기는 서로 다른 자리에 있기도 하다.
                             if siding == 2 || second && siding == 0 { far_siding_at(c, d) - gap_at(c, d) } else { siding_at(c, d) }
-                        } else {
+                        } else if second {
                             0.
+                        } else {
+                            // The first bearers of the road for Macheon.
+                            -macheon
                         }
                     }
                 }
@@ -2567,6 +2574,18 @@ pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64, street
         }
         return out;
     }
+    // Past Gangdong the branch is still in the box of Line 5, which lays all of it.
+    if let Some((five, [from, to])) = crate::seoul::map::in_nose(c, a, z) {
+        let mut b = Batch::new(c, kit, "Trackside");
+        b.streets = streets.clone();
+        let mut out = track_along(&five, kit, from, to, streets, None, |_, _, _| None);
+        out.lamps = own(&b, a, z).or(out.lamps);
+        out.model.append(0, b.finish());
+        if let Some(lamps) = &mut out.lamps {
+            lamps.attach(&out.model);
+        }
+        return out;
+    }
     let home = Home::of(c, a, z, common);
     if Arc::ptr_eq(&home.course, c) {
         return track_along(c, kit, a, z, streets, None, own);
@@ -2640,6 +2659,18 @@ fn track_along(
             super::props::placing::gear_beside(b, a, z);
             None
         });
+        model.append(0, b.finish());
+    }
+    // The bore of the other line past the wall beyond Gangdong.
+    if let Some((o, [from, to], end)) = crate::seoul::map::past_nose(c, a, z) {
+        let mut b = Batch::new(&o, kit, "Track beside");
+        b.section = Some([from, to]);
+        b.part = true;
+        b.streets = streets.clone();
+        track_span(&b, from, to, |_, _, _| None);
+        if let Some(d) = end {
+            dark_end(&b, d);
+        }
         model.append(0, b.finish());
     }
     trim_grass(&mut model);
@@ -2891,6 +2922,9 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         }
     }
     third_mouth(b, a, z);
+    macheon_mouth(b, a, z);
+    let nose = crate::seoul::map::nose(c);
+    split.extend(nose.into_iter().flatten());
     for (d, gap) in crate::seoul::map::bores_part(c) {
         split.push(d);
         if d >= a && d < z {
@@ -2951,6 +2985,9 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             continue;
         }
         rails(b, start, end, false, 0, None);
+        if nose.is_some_and(|[from, end]| mid > from && mid < end) {
+            rails(b, start, end, true, 0, Some(&|d| -crate::seoul::map::leaving_by(c, d)));
+        }
         if let Some(fork) = &fork {
             guro_viaducts(b, start, end, fork);
         }

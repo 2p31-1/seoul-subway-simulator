@@ -11,6 +11,7 @@ use crate::scene::way::{gap_at, siding_at};
 use crate::seoul::lanes::{mapped_spread, spread_at};
 use crate::seoul::network::{Legs, SINJEONG_DIVE, XY};
 use crate::seoul::seongsu::ISLAND_PITCH;
+use std::sync::Arc;
 
 /// 켠 계통. 한 줄에 하나.
 pub const MOVED: &[&str] = &[
@@ -142,9 +143,9 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
     if key == "K5M"
         && let Some((_, d)) = stops.iter().find(|s| s.0 == "강동")
     {
-        // 갈라지는 자리까지는 길동으로 내려가는 5호선의 높이다.
+        // 한 상자에 있는 동안 길동으로 내려가는 5호선의 비탈을 그대로 따른다.
         let level = profile.iter().find(|p| p[0] == *d).expect("no level at Gangdong")[1];
-        profile.push([d + dir * (PART + 9.), level - FALL, 0.]);
+        profile.push([d + dir * LOW, level - FALL, 0.]);
         profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
     }
     if key != "K2" {
@@ -265,13 +266,22 @@ fn macheon(c: &Course, d: f64) -> [f64; 2] {
     let run = (d - s.d) * c.dir;
     [0., if s.stop.name != "강동" { gap } else if run > DIVE { apart(run) } else { gap - siding_at(c, d) }]
 }
-/// 5호선이 강동에서 그 자리까지 내려가는 높이.
-const FALL: f64 = 0.4;
+/// 하행이 5호선의 0.33 % 비탈을 따라 내려가는 끝과 거기까지의 높이. 5호선의 높이표(길동까지)와 갈라진 상자
+/// 안에서 2 cm 안으로 같다. 거기서 둔촌동으로 오르는 것은 추정이다.
+const LOW: f64 = 600.;
+const FALL: f64 = 1.45;
 /// 그 선로는 천호 쪽에서만 5호선에 붙는다. 마천 쪽에서는 제 굴로 내려가 5호선의 두 선로 아래를 지난다(OSM
 /// 641231853이 정차점에서 357 m와 376 m에 건넌다). 여기서 제 굴에 들며 내려가기 시작한다. 자리는 추정이다.
 const DIVE: f64 = 104.;
 /// 하행이 5호선에서 갈라지는 거리(OSM 263 m의 바로 앞).
 const PART: f64 = 240.;
+/// 하행이 5호선의 넓어진 상자를 떠나 제 굴에 드는 거리. 여기서 두 선로가 6.5 m쯤 떨어져, 상자의 옆벽과 둥근
+/// 굴이 겹치지 않는다. 갈라지는 자리와 굽이는 OSM의 것이고, 상자와 끝벽의 모양은 추정이다.
+const NOSE: f64 = 321.;
+/// 굴의 끝은 끝벽보다 이만큼 상자 안에서 시작한다. 두 노선이 비스듬해 벽 뒤에 틈이 나지 않게 한다.
+const LIP: f64 = 0.6;
+/// 끝벽 너머로 상대 노선의 굴도 함께 짓는 길이.
+const SEEN: f64 = 80.;
 /// 두 굴이 둔촌동 앞에서 한 상자로 모이는 거리. 둔촌동은 두 선로가 3.86 m로 나란한 역이라, 두 둥근 굴이 서로
 /// 닿기 전인 여기(간격 약 7 m)에서 모은다. 자리는 추정이다.
 const MERGE: f64 = 890.;
@@ -321,20 +331,114 @@ pub fn own_bores(c: &Course, d: f64) -> bool {
 pub fn leaves_trunk(c: &Course, d: f64) -> bool {
     c.track.lane.is_some() && own_bores(c, d)
 }
-/// 한 상자가 굴로 갈라지는 거리와, 그 벽에 보이는 옆 굴까지의 거리. 하행은 5호선의 상자에서 나온다.
+/// 한 상자가 두 굴로 갈라지는 거리와, 그 벽에 보이는 옆 굴까지의 거리. 강동 쪽의 끝벽은 5호선의 상자에 있다.
 pub fn bores_part(c: &Course) -> Vec<(f64, f64)> {
     let Some(from) = past_gangdong(c, 0.).filter(|_| merge(c) > PART) else { return vec![] };
-    let at = |run: f64| (run - from) * c.dir;
-    let mut out = vec![(at(merge(c)), gap_at(c, at(merge(c))))];
-    if let Some((trunk, d, _)) = crate::seoul::trunk::beside_view(c, at(PART)).filter(|_| c.track.lane.is_none()) {
-        out.push((at(PART), gap_at(trunk, d)));
-    }
-    out
+    let d = (merge(c) - from) * c.dir;
+    vec![(d, gap_at(c, d))]
 }
-/// 셋째 선로가 끝나는 자리와 하행이 갈라지는 자리. 선로를 짓는 칸을 여기서 나눈다.
+/// 셋째 선로가 끝나는 자리, 하행이 갈라지는 자리와 제 굴에 드는 자리. 선로를 짓는 칸을 여기서 나눈다.
 pub fn part_ends(c: &Course) -> Vec<f64> {
     let Some(from) = past_gangdong(c, 0.) else { return vec![] };
-    [DIVE, PART].map(|run| (run - from) * c.dir).to_vec()
+    [DIVE, PART, NOSE].map(|run| (run - from) * c.dir).to_vec()
+}
+/// 갈라지는 하행의 점마다 [5호선에서의 거리, 5호선 하행에서 바깥으로 떨어진 거리, 마천지선에서의 거리].
+struct Leaving(Vec<[f64; 3]>);
+/// `five`는 5호선의 기준 선형이다. 다른 노선이면 빈 표다.
+fn leaving(five: &Course) -> &[[f64; 3]] {
+    if five.line.code != "K5" || !five.line.shared || five.track.lane.is_some() {
+        return &[];
+    }
+    let find = || {
+        let hall = |c: &Course| c.stations.iter().find(|s| s.stop.code == "548").map(|s| s.d);
+        let branch = five.track.fork.as_ref().and_then(|f| f.courses().iter().find(|o| o.line.code == "K5M" && o.line.shared));
+        let Some((o, from, at)) = branch.and_then(|o| Some((o, hall(o)?, hall(five)?))) else { return Leaving(vec![]) };
+        let mut d = at + PART;
+        let row = |i: usize| {
+            let run = from + PART + i as f64;
+            let p = o.frame(run);
+            for _ in 0..8 {
+                let q = five.frame(d);
+                d += (p.x - q.x) * q.dx + (p.z - q.z) * q.dz;
+            }
+            let q = five.frame(d);
+            let x = ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * five.layout_sign(d);
+            [d, js::max(0., -x), run]
+        };
+        Leaving((0..=(NOSE + SEEN - PART) as usize).map(row).collect())
+    };
+    &five.memo.peek(find).0
+}
+/// 표에서 `from`째 값이 `v`인 자리의 `to`째 값. 표의 밖에서는 끝의 값이다.
+fn read(rows: &[[f64; 3]], from: usize, to: usize, v: f64) -> f64 {
+    let i = rows.partition_point(|r| r[from] <= v).clamp(1, rows.len() - 1);
+    let (a, b) = (rows[i - 1], rows[i]);
+    mix(a[to], b[to], clamp((v - a[from]) / (b[from] - a[from]), 0., 1.))
+}
+/// 5호선의 기준 선형에서 갈라지기 시작하는 거리와 끝벽의 거리.
+pub fn nose(five: &Course) -> Option<[f64; 2]> {
+    let rows = leaving(five);
+    let first = rows.first()?;
+    Some([first[0], read(rows, 2, 0, first[2] - PART + NOSE + LIP)])
+}
+/// 5호선의 기준 선형에서 하행 바깥으로 갈라진 선로까지의 거리. 끝벽을 지나도 이어진다.
+pub fn leaving_by(five: &Course, d: f64) -> f64 {
+    let rows = leaving(five);
+    if rows.is_empty() { 0. } else { read(rows, 0, 1, d) }
+}
+/// 상자가 바깥으로 넓어진 거리. `at`은 짓는 토막의 가운데이고, 상자가 넓어진 토막이 아니면 0이다.
+pub fn widened(five: &Course, at: f64, d: f64) -> f64 {
+    if nose(five).is_some_and(|[from, end]| at > from && at < end) { leaving_by(five, d) } else { 0. }
+}
+/// 넓어진 상자 안에서 상대 노선의 하행까지, 배치 좌표의 거리. 5호선에서는 갈라지는 선로, 마천지선에서는
+/// 5호선이다.
+pub fn beside_nose(c: &Course, d: f64) -> Option<f64> {
+    if !c.line.shared || !matches!(&*c.line.code, "K5" | "K5M") {
+        return None;
+    }
+    if let Some(lane) = &c.track.lane {
+        return (c.line.code == "K5").then(|| beside_nose(&lane.course, lane.reference(d)))?.map(|x| gap_at(c, d) - x);
+    }
+    if c.line.code == "K5" {
+        return nose(c).filter(|[from, end]| d > *from && d < *end).map(|_| -leaving_by(c, d));
+    }
+    let run = past_gangdong(c, d).filter(|run| *run > PART && *run < NOSE)?;
+    let rows = leaving(five_of(c, d - run * c.dir)?);
+    (!rows.is_empty()).then(|| read(rows, 2, 1, d))
+}
+/// 마천지선의 기준 선형이 달리는 5호선. `d`는 강동의 거리다.
+fn five_of(c: &Course, d: f64) -> Option<&Arc<Course>> {
+    crate::seoul::trunk::beside_view(c, d).map(|(five, ..)| five)
+}
+/// 마천지선의 하행이 5호선의 상자 안에 있는 토막을 5호선의 거리로. 거기서는 5호선이 모두 짓는다.
+pub fn in_nose(c: &Course, a: f64, z: f64) -> Option<(Arc<Course>, [f64; 2])> {
+    let run = past_gangdong(c, (a + z) / 2.).filter(|_| c.track.lane.is_none())?;
+    if run <= PART || run >= NOSE {
+        return None;
+    }
+    let five = five_of(c, (a + z) / 2. - run * c.dir)?;
+    let rows = leaving(five);
+    (!rows.is_empty()).then(|| (five.clone(), [a, z].map(|d| read(rows, 2, 0, d))))
+}
+/// 끝벽 너머에서 함께 지을 상대 노선과 그 구간, 그 구간이 짓기를 그치는 끝이면 그 거리.
+pub fn past_nose(c: &Course, a: f64, z: f64) -> Option<(Arc<Course>, [f64; 2], Option<f64>)> {
+    if !c.line.shared || c.track.lane.is_some() || !matches!(&*c.line.code, "K5" | "K5M") {
+        return None;
+    }
+    let st = c.stations.iter().find(|s| s.stop.code == "548").filter(|s| z > s.d && a < s.d + NOSE + SEEN)?;
+    let branch = c.line.code == "K5M";
+    let five = if branch { &**five_of(c, st.d)? } else { c };
+    let rows = leaving(five);
+    let (own, theirs) = if branch { (2, 0) } else { (0, 2) };
+    let last = rows.last()?;
+    let from = read(rows, 2, own, rows[0][2] - PART + NOSE);
+    let (p, q) = (js::max(a, from), js::min(z, last[own]));
+    if q - p < 0.01 {
+        return None;
+    }
+    let to = [p, q].map(|d| read(rows, own, theirs, d));
+    let other = if branch { five_of(c, st.d)?.clone() } else { c.track.fork.as_ref()?.courses().iter().find(|o| o.line.code == "K5M")?.clone() };
+    Some((other, to, (q == last[own]).then_some(to[1])))
 }
 /// 강동의 셋째 선로가 마천 쪽에서 제 굴로 드는 거리.
 pub fn third_end(c: &Course, st: &Platform) -> Option<f64> {
@@ -495,6 +599,18 @@ mod tests {
             assert!(gap_at(&down, d + run) > 6.4, "{run}: {}", gap_at(&down, d + run));
         }
         assert_eq!(under(MERGE), 0.);
+        // 갈라진 뒤 끝벽까지는 5호선의 상자에 있다. 두 선로가 고르게 벌어지고 높이가 같다.
+        let [from, end] = nose(&five).expect("the box parts beyond Gangdong");
+        assert!((from - d5 - PART).abs() < 0.01 && leaving_by(&five, from) < 0.02, "{from} {}", leaving_by(&five, from));
+        assert!((6.3..7.5).contains(&leaving_by(&five, end)), "{}", leaving_by(&five, end));
+        for run in (PART as i32..=NOSE as i32).map(f64::from) {
+            let at = read(leaving(&five), 2, 0, d + run);
+            let (p, w) = (down.frame(d + run), leaving_by(&five, at));
+            let q = five.place(at, -w * five.layout_sign(at), 0.);
+            assert!((p.x - q.x).hypot(p.z - q.z) < 0.03 && (p.y - q.y).abs() < 0.03, "{run}: {p:?} {q:?}");
+            let grown = leaving_by(&five, at + 1.) - w;
+            assert!((0. ..0.25).contains(&grown), "{run}: {grown}");
+        }
         let (mut crossed, mut before) = (0, [f64::NAN; 2]);
         for run in (0..1100).map(f64::from) {
             let (p, q, next) = (road(run), down.frame(d + run), road(run + 1.));

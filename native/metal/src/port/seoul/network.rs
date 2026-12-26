@@ -1763,6 +1763,11 @@ pub(crate) fn make_departure(
                 beside.iter().map(|key| db.trunk(key)[0].clone()).collect()
             }));
         }
+        // 강동을 지나 5호선의 상자에서 갈라지는 마천지선.
+        if key == "K5" {
+            let db = db.clone();
+            pair[0].fork = Some(Others::new(move || vec![db.trunk("K5M")[0].clone()]));
+        }
         if key == "K1" {
             let db = db.clone();
             pair[0].fork = Some(Others::new(move || {
