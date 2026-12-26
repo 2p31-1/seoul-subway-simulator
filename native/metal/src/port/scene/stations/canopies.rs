@@ -3,13 +3,14 @@ use super::bridge_hall::deck_reach;
 use super::sangbong::kiosk;
 use super::susaek_roof;
 use super::undercroft::{croft_bay, croft_hall, undercroft};
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
+use crate::scene::props::placing::platform::machine_row;
 use crate::scene::station_survey::station_survey;
 use crate::scene::turnout::platform_end;
 use crate::scene::way::{gap_at, siding_at};
@@ -218,7 +219,7 @@ fn gyeongchun(id: &str) -> Option<Roof> {
         "P124" => Roof { machines: AMBER, hung: true, rim: Some(0x4fa184), tubes: true, sky: Some((5, 2.4, 5)), wall: Some(5.68), booth: Some(0x2c4f7c), ..roof(5.35, Vaulted(1.25, 8.15, 5.72, 0.1, 1.), Rib::Beam) },
         "P125" => Roof { shaft: Some(0.27), machines: STEEL, pair: Some(1.6), wide: true, hung: true, tie: true, windows: true, block: Some(0xbab5aa), booth: Some(0x9db4b0), ..roof(5.55, Vaulted(1.9, 8.3, 5.7, 3.75, 1.8), Rib::Tube) },
         "P126" => Roof { machines: STEEL, booth: Some(0xa3b9b0), ..roof(5.05, Bent(5.82, 5.16, 5.82, 0.5), Rib::Beam) },
-        "P127" => Roof { hung: true, wall: Some(5.7), mast: true, tubes: true, ..roof(5.4, Vaulted(0.95, 8.3, 5.74, 0.12, 2.1), Rib::Truss) },
+        "P127" => Roof { machines: if WEB_LOOK { None } else { AMBER }, hung: true, wall: Some(5.7), mast: true, tubes: true, ..roof(5.4, Vaulted(0.95, 8.3, 5.74, 0.12, 2.1), Rib::Truss) },
         "P128" => Roof { shaft: Some(0.3), machines: RED, hung: true, sky: Some((1, 1.35, 7)), windows: true, tie: true, booth: Some(0x86b7a8), ..roof(5.55, Vaulted(1.35, 8.35, 6.95, 3.75, 1.8), Rib::Beam) },
         "P130" => Roof { machines: AMBER, twin: true, booth: Some(0x5fa39f), ..roof(5., Barrel(5.02, 1.02, 0.55), Rib::Truss) },
         "P131" => Roof { shaft: Some(0.24), booth: Some(0x9fb3b4), ..roof(4.95, Barrel(4.98, 1., 0.55), Rib::Beam) },
@@ -395,6 +396,14 @@ pub fn tube_post(b: &Batch, d: f64, x: f64, f: f64, top: f64, lamps: bool) {
             b.box_(Mat::STEEL, d + t * 0.3, x, top + 0.06, 0.44, 0.1, 0.3, 0xdadddb);
         }
     }
+}
+
+/// Whether drink machines stand in the seventh bay from the end of this roof.
+pub fn machine_bay(c: &Course, st: &Platform, row: &Roof, [a, z]: [f64; 2], access: f64) -> bool {
+    let bays = js::ceil((z - a) / 7.3);
+    let pitch = (z - a) / bays;
+    let d = a + (bays - 6.5) * pitch;
+    row.machines.is_some() && js::abs(d + pitch / 2. - access) > 11. && js::abs(d - access) > js::or(undercroft(c, st), 6.) + 0.1
 }
 
 // `cut` is the bay left open where a stair climbs to a concourse overhead.
@@ -606,6 +615,10 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     let foot = far - 1.5;
                     let head = far - 2.4;
                     let top = level(&line, head) - 0.05;
+                    let own = post_color.unwrap_or(paint);
+                    if super::kce_far::column(b, d + o, centre(d + o), s, [foot, head], [f, top], own, name) {
+                        continue;
+                    }
                     let p = |t: f64| at(d + o, foot + (head - foot) * t, f + (top - f) * t);
                     b.rod(Mat::PAINT, p(0.), p(1.), 0.35, post_color.unwrap_or(paint), 0.);
                     for t in [0.36, 0.68] {
@@ -620,13 +633,19 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             let back = |q: f64| centre(mid) + s * if row.wall_posts { far - q } else { post };
             if let Some(booth) = row.booth.filter(|_| (i == 5. || i == bays - 6.) && js::abs(mid - access) > 11.) {
                 waiting_room(b, mid, back(1.12), f, booth);
+                super::kcw_goyang::plant_cabin(b, &st.stop.code, mid, back(1.12), s, f, right - left);
             }
             if let Some(machines) = row.machines.filter(|_| i == bays - 7. && js::abs(mid - access) > 11.) {
                 let stand = |amber: bool| kiosk(b, mid, centre(mid) + s * post, f, amber);
-                match machines {
-                    Machines::Red => stand(false),
-                    Machines::Amber => stand(true),
-                    Machines::Row(paint) => vendors(b, mid, back(0.62), f, -s, paint, false),
+                // The row of the common table comes first. `machine_bay` keeps a second one away.
+                if machine_row(b, &st.stop.code, mid, back(0.62), -s, f) {
+                    super::kcw_survey::baskets(b, &st.stop.code, mid, back(0.62), s, f);
+                } else {
+                    match machines {
+                        Machines::Red => stand(false),
+                        Machines::Amber => stand(true),
+                        Machines::Row(paint) => super::kcw_goyang::machines(b, &st.stop.code, mid, back(0.62), f, -s, paint),
+                    }
                 }
             }
             if row.wall_posts {
@@ -712,6 +731,11 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                             b.pole(Mat::PAINT, d, x + s * o, f + y, 0.377, 0.045, 0xd9a24a);
                         }
                     }
+                }
+            }
+            if !stair {
+                if let Some(&o) = columns.first() {
+                    super::kf_chuncheon::post_things(b, &st.stop.code, d, x + s * o, f, i);
                 }
             }
             if let Some(skirt) = row.skirt {
@@ -968,9 +992,10 @@ pub fn waiting_room(b: &Batch, d: f64, x: f64, f: f64, color: u32) {
         }
         b.box_(Mat::STEEL, d, x + s * w / 2., f + 0.05, 0.09, 0.1, l, 0x8b9294);
     }
-    b.box_(Mat::BASE, d, x, f + h + 0.21, w + 0.16, 0.42, l + 0.16, 0x343b43);
+    let [head, rib] = super::kcw_goyang::booth_head(&b.course, d);
+    b.box_(Mat::BASE, d, x, f + h + 0.21, w + 0.16, 0.42, l + 0.16, head);
     for j in js::range(0., 3.) {
-        b.box_(Mat::STEEL, d, x, f + h + 0.08 + j * 0.13, w + 0.19, 0.025, l + 0.19, 0x5a626a);
+        b.box_(Mat::STEEL, d, x, f + h + 0.08 + j * 0.13, w + 0.19, 0.025, l + 0.19, rib);
     }
     b.box_(Mat::LAMP, d, x, f + h - 0.03, 0.2, 0.03, l - 0.9, 0xdce8f9);
 }

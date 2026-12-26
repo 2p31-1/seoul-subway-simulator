@@ -511,6 +511,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             }
         }
     }
+    super::stations::k7_river::jayang(b, st, f, gap, hall_floor);
     // Exposed gap over the expressway, with beams bearing on the halls.
     for u in [-10.1, -6.27, -2.1, 2.1, 6.27, 9.87] {
         box_(Mat::BASE, 1.5, u, -2.34, 0.47, 1.68, 45.3, 0x6c746f);

@@ -1,8 +1,9 @@
 //! src/scene/stations/uline-street.ts
+use super::house_doors_metro::built;
 use crate::canvas::{Align, Baseline, Font, canvas_map, css};
 use crate::course::Platform;
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::station_font;
 use crate::scene::verge::verge_land;
@@ -18,6 +19,22 @@ const SKY: u32 = 0x2e86c4;
 const RAIL: u32 = 0xe4e7e8;
 /// Exits already drawn from the map as street entrances.
 const MAPPED: [&str; 3] = ["U110", "U113", "U117"];
+/// Stations with one flight at the foot of the hall, exit 1. The end of the
+/// hall (1 towards Tapseok), and how far to the right of the middle of the
+/// viaduct for a train to Tapseok. The side is that of the road and the stream
+/// in the photographs, the distance an estimate that clears the pillars.
+const SINGLE: [(&str, [f64; 2]); 5] = [
+    // Dong-o (46003, 46004, 46006). Exit 2 lies across the stream (46001, 46015).
+    ("U118", [-1., -5.65]),
+    // Saemal (44740, 44743, 44746).
+    ("U119", [1., 3.2]),
+    // Northern Office (23834, 24780, 31137).
+    ("U120", [-1., 5.5]),
+    // Hyoja (31141), measured on OpenStreetMap way 1214350817.
+    ("U121", [-1., 5.9]),
+    // Tapseok (43846, 43847, 43853). The turn halfway up is left out.
+    ("U125", [-1., -4.]),
+];
 
 fn plate(b: &Batch, st: &Platform, exit: u8, pole: bool) -> Mat {
     const EXIT: &str = "출입구";
@@ -80,13 +97,19 @@ pub fn u_line_street(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64,
         let q = x * c.layout_sign(d);
         land.map_or(p.y - 11., |g| g(p.x - p.dz * q, p.z + p.dx * q)) - p.y
     };
+    let single = SINGLE.iter().find(|(code, _)| !WEB_LOOK && *code == st.stop.code).map(|(_, at)| *at);
+    let listed = built(&c.line.code, &st.stop.name, "");
     for s in [-1., 1.] {
-        let exit = if c.dir * s > 0. { 1 } else { 2 };
-        if exit == 2 && MAPPED.contains(&&*st.stop.code) {
+        let exit = if single.is_some() || c.dir * s > 0. { 1 } else { 2 };
+        if exit == 2 && MAPPED.contains(&&*st.stop.code) || single.is_some_and(|[end, _]| end != c.dir * s) {
             continue;
         }
         let top = if s > 0. { z + 0.34 } else { a - 0.34 };
-        let x = if s > 0. { hi - 1.35 } else { lo + 1.35 };
+        let x = match single {
+            Some([_, right]) => (lo + hi) / 2. - c.dir * right,
+            None if s > 0. => hi - 1.35,
+            None => lo + 1.35,
+        };
         let wide = 2.3;
         let at = |t: f64| top + s * t;
         // Two passes settle the foot on ground that slopes along the street.
@@ -96,7 +119,7 @@ pub fn u_line_street(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64,
         }
         let foot = ground(at(1.8 + run), x);
         let rise = base - foot;
-        if rise < 1.6 || rise > 9. {
+        if !listed && (rise < 1.6 || rise > 9.) {
             continue;
         }
         b.quad(
@@ -232,7 +255,7 @@ pub fn u_line_street(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64,
             0.,
         );
         // Pole on the outer side of the mouth.
-        let px = x + s * 2.15;
+        let px = x + if x > (lo + hi) / 2. { 2.15 } else { -2.15 };
         let pd = at(mouth + 1.1);
         let g = ground(pd, px);
         b.box_(Mat::PAINT, pd, px, g + 1.65, 0.66, 3.7, 0.2, AMBER);

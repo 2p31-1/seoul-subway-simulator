@@ -669,8 +669,12 @@ pub fn front_site(line: &str, x: f64, z: f64) -> bool {
 }
 /// Exits whose steps and roof belong to the front of the building.
 pub fn front_mouth(line: &str, station: &str, exit: &str) -> bool {
+    if super::house_doors_metro::built(line, station, exit) {
+        return true;
+    }
     // These fronts are only there on Line 1 (daebang_hall.rs, singil_front.rs, gyeongin.rs and others).
     !crate::material::WEB_LOOK && line.starts_with("K1") && matches!((station, exit), ("대방", "6") | ("서동탄" | "진위" | "세류" | "소사" | "신길" | "신창" | "안양", "1") | ("광운대" | "아산" | "온양온천", _) | ("청산", "2") | ("남영", "1"))
+        || !crate::material::WEB_LOOK && (line, station, exit) == ("K3", "대곡", "5")
         || matches!(line, "K3" | "K4") && matches!(station, "원당" | "대야미" | "불암산" | "상계" | "창동")
         || matches!((line, station, exit), ("K4" | "Kd", "안산" | "중앙" | "고잔" | "정왕", _) | ("K4" | "Kd", "한대앞" | "오이도", "2") | ("K4", "상록수", _) | ("K4", "신길온천", "1" | "2") | ("K4", "수리산", _))
 }
@@ -1602,6 +1606,7 @@ fn front(b: &Batch, st: &Platform, f: &Front, lo: f64, hi: f64) {
                 yard.guide((at, 12.), (at, 1.3));
             }
         }
+        super::k4_ansan::yard(&yard, (&*c.line.code, &*st.stop.code), *wanted, recess);
         if let Some(g) = &f.feature {
             face.feature(g);
         }

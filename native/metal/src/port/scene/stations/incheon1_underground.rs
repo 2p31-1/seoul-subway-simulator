@@ -25,7 +25,7 @@ fn plan(code: &str) -> Option<Plan> {
         "I107" | "I108" | "I109" => Plan { wall: Wall::Panel, stripes: &[(0., 0.62, 0x8f9092)], lamps: &[(Lamp::Disc, 0.9, 2.8), (Lamp::Square, 2.3, 3.6), (Lamp::Square, 4.7, 3.6)], field: Some(0x7f9fca), floor: Some(Floor::Chips), ..PLAN },
         // 1999
         "I112" => Plan { wall: Wall::Tile, color: Some(0xd4ddd3), stripes: &[(-1.4, 1.9, 0x7fae98)], posts: Some(Post { bond: true, base: Some(0xa9abaa), ..Post::new(Kind::Tile, 0xddd8d2) }), lamps: &[(Lamp::Long, 3.4, 4.8)], trim: Some(0x6e9a80), ..PLAN },
-        "I113" => Plan { wall: Wall::Tile, color: Some(0xe4e1d3), stripes: &[(0.13, 0.23, 0xc9ba55)], motif: Some(Motif::Drip), lamps: &[(Lamp::Cross, 1.9, 2.8), (Lamp::Cross, 3.7, 2.8)], ceiling: Ceiling::Slats, ..PLAN },
+        "I113" => Plan { wall: Wall::Tile, color: Some(0xe4e1d3), stripes: &[(0.13, 0.23, 0xc9ba55)], motif: Some(Motif::Drip), flank: if crate::material::WEB_LOOK { None } else { Some(0x8d857d) }, lamps: &[(Lamp::Cross, 1.9, 2.8), (Lamp::Cross, 3.7, 2.8)], ceiling: Ceiling::Slats, ..PLAN },
         "I114" => Plan { wall: Wall::Tile, color: Some(0xd8cda2), motif: Some(Motif::Crosses), lamps: &[(Lamp::Long, 5., 2.4)], trim: Some(0x4c4f4c), ..PLAN },
         "I115" => Plan { wall: Wall::Tile, color: Some(0xdcd3a8), motif: Some(Motif::Steps), lamps: &[(Lamp::Long, 5., 2.4)], floor: Some(Floor::Shards), ..PLAN },
         "I116" => Plan { wall: Wall::Tile, color: Some(0xdcdfdd), posts: Some(Post { halo: Some(0x9a7f74), crown: true, ..Post::new(Kind::Tile, 0xe2e5e3) }), lamps: &[(Lamp::Cross, 2.6, 5.6)], ceiling: Ceiling::Slats, floor: Some(Floor::Studs), ..PLAN },
@@ -52,7 +52,8 @@ fn plan(code: &str) -> Option<Plan> {
         // Songdo
         "I133" => Plan { wall: Wall::Panel, color: Some(0xdad7cf), posts: Some(Post::new(Kind::Mosaic, 0xffffff)), lamps: &[(Lamp::Cross, 1.6, 2.8), (Lamp::Cross, 3.6, 2.8)], floor: Some(Floor::Bars), ..PLAN },
         "I134" => Plan { wall: Wall::Panel, color: Some(0xe2e1dd), posts: Some(Post { rings: true, sash: Some(0xbfa34b), base: Some(0xa9abaa), ..Post::new(Kind::Enamel, 0xbc8c92) }), lamps: &[(Lamp::Long, 1.5, 2.8), (Lamp::Long, 2.4, 2.8), (Lamp::Long, 4.8, 2.8)], floor: Some(Floor::Bars), ..PLAN },
-        "I135" => Plan { wall: Wall::Panel, color: Some(0xd9d6d1), posts: Some(Post { rings: true, sash: Some(0xa16b35), base: Some(0xa9abaa), ..Post::new(Kind::Enamel, 0x4c74a0) }), lamps: &[(Lamp::Cross, 1.8, 2.8), (Lamp::Cross, 3.4, 5.6)], floor: Some(Floor::Bars), ..PLAN },
+        // Steel strips between the panels (34580, 34581).
+        "I135" => Plan { wall: Wall::Panel, color: Some(0xd9d6d1), stripes: if crate::material::WEB_LOOK { &[] } else { &[(0.8, 0.045, 0xa7a8a5), (1.5, 0.045, 0xa7a8a5), (2.2, 0.045, 0xa7a8a5)] }, posts: Some(Post { rings: true, sash: Some(0xa16b35), base: Some(0xa9abaa), ..Post::new(Kind::Enamel, 0x4c74a0) }), lamps: &[(Lamp::Cross, 1.8, 2.8), (Lamp::Cross, 3.4, 5.6)], floor: Some(Floor::Bars), ..PLAN },
         "I136" => Plan { wall: Wall::Granite, color: Some(0xb9b5ac), posts: Some(Post { rings: true, sash: Some(0xb5bd76), base: Some(0xa9abaa), ..Post::new(Kind::Enamel, 0xd7a857) }), drums: Some(2.6), lamps: &[(Lamp::Disc, 0.9, 2.8), (Lamp::Cross, 1.8, 2.8), (Lamp::Cross, 3.4, 5.6)], floor: Some(Floor::Bars), ..PLAN },
         // Dark slate crossed by bright steel strips, with paler piers (#34585,
         // #33121), and square orange posts (#18813). Round ones stand in the hall.

@@ -1,7 +1,7 @@
 //! src/scene/stations/arex-yeongjong.ts
 use super::arex_parts::{Shed, beam, cross_board, lamps, name_board, post};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 
@@ -142,8 +142,12 @@ pub fn yeongjong_roof(s: &Shed, &Apron { left, right, .. }: &Apron, hole: [f64; 
                 );
             }
         }
-        for o in [-1., 1.] {
-            b.face(labels.pole, d, m + o * 0.2, f + 1.62, 0.32, 0.43, o * PI / 2., WHITE, 0.);
+        if WEB_LOOK {
+            for o in [-1., 1.] {
+                b.face(labels.pole, d, m + o * 0.2, f + 1.62, 0.32, 0.43, o * PI / 2., WHITE, 0.);
+            }
+        } else {
+            super::ka_airport::yeongjong_post(s, m, d, k);
         }
     }
     b.sweep(

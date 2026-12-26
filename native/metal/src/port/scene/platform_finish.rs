@@ -1869,7 +1869,8 @@ const SLATE: DoorFinish = DoorFinish { head: 0x8d9397, frame: 0x9fb0ae, rim: Som
 /// Sinnae opened in 2019 with dark frames and a dark head.
 pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
     if route == "Kn" {
-        return Some(WHITE);
+        // The panes that open in an emergency carry a red bar (5466, 5636, 6909, 6940).
+        return Some(DoorFinish { bar: if WEB_LOOK { None } else { Some(0xb5262c) }, ..WHITE });
     }
     if route == "Kl" {
         return Some(LIME);
@@ -1890,6 +1891,8 @@ pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
         // Yangjae has cream frames and Dogok grey ones, both with dark glass.
         3 if route == "K3" && id == "342" => Some(DoorFinish { frame: 0xc4bca9, ..DARK }),
         3 if route == "K3" && id == "344" => Some(DoorFinish { frame: 0x8d9092, ..DARK }),
+        // Bright metal frames at Myeong-dong (24973, 25174, 37032) and Hoehyeon (847, 24976, 40196).
+        4 if route == "K4" && matches!(id, "424" | "425") && !WEB_LOOK => Some(DoorFinish { frame: 0xa6a7a4, ..DARK }),
         1 | 3 | 4 => Some(DARK),
         // Gangnam-gu Office and Hak-dong still have white heads, Nonhyeon and
         // the stations beyond it grey ones.
@@ -2049,7 +2052,7 @@ pub fn floor_finish(route: &str, id: &str, outdoor: bool) -> Mat {
         // Kkachiul to Bupyeong-gu Office (#18790, #18791, #5701, #25410). Sangok and
         // Seongnam, opened later, have the same stone without the polish.
         GLOSS_PAVING
-    } else if !WEB_LOOK && route.starts_with("K9") {
+    } else if !WEB_LOOK && (route.starts_with("K9") || route == "Kn") {
         // The lamps stand in the floor of Line 9 as in a mirror (#28931, #28831, #26531).
         GLOSS_PAVING
     } else if matches!(route, "Kd" | "Kg" | "Kh" | "Kl" | "Km")

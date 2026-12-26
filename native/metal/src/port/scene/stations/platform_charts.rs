@@ -246,7 +246,15 @@ pub fn hanging_displays(b: &Batch, charts: &Charts, doors: &[f64], edge: f64, s:
     let (x, y, tilt) = (edge + s * 0.62, f + 2.76, 0.22);
     for &door in doors.iter().skip(1).step_by(2) {
         let near = ((door - signs) % 12.4 + 18.6) % 12.4 - 6.2;
-        let d = if js::abs(near) < 0.9 { door + if near < 0. { -1.1 } else { 1.1 } } else { door };
+        let d = if !WEB_LOOK {
+            // The pair reaches 0.8 m to both sides. It would hide the board, and the
+            // screen that hangs 2.15 m beyond every third one.
+            door - near + if near > -2.4 && near < 1.075 { -2.4 } else if near >= 1.075 && near < 4.55 { 4.55 } else { near }
+        } else if js::abs(near) < 0.9 {
+            door + if near < 0. { -1.1 } else { 1.1 }
+        } else {
+            door
+        };
         // Any closer and the boards, 1.06 m wide, run through each other.
         let reach = if WEB_LOOK { 0.17 } else { 0.47 };
         let stem = if WEB_LOOK { x } else { x + s * js::sin(HALF * 0.42) * reach };

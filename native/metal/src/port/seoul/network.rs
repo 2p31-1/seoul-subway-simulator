@@ -266,8 +266,10 @@ fn last<T: Copy>(list: &[T]) -> T {
 }
 /// 정차 노드가 승강장 끝에 있는 종점과, 거기서 승강장의 가운데까지의 거리.
 /// 두 방향의 노드 사이의 절반이다. 신창, 신설동, 오이도는 OSM 승강장의 가운데와 7 m 안에서 맞는다.
-const TERMINAL_CENTRES: [(&str, &str, f64); 4] =
-    [("K1S", "신창", 104.9), ("K2S", "신설동", 97.6), ("K4", "진접", 129.7), ("K4", "오이도", 95.9)];
+// Seongnam has no mapped platform (OSM nodes 8754538368 and 8754538369). The middle
+// lies within 4 m of that of exits 4 to 7.
+const TERMINAL_CENTRES: [(&str, &str, f64); 5] =
+    [("K1S", "신창", 104.9), ("K2S", "신설동", 97.6), ("K4", "진접", 129.7), ("K4", "오이도", 95.9), ("K7", "석남", 98.6)];
 fn terminal_centre(key: &str, name: &str) -> Option<f64> {
     TERMINAL_CENTRES.iter().find(|t| t.0 == key && t.1 == name).map(|t| t.2)
 }
@@ -505,7 +507,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     }
     // A mountain tunnel on Gyeongchun or Gyeonggang is still a mainline
     // section. Keep the same rolling stock cap and curve advisory as outside.
-    let tunnel_limit = if matches!(key.as_bytes()[1], b'o' | b'e' | b'f' | b'h') { line.max } else { line.max.min(80.) };
+    // The Shinbundang Line is a tunnel but for 700 m, so its 90 km/h is that of the tunnel.
+    let tunnel_limit = if matches!(key.as_bytes()[1], b'o' | b'e' | b'f' | b'g' | b'h') { line.max } else { line.max.min(80.) };
     let mut zones: Vec<[f64; 3]> = vec![];
     let mut profile: Vec<[f64; 3]> = vec![];
     let mut water: Vec<[f64; 2]> = vec![];
@@ -1174,6 +1177,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         let sindorim = k1 && code == "140" && !seoul_express;
         let inner_pair = gyeongin_road || key == "K1G";
         let signed = PLATFORM_NUMBERS.get(&format!("{key} {code}")).and_then(|pair| pair[if down { 0 } else { 1 }]);
+        // Neunggok counts the four of the Seohae Line between its own pairs (33344, 41457).
+        let signed = if !crate::material::WEB_LOOK && !down && code == "K321" { Some(7) } else { signed };
         let platform = if sindorim {
             if inner_pair { pick(4, 3) } else { pick(2, 1) }
         } else if ydp {
@@ -1569,9 +1574,10 @@ fn build_line(key: &str, route: &Prepared, shared: bool) -> Line {
             b'o' => 180.,
             b'p' => 40.,
             b'e' | b'f' | b'h' => 110.,
+            b'4' | b'g' => 90.,
             b'1' | b'c'..=b'i' => 100.,
-            b'4' => 90.,
-            b'j' => 70.,
+            b'j' | b'l' => 70.,
+            b'n' => 60.,
             _ => 80.,
         },
         accel: 3.,
@@ -1782,12 +1788,14 @@ mod tests {
     #[test]
     fn platform_numbers_follow_service_and_direction() {
         let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        let neunggok = if crate::material::WEB_LOOK { "3" } else { "7" };
         for (key, checks) in [
             ("K4", &[("444", "2", "3"), ("448", "2", "3"), ("449", "3", "2"), ("456", "1", "3")][..]),
             ("Kd", &[("K251", "4", "1"), ("K258", "2", "4")]),
             ("K1S", &[("P157", "2", "3"), ("P165", "2", "7")]),
             ("K1D", &[("P157", "1", "4")]),
-            ("Kc", &[("K322", "1", "4")]),
+            ("Kc", &[("K322", "1", "4"), ("K321", "2", neunggok)]),
+            ("KcS", &[("K321", "2", neunggok)]),
             ("Ki", &[("S11", "2", "3")]),
         ] {
             let (plan, tracks) = departure(&db, key, 0, 1., None, None);

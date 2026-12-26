@@ -23,14 +23,23 @@ enum Kind {
 use Kind::*;
 fn row(code: &str) -> &'static [Kind] {
     match code {
+        "902" if !WEB_LOOK => &[Drinks, Coffee, Drinks],
+        "906" if !WEB_LOOK => &[Bin, Drinks],
+        "907" if !WEB_LOOK => &[Snack, Air],
         "909" => &[Bin, Snack, Drinks, Water],
         "911" => &[Water, Snack, Bin],
+        "913" if !WEB_LOOK => &[Snack, Coffee, Drinks, Water],
+        "915" if !WEB_LOOK => &[Air, Drinks],
         "914" => &[Drinks, Snack],
         "916" => &[Drinks, Water, Bin],
         "917" => &[Bin, Snack, Coffee, Water],
         "918" => &[Snack, Water, Air],
         "919" => &[Bin, Drinks, Water],
         "920" => &[Drinks, Air],
+        "921" if !WEB_LOOK => &[Air, Drinks, Water, Bin],
+        "922" if !WEB_LOOK => &[Air],
+        "924" if !WEB_LOOK => &[Water, Drinks],
+        "925" if !WEB_LOOK => &[Drinks, Coffee, Water, Air],
         _ => &[],
     }
 }

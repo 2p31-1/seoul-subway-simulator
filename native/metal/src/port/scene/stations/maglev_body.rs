@@ -4,11 +4,12 @@ use super::arex_parts::{Shed, across, along};
 use super::maglev::Form;
 use super::maglev_exit::{Head, Way, maglev_exit};
 use super::maglev_ground::maglev_ground;
+use super::maglev_hall::SHELL_FLOOR;
 use super::maglev_lantern::{Hole, oval_lantern};
 use super::maglev_ramp::maglev_ramp;
 use super::maglev_ring::{BRIDGE, BRIDGE_END, RING_DECK, crossing, gallery, parking_ring};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 
 // The concourse hangs below the platforms on a few broad piers. Both sides
@@ -36,6 +37,8 @@ pub fn maglev_body(s: &Shed, form: &Form) {
     // The concourse floor lies just below the foot of the platform stairs. At
     // Long Term Parking it is level with the gallery round the end.
     let under = if code == "102" { RING_DECK } else { -5.25 };
+    // The hall inside needs its floor as low at Long Term Parking as elsewhere.
+    let floor = if code == "102" && !WEB_LOOK { SHELL_FLOOR } else { under };
     if code == "102" {
         disc(s, form);
         parking_ring(s, from, to, w);
@@ -99,7 +102,7 @@ pub fn maglev_body(s: &Shed, form: &Form) {
     for k in [-1., 1.] {
         let x = |o: f64| q(k, w + 0.03 + o);
         // White cladding with its joints, and the glazed flight behind it.
-        panel(s, Mat::BASE, [from, x(0.04), under], [to, x(0.04), under], [to, x(0.04), -0.4], [from, x(0.04), -0.4], PANEL_PALE);
+        panel(s, Mat::BASE, [from, x(0.04), floor], [to, x(0.04), floor], [to, x(0.04), -0.4], [from, x(0.04), -0.4], PANEL_PALE);
         if code == "105" {
             diamonds(s, x(0.07), from, to, under);
         } else {
@@ -116,7 +119,9 @@ pub fn maglev_body(s: &Shed, form: &Form) {
         // At Water Park the stair room falls towards Yongyu, to the way in at
         // that end (photo 43241), at the others towards Terminal 1 (44077).
         let l = |t: f64| if code == "105" { from + to - t } else { t };
-        if code == "106" {
+        if super::ka_maglev::wall(s, &x, form, under) {
+            // Drawn there.
+        } else if code == "106" {
             waves(s, &x, from, to, under);
         } else {
             let band = [
@@ -143,7 +148,7 @@ pub fn maglev_body(s: &Shed, form: &Form) {
             }
         }
         // Bright and royal blue panes under the name at Government Complex: photo 44078.
-        if code == "103" {
+        if WEB_LOOK && code == "103" {
             for i in js::range(0., 4.) {
                 for j in js::range(0., 3.) {
                     let color = if (i + j * 2.) % 4. == 1. { 0x2a3da6 } else { 0x5aa5d3 };
@@ -168,13 +173,15 @@ pub fn maglev_body(s: &Shed, form: &Form) {
                 );
             }
         }
+        let [t, y, wide, high] =
+            super::ka_maglev::title(s).unwrap_or([if code == "106" { to - 9. } else { l(r + 7.) }, -1.25, 6.4, 1.28]);
         b.face(
             labels.exterior,
-            along(s, if code == "106" { to - 9. } else { l(r + 7.) }),
-            c + k * (w + 0.14),
-            -1.25,
-            6.4,
-            1.28,
+            along(s, t),
+            c + k * (w + if WEB_LOOK { 0.14 } else { 0.2 }),
+            y,
+            wide,
+            high,
             k * HALF,
             WHITE,
             0.,
@@ -199,6 +206,7 @@ pub fn maglev_body(s: &Shed, form: &Form) {
         end_gallery(s, from, w, under);
     }
     maglev_ground(s, &q, w, from, to);
+    super::ka_maglev::ends(s, form, &q, w, under);
     // White end walls close the concourse under the girders: photo 43805.
     if code != "102" {
         for t in [from, to] {
@@ -241,11 +249,16 @@ pub fn maglev_body(s: &Shed, form: &Form) {
             mass(s, Mat::CEMENT, (t + end) / 2., (o + i) / 2., f - 0.2, js::abs(o - i), 0.36, js::abs(t - end), 0xa7a9a7);
         }
     }
-    panel(s, Mat::CEMENT, [from, q(-1., w), under], [from, q(1., w), under], [to, q(1., w), under], [to, q(-1., w), under], 0x9b9d9a);
+    panel(s, Mat::CEMENT, [from, q(-1., w), floor], [from, q(1., w), floor], [to, q(1., w), floor], [to, q(-1., w), floor], 0x9b9d9a);
+    if floor < under {
+        for t in [from, to] {
+            panel(s, Mat::BASE, [t, q(-1., w), floor], [t, q(1., w), floor], [t, q(1., w), under], [t, q(-1., w), under], PANEL_PALE);
+        }
+    }
     for t in js::upto(from + 5., to - 2., (length - 10.) / 3.) {
         for k in [-1., 1.] {
             let low = ground(s, t, q(k, w - 2.4)) - 1.;
-            b.pole(Mat::BASE, along(s, t), c + k * (w - 2.4), (low + under) / 2., 0.62, under - low, 0xb3b4b0);
+            b.pole(Mat::BASE, along(s, t), c + k * (w - 2.4), (low + floor) / 2., 0.62, floor - low, 0xb3b4b0);
         }
     }
 }

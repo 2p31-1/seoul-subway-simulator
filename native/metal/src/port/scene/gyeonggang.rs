@@ -195,7 +195,8 @@ fn forecourt(b: &Batch, st: &Platform, labels: &Signs, wells: &[[f64; 2]]) {
             b.pole(Mat::BASE, d + i * 7., front + s * 2.6, y, 0.96, 0.05, 0xe8e8d8);
         }
     }
-    gate_board(b, labels.entrance, d, front + s * 3.7, -2.35, 6.4, s);
+    let board = crate::scene::stations::kh_survey::door(b, labels.entrance, st.d, "1");
+    gate_board(b, board, d, front + s * 3.7, -2.35, 6.4, s);
     b.box_(Mat::BASE, d, front + s * 2.23, -1.46, 4.85, 0.22, 37.16, STEEL);
 }
 

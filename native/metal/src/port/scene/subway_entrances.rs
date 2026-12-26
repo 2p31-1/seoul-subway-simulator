@@ -60,6 +60,12 @@ static ENTRANCES: LazyLock<Vec<Entry>> =
     LazyLock::new(|| {
         let mut all: Vec<Entry> = serde_json::from_str(include_str!("../data/subway-entrances.json")).unwrap();
         all.extend(more_entrances());
+        super::stations::k5_river::cover(&mut all);
+        super::stations::house_doors_korail::settle(&mut all);
+        super::stations::k5_hanam::cover(&mut all);
+        super::stations::maglev_exit::settle(&mut all);
+        super::stations::house_doors_metro::settle(&mut all);
+        super::stations::house_doors_rest::settle(&mut all);
         all
     });
 static TILES: LazyLock<HashMap<Tile, Vec<&'static Entry>>> = LazyLock::new(|| {
@@ -96,6 +102,9 @@ pub fn at_entrance(x: f64, z: f64, radius: f64) -> bool {
         js::abs(u) < e.width / 2. + radius && v < e.length / 2. + radius && v > -e.length / 2. - ahead - radius
             || e.station == "진접" && exit_form(e).shell && under_shell(u, v, radius)
             || super::stations::line1_rest::under_oval(e, u, v, radius)
+            || super::stations::k6_west::in_house(e, u, v, radius)
+            || super::stations::kw_ui::in_house(e, u, v, radius)
+            || super::stations::maglev_exit::on_court(e, u, v, radius)
     });
     inside || at_street_lift(x, z, radius) || at_viaduct_stairs(x, z, radius)
 }
@@ -189,11 +198,11 @@ pub fn threshold(land: &(impl Land + ?Sized), e: &Entry) -> Option<f64> {
 }
 /// Entrances that other modules build whole.
 fn elsewhere(e: &Entry) -> bool {
-    yongdap_doors(e.station) || viaduct_stairs(e.station, e.exit) || bridge_flights(e.station, e.exit)
+    yongdap_doors(e.station) || super::stations::house_doors_korail::own(e) || super::stations::house_doors_rest::own(e) || viaduct_stairs(e.station, e.exit) || bridge_flights(e.station, e.exit) || super::stations::maglev_exit::porch(e)
 }
 /// Whether an entrance is built here, and not as a part of a station.
 pub fn opens(land: &(impl Land + ?Sized), line: &str, e: &Entry) -> bool {
-    !front_mouth(line, e.station, e.exit) && !elsewhere(e) && ground_levels(land, e).is_some()
+    !front_mouth(line, e.station, e.exit) && !super::stations::house_doors_metro::hall_door(line, e) && !elsewhere(e) && ground_levels(land, e).is_some()
 }
 fn ground_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2]> {
     let (x, z, w, l) = (e.x, e.z, e.width, e.length);
@@ -285,10 +294,11 @@ fn pave(b: &Batch, [p, q, r, s]: [Vector3; 4]) {
 pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
     let Some(entries) = TILES.get(&tile) else { return };
     for &e in entries {
-        if front_mouth(&b.course.line.code, e.station, e.exit) {
+        if front_mouth(&b.course.line.code, e.station, e.exit) || super::stations::house_doors_metro::hall_door(&b.course.line.code, e) {
             continue;
         }
         if elsewhere(e) {
+            super::stations::house_doors_rest::porch(b, land, e);
             continue;
         }
         if e.station == "초월" {
@@ -328,7 +338,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let shape = kind.shape;
         // These roofs bring their own posts and panes.
         let hooded = own_hood(e);
-        let own = hooded.is_some() || shape != Shape::Plain || form.slope || form.cap || form.truss || form.barrel || form.shell || form.flare;
+        let own = super::stations::k6_west::faced(e) || super::stations::k6_survey::arched(e) || super::stations::k3_survey::own_roof(e) || hooded.is_some() || shape != Shape::Plain || form.slope || form.cap || form.truss || form.barrel || form.shell || form.flare;
         let flights = lanes(w, form.mouth.unwrap_or("s"));
         let site = Site { point: &point, block: &block, ground: &|u, v| ground(u, v) - y, frame, glaze: form.glaze };
         let skirt = y - low + 0.25;
@@ -559,6 +569,18 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         if !stepped {
             block(Mat::PAINT, 0., 0.014, front + 0.34, w - 0.43, 0.028, 0.29, 0xf1c046);
         }
+        super::stations::k1n_survey::exit(b, e, &site);
+        super::stations::k1n_far::exit(b, e, &site);
+        super::stations::k8_end::exit(b, e, &site);
+        super::stations::k3_north::exit(b, e, &site);
+        super::stations::k6_east::exit(b, e, &site);
+        if beside.is_none() {
+            super::stations::kx_sillim::approach(b, e, &site, ahead);
+            super::stations::kx_gtx::approach(b, e, &site);
+        }
+        super::stations::kn_survey::exit(b, e, &site);
+        super::stations::k4_gwacheon::exit(b, e, &site);
+        super::stations::kw_gimpo::exit(b, e, &site);
         if attached || e.above {
             block(Mat::GLASS, 0., 1.32, back - 0.12, w - 0.32, 2.64, 0.12, 0x738e94);
             for side in [-1., 1.] {
@@ -579,6 +601,9 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             shelter_plate(b, e, &site);
             super::stations::line1_jongno_sites::exit(b, e, &site);
             super::stations::line1_rest::exit(b, e, &site);
+            super::stations::k6_survey::exit(b, e, &site);
+            super::stations::k6_west::exit(b, e, &site);
+            super::stations::k6_centre::exit(b, e, &site);
             if !form.round {
                 let h = if wall == "glass" { 0.27 } else { 0.95 };
                 for side in [-1., 1.] {
@@ -647,7 +672,9 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             iron_rail(b, e, &site);
         }
         let fascia = form.cap.then(|| cap_roof(b, e, &site));
-        if let Some(kind) = hooded {
+        if super::stations::k3_survey::own_roof(e) {
+            super::stations::k3_survey::roof(b, e, &site);
+        } else if let Some(kind) = hooded {
             hood_roof(b, e, &site, kind);
         } else if form.shell {
             shell_roof(b, &site);
@@ -677,6 +704,8 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             flare_roof(b, e, &site);
         } else if form.pier {
             pier_roof(b, e, &site);
+        } else if super::stations::k6_west::stone_front(b, e, &site) {
+        } else if super::stations::k6_survey::arch(b, e, &site) {
         } else if arch {
             let hp = |i: f64, v: f64| point(w * i / 10., 3.38 - 0.022 * i * i, v);
             let (glass, over) = site.pane(form.glaze.map(|g| g.roof), tint);
@@ -706,11 +735,11 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         }
         if let Some(pole) = kind.pole {
             let name = format!("Seoul exit {}{}", if canopy && !form.flare { "pole " } else { "" }, e.node);
-            if exit_pole(b, e, &site, pole, &name) && (!canopy || kind.bare || form.flare) {
+            if exit_pole(b, e, &site, pole, &name) && (!canopy || kind.bare || form.flare || super::stations::k3_survey::own_roof(e)) {
                 continue;
             }
         }
-        if hooded.is_some() {
+        if super::stations::k1n_far::named(e) || hooded.is_some() || super::stations::k6_survey::arched(e) {
             continue;
         }
         if form.pier {
@@ -770,6 +799,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             Some(f) => (f.u, f.h, f.v + 0.045),
             None if form.barrel => (0., 2.74, front - 0.4),
             None if narrow => (0., 2.44, front + 0.5),
+            None if super::stations::k6_west::faced(e) => (0., 4.1, front - 0.13),
             None if canopy => (0., 2.526, front + 0.097),
             None => (edge - 0.1, 2.05, front + 0.097),
         };

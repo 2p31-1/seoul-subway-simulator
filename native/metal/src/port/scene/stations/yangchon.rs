@@ -234,6 +234,7 @@ pub fn yangchon_station(s: &Shed) {
             b.box_(Mat::RUBBER, d, x, f + 0.18, 0.3, 0.06, 1.64, 0x26282c);
             b.face(Mat::SHADOW, d, x, f + 0.026, 0.9, 2.2, 0., 0xffffff, -HALF);
         }
+        super::kw_gimpo::yangchon(b, gate + opening, wall, k, f);
         // Information cases beside the gates.
         for o in [-1., 1.] {
             let d = gate + o * (opening + 1.05);

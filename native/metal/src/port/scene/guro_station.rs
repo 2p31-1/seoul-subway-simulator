@@ -266,6 +266,7 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
     for u in js::upto(-54., 20., 7.2) {
         column(b, at(134.6), x(u), floor, HEAD, true);
     }
+    crate::scene::stations::k1s_survey::guro(b, [at(129.8), at(143.7)], s, floor, &x, &centres);
     for [a, z, l, r] in [[124.7, 168.9, 21.4, 35.7], [127.4, 160.1, -77.4, -58.6], [83.5, 127.4, -72.5, -58.6]] {
         wing(a, z, l, r, 0x818888, None);
         let t = (a + z) / 2.;

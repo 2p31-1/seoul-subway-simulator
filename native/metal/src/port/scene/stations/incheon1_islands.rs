@@ -109,7 +109,10 @@ pub fn islands(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         if let Some(posts) = &plan.posts {
             row.posts(posts, 0.);
         }
-        furniture(b, &line, mid, f, end, old, st.stop.code == "I132");
+        let paint = super::ki1_north::island_paint(&st.stop.code).or_else(|| super::ki1_centre::island_paint(&st.stop.code));
+        furniture(b, &line, mid, f, end, old, st.stop.code == "I132", paint);
+        super::ki1_north::island(b, &st.stop.code, &line, mid, f);
+        super::ki1_centre::island(b, &st.stop.code, &line, mid, f);
     }
 }
 
@@ -137,7 +140,7 @@ fn outer_wall(b: &Batch, plan: &Plan, x: f64, skin: f64, a: f64, z: f64, f: f64,
 }
 
 /// Map frames, benches, machines and fire cabinets along the row of posts.
-fn furniture(b: &Batch, line: &Along, mid: f64, f: f64, end: f64, old: bool, dongmak: bool) {
+fn furniture(b: &Batch, line: &Along, mid: f64, f: f64, end: f64, old: bool, dongmak: bool, paint: Option<u32>) {
     let at = |t: f64| line.at(t);
     for t in [-12.6, 12.6] {
         for o in [-1.32, 1.32] {
@@ -165,7 +168,7 @@ fn furniture(b: &Batch, line: &Along, mid: f64, f: f64, end: f64, old: bool, don
             continue;
         }
         // A single machine stands .62 m before the place it is given.
-        vendors(b, at(t) + 0.62, mid, f, line.at(1.) - line.at(0.), &[if old { 0x2f6f45 } else { 0x2f5fa8 }], false);
+        vendors(b, at(t) + 0.62, mid, f, line.at(1.) - line.at(0.), &[paint.unwrap_or(if old { 0x2f6f45 } else { 0x2f5fa8 })], false);
     }
     for t in [-0.67, 17.47] {
         if dongmak {

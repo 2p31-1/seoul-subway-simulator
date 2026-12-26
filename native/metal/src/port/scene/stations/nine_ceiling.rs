@@ -455,7 +455,7 @@ fn bed(b: &Batch, y: f64, line: &[Spot], plants: &[[f64; 3]], stone: u32) {
 }
 const GREENS: [u32; 4] = [0x3f6b34, 0x4d7c3a, 0x335a30, 0x5b8a43];
 /// Lady palm with fans of blades above one metre, a low bush below that.
-fn plant(b: &Batch, d: f64, x: f64, y: f64, h: f64, seed: usize) {
+pub(super) fn plant(b: &Batch, d: f64, x: f64, y: f64, h: f64, seed: usize) {
     let palm = h > 1.;
     for s in 0..if palm { 5 } else { 1 } {
         let t = seed as f64 * 1.7 + s as f64 * 2.4;
@@ -565,8 +565,10 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
                 stone_bench(b, d + js::cos(t) * 2.35, x + js::sin(t) * 2.35, y, 1.25, 2, t + PI / 2.);
             }
         }
-        "904" => {
+        "904" | "914" | "921" | "922" if id == "904" || !WEB_LOOK => {
             // Sinbanghwa: long benches between the columns. Photo 39348.
+            // National Assembly has them too: 26830, 30226 and 35211. So do Gubanpo
+            // (35205) and Sinbanpo (35203).
             let x = left + js::min(4.1, (right - left) * 0.24);
             for [u, v] in [[6.2, -1.7], [8.6, -1.7], [7.4, 0.], [7.4, 1.7]] {
                 if x + v < lane - 0.9 {
@@ -703,9 +705,11 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
                 plant(b, d, l + 0.3 + (w - 0.6) * i as f64 / 8., y + 0.74, if i < 6 { 0.42 } else { 0.8 }, i);
             }
         }
-        "931" | "933" => {
+        "931" | "933" | "934" if id != "934" || !WEB_LOOK => {
             // Samjeon: a long bed before a wall of dark split stone. Photo 39176.
-            // Seokchon has paler courses. Photo 44595.
+            // Seokchon has paler courses. Photo 44595. Those of Songpanaru are brown,
+            // and so is its kerb: 39147 and 35184.
+            let brown = id == "934";
             let l = left + 0.45;
             let r = mouth - 1.9;
             let d = z - 1.35;
@@ -719,19 +723,25 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
                 at(l, top - 0.45),
                 at(r, top - 0.45),
                 at(r, y + 0.4),
-                if id == "933" { 0x7d807f } else { 0x3b4048 },
+                match id {
+                    "933" => 0x7d807f,
+                    "934" => 0x9a8468,
+                    _ => 0x3b4048,
+                },
                 1.,
             );
             let m = (l + r) / 2.;
             for h in js::upto(y + 0.62, top - 0.5, 0.24) {
-                b.box_(Mat::BASE, z - 0.036, m, h, r - l, 0.012, 0.012, 0x272b31);
+                b.box_(Mat::BASE, z - 0.036, m, h, r - l, 0.012, 0.012, if brown { 0x6b583f } else { 0x272b31 });
             }
-            b.box_(mat("wall-panel"), z - 0.35, m, (y + top) / 2., 1.05, top - y, 0.7, 0xdcdcd7);
+            if !brown {
+                b.box_(mat("wall-panel"), z - 0.35, m, (y + top) / 2., 1.05, top - y, 0.7, 0xdcdcd7);
+            }
             let mut plants = vec![];
             for (i, k) in [-0.42, -0.3, -0.19, 0.19, 0.29, 0.4].into_iter().enumerate() {
                 plants.push([z - 0.65, m + (r - l) * k, if i % 3 == 1 { 0.7 } else { 1.75 - 0.2 * (i % 2) as f64 }]);
             }
-            bed(b, y, &[[d, l], [d, r], [z - 0.04, r], [z - 0.04, l]], &plants, 0xb9b6ae);
+            bed(b, y, &[[d, l], [d, r], [z - 0.04, r], [z - 0.04, l]], &plants, if brown { 0x94755c } else { 0xb9b6ae });
         }
         "937" => {
             // Dunchon Oryun: climbing plants cover the stone behind a low bed. Photo 39126.

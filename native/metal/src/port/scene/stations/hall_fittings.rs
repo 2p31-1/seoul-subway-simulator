@@ -77,7 +77,7 @@ fn runner(p: &Pen) {
     stroke(p, "#f4fff8", 8., &[[60., 74.], [74., 84.], [72., 104.]]);
 }
 /// Green light boxes over the way, lit on both sides.
-fn exit_light(b: &Batch, d: f64, x: f64, y: f64, up: f64) {
+pub(super) fn exit_light(b: &Batch, d: f64, x: f64, y: f64, up: f64) {
     const SIZE: f64 = 0.34;
     let key = print(b, "Hall exit light", 128., 128., 1.25, runner);
     b.box_(Mat::BASE, d, x, y, SIZE + 0.03, SIZE + 0.03, 0.07, 0xdfe4e1);

@@ -203,7 +203,7 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     let right = js::max_of(platforms.iter().map(|p| p[1])) + more - inset;
     let mut hall = end_hall(access + 6.82, 1., 27., left, right, &stairs, 13.82, Some(f - UNDERPASS_DROP), if wells.is_some() { 2.1 } else { 2.3 })?;
     // The storey around it has a row of windows along the street.
-    if (closed || two && id != "212") && hall.right - hall.left > 17. {
+    if (closed || two && id != "212") && hall.right - hall.left > 17. && !super::k4_dongjak::walled(code, id) {
         hall.windows = Some([[hall.a + 1.2, hall.z - 1.2]; 2]);
     }
     // Where the land lies between its floor and its ceiling.
@@ -225,7 +225,8 @@ const SKIN: u32 = 0xdcddda;
 pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, f64) -> f64) {
     let c = &b.course;
     let code = &*c.line.code;
-    if !hall.under || code == "K2" || metro_storey(code, &st.stop.code).is_some_and(|storey| storey.span.is_some()) {
+    // The boxes of the airport maglev hang clear of the ground.
+    if !hall.under || code == "K2" || code == "Kk" || code == "Kp" || metro_storey(code, &st.stop.code).is_some_and(|storey| storey.span.is_some()) {
         return;
     }
     // The walls are single sheets. A skin outside hides the backs of the posters
@@ -296,6 +297,8 @@ fn brick_front(b: &Batch, hall: &Hall) {
 fn line_color(line: &str, code: &str) -> u32 {
     match line {
         "K2" => 0x2f9a5c,
+        // Each station of the EverLine has a colour of its own.
+        "Kk" => crate::scene::korean_signs::everline_hue(code),
         "K4" | "K4S" if code.parse().is_ok_and(|n: f64| n < 435.) => 0x3c9fd2,
         _ => 0x2b5da8,
     }

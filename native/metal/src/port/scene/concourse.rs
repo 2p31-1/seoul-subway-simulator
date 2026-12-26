@@ -20,6 +20,7 @@ use super::stations::hall_stands::{HEAD, hall_bays, hall_free, hall_lanes, hall_
 use super::stations::hall_crown::{COFFER_RISE, Crown, Oval, barrel, coffers, crown_ceiling, crown_oval, hall_crown, in_oval};
 use super::stations::hall_rest::{long_strips, spotted_row};
 use super::stations::landing::within_room;
+use super::stations::neighbour::to_other_line;
 use super::stations::line34_halls::{above_coves, jinjeop, line_hall, tree_dome};
 use super::stations::line56_halls::{leaning_shaft, line56_hall};
 use super::stations::nine_ceiling::{Room, Skip, nine_beds, nine_ceiling, nine_clear, nine_column, nine_vault};
@@ -703,6 +704,10 @@ const PANEL_JOINTS: &[(f64, f64, u32)] = &[(0.75, 0.014, 0x77787a), (1.48, 0.014
 /// Lines that share a prefix share a row, as `K5` and `K5M`.
 fn paint(route: &str, id: &str) -> Option<Paints> {
     let line = route.get(..2).unwrap_or(route);
+    // No row of the file holds the EverLine, as only the app has its halls.
+    if line == "Kk" && !WEB_LOOK {
+        return Some(everline_paint(id));
+    }
     let mut paint = PAINTS.get(&(line, id)).copied()?;
     // Only the app has these. The rows of the file are compared with the web.
     if !crate::material::WEB_LOOK {
@@ -713,6 +718,10 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
                 paint.shades.wall = Some(0xc2d8d8);
                 paint.shades.lattice = Some(0xa9c2bc);
                 paint.shades.floor = Some(0xa39d95);
+                // A blue band at the foot. 36879, 36884, 36886.
+                paint.shades.dado = Some(0x5f9fb5);
+                paint.dado_top = Some(0.5);
+                paint.clean = true;
             }
             // Noksapyeong: a glass dome over floors with glass railings, green
             // glass walls and coppery columns. 20892, 20894, 25805.
@@ -726,6 +735,73 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
                 paint.shades.wall = Some(0xa3bdab);
                 paint.shades.post = Some(0xb87a50);
                 paint.shades.crown = Some(0xcfcabd);
+            }
+            // Incheon Gajwa: a white oval strewn with small lamps. 19333, 35499, 40651.
+            ("Kb", "I215") => {
+                paint.crown = Some(Crown::Dots);
+                paint.shades.crown = Some(0xe9e9e6);
+            }
+            // Seokbawi Market: small lamps in an oval, on one photograph. 30685.
+            ("Kb", "I220") => {
+                paint.crown = Some(Crown::Dots);
+                paint.shades.crown = Some(0xe9e9e6);
+            }
+            // Incheon Grand Park: round columns. 18892, 25596, 26180.
+            ("Kb", "I226") => paint.column = Some(Column::Round),
+            // Banghwa: square steel columns in the hall. 31858, 41928, 41931.
+            ("K5", "510") => paint.column = Some(Column::Square),
+            // Gaehwasan: salmon tiles at the foot of the walls. 38136, 38138, 38143.
+            ("K5", "511") => {
+                paint.shades.dado = Some(0xc79a80);
+                paint.dado_top = Some(0.6);
+                paint.clean = true;
+            }
+            // Mokdong: its benches stand clear of the columns, see k5_west.rs. 35237, 30272.
+            ("K5", "520") => paint.bench = false,
+            // Songjeong: plain granite. The yellow is the tactile path. 29842, 29843, 35014.
+            ("K5", "513") => paint.pattern = Pattern::Plain,
+            // Yangpyeong: the pale blue tiles of the platform. 25291, 29825, 35004.
+            ("K5", "522") => paint.shades.wall = Some(0xc9d3d3),
+            // Gongdeok: pale lemon tiles. 24297, 24298.
+            ("K5", "529") => paint.shades.wall = Some(0xe2dfb4),
+            // Gunja: mint tiles, plain grey granite. 25986 and 21397, 21398.
+            ("K5", "544") => {
+                paint.pattern = Pattern::Plain;
+                paint.shades.wall = Some(0xbdd0cb);
+            }
+            // Achasan: brown slabs in the grey floor. 29668, 34909, 34910, 34912.
+            ("K5", "545") => {
+                paint.pattern = Pattern::Blocks;
+                paint.shades.inlay = Some(0xa58b78);
+            }
+            // Gubeundari: cream tiles. 30409, 32638, 35318.
+            ("K5", "550") => paint.shades.wall = Some(0xdcdcc4),
+            // Itaewon: thin grey bands. The yellow is the tactile path. 26817, 30320.
+            ("K6", "630") => paint.shades.inlay = Some(0x7d7a76),
+            // Gil-dong: round white columns in steel up to a man's height. 18885, 19874, 30413.
+            ("K5", "549") => {
+                paint.column = Some(Column::Round);
+                paint.hoops = &[(0.97, 1.66, 0x9a9c9b), (1.82, 0.04, 0x6f7375)];
+            }
+            // Hanam Geomdansan: a blue sky strewn with round lamps, a round bench hugs
+            // a column. 42581, 45721, 45724, 45734, 46723.
+            ("K5", "558") => {
+                paint.crown = Some(Crown::Dots);
+                paint.shades.crown = Some(0x4f87ad);
+                paint.bench = true;
+            }
+            // Olympic Park: a bright green band at the foot of the walls. 35303, 39792, 39793.
+            ("K5", "P550") => {
+                paint.shades.dado = Some(0x86a035);
+                paint.dado_top = Some(0.42);
+                paint.clean = true;
+            }
+            // Ogeum: a flat barrel over the way to the gates. 41625, 41626, 41627.
+            ("K5", "P552") => paint.arch = Some(0.9),
+            // Macheon: open to a storey with glass railings above. 30377, 39736, 46762.
+            ("K5", "P555") => {
+                paint.tall = Some(3.);
+                paint.gallery = Some(Gallery::Glass);
             }
             // Gwanghwamun: white panels with three open joints. 27884, 30064.
             ("K5", "533") => {
@@ -744,6 +820,281 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
                 paint.shades.floor = Some(0xaba095);
                 paint.shades.ceiling = Some(0xd6bd9f);
             }
+            // Daehwa: yellow tiles round the shafts, single black and brown slabs in
+            // the floor. 30277, 32463, 39412, 39416, 39418. See k3_survey.rs.
+            ("K3", "309") => {
+                paint.shell = Some(Clad::Tile);
+                paint.pattern = Pattern::Motley;
+                paint.shades.stripe = None;
+                paint.shades.inlay = Some(0x34322f);
+            }
+            // Juyeop: brown hoops at the head and the foot, a round recess with
+            // stained glass. 24087, 36412, 42355 and 24085, 29334, 42362.
+            ("K3", "310") => {
+                paint.shell = Some(Clad::Tile);
+                paint.hoops = &[(0.4, 0.2, 0xa8663f), (2.6, 0.2, 0xa8663f)];
+                paint.crown = Some(Crown::Well);
+                paint.shades.crown = Some(0x232427);
+                paint.shades.stripe = None;
+            }
+            // Jeongbalsan and Baekseok: grooved sheets. 24405, 36386, 36394, 36398
+            // and 31098, 31100, 36364.
+            ("K3", "311") => paint.cladding = Some(Wall::Ribbed),
+            ("K3", "313") => {
+                paint.cladding = Some(Wall::Ribbed);
+                paint.shell = Some(Clad::Panel);
+                paint.column = Some(Column::Round);
+            }
+            // Madu: hoops at the head and the foot, dark stone round the columns.
+            // 42042, 42043, 36380 and 36377, 36381, 36383.
+            ("K3", "312") => {
+                paint.shell = Some(Clad::Tile);
+                paint.hoops = &[(0.4, 0.2, 0xa5553c), (2.6, 0.2, 0xa5553c)];
+                paint.pad = Some(Pad::Square);
+                paint.shades.stripe = None;
+            }
+            // Daegok and Wondang: pale tiles and square columns. 31381, 36910, 42313
+            // and 29319, 31089, 36335.
+            ("K3", "314") => {
+                paint.cladding = Some(Wall::Upright);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Square);
+                paint.shades.wall = Some(0xdfdccd);
+                paint.shades.post = Some(0xdfdccd);
+            }
+            ("K3", "316") => {
+                paint.cladding = Some(Wall::Square);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Square);
+                paint.shades.wall = Some(0xe1dcce);
+                paint.shades.post = Some(0xe1dcce);
+            }
+            // Hwajeong: dark stone and a bench round the columns, large black slabs.
+            // 29322, 36350, 36354 and 31095, 36348, 36356.
+            ("K3", "315") => {
+                paint.shell = Some(Clad::Tile);
+                paint.pad = Some(Pad::Square);
+                paint.pattern = Pattern::Blocks;
+                paint.bench = true;
+            }
+            // Wonheung: white panels round the shafts. 4384, 24957, 34720, 36284.
+            ("K3", "317") => {
+                paint.shell = Some(Clad::Panel);
+                paint.column = Some(Column::Round);
+            }
+            // Samsong: grooved sheets, dark stone round the columns, reddish slabs
+            // here and there. 31066, 33217, 36264, 36268 and 29306, 34716, 36265.
+            ("K3", "318") => {
+                paint.cladding = Some(Wall::Ribbed);
+                paint.pad = Some(Pad::Square);
+                paint.pattern = Pattern::Motley;
+            }
+            // Jichuk: cream brick. 25532, 30285, 33870, 39452, 39454, 54018.
+            ("K3", "319") => {
+                paint.cladding = Some(Wall::Brick);
+                paint.shades.wall = Some(0xe0d6bc);
+            }
+            // Gupabal: brown brick with cream figures, square columns in white
+            // panels. 36955, 36961, 36962, 53928 and 31418, 36957, 36959, 36960.
+            ("K3", "320") => {
+                paint.cladding = Some(Wall::Brick);
+                paint.column = Some(Column::Square);
+                paint.hoops = PANEL_JOINTS;
+                paint.shades.wall = Some(0x93694f);
+            }
+            // Yeonsinnae: round white shafts. 3328, 24330, 24335.
+            ("K3", "321") => {
+                paint.shell = Some(Clad::Panel);
+                paint.column = Some(Column::Round);
+            }
+            // Bulgwang: orange tiles on edge round the shafts. 41555, 41556.
+            ("K3", "322") => {
+                paint.cladding = Some(Wall::Square);
+                paint.shell = Some(Clad::Tile);
+            }
+            // Nokbeon: tiles on edge with brown rows up the wall. 32478, 39457, 39460.
+            ("K3", "323") => paint.cladding = Some(Wall::Upright),
+            // Hongje: tiled shafts with brown hoops. 24960, 29551, 36971, 36975, 36985.
+            ("K3", "324") => {
+                paint.cladding = Some(Wall::Upright);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+                paint.hoops = &[(0.4, 0.2, 0xa5633c), (2.4, 0.2, 0xa5633c)];
+            }
+            // Muakjae: tiled round shafts. 30291, 30292, 35243, 39465.
+            ("K3", "325") => {
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+            }
+            // None of the walls below has the stripe of the line, but for Euljiro 3-ga.
+            // Dongnimmun: small white tiles, round shafts with a dark and a red hoop at the
+            // head. 30295, 32486, 39471, 39473.
+            ("K3", "326") => {
+                paint.cladding = Some(Wall::Mosaic);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+                paint.hoops = &[(2.32, 0.1, 0xb5453f), (2.56, 0.12, 0x33363a)];
+                paint.shades.stripe = None;
+                paint.bare = true;
+            }
+            // Gyeongbokgung: shafts of grey stone with cut corners, smooth slabs on the
+            // walls across. 18880, 26269, 26316, 26317, 27292 and 26333, 27401, 39484.
+            ("K3", "327") => {
+                paint.cladding = Some(Wall::Granite);
+                paint.eight = true;
+                paint.bare = true;
+            }
+            // Anguk: pale upright tiles, setts in rings, a white head on the shafts.
+            // 27402, 36988, 36991 and 27352, 27445, 29556, 29557, 36992 and 31425, 34837.
+            ("K3", "328") => {
+                paint.cladding = Some(Wall::Upright);
+                paint.pattern = Pattern::Plain;
+                paint.hoops = &[(2.62, 0.3, 0xdcdad2)];
+                paint.shades.wall = Some(0xb3a08c);
+                paint.bare = true;
+            }
+            // Jongno 3-ga: brick, square shafts in pale tiles. 29418, 31267, 41369.
+            ("K3", "329") => {
+                paint.cladding = Some(Wall::Brick);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Square);
+                paint.shades.post = Some(0xb9b6ad);
+                paint.bare = true;
+            }
+            // Euljiro 3-ga: square shafts, the orange tiles are in k3_centre.rs. 25811, 31646.
+            ("K3", "330") => {
+                paint.column = Some(Column::Square);
+                paint.shades.stripe = None;
+            }
+            // Chungmuro: small white tiles, round shafts with blue hoops. 23838, 29206
+            // and 35918, 35920, 35921.
+            ("K3", "331") => {
+                paint.cladding = Some(Wall::Mosaic);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+                paint.shades.post = Some(0xe6e5e0);
+                paint.bare = true;
+            }
+            // Dongguk University: brick on the walls and the square shafts. 26783, 29683,
+            // 37627, 37630.
+            ("K3", "332") => {
+                paint.cladding = Some(Wall::Brick);
+                paint.shell = Some(Clad::Brick);
+                paint.bare = true;
+                paint.column = Some(Column::Square);
+            }
+            // None of the walls below has the stripe of the line.
+            // Geumho: files of upright tiles, a brown hoop at the foot. 30316, 39551, 39553.
+            ("K3", "334") => {
+                paint.cladding = Some(Wall::Upright);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+                paint.hoops = &[(0.5, 0.25, 0x8a5236)];
+                paint.bare = true;
+            }
+            // Apgujeong: upright tiles, one brown hoop round the shafts. 25665, 25787 and
+            // 39534, 39536, 39539.
+            ("K3", "336") => {
+                paint.cladding = Some(Wall::Upright);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+                paint.hoops = &[(1.5, 0.2, 0xb5825f)];
+                paint.shades.stripe = None;
+                paint.bare = true;
+            }
+            // Sinsa: round white shafts. 29929, 31967, 38366.
+            ("K3", "337") => {
+                paint.column = Some(Column::Round);
+                paint.bare = true;
+            }
+            // Jamwon: 39524, 39525, 39528, 39529.
+            ("K3", "338") => paint.bare = true,
+            // Nambu Bus Terminal: small brown tiles on the shafts, two steel rings at the
+            // head. 25356, 30001, 32067, 38577 and 32068, 38580, 38581.
+            ("K3", "341") => {
+                paint.cladding = Some(Wall::Square);
+                paint.shell = Some(Clad::Tile);
+                paint.hoops = &[(2.3, 0.05, 0xb9bbbb), (2.66, 0.05, 0xb9bbbb)];
+                paint.bare = true;
+            }
+            // Yangjae: white tiles on round shafts, orange hoops. 27469, 38331, 38336.
+            ("K3", "342") => {
+                paint.cladding = Some(Wall::Square);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+                paint.hoops = &[(1.1, 0.3, 0xc4622f), (2.45, 0.2, 0xc4622f)];
+                paint.shades.stripe = None;
+                paint.bare = true;
+            }
+            // None of the walls below has the stripe of the line.
+            // Maebong: bricks on their side in files, white panels round the shafts.
+            // 39515, 39516, 39517 and 30307, 39519, 39520.
+            ("K3", "343") => {
+                paint.cladding = Some(Wall::Course);
+                paint.shell = Some(Clad::Panel);
+                paint.column = Some(Column::Round);
+                paint.hoops = PANEL_JOINTS;
+                paint.bare = true;
+            }
+            // Dogok: the same bricks, upright tiles round the shafts. 40051, 40057, 40060
+            // and 30476, 30477, 40050, 40055.
+            ("K3", "344") => {
+                paint.cladding = Some(Wall::Course);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+                paint.bare = true;
+            }
+            // Daechi: square white tiles, pale panels round the shafts between two steel
+            // rings. 39506, 39509, 39511 and 30304, 30305, 47133.
+            ("K3", "345") => {
+                paint.cladding = Some(Wall::Square);
+                paint.shell = Some(Clad::Panel);
+                paint.column = Some(Column::Round);
+                paint.hoops = &[(0.5, 0.05, 0xb9bbbb), (2.3, 0.05, 0xb9bbbb)];
+                paint.bare = true;
+            }
+            // Hangnyeoul: upright white tiles, pale blue panels round the shafts between two
+            // steel rings. 39493, 39495, 39497, 39499 and 30302, 32495, 35249, 39494.
+            ("K3", "346") => {
+                paint.cladding = Some(Wall::Upright);
+                paint.shell = Some(Clad::Panel);
+                paint.column = Some(Column::Round);
+                paint.hoops = &[(0.7, 0.05, 0xb9bbbb), (2.3, 0.05, 0xb9bbbb)];
+                paint.bare = true;
+            }
+            // Daecheong: square cream tiles, orange ones round the shafts. 31214, 36572,
+            // 36573, 36577 and 29388, 29389, 36571, 36578.
+            ("K3", "347") => {
+                paint.cladding = Some(Wall::Square);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+                paint.bare = true;
+            }
+            // Irwon: square white tiles, upright ones round the shafts. 38591, 38592, 34395
+            // and 27762, 35076, 35078, 38593.
+            ("K3", "348") => {
+                paint.cladding = Some(Wall::Square);
+                paint.shell = Some(Clad::Tile);
+                paint.column = Some(Column::Round);
+                paint.bare = true;
+            }
+            // National Police Hospital and Ogeum: large glazed panels on walls and shafts.
+            // 32076, 38596, 38597, 38600, 41437 and 30387, 39768, 39772, 39773, 46962.
+            ("K3", "351" | "352") => {
+                paint.cladding = Some(Wall::Panel);
+                paint.shell = Some(Clad::Panel);
+                paint.hoops = PANEL_JOINTS;
+                paint.bare = true;
+            }
+            // Yangjeong: pale granite below the tiles, the green shafts reach the floor.
+            // 37827, 37828 and 31723.
+            ("Kc", "K125") => {
+                paint.shades.dado = Some(0xb5b3ae);
+                paint.dado_top = Some(1.15);
+                paint.clean = true;
+            }
+            // Dark stone round the feet of the columns. 45175, 6902 and 40519, 40521, 32999.
+            ("Kh", "K410" | "K417") => paint.pad = Some(Pad::Round),
             // Lamps lie across the hall. 24631, 47393 and 25880, 24585.
             ("Ke", "A02") => paint.lights = None,
             ("Ke", "A03") => paint.lights = Some(Lights::Strip),
@@ -753,6 +1104,40 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
         }
     }
     Some(paint)
+}
+/// Every hall of the EverLine has the same finish: grey glazed panels 0.6 m wide on the walls
+/// and the square columns, a cream ceiling with square lamps, pale granite with pinkish
+/// bands, steel gates with teal glass and boards in the colour of the station
+/// (18903 to 18911, 25069, 25072, 25073, 25107, 25301, 25727). Four lanes, more at
+/// Giheung. The shades are read off photographs in different light.
+fn everline_paint(id: &str) -> Paints {
+    Paints {
+        pattern: Pattern::Grid,
+        lights: Some(Lights::Panel),
+        column: Some(Column::Square),
+        shell: Some(Clad::Panel),
+        girth: Some(0.35),
+        clean: true,
+        gates: Some(Gates::Steel),
+        cladding: Some(Wall::Panel),
+        lanes: Some(if id == "Y110" { 5. } else { 3. }),
+        open: true,
+        bare: true,
+        shades: Shades {
+            wall: Some(0xaaa39d),
+            post: Some(0xaaa39d),
+            floor: Some(0xc2bfb8),
+            inlay: Some(0xa58f84),
+            ceiling: Some(0xddd3bd),
+            board: Some(super::korean_signs::everline_hue(id)),
+            counter: Some(0x34373b),
+            frame: Some(0xa9a69c),
+            rail: Some(0x5fa79b),
+            machine: Some(0x9a9fa0),
+            ..Shades::default()
+        },
+        ..Paints::default()
+    }
 }
 /// Extra height of a hall outside its gates.
 pub fn hall_rise(route: &str, id: &str) -> Option<f64> {
@@ -768,6 +1153,30 @@ fn bare_hall() -> Paints {
         shades: Shades { floor: Some(0xbab8b2), ..Shades::default() },
         ..Paints::default()
     }
+}
+/// Beige tiles, square tiled columns, blue boards and steel gates with violet
+/// tops at the airport maglev: 44093, 44096, 44105, 43791, 43221, 44035, 44039.
+fn maglev_look(paint: &mut Paints, id: &str) {
+    paint.cladding = Some(Wall::Panel);
+    paint.column = Some(Column::Square);
+    paint.shell = Some(Clad::Tile);
+    paint.girth = Some(0.42);
+    paint.lanes = Some(if id == "104" { 4. } else { 3. });
+    // Broad dark bands across at 102, lines both ways at 103 and 106.
+    paint.pattern = match id {
+        "102" => Pattern::Cross,
+        "103" | "106" => Pattern::Grid,
+        _ => Pattern::Plain,
+    };
+    paint.shades = Shades {
+        wall: Some(if id == "105" { 0xdcdcd0 } else { 0xe6e0d2 }),
+        floor: Some(if id == "102" { 0xa3a19d } else { 0xb9b6b0 }),
+        inlay: Some(0x424143),
+        post: Some(0xd2cab8),
+        board: Some(0x2a4fc4),
+        lid: Some(0x5a5fa6),
+        ..Shades::default()
+    };
 }
 /// Ceilings are lit by the floor, which turns them brown. Photographs show
 /// them nearly as pale as the walls.
@@ -888,6 +1297,15 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
     if turn {
         ends.reverse();
     }
+    // At its last station GTX-A runs one way only, and not to the station itself.
+    if !WEB_LOOK && route.starts_with("Ko") {
+        let own = &*st.stop.name;
+        if ends[0] == own {
+            ends[0] = ends[1];
+        } else if ends[1] == own {
+            ends[1] = ends[0];
+        }
+    }
     // Korail prints the whole beam navy, the number in a disc of the line colour.
     let rail = is_korail(line, code, st.outside);
     // Line 9 hangs charcoal beams with white lettering, and yellow for the way
@@ -897,11 +1315,11 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
     // hang white boards with a panel in the line colour (25211, 25403, 26823).
     let seven = route.starts_with("K7");
     let eight = route.starts_with("K8");
-    let old = seven && code < "751" || eight && code >= "810";
+    let old = seven && code < "751" || eight && code >= "810" && !super::stations::k8_south::dark_boards(code);
     // The Sillim line (45319, 45353, 45247) and GTX-A (6291, 43332, 20219) have
     // the same dark boards.
     let dark = matches!(route.as_bytes(), [b'K', b'7' | b'8' | b'n' | b'o', ..]);
-    let late = !old && dark || charcoal_boards(route, code) || jinjeop(route, code);
+    let late = !old && dark || charcoal_boards(route, code) || jinjeop(route, code) || super::stations::k5_centre::dark_beams(route, code);
     let shade = if seven {
         "#647a3c"
     } else if old {
@@ -931,6 +1349,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
     });
     let plain = beam == color;
     let red = route == "Kg";
+    let white = super::stations::k5_survey::white_beams(route, code);
     let circle = |p: &Pen, x: f64, r: f64| {
         p.begin_path();
         p.arc(x, 48., r, 0., PI * 2.);
@@ -958,7 +1377,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
                 write(p, end, 768. + s * 400., 48., 48., 230., "#fff", 700);
                 arrow(p, 768. + s * 690., 48., 30., PI, "#fff");
             }
-        } else if old {
+        } else if old || white {
             rect(p, "#f1f1ec", 0., 0., 1536., 96.);
             write(p, "타는 곳", 690., 48., 66., 250., INK, 700);
             write(p, "Tracks", 900., 48., 36., 140., INK, 500);
@@ -1001,6 +1420,9 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
     // The one over the gates of Incheon Line 2 is orange (19325, 27396, 33046).
     let ground = over.as_deref().or(board.as_deref()).unwrap_or(beam);
     let gates = sign(&format!("{id} gates"), 1536., 96., &|p| {
+        if white {
+            return super::stations::k5_survey::gate_beam(p, ends, short, color);
+        }
         rect(p, if red { "#26272b" } else { ground }, 0., 0., 1536., 96.);
         for (end, s) in ends.iter().zip([-1., 1.]) {
             let at = |u: f64| 768. + s * u;
@@ -1026,7 +1448,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
     let list = exit_numbers(c, st);
     let out = sign(&format!("{id} out"), 1024., 96., &|p| {
         let ink = if nine { "#ffc91c" } else { INK };
-        let dark = nine || late || amber;
+        let dark = nine || late && !super::stations::k8_end::white_way_out(code) || amber;
         if board.is_some() {
             rect(p, &way, 0., 0., 1024., 96.);
         } else {
@@ -1113,6 +1535,12 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
                 rect(p, color, x, y, w, h);
             }
         });
+    }
+    if super::stations::kw_ui::ours(route) {
+        machine = sign("Ui ticket front", 256., 512., &|p| super::stations::kw_ui::machine(p, "승차권 발매 · 충전"));
+    }
+    if super::stations::kw_gimpo::ours(route) {
+        machine = sign("Gimpo ticket front", 256., 512., &super::stations::kw_gimpo::tickets);
     }
     let office = if over.is_some() {
         sign("Hall office dark", 256., 64., &|p| {
@@ -2014,6 +2442,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let line = &b.course.line;
     let (code, id) = (&*line.code, &*st.stop.code);
     let mut paint = paint(code, id).unwrap_or_else(|| if hall.doors || hall.windows.is_some() || super::stations::gyeongui_rooms::over_tracks(code, id) { bare_hall() } else { Paints::default() });
+    if super::stations::maglev_hall::here(code) {
+        maglev_look(&mut paint, id);
+    }
     let rail = rail_hall(code, id);
     if let Some(rail) = rail {
         paint.shades.wall = rail.wall.or(paint.shades.wall);
@@ -2037,6 +2468,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             paint.open = false;
             paint.shades.booth = Some(color);
         }
+    }
+    // The tubes of Deungchon lie across the hall: 32396, 32397, 39311.
+    if !WEB_LOOK && code.starts_with("K9") && id == "909" {
+        paint.lights = None;
     }
     let paint = paint;
     let shades = &paint.shades;
@@ -2065,6 +2500,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     if let Some(own) = &rail_print {
         print.tracks = own.tracks;
         print.out = own.out;
+    }
+    if let Some([tracks, gates]) = rail_halls::neunggok_boards(b, st, swap) {
+        print.tracks = tracks;
+        print.gates = gates;
     }
     // Distance of both rows of columns from the walls.
     let over = line1_roofs::roof_of(code, id);
@@ -2256,6 +2695,21 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     }
     if hall.windows.is_none() {
         line2_halls::hall_walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::k6_centre::walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::k6_west::walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::k4_centre::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::k1i_survey::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::ki1_survey::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::ki1_centre::walls(b, id, hall, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::ki1_songdo::walls(b, id, hall, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::k1i_bupyeong::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::k1i_incheon::walls(b, id, hall, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::ki2_survey::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::ki2_south::walls(b, id, hall, top, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::k3_survey::walls(b, id, hall, top, facing, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::k1s_survey::walls(b, id, hall, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::k1s_anyang::walls(b, id, hall, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
+        super::stations::k1s_cheonan::walls(b, id, hall, &[0, 1].map(|i| whole_wall(&bays[i], a, z)));
         line2_halls::hall_pictures(b, id, hall, top, &bare);
     }
     if let Some(stripe) = shades.stripe.filter(|_| rail.is_none()) {
@@ -2265,7 +2719,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let sheets = Sheets(b);
     // Some halls have stone along the foot of the walls and columns.
     if let Some(dado) = shades.dado {
-        for (i, (x, s)) in [(left, 1.), (right, -1.)].into_iter().enumerate() {
+        // Tiles with an uneven edge stand there at Daegok.
+        let tiled = hall.windows.is_none() && super::stations::k3_survey::tiled_foot(b, id);
+        for (i, (x, s)) in [(left, 1.), (right, -1.)].into_iter().enumerate().filter(|_| !tiled) {
             for [p, q] in whole_wall(&bays[i], a, z) {
                 b.sweep(dado_key, p, q, &[P(x + s * 0.008, y + 0.13), P(x + s * 0.008, y + dado_top)], dado, dado_pitch, 3.2);
             }
@@ -2374,7 +2830,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let bright = |d: f64, _: f64, _: f64| roof_light * (2.2 + 0.12 * js::cos((d - gate) * PI / 1.5));
     let sheet = |u: f64, v: f64, l: f64, r: f64, h: f64, lid: Color| {
         let glow = Sweep { lum: Some(&bright), ..Sweep::default() };
-        let (deck, pitch) = if paint.boss || rail.is_some_and(|r| r.boss) { (CEILING_BOSS, BOSS_PITCH) } else { (CEILING, CEILING_PITCH) };
+        let boss = paint.boss || rail.is_some_and(|r| r.boss) || super::stations::k4_ansan::dished(code, id);
+        let (deck, pitch) = if boss { (CEILING_BOSS, BOSS_PITCH) } else { (CEILING, CEILING_PITCH) };
         b.sweep_with(deck, u, v, &[P(l, h), P(r, h)], lid, pitch, 1.5, glow);
     };
     let panels = |u: f64, v: f64, l: f64, r: f64, h: f64| sheet(u, v, l, r, h, lid);
@@ -2389,7 +2846,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         u_line_floor(b, hall, shades.inlay.unwrap_or(0x77756f));
     }
     let slats = if tall == 0. { slat_hall(code, id) } else { None };
-    let deck = hall_decks::deck(code, id).filter(|_| tall == 0.);
+    // The barrel of Bugae takes the place of its boards and of the disc.
+    let deck = hall_decks::deck(code, id).filter(|_| tall == 0. && arch.is_none());
     // Hoops and the disc hang below a whole ceiling.
     let recess = matches!(paint.crown, Some(Crown::Louver | Crown::Halo | Crown::Well | Crown::Eye));
     match &crown {
@@ -2478,6 +2936,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         nine_ceiling(b, id, &room)
     } else if own {
         own_ceiling(b, id, &room)
+    } else if super::stations::kx_gtx::slatted(b, id) {
+        super::stations::kx_gtx::ceiling(b, id, &room)
     } else if slats.is_some() || over == Some(Roof::Frame) {
         Some(Box::new(|_, _| true))
     } else if let Some(vault) = ribbed {
@@ -2561,7 +3021,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     }
     // Tiled parapets round the stairs, with a rail on top.
     // Halls open to the platform have glass round the opening (ui_atrium.rs).
-    let railed = open.is_none() && super::stations::line2_rest::balustrades(b, id, y, &wells, &holes);
+    let railed = open.is_none()
+        && (super::stations::line2_rest::balustrades(b, id, y, &wells, &holes) || super::stations::k4_south::rails(b, id, y, &wells, &holes));
     for (i, &[u, v]) in wells.iter().enumerate().filter(|_| open.is_none() && !railed) {
         for &[l, r] in &holes {
             // People come out at `way`, where the parapet ends.
@@ -2625,14 +3086,15 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         if fits(gate + 7.7, 2.) && bare(gate + 7.7, 2., 1) && hall.windows.is_none() {
             rail_halls::rail_notices(b, hall, own, gate + 7.7);
         }
-    } else {
+    } else if !super::stations::ku_survey::here(code) {
         hang(gate + 1.1, centre, y + 2.42, span, span / 16., None, Some(print.gates));
         hang(gate - 1.1, centre, y + 2.42, span * 0.72, span * 0.72 * 96. / 1024., Some(print.out), flush.is_some().then_some(print.tracks));
     }
     let ways: Vec<f64> = if open.is_some() { vec![centre] } else { flights.iter().map(|f| f.x).collect() };
     for x in ways {
         hang(w1 + 0.5, x, y + 2.45, 3.2, 0.3, Some(print.out), None);
-        b.face(print.tracks, w1 + 0.578, x, y + 2.45, 3.2, 0.2, PI, WHITE, 0.);
+        let change = if to_other_line(&b.course, st, x, own_stairs) { rail_halls::transfer_board(b, st) } else { None };
+        b.face(change.unwrap_or(print.tracks), w1 + 0.578, x, y + 2.45, 3.2, 0.2, PI, WHITE, 0.);
         if let Some([r0, _]) = rear {
             hang(r0 - 0.5, x, y + 2.45, 3.2, 0.3, None, Some(print.out));
             b.face(print.tracks, r0 - 0.578, x, y + 2.45, 3.2, 0.2, 0., WHITE, 0.);
@@ -2651,10 +3113,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             b.face(print.tracks, at + 0.078, x, y + 2.42, wide, wide / 16., PI, WHITE, 0.);
         }
         let whole = !vault && !own && !nine && over.is_none() && slats.is_none() && arch.is_none() && flush.is_none() && !paint.coffer && rise == 0.;
-        let flat = |d: f64, x: f64| whole && d < sky - 0.4 && crown.as_ref().is_none_or(|(_, oval)| !in_oval(oval, d, x, 0.7));
+        let flat = |d: f64, x: f64| whole && !super::stations::kx_gtx::covered(b, id, &room, x) && d < sky - 0.4 && crown.as_ref().is_none_or(|(_, oval)| !in_oval(oval, d, x, 0.7));
         hall_fittings(b, id, hall, &Overhead { roof: &roof, flat: &flat, rows: tubes, lane, posts: &posts });
     }
-    if rail.is_none() {
+    if rail.is_none() && !super::stations::ku_survey::here(code) {
         // Set into the board, so that it hides none of the words.
         let k = span / 8.8;
         let k = js::min(k, 0.87);
@@ -2670,8 +3132,12 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     // Ticket machines, prints and the network map along the walls.
     let cabinet = if let Some(machine) = shades.machine {
         machine
+    } else if super::stations::kw_ui::ours(code) {
+        0x5d6265
     } else if nine {
         0x9a9d9e
+    } else if super::stations::kw_gimpo::ours(code) {
+        0xa9adae
     } else if code == "Km" {
         0x7d6434
     } else if code == "Kb" {
@@ -2680,7 +3146,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     } else {
         0x24406f
     };
-    let count = rail.map_or(if small_hall(code, id, exits_known) { 2. } else { 4. }, |r| r.machines);
+    let count = rail.map_or(if code == "Kk" || super::stations::kw_ui::ours(code) || super::stations::kw_gimpo::ours(code) || small_hall(code, id, exits_known) { 2. } else { 4. }, |r| r.machines);
     if let Some(own) = &rail_print
         && fits(gate + 3. + (count - 1.) * 0.47, 1.2)
     {
@@ -2688,13 +3154,19 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     }
     // Seoul Metro runs Line 9 from Eonju on, with machines and offices of its own.
     let metro = nine && number > 925. && !WEB_LOOK;
+    // So does the Shinbundang Line.
+    let shin = super::stations::kn_survey::tickets(b, id, [left, y, gate + 2.55], count, fits)
+        || super::stations::kx_sillim::tickets(b, [left, y, gate + 2.55], fits)
+        || super::stations::kx_gtx::tickets(b, id, [left, y, gate + 2.55], fits);
+    // The Sillim Line hangs a lit board of its own and no advertisements (45354, 45294).
+    let sillim = super::stations::kx_sillim::ours(b);
     if metro {
         nine_late::tickets(b, left, y, gate + 2.55, fits);
         if fits(gate - 1.9, 0.4) && bare(gate - 1.9, 0.4, 0) {
             nine_late::adjuster(b, gate - 1.9, left, y);
         }
     }
-    for i in js::range(0., if metro { 0. } else { count }) {
+    for i in js::range(0., if metro || shin || super::stations::maglev_hall::here(code) || super::stations::ku_survey::here(code) { 0. } else { count }) {
         let d = gate + 3. + i * 0.94;
         if !fits(d, 0.45) {
             continue;
@@ -2710,7 +3182,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         b.box_(Mat::STEEL, d, x + s * 0.03, y + 1.55, 0.06, h + 0.1, w + 0.1, 0x5e666b);
         b.face(key, d, x + s * 0.078, y + 1.55, w, h, s * HALF, WHITE, 0.);
     };
-    if hall.windows.is_none() && paint.garden != Some(Garden::Basin) {
+    if hall.windows.is_none() && !sillim && !super::stations::kx_gtx::ours(b) && paint.garden != Some(Garden::Basin) {
         board(gate + 9.6, 1., labels.map, 4.4, 1.1);
     }
     board(gate - 4.4, -1., labels.map, 4.4, 1.1);
@@ -2723,7 +3195,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         let runs = [0, 1].map(|i| whole_wall(&bays[i], a, hall.windows.map_or(z, |w| w[i][0])));
         super::stations::seohae_halls::seohae_hall(b, id, &room, &posts, &runs);
     }
-    if hall.windows.is_none() && !art && rail.is_none() {
+    if hall.windows.is_none() && !art && !sillim && rail.is_none() {
         for i in 0..labels.ads.len() {
             let ad = labels.ads[(i + turn) % labels.ads.len()];
             let d = gate + 5.6 + i as f64 * 2.1;
@@ -2733,7 +3205,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             }
         }
     }
-    for (i, &ad) in labels.ads[1..3].iter().enumerate().filter(|_| rail.is_none() && !paint.leaning) {
+    for (i, &ad) in labels.ads[1..3].iter().enumerate().filter(|_| rail.is_none() && !paint.leaning && !sillim) {
         board(gate - 3.4 - i as f64 * 2.1, 1., ad, 1.5, 1.5);
     }
     let up = y + hall.climb() * RISER;
@@ -2743,16 +3215,76 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     super::stations::line2_rest::hall(b, id, &above);
     super::stations::line1_jongno_sites::hall(b, id, &above);
     super::stations::line1_rest::hall(b, id, &above);
+    super::stations::k6_survey::hall(b, id, &above);
+    super::stations::k9_survey::hall(b, id, &above);
+    super::stations::k9_west::hall(b, id, &above);
+    super::stations::k9_centre::hall(b, id, &above);
+    super::stations::k9_east::hall(b, id, &above);
+    super::stations::k9_end::hall(b, id, &above);
+    super::stations::k8_survey::hall(b, id, &above);
+    super::stations::k8_end::hall(b, id, &above);
+    super::stations::k8_south::hall(b, id, &above);
+    super::stations::k1n_survey::hall(b, id, &above);
+    super::stations::k7_survey::hall(b, id, &above);
+    super::stations::k7_east::hall(b, id, &above);
+    super::stations::k7_river::hall(b, id, &above);
+    super::stations::k7_south::hall(b, id, &above);
+    super::stations::k7_west::hall(b, id, &above);
+    super::stations::k7_bucheon::hall(b, id, &above);
+    super::stations::k7_end::hall(b, id, &above);
+    super::stations::k6_end::hall(b, id, &above);
+    super::stations::k1n_north::hall(b, id, &above);
+    super::stations::k1n_far::hall(b, id, &above);
+    super::stations::k1i_survey::hall(b, id, &above);
+    super::stations::ki1_survey::hall(b, id, &above);
+    super::stations::ki1_north::hall(b, id, &above);
+    super::stations::ki1_centre::hall(b, id, &above);
+    super::stations::ki1_songdo::hall(b, id, &above);
+    super::stations::ki_survey::hall(b, id, &above);
+    super::stations::ki_south::hall(b, id, &above);
+    super::stations::k1i_bupyeong::hall(b, id, &above);
+    super::stations::k1i_incheon::hall(b, id, &above);
+    super::stations::ki2_survey::hall(b, id, &above);
+    super::stations::ki2_centre::hall(b, id, &above);
+    super::stations::ki2_south::hall(b, id, &above);
+    super::stations::k1s_survey::hall(b, id, &above);
+    super::stations::k1s_anyang::hall(b, id, &above);
+    super::stations::k1s_cheonan::hall(b, id, &above);
     super::stations::shinbundang_sites::hall(b, id, &above);
+    super::stations::kn_survey::hall(b, id, &above);
+    super::stations::kn_suji::hall(b, id, &above);
+    super::stations::kx_sillim::hall(b, id, &above);
+    super::stations::kx_gtx::hall(b, id, &above, &room);
     super::stations::bundang_sites::hall(b, id, &above);
+    super::stations::ksb_survey::hall(b, id, &above);
+    super::stations::ksb_bundang::hall(b, id, &above);
+    super::stations::kw_ui::hall(b, id, &above);
+    super::stations::kw_gimpo::hall(b, id, &above);
+    super::stations::ksb_yongin::hall(b, id, &above);
+    super::stations::ksb_suwon::hall(b, id, &above);
+    super::stations::ksb_incheon::hall(b, id, &above);
     super::stations::gyeongchun_sites::hall(b, id, &above, [x0, x1], count);
     super::stations::gyeongchun_rooms::hall(b, id, &above, count);
     super::stations::arex_city_sites::hall(b, id, &above);
+    super::stations::ka_survey::hall(b, id, &above);
+    super::stations::ka_airport::hall(b, id, &above);
     super::stations::gyeongui_sites::hall(b, id, &above);
     super::stations::gyeongui_rooms::hall(b, st, &above);
     super::stations::jungang_sites::hall(b, id, &above);
     super::stations::jungang_rooms::hall(b, id, &above);
+    super::stations::wangsimni_room::hall(b, id, &above);
+    super::stations::k4_survey::hall(b, id, &above, &room);
+    super::stations::k4_north::hall(b, id, &above);
+    super::stations::k4_centre::hall(b, id, &above);
+    super::stations::k4_south::hall(b, id, &above);
+    super::stations::k4_gwacheon::hall(b, id, &above);
+    super::stations::k4_dongjak::hall(b, id, &above);
+    super::stations::k4_ansan::hall(b, id, &above);
     super::stations::line1_east_sites::hall(b, id, &above);
+    super::stations::k3_survey::hall(b, id, &above, &room);
+    super::stations::k5_survey::hall(b, id, &above);
+    super::stations::ku_survey::hall(b, st, &above);
+    super::stations::maglev_hall::hall(b, id, &above);
     line_hall(b, (code.get(..2).unwrap_or(code), id), &room, &posts, &ways);
     if !crate::material::WEB_LOOK {
         line56_hall(b, (code.get(..2).unwrap_or(code), id), &room, tall);
@@ -2801,7 +3333,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
 /// A darker border and bands across the open area. `landing` is where the
 /// openings in the floor end.
 fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landing: f64) {
-    let &Hall { y, a, z, gate, left, right, well: [w0, w1], .. } = hall;
+    let &Hall { y, a, z, gate, left, right, .. } = hall;
     let color = paint.shades.inlay.unwrap_or(0x77756f);
     let band = |u: f64, v: f64, l: f64, r: f64| b.sweep(stone, u, v, &[P(l, y + 0.004), P(r, y + 0.004)], color, slabs, 3.2);
     let l0 = left + 0.42;
@@ -2811,13 +3343,27 @@ fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landin
         Pattern::Scatter | Pattern::Plain | Pattern::Net | Pattern::Blocks | Pattern::Motley | Pattern::Lattice | Pattern::Studs | Pattern::Knots | Pattern::Steps | Pattern::Streaks | Pattern::Splints
     );
     if !borderless {
+        // It stops at the openings of the stairs, as the floor does.
+        let mut wells: Vec<[f64; 2]> = if hall.doors { vec![] } else { hall.wells().collect() };
+        js::sort_by(&mut wells, |p, q| p[0] - q[0]);
+        let holes = hall.holes();
         for [l, r] in [[left, l0], [r0, right]] {
-            if hall.open.is_some() {
-                band(a, w0, l, r);
-                band(w1, z, l, r);
-            } else {
-                band(a, z, l, r);
+            let mut from = a;
+            for &[u, v] in &wells {
+                band(from, u, l, r);
+                let mut x = l;
+                for &[p, q] in &holes {
+                    if js::min(p, r) > x + 0.01 {
+                        band(u, v, x, js::min(p, r));
+                    }
+                    x = js::max(x, q);
+                }
+                if r > x + 0.01 {
+                    band(u, v, x, r);
+                }
+                from = v;
             }
+            band(from, z, l, r);
         }
     }
     let bands = paint.spot.is_none() && matches!(paint.pattern, Pattern::Cross | Pattern::Grid);
@@ -3194,6 +3740,8 @@ fn columns(
     let middle = crown.as_ref().filter(|(kind, _)| matches!(kind, Crown::Halo | Crown::Drop)).map(|c| &c.1);
     let mut posts = vec![];
     let nine = b.course.line.code.starts_with("K9");
+    // Samjeon: square ones with round corners (30189, 32322, 33791, 39178).
+    let soft = !WEB_LOOK && nine && id == "931";
     if paint.column == Some(Column::None) || nine && nine_clear(id) {
         return posts;
     }
@@ -3253,7 +3801,9 @@ fn columns(
                     continue;
                 }
                 let part = |key: Mat, at: f64, tall: f64, grow: f64, color: u32| {
-                    if eight {
+                    if soft {
+                        super::stations::k9_east::soft_shaft(b, key, [d, x], at, r + grow, tall, color);
+                    } else if eight {
                         b.octagon(key, d, x, at, r + grow, tall, color);
                     } else if round {
                         b.pole(key, d, x, at, r + grow, tall, color);
@@ -3285,7 +3835,7 @@ fn columns(
                     // Large panels over a metal foot, with open joints between them.
                     part(Mat::STEEL, y + 0.075, 0.15, 0.012, foot);
                     for at in [0.95, 1.75, 2.55].into_iter().filter(|_| !faced) {
-                        if round {
+                        if round && !soft {
                             b.hoop(Mat::BASE, d, x, y + at, r + 0.004, 0.014, 0x8c8f90);
                         } else {
                             part(Mat::BASE, y + at, 0.014, 0.004, 0x8c8f90);
@@ -3298,11 +3848,12 @@ fn columns(
                 }
                 part(Mat::STEEL, y + h - 0.04, 0.08, 0.02, 0x9a9c9d);
                 line2_halls::shaft(b, id, posts.len(), [d, x, y], r, h);
+                super::stations::k3_survey::shaft(b, id, [d, x, y], r, h);
                 // Joints of the curved panels.
                 if nine {
                     nine_column(b, id, d, x, y, r, h, round && !faced);
                 }
-                let smooth = nine && id == "935" || plain_shaft(id);
+                let smooth = nine && id == "935" || plain_shaft(id) || !WEB_LOOK && b.course.line.code.starts_with("K3") && matches!(id, "311" | "313");
                 if !smooth && shades.foot.is_none() && !eight && !faced && dress.finish.clad == Clad::Panel && dress.round {
                     for at in [0.75, 1.48, 2.21] {
                         part(Mat::STEEL, y + at, 0.014, 0.004, 0x77787a);
@@ -3356,7 +3907,7 @@ fn columns(
                         }
                     }
                 }
-                if let Some(dado) = shades.dado.filter(|_| !paint.clean) {
+                if let Some(dado) = shades.dado.filter(|_| !paint.clean && !super::stations::k3_survey::tiled_foot(b, id)) {
                     let top = paint.dado_top.unwrap_or(1.2);
                     part(if paint.marbled { mat("post-marble") } else { Mat::BASE }, y + (0.14 + top) / 2., top - 0.14, 0.004, dado);
                 }

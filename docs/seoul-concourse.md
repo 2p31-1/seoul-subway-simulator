@@ -503,3 +503,48 @@
 | 선바위 435 | 벽과 기둥의 초록 줄, 갈색 아랫단 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222721726011) |
 | 대공원 437 | 기둥의 붉은 기를 줄임 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222721735668) |
 | 과천 438 | 기둥의 가는 분홍 띠 다섯 줄, 벽의 주황·분홍 줄 | [사진 1](https://m.blog.naver.com/digmon2001/220197525102), [사진 2](https://m.blog.naver.com/qkrtmdwns0x/222721760644) |
+
+## 역마다 사진과 견준 것
+
+역마다 사진을 코드와 견주어 다른 것만 고쳤다. 근거가 된 사진의 원장 번호는 각 파일의 주석에 있다. 물건의 종류와 색은 사진에서 보았고 **크기와 자리는 추정이다.** 벽에 빈자리가 없으면 물건이 놓이지 않는다. 글씨, 무늬, 그림은 새로 만들었고 실제 작품의 도안이 아니다.
+
+| 구간 | 파일 | 넣은 것 |
+|---|---|---|
+| 1호선 회기~녹양 | [`k1n_survey.rs`](../native/metal/src/port/scene/stations/k1n_survey.rs), [`k1n_north.rs`](../native/metal/src/port/scene/stations/k1n_north.rs) | 대합실의 시설과 벽, 녹천 1·2번 출구의 벽돌 벽 |
+| 1호선 양주~연천 | [`k1n_far.rs`](../native/metal/src/port/scene/stations/k1n_far.rs) | 벽과 기둥 색, 가게와 창구, 책 빌리는 기계, 청산 화장실의 색판, 도봉 3번 출구의 벽돌 정면 |
+| 3호선 대화~무악재 | [`k3_survey.rs`](../native/metal/src/port/scene/stations/k3_survey.rs), [`k3_north.rs`](../native/metal/src/port/scene/stations/k3_north.rs) | 원흥·삼송 출구의 유리 지붕, 연신내 7번 출구의 집, 구파발의 마름모 벽돌, 홍제의 줄무늬, 녹번의 벽화, 무악재의 파란 띠와 팔각 의자 |
+| 4호선 진접~동대문 | [`k4_survey.rs`](../native/metal/src/port/scene/stations/k4_survey.rs), [`k4_north.rs`](../native/metal/src/port/scene/stations/k4_north.rs) | 진접선 출구 지붕 세 가지, 노원 10번·수유·쌍문 출구 지붕, 진접의 돌벽, 오남의 색유리, 미아의 하늘색 관, 혜화의 액자 벽, 불암산의 벽돌 난간 |
+| 5호선 방화~광화문 | [`k5_survey.rs`](../native/metal/src/port/scene/stations/k5_survey.rs), [`k5_west.rs`](../native/metal/src/port/scene/stations/k5_west.rs), [`k5_centre.rs`](../native/metal/src/port/scene/stations/k5_centre.rs) | 흰 방면판과 개찰구 위 판, 발산과 까치산의 개찰구 천장, 오목교의 격자, 양평의 덕트, 영등포시장의 그물 천장과 화단 의자 |
+| 6호선 응암~증산 | [`k6_survey.rs`](../native/metal/src/port/scene/stations/k6_survey.rs) | 둘째 역 이름, 응암 승강장의 타일 벽체, 응암·연신내 계단 위의 낮아지는 천장, 독바위 1번 출구의 반원 지붕 |
+| 7호선 장암~중곡 | [`k7_survey.rs`](../native/metal/src/port/scene/stations/k7_survey.rs), [`k7_east.rs`](../native/metal/src/port/scene/stations/k7_east.rs) | 마들의 지하보도 지붕, 노원 3번 출구의 초록 유리, 중계의 흰 틀과 트러스, 하계의 강철 띠, 태릉입구의 공 조형물, 사가정 1번 출구의 색유리 지붕 |
+| 8호선 별내~천호 | [`k8_survey.rs`](../native/metal/src/port/scene/stations/k8_survey.rs) | 별내~암사역사공원 승강장의 안전구역, 대합실의 세로 안내판과 시설, 암사역사공원의 격자 벽 |
+| 경의중앙선 문산~강매 | [`kcw_survey.rs`](../native/metal/src/port/scene/stations/kcw_survey.rs), [`kcw_goyang.rs`](../native/metal/src/port/scene/stations/kcw_goyang.rs) | 승강장의 방향판과 출구, 백마의 유리 처마, 풍산의 역사 높이 |
+| 1호선 남쪽 | [`k1s_anyang.rs`](../native/metal/src/port/scene/stations/k1s_anyang.rs), [`k1s_cheonan.rs`](../native/metal/src/port/scene/stations/k1s_cheonan.rs), [`k1s_survey.rs`](../native/metal/src/port/scene/stations/k1s_survey.rs) | 대합실의 시설과 벽, 승강장 시설 |
+| 경인선 | [`k1i_bupyeong.rs`](../native/metal/src/port/scene/stations/k1i_bupyeong.rs), [`k1i_incheon.rs`](../native/metal/src/port/scene/stations/k1i_incheon.rs), [`k1i_survey.rs`](../native/metal/src/port/scene/stations/k1i_survey.rs) | 대합실의 시설과 벽, 승강장 시설 |
+| 3호선 남은 역 | [`k3_centre.rs`](../native/metal/src/port/scene/stations/k3_centre.rs), [`k3_end.rs`](../native/metal/src/port/scene/stations/k3_end.rs), [`k3_south.rs`](../native/metal/src/port/scene/stations/k3_south.rs) | 대합실의 시설과 벽, 출구 지붕 |
+| 4호선 남은 역 | [`k4_ansan.rs`](../native/metal/src/port/scene/stations/k4_ansan.rs), [`k4_centre.rs`](../native/metal/src/port/scene/stations/k4_centre.rs), [`k4_dongjak.rs`](../native/metal/src/port/scene/stations/k4_dongjak.rs), [`k4_gwacheon.rs`](../native/metal/src/port/scene/stations/k4_gwacheon.rs), [`k4_south.rs`](../native/metal/src/port/scene/stations/k4_south.rs) | 출구 지붕, 대합실의 시설, 동작 대합실의 타일 벽 |
+| 5호선 동쪽 | [`k5_east.rs`](../native/metal/src/port/scene/stations/k5_east.rs), [`k5_hanam.rs`](../native/metal/src/port/scene/stations/k5_hanam.rs), [`k5_macheon.rs`](../native/metal/src/port/scene/stations/k5_macheon.rs), [`k5_river.rs`](../native/metal/src/port/scene/stations/k5_river.rs) | 대합실의 시설과 벽, 출구 지붕 |
+| 6호선 남은 역 | [`k6_centre.rs`](../native/metal/src/port/scene/stations/k6_centre.rs), [`k6_east.rs`](../native/metal/src/port/scene/stations/k6_east.rs), [`k6_end.rs`](../native/metal/src/port/scene/stations/k6_end.rs), [`k6_west.rs`](../native/metal/src/port/scene/stations/k6_west.rs) | 대합실의 시설과 벽, 출구 지붕 |
+| 7호선 남은 역 | [`k7_bucheon.rs`](../native/metal/src/port/scene/stations/k7_bucheon.rs), [`k7_end.rs`](../native/metal/src/port/scene/stations/k7_end.rs), [`k7_river.rs`](../native/metal/src/port/scene/stations/k7_river.rs), [`k7_south.rs`](../native/metal/src/port/scene/stations/k7_south.rs), [`k7_west.rs`](../native/metal/src/port/scene/stations/k7_west.rs) | 대합실의 시설과 벽, 출구 지붕 |
+| 8호선 남은 역 | [`k8_end.rs`](../native/metal/src/port/scene/stations/k8_end.rs), [`k8_south.rs`](../native/metal/src/port/scene/stations/k8_south.rs) | 대합실의 시설과 출구 |
+| 9호선 | [`k9_centre.rs`](../native/metal/src/port/scene/stations/k9_centre.rs), [`k9_east.rs`](../native/metal/src/port/scene/stations/k9_east.rs), [`k9_end.rs`](../native/metal/src/port/scene/stations/k9_end.rs), [`k9_survey.rs`](../native/metal/src/port/scene/stations/k9_survey.rs), [`k9_west.rs`](../native/metal/src/port/scene/stations/k9_west.rs) | 대합실의 시설과 벽, 출구 지붕 |
+| 경의중앙선 서울과 동쪽 | [`kce_east.rs`](../native/metal/src/port/scene/stations/kce_east.rs), [`kce_end.rs`](../native/metal/src/port/scene/stations/kce_end.rs), [`kce_far.rs`](../native/metal/src/port/scene/stations/kce_far.rs), [`kce_survey.rs`](../native/metal/src/port/scene/stations/kce_survey.rs), [`kcw_seoul.rs`](../native/metal/src/port/scene/stations/kcw_seoul.rs) | 승강장 시설과 대합실 |
+| 경춘선 | [`kf_chuncheon.rs`](../native/metal/src/port/scene/stations/kf_chuncheon.rs), [`kf_survey.rs`](../native/metal/src/port/scene/stations/kf_survey.rs) | 승강장 시설과 대합실 |
+| 경강선 | [`kh_survey.rs`](../native/metal/src/port/scene/stations/kh_survey.rs) | 승강장 시설과 역사 앞면 |
+| 서해선 | [`ki_south.rs`](../native/metal/src/port/scene/stations/ki_south.rs), [`ki_survey.rs`](../native/metal/src/port/scene/stations/ki_survey.rs) | 승강장 시설과 문 위 인쇄, 대합실 |
+| 수인분당선 | [`ksb_bundang.rs`](../native/metal/src/port/scene/stations/ksb_bundang.rs), [`ksb_incheon.rs`](../native/metal/src/port/scene/stations/ksb_incheon.rs), [`ksb_suwon.rs`](../native/metal/src/port/scene/stations/ksb_suwon.rs), [`ksb_survey.rs`](../native/metal/src/port/scene/stations/ksb_survey.rs), [`ksb_yongin.rs`](../native/metal/src/port/scene/stations/ksb_yongin.rs) | 대합실의 시설과 벽 그림, 출구 지붕 |
+| 신분당선 | [`kn_suji.rs`](../native/metal/src/port/scene/stations/kn_suji.rs), [`kn_survey.rs`](../native/metal/src/port/scene/stations/kn_survey.rs) | 발매기와 안내센터, 의자, 출구 지붕 |
+| 인천1호선 | [`ki1_centre.rs`](../native/metal/src/port/scene/stations/ki1_centre.rs), [`ki1_north.rs`](../native/metal/src/port/scene/stations/ki1_north.rs), [`ki1_songdo.rs`](../native/metal/src/port/scene/stations/ki1_songdo.rs), [`ki1_survey.rs`](../native/metal/src/port/scene/stations/ki1_survey.rs) | 대합실의 시설과 고리 천장, 출구 지붕 |
+| 인천2호선 | [`ki2_centre.rs`](../native/metal/src/port/scene/stations/ki2_centre.rs), [`ki2_south.rs`](../native/metal/src/port/scene/stations/ki2_south.rs), [`ki2_survey.rs`](../native/metal/src/port/scene/stations/ki2_survey.rs) | 대합실의 시설과 색 벽판 |
+| 공항철도 | [`ka_airport.rs`](../native/metal/src/port/scene/stations/ka_airport.rs), [`ka_survey.rs`](../native/metal/src/port/scene/stations/ka_survey.rs) | 대합실의 시설, 기둥 이름판, 출구 지붕 |
+| 우이신설선 | [`kw_ui.rs`](../native/metal/src/port/scene/stations/kw_ui.rs) | 대합실의 시설과 출구 지붕 |
+| 김포골드라인 | [`kw_gimpo.rs`](../native/metal/src/port/scene/stations/kw_gimpo.rs) | 대합실의 시설과 출구 지붕 |
+| 자기부상철도 | [`ka_maglev.rs`](../native/metal/src/port/scene/stations/ka_maglev.rs) | 역사 바깥과 승강장 바닥 |
+| 의정부경전철 | [`ku_survey.rs`](../native/metal/src/port/scene/stations/ku_survey.rs) | 안전문과 대합실 |
+| 용인에버라인 | [`ku_yongin.rs`](../native/metal/src/port/scene/stations/ku_yongin.rs) | 안전문과 승강장 |
+| 신림선 | [`kx_sillim.rs`](../native/metal/src/port/scene/stations/kx_sillim.rs) | 승강장과 대합실, 출구 지붕 |
+| GTX-A | [`kx_gtx.rs`](../native/metal/src/port/scene/stations/kx_gtx.rs) | 승강장 안내판과 대합실, 출구 지붕 |
+
+사진이 모자라 짐작한 것: 5호선 방화 쪽 방면판의 글은 까치산과 신길만 읽었고 다른 역은 같다고 보았다. 진접 5·6번 출구는 3·4번과 같다고 보았다. 태릉입구의 조형물은 실제로 대합실 한가운데 있으나 점자 길을 피해 옆에 작게 세웠다.
+
+담지 않은 것: 7호선 장암의 새 승강장, 동구릉과 암사역사공원의 두 층 높이 대합실, 장자호수공원의 움푹한 입구 마당, 좌표가 없는 출구(별내 3·5·6·7번, 태릉입구 2번, 중곡 4번, 불광 2번, 홍제 1번, 도봉 2번, 전곡 3번 등).

@@ -943,6 +943,9 @@ impl Art {
     fn wayfinding(&self, p: &Pen, i: usize) {
         let side = if i % 2 == 1 { 1. } else { -1. };
         let up = self.yeoju() || (if i < 2 { self.course.dir } else { -self.course.dir }) < 0.;
+        if up && self.code() == "K418" && super::stations::kh_survey::bubal_up(p, side) {
+            return;
+        }
         if !up && self.code() == "K418" {
             return self.bubal_way(p, side);
         }
@@ -1296,7 +1299,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     };
     let north = st.outside && (route.starts_with("Kc") || route.starts_with("Kf"));
     let refuge = north && (st.siding.as_deref() == Some("inner") || route == "Kc" && code == "K120");
-    let paired = isle && matches!(st.siding.as_deref(), Some("outer" | "middle")) || refuge;
+    let paired = isle && matches!(st.siding.as_deref(), Some("outer" | "middle")) || refuge || super::stations::k6_survey::block_at(route, code).is_some() || super::stations::k6_west::bored(route, code);
     // Korail hangs the board of a side platform between the columns, so it is
     // read from the railing as well (218 and 640 Oksu, 33405 Sangcheon).
     let hung = korail && st.outside && st.layout.as_deref() != Some("island") && ["K1", "K4", "Kc", "Kf"].iter().any(|l| route.starts_with(l));
@@ -1320,7 +1323,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let two_faced = jayang || city_hall || art.column.is_some();
     let far_pole =
         m.make_if(two_faced, "column-back", col_size, 0.71, |a, p| a.pillar(p, a.next.as_ref(), a.prev.as_ref())).unwrap_or(pole);
-    let upright = m.make_if(north && code != "K114" || blue_strips(route, code), "upright", (256, 848), 0.71, |a, p| a.ko.upright(p));
+    let upright = m.make_if((north && code != "K114" || blue_strips(route, code)) && !super::stations::kce_survey::bare_posts(route, code), "upright", (256, 848), 0.71, |a, p| a.ko.upright(p));
     // Stations without a lane still have boards over the track of the trains back.
     let alone = korail && st.outside && !crate::seoul::map::has_far(line);
     let boards = art.boards.as_ref().map(|boards| {
@@ -1369,7 +1372,8 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     // Lines whose fit-out hangs signs over the platform of the other track.
     let across = matches!(route, "Kd" | "Kg" | "Kh" | "Ko" | "KoS") && !st.outside || route == "Kk";
     // The Ui-Sinseol board is mirrored on its other face, see korean_signs.rs.
-    let far_platform = if matches!(route, "Kl" | "Kp") {
+    // So is that of the Gimpo Goldline, see `hang` in fitout.rs.
+    let far_platform = if matches!(route, "Kl" | "Kp") || !crate::material::WEB_LOOK && route == "Km" && !st.outside {
         Some(m.make("platform-back", (1280, 256), 1.23, |a, p| {
             a.ko.platform(p, &a.number, a.next.as_ref(), &a.last, a.course.dir, true);
         }))
@@ -1382,9 +1386,11 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         })
         .or(nine.map(|n| n.far_platform))
     };
-    // The other platform of the maglev names the other end of the line.
+    // The other platform of the maglev names the other end of the line, and so
+    // does that of the Gimpo Goldline.
+    let other_way = route == "Kp" && code != "101" || !crate::material::WEB_LOOK && route == "Km" && !st.outside;
     let mut back = |id: &'static str, far: bool| {
-        m.make_if(route == "Kp" && code != "101", id, (1280, 256), 1.23, move |a, p| {
+        m.make_if(other_way, id, (1280, 256), 1.23, move |a, p| {
             a.ko.platform(p, &a.number, a.prev.as_ref(), &a.course.stations[0].stop, -a.course.dir, far);
         })
     };
@@ -1489,7 +1495,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         && st.outside
         || cheongnyangni(route, code)
     {
-        m.make("exterior", (1280, 256), PLAIN, |a, p| a.ko.station_face(p))
+        m.make("exterior", super::stations::kh_survey::face_size(code), PLAIN, |a, p| a.ko.station_face(p))
     } else {
         name
     };

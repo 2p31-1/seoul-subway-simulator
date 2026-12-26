@@ -18,9 +18,11 @@ const GREY: Ink = css("#45434a");
 /// The Chinese characters in front of the kana.
 fn hanja(station: &str) -> &'static str {
     let text = readings(station).unwrap_or_default();
-    // Every ideograph of the list is in one of these blocks.
-    let han =
-        |c: char| matches!(c, '々' | '〇' | '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '·');
+    // Every ideograph of the list is in one of these blocks. Yangjae Citizen's
+    // Forest ends in Hangul (#7910).
+    let han = |c: char| {
+        matches!(c, '々' | '〇' | '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '가'..='힣' | '·')
+    };
     &text[..text.find(|c| !han(c)).unwrap_or(text.len())]
 }
 // Small connecting-line mark on the map and inside station capsules.

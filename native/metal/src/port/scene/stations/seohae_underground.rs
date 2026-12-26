@@ -10,6 +10,7 @@
 use super::fit_out::*;
 use super::wonjong::wonjong_interior;
 use crate::course::{Course, Platform};
+use crate::material::WEB_LOOK;
 use crate::scene::geometry::Batch;
 use crate::scene::open_station::Apron;
 use crate::scene::signs::Signs;
@@ -25,7 +26,11 @@ const USUAL: Plan = Plan {
     floor: Some(Floor::Bands),
     ..PLAN
 };
+/// Guide line past the stairs (6632, 6633; 6628, 7160, 7175; 7092, 29470, 45615).
+const GUIDE: Option<f64> = if WEB_LOOK { None } else { Some(1.75) };
 const GREY: Plan = Plan {
+    // Round air outlets (5779, 6638, 4369, 7458, 46555, 46556, 46557, 46558).
+    cowls: !WEB_LOOK,
     color: Some(0x9c9c99),
     lamps: &[(Lamp::Long, 1.7, 2.8), (Lamp::Disc, 2.7, 2.8), (Lamp::Long, 4.5, 2.8)],
     ..USUAL
@@ -40,17 +45,18 @@ pub fn seohae_underground(c: &Course, st: &Platform) -> Option<Interior> {
     }
     let enamel = |color, base| Some(Post { base: Some(base), ..Post::new(Kind::Enamel, color) });
     Some(Interior::Usual(match code {
-        "S13" => Plan { posts: enamel(0x989a99, 0xaaadad), ..GREY },
+        "S13" => Plan { stripes: if WEB_LOOK { &[] } else { &[(0.13, 0.75, 0xdad8d3)] }, posts: enamel(0x989a99, 0xaaadad), ..GREY },
         // Only the lowest row of panels is white (#2894, #5778).
-        "S15" => Plan { color: Some(0xa9a9a6), stripes: &[(0.13, 0.75, 0xdad8d3)], posts: Some(Post::new(Kind::Panel, 0xdcd7d2)), ..GREY },
-        "S16" => Plan { dado: Some((0.78, 0x5a5b5e)), ..USUAL },
+        "S15" => Plan { color: Some(0xa9a9a6), stripes: &[(0.13, 0.75, 0xdad8d3)], posts: Some(Post::new(Kind::Panel, if WEB_LOOK { 0xdcd7d2 } else { 0xa9a9a6 })), lane: GUIDE, ..GREY },
+        "S16" => Plan { dado: Some((0.78, 0x5a5b5e)), lane: GUIDE, ..USUAL },
         "S20" => Plan { posts: Some(Post::new(Kind::Panel, 0xdfdcd9)), ..USUAL },
         "S22" => Plan { posts: enamel(0xe4e3e1, 0xb4b7b6), ..USUAL },
         "S24" => Plan { posts: enamel(0xe2e1de, 0xb4b7b6), ..USUAL },
         "S26" => Plan { dado: Some((0.78, 0xb4b2af)), lane: Some(1.75), ..USUAL },
         "S17" | "S25" => Plan { atlas: true, ..USUAL },
         "S27" => Plan { atlas: true, strip: Some(0xd18a2c), ..USUAL },
-        "S18" | "S19" | "S23" | "S28" => USUAL,
+        "S19" => Plan { lane: GUIDE, ..USUAL },
+        "S18" | "S23" | "S28" => USUAL,
         _ => return None,
     }))
 }

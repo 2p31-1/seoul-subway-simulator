@@ -89,8 +89,9 @@ impl Site<'_> {
             b.box_(Mat::BASE, self.d((u + w) / 2.), self.x(v + 0.006), ground + h, 0.012, 0.03, w - u, color);
         }
     }
-    fn gate(&self, labels: &Signs, u: f64, v: f64, h: f64, w: f64) {
-        gate_board(self.b, labels.entrance, self.d(u), self.x(v), self.plot.ground + h, w, self.plot.s);
+    fn gate(&self, labels: &Signs, number: &str, u: f64, v: f64, h: f64, w: f64) {
+        let key = super::kh_survey::door(self.b, labels.entrance, self.plot.d, number);
+        gate_board(self.b, key, self.d(u), self.x(v), self.plot.ground + h, w, self.plot.s);
     }
     /// Letters on a white louvred frame above the roof. It faces the street, or
     /// along the building when `end` is 1 (right) or -1 (left).
@@ -116,7 +117,7 @@ impl Site<'_> {
         } else {
             0.
         };
-        self.b.face(key, self.d(fu), self.x(fv), self.plot.ground + fh, w, w * 0.2, yaw, 0xffffff, 0.);
+        self.b.face(key, self.d(fu), self.x(fv), self.plot.ground + fh, w, w * super::kh_survey::face_share(self.b, self.plot.d), yaw, 0xffffff, 0.);
     }
     /// Bus shelter or covered walk: a flat roof on two rows of posts.
     fn shelter(&self, u: f64, w: f64, v: f64, o: f64, h: f64, post: u32, roof: u32, key: Mat) {
@@ -200,7 +201,7 @@ fn icheon(e: &Site, labels: &Signs) {
         e.quad(Mat::PAINT, [[u + o, 1.7, 0.], [u + o * 1.9, -0.1, 0.], [u + o * 1.6, -0.1, 4.7], [u + o * 0.5, 1.7, 4.7]], 0xd9ab3e, 1.);
     }
     e.block(Mat::PAINT, 4.6, 14.4, -0.4, 1.7, 4.4, 5., 0xd2a336);
-    e.gate(labels, 9.5, 0.5, 3.85, 6.4);
+    e.gate(labels, "1", 9.5, 0.5, 3.85, 6.4);
     e.shelter(5.5, 13.5, 2., 8.5, 3.9, 0x59606a, 0x3d434b, Mat::PAINT);
     // Jar, then the plain blue-grey service wing beyond it.
     b.place(&JAR, Mat::BASE, e.d(21.5), e.x(-5.5), e.plot.ground, 1., 1., 1., 0xd3cba4);
@@ -266,7 +267,7 @@ fn bubal(e: &Site, labels: &Signs) {
     for u in [-2.6, 8.6] {
         b.pole(Mat::BASE, e.d(u), e.x(3.6), ground + 1.85, 0.42, 3.7, 0xdfe1df);
     }
-    e.gate(labels, 3., 4.7, 4.25, 7.4);
+    e.gate(labels, "1", 3., 4.7, 4.25, 7.4);
     e.shelter(-10., 2., 6.5, 12., 4.2, 0xb9b6ab, 0xaaa89f, Mat::PAINT);
     // Steel cube standing on a corner on a white mound.
     b.pole(Mat::BASE, e.d(19.), e.x(11.), ground + 0.35, 3.2, 0.5, 0xd8d8d3);
@@ -316,7 +317,7 @@ fn sejong(e: &Site, labels: &Signs) {
     e.block(Mat::PAINT, 2.2, 11.4, -1., 1.3, 0., 4.3, red);
     e.block(Mat::BASE, 3.3, 10.3, 1.2, 1.33, 0., 3., DARK);
     e.glazing(3.3, 10.3, 1.35, 0., 3., 1.4, 2.4, 0x4a6670);
-    e.gate(labels, 6.8, 1.4, 3.65, 7.);
+    e.gate(labels, "1", 6.8, 1.4, 3.65, 7.);
     e.block(Mat::BASE, 11.4, 29., -16., 0., 0., 5.5, clay);
     e.joints(11.4, 18.5, 0., 0., 5.5, 2.4, 0.75, line);
     for i in js::range(0., 5.) {
@@ -384,10 +385,10 @@ fn yeoju(e: &Site, labels: &Signs) {
     e.block(Mat::BASE, -10.5, -3.4, -0.1, 0.2, 0., 3.2, DARK);
     e.glazing(-10.5, -3.4, 0.22, 0., 3.2, 1.4, 2.4, 0x4a6670);
     e.block(Mat::PAINT, -11., -2.6, -0.1, 3.6, 3.3, 3.9, red);
-    e.gate(labels, -6.8, 3.7, 3.6, 6.4);
+    e.gate(labels, "1", -6.8, 3.7, 3.6, 6.4);
     e.block(Mat::BASE, -34.6, -29., -0.1, 0.1, 0., 3., DARK);
     e.glazing(-34.6, -29., 0.12, 0., 3., 1.4, 2.4, 0x4a6670);
-    e.gate(labels, -31.8, 0.2, 3.6, 6.);
+    e.gate(labels, "2", -31.8, 0.2, 3.6, 6.);
     e.block(Mat::PAINT, -28.6, -28., 0.1, 0.7, 0., 5.2, red);
     e.roof_sign(labels.exterior, 35., -6., 9.2, 9.5, 0.);
     e.roof_sign(labels.exterior, 42., -11., 9.2, 9.5, 1.);
@@ -438,7 +439,7 @@ pub fn samdong_hall(b: &Batch, st: &Platform, m: f64, r: f64, labels: &Signs, op
         for u in [-22., -16., -10.] {
             e.block(Mat::BASE, u - 0.7, u + 0.7, 0.1, 0.4, 0., 2.95, 0x5fa08b);
         }
-        e.gate(labels, -16., 0.46, 2.55, 6.);
+        e.gate(labels, if s > 0. { "1" } else { "2" }, -16., 0.46, 2.55, 6.);
         e.shelter(-21., -11., 2.6, 8.6, 3.4, 0xe6e8e6, 0x9ac1b7, Mat::GLASS);
         for [u, w] in [[-40., -24.], [8., 40.]] {
             e.block(Mat::BASE, u, w, -0.1, 0.05, 0., 2.95, 0x454b4c);
@@ -502,7 +503,7 @@ pub fn gwangju_hall(b: &Batch, st: &Platform, mid: f64, r: f64, labels: &Signs, 
         e.quad(Mat::STEEL, [[u, 0.9, 4.1], [w, 0.9, 4.1], [w, 0.3, 5.3], [u, 0.3, 5.3]], 0x7fa39e, 1.);
         e.rod(Mat::PAINT, [u, 0.95, 4.1], [u, 0.35, 5.3], 0.05, white);
     }
-    e.gate(labels, -15.5, 0.5, 2.75, 6.4);
+    e.gate(labels, "1", -15.5, 0.5, 2.75, 6.4);
     for u in [-27., -9., 9., 27.] {
         b.pole(Mat::BASE, e.d(u), e.x(4.4), ground + 3.35, 0.74, 6.7, white);
         for h in [1.4, 2.8, 4.2, 5.6] {
@@ -548,4 +549,5 @@ pub fn street_hall(b: &Batch, code: &str, plot: Plot, labels: &Signs, open: Open
     let kind = if code == "K419" { &SLAB } else { &BRICK };
     pave(b, plot.d - half, plot.d + half, plot.front + plot.s * 0.3, plot.front + plot.s * 16., kind);
     pylon(b, labels.pylon, e.d(if code == "K418" { -44. } else { 44. }), e.x(20.), PYLON);
+    super::kh_survey::square(b, code, plot);
 }

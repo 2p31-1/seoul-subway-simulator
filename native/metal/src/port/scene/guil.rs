@@ -673,7 +673,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                     }
                     continue;
                 }
-                b.box_(Mat::PAINT, d, col - (if island { 0. } else { s * 0.53 }), y + 0.46, 0.52, 0.11, 2.54, 0x4779a7);
+                b.box_(Mat::PAINT, d, col - (if island { 0. } else { s * 0.53 }), y + 0.46, 0.52, 0.11, 2.54, if island || upper || crate::material::WEB_LOOK { 0x4779a7 } else { 0x86503a });
                 for k in [-0.91, 0.91] {
                     b.box_(Mat::STEEL, d + k, col - (if island { 0. } else { s * 0.53 }), y + 0.24, 0.26, 0.43, 0.12, 0x777e7e);
                 }

@@ -365,8 +365,11 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         }
 
         if route == "Ka" {
+            super::ki1_survey::platform(&side, id);
             incheon_platform(&side, id);
         }
+        super::ki_survey::platform(&side, id);
+        super::ki_south::platform(&side, id);
 
         let Style { plaque, signs: boards, .. } = style;
         let face = x(width);
@@ -394,7 +397,9 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         }
         if !plan.ledge {
             for &t in style.seats {
-                seat(b, at(t), x(width - 0.36), f);
+                if !super::ki1_survey::bench(b, id, at(t), x(width - 0.36), f) && !super::ki1_north::bench(b, id, at(t), x(width - 0.36), f) && !super::ki1_centre::bench(b, id, at(t), x(width - 0.36), f) && !super::ki1_songdo::bench(b, id, at(t), x(width - 0.36), f) {
+                    seat(b, at(t), x(width - 0.36), f);
+                }
             }
         }
         // Lit posters, without a trade name.
@@ -416,6 +421,15 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
             }
         }
         for &t in style.vend {
+            if super::ki1_north::machine(b, id, [at(t), at(t - 0.94)], x(width - 0.42), s, f)
+                || super::ki1_centre::machine(b, id, [at(t), at(t - 0.94)], x(width - 0.42), s, f)
+                || super::ki1_songdo::machine(b, id, [at(t), at(t - 0.94)], x(width - 0.42), s, f)
+            {
+                continue;
+            }
+            if super::ki1_survey::machine(b, id, [at(t), at(t - 0.94)], x(width - 0.42), s, f) {
+                continue;
+            }
             b.box_(Mat::PAINT, at(t), x(width - 0.42), f + 0.92, 0.72, 1.84, 0.8, if plaque.tall { 0x3b6da8 } else { 0xeef0ee });
             b.box_(Mat::LIGHT, at(t), x(width - 0.79), f + 1.3, 0.02, 0.84, 0.62, 0xb9cbd6);
         }
@@ -442,7 +456,7 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         let leave = [-1., 1.].map(|v| seohae_exit(b, st, if toward(v) { Way::Left } else { Way::Right }));
         if let (true, [Some(p), Some(q)]) = (seohae, leave) {
             for &t in boards.exit {
-                hang_deep(b, at(t), &x, roof, [2.1, 1.64, f + 2.68, 0.44], [p, q], 0x2b2a26, 0.15);
+                hang_deep(b, at(t), &x, roof, [2.1, super::ki_survey::exit_width(id), f + 2.68, 0.44], [p, q], 0x2b2a26, 0.15);
             }
             if let Some(ahead) = seohae_exit(b, st, Way::Ahead) {
                 for t in [-44.2, 44.2].into_iter().filter(|t| js::abs(*t) < end - 1.) {
