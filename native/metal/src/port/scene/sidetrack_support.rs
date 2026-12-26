@@ -249,8 +249,8 @@ fn meet_mains(ground: &dyn Surface, c: &Course, nodes: &mut [Node]) {
     }
 }
 
-const WIDTH: f64 = 4.88;
-const STONE_WIDTH: f64 = 3.85;
+pub const WIDTH: f64 = 4.88;
+pub const STONE_WIDTH: f64 = 3.85;
 static WALL: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
     let mut wall = BoxGeometry(&[]);
     for v in &mut wall.vertices {
@@ -264,7 +264,10 @@ static WALL: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
 // The cut ground is piecewise linear on 32 m triangles. The largest drop
 // below a straight bed occurs at a corner, a mesh edge crossing or an
 // enclosed grid vertex. Keep the footing centred vertically under the ramp.
-pub fn sidetrack_bed(ground: &dyn Surface, [x, z, u, v]: [f64; 4], y: f64, h: f64) -> Matrix4 {
+pub fn sidetrack_bed(ground: &dyn Surface, row: [f64; 4], y: f64, h: f64) -> Matrix4 {
+    bed_of(ground, row, y, h, WIDTH)
+}
+pub fn bed_of(ground: &dyn Surface, [x, z, u, v]: [f64; 4], y: f64, h: f64, width: f64) -> Matrix4 {
     let (dx, dz, dy, length) = (u - x, v - z, h - y, js::hypot(&[u - x, v - z]));
     let (nx, nz) = (dz / length, -dx / length);
     let extend = js::min(0.1, 0.13 / js::hypot(&[length, dy]));
@@ -275,7 +278,7 @@ pub fn sidetrack_bed(ground: &dyn Surface, [x, z, u, v]: [f64; 4], y: f64, h: f6
     };
     let corner = |t: f64, r: f64| [x + t * dx + nx * r, z + t * dz + nz * r];
     let corners =
-        [corner(-extend, -WIDTH / 2.), corner(-extend, WIDTH / 2.), corner(1. + extend, WIDTH / 2.), corner(1. + extend, -WIDTH / 2.)];
+        [corner(-extend, -width / 2.), corner(-extend, width / 2.), corner(1. + extend, width / 2.), corner(1. + extend, -width / 2.)];
     for i in 0..4 {
         let ([a, b], [c, d]) = (corners[i], corners[(i + 1) % 4]);
         check(a, b);
@@ -288,14 +291,14 @@ pub fn sidetrack_bed(ground: &dyn Surface, [x, z, u, v]: [f64; 4], y: f64, h: f6
         }
     }
     let (a, b) = (js::round((x + u) / 64.) * 32., js::round((z + v) / 64.) * 32.);
-    if ((a - x) * nx + (b - z) * nz).abs() <= WIDTH / 2.
+    if ((a - x) * nx + (b - z) * nz).abs() <= width / 2.
         && ((a - (x + u) / 2.) * dx + (b - (z + v) / 2.) * dz).abs() <= length * length * (0.5 + extend)
     {
         check(a, b);
     }
     let scale = 1. + 2. * extend;
     *Matrix4::new().set([
-        WIDTH * nx,
+        width * nx,
         0.,
         dx * scale,
         (x + u) / 2.,
@@ -303,7 +306,7 @@ pub fn sidetrack_bed(ground: &dyn Surface, [x, z, u, v]: [f64; 4], y: f64, h: f6
         0.61 + drop,
         dy * scale,
         (y + h) / 2. + 0.035 - drop / 2.,
-        WIDTH * nz,
+        width * nz,
         0.,
         dz * scale,
         (z + v) / 2.,

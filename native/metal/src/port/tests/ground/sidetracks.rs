@@ -51,7 +51,7 @@ fn side_tracks_lie_on_the_ground_and_join() {
                 let b = Batch::new(&c, &kit, "");
                 land.sidetracks(&b, cell);
                 let model = b.finish();
-                let walls: HashMap<_, _> = placed(&model, Mat::SEOUL_PIER).into_iter().map(|m| (middle(&m), m)).collect();
+                let walls: HashMap<_, _> = [Mat::SEOUL_PIER, mat("yard-slope")].into_iter().flat_map(|m| placed(&model, m)).map(|m| (middle(&m), m)).collect();
                 for bed in placed(&model, mat("yard-ballast")) {
                     beds += 1;
                     let deck = |t: &SideTrack| ((t.x + t.u) / 2. - bed[3][0]).hypot((t.z + t.v) / 2. - bed[3][2]) < 0.05;

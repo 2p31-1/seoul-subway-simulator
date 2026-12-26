@@ -1,5 +1,5 @@
 //! src/scene/yard-joins.ts
-use super::ballast::ballast;
+use super::ballast::{ballast, shoulder_stone};
 use super::catenary::{aerial_down, strung};
 use super::geometry::{Batch, Sweep, P};
 use super::guro_yard::guro_layout;
@@ -477,15 +477,16 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
             let half = |d: f64| js::max(0.02, (outer(d) - inner(d)).abs() / 2.);
             let foot = bank_foot(b, &centre, Some(&half), 3.32);
             let level = |d: f64, x: f64, y: f64| if y == -3.32 { foot(d, x, y) } else { y + drop(d, x) };
+            let (stone, tone) = shoulder_stone(&b.kit, 0x8b8069);
             for ([from, to], deck) in beds(&join.decks, from, to) {
                 // 다리 위에서는 밑의 길을 막지 않게 바닥판만 놓는다. 두께는 추정이다.
                 let low = if deck { -1.1 } else { -3.32 };
                 b.sweep_with(
-                    if deck { Mat::CEMENT } else { Mat::STONE },
+                    if deck { Mat::CEMENT } else { stone },
                     from,
                     to,
                     &[P(-1., low), P(-1., -0.53), P(1., -0.53), P(1., low)],
-                    if deck { 0x99968c } else { 0x8b8069 },
+                    if deck { 0x99968c } else { tone },
                     1.54,
                     1.6,
                     Sweep { shift: Some(&centre), stretch: Some(&half), height: Some(&level), ..Sweep::default() },

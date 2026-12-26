@@ -297,7 +297,8 @@ fn gravel(b: &Batch, bare: &[Bush], a: f64, z: f64) {
         js::max(0.01, (right - left) / 2.)
     };
     let along = Sweep { shift: Some(&middle), stretch: Some(&half), ..Sweep::default() };
-    b.sweep_with(Mat::STONE, from, to, &[P(-1., BANK), P(1., BANK)], 0x847e71, 2., 2.5, along);
+    let (stone, tone) = crate::scene::ballast::shoulder_stone(&b.kit, 0x847e71);
+    b.sweep_with(stone, from, to, &[P(-1., BANK), P(1., BANK)], tone, 2., 2.5, along);
 }
 fn plan(c: &Course) -> Plan {
     let mut out = Plan::new();

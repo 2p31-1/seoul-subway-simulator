@@ -89,12 +89,13 @@ pub fn gyeongwon_shoulder(b: &Batch, a: f64, z: f64, side: f64, axis: Axis) -> b
         profile = profile.map(|[x, y, k]| [-x, y, k]);
         profile.reverse();
     }
+    let (stone, tone) = crate::scene::ballast::shoulder_stone(&b.kit, 0x988b75);
     b.sweep_with(
-        Mat::STONE,
+        stone,
         a,
         z,
         &profile,
-        0x988b75,
+        tone,
         2.15,
         1.2,
         Sweep { shift: Some(axis), height: Some(&bank_foot(b, axis, None, 3.32)), ..Sweep::default() },

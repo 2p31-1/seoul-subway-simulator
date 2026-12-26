@@ -3,7 +3,7 @@ use super::arex_west::{arex_west, arex_west_cuts};
 use super::gangdong::{dark_end, macheon_mouth, third_mouth};
 use super::jichuk;
 use super::bores::{BoreForm, bore_ends, bore_form, ring_wall, slab_track as block_slab};
-use super::ballast::{TrackBeds, ballast, line_one_sleeper, track_bed};
+use super::ballast::{TrackBeds, ballast, line_one_sleeper, shoulder_stone, track_bed};
 use super::bridges::{cheongdam_roof_end, covered_cheongdam, on_truss, spans};
 use super::buffer_stop::buffer_site;
 use super::buffer_stop_model::end_of_track;
@@ -1922,12 +1922,13 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         if c.line.code == "K9" && yard.stop.code == "901" && js::abs(mid - yard.d) < 390. {
             // The throat at Gimpo depot shares an at-grade ballast bed with the sidings.
             let x = side * 2.4;
+            let (stone, tone) = shoulder_stone(&b.kit, 0x918471);
             b.sweep_with(
-                Mat::STONE,
+                stone,
                 a,
                 z,
                 &[P(x - 1.1, -0.49), P(x + 1.1, -0.49)],
-                0x918471,
+                tone,
                 1.8,
                 2.,
                 Sweep { shift: Some(x0), ..Sweep::default() },
@@ -3752,7 +3753,8 @@ fn mains_edges(b: &Batch, a: f64, z: f64, roads: &dyn Fn(f64) -> [f64; 4], walle
             let along = || Sweep { shift: Some(&edge), ..Sweep::default() };
             let gravel = [P3(1.72, -0.31, 0.55), P(2.53, -0.44), P(3.06, -0.48), P3(4.8, -1.64, 0.56)];
             let gravel = if narrow(d) || room < 11. { &gravel[..2] } else { &gravel[..] };
-            b.sweep_with(Mat::STONE, u, v, &sided(side, gravel), 0x988b75, 2.15, 2.5, along());
+            let (stone, tone) = shoulder_stone(&b.kit, 0x988b75);
+            b.sweep_with(stone, u, v, &sided(side, gravel), tone, 2.15, 2.5, along());
             if gravel.len() < 4 {
                 continue;
             }
