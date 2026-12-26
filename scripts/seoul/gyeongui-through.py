@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""곧은 통과선에서 승강장 선로가 갈라지는 역(경의중앙선의 망우, 구리, 양정, 양평, 용문)의 선로를 적는다.
+"""곧은 통과선에서 승강장 선로가 갈라지는 역(경의중앙선의 구리, 양정, 양평, 용문)의 선로를 적는다.
 
 사용법: gyeongui-through.py 선로.json > native/metal/src/port/data/gyeongui-through.txt
 선로.json은 gyeongui-loops.py와 같다(© OpenStreetMap contributors, ODbL). 통과선을 5 m마다
@@ -21,9 +21,7 @@ STEP, HALL, EASE = 5, 105, 60
 # 분기기 번수마다의 반지름(m). 공용 값.
 RADII = {8: 145, 10: 245, 12: 350, 15: 565, 18: 850}
 # 역, 코드, 승강장 앞에서 하행과 상행의 통과선까지의 거리, 가운데에서 하행과 상행 통과선을 찾는 범위.
-# 망우의 하행은 본선에 바로 선다. 상행의 승강장 선로(OSM 404546090)는 본선(404546092)에서 3 m로 그려져 있어 4.15 m로 벌린다.
 PLACES = (
-    ('Kc', '망우', 'K121', (0, 4.15), None, (2, 5.5)),
     ('Kc', '구리', 'K123', (4.15, 4.15), (3, 6), (3, 6)),
     ('Kc', '양정', 'K125', (3.52, 3.52), (2.5, 6), (3, 6)),
     ('Kc', '양평', 'K135', (10.5, 9.2), (8, 14), (6, 14)),
@@ -180,19 +178,16 @@ if __name__ == '__main__':
         ways = [('하행', forward, d, down), ('상행', back, e, up)]
         mains, loops, toes = [], [], []
         for (road, path, at, reach), full in zip(ways, fulls):
-            # 승강장이 본선에 붙은 쪽은 갈라지지 않는다.
-            profile = follow(path, at, near, *reach, far) if reach else dict.fromkeys(range(-far, far + 1, STEP), 0)
+            profile = follow(path, at, near, *reach, far)
             main = level(shift(path, at, profile))
             # 하행이 달리는 차례로 둔다.
             if road == '상행':
                 main.reverse()
                 profile = {-u: v for u, v in profile.items()}
-            loop, ends = opening(profile, full, name, road) if reach else (dict.fromkeys(profile, 0), None)
+            loop, ends = opening(profile, full, name, road)
             mains.append(along(main))
             loops.append(loop)
-            toes.append(ends)
-        # 갈라지지 않는 쪽의 텅레일 자리에는 반대쪽의 것을 적는다.
-        toes = [ends[way] for one, other in (toes, toes[::-1]) for ends in [one or other] for way in (-1, 1)]
+            toes += [ends[-1], ends[1]]
         # 두 통과선 사이. 승강장을 따라서는 하나다.
         there = base.Road(mains[1])
         middle = mains[0][far // STEP][2]
