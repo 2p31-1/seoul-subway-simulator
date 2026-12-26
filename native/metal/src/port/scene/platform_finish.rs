@@ -791,16 +791,33 @@ const TONE: [&str; 4] = ["#eeeeec", "#e6e6e4", "#ebebe9", "#e3e3e1"];
 fn paving(c: &Pen, w: f64, h: f64) {
     if !WEB_LOOK {
         // 1.6 mm for each pixel: joints of 3 mm in their true tone, and chips close together
-        // as in 25377, 28601, 29413 and 35261. The mean stays that of the coarse picture, so
-        // the floor colours of the stations still hold.
-        c.set_fill_style(css("#8a8781"));
+        // as in 25377, 28601, 29413 and 35261. The mean stays within 2 % of the coarse picture, so
+        // the floor colours of the stations still hold. On the screen the chips keep a third of
+        // their contrast. On platform photographs of Lines 3 to 6 they stand out of the floor by
+        // 0.05 to 0.07 of its shade (20126, 20106, 18752), before by 0.024 in the scene.
+        c.set_fill_style(css("#6b6761"));
         c.fill_rect(0., 0., w, h);
-        let tone = ["#f8f7f6", "#eff0ef", "#f4f3f1", "#eeedea"].map(css);
+        let tone = ["#fffefd", "#f6f7f6", "#fdfbf8", "#f0eee9"].map(css);
         for (i, j) in (0..4).flat_map(|i| (0..4).map(move |j| (i, j))) {
             c.set_fill_style(tone[(i * 3 + j * 2 + (i * j) % 3) % 4]);
             c.fill_rect(i as f64 * w / 4. + 1., j as f64 * h / 4. + 1., w / 4. - 2., h / 4. - 2.);
         }
-        return grains(c, w, h, 619., &["#5a57545a", "#ffffff90", "#a5a09978", "#cbc7c190", "#7d79745c"], 72000);
+        // Worn floors are darker along some of the joints (28531, 18758).
+        let rng = random(525.);
+        c.set_fill_style(css("#4a443c08"));
+        for _ in 0..44 {
+            let (line, at, long) = ((rng.next() * 4.).floor() * w / 4., rng.next() * w, w / 4. * (0.3 + rng.next() * 1.2));
+            let across = rng.next() < 0.5;
+            for k in 1..=4 {
+                let wide = k as f64 * (2. + rng.next() * 3.);
+                // What runs over the edge comes in again on the other side.
+                for (u, v) in [(line, at), (line, at - w), (line + w, at), (line + w, at - w)] {
+                    let (x, y, a, b) = if across { (v, u - wide, long, 2. * wide) } else { (u - wide, v, 2. * wide, long) };
+                    c.fill_rect(x, y, a, b);
+                }
+            }
+        }
+        return grains(c, w, h, 619., &["#3a3734b8", "#fffffff0", "#a49e9688", "#fbf9f6d8", "#5c585290"], 60000);
     }
     c.set_fill_style(css("#b4b2ae"));
     c.fill_rect(0., 0., w, h);
