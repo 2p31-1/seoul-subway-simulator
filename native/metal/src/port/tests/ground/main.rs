@@ -53,10 +53,16 @@ fn lines(usual: &[&str]) -> Vec<String> {
     };
     FILES.net.iter().filter(|l| chosen(&l.code)).map(|l| l.code.to_string()).collect()
 }
+thread_local! {
+    /// 이 시험만의 자료. 줄기와 옆 노선의 선형은 자료에 한 벌씩 있고 거기에 붙은 땅은 마지막에 붙인
+    /// 것이라, 함께 쓰면 다른 노선의 시험이 땅을 바꾸거나 먼저 끝나며 치운다. 그러면 줄기의 땅은 높이가
+    /// 0이 되고 아무 데나 나무가 선다.
+    static OWN: Arc<Database> = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+}
 fn land(key: &str, dir: f64) -> (Arc<Course>, Arc<SeoulLand>) {
     let last = FILES.net.iter().find(|l| l.code == key).unwrap().stops.len() - 1;
     let start = if dir > 0. || key == "K2" { 0 } else { last };
-    let (plan, tracks) = departure(&FILES.db, key, start, dir, None, None);
+    let (plan, tracks) = OWN.with(|db| departure(db, key, start, dir, None, None));
     let c = Arc::new(Course::new(&plan.line, dir, &tracks));
     // 앱(world.rs)과 같이 상행에서도 그 노선의 한 장면으로 땅을 짓는다.
     let map = c.map();

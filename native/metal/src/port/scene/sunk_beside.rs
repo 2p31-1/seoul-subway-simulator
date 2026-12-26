@@ -65,7 +65,8 @@ fn sunk_within(c: &Course, a: f64, z: f64) -> Option<(Sunk, [f64; 2])> {
     let [from, to] = here.fold([a, z], |e, (_, [u, v])| [js::max(e[0], u), js::min(e[1], v)]);
     let s = sunk(c, (from + to) / 2.)?;
     let ends = other_roads(c).filter(|(i, _)| *i == s.near || *i == s.far).map(|(_, e)| e);
-    Some((s, ends.fold([f64::NEG_INFINITY, f64::INFINITY], |e, p| [js::max(e[0], p[0]), js::min(e[1], p[1])])))
+    let span = ends.fold([f64::NEG_INFINITY, f64::INFINITY], |e, p| [js::max(e[0], p[0]), js::min(e[1], p[1])]);
+    Some((s, span))
 }
 /// 1호선의 장면에서, 내려가는 1호선 옆에 높이 남은 경의중앙선과 경춘선.
 fn risen(c: &Course, d: f64) -> Option<Sunk> {
