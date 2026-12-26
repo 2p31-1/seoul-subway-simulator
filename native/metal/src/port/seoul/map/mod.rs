@@ -15,6 +15,7 @@ pub mod l1;
 mod loops;
 pub mod roads;
 mod solo;
+pub use solo::{leaves_trunk, part_ends, third_end};
 mod south;
 mod spread;
 pub mod through;
@@ -196,17 +197,22 @@ pub fn inner_ends(c: &Course) -> Vec<f64> {
 }
 /// 두 선로가 멀리 떨어진 저마다의 굴로 드는 곳인가.
 pub fn own_bores(c: &Course, d: f64) -> bool {
-    c.line.shared && south::own_bores(c, d)
+    c.line.shared && (south::own_bores(c, d) || solo::own_bores(c, d))
 }
-/// 한 상자 굴이 그 두 굴로 갈라지는 거리.
-pub fn bores_part(c: &Course) -> Option<f64> {
-    south::bores_part(c).filter(|_| c.line.shared)
+/// 한 상자 굴이 그 두 굴로 갈라지는 거리와, 거기서 옆 굴까지의 거리.
+pub fn bores_part(c: &Course) -> Vec<(f64, f64)> {
+    if !c.line.shared {
+        return vec![];
+    }
+    let own = south::bores_part(c).map(|d| (d, crate::scene::way::gap_at(c, d)));
+    own.into_iter().chain(solo::bores_part(c)).collect()
 }
 /// 반대 선로의 높이에 더하는 값.
 pub fn fit_rise(c: &Course, d: f64) -> f64 {
     match &*c.line.code {
         "K4" if c.line.shared => south::fit_rise(c, d),
         "K1D" if c.line.shared => l1::fit_rise(c, d),
+        "K5M" if c.line.shared => solo::fit_rise(c, d),
         _ => 0.,
     }
 }
@@ -249,7 +255,7 @@ pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
         _ if !c.line.shared => own,
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_turnout(c, st, side, own),
         "K1" | "K1S" | "K1D" => l1::fit_turnout(c, st, side, own),
-        "K3" | "K5" | "Kh" | "KoS" => solo::fit_turnout(c, st, side, own),
+        "K3" | "K5" | "K5M" | "Kh" | "KoS" => solo::fit_turnout(c, st, side, own),
         _ if uneven(&c.line) => east::fit_turnout(c, st, side, own, false),
         _ => own,
     }

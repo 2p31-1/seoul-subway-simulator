@@ -1,5 +1,6 @@
 //! `src/scene/way.ts`.
 use super::arex_west::{arex_west, arex_west_cuts};
+use super::gangdong::third_mouth;
 use super::bores::{BoreForm, bore_ends, bore_form, ring_wall, slab_track as block_slab};
 use super::ballast::{TrackBeds, ballast, line_one_sleeper, track_bed};
 use super::bridges::{cheongdam_roof_end, covered_cheongdam, on_truss, spans};
@@ -141,6 +142,10 @@ fn split_at(c: &Course, d: f64) -> f64 {
         let side = if d < s.d { -1. } else { 1. };
         let t = clamp(side * (turnout_end(c, s, side) - d) / (if side * c.dir < 0. { 80. } else { 62. }), 0., 1.);
         return t * (1. + t - t * t);
+    }
+    // The third road of Gangdong goes on in a bore of its own at one end.
+    if let Some(end) = crate::seoul::map::third_end(c, s).filter(|end| (d - s.d) * (end - s.d) >= 0.) {
+        return if js::abs(d - s.d) <= js::abs(end - s.d) + 1e-6 { 1. } else { 0. };
     }
     let next = if d > s.d { c.stations.get(s.index + 1) } else { s.index.checked_sub(1).map(|i| &c.stations[i]) };
     if s.parallel && next.is_some_and(|n| n.parallel && n.siding.is_some()) {
@@ -410,6 +415,9 @@ fn gimpo_level(st: &Platform) -> bool {
 }
 
 pub fn is_tube(c: &Course, d: f64) -> bool {
+    if crate::seoul::map::leaves_trunk(c, d) {
+        return true;
+    }
     // A train on the opposite road runs through the same bores. The numbers of
     // the stations it has passed would put the ends of a bore elsewhere.
     if let Some(lane) = &c.track.lane {
@@ -2499,6 +2507,20 @@ pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64, street
         terminal_markers(b, a, z);
         lamps
     };
+    // The road from Macheon leaves the box of Line 5 in the middle of a stretch.
+    let down = c.track.lane.as_ref().map_or(c, |lane| &lane.course);
+    let cuts = crate::seoul::map::part_ends(down).into_iter();
+    let mut cuts = cuts.map(|d| c.track.lane.as_ref().map_or(d, |lane| lane.reference(d)));
+    if let Some(cut) = cuts.find(|d| *d > a + 0.01 && *d < z - 0.01) {
+        let first = track_beside(c, kit, a, cut, streets.clone());
+        let mut out = track_beside(c, kit, cut, z, streets);
+        out.model.append(0, first.model);
+        out.lamps = out.lamps.or(first.lamps);
+        if let Some(lamps) = &mut out.lamps {
+            lamps.attach(&out.model);
+        }
+        return out;
+    }
     let home = Home::of(c, a, z, common);
     if Arc::ptr_eq(&home.course, c) {
         return track_along(c, kit, a, z, streets, None, own);
@@ -2809,12 +2831,13 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             transitions.push((d, if js::truthy(pair[1][1]) { -1. } else { 1. }));
         }
     }
-    if let Some(d) = crate::seoul::map::bores_part(c) {
+    third_mouth(b, a, z);
+    for (d, gap) in crate::seoul::map::bores_part(c) {
         split.push(d);
         if d >= a && d < z {
             let Proportions { side, tube_r, cy, .. } = proportions(c);
             let before = is_tube(c, d - 0.01);
-            ring_wall(b, d, if before { 1. } else { -1. }, gap_at(c, d), side, tube_r, cy);
+            ring_wall(b, d, if before { 1. } else { -1. }, gap, side, tube_r, cy);
         }
     }
     split.extend(along(c).iter().flat_map(|row| row.spans.iter().flat_map(|s| s[0])));

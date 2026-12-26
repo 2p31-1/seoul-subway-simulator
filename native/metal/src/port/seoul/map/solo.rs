@@ -1,9 +1,10 @@
 //! 나머지 계통.
 use super::Shared;
+use crate::seoul::trunk::TAPER;
 use super::roads::{self, Road};
 use crate::course::{Course, Platform, Track, TrackStop, elevation};
 use crate::js;
-use crate::lines::{mix, smoothstep};
+use crate::lines::{clamp, mix, smoothstep};
 use crate::scene::bridges::spans;
 use crate::scene::turnout::platform_reach;
 use crate::scene::way::{gap_at, siding_at};
@@ -105,8 +106,9 @@ pub fn aside(track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f64) -> f64 {
 }
 /// 줄기 위를 달리는 구간. 한 줄에 하나.
 pub const SHARED: &[Shared] = &[
-    // 하행은 강동을 지나 270 m에서 갈라진다(OSM 641231859, 641231870). 상행은 강동에서 셋째 선로에 선다.
-    Shared::new("K5M", "K5", "방화", "강동").beside(macheon).reach(160., 250.),
+    // 하행은 강동을 지나 263 m에서 갈라진다(OSM 641231859, 641231870). 상행은 강동에서 셋째 선로에 선다.
+    // 거기까지는 두 점열이 같다.
+    Shared::new("K5M", "K5", "방화", "강동").beside(macheon).levels(macheon_level).reach(160., PART).tapers([TAPER, 20.]),
     // 발곡~탑석이 모두 같은 선로다. 임시승강장까지 이어지는 쪽이 줄기라 탑석 너머의 선로도 맞는다.
     Shared::new("Kj", "KjD", "발곡", "탑석"),
     // 까치산행은 두 방향 모두 3번 승강장의 선로 하나에 선다. 2호선의 바깥 선로다.
@@ -124,6 +126,16 @@ fn seongsu(c: &Course, d: f64) -> [f64; 2] {
 /// 전에 본선을 따라 오르지 않게 승강장의 높이에서 멈춘다.
 fn seongsu_level(c: &Course, d: f64) -> Option<[f64; 2]> {
     Some([c.place(d, 0., 0.).y.min(c.frame(c.nearest(d).d).y); 2])
+}
+pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
+    if key == "K5M"
+        && let Some((_, d)) = stops.iter().find(|s| s.0 == "강동")
+    {
+        // 갈라지는 자리까지는 길동으로 내려가는 5호선의 높이다.
+        let level = profile.iter().find(|p| p[0] == *d).expect("no level at Gangdong")[1];
+        profile.push([d + dir * (PART + 10.), level - FALL, 0.]);
+        profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    }
 }
 /// 신도림의 정차점에서 문래 쪽으로 간 거리.
 fn past_sindorim(c: &Course, d: f64) -> f64 {
@@ -147,7 +159,81 @@ fn sinjeong_level(c: &Course, d: f64) -> Option<[f64; 2]> {
 /// 마천에서 오는 열차는 강동에서 섬식 승강장 너머의 셋째 선로(OSM 641231853)로 들어온다.
 fn macheon(c: &Course, d: f64) -> [f64; 2] {
     let gap = gap_at(c, d);
-    [0., if c.nearest(d).stop.name == "강동" { gap - siding_at(c, d) } else { gap }]
+    let s = c.nearest(d);
+    let run = (d - s.d) * c.dir;
+    [0., if s.stop.name != "강동" { gap } else if run > DIVE { apart(run) } else { gap - siding_at(c, d) }]
+}
+/// 5호선이 강동에서 그 자리까지 내려가는 높이.
+const FALL: f64 = 0.4;
+/// 그 선로는 천호 쪽에서만 5호선에 붙는다. 마천 쪽에서는 제 굴로 내려가 5호선의 두 선로 아래를 지난다(OSM
+/// 641231853이 정차점에서 357 m와 376 m에 건넌다). 여기서 제 굴에 들며 내려가기 시작한다. 자리는 추정이다.
+const DIVE: f64 = 104.;
+/// 하행이 5호선에서 갈라지는 거리(OSM 263 m의 바로 앞).
+const PART: f64 = 240.;
+/// 마천지선의 하행에서 상행까지. OSM에서 잰 값을 고르게 이었다. 처음 값은 앱의 승강장 옆 간격이고, OSM의
+/// 11 m는 섬식 승강장이 들어가지 않아 쓰지 않는다.
+const APART: [[f64; 2]; 8] = [[DIVE, 15.53], [200., 20.3], [325., 25.8], [450., 22.2], [550., 20.4], [650., 15.8], [830., 10.8], [950., 10.4]];
+fn apart(run: f64) -> f64 {
+    let n = APART.len();
+    let i = APART.partition_point(|p| p[0] <= run).clamp(1, n - 1);
+    let slope = |i: usize| if i == 0 || i == n - 1 { 0. } else { (APART[i + 1][1] - APART[i - 1][1]) / (APART[i + 1][0] - APART[i - 1][0]) };
+    let ([a, x], [z, y]) = (APART[i - 1], APART[i]);
+    let (len, t) = (z - a, clamp((run - a) / (z - a), 0., 1.));
+    let ease = t * t * (3. - 2. * t);
+    mix(x, y, ease) + len * t * (1. - t) * ((1. - t) * slope(i - 1) - t * slope(i))
+}
+/// 상행이 하행보다 얼마나 낮은가. 5호선을 건너는 동안 굴 하나만큼 아래에 있고, 둔촌동 앞에서 같은 높이로
+/// 돌아온다. 비탈은 3.5 % 안이다. OSM은 아래에 있다는 것만 적고, 깊이는 추정이다.
+fn under(run: f64) -> f64 {
+    if run <= DIVE || run >= 950. { 0. } else { elevation(&[[0., 0., DIVE], [366., -6., 22.], [950., 0., 0.]], run) }
+}
+fn macheon_level(c: &Course, d: f64) -> Option<[f64; 2]> {
+    let s = c.nearest(d);
+    let run = (d - s.d) * c.dir;
+    let y = c.place(d, 0., 0.).y;
+    (s.stop.name == "강동" && run > DIVE).then(|| [y, y + under(run)])
+}
+/// 마천지선에서 강동을 지나 마천 쪽으로 간 거리.
+fn past_gangdong(c: &Course, d: f64) -> Option<f64> {
+    let st = c.stations.iter().find(|s| s.stop.code == "548").filter(|_| c.line.code == "K5M" && c.line.shared)?;
+    Some((d - st.d) * c.dir)
+}
+/// 두 굴이 둔촌동 앞에서 한 상자로 모이는 거리. 추정이다.
+fn dunchon(c: &Course) -> f64 {
+    let s = c.stations.iter().find(|s| s.stop.name == "둔촌동");
+    s.and_then(|s| Some(past_gangdong(c, s.d)? - s.half - 40.)).unwrap_or(0.)
+}
+/// 반대 선로의 높이에 더하는 값.
+pub fn fit_rise(c: &Course, d: f64) -> f64 {
+    past_gangdong(c, d).map_or(0., under)
+}
+/// 두 선로가 저마다의 굴로 가는 곳. 상행은 강동의 셋째 선로가 끝나는 자리부터, 하행은 5호선에서 갈라진 뒤부터다.
+pub fn own_bores(c: &Course, d: f64) -> bool {
+    let from = if c.track.lane.is_some() { DIVE } else { PART };
+    past_gangdong(c, d).is_some_and(|run| run >= from && run < dunchon(c))
+}
+/// 상행만 제 굴에 있고 하행은 아직 5호선의 상자에 있는 곳인가. 줄기의 모양을 따르지 않는다.
+pub fn leaves_trunk(c: &Course, d: f64) -> bool {
+    c.track.lane.is_some() && own_bores(c, d)
+}
+/// 한 상자가 굴로 갈라지는 거리와, 그 벽에 보이는 옆 굴까지의 거리. 하행은 5호선의 상자에서 나온다.
+pub fn bores_part(c: &Course) -> Vec<(f64, f64)> {
+    let Some(from) = past_gangdong(c, 0.).filter(|_| dunchon(c) > PART) else { return vec![] };
+    let at = |run: f64| (run - from) * c.dir;
+    let mut out = vec![(at(dunchon(c)), gap_at(c, at(dunchon(c))))];
+    if let Some((trunk, d, _)) = crate::seoul::trunk::beside_view(c, at(PART)).filter(|_| c.track.lane.is_none()) {
+        out.push((at(PART), gap_at(trunk, d)));
+    }
+    out
+}
+/// 셋째 선로가 끝나는 자리와 하행이 갈라지는 자리. 선로를 짓는 칸을 여기서 나눈다.
+pub fn part_ends(c: &Course) -> Vec<f64> {
+    let Some(from) = past_gangdong(c, 0.) else { return vec![] };
+    [DIVE, PART].map(|run| (run - from) * c.dir).to_vec()
+}
+/// 강동의 셋째 선로가 마천 쪽에서 제 굴로 드는 거리.
+pub fn third_end(c: &Course, st: &Platform) -> Option<f64> {
+    (c.line.shared && matches!(&*c.line.code, "K5" | "K5M") && st.stop.code == "548").then(|| st.d + c.dir * DIVE)
 }
 
 /// 반대 선로까지의 거리. 지상과 고가의 역 사이는 OSM에서 잰 값이다.
@@ -171,6 +257,14 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         // OSM의 두 선은 2.69~7.14 m로 흔들린다. 차 폭이 2.65 m라 가장 좁은 값은 그린 이의 오차다.
         // 가운데 값은 4.3 m이고, 좁은 곳만 3.5 m로 받친다. 설계 간격의 자료는 찾지 못했다(추정).
         "Kb" if !c.tunnel(d) => at_least(3.5, mapped),
+        // 둔촌동의 승강장 옆 간격에 이른다.
+        "K5M" => match past_gangdong(c, d).filter(|run| *run > DIVE) {
+            Some(run) if run < dunchon(c) + 40. => {
+                let hall = c.stations.iter().find(|s| s.stop.name == "둔촌동").expect("no Dunchon-dong");
+                mix(apart(run), gap_at(c, hall.d), smoothstep(830., 950., run))
+            }
+            _ => mapped,
+        },
         _ => mapped,
     }
 }
@@ -218,12 +312,8 @@ fn refuge(c: &Course, st: &Platform, side: f64) -> Option<(&'static Refuge, bool
     let row = REFUGES.iter().find(|r| r.line == c.line.code && r.code == st.stop.code)?;
     Some((row, side * c.dir > 0.))
 }
-/// 강동의 셋째 선로는 천호 쪽에서만 5호선에 붙는다(158 m). 마천 쪽은 307 m까지 나란히 가다가
-/// 5호선 아래를 건너 멀어진다(OSM 641231853). 멀어지는 선로는 5호선의 장면에 없어, 거기서
-/// 450 m까지 상행 선로에 붙는 것은 지어낸 것이다.
-const MACHEON: [f64; 2] = [300., 450.];
 fn macheon_side(c: &Course, st: &Platform, side: f64) -> bool {
-    c.line.code == "K5" && st.stop.code == "548" && side * c.dir > 0.
+    third_end(c, st).is_some() && side * c.dir > 0.
 }
 /// 대피선까지의 거리.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
@@ -233,7 +323,7 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     }
     if macheon_side(c, s, d - s.d) {
         let far = js::abs(d - s.d);
-        return if far <= s.half { own } else { siding_at(c, s.d) * (1. - smoothstep(MACHEON[0], MACHEON[1], far)) };
+        return if far <= s.half { own } else if far <= DIVE + 1e-6 { siding_at(c, s.d) } else { 0. };
     }
     let Some((row, ahead)) = refuge(c, s, d - s.d) else { return own };
     let ([from, to], far) = (row.ends[usize::from(ahead)], js::abs(d - s.d));
@@ -246,7 +336,7 @@ pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
         return st.d + side * (st.half + PASSING_LEAD[1]);
     }
     if macheon_side(c, st, side) {
-        return st.d + side * MACHEON[1];
+        return st.d + side * DIVE;
     }
     refuge(c, st, side).map_or(own, |(row, ahead)| st.d + side * row.ends[usize::from(ahead)][1])
 }
@@ -274,6 +364,47 @@ mod tests {
             }
             assert!(open > 4000, "{open}");
         }
+    }
+    /// 마천에서 오는 선로는 5호선의 두 선로를 굴 하나 넘게 아래에서 건너고, 갈라지는 자리에서 두 노선의
+    /// 선로가 옆으로도 위아래로도 꺾이지 않는다.
+    #[test]
+    fn the_road_from_macheon_dives_under_line_5() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        let ([five, _], [down, up]) = (db.trunk("K5"), db.trunk("K5M"));
+        let at = |c: &Course| c.stations.iter().find(|s| s.stop.name == "강동").unwrap().d;
+        let (d5, d) = (at(&five), at(&down));
+        let road = |run: f64| down.place(d + run, gap_at(&down, d + run) * down.layout_sign(d + run), down.beside(d + run));
+        let (mut crossed, mut before) = (0, [f64::NAN; 2]);
+        for run in (0..1100).map(f64::from) {
+            let (p, q, next) = (road(run), down.frame(d + run), road(run + 1.));
+            let grade = (next.y - p.y) / (next.x - p.x).hypot(next.z - p.z);
+            assert!(grade.abs() < 0.035, "상행 {run}: {grade}");
+            // 상행 열차가 달리는 차선도 같은 자리다.
+            let lane = up.frame(up.track.lane.as_ref().unwrap().reference(d + run));
+            assert!((lane.x - p.x).hypot(lane.z - p.z) < 0.05 && (lane.y - p.y).abs() < 0.02, "{run}");
+            if run <= PART {
+                let s = five.frame(d5 + run);
+                assert!((s.x - q.x).hypot(s.z - q.z) < 0.02 && (s.y - q.y).abs() < 0.02, "{run}: {s:?} {q:?}");
+            }
+            let step = [q.y, q.yaw];
+            if run > 0. {
+                assert!((step[0] - before[0]).abs() < 0.035, "하행 {run}: {step:?} {before:?}");
+                assert!((step[1] - before[1]).abs() < 0.0075, "하행 {run}: {step:?} {before:?}");
+            }
+            before = step;
+            for e in (0..600).map(|u| d5 + f64::from(u)) {
+                let s = five.frame(e);
+                for x in [0., gap_at(&five, e)] {
+                    let r = five.place(e, x * five.layout_sign(e), 0.);
+                    if (r.x - p.x).hypot(r.z - p.z) < 6.2 && run > DIVE {
+                        assert!(s.y - p.y > 5.5, "{run}: {} 아래", s.y - p.y);
+                        crossed += 1;
+                    }
+                }
+            }
+        }
+        assert!(crossed > 20, "{crossed}");
     }
     /// 수서~동탄의 역에서 고속열차의 두 본선은 분기기에서 꺾이지 않고 GTX만 갈라진다.
     #[test]
