@@ -1312,7 +1312,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     if key == "K2" || key == "K2S" {
         let at: Vec<f64> = stops.iter().map(|s| s.d).collect();
         let labels: Vec<Stop> = labels.iter().map(|s| (*s).clone()).collect();
-        seongsu_profile(&mut profile, &at, &labels, dir, key == "K2S");
+        seongsu_profile(&mut profile, &at, &labels, dir, key == "K2S", on);
     }
     if kc {
         let names: Vec<&str> = labels.iter().map(|s| s.name.as_str()).collect();

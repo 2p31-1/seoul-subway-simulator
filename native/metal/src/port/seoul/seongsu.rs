@@ -27,15 +27,18 @@ pub fn west(c: &Course, station: f64, d: f64) -> f64 {
 // Estimated, not surveyed: the central pair crests above the south
 // branch road. Keep the north road beside it, not crossing the mains.
 /// `stops` are the distances of the stops, `labels` their stations in the same order.
-pub fn seongsu_profile(profile: &mut Vec<[f64; 3]>, stops: &[f64], labels: &[Stop], dir: Dir, branch: bool) {
+/// 한 지도(`shared`)에서는 상행의 정차점도 서쪽 끝에 맞추므로, 두 방향의 지선이 같은 자리에서 내려간다.
+pub fn seongsu_profile(profile: &mut Vec<[f64; 3]>, stops: &[f64], labels: &[Stop], dir: Dir, branch: bool, shared: bool) {
     for i in 0..labels.len() {
         if labels[i].code != "211" {
             continue;
         }
         let d = stops[i];
         if branch {
-            let centre = d - MARKER;
-            profile.iter_mut().find(|p| p[0] == d).expect("no level at 211")[2] = 149. - dir * MARKER;
+            // 정차점은 가운데의 서쪽이고, 지선은 서쪽으로 나간다.
+            let west = if shared { dir * MARKER } else { MARKER };
+            let centre = d - west;
+            profile.iter_mut().find(|p| p[0] == d).expect("no level at 211")[2] = 149. - dir * west;
             profile.push([centre + dir * 454., 21.4, 24.]);
         } else if neighbour(labels, i, -dir).is_some_and(|s| s.code == "210") {
             profile.push([d - dir * 448., 30.7, 24.]);

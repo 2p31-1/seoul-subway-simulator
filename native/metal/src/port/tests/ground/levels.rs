@@ -53,3 +53,13 @@ fn equipment_of_the_opposite_road_stands_at_its_rails() {
     assert!(wrong.is_empty(), "{wrong:#?}");
     assert!(beacons > 0 && signals > 0);
 }
+
+/// 성수지선의 두 선로는 성수를 나와 같은 자리에서 같은 높이로 내려간다. 상행의 높이를 승강장의
+/// 다른 끝에서 재면 본선 아래를 지나는 남쪽 선로가 2 m 넘게 떠오른다.
+#[test]
+fn both_roads_of_the_seongsu_branch_descend_together() {
+    let (c, _) = land("K2S", 1.);
+    let start = c.stations.iter().find(|s| s.stop.name == "성수").expect("no Seongsu").d;
+    let apart: Vec<_> = (0..200).map(|i| start + i as f64 * 10.).filter(|&d| c.beside(d).abs() > 0.05).map(|d| (d - start, c.beside(d))).collect();
+    assert!(apart.is_empty(), "{apart:?}");
+}
