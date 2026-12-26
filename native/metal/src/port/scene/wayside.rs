@@ -265,6 +265,7 @@ pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
     out.extend(side_roads(c, d));
     out.extend(open_roads(c, d).into_iter().flatten().map(|[x, _]| x));
     out.extend(calling_road(c, d));
+    out.extend(crate::seoul::map::balgok_cross(c, d));
     out.extend(gyeongwon_extra(c, d));
     out.extend(susaek_rails(c, d));
     out.extend(incheon_spur(c, d));

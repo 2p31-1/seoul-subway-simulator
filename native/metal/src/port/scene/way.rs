@@ -11,7 +11,7 @@ use super::buffer_stop_model::end_of_track;
 use super::catenary::{aerial, han_support, overhead, support, supports_on};
 use super::gayang::{gayang_gap, gayang_siding};
 use super::geometry::*;
-use super::guideway::{guideway_deck, linear_motor, maglev_guide, plinth, power_rail, tyre_guide};
+use super::guideway::{crossed_guide, guideway_deck, linear_motor, maglev_guide, plinth, power_rail, crossed_guide, tyre_guide};
 use super::guil::{guil_limits, guil_track};
 use super::guro_junction::{guro_bounds, guro_junction, guro_viaducts};
 use super::guro_yard::{guro_layout, guro_limits, guro_yard};
@@ -771,7 +771,8 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
     };
     let x0 = axis.unwrap_or(&own);
     if t.code == "Kj" || t.code == "Kn" {
-        return tyre_guide(b, a, z, x0);
+        let crossed = axis.is_none() && siding == 0 && t.code == "Kj";
+        return if crossed { crossed_guide(b, a, z, second, x0) } else { tyre_guide(b, a, z, x0) };
     }
     if t.code == "Kk" {
         linear_motor(b, a, z, x0);
