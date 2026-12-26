@@ -482,15 +482,16 @@ fn hood(way: &Way, st: &Platform, e: &Exit, base: f64) {
 
 const GURO_MOUTH: [f64; 2] = [-6655., 8991.5];
 
-/// 구로디지털단지 6번 출구의 계단이 고가 밑을 차지하는 거리인지. 여기에는 교각을 세우지 않는다. 벽과 계단의
-/// 옆벽이 선로 밑까지 올라간다. 벽 앞 2 m부터 계단 끝(어림 22 m)까지로 잡는다.
+/// 구로디지털단지 6번 출구의 광장과 계단이 고가 밑을 차지하는 거리인지. 여기에는 교각을 세우지 않는다. 벽과
+/// 계단의 옆벽이 선로 밑까지 올라가고, 벽 앞 광장에는 기둥이 없다(20261). 벽 앞 14 m부터 계단 끝(22 m)까지로
+/// 잡으며 두 길이는 어림이다.
 pub(crate) fn in_guro_stair(c: &Course, d: f64) -> bool {
     if crate::material::WEB_LOOK || !c.line.code.starts_with("K2") {
         return false;
     }
     let Some(st) = c.stations.iter().find(|s| s.stop.code == "232") else { return false };
     let (start, _) = cross_section(c, GURO_MOUTH[0], GURO_MOUTH[1], st.d);
-    (-2. ..22.).contains(&((d - start) * js::sign(st.d - start)))
+    (-14. ..22.).contains(&((d - start) * js::sign(st.d - start)))
 }
 
 /// Exit 6 of Guro Digital Complex (3706, 20261, 31677, OSM node 3404819664): a
