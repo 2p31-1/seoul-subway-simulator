@@ -50,7 +50,8 @@ pub fn seongsu_profile(profile: &mut Vec<[f64; 3]>, stops: &[f64], labels: &[Sto
             let west = if shared { 0. } else { MARKER };
             let centre = d - west;
             profile.iter_mut().find(|p| p[0] == d).expect("no level at 211")[2] = 149. - dir * west;
-            profile.push([centre + dir * 454., 21.4, 24.]);
+            // 본선(30.7 m)의 상판 밑에 전차선이 들고, 그 아래로 성수일로의 차가 지나는 높이. 잰 값이 아니라 추정이다.
+            profile.push([centre + dir * 454., 22.9, 24.]);
         } else if neighbour(labels, i, -dir).is_some_and(|s| s.code == "210") {
             profile.push([d - dir * 448., 30.7, 24.]);
         }

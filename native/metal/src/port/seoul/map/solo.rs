@@ -357,10 +357,12 @@ pub fn part_ends(c: &Course) -> Vec<f64> {
     let Some(from) = past_gangdong(c, 0.) else { return vec![] };
     [DIVE, PART, NOSE].map(|run| (run - from) * c.dir).to_vec()
 }
-/// 갈라지는 하행의 점마다 [5호선에서의 거리, 5호선 하행에서 바깥으로 떨어진 거리, 마천지선에서의 거리].
-struct Leaving(Vec<[f64; 3]>);
+/// 갈라지는 하행의 점마다 [5호선에서의 거리, 5호선 하행에서 바깥으로 떨어진 거리, 마천지선에서의 거리, 마천지선에서
+/// 5호선까지의 거리]. 두 선로가 비스듬해, 저마다 제 선로에 수직으로 잰 두 거리는 끝벽 앞에서 0.1 m 다르다.
+type Parting = [f64; 4];
+struct Leaving(Vec<Parting>);
 /// `five`는 5호선의 기준 선형이다. 다른 노선이면 빈 표다.
-fn leaving(five: &Course) -> &[[f64; 3]] {
+fn leaving(five: &Course) -> &[Parting] {
     if five.line.code != "K5" || !five.line.shared || five.track.lane.is_some() {
         return &[];
     }
@@ -378,14 +380,22 @@ fn leaving(five: &Course) -> &[[f64; 3]] {
             }
             let q = five.frame(d);
             let x = ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * five.layout_sign(d);
-            [d, js::max(0., -x), run]
+            // 마천지선에 수직인 선이 5호선을 만나는 자리.
+            let mut e = d;
+            for _ in 0..8 {
+                let q = five.frame(e);
+                e -= ((q.x - p.x) * p.dx + (q.z - p.z) * p.dz) / (q.dx * p.dx + q.dz * p.dz);
+            }
+            let q = five.frame(e);
+            let back = ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * o.layout_sign(run);
+            [d, js::max(0., -x), run, js::max(0., back)]
         };
         Leaving((0..=(NOSE + SEEN - PART) as usize).map(row).collect())
     };
     &five.memo.peek(find).0
 }
 /// 표에서 `from`째 값이 `v`인 자리의 `to`째 값. 표의 밖에서는 끝의 값이다.
-fn read(rows: &[[f64; 3]], from: usize, to: usize, v: f64) -> f64 {
+fn read(rows: &[Parting], from: usize, to: usize, v: f64) -> f64 {
     let i = rows.partition_point(|r| r[from] <= v).clamp(1, rows.len() - 1);
     let (a, b) = (rows[i - 1], rows[i]);
     mix(a[to], b[to], clamp((v - a[from]) / (b[from] - a[from]), 0., 1.))
@@ -419,7 +429,7 @@ pub fn beside_nose(c: &Course, d: f64) -> Option<f64> {
     }
     let run = past_gangdong(c, d).filter(|run| *run > PART && *run < NOSE)?;
     let rows = leaving(five_of(c, d - run * c.dir)?);
-    (!rows.is_empty()).then(|| read(rows, 2, 1, d))
+    (!rows.is_empty()).then(|| read(rows, 2, 3, d))
 }
 /// 마천지선의 기준 선형이 달리는 5호선. `d`는 강동의 거리다.
 fn five_of(c: &Course, d: f64) -> Option<&Arc<Course>> {
@@ -734,6 +744,13 @@ mod tests {
             let (p, w) = (down.frame(d + run), leaving_by(&five, at));
             let q = five.place(at, -w * five.layout_sign(at), 0.);
             assert!((p.x - q.x).hypot(p.z - q.z) < 0.03 && (p.y - q.y).abs() < 0.03, "{run}: {p:?} {q:?}");
+            // 마천지선의 장면에서 본 5호선도 제자리다.
+            if let Some(x) = beside_nose(&down, d + run) {
+                let r = down.place(d + run, x * down.layout_sign(d + run), 0.);
+                let off = |q: crate::course::Frame| (q.x - r.x).hypot(q.z - r.z);
+                let near = (-200..=200).map(|i| off(five.place(at + f64::from(i) * 0.02, 0., 0.))).fold(f64::INFINITY, f64::min);
+                assert!(near < 0.03, "{run}: line 5 is {near} m away from its place beside the branch");
+            }
             let grown = leaving_by(&five, at + 1.) - w;
             // 두 점열을 따로 다듬어 처음 몇 m에서는 몇 mm 오갈 수 있다.
             assert!((-0.01..0.25).contains(&grown), "{run}: {grown}");
