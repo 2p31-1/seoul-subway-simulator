@@ -10,7 +10,7 @@ use super::k1n_survey::Face::{self, *};
 use super::k1n_survey::{Room, Spot};
 use super::k9_survey::{adjuster, cash, lockers, ours, phones, photo_booth, salt_bin, stand};
 use super::line2_halls::Upper;
-use super::nine_ceiling::plant;
+use super::hall_plants::{Kind, plant};
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::{arrow, rect, write};
@@ -127,9 +127,11 @@ fn planter(s: &Spot) {
     for h in [0.46, 0.6] {
         s.block(Mat::BASE, [0., h, 1.2], [2.7, 0.008, 0.002], 0x6d4636);
     }
-    for i in 0..8 {
+    for i in 0..8_i32 {
         let [d, x] = s.place(-1.05 + 0.3 * f64::from(i), 0.42 + 0.3 * f64::from(i % 2));
-        plant(s.b, d, x, s.y + 0.7, [1.1, 0.7, 1.3, 0.6][i as usize % 4], i as usize);
+        let n = i as usize;
+        let (kind, h) = [(Kind::Tree, 1.1), (Kind::Strap, 0.7), (Kind::Palm, 1.3), (Kind::Heart, 0.6)][n % 4];
+        plant(s.b, kind, [d, x], s.y + 0.7, h, n);
     }
 }
 /// White doors between dark blue sides, a screen in the middle (39177).

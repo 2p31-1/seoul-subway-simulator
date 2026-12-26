@@ -4964,6 +4964,14 @@
 {"id": "l9-row-926-d", "dir": 1, "route": "K9", "station": "언주", "view": "free", "spot": [-28.2, 2.7, 2.75], "yaw": 90, "pitch": -4, "fov": 72, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "언주 승강장의 안전구역: 사진 36509"},
 {"id": "l9-row-927-d", "dir": 1, "route": "K9", "station": "선정릉", "view": "free", "spot": [-28.2, 2.7, 2.75], "yaw": 90, "pitch": -4, "fov": 72, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "선정릉 승강장의 안전구역: 사진 36497"},
 {"id": "l9-row-928-d", "dir": 1, "route": "K9", "station": "삼성중앙", "view": "free", "spot": [-28.2, 2.7, 2.75], "yaw": 90, "pitch": -4, "fov": 72, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "삼성중앙 승강장의 안전구역: 사진 39212"},
-{"id": "l9-row-926-u", "dir": -1, "route": "K9", "station": "언주", "view": "free", "spot": [28.2, 2.7, 2.75], "yaw": 90, "pitch": -4, "fov": 72, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "언주 반대쪽 승강장의 안전구역"}
+{"id": "l9-row-926-u", "dir": -1, "route": "K9", "station": "언주", "view": "free", "spot": [28.2, 2.7, 2.75], "yaw": 90, "pitch": -4, "fov": 72, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "언주 반대쪽 승강장의 안전구역"},
+{"id": "l9-garden-932", "dir": 1, "route": "K9", "station": "932", "view": "free", "spot": [36, 0.5, 8.25], "yaw": 5, "pitch": -10, "tags": ["free", "day", "station", "interior", "photo-finish"], "note": "대합실 화단"},
+{"id": "l9-garden-938", "dir": 1, "route": "K9", "station": "938", "view": "free", "spot": [42, 0.5, 8.25], "yaw": 200, "pitch": -8, "tags": ["free", "day", "station", "interior", "photo-finish"], "note": "대합실 화단"},
+{"id": "l9-garden-919", "dir": 1, "route": "K9", "station": "919", "view": "free", "spot": [43, 2, 8.25], "yaw": 200, "pitch": -10, "tags": ["free", "day", "station", "interior", "photo-finish"], "note": "대합실 화단"},
+{"id": "l9-garden-930", "dir": 1, "route": "K9", "station": "930", "view": "free", "spot": [42, 2.5, 8.25], "yaw": 30, "pitch": -5, "tags": ["free", "day", "station", "interior", "photo-finish"], "note": "대합실 화단"},
+{"id": "l9-garden-931", "dir": 1, "route": "K9", "station": "931", "view": "free", "spot": [42, 0, 8.25], "yaw": 30, "pitch": -5, "tags": ["free", "day", "station", "interior", "photo-finish"], "note": "대합실 화단"},
+{"id": "l9-garden-933", "dir": 1, "route": "K9", "station": "933", "view": "free", "spot": [42, 0, 8.25], "yaw": 30, "pitch": -5, "tags": ["free", "day", "station", "interior", "photo-finish"], "note": "대합실 화단"},
+{"id": "l9-garden-937", "dir": 1, "route": "K9", "station": "937", "view": "free", "spot": [42, 0, 8.25], "yaw": 30, "pitch": -5, "tags": ["free", "day", "station", "interior", "photo-finish"], "note": "대합실 화단"},
+{"id": "l9-garden-926", "dir": 1, "route": "K9", "station": "926", "view": "free", "spot": [41, 0, 8.25], "yaw": 62, "pitch": -5, "tags": ["free", "day", "station", "interior", "photo-finish"], "note": "대합실 화단"}
 ]
 }
