@@ -18,7 +18,8 @@ use crate::scene::verge::verge_land;
 use crate::scene::wayside::cross_section;
 use std::cell::{Cell, RefCell};
 
-const PAVING_OPEN: Mat = mat("paving-open");
+/// Small matt blocks. Four pictures of them fill a field of the square.
+const BLOCKS: Mat = if WEB_LOOK { mat("paving-open") } else { mat("paving-block") };
 /// The exit on the map.
 const EXIT: [f64; 2] = [65262.8, -35373.73];
 /// Floor of the hall over the tracks, above the rail.
@@ -271,6 +272,7 @@ fn tower(s: &Site, v: f64, low: f64) {
 /// Red brick with pale bands, draped over the ground.
 fn court(s: &Site, door: f64, level: &dyn Fn(f64, f64) -> f64, open: &dyn Fn(f64, f64) -> bool) {
     const STEP: f64 = 2.5;
+    let bed = bed(door, open);
     let [south, east] = [-25.4, door - 6.5];
     let on = |i: f64, j: f64| {
         let (u, v) = (south + i * STEP, east + j * STEP);
@@ -281,13 +283,15 @@ fn court(s: &Site, door: f64, level: &dyn Fn(f64, f64) -> f64, open: &dyn Fn(f64
     for i in js::range(0., 8.) {
         for j in js::range(0., far) {
             let corners = [[i, j], [i + 1., j], [i + 1., j + 1.], [i, j + 1.]];
-            if !corners.iter().all(|&[i, j]| open(south + i * STEP, east + j * STEP)) {
+            // The bed keeps its soil between the bricks and the tracks.
+            let planted = south + i * STEP < BED && bed.is_some_and(|v| east + j * STEP < v + 1.3);
+            if planted || !corners.iter().all(|&[i, j]| open(south + i * STEP, east + j * STEP)) {
                 continue;
             }
             let lay = |i: f64, j: f64, p: f64, q: f64, color: u32| {
                 // Either way round, for the ground has no underside.
-                s.b.quad(PAVING_OPEN, on(i, j), on(i, q), on(p, q), on(p, j), color, STEP);
-                s.b.quad(PAVING_OPEN, on(i, j), on(p, j), on(p, q), on(i, q), color, STEP);
+                s.b.quad(BLOCKS, on(i, j), on(i, q), on(p, q), on(p, j), color, STEP / 2.);
+                s.b.quad(BLOCKS, on(i, j), on(p, j), on(p, q), on(i, q), color, STEP / 2.);
             };
             let band = if j % 2. == 0. { 0.18 } else { 0. };
             if band > 0. {
@@ -296,27 +300,29 @@ fn court(s: &Site, door: f64, level: &dyn Fn(f64, f64) -> f64, open: &dyn Fn(f64
             lay(i, j + band, i + 1., j + 1., 0xa67e6d);
         }
     }
-    planting(s, door, level, open);
+    if let Some(v) = bed {
+        planting(s, v, level);
+    }
 }
-/// Clipped hedges with ginkgos behind them, between the square and the tracks (25276).
+/// The bed ends here and leaves the way to the door open.
+const BED: f64 = -12.;
+/// The line of the hedge nearest to the tracks that keeps clear of the outer siding.
+fn bed(door: f64, open: &dyn Fn(f64, f64) -> bool) -> Option<f64> {
+    let free = |v: f64| js::through(-25., BED, 0.9).all(|u| open(u, v) && open(u, v + 0.9));
+    js::through(0., 24., 1.).map(|k| door - ROOM / 2. - 1.6 + k * 0.4).find(|&v| free(v))
+}
+/// Clipped hedges with ginkgos among them, between the square and the tracks (25276).
 /// Their number and places are estimates.
-fn planting(s: &Site, door: f64, level: &dyn Fn(f64, f64) -> f64, open: &dyn Fn(f64, f64) -> bool) {
+fn planting(s: &Site, edge: f64, level: &dyn Fn(f64, f64) -> f64) {
     let rng = random(140.);
     let chance = || [rng.next(), rng.next()];
-    let edge = door - ROOM / 2. - 1.6;
-    for u in js::through(-25., SOUTH - 1., 0.9) {
-        for v in [edge, edge - 0.9] {
-            let (c, p) = (chance(), s.at([u, v, level(u, v)]));
-            if open(u, v) {
-                avenue_trees::bush(s.b, u > -16., p, [1.5, 1.3], c);
-            }
+    for u in js::through(-25., BED, 0.9) {
+        for v in [edge, edge + 0.9] {
+            avenue_trees::bush(s.b, u > -19., s.at([u, v, level(u, v)]), [1.5, 1.3], chance());
         }
     }
-    for u in [-23., -16., -9.5] {
-        let v = edge - 1.6;
-        let (c, p) = (chance(), s.at([u, v, level(u, v)]));
-        if open(u, v) {
-            avenue_trees::stand(s.b, Species::Ginkgo, p, [3.2, 6.4, 0.92], c);
-        }
+    for u in [-24., -18.5, -13.] {
+        let v = edge + 0.45;
+        avenue_trees::stand(s.b, Species::Ginkgo, s.at([u, v, level(u, v)]), [3.2, 6.4, 0.92], chance());
     }
 }
