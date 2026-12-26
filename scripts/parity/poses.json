@@ -8553,6 +8553,9 @@
 {"id": "exit50-30", "route": "K4", "dir": 1, "station": "총신대입구", "view": "free", "size": [1440, 1080], "world": [409.8, 23.81, 8616.36, 405.72, 22.46, 8624.36], "fov": 66, "tags": ["station", "exits"], "note": "총신대입구 1번 출구 앞, 지붕 slab"},
 {"id": "sdr-saloon-60", "route": "K2D", "dir": 1, "station": "신도림", "offset": 60, "view": "passenger", "yaw": 0, "time": "12:00", "tags": ["map", "sdr-saloon"], "note": "운전대의 객실 화면에 검은 판이 보이던 자리의 객실"},
 {"id": "sdr-saloon-60-aft", "route": "K2D", "dir": 1, "station": "신도림", "offset": 60, "view": "passenger", "yaw": 180, "time": "12:00", "tags": ["map", "sdr-saloon"], "note": "운전대의 객실 화면에 검은 판이 보이던 자리의 객실"},
-{"id": "sdr-saloon-u130", "route": "K2D", "dir": -1, "station": "신도림", "offset": -130, "view": "passenger", "yaw": 0, "time": "12:00", "tags": ["map", "sdr-saloon"], "note": "운전대의 객실 화면에 검은 판이 보이던 자리의 객실"}
+{"id": "sdr-saloon-u130", "route": "K2D", "dir": -1, "station": "신도림", "offset": -130, "view": "passenger", "yaw": 0, "time": "12:00", "tags": ["map", "sdr-saloon"], "note": "운전대의 객실 화면에 검은 판이 보이던 자리의 객실"},
+{"id": "hall-k2s-seongsu-d", "route": "K2S", "dir": 1, "station": "성수", "view": "free", "spot": [10, 2, -3.2], "yaw": 0, "tags": ["map"], "note": "성수지선 하행의 승강장 아래 대합실, 계단 끝에서"},
+{"id": "hall-k2s-seongsu-u", "route": "K2S", "dir": -1, "station": "성수", "view": "free", "spot": [10, 2, -3.2], "yaw": 0, "tags": ["map"], "note": "성수지선 상행의 승강장 아래 대합실, 계단 끝에서"},
+{"id": "hall-k2s-seongsu-back", "route": "K2S", "dir": 1, "station": "성수", "view": "free", "spot": [30, 2, -3.2], "yaw": 180, "tags": ["map"], "note": "성수지선 하행의 대합실, 끝에서 계단 쪽"}
 ]
 }
