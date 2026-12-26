@@ -105,6 +105,12 @@ pub fn machines(b: &Batch, code: &str, d: f64, wall: f64, s: f64, f: f64, dir: f
         let dark = kind != Drinks;
         b.box_(Mat::PAINT, q, x, f + 0.95, deep, 1.86, w, if dark { 0x26282b } else { 0xb4b7b9 });
         b.box_(Mat::RUBBER, q, x, f + 0.03, deep - 0.06, 0.06, w - 0.06, 0x17181a);
+        if !WEB_LOOK {
+            sides(b, [q, x], [deep, w], s, f, dark);
+            if code == "902" {
+                back(b, q, wall + s * 0.04, w, s, f);
+            }
+        }
         if kind == Coffee {
             on(Mat::LIGHT, 0., 1.5, w - 0.12, 0.6, 0x5b5148, 0.006);
             on(Mat::LIGHT, 0., 1.1, w - 0.16, 0.1, 0xe6e4dd, 0.006);
@@ -146,6 +152,38 @@ pub fn machines(b: &Batch, code: &str, d: f64, wall: f64, s: f64, f: f64, dir: f
             on(Mat::RUBBER, 0., 0.34, 0.7, 0.18, 0x1b1d1f, 0.006);
         }
     }
+}
+/// The sides of a machine: a rubber seam behind the door, and on the pale ones a
+/// red wave along the rear edge as at 36892, without the letters there.
+fn sides(b: &Batch, [q, x]: [f64; 2], [deep, w]: [f64; 2], s: f64, f: f64, dark: bool) {
+    for o in [-1., 1.] {
+        let on = |t: f64, y: f64, wide: f64, h: f64, color: u32| b.box_(Mat::PAINT, q + o * (w / 2. + 0.003), x + s * t, f + y, wide, h, 0.006, color);
+        on(deep / 2. - 0.09, 0.95, 0.012, 1.8, 0x1b1d1f);
+        if dark {
+            continue;
+        }
+        let rows = 14;
+        for i in 0..rows {
+            let t = f64::from(i) / f64::from(rows);
+            let wide = 0.1 + 0.075 * js::sin(t * 5.2 + 0.4);
+            on(-deep / 2. + wide / 2., 0.09 + (t + 0.5 / f64::from(rows)) * 1.76, wide, 1.76 / f64::from(rows) + 0.002, 0xb3262b);
+        }
+        on(deep / 2. - 0.045, 1.835, 0.09, 0.09, 0xb73a34);
+    }
+}
+/// The rear of one that stands free: seams, the grille of the cooler, a plate
+/// and the cable. No photograph shows it, so this is an estimate.
+fn back(b: &Batch, q: f64, x: f64, w: f64, s: f64, f: f64) {
+    let on = |o: f64, y: f64, l: f64, h: f64, color: u32| b.box_(Mat::PAINT, q + o, x - s * 0.004, f + y, 0.008, h, l, color);
+    on(0., 0.95, w - 0.02, 1.84, 0x8b9092);
+    on(0., 0.36, w - 0.16, 0.52, 0x17191b);
+    for k in js::range(0., 12.) {
+        b.box_(Mat::STEEL, q, x - s * 0.012, f + 0.13 + k * 0.042, 0.01, 0.012, w - 0.18, 0x4b5053);
+    }
+    on(0., 0.7, w - 0.04, 0.012, 0x5e6365);
+    on(0., 1.5, w - 0.04, 0.012, 0x5e6365);
+    b.box_(Mat::PAINT, q + w * 0.28, x - s * 0.01, f + 1.12, 0.006, 0.12, 0.2, 0xe4e5e1);
+    b.box_(Mat::RUBBER, q - w * 0.36, x - s * 0.02, f + 0.05, 0.025, 0.1, 0.03, 0x111213);
 }
 /// Safety zone: mirrors in the wall, a red
 /// emergency telephone sign and a post with a red lamp. Photos 36509 and 36497.
