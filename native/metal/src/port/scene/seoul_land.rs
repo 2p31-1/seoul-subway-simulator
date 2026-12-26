@@ -28,7 +28,7 @@ use super::daebang_platforms::{beside_island, on_island};
 use super::hanyang_yard::{Overlay, hanyang_overlay};
 use super::loop_rows::{close_row, loop_row};
 use super::stations::neighbour::neighbour_mapped;
-use super::wide_yards::{on_suwon_island, wide_row};
+use super::wide_yards::{on_cheonan_island, on_suwon_island, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
@@ -1961,6 +1961,7 @@ impl SeoulLand {
                     && !on_platform(&self.course, px, pz)
                     && !on_island(&self.course, px, pz)
                     && !on_suwon_island(&self.course, px, pz)
+                    && (WEB_LOOK || !on_cheonan_island(&self.course, px, pz))
                     && !cheongnyangni_yard::on_mainline_island(px, pz)
                     && !under_flyover(&self.course, px, pz)
                     && (WEB_LOOK || !on_mainline_island(px, pz, 0.3))
@@ -2093,6 +2094,7 @@ impl Land for SeoulLand {
             && !super::stations::chowol_hall::chowol_ground(x, z, width)
             && !super::stations::plaza::paved(x, z, width)
             && !on_mainline_island(x, z, 0.3 * width)
+            && (WEB_LOOK || !super::stations::jangam_now::on_old_road(x, z, 0.3 * width))
             && !super::jichuk::over(&self.course, x, z, 0.3 * width)
             // A trunk in front of an exit bars the way, and its crown hides the sign.
             && !super::subway_entrances::at_entrance(x, z, js::min(width * 0.25, 1.5))

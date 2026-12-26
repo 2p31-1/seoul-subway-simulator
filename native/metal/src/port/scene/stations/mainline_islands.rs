@@ -911,6 +911,33 @@ pub fn mainline_islands(
         }
     }
 }
+/// 섬에서 그리는 토막과, 그것이 이어진 구간. `fine`이면 선로에 막힌 토막도 5 m씩 나눠 비어 있는 만큼
+/// 살리고, 10 m가 안 되는 외톨이는 버린다.
+fn standing(cuts: &[f64], fine: bool, open: &dyn Fn(f64, f64) -> bool) -> (Vec<[f64; 2]>, Vec<[f64; 2]>) {
+    let mut pieces: Vec<[f64; 2]> = vec![];
+    for w in cuts.windows(2) {
+        let (p, q) = (w[0], w[1]);
+        if open(p, q) {
+            pieces.push([p, q]);
+        } else if fine {
+            let n = js::ceil((q - p) / 5.);
+            let at = |k: f64| if k == n { q } else { p + (q - p) * k / n };
+            pieces.extend(js::range(0., n).map(|k| [at(k), at(k + 1.)]).filter(|w| open(w[0], w[1])));
+        }
+    }
+    let mut runs: Vec<[f64; 2]> = vec![];
+    for &[p, q] in &pieces {
+        match runs.last_mut() {
+            Some(run) if run[1] == p => run[1] = q,
+            _ => runs.push([p, q]),
+        }
+    }
+    if fine {
+        runs.retain(|r| r[1] - r[0] >= 10.);
+        pieces.retain(|w| runs.iter().any(|r| w[0] >= r[0] && w[1] <= r[1]));
+    }
+    (pieces, runs)
+}
 fn island(
     d: &Draw,
     name: (&str, &str),
@@ -932,12 +959,7 @@ fn island(
             })
         })
     };
-    let pieces: Vec<[f64; 2]> = i
-        .cuts(base.is_some())
-        .windows(2)
-        .map(|w| [w[0], w[1]])
-        .filter(|w| open(w[0], w[1]))
-        .collect();
+    let (pieces, runs) = standing(&i.cuts(base.is_some()), base.is_none(), &open);
     let stands = |z: f64| pieces.iter().any(|w| z >= w[0] && z <= w[1]);
     for &[p, q] in &pieces {
         let m = (p + q) / 2.;
@@ -961,8 +983,9 @@ fn island(
         }
     }
     let [a, z] = i.ends();
-    for (e, s) in [(a, 1.), (z, -1.)] {
-        if stands(e) && d.mine(i.middle(e), e) {
+    // 선로에 막혀 끊긴 자리도 끝이다. 서울역에서는 자료의 두 끝에만 벽이 선다.
+    for (e, s) in runs.iter().flat_map(|r| [(r[0], 1.), (r[1], -1.)]) {
+        if (base.is_none() || e == a || e == z) && d.mine(i.middle(e), e) {
             end_wall(d, i, e + s * 0.1);
         }
     }
@@ -1101,6 +1124,17 @@ mod tests {
                 );
             }
         }
+    }
+    /// A track across part of a piece takes away that part only, and the rest has two ends.
+    #[test]
+    fn a_track_takes_away_only_what_it_crosses() {
+        let cuts = [0.0_f64, 25.0, 50.0, 75.0];
+        let open = |p: f64, q: f64| q <= 41.0 || p >= 69.0;
+        let (pieces, runs) = standing(&cuts, true, &open);
+        assert_eq!(runs, [[0.0_f64, 40.0]]);
+        assert_eq!(pieces.iter().map(|w| w[1] - w[0]).sum::<f64>(), 40.0);
+        let (pieces, runs) = standing(&cuts, false, &open);
+        assert_eq!((pieces, runs), (vec![[0.0_f64, 25.0]], vec![[0.0_f64, 25.0]]));
     }
     #[test]
     fn the_islands_do_not_overlap_and_have_stairs() {
