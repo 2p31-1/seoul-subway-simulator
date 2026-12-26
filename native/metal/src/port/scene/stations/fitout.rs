@@ -2615,6 +2615,7 @@ impl Room<'_> {
             for k in [0.9, 1.8, 2.7] {
                 b.pole(Mat::BASE, d, x, f + k, r + 0.004, 0.012, 0x6c7073);
             }
+            super::kn_survey::seams(b, &st.stop.code, [d, x, f], r, h);
         } else if style == Shaft::Clay {
             // Narrow stainless bands divide the tiled shaft.
             for k in [0.86, 1.72, 2.58] {

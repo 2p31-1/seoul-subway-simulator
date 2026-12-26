@@ -427,6 +427,22 @@ pub fn column(b: &Batch, id: &str, [d, x, f]: [f64; 3], r: f64, i: f64) {
     }
 }
 
+/// The upright joints of the enamel sheets round the columns of Gangnam and
+/// Yangjae. One runs down the face towards each end of the platform (407, 960,
+/// 6124, 29925). No view shows two on one column, and none shows the sides.
+pub fn seams(b: &Batch, id: &str, [d, x, f]: [f64; 3], r: f64, h: f64) {
+    if !ours(b) || !matches!(id, "D07" | "D08") {
+        return;
+    }
+    let q = r + 0.005;
+    let half = 0.006 / q;
+    let p = |t: f64, y: f64| b.coord(d + js::sin(t) * q, x + js::cos(t) * q, y);
+    for t in [HALF, -HALF] {
+        let c = [p(t - half, f + 0.14), p(t + half, f + 0.14), p(t + half, f + h), p(t - half, f + h)];
+        b.quad(Mat::BASE, c[0], c[1], c[2], c[3], tint(0x6c7073, 1.), 1.);
+    }
+}
+
 fn amber(p: &Pen, wide: f64) {
     rect(p, "#e0921f", 0., 0., wide, 1000.);
     write(p, "나가는 곳", wide / 2., 520., wide * 0.2, wide * 0.86, "#26221c", 700);
