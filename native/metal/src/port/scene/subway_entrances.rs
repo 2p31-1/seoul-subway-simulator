@@ -197,6 +197,11 @@ pub fn entrance_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2
     let [low, high] = ground_levels(land, e, land.dug(e))?;
     Some([low, landing(land, e, high, land.dug(e)).unwrap_or(high)])
 }
+/// 바닥의 너비. 높은 길 옆으로 올린 출구는 그 길까지 넓다.
+pub fn entrance_apron(land: &(impl Land + ?Sized), e: &Entry) -> [f64; 4] {
+    let dug = land.dug(e);
+    ground_levels(land, e, dug).and_then(|[_, high]| lifted(land, e, high, dug)).map_or(e.apron, |(_, apron)| apron)
+}
 /// The threshold of an entrance above the highest ground under it.
 fn sill(e: &Entry, raised: bool) -> f64 {
     let steps = exit_form(e).steps;
@@ -273,6 +278,8 @@ const LANDING: f64 = 1.8;
 const SIDEWAYS: f64 = 5.;
 /// Tread of the steps between a landing and a pavement too high for a ramp.
 const TREAD: f64 = 0.3;
+/// 그 계단 옆 경사 턱의 두께. 추정이다.
+const CHEEK: f64 = 0.14;
 /// The pavement an entrance opens to, where it lies so high above the ground
 /// that it would bury the entrance: exit 5 of City Hall. `high` is the highest
 /// ground under the entrance.
@@ -364,6 +371,26 @@ fn joined(land: &(impl Land + ?Sized), e: &Entry, high: f64, y: f64) -> (Option<
         })
         .flatten();
     (to_street, beside)
+}
+/// 옆 보도로 나가는 길의 양옆을 둘레의 바닥까지 비탈로 메운다. `line`은 길을 따라 적은 자리와 입구 쪽, 바깥쪽 가장자리의
+/// 높이다. 사진의 출구 둘레에는 이런 턱이 없다. 비탈의 길이는 추정이고, 높은 턱은 벽으로 남긴다.
+pub(super) fn shoulders(line: &[[f64; 3]], ground: &dyn Fn(f64, f64) -> f64, front: f64) -> Vec<[[f64; 3]; 4]> {
+    const HIGH: f64 = 0.8;
+    let mut out = vec![];
+    for (v, way, k) in [(front, 1., 1), (front - LANDING, -1., 2)] {
+        let drop = |p: &[f64; 3]| p[k] - ground(p[0], v);
+        let foot = |p: &[f64; 3]| {
+            let v = v + way * js::max(0.3, js::min(2.4, drop(p) * 5.));
+            [p[0], ground(p[0], v) + 0.03, v]
+        };
+        for w in line.windows(2) {
+            let most = js::max(drop(&w[0]), drop(&w[1]));
+            if js::abs(w[1][0] - w[0][0]) > 0.05 && most > 0.1 && most < HIGH {
+                out.push([[w[0][0], w[0][k], v], [w[1][0], w[1][k], v], foot(&w[1]), foot(&w[0])]);
+            }
+        }
+    }
+    out
 }
 /// 발자국 안의 보도가 출구를 덮는 높이.
 fn covered(land: &(impl Land + ?Sized), e: &Entry, high: f64, dug: bool) -> Option<f64> {
@@ -628,6 +655,11 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             };
             // The faces of the paving look away from it, on either hand.
             let edge_of = |near: bool, from: Vector3, to: Vector3| if (side > 0.) == near { hem(to, from) } else { hem(from, to) };
+            let slopes = |line: &[[f64; 3]]| {
+                for q in shoulders(line, &|u, v| ground(u, v) - y, front) {
+                    pave(b, tone, q.map(|[u, h, v]| point(u, h, v)));
+                }
+            };
             strip([0., 0.026, front], [0., 0.026, middle - 0.15], [1., 0.]);
             if flight > 0. {
                 let flat = out - side * flight * TREAD;
@@ -636,6 +668,40 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                     pave(b, tone, [foot[0][0], foot[0][1], foot[1][1], foot[1][0]]);
                     edge_of(true, foot[0][0], foot[0][1]);
                     edge_of(false, foot[1][0], foot[1][1]);
+                    slopes(&[[edge, 0.008, 0.008], [flat, 0.008, 0.008]]);
+                }
+                // A cheek on either side closes the steps, with a rail where they are many.
+                let nose = |t: f64| js::min(rise * t + js::max(rise, 0.) / flight, js::max(rise, 0.)) + 0.06;
+                let run = flight * TREAD;
+                let bend = if rise > 0. { 1. - 1. / flight } else { 0.5 };
+                for (near, v0, v1) in [(true, front, front + CHEEK), (false, brink - CHEEK, brink)] {
+                    let from = if near { js::max(0., (w / 2. + 0.35 - flat * side) / run) } else { 0. };
+                    let ts = [from, js::max(from, bend), 1.];
+                    let at = |t: f64, v: f64| point(flat + side * run * t, nose(t), v);
+                    for t in ts.windows(2).filter(|t| t[1] - t[0] > 0.01) {
+                        let [a, b_, c_, d_] = [at(t[0], v1), at(t[1], v1), at(t[1], v0), at(t[0], v0)];
+                        let top = if side > 0. { [a, b_, c_, d_] } else { [b_, a, d_, c_] };
+                        b.quad(Mat::BASE, top[0], top[1], top[2], top[3], 0xb8b5ae, 1.2);
+                        edge_of(true, a, b_);
+                        edge_of(false, d_, c_);
+                    }
+                    let (low, high) = (at(from, v0), at(from, v1));
+                    if side > 0. { hem(high, low) } else { hem(low, high) }
+                    if flight >= 5. && from < 0.8 {
+                        let v = (v0 + v1) / 2.;
+                        let over = |t: f64, h: f64| {
+                            let p = at(t, v);
+                            v3(p.x, p.y + h, p.z)
+                        };
+                        for t in ts.windows(2).filter(|t| t[1] - t[0] > 0.01) {
+                            b.rod(Mat::STEEL, over(t[0], 0.86), over(t[1], 0.86), 0.022, 0xb9bdbe, 0.);
+                        }
+                        let posts = js::max(1., js::round(run * (1. - from) / 1.3));
+                        for i in js::range_to(0., posts) {
+                            let t = from + (1. - from) * i / posts;
+                            b.rod(Mat::STEEL, over(t, -0.02), over(t, 0.86), 0.02, 0xb9bdbe, 0.);
+                        }
+                    }
                 }
                 for i in js::range(0., flight) {
                     let h = rise * (i + 1.) / flight;
@@ -657,6 +723,14 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 pave(b, tone, [near[0], near[1], far[1], far[0]]);
                 edge_of(true, near[0], near[1]);
                 edge_of(false, far[0], far[1]);
+                let last = [out, level(front), level(brink)];
+                if (start - edge) * side > 0.05 {
+                    slopes(&[[edge, 0.008, 0.008], [start, 0.008, 0.008], last]);
+                } else {
+                    // The ramp begins on the landing, so it is part of the way up at the edge.
+                    let t = (edge - start) / (out - start);
+                    slopes(&[[edge, mix(0.008, last[1], t), mix(0.008, last[2], t)], last]);
+                }
                 if start * side > 0.15 {
                     strip([side * 0.15, 0.026, middle], [start, 0.026, middle], [0., 1.]);
                 }

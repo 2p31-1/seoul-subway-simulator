@@ -364,6 +364,10 @@ mod tests {
         assert!(stands([-9., 0.]) && stands([9., 20.]) && stands([30., 0.]));
         // One that is too far off is not walked to.
         assert!(!out_to_street([2., 4.], [9., 0.], 1., &|[u, _]| u > 26.));
+        // A street aslant is met all along, one round a corner is not.
+        let slant = [met(1.), met(3.), met(5.), met(7.), met(9.)];
+        assert_eq!(side(&slant, BESIDE), slant);
+        assert_eq!(side(&[met(1.), met(1.), met(1.), met(15.)], BESIDE)[3], Reach { far: 1., top: None });
     }
 
     #[test]

@@ -6,11 +6,12 @@ mod exits;
 use exits::CLAY;
 
 use super::*;
+use crate::lines::mix;
 use crate::scene::exit_shape::{Shape, exit_shape};
 use crate::scene::land::Land;
 use crate::scene::stations::exit_form::RISER;
 use crate::scene::stations::exit_walk::walk_faces;
-use crate::scene::subway_entrances::{Entry, entrance_levels, entrances_near, exit_floor, ground_levels, opens, threshold};
+use crate::scene::subway_entrances::{Entry, entrance_levels, entrances_near, exit_floor, ground_levels, opens, shoulders, threshold};
 
 /// What the road builder lays beside a road.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -248,6 +249,7 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
     for piece in floor.pieces() {
         quad(&mut faces, floor.world(piece.corners));
     }
+    let mut sloped = vec![];
     if let Some([side, d, top]) = beside {
         // From `u` to `w` across the way out, each with its levels at the front
         // and at the brink.
@@ -260,12 +262,25 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
         let level = |v: f64| Some(walk(out, v)).filter(|y| y.is_finite()).unwrap_or(top) + 0.01;
         let rise = level(middle) - sill;
         let ramp = js::abs(rise) * 6.;
+        let mut slopes = |line: &[[f64; 3]]| {
+            for q in shoulders(line, &earth, front) {
+                quad(&mut sloped, q.map(|[u, y, v]| at(u, y, v)));
+            }
+        };
         if ramp <= d + half {
-            strip([out - side * js::max(d, ramp), out], flat, [level(front), level(brink)]);
+            let (start, last) = (out - side * js::max(d, ramp), [out, level(front), level(brink)]);
+            if (start - edge) * side > 0.05 {
+                slopes(&[[edge, flat[0], flat[0]], [start, flat[0], flat[0]], last]);
+            } else {
+                let t = (edge - start) / (out - start);
+                slopes(&[[edge, mix(flat[0], last[1], t), mix(flat[0], last[2], t)], last]);
+            }
+            strip([start, out], flat, [last[1], last[2]]);
         } else {
             let flight = js::ceil(js::abs(rise) / RISER);
             let head = out - side * flight * TREAD;
             if (head - edge) * side > 0.05 {
+                slopes(&[[edge, flat[0], flat[0]], [head, flat[0], flat[0]]]);
                 strip([edge, head], flat, flat);
             }
             for i in js::range(0., flight) {
@@ -274,6 +289,7 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
             }
         }
     }
+    faces.extend(sloped);
     if lifted {
         // Steps down from the edges of the landing to a pavement not far below.
         let (from, to, before, behind) = (-half - left, half + right, front - ahead, back + rear);

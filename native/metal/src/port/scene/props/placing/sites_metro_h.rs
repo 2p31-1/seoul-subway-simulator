@@ -14,8 +14,8 @@ use crate::material::WEB_LOOK;
 pub(super) const ON: bool = !WEB_LOOK;
 
 pub(super) static METRO_H: &[Square] = &[
-    // Low shrubs behind the fence over the end of the stairs.
-    Square { station: "충무로", exit: "4", spots: &[(Metro(Hedge(2)), 0., -8.4, Look::Out)] },
+    // Low shrubs behind the fence and the sign pillar over the end of the stairs.
+    Square { station: "충무로", exit: "4", spots: &[(Metro(Hedge(2)), 0., -9.2, Look::Out)] },
     // Shrubs under the pines on the left, seen below the roof.
     Square { station: "양재", exit: "12", spots: &[(Metro(Hedge(3)), -3., -5., Look::Right)] },
     // Shrubs behind a low kerb of dark stone along the wall on the right.
