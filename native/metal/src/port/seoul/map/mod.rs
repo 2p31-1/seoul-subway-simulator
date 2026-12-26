@@ -16,7 +16,7 @@ pub mod l1;
 mod loops;
 pub mod roads;
 mod solo;
-pub use solo::{PARTY_WALL, outer_end, party, party_ends};
+pub use solo::{BALGOK_FORK, PARTY_WALL, outer_end, party, party_ends};
 mod south;
 mod spread;
 pub mod through;

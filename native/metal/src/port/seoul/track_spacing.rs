@@ -148,7 +148,7 @@ pub fn fit_sections(line: &crate::lines::Line, f: &[Vec<Point>], r: &[Vec<Point>
             let mut sections = vec![RunningSection { metres: 3.86, single: None }; t.stops.len() - 1];
             let d = t.stops.last().unwrap().d;
             let at = if i > 0 { sections.len() - 1 } else { 0 };
-            let end = super::map::solo::BALGOK_FORK;
+            let end = super::map::BALGOK_FORK;
             sections[at].single = Some(if i > 0 { [d - end, d + 700.] } else { [-700., end] });
             t.sections = Some(sections);
         }
