@@ -255,6 +255,18 @@ fn read_board(line: &str, code: &str, up: bool) -> Option<&'static [&'static str
     };
     Some(names)
 }
+/// How bright the board over the platform is drawn. The dark ones shine. The white ones of
+/// Line 2 are plain panels, a pale grey under the lamps of the ceiling (4603, 4686, 4702,
+/// 4571), and drawn as bright as the dark ones they drown their own thin letters. The
+/// value is an estimate.
+pub fn board_light(line: &str, code: &str, up: bool) -> f64 {
+    let white = line.starts_with("K2") && !dark_board(code) && (way_back(code).is_some() || read_board(line, code, up).is_some());
+    if white && !WEB_LOOK { 0.8 } else { 1.23 }
+}
+/// Two stations of Line 2 have dark boards (4508, 29777).
+fn dark_board(code: &str) -> bool {
+    matches!(code, "202" | "217")
+}
 /// English of the names on `read_board` that are not stops of the line itself.
 fn far_name(name: &str) -> &'static str {
     match name {
@@ -2364,9 +2376,8 @@ impl KoreanSigns {
         }
         if let Some(names) = read.as_deref().filter(|_| self.line.code.starts_with("K2")) {
             // The badge and the names alone, dark on white (4603, 4686, 4702,
-            // 4715). Two stations have dark boards (4508, 29777).
-            let night = matches!(&*self.s.code, "202" | "217");
-            let (ground, ink) = if night { (hex(0x27282d), WHITE) } else { (hex(0xecedea), hex(0x232528)) };
+            // 4715).
+            let (ground, ink) = if dark_board(&self.s.code) { (hex(0x27282d), WHITE) } else { (hex(0xecedea), hex(0x232528)) };
             p.set_fill_style(ground);
             p.fill_rect(0., 0., 1280., 256.);
             self.badge(p, 121., 126., 87., "2", self.color, WHITE);
