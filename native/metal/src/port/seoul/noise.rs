@@ -514,8 +514,10 @@ fn build() -> Vec<(&'static str, Section)> {
         // (8NF0WlOcXkQ 2430-2439 s, gPu-4oOsXZc 3522-3525 s). Heights are estimates.
         ("darkPanel", section(&[(0.9, 0x9d978b, Slab), (4.2, 0x5a5754, Vertical)], 0xc4c1ba, 2., 0., -0.4)),
         // Grey sheets on pale concrete at the edge of the yard west of Mangu (xd6NO3G6Lh8
-        // 2862-2871 s). The height follows from its distance on the map.
-        ("yardFence", section(&[(1.2, 0xcbbfa8, Slab), (2.6, 0x969c9b, Vertical)], 0x7f8583, 2., 0., 0.)),
+        // 2862-2871 s), and turquoise boards under a white railing before them (2850-2856 s). All of
+        // the sheets lie above the eye of the driver. The rest of their height is an estimate.
+        ("yardFence", section(&[(2.7, 0xcbbfa8, Slab), (5.4, 0x969c9b, Vertical)], 0x7f8583, 2., 0., 0.)),
+        ("yardMint", section(&[(2.4, 0xcbbfa8, Slab), (4.4, 0x4fb9a0, Flat), (5.6, 0xdfe2de, Rails)], 0xdfe2de, 2., 0., 0.)),
         ("ribBeige", section(&[(2., 0xcabba3, Vertical), (2.55, 0xcabba3, Vertical)], 0x8d857a, 2., 0.28, 0.28)),
         // Sindorim towards Daebang, left side (vVKWyFbRGKY 3300-3610 s): blue
         // sheets under pale ones, a coped concrete wall, a low green fence with a

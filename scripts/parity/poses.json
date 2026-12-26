@@ -7811,6 +7811,8 @@
 {"id": "ride-hoegi-tall-wall", "route": "Kf", "dir": -1, "station": "회기", "offset": 170, "view": "front", "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "회기를 나온 왼쪽의 높은 골판 옹벽(xd6NO3G6Lh8 3135초)"},
 {"id": "ride-hoegi-ivy-cut", "route": "Kf", "dir": -1, "station": "회기", "offset": 330, "view": "front", "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "육교를 지난 왼쪽의 덤불 덮인 비탈(xd6NO3G6Lh8 3144초)"},
 {"id": "ride-mangu-far-walls", "route": "Kf", "dir": -1, "station": "신내", "offset": 1330, "view": "front", "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "망우 앞 오른쪽의 높은 연두 벽과 초록 띠 벽(xd6NO3G6Lh8 2784초)"},
-{"id": "ride-mangu-stain-wall", "route": "Kf", "dir": -1, "station": "신내", "offset": 900, "view": "front", "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "굴을 나온 오른쪽의 비탈과 얼룩진 옹벽(xd6NO3G6Lh8 2751~2763초)"}
+{"id": "ride-mangu-stain-wall", "route": "Kf", "dir": -1, "station": "신내", "offset": 900, "view": "front", "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "굴을 나온 오른쪽의 비탈과 얼룩진 옹벽(xd6NO3G6Lh8 2751~2763초)"},
+{"id": "ride-mangu-yard-fence", "route": "Kf", "dir": -1, "station": "망우", "offset": 150, "view": "front", "yaw": 25, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "망우를 나온 오른쪽, 구내 끝의 청록 판과 회색 판(xd6NO3G6Lh8 2853~2868초)"},
+{"id": "ride-mangu-south-wall", "route": "Kf", "dir": -1, "station": "신내", "offset": 1150, "view": "front", "yaw": -30, "time": "12:00", "trains": false, "tags": ["land", "kf"], "note": "경의중앙선 너머 왼쪽의 골판 벽(xd6NO3G6Lh8 2754~2790초)"}
 ]
 }

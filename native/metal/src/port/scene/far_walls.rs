@@ -5,9 +5,11 @@
 //!   which has walls of its own. On the shared map the shuttle has the scenery of Line 1,
 //!   whose tables have them, except where it brings its own.
 //! - At the edge of the yard between Sangbong and Mangu, right of a train to Seoul: grey
-//!   sheets on pale concrete (xd6NO3G6Lh8 2856-2871 s). The film has them along the street
-//!   beside the yard, so they stand 0.8 m before its mapped edge. By that distance they are
-//!   about 2.6 m high.
+//!   sheets on pale concrete (xd6NO3G6Lh8 2856-2871 s), and turquoise boards nearer to Mangu
+//!   (2850-2856 s). The film has them along the street beside the yard, so they stand 0.8 m
+//!   before its mapped edge. Behind the platforms of Mangu the boards were not seen.
+//! - South of the Jungang Line between Mangu and the bore to Sinnae, left of a train to Seoul,
+//!   seen across its tracks (2751-2790 s). It stands where the trains of that line have it.
 //! - Green net along the west edge of the yard of Chuncheon, seen to the south from the end
 //!   of the platform (26915). The tracks before it, at their mapped places, and posts taken
 //!   to be 2 m apart both put it some 27 m from the camera, 17.5 m from the road to
@@ -33,7 +35,7 @@ const YEONGDEUNGPO: [&str; 2] = ["영등포", "신도림"];
 const CHUNCHEON: [&str; 2] = ["춘천", "춘천"];
 const NET: &[[f64; 2]] =
     &[[65196.4, -35189.5], [65183.5, -35162.4], [65170.5, -35135.4], [65157.6, -35108.0], [65140.9, -35071.7], [65124.1, -35035.3]];
-const ROWS: [Row; 5] = [
+const ROWS: [Row; 7] = [
     Row { line: "Kf", between: CHUNCHEON, style: "farFence", points: NET },
     Row { line: "KfG", between: CHUNCHEON, style: "farFence", points: NET },
     Row {
@@ -72,6 +74,30 @@ const ROWS: [Row; 5] = [
             [9885.3, -3725.5],
             [9903.6, -3733.7],
             [9921.7, -3742.0],
+        ],
+    },
+    Row { line: "Kf", between: ["상봉", "망우"], style: "yardMint", points: &[[9921.7, -3742.0], [9941.4, -3751.0], [9966.4, -3763.0], [9993.4, -3776.0]] },
+    Row {
+        line: "Kf",
+        between: ["망우", "신내"],
+        style: "ribWall",
+        points: &[
+            [10506.3, -3892.4],
+            [10540.7, -3908.9],
+            [10575.1, -3925.1],
+            [10609.3, -3941.6],
+            [10643.7, -3958.0],
+            [10678.0, -3974.6],
+            [10712.3, -3990.8],
+            [10747.0, -4006.9],
+            [10780.9, -4024.3],
+            [10814.6, -4042.6],
+            [10846.7, -4063.1],
+            [10878.0, -4085.4],
+            [10907.6, -4109.6],
+            [10935.7, -4135.7],
+            [10962.3, -4163.1],
+            [10987.3, -4191.9],
         ],
     },
 ];
@@ -185,7 +211,7 @@ mod tests {
         let rows: [(&str, bool, usize, f64, [f64; 2]); 4] = [
             ("K1G", false, 2_usize, 472.0_f64, [11.0_f64, 30.0_f64]),
             ("K1G", true, 2_usize, 472.0_f64, [2.55_f64, 40.0_f64]),
-            ("Kf", true, 2_usize, 395.0_f64, [11.0_f64, 34.0_f64]),
+            ("Kf", true, 4_usize, 1030.0_f64, [11.0_f64, 34.0_f64]),
             ("KfG", false, 1_usize, 170.0_f64, [11.0_f64, 34.0_f64]),
         ];
         for (line, shared, count, long, [least, most]) in rows {
