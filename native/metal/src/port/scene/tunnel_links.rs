@@ -5,6 +5,7 @@
 use crate::course::Course;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
+use crate::scene::incheon2_track::{link_bed, slab_line, switch_rail};
 use crate::scene::nine_loop::{loop_axes, loop_bearer};
 use crate::scene::geometry::{Batch, P, Sweep};
 use crate::scene::turnout::{junction, rail_centre};
@@ -86,6 +87,9 @@ pub fn draw_link(b: &Batch, a: f64, z: f64, link: &TunnelLink, stub: bool, beare
             );
         }
     }
+    if slab_line(b.course.as_ref()) {
+        return link_bed(b, js::max(a, low), js::min(z, high), axis);
+    }
     // Long bearers lie across the bed under the whole link.
     for d in js::upto(js::ceil(js::max(a, low) / 0.625) * 0.625, js::min(z, high), 0.625) {
         let x = axis(d);
@@ -149,17 +153,28 @@ const AREX: [(&str, f64, f64, f64); 11] = [
     ("A10", 246., 293., -1.),
     ("A11", -399., -486., -1.),
 ];
+// Incheon Line 2. The one before Incheon Grand Park is OSM way 1054178852 and shows at
+// D0nF5q4J4-s 2970-2973 s. The one outside Geomdan Oryu is not on the map: the same film
+// has it at 90-93 s, leaving the road for Wanggil about 10 m past the roof (read against
+// the rail gauge, est.) and joining the other one. Its length is that of the mapped one.
+// Metres run from the station towards Unyeon.
+const INCHEON2: [(&str, f64, f64, f64); 2] = [("I201", 35., 82., 1.), ("I226", -148., -101., 1.)];
 pub fn open_links(c: &Course) -> Vec<TunnelLink<'_>> {
-    if c.line.code != "Ke" {
-        return vec![];
-    }
+    let rows = match c.line.code.as_str() {
+        "Ke" => &AREX[..],
+        "Kb" if !WEB_LOOK => &INCHEON2[..],
+        _ => return vec![],
+    };
     let link = |&(code, start, end, road): &(&str, f64, f64, f64)| {
         let s = c.stations.iter().find(|v| v.stop.code == code)?;
         Some(tunnel_link(c, s.d + c.dir * start, s.d + c.dir * end, road))
     };
-    AREX.iter().filter_map(link).collect()
+    rows.iter().filter_map(link).collect()
 }
 pub fn draw_open_links(b: &Batch, a: f64, z: f64) {
+    if slab_line(b.course.as_ref()) && !WEB_LOOK {
+        switch_rail(b, a, z);
+    }
     for l in open_links(&b.course).iter().filter(|l| l.high > a && l.low < z) {
         draw_link(b, a, z, l, false, if b.course.tunnel(l.low) { TIMBER } else { 0x9a9287 });
     }
@@ -170,4 +185,39 @@ pub fn link_axes(c: &Course, d: f64) -> Vec<f64> {
     let mut axes: Vec<f64> = line_nine_links(c).iter().chain(&open_links(c)).filter(on).map(|l| (l.axis)(d)).collect();
     axes.extend(loop_axes(c, d));
     axes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seoul::city;
+    use crate::seoul::network::Database;
+
+    /// The crossovers of Incheon Line 2 lie clear of the platforms, lead from one road to the
+    /// other without a kink and are the same in both directions.
+    #[test]
+    fn the_crossovers_of_incheon_2_join_the_two_roads() {
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut seen = vec![];
+        for c in data.trunk("Kb") {
+            let links = open_links(&c);
+            assert_eq!(links.len(), 2, "{:+}", c.dir);
+            for l in &links {
+                let st = c.nearest(l.low);
+                assert!([l.low, l.high].iter().all(|d| js::abs(d - st.d) > st.half + 7.), "{}: on the platform", st.stop.name);
+                assert!(!c.tunnel(l.low) && !c.tunnel(l.high), "{}: in a tunnel", st.stop.name);
+                assert!(js::abs((l.axis)(l.start) - (l.main)(l.start)) < 0.001 && js::abs((l.axis)(l.end) - (l.other)(l.end)) < 0.001);
+                for d in js::through(l.low + 1., l.high, 1.) {
+                    assert!(js::abs((l.axis)(d) - (l.axis)(d - 1.)) < 0.2, "{} {d}", st.stop.name);
+                }
+                let p = c.place(l.start, (l.main)(l.start) * c.layout_sign(l.start), 0.);
+                seen.push((st.stop.code.clone(), p));
+            }
+        }
+        for (code, p) in &seen {
+            for (_, q) in seen.iter().filter(|s| s.0 == *code) {
+                assert!((p.x - q.x).hypot(p.z - q.z) < 0.5, "{code}: {p:?} {q:?}");
+            }
+        }
+    }
 }

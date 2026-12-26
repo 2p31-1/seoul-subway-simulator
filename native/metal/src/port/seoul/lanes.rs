@@ -227,6 +227,7 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
             let (sum, count) = part.iter().flatten().fold((0., 0.), |(s, k), x| (s + x, k + 1.));
             let over = if throat { left(at(i)) } else { 0. };
             let gap = if count > 0. { clamp(sum / count - over, least, limits[1]) } else { 0. };
+            let gap = super::map::steady_gap(c).filter(|_| count > 0.).unwrap_or(gap);
             let open = if throat { 1. } else if room[i].is_finite() { smoothstep(0., EASE, room[i]) } else { 1. };
             // 굴 입구가 바로 앞에 있어도 승강장 사이는 곧다.
             let hall = halls.iter().map(|(d, half, own)| (js::abs(at(i) - d) - half, *own)).min_by(|a, b| a.0.total_cmp(&b.0));

@@ -10,6 +10,7 @@
 use super::cut_sides::land_rise;
 use super::geometry::*;
 use super::props::placing::walk_steps;
+use super::tunnel_links::open_links;
 use super::turnout::Axis;
 use super::way::gap_at;
 use crate::course::Course;
@@ -121,8 +122,11 @@ pub fn centre_walk(b: &Batch, a: f64, z: f64, light: f64) {
     }
     let mid = |d: f64| gap_at(c, d) / 2.;
     let st = c.nearest((a + z) / 2.);
-    let lo = st.d - st.half - 7.;
-    let hi = st.d + st.half + 7.;
+    let (mut lo, mut hi) = (st.d - st.half - 7., st.d + st.half + 7.);
+    // It ends at the crossover before a station and leaves room up to the platforms (D0nF5q4J4-s 99 and 2970 s).
+    for l in open_links(c).iter().filter(|l| c.nearest(l.low).d == st.d) {
+        if l.high < st.d { lo = js::min(lo, l.low - 2.) } else { hi = js::max(hi, l.high + 2.) }
+    }
     for (u, v) in [(a, js::min(z, lo)), (js::max(a, hi), z)] {
         if light == 1. {
             walk_steps(b, u, v);
@@ -162,6 +166,49 @@ pub fn centre_walk(b: &Batch, a: f64, z: f64, light: f64) {
             b.pipe(Mat::STEEL, d - 0.3, d + 0.3, mid(d), 0.99, 0.024, 0xb9bdbd);
             b.pipe(Mat::STEEL, d - 0.3, d + 0.3, mid(d), 0.52, 0.018, 0xb9bdbd);
         });
+    }
+}
+
+/// The plinth and the fasteners of a crossover.
+pub fn link_bed(b: &Batch, a: f64, z: f64, axis: Axis) {
+    if z - a < 0.05 {
+        return;
+    }
+    let plinth = [P3(-1.13, -0.41, 0.55), P3(-1.1, -0.172, 0.92), P(1.1, -0.172), P3(1.13, -0.41, 0.55)];
+    b.sweep_with(Mat::CEMENT, a, z, &crisp(&plinth), tint(SLAB, 1.12), 2.4, 1., along(axis));
+    every(a, z, 0.65, |d| {
+        for s in [-1., 1.] {
+            b.box_(Mat::STEEL, d, axis(d) + s * 0.75, -0.15, 0.38, 0.034, 0.17, 0x5b4030);
+        }
+    });
+}
+/// A railing of three bars on the parapet beside the crossovers: on the side of the road for
+/// Wanggil from the roof of Geomdan Oryu to past the points (D0nF5q4J4-s 93-99 s, gone by 102 s),
+/// and on the other side before Incheon Grand Park (2970-2973 s). The top is read against the
+/// rail gauge, the pitch and the ends are estimates.
+pub fn switch_rail(b: &Batch, a: f64, z: f64) {
+    const STEEL: u32 = 0xaeb3b5;
+    // From and to in metres towards Unyeon, and the direction of the road beside it.
+    const ROWS: [(&str, f64, f64, f64); 2] = [("I201", 26., 105., 1.), ("I226", -152., -26., -1.)];
+    let c = &*b.course;
+    for (code, from, to, road) in ROWS {
+        let Some(st) = c.stations.iter().find(|s| s.stop.code == code) else { continue };
+        let ends = [from, to].map(|m| st.d + c.dir * m);
+        let (u, v) = (js::max(a, js::min(ends[0], ends[1])), js::min(z, js::max(ends[0], ends[1])));
+        if v - u < 0.05 {
+            continue;
+        }
+        // Over the middle of the parapet of the outer flank of that road.
+        let own = c.dir == road;
+        let x = |d: f64| {
+            let gap = gap_at(c, d);
+            if own { -js::sign(gap) * 2.6 } else { gap + js::sign(gap) * 2.6 }
+        };
+        every(u, v, 2., |d| b.pole(Mat::STEEL, d, x(d), 1.25, 0.026, 1.3, STEEL));
+        for y in [1.04, 1.46, 1.88] {
+            let ring = [P(-0.022, y), P(0., y + 0.022), P(0.022, y), P(0., y - 0.022), P(-0.022, y)];
+            b.sweep_with(Mat::STEEL, u, v, &ring, STEEL, 1., 2.5, along(&x));
+        }
     }
 }
 

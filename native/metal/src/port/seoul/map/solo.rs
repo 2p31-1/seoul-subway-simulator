@@ -467,6 +467,13 @@ pub fn third_end(c: &Course, st: &Platform) -> Option<f64> {
     (c.line.shared && matches!(&*c.line.code, "K5" | "K5M") && st.stop.code == "548").then(|| st.d + c.dir * DIVE)
 }
 
+/// 지상과 고가의 역 사이에서 두 선로의 간격이 고른 노선의 그 간격.
+/// 인천 2호선은 OSM의 두 선이 2.69~7.14 m로 흔들리나, 앞창 영상에서는 두 선로 사이의 통로와 함께 끝까지 고르다
+/// (D0nF5q4J4-s 102~159초, 2928~2967초, 3027~3045초). 궤간으로 재면 120초가 4.45 m, 153초가 4.31 m이고, OSM의
+/// 가운데 값도 4.3 m다. 설계 간격의 자료는 찾지 못했다(추정).
+pub fn steady_gap(c: &Course) -> Option<f64> {
+    (c.line.code == "Kb").then_some(4.3)
+}
 /// 반대 선로까지의 거리. 지상과 고가의 역 사이는 OSM에서 잰 값이다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     // 지선의 두 선로는 성수를 벗어나 본선 아래에서 만날 때까지 떨어져 있다.
@@ -486,8 +493,7 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         // 잠실철교는 4.2 m에서 4.6 m까지 고르게 벌어지다가 잠실나루 쪽 끝 90 m에서만 3.3 m로 준다.
         // 거더를 한 간격으로 지으므로 가운데 값으로 고르게 둔다. 끝에서 좁아지는 것은 그린 이의 오차로 본다(추정).
         "K2" => mix(4.4, mapped, off_bridge(c, d)),
-        // OSM의 두 선은 2.69~7.14 m로 흔들린다. 차 폭이 2.65 m라 가장 좁은 값은 그린 이의 오차다.
-        // 가운데 값은 4.3 m이고, 좁은 곳만 3.5 m로 받친다. 설계 간격의 자료는 찾지 못했다(추정).
+        // 역 사이는 `steady_gap`이고, 여기서는 승강장 사이가 너무 좁게 잰 역만 받친다.
         "Kb" if !c.tunnel(d) => at_least(3.5, mapped),
         // 둔촌동의 승강장 옆 간격에 이른다.
         "K5M" => match past_gangdong(c, d).filter(|run| *run > DIVE) {
@@ -692,7 +698,7 @@ mod tests {
         let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
         let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
         for c in db.trunk("Kb") {
-            let mut open = 0;
+            let (mut open, mut steady) = (0, 0);
             for d in (1..c.length as usize).map(|d| d as f64) {
                 let (was, gap) = (gap_at(&c, d - 1.), gap_at(&c, d));
                 if !c.tunnel(d) {
@@ -700,7 +706,15 @@ mod tests {
                     assert!((gap - was).abs() < 0.2, "{} {d}: {was} {gap}", c.nearest(d).stop.name);
                     assert!(gap >= 3.5, "{} {d}: {gap}", c.nearest(d).stop.name);
                 }
+                // 승강장과 굴에서 벗어나면 통로가 들어가는 한 간격이다.
+                let st = c.nearest(d);
+                let clear = (d - st.d).abs() > st.half + 140. && js::through(-140., 140., 10.).all(|o| !c.tunnel(d + o));
+                if clear && d > 200. && d < c.length - 200. {
+                    steady += 1;
+                    assert!((gap - 4.3).abs() < 0.02, "{} {d}: {gap}", st.stop.name);
+                }
             }
+            assert!(steady > 2000, "{steady}");
             assert!(open > 4000, "{open}");
         }
     }
