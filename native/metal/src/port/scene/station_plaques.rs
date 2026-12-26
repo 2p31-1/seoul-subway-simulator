@@ -633,7 +633,10 @@ fn wing(route: &str, st: &Platform) -> Panel {
     let stop = stop.clone();
     let six = super::stations::k6_survey::second_name(route, &stop.code);
     let second = second_name(&stop.code).filter(|_| wall.is_some()).or(six.map(|n| n.0));
-    let guide = wall.is_some() && (matches!(&*stop.code, "814" | "817") || !WEB_LOOK && stop.code == "815");
+    // Hapjeong of Line 6 prints it on the green strip as Jamsil does, and has no
+    // row of wings of its own (11606, 11600).
+    let hapjeong = !WEB_LOOK && route.starts_with("K6") && stop.code == "622";
+    let guide = wall.is_some() && (matches!(&*stop.code, "814" | "817") || !WEB_LOOK && stop.code == "815") || hapjeong;
     Panel {
         at: 2.49 + up,
         bands,
