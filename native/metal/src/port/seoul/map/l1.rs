@@ -508,10 +508,11 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
         }
         return;
     }
-    // 완행도 건넘선이 이어지는 데까지는 본선과 같은 높이다. 거기서 굴의 입구(PORTAL)로 내려간다. 비탈은 추정.
+    // 완행도 건넘선과 셋째 선로가 이어지는 데까지는 본선과 같은 높이다. 거기서부터 서울역(지하)까지 고르게 내려간다. 운전실
+    // 영상(p3wff0ANmMo)에서 1,000 m 언저리의 왼쪽은 아직 풀밭이고, 옹벽은 1,190 m쯤에서 보인다. 거리와 비탈은 추정.
     if let Some((_, at)) = stops.iter().find(|s| s.0 == "남영") {
         if let Some(level) = profile.iter().find(|p| p[0] == *at).map(|p| p[1]) {
-            profile.extend([(LEVEL_NORTH, 0.), (LEVEL_NORTH + 125., 2.9)].map(|(t, down)| [at - dir * t, level - down, 0.]));
+            profile.push([at - dir * LEVEL_NORTH, level, 0.]);
             profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
         }
     }
@@ -543,9 +544,11 @@ const EXPRESS_THROAT: f64 = 720.;
 pub const PORTAL: f64 = 950.;
 /// 그 북쪽 끝에 걸친 X자 건넘선(OSM 380059557, 428893916)이 본선에서 갈라지는 마디. 건넘선은 배경 선로로 남는다.
 const SCISSORS: f64 = 909.3;
-/// 남영에서 북쪽으로 잰 거리. 여기까지 경부선과 완행이 건넘선(OSM 309151505, 496108972)으로 이어지므로 두 선로의
-/// 높이가 같다.
-const LEVEL_NORTH: f64 = 835.;
+/// 남영에서 북쪽으로 잰 거리. 완행의 건넘선(OSM 309151505, 834~913 m)과 상행에서 갈라져 본선 옆으로 가는 셋째
+/// 선로(496108972, 836~951 m)가 여기까지 이어지므로 완행과 본선의 높이가 같다. 서울 급행이 줄기를 떠나는 자리이기도 하다.
+const LEVEL_NORTH: f64 = PORTAL;
+/// 그 셋째 선로가 완행 상행에서 갈라져 본선 모형의 끝을 지날 때까지의 마디(OSM). 장면 좌표다.
+const THIRD: [[f64; 2]; 5] = [[-590.9, 1989.], [-593.1, 1963.], [-595.2, 1935.], [-597.7, 1902.], [-598.9, 1874.]];
 /// 용산 북쪽 구내 모형의 끝(yongsan_north_yard.rs). 그 앞에서 표의 값으로 옮긴다.
 const NORTH_YARD: Pair = [-1250., -1100.];
 /// 남영에서 남쪽으로 잰 거리. 용산까지 1477 m이므로 위의 구간과 겹친다.
@@ -874,6 +877,9 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
         }))
     };
     let ([x, z], [dx, dz], half) = c.memo.peek(find).0?;
+    if third_road(row) {
+        return Some(row);
+    }
     // 끝에서 북쪽으로 `t`, 옆으로 `q`.
     let to = |x0: f64, z0: f64| [(x0 - x) * dx + (z0 - z) * dz, (z0 - z) * dx - (x0 - x) * dz];
     let from = |[t, q]: [f64; 2]| [x + t * dx - q * dz, z + t * dz + q * dx];
@@ -899,6 +905,17 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
     out[near] = from(start);
     let [[a, b], [e, f]] = out;
     Some([a, b, e, f])
+}
+/// 지도의 한 칸이 `THIRD` 위에 있는가. 본선과 완행 상행 사이라 두 선로의 여유에 걸린다.
+fn third_road(row: [f64; 4]) -> bool {
+    let on = |[x, z]: [f64; 2]| {
+        THIRD.windows(2).any(|w| {
+            let ([a, b], [u, v]) = (w[0], w[1]);
+            let t = (z - b) / (v - b);
+            (-0.1..=1.1).contains(&t) && js::abs(mix(a, u, t) - x) < 0.6
+        })
+    };
+    on([row[0], row[1]]) && on([row[2], row[3]])
 }
 /// 구로의 갈림을 지나 하행 완행이 고가에서 내려오는 동안 그 옆 아래를 달리는 경부 본선.
 /// 가산디지털단지부터는 네 선로가 같은 높이라 대피선으로 그린다.
@@ -1688,7 +1705,7 @@ mod tests {
             for t in js::through(0., LEVEL_NORTH, 5.) {
                 assert!(js::abs(y(t) - y(0.)) < 0.05, "{} {} {t} m: {:.2} {:.2}", c.line.code, c.dir, y(t), y(0.));
             }
-            assert!(y(PORTAL) < y(0.) - 2.5 && js::through(PORTAL, 1500., 10.).into_iter().all(|t| y(t + 10.) < y(t)), "{} {}: {:.2}", c.line.code, c.dir, y(PORTAL));
+            assert!(y(1200.) < y(0.) - 2.5 && js::through(LEVEL_NORTH + 10., 1500., 10.).into_iter().all(|t| y(t + 10.) < y(t)), "{} {}: {:.2}", c.line.code, c.dir, y(1200.));
         }
     }
     /// 회기의 높이표는 1호선에만 걸린다. 경의중앙선과 경춘선은 굴로 내려가지 않는다.
