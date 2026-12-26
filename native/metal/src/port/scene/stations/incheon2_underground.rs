@@ -214,7 +214,9 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
         let yaw = s * HALF;
         let detail = platform_details(route, id, if near { dir } else { -dir });
         let tile = detail.tile.or(survey.tile);
-        let panel = tint(tile.unwrap_or(0xdad8d3), 2.6);
+        // The panels are 165 to 190 of 255 in #7272, #1977 and #6487. At 2.6 they
+        // came out at 245 and lost their joints.
+        let panel = tint(tile.unwrap_or(0xdad8d3), 1.6);
         let pale = tint(detail.ceiling.or(survey.ceiling).unwrap_or(0xd0cecb), 0.86);
         let white = tint(0xe9e8e4, 3.1);
 
@@ -264,7 +266,9 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
             }
         }
 
-        hood(b, a, z, &x, f, roof, y, plan.deck, white, true);
+        // The cover of the doors is 140 to 205 in #1977, #7272, #29891 and #30699,
+        // and came out at 249, at Unyeon in the open at 217.
+        hood(b, a, z, &x, f, roof, y, plan.deck, dimmed(white, if plan.deck { 0.8 } else { FACE }), true);
         door_lamps(b, st, &x, s, f, labels.led, if near { labels.header } else { labels.far_header });
         if plan.deck {
             deck(b, a, z, &x, width, y, f);
@@ -286,8 +290,12 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
                 let u = AISLE - 0.75;
                 let d = at(t);
                 let h = roof - f;
-                b.pole(Mat::PAINT, d, x(u), f + h / 2., 0.55, h, tint(posts, if red { 2.3 } else { 2.6 }));
+                b.pole(Mat::PAINT, d, x(u), f + h / 2., 0.55, h, tint(posts, if red { 1.6 } else { 1.7 }));
                 b.pole(Mat::STEEL, d, x(u), f + 0.07, 0.565, 0.14, 0x9d9e9c);
+                // Upright joints of the curved sheets, as in the hall (#27396).
+                for [w, l] in [[1.146, 0.01], [0.01, 1.146]] {
+                    b.box_(Mat::BASE, d, x(u), f + h / 2., w, h - 0.02, l, if red { 0x71151d } else { JOINT });
+                }
                 for q in js::upto(0.86, h - 0.2, 0.9) {
                     band(b, Mat::BASE, d, x(u), f + q - 0.008, f + q + 0.008, 0.575, if red { 0x71151d } else { JOINT });
                 }
@@ -649,6 +657,8 @@ pub fn access(
     let w = hi - lo;
     let mid = x((lo + hi) / 2.);
     let hall = f + STEPS * RISE;
+    // The rest of the well is no brighter than its flank. An estimate.
+    let well = if flank.is_none() { dimmed(white, 0.7) } else { white };
     let top = -FOOT + STEPS * RUN;
     let split = if mixed { hi - 1.24 } else { hi };
     let flight = split - lo;
@@ -740,7 +750,7 @@ pub fn access(
             let stop = if bay { low + (high - low) * (roof - f) / (hall - f) } else { high };
             b.quad(Mat::PAINT, p(low, u, f), p(stop, u, f), p(stop, u, if bay { roof } else { hall }), p(low, u, f + 0.01), face, 1.);
             if bay {
-                b.quad(Mat::PAINT, p(stop, u, roof), p(high, u, roof), p(high, u, hall), p(stop, u, roof + 0.01), white, 1.);
+                b.quad(Mat::PAINT, p(stop, u, roof), p(high, u, roof), p(high, u, hall), p(stop, u, roof + 0.01), well, 1.);
             }
             b.quad(
                 Mat::STEEL,
@@ -814,7 +824,7 @@ pub fn access(
         }
     }
     if garden {
-        planted(b, x, line, [lo, hi], [f, roof, hall], [(-FOOT, top), (start, finish)], white);
+        planted(b, x, line, [lo, hi], [f, roof, hall], [(-FOOT, top), (start, finish)], well);
     }
     let (d, e) = line.run(top, finish);
     b.sweep(Mat::GRANITE, d, e, &[P(x(lo), hall), P(x(hi), hall)], stone(0xb9b7b1, 4.2), 2., 3.2);
@@ -838,7 +848,7 @@ pub fn access(
     }
     for k in [-1., 1.] {
         let mid = x((lane + width) / 2.);
-        b.box_(Mat::PAINT, at(k * SHAFT), mid, (roof + cut) / 2., width - lane, cut - roof, 0.05, white);
+        b.box_(Mat::PAINT, at(k * SHAFT), mid, (roof + cut) / 2., width - lane, cut - roof, 0.05, well);
         b.box_(Mat::STEEL, at(k * (SHAFT + 0.03)), mid, roof + 0.02, width - lane, 0.05, 0.03, 0x8e9092);
     }
 }

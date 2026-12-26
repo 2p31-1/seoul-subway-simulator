@@ -1125,7 +1125,7 @@ fn nine_head(route: &str, outside: bool) -> bool {
 }
 /// Lines whose door heads carry the names without a ground of their own.
 fn plain_head(route: &str, outside: bool) -> bool {
-    nine_head(route, outside) || route == "Km" || route == "Ke" && !outside
+    nine_head(route, outside) || matches!(route, "Km" | "Kb") || matches!(route, "Ke" | "Ka" | "Ki") && !outside
 }
 /// Surface stations of the airport railway with raised letters on the hall.
 fn arex_shed(route: &str, code: &str) -> bool {
@@ -1414,7 +1414,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         None => m.make("header", header_size, PLAIN, |a, p| a.header(p, a.prev.as_ref(), a.next.as_ref())),
     };
     let uline = route.starts_with("Kj") && code.starts_with('U');
-    let glass_word = m.make_if(korail && (route.starts_with("K1") || route.starts_with("K4")), "glass-word", (360, 100), PLAIN, |_, p| {
+    let glass_word = m.make_if(korail && ["K1", "K3", "K4"].iter().any(|k| route.starts_with(k)), "glass-word", (360, 100), PLAIN, |_, p| {
         operators::word(p, Operator::Rail, Slot::Word, [8., 6., 344., 88.], hex(0x2a86cc));
     });
     let head_map = m.make_if(uline, "head-map", (1024, 150), PLAIN, Art::head_map);

@@ -2493,16 +2493,12 @@ impl KoreanSigns {
     /// doors. Hoods of 1999 carry the station numbers (#589, #1973), those of
     /// 2009 an orange pointer (#2173), and the sheets renewed in 2025 thin
     /// arrows (#975, #977, #980).
+    /// Printed straight on the head, without a ground (#955, #513, #7102, #29140,
+    /// #18810, #20178, #128, #1974).
     fn incheon_header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
         let n = if self.line.code == "Ki" { 0 } else { self.s.code.get(1..).and_then(|n| n.parse::<u32>().ok()).unwrap_or(0) };
         let bare = n > 132 || n != 0 && (n < 110 || n == 120);
         let grey = hex(0x868c90);
-        p.set_fill_style(hex(match &*self.line.code {
-            "Ka" => 0xdfe2e4,
-            "Kb" => 0xeff0ee,
-            _ => 0xe9ebea,
-        }));
-        p.fill_rect(0., 0., 768., 128.);
         let caption = |stop: &Stop, x: f64, size: f64, c: Ink, main: bool| {
             let length = js::length(&stop.name) as f64;
             let pick = |large: f64, small: f64| if main { large } else { small };

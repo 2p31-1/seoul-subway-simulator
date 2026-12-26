@@ -3298,6 +3298,15 @@ fn columns(
                 }
                 part(Mat::STEEL, y + h - 0.04, 0.08, 0.02, 0x9a9c9d);
                 line2_halls::shaft(b, id, posts.len(), [d, x, y], r, h);
+                // Curved sheets meet at upright joints too (#27396, #30064, #29412,
+                // #30096, #38366). Four to a shaft is an estimate.
+                let sheets = round && !eight && !faced && far.is_none() && (dress.finish.clad == Clad::Panel || shades.foot.is_some());
+                if sheets && !WEB_LOOK && !nine && !plain_shaft(id) && b.course.line.code != "Ki" {
+                    let across = (r + 0.003) * 2.;
+                    for [w, l] in [[across, 0.01], [0.01, across]] {
+                        b.box_(Mat::STEEL, d, x, y + h / 2., w, h - 0.2, l, 0x77787a);
+                    }
+                }
                 // Joints of the curved panels.
                 if nine {
                     nine_column(b, id, d, x, y, r, h, round && !faced);
