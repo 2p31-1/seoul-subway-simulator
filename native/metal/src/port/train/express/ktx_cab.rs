@@ -3,13 +3,19 @@
 //! 계기판의 배치는 2010년 경부선 시승 사진(국제신문)과 철도산업정보센터의 2008년 운전실 도식을 따랐다. 왼쪽부터
 //! 압력계 셋, 단추와 표시등, 신호 표시와 가로 속도창, 전압·전류계, 운전용 컴퓨터다. 두 자료 모두 치수가 없어 크기와
 //! 높이, 좌석이 왼쪽으로 치우친 정도는 앞유리와 차체 단면 안에 맞춘 추정이고, 뒷벽과 의자는 근거를 찾지 못했다.
-use super::Shapes;
+mod desk;
+
 use super::ktx::{TIP, TOP, curve, half_ring};
 use super::parts::*;
 use super::rig::{Cab, Floor, Proof, Room, Screen};
+use super::{Car, Circuits, Control, Model, Shapes};
 use crate::js;
 use crate::train::geometry::*;
 use crate::train::util::rgb;
+
+pub(super) fn install(model: &mut Model, car: &mut Car, index: usize, node: usize, lights: Circuits, controls: &mut Vec<Control>) {
+    desk::install(model, car, index, node, lights, controls);
+}
 
 pub const DECK: f64 = 2.05;
 /// 계기판의 아래와 위. 위가 앞으로 눕는다.
@@ -52,10 +58,10 @@ const fn coach([front, back]: [f64; 2], stop: f64, door: f64, aisle: [f64; 2]) -
         floor([-1.16, 1.16], [front, z0], FLOOR),
         floor(aisle, [z0, z1], FLOOR),
         floor([-0.41, 0.41], [z1, back], FLOOR),
-        floor([-1.42, -1.16], span, 0.88),
-        floor([1.16, 1.42], span, 0.88),
-        floor([-1.65, -1.42], span, 0.635),
-        floor([1.42, 1.65], span, 0.635),
+        floor([-1.38, -1.16], span, 0.88),
+        floor([1.16, 1.38], span, 0.88),
+        floor([-1.65, -1.38], span, 0.635),
+        floor([1.38, 1.65], span, 0.635),
     ]
 }
 const MIDDLE: [Floor; 7] = coach([-9.35, 9.35], 9.07, -6.6, [-0.33, 0.33]);
@@ -180,12 +186,8 @@ pub fn cab(m: &CoachMesh) {
     for x in [0.79, 0.85] {
         m.rod(STEEL, rgb(0x8d8f90), [x, 2.59, z(4.512)], [x, 2.59, z(4.535)], 0.017, 12., 0.015, true);
     }
-    let rim = |x: f64| 4.10 + 0.42 * js::pow(clamp(((x - SEAT).abs() - 0.36) / 0.26, 0., 1.), 0.6);
+    let (rim, far) = (desk::rim, desk::far);
     let edge: Vec<f64> = (0..=32).map(|k| -1. + 2. * k as f64 / 32.).collect();
-    let far = |x: f64| {
-        let k = (0..5).find(|k| x <= FACETS[k + 1][0]).unwrap_or(4);
-        mix(FACETS[k][1], FACETS[k + 1][1], clamp((x - FACETS[k][0]) / (FACETS[k + 1][0] - FACETS[k][0]), 0., 1.))
-    };
     let top = |x: f64| [[x, 2.70, z(rim(x) + 0.012)], [x, 2.735, z(rim(x) + 0.02)], [x, 2.755, z(rim(x))], [x, LOW, z(far(x))]];
     for w in edge.windows(2) {
         let (a, b) = (top(w[0]), top(w[1]));
@@ -207,9 +209,9 @@ pub fn cab(m: &CoachMesh) {
         m.quad(matt, black, bend(a), bend(b), low(b), low(a), None, None, None);
     }
     instruments(m);
-    let desk = |x: f64, d: f64| [x, 2.756 + (LOW - 2.755) * clamp((rim(x) - d) / (rim(x) - far(x)), 0., 1.) + 0.004, z(d)];
-    // 서류 받침: 넓고 기울었으며 양옆이 올라온 판
-    let rack = |x: f64, v: f64, up: f64| [SEAT + x, 2.775 + 0.055 * v + up, z(4.085 - 0.175 * v)];
+    let desk = desk::position;
+    // 가로 속도창 아랫단으로 가는 시선 아래에 양옆 턱까지 두도록 한다.
+    let rack = desk::rack;
     stand(m, dim, rgb(0x41474e), [rack(-0.19, 0., 0.), rack(0.19, 0., 0.), rack(0.19, 1., 0.), rack(-0.19, 1., 0.)], 2.751);
     let paper = |x, v| rack(x, v, 0.003);
     let ink = |x, v| rack(x, v, 0.0045);
@@ -240,32 +242,21 @@ pub fn cab(m: &CoachMesh) {
             stand(m, dim, tint, [key(-0.015, -0.08), key(0.015, -0.08), key(0.015, 0.08), key(-0.015, 0.08)], pad(x, v - 0.08, 0.)[1]);
         }
     }
-    let lever = |x: f64, d: f64, h: f64, knob: f64, c: f64| {
-        let p = desk(x, d);
-        m.housing(matt, black, [p[0], p[1] + 0.008, p[2]], [0.09, 0.022, 0.19], 0.02, 'y', 3.);
-        m.rod(STEEL, rgb(0xb5b7b8), p, [p[0], p[1] + h, p[2] + 0.03], 0.009, 8., 0.008, true);
-        ellipsoid(m, dim, c, [p[0], p[1] + h + knob * 0.6, p[2] + 0.034], [knob, knob * 1.25, knob], 7);
-    };
-    // 오른쪽에 출력 손잡이와 그 뒤의 전후진(추정), 왼쪽에 모양이 다른 제동 기구 둘
-    lever(0.30, 4.12, 0.11, 0.026, black);
-    lever(0.30, 4.32, 0.055, 0.015, rgb(0x8d8f90));
-    lever(-0.69, 4.12, 0.10, 0.024, rgb(0x7d2620));
-    let valve = desk(-0.84, 4.24);
-    m.rod(matt, black, valve, [valve[0], valve[1] + 0.03, valve[2]], 0.045, 16., 0.040, true);
-    m.rod(STEEL, rgb(0xb5b7b8), [valve[0], valve[1] + 0.03, valve[2]], [valve[0], valve[1] + 0.055, valve[2]], 0.014, 10., 0.014, true);
-    m.rod(dim, black, [valve[0] - 0.01, valve[1] + 0.055, valve[2] - 0.01], [valve[0] + 0.075, valve[1] + 0.065, valve[2] + 0.06], 0.011, 10., 0.014, true);
+    desk::bases(m);
     // 자판 앞의 짙은 원통 받침과 붉은 머리. 안쪽 노랑 단추와의 간격은 사진에서 추정했다.
     let stop = desk(0.78, 4.40);
-    m.rod(matt, black, stop, [stop[0], stop[1] + 0.012, stop[2]], 0.036, 16., 0.034, true);
+    m.rod(matt, black, [stop[0], stop[1] - 0.010, stop[2]], [stop[0], stop[1] + 0.012, stop[2]], 0.036, 16., 0.034, true);
     m.rod(dim, rgb(0xb01c17), [stop[0], stop[1] + 0.01, stop[2]], [stop[0], stop[1] + 0.05, stop[2]], 0.022, 14., 0.028, true);
     let p = desk(0.47, 4.32);
-    m.rod(matt, black, p, [p[0], p[1] + 0.009, p[2]], 0.025, 12., 0.024, true);
+    m.rod(matt, black, [p[0], p[1] - 0.010, p[2]], [p[0], p[1] + 0.009, p[2]], 0.025, 12., 0.024, true);
     m.rod(dim, rgb(0xc7a326), [p[0], p[1] + 0.009, p[2]], [p[0], p[1] + 0.016, p[2]], 0.016, 12., 0.016, true);
     // 송수화기와 선
     let hand = desk(-0.86, 4.43);
     m.housing(dim, black, [hand[0], hand[1] + 0.03, hand[2]], [0.20, 0.034, 0.045], 0.015, 'x', 3.);
     for s in SIDES {
-        m.rod(dim, black, [hand[0] + s * 0.082, hand[1] + 0.03, hand[2]], [hand[0] + s * 0.082, hand[1] + 0.002, hand[2]], 0.024, 10., 0.027, true);
+        // 안쪽 받침은 오목하게 낮아지는 상판 가장자리에 걸친다.
+        let base = hand[1] - if s > 0. { 0.015 } else { 0.010 };
+        m.rod(dim, black, [hand[0] + s * 0.082, hand[1] + 0.03, hand[2]], [hand[0] + s * 0.082, base, hand[2]], 0.024, 10., 0.027, true);
     }
     // 따로 떨어진 두 페달
     for s in SIDES {
@@ -326,10 +317,7 @@ fn instruments(m: &CoachMesh) {
     let (black, white, glass) = (rgb(0x26292c), rgb(0xc9d2d2), rgb(0x0c1a20));
     let (matt, pane, lit) = (finish(0.9, 0., 0.10, 24.), finish(0.12, 0., 0.5, 24.), indoor(0.9));
     // 면의 가운데에서 잰 가로 x, 비탈을 따라 잰 세로 y(m)
-    let on = |k: usize, x: f64, y: f64, out: f64| {
-        let ([a, p], [b, q]) = (FACETS[k], FACETS[k + 1]);
-        facet(k, 0.5 + x / js::hypot(&[b - a, q - p]), 0.5 + y / js::hypot(&[HIGH - LOW, LEAN]), out)
-    };
+    let on = desk::panel;
     let patch = |f: Finish, c: f64, k: usize, [x0, x1]: UV, [y0, y1]: UV, out: f64| m.quad(f, c, on(k, x0, y0, out), on(k, x1, y0, out), on(k, x1, y1, out), on(k, x0, y1, out), None, None, None);
     // 양 날개가 기울어져 있다. 원판을 차체 z축에 맞춰 돌출하면 눈금이 유리 안으로 들어간다.
     // 옆면과 앞판, 눈금 모두 같은 면의 좌표로 그린다. 뒤는 바로 아래의 패널로 막힌다.
@@ -337,7 +325,7 @@ fn instruments(m: &CoachMesh) {
         let n = if r > 0.03 { 28 } else { 12 };
         let at = |i: usize, d: f64| {
             let a = TAU * i as f64 / n as f64;
-            on(k, x + r * js::cos(a), y + r * js::sin(a), d)
+            desk::round(k, [x, y], r * js::cos(a), r * js::sin(a), d)
         };
         let first = at(0, out);
         let (mut p, mut q) = (at(0, base), first);
@@ -352,24 +340,19 @@ fn instruments(m: &CoachMesh) {
     };
     let line = |c: f64, k: usize, [x, y]: UV, a: f64, [r0, r1]: UV, t: f64, out: f64| {
         let (u, v) = (js::cos(a), js::sin(a));
-        let p = |r: f64, s: f64| on(k, x + r * u - s * v, y + r * v + s * u, out);
+        let p = |r: f64, s: f64| desk::round(k, [x, y], r * u - s * v, r * v + s * u, out);
         m.quad(lit, c, p(r0, -t), p(r1, -t), p(r1, t), p(r0, t), None, None, None);
     };
-    let gauge = |k: usize, at: UV, r: f64, value: f64| {
-        let turn = |v: f64| js::PI * (1.25 - 1.5 * v);
+    let gauge = |k: usize, at: UV, r: f64| {
+        let turn = desk::angle;
         disc(matt, rgb(0x747c7d), k, at, r * 1.14, 0., 0.008);
         disc(pane, glass, k, at, r, 0.008, 0.010);
         for i in 0..=20 {
             let long = i % 5 == 0;
             line(white, k, at, turn(i as f64 / 20.), [r * if long { 0.65 } else { 0.79 }, r * 0.92], if long { 0.0011 } else { 0.00054 }, 0.0115);
         }
-        line(rgb(0xd8862c), k, at, turn(value), [-r * 0.18, r * 0.74], 0.0014, 0.0125);
         disc(matt, rgb(0x727679), k, at, r * 0.12, 0.010, 0.0145);
     };
-    // 압력계 셋: 위에 하나, 아래에 둘
-    for (at, value) in [([0., 0.046], 0.62), ([-0.066, -0.042], 0.50), ([0.066, -0.042], 0.78)] {
-        gauge(0, at, 0.038, value);
-    }
     // 왼쪽 작은 시계. 눈금만 넣고 실시간 시각은 표시하지 않는다.
     let clock = [-0.105, 0.039];
     patch(matt, rgb(0x4d5455), 0, [-0.137, -0.073], [0.007, 0.084], 0.002);
@@ -418,7 +401,10 @@ fn instruments(m: &CoachMesh) {
             patch(matt, black, 3, [x - 0.011, x - 0.002], [y, y + 0.002], 0.006);
         }
     }
-    gauge(3, [0.102, 0.036], 0.044, 0.10);
+    // 왼쪽 압력계 위 하나·아래 둘과 우측 원형계. 네 바늘은 각 축에 따로 붙인다.
+    for (_, k, at, radius) in desk::DIALS {
+        gauge(k, at, radius);
+    }
     patch(matt, rgb(0x686b69), 3, [-0.181, 0.179], [-0.053, -0.024], 0.003);
     for i in 0..8 {
         let x = -0.154 + 0.044 * i as f64;
