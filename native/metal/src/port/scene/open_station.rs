@@ -320,8 +320,10 @@ pub fn station_doors(
     // Whole panes with a red band on the emergency exits only. Yadang opened
     // later than its neighbours and has them too (30743).
     let whole = hongdae || c.line.code == "Kc" && st.stop.code == "K328";
+    // Pink with less blue than the colour of the line: 3774, 125, 121, 415.
+    let gtx_pink = if WEB_LOOK { 0xb36fae } else { 0xb3729f };
     let header_trim = if gtx {
-        Some(0xb36fae)
+        Some(gtx_pink)
     } else if shin {
         Some(0xd3d5d4)
     } else if gold {
@@ -499,7 +501,7 @@ pub fn station_doors(
     let purple = c.line.code == "K4" && st.stop.code == "421";
     // Dongmyo (#27896) has lilac strips beside its doors.
     let lilac = maker.is_some() && c.line.code.starts_with("K1") && st.stop.code == "127";
-    let jamb = if lilac { 0x7560ab } else if purple { 0x7a66ad } else if orange { 0xeb923a } else if gtx { 0xb36fae } else if uline { 0xe6e6e2 } else { metal };
+    let jamb = if lilac { 0x7560ab } else if purple { 0x7a66ad } else if orange { 0xeb923a } else if gtx { gtx_pink } else if uline { 0xe6e6e2 } else { metal };
     let xx = x - s * 0.12;
     b.sweep(
         Mat::DOOR_HEAD,

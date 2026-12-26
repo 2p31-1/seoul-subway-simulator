@@ -126,6 +126,79 @@ pub fn name_doors(b: &Batch, id: &str, [mid, d, x, f]: [f64; 4], s: f64, down: b
     }
 }
 
+/// Yellow board before the stairs with the numbers of the exits: 121; 415; 123; 124.
+/// The others cannot be read.
+pub fn exits(b: &Batch, id: &str) -> Option<Mat> {
+    let numbers: &[&str] = match id {
+        _ if !ours(b) => return None,
+        "X101" => &["1", "2"],
+        "X103" => &["1", "…", "8"],
+        "X105" => &["1", "…", "7"],
+        "X109" => &["1", "2", "3", "4", "5"],
+        _ => return None,
+    };
+    Some(print(b, &format!("GTX exits {id}"), 1100., 200., 1.05, |p| {
+        rect(p, "#f0bd16", 0., 0., 1100., 200.);
+        arrow(p, 80., 100., 56., 0., "#26272a");
+        for (i, n) in numbers.iter().enumerate() {
+            let x = 210. + i as f64 * 82.;
+            if *n == "…" {
+                for o in [-18., 0., 18.] {
+                    rect(p, "#26272a", x + o - 5., 95., 10., 10.);
+                }
+            } else {
+                rect(p, "#26272a", x - 35., 60., 70., 80.);
+                write(p, n, x, 103., 62., 56., "#f0bd16", 700);
+            }
+        }
+        let from = 210. + numbers.len() as f64 * 82.;
+        let mid = (from + 1100.) / 2.;
+        write(p, "나가는 곳", mid, 82., 82., 1060. - from, "#26272a", 700);
+        write(p, "Exit  出口", mid, 156., 38., 1060. - from, "#26272a", 500);
+    }))
+}
+
+/// Green board at the ends of the platforms of Guseong that shows the way to the
+/// emergency stairs, away from the doors (2036). It is seen at one end; the screens
+/// (7362) speak of the stairs at the end of the platform. `x` is its middle, `s`
+/// points from the track into the platform.
+pub fn refuge(b: &Batch, id: &str, [d, x, f, roof]: [f64; 4], s: f64) {
+    if !ours(b) || id != "X110" {
+        return;
+    }
+    const GREEN: u32 = 0x149a5c;
+    let y = f + 2.62;
+    b.box_(Mat::PAINT, d, x, y, 1.86, 0.3, 0.09, GREEN);
+    for (o, yaw) in [(-1., 0.), (1., PI)] {
+        let right = -o * s * b.layout_sign(d) > 0.;
+        let key = print(b, &format!("GTX emergency stairs {right}"), 1200., 180., 1., |p| {
+            let at = |u: f64| if right { u } else { 1200. - u };
+            rect(p, "#149a5c", 0., 0., 1200., 180.);
+            write(p, "특별피난계단", at(430.), 70., 92., 640., "#ffffff", 700);
+            write(p, "Emergency Stairs", at(430.), 142., 42., 560., "#ffffff", 500);
+            rect(p, "#ffffff", at(890.) - 62., 22., 124., 136.);
+            // Somebody who runs through a door.
+            p.set_fill_style(css("#149a5c"));
+            p.begin_path();
+            p.arc(at(902.), 52., 13., 0., PI * 2.);
+            p.fill();
+            p.set_stroke_style(css("#149a5c"));
+            p.set_line_width(13.);
+            for limb in [[[894., 70.], [880., 104.]], [[880., 104.], [908., 116.]], [[908., 116.], [902., 144.]], [[880., 104.], [848., 128.]], [[892., 78.], [924., 88.]]] {
+                p.begin_path();
+                p.move_to(at(limb[0][0]), limb[0][1]);
+                p.line_to(at(limb[1][0]), limb[1][1]);
+                p.stroke();
+            }
+            arrow(p, at(1080.), 90., 60., if right { PI / 2. } else { -PI / 2. }, "#ffffff");
+        });
+        b.face(key, d + o * 0.049, x, y, 1.82, 0.273, yaw, WHITE, 0.);
+    }
+    for o in [-0.7, 0.7] {
+        b.box_(Mat::RUBBER, d, x + o, (roof + y + 0.15) / 2., 0.03, roof - y - 0.1, 0.03, 0x26282b);
+    }
+}
+
 /// Two clear bags in a frame of black wire beside a bench (2900, 6287, 43319,
 /// 7500, 2915, 123).
 pub fn bins(b: &Batch, id: &str, [d, x, f]: [f64; 3], s: f64) {

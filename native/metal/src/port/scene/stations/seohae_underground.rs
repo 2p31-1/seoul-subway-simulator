@@ -65,6 +65,9 @@ pub fn seohae_underground(c: &Course, st: &Platform) -> Option<Interior> {
             posts: if WEB_LOOK { None } else { Some(Post { base: Some(0xb4b7b6), few: true, ..Post::new(Kind::Enamel, 0xe4e3e1) }) },
             ..USUAL
         },
+        // Two or three of them near the stairs here as well (7129, 7120), none
+        // farther along (515).
+        "S23" if !WEB_LOOK => Plan { posts: Some(Post { base: Some(0xb4b7b6), few: true, ..Post::new(Kind::Enamel, 0xe4e3e1) }), ..USUAL },
         "S18" | "S23" | "S28" => USUAL,
         _ => return None,
     }))

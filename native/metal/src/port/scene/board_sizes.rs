@@ -7,9 +7,10 @@
 //! would make everything 9 % smaller. Numbers are photographs in the ledger.
 use super::geometry::Batch;
 use super::korean_signs::{address, is_korail};
+use super::way::gap_at;
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use std::f64::consts::PI;
 
 const WHITE: u32 = 0xffffff;
@@ -107,6 +108,10 @@ pub fn board_size(line: &str, station: &str, korail: bool, outside: bool) -> Boa
     if one_panel(line, station) {
         return METRO_PANEL;
     }
+    // South of the Han the GTX has one panel (2035, 7362; 6894; 126, 6299), Suseo est.
+    if !WEB_LOOK && line.starts_with("Ko") && station > "X107" {
+        return METRO_PANEL;
+    }
     match line.get(..2) {
         Some("K1" | "K2" | "K3" | "K4") => METRO_TWIN,
         Some("K5" | "K6" | "K7" | "K8") => SMRT_TWIN,
@@ -164,7 +169,23 @@ fn board(b: &Batch, st: &Platform, led: Mat, d: f64, x: f64, f: f64, roof: f64, 
     let y = js::min(f + low, roof - height - 0.1) + height / 2.;
     b.box_(Mat::RUBBER, d, x, y, width, height, depth, color);
     for yaw in [0., PI] {
-        b.plate(led, d, x, y, face, size.face_height(), yaw, depth / 2. + 0.007 + lift, WHITE);
+        let (tall, out) = (size.face_height(), depth / 2. + 0.007 + lift);
+        if !WEB_LOOK && kind == Kind::Twin && b.course.line.code.starts_with("Ko") {
+            // The half with the trains is on the side of the doors: on the right where they
+            // are on the right (121, 416), else on the left (24386).
+            let gap = gap_at(&b.course, st.d);
+            let track = if js::abs(x) > js::abs(x - gap) { gap } else { 0. };
+            let (o, right) = if yaw == 0. { (-1., b.layout_sign(d)) } else { (1., -b.layout_sign(d)) };
+            let doors_right = (track - x) * right > 0.;
+            for half in [0., 1.] {
+                // `half` counts from the left of the reader, the picture has the trains first.
+                let from = if doors_right { 0.5 - half * 0.5 } else { half * 0.5 };
+                let p = |u: f64, v: f64| (b.coord(d + o * out, x + right * ((half + u) / 2. - 0.5) * face, y + (v - 0.5) * tall), [from + u / 2., v]);
+                b.quad_uv(led, [p(0., 0.), p(1., 0.), p(1., 1.), p(0., 1.)], WHITE);
+            }
+        } else {
+            b.plate(led, d, x, y, face, tall, yaw, out, WHITE);
+        }
     }
     // 0.49–0.58 of the width apart on the lamp boards of 281, 511, 216 and 788.
     let apart = if kind == Kind::Lamps { 0.265 } else { 0.3 };

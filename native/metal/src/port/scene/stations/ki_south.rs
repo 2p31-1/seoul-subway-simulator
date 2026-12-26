@@ -185,6 +185,32 @@ pub fn platform(side: &Side, id: &str) {
     }
 }
 
+/// White sheets with green arrows on the floor of Choji, where people wait in four
+/// lines (1255 towards Wonsi, 956 towards Ilsan). They lie between the row of studs
+/// and the ribbed slabs. One on either side of a door and the sizes are estimates.
+/// `s` points from the track into the platform.
+pub fn queue_marks(b: &Batch, id: &str, doors: &[f64], edge: f64, s: f64, f: f64) {
+    const GREEN: &str = "#5aa02c";
+    if !ours(b) || id != "S26" {
+        return;
+    }
+    let key = print(b, "Choji four lines", 440., 400., 0.95, |p| {
+        rect(p, GREEN, 0., 0., 440., 400.);
+        write(p, "네 줄", 220., 34., 46., 200., "#ffffff", 700);
+        for x in [12., 226.] {
+            rect(p, "#eef0ea", x, 66., 202., 322.);
+            for y in [152., 304.] {
+                arrow(p, x + 101., y, 58., 0., "#3c6b22");
+            }
+        }
+    });
+    for &d in doors {
+        for o in [-1.3, 1.3] {
+            b.face(key, d + o, edge + s * 1.18, f + 0.02, 0.86, 0.782, s * HALF, WHITE, -PI / 2.);
+        }
+    }
+}
+
 /// Called when the common hall stands.
 pub fn hall(b: &Batch, id: &str, upper: &Upper) {
     if !ours(b) || !matches!(id, "S22" | "S23" | "S24" | "S25" | "S26" | "S27" | "S28") {

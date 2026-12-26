@@ -555,6 +555,8 @@ impl Station {
         let through = core.custom_aprons.is_some() && (part || c.track.han.as_ref().is_some_and(|h| h.road == "main"));
         let strip = match &core.fit {
             Some(fit) if matches!(code, "Kd" | "Kh") => Some(Strip::underground(fit)),
+            // The Seohae Line has them under the ground as well (36759, 36774).
+            _ if code == "Ki" && !core.outdoor && !WEB_LOOK => core.slabs().map(|[beside, _]| Strip::surface(true, beside)),
             _ => core.outer().filter(|_| studs && !own).map(|beside| Strip::surface(core.padded || row, beside)),
         };
         if let Some(strip) = strip.filter(|_| !back && !through) {
@@ -2605,6 +2607,7 @@ impl Core {
                     let ochre = open && !yard && !orange && matches!(&*st.stop.code, "137" | "153" | "155" | "P144" | "P165");
                     let studs = ochre.then_some(0xdba951);
                     doorway_marks(b, &doors, edge_x, s, f, width, ceiling, marks, yard || orange || !open && !red && !sinnae, tone, patch, studs, self.slabs(), self.outdoor);
+                    super::stations::ki_south::queue_marks(b, &st.stop.code, &doors, edge_x, s, f);
                     let hung = !yard && !orange && !open && !red && second_phase(&self.c.line.code, &st.stop.code);
                     if let Some(charts) = self.labels.charts.filter(|_| hung) {
                         hanging_displays(b, &charts, positions, edge_x, s, f, ceiling, st.d + 1.97);
