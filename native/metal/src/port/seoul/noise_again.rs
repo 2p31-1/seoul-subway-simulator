@@ -2,7 +2,11 @@
 //! or not at all, and high walls that they leave out, looked at again in the cab film
 //! xd6NO3G6Lh8. The ends come from the seconds of the film and may be some 60 m off.
 //! Fences beside other lines, which the tables leave out, stand here too.
-use super::noise::Run;
+use super::noise::{NoiseRun, Run};
+use crate::course::Course;
+use crate::js;
+use crate::material::WEB_LOOK;
+use crate::scene::wayside::cross_section;
 
 /// Between Sinnae and Pyeongnae Hopyeong two tubes run over upright bars (2109-2118,
 /// 2145, 2208, 2220, 2250-2256, 2283-2289, 2355, 2412-2424, 2460, 2505 and 2664-2676 s).
@@ -93,9 +97,6 @@ fn fences(line: &str, from: &str, to: &str) -> &'static [Run] {
         // Looking back from the platforms of Jeongwang: dark ribbed boards beyond the road to
         // Oido, low pale ones beyond the other (55816). The lengths are estimates.
         ("K4" | "Kd", "신길온천", "정왕") => &[(0.93, 1., -1., "darkRib"), (0.93, 1., 1., "low")],
-        // From the end of the platforms of Oido: a wall under the hill to the north (26463,
-        // 28901) and creeper over a fence to the south (25681). The lengths are estimates.
-        ("K4" | "Kd", "정왕", "오이도") => &[(0.83, 1., 1., "hillWall"), (0.83, 1., -1., "ivyBank")],
         // Beside the Gyeongchun Line, after xd6NO3G6Lh8. Wire on the hill side before the bore at
         // 1287 s, and low boards across bare ground at 1233 s.
         ("Kf", "청평", "상천") => &[(0.74, 0.756, -1., "paleNet")],
@@ -126,21 +127,87 @@ fn fences(line: &str, from: &str, to: &str) -> &'static [Run] {
         // side of exit 2 (photos 24751 and 26492). The other side is not seen.
         // Where they end is an estimate.
         ("Kd", "소래포구", "인천논현") => &[(0., 0.26, 1., "limeGreen")],
-        // A grey sheet fence with creepers between the end of the depot and Jungnangcheon,
-        // on the left of a train to Seongsu: 0bzcHL8UghU 177 s. The film runs fast, so it is
-        // placed by the map: from the first points of the yard to the head of the viaduct.
-        ("K2S", "성수", "용답") => &[(0.5333, 0.5622, 1., "greyFold")],
         _ => &[],
     }
+}
+
+/// The grey sheet fence with creepers between the end of the depot and Jungnangcheon, on the
+/// left of a train to Seongsu: 0bzcHL8UghU 177 s, after the wagons of the yard at 174 s and
+/// before the river at 183 s. The film runs fast, so its ends are those of the map: the head of
+/// the viaduct (way 619733912) and the first points of the yard.
+const YONGDAP: [[f64; 2]; 2] = [[6645.0, 1396.0], [6657.7, 1332.4]];
+/// Rows of the tables whose shares of the way lead to other places than the walls, or to two
+/// places where the two roads are not equally long: line, first station, style, start, and both
+/// ends on the map, beside the road down the line.
+type Placed = (&'static str, &'static str, &'static str, f64, [[f64; 2]; 2]);
+const PLACED: [Placed; 9] = [
+    // From the seconds of anhTnCuVjEA (photos 10628 to 10660) and of 0bzcHL8UghU, set by
+    // Gwangnaru-ro, the expressway and the houses beside the line on the map. The tables have
+    // these four some 200 m nearer to Yongdap, over that road and the river. 8 to 25 m off.
+    ("K2S", "성수", "parapet", 0.21, [[6439.6, 2078.9], [6451.4, 2020.5]]),
+    ("K2S", "성수", "precast", 0.33, [[6451.4, 2020.5], [6500.2, 1865.0]]),
+    ("K2S", "성수", "parapet", 0.43, [[6500.2, 1865.0], [6531.0, 1765.7]]),
+    ("K2S", "성수", "louver", 0.34, [[6460.4, 1990.8], [6497.5, 1873.6]]),
+    // The rest stay where the trains down the line have them. No photograph at hand sets them.
+    ("K2S", "성수", "glass", 0.06, [[6691.1, 2288.5], [6608.4, 2258.2]]),
+    ("K2S", "성수", "charcoal", 0.79, [[6609.7, 860.5], [6484.2, 536.1]]),
+    ("K1S", "서정리", "grey", 0.28, [[6889.5, 57778.5], [7747.8, 58461.8]]),
+    ("K1S", "서정리", "glass", 0.19, [[6623.5, 57449.3], [7410.9, 58195.8]]),
+    ("K1S", "두정", "grey", 0.12, [[15149.9, 81544.7], [15113.6, 82405.0]]),
+];
+/// Where such a row lies on a course. `at` gives the distance of a share of the way.
+pub(super) fn placed(c: &Course, from: &str, style: &str, row: [f64; 2], at: &dyn Fn(f64) -> f64) -> Option<[f64; 2]> {
+    if WEB_LOOK {
+        return None;
+    }
+    let find = |p: &&Placed| (p.0, p.1, p.2, p.3) == (&*c.line.code, from, style, row[0]);
+    let ends = PLACED.iter().find(find)?.4;
+    let [a, z] = [0, 1].map(|i| cross_section(c, ends[i][0], ends[i][1], at(row[i])).0);
+    Some([js::min(a, z), js::max(a, z)])
+}
+
+/// From the end of the platforms of Oido towards Jeongwang: a wall under the hill to the north
+/// (26463, 28901) and creeper over a fence to the south (25681). The two trains of Line 4 stop
+/// 190 m apart there. By their stops on the map the platforms end some 30 m before these begin.
+/// The lengths are estimates.
+const HILL: [[f64; 2]; 2] = [[-21266.9, 22948.0], [-21196.6, 22775.0]];
+const CREEPER: [[f64; 2]; 2] = [[-21281.4, 22948.0], [-21231.9, 22775.0]];
+struct Pinned {
+    lines: &'static [&'static str],
+    /// The search begins halfway between them.
+    near: [&'static str; 2],
+    ends: [[f64; 2]; 2],
+    /// 1 on the right of the trains down the line.
+    side: f64,
+    style: &'static str,
+}
+const PINNED: [Pinned; 3] = [
+    Pinned { lines: &["K2S"], near: ["성수", "용답"], ends: YONGDAP, side: 1., style: "greyFold" },
+    Pinned { lines: &["K4", "Kd"], near: ["오이도", "오이도"], ends: HILL, side: 1., style: "hillWall" },
+    Pinned { lines: &["K4", "Kd"], near: ["오이도", "오이도"], ends: CREEPER, side: -1., style: "ivyBank" },
+];
+/// Runs between two points of the map.
+pub(super) fn pinned(c: &Course) -> Vec<NoiseRun> {
+    let place = |row: &Pinned| {
+        let [p, q] = row.near.map(|name| c.stations.iter().find(|s| s.stop.name == name));
+        let near = (p?.d + q?.d) / 2.;
+        let [a, z] = row.ends.map(|[x, z]| cross_section(c, x, z, near).0);
+        let side = row.side * c.dir * c.layout_sign((a + z) / 2.);
+        Some(NoiseRun { first: js::max(0., js::min(a, z)), last: js::max(a, z), side, style: row.style })
+    };
+    PINNED.iter().filter(|row| row.lines.contains(&&*c.line.code)).filter_map(place).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::noise::find;
+    use super::YONGDAP;
     use crate::course::Course;
+    use crate::material::WEB_LOOK;
     use crate::scene::rail_signals::places::rails;
     use crate::scene::verge::Barrier;
     use crate::scene::verge::nearest_face;
+    use crate::scene::verge::walls;
     use crate::scene::way::outer_axis;
     use crate::scene::wayside::cross_section;
     use crate::seoul::city;
@@ -321,6 +388,114 @@ mod tests {
                 let near: f64 = back.iter().filter(|b| b.0 == *style).map(|b| off(&b.1)).fold(f64::INFINITY, f64::min);
                 if near > 12.0_f64 {
                     wrong.push(format!("{line} {style}: {near:.1} m apart"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The walls of the branch between Seongsu and Yongdap stand at one place for the trains of
+    /// both directions, which stop at opposite ends of Seongsu, and the fence of the depot
+    /// where the map has its ends.
+    #[test]
+    fn walls_of_the_seongsu_branch_have_one_place() {
+        // The web has them where each train counts them.
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        let [there, back] = [1.0_f64, -1.0_f64].map(|dir| {
+            let start = if dir > 0.0_f64 { 0 } else { data.route("K2S").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "K2S", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let [p, q] = ["성수", "용답"].map(|name| c.stations.iter().find(|s| s.stop.name == name).unwrap().d);
+            let inside = |d: f64| (p.min(q)..p.max(q)).contains(&d);
+            let mut out: Vec<(&str, [[f64; 2]; 2])> = vec![];
+            for r in find(&c, &|_, _| &[], true).into_iter().filter(|r| inside(r.first) && inside(r.last)) {
+                let mut ends = [r.first, r.last].map(|d| [c.frame(d).x, c.frame(d).z]);
+                if dir < 0.0_f64 {
+                    ends.reverse();
+                }
+                out.push((r.style, ends));
+            }
+            out
+        });
+        println!("{there:.0?} {back:.0?}");
+        let fence = |runs: &[(&str, [[f64; 2]; 2])]| runs.iter().filter(|r| r.0 == "greyFold").count();
+        if there.len() != back.len() || there.len() < 7_usize || [fence(&there), fence(&back)] != [1_usize; 2] {
+            wrong.push(format!("{} and {} walls", there.len(), back.len()));
+        }
+        let off = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]);
+        let apart = |p: &[[f64; 2]; 2], q: &[[f64; 2]; 2]| off(p[0], q[0]).max(off(p[1], q[1]));
+        for (style, ends) in &there {
+            let near: f64 = back.iter().filter(|b| b.0 == *style).map(|b| apart(ends, &b.1)).fold(f64::INFINITY, f64::min);
+            // The two roads lie up to 17 m apart beside Seongsu, and 4 to 8 m farther on.
+            let most: f64 = if *style == "glass" { 20.0_f64 } else { 10.0_f64 };
+            if near > most {
+                wrong.push(format!("{style}: {near:.1} m apart"));
+            }
+        }
+        for (_, ends) in there.iter().chain(&back).filter(|r| r.0 == "greyFold") {
+            let far: f64 = apart(ends, &YONGDAP);
+            if far > 6.0_f64 {
+                wrong.push(format!("greyFold: {far:.1} m from its place on the map"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Walls that are counted from the end of a line, or along two roads of unlike length: at one
+    /// place along the line for the trains of both directions.
+    #[test]
+    fn walls_have_one_place_along_the_first_line() {
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        for (line, legs) in [
+            ("K1", vec![["동인천", "인천"]]),
+            ("K1S", vec![["서정리", "평택지제"], ["두정", "천안"], ["온양온천", "신창"]]),
+            ("K1D", vec![["의정부", "회룡"]]),
+        ] {
+            let [down, up] = [1.0_f64, -1.0_f64].map(|dir| {
+                let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, line, start, dir, None, None);
+                Course::new(&plan.line, dir, &tracks)
+            });
+            for leg in legs {
+                // Style, side of the trains down the line and both ends, from the first station.
+                let seen = |c: &Course| {
+                    let [p, q] = leg.map(|name| c.stations.iter().find(|s| s.stop.name == name).unwrap().d);
+                    let mut out: Vec<(&str, f64, [f64; 2])> = vec![];
+                    for r in find(c, &walls, true).into_iter().filter(|r| r.first > p.min(q) && r.last < p.max(q)) {
+                        let mut ends = [r.first, r.last];
+                        if c.dir < 0.0_f64 {
+                            ends.reverse();
+                        }
+                        out.push((r.style, r.side * c.dir, ends));
+                    }
+                    out
+                };
+                let (there, back) = (seen(&down), seen(&up));
+                println!("{line} {leg:?}: {there:.0?} {back:.0?}");
+                if there.is_empty() || there.len() != back.len() {
+                    wrong.push(format!("{line} {leg:?}: {} and {} walls", there.len(), back.len()));
+                }
+                for (style, side, ends) in &there {
+                    let off = |other: &[f64; 2]| {
+                        (0_usize..2)
+                            .map(|i| {
+                                let f = up.frame(other[i]);
+                                (cross_section(&down, f.x, f.z, ends[i]).0 - ends[i]).abs()
+                            })
+                            .fold(0.0_f64, f64::max)
+                    };
+                    let near: f64 = back.iter().filter(|b| b.0 == *style && b.1 == *side).map(|b| off(&b.2)).fold(f64::INFINITY, f64::min);
+                    if near > 12.0_f64 {
+                        wrong.push(format!("{line} {leg:?} {style}: {near:.1} m apart"));
+                    }
                 }
             }
         }

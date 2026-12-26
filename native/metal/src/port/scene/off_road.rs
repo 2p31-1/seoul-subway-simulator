@@ -2,6 +2,7 @@
 //! it. The app leaves out or moves a road that comes within 3.27 m of a track, but one that
 //! runs along the line just past that can hold a fence that stands further out.
 use super::gyeongwon_river::gyeongwon_crossings;
+use super::road_network::Road;
 use super::road_rail::level_openings;
 use super::seoul_land::SeoulLand;
 use super::way::outer_axis;
@@ -30,14 +31,28 @@ pub fn drawn_at(land: &SeoulLand, [x, z]: [f64; 2], [low, high]: [f64; 2], insid
         if r.bridge || r.is_campus() || square < 1. {
             return false;
         }
-        let t = js::max(0., js::min(1., ((x - r.x) * dx + (z - r.z) * dz) / square));
+        let along = ((x - r.x) * dx + (z - r.z) * dz) / square;
+        let t = js::max(0., js::min(1., along));
         if js::hypot(&[x - r.x - dx * t, z - r.z - dz * t]) >= r.width * 0.5 - inside {
+            return false;
+        }
+        // The asphalt is cut square a little past both ends. No disc lies round them.
+        if js::max(-along, along - 1.) * js::sqrt(square) > js::max(0., asphalt_past(r) - inside) {
             return false;
         }
         let grade = land.grade.profile(id);
         let y = grade.a + (grade.b - grade.a) * t;
         !grade.upper && !grade.overpass && !grade.blocked() && low < y && y < high
     })
+}
+/// How far the asphalt of a road reaches past its ends (`seoul_roads.rs`). The map leaves out
+/// many ways below the tracks, so that a road ends beside the railway.
+fn asphalt_past(r: &Road) -> f64 {
+    if r.width < 6. {
+        return js::min(0.9, r.length() * 0.35);
+    }
+    let turn = js::max(js::abs(js::tan(r.begin * 0.005)), js::abs(js::tan(r.end * 0.005)));
+    0.21 + js::min(r.width * 0.22, r.width * 0.5 * turn)
 }
 /// Whether the point `x` to the right of the course at `d` lies in such a carriageway.
 /// `reach` is the lowest and highest point of what stands there, above the rail.
@@ -130,12 +145,19 @@ mod tests {
     use crate::seoul::city;
     use crate::seoul::map::on;
     use crate::seoul::network::{Database, ROUTES, make_departure};
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, HashMap};
     use std::sync::{Arc, LazyLock};
 
     static DATA: LazyLock<Arc<Database>> = LazyLock::new(|| Database::read(&city::read("data/seoul.json").unwrap()).unwrap());
     static MAPS: LazyLock<Arc<LandData>> = LazyLock::new(|| LandData::load().unwrap());
 
+    /// The lines that have rails of their own in the file. The express of line 9 has none.
+    fn listed() -> Vec<&'static str> {
+        let file: HashMap<String, serde::de::IgnoredAny> = serde_json::from_slice(&city::read("data/seoul.json").unwrap()).unwrap();
+        let (listed, without): (Vec<_>, Vec<_>) = ROUTES.iter().map(|r| r.0).partition(|line| file.contains_key(*line));
+        assert_eq!(without, ["K9X"]);
+        listed
+    }
     /// The course as the trains run now and, while the line is not yet on the shared map, there.
     fn courses(line: &str, dir: f64) -> Vec<Arc<Course>> {
         let start = if dir > 0. { 0 } else { DATA.route(line).stops.len() - 1 };
@@ -354,7 +376,7 @@ mod tests {
     fn nothing_stands_across_the_road_at_the_other_crossings() {
         let kit = Surfaces::open();
         let (mut wrong, mut seen, mut looked) = (vec![], 0_usize, 0_usize);
-        for line in ROUTES.iter().map(|r| r.0).filter(|line| line.starts_with('K')) {
+        for line in listed() {
             for c in [1., -1.].into_iter().flat_map(|dir| courses(line, dir)) {
                 for (name, nodes, d) in level_sites(&c).into_iter().filter(|site| !site.0.starts_with("백마")) {
                     let ways = ways(&c, nodes);
@@ -414,7 +436,7 @@ mod tests {
     }
     /// Every other line, so that a new one is looked at as well.
     fn rest() -> Vec<&'static str> {
-        ROUTES.iter().map(|r| r.0).filter(|line| !NAMED.contains(line)).collect()
+        listed().into_iter().filter(|line| !NAMED.contains(line)).collect()
     }
     #[test]
     fn nothing_stands_in_a_road_on_the_other_lines() {
@@ -423,6 +445,26 @@ mod tests {
     #[test]
     fn nothing_grows_in_a_road_on_the_other_lines() {
         check_plants(&rest());
+    }
+    /// Singil-ro ends north of the railway on the map, 14 m wide. What stands past that end is
+    /// not on it, and where the next piece begins the road goes on. At Sinchon the last piece
+    /// goes straight on from the one before it.
+    #[test]
+    fn a_road_that_ends_at_the_railway_is_cut_square() {
+        if WEB_LOOK {
+            return;
+        }
+        let c = courses("K1", 1.).remove(0);
+        let land = SeoulLand::new(&c, &MAPS, &Arc::new(Clearance::new(&c)));
+        let on = |x: f64, z: f64| drawn_at(&land, [x, z], [-1000., 1000.], 0.);
+        assert!(on(-5802.2, 5429.), "the road before its end");
+        for past in [1., 3., 6.] {
+            assert!(!on(-5802., 5431. + past), "{past} m past the end");
+        }
+        for past in [1., 3.] {
+            assert!(on(-5805., 5395. - past), "{past} m past the joint");
+        }
+        assert!(!on(-3325., 685.4) && on(-3325., 681.), "the road to the railway at Sinchon");
     }
     /// The fence leaves out a road at its own level and passes over one that lies deeper.
     #[test]

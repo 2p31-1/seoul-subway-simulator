@@ -139,6 +139,22 @@ const PLAIN: Shed = Shed {
     end: None,
 };
 
+impl Shed {
+    /// The middle of the bay between two legs that is nearest to a place, or the place itself
+    /// where there are none. Counted from the middle of the roof, so that it is the same from
+    /// either end.
+    pub fn between_legs(&self, [a, z]: [f64; 2], d: f64) -> f64 {
+        if self.legs.is_none() {
+            return d;
+        }
+        let n = js::ceil((z - a) / self.bay);
+        let (pitch, middle) = ((z - a) / n, (a + z) / 2.);
+        let off = js::abs(d - middle) / pitch;
+        // A leg stands in the middle if the number of bays is even.
+        let bays = if n % 2. == 0. { js::floor(off) + 0.5 } else { js::round(off) };
+        middle + js::sign(d - middle) * bays * pitch
+    }
+}
 pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
     Some(match station_key(&c.line.code, &st.stop.code) {
         // Daegok. Green decking over the tracks. A grid of grey beams hangs

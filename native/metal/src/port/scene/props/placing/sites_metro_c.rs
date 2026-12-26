@@ -81,12 +81,12 @@ pub(super) static METRO_C: &[Square] = &[
     // A blue parasol further back on the left (#28408).
     Square { station: "숭실대입구", exit: "3", spots: &[(Metro(Stall), -4.4, -7., Look::Out)] },
     // A clipped hedge from the pillar to the left (#30468, #28460).
-    Square { station: "개포동", exit: "2", spots: &[(Metro(Hedge(2)), -4.2, -0.7, Look::Out)] },
+    Square { station: "개포동", exit: "2", spots: &[(Metro(Hedge(1)), -3.2, 0.4, Look::Out)] },
     Square { station: "개포동", exit: "4", spots: &[(Metro(Hedge(3)), -5.1, -0.4, Look::Out)] },
     // Along the kerb on the left (#30464).
     Square { station: "대모산입구", exit: "2", spots: &[(Metro(Hedge(5)), -7.85, 1., Look::Right)] },
     // Left of the way to the door (#3741).
-    Square { station: "구룡", exit: "4", spots: &[(Metro(Hedge(4)), -3.6, 2.6, Look::Right)] },
+    Square { station: "구룡", exit: "4", spots: &[(Metro(Hedge(4)), -3.9, 2.6, Look::Right)] },
     // Against the rail on the left (#20851).
     Square { station: "구룡", exit: "5", spots: &[(Metro(Cycles(2)), -4.55, 3.4, Look::Out)] },
     // Two bays under a dark roof in line with the door (#27270).
@@ -94,7 +94,7 @@ pub(super) static METRO_C: &[Square] = &[
     // Behind the pillar on the right (#4445).
     Square { station: "신천", exit: "1", spots: &[(Metro(Cycles(1)), 2.35, -1.9, Look::Out)] },
     // A bay with a dark board behind it, against the wall on the left (#27288).
-    Square { station: "신천", exit: "3", spots: &[(Banded(1), -4., -2., Look::Out)] },
+    Square { station: "신천", exit: "3", spots: &[(Banded(1), -4.8, -2., Look::Out)] },
     // Beside the pillar on the right (#24709).
     Square { station: "가재울", exit: "2", spots: &[(Metro(Cycles(1)), 2.75, -1.6, Look::Out)] },
     // A long green roof beside the wall on the right (#24858).

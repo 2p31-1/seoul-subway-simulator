@@ -1,5 +1,6 @@
 //! What closes the foot of the walls that are surveyed bay by bay (`acoustic_wall.rs`). The
 //! others have a plinth with a ledge of their own (`verge.rs`).
+use super::catenary::supports;
 use super::geometry::{Batch, P, Sweep};
 use super::rail_ground::rail_decks;
 use super::turnout::Axis;
@@ -8,6 +9,8 @@ use crate::material::{Mat, WEB_LOOK};
 
 /// Level of the ledge, as at the other walls.
 const LEDGE: f64 = -0.51;
+/// Half the length of the foot of a mast with some room. It reaches out to 2.77 m from the track.
+const SHOE: f64 = 0.43;
 
 /// On a viaduct the slab ends before the wall. This carries it on to the face.
 pub(super) fn ledge(b: &Batch, [a, z]: [f64; 2], side: f64, offset: f64, foot: f64, x: Axis) {
@@ -23,9 +26,24 @@ pub(super) fn ledge(b: &Batch, [a, z]: [f64; 2], side: f64, offset: f64, foot: f
             continue;
         }
         from = v;
-        // Up to the sheets where they begin higher.
-        let line = [P(-side * (offset - 2.6), LEDGE), P(-side * 0.1, LEDGE), P(-side * 0.1, js::max(LEDGE + 0.01, foot))];
-        b.sweep_with(Mat::CEMENT, u, v, &line, 0x96948b, 2., 2., Sweep { shift: Some(x), ..Sweep::default() });
+        let lay = |a: f64, z: f64, inner: f64| {
+            if z - a < 0.01 {
+                return;
+            }
+            // Up to the sheets where they begin higher.
+            let line =
+                [P(-side * js::max(0.11, offset - inner), LEDGE), P(-side * 0.1, LEDGE), P(-side * 0.1, js::max(LEDGE + 0.01, foot))];
+            b.sweep_with(Mat::CEMENT, a, z, &line, 0x96948b, 2., 2., Sweep { shift: Some(x), ..Sweep::default() });
+        };
+        // It ends before the foot of a mast, which stands on the edge of the slab.
+        let mut on = u;
+        supports(u - SHOE, v + SHOE, |d, _| {
+            let (p, q) = (js::max(on, d - SHOE), js::min(v, d + SHOE));
+            lay(on, p, 2.6);
+            lay(p, q, 2.8);
+            on = q;
+        });
+        lay(on, v, 2.6);
     }
 }
 
@@ -119,6 +137,46 @@ mod tests {
                         wrong.push(format!("{line} {:+} {style} at {mid:.0}: drawn to {low:.2}, told {told:.2}", c.dir));
                     }
                 }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The ledge at Onyangoncheon keeps off the feet of the masts and is whole between them.
+    #[test]
+    fn a_ledge_ends_before_the_feet_of_the_masts() {
+        // Only the app has it.
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        for c in courses(&data, "K1S") {
+            let mut seen: usize = 0;
+            for run in barriers(&c, 0.0_f64, c.length).into_iter().filter(|r| r.style == "blueFold") {
+                for deck in rail_decks(&c).iter() {
+                    let (from, to) = (js::max(run.first, deck.a) + 1.0_f64, js::min(run.last, deck.z) - 1.0_f64);
+                    supports(from, to, |d, _| {
+                        for side in [-1.0_f64, 1.0_f64].into_iter().filter(|s| run.side == 0.0_f64 || run.side == *s) {
+                            seen += 1;
+                            // The nearest of the ledge to the track.
+                            let edge = |a: f64, z: f64| -> f64 {
+                                let level = |p: &[f64; 2]| (p[1] + 0.51_f64).abs() < 0.05_f64;
+                                drawn(&c, &run, side, [a, z]).into_iter().filter(level).map(|p| p[0]).fold(f64::INFINITY, f64::min)
+                            };
+                            let (at, past) = (edge(d - 0.4_f64, d + 0.4_f64), edge(d + 0.5_f64, d + 0.9_f64));
+                            if at < 2.79_f64 {
+                                wrong.push(format!("{:+} mast at {d:.0}, side {side}: {at:.2}", c.dir));
+                            }
+                            if (past - 2.6_f64).abs() > 0.02_f64 {
+                                wrong.push(format!("{:+} past the mast at {d:.0}, side {side}: {past:.2}", c.dir));
+                            }
+                        }
+                    });
+                }
+            }
+            if seen == 0 {
+                wrong.push(format!("{:+}: no mast beside the wall", c.dir));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");

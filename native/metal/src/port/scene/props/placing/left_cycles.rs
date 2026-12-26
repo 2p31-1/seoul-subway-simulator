@@ -19,9 +19,17 @@ type Key = (&'static str, u32);
 /// #2546, #24490. The other rows are closed, or too far away to tell.
 pub(super) const GAPS: [Key; 8] =
     [("독립문", 8), ("용마산", 9), ("잠실나루", 24), ("반월", 8), ("송파나루", 3), ("주엽", 16), ("일산", 5), ("송도달빛축제공원", 5)];
-/// White and green ones (#2028, #28542, #34376) and yellow ones (#34396).
-pub(super) const HIRED: [(Key, u32); 4] =
-    [(("독립문", 8), 0xffffff), (("금호", 1), 0xffffff), (("영등포", 7), 0xffffff), (("상록수", 8), 0xf0c02c)];
+/// White and green ones (#2028, #28542, #34376, #30175, #28581, #30335) and
+/// yellow ones (#34396).
+pub(super) const HIRED: [(Key, u32); 7] = [
+    (("독립문", 8), 0xffffff),
+    (("금호", 1), 0xffffff),
+    (("영등포", 7), 0xffffff),
+    (("둔촌오륜", 8), 0xffffff),
+    (("삼성", 1), 0xffffff),
+    (("양천구청", 1), 0xffffff),
+    (("상록수", 8), 0xf0c02c),
+];
 
 impl Row {
     pub(super) fn of(station: &str, n: u32) -> Self {

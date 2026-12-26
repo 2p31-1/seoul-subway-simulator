@@ -9,13 +9,13 @@ pub(super) static METRO_D: &[Square] = &[
     // Before the steps on the left, beside the sign (#1140).
     Square { station: "먹골", exit: "6", spots: &[(Metro(Cycles(1)), -1.85, 4.3, Look::Out), (Metro(Cycles(1)), -1.85, 6.4, Look::Out)] },
     // Behind the pillar on the right (#30016).
-    Square { station: "범계", exit: "7", spots: &[(Metro(Cycles(2)), 2.78, -2.2, Look::Right)] },
+    Square { station: "범계", exit: "7", spots: &[(Metro(Cycles(2)), 2.98, -4., Look::Right)] },
     // Against the rail of the road on the right (#30237).
     Square { station: "등촌", exit: "4", spots: &[(Metro(Cycles(1)), 1.8, 4.3, Look::Out)] },
     // A long row before the glass on the left (#30175).
     Square { station: "둔촌오륜", exit: "1", spots: &[(Metro(Cycles(8)), -3.35, -4.8, Look::Left)] },
     // Behind the sign on the right (#30023).
-    Square { station: "인덕원", exit: "1", spots: &[(Metro(Tub), 2.6, -1., Look::Out)] },
+    Square { station: "인덕원", exit: "1", spots: &[(Metro(Tub), 2.6, -1.55, Look::Out)] },
     // Along the wall on the right (#1145).
     Square { station: "장지", exit: "2", spots: &[(Metro(Hedge(4)), 2.2, -3.9, Look::Right)] },
     // Against the wall on the right (#3696).
@@ -85,9 +85,9 @@ pub(super) static METRO_D: &[Square] = &[
     // Behind the rail on the left, and one against that rail (#30188).
     Square { station: "삼전", exit: "4", spots: &[(Metro(Hedge(2)), -3.4, -2.2, Look::Left), (Metro(Cycles(1)), -4.5, -1.2, Look::Out)] },
     // Low shrubs along the wall on the left (#30019).
-    Square { station: "평촌", exit: "2", spots: &[(Metro(Hedge(2)), -2.2, -2.2, Look::Left)] },
+    Square { station: "평촌", exit: "2", spots: &[(Metro(Hedge(2)), -2.7, -2.5, Look::Left)] },
     // A row along the wall on the right (#30375).
-    Square { station: "마천", exit: "1", spots: &[(Metro(Cycles(6)), 4.2, -3.7, Look::Right)] },
+    Square { station: "마천", exit: "1", spots: &[(Metro(Cycles(6)), 5., -3.7, Look::Right)] },
     // Behind the corner on the left (#30232).
     Square { station: "신목동", exit: "1", spots: &[(Metro(Cycles(1)), -2.7, -2., Look::Out)] },
     // Against the rail of the road on the left (#1152).

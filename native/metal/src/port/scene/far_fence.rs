@@ -65,6 +65,7 @@ pub(super) fn before_lane(c: &Course, d: f64, x: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use crate::course::Course;
+    use crate::js;
     use crate::material::{Mat, Surfaces};
     use crate::model::Shape;
     use crate::scene::geometry::Batch;
@@ -81,14 +82,26 @@ mod tests {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
         let (plan, tracks) = departure(&data, "K1", 0, 1.0_f64, None, None);
         let c = Arc::new(Course::new(&plan.line, 1.0_f64, &tracks));
-        let kit = Surfaces::open();
+        let (kit, yards) = (Surfaces::open(), crate::seoul::pack::yards());
         let mut wrong: Vec<String> = vec![];
         let at: f64 = c.stations.iter().find(|s| s.stop.name == "전곡").unwrap().d;
         for d in [at - 130.0_f64, at + 130.0_f64] {
             for side in [-1.0_f64, 1.0_f64] {
                 let (a, z): (f64, f64) = (d - 3.0_f64, d + 3.0_f64);
                 let run = Barrier { first: a, last: z, side, style: "farFence", a, z };
-                let off: f64 = (nearest_face(&c, &run, side, d) - outer_axis(&c, d, side)) * side;
+                let x: f64 = nearest_face(&c, &run, side, d);
+                // South of the station it stands beyond the yard of the map.
+                let off: f64 = if crate::scene::beyond_sidings::foot(&c, "farFence", d).is_some_and(|foot| foot * side > 0.0_f64) {
+                    let p = c.place(d, x * c.layout_sign(d), 0.0_f64);
+                    let to = |&[a, b, u, v]: &[f64; 4]| {
+                        let (dx, dz) = (u - a, v - b);
+                        let t: f64 = (((p.x - a) * dx + (p.z - b) * dz) / js::max(dx * dx + dz * dz, 1e-9_f64)).clamp(0.0_f64, 1.0_f64);
+                        js::hypot(&[p.x - a - dx * t, p.z - b - dz * t])
+                    };
+                    yards.values().flatten().map(to).fold(f64::INFINITY, f64::min)
+                } else {
+                    (x - outer_axis(&c, d, side)) * side
+                };
                 if !(6.0_f64..7.7_f64).contains(&off) {
                     wrong.push(format!("{d:.0} {side}: {off:.2} m from the track"));
                 }

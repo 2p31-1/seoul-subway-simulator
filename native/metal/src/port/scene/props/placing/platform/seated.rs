@@ -141,9 +141,15 @@ fn feet(model: &Model, station: &Drawn) -> Vec<(&'static str, Point)> {
             None => found.push((middle, t.to_vec())),
         }
     });
+    /// What begins higher over the platform hangs, a beam or a seat may be near its foot.
+    const HANGS: f64 = 1.5;
+    let deck = station.c.line.train.floor - 0.026_f64;
     let foot = |(middle, points): (Point, Vec<Point>)| {
-        let (name, _) = owner(&things, middle)?;
+        let (name, at) = owner(&things, middle)?;
         let low = points.iter().map(|p| p[1]).fold(f64::INFINITY, js::min);
+        if low - at[1] - deck > HANGS {
+            return None;
+        }
         let lowest: Vec<&Point> = points.iter().filter(|p| p[1] < low + 0.02_f64).collect();
         let mean = |k: usize| lowest.iter().map(|p| p[k]).sum::<f64>() / lowest.len() as f64;
         Some((name, [mean(0), low, mean(2)]))
@@ -164,6 +170,18 @@ fn below(foot: Point, floor: &[[Point; 3]]) -> Option<f64> {
     falls.sort_by(f64::total_cmp);
     Some(falls[2]).filter(|fall| *fall < LOOK)
 }
+/// The foot of the upright box that a detail stands on, as the sill below the lines of a
+/// door. The boxes are always drawn and no part of the detail.
+fn carried(c: &Course, boxes: &[BoxCall], foot: Point) -> Option<Point> {
+    const TOUCH: f64 = 0.005;
+    boxes.iter().filter(|q| q.rx == 0_f64 && q.ry == 0_f64 && q.rz == 0_f64).find_map(|q| {
+        let [p, u, v] = [[0_f64; 3], [1_f64, 0_f64, 0_f64], [0_f64, 1_f64, 0_f64]].map(|at| point(c, q, at));
+        let [along, across] = [u, v].map(|e| (foot[0] - p[0]) * (e[0] - p[0]) + (foot[2] - p[2]) * (e[2] - p[2]));
+        let tall = js::abs(q.h) / 2_f64;
+        let on = js::abs(along) < js::abs(q.l) / 2_f64 && js::abs(across) < js::abs(q.w) / 2_f64 && js::abs(p[1] + tall - foot[1]) < TOUCH;
+        on.then(|| [foot[0], p[1] - tall, foot[2]])
+    })
+}
 /// Whether the middle of a part is inside a column or a wall. Outside there is room to
 /// at least one side and half to the left and right of it, inside there is none, or only
 /// along the wall.
@@ -174,12 +192,16 @@ pub(super) fn hidden(p: Point, tris: &[[Point; 3]]) -> bool {
     const SKIN: f64 = 0.02;
     let near = |t: &&[Point; 3]| (0..3).all(|k| ends(t, k)[0] < p[k] + FREE && ends(t, k)[1] > p[k] - FREE);
     let close: Vec<&[Point; 3]> = tris.iter().filter(near).collect();
-    let free: [bool; 8] = std::array::from_fn(|k| {
-        let a = k as f64 * js::PI / 4_f64;
-        let way = [js::cos(a), 0_f64, js::sin(a)];
-        !close.iter().any(|t| through(t, p, way).is_some_and(|t| t > SKIN && t < FREE))
-    });
-    !(0..8).any(|k| [7, 0, 1].iter().all(|o| free[(k + o) % 8]))
+    // Eight ways, and the eight between them: a quarter of the circle has to be free, whatever
+    // the bearing of the line.
+    [0_f64, js::PI / 8_f64].into_iter().all(|turn| {
+        let free: [bool; 8] = std::array::from_fn(|k| {
+            let a = k as f64 * js::PI / 4_f64 + turn;
+            let way = [js::cos(a), 0_f64, js::sin(a)];
+            !close.iter().any(|t| through(t, p, way).is_some_and(|t| t > SKIN && t < FREE))
+        });
+        !(0..8).any(|k| [7, 0, 1].iter().all(|o| free[(k + o) % 8]))
+    })
 }
 /// How many details of the things on the surface platforms were looked at, and those with
 /// more than a third of their parts inside something. The arm of a plate may end in its post.
@@ -289,7 +311,9 @@ fn faults(thing: &Thing, tris: &[[Point; 3]], walled: bool, leaning: bool) -> Ve
     if walled {
         for part in &thing.parts {
             let [foot, head] = part.high;
-            for y in [foot + 0.004_f64, (foot + head) / 2_f64, head - 0.004_f64] {
+            // Over the paving, which lies on the floor and is no part of the wall.
+            let first = if foot - thing.floor < PAVED { js::min(thing.floor + PAVED, head - 0.008_f64) } else { foot };
+            for y in [first + 0.004_f64, (foot + head) / 2_f64, head - 0.004_f64] {
                 let at = wall(part, y);
                 if at > js::min(part.out[0] + most, part.out[1]) {
                     out.push(format!("{:.3} m of the wall is over its back at {:.2} m", at - part.out[0], y - thing.floor));
@@ -307,8 +331,14 @@ fn faults(thing: &Thing, tris: &[[Point; 3]], walled: bool, leaning: bool) -> Ve
     }
     if !hangs {
         let middle = (first.out[0] + first.out[1]) / 2_f64;
-        let from = [first.at[0] + first.way[0] * middle, first.at[1] + thing.floor + 0.3_f64, first.at[2] + first.way[2] * middle];
-        let fall = tris.iter().filter_map(|t| through(t, from, [0_f64, -1_f64, 0_f64])).filter(|t| *t > 0_f64).fold(f64::INFINITY, js::min);
+        // A line may run right along the joint of two slabs, so two more beside it are asked.
+        let mut falls = [0_f64, 0.02_f64, -0.02_f64].map(|o| {
+            let (x, z) = (first.way[0] * (middle + o) - first.way[2] * o, first.way[2] * (middle + o) + first.way[0] * o);
+            let from = [first.at[0] + x, first.at[1] + thing.floor + 0.3_f64, first.at[2] + z];
+            tris.iter().filter_map(|t| through(t, from, [0_f64, -1_f64, 0_f64])).filter(|t| *t > 0_f64).fold(f64::INFINITY, js::min)
+        });
+        falls.sort_by(f64::total_cmp);
+        let fall = falls[1];
         if js::abs(fall - 0.3_f64) > PAVED {
             out.push(format!("the floor is {:.3} m below its foot", fall - 0.3_f64));
         }
@@ -354,6 +384,36 @@ fn a_foot_is_held_against_the_floor() {
     assert!(gap(0_f64).is_some_and(|gap| js::abs(gap) < 0.001_f64));
     assert!(gap(0.1_f64).is_some_and(|gap| gap > PAVED) && gap(-0.1_f64).is_some_and(|gap| gap < -PAVED));
     assert!(gap(0.9_f64).is_none());
+}
+
+/// Whatever the bearing of the line, what stands in the corner of two walls is not inside
+/// them, and what stands between two walls is.
+#[test]
+fn a_corner_is_no_inside() {
+    for i in 0..24 {
+        let turn = f64::from(i) * js::PI / 48_f64;
+        let at = |u: f64, v: f64, y: f64| [u * js::cos(turn) - v * js::sin(turn), y, u * js::sin(turn) + v * js::cos(turn)];
+        let sheet = |[a, b]: [f64; 2], [p, q]: [f64; 2]| {
+            [[at(a, b, 0_f64), at(p, q, 0_f64), at(p, q, 3_f64)], [at(a, b, 0_f64), at(p, q, 3_f64), at(a, b, 3_f64)]]
+        };
+        let corner = [sheet([0_f64, 0_f64], [5_f64, 0_f64]), sheet([0_f64, 0_f64], [0_f64, 5_f64])].concat();
+        assert!(!hidden(at(0.2_f64, 0.2_f64, 1_f64), &corner), "{i}");
+        let slit = [sheet([-5_f64, 0_f64], [5_f64, 0_f64]), sheet([-5_f64, 0.4_f64], [5_f64, 0.4_f64])].concat();
+        assert!(hidden(at(0_f64, 0.2_f64, 1_f64), &slit), "{i}");
+    }
+}
+
+/// A foot on a sill is held against the floor from the foot of the sill.
+#[test]
+fn a_sill_carries_what_stands_on_it() {
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let (plan, tracks) = departure(&db, "K1", 0, 1_f64, None, None);
+    let c = Course::new(&plan.line, 1_f64, &tracks);
+    let sill = BoxCall { key: Mat::BASE, d: c.stations[1].d, x: 4., y: 1.13, w: 0.2, h: 0.06, l: 0.9, ry: 0., rx: 0., rz: 0. };
+    let on = |u: f64, y: f64| carried(&c, &[sill], point(&c, &sill, [u, 0.05, y])).map(|p| p[1]);
+    let foot = point(&c, &sill, [0_f64, 0_f64, -0.03])[1];
+    assert!(on(0.3_f64, 0.03).is_some_and(|y| js::abs(y - foot) < 0.001_f64));
+    assert!(on(0.6_f64, 0.03).is_none() && on(0.3_f64, 0.05).is_none());
 }
 
 #[test]
@@ -466,8 +526,11 @@ fn rest(lines: &[&str], least: [usize; 4], hung: [usize; 3]) -> usize {
                 }
             }
             for (name, foot) in feet {
-                let Some(gap) = below(foot, &floor) else { continue };
+                let Some(mut gap) = below(foot, &floor) else { continue };
                 count[2] += 1_usize;
+                if js::abs(gap) > PAVED {
+                    gap = carried(&drawn.c, &drawn.boxes, foot).and_then(|foot| below(foot, &floor)).unwrap_or(gap);
+                }
                 if js::abs(gap) > PAVED {
                     bad(format!("the floor is {gap:.3} m below the foot of the {name}"));
                 }

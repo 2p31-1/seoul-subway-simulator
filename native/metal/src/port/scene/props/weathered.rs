@@ -37,7 +37,7 @@ fn open(key: Mat) -> Mat {
 
 /// `base` and `steel` for what may stand beyond the end of a roof. The weather
 /// leaves them dry where the station covers them.
-pub(super) fn sky(b: &Batch) -> [Mat; 2] {
+pub(crate) fn sky(b: &Batch) -> [Mat; 2] {
     if WEB_LOOK {
         return [Mat::BASE, Mat::STEEL];
     }

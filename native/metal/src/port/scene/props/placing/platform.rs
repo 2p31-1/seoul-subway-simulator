@@ -18,7 +18,9 @@ mod more_b;
 pub(crate) mod open_b;
 pub(crate) mod open_metro;
 pub(crate) mod overhead;
+pub(crate) mod seats;
 mod speakers;
+pub(crate) mod stalls;
 pub(crate) mod under;
 mod under_b;
 mod under_c;
@@ -618,6 +620,21 @@ impl<'a> Columns<'a> {
         let Some(fit) = fit(&self.b.course.line.code, self.stop) else { return vec![] };
         self.pick(fit.stops, &self.pick(fit.hydrants, &[])).into_iter().map(|i| self.list[i].d).collect()
     }
+    /// Metres along the line of those with something that stands on the floor or that
+    /// somebody has to step up to.
+    pub fn laden(&self) -> Vec<f64> {
+        let line = &self.b.course.line.code;
+        let mut all = if ends::louvred(line, self.stop) { self.pick(&ends::LOUVRE, &[]) } else { vec![] };
+        if let Some(fit) = fit(line, self.stop) {
+            let hydrants = self.pick(fit.hydrants, &[]);
+            let taken = [self.pick(fit.stops, &hydrants), hydrants].concat();
+            all.extend(self.pick(fit.phones, &[]));
+            all.extend(self.pick(fit.bottles, &[]));
+            all.extend(self.pick(fit.baskets, &taken));
+            all.extend(taken);
+        }
+        all.into_iter().map(|i| self.list[i].d).collect()
+    }
     /// The nearest columns to the places, none twice and none of `taken`.
     fn pick(&self, places: &[f64], taken: &[usize]) -> Vec<usize> {
         let dir = self.way();
@@ -634,6 +651,15 @@ impl<'a> Columns<'a> {
         }
         found
     }
+}
+/// `Columns::laden` of the posts of one platform, as `Batch::shafts` has them.
+fn laden(b: &Batch, stop: &str, access: f64, posts: &[[f64; 4]]) -> Vec<f64> {
+    // Nothing is put at them when this goes out of scope.
+    let mut columns = std::mem::ManuallyDrop::new(Columns::new(b, stop, access));
+    columns.list = posts.iter().map(|&[d, x, r, floor]| Column { d, x, r, floor }).collect();
+    let found = columns.laden();
+    columns.list = vec![];
+    found
 }
 /// For the roofs that bring columns of their own: puts the things at those that
 /// were noted while the station was drawn, platform by platform.
@@ -669,9 +695,9 @@ impl Drop for Columns<'_> {
             let at = &self.list[i];
             placed("phone", at.d, at.x);
             let (p, yaw) = face(at, 1.);
-            // The columns of Mangwolsa and Cheonmasan are at the outer wall, so
-            // the plate is on the side of the platform.
-            let side = if matches!(stop, "112" | "P129") {
+            // The columns of Mangwolsa, Cheonmasan and Cheongsan are at the outer wall,
+            // so the plate is on the side of the platform.
+            let side = if matches!(stop, "112" | "P129" | "100-1") {
                 js::sign(at.x - gap_at(c, at.d) / 2.) * ahead * c.layout_sign(at.d)
             } else {
                 1.
@@ -815,12 +841,14 @@ fn telephone(f: &Frame<'_>, r: f64, sides: &[f64], stop: &str) {
     let back = Frame::new(f.batch, f.at(0., 0., -2. * r), f.yaw + js::PI);
     // Outside the two tubes of Maseok.
     let half = if stop == "P130" { 0.48 } else { r };
+    // In the middle of the column, or before the struts of a roof that rise from there.
+    let z = -r + if matches!(stop, "110" | "116" | "P146" | "P152" | "P163") { 0.1 } else { 0. };
     for s in sides {
         let x = s * (half + 0.24);
-        f.block(s * (half + 0.03), 2.52, -r, 0.08, 0.05, 0.03, 0x8d9295);
-        f.block(x, 2.52, -r, 0.36, 0.36, 0.03, 0xb52534);
-        f.panel(plate, x, 2.52, -r + 0.019, 0.35, 0.35, 0xffffff);
-        back.panel(plate, -x, 2.52, -r + 0.019, 0.35, 0.35, 0xffffff);
+        f.block(s * (half + 0.03), 2.52, z, 0.08, 0.05, 0.03, 0x8d9295);
+        f.block(x, 2.52, z, 0.36, 0.36, 0.03, 0xb52534);
+        f.panel(plate, x, 2.52, z + 0.019, 0.35, 0.35, 0xffffff);
+        back.panel(plate, -x, 2.52, -2. * r - z + 0.019, 0.35, 0.35, 0xffffff);
     }
 }
 const ORANGE: u32 = 0xdf5a22;

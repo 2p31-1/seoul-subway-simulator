@@ -15,7 +15,7 @@ use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::acoustic_wall::{self, Kind::{Cast, Clear, Louver}, Look as Wall, Reach, UNJEONG};
 use crate::scene::geometry::{Batch, P, P3, ProfilePoint, Sweep};
-use crate::scene::way::{far_siding_at, siding_at};
+use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use std::borrow::Cow;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -107,7 +107,7 @@ pub fn refuge_wall(b: &Batch, st: &Platform) {
         return;
     }
     if let Some((side, look)) = sheets(&st.stop.code) {
-        let (s, axis) = axis_of(b, side, LOOK.off);
+        let (s, axis) = sheets_line(b, &st.stop.code, side);
         let ends = [st.d - REACH, st.d + REACH];
         return acoustic_wall::acoustic_wall(b, look, Reach { first: ends[0], last: ends[1], step: [true; 2] }, [ends[0], ends[1] + 1.], s, &axis, &|_| 0.);
     }
@@ -119,6 +119,18 @@ pub fn refuge_wall(b: &Batch, st: &Platform) {
             wall(b, look, st.d - REACH, st.d + REACH);
         }
     }
+}
+/// From the running road to the wall of Neunggok. A straight track lies 15 m from it beyond the
+/// refuge, by the map only: no photograph shows it.
+const NEUNGGOK_OFF: f64 = 18.6;
+/// Where a wall of sheets stands: behind the refuge, or at Neunggok behind the track beyond it.
+fn sheets_line<'a>(b: &'a Batch, code: &str, side: Side) -> (f64, Box<dyn Fn(f64) -> f64 + 'a>) {
+    let (s, axis) = axis_of(b, side, LOOK.off);
+    if WEB_LOOK || code != "K321" {
+        return (s, Box::new(axis));
+    }
+    let c = &*b.course;
+    (s, Box::new(move |d| s * NEUNGGOK_OFF + if s < 0. { 0. } else { gap_at(c, d) }))
 }
 /// The side of the plan a wall lies on, and its distance from the course. The
 /// course runs on the left of the plan, so its own refuge lies at -x.
@@ -232,16 +244,20 @@ mod tests {
             let (plan, tracks) = departure(&data, "Kc", start, dir, None, None);
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
             let b = Batch::new(&c, &kit, "");
-            for (code, many) in [("K128", 1_usize), ("K126", 2_usize)] {
+            for (code, many) in [("K128", 1_usize), ("K126", 2_usize), ("K321", 1_usize)] {
                 let Some(st) = c.stations.iter().find(|s| s.stop.code == code) else {
                     wrong.push(format!("{dir:+} {code}: no such station"));
                     continue;
                 };
-                if looks(code).len() != many {
-                    wrong.push(format!("{dir:+} {code}: {} walls of {many}", looks(code).len()));
-                }
+                let mut lines: Vec<Box<dyn Fn(f64) -> f64 + '_>> = vec![];
                 for look in looks(code) {
-                    let (_, axis) = axis_of(&b, look.side, look.off);
+                    lines.push(Box::new(axis_of(&b, look.side, look.off).1));
+                }
+                lines.extend(sheets(code).map(|(side, _)| sheets_line(&b, code, side).1));
+                if lines.len() != many {
+                    wrong.push(format!("{dir:+} {code}: {} walls of {many}", lines.len()));
+                }
+                for axis in lines {
                     for d in js::upto(st.d - REACH, st.d + REACH, 8.0_f64) {
                         let p = c.place(d, axis(d) * c.layout_sign(d), 0.0_f64);
                         let off = |&[a, b, u, v]: &[f64; 4]| {
@@ -252,7 +268,7 @@ mod tests {
                         };
                         let near: f64 = yards.values().flatten().map(off).fold(f64::INFINITY, f64::min);
                         if !(2.9_f64..6.5_f64).contains(&near) {
-                            wrong.push(format!("{dir:+} {code} {:.0} m, {:.1} from the refuge: {near:.2} m from a track", d - st.d, look.off));
+                            wrong.push(format!("{dir:+} {code} {:.0} m, {:.1} from the course: {near:.2} m from a track", d - st.d, axis(d)));
                         }
                     }
                 }

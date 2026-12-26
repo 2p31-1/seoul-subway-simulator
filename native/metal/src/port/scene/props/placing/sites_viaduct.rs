@@ -36,8 +36,8 @@ pub(super) static DOORS: &[Door] = &[
         spots: &[(Metro(Cycles(24)), 14.1, 4.4, Look::Out), (Metro(Cycles(24)), 31.5, 4.4, Look::Out)]
     },
     // Along the railing of the road before exit 2, most of them side on
-    // (#27616). In the app 1.7 m of pavement lie between the wall and the road,
-    // so they stand in a line at the kerb, 26 m on, where it is widest.
+    // (#27616). In the app 1.5 m of pavement lie between the wall and the road,
+    // so they stand in a line along the kerb.
     Door {
         station: "상계", at: [8416.29, -10506.77], yaw: 0.9236,
         spots: &[
@@ -136,28 +136,43 @@ mod tests {
             assert!(!seen[0].is_empty() && seen[0] == seen[1], "{line}");
         }
     }
-    /// Below these two platforms the app draws a wall on the street. A cycle has
-    /// half a length and what hangs on the wall between them, at Jamsillaru the
-    /// guide path as well.
+    /// Below these two platforms the app draws a wall on the street. Between it and
+    /// the nearest corner of a cycle, which may stand along the wall, there is room
+    /// for what hangs on the wall, at Jamsillaru for the guide path as well.
     #[test]
     fn rows_stand_outside_the_walls_of_the_stations() {
         let maps = LandData::load().unwrap();
-        for (line, station, room) in [("K2", "잠실나루", 4.12_f64), ("K4", "상계", 1.25_f64)] {
+        let [half, deep] = Cycles(1).half();
+        let mut wrong = vec![];
+        for (line, station, room) in [("K2", "잠실나루", 3.17_f64), ("K4", "상계", 0.3_f64)] {
             for c in courses(line) {
                 let land = SeoulLand::new(&c, &maps, &Arc::new(Clearance::new(&c)));
                 let st = c.stations.iter().find(|s| s.stop.name == station).unwrap();
                 let wall = st.edge + st.width.unwrap();
                 for d in DOORS.iter().filter(|d| d.station == station) {
-                    let row = feet(&batch(), &*land, d);
-                    assert!(!row.is_empty(), "{station} {}", c.dir);
-                    for [x, z] in row {
-                        let (at, q) = cross_section(&c, x, z, st.d);
-                        let off = js::max(-q, q - gap_at(&c, at)) - wall;
-                        assert!(off > room, "{station} {} at {x:.1} {z:.1}: {off:.2} m from the wall", c.dir);
+                    let mut stood = 0_usize;
+                    for spot in d.spots {
+                        // Beside the door a cycle lies along its wall, otherwise out from it.
+                        let [w, l] = if matches!(spot.3, Look::Left | Look::Right) { [deep, half] } else { [half, deep] };
+                        let (s, k) = js::sin_cos(d.yaw);
+                        let alone = Door { station: d.station, at: d.at, yaw: d.yaw, spots: std::slice::from_ref(spot) };
+                        for [x, z] in feet(&batch(), &*land, &alone) {
+                            stood += 1;
+                            let corners = [[-w, -l], [-w, l], [w, -l], [w, l]].map(|[u, v]| {
+                                let (at, q) = cross_section(&c, x + u * k + v * s, z - u * s + v * k, st.d);
+                                js::max(-q, q - gap_at(&c, at)) - wall
+                            });
+                            let off = js::min_of(corners);
+                            if off <= room {
+                                wrong.push(format!("{station} {} at {x:.1} {z:.1}: {off:.2} m from the wall", c.dir));
+                            }
+                        }
                     }
+                    assert!(stood > 0, "{station} {}", c.dir);
                 }
             }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
     /// The long rows keep clear of what the other tables have at their stations.
     #[test]

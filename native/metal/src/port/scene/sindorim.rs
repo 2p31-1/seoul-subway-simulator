@@ -397,8 +397,10 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
         if t == 30. {
             machine_row_along(b, &st.stop.code, m, x, if p.fence == 0. { s } else { -p.fence }, f, s);
         }
-        if t == 48. && !first {
-            shop_at(b, &st.stop.code, m, x, f);
+        // The shop is taller than the undersides of the boards, so it takes the
+        // place of a seat, midway between the posts.
+        if t == 24. && !first && shop_at(b, &st.stop.code, at(28.), x, f) {
+            continue;
         }
         if t % 18. == 0. {
             b.box_(Mat::BASE, m, x, f + 2.58, 0.12, 0.79, 3.54, STEEL);

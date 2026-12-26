@@ -63,7 +63,7 @@ pub fn set_verge_land(c: &Course, land: VergeLand) {
 // estimated fractions of each station interval. Side is relative to that
 // recording, never to the driver's choice of local/express or direction.
 #[rustfmt::skip]
-fn walls(from: &str, to: &str) -> &'static [Run] {
+pub(crate) fn walls(from: &str, to: &str) -> &'static [Run] {
     match (from, to) {
         ("인천", "동인천") => &[(0.66, 0.96, -1., "grey")],
         ("동인천", "도원") => &[(0.2, 0.98, -1., "grey")],
@@ -356,6 +356,11 @@ pub(super) fn acoustic_panel(b: &Batch) -> Mat {
     ABSORBER
 }
 
+/// The same leaves come again every 2.6 m along a fence. How dark they are changes slowly along
+/// it, by an eighth or so either way (est.).
+fn thickness(along: f64, y: f64) -> f64 {
+    0.97 + 0.08 * js::cos(along * 0.53 + y * 0.8) + 0.05 * js::cos(along * 0.31 - y * 1.3)
+}
 /// Creeper over the screens beside the Gyeongwon Line: overlapping leaves in
 /// a few greens, darker where the layer is thin.
 pub(super) fn creeper(b: &Batch) {
@@ -486,17 +491,22 @@ fn stand(c: &Course, run: &Barrier) -> Stand {
 }
 /// The green mesh at Geomam and before Yeongjong and the wire past Maseok stand behind the masts
 /// with room before them (27891, 42406, 42426, 44510), past Maseok also behind the concrete
-/// trough on the shoulder (60690). The trough and the cases reach out to 3.17 m from the track.
+/// trough on the shoulder (60690). So does the wire past Banwol, where the trough ends beside it. The trough and the cases reach out to 3.17 m from the track.
 const BEHIND_TROUGH: f64 = 3.46;
 fn behind_trough(c: &Course, style: &str) -> bool {
-    !WEB_LOOK && style == "lowFence" && (c.line.code == "Ke" || c.line.code.starts_with("Kf"))
+    let there = match style {
+        "lowFence" => c.line.code == "Ke" || c.line.code.starts_with("Kf"),
+        "paleNet" => c.line.code == "K4",
+        _ => false,
+    };
+    !WEB_LOOK && there
 }
 fn wall_line(c: &Course, d: f64, side: f64, axis: f64, offset: f64) -> f64 {
     side * (js::max(side * axis, outer_rail(c, d, side)) + offset)
 }
 /// The middle of the foot of a barrier of one `style`, to the right of the course.
 fn foot_line(c: &Course, style: &str, d: f64, side: f64, axis: f64, offset: f64) -> f64 {
-    if let Some(x) = super::oido_walls::beyond_all(c, style, d) {
+    if let Some(x) = super::oido_walls::beyond_all(c, style, d).or_else(|| super::beyond_sidings::foot(c, style, d)) {
         return x;
     }
     let x = wall_line(c, d, side, axis, offset);
@@ -628,7 +638,11 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
     } else if let Some(color) = *parapet {
         // Same faces as the plain EverLine parapet, a little proud of it.
         // On a bank the kerb reaches down into the slope behind it.
-        let low = if style.starts_with("bank") { -1. } else { -0.4 };
+        let low = match style {
+            "bankNet" => -1.58,
+            _ if style.starts_with("bank") => -1.,
+            _ => -0.4,
+        };
         let wall = [P3(-side * 0.15, low, 0.2 - low), P(-side * 0.15, foot), P(side * 0.15, foot), P(side * 0.15, low)];
         // The plain parapet of the EverLine goes on from it and takes no rain or snow.
         let (key, line) =
@@ -715,6 +729,7 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
             }
         });
     }
+    let thick = |d: f64, _x: f64, y: f64| thickness(bays.along(d), y);
     let patina = |d: f64, _x: f64, y: f64| 0.91 + 0.06 * js::cos(d * 0.73) + 0.03 * js::cos(d * 2.7) - 0.29 * js::exp(-y * 1.8);
     for strip in strips {
         let key = strip.material;
@@ -738,7 +753,13 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         let tile = if panel { 2.3 } else { 2.6 };
         let line = Sweep {
             shift: Some(&x),
-            lum: if panel { Some(&patina) } else { None },
+            lum: if panel {
+                Some(&patina)
+            } else if key == CREEPER && !WEB_LOOK {
+                Some(&thick)
+            } else {
+                None
+            },
             uv_origin: origin,
             back,
             height: if mounted || far || place.is_some() { Some(&height) } else { None },

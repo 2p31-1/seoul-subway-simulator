@@ -1,5 +1,5 @@
 //! `src/scene/catenary.ts`.
-use super::props::{board_kr::banded_plate, mast_kr::Mast, placing::{mast_fittings, mast_plates, pale_plated, plate_side, warned}};
+use super::props::{board_kr::banded_plate, mast_kr::Mast, placing::{blue_headed, mast_fittings, mast_plates, plate_side, warned}};
 use super::yard_joins::with_joins;
 use super::bridges::{cheongdam_roof_end, spans};
 use super::catenary_types::{SupportType, feeder_height, k_line, support_type, tube_portal};
@@ -368,7 +368,7 @@ fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: boo
     if laced {
         b.box_(Mat::BASE, d, x, 1.02, 0.45, 0.75, 0.36, 0x808884);
         b.box_(Mat::BASE, d, x, 0.72, 0.54, 0.14, 0.43, finish);
-        if !pale_plated(&b.course) {
+        if blue_headed(&b.course) {
             b.box_(Mat::BASE, d - 0.179, x, 2.24, 0.246, 0.394, 0.035, 0xe3e4d6);
             b.box_(Mat::BASE, d - 0.201, x, 2.34, 0.211, 0.094, 0.015, 0x38506b);
         }

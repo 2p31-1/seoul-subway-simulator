@@ -26,8 +26,13 @@ const THICK: f64 = 0.012;
 const FACE: Stack = &["Apple SD Gothic Neo", "Rail", "sans-serif"];
 
 /// Whether the laced masts of this line have the pale plate alone.
-pub(crate) fn pale_plated(c: &Course) -> bool {
+fn pale_plated(c: &Course) -> bool {
     !WEB_LOOK && korail(c)
+}
+/// Whether the laced masts have the plate with the blue head, which looks at the trains. Those of
+/// Line 9 at Gaehwa 3243 have none.
+pub(crate) fn blue_headed(c: &Course) -> bool {
+    WEB_LOOK || !korail(c) && !c.line.code.starts_with("K9")
 }
 /// Whether the masts have the warning: beside the platforms of the riverside section, at
 /// Seobinggo 19663, Hannam 19666 and Eungbong 26740. Ichon and Oksu are taken to be alike.
@@ -129,28 +134,25 @@ mod tests {
     use super::*;
     use crate::material::Surfaces;
     use crate::scene::catenary::{support, supports};
-    use crate::scene::way::gap_at;
+    use crate::scene::way::{gap_at, track_section};
     use crate::scene::wayside::cross_section;
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
-    use std::collections::BTreeSet;
 
     /// Along the riverside section every plate is beside its mast on the side of the rails, turned
-    /// to them, and on the same masts for the trains of both directions.
+    /// to them. The track of the app has them at the same places for the trains of both directions.
     #[test]
     fn plates_look_at_the_rails_from_both_directions() {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
-        let mut seen: Vec<BTreeSet<[i64; 2]>> = vec![];
+        let mut seen: Vec<Vec<[f64; 2]>> = vec![];
         for dir in [1.0_f64, -1.0_f64] {
             let (plan, tracks) = departure(&data, "Kc", 0, dir, None, None);
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
             let kit = Surfaces::open();
             let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
             let (from, to) = (at("K112"), at("K113"));
-            let mut places = BTreeSet::new();
-            // The rows of the two directions are up to half a span apart, so the second looks further.
-            let more = if dir < 0. { 60.0_f64 } else { 0.0_f64 };
-            supports(js::min(from, to) - more, js::max(from, to) + more, |d, _| {
+            let mut faced = 0_usize;
+            supports(js::min(from, to), js::max(from, to), |d, _| {
                 let gap = gap_at(&c, d);
                 let (low, high) = (js::min(0.0_f64, gap), js::max(0.0_f64, gap));
                 let b = Batch::new(&c, &kit, "");
@@ -165,15 +167,28 @@ mod tests {
                         let next = cross_section(&c, x + front[0], z + front[2], d).1;
                         let middle = (low + high) / 2.;
                         assert!(js::abs(next - middle) < js::abs(across - middle) - 0.9, "{dir} {d} {across} {next}");
-                        places.insert([x, z].map(|v| (v / 4.0_f64).round() as i64));
+                        faced += 1_usize;
                     }
                 }
             });
+            assert_eq!(faced == 0_usize, WEB_LOOK, "{dir}");
+            // The second looks further, for the sections begin elsewhere.
+            let more = if dir < 0. { 60.0_f64 } else { 0.0_f64 };
+            let first = ((js::min(from, to) - more) / 60.0_f64).floor() as usize;
+            let last = ((js::max(from, to) + more) / 60.0_f64).ceil() as usize;
+            let mut places = vec![];
+            for i in first..last {
+                let a = i as f64 * 60.0_f64;
+                let model = track_section(&c, &kit, a, a + 60.0_f64).model;
+                let plates = model.draws.iter().filter(|w| w.material == mat("kr-mast-plates"));
+                places.extend(plates.flat_map(|w| &w.instances).map(|i| [i.columns[3][0], i.columns[3][2]].map(f64::from)));
+            }
             assert_eq!(places.is_empty(), WEB_LOOK, "{dir}");
             seen.push(places);
         }
         for [x, z] in &seen[0] {
-            assert!(seen[1].iter().any(|[p, q]| (p - x).abs() <= 5_i64 && (q - z).abs() <= 5_i64), "{x} {z}");
+            let near = seen[1].iter().map(|[p, q]| js::hypot(&[p - x, q - z])).fold(f64::INFINITY, js::min);
+            assert!(near < 0.5_f64, "{x:.1} {z:.1}: {near:.1}");
         }
     }
     /// The masts of the city lines keep what they had.

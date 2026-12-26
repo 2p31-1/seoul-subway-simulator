@@ -106,9 +106,10 @@ pub(super) fn things(line: &str, stop: &str) -> &'static [(Item, f64)] {
     }
 }
 /// Columns in the middle of an island. Seongsu: red plates on both sides of a
-/// column (30362) and a green basket (35282).
+/// column (30362) and a green basket (35282). The short trains of the branch stop at
+/// one end of these islands, 99 m from the middle, where neither has been seen.
 pub(super) fn fit(line: &str, stop: &str) -> Option<Fit> {
-    matches!((line, stop), ("K2" | "K2S", "211")).then(|| Fit { phones: &[33.], double: true, baskets: &[-33.], ..Fit::default() })
+    matches!((line, stop), ("K2", "211")).then(|| Fit { phones: &[33.], double: true, baskets: &[-33.], ..Fit::default() })
 }
 /// From the outer edge of the platform to the face of its wall, as the station
 /// files draw it. A sill or a rail that stands out counts.

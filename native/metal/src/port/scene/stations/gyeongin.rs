@@ -22,8 +22,9 @@ use super::platform_furniture::{
 use super::under_station::under_station;
 use crate::course::{Course, Platform};
 use crate::geom::Vector3;
-use crate::scene::props::placing::platform::{Column, Columns, Edges, along, away, cameras, end_gate, end_steps, front, machine_row_along, row_reach, uneven};
+use crate::scene::props::placing::platform::{Column, Columns, Edges, along, away, cameras, end_gate, end_steps, front, machine_row_along, row_reach, seats, uneven};
 use crate::js;
+use crate::scene::props::placing::platform::stalls::stall_bay;
 use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::board_sizes::hang_board;
 use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, suspension};
@@ -1040,6 +1041,47 @@ pub fn timber_seat(b: &Batch, d: f64, x: f64, f: f64, color: u32) {
         }
     }
     b.face(Mat::SHADOW, d, x, f + 0.03, 1.1, 2.7, 0., 0xffffff, -HALF);
+}
+
+/// Wood of the one-piece seats with two arm rests, on bent steel plates, where one was
+/// seen: Seoksu (#34954, #42740), Myeonghak (#34944), Hankuk Univ. of Foreign
+/// Studies (#34839), Wolgye (#34858), Gunpo (#35038), Kwangwoon Univ. (#26744) and Bugae
+/// (#34612).
+fn slab_wood(id: &str) -> Option<u32> {
+    if WEB_LOOK {
+        return None;
+    }
+    Some(match id {
+        "P145" => 0x7f5439,
+        "P148" => 0x9c6a3f,
+        "122" => 0x7c4a34,
+        "118" => 0xc8954e,
+        "P150" => 0xa5713f,
+        "119" => 0xb98045,
+        "151" => 0xb27a45,
+        _ => return None,
+    })
+}
+/// Where two seats were seen one after the other, and metres between their middles: end to
+/// end at Bupyeong (#794), with a gap at Suwon (#798) and Gunpo (#18857). Estimates.
+fn seats_follow(id: &str) -> Option<f64> {
+    match id {
+        "152" => Some(1.8),
+        "P150" | "P155" => Some(2.4),
+        _ => None,
+    }
+}
+/// The seat of the bay `n` of a platform, `dark` as `uneven::seat` has it.
+fn platform_seat(b: &Batch, id: &str, n: f64, [d, x]: [f64; 2], f: f64, wood: u32, dark: u32) {
+    // Bupyeong (#794, #24947): broad blocks of stone.
+    if !WEB_LOOK && id == "152" {
+        return stone_seat(b, d, x, f);
+    }
+    // At Bugae some stand on tubes (#29182).
+    match slab_wood(id).filter(|_| id != "151" || n % 4. == 1.) {
+        Some(slab) => platform_finish::slab_bench(b, d, x, f, uneven::tinted(slab, dark)),
+        None => timber_seat(b, d, x, f, uneven::tinted(wood, dark)),
+    }
 }
 
 /// Dobongsan (#783, #26750): thick timber top on two pale stone blocks.
@@ -2086,7 +2128,8 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let shop = shop_of(id).filter(|_| fence == 0.);
         let room = room_stop(id) && fence == 0.;
         let bays = js::upto(0., count, 1.).filter(|&i| (shop.is_some() || room) && !busy(at(i), 3.4) && i != 13.);
-        let stall = bays.min_by(|p, q| js::abs(p - 9.).total_cmp(&js::abs(q - 9.)));
+        let stands = |d: f64| posts.places().any(|[p, u]| js::abs(p - d) < 2.7 && js::abs(u - x) < 1.4);
+        let stall = stall_bay(&bays.collect::<Vec<f64>>(), |i| busy(at(i), 4.35), |i| stands(at(i)));
         let seat_inset = wall_seats(id);
         // Along a wall the machines stand in front of it instead of in the middle.
         let shelf = if fence != 0. { (x + fence * (w / 2. - 0.8), -fence) } else { (x, front(route, id, faces)) };
@@ -2125,6 +2168,27 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 .min_by(|p, q| js::abs(p - 13.).total_cmp(&js::abs(q - 13.)))
         };
         let sold = bay(false).or_else(|| bay(true));
+        // What the seats keep clear of: the posts, more so where something hangs on them, the
+        // stairs and the machines. A litter basket reaches 0.9 m from its post.
+        let full = posts.laden();
+        let mut bars: Vec<seats::Bar> = stand.iter().map(|p| [p[0], p[0], if full.contains(&p[0]) { seats::LADEN } else { 2.1 }]).collect();
+        bars.extend(flights.iter().map(|&(p, s)| {
+            let [from, to] = span(p, p - s * (FLIGHT + 1.4));
+            [from, to, 3.2]
+        }));
+        if below {
+            let half = if bridge { 11. } else { 7.6 };
+            bars.push([st.d - half, st.d + half, 3.2]);
+        }
+        bars.extend(sold.map(|i| seats::row_bar(route, id, at(i), 0.93)));
+        // Splayed posts are not in the list.
+        let seat_room = |d: f64| if shape.splay { [0.; 2] } else { seats::room(d, way, &bars, [a, z]) };
+        // At every fourth seat the one two bays on comes back beside that of bay `i`.
+        let follow = |i: f64| {
+            let gap = seats_follow(id).filter(|_| i >= 0. && i % 8. == 1. && i + 2. < count)?;
+            let plain = |j: f64| j != 13. && sold != Some(j) && stall != Some(j) && !busy(at(j), 2.2);
+            uneven::two_seats(at(i), gap, way, seat_room(at(i))).filter(|_| plain(i) && plain(i + 2.))
+        };
         for i in js::upto(0., count, 1.) {
             let d = at(i);
             if busy(d, 2.2) {
@@ -2151,7 +2215,15 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             } else if (kind == 1. || kind == 3.) && id != "113" {
                 let against = leaning || seat_inset.is_some();
                 let q = if against { x + outer * (w / 2. - seat_inset.unwrap_or(0.52)) } else { x };
-                timber_seat(b, d, q, f, look.bench.unwrap_or(0x8a5a35));
+                let wood = look.bench.unwrap_or(0x8a5a35);
+                let (to, dark) = uneven::seat(b, id, i, [d, q], way, seat_room(d));
+                if let Some(two) = follow(i) {
+                    for d in two {
+                        platform_seat(b, id, i, [d, q], f, wood, dark);
+                    }
+                } else if follow(i - 2.).is_none() {
+                    platform_seat(b, id, i, [to, q], f, wood, dark);
+                }
             }
             let Some(soffit) = soffit else { continue };
             let y = f + 2.72;

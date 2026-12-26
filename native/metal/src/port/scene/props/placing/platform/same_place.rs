@@ -247,19 +247,52 @@ fn the_other_branches_see_the_same_things() {
     same(&["Kj", "KjD"], |_| true, false, [15, 0]);
     same(&["K5", "K5M"], |_| true, false, [39, 0]);
 }
-/// Seongsu: the trains of the branch stop at the outer faces of the two islands of the loop.
-/// On the shared map they are shown its model. Until both lines are on that map the branch
-/// draws platforms of its own on rails of its own, and there is nothing to hold them against.
+/// What is at the columns of the first station with this number, on the ground, and from
+/// that model: is a place within the length and the width of its platforms.
+fn at_columns(c: &Arc<Course>, code: &str, db: &Arc<Database>, kit: &Arc<Surfaces>) -> (Vec<(&'static str, [f64; 2])>, impl Fn([f64; 2]) -> bool + use<>) {
+    const COLUMN: [&str; 7] = ["phone", "stop", "hydrant", "bottle", "basket", "camera", "speaker"];
+    let st = c.stations.iter().find(|st| st.stop.code == code).expect("a station with this number");
+    PLACED.with_borrow_mut(Vec::clear);
+    drop(drawn());
+    drop(Station::new(c, kit, st, &seoul_network(db)));
+    let Drawn { c, st, things, floors, .. } = drawn().expect("a model");
+    let list = things.iter().filter(|t| COLUMN.contains(&t.0)).map(|&(name, d, x)| {
+        let p = c.place(d, x * c.layout_sign(d), 0.);
+        (name, [p.x, p.z])
+    });
+    let list = list.collect();
+    let within = move |p: [f64; 2]| {
+        let f = c.frame(st.d);
+        let (ahead, off) = ([f.dx, f.dz], [p[0] - f.x, p[1] - f.z]);
+        let x = (off[1] * ahead[0] - off[0] * ahead[1]) * c.layout_sign(st.d);
+        js::abs(dot(off, ahead)) < st.half && floors.iter().any(|f| x > js::min(f[0], f[1]) && x < js::max(f[0], f[1]))
+    };
+    (list, within)
+}
+/// Seongsu: the trains of the branch stop at the outer faces of the two islands of the loop,
+/// 99 m from the middle, and draw the part of the islands beside them as a model of their own,
+/// also on the shared map (`own_stops`). On that part stands what the loop has there, and
+/// nothing else.
 #[test]
-fn the_branch_at_seongsu_is_shown_the_islands_of_line_2() {
+fn the_branch_at_seongsu_sees_the_things_of_the_islands_of_line_2() {
     if WEB_LOOK {
         return;
     }
     let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let kit = Surfaces::open();
+    let mut wrong = vec![];
     for dir in [1_f64, -1_f64] {
-        let c = courses(&db, "K2S", dir).pop().expect("a course");
-        let st = c.stations.iter().find(|st| st.stop.code == "211").expect("Seongsu");
-        let stand = on_map(&c, st).map(|s| (s.home.course.line.code.to_string(), s.st.stop.code.to_string()));
-        assert_eq!(stand, Some(("K2".to_string(), "211".to_string())), "{dir:+}");
+        let [loops, branches] = ["K2", "K2S"].map(|line| courses(&db, line, dir));
+        // As the trains run now, and on the shared map.
+        for (map, a, b) in [("now", loops.first(), branches.first()), ("shared", loops.last(), branches.last())] {
+            let (a, b) = (a.expect("a course"), b.expect("a course"));
+            let (there, _) = at_columns(a, "211", &db, &kit);
+            let (here, within) = at_columns(b, "211", &db, &kit);
+            assert!(["phone", "basket"].iter().all(|name| there.iter().any(|t| t.0 == *name)), "{map} {dir:+}: {there:?}");
+            let missing = |p: &(&str, [f64; 2]), list: &[(&str, [f64; 2])]| !list.iter().any(|q| q.0 == p.0 && apart(p.1, q.1) < SAME);
+            wrong.extend(here.iter().filter(|p| missing(p, &there)).map(|p| format!("{map} {dir:+}: only the branch has {p:?}")));
+            wrong.extend(there.iter().filter(|p| within(p.1) && missing(p, &here)).map(|p| format!("{map} {dir:+}: the branch lacks {p:?}")));
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

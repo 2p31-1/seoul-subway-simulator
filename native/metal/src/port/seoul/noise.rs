@@ -500,7 +500,8 @@ fn build() -> Vec<(&'static str, Section)> {
         ("postFence", Section { setback: 5., ..section(&[(1.5, 0x93a69e, Mesh), (1.9, 0x93a69e, Mesh)], 0xcfcdc3, 3., 0.28, -0.42) }),
         // Netting between grey posts with a rail halfway up, on a low kerb: before the tunnel
         // past Gyeonggi Gwangju (861 s) and past Sejongdaewangneung (2793-2805 s), est.
-        ("bankNet", Section { parapet: Some(0xb9b3a5), ..section(&[(1.3, 0x8d9896, Mesh), (2.3, 0x8d9896, Mesh)], 0xaeb5b6, 3., 0., 0.35) }),
+        // Behind the mast at the hood too, which stands 0.8 m farther out than the others.
+        ("bankNet", Section { setback: 3.9, parapet: Some(0xb9b3a5), ..section(&[(1.3, 0x8d9896, Mesh), (2.3, 0x8d9896, Mesh)], 0xaeb5b6, 3., 0., 0.35) }),
         // Grey wire below one pale tube beside a tunnel mouth (xd6NO3G6Lh8 1287 s), est.
         ("paleNet", section(&[(1.35, 0x969c9c, Mesh)], 0xb9bebc, 2.5, 0., -0.42)),
         // Low green boards with pale bars on top, across a strip of bare ground at Sangcheon
@@ -537,7 +538,14 @@ struct Cache(Vec<NoiseRun>);
 
 // Project the map pin onto the smoothed tangent at the loop seam.
 pub fn centre(c: &Course, p: &Platform) -> f64 {
-    if !c.closed_circuit() || p.index != 0 && p.index != c.stations.len() - 1 {
+    // The two trains of the branch stop at opposite ends of the station. The tables count from
+    // the stop of those down the line.
+    if !WEB_LOOK && c.line.code == "K2S" && p.stop.code == "211" {
+        return super::seongsu::branch_stop(c, p.d);
+    }
+    // Here either train begins or ends at its own end of the platforms, up to 250 m apart.
+    let ends = !WEB_LOOK && matches!((&*c.line.code, &*p.stop.name), ("K1", "인천") | ("K1S", "신창") | ("K1D", "의정부"));
+    if !c.closed_circuit() && !ends || p.index != 0 && p.index != c.stations.len() - 1 {
         return p.d;
     }
     let f = c.frame(p.d);
@@ -583,7 +591,8 @@ pub(super) fn find(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run], co
                 let first = js::max(p.d, js::min(x, y)) + p.half + 6.;
                 let last = js::min(q.d, js::max(x, y)) - q.half - 6.;
                 let (lo, hi) = if dir > 0. { (start, end) } else { (end, start) };
-                let mut pieces = vec![[js::max(first, at(lo)), js::min(last, at(hi))]];
+                let [lo, hi] = super::noise_again::placed(c, from, style, [start, end], &at).unwrap_or([at(lo), at(hi)]);
+                let mut pieces = vec![[js::max(first, lo), js::min(last, hi)]];
                 for [lo, hi] in &cuts {
                     pieces = pieces
                         .into_iter()
@@ -604,6 +613,9 @@ pub(super) fn find(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run], co
                 }
             }
         }
+    }
+    if corrected {
+        result.extend(super::noise_again::pinned(c));
     }
     result
 }

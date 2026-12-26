@@ -200,13 +200,17 @@ pub(crate) fn touches(t: &[Point; 3], place: Point, [wide, low, high]: [f64; 3])
 }
 /// The underside over a camera at height `y`, if nothing is in the way of either.
 fn top(b: &Batch, [d, x, way, y]: [f64; 4], [front, side, drop]: [f64; 3], roof: f64, close: &[&(Mat, [Point; 3])]) -> Option<f64> {
-    let root = b.coord(d - way * BACK, x, y - UNDER);
-    let root = [root.x, root.y, root.z];
-    let over = |lamps: bool| {
+    /// As wide as the pole. One that would only graze a beam goes on to the roof.
+    const EDGE: f64 = 0.02;
+    let over = |lamps: bool, [u, v]: [f64; 2]| {
+        let root = b.coord(d - way * BACK + u, x + v, y - UNDER);
+        let root = [root.x, root.y, root.z];
         let hits = close.iter().filter(|(key, _)| lit(*key) == lamps).filter_map(|(_, t)| through(t, root, [0_f64, 1_f64, 0_f64]));
         hits.filter(|t| *t > 0_f64).fold(f64::INFINITY, js::min)
     };
-    let (rise, lamp) = (over(false), over(true));
+    let lamp = over(true, [0.; 2]);
+    let around = [[0., 0.], [EDGE, 0.], [-EDGE, 0.], [0., EDGE], [0., -EDGE]].map(|at| over(false, at));
+    let rise = around.into_iter().filter(|t| t.is_finite()).fold(f64::NEG_INFINITY, js::max);
     let top = y - UNDER + rise;
     if rise < POLE[0] + UNDER || rise > POLE[1] || lamp < rise || top < roof - drop {
         return None;
@@ -259,6 +263,9 @@ pub(super) mod tests {
         ahead: Point,
         /// Metres along the line from the start, for the message.
         d: f64,
+        /// On the U Line, from the middle of the track to the edge of its platforms and to the
+        /// side of its cars. They are narrower than the vehicles of the other lines.
+        narrow: Option<[f64; 2]>,
     }
     thread_local! {
         static HELD: RefCell<Vec<Held>> = const { RefCell::new(vec![]) };
@@ -274,6 +281,7 @@ pub(super) mod tests {
             gap: gap_at(&b.course, d),
             ahead: [(e.x - p.x) / far, 0_f64, (e.z - p.z) / far],
             d,
+            narrow: b.course.line.code.starts_with("Kj").then(|| [b.course.nearest(d).edge, b.course.line.train.width / 2_f64]),
         };
         HELD.with_borrow_mut(|list| list.push(one));
     }
@@ -363,8 +371,11 @@ pub(super) mod tests {
             }
             let aside = |p: &Point| (p[0] - h.axis[0]) * h.right[0] + (p[2] - h.axis[1]) * h.right[1];
             let near = parts.iter().flatten().map(|p| aside(p)).map(|x| js::min(js::abs(x), js::abs(x - h.gap))).fold(f64::INFINITY, js::min);
-            if near < VEHICLE {
-                bad(format!("{near:.2} m from the middle of a track"));
+            match h.narrow {
+                Some([edge, _]) if near < edge => bad(format!("{near:.2} m from the middle of a track, the platform begins at {edge:.2} m")),
+                Some([_, car]) if near <= car => bad(format!("{near:.2} m from the middle of a track, in the cars")),
+                None if near < VEHICLE => bad(format!("{near:.2} m from the middle of a track")),
+                _ => (),
             }
             match h.name {
                 // The middle of its detail is the axis of the column, where its arm starts.
@@ -420,6 +431,82 @@ pub(super) mod tests {
         let mut all = spots.map(|[u, v]| gap([foot[0] + ahead[0] * u + ahead[2] * v, foot[1], foot[2] + ahead[2] * u - ahead[0] * v], tris));
         all.sort_by(f64::total_cmp);
         all[1]
+    }
+
+    /// The platforms of the U Line begin 1.1 m from the track. Its cameras stay behind that
+    /// edge, those of the other lines out of the room of the vehicles.
+    #[test]
+    fn a_pier_camera_stays_behind_the_edge_of_its_platform() {
+        use super::super::ends_light::{Look, corner};
+        use crate::course::Course;
+        use crate::material::Surfaces;
+        use crate::seoul::network::{Database, departure};
+        use std::sync::Arc;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        let on = |line: &str, stop: &str, from: Option<f64>| {
+            let (plan, tracks) = departure(&db, line, 0, 1_f64, None, None);
+            let c = Arc::new(Course::new(&plan.line, 1_f64, &tracks));
+            let st = c.stations.iter().find(|st| &*st.stop.code == stop).unwrap();
+            let edge = from.unwrap_or(st.edge);
+            let b = Batch::new(&c, &kit, "Pier");
+            drop(taken());
+            corner(&b, st, Look::Uline, [st.side * edge, st.side], 4_f64, 1_f64, st.d + st.half, c.line.train.floor - 0.026);
+            let (count, wrong) = faults(&b.finish(), &taken());
+            assert_eq!(count[0], 1_usize, "{line} {stop}");
+            wrong.iter().filter(|w| w.contains("of a track")).count()
+        };
+        assert_eq!(on("Kj", "U113", None), 0_usize);
+        assert_eq!(on("Kj", "U113", Some(-0.1)), 1_usize);
+        assert_eq!(on("Kk", "Y113", Some(1.13)), 1_usize);
+    }
+    /// The screens of the Seohae Line hang on the post of the indicator and have none of their own.
+    #[test]
+    fn a_wide_screen_shares_the_post_of_the_indicator() {
+        use crate::course::Course;
+        use crate::material::{Surfaces, WEB_LOOK};
+        use crate::scene::geometry::WHITE;
+        use crate::scene::props::monitor_sites::Bank;
+        use crate::scene::stop_guide::{fit_stop_guide, indicator_distance};
+        use crate::seoul::network::{Database, departure};
+        use std::sync::Arc;
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        let (plan, tracks) = departure(&db, "Ki", 0, 1_f64, None, None);
+        let c = Arc::new(Course::new(&plan.line, 1_f64, &tracks));
+        let mut seen = 0_usize;
+        for st in c.stations.iter().filter(|st| !st.absent) {
+            let b = Batch::new(&c, &kit, "Indicator");
+            let floor = c.line.train.floor - 0.026;
+            b.box_(Mat::GRANITE, indicator_distance(&c, st), st.side * (st.edge + 2_f64), floor - 0.05, 4_f64, 0.1, 4_f64, 0xffffff);
+            fit_stop_guide(&b, st, Mat::PAINT, Some((Mat::LIGHT, WHITE)));
+            drop(taken());
+            let bank = Bank::fit(&b, st, Some(Mat::LIGHT));
+            let model = b.finish();
+            if bank.is_some() {
+                let mut posts = 0_usize;
+                let post = |_: &Draw, _: &[u32], points: Vec<Point>| {
+                    let [x, y, z]: [f64; 3] = std::array::from_fn(|k| {
+                        let low = points.iter().map(|p| p[k]).fold(f64::INFINITY, js::min);
+                        points.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, js::max) - low
+                    });
+                    posts += usize::from(y > 1.4_f64 && x < 0.15_f64 && z < 0.15_f64);
+                };
+                bodies(&model, |_| true, post);
+                assert_eq!(posts, 1_usize, "{}", st.stop.code);
+                let (count, wrong) = faults(&model, &taken());
+                assert_eq!(count[2], 1_usize, "{}", st.stop.code);
+                assert!(wrong.is_empty(), "{} {wrong:#?}", st.stop.code);
+                seen += 1_usize;
+            }
+            for key in model.signs {
+                kit.drop_sign(key);
+            }
+        }
+        assert_eq!(seen, 10_usize);
     }
 
     /// Where a camera ends up below what is drawn over it: along the line, across it and its height.

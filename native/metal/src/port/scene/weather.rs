@@ -2,7 +2,8 @@
 use super::bridges::{cheongdam_roof_end, spans};
 use super::derailment::Pose;
 use super::materials::LightMode;
-use super::props;
+use super::props::{self, placing::LowRoof};
+use super::verge::verge_land;
 use super::way::gap_at;
 use super::weather_reach::{self, Reach};
 use super::world::lighting::Lighting;
@@ -193,6 +194,11 @@ pub fn bridge_cover(c: &Course, d: f64, y: f64, pitch: f64, out: &mut Cover) {
     out.road = Vector4::new(0., 0., 0., 0.);
     let (code, dir) = (c.line.code.as_str(), c.dir);
     if code != "K7" && code != "Ke" {
+        let p = c.frame(d);
+        // The two bands are free here.
+        if let Some(ground) = verge_land(c).as_ref().and_then(|land| land.ground.as_ref()).filter(|_| !WEB_LOOK) {
+            low_cover([p.x, p.z, p.dx, p.dz], props::placing::low_roofs(p.x, p.z), ground, out);
+        }
         return;
     }
     let span = if code == "Ke" { yeongjong_span(c).map(|s| (s.a, s.b)) } else { spans(c).first().map(|s| (s.a, s.b)) };
@@ -222,6 +228,39 @@ pub fn bridge_cover(c: &Course, d: f64, y: f64, pitch: f64, out: &mut Cover) {
         height = 8.5;
     }
     out.plane.set(y + height, js::tan(pitch), slope, side);
+}
+
+/// The bands of `Cover` for one or two small roofs beside the track, in the
+/// space of the shader: from `track`, a point and the way ahead. A roof across
+/// the track is taken by its depth. Oblique ones are cut off square to the track.
+fn low_cover<'a>(track: [f64; 4], roofs: impl Iterator<Item = &'a LowRoof>, ground: impl Fn(f64, f64) -> f64, out: &mut Cover) {
+    // Above the ground, and below every pane, on which the snow stays.
+    const UNDER: f64 = 1.2;
+    let [x, z, dx, dz] = track;
+    let turned = |[u, v]: [f64; 2]| [u * dx + v * dz, v * dx - u * dz];
+    let mut first = None;
+    for roof in roofs {
+        let [along, beside] = turned([roof.at[0] - x, roof.at[1] - z]);
+        let (row, deep) = (turned(roof.right), turned(roof.front));
+        let ([ahead, aside], long, wide) =
+            if js::abs(row[0]) >= js::abs(deep[0]) { (row, roof.half[0], roof.half[1]) } else { (deep, roof.half[1], roof.half[0]) };
+        let (slope, reach) = (aside / ahead, long * js::abs(ahead));
+        let band = Vector4::new(along - reach, along + reach, beside - along * slope, wide / js::abs(ahead));
+        let level = ground(roof.at[0], roof.at[1]) + UNDER;
+        match first {
+            None => {
+                first = Some(level);
+                out.deck = band;
+                out.plane.set(level, 0., slope, 0.);
+            }
+            // Both share the plane.
+            Some(other) if js::abs(level - other) < 0.6 => {
+                out.road = band;
+                out.plane.w = slope;
+            }
+            _ => {}
+        }
+    }
 }
 
 /// The cloud dome around the eye.
@@ -319,7 +358,8 @@ impl WeatherEffects {
         };
         let vector = |v: Vector4| vec![v.x, v.y, v.z, v.w];
         let plain = |(key, copy, weight)| (key, copy, weight, [1., 1.]);
-        let open = OPEN_COVER.into_iter().chain(super::clipped_leaves::COVER).filter(|_| !WEB_LOOK);
+        let more = super::clipped_leaves::COVER.into_iter().chain(super::open_concrete::COVER);
+        let open = OPEN_COVER.into_iter().chain(more).filter(|_| !WEB_LOOK);
         let skins = skins.map(|key| plain((key, false, TERRAIN_COVER)));
         for (key, copy, weight, [rain, snow]) in GROUND_COVER.into_iter().map(plain).chain(open).chain(skins) {
             if !kit.has(key) {
@@ -494,6 +534,61 @@ fn beads(car: Pose, view: &View, body: &Body, amount: f64) -> Beads {
 mod tests {
     use super::*;
     use crate::seoul::environment::Preferences;
+
+    /// `belowRoad` of cover-head.glsl.
+    fn below(cover: &Cover, [x, z, dx, dz]: [f64; 4], [u, y, v]: [f64; 3]) -> bool {
+        let (u, v) = (u - x, v - z);
+        let (along, lateral) = (u * dx + v * dz, v * dx - u * dz);
+        let within = |b: Vector4, slope: f64| along >= b.x && along <= b.y && js::abs(lateral - b.z - along * slope) < b.w;
+        cover.deck.w != 0.
+            && y <= cover.plane.x + along * cover.plane.y
+            && (within(cover.deck, cover.plane.z) || within(cover.road, cover.plane.w))
+    }
+    #[test]
+    fn small_roofs_keep_their_ground_dry() {
+        // The way ahead, from 60 m before two roofs to 60 m behind them.
+        for (turn, step) in [(0., -60.), (0.3, -8.), (2., 0.), (3.4, 5.), (5.1, 60.)] {
+            let (s, c) = js::sin_cos(turn);
+            let track = [1000. - c * step, -2000. - s * step, c, s];
+            // Along the track, across it and 10 degrees off it.
+            for off in [0., PI / 2., PI, 0.17] {
+                let (rs, rc) = js::sin_cos(turn + off);
+                let roof = |at: [f64; 2]| LowRoof { at, right: [rc, rs], front: [-rs, rc], half: [5.55, 0.8] };
+                let roofs = [roof([1000. + 12. * s, -2000. - 12. * c]), roof([1000. + 30. * s, -2000. - 30. * c])];
+                let mut cover = Cover { deck: Vector4::new(0., 0., 0., 0.), road: Vector4::new(0., 0., 0., 0.), ..Cover::default() };
+                low_cover(track, roofs.iter(), |_, _| 20., &mut cover);
+                for r in &roofs {
+                    let at = |u: f64, y: f64, v: f64| [r.at[0] + u * rc - v * rs, y, r.at[1] + u * rs + v * rc];
+                    for (u, v) in [(0., 0.), (5.2, 0.), (-5.2, 0.), (0., 0.7), (0., -0.7), (5.2, 0.6), (-5.2, -0.6)] {
+                        assert!(below(&cover, track, at(u, 20., v)), "{turn} {step} {off} {u} {v}");
+                        // Not the snow on the panes.
+                        assert!(!below(&cover, track, at(u, 21.4, v)));
+                    }
+                    for (u, v) in [(6., 0.), (-6., 0.), (0., 1.), (0., -1.)] {
+                        assert!(!below(&cover, track, at(u, 20., v)), "{turn} {step} {off} {u} {v}");
+                    }
+                }
+            }
+        }
+        // A roof on much lower ground is left out, as both share a height.
+        let roof = |x: f64| LowRoof { at: [x, 0.], right: [0., 1.], front: [1., 0.], half: [3.7, 0.8] };
+        let mut cover = Cover { deck: Vector4::new(0., 0., 0., 0.), road: Vector4::new(0., 0., 0., 0.), ..Cover::default() };
+        low_cover([0., 0., 0., -1.], [roof(10.), roof(20.)].iter(), |x, _| -x, &mut cover);
+        assert!(cover.deck.w > 0. && cover.road.w == 0.);
+    }
+
+    /// Two at most at a station, and all of them beside it.
+    #[test]
+    fn few_small_roofs_at_a_time() {
+        let mut seen = 0_usize;
+        for e in crate::scene::subway_entrances::entrances() {
+            let n = props::placing::low_roofs(e.x, e.z).count();
+            assert!(n <= 2, "{} {}", e.station, e.exit);
+            seen += usize::from(n > 0);
+        }
+        assert!(seen > 20_usize, "{seen}");
+        assert_eq!(props::placing::low_roofs(1e6_f64, 0.).count(), 0);
+    }
 
     #[test]
     fn more_falls_and_more_lies() {

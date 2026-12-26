@@ -12,6 +12,7 @@ use super::gwangmyeong::gwangmyeong_layout;
 use super::lane_station::drawn_reach;
 use super::rail_signals::places::table::starting;
 use super::turnout::{platform_end, platform_reach, rail_centre};
+use super::way::common;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::mix;
@@ -320,15 +321,19 @@ fn masts_of(c: &Course, d: f64) -> (&Course, f64, f64) {
 /// the tunnel walkway and the concrete bases of the overhead line masts.
 ///
 /// On the shared map the masts are those of the course that lays the track, so that
-/// the trains of every line and of both directions have their signals at one place.
+/// the trains of every line and of both directions have their signals at one place. Where
+/// the two roads have levels of their own a train back lays its road itself, with masts
+/// counted from its own start. There the posts keep off both rows.
 fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f64 {
     let (line, there, way) = if c.line.shared { masts_of(c, d) } else { (c, d, 1.) };
+    // One section of the scenery to either side.
+    let apart = c.line.shared && !common(line, there - 60., there + 60.);
     for offset in [0., 1.4, -1.4, 2.8, -2.8, 4.2, -4.2] {
         let at = d + way * offset;
         let mounted = there + offset;
         let tunnel = line.tunnel(mounted);
-        let grid = if tunnel { mounted / 24. } else { (mounted - ORIGIN) / MAST_SPAN };
-        if (grid - js::round(grid)).abs() * (if tunnel { 24. } else { MAST_SPAN }) < 1.2 {
+        let grid = mounted / 24.;
+        if if tunnel { (grid - js::round(grid)).abs() * 24. < 1.2 } else { in_row(mounted) || apart && in_row(line.length - mounted) } {
             continue;
         }
         let key = js::round(at) as i64;
@@ -341,6 +346,11 @@ fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f6
         return at;
     }
     d
+}
+/// Whether a row of masts is close to `d` on the grid of a course that has its own.
+fn in_row(d: f64) -> bool {
+    let grid = (d - ORIGIN) / MAST_SPAN;
+    (grid - js::round(grid)).abs() * MAST_SPAN < 1.2
 }
 /// The end of the platform there, which can be that of a line with longer trains.
 fn signal_boundary(c: &Course, s: &Platform, side: f64) -> f64 {
@@ -749,5 +759,31 @@ mod tests {
         }
         println!("{count} signals, {own} beside a road that a train back lays itself");
         assert!(count > 0 && wrong.is_empty(), "{count} {wrong:#?}");
+    }
+
+    /// The same asked everywhere, also for a line that does not ride the shared map yet, on the
+    /// course that owns its masts: the place found is clear of the rows of both directions.
+    #[test]
+    fn posts_keep_off_the_masts_of_both_roads() {
+        use crate::seoul::network::{Database, make_departure};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut count: usize = 0;
+        for line in ["K1S", "K4"] {
+            let (plan, tracks) = make_departure(&db, line, 0, 1.0_f64, None, None, true);
+            let c = Course::new(&plan.line, 1.0_f64, &tracks);
+            for i in 0..c.length as usize {
+                let d: f64 = i as f64;
+                if c.beside(d) == 0.0_f64 || c.tunnel(d) || !std::ptr::eq(masts_of(&c, d).0, &c) {
+                    continue;
+                }
+                let at: f64 = clear_post(&c, d, None);
+                if c.tunnel(at) || common(&c, at, at) {
+                    continue;
+                }
+                count += 1;
+                assert!(!in_row(at) && !in_row(c.length - at), "{line} {d}: {at}");
+            }
+        }
+        assert!(count > 0);
     }
 }

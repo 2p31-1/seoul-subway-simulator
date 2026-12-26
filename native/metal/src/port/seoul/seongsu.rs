@@ -14,6 +14,10 @@ const BASE: f64 = 3.86;
 fn marker(c: &Course) -> f64 {
     if c.dir < 0. && c.track.lane.is_none() { -MARKER } else { MARKER }
 }
+/// Where the trains down the branch stop, for those of either direction whose stop is at `d`.
+pub fn branch_stop(c: &Course, d: f64) -> f64 {
+    d - c.dir * (marker(c) - MARKER)
+}
 pub fn west(c: &Course, station: f64, d: f64) -> f64 {
     if c.line.code == "K2S" {
         return (d - station) * c.dir + marker(c);

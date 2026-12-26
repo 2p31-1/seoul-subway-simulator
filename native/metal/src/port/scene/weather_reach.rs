@@ -413,7 +413,8 @@ mod tests {
             return;
         }
         let db = data();
-        for line in ["K3", "Kc", "Kh"] {
+        // Not Kh: its short tunnels are 48 m long, and the network leaves out those below 68 m.
+        for line in ["K3", "Kc", "Ke"] {
             let mut short = 0_usize;
             for c in courses(&db, line) {
                 for w in mouths(&c).windows(2).filter(|w| w[0].out < 0. && w[1].at - w[0].at < 130_f64) {

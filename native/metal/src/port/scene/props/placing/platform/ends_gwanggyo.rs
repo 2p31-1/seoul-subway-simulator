@@ -4,6 +4,7 @@
 //! and #54791. Metres are estimates against the steps and the platform.
 use super::*;
 use crate::scene::catenary::supports;
+use crate::scene::open_concrete::cement;
 
 const LONG: f64 = 3.;
 const HALF: f64 = 0.45;
@@ -62,7 +63,7 @@ pub(super) fn landing(b: &Batch, stop: &str, d: f64, way: f64, x: f64, floor: f6
     let rail = at(low + 0.03);
     let end = d + way * long;
     placed("landing", d + way * long / 2., at((low + high) / 2.));
-    b.box_(Mat::CEMENT, d + way * (0.09 + long / 2.), at((low + high) / 2.), floor - 0.06, high - low, 0.12, long - 0.16, 0xb1b2ac);
+    b.box_(cement(b), d + way * (0.09 + long / 2.), at((low + high) / 2.), floor - 0.06, high - low, 0.12, long - 0.16, 0xb1b2ac);
     for t in [js::min(1., long / 2.), long - 0.15] {
         for u in [low + 0.08, high - 0.08] {
             b.box_(flat, d + way * t, at(u), (floor - 0.57) / 2., 0.09, floor + 0.33, 0.09, TUBE);
@@ -81,6 +82,36 @@ pub(super) fn landing(b: &Batch, stop: &str, d: f64, way: f64, x: f64, floor: f6
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::material::Surfaces;
+    use crate::scene::open_concrete::OPEN;
+    use crate::scene::props::placing::shared_ground::courses;
+    use crate::scene::weather::WeatherEffects;
+    use crate::seoul::network::Database;
+
+    /// The landing lies beyond the roof, so the snow lies on it as on the platform.
+    #[test]
+    fn snow_lies_on_the_landing() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1_f64, -1_f64] {
+            let c = courses(&db, "Kg", dir)[0].clone();
+            let st = c.stations.iter().find(|st| &*st.stop.code == "D19").unwrap();
+            let kit = Surfaces::open();
+            crate::scene::seoul_facades::load_seoul_trees(&kit);
+            let b = Batch::new(&c, &kit, "landing");
+            landing(&b, "D19", st.d + c.dir * st.half, c.dir, -3.3_f64, 1.1_f64, 1.76_f64);
+            WeatherEffects { ground: [0_f64, 1_f64], ..WeatherEffects::default() }.cover_ground(&kit, std::iter::empty(), None);
+            let model = b.finish();
+            let slab: Vec<_> = model.draws.iter().filter(|d| d.material == OPEN).collect();
+            assert!(!slab.is_empty(), "{dir:+}");
+            for draw in slab {
+                let m = if draw.vertex_colors { kit.vertex_material(OPEN) } else { kit.material(OPEN) };
+                assert!(m.weather.is_some(), "{dir:+} {}", draw.vertex_colors);
+            }
+        }
+    }
 
     /// Wherever the mast stands, neither the landing nor the steps touch its footing.
     #[test]

@@ -1,7 +1,7 @@
 //! Only the direction shown in each cab recording is represented.
 use super::*;
 use crate::course::Platform;
-use crate::material::Surfaces;
+use crate::material::{Surfaces, WEB_LOOK};
 use crate::scene::stop_guide::{INDICATOR_FOOT, indicator_distance};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -276,16 +276,21 @@ pub(super) fn hung(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod) -> Vector3 {
 }
 
 // Seonbu, 108 s, and Choji, 117 s, seen in small frames. The screen is as
-// wide as the indicator right above it. Its height and the post are assumed.
+// wide as the indicator right above it. Its height is assumed. The post of the
+// indicator stands right behind it and carries it.
 pub(super) fn wide(b: &Batch, f: &Frame<'_>, seed: u32, lod: Lod) -> Vector3 {
     let y = UNDER - 0.2;
     f.block(0., y, -0.04, 0.60, 0.40, 0.09, 0x33383a);
-    f.block(0., UNDER / 2., -0.12, 0.07, UNDER, 0.07, 0x7b8183);
+    if WEB_LOOK {
+        f.block(0., UNDER / 2., -0.12, 0.07, UNDER, 0.07, 0x7b8183);
+    }
     f.block(0., 0.012, -0.12, 0.24, 0.024, 0.24, 0x545451);
     screen(b, f, seed, Split::Single, [0., y, 0.02], [0.56, 0.35]);
     if lod == Lod::Near {
         f.block(0., UNDER + 0.005, -0.03, 0.62, 0.01, 0.12, 0x4a4f51);
-        f.block(0.045, 0.6, -0.12, 0.018, 1.1, 0.018, 0x1d1f20);
+        if WEB_LOOK {
+            f.block(0.045, 0.6, -0.12, 0.018, 1.1, 0.018, 0x1d1f20);
+        }
     }
     v3(0.62, UNDER + 0.01, 0.30)
 }

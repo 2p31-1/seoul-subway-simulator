@@ -203,6 +203,12 @@ impl City {
         if k == (371, -202) {
             super::props::placing::chuncheon_square(&b.batch);
         }
+        if k == (-77, 158) {
+            super::props::placing::gojan_railway_park(&b.batch);
+        }
+        if k == (34, -55) {
+            super::props::placing::changdong_island(&b.batch);
+        }
         b.finish()
     }
     /// Everything between the detailed tiles and the haze.

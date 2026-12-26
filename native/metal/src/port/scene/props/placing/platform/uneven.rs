@@ -1,13 +1,16 @@
 //! Things that people set down or that grow, so that no two on a platform are quite
-//! alike: the litter baskets at the posts and the plants of the Sindap beds. Posts,
-//! seats, extinguishers and plates are set out alike and do not come through here.
+//! alike: the litter baskets at the posts, the seats of the Line 1 platforms and the
+//! plants of the Sindap beds. Posts, extinguishers and plates are set out alike and do
+//! not come through here.
 //! All follows from the number of the thing down the line, so that trains of both
 //! directions find it the same.
 //!
 //! Baskets stand a little to one side of the post, and the note on them is turned to
 //! somebody who walks along the platform (29194, 35846, 279, 283). The shrubs of Sindap
 //! are of all sizes with gaps between them, and the stones around them too (198, 2053,
-//! 2054, 139). How far each goes is an estimate.
+//! 2054, 139). The timber seats stand nearer to one post than to the next, and here and
+//! there two follow each other (280, 42740, 798, 18857, 794). How far each goes is an
+//! estimate.
 use super::super::unlike::mixed;
 use super::*;
 use crate::js;
@@ -50,6 +53,34 @@ pub(crate) fn basket(b: &Batch, stop: &str, n: f64, [d, x]: [f64; 2], f: f64, aw
     }
 }
 
+/// How far a seat goes from the middle of its bay at most. `seats::room` leaves less beside
+/// posts and stairs.
+pub(crate) const SEAT_ROOM: f64 = 1.85;
+/// Metres down the line from the middle of its bay to a seat.
+fn shift(own: u32) -> f64 {
+    (if chance(own, 102, 0.5) { 1. } else { -1. }) * (0.4 + share(own, 103) * (SEAT_ROOM - 0.4))
+}
+/// Where the seat of the `n`th bay at `d`, `x` stands along the line, and how much its wood
+/// has darkened, in 255ths. `way` is the way the bays are counted, and `room` how far the
+/// seat may go against it and along it.
+pub(crate) fn seat(b: &Batch, stop: &str, n: f64, [d, x]: [f64; 2], way: f64, room: [f64; 2]) -> (f64, u32) {
+    if WEB_LOOK {
+        return (d, 255);
+    }
+    let own = seed(stop, side(b, d, x), n);
+    let off = js::max(-room[0], js::min(room[1], shift(own)));
+    (d + way * off, js::round(255. * (0.86 + 0.14 * share(own, 104))) as u32)
+}
+/// Two seats `gap` apart in the bay at `d`, or none where they have no `room`.
+pub(crate) fn two_seats(d: f64, gap: f64, way: f64, room: [f64; 2]) -> Option<[f64; 2]> {
+    let [back, ahead] = room;
+    if WEB_LOOK || back + ahead < gap {
+        return None;
+    }
+    let mid = js::max(gap / 2. - back, js::min(ahead - gap / 2., 0.));
+    Some([-0.5, 0.5].map(|o| d + way * (mid + o * gap)))
+}
+
 /// A place in the beds of Sindap: a stone at the edge and a plant behind it.
 pub(crate) struct Place {
     /// Of the height and the width of the plant.
@@ -78,7 +109,7 @@ pub(crate) fn place(b: &Batch, d: f64, x: f64, k: f64, j: f64) -> Place {
     }
 }
 /// A colour with each part taken down to `of` 255ths.
-fn tinted(color: u32, of: u32) -> u32 {
+pub(crate) fn tinted(color: u32, of: u32) -> u32 {
     [16, 8, 0].into_iter().fold(0, |all, at| all | (((color >> at) & 255) * of / 255) << at)
 }
 
@@ -149,6 +180,77 @@ mod tests {
                 let [p, q] = [pair[0], pair[1]];
                 assert!(js::abs(p[0] - q[0]) > 0.03_f64, "{stop} {i}: {p:?} and {q:?}");
             }
+        }
+    }
+
+    /// The seats of a platform are not all as far from each other, stay in their bays and are
+    /// the same for the trains of both directions.
+    #[test]
+    fn the_seats_are_not_a_row() {
+        if WEB_LOOK {
+            return;
+        }
+        let kit = Surfaces::open();
+        let ways = ways("K1");
+        for stop in ["P145", "P146", "P168", "122"] {
+            for right in [-8.0_f64, 0.0_f64, 8.0_f64] {
+                let [down, up] = [&ways[0], &ways[1]].map(|c| {
+                    let b = Batch::new(c, &kit, "Seats");
+                    let all: Vec<(f64, u32)> = (0..10)
+                        .map(|n| {
+                            let [d, x] = at(c, "부개", f64::from(n) * 19.2_f64 - 86.4_f64, right);
+                            let (to, wood) = seat(&b, stop, f64::from(2 * n + 1), [d, x], c.dir, [SEAT_ROOM; 2]);
+                            ((to - d) * c.dir, wood)
+                        })
+                        .collect();
+                    all
+                });
+                for (n, (p, q)) in down.iter().zip(&up).enumerate() {
+                    assert!(js::abs(p.0 - q.0) < 0.001_f64 && p.1 == q.1, "{stop} {right} {n}: {p:?} and {q:?}");
+                    assert!((0.399_f64..=SEAT_ROOM + 0.001_f64).contains(&js::abs(p.0)), "{stop} {right} {n}: {p:?}");
+                }
+                let steps: Vec<f64> = down.windows(2).map(|p| 19.2_f64 + p[1].0 - p[0].0).collect();
+                let (low, high) = (js::min_of(steps.iter().copied()), js::max_of(steps.iter().copied()));
+                assert!(high - low > 1.5_f64, "{stop} {right}: {low:.1} to {high:.1} m");
+            }
+        }
+        // Without room a seat keeps its place, and two do not fit.
+        let b = Batch::new(&ways[0], &kit, "Seats");
+        assert_eq!(seat(&b, "P145", 1.0_f64, [100.0_f64, 3.0_f64], 1.0_f64, [0.0_f64; 2]).0, 100.0_f64);
+        assert!(two_seats(100.0_f64, 3.0_f64, 1.0_f64, [SEAT_ROOM, 1.0_f64]).is_none());
+        let [p, q] = two_seats(100.0_f64, 3.0_f64, -1.0_f64, [SEAT_ROOM, 1.3_f64]).unwrap();
+        assert!(js::abs(p - 101.7_f64) < 0.001_f64 && js::abs(q - 98.7_f64) < 0.001_f64, "{p} and {q}");
+    }
+    /// The same on the platforms as they are drawn, from the boxes of the seats.
+    #[test]
+    fn the_drawn_seats_are_not_a_row() {
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let net = crate::seoul::network::seoul_network(&db);
+        let kit = Surfaces::open();
+        crate::scene::seoul_facades::load_seoul_trees(&kit);
+        let [main, branch] = ["K1", "K1S"].map(|line| courses(&db, line, 1.0_f64).pop().unwrap());
+        for (c, stop, close) in [(&branch, "P145", false), (&branch, "P148", false), (&main, "122", false), (&main, "152", true)] {
+            let st = c.stations.iter().find(|s| s.stop.code == stop).unwrap();
+            drop(super::super::clear::drawn());
+            drop(crate::scene::station::Station::new(c, &kit, st, &net));
+            let boxes = super::super::clear::drawn().expect("a station").boxes;
+            let near = |p: f64, q: f64| js::abs(p - q) < 0.001_f64;
+            // The slab, the middle one of three boards, or the lid on two stones.
+            let sizes = [[0.46, 0.07, 1.8], [0.155, 0.06, 1.86], [0.44, 0.09, 1.7]];
+            let mut seats: Vec<[f64; 2]> =
+                boxes.iter().filter(|q| sizes.iter().any(|s| near(q.w, s[0]) && near(q.h, s[1]) && near(q.l, s[2]))).map(|q| [q.x, q.d]).collect();
+            js::sort_by(&mut seats, |p, q| if js::abs(p[0] - q[0]) > 1.0_f64 { p[0] - q[0] } else { p[1] - q[1] });
+            let along = |p: &&[[f64; 2]]| js::abs(p[1][0] - p[0][0]) < 1.0_f64 && p[1][1] - p[0][1] > 0.1_f64;
+            let steps: Vec<f64> = seats.windows(2).filter(along).map(|p| p[1][1] - p[0][1]).collect();
+            // The stairs leave out whole steps of 19.2 m.
+            let odd = js::max_of(steps.iter().map(|s| js::abs(s - 19.2_f64 * js::round(s / 19.2_f64))));
+            assert!(steps.len() > 5 && odd > 0.5_f64, "{stop}: {steps:.1?}");
+            let low = js::min_of(steps.iter().copied());
+            // No seat stands in another, and those of Bupyeong follow each other.
+            assert!(low > 1.75_f64 && (low < 2.5_f64) == close, "{stop}: {steps:.1?}");
         }
     }
 

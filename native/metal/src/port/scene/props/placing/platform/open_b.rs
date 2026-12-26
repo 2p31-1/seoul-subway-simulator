@@ -107,7 +107,7 @@ impl Side<'_> {
         };
         let c = &self.b.course;
         let machine = crate::scene::stations::uline_ways::machine(c, self.st, self.st.d);
-        let (d, x) = (machine + hand * self.right(), self.x(0.72));
+        let (d, x) = (machine + hand * self.right(), self.x(0.78));
         let cage = Cage { long: 0.38, wide: 0.38, high: 0.76, frame: STEEL, bars: 3 };
         placed("open pair", d, x);
         add_detail(self.b, self.b.coord(d, x, self.f), "Platform basket", |b, _| {
@@ -172,13 +172,14 @@ impl Side<'_> {
     fn incheon2(&self, stop: &str) {
         let d = match stop {
             // Past the blue cupboard (40743).
-            "I201" => 21.82,
+            "I201" => 21.88,
             // On the other side of the drink machine (40583).
             "I226" => 19.38,
             _ => return,
         };
         let cage = Cage { long: 0.38, wide: 0.38, high: 0.86, frame: BLACK, bars: 3 };
-        basket(self.b, self.at(d), self.x(0.6), self.f, &cage);
+        // Level with the front of the machine, clear of the wall and the seats.
+        basket(self.b, self.at(d), self.x(0.78), self.f, &cage);
         if stop == "I201" {
             // Steel case with a bell and a lit lamp right of a name board, and the wrapped
             // pipe between the two (34167). Its words are left out.
@@ -235,8 +236,11 @@ impl Side<'_> {
     fn unseo(&self) {
         let (a, z) = (platform_end(&self.b.course, self.st, -1.), platform_end(&self.b.course, self.st, 1.));
         let pitch = (z - a) / js::round((z - a) / 3.15);
-        let rib = a + js::round((self.at(-3.) - a) / pitch) * pitch;
-        self.sos(rib, 0.44, 0.5);
+        let i = js::round((self.at(-3.) - a) / pitch);
+        // The ribs lean in over the platform, every other one is a slim one.
+        let half = js::abs(self.wall - gap_at(&self.b.course, self.st.d) / 2.);
+        let depth = crate::scene::stations::arex_unseo::rib_inset(half, self.f + 0.5 + 2.32, i % 2. == 0.);
+        self.sos(a + i * pitch, depth - 0.02, 0.5);
         self.bottle(self.at(2.5), 0.62);
     }
 

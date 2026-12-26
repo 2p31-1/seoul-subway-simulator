@@ -16,6 +16,7 @@ pub mod alley;
 pub mod belongings;
 pub mod board_kr;
 pub mod facade;
+pub mod fittings_kr;
 pub mod form;
 pub(crate) mod facade_sites;
 pub mod forecourt_cycles;

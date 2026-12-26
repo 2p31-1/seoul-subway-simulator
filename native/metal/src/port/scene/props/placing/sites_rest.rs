@@ -35,8 +35,9 @@ pub(super) static DOORS: &[Door] = &[
     // Exit 1, at the north end of the house. Behind the pillar on the side of
     // the road (#45550, #45547).
     Door { station: "양촌", at: [-32127.2, -8405.8], yaw: 0.504, spots: &[(Metro(Extra::Cycles(5)), 3.9, 9.5, Look::Left)] },
-    // Exit 1. At the wall left of the way in (#20283, #27098).
-    Door { station: "용답", at: [6486.75, 388.95], yaw: -1.245, spots: &[(Metro(Extra::Cycles(1)), -3.8, 0.6, Look::Right)] },
+    // Exit 1. At the wall left of the way in (#20283, #27098), with room for the
+    // stone that stands out before it.
+    Door { station: "용답", at: [6486.75, 388.95], yaw: -1.245, spots: &[(Metro(Extra::Cycles(1)), -3.8, 0.8, Look::Right)] },
     // Exit 1. On the right, before the pillar (#18467). They stand in a line, as
     // there is only a metre between the tactile strip and the kerb.
     Door {

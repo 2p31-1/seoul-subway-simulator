@@ -10,6 +10,7 @@
 //! their site, so the roof here is one of its own. Fittings that look unlike
 //! these on single squares are in `square_kr`.
 use super::super::Frame;
+use super::super::fittings_kr::Fitting;
 use super::super::form::{Form, GLOSSY, MATTE, METAL};
 use super::super::square_kr::{self, Stand};
 use super::super::street_kr::{Street, mesh, mesh_of};
@@ -18,6 +19,7 @@ use super::cycles::{self, Detail, model, rack};
 use super::left_cycles::{self, Row};
 use super::paving::{Aprons, LEAST};
 use super::sites::WITH_STREETS;
+use super::sites_fittings;
 use super::sites_gyeongui;
 use super::sites_l1::{DOORS, Door, bin, kiosk};
 use super::sites_metro::{self, Extra, METRO};
@@ -94,6 +96,8 @@ pub(super) enum Thing {
     Metro(Extra),
     /// Things of the pavement that several stations have.
     Other(More),
+    /// A bench, a bin, a pavilion or a hydrant.
+    Fitted(Fitting),
 }
 use Thing::*;
 
@@ -120,6 +124,7 @@ impl Thing {
             Kiosk(_) => [1.25, 0.95],
             Metro(extra) => extra.half(),
             Other(more) => more.half(),
+            Fitted(fitting) => fitting.half(),
         }
     }
 }
@@ -237,7 +242,7 @@ static SQUARES: &[Square] = &[
 /// those of the underground ones too.
 fn squares() -> impl Iterator<Item = &'static Square> {
     SQUARES.iter().chain(METRO.iter().chain(METRO_B)
-        .chain(METRO_C).chain(METRO_D).chain(METRO_E).chain(METRO_F).chain(METRO_G).chain(MOUTHS).chain(sites_suin::SQUARES).chain(sites_left::SQUARES).chain(sites_rest::SQUARES).chain(sites_street::SQUARES).chain(sites_viaduct_b::SQUARES).filter(|_| WITH_STREETS))
+        .chain(METRO_C).chain(METRO_D).chain(METRO_E).chain(METRO_F).chain(METRO_G).chain(MOUTHS).chain(sites_suin::SQUARES).chain(sites_left::SQUARES).chain(sites_rest::SQUARES).chain(sites_street::SQUARES).chain(sites_viaduct_b::SQUARES).chain(sites_fittings::SQUARES).filter(|_| WITH_STREETS))
 }
 
 /// On the ground before an entrance: the place `right` and `out` of its door.
@@ -267,7 +272,7 @@ fn at_door(d: &Door) -> Option<Entry> {
 }
 /// None when the streets of the lines on the surface are left bare.
 fn doors() -> impl Iterator<Item = &'static Door> {
-    DOORS.iter().chain(FRONTS).chain(sites_suin::DOORS).chain(sites_gyeongui::DOORS).chain(sites_left::DOORS).chain(sites_rest::DOORS).chain(sites_viaduct::DOORS).chain(sites_under::DOORS).chain(sites_metro_g::DOORS).filter(|_| WITH_STREETS)
+    DOORS.iter().chain(FRONTS).chain(sites_suin::DOORS).chain(sites_gyeongui::DOORS).chain(sites_left::DOORS).chain(sites_rest::DOORS).chain(sites_viaduct::DOORS).chain(sites_under::DOORS).chain(sites_metro_g::DOORS).chain(sites_fittings::DOORS).filter(|_| WITH_STREETS)
 }
 /// Corners, edges and middle of the ground one part takes.
 fn footprint(thing: Thing) -> impl Iterator<Item = [f64; 2]> {
@@ -307,16 +312,59 @@ struct Room {
     front: [f64; 2],
     half: [f64; 2],
 }
+fn room(e: &Entry, spot: &Spot) -> Room {
+    let at = of_spot(e, spot, 0., 0.);
+    let way = |u: f64, v: f64| {
+        let p = of_spot(e, spot, u, v);
+        [p[0] - at[0], p[1] - at[1]]
+    };
+    Room { at, right: way(1., 0.), front: way(0., 1.), half: spot.0.half() }
+}
+
+/// `false` lets rain and snow lie under the roofs over the cycles as well.
+const DRY: bool = true;
+/// The ground under the roof of a row of cycles, as `Room`.
+pub(crate) struct LowRoof {
+    pub at: [f64; 2],
+    pub right: [f64; 2],
+    pub front: [f64; 2],
+    pub half: [f64; 2],
+}
+/// The shader has room for two. They stay the same ones at each station, so
+/// that nothing jumps as a train passes.
+static LOW_ROOFS: LazyLock<Vec<(&'static str, LowRoof)>> = LazyLock::new(|| {
+    let mut out: Vec<(&'static str, LowRoof)> = vec![];
+    let mut add = |station: &'static str, e: &Entry, spots: &[Spot]| {
+        for spot in spots.iter().filter(|spot| matches!(spot.0, Rack(_) | Shed(_) | Hood(_) | Banded(_))) {
+            if out.iter().filter(|r| r.0 == station).count() < 2 {
+                let Room { at, right, front, half } = room(e, spot);
+                // The panes end before the wheels do.
+                out.push((station, LowRoof { at, right, front, half: [half[0], 0.8] }));
+            }
+        }
+    };
+    for s in squares() {
+        if let Some(e) = every_exit().find(|e| e.station == s.station && e.exit == s.exit) {
+            add(s.station, e, s.spots);
+        }
+    }
+    for d in doors() {
+        if let Some(e) = at_door(d) {
+            add(d.station, &e, d.spots);
+        }
+    }
+    out
+});
+/// Those of the station around a place, two at most.
+pub(crate) fn low_roofs(x: f64, z: f64) -> impl Iterator<Item = &'static LowRoof> {
+    let far = |r: &LowRoof| js::hypot(&[r.at[0] - x, r.at[1] - z]);
+    let near = LOW_ROOFS.iter().filter(|r| DRY && far(&r.1) < 400.).min_by(|a, b| far(&a.1).total_cmp(&far(&b.1)));
+    let here = near.map(|r| r.0);
+    LOW_ROOFS.iter().filter(move |r| Some(r.0) == here).map(|r| &r.1)
+}
+
 static ROOMS: LazyLock<Vec<Room>> = LazyLock::new(|| {
     let exit = |s: &Square| every_exit().find(|e| e.station == s.station && e.exit == s.exit);
-    let room = |e: &Entry, spot: &Spot| {
-        let at = of_spot(e, spot, 0., 0.);
-        let way = |u: f64, v: f64| {
-            let p = of_spot(e, spot, u, v);
-            [p[0] - at[0], p[1] - at[1]]
-        };
-        Room { at, right: way(1., 0.), front: way(0., 1.), half: spot.0.half() }
-    };
     let surveyed = squares().filter_map(|s| exit(s).map(|e| (s, e))).flat_map(|(s, e)| s.spots.iter().map(move |spot| room(e, spot)));
     let more = doors().filter_map(|d| Some((d, at_door(d)?))).flat_map(|(d, e)| d.spots.iter().map(move |spot| room(&e, spot)));
     surveyed.chain(more).collect()
@@ -380,6 +428,9 @@ impl Seat {
             // Wheels show a gap. Where the ground bends below them they are half in it.
             let over: Vec<f64> = footprint(spot.0).map(|[u, v]| y(u, v) - (at.y + rise[0] * u + rise[1] * v)).collect();
             at.y += (js::min_of(over.iter().copied()) + js::max_of(over.iter().copied())) / 2.;
+        } else if foot(spot.0) > 0. {
+            // Level at the high side of a slope, where its foot shows on the low one.
+            at.y = js::max_of(footprint(spot.0).map(|[u, v]| y(u, v)));
         }
         Self { at, rise }
     }
@@ -513,6 +564,8 @@ pub(super) struct Stood {
     /// Whether it is a row of cycles. All others have a foot that goes on for
     /// `FOOT` below the ground.
     pub loose: bool,
+    /// How far it goes on below the ground, if it stays level.
+    pub foot: f64,
     /// Whether the paving of an exit reaches under it.
     pub paved: bool,
     /// How far the ground lies above it, least and most. Below 0 it hangs.
@@ -538,7 +591,7 @@ pub(super) fn stood(b: &Batch, land: &dyn Land, asked: impl Fn(&str) -> bool) ->
                     deep = [js::min(deep[0], over), js::max(deep[1], over)];
                 }
                 let loose = room_for(spot.0) > 0;
-                out.push(Stood { station, row: format!("{exit} {:?}", spot.0), loose, paved, deep });
+                out.push(Stood { station, row: format!("{exit} {:?}", spot.0), loose, foot: foot(spot.0), paved, deep });
             }
         }
     };
@@ -572,6 +625,16 @@ pub(super) fn seen_at_once(draws: &[crate::model::Draw], near: f64) -> usize {
         band.iter().filter(|(p, _)| close(*p)).map(|(_, n)| n).sum()
     };
     band.iter().map(|(p, _)| around(*p)).max().unwrap_or(0)
+}
+/// How far a thing that stays level goes on below the ground. Nothing for those that
+/// follow it, for wheels, for thin posts and for the box for letters.
+fn foot(thing: Thing) -> f64 {
+    match thing {
+        Post | Metro(Extra::Cart | Extra::Bollard) | Other(More::Letters) => 0.,
+        _ if room_for(thing) > 0 || planted(thing) => 0.,
+        Gallery => square_kr::WALL_FOOT,
+        _ => FOOT,
+    }
 }
 /// Hedges and beds, which follow the ground.
 fn planted(thing: Thing) -> bool {
@@ -721,6 +784,7 @@ fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, (lod, [racks, cycles]): (Lo
         Metro(extra) if planted(thing) => extra.lie(b, |turned| seat.pose(yaw, 0., 0., turned), seed, lod),
         Metro(extra) => extra.draw(b, p, yaw, seed, lod),
         Other(more) => more.draw(b, p, yaw, seed, lod),
+        Fitted(fitting) => fitting.draw(b, p, yaw, lod),
     }
 }
 
@@ -1219,11 +1283,11 @@ mod tests {
                     Post => mesh(Street::BollardSteel, lod),
                     Bin(dome) => mesh_of(&format!("street bin {dome:x}"), lod, |f, near| bin(f, near, dome)),
                     Kiosk(wall) => mesh_of(&format!("street kiosk {wall:x}"), lod, |f, near| kiosk(f, near, wall)),
-                    Metro(_) | Other(_) => unreachable!("tested beside its table"),
+                    Metro(_) | Other(_) | Fitted(_) => unreachable!("tested beside its table"),
                 };
                 let [low, high] = made.bounds();
                 assert!(low[0] >= -half && high[0] <= half && low[2] >= -deep && high[2] <= deep, "{thing:?} {low:?} {high:?}");
-                assert!(low[1] >= -FOOT - 1e-6 && low[1] <= 0. && high[1] < 3., "{thing:?} {low:?} {high:?}");
+                assert!(low[1] >= -js::max(foot(thing), FOOT) - 1e-6 && low[1] <= 0. && high[1] < 3., "{thing:?} {low:?} {high:?}");
                 assert!(made.triangles() <= most, "{thing:?} {lod:?} {}", made.triangles());
             }
         }
@@ -1539,6 +1603,35 @@ mod tests {
                 assert!(b.finish().draws.is_empty(), "{} {}", e.station, e.exit);
             }
         }
+    }
+
+    /// What has a foot stands at the high side of a slope, and the foot that is drawn
+    /// reaches the ground on the low one.
+    #[test]
+    fn feet_reach_down_a_slope() {
+        let mut seen = 0_usize;
+        for s in squares() {
+            let e = entry(s);
+            let fall = |x: f64, z: f64| 10_f64 + (x - e.x) * 0.03_f64 + (z - e.z) * 0.04_f64;
+            for spot in s.spots.iter().filter(|spot| foot(spot.0) > 0_f64) {
+                let seat = Seat::of(e, spot, 0_f64, fall);
+                let ground: Vec<f64> = footprint(spot.0).map(|[u, v]| of_spot(e, spot, u, v)).map(|[x, z]| fall(x, z)).collect();
+                let (low, high) = (js::min_of(ground.iter().copied()), js::max_of(ground.iter().copied()));
+                assert!(js::abs(seat.at.y - high) < 1e-9_f64 && seat.rise == [0_f64; 2], "{} {:?}", s.station, spot.0);
+                let b = batch();
+                draw(&b, &seat, e.yaw + js::PI + spot.3.turn(), 7_u32, (Lod::Near, [Detail::Plain; 2]), spot.0, Row::default());
+                let mut bottom = f64::INFINITY;
+                for d in &b.finish().draws {
+                    let crate::model::Shape::Standard(shape) = &d.shape else { continue };
+                    for i in &d.instances {
+                        bottom = shape.vertices.iter().map(|v| v.p().apply_matrix4(i.matrix()).y).fold(bottom, js::min);
+                    }
+                }
+                assert!(js::abs(high - foot(spot.0) - bottom) < 0.03_f64 && bottom < low, "{} {:?} {bottom} {low}", s.station, spot.0);
+                seen += 1_usize;
+            }
+        }
+        assert!(seen > 0_usize || !WITH_STREETS);
     }
 
     /// A hedge leans with a steady slope and stays level over a step. What is drawn

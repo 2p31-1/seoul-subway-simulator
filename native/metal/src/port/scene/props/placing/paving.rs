@@ -39,13 +39,36 @@ const LOOKS: [(&str, Paving); 6] = [
     ("신이문", GREEN),
 ];
 
+/// Red blocks. The hue is measured beside the granite of the steps, how dark
+/// they are is an estimate.
+const RED: Paving = Paving { blocks: 0xe7c2ba, ..PLAIN };
+/// Around single exits of the lines under the ground, whose stations have no
+/// `Site`. The other exits there are grey or were not seen.
+const EXITS: [(&str, &[&str], Paving); 4] = [
+    // #3702, #18986, #1166, #4709.
+    ("혜화", &["1", "2", "3"], RED),
+    // #4741, #27134, #34481, #20834, #20833.
+    ("답십리", &["5", "7", "8"], RED),
+    // #46196, #46199, #46193, #46195. Ochre and grey ones lie between them.
+    ("정부과천청사", &["1", "2", "10", "11"], RED),
+    // #42172, #42167, #42162.
+    ("경마공원", &["1", "2", "3"], GREEN),
+];
+/// By the nearest exit, as far as `entrances_near` covers.
+fn by_exit(p: Vector3) -> Paving {
+    let far = |e: &Entry| js::hypot(&[p.x - e.x, p.z - e.z]);
+    let near = entrances_near(p.x, p.z).filter(|e| far(e) < 176.).min_by(|a, b| far(a).total_cmp(&far(b)));
+    let look = |e: &Entry| EXITS.iter().find(|(station, exits, _)| *station == e.station && exits.contains(&e.exit));
+    near.and_then(look).map_or(PLAIN, |l| l.2)
+}
+
 /// Of the pavement at `p`. A road asks once, at its middle.
 pub(crate) fn paving(p: Vector3) -> Paving {
     #[cfg(test)]
     if super::super::BARE.get() {
         return PLAIN;
     }
-    let Some(here) = site(p) else { return PLAIN };
+    let Some(here) = site(p) else { return by_exit(p) };
     LOOKS.iter().find(|(station, _)| *station == here.station).map_or(PLAIN, |(_, look)| *look)
 }
 
@@ -180,6 +203,21 @@ mod tests {
         let bare = exits().all(|(_, p)| paving(p) == PLAIN);
         super::super::super::BARE.set(false);
         assert!(bare);
+    }
+
+    #[test]
+    fn single_exits_have_their_pavement() {
+        let mut seen = 0_usize;
+        for e in entrances() {
+            let p = v3(e.x, 0., e.z);
+            let look = EXITS.iter().find(|l| l.0 == e.station && l.1.contains(&e.exit));
+            if site(p).is_none() {
+                assert_eq!(paving(p), look.map_or(PLAIN, |l| l.2), "{} {}", e.station, e.exit);
+                seen += usize::from(look.is_some());
+            }
+        }
+        // All of them, none beside a station that has a `Site`.
+        assert_eq!(seen, EXITS.iter().map(|l| l.1.len()).sum::<usize>());
     }
 
     #[test]

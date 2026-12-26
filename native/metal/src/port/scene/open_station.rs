@@ -1428,6 +1428,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         cheongnyangni_floor(b, st, &centres, f);
     }
     refuge_wall(b, st);
+    let mut waiting = vec![];
+    let mut rows = vec![];
     for &Apron { left, right, fence } in aprons {
         let w = right - left;
         let center = (left + right) / 2.;
@@ -2001,6 +2003,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let mut vended = false;
         let mut shopped = false;
         let mut roomed = false;
+        let mut noted = false;
         let key = station_key(&c.line.code, &st.stop.code);
         let stripes = post_stripes(key.0, key.1);
         for i in js::upto(0., bays, 1.) {
@@ -2385,13 +2388,20 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             // The waiting rooms of `canopies` take the bays of a booth.
             let roomed_bay = own.as_ref().is_some_and(|own| own.booth.is_some()) && (i == 5. || i == bays - 6.);
             if !vended && !roomed_bay && i % 6. == 5. && js::abs(mid - access) > 13. {
-                let (x, way) = if fence != 0. { (center + fence * (w / 2. - 0.75), -fence) } else { (center, front) };
-                vended = fittings::machine_row_along(b, &st.stop.code, mid, x, way, f, count);
+                // Before the columns at the walls of Soraepogu, between the legs of Gojan.
+                let inset = if &*st.stop.code == "K261" { 0.86 } else { 0.75 };
+                let (x, way) = if fence != 0. { (center + fence * (w / 2. - inset), -fence) } else { (center, front) };
+                let at = cover.map_or(mid, |shed| shed.between_legs([a, z], mid));
+                vended = fittings::machine_row_along(b, &st.stop.code, at, x, way, f, count);
             }
             // Cheongnyangni: a drink and a coffee machine (40118).
             if lobby && !vended && i >= bays - 7. && js::abs(mid - access) > 13. {
                 vended = true;
                 fittings::vendors_along(b, mid, center, f, front, &[0xaab0b3, 0x7f8589], false, count);
+            }
+            if vended && !noted {
+                noted = true;
+                rows.push(cover.map_or(mid, |shed| shed.between_legs([a, z], mid)));
             }
             // Single lit drink machines stand between the columns of Yongsan.
             if let Some(booth) = cover.and_then(|shed| shed.booth)
@@ -2517,7 +2527,19 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 // Clear of the foot of the stairs, where people would step onto it under
                 // the exit board. The next bay has no seat of its own.
                 let near = gyeongwon_station(c, st) && js::abs(mid - access) < 11. && c.line.shared;
-                bench(if near { mid + js::sign(mid - access) * pitch } else { mid }, seat, faces);
+                let at = if near { mid + js::sign(mid - access) * pitch } else { mid };
+                if WEB_LOOK {
+                    bench(at, seat, faces);
+                } else {
+                    // Its place in the bay is found once everything else is there. The
+                    // extinguishers at the wall are in the fifth bay.
+                    let (line, stop) = (&*c.line.code, &*st.stop.code);
+                    let free = fence != 0. && fittings::seats::by_wall(line, stop) && !(i == 4. && matches!(stop, "K115" | "K134"));
+                    let slab = platform_finish::slab_route(line) || line == "K4";
+                    let half = details.bench_seat_count.map_or(if slab { 0.93 } else { 1.35 }, |n| js::max(0.93, n * 0.243 + 0.1));
+                    let wall = free.then(|| center + fence * js::max(0., w * 0.5 - 0.8));
+                    waiting.push(fittings::seats::Seat { bay: i, d: at, x: seat, wall, faces, way: count, span: [left, right], half });
+                }
             // On an island, clear of the foot of the stairs.
             } else if i % 6. == 2. && active && (WEB_LOOK || fence != 0. || js::abs(mid - access) > 9.) {
                 let x = center + (if fence != 0. { fence * (w * 0.5 - 0.26) } else { 0. });
@@ -2761,6 +2783,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     if own.is_none() {
         station_houses(b, st, labels);
     }
+    // The masts of the overhead line are not at the same places for both directions.
+    let ground = fittings::seats::Ground { floor: f, ends: [a, z], access, stairs: &entrances, rows: &rows };
+    fittings::seats::settle(b, &st.stop.code, &ground, &waiting, bench);
     if own.as_ref().is_some_and(|own| own.hung) {
         canopy_wires(b, st);
     } else {

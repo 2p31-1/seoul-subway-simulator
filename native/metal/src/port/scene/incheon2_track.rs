@@ -13,7 +13,7 @@ use super::turnout::Axis;
 use super::way::gap_at;
 use crate::course::Course;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 
 pub fn slab_line(c: &Course) -> bool {
     c.line.code == "Kb"
@@ -99,12 +99,15 @@ fn bracket_walk(b: &Batch, u: f64, v: f64, mid: Axis) {
     });
 }
 
+/// Between the axes of two roads side by side, at most. The measured ones sway up to 5 m apart, as
+/// just past Wanggil, and `track_spacing::adjacent` has the same limit.
+const APART: f64 = if WEB_LOOK { 4.4 } else { 5.4 };
 /// Raised walk with loop handrails, where the two roads run side by side.
 pub fn centre_walk(b: &Batch, a: f64, z: f64, light: f64) {
     let c = &b.course;
     let wide = |d: f64| {
         let g = js::abs(gap_at(c, d));
-        g > 3.7 && g < 4.4
+        g > 3.7 && g < APART
     };
     if !wide(a) || !wide(z) || !wide((a + z) / 2.) {
         return;

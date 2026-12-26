@@ -23,8 +23,13 @@ static DECKS: [Deck; 5] = [
     Deck { stop: "215", last: false, inner: true },
     Deck { stop: "233", last: false, inner: true },
 ];
-/// Along the track, from the end of the platform.
-const LONG: f64 = 3.6;
+/// Along the track, from the end of the platform. At Daerim the deck goes on to where the
+/// cast wall of the tables begins (`seoul/noise.rs`), as the wall round the steps runs on
+/// into it in the picture. A shorter one would leave a piece of the low wall between them,
+/// which the wall back from the deck misses by a third of a metre.
+fn long(stop: &str) -> f64 {
+    if stop == "233" { 6. } else { 3.6 }
+}
 /// From the track to the middle of the steps. Their near side is 2.83 m from it, behind
 /// the footings of the masts, which reach 2.77 m.
 const STEPS: f64 = 3.3;
@@ -38,9 +43,10 @@ const TOP: f64 = -0.35;
 const HIGH: f64 = 0.83;
 const CONCRETE: u32 = 0xdadbd7;
 const RAIL: u32 = 0xbec6c6;
-/// The cast wall towards Guro Digital Complex, `cableCast` of `seoul/noise.rs`: its inner
-/// face from the track, its height and colour.
-const CAST: (f64, f64, u32) = (3.06, 1.76, 0xa89d8c);
+/// The cast wall towards Guro Digital Complex, `cableCast` of `seoul/noise.rs`: the inner
+/// face of its plinth from the track, which is nearer than its slab and its coping, its
+/// height and colour.
+const CAST: (f64, f64, u32) = (2.99, 1.76, 0xa89d8c);
 
 fn found(c: &Course, stop: &str, way: f64, inner: bool) -> bool {
     !bare() && !WEB_LOOK && c.line.code == "K2" && DECKS.iter().any(|p| p.stop == stop && p.last == (way * c.dir > 0.) && p.inner == inner)
@@ -60,7 +66,7 @@ pub(crate) fn opened(c: &Course, side: f64, [a, z]: [f64; 2]) -> Vec<[f64; 2]> {
                 continue;
             }
             let end = st.d + way * st.half;
-            let (from, to) = (js::min(end, end + way * LONG), js::max(end, end + way * LONG));
+            let (from, to) = (js::min(end, end + way * long(&st.stop.code)), js::max(end, end + way * long(&st.stop.code)));
             parts = parts.into_iter().flat_map(|[u, v]| [[u, js::min(v, from)], [js::max(u, to), v]]).filter(|[u, v]| v - u > 1e-6).collect();
         }
     }
@@ -80,15 +86,16 @@ pub(super) fn deck(b: &Batch, stop: &str, d: f64, way: f64, [left, right]: [f64;
     let x = |u: f64| near + out * u;
     let at = |t: f64| d + way * t;
     let [_, steel] = sky(b);
-    placed("deck", at(LONG / 2.), x((SLAB + EDGE) / 2.));
+    let reach = long(stop);
+    placed("deck", at(reach / 2.), x((SLAB + EDGE) / 2.));
     // Behind the wall that closes the platform.
-    let (from, long) = (0.08, LONG - 0.08);
+    let (from, long) = (0.08, reach - 0.08);
     b.box_(Mat::CEMENT, at(from + long / 2.), x((SLAB + EDGE) / 2.), TOP - 0.2, EDGE - SLAB, 0.4, long, 0xb7b6af);
-    for t in [0.7, LONG - 0.7] {
+    for t in [0.7, reach - 0.7] {
         b.box_(Mat::CEMENT, at(t), x((SLAB + EDGE) / 2. - 0.1), TOP - 0.6, EDGE - SLAB - 0.2, 0.4, 0.35, 0xb7b6af);
     }
     // The wall goes round the steps and back to that of the viaduct.
-    let (side, back) = (EDGE - THICK / 2., LONG - THICK / 2.);
+    let (side, back) = (EDGE - THICK / 2., reach - THICK / 2.);
     let cast = stop == "233";
     let (wall, high, color) = if cast { CAST } else { (WALL, HIGH, CONCRETE) };
     let (tall, mid) = (high - TOP, (high + TOP) / 2.);
@@ -114,7 +121,9 @@ mod tests {
     use super::*;
     use crate::material::Surfaces;
     use crate::scene::station::Station;
+    use crate::scene::verge::{Barrier, bare_edges, route_barriers, stands_at};
     use crate::seoul::network::{Database, seoul_network};
+    use crate::seoul::noise::NoiseRun;
 
     /// Trains of both directions see the steps at the same ends, behind the masts, and
     /// the wall of the viaduct is open there and nowhere else.
@@ -156,10 +165,38 @@ mod tests {
                     for side in [-1_f64, 1_f64] {
                         let left: f64 = opened(c, side, edge).iter().map(|[u, v]| v - u).sum();
                         let beside = |p: &&[f64; 2]| (p[0] - st.d) * way > 0_f64 && (p[1] - gap_at(c, p[0]) / 2_f64) * side > 0_f64;
-                        let want = if steps.iter().filter(beside).count() == 1 { 10_f64 - LONG } else { 10_f64 };
+                        let want = if steps.iter().filter(beside).count() == 1 { 10_f64 - long(code) } else { 10_f64 };
                         if js::abs(left - want) > 0.001_f64 {
                             wrong.push(format!("{code} {dir:+} {way:+} {side:+}: {left:.2} m of wall, not {want:.2}"));
                         }
+                    }
+                }
+                // What the wall of the deck comes back to: the low wall of the viaduct, or the
+                // cast one where the deck of Daerim ends. No gap of 5 cm between them.
+                for &[d, x] in &decks {
+                    let way = js::sign(d - st.d);
+                    let side = js::sign(x - gap_at(c, d) / 2_f64);
+                    let end = st.d + way * (st.half + long(code));
+                    let next = [js::min(end, end + way), js::max(end, end + way)];
+                    let low: f64 = bare_edges(c, next[0], next[1], side).iter().map(|[u, v]| v - u).sum();
+                    if code != "233" {
+                        if js::abs(low - 1_f64) > 0.05_f64 {
+                            wrong.push(format!("{code} {dir:+} {way:+}: {low:.2} m of the low wall behind the deck"));
+                        }
+                        continue;
+                    }
+                    let edge = |r: &NoiseRun| if way > 0_f64 { r.first } else { r.last };
+                    let runs = route_barriers(c);
+                    let near = |r: &&NoiseRun| (r.side == 0_f64 || r.side == side) && js::abs(edge(r) - end) < 0.05_f64;
+                    let Some(r) = runs.iter().find(near) else {
+                        wrong.push(format!("{code} {dir:+}: no wall begins where the deck ends"));
+                        continue;
+                    };
+                    let wall = Barrier { first: r.first, last: r.last, side, style: r.style, a: r.first, z: r.last };
+                    let (line, [_, top]) = stands_at(c, &wall, side, end);
+                    let track = js::min(js::abs(line), js::abs(line - gap_at(c, end)));
+                    if js::abs(track - 0.17_f64 - CAST.0) > 0.05_f64 || js::abs(top - CAST.1) > 0.05_f64 {
+                        wrong.push(format!("{code} {dir:+}: {} {track:.2} m from the track and {top:.2} m high", r.style));
                     }
                 }
                 let ground = |[d, x]: &[f64; 2]| {

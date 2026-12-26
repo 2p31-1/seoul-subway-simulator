@@ -28,7 +28,7 @@ pub(super) static METRO_E: &[Square] = &[
     // A row along the ramp on the left (#29953).
     Square { station: "서울대벤처타운", exit: "2", spots: &[(Metro(Cycles(6)), -4.6, -1.6, Look::Left)] },
     // Shrubs along the pavement on the left (#30681).
-    Square { station: "석천사거리", exit: "1", spots: &[(Metro(Hedge(4)), -3.6, 1.8, Look::Right)] },
+    Square { station: "석천사거리", exit: "1", spots: &[(Metro(Hedge(4)), -3.4, 2., Look::Right)] },
     // A long row at the kerb, across the pavement on the left (#29112).
     Square { station: "선학", exit: "2", spots: &[(Metro(Cycles(8)), -9.5, 0.5, Look::Right)] },
     // A green roof along the wall on the right (#29115).
@@ -37,7 +37,7 @@ pub(super) static METRO_E: &[Square] = &[
     Square { station: "예술회관", exit: "8", spots: &[(Metro(Hedge(2)), -3.9, -1.3, Look::Out)] },
     Square { station: "테크노파크", exit: "1", spots: &[(Metro(Hedge(3)), 4.6, -1.2, Look::Out)] },
     // Two conifers left of the door (#30634). One of them had withered.
-    Square { station: "화계", exit: "2", spots: &[(Metro(Cone), -3.4, -1.2, Look::Out), (Metro(Cone), -4.6, -1.2, Look::Out)] },
+    Square { station: "화계", exit: "2", spots: &[(Metro(Cone), -4.2, 0.4, Look::Out), (Metro(Cone), -5.4, 0.4, Look::Out)] },
 ];
 
 #[cfg(test)]

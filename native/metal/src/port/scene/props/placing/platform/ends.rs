@@ -351,10 +351,10 @@ pub(super) fn yellow_plate(b: &Batch, d: f64, way: f64, x: f64, y: f64, white: f
 /// the end of the platform: Singil (#5429) and Donong (#4521).
 pub(super) fn louvres(columns: &Columns<'_>) {
     let (b, c) = (columns.b, &columns.b.course);
-    if bare() || !matches!(home(&c.line.code, columns.stop), ("K1", "138") | ("Kc", "K124")) {
+    if !louvred(&c.line.code, columns.stop) {
         return;
     }
-    for i in columns.pick(&[83.], &[]) {
+    for i in columns.pick(&LOUVRE, &[]) {
         let at = &columns.list[i];
         placed("louvre", at.d, at.x);
         let yaw = b.frame(at.d).yaw + if columns.way() > 0. { js::PI } else { 0. };
@@ -371,6 +371,11 @@ pub(super) fn louvres(columns: &Columns<'_>) {
             }
         });
     }
+}
+
+pub(super) const LOUVRE: [f64; 1] = [83.];
+pub(super) fn louvred(line: &str, stop: &str) -> bool {
+    !bare() && matches!(home(line, stop), ("K1", "138") | ("Kc", "K124"))
 }
 
 /// How far the unit below reaches past the machines.

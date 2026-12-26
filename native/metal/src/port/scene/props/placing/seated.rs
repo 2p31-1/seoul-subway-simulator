@@ -10,37 +10,11 @@ use std::collections::{BTreeMap, BTreeSet};
 const LIMIT: f64 = 0.05;
 /// How deep a thing may be in the paving of an exit, as in `forecourt`.
 const DEEP: f64 = 0.301;
-/// Level things on ground that falls below them, with the most that their corners
-/// are off it in metres. Their foot goes on for 0.3 m below the ground, so that no
-/// gap shows. The posts of the roof of Ichon do so too, but not the wheels: its bays
-/// cross the edge of a lawn, 10 cm high. A row begins with its exit and its thing. The
-/// values are those of the bare terrain of the map, rounded up.
-#[rustfmt::skip]
-const HELD: &[(&str, &str, f64)] = &[
-    ("덕소", "door Metro(Rainbow", 0.19),
-    ("영종", "1 Gallery", 0.16),
-    ("달월", "2 Trough", 0.16),
-    ("종합운동장", "6 Metro(Stall", 0.13),
-    ("종각", "5 Phone", 0.13),
-    ("동오", "door Map", 0.12),
-    ("수원", "door Kiosk", 0.10),
-    ("창동", "1 Kiosk", 0.10),
-    ("남영", "door Kiosk", 0.09),
-    ("이촌", "4 Hood", 0.08),
-    ("원인재", "6 Other(Shelter", 0.08),
-    ("갈매", "door Map", 0.07),
-    ("반월", "1 Cabin", 0.07),
-    ("부개", "1 Planter", 0.07),
-    ("대방", "door Kiosk", 0.07),
-    ("녹양", "door Cube", 0.07),
-    ("월드컵경기장", "1 Metro(Ball", 0.06),
-    ("덕정", "door Map", 0.06),
-    ("서울대입구", "3 Metro(Cart", 0.06),
-    ("수원", "door Metro(Cart", 0.06),
-    ("도봉산", "door Metro(Stall", 0.06),
-    ("잠실나루", "door Metro(Grit", 0.06),
-    ("이천", "1 Bowl", 0.06),
-];
+/// How deep wheels are in the paving of an exit before it shows, and hedges and beds.
+const WHEELS: f64 = 0.101;
+const LEAVES: f64 = 0.151;
+/// Rows deeper than that. No place beside them is better.
+const SUNK: &[(&str, &str)] = &[("남태령", "4 Metro(Hedge"), ("용두", "3 Metro(Cycles"), ("대화", "1 Metro(Cycles")];
 
 fn look(mine: impl Fn(&str) -> bool) {
     if WEB_LOOK {
@@ -61,12 +35,19 @@ fn look(mine: impl Fn(&str) -> bool) {
                 // Things are let into the paving of an exit rather than hang over it.
                 paved += 1_usize;
                 let hangs = if s.loose { LIMIT } else { FOOT };
-                if high > DEEP || low < -hangs {
+                let leaves = s.row.contains("Metro(Hedge") || s.row.contains("Metro(Bed");
+                let shows = match (s.loose, leaves) {
+                    (true, _) => WHEELS,
+                    (_, true) => LEAVES,
+                    _ => DEEP,
+                };
+                let sunk = high > shows && !SUNK.iter().any(|h| h.0 == s.station && s.row.starts_with(h.1));
+                if high > DEEP || sunk || low < -hangs {
                     wrong.insert(told);
                 }
             } else if off > LIMIT {
-                let most = HELD.iter().find(|h| h.0 == s.station && s.row.starts_with(h.1)).map_or(LIMIT, |h| h.2);
-                if off > most {
+                // Level things show their foot on the low side, which has to reach the ground.
+                if high > LIMIT || low < -s.foot.max(LIMIT) {
                     wrong.insert(told);
                 }
                 let worst = held.entry(name).or_insert(0_f64);
@@ -92,12 +73,11 @@ fn things_of_the_other_lines_stand_on_the_ground() {
     look(|key| !FIRST.contains(&key) && !SECOND.contains(&key));
 }
 
-/// Nobody is excused who has no place in the tables, or by more than a foot.
+/// Nobody is excused who has no place in the tables.
 #[test]
 fn excuses_are_for_things_of_the_tables() {
     let known: BTreeSet<&str> = grounds().into_iter().map(|(station, _)| station).collect();
-    for (i, h) in HELD.iter().enumerate() {
+    for h in SUNK {
         assert!(WEB_LOOK || known.contains(h.0), "{h:?}");
-        assert!(h.2 > LIMIT && h.2 <= FOOT && HELD[..i].iter().all(|o| (o.0, o.1) != (h.0, h.1)), "{h:?}");
     }
 }

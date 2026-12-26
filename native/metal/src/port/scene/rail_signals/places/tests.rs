@@ -363,6 +363,12 @@ fn starting_signals_stand_where_they_were_seen() {
         ("Kf", "청평", -1., 215.),
         ("Kf", "평내호평", -1., 188.),
         ("Kh", "부발", 1., 165.),
+        ("Kf", "김유정", -1., 270.),
+        ("Kf", "사릉", -1., 245.),
+        ("Kf", "퇴계원", -1., 275.),
+        ("Kh", "삼동", 1., 155.),
+        ("Kh", "곤지암", 1., 145.),
+        ("Kh", "이천", 1., 190.),
     ] {
         for c in all().filter(|c| c.line.code.starts_with(key)) {
             let Some(st) = c.stations.iter().find(|s| s.stop.name == name) else { continue };

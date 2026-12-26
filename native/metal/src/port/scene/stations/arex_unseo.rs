@@ -19,6 +19,12 @@ fn radius(s: &Shed) -> f64 {
 pub fn unseo_height(s: &Shed, x: f64) -> f64 {
     barrel_height(x - s.gap / 2., radius(s), BASE, RISE, POWER)
 }
+/// From the outer edge of a platform to the inner side of a rib at the height `y`. `half` is
+/// the distance of that edge from the middle between the tracks.
+pub fn rib_inset(half: f64, y: f64, thick: bool) -> f64 {
+    let out = (half + 0.42) * js::pow(1. - js::pow((y - BASE) / RISE, POWER), 1. / POWER);
+    half - out + 0.15 + if thick { 0.15 } else { 0.055 }
+}
 pub fn unseo_roof(s: &Shed) {
     let &Shed { b, st, labels, a, z, f, gap, .. } = s;
     let c = gap / 2.;

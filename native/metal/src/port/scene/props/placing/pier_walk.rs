@@ -23,7 +23,7 @@ fn walk(c: &Course, x: f64, z: f64) -> Option<f64> {
     top.filter(|y| y.is_finite())
 }
 /// How far the pavement lies over the ground `y`.
-pub(super) fn over_walk(c: &Course, x: f64, z: f64, y: f64) -> f64 {
+pub(crate) fn over_walk(c: &Course, x: f64, z: f64, y: f64) -> f64 {
     walk(c, x, z).map_or(0., |top| js::max(0., top - y))
 }
 /// The levels at both ends of a panel whose ends and middle stand on the ground:
@@ -45,8 +45,13 @@ pub(super) fn along_walk(c: &Course, panel: [Vector3; 3]) -> Option<[f64; 2]> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::viaduct::tests::courses;
+    use super::super::viaduct::tests::{courses, flat};
     use super::*;
+    use crate::material::Surfaces;
+    use crate::model::{Draw, Shape};
+    use crate::scene::seongsu::seongsu_bands;
+    use crate::scene::stations::line2_viaduct::hazard_band;
+    use crate::scene::verge::set_verge_land;
 
     /// A railing stands on the pavement or beside it, and never spans its end.
     #[test]
@@ -68,5 +73,45 @@ mod tests {
         let [from, to] = along_walk(&c, panel(5_f64)).unwrap();
         assert!((from - 10.55_f64).abs() < 0.01_f64 && (to - 10.572_f64).abs() < 0.01_f64, "{from} {to}");
         assert_eq!(along_walk(&c, panel(12_f64)), Some([10_f64; 2]));
+    }
+    /// The lowest point of what was drawn.
+    fn lowest(draws: &[Draw]) -> f64 {
+        let blocks = draws.iter().flat_map(|r| &r.instances).map(|i| f64::from(i.columns[3][1]) - f64::from(i.columns[1][1]) / 2_f64);
+        let quads = draws.iter().filter(|r| r.instances.is_empty()).flat_map(|r| {
+            let Shape::Standard(shape) = &r.shape else { unreachable!() };
+            shape.vertices.iter().map(|v| f64::from(v.position[1]))
+        });
+        blocks.chain(quads).fold(f64::INFINITY, js::min)
+    }
+    /// The yellow bands of Line 2 keep their height over the pavement around a pier.
+    #[test]
+    fn bands_stay_out_of_the_pavement() {
+        if WEB_LOOK {
+            return;
+        }
+        for c in courses("K2") {
+            let d = c.stations.iter().find(|s| s.stop.code == "211").unwrap().d;
+            let level = c.frame(d).y - 12_f64;
+            set_verge_land(&c, flat(level, 2_f64));
+            let bottoms = || {
+                let low = |draw: &dyn Fn(&Batch)| {
+                    let b = Batch::new(&c, &Surfaces::open(), "bands");
+                    draw(&b);
+                    lowest(&b.finish().draws)
+                };
+                // Seongsu has them on the south side alone.
+                let south = [-30_f64, 30_f64].map(|x| low(&|b| seongsu_bands(b, d, x)));
+                assert_eq!(south.iter().filter(|y| y.is_finite()).count(), 1);
+                [low(&|b| hazard_band(b, d, 0_f64)), js::min(south[0], south[1])]
+            };
+            let bare = bottoms();
+            // Thicker than the gap that the bands leave above the ground.
+            let top = level + 0.8_f64;
+            set_walk(&c, move |_, _| top);
+            for (before, after) in bare.into_iter().zip(bottoms()) {
+                assert!(before > level && before < top && after > top, "{} {before} {after} {top}", c.dir);
+                assert!((after - before - 0.8_f64).abs() < 0.001_f64, "{} {before} {after}", c.dir);
+            }
+        }
     }
 }

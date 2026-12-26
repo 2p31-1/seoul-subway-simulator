@@ -1,5 +1,6 @@
 //! src/scene/seongsu.ts
 use super::geometry::*;
+use super::props::placing::over_walk;
 use super::seongsu_beds;
 use super::seoul_facades::{tree, FOLIAGE};
 use super::verge::{Barrier, Place, barrier, barriers, verge_land};
@@ -429,7 +430,8 @@ pub fn seongsu_bands(b: &Batch, d: f64, post: f64) {
     if 0.934 * (p.z - 2379.) - 0.357 * (p.x - 6904.) < 8. {
         return;
     }
-    let y = ground(p.x, p.z) - p.y + 1.39;
+    let foot = ground(p.x, p.z);
+    let y = foot + over_walk(&b.course, p.x, p.z, foot) - p.y + 1.39;
     b.box_(Mat::PAINT, d, post, y, 2.36, 1.92, 1.96, 0xedbe3e);
     for k in [-1., 1.] {
         for side in [true, false] {

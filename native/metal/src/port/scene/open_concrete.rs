@@ -5,6 +5,11 @@ use crate::js;
 use crate::material::{Mat, Surfaces, WEB_LOOK, mat};
 
 pub const OPEN: Mat = mat("cement-open");
+/// Boxes of it are drawn with the copy without vertex colours, as the landing at Gwanggyo and
+/// the stones of the Gyeongwon line.
+pub(super) const COVER: [(Mat, bool, f64, [f64; 2]); 2] = [(OPEN, false, 0.76, [1., 1.]), (GRANITE, false, 0.76, [1., 1.])];
+/// Cut stone on the squares. "granite" itself is a floor of the halls.
+const GRANITE: Mat = mat("granite-open");
 /// The upper side of the canopies of a station. The rest of "base" stands below them.
 pub const ROOF: Mat = mat("roof-open");
 /// Tactile paving on platforms in the open. "bumps", "ribs" and "door-studs" lie in halls as well.
@@ -15,6 +20,7 @@ pub const STUDS: Mat = mat("studs-open");
 /// Called once "cement" itself is there.
 pub(super) fn load(kit: &Surfaces) {
     if !WEB_LOOK {
+        kit.set("granite-open", kit.material(Mat::GRANITE).plain_copy());
         kit.set("cement-open", kit.material(Mat::CEMENT).plain_copy());
         kit.set("roof-open", kit.material(Mat::BASE).plain_copy());
     }
@@ -22,6 +28,10 @@ pub(super) fn load(kit: &Surfaces) {
 /// The material to use in place of "cement" for what is seen from above in the open.
 pub(super) fn cement(b: &Batch) -> Mat {
     if b.kit.has(OPEN) { OPEN } else { Mat::CEMENT }
+}
+/// The material to use in place of "granite" for stones under the sky.
+pub(super) fn granite(b: &Batch) -> Mat {
+    if b.kit.has(GRANITE) { GRANITE } else { Mat::GRANITE }
 }
 /// The material to use in place of "base" for the sheets of a canopy seen from above.
 pub(super) fn roof(b: &Batch) -> Mat {

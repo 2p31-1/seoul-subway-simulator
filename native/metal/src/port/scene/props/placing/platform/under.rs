@@ -19,6 +19,7 @@ use crate::scene::stations::platform_form::{Form, Leaning, wall_runs};
 use crate::scene::stations::platform_lift::platform_lift;
 use crate::scene::stations::tower_cooler::tower_cooler;
 use crate::scene::stations::transfer_piers::pier_row;
+use crate::scene::stations::wall_patterns::stands_out;
 use crate::scene::stations::wall_safety::hand_lamps;
 
 pub(super) const RED: u32 = 0xb5202a;
@@ -404,6 +405,22 @@ fn beside(taken: &[[f64; 2]], boards: &[f64], half: f64, least: f64, room: f64) 
         })
         .collect()
 }
+/// Whether there is a pilaster in every joint of the wall, as at Euljiro 4-ga.
+fn pilasters(line: &str, stop: &str) -> bool {
+    [0.5, 1.5].iter().all(|n| stands_out(line, stop, 1., n * BAY) > 0.)
+}
+/// The pilasters beside the name boards. They leave no other room there, so a thing hangs
+/// before one of them, est.
+fn before_piers(taken: &[[f64; 2]], boards: &[f64], half: f64, least: f64, room: f64) -> Vec<Site> {
+    let sides = boards.iter().flat_map(|&board| [(board, -1.), (board, 1.)]);
+    sides
+        .filter_map(|(board, s)| {
+            let rest: Vec<[f64; 2]> = taken.iter().copied().filter(|[from, to]| js::abs(from + to - 2. * board) > 0.01).collect();
+            let u = board + s * BAY / 2.;
+            free(&rest, half, least, u, room).then_some(Site { u, board })
+        })
+        .collect()
+}
 /// The places right under a name board. The board itself is all that may be there.
 fn below(taken: &[[f64; 2]], boards: &[f64], half: f64, least: f64, room: f64, [board, bench]: [f64; 2]) -> Vec<Site> {
     let clear = |&u: &f64| {
@@ -430,6 +447,10 @@ fn settle(
     list: &[(Thing, f64)],
     open: &dyn Fn(f64, f64) -> bool,
 ) -> Vec<(Thing, f64)> {
+    /// From the end of a board to the middle of what stands beside it.
+    const BESIDE: f64 = 1.6;
+    // Every other board of these has lamps and a hydrant beside it.
+    let late = matches!(line, "K5" | "K5M" | "K6" | "K7" | "K8");
     let least = nearest(line, stop);
     let boards = boards(two, half);
     let mut full = taken(line, stop, half, sides);
@@ -438,7 +459,8 @@ fn settle(
     for (i, &(thing, near)) in list.iter().enumerate() {
         let room = thing.half();
         let by = |room: f64| -> Vec<Site> {
-            let all: Vec<Site> = beside(&full, &boards, half, least, room).into_iter().filter(|site| open(site.u, room)).collect();
+            let find = if pilasters(line, stop) { before_piers } else { beside };
+            let all: Vec<Site> = find(&full, &boards, half, least, room).into_iter().filter(|site| open(site.u, room)).collect();
             // Five more metres at either end only where a short platform has no other place.
             let inner: Vec<Site> = all.iter().copied().filter(|site| js::abs(site.u) + room <= half - 8.).collect();
             if inner.is_empty() { all } else { inner }
@@ -458,7 +480,16 @@ fn settle(
             let across = list.get(i + 1).filter(|next| next.1 == NEXT).map_or(vec![], |next| by(next.0.half()));
             let pair = |site: &Site| across.iter().any(|q| q.board == site.board && (q.u - q.board) * (site.u - site.board) < 0.);
             let pairs: Vec<Site> = all.iter().copied().filter(pair).collect();
-            drawn(if pairs.is_empty() { all } else { pairs })
+            let site = drawn(if pairs.is_empty() { all.clone() } else { pairs });
+            // Where trains of both directions see one model, a chart of the other direction
+            // may keep it too far from a narrow board. Then it goes to the nearest other one.
+            let close = |site: &Site| two || late || js::abs(site.u - site.board) - sides.board / 2. <= BESIDE;
+            match site {
+                Some(far) if !close(&far) => {
+                    all.into_iter().filter(close).min_by(|p, q| js::abs(p.u - far.u).total_cmp(&js::abs(q.u - far.u))).or(site)
+                }
+                _ => site,
+            }
         } else {
             place(&full, half, least, near, room).map(|u| {
                 let board = boards.iter().copied().min_by(|p, q| js::abs(p - u).total_cmp(&js::abs(q - u)));
@@ -503,7 +534,7 @@ pub(crate) fn fit(b: &Batch, st: &Platform, sides: &Sides) {
             let Some(run) = runs.iter().find(|run| d - room > run.a && d + room < run.z) else { continue };
             let lean = sides.form.is_some_and(|form| form.tilt);
             // Where the wall leans in, a thing is as far out as the wall at its head.
-            let x = run.x + s * sides.lean.map_or(0., |lean| lean.at(thing.head()));
+            let x = run.x + s * (sides.lean.map_or(0., |lean| lean.at(thing.head())) + stands_out(line, stop, b.course.dir, u));
             draw(b, thing, d, x, s, sides.floor, lean);
         }
     }
@@ -885,6 +916,21 @@ mod tests {
         for (code, count) in (201..445).flat_map(|code| (3..40).map(move |count| (code, count))) {
             assert_ne!(lot(&code.to_string(), count), lot(&(code + 1).to_string(), count), "{code} of {count}");
         }
+    }
+    /// The lamps of Euljiro 4-ga hang before the pilasters, with their whole width.
+    #[test]
+    fn the_lamps_hang_before_a_pilaster() {
+        for half in [100_f64, 105_f64, 112_f64] {
+            let sides = Sides { form: None, walls: [0.; 2], ends: [-half, half], floor: 0., board: 4.16, lockers: [-25.85, 30.55], lean: None };
+            let found = settle(("K2", "204"), true, half, &sides, things("K2", "204"), &|_, _| true);
+            assert_eq!(found.len(), 1);
+            for (thing, u) in found {
+                for side in [-1_f64, 0_f64, 1_f64] {
+                    assert!(stands_out("K2", "204", 1_f64, u + side * (thing.half() - 0.05_f64)) > 0.1_f64, "{half}: {u:.2}");
+                }
+            }
+        }
+        assert!(pilasters("K2", "204") && !pilasters("K2", "242") && !pilasters("K2", "240") && !pilasters("K2", "205"));
     }
     /// Every wall has its things. They are at the same spot on the ground from
     /// either direction, away from the stairs and the doors, and in nothing else.

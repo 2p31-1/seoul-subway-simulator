@@ -215,6 +215,18 @@ pub fn wall_pattern(route: &str, id: &str, dir: f64) -> Option<&'static WallPatt
     find(dir as i8).or_else(|| find(0))
 }
 
+/// How far a pilaster with ribs stands off the wall at a place, `at` metres from the middle
+/// of the platform in the direction of the first course, and nothing where there is none.
+pub fn stands_out(route: &str, id: &str, dir: f64, at: f64) -> f64 {
+    let Some(pattern) = wall_pattern(route, id, dir) else { return 0. };
+    let deep = pattern.layers.iter().enumerate().filter_map(|(order, layer)| {
+        let Shape::Pier { width, every, at: places, names: false, ribs: Some(ribs), .. } = &layer.shape else { return None };
+        let on = places.iter().any(|o| js::abs(at - o - js::round((at - o) / every) * every) < width / 2.);
+        on.then(|| 0.007 + 0.003 * order as f64 + ribs.depth)
+    });
+    deep.fold(0., js::max)
+}
+
 /// Height and length of one tile on each kind of wall.
 fn unit(wall: Wall) -> (f64, f64) {
     match wall {

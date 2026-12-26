@@ -10,6 +10,7 @@ mod cuts;
 mod grades;
 mod floating;
 mod gallery;
+mod feeder_survey;
 mod junctions;
 mod pits;
 mod masts;

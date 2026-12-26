@@ -142,12 +142,14 @@ fn map(f: &mut Form, near: bool) {
     }
 }
 
+/// How far the long wall goes on below the ground.
+pub const WALL_FOOT: f64 = 0.45;
 /// 4.2 m long, est., since no picture shows its left end, and 1.85 m high.
 /// Pictures look at the road (#44505), a blue map at the door (#44507).
 fn wall(f: &mut Form, near: bool) {
     let (pink, cap, dark) = (0xd9567c, 0xc5405f, 0x2a2b2f);
     let edge = if near { 0.01 } else { 0. };
-    f.block(MATTE, pink, [0., 0.9 - FOOT / 2., 0.], [4.16, 1.8 + FOOT, 0.26], edge);
+    f.block(MATTE, pink, [0., 0.9 - WALL_FOOT / 2., 0.], [4.16, 1.8 + WALL_FOOT, 0.26], edge);
     f.block(MATTE, cap, [0., 1.81, 0.], [4.22, 0.08, 0.32], edge);
     f.block(GLOSSY, dark, [0., 1.16, 0.131], [3.8, 0.94, 0.012], 0.);
     // Each picture is a sky over land or water.
@@ -273,8 +275,8 @@ fn band(f: &mut Form, near: bool) {
     f.block(GLOSSY, 0x1d3a2d, [0., 1.24, -0.85], [3.32, 0.27, 0.05], 0.);
     let sides = if near { 16 } else { 8 };
     for x in [-1.7, 1.7] {
-        f.rod(METAL, steel, [x - 0.03, 1.5, -0.82], [x + 0.03, 1.5, -0.82], 0.17, sides);
-        f.rod(GLOSSY, 0xe3e6e4, [x - 0.036, 1.5, -0.82], [x + 0.036, 1.5, -0.82], 0.135, sides);
+        f.rod(METAL, steel, [x - 0.03, 1.5, -0.755], [x + 0.03, 1.5, -0.755], 0.17, sides);
+        f.rod(GLOSSY, 0xe3e6e4, [x - 0.036, 1.5, -0.755], [x + 0.036, 1.5, -0.755], 0.135, sides);
         let foot = [[x, 0.16, -0.9], [x, 0.06, -0.84], [x, 0.03, -0.7], [x, 0.03, 0.35]];
         f.tube(METAL, steel, &foot, [0.032; 2], if near { 8 } else { 4 });
     }
@@ -334,7 +336,8 @@ mod tests {
             for lod in [Lod::Near, Lod::Mid] {
                 let [low, high] = mesh(stand, lod).bounds();
                 assert!(low[0] >= -half && high[0] <= half && low[2] >= -deep && high[2] <= deep, "{stand:?} {low:?} {high:?}");
-                assert!(low[1] >= -FOOT - 1e-6 && low[1] < 0. && high[1] < 2.8, "{stand:?} {low:?} {high:?}");
+                let foot = if let Stand::Wall = stand { WALL_FOOT } else { FOOT };
+                assert!(low[1] >= -foot - 1e-6 && low[1] < 0. && high[1] < 2.8, "{stand:?} {low:?} {high:?}");
             }
         }
     }

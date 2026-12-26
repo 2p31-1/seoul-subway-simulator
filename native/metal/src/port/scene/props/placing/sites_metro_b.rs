@@ -14,9 +14,9 @@ pub(super) static METRO_B: &[Square] = &[
     Square { station: "증미", exit: "3", spots: &[(Metro(Cycles(1)), 2., 4.6, Look::Out)] },
     Square { station: "증미", exit: "4", spots: &[(Metro(Cycles(1)), -2.75, 4.4, Look::Out), (Metro(Cycles(1)), -2.75, 7.6, Look::Out)] },
     // Behind the low end of the house (#439).
-    Square { station: "광흥창", exit: "4", spots: &[(Metro(Cycles(3)), -0.1, -9., Look::Left)] },
+    Square { station: "광흥창", exit: "4", spots: &[(Metro(Cycles(3)), -0.3, -10., Look::Left)] },
     // Against the wall on the left (#28407).
-    Square { station: "남성", exit: "1", spots: &[(Metro(Cycles(3)), -2.78, -1.9, Look::Left)] },
+    Square { station: "남성", exit: "1", spots: &[(Metro(Cycles(3)), -5.1, -1.9, Look::Left)] },
     // At the kerb on the left (#1138), beside the lamp on the right (#1141).
     Square { station: "남성", exit: "2", spots: &[(Metro(Cycles(1)), -1.85, 4.5, Look::Out), (Metro(Cycles(1)), -1.85, 6.6, Look::Out)] },
     Square { station: "남성", exit: "3", spots: &[(Metro(Cycles(1)), 2.7, 3.1, Look::Out)] },

@@ -57,7 +57,7 @@ const LEAD: u32 = 0x55585b;
 /// Ways down whose number can be read in the photograph.
 pub(super) static MOUTHS: &[Square] = &[
     // The arched green roof along the left wall (#24886, #30749, #34534).
-    Square { station: "공항화물청사", exit: "2", spots: &[(Rack(2), -3.2, -3.8, Look::Left)] },
+    Square { station: "공항화물청사", exit: "2", spots: &[(Rack(2), -3.8, -4., Look::Left)] },
     // The hedge at the foot of the glass and the cycles before it, behind the
     // pillar on the right (#44333, #24678).
     Square {
@@ -97,7 +97,7 @@ pub(super) static FRONTS: &[Door] = &[
         station: "경기광주",
         at: [24287.84, 18506.06],
         yaw: -0.479,
-        spots: &[(Metro(Extra::Hedge(4)), -14., 4., Look::Out), (Shed(2), -26.4, 6., Look::Out)],
+        spots: &[(Metro(Extra::Hedge(4)), -14., 3.1, Look::Out), (Shed(2), -26.4, 6., Look::Out)],
     },
     // Exit 1. The long roof beyond the right end of the house, its back to
     // the railway (#34526). Which end it is was read from the tracks behind.

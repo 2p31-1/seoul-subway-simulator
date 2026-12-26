@@ -3729,8 +3729,10 @@ impl Core {
             _ => return,
         };
         let d = self.st.d + self.locker_bay(near);
+        // The posters of Ichon reach 0.12 m out behind the machines, est.
+        let out = if line == "Kc" { 0.42 } else { 0.52 };
         for (x, q) in [(self.wall, 1.), (self.far_wall, -1.)] {
-            vendors(&self.batch, d, x + q * 0.42, self.floor, q, &paint, false);
+            vendors(&self.batch, d, x + q * out, self.floor, q, &paint, false);
         }
     }
     /// Joint between two poster bays, clear of route maps and name boards.

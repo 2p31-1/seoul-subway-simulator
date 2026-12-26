@@ -34,15 +34,15 @@ pub(super) static METRO_G: &[Square] = &[
     // Under the sign on the left (#29905).
     Square { station: "이촌", exit: "2", spots: &[(Metro(Cycles(3)), -3., 3.4, Look::Right)] },
     // Behind the sign on the left (#28294).
-    Square { station: "성신여대입구", exit: "2", spots: &[(Metro(Cycles(2)), -3., 1.6, Look::Right)] },
+    Square { station: "성신여대입구", exit: "2", spots: &[(Metro(Cycles(2)), -3.8, 1.6, Look::Out)] },
     // Two on the left before the steps (#20250), here along the road.
     Square { station: "명일", exit: "4", spots: &[(Metro(Cycles(1)), -2., 4.4, Look::Out), (Metro(Cycles(1)), -2., 6.5, Look::Out)] },
     // Against the rail of the road on the left (#18566).
     Square { station: "미사", exit: "2", spots: &[(Metro(Cycles(1)), -3.2, 1.8, Look::Out)] },
     // Behind the sign on the right (#18564).
-    Square { station: "인덕원", exit: "8", spots: &[(Metro(Cycles(2)), 3., -1., Look::Right)] },
-    // Between the wall and the rail on the right (#29814).
-    Square { station: "영등포시장", exit: "4", spots: &[(Metro(Cycles(1)), 2.3, 0., Look::Out)] },
+    Square { station: "인덕원", exit: "8", spots: &[(Metro(Cycles(2)), 3., -1.7, Look::Right)] },
+    // Beside the steps on the right, before the sign pillar (#29814).
+    Square { station: "영등포시장", exit: "4", spots: &[(Metro(Cycles(1)), 2.45, 1.1, Look::Out)] },
     // Between the wall and the road on the right (#18573).
     Square { station: "작전", exit: "1", spots: &[(Metro(Cycles(3)), 2.8, -2., Look::Right)] },
     // Between the sign and the wall on the left (#19018).

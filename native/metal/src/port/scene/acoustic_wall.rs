@@ -402,7 +402,8 @@ pub(super) fn bays_of(
                 (true, false) => 0.5,
                 (true, true) => 1.,
                 (false, false) => 2.,
-                (false, true) => bay,
+                // One piece. A bay's own length can come out a hair longer than itself.
+                (false, true) => bay * 2.,
             };
             b.sweep_with(key, from, to, line, color, tile, step, o);
         };
@@ -442,7 +443,9 @@ pub(super) fn bays_of(
                             b.quad(key, p(-1., -1.), p(1., -1.), p(1., 1.), p(-1., 1.), mix(color, k), 1.);
                         };
                         strip(if b.back() { to } else { from }, (low + high) / 2., tall, 0.018, 0.62);
-                        strip(mid, high - 1.2, 0.014, bay, 0.74);
+                        if high - 1.2 > low + 0.02 {
+                            strip(mid, high - 1.2, 0.014, bay, 0.74);
+                        }
                         for h in [0.35, 0.95, 1.55] {
                             for t in [0.2, 0.5, 0.8] {
                                 if high - h > low + 0.2 {

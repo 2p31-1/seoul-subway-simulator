@@ -143,13 +143,22 @@ pub fn post(line: &str, name: &str, way: f64, own: bool) -> Option<&'static Post
 /// it is 103 m, as seen, beyond the platform that is drawn. At Bubal the loop is 5.7 m from
 /// the running road at the signal. At Cheongpyeong the pictures give 210 m, and a photograph
 /// (Commons, Track of Cheongpyeong Station for Seongbuk) 230 m from the same points.
-const STARTING: [(&str, &str, f64, f64); 6] = [
+///
+/// Gimyujeong, Sareung, Toegyewon, Samdong and Gonjiam are fitted to the points of the map
+/// as well, and Icheon to the end of its platform, within 25 m.
+const STARTING: [(&str, &str, f64, f64); 12] = [
     ("Kf", "춘천", -1., 223.),
     ("Kf", "가평", -1., 248.),
     ("Kf", "가평", 1., 248.),
     ("Kf", "청평", -1., 215.),
     ("Kf", "평내호평", -1., 188.),
     ("Kh", "부발", 1., 165.),
+    ("Kf", "김유정", -1., 270.),
+    ("Kf", "사릉", -1., 245.),
+    ("Kf", "퇴계원", -1., 275.),
+    ("Kh", "삼동", 1., 155.),
+    ("Kh", "곤지암", 1., 145.),
+    ("Kh", "이천", 1., 190.),
 ];
 /// Whether they stand there. A train is held at the platform only by a signal within 30 m
 /// (`Signals::held`). Before these it would close its doors, leave on red and stop out on the

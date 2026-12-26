@@ -113,7 +113,7 @@ pub(super) static METRO: &[Square] = &[
         spots: &[
             (Metro(Lamp(WHITE)), -2.6, -1.3, Look::Right),
             (Metro(Lamp(WHITE)), 2.6, -1.3, Look::Left),
-            (Metro(Bed(4)), 4.2, 4., Look::Left),
+            (Metro(Bed(4)), 4.8, 4., Look::Left),
         ],
     },
     // The same lamps, the hedge on the left (#2567).
@@ -231,7 +231,7 @@ pub(super) static METRO: &[Square] = &[
     // Before the door on the right (#5705).
     Square { station: "춘의", exit: "5", spots: &[(Metro(Bins), 1.6, 5.7, Look::Left)] },
     // From the corner of the house to the right (#29917).
-    Square { station: "양재", exit: "5", spots: &[(Metro(Hedge(3)), 4.2, -0.9, Look::Out)] },
+    Square { station: "양재", exit: "5", spots: &[(Metro(Hedge(3)), 5., 0., Look::Out)] },
     // Two on the left (#3733). People stand before the tables.
     Square { station: "불광", exit: "7", spots: &[(Metro(Parasol), -5., 2.4, Look::Out), (Metro(Parasol), -4.2, -4.5, Look::Out)] },
     // The same lamp at the corner and cycles behind it (#488, #3281, #3282).
@@ -285,9 +285,9 @@ pub(super) static METRO: &[Square] = &[
     // Behind the pillar on the left (#28581) and a row along the wall on the
     // right (#28582).
     Square { station: "삼성", exit: "6", spots: &[(Metro(Cycles(1)), -2.78, -1.7, Look::Left)] },
-    Square { station: "삼성", exit: "5", spots: &[(Metro(Cycles(4)), 2.78, -2.6, Look::Right)] },
+    Square { station: "삼성", exit: "5", spots: &[(Metro(Cycles(4)), 3.38, -3., Look::Right)] },
     // Shrubs between the wall and the road (#28550).
-    Square { station: "논현", exit: "5", spots: &[(Metro(Bed(3)), 2.6, -2.6, Look::Right)] },
+    Square { station: "논현", exit: "5", spots: &[(Metro(Bed(3)), 3.4, -2.6, Look::Right)] },
     // At the kerb, left of the steps (#29607).
     Square { station: "청담", exit: "12", spots: &[(Metro(Tub), -1., 4.9, Look::Out)] },
     // At the corner on the right (#4691).
@@ -297,9 +297,9 @@ pub(super) static METRO: &[Square] = &[
     // Hired ones along the wall on the left (#2028, #30294).
     Square { station: "독립문", exit: "3-1", spots: &[(Metro(Cycles(8)), -2.78, -4.2, Look::Left)] },
     // At the far end of the wall on the left (#28543).
-    Square { station: "을지로입구", exit: "7", spots: &[(Metro(Cycles(5)), -2.78, -6.2, Look::Left)] },
+    Square { station: "을지로입구", exit: "7", spots: &[(Metro(Cycles(5)), -4.38, -6.2, Look::Left)] },
     // Across the path on the right (#28545), here without its dark wall.
-    Square { station: "을지로입구", exit: "8", spots: &[(Metro(Hedge(5)), 3.7, 0., Look::Left)] },
+    Square { station: "을지로입구", exit: "8", spots: &[(Metro(Hedge(5)), 5., 0., Look::Left)] },
     // Against the rail of the road (#5709, #5711), turned along it.
     Square { station: "마두", exit: "5", spots: &[(Metro(Cycles(1)), 3.35, 1.2, Look::Out)] },
     Square { station: "마두", exit: "1", spots: &[(Metro(Cycles(1)), 8.6, 1.2, Look::Out), (Metro(Bell), 8.6, -1.2, Look::Left)] },
@@ -331,7 +331,7 @@ pub(super) static METRO: &[Square] = &[
     Square { station: "신정네거리", exit: "2", spots: &[(Metro(Rainbow), 3.1, -2.4, Look::Out)] },
     // At the corner on the left (#29841) and beyond the far wall (#1180).
     Square { station: "송정", exit: "3", spots: &[(Metro(Cycles(1)), -2.3, -2.2, Look::Out)] },
-    Square { station: "송정", exit: "1", spots: &[(Metro(Cycles(3)), -0.7, -8.8, Look::Door)] },
+    Square { station: "송정", exit: "1", spots: &[(Metro(Cycles(3)), -1.7, -11.2, Look::Door)] },
     // At the kerb, left of the steps (#29391).
     Square { station: "사당", exit: "14", spots: &[(Metro(Stub), -1.8, 3.4, Look::Out)] },
     // The lamp and a bush at the kerb, a low row along the wall on the right
@@ -353,7 +353,7 @@ pub(super) static METRO: &[Square] = &[
     // From the pillar to the left (#4709).
     Square { station: "혜화", exit: "3", spots: &[(Metro(Hedge(3)), -4.6, -1.5, Look::Out)] },
     // At the far end of the wall on the left (#30054).
-    Square { station: "미아", exit: "3", spots: &[(Metro(Cycles(3)), -2.78, -6.4, Look::Left)] },
+    Square { station: "미아", exit: "3", spots: &[(Metro(Cycles(3)), -2.2, -8.8, Look::Out)] },
     // Hired ones at both ends of an empty rack on the left (#28542).
     Square {
         station: "금호",
@@ -479,13 +479,13 @@ impl Extra {
             _ => None,
         }
     }
-    /// Draws one part. The cycles have a function of their own.
     /// A hedge or a bed along the slope. `pose` says where it is and takes whether it
     /// looks to the back.
     pub(super) fn lie(self, b: &Batch, pose: impl Fn(bool) -> Matrix4, seed: u32, lod: Lod) {
         let tint = if let Hedge(_) = self { shade(seed) } else { 0xffffff };
         self.mesh(lod, self.form(seed)).stained(b, &pose(self.turn(seed) != 0.), tint);
     }
+    /// Draws one part. The cycles have a function of their own.
     pub(super) fn draw(self, b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod) {
         let made = self.mesh(lod, self.form(seed));
         let yaw = yaw + self.turn(seed);
@@ -841,6 +841,19 @@ mod tests {
         }
         assert!(pillars > 1000_usize, "{pillars}");
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The sign pillars of these exits stand on the right in photographs (#30023,
+    /// #18564, #29814). The things there leave them that place.
+    #[test]
+    fn pillars_on_the_right_have_their_place() {
+        for (station, exit) in [("인덕원", "1"), ("인덕원", "8"), ("영등포시장", "4")] {
+            let e = entrances().find(|e| e.station == station && e.exit == exit).unwrap();
+            let (s, c) = js::sin_cos(e.yaw);
+            // As `pole_place` has it. Someone who walks in has the local -u on the right.
+            let [u, v] = [-e.width / 2. - 0.55_f64, -e.length / 2. + 0.45_f64];
+            assert!(!taken(e.x + c * u + s * v, e.z - s * u + c * v, 0.3_f64), "{station} {exit}");
+        }
     }
 
     /// The table has the finishes that the weather leaves alone, the parasol has not.

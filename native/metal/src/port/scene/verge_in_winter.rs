@@ -5,6 +5,8 @@ use super::gyeongwon_verge::gyeongwon_verge;
 use super::season::{dress, season};
 use super::seoul_facades::load_seoul_trees;
 use super::stations::baegun_cutting::baegun_cutting;
+use super::verge::{Barrier, barrier, barriers};
+use super::way::outer_axis;
 use super::weather::WeatherEffects;
 use crate::course::Course;
 use crate::material::{Mat, Param, Surfaces, WEB_LOOK, mat};
@@ -102,6 +104,27 @@ fn ivy_is_the_same_both_ways() {
     };
     let (hall, far) = (edge(-20.0_f64, 10.0_f64), edge(70.0_f64, 100.0_f64));
     assert!(hall.0 > far.0 + 1.0_f64 && hall.1 > 0.3_f64, "{hall:?} and {far:?}");
+}
+
+/// The creeper south of the tracks before Oido is not one print over and over.
+#[test]
+fn the_creeper_on_a_fence_changes_along_it() {
+    if WEB_LOOK {
+        return;
+    }
+    let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+    let kit = kit();
+    for c in ways(&data, "K4") {
+        let run = barriers(&c, 0.0_f64, c.length).into_iter().find(|r| r.style == "ivyBank").unwrap();
+        let b = Batch::new(&c, &kit, "");
+        let part = Barrier { z: run.z.min(run.a + 80.0_f64), ..run };
+        barrier(&b, &part, run.side, &|d| outer_axis(&c, d, run.side), None);
+        let all = leaves(b, &c, run.a, CREEPER);
+        let top = all.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max);
+        let row: Vec<f64> = all.iter().filter(|p| p[1] > top - 0.05_f64).map(|p| p[3]).collect();
+        let (least, most) = (row.iter().copied().fold(f64::INFINITY, f64::min), row.iter().copied().fold(0.0_f64, f64::max));
+        assert!(row.len() > 10_usize && most > least * 1.1_f64, "{:+} {} {least:.3} {most:.3}", c.dir, row.len());
+    }
 }
 
 /// The web has neither, so the default run only sees that nothing changes there.
