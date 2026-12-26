@@ -1383,7 +1383,7 @@ impl Simulation {
         if self.radio.as_ref().is_some_and(|r| r.no_power(self.elapsed)) {
             a = js::min(a, rolling);
         }
-        let ice = js::min(1.36, grip);
+        let ice = js::min(line.drive.forced, grip);
         let hold = self.signals.as_mut().map_or(Hold::None, |s| s.guard(dt, self.notch, ice, auto, &self.effort.kind));
         match hold {
             Hold::None => (),
