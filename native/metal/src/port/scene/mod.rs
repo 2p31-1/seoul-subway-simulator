@@ -206,6 +206,7 @@ pub mod road_meet;
 pub mod road_models;
 pub mod road_network;
 pub mod road_over;
+mod road_piers;
 pub mod road_rail;
 pub mod road_signs;
 pub mod sign_sizes;

@@ -18,6 +18,7 @@ use super::road_corner::{self, corners, footway, Corner};
 use super::road_signs::{junction_sign, road_destination};
 use super::road_meet::{rest, Meets, Meeting, LINE_WIDTH, ZEBRA};
 use super::road_network::{Cell, Road, RoadId, RoadNetwork};
+use super::road_piers::{pier, stands};
 use super::road_rail::{rail_crossing, stop_for_trains};
 use super::road_traffic::{lanes, LaneGate, RoadSpan, Rule, TrafficLane};
 use super::seoul_facades::tree;
@@ -418,19 +419,15 @@ impl Builder<'_> {
             && !far_bridge_deck(row, course)
             && !oksu_pier(pavement, row, a, b, land)
         {
-            let foot = js::min(js::min(a, b), ground);
-            if h > foot + 0.79
-                && open
-                && let Some(d) = dongho_pier(row, length)
-                // Not between the rails of a side track.
-                && let Some(d) = [d, length * 0.18, length * 0.82].into_iter().find(|&d| {
-                    let p = at(d, 0., 0.);
-                    grade.tracks.below(p.x, p.z, width * 0.58, 1.85, -yaw) == f64::NEG_INFINITY
-                })
-            {
-                let pier = at(d, 0., 0.);
-                let (y, tall) = ((pier.y + foot - 1.) * 0.5, pier.y - foot + 0.4);
-                pavement.block(Mat::CEMENT, pier.x, y, pier.z, width * 0.58, tall, 1.85, 0xa29e95, yaw);
+            // 동호대교 어귀는 자리를 따로 정해 두었다.
+            let set = dongho_pier(row, length);
+            let places = if set == Some(length * 0.5) { stands(row, grade, yaw) } else { set.into_iter().collect() };
+            for d in places.into_iter().filter(|_| open) {
+                let top = at(d, 0., 0.);
+                let foot = js::min(top.y, land.ground(top.x, top.z));
+                if top.y > foot + 0.79 {
+                    pier(pavement, top, foot, width, yaw);
+                }
             }
         }
         if overpass && !filled {
