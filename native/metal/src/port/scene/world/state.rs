@@ -22,13 +22,18 @@ pub fn motion(sim: &Simulation) -> Motion {
         incident: sim.derailment.as_ref().map(|d| d.elapsed),
     }
 }
+/// The station where the trip ends; none on the circle, for a train that goes
+/// round again.
+fn last(sim: &Simulation) -> usize {
+    if sim.goes_round() { usize::MAX } else { sim.last }
+}
 pub fn signals<'a>(sim: &'a Simulation, estimates: &'a Estimates) -> SignalState<'a> {
     SignalState {
         course: &sim.course,
         service: sim.plan.service.as_deref(),
         service_time: sim.service_time(),
         position: sim.position,
-        last: sim.last,
+        last: last(sim),
         estimates,
         signals: sim.signals.as_ref(),
     }
@@ -49,6 +54,7 @@ pub fn board(sim: &Simulation) -> BoardInput<'_> {
         current: sim.current,
         target: sim.target,
         last: sim.last,
+        round: sim.goes_round(),
         calls: &sim.calls,
         service: sim.plan.service.as_deref(),
         service_time: sim.service_time(),
@@ -73,7 +79,7 @@ pub fn boarding(sim: &Simulation) -> boarding::Motion<'_> {
             speed: sim.speed,
             position: sim.position,
             current: sim.current,
-            last: sim.last,
+            last: last(sim),
         },
         target: sim.target,
         course: &sim.course,

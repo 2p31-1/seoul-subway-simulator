@@ -3,12 +3,14 @@ use crate::canvas::{Align, Baseline, Font, Pen, Stack, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, Material, Side, mat};
+use crate::material::{Mat, Material, Side, WEB_LOOK, mat};
 use crate::scene::geometry::*;
 use crate::scene::gyeongwon_station::gwe_parked;
 use crate::scene::road_models::RoadVehicle;
 use crate::scene::seoul_facades::tree;
 use crate::scene::gyeongwon_yard::gyeongwon_extra;
+use crate::scene::stations::neighbour::bush_beside;
+use crate::scene::open_concrete::cement;
 use crate::scene::verge::{VergeLand, creeper as leaves, grass_clump, verge_land};
 use crate::scene::way::gap_at;
 use crate::seoul::noise::CREEPER;
@@ -103,7 +105,7 @@ const STRIPS: &[Verge] = &[
     Verge { code: "K112", start: -416., end: -270., side: -1., ..STRIP },
     Verge { code: "K112", start: -681., end: -577., side: 1., offset: Some(WORK_FENCE), wall: Some(Wall::Screen), ..STRIP },
     Verge { code: "K112", start: -577., end: -552., side: 1., offset: Some(WORK_FENCE), wall: Some(Wall::Mesh), ..STRIP },
-    // Dry-laid stone revetment behind the grass past the church (59661).
+    // Dry-laid stones in two heaps behind the grass past the church (59661).
     Verge { code: "K112", start: -550., end: -484., side: 1., offset: Some(12.4), stones: true, ..STRIP },
     Verge { code: "K112", start: -481., end: -454., side: 1., offset: Some(WORK_FENCE), ..STRIP },
     Verge { code: "K112", start: -337., end: -112., side: 1., offset: Some(35.8), wall: Some(Wall::Blue), ..STRIP },
@@ -182,7 +184,17 @@ fn creeper(b: &Batch) -> Mat {
     }
     let map = canvas_map(384., 1024., draw_ivy).repeating();
     b.kit.set("Gyeongwon ivy", super::season::grass(Material { map: Some(Arc::new(map)), alpha_test: 0.39, roughness: 1., ..Material::standard() }));
+    // The wall is drawn with the copy that has vertex colours, which leaves the season out.
+    if !WEB_LOOK {
+        b.kit.edit(key, true, |m| *m = super::season::grass(m.clone()));
+    }
     key
+}
+
+/// How far the shoots `u` metres from the station hang, of the longest. The print comes round
+/// every 5 m, this does not. An estimate, no photograph shows the wall.
+fn fall(u: f64) -> f64 {
+    0.8 + 0.1 * js::sin(u * 0.21) + 0.06 * js::sin(u * 0.083 + 1.3) + 0.04 * js::sin(u * 0.57 + 0.4)
 }
 
 /// Section of the overgrown bank past Yongsan, offsets from its foot.
@@ -197,6 +209,12 @@ fn bank_top(o: f64) -> f64 {
     -1.
 }
 
+/// Share of the full height `u` metres along the stones of 59661: a heap with a steep near
+/// end that has slumped at the far one, a gap, and a lower one. Lengths are estimates.
+fn stone_heaps(u: f64) -> f64 {
+    let heap = |a: f64, z: f64, near: f64, far: f64| js::max(0., js::min_of([1., (u - a) / near, (z - u) / far]));
+    js::max(heap(5., 37., 0.9, 9.), 0.8 * heap(41., 64., 5., 2.))
+}
 fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
     let c = &b.course;
     let s = c.dir;
@@ -329,6 +347,8 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
         }
         if !blue {
             let vine = creeper(b);
+            let top = height - 0.22;
+            let hang = |d: f64, _: f64, y: f64| if y < top - 0.1 { top + (y - top) * fall(along(d)) } else { y };
             b.sweep_with(
                 vine,
                 lo,
@@ -337,7 +357,13 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
                 0xffffff,
                 5.,
                 1.7,
-                Sweep { shift: Some(&anchor), uv_origin: st.d, ..Sweep::default() },
+                Sweep {
+                    shift: Some(&anchor),
+                    uv_origin: st.d,
+                    back: b.back(),
+                    height: if WEB_LOOK { None } else { Some(&hang) },
+                    ..Sweep::default()
+                },
             );
         }
         let start = js::min(along(lo), along(hi));
@@ -370,10 +396,10 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
         let rise = |d: f64, _: f64, y: f64| if y <= -0.6 { y } else { -0.6 + (y + 0.6) * ramp(along(d)) };
         // Leaves cover all of the slope.
         leaves(b);
-        let form = Sweep { shift: Some(&foot), uv_origin: st.d, height: Some(&rise), ..Sweep::default() };
+        let form = Sweep { shift: Some(&foot), uv_origin: st.d, back: b.back(), height: Some(&rise), ..Sweep::default() };
         b.sweep_with(CREEPER, lo, hi, &profile(&BANK), 0xb9c69a, 3., 4., form);
         let fence = |d: f64| outer(d) + sign * 9.2;
-        let form = || Sweep { shift: Some(&fence), uv_origin: st.d, height: Some(&rise), ..Sweep::default() };
+        let form = || Sweep { shift: Some(&fence), uv_origin: st.d, back: b.back(), height: Some(&rise), ..Sweep::default() };
         let name = "Gyeongwon crest";
         if !b.kit.has(mat(name)) {
             b.kit.set(
@@ -405,36 +431,34 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
         }
     }
     if strip.stones {
-        // Seven courses, each set back a little, slumped halfway along. Loose
-        // blocks stand proud of a dark core.
-        let top = |d: f64| {
-            let u = along(d) - strip.start;
-            js::min_of([1., u / 3., (strip.end - strip.start - u) / 3.]) * (1. - 0.42 * js::exp(-js::pow((u - 37.) / 4.5, 2.)))
-        };
+        // Ten courses, each set back a little. Loose blocks stand proud of a dark core.
+        const COURSES: usize = 10;
+        const COURSE: f64 = 0.231;
+        let top = |d: f64| stone_heaps(along(d) - strip.start);
         let slump = |d: f64, _: f64, h: f64| -0.75 + (h + 0.75) * js::max(0.03, top(d));
-        let form = || Sweep { shift: Some(&anchor), uv_origin: st.d, height: Some(&slump), ..Sweep::default() };
-        for i in 0..7 {
+        let form = || Sweep { shift: Some(&anchor), uv_origin: st.d, back: b.back(), height: Some(&slump), ..Sweep::default() };
+        for i in 0..COURSES {
             let k = i as f64;
-            let (o, y) = (sign * k * 0.11, -0.75 + k * 0.33);
-            let mut course = [P(o, y), P(o, y + 0.31), P(o + sign * 0.13, y + 0.33)];
+            let (o, y) = (sign * k * 0.077, -0.75 + k * COURSE);
+            let mut course = [P(o, y), P(o, y + COURSE - 0.02), P(o + sign * 0.1, y + COURSE)];
             if sign <= 0. {
                 course.reverse();
             }
-            b.sweep_with(Mat::CEMENT, lo, hi, &course, 0x868880, 1.1, 3., form());
+            b.sweep_with(cement(b), lo, hi, &course, 0x868880, 1.1, 3., form());
         }
         let last = js::max(along(lo), along(hi));
         let blocks = js::range(js::floor(js::min(along(lo), along(hi)) / 0.86), f64::INFINITY).take_while(|n| n * 0.86 < last);
-        for (n, i) in blocks.flat_map(|n| (0..7).map(move |i| (n, i as f64))) {
-            let rng = random(js::imul((n * 7. + i) as i32, js::to_int32(2654435761.)) as f64);
+        for (n, i) in blocks.flat_map(|n| (0..COURSES).map(move |i| (n, i as f64))) {
+            let rng = random(js::imul((n * COURSES as f64 + i) as i32, js::to_int32(2654435761.)) as f64);
             let d = st.d + s * (n + i % 2. * 0.5) * 0.86;
             let k = js::max(0.03, top(d));
-            if d < lo || d >= hi || rng.next() < 0.05 {
+            if d < lo || d >= hi || k < 0.12 || rng.next() < 0.05 {
                 continue;
             }
             let grey = 0xa4 + js::floor(rng.next() * 52.) as u32;
-            let x = anchor(d) + sign * (i * 0.11 + 0.06 - rng.next() * 0.09);
-            let (y, long) = (-0.75 + (i + 0.5) * 0.33 * k, 0.68 + rng.next() * 0.16);
-            b.box_(Mat::CEMENT, d, x, y, 0.26, 0.27 * k, long, grey << 16 | (grey + 1) << 8 | (grey - 5));
+            let x = anchor(d) + sign * (i * 0.077 + 0.06 - rng.next() * if k < 0.9 { 0.2 } else { 0.07 });
+            let (y, long) = (-0.75 + (i + 0.5) * COURSE * k, 0.62 + rng.next() * 0.2);
+            b.box_(cement(b), d, x, y, 0.26, (COURSE - 0.045) * k, long, grey << 16 | (grey + 1) << 8 | (grey - 5));
         }
         leaves(b);
         b.sweep_with(CREEPER, lo, hi, &profile(&[[0.72, 1.52], [3.6, 1.7], [4.4, -1.2]]), 0xb9c69a, 3., 4., form());
@@ -443,7 +467,7 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
         // Low grass and weeds from the ballast to the foot of the viaduct.
         leaves(b);
         let (far, edge) = if strip.hedge { (7.3, 7.6) } else { (8.4, 8.8) };
-        let form = Sweep { shift: Some(&outer), uv_origin: st.d, ..Sweep::default() };
+        let form = Sweep { shift: Some(&outer), uv_origin: st.d, back: b.back(), ..Sweep::default() };
         b.sweep_with(CREEPER, lo, hi, &profile(&[[2.5, -0.62], [3.2, -0.56], [far, -0.56], [edge, -1.4]]), 0xc4d08e, 1.3, 4., form);
     }
     let low = js::min(along(lo), along(hi));
@@ -458,6 +482,15 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
         let patch = 0.47 + 0.27 * js::sin(n * 0.157) + 0.24 * js::sin(n * 0.43) + 0.11 * js::cos(n * 0.84);
         // The roads of the yards cross these strips. Nothing grows between their rails.
         let free = |at: f64, x: f64| gyeongwon_extra(c, at).iter().all(|q| js::abs(x - q) > 2.);
+        // No twig of a bush reaches a train on the mains or on these roads.
+        let bush = |at: f64, x: f64, y: f64, height: f64, width: f64| {
+            let near = gyeongwon_extra(c, at).iter().fold(f64::INFINITY, |near, q| js::min(near, js::abs(x - q)));
+            let fit = bush_beside(c, at, x, js::min(width, (near - 1.65) / 0.95)).filter(|w| *w > 0.6);
+            if let Some(width) = fit {
+                let p = b.coord(at, x, y);
+                tree(b, p.x, p.y, p.z, height, &rng, width, true);
+            }
+        };
         let tuft = |step: f64, k: f64, x: f64, y: f64, height: f64| {
             if free(d + step * k, x) {
                 grass_clump(b, d + step * k, x, y, height, &rng);
@@ -472,8 +505,7 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
                 // Crowns stand on the slope itself, `tree` sinks low thickets.
                 let q = o + rng.next() * 0.9;
                 let h = 0.9 + js::pow(rng.next(), 2.) * 1.2;
-                let p = b.coord(d + rng.next(), outer(d) + sign * (2.7 + q), -0.6 + (bank_top(q) + 0.6) * k + h * 0.14);
-                tree(b, p.x, p.y, p.z, h, &rng, 1.9 + rng.next() * 1.3, true);
+                bush(d + rng.next(), outer(d) + sign * (2.7 + q), -0.6 + (bank_top(q) + 0.6) * k + h * 0.14, h, 1.9 + rng.next() * 1.3);
             }
             if n % 7. == 0. {
                 // Round street trees and pines behind the fence.
@@ -494,8 +526,8 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             }
             if rng.next() < 0.3 {
                 let out = if rng.next() < 0.6 { 1.6 + rng.next() * 1.6 } else { -0.5 };
-                let p = b.coord(d, anchor(d) + sign * out, if rng.next() < 0.6 { 1.4 } else { -0.6 });
-                tree(b, p.x, p.y, p.z, 0.9 + rng.next() * 1.1, &rng, 1.7 + rng.next() * 1.3, true);
+                let y = if rng.next() < 0.6 { -0.6 + 2. * stone_heaps(along(d) - strip.start) } else { -0.6 };
+                bush(d, anchor(d) + sign * out, y, 0.9 + rng.next() * 1.1, 1.7 + rng.next() * 1.3);
             }
             // Broad crowns over the wall, in front of the flats.
             if n % 6. == 0. {
@@ -512,9 +544,9 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             let grown = js::min(1., (along(d) - strip.start) / 90.);
             for k in [0., 0.5] {
                 if rng.next() < 0.62 + 0.3 * grown {
-                    let p = b.coord(d + k, outer(d) + sign * (4.6 + rng.next() * 1.5), -0.64);
+                    let x = outer(d) + sign * (4.6 + rng.next() * 1.5);
                     let h = 1.2 + grown * 0.7 + js::pow(rng.next(), 2.) * 1.7;
-                    tree(b, p.x, p.y, p.z, h, &rng, 1.8 + rng.next() * 1.1, true);
+                    bush(d + k, x, -0.64, h, 1.8 + rng.next() * 1.1);
                 }
             }
             for k in js::range(0., 4.) {
@@ -524,10 +556,12 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
         }
         if strip.belt {
             for (i, o) in [4.7, 6.3, 7.9, 9.5, 11.1].into_iter().enumerate() {
-                let p = b.coord(d + i as f64 * 0.2, outer(d) + sign * (o + rng.next() * 0.9), -0.78);
+                let (at, x) = (d + i as f64 * 0.2, outer(d) + sign * (o + rng.next() * 0.9));
+                let p = b.coord(at, x, -0.78);
                 if land.clear(p.x, p.z, 1.2) {
                     let h = 2.1 + js::pow(rng.next(), 2.) * 1.9;
-                    tree(b, p.x, land.ground(p.x, p.z).unwrap_or(p.y), p.z, h, &rng, 2. + rng.next() * 1.3, true);
+                    let Some(width) = bush_beside(c, at, x, 2. + rng.next() * 1.3) else { continue };
+                    tree(b, p.x, land.ground(p.x, p.z).unwrap_or(p.y), p.z, h, &rng, width, true);
                 }
             }
             for k in js::range(0., 3.) {
@@ -541,8 +575,8 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             }
             // Shrubs close the far edge of the grass, as high as a person (59678).
             if rng.next() < 0.62 {
-                let p = b.coord(d, outer(d) + sign * (7. + rng.next() * 1.5), -0.6);
-                tree(b, p.x, p.y, p.z, 1.7 + js::pow(rng.next(), 2.) * 2.2, &rng, 2. + rng.next() * 1.6, true);
+                let x = outer(d) + sign * (7. + rng.next() * 1.5);
+                bush(d, x, -0.6, 1.7 + js::pow(rng.next(), 2.) * 2.2, 2. + rng.next() * 1.6);
             }
             continue;
         }
@@ -550,8 +584,8 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             if n % 3. == 2. {
                 continue;
             }
-            let p = b.coord(d, outer(d) + sign * (3.2 + rng.next() * 0.25), climb);
-            tree(b, p.x, p.y, p.z, 1.35 + js::pow(rng.next(), 2.) * 1.1, &rng, 1.9 + rng.next() * 0.9, true);
+            let x = outer(d) + sign * (3.2 + rng.next() * 0.25);
+            bush(d, x, climb, 1.35 + js::pow(rng.next(), 2.) * 1.1, 1.9 + rng.next() * 0.9);
             for k in [0., 1.] {
                 tuft(0.4, k, outer(d) + sign * (2.5 + rng.next() * 0.35), -0.5, 0.3 + rng.next() * 0.4);
             }
@@ -559,8 +593,8 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
         }
         if strip.brush {
             for k in [0., 0.5] {
-                let p = b.coord(d + k, outer(d) + sign * (2.72 + rng.next() * 0.2), -0.62);
-                tree(b, p.x, p.y, p.z, 1.3 + js::pow(rng.next(), 2.) * 2.2, &rng, 1.3 + rng.next() * 0.5, true);
+                let x = outer(d) + sign * (2.72 + rng.next() * 0.2);
+                bush(d + k, x, -0.62, 1.3 + js::pow(rng.next(), 2.) * 2.2, 1.3 + rng.next() * 0.5);
             }
             for k in js::range(0., 4.) {
                 grass_clump(b, d + 0.3 * k, outer(d) + sign * (2.42 + rng.next() * 0.3), -0.6, 0.3 + rng.next() * 0.5, &rng);
@@ -571,9 +605,8 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             // Close to the 405493977 buffer stop, low scrub covers the ground
             // on both sides. Keep it below rail height near the wheels.
             let q = anchor(d) - sign * (0.74 + rng.next() * 0.64);
-            let p = b.coord(d, q, -0.84);
             if rng.next() < patch + 0.4 {
-                tree(b, p.x, p.y, p.z, 0.87 + rng.next() * 1.07, &rng, 1.73 + rng.next() * 1.16, true);
+                bush(d, q, -0.84, 0.87 + rng.next() * 1.07, 1.73 + rng.next() * 1.16);
             }
             for k in js::range(0., 4.) {
                 grass_clump(b, d + 0.23 * k, q - sign * rng.next() * 1.01, -0.68, 0.48 + rng.next() * 0.65, &rng);
@@ -591,6 +624,8 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
                 return;
             }
             let y = land.ground(pt.x, pt.z).unwrap_or(pt.y);
+            let x = outer(d) + sign * offset;
+            let Some(width) = (if tall { Some(width) } else { bush_beside(c, d, x, width) }) else { return };
             tree(b, pt.x, y, pt.z, height, &rng, width, !tall);
         };
         if strip.willows {

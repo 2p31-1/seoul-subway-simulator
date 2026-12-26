@@ -7,10 +7,11 @@ are compressed with TextureConverter of Xcode. See `docs/metal-parity/passengers
 for the formats.
 """
 from hashlib import sha256
-from math import sqrt
+from math import atan2, cos, pi, sin, sqrt
 from pathlib import Path
 import io
 import json
+import random
 import struct
 import subprocess
 import sys
@@ -275,11 +276,11 @@ def opened(ktx):
         return b.read_bytes()
 
 
-def picture(name, atlas=None, block=4):
-    """Bakes a picture and returns its number."""
+def picture(name, atlas=None, block=4, drawn=None):
+    """Bakes a picture, or what `drawn` draws, and returns its number."""
     if name in seen:
         return seen[name]
-    img = Image.open(io.BytesIO(source(name)))
+    img = drawn() if drawn else Image.open(io.BytesIO(source(name)))
     img = (atlas.cut(img) if atlas else img).convert('RGBA')
     # The GPU takes whole blocks alone.
     side = min(img.width, 2048) // block * block
@@ -291,7 +292,7 @@ def picture(name, atlas=None, block=4):
     if SEE:
         (SEE / f'{n}.rgba').write_bytes(img.tobytes())
         img.save(SEE / f'{n}.png')
-    key = SEE and SEE / f'{sha256(img.tobytes()).hexdigest()}-{block}-a.ktx'
+    key = SEE and SEE / f'{sha256(img.tobytes()).hexdigest()}-{block}-{"s" if drawn else "a"}.ktx'
     if key and key.exists():
         ktx = key.read_bytes()
     else:
@@ -326,7 +327,8 @@ def skin(sex, age, n):
 
 # Who to make: how old, which shapes, which skin and hair, and how the
 # eyebrows are turned, stretched in height and lifted. The colours are the
-# linear means that `rider.rs` divides by.
+# linear means that `rider.rs` divides by. `mirror` parts the hair on the other
+# side, and `full` is how high it stands over the crown.
 PEOPLE = [
     dict(sex='female', ages={'young': 1.}, shapes={'head/head-oval': .45, 'chin/chin-width-decr': .25, 'eyes/?-eye-scale-incr': .2},
          skin=(skin('female', 'young', 3), (.839, .509, .347)), hair='toigo_blunt_bob_with_bangs', lash='eyelashes02', brow=('eyebrow001', (.0, 1.1, 0.))),
@@ -376,6 +378,30 @@ PEOPLE = [
          skin=(skin('female', 'old', 2), (.761, .371, .216)), hair='toigo_curled_under_bob', lash='eyelashes03', brow=('eyebrow001', (0.02, 1.0, 0.0005))),
     dict(sex='male', senior=True, ages={'old': 1.0}, shapes={'head/head-diamond': 0.25, 'cheek/?-cheek-bones-incr': 0.25, 'eyes/?-eye-corner2-down': 0.25, 'eyes/?-eye-eyefold-down': 0.45, 'nose/nose-width3-incr': 0.15, 'mouth/mouth-scale-horiz-incr': 0.15, 'ears/?-ear-wing-incr': 0.15},
          skin=(skin('male', 'old', 2), (.604, .227, .105)), hair='short04', lash='eyelashes03', brow=('eyebrow008', (0.12, 1.05, 0.001))),
+    dict(sex='female', ages={'young': 1.0}, shapes={'head/head-round': 0.3, 'head/head-scale-vert-decr': 0.15, 'cheek/?-cheek-volume-incr': 0.3, 'eyes/?-eye-scale-incr': 0.1, 'eyes/?-eye-eyefold-down': 0.45, 'nose/nose-point-up': 0.25, 'nose/nose-scale-vert-decr': 0.15, 'mouth/mouth-lowerlip-volume-incr': 0.15, 'chin/chin-height-decr': 0.1},
+         skin=(skin('female', 'young', 3), (.839, .509, .347)), hair='toigo_inverted_bob_with_bangs', lash='eyelashes02', brow=('eyebrow001', (0.03, 1.05, 0.0005))),
+    dict(sex='male', ages={'young': 1.0}, shapes={'head/head-oval': 0.3, 'eyes/?-eye-eyefold-down': 0.5, 'eyes/?-eye-corner2-up': 0.1, 'nose/nose-scale-vert-incr': 0.1, 'nose/nose-width1-incr': 0.15, 'mouth/mouth-lowerlip-volume-incr': 0.2, 'chin/chin-width-incr': 0.1},
+         skin=(skin('male', 'young', 3), (.658, .386, .250)), hair='short02', mirror=True, full=1.02, lash='eyelashes03', brow=('eyebrow008', (0.18, 1.35, 0.0015))),
+    dict(sex='female', ages={'young': 0.8, 'old': 0.2}, shapes={'head/head-invertedtriangular': 0.2, 'cheek/?-cheek-bones-incr': 0.15, 'eyes/?-eye-eyefold-down': 0.5, 'eyes/?-eye-trans-out': 0.1, 'nose/nose-width2-incr': 0.1, 'mouth/mouth-scale-horiz-incr': 0.1, 'mouth/mouth-upperlip-volume-decr': 0.15, 'chin/chin-width-decr': 0.1},
+         skin=(skin('female', 'middleage', 2), (.791, .485, .337)), hair='ponytail01', mirror=True, lash='eyelashes03', brow=('eyebrow009', (0.03, 0.95, 0.001))),
+    dict(sex='male', ages={'young': 0.7, 'old': 0.3}, shapes={'head/head-square': 0.2, 'cheek/?-cheek-bones-incr': 0.2, 'eyes/?-eye-eyefold-down': 0.55, 'eyes/?-eye-height2-decr': 0.15, 'nose/nose-scale-horiz-incr': 0.2, 'nose/nose-point-down': 0.1, 'mouth/mouth-scale-horiz-incr': 0.15, 'chin/chin-bones-incr': 0.1},
+         skin=(skin('male', 'middleage', 2), (.723, .407, .250)), hair='short04', mirror=True, full=1.015, lash='eyelashes03', brow=('eyebrow004', (0.28, 1.35, 0.0015))),
+    dict(sex='female', ages={'young': 1.0}, shapes={'head/head-rectangular': 0.2, 'head/head-scale-horiz-decr': 0.1, 'cheek/?-cheek-volume-decr': 0.1, 'eyes/?-eye-eyefold-down': 0.35, 'eyes/?-eye-corner2-up': 0.15, 'nose/nose-scale-horiz-decr': 0.1, 'nose/nose-scale-vert-incr': 0.1, 'mouth/mouth-scale-horiz-incr': 0.1, 'chin/chin-height-incr': 0.1},
+         skin=(skin('female', 'young', 3), (.839, .509, .347)), hair='long01', mirror=True, lash='eyelashes02', brow=('eyebrow008', (0.1, 0.85, 0.001))),
+    dict(sex='male', ages={'young': 1.0}, shapes={'head/head-square': 0.15, 'head/head-fat-incr': 0.35, 'cheek/?-cheek-volume-incr': 0.3, 'eyes/?-eye-eyefold-down': 0.6, 'eyes/?-eye-scale-decr': 0.15, 'nose/nose-volume-incr': 0.15, 'mouth/mouth-lowerlip-volume-incr': 0.15, 'chin/chin-width-incr': 0.2},
+         skin=(skin('male', 'young', 3), (.658, .386, .250)), hair='short04', lash='eyelashes03', brow=('eyebrow009', (0.04, 1.25, 0.001))),
+    dict(sex='female', ages={'young': 0.45, 'old': 0.55}, shapes={'head/head-round': 0.2, 'cheek/?-cheek-volume-incr': 0.2, 'eyes/?-eye-eyefold-down': 0.5, 'eyes/?-eye-corner2-down': 0.15, 'nose/nose-scale-horiz-incr': 0.15, 'mouth/mouth-scale-horiz-incr': 0.1, 'chin/chin-height-decr': 0.1},
+         skin=(skin('female', 'middleage', 2), (.791, .485, .337)), hair='toigo_curled_under_bob', mirror=True, lash='eyelashes03', brow=('eyebrow001', (0.02, 0.95, 0.0005))),
+    dict(sex='male', ages={'young': 0.5, 'old': 0.5}, shapes={'head/head-rectangular': 0.15, 'head/head-fat-decr': 0.1, 'cheek/?-cheek-bones-incr': 0.25, 'eyes/?-eye-eyefold-down': 0.45, 'eyes/?-eye-corner2-down': 0.15, 'nose/nose-width3-incr': 0.15, 'nose/nose-hump-incr': 0.1, 'mouth/mouth-scale-horiz-decr': 0.1, 'ears/?-ear-scale-incr': 0.1},
+         skin=(skin('male', 'middleage', 2), (.723, .407, .250)), hair='short02', mirror=True, full=0.99, lash='eyelashes03', brow=('eyebrow009', (0.05, 1.1, 0.001))),
+    dict(sex='female', senior=True, ages={'old': 0.85, 'young': 0.15}, shapes={'head/head-diamond': 0.15, 'cheek/?-cheek-bones-incr': 0.15, 'eyes/?-eye-eyefold-down': 0.45, 'eyes/?-eye-corner2-down': 0.15, 'nose/nose-width1-incr': 0.15, 'mouth/mouth-lowerlip-volume-decr': 0.1},
+         skin=(skin('female', 'old', 2), (.761, .371, .216)), hair='short02', mirror=True, full=1.02, lash='eyelashes03', brow=('eyebrow009', (0.02, 0.85, 0.0005))),
+    dict(sex='male', senior=True, ages={'old': 0.85, 'young': 0.15}, shapes={'head/head-oval': 0.25, 'cheek/?-cheek-volume-decr': 0.15, 'eyes/?-eye-eyefold-down': 0.5, 'eyes/?-eye-height2-decr': 0.1, 'nose/nose-scale-vert-incr': 0.1, 'mouth/mouth-scale-horiz-incr': 0.1, 'chin/chin-height-incr': 0.1},
+         skin=(skin('male', 'old', 2), (.604, .227, .105)), hair='short02', mirror=True, lash='eyelashes03', brow=('eyebrow009', (0.05, 1.05, 0.001))),
+    dict(sex='female', senior=True, ages={'old': 1.0}, shapes={'head/head-rectangular': 0.15, 'head/head-fat-decr': 0.15, 'eyes/?-eye-eyefold-down': 0.4, 'nose/nose-scale-vert-incr': 0.1, 'mouth/mouth-scale-horiz-incr': 0.1, 'chin/chin-width-decr': 0.1},
+         skin=(skin('female', 'old', 2), (.761, .371, .216)), hair='toigo_inverted_bob', mirror=True, full=0.99, lash='eyelashes03', brow=('eyebrow001', (0.0, 0.9, 0.0))),
+    dict(sex='male', senior=True, ages={'old': 1.0}, shapes={'head/head-square': 0.2, 'cheek/?-cheek-volume-incr': 0.15, 'eyes/?-eye-eyefold-down': 0.55, 'eyes/?-eye-corner2-down': 0.15, 'nose/nose-scale-horiz-incr': 0.15, 'mouth/mouth-scale-horiz-decr': 0.05, 'ears/?-ear-scale-incr': 0.25},
+         skin=(skin('male', 'old', 2), (.604, .227, .105)), hair='short04', mirror=True, full=1.01, lash='eyelashes03', brow=('eyebrow004', (0.26, 1.1, 0.001))),
 ]
 # What they have in common beyond the shapes above: a low bridge of the nose,
 # eyes that lie forward under a smooth lid, a shallow brow.
@@ -386,8 +412,9 @@ COMMON = {
 HAIR_MEANS = {
     'toigo_blunt_bob': (.1329, .0404, .0116),
     'toigo_inverted_bob': (.1329, .0404, .0116),
+    'toigo_inverted_bob_with_bangs': (.1329, .0404, .0116),
     'long01': (.0433, .0182, .0114),
-    'afro01': (.0065, .0025, .0025),
+    'afro01': (.193, .193, .193),
     'short01': (.013, .013, .013),
     'toigo_curled_under_bob_with_bangs': (.1329, .0404, .0116),
     'short02': (.0715, .046, .032),
@@ -399,7 +426,8 @@ HAIR_MEANS = {
 HAIR_FILES = {
     'toigo_blunt_bob': ('bob_blunt.obj', 'toigo_blunt_bob.mhclo', '../toigo_blunt_bob_with_bangs/AuburnHair.png'),
     'toigo_inverted_bob': ('bob_inverted.obj', 'toigo_inverted_bob.mhclo', '../toigo_blunt_bob_with_bangs/AuburnHair.png'),
-    'afro01': ('afro01.obj', 'afro01.mhclo', 'afro_diffuse.png'),
+    'toigo_inverted_bob_with_bangs': ('bob_inverted_bangs.obj', 'toigo_inverted_bob_with_bangs.mhclo', '../toigo_blunt_bob_with_bangs/AuburnHair.png'),
+    'afro01': ('afro01.obj', 'afro01.mhclo', ''),
     'toigo_curled_under_bob_with_bangs': ('bob_curled_under_bangs.obj', 'toigo_curled_under_bob_with_bangs.mhclo', '../toigo_blunt_bob_with_bangs/AuburnHair.png'),
     'toigo_curled_under_bob': ('bob_curled_under.obj', 'toigo_curled_under_bob.mhclo', 'GingerHair.png'),
     'toigo_blunt_bob_with_bangs': ('bob_blunt_bangs.obj', 'toigo_blunt_bob_with_bangs.mhclo', 'AuburnHair.png'),
@@ -427,6 +455,280 @@ def draped(vertices):
         x *= 1 - .22 * down
         out.append(((x, y, z), n, uv))
     return out
+
+
+class Curls:
+    """The short perm of a grandmother, drawn lock by lock.
+
+    The mesh is a cap with a looser one over it, of which the left and the
+    right half share a half of the picture each, and stray hairs all around.
+    Its own picture has next to no strands and is full of small holes. Here
+    the halves of the loose cap have a place each, the right one lying on its
+    side below the others, so that no one sees a mirror down the middle."""
+
+    SIDE = 2048
+    # Texels to a centimetre of either cap.
+    SCALE = 35.
+
+    @staticmethod
+    def aside(uv):
+        return [uv[1] - .397, uv[0] - .619]
+
+    def __init__(self, vertices, triangles):
+        next_to = random.Random(14)
+        self.triangles, self.vertices = [], []
+        place = {}
+
+        def vertex(i, right):
+            if (i, right) not in place:
+                place[i, right] = len(self.vertices)
+                p, n, t = vertices[i]
+                self.vertices.append((self.rounder(p), n, self.aside(t) if right else list(t)))
+            return place[i, right]
+
+        # The inner cap, then the left and the right half of the outer one.
+        caps = [[], [], []]
+        for t in triangles:
+            (u0, v0), (u1, v1) = ([f(vertices[i][2][k] for i in t) for k in (0, 1)] for f in (min, max))
+            if v0 > .40 and u1 - u0 < .1:
+                right = u1 > .655 and sum(vertices[i][0][0] for i in t) < 0
+                caps[(u1 > .655) + right].append(tuple(vertex(i, right) for i in t))
+        self.caps = caps
+        self.lower(caps)
+        self.curls = []
+        for loose, cap in enumerate(caps):
+            shape = Image.new('L', (self.SIDE,) * 2)
+            draw = ImageDraw.Draw(shape)
+            for t in cap:
+                draw.polygon([self.texel(i) for i in t], fill=255, outline=255)
+            hem = [(self.texel(a), self.texel(b)) for a, b in self.hems(cap)]
+            # Which way is down on the head at each triangle, in the picture.
+            fall = []
+
+            def away(p):
+                # From the whorl, which is behind the top of the head.
+                return sqrt(p[0] ** 2 + (p[1] - 1.70) ** 2 + (p[2] + .02) ** 2)
+
+            for t in cap:
+                p, w = [self.vertices[i][0] for i in t], [self.texel(i) for i in t]
+                (a, b), (c, d) = ([w[n][k] - w[0][k] for k in (0, 1)] for n in (1, 2))
+                e, f = (away(q) - away(p[0]) for q in p[1:])
+                over = a * d - b * c
+                if over:
+                    x, y = (e * d - f * b) / over, (a * f - c * e) / over
+                    n = max(sqrt(x * x + y * y), 1e-9)
+                    fall.append((sum(q[0] for q in w) / 3, sum(q[1] for q in w) / 3, x / n, y / n, sum(q[1] for q in p) / 3))
+            left, high, right, low = shape.getbbox()
+            step, found = .52 * self.SCALE, []
+            for j in range(int((low - high) / step) + 1):
+                for i in range(int((right - left) / step) + 1):
+                    x, y = left + (i + next_to.uniform(-.5, .5) + j % 2 / 2) * step, high + (j + next_to.uniform(-.5, .5)) * step
+                    if not (0 <= x < self.SIDE and 0 <= y < self.SIDE) or not shape.getpixel((int(x), int(y))):
+                        continue
+                    if loose and next_to.random() < .40:
+                        continue
+                    near = min(fall, key=lambda q: (q[0] - x) ** 2 + (q[1] - y) ** 2)
+                    turn = atan2(near[3], near[2]) + next_to.gauss(0, .75)
+                    lock = self.lock(next_to, x, y, turn)
+                    # The edge of the hair is made by its locks, not by the cap.
+                    if min(self.gap(q, e) for q in lock[0][2::4] for e in hem) > lock[1] * .8:
+                        found.append((near[4] + next_to.uniform(-.012, .012), lock))
+            # Under its locks the inner cap is whole.
+            solid = shape.copy()
+            draw = ImageDraw.Draw(solid)
+            for a, b in hem:
+                draw.line((*a, *b), fill=0, width=int(1.3 * self.SCALE))
+                draw.ellipse([a[0] - .65 * self.SCALE, a[1] - .65 * self.SCALE, a[0] + .65 * self.SCALE, a[1] + .65 * self.SCALE], fill=0)
+            self.curls.append((None if loose else solid, found))
+        # What crosses the middle of the head goes on in the other half.
+        one, two = self.curls[1][1], self.curls[2][1]
+        middle = [(self.texel(a), self.texel(b)) for a, b in self.middle(caps[1])]
+        other = [self.across(k, middle, False) for k in two]
+        two += [k for k in (self.across(k, middle, True) for k in one) if k]
+        one += [k for k in other if k]
+        # Those above lie over those below, like tiles.
+        for _, found in self.curls:
+            found.sort(key=lambda q: q[0])
+
+    @staticmethod
+    def rounder(p):
+        """The cap is flat on top and has corners at the temples."""
+        x, y, z = p
+        high = ease((y - 1.60) / .10)
+        x *= 1 - .09 * high
+        return (x, y + .011 * max(0., 1 - (x * x + (z + .02) ** 2) / .0081) * high, z)
+
+    def texel(self, i):
+        u, v = self.vertices[i][2]
+        return u * self.SIDE, (1 - v) * self.SIDE
+
+    def edges(self, cap):
+        """Edges with a triangle on one side only, seams of the picture aside."""
+        def at(i):
+            return tuple(round(c * 1e5) for c in self.vertices[i][0])
+
+        many = {}
+        for t in cap:
+            for a, b in zip(t, t[1:] + t[:1]):
+                many.setdefault(frozenset((at(a), at(b))), []).append((a, b))
+        return [e[0] for e in many.values() if len(e) == 1]
+
+    def hems(self, cap):
+        return [e for e in self.edges(cap) if any(abs(self.vertices[i][0][0]) > 1e-4 for i in e)]
+
+    def middle(self, cap):
+        return [e for e in self.edges(cap) if all(abs(self.vertices[i][0][0]) <= 1e-4 for i in e)]
+
+    def lower(self, caps):
+        """Makes room at the edge for the locks to end in."""
+        for loose, cap in enumerate(caps):
+            rim = {i for e in self.hems(cap) for i in e}
+            down = {}
+            for t in cap:
+                for a in t:
+                    if a in rim:
+                        for b in t:
+                            if b not in rim:
+                                down.setdefault(a, []).append(unit(sub(self.vertices[a][0], self.vertices[b][0])))
+            place = {}
+            for a, ways in down.items():
+                key = tuple(round(c * 1e5) for c in self.vertices[a][0])
+                place.setdefault(key, []).extend(ways)
+            for a in rim:
+                p, n, t = self.vertices[a]
+                ways = place.get(tuple(round(c * 1e5) for c in p))
+                if ways:
+                    way = unit([sum(w[k] for w in ways) for k in range(3)])
+                    if abs(p[0]) <= 1e-4:
+                        way = unit([0., way[1], way[2]])
+                    self.vertices[a] = (tuple(add(p, way, .007)), n, t)
+
+    @staticmethod
+    def gap(p, edge):
+        (a, b), (c, d) = edge
+        x, y = c - a, d - b
+        t = min(max(((p[0] - a) * x + (p[1] - b) * y) / max(x * x + y * y, 1e-9), 0.), 1.)
+        return sqrt((p[0] - a - t * x) ** 2 + (p[1] - b - t * y) ** 2)
+
+    def across(self, found, middle, right):
+        """The same lock as the other half sees it, if it comes near."""
+        high, (line, wide, k, shine) = found
+        side = self.SIDE
+
+        def turned(x, y, a):
+            # Between the place of the left half and that of the right one.
+            # Its inverse is itself but for the offsets.
+            u, v = x / side, 1 - y / side
+            u, v = self.aside([u, v]) if right else [v + .619, u + .397]
+            return u * side, (1 - v) * side, atan2(-cos(a), -sin(a))
+
+        if not right:
+            line = [turned(*q) for q in line]
+        near = min(middle, key=lambda e: self.gap(line[9][:2], e))
+        if min(self.gap(q[:2], near) for q in line) > 3 * wide:
+            return None
+        (a, b), (c, d) = near
+        t = atan2(d - b, c - a)
+        x, y = cos(t), sin(t)
+        out = []
+        for p, q, turn in line:
+            off = (p - a) * -y + (q - b) * x
+            out.append((p + 2 * off * y, q - 2 * off * x, 2 * t - turn))
+        if right:
+            out = [turned(*q) for q in out]
+        return high, (out, wide, k, shine)
+
+    def lock(self, next_to, x, y, turn):
+        """The middle of a lock from its root to its tip, which curls up, and how wide it is."""
+        way, long = next_to.choice((-1, 1)), self.SCALE * next_to.uniform(2.0, 3.2)
+        first, last = next_to.uniform(.3, 1.2), next_to.uniform(4.0, 7.0)
+        line, steps = [], 18
+        a = turn - way * next_to.uniform(.3, .9)
+        for n in range(steps + 1):
+            line.append((x, y, a))
+            t = n / steps
+            a += way * (first + (last - first) * t) / steps
+            x, y = x + long / steps * cos(a), y + long / steps * sin(a)
+        # About its middle, so that it lies where it was put.
+        (x0, y0, _), (x1, y1, _) = line[0], line[steps // 2]
+        line = [(x - x1 + x0, y - y1 + y0, a) for x, y, a in line]
+        return line, self.SCALE * next_to.uniform(.27, .43), next_to.uniform(.84, 1.16), next_to.uniform(.25, .75)
+
+    def draw(self):
+        next_to = random.Random(15)
+        big = self.SIDE * 2
+        out = Image.new('RGBA', (big, big))
+        for solid, found in self.curls:
+            if solid:
+                out.paste((62, 62, 62, 255), (0, 0), solid.resize((big, big)))
+            draw = ImageDraw.Draw(out)
+            for _, (line, wide, k, shine) in found:
+                steps = len(line) - 1
+
+                def at(n, side):
+                    # Narrow at the root and drawn to a point at the tip.
+                    x, y, a = line[n]
+                    w = wide * side * min(1., .12 + 3.2 * n / steps) * (1 - (n / steps) ** 3 * .75)
+                    return 2 * (x - sin(a) * w), 2 * (y + cos(a) * w)
+
+                edge = [at(n, 1.06) for n in range(steps + 1)] + [at(n, -1.06) for n in range(steps, -1, -1)]
+                draw.polygon(edge, fill=(66, 66, 66, 255))
+                strands = [(next_to.uniform(-1, 1), next_to.uniform(.80, 1.20), next_to.randrange(3), steps - next_to.randrange(3)) for _ in range(46)]
+                for side, own, start, end in strands:
+                    drift, last = next_to.gauss(0, .10), None
+                    for n in range(start, end + 1):
+                        t = n / steps
+                        p = at(n, side + drift * t)
+                        if last:
+                            # Round across, and it shines where it bends to the light.
+                            lit = (.62 + .38 * sqrt(max(0., 1 - side * side))) * (.80 + .34 * max(0., 1 - abs(t - shine) / .30)) * min(1., .50 + 2. * t)
+                            v = min(255, int(150 * k * own * lit))
+                            draw.line((*last, *p), fill=(v, v, v, 255), width=3)
+                        last = p
+        return out.resize((self.SIDE,) * 2, Image.LANCZOS)
+
+    def worn(self):
+        """Both caps without the stray hairs, the outer one raised where its locks are."""
+        out, half = [*self.vertices], {}
+
+        def between(a, b):
+            key = (min(a, b), max(a, b))
+            if key not in half:
+                (p, n, s), (q, m, t) = out[a], out[b]
+                half[key] = len(out)
+                out.append((tuple((c + d) / 2 for c, d in zip(p, q)), unit(add(n, m)), [(c + d) / 2 for c, d in zip(s, t)]))
+            return half[key]
+
+        fine, high = [], {}
+        for cap, (_, found) in zip(self.caps[1:], self.curls[1:]):
+            mine = []
+            for a, b, c in cap:
+                ab, bc, ca = between(a, b), between(b, c), between(c, a)
+                mine += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
+            spots = [(x, y, 1.3 * wide) for _, (line, wide, *_) in found for x, y, _ in line[3::4]]
+            for i in {i for t in mine for i in t}:
+                x, y = out[i][2][0] * self.SIDE, (1 - out[i][2][1]) * self.SIDE
+                high[i] = max((1 - min(1., ((x - a) ** 2 + (y - b) ** 2) / (r * r)) for a, b, r in spots), default=0.)
+            fine += mine
+
+        def at(i):
+            return tuple(round(c * 1e5) for c in out[i][0])
+
+        # The halves meet at the same height.
+        top = {}
+        for i, h in high.items():
+            top[at(i)] = max(top.get(at(i), 0.), h)
+        raised = {i: tuple(add(out[i][0], out[i][1], .0075 * top[at(i)] - .0025)) for i in high}
+        # The light falls on the locks, not on the cap.
+        key, sums = {i: at(i) for i in high}, {}
+        for t in fine:
+            p = [raised[i] for i in t]
+            n = cross(sub(p[1], p[0]), sub(p[2], p[0]))
+            for i in t:
+                sums[key[i]] = add(sums.get(key[i], [0.] * 3), n)
+        for i, p in raised.items():
+            out[i] = (p, unit(add(out[i][1], unit(sums[key[i]]), .9)), out[i][2])
+        return out, self.caps[0] + fine
 
 
 def make(who):
@@ -458,8 +760,8 @@ def make(who):
     e = to(eye)
     sheets = []
 
-    def put(layer, mesh, name, mean, atlas=None, block=4):
-        sheets.append((layer, picture(name, atlas, block), mean, *mesh))
+    def put(layer, mesh, name, mean, atlas=None, block=4, drawn=None):
+        sheets.append((layer, picture(name, atlas, block, drawn), mean, *mesh))
 
     # As far as the collar.
     low = top - 3.35
@@ -499,6 +801,11 @@ def make(who):
     folder = f'{HAIRS if hair.startswith("toigo") else PACK + "/hair"}/{hair}'
     where = f'{HAIRS}/{img[3:]}' if img.startswith('../') else f'{folder}/{img}'
     vertices, triangles = thing(folder, file, clothes, crown)
+    if who.get('mirror'):
+        vertices = [((-x, y, z), [-n[0], n[1], n[2]], t) for (x, y, z), n, t in vertices]
+        triangles = [(a, c, b) for a, b, c in triangles]
+    full = who.get('full', 1.)
+    vertices = [((x, y + (full - 1) * ease((y - 1.60) / .10) * (y - 1.55), z), n, t) for (x, y, z), n, t in vertices]
     if hair == 'long01':
         vertices = draped(vertices)
     if hair == 'short01':
@@ -510,6 +817,10 @@ def make(who):
         place = {i: n for n, i in enumerate(used)}
         vertices = [vertices[i] for i in used]
         triangles = [tuple(place[i] for i in t) for t in triangles]
+    if hair == 'afro01':
+        curls = Curls(vertices, triangles)
+        put(HAIR, curls.worn(), 'curls of faces.py', HAIR_MEANS[hair], block=6, drawn=curls.draw)
+        return sheets
     put(HAIR, (vertices, triangles), where, HAIR_MEANS[hair], block=6)
     return sheets
 

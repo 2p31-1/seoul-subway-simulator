@@ -137,7 +137,11 @@ pub fn geomam_roof(s: &Shed) {
                 continue;
             }
             for o in [-1., 1.] {
-                b.face(labels.pole, d, m + o * 0.21, f + 1.62, 0.34, 0.46, o * HALF, WHITE, 0.);
+                if WEB_LOOK {
+                    b.face(labels.pole, d, m + o * 0.21, f + 1.62, 0.34, 0.46, o * HALF, WHITE, 0.);
+                } else {
+                    super::ka_survey::bent_plate(b, "A07", [d, m], 0.2, f + 1.8, 1.32, o * HALF);
+                }
             }
             if i % 3. == 0. {
                 // On the far side of the column where the stairs open.

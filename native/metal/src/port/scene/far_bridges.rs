@@ -140,7 +140,9 @@ impl Parts<'_> {
         if self.coarse {
             self.post(d, 0., foot, head, w * 0.69, 4.1, CONCRETE);
             if cheongdam {
-                self.post(d, 0., 0., 6.67, 3.5, 2.7, PALE);
+                for sign in SIDES {
+                    self.member(d, 0., -4.5, d + sign * 14., 0., 6.67, w * 0.6, 2.7, PALE, self.s.light);
+                }
             }
             return;
         }
@@ -155,7 +157,11 @@ impl Parts<'_> {
         } else if cheongdam {
             for side in SIDES {
                 self.member(d, side * 2.3, foot, d, side * (w / 2. - 2.), head, 2.85, 3.5, CONCRETE, 0);
-                self.post(d, side * (w / 2. - 0.7), -0.1, 6.65, 1.3, 2.3, PALE);
+                // The road stands on steel V legs, 14 m to each side at the
+                // spacing of these piers.
+                for sign in SIDES {
+                    self.member(d, side * 6.1, -4.5, d + sign * 14., side * 6., 6.65, 2.4, 2.2, PALE, self.s.light);
+                }
             }
         } else if self.is("동호대교") && d > 210. && d < 1050. {
             for q in [-10.75, 0., 10.75] {
@@ -599,12 +605,12 @@ impl FarBridges {
         let active = HAN_SPANS.iter().map(|s| near.iter().find(|v| std::ptr::eq(v.0, s)).map(|v| v.1)).collect();
         Self { decks: HAN_SPANS.iter().map(|_| None).collect(), active }
     }
-    pub fn update(&mut self, sink: &mut dyn SceneSink, x: f64, z: f64, mode: LightMode, visible: bool, d: Option<f64>) {
+    pub fn update(&mut self, sink: &mut dyn SceneSink, x: f64, z: f64, mode: LightMode, visible: bool, d: Option<(&Course, f64)>) {
         let squared = |v: f64| v * v;
         for ((s, deck), detail) in HAN_SPANS.iter().zip(&mut self.decks).zip(&self.active) {
             // The same limits as Rivers.update, including the discontinuous
             // sections on K2. The player can see one bridge from the other.
-            let near = detail.is_some_and(|q| d.is_none_or(|d| q.a < d + 2160. && q.b > d - 2160.));
+            let near = detail.is_some_and(|q| d.is_none_or(|(c, d)| c.within([q.a, q.b], d, 2160.)));
             let dist = squared(x - s.x) + squared(z - s.z);
             if !visible || near || dist > squared(12000. + s.length / 2.) {
                 if let Some(m) = deck

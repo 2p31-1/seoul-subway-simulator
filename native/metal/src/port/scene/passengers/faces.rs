@@ -6,8 +6,11 @@ use super::rig::{self, Zone};
 use crate::geom::{Extra, Geometry, Has, Vertex};
 use crate::texture::Baked;
 
-pub const HEADS: usize = 24;
-const FILES: [&[u8]; HEADS] = [
+/// Those in the files.
+pub const BARE: usize = 36;
+/// With those that wear a hat after them: see `hats`.
+pub const HEADS: usize = BARE + super::hats::HATS.len();
+const FILES: [&[u8]; BARE] = [
     include_bytes!("faces/head-0.bin"),
     include_bytes!("faces/head-1.bin"),
     include_bytes!("faces/head-2.bin"),
@@ -32,6 +35,18 @@ const FILES: [&[u8]; HEADS] = [
     include_bytes!("faces/head-21.bin"),
     include_bytes!("faces/head-22.bin"),
     include_bytes!("faces/head-23.bin"),
+    include_bytes!("faces/head-24.bin"),
+    include_bytes!("faces/head-25.bin"),
+    include_bytes!("faces/head-26.bin"),
+    include_bytes!("faces/head-27.bin"),
+    include_bytes!("faces/head-28.bin"),
+    include_bytes!("faces/head-29.bin"),
+    include_bytes!("faces/head-30.bin"),
+    include_bytes!("faces/head-31.bin"),
+    include_bytes!("faces/head-32.bin"),
+    include_bytes!("faces/head-33.bin"),
+    include_bytes!("faces/head-34.bin"),
+    include_bytes!("faces/head-35.bin"),
 ];
 const PICTURES: [&[u8]; 21] = [
     include_bytes!("faces/picture-00.bin"),
@@ -89,12 +104,13 @@ pub fn picture(i: usize) -> Baked {
     Baked { block, width, height, levels, data: r.0 }
 }
 
+/// One of the files.
 pub fn head(i: usize) -> Head {
     let mut r = Reader(FILES[i]);
     assert_eq!(r.take(4), b"SRF1");
     let [woman, senior] = [r.byte(), r.byte()].map(|v| v == 1);
     let sheets = (0..r.byte()).map(|_| sheet(&mut r)).collect();
-    Head { woman, senior, sheets }
+    Head { woman, senior, sheets, hat: None }
 }
 fn sheet(r: &mut Reader) -> Sheet {
     let (layer, zone, grip) = match r.byte() {
@@ -145,7 +161,7 @@ mod tests {
     #[test]
     fn heads_and_pictures_are_whole() {
         let mut used = [false; PICTURES.len()];
-        for i in 0..HEADS {
+        for i in 0..BARE {
             let h = head(i);
             assert_eq!(h.sheets.iter().map(|s| s.layer).collect::<Vec<_>>(), LAYERS);
             for s in &h.sheets {

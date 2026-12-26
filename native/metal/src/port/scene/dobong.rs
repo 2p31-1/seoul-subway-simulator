@@ -1,7 +1,7 @@
 //! src/scene/dobong.ts
 use super::platform_details::platform_details;
 use super::station_survey::station_survey;
-use super::catenary::{support, supports};
+use super::catenary::{support, supports_on};
 use super::geometry::*;
 use super::open_station::Apron;
 use super::seoul_facades::tree;
@@ -118,7 +118,8 @@ pub fn jangam_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
     let outer = back + s * 0.48;
     // Milky panels on white steel. The purlins and rafters were seen in the
     // October 2026 photographs; their spacing is estimated.
-    b.sweep(Mat::GLASS, a, z, &[P(near, 4.93), P(outer, 4.68)], 0xe4ebe8, 1., 3.2);
+    // From above the sheets are a dull grey-brown and hide the platform (#44961).
+    b.sweep(Mat::CEMENT, a, z, &[P(near, 4.94), P(outer, 4.69)], 0x8d877d, 2., 3.2);
     b.sweep(Mat::GLASS, a, z, &[P(outer, 4.65), P(near, 4.9)], 0xd3dad7, 1., 3.2);
     for i in js::range_to(0., 5.) {
         let x = near + (outer - near) * i / 5.;
@@ -170,5 +171,5 @@ pub fn jangam_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
     }
     jangam_hall(b, st, back, f, ground);
     jangam_yard(b, st);
-    supports(a, z, |d, _| support(b, d, &[0.], start, end));
+    supports_on(&b.course, a, z, |d, _| support(b, d, &[0.], start, end));
 }

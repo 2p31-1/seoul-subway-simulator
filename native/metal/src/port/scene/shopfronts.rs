@@ -289,6 +289,12 @@ fn room(c: &Pen, kind: ShopKind, x: f64, bay: usize, accent: Ink) {
         }
     }
 }
+
+/// AppleMyungjo has its ink 0.13 em above the middle of the em box (measured
+/// over the made-up names), where the sans is centred. Signs have their words
+/// in the middle of the panel.
+pub(super) const SERIF_DROP: f64 = 0.13;
+
 fn lettering(c: &Pen, s: &Front) {
     let [base, fg, accent] = palette(s).map(hex);
     let Front { kind, name, seed, floor, .. } = *s;
@@ -306,7 +312,7 @@ fn lettering(c: &Pen, s: &Front) {
             Font::new(&["Seoul", "Malgun Gothic", "sans-serif"], 900, size)
         });
         c.set_fill_style(color);
-        c.fill_text(text, x, y, width);
+        c.fill_text(text, x, y + if serif { size * SERIF_DROP } else { 0. }, width);
     };
     let circle = |x: f64, y: f64, r: f64, color: Ink| {
         c.set_fill_style(color);
@@ -338,7 +344,7 @@ fn lettering(c: &Pen, s: &Front) {
                 rect(x + q, 11. + js::abs(q) * 0.5, 1.8, 5., css("#fffae7"));
             }
         } else {
-            label(x, 21., 14., 23., css("#fff7dc"), if kind == ShopKind::Bar { "BAR" } else { title }, true);
+            label(x, 20., 14., 23., css("#fff7dc"), if kind == ShopKind::Bar { "BAR" } else { title }, true);
         }
     } else {
         rect(2., 34., 236., 4., accent);
@@ -600,7 +606,8 @@ impl Shopfronts {
         }
         let ground = floor == 1.;
         let raw = ceiling;
-        let wide = clear(1.52);
+        let open = || !ground || crate::material::WEB_LOOK || placing::open_front(land, w, &|u, v| [ax(u, v), az(u, v)]);
+        let wide = clear(1.52) && open();
         let [tone, _, accent] = palette(s);
         let frame = if seed % 3. == 1. { 0x34373b } else { 0x514941 };
         let start = self.uv.len();

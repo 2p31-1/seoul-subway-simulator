@@ -1,11 +1,13 @@
 //! 지도의 측선이 땅에서 뜨지 않고 서로 이어지는지 본다. 자리와 모양은 그려지는
 //! 그대로 읽는다. 측선은 배경이고 열차가 다니지 않는다.
 use super::{land, lines};
-use seoul_port::material::{Mat, Surfaces};
+use seoul_port::material::{Mat, Surfaces, mat};
 use seoul_port::model::Model;
 use seoul_port::scene::daebang::underpass_roof;
 use seoul_port::scene::geometry::Batch;
-use seoul_port::scene::land::Surface;
+use seoul_port::scene::land::{Land, SideTrack, Surface};
+use seoul_port::scene::way::side_roads;
+use seoul_port::scene::wayside::cross_section;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -39,17 +41,24 @@ fn side_tracks_lie_on_the_ground_and_join() {
                     cells.extend((i - 2..=i + 2).flat_map(|a| (j - 2..=j + 2).map(move |b| (a, b))));
                 }
             }
-            let (mut beds, mut floating, mut joined, mut widest) = (0, vec![], 0, (0f64, [0; 2]));
+            let (mut beds, mut spans, mut floating, mut joined, mut widest) = (0, 0, vec![], 0, (0f64, [0; 2]));
             // The level of the rails at each end of a track, by its place.
             let mut ends: HashMap<[i64; 2], Vec<f64>> = HashMap::new();
             for cell in cells {
                 let over = land.over_roads(cell);
+                // 짧은 다리는 바닥판과 보로 받치고 땅에 닿지 않는다.
+                let decks = land.siding_bridges(cell);
                 let b = Batch::new(&c, &kit, "");
                 land.sidetracks(&b, cell);
                 let model = b.finish();
                 let walls: HashMap<_, _> = placed(&model, Mat::SEOUL_PIER).into_iter().map(|m| (middle(&m), m)).collect();
-                for bed in placed(&model, Mat::STONE) {
+                for bed in placed(&model, mat("yard-ballast")) {
                     beds += 1;
+                    let deck = |t: &SideTrack| ((t.x + t.u) / 2. - bed[3][0]).hypot((t.z + t.v) / 2. - bed[3][2]) < 0.05;
+                    if decks.iter().any(deck) {
+                        spans += 1;
+                        continue;
+                    }
                     let foot = walls.get(&middle(&bed)).unwrap_or(&bed);
                     let [across, up, along, at] = *foot;
                     let roof = (c.track.han.is_some() && at[1] > 24.).then(|| underpass_roof(at[0], at[2])).flatten();
@@ -71,7 +80,7 @@ fn side_tracks_lie_on_the_ground_and_join() {
                     }
                 }
                 // The bright heads of the rails, without the overlap at both ends.
-                for [_, _, along, at] in placed(&model, Mat::STEEL).into_iter().filter(|m| (long(m[1]) - 0.018).abs() < 1e-4) {
+                for [_, _, along, at] in placed(&model, Mat::CHROME).into_iter().filter(|m| (long(m[1]) - 0.018).abs() < 1e-4) {
                     let share = 0.5 * (1. - 0.04 / long(along));
                     let normal = [along[2], -along[0]].map(|v| v / along[0].hypot(along[2]));
                     for sign in [-share, share] {
@@ -91,7 +100,7 @@ fn side_tracks_lie_on_the_ground_and_join() {
                     widest = (high - low, node.map(|v| v / 50));
                 }
             }
-            println!("{key} {dir}: 측선 {beds}칸, 뜬 칸 {}, 이음 {joined}곳, 높이 차 최대 {:.3} m {:?}", floating.len(), widest.0, widest.1);
+            println!("{key} {dir}: 측선 {beds}칸(다리 {spans}), 뜬 칸 {}, 이음 {joined}곳, 높이 차 최대 {:.3} m {:?}", floating.len(), widest.0, widest.1);
             for (at, gap) in floating.iter().take(5) {
                 println!("  {at:?} {gap:.2} m");
             }
@@ -150,4 +159,175 @@ fn side_tracks_over_the_roads() {
             }
         }
     }
+}
+
+/// 남영 북쪽에서 줄기가 그리는 경부 본선이 끝나는 자리에 배경 선로가 틈과 턱 없이 이어진다.
+#[test]
+fn the_mains_run_on_into_the_mapped_tracks_north_of_namyeong() {
+    use seoul_port::scene::land::Land;
+    use seoul_port::seoul::map::l1::north_end;
+    let mut failed = vec![];
+    for key in ["K1", "K1S", "K1D"] {
+        for dir in [1., -1.] {
+            let (c, land) = land(key, dir);
+            let Some(([x, z], [dx, dz], rail)) = north_end(&c.map()) else { continue };
+            let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+            let rows: Vec<_> = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))).flat_map(|cell| land.background_tracks(cell)).collect();
+            // 본선은 가운데에서 2 m 안팎의 양쪽에 있다.
+            for side in [-1., 1.] {
+                let near = rows.iter().flat_map(|s| [([s.x, s.z], s.y), ([s.u, s.v], s.h)]).filter_map(|([a, b], y)| {
+                    let (t, q) = ((a - x) * dx + (b - z) * dz, (b - z) * dx - (a - x) * dz);
+                    (t.abs() < 0.3 && (q * side - 2.).abs() < 0.4).then_some((y + 0.593 - rail).abs())
+                });
+                let step = near.fold(f64::INFINITY, f64::min);
+                if step > 0.05 {
+                    failed.push(format!("{key} {dir} {side}: 턱 {step:.2} m"));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// 지도의 조각이 장면이 그리는 대피선이나 바깥 본선 위에 한 번 더 놓이지 않는다. 두 선형은 1 m쯤
+/// 어긋나므로 겹치면 레일이 두 벌로 보인다.
+#[test]
+fn no_side_track_doubles_a_loop() {
+    let mut failed = vec![];
+    for key in lines(&["K1S", "K4", "Kh", "Ki"]) {
+        let (c, land) = land(&key, 1.);
+        let mut cells: HashMap<(i32, i32), f64> = HashMap::new();
+        for d in (0..).map(|i| f64::from(i) * 20.).take_while(|d| *d < c.length) {
+            if !c.tunnel(d) {
+                let p = c.frame(d);
+                cells.entry(((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32)).or_insert(d);
+            }
+        }
+        // 조각의 처음, 가운데, 끝이 대피선에서 벗어난 거리.
+        let off = |[x, z, u, v]: [f64; 4], near: f64| {
+            let at = [0., 0.5, 1.].map(|t| {
+                let (d, q) = cross_section(&c, x + (u - x) * t, z + (v - z) * t, near);
+                let loops = side_roads(&c, d).filter(|x| x.abs() > 0.1);
+                loops.map(|x| (x - q).abs()).fold(f64::INFINITY, f64::min)
+            });
+            at.into_iter().fold(0., f64::max)
+        };
+        let (mut left, mut twice) = (0., vec![]);
+        for (cell, near) in cells {
+            for row in land.data.yards.get(&cell).into_iter().flatten() {
+                left += if off(*row, near) < 1.5 { (row[2] - row[0]).hypot(row[3] - row[1]) } else { 0. };
+            }
+            for t in land.background_tracks(cell) {
+                let level = c.frame(cross_section(&c, t.x, t.z, near).0).y;
+                if (t.y + 0.593 - level).abs() < 1.5 && off([t.x, t.z, t.u, t.v], near) < 1.5 {
+                    twice.push([t.x, t.z, (t.u - t.x).hypot(t.v - t.z)].map(f64::round));
+                }
+            }
+        }
+        println!("{key}: 부본선 위의 지도 조각 {left:.0} m, 그 가운데 그려진 것 {}칸 {:?}", twice.len(), &twice[..twice.len().min(12)]);
+        assert!(left > 500., "{key}: 견줄 조각이 없다");
+        if !twice.is_empty() {
+            failed.push(format!("{key} {}", twice.len()));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:?}");
+}
+
+/// 측선의 전차선이 공중에서 끝나지 않는다. 그려진 전선의 끝을 모아, 이어지는 전선도 전주의 팔도 없는 끝을 센다.
+/// 본선이나 그리로 드는 선로가 넘겨받는 자리는 따로 센다.
+#[test]
+fn every_siding_wire_ends_on_a_mast() {
+    use seoul_port::scene::byeongjeom_yard::under_portals;
+    let kit: Arc<Surfaces> = Surfaces::open();
+    let all: Vec<&str> = super::FILES.net.iter().map(|l| &*l.code).collect();
+    let mut failed = vec![];
+    for key in lines(&all) {
+        let (c, land) = land(&key, 1.);
+        let mut cells = HashMap::new();
+        for d in (0..).map(|i| f64::from(i) * 20.).take_while(|d| *d < c.length + 20.) {
+            if c.tunnel(d) && c.tunnel(d + 335.) && c.tunnel(d - 335.) {
+                continue;
+            }
+            let p = c.frame(d);
+            let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+            for cell in (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))) {
+                let off = |d: f64| (c.frame(d).x - 125. - 250. * f64::from(cell.0)).hypot(c.frame(d).z - 125. - 250. * f64::from(cell.1));
+                let near = cells.entry(cell).or_insert(d);
+                if off(d) < off(*near) {
+                    *near = d;
+                }
+            }
+        }
+        // 칸의 경계에서 이어지는 전선도 보이도록 한 칸 밖까지 짓는다.
+        let around: HashSet<_> = cells.keys().flat_map(|&(i, j)| (i - 1..=i + 1).flat_map(move |a| (j - 1..=j + 1).map(move |b| (a, b)))).collect();
+        let (mut ends, mut arms) = (vec![], HashMap::<[i64; 2], Vec<[f64; 2]>>::new());
+        let bin = |x: f64, z: f64| [x, z].map(|v| v.floor() as i64);
+        for cell in around {
+            let b = Batch::new(&c, &kit, "");
+            land.sidetracks(&b, cell);
+            for m in placed(&b.finish(), Mat::STEEL) {
+                let [across, up, along, at] = m;
+                let size = [long(across), long(up), long(along)];
+                if (size[0] - 0.044).abs() < 1e-4 && (size[1] - 0.044).abs() < 1e-4 {
+                    let share = 0.5 * (1. - 0.05 / size[2]);
+                    // 전선은 레일 위 5.19 m에 있고, 기울기만큼 옆으로 옮겨진 것은 도로 뺀다.
+                    ends.extend([-share, share].map(|s| ([0, 2].map(|k| at[k] + s * along[k]), at[1] + s * along[1], cell)));
+                } else if (size[0] - 0.055).abs() < 1e-4 && (size[1] - 0.95).abs() < 1e-4 {
+                    arms.entry(bin(at[0], at[2])).or_default().push([at[0], at[2]]);
+                }
+            }
+        }
+        let mut wires = HashMap::<[i64; 2], Vec<usize>>::new();
+        for (n, ([x, z], ..)) in ends.iter().enumerate() {
+            wires.entry(bin(*x, *z)).or_default().push(n);
+        }
+        let near = |x: f64, z: f64| {
+            let [i, j] = bin(x, z);
+            (i - 1..=i + 1).flat_map(move |a| (j - 1..=j + 1).map(move |b| [a, b]))
+        };
+        let (mut held, mut taken, mut loose) = (0, 0, vec![]);
+        // 측선과 본선을 잇는 선로가 측선에 닿는 끝과, 거기 전선이 있는지.
+        let mut links = vec![];
+        for (cell, d) in &cells {
+            for join in land.joins(&c, *cell, *d) {
+                for (at, meets) in [join.points[0], join.points[join.points.len() - 1]].into_iter().zip(join.meets) {
+                    if meets {
+                        let p = c.place(at[0], at[1] * c.layout_sign(at[0]), 0.);
+                        links.push(([p.x, p.z], join.wired));
+                    }
+                }
+            }
+        }
+        for ([x, z], _) in links.iter().filter(|l| l.1) {
+            if !near(*x, *z).filter_map(|k| wires.get(&k)).flatten().any(|k| (ends[*k].0[0] - x).hypot(ends[*k].0[1] - z) < 0.6) {
+                loose.push([*x, *z].map(f64::round));
+            }
+        }
+        let bare = links.iter().filter(|l| !l.1).count();
+        for (n, &([x, z], y, (i, j))) in ends.iter().enumerate() {
+            // 비탈에서는 위로 띄운 만큼 끝이 앞뒤로 어긋난다.
+            let close = |p: [f64; 2]| (p[0] - x).hypot(p[1] - z) < 0.45;
+            if !cells.contains_key(&(i, j)) || near(x, z).filter_map(|k| wires.get(&k)).flatten().any(|k| *k != n && close(ends[*k].0) && (ends[*k].1 - y).abs() < 0.2) {
+                continue;
+            }
+            let arm = near(x, z).filter_map(|k| arms.get(&k)).flatten().any(|p| close(*p));
+            let rows = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))).filter_map(|cell| land.data.yards.get(&cell)).flatten();
+            let own = |[a, b, u, v]: [f64; 4]| {
+                let (dx, dz) = (u - a, v - b);
+                (close([a, b]) || close([u, v])) && land.envelope.floor((a + u) / 2., (b + v) / 2., 5., dx.hypot(dz), -dx.atan2(dz)) != f64::NEG_INFINITY
+            };
+            if arm {
+                held += 1;
+            } else if under_portals(x, z) || rows.copied().any(own) && !links.iter().any(|(p, wired)| !wired && close(*p)) {
+                taken += 1;
+            } else {
+                loose.push([x, z].map(f64::round));
+            }
+        }
+        println!("{key}: 측선 전선의 끝 {}개, 전주에 묶인 끝 {held}, 본선에 넘기는 끝 {taken}, 잇는 선로의 끝 {}개(전선 없음 {bare}), 공중에서 끝나는 끝 {} {:?}", ends.len(), links.len(), loose.len(), &loose[..loose.len().min(12)]);
+        if !loose.is_empty() {
+            failed.push(format!("{key} {}", loose.len()));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:?}");
 }

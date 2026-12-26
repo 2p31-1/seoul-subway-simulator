@@ -78,9 +78,9 @@
 | Kc | 신원 (K131) | 2 | 3 | 문산 방면 3·4번. 반대쪽은 짝 번호로 추정. 안전문이 있는 안쪽 본선의 번호를 씀 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829222377) |
 | Kc | 국수 (K132) | 2 | 3 | 문산 방면 3·4번. 반대쪽은 짝 번호로 추정. 안전문이 있는 안쪽 본선의 번호를 씀 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829234060) |
 | Kc | 아신 (K133) | 2 | 3 | 문산 방면 3·4번. 반대쪽은 짝 번호로 추정. 안전문이 있는 안쪽 본선의 번호를 씀 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829298784) |
-| Kc | 양평 (K135) | 5 | 8 | 용산·문산행 7·8번 중 8번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829407923) |
+| Kc | 양평 (K135) | 2 | 7 | 용산·문산행 7·8번 중 7번(안전문이 있고, 8번 쪽은 울타리). 용문행은 3번 승강장 옆 선로에 선 전철 사진에서 2번으로 추정. 3~6번은 일반열차 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829407923) |
 | Kc | 원덕 (K136) | 2 | 3 | 문산 방면 3·4번. 반대쪽은 짝 번호로 추정. 안전문이 있는 안쪽 본선의 번호를 씀 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829420816) |
-| Kc | 용문 (K137) | 6 | 5 | 전철 타는 곳 5·6번, 문산 방면 5번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221319492809) |
+| Kc | 용문 (K137) | 2 | 6 | 전철 타는 곳 5·6번이 모두 문산 방면이고, 앱의 상행 선로는 지도의 6번. 지평행은 지도에서 2번으로 추정. 3·4번은 일반열차 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221319492809) |
 | Kc | 지평 (K138) | 4 | 4 | 두 방향 모두 4번에서 되돌아감. 3번 쪽은 난간 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829451240) |
 | Kc | 수색 (K317) | 4 | 5 | 개찰구 안내판의 홍대입구·용산·용문 3·4번, 대곡·문산 5·6번. 본선이 4·5번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222729415490) |
 | Kc | 한국항공대 (K318) | 3 | 4 | 용문 방면 3번. 문산 방면은 지도에서 바로 옆인 4번으로 추정 | [사진1](https://commons.wikimedia.org/wiki/File:20260703_%ED%95%9C%EA%B5%AD%ED%95%AD%EA%B3%B5%EB%8C%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [사진2](https://m.blog.naver.com/qkrtmdwns0x/223766150862) |
@@ -112,7 +112,7 @@
 | Kf, KfG | 강촌 (P137) | 2 | 3 | 청량리·광운대 방면 3번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222879431227) |
 | Kf, KfG | 김유정 (P138) | 2 | 3 | 남춘천·춘천 방면 1번. 반대쪽은 짝 번호로 추정. 안전문이 있는 안쪽 본선의 번호를 씀 | [사진1](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4120) |
 | Kf, KfG | 남춘천 (P139) | 2 | 3 | 상봉 방면 3번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/ferrovia/70108691765) |
-| Kf, KfG | 춘천 (P140) | 1 | 2 | 청량리·광운대 방면 2번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221266955420) |
+| Kf, KfG | 춘천 (P140) | 4 | 2 | 섬 둘에 선로 넷. 청량리·광운대 방면 2번, 3번은 ITX-청춘, 도착 열차는 4·5번 가운데 지도의 도착 선로인 4번. 1번은 없다 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221266955420) [역 안내](https://itwiki.kr/w/춘천역) [지도](https://www.openstreetmap.org/way/942194594) |
 | Kd | 청량리 (K209) | 1 | 1 | 두 방향이 한 선로를 쓴다. 왕십리·선릉·수원 방면 1번 | [사진1](https://m.blog.naver.com/jeon704/221451149698) [지도](https://www.openstreetmap.org/way/623814227) |
 | Kd | 왕십리 (K210) | 4 | 3 | 선릉·기흥·수원·인천 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222624363301) [승강장](https://ko.wikipedia.org/wiki/왕십리역) |
 | Kd | 선정릉 (K214) | 1 | 2 | 선릉·수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223344961033) [승강장](https://ko.wikipedia.org/wiki/선정릉역) |

@@ -7,6 +7,7 @@ use crate::geom::{v3, BoxGeometry, Geometry, Matrix4, Vector3};
 use crate::js;
 use crate::lines::smoothstep;
 use crate::material::{mat, Mat, WEB_LOOK};
+use crate::scene::gates::Gates;
 use crate::scene::geometry::{random, Batch, HALF, P, PI, WHITE};
 use crate::scene::open_station::station_doors;
 use crate::scene::signs::Signs;
@@ -86,6 +87,14 @@ fn low_roads(c: &Course, d: f64) -> Option<f64> {
         return low_roads(trunk, at);
     }
     reference(c).then(|| -c.beside(d))
+}
+/// The four roads of the Gyeongin Line anywhere on its map, in the order of `CENTRES`,
+/// with the heights of their rails above those of this one. `None` without the map.
+pub fn gyeongin_axes(c: &Course, d: f64) -> Option<[Offset; 4]> {
+    let (roads, level) = (guil_roads(c, d)?, low_roads(c, d)?);
+    let high = |i: usize| if i == 0 { level } else { 0. };
+    let own = (0..4).min_by(|a, b| roads[*a].abs().total_cmp(&roads[*b].abs()))?;
+    Some(std::array::from_fn(|i| Offset { x: roads[i], y: high(i) - high(own) }))
 }
 pub fn guil_axis(c: &Course, g: &Guil, d: f64, i: f64) -> Offset {
     let t = (d - g.st.d) * c.dir;
@@ -485,6 +494,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
         }
         // On the shared map station.rs has the doors of both outer platforms.
         if i != 1. && g.active != i && !labels.both() {
+            let row = Gates::new(b);
             station_doors(
                 b,
                 labels,
@@ -496,9 +506,10 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                 f64::from(0x285187),
                 a,
                 z,
-                None,
+                Some(row.both()),
                 None,
             );
+            row.keep(b, &positions, near, y);
         }
         let island = i == 1.;
         let back = centre + s * width / 2.;
@@ -625,9 +636,17 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
             }
             for offset in [-64., 0., 64.] {
                 let d = st.d + offset;
-                b.box_(Mat::PAINT, d, back, y + 2.4, 0.31, 1.17, 7.36, 0xd7ddd8);
-                b.face(labels.exterior, d, back + s * 0.17, y + 2.4, 7.1, 0.88, s * HALF, WHITE, 0.);
-                b.face(labels.name_for(i != g.active), d, back - s * 0.17, y + 2.4, 5.03, 0.94, -s * HALF, WHITE, 0.);
+                b.box_(Mat::PAINT, d, back, y + 2.4, 0.31, 1.17, 4.66, 0xd7ddd8);
+                b.face(labels.exterior, d, back + s * 0.17, y + 2.4, 4.4, 0.88, s * HALF, WHITE, 0.);
+                // The name hangs from the roof, clear of the posts (27301).
+                let bay = (z - a) / 34.;
+                let d = a + js::round((d - a) / bay) * bay;
+                let (x, high) = (back - s * 1.05, y + 2.8);
+                b.box_(Mat::STEEL, d, x, high, 0.12, 1.3, 1.62, 0x2f7d62);
+                for k in [-1., 1.] {
+                    b.box_(Mat::STEEL, d + k * 0.5, x, (high + roof) / 2., 0.05, roof - high, 0.05, 0x8c6b4a);
+                    b.face(labels.name_for(i != g.active), d, x + k * 0.066, high, 1.6, 1.2, k * HALF, WHITE, 0.);
+                }
             }
         }
         for j in (0..34).map(f64::from) {
@@ -673,7 +692,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                     }
                     continue;
                 }
-                b.box_(Mat::PAINT, d, col - (if island { 0. } else { s * 0.53 }), y + 0.46, 0.52, 0.11, 2.54, 0x4779a7);
+                b.box_(Mat::PAINT, d, col - (if island { 0. } else { s * 0.53 }), y + 0.46, 0.52, 0.11, 2.54, if island || upper || crate::material::WEB_LOOK { 0x4779a7 } else { 0x86503a });
                 for k in [-0.91, 0.91] {
                     b.box_(Mat::STEEL, d + k, col - (if island { 0. } else { s * 0.53 }), y + 0.24, 0.26, 0.43, 0.12, 0x777e7e);
                 }

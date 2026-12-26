@@ -3,10 +3,10 @@ use crate::canvas::{Ink, Outline, Pen, hex};
 use crate::course::Platform;
 use crate::js::{self, PI};
 use crate::lines::{Line, Stop};
-use crate::operators::{self, Operator, Slot};
 use crate::scene::korean_signs::same;
-use crate::scene::sign_readings::reading;
+use crate::scene::sign_readings::{plate_reading, reading};
 use crate::scene::stations::column_sheet::pier_sheet;
+use crate::scene::stations::korail_boards::blue_board;
 use crate::scene::station_plaques::{arrow, pill, spread, text, Panel, INK, WHITE};
 
 // Wall name boards of the lines 3 and 4 underground platforms. Seoul Metro
@@ -65,7 +65,7 @@ pub fn line_plaque(line: &Line, st: &Platform) -> Option<Panel> {
         return Some(pier_sheet(&st.stop, "(현충원)", hex(0x2c7fbd)));
     }
     if st.outside && !windows {
-        return hung(line, &st.stop);
+        return blue_board(line, &st.stop);
     }
     let boards = match &*line.code {
         "K3" => &THIRD,
@@ -169,6 +169,9 @@ pub fn line_plaque(line: &Line, st: &Platform) -> Option<Panel> {
     Some(Panel {
         bands,
         enamel: true,
+        // KORAIL sets its capsules 1.7 to 1.9 m over the floor, by the eye of the
+        // photographer at 312, 311, 438 and 442 (18750, 5799, 7336, 26485).
+        at: if strip { 2.49 } else { 2.85 },
         ..Panel::new(if wide { 4.16 } else { 2.08 }, 0.52, w, 256., paint)
     })
 }
@@ -236,7 +239,8 @@ fn framed(stop: &Stop, tone: Ink, Board { frame, ground, letters, width, height 
         text(p, &stop.code, x - wide / 2. - 64. * u, 106. * u, 36. * u, 72. * u, WHITE, 600, false);
         text(p, &plain(&stop.name), x, 106. * u, 98. * u, wide + 20., letters, 600, false);
         text(p, &stop.en, x, 190. * u, 46. * u, 640., letters, 600, false);
-        text(p, reading(&stop.name), x, 244. * u, 34. * u, 640., letters, 500, false);
+        let written = |name: &str| plate_reading(&stop.code, name).unwrap_or("undefined");
+        text(p, written(&stop.name), x, 244. * u, 34. * u, 640., letters, 500, false);
         let y = 334. * u;
         p.set_fill_style(line);
         for i in 0..46 {
@@ -254,7 +258,7 @@ fn framed(stop: &Stop, tone: Ink, Board { frame, ground, letters, width, height 
             pill(p, at - 12., y - 12., 24., 24., 12., line);
             text(p, &plain(&stop.name), at, 418. * u, 58. * u, 350., hue, 600, false);
             text(p, &stop.en, at, 476. * u, 30. * u, 350., hue, 600, false);
-            text(p, reading(&stop.name), at, 518. * u, 24. * u, 350., hue, 500, false);
+            text(p, written(&stop.name), at, 518. * u, 24. * u, 350., hue, 500, false);
         }
     };
     Panel { edge: Some(frame), enamel: true, ..Panel::new(width, height, px, py, paint) }
@@ -285,130 +289,6 @@ fn printed(stop: &Stop, tone: u32) -> Panel {
     };
     // The band runs along the top of the wall, above the letters (#919, #28936).
     Panel { at: 3.6, enamel: true, bands: vec![(3.6, 0.36, tone)], ..Panel::new(4.16, 0.36, 2048., 178., paint) }
-}
-
-/// The blue board KORAIL hangs under the canopies from Geumjeong to Oido. The
-/// neighbour behind the train is dimmed. The yellow bar folds up into a barb
-/// at the end the train leaves by. Proportions follow the photographs of 443,
-/// 446, 451, 453 and 455. The other stations share them.
-/// Boards of the Gyeongui-Jungang and Gyeongchun lines whose numbers sit in
-/// green discs. Boards seen elsewhere on these lines have open white rings.
-/// 110, 119, 120, 123, 325, 335 and 336 have no legible photograph and follow
-/// the green disc.
-#[rustfmt::skip]
-fn green_disc(route: &str, code: &str) -> bool {
-    match route {
-        "Kc" => matches!(
-            code,
-            "K110" | "K120" | "K121" | "K122" | "K123" | "K135" | "K136" | "K137" | "K315" | "K318" | "K319" | "K320" | "K322"
-                | "K325" | "K328" | "K336" | "K337" | "P313"
-        ),
-        _ => matches!(code, "K117" | "K120" | "K121" | "P122" | "P123" | "P124"),
-    }
-}
-/// Second names in brackets, as far as the photographs can be read.
-fn second_name(code: &str) -> Option<&'static str> {
-    Some(match code {
-        "P124" => "(삼육대학교)",
-        "P135" => "(제이드가든)",
-        "P136" => "(엘리시안강촌)",
-        "P140" => "(한림대)",
-        "K333" => "(서영대학교)",
-        "K334" => "(두원대학)",
-        // Line 4 as photographed (#3891, #24627, #3553, #548).
-        "448" => "(안산대학교)",
-        "450" => "(서울예술대학교)",
-        "451" => "(고대안산병원)",
-        "455" => "(한국산업기술대)",
-        _ => return None,
-    })
-}
-/// Broken into two lines, here and beside its neighbours.
-const MEDIA_CITY: &str = "디지털미디어시티";
-fn hung(line: &Line, stop: &Stop) -> Option<Panel> {
-    let north = matches!(&*line.code, "Kc" | "Kf");
-    let number = stop.code.parse().unwrap_or(0);
-    // Oksu has its own enamel boards.
-    if if north { stop.code == "K114" } else { line.code != "K4" || !(443..=456).contains(&number) } {
-        return None;
-    }
-    // The older boards leave the station number as an open ring.
-    let open = if north { !green_disc(&line.code, &stop.code) } else { matches!(number, 443 | 453) };
-    let second = second_name(&stop.code);
-    let green = hex(0x1f9c86);
-    let stop = stop.clone();
-    let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {
-        let ring = |v: &str, x: f64, y: f64, r: f64, tint: Ink, fill: Option<Ink>| {
-            p.begin_path();
-            p.arc(x, y, r, 0., PI * 2.);
-            if let Some(fill) = fill {
-                p.set_fill_style(fill);
-                p.fill();
-            }
-            p.set_stroke_style(tint);
-            p.set_line_width(2.4);
-            p.stroke();
-            text(p, v, x, y + 1., r * 0.82, r * 1.6, tint, 600, true);
-        };
-        let wide = |name: &str, gap: &str| if name.chars().count() == 2 { spread(name, gap) } else { name.to_string() };
-        p.set_fill_style(hex(if north { 0x1a55ad } else { 0x134a9f }));
-        p.fill_rect(0., 0., 960., 320.);
-        // Names of four letters and more push the number to the left.
-        let long = north && js::length(&stop.name) > 3;
-        let y = if second.is_some() { 58. } else { 74. };
-        let fill = if north { green } else { hex(0x3aa3d6) };
-        ring(&stop.code, if long { 290. } else { 318. }, y - 2., 38., WHITE, (!open).then_some(fill));
-        if stop.name == MEDIA_CITY {
-            text(p, "디지털", 500., 45., 58., 330., WHITE, 700, true);
-            text(p, "미디어시티", 500., 107., 58., 330., WHITE, 700, true);
-        } else {
-            let size = match second {
-                Some(_) => 78.,
-                None if long => 74.,
-                None => 92.,
-            };
-            let (x, width) = if long { (500., 330.) } else { (486., 236.) };
-            text(p, &wide(&stop.name, "  "), x, y, size, width, WHITE, 700, true);
-        }
-        let (at, large, small) = if second.is_some() { (161., 35., 29.) } else { (160., 41., 34.) };
-        if let Some(second) = second {
-            text(p, second, 480., 117., 34., 240., WHITE, 600, true);
-        }
-        text(p, &stop.en, 452., at, large, 232., WHITE, 600, true);
-        text(p, first_reading(&stop), 624., 160., small, 96., WHITE, 500, true);
-        for (stop, o) in [(prev, -side), (next, side)] {
-            let Some(stop) = stop else { continue };
-            let x = 480. + o * 352.;
-            let tint = if same(stop, next) { WHITE } else { hex(0x5f83bb) };
-            let reading = first_reading(stop);
-            // Green discs stand before the neighbour's name, open rings above it.
-            let beside = north && !open;
-            if beside {
-                ring(&stop.code, x - 76., 100., 24., tint, Some(if same(stop, next) { green } else { hex(0x19688f) }));
-            } else {
-                ring(&stop.code, x, 64., 24., tint, None);
-            }
-            let at = if beside { x + 22. } else { x };
-            if stop.name == MEDIA_CITY {
-                text(p, "디지털", at, if beside { 84. } else { 103. }, 28., 138., tint, 700, true);
-                text(p, "미디어시티", at, if beside { 118. } else { 133. }, 28., 138., tint, 700, true);
-            } else {
-                let (y, width) = if beside { (102., 138.) } else { (116., 166.) };
-                text(p, &wide(&stop.name, " "), at, y, 46., width, tint, 700, true);
-            }
-            text(p, &stop.en, x - if reading.is_empty() { 0. } else { 28. }, 160., 23., 112., tint, 500, true);
-            text(p, reading, x + 58., 160., 20., 54., tint, 500, true);
-        }
-        p.save();
-        p.translate(480., 207.);
-        p.scale(side, 1.);
-        p.set_fill_style(hex(0xf0b323));
-        let bar = if next.is_some() { "M-456 0H456L412 48H384L406 17H-456Z" } else { "M-456 0H456V17H-456Z" };
-        p.fill_path(&Outline::svg(bar));
-        p.restore();
-        operators::word(p, Operator::Rail, Slot::WordOnDark, [396., 250., 168., 44.], WHITE);
-    };
-    Some(Panel { edge: Some(0x53637a), ..Panel::new(2.4, 0.8, 960., 320., paint) })
 }
 
 /// Asan stands its boards by the railing, blue over a dark foot (55, 25520 and

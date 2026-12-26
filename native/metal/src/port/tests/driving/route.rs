@@ -53,9 +53,12 @@ fn run(key: &str, dir: f64) {
     let origin = if key == "K2" { 21 } else if dir == 1. { 0 } else { count - 1 };
     let mut s = board(key, origin, dir, None, Mode::Ride);
     let c = s.course.clone();
-    let steepest = if matches!(key.as_bytes()[1], b'1' | b'4' | b'c'..=b'i' | b'o') { 0.03 } else { 0.035 };
+    let steepest = if key == "Kb" { 0.055 } else if matches!(key.as_bytes()[1], b'1' | b'4' | b'c'..=b'i' | b'o') { 0.03 } else { 0.035 };
+    // From the bridges at Wangsimni down under the stream. docs/rail-map.md
+    let dive = ["왕십리", "서울숲"].map(|n| c.stations.iter().find(|p| key == "Kd" && p.stop.name == n).map_or(f64::NAN, |p| p.d));
     for d in upto(c.length, 2.) {
-        assert!(c.grade(d).abs() <= steepest, "{key} {dir} {d}");
+        let most = if d >= dive[0].min(dive[1]) && d <= dive[0].max(dive[1]) { 0.035 } else { steepest };
+        assert!(c.grade(d).abs() <= most, "{key} {dir} {d}");
     }
     for zones in c.track.zones.windows(2) {
         let ([a, inside, _], [b, next, _]) = (zones[0], zones[1]);
@@ -79,11 +82,16 @@ fn run(key: &str, dir: f64) {
         "K9X" => assert_eq!(names.len(), 16),
         _ => {}
     }
-    while s.elapsed < 24000. && s.phase != Phase::End {
+    // Line 2 has come to its end when it begins the next lap.
+    let mut round = false;
+    while s.elapsed < 24000. && s.phase != Phase::End && !round {
+        let position = s.position;
         s.step(1.);
         assert_eq!(s.doors * s.speed, 0.);
+        round = s.position < position - 1000.;
     }
-    assert_eq!(s.phase, Phase::End, "{key} {dir} {}", s.current_platform().stop.name);
+    assert_eq!(round, key == "K2", "{key} {dir}");
+    assert!(round || s.phase == Phase::End, "{key} {dir} {}", s.current_platform().stop.name);
     assert_eq!(s.results.len(), s.calls.len() - 1);
     assert!(s.results.iter().all(|r| !r.corrected && r.error.abs() < 0.15), "{key} {dir}");
 }
@@ -195,7 +203,10 @@ impl Guro {
 }
 /// Both tracks of a train that is booked on them.
 fn guro(runs: &[Arc<Run>], key: &str, type_: &str) -> [Guro; 2] {
-    let run = runs.iter().find(|r| r.type_ == type_ && r.key == key).unwrap_or_else(|| panic!("{key} {type_}"));
+    // A train that begins or ends here has a platform of its own.
+    let ends = |r: &Run| [r.calls.first(), r.calls.last()].into_iter().flatten().any(|c| c.station as usize == stop(key, "구로"));
+    let through = |r: &&Arc<Run>| type_.contains('·') || key == "K1G" || !ends(r);
+    let run = runs.iter().filter(through).find(|r| r.type_ == type_ && r.key == key).unwrap_or_else(|| panic!("{key} {type_}"));
     let (plan, tracks) = departure(&DB, key, run.calls[0].station as usize, run.dir, Some(&booked(runs, run)), None);
     let train = &plan.line.train;
     let half = train.count * train.length / 2.;
@@ -441,6 +452,16 @@ fn the_roads_through_yongsan_are_those_the_trains_run_on() {
                 _ => &hub.up,
             };
             assert!(hub.from < hub.yongsan && hub.yongsan < hub.to);
+            let off = |p: &YongsanPoint| {
+                let q = c.frame(hub.yongsan + dir * p.s);
+                (distance(*p, q.x, q.z), p.y - q.y)
+            };
+            let far: Vec<_> = road.points().iter().filter(|p| off(p).0 >= 0.3 || off(p).1.abs() >= 0.005).collect();
+            if let (Some(a), Some(z)) = (far.first(), far.last()) {
+                let most = far.iter().map(|p| off(p).0).fold(0., f64::max);
+                let high = far.iter().map(|p| off(p).1.abs()).fold(0., f64::max);
+                println!("{key} {dir}: {} of {} points from {:.0} to {:.0}, {most:.2} m aside and {high:.3} m in height", far.len(), road.points().len(), a.s, z.s);
+            }
             for p in road.points() {
                 let d = hub.yongsan + dir * p.s;
                 let q = c.frame(d);

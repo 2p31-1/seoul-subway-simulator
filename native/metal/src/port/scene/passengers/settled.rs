@@ -79,7 +79,7 @@ pub fn settled(who: usize) -> &'static Settled {
 pub fn at_controls(hands: [V3; 2]) -> Settled {
     let fit = |l: &Look| !l.woman && !l.senior && l.cloth[0] == Fabric::Cotton && !l.pieces.iter().any(|p| matches!(p, Piece::Mask(_)));
     let mut l = (0..).map(|who| look(who, false)).find(fit).unwrap();
-    (l.habit, l.bag) = (Habit::Idle, None);
+    (l.habit, l.bag, l.load) = (Habit::Idle, None, None);
     let mut s = seated(&l, 0., false);
     (s.pelvis, s.trunk, s.head) = ([-0.04, 0., 0.], [0.14, 0., 0.], [-0.06, 0., 0.]);
     s.fingers = Fingers::Resting;
@@ -94,7 +94,7 @@ pub fn at_controls(hands: [V3; 2]) -> Settled {
 static ALL: LazyLock<Vec<Settled>> = LazyLock::new(|| {
     let mut people: Vec<Look> = (0..KINDS as u32).map(|who| look(who, false)).collect();
     // Their bags are on the racks above them.
-    people.iter_mut().for_each(|l| l.bag = None);
+    people.iter_mut().for_each(|l| (l.bag, l.load) = (None, None));
     let stances: Vec<Stance> = people.iter_mut().enumerate().map(|(who, l)| at_rest(l, gaze(who))).collect();
     // Each mesh is made once, and kept until everybody has theirs.
     let mut wanted: Vec<Piece> = people.iter().zip(&stances).flat_map(|(l, s)| worn(l, s.fingers)).collect();
@@ -104,9 +104,10 @@ static ALL: LazyLock<Vec<Settled>> = LazyLock::new(|| {
     people.par_iter().zip(&stances).map(|(l, s)| freeze(l, s)).collect()
 });
 
-/// Glasses are left out: thin wires that take as many triangles as a face.
+/// Glasses are left out: thin wires that take as many triangles as a face. So
+/// are hats, which do not fit the plain heads used here.
 fn worn(l: &Look, fingers: Fingers) -> Vec<Piece> {
-    let mut out: Vec<Piece> = l.pieces.iter().copied().filter(|p| !matches!(p, Piece::Glasses(_))).collect();
+    let mut out: Vec<Piece> = l.pieces.iter().copied().filter(|p| !matches!(p, Piece::Glasses(_) | Piece::Hat(_))).collect();
     out.push(hands(l.woman, fingers));
     if matches!(fingers, Fingers::Watching | Fingers::Typing) {
         out.push(Piece::Phone(0));
@@ -118,8 +119,8 @@ fn level(p: Piece) -> usize {
     match p {
         Piece::Face(_) | Piece::Hair(_) | Piece::Mask(_) => 4,
         Piece::Hands(_) | Piece::Phone(_) => 5,
-        Piece::Top(_) => 6,
-        _ => 7,
+        Piece::Top(_) => 7,
+        _ => 8,
     }
 }
 fn freeze(l: &Look, stance: &Stance) -> Settled {
@@ -145,6 +146,8 @@ fn freeze(l: &Look, stance: &Stance) -> Settled {
                 let k = 1. - 0.15 * smooth(l.hem - 0.012, l.hem + 0.03, rest[1]) - 0.13 * smooth(l.hem + 0.02, l.hem + 0.09, rest[1]);
                 rest[0] *= k;
                 rest[2] *= k;
+                let lying = 1. - f64::from(rows[if rest[0] > 0. { 46 } else { 58 }][1]).clamp(0., 1.);
+                rest[1] += 0.040 * lying * (1. - smooth(0.14, 0.42, rest[1]));
             }
             // The collar is coarser than the neck in it, which would show through.
             if zone == Zone::Skin as usize && matches!(p, Piece::Face(_)) {

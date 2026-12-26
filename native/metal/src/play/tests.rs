@@ -614,7 +614,7 @@ fn a_person_moves_under_two_thumbs() {
         assert_eq!(step(&mut p), still);
         p.session.press(p.scene.as_mut(), "Digit0", true, Held::default());
         p.run(0.1);
-        for name in ["상승", "계속 하강", "km/h", "지상"] {
+        for name in ["상승", "하강", "뛰기", "나는 속도 높이기", "km/h", "지상"] {
             assert!(p.says(name), "{name}: {:#?}", p.session.ui.elements());
         }
     }
@@ -786,6 +786,21 @@ fn a_held_lever_steps_by_its_own_clock() {
     let hint = all.iter().find(|e| e.label.contains("비상제동은 길게")).expect("a hint");
     // 54 below the safe area, which is at least 6.
     assert_eq!(hint.rect[1], 60.);
+
+    // The picture stands still for half a second, and a finger taps at its end.
+    let tap = |p: &mut Player, held: f64| {
+        let still = p.now;
+        p.session.ui.moment(still + 450.);
+        p.point(Finger::Down, x, y, true);
+        p.now = still + 500.;
+        p.frame();
+        p.session.ui.moment(still + 450. + held);
+        p.point(Finger::Up, x, y, true);
+        p.frame();
+        p.sim().notch
+    };
+    assert_ne!(tap(&mut p, 70.), touch::EMERGENCY);
+    assert_eq!(tap(&mut p, 400.), touch::EMERGENCY);
 }
 
 /// A small window has the instruments of a large one as long as the pointer
@@ -1417,10 +1432,12 @@ fn subtitles_move_up_without_covering_anything() {
         (852., 393., true),
         (820., 1180., true),
     ];
-    for (width, height, touch) in sizes {
+    let sizes = sizes.into_iter().flat_map(|(w, h, touch)| if touch { vec![80., 140., 220.] } else { vec![140.] }.into_iter().map(move |lever| (w, h, touch, lever)));
+    for (width, height, touch, lever) in sizes {
         let mut p = Player::new(width, height);
         p.session.ui.resize(Window { width, height, scale: 1. }, touch, [0.; 4]);
         p.session.ui.prefs.radio = false;
+        p.session.ui.prefs.lever_size = lever;
         p.frame();
         p.click("직접 운전");
         p.run(6.);
@@ -1439,7 +1456,7 @@ fn subtitles_move_up_without_covering_anything() {
                     e.rect != own && x < own[0] + own[2] && own[0] < x + w && y < own[1] + own[3] && own[1] < y + h
                 };
                 let covered: Vec<String> = all.iter().filter(covers).map(|e| e.label.clone()).collect();
-                let name = format!("{width}x{height} {lift} {caption}");
+                let name = format!("{width}x{height} {lift} {lever} {caption}");
                 assert!(own[1] >= 0. && own[1] <= last, "{name}: {own:?}");
                 if touch || height == 400. {
                     assert!(covered.is_empty(), "{name}: {covered:?}");
@@ -1564,4 +1581,125 @@ fn a_trip_goes_on_with_its_new_names() {
     p.click("닫기");
     p.frame();
     assert_eq!(p.session.ticket, before + 1);
+}
+/// The words of the control room leave the buttons free which it asks for,
+/// also on the smallest phone and while a station is announced.
+#[test]
+fn an_order_leaves_the_buttons_free() {
+    let caption = "이번 역은 압구정, 압구정역입니다. 내리실 문은 오른쪽입니다. 고객 여러분께서는 안전하게 내리시기 바랍니다.";
+    for (width, height, insets) in [(320., 568., [20., 0., 0., 0.]), (375., 667., [20., 0., 0., 0.]), (393., 852., [59., 0., 34., 0.])] {
+        for lefty in [false, true] {
+            let mut p = Player::new(width, height);
+            p.session.ui.resize(Window { width, height, scale: 1. }, true, insets);
+            p.session.ui.prefs.lefty = lefty;
+            p.frame();
+            p.click("직접 운전");
+            for _ in 0..60 {
+                if p.sim().radio.as_ref().is_some_and(|r| r.open().is_some()) {
+                    break;
+                }
+                p.run(1.);
+            }
+            p.run(0.5);
+            p.session.caption(caption);
+            p.run(0.1);
+            let all = p.session.ui.elements();
+            let name = format!("{width}x{height} {lefty}");
+            assert!(all.iter().any(|e| e.label.contains("복창")), "{name}: {all:#?}");
+            let words: Vec<_> = all.iter().filter(|e| e.label.contains("관제  ") || e.label.contains("이번 역은 압구정")).collect();
+            assert_eq!(words.len(), if height == 568. { 1 } else { 2 }, "{name}: {all:#?}");
+            for w in &words {
+                let [x, y, wide, high] = w.rect;
+                let hit = |e: &&seoul_ui::interface::Element| e.rect[0] < x + wide && x < e.rect[0] + e.rect[2] && e.rect[1] < y + high && y < e.rect[1] + e.rect[3];
+                let covered: Vec<_> = all.iter().filter(|e| e.rect != w.rect).filter(hit).map(|e| &e.label).collect();
+                assert!(covered.is_empty(), "{name}: {covered:?}");
+            }
+        }
+    }
+}
+
+/// The speed in the air changes by the buttons and by the wheel, which leaves
+/// the picture as wide as it is, and is kept.
+#[test]
+fn the_speed_to_fly_at_is_set_in_the_air_only() {
+    use seoul_port::scene::person::Person;
+    let mut p = Player::new(1440., 900.);
+    p.click("탑승하기");
+    p.run(1.);
+    assert!(!p.session.wheel(-40.), "객실에서는 화각이다");
+    p.press("Digit0");
+    p.run(0.2);
+    let speed = |p: &Player| {
+        let mut person = Person::default();
+        person.set_flight(p.session.game().unwrap().preferences.flight);
+        (person.flight(false) * 3.6).round()
+    };
+    assert_eq!(speed(&p), 40.);
+    p.click("나는 속도 높이기");
+    assert_eq!((p.session.ui.prefs.flight_speed, speed(&p)), (60., 60.));
+    assert!(p.says("60 km/h"));
+    // Up is faster. A trackpad comes in small pieces.
+    assert!(p.session.wheel(-40.));
+    assert_eq!(speed(&p), 80.);
+    for _ in 0..4 {
+        assert!(p.session.wheel(10.));
+    }
+    assert_eq!(speed(&p), 60.);
+    for _ in 0..20 {
+        p.session.wheel(-40.);
+    }
+    assert_eq!(speed(&p), 470.);
+    let text = p.session.ui.prefs.write();
+    assert_eq!(Prefs::read(&text).flight_speed, 470.);
+    p.press("Digit9");
+    p.run(0.2);
+    assert!(!p.session.wheel(-40.) && !p.says("나는 속도"), "걸을 때는 없다");
+}
+
+/// A passenger goes straight to a station from the menu and from the list of
+/// the stops. Nobody does at the controls.
+#[test]
+fn a_passenger_goes_straight_to_a_station() {
+    for (width, height, touch) in [(1440., 900., false), (393., 852., true), (852., 393., true), (320., 568., true)] {
+        let mut p = Player::new(width, height);
+        p.session.ui.resize(Window { width, height, scale: 1. }, touch, [0.; 4]);
+        p.frame();
+        p.click("탑승하기");
+        p.run(1.);
+        let all = p.session.stations();
+        let name = format!("{width}x{height}");
+        assert!(all.len() > 5, "{name}");
+        // From the menu, with nothing chosen: the button waits.
+        p.press("KeyP");
+        p.click("다른 역으로 이동");
+        assert_eq!(p.session.ui.sheet_name(), "역으로 이동", "{name}");
+        let go = |p: &Player| p.session.ui.elements().into_iter().rfind(|e| e.label.ends_with("으로 이동") && e.kind == "button" && e.rect[3] == 46.).unwrap_or_else(|| panic!("{:#?}", p.session.ui.elements()));
+        assert!(go(&p).disabled, "{name}");
+        let [_, y, _, h] = go(&p).rect;
+        assert!(y + h <= height, "{name}: 단추가 화면 밖");
+        // The one where the train stands cannot be chosen.
+        let here = all.iter().position(|s| s.here).unwrap();
+        let to = all.iter().enumerate().position(|(i, s)| i > here && s.by == seoul_port::session::By::Same && all.iter().filter(|o| o.name.contains(&s.name)).count() == 1).unwrap();
+        p.click(&all[to].name);
+        assert!(!go(&p).disabled && go(&p).label.starts_with(&all[to].name), "{name}: {:?}", go(&p));
+        let [x, y, w, h] = go(&p).rect;
+        p.point(Finger::Down, x + w / 2., y + h / 2., touch);
+        p.point(Finger::Up, x + w / 2., y + h / 2., touch);
+        p.run(0.5);
+        let sim = p.sim();
+        assert_eq!((sim.course.stations[sim.current].stop.name.clone(), sim.mode), (all[to].name.clone(), Mode::Ride), "{name}");
+        assert!(p.session.riding() && p.session.ui.sheet_name().is_empty());
+        // From the list of the stops with that one chosen.
+        p.press("KeyL");
+        let next = p.session.stations().into_iter().skip_while(|s| !s.here).nth(1).unwrap();
+        p.click(&next.name);
+        assert!(!go(&p).disabled && go(&p).label.starts_with(&next.name), "{name}: {:?}", go(&p));
+        p.click("닫기");
+        assert!(p.session.ui.sheet_name().is_empty());
+    }
+    let mut p = Player::new(1440., 900.);
+    p.click("직접 운전");
+    p.run(1.);
+    p.press("KeyP");
+    assert!(p.says("계속 운행") && !p.says("다른 역으로 이동"));
 }

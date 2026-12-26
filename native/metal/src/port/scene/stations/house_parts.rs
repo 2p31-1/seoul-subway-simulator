@@ -146,6 +146,9 @@ fn roof_clay(kit: &Surfaces) -> Mat {
 // A tiled hip-and-gable roof with lifted corners, its ridge along `axis`.
 #[allow(clippy::too_many_arguments)]
 pub fn tiled(s: &Site, cu: f64, cv: f64, a: f64, b: f64, eave: f64, ridge: f64, axis: Axis, gable: u32, rafter: [u32; 2]) {
+    // No flat roof lies bare under the tiles.
+    let (along, deep) = if axis == Axis::U { (2. * a, 2. * b) } else { (2. * b, 2. * a) };
+    s.slopes.borrow_mut().push(Top { u: cu, v: cv, y: ridge, along, deep, ..Top::default() });
     let hip = 0.44;
     let clay = roof_clay(&s.b.kit);
     let put = |x: f64, y: f64, h: f64| if axis == Axis::U { [cu + x, cv + y, h] } else { [cu + y, cv + x, h] };

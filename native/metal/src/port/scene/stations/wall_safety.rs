@@ -55,7 +55,7 @@ pub fn wall_safety(b: &Batch, id: &str, spot: &Spot, count: usize, free: impl Fn
     }
 }
 
-fn hand_lamps(b: &Batch, d: f64, x: f64, s: f64, y: f64) {
+pub(crate) fn hand_lamps(b: &Batch, d: f64, x: f64, s: f64, y: f64) {
     const RED: u32 = 0xb3201f;
     b.box_(Mat::PAINT, d, x + s * 0.05, y, 0.1, 0.5, 0.5, RED);
     let front = x + s * 0.101;

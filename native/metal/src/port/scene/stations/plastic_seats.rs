@@ -483,10 +483,11 @@ fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
         ("K4", "409") => (Frame::Stone, 0x7d4430, 0x8b857a),
         ("K3", "341") => (Frame::Iron, 0x8e3b32, 0x2a2422),
         ("K3", "346") => (Frame::Iron, 0x33363a, 0x4d4335),
+        ("K3", "348") => (Frame::Iron, 0xa8562a, 0x9da1a3),
         ("K4", "410") => (Frame::Logs, 0xc0853f, 0xa8632c),
         ("K4", "450") => (Frame::Box, 0x8a6248, 0xc7a988),
         ("K4", "422") => (Frame::Fold, 0xb0622f, 0xb0622f),
-        ("K3", "347") => (Frame::Slats, 0xb9bcbf, 0x8f9395),
+        ("K3", "347") => (Frame::Slats, 0x94602f, 0x8f9395),
         ("K4", "420") => (Frame::Steps, 0x3a3a3d, 0x232326),
         ("K4", "436") => (Frame::Ledge, 0xb3b3b0, 0x3a3b3d),
         ("K3", "352") => (Frame::Cubes, 0xb4b6b3, 0x7d807e),
@@ -498,6 +499,10 @@ fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
 /// Line 2 below the ground, by photograph.
 fn line_two(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
     Some(match station {
+        // 34930, 35125, 34854
+        ("K2", "207" | "224" | "235") => (Frame::Loop(2., 0.18), 0xc6c7c5, 0x8d9296),
+        // 34968, 765
+        ("K2", "217") => (Frame::Loop(2., 0.18), 0xbfc0be, 0xc3c5c2),
         // 35373
         ("K2", "208") => (Frame::Loop(2., 0.22), 0x8d959b, 0x555b61),
         // 18749
@@ -664,6 +669,10 @@ fn wall_seats((route, id): (&str, &str)) -> Option<WallSeat> {
         "414" => WallSeat::Granite,
         _ => return None,
     })
+}
+/// The church pew of the outer stations, in a brown of its own.
+pub fn pew(b: &Batch, d: f64, x: f64, s: f64, f: f64, seat: u32, ends: u32) {
+    framed_seat(b, (Frame::Pew, seat, ends), d, x, s, f);
 }
 pub fn window_seat(station: (&str, &str)) -> bool {
     matches!(wall_seats(station), Some(WallSeat::Window(_)))

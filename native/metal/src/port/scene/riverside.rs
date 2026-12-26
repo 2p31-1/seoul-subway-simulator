@@ -294,7 +294,11 @@ impl SeoulWater {
     }
     /// The land cover along EverLine, with Gyeongancheon alone.
     pub fn everline(&self) -> &RiverCover {
-        self.everline.get_or_init(|| gyeongan_cover(&Cover::open()))
+        self.everline.get_or_init(|| {
+            let mut out = gyeongan_cover(&Cover::open());
+            super::streams::dry(&mut out, |_, _| false);
+            out
+        })
     }
     pub fn river_cover(&self, tiles: &Cover) -> RiverCover {
         let mut out = RiverCover { cover: tiles.clone(), shore: tiles.clone() };
@@ -314,6 +318,8 @@ impl SeoulWater {
         out.clear_land([-2040., 5208., -1368., 5544.], 1, |x, z| !self.han_water(x, z));
         if !WEB_LOOK {
             cheonggye_cover(self, &mut out);
+            // 부용천이 드는 중랑천은 물로 남긴다.
+            super::streams::dry(&mut out, |x, z| self.jangam.shore(x, z) <= 14.);
         }
         out
     }
@@ -359,7 +365,11 @@ impl SeoulWater {
         }
         let stage = if stream { stream_level(z) } else { HAN_LEVEL };
         let bed = stage + js::max(if stream { -2.2 } else { -12. }, 0.1 * (d - if stream { 6. } else { 0. }));
-        let y = bed + (h - bed) * smoothstep(32., 64., d);
+        // 중랑천의 둔치는 물가에서 바로 올라선다(사진 56236). 멀리까지 누르면 옆의 길이 땅에서 뜬다.
+        let [near, far] = if stream && !WEB_LOOK { [14., 40.] } else { [32., 64.] };
+        let y = bed + (h - bed) * smoothstep(near, far, d);
+        // 표고가 물길을 읽은 자리에서도 둔치는 물보다 높다.
+        let y = if stream && !WEB_LOOK { js::max(y, js::min(bed, stage + 0.8)) } else { y };
         if !stream && d > 8. { ttukseom_ground(x, z, y, d) } else { y }
     }
 }

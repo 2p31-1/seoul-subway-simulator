@@ -128,8 +128,9 @@ pub const SHARED: &[Shared] = &[
     Shared::new("KcD", "KcN", "임진강", "임진강").taper(125.),
     Shared::new("Ki", "Kc", "일산", "능곡").beside(seohae_roads).reach(160., 300.).loops(&["능곡"]),
     // OSM의 두 갈림은 회기 앞 812 m와 중랑 뒤 459 m다. 갈림에 이르도록 같은 선로를 두고, 분기기 둘레에서
-    // 짧게 자기 선형으로 옮겨야 제 각으로 갈라진다.
-    Shared::new("Kf", "Kc", "회기", "중랑").reach(743., 435.).taper(60.),
+    // 짧게 자기 선형으로 옮겨야 제 각으로 갈라진다. 회기 앞은 두 점열이 814 m까지 같은데 경춘선의 곡선이 갈림
+    // 앞에서 부풀어, 일찍 떠나면 두 레일이 두 뼘까지 어긋난 채 겹친다.
+    Shared::new("Kf", "Kc", "회기", "중랑").reach(780., 435.).tapers([30., 60.]),
     // 망우선의 하행은 상봉 앞 305 m의 분기기에서 경춘선 하행에 붙는다(OSM). 거기부터 경춘선의 선로다.
     Shared::new("KfG", "Kf", "상봉", "춘천").beside(mangu_roads).reach(305., 160.).taper(60.),
     // 중랑을 지나는 급행만 본선을 달리고, 나머지는 승강장이 있는 옆 선로에 선다.
@@ -295,7 +296,7 @@ fn measured(c: &Course, d: f64, s: &Platform, own: f64) -> f64 {
     let mut w = trust(c, d);
     if out < THROAT {
         // 승강장 끝선은 역에 하나라서, 굴이나 표의 끝이 바로 앞이어도 간격은 승강장을 따라
-        // 하나다. 승강장 배치가 OSM과 달라 간격만 옮길 수 없는 춘천은 식의 값을 둔다.
+        // 하나다. 표가 정차점에서 끝나는 춘천은 승강장 배치의 값(split_side.rs)을 쓴다.
         let own = held(c, s, BACK).is_none() || c.line.code.starts_with("Kf") && s.stop.code == "P140";
         w = mix(if own { 0. } else { trust(c, s.d) }, w, smoothstep(0., THROAT, out));
     }
@@ -320,6 +321,11 @@ fn inner_pair(c: &Course, d: f64) -> Option<[usize; 2]> {
 pub fn inner_roads(c: &Course, d: f64) -> bool {
     c.line.code == "Kc" && c.track.lane.is_none() && inner_pair(c, d).is_some_and(|k| k.iter().any(|&k| column(c, d, k).is_some_and(|x| x > 0.02)))
 }
+/// 강매 남쪽에서 안쪽 두 선로가 옆 노선의 장면으로 넘어가는 자리까지의 거리. 바닥의 모형이 거기서 바뀐다.
+pub fn from_handover(c: &Course, d: f64) -> f64 {
+    let there = matches!(&*c.line.code, "Kc" | "KcS").then(|| c.stations.iter().find(|s| s.stop.name == "강매")).flatten();
+    there.map_or(f64::INFINITY, |s| js::abs(d - s.d - GANGMAE_END * c.dir))
+}
 /// 그 구간이 시작하고 끝날 수 있는 자리. 가까운 역이 바뀌는 곳과 강매의 남쪽이다.
 pub fn inner_ends(c: &Course) -> Vec<f64> {
     if c.line.code != "Kc" || c.track.lane.is_some() {
@@ -335,6 +341,10 @@ pub fn inner_ends(c: &Course) -> Vec<f64> {
     let mut ends: Vec<f64> = c.stations.windows(2).filter_map(half).chain(south).collect();
     ends.extend(inner_forks(c, &ends));
     ends
+}
+/// 안쪽의 두 선로가 본선에서 갈라지는 분기기의 후보. 줄기가 직접 그리므로 다른 노선의 분기기로는 나오지 않는다.
+pub fn inner_toes(c: &Course) -> Vec<f64> {
+    if c.line.code != "Kc" || c.track.lane.is_some() { vec![] } else { inner_ends(c) }
 }
 /// 안쪽의 두 선로가 저마다 본선에서 갈라지는 자리. 조각이 이 자리를 걸치면 레일이 빈다.
 fn inner_forks(c: &Course, ends: &[f64]) -> Vec<f64> {
@@ -457,6 +467,11 @@ const SANGBONG: &[(f64, f64)] =
 /// layer -4). 경의선 레일보다 약 10 m 낮게 두었다. 내려가기 전에는 나란한 경의선과 같은
 /// 높이다. 기울기는 28‰ 아래. 추정.
 const NEUNGGOK: &[(f64, f64)] = &[(300., 13.7), (560., 13.8), (1000., 3.4), (1229., 3.)];
+/// 서해선 신현과 시흥시청 사이. 신현에서 527 m에 굴을 나와(OSM 605009663) 851, 1133, 2019 m의
+/// 다리 셋을 건너고 2799 m에 다시 굴로 든다(605009665). 국토교통부 전면 주행 영상
+/// Ym81vVETkzY에서 어귀 뒤는 옹벽 사이의 오르막(63초), 가운데는 들판과 높이가 비슷한 터에
+/// 측선이 놓인 평지(66, 69초)다. 높이는 64 m 고도 격자에 맞춘 추정.
+const SINHYEON: &[(f64, f64)] = &[(200., -8.), (900., 10.), (1300., 10.), (1500., 8.8), (2400., 8.8), (3300., -8.)];
 /// 역에서 하행 쪽으로 잰 점들로 그 구간의 높이를 바꾼다.
 fn level(stop: f64, dir: f64, points: &[(f64, f64)], profile: &mut Vec<[f64; 3]>) {
     let [a, z] = [points[0].0, points[points.len() - 1].0];
@@ -475,7 +490,10 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
                 level(d, dir, &points, profile);
             }
         }
-        "Ki" => find("능곡").into_iter().for_each(|d| level(d, dir, NEUNGGOK, profile)),
+        "Ki" => {
+            find("능곡").into_iter().for_each(|d| level(d, dir, NEUNGGOK, profile));
+            find("신현").into_iter().for_each(|d| level(d, dir, SINHYEON, profile));
+        }
         _ => return,
     }
     profile.sort_by(|a, b| a[0].total_cmp(&b[0]));

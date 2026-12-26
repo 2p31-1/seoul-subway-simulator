@@ -261,8 +261,8 @@ fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], l
     for j in (-5..=5).map(f64::from) {
         let d = center + j * 36.;
         let post = wall + side * 0.083;
-        b.box_(Mat::STEEL, d, post, h + 1.79, 0.135, 0.91, 4.18, 0x545965);
-        b.face(labels.name_for((side < 0.) != up), d, post + side * 0.071, h + 1.79, 4.1, 0.84, side * HALF, NO_TINT, 0.);
+        b.box_(Mat::STEEL, d, post, h + 1.79, 0.135, 0.876, 2.48, 0x545965);
+        b.face(labels.name_for((side < 0.) != up), d, post + side * 0.071, h + 1.79, 2.4, 0.8, side * HALF, NO_TINT, 0.);
         if js::abs(j) <= 2. {
             bench(d + 9., wall + side * 1.65, side);
         }

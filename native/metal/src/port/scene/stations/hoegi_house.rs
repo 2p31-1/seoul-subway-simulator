@@ -136,7 +136,8 @@ pub fn hoegi_house(b: &Batch, st: &Platform, labels: &Signs, deck: (f64, f64)) {
 
     // Walls over the tracks, and down to the street in the north.
     for (side, face, span) in [(Side::North, NORTH, long), (Side::South, SOUTH, long), (Side::East, HALF, across), (Side::West, -HALF, across)] {
-        let foot = if side == Side::North { STREET } else { SLAB };
+        // The street falls by two metres towards the east.
+        let foot = if side == Side::North { STREET - 2.4 } else { SLAB };
         h.sheet(PANEL, side, face, span, [foot, TOP], WALL, 0.);
         h.sheet(Mat::BASE, side, face, span, [SLAB + 0.2, SLAB + 0.55], TRIM, 0.04);
         let row = [10.2, 12.4];
@@ -149,6 +150,8 @@ pub fn hoegi_house(b: &Batch, st: &Platform, labels: &Signs, deck: (f64, f64)) {
             _ => h.storey(side, face, [span[0] + 2., span[1] - 2.], row),
         }
     }
+    // Rooms behind the shops of the street give the wall its depth where it ends.
+    s.block(PANEL, [20., HALF - 0.02], [NORTH + 0.02, NORTH + 5.], [STREET - 2.4, SLAB + 0.04], WALL);
     s.block(Mat::BASE, [-HALF - 0.15, HALF + 0.15], [NORTH - 0.15, SOUTH + 0.15], [TOP, TOP + 0.3], 0xa9aca6);
     // Parapet with a rail, and the frame along the southern edge (1175).
     for w in [NORTH, SOUTH] {

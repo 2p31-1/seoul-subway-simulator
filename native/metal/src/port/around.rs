@@ -109,7 +109,7 @@ fn lateral(c: &Course, d: f64, [x, z]: [f64; 2]) -> f64 {
 fn own_wall(sim: &Simulation, view: &View, screens: &Screens) -> f64 {
     let c = &*sim.course;
     let Some(x) = across(c, view, screens).filter(|_| view.flying()) else { return 0. };
-    let here = c.nearest(view.flight.distance).index == sim.current;
+    let here = c.same_station(c.nearest(view.flight.distance).index, sim.current);
     screens.wall(0., x, if here { sim.doors } else { 0. })
 }
 
@@ -119,7 +119,7 @@ fn own_wall(sim: &Simulation, view: &View, screens: &Screens) -> f64 {
 fn gate(sim: &Simulation, view: &View, screens: &Screens) -> Option<Gate> {
     let c = &*sim.course;
     let d = if view.flying() { view.flight.distance } else { view.eye_distance };
-    if sim.phase != Phase::Closing || !screens.beside(d) || c.nearest(d).index != sim.current {
+    if sim.phase != Phase::Closing || !screens.beside(d) || !c.same_station(c.nearest(d).index, sim.current) {
         return None;
     }
     let near = if view.flying() {
@@ -270,7 +270,7 @@ mod tests {
         use crate::scene::wayside_plan::control_at;
         let told = |line, a, b| coded(control_at(line, a, b));
         assert!(told("K3", "320", "321") && told("K7", "720", "721"));
-        assert!(!told("Kc", "K120", "K121") && !told("K1", "140", "141") && !told("K2", "220", "221") && !told("Kn", "1", "2"));
+        assert!(!told("Kc", "K120", "K121") && !told("Kd", "K209", "K210") && told("Kd", "K210", "K211") && !told("K1", "140", "141") && !told("K2", "220", "221") && !told("Kn", "1", "2"));
     }
 
     #[test]

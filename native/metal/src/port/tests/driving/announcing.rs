@@ -24,7 +24,7 @@ fn end(mut s: Simulation) -> Bulletin {
 #[test]
 fn trains_that_leave_the_circle_say_that_it_is_the_last_stop() {
     let stops = &DB.route("K2").stops;
-    for (day, laps) in [(0., 31), (1., 16)] {
+    for (day, laps) in [(0., 31), (1., 22)] {
         let day_runs = runs("K2", day);
         let mut seen = BTreeMap::new();
         let mut chosen = vec![];
@@ -37,12 +37,17 @@ fn trains_that_leave_the_circle_say_that_it_is_the_last_stop() {
             *seen.entry(name).or_insert(0) += 1;
             chosen.push((name, run));
         }
-        let told = |&(name, run): &(&'static str, &Arc<Run>)| {
-            let said = end(booked(run, &day_runs, day));
+        let told = |&(_, run): &(&'static str, &Arc<Run>)| {
+            let trip = booked(run, &day_runs, day);
+            // One that begins at Sindorim and ends there after a lap takes over
+            // another run at Seongsu.
+            let name = trip.course.stations[trip.last].stop.name.clone();
+            let round = trip.goes_round();
+            let said = end(trip);
             let last = said.ko.contains("종착역인");
             assert_eq!(last, said.ko.contains("안녕히 가십시오"), "{}", said.ko);
             assert_eq!(last, said.en.contains("last station"), "{}", said.en);
-            assert!(last || name == "성수", "{} {name}: {}", run.number, said.ko);
+            assert_eq!(last, !round, "{} {name}: {}", run.number, said.ko);
             if name == "신도림" {
                 assert!(said.ko.contains("까치산행 열차로 갈아타시기 바랍니다"), "{}", said.ko);
             }
@@ -52,7 +57,7 @@ fn trains_that_leave_the_circle_say_that_it_is_the_last_stop() {
         println!("day {day}: {seen:?}, {ends} end at Seongsu");
         assert_eq!(ends, laps);
     }
-    // Without a timetable the train goes around for ever.
+    // Without a timetable the train goes round for ever.
     assert!(!end(start("K2", 1., Some("성수"), Mode::Ride)).ko.contains("종착역"));
 }
 

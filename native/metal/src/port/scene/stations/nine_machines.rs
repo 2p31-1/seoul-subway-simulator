@@ -2,7 +2,8 @@
 //!
 //! Machines against the platform walls of Line 9. No maker's mark is copied.
 //! The order comes from the photograph; the place along the platform is
-//! estimated. s points from the wall to the walking area.
+//! estimated. s points from the wall to the walking area. A row is written from
+//! left to right as one stands before it.
 use crate::geom::Color;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
@@ -23,16 +24,38 @@ enum Kind {
 use Kind::*;
 fn row(code: &str) -> &'static [Kind] {
     match code {
+        "902" if !WEB_LOOK => &[Drinks, Coffee, Drinks],
+        // 39337.
+        "906" if !WEB_LOOK => &[Bin, Snack, Water],
+        // 39329.
+        "907" if !WEB_LOOK => &[Water, Snack, Air],
         "909" => &[Bin, Snack, Drinks, Water],
+        // 39310.
+        "910" if !WEB_LOOK => &[Bin, Water, Drinks, Coffee, Snack],
         "911" => &[Water, Snack, Bin],
+        // 39291.
+        "912" if !WEB_LOOK => &[Water, Snack, Snack, Bin],
+        "913" if !WEB_LOOK => &[Snack, Coffee, Drinks, Water],
+        "915" if !WEB_LOOK => &[Air, Drinks],
         "914" => &[Drinks, Snack],
         "916" => &[Drinks, Water, Bin],
         "917" => &[Bin, Snack, Coffee, Water],
         "918" => &[Snack, Water, Air],
         "919" => &[Bin, Drinks, Water],
         "920" => &[Drinks, Air],
+        "921" if !WEB_LOOK => &[Air, Drinks, Water, Bin],
+        "922" if !WEB_LOOK => &[Air],
+        // Photo 39221.
+        "924" if !WEB_LOOK => &[Water, Drinks],
+        // 38364.
+        "925" if !WEB_LOOK => &[Snack, Coffee, Water, Bin],
         _ => &[],
     }
+}
+/// Metres from the middle to the row at a side wall, against the first course.
+/// At Sapyeong it is further out, clear of the foot of the stairs.
+pub fn row_at(code: &str) -> f64 {
+    if code == "924" { 51. } else { 28.2 }
 }
 fn width(kind: Kind) -> f64 {
     match kind {
@@ -45,16 +68,18 @@ fn width(kind: Kind) -> f64 {
     }
 }
 const BOTTLES: [u32; 6] = [0x5fae9c, 0xd98a3c, 0xe9e2cf, 0x6f9fc4, 0xb8453c, 0x8fb75a];
-pub fn machines(b: &Batch, code: &str, d: f64, wall: f64, s: f64, f: f64, dir: f64) {
+pub fn machines(b: &Batch, code: &str, d: f64, wall: f64, s: f64, f: f64) {
     let row = row(code);
     if row.is_empty() {
         return;
     }
+    // Facing the wall, the right hand points along the track or against it.
+    let right = s * b.layout_sign(d);
     let mut u = -row.iter().fold(0., |t, &k| t + width(k) + 0.06) / 2.;
     for (n, &kind) in row.iter().enumerate() {
         let n = n as f64;
         let w = width(kind);
-        let q = d + dir * (u + w / 2.);
+        let q = d + right * (u + w / 2.);
         let deep = 0.78;
         let x = wall + s * (deep / 2. + 0.04);
         let front = wall + s * (deep + 0.04);
@@ -90,6 +115,12 @@ pub fn machines(b: &Batch, code: &str, d: f64, wall: f64, s: f64, f: f64, dir: f
         let dark = kind != Drinks;
         b.box_(Mat::PAINT, q, x, f + 0.95, deep, 1.86, w, if dark { 0x26282b } else { 0xb4b7b9 });
         b.box_(Mat::RUBBER, q, x, f + 0.03, deep - 0.06, 0.06, w - 0.06, 0x17181a);
+        if !WEB_LOOK {
+            sides(b, [q, x], [deep, w], s, f, dark);
+            if code == "902" {
+                back(b, q, wall + s * 0.04, w, s, f);
+            }
+        }
         if kind == Coffee {
             on(Mat::LIGHT, 0., 1.5, w - 0.12, 0.6, 0x5b5148, 0.006);
             on(Mat::LIGHT, 0., 1.1, w - 0.16, 0.1, 0xe6e4dd, 0.006);
@@ -98,7 +129,7 @@ pub fn machines(b: &Batch, code: &str, d: f64, wall: f64, s: f64, f: f64, dir: f
         }
         // A lit window with four or five shelves of bottles, and the keypad beside it.
         let glass = if dark { w - 0.3 } else { w - 0.12 };
-        let o = if dark { -0.09 * dir } else { 0. };
+        let o = if dark { -0.09 * right } else { 0. };
         let low = if dark { 0.42 } else { 1.02 };
         let high = 1.76;
         let shelves = if dark { 5. } else { 3. };
@@ -121,31 +152,102 @@ pub fn machines(b: &Batch, code: &str, d: f64, wall: f64, s: f64, f: f64, dir: f
             }
         }
         if dark {
-            on(Mat::RUBBER, (w / 2. - 0.09) * dir, 1.2, 0.13, 0.9, 0x111214, 0.006);
-            on(Mat::LIGHT, (w / 2. - 0.09) * dir, 1.32, 0.08, 0.12, 0x7fb4d8, 0.012);
+            on(Mat::RUBBER, (w / 2. - 0.09) * right, 1.2, 0.13, 0.9, 0x111214, 0.006);
+            on(Mat::LIGHT, (w / 2. - 0.09) * right, 1.32, 0.08, 0.12, 0x7fb4d8, 0.012);
             on(Mat::RUBBER, o, 0.24, glass, 0.16, 0x111214, 0.006);
         } else {
             b.box_(Mat::PAINT, q, front + s * 0.004, f + 1.84, 0.02, 0.09, w, 0xb73a34);
-            on(Mat::LIGHT, -0.2 * dir, 0.78, 0.4, 0.26, 0x2b6ea8, 0.006);
-            on(Mat::RUBBER, 0.24 * dir, 0.8, 0.26, 0.16, 0x1b1d1f, 0.006);
+            on(Mat::LIGHT, -0.2 * right, 0.78, 0.4, 0.26, 0x2b6ea8, 0.006);
+            on(Mat::RUBBER, 0.24 * right, 0.8, 0.26, 0.16, 0x1b1d1f, 0.006);
             on(Mat::RUBBER, 0., 0.34, 0.7, 0.18, 0x1b1d1f, 0.006);
         }
     }
 }
-/// Safety zone: mirrors in the wall, a red
-/// emergency telephone sign and a post with a red lamp. Photos 36509 and 36497.
-pub fn safety_zone(b: &Batch, d: f64, wall: f64, s: f64, f: f64, post: bool) {
+/// The sides of a machine: a rubber seam behind the door, and on the pale ones a
+/// red wave along the rear edge as at 36892, without the letters there.
+fn sides(b: &Batch, [q, x]: [f64; 2], [deep, w]: [f64; 2], s: f64, f: f64, dark: bool) {
+    for o in [-1., 1.] {
+        let on = |t: f64, y: f64, wide: f64, h: f64, color: u32| b.box_(Mat::PAINT, q + o * (w / 2. + 0.003), x + s * t, f + y, wide, h, 0.006, color);
+        on(deep / 2. - 0.09, 0.95, 0.012, 1.8, 0x1b1d1f);
+        if dark {
+            continue;
+        }
+        let rows = 14;
+        for i in 0..rows {
+            let t = f64::from(i) / f64::from(rows);
+            let wide = 0.1 + 0.075 * js::sin(t * 5.2 + 0.4);
+            on(-deep / 2. + wide / 2., 0.09 + (t + 0.5 / f64::from(rows)) * 1.76, wide, 1.76 / f64::from(rows) + 0.002, 0xb3262b);
+        }
+        on(deep / 2. - 0.045, 1.835, 0.09, 0.09, 0xb73a34);
+    }
+}
+/// The rear of one that stands free: seams, the grille of the cooler, a plate
+/// and the cable. No photograph shows it, so this is an estimate.
+fn back(b: &Batch, q: f64, x: f64, w: f64, s: f64, f: f64) {
+    let on = |o: f64, y: f64, l: f64, h: f64, color: u32| b.box_(Mat::PAINT, q + o, x - s * 0.004, f + y, 0.008, h, l, color);
+    on(0., 0.95, w - 0.02, 1.84, 0x8b9092);
+    on(0., 0.36, w - 0.16, 0.52, 0x17191b);
+    for k in js::range(0., 12.) {
+        b.box_(Mat::STEEL, q, x - s * 0.012, f + 0.13 + k * 0.042, 0.01, 0.012, w - 0.18, 0x4b5053);
+    }
+    on(0., 0.7, w - 0.04, 0.012, 0x5e6365);
+    on(0., 1.5, w - 0.04, 0.012, 0x5e6365);
+    b.box_(Mat::PAINT, q + w * 0.28, x - s * 0.01, f + 1.12, 0.006, 0.12, 0.2, 0xe4e5e1);
+    b.box_(Mat::RUBBER, q - w * 0.36, x - s * 0.02, f + 0.05, 0.025, 0.1, 0.03, 0x111213);
+}
+/// Bench of the safety zones: timber boards in a frame of grey tube, with two
+/// low rests that part the seat (36497, 39212).
+fn zone_bench(b: &Batch, d: f64, wall: f64, s: f64, f: f64) {
+    let at = |u: f64| wall + s * u;
+    let (long, tube) = (1.86, 0x8b9196);
+    for i in 0..5 {
+        b.box_(Mat::PAINT, d, at(0.17 + 0.095 * f64::from(i)), f + 0.43, 0.085, 0.03, long, 0x9c6238);
+    }
+    for u in [0.13, 0.59] {
+        b.box_(Mat::PAINT, d, at(u), f + 0.4, 0.04, 0.05, long, tube);
+        for e in [-1., 1.] {
+            b.box_(Mat::PAINT, d + e * long / 2., at(u), f + 0.3, 0.05, 0.6, 0.05, tube);
+        }
+    }
+    for e in [-1., 1.] {
+        for y in [0.03, 0.61] {
+            b.box_(Mat::PAINT, d + e * long / 2., at(0.36), f + y, 0.51, 0.05, 0.055, tube);
+        }
+        b.box_(Mat::STEEL, d + e * 0.32, at(0.36), f + 0.53, 0.36, 0.025, 0.035, 0xb4b8ba);
+        for u in [0.19, 0.53] {
+            b.box_(Mat::STEEL, d + e * 0.32, at(u), f + 0.485, 0.025, 0.09, 0.035, 0xb4b8ba);
+        }
+    }
+}
+/// The dark monitor on a bracket above the telephone.
+fn zone_monitor(b: &Batch, d: f64, wall: f64, s: f64, f: f64) {
+    b.box_(Mat::PAINT, d, wall + s * 0.17, f + 2.6, 0.34, 0.06, 0.08, 0x2a2c2f);
+    b.box_(Mat::PAINT, d, wall + s * 0.36, f + 2.6, 0.06, 0.56, 0.96, 0x17181b);
+    b.box_(Mat::GLASS, d, wall + s * 0.392, f + 2.6, 0.006, 0.5, 0.9, 0x232b36);
+}
+/// Safety zone: mirrors in the wall, a red emergency telephone sign and a post
+/// with a red lamp. Everything is placed to the left and right of `d` as one
+/// faces the wall: photo 36509 for Eonju, 36497 for Seonjeongneung and 39212
+/// for Samseong Jungang. Sports Complex follows Eonju by assumption.
+pub fn safety_zone(b: &Batch, code: f64, d: f64, wall: f64, s: f64, f: f64) {
+    let post = code != 927.;
     if !WEB_LOOK {
-        if post {
-            mirror(b, d - 0.35, wall, s, f, 1.4);
-            notice(b, d + 0.9, wall, s, f);
-            telephone(b, d + 1.7, wall, s, f);
-            zone_post(b, d - 1.55, wall, s, f, 1.);
-        } else {
-            mirror(b, d - 1.35, wall, s, f, 1.);
-            mirror(b, d + 1.35, wall, s, f, 1.7);
-            telephone(b, d - 0.15, wall, s, f);
-            notice(b, d - 2.3, wall, s, f);
+        let right = s * b.layout_sign(d);
+        let at = |o: f64| d + right * o;
+        let (mirrors, sheet, call, seat, lamp): (&[(f64, f64)], f64, f64, f64, Option<(f64, f64)>) = match code as u32 {
+            927 => (&[(-1.35, 1.), (1.35, 1.7)], -2.3, -0.15, 0.55, None),
+            928 => (&[(-1.7, 0.7), (1.1, 1.4)], -0.1, -0.75, -0.4, Some((2.3, -1.))),
+            _ => (&[(-0.35, 1.4)], 0.9, 1.7, 1.95, Some((-1.55, 1.))),
+        };
+        for &(o, wide) in mirrors {
+            mirror(b, at(o), wall, s, f, wide);
+        }
+        notice(b, at(sheet), wall, s, f);
+        telephone(b, at(call), wall, s, f);
+        zone_monitor(b, at(call), wall, s, f);
+        zone_bench(b, at(seat), wall, s, f);
+        if let Some((o, towards)) = lamp {
+            zone_post(b, at(o), wall, s, f, right * towards);
         }
         return;
     }

@@ -45,7 +45,7 @@ fn car_count(b: &Batch, d: f64) {
     let key = mat(&name);
     if !b.kit.has(key) {
         let texture = canvas_map(512., 96., |p, w, h| plate(p, w, h, n));
-        b.kit.sign(&name, &Arc::new(texture), 0.83);
+        super::painted::painted(&b.kit, &name, texture, 0.83);
     }
     b.own_sign(key);
     for x in [-0.37, 0.37] {
@@ -53,6 +53,12 @@ fn car_count(b: &Batch, d: f64) {
     }
     b.box_r(Mat::STEEL, d, 0., 0.028, 1.016, 0.2, 0.021, 0x777a76, 0., -HALF / 2., 0.);
     b.face(key, d - 0.009, 0., 0.037, 1., 0.189, 0., 0xffffff, -HALF / 2.);
+}
+
+/// Intermediate stations whose plate shows in cab videos: Daegok (8403), Imae
+/// (60788) and Gonjiam (60845, 1.01 m wide by the rails). The others are unknown.
+fn plate_between_rails(line: &str, code: &str) -> bool {
+    matches!((line, code), ("K3", "314") | ("Kh", "K411" | "K415"))
 }
 
 // Seoul Line 7 signalling design (CODIL CIGCSP510255 §5.1). The platform
@@ -76,9 +82,15 @@ fn platform_loop(b: &Batch, d: f64) {
 // Keep each item in one streamed chunk, including on the mirrored road.
 pub fn terminal_markers(b: &Batch, a: f64, z: f64) {
     let c = &b.course;
+    let owns = |d: f64| a <= d && d < z;
+    for st in c.stations.iter().filter(|st| plate_between_rails(&c.line.code, &st.stop.code)) {
+        let tip = c.shift(st.d, c.half_train);
+        if owns(tip) {
+            car_count(b, tip);
+        }
+    }
     let Some(system) = terminal_system(c) else { return };
     let front = c.stations.last().unwrap().d + c.half_train;
-    let owns = |d: f64| a <= d && d < z;
     let limit = front + 7.8;
     if owns(limit) {
         stop_limit(b, limit, -2.12 * c.layout_sign(limit));

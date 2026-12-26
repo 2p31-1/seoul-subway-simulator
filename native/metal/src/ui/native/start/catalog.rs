@@ -192,7 +192,9 @@ impl Catalog {
         let text = text.trim().to_lowercase();
         let hit = |s: &str| s.to_lowercase().contains(&text);
         let all = (0..self.routes.len()).flat_map(|r| self.stations(r).map(move |(i, s)| (r, i, s)));
-        all.filter(|(.., s)| hit(&s.name) || hit(&s.en) || hit(&s.code)).map(|(r, i, _)| (r, i)).collect()
+        // The names are shortened as on the signs. Find them written out as well.
+        let full = |s: &str| s.replace("Univ.", "University").replace("Nat'l", "National").replace("Int'l", "International");
+        all.filter(|(.., s)| hit(&s.name) || hit(&s.en) || hit(&full(&s.en)) || hit(&s.code)).map(|(r, i, _)| (r, i)).collect()
     }
 }
 

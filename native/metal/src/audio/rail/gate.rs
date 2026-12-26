@@ -52,6 +52,10 @@ impl Gates {
     pub fn heard(&self) -> bool {
         self.time < END
     }
+    /// Goes on unheard while the sound is off.
+    pub fn skip(&mut self, seconds: f64) {
+        self.time += seconds;
+    }
     /// `pace`: seconds of the simulation in one of the listener. Pitches and
     /// decays do not follow it.
     pub fn render(&mut self, [left, right]: [&mut [f32]; 2], pace: f64) {
@@ -122,6 +126,14 @@ mod tests {
         // At twice the pace it is over in half the time.
         let fast = shut(true, 2.);
         assert!(fast[9] > 0.04 && fast[26..].iter().all(|p| *p == 0.), "{fast:.4?}");
+    }
+
+    #[test]
+    fn what_shuts_without_sound_is_not_heard_later() {
+        let mut gates = Gates::new(48000.);
+        gates.set(Some(Gate { since: 0., note: true, near: 1. }), None);
+        gates.skip(END);
+        assert!(!gates.heard());
     }
 
     #[test]

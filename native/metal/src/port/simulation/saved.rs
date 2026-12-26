@@ -1,6 +1,7 @@
 //! src/seoul/saved.ts: a trip that was cut short, to go on with. The web
 //! edition writes the same text.
 use super::{Arrival, Mode, Phase, Reverser, Simulation};
+use crate::drive::effort::Effort;
 use crate::lines::Network;
 use crate::scene::world::view::Mode as View;
 use crate::seoul::changeover::{Notice, Power, Section, Signal};
@@ -57,6 +58,9 @@ pub struct Saved {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Unfit;
 
+fn is_zero(v: &f64) -> bool {
+    *v == 0.
+}
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct State {
@@ -80,6 +84,18 @@ struct State {
     dwell: f64,
     environment_start: f64,
     elapsed: f64,
+    /// Only after a change to another branch.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    begun: f64,
+    /// Service time at the start of a trip that began on an earlier lap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    start: Option<f64>,
+    /// Metres which locked wheels were dragged.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    flats: f64,
+    /// Not in trips saved before the equipment took its time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    effort: Option<Effort>,
     stage: f64,
     ato: bool,
     derail_risk: f64,
@@ -143,7 +159,10 @@ impl Saved {
         let brakes = sim.brakes.as_ref()?;
         let (current, target) = (sim.current_platform(), sim.target_platform());
         let [from, to] = between(sim);
-        let train = pick.booking.as_ref().map(|b| Train {
+        // Around Line 2 the train is on another run after a lap.
+        let service = sim.plan.service.as_ref();
+        let booking = service.and_then(|s| s.booking.as_ref()).or(pick.booking.as_ref());
+        let train = booking.map(|b| Train {
             day: b.day,
             number: b.run.number.clone(),
             key: b.run.key.clone(),
@@ -184,6 +203,10 @@ impl Saved {
                 dwell: sim.dwell,
                 environment_start: sim.environment_start,
                 elapsed: sim.elapsed,
+                begun: sim.begun,
+                start: service.zip(booking).map(|(s, b)| (s.start, b.start())).filter(|(a, b)| a != b).map(|s| s.0),
+                flats: sim.flats,
+                effort: Some(sim.effort.clone()),
                 stage: sim.stage,
                 ato: sim.ato,
                 derail_risk: sim.derail_risk,
@@ -276,7 +299,7 @@ impl Saved {
 /// "오금행"
 pub fn bound(sim: &Simulation, pick: &Pick) -> String {
     match (&*pick.key, &pick.booking) {
-        ("K2", None) => if pick.dir > 0. { "내선순환" } else { "외선순환" }.into(),
+        ("K2", _) if sim.goes_round() => if pick.dir > 0. { "내선순환" } else { "외선순환" }.into(),
         _ => format!("{}행", sim.destination()),
     }
 }
@@ -322,6 +345,11 @@ impl Simulation {
         if !known || self.changeover.is_some() != s.changeover.is_some() {
             return Err(Unfit);
         }
+        if let Some(start) = s.start {
+            let mut plan = (*self.plan).clone();
+            plan.set_start(start);
+            self.plan = plan.into();
+        }
         let (current, target) = (&stations[s.current], &stations[s.target]);
         if current.stop.name != saved.from || !saved.to.is_empty() && target.stop.name != saved.to {
             return Err(Unfit);
@@ -358,6 +386,10 @@ impl Simulation {
         self.results = s.results.clone();
         (self.position, self.reverse_boundary) = (position, moved(s.reverse_boundary));
         (self.speed, self.accel, self.notch) = (s.speed, s.accel, s.notch);
+        match &s.effort {
+            Some(effort) => self.effort = effort.clone().of(self.effort.kind),
+            None => self.settle(),
+        }
         self.reverser = match s.reverser {
             -1 => Reverser::Reverse,
             0 => Reverser::Neutral,
@@ -366,6 +398,14 @@ impl Simulation {
         (self.headlight, self.foglight, self.auto_doors) = (s.headlight, s.foglight, s.auto_doors);
         (self.buzzer, self.doors, self.dwell) = (s.buzzer, s.doors, s.dwell);
         (self.elapsed, self.stage, self.ato) = (s.elapsed, s.stage, s.ato);
+        self.begun = s.begun;
+        // The number changes under way.
+        if let Some((at, number)) = self.plan.service.as_ref().and_then(|s| s.renamed.clone())
+            && self.course.stations.iter().position(|p| p.i == at).is_some_and(|k| self.current >= k)
+        {
+            self.give_number(number);
+        }
+        self.flats = s.flats;
         (self.derail_risk, self.auto_braking, self.over_limit) = (s.derail_risk, s.auto_braking, s.over_limit);
         (self.distance_travelled, self.last_error) = (s.distance_travelled, s.last_error);
         (self.announcer, self.leg_time, self.maximum) = (s.announcer, s.leg_time, s.maximum);

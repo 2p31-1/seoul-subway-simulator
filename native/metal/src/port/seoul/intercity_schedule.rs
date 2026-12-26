@@ -33,21 +33,39 @@ impl IntercityKind {
             _ => return None,
         })
     }
-    /// `intercityLengths`: car lengths from the leading end.
-    pub fn lengths(self) -> &'static [f64] {
-        const MIDDLE: f64 = 146.6 / 6.;
+    /// Distances between successive coupling planes, from the leading end.
+    /// The timetable, detailed rigs and distant models use the same car centres.
+    pub const fn lengths(self) -> &'static [f64] {
+        // KORAIL train guides 1505 and 2731 give the overall lengths. Keep the
+        // existing 26.25 m end-car pitch. The intermediate pitches include
+        // the connections beyond each 23.50 m shell. Individual gaps are estimates.
+        const fn emu<const N: usize>(length: f64) -> [f64; N] {
+            const END: f64 = 26.25;
+            let mut cars = [(length - 2. * END) / (N - 2) as f64; N];
+            cars[0] = END;
+            cars[N - 1] = END;
+            cars
+        }
+        const EUM: [f64; 6] = emu(150.5);
+        const CHEONGRYONG: [f64; 8] = emu(199.1);
         match self {
             Self::Ktx => &[
                 22.7, 21.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 21.7, 22.7,
             ],
             Self::Sancheon | Self::Srt => &[22.7, 21.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 21.7, 22.7],
-            Self::Eum => &[26.25, 24.5, 24.5, 24.5, 24.5, 26.25],
-            Self::Cheongryong => &[26.25, MIDDLE, MIDDLE, MIDDLE, MIDDLE, MIDDLE, MIDDLE, 26.25],
+            Self::Eum => &EUM,
+            Self::Cheongryong => &CHEONGRYONG,
             Self::Mugunghwa => &[19.58, 23.5, 23.5, 23.5, 23.5, 23.5, 23.5],
             Self::Itx => &[24.5, 23.5, 23.5, 23.5, 23.5, 24.5],
             Self::Cheongchun => &[21., 20., 20., 20., 20., 20., 20., 21.],
             Self::Maeum => &[24.6, 23.75, 23.75, 24.6],
         }
+    }
+
+    /// Sum in placement order, including the end cars.
+    #[cfg(test)]
+    pub(crate) fn formation_length(self) -> f64 {
+        self.lengths().iter().sum()
     }
 }
 /// Days of the week, with Monday as 1 at bit 1 and Sunday as 7.
@@ -328,9 +346,34 @@ fn paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>, through: bool) -> V
                 continue;
             }
         }
+        let end = match key {
+            "Kh" => Some("판교"),
+            _ if kind == IntercityKind::Cheongchun => Some("춘천"),
+            "Kc" | "Kf" => Some("청량리"),
+            _ => None,
+        };
+        if let Some(end) = end.filter(|name| positions.get(name).is_some()) {
+            rest(&mut calls, stops, end);
+        }
         paths.push(Path { number: row.number, kind, days, calls, forward, via_gm, stop_gm });
     }
     paths
+}
+
+/// Trains that begin or end at Cheongnyangni, Chuncheon or Pangyo stand at the platform for a
+/// while. How long is an estimate. Two trains of one direction come at least eight minutes apart,
+/// and no local leaves Pangyo in the twelve minutes before one of these or the four after it.
+fn rest(calls: &mut Vec<Call>, stops: &[(&str, f64)], end: &str) {
+    const BEFORE: f64 = 240.;
+    const AFTER: f64 = 180.;
+    let ends = |stop: Option<&(&str, f64)>| stop.is_some_and(|s| s.0 == end);
+    if ends(stops.first()) {
+        let call = calls[0];
+        calls.insert(0, Call { time: call.time - BEFORE, ..call });
+    } else if ends(stops.last()) {
+        let call = calls[calls.len() - 1];
+        calls.push(Call { time: call.time + AFTER, ..call });
+    }
 }
 
 /// The published calls give one timestamp per stop. Approximate a short
@@ -381,11 +424,14 @@ pub fn standing(calls: &[Call], days: Days, clock: IntercityClock) -> Option<[f6
     }
     let time = clock.time + if previous_day { DAY_SECONDS } else { 0. };
     let dwell = |a: &Call, b: &Call| ((b.time - a.time) / 6.).min(15.);
-    calls.iter().enumerate().filter(|(_, call)| !call.pass).find_map(|(i, call)| {
+    // Two calls at one place are the ends of a long stand (`rest`).
+    let first = |(i, call): &(usize, &Call)| !call.pass && (*i == 0 || calls[i - 1].at != call.at);
+    calls.iter().enumerate().filter(first).find_map(|(i, call)| {
+        let last = if calls.get(i + 1).is_some_and(|next| next.at == call.at) { i + 1 } else { i };
         let before = if i == 0 { 15. } else { dwell(&calls[i - 1], call) };
-        let after = calls.get(i + 1).map_or(15., |next| dwell(call, next));
-        let since = time - (call.time - before);
-        (since >= 0. && since <= before + after).then_some([since, before + after - since])
+        let after = calls.get(last + 1).map_or(15., |next| dwell(&calls[last], next));
+        let (from, to) = (call.time - before, calls[last].time + after);
+        (time >= from && time <= to).then_some([time - from, to - time])
     })
 }
 
@@ -403,6 +449,45 @@ pub(crate) mod tests {
     use crate::lines::Journey;
     use crate::seoul::service::Service;
     use std::sync::Arc;
+
+    #[test]
+    fn a_train_that_begins_at_cheongnyangni_stands_there_first() {
+        let call = |at, time| Call { at, time, pass: false };
+        let mut calls = vec![call(500., 27240.), call(9000., 28170.)];
+        rest(&mut calls, &[("청량리", 27240.), ("덕소", 28170.)], "청량리");
+        let clock = |time| IntercityClock { day: 1, time };
+        for t in 27000..=27240 {
+            assert_eq!(intercity_position(&calls, 1., t as f64), Some(500.));
+            assert!(standing(&calls, Days(1 << 1), clock(t as f64)).is_some());
+        }
+        assert_eq!(standing(&calls, Days(1 << 1), clock(27100.)), Some([115., 155.]));
+        assert!(intercity_position(&calls, 1., 27270.).unwrap() > 500.);
+        let mut calls = vec![call(9000., 1000.), call(500., 1900.)];
+        rest(&mut calls, &[("덕소", 1000.), ("청량리", 1900.)], "청량리");
+        assert_eq!(intercity_position(&calls, -1., 2080.), Some(500.));
+    }
+
+    #[test]
+    fn emu_car_centres_keep_both_cab_origins() {
+        // Independent offsets from the formation centre in the direction of travel.
+        // Adding half of a presumed 0.80 m gap to each cab shifts both centres by 0.20 m.
+        let (second, fourth) = (61.083_333_333, 12.216_666_667);
+        let cases: [(IntercityKind, f64, &[f64]); 2] = [
+            (IntercityKind::Eum, 150.5, &[62.125, 36.75, 12.25, -12.25, -36.75, -62.125]),
+            (IntercityKind::Cheongryong, 199.1, &[86.425, second, 36.65, fourth, -fourth, -36.65, -second, -86.425]),
+        ];
+        for (kind, length, expected) in cases {
+            let cars = kind.lengths();
+            assert_eq!(cars.len(), expected.len());
+            assert!((kind.formation_length() - length).abs() < 1e-8);
+            let mut remaining = length / 2.;
+            for (i, (&pitch, &centre)) in cars.iter().zip(expected).enumerate() {
+                assert!((remaining - pitch / 2. - centre).abs() < 1e-8, "{kind:?} car {i}");
+                remaining -= pitch;
+            }
+            assert!((remaining + length / 2.).abs() < 1e-8);
+        }
+    }
 
     #[test]
     fn a_train_stands_while_its_doors_may_be_open() {

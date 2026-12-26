@@ -185,6 +185,13 @@ impl Side<'_> {
             2.,
             3.2,
         );
+        // Seen from the track the band is solid at both ends of the platform.
+        for d in [a, z] {
+            let [p, q, r, t] =
+                [(-0.12, BAND), (front, BAND), (front, f + sill - 0.12), (-0.13, f + sill)].map(|(u, y)| b.coord(d, x(u), y));
+            b.quad(Mat::BASE, p, q, r, t, house.band, 1.);
+            b.quad(Mat::BASE, t, r, q, p, house.band, 1.);
+        }
         for y in [BAND + 0.05, f + sill - 0.17] {
             b.sweep(Mat::BASE, a, z, &[P(x(front - 0.012), y - 0.03), P(x(front - 0.012), y + 0.03)], 0xaeaba1, 1., 3.2);
         }

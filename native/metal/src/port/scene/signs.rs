@@ -3,6 +3,7 @@
 //! Every line of the Seoul network has a code starting with `K`, so the
 //! drawings the web keeps for the Tokyo lines are not here.
 use super::stations::line2_yongdap::yongdap_name;
+use super::track_boards::board_in_middle;
 use super::campaigns::{DESIGNS, campaigns, design};
 use super::geometry::Batch;
 use super::korean_signs::{
@@ -527,27 +528,6 @@ impl Art {
             self.text(p, readings(&stop.name).unwrap_or_default(), x, 454., 25., color, 358., BOLD);
         }
     }
-    // Suspended navy sign at Yeoju (Yeoju_stn_1.jpg) and the boarding
-    // direction signs at Samdong (Samdong_stn_3.jpg).
-    fn end_board(&self, p: &Pen, before: Option<&Stop>, after: Option<&Stop>) {
-        let side = if after.is_some() { self.direction } else { -self.direction };
-        let col = hex(0xf9f9f4);
-        p.set_fill_style(hex(0x153464));
-        p.fill_rect(0., 0., 1536., 320.);
-        p.set_fill_style(hex(0xffcd28));
-        p.fill_rect(49., 261., 1438., 21.);
-        p.fill_rect(if side > 0. { 1467. } else { 49. }, 261., 20., 49.);
-        disc(p, self.color, 529., 78., 60., self.code());
-        self.text(p, "여 주", 801., 58., 97., col, 363., BOLD);
-        self.text(p, "(여주대)", 801., 135., 62., col, 382., BOLD);
-        self.text(p, "Yeoju", 801., 189., 46., col, 405., BOLD);
-        self.text(p, readings("여주").unwrap_or_default(), 801., 231., 32., col, 413., BOLD);
-        if let Some(stop) = before.or(after) {
-            let x = 768. + side * 525.;
-            self.text(p, &stop.name, x, 164., 51., col, 326., BOLD);
-            self.text(p, &stop.en, x, 220., 34., col, 371., BOLD);
-        }
-    }
     fn kh(&self) -> bool {
         self.line.code == "Kh"
     }
@@ -653,8 +633,6 @@ impl Art {
             self.dangsan_name(p, before, after)
         } else if let Some(plaque) = &self.plaque {
             (plaque.paint)(p, direction, before, after)
-        } else if self.yeoju() {
-            self.end_board(p, before, after)
         } else if self.gangnam() || self.namwirye() {
             self.enamel(p, before, after)
         } else {
@@ -943,6 +921,9 @@ impl Art {
     fn wayfinding(&self, p: &Pen, i: usize) {
         let side = if i % 2 == 1 { 1. } else { -1. };
         let up = self.yeoju() || (if i < 2 { self.course.dir } else { -self.course.dir }) < 0.;
+        if up && self.code() == "K418" && super::stations::kh_survey::bubal_up(p, side) {
+            return;
+        }
         if !up && self.code() == "K418" {
             return self.bubal_way(p, side);
         }
@@ -1295,11 +1276,12 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         None => m.make("reverse", board_size, PLAIN, |a, p| a.name(p, a.direction, a.next.as_ref(), a.prev.as_ref())),
     };
     let north = st.outside && (route.starts_with("Kc") || route.starts_with("Kf"));
-    let refuge = north && (st.siding.as_deref() == Some("inner") || route == "Kc" && code == "K120");
-    let paired = isle && matches!(st.siding.as_deref(), Some("outer" | "middle")) || refuge;
+    // At Yongmun both faces of each island serve one direction as well (split_side.rs).
+    let refuge = north && (st.siding.as_deref() == Some("inner") || route == "Kc" && matches!(code, "K120" | "K137"));
+    let paired = isle && matches!(st.siding.as_deref(), Some("outer" | "middle")) || refuge || super::stations::k6_survey::block_at(route, code).is_some() || super::stations::k6_west::bored(route, code);
     // Korail hangs the board of a side platform between the columns, so it is
     // read from the railing as well (218 and 640 Oksu, 33405 Sangcheon).
-    let hung = korail && st.outside && st.layout.as_deref() != Some("island") && ["K1", "K4", "Kc", "Kf"].iter().any(|l| route.starts_with(l));
+    let hung = korail && st.outside && st.layout.as_deref() != Some("island") && (["K1", "K4", "Kc", "Kf"].iter().any(|l| route.starts_with(l)) || board_in_middle(route, code));
     let inward = (paired || hung).then(|| {
         [
             m.make("name-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.prev.as_ref(), a.next.as_ref())),
@@ -1320,7 +1302,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let two_faced = jayang || city_hall || art.column.is_some();
     let far_pole =
         m.make_if(two_faced, "column-back", col_size, 0.71, |a, p| a.pillar(p, a.next.as_ref(), a.prev.as_ref())).unwrap_or(pole);
-    let upright = m.make_if(north && code != "K114" || blue_strips(route, code), "upright", (256, 848), 0.71, |a, p| a.ko.upright(p));
+    let upright = m.make_if((north && code != "K114" || blue_strips(route, code)) && !super::stations::kce_survey::bare_posts(route, code), "upright", (256, 848), 0.71, |a, p| a.ko.upright(p));
     // Stations without a lane still have boards over the track of the trains back.
     let alone = korail && st.outside && !crate::seoul::map::has_far(line);
     let boards = art.boards.as_ref().map(|boards| {
@@ -1369,7 +1351,8 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     // Lines whose fit-out hangs signs over the platform of the other track.
     let across = matches!(route, "Kd" | "Kg" | "Kh" | "Ko" | "KoS") && !st.outside || route == "Kk";
     // The Ui-Sinseol board is mirrored on its other face, see korean_signs.rs.
-    let far_platform = if matches!(route, "Kl" | "Kp") {
+    // So is that of the Gimpo Goldline, see `hang` in fitout.rs.
+    let far_platform = if matches!(route, "Kl" | "Kp") || !crate::material::WEB_LOOK && route == "Km" && !st.outside {
         Some(m.make("platform-back", (1280, 256), 1.23, |a, p| {
             a.ko.platform(p, &a.number, a.next.as_ref(), &a.last, a.course.dir, true);
         }))
@@ -1382,9 +1365,11 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         })
         .or(nine.map(|n| n.far_platform))
     };
-    // The other platform of the maglev names the other end of the line.
+    // The other platform of the maglev names the other end of the line, and so
+    // does that of the Gimpo Goldline.
+    let other_way = route == "Kp" && code != "101" || !crate::material::WEB_LOOK && route == "Km" && !st.outside;
     let mut back = |id: &'static str, far: bool| {
-        m.make_if(route == "Kp" && code != "101", id, (1280, 256), 1.23, move |a, p| {
+        m.make_if(other_way, id, (1280, 256), 1.23, move |a, p| {
             a.ko.platform(p, &a.number, a.prev.as_ref(), &a.course.stations[0].stop, -a.course.dir, far);
         })
     };
@@ -1481,7 +1466,8 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         m.make("exterior", (1280, 168), PLAIN, Art::noryangjin_face)
     } else if (kh
         || matches!(route, "Kk" | "Kp")
-        || route == "Kd" && (plain_face(code) || code == "K265")
+        || route == "Kd" && (plain_face(code) || matches!(code, "K233" | "K265"))
+        || route.starts_with("K1") && code == "142"
         || jayang
         || station_house(route, code)
         || yongdap_name(route, code)
@@ -1489,7 +1475,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         && st.outside
         || cheongnyangni(route, code)
     {
-        m.make("exterior", (1280, 256), PLAIN, |a, p| a.ko.station_face(p))
+        m.make("exterior", super::stations::kh_survey::face_size(code), PLAIN, |a, p| a.ko.station_face(p))
     } else {
         name
     };

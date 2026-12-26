@@ -20,8 +20,11 @@ pub struct Settings<'a> {
     pub radio: Option<f32>,
     /// How far subtitles are moved up, 0 to 1.
     pub lift: f32,
-    /// With the choice of the hand for the lever.
-    pub touch: bool,
+    /// The lever for a finger: the place of its two bars and its size in
+    /// words. None without touch.
+    pub lever: Option<([f32; 2], String)>,
+    /// The same for the size of the buttons to walk and fly.
+    pub pad: Option<(f32, String)>,
 }
 const LABEL: Type = Type::new(13., 650., css("#c2ccda"));
 const TWO: [Track; 2] = [Track::Share(1.); 2];
@@ -33,7 +36,11 @@ fn percent(v: f32) -> String {
 }
 /// A slider below its name and its value in words.
 fn bar(ui: &mut Ui<Act>, bar: Bar, name: &str, value: f32, words: &str) {
-    ui.add(BLOCK.spread(), |ui| {
+    beside(ui, bar, name, value, words, false);
+}
+/// The same with the value `near` its name instead of at the other end.
+fn beside(ui: &mut Ui<Act>, bar: Bar, name: &str, value: f32, words: &str, near: bool) {
+    ui.add(if near { ROW.gaps(10.) } else { BLOCK.spread() }, |ui| {
         ui.say(LABEL, name);
         ui.say(LABEL.color(css("#e2edff")), words);
     });
@@ -105,10 +112,26 @@ impl Settings<'_> {
         self.switch(ui, space, Toggle::OldChime, None, "옛 환승 음악");
         self.switch(ui, space, Toggle::Captions, None, "안내방송 자막");
         self.switch(ui, space, Toggle::QuietDerail, None, "탈선 음향 줄이기");
-        if self.touch {
+        if self.lever.is_some() {
             self.switch(ui, space, Toggle::Lefty, None, "왼손 배치");
         }
         ui.tree.leave(more);
+        if let Some(([size, place], words)) = &self.lever {
+            // The lever itself shows on the side of its hand, over the words.
+            let near = !self.on.contains(&Toggle::Lefty);
+            let height = if *place > 0. { format!("위로 {}", percent(*place)) } else { "기본".into() };
+            ui.text(BLOCK.text(LABEL.color(css("#e2edff"))).margin(around, 0., 0., 0.).fixed(), "조작 크기");
+            ui.add(COLUMN.margin(9., 0., 0., 0.).fixed(), |ui| beside(ui, Bar::Lever, "마스콘 크기", *size, words, near));
+            ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| beside(ui, Bar::LeverPlace, "마스콘 위치", *place, &height, near));
+            if let Some((size, words)) = &self.pad {
+                // These are on the other side.
+                ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| beside(ui, Bar::Pad, "이동 단추 크기", *size, words, !near));
+            }
+            let plain = Style { min: [Auto, Px(44.)], ..MIDDLE.margin(4., 0., 0., 0.).round(10.).fill(css("#1b2635")).line(1., css("#334150")) };
+            ui.control(Act::PlainSizes, true, plain.fixed(), |ui| {
+                ui.say(LABEL.color(css("#e7edf4")), "조작 크기 기본값으로");
+            });
+        }
         let height = if self.lift > 0. { format!("위로 {}", percent(self.lift)) } else { "기본".into() };
         ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| bar(ui, Bar::Captions, "자막 높이", self.lift, &height));
         ui.add(COLUMN.margin(around, 0., around, 0.).fixed(), |ui| {
