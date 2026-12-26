@@ -1051,7 +1051,7 @@
 {"id": "open-k2-seongsu", "route": "K2", "dir": 1, "station": "성수", "view": "free", "spot": [-30, -3.6, 2.75], "yaw": 12, "tags": ["free", "day", "station", "platform", "open-finish"], "note": "벽돌 벽과 두 겹 채광"},
 {"id": "open-drone-guro", "route": "K2", "dir": 1, "station": "구로디지털단지", "view": "drone", "orbit": {"radius": 110, "height": 70}, "tags": ["drone", "day", "station", "open-finish"], "note": "지붕과 교각, 노란 띠"},
 {"id": "open-k7-dobongsan", "route": "K7", "dir": 1, "station": "도봉산", "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -12, "tags": ["free", "day", "station", "platform", "open-finish"], "note": "접힌 지붕과 삼각 유리"},
-{"id": "open-k7-jangam", "route": "K7", "dir": 1, "station": "장암", "view": "free", "spot": [-30, -3.6, 2.75], "yaw": 12, "tags": ["free", "day", "station", "platform", "open-finish"], "note": "새 승강장에서 도봉산 쪽"},
+{"id": "open-k7-jangam", "route": "K7", "dir": 1, "station": "장암", "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -12, "tags": ["free", "day", "station", "platform", "open-finish"], "note": "새 승강장에서 도봉산 쪽"},
 {"id": "open-drone-dobongsan", "route": "K7", "dir": 1, "station": "도봉산", "view": "drone", "orbit": {"radius": 110, "height": 70}, "tags": ["drone", "day", "station", "open-finish"], "note": "지붕의 색 채광탑"},
 {"id": "open-drone-jangam", "route": "K7", "dir": 1, "station": "장암", "view": "drone", "orbit": {"radius": 90, "height": 50}, "tags": ["drone", "day", "station", "open-finish"], "note": "역사와 육교"},
     {"id": "photo-kf-sangbong", "route": "Kf", "dir": 1, "station": "상봉", "view": "free", "spot": [-12, 5.2, 2.75], "yaw": -12, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "섬식 승강장의 유리 계단실"},
