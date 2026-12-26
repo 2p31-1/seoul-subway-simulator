@@ -162,7 +162,8 @@ fn shell(&Section { b, st, a, z, c, r, f, .. }: &Section) {
             points.iter().map(|[x, y]| P3(c + s * (x - inset), y - inset * 0.7, light)).collect::<Vec<_>>()
         };
         let top_line = line(&roof, 0., 1.);
-        b.sweep(open_concrete::sheet(b, &top_line), low, high, &top_line, ALUMINIUM, 1., 3.2);
+        // The curved roof is nearly white in both panoramas, lighter than the walls below.
+        b.sweep(open_concrete::sheet(b, &top_line), low, high, &top_line, 0xdde1e3, 1., 3.2);
         b.sweep(Mat::BASE, low, high, &line(&roof, 0.1, 1.5), ceiling, 1., 3.2);
         b.sweep(
             Mat::BASE,
