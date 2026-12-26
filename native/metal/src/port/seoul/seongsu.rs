@@ -7,15 +7,22 @@ use std::sync::{Arc, OnceLock};
 
 // West from the station centre. The two branch stop_position nodes are
 // at opposite ends of the station, NOT opposite one another.
-const MARKER: f64 = 99.;
+pub const MARKER: f64 = 99.;
 pub const ISLAND_PITCH: f64 = 8.4;
 const BASE: f64 = 3.86;
-/// 지선의 정차점이 역 가운데에서 서쪽으로 얼마나 떨어져 있는가. 한 지도에서는 상행이 하행의
-/// 차선이라 정차점도 하행과 같은 서쪽 끝이고, 따로 지은 상행만 동쪽 끝에 선다.
+/// 지선의 정차점이 역 가운데에서 서쪽으로 얼마나 떨어져 있는가. 지도의 정차점은 앞 운전실의 자리라
+/// 두 방향이 역의 두 끝에 있다. 한 지도에서는 network.rs의 `TERMINAL_CENTRES`가 가운데로 옮긴다(추정).
 fn marker(c: &Course) -> f64 {
-    if c.dir < 0. && c.track.lane.is_none() { -MARKER } else { MARKER }
+    if c.line.shared {
+        0.
+    } else if c.dir < 0. {
+        -MARKER
+    } else {
+        MARKER
+    }
 }
-/// Where the trains down the branch stop, for those of either direction whose stop is at `d`.
+/// The stop on the map of the trains down the branch, at the west end of the station, for those of
+/// either direction that stop at `d`.
 pub fn branch_stop(c: &Course, d: f64) -> f64 {
     d - c.dir * (marker(c) - MARKER)
 }
@@ -31,7 +38,7 @@ pub fn west(c: &Course, station: f64, d: f64) -> f64 {
 // Estimated, not surveyed: the central pair crests above the south
 // branch road. Keep the north road beside it, not crossing the mains.
 /// `stops` are the distances of the stops, `labels` their stations in the same order.
-/// 한 지도(`shared`)에서는 상행의 정차점도 서쪽 끝에 맞추므로, 두 방향의 지선이 같은 자리에서 내려간다.
+/// 한 지도(`shared`)에서는 정차점이 역 가운데이므로, 두 방향의 지선이 같은 자리에서 내려간다.
 pub fn seongsu_profile(profile: &mut Vec<[f64; 3]>, stops: &[f64], labels: &[Stop], dir: Dir, branch: bool, shared: bool) {
     for i in 0..labels.len() {
         if labels[i].code != "211" {
@@ -39,8 +46,8 @@ pub fn seongsu_profile(profile: &mut Vec<[f64; 3]>, stops: &[f64], labels: &[Sto
         }
         let d = stops[i];
         if branch {
-            // 정차점은 가운데의 서쪽이고, 지선은 서쪽으로 나간다.
-            let west = if shared { dir * MARKER } else { MARKER };
+            // 지선은 서쪽으로 나간다.
+            let west = if shared { 0. } else { MARKER };
             let centre = d - west;
             profile.iter_mut().find(|p| p[0] == d).expect("no level at 211")[2] = 149. - dir * west;
             profile.push([centre + dir * 454., 21.4, 24.]);
@@ -208,9 +215,10 @@ pub fn east_yard(c: &Course) -> Option<Junction> {
     let sign = if branch { -c.dir } else { c.dir };
     let s = seongsu(c, branch, c.dir, "212");
     let centre = s.d + sign * west(c, s.d, s.d);
-    // The measured road of a shuttle that stops at the west marker ends there.
+    // The measured road of a shuttle that stops at the west marker ends there, and on the
+    // shared map that of every shuttle in the middle of the station.
     // Replace its extrapolated tail from the end of the train nearer the yard.
-    let tail = branch && marker(c) > 0.;
+    let tail = branch && (c.line.shared || marker(c) > 0.);
     let start = 5. * js::round((if tail { s.d - c.dir * 45. } else { centre + sign * 110. }) / 5.);
     let first = (start - centre) * sign;
     // Ways 909585304/305 stop at nodes 5906079882/3 (498 m east).
@@ -329,6 +337,29 @@ pub fn seongsu_axes(c: &Course, d: f64) -> Vec<f64> {
     out
 }
 
+/// On the shared map the shuttles stop in the middle of the station, abreast of the trains of the
+/// loop, so that all of a shuttle is at the islands.
+#[test]
+fn the_shuttles_stop_in_the_middle_of_seongsu() {
+    use crate::seoul::network::{Database, make_departure};
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let course = |key: &str, dir: Dir| {
+        let start = if dir > 0. { 0 } else { db.route(key).stops.len() - 1 };
+        let (plan, tracks) = make_departure(&db, key, start, dir, None, None, true);
+        Course::new(&plan.line, dir, &tracks)
+    };
+    let stop = |c: &Course| c.stations.iter().find(|s| s.stop.code == "211").expect("no Seongsu").clone();
+    for dir in [1., -1.] {
+        let (loops, branch) = (course("K2", dir), course("K2S", dir));
+        let (there, here) = (stop(&loops), stop(&branch));
+        let (p, q) = (loops.frame(there.d), branch.frame(here.d));
+        let (x, z) = (q.x - p.x, q.z - p.z);
+        let along = x * p.dx + z * p.dz;
+        println!("{dir:+} 가운데에서 {along:.2} m, 옆으로 {:.2} m", z * p.dx - x * p.dz);
+        assert!(js::abs(along) < 3., "{dir:+} {along}");
+        assert!(js::abs(along) + branch.half_train < there.half, "{dir:+}: the shuttle is longer than the island");
+    }
+}
 /// On the shared map the shuttles of either direction see the yard in one place.
 #[test]
 fn the_yard_east_of_seongsu_is_one_for_both_directions() {
