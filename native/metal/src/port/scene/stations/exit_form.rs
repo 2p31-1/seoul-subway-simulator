@@ -676,7 +676,8 @@ fn engraved_posts(b: &Batch, e: &Entrance, s: &Site, both: bool) {
         (s.block)(Mat::BASE, u, 0.72, v, 0.4, 1.44, 0.46, 0xb3b0a9);
         (s.block)(Mat::BASE, u, 1.47, v, 0.31, 0.07, 0.36, 0xa9a69f);
         if side < 0. || both {
-            let (out, deep) = if WEB_LOOK { (0.235, 0.012) } else { (0.2325, 0.004) };
+            // The rear of the sheet lies inside the stone, or its mirrored letters show through.
+            let (out, deep) = if WEB_LOOK { (0.235, 0.012) } else { (0.232, 0.008) };
             (s.block)(key, u, 0.83, v - out, 0.33, 1., deep, 0xffffff);
         }
     }
