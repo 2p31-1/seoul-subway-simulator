@@ -3,7 +3,7 @@ use super::concourse::{Hall, MOUTH_WIDTH, RISER, station_hall};
 use super::land::Land;
 use super::person::{Person, Terrain};
 use super::platform_access::{PlatformExit, platform_exits};
-use super::subway_entrances::{Entry, doorstep, entrance_levels, entrances, entrances_near};
+use super::subway_entrances::{Entry, SINNAE_DOOR, doorstep, entrance_levels, entrances, entrances_near};
 use crate::course::{Course, Platform};
 use crate::geom::{Vector3, v3};
 use crate::js;
@@ -197,7 +197,9 @@ impl Passages {
     fn outside(c: &Course, st: &Platform, p: Vector3, land: &dyn Land) -> Option<&'static Entry> {
         let mut best = None;
         let mut range = f64::INFINITY;
-        for e in entrances().filter(|e| e.station == st.stop.name && Self::near(c, st, e)) {
+        // The way out of Line 6 at Sinnae stays where it was.
+        let own = |e: &Entry| e.node != SINNAE_DOOR || c.line.code.starts_with("Kf");
+        for e in entrances().filter(|e| e.station == st.stop.name && own(e) && Self::near(c, st, e)) {
             let far = (e.x - p.x) * (e.x - p.x) + (e.z - p.z) * (e.z - p.z);
             if far < range && entrance_levels(land, e).is_some() {
                 range = far;

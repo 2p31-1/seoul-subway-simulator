@@ -4419,8 +4419,8 @@
 {"id": "n3-jr-r", "route": "Kc", "station": "중랑", "view": "free", "dir": 1, "spot": [12.8, -2, -3.2], "yaw": 12, "pitch": 2, "fov": 62, "tags": ["station", "hall", "day"], "note": "중랑 대합실, 개찰구 안에서 본 출구 쪽"},
 {"id": "n3-sb-f", "route": "Kc", "station": "상봉", "view": "free", "dir": 1, "spot": [26.8, -2, -3.2], "yaw": 172, "pitch": 2, "fov": 62, "tags": ["station", "hall", "day"], "note": "상봉 대합실, 출구 쪽에서 본 개찰구와 안쪽 벽"},
 {"id": "n3-sb-r", "route": "Kc", "station": "상봉", "view": "free", "dir": 1, "spot": [12.8, -2, -3.2], "yaw": 12, "pitch": 2, "fov": 62, "tags": ["station", "hall", "day"], "note": "상봉 대합실, 개찰구 안에서 본 출구 쪽"},
-{"id": "n3-sn-f", "route": "Kf", "station": "신내", "view": "free", "dir": 1, "spot": [24.1, -2, 9.3], "yaw": 172, "pitch": 2, "fov": 62, "tags": ["station", "hall", "day"], "note": "신내 대합실, 출구 쪽에서 본 개찰구와 안쪽 벽"},
-{"id": "n3-sn-r", "route": "Kf", "station": "신내", "view": "free", "dir": 1, "spot": [10.1, -2, 9.3], "yaw": 12, "pitch": 2, "fov": 62, "tags": ["station", "hall", "day"], "note": "신내 대합실, 개찰구 안에서 본 출구 쪽"},
+{"id": "n3-sn-f", "route": "Kf", "station": "신내", "view": "free", "dir": 1, "spot": [-13.2, 2, -3.2], "yaw": 8, "pitch": 2, "fov": 62, "tags": ["station", "hall", "day"], "note": "신내 대합실, 출구 쪽에서 본 개찰구와 안쪽 벽"},
+{"id": "n3-sn-r", "route": "Kf", "station": "신내", "view": "free", "dir": 1, "spot": [-1, 2, -3.2], "yaw": 172, "pitch": 2, "fov": 62, "tags": ["station", "hall", "day"], "note": "신내 대합실, 개찰구 안에서 본 출구 쪽"},
 {"id": "n3-gm-f", "route": "Kf", "station": "갈매", "view": "free", "dir": 1, "spot": [26.8, -2, -3.2], "yaw": 172, "pitch": 2, "fov": 62, "tags": ["station", "hall", "day"], "note": "갈매 대합실, 출구 쪽에서 본 개찰구와 안쪽 벽"},
 {"id": "n3-gm-r", "route": "Kf", "station": "갈매", "view": "free", "dir": 1, "spot": [12.8, -2, -3.2], "yaw": 12, "pitch": 2, "fov": 62, "tags": ["station", "hall", "day"], "note": "갈매 대합실, 개찰구 안에서 본 출구 쪽"},
 {"id": "n3-gk-f", "route": "Kf", "station": "금곡", "view": "free", "dir": 1, "spot": [26.8, -2, -3.2], "yaw": 172, "pitch": 2, "fov": 62, "tags": ["station", "hall", "day"], "note": "금곡 대합실, 출구 쪽에서 본 개찰구와 안쪽 벽"},
@@ -4870,6 +4870,8 @@
 {"id": "sn-chuncheon-front", "route": "Kf", "dir": 1, "station": "춘천", "view": "free", "world": [65388.6, 79.5, -35323.9, 65358.1, 82, -35367.0], "fov": 62, "time": "12:00", "tags": ["free", "day", "station"], "note": "길 건너에서 본 춘천 역사 정면. 사진 27075"},
 {"id": "sn-chuncheon-air", "route": "Kf", "dir": 1, "station": "춘천", "view": "free", "world": [65461.3, 125, -35435.5, 65359.6, 78, -35384.1], "fov": 62, "time": "12:00", "tags": ["free", "day", "station"], "note": "하늘에서 본 춘천 역사와 측선"},
 {"id": "sn-chuncheon-porch", "route": "Kf", "dir": 1, "station": "춘천", "view": "free", "world": [65376.0, 79.6, -35364.0, 65352.0, 84.0, -35373.0], "fov": 70, "time": "12:00", "tags": ["free", "day", "station"], "note": "1번 출구 앞. 사진 24141"},
-{"id": "sn-munsan-kcn", "route": "KcN", "dir": 1, "station": "문산", "view": "free", "world": [-16795.0, 45.0, -32075.0, -16848.0, 18.0, -32041.0], "fov": 62, "time": "12:00", "tags": ["free", "day", "station"], "note": "임진강행에서 본 문산 역사"}
+{"id": "sn-munsan-kcn", "route": "KcN", "dir": 1, "station": "문산", "view": "free", "world": [-16795.0, 45.0, -32075.0, -16848.0, 18.0, -32041.0], "fov": 62, "time": "12:00", "tags": ["free", "day", "station"], "note": "임진강행에서 본 문산 역사"},
+{"id": "sn-sn-stairs", "route": "Kf", "station": "신내", "view": "free", "dir": 1, "spot": [20, -4.35, 3.4], "yaw": 180, "pitch": -10, "fov": 62, "tags": ["station", "platform", "day"], "note": "신내 승강장에서 대합실로 내려가는 계단. 사진 45536"},
+{"id": "sn-sn-under", "route": "Kf", "station": "신내", "view": "free", "dir": 1, "world": [11030, 41, -5150, 11068, 39, -5177], "fov": 62, "tags": ["station", "day"], "note": "고가 밑의 신내 대합실과 역사 뒤"}
 ]
 }
