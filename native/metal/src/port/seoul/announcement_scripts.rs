@@ -185,6 +185,25 @@ impl<'a> Script<'a> {
         }
     }
 
+    /// Where to change to another train of the same line rather than at the
+    /// next stop, which has stairs in between: for where, in both languages,
+    /// and that stop. Nothing in English where only the Korean says it. KORAIL
+    /// does not say it on trains to Incheon.
+    fn easier_here(&self) -> Option<(&'static str, &'static str, &'static str)> {
+        let (sim, name) = (self.sim, self.target().name.as_str());
+        let &next = sim.calls.iter().find(|&&at| at > sim.target)?;
+        let (last, after) = (next == sim.last, self.stop(next).name.as_str());
+        match (self.line, name, after) {
+            ('1', "신도림", "구로") if last => None,
+            ('1', "신도림", "구로") if self.key == "K1" => (!self.korail).then_some(("광명, 천안", "Cheonan", "구로")),
+            ('1', "신도림", "구로") if self.korail => Some(("인천", "", "구로")),
+            ('1', "신도림", "구로") => Some(("부평, 인천", "Incheon", "구로")),
+            ('1', "석계", "광운대") if last && !self.korail => Some(("의정부, 소요산", "", "광운대")),
+            ('c', "양정", "덕소") if last => Some(("용문", "", "덕소")),
+            _ => None,
+        }
+    }
+
     /// Said before the destination at the first station.
     fn greeting(&self) -> Cow<'static, str> {
         let (before, who, after) = match self.line {
@@ -524,6 +543,7 @@ impl<'a> Script<'a> {
         let left = sim.course.door_side(&sim.platform(sim.target).track) < 0.;
         let brief = rate >= 2.;
         let branch = self.connection();
+        let easier = self.easier_here();
         let mut codes: Vec<&String> = stop.transfers.iter().flatten().collect();
         if name == "김포공항" {
             codes.sort_by_key(|code| code.as_str() == "Ki");
@@ -585,6 +605,9 @@ impl<'a> Script<'a> {
             }
             return (ko, en, transfer);
         }
+        if let Some((_, toward, _)) = easier.filter(|e| !e.1.is_empty()) {
+            english.push(format!("for {toward}").into());
+        }
         let route = services.join(", ");
         let early = !korail && !terminal && !route.is_empty() && self.transfer_first(name);
         let lead: Cow<str> = if early && self.base == "K3" {
@@ -606,7 +629,11 @@ impl<'a> Script<'a> {
             let closed = ["선", "인", "철"].iter().any(|end| route.ends_with(end));
             // After ㄹ it is 로 as well.
             let particle = if closed && !route.ends_with('철') { "으로" } else { "로" };
-            if korail {
+            if let (Some((toward, _, next)), false) = (easier, korail) {
+                let lines = direction(self.base, name).map_or(String::new(), |d| format!("{d} 방면으로 가실 고객께서는 "));
+                let end = &self.stop(sim.last).name;
+                ko += &format!(" {lines}이번 역에서 {route}{particle} 갈아타시고, {toward} 방면으로 가실 고객께서도 이번 역에서 열차를 갈아타시면 편리합니다. 다음 정차역인 {next}역에서 갈아타시면 승강장을 건너야 타실 수 있습니다. 우리 열차는 {end}, {end}행 열차입니다.");
+            } else if korail {
                 ko += &format!(" {route}{particle} 갈아타실 고객께서는 이번 역에서 내리시기 바랍니다.");
             } else if nine {
                 let local = format!("9호선 {grade}");
@@ -642,6 +669,9 @@ impl<'a> Script<'a> {
                     (None, _) => format!(" 이번 역에서 {route}{particle} 갈아타시기 바랍니다."),
                 };
             }
+        }
+        if let (Some((toward, _, next)), true) = (easier, korail) {
+            ko += &format!(" {toward} 방면으로 가실 고객께서도 이번 역에서 열차를 갈아타시면 편리합니다. 다음역인 {next}역에서 갈아타시면 계단을 오르내리는 불편이 있습니다.");
         }
         if let Some(first) = trains.first() {
             let fast = *first == "KTX";
