@@ -67,96 +67,166 @@ pub fn set_verge_land(c: &Course, land: VergeLand) {
     *c.memo.get(Slot::default).0.write().unwrap() = Some(Arc::new(land));
 }
 
-// Observed from the Incheon → Yeoncheon cab (vVKWyFbRGKY). Distances are
-// estimated fractions of each station interval. Side is relative to that
-// recording, never to the driver's choice of local/express or direction.
+// Distances are estimated fractions of each station interval. Side is relative to a
+// train in the order of the two names, never to the driver's choice of local/express
+// or direction. 줄 위의 다섯 자리까지의 수는 받아 둔 사진의 번호다.
 #[rustfmt::skip]
 pub(crate) fn walls(from: &str, to: &str) -> &'static [Run] {
     match (from, to) {
+        // 승강장 옆에 벽이 있는 것은 사진(4818)으로 확인, 꼴과 끝은 추정.
         ("인천", "동인천") => &[(0.66, 0.96, -1., "grey")],
+        // 승강장 옆에 벽이 있는 것은 사진(24542, 25512, 18747)으로 확인, 꼴과 끝은 추정.
         ("동인천", "도원") => &[(0.2, 0.98, -1., "grey")],
         // Grey sheets over a concrete slope (25512, 18747). How far they go is an estimate.
+        // 0.3부터는 추정, 확인하지 못함.
         ("도원", "제물포") if !WEB_LOOK => &[(0., 0.3, -1., "slopeSheets"), (0.3, 0.88, -1., "sand")],
         ("도원", "제물포") => &[(0., 0.88, -1., "sand")],
+        // 승강장 옆에 벽이 있는 것은 사진(2043, 30857)으로 확인, 꼴과 끝은 추정.
         ("제물포", "도화") => &[(0.08, 0.87, -1., "sand")],
+        // Slotted beige boards with a bent head beside the platform (30857, 4314). The rest is an estimate.
+        ("도화", "주안") if !WEB_LOOK => &[(0., 0.1, -1., "beigeHead"), (0.1, 0.84, -1., "grey")],
         ("도화", "주안") => &[(0., 0.84, -1., "grey")],
+        // 북쪽: 승강장 옆에 벽이 있는 것은 사진(4820)으로 확인, 꼴과 끝은 추정. 남쪽: 추정, 확인하지 못함.
         ("주안", "간석") => &[(0.26, 0.93, -1., "grey"), (0.36, 0.83, 1., "sand")],
+        // 북쪽: 승강장 옆에 벽이 있는 것은 사진(4820)으로 확인, 꼴과 끝은 추정. 남쪽: 추정, 확인하지 못함.
         ("간석", "동암") => &[(0.04, 0.74, -1., "sand"), (0.14, 0.93, 1., "grey")],
+        // 추정, 확인하지 못함.
         ("동암", "백운") => &[(0., 0.86, -1., "grey"), (0.34, 0.75, 1., "glass")],
+        // 추정, 확인하지 못함.
         ("백운", "부평") => &[(0.1, 0.46, 1., "grey")],
         // Photo 45581 from the platform end towards Bupyeong: brown folds below the towers on
         // the right, a pale wall with milky panes on the left, both with a green head. How far
         // they go is an estimate.
         ("부평", "부개") if !WEB_LOOK => &[(0.71, 0.97, -1., "brownHead"), (0.71, 0.97, 1., "paleHead")],
         ("부평", "부개") => &[(0.71, 0.97, -1., "mint")],
+        // Tall ribbed boards on the south from the platform end (45582). Their far end is an estimate.
+        // 북쪽: 송내 쪽에 벽이 있는 것은 사진(45582, 7088)으로 확인, 꼴과 끝은 추정.
+        ("부개", "송내") if !WEB_LOOK => &[(0.05, 0.86, -1., "grey"), (0.1, 0.4, 1., "brownRibs")],
         ("부개", "송내") => &[(0.05, 0.86, -1., "grey")],
+        // 추정, 확인하지 못함.
         ("송내", "중동") => &[(0.05, 0.83, -1., "grey"), (0.37, 0.85, 1., "glass")],
+        // 추정, 확인하지 못함.
         ("중동", "부천") => &[(0.1, 0.74, -1., "grey"), (0.22, 0.82, 1., "grey")],
+        // 승강장 옆에 벽이 있는 것은 사진(27223, 31187)으로 확인, 꼴과 끝은 추정.
         ("부천", "소사") => &[(0.05, 0.97, 0., "grey")],
+        // 북쪽: 승강장 옆에 벽이 있는 것은 사진(31187)으로 확인, 꼴과 끝은 추정. 남쪽: 추정, 확인하지 못함.
         ("소사", "역곡") => &[(0., 0.56, -1., "sand"), (0.31, 0.85, 1., "grey")],
         // Slotted sheets on stones before the platforms (25650). Where they begin is an estimate.
+        // 0.75까지의 북쪽: 승강장 옆에 벽이 있는 것은 사진(4827)으로 확인, 꼴과 끝은 추정. 남쪽: 승강장 옆에 벽이 있는 것은 사진(63)으로 확인, 꼴과 끝은 추정.
         ("역곡", "온수") if !WEB_LOOK => &[(0.08, 0.75, -1., "sand"), (0.75, 0.93, -1., "stoneSlots"), (0.52, 0.9, 1., "grey")],
         ("역곡", "온수") => &[(0.08, 0.93, -1., "sand"), (0.52, 0.9, 1., "grey")],
+        // Low dark boards by the street on the north, closed grey ones on the south (19583, 1102, 1296). The north past .35 and all ends are estimates.
+        ("온수", "오류동") if !WEB_LOOK => &[(0., 0.07, -1., "sand"), (0.07, 0.35, -1., "lowSlate"), (0.35, 0.65, -1., "sand"), (0.06, 0.54, 1., "greyRibs")],
         ("온수", "오류동") => &[(0., 0.65, -1., "sand"), (0.13, 0.54, 1., "glass")],
+        // A tall white wall on the north from the end of the park over the tracks (1085, 1067). Its ends are estimates.
+        // 남쪽: 추정, 확인하지 못함.
+        ("오류동", "개봉") if !WEB_LOOK => &[(0.14, 0.72, 1., "grey"), (0.25, 0.8, -1., "tallWhite")],
         ("오류동", "개봉") => &[(0.14, 0.72, 1., "grey"), (0.54, 0.94, -1., "grey")],
+        // Tall slotted beige boards beside the platform (4829). The rest is an estimate.
+        ("개봉", "구일") if !WEB_LOOK => &[(0., 0.1, -1., "beigeHead"), (0.1, 0.36, -1., "grey")],
         ("개봉", "구일") => &[(0., 0.36, -1., "grey")],
-        // 4460–4720 s and 5680, 6290 and 7500 s of the same recording.
+        // 동쪽에 벽이 있는 것은 항공 사진(1258)으로 확인, 꼴과 끝, 서쪽은 추정.
         ("회기", "외대앞") => &[(0.52, 0.86, 0., "charcoal")],
+        // 한쪽에 벽이 있는 것은 항공 사진(20576)으로 확인, 쪽과 꼴, 끝은 추정.
         ("외대앞", "신이문") => &[(0.16, 0.52, 1., "charcoal")],
+        // Bright green folds on both sides from the platforms on (19605, 21300). The far end is an estimate.
+        ("도봉", "도봉산") if !WEB_LOOK => &[(0.09, 0.5, 0., "limeSlats")],
         ("도봉", "도봉산") => &[(0.12, 0.5, -1., "mint")],
+        // Seen south of Ganeung (26459). Where it begins is an estimate.
         ("의정부", "가능") => &[(0.4, 0.88, 1., "greenBand")],
+        // Only on the west, from the platforms on (2521). The far end is an estimate.
+        ("지행", "동두천중앙") if !WEB_LOOK => &[(0.11, 0.84, -1., "greenBand")],
         ("지행", "동두천중앙") => &[(0.16, 0.84, 0., "greenBand")],
+        // Closed boards, grey but for the end at Wolgye, seen from the street (HHntXXnrROc 399 to 651 s).
+        ("광운대", "월계") if !WEB_LOOK => &[(0.44, 0.98, -1., "grey")],
         ("광운대", "월계") => &[(0.44, 0.98, -1., "mint")],
+        // 추정, 확인하지 못함.
         ("월계", "녹천") => &[(0.12, 0.82, -1., "mint")],
+        // 추정, 확인하지 못함.
         ("녹천", "창동") => &[(0.12, 0.74, -1., "grey")],
         // The siding of Changdong runs in before this one starts.
+        // A pale grey wall for about the first 250 m from Changdong (20598), the rest is an estimate.
+        ("창동", "방학") if !WEB_LOOK => &[(0.088, 0.153, -1., "grey"), (0.153, 0.96, -1., "mint")],
         ("창동", "방학") => &[(0.088, 0.96, -1., "mint")],
+        // 21184, 21185 and 21303. The end at Banghak is an estimate.
+        ("방학", "도봉") if !WEB_LOOK => &[(0.05, 0.96, 0., "limeSlats")],
         ("방학", "도봉") => &[(0.05, 0.96, 0., "mint")],
+        // 추정, 확인하지 못함.
         ("도봉산", "망월사") => &[(0.31, 0.94, 0., "mint")],
+        // 추정, 확인하지 못함.
         ("망월사", "회룡") => &[(0.06, 0.82, -1., "mint"), (0.14, 0.74, 1., "glass")],
+        // 추정, 확인하지 못함.
         ("회룡", "의정부") => &[(0.16, 0.65, -1., "grey")],
+        // 추정, 확인하지 못함.
         ("가능", "녹양") => &[(0.11, 0.94, 1., "mint")],
+        // 추정, 확인하지 못함.
         ("녹양", "양주") => &[(0.06, 0.65, -1., "mint")],
+        // 추정, 확인하지 못함.
         ("양주", "덕계") => &[(0.54, 0.91, -1., "grey")],
+        // 추정, 확인하지 못함.
         ("덕계", "덕정") => &[(0.16, 0.78, -1., "sand"), (0.4, 0.96, 1., "grey")],
+        // 추정, 확인하지 못함.
         ("덕정", "지행") => &[(0.18, 0.83, -1., "sand"), (0.26, 0.94, 1., "mint")],
+        // 추정, 확인하지 못함.
         ("동두천중앙", "보산") => &[(0.58, 0.96, 0., "mint")],
         // Boards with a green band and a leaning head from the platforms on (19542).
         ("보산", "동두천") if !WEB_LOOK => &[(0.05, 0.58, 0., "curlBoards")],
         ("보산", "동두천") => &[(0.05, 0.58, 0., "mint")],
+        // 추정, 확인하지 못함.
         ("동두천", "소요산") => &[(0.12, 0.51, 1., "grey")],
+        // 추정, 확인하지 못함.
         ("청산", "전곡") => &[(0.52, 0.94, -1., "glass")],
-        // Short acoustic runs visible at 2:24:10, 2:30:30 and 2:31:00.
+        // The west is open for some 230 m from Jeongok (28730), the rest is an estimate.
+        // 0.796부터의 두 벽: 추정, 확인하지 못함.
+        ("전곡", "연천") if !WEB_LOOK => &[(0.027, 0.072, -1., "grey"), (0.796, 0.882, 0., "concrete"), (0.919, 0.979, 1., "glass")],
         ("전곡", "연천") => &[(0.018, 0.072, -1., "grey"), (0.796, 0.882, 0., "concrete"), (0.919, 0.979, 1., "glass")],
         // Gyeongbu and Janghang sections, Kwangwoon Univ. → Sinchang
-        // S9hQu2RW5nw, station progress strip checked at 3800…8570 s.
+        // 추정, 확인하지 못함.
         ("의왕", "성균관대") => &[(0.29, 0.66, -1., "grey")],
+        // 추정, 확인하지 못함.
         ("성균관대", "화서") => &[(0.14, 0.72, 1., "glass")],
+        // 추정, 확인하지 못함.
         ("세류", "병점") => &[(0.61, 0.86, -1., "sand")],
-        ("병점", "세마") => &[(0.09, 0.57, -1., "mint")],
+        // Only a pale railing on the viaduct at 730 to 800 m (t-geiZME6lo, 144 to 150 s).
+        ("병점", "세마") if WEB_LOOK => &[(0.09, 0.57, -1., "mint")],
+        // On the west up to the roof of Sema (52853). Where it begins is an estimate.
+        ("병점", "세마") => &[(0.92, 0.95, 1., "paneBoards")],
+        // 추정, 확인하지 못함.
         ("세마", "오산대") => &[(0.5, 0.98, -1., "mint")],
+        // 추정, 확인하지 못함.
         ("오산대", "오산") => &[(0., 0.27, -1., "mint"), (0.28, 0.79, -1., "grey"), (0.29, 0.73, 1., "sand")],
-        // 1:30:30, 1:34:00–1:35:10 and 1:38:10–1:39:00 of that recording.
+        // 추정, 확인하지 못함.
         ("오산", "진위") => &[(0.3, 0.5, -1., "glass")],
+        // 추정, 확인하지 못함.
         ("진위", "송탄") => &[(0.2, 0.5, -1., "lowSand"), (0.52, 0.88, -1., "tan")],
+        // 추정, 확인하지 못함.
         ("송탄", "서정리") => &[(0.2, 0.55, -1., "greenBand"), (0.56, 0.9, -1., "grey")],
+        // 추정, 확인하지 못함.
         ("서정리", "평택지제") => &[(0.28, 0.51, -1., "grey"), (0.19, 0.42, 1., "glass")],
+        // 추정, 확인하지 못함.
         ("직산", "두정") => &[(0.32, 0.59, -1., "glass")],
+        // 추정, 확인하지 못함.
         ("두정", "천안") => &[(0.12, 0.46, -1., "grey")],
+        // 추정, 확인하지 못함.
         ("천안", "봉명") => &[(0.07, 0.95, 0., "glass")],
+        // 추정, 확인하지 못함.
         ("봉명", "쌍용") => &[(0.18, 0.5, -1., "slate"), (0.5, 0.77, -1., "glass"), (0.2, 0.5, 1., "frostLow"), (0.55, 0.92, 1., "grey")],
+        // 추정, 확인하지 못함.
         ("쌍용", "아산") => &[(0.08, 0.63, 0., "glass")],
-        // Blue below and clear above, 2:29:30 up to the road bridge at .46, and
-        // 2:34:50 after the one at .70. Then green glazing from 2:36:00.
+        // 추정, 확인하지 못함.
         ("탕정", "배방") => &[(0.2, 0.47, 0., "slateGlass")],
         // Blue on both sides from the platforms on, at both ends (26868, 26869).
         ("배방", "온양온천") if !WEB_LOOK => &[(0.72, 1., 0., "blueFold")],
+        // 0.04부터는 추정, 확인하지 못함.
         ("온양온천", "신창") if !WEB_LOOK => &[(0., 0.04, 0., "blueFold"), (0.04, 0.16, 0., "lowGlass")],
         ("배방", "온양온천") => &[(0.72, 0.94, 0., "slateGlass")],
         ("온양온천", "신창") => &[(0.04, 0.16, 0., "lowGlass")],
-        // Towards Seoul in ABSAeSrvsG8, 71:20–71:50 and 74:40. The road bridge
-        // south of Anyang stands at .65.
+        // The road bridge south of Anyang stands at .65.
+        // 추정, 확인하지 못함.
         ("명학", "안양") => &[(0.4, 0.63, -1., "grey"), (0.67, 0.9, 0., "grey")],
+        // Tall grey ribs on both sides north of Anyang (26864). Both ends are estimates.
+        // 0.55부터의 서쪽 벽: 추정, 확인하지 못함.
+        ("안양", "관악") if !WEB_LOOK => &[(0.13, 0.3, 0., "greyRibs"), (0.55, 0.86, -1., "grey")],
         ("안양", "관악") => &[(0.55, 0.86, -1., "grey")],
         // K5031 (0XOtOw_jRxs 560–700 s), right side towards Seoul.
         ("월롱", "금촌") => &[(0.67, 0.94, 1., "glass")],
@@ -1255,8 +1325,8 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
                 continue;
             }
             let f = north.map_or(0., |north| (d - north.d).abs() / (q.d - p.d));
-            // vVKWyFbRGKY 8760–8970 s. Open views across the paddies between
-            // two denser patches. Cover and station fractions are estimates.
+            // Open views across the paddies between two denser patches.
+            // 추정, 확인하지 못함.
             let dense = f > 0.24 && f < 0.43 || f > 0.8 && f < 0.91;
             // A margin that is left here is a field.
             let threshold = if wild {

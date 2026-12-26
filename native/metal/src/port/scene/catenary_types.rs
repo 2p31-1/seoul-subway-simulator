@@ -74,8 +74,8 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
         if !open {
             return Low;
         }
-        // Gyeongin: overhead truss (vVKWyFbRGKY 2305 s). Gyeongbu:
-        // multiple feeder frames over the four tracks (S9hQu2RW5nw 5150 s).
+        // Gyeongin: overhead truss (45581, 27750). Gyeongbu: multiple feeder
+        // frames over the four tracks (26864, 52853, 20280).
         if (id.starts_with("P14") || id.starts_with("P15")) && st.track.parallel {
             return Crossbeam;
         }
@@ -85,8 +85,8 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
         if n >= 142. && n <= 161. {
             return Gyeongin;
         }
-        // Gyeongwon: lattice poles near Uijeongbu, round masts on the
-        // Banghak section. vVKWyFbRGKY 6850 / 5530 / 8970 s.
+        // Gyeongwon: lattice poles south of Ganeung (26459). The other stations and
+        // the round masts further south are estimates.
         if n >= 107. && n <= 112. {
             return Lattice;
         }
@@ -101,6 +101,10 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
         }
         if LACED && !WEB_LOOK && id == "P177" {
             return Tube;
+        }
+        // Laced masts at Bosan (19542), Dobong (21184, 21303), Banghak (27050) and Wolgye (26745).
+        if LACED && !WEB_LOOK && matches!(id, "102" | "114" | "115" | "118") && !under_road(c, d) {
+            return Lattice;
         }
         if n >= 113. && n <= 123. || id.starts_with('P') {
             return Concrete;
@@ -244,6 +248,8 @@ mod tests {
             ("Kd", &["K209"], "K210"),
             ("K9", &["901"], "902"),
             ("K1", &["138"], "137"),
+            ("K1", &["102"], "103"),
+            ("K1", &["114", "115", "118"], "113"),
             ("K1S", &["138"], "137"),
         ] {
             for dir in [1.0_f64, -1.0_f64] {

@@ -26,9 +26,8 @@ fn smoothstep(x: f64, min: f64, max: f64) -> f64 {
     let x = (x - min) / (max - min);
     x * x * (3. - 2. * x)
 }
-// Jeongok to Yeoncheon, cab view at 8650 / 8810 / 8970 s in vVKWyFbRGKY.
-// The pale shoulders fade into older stone south of Jeongok. This is a
-// colour estimate, not the surveyed extent of a track renewal.
+// Pale stone around Jeongok and Yeoncheon (28714, 28753). Between the two and
+// where it fades into older stone south of Jeongok is an estimate.
 fn pale_stone(c: &Course, d: f64) -> f64 {
     if c.line.train.code != "K1" || c.stations.is_empty() {
         return 0.;

@@ -2,6 +2,7 @@
 use super::props::{board_kr::banded_plate, mast_kr::Mast, placing::{blue_headed, mast_fittings, mast_plates, plate_side, warned}};
 use super::yard_joins::with_joins;
 use super::bridges::{cheongdam_roof_end, spans};
+use super::daebang::under_the_slab;
 use super::catenary_types::{SupportType, feeder_height, k_line, support_type, tube_portal};
 use super::geometry::Batch;
 use super::gyeongwon_yard::spur_beside;
@@ -162,9 +163,8 @@ struct Attachment {
 fn attachment(c: &Course, d: f64, axis: f64) -> Attachment {
     if c.track.sections.is_some() && shared_route(c, d, 0.) {
         let s = -c.dir;
-        // Jeongok–Yeoncheon cab views at 8810 and 8970 s show the upper
-        // suspension inboard and a second run outside the mast. Offsets estimated.
-        // https://www.youtube.com/watch?v=vVKWyFbRGKY&t=8970s
+        // The upper suspension inboard and a second run outside the mast.
+        // 추정, 확인하지 못함.
         return Attachment {
             offset: s * 1.53,
             height: 6.88,
@@ -387,6 +387,12 @@ pub fn aerial_down(b: &Batch, a: f64, z: f64, axis: Axis, meets: [Option<f64>; 2
             // Under a low deck the messenger and the feeder come down close above the running wire.
             let under = |y: f64, room: f64| mix(y, js::min(y, js::max(p.y + room, low - 0.28 + room)), w);
             (p.top, p.height) = (under(p.top, 0.2), under(p.height, 0.28));
+        }
+        // 대방의 지하도에서는 두 선 모두 천장 판 밑으로 지난다.
+        let rail = b.coord(d, axis(d), 0.);
+        if let Some([low, w]) = under_the_slab(&c, rail.x, rail.z).map(|[y, w]| [y - rail.y, w]).filter(|r| (5. ..8.).contains(&r[0])) {
+            let under = |y: f64, below: f64| mix(y, js::min(y, js::max(p.y + 0.28 - below, low - 0.1 - below)), w);
+            (p.top, p.height) = (under(p.top, 0.08), under(p.height, 0.));
         }
         Point {
             p,
