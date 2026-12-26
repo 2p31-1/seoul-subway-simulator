@@ -697,9 +697,13 @@ fn cloth(c: &Cut, id: f64, y: f64, a: f64, out: f64) -> Sample {
     let shade = k * (1. + 16. * fold.clamp(-0.02, 0.012)) * (1. - 0.20 * u * u * ease((1.36 - y) / 0.1));
     let body = 1. + fold / 0.14;
     let x = (w * body + out) * u;
-    // Where the front of a long one is open its edges hang inwards.
-    let hang = if c.vented() && v > 0. { 0.040 * ease((VENT - y) / 0.22) * exp(-pow(x / 0.060, 2.)) } else { 0. };
+    let hang = if c.vented() && v > 0. { hang(x, y) } else { 0. };
     [x, y, z + (d * body + out) * v - hang, shade]
+}
+
+/// Where the front of a long top is open its edges hang inwards.
+fn hang(x: f64, y: f64) -> f64 {
+    0.040 * ease((VENT - y) / 0.22) * exp(-pow(x / 0.060, 2.))
 }
 
 fn top(parts: &mut Figure, id: usize) {
@@ -738,13 +742,16 @@ fn top(parts: &mut Figure, id: usize) {
             body.grip(i, Grip::Flap(usize::from(i % ROUND >= ROUND / 2)));
         }
         // One sees into it from below and from the front.
-        const LINED: usize = 14;
+        const LINED: usize = 8;
         parts.next(Zone::Fixed, Grip::Trunk);
         let mut lining = parts.surface(0x33343a, LINED, ROUND, false, |r, n| {
             let y = mix(c.hem + 0.004, VENT + 0.06, r as f64 / (LINED - 1) as f64);
             let a = mix(0.02, TAU - 0.02, (ROUND - 1 - n) as f64 / (ROUND - 1) as f64);
-            let [x, y, z, _] = cloth(&c, idf, y, a, -0.007);
-            [x, y, z, 1. - 0.55 * r as f64 / (LINED - 1) as f64]
+            // Smooth, for the folds and the quilting are on the outside.
+            let [x, _, z] = outside(c.ease, a, y.max(TRUNK[0][0])).0;
+            let (fall, thick) = ((0.90 - y).max(0.), if c.quilt > 0. { 0.016 } else { 0.012 });
+            let (x, z) = (x - (0.015 * fall + thick) * sin(a), z + (0.075 * fall - thick) * cos(a));
+            [x, y, z - if cos(a) > 0. { hang(x, y) } else { 0. }, 1. - 0.55 * r as f64 / (LINED - 1) as f64]
         });
         (0..LINED * ROUND).for_each(|i| lining.grip(i, Grip::Flap(usize::from(i % ROUND < ROUND / 2))));
         parts.next(Zone::Outer, Grip::Trunk);
