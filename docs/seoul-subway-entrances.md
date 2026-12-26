@@ -1246,7 +1246,7 @@
 
 그 뒤 탑을 389역 597곳으로 늘렸다. 자료는 [`street-lifts.json`](../native/metal/src/port/data/street-lifts.json), 모양은 [`street_lifts.rs`](../native/metal/src/port/scene/stations/street_lifts.rs)에 있다.
 
-- **자료에서 읽은 자리 454곳.** [서울시 지하철역 엘리베이터 위치정보](https://data.seoul.go.kr/dataList/OA-21212/S/1/datasetView.do)(OA-21212, 이용허락범위 제한 없음, 2026-12-26 받음)에서 439곳, [OpenStreetMap](https://www.openstreetmap.org/copyright)의 승강기 점에서 15곳이다. 차도, 건물, 출구, 선로와 겹치면 9 m 안의 가장 가까운 빈자리로 옮겼다. 네 곳 가운데 셋쯤은 1 m도 옮기지 않았다. 앱의 도로가 실제보다 넓거나 건물에 붙어 자리가 없는 22곳은 뺐다.
+- **자료에서 읽은 자리 454곳.** [서울시 지하철역 엘리베이터 위치정보](https://data.seoul.go.kr/dataList/OA-21212/S/1/datasetView.do)(OA-21212, 이용허락범위 제한 없음, 2026-12-26 받음)에서 439곳, [OpenStreetMap](https://www.openstreetmap.org/copyright)의 승강기 점에서 15곳이다. 차도, 건물, 출구, 선로와 겹치면 9 m 안의 가장 가까운 빈자리로 옮겼다. 네 곳 가운데 셋쯤은 1 m도 옮기지 않았다. 앱의 도로가 실제보다 넓거나 건물에 붙어 자리가 없는 22곳은 뺐다. 선릉 10번(1.4 m)과 관악산 1번(0.9 m, 추정 자리) 옆의 탑은 출구 벽에 걸려 옆으로 더 옮겼다.
 - **추정한 자리 143곳.** 자료가 없는 지하역에는 번호가 가장 작은 출구에서 5~22 m 떨어진 빈자리에 하나만 세웠다(`"source": "estimate"`).
 - 지상역과 고가역은 승강기가 역사 안이나 벽에 붙으므로 넣지 않았다. 당산, 용산, 공항터미널도 뺐다.
 - 문은 길과 나란히, 되도록 출구 쪽을 본다. 자료에는 방향이 없어 추정이다.
