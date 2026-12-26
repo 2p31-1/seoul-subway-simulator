@@ -6,7 +6,7 @@ use super::nine_hall::{draw_hall, nine_hall};
 use super::nine_oval::{COVE_HALF, COVE_SPAN, cove_at, cove_ceiling, cove_top, oval_at, oval_ceiling, stair_piers};
 use super::open_station::Apron;
 use super::platform_details::platform_details;
-use super::platform_finish::{Clad, Finish, FLECK_PAVING, GRAIN_PAVING, GRAIN_PITCH, Posts, TILE_WIDTH, Wall};
+use super::platform_finish::{Clad, Finish, FLECK_PAVING, GRAIN_PAVING, GRAIN_PITCH, OWN_GLOW, Posts, TILE_WIDTH, Wall};
 use super::props::placing::platform::under_island::Stands;
 use super::signs::{SignKey, Signs};
 use super::spare_cars::{car_centres, chains};
@@ -908,7 +908,7 @@ pub fn nine_station(
         let base = observed.base.or(survey.base).unwrap_or(if third { 0x8d8e8c } else { 0x484743 });
         let base_h = observed.base_height.unwrap_or(0.13);
         let paint = observed.ceiling.or(survey.ceiling);
-        let ceiling = paint.map_or_else(|| color(if first { 0x95908b } else { 0xa8a6a2 }), |c| tint(c, 0.6));
+        let ceiling = paint.map_or_else(|| tint(if first { 0x95908b } else { 0xa8a6a2 }, OWN_GLOW), |c| tint(c, 0.6 * OWN_GLOW));
         let island = paired || fence == 0.;
         let s = if island { 1. } else { fence };
         let at = |u: f64| if s > 0. { left + u } else { right - u };

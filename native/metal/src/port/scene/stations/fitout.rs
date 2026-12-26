@@ -435,8 +435,7 @@ pub const FIT: Fit = Fit {
 /// Shades read again against the floor of the same photographs. The walls of the
 /// Goldline are no brighter than its floor (404, 520, 522, 523 and 6394), nor are
 /// those of Magongnaru (6414) and Cargo Terminal (24887), and the ceilings of the airport railway in the
-/// city are greyer than they came out (24980, 25801, 3072 and 24642). Those four
-/// were taken in the dark, so their ceilings go only half of the way.
+/// city are greyer than they came out (24980, 25801, 3072 and 24642).
 fn reread(route: &str, id: &str, mut fit: Fit) -> Fit {
     let scale = |c: u32, k: [f64; 3]| {
         let part = |shift: u32, k: f64| (js::round(f64::from(c >> shift & 255) * k) as u32) << shift;
@@ -460,6 +459,20 @@ fn reread(route: &str, id: &str, mut fit: Fit) -> Fit {
         ("Ke", "A042") => fit.wall = scale(fit.wall, [0.84; 3]),
         _ => {}
     }
+    // Shade of the ceiling against that of the floor below it, in the scene and in photographs of
+    // the same stations: Shinbundang 1.33 and 0.88, Gyeonggang 1.6 and 0.84, Goldline 1.04 and
+    // 0.77, Bundang 1.2 and 0.78, GTX 1.14 and 0.88, airport railway in the city 1.35 and 0.87.
+    // Magongnaru, Geomam and the airport terminals already agree.
+    let share = match (route, id) {
+        ("Kg", _) => 0.68,
+        ("Kh", _) => 0.66,
+        ("Km" | "Kd", _) => 0.77,
+        ("Ke", "A01" | "A02" | "A03" | "A04") => 0.7,
+        ("Ke", "A05") => 0.8,
+        (code, _) if code.starts_with("Ko") => 0.78,
+        _ => 1.,
+    };
+    fit.ceiling = scale(fit.ceiling, [share; 3]);
     fit
 }
 pub fn fitting(c: &Course, st: &Platform) -> Option<Fit> {
