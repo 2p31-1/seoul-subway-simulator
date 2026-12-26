@@ -645,7 +645,7 @@ fn twin(id: f64) -> Option<usize> {
     }
 }
 /// 마른 흙과 풀. 바탕 그림(stone)이 붉은 갈색이라 푸른 쪽으로 물들여야 영상의 빛깔이 된다.
-pub(super) const DRY: u32 = 0xb0bda1;
+const DRY: u32 = 0xb0bda1;
 impl Plan {
     /// 고가의 `i`번째 토막을 받치는 기둥의 자리. 30 m마다 서고, 밑으로 선로가 지나면 없다.
     fn pier(&self, id: f64, nodes: &[Axis], i: usize) -> Option<Vector3> {

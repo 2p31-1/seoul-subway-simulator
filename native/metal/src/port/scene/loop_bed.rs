@@ -4,9 +4,9 @@
 //! 1554~1566초)에서는 분기기의 목이 모두 자갈이고, 부본선이 멀어지면 본선 쪽의 좁은 콘크리트 홈통 너머가
 //! 마른 흙과 성긴 풀이다. 다른 역에도 그렇다고 본 것과 치수는 추정이다.
 use super::geometry::{Batch, P, Sweep, random};
-use super::guro_junction::DRY;
 use super::mapped_roads::mapped_axes;
 use super::platform_bed::{lay, roads};
+use super::rail_ground::bank_surface;
 use super::stations::neighbour::{Neighbour, neighbour_roads};
 use super::turnout::platform_end;
 use super::verge::grass_clump;
@@ -25,6 +25,10 @@ const SHOULDER: f64 = 3.1;
 const SOIL: f64 = -0.32;
 /// 홈통을 두는 가장 좁은 틈.
 const CHANNEL: f64 = 7.6;
+/// 비탈의 짧은 풀 그림을 영상의 마른 갈색으로 물들인다.
+const DRY: u32 = 0xf2d3b6;
+/// 분기기에서는 간격이 빨리 좁아진다. 긴 칸을 통째로 재면 좁은 끝 때문에 넓은 쪽까지 비므로 나누어 깐다.
+const STEP: f64 = 4.;
 
 /// 4호선의 틈에는 풀이 있다(w82nya1_t0c 0초).
 fn shares(c: &Course) -> bool {
@@ -67,10 +71,17 @@ pub fn loop_bed(b: &Batch, a: f64, z: f64) {
         return;
     }
     let near = neighbour_roads(c, a, z);
-    for pair in pairs(c, a, z, &near) {
-        lay(b, a, z, &[], pair, [UNDER, TOP]);
-        soil(b, a, z, pair, &near);
+    for [a, z] in pieces(a, z) {
+        for pair in pairs(c, a, z, &near) {
+            lay(b, a, z, &[], pair, [UNDER, TOP]);
+            soil(b, a, z, pair, &near);
+        }
     }
+}
+fn pieces(a: f64, z: f64) -> impl Iterator<Item = [f64; 2]> {
+    let count = js::max(1., js::ceil((z - a) / STEP - 1e-9)) as usize;
+    let at = move |i: usize| if i == count { z } else { a + (z - a) * i as f64 / count as f64 };
+    (0..count).map(move |i| [at(i), at(i + 1)])
 }
 /// 멀어진 두 선로 사이의 흙과 풀, 본선 쪽 가장자리의 홈통.
 fn soil(b: &Batch, a: f64, z: f64, [i, j]: [usize; 2], near: &[Neighbour]) {
@@ -100,19 +111,19 @@ fn soil(b: &Batch, a: f64, z: f64, [i, j]: [usize; 2], near: &[Neighbour]) {
     // 무늬는 늘이기 전의 너비로 깔린다.
     let own = room(mid) / 2.;
     let form = Sweep { shift: Some(&centre), stretch: Some(&|d| room(d) / 2. / own), height: Some(&lift), ..Sweep::default() };
-    b.sweep_with(Mat::STONE, a, z, &[P(-own, SOIL), P(own, SOIL)], DRY, 4., 2., form);
+    b.sweep_with(bank_surface(b), a, z, &[P(-own, SOIL), P(own, SOIL)], DRY, 9., 2., form);
     let rng = random(js::round(a * 13.) + i as f64 * 7. + j as f64 * 31.);
     interval(
         a,
         z,
-        0.8,
+        0.4,
         &mut |d, _| {
             // 풀은 무더기로 나고, 폭이 0.8 m까지 퍼진다.
             let patch = 0.45 + 0.35 * js::sin(d * 0.21) + 0.2 * js::sin(d * 0.067 + 1.);
             let free = room(d) / 2. - 0.3;
             if free > 0. && rng.next() < patch {
                 let x = centre(d) + (2. * rng.next() - 1.) * free;
-                grass_clump(b, d, x, SOIL + height(d), 0.1 + 0.3 * rng.next(), &rng);
+                grass_clump(b, d, x, SOIL + height(d), 0.07 + 0.2 * rng.next(), &rng);
             }
         },
         0.,
@@ -124,7 +135,7 @@ fn soil(b: &Batch, a: f64, z: f64, [i, j]: [usize; 2], near: &[Neighbour]) {
         }
         let edge = |d: f64| roads(c, &[], d)[road][0] + side * SHOULDER;
         let form = Sweep { shift: Some(&edge), height: Some(&lift), ..Sweep::default() };
-        b.sweep_with(Mat::CEMENT, a, z, &[P(-0.14, -0.4), P(-0.14, -0.29), P(0.14, -0.29), P(0.14, -0.4)], 0xbdb8ab, 0.8, 2., form);
+        b.sweep_with(Mat::CEMENT, a, z, &[P(-0.14, -0.4), P(-0.14, -0.29), P(0.14, -0.29), P(0.14, -0.4)], 0xe2ded2, 0.8, 2., form);
     }
 }
 
@@ -147,7 +158,8 @@ mod tests {
                         let mut x: Vec<f64> = roads(&c, &[], d).iter().map(|r| r[0]).collect();
                         x.sort_by(f64::total_cmp);
                         let wide = x.windows(2).filter(|w| w[1] - w[0] > 5.1 && w[1] - w[0] < WIDEST - 1.).count();
-                        let laid = pairs(&c, d - 4., d + 4., &[]).len();
+                        // 장면의 칸(48 m)에서도 이 자리를 덮는 토막이 있다.
+                        let laid = pieces(d - 40., d + 8.).find(|p| p[1] >= d).map_or(0, |[a, z]| pairs(&c, a, z, &[]).len());
                         assert!(laid >= wide, "{name} {} {d}: {x:?}, 자갈 {laid}", c.dir);
                         open += wide;
                     }
