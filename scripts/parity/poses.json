@@ -4812,6 +4812,8 @@
 {"id": "town-heungseon-back", "route": "Kj", "dir": 1, "station": "흥선", "offset": 0, "view": "free", "world": [5179, 136, -19522, 5284, 52, -19817], "fov": 55, "tags": ["town", "day"], "note": "흥선역 둘레를 하늘에서 왼쪽"},
 {"id": "town-heungseon-window", "route": "Kj", "dir": 1, "station": "흥선", "offset": 220, "view": "passenger", "tags": ["town", "day"], "note": "흥선역을 지난 차창"},
 {"id": "town-heungseon-cab", "route": "Kj", "dir": 1, "station": "흥선", "offset": -300, "view": "cab", "tags": ["town", "day"], "note": "흥선역으로 들어가는 운전실"},
+{"id": "town-songsan-sky", "route": "Kj", "dir": 1, "station": "송산", "offset": 0, "view": "free", "world": [9720, 120, -18930, 9630, 55, -19090], "fov": 55, "tags": ["town", "day"], "note": "충의로의 두 차도와 용민로를 하늘에서"},
+{"id": "town-songsan-road", "route": "Kj", "dir": 1, "station": "송산", "offset": 0, "view": "free", "world": [9609, 60, -19161, 9583, 58, -19258], "fov": 60, "tags": ["town", "day"], "note": "충의로 차도에서 가운데 띠의 기둥(사진 44719, 44723)"},
 {"id": "town-everland-sky", "route": "Kk", "dir": 1, "station": "전대·에버랜드", "offset": 0, "view": "free", "world": [21293, 160, 31291, 21386, 78, 30991], "fov": 55, "tags": ["town", "day"], "note": "전대·에버랜드역 둘레를 하늘에서 오른쪽"},
 {"id": "town-everland-back", "route": "Kk", "dir": 1, "station": "전대·에버랜드", "offset": 0, "view": "free", "world": [21485, 160, 31060, 21207, 78, 31207], "fov": 55, "tags": ["town", "day"], "note": "전대·에버랜드역 둘레를 하늘에서 왼쪽"},
 {"id": "town-everland-window", "route": "Kk", "dir": 1, "station": "전대·에버랜드", "offset": 220, "view": "passenger", "tags": ["town", "day"], "note": "전대·에버랜드역을 지난 차창"},
