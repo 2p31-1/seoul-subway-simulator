@@ -460,7 +460,7 @@ struct Stand {
 }
 fn stand(c: &Course, run: &Barrier) -> Stand {
     let at = (run.first + run.last) / 2.;
-    let mounted = run.style == "cutting" || matches!(run.style, "topMesh" | "frost") && c.surface_level(at) > c.frame(at).y;
+    let mounted = run.style == "cutting" || matches!(run.style, "topMesh" | "frost" | "wireFence" | "wireCoil") && c.surface_level(at) > c.frame(at).y;
     // Between Gwangun University and Sangbong the screens hide the low wall
     // of the cutting, so they stand on its inner face.
     let faced = c.line.code == "KfG" && !mounted && c.surface_level(at) > c.frame(at).y - 0.8;
@@ -487,7 +487,11 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
     // The retaining wall carries the panes while cables follow the track.
     let cutting = style == "cutting";
     let Stand { offset, mounted, faced } = stand(c, run);
-    let sill = if style == "topMesh" { 2.24 } else { foot };
+    let sill = match style {
+        "topMesh" => 2.24,
+        "wireFence" | "wireCoil" => 1.02,
+        _ => foot,
+    };
     let x = |d: f64| match &place {
         Some(p) => (p.x)(d),
         None => wall_line(c, d, side, axis(d), offset),

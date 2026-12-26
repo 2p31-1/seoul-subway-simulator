@@ -19,7 +19,7 @@ use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder
 use super::gyeongwon_yard::{gyeongwon_extra, spur_beside, spur_openings};
 use super::han::{JUNGANG_END, JUNGANG_LEVEL, han_layout, jungang_apart, on_han, sidings};
 use super::hanyang_yard::hanyang_side;
-use super::incheon2_track::{centre_walk, slab_line, slab_parapet, slab_track};
+use super::incheon2_track::{centre_walk, cut_wall, slab_line, slab_mouth, slab_parapet, slab_track};
 use super::incheon_terminal::{incheon_gap, incheon_start, incheon_track};
 use super::jungang::jungang_viaduct;
 use super::mapped_roads::{draw_mapped, in_trough, mapped_axes, mapped_bearer, mapped_cuts, mapped_edges, mapped_gap, mapped_points, on_map};
@@ -1680,7 +1680,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             }
             // The main line comes down to Yeongdeungpo in the open.
             if upper > -0.8 && !(c.line.code.starts_with("K1") && yard.stop.code == "139") && walled_cut(c, d).is_none() && !open_fields(c, d) && stone_cut(c, d).is_none() && !gwangun_cover(c, d, s) && !banked(c, d, s) && !line_beside(c, d, x) && !spur_beside(c, d, x) && road_beside(c, d, x).is_none() {
-                if ilsan {
+                if slab_line(c) {
+                    cut_wall(b, start, end, s, &|d| outer_axis(c, d, s));
+                } else if ilsan {
                     let ribbed = upper < RIB_TOP && ribbed_at(c, d);
                     match walls.iter_mut().rfind(|w| w.2 == s) {
                         Some(last) if last.3 == ribbed && js::abs(last.1 - start) < 0.01 => last.1 = end,
@@ -2205,6 +2207,9 @@ fn mouth(b: &Batch, d: f64, narrow: bool, out: f64, under: f64, turned: bool, ow
     let wall = if narrow { tube_r - 0.1 } else { side };
     // Four roads share one mouth on the Gyeongin line.
     let (left, right) = own.map_or_else(|| (left_edge(c, d), right_edge(c, d)), |x| (x, x));
+    if slab_line(c) && js::truthy(out) && !narrow && under == f64::INFINITY {
+        return slab_mouth(b, d, left, right, wall, h);
+    }
     for x in [left - wall - 0.45, right + wall + 0.45] {
         b.box_(Mat::CEMENT, d, x, h / 2., 0.96, h + 1., 0.55, 0x88827d);
         b.box_(Mat::RUBBER, d, x, h * 0.5, 1.04, h - 1.3, 0.57, 0x333847);

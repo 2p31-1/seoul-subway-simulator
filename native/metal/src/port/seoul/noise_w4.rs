@@ -32,9 +32,9 @@ pub static ROWS: &[NoiseRow] = &[
     ("K4", "반월", "상록수", 0.831, 0.9, -1., "greenFence"),
     // D0nF5q4J4-s 132–159 s
     ("Kb", "검단오류", "왕길", 0.57, 0.946, -1., "skyGlass"),
-    // D0nF5q4J4-s 249–252 s
-    ("Kb", "왕길", "검단사거리", 0.278, 0.36, -1., "wireFence"),
-    ("Kb", "왕길", "검단사거리", 0.278, 0.36, 1., "wireCoil"),
+    // D0nF5q4J4-s 249–255 s, on the walls of the ramp as far as the mouth
+    ("Kb", "왕길", "검단사거리", 0.278, 0.372, -1., "wireFence"),
+    ("Kb", "왕길", "검단사거리", 0.278, 0.372, 1., "wireCoil"),
     // D0nF5q4J4-s 738 s, on the walls of the ramp. The far end is an estimate.
     ("Kb", "독정", "검암", 0.5535, 0.615, 0., "topMesh"),
     // D0nF5q4J4-s 855–864 s
@@ -47,6 +47,8 @@ pub static ROWS: &[NoiseRow] = &[
     ("Kb", "검바위", "아시아드경기장", 0.232, 0.417, -1., "grey"),
     // D0nF5q4J4-s 1011–1017 s
     ("Kb", "검바위", "아시아드경기장", 0.631, 0.698, 0., "topMesh"),
+    // D0nF5q4J4-s 3051–3057 s. The near end is an estimate.
+    ("Kb", "인천대공원", "운연", 0.221, 0.274, 1., "wireFence"),
     // 9Ea7jFvnkZQ 18–30 s and 36 s, a speeded-up ride without a clock
     ("Kd", "오목천", "어천", 0.25, 0.325, 0., "fold"),
     ("Kd", "오목천", "어천", 0.325, 0.6, 1., "fold"),

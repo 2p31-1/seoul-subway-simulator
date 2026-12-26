@@ -32,7 +32,7 @@ use super::magok::banghwa_deck;
 use super::mountain_tunnel::{self, mountain_section};
 use super::other_lines::{along, dug, on_other_rails, parted_mapped, under_flyover};
 use super::pits::{Pit, cut, mouth_pits, pits};
-use super::incheon2_track::slab_line;
+use super::incheon2_track::{WALL_BACK, slab_line};
 use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
 use super::oksu_station::oksu_mapped;
@@ -125,7 +125,7 @@ fn opening(c: &Course, d: f64, own: Option<f64>) -> (f64, f64) {
     let (left, right) = (outer_axis(c, d, -1.) - low, outer_axis(c, d, 1.) + high);
     // 벽의 바깥 면(3.02 m)까지 비운다. 가운데까지만 비우면 굽은 곳에서 벽 앞에 흙이 남고, 그것을 낮추느라
     // 벽 뒤의 땅까지 꺼진다. 신답의 둔덕은 벽의 가운데에서 이어지므로 거기까지다.
-    let wall = if namwirye_wall(c, d).is_some() { 3.72 } else if low + high > 0. { 2.83 } else { 3.02 };
+    let wall = if namwirye_wall(c, d).is_some() { 3.72 } else if slab_line(c) { WALL_BACK } else if low + high > 0. { 2.83 } else { 3.02 };
     ((left + right) / 2., 6.4 / ((right - left) / 2. + wall))
 }
 
