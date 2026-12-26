@@ -1,13 +1,16 @@
 //! 뼈대로 움직이는 사람의 셰이더. 웹에는 없고 three.js의 원문에 붙인다.
 //!
 //! 인스턴스마다 `poseTexture`의 한 줄을 읽는다. 앞쪽은 뼈마다 행렬의 세 행이고, 그 뒤는 색 구역마다
-//! 색과 거칠기의 배율, 마지막은 윗옷 끝단의 높이다. 배치는 `seoul-port`의 `scene/passengers/rig.rs`와 같아야 한다.
+//! 색과 거칠기의 배율, 다음은 윗옷 끝단의 높이와 옷감, 마지막은 객실 등 아래의 자리다. 배치는 `seoul-port`의 `scene/passengers/rig.rs`와 같아야 한다.
 use super::program::{LIBRARY, Source};
 
 /// 뼈의 수. 색 구역은 `BONES * 3`번째 칸부터다.
 pub const BONES: usize = 23;
 /// 옷의 모양을 적은 칸: 윗옷 끝단의 높이, 윗옷과 하의의 옷감, 무늬(윗옷 + 8 × 안옷).
 const WEAR: usize = BONES * 3 + 8;
+
+/// 객실 등 아래의 자리: 차 안에 있는 정도, 차 가운데에서 옆으로 간 거리, 차 안에서 향한 쪽, 전등의 세기.
+const LAMPS: usize = WEAR + 1;
 
 const INPUTS: &str = "attribute vec4 riderBones;
 attribute vec3 riderWeights;
@@ -56,6 +59,53 @@ fn swap(text: &str, from: &str, to: &str) -> String {
 /// 등 하나의 빛을 받는 식에서 바꾸는 두 줄.
 const SPECULAR: &str = "reflectedLight.directSpecular += irradiance * specularBRDF * material.multiScatteringCompensation;";
 const DIFFUSE: &str = "reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );";
+
+/// 객실 등. 천장의 두 줄 관은 역이든 굴이든 같은 밝기로 켜져 있다. 벽과 의자의 원문(`rail-v3-body`)이
+/// 쓰는 두 줄의 자리(가운데에서 0.57 m, 바닥에서 2.105 m)와 거리에 따라 주는 식, 벽에서 되튄 빛의 몫,
+/// 바깥의 빛이 들어오는 몫을 그대로 따라 사람과 객실의 밝기가 함께 간다. 세기는 의자 천의 `lumen`에 맞춘 어림이다.
+const LAMP: &str = "varying vec3 vRiderCar;
+flat varying vec4 vRiderAcross;
+const vec3 riderTube = vec3( 1.0, 0.962, 0.923 ) * 3.14159 * 0.9;
+vec3 riderUp() {
+\treturn normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
+}
+#include <common>";
+/// 역의 등, 전조등, 객실 가운데의 점광은 차체에 막힌다. 해는 그림자 지도가 지붕에서 막는다.
+const TUBES: &str = "reflectedLight.directDiffuse *= 1.0 - vRiderCar.z;
+\treflectedLight.directSpecular *= 1.0 - vRiderCar.z;
+\tif ( vRiderCar.z > 0.0 ) {
+\t\tfor ( int i = 0; i < 2; i ++ ) {
+\t\t\tvec3 riderWay = vRiderAcross.xyz * ( ( i == 0 ? 0.57 : - 0.57 ) - vRiderCar.x ) + riderUp() * ( 2.105 - vRiderCar.y );
+\t\t\tfloat riderFar = dot( riderWay, riderWay );
+\t\t\tdirectLight.direction = riderWay / sqrt( max( riderFar, 1e-4 ) );
+\t\t\tdirectLight.color = riderTube * ( vRiderCar.z * vRiderAcross.w * 0.51 / ( 1.0 + 0.19 * riderFar ) );
+\t\t\tdirectLight.visible = true;
+\t\t\tRE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+\t\t}
+\t}
+";
+/// 벽과 천장에서 되튄 빛. 위에서 오므로 아래를 보는 면은 덜 받는다.
+const FILL: &str = "#if defined( RE_IndirectDiffuse )
+\tvec3 riderFill = riderTube * ( 0.486 * vRiderAcross.w * ( 1.0 - 0.29 * smoothstep( 0.0, 0.96, - dot( geometryNormal, riderUp() ) ) ) );
+\tirradiance = mix( irradiance, irradiance * 0.3 + riderFill, vRiderCar.z );
+\tiblIrradiance *= 1.0 - 0.7 * vRiderCar.z;
+\tradiance = mix( radiance, radiance * 0.3 + riderFill * RECIPROCAL_PI, vRiderCar.z );
+#endif
+#include <lights_fragment_end>";
+/// 차 밖에서 옷이 새까맣게 뭉개지지 않게 하는 조도의 하한. 승강장과 거리의 모습은 전과 같다.
+const FLOOR: &str = "#if defined( RE_IndirectDiffuse )
+\tirradiance = max( irradiance, vec3( 2.4 * ( 0.75 + 0.25 * dot( geometryNormal, riderUp() ) ) ) * ( 1.0 - vRiderCar.z ) );
+#endif
+";
+/// 사람의 겉은 모두 이것을 거쳐 객실 등을 받는다.
+fn lamplit(fragment: &str) -> String {
+    let lights = &LIBRARY.chunks["lights_fragment_begin"];
+    let sun = "#if ( NUM_SUN_LIGHTS > 0 ) && defined( RE_Direct )";
+    let lights = swap(lights, sun, &format!("{TUBES}{sun}"));
+    let text = swap(fragment, "#include <common>", LAMP);
+    let text = swap(&text, "#include <lights_fragment_begin>", &lights);
+    swap(&text, "#include <lights_fragment_end>", FILL)
+}
 
 /// 살갗. 빛이 살 속에서 번지는 거리는 붉은빛이 가장 길다. 그래서 명암 경계가 붉고 부드럽게 넘어간다.
 /// 번지는 폭은 굽은 정도에 따라 코끝과 귀에서 넓고 이마와 볼에서 좁다. 파장별 비율은 어림이다.
@@ -366,7 +416,7 @@ fn moved(plain: &str, marked: bool, strands: bool) -> String {
     let turn = "\n\tvec3 riderAlong = vec3( dot( riderX.xyz, riderMark.yzw ), dot( riderY.xyz, riderMark.yzw ), dot( riderZ.xyz, riderMark.yzw ) );
 \tvRiderMark.yzw = mat3( modelViewMatrix ) * ( mat3( instanceMatrix ) * riderAlong );";
     let pass = if strands { pass + turn } else { pass };
-    let text = swap(plain, "#include <common>", &format!("{INPUTS}{inputs}varying float vRiderRough;\n#include <common>"));
+    let text = swap(plain, "#include <common>", &format!("{INPUTS}{inputs}varying float vRiderRough;\nvarying vec3 vRiderCar;\nflat varying vec4 vRiderAcross;\n#include <common>"));
     let text = swap(&text, "#include <color_vertex>", &format!(
         "#include <color_vertex>\n\t{BLEND}\tint riderZone = {} + int( riderBones.w + 0.5 );
 \tvec4 riderPaint = texelFetch( poseTexture, ivec2( riderZone, gl_InstanceID ), 0 );
@@ -374,7 +424,11 @@ fn moved(plain: &str, marked: bool, strands: bool) -> String {
     ));
     let text = swap(&text, "#include <beginnormal_vertex>", "#include <beginnormal_vertex>
 \tobjectNormal = normalize( vec3( dot( riderX.xyz, objectNormal ), dot( riderY.xyz, objectNormal ), dot( riderZ.xyz, objectNormal ) ) );");
-    swap(&text, "#include <begin_vertex>", MOVE)
+    swap(&text, "#include <begin_vertex>", &format!("{MOVE}\tvec4 riderLamps = texelFetch( poseTexture, ivec2( {LAMPS}, gl_InstanceID ), 0 );
+\tvec2 riderSide = vec2( cos( riderLamps.z ), sin( riderLamps.z ) );
+\tvRiderCar = vec3( riderLamps.y + dot( riderSide, transformed.xz ), transformed.y, riderLamps.x );
+\tvRiderAcross = vec4( mat3( modelViewMatrix ) * ( mat3( instanceMatrix ) * vec3( riderSide.x, 0.0, riderSide.y ) ), riderLamps.w );
+"))
 }
 
 pub fn source(kind: &str, name: &str) -> Option<Source> {
@@ -387,6 +441,7 @@ pub fn source(kind: &str, name: &str) -> Option<Source> {
             let fragment = swap(&fragment, "#include <normal_fragment_maps>", &format!("#include <normal_fragment_maps>\n{RELIEF}"));
             let fragment = swap(&fragment, "#include <aomap_fragment>", &format!("#include <aomap_fragment>\n{FUZZ}"));
             let fragment = swap(&fragment, "#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n\troughnessFactor *= vRiderRough;");
+            let fragment = lamplit(&swap(&fragment, "#include <lights_fragment_end>", &format!("{FLOOR}#include <lights_fragment_end>")));
             return Some(Source { vertex: moved(&plain.vertex, false, false).into(), fragment: fragment.into(), ..plain });
         }
         ("MeshDepthMaterial", "rider-depth") => {
@@ -401,7 +456,7 @@ pub fn source(kind: &str, name: &str) -> Option<Source> {
         _ => return None,
     };
     let plain = plain()?;
-    Some(Source { vertex: moved(&plain.vertex, true, name == "rider-hair").into(), fragment: skin.fragment(&plain.fragment).into(), ..plain })
+    Some(Source { vertex: moved(&plain.vertex, true, name == "rider-hair").into(), fragment: lamplit(&skin.fragment(&plain.fragment)).into(), ..plain })
 }
 
 #[cfg(test)]
@@ -415,6 +470,15 @@ mod tests {
         let vertex = source("MeshStandardMaterial", "rider").unwrap().vertex;
         let wear = format!("vec4 riderWear = texelFetch( poseTexture, ivec2( {WEAR}, gl_InstanceID ), 0 );");
         assert!(vertex.contains(&wear));
+    }
+    /// 살갗만 역의 빛에 기대어 굴에서 새까매진 적이 있다. 빛을 받는 겉은 모두 객실 등을 받는다.
+    #[test]
+    fn all_of_a_rider_is_lit_by_the_lamps_of_the_car() {
+        for name in ["rider", "rider-skin", "rider-eye", "rider-hair"] {
+            let made = source("MeshStandardMaterial", name).unwrap();
+            assert!(made.vertex.contains(&format!("vec4 riderLamps = texelFetch( poseTexture, ivec2( {LAMPS}, gl_InstanceID ), 0 );")), "{name}");
+            assert!(made.fragment.contains(TUBES) && made.fragment.contains("irradiance * 0.3 + riderFill"), "{name}");
+        }
     }
     #[test]
     fn all_shaders_translate() {

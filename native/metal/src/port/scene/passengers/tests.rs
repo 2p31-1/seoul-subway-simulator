@@ -1,3 +1,4 @@
+use super::cast::HEADS;
 use super::portrait::LAYERS;
 use super::rig::BONES;
 use super::wardrobe::Piece;
@@ -61,7 +62,7 @@ impl Ride {
             })
             .collect();
         let eye = *v3(spec.width / 2. - 0.6, spec.floor + 1.2, 0.3).apply_matrix4(cars[self.car].world);
-        let coaches = Coaches { cars: &cars, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length };
+        let coaches = Coaches { cars: &cars, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length, power: 1. };
         let doorway = Doorway {
             elapsed: 200. + after,
             stage,
@@ -126,6 +127,37 @@ fn nobody_is_there_twice_or_jumps() {
     }
     println!("{met} people, fastest {fastest:.2} m/s");
     assert!(met > 5000);
+}
+/// Everybody in a car is lit by its lamps alone, whatever they are made of, and
+/// nobody on the platform is.
+#[test]
+fn the_lamps_of_the_car_light_all_of_everybody_in_it() {
+    let kit = Surfaces::open();
+    Passengers::set_material(&kit);
+    for slot in 0..HEADS + portrait::heads().len() * LAYERS.len() {
+        for coat in cast::Slot::coats(slot) {
+            let program = kit.material(coat.material).program.expect("riders have a shader of their own");
+            // `rider.rs` of the renderer tests that these four read the lamps.
+            assert!(["rider", "rider-skin", "rider-eye", "rider-hair"].contains(&program.0), "{:?}", program.0);
+        }
+    }
+    let world = |x: f64, z: f64, yaw: f64| {
+        let mut world = *Matrix4::new().make_rotation_y(yaw);
+        (world.elements[12], world.elements[14]) = (x, z);
+        Carriage { world, yaw }
+    };
+    let cars = [world(40., -20., 0.2), world(41., 0., 0.3)];
+    let coaches = Coaches { cars: &cars, doors: &[], width: 2.8, floor: 1.1, length: 19.5, power: 0.4 };
+    let at = |car: usize, x: f64| coaches.lamps(cars[car].to_world(x, 1.1, 3.), 1.);
+    for car in 0..2 {
+        let sat = at(car, -1.);
+        assert!(sat.inside == 1. && (sat.x + 1.).abs() < 1e-9 && (sat.yaw - 1. + cars[car].yaw).abs() < 1e-9 && sat.power == 0.4);
+    }
+    let through: Vec<f64> = (0..12).map(|i| at(1, 1. + 0.07 * f64::from(i)).inside).collect();
+    assert!(through.is_sorted_by(|a, b| a >= b) && through.windows(2).all(|w| w[0] - w[1] < 0.15), "{through:?}");
+    assert_eq!(at(1, 1.8), Lamps::default());
+    // Upstairs, over the train.
+    assert_eq!(coaches.lamps(cars[1].to_world(0., 6., 0.), 0.), Lamps::default());
 }
 #[test]
 fn the_next_car_shows_through_its_end() {
@@ -216,7 +248,7 @@ fn the_renderer_follows_the_crowd() {
         cast.begin(Matrix4::new());
         for who in 0..n {
             let l = look(who, false);
-            cast.add(&l, &act::standing(&l, 0., 0.), [who as f64, 1., 2.], 0.3, far(who), false);
+            cast.add(&l, &act::standing(&l, 0., 0.), [who as f64, 1., 2.], 0.3, far(who), false, Lamps::default());
         }
         cast.sync(&mut screen);
         cast.place(&mut screen);
@@ -275,7 +307,7 @@ fn speed() {
         for (k, l) in looks.iter().enumerate() {
             let marks = Marks::Endless { step: step(l) };
             let w = walk(&l.build, i as f64 * 0.1, &marks, &|d| Spot { at: [k as f64, 0., d], yaw: 0. });
-            cast.add(l, &strolling(l, &w, i as f64), w.body.at, 0., 5., false);
+            cast.add(l, &strolling(l, &w, i as f64), w.body.at, 0., 5., false, Lamps::default());
         }
     }
     println!("120 walkers: {:?}", (busy() - start) / 1000);
