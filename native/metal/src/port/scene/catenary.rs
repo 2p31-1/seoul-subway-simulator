@@ -530,15 +530,16 @@ fn anchored(b: &Batch, d: f64, live: &[f64], posts: [f64; 2], beam: Option<f64>)
             b.rod(Mat::BASE, wheel, b.coord(d, end, level + 0.06), 0.03, ZINC, 0.06);
             b.rod(Mat::BASE, wheel, b.coord(d, end, level - 0.5), 0.022, ZINC, 0.044);
             let hang = d - way * (hub - 0.18);
-            // 추는 둥근 판을 겹친 것이고 안내봉을 따라 오르내린다.
-            b.rod(Mat::BASE, b.coord(hang, end, level), b.coord(hang, end, 2.95), 0.009, SHADE, 0.018);
-            for i in 0..10 {
-                b.pole(Mat::CEMENT, hang, end, 1.62 + f64::from(i) * 0.135, 0.155, 0.12, 0x8f918c);
+            // 400×500×19 mm의 쇠판을 겹친 추가 안내봉을 따라 오르내린다. 판의 크기와 위아래의 여유는 저자를 모르는
+            // 자료 하나뿐이고, 2 t을 4:1로 당기는 17장은 셈한 값이다.
+            b.rod(Mat::BASE, b.coord(hang, end, level), b.coord(hang, end, 3.85), 0.009, SHADE, 0.018);
+            for i in 0..17 {
+                b.box_(Mat::STEEL, hang, end, 3.5 + f64::from(i) * 0.0205, 0.5, 0.019, 0.4, if i % 2 == 0 { 0x6f716e } else { 0x5f615f });
             }
             for q in [-0.2, 0.2] {
-                b.rod(Mat::BASE, b.coord(hang, end + q, 0.75), b.coord(hang, end + q, 4.3), 0.014, ZINC, 0.028);
+                b.rod(Mat::BASE, b.coord(hang, end + q, 0.62), b.coord(hang, end + q, 5.45), 0.014, ZINC, 0.028);
             }
-            for y in [0.8, 4.28] {
+            for y in [0.66, 5.42] {
                 b.box_(Mat::BASE, d - way * (hub - 0.18) / 2., end, y, 0.46, 0.05, hub, SHADE);
             }
         }

@@ -107,7 +107,8 @@ fn direct(c: &Course, d: f64) -> bool {
 const LAP: f64 = 2.8;
 /// 겹친 두 줄의 사이의 반.
 const BESIDE: f64 = 0.1;
-/// 강체를 바꾸는 자리들. T형은 150~300 m, R형은 400~600 m마다 하나다(철도전철전력설비시설지침의 강체 인류구간).
+/// 강체를 바꾸는 자리들. T형은 200 m(최대 250 m), R형은 400~600 m마다 하나다(5호선 강체전차선 용어 글과
+/// 철도전철전력설비시설지침 제131조).
 /// 두 선로가 같은 자리에서 바뀐다(신분당선 신논현 남쪽 #58341). 어느 자리인지는 추정이다.
 struct Handovers(Vec<f64>);
 fn find_handovers(c: &Course) -> Handovers {
@@ -120,7 +121,7 @@ fn find_handovers(c: &Course) -> Handovers {
         if !c.tunnel(mid) && !rigid_section(c, mid) {
             continue;
         }
-        let most = if direct(c, mid) { 240. } else { 480. };
+        let most = if direct(c, mid) { 200. } else { 480. };
         let count = js::ceil(long / most);
         for k in js::range(1., count) {
             let even = from + long * k / count;
@@ -142,6 +143,8 @@ pub fn handovers(c: &Course) -> &[f64] {
 struct Bar {
     ends: [f64; 2],
     laps: [bool; 2],
+    /// 가운데에서 비키는 쪽. 이웃한 줄은 반대쪽이라 물결이 이어진다.
+    side: f64,
 }
 impl Bar {
     /// `d`가 든 것. 겹침의 가운데에서 다음 것으로 넘어간다.
@@ -154,20 +157,22 @@ impl Bar {
         Self {
             ends: [js::max(js::max(edge[0], lap[0]), 0.), js::min(js::min(edge[1], lap[1]), c.length)],
             laps: [lap[0] > edge[0], lap[1] < edge[1]],
+            side: if handovers(c).partition_point(|m| *m <= d) % 2 == 0 { 1. } else { -1. },
         }
     }
     /// 그려지는 길이. 겹치는 쪽은 가운데를 넘어간다.
     fn reach(&self) -> [f64; 2] {
         [self.ends[0] - if self.laps[0] { LAP } else { 0. }, self.ends[1] + if self.laps[1] { LAP } else { 0. }]
     }
-    /// 받침에서 궤도 중심으로부터 비킨 거리. 한 줄이 가는 동안 좌우로 한 번 천천히 오간다.
+    /// 받침에서 궤도 중심으로부터 비킨 거리. 이음에서는 두 줄이 가운데의 양옆에 서고,
+    /// 한 줄의 한가운데에서 가장 멀다(이음에서 0, 고정점에서 200 mm). 그 사이의 모양은 추정이다.
     fn off(&self, d: f64) -> f64 {
         let [a, z] = self.ends;
         let t = js::max(0., js::min(1., (d - a) / js::max(1., z - a)));
         let lead = |on: bool, away: f64| if on { BESIDE * (1. - smoothstep(4., 60., away)) } else { 0. };
         // 짧은 줄은 덜 비킨다.
-        let wide = 0.17 * js::min(1., (z - a) / 200.);
-        wide * js::sin(2. * js::PI * t) + lead(self.laps[0], d - a) - lead(self.laps[1], z - d)
+        let wide = self.side * 0.2 * js::min(1., (z - a) / 200.);
+        wide * js::sin(js::PI * t) + lead(self.laps[0], d - a) - lead(self.laps[1], z - d)
     }
     /// 받침과 받침 사이에서 곧은 줄이 `d`에서 비킨 거리. `grid`는 받침의 간격과 첫 자리.
     fn at(&self, c: &Course, d: f64, axis: Axis, [pitch, first]: [f64; 2]) -> f64 {
@@ -490,7 +495,7 @@ mod tests {
                         let bar = Bar::around(&c, d);
                         let grid = if direct(&c, d) { [5., 0.23] } else { [10., 0.] };
                         worst = js::max(worst, js::abs(bar.at(&c, d, &|_| 0., grid)));
-                        let most = if direct(&c, d) { 300. } else { 600. };
+                        let most = if direct(&c, d) { 250. } else { 600. };
                         if bar.ends[1] - bar.ends[0] > most {
                             let st = c.nearest(d);
                             wrong.push(format!("{} {:+} {} {:+.0}: {:.0} m", c.line.code, c.dir, st.stop.name, d - st.d, bar.ends[1] - bar.ends[0]));

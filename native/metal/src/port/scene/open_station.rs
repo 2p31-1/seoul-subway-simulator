@@ -4834,7 +4834,7 @@ fn station_yard(b: &Batch, st: &Platform, x: f64) {
         2.,
         3.2,
     );
-    supports_on(c, a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         if js::abs(d - st.d) > st.half {
             support(
                 b,
