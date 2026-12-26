@@ -130,6 +130,7 @@ pub mod globe_lamp;
 pub mod gyeyang_front;
 pub mod gyeyang_yard;
 pub mod hall_garden;
+pub mod hall_plants;
 pub mod hall_fittings;
 pub mod hall_stands;
 pub mod incheon1_guide;
