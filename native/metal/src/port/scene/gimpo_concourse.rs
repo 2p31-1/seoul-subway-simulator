@@ -218,6 +218,12 @@ fn slab(w: &Way) {
     b.sweep(Mat::LIGHT, a, z, &curve.map(|(o, y)| P((p.x)(edge + o), p.floor + UNDER + y)), 0xb9bcba, 1.8, 1.8);
     p.block(Mat::STEEL, [OPEN, GALLERY[0]], w.from_mid(edge + 0.02), 0.06, [B1 - 0.42, B1 - 0.36], 0x8f9497);
     fascia([GALLERY[0] - 0.02, GALLERY[0] + 0.12], [SIDES[0], edge - 0.9]);
+    // Its rounded edge is closed at that end too.
+    for pair in curve[2..].windows(2) {
+        let at = |(o, y): (f64, f64)| w.point([GALLERY[0] + 0.12, edge + o], UNDER + y);
+        let over = |(o, _): (f64, f64)| w.point([GALLERY[0] + 0.12, edge + o], B1);
+        b.quad(Mat::BASE, at(pair[0]), at(pair[1]), over(pair[1]), over(pair[0]), 0xe0e2e1, 1.);
+    }
     fascia([GALLERY[0], HALL[1]], [LEDGE - 0.1, LEDGE]);
     for u in [[edge, TONGUE[0]], [TONGUE[1], SIDES[1]]] {
         fascia([OPEN, OPEN + 0.1], u);
@@ -385,7 +391,6 @@ fn free_area(w: &Way) {
     let (from, to) = (SIDES[0], gimpo_mall::SIDES[0]);
     end_wall(p, B1_END, 1., w.from_mid((from + to) / 2.), to - from, [B1, ROOF]);
     gimpo_mall::passage(w, B1_END, B1, ROOF);
-    w.lamps([B1_END, OPEN], &[-9.4, 0.4, 10.6, 19.], ROOF - 0.7);
 }
 
 fn boards(w: &Way) {

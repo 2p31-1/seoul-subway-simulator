@@ -14,6 +14,7 @@ use crate::js::{self, PI};
 use crate::material::Mat;
 use crate::scene::concourse::{rect, write};
 use crate::scene::geometry::{Batch, HALF, P, WHITE, tint};
+use crate::scene::nine_signs::NETWORK;
 
 pub struct Island<'a> {
     pub b: &'a Batch,
@@ -156,8 +157,8 @@ impl Island<'_> {
         let facing = if e > 0. { PI } else { 0. };
         let call = sign(b, "Gurae emergency call", 192., 720., 0.55, telephone);
         b.face(call, front + e * 0.006, centre, f + 1.31, 0.4, 1.5, facing, WHITE, 0.);
-        b.box_(Mat::STEEL, front + e * 0.012, centre, f + 1.37, 0.3, 0.26, 0.02, 0x85898b);
-        b.pole(Mat::PAINT, front + e * 0.03, centre, f + 1.37, 0.022, 0.04, 0xc8302a);
+        b.box_(Mat::STEEL, front + e * 0.012, centre, f + 1.262, 0.3, 0.26, 0.02, 0x85898b);
+        b.pole(Mat::PAINT, front + e * 0.03, centre, f + 1.262, 0.022, 0.04, 0xc8302a);
         for (s, name, draw) in [(e, "Gurae sign telephone", phone_sign as fn(&Pen)), (-e, "Gurae sign extinguisher", bottle_sign)] {
             let key = sign(b, name, 256., 256., 0.35, draw);
             let (d, x, y) = (front - e * 0.12, centre + s * 0.4, f + 2.38);
@@ -254,13 +255,25 @@ fn maps(p: &Pen) {
         write(p, head, x + 164., 42., 32., 290., "#f4f6f6", 700);
         match i {
             0 => {
-                const LINES: [&str; 7] = ["#2a62b8", "#3aa655", "#e0762e", "#3f9fd0", "#8a5bb0", "#a5552c", "#b8973a"];
-                for (k, ink) in LINES.into_iter().enumerate() {
-                    let t = k as f64;
-                    rect(p, ink, x + 26., 130. + t * 74., 276., 6.);
-                    rect(p, ink, x + 50. + t * 36., 120., 6., 500.);
-                    for n in 0..9 {
-                        rect(p, "#5a6066", x + 30. + f64::from(n) * 32., 140. + t * 74., 14., 5.);
+                // The pattern of the maps on the doors, stood upright.
+                let at = |[u, v]: [f64; 2]| (x + 14. + u * 0.586, 60. + v * 1.42);
+                rect(p, "#cfe3ee", x + 14., 374., 300., 26.);
+                p.set_line_width(5.);
+                for (color, stops) in NETWORK {
+                    let ink = format!("#{color:06x}");
+                    p.set_stroke_style(css(&ink));
+                    p.begin_path();
+                    for (k, q) in stops.iter().enumerate() {
+                        let (u, v) = at(*q);
+                        if k == 0 { p.move_to(u, v) } else { p.line_to(u, v) }
+                    }
+                    p.stroke();
+                    for pair in stops.windows(2) {
+                        let ((a, b), (c, d)) = (at(pair[0]), at(pair[1]));
+                        for k in 0..4 {
+                            let t = f64::from(k) / 4.;
+                            rect(p, "#ffffff", a + (c - a) * t - 2., b + (d - b) * t - 2., 4., 4.);
+                        }
                     }
                 }
             }
