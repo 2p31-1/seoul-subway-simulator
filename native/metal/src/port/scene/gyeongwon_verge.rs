@@ -93,9 +93,11 @@ const STRIPS: &[Verge] = &[
     Verge { code: "K110", start: 511., end: 630., side: 1., dense: true, ..STRIP },
     Verge { code: "K110", start: 679., end: 876., side: 1., dense: true, ..STRIP },
     Verge { code: "K110", start: 685., end: 871., side: -1., ..STRIP },
-    Verge { code: "K111", start: -973., end: -120., side: 1., dense: true, ..STRIP },
+    // Nothing but grass stands before the wall with the bare patches (Xh5pBU8MKYw 95 s).
+    Verge { code: "K111", start: -973., end: if WEB_LOOK { -120. } else { -813. }, side: 1., dense: true, ..STRIP },
+    Verge { code: "K111", start: -735., end: if WEB_LOOK { -735. } else { -120. }, side: 1., dense: true, ..STRIP },
     // Overgrown bank up to the window sill, a green fence on top (59637-59644).
-    Verge { code: "K111", start: -640., end: -195., side: 1., crest: true, ..STRIP },
+    Verge { code: "K111", start: if WEB_LOOK { -640. } else { -735. }, end: -195., side: 1., crest: true, ..STRIP },
     Verge { code: "K111", start: -987., end: -184., side: -1., dense: true, ..STRIP },
     Verge { code: "K111", start: 113., end: 702., side: -1., dense: true, ..STRIP },
     // Saplings and weeds before the overgrown wall (59654-59656).

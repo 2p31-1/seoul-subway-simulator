@@ -52,6 +52,15 @@ pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run
         // The wall south of the Jungang Line, seen across its tracks at 2751-2790 s. A train
         // hides what lies farther east.
         ("망우", "양원") if line == "Kc" => out.push((0.32, 0.67, 1., "ribWall")),
+        // The wall goes on past the overgrown screen, farther out and with bare patches
+        // (Xh5pBU8MKYw 95 s). It begins behind the end of the screen. The places are estimates.
+        ("용산", "이촌") if line == "Kc" => out.extend([
+            (0.5863, 0.6005, 1., "patchIvy"),
+            (0.6005, 0.6025, 1., "patchHalf"),
+            (0.6025, 0.6066, 1., "patchIvy"),
+            (0.6066, 0.6087, 1., "patchBare"),
+            (0.6087, 0.626, 1., "patchIvy"),
+        ]),
         _ => {}
     }
     if line != "Kc" {
@@ -605,6 +614,54 @@ mod tests {
                 }
                 if found.windows(2).any(|w| (w[1][0] - w[0][1]).abs() > 0.5_f64) {
                     wrong.push(format!("{dir} {code} {style}: a gap in {found:.1?}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Walls on the side of the river between Yongsan and Hannam: at one place for the trains of
+    /// both directions and clear of every train.
+    #[test]
+    fn walls_seen_again_on_the_side_of_the_river() {
+        /// Station, style, how many, and both ends in metres past the station, 0 at a platform.
+        const SEEN: [(&str, &str, usize, [f64; 2]); 3] = [
+            ("K110", "patchIvy", 3, [1152.0, 1230.0]),
+            ("K110", "patchHalf", 1, [1180.0, 1184.0]),
+            ("K110", "patchBare", 1, [1192.0, 1196.0]),
+        ];
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let mut wrong: Vec<String> = vec![];
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0.0_f64 { 0 } else { data.route("Kc").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "Kc", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let runs = find(&c, &|_, _| &[], true);
+            for (code, style, many, [from, to]) in SEEN {
+                let at: f64 = c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+                let of: Vec<_> = runs.iter().filter(|r| r.style == style).collect();
+                if of.len() != many {
+                    wrong.push(format!("{dir} {style}: {} of {many}", of.len()));
+                }
+                let mut ends = [f64::INFINITY, f64::NEG_INFINITY];
+                for r in of {
+                    let [p, q] = [r.first, r.last].map(|d| (d - at) * dir);
+                    ends = [ends[0].min(p).min(q), ends[1].max(p).max(q)];
+                    if r.side * dir * c.layout_sign((r.first + r.last) / 2.0_f64) <= 0.0_f64 {
+                        wrong.push(format!("{dir} {style}: on the other side"));
+                    }
+                    let run = Barrier { first: r.first, last: r.last, side: r.side, style: r.style, a: r.first, z: r.last };
+                    for i in 0_i32..=10_i32 {
+                        let d: f64 = r.first + (r.last - r.first) * f64::from(i) / 10.0_f64;
+                        let x: f64 = nearest_face(&c, &run, r.side, d);
+                        if rails(&c, d).into_iter().any(|axis| (axis - x).abs() < 2.35_f64) {
+                            wrong.push(format!("{dir} {style}: {d:.0} {x:.2}"));
+                        }
+                    }
+                }
+                let off = |end: f64, want: f64| want != 0.0_f64 && (end - want).abs() > 15.0_f64;
+                if off(ends[0], from) || off(ends[1], to) {
+                    wrong.push(format!("{dir} {style}: {ends:.0?}"));
                 }
             }
         }

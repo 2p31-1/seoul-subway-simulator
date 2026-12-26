@@ -553,6 +553,12 @@ fn build() -> Vec<(&'static str, Section)> {
         // 24542). The top by the height of a train, the foot and the distance est. The real foot
         // slopes back.
         ("slopeSheets", Section { setback: 4.4, ..section(&[(3.4, 0x8f877b, Slab), (5.7, 0xb6b7b4, Vertical)], 0x7d8080, 3., 0., 0.) }),
+        // Retaining wall past Yongsan behind a strip of grass, with a wire fence on top: creeper
+        // over all of it, over its lower half, or none (Xh5pBU8MKYw 95 s). Sizes by the eye of
+        // the camera, est.
+        ("patchIvy", Section { setback: 5.8, ..section(&[(5.2, 0xffffff, Creeper), (6.3, 0x7f8a82, Mesh)], 0x6d756e, 5., 0., 0.) }),
+        ("patchHalf", Section { setback: 5.8, ..section(&[(2.9, 0xffffff, Creeper), (5.2, 0xa9a698, Slab), (6.3, 0x7f8a82, Mesh)], 0x6d756e, 5., 0., 0.) }),
+        ("patchBare", Section { setback: 5.8, ..section(&[(5.2, 0xa9a698, Slab), (6.3, 0x7f8a82, Mesh)], 0x6d756e, 5., 0., 0.) }),
         ("mintPanes", section(&[(0.95, 0x9cc7b4, Flat), (2.05, 0x8fcdb8, Glass), (3.1, 0x8fcdb8, Glass)], 0x9fb9ae, 2., 0., 0.28)),
         ("greenHead", section(&[(1.3, 0x46ad58, Flat), (2.15, 0xc5cdd0, Glass), (2.85, 0xc5cdd0, Glass), (3.07, 0x5bbd5a, Flat)], 0x9aa3a5, 2.5, 0., 0.15)),
         ("copedWall", section(&[(2.5, 0xdcdad2, Slab)], 0xb9b6ac, 8., 0., 0.28)),
