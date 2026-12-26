@@ -870,7 +870,11 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             let concrete = t > 860.;
             let (key, girder, flange) = if concrete { (Mat::CEMENT, 0xa3a099, 0x96938c) } else { (Mat::PAINT, STEEL, EDGE) };
             // The deck ends short of the trains on a lower road close by.
-            let half = [2.09, 1.745].map(|own| if high && c.line.shared { [-1., 1.].map(|s| js::min(own, plan.room(id, t, at(0.5, 0., 0.), normal, s))) } else { [own; 2] });
+            // The other road closes in along the five metres, so both ends count, with the
+            // half of a pier head that stands out behind the first.
+            let room = |s: f64| [-0.2, 0.5, 1.].map(|f| plan.room(id, mix(first.t, last.t, f), at(f, 0., 0.), normal, s)).into_iter().fold(f64::INFINITY, js::min);
+            let half = if high && c.line.shared { [room(-1.), room(1.)] } else { [f64::INFINITY; 2] };
+            let half = [2.09, 1.745].map(|own| half.map(|x| js::min(own, x)));
             if !player {
                 let [_, [left, right]] = half;
                 slab(stone, (right - left) / 2., -0.345, left + right, 0.18, 0xb6ada1);
