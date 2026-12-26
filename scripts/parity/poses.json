@@ -4791,6 +4791,9 @@
 {"id": "straight-songpa-u", "route": "K9", "dir": -1, "station": "송파나루", "offset": -230, "view": "front", "note": "송파나루 앞, 각역 상행", "time": "12:00", "tags": ["map-south", "straight"]},
 {"id": "straight-deungchon-piers-u", "route": "K9", "dir": -1, "station": "등촌", "offset": 40, "view": "front", "note": "급한 곡선에서 얇아지는 가운데 기둥", "time": "12:00", "tags": ["map-south", "straight"]},
 {"id": "rails-wangsimni-ramp-top", "route": "Kc", "dir": -1, "station": "왕십리", "offset": -97, "view": "free", "world": [5399.6, 46.9, 674.7, 5390.6, 20.9, 665.7], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "수인분당선이 내려가기 시작하는 자리, 경의중앙선에서"},
-{"id": "rails-wangsimni-ramp-kd", "route": "Kd", "dir": 1, "station": "왕십리", "offset": 60, "view": "free", "world": [5399.6, 46.9, 674.7, 5390.6, 20.9, 665.7], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "같은 자리, 수인분당선에서"}
+{"id": "rails-wangsimni-ramp-kd", "route": "Kd", "dir": 1, "station": "왕십리", "offset": 60, "view": "free", "world": [5399.6, 46.9, 674.7, 5390.6, 20.9, 665.7], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "같은 자리, 수인분당선에서"},
+{"id": "rails-wangsimni-spur", "route": "Kc", "dir": -1, "station": "왕십리", "offset": -465.0, "view": "free", "world": [5340.0, 48.370000000000005, 312.1, 5331.0, 22.37, 303.1], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "왕십리의 유치선이 갈라지는 자리"},
+{"id": "rails-seobinggo-spur-a", "route": "Kc", "dir": -1, "station": "서빙고", "offset": -530.0, "view": "free", "world": [1196.7, 46.6, 5167.0, 1187.7, 20.6, 5158.0], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "서빙고의 측선이 갈라지는 자리"},
+{"id": "rails-seobinggo-spur-b", "route": "Kc", "dir": -1, "station": "서빙고", "offset": -67.0, "view": "free", "world": [733.8, 46.730000000000004, 5185.3, 724.8, 20.73, 5176.3], "fov": 60, "time": "12:00", "tags": ["rails"], "note": "서빙고의 측선이 다시 붙는 자리"}
 ]
 }
