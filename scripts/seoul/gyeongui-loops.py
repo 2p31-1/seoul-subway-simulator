@@ -22,9 +22,9 @@ STEP, FAR = 10, 700
 # 승강장 앞에서 왼쪽의 대피선까지. 이 범위에 선로가 없으면 앱의 식을 그대로 쓴다.
 LOOP = -1, 8, 14
 # 앱에 바깥 대피선이 없거나, 자리를 따로 정한 역에는 거리를 적지 않는다.
-WITHOUT = {'K110', 'K117', 'K120', 'K138', 'K311', 'K314', 'K316', 'K318'}
+WITHOUT = {'K110', 'K117', 'K120', 'K138', 'K311', 'K314', 'K316', 'K318', 'P140'}
 # 바깥 선로에 승강장이 있는 역의 통과선은 gyeongui-through.py가 적는다.
-THROUGH = {'K123', 'K125', 'K135', 'K137', 'S14'}
+THROUGH = {'K123', 'K125', 'K135', 'K137'}
 
 
 def profile(path, centre, tracks, road, half=90, retry=True):
@@ -126,7 +126,7 @@ if __name__ == '__main__':
         back = base.trace(base.DATA[key]['back'])[0]
         for i, (code, name, *_) in enumerate(base.DATA[key]['stops']):
             d = base.station(key, name)
-            if code in THROUGH or key == 'Ki' and name != '능곡' or key == 'KcS' and d < base.station(key, '강매'):
+            if code in THROUGH or key == 'Ki' and name not in ('능곡', '원종') or key == 'KcS' and d < base.station(key, '강매'):
                 continue
             halves = [abs(base.station(key, base.DATA[key]['stops'][j][1]) - d) / 2 if 0 <= j < len(base.DATA[key]['stops']) else 0 for j in (i - 1, i + 1)]
             x, z, *_ = base.at(path, d)

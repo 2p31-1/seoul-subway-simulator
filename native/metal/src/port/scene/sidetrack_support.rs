@@ -4,6 +4,7 @@ use super::clearance::Adjacent;
 use super::geometry::Batch;
 use super::geumjeong::gyeongbu_rail;
 use super::land::{Surface, Yards};
+use super::split_side::split_aprons;
 use super::way::{gap_at, side_roads};
 use super::wide_yards::four_aprons;
 use super::yongsan_tracks::yongsan_tracks;
@@ -76,6 +77,12 @@ pub fn yard_feed(x: f64, z: f64) -> Feed {
     RAIL_FED.iter().find(inside).map_or(Feed::Wire, |yard| yard.1)
 }
 
+/// 지도의 이 칸 위에 전차선이 걸리는지.
+pub fn wire_fed([x, z, u, v]: [f64; 4]) -> bool {
+    let (x, z) = ((x + u) / 2., (z + v) / 2.);
+    !super::siding_map::unwired(x, z) && yard_feed(x, z) == Feed::Wire
+}
+
 // The mapped sidings run past the platforms, whose floors reach beyond the
 // swept space of the player's roads. No mast stands on them.
 pub fn on_platform(c: &Course, x: f64, z: f64) -> bool {
@@ -98,6 +105,11 @@ pub fn on_platform(c: &Course, x: f64, z: f64) -> bool {
         let v = (z - f.z) * f.dx - (x - f.x) * f.dz;
         if let Some(four) = four_aprons(c, st) {
             return v > four[0].left - room && v < four[1].right + room;
+        }
+        if let Some(own) = split_aprons(c, st)
+            && own.iter().any(|p| v > p.left - room && v < p.right + room)
+        {
+            return true;
         }
         let roads = || [0., gap_at(c, d)].into_iter().chain(side_roads(c, d));
         let out = if st.layout.as_deref() == Some("side") { st.edge + st.width.unwrap_or(0.) + room } else { 0. };
@@ -142,7 +154,7 @@ fn yongsan_level(ground: &dyn Surface, c: &Course, nodes: &mut [Node]) {
 // tile boundaries. A junction must have the same level whichever tile loads
 // first. Only the scenery is adjusted, never the playable track profile.
 /// The sections meeting at a mapped point, whichever tiles own them.
-fn joined(yards: &Yards, x: f64, z: f64) -> impl Iterator<Item = &[f64; 4]> {
+pub(super) fn joined(yards: &Yards, x: f64, z: f64) -> impl Iterator<Item = &[f64; 4]> {
     let cells = |q: f64| ((q - 11.) / 250.).floor() as i32..=((q + 11.) / 250.).floor() as i32;
     let rows = cells(x).flat_map(move |i| cells(z).filter_map(move |j| yards.get(&(i, j)))).flat_map(|rows| rows.iter());
     rows.filter(move |&&[a, b, u, v]| a == x && b == z || u == x && v == z)
@@ -237,8 +249,8 @@ fn meet_mains(ground: &dyn Surface, c: &Course, nodes: &mut [Node]) {
     }
 }
 
-const WIDTH: f64 = 4.88;
-const STONE_WIDTH: f64 = 3.85;
+pub const WIDTH: f64 = 4.88;
+pub const STONE_WIDTH: f64 = 3.85;
 static WALL: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
     let mut wall = BoxGeometry(&[]);
     for v in &mut wall.vertices {
@@ -252,7 +264,10 @@ static WALL: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
 // The cut ground is piecewise linear on 32 m triangles. The largest drop
 // below a straight bed occurs at a corner, a mesh edge crossing or an
 // enclosed grid vertex. Keep the footing centred vertically under the ramp.
-pub fn sidetrack_bed(ground: &dyn Surface, [x, z, u, v]: [f64; 4], y: f64, h: f64) -> Matrix4 {
+pub fn sidetrack_bed(ground: &dyn Surface, row: [f64; 4], y: f64, h: f64) -> Matrix4 {
+    bed_of(ground, row, y, h, WIDTH)
+}
+pub fn bed_of(ground: &dyn Surface, [x, z, u, v]: [f64; 4], y: f64, h: f64, width: f64) -> Matrix4 {
     let (dx, dz, dy, length) = (u - x, v - z, h - y, js::hypot(&[u - x, v - z]));
     let (nx, nz) = (dz / length, -dx / length);
     let extend = js::min(0.1, 0.13 / js::hypot(&[length, dy]));
@@ -263,7 +278,7 @@ pub fn sidetrack_bed(ground: &dyn Surface, [x, z, u, v]: [f64; 4], y: f64, h: f6
     };
     let corner = |t: f64, r: f64| [x + t * dx + nx * r, z + t * dz + nz * r];
     let corners =
-        [corner(-extend, -WIDTH / 2.), corner(-extend, WIDTH / 2.), corner(1. + extend, WIDTH / 2.), corner(1. + extend, -WIDTH / 2.)];
+        [corner(-extend, -width / 2.), corner(-extend, width / 2.), corner(1. + extend, width / 2.), corner(1. + extend, -width / 2.)];
     for i in 0..4 {
         let ([a, b], [c, d]) = (corners[i], corners[(i + 1) % 4]);
         check(a, b);
@@ -276,14 +291,14 @@ pub fn sidetrack_bed(ground: &dyn Surface, [x, z, u, v]: [f64; 4], y: f64, h: f6
         }
     }
     let (a, b) = (js::round((x + u) / 64.) * 32., js::round((z + v) / 64.) * 32.);
-    if ((a - x) * nx + (b - z) * nz).abs() <= WIDTH / 2.
+    if ((a - x) * nx + (b - z) * nz).abs() <= width / 2.
         && ((a - (x + u) / 2.) * dx + (b - (z + v) / 2.) * dz).abs() <= length * length * (0.5 + extend)
     {
         check(a, b);
     }
     let scale = 1. + 2. * extend;
     *Matrix4::new().set([
-        WIDTH * nx,
+        width * nx,
         0.,
         dx * scale,
         (x + u) / 2.,
@@ -291,7 +306,7 @@ pub fn sidetrack_bed(ground: &dyn Surface, [x, z, u, v]: [f64; 4], y: f64, h: f6
         0.61 + drop,
         dy * scale,
         (y + h) / 2. + 0.035 - drop / 2.,
-        WIDTH * nz,
+        width * nz,
         0.,
         dz * scale,
         (z + v) / 2.,

@@ -181,7 +181,7 @@ pub fn fields(kind: Deck, room: &Room, lay: Lay) {
             });
         }
         Deck::Clay => cells(room, lay, &|i, j| (if i % 8. < 2. && (j + js::floor(i / 8.) * 4.) % 8. < 2. { 0xb56a48 } else { 0xdad6cb }, true)),
-        Deck::Boards => cells(room, lay, &|i, _| (if i % 14. < 11. { 0x83502f } else { 0xe2e2de }, false)),
+        Deck::Boards => cells(room, lay, &|i, _| (if i % 14. < 11. { 0xaa8a70 } else { 0xe2e2de }, false)),
         Deck::Discs | Deck::Cove => lay([a, z], [left, right], 0xeeeeea, false),
         Deck::Slats => lay([a, z], [left, right], 0x141516, false),
         Deck::Bands => lay([a, z], [left, right], 0x93bcb7, false),

@@ -13,6 +13,14 @@ def footprints(rows):
     p=mid[:,None]+np.stack((-u-v,u-v,u+v,-u+v),1); g=geo.polygons(np.stack((p.real,p.imag),2))
     for i,r in enumerate(rows):
         if len(r)>9: g[i]=geo.Polygon(np.reshape(r[9],(-1,2))+r[:2])
+    bad=~geo.is_valid(g); g[bad]=geo.make_valid(g[bad])      # 꼬인 윤곽이 몇 있다
     return g
 def lonlat(x0,z0,x1,z1): return 126.978+x0/88400,37.566-z1/110990,126.978+x1/88400,37.566-z0/110990
 def proj(c): return (c-[126.978,37.566])*[88400,-110990]
+def valleys(buf=0.):
+    """앱이 땅을 오려 내고 그리는 냇물과 둔치(seoul-streams.bin)를 네모 조각으로."""
+    out=[]
+    for s in read('streams'):
+        r=np.array(s['rows'],float); t=np.gradient(r[:,:2],axis=0); t/=np.hypot(*t.T)[:,None]; m=np.stack((t[:,1],-t[:,0]),1)
+        a=r[:,:2]+m*(r[:,3:4]+buf); b=r[:,:2]-m*(r[:,4:5]+buf); out+=list(geo.convex_hull(geo.multipoints(np.stack((a[:-1],a[1:],b[1:],b[:-1]),1))))
+    return out

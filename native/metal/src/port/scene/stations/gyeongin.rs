@@ -49,7 +49,7 @@ use crate::scene::props::placing::platform::stalls::stall_bay;
 use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::board_sizes::hang_board;
 use crate::scene::track_boards::{hang_track_boards, has_boards};
-use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, suspension};
+use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports_on, suspension};
 use crate::scene::concourse::{self, DOOR_HEAD, door_span};
 use crate::scene::gaehwa;
 use crate::scene::geometry::*;
@@ -2038,8 +2038,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let a = platform_end(c, st, -1.);
     let z = platform_end(c, st, 1.);
     let common = station_survey(route, id);
-    let origin = b.frame(st.d);
-    let flat = if js::max(js::abs(origin.x), js::abs(origin.z)) >= 65536. { 0.015 } else { 0. };
+    let flat = b.grid_gap(st.d);
     let mut covered: Vec<Span> = vec![];
     for hall in [hall, shape.second.as_ref()].into_iter().flatten() {
         covered.push(span(st.d + c.dir * hall.from, st.d + c.dir * hall.to));
@@ -2463,14 +2462,21 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 continue;
             }
             if kind == 0. {
-                b.box_(Mat::STEEL, d, x, y, 0.136, 0.78, 3.49, 0x4a5055);
+                let (wide, high) = labels.plaque.as_ref().map_or((3.38, 0.704), |p| (p.width, p.height));
+                let mut y = f + 2.32 + high / 2.;
+                if soffit == VALLEY + 0.5 {
+                    // Under the flange of the girder, not through it (25324, 25143). The foot of
+                    // the board at Osan is about 1.8 m over the platform (33450).
+                    y = js::min(y, VALLEY - 0.36 - high / 2. - 0.038);
+                }
+                b.box_(Mat::STEEL, d, x, y, 0.136, high + 0.076, wide + 0.11, labels.plaque.as_ref().and_then(|p| p.edge).unwrap_or(0x4a5055));
                 let both = labels.korail && fence != 0.;
                 for o in [-1., 1.] {
-                    b.box_(Mat::STEEL, d + o * 1.26, x, (y + soffit) / 2., 0.05, soffit - y, 0.05, 0x888d92);
+                    b.box_(Mat::STEEL, d + o * wide * 0.373, x, (y + soffit) / 2., 0.05, soffit - y, 0.05, 0x888d92);
                     if o != fence || both {
                         // Both faces of a side platform serve one direction.
                         let far = if both { -fence == st.side } else { o == st.side };
-                        b.face(labels.name_inside(far, both && o == fence), d, x + o * (0.072 + flat), y, 3.38, 0.704, o * HALF, WHITE, 0.);
+                        b.face(labels.name_inside(far, both && o == fence), d, x + o * (0.072 + flat), y, wide, high, o * HALF, WHITE, 0.);
                     }
                 }
                 continue;
@@ -2648,7 +2654,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         catenary_beside(b, st, left, right, false, false, None, &beside);
         return;
     }
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         let (gap, siding) = (gap_at(c, d), siding_at(c, d));
         let roads = [0., gap, siding, gap - siding];
         let left = js::min(lo, js::min_of(roads.iter().map(|x| x - 2.61)));

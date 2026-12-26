@@ -9,13 +9,14 @@ use crate::js;
 use crate::lines::smoothstep;
 use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::track_boards::hang_track_boards;
-use crate::scene::catenary::{support, supports};
+use crate::scene::catenary::{support, supports_on};
 use crate::scene::gates::Gates;
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Bench, station_doors};
 use crate::scene::platform_finish::OPEN_PAVING;
 use crate::scene::signs::Signs;
 use crate::scene::stations::incheon_front::incheon_front;
+use crate::scene::stations::korail_boards::RIM;
 use crate::scene::stations::street_face::StreetFace;
 use crate::scene::turnout::{Axis, junction};
 use crate::scene::way::rails;
@@ -152,7 +153,7 @@ fn lay_track(b: &Batch, a: f64, z: f64, rails: Rails) {
     let mut edges = [x(-4.), x(25.)];
     edges.sort_by(f64::total_cmp);
     b.sweep(Mat::STONE, lo, hi, &[P3(edges[0], -0.53, 0.61), P3(edges[1], -0.53, 0.61)], 0xafa99c, 1.7, 3.2);
-    supports(lo, hi, |d, _| {
+    supports_on(&b.course, lo, hi, |d, _| {
         let u = (d - zero) * dir;
         if u > OFFSET + CLEARANCE {
             return;
@@ -241,12 +242,14 @@ fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labe
             b.face(labels.pole, d, m + s * (if round { 0.304 } else { 0.125 }), f + 1.62, 0.36, 0.49, s * HALF, 0xffffff, 0.);
         }
         if j % 3 == 0 {
-            b.box_(Mat::BASE, d + dir * 3., m, f + 2.47, 0.12, 0.69, 3.22, 0x555e64);
+            // The board of the other platforms of Line 1 (3542).
+            let y = f + 2.68;
+            b.box_(Mat::BASE, d + dir * 3., m, y, 0.136, 0.876, 2.51, RIM);
             for s in [-1., 1.] {
-                b.face(labels.name_for(s == 1.), d + dir * 3., m + s * 0.066, f + 2.47, 3.14, 0.65, s * HALF, 0xffffff, 0.);
+                b.face(labels.name_for(s == 1.), d + dir * 3., m + s * (0.072 + b.grid_gap(d)), y, 2.4, 0.8, s * HALF, 0xffffff, 0.);
             }
             for k in [-1., 1.] {
-                b.box_(Mat::STEEL, d + dir * 3. + k, m, (f + 2.81 + h) / 2., 0.04, h - f - 2.81, 0.043, METAL);
+                b.box_(Mat::STEEL, d + dir * 3. + k * 0.9, m, (y + 0.43 + h) / 2., 0.04, h - y - 0.43, 0.043, METAL);
             }
         } else if !third && j % 3 == 1 {
             hang_track_boards(b, st, labels, d + dir * 4., [m - w / 2., m + w / 2., 0.], f, &|_| h, 0.);

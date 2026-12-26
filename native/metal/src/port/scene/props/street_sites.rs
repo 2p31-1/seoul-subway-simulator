@@ -164,6 +164,7 @@ mod tests {
                         express,
                         overhead: None,
                         by_rails: false,
+                        lit_from: f64::NEG_INFINITY,
                     },
                 );
                 b.finish()

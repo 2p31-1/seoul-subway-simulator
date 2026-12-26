@@ -153,6 +153,8 @@
 
 짙은 회색 바탕에 주황 테두리를 두른 역명판은 [검단오류](https://commons.wikimedia.org/wiki/File:Q20823454_Geomdan_Oryu_A01.jpg), [왕길](https://commons.wikimedia.org/wiki/File:Q20823455_Wangil_A01.jpg), 인천대공원, [운연](https://commons.wikimedia.org/wiki/File:Q20823481_Unyeon_A02.jpg) 사진에서 같은 모양을 확인했다. 검암·검바위의 판은 같은 노선의 사진으로 추정한 것이다. 판과 의자·자판기의 자리와 수량도 추정이다.
 
+역명판의 폭은 지상역과 지하역 모두 1.17 m로 두었다. [시민공원](https://commons.wikimedia.org/wiki/File:Q20823473_Citizen%27s_park_A01.jpg)처럼 정면에서 찍힌 사진에서 판이 벽 패널 한 장을 꼭 채우고, [석바위시장](https://m.blog.naver.com/digmon2001/220806451550) 승강장 끝의 문 높이에 견주면 패널 한 단이 0.6~0.66 m이다. 앱의 천장 높이에 맞춰 0.66 m로 정했으므로 실제 치수는 이보다 조금 작을 수 있다. [가정중앙시장](https://m.blog.naver.com/gtree5115/224486979387)의 공기 청정기는 역명판 옆이라는 것만 사진으로 확인했고, 두 역명판 가운데 어느 쪽인지는 추정이다.
+
 인천대공원의 보도육교는 `src/scene/stations/grand-park.ts`에 만들었다. [2번 출구](https://commons.wikimedia.org/wiki/File:ITC-Incheon_Grand_Park_Stn-Exit_2.jpg) 사진에서 강철 상자형 다리, 녹색 뼈대의 둥근 유리 지붕, 한쪽 계단과 반대쪽 에스컬레이터, 뒤편 승강기, 역명을 적은 검은 띠와 안내 기둥을 확인했다. 자리는 OpenStreetMap의 2번 출구 위치에 맞췄다. 다리 높이는 공용 레일 높이에서 찻길 위 여유를 남겨 정한 값이며, 길이·폭·계단 수는 추정이다.
 
 검바위의 바깥 통로는 `src/scene/stations/geombawi.ts`에 만들었다. [출구 사진](https://m.blog.naver.com/digmon2001/220846697744)에서 1·2번 출구의 열린 돌계단 두 줄이 산비탈 쪽 한 자리에서 만나고, 3번 출구 계단은 흰 상자형 입구로 이어지는 것을 확인했다. 계단이 시작하는 자리는 OpenStreetMap의 2·3번 출구 위치에 맞췄다. 1번 출구는 지도에 없어 2번과 대칭으로 두었다. 이 계단들과 겹치는 공용 출입구는 `subway-entrances.json`에서 뺐고 번호 기둥은 계단 밑에 세웠다. 계단 높이와 길이, 통로 폭은 추정이며 4번 출구는 [출구 사진](https://commons.wikimedia.org/wiki/File:Q20823461_Geombawi_I208_Exit4.jpg)의 흰 판을 접은 V자 통로를 `src/scene/stations/geombawi-exit4.ts`에 만들었다. 입구 자리는 OpenStreetMap 위치에 맞췄고, 3번 출구 입구 사진에 함께 찍힌 흰 통로를 보고 같은 상자에서 갈라지게 했다. 통로의 폭과 높이, 경사가 시작하는 자리는 추정이다.
@@ -341,5 +343,9 @@
 서해선에서 갈아타는 노선이 없는 역의 나가는 곳 판은 노란 바탕이다. 계단에서 먼 곳에는 앞쪽 화살표가 있는 긴 판을([시우](https://commons.wikimedia.org/wiki/File:20211123_%EC%8B%9C%EC%9A%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [소새울](https://commons.wikimedia.org/wiki/File:%EC%84%9C%ED%95%B4%EC%84%A0_%EC%86%8C%EC%83%88%EC%9A%B8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)), 계단 옆에는 벽 쪽 계단을 가리키는 짧은 판을([신천](https://commons.wikimedia.org/wiki/File:Sincheon_Stn._Platform.jpg)) 건다. 거는 자리와 크기는 추정이다.
 
 인천1호선의 옛 구간은 짧은 주황빛 나가는 곳 판을 건다([갈산](https://m.blog.naver.com/digmon2001/220142056753), [인천시청](https://commons.wikimedia.org/wiki/File:%EC%9D%B8%EC%B2%9C%EC%8B%9C%EC%B2%AD%EC%97%AD_.jpg)). 부평과 부평구청은 갈아타는 노선을 함께 적는 공용 판을 그대로 쓴다. 계산과 경인교대입구의 문짝에는 노란 발빠짐 주의판이 파란 띠 바로 아래에 붙는다([계산](https://m.blog.naver.com/gtree5115/224486730184), [경인교대입구](https://m.blog.naver.com/gtree5115/224486735338)).
+
+문 위 역 이름은 따로 판을 대지 않고 덮개에 바로 찍는다. 서해선 지하역은 소새울·신천·소사, 인천1호선은 인천대입구·원인재·계양, 인천2호선은 서해구청·운연 사진에서 보았다. 덮개의 가로 줄눈은 이름 위로 지나간다([석남](https://m.blog.naver.com/qkrtmdwns0x/222787123936)). 사진이 없는 역은 같은 노선을 따른 추정이다.
+
+인천2호선 지하역의 흰 덮개와 벽판은 사진의 밝기(255 가운데 덮개 140~205, 벽 165~190)에 맞춰 낮추었다. 앱이 245 안팎으로 그려 줄눈이 보이지 않던 것을 고친 값이며, 사진마다 노출이 달라 어림이다. 계단통 안쪽의 밝기는 추정이다.
 
 벽에는 비상전화 깃발을 소화전 곁에 달았다. 인천1호선과 서해선은 붉은색, 인천2호선은 녹색이다([갈산](https://m.blog.naver.com/digmon2001/220142056753), [소사](https://commons.wikimedia.org/wiki/File:20260703_%EC%84%9C%ED%95%B4%EC%84%A0_%EC%86%8C%EC%82%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [아시아드경기장](https://m.blog.naver.com/digmon2001/220846654605)). 서해선에는 쇠테를 두른 투명 휴지통도 놓았다([달미](https://commons.wikimedia.org/wiki/File:Dalmi_Stn._Platform.jpg)). 두 가지 모두 자리는 추정이다.

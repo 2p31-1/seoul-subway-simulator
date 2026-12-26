@@ -324,6 +324,11 @@ pub fn bench(b: &Batch, id: &str, [d, x, f]: [f64; 3]) -> bool {
     true
 }
 
+/// Where the benches stand beside the name panels.
+pub fn seats_by_names(b: &Batch, id: &str) -> bool {
+    ours(b) && matches!(id, "D06" | "D15")
+}
+
 /// The benches of 2011 are cream wedges that stand out of the wall, beside the
 /// name boards (18855, 25539, 53790, 35528, 18854, 34182, 35530). `x` is the wall and `s`
 /// points from the room to it, `rel` counts from the stopping place `mid`.
@@ -419,6 +424,22 @@ pub fn column(b: &Batch, id: &str, [d, x, f]: [f64; 3], r: f64, i: f64) {
     // It stands out from the shaft and is read from both sides.
     for k in [-1., 1.] {
         b.face(plate, q, x + k * 0.012, f + 2.3, 0.23, 0.23, k * HALF, WHITE, 0.);
+    }
+}
+
+/// The upright joints of the enamel sheets round the columns of Gangnam and
+/// Yangjae. One runs down the face towards each end of the platform (407, 960,
+/// 6124, 29925). No view shows two on one column, and none shows the sides.
+pub fn seams(b: &Batch, id: &str, [d, x, f]: [f64; 3], r: f64, h: f64) {
+    if !ours(b) || !matches!(id, "D07" | "D08") {
+        return;
+    }
+    let q = r + 0.005;
+    let half = 0.006 / q;
+    let p = |t: f64, y: f64| b.coord(d + js::sin(t) * q, x + js::cos(t) * q, y);
+    for t in [HALF, -HALF] {
+        let c = [p(t - half, f + 0.14), p(t + half, f + 0.14), p(t + half, f + h), p(t - half, f + h)];
+        b.quad(Mat::BASE, c[0], c[1], c[2], c[3], tint(0x6c7073, 1.), 1.);
     }
 }
 

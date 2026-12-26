@@ -120,7 +120,7 @@ struct Stop {
 struct Air(Arc<City>, Arc<SeoulLand>, Footing);
 impl Terrain for Air {
     fn ground(&self, x: f64, z: f64) -> f64 {
-        self.bed(x, z).max(self.1.data.water.river_surface(x, z))
+        self.bed(x, z).max(self.1.data.water.river_surface(x, z)).max(self.1.surface.streams.level(x, z))
     }
     fn bed(&self, x: f64, z: f64) -> f64 {
         self.1.ground(x, z)
@@ -1042,7 +1042,14 @@ impl RailWorld {
         self.beside = self.next_car();
         self.player.set_beside(&self.kit, sink, self.beside, settle);
         self.player.place(&self.kit, sink, sim, &self.view, power);
-        self.player.board(sink, sim, &self.view, aboard, if self.disaster.is_some() { 0. } else { unloading });
+        let lit = match self.day {
+            LightMode::Night => 1.,
+            LightMode::Dusk => 0.5,
+            LightMode::Day => 0.,
+        };
+        let d = if self.view.flying() { self.view.flight.distance } else { self.view.eye_distance };
+        let fittings = self.stations.get(&c.nearest(d).index).map(|s| &s.station.fittings).filter(|f| !f.is_empty()).map(|f| (f, lit));
+        self.player.board(sink, sim, &self.view, aboard, if self.disaster.is_some() { 0. } else { unloading }, fittings);
 
         let lit = power[0] > 0.5;
         let lamps = Switches { headlight: sim.headlight && lit, foglight: sim.foglight && lit };

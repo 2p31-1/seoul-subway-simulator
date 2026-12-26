@@ -4,6 +4,7 @@ use super::korean_signs::station_font;
 use crate::canvas::{css, hex, rgba, Align, Baseline, Font, Gradient, Ink, Pen};
 use crate::course::{Course, Platform};
 use crate::js;
+use crate::material::WEB_LOOK;
 use crate::lines::{Dir, Line, Stop};
 use crate::operators::{self, Operator, Slot};
 use crate::train::passenger_art::{campaign, rect};
@@ -924,6 +925,23 @@ impl PlatformScreen {
     fn regional(&self, p: &Pen, d: &BoardDisplay) {
         let st = &self.st;
         let en = d.page % 2. == 1.;
+        if !WEB_LOOK && self.line.code.starts_with("Ko") {
+            // Blue head with the way of the trains, then the end of this one (121, 416, 7362).
+            rect(p, 0., 0., 640., 360., hex(0x0c1838), 0.);
+            rect(p, 0., 0., 640., 62., hex(0x1f7fd0), 0.);
+            text(p, "GTX-A", 66., 35., 30., WHITE, 104.);
+            text(p, &d.now, 574., 34., 30., WHITE, 112.);
+            let last = d.dest.strip_suffix('행').filter(|_| !en);
+            text(p, &last.map_or_else(|| d.dest.clone(), |to| format!("{to}방면안내")), 320., 34., 36., WHITE, 370.);
+            if let Some(to) = last {
+                text(p, "이번열차 :", 190., 122., 46., YELLOW, 240.);
+                text(p, &format!("{to} 행"), 446., 122., 46., WHITE, 260.);
+            } else {
+                text(p, &d.dest, 320., 122., 48., WHITE, 560.);
+            }
+            text(p, &d.status, 320., 200., 46., WHITE, 570.);
+            return;
+        }
         rect(p, 0., 0., 640., 62., self.ink, 0.);
         text(p, &st.stop.code, 73., 35., 32., WHITE, 107.);
         text(p, if en { &st.stop.en } else { &st.stop.name }, 312., 34., 39., WHITE, 332.);
@@ -1079,6 +1097,7 @@ impl PlatformScreen {
             match kind {
                 "panel" => self.panel(p, d),
                 "metro" => self.metro(p, d),
+                "regional" => self.regional(p, d),
                 _ => self.smrt(p, d),
             }
             self.location(p, d);

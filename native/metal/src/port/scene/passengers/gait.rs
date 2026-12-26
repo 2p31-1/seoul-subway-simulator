@@ -108,7 +108,7 @@ pub fn walk(build: &Build, beats: f64, marks: &Marks, path: &dyn Fn(f64) -> Spot
     // One leg takes over from the other all at once, on a stair most of all
     // and in a turn a little. Keep below the lowest of the moments around,
     // then even that out.
-    const FLAT: f64 = 0.020;
+    const FLAT: f64 = 0.060;
     const STAIR: f64 = 0.036;
     let height = |beats: f64| {
         let w = moment(build, beats, marks, path);
@@ -140,6 +140,9 @@ fn over_feet(on: Spot, [a, b, c]: [Spot; 3], part: f64) -> Spot {
     let turn = |s: &Spot| seoul_math::atan2(sin(s.yaw - b.yaw), cos(s.yaw - b.yaw));
     let at = |i: usize| b.at[i] + before * (a.at[i] - b.at[i]) + after * (c.at[i] - b.at[i]);
     Spot { at: [at(0), on.at[1], at(2)], yaw: b.yaw + before * turn(&a) + after * turn(&c) }
+}
+fn pow2(v: f64) -> f64 {
+    v * v
 }
 fn moment(build: &Build, beats: f64, marks: &Marks, path: &dyn Fn(f64) -> Spot) -> Walk {
     let n = marks.steps() as f64;
@@ -184,7 +187,10 @@ fn moment(build: &Build, beats: f64, marks: &Marks, path: &dyn Fn(f64) -> Spot) 
         let strike = if mine { ease((swinging - 0.55) / 0.45) } else { 1. - ease(part / 0.14) };
         let landing = if last || beat <= 1. && !mine { 0. } else { strike };
         let heel = if leaves { 0.62 * if mine { peel * push } else { peel } * (1. - 0.45 * goes) } else { 0. };
-        let pitch = heel - 0.30 * landing * (1. - came) * if mine { 1. } else { ease(1. - part / 0.14) };
+        // The heel goes on up once the toes are off, which bends the knee to
+        // some 55 degrees, but not in the step that brings the feet together.
+        let kick = if mine && to < length - 1e-6 { 0.65 * stride * (1. - 0.6 * came) * pow2(sin(PI * (swinging / 0.62).min(1.))) } else { 0. };
+        let pitch = kick + heel - 0.30 * landing * (1. - came) * if mine { 1. } else { ease(1. - part / 0.14) };
         let yaw = {
             let turn = b.yaw - a.yaw;
             a.yaw + seoul_math::atan2(sin(turn), cos(turn)) * on
@@ -253,10 +259,10 @@ fn rise(build: &Build, w: &Walk) -> f64 {
     let h = build.height;
     let [thigh, shin] = build.shanks();
     // A knee is never quite straight.
-    let reach = (thigh + shin) * 0.988;
+    let reach = (thigh + shin) * 0.993;
     let (side, ahead) = over(h, w);
     let joint = |s: f64| side + s * REST[leg(0, 0)][0] * h;
-    let top = w.ground + build.hip() - 0.026 * h * w.pace;
+    let top = w.ground + build.hip();
     // As high as the legs allow. One behind may raise its heel.
     let high = |foot: &Foot, s: f64| {
         let behind = ease((ahead - foot.at[2]) / (0.24 * h));
@@ -268,7 +274,7 @@ fn rise(build: &Build, w: &Walk) -> f64 {
         high.max(top - 0.045 * h - (1. - behind) * 0.16 * h)
     };
     let (a, b) = (high(&w.feet[0], 1.), high(&w.feet[1], -1.));
-    let soft = 0.030 * h;
+    let soft = 0.020 * h;
     let least = |a: f64, b: f64| {
         let q = ((soft - (a - b).abs()) / soft).max(0.);
         a.min(b) - q * q * soft * 0.25

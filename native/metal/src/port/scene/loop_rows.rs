@@ -13,7 +13,10 @@ const REACH: f64 = 335.;
 /// 분기기에서 갈라진 레일이 상대 선로의 레일을 벗어나는 거리보다 조금 넓다. `yard_joins`가 이 안에서 붙인다.
 const NEAR: f64 = 1.65;
 
-/// 부본선 위의 점과 노선의 방향.
+/// 침목의 길이보다 조금 길다.
+const CLOSE: f64 = 2.8;
+
+/// 부본선 위의 점과 거기서 부본선이 가는 방향.
 struct Loops(HashMap<(i32, i32), Vec<[f64; 4]>>);
 fn cell(x: f64, z: f64) -> (i32, i32) {
     (js::floor(x / CELL) as i32, js::floor(z / CELL) as i32)
@@ -23,16 +26,30 @@ fn loops(c: &Course) -> Loops {
     let [from, to] = [c.stations.first(), c.stations.last()].map(|s| s.map_or(0., |s| s.d));
     // 선로는 노선의 두 끝을 지나서도 그려진다.
     for d in js::upto(from - REACH, to + REACH, STEP).filter(|d| !c.tunnel(*d)) {
-        for x in side_roads(c, d).filter(|x| js::abs(*x) > 0.02) {
+        // 부본선이 노선과 비스듬한 자리가 있다. 능곡의 안쪽 두 선로는 서해선과 약 14도 어긋난다.
+        let [behind, ahead]: [Vec<f64>; 2] = [d - 1., d + 1.].map(|d| side_roads(c, d).collect());
+        for (i, x) in side_roads(c, d).enumerate().filter(|(_, x)| js::abs(*x) > 0.02) {
+            let turn = match (behind.get(i), ahead.get(i)) {
+                (Some(p), Some(q)) if js::abs(q - p) < 1. => (q - p) / 2. * c.layout_sign(d),
+                _ => 0.,
+            };
             let p = c.place(d, x * c.layout_sign(d), 0.);
-            cells.entry(cell(p.x, p.z)).or_default().push([p.x, p.z, p.dx, p.dz]);
+            let long = js::hypot(&[1., turn]);
+            cells.entry(cell(p.x, p.z)).or_default().push([p.x, p.z, (p.dx - p.dz * turn) / long, (p.dz + p.dx * turn) / long]);
         }
     }
     Loops(cells)
 }
 
 /// 이 조각의 처음, 가운데, 끝이 모두 부본선의 레일 위인가. 부본선에서 갈라져 나가는 조각은 남는다.
-pub fn loop_row(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
+pub fn loop_row(c: &Course, row: [f64; 4]) -> bool {
+    within(c, row, NEAR)
+}
+/// 부본선과 침목이 겹칠 만큼 가까이 나란한 조각인가. 두 선로가 이렇게 가까운 곳은 분기기뿐이다.
+pub fn close_row(c: &Course, row: [f64; 4]) -> bool {
+    within(c, row, CLOSE)
+}
+fn within(c: &Course, [x, z, u, v]: [f64; 4], most: f64) -> bool {
     let length = js::hypot(&[u - x, v - z]);
     if WEB_LOOK || length < 0.1 {
         return false;
@@ -45,7 +62,7 @@ pub fn loop_row(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
         let near = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).filter_map(|k| loops.get(&k)).flatten();
         near.into_iter().any(|[a, b, s, w]| {
             let (p, q) = (a - px, b - pz);
-            js::abs(p * dx + q * dz) < STEP && js::abs(q * dx - p * dz) < NEAR && js::abs(s * dz - w * dx) < 0.15
+            js::abs(p * dx + q * dz) < STEP && js::abs(q * dx - p * dz) < most && js::abs(s * dz - w * dx) < 0.15
         })
     };
     [0., 0.5, 1.].into_iter().all(on)

@@ -1,16 +1,17 @@
 //! Around the platforms of Gimpo Airport: the way to Line 5 at the west end of
-//! B3, the ticket hall over the platforms, and the boards that point there.
+//! B3 and the boards that point there and to the hall over the platforms.
 //!
 //! Plan A-102 has gates at the west end of B3 and behind them a hall that ends
-//! at two escalators and a stair up to Line 5 (photographs 24831 and 31365).
-//! No plan of B2 was found. Its room is only as large as the escalators that
-//! arrive there need, and what is behind its ends is not modelled: Line 5, the
-//! Gimpo Goldline and the Seohae Line are pointed at, not reached.
+//! at two escalators and a stair up to Line 5: see gimpo_ways.rs. The hall on B2
+//! is in gimpo_concourse.rs. The Gimpo Goldline and the Seohae Line are pointed
+//! at, not reached.
 use super::geometry::*;
-use super::gimpo_banks::{BANKS, HALF_WELL, LEVEL, Place, between, escalators, run};
+use super::gimpo_banks::{BANKS, LEVEL, Place};
+use super::concourse::{NineGate, nine_gate};
+use super::gimpo_concourse::over_the_platforms;
 use super::gimpo_transfer::gimpo_layout;
+use super::gimpo_ways::{NECK, RISE, WEST};
 use super::platform_finish::{PAVING, PAVING_PITCH};
-use super::signs::Signs;
 use crate::canvas::{Align, Baseline, Font, Pen, Stack, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::geom::Vector3;
@@ -25,13 +26,6 @@ pub const PASSAGE: f64 = 7.2;
 /// Height of its ceiling. An estimate from the gates in photograph 31365.
 pub const CEILING: f64 = 3.4;
 const GATES: f64 = -86.5;
-/// Where the escalators to Line 5 start, and the end of what is modelled.
-const FOOT: f64 = -138.;
-const END: f64 = -172.;
-/// The ticket hall on B2.
-const HALL: [f64; 2] = [-52., 42.];
-const HALL_HALF: f64 = 8.9;
-const HALL_CEILING: f64 = 3.;
 
 const FIVE: (&str, &str) = ("5", "#8a55b5");
 const NINE: (&str, &str) = ("9", "#b49a5e");
@@ -63,52 +57,65 @@ pub enum Board {
     Up4,
     /// To the east on B4.
     East4,
-    /// At the gates and the stairs to Line 5.
-    LineFive,
+    /// To the west of B3, where the stairs lead to the trains of Line 5 towards
+    /// Hanam and Macheon, and to the ramp of B2, for those to Banghwa.
+    FiveEast,
+    FiveWest,
     /// Back from there.
     Back,
+    /// Over the head of the escalators to Line 5, where the way turns back.
+    Turn,
     Hall,
+    /// Over the gates of B2 and B1, from inside and from outside.
+    Out,
+    In,
 }
-fn fields(board: Board) -> [Field; 4] {
-    let out = |arrow: f64, ko, en| Field { arrow: Some(arrow), lines: &[], ko, en, out: true };
+const fn out(arrow: f64, ko: &'static str, en: &'static str) -> Field {
+    Field { arrow: Some(arrow), lines: &[], ko, en, out: true }
+}
+const OUT: Field = out(0., "나가는 곳", "Way Out");
+fn fields(board: Board) -> Vec<Field> {
     match board {
-        Board::Up3 => [
+        Board::Up3 => vec![
             field(-1., &[AREX], "서울역 방면", "for Seoul Station"),
             field(0., &[FIVE, GOLD, SEOHAE], "갈아타는 곳", "Transfer"),
             out(0., "나가는 곳", "Way Out"),
             field(1., &[NINE], "중앙보훈병원 방면", "for VHS Medical Center"),
         ],
-        Board::Down3 => [
+        Board::Down3 => vec![
             field(-1., &[NINE], "중앙보훈병원 방면", "for VHS Medical Center"),
             field(2., &[NINE], "개화 방면 B4", "for Gaehwa"),
             field(2., &[AREX], "인천공항 방면 B4", "for Incheon Airport"),
             field(1., &[AREX], "서울역 방면", "for Seoul Station"),
         ],
-        Board::Up4 => [
+        Board::Up4 => vec![
             field(-1., &[AREX], "인천공항 방면", "for Incheon Airport"),
             field(0., &[NINE, AREX], "타는 곳 B3", "Platforms"),
             field(0., &[FIVE, GOLD, SEOHAE], "갈아타는 곳", "Transfer"),
             field(1., &[NINE], "개화 방면", "for Gaehwa"),
         ],
-        Board::East4 => [
+        Board::East4 => vec![
             field(-1., &[NINE], "개화 방면", "for Gaehwa"),
             field(0., &[], "승강기 · 타는 곳", "Lift · Platforms"),
             out(0., "나가는 곳", "Way Out"),
             field(1., &[AREX], "인천공항 방면", "for Incheon Airport"),
         ],
-        Board::LineFive => [
-            field(0., &[FIVE], "방화 방면", "for Banghwa"),
-            field(0., &[FIVE], "하남검단산·마천 방면", "for Hanam · Macheon"),
-            field(0., &[GOLD, SEOHAE], "갈아타는 곳", "Transfer"),
-            out(0., "나가는 곳", "Way Out"),
-        ],
-        Board::Back => [
+        Board::FiveEast => vec![field(0., &[FIVE], "하남검단산 · 마천 방면", "for Hanam Geomdansan · Macheon"), OUT],
+        Board::FiveWest => vec![field(0., &[FIVE], "방화 방면", "for Banghwa"), OUT],
+        Board::Back => vec![
             field(0., &[NINE], "중앙보훈병원 방면", "for VHS Medical Center"),
             field(0., &[NINE], "개화 방면 B4", "for Gaehwa"),
             field(0., &[AREX], "서울역 방면", "for Seoul Station"),
             field(0., &[AREX], "인천공항 방면 B4", "for Incheon Airport"),
         ],
-        Board::Hall => [
+        Board::Turn => vec![
+            field(1., &[FIVE], "갈아타는 곳", "Transfer · Line 5"),
+            field(1., &[], "하남검단산 · 마천 방면", "for Hanam Geomdansan · Macheon"),
+            out(1., "나가는 곳", "Way Out"),
+        ],
+        Board::Out => vec![OUT],
+        Board::In => vec![field(0., &[NINE, AREX], "타는 곳 B3 · B4", "Platforms")],
+        Board::Hall => vec![
             Field { arrow: None, lines: &[FIVE], ko: "갈아타는 곳", en: "Transfer · Line 5", out: false },
             Field { arrow: None, lines: &[GOLD, SEOHAE], ko: "갈아타는 곳", en: "Goldline · Seohae Line", out: false },
             field(2., &[NINE, AREX], "타는 곳 B3 · B4", "Platforms"),
@@ -189,9 +196,13 @@ fn print(b: &Batch, board: Board) -> Mat {
 }
 /// A lit board across the way. `east` and `west` are for those who walk there.
 pub fn hang(p: &Place, at: f64, u: f64, y: f64, ceiling: f64, west: Option<Board>, east: Option<Board>) {
-    let (w, h) = (6.6, 0.464);
+    hang_sized(p, at, u, y, ceiling, 6.6, west, east);
+}
+#[allow(clippy::too_many_arguments)]
+pub fn hang_sized(p: &Place, at: f64, u: f64, y: f64, ceiling: f64, w: f64, west: Option<Board>, east: Option<Board>) {
+    let h = w * 0.0703;
     p.block(Mat::RUBBER, [at - 0.09, at + 0.09], u, w + 0.08, [y - h / 2. - 0.03, y + h / 2. + 0.03], 0x22252a);
-    for o in [-2.6, 0., 2.6] {
+    for o in [-0.394 * w, 0., 0.394 * w] {
         p.block(Mat::STEEL, [at - 0.02, at + 0.02], u + o, 0.04, [y + h / 2., ceiling], 0x8c9194);
     }
     // Who walks west reads the side to the east.
@@ -216,12 +227,16 @@ pub fn guides(p: &Place, upper: bool, ceiling: f64) {
         }
     }
     if upper {
-        hang(p, -71., 0., y, ceiling, Some(Board::LineFive), Some(Board::Down3));
+        hang(p, -71., 0., y, ceiling, Some(Board::FiveEast), Some(Board::Down3));
     }
 }
 
-fn wall(p: &Place, run: [f64; 2], u: f64, s: f64, [low, high]: [f64; 2]) {
-    p.block(Mat::BASE, run, u + s * 0.1, 0.2, [low, high], 0xe2e4e3);
+/// A wall without a finish.
+pub fn bare(p: &Place, run: [f64; 2], u: f64, s: f64, height: [f64; 2]) {
+    p.block(Mat::BASE, run, u + s * 0.1, 0.2, height, 0xe2e4e3);
+}
+pub fn wall(p: &Place, run: [f64; 2], u: f64, s: f64, [low, high]: [f64; 2]) {
+    bare(p, run, u, s, [low, high]);
     // Joints of the white panels, and a dark skirting.
     let face = u - s * 0.004;
     p.block(Mat::BASE, run, u - s * 0.01, 0.02, [low, low + 0.15], 0x3a3e41);
@@ -232,7 +247,7 @@ fn wall(p: &Place, run: [f64; 2], u: f64, s: f64, [low, high]: [f64; 2]) {
         p.block(Mat::BASE, [east - 0.006, east + 0.006], face, 0.008, [low, high], 0xb2b6b6);
     }
 }
-fn lamps(p: &Place, run: [f64; 2], rows: &[f64], y: f64) {
+pub fn lamps(p: &Place, run: [f64; 2], rows: &[f64], y: f64) {
     for east in js::upto(run[0] + 2., run[1] - 1.5, 3.75) {
         for &u in rows {
             p.block(Mat::LIGHT, [east - 1.3, east + 1.3], u, 0.34, [y - 0.05, y], 0x9a9e9f);
@@ -251,57 +266,51 @@ fn columns(p: &Place, run: [f64; 2], y: [f64; 2]) {
     }
 }
 
-/// West end of B3: gates, hall, and the way up to Line 5.
-pub fn passage(p: &Place, st: &Platform, labels: &Signs) {
+/// Fare gates in a line across the way at `east`, with a housing at each of
+/// `posts` across the station, and glass from there to `ends`. The shared row of
+/// concourse.rs keeps room for a booth and would stand in the columns here.
+pub fn gate_row(p: &Place, east: f64, y: f64, posts: &[f64], ends: [f64; 2]) {
+    let (b, d) = (p.b, p.at(east));
+    for (i, &u) in posts.iter().enumerate() {
+        // Every other lane leads out to the west.
+        nine_gate(b, d, (p.x)(u), p.floor + y, NineGate::Disc, |s| (s * p.ahead > 0.) == (i % 2 == 0));
+    }
+    for (from, to) in [(ends[0], posts[0] - GATE_HALF), (posts[posts.len() - 1] + GATE_HALF, ends[1])] {
+        if to - from < 0.12 {
+            continue;
+        }
+        let (u, wide) = ((from + to) / 2. - p.mid, to - from);
+        p.block(Mat::GLASS, [east - 0.01, east + 0.01], u, wide - 0.04, [y + 0.14, y + 1.02], 0x7da79a);
+        for h in [0.1, 1.05] {
+            p.block(Mat::STEEL, [east - 0.025, east + 0.025], u, wide, [y + h - 0.02, y + h + 0.025], 0xc3c7c8);
+        }
+        for o in [-0.5, 0.5] {
+            p.block(Mat::STEEL, [east - 0.025, east + 0.025], u + o * (wide - 0.05), 0.05, [y, y + 1.06], 0xb7bbbc);
+        }
+    }
+}
+/// Half the width of a housing.
+pub const GATE_HALF: f64 = 0.156;
+
+/// West end of B3: the gates and the hall behind them. `gimpo_ways` goes on to Line 5.
+pub fn passage(p: &Place, st: &Platform) {
     let west = -st.half;
     let f = p.floor;
-    let narrow = [0.9, PASSAGE + 0.1];
-    let top = LEVEL + 2.9;
-    let start = FOOT - 3.5;
-    p.strip(PAVING, [start, west], p.mid - PASSAGE, p.mid + PASSAGE, f, 0x868683, PAVING_PITCH);
-    p.strip(Mat::LIGHT, [FOOT, west], p.mid - PASSAGE, p.mid + PASSAGE, f + CEILING, 0xb9bbb8, 1.8);
+    p.strip(PAVING, [NECK, west], p.mid - PASSAGE, p.mid + PASSAGE, f, 0x868683, PAVING_PITCH);
+    p.strip(Mat::LIGHT, [NECK, west], p.mid - PASSAGE, p.mid + PASSAGE, f + CEILING, 0xb9bbb8, 1.8);
     for s in [-1., 1.] {
-        wall(p, [FOOT, west], s * PASSAGE, s, [0., CEILING]);
+        super::gimpo_walls::lined(&super::gimpo_ways::Way(p), [NECK, west], p.mid + s * PASSAGE, -s, [0., CEILING]);
     }
-    lamps(p, [FOOT, west], &[-5., -1.7, 1.7, 5.], CEILING);
-    columns(p, [FOOT + 6., west - 9.], [0., CEILING]);
-    let sides = [(p.x)(p.mid - PASSAGE + 0.1), (p.x)(p.mid + PASSAGE - 0.1)];
-    let row = [js::min(sides[0], sides[1]), js::max(sides[0], sides[1])];
-    super::concourse::gate_line(p.b, st, labels, [p.at(GATES), -p.ahead], f, row, 7., false);
-    hang(p, -97., 0., 2.72, CEILING, Some(Board::LineFive), Some(Board::Back));
-    hang(p, FOOT + 3., 3.6, 2.72, CEILING, Some(Board::LineFive), None);
-    // The reserve room beside the escalators, and the wall over them.
-    let mid = (narrow[0] - PASSAGE) / 2.;
-    p.block(Mat::BASE, [FOOT - 0.2, FOOT], mid, narrow[0] + PASSAGE, [0., CEILING], 0xdfe1e0);
-    let over = (narrow[0] + narrow[1]) / 2.;
-    p.block(Mat::BASE, [FOOT - 0.2, FOOT], over, narrow[1] - narrow[0], [CEILING - 0.02, top], 0xdfe1e0);
-    for (u, s) in [(narrow[0], -1.), (narrow[1], 1.)] {
-        wall(p, [END, FOOT], u, s, [0., top]);
-    }
-    // Two escalators, and the stair on the side of Line 9.
-    escalators(p, start, 0., &[4.75, 6.35], [3.2, 2.6]);
-    let (steps, rise) = (44., LEVEL / 44.);
-    let tread = 0.3;
-    let foot = start - run() + steps * tread;
-    for i in js::range(0., steps) {
-        let east = foot - (i + 0.5) * tread;
-        let y = (i + 1.) * rise;
-        p.block(Mat::GRANITE, [east - tread / 2., east + tread / 2.], 2.5, 2.9, [y - 0.4, y], 0xc9c6bf);
-        p.block(Mat::RUBBER, [east + tread / 2. - 0.05, east + tread / 2. - 0.01], 2.5, 2.86, [y, y + 0.004], 0x55585a);
-    }
-    for u in [1.12, 3.9] {
-        let (low, high) = (p.b.coord(p.at(foot), (p.x)(p.mid + u), f + 0.95), p.b.coord(p.at(foot - steps * tread), (p.x)(p.mid + u), f + LEVEL + 0.95));
-        p.b.rod(Mat::STEEL, low, high, 0.025, 0xc4c8c9, 0.);
-    }
-    let landing = [END, start - run()];
-    p.strip(PAVING, landing, p.mid + narrow[0], p.mid + narrow[1], f + LEVEL, 0xa9aaa7, PAVING_PITCH);
-    p.strip(Mat::LIGHT, [END, FOOT], p.mid + narrow[0], p.mid + narrow[1], f + top, 0xc4c6c3, 1.8);
-    lamps(p, [END, FOOT], &[over], top);
-    end_wall(p, END, 1., over, narrow[1] - narrow[0], [LEVEL, top]);
-    hang(p, END + 5., over, LEVEL + 2.42, top, Some(Board::LineFive), None);
+    lamps(p, [NECK, west], &[-5., -1.7, 1.7, 5.], CEILING);
+    columns(p, [NECK + 4., west - 9.], [0., CEILING]);
+    // Six lanes, the widest at the right of those who leave the platform.
+    let posts = [-2.98, -1.62, -0.7, 0.22, 1.14, 2.06, 2.98].map(|o| p.mid + o);
+    gate_row(p, GATES, 0., &posts, [p.mid - PASSAGE, p.mid + PASSAGE]);
+    hang_sized(p, GATES, 0., 2.78, CEILING, 4.4, Some(Board::FiveEast), Some(Board::Back));
+    super::gimpo_ways::west(p);
 }
 /// 1 for an eye in the hall between the platform of B3 and the stairs to Line
-/// 5, 0 elsewhere. The lamps there light it like any hall.
+/// 5 or in the one over the platforms, 0 elsewhere. The lamps there light it like any hall.
 pub fn within_passage(c: &Course, st: &Platform, eye: Vector3) -> f64 {
     if st.layout.as_deref() != Some("stacked") || !matches!(&*st.stop.code, "902" | "A05") {
         return 0.;
@@ -311,13 +320,14 @@ pub fn within_passage(c: &Course, st: &Platform, eye: Vector3) -> f64 {
     let ahead = if own.upper { 1. } else { -1. };
     let east = (u * p.dx + v * p.dz) * ahead;
     let up = eye.y - p.y + if own.upper { 0. } else { -LEVEL };
-    if up < 0. || up > LEVEL + 5. || (v * p.dx - u * p.dz).abs() > 40. {
+    let above = over_the_platforms(east, up);
+    if up < 0. || up > RISE + 4. && above == 0. || (v * p.dx - u * p.dz).abs() > 40. {
         return 0.;
     }
-    smoothstep(END, END + 1., east) * (1. - smoothstep(-st.half - 6., -st.half + 6., east))
+    js::max(above, smoothstep(WEST - 1., WEST, east) * (1. - smoothstep(-st.half - 6., -st.half + 6., east)))
 }
 /// A closed steel shutter where the model ends.
-fn end_wall(p: &Place, east: f64, s: f64, u: f64, w: f64, [low, high]: [f64; 2]) {
+pub fn end_wall(p: &Place, east: f64, s: f64, u: f64, w: f64, [low, high]: [f64; 2]) {
     let at = |a: f64, z: f64| if s > 0. { [east + a, east + z] } else { [east - z, east - a] };
     p.block(Mat::BASE, at(-0.2, 0.), u, w, [low, high], 0xdfe1e0);
     p.block(Mat::STEEL, at(0., 0.03), u, w * 0.8, [low, low + 2.4], 0x9da2a4);
@@ -326,24 +336,13 @@ fn end_wall(p: &Place, east: f64, s: f64, u: f64, w: f64, [low, high]: [f64; 2])
     }
 }
 
-/// The ticket hall on B2, where the escalators from B3 arrive.
-pub fn ticket_hall(p: &Place) {
-    let f = p.floor + LEVEL;
-    let holes: Vec<_> = BANKS.iter().filter_map(|b| b.hatch()).collect();
-    for side in [-1., 1.] {
-        p.strip(PAVING, HALL, p.mid + side * HALF_WELL, p.mid + side * HALL_HALF, f, 0xc3c2bd, PAVING_PITCH);
-        wall(p, HALL, side * HALL_HALF, side, [LEVEL, LEVEL + HALL_CEILING]);
-    }
-    for part in between(HALL[0], HALL[1], &holes) {
-        p.strip(PAVING, part, p.mid - HALF_WELL, p.mid + HALF_WELL, f, 0x868683, PAVING_PITCH);
-    }
-    let top = LEVEL + HALL_CEILING;
-    p.strip(Mat::LIGHT, HALL, p.mid - HALL_HALF, p.mid + HALL_HALF, p.floor + top, 0xb9bbb8, 1.8);
-    lamps(p, HALL, &[-6.6, -2.2, 2.2, 6.6], top);
-    columns(p, [HALL[0] + 3., HALL[1] - 3.], [LEVEL, top]);
-    end_wall(p, HALL[0], 1., 0., 2. * HALL_HALF, [LEVEL, top]);
-    end_wall(p, HALL[1], -1., 0., 2. * HALL_HALF, [LEVEL, top]);
-    for [head, _] in holes {
-        hang(p, head - 3.6, 0., LEVEL + 2.55, top, Some(Board::Hall), Some(Board::Hall));
+/// The same along the station, its face at `u` with `s` pointing into it.
+pub fn shutter(p: &Place, run: [f64; 2], u: f64, s: f64, [low, high]: [f64; 2]) {
+    let (mid, w) = ((run[0] + run[1]) / 2., (run[1] - run[0]) * 0.8);
+    let door = [mid - w / 2., mid + w / 2.];
+    p.block(Mat::BASE, run, u + s * 0.1, 0.2, [low, high], 0xdfe1e0);
+    p.block(Mat::STEEL, door, u - s * 0.015, 0.03, [low, low + 2.4], 0x9da2a4);
+    for k in js::range(1., 16.) {
+        p.block(Mat::STEEL, door, u - s * 0.037, 0.015, [low + k * 0.15, low + k * 0.15 + 0.02], 0x7c8183);
     }
 }

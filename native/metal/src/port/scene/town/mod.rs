@@ -121,7 +121,7 @@ pub fn draw(b: &mut SeoulBlocks, plot: &Plot, land: &dyn Land, floor: Floor, mod
         let SeoulBlock { x, z, w, l, yaw, .. } = *row;
         let datum = land.ground(x, z);
         let low = floor(x, z, w + 0.2, l + 0.23, yaw * 0.001);
-        if low <= datum && !land.on_track(x, z, w, l, yaw * 0.001) {
+        if low <= datum && !land.hollow(x, z) && !land.on_track(x, z, w, l, yaw * 0.001) {
             if !b.on_station(row) && low_rise::draw(&b.batch, home, land, &lanes) {
                 continue;
             }
@@ -129,7 +129,7 @@ pub fn draw(b: &mut SeoulBlocks, plot: &Plot, land: &dyn Land, floor: Floor, mod
             homes::finish(&b.batch, home, datum, land);
         }
     }
-    let clear = |x: f64, z: f64, r: f64| floor(x, z, r, r, 0.) <= land.ground(x, z);
+    let clear = |x: f64, z: f64, r: f64| floor(x, z, r, r, 0.) <= land.ground(x, z) && !land.hollow(x, z);
     homes::fences(&b.batch, plot, land, &clear);
     homes::yards(&b.batch, plot, land, &clear);
     wires::draw(&b.batch, plot, land, &clear);

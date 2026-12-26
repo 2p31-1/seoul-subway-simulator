@@ -19,6 +19,8 @@ pub fn eye_of(line: &str, stop: &str) -> Option<Eye> {
         ("K3", "350") | ("Kd", "K243") => Eye::Dome(0.3),
         ("K8", "804" | "807") => Eye::Dome(0.34),
         ("K7", "736") => Eye::Dome(0.),
+        // Hongik University, airport railway: #971.
+        ("Ke", "A03") => Eye::Dome(0.34),
         ("K4", "427") | ("Kd", "K214" | "K217") => Eye::Case,
         _ => return None,
     })
@@ -62,7 +64,7 @@ mod tests {
         let c = Arc::new(Course::new(&plan.line, 1_f64, &tracks));
         let kit = Surfaces::open();
         let mut seen = 0_usize;
-        for (line, stop) in [("K3", "350"), ("K4", "427"), ("K7", "736"), ("K8", "804"), ("K8", "807"), ("Kd", "K214"), ("Kd", "K217"), ("Kd", "K243")] {
+        for (line, stop) in [("K3", "350"), ("K4", "427"), ("K7", "736"), ("K8", "804"), ("K8", "807"), ("Ke", "A03"), ("Kd", "K214"), ("Kd", "K217"), ("Kd", "K243")] {
             let eye = eye_of(line, stop).unwrap();
             for way in [1_f64, -1_f64] {
                 let b = Batch::new(&c, &kit, "Ceiling camera");
@@ -70,16 +72,18 @@ mod tests {
                 hang(&b, eye, [d, 3_f64], 4_f64, way);
                 let p = b.coord(d, 3_f64, 4_f64);
                 let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
-                for p in b.around(&[[p.x, p.y, p.z]], [2_f64, 2_f64, 2_f64]).iter().flat_map(|(_, t)| t) {
-                    low = js::min(low, p[1]);
-                    high = js::max(high, p[1]);
+                for q in b.around(&[[p.x, p.y, p.z]], [2_f64, 2_f64, 2_f64]).iter().flat_map(|(_, t)| t) {
+                    low = js::min(low, q[1]);
+                    high = js::max(high, q[1]);
                 }
-                assert!(js::abs(high - 4_f64) < 0.01_f64, "{line} {stop}: {high}");
-                assert!(low > 3.4_f64 && low < 3.9_f64, "{line} {stop}: {low}");
+                // From the ceiling down: the track here is not at height 0.
+                let (low, high) = (low - p.y, high - p.y);
+                assert!(js::abs(high) < 0.01_f64, "{line} {stop}: {high}");
+                assert!(low > -0.6_f64 && low < -0.1_f64, "{line} {stop}: {low}");
                 seen += 1_usize;
             }
         }
-        assert_eq!(seen, 16_usize);
+        assert_eq!(seen, 18_usize);
         assert_eq!(eye_of("K5", "547"), None);
     }
 }

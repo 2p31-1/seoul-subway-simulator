@@ -394,13 +394,13 @@ fn build() -> Vec<(&'static str, Section)> {
         ("beige", section(&[(3.25, 0xcabcaa, Vertical), (4.15, 0xcabcaa, Vertical)], 0x847d72, 2., 0.36, 0.28)),
         ("charcoal", section(&[(2.85, 0x646664, Flat)], 0x535558, 2., 0., 0.28)),
         ("rainbow", section(&[(1.56, 0x72a8c8, Flat), (2.23, 0xb3cd74, Flat), (3.37, 0x94b6b3, Glass), (3.75, 0x699d6f, Flat)], 0x6c8375, 2.5, 0., 1.)),
-        ("folded", section(&[(1.6, 0x55805e, Flat), (3.3, 0x769594, Glass), (4.35, 0xb8ce87, Vertical), (5.3, 0xa8c27e, Vertical)], 0x62726a, 2.5, 0.5, 0.28)),
+        ("folded", section(&[(1.8, 0x55805e, Flat), (2.95, 0x769594, Glass), (4.05, 0x9cc08a, Vertical)], 0x62726a, 2., 0.5, 0.28)),
         ("pale", section(&[(3.34, 0xbace9d, Vertical), (4.27, 0xbace9d, Vertical)], 0x71836c, 2.5, 0.35, 0.28)),
-        ("clear", section(&[(1.2, 0x83ac66, Vertical), (2.5, 0xa4b6b4, Glass), (3.8, 0xa4b6b4, Glass), (5.1, 0xa4b6b4, Glass), (6.3, 0xa4b6b4, Glass), (6.6, 0x799c67, Flat)], 0x828d85, 2.5, 0., 0.28)),
+        ("clear", section(&[(1.15, 0x83ac66, Vertical), (2.25, 0xa4b6b4, Glass), (3.4, 0xa4b6b4, Glass), (4.5, 0xa4b6b4, Glass), (5.6, 0xa4b6b4, Glass), (5.85, 0x799c67, Flat)], 0x828d85, 2., 0., 0.28)),
         ("lowGlass", section(&[(0.94, 0x83ac66, Flat), (1.92, 0xa4b6b4, Glass), (2.9, 0xa4b6b4, Glass)], 0x59705e, 2.5, 0., 0.28)),
-        ("lime", section(&[(1., 0x89afbe, Vertical), (1.87, 0x84a579, Vertical), (2.76, 0xbaca9f, Vertical), (3.38, 0xabbcb6, Vertical), (4.3, 0xb9ca8d, Vertical)], 0x889488, 2.5, 0., 0.28)),
+        ("lime", section(&[(0.85, 0x6aa0cf, Vertical), (1.35, 0x7fa668, Vertical), (1.85, 0x9dbd8a, Vertical), (2.35, 0x9fbfcf, Vertical), (3.15, 0x8fbd97, Vertical)], 0x7b8a80, 2., 0., 0.28)),
         ("pastel", section(&[(1.1, 0x95bcca, Flat), (1.93, 0xbaca8e, Flat), (2.76, 0xd1d8c1, Flat), (3.55, 0x75a880, Flat)], 0x718076, 2.5, 0.29, 0.28)),
-        ("meadow", section(&[(1.74, 0x97bf78, Vertical), (2.65, 0xabc3b7, Glass), (3.56, 0xabc3b7, Glass), (3.87, 0x9abd76, Flat)], 0x658069, 2.5, 0., 0.28)),
+        ("meadow", section(&[(1.35, 0x97bf78, Vertical), (2.3, 0xabc3b7, Glass), (3.25, 0xabc3b7, Glass), (4.05, 0xabcf9f, Vertical)], 0x658069, 2., 0.35, 0.28)),
         ("greenBand", section(&[(1.62, 0xb4bab5, Flat), (2.18, 0x82cb88, Flat), (3.05, 0xbcc1bb, Flat)], 0x9aa29d, 2.5, 0., 0.28)),
         // Creeper over a tall screen, and over a chain-link fence (Seobinggo).
         ("ivyWall", section(&[(4.9, 0xffffff, Creeper)], 0x4d5a3c, 5., 0., 0.28)),
@@ -420,6 +420,9 @@ fn build() -> Vec<(&'static str, Section)> {
         ("plank", section(&[(3.02, 0xaca89b, Vertical), (3.42, 0xb7b3a6, Vertical)], 0x9b988d, 2.5, 0.2, 0.28)),
         ("plankGreen", section(&[(2.3, 0xb3b0a4, Vertical), (2.52, 0x79bd93, Vertical), (3.42, 0xb3b0a4, Vertical)], 0x9b988d, 2.5, 0., 0.28)),
         ("creamGreen", section(&[(2.25, 0xd3d5c2, Vertical), (2.62, 0x8bcb7a, Vertical), (3.42, 0xd3d5c2, Vertical)], 0xb9bdac, 2.5, 0., 0.28)),
+        // North of Gasan, right side towards Seoul (7IZCumA9B_c 192 s): grey sheets on
+        // a concrete foot with a green band under a yellow one. Heights are estimates.
+        ("yellowGreen", section(&[(0.9, 0x8f8c83, Concrete), (1.75, 0xb7b9b3, Flat), (2.1, 0x3c8a5c, Flat), (2.5, 0xd0ae45, Flat), (3.5, 0xbdbfbc, Vertical)], 0x898d8e, 3., 0., 0.28)),
         ("greenShed", section(&[(3.2, 0x2b8574, Vertical), (3.44, 0x37907f, Flat)], 0x256f62, 5., 0., 0.28)),
         ("mosaic", section(&[(1.64, 0x85aa70, Flat), (2.51, 0xc9c7a4, Flat), (4.15, 0x8fbfc5, Flat)], 0x50585b, 2., 0., 0.28)),
         (
@@ -449,38 +452,62 @@ fn build() -> Vec<(&'static str, Section)> {
         // Bright green fence towards Seodongtan, t-geiZME6lo 162-201 s. The arms of its
         // posts lean away from the track with the net on them. Sizes are estimates.
         ("armMesh", section(&[(1.9, 0x68a673, Mesh), (2.3, 0x68a673, Mesh)], 0x86cf62, 2.5, -0.3, 0.28)),
-        // Gyeongchun Line east of Sinnae, xd6NO3G6Lh8. Heights are scaled from
-        // the horizon in the front window, taking the eye 2.8 m above the rail.
+        // Gyeongchun Line east of Sinnae, xd6NO3G6Lh8. Heights are scaled from the
+        // horizon in the front window: by the 1.435 m gauge the eye is 2.45 m up and
+        // the near wall 3 m to the side. Panes come out 2 m by 1 m.
         ("pipeRail", section(&[(1.18, 0xb4bcbd, Rails)], 0x9ba4a5, 2., 0., 0.06)),
         // These two draw their own bars, in `barred_railing.rs` and `cross_railing.rs`.
         ("barRail", section(&[(1.17, 0x93a59e, Rails)], 0x93a59e, 2., 0., 0.06)),
         ("crossRail", section(&[(1.12, 0x2c2d2e, Rails)], 0x2c2d2e, 2., 0., 0.06)),
         ("waveRail", section(&[(0.24, 0xdcdcd4, Slab)], 0xdcdcd4, 4., 0., 0.1)),
         ("balustrade", section(&[(0.18, 0xd9d6c9, Slab), (1.02, 0xe3e0d4, Vertical), (1.2, 0xe8e6db, Slab)], 0xd9d6c9, 2.5, 0., 0.06)),
-        ("railGlass", section(&[(1.28, 0xe0e2d8, Slab), (2.25, 0xa9b4b3, Glass), (3.35, 0xa9b4b3, Glass)], 0xc3c8c5, 2.5, 0.3, 0.28)),
-        ("greyGlass", section(&[(0.62, 0xb9bcb6, Slab), (1.7, 0x8d9a9f, Glass), (2.8, 0x8d9a9f, Glass), (3.9, 0x8d9a9f, Glass)], 0xa9b0b0, 2.5, 0.42, 0.28)),
-        ("blueCurl", section(&[(1.35, 0x5f8fc6, Vertical), (2.95, 0x9dc0da, Vertical), (4.5, 0x6f9488, Vertical)], 0x5d6d70, 2.5, 0.6, 0.28)),
-        ("blueBand", section(&[(1.6, 0x5d90d2, Vertical), (3.3, 0xa6c6e4, Vertical), (4.1, 0xb3cfe8, Vertical)], 0x8b98a0, 2.5, 0.3, 0.28)),
-        ("mintGlass", section(&[(1., 0x5da67e, Vertical), (2.1, 0xb2bcb8, Glass), (3.4, 0xb2bcb8, Glass)], 0xa3aaa7, 2.5, 0.34, 0.28)),
-        ("capGlass", section(&[(1.05, 0x4f8b66, Vertical), (2.45, 0xaab5b2, Glass), (3.55, 0x8fa394, Vertical)], 0x8e9893, 2.5, 0.46, 0.28)),
-        ("frostRail", section(&[(0.3, 0x9b988d, Slab), (1.95, 0xc9d0d1, Glass)], 0x8d9594, 2.5, 0., 0.06)),
-        ("frameGlass", section(&[(0.5, 0x6f716c, Slab), (1.45, 0x9fa8a8, Rails), (2.6, 0xa7b4b6, Glass), (4.15, 0xa7b4b6, Glass)], 0x949d9f, 2.5, 0.5, 0.28)),
-        ("tanGlass", section(&[(1.5, 0xd8d5c9, Vertical), (3.4, 0xa7987c, Smoke)], 0x8c8b86, 2.5, 0., 0.28)),
-        ("greenRail", section(&[(1.65, 0x319a69, Rails), (3.3, 0xb3c2bd, Glass)], 0x8fa79b, 2.5, 0., 0.06)),
-        ("limeGreen", section(&[(1.4, 0x5a957b, Vertical), (2.7, 0xa2bd82, Vertical)], 0x7f9b7a, 2.5, 0., 0.28)),
-        ("limeGlass", section(&[(1.05, 0x5a9077, Vertical), (2.55, 0xa6b3b1, Glass), (4.2, 0x9bbd82, Vertical)], 0x7e9b80, 2.5, 0., 0.28)),
-        ("limeTeal", section(&[(1.2, 0x7db5a3, Vertical), (3.5, 0xb3c390, Vertical), (4.9, 0x92d0cd, Vertical)], 0x8aa79a, 2.5, 0., 0.28)),
-        ("limeTall", section(&[(1.1, 0x4f8fc9, Vertical), (2.35, 0x6f9868, Vertical), (4.6, 0xa0b98c, Vertical), (6.2, 0xadc29b, Vertical)], 0x7f8f78, 2.5, 0.5, 0.28)),
-        ("tealGlass", section(&[(1.6, 0x6f9f4c, Vertical), (3.5, 0x62c0bf, Glass), (5.4, 0x62c0bf, Glass)], 0x4f6b66, 2.5, 0., 0.28)),
-        ("tealLime", section(&[(1.3, 0x4d8a62, Vertical), (2.95, 0xa8bf87, Vertical), (4.2, 0x5fa79f, Glass), (5.4, 0x5fa79f, Glass)], 0x57736c, 2.5, 0., 0.28)),
-        ("blueGreen", section(&[(1.2, 0x4f82b6, Vertical), (2.6, 0x5c9868, Vertical), (4.4, 0xa3b4ab, Vertical)], 0x74827e, 2.5, 0.36, 0.28)),
-        ("bandLow", section(&[(0.9, 0x3f84d2, Flat), (1.9, 0x5cab74, Flat), (2.9, 0x7fb8bc, Flat)], 0x71807c, 2.5, 0., 0.28)),
-        ("meadowTall", section(&[(1.25, 0x74a878, Vertical), (2.55, 0xa9b3b2, Glass), (3.9, 0xa9b3b2, Glass), (5.6, 0xa6b6a3, Vertical)], 0x7b8a80, 2.5, 0.7, 0.28)),
-        ("louverMesh", section(&[(3.7, 0x74777b, Vertical), (4.5, 0x74777b, Mesh)], 0x606367, 2.5, 0., 0.28)),
-        ("ribWall", section(&[(2.75, 0x9b958a, Vertical), (3.3, 0x9b958a, Vertical)], 0x86817a, 2., 0.28, 0.28)),
+        // Chuncheon to past Namchuncheon, both sides alike: a low concrete kerb, then
+        // clear panes between posts every 2 m, a rail at a third of their height and
+        // a short pane that leans in. Scaled from the gauge at 225 s.
+        ("railGlass", section(&[(0.78, 0xd6d7cc, Slab), (1.36, 0x9aa4a5, Glass), (2.5, 0x9aa4a5, Glass), (3.02, 0xa9b3b3, Glass)], 0xa3a7a5, 2., 0.42, 0.)),
+        // Slotted sheets on a plain grey foot: two of pale blue, a narrow green one and
+        // a green one that leans in above the driver's eye (303, 309, 327 s).
+        ("blueCurl", section(&[(0.8, 0x9c9ca6, Vertical), (1.95, 0x82b2da, Flat), (2.6, 0x93b793, Flat), (3.35, 0x5c8f7e, Flat)], 0x5d6d70, 2., 0.6, 0.)),
+        ("blueBand", section(&[(1.25, 0x7fa6e0, Vertical), (2.5, 0xa9ccf0, Vertical), (3.15, 0xb0dcd6, Vertical)], 0x8b98a0, 2., 0.3, 0.28)),
+        ("mintGlass", section(&[(1.3, 0x74bd8a, Vertical), (2.25, 0xb2bcb8, Glass), (3.2, 0xb2bcb8, Glass)], 0xa3aaa7, 2., 0.3, 0.28)),
+        ("capGlass", section(&[(1.35, 0x4f8b66, Vertical), (2.15, 0xaab5b2, Glass), (2.65, 0x7fa38c, Vertical)], 0x8e9893, 2., 0.5, 0.28)),
+        // A taller cap on two courses past Geumgok (2211 s), and a waist-high pane on
+        // green sheets by the river south of Cheongpyeong (1434 s).
+        ("bowGlass", section(&[(1., 0x4f8b66, Vertical), (2., 0xaab5b2, Glass), (3.1, 0x7c9c86, Vertical)], 0x8e9893, 2., 0.4, 0.28)),
+        ("greenGlass", section(&[(1.08, 0x4d7f5c, Vertical), (2., 0xb2bcb8, Glass)], 0x8d9594, 2., 0., 0.28)),
+        ("frostRail", section(&[(0.5, 0x9b988d, Slab), (1.1, 0xc9d0d1, Glass), (1.95, 0xc9d0d1, Glass)], 0x8d9594, 2., 0., 0.06)),
+        ("frameGlass", section(&[(0.4, 0x6f716c, Slab), (1.3, 0x9fa8a8, Rails), (2.2, 0xa7b4b6, Glass), (3.35, 0xa7b4b6, Glass)], 0x949d9f, 2.5, 0.4, 0.28)),
+        ("tanGlass", section(&[(1.65, 0xd8d5c9, Vertical), (2.5, 0xa7987c, Smoke)], 0x8c8b86, 2., 0., 0.28)),
+        ("greenRail", section(&[(1.5, 0x319a69, Rails), (2.75, 0xb3c2bd, Glass)], 0x8fa79b, 2.5, 0., 0.06)),
+        ("limeGreen", section(&[(1.2, 0x46a58a, Vertical), (2.1, 0x9cc45a, Vertical)], 0x7f9b7a, 2., 0., 0.28)),
+        ("limeGlass", section(&[(1.05, 0x5fa57f, Vertical), (2.05, 0xa6b3b1, Glass), (3.2, 0xaac861, Vertical)], 0x7e9b80, 2., 0., 0.28)),
+        ("limeTeal", section(&[(1.7, 0xb4d49a, Vertical), (3.05, 0xd0d860, Vertical), (4.4, 0xa9d6ba, Vertical), (5.2, 0x8fcac4, Vertical)], 0x8aa79a, 2., 0.4, 0.28)),
+        ("limeTall", section(&[(0.9, 0x4f8fc9, Vertical), (1.9, 0x6f9868, Vertical), (3.7, 0xa0b98c, Vertical), (4.5, 0xadc29b, Vertical)], 0x7f8f78, 2., 0.4, 0.28)),
+        ("tealGlass", section(&[(2., 0x6f9f4c, Vertical), (3., 0x62c0bf, Glass), (4., 0x62c0bf, Glass)], 0x4f6b66, 2., 0., 0.28)),
+        ("tealLime", section(&[(0.9, 0x4d8a62, Vertical), (2., 0xbac95f, Vertical), (3., 0x5fa79f, Glass), (4., 0x5fa79f, Glass)], 0x57736c, 2., 0., 0.28)),
+        ("blueGreen", section(&[(0.9, 0x4f82b6, Vertical), (1.9, 0x5c9868, Vertical), (3.2, 0xa3b4ab, Vertical)], 0x74827e, 2., 0.36, 0.28)),
+        ("bandLow", section(&[(0.9, 0x3f84d2, Flat), (1.65, 0x5cab74, Flat), (2.45, 0x7fb8bc, Flat)], 0x71807c, 2., 0., 0.28)),
+        ("meadowTall", section(&[(1.35, 0x74a878, Vertical), (2.25, 0xa9b3b2, Glass), (3.1, 0xa9b3b2, Glass), (4.2, 0xa6b6a3, Vertical)], 0x7b8a80, 2., 0.45, 0.28)),
+        ("louverMesh", section(&[(2.5, 0x74777b, Vertical), (3.25, 0x74777b, Mesh)], 0x606367, 2., 0., 0.28)),
+        ("ribWall", section(&[(2., 0x9b958a, Vertical), (2.55, 0x9b958a, Vertical)], 0x86817a, 2., 0.28, 0.28)),
         // The same ribs on a retaining wall beyond the siding between Cheongnyangni and
         // Hoegi (xd6NO3G6Lh8 3156, 3174 s). Height and distance are judged by eye.
         ("cutRib", Section { setback: 7.6, ..section(&[(3.9, 0xa8a194, Slab), (5.9, 0x9b958a, Vertical)], 0x86817a, 2., 0., 0.28) }),
+        // Between Hoegi and the first road bridge towards Cheongnyangni: the same ribs on a high
+        // stained wall right beside the track, and past the bridge a low wall under a bank grown
+        // over (xd6NO3G6Lh8 3129-3138 and 3144-3147 s). Heights by the portals of the masts, est.
+        ("tallRib", section(&[(3.5, 0xa8a194, Slab), (7., 0x9b958a, Vertical)], 0x86817a, 2., 0., 0.28)),
+        ("ivyCut", section(&[(2.4, 0x9c9588, Slab), (6.4, 0xffffff, Creeper)], 0x4d5a3c, 5., 0., 0.28)),
+        // West of the bore between Sinnae and Mangu, behind a strip of grass (xd6NO3G6Lh8 2757-2802 s):
+        // a retaining wall stained below, then pale green sheets under a green cap, then two green
+        // bands, the darker one below, and two rows of panes on
+        // concrete. Heights by the portals of the masts and the horizon, est. The real ones stand
+        // a metre or two farther out, where the map has a lane.
+        ("stainWall", Section { setback: 4.6, ..section(&[(2., 0x9a9488, Slab), (4.1, 0xc6bdab, Slab)], 0xb5ad9d, 6., 0., 0.) }),
+        ("paleTall", Section { setback: 4.6, ..section(&[(6.1, 0xbace9d, Vertical), (6.6, 0x6f9c78, Flat)], 0x5f7f62, 2.5, 0., 0.28) }),
+        // Nearer to Mangu the same sheets stand on a ribbed concrete foot (2790 s).
+        ("palePier", Section { setback: 4.6, ..section(&[(1.7, 0xa99f90, Slab), (6.1, 0xc3cb8e, Vertical), (6.6, 0x8fae95, Flat)], 0x5f7f62, 2.5, 0., 0.) }),
+        ("greenPier", Section { setback: 4.6, ..section(&[(2.3, 0xc9c1b0, Slab), (3.4, 0x2f9468, Flat), (4.6, 0x57a567, Flat), (5.7, 0xabb8b6, Glass), (6.8, 0xabb8b6, Glass)], 0xb9c0bd, 2.5, 0., 0.) }),
         // Pale sheets a metre high with grey ones among them, outside the tracks north of
         // Sungkyunkwan University (2535, by night). Bays and height by the gauge of the rails.
         ("patchTall", Section { setback: 5.2, ..section(&[(1.1, 0xd8d2c0, Vertical), (2.2, 0xd8d2c0, Vertical), (3.3, 0xd8d2c0, Vertical), (4.4, 0xd8d2c0, Vertical)], 0xa9a59a, 4., 0., 0.) }),
@@ -493,9 +520,11 @@ fn build() -> Vec<(&'static str, Section)> {
         // (8NF0WlOcXkQ 2430-2439 s, gPu-4oOsXZc 3522-3525 s). Heights are estimates.
         ("darkPanel", section(&[(0.9, 0x9d978b, Slab), (4.2, 0x5a5754, Vertical)], 0xc4c1ba, 2., 0., -0.4)),
         // Grey sheets on pale concrete at the edge of the yard west of Mangu (xd6NO3G6Lh8
-        // 2862-2871 s). The height follows from its distance on the map.
-        ("yardFence", section(&[(1.2, 0xcbbfa8, Slab), (2.6, 0x969c9b, Vertical)], 0x7f8583, 2., 0., 0.)),
-        ("ribBeige", section(&[(2.8, 0xcabba3, Vertical), (3.3, 0xcabba3, Vertical)], 0x8d857a, 2., 0.28, 0.28)),
+        // 2862-2871 s), and turquoise boards under a white railing before them (2850-2856 s). All of
+        // the sheets lie above the eye of the driver. The rest of their height is an estimate.
+        ("yardFence", section(&[(2.7, 0xcbbfa8, Slab), (5.4, 0x969c9b, Vertical)], 0x7f8583, 2., 0., 0.)),
+        ("yardMint", section(&[(2.4, 0xcbbfa8, Slab), (4.4, 0x4fb9a0, Flat), (5.6, 0xdfe2de, Rails)], 0xdfe2de, 2., 0., 0.)),
+        ("ribBeige", section(&[(2., 0xcabba3, Vertical), (2.55, 0xcabba3, Vertical)], 0x8d857a, 2., 0.28, 0.28)),
         // Sindorim towards Daebang, left side (vVKWyFbRGKY 3300-3610 s): blue
         // sheets under pale ones, a coped concrete wall, a low green fence with a
         // thick grey rail, and green panels crossed by a paler band.
@@ -544,6 +573,23 @@ fn build() -> Vec<(&'static str, Section)> {
         // 24542). The top by the height of a train, the foot and the distance est. The real foot
         // slopes back.
         ("slopeSheets", Section { setback: 4.4, ..section(&[(3.4, 0x8f877b, Slab), (5.7, 0xb6b7b4, Vertical)], 0x7d8080, 3., 0., 0.) }),
+        // Retaining wall past Yongsan behind a strip of grass, with a wire fence on top: creeper
+        // over all of it, over its lower half, or none (Xh5pBU8MKYw 95 s). Sizes by the eye of
+        // the camera, est.
+        ("patchIvy", Section { setback: 5.8, ..section(&[(5.2, 0xffffff, Creeper), (6.3, 0x7f8a82, Mesh)], 0x6d756e, 5., 0., 0.) }),
+        ("patchHalf", Section { setback: 5.8, ..section(&[(2.9, 0xffffff, Creeper), (5.2, 0xa9a698, Slab), (6.3, 0x7f8a82, Mesh)], 0x6d756e, 5., 0., 0.) }),
+        ("patchBare", Section { setback: 5.8, ..section(&[(5.2, 0xa9a698, Slab), (6.3, 0x7f8a82, Mesh)], 0x6d756e, 5., 0., 0.) }),
+        // Beyond the road beside the line at Ichon: pale ribs under a brown band west of the
+        // platforms (Xh5pBU8MKYw 140-150 s), white boards in two tiers east of them (220 s).
+        // Distance and heights are estimates.
+        ("roadScreen", Section { setback: 13.5, ..section(&[(3.9, 0xccd6cb, Vertical), (5.2, 0x8f866f, Smoke)], 0x8a8f86, 2.5, 0., 0.) }),
+        ("roadWhite", Section { setback: 13.5, ..section(&[(2.9, 0xdfe2dd, Vertical), (5.6, 0xdfe2dd, Vertical)], 0x8a8f90, 2.5, 0., 0.) }),
+        // Plain stained wall under the riverside road before Hannam, behind some 5 m of grass
+        // (Xh5pBU8MKYw 450, 455 s). Height by the cars on it, est.
+        ("roadHold", Section { setback: 7.4, ..section(&[(3.6, 0x8f8b84, Slab)], 0x7f7b74, 10., 0., 0.) }),
+        // Boards painted in level bands of teal, green, blue and white, where the creeper ends
+        // (235 s). Heights are estimates.
+        ("paintBands", Section { setback: 7.2, ..section(&[(1.3, 0x7cb8ae, Flat), (2.2, 0x68ae8c, Flat), (3.2, 0x6f98cc, Flat), (4.4, 0xd5dedd, Flat)], 0x9aa19f, 2.5, 0., 0.) }),
         ("mintPanes", section(&[(0.95, 0x9cc7b4, Flat), (2.05, 0x8fcdb8, Glass), (3.1, 0x8fcdb8, Glass)], 0x9fb9ae, 2., 0., 0.28)),
         ("greenHead", section(&[(1.3, 0x46ad58, Flat), (2.15, 0xc5cdd0, Glass), (2.85, 0xc5cdd0, Glass), (3.07, 0x5bbd5a, Flat)], 0x9aa3a5, 2.5, 0., 0.15)),
         ("copedWall", section(&[(2.5, 0xdcdad2, Slab)], 0xb9b6ac, 8., 0., 0.28)),
@@ -617,7 +663,7 @@ pub(super) fn find(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run], co
                 runs = super::noise_again::again(key, from, to, runs);
             }
             for (start, end, side, style) in runs {
-                let (x, y) = (centre(c, a), centre(c, b));
+                let [x, y] = [a, b].map(|p| super::noise_again::middle(c, p).unwrap_or_else(|| centre(c, p)));
                 let at = |f: f64| x + (y - x) * f;
                 let first = js::max(p.d, js::min(x, y)) + p.half + 6.;
                 let last = js::min(q.d, js::max(x, y)) - q.half - 6.;

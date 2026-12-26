@@ -160,11 +160,72 @@ fn squares(b: &Batch, r: &Room, tall: f64) {
         }
     }
 }
+/// A dark wall with a row of blue screens beside the way to the gates
+/// of Noksapyeong, white panels below and above (27515, 26815). Sizes are
+/// estimates and the screens show nothing but blue. The photographs are read as
+/// showing both sides; the other wall is left out because the ticket machines stand there.
+fn screen_walls(b: &Batch, r: &Room) {
+    let (u, v) = (r.gate + 0.9, js::min(r.gate + 7.2, r.z - 0.6));
+    if v - u < 2. || r.top - r.y < 2.6 {
+        return;
+    }
+    let (mid, long) = ((u + v) / 2., v - u);
+    let head = js::min(r.top - 0.05, r.y + 2.9);
+    let count = js::floor(long / 1.02);
+    let pitch = long / count;
+    let (x, s) = (r.right, -1.);
+    b.box_(Mat::PAINT, mid, x + s * 0.03, r.y + 1.75, 0.03, 1.3, long, 0x14161a);
+    b.box_(Mat::PAINT, mid, x + s * 0.035, r.y + 0.59, 0.03, 1.02, long, 0xd9dbda);
+    if head > r.y + 2.45 {
+        b.box_(Mat::PAINT, mid, x + s * 0.035, (r.y + 2.4 + head) / 2., 0.03, head - r.y - 2.4, long, 0xd9dbda);
+    }
+    for i in js::range(0., count) {
+        let d = u + (i + 0.5) * pitch;
+        b.box_(Mat::LIGHT, d, x + s * 0.048, r.y + 1.55, 0.008, 0.58, pitch - 0.05, 0x2a55d8);
+        // Joints of the panels below.
+        b.box_(Mat::PAINT, u + i * pitch, x + s * 0.052, r.y + 0.59, 0.004, 1.02, 0.014, 0x77787a);
+    }
+}
+/// Large green relief map in a grey frame on the flank of the stairs of
+/// Noksapyeong, facing the platform (27450, 27492). `face` is the flank, `out`
+/// points from it to the platform, `mid` and `half` are the middle and half the
+/// length of the flank. The picture is our own, and sizes are estimates.
+pub fn stair_map(b: &Batch, station: (&str, &str), [face, out]: [f64; 2], [mid, half]: [f64; 2], floor: f64) {
+    const CELL: f64 = 0.14;
+    const GREENS: [u32; 6] = [0x4f7f62, 0x5d8c66, 0x6f9a6c, 0x3f6f5c, 0x88a774, 0x55807a];
+    const WATER: u32 = 0x6d9cb4;
+    if !station.0.starts_with("K6") || station.1 != "629" {
+        return;
+    }
+    let long = js::min(5.4, 2. * half - 0.8);
+    let (low, high) = (floor + 0.38, floor + 2.22);
+    if long < 2. {
+        return;
+    }
+    b.box_(Mat::STEEL, mid, face + out * 0.016, (low + high) / 2., 0.016, high - low + 0.12, long + 0.12, 0x8a9092);
+    let (cols, rows) = (js::floor(long / CELL), js::floor((high - low) / CELL));
+    let (wide, tall) = (long / cols, (high - low) / rows);
+    for i in js::range(0., cols) {
+        // A river winds along the map.
+        let river = js::floor(rows * (0.42 + 0.2 * js::sin(i * 0.21) + 0.08 * js::sin(i * 0.57)));
+        for j in js::range(0., rows) {
+            let shade = ((i * 37. + j * 91. + i * j * 7.) % 6.) as usize;
+            let ink = if j == river || j == river + 1. { WATER } else { GREENS[shade] };
+            let d = mid - long / 2. + (i + 0.5) * wide;
+            b.box_(Mat::PAINT, d, face + out * 0.028, low + (j + 0.5) * tall, 0.008, tall, wide, ink);
+        }
+    }
+}
 /// `tall` is the height of the upper storey, 0 where the ground leaves none.
 pub fn line56_hall(b: &Batch, station: (&str, &str), room: &Room, tall: f64) {
     match station {
         ("K5", "512") => tangrams(b, room),
-        ("K6", "629") if tall > 1.5 => squares(b, room, tall),
+        ("K6", "629") => {
+            if tall > 1.5 {
+                squares(b, room, tall);
+            }
+            screen_walls(b, room);
+        }
         _ => {}
     }
 }

@@ -318,6 +318,30 @@ pub fn ballast(kit: &Surfaces) -> Mat {
     BALLAST
 }
 
+/// 본선의 어깨와 둑 윗면의 자갈과 그 색. 바탕 그림 `stone`은 붉은 갈색이라, 회색 노반의 양옆에 갈색 띠가
+/// 놓인 것처럼 보였다. 여주역 앞의 사진 60997과 60999에서는 어깨가 노반과 같은 돌이다.
+pub fn shoulder_stone(kit: &Surfaces, before: u32) -> (Mat, u32) {
+    if WEB_LOOK {
+        return (Mat::STONE, before);
+    }
+    if !kit.has(SHOULDER) {
+        kit.set("rail-shoulder", kit.material(ballast(kit)).plain_copy());
+    }
+    (SHOULDER, 0xb9b2a4)
+}
+/// 구내의 바닥과 재질을 나눈다. 굴 어귀를 비우는 곳과 시험이 둑의 흙을 재질로 가려내기 때문이다.
+pub const SHOULDER: Mat = mat("rail-shoulder");
+/// 옆 선로의 둑(`siding_slopes.rs`). 돌은 옆 선로의 노반과 같다.
+pub const SLOPE: Mat = mat("yard-slope");
+pub fn slope_stone(kit: &Surfaces) -> Mat {
+    if !kit.has(SLOPE) {
+        kit.set("yard-slope", gravel().with_program(Program("seoul-yard-ballast"), vec![]));
+    }
+    SLOPE
+}
+/// 비와 눈이 덮는 몫. `weather.rs`의 표와 같은 차례다.
+pub const COVER: [(Mat, bool, f64, [f64; 2]); 2] = [(SHOULDER, true, 0.79, [1., 1.]), (SLOPE, false, 0.8, [1., 1.])];
+
 /// 옆 선로의 노반. 선로를 따라 늘인 상자다. 본선과 같은 자갈 사진을 지도의 미터로 깔아, 돌의
 /// 크기가 본선과 같고 상자가 맞닿는 곳에서 무늬가 끊기지 않는다.
 pub fn yard_stone(kit: &Surfaces) -> Mat {

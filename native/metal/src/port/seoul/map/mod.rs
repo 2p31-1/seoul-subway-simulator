@@ -10,11 +10,13 @@ use crate::js;
 use crate::scene::turnout::{far_turnout_end, turnout_end};
 use std::sync::LazyLock;
 pub mod east;
+pub mod jangam;
 pub mod jungnang;
 pub mod l1;
 mod loops;
 pub mod roads;
 mod solo;
+pub use solo::{BALGOK_FORK, LAID_FROM_GANGDONG, PARTY_WALL, Lead, beside_nose, decks_meet, in_nose, lead_below, leads, leaves_trunk, level_lead, leaving_by, nose, nose_turnout, outer_end, part_ends, party, party_ends, past_nose, third_end, widened};
 mod south;
 mod spread;
 pub mod through;
@@ -114,7 +116,7 @@ pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f6
     match line.code.as_str() {
         _ if !line.shared => 0.,
         "K9" | "Ke" => south::aside(line, track, half, d),
-        "KoS" => solo::aside(track, half, d),
+        "KoS" => solo::aside(line, track, half, d),
         _ => 0.,
     }
 }
@@ -130,7 +132,7 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
 
 /// 자기 선로로 옆을 나란히 달리는 다른 계통.
 pub fn beside(key: &str) -> &'static [&'static str] {
-    east::BESIDE.iter().chain(l1::BESIDE).chain(south::BESIDE).find(|row| row.0 == key).map_or(&[], |row| row.1)
+    east::BESIDE.iter().chain(l1::BESIDE).chain(south::BESIDE).chain(solo::BESIDE).find(|row| row.0 == key).map_or(&[], |row| row.1)
 }
 /// `other`의 선로가 `key`의 장면에서 높이 지날 때 그 축대와 상판도 옆 선로와 함께 그리는가.
 pub fn carries(key: &str, other: &str) -> bool {
@@ -142,6 +144,11 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
     east::fit_profile(key, dir, stops, profile);
     south::fit_profile(key, stops, profile);
     l1::fit_profile(key, dir, stops, profile);
+    solo::fit_profile(key, dir, stops, profile);
+}
+/// 보통의 한도보다 급한 비탈을 두는 구간의 두 끝과 그 한도.
+pub fn steep(key: &str, stops: &[(&str, f64)]) -> Option<([f64; 2], f64)> {
+    south::steep(key, stops)
 }
 /// 안쪽 상행 선로까지의 거리. `own`은 네 선로가 좌우 대칭일 때의 값이다.
 pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
@@ -164,7 +171,7 @@ pub fn uneven(line: &Line) -> bool {
 }
 /// 두 선로가 저마다의 노반이나 고가를 갖는 곳인가.
 pub fn own_decks(c: &Course, d: f64) -> bool {
-    c.line.shared && (south::own_decks(c, d) || climbs(c, d) || l1::dives(c, d))
+    c.line.shared && (solo::own_decks(c, d) || south::own_decks(c, d) || climbs(c, d) || l1::dives(c, d))
 }
 /// 하행만 고가로 오르고 상행은 땅에 남는 곳인가. 그 끝에서 노반의 조각을 나눈다.
 pub fn climbs(c: &Course, d: f64) -> bool {
@@ -196,17 +203,22 @@ pub fn inner_ends(c: &Course) -> Vec<f64> {
 }
 /// 두 선로가 멀리 떨어진 저마다의 굴로 드는 곳인가.
 pub fn own_bores(c: &Course, d: f64) -> bool {
-    c.line.shared && south::own_bores(c, d)
+    c.line.shared && (south::own_bores(c, d) || solo::own_bores(c, d))
 }
-/// 한 상자 굴이 그 두 굴로 갈라지는 거리.
-pub fn bores_part(c: &Course) -> Option<f64> {
-    south::bores_part(c).filter(|_| c.line.shared)
+/// 한 상자 굴이 그 두 굴로 갈라지는 거리와, 거기서 옆 굴까지의 거리.
+pub fn bores_part(c: &Course) -> Vec<(f64, f64)> {
+    if !c.line.shared {
+        return vec![];
+    }
+    let own = south::bores_part(c).map(|d| (d, crate::scene::way::gap_at(c, d)));
+    own.into_iter().chain(solo::bores_part(c)).collect()
 }
 /// 반대 선로의 높이에 더하는 값.
 pub fn fit_rise(c: &Course, d: f64) -> f64 {
     match &*c.line.code {
         "K4" if c.line.shared => south::fit_rise(c, d),
         "K1D" if c.line.shared => l1::fit_rise(c, d),
+        "K5M" if c.line.shared => solo::fit_rise(c, d),
         _ => 0.,
     }
 }
@@ -225,14 +237,25 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
     if key == "Kf" {
         east::from_cheongnyangni(forward, back);
     }
+    if key == "K2D" && names.first() == Some(&"신도림") {
+        solo::from_sindorim(forward, back);
+    }
+    if key == "K5M"
+        && let Some(i) = names.windows(2).position(|w| w == ["강동", "둔촌동"])
+    {
+        solo::from_gangdong(&mut forward[i]);
+    }
     if key == "Kd" && names.first() == Some(&"청량리") {
         east::suin_from_cheongnyangni(forward, back);
+    }
+    if key == "K7" && names.first() == Some(&"장암") {
+        jangam::lay(forward, back);
     }
     if key == "KoS" {
         solo::to_dongtan(forward.last_mut().expect("no legs"));
     }
     roads::over(rows, key, names, forward, back);
-    if key == "Kc" || key == "Ki" {
+    if key == "Kc" {
         through::over(names, forward, back);
     }
     if key == "K1S" || key == "K1D" {
@@ -249,7 +272,7 @@ pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
         _ if !c.line.shared => own,
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_turnout(c, st, side, own),
         "K1" | "K1S" | "K1D" => l1::fit_turnout(c, st, side, own),
-        "K3" | "K5" | "Kh" | "KoS" => solo::fit_turnout(c, st, side, own),
+        "K2" | "K3" | "K5" | "K5M" | "Kh" | "KoS" => solo::fit_turnout(c, st, side, own),
         _ if uneven(&c.line) => east::fit_turnout(c, st, side, own, false),
         _ => own,
     }

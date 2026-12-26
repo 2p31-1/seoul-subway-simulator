@@ -207,7 +207,7 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
     if !opens(land, line, e) {
         return None;
     }
-    let ([_, highest], [_, high]) = (ground_levels(land, e)?, entrance_levels(land, e)?);
+    let ([_, highest], [_, high]) = (ground_levels(land, e, land.dug(e))?, entrance_levels(land, e)?);
     let sill = threshold(land, e)?;
     let (s, c) = js::sin_cos(e.yaw);
     let at = |u: f64, y: f64, v: f64| v3(e.x + c * u + s * v, y, e.z - s * u + c * v);
@@ -419,7 +419,7 @@ mod tests {
             street_materials(&ground.kit);
             street_materials(&street.kit);
             let corner = Corner { at: [p.x, p.z], arms: [[1., 0.], [0., 1.]], size: 6., level: [0.; 3], side: [2.56; 2] };
-            road_corner::place(&ground, &street, &corner);
+            road_corner::place(&ground, &street, &corner, &[]);
             let colors: Vec<_> = street.finish().draws.iter().flat_map(|d| d.instances.iter().map(|i| i.color)).collect();
             assert_eq!(colors.len(), 2, "{name}");
             assert!(colors.contains(&tint(look.blocks)) && colors.contains(&tint(0xc6c4bd)), "{name} {colors:?}");

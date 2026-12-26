@@ -7,13 +7,14 @@ use crate::material::{Mat, mat};
 use crate::scene::gates::Gates;
 use crate::scene::geometry::*;
 use crate::scene::gimpo_banks::{BANKS, HALF_WELL, LEVEL, Place, banks, between};
-use crate::scene::gimpo_hall::{CEILING, PASSAGE, guides, passage, ticket_hall};
+use crate::scene::gimpo_concourse::concourse;
+use crate::scene::gimpo_hall::{CEILING, PASSAGE, guides, passage};
 use crate::scene::open_station::station_doors;
 use crate::scene::platform_details::platform_details;
 use crate::scene::platform_finish::{PAVING, PAVING_PITCH};
 use crate::scene::signs::Signs;
-use crate::scene::stations::arex_parts::door_studs;
 use crate::scene::station_survey::station_survey;
+use crate::scene::stations::arex_parts::door_studs;
 use crate::train::fleet::get_train_spec;
 use std::sync::Arc;
 
@@ -609,8 +610,8 @@ fn floor(b: &Batch, st: &Platform, labels: &Signs, f: f64, layout: GimpoLayout, 
     banks(&place, upper, ceiling);
     guides(&place, upper, ceiling);
     if upper {
-        passage(&place, st, labels);
-        ticket_hall(&place);
+        passage(&place, st);
+        concourse(&place, labels);
     }
     let lift = at(-56.25);
     b.box_(Mat::STEEL, lift, x(mid), 0.5 * (f + ceiling), 5.23, ceiling - f, 4.97, GREY);

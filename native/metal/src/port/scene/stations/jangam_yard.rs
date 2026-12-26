@@ -2,8 +2,8 @@
 //! space before the gabled building and the public car park beyond it. Lines
 //! and outlines are those of the map (ways 382002934, 1565599624, 1565599623,
 //! 1254763713, 1382524495 and the aisles 455955631 to 455955637). Finishes
-//! follow photographs 45004 to 45009, 44948 to 44954 and 18475. The red temporary stair and
-//! the hoardings of the works of autumn 2026 are left out; sizes are estimates.
+//! follow photographs 45004 to 45009, 44948 to 44954 and 18475. The hoardings of the
+//! works of autumn 2026 are left out; sizes are estimates.
 use super::lot::*;
 use crate::course::Platform;
 use crate::js;
@@ -30,7 +30,7 @@ const LOOP: [Point; 17] = [
     [6757.4, -14879.8],
 ];
 const PARK: [Point; 6] = [[6694.6, -14918.6], [6749.2, -14887.8], [6773.7, -14946.5], [6780., -14950.], [6791.4, -14979.], [6742.9, -14999.6]];
-pub const GROUND: [Point; 12] = [
+pub const GROUND: [Point; 13] = [
     [6758., -14868.],
     [6722., -14872.],
     [6694., -14838.],
@@ -39,7 +39,8 @@ pub const GROUND: [Point; 12] = [
     [6680., -14874.],
     [6692., -14895.],
     [6680., -14903.],
-    [6688., -14922.],
+    [6683., -14924.],
+    [6703., -14950.],
     [6741., -15003.],
     [6794., -14980.],
     [6764., -14884.],
@@ -88,30 +89,41 @@ pub fn jangam_yard(b: &Batch, st: &Platform) {
         }
     }
     // Paved space between the building, the loop and the car park.
-    let front: [Point; 5] = [[6677.8, -14904.6], [6694.4, -14895.4], [6702.6, -14899.4], [6700., -14914.6], [6689.6, -14920.6]];
+    // Since October 2026 the covered walk to the platform takes the strip along the tracks.
+    let moved = st.side * b.course.dir < 0.;
+    let inner = if moved { [[6682.1, -14904.1], [6693.3, -14918.]] } else { [[6677.8, -14904.6], [6689.6, -14920.6]] };
+    let front: [Point; 5] = [inner[0], [6694.4, -14895.4], [6702.6, -14899.4], [6700., -14914.6], inner[1]];
     lot.patch(RED_BLOCK, &front, WALK);
     let side: [Point; 4] = [[6694.2, -14894.8], [6678.8, -14871.4], [6681., -14870.], [6699.2, -14893.6]];
     lot.patch(RED_BLOCK, &side, WALK);
-    let guide = Path::new(&[[6682., -14907.4], [6689.4, -14911.6], [6699.4, -14907.4]]);
+    let guide = if moved {
+        Path::new(&[[6690., -14900.9], [6694.2, -14905.6], [6699.4, -14907.4]])
+    } else {
+        Path::new(&[[6682., -14907.4], [6689.4, -14911.6], [6699.4, -14907.4]])
+    };
     lot.strip((Mat::RIBS, 0xffffff), &guide, [0., guide.length()], &|_| -0.3, &|_| 0.3, &|_| WALK + 0.015);
     for i in 0..9 {
         let k = i as f64 / 8.;
         lot.stub([6702.2 - 2.4 * k, -14900.4 - 13.6 * k]);
     }
-    for (a, z) in [([6693.6, -14895.9], [6701.6, -14899.4]), ([6699.4, -14915.2], [6690.4, -14920.2]), ([6712.6, -14902.8], [6722.6, -14898.9])] {
+    for (a, z) in [([6693.6, -14895.9], [6701.6, -14899.4]), ([6699.4, -14915.2], if moved { [6694.4, -14918.] } else { [6690.4, -14920.2] }), ([6712.6, -14902.8], [6722.6, -14898.9])] {
         lot.hoops(a, z);
     }
-    lot.pillar([6684.6, -14911.], 0.98, &st.stop.name, &st.stop.en, "1", [0.46, 5.]);
+    // The entrance of today has its own post (41920).
+    if !moved {
+        lot.pillar([6684.6, -14911.], 0.98, &st.stop.name, &st.stop.en, "1", [0.46, 5.]);
+    }
     lot.bus_roof([6727.4, -14897.4], -1.17 + js::PI, 5.2);
     let stop: [Point; 4] = [[6712.4, -14902.4], [6742.4, -14890.6], [6743.6, -14893.2], [6713.6, -14905.]];
     lot.patch(RED_BLOCK, &stop, WALK);
     lot.rim(&stop);
-    car_park(&lot, &rng);
+    car_park(&lot, &rng, if moved { 36. } else { 2. });
     toll(&lot);
 }
 
 /// Rows of bays along the long side, two and two back to back.
-fn car_park(lot: &Lot, rng: &Random) {
+/// `from` is where the footway along the tracks begins, past the red stair since 2026.
+fn car_park(lot: &Lot, rng: &Random, from: f64) {
     let middle = [6751., -14941.];
     lot.patch(WORN, &[PARK[0], PARK[1], PARK[2], middle], ROAD);
     lot.patch(WORN, &[PARK[2], PARK[3], PARK[4], PARK[5], middle], ROAD);
@@ -140,13 +152,15 @@ fn car_park(lot: &Lot, rng: &Random) {
     }
     // Red footway along the tracks with lamps, and a hedge behind it.
     let walk = Path::new(&[[6689.4, -14918.4], [6712.5, -14954.6], [6736.4, -14992.6]]);
-    lot.strip(RED_BLOCK, &walk, [2., walk.length()], &|_| -1.3, &|_| 1.3, &|_| WALK);
-    lot.kerb(&walk, [2., walk.length()], &|_| 1.3, 1.);
+    lot.strip(RED_BLOCK, &walk, [from, walk.length()], &|_| -1.3, &|_| 1.3, &|_| WALK);
+    lot.kerb(&walk, [from, walk.length()], &|_| 1.3, 1.);
     for t in js::through(12., walk.length(), 24.) {
-        lot.lamp(walk.at(t, -0.8), walk.yaw(t) + js::PI / 2., 7.4, 0xb4b9ba);
+        if t > from {
+            lot.lamp(walk.at(t, -0.8), walk.yaw(t) + js::PI / 2., 7.4, 0xb4b9ba);
+        }
         lot.lamp(at(t + 4., 17.25), yaw + js::PI / 2., 7.4, 0xb4b9ba);
     }
-    for t in js::through(4., walk.length() - 2., 1.6) {
+    for t in js::through(from + 2., walk.length() - 2., 1.6) {
         let p = walk.at(t, -2.2 - rng.next() * 0.6);
         lot.shrubs(&[p, [p[0] + 1., p[1]], [p[0] + 1., p[1] + 1.], [p[0], p[1] + 1.]], 0.8, 1.7, 0x5f7a48, rng);
     }

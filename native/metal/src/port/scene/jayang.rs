@@ -4,11 +4,12 @@ use super::board_sizes::hang_board;
 use super::platform_details::platform_details;
 use super::platform_finish::Wall;
 use super::station_survey::station_survey;
-use super::catenary::{cheongdam_suspension, supports};
+use super::catenary::{cheongdam_suspension, supports_on};
 use super::geometry::*;
 use super::korean_signs::station_font;
 use super::road_network::Road;
 use super::signs::Signs;
+use super::stations::moving_stairs::{self, Rig, Steps};
 use super::stations::jayang_mouths::{Stair, broad_mouth, hood_board};
 use super::ttukseom::{jayang_ramp_rows, ttukseom_road_level};
 use super::verge::verge_land;
@@ -413,7 +414,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             box_(Mat::BASE, t, 0., 6.197, 6.36, 0.32, 0.56, 0x959794);
         }
     }
-    supports(st.d - h, st.d + h, |d, _| {
+    supports_on(&b.course, st.d - h, st.d + h, |d, _| {
         b.box_(Mat::STEEL, d, gap / 2., 6.419, 7.46, 0.19, 0.29, 0x859695);
         for axis in [0., gap] {
             b.box_(Mat::PAINT, d, axis, 6.593, 0.143, 0.36, 0.149, 0x768780);
@@ -563,7 +564,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             block(Mat::BASE, l + 0.035, 0., level(i + 1.), centre, 0.025, 0.053, 0xd0c9ba);
             if n == 1. {
                 for s in [-1., 1.] {
-                    block(Mat::BASE, run * (i + 0.5) / count, s * 1.867, level(i + 1.) - 0.238, 1.66, 0.478, run / count + 0.04, 0x454847);
+                    block(Mat::BASE, run * (i + 0.5) / count, s * 1.867, level(i + 1.) - 0.5, 1.66, 0.478, run / count + 0.04, 0x454847);
                 }
             }
         }
@@ -616,7 +617,11 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
                     // by two escalators. The balustrades follow a continuous slope.
                     let x = s * 1.04;
                     if k == 0. {
-                        for r in [x, s * 2.49] {
+                        let climb = |t: f64, q: f64, h: f64| at_point(t, q, elevation + h);
+                        let edges = [s * 1.21, s * 2.49];
+                        Rig { b, at: &climb }.escalators(&Steps::over(run, rise, false), &[s * 1.85], 1.14, &edges, moving_stairs::Side::Tint(0x2f6a5c));
+                        {
+                            let r = x;
                             b.quad(
                                 Mat::GLASS,
                                 at_point(0., r, elevation),

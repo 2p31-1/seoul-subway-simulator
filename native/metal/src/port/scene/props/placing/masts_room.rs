@@ -21,7 +21,7 @@ use crate::scene::verge::{barrier, barriers};
 use crate::scene::way::{common, outer_axis, track_section};
 use crate::scene::wayside::cross_section;
 use crate::seoul::city;
-use crate::seoul::line1_lineside::LINESIDE;
+use crate::seoul::line1_lineside::{LINESIDE, SEEN_AGAIN};
 use crate::seoul::network::{Database, make_departure};
 use crate::seoul::noise_metro::SEEN;
 use crate::seoul::trunk::Home;
@@ -246,14 +246,14 @@ const ROWS: [Row; 9] = [
         lines: &["K1", "K1D"],
         places: |c| {
             let walls = lineside_walls(c);
-            let seen = walls.iter().filter(|w| w.seed >= LINESIDE.len() as f64 || w.style == "louvreCap");
+            let seen = walls.iter().filter(|w| (LINESIDE.len()..LINESIDE.len() + SEEN_AGAIN.len()).contains(&(w.seed as usize)) || w.style == "louvreCap");
             // A wing slopes down from a free end.
             seen.map(|w| [w.pins[0][0] - 10.0_f64, w.pins[w.pins.len() - 1][0] + 10.0_f64]).collect()
         },
         past: 9.,
         draw: |b, a, z| {
             let walls = lineside_walls(&b.course);
-            for wall in walls.iter().filter(|w| w.seed >= LINESIDE.len() as f64 || w.style == "louvreCap") {
+            for wall in walls.iter().filter(|w| (LINESIDE.len()..LINESIDE.len() + SEEN_AGAIN.len()).contains(&(w.seed as usize)) || w.style == "louvreCap") {
                 draw_wall(b, &walls, wall, a, z);
             }
         },

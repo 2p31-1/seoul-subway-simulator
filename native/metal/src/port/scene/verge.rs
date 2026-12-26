@@ -226,6 +226,10 @@ fn fronts(c: &Course) -> &[Front] {
     let found = c.memo.peek(|| {
         let whole = |NoiseRun { first, last, side, style }: NoiseRun| Barrier { first, last, side, style, a: first, z: last };
         let runs = route_barriers(c).into_iter().map(whole).flat_map(|run| outside_branch(c, run)).flat_map(|run| off_crossings(c, run));
+        // 인천 2호선의 옹벽은 촬영 영상에서 옮긴 것이라 표의 벽에 자리를 내주지 않는다.
+        if super::incheon2_track::slab_line(c) {
+            return Fronts(vec![]);
+        }
         let front = |run: Barrier| {
             let Stand { offset, mounted, holds, .. } = stand(c, &run);
             (!mounted && !on_land(run.style) && js::abs(offset - ground_walls::OFF) < SAME).then_some(Front { run, offset, holds })
@@ -500,6 +504,9 @@ fn waves(b: &Batch, from: f64, long: f64, axis: &dyn Fn(f64) -> f64) {
         for drop in [0., 0.15] {
             strip(i / n, top(i / n) - drop, (i + 1.) / n, top((i + 1.) / n) - drop, 0.04);
         }
+        // Short ties hold the two lines together (774 s).
+        let (t, w) = ((i + 0.5) / n, 0.0035);
+        b.quad(Mat::STEEL, at(t - w, top(t) - 0.15), at(t + w, top(t) - 0.15), at(t + w, top(t)), at(t - w, top(t)), white, 1.);
     }
     // The crest is at both ends of the drawn wave, the trough in its middle.
     for i in js::range(0., 20.) {
@@ -526,6 +533,7 @@ fn waves(b: &Batch, from: f64, long: f64, axis: &dyn Fn(f64) -> f64) {
     }
     for t in [0., 0.5] {
         b.box_(Mat::STEEL, from + t * long, axis(from + t * long), 0.75, 0.07, 1.04, 0.07, 0xd3d6d2);
+        b.box_(Mat::BASE, from + t * long, axis(from + t * long), 0.28, 0.24, 0.1, 0.24, 0xe4e2d8);
     }
 }
 /// Fences on a kerb below the ballast top, open to what grows behind them.
@@ -583,7 +591,10 @@ fn climbs(c: &Course, run: &Barrier, setback: f64) -> bool {
 }
 fn stand(c: &Course, run: &Barrier) -> Stand {
     let at = (run.first + run.last) / 2.;
-    let mounted = run.style == "cutting" || matches!(run.style, "topMesh" | "frost" | "tierPanel") && c.surface_level(at) > c.frame(at).y;
+    let high = c.surface_level(at) > c.frame(at).y;
+    // 인천 2호선의 철망은 굴로 내려가는 옹벽 위에 선다(D0nF5q4J4-s 3048초).
+    let on_top = matches!(run.style, "topMesh" | "frost" | "tierPanel" | "wireFence" | "wireCoil");
+    let mounted = run.style == "cutting" || high && (on_top || run.style == "barbFence" && super::incheon2_track::slab_line(c));
     // Between Gwangun University and Sangbong the web has the screens on the inner face of the
     // low wall of the cutting, to hide it. Without that wall they stand where all others do.
     let faced = c.line.code == "KfG" && !mounted && c.surface_level(at) > c.frame(at).y - 0.8;
@@ -645,7 +656,11 @@ fn on_land(style: &str) -> bool {
 }
 /// Height of the sill of a barrier on the retaining wall of a cutting.
 fn sill_of(style: &str, foot: f64) -> f64 {
-    if style == "topMesh" { 2.24 } else { foot }
+    match style {
+        "topMesh" => 2.24,
+        "wireFence" | "wireCoil" => 1.02,
+        _ => foot,
+    }
 }
 fn mounted_lift(c: &Course, d: f64, sill: f64) -> f64 {
     js::max(0., c.surface_level(d) - c.frame(d).y + 0.86 - sill)
@@ -667,6 +682,26 @@ pub(super) fn stands_at(c: &Course, run: &Barrier, side: f64, d: f64) -> (f64, [
     let base = look_of(run.style).map_or(base, |look| js::min(base, look.foot));
     let up = if holds { held_lift(c, d, section.foot) } else { lift };
     (x, [lift + base, up + section.top])
+}
+/// Where the masts of Line 2 stand behind the wall of the viaduct, as the cab film gPu-4oOsXZc
+/// shows from Seongsu to Ttukseom (84 s) and from Daerim to Sindaebang (1914 to 2016 s).
+/// From Sindaebang to Sillim they stand behind the wall as far as the bend (2082 to 2103 s) and
+/// before it near the cutting (8NF0WlOcXkQ 4248 s). Where that changes is an estimate, and so is
+/// the distance from the wall.
+pub fn mast_behind(c: &Course, d: f64, side: f64) -> Option<f64> {
+    const SEEN: [[&str; 2]; 3] = [["뚝섬", "성수"], ["신대방", "구로디지털단지"], ["구로디지털단지", "대림"]];
+    if WEB_LOOK || c.line.code != "K2" {
+        return None;
+    }
+    let (p, q) = (c.before(d), c.stations.get(c.before(d).index + 1)?);
+    let names = [&*p.stop.name, &*q.stop.name];
+    let share = (d - p.d) / (q.d - p.d);
+    let bend = names == ["신림", "신대방"] && share > 0.55 || names == ["신대방", "신림"] && share < 0.45;
+    if !bend && !SEEN.iter().any(|pair| *pair == names || [pair[1], pair[0]] == names) {
+        return None;
+    }
+    let run = barriers(c, d - 0.1, d + 0.1).into_iter().find(|r| (r.side == 0. || r.side == side) && r.first < d && r.last > d)?;
+    Some(wall_line(c, d, side, outer_axis(c, d, side), stand(c, &run).offset) + side * 0.45)
 }
 /// The point of a barrier of the tables that comes nearest to the track, to
 /// the right of the course: its posts, or the head that leans in.

@@ -9,8 +9,12 @@ mod crowd;
 mod faces;
 mod figure;
 mod gait;
+mod ground;
+pub mod glow;
 mod hall;
 mod hand;
+mod fringe;
+mod hats;
 mod laps;
 mod light;
 mod load;
@@ -131,6 +135,8 @@ pub struct Coaches<'a> {
     pub length: f64,
     /// How bright the lamps are, 0 to 1.
     pub power: f64,
+    /// Over the platform, and how far they are switched on.
+    pub fittings: Option<(&'a glow::Fittings, f64)>,
 }
 impl Coaches<'_> {
     /// How the lamps of the cars fall on somebody `at` a place in the world,
@@ -151,9 +157,14 @@ impl Coaches<'_> {
                     return None;
                 }
                 let inside = 1. - ((x.abs() - half + DOORWAY[0]) / (DOORWAY[0] + DOORWAY[1])).clamp(0., 1.);
-                Some(Lamps { inside, x, yaw: yaw - car.yaw, power: self.power })
+                Some(Lamps { inside, x, yaw: yaw - car.yaw, power: self.power, ..Lamps::default() })
             })
             .unwrap_or_default()
+    }
+    /// The same with the light of the fittings over the platform.
+    fn light(&self, at: V3, yaw: f64) -> Lamps {
+        let glow = self.fittings.map_or(glow::Glow::default(), |(f, lit)| f.on(at, lit));
+        Lamps { glow, ..self.lamps(at, yaw) }
     }
     /// The middle of a door in the space of its carriage.
     fn door(&self, coach: usize, k: usize) -> f64 {
@@ -250,6 +261,7 @@ struct Moment {
     movement: i64,
     enabled: bool,
     power: f64,
+    lit: f64,
     eye: [f64; 3],
 }
 
@@ -328,7 +340,7 @@ impl Street<'_> {
         }
         let far = rig::length(rig::add(gap, [0., 1., 0.]));
         let base = self.cast.base().elements;
-        self.cast.add(l, s, rig::sub(at, [base[12], base[13], base[14]]), yaw, far, false, self.coaches.lamps(at, yaw));
+        self.cast.add(l, s, rig::sub(at, [base[12], base[13], base[14]]), yaw, far, false, self.coaches.light(at, yaw));
     }
     fn trip(&mut self, who: u32, make: impl FnOnce() -> Trip) -> &Trip {
         let entry = self.trips.entry(who).or_insert_with(|| (make(), true));
@@ -439,7 +451,7 @@ impl Passengers {
         let within = |p: &Vector3| p.x.abs() < t.width / 2. && p.z.abs() < t.length / 2.;
         let car = if within(&local_to(car)) { car } else { (0..t.cars.len()).min_by(|&a, &b| gap(a).total_cmp(&gap(b))).unwrap_or(car) };
         self.car = car;
-        let moment = Moment { now, car, movement, enabled, power: t.power, eye: [eye.x, eye.y, eye.z] };
+        let moment = Moment { now, car, movement, enabled, power: t.power, lit: t.fittings.map_or(0., |f| f.1), eye: [eye.x, eye.y, eye.z] };
         if self.last == Some(moment) {
             return;
         }
@@ -497,7 +509,7 @@ impl Passengers {
             let gap = rig::sub(at, eye);
             if !inside || !own || (gap[0] * gap[0] + gap[2] * gap[2]).sqrt() > clear {
                 let (l, s, lap) = pose();
-                aboard.add(&l, &s, at, yaw, rig::length(rig::add(gap, [0., 1., 0.])), lap, Lamps { inside: 1., x: at[0], yaw, power: t.power });
+                aboard.add(&l, &s, at, yaw, rig::length(rig::add(gap, [0., 1., 0.])), lap, Lamps { inside: 1., x: at[0], yaw, power: t.power, ..Lamps::default() });
             }
         };
         let crowd = std::cell::RefCell::new(&mut self.crowd);
@@ -709,7 +721,7 @@ impl Passengers {
             let mut far = |n: &Neighbour, at: V3, yaw: f64, l: &Look, s: &Stance, lap: bool| {
                 let v = *v3(at[0], at[1], at[2]).apply_matrix4(n.across);
                 let off = v3(v.x, v.y + 1., v.z).distance_to(local);
-                beyond.add(l, s, [v.x, v.y, v.z], yaw + n.yaw, off, lap, Lamps { inside: 1., x: at[0], yaw, power: t.power });
+                beyond.add(l, s, [v.x, v.y, v.z], yaw + n.yaw, off, lap, Lamps { inside: 1., x: at[0], yaw, power: t.power, ..Lamps::default() });
             };
             for (seating, seated) in &self.seats[near_by.len()..] {
                 if self.unloading.iter().any(|u| u.0 == seating.car) {

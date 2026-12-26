@@ -609,11 +609,12 @@ fn platform(&Section { b, st, labels, f, a, z, c, r, .. }: &Section, s: f64, kin
     for t in if kind == Kind::Hall { [-14., 10.] } else { [-9.4, 13.9] } {
         let d = st.d + t * dir;
         let q = x(r - 0.36);
-        b.box_(Mat::RUBBER, d, q, f + 1.2, 0.13, 2.4, 1.86, CHARCOAL);
+        // The plate leaves a rim of the dark board on either side (#34167, #34164).
+        b.box_(Mat::RUBBER, d, q, f + 1.2, 0.13, 2.4, 1.54, CHARCOAL);
         for i in (0..8).map(f64::from) {
-            b.box_(Mat::RUBBER, d, q - s * 0.07, f + 0.12 + i * 0.105, 0.02, 0.03, 1.84, 0x222427);
+            b.box_(Mat::RUBBER, d, q - s * 0.07, f + 0.12 + i * 0.105, 0.02, 0.03, 1.52, 0x222427);
         }
-        b.face(labels.name_for(near == (st.side == 1.)), d, q - s * 0.09, f + 1.56, 1.74, 0.98, -s * HALF, WHITE, 0.);
+        b.face(labels.name_for(near == (st.side == 1.)), d, q - s * 0.09, f + 1.62, 1.17, 0.66, -s * HALF, WHITE, 0.);
     }
     let vend = st.d + 20.1 * dir;
     let v = x(r - 0.6);

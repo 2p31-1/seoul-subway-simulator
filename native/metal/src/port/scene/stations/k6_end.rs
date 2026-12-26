@@ -11,7 +11,9 @@ use crate::canvas::{Pen, hex};
 use crate::js;
 use crate::lines::{Line, Stop};
 use crate::material::{Mat, WEB_LOOK};
+use crate::scene::concourse::Hall;
 use crate::scene::geometry::*;
+use crate::scene::platform_finish::Wall;
 use crate::scene::sign_readings::readings;
 use crate::scene::station_plaques::{INK, Panel, WHITE as PALE, arrow, pill, text};
 
@@ -28,6 +30,14 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
     };
     for [d, x] in beside_columns(upper, 1.1).into_iter().take(seats) {
         octagon(b, d, x, upper.hall.y);
+    }
+    if id == "646" {
+        // 60138. Which wall carries the iron relief is an estimate.
+        let mut room = Room::new(b, upper);
+        let places = [(Left, 7.2), (Right, 7.2), (Left, 5.4), (Right, 5.4)];
+        if let Some((s, wide)) = places.into_iter().find_map(|(face, wide)| room.slot(face, 4., wide).map(|s| (s, wide))) {
+            relief(&s, wide);
+        }
     }
     if id == "647" {
         let mut room = Room::new(b, upper);
@@ -46,6 +56,54 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
         // 36180.
         if let Some(s) = room.slot(Left, -1.65, 0.8) {
             s.adjuster();
+        }
+    }
+}
+/// Bonghwasan: two courses of olive tiles run through the white ones on the
+/// side walls of the ticket hall (36169, 36170, 36175, 36177). Their heights are
+/// estimates, and the stepped patches are left out. `runs` holds the free
+/// lengths of the left and of the right wall.
+pub fn walls(b: &Batch, id: &str, hall: &Hall, facing: Wall, runs: &[Vec<[f64; 2]>; 2]) {
+    if WEB_LOOK || !b.course.line.code.starts_with("K6") || id != "647" {
+        return;
+    }
+    let &Hall { y, left, right, .. } = hall;
+    for (list, x) in runs.iter().zip([left + 0.006, right - 0.006]) {
+        for &[a, z] in list.iter().filter(|[a, z]| z - a > 0.1) {
+            for low in [0.4, 2.2] {
+                b.sweep(facing.material(), a, z, &[P(x, y + low), P(x, y + low + 0.2)], 0x96b459, facing.pitch(), 3.2);
+            }
+        }
+    }
+}
+/// The long relief of dark iron behind the bench of Hwarangdae: a dark field
+/// under a ridge with small shapes on it, two roads across it and two lines that cross them
+/// (60138). The shapes are simplified and the sizes are estimates.
+fn relief(s: &Spot, wide: f64) {
+    const IRON: u32 = 0x35302b;
+    // The rods stand out of the field and catch a little more light.
+    const ROD: u32 = 0x4b433b;
+    const FOOT: f64 = 0.55;
+    // Height of the ridge, from the left end to the right one.
+    const RIDGE: [f64; 24] = [
+        2.28, 2.3, 2.33, 2.35, 2.38, 2.38, 2.4, 2.42, 2.43, 2.7, 2.7, 2.3, 2.2, 2.12, 1.95, 1.85, 1.75, 1.65, 1.55, 1.48, 1.43, 1.4, 1.35, 1.3,
+    ];
+    let long = wide - 0.3;
+    let step = long / 24.;
+    for (i, top) in RIDGE.into_iter().enumerate() {
+        let u = -long / 2. + step * (i as f64 + 0.5);
+        s.block(Mat::PAINT, [u, (FOOT + top) / 2., 0.004], [step + 0.004, top - FOOT, 0.03], IRON);
+        if i % 3 == 1 {
+            s.block(Mat::PAINT, [u, top + 0.06, 0.004], [0.09, 0.14, 0.03], IRON);
+        }
+    }
+    for (h, high) in [(1.21, 0.14), (0.84, 0.1)] {
+        s.block(Mat::PAINT, [0., h, 0.024], [long, high, 0.04], ROD);
+    }
+    for way in [-1., 1.] {
+        for i in 0..20 {
+            let t = i as f64 / 19. - 0.5;
+            s.block(Mat::PAINT, [way * t * 2.2 - 0.4, 1.4 - t * 1.7, 0.034], [0.15, 0.11, 0.025], ROD);
         }
     }
 }

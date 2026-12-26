@@ -69,7 +69,8 @@ fn bands(width: f64, length: f64, height: f64, flat: f64, colour: i64) -> Geomet
         }
     };
     let mut vertices = vec![];
-    let stripe = 0.59;
+    // 도로안전시설 지침(과속방지턱편) 그림 7: 길 폭을 따라 45~50 cm.
+    let stripe = 0.48;
     for j in 0..16 {
         let a = length * (j as f64 / 16. - 0.5);
         let b = a + length / 16.;
@@ -139,8 +140,8 @@ pub fn road_features(batch: &Batch, road: &Road, a: f64, b: f64) -> Option<Contr
             let mut q = -w * 0.5 + 0.67;
             while q < w * 0.5 - 0.43 {
                 let l = if kind == Kind::Zebra { 3. } else { 4. };
-                batch.add(&MARKING, PAINTED, place(0., q, height).scale(v3(0.478, 1., l)), 0xf4f3e7);
-                q += 0.9;
+                batch.add(&MARKING, PAINTED, place(0., q, height).scale(v3(0.48, 1., l)), 0xf4f3e7);
+                q += 1.2;
             }
         };
         if kind == Kind::Zebra {

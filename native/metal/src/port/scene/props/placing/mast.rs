@@ -3,7 +3,7 @@
 use super::super::mast_kr::{FIGURES, Mast, figures, lettering, mesh};
 use super::*;
 use crate::model::Range;
-use crate::scene::catenary::{ORIGIN, SPAN};
+use crate::scene::catenary::{ORIGIN, between_masts, span};
 use crate::scene::rail_signals::places::korail;
 
 /// How far off the foot and the plate still show.
@@ -12,8 +12,8 @@ const FAR: f64 = 300.;
 /// Place of the mast at `d` in the row, from 1 at the start of the line.
 /// The true numbers are not known: this order is an estimate, and both legs
 /// of a portal show the same one.
-fn number(d: f64) -> Option<usize> {
-    let n = js::round((d - ORIGIN) / SPAN) + 1.;
+fn number(span: f64, d: f64) -> Option<usize> {
+    let n = js::round((d - ORIGIN) / span) + 1.;
     (n >= 1. && n < 10f64.powi(FIGURES as i32)).then_some(n as usize)
 }
 
@@ -35,10 +35,11 @@ pub(crate) fn mast_fittings(b: &Batch, d: f64, x: f64, kind: Mast, track: f64) -
     let row = if b.course.dir > 0. { d } else { b.course.length - d };
     let build = |b: &Batch, lod: Lod| {
         mesh(kind, lod).put(b, p, yaw);
-        if lod != Lod::Near {
+        // 급한 곡선에 더 세운 전주는 앞뒤의 번호 사이에 있어 번호를 비운다.
+        if lod != Lod::Near || between_masts(&b.course, d) {
             return;
         }
-        let Some(n) = number(row) else { return };
+        let Some(n) = number(span(&b.course), row) else { return };
         b.solid(&figures(kind, n), lettering(b), p.x, p.y, p.z, 1., 1., 1., 0xffffff, yaw);
     };
     for (lod, near, far) in [(Lod::Near, 0., 25.), (Lod::Mid, 25., FAR)] {
@@ -60,6 +61,7 @@ mod tests {
     use crate::lines::{Line, Stop};
     use crate::material::Surfaces;
     use crate::model::{Draw, Shape};
+    use crate::scene::catenary::SPAN;
     use crate::scene::storefronts::testing;
     use std::sync::Arc;
 
@@ -80,10 +82,10 @@ mod tests {
 
     #[test]
     fn numbers_follow_the_row() {
-        assert_eq!(number(ORIGIN), Some(1));
-        assert_eq!(number(ORIGIN + 41. * SPAN), Some(42));
-        assert_eq!(number(ORIGIN - 5. * SPAN), None);
-        assert_eq!(number(ORIGIN + 20_000. * SPAN), None);
+        assert_eq!(number(SPAN, ORIGIN), Some(1));
+        assert_eq!(number(SPAN, ORIGIN + 41. * SPAN), Some(42));
+        assert_eq!(number(SPAN, ORIGIN - 5. * SPAN), None);
+        assert_eq!(number(SPAN, ORIGIN + 20_000. * SPAN), None);
     }
     /// On either side the plate is nearer to the track than the mast is.
     #[test]

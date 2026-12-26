@@ -54,8 +54,11 @@ fn run(key: &str, dir: f64) {
     let mut s = board(key, origin, dir, None, Mode::Ride);
     let c = s.course.clone();
     let steepest = if key == "Kb" { 0.055 } else if matches!(key.as_bytes()[1], b'1' | b'4' | b'c'..=b'i' | b'o') { 0.03 } else { 0.035 };
+    // From the bridges at Wangsimni down under the stream. docs/rail-map.md
+    let dive = ["왕십리", "서울숲"].map(|n| c.stations.iter().find(|p| key == "Kd" && p.stop.name == n).map_or(f64::NAN, |p| p.d));
     for d in upto(c.length, 2.) {
-        assert!(c.grade(d).abs() <= steepest, "{key} {dir} {d}");
+        let most = if d >= dive[0].min(dive[1]) && d <= dive[0].max(dive[1]) { 0.035 } else { steepest };
+        assert!(c.grade(d).abs() <= most, "{key} {dir} {d}");
     }
     for zones in c.track.zones.windows(2) {
         let ([a, inside, _], [b, next, _]) = (zones[0], zones[1]);
@@ -79,11 +82,16 @@ fn run(key: &str, dir: f64) {
         "K9X" => assert_eq!(names.len(), 16),
         _ => {}
     }
-    while s.elapsed < 24000. && s.phase != Phase::End {
+    // Line 2 has come to its end when it begins the next lap.
+    let mut round = false;
+    while s.elapsed < 24000. && s.phase != Phase::End && !round {
+        let position = s.position;
         s.step(1.);
         assert_eq!(s.doors * s.speed, 0.);
+        round = s.position < position - 1000.;
     }
-    assert_eq!(s.phase, Phase::End, "{key} {dir} {}", s.current_platform().stop.name);
+    assert_eq!(round, key == "K2", "{key} {dir}");
+    assert!(round || s.phase == Phase::End, "{key} {dir} {}", s.current_platform().stop.name);
     assert_eq!(s.results.len(), s.calls.len() - 1);
     assert!(s.results.iter().all(|r| !r.corrected && r.error.abs() < 0.15), "{key} {dir}");
 }
