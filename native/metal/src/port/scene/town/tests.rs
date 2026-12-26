@@ -169,7 +169,7 @@ fn none_on_yards_roads_rivers_or_entrances() {
         on.entry("entrance").or_default().extend(under(e.x, e.z).map(|h| [h.row.x, h.row.z]));
     }
     on.retain(|_, l| !l.is_empty());
-    let few: Vec<_> = on.iter().map(|(k, l)| (k, l.len(), &l[..l.len().min(8)])).collect();
+    let few: Vec<_> = on.iter().map(|(k, l)| (k, l.len(), &l[..l.len().min(60)])).collect();
     assert!(few.is_empty(), "{few:?}");
 }
 

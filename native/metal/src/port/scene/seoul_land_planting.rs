@@ -264,7 +264,11 @@ impl Planting<'_> {
         static EARTH: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
         static TONES: LazyLock<[Color; 4]> = LazyLock::new(|| [0x70603a, 0x695934, 0x79743c, 0x666f2e].map(color));
         embankments(self.cover, cell, |x, z| pavement(self.land, x, z), |x, y, z, yaw, slope, r| {
-            if b.on_street(x, z, 0.69) || self.envelope.floor(x, z, 4.3, 2., -yaw) != f64::NEG_INFINITY {
+            let stream = [-2., 0., 2.].into_iter().any(|k| {
+                let (x, z) = (x + k * cos(yaw), z - k * sin(yaw));
+                self.land.uncut(x, z) - self.land.ground(x, z) > 0.1
+            });
+            if stream || b.on_street(x, z, 0.69) || self.envelope.floor(x, z, 4.3, 2., -yaw) != f64::NEG_INFINITY {
                 return;
             }
             let turn = *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, slope, Order::YXZ));

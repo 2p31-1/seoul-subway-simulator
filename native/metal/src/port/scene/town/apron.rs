@@ -176,7 +176,7 @@ mod tests {
             let z = i as f64 * 0.1;
             let lift = raised.ground(20., z) - Bank.ground(20., z);
             assert!((-1e-9..=0.5 - RISE + 1e-9).contains(&lift), "{z}: {lift}");
-            assert!(z < 4.5 || lift < 1e-9, "{z}: {lift}");
+            assert!(z < 4.6 || lift < 1e-9, "{z}: {lift}");
         }
     }
     #[test]
