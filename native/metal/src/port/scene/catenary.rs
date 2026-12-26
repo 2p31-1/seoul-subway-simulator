@@ -6,6 +6,7 @@ use super::catenary_types::{SupportType, feeder_height, k_line, support_type, tu
 use super::geometry::Batch;
 use super::gyeongwon_yard::spur_beside;
 use super::han::han_position;
+use super::mapped_roads::in_trough;
 use super::rigid_ocs::rigid_section;
 use super::stations::gyeongin::under_slab;
 use super::stations::gyeongin_halls::{SLAB, soffit_at};
@@ -717,8 +718,10 @@ pub fn support_beside(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right
 }
 fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
     let c = b.course.clone();
+    // Beside the ramp of the Gwangmyeong shuttle `draw_mapped` has found the place of every mast.
+    let shared = c.line.shared && !in_trough(&c, d);
     // Higher roads between those of the portal: one portal on either side of them.
-    let gaps = if c.line.shared { beam_gaps(&c, d, rails) } else { vec![] };
+    let gaps = if shared { beam_gaps(&c, d, rails) } else { vec![] };
     if !gaps.is_empty() {
         let mut from = left;
         for [end, next] in gaps.into_iter().chain([[right, right]]) {
@@ -733,7 +736,8 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
     let ends = [left, right];
     // Where a neighbouring track leaves no room behind the platform, as at
     // Sangbong, the portal reaches over it and stands on the far side.
-    let (west, east) = (road_beside(&c, d, left), road_beside(&c, d, right));
+    let placed = c.line.shared && !shared;
+    let [west, east] = [left, right].map(|x| if placed { None } else { road_beside(&c, d, x) });
     if let Some(x) = west {
         left = x - 2.41;
     }
@@ -741,11 +745,10 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
         right = x + 2.41;
     }
     // Yards on the shared map have one more road behind the next, and Line 1 its express pair and mains.
-    let shared = c.line.shared;
     for _ in 0..8 {
         let road = |x: f64| if shared { road_beside(&c, d, x) } else { None };
         let (west, east) = (road(left), road(right));
-        let mains = [left, right].map(|x| mains_beside(&c, d, x));
+        let mains = [left, right].map(|x| if placed { None } else { mains_beside(&c, d, x) });
         if west.or(east).or(mains[0]).or(mains[1]).is_none() {
             break;
         }

@@ -584,20 +584,6 @@ fn build(c: &Course, j: &Junction) -> Plan {
         }
     }
     roads.push(Road { id: ATLAS.len() as f64, nodes });
-    // A small metric grid keeps piers and catenary posts out of the lower
-    // routes, including the diagonal crossings between survey samples.
-    let mut cells: HashMap<i64, Vec<(f64, Vector3)>> = HashMap::new();
-    for Road { id, nodes } in &roads {
-        for i in js::range(1., nodes.len() as f64) {
-            let a = nodes[(i - 1.) as usize].p;
-            let z = nodes[i as usize].p;
-            let n = js::ceil(a.distance_to(z) / 1.4);
-            for k in js::range_to(0., n) {
-                let p = *a.clone().lerp(z, k / n);
-                cells.entry(key(p)).or_default().push((*id, p));
-            }
-        }
-    }
     // Beyond the fork the mapped points take over within sixty metres.
     let carry_on = |&(id, row): &(f64, &[Pair])| {
         let from = *roads[id as usize].nodes.last().unwrap();
@@ -626,6 +612,20 @@ fn build(c: &Course, j: &Junction) -> Plan {
         Road { id: 100. + id, nodes }
     };
     let beyond = if low_road(player) { BEYOND.iter().map(carry_on).collect() } else { vec![] };
+    // A small metric grid keeps piers and catenary posts out of the lower
+    // routes, including the diagonal crossings between survey samples.
+    let mut cells: HashMap<i64, Vec<(f64, Vector3)>> = HashMap::new();
+    for Road { id, nodes } in roads.iter().chain(&beyond) {
+        for i in js::range(1., nodes.len() as f64) {
+            let a = nodes[(i - 1.) as usize].p;
+            let z = nodes[i as usize].p;
+            let n = js::ceil(a.distance_to(z) / 1.4);
+            for k in js::range_to(0., n) {
+                let p = *a.clone().lerp(z, k / n);
+                cells.entry(key(p)).or_default().push((*id, p));
+            }
+        }
+    }
     let mut plan = Plan { roads, beyond, cells };
     for (n, p) in link_nodes(&plan, c, start).into_iter().enumerate() {
         plan.cells.entry(key(p)).or_default().push((-2. - n as f64, p));
@@ -667,6 +667,17 @@ impl Plan {
         let k = i as usize;
         *nodes[k].p.clone().lerp(nodes[k + 1].p, js::max(0., js::min(1., u - i)))
     }
+    /// How far the deck of road `id` may reach to the side `s` of `p` before it hangs in the way
+    /// of the trains on a road beside it that lies less than their height lower. Looks where the
+    /// roads are: the distance `t` of the triangle is not that of the roads beside it.
+    fn room(&self, id: f64, p: Vector3, normal: Vector3, s: f64) -> f64 {
+        const TRAIN: f64 = 1.7;
+        let cell = key(p);
+        let near = [-65536, 0, 65536].into_iter().flat_map(|i| (-1..=1).map(move |k| cell + i + k)).filter_map(|i| self.cells.get(&i)).flatten();
+        let others = near.filter(|(o, _)| *o != id && js::abs(o - id) != 100.).map(|(_, q)| *q.clone().sub(p));
+        let abreast = others.filter(|q| (-6. ..-0.3).contains(&q.y) && js::abs(q.x * normal.z - q.z * normal.x) < 0.8);
+        abreast.map(|q| q.dot(normal) * s).filter(|x| *x > 2.4).fold(f64::INFINITY, js::min) - TRAIN
+    }
     /// Pass -1 for `skip` to test every road.
     pub fn clear(&self, p: Vector3, bottom: f64, top: f64, r: f64, skip: f64) -> bool {
         let cell = key(p);
@@ -674,7 +685,8 @@ impl Plan {
             for k in -1..=1 {
                 if let Some(points) = self.cells.get(&(cell + i + k)) {
                     for (id, q) in points {
-                        if *id == skip || bottom > q.y + 6.64 || top < q.y - 0.41 {
+                        // 갈림 너머로 이어지는 길(100번대)은 같은 선로다.
+                        if *id == skip || skip >= 0. && js::abs(*id - skip) == 100. || bottom > q.y + 6.64 || top < q.y - 0.41 {
                             continue;
                         }
                         if js::pow(p.x - q.x, 2.) + js::pow(p.z - q.z, 2.) < js::pow(r + 1.99, 2.) {
@@ -866,8 +878,15 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             // #54177, #54178). Green girders cross the stream only (#54179).
             let concrete = t > 860.;
             let (key, girder, flange) = if concrete { (Mat::CEMENT, 0xa3a099, 0x96938c) } else { (Mat::PAINT, STEEL, EDGE) };
+            // The deck ends short of the trains on a lower road close by.
+            // The other road closes in along the five metres, so both ends count, with the
+            // half of a pier head that stands out behind the first.
+            let room = |s: f64| [-0.2, 0.5, 1.].map(|f| plan.room(id, at(f, 0., 0.), normal, s)).into_iter().fold(f64::INFINITY, js::min);
+            let half = if high && c.line.shared { [room(-1.), room(1.)] } else { [f64::INFINITY; 2] };
+            let half = [2.09, 1.745].map(|own| half.map(|x| js::min(own, x)));
             if !player {
-                slab(stone, 0., -0.345, 3.49, 0.18, 0xb6ada1);
+                let [_, [left, right]] = half;
+                slab(stone, (right - left) / 2., -0.345, left + right, 0.18, 0xb6ada1);
                 let n = js::ceil(length / 0.74);
                 for k in js::range(0., n) {
                     let f = (k + 0.5) / n;
@@ -984,10 +1003,11 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                 }
                 continue;
             }
-            slab(Mat::CEMENT, 0., -0.655, 4.18, 0.487, 0xb0aba1);
-            for s in [-1., 1.] {
-                slab(key, s * 1.52, -1.11, 0.43, 1.09, girder);
-                slab(key, s * 1.52, -1.65, 0.71, 0.095, flange);
+            let [wide, _] = half;
+            slab(Mat::CEMENT, (wide[1] - wide[0]) / 2., -0.655, wide[0] + wide[1], 0.487, 0xb0aba1);
+            for (s, wide) in [(-1., wide[0]), (1., wide[1])] {
+                slab(key, s * js::min(1.52, wide - 0.215), -1.11, 0.43, 1.09, girder);
+                slab(key, s * js::min(1.52, wide - 0.355), -1.65, 0.71, 0.095, flange);
                 let x = s * 2.02;
                 if !clear(at(0.5, x, 0.), u.y - 0.2, u.y + 1.08, 0.14, id) {
                     continue;
@@ -1015,7 +1035,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                     b.block(Mat::COLUMN, u.x, 10. + h / 2., u.z, 1.95, h, 1.95, 0x9a9891, 0.);
                 }
                 let cap = at(0., 0., -2.11);
-                b.block(Mat::CEMENT, cap.x, cap.y, cap.z, 4.17, 0.87, 1.81, 0xa5a29b, js::atan2(delta.x, delta.z));
+                b.block(Mat::CEMENT, cap.x, cap.y, cap.z, js::min(4.17, 2. * js::min(half[0][0], half[0][1])), 0.87, 1.81, 0xa5a29b, js::atan2(delta.x, delta.z));
             }
         }
     }

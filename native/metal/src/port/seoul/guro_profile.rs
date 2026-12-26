@@ -1,5 +1,7 @@
 //! src/seoul/guro-profile.ts
 use super::network::{Legs, Route};
+use super::map::SHUTTLE_STOP;
+use super::map::l1::{SOUTH_TURN, SOUTH_TURN_FAST};
 use super::service::Booking;
 use crate::course::TrackStop;
 use crate::lines::{Dir, Line};
@@ -46,13 +48,16 @@ pub fn fit_guro_profile(line: &Line, dir: Dir, stops: &mut [TrackStop], profile:
     let Some(guro) = at(stops, "141") else { return };
     let guil = at(stops, "142");
     let shuttle = line.code == "K1G";
+    // Those of the Gyeongbu line that begin or end here have the platforms and
+    // the roads of the shuttle, from the stop of the long trains.
+    let turn = matches!(kind, Some(SOUTH_TURN | SOUTH_TURN_FAST));
     let main = kind == Some("서울 급행");
     let inner = matches!(kind, Some("일반·급행선" | "구로 착발")) || guil.is_some() && fast;
     let down = dir == 1.;
     let pick = |a: u32, b: u32| if down { a } else { b };
     // OSM 311747051/052/054/055/057. The four-car Gwangmyeong markers
     // sit closer to the south end than the long-formation stop positions.
-    let face = if shuttle {
+    let face = if shuttle || turn {
         pick(9, 5)
     } else if inner {
         pick(8, 6)
@@ -74,6 +79,7 @@ pub fn fit_guro_profile(line: &Line, dir: Dir, stops: &mut [TrackStop], profile:
         profile.iter_mut().find(|p| p[0] == d).expect("no level at the station")[1] = y;
     }
     set(profile, origin, 21.9);
+    let ahead = if turn { SHUTTLE_STOP } else { 0. };
     let mut points = |list: &[(f64, f64)]| profile.extend(list.iter().map(|(u, y)| [origin + dir * u, *y, 0.]));
     // Every road is level along the platforms and as far as the yard is laid.
     if line.shared {
@@ -106,8 +112,8 @@ pub fn fit_guro_profile(line: &Line, dir: Dir, stops: &mut [TrackStop], profile:
     } else if down {
         // 311725666 spans both Gyeongin pairs. The Gwangmyeong road
         // 311747037 joins it south of the flyover, from a different marker.
-        if shuttle {
-            points(&[(447., 20.5), (745., HIGH), (1353., HIGH)]);
+        if shuttle || turn {
+            points(&[(447. + ahead, 20.5), (745. + ahead, HIGH), (1353. + ahead, HIGH)]);
         } else {
             points(&[(345., HIGH), (550., HIGH), (780., 28.), (835., 28.), (1462., HIGH)]);
         }
@@ -116,8 +122,8 @@ pub fn fit_guro_profile(line: &Line, dir: Dir, stops: &mut [TrackStop], profile:
     } else {
         // 311725637 descends after crossing the Gyeongin express pair to
         // pass underneath 311725666, while 311725639 stays up much longer.
-        if shuttle {
-            points(&[(300., HIGH), (410., HIGH), (710., 19.2), (755., 19.2), (1060., 20.5)]);
+        if shuttle || turn {
+            points(&[(300. + ahead, HIGH), (410. + ahead, HIGH), (710. + ahead, 19.2), (755. + ahead, 19.2), (1060. + ahead, 20.5)]);
         } else {
             points(&[(345., HIGH), (865., HIGH), (1148., 20.5)]);
         }

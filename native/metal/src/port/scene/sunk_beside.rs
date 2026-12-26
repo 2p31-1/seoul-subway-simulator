@@ -18,6 +18,9 @@ const LOWER: f64 = -0.15;
 const DEEP: f64 = -14.;
 /// 이보다 멀리 떨어진 비탈과의 사이에는 저마다의 비탈이 있다.
 const APART: f64 = 24.;
+/// 1호선은 굴의 어귀에서 경의중앙선 하행에서 27 m 떨어져 있다. 선로를 짓는 한 토막이 어귀를 지나서까지
+/// 이어져도 비탈이 끊기지 않게 더 멀리까지 본다.
+const SUNK_APART: f64 = 46.;
 const CONCRETE: u32 = 0xb7b4aa;
 /// 레일에서 굴의 천장까지.
 const SOFFIT: f64 = 5.6;
@@ -53,7 +56,7 @@ pub fn sunk(c: &Course, d: f64) -> Option<Sunk> {
     if !(c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf")) {
         return None;
     }
-    beside(c, d, &|i| ramps(c, i) && (DEEP..LOWER).contains(&rise(c, i, d)))
+    beside(c, d, SUNK_APART, &|i| ramps(c, i) && (DEEP..LOWER).contains(&rise(c, i, d)))
 }
 /// 1호선의 장면에서, 내려가는 1호선 옆에 높이 남은 경의중앙선과 경춘선.
 fn risen(c: &Course, d: f64) -> Option<Sunk> {
@@ -61,9 +64,9 @@ fn risen(c: &Course, d: f64) -> Option<Sunk> {
         return None;
     }
     let high = |i: usize| (-LOWER..-DEEP).contains(&rise(c, i, d));
-    beside(c, d, &|i| matches!(line_code(c, i), Some("Kc" | "Kf")) && high(i))
+    beside(c, d, APART, &|i| matches!(line_code(c, i), Some("Kc" | "Kf")) && high(i))
 }
-fn beside(c: &Course, d: f64, wanted: &dyn Fn(usize) -> bool) -> Option<Sunk> {
+fn beside(c: &Course, d: f64, apart: f64, wanted: &dyn Fn(usize) -> bool) -> Option<Sunk> {
     if !c.line.shared || !matches!(&*c.nearest(d).stop.name, "회기" | "청량리") {
         return None;
     }
@@ -73,9 +76,9 @@ fn beside(c: &Course, d: f64, wanted: &dyn Fn(usize) -> bool) -> Option<Sunk> {
     let (first, last) = (*roads.first()?, *roads.last()?);
     let (left, right) = (outer_axis(c, d, -1.), outer_axis(c, d, 1.));
     let row = if last.0 < left - 1. {
-        (left - last.0 < APART).then_some(Sunk { side: -1., near: last.1, far: first.1 })
+        (left - last.0 < apart).then_some(Sunk { side: -1., near: last.1, far: first.1 })
     } else if first.0 > right + 1. {
-        (first.0 - right < APART).then_some(Sunk { side: 1., near: first.1, far: last.1 })
+        (first.0 - right < apart).then_some(Sunk { side: 1., near: first.1, far: last.1 })
     } else {
         None
     };
