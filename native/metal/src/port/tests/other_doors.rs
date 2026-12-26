@@ -1,5 +1,8 @@
 //! 다른 열차가 서는 승강장의 안전문이 그 열차의 문과 함께 열리고 닫히는가. docs/driving-signals.md
 //! 보통은 급행과 대피선이 있는 노선만 보고, `ALL=1`이면 모든 계통을 본다.
+mod drawn;
+
+use drawn::Leaves;
 use seoul_port::course::Course;
 use seoul_port::material::{Material, Surfaces};
 use seoul_port::scene::gates::REACH;
@@ -13,7 +16,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-const SOME: [&str; 10] = ["K1", "K1S", "K4", "K5", "K9", "K9X", "Kc", "Kd", "Ke", "Kf"];
+const NINE: [&str; 2] = ["K9", "K9X"];
+const SOME: [&str; 8] = ["K1", "K1S", "K4", "K5", "Kc", "Kd", "Ke", "Kf"];
 const STEP: f64 = 0.25;
 
 /// 한 열차가 문을 연 자리: 역, 지도 위의 점, 누구인가.
@@ -23,18 +27,28 @@ type Seen = BTreeMap<(usize, i64, i64), ([f64; 3], &'static str)>;
 fn ride(s: &mut Simulation, seen: &mut Seen, wrong: &mut Vec<String>, name: &str) -> f64 {
     let c = s.course.clone();
     let mut traffic = Traffic::new(&c, s.position, 0., None);
+    let leaves = Leaves::new(&c.line.train);
+    let mut far = 0f64;
     let mut shut: HashMap<usize, f64> = HashMap::new();
     let mut longest = 0f64;
     while s.elapsed < 7200. && s.phase != Phase::End {
         s.step(STEP);
         let signals = s.signals.as_ref();
-        traffic.update(&c, s.position, s.elapsed, None, signals);
+        traffic.update(&c, s.plan.service.as_deref(), s.position, s.elapsed, None, signals);
         let same = traffic.same.iter().map(|(_, t)| (t, "같은 방향"));
         for (t, who) in [(&traffic.other, "반대 방향"), (&traffic.passing, "앞지르는 열차")].into_iter().chain(same) {
             if let Some(p) = t.edge {
                 // 문이 열린 동안은 움직이지 않는다.
                 if t.open() > 0. && t.motion.speed > 1. {
                     wrong.push(format!("{name}: {who} 열차가 문을 {:.2} 연 채 {:.0} km/h", t.open(), t.motion.speed));
+                }
+                // 그려지는 문짝이 승강장 쪽에서 열린다.
+                if t.open() > 0. && !t.cars.is_empty() {
+                    let away = leaves.away(t, p, c.line.train.count as usize);
+                    if away > 0.8 && far <= 0.8 {
+                        wrong.push(format!("{name}: {who} 열차가 {}에서 승강장 반대쪽 문을 엶({away:.2} m)", c.stations[t.motion.station].stop.name));
+                    }
+                    far = far.max(away);
                 }
                 seen.entry((t.motion.station, (p[0] / 3.) as i64, (p[2] / 3.) as i64)).or_insert((p, who));
             }
@@ -50,18 +64,27 @@ fn ride(s: &mut Simulation, seen: &mut Seen, wrong: &mut Vec<String>, name: &str
         }
         shut = now;
     }
+    println!("{name}: 열린 문짝이 승강장 쪽 옆면에서 {far:.2} m까지");
     longest
 }
 
 #[test]
 fn screen_doors_open_for_every_train_that_stops() {
+    let all = std::env::var("ALL").is_ok();
+    screen_doors_open(|key| !NINE.contains(&key) && (all || SOME.contains(&key)), 100);
+}
+/// 급행이 지나는 역에서 비켜 선 완행의 문도 본다.
+#[test]
+fn screen_doors_open_for_every_train_of_line_9() {
+    screen_doors_open(|key| NINE.contains(&key), 60);
+}
+fn screen_doors_open(wanted: impl Fn(&str) -> bool, least: usize) {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
     seoul_port::seoul::city::set_source_dir(root);
     let read = |name: &str| std::fs::read(format!("{root}/data/{name}")).unwrap();
     let db = Database::read(&read("seoul.json")).unwrap();
     let net = Arc::new(seoul_network(&db));
-    let all = std::env::var("ALL").is_ok();
-    let keys: Vec<&str> = net.iter().map(|l| &*l.code).filter(|k| k.starts_with('K') && available(k) && (all || SOME.contains(k))).collect();
+    let keys: Vec<&str> = net.iter().map(|l| &*l.code).filter(|k| k.starts_with('K') && available(k) && wanted(k)).collect();
     let jobs: Vec<(&str, f64)> = keys.iter().flat_map(|k| [(*k, 1.), (*k, -1.)]).collect();
     let next = AtomicUsize::new(0);
     let (wrong, bare, count) = (Mutex::new(vec![]), Mutex::new(vec![]), AtomicUsize::new(0));
@@ -107,6 +130,9 @@ fn screen_doors_open_for_every_train_that_stops() {
                         station.update(0., &[]);
                     } else if face < 1.5 {
                         wrong.lock().unwrap().push(format!("{place}: 열차 문만 열리고 안전문은 닫힘(문짝까지 {away:.2} m, 줄까지 {face:.2} m)"));
+                    } else if face < 4.6 {
+                        // 열차 폭만큼 떨어져 있으면 승강장은 열차의 반대쪽이다.
+                        wrong.lock().unwrap().push(format!("{place}: 승강장 반대쪽 문을 엶(줄까지 {face:.1} m)"));
                     } else {
                         bare.lock().unwrap().push(format!("{place}: 가까운 줄까지 {face:.1} m"));
                     }
@@ -120,7 +146,7 @@ fn screen_doors_open_for_every_train_that_stops() {
     wrong.sort();
     bare.sort();
     println!("본 자리 {}곳, 안전문이 없는 자리 {}곳\n{}", count.load(Ordering::Relaxed), bare.len(), bare.join("\n"));
-    assert!(count.load(Ordering::Relaxed) > 100);
+    assert!(count.load(Ordering::Relaxed) > least);
     assert!(wrong.is_empty(), "{}곳\n{}", wrong.len(), wrong.join("\n"));
 }
 

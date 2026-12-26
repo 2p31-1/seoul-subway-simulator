@@ -167,7 +167,8 @@ impl Road {
             return;
         }
         let door = stands.map_or(0., |[since, left]| clamp((since - 1.).min(left - 3.) / 1.9, 0., 1.));
-        let left = self.way * self.side * sign > 0.;
+        // 문 쪽이 +1이면 열차의 오른쪽이다(`Simulation::right`).
+        let left = self.way * self.side * sign < 0.;
         self.shown.updated = true;
         self.shown.motion = Motion {
             speed: v * 3.6,

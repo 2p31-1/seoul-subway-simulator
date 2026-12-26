@@ -9,7 +9,7 @@ export const views=['cab','front','passenger','window','exterior','drone','free'
 export const screens=['select','help','settings','pause','stops','schedule','search','chart']
 const weathers=['clear','cloudy','rain','snow','fog']
 const keys=new Set(['id','tags','note','route','dir','station','offset','view','yaw','pitch','fov','spot','world','orbit',
-  'time','date','weather','fall','trains','intercity','speed','notch','doors','hud','screen','size','elapsed','metal','headlight','foglight','vehicle','prefs','service','train','then','derail','car','seated'])
+  'time','date','weather','fall','trains','intercity','speed','notch','doors','hud','screen','size','elapsed','metal','headlight','foglight','vehicle','prefs','service','train','then','derail','car','seated','lap'])
 const settings={quality:['high','low'],terrain:[true,false],roads:[true,false],cars:[true,false],passengers:[true,false]}
 const root=new URL('../../',import.meta.url)
 settings.wipers=[true,false]
@@ -35,6 +35,7 @@ export async function loadPoses(file=process.env.PARITY_POSES||new URL('poses.js
     assert.ok(!p.world||p.view==='free'&&p.world.length===6&&p.world.every(Number.isFinite),fail('world needs six numbers and the free view'))
     assert.ok(!['side','top','scene'].includes(p.view)||p.derail,fail('view '+p.view+' needs a derailment'))
     assert.ok(!p.derail||p.speed>0&&p.derail.t>=0&&['overspeed','collision','buffer'].includes(p.derail.cause??'overspeed'),fail('derail'))
+    assert.ok(!p.lap||p.route==='K2'&&['before','after'].includes(p.lap),fail('lap '+p.lap))
     assert.match(p.time,/^([01]\d|2[0-3]):[0-5]\d$/,fail('time'))
     assert.match(p.service??p.time,/^([01]\d|2[0-3]):[0-5]\d$/,fail('service'))
     const {time,weather,...then}=p.then??{}

@@ -6,6 +6,7 @@
 //! are estimates.
 use super::hall_fittings::print;
 use super::line2_halls::{Side, Upper};
+use super::plastic_seats::pew;
 use crate::canvas::{Pen, hex};
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK, mat};
@@ -265,6 +266,11 @@ pub fn bench(b: &Batch, (line, id): (&str, &str), off: f64, [d, x, f]: [f64; 3],
         }
         // 35278
         ("K2S", "211-3") => steel_sheet(b, [d, x, f]),
+        // 33652
+        ("K2", "230") => steel_settle(b, [d, x, f]),
+        // Pews stand by the round shafts (7315), the coloured seats further out
+        // (7308). Where one gives way to the other is an estimate.
+        ("K2D", "234-2") if js::abs(off) < 30. => pew(b, d, x, s, f, 0x7a4326, 0x6a3a22),
         _ => return false,
     }
     true
@@ -308,6 +314,78 @@ fn steel_sheet(b: &Batch, at: [f64; 3]) {
         b.box_(Mat::STEEL, d + o, x, f + 0.015, 0.38, 0.03, 0.09, 0xa9adae);
     }
     shade(b, at, 1.9);
+}
+/// A long polished seat over three rails, between two steel blocks that rise
+/// a little above it.
+fn steel_settle(b: &Batch, at: [f64; 3]) {
+    let [d, x, f] = at;
+    b.box_(Mat::STEEL, d, x, f + 0.415, 0.42, 0.05, 1.9, 0xa3a7aa);
+    for h in [0.15, 0.24, 0.33] {
+        for q in [-0.17, 0.17] {
+            b.box_(Mat::STEEL, d, x + q, f + h, 0.04, 0.045, 1.9, 0x7f8386);
+        }
+    }
+    for o in [-1.1, 1.1] {
+        b.box_(Mat::STEEL, d + o, x, f + 0.25, 0.46, 0.5, 0.3, 0xb4b8ba);
+    }
+    shade(b, at, 2.5);
+}
+
+/// Machines of the island platforms that differ from the common one. `off` is
+/// the distance from the middle, `s` points away from the front. Which of the
+/// machines they replace is an estimate, and so are the sizes.
+pub fn machine(b: &Batch, (line, id): (&str, &str), off: f64, [d, x, f]: [f64; 3], s: f64) -> bool {
+    if WEB_LOOK {
+        return false;
+    }
+    match (line, id) {
+        // 38867
+        ("K2", "219") if js::abs(off) < 32. => snacks(b, [d, x, f], s),
+        // A yellow coffee machine beside a white one for cans (28585).
+        ("K2", "243") => {
+            let (coffee, cans) = (d + s * 0.3, d - s * 0.3);
+            cabinet(b, [coffee, x, f], s, 0.58, 0xeab820);
+            cabinet(b, [cans, x, f], s, 0.58, 0xf1f1ee);
+            let front = x - s * 0.372;
+            b.box_(Mat::LIGHT, coffee, front, f + 1.42, 0.014, 0.6, 0.48, 0xe9d9b0);
+            for (i, color) in [0x7a4a2c, 0xc2452e, 0x5b3a26].into_iter().enumerate() {
+                b.box_(Mat::PAINT, coffee, front - s * 0.008, f + 1.24 + i as f64 * 0.18, 0.012, 0.1, 0.42, color);
+            }
+            b.box_(Mat::RUBBER, coffee, front, f + 0.72, 0.014, 0.2, 0.24, 0x24211f);
+            b.box_(Mat::PAINT, coffee, front, f + 0.36, 0.014, 0.3, 0.5, 0x6a3d22);
+            b.box_(Mat::PAINT, d - s * 0.42, front, f + 1.05, 0.014, 1.3, 0.2, 0x2e6fb4);
+            b.box_(Mat::RUBBER, d - s * 0.24, front, f + 0.36, 0.014, 0.18, 0.3, 0x2a2d30);
+        }
+        _ => return false,
+    }
+    true
+}
+fn cabinet(b: &Batch, [d, x, f]: [f64; 3], s: f64, long: f64, body: u32) {
+    b.box_(Mat::PAINT, d, x, f + 0.96, 0.73, 1.8, long, body);
+    b.box_(Mat::RUBBER, d, x + s * 0.02, f + 0.03, 0.66, 0.06, long - 0.04, 0x292f34);
+}
+/// Green machine with a wide window of packets and a column of controls.
+fn snacks(b: &Batch, [d, x, f]: [f64; 3], s: f64) {
+    const GREEN: u32 = 0x1f6a3e;
+    // Seen from the front, the controls are on the right.
+    let right = |o: f64| d - s * o;
+    cabinet(b, [d, x, f], s, 1.16, GREEN);
+    let front = x - s * 0.372;
+    let window = right(-0.17);
+    b.box_(Mat::RUBBER, window, front, f + 1.0, 0.014, 1.3, 0.78, 0x15191a);
+    b.box_(Mat::PAINT, window, front, f + 1.76, 0.014, 0.16, 0.78, 0xe5a624);
+    for row in 0..6 {
+        let y = f + 0.46 + f64::from(row) * 0.2;
+        b.box_(Mat::STEEL, window, front - s * 0.012, y, 0.012, 0.018, 0.74, 0xa4a9aa);
+        for i in 0..7 {
+            let color = [0xc9452f, 0xe0b23c, 0x3d6fae, 0xe8e4da, 0x7b4a2d, 0x4b9150][((row * 5 + i * 3 + row * i) % 6) as usize];
+            b.box_(Mat::LIGHT, window + (f64::from(i) - 3.) * 0.104, front - s * 0.012, y + 0.075, 0.012, 0.12, 0.078, color);
+        }
+    }
+    b.box_(Mat::GLASS, window, front - s * 0.03, f + 1.0, 0.01, 1.28, 0.77, 0x869eb8);
+    b.box_(Mat::LIGHT, right(0.4), front, f + 1.62, 0.014, 0.24, 0.28, 0x6d5bb0);
+    b.box_(Mat::PAINT, right(0.4), front, f + 1.12, 0.014, 0.3, 0.2, 0xe2a62b);
+    b.box_(Mat::RUBBER, right(0.4), front, f + 0.62, 0.014, 0.2, 0.2, 0x202426);
 }
 fn green_sheet(b: &Batch, at: [f64; 3]) {
     const GREEN: u32 = 0x3fa648;

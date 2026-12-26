@@ -3,6 +3,8 @@
 //! renderer needs besides is in its public fields.
 pub mod boarding;
 pub mod build;
+#[cfg(test)]
+mod circle;
 pub mod controls;
 pub mod disaster;
 pub mod footing;
@@ -14,6 +16,7 @@ mod late;
 pub mod lighting;
 pub mod pieces;
 pub mod player;
+pub mod seam;
 #[cfg(any(test, feature = "oracle"))]
 pub mod stage;
 pub mod state;
@@ -33,7 +36,8 @@ use self::ground::{GroundStream, GroundView, Grounds};
 use self::lighting::{Lamps as Switches, Lighting, Portal, lights, portals};
 use self::pieces::Shown;
 use self::player::Player;
-use self::stream::{SECTION, Stream, urgent};
+use self::seam::{Seam, Viewer};
+use self::stream::{Change, SECTION, Stream, urgent};
 use self::stroll::PACE;
 use self::trains::OtherTrains;
 use self::view::{Mode, View};
@@ -47,7 +51,7 @@ use super::concourse::Upstairs;
 use super::far_bridges::FarBridges;
 use super::derailment::Surroundings;
 use super::emergency::{Site, Street as Way};
-use super::flight::Stand;
+use super::flight::{FlightMode, Stand};
 use super::passages::Passages;
 use super::person::{Controls, Terrain};
 use super::solids::Shell;
@@ -88,7 +92,7 @@ use crate::texture::Texture;
 use crate::simulation::{self, Phase, Simulation};
 use crate::train::player::FeedShots;
 use crate::train::saloon_profile::passenger_seat;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 const GLAZING: Mat = mat("gwangmyeong-glazing");
@@ -116,7 +120,7 @@ struct Stop {
 struct Air(Arc<City>, Arc<SeoulLand>, Footing);
 impl Terrain for Air {
     fn ground(&self, x: f64, z: f64) -> f64 {
-        self.bed(x, z).max(self.1.data.water.river_surface(x, z))
+        self.bed(x, z).max(self.1.data.water.river_surface(x, z)).max(self.1.surface.streams.level(x, z))
     }
     fn bed(&self, x: f64, z: f64) -> f64 {
         self.1.ground(x, z)
@@ -192,6 +196,7 @@ pub struct RailWorld {
     air: Air,
     passages: Passages,
     stream: Stream,
+    seam: Seam,
     work: Queue,
     /// Pictures of the departure boards on their way, by material.
     boards: Builder<Mat, Picture, Texture>,
@@ -323,6 +328,7 @@ impl RailWorld {
             air: Air(city.clone(), land.clone(), Footing::new(workshop.clone())),
             passages: Passages::default(),
             stream: Stream::default(),
+            seam: Seam::default(),
             work: workshop.open(threads()),
             boards: Builder::new(1, |_, draw: Picture| draw()),
             track: HashMap::new(),
@@ -443,6 +449,23 @@ impl RailWorld {
         self.stream.refresh();
         self.player.set_car(&self.kit, sink, self.view.listener_car());
         true
+    }
+    /// Set a person down on the platform where the train stands, beside its
+    /// first cars or farther back, wherever there is room.
+    pub fn land(&mut self, sim: &Simulation) {
+        let c = &*self.course;
+        let st = sim.current_platform();
+        let (side, floor) = (c.door_side(st), self.player.body.floor);
+        let ahead = st.d + (c.half_train - 14.).min(st.half - 4.).max(0.);
+        let row = |i: u32| ahead - f64::from(i) * 0.7;
+        let spots: Vec<Vector3> = (0..).map(row).take_while(|d| *d > st.d - st.half + 4.)
+            .flat_map(|d| [1.6, 1.2, 2.2].map(|far| c.place(d, side * (st.edge + far), floor)))
+            .map(|p| v3(p.x, p.y, p.z))
+            .collect();
+        if !spots.is_empty() {
+            self.view.flight.step_out(spots, ahead, c.frame(ahead).yaw + side * 0.5, -0.06);
+            self.stream.refresh();
+        }
     }
     /// The way of the eye between the two floors. `now` is in ms.
     fn cross(&mut self, now: f64) {
@@ -624,6 +647,7 @@ impl RailWorld {
     /// New names on the signs: the stations are built again.
     pub fn refresh_signs(&mut self, sink: &mut dyn SceneSink) {
         self.settings += 1;
+        self.forget_seam();
         for i in self.stream.rebuild_stations() {
             self.drop_station(i, sink);
         }
@@ -657,6 +681,9 @@ impl RailWorld {
         }
     }
     fn accept(&mut self, key: Key, piece: Piece, sink: &mut dyn SceneSink) {
+        if self.seam.holds(&key) {
+            return self.seam.keep(key, piece);
+        }
         match (key, piece) {
             (Key::Section(i), Piece::Section(Section { mut model, mut lamps, crossing, tongues })) => {
                 self.air.2.section(i, Some(&model));
@@ -738,6 +765,65 @@ impl RailWorld {
         }
     }
 
+    /// Drop and ask for pieces of the track and stations.
+    fn change(&mut self, change: &Change, sink: &mut dyn SceneSink) {
+        for &i in &change.drop_sections {
+            self.work.cancel(Key::Section(i));
+            self.air.2.section(i, None);
+            if let Some(track) = self.track.remove(&i) {
+                track.shown.remove(&self.kit, sink);
+            }
+        }
+        for &i in &change.drop_stations {
+            self.drop_station(i, sink);
+        }
+        for key in seam::added(change) {
+            let rank = if matches!(key, Key::Station(_)) { Rank::Station } else { Rank::Track };
+            let there = match key {
+                Key::Section(i) => self.track.contains_key(&i),
+                Key::Station(i) => self.stations.contains_key(&i),
+                _ => false,
+            };
+            if !there {
+                self.work.request(key, rank as u8, Job::Beside(self.ground.streets_now()));
+            }
+        }
+    }
+    /// The same place under its other distances: what has been built for it
+    /// comes on screen in this frame, before the rest goes.
+    fn close_circle(&mut self, change: &Change, sink: &mut dyn SceneSink) {
+        let (keys, pieces) = self.seam.take();
+        let wanted: HashSet<Key> = seam::added(change).collect();
+        for (key, piece) in pieces {
+            if wanted.contains(&key) {
+                self.accept(key, piece, sink);
+            } else {
+                piece.discard(&self.kit);
+            }
+        }
+        for key in keys.difference(&wanted) {
+            self.work.cancel(*key);
+        }
+        for &key in &wanted {
+            if !keys.contains(&key) {
+                let rank = if matches!(key, Key::Station(_)) { Rank::Station } else { Rank::Track };
+                self.work.request(key, rank as u8, Job::Beside(self.ground.streets_now()));
+            }
+        }
+        while wanted.iter().any(|key| self.work.waits_for(*key)) {
+            let Some((key, piece)) = self.work.wait() else { break };
+            self.accept(key, piece, sink);
+        }
+    }
+    /// The viewer went elsewhere than round the circle.
+    fn forget_seam(&mut self) {
+        let (keys, pieces) = self.seam.take();
+        keys.iter().for_each(|key| {
+            self.work.cancel(*key);
+        });
+        pieces.iter().for_each(|(_, piece)| piece.discard(&self.kit));
+    }
+
     /// `advance`: what stands around the viewer.
     fn advance(&mut self, sim: &Simulation, prefs: &Preferences, until: Option<Rank>, sink: &mut dyn SceneSink) {
         self.update_day(sim, prefs);
@@ -748,23 +834,29 @@ impl RailWorld {
             self.view.flight.update(c, &self.air, mode, sim.position);
         }
         let d = if flight.is_some() { self.view.flight.distance } else { sim.position };
+        let viewer = match flight {
+            Some(FlightMode::Glide) => Viewer::Air,
+            Some(mode) if mode.person() => Viewer::Foot,
+            _ => Viewer::Train { flying: flight.is_some() },
+        };
+        let passed = self.seam.passed(c, d);
         if let Some(change) = self.stream.update(c, d, flight.is_some()) {
-            for i in change.drop_sections {
-                self.work.cancel(Key::Section(i));
-                self.air.2.section(i, None);
-                if let Some(track) = self.track.remove(&i) {
-                    track.shown.remove(&self.kit, sink);
+            if passed {
+                self.close_circle(&change, sink);
+            }
+            self.change(&change, sink);
+        }
+        let ahead = Seam::ahead(c, d, viewer).filter(|_| sim.goes_round() || !matches!(viewer, Viewer::Train { .. }));
+        match ahead {
+            Some(to) => {
+                if self.seam.expects().is_some_and(|old| old != to) {
+                    self.forget_seam();
+                }
+                for key in self.seam.expect(c, to, flight.is_some()) {
+                    self.work.request(key, Rank::Town as u8, Job::Beside(self.ground.streets_now()));
                 }
             }
-            for i in change.drop_stations {
-                self.drop_station(i, sink);
-            }
-            for i in change.add_sections {
-                self.work.request(Key::Section(i), Rank::Track as u8, Job::Beside(self.ground.streets_now()));
-            }
-            for i in change.add_stations {
-                self.work.request(Key::Station(i), Rank::Station as u8, Job::Beside(self.ground.streets_now()));
-            }
+            None => self.forget_seam(),
         }
         let high = self.disaster.as_ref().and_then(|w| w.surfaced()).map(|o| o.eye);
         let eye = high.unwrap_or(self.view.flight.position);
@@ -798,11 +890,11 @@ impl RailWorld {
             let rank = if matches!(job, cityscape::Job::Tile(..)) { Rank::Town } else { Rank::Distant };
             self.work.request(Key::Town(job), rank as u8, Job::Plain);
         }
-        self.far_bridges.update(sink, x, z, self.day, active && prefs.roads, Some(d));
+        self.far_bridges.update(sink, x, z, self.day, active && prefs.roads, Some((c, d)));
 
         // `Rivers.update`, after the streets have moved on.
         for (i, q) in spans(c).iter().enumerate() {
-            let shown = q.a < d + 2160. && q.b > d - 2160.;
+            let shown = c.within([q.a, q.b], d, 2160.);
             if shown && !self.bridges.contains_key(&i) {
                 self.bridges.insert(i, None);
                 self.work.request(Key::Bridge(i), Rank::Terrain as u8, Job::Beside(self.ground.streets_now()));
@@ -813,7 +905,7 @@ impl RailWorld {
                 }
             }
         }
-        for (i, (old, now)) in self.planes.iter_mut().zip(self.rivers.visible(d)).enumerate() {
+        for (i, (old, now)) in self.planes.iter_mut().zip(self.rivers.visible(c, d)).enumerate() {
             if *old != now {
                 *old = now;
                 sink.set_draw_visible(self.water, i, now);
@@ -841,7 +933,7 @@ impl RailWorld {
         let board = state::board(sim);
         for (&i, stop) in &mut self.stations {
             let s = &mut stop.station;
-            let open = if i == sim.current { sim.doors } else { 0. };
+            let open = if c.same_station(i, sim.current) { sim.doors } else { 0. };
             s.labels.update_guide(if i == active { sim.position } else { f64::INFINITY }, open, sim.elapsed);
             for (led, draw) in s.board_pictures(&board) {
                 // Only the latest picture matters.
@@ -884,9 +976,10 @@ impl RailWorld {
         let mut trains = self.others.traffic.doors();
         trains.extend(self.others.guests().iter().filter_map(|t| t.opened()));
         trains.extend(self.others.across_doors(&self.course));
+        let course = self.course.clone();
         for (&i, stop) in &mut self.stations {
             let s = &mut stop.station;
-            let moved = s.update(if i == sim.current { sim.screen_doors() } else { 0. }, &trains);
+            let moved = s.update(if course.same_station(i, sim.current) { sim.screen_doors() } else { 0. }, &trains);
             if moved.rows {
                 for (row, ids) in s.rows.iter().zip(&stop.rows) {
                     for (leaf, id) in row.leaves.iter().zip(ids) {
@@ -1036,6 +1129,9 @@ impl RailWorld {
         if sim.derailment.is_none() {
             self.others.update(&self.kit, sink, &sim.state(), sim.signals.as_ref(), self.view.eye.position);
         }
+        let eye = &self.view.eye;
+        let sight = super::passengers::others::Sight { eye: eye.position, fov: eye.fov, now: sim.elapsed, enabled: prefs.passengers && sim.derailment.is_none() };
+        self.others.board(sink, c, state::clock(sim), &sight);
         self.open_screens(sim, sink);
         self.lighting.oncoming(self.others.traffic.light);
         let (eye, clock) = (self.view.eye.position, state::clock(sim));
@@ -1193,6 +1289,7 @@ impl RailWorld {
     /// Take the whole scene out of the renderer.
     pub fn dispose(mut self, sink: &mut dyn SceneSink) {
         self.restore(sink);
+        self.forget_seam();
         // While one goes, another may still arrive.
         while let Some(&i) = self.stations.keys().next() {
             self.drop_station(i, sink);

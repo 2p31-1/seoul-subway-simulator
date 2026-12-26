@@ -10,7 +10,7 @@ use super::models::{above, half, width};
 use super::{Kind, Mount, Plate, Site, Watch, plan_head};
 use crate::course::Course;
 use crate::js;
-use crate::scene::catenary::{ORIGIN, SPAN as MAST_SPAN};
+use crate::scene::catenary::from_mast;
 use crate::scene::guro_junction::guro_beside;
 use crate::scene::hanyang_yard::hanyang_side;
 use crate::scene::lane_station::drawn_reach;
@@ -130,8 +130,7 @@ pub(crate) fn mast(c: &Course, d: f64) -> bool {
     if let Some((trunk, at, _)) = beside_view(c, d) {
         return mast(trunk, at);
     }
-    let grid = (d - ORIGIN) / MAST_SPAN;
-    (grid - js::round(grid)).abs() * MAST_SPAN < 1.2
+    from_mast(c, d) < 1.2
 }
 /// Whether nothing else stands there: masts, platforms, boards and signals.
 fn free(c: &Course, d: f64, x: f64, posts: &[[f64; 2]]) -> bool {

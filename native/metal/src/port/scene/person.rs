@@ -99,6 +99,12 @@ const CREEP: f64 = 1.3;
 const FLY: f64 = 10.9;
 const DASH: f64 = 21.6;
 const LIFT: f64 = 7.5;
+/// How many times the usual speed a flight can be set to: a walk, and from one
+/// station to the next in some seconds.
+pub const SLOWEST: f64 = WALK / FLY;
+pub const FASTEST: f64 = 12.;
+/// Metres in one step at most, so that no wall is jumped over.
+const REACH: f64 = 0.18;
 const SWAY: f64 = 0.35;
 /// Two presses within this many seconds are one double press.
 const TWICE: f64 = 0.32;
@@ -140,6 +146,8 @@ pub struct Person {
     strode: f64,
     /// Up, forward and crouch in the frame before.
     was: [bool; 3],
+    /// How many times the usual speed a flight has.
+    times: f64,
     solids: Solids,
 }
 impl Default for Person {
@@ -166,6 +174,7 @@ impl Default for Person {
             jumped: -1.,
             strode: -1.,
             was: [false; 3],
+            times: 1.,
             solids: Solids::default(),
         }
     }
@@ -188,6 +197,15 @@ impl Person {
         (self.wish, self.stuck, self.around) = ((0., 0.), 0., 0.);
         (self.jumped, self.strode) = (-1., -1.);
         self.feet = self.eye.y - EYES;
+    }
+    /// Fly at so many times the usual speed.
+    pub fn set_flight(&mut self, times: f64) {
+        self.times = if times.is_finite() { clamp(times, SLOWEST, FASTEST) } else { 1. };
+    }
+    /// The speed over the ground in metres a second that a flight has now, or
+    /// at a run.
+    pub fn flight(&self, running: bool) -> f64 {
+        self.times * if running { DASH } else { FLY }
     }
     fn take_off(&mut self, flying: bool) {
         self.flying = flying;
@@ -269,7 +287,8 @@ impl Person {
             return;
         }
         let total = js::min(seconds, 0.2);
-        let steps = (total * 120.).ceil();
+        let fastest = if self.flying { js::max(self.speed(), self.flight(self.running)) } else { 0. };
+        let steps = (total * js::max(120., fastest / REACH)).ceil();
         let dt = total / steps;
         for _ in 0..steps as usize {
             self.step(land, dt, held);
@@ -281,8 +300,7 @@ impl Person {
         let (forward, lateral) = (Controls::axis(held.forward, held.back), Controls::axis(held.right, held.left));
         let low = held.down || self.crouched;
         let pace = match (self.flying, self.running) {
-            (true, true) => DASH,
-            (true, false) => FLY,
+            (true, running) => self.flight(running),
             _ if low => CREEP,
             (false, true) => RUN,
             (false, false) => WALK,
@@ -309,7 +327,7 @@ impl Person {
         self.stuck = if slow || self.around > 0.5 { self.stuck + dt } else { 0. };
         if self.flying {
             let lift = Controls::axis(held.up, low);
-            self.vy += (lift * LIFT - self.vy) * (1. - js::exp(-9. * dt));
+            self.vy += (lift * LIFT * clamp(self.times, 0.5, 6.) - self.vy) * (1. - js::exp(-9. * dt));
             self.rise(land, self.vy * dt);
             let floor = self.floor(land, x, z, before + STRIDE);
             if self.feet <= floor {

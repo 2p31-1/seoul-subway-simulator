@@ -24,7 +24,7 @@ fn end(mut s: Simulation) -> Bulletin {
 #[test]
 fn trains_that_leave_the_circle_say_that_it_is_the_last_stop() {
     let stops = &DB.route("K2").stops;
-    for (day, laps) in [(0., 31), (1., 16)] {
+    for (day, laps) in [(0., 31), (1., 22)] {
         let day_runs = runs("K2", day);
         let mut seen = BTreeMap::new();
         let mut chosen = vec![];
@@ -37,12 +37,17 @@ fn trains_that_leave_the_circle_say_that_it_is_the_last_stop() {
             *seen.entry(name).or_insert(0) += 1;
             chosen.push((name, run));
         }
-        let told = |&(name, run): &(&'static str, &Arc<Run>)| {
-            let said = end(booked(run, &day_runs, day));
+        let told = |&(_, run): &(&'static str, &Arc<Run>)| {
+            let trip = booked(run, &day_runs, day);
+            // One that begins at Sindorim and ends there after a lap takes over
+            // another run at Seongsu.
+            let name = trip.course.stations[trip.last].stop.name.clone();
+            let round = trip.goes_round();
+            let said = end(trip);
             let last = said.ko.contains("종착역인");
             assert_eq!(last, said.ko.contains("안녕히 가십시오"), "{}", said.ko);
             assert_eq!(last, said.en.contains("last station"), "{}", said.en);
-            assert!(last || name == "성수", "{} {name}: {}", run.number, said.ko);
+            assert_eq!(last, !round, "{} {name}: {}", run.number, said.ko);
             if name == "신도림" {
                 assert!(said.ko.contains("까치산행 열차로 갈아타시기 바랍니다"), "{}", said.ko);
             }
@@ -52,7 +57,7 @@ fn trains_that_leave_the_circle_say_that_it_is_the_last_stop() {
         println!("day {day}: {seen:?}, {ends} end at Seongsu");
         assert_eq!(ends, laps);
     }
-    // Without a timetable the train goes around for ever.
+    // Without a timetable the train goes round for ever.
     assert!(!end(start("K2", 1., Some("성수"), Mode::Ride)).ko.contains("종착역"));
 }
 
@@ -107,6 +112,43 @@ fn transfers_are_told_as_each_operator_does() {
     assert!(yongsan.contains("KTX와 일반열차를 이용하실 고객께서는"), "{yongsan}");
     let guro = approach("K1", "신도림", 1.).ko;
     assert!(guro.contains("서동탄, ") && guro.matches("서동탄").count() == 1, "{guro}");
+}
+
+/// Some stations tell those for the other branch to change there already.
+#[test]
+fn it_is_said_where_changing_is_easier() {
+    let told = |group: &str, name: &str, wanted: &dyn Fn(&Run, &str) -> bool| {
+        let line = runs(group, 0.);
+        // Those of other routes are cut where these part.
+        let run = line.iter().filter(|r| r.key == group).find(|r| {
+            let stop = |at: f64| DB.route(&r.key).stops[at as usize].name.as_str();
+            let calls: Vec<&str> = r.calls.iter().map(|c| stop(c.station)).collect();
+            // It comes from further away and calls at the station and the next.
+            calls.iter().position(|c| *c == name).is_some_and(|at| at > 0) && wanted(r, calls.last().unwrap())
+        });
+        let run = run.unwrap_or_else(|| panic!("no train at {name}"));
+        let mut s = booked(run, &line, 0.);
+        s.target = s.course.stations.iter().position(|p| p.stop.name == name).unwrap();
+        s.current = s.target - 1;
+        let said = bulletin(Occasion::Approach, &s.state(), 1.);
+        println!("{} {}: {} / {}", run.key, run.number, said.ko, said.en);
+        said
+    };
+    let metro = |r: &Run| r.number.starts_with('S');
+    let words = "열차를 갈아타시면 편리합니다";
+    let west = told("K1", "신도림", &|r, last| metro(r) && last == "인천");
+    assert!(west.ko.contains("2호선으로 갈아타시고, 광명, 천안 방면으로") && west.ko.ends_with("우리 열차는 인천, 인천행 열차입니다."));
+    assert!(west.en.contains("or for Cheonan."));
+    let west = told("K1", "신도림", &|r, last| !metro(r) && r.type_ == "일반" && last == "인천");
+    assert!(!west.ko.contains(words));
+    let south = told("K1S", "신도림", &|r, last| !metro(r) && r.type_ == "일반" && last == "신창");
+    assert!(south.ko.contains("인천 방면으로 가실 고객께서도") && south.ko.contains("다음역인 구로역에서"));
+    let north = told("K1", "석계", &|r, last| metro(r) && r.dir == -1. && last == "광운대");
+    assert!(north.ko.contains("의정부, 소요산 방면으로 가실 고객께서도") && north.ko.contains("다음 정차역인 광운대역"));
+    let east = told("Kc", "양정", &|_, last| last == "덕소");
+    assert!(east.ko.contains("용문 방면으로 가실 고객께서도") && east.ko.contains("다음역인 덕소역에서"));
+    let east = told("Kc", "양정", &|r, last| r.dir == 1. && last == "용문");
+    assert!(!east.ko.contains(words));
 }
 
 #[test]

@@ -77,6 +77,29 @@ impl Ride {
         self.people.update(&coaches, &motion, self.car, eye, true, unloading);
     }
 }
+/// 급행이 지나는 역에서 승강장 앞에 완행 선로가 있으면, 기다리는 사람은 그 선로 너머에 선다.
+#[test]
+fn people_wait_beyond_the_road_of_the_locals() {
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    for dir in [1., -1.] {
+        let beyond = |key: &str| -> Vec<String> {
+            let count = crate::seoul::network::seoul_network(&db).iter().find(|l| l.code == key).unwrap().stops.len();
+            let (plan, tracks): (Journey, _) = departure(&db, key, if dir > 0. { 0 } else { count - 1 }, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let far = |st: &&crate::course::Platform| {
+                let x = crate::scene::way::platform_road(&c, st, st.d) * st.side;
+                assert!(x == 0. || (3.5..5.).contains(&x), "{key} {dir} {}: {x:.2}", st.stop.name);
+                x != 0.
+            };
+            c.stations.iter().filter(far).map(|st| st.stop.name.clone()).collect()
+        };
+        assert_eq!(beyond("K9"), [""; 0]);
+        let express = beyond("K9X");
+        println!("K9X {dir}: {express:?}");
+        assert!(["샛강", "사평", "송파나루"].iter().all(|n| express.iter().any(|e| e == n)), "{express:?}");
+        assert!(["가양", "여의도", "노량진"].iter().all(|n| express.iter().all(|e| e != n)), "{express:?}");
+    }
+}
 /// In the middle of a line and at its end, nobody is there twice, and those on
 /// foot move without a jump.
 #[test]
@@ -314,4 +337,41 @@ fn speed() {
         }
     }
     println!("120 walkers: {:?}", (busy() - start) / 1000);
+}
+/// 옆 열차의 사람은 가까운 차에만 있고, 모두 제 차 안에 있으며, 열차가 멀어지거나 끄면 사라진다.
+#[test]
+fn strangers_ride_inside_the_cars_near_by() {
+    use super::others::{Sight, Strangers};
+    use crate::train::fleet::get_train_spec;
+    for code in ["K1", "K3", "K5", "K8", "K9", "Ke", "Kg", "Kj", "Kk"] {
+        let spec = get_train_spec(code, None);
+        let mut screen = Screen::default();
+        let mut people = Strangers::new(code, [1, 2, 3], 0.6);
+        // 곧은 선로에 선 열차. 앞은 -z다.
+        let train = |ahead: f64| -> Vec<(usize, Carriage)> {
+            (0..spec.count as usize).map(|i| (i, Carriage { world: *Matrix4::new().make_translation(0., 0., i as f64 * spec.length - ahead), yaw: 0. })).collect()
+        };
+        let sight = |now: f64, x: f64, enabled: bool| Sight { eye: v3(x, 2.5, 0.), fov: 65., now, enabled };
+        people.update(&spec, &train(0.), 0., &sight(0., 5., true), &mut screen);
+        let all: Vec<V3> = people.places().collect();
+        println!("{code}: {}명", all.len());
+        assert!(all.len() > 12, "{code}: {}명", all.len());
+        for p in &all {
+            assert!(p[0].abs() < spec.width / 2., "{code}: 옆으로 {:.2} m", p[0]);
+            assert!(p[2] > -spec.length / 2. && p[2] < spec.length * 2.5, "{code}: 앞뒤로 {:.2} m", p[2]);
+        }
+        // 0.2초 안에는 자세를 새로 잡지 않고 차와 함께 옮긴다.
+        let models = screen.models.len();
+        people.update(&spec, &train(2.), 20., &sight(0.1, 5., true), &mut screen);
+        assert_eq!(people.places().collect::<Vec<_>>(), all);
+        assert_eq!(screen.models.len(), models);
+        people.update(&spec, &train(4.), 20., &sight(0.4, 200., true), &mut screen);
+        assert_eq!(people.places().count(), 0, "{code}: 멀리 있음");
+        people.update(&spec, &train(0.), 0., &sight(1., 5., true), &mut screen);
+        assert!(people.places().count() > 12);
+        people.update(&spec, &train(0.), 0., &sight(2., 5., false), &mut screen);
+        assert_eq!(people.places().count(), 0, "{code}: 끔");
+        people.dispose(&mut screen);
+        assert!(screen.models.iter().all(Option::is_none), "{code}");
+    }
 }

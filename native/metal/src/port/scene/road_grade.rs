@@ -15,7 +15,7 @@ use super::seoul_bridges::metro_deck_level;
 use super::stations::hall_stands::plain_halls;
 use super::subway_entrances::to_entrance;
 use super::teal_overpass::{TEAL_DEPTH, teal_span};
-use super::underpass::{Trench, buried, mouth_level, trenches};
+use super::underpass::{LOW, Trench, buried, headroom, mouth_level, sinks, trenches};
 use super::ttukseom::ttukseom_road_level;
 use crate::course::Course;
 use crate::js;
@@ -410,14 +410,16 @@ impl RoadGrade {
     fn beneath_rails(&self, r: &Road, roof: f64) -> Edge {
         // 천장과 그 위의 흙에 더 내줄 깊이. 어림이다.
         const MORE: f64 = 0.55;
+        // 버스가 지나지 못하는 낮은 굴은 그만큼 얕다.
+        let more = MORE - (LOW - headroom(r));
         let length = r.length();
         let bed = self.tracks.below((r.x + r.u) / 2., (r.z + r.v) / 2., r.width, length, -js::atan2(r.u - r.x, r.v - r.z));
         let mut cap = f64::INFINITY;
         if roof != f64::NEG_INFINITY {
-            cap = roof - under(&self.course) - MORE;
+            cap = roof - under(&self.course) - more;
         }
         if bed != f64::NEG_INFINITY {
-            cap = js::min(cap, bed - DOWN - MORE);
+            cap = js::min(cap, bed - DOWN - more);
         }
         let level = |x: f64, z: f64| mouth_level(&*self.ground, r, x, z).unwrap_or(0.);
         let (a, b) = (level(r.x, r.z), level(r.u, r.v));
@@ -485,10 +487,14 @@ impl RoadGrade {
             })
             .collect();
         let tilts: Vec<f64> = ids.iter().zip(&edges).map(|(id, edge)| self.tilt(&self.roads[*id], edge, self.solved[id])).collect();
-        if lifts.iter().all(Option::is_none) && tilts.iter().all(|y| *y == 0.) {
+        let sinks = sinks(self, &ids);
+        if lifts.iter().chain(&sinks).all(Option::is_none) && tilts.iter().all(|y| *y == 0.) {
             return;
         }
-        for ((edge, lift), tilt) in edges.iter_mut().zip(lifts).zip(tilts) {
+        for (((edge, lift), tilt), sink) in edges.iter_mut().zip(lifts).zip(tilts).zip(sinks) {
+            if let Some(y) = sink {
+                edge.ends.iter_mut().for_each(|p| p.cap = js::min(p.cap, y));
+            }
             if tilt > 0. {
                 edge.ends.iter_mut().for_each(|p| p.cap -= tilt);
             }

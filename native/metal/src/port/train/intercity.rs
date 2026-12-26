@@ -33,7 +33,7 @@ pub enum CarModel {
     /// A Jacobs bogie belongs to the front of each trailer in its local
     /// orientation. The two reversed half-sets meet at one extra shared bogie.
     Centre { san: bool },
-    Emu { dragon: bool, cab: bool, pickup: bool },
+    Emu { dragon: bool, cab: bool, pickup: bool, turned: bool },
     Locomotive,
     Coach,
     Tail,
@@ -62,7 +62,7 @@ impl CarModel {
                 trailer(m, san, false, false);
                 m.bogie(9.35)
             }
-            Self::Emu { dragon, cab, pickup } => super::emu_ktx::car(m, dragon, cab, pickup),
+            Self::Emu { dragon, cab, pickup, turned } => super::emu_ktx::car(m, dragon, cab, pickup, turned),
             Self::Locomotive => conventional::locomotive(m),
             Self::Coach => conventional::coach(m),
             Self::Tail => conventional::tail(m),

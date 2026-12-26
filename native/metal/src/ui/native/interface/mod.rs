@@ -18,7 +18,7 @@ use crate::{
     edit::{Clock, Edit, Key, Line, Part},
     names::{self, Ask, Names},
     prefs::{LIGHTS, MANUAL, Prefs, QUALITIES, WEATHERS, valid_time},
-    sheet::{self, NamesSheet, Popup, Search, Settings, Sheet, Table, chart_size},
+    sheet::{self, stations::{self, Place}, NamesSheet, Popup, Search, Settings, Sheet, Table, chart_size},
     start::{
         self, Space, Start,
         catalog::{self, Catalog, LINE_ONE_CARS, Pick},
@@ -72,6 +72,8 @@ pub enum Request {
     /// Go on with the trip that was cut short, or forget it.
     GoOn,
     Forget,
+    /// Straight to the station with this number, see [`Place::index`].
+    GoTo(usize),
     CancelLoading,
     /// A control of the trip goes down and up. `Tap` comes between them when
     /// the pointer is still there.
@@ -122,10 +124,20 @@ enum Screen {
 }
 enum Open {
     Search { line: Line, found: Vec<(usize, usize)> },
+    Stations(Box<Move>),
     Settings(Scenery),
     Names(Box<names::Sheet>),
     Help,
     Trains(Box<Trains>),
+}
+/// Where a passenger can go, and what the sheet for it shows.
+struct Move {
+    places: Vec<Place>,
+    about: String,
+    color: String,
+    line: Line,
+    found: Vec<usize>,
+    chosen: Option<usize>,
 }
 /// What the two fields for the time of the scenery show. They keep it while
 /// the sheet is open, also where the settings could not follow.
@@ -271,6 +283,10 @@ pub struct Interface {
     toast: Option<(String, f64)>,
     /// Until when an example shows the height of subtitles.
     sample: f64,
+    /// The same for the lever while its size changes.
+    lever_sample: f64,
+    /// And for the buttons to walk and fly.
+    pad_sample: f64,
     /// The list for the control room is open in a large window, with the
     /// reports or without.
     talk: Option<bool>,
@@ -389,6 +405,8 @@ impl Interface {
             rest: None,
             toast: None,
             sample: 0.,
+            lever_sample: 0.,
+            pad_sample: 0.,
             talk: None,
             clicks: (f64::NEG_INFINITY, 0, 0.),
             shift: false,
@@ -547,6 +565,18 @@ impl Interface {
         let time = self.prefs.fixed_time().map_or_else(|| self.today(), str::to_owned);
         self.sheet(Open::Settings(Scenery { time, light: self.light() }));
     }
+    /// Offer the stations of the line to a passenger, with the one that has
+    /// this number already chosen. `about` is the line and where the train goes.
+    pub fn stations(&mut self, places: Vec<Place>, about: String, color: String, to: Option<usize>) {
+        let chosen = to.and_then(|to| places.iter().position(|p| p.index == to)).filter(|&i| !places[i].here);
+        let middle = chosen.or_else(|| places.iter().position(|p| p.here));
+        let row = stations::row(self.space.small());
+        let (seen, all) = (stations::visible(&self.space), row * places.len() as f32);
+        let found = (0..places.len()).collect();
+        self.sheet(Open::Stations(Box::new(Move { places, about, color, line: Line::default(), found, chosen })));
+        let top = middle.map_or(0., |i| (i as f32 + 0.5) * row - seen / 2.);
+        self.scrolls.insert(Act::Results, top.clamp(0., (all - seen).max(0.)).round());
+    }
     /// Open the sheet for names and marks, or bring the open one up to date.
     pub fn show_names(&mut self) {
         if !matches!(self.open, Some(Open::Names(_))) {
@@ -679,6 +709,7 @@ impl Interface {
     fn line(&self) -> Option<&Line> {
         match (self.focus?, self.open.as_ref()?) {
             (Focus::Query, Open::Search { line, .. }) => Some(line),
+            (Focus::Query, Open::Stations(m)) => Some(&m.line),
             (Focus::Word(word), Open::Names(sheet)) => Some(sheet.line(word)),
             _ => None,
         }
@@ -686,6 +717,7 @@ impl Interface {
     fn line_mut(&mut self) -> Option<&mut Line> {
         match (self.focus?, self.open.as_mut()?) {
             (Focus::Query, Open::Search { line, .. }) => Some(line),
+            (Focus::Query, Open::Stations(m)) => Some(&mut m.line),
             (Focus::Word(word), Open::Names(sheet)) => Some(sheet.line_mut(word)),
             _ => None,
         }
@@ -702,6 +734,13 @@ impl Interface {
                     *found = self.catalog.search(&now);
                     self.scrolls.remove(&Act::Results);
                 }
+                (Some(Focus::Query), Some(Open::Stations(m))) => {
+                    m.found = stations::find(&m.places, &now);
+                    // Whoever types a whole name has chosen it.
+                    let only = if let [one] = m.found[..] { Some(one) } else { None };
+                    m.chosen = only.filter(|&i| !m.places[i].here).or(m.chosen.filter(|i| m.found.contains(i)));
+                    self.scrolls.remove(&Act::Results);
+                }
                 (Some(Focus::Word(word)), _) => self.requests.push(Request::Names(Ask::Word(word, now))),
                 _ => (),
             }
@@ -711,6 +750,7 @@ impl Interface {
     fn query(&self) -> String {
         match &self.open {
             Some(Open::Search { line, .. }) => line.shown(),
+            Some(Open::Stations(m)) => m.line.shown(),
             _ => String::new(),
         }
     }
@@ -733,7 +773,8 @@ impl Interface {
         let s = self.small.as_mut().filter(|s| s.shown)?;
         let at = s.hud.elapse(now)?;
         self.requests.extend(std::mem::take(&mut s.hud.commands).into_iter().map(Request::Touch));
-        Some(at)
+        // A finger may have waited since before the last frame.
+        Some(at.max(self.now))
     }
     /// Draw a frame. `now` in milliseconds of a clock which never runs back,
     /// `clock` the time of day in seconds. Returns the parts of the picture
@@ -838,12 +879,17 @@ impl Interface {
         if let Some(small) = &mut self.small {
             match view.filter(|v| self.screen == Screen::Trip && v.trip.fault.is_none()) {
                 Some(v) => {
+                    small.hud.fit(self.prefs.lever(), self.prefs.pad_size / 100.);
+                    if self.layered || self.open.is_some() {
+                        small.hud.halt();
+                    }
                     small.hud.update(v.journey, v.trip, v.scene, now);
                     self.requests.extend(std::mem::take(&mut small.hud.commands).into_iter().map(Request::Touch));
                     small.trip = Some(v.trip.clone());
                     small.shown = true;
                 }
                 None => {
+                    small.hud.halt();
                     if std::mem::take(&mut small.shown) {
                         small.hud.blank();
                     }
@@ -883,7 +929,7 @@ impl Interface {
         if self.space.touch {
             ui.tree.grid = 1.;
         }
-        let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare: self.small.is_some(), layer: Some(Layer::Incident), scroll: None, board: 0., touch: self.space.touch, insets: self.space.insets, message: 0., mute_radio: true, sample: false, talk: None };
+        let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare: self.small.is_some(), layer: Some(Layer::Incident), scroll: None, board: 0., touch: self.space.touch, insets: self.space.insets, message: 0., mute_radio: true, sample: false, talk: None, lever: None };
         let mut tree = desk::build(ui, self.window, &show).0.tree;
         tree.place(width, height);
         self.painter.prepare(&tree, f64::from(scale), [self.surface.width as i32, self.surface.height as i32]);
@@ -928,6 +974,14 @@ impl Interface {
         Some((&mut s.hud, s.trip.as_ref()?))
     }
 
+    /// Where the lever and the buttons to walk are, or would be in a trip.
+    fn thumbs(&self) -> Option<(touch::Lever, touch::pad::Sample)> {
+        let Window { width, height, scale } = self.window;
+        let (lever, pad, lefty) = (self.prefs.lever(), self.prefs.pad_size / 100., self.prefs.lefty);
+        let screen = touch::Screen { lever, pad, ..touch::Screen::new(width, height, scale, self.space.insets) };
+        self.space.touch.then(|| (touch::Lever::new(&screen, lefty), touch::pad::Sample::new(&screen, lefty)))
+    }
+
     /// Returns whether the map needs another picture.
     fn measure_map(&mut self) -> bool {
         let Some((area, controls)) = start::map_place(&self.tree) else { return false };
@@ -967,6 +1021,7 @@ impl Interface {
             tree.nodes.last().map_or(0., |n| n.area()[1] + n.area()[3])
         });
 
+        let (lever, pad) = self.thumbs().unzip();
         let mut ui = Ui::new(BLOCK.width(width).height(height), &mut self.hands, scale);
         if self.space.touch {
             ui.tree.grid = 1.;
@@ -975,7 +1030,7 @@ impl Interface {
         match (&self.screen, view) {
             (Screen::Trip, Some(v)) => {
                 let bare = self.small.is_some();
-                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets, message, mute_radio: !self.prefs.radio_captions, sample: self.now < self.sample, talk: self.talk };
+                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets, message, mute_radio: !self.prefs.radio_captions, sample: self.now < self.sample, talk: self.talk, lever: lever.map(|l| l.area) };
                 let (next, list, said) = desk::build(ui, self.window, &show);
                 (ui, center, spoken) = (next, list.filter(|_| show.scroll.is_none()), said);
             }
@@ -1035,6 +1090,18 @@ impl Interface {
                     found,
                     scroll: offset(Act::Results),
                 }),
+                Open::Stations(m) => Sheet::Stations(stations::Stations {
+                    places: &m.places,
+                    found: &m.found,
+                    about: &m.about,
+                    color: &m.color,
+                    text: &query,
+                    caret: focus.then(|| (m.line.caret(), lit)),
+                    marked: m.line.marked().filter(|_| focus),
+                    focus,
+                    chosen: m.chosen,
+                    scroll: offset(Act::Results),
+                }),
                 Open::Settings(scenery) => {
                     on = self.prefs.on(self.voiced);
                     settings = Settings {
@@ -1048,7 +1115,16 @@ impl Interface {
                         fall: self.prefs.falls().then(|| (self.prefs.bar(Bar::Fall), (self.falling)(&self.prefs.weather, self.prefs.fall))),
                         radio: self.prefs.loud(),
                         lift: self.prefs.caption_lift,
-                        touch: self.space.touch,
+                        lever: lever.map(|l| {
+                            let size = self.prefs.lever_size;
+                            let words = if l.cut { format!("{size}% · 화면에 맞춤") } else { format!("{size}%") };
+                            ([self.prefs.bar(Bar::Lever), self.prefs.bar(Bar::LeverPlace)], words)
+                        }),
+                        pad: pad.as_ref().map(|p| {
+                            let size = self.prefs.pad_size;
+                            let words = if p.cut { format!("{size}% · 화면에 맞춤") } else { format!("{size}%") };
+                            (self.prefs.bar(Bar::Pad), words)
+                        }),
                     };
                     Sheet::Settings(&settings)
                 }
@@ -1118,6 +1194,12 @@ impl Interface {
         if let Some(bar) = bar {
             ui.add(bar, |_| ());
         }
+        if let Some(l) = lever.filter(|_| self.now < self.lever_sample && self.open.is_some()) {
+            sheet::lever(&mut ui, &l);
+        }
+        if let Some(p) = pad.filter(|_| self.now < self.pad_sample && self.open.is_some()) {
+            sheet::pad(&mut ui, &p);
+        }
         let mut tree = ui.tree;
         self.hands.tint(&mut tree);
         tree.place(width, height);
@@ -1169,8 +1251,9 @@ impl Interface {
     fn today(&self) -> String {
         crate::touch::reading::clock(self.clock)[..5].to_owned()
     }
-    /// The next event of a finger is of this time in milliseconds. Only the
-    /// time between them counts. Without it they are of the last frame.
+    /// The next event of a finger is of this time, on the clock of the frames.
+    /// Without it they are of the last frame, which may be long ago when the
+    /// picture stood still.
     pub fn moment(&mut self, ms: f64) {
         self.moment = Some(ms);
     }
@@ -1210,6 +1293,9 @@ impl Interface {
             Event::Blur => {
                 self.blur();
                 self.release();
+                if let Some(small) = &mut self.small {
+                    small.hud.halt();
+                }
                 (self.hands.over, self.mouse) = (None, None);
                 false
             }
@@ -1446,7 +1532,7 @@ impl Interface {
                 Phase::Up => touch::Kind::Up,
                 Phase::Cancel => touch::Kind::Cancel,
             };
-            let used = hud.pointer(&touch::Pointer { kind, id, x, y, time: now }, trip);
+            let used = hud.pointer(&touch::Pointer { kind, id, x, y, time }, trip);
             let under = hud.at(x, y);
             let over = under.is_some_and(|s| s.enabled && s.part != touch::Part::Panel);
             // A mouse is above them without a button, too.
@@ -1752,8 +1838,12 @@ impl Interface {
     fn slide_to(&mut self, bar: Bar, percent: f32) {
         if self.prefs.slide(bar, percent) {
             self.requests.push(Request::Prefs);
-            if bar == Bar::Captions {
-                self.sample = self.now + 2500.;
+            match bar {
+                Bar::Captions => self.sample = self.now + 2500.,
+                // Together they would hide the bars.
+                Bar::Lever | Bar::LeverPlace => (self.lever_sample, self.pad_sample) = (self.now + 2500., 0.),
+                Bar::Pad => (self.pad_sample, self.lever_sample) = (self.now + 2500., 0.),
+                _ => (),
             }
         }
     }
@@ -1991,6 +2081,7 @@ impl Interface {
         match self.open {
             None => "",
             Some(Open::Search { .. }) => "역 검색",
+            Some(Open::Stations(_)) => "역으로 이동",
             Some(Open::Settings(_)) => "환경 설정",
             Some(Open::Names(_)) => "이름과 마크",
             Some(Open::Help) => "조작 방법",
@@ -2122,6 +2213,7 @@ impl Interface {
     fn rows(&self) -> usize {
         match &self.open {
             Some(Open::Search { found, .. }) => found.len(),
+            Some(Open::Stations(m)) => m.found.len(),
             Some(Open::Trains(t)) => t.rows.len(),
             _ => 0,
         }
@@ -2155,6 +2247,7 @@ impl Interface {
         let (small, grid) = (self.space.small(), self.tree.grid);
         let (top, tall) = match &self.open {
             Some(Open::Search { found, .. }) => sheet::result_place(&self.catalog, found, row, small, grid),
+            Some(Open::Stations(_)) => (row as f32 * stations::row(small), stations::row(small)),
             _ => {
                 let tall = sheet::train_row_height(small, grid);
                 (self.above_trains() + row as f32 * tall, tall)
@@ -2320,6 +2413,11 @@ impl Interface {
                 {
                     self.choose(self.catalog.jump(self.pick, route, stop), true);
                     self.shut();
+                } else if let Some(Open::Stations(m)) = &mut self.open
+                    && let Some(&at) = m.found.get(usize::from(i))
+                    && !m.places[at].here
+                {
+                    m.chosen = Some(at);
                 }
             }
             Act::ZoomIn => self.map.scale(1.5),
@@ -2334,6 +2432,21 @@ impl Interface {
             Act::Done if matches!(self.open, Some(Open::Names(_))) => {
                 self.requests.push(Request::Names(Ask::Close));
                 self.settings();
+            }
+            Act::PlainSizes => {
+                if self.prefs.plain_sizes() {
+                    self.requests.push(Request::Prefs);
+                }
+                (self.lever_sample, self.pad_sample) = (self.now + 2500., self.now + 2500.);
+            }
+            Act::Go => {
+                if let Some(Open::Stations(m)) = &self.open
+                    && let Some(at) = m.chosen
+                {
+                    let to = m.places[at].index;
+                    self.shut();
+                    self.requests.push(Request::GoTo(to));
+                }
             }
             Act::CloseSheet | Act::Done => self.shut(),
             Act::Names => self.show_names(),

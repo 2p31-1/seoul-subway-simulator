@@ -89,7 +89,7 @@ impl Player {
     pub fn assemble(c: &Course, kit: &Surfaces, sim: &Simulation, net: &Arc<Network>) -> PlayerTrain {
         let booked = sim.plan.train.as_ref();
         let run = Run {
-            destination: sim.destination().into(),
+            destination: if sim.goes_round() { sim.plan.bound() } else { sim.destination() }.into(),
             number: booked.map(|t| t.number.clone()),
             type_: booked.map(|t| t.type_.clone()),
             calls: sim.calls.iter().map(|i| c.stations[*i].stop.clone()).collect(),

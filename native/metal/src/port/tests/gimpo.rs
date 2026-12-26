@@ -1,4 +1,7 @@
 //! 김포공항에서 맞은편 노선의 열차가 시각표대로 서고, 섬 쪽 문을 여는지 본다.
+mod drawn;
+
+use drawn::Leaves;
 use seoul_port::course::Course;
 use seoul_port::geom::Vector3;
 use seoul_port::scene::gimpo_trains::Across;
@@ -35,10 +38,17 @@ fn trains_of_both_lines_stand_at_the_shared_platforms() {
             let mid = c.place(st.d, st.side * 10.6 * c.layout_sign(st.d), 2.8);
             let eye = Vector3 { x: mid.x, y: mid.y, z: mid.z };
             let mut stood = [0; 3];
+            let leaves: Vec<Leaves> = across.roads.iter().map(|r| Leaves::new(&r.line.train)).collect();
             for t in 0..3600 {
                 across.update(&c, st.d, 0, 8. * 3600. + f64::from(t), eye);
                 let doors = across.doors(&c);
                 assert!(doors.iter().all(|(_, open)| (0. ..=1.).contains(open)));
+                // 목록의 차례는 길의 차례에서 서 있지 않은 것을 뺀 것이다.
+                let standing = across.roads.iter().zip(&leaves).filter(|(r, _)| r.shown.updated && r.shown.motion.standing);
+                for ((road, leaves), (p, open)) in standing.zip(&doors) {
+                    let away = if *open > 0. { leaves.away(&road.shown, *p, road.line.train.count as usize) } else { 0. };
+                    assert!(away < 0.8, "{key} {dir}: {} 열차가 승강장 반대쪽 문을 엶({away:.2} m)", road.line.code);
+                }
                 for (i, road) in across.roads.iter().enumerate() {
                     let m = &road.shown.motion;
                     if road.shown.updated && m.standing && m.left + m.right == 1. {
@@ -47,6 +57,10 @@ fn trains_of_both_lines_stand_at_the_shared_platforms() {
                     }
                 }
                 // 섬 쪽 옆면은 그 선로보다 승강장 가운데에 가깝다.
+                // 열린 문은 섬 쪽이다.
+                for road in &across.roads {
+                    assert!(!road.shown.updated || road.shown.faces([mid.x, mid.y, mid.z]), "{key} {dir}: 섬의 반대쪽 문이 열림");
+                }
                 for (p, _) in doors {
                     let away = (p[0] - mid.x).hypot(p[2] - mid.z);
                     assert!((8. ..9.8).contains(&away), "{key} {dir}: 가운데에서 {away:.2} m");

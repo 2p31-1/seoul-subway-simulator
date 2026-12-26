@@ -251,7 +251,7 @@ mod tests {
             for _ in 0..4000 * 20 {
                 sim.step(0.05);
                 sim.events.clear();
-                traffic.update(&c, sim.position, sim.elapsed, None, None);
+                traffic.update(&c, sim.plan.service.as_deref(), sim.position, sim.elapsed, None, None);
                 if let Some(list) = &mut intercity {
                     list.update(&sim.state(), &[], None);
                 }

@@ -4,7 +4,7 @@ use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use crate::scene::ballast::{ballast, track_bed};
-use crate::scene::catenary::{aerial, support, supports};
+use crate::scene::catenary::{aerial, support, supports_on};
 use crate::scene::geometry::{Batch, Sweep, P, P3};
 use crate::seoul::map::l1::{Pair, along_table, reference, seen, six, trunk_of, turns_at_guro};
 use crate::seoul::track_spacing::spacing;
@@ -479,7 +479,7 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
     if a <= office && office < z {
         yard_office(b, office, roads(office)[0]);
     }
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         // No portal crosses the glazed stairs of the station (guro_station.rs).
         // The fixings under its two buildings carry the wires there.
         let t = (d - origin) * c.dir;
