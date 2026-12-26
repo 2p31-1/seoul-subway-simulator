@@ -12,6 +12,7 @@ pub mod cheongnyangni_house;
 pub mod cheonmasan;
 pub mod chowol_hall;
 pub mod chowol_viaduct;
+pub mod chuncheon_west;
 pub mod dark_slabs;
 pub mod direction_boards;
 pub mod dongincheon;

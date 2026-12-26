@@ -1437,6 +1437,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         0xc7cdce
     } else if gyeongui {
         0xadb5b9
+    } else if let Some(edge) = super::stations::chuncheon_west::roof_edge(&c.line.code, &st.stop.code) {
+        edge
     } else if labels.korail {
         0x2e5986
     } else {
@@ -2861,6 +2863,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             let upper = plan_deck_hall(c, st, &hoegi_aprons(c, st, &under), lo, hi);
             if let Some(upper) = &upper {
                 deck_shell(b, st, lo, hi, upper, fascia);
+                super::stations::chuncheon_west::exit_two(b, st, lo, hi);
             }
             overpass(b, hall, lo, hi, fascia, false, hall_look(c, st), upper.as_deref());
             stair_tiers(b, st, &under, hall, upper.as_deref());
