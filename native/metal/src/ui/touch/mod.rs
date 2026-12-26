@@ -8,7 +8,7 @@
 //! [`TouchHud::commands`] in order. Times are in milliseconds of any clock
 //! that never runs back.
 mod draw;
-mod frame;
+pub mod frame;
 pub(crate) mod guide;
 mod icons;
 pub(crate) mod orders;
