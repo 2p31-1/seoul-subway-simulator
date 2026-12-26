@@ -159,10 +159,9 @@ const CARDS: [[&str; 4]; 3] = [
     ["#e9f2f8", "#2f74c0", "#1f5da8", "이온 음료"],
     ["#c8302a", "#ec7a4c", "#fff3e6", "따뜻한 커피"],
 ];
-/// Card, slots and flap. What is left clear shows the body of the machine.
-fn lower(p: &Pen, w: f64, _h: f64, seed: usize) {
+/// The card of the lower part. A tube behind it lights it (40348, 40397, 42969, 40330).
+fn card(p: &Pen, seed: usize) {
     let [ground, sweep, ink, words] = CARDS[seed % CARDS.len()];
-    round(p, "#aeb6b9", [36., 20., 306., 262.], 24.);
     p.save();
     p.begin_path();
     p.round_rect(43., 27., 292., 248., 18.);
@@ -177,6 +176,11 @@ fn lower(p: &Pen, w: f64, _h: f64, seed: usize) {
     p.fill();
     write(p, words, 189., 128., 46., 260., ink);
     p.restore();
+}
+/// Card, slots and flap. What is left clear shows the body of the machine.
+fn lower(p: &Pen, w: f64, _h: f64, seed: usize) {
+    round(p, "#aeb6b9", [36., 20., 306., 262.], 24.);
+    card(p, seed);
     // Price, notes, coins and the reader of cards.
     round(p, "#1b1d20", [370., 24., 86., 34.], 5.);
     rect(p, "#e2362c", 384., 34., 50., 14.);
@@ -274,12 +278,32 @@ fn sheet(b: &Batch, name: &str, size: [f64; 2], lit: Option<f64>, draw: impl FnO
     b.own_sign(key);
     key
 }
+/// The lower part, whose card shines by itself.
+fn front(b: &Batch, n: usize) -> Mat {
+    let name = format!("Drinks front {n}");
+    let key = mat(&name);
+    if !b.kit.has(key) {
+        let [w, h] = LOWER.map(|v| v * DOTS);
+        let map = Arc::new(canvas_map(w, h, |p, w, h| lower(p, w, h, n)));
+        let lit = Arc::new(canvas_map(w, h, |p, w, h| {
+            rect(p, "#000", 0., 0., w, h);
+            card(p, n);
+        }));
+        let glow = crate::geom::rgb(0.6, 0.6, 0.6);
+        b.kit.set(
+            &name,
+            Material { map: Some(map), emissive_map: Some(lit), emissive: glow, alpha_test: 0.5, roughness: 0.36, metalness: 0.04, ..Material::standard() },
+        );
+    }
+    b.own_sign(key);
+    key
+}
 /// Window and lower part of the usual front, for a machine that places them itself.
 pub fn fronts(b: &Batch, seed: usize) -> [Mat; 2] {
     let n = seed % 3;
     [
         sheet(b, &format!("Drinks window {n}"), WINDOW, Some(1.06), |p, w, h| window(p, w, h, n)),
-        sheet(b, &format!("Drinks front {n}"), LOWER, None, |p, w, h| lower(p, w, h, n)),
+        front(b, n),
     ]
 }
 /// The usual front on the plane `x` of a machine 1.84 m high and `wide` metres
