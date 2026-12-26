@@ -72,6 +72,9 @@ pub struct Roof {
     sky: Option<(usize, f64, usize)>,
     /// Continuous panel over the tracks between the two halves of the roof.
     crown: Option<u32>,
+    /// Half the width of the panes in the crown where they run along the track;
+    /// otherwise the last fifth of each bay is glazed from side to side.
+    lantern: Option<f64>,
     /// Paint of the edge over the tracks, where it differs from the gutter.
     rim: Option<u32>,
     pub wall: Option<f64>,
@@ -146,6 +149,7 @@ const fn roof(h: f64, shape: Shape, rib: Rib) -> Roof {
         hung: false,
         sky: None,
         crown: None,
+        lantern: None,
         rim: None,
         wall: None,
         windows: false,
@@ -233,7 +237,7 @@ fn gyeongchun(id: &str) -> Option<Roof> {
         "P136" => Roof { shaft: Some(0.28), machines: STEEL, hung: true, forks: true, booth: Some(0x2f5f95), ..roof(5.5, Vaulted(0., 7.75, 5.75, 0.75, 2.2), Rib::Truss) },
         "P137" => Roof { shaft: Some(0.24), machines: RED, hung: true, sky: Some((0, 2.2, 0)), arches: true, booth: Some(0x3f8d70), ..roof(5.5, Points(|e| vec![P(1.15, 7.5), P(e.near - 2.5, 7.32), P(e.near, 6.98), P((e.near + e.post) / 2., 6.72), P(e.post, 6.42), P((e.far + e.post) / 2., 6.3), P(e.far + 0.1, 6.2)]), Rib::Tube) },
         "P138" => Roof { shaft: Some(0.24), booth: Some(0x33517c), ..roof(4.95, Bent(5.02, 6., 5.02, 0.75), Rib::Beam) },
-        "P139" => Roof { machines: RED, booth: Some(0x4f8a7f), hung: true, crown: Some(0x7c9c4c), wall: Some(6.3), cladding: true, ..roof(5.75, Vaulted(1.1, 8.35, 6.35, 0.1, 1.), Rib::Beam) },
+        "P139" => Roof { machines: RED, booth: Some(0x4f8a7f), hung: true, crown: Some(0x7c9c4c), lantern: Some(0.6), tie: true, wall: Some(6.3), cladding: true, ..roof(5.75, Vaulted(3.2, 8.35, 6.35, 0.1, 1.), Rib::Beam) },
         "P140" => Roof { shaft: Some(0.28), machines: RED, booth: Some(0x7fae95), ..roof(5., Barrel(5.04, 1.1, 0.5), Rib::Beam) },
         _ => return None,
     })
@@ -359,6 +363,24 @@ pub fn canopy_edges(c: &Course, st: &Platform, left: f64, right: f64) -> Option<
     let inner = if row.crown.is_some() { 0. } else { line[row.open][0] };
     let [p, q] = [inner, line[line.len() - 1][0]].map(|q| axis + s * q);
     Some([js::min(p, q), js::max(p, q)])
+}
+
+/// One bay of the green sheets over the tracks at Namchuncheon, with a narrow pane
+/// along the middle that ends just past a frame (photographs 31618, 2015 and 26759).
+/// The frame stands halfway along the bay. Widths and lengths are estimates.
+fn lantern(b: &Batch, [d, step]: [f64; 2], [q, y, w]: [f64; 3], color: u32, centre: &dyn Fn(f64) -> f64) {
+    let top = |x: f64| P(x, y + 0.12 * (1. - js::abs(x) / q));
+    let sheet = |from: f64, to: f64, line: &[ProfilePoint]| {
+        let sweep = Sweep { shift: Some(centre), lum: Some(&|_, _, _| 1.5), ..Sweep::default() };
+        b.sweep_with(ROOF_DECK, d + from * step, d + to * step, line, color, 0.8, 3.2, sweep);
+    };
+    sheet(0.1, 0.5, &[top(-q), top(0.), top(q)]);
+    for [from, to] in [[0., 0.1], [0.5, 1.]] {
+        sheet(from, to, &[top(-q), top(-w)]);
+        sheet(from, to, &[top(w), top(q)]);
+        let sweep = Sweep { shift: Some(centre), ..Sweep::default() };
+        b.sweep_with(Mat::GLASS, d + from * step, d + to * step, &[top(-w), top(0.), top(w)], 0xe6ece8, 1., 3.2, sweep);
+    }
 }
 
 fn level(line: &[ProfilePoint], q: f64) -> f64 {
@@ -556,6 +578,10 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 let step = (v - u) / n;
                 for j in js::range(0., n) {
                     let d = u + j * step;
+                    if let Some(w) = row.lantern {
+                        lantern(b, [d, step], [q, y, w], crown, &centre);
+                        continue;
+                    }
                     b.sweep_with(
                         Mat::BASE,
                         d,
