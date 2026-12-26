@@ -135,9 +135,14 @@ pub const BESIDE: &[(&str, &[&str])] =
     &[("K1", &["Kc", "Kf", "KfG", "K7", "K1G"]), ("K7", &["K1"]), 
     // 줄기를 따르는 곳에서도 상행은 제 선형에서 옆 노선을 찾을 때가 있다.
     ("K1S", &["K1D", "Kc", "Kf", "KfG", "K7", "K4", "K1G"]), ("K1D", &["K1S", "Kc", "Kf", "KfG", "K7", "K4", "K1G"]), ("K1G", &["K1S"])];
-/// 영등포 5번을 떠난 한 선로가 급행 하행에 닿고, 거기서 상행으로 갈라지는 자리. 영등포에서 하행으로 잰
-/// 거리이고 OSM의 선로에서 읽었다.
-const SHUTTLE_CROSS: [Pair; 2] = [[505., 690.], [688., 772.]];
+/// 영등포 5번을 떠난 한 선로가 본선 상행으로 가는 선로(CALL_IN)에서 갈라져 급행 하행에 닿기까지 옮겨 간 몫.
+/// 영등포에서 하행으로 잰 거리이고 OSM 315166256에서 쟀다. 두 끝의 분기기는 둥글렸다.
+const SHUTTLE_OUT: [Pair; 14] = [
+    [538., 0.], [548., 0.008], [558., 0.045], [566., 0.1], [574., 0.16], [582., 0.23], [598., 0.37], [614., 0.51],
+    [630., 0.67], [646., 0.825], [654., 0.9], [662., 0.955], [670., 0.988], [680., 1.],
+];
+/// 거기서 상행으로 건너가는 자리.
+const SHUTTLE_CROSS: Pair = [688., 772.];
 /// 광명셔틀. 영등포 5번에서 급행 선로로 나와 구로에서 9번과 5번 승강장 앞으로 갈라진다.
 pub fn shuttle(c: &Course, d: f64) -> Pair {
     if let Some(g) = guro_layout(c, d).filter(|_| past_guro(c, d) > -700.) {
@@ -146,12 +151,12 @@ pub fn shuttle(c: &Course, d: f64) -> Pair {
     let roads = fast(c, d);
     let Some(st) = c.stations.iter().find(|s| s.stop.code == "139") else { return roads };
     let t = (d - st.d) * c.dir;
-    let [[a, b], [e, f]] = SHUTTLE_CROSS;
+    let [e, f] = SHUTTLE_CROSS;
     if t >= f {
         return roads;
     }
-    let single = yeongdeungpo_layout(c, st, st.d + js::max(-474.9, js::min(474.9, d - st.d)))[4];
-    let down = mix(single, roads[0], smoothstep(a, b, t));
+    let single = if t > CALL_ROAD[0] { calling_line(c, d)[1] } else { yeongdeungpo_layout(c, st, st.d + js::max(-474.9, js::min(474.9, d - st.d)))[4] };
+    let down = mix(single, roads[0], along_table(&SHUTTLE_OUT, t));
     [down, mix(down, roads[1], smoothstep(e, f, t))]
 }
 /// 구로 북쪽에서 9번과 5번. 두 선로는 구내에서 급행의 하행과 상행에 합쳐진다.
@@ -208,7 +213,7 @@ pub fn shuttle_south(c: &Course, d: f64) -> Pair {
 /// 자리를 가로지르고, 뒤에서는 모형(guro_junction.rs)이 그려 `neighbour_roads`에는 없다.
 pub fn shuttle_axes(c: &Course, d: f64) -> Vec<f64> {
     if c.line.shared && c.line.code == "K1" && c.track.lane.is_none() {
-        let leaves = |s: &Platform| s.stop.code == "139" && (d - s.d) * c.dir >= SHUTTLE_CROSS[0][0];
+        let leaves = |s: &Platform| s.stop.code == "139" && (d - s.d) * c.dir >= SHUTTLE_OUT[0][0];
         return if past_guro(c, d) < 0. && c.stations.iter().any(leaves) { shuttle(c, d).to_vec() } else { vec![] };
     }
     if !c.line.shared || !matches!(&*c.line.code, "K1S" | "K1D") {
