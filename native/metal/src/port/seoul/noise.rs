@@ -660,7 +660,7 @@ pub(super) fn find(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run], co
                 runs = super::noise_again::again(key, from, to, runs);
             }
             for (start, end, side, style) in runs {
-                let (x, y) = (centre(c, a), centre(c, b));
+                let [x, y] = [a, b].map(|p| super::noise_again::middle(c, p).unwrap_or_else(|| centre(c, p)));
                 let at = |f: f64| x + (y - x) * f;
                 let first = js::max(p.d, js::min(x, y)) + p.half + 6.;
                 let last = js::min(q.d, js::max(x, y)) - q.half - 6.;
