@@ -106,6 +106,7 @@ pub fn platform(b: &Batch, id: &str, side: &Side) {
         "516" => foot_stone(b, side, 0x706d66),
         "520" => foot_stone(b, side, 0x8b8a85),
         "524" => dark_sheets(b, side),
+        "547" => teal_beams(b, side),
         "558" => {
             wall_cove(b, side);
             relief(b, side);
@@ -190,6 +191,90 @@ pub fn both_ways(b: &Batch, st: &Platform, [d, x, h]: [f64; 3], ceiling: f64, cl
         b.box_(Mat::STEEL, d, x + off * wide, (ceiling + h + high / 2.) / 2., 0.035, ceiling - h - high / 2., 0.035, 0x232528);
     }
     true
+}
+/// Before the stairs of Cheonho the ceiling is open: teal steel beams across the
+/// platform with tubes between them (5493, 24636, 41446, 41447). How far it
+/// goes is an estimate.
+fn teal_beams(b: &Batch, side: &Side) {
+    const STEP: f64 = 1.2;
+    // The stairs start 9.5 m before the middle, behind their two piers.
+    let (u, v) = (js::max(side.a + 1., side.centre - 9.5 - 8.), side.centre - 9.5 - 0.7);
+    if v - u < 2. * STEP {
+        return;
+    }
+    // The strip of sheets along the doors stays.
+    let (p, q) = (side.x + side.sign * 0.06, side.x + side.sign * 4.7);
+    let (mid, wide) = ((p + q) / 2., js::abs(q - p));
+    let top = side.floor + side.ceiling - 0.06;
+    b.sweep(Mat::BASE, u, v, &[P(js::min(p, q), top), P(js::max(p, q), top)], 0x1d2430, 1., 3.2);
+    for d in [u, v] {
+        b.box_(Mat::PAINT, d, mid, top - 0.1, wide, 0.32, 0.06, 0x2a5c62);
+    }
+    for d in js::upto(u + STEP / 2., v - 0.3, STEP) {
+        b.box_(Mat::PAINT, d, mid, top - 0.1, wide, 0.2, 0.1, 0x2a5c62);
+        b.box_(Mat::PAINT, d, mid, top - 0.21, wide, 0.03, 0.4, 0x2f6a70);
+        if d + STEP / 2. < v - 0.2 {
+            for o in [-0.25, 0.25] {
+                b.box_(Mat::LAMP, d + STEP / 2., mid + o * wide, top - 0.05, 1.3, 0.04, 0.1, 0xf4f3ea);
+            }
+        }
+    }
+}
+/// Tall map of the line round the columns of Gwanghwamun, read along the
+/// platform (860, 19151, 30065). The names of the stops, too small to read
+/// there, are short strokes. Which columns have one is an estimate.
+pub fn column_map(b: &Batch, id: &str, i: f64, [d, x, f]: [f64; 3], radius: f64) {
+    const SIZE: [f64; 2] = [640., 1024.];
+    if WEB_LOOK || !b.course.line.code.starts_with("K5") || id != "533" || i % 4. != 0. {
+        return;
+    }
+    const NAME: &str = "Gwanghwamun column map";
+    let key = mat(NAME);
+    if !b.kit.has(key) {
+        b.kit.sign(NAME, &Arc::new(canvas_map(SIZE[0], SIZE[1], |p, _, _| paint_map(p))), 0.9);
+    }
+    b.own_sign(key);
+    let r = radius + 0.012;
+    let tall = js::min(1.95, r * WRAP_ANGLE * SIZE[1] / SIZE[0]);
+    for yaw in [0., PI] {
+        b.wrap(Mat::STEEL, d, x, f + 0.45 + tall / 2., r - 0.003, tall + 0.03, yaw, 0xe6e6e3);
+        b.wrap(key, d, x, f + 0.45 + tall / 2., r, tall, yaw, 0xffffff);
+    }
+}
+fn paint_map(p: &Pen) {
+    let fill = |color: u32, x: f64, y: f64, w: f64, h: f64| {
+        p.set_fill_style(hex(color));
+        p.fill_rect(x, y, w, h);
+    };
+    const LINE: u32 = 0x5a3aa0;
+    // White like the shaft, so that the sheet looks narrower than the wrap.
+    fill(0xf4f4f1, 0., 0., 640., 1024.);
+    p.save();
+    p.translate(64., 0.);
+    fill(0x1d1d20, 0., 0., 512., 84.);
+    for (s, name) in [(-1., "방화"), (1., "하남검단산·마천")] {
+        let x = 256. + s * 128.;
+        arrow(p, x + s * 104., 42., s, 34., WHITE);
+        text(p, name, x - s * 12., 42., 30., 160., WHITE, 600, false);
+    }
+    // One road to the west. To the east it parts in two.
+    fill(LINE, 122., 130., 12., 850.);
+    fill(LINE, 372., 520., 12., 460.);
+    fill(LINE, 322., 508., 112., 12.);
+    for x in [322., 422.] {
+        fill(LINE, x, 130., 12., 390.);
+    }
+    let stops = |x: f64, from: f64, to: f64, side: f64| {
+        for y in js::upto(from, to, 34.) {
+            fill(0xffffff, x - 5., y - 5., 10., 10.);
+            fill(0x8b8b90, if side < 0. { x - 74. } else { x + 16. }, y - 4., 58., 8.);
+        }
+    };
+    stops(128., 150., 970., 1.);
+    stops(378., 560., 970., 1.);
+    stops(328., 150., 490., -1.);
+    stops(428., 150., 490., 1.);
+    p.restore();
 }
 fn foot_stone(b: &Batch, side: &Side, color: u32) {
     let (p, q) = (side.x + side.sign * 0.02, side.x + side.sign * 0.32);
@@ -310,6 +395,7 @@ mod tests {
         let (a, z) = (stop("523", "영등포구청", "Yeongdeungpo-gu Office"), stop("525", "신길", "Singil"));
         for side in [-1., 1.] {
             (market_board(&stop("524", "영등포시장", "Yeongdeungpo Market")).paint)(&Pen::new(960., 480.), side, Some(&a), Some(&z));
+            paint_map(&Pen::new(640., 1024.));
             for (prev, next) in [(Some(&a), None), (None, Some(&a))] {
                 (terminal_board(&stop("P555", "마천", "Macheon")).paint)(&Pen::new(960., 480.), side, prev, next);
             }

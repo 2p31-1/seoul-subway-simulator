@@ -3550,6 +3550,9 @@ impl Core {
                 if round && i % 4. == 2. && !WEB_LOOK {
                     way_sheets(b, &self.c.line.code, &st.stop.code, d, x, f, radius, delta);
                 }
+                if round && aside {
+                    super::stations::k5_walls::column_map(b, &st.stop.code, i, [d, x, f], radius);
+                }
                 if round && i % 2. == 0. {
                     super::stations::line1_east_sites::roses(b, &st.stop.code, [d, x, f], radius, delta);
                 }

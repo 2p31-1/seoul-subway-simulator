@@ -48,6 +48,7 @@ pub(super) fn hall(b: &Batch, id: &str, upper: &Upper) {
         // 24297, 24298. Of the two below 29704, 53966 and 32833.
         "529" => belt(b, upper, [1.9, 2.1], 0xd58a4a),
         "531" | "535" => belt(b, upper, [1.95, 2.15], 0x2f9a5f),
+        "538" => squares(b, upper),
         // 19150. Older photographs show another ceiling.
         "547" => truss(b, upper, 0x7d7468, Some(0x24201d)),
         // 26499, 32631, 33943.
@@ -150,6 +151,24 @@ fn coves(b: &Batch, upper: &Upper) {
         for x in [left + 0.4, mid, right - 0.4] {
             b.pole(Mat::LAMP, d, x, lid - 0.008, 0.08, 0.016, 0xfff8ea);
         }
+    }
+}
+/// Dark joints between the square sheets of the ceiling of Singeumho (26803,
+/// 31663, 31664).
+fn squares(b: &Batch, upper: &Upper) {
+    const SHEET: f64 = 0.6;
+    const JOINT: u32 = 0x6e5a4c;
+    let hall = upper.hall;
+    if hall.tall.is_some() || hall.high.is_some() {
+        return;
+    }
+    let (u, v, left, right) = (hall.a + 0.1, hall.z - 0.1, hall.left + 0.05, hall.right - 0.05);
+    let y = upper.top - 0.004;
+    for d in js::upto(u + SHEET, v, SHEET) {
+        b.box_(Mat::BASE, d, (left + right) / 2., y, right - left, 0.008, 0.02, JOINT);
+    }
+    for x in js::upto(left + SHEET, right, SHEET) {
+        b.box_(Mat::BASE, (u + v) / 2., x, y, 0.02, 0.008, v - u, JOINT);
     }
 }
 /// Steel tubes in two square nets with slanting ones between them, over the
