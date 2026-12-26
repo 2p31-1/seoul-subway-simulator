@@ -476,6 +476,13 @@ impl Batch {
             g.indices.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
         });
     }
+    /// A `quad` on a floor, turned face up whichever way round its corners go.
+    /// Floors are drawn from above only.
+    pub fn floor_quad<'a>(&self, key: Mat, [p, q, r, s]: [Vector3; 4], color: impl Into<Shade<'a>>, tile: f64) {
+        let up = (q.z - p.z) * (s.x - p.x) - (q.x - p.x) * (s.z - p.z);
+        let [p, q, r, s] = if up < 0. { [q, p, s, r] } else { [p, q, r, s] };
+        self.quad(key, p, q, r, s, color, tile);
+    }
     /// `quad` with its own place on the picture for every corner, so that a
     /// pattern runs on across neighbouring quads.
     pub fn quad_uv<'a>(&self, key: Mat, corners: [(Vector3, [f64; 2]); 4], color: impl Into<Shade<'a>>) {

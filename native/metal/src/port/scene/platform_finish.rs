@@ -2072,7 +2072,7 @@ pub fn toned_way(b: &Batch, doors: &[f64], from: f64, x: f64, to: f64, f: f64, t
     }
     let (h, turn) = (f + 0.018, x - js::sign(x - from) * 0.15);
     let p = |d: f64, x: f64| b.coord(d, x, h);
-    b.quad(Mat::RIBS, p(door - 0.15, from), p(door + 0.15, from), p(door + 0.15, turn), p(door - 0.15, turn), tone, 0.3);
+    b.floor_quad(Mat::RIBS, [p(door - 0.15, from), p(door + 0.15, from), p(door + 0.15, turn), p(door - 0.15, turn)], tone, 0.3);
     let strip = [P(x - 0.15, h), P(x + 0.15, h)];
     b.sweep(Mat::BUMPS, door - 0.15, door + 0.15, &strip, tone, 0.3, 3.2);
     b.sweep(Mat::RIBS, door + 0.15, to, &strip, tone, 0.3, 3.2);

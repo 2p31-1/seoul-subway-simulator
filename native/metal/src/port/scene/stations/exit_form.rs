@@ -207,12 +207,9 @@ pub const RISER: f64 = 0.155;
 pub fn studs(b: &Batch, at: &dyn Fn(f64, f64) -> Vector3, [u0, u1]: [f64; 2], [v0, v1]: [f64; 2]) {
     b.quad(Mat::BUMPS, at(u0, v1), at(u1, v1), at(u1, v0), at(u0, v0), GUIDE, 0.3);
 }
-/// A flat piece of guide blocks, turned face up whichever way it was drawn. U
-/// runs along the first side.
-pub fn guide_blocks(b: &Batch, key: Mat, [p, q, r, s]: [Vector3; 4]) {
-    let up = (q.z - p.z) * (s.x - p.x) - (q.x - p.x) * (s.z - p.z);
-    let [p, q, r, s] = if up < 0. { [q, p, s, r] } else { [p, q, r, s] };
-    b.quad(key, p, q, r, s, GUIDE, 0.3);
+/// A flat piece of guide blocks in the open.
+pub fn guide_blocks(b: &Batch, key: Mat, corners: [Vector3; 4]) {
+    b.floor_quad(key, corners, GUIDE, 0.3);
 }
 /// Shade over the print of the guide blocks in the open.
 pub const GUIDE: u32 = 0xffeccf;
