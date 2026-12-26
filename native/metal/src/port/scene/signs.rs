@@ -7,7 +7,7 @@ use super::track_boards::board_in_middle;
 use super::campaigns::{DESIGNS, campaigns, design};
 use super::geometry::Batch;
 use super::korean_signs::{
-    address, among, discs, hue, is_korail, korean_signs, ky_face, plain_face, poster, pylons, same, sign_operator, suin_gate, station_font, Agency, KoreanSigns, NAMWIRYE_READING,
+    address, among, board_light, discs, hue, is_korail, korean_signs, ky_face, plain_face, poster, pylons, same, sign_operator, suin_gate, station_font, Agency, KoreanSigns, NAMWIRYE_READING,
 };
 use super::board::FarBoard;
 use super::nine_signs::{GATE_BOX, GATE_NOTICE, IslandSigns, NineSigns, gate_box, gate_notice, network, nine_signs, verse};
@@ -1322,7 +1322,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let platform = match nine {
         Some(n) => n.platform,
         None if dangsan => m.make("platform", (1792, 176), 1.23, |a, p| a.dangsan_guide(p, a.course.dir)),
-        None => m.make("platform", (1280, 256), 1.23, |a, p| match &a.boards {
+        None => m.make("platform", (1280, 256), board_light(route, code, c.dir > 0.), |a, p| match &a.boards {
             Some(boards) => {
                 p.set_fill_style(DARK);
                 p.fill_rect(0., 0., 1280., 256.);
@@ -1354,7 +1354,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     } else if dangsan {
         Some(m.make("platform-back", (1792, 176), 1.23, |a, p| a.dangsan_guide(p, -a.course.dir)))
     } else {
-        m.make_if(jayang || oksu3 || oksu_rail || isle || across || alone || matches!(route, "Ka" | "Ki"), "platform-back", (1280, 256), 1.23, |a, p| {
+        m.make_if(jayang || oksu3 || oksu_rail || isle || across || alone || matches!(route, "Ka" | "Ki"), "platform-back", (1280, 256), board_light(route, code, c.dir < 0.), |a, p| {
             let number = if a.number == "1" { "2" } else { "1" };
             a.ko.platform(p, number, a.prev.as_ref(), &a.course.stations[0].stop, -a.course.dir, false)
         })
