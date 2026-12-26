@@ -74,7 +74,7 @@ use super::tunnel_cover::tunnel_cover;
 use super::turnout::{Axis, far_turnout_end, lone_road, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
 use super::points::between_blades;
 use super::twin_bore::{in_twin_bore, twin_bores};
-use super::verge::{bare_edges, barriers, dangsan_wall, grass_clump, scrub, trim_grass, verge};
+use super::verge::{bare_edges, barriers, dangsan_wall, grass_clump, scrub, trim_grass, verge, verge_land};
 use super::wayside::{Lamps, road_axes, wayside};
 use super::yard_joins::{draw_joins, join_openings, joins_beside};
 use super::wide_yards::{near_road, wide_spread, wide_yards};
@@ -1834,6 +1834,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 interval(a, z, 1.54, &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q, -0.18, 0.44, 0.025, 0.021, 0x413e36), 0.);
             }
             let clear = |(u, v)| beside_neighbours(c, u, v, |d| x0(d) + side * FENCE);
+            // Nor across a side track of the map, whichever line's road it joins.
+            let clear = |piece| clear(piece).into_iter().flat_map(|(u, v)| off_sidings(c, u, v, &|d| x0(d) + side * FENCE));
             let fenced = if unfenced_at(c, mid) || open_shoulder(c, mid) { vec![] } else { standing(c, side, a, z) };
             for (a1, z1) in fenced.into_iter().flat_map(clear) {
                 interval(
@@ -2099,12 +2101,31 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
 
 // The outside face belongs to a change of zone, not to the similar
 // lintels at the ends of underground stations.
+/// The ends of a beam over a mouth, between two heights, short of the trains of other lines that run
+/// beside the ramp.
+fn lintel(c: &Course, d: f64, out: f64, [low, high]: [f64; 2], [mut l, mut r]: [f64; 2]) -> [f64; 2] {
+    const ROOM: f64 = 2.;
+    if !c.line.shared || out == 0. {
+        return [l, r];
+    }
+    // Roads beside are known up to the mouth.
+    let (at, mid) = (d + out * 1.5, (l + r) / 2.);
+    for road in neighbour_roads(c, at - 0.2, at + 0.2) {
+        let (x, up) = (road.axis(c, at), road.rise(c, at));
+        if up - 0.6 > high || up + 4.5 < low {
+            continue;
+        }
+        if x > mid { r = js::min(r, js::max(mid, x - ROOM)) } else { l = js::max(l, js::min(mid, x + ROOM)) }
+    }
+    [l, r]
+}
 fn exposed_portal(b: &Batch, d: f64, out: f64, wall: f64, left: f64, right: f64, h: f64) {
     let span = right - left + 2. * wall;
     let centre = (left + right) / 2.;
     let face = d + out * 0.39;
     b.box_(Mat::CEMENT, face, centre, h + 0.85, span + 2.36, 1.67, 0.18, 0xc6c4ba);
-    b.box_(Mat::CEMENT, d, centre, h + 1.81, span + 4.68, 0.19, 1.15, 0xd1cfc5);
+    let [l, r] = lintel(&b.course, d, out, [h + 1.7, h + 1.9], [centre - span / 2. - 2.34, centre + span / 2. + 2.34]);
+    b.box_(Mat::CEMENT, d, (l + r) / 2., h + 1.81, r - l, 0.19, 1.15, 0xd1cfc5);
     b.box_(Mat::STEEL, face, centre, h + 1.65, span + 2.5, 0.085, 0.31, 0x5a605e);
     let panels = js::ceil(span / 2.6);
     for i in 0..=panels as usize {
@@ -2226,7 +2247,8 @@ fn mouth(b: &Batch, d: f64, narrow: bool, out: f64, under: f64, turned: bool, ow
         b.box_(Mat::LINER, d, other, h / 2., js::max(0.1, other), h + 1., 0.45, 0x7a736e);
     }
     let top = js::min(h + 1.74, under);
-    b.box_(Mat::CEMENT, d, (left + right) / 2., (h - 0.04 + top) / 2., right - left + 2. * wall + 4.5, top - h + 0.04, 0.7, 0x7a7c78);
+    let [l, r] = lintel(c, d, out, [h, top], [left - wall - 2.25, right + wall + 2.25]);
+    b.box_(Mat::CEMENT, d, (l + r) / 2., (h - 0.04 + top) / 2., r - l, top - h + 0.04, 0.7, 0x7a7c78);
     b.box_(Mat::STEEL, d, (left + right) / 2., h - 0.11, right - left + 2. * wall, 0.15, 0.18, 0x403732);
     if js::truthy(out) && !narrow && c.line.code.starts_with("K") {
         exposed_portal(b, d, out, wall, left, right, h);
@@ -2296,6 +2318,28 @@ pub fn flatten(c: &Course, list: Vec<Gap>) {
     *c.memo.get(Gaps::default).0.write().unwrap() = list;
 }
 /// What still stands between `a` and `z`.
+/// The parts of a row at `x` that stand clear of the side tracks of the map.
+fn off_sidings(c: &Course, a: f64, z: f64, x: Axis) -> Vec<(f64, f64)> {
+    let land = verge_land(c).filter(|_| c.line.shared);
+    let Some(yard) = land.as_ref().and_then(|l| l.yard.as_ref()) else { return vec![(a, z)] };
+    let n = js::ceil((z - a) / 2.);
+    let on = |d: f64| {
+        let p = c.place(d, x(d) * c.layout_sign(d), 0.);
+        yard(p.x, p.z)
+    };
+    let mut out: Vec<(f64, f64)> = vec![];
+    for i in js::range(0., n) {
+        let (u, v) = (a + (z - a) * i / n, a + (z - a) * (i + 1.) / n);
+        if on(u) || on(v) {
+            continue;
+        }
+        match out.last_mut() {
+            Some(last) if u - last.1 < 0.01 => last.1 = v,
+            _ => out.push((u, v)),
+        }
+    }
+    out
+}
 fn standing(c: &Course, side: f64, a: f64, z: f64) -> Vec<(f64, f64)> {
     let mut out = vec![(a, z)];
     for g in c.memo.get(Gaps::default).0.read().unwrap().iter().filter(|g| g.side == side) {

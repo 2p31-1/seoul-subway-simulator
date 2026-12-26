@@ -72,6 +72,7 @@ use crate::model::Model;
 use crate::seoul::city::{read, unzip};
 use crate::seoul::cover::Cover;
 use crate::seoul::pack;
+use crate::seoul::trunk::trunk_roads;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, LazyLock, OnceLock};
 
@@ -107,6 +108,32 @@ pub fn cut_rise(c: &Course, d: f64) -> f64 {
 /// 한 노반에 놓인 선로는 함께 비운다.
 fn lone_beds(c: &Course, d: f64) -> Vec<Option<f64>> {
     if crate::seoul::map::own_decks(c, d) { vec![Some(0.), Some(gap_at(c, d))] } else { vec![None] }
+}
+/// 줄기 위를 달리는 동안의 연선은 줄기의 것이고, 줄기는 제 옆 노선의 연선까지 짓는다(way::track_beside).
+/// 능곡 남쪽의 서울역 계통은 그렇게 서해선의 굴 어귀를 지난다. 그런 노선과 거기서의 구간.
+fn beside_trunks(c: &Course) -> Vec<(Arc<Course>, [f64; 2])> {
+    let mut shared: Vec<(Arc<Course>, f64, f64)> = vec![];
+    for d in upto(0., c.length, 12.) {
+        let Some((trunk, at, _)) = trunk_roads(c, d) else { continue };
+        match shared.last_mut() {
+            Some((last, from, to)) if Arc::ptr_eq(last, trunk) && at > *from - 40. && at < *to + 40. => {
+                (*from, *to) = (js::min(*from, at), js::max(*to, at));
+            }
+            _ => shared.push((trunk.clone(), at, at)),
+        }
+    }
+    let mut out = vec![];
+    for (trunk, from, to) in &shared {
+        for row in along(trunk).iter().filter(|row| row.course.line.code != c.line.code) {
+            for [[a, z], [u, v]] in &row.spans {
+                let (p, q) = (js::max(*a, *from), js::min(*z, *to));
+                if q - p > 1. {
+                    out.push((row.course.clone(), [p, q].map(|at| mix(*u, *v, (at - a) / (z - a)))));
+                }
+            }
+        }
+    }
+    out
 }
 /// `own`인 선로의 자리. 없으면 기준 선로다.
 fn on_bed(c: &Course, d: f64, own: Option<f64>) -> crate::course::Frame {
@@ -552,20 +579,19 @@ impl Heights {
     // A line that lays its own way beside this one also stands between its own
     // retaining walls. Leave the same space open there as in its own scene.
     fn cut_beside(&mut self, c: &Course) {
-        for row in along(c) {
-            let o = &*row.course;
+        let own = along(c).iter().flat_map(|row| row.spans.iter().map(|[_, there]| (row.course.clone(), *there)));
+        for (o, [u, v]) in own.chain(beside_trunks(c)) {
+            let o = &*o;
             let portals = portals(o);
             let platform = |d: f64| o.stations.iter().any(|s| (s.d - d).abs() < s.half + 12.);
             let walled = |d: f64| d > 0. && d < o.length && cut_rise(o, d) > 0.8 && !platform(d) && walled_cut(o, d).is_none();
-            for &[_, [u, v]] in &row.spans {
-                let (from, to) = (js::min(u, v), js::max(u, v));
-                // The ends of a span lie at a tunnel mouth as often as not.
-                for d in upto(from - 48., to + 48., 24.) {
-                    if o.tunnel(d) {
-                        self.tunnel_clearance(o, d, &portals, &walled);
-                    } else if [-48., -24., 0., 24., 48.].iter().any(|e| walled(d + e)) {
-                        self.cut_clearance(o, d, &portals, &walled);
-                    }
+            let (from, to) = (js::min(u, v), js::max(u, v));
+            // The ends of a span lie at a tunnel mouth as often as not.
+            for d in upto(from - 48., to + 48., 24.) {
+                if o.tunnel(d) {
+                    self.tunnel_clearance(o, d, &portals, &walled);
+                } else if [-48., -24., 0., 24., 48.].iter().any(|e| walled(d + e)) {
+                    self.cut_clearance(o, d, &portals, &walled);
                 }
             }
         }
@@ -579,11 +605,20 @@ impl Heights {
         let at = |name: &str| o.stations.iter().find(|s| s.stop.name == name).map(|s| s.d);
         let (Some(from), Some(to)) = (at("회기"), at("청량리")) else { return };
         let portals = portals(o);
+        let before: HashMap<_, _> = self.nodes.iter().map(|(at, n)| (*at, n.range)).collect();
         for d in upto(from + 200., to - 60., 24.) {
             if o.tunnel(d) {
                 self.tunnel_clearance(o, d, &portals, &|_| true);
             } else {
                 self.cut_clearance(o, d, &portals, &|_| true);
+            }
+        }
+        // The bore behind the mouth is not built in the scene of these lines, so the ground over it stays
+        // whole. The mask leaves alone what lies this far above its level.
+        const DEEP: f64 = 100.;
+        for (at, node) in &mut self.nodes {
+            if (0. ..SKY).contains(&node.inside) && before.get(at) != Some(&node.range) {
+                node.y -= DEEP;
             }
         }
     }
