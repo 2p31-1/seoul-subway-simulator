@@ -18,8 +18,8 @@ const TUBE: u32 = 0xc3c8c9;
 const BRONZE: u32 = 0x7f6330;
 /// Drawn, but nobody runs into it or steps on it.
 const AIRY: Mat = mat("gate-arm");
-/// Middles of the housings, to the right of the middle of the island as one
-/// comes from the street: the narrow lanes, and the wide one.
+/// Middles of the housings from the middle of the island: the narrow lanes, and
+/// the wide one towards the `right` side.
 const POSTS: [f64; 4] = [-1.17, -0.39, 0.39, 1.17];
 const WIDE: [f64; 2] = [1.33, 2.46];
 /// Half the width and the length of a housing.
@@ -40,6 +40,19 @@ pub struct Gates<'a> {
     /// Half the width of the island.
     pub half: f64,
 }
+/// The housing at `x` of a row of `n` in the hall of another station, whose
+/// last lane is the wide one: 32860 and 43659.
+pub fn housing(b: &Batch, gate: f64, x: f64, floor: f64, i: usize, n: usize) {
+    let at = Gates { b, gate, out: 1., centre: x, right: 1., floor, half: 0. };
+    if i + 1 < n {
+        at.post(0., at.signals(i, n - 1, at.lamps()));
+    }
+    if i + 2 == n {
+        at.front(WIDE[0] - POSTS[3], 1.);
+    } else if i + 1 == n {
+        at.front(0., -1.);
+    }
+}
 impl Gates<'_> {
     /// A box about `t` metres towards the street and `v` to the right.
     fn put<'b>(&self, key: Mat, [t, v, y]: [f64; 3], [w, h, l]: [f64; 3], color: impl Into<Shade<'b>>) {
@@ -55,7 +68,18 @@ impl Gates<'_> {
         self.b.rod(key, at(a), at(z), r, color, 0.);
     }
 
-    pub fn row(&self) {
+    /// -1 where who comes from the street has the wide lane at the left, else 1.
+    fn left(&self) -> f64 {
+        -self.out * self.right
+    }
+    /// What the housing `i` of `n` shows to the trains and to the street: red
+    /// on the leftmost one as seen from there, for those who come the other way.
+    fn signals(&self, i: usize, n: usize, [go, no]: [Mat; 2]) -> [Mat; 2] {
+        let ends = if self.left() < 0. { [0, n - 1] } else { [n - 1, 0] };
+        ends.map(|red| if i == red { no } else { go })
+    }
+    /// Pictures of the arrow and of the red sign.
+    fn lamps(&self) -> [Mat; 2] {
         let go = sign(self.b, "Goldline gate arrow", 128., 160., 1.6, |p| {
             rect(p, "#101312", 0., 0., 128., 160.);
             p.set_stroke_style(css("#b4e03a"));
@@ -74,11 +98,15 @@ impl Gates<'_> {
             p.fill();
             rect(p, "#1c1210", 30., 70., 68., 20.);
         });
+        [go, no]
+    }
+    pub fn row(&self) {
+        let [go, no] = self.lamps();
         for (i, v) in POSTS.into_iter().enumerate() {
-            // The outer lane lets nobody in, the one by the wide gate nobody out.
-            self.post(v, [if i == 3 { no } else { go }, if i == 0 { no } else { go }]);
+            self.post(v, self.signals(i, POSTS.len(), [go, no]));
         }
-        self.wide();
+        self.front(WIDE[0], 1.);
+        self.front(WIDE[1], -1.);
         self.fences();
     }
     /// One housing; `lamps` towards the trains and towards the street.
@@ -108,9 +136,11 @@ impl Gates<'_> {
             self.put(Mat::RUBBER, [0., v + o * (HALF_POST + 0.0005), 0.47], [0.002, 0.92, 0.005], 0x85898b);
         }
     }
-    /// The lane for wheelchairs and bags: on one end of each front four signs,
-    /// on the other the reader.
-    fn wide(&self) {
+    /// A bronze front of the lane for wheelchairs and bags, which lies to its
+    /// `inward` side: on one end four signs, on the other the reader.
+    fn front(&self, v: f64, inward: f64) {
+        // From either side the signs are on the left and the reader on the right.
+        let signs = inward * self.left();
         let who = sign(self.b, "Goldline wide gate", 96., 512., 0.5, |p| {
             rect(p, "#7f6330", 0., 0., 96., 512.);
             for i in 0..4 {
@@ -142,28 +172,25 @@ impl Gates<'_> {
                 }
             }
         });
-        for (v, signs) in [(WIDE[0], 1.), (WIDE[1], -1.)] {
-            self.put(Mat::STEEL, [0., v, 0.43], [0.14, 0.86, LONG * 2. - 0.04], STEEL);
-            self.put(Mat::STEEL, [0., v, 0.87], [0.15, 0.03, LONG * 2. - 0.04], 0xc6cacb);
-            self.put(Mat::PAINT, [signs * LONG, v, 0.45], [0.15, 0.9, 0.06], BRONZE);
-            self.show(who, signs, [signs * (LONG + 0.034), v, 0.5], [0.135, 0.72]);
-            // The reader leans back over a steel foot.
-            let s = -signs;
-            self.put(Mat::STEEL, [s * LONG, v, 0.2], [0.15, 0.4, 0.05], STEEL);
-            let lean = |key: Mat, out: f64, y: f64, w: f64, h: f64, l: f64, color: u32| {
-                let t = s * (LONG - 0.03 + out - (y - 0.4) * 0.2);
-                self.b.box_r(key, self.gate + self.out * t, self.centre + self.right * v, self.floor + y, w, h, l, color, 0., s * self.out * 0.2, 0.);
-            };
-            lean(Mat::PAINT, 0., 0.7, 0.15, 0.62, 0.06, BRONZE);
-            lean(Mat::RUBBER, 0.033, 0.88, 0.11, 0.13, 0.01, 0x1b1e20);
-            lean(Mat::PAINT, 0.039, 0.9, 0.085, 0.05, 0.01, 0xd8dad6);
-            lean(AIRY, 0.033, 0.66, 0.11, 0.12, 0.01, 0x15181a);
-            lean(Mat::LIGHT, 0.04, 0.66, 0.05, 0.05, 0.008, 0xb4e03a);
-            // The paddles nearly meet. They open for everybody.
-            let inward = if v < LANE { 1. } else { -1. };
-            for (from, long, h) in [(0.07, 0.3, 0.17), (0.37, 0.05, 0.12)] {
-                self.put(AIRY, [0., v + inward * (from + long / 2.), 0.68], [long, h, 0.045], 0x1f2226);
-            }
+        self.put(Mat::STEEL, [0., v, 0.43], [0.14, 0.86, LONG * 2. - 0.04], STEEL);
+        self.put(Mat::STEEL, [0., v, 0.87], [0.15, 0.03, LONG * 2. - 0.04], 0xc6cacb);
+        self.put(Mat::PAINT, [signs * LONG, v, 0.45], [0.15, 0.9, 0.06], BRONZE);
+        self.show(who, signs, [signs * (LONG + 0.034), v, 0.5], [0.135, 0.72]);
+        // The reader leans back over a steel foot.
+        let s = -signs;
+        self.put(Mat::STEEL, [s * LONG, v, 0.2], [0.15, 0.4, 0.05], STEEL);
+        let lean = |key: Mat, out: f64, y: f64, w: f64, h: f64, l: f64, color: u32| {
+            let t = s * (LONG - 0.03 + out - (y - 0.4) * 0.2);
+            self.b.box_r(key, self.gate + self.out * t, self.centre + self.right * v, self.floor + y, w, h, l, color, 0., s * self.out * 0.2, 0.);
+        };
+        lean(Mat::PAINT, 0., 0.7, 0.15, 0.62, 0.06, BRONZE);
+        lean(Mat::RUBBER, 0.033, 0.88, 0.11, 0.13, 0.01, 0x1b1e20);
+        lean(Mat::PAINT, 0.039, 0.9, 0.085, 0.05, 0.01, 0xd8dad6);
+        lean(AIRY, 0.033, 0.66, 0.11, 0.12, 0.01, 0x15181a);
+        lean(Mat::LIGHT, 0.04, 0.66, 0.05, 0.05, 0.008, 0xb4e03a);
+        // The paddles nearly meet. They open for everybody.
+        for (from, long, h) in [(0.07, 0.3, 0.17), (0.37, 0.05, 0.12)] {
+            self.put(AIRY, [0., v + inward * (from + long / 2.), 0.68], [long, h, 0.045], 0x1f2226);
         }
     }
     /// The swing gate with its card post, and glass to both walls.

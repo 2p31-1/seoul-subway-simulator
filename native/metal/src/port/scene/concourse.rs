@@ -1783,6 +1783,10 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, front, flap, wide, closed, k
             flap_gate(b, g, x, y, line, open);
             continue;
         }
+        if gold && !WEB_LOOK {
+            super::stations::gurae_gates::housing(b, g, x, y, i, posts.len());
+            continue;
+        }
         let rail = rail || wide && i + 2 >= posts.len();
         // Navy ones and those without the blue rail keep the common housing.
         let closed_body = rail && ends != Ends::Navy;

@@ -154,7 +154,7 @@ impl Island<'_> {
         let &Self { b, mid, centre, floor: f, .. } = self;
         let front = mid + e * (TOTEM[0] + TOTEM[1] / 2.);
         let facing = if e > 0. { PI } else { 0. };
-        let call = sign(b, "Gurae emergency call", 192., 720., 0.12, telephone);
+        let call = sign(b, "Gurae emergency call", 192., 720., 0.55, telephone);
         b.face(call, front + e * 0.006, centre, f + 1.31, 0.4, 1.5, facing, WHITE, 0.);
         b.box_(Mat::STEEL, front + e * 0.012, centre, f + 1.37, 0.3, 0.26, 0.02, 0x85898b);
         b.pole(Mat::PAINT, front + e * 0.03, centre, f + 1.37, 0.022, 0.04, 0xc8302a);
@@ -208,7 +208,7 @@ fn handset(p: &Pen, [x, y]: [f64; 2], tall: f64, ink: &str) {
     p.restore();
 }
 fn telephone(p: &Pen) {
-    const ORANGE: &str = "#d8602c";
+    const ORANGE: &str = "#ff7a3a";
     rect(p, "#4b4e54", 0., 0., 192., 720.);
     handset(p, [96., 120.], 190., ORANGE);
     write(p, "SOS", 96., 268., 70., 176., ORANGE, 800);
