@@ -115,7 +115,8 @@ static JUNGANG: [House; 31] = [
     House { tone: 0xc3b299, weave: Some(0xb07a6a), ..house("K334", -16371., -27661., 18., paju) },
     House { back: 9., ..house("K335", -16848., -32041., 12., munsan) },
 ];
-static NORTH: [House; 3] = [
+static NORTH: [House; 4] = [
+    House { back: 9., ..house("K335", -16848., -32041., 12., munsan) },
     // The footprint itself: its rear wall is the back of the platform.
     house("K336", -18392.8, -34849.2, 12., uncheon),
     House { pole: false, tone: 0xb9b8a6, weave: Some(0x8f9384), ..house("K337", -20194., -35787., 21., imjingang) },
