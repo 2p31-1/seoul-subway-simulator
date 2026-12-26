@@ -142,7 +142,8 @@ pub fn risen_way(b: &Batch, a: f64, z: f64) {
         2.5,
         Sweep { shift: Some(&kerb), height: Some(&cap), ..Sweep::default() },
     );
-    b.sweep_with(ballast(&b.kit), a, z, &[P(-0.5, 1.), P(0.5, 1.)], 0xb5ad9f, 1.48, 2.5, Sweep { stretch: Some(&wide), ..along(&centre) });
+    let bed = wide((a + z) / 2.);
+    b.sweep_with(ballast(&b.kit), a, z, &[P(-bed / 2., 1.), P(bed / 2., 1.)], 0xb5ad9f, 1.48, 2.5, Sweep { stretch: Some(&|d| wide(d) / bed), ..along(&centre) });
     // 바깥쪽은 풀이 난 비탈로 땅까지 내려간다.
     let mut slope = vec![P(0., 0.), P(side * 1.5, -0.7), P(side * 6., -3.7), P(side * 15., -10.)];
     if side < 0. {
@@ -194,15 +195,19 @@ pub fn sunk_way(b: &Batch, a: f64, z: f64) {
     };
     wall(&[P(-0.5 - t, 3.), P(-0.5 - t, left), P(-0.5, left), P(-0.5, 0.)], Mat::CEMENT, CONCRETE, 2.);
     wall(&[P(0.5, 0.), P(0.5, right), P(0.5 + t, right), P(0.5 + t, 3.)], Mat::CEMENT, CONCRETE, 2.);
-    wall(&[P(-0.5, 0.), P(0.5, 0.)], ballast(&b.kit), 0xb9b2a4, 1.48);
+    // 무늬가 옆으로 늘어나지 않게 제 폭으로 깐다.
+    let bed = wide((a + z) / 2.);
+    let o = Sweep { shift: Some(&centre), stretch: Some(&|d| wide(d) / bed), height: Some(&height), ..Sweep::default() };
+    b.sweep_with(ballast(&b.kit), a, z, &[P(-bed / 2., 0.), P(bed / 2., 0.)], 0xb9b2a4, 1.48, 2.5, o);
     // 이 노선의 자갈에서 옹벽까지. 넓은 곳은 자갈길 너머로 풀이 난다.
     let from = |d: f64| s.edge(c, d) + side * 2.4;
     let to = |d: f64| near(d) - side * THICK * 0.5;
     let path = |d: f64| js::max(0.01, js::min(2.2, (to(d) - from(d)) * side));
     let rest = |d: f64| js::max(0.01, (to(d) - from(d)) * side - path(d));
     let strip = |key: Mat, tone: u32, middle: &dyn Fn(f64) -> f64, width: &dyn Fn(f64) -> f64, grain: f64| {
-        let o = Sweep { shift: Some(middle), stretch: Some(width), ..Sweep::default() };
-        b.sweep_with(key, a, z, &[P(-0.5, -0.5), P(0.5, -0.5)], tone, grain, 2.5, o);
+        let w = js::max(width(a), width(z));
+        let o = Sweep { shift: Some(middle), stretch: Some(&|d| width(d) / w), ..Sweep::default() };
+        b.sweep_with(key, a, z, &[P(-w / 2., -0.5), P(w / 2., -0.5)], tone, grain, 2.5, o);
     };
     if [a, z].iter().any(|&d| path(d) > 0.05) {
         strip(ballast(&b.kit), 0xb5ad9f, &|d| from(d) + side * path(d) / 2., &path, 1.48);
