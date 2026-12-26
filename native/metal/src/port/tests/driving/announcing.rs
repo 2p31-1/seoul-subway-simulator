@@ -42,11 +42,12 @@ fn trains_that_leave_the_circle_say_that_it_is_the_last_stop() {
             // One that begins at Sindorim and ends there after a lap takes over
             // another run at Seongsu.
             let name = trip.course.stations[trip.last].stop.name.clone();
+            let round = trip.goes_round();
             let said = end(trip);
             let last = said.ko.contains("종착역인");
             assert_eq!(last, said.ko.contains("안녕히 가십시오"), "{}", said.ko);
             assert_eq!(last, said.en.contains("last station"), "{}", said.en);
-            assert!(last || name == "성수", "{} {name}: {}", run.number, said.ko);
+            assert_eq!(last, !round, "{} {name}: {}", run.number, said.ko);
             if name == "신도림" {
                 assert!(said.ko.contains("까치산행 열차로 갈아타시기 바랍니다"), "{}", said.ko);
             }

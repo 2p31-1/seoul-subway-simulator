@@ -36,14 +36,14 @@ fn resume(text: &str, mode: Mode, pick: &Pick) -> Result<Simulation, Unfit> {
     Ok(game.sim)
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Hand {
+enum Hand {
     Drive,
     Reverse,
     Ride,
     Ato,
 }
 /// What a player does, by the time of the trip.
-pub fn play(hand: Hand, s: &mut Simulation) {
+fn play(hand: Hand, s: &mut Simulation) {
     let halt = |s: &Simulation| s.phase == Phase::Open && s.stage > 3. || s.phase == Phase::Stopped && s.stage > 1.;
     match hand {
         Hand::Drive => {
