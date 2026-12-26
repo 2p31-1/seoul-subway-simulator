@@ -4939,6 +4939,11 @@
 {"id": "l78-bore-open", "route": "K8", "dir": 1, "station": "809", "offset": 830, "view": "front", "time": "12:00", "note": "기둥 없는 구간, 영상 306~309초", "tags": ["l78", "l78v"]},
 {"id": "l78-bore-old", "route": "K8", "dir": 1, "station": "809", "offset": 1000, "view": "front", "time": "12:00", "note": "침목이 다시 나오는 옛 선로, 영상 312~318초", "tags": ["l78", "l78v"]},
 {"id": "l78-bore-vault-u", "route": "K8", "dir": -1, "station": "805", "offset": -1000, "view": "front", "time": "12:00", "note": "같은 아치를 상행에서", "tags": ["l78", "l78v"]},
-{"id": "l78-bore-river-u", "route": "K8", "dir": -1, "station": "808", "offset": -1500, "view": "front", "time": "12:00", "note": "한강 밑을 상행에서", "tags": ["l78", "l78v"]}
+{"id": "l78-bore-river-u", "route": "K8", "dir": -1, "station": "808", "offset": -1500, "view": "front", "time": "12:00", "note": "한강 밑을 상행에서", "tags": ["l78", "l78v"]},
+{"id": "l78-bore7-in", "route": "K7", "dir": 1, "station": "753", "offset": 85, "view": "front", "time": "12:00", "note": "춘의 앞 두 원형 굴의 어귀, 논문 도면의 터널1구간 시작", "tags": ["l78", "l78w"]},
+{"id": "l78-bore7-one", "route": "K7", "dir": 1, "station": "754", "offset": -500, "view": "front", "time": "12:00", "note": "춘의~신중동의 단선 원형 굴", "tags": ["l78", "l78w"]},
+{"id": "l78-bore7-out", "route": "K7", "dir": 1, "station": "754", "offset": -215, "view": "front", "time": "12:00", "note": "굴이 끝나고 신중동 앞 상자가 나오는 자리", "tags": ["l78", "l78w"]},
+{"id": "l78-bore7-two", "route": "K7", "dir": 1, "station": "754", "offset": 500, "view": "front", "time": "12:00", "note": "신중동~부천시청의 단선 원형 굴", "tags": ["l78", "l78w"]},
+{"id": "l78-bore7-two-u", "route": "K7", "dir": -1, "station": "754", "offset": -500, "view": "front", "time": "12:00", "note": "같은 굴을 상행에서", "tags": ["l78", "l78w"]}
 ]
 }
