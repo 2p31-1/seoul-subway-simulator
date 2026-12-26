@@ -5,6 +5,7 @@
 //! grilles and round outlets 27813, 19320 and 29605, dark camera domes 19320
 //! and 30462, green plates in the floor 18881, 30045, 29717, 29495 and 29842. Where
 //! each part hangs and how large it is are estimates.
+use super::ceiling_cameras::{self, Eye};
 use super::globe_lamp::BALL;
 use super::own_halls::Post;
 use super::platform_form::{Vents, air_outlet};
@@ -201,8 +202,8 @@ pub fn transfer_sheets(b: &Batch, route: &str, id: &str, d: f64, x: f64, floor: 
 /// The same things along a platform below the ground: plates in the floor
 /// 4199, 907 and 18526, exit lights 303 and 2073, a camera 18526. `x` runs
 /// between the edge and the stairs. `ceiling` is missing where the platform
-/// has one of its own form.
-pub fn platform_fittings(b: &Batch, [a, z]: [f64; 2], x: f64, floor: f64, ceiling: Option<f64>, clear: &dyn Fn(f64) -> bool) {
+/// has one of its own form. `eye` is the shape of the cameras where it was seen.
+pub fn platform_fittings(b: &Batch, [a, z]: [f64; 2], x: f64, floor: f64, ceiling: Option<f64>, eye: Option<Eye>, clear: &dyn Fn(f64) -> bool) {
     let mid = (a + z) / 2.;
     let near = |step: f64| js::range_to(-js::floor((z - a) / 2. / step), js::floor((z - a) / 2. / step)).map(move |k| mid + k * step);
     for d in near(20.).filter(|d| *d > a + 4. && *d < z - 4.) {
@@ -213,7 +214,10 @@ pub fn platform_fittings(b: &Batch, [a, z]: [f64; 2], x: f64, floor: f64, ceilin
         exit_light(b, d, x, floor + 2.6, top);
     }
     for d in [mid - 24., mid + 24.].into_iter().filter(|d| *d > a + 4. && *d < z - 4. && clear(*d)) {
-        camera(b, d, x, top);
+        match eye {
+            Some(eye) => ceiling_cameras::hang(b, eye, [d, x], top, js::sign(d - mid)),
+            None => camera(b, d, x, top),
+        }
     }
 }
 

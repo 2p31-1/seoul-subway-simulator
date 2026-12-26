@@ -985,20 +985,23 @@ pub(crate) fn cameras(b: &Batch, stop: &str, e: &Edges, soffit: impl Fn(f64) -> 
         }
     }
 }
-/// The pole comes down from the roof, bends and carries a box camera, as at
-/// Hoegi. Sizes are estimates. With an `arm` it comes from a column so far to the
-/// right, or to the left if less than 0, level with the top of the pole.
-fn camera(b: &Batch, d: f64, x: f64, y: f64, top: f64, way: f64, arm: Option<f64>) {
+/// The pole comes down from the roof, bends towards the track and carries a box camera, as at
+/// Darwol (#216), Bucheon (#275), Wangsimni (#20180), Goksan (#393), Singil Oncheon (#6693),
+/// Jeongwang (#18775) and Oido (#25800). `inward` is the way from the edge onto the platform.
+/// Sizes are estimates. With an `arm` it comes from a column so far to the right, or to the
+/// left if less than 0, level with the top of the pole, and bends along the platform.
+fn camera(b: &Batch, [d, x]: [f64; 2], y: f64, top: f64, [way, inward]: [f64; 2], arm: Option<f64>) {
     overhead::held(b, if arm.is_some() { "arm camera" } else { "camera" }, d, x, b.coord(d, x, y));
     add_detail(b, b.coord(d, x, y), "Platform camera", |b, _| {
         let at = |s: f64, y: f64| b.coord(d + way * s, x, y);
         let pole = |a: Vector3, z: Vector3| b.rod(Mat::PAINT, a, z, 0.024, 0xd9dad6, 0.);
-        pole(at(-0.32, top), at(-0.32, y - 0.08));
+        let bend = |s: f64, y: f64| if arm.is_some() { at(-s, y) } else { b.coord(d, x + inward * s, y) };
+        pole(bend(0.32, top), bend(0.32, y - 0.08));
         if let Some(arm) = arm {
             pole(at(-0.32, top), b.coord(d - way * 0.32, x + arm, top));
         }
-        pole(at(-0.32, y - 0.08), at(-0.24, y - 0.15));
-        pole(at(-0.24, y - 0.15), at(0., y - 0.15));
+        pole(bend(0.32, y - 0.08), bend(0.24, y - 0.15));
+        pole(bend(0.24, y - 0.15), at(0., y - 0.15));
         pole(at(0., y - 0.15), at(0., y));
         b.rod(Mat::PAINT, at(-0.17, y + 0.09), at(0.17, y + 0.03), 0.055, 0xdededa, 0.);
         b.rod(Mat::PAINT, at(-0.19, y + 0.14), at(0.21, y + 0.07), 0.03, 0xe8e8e4, 0.);

@@ -91,6 +91,7 @@ use super::stations::platform_form::{
 };
 use super::stations::gyeongin::{loop_rail, passing_rail};
 use super::stations::platform_backs::passing_rails;
+use super::stations::ceiling_cameras::eye_of;
 use super::stations::ceiling_props::exit_lamp;
 use super::stations::wall_safety::{Spot, wall_safety};
 use super::stations::lean_rail::{lean_rail, lean_rail_at};
@@ -4841,7 +4842,7 @@ impl Core {
                         continue;
                     }
                     let x = edge + inward * 2.05;
-                    platform_fittings(b, [a, z], x, self.floor, (!formed).then_some(y + 0.043), &|d| !well_at(d, x));
+                    platform_fittings(b, [a, z], x, self.floor, (!formed).then_some(y + 0.043), eye_of(&self.c.line.code, &st.stop.code).filter(|_| !WEB_LOOK), &|d| !well_at(d, x));
                 }
             }
         }

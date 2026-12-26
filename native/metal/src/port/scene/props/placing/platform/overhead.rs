@@ -10,7 +10,8 @@ use crate::scene::geometry::Batch;
 type Point = [f64; 3];
 /// The pole reaches into the roof by this much, so that no gap shows.
 const INTO: f64 = 0.02;
-/// Where the pole starts to rise: behind the lens and below it.
+/// Where the pole starts to rise: so far from the lens, away from the track or behind it on an
+/// arm, and below it.
 const BACK: f64 = 0.32;
 const UNDER: f64 = 0.08;
 /// Other places for a camera when something is in its way, metres along the platform the
@@ -95,7 +96,7 @@ fn from_roof(b: &Batch, list: Vec<Place>) -> Vec<Place> {
         let close: Vec<&(Mat, [Point; 3])> = all.iter().filter(|(_, t)| touches(t, place, reach)).collect();
         let free = |ahead: f64, inside: f64, room: [f64; 3]| {
             let (d, x) = (d + way * ahead, x + inward * inside);
-            Some((d, x, top(b, [d, x, way, floor + LENS], room, roof, &close)?))
+            Some((d, x, top(b, [d, x, way, floor + LENS], inward, room, roof, &close)?))
         };
         let spots = || INWARD.iter().flat_map(|&i| ALONG.iter().map(move |&a| (a, i)));
         let found = ROOM.iter().find_map(|&room| spots().find_map(|(a, i)| free(a, i, room)));
@@ -104,7 +105,7 @@ fn from_roof(b: &Batch, list: Vec<Place>) -> Vec<Place> {
             continue;
         };
         placed("camera", d, x);
-        camera(b, d, x, floor + LENS, top + INTO, way, None);
+        camera(b, [d, x], floor + LENS, top + INTO, [way, inward], None);
     }
     left
 }
@@ -160,7 +161,7 @@ fn from_columns(b: &Batch, list: Vec<Place>, columns: &[[f64; 4]], platforms: &[
             continue;
         };
         placed("camera", d, x);
-        camera(b, d, x, y, y + rise, way, Some(inward * (long + INTO)));
+        camera(b, [d, x], y, y + rise, [way, inward], Some(inward * (long + INTO)));
     }
     left
 }
@@ -199,11 +200,11 @@ pub(crate) fn touches(t: &[Point; 3], place: Point, [wide, low, high]: [f64; 3])
     x0 < wide && x1 > -wide && z0 < wide && z1 > -wide && y0 < high && y1 > -low
 }
 /// The underside over a camera at height `y`, if nothing is in the way of either.
-fn top(b: &Batch, [d, x, way, y]: [f64; 4], [front, side, drop]: [f64; 3], roof: f64, close: &[&(Mat, [Point; 3])]) -> Option<f64> {
+fn top(b: &Batch, [d, x, way, y]: [f64; 4], inward: f64, [front, side, drop]: [f64; 3], roof: f64, close: &[&(Mat, [Point; 3])]) -> Option<f64> {
     /// As wide as the pole. One that would only graze a beam goes on to the roof.
     const EDGE: f64 = 0.02;
     let over = |lamps: bool, [u, v]: [f64; 2]| {
-        let root = b.coord(d - way * BACK + u, x + v, y - UNDER);
+        let root = b.coord(d + u, x + inward * BACK + v, y - UNDER);
         let root = [root.x, root.y, root.z];
         let hits = close.iter().filter(|(key, _)| lit(*key) == lamps).filter_map(|(_, t)| through(t, root, [0_f64, 1_f64, 0_f64]));
         hits.filter(|t| *t > 0_f64).fold(f64::INFINITY, js::min)
@@ -213,6 +214,14 @@ fn top(b: &Batch, [d, x, way, y]: [f64; 4], [front, side, drop]: [f64; 3], roof:
     let rise = around.into_iter().filter(|t| t.is_finite()).fold(f64::NEG_INFINITY, js::max);
     let top = y - UNDER + rise;
     if rise < POLE[0] + UNDER || rise > POLE[1] || lamp < rise || top < roof - drop {
+        return None;
+    }
+    // The bend under the camera.
+    let bend = [inward * BACK, 0_f64].map(|v| {
+        let p = b.coord(d, x + v, y - 0.15);
+        [p.x, p.y, p.z]
+    });
+    if close.iter().any(|(_, t)| between(bend, t)) {
         return None;
     }
     clear(b, [d, x, way, y], [front, side], close).then_some(top)
@@ -552,6 +561,38 @@ pub(super) mod tests {
         });
         assert!(beside.len() == 1 && js::abs(beside[0].0) > 0.6_f64, "{beside:?}");
         assert!(hung(|_, _| ()).is_empty());
+    }
+    /// The pole stands further onto the platform than its camera, level with it along the line.
+    #[test]
+    fn the_pole_of_a_camera_is_on_the_side_away_from_the_track() {
+        use crate::course::Course;
+        use crate::material::Surfaces;
+        use crate::seoul::network::{Database, departure};
+        use std::sync::Arc;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "K1", 0, 1_f64, None, None);
+        let c = Arc::new(Course::new(&plan.line, 1_f64, &tracks));
+        for way in [1_f64, -1_f64] {
+            let b = Batch::new(&c, &Surfaces::open(), "Pole");
+            let d = c.stations[1].d;
+            b.box_(Mat::BASE, d, -3_f64, 5_f64, 4_f64, 0.1, 8_f64, 0xffffff);
+            b.hung.borrow_mut().push([d, -3_f64, -1_f64, way, 1_f64, 5_f64]);
+            drop(taken());
+            hang(&b, "", &[[-9_f64, -2.1]]);
+            let want = b.coord(d, -3_f64 - BACK, 0_f64);
+            let model = b.finish();
+            let list = taken();
+            assert_eq!(list.len(), 1_usize);
+            let mut own: Vec<Point> = vec![];
+            bodies(&model, detail, |draw, _, points| {
+                if middle_of(draw) == Some(list[0].middle) {
+                    own.extend(points);
+                }
+            });
+            let head = far_end(own.into_iter(), 1_f64).expect("a head");
+            let off = js::hypot(&[head[0] - want.x, head[2] - want.z]);
+            assert!(off < 0.03_f64, "{off:.3} m from its place");
+        }
     }
     /// Where the roof is too high, or where the photographs show it, an arm comes from the
     /// nearest column with nothing before it. It is not longer than 3 m.

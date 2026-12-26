@@ -6485,6 +6485,14 @@
 {"id": "crossing-hoegi-road", "route": "K1", "dir": 1, "station": "회기", "offset": -912, "view": "free", "headlight": false, "spot": [614, 13, 3.2], "yaw": -135, "pitch": -7, "fov": 70, "time": "14:00", "tags": ["free", "day", "rail", "crossing"], "note": "셈한 값, 그려 보지 않음. 좁은 길에서 건널목을 비스듬히 봄"},
 {"id": "ground-walls-namyeong", "route": "K1", "dir": 1, "station": "서울역", "offset": 380, "view": "front", "headlight": false, "time": "14:00", "tags": ["front", "day", "rail", "walls"], "note": "셈한 값, 그려 보지 않음. 굴을 나와 남영 쪽. 높은 옹벽이 차츰 낮아져 약 80 m 앞에서 끝나고 그 뒤는 트였다"},
 {"id": "ground-walls-yeongdeungpo", "route": "K1", "dir": 1, "station": "신길", "offset": 150, "view": "front", "headlight": false, "time": "14:00", "tags": ["front", "day", "rail", "walls"], "note": "셈한 값, 그려 보지 않음. 신길을 떠나 영등포 쪽. 양옆에 높은 옹벽이 없다"},
-{"id": "ground-walls-sari", "route": "Kd", "dir": 1, "station": "사리", "offset": 15, "view": "front", "headlight": false, "time": "14:00", "tags": ["front", "day", "rail", "walls"], "note": "셈한 값, 그려 보지 않음. 사리를 떠나 한대앞 쪽. 양옆에 옹벽이 없고 약 140 m 앞이 굴 어귀"}
+{"id": "ground-walls-sari", "route": "Kd", "dir": 1, "station": "사리", "offset": 15, "view": "front", "headlight": false, "time": "14:00", "tags": ["front", "day", "rail", "walls"], "note": "셈한 값, 그려 보지 않음. 사리를 떠나 한대앞 쪽. 양옆에 옹벽이 없고 약 140 m 앞이 굴 어귀"},
+{"id":"takec-bucheon","tags":["free","day","station","platform"],"route":"K1","dir":1,"station":"부천","spot":[7,3.4,2.7],"yaw":12,"pitch":24,"fov":50,"view":"free","note":"셈한 값, 그려 보지 않음. 지붕의 봉이 카메라보다 승강장 안쪽에 서고 선로 쪽으로 굽는지 (275)"},
+{"id":"takec-darwol","tags":["free","day","station","platform"],"route":"Kd","dir":1,"station":"달월","spot":[7,3.4,2.7],"yaw":12,"pitch":24,"fov":50,"view":"free","note":"셈한 값, 그려 보지 않음. 봉이 안쪽에 서고, 안내기나 등을 지나가지 않는지 (216)"},
+{"id":"takec-byeollae","tags":["free","day","station","platform"],"route":"K8","dir":1,"station":"별내","spot":[7,3.4,2.7],"yaw":12,"pitch":24,"fov":50,"view":"free","note":"셈한 값, 그려 보지 않음. 봉 밑의 흰 통과 검은 공 (18526)"},
+{"id":"takec-garak","tags":["free","day","station","platform"],"route":"K3","dir":1,"station":"가락시장","spot":[7,3.4,2.7],"yaw":12,"pitch":24,"fov":50,"view":"free","note":"셈한 값, 그려 보지 않음. 봉 밑의 흰 돔 (20115)"},
+{"id":"takec-isu","tags":["free","day","station","platform"],"route":"K7","dir":1,"station":"이수","spot":[7,3.4,2.7],"yaw":12,"pitch":24,"fov":50,"view":"free","note":"셈한 값, 그려 보지 않음. 천장에 바로 붙은 흰 돔 (19)"},
+{"id":"takec-sookmyung","tags":["free","day","station","platform"],"route":"K4","dir":1,"station":"숙대입구","spot":[7,3.4,2.7],"yaw":12,"pitch":24,"fov":50,"view":"free","note":"셈한 값, 그려 보지 않음. 짧은 봉의 베이지 상자 (20128)"},
+{"id":"takec-seonjeong","tags":["free","day","station","platform"],"route":"Kd","dir":1,"station":"선정릉","spot":[18,3.4,2.7],"yaw":12,"pitch":24,"fov":50,"view":"free","note":"셈한 값, 그려 보지 않음. 봉 끝의 상자가 등을 지나가지 않는지 (364)"},
+{"id":"takec-suwoncity","tags":["free","day","station","platform"],"route":"Kd","dir":1,"station":"수원시청","spot":[18,3.4,2.7],"yaw":12,"pitch":24,"fov":50,"view":"free","note":"셈한 값, 그려 보지 않음. 봉 밑의 흰 돔 (19370)"}
 ]
 }

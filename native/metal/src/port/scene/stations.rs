@@ -259,6 +259,7 @@ pub mod line2_houses;
 pub mod line2_walls;
 pub mod metro_doors;
 pub mod ceiling_props;
+pub mod ceiling_cameras;
 pub mod wall_safety;
 pub mod line2_rails;
 pub mod line2_signs;

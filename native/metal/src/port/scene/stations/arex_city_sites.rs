@@ -89,7 +89,7 @@ pub fn platform(b: &Batch, st: &Platform, deck: &Deck, aprons: &[Apron]) {
         let width = right - left;
         // Green plates in the floor beside the pads at the doors (24980, 26714,
         // 19371, 25801, 525).
-        let lit = |x: f64| platform_fittings(b, ends, x, floor, None, &|_| true);
+        let lit = |x: f64| platform_fittings(b, ends, x, floor, None, None, &|_| true);
         if fence == 0. {
             lit(left + 1.45);
             lit(right - 1.45);
