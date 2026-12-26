@@ -1,5 +1,5 @@
 //! 폭이 넓은 문형 전철주의 가운데 기둥이 두 승강장 사이의 경부 본선에 서지 않는지 본다.
-use crate::FILES;
+use crate::{FILES, db};
 use seoul_port::course::Course;
 use seoul_port::scene::way::gap_at;
 use seoul_port::scene::wide_yards::{between_roads, mast_between};
@@ -9,7 +9,7 @@ use seoul_port::seoul::network::departure;
 fn portal_masts_keep_clear_of_the_gyeongbu_roads() {
     let last = FILES.net.iter().find(|l| l.code == "K1S").unwrap().stops.len() - 1;
     for dir in [1., -1.] {
-        let (plan, tracks) = departure(&FILES.db, "K1S", if dir > 0. { 0 } else { last }, dir, None, None);
+        let (plan, tracks) = departure(&db(), "K1S", if dir > 0. { 0 } else { last }, dir, None, None);
         let c = Course::new(&plan.line, dir, &tracks);
         for code in ["P155", "P157", "P168"] {
             let st = c.stations.iter().find(|s| s.stop.code == code && !s.absent).unwrap();

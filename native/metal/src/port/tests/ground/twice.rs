@@ -1,7 +1,7 @@
 //! 한 선로를 두 노선이 조금 어긋난 자리에 두 번 그리는 곳을 찾는다. 옆 노선의 선로가 이 열차의
 //! 선로나 다른 옆 선로에서 0.05~1.5 m 떨어진 채로 이어지는 길이를 4 m마다 잰다. 진짜 분기기는 그 사이를
 //! 40 m 안에 지나간다.
-use super::FILES;
+use super::{FILES, db};
 use seoul_port::course::Course;
 use seoul_port::scene::guro_junction::guro_beside;
 use seoul_port::scene::other_lines;
@@ -38,7 +38,7 @@ fn crosses(row: &[f64]) -> bool {
 fn neighbouring_lines_do_not_draw_a_track_twice() {
     let mut found = vec![];
     for line in FILES.net.iter().filter(|l| l.shared) {
-        let (plan, tracks) = departure(&FILES.db, &line.code, 0, 1., None, None);
+        let (plan, tracks) = departure(&db(), &line.code, 0, 1., None, None);
         let c = Course::new(&plan.line, 1., &tracks);
         let roads: Vec<_> = other_lines::other_roads(&c).collect();
         let mut look = |name: String, pair: [&str; 2], [a, z]: [f64; 2], off: &dyn Fn(f64) -> f64| {
@@ -115,7 +115,7 @@ fn neighbouring_lines_do_not_draw_a_track_twice() {
 fn single_track_is_one_road_for_both_directions() {
     let mut wrong = 0;
     for line in FILES.net.iter().filter(|l| l.shared) {
-        let (plan, tracks) = departure(&FILES.db, &line.code, 0, 1., None, None);
+        let (plan, tracks) = departure(&db(), &line.code, 0, 1., None, None);
         let c = Course::new(&plan.line, 1., &tracks);
         let single = c.track.sections.iter().flatten().filter_map(|s| s.single);
         for [a, z] in single {
@@ -146,7 +146,7 @@ fn neighbouring_tracks_do_not_stop_short() {
     const FAR: f64 = 40.;
     let mut found = vec![];
     for line in FILES.net.iter().filter(|l| l.shared) {
-        let (plan, tracks) = departure(&FILES.db, &line.code, 0, 1., None, None);
+        let (plan, tracks) = departure(&db(), &line.code, 0, 1., None, None);
         let c = Arc::new(Course::new(&plan.line, 1., &tracks));
         let roads: Vec<_> = other_lines::other_roads(&c).collect();
         let at = |i: usize, d: f64| [other_lines::axis(&c, i, d), other_lines::rise(&c, i, d)];

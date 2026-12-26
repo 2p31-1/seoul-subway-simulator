@@ -36,15 +36,24 @@ use seoul_port::seoul::network::{Database, departure, seoul_network};
 use std::sync::{Arc, LazyLock};
 
 struct Files {
-    db: Arc<Database>,
     net: Network,
     land: Arc<LandData>,
 }
 static FILES: LazyLock<Files> = LazyLock::new(|| {
     city::set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets"));
     let db = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
-    Files { net: seoul_network(&db), db, land: LandData::load().unwrap() }
+    Files { net: seoul_network(&db), land: LandData::load().unwrap() }
 });
+
+/// 시험마다 따로 읽은 노선 자료. 줄기는 자료 안에서 한 벌이고 거기 붙인 땅은 마지막 것만 남는다. 여러 시험이
+/// 한 벌을 함께 쓰면 다른 계통의 땅 위에 역 앞의 건물이 선다.
+fn db() -> Arc<Database> {
+    thread_local!(static OWN: Arc<Database> = {
+        LazyLock::force(&FILES);
+        Database::read(&city::read("data/seoul.json").unwrap()).unwrap()
+    });
+    OWN.with(Arc::clone)
+}
 
 /// The lines asked for, or the usual ones.
 fn lines(usual: &[&str]) -> Vec<String> {
@@ -58,7 +67,7 @@ fn lines(usual: &[&str]) -> Vec<String> {
 fn land(key: &str, dir: f64) -> (Arc<Course>, Arc<SeoulLand>) {
     let last = FILES.net.iter().find(|l| l.code == key).unwrap().stops.len() - 1;
     let start = if dir > 0. || key == "K2" { 0 } else { last };
-    let (plan, tracks) = departure(&FILES.db, key, start, dir, None, None);
+    let (plan, tracks) = departure(&db(), key, start, dir, None, None);
     let c = Arc::new(Course::new(&plan.line, dir, &tracks));
     // 앱(world.rs)과 같이 상행에서도 그 노선의 한 장면으로 땅을 짓는다.
     let map = c.map();

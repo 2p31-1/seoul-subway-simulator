@@ -10,7 +10,7 @@
 //! KNOWN에 적힌 만큼까지만 모든 계통에서 봐준다.
 //! seam, span, bearing은 structures.rs에 있다.
 use super::structures::Structures;
-use super::{land, lines, Runs, FILES};
+use super::{land, lines, Runs, FILES, db};
 use seoul_port::course::{Course, Platform};
 use seoul_port::geom::Matrix4;
 use seoul_port::material::{mat, Mat, Surfaces};
@@ -827,7 +827,7 @@ fn neither_earth_nor_other_tracks_block_the_road() {
     // 자료의 자리는 FILES를 처음 열 때 정해진다.
     let chosen = lines(&["K4"]);
     let (_, hills, power) = Grounds::load_files().unwrap();
-    let (blocks, net) = (Blocks::load().unwrap(), Arc::new(seoul_network(&FILES.db)));
+    let (blocks, net) = (Blocks::load().unwrap(), Arc::new(seoul_network(&db())));
     for (key, dir) in chosen.into_iter().flat_map(|key| [(key.clone(), 1.), (key, -1.)]) {
         let (c, ground) = land(&key, dir);
         let mut ride = Ride::new(&c);
