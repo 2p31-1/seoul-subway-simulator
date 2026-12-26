@@ -86,7 +86,7 @@ fn fields(board: Board) -> [Field; 4] {
         ],
         Board::Up4 => [
             field(-1., &[AREX], "인천공항 방면", "for Incheon Airport"),
-            field(0., &[NINE, AREX], "중앙보훈병원·서울역 B3", "VHS Med. Ctr. · Seoul Stn."),
+            field(0., &[NINE, AREX], "타는 곳 B3", "Platforms"),
             field(0., &[FIVE, GOLD, SEOHAE], "갈아타는 곳", "Transfer"),
             field(1., &[NINE], "개화 방면", "for Gaehwa"),
         ],
@@ -129,9 +129,18 @@ fn arrow(ctx: &Pen, x: f64, y: f64, turn: f64) {
 fn draw(ctx: &Pen, w: f64, h: f64, board: Board) {
     ctx.set_fill_style(css("#191b20"));
     ctx.fill_rect(0., 0., w, h);
-    let wide = w / 4.;
-    for (i, f) in fields(board).iter().enumerate() {
-        let left = i as f64 * wide;
+    let fields = fields(board);
+    // Every field takes the width that its words need.
+    let need = |f: &Field| {
+        let words = f.ko.chars().map(|c| if c.is_ascii() { 32. } else { 57. }).sum::<f64>();
+        let en = f.en.chars().count() as f64 * 18.;
+        js::max(words, en) + 100. * f.lines.len() as f64 + if f.arrow.is_some() { 160. } else { 60. }
+    };
+    let share = w / fields.iter().map(need).sum::<f64>();
+    let mut start = 0.;
+    for (i, f) in fields.iter().enumerate() {
+        let (left, wide) = (start, need(f) * share);
+        start += wide;
         let ink = css(if f.out { "#f3c21b" } else { "#ffffff" });
         ctx.set_stroke_style(ink);
         ctx.set_fill_style(ink);
