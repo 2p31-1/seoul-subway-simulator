@@ -6,7 +6,8 @@ use seoul_port::scene::exterior::exterior;
 use seoul_port::scene::turnout::{HEAD_WIDTH, rail_centre, switch_geometry};
 use seoul_port::scene::verge::barriers;
 use seoul_port::scene::way::gap_at;
-use seoul_port::scene::yongsan_tracks::{YongsanPoint, yongsan_tracks, yongsan_train_path};
+use seoul_port::scene::yongsan_flyover::junction;
+use seoul_port::scene::yongsan_tracks::{Junction, YongsanPoint, yongsan_tracks, yongsan_train_path};
 use seoul_port::seoul::guro_profile::guro_local;
 use seoul_port::seoul::network::departure;
 use seoul_port::seoul::service::{Booking, Run};
@@ -475,25 +476,38 @@ fn the_roads_through_yongsan_are_those_the_trains_run_on() {
         for key in ["K1", "Kc"] {
             let c = course(key, dir);
             let hub = yongsan_tracks(&c).unwrap();
-            let road = match (key, dir > 0.) {
-                ("K1", true) => &hub.one_down,
-                ("K1", false) => &hub.one_up,
-                (_, true) => &hub.down,
-                _ => &hub.up,
+            let of = |hub: &Junction| match (key, dir > 0.) {
+                ("K1", true) => hub.one_down.clone(),
+                ("K1", false) => hub.one_up.clone(),
+                (_, true) => hub.down.clone(),
+                _ => hub.up.clone(),
             };
+            // 지도의 선로와, 모형이 실제로 그리는 선로.
+            let (road, drawn_road) = (of(&hub), of(&junction(&c).unwrap()));
             assert!(hub.from < hub.yongsan && hub.yongsan < hub.to);
             // 남영 쪽에서는 구내 모형의 끝(-1250 m)까지만 모형이 선로를 놓고, 그 북쪽은 줄기가 남영의 자리에 맞춰 놓는다.
             let drawn = |p: &&YongsanPoint| key != "K1" || p.s >= -1250.;
-            for p in road.points().iter().filter(drawn) {
-                // 상행이 차선이면 거리는 기준 선로의 것이라 점의 호 길이와 몇 m 다르다. 점 옆의 자리를 찾는다.
+            // 상행이 차선이면 거리는 기준 선로의 것이라 점의 호 길이와 몇 m 다르다. 점 옆의 자리를 찾는다.
+            let beside = |p: &YongsanPoint| {
                 let d = (0..4).fold(hub.yongsan + dir * p.s, |d, _| {
                     let q = c.frame(d);
                     d + (p.x - q.x) * q.dx + (p.z - q.z) * q.dz
                 });
-                let q = c.frame(d);
+                (d, c.frame(d))
+            };
+            // OSM의 1호선 상행은 용산 승강장 옆에서 하행과 비스듬하다. 모형의 승강장은 곧아서, 그 앞 200 m부터는
+            // 지도의 자리가 아니라 모형이 그리는 자리만 본다.
+            let on_the_map = |p: &&YongsanPoint| (key, dir) != ("K1", -1.) || p.s < -200.;
+            for p in road.points().iter().filter(drawn).filter(on_the_map) {
+                let (d, q) = beside(p);
                 let (off, over) = (distance(*p, q.x, q.z), q.y - p.y);
                 assert!(off < 0.3 && over.abs() < 0.005, "{key} {}: {off:.3} {over:.3}", p.s);
                 assert!(c.grade(d).abs() <= 0.03 && (p.dx * q.dx + p.dz * q.dz) * dir > 0.999, "{key} {}", p.s);
+            }
+            for p in drawn_road.points().iter().filter(drawn).filter(|_| c.line.shared) {
+                let q = beside(p).1;
+                let off = distance(*p, q.x, q.z);
+                assert!(off < 0.05, "{key} {dir} {}: 그려진 선로에서 {off:.3}", p.s);
             }
             if key == "Kc" {
                 let mouth = |s: f64| c.tunnel(hub.yongsan + dir * (road.start + s));

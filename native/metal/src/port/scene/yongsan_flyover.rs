@@ -59,7 +59,7 @@ fn chord(b: &Batch, a: YongsanPoint, z: YongsanPoint) -> impl Fn(Mat, f64, f64, 
 }
 
 /// 이 모형의 네 선로. 한 지도에서는 두 노선의 실제 차선을 그대로 따라, 어느 노선에서 보아도 같은 자리다.
-fn junction(c: &Course) -> Option<Junction> {
+pub fn junction(c: &Course) -> Option<Junction> {
     struct Laid(Option<Junction>);
     if !apart(c, "Kc", "K1", "용산") {
         return yongsan_tracks(c);
