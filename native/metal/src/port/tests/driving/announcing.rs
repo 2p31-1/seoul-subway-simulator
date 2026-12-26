@@ -127,7 +127,8 @@ fn voices(tags: &[&str]) -> Vec<Voice> {
 /// What is said and written until nothing more comes. Every line lasts 20 s,
 /// and Korean ones fail if `mute`.
 fn play(occasion: Occasion, s: &Simulation, tags: &[&str], mute: bool) -> (Vec<String>, Vec<String>) {
-    let mut pa = StationPa { natural: true, ..Default::default() };
+    let mut pa = StationPa::default();
+    pa.natural = true;
     pa.set_voices(voices(tags), 0.);
     pa.set_captions(Some(true), 0.);
     pa.say(occasion, &s.state(), 1., 1., 0.);

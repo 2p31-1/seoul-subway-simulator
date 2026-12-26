@@ -376,7 +376,7 @@ fn going_back_before_an_accident_does_not_click() {
     // Whatever the sound stands at.
     for cut in 0..24 {
         let mut mixer = Mixer::new(f64::from(RATE), &Train { code: "K4", number: "", length: 20. });
-        let (mut left, mut right, mut out) = ([0.; 128], [0.; 128], Vec::new());
+        let (mut left, mut right, mut out) = ([0.; 128], [0.; 128], Vec::<f32>::new());
         let blocks = HZ / 128 + 7 * cut;
         for i in 0..blocks + HZ / 128 {
             let at = (i * 128) as f64 / f64::from(RATE);
