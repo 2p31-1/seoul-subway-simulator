@@ -153,6 +153,8 @@
 
 짙은 회색 바탕에 주황 테두리를 두른 역명판은 [검단오류](https://commons.wikimedia.org/wiki/File:Q20823454_Geomdan_Oryu_A01.jpg), [왕길](https://commons.wikimedia.org/wiki/File:Q20823455_Wangil_A01.jpg), 인천대공원, [운연](https://commons.wikimedia.org/wiki/File:Q20823481_Unyeon_A02.jpg) 사진에서 같은 모양을 확인했다. 검암·검바위의 판은 같은 노선의 사진으로 추정한 것이다. 판과 의자·자판기의 자리와 수량도 추정이다.
 
+역명판의 폭은 지상역과 지하역 모두 1.17 m로 두었다. [시민공원](https://commons.wikimedia.org/wiki/File:Q20823473_Citizen%27s_park_A01.jpg)처럼 정면에서 찍힌 사진에서 판이 벽 패널 한 장을 꼭 채우고, [석바위시장](https://m.blog.naver.com/digmon2001/220806451550) 승강장 끝의 문 높이에 견주면 패널 한 단이 0.6~0.66 m이다. 앱의 천장 높이에 맞춰 0.66 m로 정했으므로 실제 치수는 이보다 조금 작을 수 있다. [가정중앙시장](https://m.blog.naver.com/gtree5115/224486979387)의 공기 청정기는 역명판 옆이라는 것만 사진으로 확인했고, 두 역명판 가운데 어느 쪽인지는 추정이다.
+
 인천대공원의 보도육교는 `src/scene/stations/grand-park.ts`에 만들었다. [2번 출구](https://commons.wikimedia.org/wiki/File:ITC-Incheon_Grand_Park_Stn-Exit_2.jpg) 사진에서 강철 상자형 다리, 녹색 뼈대의 둥근 유리 지붕, 한쪽 계단과 반대쪽 에스컬레이터, 뒤편 승강기, 역명을 적은 검은 띠와 안내 기둥을 확인했다. 자리는 OpenStreetMap의 2번 출구 위치에 맞췄다. 다리 높이는 공용 레일 높이에서 찻길 위 여유를 남겨 정한 값이며, 길이·폭·계단 수는 추정이다.
 
 검바위의 바깥 통로는 `src/scene/stations/geombawi.ts`에 만들었다. [출구 사진](https://m.blog.naver.com/digmon2001/220846697744)에서 1·2번 출구의 열린 돌계단 두 줄이 산비탈 쪽 한 자리에서 만나고, 3번 출구 계단은 흰 상자형 입구로 이어지는 것을 확인했다. 계단이 시작하는 자리는 OpenStreetMap의 2·3번 출구 위치에 맞췄다. 1번 출구는 지도에 없어 2번과 대칭으로 두었다. 이 계단들과 겹치는 공용 출입구는 `subway-entrances.json`에서 뺐고 번호 기둥은 계단 밑에 세웠다. 계단 높이와 길이, 통로 폭은 추정이며 4번 출구는 [출구 사진](https://commons.wikimedia.org/wiki/File:Q20823461_Geombawi_I208_Exit4.jpg)의 흰 판을 접은 V자 통로를 `src/scene/stations/geombawi-exit4.ts`에 만들었다. 입구 자리는 OpenStreetMap 위치에 맞췄고, 3번 출구 입구 사진에 함께 찍힌 흰 통로를 보고 같은 상자에서 갈라지게 했다. 통로의 폭과 높이, 경사가 시작하는 자리는 추정이다.
