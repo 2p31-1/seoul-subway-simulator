@@ -273,12 +273,16 @@ fn the_list_for_the_control_room_fits() {
 fn subtitles_go_below_every_line_they_would_cover() {
     let words = [100., 62., 300., 34.];
     let lines = [[10., 58., 180., 14.], [10., 75., 180., 14.], [10., 92., 180., 14.]];
-    assert_eq!(shift(words, &lines, 0., 6.), 50.);
-    assert_eq!(shift(words, &lines, 1., 6.), 50.);
+    assert_eq!(shift(words, &lines, 0., 6., 100.), 50.);
+    assert_eq!(shift(words, &lines, 1., 6., 100.), 50.);
     // The end of a line at the edge counts, one further away does not.
-    assert_eq!(shift(words, &[[10., 75., 60., 14.]], 0., 6.), 0.);
+    assert_eq!(shift(words, &[[10., 75., 60., 14.]], 0., 6., 100.), 0.);
     // Under a sheet they stay, and half way up there is nothing in between.
-    assert_eq!(shift(words, &[[0., 0., 500., 400.]], 1., 6.), 0.);
-    assert_eq!(shift(words, &[[10., 0., 180., 16.]], 0.5, 6.), -20.);
-    assert_eq!(shift(words, &[], 1., 6.), -56.);
+    assert_eq!(shift(words, &[[0., 0., 500., 400.]], 1., 6., 100.), 0.);
+    assert_eq!(shift(words, &[[10., 0., 180., 16.]], 0.5, 6., 100.), -20.);
+    assert_eq!(shift(words, &[], 1., 6., 100.), -56.);
+    // Rows of branches on a small phone reach further down.
+    let rows = [[10., 70., 200., 44.], [10., 120., 200., 44.]];
+    assert_eq!(shift(words, &rows, 0., 6., 100.), 58.);
+    assert_eq!(shift(words, &rows, 0., 6., 200.), 108.);
 }
