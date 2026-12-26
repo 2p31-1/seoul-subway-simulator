@@ -168,13 +168,17 @@ fn the_surroundings_are_heard_beside_the_train() {
 
     // Steps follow one another at the pace of a walk: 1.5 m/s, 0.755 m each.
     let steps = play("hall-walk", far, hall);
+    let every = |steps: &[f32], [from, to]: [usize; 2]| {
+        let loud: Vec<f32> = steps.chunks(HZ / 100).map(|c| c.iter().map(|x| x * x).sum::<f32>()).collect();
+        let alike = |lag: usize| loud.iter().zip(&loud[lag..]).map(|(a, b)| a * b).sum::<f32>();
+        (from..to).max_by(|a, b| alike(*a).total_cmp(&alike(*b))).unwrap()
+    };
     let peak = |heard: &[f32]| heard.iter().fold(0_f32, |a, x| a.max(x.abs()));
     let (own, others) = (peak(&steps), peak(&play("hall-still", far, Around { pace: 0., ..hall })));
     assert!(own > 1.15 * others, "{own} {others}");
-    let loud: Vec<f32> = steps.chunks(HZ / 100).map(|c| c.iter().map(|x| x * x).sum::<f32>()).collect();
-    let alike = |lag: usize| loud.iter().zip(&loud[lag..]).map(|(a, b)| a * b).sum::<f32>();
-    let every = (30..80).max_by(|a, b| alike(*a).total_cmp(&alike(*b))).unwrap();
-    assert!((48..=53).contains(&every), "{every}");
+    let every = [every(&steps, [30, 80]), every(&play("hall-hurry", far, Around { pace: 5.6, ..hall }), [22, 50])];
+    // Three in a second when running.
+    assert!((48..=53).contains(&every[0]) && (32..=36).contains(&every[1]), "{every:?}");
 
     // A large bridge: more below 160 Hz, by 1.6 to 3.1 dB on line 4.
     let boom = |heard: &[f32]| -> f32 {
