@@ -33,21 +33,39 @@ impl IntercityKind {
             _ => return None,
         })
     }
-    /// `intercityLengths`: car lengths from the leading end.
-    pub fn lengths(self) -> &'static [f64] {
-        const MIDDLE: f64 = 146.6 / 6.;
+    /// Distances between successive coupling planes, from the leading end.
+    /// The timetable, detailed rigs and distant models use the same car centres.
+    pub const fn lengths(self) -> &'static [f64] {
+        // KORAIL train guides 1505 and 2731 give the overall lengths. Keep the
+        // existing 26.25 m end-car pitch. The intermediate pitches include
+        // the connections beyond each 23.50 m shell. Individual gaps are estimates.
+        const fn emu<const N: usize>(length: f64) -> [f64; N] {
+            const END: f64 = 26.25;
+            let mut cars = [(length - 2. * END) / (N - 2) as f64; N];
+            cars[0] = END;
+            cars[N - 1] = END;
+            cars
+        }
+        const EUM: [f64; 6] = emu(150.5);
+        const CHEONGRYONG: [f64; 8] = emu(199.1);
         match self {
             Self::Ktx => &[
                 22.7, 21.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 21.7, 22.7,
             ],
             Self::Sancheon | Self::Srt => &[22.7, 21.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 21.7, 22.7],
-            Self::Eum => &[26.25, 24.5, 24.5, 24.5, 24.5, 26.25],
-            Self::Cheongryong => &[26.25, MIDDLE, MIDDLE, MIDDLE, MIDDLE, MIDDLE, MIDDLE, 26.25],
+            Self::Eum => &EUM,
+            Self::Cheongryong => &CHEONGRYONG,
             Self::Mugunghwa => &[19.58, 23.5, 23.5, 23.5, 23.5, 23.5, 23.5],
             Self::Itx => &[24.5, 23.5, 23.5, 23.5, 23.5, 24.5],
             Self::Cheongchun => &[21., 20., 20., 20., 20., 20., 20., 21.],
             Self::Maeum => &[24.6, 23.75, 23.75, 24.6],
         }
+    }
+
+    /// Sum in placement order, including the end cars.
+    #[cfg(test)]
+    pub(crate) fn formation_length(self) -> f64 {
+        self.lengths().iter().sum()
     }
 }
 /// Days of the week, with Monday as 1 at bit 1 and Sunday as 7.
@@ -403,6 +421,28 @@ pub(crate) mod tests {
     use crate::lines::Journey;
     use crate::seoul::service::Service;
     use std::sync::Arc;
+
+    #[test]
+    fn emu_car_centres_keep_both_cab_origins() {
+        // Independent offsets from the formation centre in the direction of travel.
+        // Adding half of a presumed 0.80 m gap to each cab shifts both centres by 0.20 m.
+        let (second, fourth) = (61.083_333_333, 12.216_666_667);
+        let cases: [(IntercityKind, f64, &[f64]); 2] = [
+            (IntercityKind::Eum, 150.5, &[62.125, 36.75, 12.25, -12.25, -36.75, -62.125]),
+            (IntercityKind::Cheongryong, 199.1, &[86.425, second, 36.65, fourth, -fourth, -36.65, -second, -86.425]),
+        ];
+        for (kind, length, expected) in cases {
+            let cars = kind.lengths();
+            assert_eq!(cars.len(), expected.len());
+            assert!((kind.formation_length() - length).abs() < 1e-8);
+            let mut remaining = length / 2.;
+            for (i, (&pitch, &centre)) in cars.iter().zip(expected).enumerate() {
+                assert!((remaining - pitch / 2. - centre).abs() < 1e-8, "{kind:?} car {i}");
+                remaining -= pitch;
+            }
+            assert!((remaining + length / 2.).abs() < 1e-8);
+        }
+    }
 
     #[test]
     fn a_train_stands_while_its_doors_may_be_open() {
