@@ -168,6 +168,8 @@ fn checked_set(kind: IntercityKind, names: &[&str]) -> (Detail, HashSet<usize>) 
         for (a, b) in set.cars.iter().zip(&normal.cars) {
             assert_eq!((&a.near, &a.middle, &a.steps, &a.driver), (&b.near, &b.middle, &b.steps, &b.driver));
             assert_eq!((a.leaves, a.slide, a.turned), (b.leaves, b.slide, b.turned));
+            assert_eq!(a.rear_plug, b.rear_plug);
+            assert_eq!(a.rear_plug, kind == IntercityKind::Cheongchun);
             let parts = |p: &rig::Joint| (p.node, p.part, p.home, p.motion);
             assert!(a.joints().iter().map(parts).eq(b.joints().iter().map(parts)));
         }
@@ -184,12 +186,21 @@ fn checked_set(kind: IntercityKind, names: &[&str]) -> (Detail, HashSet<usize>) 
             assert_eq!(set.model.nodes[node].parent, Some(cab), "{i} {name}");
             assert_eq!(set.model.nodes[node].local, home);
             assert_eq!(motion.at(home, 0.), home);
-            let low = if name == "reverser" { -1. } else { 0. };
+            let linear = kind == IntercityKind::Cheongchun && matches!(name, "horn" | "emergency" | "seat");
+            let low = if name == "reverser" || name.starts_with("switch_") { -1. } else { 0. };
             assert_ne!(motion.at(home, low), motion.at(home, 1.));
             for t in [low, 0.5, 1.] {
                 let local = motion.at(home, t);
                 assert!(local.elements.iter().all(|v| v.is_finite()));
-                assert_eq!(local.elements[12..15], home.elements[12..15]);
+                if linear {
+                    assert_eq!(local.elements[..12], home.elements[..12]);
+                    let rig::Motion::Slide(delta) = motion else { panic!("{name}") };
+                    let [x, y, z] = delta.map(|v| v * t);
+                    let p = *v3(x, y, z).apply_matrix4(home);
+                    assert_eq!(local.elements[12..15], [p.x, p.y, p.z]);
+                } else {
+                    assert_eq!(local.elements[12..15], home.elements[12..15]);
+                }
             }
             if kind == IntercityKind::Eum {
                 check_fixed_cab(&set, i, name, home);
@@ -210,7 +221,7 @@ fn checked_set(kind: IntercityKind, names: &[&str]) -> (Detail, HashSet<usize>) 
                 assert!((axis.iter().map(|x| x * x).sum::<f64>() - 1.).abs() < 1e-6);
                 assert!(angle.is_finite() && angle.abs() > 1e-5);
             } else {
-                panic!("{name}: 회전축 누락");
+                assert!(linear, "{name}: 회전축 누락");
             }
         }
     }
@@ -621,4 +632,196 @@ fn check_sancheon(set: &Detail, nodes: &HashSet<usize>, kind: IntercityKind, wip
     bogies.sort_by(f64::total_cmp);
     assert_eq!(bogies.len(), centers.len());
     assert!(bogies.iter().zip(centers).all(|(&a, b)| (a - b).abs() < 1e-6));
+}
+
+// 발끝판은 문 끝까지 닿지만 안쪽 손잡이와 창틀은 그보다 짧다.
+// 두 묶음의 보수적인 외접 사각형을 구해 설주 모서리까지의 여유를 계산한다.
+fn cheongchun_leaf(set: &Detail, car: &Car, node: usize, side: f64) {
+    for list in [&car.near, &car.middle] {
+        let mut bounds = [(f64::INFINITY, 0_f64); 2];
+        for d in list.iter().map(|&n| &set.model.draws[n]).filter(|d| d.node == node) {
+            let Shape::Coach(g) = &d.shape else { panic!() };
+            for tri in g.indices.chunks_exact(3) {
+                let mut width = 0_f64;
+                let mut inside = f64::INFINITY;
+                for &index in tri {
+                    let [x, _, z] = g.vertices[index as usize].position.map(f64::from);
+                    width = width.max(z.abs());
+                    inside = inside.min(side * x);
+                }
+                let b = &mut bounds[usize::from(width > 0.410)];
+                b.0 = b.0.min(inside);
+                b.1 = b.1.max(width);
+            }
+        }
+        assert!(bounds[0].0 >= 1.5019 && bounds[0].1 <= 0.410);
+        assert!(bounds[1].0 >= 1.5094 && (bounds[1].1 - 0.474).abs() < 1e-5);
+    }
+}
+
+#[test]
+fn cheongchun_both_plug_doors_clear_the_jamb_on_both_halves() {
+    use rig::Part;
+    let names = [
+        "throttle",
+        "brake",
+        "reverser",
+        "speed",
+        "pressure_main",
+        "pressure_brake",
+        "wiper_left",
+        "wiper_right",
+        "switch_headlights",
+        "switch_wiper",
+        "horn",
+        "emergency",
+        "pedal",
+        "seat",
+    ];
+    let (set, nodes) = checked_set(IntercityKind::Cheongchun, &names);
+    assert_eq!(set.cars.len(), 8);
+    for (i, car) in set.cars.iter().enumerate() {
+        assert_eq!(car.turned, i >= 4);
+        let count = |p| car.joints().iter().filter(|j| j.part == p).count();
+        assert_eq!(count(Part::Bogie), 2);
+        assert_eq!(count(Part::Wheels), 4);
+        assert_eq!(count(Part::Pantograph), if matches!(i, 1 | 6) { 3 } else { 0 });
+        assert_eq!(count(Part::Wiper), if matches!(i, 0 | 7) { 2 } else { 0 });
+        for j in car.joints() {
+            match j.part {
+                Part::Wheels => wheel_contact(&set.model, j, 0.43),
+                Part::Pantograph | Part::Wiper => shared_joint(&set, car, j.node),
+                _ => (),
+            }
+        }
+        let first = car.leaves.unwrap();
+        for k in 0..2 {
+            let rear = car.joints().iter().find(|j| j.part == Part::Door(k)).unwrap();
+            let (front, home) = first[k];
+            for node in [front, rear.node] {
+                assert!(!nodes.contains(&node));
+                cheongchun_leaf(&set, car, node, SIDES[k]);
+            }
+            let mut prev = (0_f64, 0_f64);
+            for step in 0..=1000 {
+                let t = f64::from(step) / 1000.;
+                let mut open = [0.; 2];
+                open[if car.turned { 1 - k } else { k }] = t;
+                let mut poses = car.opened(open);
+                let a = poses.next().unwrap();
+                let b = poses.next().unwrap();
+                let c = poses.next().unwrap();
+                let d = poses.next().unwrap();
+                assert!(poses.next().is_none());
+                let [(f, p), (r, q)] = [[a, b][k], [c, d][k]];
+                assert_eq!((f, r), (front, rear.node));
+                assert_eq!([a, b][1 - k], first[1 - k]);
+                let (other, held) = [c, d][1 - k];
+                assert_eq!(held, set.model.nodes[other].local);
+                let out = p.elements[12] * SIDES[k];
+                let slide = p.elements[14] - home.elements[14];
+                assert!((q.elements[12] - p.elements[12]).abs() < 1e-9);
+                assert!((rear.home.elements[14] - q.elements[14] - slide).abs() < 1e-9);
+                assert!(out >= prev.0 && slide >= prev.1);
+                assert!((out - 0.075 * (t / 0.22).min(1.)).abs() < 1e-9);
+                if t <= 0.14 {
+                    assert_eq!(slide, 0.);
+                }
+                // 횡이동이 먼저 증가하고, 문 끝과 설주의 종방향 여유는 감소한다.
+                // 구간의 앞 시점에서 x 최솟값, 뒤 시점에서 z 최솟값을 사용한다.
+                for (inside, half) in [(1.5094, 0.47401), (1.5019, 0.410)] {
+                    let dx = (inside + prev.0 - 1.568).max(0.);
+                    let dz = (0.480 - half - slide).max(0.);
+                    assert!(dx.hypot(dz) > 0.001, "{i} {k} {step}");
+                }
+                prev = (out, slide);
+            }
+            assert!((prev.1 - 0.97).abs() < 1e-9);
+        }
+    }
+}
+
+#[test]
+fn an_unmarked_slide_still_uses_its_raw_motion() {
+    let leaf = rig::Joint {
+        part: rig::Part::Door(0),
+        node: 1,
+        home: Matrix4::new(),
+        motion: rig::Motion::Slide([-0.075, 0., -0.97]),
+    };
+    let step = rig::Joint {
+        part: rig::Part::Door(1),
+        node: 2,
+        home: Matrix4::new(),
+        motion: rig::Motion::Slide([0.30, 0., 0.]),
+    };
+    let car = Car {
+        joints: vec![leaf, step],
+        ..Car::default()
+    };
+    for t in [0., 0.14, 0.18, 0.22, 0.5, 1.] {
+        assert!(car.opened([t, 1. - t]).eq([(1, leaf.at(t)), (2, step.at(1. - t))]));
+    }
+}
+
+// 청춘의 두 날은 가운데를 함께 지나간다. 양쪽 스위치의 위상이 달라도 날,
+// 지지대, 허브와 팔을 감싼 원통이 서로 만나지 않는지 조립한 축으로 확인한다.
+#[test]
+fn cheongchun_wipers_can_sweep_out_of_phase() {
+    type P = [f64; 3];
+    type Rod = (P, P, f64);
+    fn clear((a, b, r): Rod, (c, d, s): Rod, depth: u8) {
+        let mid = |p: P, q: P| std::array::from_fn(|i| (p[i] + q[i]) * 0.5);
+        let dist = |p: P, q: P| ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt();
+        let (x, y) = (mid(a, b), mid(c, d));
+        let (u, v) = (dist(x, a), dist(y, c));
+        // 각 표본 중간까지 양쪽이 동시에 움직여도 중심선 변위의 합은
+        // 2 × 0.65 m × 1.128 / 128 < 12 mm. 긴 선분부터 잘라 여유를 좁혀 간다.
+        if dist(x, y) > r + s + u + v + 0.012 {
+            return;
+        }
+        assert!(depth < 26 && dist(x, y) > r + s + 0.012);
+        if u > v {
+            clear((a, x, r), (c, d, s), depth + 1);
+            clear((x, b, r), (c, d, s), depth + 1);
+        } else {
+            clear((a, b, r), (c, y, s), depth + 1);
+            clear((a, b, r), (y, d, s), depth + 1);
+        }
+    }
+    let [left, right] = SIDES.map(|side| {
+        let (pivot, motion, blade) = cheongchun::wiper(side);
+        let rig::Motion::Turn(axis, angle) = motion else { panic!() };
+        assert!((angle - 1.128).abs() < 1e-9);
+        let mut home = Matrix4::new();
+        home.make_translation(pivot[0], pivot[1], pivot[2]);
+        let mut rods = Vec::new();
+        let brace = blade.map(|[x, y, z]| [x, y + 0.008, z - 0.015]);
+        for k in 0..4 {
+            rods.push((blade[k], blade[k + 1], 0.011));
+            rods.push((brace[k], brace[k + 1], 0.007));
+        }
+        let [x, y, z] = blade[2];
+        rods.push(([0.; 3], axis.map(|v| v * 0.068), 0.039));
+        rods.push(([x, y, z - 0.032], blade[2], 0.019));
+        for d in [-0.012, 0.012] {
+            rods.push(([d, 0., 0.], [x + d, y, z - 0.022], 0.009));
+        }
+        (0..=64)
+            .map(|k| {
+                let m = motion.at(home, f64::from(k) / 64.);
+                let point = |[x, y, z]: P| {
+                    assert!(x * x + y * y + z * z <= 0.65 * 0.65);
+                    let p = *v3(x, y, z).apply_matrix4(m);
+                    [p.x, p.y, p.z]
+                };
+                rods.iter().map(|&(a, b, r)| (point(a), point(b), r)).collect::<Vec<Rod>>()
+            })
+            .collect::<Vec<_>>()
+    });
+    for &a in left.iter().flatten() {
+        for &b in right.iter().flatten() {
+            clear(a, b, 0);
+        }
+    }
 }

@@ -174,6 +174,8 @@ pub struct Car {
     driver: Vec<usize>,
     /// 문짝이 미끄러지는 거리(m). 없으면 0.97이다.
     slide: Option<f64>,
+    /// 청춘의 둘째 문은 첫 문과 같은 시점에 차체에서 빠져나온다.
+    rear_plug: bool,
     /// 뒤로 돌려 이은 차. 차의 왼쪽이 편성의 오른쪽이다.
     turned: bool,
 }
@@ -201,6 +203,15 @@ pub struct Detail {
     pub model: Model,
     pub cars: Vec<Car>,
 }
+
+// 먼저 설주를 벗어나고 양 끝에서 감속한다. 첫 문과 둘째 문은 종방향 부호만 다르다.
+fn plug_position(home: Matrix4, t: f64, across: f64, travel: f64) -> Matrix4 {
+    let out = js::min(1., t / 0.22);
+    let along = js::max(0., (t - 0.14) / 0.86);
+    let shift = Matrix4::new().make_translation(across * out, 0., travel * along * along * (3. - 2. * along)).to_owned();
+    *Matrix4::new().multiply_matrices(home, shift)
+}
+
 impl Car {
     pub fn show(&self, sink: &mut dyn crate::model::SceneSink, id: crate::model::ModelId, level: Level, open: bool) {
         let lists = [(&self.near, level == Level::Near), (&self.driver, level == Level::Near), (&self.middle, level == Level::Middle), (&self.steps, level == Level::Near && open)];
@@ -220,17 +231,21 @@ impl Car {
         let mut leaves = self.leaves?;
         for (k, (_, local)) in leaves.iter_mut().enumerate() {
             let t = open[if self.turned { 1 - k } else { k }];
-            let (out, along) = (js::min(1., t / 0.22), js::max(0., (t - 0.14) / 0.86));
-            let shift = Matrix4::new().make_translation(SIDES[k] * 0.075 * out, 0., self.slide.unwrap_or(0.97) * along * along * (3. - 2. * along)).to_owned();
-            *local = *Matrix4::new().multiply_matrices(*local, shift);
+            *local = plug_position(*local, t, SIDES[k] * 0.075, self.slide.unwrap_or(0.97));
         }
         Some(leaves)
     }
-    /// 문에 딸린 모든 마디의 자리: 문짝과, `joints`에 든 둘째 문과 발판.
+    /// 문짝과 둘째 문, 발판의 개방률에 따른 자세. 둘째 문의 관절은 전체 이동량을 담고,
+    /// 이 함수가 횡방향과 종방향의 위상을 따로 계산한다.
     pub fn opened(&self, open: [f64; 2]) -> impl Iterator<Item = (usize, Matrix4)> {
-        let more = self.joints.iter().filter_map(move |j| match j.part {
-            rig::Part::Door(k) => Some((j.node, j.at(open[if self.turned { 1 - k } else { k }]))),
-            _ => None,
+        let more = self.joints.iter().filter_map(move |j| {
+            let rig::Part::Door(k) = j.part else { return None };
+            let t = open[if self.turned { 1 - k } else { k }];
+            let pose = match j.motion {
+                rig::Motion::Slide([x, y, z]) if self.rear_plug && y == 0. => plug_position(j.home, t, x, z),
+                _ => j.at(t),
+            };
+            Some((j.node, pose))
         });
         self.doors(open).into_iter().flatten().chain(more)
     }
@@ -258,13 +273,17 @@ pub fn make_detail(kit: &Surfaces, kind: IntercityKind) -> Option<Detail> {
 pub type Control = (usize, &'static str, usize, Matrix4, rig::Motion);
 
 /// 조작부가 분리된 편성만 만든다. 보통의 `make_detail`과 첫 자세가 같다.
-/// 역전기는 -1..1, 나머지는 0..1이다. 속도계는 눈금의 비율로, 이음의 1은 400 km/h다.
+/// 역전기와 청춘의 토글 스위치는 -1..1, 나머지는 0..1이다. 속도계는 눈금의 비율로, 이음의 1은 400 km/h다.
 /// 와이퍼는 `Car::joints`와 같은 마디이므로 두 번 움직이지 않는다.
 /// 좌우 한 쌍이면 기관사 기준으로 `wiper_left`가 -x다. 산천의 단일 와이퍼는
 /// 사진에서 왼쪽(+x)에 서 있는 한 벌을 `wiper_left`로 부른다.
 pub fn make_with_controls(kit: &Surfaces, kind: IntercityKind) -> Option<(Detail, Vec<Control>)> {
     match kind {
         IntercityKind::Ktx => Some(make_lit_with_controls(kit, Circuits::RUNNING)),
+        IntercityKind::Cheongchun => {
+            furnish(kit);
+            Some(cheongchun::make_with_controls(kit, cheongchun::RUNNING))
+        }
         IntercityKind::Sancheon | IntercityKind::Srt => {
             furnish(kit);
             let look = if kind == IntercityKind::Srt { &srt::LOOK } else { &sancheon::LOOK };
