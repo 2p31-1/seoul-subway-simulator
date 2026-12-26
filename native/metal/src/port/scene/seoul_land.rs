@@ -35,6 +35,7 @@ use super::magok::banghwa_deck;
 use super::mountain_tunnel::{self, mountain_section};
 use super::other_lines::{along, dug, on_other_rails, parted_mapped, under_flyover};
 use super::pits::{Pit, cut, mouth_pits, pits};
+use super::incheon2_track::{WALL_BACK, slab_line};
 use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
 use super::oksu_station::oksu_mapped;
@@ -108,6 +109,10 @@ fn portals(c: &Course) -> Vec<f64> {
 /// `tunnelFrame.z` above which the ground is left out at any height, not only
 /// as high as a tunnel: between the retaining walls of an open cut.
 const SKY: f64 = 100.;
+/// 옹벽을 그리기 시작하는 땅의 높이(레일 위). `way.rs`의 옹벽과 `rail_ground.rs`의 다리가 여기서 갈린다.
+const SILL: f64 = -0.8;
+/// 굴 안에서 땅이 그려지지 않는 높이의 끝(레일 위).
+const MASKED: f64 = 7.32;
 /// Height over the rails of the walls beside an open cut.
 pub fn cut_rise(c: &Course, d: f64) -> f64 {
     namwirye_wall(c, d).unwrap_or_else(|| land_rise(c, d))
@@ -152,10 +157,14 @@ fn opening(c: &Course, d: f64, own: Option<f64>) -> (f64, f64) {
     if own.is_some() {
         return (0., 6.4 / 2.83);
     }
-    let (left, right) = (outer_axis(c, d, -1.) - bank_reach(c, d, -1.), outer_axis(c, d, 1.) + bank_reach(c, d, 1.));
+    let [low, high] = [-1., 1.].map(|side| bank_reach(c, d, side));
+    let (left, right) = (outer_axis(c, d, -1.) - low, outer_axis(c, d, 1.) + high);
+    // 벽의 바깥 면(3.02 m)까지 비운다. 가운데까지만 비우면 굽은 곳에서 벽 앞에 흙이 남고, 그것을 낮추느라
+    // 벽 뒤의 땅까지 꺼진다. 신답의 둔덕은 벽의 가운데에서 이어지므로 거기까지다.
+    let plain = if slab_line(c) { WALL_BACK } else if low + high > 0. { 2.83 } else { 3.02 };
     let wall = |side: f64| match own_sides(c, d) {
         Some(Sides::Walls(wall)) => wall,
-        _ if namwirye_wall(c, d).is_none() => holding(c, d, side).unwrap_or(2.83),
+        _ if namwirye_wall(c, d).is_none() => holding(c, d, side).unwrap_or(plain),
         _ => 3.72,
     };
     let (l, r) = (wall(-1.), wall(1.));
@@ -336,17 +345,20 @@ impl Heights {
         // shader leaves out, so the ground stays below them.
         let station = |d: f64| c.stations.iter().any(|s| (s.d - d).abs() < s.half + 12.);
         // Retaining walls hold the ground up beside the line, see way.rs.
+        let least = if slab_line(c) { SILL } else { 0.8 };
         let walled = |d: f64| {
             code.starts_with('K')
                 && d > 0.
                 && d < c.length
-                && cut_rise(c, d) > 0.8
+                && cut_rise(c, d) > least
                 && !(river(d) || plain(d) || gyeongwon(d) || yard(d) || arex_west_at(c, d) || walled_cut(c, d).is_some() || station(d))
                 && own_sides(c, d) != Some(Sides::Open)
                 && !(code.starts_with("K1") && c.nearest(d).stop.code == "139")
         };
         // Ground nearest to walls over 3 m high follows that stretch alone. The lower
         // cut before and behind it, down to a river say, would strip the walls.
+        // 인천 2호선의 어귀는 옹벽이 100 m 남짓에 걸쳐 낮아지므로 낮은 벽의 뒤도 지킨다.
+        let guarded = if slab_line(c) { SILL } else { 3. };
         let mut nearest: HashMap<(i32, i32), (f64, f64)> = HashMap::new();
         for d in upto(start, to, 24.).filter(|d| *d >= from) {
             if c.closed_circuit() && (d < 0. || d > c.length) || c.tunnel(d) && !walled(d) {
@@ -446,7 +458,7 @@ impl Heights {
                         if (own - d).abs() >= (if walled(d) { 48. } else { 1. })
                             && !c.tunnel(own)
                             && walled(own)
-                            && cut_rise(c, own) > 3.
+                            && cut_rise(c, own) > guarded
                         {
                             continue;
                         }
@@ -539,27 +551,36 @@ impl Heights {
     }
     /// 굴 어귀 앞의 열린 선로 위로 흙이 올라온 자리를 레일 밑까지 낮춘다. 격자가 64 m라, 굴 위의
     /// 언덕을 이은 비탈이 어귀 앞까지 내려와 레일을 덮는다(양원과 구리 사이의 망우터널은 3 m).
-    /// 네 귀가 모두 옹벽 사이인 칸은 `cut_clearance`가 따로 비우므로 건드리지 않는다. 한 귀라도 밖이면
-    /// 구멍이 덜 뚫려 흙이 남는다(초월, 금정).
+    /// 옹벽 사이처럼 땅이 이미 비워진 자리는 건드리지 않는다. 거기까지 낮추면 옹벽 뒤의 땅이 레일
+    /// 밑까지 꺼져 벽이 들판 위에 선다(인천 2호선 독정, 아시아드경기장).
     fn clear_mouths(&mut self, c: &Course) {
         const FRONT: f64 = 160.;
         const BELOW: f64 = 1.5;
         if c.closed_circuit() {
             return;
         }
-        let walled = |x: f64, z: f64, nodes: &TerrainNodes| {
-            let (i, j) = ((x / 32.).floor() as i32, (z / 32.).floor() as i32);
-            [(0, 0), (1, 0), (0, 1), (1, 1)].iter().all(|(u, v)| nodes.get(&(i + u, j + v)).is_some_and(|n| n.inside > SKY))
-        };
         let mut spots = vec![];
         for p in portals(c) {
             for d in upto(p - FRONT, p + FRONT, 4.).filter(|d| *d >= 0. && *d <= c.length && !c.tunnel(*d)) {
                 let y = c.frame(d).y - BELOW;
-                let (left, right) = (outer_axis(c, d, -1.) - 3., outer_axis(c, d, 1.) + 3.);
+                let (left, right) = (outer_axis(c, d, -1.), outer_axis(c, d, 1.));
+                // 옹벽의 안쪽 면은 바깥 선로에서 2.64 m다. 그 뒤의 땅은 벽에 가린다. 인천 2호선은 굽은
+                // 어귀가 많아, 32 m 칸으로 비운 자리가 벽에 조금 못 미쳐도 열차 자리만 비었으면 된다.
+                let reach = if cut_rise(c, d) <= SILL { 3. } else if slab_line(c) { 2. } else { 2.6 };
                 for k in 0..=4 {
-                    let q = c.place(d, mix(left, right, f64::from(k) / 4.) * c.layout_sign(d), 0.);
-                    if !walled(q.x, q.z, &self.nodes) {
-                        spots.push([q.x, q.z, y]);
+                    let across = |reach: f64| {
+                        let q = c.place(d, mix(left - reach, right + reach, f64::from(k) / 4.) * c.layout_sign(d), 0.);
+                        [q.x, q.z]
+                    };
+                    let [x, z] = across(reach);
+                    match self.left_out(x, z) {
+                        Some(rail) if self.road_base(x, z) - rail < MASKED => {}
+                        // 굴 위의 언덕은 가려지는 높이까지만 낮춘다.
+                        Some(rail) => spots.push([x, z, rail + MASKED - 0.3]),
+                        None => {
+                            let [x, z] = across(3.);
+                            spots.push([x, z, y]);
+                        }
                     }
                 }
             }
@@ -575,7 +596,7 @@ impl Heights {
                     let (left, right) = (outer_axis(o, d, -1.) - 2., outer_axis(o, d, 1.) + 2.);
                     for k in 0..=4 {
                         let q = o.place(d, mix(left, right, f64::from(k) / 4.) * o.layout_sign(d), 0.);
-                        if !walled(q.x, q.z, &self.nodes) {
+                        if self.left_out(q.x, q.z) != Some(f64::INFINITY) {
                             spots.push([q.x, q.z, y]);
                         }
                     }
@@ -607,6 +628,24 @@ impl Heights {
                 }
             }
         }
+    }
+    /// `Ground::open`처럼 셰이더가 이 자리의 땅을 그리지 않는지. 그렇다면 가려지는
+    /// 높이의 바탕인 레일의 높이. 32 m 칸의 두 삼각형에서 잰다.
+    fn left_out(&self, x: f64, z: f64) -> Option<f64> {
+        let (i, j) = ((x / 32.).floor(), (z / 32.).floor());
+        let (u, v) = (x / 32. - i, z / 32. - j);
+        let node = |a: i32, b: i32| {
+            let q = self.nodes.get(&(i as i32 + a, j as i32 + b));
+            q.map_or([0., 0., -10.], |q| [q.x, q.y, q.inside])
+        };
+        let (corner, [k, r, s]) = if u + v <= 1. { (node(0, 0), [1. - u - v, u, v]) } else { (node(1, 1), [u + v - 1., 1. - v, 1. - u]) };
+        let (right, bottom) = (node(1, 0), node(0, 1));
+        let [across, rail, inside] = [0, 1, 2].map(|n| k * corner[n] + r * right[n] + s * bottom[n]);
+        if inside <= 0. || across.abs() >= 6.4 {
+            return None;
+        }
+        // 옹벽 사이는 어느 높이에서도 비어 있다.
+        Some(if inside > SKY { f64::INFINITY } else { rail })
     }
     // A line that lays its own way beside this one also stands between its own
     // retaining walls. Leave the same space open there as in its own scene.
@@ -927,7 +966,7 @@ impl Ground {
             return false;
         }
         let y = self.ground(x, z) - at(1);
-        y > -0.64 && (y < 7.32 || inside > SKY)
+        y > -0.64 && (y < MASKED || inside > SKY)
     }
     /// The textured terrain of one tile, about its middle.
     pub fn mesh(&self, (i, j): Key) -> Geometry {
@@ -1986,6 +2025,7 @@ impl Land for SeoulLand {
             && !super::stations::chowol_hall::chowol_ground(x, z, width)
             && !super::stations::plaza::paved(x, z, width)
             && !on_mainline_island(x, z, 0.3 * width)
+            && !super::jichuk::over(&self.course, x, z, 0.3 * width)
             // A trunk in front of an exit bars the way, and its crown hides the sign.
             && !super::subway_entrances::at_entrance(x, z, js::min(width * 0.25, 1.5))
             && !super::props::placing::taken(x, z, js::min(width * 0.25, 1.5))
