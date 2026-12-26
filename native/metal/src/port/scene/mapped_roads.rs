@@ -4,7 +4,7 @@
 //! the Gyeongbu main and takes the Siheung link, which drops between the
 //! mains into its tunnel. All roads lie where the map has them. The trough
 //! and its walls are estimates.
-use super::ballast::ballast;
+use super::ballast::{ballast, shoulder_stone};
 use super::catenary::{support, supports_on, suspension};
 use super::geometry::{Batch, P, P3, Sweep};
 use super::gwangmyeong::gwangmyeong_layout;
@@ -261,7 +261,8 @@ pub fn draw_mapped(b: &Batch, a: f64, z: f64) {
             } else {
                 [P3(1.6, -0.33, 0.6), P(2.6, -0.5), P(3.2, -0.6), P3(5.2, -2.4, 0.6)]
             };
-            b.sweep_with(Mat::STONE, a, z, &bank, 0x988b75, 2.15, 2.5, Sweep { shift: Some(edge), ..Sweep::default() });
+            let (stone, tone) = shoulder_stone(&b.kit, 0x988b75);
+            b.sweep_with(stone, a, z, &bank, tone, 2.15, 2.5, Sweep { shift: Some(edge), ..Sweep::default() });
             let fence = |d: f64| edge(d) + side * 4.;
             for y in [-0.3, 0.18, 0.64] {
                 let rail = [P(0., y - 0.019), P(0., y + 0.019), P(side * 0.03, y + 0.019)];

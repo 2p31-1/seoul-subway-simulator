@@ -1,4 +1,5 @@
 //! `src/scene/rail-ground.ts`.
+use super::ballast::shoulder_stone;
 use super::gyeongchun_spans::under_truss;
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
 use super::incheon2_track::slab_line;
@@ -803,7 +804,8 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     let down_to = |d: f64, _: f64, y: f64| js::max(y, js::max(least(d), streets.least(d, shift(d) + side * 1.72)));
     let edge = Sweep { shift: Some(&shift), stretch: spread, height: Some(&down_to), ..Sweep::default() };
     let gravel = if green { &SHOULDER[..3] } else { &SHOULDER[..] };
-    b.sweep_with(Mat::STONE, a, z, &sided(side, gravel), 0x988b75, 2.15, step, edge);
+    let (stone, tone) = shoulder_stone(&b.kit, 0x988b75);
+    b.sweep_with(stone, a, z, &sided(side, gravel), tone, 2.15, step, edge);
     if green {
         let grass = [P3(3.06, -0.48, 0.9), P3(4.8, -1.64, 0.96), P(5.9, -3.32)];
         let edge = Sweep { shift: Some(&shift), lum: Some(&light), stretch: spread, height: Some(&down_to), ..Sweep::default() };
@@ -873,12 +875,13 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
     let c = &*b.course;
     let mid = (a + z) * 0.5;
     let centre = |d: f64| (left(d) + right(d)) * 0.5;
+    let (stone, tone) = shoulder_stone(&b.kit, 0x847e71);
     b.sweep_with(
-        Mat::STONE,
+        stone,
         a,
         z,
         &[P(-0.5, -0.56), P(0.5, -0.56)],
-        0x847e71,
+        tone,
         2.,
         2.5,
         Sweep { shift: Some(&centre), stretch: Some(&|d| right(d) - left(d) + 4.9), ..Sweep::default() },

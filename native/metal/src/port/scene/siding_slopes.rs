@@ -1,7 +1,7 @@
 //! 땅보다 조금 높은 옆 선로의 자갈 둑. 공용 받침은 0.64 m만 떠도 수직 옹벽이 되어, 나란한 본선과의 사이가
 //! 도랑처럼 보였다. 여주역 앞의 사진 60997과 60999에서는 옆 선로가 저마다 자갈 비탈 위에 놓이고 그 사이는
 //! 평평한 흙이다. 비탈의 기울기와 옹벽으로 바뀌는 높이는 추정이다.
-use super::ballast::{BED_TONE, yard_stone};
+use super::ballast::{BED_TONE, slope_stone, yard_stone};
 use super::geometry::Batch;
 use super::land::Surface;
 use super::sidetrack_support::{STONE_WIDTH, WIDTH, bed_of};
@@ -82,9 +82,8 @@ pub fn draw_bank(b: &Batch, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64,
     }
     bed.elements[5] -= UNDER;
     bed.elements[13] -= UNDER / 2.;
-    let stone = yard_stone(&b.kit);
-    b.add(&BANKS[n * 4 + sides], stone, &bed, 0x9c9386);
-    b.add(&BANKS[STEPS * 4], stone, &top, BED_TONE);
+    b.add(&BANKS[n * 4 + sides], slope_stone(&b.kit), &bed, 0x9c9386);
+    b.add(&BANKS[STEPS * 4], yard_stone(&b.kit), &top, BED_TONE);
     true
 }
 
