@@ -115,7 +115,7 @@ pub fn delivery_spec() -> &'static Spec {
         axles: [[-0.53, 0.25], [0.79, 0.25]],
         lamp: [0., 0.646, -0.873, 0.208, 0.062],
         beam: 0.,
-        budget: [3800, 520],
+        budget: [4600, 560],
         paint: &[0xe9ebed, 0x29303a, 0xca3533, 0x202124, 0xd6dbde],
     }
 }

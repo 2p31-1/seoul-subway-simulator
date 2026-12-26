@@ -379,14 +379,32 @@ fn limb(k: &RoadKit, far: bool, [a, b]: [Point; 2], [ra, rb]: [f64; 2], color: i
     }
 }
 
+/// A round joint, which closes the open ends of the limbs that meet there.
+fn joint(k: &RoadKit, center: Point, radius: f64, color: i32) {
+    const N: usize = 10;
+    const ROWS: usize = 5;
+    let out = |i: usize, j: usize| -> Point {
+        let (s, c) = js::sin_cos(2. * js::PI * i as f64 / N as f64);
+        let (up, flat) = js::sin_cos(js::PI * (j as f64 / ROWS as f64 - 0.5));
+        [flat * s, up, flat * c]
+    };
+    let at = |i: usize, j: usize| -> Point { std::array::from_fn(|d| center[d] + radius * out(i, j)[d]) };
+    for i in 0..N {
+        for j in 0..ROWS {
+            let normal = std::array::from_fn(|d| out(i, j)[d] + out(i + 1, j)[d] + out(i, j + 1)[d] + out(i + 1, j + 1)[d]);
+            common::quad(k, color, [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)], normal);
+        }
+    }
+}
+
 /// Seated upright with both feet on the floor and the hands on the grips. The back
 /// stays clear of the case.
 fn rider(k: &RoadKit, far: bool) {
-    const COAT: i32 = 0x2b2f37;
-    const JEANS: i32 = 0x3a4350;
+    const COAT: i32 = 0x3a414c;
+    const JEANS: i32 = 0x2c3139;
     const GLOVE: i32 = 0x1d1f22;
     let coat: [[f64; 6]; 5] = [
-        [0.800, 0.168, -0.365, -0.090, 0.080, 0.080],
+        [0.845, 0.172, -0.365, -0.080, 0.085, 0.085],
         [1.020, 0.160, -0.325, -0.075, 0.085, 0.085],
         [1.230, 0.198, -0.270, -0.015, 0.090, 0.090],
         [1.370, 0.180, -0.225, -0.025, 0.085, 0.085],
@@ -403,7 +421,14 @@ fn rider(k: &RoadKit, far: bool) {
     ];
     let few = [helmet[0], helmet[2], helmet[4]];
     common::body(k, far, PAINT, if far { &few[..] } else { &helmet[..] });
-    common::bevel(k, far, 0x20262c, [0., 1.592, 0.034], [0.176, 0.088, 0.100], 0.050);
+    // The visor wraps the front half of the shell, 3 to 6 mm proud of it.
+    let visor: [[f64; 6]; 3] = [
+        [1.548, 0.127, -0.070, 0.074, 0.108, 0.002],
+        [1.600, 0.133, -0.070, 0.081, 0.113, 0.002],
+        [1.655, 0.118, -0.070, 0.060, 0.098, 0.002],
+    ];
+    common::body(k, far, 0x20262c, &visor);
+    common::body(k, far, JEANS, &[[0.785, 0.150, -0.350, -0.090, 0.080, 0.080], [0.880, 0.160, -0.345, -0.095, 0.080, 0.080]]);
     for s in [-1., 1.] {
         let (hip, knee, ankle) = ([s * 0.092, 0.875, -0.215], [s * 0.168, 0.770, 0.190], [s * 0.122, 0.285, 0.120]);
         limb(k, far, [hip, knee], [0.086, 0.063], JEANS);
@@ -415,6 +440,10 @@ fn rider(k: &RoadKit, far: bool) {
         }
         limb(k, false, [shoulder, elbow], [0.060, 0.047], COAT);
         limb(k, false, [elbow, hand], [0.048, 0.036], COAT);
+        joint(k, hip, 0.086, JEANS);
+        joint(k, knee, 0.0645, JEANS);
+        joint(k, shoulder, 0.061, COAT);
+        joint(k, elbow, 0.0485, COAT);
         common::bevel(k, true, GLOVE, [s * 0.302, 0.934, 0.483], [0.076, 0.066, 0.088], 0.);
         common::bevel(k, true, 0x26282b, [s * 0.120, 0.256, 0.180], [0.088, 0.078, 0.262], 0.);
     }
