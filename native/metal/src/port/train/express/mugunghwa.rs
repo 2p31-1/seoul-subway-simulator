@@ -235,6 +235,8 @@ fn surfaces(kit: &Surfaces) {
             c.fill_text(text, x, y, None);
         };
         write("8224", 128., 52., 94., 0x1d2331);
+        // 객차의 행선표.
+        write("일반열차", 384., 50., 52., 0x183f70);
         for n in 1..=6 {
             write(&n.to_string(), 40. + 80. * (n - 1) as f64, 136., 64., 0x1a2030);
         }
