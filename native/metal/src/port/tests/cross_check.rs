@@ -416,6 +416,8 @@ fn edges(c: &Course, s: &Platform) -> Vec<f64> {
             _ => {}
         }
     }
+    // 청량리의 섬은 경춘선의 모형 하나이고, 건너편 면에는 수인분당선이 선다.
+    edges.extend(lane_station::far_face(c, s).map(|face| face.x));
     edges
 }
 

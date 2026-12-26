@@ -103,14 +103,17 @@ pub fn from_cheongnyangni(forward: &mut Legs, back: &mut Legs) {
     *last = laid(last);
     last.reverse();
 }
-/// 수인분당선이 청량리 1번에 서는 자리. 첫 역이라 그 너머의 선로는 첫 두 점을 이은 방향으로
-/// 뻗는데, OSM의 첫 두 점(30 m)은 승강장 끝선(1471757669)보다 1도 틀어져 80 m 앞에서 1.6 m
-/// 안쪽으로 들어온다. 승강장 건너편 끝(OSM 778783894)과 이은 곧은 선로로 놓는다.
-const PLATFORM_ONE: [f64; 2] = [6180.73, -1649.47];
+/// 수인분당선이 청량리 1번에 서는 자리와 승강장의 서쪽 끝. 섬이 경춘선 쪽에서 곧게 지어지므로 선로도
+/// 경춘선(`LEAVING`)과 나란히 12.5 m 떨어져 있다. OSM의 선로(405404110, 778783894)는 승강장 서쪽
+/// 끝에서 13.2 m, 동쪽 끝에서 12.1 m인데, 지붕에 가린 자리라 그 가운데 값을 쓴다. 그대로 따르면 곧은
+/// 섬의 가장자리와 열차가 양 끝에서 0.2 m 넘게 어긋난다.
+const PLATFORM_ONE: [[f64; 2]; 2] = [[6180.86, -1649.33], [6128.78, -1561.69]];
 pub fn suin_from_cheongnyangni(forward: &mut Legs, back: &mut Legs) {
     let laid = |leg: &[[f64; 2]]| {
-        let past = |p: &[f64; 2]| (p[0] - PLATFORM_ONE[0]).hypot(p[1] - PLATFORM_ONE[1]) < 60.;
-        std::iter::once(PLATFORM_ONE).chain(leg.iter().copied().skip_while(past)).collect::<Vec<_>>()
+        let [from, to] = PLATFORM_ONE;
+        let far = |p: [f64; 2]| (p[0] - from[0]).hypot(p[1] - from[1]);
+        let end = far(to) + 15.;
+        PLATFORM_ONE.into_iter().chain(leg.iter().copied().skip_while(|p| far(*p) < end)).collect::<Vec<_>>()
     };
     let first = forward.first_mut().expect("no leg after Cheongnyangni");
     *first = laid(first);

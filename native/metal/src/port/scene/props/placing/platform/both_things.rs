@@ -3,7 +3,7 @@
 //! it stands on the same ground whichever way the train goes, clear of the
 //! stairs and of the edge.
 use super::super::shared_ground::courses;
-use super::PLACED;
+use super::{PLACED, counted};
 use super::clear::{Drawn, drawn};
 use crate::js;
 use crate::material::Surfaces;
@@ -80,7 +80,7 @@ fn the_added_things_stand_in_both_directions() {
             let mut spots: Vec<[f64; 2]> = vec![];
             let mut found: usize = 0;
             for &(_, d, x) in things.iter().filter(|t| t.0 == name) {
-                let along = (d - access) * c.dir;
+                let along = (d - access) * counted(&c, code);
                 // The posts of Soraepogu are 13.7 m apart, the others 7.3 m.
                 if place.is_none_or(|p| js::abs(along - p) < 7.) {
                     found += 1;

@@ -180,7 +180,7 @@ impl Saved {
             from,
             to,
             origin: sim.course.stations[sim.calls[0]].stop.name.clone(),
-            bound: bound(sim, pick),
+            bound: bound(sim),
             clock: clock.into(),
             look,
             sim: State {
@@ -297,11 +297,8 @@ impl Saved {
     }
 }
 /// "오금행"
-pub fn bound(sim: &Simulation, pick: &Pick) -> String {
-    match (&*pick.key, &pick.booking) {
-        ("K2", _) if sim.goes_round() => if pick.dir > 0. { "내선순환" } else { "외선순환" }.into(),
-        _ => format!("{}행", sim.destination()),
-    }
+pub fn bound(sim: &Simulation) -> String {
+    sim.circuit().map_or_else(|| format!("{}행", sim.destination()), Into::into)
 }
 /// The stations between which the train is. The second is empty while it
 /// stands at the first.

@@ -12,7 +12,7 @@ pub const STORE: u32 = 1 << 24;
 pub fn fit(line: &str, stop: &str) -> Option<Fit> {
     let none = Fit::default();
     Some(match (line, stop) {
-        ("Kd", "K209") => Fit { baskets: &[-33.], ..none },
+        ("Kd", "K209") => Fit { hydrants: &[-40., 40.], baskets: &[-33.], ..none },
         ("Kd", "K233") => Fit { baskets: &[-33.], cameras: true, ..none },
         ("Kd", "K250") => Fit { phones: &[33.], hydrants: &[43.], cameras: true, ..none },
         ("K4", "454") => Fit { bottles: &[33.], baskets: &[43.], cameras: true, ..none },
