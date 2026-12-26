@@ -4167,8 +4167,12 @@ impl Core {
         b.box_(Mat::PAINT, d, x, f + 0.939, 0.73, 1.86, 1.15, body);
         b.box_(Mat::RUBBER, d, x, f + 0.091, 0.736, 0.16, 1.17, 0x292f34);
         // The green ones have the green card (36442, 38603, 25204).
-        let seed = if (body >> 8 & 255) > (body >> 16 & 255) + 0x20 { 0 } else { (d / 7.) as i64 as usize };
+        let green = (body >> 8 & 255) > (body >> 16 & 255) + 0x20;
+        let seed = if green { 0 } else { js::abs(d / 7.) as usize };
         super::stations::drinks_case::drinks(b, d, x - s * 0.365, -s, f, 1.15, seed);
+        if green {
+            super::stations::drinks_case::sides(b, d, x, f, 1.15);
+        }
     }
     fn canopy(&self) {
         if self.nine || self.fit.is_some() || self.fitted.is_some() || self.gayang {

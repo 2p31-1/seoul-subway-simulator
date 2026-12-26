@@ -16,6 +16,8 @@ const DOTS: f64 = 640.;
 /// Window and lower part of the usual machine, metres.
 const WINDOW: [f64; 2] = [1., 0.84];
 const LOWER: [f64; 2] = [1., 0.84];
+/// Print on the side.
+const SIDE: [f64; 2] = [0.66, 1.66];
 /// The pane with the spirals.
 const PANE: [f64; 2] = [0.8, 1.34];
 
@@ -281,6 +283,32 @@ pub fn drinks(b: &Batch, d: f64, x: f64, s: f64, f: f64, wide: f64, seed: usize)
     b.face(win, d, x + s * 0.008, f + 1.37, WINDOW[0] * k, WINDOW[1], yaw, WHITE, 0.);
     let low = sheet(b, &format!("Drinks front {n}"), LOWER, None, |p, w, h| lower(p, w, h, n));
     b.face(low, d, x + s * 0.008, f + 0.51, LOWER[0] * k, LOWER[1], yaw, WHITE, 0.);
+}
+/// Print on both sides of a green machine `wide` metres across: a paler sweep and
+/// a white word on end (36442, 38330, 25173). The word is made up.
+pub fn sides(b: &Batch, d: f64, x: f64, f: f64, wide: f64) {
+    let key = sheet(b, "Drinks side", SIDE, None, |p, w, h| {
+        p.set_fill_style(css("#57b877"));
+        p.begin_path();
+        p.move_to(0., h * 0.62);
+        p.quadratic_curve_to(w * 0.7, h * 0.52, w, h * 0.12);
+        p.line_to(w, h * 0.34);
+        p.quadratic_curve_to(w * 0.75, h * 0.66, 0., h * 0.76);
+        p.fill();
+        p.set_fill_style(css("#9ad8a8"));
+        p.begin_path();
+        p.move_to(0., h * 0.79);
+        p.quadratic_curve_to(w * 0.8, h * 0.7, w, h * 0.4);
+        p.line_to(w, h * 0.43);
+        p.quadratic_curve_to(w * 0.82, h * 0.74, 0., h * 0.82);
+        p.fill();
+        p.translate(w * 0.5, h * 0.48);
+        p.rotate(-js::PI / 2.);
+        write(p, "시원한 사이다", 0., 0., w * 0.46, h * 0.86, "#f7fbf6");
+    });
+    for o in [-1., 1.] {
+        b.face(key, d + o * (wide / 2. + 0.005), x, f + 0.98, SIDE[0], SIDE[1], if o < 0. { 0. } else { js::PI }, WHITE, 0.);
+    }
 }
 /// A black front with one tall pane, for a machine `wide` metres across.
 pub fn spirals(b: &Batch, d: f64, x: f64, s: f64, f: f64, wide: f64, packets: bool) {
