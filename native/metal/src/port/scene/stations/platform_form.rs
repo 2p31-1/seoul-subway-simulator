@@ -2966,7 +2966,14 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 .collect();
             points.push(P(edge - s * 0.05, top));
             // Slats run along the platform, and coloured hoops hold them.
-            if let Some(tone) = form.rib_tone {
+            if let Some(tone) = form.rib_tone.filter(|_| form.holes) {
+                // Smooth ribbed lining up the curve, punched boards beyond it
+                // (20113, 33883, 33884).
+                let (curve, flat) = points.split_at(points.len() - 1);
+                plane(curve, panel);
+                hoops(curve, form.rib.unwrap_or(1.4), tone);
+                lay(&[curve[curve.len() - 1], flat[0]], panel, mat(PUNCHED.name));
+            } else if let Some(tone) = form.rib_tone {
                 lay(&points, panel, mat(LOUVER.name));
                 hoops(&points, form.rib.unwrap_or(1.4), tone);
             } else {
