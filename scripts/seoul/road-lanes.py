@@ -199,12 +199,22 @@ def bus_lane(r, name, n):
     return 2 if n > 2 and any(name == m and a < x < c and b < z < d for m, (a, b, c, d) in MIDDLE_BUS) else r.bus
 
 
-table, count, length, planned, drafts = {}, Counter(), Counter(), [], []
+table, count, length, planned, drafts, slim = {}, Counter(), Counter(), [], [], []
 for line in chains:
     if any(int(r.salt) in by_hand for r in line):
         length['손으로 맞춘 줄기'] += sum(r.length for r in line)
         continue
     if not any(r.divided for r in line):
+        # 갈라지지 않은 일방 길은 차로 수가 안 적히면 두 차로를 받았다. 링크와 OSM이 한 차로라 하는 것만 줄이고 자리는 그대로 둔다.
+        # 월계로53길: https://commons.wikimedia.org/wiki/File:Korail-118-Wolgye-station-entrance-3-20181126-134330.jpg
+        if any(r.forward != 2 or r.width != 7 or r.bridge or turning(int(r.turns)) > 1 for r in line):
+            continue
+        found = [(nearest(beside(nodes, 50, r.middle(), (r.dx, r.dz), 1, -9, 9, 2), r.name), r.length) for r in line]
+        tags = [nearest(beside(mapped, 25, r.middle(), (r.dx, r.dz), 1, -3, 3, 2), r.name) for r in line]
+        whole = sum(r.length for r in line)
+        if sum(l for v, l in found if v and v[1] == 1) > .7*whole and not any(v and v[1] > 1 for v, _ in found) and all(not t or t[1] < 2 for t in tags):
+            slim.append(line)
+            length['한 차로 일방'] += whole
         continue
     if area and not any(area[0] < r.middle()[0] < area[2] and area[1] < r.middle()[1] < area[3] for r in line):
         continue
@@ -324,6 +334,10 @@ for line, lanes, want, name in planned:
         h = math.atan2(c[1] - b[1], c[0] - b[0]) - math.atan2(b[1] - a[1], b[0] - a[0])
         bends.append(max(-127, min(127, round(math.remainder(h, math.tau)*100))) if o.begin or r.end else 0)
     placed.append((line, lanes, points, bends, name))
+
+for line in slim:
+    for r in line:
+        table[tuple(r.key)] = (*r.key, 6, 1, r.chain, r.begin, r.end, r.bus)
 
 # 고치지 않는 줄기도 버스차로는 받는다. 모양은 그대로 둔다.
 known = {id(line) for line, *_ in placed}
