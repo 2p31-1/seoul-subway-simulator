@@ -74,6 +74,8 @@ pub struct TrafficLane {
     pub spacing: f64,
     pub phase: f64,
     pub bus: bool,
+    /// 중앙 버스전용차로. 버스만 다닌다.
+    pub reserved: bool,
     /// 이보다 높은 차는 들어오지 못한다(m).
     pub height: f64,
     /// Counted from the kerb.
@@ -131,6 +133,7 @@ pub fn lanes(span: &RoadSpan) -> Vec<TrafficLane> {
                 phase: ((salt * 17. + 31. * i + 73. * sign) % 127.) / 127. * spacing,
                 lane: i,
                 bus: i == 0. && !freeway && width >= 7.,
+                reserved: false,
                 height: f64::INFINITY,
                 crossing: None,
                 stop: None,

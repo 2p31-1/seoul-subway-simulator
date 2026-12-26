@@ -12,6 +12,7 @@ use std::sync::OnceLock;
 mod citybus;
 mod compact;
 mod courier;
+pub(super) use courier::CLOTH;
 mod estate;
 mod finish;
 mod flatbed;
@@ -115,7 +116,7 @@ pub fn delivery_spec() -> &'static Spec {
         axles: [[-0.53, 0.25], [0.79, 0.25]],
         lamp: [0., 0.646, -0.873, 0.208, 0.062],
         beam: 0.,
-        budget: [4600, 560],
+        budget: [6200, 620],
         paint: &[0xe9ebed, 0x29303a, 0xca3533, 0x202124, 0xd6dbde],
     }
 }

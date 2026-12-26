@@ -366,6 +366,8 @@ pub fn ease_rail_curves(
         // 선로에 맞추느라 섬이 옆 선로 쪽으로 밀리지 않아야 한다.
         if line.shared && matches!(&*line.code, "Kf" | "Kd") && station.name == "청량리" {
             hold(s.d - 200., s.d + 200., YARD_TOLERANCE, true);
+            // 두 선로가 저마다 허용 값까지 휘면 열차와 섬의 가장자리가 0.1 m 가까이 어긋난다.
+            hold(s.d - 85., s.d + 85., 0.02, true);
         }
     }
     let at = |name: &str| track.stops.iter().find(|s| line.stops[s.i].name == name).map(|s| s.d);

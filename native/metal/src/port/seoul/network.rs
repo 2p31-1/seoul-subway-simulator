@@ -1323,7 +1323,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         } else if jipyeong {
             5.7
         } else if turnback {
-            8.9
+            // Between the two roads, 12.5 m apart (map/east.rs).
+            9.2
         } else if riverside {
             5.
         } else if sinnae {

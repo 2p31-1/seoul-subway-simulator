@@ -331,7 +331,8 @@ pub fn banpo_ramp(r: &Road) -> Option<Bearing> {
 fn block_face(b: &Batch, ground: &dyn Fn(f64, f64) -> f64, from: Vector3, to: Vector3) {
     const COURSE: f64 = 0.5;
     const JOINT: f64 = 0.035;
-    let key = super::open_concrete::cement(b);
+    // 바탕이 갈색인 `CEMENT`로는 나무판처럼 보였다.
+    let key = Mat::BASE;
     let n = js::max(1., js::round(js::hypot(&[to.x - from.x, to.z - from.z]) / 3.));
     let at = |t: f64| *from.clone().lerp(to, t);
     for i in js::range(0., n) {
