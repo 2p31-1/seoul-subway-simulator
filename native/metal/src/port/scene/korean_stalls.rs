@@ -9,6 +9,7 @@ use crate::scene::props::form::finishes;
 use crate::scene::props::weathered::OPEN;
 use crate::scene::seoul_landmarks::pavement;
 use crate::scene::street_finish::{LED, after_dark};
+use crate::scene::streams::on_guro_plaza;
 use std::fmt;
 use std::sync::{Arc, LazyLock};
 
@@ -433,7 +434,8 @@ fn draw_list(b: &Batch, land: &dyn Land, i: f64, j: f64, rows: &[Row], own: bool
             if !clear || high - low > 0.75 {
                 continue;
             }
-            if k == 0. && (kind != Kind::Fruit || count == 1.) {
+            // 구로디지털단지의 좌판은 벽돌 광장에 그대로 선다(20261).
+            if k == 0. && (kind != Kind::Fruit || count == 1.) && !on_guro_plaza(row.x, row.z) {
                 let surface = frontage(b, land, row);
                 if kind == Kind::Cup {
                     markets.push((surface, row.x < -2860.));
