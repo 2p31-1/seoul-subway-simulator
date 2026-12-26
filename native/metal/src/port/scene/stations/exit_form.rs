@@ -9,7 +9,7 @@ use crate::scene::stations::lean_exits::lean;
 use crate::scene::geometry::Batch;
 use crate::scene::stairwell::ESCALATOR_WELL;
 use crate::scene::stations::line2_mouths::lining;
-use crate::scene::stations::moving_stairs::{Side, street_head};
+use crate::scene::stations::moving_stairs::{Rig, Side, street_head};
 use crate::scene::subway_entrances::Entrance;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
@@ -665,6 +665,62 @@ pub fn facility_plate(b: &Batch, e: &Entrance, s: &Site, form: &ExitForm) {
     let (u, v, h) = if form.pier { (e.width / 2. - 0.19, front - 0.03, 0.97) } else { (e.width / 2. - 0.17, front - 0.046, 0.9) };
     (s.block)(Mat::STEEL, u, h, v, 0.33, 0.66, 0.014, 0x5c6367);
     (s.block)(key, u, h, v - 0.0095, 0.32, 0.64, 0.005, 0xffffff);
+}
+
+/// Yellow bin with sand for icy days beside the wall of an exit: 20859, 24885 and
+/// 25828. Which of the others have one is an estimate, about one in four.
+pub fn sand_bin(b: &Batch, e: &Entrance, s: &Site) {
+    let seen = [("사당", "3"), ("시흥대야", "1"), ("운연", "1")].contains(&(e.station, e.exit));
+    let lot = e.node.bytes().fold(7_u32, |n, c| n.wrapping_mul(31).wrapping_add(u32::from(c)));
+    if e.above || !(seen || lot % 4 == 0) {
+        return;
+    }
+    let [left, right, ..] = e.apron;
+    // On the side with more room, clear of the pavement's edge.
+    let (side, room) = if left > right { (-1., left) } else { (1., right) };
+    if room < 1.1 {
+        return;
+    }
+    const YELLOW: u32 = 0xe3a417;
+    let (u, v) = (side * (e.width / 2. + 0.62), -e.length / 2. + 1.15);
+    let y = (s.ground)(u, v) + 0.05;
+    let at = |o: f64, h: f64, t: f64| (s.point)(u + o, y + h, v + t);
+    let rig = Rig { b, at: &|t, q, h| at(q, h, t) };
+    let middle = at(0., 0.4, 0.);
+    // Walls that lean outwards under a rim.
+    let ring = |h: f64, a: f64, c: f64| [at(-a, h, -c), at(a, h, -c), at(a, h, c), at(-a, h, c)];
+    let (low, high) = (ring(0.04, 0.25, 0.36), ring(0.66, 0.34, 0.47));
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        let corners = [low[i], low[j], high[j], high[i]];
+        // Away from the middle of the bin.
+        let far = |a: f64, m: f64| m + (a - m) * 6.;
+        let eye = v3(
+            far((low[i].x + low[j].x) / 2., middle.x),
+            middle.y,
+            far((low[i].z + low[j].z) / 2., middle.z),
+        );
+        rig.quad_to(Mat::PAINT, corners, eye, YELLOW);
+    }
+    // Rounded lid from the front to the back, closed at both ends.
+    let bow = |i: f64| {
+        let a = js::PI * i / 8.;
+        [-0.38 * js::cos(a), 0.69 + 0.21 * js::sin(a)]
+    };
+    for i in js::range(0., 8.) {
+        let ([o, h], [q, k]) = (bow(i), bow(i + 1.));
+        rig.quad_to(Mat::PAINT, [at(o, h, -0.51), at(q, k, -0.51), at(q, k, 0.51), at(o, h, 0.51)], at(o * 9., 5., 0.), 0xefb322);
+        for t in [-0.51, 0.51] {
+            rig.quad_to(Mat::PAINT, [at(0., 0.69, t), at(o, h, t), at(q, k, t), at(0., 0.69, t)], at(0., 0.7, t * 9.), YELLOW);
+        }
+    }
+    let rim = ring(0.68, 0.385, 0.515);
+    for i in 0..4 {
+        b.rod(Mat::PAINT, rim[i], rim[(i + 1) % 4], 0.022, 0xd99a12, 0.);
+    }
+    for t in [-0.24, 0.24] {
+        (s.block)(Mat::RUBBER, u, y + 0.02, v + t, 0.42, 0.04, 0.08, 0x3a3630);
+    }
 }
 
 /// Granite walls without a railing. Their rounded tops climb towards the far

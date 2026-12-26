@@ -19,7 +19,7 @@ use super::stations::street_lifts::at_street_lift;
 use super::stations::suin_exit::{front_parts, sheet, suin};
 use super::stations::exit_form::{
     GUIDE, PANE, RISER, Site, barrel_roof, cap_roof, escalator_heads, exit_form, facility_plate, exit_pole, flare_roof, front_steps, front_visor, iron_rail, lanes,
-    pier_roof, pier_signs, roof_head, round_walls, sloped_roof, stone_posts, truss_roof, lean_side, steps_reach, studs,
+    pier_roof, pier_signs, roof_head, round_walls, sand_bin, sloped_roof, stone_posts, truss_roof, lean_side, steps_reach, studs,
 };
 use crate::canvas::{Align, Baseline, Font, canvas_map, hex};
 use super::campus::TRIANGLE;
@@ -645,6 +645,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         if posts {
             stone_posts(b, e, &site);
         }
+        sand_bin(b, e, &site);
         if posts || form.pier {
             facility_plate(b, e, &site, &form);
         }
