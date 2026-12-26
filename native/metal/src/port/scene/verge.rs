@@ -45,6 +45,8 @@ pub struct VergeLand {
     pub yard: Option<Box<dyn Fn(f64, f64) -> bool + Send + Sync>>,
     /// `joins(i, j, near)`. 거리는 묻는 선형의 것이다. 같은 땅을 줄기와 옆 노선이 함께 쓴다.
     pub joins: Option<Box<dyn Fn(&Course, i32, i32, f64) -> Vec<Join> + Send + Sync>>,
+    /// 둘레(x, z, 반지름)의 지하차도와 그리로 내려가는 길.
+    pub bores: Option<Box<dyn Fn(f64, f64, f64) -> Vec<super::underpass::Bore> + Send + Sync>>,
 }
 #[derive(Default)]
 struct Slot(RwLock<Option<Arc<VergeLand>>>);

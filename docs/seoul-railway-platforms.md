@@ -42,7 +42,7 @@
 
 ## 용산~청량리와 양원의 의자, 방면판
 
-경의중앙선 승강장에 놓은 물건이다. 자리는 역의 기둥 칸을 따르며, 몇 번째 칸인지는 대부분 추정이다. 코드는 [korail_sites.rs](../native/metal/src/port/scene/props/korail_sites.rs)에 있다.
+경의중앙선 승강장에 놓은 물건이다. 자리는 역의 기둥 칸을 따르며, 몇 번째 칸인지는 대부분 추정이다. 코드는 [rail_sites.rs](../native/metal/src/port/scene/props/rail_sites.rs)에 있다.
 
 | 역 | 의자 | 사진 |
 |---|---|---|

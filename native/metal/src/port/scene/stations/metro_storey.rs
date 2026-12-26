@@ -13,6 +13,7 @@ use crate::scene::platform_finish::Wall;
 use crate::scene::rail_ground::{rail_crosshead, rail_foot};
 use super::forecourt::{SLAB, pave, street};
 use super::station_yard::{Paving, Yard, beam_name, exit_strip};
+use crate::scene::subway_entrances::at_entrance;
 use crate::scene::verge::verge_land;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -176,8 +177,12 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
     let (l, r) = (lo - 0.045, hi + 0.045);
     let mid = (lo + hi) / 2.;
     let clear = |d: f64, x: f64, reach: f64| {
-        let Some(test) = land.as_ref().and_then(|l| l.rail_pier_clear.as_ref()) else { return true };
         let p = c.place(d, x * c.layout_sign(d), 0.);
+        // Not in front of an exit either.
+        if at_entrance(p.x, p.z, reach) {
+            return false;
+        }
+        let Some(test) = land.as_ref().and_then(|l| l.rail_pier_clear.as_ref()) else { return true };
         test(p.x, p.z, reach)
     };
     let sides = [(l, -1.), (r, 1.)];
@@ -231,6 +236,10 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
         let within = |d: f64| d > from + 0.6 && d < to - 0.6;
         let inside = within(at);
         let top = if inside { SOFFIT } else { DECK };
+        let beam = |feet: &[f64]| match feet {
+            [near, far] => [js::min(0.2 - wide / 2., near - 0.75), js::max(wide / 2. - 0.2, far + 0.75)],
+            _ => [-wide * 0.31, wide * 0.31],
+        };
         // A post that would stand in a carriageway moves along the line. At Nowon a
         // street runs below, and the beam reaches out to the pavement beyond it.
         // Beside the river road of Dongjak the posts stand further in.
@@ -243,14 +252,18 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
                 let reach = [0., 0.8, 1.6, 2.4, 3.2, -1.2, -2.4, -3.6];
                 reach.into_iter().map(|q| o + js::sign(o) * q).find(|q| clear(d, mid + q, 0.9))
             };
-            Some((d, offsets.iter().map(foot).collect::<Option<Vec<f64>>>()?))
+            let feet = offsets.iter().map(foot).collect::<Option<Vec<f64>>>()?;
+            // The beam hangs at head height over the raised floor of exit 2 at Jichuk, and shut it.
+            let [u, v] = beam(&feet);
+            let over = |x: f64| {
+                let p = c.place(d, (mid + x) * c.layout_sign(d), 0.);
+                at_entrance(p.x, p.z, 0.9)
+            };
+            let free = !inside || !js::upto(u, v + 1., 1.).any(|x| over(js::min(x, v)));
+            free.then_some((d, feet))
         });
         let Some((d, feet)) = place else { continue };
-        let [u, v] = if single {
-            [-wide * 0.31, wide * 0.31]
-        } else {
-            [js::min(0.2 - wide / 2., feet[0] - 0.75), js::max(wide / 2. - 0.2, feet[1] + 0.75)]
-        };
+        let [u, v] = beam(&feet);
         let under = rail_crosshead(b, d, mid + (u + v) / 2., top, v - u, 0.9, 1.7, 0xa8a59c);
         for o in feet {
             let x = mid + o;

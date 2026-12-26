@@ -155,6 +155,7 @@ pub mod road_features;
 pub mod road_flow;
 pub mod road_grade;
 pub mod road_junction;
+pub mod road_lanes;
 pub mod road_layers;
 pub mod underpass;
 pub mod road_meet;

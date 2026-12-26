@@ -184,7 +184,7 @@ fn garden(s: &Plan) {
             }
         }
         // Square beds beyond it, with clipped trees along the walks.
-        for (i, t) in [-15., -22.5, -31., -39.5].into_iter().enumerate() {
+        for (i, t) in [-15., -22.5, -31., -38.].into_iter().enumerate() {
             for (j, o) in [28., 40., 52.].into_iter().enumerate() {
                 let w = middle + k * (o + 4.5);
                 if i > 1 && j == 0 || w > -8. {
@@ -192,7 +192,10 @@ fn garden(s: &Plan) {
                 }
                 let color = [LAWN, 0x86903f, 0x6c7d3c][(i + 2 * j) % 3];
                 bed([t - 5.2, t], [w - 4.3, w + 4.3], 0.45, color);
-                plant(t - 6.3, w + k * 5., 2.2);
+                // Past the last row the deck ends.
+                if i < 3 {
+                    plant(t - 6.3, w + k * 5., 2.2);
+                }
             }
         }
     }
@@ -493,7 +496,8 @@ fn podium(s: &Plan, sign: Mat) {
     let rise = (DECK - square) / n;
     for i in js::range(0., n) {
         let w = a + (z - a) * i / n;
-        let h = square + rise * (i + 1.);
+        // The last step reaches in under the paving.
+        let h = js::min(square + rise * (i + 1.), DECK - 0.02);
         s.block(Mat::CEMENT, [-1.5, 15.5], [w, z + 1.5], [h - rise - 0.3, h], if i % 12. == 11. { 0x8f9290 } else { 0x7e8482 });
     }
     s.wall(Mat::CEMENT, &[[15.6, a], [15.6, z]], [base, DECK], 0x9b988f, false);
@@ -525,6 +529,6 @@ fn podium(s: &Plan, sign: Mat) {
         s.curtain(true, face, [w[0] + 0.2, w[1] - 0.2], [square + 5.6, DECK + 4.4], 0x3b7a62, [1.1, 1.4]);
     }
     s.block(Mat::BASE, t, w, [DECK + 4.4, DECK + 4.7], TRIM);
-    s.block(Mat::CEMENT, [-8.5, -3.], [-146., -128.], [DECK - 0.6, DECK], 0xb5b2aa);
+    s.block(Mat::CEMENT, [-8.5, -3.], [-146., -128.], [DECK - 0.6, DECK - 0.02], 0xb5b2aa);
     board(s, sign, [[-8.9, w[0] + 0.02], [-2.6, w[0] + 0.02]], DECK + 2.6, 0);
 }

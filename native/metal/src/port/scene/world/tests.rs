@@ -99,6 +99,8 @@ fn every_korail_platform_has_arrival_boards() {
         let Ok((plan, tracks)) = made else { continue };
         let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
         let kit = Surfaces::open();
+        // The city sets this one. Incheon has trees of its own.
+        kit.set("Seoul foliage", crate::material::Material::standard());
         for st in c.stations.iter().filter(|st| st.outside && is_korail(&c.line, &st.stop.code, true)) {
             if !seen.insert((line.code.clone(), st.stop.code.clone())) {
                 continue;
