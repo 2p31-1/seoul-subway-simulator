@@ -39,6 +39,10 @@ pub const BANKS: [Bank; 4] = [
 pub fn run() -> f64 {
     LEVEL / TILT.tan()
 }
+/// Rise of a flight for a metre along the floor.
+pub fn tilted() -> f64 {
+    TILT.tan()
+}
 impl Bank {
     /// Where the steps of the flight down begin on B3 and end on B4.
     fn steps_down(&self) -> Option<[f64; 2]> {
@@ -153,26 +157,28 @@ impl Place<'_> {
     }
 }
 
-/// Escalators side by side. The steps begin at `start`, `y` over the floor, and climb west.
-pub fn escalators(p: &Place, start: f64, y: f64, lanes: &[f64], plates: [f64; 2]) {
+/// Escalators side by side. The steps begin at `start`, `y` over the floor, and climb west by `height`.
+pub fn escalators(p: &Place, start: f64, y: f64, lanes: &[f64], plates: [f64; 2], height: f64) {
     let (b, f) = (p.b, p.floor + y);
-    let (rise, tread) = (LEVEL / STEPS, run() / STEPS);
+    let run = height / TILT.tan();
+    let steps = js::round(height / LEVEL * STEPS);
+    let (rise, tread) = (height / steps, run / steps);
     let line = |t: f64| (start - t) * TILT.tan();
     // Along the slope: across, width, height over the noses, thickness.
     let slope = |key: Mat, u: f64, w: f64, over: f64, h: f64, color: u32| {
-        let t = start - run() / 2.;
-        b.box_r(key, p.at(t), (p.x)(p.mid + u), f + line(t) + over, w, h, run() / js::cos(TILT), color, 0., -p.ahead * TILT, 0.);
+        let t = start - run / 2.;
+        b.box_r(key, p.at(t), (p.x)(p.mid + u), f + line(t) + over, w, h, run / js::cos(TILT), color, 0., -p.ahead * TILT, 0.);
     };
     for &u in lanes {
-        for i in js::range(0., STEPS) {
+        for i in js::range(0., steps) {
             let t = start - (i + 0.5) * tread;
             let top = f + (i + 1.) * rise;
             b.box_(Mat::STEEL, p.at(t), (p.x)(p.mid + u), top - 0.13, 1.0, 0.26, tread, 0x2f3234);
             b.box_(Mat::PAINT, p.at(t + tread / 2. - 0.02), (p.x)(p.mid + u), top + 0.002, 0.98, 0.006, 0.035, 0xd9ab2c);
         }
-        for (level, from, long) in [(0., start, plates[0]), (LEVEL, start - run(), -plates[1])] {
-            let run = [js::min(from, from + long), js::max(from, from + long)];
-            p.block(Mat::STEEL, run, u, 1.0, [y + level - 0.02, y + level + 0.012], 0x8b9093);
+        for (level, from, long) in [(0., start, plates[0]), (height, start - run, -plates[1])] {
+            let part = [js::min(from, from + long), js::max(from, from + long)];
+            p.block(Mat::STEEL, part, u, 1.0, [y + level - 0.02, y + level + 0.012], 0x8b9093);
             p.block(Mat::PAINT, [from - 0.03, from + 0.03], u, 1.0, [y + level, y + level + 0.016], 0xd9ab2c);
         }
         for o in [-1., 1.] {
@@ -181,13 +187,13 @@ pub fn escalators(p: &Place, start: f64, y: f64, lanes: &[f64], plates: [f64; 2]
             slope(Mat::GLASS, v, 0.03, 0.62, 0.52, 0x5f9c88);
             slope(Mat::RUBBER, v, 0.075, 0.93, 0.06, 0x17191b);
             // Level at both ends, as far as the comb plates.
-            for (level, from, long) in [(0., start, plates[0]), (LEVEL, start - run(), -plates[1])] {
+            for (level, from, long) in [(0., start, plates[0]), (height, start - run, -plates[1])] {
                 let to = from + long * 0.72;
-                let run = [js::min(from, to), js::max(from, to)];
+                let part = [js::min(from, to), js::max(from, to)];
                 let h = |low: f64, high: f64| [y + level + low, y + level + high];
-                p.block(Mat::STEEL, run, v, 0.13, h(0., 0.36), 0xb4b9ba);
-                p.block(Mat::GLASS, run, v, 0.03, h(0.36, 0.88), 0x5f9c88);
-                p.block(Mat::RUBBER, run, v, 0.075, h(0.88, 0.95), 0x17191b);
+                p.block(Mat::STEEL, part, v, 0.13, h(0., 0.36), 0xb4b9ba);
+                p.block(Mat::GLASS, part, v, 0.03, h(0.36, 0.88), 0x5f9c88);
+                p.block(Mat::RUBBER, part, v, 0.075, h(0.88, 0.95), 0x17191b);
                 let nose = to + js::sign(long) * 0.03;
                 b.box_(Mat::RUBBER, p.at(nose), (p.x)(p.mid + v), f + level + 0.6, 0.075, 0.64, 0.06, 0x17191b);
             }
@@ -245,7 +251,7 @@ pub fn banks(p: &Place, upper: bool, ceiling: f64) {
                 }
             }
             if let (Some(up), Some(hole)) = (bank.up, bank.hatch()) {
-                escalators(p, up - PLATE, 0., &LANES, [PLATE - 0.2, 2.6]);
+                escalators(p, up - PLATE, 0., &LANES, [PLATE - 0.2, 2.6], LEVEL);
                 p.shaft(hole, HALF_WELL, [ceiling, LEVEL - 0.02]);
                 for o in [-1., 1.] {
                     p.rail(hole, o * 3.6, LEVEL);
@@ -257,7 +263,7 @@ pub fn banks(p: &Place, upper: bool, ceiling: f64) {
             }
         } else if let Some([head, start]) = bank.steps_down() {
             let west = bank.head().unwrap_or(head);
-            escalators(p, start, 0., &LANES, [bank.foot(false).unwrap_or(start) - start - 0.1, head - west - 0.1]);
+            escalators(p, start, 0., &LANES, [bank.foot(false).unwrap_or(start) - start - 0.1, head - west - 0.1], LEVEL);
             room(p, start, bank.room, ceiling);
         }
     }
