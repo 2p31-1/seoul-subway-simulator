@@ -252,8 +252,8 @@ mod tests {
             let built = [k - 1., k, k + 1.].map(|k| track_section(c, &kit, k * 60., (k + 1.) * 60.).model);
             let sweeps = built.iter().flat_map(|m| &m.draws).filter(|d| d.instances.is_empty() && (!concrete || d.material == Mat::CEMENT));
             let shapes = sweeps.filter_map(|d| if let Shape::Standard(g) = &d.shape { Some(g.clone()) } else { None });
-            // 상자로 놓은 벽도 본다. 기둥처럼 짧은 것은 아니다.
-            let boxes = built.iter().flat_map(|m| &m.draws).filter(|d| !concrete || d.material == Mat::CEMENT).flat_map(|d| &d.instances);
+            // 길 위에서는 상자로 놓은 벽도 본다. 기둥처럼 짧은 것은 아니다. 옹벽의 높이를 잴 때는 뽑아 만든 벽만 본다.
+            let boxes = built.iter().flat_map(|m| &m.draws).filter(|_| !concrete).flat_map(|d| &d.instances);
             let long = boxes.map(|i| i.columns.map(|c| c.map(f64::from))).filter(|m| [m[0], m[2]].iter().any(|v| js::hypot(&[v[0], v[2]]) > 2.));
             let corners = long.flat_map(|m| {
                 (0..8).map(move |k| {

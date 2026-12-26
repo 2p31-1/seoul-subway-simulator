@@ -64,7 +64,7 @@ pub fn underpasses(roads: &mut RoadNetwork) {
     let mut added = Vec::with_capacity(rows.len());
     // 차로를 고친 길의 어귀는 그 길과 함께 옮긴다.
     let mut moved = HashMap::new();
-    let point = |x: f64, z: f64| (js::round(x * 10.) as i64, js::round(z * 10.) as i64);
+    let point = |x: f64, z: f64| [x, z].map(|v| js::round(v * 10.) as i32);
     for ([x, z, u, v, a, b, c, d, width, forward, back, salt, chain, begin, end, speed], name) in rows {
         let mut road = Road {
             x,
@@ -89,9 +89,25 @@ pub fn underpasses(roads: &mut RoadNetwork) {
         moved.insert((salt as i64, point(u, v)), [road.u, road.v]);
         added.push(road);
     }
+    // 차로는 그대로여도 어귀에 닿는 거리의 길만 옮겨진 곳이 있다(도농로, 답십리).
+    let at = |road: &Road, [x, z]: [f64; 2]| (road.salt as i64, point(x, z));
+    let mouths = added.iter().filter_map(|r| if let RoadKind::Under { mouths } = r.kind { Some(mouths.map(|p| at(r, p))) } else { None });
+    let mouths: Vec<_> = mouths.flatten().collect();
+    let streets = super::road_lanes::moved_ends(&mouths.iter().map(|m| m.1).collect());
+    for m in mouths {
+        if let (Some(to), Some(street)) = (moved.get_mut(&m), streets.get(&m.1)) && point(to[0], to[1]) == m.1 {
+            *to = *street;
+        }
+    }
     for mut road in added {
-        if let RoadKind::Under { mouths } = &mut road.kind {
-            *mouths = mouths.map(|p| moved.get(&(road.salt as i64, point(p[0], p[1]))).copied().unwrap_or(p));
+        let place = |p: [f64; 2]| moved.get(&at(&road, p)).copied().unwrap_or(p);
+        if road.mapped.is_none() {
+            let [a, b] = [[road.x, road.z], [road.u, road.v]].map(place);
+            ([road.x, road.z], [road.u, road.v]) = (a, b);
+        }
+        if let RoadKind::Under { mouths } = road.kind {
+            let mouths = mouths.map(|[x, z]| moved.get(&(road.salt as i64, point(x, z))).copied().unwrap_or([x, z]));
+            road.kind = RoadKind::Under { mouths };
         }
         roads.push(road.cell(), road);
     }

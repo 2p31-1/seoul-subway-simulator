@@ -846,7 +846,14 @@ fn every_exit_can_be_entered() {
                 let eye = world.view.flight.person.eye;
                 // 들어온 출구 앞으로 나와야 한다.
                 let off = (eye.x - e.x).hypot(eye.z - e.z);
-                if left == 0. && off > 14. {
+                // 통로가 벽 없이 둘레의 땅으로 이어지면 옮겨지지 않고 걸어서 나간다(개화). 땅을 딛고 멀리까지 막힘없이 갔어야 한다.
+                let feet = world.view.flight.person.feet;
+                let outside = |x: f64, z: f64| (feet - land.ground(x, z).max(land.paving(x, z))).abs() < 0.35;
+                let walked = (eye.x - end.0) * s + (eye.z - end.2) * k;
+                if left > 0. && walked > 40. && outside(eye.x, eye.z) {
+                    println!("  걸어서 나감: 통로 끝에서 {walked:.1} m");
+                    left = 0.;
+                } else if left == 0. && off > 14. {
                     println!("  다른 곳으로 나옴: 출구에서 {off:.1} m");
                     left = off;
                 } else if left > 0. {

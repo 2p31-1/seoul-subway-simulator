@@ -5,7 +5,7 @@
 //! 쓴다. 폭은 3.25 m 차로로 셈한 값이고 연석을 잰 값이 아니다.
 use super::road_network::Road;
 use crate::js;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::sync::LazyLock;
 
@@ -31,6 +31,11 @@ static TABLE: LazyLock<HashMap<Ends, Lanes>> = LazyLock::new(|| {
 });
 fn key(ends: [f64; 4]) -> Ends {
     ends.map(|v| js::round(v * 10.) as i32)
+}
+/// 지도의 끝점(데시미터)이 고친 도로와 함께 옮겨 간 자리. 표에 없는 길이 거기에 이어질 때 쓴다.
+pub fn moved_ends(points: &HashSet<[i32; 2]>) -> HashMap<[i32; 2], [f64; 2]> {
+    let ends = TABLE.iter().flat_map(|(from, fix)| [0, 2].map(|i| ([from[i], from[i + 1]], [fix.ends[i], fix.ends[i + 1]])));
+    ends.filter(|(from, _)| points.contains(from)).map(|(from, to)| (from, to.map(|v| f64::from(v) / 10.))).collect()
 }
 /// 지도의 토막을 고친다. 지도에서의 두 끝은 `mapped`에 남는다.
 pub fn relane(road: &mut Road) {
@@ -58,7 +63,6 @@ pub fn relane(road: &mut Road) {
 mod tests {
     use super::super::road_network::{RoadId, tests::MAP};
     use super::*;
-    use std::collections::HashSet;
 
     #[test]
     fn corrected_carriageways_stay_joined_and_only_get_narrower() {
