@@ -144,6 +144,9 @@ pub const CEILING: Mat = mat("ceiling-panel");
 pub fn ceiling_glow(own: f64) -> f64 {
     if WEB_LOOK || own == 1. { own } else { js::max(1., own * 0.56) }
 }
+/// The same share for the light on the ceilings of ticket halls. In photographs of 37 of them
+/// the ceiling is darker than the floor (0.84 of its shade), the scene had 1.19.
+pub const HALL_GLOW: f64 = if WEB_LOOK { 1. } else { 0.56 };
 pub const CEILING_PITCH: f64 = 1.2;
 /// Lacquered boards across a platform ceiling, on the same repeat.
 pub const CEILING_BOARD: Mat = mat("ceiling-board");

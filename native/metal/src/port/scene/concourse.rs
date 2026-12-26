@@ -10,7 +10,7 @@ use super::floor_mirror::{Floor, Hole, mirror_lamps};
 use super::geometry::*;
 use super::gimpo_hall::within_passage;
 use super::korean_signs::{is_korail, station_font};
-use super::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOSS, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, GRAIN_PITCH, PAVING, PAVING_PITCH, SLATE_PAVING, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft};
+use super::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOSS, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, GRAIN_PITCH, HALL_GLOW, PAVING, PAVING_PITCH, SLATE_PAVING, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft};
 use super::signs::{Sheet, Signs};
 use super::stations::gate_fence;
 use super::stations::globe_lamp::globe;
@@ -2793,7 +2793,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     // Suspended panels, cross tubes in rows.
     let rim = shades.ceiling.unwrap_or_else(|| hall_ceiling(code, dress.ceiling));
     let lid = pale(rim);
-    let bright = |d: f64, _: f64, _: f64| roof_light * (2.2 + 0.12 * js::cos((d - gate) * PI / 1.5));
+    let bright = |d: f64, _: f64, _: f64| HALL_GLOW * roof_light * (2.2 + 0.12 * js::cos((d - gate) * PI / 1.5));
     let sheet = |u: f64, v: f64, l: f64, r: f64, h: f64, lid: Color| {
         // Pieces beside an opening keep the joints of the whole ceiling.
         let glow = Sweep { lum: Some(&bright), u_start: if WEB_LOOK { 0. } else { l - left }, ..Sweep::default() };
@@ -2848,7 +2848,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             panels(u, v, left, l, top);
             panels(u, v, r, right, top);
             match canopy {
-                Some(canopy) => canopy.draw(b, nave, [l, r], top, lid, 2.2 * roof_light),
+                Some(canopy) => canopy.draw(b, nave, [l, r], top, lid, HALL_GLOW * 2.2 * roof_light),
                 None => barrel(b, nave, [l, r], top, vaulted, lid),
             }
         }
@@ -4098,7 +4098,7 @@ pub fn build_shaft(b: &Batch, hall: &Hall, wall: u32, finish: &Finish, ceiling: 
         for [u, v, l, r] in [[a, w0, left, right], [w1, z, left, right], [w0, w1, left + reach, right - reach]] {
             b.sweep(PAVING, u, v, &[P(l, y), P(r, y)], 0xd8d8d4, PAVING_PITCH, 3.2);
         }
-        let bright = Sweep { lum: Some(&|_, _, _| 2.), ..Sweep::default() };
+        let bright = Sweep { lum: Some(&|_, _, _| 2. * HALL_GLOW), ..Sweep::default() };
         b.sweep_with(CEILING, a, z, &[P(left, high), P(right, high)], pale(ceiling), CEILING_PITCH, 1.5, bright);
         for d in js::upto(a + 1.5, z, 3.) {
             for x in [left + 1.6, left + 4.4, (left + right) / 2., right - 4.4, right - 1.6] {
