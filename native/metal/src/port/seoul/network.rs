@@ -1241,6 +1241,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         let signed = PLATFORM_NUMBERS.get(&format!("{key} {code}")).and_then(|pair| pair[if down { 0 } else { 1 }]);
         // Neunggok counts the four of the Seohae Line between its own pairs (33344, 41457).
         let signed = if !crate::material::WEB_LOOK && !down && code == "K321" { Some(7) } else { signed };
+        // 2호선의 성수와 신도림은 내선순환이 1번, 외선순환이 2번이다. 승강장 번호판과 갈 곳의 방향으로 읽었다
+        // (성수 10739, 10740, 47592, 신도림 52945). 차선을 켜기 전에도 같다.
+        let signed =
+            if !crate::material::WEB_LOOK && key == "K2" && matches!(code, "211" | "234") { Some(pick(1, 2)) } else { signed };
         let platform = if sindorim {
             if inner_pair { pick(4, 3) } else { pick(2, 1) }
         } else if ydp {
@@ -1894,6 +1898,19 @@ mod tests {
                     let stop = tracks[key][side].stops.iter().find(|s| plan.line.stops[s.i].code == code).unwrap();
                     assert_eq!(stop.platform.as_deref(), Some(number), "{key} {code} {side}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn line_two_numbers_seongsu_and_sindorim_from_the_inner_loop() {
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        let numbers = if crate::material::WEB_LOOK { ["2", "1"] } else { ["1", "2"] };
+        for (side, dir) in [1., -1.].into_iter().enumerate() {
+            let (plan, tracks) = departure(&db, "K2", 0, dir, None, None);
+            for code in ["211", "234"] {
+                let stop = tracks["K2"][side].stops.iter().find(|s| plan.line.stops[s.i].code == code).unwrap();
+                assert_eq!(stop.platform.as_deref(), Some(numbers[side]), "{code} {dir}");
             }
         }
     }
