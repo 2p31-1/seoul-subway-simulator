@@ -295,8 +295,6 @@
 {"id":"wall-kh-desk","route":"Kh","station":"여주","view":"cab","pitch":-22,"fov":72,"tags":["interior","train","cab"],"note":"운전대"},
 {"id":"wall-k5-stand","route":"K5","station":"여의도","view":"passenger","fov":72,"prefs":{"passengers":false},"tags":["interior","train","passenger"],"note":"객실 전체"},
 {"id":"wall-ka-stand","route":"Ka","station":"계양","view":"passenger","fov":72,"prefs":{"passengers":false},"tags":["interior","train","passenger"],"note":"객실 전체"},
-{"id":"wall-kd-stand","route":"Kd","station":"수서","view":"passenger","fov":72,"prefs":{"passengers":false},"tags":["interior","train","passenger"],"note":"객실 전체"},
-{"id":"wall-ko-stand","route":"Ko","station":"서울역","view":"passenger","fov":72,"prefs":{"passengers":false},"tags":["interior","train","passenger"],"note":"객실 전체"},
 {"id":"wall-k1-312014-stand","route":"K1","station":"용산","view":"passenger","fov":72,"prefs":{"passengers":false},"vehicle":"312014","tags":["interior","train","passenger"],"note":"객실 전체"},
 {"id":"wall-k1-311047-stand","route":"K1","station":"용산","view":"passenger","fov":72,"prefs":{"passengers":false},"vehicle":"311047","tags":["interior","train","passenger"],"note":"객실 전체"},
 {"id":"wall-k1-312014-saloon","route":"K1","station":"용산","vehicle":"312014","view":"free","spot":[94.6,0,2.6],"fov":62,"tags":["interior","train"],"note":"객실에서 본 첫 칸의 앞쪽"},
