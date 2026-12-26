@@ -878,7 +878,7 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
         }))
     };
     let ([x, z], [dx, dz], half) = c.memo.peek(find).0?;
-    if third_road(row) {
+    if on_third(row) {
         return Some(row);
     }
     // 끝에서 북쪽으로 `t`, 옆으로 `q`.
@@ -908,7 +908,7 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
     Some([a, b, e, f])
 }
 /// 지도의 한 칸이 `THIRD` 위에 있는가. 본선과 완행 상행 사이라 두 선로의 여유에 걸린다.
-fn third_road(row: [f64; 4]) -> bool {
+fn on_third(row: [f64; 4]) -> bool {
     let on = |[x, z]: [f64; 2]| {
         THIRD.windows(2).any(|w| {
             let ([a, b], [u, v]) = (w[0], w[1]);
