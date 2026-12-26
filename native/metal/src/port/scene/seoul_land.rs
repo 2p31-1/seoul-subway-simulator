@@ -868,7 +868,7 @@ fn inside(c: &Course, s: f64, portals: &[f64], walled: &dyn Fn(f64) -> bool) -> 
     if mouth < 1. && walled(near + if near < s { -4. } else { 4. }) { SKY - mouth } else { mouth }
 }
 
-/// `RoadGrade::cut`: the surface at a 32 m vertex, lowered under the roads.
+/// `RoadGrade::cut`: the surface at a 32 m vertex, lowered or filled up under the roads.
 pub type Carve = dyn Fn(f64, f64, f64) -> f64 + Send + Sync;
 /// Vertices of a 1024 m square.
 type Block = Box<[OnceLock<f64>; 1024]>;
