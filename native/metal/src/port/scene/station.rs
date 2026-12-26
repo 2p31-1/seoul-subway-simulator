@@ -71,7 +71,7 @@ use super::stations::plastic_seats::{
 };
 use super::stations::stone_core;
 use super::stations::hall_fittings::{metro_stairs, platform_fittings, stair_curtain, stair_stone, transfer_sheets};
-use super::stations::line56_rooms::{way_board, way_sheets};
+use super::stations::line56_rooms::{board_by_leaning_wall, way_board, way_sheets};
 use super::stations::hall_stands::plain_halls;
 use super::stations::neighbour::{shared_aprons, yongsan_jungang, yongsan_jungang_aprons};
 use super::stations::sangbong::{sangbong_aprons, sangbong_jungang};
@@ -4066,13 +4066,22 @@ impl Core {
         }
         let board = js::min(width, 2.14);
         let x = if lifts[1] > 0. { axis } else { x };
-        b.box_(Mat::RUBBER, d - 0.48, x, top - 0.7, board + 0.29, 0.56, 0.14, 0x22252a);
-        b.plate(self.labels.exit, d - 0.48, x, top - 0.7, board + 0.19, 0.51, 0., 0.076, WHITE);
-        if !WEB_LOOK && self.c.line.code.starts_with('K') && !self.outdoor {
+        // Under a wall that leans in, lower and further from it.
+        let wall = if turn > 0. { self.wall } else { self.far_wall };
+        let depth = (if turn > 0. { -self.wall } else { self.far_wall - 2. * self.platform_axis }) - self.edge;
+        let place = self.form.as_ref().filter(|_| !WEB_LOOK && !self.on_island());
+        let bent = place.and_then(|form| board_by_leaning_wall(form, [depth, y - f], top - 0.7 - f, js::abs(x - wall) - board / 2. - 0.145));
+        let [drop, shift] = bent.unwrap_or([0., 0.]);
+        let (x, h) = (x + turn * shift, top - 0.7 - drop);
+        b.box_(Mat::RUBBER, d - 0.48, x, h, board + 0.29, 0.56, 0.14, 0x22252a);
+        b.plate(self.labels.exit, d - 0.48, x, h, board + 0.19, 0.51, 0., 0.076, WHITE);
+        // The lamp would be inside the leaning wall.
+        if !WEB_LOOK && bent.is_none() && self.c.line.code.starts_with('K') && !self.outdoor {
             exit_lamp(b, d - 0.48, x - turn * (board / 2. + 0.44), top - 0.6, top);
         }
+        let rods = if bent.is_some() { board } else { width };
         for o in [-1., 1.] {
-            b.box_(Mat::STEEL, d - 0.48, x + o * width * 0.35, top - 0.35, 0.04, 0.7, 0.04, 0x8a8c8b);
+            b.box_(Mat::STEEL, d - 0.48, x + o * rods * 0.35, (top + h) / 2., 0.04, top - h, 0.04, 0x8a8c8b);
         }
     }
     /// Photographs of Lines 5 and 6 show a duller, warmer tactile paving. So do

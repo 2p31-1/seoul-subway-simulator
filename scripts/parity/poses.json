@@ -2445,6 +2445,7 @@
 {"id":"line56-p555-f","route":"K5M","station":"마천","view":"free","spot":[-40,3.4,2.75],"yaw":-10,"tags":["line56","station"],"note":"마천 승강장, 정방향"},
 {"id":"line56-p555-r","route":"K5M","station":"마천","dir":-1,"view":"free","spot":[-40,3.4,2.75],"yaw":-10,"tags":["line56","station"],"note":"마천 승강장, 반대 방향"},
 {"id":"line56-622-f","route":"K6","station":"합정","view":"free","spot":[-40,3.4,2.75],"yaw":-10,"tags":["line56","station"],"note":"합정 승강장, 정방향"},
+{"id":"line56-631-m2","route":"K6","station":"한강진","view":"free","spot":[-14,5.0,2.75],"yaw":0,"pitch":8,"tags":["line56","station"],"note":"한강진 계단 앞의 안내판, 휘어 오르는 벽 옆"},
 {"id":"line56-622-r","route":"K6","station":"합정","dir":-1,"view":"free","spot":[-40,3.4,2.75],"yaw":-10,"tags":["line56","station"],"note":"합정 승강장, 반대 방향"},
 {"id":"line56-626-f","route":"K6","station":"공덕","view":"free","spot":[-40,3.4,2.75],"yaw":-10,"tags":["line56","station"],"note":"공덕 승강장, 정방향"},
 {"id":"line56-626-r","route":"K6","station":"공덕","dir":-1,"view":"free","spot":[-40,3.4,2.75],"yaw":-10,"tags":["line56","station"],"note":"공덕 승강장, 반대 방향"},

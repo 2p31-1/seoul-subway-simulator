@@ -17,6 +17,7 @@ use super::stations::hall_decks;
 use super::stations::hall_garden::{Garden, hall_garden};
 use super::stations::hall_fittings::{Overhead, hall_fittings};
 use super::stations::hall_stands::{HEAD, hall_bays, hall_free, hall_lanes, hall_plan, hall_stands, plain_halls, small_hall, whole_wall};
+use super::stations::inner_floor::{inner_fields, inner_floor};
 use super::stations::hall_crown::{COFFER_RISE, Crown, Oval, barrel, coffers, crown_ceiling, crown_oval, hall_crown, in_oval};
 use super::stations::hall_rest::{long_strips, spotted_row};
 use super::stations::landing::within_room;
@@ -2526,9 +2527,17 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let landing = moving.map_or(w1, |m| m[1]);
     // Light falls off slightly between the rows of tubes and towards the walls.
     let lit = |d: f64, _: f64, _: f64| ground_light * (1.02 + 0.1 * js::cos((d - gate) * PI / 1.5));
+    let inner = inner_floor(code, id);
     let lay = |u: f64, v: f64, l: f64, r: f64, h: f64| {
         let shine = Sweep { lum: Some(&lit), ..Sweep::default() };
-        b.sweep_with(stone, u, v, &[P(l, h), P(r, h)], slab, slabs, 3.2, shine);
+        match inner.filter(|_| u < gate) {
+            None => b.sweep_with(stone, u, v, &[P(l, h), P(r, h)], slab, slabs, 3.2, shine),
+            Some(inner) => {
+                let change = js::min(v, gate);
+                b.sweep_with(stone, u, change, &[P(l, h), P(r, h)], inner, slabs, 3.2, Sweep { lum: Some(&lit), ..Sweep::default() });
+                b.sweep_with(stone, change, v, &[P(l, h), P(r, h)], slab, slabs, 3.2, shine);
+            }
+        }
     };
     match rear {
         Some([r0, r1]) => {
@@ -2555,7 +2564,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     if let Some(moving) = moving {
         lay(w1, moving[0], left, right, y + 0.003);
     }
-    inlays(b, hall, &paint, stone, slabs, landing);
+    inlays(b, hall, &paint, stone, slabs, landing, inner.is_some());
+    if inner.is_some() {
+        inner_fields(b, hall, landing, stone, slabs);
+    }
     // Tactile path from the stairs through the wide gate to both exits.
     let ochre = b.course.line.code.starts_with("K9") && !WEB_LOOK;
     let guide = |key: Mat, u: f64, v: f64, l: f64, r: f64| {
@@ -3332,7 +3344,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
 }
 /// A darker border and bands across the open area. `landing` is where the
 /// openings in the floor end.
-fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landing: f64) {
+fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landing: f64, own: bool) {
     let &Hall { y, a, z, gate, left, right, .. } = hall;
     let color = paint.shades.inlay.unwrap_or(0x77756f);
     let band = |u: f64, v: f64, l: f64, r: f64| b.sweep(stone, u, v, &[P(l, y + 0.004), P(r, y + 0.004)], color, slabs, 3.2);
@@ -3603,7 +3615,8 @@ fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landin
             }
         }
         Pattern::Patch => {
-            for [u, v] in fields {
+            // A floor of its own inside the gates has fields of its own.
+            for [u, v] in fields.into_iter().skip(own as usize) {
                 for (i, d) in fill(u + 0.9, 4.2, 1.8, v).enumerate() {
                     for x in fill(l0 + 1.2 + odd(i) * 2.4, 4.8, 1.8, r0) {
                         for [p, q] in [[0., 0.6], [0.6, 0.], [0.6, 1.2], [1.2, 0.6]] {
