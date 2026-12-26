@@ -116,7 +116,7 @@ struct Stop {
 struct Air(Arc<City>, Arc<SeoulLand>, Footing);
 impl Terrain for Air {
     fn ground(&self, x: f64, z: f64) -> f64 {
-        self.bed(x, z).max(self.1.data.water.river_surface(x, z))
+        self.bed(x, z).max(self.1.data.water.river_surface(x, z)).max(self.1.surface.streams.level(x, z))
     }
     fn bed(&self, x: f64, z: f64) -> f64 {
         self.1.ground(x, z)

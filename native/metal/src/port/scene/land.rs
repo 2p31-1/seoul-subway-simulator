@@ -6,6 +6,10 @@ use std::collections::HashMap;
 /// `{ground(x, z): number}`. A closure will do.
 pub trait Surface: Send + Sync {
     fn ground(&self, x: f64, z: f64) -> f64;
+    /// 냇물을 파기 전의 땅. 땅의 메시가 이 높이를 쓰므로 먼 땅의 가장자리도 여기에 맞춘다.
+    fn uncut(&self, x: f64, z: f64) -> f64 {
+        self.ground(x, z)
+    }
 }
 impl<F: Fn(f64, f64) -> f64 + Send + Sync> Surface for F {
     fn ground(&self, x: f64, z: f64) -> f64 {

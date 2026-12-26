@@ -235,6 +235,7 @@ pub mod avenue_trees;
 pub mod leafy;
 pub mod street_trees;
 pub mod street_walkers;
+pub mod streams;
 pub mod subway_entrances;
 pub mod teal_overpass;
 pub mod terminal_markers;

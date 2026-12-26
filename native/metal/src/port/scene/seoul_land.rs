@@ -22,6 +22,7 @@ use super::stations::houses::house_site;
 use super::stations::mainline_islands::{mainline_islands, on_mainline_island};
 use super::stations::station_front::front_site;
 use super::han_crossings::far_bridge_deck;
+use super::streams::Streams;
 use super::hanyang_seoul::{HILL_GRID, campus_offset, hanyang_roads, hill_level, on_hanyang_hill, refine_hanyang};
 use super::daebang_platforms::{beside_island, on_island};
 use super::hanyang_yard::{Overlay, hanyang_overlay};
@@ -848,6 +849,8 @@ pub struct Ground {
     /// Holes for the stairs down from the street, by the tile of their middle.
     // 파내는 차례에 따라 땅의 삼각형이 달라지므로 칸의 순서대로 훑는다.
     wells: BTreeMap<Key, Vec<Pit>>,
+    /// 땅을 오려 내고 따로 놓는 냇물.
+    pub streams: Streams,
 }
 /// Tiles of `Ground::wells`.
 const WELL_TILE: f64 = 64.;
@@ -855,7 +858,7 @@ impl Ground {
     pub fn new(course: &Arc<Course>, heights: &Arc<Heights>, water: &Arc<SeoulWater>, carve: Arc<Carve>) -> Self {
         let around = |&(i, j): &Key| (i * 4 - 1..=i * 4 + 4).flat_map(move |u| (j * 4 - 1..=j * 4 + 4).map(move |v| (u, v)));
         let blocks = heights.raster.keys().flat_map(around).map(|k| (k, OnceLock::new())).collect();
-        let mut out = Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks, pits: vec![], wells: BTreeMap::new() };
+        let mut out = Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks, pits: vec![], wells: BTreeMap::new(), streams: Streams::default() };
         let mut holes = pits(course, |x, z| out.ground(x, z));
         holes.extend(mouth_pits(course, &portals(course), |x, z| out.ground(x, z)));
         out.pits = holes;
@@ -938,7 +941,7 @@ impl Ground {
         for vertex in &mut geometry.vertices {
             let p = vertex.p();
             let (x, z) = (ox + p.x, oz + p.z);
-            vertex.set_p(v3(p.x, self.ground(x, z), p.z));
+            vertex.set_p(v3(p.x, self.land(x, z), p.z));
             frames.extend(self.mask(x, z).map(|v| v as f32));
         }
         geometry.extra.push(Extra::f32("tunnelFrame", 3, frames));
@@ -950,11 +953,19 @@ impl Ground {
                 cut(&mut geometry, wells, [ox, oz]);
             }
         }
+        self.streams.cut(&mut geometry, [ox, oz], SIZE);
         geometry.bound()
     }
 }
 impl Surface for Ground {
     fn ground(&self, x: f64, z: f64) -> f64 {
+        self.streams.bed(x, z).unwrap_or_else(|| self.land(x, z))
+    }
+}
+impl Ground {
+    /// 냇물을 파기 전의 땅. 메시의 꼭짓점은 이 높이에 두고 물길은 오려 낸다. 바닥의 높이를 주면
+    /// 둑 밖의 세모까지 물 쪽으로 기운다.
+    pub fn land(&self, x: f64, z: f64) -> f64 {
         if !self.course.closed_circuit() || !on_hanyang_hill(x, z) {
             return self.coarse(x, z);
         }
@@ -1228,6 +1239,7 @@ impl SeoulLand {
             dug: HashMap::new(),
             bores: vec![],
         };
+        out.surface.streams = Streams::new(|x, z| out.surface.coarse(x, z));
         out.dig();
         Arc::new(out)
     }
@@ -1887,6 +1899,9 @@ impl Surface for SeoulLand {
     fn ground(&self, x: f64, z: f64) -> f64 {
         self.surface.ground(x, z)
     }
+    fn uncut(&self, x: f64, z: f64) -> f64 {
+        self.surface.land(x, z)
+    }
 }
 impl Land for SeoulLand {
     fn road_base(&self, x: f64, z: f64) -> f64 {
@@ -1911,6 +1926,7 @@ impl Land for SeoulLand {
             // A trunk in front of an exit bars the way, and its crown hides the sign.
             && !super::subway_entrances::at_entrance(x, z, js::min(width * 0.25, 1.5))
             && !super::props::placing::taken(x, z, js::min(width * 0.25, 1.5))
+            && self.surface.streams.planting_clear(x, z, 0.3 * width)
             && planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)
     }
     fn rail_pier_clear(&self, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {
