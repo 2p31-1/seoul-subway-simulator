@@ -4,7 +4,7 @@
 use super::gyeonggang_fronts::Plot;
 use super::platform_furniture::litter_basket;
 use crate::canvas::{Pen, canvas_map, hex};
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
 use crate::lines::Stop;
@@ -13,6 +13,7 @@ use crate::scene::geometry::Batch;
 use crate::scene::korean_signs::station_reading;
 use crate::scene::props::korail_sites::text;
 use crate::scene::signs::Signs;
+use crate::scene::turnout::platform_reach;
 use crate::scene::way::gap_at;
 use std::sync::{Arc, LazyLock};
 
@@ -22,6 +23,17 @@ const LEMON: u32 = 0xe9e73a;
 
 fn here(line: &str) -> bool {
     !WEB_LOOK && line == "Kh"
+}
+/// Middles of the cars past the trains of four, at Pangyo, Seongnam and Chowol.
+/// The screens have doors there (6905, 6908, 40558; at Pangyo KTX-Eum boards at
+/// them, 36305 and 4861). One car at each end is an estimate.
+pub fn idle_cars(c: &Course, st: &Platform) -> Vec<f64> {
+    if !here(&c.line.code) || !matches!(&*st.stop.code, "K409" | "K410" | "K414") {
+        return vec![];
+    }
+    let length = c.line.train.length;
+    let room = |way: &f64| platform_reach(c, st, *way) >= c.half_train + length;
+    [-1., 1.].into_iter().filter(room).map(|way| st.d + way * (c.half_train + length / 2.)).collect()
 }
 /// The station whose stopping place is nearest to `d`.
 fn stop_at(b: &Batch, d: f64) -> Option<&Stop> {

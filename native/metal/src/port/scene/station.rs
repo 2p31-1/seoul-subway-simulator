@@ -2459,8 +2459,10 @@ impl Core {
                 }
             }
         }
-        // The gates of Line 9 were installed for eight cars.
-        let spare = spare_cars(&self.c, st);
+        // The gates of Line 9 were installed for eight cars, and those below
+        // ground at Pangyo, Seongnam and Chowol go on past the trains of four.
+        let mut spare = spare_cars(&self.c, st);
+        spare.extend(super::stations::kh_survey::idle_cars(&self.c, st));
         for dir in [-1., 1.] {
             let cars = spare.iter().filter(|&&d| (d - st.d) * dir > 0.);
             let mut doors: Vec<f64> = cars.flat_map(|d| t.doors.iter().map(move |dz| d - dz)).collect();
