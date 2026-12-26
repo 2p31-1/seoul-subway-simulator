@@ -4872,6 +4872,7 @@
 {"id": "sn-chuncheon-porch", "route": "Kf", "dir": 1, "station": "춘천", "view": "free", "world": [65376.0, 79.6, -35364.0, 65352.0, 84.0, -35373.0], "fov": 70, "time": "12:00", "tags": ["free", "day", "station"], "note": "1번 출구 앞. 사진 24141"},
 {"id": "sn-munsan-kcn", "route": "KcN", "dir": 1, "station": "문산", "view": "free", "world": [-16795.0, 45.0, -32075.0, -16848.0, 18.0, -32041.0], "fov": 62, "time": "12:00", "tags": ["free", "day", "station"], "note": "임진강행에서 본 문산 역사"},
 {"id": "sn-sn-stairs", "route": "Kf", "station": "신내", "view": "free", "dir": 1, "spot": [20, -4.35, 3.4], "yaw": 180, "pitch": -10, "fov": 62, "tags": ["station", "platform", "day"], "note": "신내 승강장에서 대합실로 내려가는 계단. 사진 45536"},
-{"id": "sn-sn-under", "route": "Kf", "station": "신내", "view": "free", "dir": 1, "world": [11030, 41, -5150, 11068, 39, -5177], "fov": 62, "tags": ["station", "day"], "note": "고가 밑의 신내 대합실과 역사 뒤"}
+{"id": "sn-sn-under", "route": "Kf", "station": "신내", "view": "free", "dir": 1, "world": [11030, 41, -5150, 11068, 39, -5177], "fov": 62, "tags": ["station", "day"], "note": "고가 밑의 신내 대합실과 역사 뒤"},
+{"id": "sn-goksan-front", "route": "Kc", "dir": 1, "station": "곡산", "view": "free", "world": [-15655, 24, -8800, -15599, 17, -8838], "fov": 62, "time": "12:00", "tags": ["free", "day", "station"], "note": "곡산 역사 앞마당. 이름 기둥이 없음. 사진 42272"}
 ]
 }

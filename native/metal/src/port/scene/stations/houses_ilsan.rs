@@ -19,9 +19,9 @@ fn panes(s: &Site, u: f64, v: f64, along: f64, y: f64, high: f64, n: f64, w: f64
         let x = u + along * ((i + 0.5) / n - 0.5);
         s.box_(Mat::PAINT, x, v, y, w, 0.1, high, color);
         for k in js::through(-1., 1., 2.) {
-            s.box_(Mat::STEEL, x + k * w / 6., v + 0.07, y, 0.06, 0.06, high, 0xd8dddc);
+            s.box_(Mat::STEEL, x + k * w / 6., v + js::sign(v) * 0.07, y, 0.06, 0.06, high, 0xd8dddc);
         }
-        s.box_(Mat::STEEL, x, v + 0.07, y - high * 0.14, w, 0.06, 0.06, 0xd8dddc);
+        s.box_(Mat::STEEL, x, v + js::sign(v) * 0.07, y - high * 0.14, w, 0.06, 0.06, 0xd8dddc);
     }
 }
 fn steps(s: &Site, u: f64, v: f64, along: f64, floor: f64) {
@@ -430,6 +430,17 @@ pub fn munsan(s: &Site, labels: &Signs) {
     joints(s, -19., front - 0.98, 20., 0.4, 12.4, 1.5);
     for y in [2.6, 6.4] {
         panes(s, -19., front - 0.96, 18., y, 1.3, 4., 2.2, 0x33504e);
+    }
+    // The wall towards the tracks is panelled as well, with strips of windows
+    // (25600, 31403). Their number and height are estimates.
+    let rear = -front - 0.02;
+    joints(s, 13., rear, 28., 0.4, 15.4, 1.5);
+    joints(s, -19., rear, 20., 0.4, 12.4, 1.5);
+    for y in [6.2, 9.8, 13.2] {
+        panes(s, 13., rear - 0.04, 24., y, 1.6, 4., 4.4, 0x33504e);
+    }
+    for y in [6.4, 10.2] {
+        panes(s, -19., rear - 0.04, 17., y, 1.4, 4., 3.6, 0x33504e);
     }
     // Glass that thins out along the falling eaves.
     s.quad(
