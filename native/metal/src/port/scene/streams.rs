@@ -1,4 +1,4 @@
-//! 고가와 나란한 냇물: 부용천에서 이어지는 의정부의 중랑천, 회룡천, 신갈천과 도림천.
+//! 고가와 나란한 냇물: 부용천에서 군자교까지 이어지는 중랑천, 회룡천, 우이천, 신갈천과 도림천.
 //!
 //! 자리와 너비는 OSM의 물가에서 뽑는다(`scripts/seoul/streams.py`). 땅의 격자는 32 m라 이 물길이
 //! 나오지 않으므로, 땅을 물길만큼 오려 내고 바닥과 둔치와 옹벽을 따로 놓는다. 물 높이는 둑에서
@@ -38,6 +38,29 @@ static COURSES: LazyLock<Vec<Course>> = LazyLock::new(|| {
         vec![]
     })
 });
+
+/// 중랑천 가의 땅은 적어도 이만큼 물보다 높다. 표고가 물낯이나 둔치를 읽은 자리가 있다.
+const LEVEE: f64 = 1.2;
+/// 물 높이를 `stream_level`로 정하는 하류의 단면. 가운데와 절반 너비를 128 m 칸마다 둔다.
+static LOWER: LazyLock<KeyMap<Key, Vec<[f64; 3]>>> = LazyLock::new(|| {
+    let mut out: KeyMap<Key, Vec<[f64; 3]>> = KeyMap::default();
+    let courses = COURSES.iter().filter(|c| c.into.as_deref() == Some("중랑천"));
+    for &(x, z, half, ..) in courses.flat_map(|c| &c.rows).filter(|r| lower(r.1)) {
+        let k = |q: f64| (q / 128.).floor() as i32;
+        for (i, j) in (-1..=1).flat_map(|i| (-1..=1).map(move |j| (i, j))) {
+            out.entry((k(x) + i, k(z) + j)).or_default().push([x, z, half]);
+        }
+    }
+    out
+});
+fn lower(z: f64) -> bool {
+    z > -16480.
+}
+/// 중랑천 가의 땅이 내려가지 않는 높이. 땅의 격자 한 칸 밖까지다.
+pub fn levee(x: f64, z: f64) -> Option<f64> {
+    let rows = LOWER.get(&((x / 128.).floor() as i32, (z / 128.).floor() as i32))?;
+    rows.iter().any(|[u, v, half]| js::hypot(&[x - u, z - v]) < half + 62.).then(|| stream_level(z) + LEVEE)
+}
 
 /// 물길을 가로지른 한 자리.
 struct Cut {
@@ -172,7 +195,7 @@ impl Streams {
             };
             // 이미 낮춘 하류의 땅에서는 재지 않는다.
             let river = course.into.as_deref() == Some("중랑천");
-            let joined = |c: &Cut| river && c.z > -16480.;
+            let joined = |c: &Cut| river && lower(c.z);
             let banks: Vec<f64> = cuts
                 .iter()
                 .map(|c| if joined(c) { stream_level(c.z) } else { js::min(level(c, 0), level(c, 1)) - course.depth })
@@ -535,7 +558,7 @@ mod tests {
     fn water_never_climbs() {
         assert_eq!(downhill(&[5., 3., 4., 2.]), [5., 3.5, 3.5, 2.]);
         let streams = Streams::new(hill);
-        assert!(streams.reaches.len() >= 4, "자료가 없다");
+        assert!(streams.reaches.len() >= 6, "자료가 없다");
         for reach in &streams.reaches {
             for (i, pair) in reach.cuts.windows(2).enumerate() {
                 assert!(pair[1].stage <= pair[0].stage + 1e-6 || !reach.caps[1], "{i}");
@@ -602,6 +625,20 @@ mod tests {
             assert!(size < 0.05 || streams.bed(x, z).is_none(), "{x} {z}");
         }
     }
+    /// 군자교에서 두 물낯의 높이가 같고, 그 위로는 물길 가의 땅이 물보다 높다.
+    #[test]
+    fn the_lower_river_runs_on_to_the_bridge() {
+        use crate::scene::riverside::JOIN;
+        let streams = Streams::new(|x, z| js::max(5., levee(x, z).unwrap_or(5.)));
+        let end = streams.reaches[0].cuts.last().unwrap();
+        assert!(js::abs(end.z - JOIN) < 12. && js::abs(end.stage - stream_level(end.z)) < 0.05, "{} {}", end.z, end.stage);
+        for c in streams.reaches[0].cuts.iter().filter(|c| c.z > -16000.) {
+            for side in (0..2).filter(|side| !c.mouth(*side)) {
+                let rim = c.rows[side][ROWS - 1];
+                assert!(rim.y - c.stage > 0.9, "{} {}: {}", c.x, c.z, rim.y - c.stage);
+            }
+        }
+    }
     /// 노선마다 깎인 진짜 땅에서 잰다. 땅의 메시가 둑의 끝에 닿고, 물이 둑을 넘지 않고,
     /// 덮은 광장은 거리의 높이에 있어야 한다.
     #[test]
@@ -626,7 +663,9 @@ mod tests {
             for cut in streams.reaches.iter().flat_map(|r| &r.cuts) {
                 for side in 0..2 {
                     let rim = cut.rows[side][ROWS - 1];
-                    if !cut.mouth(side) && cut.z < -16480. && rim.y - cut.stage < FREEBOARD - 0.05 {
+                    // 하류의 둑은 `levee`가 받치고, 땅의 격자 사이에서 조금 낮아진다.
+                    let least = if lower(cut.z) { LEVEE - 0.4 } else { FREEBOARD - 0.05 };
+                    if !cut.mouth(side) && rim.y - cut.stage < least {
                         wet.push(format!("{:.0} {:.0}: {:.2}", cut.x, cut.z, rim.y - cut.stage));
                     }
                     if cut.lid {
