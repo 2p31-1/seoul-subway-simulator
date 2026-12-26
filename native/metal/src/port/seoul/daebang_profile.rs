@@ -29,6 +29,21 @@ pub fn fit_daebang(
     stops[singil].absent = true;
     let nearest = |[x, z]: [f64; 2]| {
         let (mut best, mut d) = (f64::INFINITY, 0.);
+        if line.shared {
+            // On the one map the path is that of the local pair, with a single vertex near both mouths.
+            for pair in path.windows(2) {
+                let ([a, b, from], [u, v, to]) = (pair[0], pair[1]);
+                let (dx, dz) = (u - a, v - b);
+                let l = dx * dx + dz * dz;
+                let t = if l > 0. { js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / l)) } else { 0. };
+                let (px, pz) = (a + dx * t - x, b + dz * t - z);
+                let r = px * px + pz * pz;
+                if r < best {
+                    (best, d) = (r, from + (to - from) * t);
+                }
+            }
+            return d;
+        }
         for [u, v, s] in path {
             let r = (u - x) * (u - x) + (v - z) * (v - z);
             if r < best {
@@ -42,6 +57,10 @@ pub fn fit_daebang(
     // yard and be down before the north mouth.
     profile.extend([[stops[noryangjin].d + dir * 460., 26.1, 0.], [north - dir * 20., UNDERPASS_LEVEL, 0.]]);
     profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    // The one map draws this stretch as open track, and the box around it by itself.
+    if line.shared {
+        return;
+    }
     let (a, b) = (js::min(north, south), js::max(north, south));
     let i = zones.iter().rposition(|z| z[0] < a).expect("no zone before the underpass");
     let after = zones[i][2];
