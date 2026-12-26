@@ -131,6 +131,20 @@ pub fn yeongdeungpo_mapped(x: f64, z: f64) -> bool {
     t > -465. && t < 475. && q < 17. && q > js::min(0., (t + 225.) * 0.32) - last
 }
 
+/// The walls of `OUTER_EDGE` as runs along the course.
+pub(super) fn outer_runs(c: &Course, st: &Platform) -> [verge::Barrier; 4] {
+    OUTER_EDGE.map(|(near, far, way, style)| {
+        let s = way * c.dir;
+        let first = st.d + js::min(s * near, s * far);
+        let last = st.d + js::max(s * near, s * far);
+        verge::Barrier { first, last, side: c.dir, style, a: first, z: last }
+    })
+}
+/// Their line, and that of the boards between the platforms, to the right of the course.
+pub(super) fn outer_line(c: &Course, st: &Platform, d: f64) -> f64 {
+    let away = 4.3 + 7.2 * (1. - smoothstep(145., 230., js::abs(d - st.d)));
+    yeongdeungpo_layout(c, st, d)[0] + c.dir * away
+}
 /// Where sidings start at a buffer stop, in metres from the platforms.
 const DEAD_ENDS: [f64; 3] = [-218., 93., 181.];
 /// The parts of a stretch where something holds, to a metre.
@@ -196,14 +210,11 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
     // Boards beside the platforms only. Beyond them the outer edge is a hedge
     // and a coped wall towards Sindorim, and a net and a low fence towards Singil
     // (docs/noise-walls/cab-survey.md).
-    let barrier = |d: f64| center(d) + c.dir * (4.3 + 7.2 * (1. - smoothstep(145., 230., js::abs(d - st.d))));
-    for (near, far, way, style) in OUTER_EDGE {
-        let s = way * c.dir;
-        let first = st.d + js::min(s * near, s * far);
-        let last = st.d + js::max(s * near, s * far);
-        let (from, to, side) = (js::max(a, first), js::min(z, last), c.dir);
+    let barrier = |d: f64| outer_line(c, st, d);
+    for run in outer_runs(c, st) {
+        let (from, to, side) = (js::max(a, run.first), js::min(z, run.last), run.side);
         if from < to {
-            let run = verge::Barrier { first, last, side, style, a: from, z: to };
+            let run = verge::Barrier { a: from, z: to, ..run };
             verge::barrier(b, &run, side, &barrier, Some(verge::Place { x: &barrier, lift: &|_| 0., deep: 0.7, free: [false; 2] }));
         }
     }
