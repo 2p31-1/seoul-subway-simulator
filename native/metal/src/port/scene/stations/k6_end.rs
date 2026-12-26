@@ -31,6 +31,14 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
     for [d, x] in beside_columns(upper, 1.1).into_iter().take(seats) {
         octagon(b, d, x, upper.hall.y);
     }
+    if id == "646" {
+        // 60138. Which wall carries the iron relief is an estimate.
+        let mut room = Room::new(b, upper);
+        let places = [(Left, 7.2), (Right, 7.2), (Left, 5.4), (Right, 5.4)];
+        if let Some((s, wide)) = places.into_iter().find_map(|(face, wide)| room.slot(face, 4., wide).map(|s| (s, wide))) {
+            relief(&s, wide);
+        }
+    }
     if id == "647" {
         let mut room = Room::new(b, upper);
         // 36175.
@@ -65,6 +73,34 @@ pub fn walls(b: &Batch, id: &str, hall: &Hall, facing: Wall, runs: &[Vec<[f64; 2
             for low in [0.4, 2.2] {
                 b.sweep(facing.material(), a, z, &[P(x, y + low), P(x, y + low + 0.2)], 0x96b459, facing.pitch(), 3.2);
             }
+        }
+    }
+}
+/// The long relief of dark iron behind the bench of Hwarangdae: a ridge with
+/// small shapes on it, two roads across the wall and two lines that cross them
+/// (60138). The shapes are simplified and the sizes are estimates.
+fn relief(s: &Spot, wide: f64) {
+    const IRON: u32 = 0x35302b;
+    // Height of the ridge, from the left end to the right one.
+    const RIDGE: [f64; 24] = [
+        2.02, 2.1, 2.22, 2.3, 2.27, 2.42, 2.55, 2.52, 2.4, 2.43, 2.36, 2.3, 2.34, 2.24, 2.18, 2.2, 2.12, 2.08, 2.12, 2.04, 2.0, 2.03, 1.97, 1.94,
+    ];
+    let long = wide - 0.3;
+    let step = long / 24.;
+    for (i, top) in RIDGE.into_iter().enumerate() {
+        let u = -long / 2. + step * (i as f64 + 0.5);
+        s.block(Mat::PAINT, [u, (1.86 + top) / 2., 0.004], [step + 0.004, top - 1.86, 0.03], IRON);
+        if i % 3 == 1 {
+            s.block(Mat::PAINT, [u, top + 0.06, 0.004], [0.09, 0.14, 0.03], IRON);
+        }
+    }
+    for (h, high) in [(1.7, 0.17), (1.38, 0.11)] {
+        s.block(Mat::PAINT, [0., h, 0.004], [long, high, 0.04], IRON);
+    }
+    for way in [-1., 1.] {
+        for i in 0..20 {
+            let t = i as f64 / 19. - 0.5;
+            s.block(Mat::PAINT, [way * t * 1.7 - 0.4, 1.72 - t * 1.2, 0.03], [0.13, 0.09, 0.025], IRON);
         }
     }
 }
