@@ -275,7 +275,9 @@ impl Traffic {
         for t in ahead.chain(behind) {
             // One of two trains side by side stands on the road beside.
             let station = c.nearest(t.at);
-            let beside = t.aside || waits && (t.at - d).abs() < 420.;
+            // On Line 9 only an express goes past; the next local comes on the road of the player.
+            let passes = t.express || !c.line.code.starts_with("K9");
+            let beside = t.aside || waits && passes && (t.at - d).abs() < 420.;
             if beside && station.siding.is_none() {
                 continue;
             }
@@ -460,9 +462,12 @@ fn crossed(c: &Course, p: f64, swapped: bool) -> bool {
 }
 /// Whether the platform of a station is between the main and the loop. Trains on
 /// the two open their doors toward each other.
+/// Two roads side by side with the platform beyond both open them the same way.
 fn island_between(c: &Course, st: &Platform) -> bool {
-    st.side * siding_at(c, st.d) > 0.
+    st.side * siding_at(c, st.d) > ISLAND
 }
+/// Between the middles of two roads with room for a platform: two half trains and 3 m.
+const ISLAND: f64 = 6.2;
 /// A point of the opposing road at rail height.
 fn opposite(c: &Course, guil: Option<&Guil>, p: f64, inner: bool, swapped: bool) -> [f64; 3] {
     let at = |f: Frame| [f.x, f.y, f.z];
