@@ -232,9 +232,9 @@ struct Found {
     crossed: usize,
     faults: Vec<(f64, &'static str, f64, Fault)>,
 }
-fn ask(c: &Course, [a, z]: [f64; 2], model: &Model, found: &mut Found) {
+fn ask(c: &Course, [a, z]: [f64; 2], models: &[Model], found: &mut Found) {
     const STEP: f64 = 4.0;
-    let all = solid(model);
+    let all: Vec<Piece> = models.iter().flat_map(solid).collect();
     for run in barriers(c, a, z) {
         for side in sides(&run) {
             for d in js::through(run.a + 0.7_f64, run.z - 0.7_f64, STEP).filter(|d| meant(c, &run, side, *d)) {
@@ -305,7 +305,12 @@ fn check(line: &str, walled: bool) {
             last = cell;
             sections += 1;
             let before = found.faults.len();
-            ask(h, home.span(a, z), &track_section(&c, &kit, a, z).model, &mut found);
+            // A bay is drawn in one piece by the section that it starts in, so the first metres of
+            // this one may belong to the section before it, or after it on the way back.
+            let around = [(a - SECTION, a), (a, z), (z, (z + SECTION).min(c.length))];
+            let models: Vec<Model> =
+                around.into_iter().filter(|(u, v)| *u >= 0.0_f64 && v > u).map(|(u, v)| track_section(&c, &kit, u, v).model).collect();
+            ask(h, home.span(a, z), &models, &mut found);
             // One row for each fault of a wall in a section, with the first place of it.
             let mut rows: BTreeMap<(&str, &str, bool), (usize, f64, String)> = BTreeMap::new();
             for (d, style, side, (what, how)) in &found.faults[before..] {
