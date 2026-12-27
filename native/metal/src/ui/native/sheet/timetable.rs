@@ -145,7 +145,7 @@ impl Table<'_> {
         ui.tree.nodes[list].scroll = self.scroll;
         ui.tree.reopen(list);
         if let Some(m) = self.message {
-            ui.say(Type::new(14., 400., WHITE), m);
+            ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(Type::new(14., 400., WHITE)).fixed() }, m);
         }
         let mut above = 0.;
         if self.over {

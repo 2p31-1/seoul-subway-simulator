@@ -1146,7 +1146,7 @@ impl Interface {
                     let way = if route.circular() { way.name } else { way.name.trim_end_matches('행').trim_end_matches("순환").to_owned() + " 방면" };
                     train_time = typed(Act::TrainTime, &t.time);
                     let message = match (&t.day, t.rows.is_empty()) {
-                        _ if t.failed => Some("시간표를 불러오지 못했습니다."),
+                        _ if t.failed => Some("시간표를 불러오지 못했습니다. 자유 운행은 할 수 있습니다."),
                         (None, _) => Some("열차를 찾고 있습니다."),
                         (_, true) => Some("이 방향에 해당하는 열차가 없습니다."),
                         _ => None,

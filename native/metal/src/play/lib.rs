@@ -386,7 +386,7 @@ impl Session {
     pub fn failed(&mut self, ticket: u64) {
         if self.next.as_ref().is_some_and(|n| n.0 == ticket) {
             self.back();
-            self.ui.toast("3D 장면을 불러오지 못했습니다.", 6000.);
+            self.ui.toast("3D 장면을 불러오지 못했습니다. 앱을 완전히 닫았다가 다시 열어 주세요.", 6000.);
         }
     }
     fn depart(&mut self, pick: Pick, mode: Mode, previous: Option<&Simulation>) {

@@ -1817,11 +1817,20 @@ fn pictures_of_the_screens() {
             p.session.edit(p.scene.as_mut(), edit::Key::Escape);
             p.frame();
         }
+        let down = |p: &mut Player, by: f32| {
+            p.session.event(p.scene.as_mut(), Event::Wheel { x: width / 2., y: height / 2., dx: 0., dy: by });
+        };
         p.session.ui.help();
         save(&mut p, "도움말");
+        down(&mut p, 1e5);
+        save(&mut p, "도움말-끝");
         p.session.edit(p.scene.as_mut(), edit::Key::Escape);
         p.session.ui.settings();
         save(&mut p, "설정");
+        down(&mut p, 0.6 * height);
+        save(&mut p, "설정-가운데");
+        down(&mut p, 1e5);
+        save(&mut p, "설정-끝");
 
         for (mode, name) in [("직접 운전", "운전"), ("탑승하기", "승객")] {
             let mut p = open();

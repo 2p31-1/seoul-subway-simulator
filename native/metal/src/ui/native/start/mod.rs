@@ -149,6 +149,8 @@ struct Room {
     above: f32,
     small: bool,
     tiny: bool,
+    /// The train in one low row, so that the timetable is in sight as well.
+    row: bool,
 }
 impl Room {
     fn new(s: &Space) -> Self {
@@ -157,11 +159,11 @@ impl Room {
         if s.small() {
             let (gap, block) = if low { (10., [13., 13.]) } else { (9., [10., 0.]) };
             let art = if low { (0.13 * h).clamp(80., 116.) } else { 61. };
-            return Self { pad: [block[0], 12., block[1], 12.], gap, form: 9., art, field: 44., above: 4., small: true, tiny: s.width <= 355. };
+            return Self { pad: [block[0], 12., block[1], 12.], gap, form: 9., art, field: 44., above: 4., small: true, tiny: s.width <= 355., row: true };
         }
         if low {
             let (side, field, above) = if h <= 905. { (22., 37., 6.) } else { (24., 44., 8.) };
-            return Self { pad: sides(13., side), gap: 10., form: 9., art: (0.13 * h).clamp(80., 116.), field, above, small: false, tiny: false };
+            return Self { pad: sides(13., side), gap: 10., form: 9., art: (0.13 * h).clamp(80., 116.), field, above, small: false, tiny: false, row: h <= 800. };
         }
         Self {
             pad: sides((0.03 * h).clamp(16., 30.), 24.),
@@ -172,6 +174,7 @@ impl Room {
             above: 8.,
             small: false,
             tiny: false,
+            row: false,
         }
     }
 }
@@ -409,8 +412,8 @@ fn train(ui: &mut Ui<Act>, s: &Start, room: &Room) {
         }
         None => ui.add(place, |_| ()),
     };
-    if room.small {
-        let card = Style { column: false, align: Align::Center, ..card.height(57.).round(12.) };
+    if room.row {
+        let card = Style { column: false, align: Align::Center, ..card.height(if room.small { 57. } else { 64. }).round(12.) };
         ui.add(card, |ui| {
             ui.text(BLOCK.pad(sides(0., 8.)).fixed().text(say(15., 850., WHITE)).nowrap(), &route.name);
             picture(ui, Style { position: Position::Relative, size: [Pc(0.34), Px(room.art)], ..BLOCK });

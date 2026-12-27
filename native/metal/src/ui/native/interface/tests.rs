@@ -1238,6 +1238,17 @@ fn the_room_around_the_last_buttons_covers_the_list() {
     }
 }
 
+/// The way to the timetable is not hidden below the two buttons.
+#[test]
+fn the_timetable_is_in_sight_on_a_low_tablet() {
+    let mut ui = interface();
+    ui.resize(Window { width: 1133., height: 744., scale: 2. }, true, [24., 0., 20., 0.]);
+    frame(&mut ui);
+    let area = |a| ui.tree.nodes.iter().find(|n| n.action == Some(a)).unwrap().area();
+    let ([_, y, _, h], foot) = (area(Act::Timetable), area(Act::Foot));
+    assert!(y + h <= foot[1], "{y} {h} {foot:?}");
+}
+
 /// Both ways to start stay in sight, and nothing shows below them.
 #[test]
 fn a_trip_can_be_started_without_scrolling() {
