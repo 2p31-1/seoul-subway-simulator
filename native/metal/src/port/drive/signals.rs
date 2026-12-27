@@ -650,9 +650,9 @@ impl Signals {
         let until = self.clock + seconds;
         self.guests.as_mut().is_some_and(|g| g.park(rear, until))
     }
-    /// Whether intercity trains here keep to these signals.
-    pub fn shares(&self, at: f64) -> bool {
-        self.guests.as_ref().is_some_and(|g| g.governs(at))
+    /// Whether an intercity train, by its place in `intercity_paths`, keeps to these signals at `at`.
+    pub fn shares(&self, path: usize, at: f64) -> bool {
+        self.guests.as_ref().is_some_and(|g| g.governs(path, at))
     }
     /// Where an intercity train is, by its place in `intercity_paths`, and
     /// from where to where it takes the side road past the player's train.

@@ -64,9 +64,22 @@ fn jungang(c: &Course) -> Option<Corridor> {
 }
 /// How far east the ITX-Cheongchun is on the way of the player: past Chuncheon,
 /// where it has roads of its own (intercity_ends.rs).
+/// On the Jungang Line it leaves the road of the player beyond Jungnang.
 fn chuncheon(c: &Course) -> Option<f64> {
     let at = |code: &str| Some(c.stations.iter().find(|s| s.stop.code == code)?.d * c.dir);
+    if c.line.code == "Kc" {
+        return Some(at("K119")? + JUNGNANG_FORK);
+    }
     matches!(c.line.code.as_str(), "Kf" | "KfG").then(|| ends::east(c).or_else(|| Some((at("P139")? + at("P140")?) / 2.))).flatten()
+}
+
+/// How far west the trains from Yongsan and from Seoul Station share the mains of the Jungang Line. They
+/// come and go halfway to Ichon, out of sight of the platforms. The ITX-Cheongchun stands on the mains
+/// there, and for how long is not published. The others come off the flyover (yongsan_traffic.rs), and
+/// how those towards Seoul cross over to it is not known.
+fn city(c: &Course) -> Option<f64> {
+    let at = |code: &str| Some(c.stations.iter().find(|s| s.stop.code == code)?.d * c.dir);
+    if c.line.code == "Kc" { Some((at("K110")? + at("K111")?) / 2.) } else { None }
 }
 
 /// How far from Suseo the roads of the GTX-A and of the high speed trains join. Until there each
@@ -88,6 +101,7 @@ fn suseo(c: &Course) -> Option<Corridor> {
 pub struct Roads {
     jungang: Option<Corridor>,
     chuncheon: Option<f64>,
+    city: Option<f64>,
     suseo: Option<Corridor>,
     /// Where Dongtan is on that way.
     dongtan: Option<f64>,
@@ -96,7 +110,7 @@ pub struct Roads {
 }
 impl Roads {
     pub fn new(c: &Course) -> Self {
-        Self { jungang: jungang(c), chuncheon: chuncheon(c), suseo: suseo(c), dongtan: suseo(c).map(|road| (road.east + SUSEO_CLEAR) * c.dir), yard: Yard::new(c) }
+        Self { jungang: jungang(c), chuncheon: chuncheon(c), city: city(c), suseo: suseo(c), dongtan: suseo(c).map(|road| (road.east + SUSEO_CLEAR) * c.dir), yard: Yard::new(c) }
     }
     /// Whether a train calls at the high speed platforms of Dongtan.
     pub fn calls_at_dongtan(&self, path: &Path) -> bool {
@@ -107,11 +121,19 @@ impl Roads {
         let more = if self.calls_at_dongtan(path) { SUSEO_CLEAR + ends::PAST } else { 0. };
         self.suseo.map(|road| Corridor { east: road.east + more, ..road })
     }
+    /// How far west a train runs that goes on from Cheongnyangni towards Yongsan.
+    fn city_of(&self, c: &Course, path: &Path) -> Option<f64> {
+        self.city.filter(|west| path.calls.iter().any(|q| q.at * c.dir < *west))
+    }
+    /// Whether it leaves the mains for a platform road at Cheongnyangni and returns to them.
+    pub fn loops(&self, c: &Course, path: &Path) -> bool {
+        path.beside && self.city_of(c, path).is_some()
+    }
     /// From where to where along the player's way a train shares the mains.
     pub fn corridor(&self, c: &Course, path: &Path) -> Option<(f64, f64)> {
         let road = self.jungang.or(self.tunnel(path))?;
         let east = if path.kind == IntercityKind::Cheongchun { self.chuncheon? } else { road.east };
-        let (a, b) = (road.west * c.dir, east * c.dir);
+        let (a, b) = (self.city_of(c, path).unwrap_or(road.west) * c.dir, east * c.dir);
         // The sidings beyond a terminus are not part of the course, whose rails go on there.
         Some((js::max(-ends::PAST, js::min(a, b)), js::min(c.length + ends::PAST, js::max(a, b))))
     }
@@ -128,7 +150,7 @@ impl Roads {
         // The other direction of a Seoul express has the main itself.
         let limited = one && is_limited(c);
         let across = |x: f64, gap: f64| if limited { f64::INFINITY } else { (x - gap).abs() };
-        if path.kind == IntercityKind::Cheongchun {
+        if path.kind == IntercityKind::Cheongchun && c.line.code != "Kc" {
             // The Gyeongchun line has two tracks for all trains. They take the
             // platform road where they call and the through road elsewhere.
             let station = c.nearest(d);
@@ -180,13 +202,19 @@ impl Roads {
         let siding = station.siding.as_deref();
         if let Some(road) = self.jungang {
             let at = d * c.dir;
-            if at < road.west && let Some(yard) = self.yard_of(c, path) {
-                return yard.axis(c, d, down, if path.forward > 0. { 0. } else { gap_at(c, d) });
+            let (yard, city) = (self.yard_of(c, path), self.city_of(c, path));
+            if at < road.west && city.is_none() && let Some(yard) = yard {
+                let main = if path.forward > 0. { 0. } else { gap_at(c, d) };
+                if !path.beside {
+                    return yard.axis(c, d, down, main);
+                }
+                return if at >= yard.beside_from(down) { yard.beside(c, d, down, main) } else { None };
             }
             if at > road.east && c.line.code.starts_with("Kf") {
                 return None;
             }
-            if at >= road.west && at <= road.east {
+            let east = self.chuncheon.filter(|_| path.kind == IntercityKind::Cheongchun).unwrap_or(road.east);
+            if at >= city.unwrap_or(road.west) && at <= east {
                 // The two through roads continue across the points. Running out
                 // of siding is not the end of the physical route.
                 // At Bubal the platforms for these trains are on the outer roads.
@@ -197,7 +225,15 @@ impl Roads {
                     (false, true) => far_siding_at(c, d),
                     (false, false) => gap_at(c, d),
                 };
+                let main = match yard.filter(|_| path.beside) {
+                    Some(yard) => yard.beside(c, d, down, main)?,
+                    None => main,
+                };
                 return Some(ends::axis(c, d, down, main).unwrap_or(main));
+            }
+            // Its sidings beyond that are none of their roads.
+            if c.line.code == "Kc" {
+                return None;
             }
         }
         if c.tunnel(d) {
@@ -281,6 +317,10 @@ impl Roads {
             return Some(js::sign(c.door_side(&c.nearest(at).track)));
         }
         if self.yard_of(c, path).is_some_and(|yard| yard.at_stop(c, at)) {
+            if path.beside {
+                // The platform lies between its road and the main, on the right of the trains on either.
+                return Some(1.);
+            }
             // The island lies between the two roads, on the left of the trains on either.
             return Some(-1.);
         }
@@ -454,7 +494,7 @@ impl IntercityTraffic {
             let beside = held.and_then(|g| g.1);
             let held = held.map(|g| g.0);
             // On the shared road only those that keep to the signals.
-            let planned = planned.filter(|at| path.forward < 0. || !signals.is_some_and(|s| s.shares(*at)));
+            let planned = planned.filter(|at| path.forward < 0. || !signals.is_some_and(|s| s.shares(index, *at)));
             let Some(at) = held.or(planned) else { continue };
             // The station at Gwangmyeong is looked through from one tunnel to the
             // other. Its trains leave the scene only deep in the dark.
@@ -471,7 +511,10 @@ impl IntercityTraffic {
                 continue;
             }
             let mainline = self.roads.yard_of(c, path);
-            let west = |road: Corridor| mainline.map_or(road.west, |y| y.west);
+            let west = |road: Corridor| {
+                let yard = mainline.map(|y| if path.beside { y.beside_from(forward * c.dir > 0.) } else { y.west });
+                self.roads.city_of(c, path).or(yard).unwrap_or(road.west)
+            };
             let whole = self.roads.jungang.is_some_and(|road| at * c.dir + half >= west(road) && at * c.dir - half <= road.east);
             // They come and go behind the platforms too, on the way to Seoul.
             let back = if mainline.is_some_and(|y| at * c.dir < y.stop) || ends::around(c, at) { 340. } else { 90. };
@@ -640,6 +683,41 @@ mod tests {
             let due = due(&traffic, |t| intercity_clock(&state(&c, &plan, t, gapyeong)), gapyeong);
             assert!(due.len() >= 15 && due.is_subset(&times(&traffic, &seen)), "{} {}", due.len(), seen.len());
             assert!(due.is_subset(&times(&traffic, &opened)), "{} {}", due.len(), opened.len());
+        }
+    }
+
+    /// 용산과 청량리 사이의 옥수에서는 하루 동안 마주 오는 ITX-청춘과 KTX-이음을 모두 만나고, 모두 전철과 같은 두 선로를
+    /// 달린다. 청량리에서 서울역을 오가는 이음은 본선 옆의 선로에 선다.
+    #[test]
+    fn trains_from_yongsan_and_seoul_share_the_riverside_road() {
+        let railway = crate::session::Railway::open().unwrap();
+        for dir in [1., -1.] {
+            let line = railway.line("Kc").unwrap();
+            let index = if dir > 0. { 0 } else { line.stops.len() - 1 };
+            let pick = crate::session::Pick { key: "Kc".into(), index, dir, booking: None, vehicle: line.train.number.clone() };
+            let prefs = crate::seoul::environment::Preferences::default();
+            let Ok(game) = railway.depart(&pick, crate::simulation::Mode::Drive, prefs, 1_797_562_800_000., None) else { panic!("{dir}") };
+            let c = game.sim.course.clone();
+            let mut traffic = IntercityTraffic::new(&c).unwrap();
+            let (roads, plan) = (Roads::new(&c), plan(&c, None));
+            let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+            let (oksu, stop) = (at("K114"), at("K117"));
+            let through = |p: &&Path| roads.city_of(&c, p).is_some();
+            assert_eq!(traffic.paths().iter().filter(through).filter(|p| p.kind == IntercityKind::Cheongchun).count(), 88);
+            for path in traffic.paths().iter().filter(through) {
+                let main = |d: f64| if path.forward > 0. { 0. } else { gap_at(&c, d) };
+                assert!((roads.axis(&c, path, oksu).unwrap() - main(oksu)).abs() < 0.1);
+                let off = (roads.axis(&c, path, stop).unwrap() - main(stop)).abs();
+                assert!(if path.beside { off > 11. } else { off < 0.1 }, "{} {off}", path.number);
+            }
+            let mut seen = std::collections::HashSet::new();
+            for t in (0..86400).step_by(5) {
+                traffic.update(&state(&c, &plan, t as f64, oksu), &[], None);
+                seen.extend(traffic.trains().iter().filter(|t| matches!(t.id, TrainId::Road(_))).map(|t| t.id));
+            }
+            let due = due(&traffic, |t| intercity_clock(&state(&c, &plan, t, oksu)), oksu);
+            println!("Kc {dir}: 마주 오는 {}편", due.len());
+            assert!(due.len() >= 30 && due.is_subset(&times(&traffic, &seen)), "{} {}", due.len(), seen.len());
         }
     }
 

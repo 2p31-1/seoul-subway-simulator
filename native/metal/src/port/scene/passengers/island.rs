@@ -305,7 +305,7 @@ impl Ground {
         let [middle, _] = section(site, c, stop)?;
         let roads = Roads::new(c);
         let here = |at: f64| (at - stop).abs() < 1.;
-        let services = intercity_paths(c, &ROWS, gwangmyeong(c)).into_iter().filter(|p| p.kind != IntercityKind::Cheongchun).filter_map(|path| {
+        let services = intercity_paths(c, &ROWS, gwangmyeong(c)).into_iter().filter(|p| p.kind != IntercityKind::Cheongchun && !(p.beside && site.roads.is_none())).filter_map(|path| {
             let call = path.calls.iter().position(|q| !q.pass && here(q.at))?;
             // Yeongdeungpo has two islands, and one of a road the player is on is not drawn.
             let away = (roads.axis(c, &path, stop)? - middle) * c.dir;
