@@ -59,7 +59,7 @@ fn main() -> Result<(), String> {
             game.sim.step(1. / 60.);
         }
         if let ("ride", [far, ..]) = (kind, &n[..]) {
-            game.sim.position = game.sim.current_platform().d + far;
+            game.sim.position = game.sim.current_platform().berth + far;
             if *far != 0. {
                 (game.sim.phase, game.sim.doors) = (Phase::Driving, 0.);
             }

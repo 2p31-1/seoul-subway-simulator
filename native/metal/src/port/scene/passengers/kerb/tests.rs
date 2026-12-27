@@ -198,7 +198,7 @@ fn measure(jobs: impl Fn(&crate::lines::Network) -> Vec<Job>, calls: bool) {
                 let mut spots = vec![];
                 for coach in 0..t.count as usize {
                     for k in 0..t.doors.len() {
-                        let door = c.shift(c.car(st.d, coach as f64), -door_of(&t.doors, is_turned(coach, t.count as usize), k));
+                        let door = c.shift(c.car(st.berth, coach as f64), -door_of(&t.doors, is_turned(coach, t.count as usize), k));
                         spots.extend([-1., 1.].into_iter().filter_map(|lane| Some((format!("{}-{}", coach + 1, k + 1), kerb.spot(coach, k, door, lane, &exits)?.0))));
                     }
                 }

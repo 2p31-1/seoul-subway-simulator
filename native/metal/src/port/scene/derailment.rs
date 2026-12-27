@@ -165,7 +165,7 @@ impl Embankment {
 /// buildings hold the train back.
 fn limits(c: &Course, d: f64, around: &dyn Surroundings) -> Limits {
     let station = c.nearest(d);
-    if c.tunnel(d) || (station.d - d).abs() < station.half + 8. {
+    if c.tunnel(d) || station.away(d) < 8. {
         return Limits { left: 0.34, right: 0.34, deck: false, closed: true, verge: [3.2; 2] };
     }
     let p = c.frame(d);

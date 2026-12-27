@@ -157,7 +157,7 @@ pub fn acoustic_frame(sim: &Simulation, hearing: &Hearing) -> Frame {
             _ => 0.,
         };
     let nearest = course.nearest(ear);
-    let clearance = (ear - nearest.d).abs() - nearest.half;
+    let clearance = nearest.away(ear);
     let curve = (course.curvature(centre - 5.) + 2. * course.curvature(centre) + course.curvature(centre + 5.)) * 0.25;
     // Gravity can accelerate a coasting train. Use what the motors give, which
     // follows the handle some time later, and the brake blend.

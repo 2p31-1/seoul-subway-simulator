@@ -164,7 +164,7 @@ fn backing_up_to_the_mark_is_no_departure() {
     crate::lock(&mut s);
     s.step(1.);
     s.phase = Phase::Missed;
-    s.position = s.target_platform().d + 3.;
+    s.position = s.target_platform().berth + 3.;
     s.step(STEP);
     let until = s.elapsed + 60.;
     s.radio.as_mut().unwrap().rules.push((Kind::Patient, Rule::Stay { until }));
@@ -242,7 +242,7 @@ fn the_order_to_cut_out_the_electric_brake_is_checked_at_the_next_stop() {
         s.set_notch(1);
         s.step(STEP);
         assert_eq!(s.phase, Phase::Driving);
-        (s.position, s.speed) = (s.target_platform().d - 0.2, 0.);
+        (s.position, s.speed) = (s.target_platform().berth - 0.2, 0.);
         s.set_notch(-5);
         s.step(STEP);
         assert_eq!(s.phase, Phase::Stopped);

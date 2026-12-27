@@ -345,6 +345,10 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
     let rise: Arc<[f64]> = rises(&rough, |d| elevation(&up.profile, old(d))).into();
     // 두 선로를 지나는 차체가 모두 닿지 않는 승강장 끝선을 두 방향이 함께 쓴다.
     let mut shared = Track { rise: Some(rise.clone()), spread: rough.track.spread.clone(), ..down.clone() };
+    // 더 긴 열차가 서는 승강장에서 짧은 열차가 서는 자리. 그 자리에서도 끝선에 닿지 않아야 한다.
+    let mut up = up.clone();
+    super::berths::berth(&rough, &mut shared.stops, &mut up.stops);
+    let up = &up;
     let front = build(1., shared.clone());
     let back = build(-1., mirrored(up, &shared, opposite(front.clone())));
     for (k, stop) in shared.stops.iter_mut().enumerate() {

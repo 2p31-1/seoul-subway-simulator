@@ -2,7 +2,7 @@
 use super::board::{BoardInput, FarBoard, StationBoard};
 use super::board_sizes::hang_board;
 use super::concourse::{self, Bank, Dress, Upstairs, build_shaft, flight, hall_rise, keep_hall, plan_hall, station_hall};
-use super::lane_station::{calls, drawn_reach, expresses, facing, far_face, guests, hosts_island, on_map, same_head};
+use super::lane_station::{calls, covers, drawn_reach, expresses, facing, far_face, guests, hosts_island, on_map, same_head};
 use super::other_lines::{THIRD_HALL, apart, partners, third_ends, third_platform};
 use super::nine_loop::{LoopPlan, loop_plan, loop_road};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station};
@@ -378,7 +378,7 @@ fn gap_fillers(c: &Course, st: &Platform) -> Vec<GapFiller> {
     let (side, edge) = (st.side, st.edge);
     let mut out = vec![];
     for i in js::upto(0., t.count, 1.) {
-        let centre = c.car(st.d, i);
+        let centre = c.car(st.berth, i);
         for dz in t.doors_of(i as usize) {
             let d = c.shift(centre, -dz);
             let sill = c.body_edge(centre, dz, side, None);
@@ -406,6 +406,21 @@ fn display_beside(c: &Course, st: &Platform, train: &Course, at: &Platform) -> [
     let own = train.frame(d);
     let way = js::sign(own.dx * q.dx + own.dz * q.dz);
     [near, ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(near), way]
+}
+/// The platform edge a train stands at, as seen from `c`, beside the middle of the train.
+fn edge_beside(c: &Course, st: &Platform, train: &Course, at: &Platform) -> f64 {
+    beside(c, st, train, at.berth, at.side * at.edge)[1]
+}
+/// A place of the layout of a train as distance and offset in that of `c`.
+fn beside(c: &Course, st: &Platform, train: &Course, d: f64, x: f64) -> [f64; 2] {
+    let p = train.place(d, x * train.layout_sign(d), 0.);
+    let mut near = st.d;
+    for _ in 0..8 {
+        let q = c.frame(near);
+        near += (p.x - q.x) * q.dx + (p.z - q.z) * q.dz;
+    }
+    let q = c.frame(near);
+    [near, ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(near)]
 }
 impl Station {
     pub fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network) -> Self {
@@ -439,7 +454,7 @@ impl Station {
         if let Some(stand) = shared.as_ref().filter(|s| !passes && s.guest) {
             core.guest(kit, rider, stop_at, net, stand.face(rider, stop_at));
         }
-        if let Some((c, st)) = local.as_ref().filter(|(c, st)| !same_head((c, st), (front, stop_front))) {
+        if let Some((c, st)) = local.as_ref().filter(|(c, st)| !covers((front, stop_front), (c, st))) {
             core.others.push(Head { batch: Batch::new(c, kit, "Local head"), st: st.clone(), stop: local_stop });
         }
         let mut signs_of = |core: &mut Core, c: &Arc<Course>, st: &Platform| {
@@ -456,8 +471,8 @@ impl Station {
             core.others.push(Head { batch: Batch::new(&c, kit, "Opposite head"), st, stop });
         }
         for (c, st) in guests(rider, stop_at) {
-            let taken = |h: &Head| same_head((&h.batch.course, &h.st), (&c, &st));
-            if same_head((&c, &st), (front, stop_front)) || core.others.iter().any(taken) {
+            let taken = |h: &Head| covers((&h.batch.course, &h.st), (&c, &st));
+            if covers((front, stop_front), (&c, &st)) || core.others.iter().any(taken) {
                 continue;
             }
             let own = signs_of(&mut core, &c, &st);
@@ -489,9 +504,10 @@ impl Station {
         }
         core.callers = callers.into_iter().map(|(c, st)| Caller { batch: Batch::new(&c, kit, "Caller"), st }).collect();
         // A platform on another road than that of the model has its doors there.
-        let edge = display_beside(c, st, rider, stop_at)[1];
-        if let Some(h) = core.callers.iter().find(|h| core.aside(h) && js::abs(display_beside(c, st, &h.batch.course, &h.st)[1] - edge) < 0.3) {
-            let doors = ["Screen doors A", "Screen doors B"].map(|name| Batch::new(&h.batch.course, kit, name));
+        let edge = edge_beside(c, st, rider, stop_at);
+        let doors = core.doors_beside().into_iter().find(|(at, _)| js::abs(at - edge) < 0.3).map(|(_, h)| h.batch.course.clone());
+        if let Some(train) = doors {
+            let doors = ["Screen doors A", "Screen doors B"].map(|name| Batch::new(&train, kit, name));
             [core.slide_a, core.slide_b] = doors;
         }
         let code = &*c.line.code;
@@ -537,10 +553,22 @@ impl Station {
         if code.starts_with('K') && !st.absent {
             let heads: Vec<(&Course, &Platform)> =
                 std::iter::once((&*at_head.course, stop_front)).chain(core.others.iter().map(|h| (&*h.batch.course, &h.st))).collect();
-            core.stop_guide(at_head, stop_front, &heads, core.labels.stop, core.labels.indicator.map(|m| (m, WHITE)));
-            for Head { batch, st, stop, .. } in &core.others {
+            // Trains of two lengths with their heads at one spot share its signs, which are those of the longer.
+            // The display stays that of the player.
+            let longer = |own: (&Course, &Platform)| {
+                let more = heads.iter().enumerate().filter(|(_, h)| h.0.line.train.count > own.0.line.train.count && same_head(**h, own));
+                more.max_by(|(_, a), (_, b)| a.0.line.train.count.total_cmp(&b.0.line.train.count)).map(|(i, _)| i)
+            };
+            let first = longer(heads[0]);
+            let plate = first.map_or(core.labels.stop, |i| core.others[i - 1].stop);
+            core.stop_guide(at_head, stop_front, &heads, Some((plate, core.labels.indicator.map(|m| (m, WHITE)))), first.is_none());
+            for (i, Head { batch, st, stop, .. }) in core.others.iter().enumerate() {
                 // No train approaches there, so the display is dark.
-                core.stop_guide(batch, st, &heads, *stop, core.labels.indicator.map(|_| (Mat::RUBBER, color(0x090e0e))));
+                let own = heads[i + 1];
+                let sign = longer(own).is_none();
+                let lit = own.0.line.train.count > heads[0].0.line.train.count && same_head(heads[0], own);
+                let plate = (sign && !lit).then(|| (*stop, core.labels.indicator.map(|_| (Mat::RUBBER, color(0x090e0e)))));
+                core.stop_guide(batch, st, &heads, plate, sign);
             }
         }
         // The floor under a ceiling mirrors its lamps, whatever draws them.
@@ -665,7 +693,7 @@ impl Station {
         let rows = batch.gates.take().into_iter().filter_map(GateRow::new).collect();
         // Beside an express that goes past, the doors are those of the local trains on their road.
         let own = Edge::new((0..front.line.train.count as usize).flat_map(|i| {
-            let centre = front.car(stop_front.d, i as f64);
+            let centre = front.car(stop_front.berth, i as f64);
             let edge = front.door_side(stop_front) * stop_front.edge;
             front.line.train.doors_of(i).map(move |dz| front.place(front.shift(centre, -dz), edge, 0.)).collect::<Vec<_>>()
         }).map(|p| Vector3 { x: p.x, y: p.y, z: p.z }));
@@ -1241,7 +1269,9 @@ impl Core {
             round: stout || near.round.or(survey.round).or(finish.round).unwrap_or(false),
         }
     }
-    fn stop_guide(&self, b: &Batch, at: &Platform, heads: &[(&Course, &Platform)], plate: Mat, display: Option<(Mat, Color)>) {
+    /// `guide`: the plate and the panel, where no other train of this spot brings them.
+    /// `sign`: whether the plate at the rails is that of this train.
+    fn stop_guide(&self, b: &Batch, at: &Platform, heads: &[(&Course, &Platform)], guide: Option<(Mat, Option<(Mat, Color)>)>, sign: bool) {
         let (st, c) = (&self.st, &self.c);
         let stop = &*st.stop.code;
         if st.siding.as_deref() == Some("bypass")
@@ -1255,9 +1285,13 @@ impl Core {
         if stop == "139" && [st, at].iter().any(|st| st.platform.as_deref() == Some("8")) {
             return;
         }
-        fit_stop_guide(b, at, plate, display);
+        if let Some((plate, display)) = guide {
+            fit_stop_guide(b, at, plate, display);
+        }
         super::props::platform_sites::fit(b, at, heads);
-        super::props::stop_sign_kr::fit(b, at);
+        if sign {
+            super::props::stop_sign_kr::fit(b, at);
+        }
     }
     /// Count texture repeats from the station. Joints laid out from the far
     /// end of a long line fray where 32-bit coordinates run out of digits.
@@ -2343,8 +2377,8 @@ impl Core {
         let at = outer_triangles(line, id).filter(|_| self.outdoor || line.code == "Ki")?;
         Some([at, platform_finish::slab_row(line, id)])
     }
-    /// The gap fillers at every platform, and the course of the player's train.
-    fn gap_steps(&self) -> &Arc<Course> {
+    /// The gap fillers at every platform.
+    fn gap_steps(&self) {
         let (st, f) = (&self.st, self.floor);
         let (own, own_st) = self.rider.as_ref().map_or((&self.c, st), |(c, st)| (c, st));
         // They belong to the platform. A train with its doors elsewhere has none,
@@ -2369,7 +2403,6 @@ impl Core {
         if self.callers.iter().all(|h| js::abs(edge_at(&h.batch.course, &h.st) - here) > 0.3) {
             mine.iter().for_each(|at| at.draw(&self.steps, own, f));
         }
-        own
     }
     /// Whether a train here stops at a platform whose doors cannot be drawn on the course
     /// of the model: the lower level of Guil, and the bend of platform 5 at Yeongdeungpo.
@@ -2386,24 +2419,51 @@ impl Core {
             _ => false,
         }
     }
+    /// The edges of such platforms, each with the longest of its trains. The doors are laid once, by that one.
+    fn doors_beside(&self) -> Vec<(f64, &Caller)> {
+        let mut all: Vec<(f64, &Caller)> = vec![];
+        for h in self.callers.iter().filter(|h| self.aside(h)) {
+            let at = edge_beside(&self.c, &self.st, &h.batch.course, &h.st);
+            match all.iter_mut().find(|(x, _)| js::abs(x - at) < 0.3) {
+                Some(have) if have.1.batch.course.half_train < h.batch.course.half_train => *have = (at, h),
+                Some(_) => {}
+                None => all.push((at, h)),
+            }
+        }
+        all
+    }
+    /// Which part of the doors at an edge of `c` opens, from one place to another, where a train
+    /// shorter than those doors stops there: that of the player, or the one that comes the other way.
+    fn opening(&self, c: &Course, st: &Platform, edge: f64) -> Option<[f64; 2]> {
+        let (own, at) = self.rider.as_ref()?;
+        // The edge bends away from the straight place of a head. Another edge is farther than this.
+        const ROAD: f64 = 1.;
+        let short = |train: &Course, at: &Platform| {
+            let there = edge_beside(c, st, train, at);
+            if at.bank.is_none() && train.half_train + 1. > c.half_train || js::abs(there - edge) > ROAD {
+                return None;
+            }
+            let [a, z] = [-1., 1.].map(|s| beside(c, st, train, train.shift(at.berth, s * train.half_train), 0.)[0]);
+            Some([js::min(a, z), js::max(a, z)])
+        };
+        let back = || {
+            let other = own.track.lane.as_ref().map(|lane| &lane.course).or(own.track.facing.as_ref().map(|f| &f.0))?;
+            short(other, &other.stations[other.stations.len() - 1 - at.index])
+        };
+        short(own, at).or_else(back)
+    }
     /// The doors of such a platform, on the course of the train that stops there.
     fn doors_aside(&self, width: f64) {
-        let mut done: Vec<f64> = vec![];
         // They run the other way, so their boards are those of the far side.
         let mut labels = self.labels.clone();
         std::mem::swap(&mut labels.header, &mut labels.far_header);
-        for h in self.callers.iter().filter(|h| self.aside(h)) {
+        for (at, h) in self.doors_beside() {
             let (b, st, f) = (&h.batch, &h.st, self.floor);
             let (c, t) = (&b.course, &b.course.line.train);
-            let at = display_beside(&self.c, &self.st, c, st)[1];
-            if done.iter().any(|x| js::abs(x - at) < 0.3) {
-                continue;
-            }
-            done.push(at);
             self.screened.borrow_mut().push(at);
             let mut positions = vec![];
             for i in js::upto(0., t.count, 1.) {
-                let centre = c.car(st.d, i);
+                let centre = c.car(st.berth, i);
                 positions.extend(t.doors_of(i as usize).map(|dz| c.shift(centre, -dz)));
             }
             js::sort_by(&mut positions, |a, b| a - b);
@@ -2418,7 +2478,7 @@ impl Core {
             } else {
                 [-1., 1.].map(|side| platform_end(c, st, side))
             };
-            station_doors(b, labels, &positions, edge, s, f, width, self.palette[1] as f64, ends[0], ends[1], leaves, None);
+            station_doors(b, labels, &positions, edge, s, f, width, self.palette[1] as f64, ends[0], ends[1], leaves, self.opening(c, st, edge));
             let marks = if self.padded {
                 Doors::Single
             } else if self.finish.and_then(|p| p.doors) == Some(Doors::Line) {
@@ -2451,10 +2511,11 @@ impl Core {
         let mut start = self.a;
         let mut end = self.z;
         let mut extensions: Vec<(f64, f64, Vec<f64>)> = vec![];
-        // The four-car Gwangmyeong shuttle stops in the middle of platforms
-        // for ten cars, and towards one end at Guro. Leave all six unused
-        // bays closed.
-        if self.c.line.code == "K1G" && (st.platform_length.is_some() || st.stop.code == "141") {
+        // On a map of its own the four-car Gwangmyeong shuttle stops in the middle of
+        // platforms for ten cars, and towards one end at Guro. On the shared map the
+        // doors are those of the long trains, and it stands at the front (seoul/berths.rs).
+        // Leave all six unused bays closed.
+        if self.c.line.code == "K1G" && st.bank.is_none() && (st.platform_length.is_some() || st.stop.code == "141") {
             for dir in [-1., 1.] {
                 let count = if st.stop.code != "141" {
                     3.
@@ -2531,7 +2592,7 @@ impl Core {
             let centre = self.c.car(st.d, i);
             positions.extend(t.doors_of(i as usize).map(|dz| self.c.shift(centre, -dz)));
         }
-        let own = self.gap_steps();
+        self.gap_steps();
         js::sort_by(&mut positions, |a, b| a - b);
         let (side, edge) = (self.side, self.edge);
         let doors_of = |x: f64| if x > gap / 2. && !beside.is_empty() { &beside } else { &positions };
@@ -2584,13 +2645,7 @@ impl Core {
                     super::stations::kh_survey::notices(b, st, doors, edge_x, s, f, width);
                 }
                 // A shorter train opens the doors of its own cars only.
-                let short = animated.then_some(own.half_train).filter(|half| *half + 1. < train_half);
-                if let Some(half) = short {
-                    let own = Some([st.d - half, st.d + half]);
-                    station_doors(b, &self.labels, positions, edge_x, s, f, width, strip as f64, start, end, leaves, own);
-                } else {
-                    station_doors(b, &self.labels, positions, edge_x, s, f, width, strip as f64, start, end, leaves, None);
-                }
+                station_doors(b, &self.labels, positions, edge_x, s, f, width, strip as f64, start, end, leaves, self.opening(&self.c, st, edge_x));
                 let forest = self.details[(edge_x > gap / 2.) as usize].forest == Some(true);
                 let open = self.outdoor && (self.padded || railway_open(&self.c.line.code) || self.c.line.code.starts_with("K1"));
                 let yard = self.c.line.code == "K9" && st.stop.code == "901";

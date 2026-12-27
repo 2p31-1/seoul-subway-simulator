@@ -18,7 +18,7 @@ fn leaving_ato_standby_for_passenger_mode_still_waits_for_the_departure_across_m
     assert!(!s.ato);
     s.step(7.);
     assert_eq!(s.phase, Phase::Closed);
-    assert_eq!(s.position, s.current_platform().d);
+    assert_eq!(s.position, s.current_platform().berth);
     s.step(2.);
     assert_eq!(s.phase, Phase::Driving);
     assert!(s.speed > 0.);
@@ -34,7 +34,7 @@ fn reopening_the_doors_cancels_the_dispatch_even_after_relocking() {
     s.use_door();
     s.step(10.);
     assert!(s.can_dispatch() && !s.ato);
-    assert_eq!(s.position, s.current_platform().d);
+    assert_eq!(s.position, s.current_platform().berth);
 }
 
 #[test]
@@ -82,7 +82,7 @@ fn ato_brakes_to_the_next_call_in_both_directions_before_handing_back() {
             assert!(s.last_error.abs() < 0.005, "{leg}");
             // The odometer counts metres of rail, which a curve makes longer than the course.
             let reached = s.course.shift(origin, s.distance_travelled);
-            let short = s.current_platform().d - reached;
+            let short = s.current_platform().berth - reached;
             assert!(short.abs() < 0.005, "{leg}: {short:.3} m");
             assert!(s.results[0].automatic && !s.results[0].corrected, "{leg}");
             s.step(15.);

@@ -8859,6 +8859,22 @@
 {"id": "map-seodongtan-u", "route": "K1D", "dir": -1, "station": "서동탄", "offset": 0, "view": "front", "time": "12:00", "tags": ["map"], "note": "서동탄에서 떠나는 열차의 앞"},
 {"id": "map-seodongtan-u-lone", "route": "K1D", "dir": -1, "station": "서동탄", "offset": 440, "view": "front", "time": "12:00", "tags": ["map"], "note": "서울 방면, 단선의 북쪽"},
 {"id": "map-seodongtan-air", "route": "K1D", "dir": 1, "station": "서동탄", "offset": -100, "view": "free", "world": [6230, 130, 41060, 6330, 28, 40980], "fov": 75, "time": "12:00", "tags": ["map"], "note": "서동탄의 단선 끝, 섬의 두 선로, 기지의 선로"},
-{"id": "map-seodongtan-top", "route": "K1D", "dir": 1, "station": "서동탄", "offset": 0, "view": "free", "world": [6440, 140, 41140, 6510, 28, 41080], "fov": 75, "time": "12:00", "tags": ["map"], "note": "서동탄역의 섬과 역사를 위에서"}
+{"id": "map-seodongtan-top", "route": "K1D", "dir": 1, "station": "서동탄", "offset": 0, "view": "free", "world": [6440, 140, 41140, 6510, 28, 41080], "fov": 75, "time": "12:00", "tags": ["map"], "note": "서동탄역의 섬과 역사를 위에서"},
+{"id": "berth-yeongdeungpo-k1g-d", "route": "K1G", "dir": 1, "station": "영등포", "offset": 0, "view": "front", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "5번에서 떠나는 셔틀의 앞"},
+{"id": "berth-yeongdeungpo-k1g-u", "route": "K1G", "dir": -1, "station": "영등포", "offset": 0, "view": "front", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "5번에 도착한 셔틀의 앞. 떠날 자리와 같은 곳(추정)"},
+{"id": "berth-yeongdeungpo-k1g-sign", "route": "K1G", "dir": 1, "station": "영등포", "offset": 0, "view": "free", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "5번의 광명행 1호차 표지와 열린 문: 사진 29865", "spot": [14, 3.4, 2.75], "fov": 70, "pitch": 6},
+{"id": "berth-sindorim-k1g-d", "route": "K1G", "dir": 1, "station": "신도림", "offset": 0, "view": "front", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "10량과 같은 앞머리에 선 셔틀"},
+{"id": "berth-guro-k1g-d", "route": "K1G", "dir": 1, "station": "구로", "offset": 0, "view": "front", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "9번 승강장의 셔틀"},
+{"id": "berth-guro-k1g-u", "route": "K1G", "dir": -1, "station": "구로", "offset": 0, "view": "front", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "5번 승강장의 셔틀"},
+{"id": "berth-doksan-k1g-d", "route": "K1G", "dir": 1, "station": "독산", "offset": 0, "view": "front", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "10량과 같은 앞머리에 선 셔틀. 짝: berth-doksan-k1s-d"},
+{"id": "berth-doksan-k1s-d", "route": "K1S", "dir": 1, "station": "독산", "offset": 0, "view": "front", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "10량의 앞. 표지와 표시기가 셔틀에서 본 것과 같은 자리여야 함"},
+{"id": "berth-doksan-k1g-plat", "route": "K1G", "dir": 1, "station": "독산", "offset": 0, "view": "free", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "셔틀 꼬리 뒤의 승강장. 뒤쪽 여섯 칸의 문은 닫혀 있음. 짝: berth-doksan-k1s-plat", "spot": [-52, -3.4, 2.75], "fov": 70, "pitch": -6},
+{"id": "berth-doksan-k1s-plat", "route": "K1S", "dir": 1, "station": "독산", "offset": 0, "view": "free", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "같은 자리를 10량에서", "spot": [8, -3.4, 2.75], "fov": 70, "pitch": -6},
+{"id": "berth-geumcheon-k1g-sign", "route": "K1G", "dir": 1, "station": "금천구청", "offset": 0, "view": "free", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "1번의 광명행 4호차 표지", "spot": [-46, -3.4, 2.75], "fov": 70, "pitch": 6},
+{"id": "berth-gojan-kd-d", "route": "Kd", "dir": 1, "station": "고잔", "offset": 0, "view": "front", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "4호선 10량과 같은 앞머리에 선 6량"},
+{"id": "berth-gojan-kd-plat", "route": "Kd", "dir": 1, "station": "고잔", "offset": 0, "view": "free", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "6량 꼬리 뒤의 승강장. 짝: berth-gojan-k4-plat", "spot": [-72, -3.4, 2.75], "fov": 70, "pitch": -6},
+{"id": "berth-gojan-k4-plat", "route": "K4", "dir": 1, "station": "고잔", "offset": 0, "view": "free", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "같은 자리를 10량에서", "spot": [-32, -3.4, 2.75], "fov": 70, "pitch": -6},
+{"id": "berth-pungsan-ki-d", "route": "Ki", "dir": 1, "station": "풍산", "offset": 0, "view": "front", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "경의중앙선 8량과 같은 앞머리에 선 4량(추정)"},
+{"id": "berth-pungsan-kc-d", "route": "Kc", "dir": 1, "station": "풍산", "offset": 0, "view": "front", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "8량의 앞. 짝: berth-pungsan-ki-d"}
 ]
 }

@@ -90,16 +90,16 @@ fn changes(course: &Course, end: f64) -> Vec<Change> {
 
 fn next_pass(sim: &DriveState, now: f64) -> Option<Pass> {
     let (current, target) = (sim.platform(sim.current), sim.platform(sim.target));
-    let station = sim.course.stations.get(sim.current + 1..sim.target)?.iter().find(|s| s.d - sim.position > 0.)?;
-    let distance = station.d - sim.position;
+    let station = sim.course.stations.get(sim.current + 1..sim.target)?.iter().find(|s| s.berth - sim.position > 0.)?;
+    let distance = station.berth - sim.position;
     let pass = |time, basis| Some(Pass { station: station.index, distance, time, basis });
     let exact = sim.service().and_then(|s| s.pass_times.as_ref()?.get(&station.i));
     if let Some(time) = exact.filter(|t| **t != 0.) {
         return pass(*time, Basis::Target);
     }
     let (from, to) = (sim.departure_time().unwrap_or(0.), sim.arrival_time().unwrap_or(0.));
-    if from != 0. && to != 0. && target.d > current.d {
-        let fraction = (station.d - current.d) / (target.d - current.d);
+    if from != 0. && to != 0. && target.berth > current.berth {
+        let fraction = (station.berth - current.berth) / (target.berth - current.berth);
         let span = if to < from { to + 86400. - from } else { to - from };
         if span > 0. {
             return pass(js::round(from + span * fraction), Basis::Estimate);
@@ -122,7 +122,7 @@ pub struct DriveGuide {
 impl DriveGuide {
     /// For the whole trip to the terminus `sim.last`.
     pub fn new(sim: &DriveState) -> Self {
-        Self { profile: changes(sim.course, sim.platform(sim.last).d), index: 0 }
+        Self { profile: changes(sim.course, sim.platform(sim.last).berth), index: 0 }
     }
     /// In the order of the trip.
     pub fn changes(&self) -> &[Change] {
@@ -146,14 +146,14 @@ impl DriveGuide {
             self.index += 1;
         }
         let change = match signal {
-            Some(_) => Some(Change { at: sim.platform(sim.last).d, limit: 0., kind: ChangeKind::Stop }),
+            Some(_) => Some(Change { at: sim.platform(sim.last).berth, limit: 0., kind: ChangeKind::Stop }),
             None => self.profile.get(self.index).copied(),
         };
         let next = change.map(|change| {
             let distance = (change.at - position).max(0.);
             let target = change.limit / 3.6;
             // Allow three seconds to react before moderate service braking.
-            let decelerate = change.at <= sim.platform(sim.target).d
+            let decelerate = change.at <= sim.platform(sim.target).berth
                 && sim.speed > target
                 && distance <= (sim.speed * sim.speed - target * target) / 1.32 + sim.speed * 3.;
             NextChange { kind: change.kind, limit: change.limit, distance, decelerate }

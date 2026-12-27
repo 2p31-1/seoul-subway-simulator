@@ -7,7 +7,7 @@
 use super::map;
 use super::network::{Database, Label, Legs, XY, departure_of};
 use super::rail_map::mapped_roads;
-use crate::course::{Course, MARGIN, Track};
+use crate::course::{Course, MARGIN, Platform, Track};
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::scene::turnout::{far_turnout_end, lone_road, turnout_end};
@@ -149,6 +149,19 @@ impl On {
     }
     fn levels(&self, d: f64) -> Option<[f64; 2]> {
         (self.row.levels)(&self.course, self.at(d))
+    }
+    /// 줄기의 역 `there`에서 [하행, 상행]이 그 역에 서는 열차와 같은 선로로 들어가는가. 자기 대피선이나
+    /// 자기 승강장이 있는 역에서는 아니다.
+    pub fn joins(&self, there: &Platform) -> [bool; 2] {
+        let own = self.row.between() || self.one_stop || self.row.loops.contains(&&*there.stop.name);
+        let [down, up] = self.roads_at(there.d);
+        let same = |x: f64, road: f64| !own && js::abs(x - road) < 0.05;
+        [same(down, 0.), same(up, gap_at(&self.course, there.d))]
+    }
+    /// 두 방향이 줄기의 한 선로로 드나드는 역인가.
+    pub fn single(&self, there: &Platform) -> bool {
+        let [down, up] = self.roads_at(there.d);
+        js::abs(down - up) < 0.05
     }
     /// 줄기의 배치 좌표를 `c`의 것으로 바꾸는 부호.
     pub fn turn(&self, c: &Course, d: f64) -> f64 {

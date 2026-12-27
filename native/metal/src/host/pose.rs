@@ -429,11 +429,11 @@ pub fn place(p: &Pose, [code, name]: &[String; 2], sim: &mut Simulation, world: 
     let s = &mut *sim;
     let course = s.course.clone();
     let c = &*course;
-    let start = c.stations[s.current].d - 0.1;
+    let start = c.stations[s.current].berth - 0.1;
     let start = if p.lap.as_deref() == Some("before") { c.length - 0.1 } else { start };
-    let marker = c.stations.iter().find(|v| v.stop.code == *code && v.d >= start);
+    let marker = c.stations.iter().find(|v| v.stop.code == *code && v.berth >= start);
     let marker = marker.or_else(|| c.stations.iter().find(|v| v.stop.name == *name)).ok_or("노선에 없는 역")?;
-    s.position = (marker.d + p.offset).max(0.).min(c.length);
+    s.position = (marker.berth + p.offset).max(0.).min(c.length);
     s.elapsed = p.elapsed;
     if p.train.is_some() && let Some(service) = s.plan.service.clone() {
         // A stop of the course has the number of the timetable.
@@ -446,10 +446,10 @@ pub fn place(p: &Pose, [code, name]: &[String; 2], sim: &mut Simulation, world: 
     s.environment_start -= s.elapsed * 1000.;
     (s.speed, s.accel, s.notch, s.buzzer, s.stage) = (p.speed / 3.6, 0., p.notch, 0., 1.);
     (s.headlight, s.foglight) = (p.headlight, p.foglight);
-    let here = s.calls.iter().rposition(|i| c.stations[*i].d <= s.position + 1.25).unwrap_or(0);
+    let here = s.calls.iter().rposition(|i| c.stations[*i].berth <= s.position + 1.25).unwrap_or(0);
     s.current = s.calls[here];
     s.target = s.calls.get(here + 1).copied().unwrap_or(s.last);
-    let stopped = p.speed == 0. && (c.stations[s.current].d - s.position).abs() <= 1.25;
+    let stopped = p.speed == 0. && (c.stations[s.current].berth - s.position).abs() <= 1.25;
     s.phase = match (stopped, p.doors) {
         (false, _) => Phase::Driving,
         (true, true) => Phase::Open,

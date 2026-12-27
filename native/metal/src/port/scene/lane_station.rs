@@ -278,12 +278,17 @@ pub fn calls(c: &Course, st: &Platform) -> bool {
 /// a loop. Signs that close would stand in front of each other.
 pub fn same_head(a: (&Course, &Platform), b: (&Course, &Platform)) -> bool {
     const CLOSE: f64 = 2.5;
-    let [p, q] = [a, b].map(|(c, st)| c.frame(c.shift(st.d, c.half_train)));
+    let [p, q] = [a, b].map(|(c, st)| c.frame(c.shift(st.berth, c.half_train)));
     let [m, n] = [a, b].map(|(c, st)| {
         let d = indicator_distance(c, st);
         c.place(d, st.side * st.edge * c.layout_sign(d), 0.)
     });
     (p.x - q.x).hypot(p.z - q.z) < 0.5 || p.dx * q.dx + p.dz * q.dz > 0. && (m.x - n.x).hypot(m.z - n.z) < CLOSE
+}
+/// Whether the first of two trains brings the signs of both: they stop with their heads at one
+/// spot, and the second is no longer than it.
+pub fn covers(a: (&Course, &Platform), b: (&Course, &Platform)) -> bool {
+    a.0.line.train.count >= b.0.line.train.count && same_head(a, b)
 }
 /// The trains on the opposite road and their platform, where both directions
 /// share the station. Their stop signs stand there for either train.

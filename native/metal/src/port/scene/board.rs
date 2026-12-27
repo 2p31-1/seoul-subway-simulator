@@ -338,7 +338,7 @@ impl StationBoard {
         let code = &*course.line.code;
         let index = st.index as f64;
         let (current, last) = (&course.stations[sim.current], &course.stations[sim.last]);
-        let delta = st.d - sim.position;
+        let delta = st.berth - sim.position;
         let here = sim.current == st.index && sim.stopped;
         let pass = !sim.calls.contains(&st.index);
         let entering = sim.target == st.index && !sim.stopped;
@@ -419,7 +419,7 @@ impl StationBoard {
         let fraction = course
             .stations
             .get(from.index + 1)
-            .map_or(0., |to| (sim.position - from.d) / (to.d - from.d));
+            .map_or(0., |to| (sim.position - from.berth) / (to.berth - from.berth));
         let marker = if departed {
             None
         } else if here {
