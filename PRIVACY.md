@@ -65,7 +65,9 @@ Apple의 진단 정보 공유를 켰거나 TestFlight로 의견을 보낸 경우
 
 방침이 변경되면 이 페이지에 변경 내용과 시행일을 게시합니다.
 
-시행일: 2026년 12월 27일
+시행일: 2026년 12월 28일
+
+변경 내용(2026년 12월 28일): 기기에 저장되는 정보에 메모리 부족 기록을 추가
 
 ---
 
@@ -85,6 +87,7 @@ The following is stored only on your device and is not sent to the developer.
 |---|---|---|
 | Game settings | Volume, display, graphics, weather, etc. | Delete the app |
 | Saved ride | Save time, line, train, in-game position, driving state and arrival records of the most recent ride | Use the X button next to "계속하기" (Continue), or delete the app |
+| Low-memory record (iPhone, iPad) | Last time memory ran low, app version, line, station, memory used and memory left | Delete the app |
 | Name and logo presets | Names you enter and images you choose | Delete them in the app, or delete the app |
 
 - On a Mac, the settings folder may remain after the app is deleted.
@@ -133,4 +136,6 @@ If you contact us by email, your email address and message are used only to repl
 
 Changes and their effective date will be posted on this page.
 
-Effective date: December 27, 2026
+Effective date: December 28, 2026
+
+Change (December 28, 2026): added the low-memory record to the data stored on the device
