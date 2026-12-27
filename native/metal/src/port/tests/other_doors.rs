@@ -10,7 +10,7 @@ use seoul_port::scene::intercity::IntercityTraffic;
 use seoul_port::scene::station::Station;
 use seoul_port::scene::traffic::Traffic;
 use seoul_port::seoul::network::{Database, departure, seoul_network};
-use seoul_port::seoul::service::{available, departures, read_runs, runs_file};
+use seoul_port::seoul::service::{Booking, available, departures, read_runs, runs_file};
 use seoul_port::simulation::{Mode, Phase, Simulation};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -77,6 +77,65 @@ fn screen_doors_open_for_every_train_that_stops() {
 #[test]
 fn screen_doors_open_for_every_train_of_line_9() {
     screen_doors_open(|key| NINE.contains(&key), 60);
+}
+/// 본선을 달리는 서울 급행 옆에서 역에 선 완행과 급행은 제 선로에 서 있다. 급행이 서지 않는 역에서는 급행의 두 선로에
+/// 아무도 서지 않는다.
+#[test]
+fn trains_beside_the_seoul_express_stand_on_their_own_roads() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
+    seoul_port::seoul::city::set_source_dir(root);
+    let read = |name: &str| std::fs::read(format!("{root}/data/{name}")).unwrap();
+    let db = Database::read(&read("seoul.json")).unwrap();
+    let book = |file: &str, key: &str, kind: &str, dir: f64| {
+        let runs = read_runs(&read(&runs_file(file, 0.)), file).unwrap();
+        let run = runs.iter().find(|r| r.key == key && r.type_ == kind && r.dir == dir).unwrap_or_else(|| panic!("{key} {kind} {dir}: 열차가 없음"));
+        let booking = Booking { run: run.clone(), day: 0., at: 0, runs: runs.clone() };
+        let (plan, tracks) = departure(&db, file, run.calls[0].station as usize, dir, Some(&booking), None);
+        (Arc::new(Course::new(&plan.line, dir, &tracks)), Arc::new(plan))
+    };
+    let (mut wrong, mut met) = (BTreeMap::new(), BTreeMap::new());
+    for dir in [1., -1.] {
+        let (c, plan) = book("K1S", "K1S", "서울 급행", dir);
+        // 방향마다 완행 둘과 용산에서 떠나는 급행의 선형. 이 시험의 선형은 급행의 장면과 따로 만든다.
+        let roads = [1., -1.].map(|dir| [book("K1", "K1", "일반", dir).0, book("K1S", "K1S", "일반", dir).0, book("K1", "K1", "급행", dir).0]);
+        let mut s = Simulation::new(c.clone(), plan, Mode::Ride).unwrap();
+        s.set_signals(true);
+        let mut traffic = Traffic::new(&c, s.position, 0., None);
+        while s.elapsed < 7200. && s.phase != Phase::End {
+            s.step(0.5);
+            traffic.update(&c, s.plan.service.as_deref(), s.position, s.elapsed, None, s.signals.as_ref());
+            let same = traffic.same.iter().map(|(_, t)| (t, dir));
+            for (t, way) in [(&traffic.other, -dir)].into_iter().chain(same) {
+                let st = &c.stations[t.motion.station];
+                // 급행도 서는 역에서는 다른 서울 급행일 수 있다.
+                if !t.motion.standing || t.cars.is_empty() || s.plan.service.as_ref().unwrap().times.contains_key(&st.i) {
+                    continue;
+                }
+                let place = format!("{dir:+} {} {}", st.stop.name, if way == dir { "같은 방향" } else { "반대 방향" });
+                for car in &t.cars {
+                    let [x, y, z] = car.position;
+                    let off = |c: &Arc<Course>| {
+                        let at = c.stations.iter().find(|o| o.stop.name == st.stop.name && !o.absent)?.d;
+                        let all = (-250..=250).map(|k| c.frame(at + f64::from(k)));
+                        let near = all.min_by(|a, b| (a.x - x).hypot(a.z - z).total_cmp(&(b.x - x).hypot(b.z - z)))?;
+                        let across = ((z - near.z) * near.dx - (x - near.x) * near.dz).abs();
+                        Some([across, (y - near.y).abs()])
+                    };
+                    let own = roads[usize::from(way < 0.)].iter().filter_map(off).min_by(|a, b| a[0].total_cmp(&b[0]));
+                    let own = own.unwrap_or([f64::INFINITY; 2]);
+                    let worst = met.entry(place.clone()).or_insert([0f64; 2]);
+                    *worst = [worst[0].max(own[0]), worst[1].max(own[1])];
+                    if own[0] > 0.3 || own[1] > 0.3 {
+                        wrong.insert(place.clone(), *worst);
+                    }
+                }
+            }
+        }
+        assert_eq!(s.phase, Phase::End, "{dir}: 끝까지 가지 못함");
+    }
+    println!("역에 선 옆 열차가 제 선로에서 옆으로, 위로 벗어난 거리(m): {met:#.2?}");
+    assert!(!met.is_empty(), "옆에 선 열차를 하나도 보지 못함");
+    assert!(wrong.is_empty(), "{wrong:#.2?}");
 }
 fn screen_doors_open(wanted: impl Fn(&str) -> bool, least: usize) {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");

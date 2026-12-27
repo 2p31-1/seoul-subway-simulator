@@ -1311,6 +1311,25 @@ pub fn trunk_pair(c: &Course, d: f64) -> [[f64; 2]; 2] {
     let (x, y, own) = (axes(c, d).unwrap_or_default(), levels(c, d), c.frame(d).y);
     [[x[0], y[0] - own], [x[1], y[1] - own]]
 }
+/// 서울 급행이 본선을 달리는 동안 옆을 달리는 다른 열차의 선로: 이 열차에서 본 좌우 거리와 높이. `rapid`는 용산~구로의
+/// 급행 선로를 달리는 열차이고 나머지는 완행 선로를 달린다. `against`는 마주 오는 열차다. 1호선이 땅속에 있거나 급행이
+/// 줄기를 따르지 않는 곳에서는 None이다.
+pub fn beside_the_limited(c: &Course, d: f64, rapid: bool, against: bool) -> Option<[f64; 2]> {
+    fn quick(c: &Course, d: f64) -> Option<Pair> {
+        seen(c, d, &quick).or_else(|| (c.line.code == "K1" && c.dir > 0.).then(|| fast(c, d)))
+    }
+    let (trunk, at) = under(c, d)?;
+    if trunk.tunnel(at) {
+        return None;
+    }
+    let i = usize::from((c.dir > 0.) == against);
+    if rapid { Some([quick(c, d)?[i], open_level(c, d, i)]) } else { Some(trunk_pair(c, d)[i]) }
+}
+/// 이 열차가 따르는 줄기와 거기서의 거리.
+pub fn under(c: &Course, d: f64) -> Option<(&Course, f64)> {
+    let (map, at) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
+    beside_view(map, at).map(|(trunk, at, _)| (&**trunk, at))
+}
 fn open_levels(c: &Course, d: f64) -> Option<[f64; 4]> {
     if let Some(lane) = &c.track.lane {
         return open_levels(&lane.course, lane.reference(d));
