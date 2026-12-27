@@ -109,3 +109,65 @@ fn no_rail_jumps_to_the_next_road() {
     }
     assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
 }
+
+/// 레일은 다른 레일에 닿거나 막다른 선로의 끝에서만 끊긴다. 남영 북쪽의 건넘선에서, 토막이 다르거나 배경 선로로 놓인
+/// 분기의 레일이 본선에 닿기 전에 뭉툭하게 끝나는 자리를 찾는다.
+#[test]
+fn no_rail_ends_between_the_sleepers_north_of_namyeong() {
+    use seoul_port::scene::geometry::Batch;
+    use std::collections::HashSet;
+    /// 재는 간격과, 한 간격에 레일이 옆으로 옮겨 갈 수 있는 거리.
+    const BY: f64 = 0.5;
+    const DRIFT: f64 = 0.1;
+    /// 레일 두 줄이 닿은 것으로 보는 거리. 텅레일의 끝이 기본레일에 붙는 폭이다.
+    const TOUCH: f64 = 0.16;
+    let kit = Surfaces::open();
+    let mut found = vec![];
+    for c in seoul_expresses() {
+        let ground = super::land_of(&c);
+        let inside = |d: f64| {
+            let p = c.frame(d);
+            (1780. ..2020.).contains(&p.z) && p.x.abs() < 1000.
+        };
+        let at: Vec<f64> = (0..(c.length / BY) as usize).map(|i| i as f64 * BY + 0.05).filter(|d| inside(*d)).collect();
+        let (from, to) = (at[0], at[at.len() - 1]);
+        let mut models = vec![];
+        for i in (from / SECTION) as usize..=(to / SECTION) as usize {
+            models.push(track_section(&c, &kit, i as f64 * SECTION, (i + 1) as f64 * SECTION).model);
+        }
+        let cells: HashSet<_> = at.iter().flat_map(|d| {
+            let p = c.frame(*d);
+            [-30., 30.].map(|x| (((p.x + x) / 250.).floor() as i32, (p.z / 250.).floor() as i32))
+        }).collect();
+        for cell in cells {
+            let b = Batch::new(&ground.course, &kit, "");
+            ground.sidetracks(&b, cell);
+            models.push(b.finish());
+        }
+        let parts: Vec<Stretch> = models.iter().map(|m| Stretch::new(m, &c, from, to)).collect();
+        let rails = |d: f64| {
+            let mut all: Vec<(f64, usize)> = parts.iter().enumerate().flat_map(|(i, p)| p.rails(d).into_iter().map(move |r| (r, i))).filter(|(r, _)| r[0].abs() < 9. && r[1].abs() < 0.3).map(|(r, i)| (r[0], i)).collect();
+            all.sort_by(|a, b| a.0.total_cmp(&b.0));
+            all
+        };
+        let rows: Vec<Vec<(f64, usize)>> = at.iter().map(|d| rails(*d)).collect();
+        for (d, row) in at.iter().zip(&rows).step_by(10) {
+            let text: Vec<String> = row.iter().map(|(x, i)| format!("{x:+.2}{}", if parts.len() - *i <= models.len() - ((to / SECTION) as usize - (from / SECTION) as usize + 1) { "b" } else { "" })).collect();
+            println!("{:+} z {:.1}: {}", c.dir, c.frame(*d).z, text.join(" "));
+        }
+        for (k, pair) in rows.windows(2).enumerate() {
+            for (one, two, d, what) in [(&pair[0], &pair[1], at[k], "끝남"), (&pair[1], &pair[0], at[k + 1], "시작함")] {
+                for (j, (x, _)) in one.iter().enumerate() {
+                    let goes_on = two.iter().any(|(y, _)| (x - y).abs() < DRIFT);
+                    let touches = one.iter().enumerate().any(|(i, (y, _))| i != j && (x - y).abs() < TOUCH);
+                    if !goes_on && !touches {
+                        let p = c.frame(d);
+                        found.push(format!("서울 급행 {:+}: z {:.1}, 옆 {x:+.2} m에서 {what}", c.dir, p.z));
+                    }
+                }
+            }
+        }
+    }
+    println!("{}", found.join("\n"));
+    assert!(found.is_empty(), "{}곳", found.len());
+}
