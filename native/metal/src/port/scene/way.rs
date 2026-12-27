@@ -1929,6 +1929,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     }
     let north_axes = yongsan_north_axes(c, mid);
     if climbs {
+        let deck = deck || crate::seoul::map::l1::on_viaduct(c, mid);
         if deck { rail_viaduct(b, a, z, &left, &left, suburban, None) } else { walled_ramp(b, a, z, &left) }
         // The shuttle comes down beside the down road of Line 1, which has a ramp of its own.
         let first = |d: f64| open_roads(c, inside(d)).map_or(0., |r| r[0][0]);
@@ -2886,6 +2887,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     super::props::placing::ring_masts(b, a, z);
     split.extend(depot_ends(c));
     split.extend(crate::seoul::map::climb_ends(c).into_iter().flatten());
+    split.extend(crate::seoul::map::l1::viaduct_end(c));
     split.extend(crate::seoul::map::dive_ends(c).into_iter().flatten());
     split.extend(crate::seoul::map::inner_ends(c));
     split.extend(level_ends(c).iter().flatten().copied());

@@ -776,8 +776,14 @@ pub fn layout(c: &Course, j: &Junction) -> Arc<Plan> {
 pub use layout as guro_junction_layout;
 
 pub fn guro_upper_road(id: f64, t: f64) -> bool {
+    // 두 상행의 다리(OSM 311725639, 311725637)는 790 m와 730 m쯤에서 끝난다. 레일의 높이는 추정이라 거기서 아직 땅보다
+    // 높으므로, 땅에 내려온 데부터 자갈 노반으로 짓는다.
+    let landed = |road: f64| road == 0. && t > 1030. || road == 4. && t > 773.;
     if id >= 100. {
-        return t < DECK_END;
+        return t < DECK_END && !landed(id - 100.);
+    }
+    if landed(id) {
+        return false;
     }
     (id == 0. || id == 2. || id == 4.) && t > 262. || id == 3. && t > 620. || id == 8. && t > 515. || id == ATLAS.len() as f64
 }
@@ -1025,7 +1031,12 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                             let q = *plan.at(m, mix(first.t, last.t, f)).sub(own);
                             (q.dot(normal) * s, q.y)
                         };
-                        let low = |m: &usize| *m as f64 != id && !guro_upper_road(*m as f64, t) && t <= plan.roads[*m].nodes[plan.roads[*m].nodes.len() - 1].t;
+                        // 땅에 내려온 두 상행은 거리를 달리 재므로 그 사이를 메우지 않고 제 비탈만 둔다.
+                        let lone = |m: f64| (m == 0. || m == 4.) && t > 262.;
+                        if lone(id) || id >= 100. {
+                            return None;
+                        }
+                        let low = |m: &usize| *m as f64 != id && !lone(*m as f64) && !guro_upper_road(*m as f64, t) && t <= plan.roads[*m].nodes[plan.roads[*m].nodes.len() - 1].t;
                         (0..ATLAS.len()).filter(low).map(level).filter(|q| q.0 > 0.6).min_by(|a, b| a.0.total_cmp(&b.0))
                     };
                     let edge = |f: f64| beside(f).filter(|q| q.0 < 18.);

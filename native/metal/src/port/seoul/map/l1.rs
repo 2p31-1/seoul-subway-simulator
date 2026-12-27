@@ -464,6 +464,16 @@ pub fn climb_ends(c: &Course) -> Option<[f64; 2]> {
     }
     Some([guro_station(c)? + FORK, gasan(c)? - GASAN - 35.])
 }
+/// 그 앞부분의 고가(OSM 311725666, 광명셔틀은 311747037)가 끝나는 곳. 신창 하행을 따라 구로에서 1457 m다.
+/// 콘크리트 거더와 둥근 교각이 선 트인 고가이고(영상 7IZCumA9B_c 201~210초), 그 뒤는 비탈이다.
+pub fn viaduct_end(c: &Course) -> Option<f64> {
+    let [a, z] = climb_ends(c)?;
+    let end = along(c, [-8664.8, 8266.9], a + 1457. - FORK);
+    (a..z).contains(&end).then_some(end)
+}
+pub fn on_viaduct(c: &Course, d: f64) -> bool {
+    viaduct_end(c).is_some_and(|end| d < end) && climbs(c, d)
+}
 pub fn climbs(c: &Course, d: f64) -> bool {
     let (c, d) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
     climb_ends(c).is_some_and(|[a, z]| (a..z).contains(&d))
