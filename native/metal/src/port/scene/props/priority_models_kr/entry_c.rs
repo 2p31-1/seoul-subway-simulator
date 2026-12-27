@@ -206,6 +206,63 @@ pub fn lit_cheek_trim(b: &Batch, p: Vector3, yaw: f64, lod: Lod) {
     }
 }
 
+/// 47099. Short teal translucent walkway cover, with thin silver hoops
+/// above two open sides. Origin at grade under the front hoop centre,
+/// +Z facing out. The rise is about a third of the visible span. Width,
+/// run and post height are estimates. Use only over a verified open walk.
+/// The adjoining roofs, connection, landing and exit identity are unknown.
+pub fn teal_walk_vault(b: &Batch, p: Vector3, yaw: f64, lod: Lod) {
+    let f = Frame::new(b, p, yaw);
+    let near = lod == Lod::Near;
+    let n = if near { 20 } else { 10 };
+    let point = |i: i32, offset: f64, z| {
+        let angle = std::f64::consts::PI * f64::from(i) / f64::from(n);
+        [-(1.33 + offset) * angle.cos(), 2.28 + (0.82 + offset) * angle.sin(), z]
+    };
+    for i in 0..n {
+        // Stop each translucent skin at the hoop, without a second inner pane.
+        for (front, back, tint) in [(-0.028, -0.852, 0x59aaa0), (-0.908, -1.732, 0x529d95)] {
+            let [a, c, d, e] = [point(i, 0., front), point(i + 1, 0., front), point(i + 1, 0., back), point(i, 0., back)]
+                .map(|[x, y, z]| f.at(x, y, z));
+            b.quad(Mat::GLASS, a, c, d, e, tint, 1.);
+        }
+        // Continuous folded profiles share both edges at each joint.
+        for z in [0., -0.88, -1.76] {
+            let section = |j| {
+                [point(j, -0.035, z + 0.028), point(j, 0.025, z + 0.028), point(j, 0.025, z - 0.028), point(j, -0.035, z - 0.028)]
+            };
+            let (l, r) = (section(i), section(i + 1));
+            for (j, color) in [0xb0bdb9, 0x9ba6a3, 0x8d9997, 0x657774].into_iter().enumerate() {
+                let k = (j + 1) % 4;
+                sheet(&f, [l[j], r[j], r[k], l[k]], color);
+            }
+            if near {
+                let lip = z + 0.034;
+                sheet(
+                    &f,
+                    [point(i, 0.006, z + 0.028), point(i + 1, 0.006, z + 0.028), point(i + 1, 0.018, lip), point(i, 0.018, lip)],
+                    0xd3d8d1,
+                );
+            }
+        }
+    }
+    // No side glass, walls or plinth. The thin uprights carry edge beams.
+    let sides = if near { 8 } else { 6 };
+    for x in [-1.33, 1.33] {
+        f.block(x, 2.245, -0.88, 0.09, 0.07, 1.816, 0x818e8d);
+        for z in [-0.075, -1.685] {
+            f.block(x, 2.16, z, 0.11, 0.10, 0.118, 0x9ca6a4);
+            let tube = |i: i32, y| {
+                let angle = std::f64::consts::TAU * f64::from(i % sides) / f64::from(sides);
+                [x + 0.037 * angle.cos(), y, z + 0.037 * angle.sin()]
+            };
+            for j in 0..sides {
+                sheet(&f, [tube(j, 0.), tube(j, 2.11), tube(j + 1, 2.11), tube(j + 1, 0.)], 0xa4b0af);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 pub(super) const SAMPLES: &[super::Sample] = &[
     ("pier_walk_rails", pier_walk_rails),
@@ -213,4 +270,5 @@ pub(super) const SAMPLES: &[super::Sample] = &[
     ("descending_wall_grip", descending_wall_grip),
     ("square_glass_portal", square_glass_portal),
     ("lit_cheek_trim", lit_cheek_trim),
+    ("teal_walk_vault", teal_walk_vault),
 ];
