@@ -8553,6 +8553,12 @@
 {"id": "exit50-29", "route": "Ka", "dir": 1, "station": "예술회관", "view": "free", "size": [1440, 1080], "world": [-24540.37, 27.44, 12882.08, -24532.12, 26.34, 12878.52], "fov": 66, "tags": ["station", "exits"], "note": "예술회관 9번 출구 앞, 지붕 glass"},
 {"id": "exit50-30", "route": "K4", "dir": 1, "station": "총신대입구", "view": "free", "size": [1440, 1080], "world": [409.8, 23.81, 8616.36, 405.72, 22.46, 8624.36], "fov": 66, "tags": ["station", "exits"], "note": "총신대입구 1번 출구 앞, 지붕 slab"},
 {"id": "l9-noryang8-front", "route": "K9", "dir": 1, "station": "노량진", "view": "free", "world": [-3161.0, 26.5, 5793.1, -3177.0, 25.9, 5794.4], "fov": 60, "tags": ["station", "exits"], "note": "노량진 8번 출구를 길에서 본 모습"},
-{"id": "l9-noryang8-air", "route": "K9", "dir": 1, "station": "노량진", "view": "free", "world": [-3158.0, 35.0, 5783.0, -3174.0, 24.7, 5794.2], "fov": 60, "tags": ["station", "exits"], "note": "노량진 8번 출구의 앞바닥과 보도를 위에서 본 모습"}
+{"id": "l9-noryang8-air", "route": "K9", "dir": 1, "station": "노량진", "view": "free", "world": [-3158.0, 35.0, 5783.0, -3174.0, 24.7, 5794.2], "fov": 60, "tags": ["station", "exits"], "note": "노량진 8번 출구의 앞바닥과 보도를 위에서 본 모습"},
+{"id": "l9-hole-sanseong3", "route": "K8", "dir": 1, "station": "산성", "view": "free", "world": [15186.73, 121.4, 12266.66, 15180.64, 108.4, 12253.43], "fov": 62, "tags": ["station", "exits"], "note": "산성 3번 출구 둘레의 바닥(#4490에서 구멍으로 셈)"},
+{"id": "l9-hole-sinbanghwa3", "route": "K9", "dir": 1, "station": "신방화", "view": "free", "world": [-14252.4, 24, -220.12, -14246.79, 11, -207.64], "fov": 62, "tags": ["station", "exits"], "note": "신방화 3번 출구 둘레의 바닥(#4490에서 구멍으로 셈)"},
+{"id": "l9-hole-hanti8", "route": "Kd", "dir": 1, "station": "한티", "view": "free", "world": [6579.82, 44, 7744.98, 6584.06, 31, 7736.01], "fov": 62, "tags": ["station", "exits"], "note": "한티 8번 출구 둘레의 바닥(#4490에서 구멍으로 셈)"},
+{"id": "l9-hole-yeouido1", "route": "K5", "dir": 1, "station": "여의도", "view": "free", "world": [-4798.8, 26.2, 4949.15, -4791.64, 13.2, 4934.98], "fov": 62, "tags": ["station", "exits"], "note": "여의도 1번 출구 둘레의 바닥(#4490에서 구멍으로 셈)"},
+{"id": "l9-hole-isu10", "route": "K7", "dir": 1, "station": "이수", "view": "free", "world": [206.07, 27.2, 9004.87, 214.47, 14.2, 8994.06], "fov": 62, "tags": ["station", "exits"], "note": "이수 10번 출구 둘레의 바닥(#4490에서 구멍으로 셈)"},
+{"id": "l9-hole-hangangjin3", "route": "K6", "dir": 1, "station": "한강진", "view": "free", "world": [2105.94, 59.9, 2870.9, 2113.32, 46.9, 2863.57], "fov": 62, "tags": ["station", "exits"], "note": "한강진 3번 출구 둘레의 바닥(#4490에서 구멍으로 셈)"}
 ]
 }
