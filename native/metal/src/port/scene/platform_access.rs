@@ -420,8 +420,13 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
     // The edge the train stops at, and the way from it onto the platform.
     let face = far.unwrap_or(Face { x: side * st.edge, s: side });
     let mut routes: Vec<PlatformExit> = vec![];
-    // The four escalators of Dangsan are narrower still, side by side on its island.
-    let least = if !WEB_LOOK && c.line.code.starts_with("K9") && st.stop.code == "913" {
+    // The four escalators of Dangsan are narrower still, side by side on its island, and so is
+    // the pair of the airport maglev between its terminal and Yongyu.
+    let narrow = match &*c.line.code {
+        "Kp" => matches!(&*st.stop.code, "102" | "103" | "104" | "105" | "106"),
+        line => line.starts_with("K9") && st.stop.code == "913",
+    };
+    let least = if !WEB_LOOK && narrow {
         0.6
     } else if moving {
         0.93
