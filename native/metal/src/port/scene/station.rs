@@ -4205,6 +4205,10 @@ impl Core {
     /// wall (6952, 6957, 6970, 6932, 6944, 406), at Sillim itself on one side of the
     /// flight in the middle (6926, 32014). They are left out where the platform is too narrow.
     fn lift_kind(&self) -> Lifts {
+        // Two escalators at Donggureung (7580).
+        if !WEB_LOOK && self.c.line.code == "K8" && &*self.st.stop.code == "806" {
+            return Lifts::Only;
+        }
         if WEB_LOOK || self.c.line.code != "Kn" {
             return self.form.map_or(Lifts::None, |form| form.lift);
         }

@@ -9137,6 +9137,7 @@
 {"id": "ocheck-k4-428-2", "route": "K4", "station": "삼각지", "view": "free", "world": [-447.5, 18.1, 3533.9, -437.9, 17.5, 3527.2], "fov": 64, "tags": ["ocheck"], "note": "삼각지 2번 둥근 지붕: 29229"},
 {"id": "ocheck-k4-437-1", "route": "K4", "station": "대공원", "view": "free", "world": [2585.4, 54.0, 14441.8, 2576.7, 53.4, 14449.6], "fov": 64, "tags": ["ocheck"], "note": "대공원 1번 분홍 테: 25917"},
 {"id": "ocheck-km-g103", "route": "Km", "dir": 1, "station": "G103", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 5, "fov": 72, "tags": ["ocheck"], "note": "장기 벽 쪽 네모등: 520"},
-{"id": "ocheck-kc-k338", "route": "KcD", "dir": 1, "station": "K338", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 5, "fov": 72, "tags": ["ocheck"], "note": "도라산 승강장 지붕: 27276"}
+{"id": "ocheck-kc-k338", "route": "KcD", "dir": 1, "station": "K338", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 5, "fov": 72, "tags": ["ocheck"], "note": "도라산 승강장 지붕: 27276"},
+{"id": "ocheck-k8-806", "route": "K8", "dir": 1, "station": "806", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "동구릉 승강장 에스컬레이터: 7580"}
 ]
 }
