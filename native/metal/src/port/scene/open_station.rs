@@ -556,7 +556,10 @@ pub fn station_doors(
                     b.sweep(Mat::STEEL, a, z, &[P3(out, y, 1.1), P3(out, y + 0.012, 1.25)], 0xd3d7d8, 1., 3.2);
                 }
             } else if strip.is_none_or(|p| p.stripe) {
-                b.sweep(Mat::PAINT, a, z, &[P(q, top + h), P(q, top + h + if gold || raised { 0.052 } else { 0.031 })], trim, 1., 3.2);
+                // The green line on the white heads of Line 7 is broader (5908, 5189, 5186, 7384).
+                let broad = !WEB_LOOK && c.line.code == "K7" && ("710".."732").contains(&&*st.stop.code) && st.stop.code != "728";
+                let deep = if gold || raised { 0.052 } else if broad { 0.055 } else { 0.031 };
+                b.sweep(Mat::PAINT, a, z, &[P(q, top + h), P(q, top + h + deep)], if broad { 0x5a8a3c } else { trim }, 1., 3.2);
             }
             b.sweep(Mat::BASE, a, z, &[P(q, top + 0.56), P(q, top + 0.566)], 0x9a9ea2, 1., 3.2);
             continue;
