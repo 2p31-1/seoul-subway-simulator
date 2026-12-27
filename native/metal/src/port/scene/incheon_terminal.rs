@@ -203,18 +203,30 @@ fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labe
     let h = 5.16;
     let l = m - w / 2.;
     let r = m + w / 2.;
-    b.sweep(open_concrete::roof(b), a, z, &[P(l, h - 0.14), P(l, h), P(m, h + 0.42), P(r, h), P(r, h - 0.14)], ICE, 1., 3.2);
-    b.sweep(Mat::BASE, a, z, &[P(r, h - 0.14), P(m, h + 0.25), P(l, h - 0.14)], detail.ceiling.unwrap_or(ICE), 1., 3.2);
+    // Over tracks 1 and 2 the sheets rise from the row of posts to both edges
+    // (#2963, #46652, #4349). No photograph shows the section over track 3.
+    let valley = !third && !crate::material::WEB_LOOK;
+    let top = |x: f64| {
+        let t = js::min(1., js::abs(x - m) / (w / 2.));
+        h + if valley { 0.55 * t } else { 0.42 * (1. - t) }
+    };
+    let ridge = top(m) - if valley { 0.14 } else { 0.17 };
+    b.sweep(open_concrete::roof(b), a, z, &[P(l, top(l) - 0.14), P(l, top(l)), P(m, top(m)), P(r, top(r)), P(r, top(r) - 0.14)], ICE, 1., 3.2);
+    b.sweep(Mat::BASE, a, z, &[P(r, top(r) - 0.14), P(m, ridge), P(l, top(l) - 0.14)], detail.ceiling.unwrap_or(ICE), 1., 3.2);
+    // What hangs on the eaves goes up with them.
+    let up = top(l) - h;
     for x in [l, r] {
+        let h = h + up;
         b.sweep(Mat::PAINT, a, z, &[P(x, h + 0.04), P(x, h - 0.23)], NAVY, 1., 3.2);
         b.sweep(Mat::STEEL, a, z, &[P(x, h - 0.23), P(x, h - 0.26)], METAL, 1., 3.2);
     }
     for d in js::upto(a + 0.8, z, 1.25) {
         for s in [-1., 1.] {
-            b.rod(Mat::STEEL, b.coord(d, m, h + 0.436), b.coord(d, m + s * w * 0.5, h + 0.018), 0.017, 0xabb4b7, 0.027);
+            b.rod(Mat::STEEL, b.coord(d, m, top(m) + 0.016), b.coord(d, m + s * w * 0.5, h + up + 0.018), 0.017, 0xabb4b7, 0.027);
         }
     }
     for x in [m - w * 0.24, m + w * 0.24] {
+        let h = h + up * 0.3;
         b.sweep(Mat::BASE, a, z, &[P(x - 0.095, h - 0.08), P(x + 0.095, h - 0.08)], METAL, 1., 3.2);
         for d in js::upto(a + 3., z - 2., 5.) {
             b.box_(Mat::STEEL, d, x, h - 0.19, 0.19, 0.086, 2.62, METAL);
@@ -224,7 +236,7 @@ fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labe
     // Behind track 3 there is a fence instead of a track.
     let fence = if third { dir } else { 0. };
     let eaves = fittings::Edges { from: a, to: z, left: l, right: r, fence, access: incheon_access(&b.course, st), floor: f };
-    fittings::cameras(b, &st.stop.code, &eaves, |_| h - 0.14);
+    fittings::cameras(b, &st.stop.code, &eaves, |u| if valley { top(u) - 0.14 } else { h - 0.14 });
     for (j, t) in js::upto(3., z - a - 1., 10.).enumerate() {
         let d = if dir > 0. { a + t } else { z - t };
         if round {
@@ -237,8 +249,13 @@ fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labe
         }
         b.upright(d, m, if round { 0.3 } else { 0.21 }, f);
         for s in [-1., 1.] {
-            b.rod(Mat::BASE, b.coord(d, m, f + 2.52), b.coord(d, m + s * w * 0.38, h - 0.055), 0.071, detail.beam.unwrap_or(ICE), 0.131);
-            b.rod(Mat::STEEL, b.coord(d, m, h + 0.14), b.coord(d, m + s * w * 0.49, h - 0.09), 0.072, detail.beam.unwrap_or(METAL), 0.115);
+            if valley {
+                // Deep arms leave the head of the post.
+                b.rod(Mat::BASE, b.coord(d, m, h - 0.3), b.coord(d, m + s * w * 0.49, h + up - 0.24), 0.08, detail.beam.unwrap_or(METAL), 0.2);
+            } else {
+                b.rod(Mat::BASE, b.coord(d, m, f + 2.52), b.coord(d, m + s * w * 0.38, h - 0.055), 0.071, detail.beam.unwrap_or(ICE), 0.131);
+                b.rod(Mat::STEEL, b.coord(d, m, h + 0.14), b.coord(d, m + s * w * 0.49, h - 0.09), 0.072, detail.beam.unwrap_or(METAL), 0.115);
+            }
             b.face(labels.pole, d, m + s * (if round { 0.304 } else { 0.125 }), f + 1.62, 0.36, 0.49, s * HALF, 0xffffff, 0.);
         }
         if j % 3 == 0 {
@@ -252,7 +269,7 @@ fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labe
                 b.box_(Mat::STEEL, d + dir * 3. + k * 0.9, m, (y + 0.43 + h) / 2., 0.04, h - y - 0.43, 0.043, METAL);
             }
         } else if !third && j % 3 == 1 {
-            hang_track_boards(b, st, labels, d + dir * 4., [m - w / 2., m + w / 2., 0.], f, &|_| h, 0.);
+            hang_track_boards(b, st, labels, d + dir * 4., [m - w / 2., m + w / 2., 0.], f, &|u| if valley { top(u) - 0.14 } else { h }, 0.);
         } else if !third {
             for s in [-1., 1.] {
                 bench(d + dir * 4., m - s * 0.39, s);
