@@ -1175,7 +1175,7 @@ impl LandData {
                 let mut streets = RoadNetwork::new(Arc::new(RoadMap::open()));
                 campus_network(&mut streets, &ways);
                 underpasses(&mut streets);
-                Ok::<_, String>(streets)
+                Ok::<_, String>(streets.fresh())
             });
             let grids = s.spawn(|| (pack::raster(), pack::yards(), pack::towers()));
             let water = s.spawn(|| {
@@ -1221,7 +1221,8 @@ pub fn line_roads(c: &Course, data: &LandData) -> Arc<RoadNetwork> {
         _ => {}
     }
     cut_roads(c, &mut roads);
-    roads.finish()
+    // The overlays have looked through much of the city.
+    roads.fresh().finish()
 }
 /// Drop the decks of the bridges the airport line shares with a motorway.
 fn airport_roads(c: &Course, roads: &mut RoadNetwork) {

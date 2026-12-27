@@ -208,9 +208,12 @@ impl RoadGrade {
     }
     /// The same with the side tracks of the map, which the bridges span too.
     pub fn over(course: Arc<Course>, ground: Arc<Ground>, clearance: Arc<Clear>, tracks: SideTracks, roads: Arc<RoadNetwork>) -> Self {
-        let mut grade = Self { course, clearance, tracks, roads, ground, heights: HashMap::new(), solved: HashMap::new(), cuts: HashMap::new(), trenches: HashMap::new() };
+        // Solving reads every road near the whole line. A ride looks at few of them again.
+        let once = Arc::new(roads.fresh());
+        let mut grade = Self { course, clearance, tracks, roads: once, ground, heights: HashMap::new(), solved: HashMap::new(), cuts: HashMap::new(), trenches: HashMap::new() };
         grade.solve();
         grade.trenches = trenches(&grade, &grade.nearby());
+        grade.roads = roads;
         grade
     }
     /// Whether the middle of the road runs across the line, not along it.
