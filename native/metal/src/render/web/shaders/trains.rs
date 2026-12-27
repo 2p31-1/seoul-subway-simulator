@@ -4,7 +4,7 @@ use super::skins::Skin;
 
 pub const SKINS: &[Skin] = &[Skin { key: "rail-v3-body", patch }];
 
-const EDITS: [(&str, &str); 5] = [
+const EDITS: [(&str, &str); 6] = [
     // 면의 방향에 따라 x와 z를 갈아 쓰면 모서리에 이음매가 생긴다. 이 값은 앞면의 가운데에서
     // 옆면까지 한 방향으로 늘고, 옆면에서는 z에 상수를 더한 것과 같다.
     ("vec2(axis.x>axis.z?vCar.z:vCar.x,vHeight)", "vec2(vCar.z+abs(vCar.x),vHeight)"),

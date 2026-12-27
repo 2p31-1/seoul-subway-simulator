@@ -302,7 +302,8 @@ pub fn cycles(b: &Batch, [x, base, z]: [f64; 3], along: [f64; 2], out: [f64; 2],
     let Some(first) = b.course.stations.first() else { return };
     let zero = || Cell::new(0.);
     let yaw = js::atan2(-out[1], out[0]);
-    let site = &Site { b, stop: &first.stop, exits: &[], x, z, base, along, out, yaw, d: 0., q: 0., s: 1., rail: 0., half: zero(), front: zero() };
+    let (blocks, slopes) = (Default::default(), Default::default());
+    let site = &Site { b, stop: &first.stop, exits: &[], x, z, base, along, out, yaw, d: 0., q: 0., s: 1., rail: 0., half: zero(), front: zero(), blocks, slopes };
     Square { site, land: &|_, _| 0., rng: random(x.abs() + z.abs()) }.bikes(0., 0., 0., long, pane);
 }
 
