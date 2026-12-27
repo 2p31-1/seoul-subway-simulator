@@ -1,6 +1,6 @@
 //! 레일이 한 선로에서 옆 선로로 건너뛰지 않는지 본다. 선로를 나타내는 거리가 한 단면에서 다른 선로의 것으로 바뀌면,
 //! 앞뒤의 두 점을 이은 레일이 침목 위를 가로지른다. 그려진 레일의 삼각형을 그대로 읽는다.
-use super::clearance::{Stretch, extent, seoul_expresses};
+use super::clearance::{Stretch, extent, line_one_train, seoul_expresses};
 use super::{FILES, land, lines};
 use seoul_port::course::Course;
 use seoul_port::material::{Mat, Surfaces};
@@ -135,11 +135,14 @@ fn no_rail_ends_between_the_sleepers_north_of_namyeong() {
     const TOUCH: f64 = 0.16;
     let kit = Surfaces::open();
     let mut found = vec![];
-    for c in seoul_expresses() {
+    // 완행의 장면도 본다. 완행 상행에서 갈라지는 두 선로는 그 바로 앞에서 시작한다.
+    let locals = [1., -1.].map(|dir| line_one_train("일반", dir));
+    let all = seoul_expresses().into_iter().map(|c| ("서울 급행", c)).chain(locals.into_iter().map(|c| ("완행", c)));
+    for (name, c) in all {
         let ground = super::land_of(&c);
         let inside = |d: f64| {
             let p = c.frame(d);
-            (1700. ..2120.).contains(&p.z) && p.x.abs() < 1000.
+            (1700. ..2120.).contains(&p.z) && p.x.abs() < 1000. && !c.tunnel(d)
         };
         let at: Vec<f64> = (0..(c.length / BY) as usize).map(|i| i as f64 * BY + 0.05).filter(|d| inside(*d)).collect();
         let (from, to) = (at[0], at[at.len() - 1]);
@@ -163,7 +166,7 @@ fn no_rail_ends_between_the_sleepers_north_of_namyeong() {
             all
         };
         let rows: Vec<Vec<(f64, usize)>> = at.iter().map(|d| rails(*d)).collect();
-        println!("== 서울 급행 {:+}, 길이 {:.1} m", c.dir, c.length);
+        println!("== {name} {:+}, 길이 {:.1} m", c.dir, c.length);
         for (d, row) in at.iter().zip(&rows).step_by(10) {
             let text: Vec<String> = row.iter().map(|(x, i)| format!("{x:+.2}{}", if parts.len() - *i <= models.len() - ((to / SECTION) as usize - (from / SECTION) as usize + 1) { "b" } else { "" })).collect();
             println!("{:+} z {:.1}: {}", c.dir, c.frame(*d).z, text.join(" "));
@@ -180,7 +183,7 @@ fn no_rail_ends_between_the_sleepers_north_of_namyeong() {
                     let touches = one.iter().enumerate().any(|(i, (y, _))| i != j && (x - y).abs() < TOUCH);
                     if !goes_on && !touches {
                         let p = c.frame(d);
-                        found.push(format!("서울 급행 {:+}(길이 {:.1} m): z {:.1}, 옆 {x:+.2} m에서 {what}", c.dir, c.length, p.z));
+                        found.push(format!("{name} {:+}(길이 {:.1} m): z {:.1}, 옆 {x:+.2} m에서 {what}", c.dir, c.length, p.z));
                     }
                 }
             }

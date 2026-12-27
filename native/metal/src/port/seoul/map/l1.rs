@@ -1117,7 +1117,7 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
     };
     let ([x, z], [dx, dz], half) = c.memo.peek(find).0?;
     if on_leads(&LEADS, row) {
-        return Some(row);
+        return Some(from_the_up_road(c, row));
     }
     if rides && !on_leads(&BESIDE_BAY, row) {
         return None;
@@ -1157,6 +1157,31 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
     out[near] = from(start);
     let [[a, b], [e, f]] = out;
     Some([a, b, e, f])
+}
+/// `LEADS`의 첫 칸은 완행 상행의 축에서 시작한다. 지도의 마디는 장면의 상행에서 0.3 m쯤 비켜 있어, 그대로 두면 분기의
+/// 레일이 상행의 레일 옆에서 뭉툭하게 시작한다.
+fn from_the_up_road(c: &Course, mut row: [f64; 4]) -> [f64; 4] {
+    struct Starts([Option<[f64; 2]>; 2]);
+    let find = || {
+        Starts(LEADS.map(|lead| {
+            let [x, z] = lead[0];
+            let trunk = trunk_of(c)?;
+            let namyeong = trunk.stations.iter().find(|s| s.stop.code == "134")?.d;
+            let d = along(trunk, [x, z], namyeong - (NAMYEONG_Z - z));
+            let p = trunk.place(d, gap_at(trunk, d) * trunk.layout_sign(d), 0.);
+            (js::hypot(&[p.x - x, p.z - z]) < 0.8).then_some([p.x, p.z])
+        }))
+    };
+    let starts = c.memo.peek(find).0;
+    for i in [0, 2] {
+        for (lead, start) in LEADS.iter().zip(starts) {
+            // 마디의 점은 소수 첫째 자리로 적었다.
+            if let Some([x, z]) = start.filter(|_| js::hypot(&[row[i] - lead[0][0], row[i + 1] - lead[0][1]]) < 0.6) {
+                (row[i], row[i + 1]) = (x, z);
+            }
+        }
+    }
+    row
 }
 /// 남영 북쪽의 건넘선 둘레에서 `d`의 단면을 지나는 배경 선로들(`LEADS`, `BESIDE_BAY`)의 좌우 거리. 장면의 선로가 아니라
 /// 다른 표에는 없으므로, 전차선 기둥이 이 선로 위에 서지 않게 따로 본다.

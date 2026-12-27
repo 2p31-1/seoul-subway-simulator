@@ -86,18 +86,22 @@ fn trains_beside_the_seoul_express_stand_on_their_own_roads() {
     seoul_port::seoul::city::set_source_dir(root);
     let read = |name: &str| std::fs::read(format!("{root}/data/{name}")).unwrap();
     let db = Database::read(&read("seoul.json")).unwrap();
-    let book = |file: &str, key: &str, kind: &str, dir: f64| {
+    let guro = seoul_network(&db).iter().find(|l| l.code == "K1S").unwrap().stops.iter().position(|s| s.name == "구로").unwrap() as f64;
+    // `turning`: 구로에서 떠나거나 끝나는 열차. 구로에서 다른 승강장 선로에 선다.
+    let pick = |file: &str, key: &str, kind: &str, dir: f64, turning: bool| {
         let runs = read_runs(&read(&runs_file(file, 0.)), file).unwrap();
-        let run = runs.iter().find(|r| r.key == key && r.type_ == kind && r.dir == dir).unwrap_or_else(|| panic!("{key} {kind} {dir}: 열차가 없음"));
+        let turns = |r: &seoul_port::seoul::service::Run| if dir > 0. { r.calls.first() } else { r.calls.last() }.is_some_and(|c| c.station == guro);
+        let run = runs.iter().find(|r| r.key == key && r.type_ == kind && r.dir == dir && turns(r) == turning).unwrap_or_else(|| panic!("{key} {kind} {dir}: 열차가 없음"));
         let booking = Booking { run: run.clone(), day: 0., at: 0, runs: runs.clone() };
         let (plan, tracks) = departure(&db, file, run.calls[0].station as usize, dir, Some(&booking), None);
         (Arc::new(Course::new(&plan.line, dir, &tracks)), Arc::new(plan))
     };
+    let book = |file: &str, key: &str, kind: &str, dir: f64| pick(file, key, kind, dir, false);
     let (mut wrong, mut met) = (BTreeMap::new(), BTreeMap::new());
     for dir in [1., -1.] {
         let (c, plan) = book("K1S", "K1S", "서울 급행", dir);
         // 방향마다 완행 둘과 용산에서 떠나는 급행의 선형. 이 시험의 선형은 급행의 장면과 따로 만든다.
-        let roads = [1., -1.].map(|dir| [book("K1", "K1", "일반", dir).0, book("K1S", "K1S", "일반", dir).0, book("K1", "K1", "급행", dir).0]);
+        let roads = [1., -1.].map(|dir| [book("K1", "K1", "일반", dir).0, book("K1S", "K1S", "일반", dir).0, book("K1", "K1", "급행", dir).0, pick("K1S", "K1S", "일반", dir, true).0]);
         let mut s = Simulation::new(c.clone(), plan, Mode::Ride).unwrap();
         s.set_signals(true);
         let mut traffic = Traffic::new(&c, s.position, 0., None);
@@ -132,7 +136,7 @@ fn trains_beside_the_seoul_express_stand_on_their_own_roads() {
                             let service = s.plan.service.as_ref().unwrap();
                             let list = service.signal_trains.iter().flatten().filter(|t| t.reverse == (way != dir));
                             let kinds: Vec<_> = list.map(|t| (t.express, t.limited)).collect();
-                            println!("{place}: {}번째 량 [{x:.1}, {y:.1}, {z:.1}], 속도 {:.1}, 완행 K1·K1S와 K1 급행까지 {near:.2?}, 열차(급행 선로, 서울 급행) {kinds:?}", car.car, t.motion.speed);
+                            println!("{place}: {}번째 량 [{x:.1}, {y:.1}, {z:.1}], 속도 {:.1}, 완행 K1·K1S, K1 급행, 구로 착발까지 {near:.2?}, 열차(급행 선로, 서울 급행) {kinds:?}", car.car, t.motion.speed);
                         }
                         wrong.insert(place.clone(), *worst);
                     }
