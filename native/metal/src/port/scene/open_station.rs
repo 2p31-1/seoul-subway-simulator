@@ -53,7 +53,7 @@ use super::stations::gyeongin_halls::gyeongin_form;
 use super::stations::crossings::{has_crossing, station_crossing};
 use super::stations::sangbong::{sangbong, sangbong_fence, sangbong_island, sangbong_jungang, sangbong_wells};
 use super::stations::deck_hall::{deck_hall, deck_soffit, deck_station};
-use super::stations::idle_edge::{idle_fill, middle_pair};
+use super::stations::idle_edge::{idle_fill, middle_pair, shut_way};
 use super::stations::incheon_screens::{glass_marks, screen_look};
 use super::stations::station_front::station_front;
 use super::stations::canopies::{VENDORS, canopies, canopy_wires, lift, name_strip, station_roof, tube_post, vendors, waiting_room};
@@ -1612,6 +1612,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         // The platform of the trains back has boards too, although none of its own trains is here.
         let timed = active || has_boards(b, st, labels, left, right);
         let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
+        // The edge without trains, railed or not.
+        let shut = if fence != 0. { fence } else { shut_way(c, st, left, right) };
         let dir = if twin || st.layout.as_deref() == Some("side") && st.side == -1. && matches!(st.siding.as_deref(), None | Some("through")) {
             if near { c.dir } else { -c.dir }
         } else {
@@ -2855,7 +2857,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 }
                 if screen && labels.korail {
                     let at = between_piers(c, st, at, 1.2, 1.);
-                    hang_track_boards(b, st, labels, at, [left, right, fence], f, &soffit, extra);
+                    hang_track_boards(b, st, labels, at, [left, right, shut], f, &soffit, extra);
                     continue;
                 }
                 if screen {
@@ -2888,7 +2890,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 let ways = [left, right].map(|edge| near_edge(c, st, edge));
                 if labels.korail && fence == 0. && w > 5.84 && (labels.both() || labels.far_platform.is_some() || ways[0] == ways[1]) {
                     let off = js::min(2., w / 2. - 1.62);
-                    for (way, near) in [-1., 1.].into_iter().zip(ways) {
+                    for (way, near) in [-1., 1.].into_iter().zip(ways).filter(|(way, _)| *way != shut) {
                         sign(center + way * off, -way, near);
                     }
                 } else {
