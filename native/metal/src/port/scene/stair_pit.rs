@@ -466,6 +466,19 @@ fn far(b: &Batch, e: &Entrance, s: &Site, list: &[Lane], center: Vector3) {
     }
 }
 
+/// 사진에서 바탕색을 읽은 역명판. 나머지는 불광 9번의 짙은 회색으로 둔다.
+fn board_ground(e: &Entrance) -> u32 {
+    match (e.station, e.exit) {
+        _ if crate::material::WEB_LOOK => 0x34343a,
+        // 31284, 32727.
+        ("미금", "1") | ("대모산입구", "2") => 0x2454b4,
+        // 44916.
+        ("태릉입구", "8") => 0x34406e,
+        // 25028, 29018.
+        ("굴포천", "2") | ("부평구청", "6") => 0x85847c,
+        _ => 0x34343a,
+    }
+}
 /// 정면 보의 역명판. 불광 9번처럼 짙은 바탕에 역명과 출구 번호를 적는다.
 fn name_board(b: &Batch, e: &Entrance, s: &Site, back: f64, low: f64) {
     if low > -0.36 {
@@ -475,7 +488,7 @@ fn name_board(b: &Batch, e: &Entrance, s: &Site, back: f64, low: f64) {
     let key = mat(&name);
     if !b.kit.has(key) {
         let map = canvas_map(640., 64., |p, w, h| {
-            p.set_fill_style(hex(0x34343a));
+            p.set_fill_style(hex(board_ground(e)));
             p.fill_rect(0., 0., w, h);
             p.set_text_align(Align::Center);
             p.set_text_baseline(Baseline::Middle);

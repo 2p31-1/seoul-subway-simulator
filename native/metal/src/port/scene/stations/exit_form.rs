@@ -242,6 +242,21 @@ pub fn guide_blocks(b: &Batch, key: Mat, corners: [Vector3; 4]) {
 }
 /// Shade over the print of the guide blocks in the open.
 pub const GUIDE: u32 = 0xffeccf;
+/// A slope takes the place of the steps on one side: the side of the local `u` and its share of
+/// the width, read off the photographs (42393, 20717, 20757, 1155).
+fn slope_beside(e: &Entrance) -> Option<(f64, f64)> {
+    if crate::material::WEB_LOOK {
+        return None;
+    }
+    // Someone who walks in has the local +u on the left.
+    match (e.station, e.exit) {
+        ("정발산", "3") => Some((-1., 0.4)),
+        ("남부터미널", "5") => Some((1., 0.3)),
+        ("보문", "3") => Some((-1., 0.7)),
+        ("학동", "2") => Some((1., 0.5)),
+        _ => None,
+    }
+}
 /// Where the pavement falls away in front, more of them lead down to it.
 /// Returns how far the lowest step reaches out from the mouth.
 pub fn front_steps(b: &Batch, e: &Entrance, s: &Site, steps: f64, skirt: f64) -> f64 {
@@ -265,6 +280,7 @@ pub fn front_steps(b: &Batch, e: &Entrance, s: &Site, steps: f64, skirt: f64) ->
     }
     let (tread, landing) = flight(steps);
     let skirt = js::max(skirt, 0.25 - foot(steps));
+    let slope = slope_beside(e).filter(|_| steps > 1.);
     for i in js::range(0., steps) {
         // Each lower step reaches further out and a little to both sides.
         let reach = landing + tread * i;
@@ -272,16 +288,37 @@ pub fn front_steps(b: &Batch, e: &Entrance, s: &Site, steps: f64, skirt: f64) ->
         let w = e.width + 2. * js::min(0.15 * i, side);
         let depth = if i > 0. { tread } else { landing };
         let end = front - reach + depth / 2.;
-        (s.block)(Mat::BASE, 0., (top - skirt) / 2., end, w, top + skirt, depth, if i % 2. != 0. { 0xb1aea7 } else { 0xb8b5ae });
-        (s.block)(Mat::BASE, 0., top - 0.012, front - reach + 0.012, w, 0.03, 0.03, 0xd0cdc6);
+        // The steps end at the slope beside them.
+        let (centre, w) = match slope {
+            Some((side, share)) if i > 0. => (-side * e.width * share / 2., w - e.width * share),
+            _ => (0., w),
+        };
+        (s.block)(Mat::BASE, centre, (top - skirt) / 2., end, w, top + skirt, depth, if i % 2. != 0. { 0xb1aea7 } else { 0xb8b5ae });
+        (s.block)(Mat::BASE, centre, top - 0.012, front - reach + 0.012, w, 0.03, 0.03, 0xd0cdc6);
         // Joints between the slabs, staggered from step to step (#528, #4661).
         let n = js::max(2., js::round(w / 1.2));
         let shift = if i % 2. != 0. { 0.5 } else { 0. };
         for j in js::range(1. - shift, n) {
             let u = w * (j / n - 0.5);
             if js::abs(u) < w / 2. - 0.2 {
-                (s.block)(Mat::BASE, u, (top - skirt) / 2. + 0.0015, end - 0.0015, 0.008, top + skirt, depth, 0x89867f);
+                (s.block)(Mat::BASE, centre + u, (top - skirt) / 2. + 0.0015, end - 0.0015, 0.008, top + skirt, depth, 0x89867f);
             }
+        }
+    }
+    if let Some((side, share)) = slope {
+        let edge = side * e.width / 2.;
+        let inner = edge - side * e.width * share;
+        let [u0, u1] = [js::min(edge, inner), js::max(edge, inner)];
+        let near = front - landing;
+        // As gentle as the slab in front allows.
+        let far = near - js::max(tread * (steps - 1.) + 0.1, js::min(room - landing, RISER * steps * 6.));
+        let low = (s.ground)((u0 + u1) / 2., far) + 0.012;
+        let at = |u: f64, h: f64, v: f64| (s.point)(u, h, v);
+        b.quad(Mat::BASE, at(u0, 0., near), at(u1, 0., near), at(u1, low, far), at(u0, low, far), 0xb8b5ae, 1.2);
+        for u in [u0, u1] {
+            let foot = low - 0.3;
+            b.quad(Mat::BASE, at(u, 0., near), at(u, low, far), at(u, foot, far), at(u, foot, near), 0xa9a69f, 1.2);
+            b.quad(Mat::BASE, at(u, foot, near), at(u, foot, far), at(u, low, far), at(u, 0., near), 0xa9a69f, 1.2);
         }
     }
     let v = front - landing * 0.45;
