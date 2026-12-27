@@ -1,9 +1,7 @@
-// Shared pose list for the WebGL and Metal captures. A pose is resolved to
-// one position along the track before either renderer starts.
+// The pose list of the captures. A pose is resolved to one position along the
+// track before the renderer starts.
 import {readFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import {boardable,routes,seoulNetwork} from '../../src/seoul/network.ts'
-import {lineOneCars} from '../../src/train/fleet.ts'
 
 export const views=['cab','front','passenger','window','exterior','drone','free','glide','side','top','scene']
 export const screens=['select','help','settings','pause','stops','schedule','search','chart']
@@ -11,14 +9,26 @@ const weathers=['clear','cloudy','rain','snow','fog']
 const keys=new Set(['id','tags','note','route','dir','station','offset','view','yaw','pitch','fov','spot','world','orbit',
   'time','date','weather','fall','trains','intercity','speed','notch','doors','hud','screen','size','elapsed','metal','headlight','foglight','vehicle','prefs','service','train','then','derail','car','seated','lap'])
 const settings={quality:['high','low'],terrain:[true,false],roads:[true,false],cars:[true,false],passengers:[true,false]}
-const root=new URL('../../',import.meta.url)
 settings.wipers=[true,false]
+/** Cars of Line 1 which can be chosen, as in native/metal/src/port/train/fleet.rs. */
+const lineOneCars=['312025','311047','5111','312014']
+/** The express of Line 9 has the stops of the line without the first one and
+ * opens its doors at these, as in native/metal/src/port/seoul/network.rs. */
+const express=new Set('김포공항 마곡나루 가양 염창 당산 여의도 노량진 동작 고속터미널 신논현 선정릉 봉은사 종합운동장 석촌 올림픽공원 중앙보훈병원'.split(' '))
+const boardable=(route,name)=>route!=='K9X'||express.has(name)
+/** Route key to its stops in the order of direction 1. The circle of Line 2
+ * ends with its first stop again. */
+async function network(){
+  const db=JSON.parse(await readFile(new URL('../../native/assets/data/seoul.json',import.meta.url),'utf8'))
+  const lines=Object.fromEntries(Object.entries(db).map(([key,line])=>[key,line.stops.map(([code,name])=>({code,name}))]))
+  return {...lines,K9X:lines.K9.slice(1)}
+}
 
-/** Fill the defaults and find the web departure station. The web trip
- * begins at a platform, so a negative offset needs an earlier station. */
+/** Fill the defaults and find the departure station. A trip begins at a
+ * platform, so a negative offset needs an earlier station. */
 export async function loadPoses(file=process.env.PARITY_POSES||new URL('poses.json',import.meta.url)){
   const {defaults,poses}=JSON.parse(await readFile(file,'utf8'))
-  const net=seoulNetwork(JSON.parse(await readFile(new URL('public/data/seoul.json',root),'utf8')))
+  const net=await network()
   const ids=new Set()
   return poses.map(raw=>{
     const p={...defaults,...raw}
@@ -26,7 +36,7 @@ export async function loadPoses(file=process.env.PARITY_POSES||new URL('poses.js
     for(const key of Object.keys(p))assert.ok(keys.has(key),fail('unknown field '+key))
     assert.match(p.id??'',/^[a-z0-9-]+$/,'bad id '+p.id)
     assert.ok(!ids.has(p.id),fail('duplicate id'));ids.add(p.id)
-    assert.ok(Object.hasOwn(routes,p.route),fail('route '+p.route))
+    assert.ok(Object.hasOwn(net,p.route),fail('route '+p.route))
     assert.ok(p.dir===1||p.dir===-1,fail('dir'))
     assert.ok(views.includes(p.view),fail('view '+p.view))
     assert.ok(weathers.includes(p.weather),fail('weather '+p.weather))
@@ -43,14 +53,14 @@ export async function loadPoses(file=process.env.PARITY_POSES||new URL('poses.js
     assert.match(time??p.time,/^([01]\d|2[0-3]):[0-5]\d$/,fail('then.time'))
     assert.ok(weathers.includes(weather??p.weather),fail('then.weather'))
     assert.match(p.date,/^\d{4}-\d\d-\d\d$/,fail('date'))
-    const stops=net[p.route].stops,last=p.route==='K2'?stops.length-1:stops.length
+    const stops=net[p.route],last=p.route==='K2'?stops.length-1:stops.length
     const at=stops.findIndex(s=>(s.name===p.station||s.code===p.station)&&boardable(p.route,s.name))
     assert.ok(at>=0,fail('station '+p.station))
     const wrap=i=>p.route==='K2'?(i+last)%last:i
     let from=at
-    // Stop tolerance of both simulators is 1.25 m. The web cuts the Line 2
-    // circle at the departure station, where the marker can lie 97 m away
-    // from its usual place. Arrive there from the previous stop instead.
+    // The stop tolerance is 1.25 m. The Line 2 circle is cut at the departure
+    // station, where the marker can lie 97 m away from its usual place.
+    // Arrive there from the previous stop instead.
     if(p.offset<-1.25||p.route==='K2'||at===(p.dir===1?stops.length-1:0)){
       do from=wrap(from-p.dir);while(stops[from]&&!boardable(p.route,stops[from].name))
       assert.ok(stops[from],fail('no departure station before '+p.station))
