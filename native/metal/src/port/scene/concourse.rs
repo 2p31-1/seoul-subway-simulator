@@ -3333,9 +3333,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     }
     // Bright steel lines the stairs of Dongdaemun (32807).
     let lining = (digit == b'4' && id == "421").then_some(Mat::STEEL);
-    // Two escalators and no steps lead to one of the exits (44293, 45930, 45944). Which of the
+    // Two escalators and no steps lead to one of the exits (44293, 45930, 45944,
+    // 45620, 45680, 27367, 27539). Which of the
     // two openings has them is an estimate.
-    let belts = !WEB_LOOK && matches!((code, id), ("K8", "804") | ("Kl", "S116" | "S117"));
+    let belts = !WEB_LOOK && matches!((code, id), ("K8", "804") | ("Kl", "S116" | "S117") | ("Ki", "S19" | "S23" | "S25" | "S26"));
     exits(b, hall, wall, facing, lining, matches!(digit, b'3' | b'4'), belts);
 }
 /// A darker border and bands across the open area. `landing` is where the
