@@ -3,6 +3,9 @@ use super::iris_garden_map::*;
 use crate::geom::*;
 use crate::js;
 use crate::material::Mat;
+use crate::scene::avenue_trees;
+use crate::scene::flora;
+use crate::scene::props::trees_kr::Species;
 use crate::scene::clearance::Clearance;
 use crate::scene::geometry::*;
 use crate::scene::land::Land;
@@ -170,6 +173,10 @@ impl Tile<'_> {
             if !self.mine(cx, cz) || !clear_of_walks(cx, cz, 0.2) || !clear_of_ponds(cx, cz, 0.3) {
                 return;
             }
+            if self.b.kit.has(avenue_trees::WOOD) && color == 0x66752f {
+                flora::hedge(self.b, "boxwood", v3(cx, pavement(self.land, cx, cz) - 0.06, cz), yaw + js::PI / 2., [l + w * 0.4, h + 0.12, w], true);
+                return;
+            }
             let y = pavement(self.land, cx, cz) + h / 2. - 0.06;
             self.b.block(Mat::RUBBER, cx, y, cz, w, h + 0.12, l + w * 0.4, color, yaw);
         });
@@ -311,6 +318,10 @@ fn willows(tile: &Tile, envelope: &Clearance) {
                 }
                 let y = pavement(land, x, z) - h * 0.03;
                 let turn = rng.next() * PI;
+                if b.kit.has(avenue_trees::WOOD) {
+                    avenue_trees::stand(b, Species::Willow, v3(x, pavement(land, x, z), z), [w, h, 1.], [turn / PI, rng.next()]);
+                    continue;
+                }
                 for (k, color) in [(0., 0xb9c878), (PI / 4., 0xa3b566)] {
                     let mut at = Matrix4::new();
                     at.make_rotation_y(turn + k);

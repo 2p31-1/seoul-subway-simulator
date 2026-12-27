@@ -1,0 +1,7 @@
+# 소나무. 아랫가지를 쳐서 줄기가 드러나고 수관이 층진다.
+base = scots-pine
+leaf = pine
+green = 4b6046
+bark = 80604e
+lift = 0.6
+clear = 0.42

@@ -9,7 +9,7 @@ use std::f32::consts::{PI, TAU};
 /// 그림의 칸: 왼쪽 위의 자리와 크기를 256화소로 센 것.
 #[derive(Clone, Copy, PartialEq)]
 pub struct Cell(pub [usize; 4]);
-const UNIT: usize = 256;
+pub const UNIT: usize = 256;
 pub const SIDE: usize = 2048;
 const HEART: [Cell; 2] = [Cell([0, 0, 1, 2]), Cell([1, 0, 1, 2])];
 const SPATHE: Cell = Cell([2, 0, 1, 1]);

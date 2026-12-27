@@ -1,11 +1,16 @@
 //! 나무와 풀을 기르고, 사진과 견줄 그림을 뽑고, 앱이 읽을 자료로 굽는다. 쓰는 법은 README.md.
 mod bake;
 mod grow;
+mod hedge;
 mod herbs;
 mod paint;
 mod raster;
+mod trees;
+mod twigs;
+mod weeds;
 use grow::{Species, Tree, grow};
 use raster::*;
+use rayon::prelude::*;
 
 /// 자란 그대로의 나무. 잎을 한 장씩 그린다.
 fn whole(tree: &Tree, leaves: bool) -> Scene {
@@ -31,6 +36,19 @@ fn whole(tree: &Tree, leaves: bool) -> Scene {
     }
     scene
 }
+
+/// 앱에 넣을 수종과 고른 개체.
+const TREES: [(&str, &[u32]); 9] = [
+    ("ginkgo", &[1, 2, 3]),
+    ("plane", &[2, 3, 4]),
+    ("cherry", &[2, 3, 4]),
+    ("zelkova", &[1, 2, 4]),
+    ("pine", &[1, 2, 3]),
+    ("fringe", &[2, 3, 4]),
+    ("maple", &[1, 2, 3]),
+    ("willow", &[1, 2, 3]),
+    ("redwood", &[2, 3, 4]),
+];
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -94,6 +112,41 @@ fn main() {
             }
             page.save(&format!("{out}/herbs.png"));
         }
+        Some("trees") => {
+            // 수종마다 개체들의 가까운 모습과 맨가지, 또는(--levels) 한 개체의 세 단계와 맨가지.
+            let sheet = twigs::atlas();
+            let seeds: Vec<u32> = option("--seeds").unwrap_or("1,2,3".into()).split(',').map(|s| s.parse().unwrap()).collect();
+            let shown: Vec<(u32, usize, bool)> = if args.iter().any(|a| a == "--levels") {
+                vec![(seeds[0], 0, true), (seeds[0], 1, true), (seeds[0], 2, true), (seeds[0], 0, false)]
+            } else {
+                seeds.iter().map(|s| (*s, 0, true)).chain([(seeds[0], 0, false)]).collect()
+            };
+            let names: Vec<String> = args[1].split(',').map(String::from).collect();
+            let side = 420;
+            let page = std::sync::Mutex::new(Picture::new(side * shown.len(), side * names.len()));
+            let jobs: Vec<_> = (0..names.len()).flat_map(|i| (0..shown.len()).map(move |j| (i, j))).collect();
+            jobs.par_iter().for_each(|&(i, j)| {
+                let (name, (seed, level, leafed)) = (&names[i], shown[j]);
+                let mut species = Species::read(name);
+                for pair in args.iter().filter(|a| a.starts_with('/') && a.contains('=')) {
+                    let (k, v) = pair.split_once('=').unwrap();
+                    species.set(k, v);
+                }
+                let g = trees::build(&grow(&species, seed), &species, seed as u64);
+                let count = |m: &Mesh| m.faces.len();
+                let [h, w] = g.size;
+                if leafed && level == 0 {
+                    println!("{name} {seed}: 높이 {h:.1} m, 너비 {w:.1} m, 삼각형(목질, 잎, 잔가지) {:?}", g.levels.iter().map(|l| [count(&l.wood), count(&l.leaves), count(&l.twigs)]).collect::<Vec<_>>());
+                }
+                let span = h.max(w);
+                let cam = Camera::look([0., 1.7, span * 1.75], [0., h * 0.5, 0.], 36.);
+                let light = Light { toward: unit([-0.5, 0.75, 0.45]), sun: [1.9, 1.8, 1.6], sky: [0.75, 0.85, 1.], ground: [0.45, 0.45, 0.4] };
+                let shot = draw(&trees::scene(&g, level, leafed, &sheet), &cam, side, side, 2, Show::Lit, &light);
+                page.lock().unwrap().paste(&over(&shot, hex(0xb9c4cf)), [j * side, i * side]);
+            });
+            page.into_inner().unwrap().save(&format!("{out}/trees.png"));
+        }
+        Some("twigs") => over(&twigs::atlas().half(), hex(0x7c8590)).save(&format!("{out}/twigs.png")),
         Some("bake-herbs") => {
             let root = format!("{}/..", env!("CARGO_MANIFEST_DIR"));
             herbs::atlas().save(&format!("{root}/assets/art/flora-herbs.png"));
@@ -101,6 +154,47 @@ fn main() {
             let data = bake::pack(&models);
             println!("모형 {}개, {} KB", models.len(), data.len() / 1024);
             std::fs::write(format!("{root}/metal/src/port/data/flora-herbs.bin"), data).unwrap();
+        }
+        Some("bake-hedges") => {
+            let root = format!("{}/..", env!("CARGO_MANIFEST_DIR"));
+            let mut models = vec![];
+            for (name, sort, green) in hedge::HEDGES {
+                for seed in 0..3 {
+                    models.push((format!("{name}-near"), hedge::build(sort, green, seed, false)));
+                    models.push((format!("{name}-far"), hedge::build(sort, green, seed, true)));
+                }
+            }
+            std::fs::write(format!("{root}/metal/src/port/data/flora-hedges.bin"), bake::pack(&models)).unwrap();
+            hedge::look(&twigs::atlas()).save(&format!("{out}/hedges.png"));
+        }
+        Some("bake-weeds") => {
+            let root = format!("{}/..", env!("CARGO_MANIFEST_DIR"));
+            let (sheet, models) = weeds::bake(&option("--from").expect("--from 모형 폴더"));
+            over(&sheet, hex(0x8a8a86)).save(&format!("{out}/weeds.png"));
+            sheet.save(&format!("{root}/assets/art/flora-weeds.png"));
+            std::fs::write(format!("{root}/metal/src/port/data/flora-weeds.bin"), bake::pack(&models)).unwrap();
+        }
+        Some("bake-trees") => {
+            let root = format!("{}/..", env!("CARGO_MANIFEST_DIR"));
+            twigs::atlas().save(&format!("{root}/assets/art/flora-twigs.png"));
+            TREES.par_iter().for_each(|(name, seeds)| {
+                let species = Species::read(name);
+                let mut models = vec![];
+                for seed in *seeds {
+                    let g = trees::build(&grow(&species, *seed), &species, *seed as u64);
+                    // 이름에 높이를 너비로 나눈 값을 함께 적는다.
+                    let aspect = g.size[0] / g.size[1];
+                    for (i, l) in g.levels.into_iter().enumerate() {
+                        for (part, mesh) in [("wood", l.wood), ("leaves", l.leaves), ("twigs", l.twigs)] {
+                            models.push((format!("{part}:{i}:{aspect:.3}"), mesh));
+                        }
+                    }
+                }
+                let data = bake::pack(&models);
+                let faces: Vec<_> = models.iter().map(|m| m.1.faces.len()).collect();
+                println!("{name}: {} KB, 삼각형 {faces:?}", data.len() / 1024);
+                std::fs::write(format!("{root}/metal/src/port/data/flora-{name}.bin"), data).unwrap();
+            });
         }
         _ => println!("쓰는 법: seoul-flora look <수종> [--seeds 1,2,3] [--out 폴더] [/경로=값 …]"),
     }

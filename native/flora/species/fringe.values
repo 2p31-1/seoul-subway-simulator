@@ -1,0 +1,11 @@
+# 이팝나무. 둥근 수관이 비스듬히 선 가지에 달린다.
+base = yoshino-cherry
+/traits/form/lateralAngleTarget = 0.8
+/traits/form/tropism = 0.55
+/traits/form/crownClearFrac = 0.35
+/traits/form/crownClearStrength = 5.0
+grown = 1.15
+leaf = fringe
+green = 627a30
+bark = 75695c
+clear = 0.26

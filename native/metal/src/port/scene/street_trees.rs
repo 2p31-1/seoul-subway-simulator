@@ -170,7 +170,7 @@ const BROAD: Kind = Kind {
 static PLAIN: Kind = Kind { depth: 0.76, ..BROAD };
 static CAMPUS: Kind = Kind { height: [8.6, 2.6], width: [4.8, 0.9], leaf: [0x99ac80, 0xa8b56d], ..BROAD };
 static METASEQUOIA: Kind =
-    Kind { height: [12.5, 3.5], width: [4.2, 0.8], foot: 2.7, spire: true, leaf: [0x6f8a5c, 0x7f9a68], bark: 0x6b4c3a, trunk: 1.35, ..BROAD };
+    Kind { height: [12.5, 3.5], width: [4.2, 0.8], foot: 2.7, spire: true, leaf: [0x6f8a5c, 0x7f9a68], bark: 0x6b4c3a, trunk: 1.35, species: Some(Species::Redwood), ..BROAD };
 static GINKGO: Kind = Kind { height: [8.8, 3.], width: [3.9, 0.8], foot: 3.2, leaf: [0xa3b566, 0xb9c274], bark: 0x6a6156, trunk: 1.1, species: Some(Species::Ginkgo), ..BROAD };
 static PLANE: Kind = Kind { height: [10.6, 3.], width: [5.4, 0.8], foot: 4.1, leaf: [0x8fa36c, 0xa2b37e], bark: 0x9a9484, trunk: 1.6, species: Some(Species::Plane), ..BROAD };
 static PINE: Kind = Kind { height: [7., 2.4], width: [4., 1.], foot: 4.3, leaf: [0x4f694f, 0x5c765e], bark: 0x6e4d3b, trunk: 0.95, species: Some(Species::Pine), ..BROAD };
@@ -210,6 +210,7 @@ pub fn conifer(b: &Batch, p: Vector3, [width, height]: [f64; 2], chance: [f64; 2
 }
 fn avenue(b: &Batch, p: Vector3, o: &Verge, d: f64, width: f64, height: f64, kind: &Kind) {
     let Verge { at, edge, yaw, seed, .. } = *o;
+    let up = |p: Vector3, y: f64| *p.clone().add_scaled_vector(UP, y);
     if !b.kit.has(STREET_GRATE) {
         b.kit.set("Street grate", Material { vertex_colors: true, roughness: 0.78, ..Material::standard() });
     }
@@ -219,14 +220,22 @@ fn avenue(b: &Batch, p: Vector3, o: &Verge, d: f64, width: f64, height: f64, kin
     let mut matrix = *Matrix4::new().make_basis(*across.multiply_scalar(0.93), UP, *along.multiply_scalar(1.13));
     matrix.set_position(p.x, p.y, p.z);
     b.add(&GRATE, STREET_GRATE, &matrix, 0xffffff);
-    if b.kit.has(WOOD) && !kind.spire {
+    let n = js::floor(js::abs(p.x * 5.1 + p.z * 8.7)) as usize;
+    if n % 5 == 0 {
+        // 보호판 둘레의 틈에서 잡초가 난다. 다섯 그루에 하나쯤이다.
+        let foot = *p.clone().add_scaled_vector(along, if n % 2 == 0 { 0.55 } else { -0.52 });
+        super::flora::weed(b, if n % 3 == 0 { "dandelion" } else { "weed" }, up(foot, 0.012), 0.75, n as f64, n / 5);
+    }
+    if b.kit.has(WOOD) {
         // As many numbers as the cards below take, so the rest of the street stays.
         let chance: [f64; 6] = std::array::from_fn(|_| seed.next());
         let species = kind.species.unwrap_or_else(|| usual(p, *kind == CAMPUS));
+        if kind.spire {
+            super::props::street_sites::at_tree(b, p, o, (0.085 + width * 0.013) * kind.trunk);
+        }
         stand(b, species, p, [width, height, js::max(kind.depth, 0.85)], [chance[4], chance[5]]);
         return;
     }
-    let up = |p: Vector3, y: f64| *p.clone().add_scaled_vector(UP, y);
     let radius = (0.085 + width * 0.013) * kind.trunk;
     super::props::street_sites::at_tree(b, p, o, radius);
     let rise = kind.foot - 3.4;

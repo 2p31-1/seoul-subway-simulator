@@ -6,7 +6,7 @@ use super::*;
 use crate::scene::props::form::{self, MATTE};
 use crate::scene::props::street_kr::mesh_of;
 use crate::scene::props::street_more_kr;
-use crate::scene::props::trees_kr::{self, Species};
+use crate::scene::props::trees_kr::Species;
 use crate::scene::street_finish::{SIDEWALK, street_materials};
 use crate::scene::{avenue_trees, clipped_leaves};
 
@@ -238,17 +238,11 @@ fn tree(f: &Frame<'_>, seed: u32, lod: Lod, bounds: Vector3, staked: bool) {
     let root = if staked { -TOE } else { 0.021 };
     form::finishes(&b.kit);
     let species = if staked { Species::Ginkgo } else { Species::Zelkova };
-    let specimen = trees_kr::model(species, true, !near);
     let turn = f.yaw + f64::from(seed % 32) * js::PI / 16.;
     let wood = if b.kit.has(avenue_trees::WOOD) { avenue_trees::WOOD } else { MATTE };
     let leaves = if b.kit.has(clipped_leaves::LEAVES) { clipped_leaves::LEAVES } else { MATTE };
-    let draw = |shape, material, tint| {
-        b.solid(shape, material, f.p.x, f.p.y + root, f.p.z, bounds.x, bounds.y - root, bounds.z, tint, turn);
-    };
-    draw(&specimen.wood, wood, 0xffffff);
-    if let Some(crown) = &specimen.leaves {
-        draw(crown, leaves, [0xc8e6d8, 0xeaf6d6, 0xcde2c7][seed as usize % 3]);
-    }
+    let foot = v3(f.p.x, f.p.y + root, f.p.z);
+    avenue_trees::alone(b, species, usize::from(!near), foot, [bounds.x, bounds.y - root, bounds.z], turn, seed as usize);
     if !staked {
         // Goksan exit 1 (#34287, #31314), grass in the square cuts.
         f.block(0., (root - 0.004 - TOE) / 2., 0., 1.2, root - 0.004 + TOE, 1.2, 0x594f3c);
@@ -318,11 +312,19 @@ mod tests {
                     let mut count = 0;
                     for draw in b.finish().draws {
                         let Shape::Standard(g) = &draw.shape else { panic!("expected static geometry") };
-                        count += g.triangles() * draw.instances.len().max(1);
+                        let crown = [avenue_trees::LEAVES, avenue_trees::TWIGS].contains(&draw.material) || draw.material == avenue_trees::WOOD && g.triangles() > 200;
+                        if !crown {
+                            count += g.triangles() * draw.instances.len().max(1);
+                        }
                         let mut check = |q: Vector3| {
                             let x = (q.x - p.x) * c - (q.z - p.z) * s;
                             let z = (q.x - p.x) * s + (q.z - p.z) * c;
                             let y = q.y - p.y - rise[0] * x - rise[1] * z;
+                            // 나무의 수관은 잎가지마다 조금씩 넘친다. 그 삼각형 수는 `flora.rs`가 본다.
+                            if crown {
+                                assert!(x.abs() <= bounds.x * 0.75 && z.abs() <= bounds.z * 0.75 && (-TOE - 0.1..=bounds.y * 1.2).contains(&y), "{kind:?}: {x} {y} {z}");
+                                return;
+                            }
                             assert!(x.abs() <= bounds.x / 2. + 1e-5 && z.abs() <= bounds.z / 2. + 1e-5, "{kind:?}: {x}, {z}");
                             assert!((-foot - 1e-5..=bounds.y + 1e-5).contains(&y), "{kind:?}: {y}");
                             if flat && draw.material == SIDEWALK {
@@ -358,7 +360,8 @@ mod tests {
                             }
                         }
                     }
-                    assert!((lowest + foot).abs() < 1e-5 && (highest - bounds.y).abs() < 1e-5, "{kind:?}: {lowest}..{highest}");
+                    let tree = matches!(kind, TreeGuard | TreePit);
+                    assert!((lowest + foot).abs() < 1e-5 && (tree || (highest - bounds.y).abs() < 1e-5), "{kind:?}: {lowest}..{highest}");
                     if kind == TreeGuard {
                         assert_eq!(feet, [true; 3]);
                     }

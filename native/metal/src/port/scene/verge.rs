@@ -1118,6 +1118,11 @@ pub fn trim_grass(model: &mut Model) {
         draw.cast_shadow = false;
         draw.range = draw.sphere.map(|s| Range { center: s.center, near: 0., far: 115., hysteresis: 0.1 });
     }
+    // Dandelions and docks are smaller still.
+    for draw in model.draws.iter_mut().filter(|d| d.material == super::flora::WEEDS) {
+        draw.cast_shadow = false;
+        draw.range = draw.sphere.map(|s| Range { center: s.center, near: 0., far: s.radius + 45., hysteresis: 0.1 });
+    }
 }
 /// The same clump at a point of the map.
 pub fn grass_tuft(b: &Batch, x: f64, y: f64, z: f64, height: f64, tone: f64, turn: f64) {
@@ -1128,6 +1133,7 @@ pub fn grass_tuft(b: &Batch, x: f64, y: f64, z: f64, height: f64, tone: f64, tur
     let turn = *Quaternion::default().set_from_axis_angle(v3(0., 1., 0.), turn);
     let shade = tint(if tone < 0.2 { 0xad9054 } else { 0x73813b }, 0.7 + 0.45 * tone);
     b.add(&TUFT, BLADE, Matrix4::new().compose(v3(x, y - 0.025, z), turn, v3(width, height, width)), shade);
+    wild(b, v3(x, y, z), width);
 }
 pub fn grass_clump(b: &Batch, d: f64, x: f64, y: f64, height: f64, rng: &Random) {
     if !b.kit.has(BLADE) {
@@ -1150,6 +1156,17 @@ pub fn grass_clump(b: &Batch, d: f64, x: f64, y: f64, height: f64, rng: &Random)
         return;
     }
     b.place_r(&TUFT, BLADE, d, x, y - 0.025, width, height, width, shade, turn, 0., 0.);
+    if let Some((aside, along)) = [(0.3, 0.2), (-0.25, 0.3), (0.1, -0.35)].get((turn * 1000.) as usize % 3) {
+        wild(b, b.coord(d + along, x + aside * x.signum(), y), width);
+    }
+}
+/// 풀 다발 여섯에 하나쯤 곁에 민들레나 소리쟁이가 난다. 자리에서 정하므로 다른 것의 난수는 그대로다.
+fn wild(b: &Batch, p: Vector3, width: f64) {
+    let n = js::floor(js::abs(p.x * 7.3 + p.z * 11.9)) as usize;
+    if n % 6 == 0 && width < 0.9 {
+        let kind = if n % 4 == 0 { "dandelion" } else { "weed" };
+        super::flora::weed(b, kind, p, 0.8 + 0.1 * (n / 6 % 6) as f64, (n % 63) as f64 / 10., n / 6);
+    }
 }
 
 /// Stretches of [a, z] without a surveyed wall, where the plain parapet stands.

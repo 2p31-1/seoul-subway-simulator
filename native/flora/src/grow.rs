@@ -141,6 +141,9 @@ pub fn grow(species: &Species, seed: u32) -> Tree {
             }
         })
         .collect();
+    // 뼈대만 빌려 온 수종은 실제 크기에 맞춰 늘린다. 잎가지는 늘어나지 않는다.
+    let grown = species.number("grown", 1.) as f32;
+    let limbs: Vec<Limb> = limbs.into_iter().map(|l| Limb { points: l.points.into_iter().map(|(p, r)| (p.map(|v| v * grown), r * grown)).collect(), ..l }).collect();
     let height = limbs.iter().flat_map(|l| &l.points).map(|p| p.0[1]).fold(0., f32::max);
     let set = &built.foliage;
     let leaves = (0..set.instances.len()).map(|i| Leaf { matrix: set.instances.matrix(i), sky: set.instances.sky_visibility_at(i) }).collect();
