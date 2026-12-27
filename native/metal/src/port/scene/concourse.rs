@@ -1392,7 +1392,10 @@ pub fn hall_ways(c: &Course, st: &Platform, hall: &Hall) -> Option<Ways> {
     let (own, other) = (mean(false)?, mean(true)?);
     let own_right = own > other;
     let [l, r] = if own_right { [other, own] } else { [own, other] };
-    let aim = |at: f64| if js::abs(at) < 2.2 { PI } else { js::sign(at) * HALF };
+    // Under the platforms of Line 1 both flights are seen straight ahead, and the boards say so
+    // (32210, 32199, 31351, 31543, 30868).
+    let ahead = hall.under && c.line.code.starts_with("K1");
+    let aim = |at: f64| if ahead || js::abs(at) < 2.2 { PI } else { js::sign(at) * HALF };
     Some(Ways { own_right, aim: [aim(l), aim(r)] })
 }
 /// The numbers of the opposite platform and of the train's own.

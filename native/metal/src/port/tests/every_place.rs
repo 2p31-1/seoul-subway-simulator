@@ -837,7 +837,8 @@ fn check_boards(db: &Arc<Database>, net: &Arc<Network>, key: &str, dir: f64, wan
         }
         for (i, at) in if ways.own_right { [far, near] } else { [near, far] }.into_iter().enumerate() {
             let right = match arrow(i) {
-                "아래" => at.abs() < 2.21,
+                // 1호선의 승강장 아래 대합실은 계단이 모두 앞에 보여 표지도 앞을 가리킨다.
+                "아래" => at.abs() < 2.21 || hall.under && key.starts_with("K1"),
                 "오른쪽" => at > 0.,
                 _ => at < 0.,
             };
