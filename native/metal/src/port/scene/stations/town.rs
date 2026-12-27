@@ -8,6 +8,7 @@ use super::arex_town::arex_block;
 use super::hongdae_mall::hongdae_block;
 use super::line2_town::{line2_block, line2_size};
 use super::line34_giants::giant_size;
+use super::line34_greenhouses::is_greenhouse;
 use super::line34_town::line34_block;
 use super::line56_town::line56_block;
 use super::line78_town::line78_block;
@@ -44,8 +45,8 @@ pub fn named_building(b: &Batch, row: &SeoulBlock, ground: f64, mode: LightMode)
     let plan = turn(match (block.plan, &row.outline) {
         (Some(plan), _) => plan.to_vec(),
         (None, Some(ring)) => ring.as_chunks::<2>().0.iter().map(|[x, z]| [row.x + x, row.z + z]).collect(),
-        // A form needs walls: the plain rectangle of the record.
-        (None, None) if block.form.is_some() => {
+        // A form and a greenhouse need walls: the plain rectangle of the record.
+        (None, None) if block.form.is_some() || is_greenhouse(row.x, row.z) => {
             let (c, s) = (js::cos(row.yaw * 0.001), js::sin(row.yaw * 0.001));
             [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]
                 .map(|[u, v]| (u * row.w, v * row.l))

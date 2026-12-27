@@ -7,7 +7,7 @@
 use super::map;
 use super::network::{Database, Label, Legs, XY, departure_of};
 use super::rail_map::mapped_roads;
-use crate::course::{Course, MARGIN, Track};
+use crate::course::{Course, MARGIN, Platform, Track};
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::scene::turnout::{far_turnout_end, lone_road, turnout_end};
@@ -99,6 +99,7 @@ pub struct On {
     shift: f64,
     /// 급행을 먼저 보내려고 대피선에 서는 역. 줄기의 역 번호다.
     waits: Vec<usize>,
+    one_stop: bool,
 }
 impl std::fmt::Debug for On {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -109,7 +110,11 @@ impl std::fmt::Debug for On {
 static WHOLE: Shared = Shared::new("", "", "", "");
 impl On {
     pub fn whole(course: Arc<Course>, from: f64, to: f64, shift: f64) -> Self {
-        Self { course, row: &WHOLE, from, to, shift, waits: vec![] }
+        Self { course, row: &WHOLE, from, to, shift, waits: vec![], one_stop: false }
+    }
+    /// 한 역의 선로만 옮긴 것인가. 그 열차는 다른 곳에서는 줄기의 열차와 다를 것이 없다.
+    pub fn one_stop(&self) -> bool {
+        self.one_stop
     }
     /// 줄기를 따르는 첫 거리.
     pub fn start(&self) -> f64 {
@@ -144,6 +149,19 @@ impl On {
     }
     fn levels(&self, d: f64) -> Option<[f64; 2]> {
         (self.row.levels)(&self.course, self.at(d))
+    }
+    /// 줄기의 역 `there`에서 [하행, 상행]이 그 역에 서는 열차와 같은 선로로 들어가는가. 자기 대피선이나
+    /// 자기 승강장이 있는 역에서는 아니다.
+    pub fn joins(&self, there: &Platform) -> [bool; 2] {
+        let own = self.row.between() || self.one_stop || self.row.loops.contains(&&*there.stop.name);
+        let [down, up] = self.roads_at(there.d);
+        let same = |x: f64, road: f64| !own && js::abs(x - road) < 0.05;
+        [same(down, 0.), same(up, gap_at(&self.course, there.d))]
+    }
+    /// 두 방향이 줄기의 한 선로로 드나드는 역인가.
+    pub fn single(&self, there: &Platform) -> bool {
+        let [down, up] = self.roads_at(there.d);
+        js::abs(down - up) < 0.05
     }
     /// 줄기의 배치 좌표를 `c`의 것으로 바꾸는 부호.
     pub fn turn(&self, c: &Course, d: f64) -> f64 {
@@ -225,7 +243,16 @@ pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     if c.line.shared && c.line.code == "Kd" && c.nearest(d).stop.name == "청량리" {
         return js::max(0., on.across(c, d, |at| on.roads_at(at)[1]));
     }
+    // 경춘선의 상행은 하행이 떠난 뒤에도 경의중앙선의 상행 위라, `fit_gap`이 그 선로까지 잰다(map/east.rs).
+    if c.line.shared && c.line.code == "Kf" && on.row.on == "Kc" {
+        return own();
+    }
     mix(own(), gap, w)
+}
+/// 하행이 줄기 `on`을 떠난 뒤에도 상행이 남아 있는 곳에서, 줄기의 상행까지. `c`의 배치 좌표.
+pub fn trunk_up(c: &Course, d: f64, on: &str) -> Option<f64> {
+    let on = c.track.trunks.iter().find(|t| t.row.on == on)?;
+    Some(on.across(c, d, |at| gap_at(&on.course, at)))
 }
 /// 줄기를 함께 쓰면서 자기 대피선이 따로 있는 역인가.
 pub fn keeps_loop(c: &Course, name: &str) -> bool {
@@ -396,11 +423,13 @@ pub struct Plan {
     /// 첫 역의 줄기에서의 번호.
     at: usize,
     waits: Vec<usize>,
+    /// 선로를 따르는 것이 아니라 이 열차가 한 역에서 서는 선로만 옮긴다.
+    one_stop: bool,
 }
 impl Plan {
     /// 이미 승강장의 가운데에 있는 역. 자기 핀으로 다시 옮기지 않는다.
     pub fn holds(&self, i: usize) -> bool {
-        !self.row.between() && (self.first..=self.last).contains(&i)
+        !self.one_stop && !self.row.between() && (self.first..=self.last).contains(&i)
     }
 }
 fn reversed(c: &Course) -> bool {
@@ -454,15 +483,15 @@ pub fn refuge(c: &Course, d: f64) -> Option<(&Arc<Course>, f64)> {
     let (on, _) = on(down, at).filter(|(on, w)| *w == 1. && on.waits.contains(&on.course.nearest(on.at(at)).index))?;
     Some((&on.course, on.at(at)))
 }
-/// `key`의 구간을 줄기의 점열로 바꾼다. `kind`는 열차의 종별이고 `waits`는 대피하는 역이다.
-pub fn over_trunks(db: &Arc<Database>, key: &str, kind: Option<&str>, stops: &[Label], waits: &[String], forward: &mut Legs) -> Vec<Plan> {
+/// `key`의 구간을 줄기의 점열로 바꾼다. `kind`는 열차의 종별이고 `waits`는 대피하는 역이다. `own_rows`는 이 열차만
+/// 한 역에서 옮겨 서는 선로이고, 표의 줄보다 뒤에 놓여 그 역에서는 이긴다.
+pub fn over_trunks(db: &Arc<Database>, key: &str, kind: Option<&str>, stops: &[Label], waits: &[String], own_rows: &[(&'static Shared, (f64, u32))], forward: &mut Legs) -> Vec<Plan> {
     let kind = kind.unwrap_or("일반");
     let mut out = vec![];
-    for row in map::shared(key).filter(|row| row.kinds.is_empty() || row.kinds.contains(&kind)) {
-        // 줄기는 각역 열차의 선형이다.
-        if row.on == key && kind == "일반" {
-            continue;
-        }
+    let table = map::shared(key).filter(|row| row.kinds.is_empty() || row.kinds.contains(&kind));
+    // 줄기는 각역 열차의 선형이다.
+    let table = table.filter(|row| !(row.on == key && kind == "일반"));
+    for (row, one_stop) in table.map(|row| (row, false)).chain(own_rows.iter().map(|&(row, _)| (row, true))) {
         let find = |name: &str, from: usize| {
             let i = stops[from..].iter().position(|s| s.name == name);
             from + i.unwrap_or_else(|| panic!("{key}: no station {name} on the way along {}", row.on))
@@ -494,7 +523,7 @@ pub fn over_trunks(db: &Arc<Database>, key: &str, kind: Option<&str>, stops: &[L
             assert_eq!(there, Some(&stops[i].name), "{key} does not call where {} does", row.on);
         }
         if row.between() {
-            out.push(Plan { row, course, first, last, at, waits });
+            out.push(Plan { row, course, first, last, at, waits, one_stop });
             continue;
         }
         for i in first..last {
@@ -512,14 +541,14 @@ pub fn over_trunks(db: &Arc<Database>, key: &str, kind: Option<&str>, stops: &[L
                 meet(&mut forward[last], z, false);
             }
         }
-        out.push(Plan { row, course, first, last, at, waits });
+        out.push(Plan { row, course, first, last, at, waits, one_stop });
     }
     out
 }
 /// 하행 `track`에 줄기를 잇는다. 정차 위치의 거리는 그대로 두고, 역의 자리에 딸린 값은
 /// 줄기의 것을 쓴다.
 pub fn join_trunks(plans: Vec<Plan>, track: &mut Track) {
-    for Plan { row, course, first, last, at, waits } in plans {
+    for Plan { row, course, first, last, at, waits, one_stop } in plans {
         let (a, z) = (track.stops[first].d, track.stops[last].d);
         // 줄기의 열차와 다른 자리에 서는 역(구로의 광명셔틀)은 빼고 가운데 역에서 맞춘다.
         let apart = |i: usize| course.stations[at + i - first].d - track.stops[i].d;
@@ -588,6 +617,7 @@ pub fn join_trunks(plans: Vec<Plan>, track: &mut Track) {
             row,
             shift,
             waits,
+            one_stop,
         });
     }
 }

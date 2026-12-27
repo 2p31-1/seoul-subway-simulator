@@ -503,7 +503,7 @@ fn parting(c: &Course, a: &str, b: &str) -> bool {
 }
 /// 옆 노선이 스스로 짓기 시작하는 곳: 병점에서 서동탄 하행을 따라 잰 거리. 상행이 굴 안에서 경부선의
 /// 노반을 벗어난 자리다.
-const PARTED: f64 = 704.;
+const PARTED: f64 = 671.5;
 fn at_byeongjeom(c: &Course) -> Option<f64> {
     c.stations.iter().find(|s| s.stop.code == "P157").map(|s| s.d)
 }
@@ -1039,9 +1039,10 @@ fn drawn(c: &Course, o: &Course, d: f64) -> bool {
     c.stations.iter().find(|s| s.stop.name == name).is_some_and(|s| (from..to).contains(&((d - s.d) * c.dir)))
 }
 /// `c`의 선로에서 이만큼 안이면 같은 선로로 본다. 1호선 옆에서 광명셔틀이 비스듬히 갈라질 때, 새 선로가
-/// 시작되기 전까지 열차가 옛 레일에서 벗어나는 거리이기도 하다.
+/// 시작되기 전까지 열차가 옛 레일에서 벗어나는 거리이기도 하다. 경춘선과 수인분당선의 상행은 경의중앙선을 비스듬히
+/// 떠나거나 엇갈린다.
 fn same_road(c: &Course) -> f64 {
-    if matches!(&*c.line.code, "K1" | "K1S" | "K1D") { 0.03 } else { SAME }
+    if matches!(&*c.line.code, "K1" | "K1S" | "K1D" | "Kf" | "Kd") { 0.03 } else { SAME }
 }
 fn own(c: &Course, d: f64, x: f64, up: f64) -> bool {
     let (gap, siding) = (gap_at(c, d), siding_at(c, d));

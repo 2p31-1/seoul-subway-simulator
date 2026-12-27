@@ -53,13 +53,17 @@ struct House {
     /// Whether a name pole stands on the square. Wide photographs show none at
     /// Goksan (42272, 42273), Pungsan (27758) and Mangu (19111, 26727).
     pole: bool,
+    /// Direction of the footprint towards the far terminus. Without it the house turns with
+    /// the rails of the player's own line, which differs by 2 degrees between the lines at Sangbong.
+    axis: Option<[f64; 2]>,
     draw: fn(&Site, &Signs),
 }
 const fn house(code: &'static str, x: f64, z: f64, court: f64, draw: fn(&Site, &Signs)) -> House {
-    House { code, x, z, court, back: 0., front: 0., tone: 0xc4beb2, weave: None, flank: None, pole: true, draw }
+    House { code, x, z, court, back: 0., front: 0., tone: 0xc4beb2, weave: None, flank: None, pole: true, axis: None, draw }
 }
 /// Beside Mangu-ro, south of both lines, which share it.
-const SANGBONG: House = House { back: 8.4, pole: false, ..house("K120", 9525., -3409., 0., sangbong_house) };
+/// The angle is that of the footprint, 2831 mrad.
+const SANGBONG: House = House { back: 8.4, pole: false, axis: Some([0.9522, -0.3055]), ..house("K120", 9525., -3409., 0., sangbong_house) };
 static GYEONGCHUN: [House; 16] = [
     SANGBONG,
     House { back: 11.4, front: 17., pole: false, ..house("K121", 10205., -3722., 30., mangu) },
@@ -201,10 +205,13 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
     let track = if refuge { -js::min(0., siding_at(c, d)) } else { wall };
     let push = js::max(0., row.back + track + 2.6 - if s > 0. { mapped - gap } else { -mapped });
     let turn = c.layout_sign(d) * s;
-    let along = [p.dx * c.dir, p.dz * c.dir];
+    let along = row.axis.unwrap_or([p.dx * c.dir, p.dz * c.dir]);
     let land = verge_land(c);
     let ground = land.as_ref().and_then(|l| l.ground.as_ref());
-    let out = [-p.dz * turn, p.dx * turn];
+    let out = match row.axis {
+        Some([x, z]) => [-z * turn * c.dir, x * turn * c.dir],
+        None => [-p.dz * turn, p.dx * turn],
+    };
     let push = push + off_the_yard(row, land.as_deref(), [x + out[0] * push, z + out[1] * push], along, out);
     let q = mapped + s * push;
     let exits = exit_numbers(c, st);
@@ -224,6 +231,7 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
         d,
         q,
         s,
+        turned: row.axis.is_some(),
         rail: p.y,
         half: Cell::new(0.),
         front: Cell::new(0.),
@@ -508,20 +516,20 @@ fn paldang(s: &Site, labels: &Signs) {
 /// Yangsu: stepped white blocks beside the viaduct, louvred on one side.
 fn yangsu(s: &Site, labels: &Signs) {
     let front = 3.6;
-    s.box_(Mat::BASE, 0., -0.4, 3.5, 58., 8., 9., WHITE);
-    joints(s, 0., front + 0.02, 58., 0.6, 8., 1.2);
-    s.box_(Mat::BASE, -3., -0.6, 10.6, 30., 7., 5.4, WHITE);
-    s.box_(Mat::BASE, -3., -0.6, 13.4, 31.4, 8.2, 0.35, WHITE);
+    // Exit 1 takes the left end.
+    let end = -12.;
+    super::house_stairs::yangsu(s, front, end);
+    s.box_(Mat::BASE, (end + 29.) / 2., -0.4, 3.5, 29. - end, 8., 9., WHITE);
+    joints(s, (end + 29.) / 2., front + 0.02, 29. - end, 0.6, 8., 1.2);
+    s.box_(Mat::BASE, (end + 12.) / 2., -0.6, 10.6, 12. - end, 7., 5.4, WHITE);
+    s.box_(Mat::BASE, (end + 12.) / 2., -0.6, 13.4, 13.4 - end, 8.2, 0.35, WHITE);
     s.box_(Mat::BASE, 7., -1., 12., 10., 6., 8., WHITE);
     s.box_(Mat::BASE, 7., -1., 16.1, 11.4, 7.2, 0.35, WHITE);
-    glazed(s, -22.5, 2.6, 9., 8., 11.6, 1.8, SLATE);
-    s.box_(Mat::BASE, -22.5, -0.6, 9.6, 9., 6., 3.6, PALE);
-    s.box_(Mat::BASE, -22.5, -0.2, 11.8, 11., 8.4, 0.35, WHITE);
     for i in js::range(0., 7.) {
         s.box_(Mat::BASE, 14.4, front + 0.35, 5.4 + 0.55 * i, 29., 0.34, 0.2, if i % 2. != 0. { 0xd3d7d8 } else { WHITE });
     }
-    for u in [-17.5, 18.] {
-        s.box_(Mat::PAINT, u, front + 0.04, 2., 17., 0.08, 1.1, 0x54646b);
+    for (u, along) in [(-14.5, 11.), (18., 17.)] {
+        s.box_(Mat::PAINT, u, front + 0.04, 2., along, 0.08, 1.1, 0x54646b);
     }
     s.box_(Mat::RUBBER, -1.5, front + 0.05, 1.9, 8.4, 0.1, 3.8, 0x2a343a);
     s.box_(Mat::BASE, -1.5, front + 1.4, 4.1, 10.4, 3.2, 0.4, WHITE);

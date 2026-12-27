@@ -203,19 +203,69 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
 /// Exit 1 of Dokbawi stands under a half barrel of glass on many thin hoops.
 /// Spokes fan out over its closed end (20252).
 pub fn arched(e: &Entrance) -> bool {
-    !WEB_LOOK && (e.station, e.exit) == ("독바위", "1")
+    // Exit 1 of Seoul Grand Park is seen in 25917. Exits 2 and 3 are taken to be like it.
+    !WEB_LOOK && matches!((e.station, e.exit), ("독바위", "1") | ("대공원", "1" | "2" | "3"))
 }
 pub(super) fn both(b: &Batch, key: Mat, [p, q, r, s]: [Vector3; 4], color: u32) {
     b.quad(key, p, q, r, s, color, 1.);
     b.quad(key, s, r, q, p, color, 1.);
 }
 /// Draws that arch. False for any other exit.
-pub fn arch(b: &Batch, e: &Entrance, s: &Site) -> bool {
-    if !arched(e) {
+/// Samgakji: a pale green vault, level in the middle and round at both sides, behind a thick
+/// grey band (18949 for exit 6, 29229 for exit 2). The other arches there are taken to be
+/// alike. All sizes are estimates.
+fn vault(b: &Batch, e: &Entrance, s: &Site) -> bool {
+    if WEB_LOOK || e.station != "삼각지" || e.roof != "arch" {
         return false;
     }
+    const BEND: f64 = 0.85;
+    const OUT: f64 = 0.3;
+    const FOOT: f64 = 2.78;
+    let wide = e.width / 2. + OUT;
+    let (front, back) = (-e.length / 2. - 0.45, e.length / 2.);
+    let bend = js::min(BEND, wide - 0.3);
+    // Round the profile from the left foot to the right one, `lift` outside the panes.
+    let mut round = vec![];
+    for side in [-1., 1.] {
+        for i in 0..=4 {
+            let turn = f64::from(if side < 0. { i } else { 4 - i }) / 4. * PI / 2.;
+            round.push((side, turn));
+        }
+    }
+    let on = |(side, turn): (f64, f64), lift: f64, v: f64| {
+        let (sin, cos) = js::sin_cos(turn);
+        (s.point)(side * (wide - bend + (bend + lift) * cos), FOOT + (bend + lift) * sin, v)
+    };
+    let (glass, tone) = s.pane(Some(0xa9d3c8), PANE);
+    let hoops = js::round((back - front) / 0.62);
+    for pair in round.windows(2) {
+        let (p, q) = (pair[0], pair[1]);
+        b.quad(glass, on(p, 0., front), on(p, 0., back), on(q, 0., back), on(q, 0., front), tone, 1.);
+        for k in js::range_to(1., hoops) {
+            let v = front + (back - front) * k / hoops;
+            b.rod(Mat::STEEL, on(p, 0., v), on(q, 0., v), 0.03, 0x7f8588, 0.);
+        }
+        let (inside, outside, near, far) = (-0.12, 0.16, front - 0.06, front + 0.5);
+        for v in [near, far] {
+            both(b, Mat::PAINT, [on(p, inside, v), on(p, outside, v), on(q, outside, v), on(q, inside, v)], 0x8b9094);
+        }
+        for r in [inside, outside] {
+            both(b, Mat::PAINT, [on(p, r, near), on(p, r, far), on(q, r, far), on(q, r, near)], 0x8b9094);
+        }
+    }
+    // Eaves over the posts.
+    for side in [-1., 1.] {
+        (s.block)(Mat::STEEL, side * (wide - OUT / 2.), FOOT - 0.03, (front + back) / 2., OUT + 0.12, 0.1, back - front, 0x7f8588);
+    }
+    true
+}
+pub fn arch(b: &Batch, e: &Entrance, s: &Site) -> bool {
+    if !arched(e) {
+        return vault(b, e, s);
+    }
     const PARTS: f64 = 12.;
-    let (pale, green) = (0xaeb2b5, 0xb4bfae);
+    let park = e.station == "대공원";
+    let (pale, green) = if park { (0xc9788a, 0x3c4446) } else { (0xaeb2b5, 0xb4bfae) };
     let radius = e.width / 2. - 0.13;
     let (front, back) = (-e.length / 2., e.length / 2. - 0.1);
     let on = |r: f64, i: f64, v: f64| {
@@ -249,6 +299,13 @@ pub fn arch(b: &Batch, e: &Entrance, s: &Site) -> bool {
     b.rod(Mat::STEEL, on(radius, 0., back), on(radius, PARTS, back), 0.03, green, 0.);
     for i in [0., 2., 4., 6., 8., 10., PARTS] {
         b.rod(Mat::STEEL, on(radius, i, front), on(radius, i, back), 0.025, green, 0.);
+    }
+    if park {
+        // The pink band goes on down to the ground.
+        for side in [-1., 1.] {
+            (s.block)(Mat::PAINT, side * (radius + 0.085), 0.535, front, 0.23, 1.07, 0.24, pale);
+        }
+        return true;
     }
     // Bell lamp under the crown.
     let v = front + 0.9;

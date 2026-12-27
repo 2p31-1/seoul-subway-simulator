@@ -271,7 +271,8 @@ pub(crate) fn overhead(b: &Batch, code: &str, down: bool, center: f64, side: f64
     }
     let top = y + 0.22;
     // Both edges of an island beside a refuge track serve one direction.
-    if !island || room < 6.6 || matches!(code, "K329" | "K331") {
+    // The other side of the island of Yongsan belongs to Line 1.
+    if !island || room < 6.6 || matches!(code, "K110" | "K329" | "K331") {
         return direction(b, code, down, -side, d, center - side * 0.55, soffit, top);
     }
     let out = js::min(1.9, room / 2. - 2.1);

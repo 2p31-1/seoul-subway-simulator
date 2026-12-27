@@ -9,6 +9,7 @@ use super::gyeongwon_yard::spur_beside;
 use super::han::han_position;
 use super::mapped_roads::in_trough;
 use super::off_tracks::on_siding;
+use super::rail_ground::rail_street;
 use super::rigid_ocs::rigid_section;
 use super::stations::gyeongin::under_slab;
 use super::stations::gyeongin_halls::{SLAB, soffit_at};
@@ -17,6 +18,7 @@ use super::stations::neighbour::{Neighbour, beam_end, beam_gaps, island_middle, 
 use super::stations::road_boxes::box_support;
 use super::turnout::platform_reach;
 use super::way::gap_at;
+use super::yongsan_flyover::walls_across;
 use super::wire_changes::{APART, ASIDE, LIFT, TWIN, change_near, held_still, leaving, outward, pairs_near, tied, weighted};
 use super::wide_yards::mast_between;
 use super::wire_spans::{between, crossing as cut, halved, held_from, met, middle, nearest_post, piece, point as plan, post, stagger, trunk};
@@ -37,7 +39,15 @@ pub const ORIGIN: f64 = 2.;
 /// 경강선은 난간의 칸으로 어림한 약 50 m다(y1SC3C0GhiI 1176초). 두 노선의 나머지 구간은 같다고 추정했다.
 /// 다른 노선은 재지 않았다.
 pub fn span(c: &Course) -> f64 {
-    if !WEB_LOOK && matches!(&*c.line.code, "Kf" | "KfG" | "Kh") { 50. } else { SPAN }
+    if !WEB_LOOK && matches!(&*c.line.code, "Kf" | "KfG" | "Kh") { 50. } else { round_the_circle(c, SPAN) }
+}
+/// 한 바퀴를 도는 노선에서 `pitch`에 가장 가까우면서 한 바퀴에 짝수 번 들어가는 간격. 이음을 넘을 때 받침의
+/// 자리와 편위의 방향이 바뀌지 않는다.
+pub(super) fn round_the_circle(c: &Course, pitch: f64) -> f64 {
+    if WEB_LOOK || !c.closed_circuit() || c.length < 24. * pitch {
+        return pitch;
+    }
+    c.length / (2. * js::round(c.length / (2. * pitch)))
 }
 /// 이 노선의 가장 가까운 전주까지의 거리. 급한 곡선의 가운데 전주도 센다.
 pub fn from_mast(c: &Course, d: f64) -> f64 {
@@ -370,7 +380,8 @@ pub fn aerial_down(b: &Batch, a: f64, z: f64, axis: Axis, meets: [Option<f64>; 2
         upper: Vector3,
     }
     let c = b.course.clone();
-    let step = 5.;
+    // 약 5 m이고, 한 칸을 나누어떨어뜨린다.
+    let step = span(&b.course) / js::round(span(&b.course) / 5.);
     let point = |b: &Batch, run: &Run, d: f64| {
         // 선로가 끊긴 자리에서는 안쪽의 값을 쓴다.
         let own = axis(js::max(run.ends[0], js::min(run.ends[1], d)));
@@ -706,6 +717,17 @@ fn clip(b: &Batch, d: f64, p: &Overhead, arm: f64, height: f64) {
     b.box_(Mat::BASE, d, x, top, 0.112, 0.091, 0.16, SHADE);
     b.box_(Mat::BASE, d, arm, height, 0.112, 0.1, 0.13, SHADE);
 }
+/// 전주 기초의 밑. 승강장 바깥에 서는 전주는 땅까지 내린다. 용답에서는 기초가 승강장 벽의 중간에 떠 있었다.
+/// 땅이 이보다 깊으면 역이 고가이므로 그대로 둔다. 깊이는 추정이다.
+fn footing(c: &Course, d: f64, x: f64, bottom: f64) -> f64 {
+    const DEEP: f64 = 5.;
+    let st = c.nearest(d);
+    if WEB_LOOK || st.absent || js::abs(st.d - d) > platform_reach(c, st, d - st.d) {
+        return bottom;
+    }
+    let ground = rail_street(c, d, x, bottom);
+    if ground < bottom && ground > -DEEP { ground - 0.3 } else { bottom }
+}
 #[allow(clippy::too_many_arguments)]
 fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: bool, finish: u32, angle: u32) {
     let leg = if metro { 0.127 } else { 0.174 };
@@ -718,6 +740,7 @@ fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: boo
         }
     } else {
         let bottom = if b.course.line.code.starts_with("K1") { -0.81 } else { -0.399 };
+        let bottom = footing(&b.course, d, x, bottom);
         b.box_(Mat::CEMENT, d, x, (0.591 + bottom) / 2., 0.72, 0.591 - bottom, 0.8, 0xb7b4a6);
     }
     b.box_(Mat::BASE, d, x, 0.617, 0.62, 0.09, 0.6, SHADE);
@@ -1133,6 +1156,19 @@ pub fn support_beside(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right
         from = next;
     }
 }
+/// 그려진 측선을 밟지 않는 가장 가까운 전주 자리. 서울역과 남영 사이에서는 기초가 옆 측선의 레일을 끊고 섰다.
+/// `side`는 선로의 바깥쪽이고, `taken`은 다른 까닭으로 설 수 없는 자리다. 빈자리가 없으면 그대로 둔다.
+fn off_sidings(c: &Course, d: f64, rails: &[f64], x: f64, side: f64, taken: &dyn Fn(f64) -> bool) -> f64 {
+    const STEP: f64 = 0.25;
+    if !on_siding(c, d, x) {
+        return x;
+    }
+    let free = |x: &f64| {
+        rails.iter().all(|r| js::abs(r - x) >= 2.3) && !on_siding(c, d, *x) && !taken(*x) && road_beside(c, d, *x).is_none() && mains_beside(c, d, *x).is_none()
+    };
+    let between = |x: f64| rails.iter().any(|r| (r - x) * side > 0.);
+    js::through(1., 40., 1.).flat_map(|k| [x - side * k * STEP, x + side * k * STEP]).filter(|x| !between(*x)).find(free).unwrap_or(x)
+}
 /// Where the outer mast at `x` of a portal over `rails` has to stand to be off the roads of the
 /// intercity trains, `express`: the nearest place that also leaves room beside all the other roads,
 /// `level`, and if there is one off the side tracks too. Between two roads it may stand closer to both.
@@ -1257,6 +1293,8 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
                 *x += side * 0.25;
             }
         }
+        let taken = |x: f64| express.iter().chain(&bay).any(|r| js::abs(r - x) < 2.2) || spur_beside(&c, d, x);
+        (left, right) = (off_sidings(&c, d, rails, left, -1., &taken), off_sidings(&c, d, rails, right, 1., &taken));
     }
     let station = c.nearest(d);
     if let Some(deck) = crossing(&c) {
@@ -1291,15 +1329,26 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
                 // The two skewed spans of the Yongsan flyover carry the lower
                 // contact wires on channels bolted to their girder flanges.
                 if north >= 521. && north <= 545. || north >= 551. && north <= 572. {
-                    let (lo, hi) = (live[0] - 2.4, live[live.len() - 1] + 2.4);
-                    b.box_(Mat::BASE, d, (lo + hi) / 2., 6.44, hi - lo, 0.197, 0.261, SHADE);
-                    for q in [-0.56, 3.78] {
-                        let top = 30.86 - y;
-                        b.box_(Mat::BASE, d, q, (6.44 + top) / 2., 0.142, top - 6.44, 0.17, ZINC);
-                        b.box_(Mat::BASE, d, q, top - 0.32, 0.371, 0.098, 0.36, SHADE);
-                    }
-                    for &q in &live {
-                        suspension(b, d, q, if q < (lo + hi) / 2. { -1. } else { 1. }, 6.36, None);
+                    // 벽과 만나면 가로보는 벽의 옆면에서 끝난다. 벽 사이마다 따로 놓인 것으로 추정했다.
+                    let walls = walls_across(&c, d);
+                    let (first, last) = (live[0] - 2.4, live[live.len() - 1] + 2.4);
+                    let mut from = first;
+                    for [end, next] in walls.into_iter().filter(|w| w[1] > first && w[0] < last).chain([[last, last]]) {
+                        let (lo, hi) = (from, end);
+                        from = next;
+                        let group: Vec<f64> = live.iter().copied().filter(|q| *q > lo && *q < hi).collect();
+                        if group.is_empty() {
+                            continue;
+                        }
+                        b.box_(Mat::BASE, d, (lo + hi) / 2., 6.44, hi - lo, 0.197, 0.261, SHADE);
+                        for q in [-0.56, 3.78].into_iter().filter(|q| *q > lo + 0.2 && *q < hi - 0.2) {
+                            let top = 30.86 - y;
+                            b.box_(Mat::BASE, d, q, (6.44 + top) / 2., 0.142, top - 6.44, 0.17, ZINC);
+                            b.box_(Mat::BASE, d, q, top - 0.32, 0.371, 0.098, 0.36, SHADE);
+                        }
+                        for q in group {
+                            suspension(b, d, q, if q < (lo + hi) / 2. { -1. } else { 1. }, 6.36, None);
+                        }
                     }
                 }
                 return;

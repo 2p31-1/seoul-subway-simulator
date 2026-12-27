@@ -1,8 +1,10 @@
 //! src/scene/stations/yangchon.ts
+use crate::scene::props::Lod;
+use crate::scene::props::priority_models_kr::hall_b::bronze_lane;
 use super::arex_parts::{Shed, cross_board, doorways};
 use super::goldline::door_marks;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::ROOF_DECK;
@@ -199,10 +201,17 @@ pub fn yangchon_station(s: &Shed) {
             b.box_(Mat::GLASS, gate + o * 1.62, room(deep), f + 1.2, 0.03, 2.4, 1.3, 0x8fbab0);
         }
         for i in (0..4).map(f64::from) {
+            // The two in the middle are one broad lane with bronze ends (32854, 45577).
+            if !WEB_LOOK && (i == 1. || i == 2.) {
+                continue;
+            }
             let d = gate - 1.7 + i * 1.13;
             b.box_(Mat::STEEL, d, room(1.5), f + 0.5, 1.35, 1., 0.2, 0xb9bdbf);
             b.box_(Mat::RUBBER, d, room(1.5), f + 1.02, 1.37, 0.05, 0.21, 0x26292c);
             b.box_(Mat::LIGHT, d, room(0.81), f + 0.82, 0.02, 0.1, 0.1, if i % 2. != 0. { 0x3fae66 } else { 0xc64336 });
+        }
+        if !WEB_LOOK {
+            bronze_lane(b, b.coord(gate, room(1.5), f), b.frame(gate).yaw + k * HALF * b.layout_sign(gate), Lod::Near);
         }
         b.face(labels.exterior, gate, room(deep + 0.26), f + 3.15, 3.1, 0.3, k * HALF, WHITE, 0.);
         // Square posts in white panels, with hazard stripes at the foot.
@@ -222,7 +231,7 @@ pub fn yangchon_station(s: &Shed) {
             let d = st.d + dir * t;
             let x = wall - k * 0.42;
             b.box_(Mat::PAINT, d, x, f + 2.42, 0.17, 0.72, 1.42, GOLD);
-            b.face(labels.name_for(k == st.side), d, x - k * 0.09, f + 2.42, 1.32, 0.64, -k * HALF, WHITE, 0.);
+            b.face(labels.name_for(k != st.side), d, x - k * 0.09, f + 2.42, 1.32, 0.64, -k * HALF, WHITE, 0.);
             for o in [-0.55, 0.55] {
                 b.box_(Mat::RUBBER, d + o, x, f + 3.45, 0.03, 1.4, 0.03, 0x2b2d2f);
             }

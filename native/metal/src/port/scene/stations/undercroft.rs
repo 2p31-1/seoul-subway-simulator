@@ -179,6 +179,16 @@ pub fn croft_bay(b: &Batch, st: &Platform, from: f64, to: f64, left: f64, right:
                 b.pole(Mat::PAINT, d, x, (UNDER + f) / 2., size / 2., h, pier);
                 b.pole(Mat::PAINT, d, x, f + 2.05, size / 2. + 0.012, 0.22, band.unwrap_or(pier));
                 b.pole(Mat::RUBBER, d, x, f + 0.09, size / 2. + 0.012, 0.18, 0x2e2c2b);
+                if cell.is_some() {
+                    // Small floodlights on arms, high on the columns of Baengma, and no
+                    // strips in the ceiling (353, 46467). The height is an estimate.
+                    for s in [-1., 1.] {
+                        let at = x + s * (size / 2. + 0.2);
+                        b.box_(Mat::STEEL, d, x + s * (size / 2. + 0.06), f + 3.6, 0.14, 0.04, 0.04, 0x8d9295);
+                        b.box_(Mat::STEEL, d, at, f + 3.6, 0.2, 0.06, 0.28, 0xb9bdbf);
+                        b.box_(Mat::LAMP, d, at, f + 3.56, 0.17, 0.03, 0.24, 0xfff4de);
+                    }
+                }
                 continue;
             }
             b.box_(Mat::BASE, d, x, (UNDER + f) / 2., size, h, size, pier);
@@ -188,11 +198,12 @@ pub fn croft_bay(b: &Batch, st: &Platform, from: f64, to: f64, left: f64, right:
             }
         }
     }
-    for &k in if flat.is_none() {
-        &[-0.62, 0.62][..]
-    } else {
-        &[-0.72, -0.26, 0.26, 0.72]
-    } {
+    let strips: &[f64] = match flat {
+        _ if cell.is_some() => &[],
+        None => &[-0.62, 0.62],
+        Some(_) => &[-0.72, -0.26, 0.26, 0.72],
+    };
+    for &k in strips {
         let x = mid + k * w;
         b.sweep(
             Mat::LAMP,

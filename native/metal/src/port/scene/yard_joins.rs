@@ -8,7 +8,7 @@ use super::mapped_roads::on_map;
 use super::rail_ground::bank_foot;
 use super::siding_map::{span_of, spans};
 use super::sidetrack_support::wire_fed;
-use super::turnout::rail_centre;
+use super::turnout::{junction, rail_centre};
 use super::verge::verge_land;
 use super::wayside::road_axes;
 use super::yongsan_north_yard::yongsan_north_axes;
@@ -456,6 +456,19 @@ fn beds(decks: &[[f64; 2]], from: f64, to: f64) -> Vec<([f64; 2], bool)> {
     let pieces = cuts.windows(2).filter(|w| w[1] - w[0] > 0.01);
     pieces.map(|w| ([w[0], w[1]], decks.iter().any(|[a, z]| (*a..=*z).contains(&((w[0] + w[1]) / 2.))))).collect()
 }
+/// 침목의 반길이.
+const TIE: f64 = 1.235;
+/// 본선에 붙는 끝의 분기기: 갈라지기 시작하는 자리와, 크로싱을 지나 벌어진 자리. `road`는 본선의 자리다.
+fn switch_of(join: &Join, road: &dyn Fn(f64) -> f64) -> Option<[f64; 2]> {
+    if !join.merges {
+        return None;
+    }
+    let [first, last] = span(join);
+    let (toe, dir) = if join.meets[1] { (first, 1.) } else { (last, -1.) };
+    let apart = |d: &f64| (join_offset(join, *d) - road(*d)) * join.side > 1.7;
+    let heel = js::through(1., js::min(60., last - first), 0.5).map(|u| toe + dir * u).find(apart)?;
+    Some([toe, heel])
+}
 /// 지도의 측선이 까는 자갈 윗면의 반너비(sidetrack_support.rs `STONE_WIDTH`).
 const BROAD: f64 = super::sidetrack_support::STONE_WIDTH / 2.;
 /// 이음의 자갈이 `d`에서 그 너비에 다다른 몫. 이어지는 끝에서 1이고 3 m 앞에서 0이다. 길이는 추정이다.
@@ -478,12 +491,14 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         let rise = |d: f64| rise_at(&c, &join, d);
         let height = |d: f64, _x: f64, y: f64| y + rise(d);
         // One bed as far as the running road, on a bank or wall down to the ground.
-        let edge = |d: f64| x(d) + join.side * 2.44;
+        // 측선에 이어지는 끝에서는 둑의 어깨도 측선의 노반만큼 좁아진다.
+        let bank = |d: f64| 2.44 - (2.44 - BROAD) * broadened(&join, d);
+        let edge = |d: f64| x(d) + join.side * bank(d);
         let road = |d: f64| edge_road(&c, d, join.side);
         let near = |d: f64| road(d) + join.side * 1.6;
         // The bed goes up and down with the siding. A slope fills the room beside the running road.
         let falls = c.line.shared;
-        let inner = |d: f64| if falls && (x(d) - near(d)) * join.side > 2.44 { x(d) - join.side * 2.44 } else { near(d) };
+        let inner = |d: f64| if falls && (x(d) - near(d)) * join.side > 2.44 { x(d) - join.side * bank(d) } else { near(d) };
         let bed = |inner: &dyn Fn(f64) -> f64, outer: &dyn Fn(f64) -> f64, drop: &dyn Fn(f64, f64) -> f64| {
             let centre = |d: f64| (outer(d) + inner(d)) / 2.;
             let half = |d: f64| js::max(0.02, (outer(d) - inner(d)).abs() / 2.);
@@ -514,15 +529,29 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         // 잘린 단면으로 드러나지 않게 한다.
         let stone = |d: f64, x: f64, y: f64| {
             let full = if js::abs(js::abs(x) - BROAD) < 1e-6 { mix(y, -0.253, broadened(&join, d)) } else { y };
-            height(d, x, full)
+            height(d, x, full) - if d < first || d > last { 0.015 } else { 0. }
         };
+        // 이음은 달리는 선로에, 측선의 노반은 제 방향에 직각으로 끝난다. 비스듬한 만큼 바깥 모서리가 벌어지므로
+        // 자갈을 측선의 노반 속으로 더 넣는다. 윗면은 겹쳐 떨리지 않게 조금 낮다.
+        let lean = |at: f64, inward: f64| (x(at + inward * 0.5) - x(at)) / (inward * 0.5);
+        let (head, tail) = (lean(first, 1.), lean(last, -1.));
+        let run = |d: f64| if d < first { x(first) + head * (d - first) } else if d > last { x(last) + tail * (d - last) } else { x(d) };
+        let past = |lean: f64| 0.05 + BROAD * js::abs(lean);
+        let start = if join.meets[0] && from <= first { from - past(head) } else { from };
+        let end = if join.meets[1] && to >= last { to + past(tail) } else { to };
         let slope = |x: f64| -0.56 + (2.13 - x) / (2.13 - 1.41) * (0.56 - 0.258);
         let (under, brink) = (slope(BROAD + 0.02), slope(BROAD));
         let profile = [
             P(-2.13, -0.56), P(-BROAD - 0.02, under), P(-BROAD, brink), P(-1.41, -0.258),
             P(1.41, -0.258), P(BROAD, brink), P(BROAD + 0.02, under), P(2.13, -0.56),
         ];
-        b.sweep_with(ballast(&b.kit), from, to, &profile, 0xaba08f, 1.8, 1.28, Sweep { shift: Some(&x), height: Some(&stone), ..Sweep::default() });
+        let form = || Sweep { shift: Some(&run), height: Some(&stone), ..Sweep::default() };
+        // 넘친 몫은 따로 놓아, 이음의 끝에서 윗면이 꺾인다.
+        for [u, v] in [[start, from], [from, to], [to, end]] {
+            if v - u > 0.001 {
+                b.sweep_with(ballast(&b.kit), u, v, &profile, 0xaba08f, 1.8, 1.28, form());
+            }
+        }
         for q in [-g, g] {
             let web = [
                 P(q - 0.067, -0.163),
@@ -541,11 +570,22 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
             let d = i * 0.625;
             i += 1.;
             let q = x(d);
-            if (q - road(d)).abs() < 1.3 {
+            let off = (q - road(d)) * join.side;
+            if off < 2. * TIE && join.merges && !WEB_LOOK {
+                // 분기기에서는 본선의 침목이 옆 선로의 바깥 레일 밑까지 길다.
+                if off > 0.12 {
+                    b.box_(Mat::SLEEPER, d, road(d) + join.side * (TIE + off / 2.), -0.2445 + rise(d), off, 0.18, 0.26, 0x8c857a);
+                }
+                continue;
+            }
+            if off.abs() < 1.3 {
                 continue;
             }
             let yaw = js::atan((x(d + 0.3) - x(d - 0.3)) / 0.6);
             b.box_r(Mat::SLEEPER, d, q, -0.2445 + rise(d), 2.47, 0.18, 0.26, 0x8c857a, -yaw, 0., 0.);
+        }
+        if let Some([toe, heel]) = switch_of(&join, &road).filter(|[toe, _]| !WEB_LOOK && (a..z).contains(toe)) {
+            junction(b, toe, heel, &road, &x);
         }
         if !join.wired {
             continue;
@@ -572,6 +612,24 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 본선에 붙는 끝에서 갈라지기 시작하고, 두 레일이 엇갈리는 1.43 m를 지나서 끝난다.
+    #[test]
+    fn a_joining_siding_has_its_switch_at_the_running_road() {
+        for (points, meets, toe) in [
+            (vec![[0., -6.], [30., -3.], [46., 0.]], [true, false], 46.),
+            (vec![[10., 4.3], [26., 6.], [60., 9.]], [false, true], 10.),
+        ] {
+            let road = if toe == 46. { 0. } else { 4.3 };
+            let side = if toe == 46. { -1. } else { 1. };
+            let mut join = Join { points, rise: [0., 0.], side, merges: true, meets, wired: false, decks: vec![] };
+            let [start, end] = switch_of(&join, &|_| road).unwrap();
+            assert_eq!(start, toe);
+            assert!((join_offset(&join, end) - road).abs() > 1.5 && (end - start).abs() < 30., "{start} {end}");
+            join.merges = false;
+            assert!(switch_of(&join, &|_| road).is_none());
+        }
+    }
 
     /// 측선에 이어지는 끝에서만 자갈이 넓어지고, 본선에 올라타는 끝은 그대로다.
     #[test]

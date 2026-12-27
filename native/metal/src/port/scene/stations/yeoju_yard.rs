@@ -8,6 +8,7 @@ use crate::course::Course;
 use crate::js;
 use crate::lines::smoothstep;
 use crate::material::Mat;
+use crate::scene::ballast::ballast;
 use crate::scene::geometry::{Batch, P, Sweep, WHITE};
 use crate::scene::rail_ground::bank_surface;
 use crate::scene::turnout::platform_access;
@@ -84,12 +85,13 @@ pub fn yeoju_yard(b: &Batch, a: f64, z: f64) {
     let [u, v] = clip(NEAR[0][0], NEAR[7][0]);
     if v - u > 0.1 {
         b.sweep_with(
-            Mat::STONE,
+            // 본선과 같은 자갈이다. 전의 그림은 주황빛이 돌았다.
+            ballast(&b.kit),
             u,
             v,
             &[P(-1.98, -0.56), P(-1.49, -0.254), P(1.49, -0.254), P(1.98, -0.56)],
-            0xada192,
-            1.6,
+            0xb9b2a4,
+            1.48,
             2.5,
             Sweep { shift: Some(&axis), ..Default::default() },
         );

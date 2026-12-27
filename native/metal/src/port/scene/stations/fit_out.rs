@@ -22,7 +22,7 @@ use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
-use crate::scene::platform_finish::{GLOSS_PAVING, floor_finish};
+use crate::scene::platform_finish::{GLOSS_PAVING, OWN_GLOW, floor_finish};
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
 use std::sync::Arc;
@@ -334,7 +334,7 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         let yaw = s * HALF;
         let detail = platform_details(route, id, if near { dir } else { -dir });
         let color = plan.color.or(detail.tile).or(survey.tile).unwrap_or(0xddd8d1);
-        let pale = tint(detail.ceiling.or(survey.ceiling).unwrap_or(0xd0cecb), 0.86);
+        let pale = tint(detail.ceiling.or(survey.ceiling).unwrap_or(0xd0cecb), 0.86 * OWN_GLOW);
         let white = tint(0xe9e8e4, 3.1);
         let side = Side { b, plan, line, x: &x, s, width, f, roof, end, bank, bays, inner: lane };
 
@@ -863,7 +863,7 @@ impl Side<'_> {
         }
         let across = |t: f64| if self.beside(t, MOUTH) { inner } else { deep };
         if let Some((u, edge, color)) = plan.middle {
-            let shade = tint(color, 0.8);
+            let shade = tint(color, 0.8 * OWN_GLOW);
             let v = deep - edge;
             let sheet = |(lo, hi): (f64, f64), l: f64, r: f64| {
                 b.sweep(Mat::LIGHT, lo, hi, &[P(x(l), roof - 0.004), P(x(r), roof - 0.004)], shade, 1., 2.1);
@@ -930,13 +930,13 @@ impl Side<'_> {
                         if plan.ceiling == Ceiling::Domes {
                             // Raised rings of two sizes alternate.
                             let r = if (i + js::round(u)) % 2. != 0. { 0.44 } else { 0.27 };
-                            for (k, h, c) in [(1., 0.012, tint(0xb3a78e, 0.86)), (0.72, 0.018, pale)] {
+                            for (k, h, c) in [(1., 0.012, tint(0xb3a78e, 0.86 * OWN_GLOW)), (0.72, 0.018, pale)] {
                                 plate(b, Mat::LIGHT, at(t), x(u), r * k, roof - h, c);
                             }
                             continue;
                         }
                         let p = |o: f64, q: f64, h: f64| b.coord(at(t) + o, x(u) + q, roof - h);
-                        for (e, h, c) in [(0.46, 0.012, tint(0xb3a482, 0.86)), (0.38, 0.018, pale)] {
+                        for (e, h, c) in [(0.46, 0.012, tint(0xb3a482, 0.86 * OWN_GLOW)), (0.38, 0.018, pale)] {
                             b.quad(Mat::LIGHT, p(-e, -e, h), p(e, -e, h), p(e, e, h), p(-e, e, h), c, 1.);
                         }
                     }
@@ -957,7 +957,7 @@ impl Side<'_> {
                 if self.beside(t, MOUTH) && u + 0.6 > inner {
                     continue;
                 }
-                b.box_(Mat::LIGHT, at(t), x(u), roof - 0.009, 1.18, 0.01, wide, tint(field, 0.8));
+                b.box_(Mat::LIGHT, at(t), x(u), roof - 0.009, 1.18, 0.01, wide, tint(field, 0.8 * OWN_GLOW));
             }
         }
         // Drums of polished steel, one between every three lights (#2038, #6117).
@@ -1298,7 +1298,7 @@ impl Side<'_> {
         for k in [-1., 1.] {
             for j in [-1., 1.] {
                 let t = k * (bank + j * 13.4 + if j > 0. { 0.7 } else { 0. });
-                b.box_(Mat::BUMPS, at(t), x((inner + width) / 2.), f + 0.013, width - inner - 0.2, 0.025, 0.3, WHITE);
+                b.box_(Mat::BUMPS, at(t), x((inner + width) / 2.), f + 0.0105, width - inner - 0.2, 0.025, 0.3, WHITE);
             }
         }
     }

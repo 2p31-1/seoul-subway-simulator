@@ -299,8 +299,8 @@ fn extensions(b: &Batch, st: &Platform, labels: &Signs, wall: f64, s: f64, f: f6
             b.box_(Mat::BASE, d, side, f + 2.846, 0.217, 0.122, 14., FRAME);
         }
         let mouth = d - dir * step * 8.18;
-        b.box_(Mat::RIBS, mouth, x(-2.083), f + 0.012, 5.73, 0.016, 0.28, 0xffffff);
-        b.box_(Mat::BUMPS, mouth, x(-4.86), f + 0.018, 0.41, 0.017, 0.34, 0xffffff);
+        b.box_(Mat::RIBS, mouth, x(-2.083), f + 0.0045, 5.73, 0.009, 0.28, 0xffffff);
+        b.box_(Mat::BUMPS, mouth, x(-4.86), f + 0.0105, 0.41, 0.017, 0.34, 0xffffff);
         b.box_(Mat::STEEL, mouth, x(0.035), f + 2.717, 0.172, 0.215, 2.32, FRAME);
         b.box_(Mat::LIGHT, mouth, x(-0.061), f + 2.68, 0.027, 0.121, 0.298, 0x359760);
     }
@@ -447,8 +447,8 @@ fn guide(b: &Batch, labels: &Signs, d: f64, x: f64, f: f64, s: f64, far: bool) {
 
 fn entrance(b: &Batch, labels: &Signs, d: f64, x: f64, s: f64, f: f64, dir: f64) {
     underpass_steps_facing(b, d, x, f, dir, STAIR_HALF);
-    b.box_(Mat::BUMPS, d - dir * 7.33, x, f + 0.014, 2.18, 0.025, 0.4, 0xffffff);
-    b.box_(Mat::RIBS, d - dir * 7.73, x - s * 0.93, f + 0.015, 1.71, 0.024, 0.3, 0xffffff);
+    b.box_(Mat::BUMPS, d - dir * 7.33, x, f + 0.0105, 2.18, 0.025, 0.4, 0xffffff);
+    b.box_(Mat::RIBS, d - dir * 7.73, x - s * 0.93, f + 0.0045, 1.71, 0.009, 0.3, 0xffffff);
     for o in [-1., 1.] {
         let q = x + o * 1.095;
         b.sweep(
@@ -553,7 +553,7 @@ fn lift(b: &Batch, d: f64, x: f64, f: f64, o: f64) {
             b.box_(Mat::STEEL, d + k * 1.241, x, f + 3.024 + j * 0.074, 1.27, 0.039, 0.035, 0x96a29d);
         }
     }
-    b.box_(Mat::BUMPS, d - o * 1.625, x, f + 0.014, 1.32, 0.026, 0.324, 0xffffff);
+    b.box_(Mat::BUMPS, d - o * 1.625, x, f + 0.0105, 1.32, 0.026, 0.324, 0xffffff);
 }
 
 // The two Line 9 transfer vestibules open directly off the platform.
@@ -649,9 +649,9 @@ fn hall(b: &Batch, labels: &Signs, d: f64, wall: f64, s: f64, f: f64, pitch: f64
                 );
             }
         }
-        b.box_(Mat::PAINT, sign, x(-1.805), f + 0.009, 3.61, 0.009, 0.109, 0x399964);
-        b.box_(Mat::PAINT, sign - dir * 23., x(-3.66), f + 0.009, 0.135, 0.009, 46., 0x399964);
-        b.box_(Mat::PAINT, sign - dir * 3.1, x(-3.13), f + 0.009, 0.134, 0.009, 6.1, 0x399964);
+        b.box_(Mat::PAINT, sign, x(-1.805), f + 0.004, 3.61, 0.009, 0.109, 0x399964);
+        b.box_(Mat::PAINT, sign - dir * 23., x(-3.66), f + 0.004, 0.135, 0.009, 46., 0x399964);
+        b.box_(Mat::PAINT, sign - dir * 3.1, x(-3.13), f + 0.004, 0.134, 0.009, 6.1, 0x399964);
     }
 }
 
@@ -685,7 +685,7 @@ fn passage(b: &Batch, d: f64, wall: f64, s: f64, f: f64) {
         }
     }
     let start = d - dir * 8.5;
-    b.box_(Mat::BUMPS, start + dir * 0.49, centre, f + 0.012, 3.97, 0.021, 0.39, 0xffffff);
+    b.box_(Mat::BUMPS, start + dir * 0.49, centre, f + 0.0105, 3.97, 0.021, 0.39, 0xffffff);
     b.box_(Mat::STEEL, start, centre, f + 2.526, 4.45, 0.492, 0.281, 0x818681);
     for idx in 0..20 {
         let j = idx as f64;

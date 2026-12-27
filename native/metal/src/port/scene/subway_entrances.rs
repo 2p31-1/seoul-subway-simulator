@@ -1,4 +1,5 @@
 //! src/scene/subway-entrances.ts
+use crate::scene::props::priority_models_kr;
 use super::stations::line2_exits::{at_viaduct_stairs, more_entrances, viaduct_stairs};
 use super::stations::line2_houses::bridge_flights;
 use super::stations::line2_mouths::{hood_roof, lining, own_hood, shelter_plate};
@@ -113,7 +114,7 @@ pub fn at_entrance(x: f64, z: f64, radius: f64) -> bool {
             || super::stations::kw_ui::in_house(e, u, v, radius)
             || super::stations::maglev_exit::on_court(e, u, v, radius)
     });
-    inside || at_street_lift(x, z, radius) || at_viaduct_stairs(x, z, radius)
+    inside || at_street_lift(x, z, radius) || at_viaduct_stairs(x, z, radius) || super::stations::line2_frame::at_shoe_shops(x, z, radius) || super::stations::line2_sindorim::at_garden_front(x, z, radius) || super::stations::stair_plots::at_stairs(x, z, radius)
 }
 /// 출구에서 곧장 걸어 나오는 길. 보도를 가로막는 지붕 달린 정류장은 여기에 세우지 않는다.
 pub fn before_entrance(x: f64, z: f64, radius: f64) -> bool {
@@ -208,7 +209,8 @@ fn sill(e: &Entry, raised: bool) -> f64 {
     let steps = exit_form(e).steps;
     match steps > 0. {
         true => steps * RISER + 0.02,
-        false if e.curb && !raised => 0.52,
+        // 앞바닥이 없으면 이 턱을 비탈로 받아 줄 데가 없다(개화산 1, 노원 3).
+        false if e.curb && !raised && e.apron[2] > 0.3 => 0.52,
         false => 0.12,
     }
 }
@@ -224,7 +226,7 @@ pub fn threshold_if(land: &(impl Land + ?Sized), e: &Entry, dug: bool) -> Option
 }
 /// Entrances that other modules build whole.
 fn elsewhere(e: &Entry) -> bool {
-    yongdap_doors(e.station) || super::stations::house_doors_korail::own(e) || super::stations::house_doors_rest::own(e) || viaduct_stairs(e.station, e.exit) || bridge_flights(e.station, e.exit) || super::stations::maglev_exit::porch(e)
+    yongdap_doors(e.station) || super::stations::house_doors_korail::own(e) || super::stations::house_doors_rest::own(e) || viaduct_stairs(e.station, e.exit) || bridge_flights(e.station, e.exit) || super::stations::line2_sindorim::garden_door(e.station, e.exit) || super::stations::maglev_exit::porch(e)
 }
 /// Whether an entrance is built here, and not as a part of a station.
 pub fn opens(land: &(impl Land + ?Sized), line: &str, e: &Entry) -> bool {
@@ -311,8 +313,9 @@ fn up_to_pavement(land: &(impl Land + ?Sized), e: &Entry, level: f64, ahead: f64
 /// 발자국 밖의 가까운 보도가 땅보다 이만큼까지 높으면 출구를 그 높이에 세운다. 고도 자료로는 도로와 출구의
 /// 땅이 1 m 안팎으로 비슷한데, 앱의 도로가 옆의 땅보다 3~4 m 높게 놓인 곳이 있다(강일, 금호 2, 독립문 4).
 const HIGH_STREET: f64 = 4.2;
-/// 그런 보도를 입구에서 찾는 거리.
+/// 그런 보도를 입구에서 찾는 거리. 천왕 3번은 보도가 조금 더 멀고, 다른 쪽으로도 걸어 나갈 길이 없다.
 const NEAR_STREET: f64 = 4.;
+const FAR_STREET: f64 = 5.5;
 /// 보도가 입구 가까이에 있으나 걸어서 오르지 못할 만큼 높은 곳. 땅 자료의 비탈 밑에 선 출구들이다(노량진 5, 사당 7).
 fn beside_high_street(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Option<(f64, [f64; 4])> {
     if plain_halls() || matches!(exit_shape(e).shape, Shape::Lean(_)) {
@@ -326,7 +329,8 @@ fn beside_high_street(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Opti
     let (front, edge) = (-e.length / 2., e.width / 2.);
     let middle = front - LANDING / 2.;
     let ways = [([0., front], [0., -1.]), ([-edge, front], [0., -1.]), ([edge, front], [0., -1.]), ([-edge, middle], [-1., 0.]), ([edge, middle], [1., 0.])];
-    let found = ways.into_iter().filter_map(|(from, out)| meet(&paving, from, out, NEAR_STREET).map(|[d, top]| (d, top, out)));
+    let near = if (e.station, e.exit) == ("천왕", "3") { FAR_STREET } else { NEAR_STREET };
+    let found = ways.into_iter().filter_map(|(from, out)| meet(&paving, from, out, near).map(|[d, top]| (d, top, out)));
     let (d, top, out) = found.min_by(|a, b| a.0.total_cmp(&b.0))?;
     if !(COVER..HIGH_STREET).contains(&(top - high)) {
         return None;
@@ -391,11 +395,12 @@ fn joined(land: &(impl Land + ?Sized), e: &Entry, high: f64, y: f64) -> (Option<
     (to_street, beside)
 }
 /// 옆 보도로 나가는 길의 양옆을 둘레의 바닥까지 비탈로 메운다. `line`은 길을 따라 적은 자리와 입구 쪽, 바깥쪽 가장자리의
-/// 높이다. 사진의 출구 둘레에는 이런 턱이 없다. 비탈의 길이는 추정이고, 높은 턱은 벽으로 남긴다.
-pub(super) fn shoulders(line: &[[f64; 3]], ground: &dyn Fn(f64, f64) -> f64, front: f64) -> Vec<[[f64; 3]; 4]> {
+/// 높이다. 사진의 출구 둘레에는 이런 턱이 없다. 비탈의 길이는 추정이고, 높은 턱은 벽으로 남긴다. 입구 앞에 계단이 있으면
+/// (`stepped`) 앞쪽은 메우지 않는다. 비탈이 계단의 모서리를 덮는다(신방화 3, 이수 10).
+pub(super) fn shoulders(line: &[[f64; 3]], ground: &dyn Fn(f64, f64) -> f64, front: f64, stepped: bool) -> Vec<[[f64; 3]; 4]> {
     const HIGH: f64 = 0.8;
     let mut out = vec![];
-    for (v, way, k) in [(front, 1., 1), (front - LANDING, -1., 2)] {
+    for (v, way, k) in [(front, 1., 1), (front - LANDING, -1., 2)].into_iter().take(if stepped { 1 } else { 2 }) {
         let drop = |p: &[f64; 3]| p[k] - ground(p[0], v);
         let foot = |p: &[f64; 3]| {
             let v = v + way * js::max(0.3, js::min(2.4, drop(p) * 5.));
@@ -675,6 +680,12 @@ pub(super) fn pave(b: &Batch, tone: u32, [p, q, r, s]: [Vector3; 4]) {
     }
 }
 
+/// Dark pillars beside the stairs that do not replace the board on the canopy
+/// (Incheon Line 1).
+fn brow(e: &Entrance) -> bool {
+    !crate::material::WEB_LOOK && matches!((e.station, e.exit), ("부평시장", "2") | ("인천시청", "4") | ("지식정보단지", "4"))
+}
+
 pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
     let Some(entries) = TILES.get(&tile) else { return };
     for &e in entries {
@@ -708,12 +719,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let around = |u: f64, v: f64| js::max(earth(u, v), land.paving(x + c * u + s * v, z - s * u + c * v));
         let Some(floor) = exit_floor(land, e) else { continue };
         let landing = floor.apron.flat;
-        // What the things of an exit stand on, 5 cm below the top of its paving.
-        let ground = |u: f64, v: f64| match landing {
-            Some(h) => h,
-            None if floor.apron.court || plain_halls() => earth(u, v),
-            None => floor.paving(u, v).unwrap_or_else(|| floor.level(u, v)) - 0.05,
-        };
+        let ground = |u: f64, v: f64| floor.footing(u, v);
         let form = exit_form(e);
         let stepped = form.steps > 0.;
         let y = high + sill(e, raised.is_some());
@@ -826,7 +832,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             // The faces of the paving look away from it, on either hand.
             let edge_of = |near: bool, from: Vector3, to: Vector3| if (side > 0.) == near { hem(to, from) } else { hem(from, to) };
             let slopes = |line: &[[f64; 3]]| {
-                for q in shoulders(line, &|u, v| ground(u, v) - y, front) {
+                for q in shoulders(line, &|u, v| ground(u, v) - y, front, stepped) {
                     pave(b, tone, q.map(|[u, h, v]| point(u, h, v)));
                 }
             };
@@ -1059,7 +1065,10 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             iron_rail(b, e, &site);
         }
         let fascia = form.cap.then(|| cap_roof(b, e, &site));
-        if super::stations::k3_survey::own_roof(e) {
+        let modelled = priority_models_kr::has_roof(e.station, e.exit);
+        if modelled {
+            priority_models_kr::exit_roof(b, e.station, e.exit, point(0., 0., front), yaw + js::PI);
+        } else if super::stations::k3_survey::own_roof(e) {
             super::stations::k3_survey::roof(b, e, &site);
         } else if let Some(kind) = hooded {
             hood_roof(b, e, &site, kind);
@@ -1122,7 +1131,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         }
         if let Some(pole) = kind.pole {
             let name = format!("Seoul exit {}{}", if canopy && !form.flare { "pole " } else { "" }, e.node);
-            if exit_pole(b, e, &site, pole, &name) && (!canopy || kind.bare || form.flare || super::stations::k3_survey::own_roof(e)) {
+            if exit_pole(b, e, &site, pole, &name) && !brow(e) && (!canopy || modelled || kind.bare || form.flare || super::stations::k3_survey::own_roof(e)) {
                 continue;
             }
         }
@@ -1168,6 +1177,12 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                         title(e.station, 170., 33., 38., 200., white);
                         title(e.en, 350., 34., 18., 130., white);
                         title(e.exit, 478., 33., 42., 50., white);
+                    } else if plate.square {
+                        p.set_fill_style(hex(yellow));
+                        p.fill_rect(40., 12., 44., 40.);
+                        title(e.exit, 62., 33., 32., 40., 0x26282b);
+                        title(e.station, 234., 33., 36., 170., white);
+                        title(e.en, 384., 34., 17., 118., white);
                     } else {
                         let (ko, en) = super::stations::kw_gimpo::way_name(e).unwrap_or((e.station, e.en));
                         title(ko, 170., 33., 40., 250., white);

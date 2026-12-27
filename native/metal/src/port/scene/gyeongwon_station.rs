@@ -121,7 +121,7 @@ fn stair(b: &Batch, st: &Platform, x: f64, f: f64, dir: f64, labels: &Signs) {
         }
     }
     let d = cap - dir * (length + 1.12);
-    b.box_(Mat::BUMPS, d, x, f + 0.021, 2.24, 0.038, 0.41, 0xffffff);
+    b.box_(Mat::BUMPS, d, x, f + 0.0105, 2.24, 0.038, 0.41, 0xffffff);
     b.box_(Mat::BASE, d, x, f + 2.55, 2.53, 0.65, 0.15, 0x162434);
     b.face(labels.exit, d - dir * 0.082, x, f + 2.55, 2.46, 0.61, if dir > 0. { 0. } else { PI }, 0xffffff, 0.);
     for s in [-1., 1.] {
@@ -629,7 +629,7 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
                 Mat::BUMPS,
                 p,
                 q,
-                &[P(-0.15, f + 0.012), P(0.15, f + 0.012)],
+                &[P(-0.15, f + 0.0105), P(0.15, f + 0.0105)],
                 0xeec546,
                 0.6,
                 2.,

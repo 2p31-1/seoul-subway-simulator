@@ -106,7 +106,7 @@ const CROWN: f64 = 3.32;
 
 pub fn board(e: &Entrance, kit: Kit) -> Board {
     let front = -e.length / 2.;
-    let hung = Board { h: 2.44, v: front + 0.34, width: e.width * 0.74, height: 0.34, size: [512., 64.], back: true, blue: true };
+    let hung = Board { h: 2.44, v: front + 0.34, width: e.width * 0.74, height: 0.34, size: [512., 64.], back: true, blue: true, square: false };
     match kit {
         Kit::Pale => Board { h: 3.02, v: front - 0.02, width: 2.4, height: 0.3, ..hung },
         Kit::Pipes => Board { v: front + 0.5, ..hung },

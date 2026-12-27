@@ -19,7 +19,7 @@ use super::stations::houses::station_house;
 use super::stations::line34_boards::{hub_board, paint_hub_board};
 use super::stations::line34_props::blue_strips;
 use super::stations::platform_charts::{self, Charts, GUIDE, NETWORK, SCREEN, SOS};
-use super::station_plaques::{airport_diagram, column_plaque, spread, station_plaque, Panel};
+use super::station_plaques::{butterfly_stop, airport_diagram, column_plaque, spread, station_plaque, Panel};
 use super::stop_guide::{stop_display, stop_guide_state, stop_plate, StopGuideState};
 use crate::canvas::canvas_map;
 use crate::canvas::{css, hex, Align, Baseline, Font, Ink, Outline, Pen, Stack};
@@ -30,6 +30,7 @@ use crate::lines::{main_code, Line, Network, Stop};
 use crate::material::{mat, Side, Surfaces};
 use crate::operators::{self, Operator, Slot};
 use crate::seoul::ko::sign_text;
+use crate::seoul::track_spacing::loop_station;
 use crate::scene::lane_station::lane_at;
 use crate::texture::Texture;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -189,6 +190,10 @@ pub struct Signs {
     pub warning: Option<SignKey>,
     /// Notice on the screen doors.
     pub caution: Option<SignKey>,
+    /// Small print on the waist strip of the screen doors of Lines 7 and 8.
+    pub rush: Option<SignKey>,
+    /// Round arrows on the left and the right leaf.
+    pub slide: Option<[SignKey; 2]>,
     pub store: Option<SignKey>,
     pub mall: Option<SignKey>,
     pub ads: [SignKey; 4],
@@ -1082,6 +1087,31 @@ impl Art {
         self.text(p, "발빠짐 주의!", 312., 48., 54., hex(0xf7cf55), 310., BOLD);
         self.text(p, "Watch your step", 312., 97., 28., IVORY, 280., Type { weight: 550, latin: true, ..BOLD });
     }
+    /// Line of small print with two red signs and a yellow one on the doors of
+    /// Lines 7 and 8 (5456, 5614, 1300).
+    fn rush(&self, p: &Pen, ground: Option<u32>) {
+        if let Some(ground) = ground {
+            p.set_fill_style(hex(ground));
+            p.fill_rect(0., 0., 960., 96.);
+        }
+        self.text(p, "무리한 승하차는 안전사고를 유발할 수 있습니다.", 330., 49., 36., IVORY, 620., BOLD);
+        for (x, strokes) in [(714., "M704 60L724 36M706 38L722 58"), (796., "M786 62L796 34L806 62M784 46H808")] {
+            p.set_fill_style(hex(0xc9343a));
+            p.begin_path();
+            p.arc(x, 48., 34., 0., 2. * js::PI);
+            p.fill();
+            p.set_fill_style(IVORY);
+            p.begin_path();
+            p.arc(x, 48., 25., 0., 2. * js::PI);
+            p.fill();
+            p.set_stroke_style(hex(0x2a2d30));
+            p.set_line_width(6.);
+            p.stroke_path(&Outline::svg(strokes));
+        }
+        p.set_fill_style(hex(0xf0c22e));
+        p.fill_path(&Outline::svg("M842 80L880 14L918 80Z"));
+        self.text(p, "!", 880., 58., 46., hex(0x24272c), 26., BOLD);
+    }
     fn tower_ad(&self, p: &Pen) {
         poster(p, 0);
         p.set_fill_style(hex(0x04345d));
@@ -1129,11 +1159,12 @@ impl Maker<'_> {
         let code = art.code();
         let window = art.line.code == "K3" && code == "335" || art.ko.unseo || art.line.code == "Kp" || art.plaque.as_ref().is_some_and(|p| p.edge.is_none());
         let cut = match id {
-            "warning" | "caution" | "disc-prev" | "disc-next" | "lift-name" | "arrival-sticker" | "verse" | "screen" | "farScreen" => true,
+            "warning" | "caution" | "rush-film" | "slide-left" | "slide-right" | "disc-prev" | "disc-next" | "lift-name" | "arrival-sticker" | "verse" | "screen" | "farScreen" => true,
             "stop" => code == "P144-1",
             "roof-name" => matches!(code, "115" | "P171" | "P174"),
             "exterior" => art.line.code == "K7" && code == "728" || station_house(&art.line.code, code) || cheongnyangni(&art.line.code, code) || art.line.code == "Kd" && plain_face(code) || art.line.code == "Kh" && ky_face(code) || matches!(&*art.line.code, "Kk" | "Kp") || arex_shed(&art.line.code, code) || yongdap_name(&art.line.code, code),
             "name" | "reverse" | "name-inner" | "reverse-inner" => window || art.line.code == "K2" && code == "237",
+            "column" | "column-back" => butterfly_stop(&art.line, &art.st),
             _ => false,
         };
         let clear = id == "glass-word" || art.ko.flush.is_some() && (id.starts_with("header") || id.starts_with("farHeader"))
@@ -1268,6 +1299,11 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     };
     let opposite = match nine {
         Some(n) => n.opposite,
+        // No train comes the other way round the loop of Line 6, so the wall on the left
+        // names the next stop as well, on its right (3624, 24999).
+        None if route == "K6" && loop_station(code) => {
+            m.make("reverse", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.prev.as_ref(), a.next.as_ref()))
+        }
         None => m.make("reverse", board_size, PLAIN, |a, p| a.name(p, a.direction, a.next.as_ref(), a.prev.as_ref())),
     };
     let north = st.outside && (route.starts_with("Kc") || route.starts_with("Kf"));
@@ -1280,7 +1316,9 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let hung = korail && st.outside && st.layout.as_deref() != Some("island") && (["K1", "K4", "Kc", "Kf"].iter().any(|l| route.starts_with(l)) || board_in_middle(route, code));
     // The rooms down the middle of these islands carry the boards.
     let backed = route == "K7" && matches!(code, "754" | "755");
-    let inward = (paired || hung || backed).then(|| {
+    // The board on the outer face of the totems of Gurae belongs to the same track.
+    let totems = !crate::material::WEB_LOOK && route == "Km" && code == "G101";
+    let inward = (paired || hung || backed || totems).then(|| {
         [
             m.make("name-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.prev.as_ref(), a.next.as_ref())),
             m.make("reverse-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.next.as_ref(), a.prev.as_ref())),
@@ -1302,7 +1340,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         m.make_if(two_faced, "column-back", col_size, 0.71, |a, p| a.pillar(p, a.next.as_ref(), a.prev.as_ref())).unwrap_or(pole);
     let upright = m.make_if((north && code != "K114" || blue_strips(route, code)) && !super::stations::kce_survey::bare_posts(route, code), "upright", (256, 848), 0.71, |a, p| a.ko.upright(p));
     // Stations without a lane still have boards over the track of the trains back.
-    let alone = korail && st.outside && !crate::seoul::map::has_far(line);
+    let alone = korail && st.outside && !crate::seoul::map::has_far(line) || butterfly_stop(line, st);
     let boards = art.boards.as_ref().map(|boards| {
         let mut pair = |ids: [&'static str; 2], pick: fn(&Line1Boards) -> Option<&Board>| {
             pick(boards).map(|_| {
@@ -1344,7 +1382,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     };
     let hubs = hub_pair(["hub-near-1", "hub-near1"], c.dir, &art.number).map(|near| Hubs {
         near,
-        far: if st.outside && !oksu3 { None } else { hub_pair(["hub-far-1", "hub-far1"], -c.dir, if art.number == "1" { "2" } else { "1" }) },
+        far: if st.outside && !oksu3 && !butterfly_stop(line, st) { None } else { hub_pair(["hub-far-1", "hub-far1"], -c.dir, if art.number == "1" { "2" } else { "1" }) },
     });
     let hubs = hubs.or_else(|| {
         let arrows = !crate::material::WEB_LOOK && matches!(route, "Kd" | "Kg" | "Ko" | "KoS");
@@ -1531,6 +1569,25 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         .then(|| [m.make("gate-ad", GATE_NOTICE, PLAIN, |_, p| gate_notice(p)), m.make("gate-box", GATE_BOX, 1.25, |_, p| gate_box(p))]);
     let rim = matches!(route, "K5" | "K5M" | "K6" | "K7" | "K8") && door_finish(route, code).is_some_and(|d| d.rim.is_some());
     let caution = m.make_if(nine_head(route, st.outside) || route == "Ke" || rim || super::open_station::byeollae_doors(route, code), "caution", (512, 128), PLAIN, Art::caution);
+    let panes = if korail { None } else { super::stations::door_heads::door_panes(route, code) };
+    let rush = panes.and_then(|p| Some((p.strip?, p.film))).map(|(color, film)| {
+        // On a film the letters stand on the bare glass.
+        let (id, ground) = if film { ("rush-film", None) } else { ("rush", Some(color)) };
+        m.make(id, (960, 96), PLAIN, move |a, p| a.rush(p, ground))
+    });
+    let slide = panes.is_some_and(|p| p.arrow).then(|| {
+        [("slide-left", -1.), ("slide-right", 1.)].map(|(id, way)| {
+            m.make(id, (128, 128), PLAIN, move |_, p| {
+                p.set_stroke_style(hex(0x8fc9c4));
+                p.set_line_width(9.);
+                p.begin_path();
+                p.arc(64., 64., 56., 0., 2. * js::PI);
+                p.stroke();
+                p.set_fill_style(hex(0x8fc9c4));
+                p.fill_path(&Outline::svg(if way < 0. { "M34 64L82 34V94Z" } else { "M94 64L46 34V94Z" }));
+            })
+        })
+    });
     let four = campaigns(code);
     let ads = [("poster0", four[0]), ("poster1", four[1]), ("poster2", four[2]), ("poster3", four[3])]
         .map(|(id, i)| {
@@ -1591,6 +1648,8 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         lift_name,
         warning,
         caution,
+        rush,
+        slide,
         geumjeong,
         geumjeong_sos,
         dangsan_transfer,
@@ -1657,7 +1716,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         korail,
         flush_header,
         guide: Guide {
-            at: st.d,
+            at: st.berth,
             entrance: st.half + c.half_train,
             flash_error: korail && among(route, "134"),
             bar: route.starts_with("K1") && code == "135" && c.dir < 0.,
@@ -1698,6 +1757,8 @@ impl Signs {
             dangsan_transfer: Some(key("sign-dangsanTransfer")),
             warning: Some(key("sign-warning")),
             caution: Some(key("sign-caution")),
+            rush: None,
+            slide: None,
             store: Some(key("sign-store")),
             mall: Some(key("sign-mall")),
             ads: [0, 1, 2, 3].map(|i| key(&format!("sign-ad{i}"))),

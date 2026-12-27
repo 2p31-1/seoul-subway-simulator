@@ -5,13 +5,22 @@
 use super::look::swap;
 use crate::Source;
 
+/// 역 바깥의 여름 사진 174장에서 풀과 나무의 색상은 70~90도에 모인다. 붉은빛이 그보다 적은 초록만
+/// 그쪽으로 옮긴다. 푸른빛이 초록만큼 센 물과 유리는 그대로다. 하늘빛을 받으면 더 푸르러지므로 재질에서는
+/// 사진의 비(약 0.8)보다 조금 낮은 0.74로 둔다.
+const SUMMER: &str = "
+  {
+    vec3 now=diffuseColor.rgb;
+    float green=smoothstep(.03,.16,(now.g-max(now.r,now.b))/max(now.g,.001));
+    diffuseColor.r=mix(now.r,max(now.r,.74*now.g),.75*green);
+  }";
+
 /// 풀밭, 논밭, 숲. 초록인 것만 바꾸고 흙과 포장, 물은 둔다.
 pub fn ground(text: &str) -> String {
     let text = format!("uniform vec4 season;\n{text}");
-    swap(
-        &text,
-        "  diffuseColor.rgb=mix(soil,aerial,distant);",
-        "  diffuseColor.rgb=mix(soil,aerial,distant);
+    swap(&text, "  diffuseColor.rgb=mix(soil,aerial,distant);", &format!("  diffuseColor.rgb=mix(soil,aerial,distant);{SUMMER}{YEAR}"))
+}
+const YEAR: &str = "
   if(season.x+season.w>0.){
     vec3 now=diffuseColor.rgb;
     float plant=smoothstep(.36,.60,(now.g-now.b)/max(now.g,.001))*(1.-smoothstep(1.08,1.35,now.r/max(now.g,.001)));
@@ -24,9 +33,7 @@ pub fn ground(text: &str) -> String {
     vec3 dead=light*mix(vec3(1.62,1.24,.74),vec3(1.62,1.16,.86),classes.g);
     diffuseColor.rgb=mix(now,dead,plant*season.x*(1.-.85*pines));
     diffuseColor.rgb*=mix(vec3(1.),vec3(1.24,1.20,.92),plant*season.w*(1.-pines));
-  }",
-    )
-}
+  }";
 
 /// 돌이나 흙의 재질에 풀색을 칠한 면과 풀 다발, 덩굴. 초록인 만큼만 마른다.
 pub fn grass(text: &str) -> String {
@@ -34,16 +41,17 @@ pub fn grass(text: &str) -> String {
     swap(
         &text,
         "#include <color_fragment>",
-        "#include <color_fragment>
+        &format!("#include <color_fragment>{SUMMER}{DRYING}"),
+    )
+}
+const DRYING: &str = "
   if(season.x+season.w>0.){
     vec3 now=diffuseColor.rgb;
     float plant=smoothstep(-.12,.06,(now.g-now.r)/max(now.g,.001));
     float light=dot(now,vec3(.30,.59,.11));
     diffuseColor.rgb=mix(now,light*vec3(1.62,1.24,.74),plant*season.x);
     diffuseColor.rgb*=mix(vec3(1.),vec3(1.24,1.20,.92),plant*season.w);
-  }",
-    )
-}
+  }";
 
 /// 빈터와 단지의 잔디. 무늬 그림이 없으므로 지도의 미터로 풀 다발과 잎을 그리고 계절색을 입힌다.
 /// 다발의 크기와 얼룩의 세기는 어림이다.
@@ -92,6 +100,11 @@ pub fn canopy(text: &str) -> String {
         "#include <color_fragment>",
         "#include <color_fragment>
   #if defined( USE_COLOR ) && defined( USE_MAP )
+  {
+    vec3 summer=diffuseColor.rgb;
+    float green=smoothstep(.03,.16,(summer.g-max(summer.r,summer.b))/max(summer.g,.001));
+    diffuseColor.r=mix(summer.r,max(summer.r,.74*summer.g),.75*green);
+  }
   if(season.y+season.z+season.w>0.){
     float ever=smoothstep(.86,.90,vColor.b/max(vColor.r,.0001));
     float falls=1.-ever;
@@ -179,7 +192,10 @@ pub fn bark(plain: Source) -> Source {
 /// 가로수의 잎가지 판(`flora.rs`의 그림).
 pub fn leaves(plain: Source) -> Source {
     let head = format!("uniform vec4 season;\nvarying vec3 vLeafSpot;\n{SPECKS}{CARD}");
-    let fragment = card(&format!("{head}{}", plain.fragment), "
+    let fragment = card(&format!("{head}{}", plain.fragment), &format!("{SUMMER}{FALL}"));
+    Source { vertex: canopy_vertex(&plain.vertex).into(), fragment: fragment.into(), ..plain }
+}
+const FALL: &str = "
   {
     float ever=smoothstep(.66,.74,vColor.b/max(vColor.r,.0001));
     float falls=1.-ever;
@@ -192,9 +208,7 @@ pub fn leaves(plain: Source) -> Source {
     now=mix(now,turned,season.z*falls);
     now*=mix(vec3(1.),vec3(1.42,1.34,.86),season.w*falls);
     diffuseColor.rgb=now*mix(vec3(1.),vec3(.86,.76,.74),season.y*ever);
-  }");
-    Source { vertex: canopy_vertex(&plain.vertex).into(), fragment: fragment.into(), ..plain }
-}
+  }";
 
 /// 잎이 진 가로수의 잔가지 판. 멀어지면 가는 가지가 그림의 밉맵에서 흐려지므로 더 크게 살린다.
 pub fn twigs(plain: Source) -> Source {

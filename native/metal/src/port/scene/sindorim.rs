@@ -191,7 +191,7 @@ fn access(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs) {
     }
     b.box_(Mat::RUBBER, at(start - 1.), x, f + 2.38, 2.64, 0.63, 0.13, 0x192537);
     b.face(labels.exit, at(start - 1.08), x, f + 2.38, 2.55, 0.58, if s > 0. { 0. } else { PI }, WHITE, 0.);
-    b.box_(Mat::BUMPS, at(start - 1.28), x, f + 0.017, 2.76, 0.031, 0.33, WHITE);
+    b.box_(Mat::BUMPS, at(start - 1.28), x, f + 0.0105, 2.76, 0.031, 0.33, WHITE);
     b.box_(Mat::GLASS, at(1.6), x, 4.78, 2.35, 7.16, 2.36, 0x73939f);
     for o in [-1., 1.] {
         b.box_(Mat::STEEL, at(2.82), x + o * 0.54, f + 1.06, 1.065, 2.12, 0.052, 0x878e93);

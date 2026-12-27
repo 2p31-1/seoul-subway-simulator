@@ -39,8 +39,8 @@ const DUJEONG: &[&[f64]] = &[
 // The outer road, platform 4, leads to Seodongtan.
 #[rustfmt::skip]
 const BYEONGJEOM: &[&[f64]] = &[
-    &[-150., 13.4, 18.], &[-100., 14.5, 19.2], &[-50., 15.2, 19.9], &[0., 15.2, 20.], &[50., 15.1, 20.], &[100., 15., 20.],
-    &[150., 14.2, 19.3],
+    &[-182.5, 13.4, 18.], &[-132.5, 14.5, 19.2], &[-82.5, 15.2, 19.9], &[-32.5, 15.2, 20.], &[17.5, 15.1, 20.], &[67.5, 15., 20.],
+    &[117.5, 14.2, 19.3],
 ];
 struct Plan {
     roads: &'static [&'static [f64]],
@@ -51,7 +51,7 @@ struct Plan {
     fall: [f64; 2],
 }
 static AT_SUWON: Plan = Plan { roads: SUWON, open: 4.3, gap: 64.2, rise: [-540., -195.], fall: [290., 760.] };
-static AT_BYEONGJEOM: Plan = Plan { roads: BYEONGJEOM, open: 4.3, gap: 37.1, rise: [-420., -110.], fall: [150., 540.] };
+static AT_BYEONGJEOM: Plan = Plan { roads: BYEONGJEOM, open: 4.3, gap: 37.1, rise: [-452.5, -142.5], fall: [117.5, 507.5] };
 static AT_DUJEONG: Plan = Plan { roads: DUJEONG, open: 12.6, gap: 40.7, rise: [-420., -110.], fall: [130., 520.] };
 // The two middle roads at Suwon are the Gyeongbu main line. South of the station they
 // close up to the inner pair of the four-track line, every 25 m from 300 m.
@@ -167,20 +167,22 @@ struct Garden {
     from: f64,
     to: f64,
 }
-const GARDEN: Garden = Garden { gap: 21.1, open: 12.6, from: -112., to: 140. };
+const GARDEN: Garden = Garden { gap: 21.1, open: 12.6, from: -134.5, to: 117.5 };
 fn has_garden(c: &Course, st: &Platform) -> bool {
     st.stop.code == "P154" && c.line.code.starts_with("K1")
 }
 
 // Cheonan (#25340, #27916, #27933): two low islands for the Gyeongbu line east of
 // the Line 1 ones. Offsets of their four roads from the road for Sinchang, and
-// that of the opposite Line 1 road, read from the OSM tracks every 50 m.
+// that of the opposite Line 1 road, read from the OSM tracks every 50 m, starting at
+// `CHEONAN_FIRST`, measured from the stop.
 #[rustfmt::skip]
 const CHEONAN: [[f64; 5]; 7] = [
     [-35.5, -46., -50.8, -62., 32.1], [-35.8, -46.3, -50.6, -62.2, 32.1], [-35.9, -46.1, -50.3, -62.4, 32.1], [-35.5, -45.9, -49.9, -62.8, 32.4],
     [-34.9, -45.6, -49.9, -62.8, 32.3], [-34.6, -45.5, -50., -62.5, 32.1], [-34.4, -45.5, -50.1, -62.3, 31.7],
 ];
-// The four roads south of the Line 1 platforms, every 10 m from 150 m, where the road for
+const CHEONAN_FIRST: f64 = -213.;
+// The four roads south of the Line 1 platforms, every 10 m from 87 m, where the road for
 // Sinchang closes up to them.
 #[rustfmt::skip]
 const CHEONAN_SOUTH: [[f64; 4]; 18] = [
@@ -191,23 +193,23 @@ const CHEONAN_SOUTH: [[f64; 4]; 18] = [
     [-28.1, -40., -44.3, -53.2], [-28.1, -40., -44.4, -52.2],
 ];
 /// Both ends of the low islands there (OSM 624352454 and 624352457).
-const CHEONAN_LOW: [f64; 2] = [-83., 317.];
+const CHEONAN_LOW: [f64; 2] = [-146., 254.];
 fn beside_road(c: &Course, st: &Platform, d: f64, n: usize) -> f64 {
     let t = (d - st.d) * c.dir;
-    let u = clamp((t + 150.) / 50., 0., 6.);
+    let u = clamp((t - CHEONAN_FIRST) / 50., 0., 6.);
     let at = |n: usize| between(|k| CHEONAN[k][n - 1], CHEONAN.len(), u);
-    let v = clamp((t - 150.) / 10., 0., CHEONAN_SOUTH.len() as f64 - 1.);
+    let v = clamp((t - 87.) / 10., 0., CHEONAN_SOUTH.len() as f64 - 1.);
     let south = between(|k| CHEONAN_SOUTH[k][n - 1], CHEONAN_SOUTH.len(), v);
-    let x = at(n) + (south - at(n)) * smoothstep(100., 150., t);
+    let x = at(n) + (south - at(n)) * smoothstep(37., 87., t);
     // The opposite Line 1 road closes up as well.
-    if c.dir == 1. { x } else { at(5) + (gap_at(c, d) - at(5)) * smoothstep(100., 150., t) - x }
+    if c.dir == 1. { x } else { at(5) + (gap_at(c, d) - at(5)) * smoothstep(37., 87., t) - x }
 }
 /// Distance between the two Line 1 roads near a station with other roads in
 /// between.
 pub fn wide_spread(c: &Course, st: &Platform, d: f64) -> Option<f64> {
     let t = (d - st.d) * c.dir;
     if has_garden(c, st) {
-        return Some(GARDEN.open + (GARDEN.gap - GARDEN.open) * (1. - smoothstep(150., 360., js::abs(t))));
+        return Some(GARDEN.open + (GARDEN.gap - GARDEN.open) * (1. - smoothstep(150., 360., js::abs(t + 22.5))));
     }
     let Plan { open, gap, rise, fall, .. } = plan_of(c, st)?;
     Some(open + (gap - open) * smoothstep(rise[0], rise[1], t) * (1. - smoothstep(fall[0], fall[1], t)))
@@ -628,7 +630,7 @@ mod low_tests {
                 let p = c.frame(d);
                 [p.x - p.dz * x, p.z + p.dx * x]
             };
-            for t in [-70., 0., 120., 200., 300.] {
+            for t in [-133., -63., 57., 137., 237.] {
                 let d = st.d + c.dir * t;
                 for n in [1, 3] {
                     let (a, b) = (beside_road(&c, st, d, n), beside_road(&c, st, d, n + 1));
@@ -821,6 +823,8 @@ fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
     }
     let lo = st.d + c.dir * low.from;
     let pitch = 9.6;
+    // 섬의 끝 밖으로 나가는 것은 놓지 않는다.
+    let fits = |d: f64, half: f64| (d - lo) * c.dir + half + 0.3 <= low.to - low.from;
     for i in js::range_to(0., js::floor((low.to - low.from - 3.) / pitch)) {
         let d = lo + c.dir * (1.5 + i * pitch);
         if d < p || d >= q {
@@ -856,13 +860,13 @@ fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
         }
         if arched && i == ROOM_AT {
             waiting_room(b, d + c.dir * pitch / 2., x);
-        } else if arched && !under {
+        } else if arched && !under && fits(d + c.dir * 2., 1.25) {
             // Railings along both edges (#25519, #23768). Their spacing is an estimate.
             for s in [-1., 1.] {
                 railing(b, d + c.dir * 2., x + s * (half(d) - 0.72));
             }
         }
-        if low.wrap && i % 6. == 2. {
+        if low.wrap && i % 6. == 2. && fits(d + c.dir * pitch / 2., 0.1) {
             let u = d + c.dir * pitch / 2.;
             // Numbered from the Line 1 road for Cheonan: 3 and 4 are down, 5 and 6 up (#31567).
             let far = axis(st.d) > gap_at(c, st.d) / 2.;
@@ -886,9 +890,12 @@ fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
             }
         }
         if i % 3. == 1. {
-            let d = if arched { d + c.dir * 1.8 } else { d };
-            b.box_(Mat::BASE, d + c.dir * 3., x, HEIGHT + 0.43, 0.45, 0.07, 1.8, 0x995e32);
-            b.box_(Mat::STEEL, d + c.dir * 3., x, HEIGHT + 0.2, 0.3, 0.4, 1.5, 0x3f4344);
+            let d = d + c.dir * if arched { 4.8 } else { 3. };
+            if fits(d, 0.9) {
+                let x = axis(d);
+                b.box_(Mat::BASE, d, x, HEIGHT + 0.43, 0.45, 0.07, 1.8, 0x995e32);
+                b.box_(Mat::STEEL, d, x, HEIGHT + 0.2, 0.3, 0.4, 1.5, 0x3f4344);
+            }
         }
     }
 }

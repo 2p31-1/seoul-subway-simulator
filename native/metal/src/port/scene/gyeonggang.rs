@@ -506,7 +506,7 @@ pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &S
         // (photograph 19697). Only one platform is photographed.
         if gwangju {
             for i in 0..4 {
-                b.box_(Mat::GRANITE, d - js::sign(d - st.d) * 3.8, center + (i as f64 - 1.5) * 0.95, f + 0.004, 0.3, 0.016, 1.9, 0x5e5f61);
+                b.box_(Mat::GRANITE, d - js::sign(d - st.d) * 3.8, center + (i as f64 - 1.5) * 0.95, f + 0.0013, 0.3, 0.016, 1.9, 0x5e5f61);
             }
         }
         if let Some(room) = room {

@@ -8,7 +8,7 @@ use super::stations::metro_pillar::metro_pillar;
 use super::stations::line2_signs::elevated_plaque;
 use super::stations::korail_boards::korail_board;
 use super::stations::line_plaques::{line_plaque, standing_board};
-use super::stations::{k5_walls, suin_sheets, uncheon_board};
+use super::stations::{jichuk_boards, k5_walls, suin_sheets, uncheon_board};
 use super::sign_readings::{plate_reading, reading, readings};
 use crate::canvas::{css, hex, Align, Baseline, Cap, Font, Gradient, Ink, Join, Outline, Pen};
 use crate::course::Platform;
@@ -155,6 +155,41 @@ fn incheon_blue(p: &Pen, stop: &Stop, side: f64, prev: Option<&Stop>, next: Opti
         let c = if o == side { WHITE } else { hex(0x85818a) };
         text(p, &other.name, x, 490., 40., 300., c, 600, false);
         text(p, &other.en, x, 534., 22., 300., c, 500, false);
+    }
+}
+
+/// The boards of Songdo (422, 3067): brown, the English name above the Korean one, and a pale
+/// band below with the two neighbours and a yellow triangle beside the next.
+fn songdo_brown(p: &Pen, stop: &Stop, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
+    p.set_fill_style(hex(0x4a3f44));
+    p.fill_rect(0., 0., 816., 600.);
+    p.set_fill_style(hex(0xa09f9c));
+    p.fill_rect(0., 448., 816., 152.);
+    let digits = stop.code.trim_start_matches('I');
+    text(p, "I", 356., 72., 58., 40., hex(0xe0b13a), 700, false);
+    text(p, digits, 428., 72., 56., 120., WHITE, 500, false);
+    text(p, &stop.en, 408., 170., 92., 700., WHITE, 500, false);
+    text(p, &stop.name, 408., 274., 66., 620., WHITE, 600, false);
+    text(p, readings(&stop.name).unwrap_or_default(), 408., 356., 38., 600., WHITE, 500, false);
+    for (other, o) in [(prev, -side), (next, side)] {
+        let Some(other) = other else { continue };
+        let x = 408. + o * 244.;
+        let c = if o == side { hex(0x26262a) } else { hex(0x6a6568) };
+        text(p, &other.en, x, 482., 34., 270., c, 500, false);
+        text(p, &other.name, x, 526., 30., 270., c, 600, false);
+        text(p, readings(&other.name).unwrap_or_default(), x, 564., 19., 270., c, 500, false);
+        if o == side {
+            p.save();
+            p.translate(408. + o * 78., 482.);
+            p.scale(side, 1.);
+            p.set_fill_style(hex(0xe0b13a));
+            p.begin_path();
+            p.move_to(-11., -12.);
+            p.line_to(11., 0.);
+            p.line_to(-11., 12.);
+            p.fill();
+            p.restore();
+        }
     }
 }
 
@@ -1674,9 +1709,19 @@ fn metro_capsule(route: &str, stop: &Stop, dir: f64) -> Option<Panel> {
     };
     Some(Panel { bands, enamel: true, ..Panel::new(4.16, 0.52, 2048., 256., paint) })
 }
+/// Jichuk, whose boards hang under a valley roof.
+pub fn butterfly_stop(line: &Line, st: &Platform) -> bool {
+    line.code == "K3" && st.stop.code == "319"
+}
 pub fn station_plaque(line: &Line, st: &Platform, dir: f64) -> Option<Panel> {
     if st.stop.code == "K336" {
         return Some(uncheon_board::panel(&st.stop));
+    }
+    if butterfly_stop(line, st) {
+        return Some(jichuk_boards::names(&st.stop));
+    }
+    if !WEB_LOOK && line.code == "K3" && st.stop.code == "316" {
+        return Some(jichuk_boards::wall_capsule(&st.stop));
     }
     if suin_sheets::has_sheets(&line.code, &st.stop.code) {
         return Some(suin_sheets::panel(&st.stop));
@@ -1708,6 +1753,12 @@ pub fn station_plaque(line: &Line, st: &Platform, dir: f64) -> Option<Panel> {
             return Some(Panel {
                 edge: Some(0xaeb2b7),
                 ..Panel::new(1.09, 2.18, 512., 1024., move |p, side, prev, next| incheon_panel(p, &stop, side, prev, next))
+            });
+        }
+        if !WEB_LOOK && !st.outside && ("I133"..="I138").contains(&&*stop.code) {
+            return Some(Panel {
+                edge: Some(0x34363a),
+                ..Panel::new(1.36, 1., 816., 600., move |p, side, prev, next| songdo_brown(p, &stop, side, prev, next))
             });
         }
         let (width, height) = if st.outside { (1.02, 0.75) } else { (1.36, 1.) };
@@ -2041,6 +2092,46 @@ fn onsu(p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
         arrow(p, 240. + side * 166., 353., side, 34., INK);
     }
 }
+/// White sheet in an olive edge on the round columns of Bucheon Stadium (2951, 33190) and
+/// Bupyeong-gu Office (5539, 6650). `extra` is the second name of the station.
+fn white_sheet(stop: &Stop, extra: [&'static str; 2]) -> Panel {
+    let stop = stop.clone();
+    let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {
+        let (olive, grey) = (hex(0x6f7f22), hex(0x77797b));
+        for (color, inset) in [(hex(0x5b4a45), 0.), (olive, 13.), (hex(0xf3f3f1), 24.)] {
+            p.set_fill_style(color);
+            p.fill_rect(inset, inset, 760. - 2. * inset, 440. - 2. * inset);
+        }
+        let disc = |x: f64, y: f64, r: f64, c: Ink| {
+            p.set_fill_style(c);
+            p.begin_path();
+            p.arc(x, y, r, 0., js::PI * 2.);
+            p.fill();
+        };
+        disc(94., 100., 42., olive);
+        text(p, &stop.code, 94., 102., 36., 70., WHITE, 600, false);
+        text(p, &stop.name, 322., 100., 66., 350., INK, 600, false);
+        text(p, &format!("({})", extra[0]), 612., 104., 38., 210., INK, 600, false);
+        text(p, &format!("{} ({})", stop.en, extra[1]), 400., 168., 31., 620., INK, 500, false);
+        text(p, readings(&stop.name).unwrap_or_default(), 400., 212., 29., 560., INK, 500, false);
+        p.set_fill_style(grey);
+        for i in 0..58 {
+            p.fill_rect(80. + f64::from(i) * 10.4, 268., 5., 8.);
+        }
+        disc(380., 272., 17., grey);
+        disc(380., 272., 10., WHITE);
+        arrow(p, 380. + side * 312., 272., side, 40., INK);
+        for (near, o) in [(prev, -side), (next, side)] {
+            let Some(near) = near else { continue };
+            let (x, c) = (380. + o * 206., if o == side { INK } else { grey });
+            disc(x, 272., 9., grey);
+            text(p, &near.name, x, 324., 40., 230., c, 600, false);
+            text(p, &near.en, x, 362., 24., 230., c, 500, false);
+            text(p, readings(&near.name).unwrap_or_default(), x, 392., 19., 230., c, 500, false);
+        }
+    };
+    Panel { bend: true, ..Panel::new(0.95, 0.55, 760., 440., paint) }
+}
 // Upright board on the white pillars between the windows of Namwirye, from
 // photograph 6320. A dotted line joins the two neighbours under the name.
 fn namwirye(p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
@@ -2168,6 +2259,9 @@ pub fn column_plaque(line: &Line, st: &Platform) -> Option<Panel> {
     if line.code == "K8" && st.stop.code == "821" {
         return Some(Panel::new(0.5, 0.88, 400., 704., namwirye));
     }
+    if butterfly_stop(line, st) {
+        return Some(jichuk_boards::capsule(&st.stop));
+    }
     if line.code == "Kh" {
         return post_strip(&st.stop);
     }
@@ -2186,10 +2280,18 @@ pub fn column_plaque(line: &Line, st: &Platform) -> Option<Panel> {
     if (line.code == "K6" && (st.stop.code == "628" || !WEB_LOOK && st.stop.code == "630")) || (line.code == "K7" && st.stop.code == "729") {
         return Some(Panel { bend: line.code == "K6", ..round_column(&st.stop) });
     }
+    // The text of the wall, printed round the column (6963, 6930, 6929).
+    if !WEB_LOOK && line.code == "Kn" && matches!(&*st.stop.code, "S405" | "S408") {
+        let board = line_board(&st.stop, false, true);
+        return Some(Panel { bend: true, edge: None, width: 0.9, height: 0.52, ..board });
+    }
     if line.code == "K7" {
         match &*st.stop.code {
-            "748" if st.side > 0. => return Some(Panel { bend: true, ..Panel::new(0.6, 1., 480., 800., gwangmyeong) }),
+            // On the island towards Jangam (2267, 3836).
+            "748" if (WEB_LOOK && st.side > 0.) || (!WEB_LOOK && st.siding.as_deref() == Some("behind")) => return Some(Panel { bend: true, ..Panel::new(0.6, 1., 480., 800., gwangmyeong) }),
             "750" => return Some(Panel { bend: true, ..Panel::new(0.76, 1.04, 480., 656., onsu) }),
+            "752" if !WEB_LOOK => return Some(white_sheet(&st.stop, ["부천우리병원", "Bucheon Woori Hospital"])),
+            "759" if !WEB_LOOK => return Some(white_sheet(&st.stop, ["세림병원", "Serim General Hospital"])),
             "751" | "752" | "753" => return Some(bucheon(&st.stop)),
             _ => {}
         }

@@ -513,7 +513,7 @@ fn station_pair(
         i += 1.;
     }
     if matches!(control, Control::Ato | Control::Mixed | Control::Cbtc) {
-        let front = t.d + dir * c.half_train;
+        let front = if reverse { t.meets } else { t.berth } + dir * c.half_train;
         for delta in [112., 56., 22., 5.] {
             let d = front - dir * delta;
             out.push(WaysideSite::Beacon(Beacon {

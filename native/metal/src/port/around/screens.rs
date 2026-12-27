@@ -29,7 +29,7 @@ impl Screens {
         faces.sort_by(|a, b| (a - own).abs().total_cmp(&(b - own).abs()));
         let gates = konkuk(c, st) || line_two_look(c, st).is_some_and(|look| look.gates);
         let leak = if gates { GATES } else if st.outside { ABOVE } else { 0. };
-        Self { faces, from: st.d - st.half, to: st.d + st.half, leak }
+        Self { faces, from: st.d.min(st.berth) - st.half, to: st.d.max(st.berth) + st.half, leak }
     }
 
     pub fn faces(&self) -> &[f64] {

@@ -18,7 +18,7 @@ use std::sync::{Arc, RwLock};
 /// Lines 3 and 4 with stairs leading down from the platform, and Yongdap,
 /// whose hall is at street level under the tracks (19105, 27099, 34472).
 const LINE_STAIRS: [&str; 12] = ["211-1", "314", "316", "319", "409", "410", "411", "412", "431", "444", "446", "447"];
-const LOW_CONCOURSE: [&str; 72] = ["장기주차장", "합동청사", "파라다이스시티", "워터파크", "용유", "소요산", "청산", "부평", "동암", "주안", "동인천", "세류", "세마", "덕정", "덕계", "녹양", "가능", "동두천중앙", "지행", "양주", "아산", "탕정", "온양온천", "망월사", "도봉", "방학", "보산", "갈매", "남영", "성수", "당산", "구의", "강변", "뚝섬", "신대방", "대림", "구로디지털단지", "잠실나루", "삼동", "경기광주", "곤지암", "이천", "부발", "세종대왕릉", "여주", "검단오류", "왕길", "검바위", "인천대공원", "고잔", "상록수", "중앙", "초지", "정왕", "신길온천", "원인재", "호구포", "월곶", "인천논현", "소래포구", "남동인더스파크", "달월", "어천", "소사", "쌍용", "배방", "신창", "도봉산", "광운대", "석계", "대방", "신길"];
+const LOW_CONCOURSE: [&str; 71] = ["장기주차장", "합동청사", "파라다이스시티", "워터파크", "용유", "소요산", "청산", "부평", "동암", "주안", "동인천", "세류", "세마", "덕정", "덕계", "녹양", "가능", "동두천중앙", "지행", "양주", "아산", "탕정", "온양온천", "망월사", "도봉", "방학", "보산", "갈매", "남영", "성수", "당산", "구의", "강변", "뚝섬", "신대방", "대림", "구로디지털단지", "잠실나루", "삼동", "경기광주", "곤지암", "이천", "부발", "세종대왕릉", "여주", "검단오류", "왕길", "검바위", "인천대공원", "고잔", "상록수", "중앙", "초지", "정왕", "원인재", "호구포", "월곶", "인천논현", "소래포구", "남동인더스파크", "달월", "어천", "소사", "쌍용", "배방", "신창", "도봉산", "광운대", "석계", "대방", "신길"];
 /// The digits after a one-letter prefix.
 fn numbered(code: &str, prefix: &str) -> Option<u32> {
     let digits = code.strip_prefix(prefix)?;
@@ -50,9 +50,24 @@ pub fn below_concourse(st: &Platform) -> bool {
 pub fn stairs_back(st: &Platform) -> bool {
     !WEB_LOOK && st.stop.code == "P122"
 }
-/// Which way along the course the stairs down lead.
+/// Halls under the platforms of Line 1 with the platform for Incheon and Sinchang on the left
+/// of somebody before the gates, so that they lie towards Seoul from their stairs (32210,
+/// 32199, 31351, 30868, 31543, 31539).
+fn gates_face_down(code: &str) -> bool {
+    matches!(code, "102" | "105" | "114" | "154" | "P173" | "P174")
+}
+/// Which way along the course the stairs down lead. On Line 1 the hall stays in its place for
+/// the trains both ways. Where no photograph tells its side it lies away from Seoul.
 pub fn stairs_way(c: &Course, st: &Platform) -> f64 {
-    if stairs_back(st) { -c.dir } else { 1. }
+    if stairs_back(st) {
+        -c.dir
+    } else if WEB_LOOK || !c.line.code.starts_with("K1") {
+        1.
+    } else if gates_face_down(&st.stop.code) {
+        -c.dir
+    } else {
+        c.dir
+    }
 }
 /// From the middle of the platforms of Sinnae towards Chuncheon to the middle of
 /// the stairs. It keeps the hall off the road at one end and the stairs off

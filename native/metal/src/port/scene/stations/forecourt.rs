@@ -16,10 +16,10 @@ pub fn street(b: &Batch, d: f64, x: f64) -> f64 {
 }
 
 pub struct Pavement {
-    color: u32,
-    joint: u32,
-    pitch: f64,
-    width: f64,
+    pub color: u32,
+    pub joint: u32,
+    pub pitch: f64,
+    pub width: f64,
 }
 /// Pale slabs with dark bands: Eocheon, Wolgot, Hogupo and Songdo.
 pub const SLAB: Pavement = Pavement { color: 0xc6c3bb, joint: 0x85847f, pitch: 6., width: 0.6 };

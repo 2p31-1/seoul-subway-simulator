@@ -61,7 +61,7 @@ fn drive(s: &mut Simulation, haste: Haste, seconds: f64, tell: bool) -> Tally {
                     .as_ref()
                     .is_none_or(|x| x.cab.free > 40. && x.cab.limit > 20.);
                 let wanted = s.reference().min(s.line_speed() - 2.) / 3.6;
-                let dist = s.target_platform().d - s.position;
+                let dist = s.target_platform().berth - s.position;
                 let mut need = v * v / (2. * dist.max(0.05));
                 let mut late = false;
                 if let Some(x) = &s.signals {

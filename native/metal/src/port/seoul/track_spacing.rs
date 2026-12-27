@@ -250,6 +250,13 @@ pub fn fit_sections(line: &crate::lines::Line, f: &[Vec<Point>], r: &[Vec<Point>
         layout[0][0].single = Some([-700., road(&tracks[0], 0)]);
         layout[1][last].single = Some([d - road(&tracks[1], last), d + 700.]);
     }
+    if on && line == "K1D" && stops.last().is_some_and(|s| s.code == "P157-1") {
+        // Between the crossover and the island of Seodongtan there is one road (OSM 625380184).
+        let [far, near] = super::map::l1::SEODONGTAN_LONE;
+        let d = tracks[0].stops.last().unwrap().d;
+        layout[0].last_mut().unwrap().single = Some([d - far, d - near]);
+        layout[1][0].single = Some([near, far]);
+    }
     let [a, b] = layout;
     tracks[0].sections = Some(a);
     tracks[1].sections = Some(b);

@@ -21,6 +21,7 @@ use seoul_port::scene::guro_junction::guro_bounds;
 use seoul_port::scene::gyeongin_station::get_gaebong;
 use seoul_port::scene::gwangmyeong::gwangmyeong_layout;
 use seoul_port::scene::han::on_han;
+use seoul_port::scene::props::parked_wagons;
 use seoul_port::scene::intercity::{IntercityKind, Path, ROWS, Roads, intercity_paths};
 use seoul_port::scene::lane_station::on_map;
 use seoul_port::scene::geometry::Batch;
@@ -184,8 +185,9 @@ impl Stretch {
         let mut out: Vec<[f64; 3]> = vec![];
         for [a, b] in cuts {
             let top = a[1].max(b[1]);
-            match out.last_mut() {
-                Some(r) if a[0] <= r[1] + 0.004 => (r[1], r[2]) = (r[1].max(b[0]), r[2].max(top)),
+            // 다른 높이에서 엇갈리는 선로의 레일은 옆 자리가 겹쳐도 다른 레일이다.
+            match out.iter().rposition(|r| (r[2] - top).abs() < 0.3) {
+                Some(i) if a[0] <= out[i][1] + 0.004 => (out[i][1], out[i][2]) = (out[i][1].max(b[0]), out[i][2].max(top)),
                 _ => out.push([a[0], b[0], top]),
             }
         }
@@ -361,6 +363,12 @@ impl<'a> Ride<'a> {
                 let found = self.sweep(things, from, w, *p, *q);
                 // The road may also end where this section does.
                 let edge = !within && (i < 2 || i + 3 > count);
+                // 유치선에 일부러 세워 둔 화차는 따로 적고, 걸린 것으로 세지 않는다. 같은 자리의 다른 물체는 그대로 센다.
+                let standing = !own && parked_wagons(self.c, (from + to) / 2.).iter().any(|x| (x - p[0]).abs() < 0.5);
+                let (parked, found): (Vec<_>, Vec<_>) = found.into_iter().partition(|f| standing && f.0 == WAGON);
+                if !parked.is_empty() {
+                    self.tell(parked, from, *p, "parked wagon");
+                }
                 if !found.is_empty() && !(edge && self.ends(from, p)) {
                     let depth = self.tell(found, from, *p, "road");
                     if own || !self.allowed(from, depth) && !self.on_spur(from, p[0]) {
@@ -624,6 +632,15 @@ impl<'a> Ride<'a> {
                 // A road far away can bend within the 4 cm between the cuts, so more is allowed there.
                 let slant = 0.002 * r[0].abs();
                 // A road that forks here starts beside a rail which itself runs on.
+                // Where a blade leaves its stock rail the two heads touch on one side of the cut and
+                // count as one rail in the middle of them, and on the other side they are just apart.
+                let parted = |one: &[f64; 2], two: &[[f64; 2]]| {
+                    let pair = |p: &[f64; 2], q: &[f64; 2]| q[0] - p[0] < 0.08 && ((p[0] + q[0]) / 2. - one[0]).abs() < 0.015;
+                    two.windows(2).any(|w| pair(&w[0], &w[1]) && w.iter().all(|e| (e[1] - one[1]).abs() < 0.01))
+                };
+                if parted(old, &here) || parted(r, &before) {
+                    continue;
+                }
                 if off > 0.015 + slant && off < 0.5 && !here.iter().any(|o| o != r && (o[0] - old[0]).abs() < 0.015) {
                     self.out.step += 1;
                     if self.said.insert(format!("step {a:.0} {:.1}", r[0])) {
@@ -1138,6 +1155,8 @@ fn a_road_overhead_is_not_taken_for_the_road() {
 /// 나머지는 재어 적기만 한다.
 /// 다만 열차가 달리는 제 선로에 OWN보다 깊이 들어온 것은 모든 계통에서 실패다.
 const OWN: f64 = 0.3;
+/// 유치선에 세워 둔 화차의 재질.
+const WAGON: Mat = mat("props-matte");
 /// 이미 알고 있는 끊긴 레일과 빈 노반의 길이. 이보다 늘면 모든 계통에서 실패다.
 /// 고친 만큼 줄여 적는다.
 const KNOWN: &[(&str, f64, f64, f64)] = &[

@@ -59,7 +59,7 @@ mod railing;
 mod railing_parts;
 #[cfg(test)]
 mod seated;
-mod seobinggo;
+pub(crate) mod seobinggo;
 #[cfg(test)]
 mod shared_ground;
 mod shop;

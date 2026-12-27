@@ -13,9 +13,8 @@ use seoul_port::scene::seoul_land::SeoulLand;
 use seoul_port::scene::seoul_roads::{RoadTile, StreetSource};
 use seoul_port::scene::stations::exit_form::{exit_form, steps_reach};
 use seoul_port::scene::stations::exit_walk::exit_walks;
-use seoul_port::scene::stations::station_front::front_mouth;
 use seoul_port::scene::street_finish::Streets;
-use seoul_port::scene::subway_entrances::{Entry, entrances, exit_plates, exit_treads, subway_entrances};
+use seoul_port::scene::subway_entrances::{Entry, entrances, exit_plates, exit_treads, opens, subway_entrances};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 
@@ -91,8 +90,13 @@ impl<'a> Site<'a> {
         (i - 1..=i + 1).all(|i| (j - 1..=j + 1).all(|j| clear(self.at((i, j))))) && !self.at((i, j)).iter().any(|q| *q > y + 0.03 && *q <= y + BODY[0])
     }
     fn walk(&self, start: (i32, i32), top: f64) -> Walk {
+        self.reached(start, top).0
+    }
+    /// 걸은 결과와 닿은 칸들.
+    fn reached(&self, start: (i32, i32), top: f64) -> (Walk, HashMap<(i32, i32), f64>) {
+        let mut trod = HashMap::new();
         let first = self.at(start).iter().copied().filter(|y| *y < top).rev().find(|y| self.stands(start, *y));
-        let Some(first) = first else { return Walk::Buried };
+        let Some(first) = first else { return (Walk::Buried, trod) };
         let away = |(i, j): (i32, i32)| f64::from(i - start.0).hypot(f64::from(j - start.1)) * CELL;
         let paved: Vec<((i32, i32), f64)> = self
             .levels
@@ -111,13 +115,14 @@ impl<'a> Site<'a> {
             if !seen.insert((at, (y * 50.).round() as i64)) {
                 continue;
             }
+            trod.insert(at, y);
             let [x, z] = self.place(at);
             let done = match paved.is_empty() {
                 true => away(at) > 6. && (y - self.land.ground(x, z)).abs() < 0.3,
                 false => pavement.get(&at).is_some_and(|top| (top - y).abs() < 0.1),
             };
             if done {
-                return Walk::Free;
+                return (Walk::Free, trod);
             }
             for (k, top) in &paved {
                 let far = f64::from(k.0 - at.0).hypot(f64::from(k.1 - at.1)) * CELL;
@@ -134,7 +139,7 @@ impl<'a> Site<'a> {
                 }
             }
         }
-        Walk::Stopped(nearest.0, nearest.1)
+        (Walk::Stopped(nearest.0, nearest.1), trod)
     }
 }
 
@@ -169,13 +174,20 @@ fn people_walk_from_every_exit_to_the_pavement() {
                 let p = c.frame(s.d);
                 (p.x - e.x).hypot(p.z - e.z) < 260.
             });
-            if near && !front_mouth(&c.line.code, e.station, e.exit) && seen.insert((e.x.to_bits(), e.z.to_bits())) {
+            // 고가의 계단(뚝섬 7)처럼 다른 데서 통째로 짓는 출구는 표의 자리에 문이 없다.
+            if near && opens(&*land, &c.line.code, e) && seen.insert((e.x.to_bits(), e.z.to_bits())) {
                 tiles.entry(((e.x / 176.).floor() as i32, (e.z / 176.).floor() as i32)).or_default().push(e);
             }
         }
         for (tile, list) in tiles {
-            let b = Batch::new(&c, &kit, "Entrances");
+            // 출구에서 보도까지 이어지는 바닥도 게임처럼 함께 놓는다.
+            let cell = |i: i32| ((f64::from(i) + 0.5) * 176. / 250.).floor() as i32;
+            let cells: HashSet<(i32, i32)> = (-2..=2).flat_map(|a| (-2..=2).map(move |b| (cell(tile.0) + a, cell(tile.1) + b))).collect();
+            let road = Streets { roads: land.roads.clone(), tiles: Arc::new(cells) }.check();
+            let mut b = Batch::new(&c, &kit, "Entrances");
+            b.streets = Some(road.clone());
             subway_entrances(&b, &*land, tile);
+            exit_walks(&b, &*land, tile, &|_, _| f64::NEG_INFINITY, &road);
             let built = Built::new(&b.finish());
             for e in list {
                 // 선로 위나 벼랑에는 출구를 만들지 않는다.
@@ -184,12 +196,19 @@ fn people_walk_from_every_exit_to_the_pavement() {
                 let (s, co) = e.yaw.sin_cos();
                 let v = -e.length / 2. - 0.3;
                 let door = [e.x + s * v, e.z + co * v];
+                // 문의 가운데에 손잡이가 선 출구(구산 4, 응암 3)가 있어 그 양옆에서도 걸어 나와 본다.
+                let starts = [0., -0.25, 0.25].map(|k| [co, -s].map(|way| (way * e.width * k / CELL).round() as i32));
+                let walk = |site: &Site| {
+                    let mut all: Vec<Walk> = starts.iter().map(|[i, j]| site.walk((*i, *j), high + 1.5)).collect();
+                    let free = all.iter().position(|w| *w == Walk::Free).unwrap_or(0);
+                    all.swap_remove(free)
+                };
                 let mut site = Site::new(&land, &[&built], door);
-                let mut found = site.walk((0, 0), high + 1.5);
+                let mut found = walk(&site);
                 if found != Walk::Free {
                     let streets = around(e);
                     site = Site::new(&land, &std::iter::once(&built).chain(&streets).collect::<Vec<_>>(), door);
-                    let again = site.walk((0, 0), high + 1.5);
+                    let again = walk(&site);
                     println!("  다시 걸음 {} {}: {found:.2?} -> {again:.2?}", e.station, e.exit);
                     found = again;
                 }
@@ -219,6 +238,22 @@ fn people_walk_from_every_exit_to_the_pavement() {
                             })
                             .collect();
                         println!("    {name} {}", row.join(" | "));
+                    }
+                    // 위에서 본 7 m 둘레. 닿은 자리는 높이(cm), 못 닿은 보도는 P와 높이, 나머지는 땅의 높이. 북쪽이 위.
+                    let (_, trod) = site.reached((0, 0), high + 1.5);
+                    let cm = |y: f64| ((y - high) * 100.).round();
+                    println!("    지도 {} {}: 입구는 ({:.2}, {:.2})쪽을 본다", e.station, e.exit, -s, -co);
+                    for j in (-28..=28).step_by(2) {
+                        let row = (-28..=28).step_by(2).map(|i| {
+                            let [x, z] = site.place((i, j));
+                            let paved = land.paving(x, z);
+                            match trod.get(&(i, j)) {
+                                Some(y) => format!("{:>5}", cm(*y)),
+                                None if paved.is_finite() => format!("{:>5}", format!("P{}", cm(paved))),
+                                None => format!("{:>5}", format!("g{}", cm(land.ground(x, z)))),
+                            }
+                        });
+                        println!("    {}", row.collect::<String>());
                     }
                     failed.push(format!("{key} {} {} {found:.2?}", e.station, e.exit));
                 }

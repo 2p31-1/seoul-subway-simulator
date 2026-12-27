@@ -148,12 +148,12 @@ pub fn hanyang_yard(b: &Batch, st: &Platform) {
         // Continue onto the common railhead at each toe. Leave the sleepers
         // to the through road where the two track beds still overlap.
         b.sweep_with(
-            Mat::STONE,
+            super::ballast::ballast(&b.kit),
             a,
             z,
             &[P(-1.98, -0.56), P(-1.49, -0.254), P(1.49, -0.254), P(1.98, -0.56)],
-            0xada192,
-            1.6,
+            0xb9b2a4,
+            1.48,
             1.25,
             Sweep { shift: Some(&axis), ..Default::default() },
         );
@@ -169,11 +169,11 @@ pub fn hanyang_yard(b: &Batch, st: &Platform) {
         for s in [-1., 1.] {
             let q = s * 0.751;
             b.sweep_with(
-                Mat::STEEL,
+                Mat::RAIL_WEB,
                 a,
                 z,
                 &[P(q - 0.044, -0.18), P(q - 0.033, -0.014), P(q + 0.033, -0.014), P(q + 0.044, -0.18)],
-                0x77503a,
+                0x724c36,
                 1.,
                 1.,
                 Sweep { shift: Some(&rail), ..Default::default() },
@@ -183,7 +183,7 @@ pub fn hanyang_yard(b: &Batch, st: &Platform) {
                 a,
                 z,
                 &[P(q - 0.034, -0.014), P(q - 0.034, 0.), P(q + 0.034, 0.), P(q + 0.034, -0.014)],
-                0xc8c4b9,
+                0xd7c9b5,
                 1.,
                 1.,
                 Sweep { shift: Some(&rail), ..Default::default() },
@@ -195,7 +195,7 @@ pub fn hanyang_yard(b: &Batch, st: &Platform) {
                 continue;
             }
             let width = js::min(2.46, shift);
-            b.box_(Mat::SLEEPER, d, axis(d) + side * (2.46 - width) / 2., -0.216, width, 0.122, 0.23, 0x948e83);
+            b.box_(Mat::SLEEPER, d, axis(d) + side * (2.46 - width) / 2., -0.245, width, 0.18, 0.26, 0x8c857a);
         }
         if limits == SPUR {
             b.box_(Mat::STEEL, end, axis(end), 0.49, 2.1, 1.04, 0.29, 0x594a3b);

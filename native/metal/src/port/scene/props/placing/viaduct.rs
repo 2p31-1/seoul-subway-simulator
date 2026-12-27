@@ -491,7 +491,8 @@ pub(super) mod tests {
                     set_verge_land(&c, flat(c.frame(p).y - 12., 9.));
                     let b = Batch::new(&c, &Surfaces::open(), "viaduct");
                     rail_viaduct(&b, js::min(p, q), js::max(p, q), &|_| 0., &|d| gap_at(&c, d), false, None);
-                    for draw in b.finish().draws.iter().filter(|d| d.material == Mat::COLUMN) {
+                    // `Batch::add` gives a wide column of these lines the finish of a pier.
+                    for draw in b.finish().draws.iter().filter(|d| d.material == Mat::SEOUL_PIER) {
                         let Shape::Standard(g) = &draw.shape else { continue };
                         columns += draw.instances.len();
                         // A box has four corners to each of its six faces.

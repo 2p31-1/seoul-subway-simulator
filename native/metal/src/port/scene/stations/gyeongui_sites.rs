@@ -15,7 +15,7 @@ use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::{Hall, rect, write};
 use crate::scene::geometry::*;
-use crate::scene::platform_finish::{TACTILE_TINT, Wall};
+use crate::scene::platform_finish::{BOSS_PITCH, CEILING_BOSS, TACTILE_TINT, Wall};
 
 fn ours(line: &str) -> bool {
     !WEB_LOOK && matches!(line, "Kc" | "KcS")
@@ -137,6 +137,13 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
             }
         }
         "K333" => blue_diamonds(b, hall, top, bare),
+        // Gold panels over the gates between the silver ones (32931, 30613). How far
+        // they reach is an estimate.
+        "K334" => {
+            let glow = |_: f64, _: f64, _: f64| 2.2;
+            let shape = [P(left, top - 0.006), P(right, top - 0.006)];
+            b.sweep_with(CEILING_BOSS, js::max(a, gate - 2.4), js::min(z, gate + 3.), &shape, 0xd2a03c, BOSS_PITCH, 1.5, Sweep { lum: Some(&glow), ..Sweep::default() });
+        }
         "K329" => {
             // A blue oval let into the ceiling before the gates (32948).
             let (d, wide) = (gate + 1.75, js::min(2.8, (right - left) * 0.3));

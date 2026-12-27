@@ -202,7 +202,7 @@ pub fn mainline_island(b: &Batch, st: &Platform) {
         };
         b.sweep_with(Mat::CEMENT, a, z, &kerb, 0xb3b0a8, 2., 3.2, along());
         let mark = s * (h - 0.88);
-        b.sweep_with(Mat::BUMPS, a, z, &[P(mark - 0.15, f + 0.012), P(mark + 0.15, f + 0.012)], 0xf2d2a4, 0.3, 2., along());
+        b.sweep_with(Mat::BUMPS, a, z, &[P(mark - 0.15, f + 0.0105), P(mark + 0.15, f + 0.0105)], 0xf2d2a4, 0.3, 2., along());
     }
     for end in [a, z] {
         b.box_(Mat::CEMENT, end, x(end), (f + FOOT) / 2., 2. * h, f - FOOT, 0.16, 0x8f8d87);

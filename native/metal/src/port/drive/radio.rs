@@ -263,7 +263,9 @@ impl Radio {
         if self.korail { format!("{} 기관사", self.train(&self.number)) } else { self.train(&self.number) }
     }
     pub(super) fn train(&self, number: &str) -> String {
-        if self.korail { format!("제{number}열차") } else { format!("{number}열차") }
+        // "임시" is no number.
+        let ordinal = if self.korail && number.contains(|c: char| c.is_ascii_digit()) { "제" } else { "" };
+        format!("{ordinal}{number}열차")
     }
     pub(super) fn put(&mut self, order: Order) {
         self.waiting = Some(order);
@@ -373,7 +375,7 @@ impl Radio {
                 }
                 Rule::Stay { until } if left => now >= *until - 1.,
                 Rule::Stay { until } if now >= *until && sim.phase != Phase::Driving => return true,
-                Rule::Skip { station } if sim.current >= *station || sim.position > sim.course.stations[*station].d + 30. => {
+                Rule::Skip { station } if sim.current >= *station || sim.position > sim.course.stations[*station].berth + 30. => {
                     sim.current != *station
                 }
                 // By itself the train has no hand on the switch. The arrival
@@ -465,7 +467,7 @@ impl Radio {
         let here = station(&sim.current_platform().stop.name);
         let standing = matches!(sim.phase, Phase::Open | Phase::Closed | Phase::Closing);
         let driving = sim.phase == Phase::Driving;
-        let dist = sim.target_platform().d - sim.position;
+        let dist = sim.target_platform().berth - sim.position;
         let hour = sim.service_time() / 3600.;
         let timetable = sim.plan.service.is_some();
         let outside = !course.tunnel(sim.position) && !course.tunnel(sim.position + 300.);
@@ -667,7 +669,7 @@ impl Radio {
                 self.order(now, kind, &text, &format!("종착역에서 {car}호차 유실물 확인,"), None);
             }
             Kind::HandSignal if sim.phase == Phase::Open && !sim.signals.as_ref().is_some_and(|s| s.held()) => {
-                let end = sim.current_platform().d + 250.;
+                let end = sim.current_platform().berth + 250.;
                 let text = format!("{here} 출발신호기 고장입니다. 역장 진행 수신호 확인하고 발차, 역 진출까지 25 km 이하 주의운전하십시오.");
                 let rule = Rule::Slow { from: position, to: end, limit: 25. };
                 self.order(now, kind, &text, "진행 수신호 확인 후 발차, 25 km 이하 주의운전,", Some(rule));
@@ -780,7 +782,7 @@ impl Simulation {
             signals.hurry_ahead();
         }
         // The station it was to run through, if there is still room to stop.
-        if let Some(s) = skipped.filter(|&s| self.phase == Phase::Driving && s < self.target && self.course.stations[s].d - self.position > 900.) {
+        if let Some(s) = skipped.filter(|&s| self.phase == Phase::Driving && s < self.target && self.course.stations[s].berth - self.position > 900.) {
             self.calls.push(s);
             self.calls.sort_unstable();
             self.target = s;

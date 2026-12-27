@@ -91,6 +91,15 @@ fn roof_district(x: f64, z: f64) -> Option<bool> {
         None
     }
 }
+/// Housing districts laid out after 2008, around the stations of Jichuk, Samsong,
+/// Wonheung, Gupabal, Byeollae Byeolgaram and Jinjeop. The years come from
+/// OpenStreetMap. Their shops and small houses have pale plaster, stone or panels
+/// (#5157, #4687) where older streets have red brick. The radii are estimates.
+fn new_town(x: f64, z: f64) -> bool {
+    [(-5656., -9126., 900.), (-7265., -9700., 900.), (-9231., -9383., 900.), (-5235., -7845., 700.), (12216., -11298., 900.), (19909., -17094., 700.)]
+        .iter()
+        .any(|&(a, b, r)| js::hypot(&[x - a, z - b]) < r)
+}
 #[derive(Clone, Copy)]
 struct Shaft {
     u: f64,
@@ -698,7 +707,9 @@ const JANGAM: [(f64, f64); 4] = [(6680., -14887.), (6563., -14892.), (6583., -15
 /// the store beside Anyang, and the hall and the Line 7 shed at Dobongsan.
 /// Three filled-in houses, on no map, stood on the open square north of
 /// Dongincheon (#28230, #28231).
-const K1_FRONTS: [(f64, f64); 15] = [
+const K1_FRONTS: [(f64, f64); 17] = [
+    (8503., -59439.),
+    (8280., -50897.),
     (11149., 85902.),
     (-5361., 5433.),
     (-4606., 5882.),
@@ -1145,12 +1156,16 @@ impl SeoulBlocks {
         let seed = ((js::imul(js::to_int32(x), 2371) ^ js::imul(js::to_int32(z), 6043)) as u32 >> 4) as usize;
         // Lower shops and workshops follow the same views. Half of the small ones stay brick.
         let small = h < 14. && area < 300.;
+        let fresh = !WEB_LOOK && new_town(x, z);
         let cladding = if office && bare && crown.is_none() {
-            Some(if h >= 60. { TOWERS[seed % TOWERS.len()] } else { seed % OFFICES.len() })
+            Some(if h >= 60. { TOWERS[seed % TOWERS.len()] } else { seed % (OFFICES.len() - usize::from(fresh)) })
         } else if office || apt || rural.is_some() || !bare || usage == 3. {
             None
         } else if !small {
-            Some(BLOCKS[seed % BLOCKS.len()])
+            // The last two are brick.
+            Some(BLOCKS[seed % (BLOCKS.len() - if fresh { 2 } else { 0 })])
+        } else if fresh {
+            Some(HOUSES[(seed >> 1) % HOUSES.len()])
         } else {
             (seed % 2 == 1).then(|| HOUSES[(seed >> 1) % HOUSES.len()])
         }

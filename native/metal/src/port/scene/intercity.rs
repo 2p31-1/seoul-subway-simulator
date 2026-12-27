@@ -12,6 +12,7 @@ use super::han::han_layout;
 use super::traffic::beside;
 use super::yongsan_north_yard::yongsan_north_pairs;
 use crate::seoul::map::l1::{open_roads, seen};
+use crate::seoul::map::walled_mains;
 use super::way::{far_siding_at, gap_at, is_tube, siding_at};
 use super::yeongdeungpo::{yeongdeungpo_axis, yeongdeungpo_layout};
 use super::yongsan_north_yard::yongsan_north_main;
@@ -114,11 +115,10 @@ impl Roads {
         // The sidings beyond a terminus are not part of the course, whose rails go on there.
         Some((js::max(-ends::PAST, js::min(a, b)), js::min(c.length + ends::PAST, js::max(a, b))))
     }
-    /// Whether a train at `x` runs in the round bore beside the player's. That bore is not drawn, and
-    /// the two overlap: the roads are 3.9 m apart and each bore is 3.06 m in radius. The metro trains
-    /// are left out there too (traffic.rs).
+    /// Whether a train at `x` runs in the tunnel beside the player's bore, which is not drawn.
+    /// The metro trains are left out there too (traffic.rs).
     pub fn walled_off(&self, c: &Course, d: f64, x: f64) -> bool {
-        x.abs() > 1. && bore_form(c, d) == Some(BoreForm::Ring) && is_tube(c, d)
+        x.abs() > 1. && (bore_form(c, d) == Some(BoreForm::Ring) && is_tube(c, d) || walled_mains(c, d))
     }
     /// `intercityAxis`: `None` where no separate road is modelled.
     pub fn axis(&self, c: &Course, path: &Path, d: f64) -> Option<f64> {
@@ -707,8 +707,8 @@ mod tests {
         }
     }
 
-    /// Before and after Seongnam each road has a round bore. The trains in the other one do not come
-    /// through the wall, and are seen again where the bores end.
+    /// Around Seongnam the GTX has a bore of its own. The trains on the mains do not come through
+    /// the wall, and are seen again where the bore ends.
     #[test]
     fn trains_in_the_other_bore_stay_behind_its_wall() {
         let railway = crate::session::Railway::open().unwrap();
@@ -721,14 +721,19 @@ mod tests {
             let c = game.sim.course.clone();
             let mut traffic = IntercityTraffic::new(&c).unwrap();
             let plan = plan(&c, None);
-            let here = c.stations.iter().find(|s| s.stop.name == "성남").unwrap().d;
-            // The middle of the other road, away from the ends of the bores.
-            let inside = |d: f64| [-13., 0., 13.].iter().all(|o| bore_form(&c, d + o) == Some(BoreForm::Ring) && is_tube(&c, d + o));
-            let axis: Vec<_> = js::upto(here - 700., here + 700., 2.).filter(|d| inside(*d)).map(|d| c.place(d, gap_at(&c, d) * c.layout_sign(d), 0.)).collect();
-            assert!(axis.len() > 150, "{}", axis.len());
+            let st = c.stations.iter().find(|s| s.stop.name == "성남").unwrap();
+            let here = st.d;
+            // 막음벽을 300 m 앞둔 열차에서 본다. 벽 앞의 본선과 벽 너머가 모두 보일 거리에 든다.
+            let seat = crate::seoul::map::walls_of_gtx(&c, st).unwrap()[0] - 300.;
+            // The middle of the two mains, away from the walls where the GTX joins them.
+            let inside = |d: f64| [-13., 0., 13.].iter().all(|o| walled_mains(&c, d + o));
+            let mains = |d: f64| [siding_at(&c, d), far_siding_at(&c, d)].map(|x| c.place(d, x * c.layout_sign(d), 0.));
+            let axis: Vec<_> = js::upto(here - 1300., here + 1300., 2.).filter(|d| inside(*d)).flat_map(mains).collect();
+            // 정차점에서 막음벽까지는 지도의 분기기 376 m와 1160 m보다 조금 짧다.
+            assert!((1200..1500).contains(&axis.len()), "{}", axis.len());
             let (mut whole, mut part) = (0, 0);
             for t in (0..86400).step_by(5) {
-                traffic.update(&state(&c, &plan, t as f64, here), &[], None);
+                traffic.update(&state(&c, &plan, t as f64, seat), &[], None);
                 for train in traffic.trains() {
                     if train.cars.len() == train.kind.lengths().len() { whole += 1 } else { part += 1 }
                     for car in &train.cars {

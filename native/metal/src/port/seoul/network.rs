@@ -4,7 +4,7 @@ use super::gyeongin_profile::fit_gyeongin_profile;
 use super::line1_profile::fit_surface_profile;
 use super::daebang_profile::fit_daebang;
 use super::guro_profile::{fit_guro_profile, guro_alignment, guro_local};
-use super::map::l1::{SOUTH_TURN, SOUTH_TURN_FAST, road_kind, south_turn};
+use super::map::l1::{Berth, SOUTH_TURN, SOUTH_TURN_FAST, own_roads, road_kind, south_turn};
 use super::lanes::share_track;
 use super::rail_curves::join_express_leg;
 use super::rail_map::{fit_roads, grade_roads, over_roads};
@@ -405,9 +405,11 @@ struct Working<'a> {
     fixed: Vec<bool>,
     /// Stations where this train lets an express pass, on the loop outside the mains.
     waits: Vec<String>,
+    /// Stations where this train is on a road of its own on the way down, the side of its doors there and the platform.
+    sides: Vec<(&'a str, Berth)>,
 }
 fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, working: &Working) -> Track {
-    let &Working { fast, kind, pass_jungnang, ref fixed, ref waits } = working;
+    let &Working { fast, kind, pass_jungnang, ref fixed, ref waits, ref sides } = working;
     let key = line.code.as_str();
     // Lines not on the shared map yet keep the layout they had.
     let on = line.shared;
@@ -431,6 +433,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     // Before the chainage, so that a train measures the same on the points of a trunk.
     if kc {
         legs.to_mut().iter_mut().flatten().for_each(|[x, z]| align_ramp(x, z));
+    }
+    if key == "K1D" && on && down && line.stops.last().is_some_and(|s| s.code == "P157-1") {
+        super::map::l1::into_seodongtan(legs.to_mut().last_mut().expect("no legs"));
     }
     let (mut path, mut distances) = trace(&legs);
     // At Yeoju the mapped stop nodes are 78 m apart, each at the leading cab of
@@ -503,19 +508,31 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             }
         }
     }
-    if key == "KcS" && on {
-        // The island of platforms 2 and 3 is one for both pairs, so its trains stop
-        // abreast of those for Yongsan. The mapped nodes lie 4.1 and 0.3 m apart.
-        for (code, [x, z]) in [("K316", [-6871.06, -1273.2]), ("K318", [-9690.92, -4080.])] {
-            let index = find(code).expect("a stop of the Seoul Station branch");
-            let near = path.windows(2).filter_map(|w| {
-                let ([p, q, a], [u, v, b]) = (w[0], w[1]);
-                let t = (((x - p) * (u - p) + (z - q) * (v - q)) / ((b - a) * (b - a))).clamp(0., 1.);
-                let away = hypot(&[p + (u - p) * t - x, q + (v - q) * t - z]);
-                (away < 45.).then_some((away, a + t * (b - a)))
-            });
-            distances[index] = near.min_by(|p, q| p.0.total_cmp(&q.0)).expect("the pair for Yongsan is close").1;
-        }
+    // Places where the middle between the mapped stop nodes is not that of the
+    // platforms. The island of platforms 2 and 3 at Haengsin and Gangmae is one for
+    // both pairs, so its trains stop abreast of those for Yongsan. The mapped nodes
+    // lie 4.1 and 0.3 m apart. At Cheonan platforms 5 and 8 (OSM 624352464 and
+    // 624352475) are centred 63 m south of the nodes. Trains of ten cars fit the mapped
+    // platforms of Hwaseo (494331226, 494331224) only 16 to 29 m south of them, and those of
+    // Byeongjeom (476267020, 624413028) 28 to 37 m: both stop at the middle of that. The map is
+    // the only evidence for the three, so they are estimates.
+    const HWASEO: XY = [1040.8, 31308.5];
+    const BYEONGJEOM: XY = [4895.1, 39871.3];
+    let abreast: &[(&str, XY)] = match key {
+        "KcS" if on => &[("K316", [-6871.06, -1273.2]), ("K318", [-9690.92, -4080.])],
+        "K1S" => &[("P154", HWASEO), ("P157", BYEONGJEOM), ("P169", [14891.9, 83867.1])],
+        "K1D" => &[("P154", HWASEO), ("P157", BYEONGJEOM)],
+        _ => &[],
+    };
+    for &(code, [x, z]) in abreast {
+        let index = find(code).expect("a stop with a place of its own");
+        let near = path.windows(2).filter_map(|w| {
+            let ([p, q, a], [u, v, b]) = (w[0], w[1]);
+            let t = (((x - p) * (u - p) + (z - q) * (v - q)) / ((b - a) * (b - a))).clamp(0., 1.);
+            let away = hypot(&[p + (u - p) * t - x, q + (v - q) * t - z]);
+            (away < 45.).then_some((away, a + t * (b - a)))
+        });
+        distances[index] = near.min_by(|p, q| p.0.total_cmp(&q.0)).expect("a road beside that place").1;
     }
     if key == "K2" {
         centre_loop(&mut path, &mut distances, &mut markers);
@@ -1302,6 +1319,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             pick(1, 2)
         } else if key == "K1S" && seoul_express && matches!(code, "P144" | "P153") {
             pick(2, 3)
+        } else if !crate::material::WEB_LOOK && key == "K1S" && seoul_express && matches!(code, "P147" | "P150" | "P152") {
+            // The expresses use the inner roads. Partly known from written accounts only.
+            if code == "P152" { pick(2, 3) } else { pick(3, 2) }
         } else {
             signed.unwrap_or_else(|| pick(2, 1))
         };
@@ -1325,6 +1345,11 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         let express = matches!(kind, Some("급행" | "서울 급행" | "경원 급행" | SOUTH_TURN_FAST));
         if on && down && (key == "K1D" && name == "광운대" || key == "K1S" && name == "병점" && express) {
             stop.side = -1.;
+        }
+        // 시발 열차와 병점의 각역 열차(seoul/map/l1.rs의 `own_roads`).
+        if let Some(&(_, (side, number))) = sides.iter().find(|s| down && s.0 == name) {
+            stop.side = side;
+            stop.platform = Some(number.to_string());
         }
         stop.layout = Some(
             if jangam || sinnae || kkachisan || shared_edge || balgok || uncheon || jipyeong || turnback || looped {
@@ -1393,6 +1418,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         } else if on && key == "K6" && code == "610" {
             // The tracks are 10.6 m apart (OSM).
             7.7
+        } else if on && key == "K1D" && code == "P157-1" {
+            // The tracks are 14.6 m apart on average (OSM), and the gap is this and 3.38 m.
+            11.22
         } else if key == "Kk" && name == "기흥" {
             // The tracks are 10.8 m apart (OSM).
             7.9
@@ -1786,7 +1814,9 @@ pub(crate) fn make_departure(
     let road_kind = if pass_jungnang { Some("중랑 통과") } else { run.and_then(|run| road_kind(key, &names, run)).or(kind) };
     let waits = if shared { refuges(key, &route.stops, booking) } else { vec![] };
     let road_kind = if waits.is_empty() || pass_jungnang { road_kind } else { Some(REFUGE) };
-    let plans = if shared { over_trunks(db, key, road_kind, &route.stops, &waits, &mut route.forward) } else { vec![] };
+    let own = run.map_or_else(Vec::new, |run| own_roads(key, &names, run));
+    let sides: Vec<(&str, Berth)> = own.iter().map(|&(row, berth)| (row.from, berth)).collect();
+    let plans = if shared { over_trunks(db, key, road_kind, &route.stops, &waits, &own, &mut route.forward) } else { vec![] };
     let mut line = build_line(key, &route, shared);
     connect(db, &mut line);
     if key.starts_with("K1") {
@@ -1809,7 +1839,7 @@ pub(crate) fn make_departure(
     let sections: HashMap<&str, &str> = base.stops.iter().enumerate().map(|(i, s)| (s.code.as_str(), signature(i))).collect();
     // Expresses of the Gyeongui-Jungang and Gyeongchun lines run on the local roads.
     let fixed = (0..route.stops.len()).map(|i| plans.iter().any(|p| p.holds(i))).collect();
-    let working = Working { fast: fast && !(shared && (key.starts_with("Kc") || key.starts_with("Kf"))) || key == "K9X", kind, pass_jungnang, fixed, waits };
+    let working = Working { fast: fast && !(shared && (key.starts_with("Kc") || key.starts_with("Kf"))) || key == "K9X", kind, pass_jungnang, fixed, waits, sides };
     let mut pair =
         [track(&line, 1., &route.forward, &sections, &working), track(&line, -1., &route.back, &sections, &working)];
     fit_sections(&line, &route.forward, &route.back, &mut pair);
@@ -1917,7 +1947,7 @@ mod tests {
         for (key, checks) in [
             ("K4", &[("444", "2", "3"), ("448", "2", "3"), ("449", "3", "2"), ("456", "1", "3")][..]),
             ("Kd", &[("K251", "4", "1"), ("K258", "2", "4"), ("K211", "1", "2"), ("K225", "1", "2"), ("K255", "3", "1")]),
-            ("K1", &[("117", "3", "4"), ("119", "3", "1"), ("137", "3", "4"), ("144", "4", "1"), ("155", "4", "1")]),
+            ("K1", &[("117", "2", "1"), ("119", "3", "1"), ("137", "3", "4"), ("144", "4", "1"), ("155", "4", "1")]),
             ("K1S", &[("P147", "4", "1"), ("P154", "1", "2"), ("P157", "2", "3"), ("P165", "2", "7"), ("P167", "1", "4")]),
             ("K1D", &[("P157", "1", "4")]),
             ("Kc", &[("K322", "1", "4"), ("K321", "2", neunggok)]),
@@ -1935,6 +1965,39 @@ mod tests {
         }
     }
 
+    /// 화서와 병점에서는 열 량이 지도의 두 승강장에 다 들어온다. 앞뒤 여유는 가장 좁은 곳이 4.3 m다.
+    #[test]
+    fn ten_cars_fit_the_platforms_of_hwaseo_and_byeongjeom() {
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        for key in ["K1S", "K1D"] {
+            let (plan, tracks) = departure(&db, key, 0, 1., None, None);
+            for dir in [1., -1.] {
+                let c = Course::new(&plan.line, dir, &tracks);
+                for (code, [x, z]) in [("P154", [1040.8, 31308.5]), ("P157", [4895.1, 39871.3])] {
+                    let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+                    let p = c.frame(st.d);
+                    let past = (x - p.x) * p.dx + (z - p.z) * p.dz;
+                    assert!(past.abs() < 4.3, "{key} {code} {dir}: {past:.1} m from the middle");
+                }
+            }
+        }
+    }
+    /// 천안의 정차점은 1호선 승강장(5·8번)의 가운데다. 두 방향에서 선로를 따라 잰다.
+    #[test]
+    fn line_one_stops_at_the_middle_of_the_platforms_at_cheonan() {
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        let (plan, tracks) = departure(&db, "K1S", 0, 1., None, None);
+        let [x, z] = [14891.9, 83867.1];
+        for dir in [1., -1.] {
+            let c = Course::new(&plan.line, dir, &tracks);
+            let st = c.stations.iter().find(|s| s.stop.code == "P169").unwrap();
+            let p = c.frame(st.d);
+            let past = (x - p.x) * p.dx + (z - p.z) * p.dz;
+            assert!(past.abs() < 6., "{dir}: {past:.1} m from the middle");
+            // 짧은 쪽인 8번 승강장(197 m, OSM 624352475)에도 열 량이 다 들어온다.
+            assert!(past.abs() + c.half_train <= 98.5, "{dir}: {past:.1} + {} m past the platform", c.half_train);
+        }
+    }
     /// The Gyeongin expresses have platforms 1 and 2 at Daebang and Singil, the locals 3 and 4.
     #[test]
     fn gyeongin_expresses_have_their_own_numbers() {

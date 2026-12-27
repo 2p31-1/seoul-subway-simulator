@@ -39,7 +39,7 @@ fn the_yongsan_express_sets_out() {
             sim.ato = mode == simulation::Mode::Drive;
             for second in 0..150 {
                 world.render(&sim, &prefs, 1e6 + f64::from(second) * 1000., 0., true, &mut stage);
-                if sim.position - world.course.stations[sim.current].d > 100. {
+                if sim.position - world.course.stations[sim.current].berth > 100. {
                     break;
                 }
                 sim.step(1.);

@@ -222,7 +222,7 @@ impl Player {
             line_speed: sim.signals.as_ref().map_or(sim.line_speed(), |s| js::min(sim.line_speed(), s.cab.limit)),
             time: sim.elapsed,
             door_side: sim.course.door_side(at),
-            remaining: if sim.stopped() { 0. } else { at.d - sim.position },
+            remaining: if sim.stopped() { 0. } else { at.berth - sim.position },
             display: display.map(|d| &*d),
             changeover: sim.changeover.as_ref(),
             signal: signal_name(&sim.course, sim.position),

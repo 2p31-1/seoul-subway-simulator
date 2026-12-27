@@ -52,8 +52,6 @@ const fn field(arrow: f64, lines: &'static [(&'static str, &'static str)], ko: &
 /// Boards by where the reader walks: photographs 227, 4160, 29522 and 41320.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Board {
-    /// To the west on B3, towards the escalators up.
-    Up3,
     /// To the east on B3, towards those down.
     Down3,
     /// To the west on B4.
@@ -79,12 +77,6 @@ const fn out(arrow: f64, ko: &'static str, en: &'static str) -> Field {
 const OUT: Field = out(0., "나가는 곳", "Way Out");
 fn fields(board: Board) -> Vec<Field> {
     match board {
-        Board::Up3 => vec![
-            field(-1., &[AREX], "서울역 방면", "for Seoul Station"),
-            field(0., &[FIVE, GIMPO, SEOHAE], "갈아타는 곳", "Transfer"),
-            out(0., "나가는 곳", "Way Out"),
-            field(1., &[NINE], "중앙보훈병원 방면", "for VHS Medical Center"),
-        ],
         Board::Down3 => vec![
             field(-1., &[NINE], "중앙보훈병원 방면", "for VHS Medical Center"),
             field(2., &[NINE], "개화 방면 B4", "for Gaehwa"),
@@ -220,11 +212,9 @@ pub fn hang_sized(p: &Place, at: f64, u: f64, y: f64, ceiling: f64, w: f64, west
 pub fn guides(p: &Place, upper: bool, ceiling: f64) {
     let y = if upper { 2.92 } else { 2.72 };
     for bank in &BANKS {
-        if let Some(foot) = bank.foot(upper) {
-            hang(p, foot + 0.9, 0., y, ceiling, Some(if upper { Board::Up3 } else { Board::Up4 }), None);
-        }
-        if let Some(head) = bank.head().filter(|_| upper) {
-            hang(p, head - 0.9, 0., y, ceiling, None, Some(Board::Down3));
+        // Those of B3 are in gimpo_signs.rs.
+        if let Some(foot) = bank.foot(false).filter(|_| !upper) {
+            hang(p, foot + 0.9, 0., y, ceiling, Some(Board::Up4), None);
         }
         if let Some([west, _]) = bank.taken(false).filter(|_| !upper) {
             hang(p, west - 2.6, 0., y, ceiling, None, Some(Board::East4));

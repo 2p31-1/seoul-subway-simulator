@@ -101,7 +101,7 @@ pub fn bupyeong_north(f: &StreetFace, half: f64, deep: f64) {
     }
     f.slab(Mat::BASE, [tower - 0.4, right + 0.4], [-7., 2.2], [24.5, 33.6], 0x6d7377);
     let sky = poster(b, "bupyeong-sky", [1024., 640.], "#2f56a8", "#f7f6ee", &[("부평역 앞 새 아파트", 0.22, 0.13), ("하늘마루 33층", 0.48, 0.2), ("분양 상담 받습니다", 0.78, 0.13)]);
-    f.sign(sky, (tower + right) / 2., 2.24, 29.05, 14.4, 8.8);
+    f.sign(sky, (tower + right) / 2., 2.4, 29.05, 14.4, 8.8);
     f.side_sign(sky, right + 0.44, -2.4, 29.05, 9., 5.6, 1.);
     // Long board across the glass and the crown, on a steel frame.
     f.box_(Mat::STEEL, 3.4, 1., 23.7, 30.6, 4.9, 1.3, 0x8d9496);

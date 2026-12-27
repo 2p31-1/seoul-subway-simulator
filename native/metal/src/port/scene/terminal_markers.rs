@@ -95,13 +95,13 @@ pub fn terminal_markers(b: &Batch, a: f64, z: f64) {
     let owns = |d: f64| a <= d && d < z;
     for st in &c.stations {
         let Some(lit) = plate_between_rails(&c.line.code, &st.stop.code) else { continue };
-        let tip = c.shift(st.d, c.half_train);
+        let tip = c.shift(st.berth, c.half_train);
         if owns(tip) {
             car_count(b, tip, lit);
         }
     }
     let Some(system) = terminal_system(c) else { return };
-    let front = c.stations.last().unwrap().d + c.half_train;
+    let front = c.stations.last().unwrap().berth + c.half_train;
     let limit = front + 7.8;
     if owns(limit) {
         stop_limit(b, limit, -2.12 * c.layout_sign(limit));

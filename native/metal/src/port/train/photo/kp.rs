@@ -17,6 +17,8 @@ use crate::train::util::*;
 const HONEY: f64 = rgb(0xf8ae1d);
 const SNOW: f64 = rgb(0xe1e3e2);
 const BLACK: f64 = rgb(0x11161a);
+/// The black of the mask has climbed this far where the side begins.
+pub const CORNER: f64 = 0.95;
 
 pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     let S = moulding(
@@ -149,11 +151,11 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
             PAINT,
             BLACK,
             &(|u: f64, v: f64| {
-                let y = mix(0.006, 0.677, v);
-                [d * (h + 0.002), b + y, mix(S(0.)(h, y)[2], g.front, u)]
+                let y = mix(0.006, mix(0.677, CORNER, u), v);
+                [d * (h + 0.004 * js::sin(u * js::PI / 2.)), b + y, mix(S(0.)(h, y)[2] - 0.012, g.front + 0.001, u)]
             }),
-            1.,
-            5.,
+            4.,
+            6.,
         );
         m.patch(PAINT, BLACK, &(|u: f64, v: f64| S(0.012)(d * h * mix(1., 0.94 + 0.06 * v, u), mix(0.006, 0.677, v))), 5., 6.);
     }
@@ -180,6 +182,10 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
         return;
     }
     m.sheet(PAINT, SNOW, &P, z0, b - 0.111, z1, b + 0.005, None);
+    if cab {
+        // The skirt boxes start further back.
+        m.sheet(PAINT, SNOW, &P, z0, b - 0.225, z0 + 0.4, b - 0.111, None);
+    }
     // Streamlined side window corner dives toward the front skirt.
     if cab {
         m.patch(PAINT, BLACK, &(|u: f64, v: f64| {

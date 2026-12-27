@@ -7,6 +7,8 @@ use super::uline_street::u_line_street;
 use crate::canvas::{Align, Baseline, Font, canvas_map, css};
 use crate::course::Platform;
 use crate::js;
+use crate::scene::props::Lod;
+use crate::scene::props::priority_models_kr::platform_a::suspended_strip_light;
 use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
@@ -159,6 +161,15 @@ pub fn u_line_roof(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, e
                     0xa9bac3,
                     0.045,
                 );
+            }
+        }
+    }
+    if hoeryong {
+        // A row of long lamps hangs along the screen doors of either track (29369).
+        for s in [-1., 1.] {
+            let x = (if s < 0. { -edge } else { mid * 2. + edge }) + s * 0.6;
+            for d in js::upto(a + 2., z - 1.4, 2.75) {
+                suspended_strip_light(b, b.coord(d, x, top(x) - 0.12), b.frame(d).yaw, Lod::Mid);
             }
         }
     }
@@ -538,12 +549,14 @@ fn nameplate(b: &Batch, st: &Platform) -> Mat {
 pub fn reversed(p: &[ProfilePoint]) -> Vec<ProfilePoint> {
     p.iter().rev().copied().collect()
 }
+/// Speckled granite, hardly redder than the grey slabs beside it (36423, 29347, 29351).
+const COURSE: u32 = if WEB_LOOK { 0x86695a } else { 0x7a6f67 };
 /// Tactile pads and dark stones behind the warning strip at each door. `width`
 /// is the depth of the platform and `well` the middle of its stairs, which go
 /// down the way `foot`.
 #[allow(clippy::too_many_arguments)]
 pub fn u_line_marks(b: &Batch, doors: &[f64], edge: f64, s: f64, f: f64, width: f64, well: Option<f64>, foot: f64) {
-    let h = f + 0.018;
+    let h = f + 0.012;
     let near = edge + s * 0.95;
     let far = edge + s * 1.25;
     let tip = edge + s * 0.79;
@@ -559,7 +572,7 @@ pub fn u_line_marks(b: &Batch, doors: &[f64], edge: f64, s: f64, f: f64, width: 
         Mat::STEEL,
         from,
         to,
-        &[P(drain - 0.05, f + 0.013), P(drain + 0.05, f + 0.013)],
+        &[P(drain - 0.05, f + 0.009), P(drain + 0.05, f + 0.009)],
         0x8d9194,
         1.,
         6.4,
@@ -568,7 +581,7 @@ pub fn u_line_marks(b: &Batch, doors: &[f64], edge: f64, s: f64, f: f64, width: 
     // (photographs 34633, 36518, 36423 and 29351).
     let strip = |d: f64, u: f64, v: f64, color: u32| {
         let (u, v) = if s > 0. { (u, v) } else { (v, u) };
-        let at = |d: f64, w: f64| b.coord(d, edge + s * w, f + 0.012);
+        let at = |d: f64, w: f64| b.coord(d, edge + s * w, f + 0.0075);
         b.quad(
             Mat::BASE,
             at(d - 0.075, u),
@@ -588,8 +601,8 @@ pub fn u_line_marks(b: &Batch, doors: &[f64], edge: f64, s: f64, f: f64, width: 
         if !beside {
             strip(d, width - 2.2, end, 0x26282b);
         }
-        strip(d, 1.57, js::min(end, width - 2.2), 0x86695a);
-        strip(d, 0.3, 0.62, 0x86695a);
+        strip(d, 1.57, js::min(end, width - 2.2), COURSE);
+        strip(d, 0.3, 0.62, COURSE);
     }
     // The second row of studs lies at one door only, where the ribbed slabs to
     // the stairs begin (36423, 36441). The other doors have the stones alone

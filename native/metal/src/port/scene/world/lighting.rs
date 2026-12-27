@@ -164,6 +164,8 @@ pub struct Lighting {
     pub reflection_yaw: f64,
     pub exposure: f64,
     pub daylight: f64,
+    /// How far the picture takes the contrast of a camera out of doors.
+    pub contrast: f64,
     /// Shares of open sky and station hall at the eye.
     pub outside: f64,
     pub station: f64,
@@ -198,7 +200,7 @@ fn indoors(c: &Course, view: &View) -> f64 {
     if airborne || !enclosed(c, st) {
         return 0.;
     }
-    1. - smoothstep(st.half - 9., st.half + 9., (view.eye_distance - st.d).abs())
+    1. - smoothstep(-9., 9., st.away(view.eye_distance))
 }
 
 /// Where the line enters or leaves the ground, and which way is out.
@@ -214,6 +216,15 @@ pub fn portals(course: &Course) -> Vec<Portal> {
         .filter(|z| z[0][1] != z[1][1])
         .map(|z| Portal { at: z[1][0], out: if z[1][1] != 0. { -1. } else { 1. } })
         .collect()
+}
+
+/// Where the lamps along the line are counted from. Before the seam of Line 2
+/// they are those of the next lap, or they would jump while the train stands
+/// there: a lap is no whole number of their spacing.
+fn first_lamp(c: &Course, d: f64) -> f64 {
+    // The last station with a train in it.
+    let round = c.closed_circuit() && d > c.length - 130.;
+    1.25 + if round { c.length } else { 0. }
 }
 
 /// The lamps the driver has switched on.
@@ -269,7 +280,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     let station = if airborne {
         room
     } else {
-        js::max(js::max(js::max(atrium, roof), inside), 1. - smoothstep(s.half - 2., s.half + 19., (camd - s.d).abs()))
+        js::max(js::max(js::max(atrium, roof), inside), 1. - smoothstep(-2., 19., s.away(camd)))
     };
     let (night, dusk) = (day == LightMode::Night, day == LightMode::Dusk);
     let pick = |at_night: f64, at_dusk: f64, by_day: f64| {
@@ -408,12 +419,13 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         decay: 1.48,
     };
     // Recycle a fitting only where its falloff is zero on BOTH ends.
-    let m = ((camd - 1.25) / 7.5).floor();
+    let origin = first_lamp(c, camd);
+    let m = ((camd - origin) / 7.5).floor();
     let dots = std::array::from_fn(|i| {
         let n = m + i as f64 - 1.;
-        let dist = n * 7.5 + 1.25;
+        let dist = n * 7.5 + origin;
         let at = c.nearest(dist);
-        let in_station = (at.d - dist).abs() < at.half || !airborne && inside > 0. && along_hall(c, at, dist);
+        let in_station = at.away(dist) < 0. || !airborne && inside > 0. && along_hall(c, at, dist);
         let even = n % 2. == 0.;
         let side = if even { -1. } else { 1. };
         let x = if in_station {
@@ -502,6 +514,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         probe_intensity: 0.,
         exposure: mix(mix(0.94 - 0.17 * station, pick(1.01, 0.81, 0.57), outside), 0.77, room),
         daylight: if seoul { outside } else { 0. },
+        contrast: if seoul && !WEB_LOOK { pick(0., 0.5, 1.) * outside * (1. - room) } else { 0. },
         outside,
         station,
         glazing,

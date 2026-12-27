@@ -164,7 +164,7 @@ fn backing_up_to_the_mark_is_no_departure() {
     crate::lock(&mut s);
     s.step(1.);
     s.phase = Phase::Missed;
-    s.position = s.target_platform().d + 3.;
+    s.position = s.target_platform().berth + 3.;
     s.step(STEP);
     let until = s.elapsed + 60.;
     s.radio.as_mut().unwrap().rules.push((Kind::Patient, Rule::Stay { until }));
@@ -242,7 +242,7 @@ fn the_order_to_cut_out_the_electric_brake_is_checked_at_the_next_stop() {
         s.set_notch(1);
         s.step(STEP);
         assert_eq!(s.phase, Phase::Driving);
-        (s.position, s.speed) = (s.target_platform().d - 0.2, 0.);
+        (s.position, s.speed) = (s.target_platform().berth - 0.2, 0.);
         s.set_notch(-5);
         s.step(STEP);
         assert_eq!(s.phase, Phase::Stopped);
@@ -319,4 +319,30 @@ fn a_patient_is_helped_off_after_a_late_arrival() {
     let arrived = until(&mut s, Phase::Stopped);
     let left = until(&mut s, Phase::Driving);
     assert!(left - arrived >= 60., "left after {:.0} s", left - arrived);
+}
+
+/// 번호 없이 가는 열차는 어느 운영사에서도 "임시열차"다. "제"는 번호 앞에만 붙는다.
+#[test]
+fn a_train_without_a_number_is_a_special_one() {
+    for (key, booked) in [("K1", false), ("K3", false), ("K1", true)] {
+        let mut s = if booked { trip(key, 1., 8., Mode::Drive).unwrap() } else { crate::start(key, 1., None, Mode::Drive) };
+        let fall = Fall { weather: Weather::Clear, amount: 40. };
+        s.set_fall(fall);
+        s.set_radio(true, fall);
+        let call = match &s.plan.train {
+            Some(train) => format!("제{}열차 기관사", train.number),
+            None if key == "K1" => "임시열차 기관사".into(),
+            None => "임시열차".into(),
+        };
+        assert_eq!(s.plan.train.is_some(), booked, "{key}");
+        s.step(STEP);
+        let what = *s.asks().first().unwrap_or_else(|| panic!("{key}: 물을 것이 없음"));
+        assert!(s.ask(what), "{key}");
+        for _ in 0..60 * 60 {
+            s.step(STEP);
+        }
+        let said: Vec<_> = s.radio.as_ref().unwrap().log.iter().map(|l| l.text.as_str()).collect();
+        assert!(said.iter().any(|t| t.contains(&call)), "{key} {booked}: {said:?}");
+        assert!(!said.iter().any(|t| t.contains("제임시")), "{key} {booked}: {said:?}");
+    }
 }

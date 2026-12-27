@@ -60,7 +60,9 @@ fn a_trip_to_dongtan_meets_the_trains_of_the_timetable() {
                 .iter()
                 .enumerate()
                 .filter_map(|(i, calls)| Some((i, counterpart(calls, time, true)?.at)));
-            for (i, at) in near.filter(|(_, at)| (at - s.position).abs() < 300.) {
+            // 성남과 구성의 앞뒤에서는 GTX의 선로마다 둥근 굴이 따로 있어, 옆 굴의 열차가 보이지 않는다.
+            let walled = |at: f64| roads.walled_off(&c, at, gap_at(&c, at));
+            for (i, at) in near.filter(|(_, at)| (at - s.position).abs() < 300. && !walled(*at)) {
                 due.insert(i);
                 if !traffic.other.cars.is_empty() && (traffic.distance - (at - s.position).abs()).abs() < 0.01 {
                     seen.insert(i);
@@ -82,8 +84,6 @@ fn a_trip_to_dongtan_meets_the_trains_of_the_timetable() {
                 // 수서에서 4.45 km까지는 고속열차의 굴이 따로 있다.
                 let margins = if dir > 0. { [4800., 1000.] } else { [1000., 4800.] };
                 let (from, to) = (c.stations[0].d + margins[0], c.stations.last().unwrap().d - margins[1]);
-                // 성남 앞뒤에서는 선로마다 둥근 굴이 따로 있어, 옆 굴의 열차가 보이지 않는다.
-                let walled = |at: f64| roads.walled_off(&c, at, gap_at(&c, at));
                 if at.is_some_and(|at| (at - s.position).abs() < 100. && at > from && at < to && !walled(at)) {
                     fast.insert(i);
                     hidden += usize::from(!drawn);

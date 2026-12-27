@@ -153,8 +153,8 @@ pub fn door_studs<'a>(b: &Batch, d: f64, at: &dyn Fn(f64) -> f64, f: f64, printe
     let s = js::sign(at(1.) - at(0.));
     let near = 0.62;
     // On the studs, or on the stone and its dark bands.
-    let on = if printed { 0.017 } else { 0.0115 };
-    let row = [P(at(near), f + 0.014), P(at(near + 0.3), f + 0.014)];
+    let on = if printed { 0.012 } else { 0.0115 };
+    let row = [P(at(near), f + 0.0105), P(at(near + 0.3), f + 0.0105)];
     b.sweep_with(Mat::OCHRE_BUMPS, d - 0.9, d + 0.9, &row, color, 0.3, 2., Sweep { uv_origin: d, ..Sweep::default() });
     for o in [-0.72, 0., 0.72] {
         let q = d + o;
@@ -196,7 +196,7 @@ pub fn paving(s: &Shed, bands: f64, color: u32) {
         if let Some(off) = strip {
             for side in [-1., 1.].into_iter().filter(|side| fence != *side) {
                 let x = (if side < 0. { left } else { right }) - side * off;
-                b.sweep(Mat::OCHRE_RIBS, a, z, &[P(x - 0.15, f + 0.012), P(x + 0.15, f + 0.012)], 0xffffff, 0.3, 3.2);
+                b.sweep(Mat::OCHRE_RIBS, a, z, &[P(x - 0.15, f + 0.0105), P(x + 0.15, f + 0.0105)], 0xffffff, 0.3, 3.2);
             }
         }
         if bands == 0. {

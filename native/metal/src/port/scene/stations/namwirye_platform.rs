@@ -1,6 +1,7 @@
 //! Fittings of the two platforms of Namwirye read from the photographs of
 //! 2021 to 2024: broad name boards across the windows (342, 2437, 2637, 5700)
 //! and the pair of escalators under an ivory portal (6318, 6321).
+use super::escalator_gates::prints;
 use super::moving_stairs::{Climb, Side};
 use crate::canvas::{Align, Baseline, Font, canvas_map, css};
 use crate::js::{self, PI};
@@ -81,6 +82,7 @@ pub fn escalators(b: &Batch, start: f64, way: f64, run: f64, u: f64, f: f64, top
         }
     }
     climb.notice(u + 0.09);
+    climb.rig(|r| prints(r, &[u - 0.62, u + 0.62], 1.95));
     // Gate posts, grey with a dark reader.
     for o in [-1.32, -0.13, 0.13, 1.32] {
         b.box_(Mat::STEEL, start - way * 1.5, u + o, f + 0.54, 0.2, 1.08, 0.24, 0x74787a);
@@ -121,7 +123,7 @@ pub fn stone_benches(b: &Batch, d: f64, x: f64, f: f64) {
 pub fn panel_column(b: &Batch, d: f64, u: f64, f: f64, top: f64, plate: Option<(Mat, f64)>) {
     b.box_(Mat::PAINT, d, u, (f + top) / 2., 0.62, top - f, 0.62, IVORY);
     b.box_(mat("paving"), d, u, f + 0.09, 0.65, 0.18, 0.65, 0x8b8782);
-    b.box_(Mat::BASE, d, u, f + 0.006, 1.3, 0.012, 1.3, 0x3f4144);
+    b.box_(Mat::BASE, d, u, f + 0.002, 1.3, 0.012, 1.3, 0x3f4144);
     for h in js::upto(f + 0.98, top - 0.2, 0.8) {
         b.box_(Mat::BASE, d, u, h, 0.626, 0.014, 0.626, 0x77756f);
     }

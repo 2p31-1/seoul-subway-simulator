@@ -32,7 +32,7 @@ pub fn pipes(e: &Entrance) -> Option<Pipes> {
 }
 pub fn pipe_board(e: &Entrance) -> Board {
     let width = js::min(e.width * 0.72, 2.6);
-    Board { h: NAME, v: -e.length / 2. + 0.1, width, height: width / 8., size: [512., 64.], back: true, blue: false }
+    Board { h: NAME, v: -e.length / 2. + 0.1, width, height: width / 8., size: [512., 64.], back: true, blue: false, square: false }
 }
 pub fn pipe_exit(b: &Batch, e: &Entrance, s: &Site, kind: Pipes) {
     // Green laminated glass, clearly coloured on every photograph.

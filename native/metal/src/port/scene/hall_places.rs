@@ -64,10 +64,14 @@ pub fn hall_places(c: &Course, st: &Platform, hall: &Hall) -> Option<Places> {
     let lane = end - 0.68;
     let mut ways = vec![];
     for f in &hall.flights {
-        let mut starts = vec![vec![[head + 0.45, f.x], [head + 2.55, f.x], [head + 2.55, lane]]];
+        // Between the posts before the stairs or one of the escalators.
+        let at = |out: f64| if crate::material::WEB_LOOK { f.x } else { super::nine_station::share(hall, f, &st.stop.code, out).walk() };
+        let x = at(1.);
+        let mut starts = vec![vec![[head + 0.45, x], [head + 2.55, x], [head + 2.55, lane]]];
         if let Some([back, _]) = rear {
             let aside = free_aisle(left, right, &hall.holes(), lane);
-            starts.push(vec![[back - 0.45, f.x], [back - 2.55, f.x], [back - 2.55, aside], [head + 2.55, aside], [head + 2.55, lane]]);
+            let x = at(-1.);
+            starts.push(vec![[back - 0.45, x], [back - 2.55, x], [back - 2.55, aside], [head + 2.55, aside], [head + 2.55, lane]]);
         }
         for start in starts {
             for x in mouths {

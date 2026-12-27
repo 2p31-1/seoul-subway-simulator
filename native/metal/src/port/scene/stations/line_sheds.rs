@@ -10,7 +10,7 @@ use super::hall_stands::plain_halls;
 use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::{ROOF_DECK, Wall as Finish};
@@ -97,8 +97,18 @@ pub struct Shed {
     pub grid: Option<u32>,
     /// Pilasters against the outer wall: width along the track and colour.
     pub pier: Option<(f64, u32)>,
-    /// Tiles on the broad face of the pilasters.
-    pub pier_tiles: bool,
+    /// How far they stand into the station from the outer wall.
+    pub pier_deep: f64,
+    /// One to this many bays.
+    pub pier_every: f64,
+    /// Masonry on the broad face of the pilasters.
+    pub pier_skin: Option<Finish>,
+    /// A thin pipe before the wall half way between two pilasters.
+    pub pipes: bool,
+    /// Share of a bay that a light on the ridge takes up. Otherwise they are continuous.
+    pub cells: Option<f64>,
+    /// Colour of the rafters round the way out, and how far along the line on both sides.
+    pub accent: Option<(u32, f64)>,
     /// Coved lining between the wall and the roof.
     pub cove: Option<u32>,
     /// Name band along the top of the windows.
@@ -106,6 +116,8 @@ pub struct Shed {
     /// Sill and head of a second row of windows above that band.
     pub upper: Option<[f64; 2]>,
     pub wall: Option<Wall>,
+    /// The wall above and between the windows is of folded sheet on rails.
+    pub folded: bool,
     /// Glass waiting room against the wall: frame and name panel.
     pub booth: Option<(u32, u32)>,
     /// End walls beside the track mouth.
@@ -130,11 +142,17 @@ const PLAIN: Shed = Shed {
     ties: false,
     grid: None,
     pier: None,
-    pier_tiles: false,
+    pier_deep: 0.24,
+    pier_every: 1.,
+    pier_skin: None,
+    pipes: false,
+    cells: None,
+    accent: None,
     cove: None,
     band: None,
     upper: None,
     wall: None,
+    folded: false,
     booth: None,
     end: None,
 };
@@ -227,6 +245,8 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     purlin: 3.,
                     hang: 4.86,
                     posts: Posts::None,
+                    // One light to a bay, with sheets between them (20057, 24617, 4839).
+                    cells: Some(0.7),
                     pier: Some((0.36, 0xc6c9ba)),
                     // 30969
                     booth: Some((0x35302f, 0x2a5fc0)),
@@ -263,7 +283,9 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     cove: Some(0xd9d3c2),
                     band: Some(0x2f5f9a),
                     pier: Some((0.62, 0xcbb49c)),
-                    pier_tiles: true,
+                    // They stand well out from the tiles (18619).
+                    pier_deep: 0.5,
+                    pier_skin: Some(Finish::Square),
                     booth: Some((0x4c4a4b, 0x2a2f83)),
                     wall: Some(Wall {
                         panel: 0xded0c0,
@@ -354,7 +376,10 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     hang: 4.82,
                     posts: Posts::Middle,
                     ties: true,
-                    pier: Some((0.5, 0x46a08f)),
+                    // Deep boxes, with a thin pipe between two of them (6577, 6583).
+                    pier: Some((0.4, 0x46a08f)),
+                    pier_deep: 0.5,
+                    pipes: true,
                     wall: Some(Wall {
                         panel: 0xd9dcda,
                         frame: 0x33393c,
@@ -394,6 +419,11 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     column: Some(0.43),
                     lattice: true,
                     boards: Some(0.24),
+                    // Brick piers beside every other window (2983, 27849).
+                    pier: Some((0.6, 0xb59a86)),
+                    pier_deep: 0.45,
+                    pier_every: 2.,
+                    pier_skin: Some(Finish::Brick),
                     // 30974
                     booth: Some((0x222428, 0x2b5cb0)),
                     wall: Some(Wall {
@@ -419,8 +449,10 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
         ("K4", "412") if !plain_halls() => {
             const {
                 &Shed {
-                    ridge: 8.8,
-                    slopes: &[(2.5, 7.75, Skin::Glass), (-0., 5.36, Skin::Deck)],
+                    // A glazed barrel stands on the ridge of a blue roof (25563, 20598).
+                    ridge: 9.4,
+                    slopes: &[(0.8, 9.25, Skin::Glass), (1.5, 8.8, Skin::Glass), (2.1, 7.87, Skin::Glass), (-0., 5.36, Skin::Deck)],
+                    outside: 0x3b7fb4,
                     bay: 5.2,
                     steel: 0x24647c,
                     deck: 0x857e73,
@@ -593,6 +625,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         full: false,
                         marks: Marks::None,
                     }),
+                    folded: true,
                     ..PLAIN
                 }
             }
@@ -606,6 +639,8 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     slopes: &[(1.6, 8.65, Skin::Glass), (2.9, 7.75, Skin::Glass), (3.75, 6.35, Skin::Glass), (-0., 5.1, Skin::Deck)],
                     bay: 2.6,
                     steel: 0xb04c50,
+                    // Yellow round the way down (18775). How far it goes is an estimate.
+                    accent: Some((0xd9a63c, 12.)),
                     deck: 0x9c4a48,
                     outside: 0x8d7168,
                     purlin: 4.,
@@ -668,7 +703,7 @@ fn sheet(color: u32) -> Color {
 const SKYLIGHT: Mat = mat("dangsan-skylight");
 const COVER: f64 = 0.035;
 #[allow(clippy::too_many_arguments)]
-pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f64, a: f64, z: f64, f: f64, ceilings: [Option<u32>; 2]) {
+pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f64, a: f64, z: f64, f: f64, ceilings: [Option<u32>; 2], access: f64) {
     let c = (lo + hi) / 2.;
     let r = (hi - lo) / 2.;
     let points = section(shed, r);
@@ -687,6 +722,17 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
             if skin == Skin::Open {
                 // Upstand on the free edge of the roof.
                 b.sweep(Mat::BASE, a, z, &[P(x(v), h - 0.17), P(x(v), h + 0.36), P(x(v + 0.09), h + 0.36)], 0xdadeda, 1., 3.2);
+            } else if let (Skin::Glass, Some(share)) = (skin, shed.cells) {
+                let line = [P(x(u), y), P(x(v), h)];
+                for i in js::range(0., n) {
+                    let mid = a + (i + 0.5) * pitch;
+                    let (from, to) = (mid - pitch * share / 2., mid + pitch * share / 2.);
+                    b.sweep(SKYLIGHT, from, to, &line, sheet(0xf2f5f3), 1., 3.2);
+                    for [p, q] in [[mid - pitch / 2., from], [to, mid + pitch / 2.]] {
+                        b.sweep(open_concrete::sheet(b, &line), p, q, &line, shed.outside, 1., 3.2);
+                        b.sweep(Mat::BASE, p, q, &[P(x(u), y - COVER), P(x(v), h - COVER)], deck, 1., 3.2);
+                    }
+                }
             } else if skin == Skin::Glass || skin == Skin::Milk {
                 let clear = skin == Skin::Glass && shed.clear;
                 b.sweep(
@@ -724,7 +770,14 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                 let lay = |from: f64, to: f64| {
                     let top = [P(x(u), y), P(x(v), h)];
                     b.sweep(open_concrete::sheet(b, &top), from, to, &top, shed.outside, 1., 3.2);
-                    b.sweep(Mat::BASE, from, to, &[P(x(u), y - COVER), P(x(v), h - COVER)], deck, 1., 3.2);
+                    // Folded sheet, its ribs running down the slope across the purlins (26236,
+                    // 24868, 3444, 20118). Buramsan alone has boards.
+                    let under = [P(x(u), y - COVER), P(x(v), h - COVER)];
+                    if WEB_LOOK || shed.boards.is_some() {
+                        b.sweep(Mat::BASE, from, to, &under, deck, 1., 3.2);
+                    } else {
+                        b.sweep(ROOF_DECK, from, to, &under, deck, 0.8, 3.2);
+                    }
                 };
                 if skin == Skin::Amber {
                     for i in js::range(0., n) {
@@ -762,12 +815,13 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
             let solid = skin == Skin::Deck || skin == Skin::Amber;
             for i in js::range_to(0., n) {
                 let d = a + i * pitch;
+                let tone = shed.accent.filter(|(_, reach)| js::abs(d - access) < *reach).map_or(steel, |(color, _)| paint(color, FRAME));
                 b.rod(
                     Mat::PAINT,
                     b.coord(d, x(u), y - 0.16),
                     b.coord(d, x(v), h - 0.16),
                     if solid { 0.13 } else { 0.09 },
-                    steel,
+                    tone,
                     if solid { 0.2 } else { 0.1 },
                 );
             }
@@ -874,17 +928,25 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
             }
         }
         if let Some((w, color)) = shed.pier {
-            for i in js::range_to(0., n) {
-                b.box_(Mat::PAINT, a + i * pitch, x(r - 0.12), (f + eave - 0.2) / 2., 0.24, eave - 0.2 - f, w, color);
+            let deep = shed.pier_deep;
+            let stands = |i: &f64| i % shed.pier_every == 0.;
+            for i in js::range_to(0., n).filter(stands) {
+                b.box_(Mat::PAINT, a + i * pitch, x(r - deep / 2.), (f + eave - 0.2) / 2., deep, eave - 0.2 - f, w, color);
             }
-            if shed.pier_tiles {
-                // Tiles only show on the broad face towards the platform.
-                let tile = Finish::Square.pitch();
+            if shed.pipes {
+                for i in js::range(0., n) {
+                    let q = r - 0.32;
+                    b.pole(Mat::PAINT, a + (i + 0.5) * pitch, x(q), (f + roof(q) - 0.05) / 2., 0.075, roof(q) - 0.05 - f, color);
+                }
+            }
+            if let Some(skin) = shed.pier_skin {
+                // The masonry only shows on the broad face towards the platform.
+                let tile = skin.pitch();
                 let uv_origin = js::round((a + z) / 2. / tile) * tile;
-                for i in js::range_to(0., n) {
-                    let (d, q) = (a + i * pitch, x(r - 0.244));
+                for i in js::range_to(0., n).filter(stands) {
+                    let (d, q) = (a + i * pitch, x(r - deep - 0.004));
                     let face = [P(q, f), P(q, eave - 0.2)];
-                    b.sweep_with(Finish::Square.material(), d - w / 2., d + w / 2., &face, color, tile, 3.2, Sweep { uv_origin, ..Sweep::default() });
+                    b.sweep_with(skin.material(), d - w / 2., d + w / 2., &face, color, tile, 3.2, Sweep { uv_origin, ..Sweep::default() });
                 }
             }
         }
@@ -903,7 +965,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
             b.sweep(Mat::PAINT, a, z, &[P(x(r - 0.14), 3.93), P(x(r - 0.14), 4.22)], band, 1., 3.2);
         }
         if let Some(w) = &shed.wall {
-            wall(b, w, shed.upper, x, r, a, z, f, eave, n);
+            wall(b, w, shed.upper, shed.folded, x, r, a, z, f, eave, n);
         }
         if let Some(end) = shed.end {
             let inner = r - (aprons.first().map_or(5.3, |p| js::abs(p.right - p.left)));
@@ -916,7 +978,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
             }
         }
     }
-    if shed.slopes[0].2 == Skin::Glass {
+    if shed.slopes[0].2 == Skin::Glass && shed.cells.is_none() {
         b.sweep(
             Mat::PAINT,
             a,
@@ -991,7 +1053,7 @@ pub fn shed_under_deck(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
     let pitch = (z - a) / n;
     if let Some(w) = &shed.wall {
         for k in [-1., 1.] {
-            wall(b, w, None, |u| c + k * u, r, a, z, f, soffit, n);
+            wall(b, w, None, shed.folded, |u| c + k * u, r, a, z, f, soffit, n);
         }
     }
     for p in aprons {
@@ -1004,7 +1066,7 @@ pub fn shed_under_deck(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
     }
 }
 #[allow(clippy::too_many_arguments)]
-fn wall(b: &Batch, w: &Wall, upper: Option<[f64; 2]>, x: impl Fn(f64) -> f64, r: f64, a: f64, z: f64, f: f64, eave: f64, n: f64) {
+fn wall(b: &Batch, w: &Wall, upper: Option<[f64; 2]>, folded: bool, x: impl Fn(f64) -> f64, r: f64, a: f64, z: f64, f: f64, eave: f64, n: f64) {
     // The skin stands proud of the platform slab behind it.
     let face = x(r - 0.12);
     let out = x(r + 0.045);
@@ -1062,6 +1124,15 @@ fn wall(b: &Batch, w: &Wall, upper: Option<[f64; 2]>, x: impl Fn(f64) -> f64, r:
         }
     } else {
         panels(w.head, eave);
+        if folded && !WEB_LOOK {
+            let q = face + (face - out) * 0.05;
+            b.sweep(ROOF_DECK, a, z, &[P(q, eave), P(q, w.head)], w.panel, 0.8, 3.2);
+            // Rails about a metre apart (26236, 46503).
+            for t in [1. / 3., 2. / 3.] {
+                let (y, near) = (w.head + (eave - w.head) * t, face + (face - out) * 0.3);
+                b.sweep(Mat::PAINT, a, z, &[P(q, y - 0.04), P(near, y - 0.04), P(near, y + 0.04), P(q, y + 0.04)], w.frame, 1., 3.2);
+            }
+        }
     }
     b.sweep(Mat::GLASS, a, z, &[P(out, w.sill), P(out, w.head)], 0xb8d0dc, 1., 3.2);
     for y in [w.sill, w.head] {
@@ -1084,6 +1155,10 @@ fn wall(b: &Batch, w: &Wall, upper: Option<[f64; 2]>, x: impl Fn(f64) -> f64, r:
                 b.sweep(tiles.material(), d - pitch / 2., d + pitch / 2., &blank, w.panel, tiles.pitch(), 3.2);
             } else {
                 b.box_(Mat::BASE, d, (face + out) / 2., (w.sill + w.head) / 2., 0.14, w.head - w.sill - 0.09, pitch, w.panel);
+                if folded && !WEB_LOOK {
+                    let q = (face + out) / 2. + js::sign(face - out) * 0.075;
+                    b.sweep(ROOF_DECK, d - pitch / 2., d + pitch / 2., &[P(q, w.head - 0.045), P(q, w.sill + 0.045)], w.panel, 0.8, 3.2);
+                }
             }
             continue;
         }
@@ -1099,14 +1174,17 @@ fn wall(b: &Batch, w: &Wall, upper: Option<[f64; 2]>, x: impl Fn(f64) -> f64, r:
         }
     }
     // Panel joints above and below the windows.
+    if folded && !WEB_LOOK {
+        return;
+    }
     for y in [(w.head + upper.map_or(eave, |u| u[0])) / 2., (f + w.sill) / 2.] {
         b.sweep(Mat::STEEL, a, z, &[P(face + (face - out) * 0.03, y), P(face + (face - out) * 0.03, y + 0.018)], 0x9b9f9d, 1., 3.2);
     }
 }
 
 // Jichuk. Two slopes rise outwards from a valley over one row of columns.
-// Tapered rafters, exposed purlins and the orange name strip below the
-// valley follow the platform photographs. Spacings are estimated.
+// Tapered rafters and exposed purlins follow the platform photographs. Spacings
+// are estimated. The strip below the valley is in jichuk_boards.rs.
 pub fn butterfly(c: &Course, st: &Platform) -> bool {
     c.line.code == "K3" && st.stop.code == "319"
 }
@@ -1120,7 +1198,7 @@ pub fn butterfly_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, ceiling
         let x = |u: f64| center + k * u;
         let y = |u: f64| VALLEY + RISE * u / half;
         b.sweep(open_concrete::roof(b), a, z, &[P(x(0.), y(0.) + 0.12), P(x(half), y(half) + 0.12)], 0x737c7a, 1., 3.2);
-        b.sweep(Mat::BASE, a, z, &[P(x(0.), y(0.) + 0.08), P(x(half), y(half) + 0.08)], paint(ceiling, UNDERSIDE), 1., 3.2);
+        b.sweep(ROOF_DECK, a, z, &[P(x(0.), y(0.) + 0.08), P(x(half), y(half) + 0.08)], paint(ceiling, UNDERSIDE), 0.8, 3.2);
         b.sweep(
             Mat::PAINT,
             a,
@@ -1159,34 +1237,34 @@ pub fn butterfly_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, ceiling
         1.,
         3.2,
     );
-    b.sweep(
-        Mat::PAINT,
-        a,
-        z,
-        &[P(center - 0.07, 3.92), P(center - 0.07, 4.26), P(center + 0.07, 4.26), P(center + 0.07, 3.92), P(center - 0.07, 3.92)],
-        0xd98a35,
-        1.,
-        3.2,
-    );
-    for i in js::range(0., n) {
-        b.box_(Mat::STEEL, a + (i + 0.5) * pitch, center, (4.26 + VALLEY - 0.3) / 2., 0.04, VALLEY - 0.3 - 4.26, 0.04, 0x6f7474);
-    }
+}
+/// The underside of that roof, `u` from the valley.
+pub fn butterfly_under(u: f64, span: f64) -> f64 {
+    VALLEY + RISE * js::abs(u) / (span / 2.)
 }
 
 // Banwol. A translucent barrel vault runs along the middle of each
-// platform between two flat eaves.
+// platform between two sheets that rise from the columns to the eaves (30012, 46579).
 pub fn vaulted(c: &Course, st: &Platform) -> bool {
     c.line.code == "K4" && st.stop.code == "447"
+}
+/// How far the sheets rise from the columns to the eaves. An estimate.
+const WING: f64 = 0.7;
+/// The beams `u` from the row of columns, above their heads.
+pub fn vault_wing(u: f64, span: f64) -> f64 {
+    WING * js::min(1., js::abs(u) / (span / 2.))
 }
 pub fn vault_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, steel: u32, fascia: u32) {
     let half = span / 2.;
     let w = half * 0.5;
+    let line = |u: f64| y + vault_wing(u, span);
+    let spring = line(w);
     let m = 8.;
     let n = js::ceil((z - a) / 3.65);
     let pitch = (z - a) / n;
     let point = |j: f64| {
         let t = PI * j / m;
-        P(center - w * js::cos(t), y + 0.2 + 1.16 * js::sin(t))
+        P(center - w * js::cos(t), spring + 0.2 + 1.16 * js::sin(t))
     };
     for j in js::range(0., m) {
         let p = point(j);
@@ -1210,73 +1288,83 @@ pub fn vault_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ste
     }
     for k in [-1., 1.] {
         let x = |u: f64| center + k * u;
-        b.sweep(open_concrete::roof(b), a, z, &[P(x(w), y + 0.24), P(x(half), y + 0.34)], 0x5f7f94, 1., 3.2);
-        b.sweep(Mat::BASE, a, z, &[P(x(w), y + 0.2), P(x(half), y + 0.3)], 0x8b9290, 1., 3.2);
-        b.sweep(Mat::PAINT, a, z, &[P(x(half), y + 0.02), P(x(half), y + 0.44), P(x(half - 0.08), y + 0.44)], fascia, 1., 3.2);
+        b.sweep(open_concrete::roof(b), a, z, &[P(x(w), spring + 0.24), P(x(half), line(half) + 0.24)], 0x5f7f94, 1., 3.2);
+        b.sweep(Mat::BASE, a, z, &[P(x(w), spring + 0.2), P(x(half), line(half) + 0.2)], 0x8b9290, 1., 3.2);
+        b.sweep(Mat::PAINT, a, z, &[P(x(half), line(half) - 0.08), P(x(half), line(half) + 0.34), P(x(half - 0.08), line(half) + 0.34)], fascia, 1., 3.2);
         b.sweep(
             Mat::PAINT,
             a,
             z,
-            &[P(x(w - 0.07), y - 0.14), P(x(w - 0.07), y + 0.26), P(x(w + 0.07), y + 0.26), P(x(w + 0.07), y - 0.14)],
+            &[P(x(w - 0.07), spring - 0.14), P(x(w - 0.07), spring + 0.26), P(x(w + 0.07), spring + 0.26), P(x(w + 0.07), spring - 0.14)],
             steel,
             1.,
             3.2,
         );
         for i in js::range_to(0., n) {
-            b.rod(Mat::PAINT, b.coord(a + i * pitch, x(w), y + 0.08), b.coord(a + i * pitch, x(half - 0.06), y + 0.2), 0.07, steel, 0.1);
+            let d = a + i * pitch;
+            b.rod(Mat::PAINT, b.coord(d, x(0.), y - 0.12), b.coord(d, x(half - 0.06), line(half) + 0.04), 0.1, steel, 0.2);
         }
     }
 }
 
-// Singil Oncheon and Oido. A shallow blue arch on slender ribs stands on
-// one column row of each platform. The eaves stay level.
+// Singil Oncheon and Oido. Blue sheets on bent rafters over one column row of
+// each platform, lowest in the middle.
 pub fn arched(c: &Course, st: &Platform) -> bool {
     matches!(station_key(&c.line.code, &st.stop.code), ("K4", "454" | "456"))
 }
+/// Rise of its sheets from the girder in the middle to the edge. An estimate from
+/// the end of the roof in 7331.
+const ARCH_RISE: f64 = 0.6;
+/// The sheets `u` from the middle, above the valley.
+pub fn arch_under(u: f64, span: f64) -> f64 {
+    ARCH_RISE * js::min(1., js::abs(u) / (span / 2.))
+}
+/// The bent rafters leave the head of the columns below the sheets and meet them
+/// about two thirds of the way out.
+fn rafter(u: f64, span: f64) -> f64 {
+    arch_under(u, span) - 0.12 - 0.46 * (1. - js::sin(PI / 2. * js::min(1., js::abs(u) / (span * 0.34))))
+}
+// Oido (374, 7335, 7331) and Singil Oncheon (24116, 6693, 6698): two slopes rise
+// from a deep girder over the row of columns, on bent rafters.
 pub fn arch_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ceiling: u32, steel: u32, fascia: u32) {
     let half = span / 2.;
-    let m = 8.;
-    let n = js::ceil((z - a) / 3.7);
+    // A rafter stands at each column, and one between them.
+    let n = 2. * js::ceil((z - a) / 7.3);
     let pitch = (z - a) / n;
-    let point = |j: f64, drop: f64| P(center - half + span * j / m, y + 0.12 + 1.02 * js::sin(PI * j / m) - drop);
-    let line = |drop: f64| js::range_to(0., m).map(|j| point(j, drop)).collect::<Vec<_>>();
-    b.sweep(open_concrete::roof(b), a, z, &line(-0.05), 0x3f6d9d, 1., 3.2);
-    // Ribbed sheets run down the slope (18774, 374).
-    b.sweep(ROOF_DECK, a, z, &line(0.), paint(ceiling, UNDERSIDE), 0.8, 3.2);
-    for j in js::range(1., m) {
-        let [x, h, _] = point(j, 0.);
-        b.sweep(Mat::PAINT, a, z, &[P(x - 0.03, h), P(x - 0.03, h - 0.09), P(x + 0.03, h - 0.09), P(x + 0.03, h)], steel, 1., 3.2);
-    }
-    for i in js::range_to(0., n) {
-        for j in js::range(0., m) {
-            let [p, q] = [point(j, 0.14), point(j + 1., 0.14)].map(|[x, y, _]| b.coord(a + i * pitch, x, y));
-            b.rod(Mat::PAINT, p, q, 0.1, steel, 0.13);
-        }
-    }
     for k in [-1., 1.] {
-        let x = center + k * half;
-        b.sweep(Mat::PAINT, a, z, &[P(x, y - 0.08), P(x, y + 0.24), P(x - k * 0.08, y + 0.24)], fascia, 1., 3.2);
-        b.sweep(
-            Mat::PAINT,
-            a,
-            z,
-            &[P(x - k * 0.2, y + 0.1), P(x - k * 0.2, y - 0.07), P(x - k * 0.31, y - 0.07), P(x - k * 0.31, y + 0.1)],
-            steel,
-            1.,
-            3.2,
-        );
+        let at = |u: f64, drop: f64| P(center + k * u, y + arch_under(u, span) - drop);
+        b.sweep(open_concrete::roof(b), a, z, &[at(0., -0.05), at(half, -0.05)], 0x3f6d9d, 1., 3.2);
+        // Ribbed sheets run down the slope (18774, 374).
+        b.sweep(ROOF_DECK, a, z, &[at(0., 0.), at(half, 0.)], paint(ceiling, UNDERSIDE), 0.8, 3.2);
+        for j in (1..=4).map(f64::from) {
+            let [x, h, _] = at(half * j / 4.4, 0.);
+            b.sweep(Mat::PAINT, a, z, &[P(x - 0.03, h), P(x - 0.03, h - 0.12), P(x + 0.03, h - 0.12), P(x + 0.03, h)], steel, 1., 3.2);
+        }
+        for i in js::range_to(0., n) {
+            for j in js::range(0., 6.) {
+                let [p, q] = [j, j + 1.].map(|j| {
+                    let u = (half - 0.12) * j / 6.;
+                    b.coord(a + i * pitch, center + k * u, y + rafter(u, span))
+                });
+                b.rod(Mat::PAINT, p, q, 0.1, steel, 0.16);
+            }
+        }
+        let (x, y) = (center + k * half, y + ARCH_RISE);
+        b.sweep(Mat::PAINT, a, z, &[P(x, y - 0.12), P(x, y + 0.2), P(x - k * 0.08, y + 0.2)], fascia, 1., 3.2);
     }
+    let girder = [P(center - 0.15, y), P(center - 0.15, y - 0.42), P(center + 0.15, y - 0.42), P(center + 0.15, y)];
+    b.sweep(Mat::PAINT, a, z, &girder, steel, 1., 3.2);
 }
 
-/// Curved arms from a column to the arch above.
+/// Deep brackets from a column along the rafters over it.
 pub fn arch_arms(b: &Batch, d: f64, center: f64, span: f64, y: f64, steel: u32) {
-    let reach = span * 0.36;
     for k in [-1., 1.] {
-        let mut p = b.coord(d, center, y - 1.12);
-        for [u, h] in [[0.2, -0.62], [0.5, -0.18], [1., 0.52]] {
-            let q = b.coord(d, center + k * reach * u, y + h);
-            b.rod(Mat::PAINT, p, q, 0.11, steel, 0.15);
-            p = q;
+        for j in js::range(0., 3.) {
+            let [p, q] = [j, j + 1.].map(|j| {
+                let u = 0.1 + span * 0.07 * j;
+                b.coord(d, center + k * u, y + rafter(u, span) - 0.2 + 0.05 * j)
+            });
+            b.rod(Mat::PAINT, p, q, 0.13, steel, 0.24);
         }
     }
 }
@@ -1298,7 +1386,7 @@ pub fn lattice_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, c
     for k in [-1., 1.] {
         let x = |u: f64| center + k * u;
         b.sweep(open_concrete::roof(b), a, z, &[P(x(light), at(light) + 0.05), P(x(half), at(half) + 0.05)], 0x7b8280, 1., 3.2);
-        b.sweep(Mat::BASE, a, z, &[P(x(light), at(light)), P(x(half), at(half))], paint(ceiling, UNDERSIDE), 1., 3.2);
+        b.sweep(ROOF_DECK, a, z, &[P(x(light), at(light)), P(x(half), at(half))], paint(ceiling, UNDERSIDE), 0.8, 3.2);
         b.sweep(SKYLIGHT, a, z, &[P(x(0.), at(0.) + 0.12), P(x(light), at(light) + 0.06)], sheet(0xe9d38f), 1., 3.2);
         b.sweep(Mat::PAINT, a, z, &[P(x(half), y + 0.12), P(x(half), y + 0.56), P(x(half - 0.09), y + 0.56)], fascia, 1., 3.2);
         for j in (1..=3).map(f64::from) {

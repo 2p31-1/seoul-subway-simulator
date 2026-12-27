@@ -22,7 +22,7 @@ use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
-use crate::scene::platform_finish::GLOSS_PAVING;
+use crate::scene::platform_finish::{GLOSS_PAVING, OWN_GLOW};
 use crate::scene::signs::Signs;
 use crate::scene::spare_cars::car_centres;
 use crate::scene::station_survey::station_survey;
@@ -242,7 +242,7 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
         // The panels are 165 to 190 of 255 in #7272, #1977 and #6487. At 2.6 they
         // came out at 245 and lost their joints.
         let panel = tint(tile.unwrap_or(0xdad8d3), 1.6);
-        let pale = tint(detail.ceiling.or(survey.ceiling).unwrap_or(0xd0cecb), 0.86);
+        let pale = tint(detail.ceiling.or(survey.ceiling).unwrap_or(0xd0cecb), 0.86 * OWN_GLOW);
         let white = tint(0xe9e8e4, 3.1);
 
         // A lined wall from chainage offset t to v. Rows are .9 m high.
@@ -987,14 +987,14 @@ fn pavement(b: &Batch, plan: &Plan, x: Lateral, width: f64, f: f64, line: &Along
     if !plan.single {
         let u = if plan.posts.is_none() { 2.4 } else { 1.9 };
         let (lo, hi) = line.run(-end + 1.2, end - 1.2);
-        b.sweep(Mat::RIBS, lo, hi, &[P(x(u - 0.15), f + 0.013), P(x(u + 0.15), f + 0.013)], 0xf6ecdc, 0.3, 3.2);
+        b.sweep(Mat::RIBS, lo, hi, &[P(x(u - 0.15), f + 0.0105), P(x(u + 0.15), f + 0.0105)], 0xf6ecdc, 0.3, 3.2);
         for k in [-1., 1.] {
-            b.box_(Mat::BUMPS, at(k * (FOOT + 1.3)), x((0.8 + u + 0.3) / 2.), f + 0.013, u - 0.5, 0.027, 0.3, WHITE);
+            b.box_(Mat::BUMPS, at(k * (FOOT + 1.3)), x((0.8 + u + 0.3) / 2.), f + 0.0105, u - 0.5, 0.027, 0.3, WHITE);
         }
     }
     // Tactile lines ahead of the first treads.
     for k in [-1., 1.] {
         let t = k * (FOOT + 1.15 + if k * (at(1.) - at(0.)) > 0. { 0.7 } else { 0. });
-        b.box_(Mat::BUMPS, at(t), x((AISLE + width) / 2.), f + 0.013, width - AISLE - 0.2, 0.025, 0.3, WHITE);
+        b.box_(Mat::BUMPS, at(t), x((AISLE + width) / 2.), f + 0.0105, width - AISLE - 0.2, 0.025, 0.3, WHITE);
     }
 }

@@ -224,7 +224,7 @@ pub(crate) fn fit(b: &Batch, st: &Platform) {
     }
     let c = &*b.course;
     let train = &c.line.train;
-    let d = c.shift(st.d, c.half_train + 0.8);
+    let d = c.shift(st.berth, c.half_train + 0.8);
     let shown = is_korail(&c.line, &st.stop.code, st.outside) && js::truthy(train.wire);
     if !shown || st.absent || st.siding.as_deref() == Some("bypass") {
         return;
@@ -235,7 +235,7 @@ pub(crate) fn fit(b: &Batch, st: &Platform) {
     let terminus = last && terminal_system(c) == Some(Signal::Ats);
     if plated(terminus, others(b.name), below) {
         // At a terminus where `terminal_markers` has it for the player, right at the nose.
-        let at = if terminus { st.d + c.half_train } else { d };
+        let at = if terminus { st.berth + c.half_train } else { d };
         banded(b, at, 0., Track, cars, 120.);
     }
     // Gwangmyeong has its own disc on the platform.

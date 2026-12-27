@@ -78,7 +78,7 @@ const BRICK: Paving = Paving { blocks: 0xe7b0b2, ..PLAIN };
 /// Around single exits of the lines under the ground, whose stations have no
 /// `Site`. The other exits there are grey or were not seen. A station above the
 /// ground has one exit without a number.
-const EXITS: [(&str, &[&str], Paving); 22] = [
+const EXITS: [(&str, &[&str], Paving); 23] = [
     // #3702, #18986, #1166, #4709.
     ("혜화", &["1", "2", "3"], RED),
     // #4741, #27134, #34481, #20834, #20833.
@@ -125,6 +125,8 @@ const EXITS: [(&str, &[&str], Paving); 22] = [
     // #34420, #34421, #38967, all of 2022, around the grey square. No later
     // one shows the ground.
     ("연수", &["1"], RED),
+    // #3290, #31302. The square before both exits, and the way back between their lawns.
+    ("신현", &["1", "2"], BRICK),
 ];
 /// By the nearest exit, as far as `entrances_near` covers.
 fn by_exit(p: Vector3) -> Paving {
@@ -251,6 +253,8 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
     }
     let mut sloped = vec![];
     if let Some([side, d, top]) = beside {
+        // The slopes end on the floor of the exit, as they are drawn.
+        let earth = |u: f64, v: f64| floor.footing(u, v);
         // From `u` to `w` across the way out, each with its levels at the front
         // and at the brink.
         let mut strip = |[u, w]: [f64; 2], from: [f64; 2], to: [f64; 2]| {
@@ -263,7 +267,7 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
         let rise = level(middle) - sill;
         let ramp = js::abs(rise) * 6.;
         let mut slopes = |line: &[[f64; 3]]| {
-            for q in shoulders(line, &earth, front) {
+            for q in shoulders(line, &earth, front, floor.steps > 0.) {
                 quad(&mut sloped, q.map(|[u, y, v]| at(u, y, v)));
             }
         };

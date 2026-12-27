@@ -216,7 +216,7 @@ pub fn depot_edge(b: &Batch, id: &str, doors: &[f64], edge: f64, s: f64, f: f64,
     door_rails(b, doors, edge + s * 0.3, f, width, a, z);
     for &d in doors {
         for o in [-1., 1.] {
-            let p = |u: f64, x: f64| b.coord(d + o * u, edge + s * x, f + 0.018);
+            let p = |u: f64, x: f64| b.coord(d + o * u, edge + s * x, f + super::floor_print::SHEET);
             b.quad(Mat::BASE, p(0.44, 0.76), p(0.59, 0.6), p(0.6, 0.6), p(0.75, 0.76), 0x2c2d2f, 1.);
         }
     }

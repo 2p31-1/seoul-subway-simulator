@@ -563,7 +563,7 @@ fn yards(map: &Arc<Course>) -> Arc<Vec<(String, Placed)>> {
 /// An express of a line runs beside the local trains of the same one, which own the stations.
 fn root(mut c: Arc<Course>) -> Arc<Course> {
     loop {
-        let next = c.track.trunks.iter().find(|on| on.course.line.code == c.line.code).map(|on| on.course.map());
+        let next = c.track.trunks.iter().find(|on| !on.one_stop() && on.course.line.code == c.line.code).map(|on| on.course.map());
         let Some(next) = next else { return c };
         c = next;
     }

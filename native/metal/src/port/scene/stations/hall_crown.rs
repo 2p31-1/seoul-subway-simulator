@@ -5,7 +5,7 @@ use crate::geom::Color;
 use crate::js::{self, PI};
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, P, Sweep};
-use crate::scene::platform_finish::{CEILING, CEILING_PITCH};
+use crate::scene::platform_finish::{CEILING, CEILING_PITCH, HALL_GLOW};
 use serde::Deserialize;
 
 /// Ticket halls of the Byeollae extension of Line 8 (2024) have one large
@@ -284,7 +284,7 @@ pub fn barrel(b: &Batch, [a, z]: [f64; 2], [left, right]: [f64; 2], top: f64, ri
     };
     // Brighter towards the lamps behind the beams.
     for i in js::range(0., n) {
-        let glow = 2.1 + 0.9 * js::pow(js::abs(1. - (i + 0.5) / n * 2.), 2.);
+        let glow = HALL_GLOW.sqrt() * (2.1 + 0.9 * js::pow(js::abs(1. - (i + 0.5) / n * 2.), 2.));
         let ([x, h], [u, k]) = (p(i), p(i + 1.));
         let bright = Sweep { lum: Some(&|_, _, _| glow), ..Sweep::default() };
         b.sweep_with(CEILING, a, z, &[P(x, h), P(u, k)], color, CEILING_PITCH, 1.5, bright);
@@ -326,7 +326,7 @@ pub fn coffers(b: &Batch, [a, z, gate]: [f64; 3], left: f64, right: f64, top: f6
     let to = from + count * 3.;
     panels(a, from, left, right);
     panels(to, z, left, right);
-    let [flat, lit, dim] = [1.6, 1.9, 1.35].map(|k| *color.clone().multiply_scalar(k));
+    let [flat, lit, dim] = [1.6, 1.9, 1.35].map(|k| *color.clone().multiply_scalar(k * HALL_GLOW));
     // Where the layout is mirrored the corners run the other way round.
     let down = b.layout_sign(gate) > 0.;
     let face = |mut q: [[f64; 3]; 4], c: Color| {

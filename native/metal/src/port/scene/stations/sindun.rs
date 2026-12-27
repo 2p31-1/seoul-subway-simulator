@@ -4,6 +4,7 @@
 //! stone, and the ticket hall crosses the tracks one floor above the street.
 //! Sources are in docs/seoul-gyeonggang-platforms.md. Levels are estimated
 //! from the ground around the station, stairs and catenary, in metres.
+use super::escalator_gates::prints;
 use super::moving_stairs::{Climb, Side};
 use crate::course::{Course, Platform};
 use crate::geom::*;
@@ -117,6 +118,43 @@ pub fn sindun_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs
     cutting(b, st, a, z);
     building(b, st, aprons, labels, f);
     super::gyeongchun_rooms::sindun_plan(b, st, aprons, [NEAR, FAR], FLOOR);
+}
+
+/// Height of the grass that `retaining` and `cutting` lay over the terrain
+/// beside the cut. The terrain itself is dug out too broadly there.
+pub fn lawn(c: &Course, ground: impl Fn(f64, f64) -> f64, x: f64, z: f64) -> Option<f64> {
+    if c.line.code != "Kh" {
+        return None;
+    }
+    let st = c.stations.iter().find(|s| s.stop.code == "K416")?;
+    let mut d = st.d;
+    for _ in 0..6 {
+        let p = c.frame(d);
+        d += (x - p.x) * p.dx + (z - p.z) * p.dz;
+    }
+    let u = (d - st.d) * c.dir;
+    if !(u > -272. && u < 338.) {
+        return None;
+    }
+    let p = c.frame(d);
+    let q = ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
+    let gap = gap_at(c, d);
+    let (s, off) = if q > gap / 2. { (1., q - gap) } else { (-1., -q) };
+    let top = cut_top(u);
+    // From the edge: where the level strip begins, where it ends, and the toe.
+    let [near, level, toe] = if js::abs(d - st.d) < st.half + 0.5 {
+        [7.7, 12.3, 44.3]
+    } else {
+        let k = js::max(0.05, top / 4.4);
+        [4.3 + 6.4 * k, 4.3 + 10. * k, 4.3 + 31. * k]
+    };
+    if off < near || off > toe {
+        return None;
+    }
+    let r = (if s > 0. { gap + toe } else { -toe }) * c.layout_sign(d);
+    let low = js::min(top, ground(p.x - p.dz * r, p.z + p.dx * r) - p.y + 0.05);
+    let t = js::max(0., (off - level) / (toe - level));
+    Some(p.y + top + 0.05 + (low - top) * t)
 }
 
 /// The wall is cast in large irregular blocks. Ribs mark the joints.
@@ -240,6 +278,7 @@ fn rise(b: &Batch, st: &Platform, x: f64, s: f64, f: f64, labels: &Signs) {
         Climb { b, d: d(start), way: dir, f, steps, run: (run - 1.) / steps, rise: (FLOOR - f) / steps, drift: 0., crest: true }
     };
     climb.lane(x + s * 0.57, 0.9);
+    climb.rig(|r| prints(r, &[x + s * 0.57], 1.25));
     for q in [0.05, 1.09] {
         climb.side(x + s * q, Side::Tint(0x2f7a62));
         b.box_(Mat::PAINT, d(start - 1.4), x + s * q, f + 0.53, 0.13, 1.06, 0.16, 0x1f2123);
@@ -275,7 +314,7 @@ fn rise(b: &Batch, st: &Platform, x: f64, s: f64, f: f64, labels: &Signs) {
     for q in [-0.8, 0.8] {
         b.pole(Mat::STEEL, sign, x + q, f + 3.2, 0.024, 0.7, 0x8b8f90);
     }
-    b.box_(Mat::BUMPS, d(start - 0.6), x, f + 0.013, 2.3, 0.026, 0.4, WHITE);
+    b.box_(Mat::BUMPS, d(start - 0.6), x, f + 0.0105, 2.3, 0.026, 0.4, WHITE);
 }
 
 fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) {
@@ -306,7 +345,7 @@ fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) 
         // Dark bands across the floor, as under the canopies.
         for u in js::upto(FROM + 1.5, TO, 2.95) {
             let (aside, less) = if u < FROM + 10. { (s * 1.05, 4.9) } else { (0., 2.7) };
-            b.box_(Mat::GRANITE, d(u), mid - aside, f + 0.004, right - left - less, 0.016, 0.6, 0x626365);
+            b.box_(Mat::GRANITE, d(u), mid - aside, f + 0.0013, right - left - less, 0.016, 0.6, 0x626365);
         }
     }
     for u in js::upto(FROM + 2., TO, 4.) {

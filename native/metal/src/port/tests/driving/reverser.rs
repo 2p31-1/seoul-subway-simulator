@@ -36,7 +36,7 @@ fn the_reverser_moves_by_detents_and_only_forward_allows_departure() {
         assert!(!s.ato);
         assert_eq!(s.notch, 0);
         assert_eq!(s.phase, Phase::Closed);
-        assert_eq!(s.position, s.current_platform().d);
+        assert_eq!(s.position, s.current_platform().berth);
     }
     assert!(!s.move_reverser(false));
     forward(&mut s);
@@ -44,7 +44,7 @@ fn the_reverser_moves_by_detents_and_only_forward_allows_departure() {
     s.operate_ato();
     assert!(!s.move_reverser(false));
     s.step(8.);
-    assert!(s.ato && s.speed > 0. && s.position > s.current_platform().d);
+    assert!(s.ato && s.speed > 0. && s.position > s.current_platform().berth);
 }
 
 #[test]
@@ -52,7 +52,7 @@ fn reversing_follows_the_track_within_the_leg_at_no_more_than_25_kmh() {
     for dir in [1., -1.] {
         let mut s = locked("K4", dir, Some("한대앞"));
         let (current, target) = (s.current, s.target);
-        let origin = s.current_platform().d;
+        let origin = s.current_platform().berth;
         s.set_notch(5);
         s.step(20.);
         s.set_notch(0);
@@ -114,7 +114,7 @@ fn reversing_follows_the_track_within_the_leg_at_no_more_than_25_kmh() {
 fn backing_up_after_an_overrun_records_the_place_where_it_stopped() {
     let mut s = locked("K2", 1., None);
     s.events.clear();
-    let (target, marker) = (s.target, s.target_platform().d);
+    let (target, marker) = (s.target, s.target_platform().berth);
     s.set_notch(4);
     s.position = marker - 2.;
     s.speed = 5.;
@@ -253,7 +253,7 @@ fn a_stop_keeps_its_place_and_brake_while_the_doors_open_and_close() {
     for auto in [true, false] {
         for brake in [-3, -9] {
             let mut s = locked("K2", 1., None);
-            let (target, marker) = (s.target, s.target_platform().d);
+            let (target, marker) = (s.target, s.target_platform().berth);
             if auto {
                 s.toggle_auto_doors();
             }
@@ -292,7 +292,7 @@ fn a_stop_keeps_its_place_and_brake_while_the_doors_open_and_close() {
 #[test]
 fn doors_do_not_move_a_train_outside_the_stopping_range() {
     let mut s = locked("K2", 1., None);
-    let marker = s.target_platform().d;
+    let marker = s.target_platform().berth;
     s.set_notch(1);
     s.set_notch(-5);
     s.position = marker - 2.;
@@ -332,7 +332,7 @@ fn a_lower_power_notch_does_not_restart_a_train_the_assistance_has_stopped() {
     assert_eq!(s.phase, Phase::Closed);
     assert_eq!(s.notch, 5);
     let d = s.position;
-    assert_eq!(d - s.current_platform().d, s.last_error);
+    assert_eq!(d - s.current_platform().berth, s.last_error);
     assert!(s.last_error.abs() < 0.25);
     s.set_notch(4);
     s.step(1.);

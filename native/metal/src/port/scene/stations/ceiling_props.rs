@@ -8,7 +8,7 @@
 //! Sizes are read against the ceiling panels, not measured.
 use super::ceiling_cameras::{self, Eye};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::Batch;
 
 pub struct Aisle<'a> {
@@ -134,8 +134,35 @@ fn speaker(b: &Batch, [d, x]: [f64; 2], h: f64) {
     }
     b.pole(Mat::BASE, d, x, h - 0.163, 0.118, 0.006, 0x8d8b87);
 }
+/// A square air outlet of 0.62 m: square cones one inside the other, each flaring downwards, and
+/// the dark duct between them, which shows from one side only (733, 18802, 4652, 7379).
+/// Colours of the frame, the blades and the duct.
+pub fn louvre(b: &Batch, key: Mat, [d, x]: [f64; 2], h: f64, [frame, blade, duct]: [u32; 3]) {
+    const LOW: f64 = 0.034;
+    const PITCH: f64 = 0.048;
+    let ring = |(r, y): (f64, f64), (q, v): (f64, f64), paint: u32| {
+        let at = |i: usize, r: f64, y: f64| {
+            let [u, w] = [[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]][i % 4];
+            b.coord(d + u * r, x + w * r, y)
+        };
+        for i in 0..4 {
+            b.quad(key, at(i, r, y), at(i + 1, r, y), at(i + 1, q, v), at(i, q, v), paint, 1.);
+        }
+    };
+    b.box_(key, d, x, h - 0.003, 0.57, 0.004, 0.57, duct);
+    ring((0.31, h), (0.3, h - LOW), frame);
+    ring((0.3, h - LOW), (0.275, h - LOW), frame);
+    for i in 0..5 {
+        let r = 0.275 - i as f64 * PITCH;
+        ring((r, h - LOW), (r - PITCH * 0.8, h - 0.007), blade);
+    }
+    b.box_(key, d, x, h - LOW, 0.07, 0.004, 0.07, blade);
+}
 /// Nested square louvres, one panel of 0.6 m.
 fn outlet(b: &Batch, [d, x]: [f64; 2], h: f64) {
+    if !WEB_LOOK {
+        return louvre(b, Mat::BASE, [d, x], h, [0xd2d0ca, 0xc6c4be, 0x4c4a47]);
+    }
     for (i, half) in [0.3, 0.225, 0.15, 0.075].into_iter().enumerate() {
         let y = h - 0.01 - i as f64 * 0.004;
         b.box_(Mat::BASE, d, x, y, half * 2., 0.016, half * 2., 0x6b6964);

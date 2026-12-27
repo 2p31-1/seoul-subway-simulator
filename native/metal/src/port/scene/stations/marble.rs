@@ -54,8 +54,8 @@ impl Slab {
         Self {
             seed,
             slant: (pick(1) - 0.5) * 1.5 + if pick(2) < 0.22 { 1.1 } else { 0. },
-            bend: if folded { 0.13 } else { 0.05 },
-            light: (pick(3) - 0.5) * 0.34,
+            bend: if folded { 0.055 } else { 0.022 },
+            light: (pick(3) - 0.5) * 0.26,
             warmth: 0.5 + (pick(4) - 0.5) * 0.9,
         }
     }
@@ -64,16 +64,23 @@ impl Slab {
         let s = self.seed;
         let turned = |a: f64| (x * a.cos() + y * a.sin(), y * a.cos() - x * a.sin());
         let (u, v) = turned(self.slant);
-        let w = u + self.bend * swing(u * 4., v * 3.2, s) + 0.018 * swing(u * 16., v * 9., s + 1) + 0.006 * swing(u * 50., v * 24., s + 8);
-        let layers = 0.24 * noise(w * 9., v * 1.5, s + 2)
-            + 0.26 * noise(w * 30., v * 4., s + 3)
-            + 0.28 * noise(w * 90., v * 10., s + 4)
-            + 0.22 * noise(w * 210., v * 26., s + 5);
-        let seam = line(w * 9., v * 1.1, s + 6, 0.035) * noise(w * 20., v * 5., s + 9);
-        let (p, q) = turned(self.slant + 0.9);
-        let crack = line(p * 13. + 0.5 * noise(p * 5., q * 5., s + 12), q * 1.1, s + 7, 0.022) * (noise(p * 7., q * 4., s + 10) * 2.6 - 1.).clamp(0., 1.);
-        let t = (0.5 + (layers - 0.47) * 2.4 + self.light - 0.4 * seam + 0.42 * crack).clamp(0., 1.);
-        let warm = (self.warmth + 0.8 * swing(w * 5., v * 1.5, s + 11)).clamp(0., 1.);
+        let w = u + self.bend * swing(u * 4., v * 3.2, s) + 0.009 * swing(u * 16., v * 9., s + 1) + 0.004 * swing(u * 50., v * 24., s + 8);
+        let layers = 0.33 * noise(w * 7., v * 3., s + 2)
+            + 0.28 * noise(w * 24., v * 7., s + 3)
+            + 0.27 * noise(w * 80., v * 22., s + 4)
+            + 0.12 * noise(x * 190., y * 190., s + 5);
+        // Dark threads that break off, and wider seams.
+        let part = |n: f64| ((n - 0.42) * 3.4).clamp(0., 1.);
+        let thread = line(w * 26., v * 3.5, s + 6, 0.09) * part(noise(w * 9., v * 7., s + 9))
+            + line(w * 11., v * 1.6, s + 13, 0.03) * part(noise(w * 6., v * 5., s + 14));
+        // Pale cracks run across the layers in two directions.
+        let crack = |lean: f64, k: i32| {
+            let (p, q) = turned(self.slant + lean);
+            line(p * 15. + 0.35 * noise(p * 6., q * 6., s + k), q * 1.3, s + k + 1, 0.05) * part(noise(p * 9., q * 5., s + k + 2) - 0.1)
+        };
+        let cracks = crack(0.9, 20) + 0.8 * crack(-0.6, 30);
+        let t = (0.63 + (layers - 0.5) * 1.6 + self.light - 0.44 * thread + 0.3 * cracks).clamp(0., 1.);
+        let warm = (self.warmth + 0.8 * swing(w * 5., v * 3., s + 11)).clamp(0., 1.);
         [0, 1, 2].map(|k| tone(&BROWN, t, k) * warm + tone(&GREY, t, k) * (1. - warm))
     }
 }

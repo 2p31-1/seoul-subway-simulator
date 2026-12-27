@@ -1,5 +1,4 @@
 //! src/scene/gwangmyeong.ts
-use super::station_survey::{station_survey, Survey};
 use crate::canvas::{canvas_map, css, Font, Pen, Stack};
 use crate::course::Platform;
 use crate::js;
@@ -10,7 +9,10 @@ use crate::scene::open_station::{Apron, Bench};
 use crate::scene::ballast::ballast;
 use crate::scene::gwangmyeong_shell as shell;
 use crate::scene::gwangmyeong_yard::{CENTRE, MESSENGER, MOUTHS, PLACES, WIDTH, WIRE, axis, headwall, sides, terminal, zigzag};
+use crate::scene::boarding::Pose;
+use crate::scene::platform_access::PlatformExit;
 use crate::scene::signs::Signs;
+use crate::scene::stations::moving_stairs::{Climb, Side};
 use crate::scene::turnout::rail_centre;
 use std::sync::Arc;
 
@@ -221,7 +223,7 @@ fn paint_blade(g: &Pen, w: f64, h: f64, n: usize) {
         "서울 · 용산 방면",
         "부산 · 광주 · 목포 방면",
         "광명행 전철 내리는 곳",
-        "영등포행 셔틀전철",
+        "전철 타는 곳  구로 · 영등포",
     ];
     g.set_fill_style(css("#123e7c"));
     g.fill_rect(0., 0., w, h);
@@ -234,16 +236,19 @@ fn paint_blade(g: &Pen, w: f64, h: f64, n: usize) {
     g.fill_text(text[n], 115., 70., 505.);
 }
 
-fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], labels: &Signs, up: bool, bench: Bench) {
+fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], labels: &Signs, up: bool) {
     let &Layout { start, end, center, .. } = hall;
     let x = (l + r) / 2.;
     let shuttle = numbers.len() == 1;
+    if shuttle {
+        return shuttle_platform(b, hall, [l, r], h, numbers[0] as usize, labels, up);
+    }
     b.sweep(Mat::CEMENT, start, end, &[P(l, -0.46), P(l, h - 0.16), P(r, h - 0.16), P(r, -0.46)], 0xaaa99f, 2.3, 3.2);
     b.sweep(shell::floor(b, true), start, end, &[P(l, h - 0.17), P(l, h), P(r, h), P(r, h - 0.17)], 0xf2f1ee, shell::SLABS, 3.2);
     for d in [start, end] {
         b.box_(Mat::CEMENT, d, x, h * 0.5 - 0.24, r - l, h + 0.48, 0.11, 0x9f9e98);
     }
-    let edges = if shuttle { vec![if x < 0. { 1. } else { -1. }] } else { vec![-1., 1.] };
+    let edges = [-1., 1.];
     for (i, &s) in edges.iter().enumerate() {
         let i = i as f64;
         let edge = if s < 0. { l } else { r };
@@ -268,44 +273,261 @@ fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], l
             b.box_(Mat::PAINT, d, x + k * 1.66, h + 0.005, 1.13, 0.008, 1.13, 0x838881);
         }
     }
-    if !shuttle {
-        return;
+}
+
+/// Half the length of the glazed hall.
+const NAVE: f64 = 153.5;
+/// The walk along the track of a shuttle platform, three steps down to the hall behind
+/// it, and the row of columns on those steps (18856, 4789, 28593, 30654). Widths and
+/// heights are estimates from the photographs.
+const WALK: f64 = 3.1;
+const STEP: [f64; 2] = [0.32, 0.16];
+const SUNK: f64 = STEP[1] * 3.;
+/// Half the length of the lower floor. Beyond it the platform lies under the open sky.
+const LOW: f64 = 150.;
+/// Distance between the columns, two in every bay of the vault.
+const COLUMNS: f64 = 15.35 / 2.;
+/// Underside of the ceiling over the lower floor, and the top of the deck on it.
+const CEILING: f64 = 7.66;
+const GALLERY: f64 = 8.51;
+const BLUE: u32 = 0x2f5fa6;
+/// The middle of the shuttle train along the axis, for the platform of road 5 and of road 6.
+const TRAINS: [f64; 2] = [CENTRE + 65., CENTRE - 56.6];
+/// Along the axis from the middle of the hall: the links with stairs, and the foot of those stairs.
+const FLIGHTS: [f64; 4] = [-5., -3., 3., 5.];
+const FOOT: f64 = 18.1;
+const HEAD: f64 = 3.15;
+fn foot(j: f64) -> f64 {
+    j * 25. - js::sign(j) * FOOT
+}
+/// Whether the ceiling is open at `t` from the middle, over the upper part of a flight or round a lift.
+fn open_above(t: f64) -> bool {
+    FLIGHTS.iter().any(|&j| {
+        let from = js::sign(j) * (j * 25. - t);
+        from > 3.1 && from < 11.2
+    }) || [-1., 1.].iter().any(|j| t > j * 25. + 3.1 && t < j * 25. + 9.)
+}
+
+/// How far below the edge of the platform somebody on their way out walks.
+pub fn sunk(st: &Platform, exits: &[PlatformExit], p: &Pose) -> f64 {
+    if st.stop.code != "P144-1" {
+        return 0.;
     }
-    let side = if x < 0. { 1. } else { -1. };
-    let wall = if side > 0. { l } else { r };
-    shell::wall(b, [start, end], wall, side, h, 7.83);
-    for j in (-5..=5).map(f64::from) {
+    let depth = js::abs(p.x) - st.edge - WALK;
+    let level = SUNK * (depth / (STEP[0] * 2.)).clamp(0., 1.);
+    // The first treads of the stairs begin on the lower floor.
+    exits.iter().fold(level, |low, e| {
+        let way = if e.end_d < e.d { -1. } else { 1. };
+        let to = (e.d - p.d) * way;
+        let along = to < 0.4 && to > -js::abs(e.end_d - e.d) && js::abs(p.x - e.x) < e.width / 2. + 0.2;
+        if along { js::min(low, SUNK * (to / 0.4).clamp(0., 1.)) } else { low }
+    })
+}
+
+/// Four seats in a row with their back to the wall (18856).
+fn wall_seats(b: &Batch, d: f64, x: f64, floor: f64, side: f64) {
+    for i in js::range(0., 4.) {
+        let at = d + (i - 1.5) * 0.52;
+        b.box_(Mat::PAINT, at, x, floor + 0.43, 0.44, 0.035, 0.48, 0xa9825f);
+        b.box_r(Mat::PAINT, at, x - side * 0.25, floor + 0.67, 0.035, 0.4, 0.48, 0xa9825f, 0., 0., side * 0.16);
+    }
+    b.box_(Mat::STEEL, d, x, floor + 0.38, 0.07, 0.07, 2.06, 0x7d8285);
+    for k in [-0.78, 0.78] {
+        b.box_(Mat::STEEL, d + k, x, floor + 0.2, 0.06, 0.4, 0.06, 0x7d8285);
+        b.box_(Mat::STEEL, d + k, x, floor + 0.025, 0.5, 0.05, 0.07, 0x7d8285);
+    }
+}
+
+/// A steel railing from `a` to `z` along the platform, four bars between posts.
+fn railing(b: &Batch, a: f64, z: f64, x: f64, h: f64) {
+    for y in [0.22, 0.5, 0.78, 1.1] {
+        let thick = if y > 1. { 0.055 } else { 0.034 };
+        b.box_(Mat::CHROME, (a + z) / 2., x, h + y, thick, thick, z - a, 0xc3c6c6);
+    }
+    let n = js::max(1., js::ceil((z - a) / 1.9));
+    for k in js::range_to(0., n) {
+        b.pole(Mat::CHROME, a + (z - a) * k / n, x, h + 0.55, 0.026, 1.1, 0xb9bdbd);
+    }
+}
+
+/// The platform of the shuttle: a walk along the track and a lower hall between a row
+/// of thick columns and the panelled wall, under a cream ceiling with blue beams.
+fn shuttle_platform(b: &Batch, hall: &Layout, [l, r]: [f64; 2], h: f64, number: usize, labels: &Signs, up: bool) {
+    let &Layout { start, end, center, .. } = hall;
+    let first = l < 0.;
+    let side = if first { 1. } else { -1. };
+    let (wall, edge) = if first { (l, r) } else { (r, l) };
+    let low = h - SUNK;
+    let back = edge - side * WALK;
+    let (a, z) = (center - LOW, center + LOW);
+    for (p, q) in [(start, a), (z, end)] {
+        b.sweep(Mat::CEMENT, p, q, &[P(l, -0.46), P(l, h - 0.16), P(r, h - 0.16), P(r, -0.46)], 0xaaa99f, 2.3, 3.2);
+        b.sweep(shell::floor(b, true), p, q, &[P(l, h - 0.17), P(l, h), P(r, h), P(r, h - 0.17)], 0xf2f1ee, shell::SLABS, 3.2);
+        shell::wall(b, [p, q], wall, side, h, 7.83);
+    }
+    for d in [start, end] {
+        b.box_(Mat::CEMENT, d, (l + r) / 2., h * 0.5 - 0.24, r - l, h + 0.48, 0.11, 0x9f9e98);
+    }
+    // From the wall to the track, or the other way round on the far side.
+    let mut floor = vec![P(wall, low)];
+    for k in [2., 1., 0.] {
+        let x = back - side * STEP[0] * k;
+        floor.extend([P(x, h - STEP[1] * (k + 1.)), P(x, h - STEP[1] * k)]);
+    }
+    floor.extend([P(edge, h), P(edge, h - 0.17)]);
+    let mut mass = vec![P(back - side * 0.7, -0.46), P(back - side * 0.7, low - 0.02), P(back, h - 0.2), P(back + side * 0.01, h - 0.16), P(edge, h - 0.16), P(edge, -0.46)];
+    if !first {
+        floor.reverse();
+        mass.reverse();
+    }
+    b.sweep(shell::floor(b, true), a, z, &floor, 0xf2f1ee, shell::SLABS, 3.2);
+    b.sweep(Mat::CEMENT, a, z, &mass, 0xaaa99f, 2.3, 3.2);
+    let deep = js::abs(back - wall);
+    for (d, s) in [(a, -1.), (z, 1.)] {
+        b.box_(Mat::CEMENT, d + s * 0.05, (wall + back) / 2., (h + low) / 2. - 0.02, deep, SUNK, 0.1, 0x9f9e98);
+        for y in [0.5, 1.1] {
+            b.box_(Mat::CHROME, d + s * 0.4, (wall + back) / 2., h + y, deep - 0.6, 0.05, 0.05, 0xc3c6c6);
+        }
+        for u in js::upto(0.3, deep, 1.9) {
+            b.pole(Mat::CHROME, d + s * 0.4, wall + side * u, h + 0.55, 0.026, 1.1, 0xb9bdbd);
+        }
+    }
+    shell::wall(b, [a, z], wall, side, low, 7.83);
+
+    // The edge: a paving strip, and railings between the doors of the train.
+    let q = edge - side * 0.52;
+    b.sweep(Mat::BUMPS, start, end, &[P(q - 0.143, h + 0.013), P(q + 0.143, h + 0.013)], 0xffdf72, 0.28, 3.2);
+    b.sweep(Mat::PAINT, start, end, &[P(edge - side * 0.03, h + 0.008), P(edge - side * 0.18, h + 0.008)], 0xdedcd6, 1., 3.2);
+    b.sweep(Mat::REFLECTION, start, end, &[P(edge - side * 1.4, h + 0.018), P(edge - side * 2.8, h + 0.018)], 0xbdd4e4, 1.7, 3.2);
+    let train = &b.course.line.train;
+    let middle = TRAINS[usize::from(!first)];
+    let mut doors: Vec<f64> = js::range(0., train.count)
+        .flat_map(|i| train.doors.iter().map(move |dz| middle + (i - (train.count - 1.) / 2.) * train.length + dz))
+        .collect();
+    js::sort_by(&mut doors, |a, b| a - b);
+    let tails = [doors[0] - 5.6, doors[doors.len() - 1] + 5.6];
+    let gaps = doors.windows(2).map(|w| [w[0], w[1]]).chain([[tails[0] - 1.05, doors[0]], [doors[doors.len() - 1], tails[1] + 1.05]]);
+    for [p, q] in gaps {
+        if q - p > 3.4 {
+            railing(b, p + 1.05, q - 1.05, edge - side * 0.25, h);
+        }
+    }
+
+    // Columns on the steps, and railings between most of them.
+    let line = back - side * 0.55;
+    let count = js::ceil(LOW / COLUMNS) - 1.;
+    for k in js::range_to(-count, count) {
+        let d = center + k * COLUMNS;
+        b.pole(Mat::CEMENT, d, line, (low + GALLERY) / 2., 0.43, GALLERY - low, 0xd9d6cb);
+        if k % 2. == 0. {
+            b.box_(Mat::RUBBER, d, line + side * 0.52, h + 3.1, 0.2, 0.42, 0.24, 0x24272a);
+            b.box_(Mat::PAINT, d + 0.32, line + side * 0.44, h + 2.75, 0.14, 0.26, 0.2, 0xe4e3de);
+        } else {
+            b.rod(Mat::STEEL, b.coord(d, line + side * 0.4, h + 3.9), b.coord(d, line + side * 1.15, h + 4.05), 0.05, 0xb9bcbc, 0.);
+            b.box_(Mat::PAINT, d, line + side * 1.2, h + 4.03, 0.42, 0.09, 0.26, 0xd9dad7);
+            b.box_(Mat::STRIP, d, line + side * 1.2, h + 3.98, 0.34, 0.012, 0.2, 0xfff4dc);
+        }
+        let near = |t: f64| t > k * COLUMNS - 0.6 && t < (k + 1.) * COLUMNS + 0.6;
+        let mouth = FLIGHTS.iter().any(|&j| near(foot(j) - js::sign(j) * 1.3));
+        if k < count && !mouth && js::abs(k) % 4. != 1. {
+            railing(b, d + 0.55, d + COLUMNS - 0.55, back + side * 0.06, h);
+        }
+    }
+
+    // The ceiling between the wall and the columns, open over the stairs and the lifts.
+    let rim = line - side * 0.6;
+    let across = |u: f64, v: f64| if u < v { [u, v] } else { [v, u] };
+    let [cl, cr] = across(wall, rim);
+    let cuts: Vec<f64> = {
+        let mut list: Vec<f64> = vec![-NAVE, NAVE];
+        list.extend(FLIGHTS.iter().flat_map(|&j| [j * 25. - js::sign(j) * 3.1, j * 25. - js::sign(j) * 11.2]));
+        list.extend([-1., 1.].iter().flat_map(|j| [j * 25. + 3.1, j * 25. + 9.]));
+        js::sort_by(&mut list, |a, b| a - b);
+        list
+    };
+    for w in cuts.windows(2).filter(|w| !open_above((w[0] + w[1]) / 2.)) {
+        let (p, q) = (center + w[0], center + w[1]);
+        b.sweep(Mat::PAINT, p, q, &[P(cr, CEILING), P(cl, CEILING)], 0xe9e1cd, 1., 3.2);
+        b.sweep(Mat::CEMENT, p, q, &[P(cl, GALLERY), P(cr, GALLERY)], 0xb9b7b0, 2.3, 3.2);
+        for d in [p, q] {
+            b.box_(Mat::PAINT, d, (cl + cr) / 2., (CEILING + GALLERY) / 2. - 0.02, cr - cl, GALLERY - CEILING - 0.02, 0.12, 0xe4e2da);
+        }
+        // Joints of the panels, and small round lamps.
+        for d in js::upto(p + 1.2, q, 1.2) {
+            b.box_(Mat::RUBBER, d, (cl + cr) / 2., CEILING - 0.002, cr - cl, 0.004, 0.012, 0xb4ab97);
+        }
+        for u in [0.25, 0.5, 0.75] {
+            b.box_(Mat::RUBBER, (p + q) / 2., wall + (rim - wall) * u, CEILING - 0.002, 0.012, 0.004, q - p, 0xb4ab97);
+        }
+        for d in js::upto(p + 1.8, q - 0.5, COLUMNS / 2.) {
+            for u in [0.3, 0.7] {
+                b.pole(Mat::STRIP, d, wall + (rim - wall) * u, CEILING - 0.01, 0.1, 0.02, 0xfff6e0);
+            }
+        }
+    }
+    // Blue beams: one along the columns, one along the wall and one from each column to a
+    // concrete bracket on the wall (4789, 26505).
+    for (u, half, foot, top) in [(rim, 0.14, CEILING - 0.62, GALLERY + 0.01), (wall + side * 0.16, 0.15, CEILING - 0.26, CEILING)] {
+        let (p, q) = (u - half, u + half);
+        let around = [P(p, top), P(q, top), P(q, foot), P(p, foot), P(p, top)];
+        b.sweep(Mat::PAINT, center - NAVE, center + NAVE, &around, BLUE, 1., 3.2);
+    }
+    for k in js::range_to(-count, count) {
+        let t = k * COLUMNS;
+        if open_above(t) {
+            continue;
+        }
+        let d = center + t;
+        b.box_(Mat::PAINT, d, (wall + side * 0.9 + rim) / 2., CEILING - 0.2, js::abs(rim - wall) - 0.9, 0.4, 0.3, BLUE);
+        b.box_r(Mat::CEMENT, d, wall + side * 0.5, CEILING - 0.42, 0.95, 0.62, 0.62, 0xd2d0c7, 0., 0., side * 0.5);
+    }
+
+    // Signs reach from posts at the wall towards the track.
+    let sign = blade(b, number);
+    for j in (-3..=3).map(f64::from) {
+        let d = center + j * 44. + 8.;
+        let post = wall + side * 2.3;
+        b.pole(Mat::STEEL, d, post, low + 1.5, 0.075, 3., 0x4b545d);
+        b.box_(Mat::STEEL, d, post + side * 1.5, low + 2.66, 3., 0.07, 0.09, 0xc4c7c8);
+        b.box_(Mat::PAINT, d, post + side * 1.6, low + 2.98, 3.2, 0.554, 0.139, NAVY);
+        for k in [-1., 1.] {
+            b.face(sign, d - k * 0.071, post + side * 1.6, low + 2.98, 3.14, 0.512, if k == 1. { 0. } else { PI }, NO_TINT, 0.);
+        }
+    }
+    for j in (-4..=4).map(f64::from) {
         let d = center + j * 36.;
         let post = wall + side * 0.083;
-        b.box_(Mat::STEEL, d, post, h + 1.79, 0.135, 0.876, 2.48, 0x545965);
-        b.face(labels.name_for((side < 0.) != up), d, post + side * 0.071, h + 1.79, 2.4, 0.8, side * HALF, NO_TINT, 0.);
-        if js::abs(j) <= 2. {
-            bench(d + 9., wall + side * 1.65, side);
-        }
+        b.box_(Mat::STEEL, d, post, low + 1.99, 0.135, 0.876, 2.48, 0x545965);
+        b.face(labels.name_for((side < 0.) != up), d, post + side * 0.071, low + 1.99, 2.4, 0.8, side * HALF, NO_TINT, 0.);
         let map = j % 2. == 0.;
         let w = if map { 2.2 } else { 1.42 };
-        b.box_(Mat::PAINT, d + 14., post, h + 1.72, 0.14, 1.45, w + 0.08, 0x555859);
+        b.box_(Mat::PAINT, d + 14., post, low + 1.72, 0.14, 1.45, w + 0.08, 0x555859);
         b.face(
             if map { labels.map } else { labels.ads[(js::abs(j) % 4.) as usize] },
             d + 14.,
             post + side * 0.073,
-            h + 1.72,
+            low + 1.72,
             w,
             1.34,
             side * HALF,
             NO_TINT,
             0.,
         );
+        for o in [6.4, 22.4] {
+            wall_seats(b, d + o, wall + side * 0.62, low, side);
+        }
         if js::abs(j) <= 3. {
-            b.pole(Mat::STEEL, d - 6., wall + side * 1.02, h + 0.41, 0.248, 0.82, 0xd3d4d1);
-            b.pole(Mat::RUBBER, d - 6., wall + side * 1.02, h + 0.823, 0.192, 0.016, 0x292c32);
+            b.pole(Mat::STEEL, d + 9., wall + side * 0.7, low + 0.41, 0.248, 0.82, 0xd3d4d1);
+            b.pole(Mat::RUBBER, d + 9., wall + side * 0.7, low + 0.823, 0.192, 0.016, 0x292c32);
         }
     }
 }
 
+/// From the middle of the stairs of a shuttle platform to that of the escalator beside them.
+const BELT: f64 = 2.15;
 // Six transverse links, steel stringers and green-tinted glass balustrades.
 // Ramp pitch and column bays are estimates from the interior photographs.
-fn links(b: &Batch, center: f64, platforms: &[[f64; 3]], labels: &Signs, survey: Survey) {
+fn links(b: &Batch, center: f64, platforms: &[[f64; 3]], labels: &Signs) {
     let deck = 8.64;
     for j in [-5., -3., -1., 1., 3., 5.] {
         let d = center + j * 25.;
@@ -314,12 +536,19 @@ fn links(b: &Batch, center: f64, platforms: &[[f64; 3]], labels: &Signs, survey:
             let a = d + s * 3.13;
             let stairs = js::abs(j) > 1. && s == -js::sign(j);
             let lift = js::abs(j) == 1. && s == 1.;
-            let openings: Vec<f64> =
-                if stairs || lift { platforms.iter().map(|[l, r, _]| (l + r) / 2.).collect() } else { vec![] };
-            let hw = if lift { 1.62 } else { 1.36 };
+            // On the shuttle platforms an escalator runs along the stairs, next to the wall.
+            let openings: Vec<[f64; 2]> = platforms
+                .iter()
+                .filter(|_| stairs || lift)
+                .map(|&[l, r, h]| {
+                    let x = (l + r) / 2.;
+                    let hw = if lift { 1.62 } else { 1.36 };
+                    let belt = if stairs && h > 0.57 { BELT + 0.62 - hw } else { 0. };
+                    if x < 0. { [x - hw - belt, x + hw] } else if x > WIDTH { [x - hw, x + hw + belt] } else { [x - hw, x + hw] }
+                })
+                .collect();
             let mut l = -14.;
-            for end in openings.into_iter().chain([WIDTH + 14. + hw]) {
-                let r = end - hw;
+            for [r, next] in openings.into_iter().chain([[WIDTH + 14., 0.]]) {
                 let w = r - l;
                 let x = (l + r) / 2.;
                 b.box_(Mat::GLASS, a, x, deck + 0.65, w, 1.29, 0.08, 0x54b49e);
@@ -329,17 +558,23 @@ fn links(b: &Batch, center: f64, platforms: &[[f64; 3]], labels: &Signs, survey:
                 for k in js::range_to(0., count) {
                     b.box_(Mat::BASE, a, l + w * k / count, deck + 0.6, 0.061, 1.41, 0.113, GREEN);
                 }
-                l = end + hw;
+                l = next;
             }
             b.box_(Mat::STEEL, a, WIDTH / 2., deck - 0.48, WIDTH + 28., 0.15, 0.128, 0x8d9494);
         }
         for &[l, r, h] in platforms {
             let x = (l + r) / 2.;
+            let shuttle = h > 0.57;
+            // The columns along the walk carry the ends of the links.
             for side in [-1., 1.] {
+                if shuttle {
+                    break;
+                }
                 let q = x + side * 2.8;
-                b.pole(Mat::BASE, d, q, (h + deck) / 2., 0.355, deck - h, if h > 0.57 { survey.post_color.unwrap_or(WHITE) } else { WHITE });
+                b.pole(Mat::BASE, d, q, (h + deck) / 2., 0.355, deck - h, WHITE);
                 b.pole(Mat::STEEL, d, q, h + 0.162, 0.399, 0.324, 0xa0a3a4);
             }
+            let h = if shuttle { h - SUNK } else { h };
             if js::abs(j) == 1. {
                 b.box_(Mat::GLASS, d + 6., x, h + 5.45, 3.31, 10.9, 5.75, 0x95bdb6);
                 for a in [-1., 1.] {
@@ -355,8 +590,8 @@ fn links(b: &Batch, center: f64, platforms: &[[f64; 3]], labels: &Signs, survey:
                 continue;
             }
             let sign = js::sign(j);
-            let foot = d - sign * 18.1;
-            let top = d - sign * 3.15;
+            let foot = d - sign * FOOT;
+            let top = d - sign * HEAD;
             let count = 46.;
             for k in js::range(0., count) {
                 let a = foot + (top - foot) * (k + 0.5) / count;
@@ -371,6 +606,17 @@ fn links(b: &Batch, center: f64, platforms: &[[f64; 3]], labels: &Signs, survey:
                 {
                     b.rod(key, b.coord(foot, q, h + y), b.coord(top, q, deck + y), width, color, 0.133);
                 }
+            }
+            if shuttle {
+                let run = (FOOT - HEAD) / count;
+                let u = if x < 0. { x - BELT } else { x + BELT };
+                let climb = Climb { b, d: foot, way: sign, f: h, steps: count, run, rise: (deck - h) / count, drift: 0., crest: true };
+                climb.lane(u, 0.8);
+                for s in [-1., 1.] {
+                    climb.side(u + s * 0.5, Side::Tint(0x5bb3a8));
+                }
+                // The green truss below.
+                b.rod(Mat::BASE, b.coord(foot, u, h - 0.62), b.coord(top, u, deck - 0.62), 0.38, GREEN, 0.96);
             }
             b.box_(Mat::PAINT, foot - sign * 0.78, x, h + 2.61, 2.87, 0.596, 0.12, 0x172a3f);
             b.face(labels.exit, foot - sign * 0.85, x, h + 2.61, 2.76, 0.548, if sign > 0. { 0. } else { PI }, NO_TINT, 0.);
@@ -448,17 +694,14 @@ fn atrium(b: &Batch, &Layout { center, .. }: &Layout) {
             b.rod(Mat::BASE, w, q, 0.079, WHITE, 0.);
         }
         for s in [-1., 1.] {
-            // Rows of columns stay behind the escalator handrails. A short
-            // corbel carries the arch foot inboard of the lower gallery.
+            // The columns stand on the deck over the shuttle platforms. A short
+            // corbel carries the arch foot inboard of it.
             let q = axis + s * 41.65;
-            b.pole(Mat::BASE, d, q, 11.6, 0.44, 22.2, WHITE);
-            b.pole(Mat::STEEL, d, q, 1.36, 0.5, 0.61, 0xa2a4a4);
+            b.pole(Mat::BASE, d, q, (GALLERY + 22.7) / 2., 0.44, 22.7 - GALLERY, WHITE);
             b.rod(Mat::BASE, b.coord(d, q, 17.86), b.coord(d, axis + s * 40., y(40.) - 0.14), 0.234, WHITE, 0.);
             for t in [-1., 1.] {
                 b.rod(Mat::BASE, b.coord(d, q, 13.27), b.coord(d, q + t * 3.44, 19.81), 0.25, WHITE, 0.);
             }
-            b.box_(Mat::BASE, d, q - s * 1.36, 7.34, 2.72, 0.123, 0.344, 0x656e77);
-            b.box_(Mat::STRIP, d, q - s * 1.86, 7.22, 1.67, 0.143, 0.298, 0xfffce4);
             if j < 10. {
                 for t in [-1., 1.] {
                     b.rod(Mat::BASE, b.coord(d, q, 17.62 + t * 3.29), b.coord(d + 15.35, q, 17.62 - t * 3.29), 0.126, WHITE, 0.);
@@ -598,17 +841,12 @@ fn tower(b: &Batch, d: f64, x: f64, h: f64, s: f64) {
     }
 }
 
-pub fn gwangmyeong_station(b: &Batch, st: &Platform, _aprons: &[Apron], labels: &Signs, f: f64, _gap: f64, bench: Bench) {
-    let survey = station_survey(&b.course.line.code, &st.stop.code);
+pub fn gwangmyeong_station(b: &Batch, st: &Platform, _aprons: &[Apron], labels: &Signs, f: f64, _gap: f64, _bench: Bench) {
     // The hall is a place of the map: the same one for a train of either
     // direction. Distances run south, offsets west from road 5.
     let up = b.course.dir != 1.;
     let own = gwangmyeong_layout(st.d, b.course.dir);
     let line = |d: f64, x: f64| if up { (own.center + CENTRE - d, WIDTH - x) } else { (own.center - CENTRE + d, x) };
-    let seat = |d: f64, x: f64, side: f64| {
-        let (d, x) = line(d, x);
-        b.on_line(|| bench(d, x, if up { -side } else { side }));
-    };
     let before = b.boxes.borrow().as_ref().map_or(0, Vec::len);
     let hall = Layout { center: CENTRE, tracks: PLACES, start: MOUTHS[0], end: MOUTHS[1] };
     let t = PLACES;
@@ -621,9 +859,9 @@ pub fn gwangmyeong_station(b: &Batch, st: &Platform, _aprons: &[Apron], labels: 
             // The islands stop short of the headwalls.
             let cut = if numbers[i].len() == 2 { 2.5 } else { 0. };
             let part = Layout { start: hall.start + cut, end: hall.end - cut, ..hall };
-            platform(b, &part, l, r, h, numbers[i], labels, up, &seat);
+            platform(b, &part, l, r, h, numbers[i], labels, up);
         }
-        links(b, hall.center, &platforms, labels, survey);
+        links(b, hall.center, &platforms, labels);
         atrium(b, &hall);
         open_ends(b, &hall, &platforms);
         headwall(b, 0);

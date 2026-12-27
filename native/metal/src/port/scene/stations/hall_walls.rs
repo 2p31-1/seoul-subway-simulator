@@ -292,7 +292,7 @@ pub fn lift(b: &Batch, d: f64, x: f64, s: f64, f: f64, [deep, high]: [f64; 2]) {
         b.box_(Mat::PAINT, call, out + s * 0.036, f + h, 0.008, 0.045, 0.045, tone);
     }
     let [near, far] = [0.3, 0.6].map(|q| out + s * q);
-    b.sweep(Mat::BUMPS, call - 0.3, call + 0.3, &[P(js::min(near, far), f + 0.012), P(js::max(near, far), f + 0.012)], TACTILE_TINT, 0.3, 3.2);
+    b.sweep(Mat::BUMPS, call - 0.3, call + 0.3, &[P(js::min(near, far), f + 0.0105), P(js::max(near, far), f + 0.0105)], TACTILE_TINT, 0.3, 3.2);
 }
 
 /// Half of the wall that a door takes, and what stays clear of deep things on either side.

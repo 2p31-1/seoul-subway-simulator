@@ -9,7 +9,7 @@
 //! 19802 of Yeoju; 19767 and 19768 of Gyeonggi Gwangju; 19790 and 23696 of
 //! Bubal; for the Suin line 19043 and 34427 of Wolgot, 18703 of Soraepogu, 34424
 //! of Incheonnonhyeon, 34420 and 38967 of Yeonsu, 32227 of Songdo, 26497 of
-//! Darwol and 42903 of Sari). Everything lies in map metres, whichever train one came with.
+//! Darwol 42903 of Sari, and 25256 and 34421 of Namdong Induspark). Everything lies in map metres, whichever train one came with.
 use crate::canvas::{Ink, Pen, canvas_map, css, hex};
 use crate::geom::*;
 use crate::js;
@@ -21,7 +21,8 @@ use crate::scene::geometry::{Batch, random};
 use crate::scene::gyeongan::{GYEONGAN_HALF, gyeongan};
 use crate::scene::land::Land;
 use crate::scene::seoul_facades::tree;
-use crate::scene::town::split;
+use crate::scene::stations::plaza_walk::{covered, walks};
+use crate::scene::town::{halve, split};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -51,6 +52,9 @@ enum Kind {
     Rose,
     /// Dark slabs crossed by pale bands: Sejongdaewangneung.
     Slate,
+    /// Terracotta blocks between crossing bands of grey-brown ones: Namdong
+    /// Induspark (25256, 25257 and 34421).
+    Brick,
 }
 impl Kind {
     /// Height over the terrain. Carriageways of the streets lie at 19 cm.
@@ -74,6 +78,7 @@ impl Kind {
             Kind::Pale => "Plaza pale blocks",
             Kind::Rose => "Plaza rose blocks",
             Kind::Slate => "Plaza slate slabs",
+            Kind::Brick => "Plaza brick blocks",
         }
     }
     fn material(self) -> Mat {
@@ -87,6 +92,7 @@ impl Kind {
             Kind::Pale => mat("Plaza pale blocks"),
             Kind::Rose => mat("Plaza rose blocks"),
             Kind::Slate => mat("Plaza slate slabs"),
+            Kind::Brick => mat("Plaza brick blocks"),
         }
     }
     /// Metres on one picture.
@@ -162,6 +168,10 @@ impl Kind {
                 // A grey band half a metre wide in every four.
                 if u > 3.4 { pick(&[0x8f8d8a, 0x989591, 0x868482]) } else { pick(&[0xb39a91, 0xbaa39b, 0xab928a, 0xb8a29a]) }
             }),
+            // Along the map, so that the bands cross askew before the station.
+            Kind::Brick => blocks(p, m, [0.2, 0.1], 0x86695a, |u, v| {
+                if u % 2. > 1.6 || v % 2. > 1.6 { pick(&[0x857971, 0x7d726b, 0x8c8078]) } else { pick(&[0xb9876c, 0xc18f74, 0xb07e64, 0xbd8a68]) }
+            }),
             Kind::Ochre => blocks(p, m, [0.2, 0.1], 0x857769, |u, v| {
                 let far = js::abs(v - 2.) + js::abs(u - 2.) * 0.35;
                 if far < 0.75 {
@@ -223,6 +233,39 @@ static PLAZAS: LazyLock<HashMap<Tile, Plaza>> = LazyLock::new(|| {
     list.into_iter().map(|(k, p)| (key(k), p)).collect()
 });
 
+/// Whether a tile holds any of it. Some have no house of their own.
+pub fn has(tile: Tile) -> bool {
+    PLAZAS.contains_key(&tile)
+}
+/// The terrain, or the slope beside the cutting of Sindun that covers it.
+struct Ground<'a> {
+    land: &'a dyn Land,
+    course: &'a crate::course::Course,
+}
+impl Ground<'_> {
+    fn lawn(&self, x: f64, z: f64) -> Option<f64> {
+        super::sindun::lawn(self.course, |x, z| self.land.ground(x, z), x, z)
+    }
+    fn ground(&self, x: f64, z: f64) -> f64 {
+        let y = self.land.ground(x, z);
+        self.lawn(x, z).map_or(y, |lawn| js::max(y, lawn))
+    }
+}
+/// Cuts a polygon on a grid of 4 m, for slopes that the terrain does not know.
+fn chop(polygon: Ring) -> Vec<Ring> {
+    let mut pieces = vec![polygon];
+    for axis in [|p: [f64; 2]| p[0], |p: [f64; 2]| p[1]] {
+        let along = pieces.iter().flatten().map(|p| axis(*p));
+        let (low, high) = along.fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| (js::min(l, v), js::max(h, v)));
+        let mut k = (js::floor(low / 4.) + 1.) * 4.;
+        while k < high {
+            pieces = pieces.iter().flat_map(|p| halve(p, axis, k)).filter(|p| p.len() > 2).collect();
+            k += 4.;
+        }
+    }
+    pieces
+}
+
 fn within(ring: &Ring, x: f64, z: f64) -> bool {
     let mut odd = false;
     let mut a = ring[ring.len() - 1];
@@ -278,6 +321,7 @@ fn surface(b: &Batch, kind: Kind) -> Mat {
 
 pub fn plaza(b: &Batch, land: &dyn Land, floor: Floor, tile: Tile, park: Parking) {
     let Some(plaza) = PLAZAS.get(&tile) else { return };
+    let land = &Ground { land, course: &b.course };
     lay(b, plaza, land, floor);
     // 보평역 앞에서는 지도의 포장이 경안천의 물속까지 이어진다. 물에 잠기는 자리에는 아무것도 세우지 않는다.
     let wet = |x: f64, z: f64| gyeongan(x, z).is_some_and(|s| s.away < GYEONGAN_HALF + 12. && land.ground(x, z) < s.stage + 0.3);
@@ -309,19 +353,20 @@ pub fn plaza(b: &Batch, land: &dyn Land, floor: Floor, tile: Tile, park: Parking
             park(b, x, land.ground(x, z) + 0.15, z, yaw, TONES[(car as usize - 1) % 8], car as u32 % 2 == 0);
         }
     }
-    let spots = |list: &'static [[f64; 3]], r: f64| list.iter().filter(move |p| clear(p[0], p[1], r));
+    let spots = |list: &'static [[f64; 3]], r: f64| list.iter().filter(move |p| clear(p[0], p[1], r) && !covered(p[0], p[1], r));
     for &[x, z, angle] in spots(&plaza.lamps, 1.) {
         lamp(b, v3(x, land.ground(x, z) + PAVING, z), angle);
     }
     for &[x, z, _] in spots(&plaza.bowls, 1.) {
         bowl(b, v3(x, land.ground(x, z) + PAVING, z));
     }
-    for &[x, z, angle, bench] in plaza.trees.iter().filter(|p| clear(p[0], p[1], 2.)) {
+    for &[x, z, angle, bench] in plaza.trees.iter().filter(|p| clear(p[0], p[1], 2.) && !covered(p[0], p[1], 1.)) {
         planted(b, v3(x, land.ground(x, z) + PAVING, z), angle, bench > 0.);
     }
     for &[x, z, angle, long, wide, high] in &plaza.shelters {
         shelter(b, land, [x, z, angle], [long, wide, high]);
     }
+    walks(b, |x, z| tile == ((x / TILE).floor() as i32, (z / TILE).floor() as i32), |x, z| land.ground(x, z) + PAVING);
 }
 
 /// A strip between two feet, `half` to each side, with its sides from `low` up.
@@ -339,7 +384,7 @@ fn bar(b: &Batch, key: Mat, [p, q]: [Vector3; 2], half: f64, [low, top]: [f64; 2
     }
 }
 
-fn lay(b: &Batch, plaza: &Plaza, land: &dyn Land, floor: Floor) {
+fn lay(b: &Batch, plaza: &Plaza, land: &Ground, floor: Floor) {
     let mut sheets: Vec<(Kind, Geometry)> = vec![];
     for (kind, rings) in &plaza.ground {
         let at = sheets.iter().position(|s| s.0 == *kind).unwrap_or_else(|| {
@@ -350,7 +395,8 @@ fn lay(b: &Batch, plaza: &Plaza, land: &dyn Land, floor: Floor) {
         let (span, rise) = (kind.span(), kind.rise());
         // Texture coordinates start near the tile: far out an f32 is too coarse.
         let origin = rings[0][0].map(|v| js::floor(v / span) * span);
-        for polygon in split(rings) {
+        let slope = rings[0].iter().any(|p| land.lawn(p[0], p[1]).is_some());
+        for polygon in split(rings).into_iter().flat_map(|p| if slope { chop(p) } else { vec![p] }) {
             let n = polygon.len();
             let area: f64 = (0..n).map(|i| {
                 let (p, q) = (polygon[i], polygon[(i + 1) % n]);
@@ -423,7 +469,7 @@ fn planted(b: &Batch, p: Vector3, angle: f64, bench: bool) {
     b.block(Mat::CEMENT, p.x, p.y + 0.01, p.z, 1.5, 0.06, 1.5, 0xa9a69e, -angle);
     b.block(Mat::BASE, p.x, p.y + 0.02, p.z, 1.2, 0.06, 1.2, 0x4b4138, -angle);
     let height = 4.8 + rng.next() * 2.2;
-    tree(b, p.x, p.y, p.z, height, &rng, height * 0.58, true);
+    tree(b, p.x, p.y, p.z, height, &rng, height * 0.62, false);
     let ring = |r: f64, h: f64, i: usize, n: usize| {
         let a = angle + i as f64 * js::PI * 2. / n as f64;
         v3(p.x + js::cos(a) * r, p.y + h, p.z + js::sin(a) * r)
@@ -444,7 +490,7 @@ fn planted(b: &Batch, p: Vector3, angle: f64, bench: bool) {
     }
 }
 /// Dark flat roof on two rows of posts, with a bench under it (19709 and 23696).
-fn shelter(b: &Batch, land: &dyn Land, [x, z, angle]: [f64; 3], [long, wide, high]: [f64; 3]) {
+fn shelter(b: &Batch, land: &Ground, [x, z, angle]: [f64; 3], [long, wide, high]: [f64; 3]) {
     let y = land.ground(x, z) + PAVING;
     if !y.is_finite() {
         return;
@@ -472,6 +518,22 @@ fn shelter(b: &Batch, land: &dyn Land, [x, z, angle]: [f64; 3], [long, wide, hig
         if i > 0. {
             let u = u - (long - 0.3) / bays / 2.;
             part(Mat::LAMP, u, 0., high + 0.04, [1.2, 0.04, 0.12], 0xf4f3e8);
+            // Glass at the back in a dark frame, one bay in four left open and
+            // a lit poster in the next (19767, 19691, 19316 and 23695).
+            let pane = (long - 0.3) / bays - 0.2;
+            if i % 4. != 3. {
+                for h in [0.35, 2.35] {
+                    part(Mat::PAINT, u, -wide / 2., h, [pane + 0.1, 0.07, 0.05], dark);
+                }
+                if i % 4. == 0. {
+                    part(Mat::PAINT, u, -wide / 2., 1.35, [1.36, 1.94, 0.12], dark);
+                    for o in [-0.066, 0.066] {
+                        part(Mat::LIGHT, u, -wide / 2. + o, 1.35, [1.2, 1.76, 0.01], 0xc9d3d6);
+                    }
+                } else {
+                    part(Mat::GLASS, u, -wide / 2., 1.35, [pane, 1.94, 0.02], 0xb9cdd0);
+                }
+            }
             // Benches in every other bay, back to the poster side.
             if i % 2. == 1. {
                 part(Mat::BASE, u, -wide / 2. + 0.55, 0.45, [1.9, 0.06, 0.42], 0x8f6a4b);
