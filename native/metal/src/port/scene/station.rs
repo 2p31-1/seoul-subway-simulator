@@ -87,7 +87,7 @@ use super::split_side::{idle_face, split_aprons, split_side};
 use super::wide_yards::four_aprons;
 use super::stations::seohae::{bar_edge, bar_fence};
 use super::stations::platform_charts::{hanging_displays, wall_cabinet, wall_chart, wall_phone, wire_basket};
-use super::stations::platform_form::{
+use super::stations::platform_form::{tile_head, 
     LEAN_STEP, bent_plate, wall_lean,
     AGED_YELLOW, GREEN_SIDE, apart_runs, edge_ceiling, escalator, flight_sides, form_between, form_ceiling, form_dado, form_floor, form_materials, form_outer, form_piers, form_spine, form_step,
     grille_materials, platform_form, wall_runs, Form, Openings, Room, Spine, SpineBoard, WallRun, Ceiling, Flight as FlightKind, Lifts, LIFT_WIDTH,
@@ -2032,10 +2032,12 @@ impl Core {
                 let pattern = pattern.filter(|_| !super::stations::line34_rest::wall(b, &st.stop.code, &face));
                 if let (Some(pattern), Some(wall)) = (pattern, wall_kind) {
                     let light = |d: f64| luminous(d, 0., 0.);
+                    // The tiles of Jamwon end at the trim under the curve.
+                    let head = self.form.as_ref().and_then(tile_head).map_or(high, |head| js::min(high, f + head));
                     paint_wall(
                         b,
                         pattern,
-                        WallFace { a, z, x, sign, floor: f, foot: wall_patterns::FOOT, top: high, centre: st.d, half: st.half, dir: self.c.dir, wall, light: &light, shade: &shade },
+                        WallFace { a, z, x, sign, floor: f, foot: wall_patterns::FOOT, top: head, centre: st.d, half: st.half, dir: self.c.dir, wall, light: &light, shade: &shade },
                     );
                     platform_athletes(b, &st.stop.code, [a, z], x, sign, f, &name_boards(st.d, st.half, z));
                 }

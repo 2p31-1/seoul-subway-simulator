@@ -1768,6 +1768,10 @@ fn crested(b: &Batch, form: &Form, r: &Room, rise: f64, depth: f64, [a, z]: [f64
         b.pole(Mat::LAMP, d, edge - s * 0.8, h - 0.022, 0.11, 0.025, 0xf2f4f4);
     }
 }
+/// Where the tiles end under a curve with a metal trim, above the platform.
+pub fn tile_head(form: &Form) -> Option<f64> {
+    (form.ceiling == Some(Ceiling::Cove) && form.holes && form.rib_tone.is_some() && form.lean.is_none()).then_some(form.cove_from)
+}
 /// Draws the ceiling and its lights. The caller keeps the slab above.
 pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
     // The block along the island carries its own lining.
