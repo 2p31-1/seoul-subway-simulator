@@ -352,7 +352,7 @@ impl Desk<'_, '_> {
             return "다음 역".into();
         }
         match s.depth {
-            Some(0.) => "Ground level".into(),
+            Some(d) if d.abs() < 0.05 => "지상".into(),
             Some(d) => format!("{} {} m", if d > 0. { "지하" } else { "지상" }, fixed(d.abs(), 1)),
             None => fixed((s.d - j.stations[j.calls[0]].d).abs() / 1000., 1) + " km",
         }

@@ -1757,3 +1757,104 @@ fn a_passenger_goes_straight_to_a_station() {
     p.press("KeyP");
     assert!(p.says("계속 운행") && !p.says("다른 역으로 이동"));
 }
+
+/// Pictures of the screens with the real lines and timetables, over a plain
+/// ground: SCREENS_OUTPUT=<folder>. SCREENS=393x852 keeps one window.
+#[test]
+#[ignore = "그림"]
+fn pictures_of_the_screens() {
+    let folder = std::path::PathBuf::from(std::env::var_os("SCREENS_OUTPUT").expect("SCREENS_OUTPUT"));
+    std::fs::create_dir_all(&folder).unwrap();
+    let only = std::env::var("SCREENS").ok();
+    let sizes = [
+        (393., 852., true, [59., 0., 34., 0.]),
+        (852., 393., true, [0., 59., 21., 59.]),
+        (320., 568., true, [20., 0., 0., 0.]),
+        (568., 320., true, [0.; 4]),
+        (820., 1180., true, [24., 0., 20., 0.]),
+        (1133., 744., true, [24., 0., 20., 0.]),
+        (1440., 900., false, [0.; 4]),
+        (900., 640., false, [0.; 4]),
+    ];
+    for (width, height, touch, insets) in sizes {
+        let size = format!("{width}x{height}");
+        if only.as_ref().is_some_and(|o| *o != size) {
+            continue;
+        }
+        let open = || {
+            let mut p = Player::new(width, height);
+            p.session.ui.resize(Window { width, height, scale: if touch { 2. } else { 1. } }, touch, insets);
+            p.session.ui.prefs.incidents = false;
+            p.session.ui.app = "0.1.0 (50)".into();
+            p.run(0.1);
+            p
+        };
+        let save = |p: &mut Player, name: &str| {
+            p.run(0.1);
+            let ui = &p.session.ui;
+            let top = ui.surface();
+            let (w, h) = (top.width, top.height);
+            let mut rgb: Vec<u8> = (0..w * h).flat_map(|i| if i / w * 2 < h { [150, 175, 200] } else { [96, 100, 98] }).collect();
+            let trip = p.session.riding();
+            for s in [ui.controls_picture().filter(|_| trip), Some(top)].into_iter().flatten() {
+                for (q, o) in s.pixels().chunks_exact(4).zip(rgb.chunks_exact_mut(3)) {
+                    for c in 0..3 {
+                        o[c] = (u32::from(q[c]) + u32::from(o[c]) * (255 - u32::from(q[3])) / 255).min(255) as u8;
+                    }
+                }
+            }
+            let mut file = format!("P6 {w} {h} 255\n").into_bytes();
+            file.extend(rgb);
+            std::fs::write(folder.join(format!("{size}-{name}.ppm")), file).unwrap();
+        };
+        let mut p = open();
+        for (line, stop, name) in [("K3", 3, "3호선"), ("K2", 10, "2호선"), ("K1", 60, "1호선")] {
+            p.session.select(line, stop, 1.);
+            p.run(0.1);
+            save(&mut p, &format!("시작-{name}"));
+            p.click("시간표");
+            save(&mut p, &format!("시간표-{name}"));
+            p.session.edit(p.scene.as_mut(), edit::Key::Escape);
+            p.frame();
+        }
+        p.session.ui.help();
+        save(&mut p, "도움말");
+        p.session.edit(p.scene.as_mut(), edit::Key::Escape);
+        p.session.ui.settings();
+        save(&mut p, "설정");
+
+        for (mode, name) in [("직접 운전", "운전"), ("탑승하기", "승객")] {
+            let mut p = open();
+            p.session.select("K3", 20, 1.);
+            p.frame();
+            p.click(mode);
+            p.run(2.);
+            save(&mut p, &format!("{name}-정차"));
+            for (at, view) in [(Camera::Exterior, "외부"), (Camera::Free, "걷기"), (Camera::Glide, "날기")] {
+                p.scene.as_mut().unwrap().mode = at;
+                save(&mut p, &format!("{name}-{view}"));
+            }
+            p.press("KeyL");
+            save(&mut p, &format!("{name}-정차역"));
+        }
+        let mut p = open();
+        p.click("직접 운전");
+        p.run(1.);
+        p.press("Quote");
+        save(&mut p, "무전-묻기");
+        p.press("Digit0");
+        save(&mut p, "무전-보고");
+        p.press("Digit1");
+        p.run(4.);
+        save(&mut p, "무전-말");
+        let sim = &mut p.session.ride.as_mut().unwrap().game.sim;
+        (sim.phase, sim.position, sim.speed, sim.doors) = (Phase::Driving, sim.position + 300., 20., 0.);
+        p.run(1.);
+        save(&mut p, "주행");
+        p.session.ride.as_mut().unwrap().game.sim.derail(Cause::Overspeed, 0, 1.);
+        p.run(0.5);
+        save(&mut p, "사고");
+        p.click("결과");
+        save(&mut p, "사고-보고");
+    }
+}
