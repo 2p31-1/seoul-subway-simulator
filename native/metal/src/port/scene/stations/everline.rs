@@ -1181,7 +1181,7 @@ fn escalator(b: &Batch, foot: f64, x: f64, f: f64) {
 // away from the stairs, a dark floor and an end wall. `s` is the side of that
 // cheek, 0 for none, and `way` leads down along the line. With a `hall` the end
 // stays open.
-fn descending(b: &Batch, from: f64, x: f64, f: f64, s: f64, way: f64, hall: bool) {
+pub fn descending(b: &Batch, from: f64, x: f64, f: f64, s: f64, way: f64, hall: bool) {
     let low = f - UNDERPASS_DROP;
     let foot = from + way * 1.05;
     let run = UNDERPASS_DROP / js::tan(PI / 6.);

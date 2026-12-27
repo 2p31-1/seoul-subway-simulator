@@ -3164,7 +3164,9 @@ pub(super) fn stair_wells(c: &Course, st: &Platform) -> Vec<Well> {
         return Vec::new();
     }
     let well = stairwell(c, st);
-    vec![Well::new(platform_access(c, st), (well.inner + well.outer) / 2.)]
+    let light = u_line_hall(&c.line.code, &st.stop.code);
+    let half = uline_ways::belt_well(st).filter(|_| light).unwrap_or((well.inner + well.outer) / 2.);
+    vec![Well::new(platform_access(c, st), half)]
 }
 
 /// Lateral centre of the opening down to the concourse. On the U Line it lies
@@ -3179,7 +3181,8 @@ pub(super) fn well_centre(c: &Course, st: &Platform, left: f64, right: f64) -> f
         let aside = super::stations::arex_belts::outward(c, st, right);
         return mid + js::sign(mid - gap_at(c, st.d) / 2.) * ((well.outer - well.inner) / 2. + aside);
     }
-    if mid > gap_at(c, st.d) / 2. { right - 1.62 } else { left + 1.62 }
+    let off = uline_ways::off_wall(st);
+    if mid > gap_at(c, st.d) / 2. { right - off } else { left + off }
 }
 /// Centres of the openings of all platforms, in order across the line.
 pub(super) fn well_centres(c: &Course, st: &Platform, aprons: &[Apron]) -> Vec<f64> {
@@ -3205,16 +3208,29 @@ pub(super) fn lay_deck(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f6
 // Clear panes between flat steel posts under one thick polished rail.
 // The flight goes down the way `s`.
 #[allow(clippy::too_many_arguments)]
-fn glass_well(b: &Batch, d: f64, x: f64, f: f64, labels: &Signs, roof: f64, out: f64, s: f64) {
-    let inner = x - out * 1.09;
-    let wall = x + out * 1.09;
-    underpass_steps_facing(b, d, x, f, s, STAIR_HALF);
-    b.box_(Mat::BUMPS, d - s * 7.32, x, f + 0.013, 2.18, 0.025, 0.4, WHITE);
+fn glass_well(b: &Batch, d: f64, x: f64, f: f64, labels: &Signs, roof: f64, out: f64, s: f64, belt: Option<f64>) {
+    let half = belt.map_or(1.09, |half| half + 0.01);
+    let inner = x - out * half;
+    let wall = x + out * half;
+    if belt.is_some() {
+        // The stairs beside the tracks, the escalator beside the windows (45991, 31118, 31139).
+        let [steps, moving] = uline_ways::BELT_OFFS;
+        underpass_steps_facing(b, d, x - out * steps, f, s, uline_ways::BELT_STEPS);
+        super::stations::everline::descending(b, d - s * 7., x + out * moving, f, out, s, true);
+        // Red light on the post between them: no way in from here.
+        let post = x + out * (moving - 0.62);
+        b.box_(Mat::STEEL, d - s * 7.95, post, f + 0.5, 0.2, 1., 0.2, 0xb9bdbd);
+        b.box_(Mat::RUBBER, d - s * 8.052, post, f + 0.86, 0.15, 0.17, 0.006, 0x191b1c);
+        b.box_(Mat::LAMP, d - s * 8.056, post, f + 0.86, 0.07, 0.07, 0.006, 0xe23a30);
+    } else {
+        underpass_steps_facing(b, d, x, f, s, STAIR_HALF);
+    }
+    b.box_(Mat::BUMPS, d - s * 7.32, x, f + 0.013, 2. * half, 0.025, 0.4, WHITE);
     for q in [inner, wall] {
         b.box_(Mat::GRANITE, d, q, f + 0.05, 0.16, 0.1, 14.1, 0xb6b7b6);
     }
     b.box_(Mat::GLASS, d, inner, f + 0.56, 0.02, 0.78, 13.9, 0xb9cfca);
-    b.box_(Mat::GLASS, d + s * 7., x, f + 0.56, 2.18, 0.78, 0.02, 0xb9cfca);
+    b.box_(Mat::GLASS, d + s * 7., x, f + 0.56, 2. * half, 0.78, 0.02, 0xb9cfca);
     // Brownish posts, clear panes and a frosted green one in every third bay
     // (29345, 29349, 29353).
     for i in js::range_to(0., 10.) {
@@ -3224,7 +3240,7 @@ fn glass_well(b: &Batch, d: f64, x: f64, f: f64, labels: &Signs, roof: f64, out:
             b.box_(Mat::BASE, u + s * 0.7, inner, f + 0.56, 0.026, 0.78, 0.92, 0xb9d2c1);
         }
     }
-    for o in [0., 1.09, 2.18] {
+    for o in [0., half, 2. * half] {
         b.box_(Mat::STEEL, d + s * 7., inner + out * o, f + 0.56, 0.03, 0.94, 0.09, 0x9a7d66);
     }
     b.pipe(Mat::CHROME, d - if s > 0. { 7.25 } else { 7. }, d + if s > 0. { 7. } else { 7.25 }, inner, f + 1.05, 0.045, 0xdfe2e3);
@@ -3237,7 +3253,7 @@ fn glass_well(b: &Batch, d: f64, x: f64, f: f64, labels: &Signs, roof: f64, out:
         b.rod(Mat::CHROME, p, q, 0.045, 0xdfe2e3, 0.);
     }
     b.box_(Mat::STEEL, d - s * 7.2, inner + out * 0.27, f + 0.47, 0.09, 0.94, 0.03, 0x9a7d66);
-    let thin = wall - out * 0.1;
+    let thin = if belt.is_some() { inner + out * (2. * uline_ways::BELT_STEPS - 0.1) } else { wall - out * 0.1 };
     b.rod(Mat::CHROME, b.coord(d - s * 7., thin, f + 0.86), b.coord(d - s * 1.25, thin, f - 1.95), 0.022, 0xd3d7d8, 0.);
     for o in [-0.8, 0.8] {
         b.box_(Mat::STEEL, d - s * 7.15, x + o, (roof + f + 2.39) / 2., 0.047, roof - f - 2.39, 0.044, 0x34383c);
@@ -3258,15 +3274,24 @@ pub(super) fn unlisted(b: &Batch, draw: impl FnOnce()) {
 pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, hub: bool, roof: f64, d: f64) {
     if u_line_hall(&b.course.line.code, &st.stop.code) && below_concourse(st) {
         let way = uline_ways::foot(&b.course, st);
+        let belt = uline_ways::belt_well(st);
+        let out = if x > gap_at(&b.course, st.d) / 2. { 1. } else { -1. };
         if let Some(hall) = station_hall(&b.course, st) {
-            if way > 0. {
+            if way > 0. && belt.is_none() {
                 underpass_end(b, d, x, f, true);
             } else {
-                uline_ways::turned_end(b, d, x, f);
+                uline_ways::turned_end(b, d, x, f, belt.unwrap_or(1.08), way);
             }
-            b.box_(Mat::GRANITE, d + way * 7.08, x, hall.y - 0.066, 2.2, 0.132, 0.24, 0xb7b7b2);
+            // The stone at the foot, with another piece before the escalator.
+            let half = belt.unwrap_or(1.1);
+            b.box_(Mat::GRANITE, d + way * 7.08, x - out * (half - 1.1), hall.y - 0.066, 2.2, 0.132, 0.24, 0xb7b7b2);
+            if belt.is_some() {
+                b.box_(Mat::GRANITE, d + way * 7.08, x + out * 1.1, hall.y - 0.066, 2. * half - 2.2, 0.132, 0.24, 0xb7b7b2);
+            }
+        } else if let Some(half) = belt {
+            uline_ways::turned_end(b, d, x, f, half, way);
         }
-        return glass_well(b, d, x, f, labels, roof, if x > gap_at(&b.course, st.d) / 2. { 1. } else { -1. }, way);
+        return glass_well(b, d, x, f, labels, roof, out, way, belt);
     }
     if let Some(belts) = super::stations::arex_belts::belts(&b.course, st) {
         return super::stations::arex_belts::descend(b, x, f, d, roof, labels, belts);
