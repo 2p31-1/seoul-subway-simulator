@@ -13,7 +13,7 @@
 use super::finishes::{Stock as Decor, Surface as FinishSkin};
 use super::parts::{COATED, FRONT, IRON, RUBBERY, STEEL, TAIL, finish, indoor, passenger};
 use super::rig::{Cab, CarPlan, Curve, Floor, Joint, Motion, Part, Proof, Rig, Room, Screen, Signal, Spec, guess, source};
-use super::{CoachGeometry, Align, BODY, Baseline, Car, Detail, Draw, Euler, Font, LETTERS, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, canvas_map, color, hex, mat, posed, v3};
+use super::{CoachGeometry, Align, BODY, Baseline, Car, Detail, Draw, Euler, Font, LETTERS, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, canvas_map_later, color, hex, mat, posed, v3};
 use crate::js;
 use crate::model::Instance;
 use crate::operators::{Operator, Slot, paint};
@@ -2599,7 +2599,7 @@ fn unit(car: usize) -> Rect {
 }
 fn prints(stock: &Stock, lit: bool) -> crate::texture::Texture {
     let (dragon, cars) = (stock.dragon, stock.cars);
-    canvas_map(SHEET[0], SHEET[1], |c, w, h| {
+    canvas_map_later(SHEET[0], SHEET[1], move |c, w, h| {
         c.clear_rect(0., 0., w, h);
         if lit {
             c.set_fill_style(hex(0));

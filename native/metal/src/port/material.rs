@@ -294,6 +294,11 @@ impl Material {
         self.params = params;
         self
     }
+    fn maps(&self) -> impl Iterator<Item = &Arc<Texture>> {
+        let own = [&self.map, &self.normal_map, &self.roughness_map, &self.metalness_map, &self.emissive_map, &self.alpha_map, &self.ao_map, &self.bump_map];
+        let more = self.params.iter().filter_map(|(_, p)| if let Param::Texture(t) = p { Some(t) } else { None });
+        own.into_iter().flatten().chain(more)
+    }
     /// `material.clone()`, which keeps the maps but not a patched shader.
     pub fn plain_copy(&self) -> Self {
         let mut out = self.clone();
@@ -445,6 +450,18 @@ impl Surfaces {
     pub fn sign(&self, name: &str, texture: &Arc<Texture>, brightness: f64) -> Mat {
         let color = rgb(brightness, brightness, brightness);
         self.set(name, Material { map: Some(texture.clone()), color, ..Material::basic() })
+    }
+    /// Draw the maps of everything in a model that are not drawn yet. The threads that build
+    /// models do it, or the renderer would when it first shows them, within a frame.
+    pub fn draw_maps(&self, model: &crate::model::Model) {
+        let keys: std::collections::HashSet<Mat> = model.draws.iter().flat_map(|d| [Some(d.material), d.depth]).flatten().collect();
+        for key in keys {
+            for map in self.material(key).maps() {
+                if let crate::texture::Image::Canvas(c) = &map.image {
+                    c.pixels();
+                }
+            }
+        }
     }
     pub fn material(&self, key: Mat) -> Arc<Material> {
         let find = || self.items.read().unwrap().get(&key).and_then(|e| e.material.clone());

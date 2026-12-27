@@ -5,7 +5,7 @@ use super::open_concrete::tactile;
 use super::stations::door_heads::{door_head, door_panes};
 use super::stations::line2_finish::Tile;
 use super::stations::marble::{SIZE, slabs};
-use crate::canvas::{Align, Baseline, Bitmap, Cap, Font, Gradient, Join, Pen, canvas_map, css, hex, rgba};
+use crate::canvas::{Align, Baseline, Bitmap, Cap, Font, Gradient, Join, Pen, canvas_map_later, css, hex, rgba};
 use crate::geom::{self, BoxGeometry, Color, CylinderGeometry, Geometry, color, v2};
 use crate::js;
 use crate::lines::Line;
@@ -1004,12 +1004,12 @@ fn slates(c: &Pen, w: f64, h: f64) {
         }
     }
 }
-fn tiles(rows: usize, columns: usize, joint: f64, color: &str, bond: bool) -> Texture {
+fn tiles(rows: usize, columns: usize, joint: f64, color: &'static str, bond: bool) -> Texture {
     jointed(rows, columns, [joint; 2], color, bond)
 }
 /// Joints between the rows and between the tiles of a row.
-fn jointed(rows: usize, columns: usize, [joint, bed]: [f64; 2], color: &str, bond: bool) -> Texture {
-    canvas_map(256., 256., |c, w, h| {
+fn jointed(rows: usize, columns: usize, [joint, bed]: [f64; 2], color: &'static str, bond: bool) -> Texture {
+    canvas_map_later(256., 256., move |c, w, h| {
         c.set_fill_style(css(color));
         c.fill_rect(0., 0., w, h);
         let tone = TONE.map(css);
@@ -1030,7 +1030,7 @@ fn jointed(rows: usize, columns: usize, [joint, bed]: [f64; 2], color: &str, bon
 /// Two courses of six tiles on end. V runs along the wall, so every other
 /// tile is moved by half its height in U (Sanggye, #27782).
 fn tall_courses() -> Texture {
-    canvas_map(256., 256., |c, w, h| {
+    canvas_map_later(256., 256., move |c, w, h| {
         c.set_fill_style(css("#4a4641"));
         c.fill_rect(0., 0., w, h);
         let tone = TONE.map(css);
@@ -1172,7 +1172,7 @@ fn front_panel(c: &Pen, w: f64, h: f64) {
 }
 
 fn marble_map(folded: bool) -> Texture {
-    let mut map = Texture::canvas(Bitmap { width: SIZE, height: SIZE, pixels: slabs(folded) });
+    let mut map = Texture::later(SIZE, SIZE, move || Bitmap { width: SIZE, height: SIZE, pixels: slabs(folded) });
     (map.srgb, map.anisotropy) = (true, 8.);
     map.repeating()
 }
@@ -1822,7 +1822,7 @@ pub fn finish_materials(kit: &Surfaces) {
             kit.set(name, Material { map: Some(Arc::new(map)), roughness, metalness, ..Material::standard() });
         };
         // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
-        let deck = canvas_map(64., 256., |c, w, _| {
+        let deck = canvas_map_later(64., 256., |c, w, _| {
             let ribs = [(0., 26., "#f3f3f1"), (26., 9., "#a9aaa9"), (35., 20., "#cfd0ce"), (55., 9., "#dfe0de")];
             for i in 0..4 {
                 for (y, height, color) in ribs {
@@ -1837,7 +1837,7 @@ pub fn finish_materials(kit: &Surfaces) {
         kit.set(
             "glint",
             Material {
-                map: Some(Arc::new(canvas_map(64., 128., glint))),
+                map: Some(Arc::new(canvas_map_later(64., 128., glint))),
                 transparent: true,
                 opacity: 0.34,
                 depth_write: false,
@@ -1853,7 +1853,7 @@ pub fn finish_materials(kit: &Surfaces) {
             kit.set("roof-deck-open", kit.material(ROOF_DECK).plain_copy());
         }
         // Lacquered boards of a platform ceiling, 0.3 m wide with an open joint.
-        let boards = canvas_map(64., 256., |c, w, _| {
+        let boards = canvas_map_later(64., 256., |c, w, _| {
             for (i, board) in ["#ecebe9", "#e2e0de", "#f0efed", "#e6e4e2"].into_iter().enumerate() {
                 for (y, height, color) in [(0., 6., "#1d1a18"), (6., 3., "#a5a29f"), (9., 46., board), (55., 9., "#c4c2bf")] {
                     c.set_fill_style(css(color));
@@ -1862,10 +1862,10 @@ pub fn finish_materials(kit: &Surfaces) {
             }
         });
         set("ceiling-board", boards.repeating(), 0.34, 0.08);
-        set("ceiling-boss", canvas_map(128., 128., boss).repeating(), 0.42, 0.);
-        set("ceiling-scale", canvas_map(256., 256., scales).repeating(), 0.3, 0.25);
-        set("ceiling-cushion", canvas_map(256., 256., cushion).repeating(), 0.5, 0.);
-        let stone = Some(Arc::new(canvas_map(STONES, STONES, paving).repeating()));
+        set("ceiling-boss", canvas_map_later(128., 128., boss).repeating(), 0.42, 0.);
+        set("ceiling-scale", canvas_map_later(256., 256., scales).repeating(), 0.3, 0.25);
+        set("ceiling-cushion", canvas_map_later(256., 256., cushion).repeating(), 0.5, 0.);
+        let stone = Some(Arc::new(canvas_map_later(STONES, STONES, paving).repeating()));
         kit.set("paving", Material { map: stone.clone(), roughness: 0.33, ..Material::standard() });
         // Mirror-polished granite of Shinbundang, Bundang and GTX-A. It throws
         // back the separate ceiling lights instead of a broad sheen.
@@ -1879,24 +1879,24 @@ pub fn finish_materials(kit: &Surfaces) {
         // Open platforms are walked on in the rain. The same stone has lost its polish.
         kit.set("paving-open", Material { map: stone, color: color(0xd2d2d0), roughness: 0.74, ..Material::standard() });
         if !WEB_LOOK {
-            let worn = Texture { repeat: v2(0.5, 0.5), ..canvas_map(1024., 1024., weathered).repeating() };
+            let worn = Texture { repeat: v2(0.5, 0.5), ..canvas_map_later(1024., 1024., weathered).repeating() };
             kit.set("paving-open", Material { map: Some(Arc::new(worn)), color: color(0xd8d7d4), roughness: 0.74, ..Material::standard() });
             kit.set("paving-worn", kit.material(PAVING).plain_copy());
-            let blocks = canvas_map(512., 512., |c, _, _| blocks(c)).repeating();
+            let blocks = canvas_map_later(512., 512., |c, _, _| blocks(c)).repeating();
             kit.set("paving-block", Material { map: Some(Arc::new(blocks)), roughness: 0.88, ..Material::standard() });
             // Rougher than polished stone, or the light overhead leaves a white patch
             // on the floor that no photograph shows.
-            set("paving-grain", canvas_map(1024., 1024., grained).repeating(), 0.5, 0.);
-            set("paving-fleck", canvas_map(1024., 1024., |c, w, h| flecked(c, w, h, false)).repeating(), 0.5, 0.);
-            set("paving-fleck-bond", canvas_map(1024., 1024., |c, w, h| flecked(c, w, h, true)).repeating(), 0.5, 0.);
-            set("paving-plank", canvas_map(1024., 1024., planks).repeating(), 0.5, 0.);
-            set("paving-slate", canvas_map(1024., 1024., slates).repeating(), 0.78, 0.);
+            set("paving-grain", canvas_map_later(1024., 1024., grained).repeating(), 0.5, 0.);
+            set("paving-fleck", canvas_map_later(1024., 1024., |c, w, h| flecked(c, w, h, false)).repeating(), 0.5, 0.);
+            set("paving-fleck-bond", canvas_map_later(1024., 1024., |c, w, h| flecked(c, w, h, true)).repeating(), 0.5, 0.);
+            set("paving-plank", canvas_map_later(1024., 1024., planks).repeating(), 0.5, 0.);
+            set("paving-slate", canvas_map_later(1024., 1024., slates).repeating(), 0.78, 0.);
         }
-        set("wave-tile", canvas_map(256., 256., waves).repeating(), 0.78, 0.);
-        set("cable-tray", canvas_map(64., 64., cable_tray).repeating(), 0.7, 0.);
-        set("caution-plate", canvas_map(384., 288., caution_plate), 0.6, 0.);
-        set("phone-plate", canvas_map(192., 192., phone_plate), 0.55, 0.);
-        set("front-panel", canvas_map(256., 256., front_panel).repeating(), 0.74, 0.);
+        set("wave-tile", canvas_map_later(256., 256., waves).repeating(), 0.78, 0.);
+        set("cable-tray", canvas_map_later(64., 64., cable_tray).repeating(), 0.7, 0.);
+        set("caution-plate", canvas_map_later(384., 288., caution_plate), 0.6, 0.);
+        set("phone-plate", canvas_map_later(192., 192., phone_plate), 0.55, 0.);
+        set("front-panel", canvas_map_later(256., 256., front_panel).repeating(), 0.74, 0.);
         let joined = |name: &str, map: Texture| set(name, map, 0.31, 0.02);
         // Chungmuro, line 4: the same square tile at half the size.
         let square = Some(Arc::new(tiles(4, 4, 2.6, "#55534e", false)));
@@ -1908,7 +1908,7 @@ pub fn finish_materials(kit: &Surfaces) {
             // (878, 3819, 3868, 3894, 3914, 20285, 26476).
             joined("wall-square", tiles(4, 4, 3.4, "#3b3936", false));
         }
-        set("wall-hex", canvas_map(512., 512., hexagons).repeating(), 0.27, 0.02);
+        set("wall-hex", canvas_map_later(512., 512., hexagons).repeating(), 0.27, 0.02);
         if WEB_LOOK {
             joined("wall-brick", tiles(4, 2, 3., "#5c5a55", true));
         } else {
@@ -1927,7 +1927,7 @@ pub fn finish_materials(kit: &Surfaces) {
         // dark joints (965, 32957).
         set("wall-sheet", jointed(2, 1, [2.6, 2.2], "#46484b", false), 0.16, 0.02);
         // Folded steel sheet, one rib every 3 cm along the track.
-        let ribs = canvas_map(8., 256., |c, w, h| {
+        let ribs = canvas_map_later(8., 256., |c, w, h| {
             for y in js::range(0., h) {
                 let v = js::round(214. + 26. * js::sin(js::PI * 2. * y / 16.)) as u32;
                 c.set_fill_style(hex(v * 0x01_01_01));
@@ -1935,22 +1935,22 @@ pub fn finish_materials(kit: &Surfaces) {
             }
         });
         set("wall-ribbed", ribs.repeating(), 0.38, 0.12);
-        set("wall-herringbone", canvas_map(512., 512., herringbone).repeating(), 0.62, 0.);
-        let stones = Some(Arc::new(canvas_map(512., 512., rubble).repeating()));
+        set("wall-herringbone", canvas_map_later(512., 512., herringbone).repeating(), 0.62, 0.);
+        let stones = Some(Arc::new(canvas_map_later(512., 512., rubble).repeating()));
         kit.set("wall-rubble", Material { map: stones.clone(), bump_map: stones, bump_scale: 1.4, roughness: 0.93, ..Material::standard() });
         if !WEB_LOOK {
-            let blocks = Some(Arc::new(canvas_map(512., 512., ashlar).repeating()));
+            let blocks = Some(Arc::new(canvas_map_later(512., 512., ashlar).repeating()));
             kit.set("wall-ashlar", Material { map: blocks.clone(), bump_map: blocks, bump_scale: 1.6, roughness: 0.9, ..Material::standard() });
-            set("wall-lozenge", canvas_map(1024., 1024., lozenge).repeating(), 0.4, 0.02);
-            set("wall-pilaster", canvas_map(1024., 1024., pilaster).repeating(), 0.36, 0.02);
+            set("wall-lozenge", canvas_map_later(1024., 1024., lozenge).repeating(), 0.4, 0.02);
+            set("wall-pilaster", canvas_map_later(1024., 1024., pilaster).repeating(), 0.36, 0.02);
         }
         // On the wall and round the columns.
-        set("wall-clay", canvas_map(384., 256., |c, w, h| clay(c, w, h, true)).repeating(), 0.34, 0.02);
-        let mut round = canvas_map(384., 256., |c, w, h| clay(c, w, h, false)).repeating();
+        set("wall-clay", canvas_map_later(384., 256., |c, w, h| clay(c, w, h, true)).repeating(), 0.34, 0.02);
+        let mut round = canvas_map_later(384., 256., |c, w, h| clay(c, w, h, false)).repeating();
         round.repeat = v2(3., 2.6);
         set("post-clay", round, 0.34, 0.02);
         // Upright boards 0.45 m wide that run from the skirting to the ceiling.
-        let board = canvas_map(64., 256., |c, w, _| {
+        let board = canvas_map_later(64., 256., |c, w, _| {
             c.set_fill_style(css("#5b5955"));
             c.fill_rect(0., 0., w, 256.);
             for i in [0, 1] {
@@ -1959,8 +1959,8 @@ pub fn finish_materials(kit: &Surfaces) {
             }
         });
         set("wall-board", board.repeating(), 0.36, 0.02);
-        set("wall-grain", canvas_map(1024., 1024., grain).repeating(), 0.38, 0.02);
-        set("wall-speckle", canvas_map(STONES, STONES, flamed).repeating(), 0.42, 0.02);
+        set("wall-grain", canvas_map_later(1024., 1024., grain).repeating(), 0.38, 0.02);
+        set("wall-speckle", canvas_map_later(STONES, STONES, flamed).repeating(), 0.42, 0.02);
         set("ceiling-panel", tiles(2, 1, 1.4, "#8c8a86", false), 0.82, 0.02);
         let marble = marble_map(false);
         // Square post 0.85 m wide. Each face of the unit box carries the whole map.
@@ -1969,11 +1969,11 @@ pub fn finish_materials(kit: &Surfaces) {
         set("wall-folded", folded, 0.2, 0.02);
         slab.repeat = v2(0.35, 1.2);
         set("wall-marble", marble, 0.24, 0.02);
-        set("wall-granite", canvas_map(STONES, STONES, granite).repeating(), 0.36, 0.02);
-        set("wall-coarse", canvas_map(STONES, STONES, coarse).repeating(), 0.3, 0.02);
+        set("wall-granite", canvas_map_later(STONES, STONES, granite).repeating(), 0.36, 0.02);
+        set("wall-coarse", canvas_map_later(STONES, STONES, coarse).repeating(), 0.3, 0.02);
         set("post-marble", slab, 0.24, 0.02);
         // Polished speckled granite of the eight-sided posts at Nowon.
-        let mut speckle = canvas_map(256., 256., |c, w, h| {
+        let mut speckle = canvas_map_later(256., 256., |c, w, h| {
             c.set_fill_style(css("#d9d6d2"));
             c.fill_rect(0., 0., w, h);
             let rng = random(713.);
@@ -2001,7 +2001,7 @@ pub fn finish_materials(kit: &Surfaces) {
         let mut upright = tiles(8, 2, 4., "#4d4b47", true);
         upright.repeat = v2(6., 12.);
         joined("post-bond", upright);
-        let mut staves = canvas_map(1024., 432., stave).repeating();
+        let mut staves = canvas_map_later(1024., 432., stave).repeating();
         // `tile_shaft` counts four files and 0.8 m to a repeat.
         staves.repeat = v2(0.25, 0.8 / STAVE_RISE);
         set("post-stave", staves, 0.5, 0.02);
@@ -2011,7 +2011,7 @@ pub fn finish_materials(kit: &Surfaces) {
             kit.set(name, Material { map: post.clone(), roughness: 0.31, metalness: 0.02, ..Material::standard() });
         }
         // Bricks of 0.2 × 0.07 m in running bond around the City Hall columns.
-        let mut brick = canvas_map(256., 256., |c, w, h| {
+        let mut brick = canvas_map_later(256., 256., |c, w, h| {
             c.set_fill_style(css("#4d4b47"));
             c.fill_rect(0., 0., w, h);
             for j in 0..8 {
@@ -2031,7 +2031,7 @@ pub fn finish_materials(kit: &Surfaces) {
         set("post-brick", brick, 0.5, 0.02);
         set("post-brick-flat", flat, 0.5, 0.02);
         // Glazed reeds in four browns stand around the columns of Sillim.
-        let mut reed = canvas_map(256., 16., |c, w, h| {
+        let mut reed = canvas_map_later(256., 16., |c, w, h| {
             let rng = random(230.);
             c.set_fill_style(css("#5f5146"));
             c.fill_rect(0., 0., w, h);
@@ -2046,7 +2046,7 @@ pub fn finish_materials(kit: &Surfaces) {
         set("post-reed", reed, 0.36, 0.02);
         // Flutes 3 cm wide, 112 round the shaft: Noksapyeong (#26816) and the hall of
         // Baekseok (#31099). They take the colour of the column.
-        let mut rib = canvas_map(256., 16., |c, w, h| {
+        let mut rib = canvas_map_later(256., 16., |c, w, h| {
             c.set_fill_style(css("#fbfbfa"));
             c.fill_rect(0., 0., w, h);
             let shade = ["#a9a9a9", "#cfcfcf", "#e9e9e8"].map(css);
@@ -2062,15 +2062,15 @@ pub fn finish_materials(kit: &Surfaces) {
         .repeating();
         rib.repeat = v2(7., 1.);
         set("post-rib", rib, 0.42, 0.02);
-        kit.sign("locker", &Arc::new(canvas_map(128., 416., locker)), 0.74);
+        kit.sign("locker", &Arc::new(canvas_map_later(128., 416., locker)), 0.74);
         // Painted plates have no light of their own.
-        set("hydrant-name", canvas_map(64., 208., hydrant_name), 0.6, 0.);
-        set("no-entry", canvas_map(360., 280., no_entry), 0.6, 0.);
-        kit.sign("exit-lamp", &Arc::new(canvas_map(160., 88., exit_lamp)), 1.5);
-        kit.sign("guide-lamp", &Arc::new(canvas_map(180., 64., guide_lamp)), 1.2);
-        kit.sign("ui-exit", &Arc::new(canvas_map(96., 464., exit_post)), 0.8);
-        kit.sign("ui-way", &Arc::new(canvas_map(168., 512., exit_panel)), 0.8);
-        let studs = Some(Arc::new(canvas_map(256., 256., studs).repeating()));
+        set("hydrant-name", canvas_map_later(64., 208., hydrant_name), 0.6, 0.);
+        set("no-entry", canvas_map_later(360., 280., no_entry), 0.6, 0.);
+        kit.sign("exit-lamp", &Arc::new(canvas_map_later(160., 88., exit_lamp)), 1.5);
+        kit.sign("guide-lamp", &Arc::new(canvas_map_later(180., 64., guide_lamp)), 1.2);
+        kit.sign("ui-exit", &Arc::new(canvas_map_later(96., 464., exit_post)), 0.8);
+        kit.sign("ui-way", &Arc::new(canvas_map_later(168., 512., exit_panel)), 0.8);
+        let studs = Some(Arc::new(canvas_map_later(256., 256., studs).repeating()));
         kit.set("door-studs", Material { map: studs.clone(), bump_map: studs, bump_scale: 0.04, roughness: 0.55, ..Material::standard() });
         if !WEB_LOOK {
             kit.set("studs-open", kit.material(mat("door-studs")).plain_copy());

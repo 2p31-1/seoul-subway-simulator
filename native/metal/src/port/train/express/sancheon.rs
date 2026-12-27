@@ -6,7 +6,7 @@
 use super::finishes::{Stock as Decor, Surface as Skin};
 use super::parts::{COATED, FRONT, IRON, RUBBERY, STEEL, TAIL, ellipsoid, finish, indoor, passenger, skin};
 use super::rig::{Cab, CarPlan, Curve, Floor, Joint, Motion, Part, Proof, Rig, Room, Screen, Signal, Spec, guess, source};
-use super::{Align, Arc, Baseline, Car, Detail, Draw, Euler, Font, LETTERS, Mat, Material, Matrix4, Model, Program, Shape, Shapes, Side, Surfaces, canvas_map, color, hex, mat, posed, v3};
+use super::{Align, Arc, Baseline, Car, Detail, Draw, Euler, Font, LETTERS, Mat, Material, Matrix4, Model, Program, Shape, Shapes, Side, Surfaces, canvas_map_later, color, hex, mat, posed, v3};
 use crate::js;
 use crate::material::Param;
 use crate::operators::{Operator, Slot, paint};
@@ -1858,8 +1858,8 @@ fn board(car: usize) -> Rect {
     let i = (car - 1) as f64;
     spot((i % 4.) * 256., js::floor(i / 4.) * 128., 256., 112.)
 }
-fn prints(look: &Look, lit: bool) -> crate::texture::Texture {
-    canvas_map(SHEET[0], SHEET[1], |c, w, h| {
+fn prints(look: &'static Look, lit: bool) -> crate::texture::Texture {
+    canvas_map_later(SHEET[0], SHEET[1], move |c, w, h| {
         c.clear_rect(0., 0., w, h);
         if lit {
             c.set_fill_style(hex(0x000000));
@@ -1932,7 +1932,7 @@ fn prints(look: &Look, lit: bool) -> crate::texture::Texture {
         write("▽", 700., 330., 30., 500, 0x55585b);
     })
 }
-fn furnish(kit: &Surfaces, look: &Look) {
+fn furnish(kit: &Surfaces, look: &'static Look) {
     guide::furnish(kit);
     if !kit.has(SKIN[0]) {
         for i in 0..2 {
@@ -2000,7 +2000,7 @@ fn hinge(model: &mut Model, car: &mut Car, parent: usize, part: Part, home: Matr
     car.joints.push(joint);
     joint.node
 }
-pub(super) fn make_with_controls(kit: &Surfaces, look: &Look) -> (Detail, Vec<super::Control>) {
+pub(super) fn make_with_controls(kit: &Surfaces, look: &'static Look) -> (Detail, Vec<super::Control>) {
     furnish(kit, look);
     with_controls(look)
 }
@@ -2008,7 +2008,7 @@ pub(super) fn far(kit: &Surfaces) -> Model {
     distant(kit, &LOOK)
 }
 /// 먼 모형. 중간 단계와 같은 형상이라 단계가 바뀔 때 도장과 윤곽이 그대로다. 문짝은 닫혀 있고 차마다 그리기는 둘까지다.
-pub(super) fn distant(kit: &Surfaces, look: &Look) -> Model {
+pub(super) fn distant(kit: &Surfaces, look: &'static Look) -> Model {
     furnish(kit, look);
     let mut model = Model::default();
     for _ in 0..10 {
@@ -2037,7 +2037,7 @@ pub(super) fn distant(kit: &Surfaces, look: &Look) -> Model {
     model
 }
 #[cfg(test)]
-pub(super) fn assemble(kit: &Surfaces, look: &Look) -> Detail {
+pub(super) fn assemble(kit: &Surfaces, look: &'static Look) -> Detail {
     furnish(kit, look);
     consist(look)
 }
@@ -2309,7 +2309,7 @@ pub(super) mod tests {
     fn distant_train_keeps_the_same_places() {
         verify_distant_train(&LOOK);
     }
-    pub fn verify_distant_train(look: &Look) {
+    pub fn verify_distant_train(look: &'static Look) {
         let far = distant(&Surfaces::default(), look);
         let near = consist(look);
         let count: usize = far.draws.iter().map(|d| if let Shape::Coach(g) = &d.shape { g.indices.len() / 3 } else { 0 }).sum();

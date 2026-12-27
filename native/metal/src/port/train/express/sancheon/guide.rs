@@ -9,7 +9,7 @@
 //! 끝 객차의 자리는 추정이다. KTX도 같은 표에서 넷이다. 이음과 청룡은 청룡 사진 chr-g3의
 //! 희고 검은 그림판과 초록 표지이고, 수는 KTX와 같다고 보았다(추정). https://sonicrailgarden.sakura.ne.jp/seat_korail-140000ktxsancheon.html
 use super::*;
-use crate::canvas::Pen;
+use crate::canvas::{Pen, canvas_map};
 use crate::seoul::intercity_schedule::{IntercityClock, Path, ROWS, Row};
 
 pub(in crate::train::express) const SCREEN: Mat = mat("express guide screen");

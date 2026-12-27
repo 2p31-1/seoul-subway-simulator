@@ -1,5 +1,5 @@
 //! src/scene/riverbus.ts
-use crate::canvas::{Align, Baseline, Font, Gradient, Ink, Pen, canvas_map, css, rgba};
+use crate::canvas::{Align, Baseline, Font, Gradient, Ink, Pen, canvas_map_later, css, rgba};
 use crate::geom::*;
 use crate::geom::{Geometry, Vector3, Vertex, color};
 use crate::operators;
@@ -962,7 +962,7 @@ const LAMPS: Mat = mat("River bus channel lamps");
 /// of the frame.
 pub fn materials(frame: &Frame) -> [Material; 5] {
     let grey = |v: f64| rgb(v, v, v);
-    let sheet = |w: f64, h: f64, draw: fn(&Pen)| Some(Arc::new(canvas_map(w, h, |p, _, _| draw(p))));
+    let sheet = |w: f64, h: f64, draw: fn(&Pen)| Some(Arc::new(canvas_map_later(w, h, move |p, _, _| draw(p))));
     let signs = Material { map: sheet(1024., 2048., lettering), color: grey(frame.signs), ..Material::basic() };
     let foam = Material { map: sheet(256., 256., wake), color: grey(frame.foam), transparent: true, ..Material::basic() };
     let lamps = Material { map: sheet(64., 64., lamp), vertex_colors: true, transparent: true, ..Material::points() };

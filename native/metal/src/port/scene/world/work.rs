@@ -116,6 +116,18 @@ impl Workshop {
         Builder::new(threads, move |key, job| self.make(key, job))
     }
     pub fn make(&self, key: Key, job: Job) -> Piece {
+        let piece = self.build(key, job);
+        let draw = |m: &Model| self.kit.draw_maps(m);
+        match &piece {
+            Piece::Section(s) => draw(&s.model),
+            Piece::Station(s) => s.0.models().for_each(draw),
+            Piece::Hall(h) => draw(&h.0),
+            Piece::Bridge(m) => draw(m),
+            _ => {}
+        }
+        piece
+    }
+    fn build(&self, key: Key, job: Job) -> Piece {
         let (c, kit) = (&self.course, &self.kit);
         match (key, job) {
             (Key::Section(i), job) => {
