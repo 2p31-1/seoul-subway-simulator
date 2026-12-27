@@ -311,7 +311,11 @@ fn the_seoul_express_runs_between_the_rails_that_are_drawn() {
             }
             let rails = parts.as_ref().unwrap().1.rails(d);
             let near = |x: f64| rails.iter().filter(|r| r[1].abs() < 0.3).map(|r| r[0]).min_by(|p, q| (p - x).abs().total_cmp(&(q - x).abs()));
-            let pair = near(-half).zip(near(half)).filter(|(l, r)| r - l > half);
+            // 분기기에서 두 레일이 만난 자리는 한 줄로 이어져 `rails`가 뺀다. 레일의 윗면이 바퀴 자리를 덮으면 레일이 있는 것이다.
+            let faces = parts.as_ref().unwrap().1.across(d, |m| m == Mat::CHROME);
+            let under = |x: f64| faces.iter().any(|[a, b]| a[0] <= x && b[0] >= x && a[1].abs() < 0.3);
+            let wheel = |x: f64| near(x).filter(|r| (r - x).abs() < 0.2).or_else(|| under(x).then_some(x));
+            let pair = wheel(-half).zip(wheel(half));
             let (p, back) = (c.frame(d), (d - namyeong) * c.dir);
             // 상행은 거리가 커지는 쪽이 서울역이다.
             let away = if (seoul - namyeong) > 0. { d - namyeong } else { namyeong - d };

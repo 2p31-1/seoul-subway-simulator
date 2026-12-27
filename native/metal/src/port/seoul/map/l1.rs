@@ -1423,15 +1423,19 @@ pub fn open_limits(c: &Course) -> Vec<f64> {
     if let Some(lane) = &c.track.lane {
         return open_limits(&lane.course).into_iter().map(|d| lane.course.length - d).collect();
     }
+    // 줄기를 달리는 다른 계통의 장면도 줄기의 본선을 그린다. 본선이 끝나는 자리에서 나누지 않으면 끝의 몇 m가 완행의
+    // 축으로 비스듬히 끌려간다.
+    let trunk = c.track.trunks.iter().find(|on| on.course.line.code == "K1");
+    let ends = trunk.into_iter().flat_map(|on| [open_ends(&on.course), north_ends(&on.course)].into_iter().flatten().flatten().map(|d| d - on.at(0.)));
     if c.line.code != "K1S" || !reference(c) {
-        return [open_ends(c), north_ends(c)].into_iter().flatten().flatten().collect();
+        return [open_ends(c), north_ends(c)].into_iter().flatten().flatten().chain(ends).collect();
     }
     let suwon = c.stations.iter().find(|s| s.stop.code == "P155").map(|s| s.d);
     let mut out: Vec<f64> = suwon.into_iter().flat_map(|at| [NORTH_CROSS, CROSS].concat().concat().into_iter().map(move |d| at + d)).collect();
+    out.extend(ends);
     // 서울 급행이 줄기에 닿는 자리. 여기서 나누지 않으면 줄기의 본선을 그리던 레일이 급행의 선로로 튄다.
-    if let Some(on) = c.track.trunks.iter().find(|on| on.course.line.code == "K1").filter(|_| from_seoul(c)) {
+    if let Some(on) = trunk.filter(|_| from_seoul(c)) {
         out.push(on.start());
-        out.extend(north_ends(&on.course).map(|[from, _]| from - on.at(0.)));
     }
     out.extend(guro_station(c).map(|at| at + FORK));
     out.extend(gasan(c).map(|at| at - GASAN));

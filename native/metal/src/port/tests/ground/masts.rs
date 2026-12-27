@@ -70,15 +70,26 @@ fn standing_on_rails(name: &str, c: &std::sync::Arc<Course>, ground: &seoul_port
             let d = a + 0.15 + k as f64 * 0.3;
             let rails: Vec<[f64; 2]> = parts.iter().flat_map(|p| p.rails(d)).filter(|r| r[0].abs() < WIDE).collect();
             seen += rails.len();
-            let over: Vec<_> = parts.iter().flat_map(|p| p.across(d, |m| m != Mat::CHROME && m != Mat::RAIL_WEB)).collect();
+            // 재질의 값까지 적는다. 이름은 원본에서 같은 값을 내는 글자를 찾으면 된다.
+            let over: Vec<_> = parts.iter().enumerate().flat_map(|(i, p)| {
+                let kinds = std::cell::RefCell::new(vec![]);
+                p.across(d, |m| {
+                    if m != Mat::CHROME && m != Mat::RAIL_WEB && !kinds.borrow().contains(&m) {
+                        kinds.borrow_mut().push(m);
+                    }
+                    false
+                });
+                let kinds = kinds.into_inner();
+                kinds.into_iter().flat_map(|kind| p.across(d, |m| m == kind).into_iter().map(move |cut| (cut, kind, i > 0))).collect::<Vec<_>>()
+            }).collect();
             for [x, y] in rails {
-                let Some(top) = over.iter().filter(|[p, q]| p[0] < x && q[0] > x).map(|[p, q]| (p[1] + q[1]) / 2. - y).find(|h| (0.15..2.5).contains(h)) else { continue };
+                let Some((top, left, right, kind, back)) = over.iter().filter(|([p, q], ..)| p[0] < x && q[0] > x).map(|&([p, q], kind, back)| ((p[1] + q[1]) / 2. - y, p[0], q[0], kind, back)).find(|t| (0.15..2.5).contains(&t.0)) else { continue };
                 // 한 물건은 한 번만 적는다.
                 let known = last.iter().any(|(at, side)| d - at < 0.7 && (side - x).abs() < 0.3);
                 last.push((d, x));
                 if !known {
                     let (p, st) = (c.frame(d), c.nearest(d));
-                    found.push(format!("{name}: {} {:+.1} m [{:.1}, {:.1}] 옆 {x:+.2} m의 레일 위 {top:.2} m", st.stop.name, (d - st.d) * c.dir, p.x, p.z));
+                    found.push(format!("{name}: {} {:+.1} m [{:.1}, {:.1}] 옆 {x:+.2} m의 레일 위 {top:.2} m, 면 {left:+.2}~{right:+.2} m, {kind:?}{}", st.stop.name, (d - st.d) * c.dir, p.x, p.z, if back { ", 배경 선로" } else { "" }));
                 }
             }
         }
