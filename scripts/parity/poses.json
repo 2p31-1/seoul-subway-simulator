@@ -693,6 +693,7 @@
  {"id":"city-stall-pocha","route":"K1","station":"석계","offset":0,"view":"free","time":"20:30","world":[7711.8,26,-5500,7719,24,-5488],"fov":55,"tags":["city","world","street"],"note":"석계역 포장마차 야간"},
  {"id":"city-stall-cloth","route":"K1","station":"동인천","offset":0,"view":"free","time":"14:00","world":[-30519.7,13.5,9998.3,-30529.3,11.6,10007],"fov":55,"tags":["city","world","street"],"note":"동인천 중앙시장 침구 좌판"},
  {"id":"city-stall-fruit","route":"K1","station":"동인천","offset":0,"view":"free","time":"14:00","world":[-30423,12.3,9914.5,-30423.5,10.8,9907],"fov":55,"tags":["city","world","street"],"note":"송현시장 청과와 파라솔"},
+ {"id":"roads-ganam-air","route":"Kb","station":"서부여성회관","view":"free","world":[-26748,62,7402,-26730,20,7335],"fov":60,"tags":["day","road"],"note":"서부여성회관 2번 출구가 설 뒷길, 사진 43904"},
  {"id":"roads-jayang-ramp","route":"K7","station":"자양","view":"free","world":[7660,52,3800,7780,30,3950],"fov":60,"tags":["day","road","bridge"],"note":"청담대교 북쪽 끝의 도로가 이층교로 이어지는 비탈"},
  {"id":"roads-jayang-ramp-west","route":"K7","station":"자양","view":"free","world":[7440,24,3700,7540,12,3755],"fov":60,"tags":["day","road","bridge"],"note":"청담대교 북쪽 진출로가 땅에 닿는 곳"},
  {"id":"east-jayang-front","route":"K7","station":"자양","view":"front","tags":["day","station"],"note":"자양역 승강장 진입"},
