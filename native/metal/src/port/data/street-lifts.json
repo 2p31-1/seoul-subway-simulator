@@ -534,7 +534,7 @@
   {"station": "석천사거리", "source": "estimate", "id": "5219283303", "x": -23655.58, "z": 12101.98, "yaw": 1.44109, "look": "pale", "ramp": 4.4},
   {"station": "선바위", "source": "estimate", "id": "3403176399", "x": 2068.94, "z": 12665.49, "yaw": 2.49993, "look": "bare", "ramp": 4.4},
   {"station": "선학", "source": "estimate", "id": "3408130085", "x": -24637.71, "z": 15401.68, "yaw": 3.07717, "look": "pale", "ramp": 4.4},
-  {"station": "서울지방병무청", "source": "estimate", "id": "+서울지방병무청", "x": -4913.5, "z": 6670.4, "yaw": 2.84031, "look": "pale", "ramp": 4.4},
+  {"station": "서울지방병무청", "source": "estimate", "id": "+서울지방병무청", "x": -4913.5, "z": 6670.4, "yaw": 2.84031, "look": "vented", "ramp": 4.4},
   {"station": "센트럴파크", "source": "estimate", "id": "3406783896", "x": -30396.91, "z": 19191.97, "yaw": 0.4869, "look": "pale", "ramp": 4.4},
   {"station": "소새울", "source": "estimate", "id": "5695856132", "x": -15978.23, "z": 10751.85, "yaw": -1.21935, "look": "black", "ramp": 4.4},
   {"station": "송도달빛축제공원", "source": "estimate", "id": "8239031461", "x": -31154.5, "z": 17632.03, "yaw": 2.89723, "look": "round", "ramp": 4.4},
