@@ -2962,7 +2962,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 !noryangjin && (taken(d - pitch) || taken(d + pitch)) && !(js::abs(nearest - i) < 3. && free(nearest))
             };
             let screen = screens(i);
-            let boards = labels.guide_over(near || active).filter(|_| timed && !hub && i % 2. == 0. && !screen);
+            // With signs for both directions each platform has those of its own trains.
+            let own_way = if labels.both() { near } else { near || active };
+            let boards = labels.guide_over(own_way).filter(|_| timed && !hub && i % 2. == 0. && !screen);
             if let Some(boards) = boards {
                 hang_guide(b, &boards, d + 0.86, center, w, side, js::min(h - 0.84, f + 2.67), h, extra, None);
             } else if active
@@ -3024,7 +3026,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         sign(center + way * off, -way, near);
                     }
                 } else {
-                    sign(x, side, near || active);
+                    sign(x, side, own_way);
                 }
             }
         }
