@@ -2401,6 +2401,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 &[center + side * (w / 2. - 1.72) * (if row == Posts::Wall { 1. } else { -1. })]
             } else if stair_bay && stairs_back(st) {
                 &[center - fence * super::stations::sinnae_ways::COLUMN]
+            } else if gwanggyo && fence != 0. && !WEB_LOOK {
+                // Only on the side of the windows: nothing stands between the stairs and the doors (30727).
+                &[center + fence * offset]
             } else if stair_bay || paired {
                 &[center - offset, center + offset]
             } else if yongdap && fence != 0. {

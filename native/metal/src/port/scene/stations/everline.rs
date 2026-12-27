@@ -62,7 +62,8 @@ pub fn side_belt(c: &Course, st: &Platform) -> Option<SideBelt> {
     match &*st.stop.code {
         "Y112" | "Y113" | "Y114" | "Y115" | "Y119" | "Y121" | "Y122" => Some(SideBelt { stairs: 0., moving: 1.72 }),
         "Y117" | "Y118" | "Y120" | "Y123" if !WEB_LOOK => Some(SideBelt { stairs: 0., moving: 1.72 }),
-        "Y116" => Some(SideBelt { stairs: 0.9, moving: -0.82 }),
+        // The stairs run along the windows, and the way past the doors is as wide as elsewhere (24288).
+        "Y116" => Some(SideBelt { stairs: 1.24, moving: -0.48 }),
         _ => None,
     }
 }
