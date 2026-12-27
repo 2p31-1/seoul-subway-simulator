@@ -1,0 +1,226 @@
+//! 선로마다 자기 중심선. 다른 선로에서 떨어진 거리로 만들지 않고 지도의 way에 바로 맞춘 선이다
+//! (scripts/seoul/centrelines.py). 곧은 선, 원곡선, 완화곡선으로만 되어 있어 지도의 점이 흔들려도 S자로 굽지 않는다.
+//!
+//! 옆 선로까지의 거리가 필요한 곳은 `Beside`로 두 선에서 재어 쓴다. docs/rail-map.md의 "선로마다 자기 중심선" 참고.
+use crate::course::Course;
+use crate::js;
+use std::sync::LazyLock;
+
+/// 중심선의 한 줄: 거리, 자리, 방위(atan2(dz, dx)), 곡률(1/m, +는 오른쪽으로 돈다).
+#[derive(Clone, Copy, Debug)]
+struct Knot {
+    s: f64,
+    x: f64,
+    z: f64,
+    heading: f64,
+    bend: f64,
+}
+/// 중심선 위의 한 자리.
+#[derive(Clone, Copy, Debug)]
+pub struct Spot {
+    pub x: f64,
+    pub z: f64,
+    /// 달리는 쪽.
+    pub dx: f64,
+    pub dz: f64,
+}
+/// 한 선로의 중심선.
+pub struct Centre {
+    line: &'static str,
+    road: &'static str,
+    knots: Vec<Knot>,
+}
+static ALL: LazyLock<Vec<Centre>> = LazyLock::new(|| {
+    let mut out: Vec<Centre> = vec![];
+    for line in include_str!("../../data/centrelines.txt").lines().filter(|l| !l.starts_with('#')) {
+        if let Some(name) = line.strip_prefix("@ ") {
+            let (line, road) = name.split_once(' ').expect("a road without its line");
+            out.push(Centre { line, road, knots: vec![] });
+            continue;
+        }
+        let mut row = line.split(' ').map(|v| v.parse::<f64>().expect("a number"));
+        let mut next = || row.next().expect("a short row");
+        let knot = Knot { s: next(), x: next(), z: next(), heading: next(), bend: next() };
+        out.last_mut().expect("a row before its road").knots.push(knot);
+    }
+    out
+});
+/// 묶음과 선로의 이름으로 찾은 중심선(scripts/seoul/centreline-ways.txt).
+pub fn centre(line: &str, road: &str) -> &'static Centre {
+    ALL.iter().find(|c| c.line == line && c.road == road).unwrap_or_else(|| panic!("no centre line {line} {road}"))
+}
+impl Centre {
+    pub fn length(&self) -> f64 {
+        self.knots[self.knots.len() - 1].s
+    }
+    /// 두 줄 사이는 자리, 방위, 곡률을 모두 잇는 5차식이다.
+    pub fn at(&self, s: f64) -> Spot {
+        let i = self.knots.partition_point(|k| k.s <= s).clamp(1, self.knots.len() - 1);
+        let (a, b) = (&self.knots[i - 1], &self.knots[i]);
+        let run = b.s - a.s;
+        let t = (s - a.s) / run;
+        let end = |k: &Knot| {
+            let (sin, cos) = js::sin_cos(k.heading);
+            let turn = k.bend * run * run;
+            [[k.x, cos * run, -sin * turn], [k.z, sin * run, cos * turn]]
+        };
+        let (from, to) = (end(a), end(b));
+        let [(x, dx), (z, dz)] = [0, 1].map(|k| {
+            let ([p, v, f], [q, w, g]) = (from[k], to[k]);
+            let c3 = 10. * (q - p) - 6. * v - 4. * w - 1.5 * f + 0.5 * g;
+            let c4 = -15. * (q - p) + 8. * v + 7. * w + 1.5 * f - g;
+            let c5 = 6. * (q - p) - 3. * (v + w) - 0.5 * (f - g);
+            (p + t * (v + t * (f / 2. + t * (c3 + t * (c4 + t * c5)))), v + t * (f + t * (3. * c3 + t * (4. * c4 + t * 5. * c5))))
+        });
+        let long = js::hypot(&[dx, dz]);
+        Spot { x, z, dx: dx / long, dz: dz / long }
+    }
+    /// 이 자리에서 도는 빠르기(1/m). 두 줄 사이에서는 고르게 바뀐다.
+    pub fn bend(&self, s: f64) -> f64 {
+        let i = self.knots.partition_point(|k| k.s <= s).clamp(1, self.knots.len() - 1);
+        let (a, b) = (&self.knots[i - 1], &self.knots[i]);
+        a.bend + (b.bend - a.bend) * js::max(0., js::min(1., (s - a.s) / (b.s - a.s)))
+    }
+}
+
+/// 한 선형에서 옆 선로까지의 거리를 `PITCH`마다 잰 것. 오른쪽이 +다. 수직선이 그 선로와 만나지 않는 곳은 비어 있다.
+pub struct Beside(Vec<Part>);
+struct Part {
+    from: f64,
+    at: Vec<f64>,
+}
+const PITCH: f64 = 5.;
+/// 이보다 멀면 옆 선로로 보지 않는다.
+const REACH: f64 = 200.;
+impl Beside {
+    pub fn of(c: &Course, road: &Centre) -> Self {
+        /// 처음 찾을 때 중심선을 훑는 간격과, 끊긴 곳에서 다시 찾는 간격.
+        const LOOK: f64 = 40.;
+        let marks: Vec<(f64, Spot)> = js::through(0., road.length(), LOOK).map(|s| (s, road.at(s))).collect();
+        let nearest = |x: f64, z: f64| {
+            let far = |p: &Spot| js::hypot(&[p.x - x, p.z - z]);
+            marks.iter().min_by(|a, b| far(&a.1).total_cmp(&far(&b.1))).filter(|m| far(&m.1) < REACH + LOOK).map(|m| m.0)
+        };
+        let mut out: Vec<Part> = vec![];
+        let mut last: Option<f64> = None;
+        let count = (c.length / PITCH) as usize;
+        for i in 0..=count {
+            let d = i as f64 * PITCH;
+            if last.is_none() && i % 10 != 0 {
+                continue;
+            }
+            let p = c.frame(d);
+            // 상행의 선형에서 재면 중심선을 거꾸로 따라간다.
+            let guess = last.or_else(|| nearest(p.x, p.z));
+            let found = guess.and_then(|s| across(road, s, [p.x, p.z], [p.dx, p.dz]));
+            let Some((s, x)) = found else {
+                last = None;
+                continue;
+            };
+            if last.is_none() {
+                out.push(Part { from: d, at: vec![] });
+            }
+            last = Some(s);
+            out.last_mut().expect("a part was just added").at.push(x * c.layout_sign(d));
+        }
+        Self(out)
+    }
+    /// `d`에서 이 선로가 옆에 있는 구간의 끝까지. 없는 곳에서는 0이다.
+    pub fn room(&self, d: f64) -> f64 {
+        let ends = self.0.iter().map(|p| js::min(d - p.from, p.from + (p.at.len() - 1) as f64 * PITCH - d));
+        ends.fold(0., js::max)
+    }
+    /// 거리 `d`에서 잰 값. 이웃한 네 값을 지나는 매끄러운 곡선으로 읽는다.
+    pub fn at(&self, d: f64) -> Option<f64> {
+        let part = self.0.iter().find(|p| d >= p.from && d <= p.from + (p.at.len() - 1) as f64 * PITCH)?;
+        let last = part.at.len() - 1;
+        if last == 0 {
+            return Some(part.at[0]);
+        }
+        let t = (d - part.from) / PITCH;
+        let i = (t as usize).min(last - 1);
+        let t = t - i as f64;
+        let (p, q) = (part.at[i], part.at[i + 1]);
+        let u = if i > 0 { (q - part.at[i - 1]) / 2. } else { q - p };
+        let v = if i + 2 <= last { (part.at[i + 2] - p) / 2. } else { q - p };
+        let (t2, t3) = (t * t, t * t * t);
+        Some(p * (2. * t3 - 3. * t2 + 1.) + u * (t3 - 2. * t2 + t) + q * (3. * t2 - 2. * t3) + v * (t3 - t2))
+    }
+}
+/// `p`에서 `way`에 수직인 선이 중심선과 만나는 거리와, 거기까지의 오른쪽 거리.
+fn across(road: &Centre, mut s: f64, p: [f64; 2], way: [f64; 2]) -> Option<(f64, f64)> {
+    for _ in 0..12 {
+        let q = road.at(s);
+        let left = (q.x - p[0]) * way[0] + (q.z - p[1]) * way[1];
+        let toward = q.dx * way[0] + q.dz * way[1];
+        // 60도 넘게 돌아선 선로는 나란하지 않다.
+        if js::abs(toward) < 0.5 {
+            return None;
+        }
+        s -= left / toward;
+        if s < 0. || s > road.length() {
+            return None;
+        }
+        if js::abs(left) < 1e-4 {
+            let q = road.at(s);
+            let x = (q.z - p[1]) * way[0] - (q.x - p[0]) * way[1];
+            return (js::abs(x) < REACH).then_some((s, x));
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seoul::network::Database;
+
+    /// 줄과 줄 사이에서도 길이가 거리와 맞고, 적은 곡률보다 급히 돌지 않는다.
+    #[test]
+    fn the_centre_lines_run_smoothly() {
+        assert!(ALL.len() >= 6);
+        for c in ALL.iter() {
+            let mut worst: (f64, f64) = (0., 0.);
+            let mut before = c.at(0.);
+            for s in js::through(1., c.length() - 1., 1.) {
+                let p = c.at(s);
+                let step = js::hypot(&[p.x - before.x, p.z - before.z]);
+                assert!((step - 1.).abs() < 0.02, "{} {} {s}: {step}", c.line, c.road);
+                let turn = before.dx * p.dz - before.dz * p.dx;
+                let off = (turn - c.bend(s - 0.5)).abs();
+                if off > worst.0 {
+                    worst = (off, s);
+                }
+                assert!(turn.abs() < 1. / 180., "{} {} {s}: R {:.0}", c.line, c.road, 1. / turn);
+                before = p;
+            }
+            assert!(worst.0 < 4e-4, "{} {}: {worst:?}", c.line, c.road);
+        }
+    }
+    /// 옆 거리로 되짚은 자리가 중심선 위에 있다.
+    #[test]
+    fn a_distance_beside_leads_back_to_the_road() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [c, _] = db.trunk("K1S");
+        for name in ["main1-down", "main1-up", "main2-up"] {
+            let road = centre("gyeongbu", name);
+            let beside = Beside::of(&c, road);
+            let mut count = 0;
+            for d in js::through(0., c.length, 23.) {
+                let Some(x) = beside.at(d) else { continue };
+                let p = c.place(d, x * c.layout_sign(d), 0.);
+                let (_, off) = across(road, road_near(road, p.x, p.z), [p.x, p.z], [p.dx, p.dz]).expect("beside the road");
+                assert!(off.abs() < 0.03, "{name} {d}: {off}");
+                count += 1;
+            }
+            assert!(count > 3000, "{name}: {count}");
+        }
+    }
+    fn road_near(road: &Centre, x: f64, z: f64) -> f64 {
+        let far = |s: f64| {
+            let p = road.at(s);
+            js::hypot(&[p.x - x, p.z - z])
+        };
+        js::through(0., road.length(), 40.).min_by(|a, b| far(*a).total_cmp(&far(*b))).unwrap()
+    }
+}
