@@ -231,6 +231,7 @@ pub fn goksan_two(b: &Batch, st: &Platform, bay: &Bay) -> bool {
         d: bay.d,
         q: bay.face,
         s: bay.side,
+        turned: false,
         rail: p.y,
         half: Cell::new(0.),
         front: Cell::new(0.),
