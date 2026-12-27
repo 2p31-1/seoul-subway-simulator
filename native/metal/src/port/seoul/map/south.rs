@@ -220,41 +220,43 @@ struct Bend {
     code: &'static str,
     /// 하행의 앞쪽이 +1이다.
     side: f64,
+    /// 두 대피선이 모두 본선에 닿은 자리. 역의 너비는 분기기의 끝을 물어 정해지므로 여기서 셈하지 않고 적어 둔다.
+    end: f64,
     /// [하행 대피선, 상행 대피선]마다 [역의 가운데에서 꺾이기 시작하는 거리, 곧은 선의 각(rad), 첫 호의 반지름, 둘째 호의 반지름].
     roads: [[f64; 4]; 2],
 }
 #[rustfmt::skip]
 const BENDS: [Bend; 30] = [
-    Bend { code: "444", side: -1., roads: [[112., 0.09, 450., 260.], [140., 0.115, 260., 260.]] },
-    Bend { code: "444", side: 1., roads: [[108., 0.115, 320., 260.], [116., 0.115, 260., 320.]] },
-    Bend { code: "448", side: -1., roads: [[108., 0.095, 260., 320.], [108., 0.11, 260., 450.]] },
-    Bend { code: "448", side: 1., roads: [[120., 0.085, 450., 320.], [128., 0.09, 320., 260.]] },
-    Bend { code: "453", side: -1., roads: [[152., 0.08, 700., 260.], [132., 0.08, 700., 450.]] },
-    Bend { code: "453", side: 1., roads: [[132., 0.09, 320., 260.], [108., 0.115, 260., 260.]] },
-    Bend { code: "454", side: -1., roads: [[172., 0.08, 700., 260.], [180., 0.08, 700., 320.]] },
-    Bend { code: "454", side: 1., roads: [[108., 0.115, 450., 320.], [116., 0.165, 450., 260.]] },
-    Bend { code: "K232", side: -1., roads: [[68., 0.08, 700., 320.], [84., 0.09, 700., 260.]] },
-    Bend { code: "K232", side: 1., roads: [[84., 0.1, 700., 260.], [92., 0.11, 700., 260.]] },
-    Bend { code: "K233", side: -1., roads: [[68., 0.205, 260., 260.], [72., 0.205, 260., 260.]] },
-    Bend { code: "K233", side: 1., roads: [[148., 0.13, 260., 320.], [104., 0.09, 700., 260.]] },
-    Bend { code: "K237", side: -1., roads: [[68., 0.215, 260., 260.], [76., 0.215, 260., 260.]] },
-    Bend { code: "K237", side: 1., roads: [[68., 0.13, 260., 450.], [96., 0.215, 260., 260.]] },
-    Bend { code: "K241", side: -1., roads: [[124., 0.215, 260., 260.], [120., 0.195, 260., 260.]] },
-    Bend { code: "K241", side: 1., roads: [[68., 0.215, 260., 260.], [68., 0.215, 260., 260.]] },
-    Bend { code: "K246", side: -1., roads: [[88., 0.09, 700., 260.], [76., 0.08, 450., 450.]] },
-    Bend { code: "K246", side: 1., roads: [[152., 0.1, 320., 260.], [92., 0.08, 700., 450.]] },
-    Bend { code: "K249", side: -1., roads: [[68., 0.08, 450., 260.], [72., 0.1, 450., 260.]] },
-    Bend { code: "K249", side: 1., roads: [[76., 0.095, 450., 260.], [72., 0.08, 320., 260.]] },
-    Bend { code: "K258", side: 1., roads: [[208., 0.145, 700., 260.], [180., 0.1, 700., 260.]] },
-    Bend { code: "K260", side: -1., roads: [[68., 0.11, 260., 450.], [68., 0.105, 260., 320.]] },
-    Bend { code: "K262", side: -1., roads: [[108., 0.105, 260., 260.], [68., 0.09, 700., 260.]] },
-    Bend { code: "K262", side: 1., roads: [[104., 0.105, 320., 260.], [68., 0.09, 700., 260.]] },
-    Bend { code: "K267", side: -1., roads: [[76., 0.105, 700., 260.], [72., 0.085, 450., 320.]] },
-    Bend { code: "K267", side: 1., roads: [[88., 0.12, 450., 260.], [68., 0.095, 700., 320.]] },
-    Bend { code: "A04", side: -1., roads: [[68., 0.2, 260., 260.], [68., 0.2, 260., 260.]] },
-    Bend { code: "A04", side: 1., roads: [[68., 0.2, 260., 260.], [68., 0.2, 260., 260.]] },
-    Bend { code: "A072", side: -1., roads: [[68., 0.155, 260., 320.], [68., 0.15, 260., 320.]] },
-    Bend { code: "A072", side: 1., roads: [[68., 0.19, 260., 260.], [68., 0.18, 260., 320.]] },
+    Bend { code: "444", side: -1., end: 262., roads: [[112., 0.09, 450., 260.], [140., 0.115, 260., 260.]] },
+    Bend { code: "444", side: 1., end: 242., roads: [[108., 0.115, 320., 260.], [116., 0.115, 260., 320.]] },
+    Bend { code: "448", side: -1., end: 243., roads: [[108., 0.095, 260., 320.], [108., 0.11, 260., 450.]] },
+    Bend { code: "448", side: 1., end: 273., roads: [[120., 0.085, 450., 320.], [128., 0.09, 320., 260.]] },
+    Bend { code: "453", side: -1., end: 332., roads: [[152., 0.08, 700., 260.], [132., 0.08, 700., 450.]] },
+    Bend { code: "453", side: 1., end: 284., roads: [[132., 0.09, 320., 260.], [108., 0.115, 260., 260.]] },
+    Bend { code: "454", side: -1., end: 364., roads: [[172., 0.08, 700., 260.], [180., 0.08, 700., 320.]] },
+    Bend { code: "454", side: 1., end: 252., roads: [[108., 0.115, 450., 320.], [116., 0.165, 450., 260.]] },
+    Bend { code: "K232", side: -1., end: 264., roads: [[68., 0.08, 700., 320.], [84., 0.09, 700., 260.]] },
+    Bend { code: "K232", side: 1., end: 256., roads: [[84., 0.1, 700., 260.], [92., 0.11, 700., 260.]] },
+    Bend { code: "K233", side: -1., end: 180., roads: [[68., 0.205, 260., 260.], [72., 0.205, 260., 260.]] },
+    Bend { code: "K233", side: 1., end: 271., roads: [[148., 0.13, 260., 320.], [104., 0.09, 700., 260.]] },
+    Bend { code: "K237", side: -1., end: 189., roads: [[68., 0.215, 260., 260.], [76., 0.215, 260., 260.]] },
+    Bend { code: "K237", side: 1., end: 209., roads: [[68., 0.13, 260., 450.], [96., 0.215, 260., 260.]] },
+    Bend { code: "K241", side: -1., end: 237., roads: [[124., 0.215, 260., 260.], [120., 0.195, 260., 260.]] },
+    Bend { code: "K241", side: 1., end: 181., roads: [[68., 0.215, 260., 260.], [68., 0.215, 260., 260.]] },
+    Bend { code: "K246", side: -1., end: 268., roads: [[88., 0.09, 700., 260.], [76., 0.08, 450., 450.]] },
+    Bend { code: "K246", side: 1., end: 304., roads: [[152., 0.1, 320., 260.], [92., 0.08, 700., 450.]] },
+    Bend { code: "K249", side: -1., end: 245., roads: [[68., 0.08, 450., 260.], [72., 0.1, 450., 260.]] },
+    Bend { code: "K249", side: 1., end: 244., roads: [[76., 0.095, 450., 260.], [72., 0.08, 320., 260.]] },
+    Bend { code: "K258", side: 1., end: 350., roads: [[208., 0.145, 700., 260.], [180., 0.1, 700., 260.]] },
+    Bend { code: "K260", side: -1., end: 199., roads: [[68., 0.11, 260., 450.], [68., 0.105, 260., 320.]] },
+    Bend { code: "K262", side: -1., end: 242., roads: [[108., 0.105, 260., 260.], [68., 0.09, 700., 260.]] },
+    Bend { code: "K262", side: 1., end: 241., roads: [[104., 0.105, 320., 260.], [68., 0.09, 700., 260.]] },
+    Bend { code: "K267", side: -1., end: 223., roads: [[76., 0.105, 700., 260.], [72., 0.085, 450., 320.]] },
+    Bend { code: "K267", side: 1., end: 223., roads: [[88., 0.12, 450., 260.], [68., 0.095, 700., 320.]] },
+    Bend { code: "A04", side: -1., end: 174., roads: [[68., 0.2, 260., 260.], [68., 0.2, 260., 260.]] },
+    Bend { code: "A04", side: 1., end: 174., roads: [[68., 0.2, 260., 260.], [68., 0.2, 260., 260.]] },
+    Bend { code: "A072", side: -1., end: 175., roads: [[68., 0.155, 260., 320.], [68., 0.15, 260., 320.]] },
+    Bend { code: "A072", side: 1., end: 174., roads: [[68., 0.19, 260., 260.], [68., 0.18, 260., 320.]] },
 ];
 impl Bend {
     fn at(s: &Platform, out: f64) -> Option<&'static Self> {
@@ -738,8 +740,7 @@ pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64) -> f64 {
         return s.d - side * OIDO_TOE;
     }
     if let Some(bend) = Bend::at(s, side * c.dir).filter(|_| loops_at(c, s).is_some()) {
-        let hall = js::abs(siding_at(c, s.d));
-        return s.d + side * js::max(bend.joints(hall, false)[2], bend.joints(hall, true)[2]);
+        return s.d + side * bend.end;
     }
     if let Some((loops, shift)) = loops_at(c, s) {
         return s.d + side * (loops.end(side * c.dir) - side * c.dir * shift);
@@ -821,6 +822,19 @@ mod tests {
                 let most = (-200..200).map(|t| (loops.read(t as f64 + 1., side) - loops.read(t as f64, side)).abs()).fold(0., f64::max);
                 assert!(most < 0.26, "{code}: {most}");
             }
+        }
+    }
+    /// 적어 둔 끝이 두 호가 본선에 닿는 자리와 맞는다.
+    #[test]
+    fn the_bends_end_where_they_say() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        for bend in &BENDS {
+            let [c, _] = db.trunk(if bend.code.starts_with('4') { "K4" } else if bend.code.starts_with('K') { "Kd" } else { "Ke" });
+            let s = c.stations.iter().find(|s| s.stop.code == bend.code).unwrap();
+            let hall = siding_at(&c, s.d).abs();
+            let toe = [false, true].map(|up| bend.joints(hall, up)[2]).into_iter().fold(0., f64::max);
+            assert!((0. ..1.5).contains(&(bend.end - toe)), "{} {}: {} {toe}", bend.code, bend.side, bend.end);
         }
     }
     /// 승강장에 드는 선로가 급하게 꺾이지 않는다. 반지름은 앞뒤 10 m의 방향에서 잰다.
