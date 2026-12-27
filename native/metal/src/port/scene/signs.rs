@@ -30,6 +30,7 @@ use crate::lines::{main_code, Line, Network, Stop};
 use crate::material::{mat, Side, Surfaces};
 use crate::operators::{self, Operator, Slot};
 use crate::seoul::ko::sign_text;
+use crate::seoul::track_spacing::loop_station;
 use crate::scene::lane_station::lane_at;
 use crate::texture::Texture;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -1267,6 +1268,11 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     };
     let opposite = match nine {
         Some(n) => n.opposite,
+        // No train comes the other way round the loop of Line 6, so the wall on the left
+        // names the next stop as well, on its right (3624, 24999).
+        None if route == "K6" && loop_station(code) => {
+            m.make("reverse", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.prev.as_ref(), a.next.as_ref()))
+        }
         None => m.make("reverse", board_size, PLAIN, |a, p| a.name(p, a.direction, a.next.as_ref(), a.prev.as_ref())),
     };
     let north = st.outside && (route.starts_with("Kc") || route.starts_with("Kf"));
