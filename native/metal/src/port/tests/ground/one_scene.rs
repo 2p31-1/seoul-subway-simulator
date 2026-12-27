@@ -69,8 +69,9 @@ fn roads(c: &Course, built: &Stretch, d: f64) -> Vec<Road> {
         if x.abs() > NEAR + 5. {
             continue;
         }
-        // 상판의 이음매에 걸린 단면은 빈 것으로 보인다. 앞뒤 60 cm까지 본다.
-        let under: Vec<_> = [0., -0.6, 0.6].iter().flat_map(|e| built.across(d + e, |m| m != Mat::CHROME && m != Mat::STEEL)).collect();
+        // 상판의 이음매에 걸린 단면은 빈 것으로 보인다. 앞뒤 60 cm까지 본다. 한강철교는 거더 위에 0.673 m마다 놓인
+        // 침목(폭 0.22 m)뿐이라, 셋만 짚으면 70 m마다 침목 사이에 든다. 어느 침목에든 닿게 15 cm마다 본다.
+        let under: Vec<_> = [0., -0.15, 0.15, -0.3, 0.3, -0.45, 0.45, -0.6, 0.6].iter().flat_map(|e| built.across(d + e, |m| m != Mat::CHROME && m != Mat::STEEL)).collect();
         let spans_at = |x: f64, low: f64, high: f64| {
             under.iter().any(|[a, b]| a[0] <= x && b[0] >= x && (a[1] + b[1]) / 2. > y + low && (a[1] + b[1]) / 2. < y + high)
         };
