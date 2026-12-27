@@ -6,14 +6,14 @@ use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use crate::scene::ballast::ballast;
 use crate::scene::catenary::{supports_on, suspension};
-use crate::scene::geometry::{Batch, PI, random};
+use crate::scene::geometry::{BESIDE, Batch, PI, random};
 use crate::scene::guro_links::{LAP, TIE, exposed, guro_links, lead_level, link_nodes};
 use crate::scene::guro_yard::{guro_layout, guro_mapped_yard, guro_player, guro_station, GURO_OFFSETS};
 use crate::scene::other_lines::settle;
 use crate::scene::season::turf;
 use crate::scene::turnout::rail_centre;
 use crate::scene::verge::grass_tuft;
-use crate::scene::way::gap_at;
+use crate::scene::way::{gap_at, rails};
 use crate::seoul::map::l1::{fast, fast_levels, trunk_of};
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -908,8 +908,26 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
         b.rod(Mat::STEEL, b.coord(d, post, 5.41), b.coord(d, post * 0.6, 6.44), 0.035, 0x858580, 0.);
         suspension(b, d, 0., side, 6.4, None);
     });
-    draw_roads(b, a, z, j, &plan.roads, &plan);
+    let laid = laid_mate(c, a, z, j, &plan);
+    if laid.is_some() {
+        b.raised((BESIDE, |c, _, d| c.beside(d)), || rails(b, a, z, true, 0, None));
+    }
+    draw_roads(b, a, z, j, &plan.roads, &plan, laid);
     guro_links(b, a, z);
+}
+/// 한 지도의 장면은 하행의 선형으로 그려지므로 상행 열차에게는 제 선로가 이 갈림의 옆 선로다. 땅 위에 있고 그 자리와
+/// 높이가 선형의 반대 선로와 같은 토막에서는 다른 곳의 반대 선로처럼 자세히 놓는다. 그 선로의 번호를 준다.
+fn laid_mate(c: &Course, a: f64, z: f64, j: &Junction, plan: &Plan) -> Option<f64> {
+    if !c.line.shared || !matches!(j.player as usize, 2 | 3 | 7 | 8 | 10) {
+        return None;
+    }
+    let mate = MATES[j.player as usize];
+    let same = |d: f64| {
+        let row = cuts(c, d, plan.roads.iter().filter(|r| r.id == mate));
+        let low = !guro_upper_road(mate, (d - j.start) * c.dir);
+        low && row.first().is_some_and(|(_, [x, y])| js::abs(x - gap_at(c, d)) < 0.05 && js::abs(y - c.beside(d)) < 0.05)
+    };
+    [0.001, 0.25, 0.5, 0.75, 0.999].into_iter().all(|f| same(mix(a, z, f))).then_some(mate)
 }
 /// The upper roads after the fork, beside the player's low road.
 pub fn guro_viaducts(b: &Batch, a: f64, z: f64, j: &Junction) {
@@ -927,9 +945,10 @@ pub fn guro_viaducts(b: &Batch, a: f64, z: f64, j: &Junction) {
     if plan.beyond.iter().all(|r| r.nodes[0].t >= far + LAP) {
         return;
     }
-    draw_roads(b, a, z, j, &plan.beyond, &plan);
+    draw_roads(b, a, z, j, &plan.beyond, &plan, None);
 }
-fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Plan) {
+/// `laid`는 레일과 침목과 자갈을 이미 놓은 선로다.
+fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Plan, laid: Option<f64>) {
     let c = &b.course;
     let clear = |p: Vector3, bottom: f64, top: f64, r: f64, skip: f64| plan.clear(p, bottom, top, r, skip);
     let gauge = rail_centre(c.line.train.gauge);
@@ -940,6 +959,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
     for Road { id, nodes } in roads {
         let id = *id;
         let player = id == j.player;
+        let bare = !player && laid != Some(id);
         for i in js::range(1., nodes.len() as f64) {
             let first = nodes[(i - 1.) as usize];
             let last = nodes[i as usize];
@@ -965,7 +985,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             // All rails go on to the end of the stretch, as those of the links
             // do, and meet the next one there. The rest belongs to the stretch that
             // holds its middle.
-            if !player {
+            if bare {
                 let [f, g] = part.map(|t| (t - first.t) / (last.t - first.t));
                 for x in [-gauge, gauge] {
                     beam(at(f, x, -0.085), at(g, x, -0.085), Mat::STEEL, 0.092, 0.142, 0x744f3b, 0.);
@@ -985,7 +1005,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             let room = |s: f64| [-0.2, 0.5, 1.].map(|f| plan.room(id, at(f, 0., 0.), normal, s)).into_iter().fold(f64::INFINITY, js::min);
             let half = if high && c.line.shared { [room(-1.), room(1.)] } else { [f64::INFINITY; 2] };
             let half = [2.09, 1.745].map(|own| half.map(|x| js::min(own, x)));
-            if !player {
+            if bare {
                 let [_, [left, right]] = half;
                 slab(stone, (right - left) / 2., -0.345, left + right, 0.18, 0xb6ada1);
                 let n = js::ceil(length / 0.74);
@@ -995,6 +1015,8 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                         beam(at(f, u, -0.211), at(f, v, -0.211), Mat::SLEEPER, 0.225, 0.12, 0x8e8479, 0.);
                     }
                 }
+            }
+            if !player {
                 for h in [4.6, 5.69] {
                     slab(Mat::STEEL, 0., h, 0.033, 0.034, 0x4f4941);
                 }
