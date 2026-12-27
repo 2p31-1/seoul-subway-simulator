@@ -1,0 +1,81 @@
+//! 레일이 한 선로에서 옆 선로로 건너뛰지 않는지 본다. 선로를 나타내는 거리가 한 단면에서 다른 선로의 것으로 바뀌면,
+//! 앞뒤의 두 점을 이은 레일이 침목 위를 가로지른다. 그려진 레일의 삼각형을 그대로 읽는다.
+use super::clearance::{Stretch, extent, seoul_expresses};
+use super::{FILES, land, lines};
+use seoul_port::course::Course;
+use seoul_port::material::{Mat, Surfaces};
+use seoul_port::scene::way::{far_siding_at, gap_at, siding_at, track_section};
+use seoul_port::seoul::map::l1::open_roads;
+use std::sync::Arc;
+
+const SECTION: f64 = 60.;
+/// 가장 급한 분기기(5번)의 기울기 1/5에 굽은 곳의 여유를 더한 값. 추정.
+const STEEP: f64 = 0.25;
+/// 레일 머리의 폭보다 넉넉히 넓은 옆 이동.
+const ASIDE: f64 = 0.3;
+
+/// 가로지른 레일: 거리와 좌우의 두 끝.
+fn jumps(built: &Stretch) -> Vec<[f64; 4]> {
+    let mut out: Vec<[f64; 4]> = vec![];
+    for p in built.pieces.iter().filter(|p| p.material == Mat::CHROME) {
+        let ((a, z), (l, r), (low, high)) = (extent(&p.at, 0), extent(&p.at, 1), extent(&p.at, 2));
+        // 세운 거울이나 표지의 면은 레일이 아니다.
+        if r - l < ASIDE || r - l < STEEP * (z - a) || high - low > 0.5 || l.abs().min(r.abs()) > 40. {
+            continue;
+        }
+        match out.iter_mut().find(|q| a <= q[1] + 0.5 && z >= q[0] - 0.5) {
+            Some(q) => *q = [q[0].min(a), q[1].max(z), q[2].min(l), q[3].max(r)],
+            None => out.push([a, z, l, r]),
+        }
+    }
+    out
+}
+fn along(name: &str, c: &Arc<Course>, kit: &Arc<Surfaces>, want: impl Fn(f64) -> bool) -> Vec<String> {
+    let mut found = vec![];
+    for i in 0..(c.length / SECTION).ceil() as usize {
+        let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
+        if z - a < 1. || !want((a + z) / 2.) {
+            continue;
+        }
+        for [u, v, l, r] in jumps(&Stretch::new(&track_section(c, kit, a, z).model, c, a, z)) {
+            let (d, st) = ((u + v) / 2., c.nearest((u + v) / 2.));
+            let p = c.frame(d);
+            let near = [-1., 0., 1.].map(|e| {
+                let open = open_roads(c, d + e).map(|r| r.map(|[x, _]| (x * 100.).round() / 100.));
+                format!("{:.2}/{:.2}/{:.2}/{open:?}", gap_at(c, d + e), siding_at(c, d + e), far_siding_at(c, d + e))
+            });
+            found.push(format!(
+                "{name}: {} {:+.1} m [{:.1}, {:.1}]에서 {:.1} m 앞으로 가는 동안 옆 {l:+.2}~{r:+.2} m {}",
+                st.stop.name, (d - st.d) * c.dir, p.x, p.z, v - u, near.join(" ")
+            ));
+        }
+    }
+    found
+}
+
+#[test]
+fn no_rail_jumps_to_the_next_road_before_the_seoul_express() {
+    let kit = Surfaces::open();
+    let mut found = vec![];
+    for c in seoul_expresses() {
+        let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+        let (a, z) = (at("133"), at("P142"));
+        found.extend(along(&format!("서울 급행 {}", c.dir), &c, &kit, |d| (a.min(z)..a.max(z)).contains(&d)));
+    }
+    assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
+}
+
+#[test]
+fn no_rail_jumps_to_the_next_road() {
+    let every: Vec<String> = FILES.net.iter().map(|l| l.code.to_string()).collect();
+    let usual: Vec<&str> = every.iter().map(String::as_str).collect();
+    let mut found = vec![];
+    for key in lines(&usual) {
+        let kit = Surfaces::open();
+        for dir in [1., -1.] {
+            let (c, _ground) = land(&key, dir);
+            found.extend(along(&format!("{key} {dir}"), &c, &kit, |_| true));
+        }
+    }
+    assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
+}

@@ -174,7 +174,7 @@ impl Stretch {
         out
     }
     /// The middle and top of every rail head, also of roads on another level.
-    fn rails(&self, d: f64) -> Vec<[f64; 2]> {
+    pub(super) fn rails(&self, d: f64) -> Vec<[f64; 2]> {
         let mut cuts = self.across(d, |m| m == Mat::CHROME);
         cuts.sort_by(|a, b| a[0][0].total_cmp(&b[0][0]));
         let mut out: Vec<[f64; 3]> = vec![];
@@ -941,7 +941,7 @@ fn neither_earth_nor_other_tracks_block_the_road() {
 }
 
 /// 서울 급행의 두 방향. 기본 열차로 재는 시험에는 이 선로가 없다.
-fn seoul_expresses() -> Vec<Arc<Course>> {
+pub(super) fn seoul_expresses() -> Vec<Arc<Course>> {
     use seoul_port::seoul::network::departure;
     use seoul_port::seoul::service::{Booking, read_runs, runs_file};
     LazyLock::force(&FILES);
