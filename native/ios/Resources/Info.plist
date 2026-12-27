@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>ko</string>
 	<key>CFBundleDisplayName</key>
-	<string>서울 지하철 Metal</string>
+	<string>한국전철시뮬</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

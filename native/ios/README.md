@@ -1,4 +1,4 @@
-# 서울 지하철 Metal · iPhone/iPad
+# 서울 지하철 시뮬레이터 · iPhone/iPad
 
 [macOS Metal 클라이언트](../metal)의 Rust 엔진을 정적 라이브러리(`libseoul_metal.a`)로 빌드한 뒤 UIKit 앱에서 실행하는 iPhone·iPad 겸용 Xcode 프로젝트입니다. 최소 iOS 17.0이며 arm64 실기기와 Apple 실리콘 Mac의 시뮬레이터만 지원합니다. Intel 시뮬레이터는 지원하지 않습니다.
 

@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>ko</string>
 	<key>CFBundleDisplayName</key>
-	<string>서울 지하철 Metal</string>
+	<string>서울 지하철 시뮬레이터</string>
 	<key>CFBundleExecutable</key>
 	<string>seoul-metal</string>
 	<key>CFBundleIconFile</key>
