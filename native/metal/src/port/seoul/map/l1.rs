@@ -1102,23 +1102,6 @@ pub fn north_end_level(c: &Course, t: f64) -> Option<f64> {
     let c = trunk_of(c)?;
     Some(level_to_seoul(c, c.stations.iter().find(|s| s.stop.code == "134")?.d, z + t * dz))
 }
-/// 그 끝의 가운데와 서울역 쪽 방향, 두 선로 사이의 반.
-fn north_end_pair(c: &Course) -> Option<([f64; 2], [f64; 2], f64)> {
-    struct End(Option<([f64; 2], [f64; 2], f64)>);
-    let find = || {
-        End(north_end(c).and_then(|(p, dir, _)| {
-            let trunk = trunk_of(c)?;
-            let [.., [a, _], [b, _]] = open_roads(trunk, north_ends(trunk)?[0] + 1.)?;
-            Some((p, dir, js::abs(b - a) / 2.))
-        }))
-    };
-    c.memo.peek(find).0
-}
-/// 배경 선로가 두 본선을 이어받는 점들과 서울역 쪽 방향.
-pub fn north_end_roads(c: &Course) -> Option<([[f64; 2]; 2], [f64; 2])> {
-    let ([x, z], dir, half) = north_end_pair(c)?;
-    Some(([-half, half].map(|q| [x - q * dir[1], z + q * dir[0]]), dir))
-}
 /// 그 끝을 이어받는 배경 선로의 한 칸. 끝에 걸친 칸은 거기서 자르고, 본선에 닿는 끝은 본선의 축에 맞춘다. 본선의
 /// 여유 안에 있어도 그려야 하는 칸만 돌려준다. 본선 위에서 시작하는 X자 건넘선은 자르지 않고 통째로 둔다. 서울 급행의
 /// 장면에서는 급행이 달리는 갈래를 장면이 그리므로, `BESIDE_BAY`의 칸만 돌려준다.
@@ -1126,8 +1109,16 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
     // 칸의 반과 열차의 폭보다 먼 칸은 여유에 걸리지 않는다. 1호선의 두 선로는 14 m 옆이다.
     const REACH: f64 = 25.;
     const ASIDE: f64 = 10.;
+    struct End(Option<([f64; 2], [f64; 2], f64)>);
     let rides = c.track.han.as_ref().is_some_and(|h| h.road == "main");
-    let ([x, z], [dx, dz], half) = north_end_pair(c)?;
+    let find = || {
+        End(north_end(c).and_then(|(p, dir, _)| {
+            let trunk = trunk_of(c)?;
+            let [.., [a, _], [b, _]] = open_roads(trunk, north_ends(trunk)?[0] + 1.)?;
+            Some((p, dir, js::abs(b - a) / 2.))
+        }))
+    };
+    let ([x, z], [dx, dz], half) = c.memo.peek(find).0?;
     if on_leads(&LEADS, row) {
         return Some(from_the_up_road(c, row));
     }
