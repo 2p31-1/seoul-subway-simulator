@@ -2097,17 +2097,28 @@ impl SeoulLand {
             }
             if let Some(q) = at {
                 let (side, end) = (js::sign(q), if i == 0 { -span / 2. } else { span / 2. });
-                let arm = js::max(2.465, js::abs(q) + 0.145);
                 block(Mat::BASE, end, q, 3.44, v3(0.21, 6.52, 0.21), 0x979a95);
                 for level in [2.1, 5.3, 6.58] {
                     block(Mat::BASE, end, q, level, v3(0.252, 0.092, 0.252), 0x60605a);
                 }
                 block(Mat::CEMENT, end, q, 0.73, v3(0.42, 1.12, 0.42), 0x938f84);
                 block(Mat::CEMENT, end, q - side * 0.22, 0.12, v3(0.98, 0.32, 0.74), 0x8c8980);
-                block(Mat::BASE, end, side * (arm - 0.565) / 2., 6.62, v3(arm + 0.565, 0.11, 0.11), 0x999b94);
-                block(Mat::RUBBER, end, 0., 6.32, v3(0.134, 0.57, 0.14), 0x50432f);
-                block(Mat::STEEL, end, 0., 5.65, v3(0.055, 0.95, 0.055), 0x484542);
-                block(Mat::STEEL, end, side * 0.53, 5.31, v3(1.54, 0.06, 0.07), 0x5c5a53);
+                // 본선과 같은 가동 브래킷(`catenary::cantilever`)을 멀리서 볼 만큼만 줄여 그린다.
+                let at = |q: f64, level: f64| {
+                    let mut p = v3(cx, (y + h) * 0.5 + level, cz);
+                    p.add_scaled_vector(dir, end).add_scaled_vector(normal, side * q);
+                    p
+                };
+                let bar = |from: [f64; 2], to: [f64; 2], r: f64, color: u32| b.rod(Mat::BASE, at(from[0], from[1]), at(to[0], to[1]), r, color, 0.);
+                let (root, upper, lower) = (js::abs(q) - 0.1, 6.04, 5.02);
+                let up = |t: f64| [mix(root, 0.12, t), mix(lower, upper, t)];
+                let from = up(0.52);
+                bar([root, upper], [-0.5, upper], 0.026, 0x999b94);
+                bar(up(0.), up(1.), 0.03, 0x999b94);
+                bar([root - 0.08, upper], [root - 0.7, upper], 0.06, 0x4f4b4a);
+                bar(up(0.05), up(0.05 + 0.62 / js::hypot(&[root - 0.12, upper - lower])), 0.06, 0x4f4b4a);
+                bar(from, [-0.34, from[1]], 0.018, 0x999b94);
+                bar([0.7, from[1] - 0.1], [0., 5.24], 0.014, 0xb4b8b0);
             }
         }
         let curve = self.siding_curve([x, z, u, v], WEB_LOOK || bridge);

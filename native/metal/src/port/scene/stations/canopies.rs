@@ -1322,7 +1322,7 @@ pub fn canopy_wires(b: &Batch, st: &Platform) {
         let near = half + st.edge;
         let far = if loops { x - edge - st.edge } else { near + 5.3 };
         let line = row.shape.line(Edge { near, far, post: (near + far) / 2. });
-        let hang = half + 1.25;
+        let hang = half + 1.6;
         b.box_(Mat::STEEL, d, x, top, 2. * hang, 0.123, 0.32, 0x797f81);
         for &q in &pair {
             let s = if q < x { -1. } else { 1. };

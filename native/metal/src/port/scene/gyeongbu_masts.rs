@@ -20,11 +20,24 @@ const ROADS_OVER: [[f64; 2]; 36] = [
     [13083., 70695.], [13139., 71640.], [13198., 72661.], [13418., 73830.], [13772., 74763.], [14495., 76672.],
     [14920., 78219.], [15078., 80702.], [15121., 81117.], [15141., 81406.], [15159., 82251.], [15065., 82954.],
 ];
+/// 구로에서 세마까지 1호선 본선의 60 m 안에서 위를 지나는 것들. 지도에서 40 m 안의 교차점을 묶었다.
+#[rustfmt::skip]
+const GURO_ROADS_OVER: [[f64; 2]; 59] = [
+    [-8596., 8906.], [-8433., 9366.], [-8251., 9884.], [-7838., 11051.], [-7814., 11123.], [-7662., 11563.], [-7436., 12214.],
+    [-7310., 12584.], [-7272., 12723.], [-7066., 13306.], [-7000., 13461.], [-6760., 14150.], [-6675., 14630.], [-6475., 15582.],
+    [-6427., 15693.], [-6389., 15779.], [-6086., 16345.], [-5866., 16689.], [-4885., 18222.], [-4825., 18315.], [-4694., 18514.],
+    [-4398., 18895.], [-3711., 20279.], [-3349., 20857.], [-3254., 21003.], [-3082., 21450.], [-3040., 21547.], [-2775., 22249.],
+    [-2753., 22310.], [-2608., 23407.], [-2611., 23563.], [-2617., 23903.], [-2620., 24670.], [-2620., 24742.], [-2656., 26402.],
+    [-2659., 26510.], [-2661., 26586.], [-2647., 27147.], [-2688., 27148.], [-2642., 27193.], [-1884., 28929.], [-1482., 29289.],
+    [-595., 29492.], [-481., 29510.], [-519., 29510.], [78., 29834.], [706., 30718.], [981., 31203.], [1186., 31653.],
+    [1730., 32864.], [1758., 32895.], [1887., 33155.], [1907., 33228.], [1869., 33244.], [2003., 33456.], [2045., 33537.],
+    [2007., 33541.], [3331., 36148.], [4744., 39558.],
+];
 /// A deck may lie as low as 6.85 m over the rails, under the heads of the laced masts. Two spans
 /// either way keep the lower masts, as in `catenary_types.rs`.
 const CLEAR: f64 = 70.;
 
-/// 이 표의 길이 선로 위를 지나는 곳. 낮은 전주가 선다.
+/// `ROADS_OVER`의 길이 선로 위를 지나는 곳. 낮은 전주가 선다.
 pub(super) fn under_road(c: &Course, d: f64) -> bool {
     let p = c.frame(d);
     ROADS_OVER.iter().any(|[x, z]| js::hypot(&[p.x - x, p.z - z]) < CLEAR)
@@ -59,6 +72,17 @@ pub(super) fn drop_posts(c: &Course, d: f64) -> bool {
     number("").is_some_and(|n| (134..=141).contains(&n)) || number("P").is_some_and(|n| (142..=156).contains(&n))
 }
 
+/// 문형의 빔이 실물의 높이에 놓이는 곳. 위로 지나는 길과 역사에서 떨어져 있고, 제 구내를 따로 그리는 영등포, 신도림, 구로의 역
+/// 둘레가 아닌 곳이다.
+pub(super) fn tall_beams(c: &Course, d: f64) -> bool {
+    if laced_portals(c, d) {
+        return true;
+    }
+    let st = c.nearest(d);
+    let own = matches!(&*st.stop.code, "139" | "140" | "141") && js::abs(d - st.d) < 240.;
+    let p = c.frame(d);
+    drop_posts(c, d) && !own && !under_road(c, d) && SEOUL_ROADS_OVER.iter().chain(&GURO_ROADS_OVER).all(|[x, z]| js::hypot(&[p.x - x, p.z - z]) >= CLEAR)
+}
 /// Whether the open line at `d` has these portals. Neither the branch to Seodongtan nor the
 /// Janghang line past Cheonan has them.
 pub fn laced_portals(c: &Course, d: f64) -> bool {
@@ -117,6 +141,30 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// 표의 길에서 70 m 안에는 높은 빔이 없고, 남영에서 세류까지 높은 빔이 서는 곳이 실제로 있다.
+    #[test]
+    fn tall_beams_stand_clear_of_everything_over_the_line() {
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1.0_f64, -1.0_f64] {
+            let start = if dir > 0. { 0 } else { data.route("K1S").stops.len() - 1 };
+            let (plan, tracks) = departure(&data, "K1S", start, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let mut count = [0_usize; 2];
+            supports(0., c.length, |d, _| {
+                let p = c.frame(d);
+                let over = SEOUL_ROADS_OVER.iter().chain(&GURO_ROADS_OVER).chain(&ROADS_OVER).any(|[x, z]| js::hypot(&[p.x - x, p.z - z]) < CLEAR);
+                let tall = tall_beams(&c, d);
+                assert!(!(over && tall), "{dir:+} {} {:+.0}", c.nearest(d).stop.name, d - c.nearest(d).d);
+                count[usize::from(tall)] += 1;
+            });
+            println!("K1S {dir:+} {} of {} masts have tall beams", count[1], count[0] + count[1]);
+            assert!(count[1] > 100, "{dir:+} {count:?}");
+        }
     }
 
     /// Masts from Byeongjeom to Cheonan are laced for the trains of both directions, but for

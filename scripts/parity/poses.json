@@ -9791,6 +9791,14 @@
 {"id": "masts-guro-s", "route": "K1S", "dir": 1, "station": "구로", "offset": 420, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 27484"},
 {"id": "masts-anyang", "route": "K1S", "dir": 1, "station": "안양", "offset": 420, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 26864: 네 선로 사이의 기둥"},
 {"id": "masts-uiwang", "route": "K1S", "dir": 1, "station": "의왕", "offset": -60, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 25654: 둥근 기둥"},
-{"id": "masts-suwon", "route": "K1S", "dir": -1, "station": "수원", "offset": 60, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 26378: 둥근 기둥"}
+{"id": "masts-suwon", "route": "K1S", "dir": -1, "station": "수원", "offset": 60, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 26378: 둥근 기둥"},
+{"id": "arms-drop-under", "route": "K1", "dir": 1, "station": "노량진", "offset": 250, "view": "free", "spot": [0, 0, 1.7], "yaw": 0, "pitch": 48, "fov": 50, "time": "12:00", "tags": ["masts"], "note": "빔에서 내린 기둥과 팔 둘. 사진 26717, 24837, 24545, 26378. 셈한 자리, 그려 보지 않음"},
+{"id": "arms-drop-side", "route": "K1", "dir": 1, "station": "노량진", "offset": 250, "view": "free", "spot": [0, -1.2, 3.6], "yaw": -60, "pitch": 22, "fov": 50, "time": "12:00", "tags": ["masts"], "note": "빔에서 내린 기둥과 팔 둘. 사진 26717, 24837, 24545, 26378. 셈한 자리, 그려 보지 않음"},
+{"id": "arms-single-under", "route": "Kc", "dir": 1, "station": "한남", "offset": 420, "view": "free", "spot": [0, 0, 1.7], "yaw": 0, "pitch": 48, "fov": 50, "time": "12:00", "tags": ["masts"], "note": "외기둥의 가동 브래킷. 사진 55816의 꼴. 셈한 자리, 그려 보지 않음"},
+{"id": "arms-single-side", "route": "Kc", "dir": 1, "station": "한남", "offset": 420, "view": "free", "spot": [0, -1.2, 3.6], "yaw": -60, "pitch": 22, "fov": 50, "time": "12:00", "tags": ["masts"], "note": "외기둥의 가동 브래킷. 사진 55816의 꼴. 셈한 자리, 그려 보지 않음"},
+{"id": "arms-arex-under", "route": "Ke", "dir": 1, "station": "계양", "offset": 600, "view": "free", "spot": [0, 0, 1.7], "yaw": 0, "pitch": 48, "fov": 50, "time": "12:00", "tags": ["masts"], "note": "외기둥, 붉은 갈색 애자. 사진 27361. 셈한 자리, 그려 보지 않음"},
+{"id": "arms-arex-side", "route": "Ke", "dir": 1, "station": "계양", "offset": 600, "view": "free", "spot": [0, -1.2, 3.6], "yaw": -60, "pitch": 22, "fov": 50, "time": "12:00", "tags": ["masts"], "note": "외기둥, 붉은 갈색 애자. 사진 27361. 셈한 자리, 그려 보지 않음"},
+{"id": "arms-anyang-under", "route": "K1S", "dir": 1, "station": "안양", "offset": 420, "view": "free", "spot": [0, 0, 1.7], "yaw": 0, "pitch": 48, "fov": 50, "time": "12:00", "tags": ["masts"], "note": "문형과 급전선 틀. 사진 26864. 셈한 자리, 그려 보지 않음"},
+{"id": "arms-anyang-side", "route": "K1S", "dir": 1, "station": "안양", "offset": 420, "view": "free", "spot": [0, -1.2, 3.6], "yaw": -60, "pitch": 22, "fov": 50, "time": "12:00", "tags": ["masts"], "note": "문형과 급전선 틀. 사진 26864. 셈한 자리, 그려 보지 않음"}
 ]
 }
