@@ -301,6 +301,9 @@ fn nave(Edge { near, far, post }: Edge, y: f64) -> Vec<ProfilePoint> {
 #[rustfmt::skip]
 fn gyeongui(id: &str) -> Option<Roof> {
     Some(match id {
+        // Dorasan: edges tilted up on open trusses, green panes near them (27276, 25739). The
+        // heights are estimates. The higher roof beside the building is not drawn.
+        "K338" if !crate::material::WEB_LOOK => Roof { sky: Some((0, 2.6, 0)), tint: Some(0x3fae92), ..roof(5.1, Bent(6.05, 5.3, 6.05, 0.7), Rib::Truss) },
         "K335" => Roof { machines: STEEL, booth: Some(0xb9c6c6), pair: Some(1.96), cap: true, cladding: true, ..roof(5.05, Points(|e| nave(e, -0.22)), Rib::Beam) },
         "K334" => Roof { machines: row(&[0xb3202a, 0xe6e2cf]), cladding: true, ..roof(5.05, Barrel(5.08, 0.62, 0.7), Rib::Beam) },
         "K333" => Roof { machines: STEEL, sky: Some((1, 3.2, 1)), tint: Some(0x9cc4ba), cladding: true, pipes: Some(0x3d3835), ..roof(5.25, Points(|e| vec![P(e.near - 0.7, 5.62), P(e.near + 1.5, 5.54), P(e.post, 5.46), P(e.far - 1.5, 5.54), P(e.far + 0.7, 5.62)]), Rib::Beam) },
@@ -504,6 +507,8 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
         let post_color = details.post_color.or(common.post_color);
         let paint = details.beam.or(common.beam).unwrap_or(0x8e9592);
         let ceiling = lift(details.ceiling.or(common.ceiling).unwrap_or(0x77736c));
+        // Ribbed green sheets at Dorasan (27276).
+        let ceiling = if !WEB_LOOK && &*st.stop.code == "K338" { lift(0x55806a) } else { ceiling };
         // Bright sheets with ribs across the platform (61004, 21553).
         let skin = 0xc8cdcc;
         let at = |d: f64, q: f64, y: f64| b.coord(d, centre(d) + s * q, y);
