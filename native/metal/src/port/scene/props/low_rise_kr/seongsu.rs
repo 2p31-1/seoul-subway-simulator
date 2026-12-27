@@ -2,11 +2,12 @@
 //! 서울경관기록 2014–15(1493·1494), 2019–20(21707). 치수와 접이 방식은 추정이다.
 //! 지면의 중심점과 월드 회전각을 받는다. +Z는 보도, +X는 점포를 볼 때 오른쪽이다.
 use super::super::form::{Form, GLOSSY, LEAFY, MATTE, METAL, Made};
-use super::super::trees_kr::{self, Species};
+use super::super::trees_kr::Species;
 use super::super::{Batch, Frame, Lod, Mat, Vector3};
 use crate::canvas::{canvas_map, css};
-use crate::geom::v2;
+use crate::geom::{v2, v3};
 use crate::material::Material;
+use crate::scene::avenue_trees;
 use std::sync::{Arc, OnceLock};
 
 const BLACK: u32 = 0x1b1c1e;
@@ -148,12 +149,9 @@ pub fn pine_planter(b: &Batch, p: Vector3, yaw: f64, lod: Lod) {
     } else {
         planter(lod).clad(b, p, yaw, MATTE);
     }
-    let tree = trees_kr::model(Species::Pine, true, lod == Lod::Mid);
-    b.solid(&tree.wood, MATTE, p.x, p.y + SOIL, p.z, CROWN, HEIGHT, CROWN, 0xffffff, yaw);
-    if let Some(leaves) = &tree.leaves {
-        let finish = if evergreen { LEAFY } else { MATTE };
-        b.solid(leaves, finish, p.x, p.y + SOIL, p.z, CROWN, HEIGHT, CROWN, 0xffffff, yaw);
-    }
+    // 거리의 소나무와 같은 모형. 너비와 높이는 화단에 맞춘다.
+    let level = usize::from(lod == Lod::Mid);
+    avenue_trees::alone(b, Species::Pine, level, v3(p.x, p.y + SOIL, p.z), [CROWN, HEIGHT, CROWN], yaw, 0);
 }
 
 fn planter(lod: Lod) -> &'static Made {
@@ -205,7 +203,6 @@ fn stone(f: &mut Form, near: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geom::v3;
     use crate::model::Shape;
     use crate::scene::storefronts::testing::batch;
 
@@ -265,12 +262,10 @@ mod tests {
     }
 
     #[test]
-    fn coping_and_tree_have_separate_clearances() {
+    fn the_planter_keeps_its_size_and_leaves_room_for_the_tree() {
         let p = v3(0.7, 1., -1.4);
         let yaw = -0.79;
         for (lod, cost) in [(Lod::Near, 1176), (Lod::Mid, 432)] {
-            let pine = trees_kr::model(Species::Pine, true, lod == Lod::Mid);
-            let tree_cost = pine.wood.triangles() + pine.leaves.as_ref().unwrap().triangles();
             let mut masonry = Form::default();
             stone(&mut masonry, lod == Lod::Near);
             let [lo, hi] = masonry.done().bounds();
@@ -279,21 +274,13 @@ mod tests {
             }
             let b = batch();
             pine_planter(&b, p, yaw, lod);
-            let mut high: f64 = 0.;
+            // 나무의 그림을 읽지 않은 재질 묶음에서는 화단만 그린다. 나무의 크기는 `flora`의 시험이 본다.
+            assert!(!b.kit.has(avenue_trees::WOOD));
             let budget = inspect(b, p, yaw, |_, [x, y, z]| {
-                high = high.max(y);
-                assert!((-EPS..=4.34 + EPS).contains(&y));
-                if y <= 0.84 {
-                    assert!(x.abs() <= 1.8 + EPS && z.abs() <= 0.675 + EPS);
-                } else {
-                    assert!(x.hypot(z) <= 1.5 + EPS);
-                    if z.abs() > 0.675 + EPS {
-                        assert!(y > 2.4);
-                    }
-                }
+                assert!((-EPS..=0.84).contains(&y));
+                assert!(x.abs() <= 1.8 + EPS && z.abs() <= 0.675 + EPS);
             });
-            assert_eq!(budget, (cost + tree_cost, 0));
-            assert!((high - 4.34).abs() < EPS);
+            assert_eq!(budget, (cost, 0));
         }
     }
 }
