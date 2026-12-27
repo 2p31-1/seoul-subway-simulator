@@ -948,6 +948,12 @@ fn the_transfer_at_hoegi_is_free() {
             let mut now = 1e6;
             draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
             let hall = station_hall(c, st).expect("회기의 대합실");
+            // 아직 새 지도로 옮기지 않은 노선의 장면에는 옆 노선이 없다. 제 승강장의 계단만 있어야 한다.
+            if !c.line.shared {
+                assert_eq!(hall.flights.len(), 1, "{key} {dir}");
+                println!("{key} {dir}: 새 지도가 아니라 건너편 승강장이 없음. 걷지 않음");
+                continue;
+            }
             assert_eq!(hall.flights.len(), 2, "{key} {dir}: 두 승강장의 계단이 대합실에 닿지 않는다");
             // 승강장 끝 계단 앞과, 계단을 다 오른 대합실 안. 두 자리 모두 개찰구 안쪽이다.
             let floor = c.line.train.floor - 0.026;
