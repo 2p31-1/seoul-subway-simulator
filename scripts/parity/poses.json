@@ -688,6 +688,7 @@
 {"id":"city-shelter-ttukseom","route":"K2","station":"뚝섬","offset":-110,"view":"free","time":"14:00","world":[5974.5,12.6,2022.5,5967.7,11.9,2032.2],"fov":55,"tags":["city","world","street"],"note":"버스 승차대와 노선 표지"},
 {"id":"city-shelter-hanyang","route":"K2","station":"한양대","offset":0,"view":"free","time":"20:30","world":[5768,26,1060,5757.8,22.6,1066.7],"fov":55,"tags":["city","world","street"],"note":"야간 승차대와 캠퍼스 길"},
 {"id":"city-busstop-noryangjin","route":"K1S","station":"노량진","offset":-240,"view":"free","time":"14:00","world":[-3189.5,21,5819.5,-3193.8,21,5824.6],"fov":55,"tags":["city","world","street"],"note":"기둥형 정류장 표지"},
+{"id":"roads-noryangjin-exit7","route":"K1S","station":"노량진","offset":-240,"view":"free","time":"14:00","world":[-3420,48,5846,-3338,20,5810],"fov":50,"tags":["city","world","road"],"note":"노량진역 네거리의 서쪽. 북쪽 차도 네 차로와 7번 출구 앞의 보도"},
 {"id": "walkers-k2-seongsu", "route": "K2", "station": "성수", "view": "free", "time": "14:00", "world": [6411.82, 21.08, 2895.52, 6404.15, 20.28, 2893.27], "fov": 50, "tags": ["city", "free", "road", "walkers"], "note": "보도의 보행자"},
 {"id": "walkers-k2-seongsu-dusk", "route": "K2", "station": "성수", "view": "free", "time": "18:10", "world": [6411.82, 21.08, 2895.52, 6404.15, 20.28, 2893.27], "fov": 50, "tags": ["city", "free", "road", "walkers"], "note": "같은 자리의 저녁"},
 {"id":"city-stall-pocha","route":"K1","station":"석계","offset":0,"view":"free","time":"20:30","world":[7711.8,26,-5500,7719,24,-5488],"fov":55,"tags":["city","world","street"],"note":"석계역 포장마차 야간"},

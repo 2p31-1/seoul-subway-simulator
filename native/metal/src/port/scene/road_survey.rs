@@ -65,7 +65,7 @@ fn check(salt: f64) -> Option<Check> {
             3.,
             5.,
             false,
-            &[(-4076.9, 1.9), (-3820., 2.5), (-3410., 1.5), (-2750., 1.6), (-2310., 2.6), (-2161., 0.)],
+            &[(-4076.9, 1.9), (-3820., 2.5), (-3410., 1.2), (-2750., 1.6), (-2310., 2.6), (-2161., 0.)],
             true,
         ),
         6303 => ("노량진로", [5780., 5940.], 3., 3., false, &[(-4643., 0.), (-4077., 0.)], true),
@@ -109,6 +109,19 @@ fn shift(check: &Check, x: f64) -> f64 {
     }
     points[points.len() - 1].1
 }
+/// 노량진로에서 버스차로를 넣어 네 차로인 구간: 줄기와 x. 나머지는 셋이다. 노량진역 네거리의 서쪽은 북쪽 차도가 버스차로 하나와
+/// 일반 차로 셋이고, 네거리의 동쪽과 남쪽 차도는 하나와 둘이다(서울연구데이터서비스의 서울경관기록 2024–25, 노량진역 07L01101과
+/// 07L01105). 다른 구간은 중앙 정류장의 둘레로, 섬에 내줄 차로를 더한 추정이다.
+const NORYANGJIN_WIDE: [(i64, [f64; 2]); 8] = [
+    (2220, [-4150., -4070.]),
+    (2220, [-3540., -3440.]),
+    (2220, [-3050., -3000.]),
+    (2220, [-2590., -2500.]),
+    (2220, [-2420., -2370.]),
+    (8025, [-4080., -4000.]),
+    (8025, [-3570., -3341.]),
+    (8025, [-2970., -2910.]),
+];
 /// The corrected road, or nothing when the original stands.
 pub fn survey(road: &Road) -> Option<Road> {
     let &Road { x, z, u, v, width, bridge, forward, back, freeway, salt, stop, .. } = road;
@@ -152,7 +165,8 @@ pub fn survey(road: &Road) -> Option<Road> {
     if bridge
         || back > 0.
         || freeway
-        || road.bus_lane == 2.
+        // 노량진로의 버스차로는 차로 표가 정류장을 보고 이미 적어 둔다.
+        || road.bus_lane == 2. && !check.median
         || forward != check.original
         || road.name.as_deref().is_some_and(|name| name != check.road)
     {
@@ -174,8 +188,11 @@ pub fn survey(road: &Road) -> Option<Road> {
     } else {
         (out.z, out.v) = (side, far);
     }
-    out.width = check.lanes * 3.25 + 0.62;
-    out.forward = check.lanes;
+    let middle = (x + u) / 2.;
+    let wide = NORYANGJIN_WIDE.iter().any(|(id, [a, b])| *id as f64 == salt && (*a..*b).contains(&middle));
+    let lanes = check.lanes + if wide { 1. } else { 0. };
+    out.width = lanes * 3.25 + 0.62;
+    out.forward = lanes;
     if out.centre > 0. {
         let delta = out.length() - road.length();
         out.centre = js::max(0., out.centre + js::round(delta * 10.));
@@ -184,4 +201,30 @@ pub fn survey(road: &Road) -> Option<Road> {
         out.bus_lane = 2.;
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::road_network::RoadMap;
+    use super::*;
+
+    /// 노량진로는 차로 표가 버스차로를 적은 뒤에도 좁혀지고, 중앙 정류장의 둘레와 역 네거리의 서쪽만 네 차로다.
+    #[test]
+    fn noryangjin_ro_keeps_its_surveyed_lanes() {
+        let map = RoadMap::open();
+        let near = (-19..=-8).flat_map(|i| (22..=24).map(move |j| (i, j)));
+        let near: Vec<&Road> = near.flat_map(|c| map.range(c)).map(|id| &map[id]).collect();
+        let along = |r: &&&Road| {
+            let west = if r.salt == 2220. { -4607.8 } else { -4076.9 };
+            (r.salt == 2220. || r.salt == 8025.) && r.forward == 5. && r.z.min(r.v) > 5780. && r.x.min(r.u) >= west && r.x.max(r.u) <= -2161.
+        };
+        let rows: Vec<(&Road, Road)> = near.iter().filter(along).map(|r| (*r, survey(r).unwrap_or_else(|| panic!("고치지 않은 토막 {r:?}")))).collect();
+        assert!(rows.len() > 100, "{}", rows.len());
+        assert!(rows.iter().all(|(_, r)| r.bus_lane == 2. && (r.forward == 3. || r.forward == 4.)));
+        let wide = rows.iter().filter(|(_, r)| r.forward == 4.).count();
+        assert!((15..=30).contains(&wide), "{wide}");
+        // 7번 출구 앞의 북쪽 차도 끝에서 상가의 앞면(z 5803.7)까지 보도가 남는다.
+        let (_, front) = rows.iter().find(|(r, _)| r.salt == 8025. && r.x == -3341.1).unwrap();
+        assert!(front.forward == 4. && front.z - front.width / 2. - 5803.7 > 5., "{front:?}");
+    }
 }
