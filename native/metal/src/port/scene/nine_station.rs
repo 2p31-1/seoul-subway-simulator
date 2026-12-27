@@ -12,6 +12,7 @@ use super::signs::{SignKey, Signs};
 use super::spare_cars::{car_centres, chains};
 use super::stations::ceiling_props::louvre;
 use super::stations::line2_campus::print;
+use super::stations::floor_print::PRINT;
 use super::stations::moving_stairs::{Climb, Side};
 use super::stations::nine_machines::{lift_block, machines, row_at, safety_zone};
 use super::stations::nine_median::nine_median;
@@ -25,6 +26,13 @@ use crate::geom::{Color, color};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use std::sync::Arc;
+
+/// Tops of what is set flush in the floor, over the paving: the bars and bands, the slabs round the
+/// columns, the ribbed and the studded tiles. Only the order of them is meant to be seen.
+const BAR: f64 = 0.002;
+pub const STONE: f64 = 0.003;
+const RIB: f64 = 0.004;
+const PAD: f64 = 0.005;
 
 pub const NINE_CEILING: u32 = 0xe4e4e0;
 /// Panelled walls and columns of the ticket halls: photos 32435, 30256 and
@@ -516,11 +524,11 @@ pub fn nine_station(
         }
         b.sweep(Mat::GRANITE, a, z, &[P(at(0.31), f + 0.006), P(at(0.46), f + 0.006)], 0x7a7e81, 1., 3.2);
         if code == 925. {
-            b.sweep(Mat::PAINT, mid - 5., mid + 5., &[P(at(2.2), f + 0.014), P(at(2.39), f + 0.014)], 0xb3374a, 1., 3.2);
+            b.sweep(Mat::PAINT, mid - 5., mid + 5., &[P(at(2.2), f + PAD), P(at(2.39), f + PAD)], 0xb3374a, 1., 3.2);
         }
         // Continuous guide strip along the doors (Yeouido, Dongjak and Express Bus Terminal).
         if guided {
-            b.sweep(Mat::OCHRE_RIBS, a, z, &[P(at(1.82), f + 0.011), P(at(2.12), f + 0.011)], tint(0xfff8e6, 1.), 0.3, 3.2);
+            b.sweep(Mat::OCHRE_RIBS, a, z, &[P(at(1.82), f + RIB), P(at(2.12), f + RIB)], tint(0xfff8e6, 1.), 0.3, 3.2);
         }
         // Six tactile tiles per doorway, aligned to the same rolling-stock
         // coordinates as the sliding leaves, including the opposite platform.
@@ -531,7 +539,7 @@ pub fn nine_station(
                     Mat::OCHRE_BUMPS,
                     d - 0.90,
                     d + 0.90,
-                    &[P(at(0.58), f + 0.014), P(at(0.88), f + 0.014)],
+                    &[P(at(0.58), f + PAD), P(at(0.88), f + PAD)],
                     tint(if WEB_LOOK && code == 924. { 0xffbf35 } else { 0xfff5e6 }, 1.),
                     0.30,
                     2.,
@@ -543,7 +551,7 @@ pub fn nine_station(
                         Mat::PAINT,
                         q - 0.148,
                         q + 0.148,
-                        &[P(0., f + 0.017), P(-s * 0.125, f + 0.017)],
+                        &[P(0., f + PAD + PRINT), P(-s * 0.125, f + PAD + PRINT)],
                         0x292729,
                         1.,
                         0.148,
@@ -558,7 +566,7 @@ pub fn nine_station(
                 // away from the doors: photos 39354, 39227, 39183 and 39795.
                 let taper = |t: f64| js::max(0., 1. - js::abs(t - d) / 0.148);
                 let form = Sweep { shift: Some(&|_| at(0.585)), stretch: Some(&taper), ..Sweep::default() };
-                b.sweep_with(Mat::PAINT, d - 0.148, d + 0.148, &[P(0., f + 0.017), P(s * 0.125, f + 0.017)], 0x292729, 1., 0.148, form);
+                b.sweep_with(Mat::PAINT, d - 0.148, d + 0.148, &[P(0., f + PAD + PRINT), P(s * 0.125, f + PAD + PRINT)], 0x292729, 1., 0.148, form);
                 if first {
                     for delta in [-0.46, 0.46] {
                         b.box_(Mat::LIGHT, d + delta, at(0.77), roof - 0.024, 0.246, 0.052, 0.63, 0x87878b);
@@ -1150,7 +1158,7 @@ pub fn nine_station(
                 Mat::OCHRE_BUMPS,
                 approach - 0.15,
                 approach + 0.15,
-                &[P(ends[0], f + 0.013), P(ends[1], f + 0.013)],
+                &[P(ends[0], f + PAD), P(ends[1], f + PAD)],
                 tint(if deep_yellow { 0xf3bd49 } else { 0xfff7ea }, 1.1),
                 0.30,
                 3.2,
@@ -1169,10 +1177,11 @@ pub fn nine_station(
                 let door = if js::abs(near - approach) < 0.75 { approach } else { near };
                 let (from, to) = (edge + o * 0.88, x + o * 0.15);
                 let tone = tint(if deep_yellow { 0xf3bd49 } else { 0xfff7ea }, 1.1);
-                b.box_r(Mat::OCHRE_RIBS, door, (from + to) / 2., f + 0.012, 0.3, 0.012, js::abs(to - from), tone, HALF, 0., 0.);
+                let p = |d: f64, x: f64| b.coord(d, x, f + RIB);
+                b.floor_quad(Mat::OCHRE_RIBS, [p(door - 0.15, from), p(door + 0.15, from), p(door + 0.15, to), p(door - 0.15, to)], tone, 0.3);
                 if js::abs(door - approach) > 0.32 && !guided {
                     let (p, q) = (js::min(door, approach) + 0.15, js::max(door, approach) - 0.15);
-                    b.sweep(Mat::OCHRE_RIBS, p, q, &[P(x - 0.15, f + 0.012), P(x + 0.15, f + 0.012)], tone, 0.3, 3.2);
+                    b.sweep(Mat::OCHRE_RIBS, p, q, &[P(x - 0.15, f + RIB), P(x + 0.15, f + RIB)], tone, 0.3, 3.2);
                 }
             }
             if code == 929. {
@@ -1180,10 +1189,10 @@ pub fn nine_station(
                 let turn = approach - dir * 2.7;
                 let warm = tint(0xfff7ea, 1.1);
                 for x in ends {
-                    let path = [P(x - 0.15, f + 0.012), P(x + 0.15, f + 0.012)];
+                    let path = [P(x - 0.15, f + RIB), P(x + 0.15, f + RIB)];
                     b.sweep(Mat::OCHRE_RIBS, js::min(turn, approach), js::max(turn, approach), &path, warm, 0.3, 3.2);
                 }
-                let path = [P(js::min(ends[0], ends[1]) - 0.15, f + 0.013), P(js::max(ends[0], ends[1]) + 0.15, f + 0.013)];
+                let path = [P(js::min(ends[0], ends[1]) - 0.15, f + PAD), P(js::max(ends[0], ends[1]) + 0.15, f + PAD)];
                 b.sweep(Mat::OCHRE_BUMPS, turn - 0.15, turn + 0.15, &path, warm, 0.3, 3.2);
             }
             // Yellow way-out band up the wall before the escalators: photos 18802, 28553, 27580.
@@ -1202,14 +1211,14 @@ pub fn nine_station(
             if yellow {
                 let x = if island { centre + 1.67 } else { access };
                 let start = mid + dir * 6.5;
-                let path = [P(x - 0.15, f + 0.015), P(x + 0.15, f + 0.015)];
+                let path = [P(x - 0.15, f + RIB), P(x + 0.15, f + RIB)];
                 b.sweep(Mat::OCHRE_RIBS, js::min(start, approach), js::max(start, approach), &path, if WEB_LOOK { 0xf3bd49 } else { 0xfff7ea }, 0.3, 3.2);
             }
         }
         // Sports Complex has one broad dark band along the foot of the wall.
         if code == 930. && !island {
             let (u, v) = (at(width - 1.7), at(width - 1.2));
-            b.sweep(Mat::GRANITE, a, z, &[P(js::min(u, v), f + 0.006), P(js::max(u, v), f + 0.006)], 0x44464b, 1., 3.2);
+            b.sweep(Mat::GRANITE, a, z, &[P(js::min(u, v), f + BAR), P(js::max(u, v), f + BAR)], 0x44464b, 1., 3.2);
         }
         for d in pitches(6., 0.) {
             let t = js::round(js::abs(d - mid));
@@ -1220,7 +1229,7 @@ pub fn nine_station(
                 // Brown bands half a slab wide: 34752, 36497 and 29361. Their
                 // spacing is taken from the other stations.
                 let (p, q) = (at(1.04), at(1.04 + span));
-                let band = [P(js::min(p, q), f + 0.008), P(js::max(p, q), f + 0.008)];
+                let band = [P(js::min(p, q), f + BAR), P(js::max(p, q), f + BAR)];
                 b.sweep(GRAIN_PAVING, d - 0.15, d + 0.15, &band, 0x9c8f85, GRAIN_PITCH, 3.2);
             }
             if code != 926. && code != 927. && !third {
@@ -1234,7 +1243,7 @@ pub fn nine_station(
                     928 => Some(0.2),
                     _ => None,
                 };
-                b.box_(Mat::GRANITE, d, x, f + 0.004, span, 0.007, broad.unwrap_or(if first { 0.16 } else { 0.087 }), 0x333338);
+                b.box_(Mat::GRANITE, d, x, f + BAR - 0.0035, span, 0.007, broad.unwrap_or(if first { 0.16 } else { 0.087 }), 0x333338);
             }
             // The columns of Sports Complex end with its wide middle: photos 6223 and 6238.
             // The floor before the flights of Songpa Naru is clear: photos 494 and 32310.
@@ -1302,10 +1311,10 @@ pub fn nine_station(
                 // Dark stone set flush in the floor around the columns: photos 498, 495,
                 // 6738 and 30181.
                 if code == 935. {
-                    b.box_(Mat::PAINT, d, x, f + 0.006, 1.75, 0.012, 1.95, 0x5c5d5b);
+                    b.box_(Mat::PAINT, d, x, f + STONE - 0.006, 1.75, 0.012, 1.95, 0x5c5d5b);
                 }
                 if code == 933. || code == 934. || code == 937. {
-                    b.pole(Mat::PAINT, d, x, f + 0.006, r + 0.44, 0.012, 0x5c5d5b);
+                    b.pole(Mat::PAINT, d, x, f + STONE - 0.006, r + 0.44, 0.012, 0x5c5d5b);
                 }
                 if code == 905. && t % 24. == 0. {
                     b.pole(Mat::RED, d + 0.63, x, f + 0.288, 0.115, 0.5, 0xc22326);

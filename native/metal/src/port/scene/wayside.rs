@@ -26,7 +26,7 @@ use super::wayside_plan::{Beacon, BeaconKind, Control, MarkerKind, Signal, Signa
 use super::yard_joins::{join_axes, joins_beside};
 use super::yeongdeungpo::{yeongdeungpo_layout, yeongdeungpo_sidings};
 use super::yongsan_north_yard::yongsan_north_axes;
-use crate::seoul::map::l1::{calling_road, open_roads, shuttle_axes};
+use crate::seoul::map::l1::{calling_road, open_roads, shuttle_axes, trunk_pair, yard_links};
 use crate::course::Course;
 use crate::geom::{color, rgb, v3, CircleGeometry, Color, CylinderGeometry, Geometry, Vector3};
 use crate::js;
@@ -265,6 +265,8 @@ pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
     out.extend(side_roads(c, d));
     out.extend(open_roads(c, d).into_iter().flatten().map(|[x, _]| x));
     out.extend(calling_road(c, d));
+    out.extend(yard_links(c, d).into_iter().flatten());
+    out.extend(crate::seoul::map::balgok_cross(c, d));
     out.extend(gyeongwon_extra(c, d));
     out.extend(susaek_rails(c, d));
     out.extend(incheon_spur(c, d));
@@ -273,6 +275,15 @@ pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
         out.extend(join_axes(c, d));
         out.extend(yard_axes(c, d));
         out.extend(spur_axes(c, d));
+        // Trains on the mains, the express roads and the link of Yeongdeungpo pass the two roads
+        // of the locals, which are neither their own pair nor in `open_roads`.
+        if c.line.shared && c.line.code.starts_with("K1") {
+            for [x, up] in trunk_pair(c, d) {
+                if js::abs(up) < 4. && out.iter().all(|axis| (axis - x).abs() > 0.5) {
+                    out.push(x);
+                }
+            }
+        }
     }
     out
 }
@@ -305,10 +316,14 @@ pub(super) fn drawn_beside(c: &Course, d: f64) -> Vec<f64> {
 /// The same with the height of their rails above those of this road, for a post beside
 /// rails at the height `from`.
 pub(super) fn drawn_roads(c: &Course, d: f64, from: f64) -> Vec<[f64; 2]> {
+    let level = |y: f64| (-5. ..7.).contains(&(y - from));
+    all_drawn_roads(c, d).into_iter().filter(|q| level(q[1])).collect()
+}
+/// Every one of those roads, at whatever height.
+pub(super) fn all_drawn_roads(c: &Course, d: f64) -> Vec<[f64; 2]> {
     let guil = guil_limits(c).filter(|g| d > g.a && d < g.b);
     let guil = guil.iter().flat_map(|g| [0., 1., 2., 3.].map(|i| guil_axis(c, g, d, i))).map(|q| [q.x, q.y]);
-    let level = |y: f64| (-5. ..7.).contains(&(y - from));
-    guro_beside(c, d).into_iter().chain(guil).filter(|q| level(q[1])).collect()
+    guro_beside(c, d).into_iter().chain(guil).collect()
 }
 /// Where these models lay the road of the trains the other way (`reverse`), or the `second`
 /// road of the Gyeongin Line for the same way, and the height of its rails above those of
@@ -360,6 +375,15 @@ pub(super) fn drawn_level(c: &Course, d: f64, x: f64) -> Option<f64> {
     const REACH: f64 = 2.6;
     let near = drawn_roads(c, d, 0.).into_iter().map(|q| ((q[0] - x).abs(), q[1]));
     near.filter(|q| q.0 < REACH && q.0 < x.abs()).min_by(|a, b| a.0.total_cmp(&b.0)).map(|q| q.1)
+}
+/// Whether the posts for the trains one way stand by the wall that the bore of the branch from
+/// Sindorim shares with that of the loop, closer to the road than any other.
+fn at_party_wall(c: &Course, d: f64, reverse: bool) -> bool {
+    let (down, at, back) = match &c.track.lane {
+        Some(lane) => (&*lane.course, lane.reference(d), !reverse),
+        None => (c, d, reverse),
+    };
+    crate::seoul::map::party(down, at).is_some_and(|(side, _)| (side > 0.) == back)
 }
 pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64, adjacent: bool) -> Option<f64> {
     post_beside(c, d, reverse, margin, height, adjacent, &[])
@@ -419,6 +443,8 @@ pub(super) fn post_beside(c: &Course, d: f64, reverse: bool, margin: f64, height
     }
     let edge = if val {
         1.77
+    } else if at_party_wall(c, d, reverse) {
+        crate::seoul::map::PARTY_WALL - 0.12
     } else if c.tunnel(d) {
         2.36
     } else {
@@ -1244,6 +1270,7 @@ mod tests {
     /// From one step to the next a lamp neither jumps in size nor in light.
     #[test]
     fn lamps_grow_smoothly_on_the_screen() {
+        let mut seen = 0_usize;
         for (c, list) in &mut sections() {
             let estimates = Estimates::default();
             for lamps in list {
@@ -1251,6 +1278,7 @@ mod tests {
                 for g in &lamps.groups {
                     let all = &lamps.instances[g.lamps.clone()];
                     let Some(&lamp) = lit(all).first() else { continue };
+                    seen += 1;
                     for dim in [0., 1.] {
                         let mut last: Option<[f64; 2]> = None;
                         let mut d = 780.;
@@ -1275,10 +1303,12 @@ mod tests {
                 }
             }
         }
+        assert!(seen > 0, "no lamp is lit");
     }
     /// Lamps of one head stay apart and in their order, and none reaches the next post.
     #[test]
     fn discs_are_not_mistaken_for_others() {
+        let mut seen = [0_usize; 2];
         for (c, list) in &mut sections() {
             let estimates = Estimates::default();
             for lamps in list {
@@ -1290,6 +1320,8 @@ mod tests {
                         for d in [100., 200., 400., 680.] {
                             let mut out = vec![];
                             discs(all, g, &before(&all[0], d, 0.), 1., &mut out);
+                            seen[0] += out.len();
+                            seen[1] += out.len().saturating_sub(1);
                             for (k, a) in out.iter().enumerate() {
                                 assert!(width(a) <= js::max(SPOT * d, width(&lit[k])) + 1e-6);
                                 assert!(width(a) <= g.room + 1e-6);
@@ -1307,6 +1339,7 @@ mod tests {
                 }
             }
         }
+        assert!(seen.iter().all(|n| *n > 0), "{seen:?} discs and neighbours");
     }
     /// A lamp of a head at `y`, looking along +z.
     fn lamp(y: f64, size: f64, color: Color) -> Instance {

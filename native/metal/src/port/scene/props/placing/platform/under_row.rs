@@ -1,5 +1,5 @@
-//! Rows of machines and cupboards against the walls below ground, for the tables of
-//! `under.rs`, `under_b.rs` and `under_c.rs`. Kinds, colours and order are read from the photographs
+//! Rows of machines and cupboards below ground, for the tables of
+//! `under.rs`, `under_b.rs`, `under_c.rs` and `under_island.rs`. Kinds, colours and order are read from the photographs
 //! named there, from left to right for somebody before the row. No maker's marks and no
 //! prints. All have the width of a drink machine, an estimate.
 use super::machines::{SLIM, SNACK, TOUCH, YELLOW};
@@ -33,6 +33,19 @@ pub(super) const GREY_PAIR: &[u32] = &[GREY, STORE | GREY];
 pub(super) const WHITE_PAIR: &[u32] = &[WHITE, WHITE];
 pub(super) const CREAM_CUPBOARD: &[u32] = &[GREY, STORE | 0xe8dc94];
 pub(super) const SCREEN: &[u32] = &[TOUCH | GREY, STORE | GREY];
+/// Rows and single machines of the islands (`under_island.rs`).
+pub(super) const DRINKS_CUPBOARD: &[u32] = &[WHITE, BLUE];
+pub(super) const GREY_DRINKS: &[u32] = &[GREY, GREY];
+pub(super) const GREEN_DARK: &[u32] = &[GREEN, STORE | 0x3b3e44];
+pub(super) const CREAM_GREEN: &[u32] = &[STORE | 0xe4e0d2, GREEN];
+pub(super) const TAN_COFFEE_FIRST: &[u32] = &[SLIM | TAN, WHITE, BLUE];
+pub(super) const DARK_COFFEE_FIRST: &[u32] = &[SLIM | 0x3a2d27, WHITE, BLUE];
+pub(super) const RED_GREEN_CREAM: &[u32] = &[SLIM | 0xb3281f, GREEN, STORE | 0xe4e0d2];
+pub(super) const WHITE_DRINKS: Thing = Thing::Drinks(WHITE);
+pub(super) const GREEN_DRINKS: Thing = Thing::Drinks(GREEN);
+pub(super) const TAN_COFFEE: Thing = Thing::Drinks(SLIM | TAN);
+pub(super) const RED_COFFEE: Thing = Thing::Drinks(SLIM | 0xb3281f);
+pub(super) const YELLOW_COFFEE: Thing = Thing::Drinks(SLIM | YELLOW);
 pub(super) const DRINKS_COFFEE: &[u32] = &[WHITE, SLIM | YELLOW];
 pub(super) const DRINKS_DULL_COFFEE: &[u32] = &[WHITE, SLIM | 0xb3ab9c];
 

@@ -15,6 +15,17 @@ const RACK: f64 = REAR - 0.20;
 const IRON: i32 = 0x424a50;
 const VINYL: i32 = 0x262830;
 const CASE: i32 = 0xc65436;
+/// The clothes: a padded jacket and its darker yoke, denim, and knitted gloves.
+const COAT: i32 = 0x586452;
+const YOKE: i32 = 0x34393a;
+const JEANS: i32 = 0x465b78;
+const GLOVE: i32 = 0x26282c;
+pub(in super::super) const CLOTH: [i32; 4] = [COAT, YOKE, JEANS, GLOVE];
+/// Coated white, as `shape` knows it.
+const SHELL: i32 = 0xe4eceb;
+const BAND: i32 = 0xd5d8d2;
+const SHOE: i32 = 0x6b6660;
+const SOLE: i32 = 0xcfcdc5;
 
 /// A closed strut between arbitrary points. Use the horizontal normal
 /// for one transverse axis, including on the splayed mirror stays.
@@ -379,30 +390,40 @@ fn limb(k: &RoadKit, far: bool, [a, b]: [Point; 2], [ra, rb]: [f64; 2], color: i
     }
 }
 
-/// A round joint, which closes the open ends of the limbs that meet there.
-fn joint(k: &RoadKit, center: Point, radius: f64, color: i32) {
-    const N: usize = 10;
-    const ROWS: usize = 5;
+/// Part of an ellipsoid between two heights and two bearings, in degrees. Bearing 0 is
+/// ahead. A pole is closed by a fan, for which the number of steps around is even.
+fn dome(k: &RoadKit, center: Point, radii: Point, [low, high]: [f64; 2], [from, to]: [f64; 2], [n, rows]: [usize; 2], color: i32) {
     let out = |i: usize, j: usize| -> Point {
-        let (s, c) = js::sin_cos(2. * js::PI * i as f64 / N as f64);
-        let (up, flat) = js::sin_cos(js::PI * (j as f64 / ROWS as f64 - 0.5));
+        let turn = |a: f64, b: f64, t: f64| js::sin_cos((a + (b - a) * t) * js::PI / 180.);
+        let (s, c) = turn(from, to, i as f64 / n as f64);
+        let (up, flat) = turn(low, high, j as f64 / rows as f64);
         [flat * s, up, flat * c]
     };
-    let at = |i: usize, j: usize| -> Point { std::array::from_fn(|d| center[d] + radius * out(i, j)[d]) };
-    for i in 0..N {
-        for j in 0..ROWS {
+    let at = |i: usize, j: usize| -> Point { std::array::from_fn(|d| center[d] + radii[d] * out(i, j)[d]) };
+    for j in 0..rows {
+        let bottom = j == 0 && low <= -90.;
+        if bottom || (j + 1 == rows && high >= 90.) {
+            let (tip, rim) = if bottom { (0, 1) } else { (rows, j) };
+            for i in (0..n).step_by(2) {
+                common::quad(k, color, [at(i, tip), at(i, rim), at(i + 1, rim), at(i + 2, rim)], [0., out(0, tip)[1], 0.]);
+            }
+            continue;
+        }
+        for i in 0..n {
             let normal = std::array::from_fn(|d| out(i, j)[d] + out(i + 1, j)[d] + out(i, j + 1)[d] + out(i + 1, j + 1)[d]);
             common::quad(k, color, [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)], normal);
         }
     }
 }
 
+/// A round joint, which closes the open ends of the limbs that meet there.
+fn joint(k: &RoadKit, center: Point, radius: f64, color: i32) {
+    dome(k, center, [radius; 3], [-90., 90.], [0., 360.], [10, 5], color);
+}
+
 /// Seated upright with both feet on the floor and the hands on the grips. The back
 /// stays clear of the case.
 fn rider(k: &RoadKit, far: bool) {
-    const COAT: i32 = 0x3a414c;
-    const JEANS: i32 = 0x2c3139;
-    const GLOVE: i32 = 0x1d1f22;
     let coat: [[f64; 6]; 5] = [
         [0.845, 0.172, -0.365, -0.080, 0.085, 0.085],
         [1.020, 0.160, -0.325, -0.075, 0.085, 0.085],
@@ -412,22 +433,22 @@ fn rider(k: &RoadKit, far: bool) {
     ];
     let few = [coat[0], coat[2], coat[4]];
     common::body(k, far, COAT, if far { &few[..] } else { &coat[..] });
-    let helmet: [[f64; 6]; 5] = [
-        [1.440, 0.082, -0.165, 0.020, 0.070, 0.070],
-        [1.500, 0.118, -0.205, 0.062, 0.105, 0.105],
-        [1.600, 0.129, -0.220, 0.075, 0.115, 0.115],
-        [1.690, 0.103, -0.190, 0.040, 0.095, 0.095],
-        [1.730, 0.045, -0.125, -0.025, 0.040, 0.040],
-    ];
-    let few = [helmet[0], helmet[2], helmet[4]];
-    common::body(k, far, PAINT, if far { &few[..] } else { &helmet[..] });
-    // The visor wraps the front half of the shell, 3 to 6 mm proud of it.
-    let visor: [[f64; 6]; 3] = [
-        [1.548, 0.127, -0.070, 0.074, 0.108, 0.002],
-        [1.600, 0.133, -0.070, 0.081, 0.113, 0.002],
-        [1.655, 0.118, -0.070, 0.060, 0.098, 0.002],
-    ];
-    common::body(k, far, 0x20262c, &visor);
+    let head = [0., 1.606, -0.072];
+    if far {
+        dome(k, head, [0.129, 0.140, 0.150], [-60., 90.], [0., 360.], [6, 3], SHELL);
+        dome(k, head, [0.140, 0.150, 0.161], [-22., 22.], [-70., 70.], [2, 1], 0x20262c);
+    } else {
+        // The neck, the shell with its rubber lip, and a visor over the front of it.
+        limb(k, false, [[0., 1.420, -0.112], [0., 1.510, -0.090]], [0.062, 0.066], YOKE);
+        dome(k, head, [0.129, 0.140, 0.150], [-58., 90.], [0., 360.], [20, 8], SHELL);
+        dome(k, head, [0.132, 0.143, 0.153], [-62., -51.], [0., 360.], [20, 1], RUBBER);
+        dome(k, head, [0.134, 0.145, 0.155], [-27., 21.], [-82., 82.], [14, 4], 0x20262c);
+        dome(k, head, [0.136, 0.147, 0.157], [21., 26.], [-86., 86.], [14, 1], TRIM);
+        // The yoke of the jacket, the zip and a reflecting band over the chest and the back.
+        let [low, high] = [[1.300, 0.193, -0.254, -0.014, 0.092, 0.092], [1.374, 0.182, -0.229, -0.021, 0.087, 0.087]];
+        common::body(k, false, YOKE, &[low, high]);
+        common::body(k, false, BAND, &[[1.190, 0.196, -0.284, -0.021, 0.091, 0.091], [1.222, 0.201, -0.275, -0.012, 0.091, 0.091]]);
+    }
     common::body(k, far, JEANS, &[[0.785, 0.150, -0.350, -0.090, 0.080, 0.080], [0.880, 0.160, -0.345, -0.095, 0.080, 0.080]]);
     for s in [-1., 1.] {
         let (hip, knee, ankle) = ([s * 0.092, 0.875, -0.215], [s * 0.168, 0.770, 0.190], [s * 0.122, 0.285, 0.120]);
@@ -440,12 +461,17 @@ fn rider(k: &RoadKit, far: bool) {
         }
         limb(k, false, [shoulder, elbow], [0.060, 0.047], COAT);
         limb(k, false, [elbow, hand], [0.048, 0.036], COAT);
+        // The cuff over the glove, and a reflecting band around the upper arm.
+        let on = |a: Point, b: Point, t: f64| -> Point { std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t) };
+        limb(k, false, [on(elbow, hand, 0.86), on(elbow, hand, 0.99)], [0.0405, 0.0395], YOKE);
+        limb(k, false, [on(shoulder, elbow, 0.52), on(shoulder, elbow, 0.62)], [0.0555, 0.0542], BAND);
         joint(k, hip, 0.086, JEANS);
         joint(k, knee, 0.0645, JEANS);
         joint(k, shoulder, 0.061, COAT);
         joint(k, elbow, 0.0485, COAT);
-        common::bevel(k, true, GLOVE, [s * 0.302, 0.934, 0.483], [0.076, 0.066, 0.088], 0.);
-        common::bevel(k, true, 0x26282b, [s * 0.120, 0.256, 0.180], [0.088, 0.078, 0.262], 0.);
+        dome(k, [s * 0.302, 0.936, 0.480], [0.043, 0.037, 0.052], [-90., 90.], [0., 360.], [10, 4], GLOVE);
+        common::bevel(k, false, SHOE, [s * 0.120, 0.265, 0.180], [0.088, 0.066, 0.258], 0.028);
+        common::bevel(k, true, SOLE, [s * 0.120, 0.226, 0.180], [0.092, 0.020, 0.266], 0.);
     }
 }
 

@@ -152,6 +152,8 @@ pub fn ends(s: &Shed) {
 pub fn door_studs<'a>(b: &Batch, d: f64, at: &dyn Fn(f64) -> f64, f: f64, printed: bool, color: impl Into<Shade<'a>>) {
     let s = js::sign(at(1.) - at(0.));
     let near = 0.62;
+    // On the studs, or on the stone and its dark bands.
+    let on = if printed { 0.017 } else { 0.0115 };
     let row = [P(at(near), f + 0.014), P(at(near + 0.3), f + 0.014)];
     b.sweep_with(Mat::OCHRE_BUMPS, d - 0.9, d + 0.9, &row, color, 0.3, 2., Sweep { uv_origin: d, ..Sweep::default() });
     for o in [-0.72, 0., 0.72] {
@@ -165,7 +167,7 @@ pub fn door_studs<'a>(b: &Batch, d: f64, at: &dyn Fn(f64) -> f64, f: f64, printe
         let long = (if o == 0. { s } else { -s }) * if printed { 0.13 } else { 0.17 };
         let stretch = |t: f64| js::max(0., 1. - js::abs(t - q) / 0.13);
         let form = Sweep { shift: Some(&|_| at(foot)), stretch: Some(&stretch), ..Sweep::default() };
-        b.sweep_with(Mat::PAINT, q - 0.13, q + 0.13, &[P(0., f + 0.017), P(long, f + 0.017)], 0x2d3034, 1., 0.13, form);
+        b.sweep_with(Mat::PAINT, q - 0.13, q + 0.13, &[P(0., f + on), P(long, f + on)], 0x2d3034, 1., 0.13, form);
     }
 }
 

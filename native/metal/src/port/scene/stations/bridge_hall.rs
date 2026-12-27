@@ -176,6 +176,10 @@ pub fn plan_under_hall(c: &Course, st: &Platform, aprons: &[Apron], f: f64, acce
     let spans: Vec<_> = aprons.iter().map(|p| [p.left, p.right]).collect();
     Some(keep_hall(c, st, under_hall(c, st, &spans, f, access, wells)?))
 }
+/// Seongsu for the trains of its branch.
+fn branch_hall(code: &str, id: &str) -> bool {
+    !WEB_LOOK && code == "K2S" && id == "211"
+}
 /// `platforms`: their left and right edges.
 pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, access: f64, wells: Option<&[f64]>) -> Option<Hall> {
     let id = &*st.stop.code;
@@ -185,7 +189,8 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     let walled = WEB_LOOK && matches!(id, "P139" | "K113");
     let code = &*c.line.code;
     // The storey below the platforms of Line 2 is part of line2_elevated.rs.
-    let two = code == "K2" && matches!(id, "210" | "211" | "212" | "213" | "214" | "215" | "231" | "232" | "233");
+    // The trains of the branch leave from Seongsu over the same hall.
+    let two = code == "K2" && matches!(id, "210" | "211" | "212" | "213" | "214" | "215" | "231" | "232" | "233") || branch_hall(code, id);
     let line = two
         || matches!(code.strip_suffix('S').unwrap_or(code), "K1" | "K3" | "K4" | "Kc" | "Kd" | "Kf" | "Kh")
         || matches!(id, "I110" | "211-1");
@@ -243,7 +248,7 @@ pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, 
     let c = &b.course;
     let code = &*c.line.code;
     // The boxes of the airport maglev hang clear of the ground.
-    if !hall.under || code == "K2" || code == "Kk" || code == "Kp" || metro_storey(code, &st.stop.code).is_some_and(|storey| storey.span.is_some()) {
+    if !hall.under || code == "K2" || branch_hall(code, &st.stop.code) || code == "Kk" || code == "Kp" || metro_storey(code, &st.stop.code).is_some_and(|storey| storey.span.is_some()) {
         return;
     }
     // The walls are single sheets. A skin outside hides the backs of the posters
@@ -329,6 +334,7 @@ fn brick_front(b: &Batch, hall: &Hall) {
 fn line_color(line: &str, code: &str) -> u32 {
     match line {
         "K2" => 0x2f9a5c,
+        "K2S" if !WEB_LOOK => 0x2f9a5c,
         // Each station of the EverLine has a colour of its own.
         "Kk" => crate::scene::korean_signs::everline_hue(code),
         "K4" | "K4S" if code.parse().is_ok_and(|n: f64| n < 435.) => 0x3c9fd2,

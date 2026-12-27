@@ -7,6 +7,7 @@ use super::road_rail::{level_openings, opened};
 use super::verge::low_land;
 use crate::course::Course;
 use crate::js;
+use crate::seoul::map::l1::{BAY_BACK, seoul_bay};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Sides {
@@ -45,9 +46,16 @@ const ROWS: &[Row] = &[
     // sides only from 123 s, the tunnel at 132 s. By those seconds the walls end some 230 m from
     // it.
     Row { lines: &["K1", "K1S", "K1D"], from: "서울역", to: "남영", metres: [560., 1200.], sides: Sides::Open },
-    // vVKWyFbRGKY 3441-3501 s: a low green fence on the north side. To the south the other tracks
+    // 낮은 녹색 난간은 운전실 기록(gpNHWPGDwVA 7:05~7:35), 530 m는 추정: a low green fence on the north side. To the south the other tracks
     // of the Gyeongbu Line run beside these. No wall stands from 525 m on (`ground_walls.rs`).
     Row { lines: &["K1", "K1S", "K1D"], from: "신길", to: "영등포", metres: [0., 530.], sides: Sides::Open },
+    // yHWBW80aEOk 600-615 s: open grass on the right as far as low walls near the hill, and on the
+    // left the low wall of `noise_walls.rs`. The high walls stand at the tunnel alone. By those
+    // seconds they begin some 100 m from it.
+    Row { lines: &["K3"], from: "원당", to: "원흥", metres: [500., 640.], sides: Sides::Open },
+    // D0nF5q4J4-s 954-1008 s: a viaduct with parapets and railings. Walls stand on both sides only
+    // at 1014 s, before the tunnel. Their length is an estimate.
+    Row { lines: &["Kb"], from: "검바위", to: "아시아드경기장", metres: [0., 670.], sides: Sides::Open },
     // 9Ea7jFvnkZQ 93-99 s: grass slopes on both sides of the platforms, as far as the tunnels.
     Row { lines: &["Kd"], from: "야목", to: "사리", metres: [4465., f64::INFINITY], sides: Sides::Open },
     Row { lines: &["Kd"], from: "사리", to: "한대앞", metres: [0., 216.], sides: Sides::Open },
@@ -77,10 +85,18 @@ fn spans(c: &Course) -> &Spans {
         Spans(crossings.chain(rows).collect(), low)
     })
 }
+/// 1호선의 서울역에서 남영까지. 한 지도의 선형에서 잰 값이다.
+const UNDERGROUND: f64 = 1726.8;
 fn span(c: &Course, r: &Row) -> Option<(f64, f64, Sides)> {
     let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).map(|s| s.d);
     let (from, to) = (at(r.from)?, at(r.to)?);
-    let [a, z] = r.metres.map(|m| from + js::sign(to - from) * js::min(m, js::abs(to - from)));
+    // 표의 거리는 1호선의 지하 서울역에서 쟀다. 서울 급행은 그보다 남쪽의 지상 승강장에서 떠나고, 1호선이 아직 굴에 있는
+    // 곳도 지상의 구내를 지난다. 선로의 북쪽 끝까지 트였다.
+    let metres = match seoul_bay(c).filter(|s| s.stop.name == r.from) {
+        Some(_) => [-BAY_BACK, r.metres[1] - (UNDERGROUND - js::abs(to - from))],
+        None => r.metres,
+    };
+    let [a, z] = metres.map(|m| from + js::sign(to - from) * js::min(m, js::abs(to - from)));
     Some((js::min(a, z), js::max(a, z), r.sides))
 }
 /// What stands beside the track at `d` in place of those walls. None where they may stand,
@@ -216,6 +232,40 @@ mod tests {
         }
     }
 
+    /// 서울 급행의 정차점은 1호선의 서울역과 다르다. 서울역에서 잰 줄도 두 열차의 장면에서 같은 자리에서 끝나야 한다.
+    #[test]
+    fn rows_from_seoul_end_at_one_place_for_the_expresses() {
+        use crate::seoul::service::{Booking, read_runs, runs_file};
+        // 절토 옹벽 두 토막. 1호선의 굴과 지상의 구내는 길이가 조금 다르다.
+        const NEAR: f64 = 10.0_f64;
+        if WEB_LOOK || !crate::seoul::map::on("K1S") {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let runs = read_runs(&city::read(&format!("data/{}", runs_file("K1S", 0.0_f64))).unwrap(), "K1S").unwrap();
+        let locals = courses(&data, "K1");
+        let mut wrong = vec![];
+        for (dir, local) in [1.0_f64, -1.0_f64].into_iter().zip(&locals) {
+            let run = runs.iter().find(|r| r.key == "K1S" && r.type_ == "서울 급행" && r.dir == dir).unwrap();
+            let booking = Booking { run: run.clone(), day: 0.0_f64, at: 0, runs: runs.clone() };
+            let (plan, tracks) = departure(&data, "K1S", run.calls[0].station as usize, dir, Some(&booking), None);
+            let express = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for row in ROWS.iter().filter(|r| r.lines.contains(&"K1") && r.lines.contains(&"K1S")) {
+                // 두 선로가 갈라져 있으므로, 뒤의 역까지 남은 거리를 견준다.
+                let [one, two] = [local, &express].map(|c| {
+                    let to = c.stations.iter().find(|s| s.stop.name == row.to).unwrap().d;
+                    let (a, z, _) = span(c, row).unwrap();
+                    (a - to).abs().min((z - to).abs())
+                });
+                println!("{dir} {}-{}: {one:.1} {two:.1}", row.from, row.to);
+                if (one - two).abs() > NEAR {
+                    wrong.push(format!("{dir} {}-{}: {one:.1} {two:.1}", row.from, row.to));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "다른 자리에서 끝나는 줄 {wrong:#?}");
+    }
+
     /// The land comes down to every open row without a step, and there are rows where it lay higher.
     #[test]
     fn the_land_comes_down_to_the_open_rows() {
@@ -223,7 +273,9 @@ mod tests {
             return;
         }
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
-        let mut high = f64::NEG_INFINITY;
+        let (mut high, mut highest) = (f64::NEG_INFINITY, String::new());
+        // 줄마다의 가장 큰 값. 어느 줄이 바뀌었는지 가린다.
+        let mut rows = std::collections::BTreeMap::new();
         for row in ROWS.iter().filter(|r| r.sides == Sides::Open) {
             for line in row.lines {
                 for c in courses(&data, line) {
@@ -238,14 +290,22 @@ mod tests {
                             if d <= 0.0_f64 || d >= c.length || c.tunnel(d) || matches!(own_sides(&c, d), Some(Sides::Walls(_))) {
                                 break;
                             }
-                            high = js::max(high, plain(d) - land_rise(&c, d));
+                            let above = plain(d) - land_rise(&c, d);
+                            let most = rows.entry(format!("{line} {:+} {}~{}", c.dir, row.from, row.to)).or_insert(f64::NEG_INFINITY);
+                            *most = js::max(*most, above);
+                            if above > high {
+                                (high, highest) = (above, format!("{line} {:+} {}~{} 끝에서 {off} m, 땅 {:.1} m", c.dir, row.from, row.to, plain(d)));
+                            }
                             assert!(land_rise(&c, d) <= END + FALL * off + 1e-6_f64, "{line} {:+} {d}", c.dir);
                         }
                     }
                 }
             }
         }
-        assert!(high > 6.0_f64, "{high}");
+        println!("{high:.2} m: {highest}\n{rows:#.2?}");
+        // 땅이 더 높은 줄이 하나라도 있어야 위의 검사가 무언가를 본 것이다. 남영 북쪽의 레일을 건넘선이 이어지는 1,040 m까지
+        // 본선과 같은 높이로 둔 뒤로 가장 높은 줄의 차가 6 m 위에서 4.73 m로 줄었다. 허용값이 아니다.
+        assert!(high > 3.0_f64, "{high}: {highest}");
     }
 
     /// Without those walls no land comes up onto the tracks, nor onto a road that crosses them,

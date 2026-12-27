@@ -143,6 +143,7 @@ fn finished(g: Geometry, bow: Option<Bow>, round: bool) -> Geometry {
     let liveries = [0x185ec1, 0x5eb430, 0xc73443].map(single);
     let coated = [0xf2f2ed, 0xe4eceb, 0xedeee9].map(single);
     let chrome = single(CHROME);
+    let cloth = street::CLOTH.map(single);
     let near = |a: [f32; 3], b: [f32; 3], k: f32| (0..3).all(|i| (a[i] - b[i] * k).abs() < 2e-4);
     let mut out: Vec<Vertex> = vec![];
     let mut marks: Vec<[f32; 2]> = vec![];
@@ -163,6 +164,8 @@ fn finished(g: Geometry, bow: Option<Bow>, round: bool) -> Geometry {
                 0.002
             } else if plain && near(tint, chrome, 1.) {
                 0.005
+            } else if plain && cloth.contains(&tint) {
+                0.0002
             } else {
                 finish[k + 1]
             };

@@ -465,6 +465,10 @@ fn a_line_six_train_is_called_after_its_loop() {
     assert!(p.says("응암순환") && !p.says("외선순환"));
     p.click("탑승하기");
     assert_eq!(p.session.ride.as_ref().unwrap().journey.bound(), "응암순환");
+    // Its next run ends at Bonghwasan or at Sinnae.
+    let onward = p.session.ride.as_ref().unwrap().pick.booking.as_ref().unwrap().follower().expect("another run");
+    let end = p.sim().plan.line.stops[onward.calls.last().unwrap().station as usize].name.clone();
+    assert!(["봉화산", "신내"].contains(&&*end), "{end}");
     let sim = &mut p.session.ride.as_mut().unwrap().game.sim;
     while sim.phase != Phase::End && sim.elapsed < 4000. {
         sim.step(1.);
@@ -473,6 +477,10 @@ fn a_line_six_train_is_called_after_its_loop() {
     let (journey, trip) = (readings::journey(sim), readings::trip(sim, 0.));
     let read = seoul_ui::touch::reading::read(&journey, &trip, &p.session.ride.as_ref().unwrap().show);
     assert_eq!(read.when, "정차 중");
+    // For a driver the trip ends here.
+    let driven = trip::Trip { mode: trip::Mode::Drive, ..trip };
+    let read = seoul_ui::touch::reading::read(&journey, &driven, &p.session.ride.as_ref().unwrap().show);
+    assert_eq!(read.when, "종착역");
     for _ in 0..600 {
         p.frame();
         assert!(!p.says("응암 도착") && !p.says("종착역"), "{}", labels(&p));
@@ -481,7 +489,37 @@ fn a_line_six_train_is_called_after_its_loop() {
         }
     }
     let ride = p.session.ride.as_ref().unwrap();
-    assert_eq!((ride.journey.bound(), &*ride.game.sim.current_platform().stop.name), ("신내행".into(), "응암"));
+    assert_eq!((ride.journey.bound(), &*ride.game.sim.current_platform().stop.name), (format!("{end}행"), "응암"));
+}
+
+/// Whoever drives that train sees the result of the trip at Eungam.
+#[test]
+fn a_driver_sees_the_result_after_the_loop_at_eungam() {
+    let mut p = Player::new(1440., 900.);
+    p.session.select("K6", 7, -1.);
+    p.frame();
+    p.click("직접 운전");
+    p.run(1.);
+    let sim = &mut p.session.ride.as_mut().unwrap().game.sim;
+    assert_eq!((&*sim.course.line.code, sim.mode, sim.course.dir), ("K6", Mode::Drive, -1.));
+    // The automatic operation brings it round, and the doors open by themselves.
+    sim.auto_doors = true;
+    while sim.phase != Phase::End && sim.elapsed < 6000. {
+        if sim.phase == Phase::Open && sim.stage > 20. {
+            sim.use_door();
+        }
+        if sim.can_dispatch() {
+            sim.operate_ato();
+        }
+        sim.step(1.);
+    }
+    assert_eq!((sim.phase, &*sim.current_platform().stop.name), (Phase::End, "응암"));
+    let kept = |p: &Player| (p.sim().results.len(), p.sim().score(), p.sim().distance_travelled, p.sim().course.dir);
+    let result = kept(&p);
+    assert!(result.0 >= 7 && result.2 > 4000., "{result:?}");
+    p.run(10.);
+    assert!(p.session.game().unwrap().stage == Stage::Finish);
+    assert_eq!(kept(&p), result);
 }
 
 #[test]
@@ -1603,6 +1641,24 @@ fn a_preset_from_outside_is_shown_and_a_wrong_one_changes_nothing() {
     p.session.received(p.scene.as_mut(), Err("파일을 읽지 못했습니다.".into()));
     p.frame();
     assert_eq!((operator(p).as_str(), p.session.ui.sheet_name()), ("한빛도시철도", ""));
+}
+/// The note at the doors of Line 9 and the badges of the transfer signs.
+#[test]
+fn signs_take_the_names_of_the_settings() {
+    use seoul_port::{canvas::Pen, operators::{self, Operator}, train::carriage_signs::line_nine_door};
+    let _names = Names::new();
+    let note = || {
+        let p = Pen::new(314., 105.);
+        line_nine_door(&p, "9523", 8.);
+        p.read(0, 0, 314, 105)
+    };
+    let before = note();
+    assert_eq!((note() == before, operators::badge(Operator::Gimpo)), (true, "김포"));
+    let mut book = operators::Book::default();
+    book.rename(Operator::Nine, "한빛선", "");
+    book.rename(Operator::Gimpo, "가온골드", "");
+    operators::install(book);
+    assert_eq!((note() == before, operators::badge(Operator::Gimpo)), (false, "골드"));
 }
 #[test]
 fn a_trip_goes_on_with_its_new_names() {

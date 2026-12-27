@@ -16,6 +16,7 @@ use super::nine_machines::machines;
 use crate::canvas::{Pen, css};
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK};
+use crate::operators::{self, Operator};
 use crate::scene::concourse::{rect, write};
 use crate::scene::exit_shape::prism;
 use crate::scene::geometry::*;
@@ -184,7 +185,7 @@ pub fn gimpo_column(b: &Batch, i: f64, d: f64, x: f64, s: f64, f: f64) {
                 p.line_to(28., 48.);
                 p.fill();
                 for (i, (color, name)) in
-                    [("#8b50a4", "5호선"), ("#a17e46", "김포골드라인"), ("#81a914", "서해선"), ("#0090d2", "공항철도")].into_iter().enumerate()
+                    [("#8b50a4", "5호선"), ("#a17e46", operators::ko(Operator::Gimpo)), ("#81a914", "서해선"), ("#0090d2", operators::ko(Operator::Airport))].into_iter().enumerate()
                 {
                     let y = 112. + i as f64 * 60.;
                     rect(p, color, 0., y, 512., 60.);

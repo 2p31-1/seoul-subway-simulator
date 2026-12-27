@@ -9,6 +9,7 @@ use crate::scene::open_station::Apron;
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
 use crate::scene::spare_cars::car_centres;
+use crate::scene::stations::floor_print::{PRINT, SHEET, strip};
 use crate::scene::stations::gayang_shaft::{ENDS, MIDDLE, beside, landing, shaft, stretches};
 use std::cell::Cell;
 use std::sync::{Arc, LazyLock};
@@ -138,22 +139,11 @@ pub fn gayang_doors(
                 }
             }
             b.box_(Mat::STEEL, d + side * width / 2., x, f + 1.1, 0.187, 2.2, 0.071, STEEL);
-            for k in [-1., 1.] {
-                b.box_r(
-                    Mat::RUBBER,
-                    d + side * 0.69 + k * 0.053,
-                    edge + s * 0.59,
-                    f + 0.029,
-                    0.159,
-                    0.009,
-                    0.055,
-                    COAL,
-                    k * s * 0.79,
-                    0.,
-                    0.,
-                );
-            }
+            // Black triangles that point to the doors, and between them one that points
+            // away: photo 39327. They are paint on the studded sheet.
+            triangle(b, d + side * 0.746, edge + s * 0.77, f, -s);
         }
+        triangle(b, d, edge + s * 0.485, f, s);
         b.box_(Mat::LIGHT, d, x, top + 0.041, 0.24, 0.066, width, 0xf7fbff);
         b.box_(Mat::BASE, d, x, top + 0.525, 0.237, 0.016, 2.48, 0x22262c);
         b.face(header, d, x + s * 0.116, top + 0.295, 2.48, 0.413, s * HALF, WHITE, 0.);
@@ -164,6 +154,14 @@ pub fn gayang_doors(
         }
     }
     fixed(cursor.get(), z);
+}
+
+/// A triangle on the sheet before a door, with its foot at `x` and its point on the
+/// side of `to`.
+fn triangle(b: &Batch, d: f64, x: f64, f: f64, to: f64) {
+    let y = f + SHEET + PRINT;
+    let p = |u: f64, v: f64| b.coord(d + u, x + to * v, y);
+    b.floor_quad(Mat::PAINT, [p(-0.148, 0.), p(0.148, 0.), p(0.004, 0.125), p(-0.004, 0.125)], 0x292729, 1.);
 }
 
 // See the staircase, central guide path and T-shaped door markers in
@@ -196,7 +194,7 @@ fn stair(b: &Batch, d: f64, x: f64, dir: f64, f: f64, labels: &Signs) {
         b.box_(Mat::BASE, d + dir * 5.91, q, f + 1.54, 0.16, 3.07, 5.19, 0xb1b2ac);
         b.box_(Mat::STEEL, d + dir * 5.91, q, f + 0.115, 0.176, 0.223, 5.19, 0x797a72);
     }
-    b.box_(Mat::BUMPS, d - dir * 0.17, x, f + 0.025, 1.57, 0.018, 0.31, WHITE);
+    b.box_(Mat::BUMPS, d - dir * 0.17, x, f + SHEET, 1.57, 0.018, 0.31, WHITE);
     let sign = d - dir * 0.97;
     b.box_(Mat::BASE, sign, x, f + 2.64, 3.49, 0.436, 0.123, SLATE);
     b.face(labels.exit, sign - dir * 0.065, x, f + 2.64, 3.45, 0.383, if dir > 0. { 0. } else { PI }, WHITE, 0.);
@@ -404,17 +402,17 @@ pub fn gayang_station(
             1.5,
             Sweep { lum: Some(&|d, _, _| 0.86 + 0.11 * js::cos((d - st.d) * 2.09)), ..Default::default() },
         );
-        b.sweep(Mat::RIBS, a, z, &[P(guide - 0.15, f + 0.022), P(guide + 0.15, f + 0.022)], 0xffffff, 0.301, 3.2);
+        b.sweep(Mat::RIBS, a, z, &[P(guide - 0.15, f + SHEET), P(guide + 0.15, f + SHEET)], 0xffffff, 0.301, 3.2);
         for i in (-81..=81).map(f64::from) {
             let d = st.d + i;
-            b.box_(Mat::BASE, d, x, f + 0.009, right - left, 0.005, 0.008, 0x989890);
+            strip(b, Mat::BASE, d, x, f + 0.007, right - left, 0.008, 0., 0x989890);
             if i % 10. == 0. {
-                b.box_(Mat::BASE, d, x, f + 0.013, 2.21, 0.006, 0.182, 0x595d5c);
+                strip(b, Mat::BASE, d, x, f + 0.008, 2.21, 0.182, 0., 0x595d5c);
             }
         }
         for k in (-4..=4).map(f64::from) {
             let q = x + k * 0.611;
-            b.sweep(Mat::BASE, a, z, &[P(q - 0.004, f + 0.01), P(q + 0.004, f + 0.01)], 0xacaca4, 1., 3.2);
+            b.sweep(Mat::BASE, a, z, &[P(q - 0.004, f + 0.007), P(q + 0.004, f + 0.007)], 0xacaca4, 1., 3.2);
         }
         let t = &b.course.line.train;
         let mut crossings = vec![];
@@ -422,12 +420,15 @@ pub fn gayang_station(
             for &dz in &t.doors {
                 let d = car - dz;
                 for e in [left + 0.626, right - 0.626] {
-                    b.box_(Mat::BUMPS, d, e, f + 0.016, 0.297, 0.014, 1.82, WHITE);
+                    b.box_(Mat::BUMPS, d, e, f + SHEET, 0.297, 0.014, 1.82, WHITE);
                 }
                 // A single crossing per car keeps the guidance path out of lifts.
                 if dz == t.doors[1] && js::abs(d - st.d) > 5. && js::abs((d - st.d) * b.course.dir - 29.) > 6. {
                     crossings.push((d - st.d) * b.course.dir);
-                    b.box_r(Mat::RIBS, d, x, f + 0.015, 0.301, 0.013, right - left - 1.55, 0xffffff, HALF, 0., 0.);
+                    for [p, q] in [[left + 0.775, guide - 0.15], [guide + 0.15, right - 0.775]] {
+                        let at = |u: f64, v: f64| b.coord(d + u, v, f + SHEET);
+                        b.floor_quad(Mat::RIBS, [at(-0.15, p), at(0.15, p), at(0.15, q), at(-0.15, q)], WHITE, 0.301);
+                    }
                 }
             }
         }

@@ -10,11 +10,14 @@ use crate::scene::turnout::platform_reach;
 use crate::scene::way::{gap_at, siding_at};
 use crate::seoul::lanes::{mapped_spread, spread_at};
 use crate::seoul::network::{Legs, SINJEONG_DIVE, XY};
-use crate::seoul::seongsu::ISLAND_PITCH;
+use crate::seoul::seongsu::{ISLAND_PITCH, MARKER};
 use std::sync::Arc;
 
 /// 켠 계통. 한 줄에 하나.
 pub const MOVED: &[&str] = &[
+    "K2", //
+    "K2S", //
+    "K2D", //
     "K3", //
     "Kb", //
     "Kk", //
@@ -123,9 +126,9 @@ pub const SHARED: &[Shared] = &[
     // 까치산행은 두 방향 모두 3번 승강장의 선로 하나에 선다. 2호선의 바깥 선로다.
     // 150 m를 지나면 두 점열이 같은 자리다.
     Shared::new("K2D", "K2", "신도림", "신도림").beside(sinjeong).levels(sinjeong_level).reach(700., SINDORIM_END).taper(35.),
-    // 지선의 정차점은 역의 서쪽 끝이다(OSM). 역 가운데에서 서쪽으로 150 m까지 본선과 나란하다.
+    // 지선도 역 가운데에 선다(추정, seoul/seongsu.rs). 거기서 서쪽으로 150 m까지 본선과 나란하다.
     // 지선은 130 m쯤부터 내려가므로 본선의 높이에서 그 앞에서 거의 떠난다. 겹치면 비탈이 3.5 %를 넘는다.
-    Shared::new("K2S", "K2", "성수", "성수").beside(seongsu).levels(seongsu_level).own_stops().reach(700., 48.).taper(100.),
+    Shared::new("K2S", "K2", "성수", "성수").beside(seongsu).levels(seongsu_level).own_stops().reach(700., 48. + MARKER).taper(100.),
 ];
 /// 성수의 지선은 본선을 사이에 둔 두 바깥 선로에 선다. 본선에서 갈라진 뒤에도 같은
 /// 거리로 이어, 줄기를 떠나는 동안 본선으로 붙지 않게 한다.
@@ -216,15 +219,29 @@ pub fn from_gangdong(leg: &mut Vec<XY>) {
 /// 승강장과 그 앞에서는 2호선의 바깥 선로다.
 /// 발곡에 드는 열차는 동쪽 승강장(1번)에서 오른쪽 문을 열고, 그 자리에서 되돌아 왼쪽 문으로 손님을 태우고
 /// 나간다. 안전문 띠(6143, 34110)는 회룡이 왼쪽이고, 안내판(35470)은 다음 열차가 1번에서 떠난다고 적는다.
-/// OSM의 건넘선 554458442는 정차점에서 69~93 m에 있다. 거기를 가운데로 하여 46 m에 걸쳐 건넌다(추정).
+/// OSM의 건넘선 554458442는 정차점에서 69~93 m에 있다. 거기를 가운데로 하여 50 m에 걸쳐 건넌다(추정).
 /// 자료가 그은 24 m로는 반지름이 20 m쯤이 된다.
 fn balgok(c: &Course, d: f64) -> [f64; 2] {
     let gap = gap_at(c, d);
     let past = c.stations.iter().find(|s| s.stop.code == "U110").map_or(f64::INFINITY, |s| (d - s.d) * c.dir);
-    [gap * (1. - smoothstep(BALGOK_FORK, BALGOK_FORK + 46., past)), gap]
+    [gap * (1. - smoothstep(BALGOK_FORK, BALGOK_FORK + 50., past)), gap]
 }
 /// 하행이 상행의 선로를 떠나기 시작하는 자리. 정차점에서 잰다.
-pub const BALGOK_FORK: f64 = 58.;
+pub const BALGOK_FORK: f64 = 56.;
+/// 그 건넘선의 좌우 거리. 곧은 두 선로는 건넘선 옆에서도 이어지므로(#26457), 줄기가 셋을 함께 그린다.
+pub fn balgok_cross(c: &Course, d: f64) -> Option<f64> {
+    fn axis(c: &Course, d: f64) -> Option<[f64; 1]> {
+        super::l1::seen(c, d, &axis).or_else(|| {
+            let st = c.stations.iter().find(|s| s.stop.code == "U110").filter(|_| c.line.code == "KjD" && c.track.lane.is_none())?;
+            let past = (d - st.d) * c.dir;
+            (past > BALGOK_FORK && past < BALGOK_FORK + 50.).then(|| [balgok(c, d)[0]])
+        })
+    }
+    if !c.line.shared || !c.line.code.starts_with("Kj") {
+        return None;
+    }
+    axis(c, d).map(|[x]| x)
+}
 fn sinjeong(_: &Course, _: f64) -> [f64; 2] {
     [-OUTER_ROAD; 2]
 }
@@ -354,10 +371,12 @@ pub fn part_ends(c: &Course) -> Vec<f64> {
     let Some(from) = past_gangdong(c, 0.) else { return vec![] };
     [DIVE, PART, NOSE].map(|run| (run - from) * c.dir).to_vec()
 }
-/// 갈라지는 하행의 점마다 [5호선에서의 거리, 5호선 하행에서 바깥으로 떨어진 거리, 마천지선에서의 거리].
-struct Leaving(Vec<[f64; 3]>);
+/// 갈라지는 하행의 점마다 [5호선에서의 거리, 5호선 하행에서 바깥으로 떨어진 거리, 마천지선에서의 거리, 마천지선에서
+/// 5호선까지의 거리]. 두 선로가 비스듬해, 저마다 제 선로에 수직으로 잰 두 거리는 끝벽 앞에서 0.1 m 다르다.
+type Parting = [f64; 4];
+struct Leaving(Vec<Parting>);
 /// `five`는 5호선의 기준 선형이다. 다른 노선이면 빈 표다.
-fn leaving(five: &Course) -> &[[f64; 3]] {
+fn leaving(five: &Course) -> &[Parting] {
     if five.line.code != "K5" || !five.line.shared || five.track.lane.is_some() {
         return &[];
     }
@@ -375,14 +394,22 @@ fn leaving(five: &Course) -> &[[f64; 3]] {
             }
             let q = five.frame(d);
             let x = ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * five.layout_sign(d);
-            [d, js::max(0., -x), run]
+            // 마천지선에 수직인 선이 5호선을 만나는 자리.
+            let mut e = d;
+            for _ in 0..8 {
+                let q = five.frame(e);
+                e -= ((q.x - p.x) * p.dx + (q.z - p.z) * p.dz) / (q.dx * p.dx + q.dz * p.dz);
+            }
+            let q = five.frame(e);
+            let back = ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * o.layout_sign(run);
+            [d, js::max(0., -x), run, js::max(0., back)]
         };
         Leaving((0..=(NOSE + SEEN - PART) as usize).map(row).collect())
     };
     &five.memo.peek(find).0
 }
 /// 표에서 `from`째 값이 `v`인 자리의 `to`째 값. 표의 밖에서는 끝의 값이다.
-fn read(rows: &[[f64; 3]], from: usize, to: usize, v: f64) -> f64 {
+fn read(rows: &[Parting], from: usize, to: usize, v: f64) -> f64 {
     let i = rows.partition_point(|r| r[from] <= v).clamp(1, rows.len() - 1);
     let (a, b) = (rows[i - 1], rows[i]);
     mix(a[to], b[to], clamp((v - a[from]) / (b[from] - a[from]), 0., 1.))
@@ -416,7 +443,7 @@ pub fn beside_nose(c: &Course, d: f64) -> Option<f64> {
     }
     let run = past_gangdong(c, d).filter(|run| *run > PART && *run < NOSE)?;
     let rows = leaving(five_of(c, d - run * c.dir)?);
-    (!rows.is_empty()).then(|| read(rows, 2, 1, d))
+    (!rows.is_empty()).then(|| read(rows, 2, 3, d))
 }
 /// 마천지선의 기준 선형이 달리는 5호선. `d`는 강동의 거리다.
 fn five_of(c: &Course, d: f64) -> Option<&Arc<Course>> {
@@ -469,8 +496,8 @@ pub fn third_end(c: &Course, st: &Platform) -> Option<f64> {
 
 /// 반대 선로까지의 거리. 지상과 고가의 역 사이는 OSM에서 잰 값이다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
-    // 지선의 두 선로는 성수를 벗어나 본선 아래에서 만날 때까지 떨어져 있다.
-    let leaving = |c: &Course| c.stations.first().is_some_and(|s| s.stop.name == "성수" && (0. ..700.).contains(&(d - s.d)));
+    // 지선의 두 선로는 성수의 서쪽 끝을 벗어나 본선 아래에서 만날 때까지 떨어져 있다.
+    let leaving = |c: &Course| c.stations.first().is_some_and(|s| s.stop.name == "성수" && (MARKER..MARKER + 700.).contains(&(d - s.d)));
     if c.line.code == "K2S" && leaving(c) {
         return spread_at(c, d).map(|s| s[0]).filter(|gap| *gap > 0.).unwrap_or(own);
     }
@@ -731,6 +758,13 @@ mod tests {
             let (p, w) = (down.frame(d + run), leaving_by(&five, at));
             let q = five.place(at, -w * five.layout_sign(at), 0.);
             assert!((p.x - q.x).hypot(p.z - q.z) < 0.03 && (p.y - q.y).abs() < 0.03, "{run}: {p:?} {q:?}");
+            // 마천지선의 장면에서 본 5호선도 제자리다.
+            if let Some(x) = beside_nose(&down, d + run) {
+                let r = down.place(d + run, x * down.layout_sign(d + run), 0.);
+                let off = |q: crate::course::Frame| (q.x - r.x).hypot(q.z - r.z);
+                let near = (-200..=200).map(|i| off(five.place(at + f64::from(i) * 0.02, 0., 0.))).fold(f64::INFINITY, f64::min);
+                assert!(near < 0.03, "{run}: line 5 is {near} m away from its place beside the branch");
+            }
             let grown = leaving_by(&five, at + 1.) - w;
             // 두 점열을 따로 다듬어 처음 몇 m에서는 몇 mm 오갈 수 있다.
             assert!((-0.01..0.25).contains(&grown), "{run}: {grown}");
@@ -793,6 +827,26 @@ mod tests {
         // 건넘선을 지나면 저마다의 선로다.
         let down = &db.trunk("Kj")[0];
         assert!(gap_at(down, 40.).abs() < 0.05 && gap_at(down, 130.) > 3.);
+    }
+
+    /// 발곡의 건넘선 옆에서도 곧은 두 선로가 이어지고, 어느 열차에서나 같은 줄기가 셋을 그린다.
+    #[test]
+    fn the_two_roads_run_on_beside_the_crossover_at_balgok() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        let [branch, back] = db.trunk("Kj");
+        for past in [60., 70., 80., 90., 100.] {
+            for c in [&branch, &back] {
+                let d = c.stations.iter().find(|s| s.stop.code == "U110").unwrap().d + past * c.dir;
+                assert!(crate::scene::way::laid(c, d), "{} {past} m: 줄기가 이 선로를 그리지 않는다", c.dir);
+            }
+            let d = branch.stations.iter().find(|s| s.stop.code == "U110").unwrap().d + past;
+            let (trunk, at, own) = crate::seoul::trunk::beside_view(&branch, d).unwrap();
+            let (gap, cross) = (gap_at(trunk, at), balgok_cross(trunk, at).unwrap());
+            println!("발곡 {past} m: 두 선로 {gap:.2} m, 건넘선 {cross:.2} m");
+            assert!(gap > 3. && (cross - own).abs() < 0.001 && cross > -0.001 && cross < gap + 0.001);
+            assert!(balgok_cross(&branch, d).unwrap().abs() < 0.001);
+        }
     }
 
     /// 수서~동탄의 역에서 고속열차의 두 본선은 분기기에서 꺾이지 않고 GTX만 갈라진다.

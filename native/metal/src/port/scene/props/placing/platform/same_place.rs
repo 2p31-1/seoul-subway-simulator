@@ -208,6 +208,9 @@ fn same(lines: &[&str], part: fn(&str) -> bool, on: bool, least: [usize; 2]) {
         }
     }
     println!("{lines:?} on the shared map {on}: {} stations, {held} things held against others", met.len());
+    // 모두 한 지도를 쓰면 역마다 모형이 하나라 견줄 짝이 없다.
+    let shared = models.values().flatten().all(|m| m.0);
+    let least = [least[0], if shared { 0 } else { least[1] }];
     assert!(met.len() >= least[0] && held >= least[1], "{lines:?}: {} stations, {held} things", met.len());
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
@@ -270,8 +273,8 @@ fn at_columns(c: &Arc<Course>, code: &str, db: &Arc<Database>, kit: &Arc<Surface
     (list, within)
 }
 /// Seongsu: the trains of the branch stop at the outer faces of the two islands of the loop,
-/// 99 m from the middle, and draw the part of the islands beside them as a model of their own,
-/// also on the shared map (`own_stops`). On that part stands what the loop has there, and
+/// 99 m from the middle or, on the shared map, in the middle, and draw the part of the islands
+/// beside them as a model of their own, also on the shared map (`own_stops`). On that part stands what the loop has there, and
 /// nothing else.
 #[test]
 fn the_branch_at_seongsu_sees_the_things_of_the_islands_of_line_2() {

@@ -26,7 +26,11 @@ pub fn journey(sim: &Simulation) -> trip::Journey {
         d: p.d,
         door_side: if course.door_side(&p.track) > 0. { 1 } else { -1 },
         code: p.stop.code.clone(),
-        depth: p.platform_depth,
+        depth: p.platform_depth.map(|depth| {
+            // 역의 자료는 기준 선로의 것이다. 구일처럼 두 선로의 높이가 다른 역에서는 이 열차가 서는 선로로 잰다.
+            let own = p.ground.map_or(depth, |ground| ground - course.frame(p.d).y);
+            if (own - depth).abs() > 0.5 { own } else { depth }
+        }),
         level: course.frame(p.d).y,
     });
     let service = sim.plan.service.as_ref().map(|s| trip::Service {

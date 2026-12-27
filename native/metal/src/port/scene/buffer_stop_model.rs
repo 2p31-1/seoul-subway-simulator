@@ -1,9 +1,12 @@
 //! `src/scene/buffer-stop-model.ts`.
 use super::buffer_stop::BufferSite;
+use super::catenary::dead_end;
 use super::geometry::{Batch, WHITE};
+use super::props::placing::incheon_stop;
 use crate::canvas::{canvas_map, css};
 use crate::js::PI;
 use crate::material::{Mat, mat};
+use crate::seoul::map::l1::seoul_bay;
 
 // Common visual model. SR 도시철도 시스템 일반, fig. 6-11(g) and
 // table 8-14: four black wedges on a 400 mm white end-of-track board.
@@ -79,6 +82,12 @@ pub fn stop(b: &Batch, d: f64, x: f64, dir: f64) {
 
 pub fn end_of_track(b: &Batch, site: BufferSite, gap: f64) {
     let BufferSite { face, dir } = site;
+    if seoul_bay(&b.course).is_some() {
+        // 선로 하나가 지상에서 끝난다. 실제 차막이의 꼴은 보지 못해, 코레일의 다른 끝에서 본 자갈 무더기로 추정한다.
+        incheon_stop(b, face, 0., dir);
+        dead_end(b, face + dir * 2.4, dir);
+        return;
+    }
     stop(b, face, 0., dir);
     stop(b, face, gap, dir);
     let back = face + dir * 2.4;

@@ -4,7 +4,7 @@
 //! Seen in the photographs named below. Sizes are estimates against the drink machines
 //! beside them, and all have the width of those: on site the slim one is narrower and the
 //! one for snacks wider. No lettering, the tones of the goods are arbitrary.
-use super::super::add_detail;
+use super::super::{add_detail, verge::ranged};
 use super::lamps::{ALARM, GOODS};
 use crate::material::Mat;
 use crate::scene::geometry::Batch;
@@ -33,7 +33,9 @@ pub(crate) const YELLOW: u32 = 0xdcab26;
 const PALE: u32 = 0xe4e6e4;
 
 /// The front of a machine whose body `vendors` has drawn. `d` is its middle and `x` its
-/// front. From afar the large faces are left, the small parts come in two steps.
+/// front. The small parts come in two steps. From 80 m on, the large faces are left with the
+/// light of the small ones. Each step gives as much light as the one before, mixed as light,
+/// or a machine would grow dark at night as the train passes.
 pub(crate) fn front(b: &Batch, [d, x]: [f64; 2], f: f64, s: f64, kind: u32, color: u32) {
     // `u` is metres to the right for somebody before it.
     let part = |b: &Batch, mat: Mat, out: f64, [u, y]: [f64; 2], [wide, high]: [f64; 2], color: u32| {
@@ -42,6 +44,7 @@ pub(crate) fn front(b: &Batch, [d, x]: [f64; 2], f: f64, s: f64, kind: u32, colo
     let face = |mat: Mat, at: [f64; 2], size: [f64; 2], color: u32| part(b, mat, 0.005, at, size, color);
     let over = |mat: Mat, at: [f64; 2], size: [f64; 2], color: u32| part(b, mat, 0.012, at, size, color);
     let detail = |build: &dyn Fn(&Batch, Lod)| add_detail(b, b.coord(d, x, f + 0.93), "Platform machine", |b, lod| build(b, lod));
+    let afar = |build: &dyn Fn(&Batch)| ranged(b, b.coord(d, x, f + 0.93), "Platform machine", [80., f64::INFINITY], |b| build(b));
     match kind {
         SLIM => {
             let [picture, tone, below] = match color {
@@ -52,13 +55,19 @@ pub(crate) fn front(b: &Batch, [d, x]: [f64; 2], f: f64, s: f64, kind: u32, colo
             face(GOODS, [-0.15, 1.24], [0.68, 1.0], picture);
             face(Mat::RUBBER, [0.36, 1.29], [0.17, 0.86], 0x16181a);
             face(Mat::RUBBER, [-0.15, 0.6], [0.36, 0.2], 0x22262a);
+            let large = |b: &Batch| part(b, GOODS, 0.018, [-0.15, 1.5], [0.6, 0.34], tone);
+            let keys = |b: &Batch| part(b, GOODS, 0.018, [0.36, 1.33], [0.1, 0.7], 0xd0d2d2);
+            afar(&|b| {
+                large(b);
+                keys(b);
+            });
             detail(&|b, lod| {
-                part(b, GOODS, 0.018, [-0.15, 1.5], [0.6, 0.34], tone);
+                large(b);
                 part(b, Mat::PAINT, 0.004, [-0.15, 0.27], [0.68, 0.38], below);
                 part(b, GOODS, 0.018, [0.36, 0.9], [0.09, 0.035], ALARM);
                 part(b, Mat::PAINT, 0.018, [0.36, 0.76], [0.13, 0.1], 0xc8641f);
                 if lod != Lod::Near {
-                    return part(b, GOODS, 0.018, [0.36, 1.33], [0.1, 0.7], 0xb4b8ba);
+                    return keys(b);
                 }
                 for i in 0..10 {
                     part(b, GOODS, 0.018, [0.36, 1.0 + 0.073 * f64::from(i)], [0.11, 0.045], 0xf2f4f4);
@@ -73,13 +82,19 @@ pub(crate) fn front(b: &Batch, [d, x]: [f64; 2], f: f64, s: f64, kind: u32, colo
             face(Mat::RUBBER, [0.35, 1.35], [0.32, 0.8], 0x33383d);
             over(GOODS, [-0.18, 1.4], [0.42, 0.6], 0xa9cbd0);
             face(Mat::RUBBER, [-0.1, 0.62], [0.38, 0.3], 0x24282b);
+            // The keys, and the screen with its two glasses.
+            let melted = |b: &Batch| {
+                [1.21, 1.51].into_iter().for_each(|y| part(b, GOODS, 0.018, [0.35, y], [0.26, 0.17], 0xbfbeb7));
+                part(b, GOODS, 0.018, [-0.18, 1.4], [0.42, 0.6], 0x9bbec3);
+            };
+            afar(&melted);
             detail(&|b, lod| {
                 part(b, Mat::RUBBER, 0.005, [0., 0.87], [1.02, 0.13], 0x3c4146);
                 part(b, Mat::PAINT, 0.005, [-0.1, 0.24], [0.5, 0.38], 0x4a5058);
                 part(b, GOODS, 0.018, [0.06, 0.87], [0.09, 0.035], ALARM);
                 part(b, Mat::PAINT, 0.018, [0.36, 0.86], [0.18, 0.07], 0xc8641f);
                 if lod != Lod::Near {
-                    return [1.21, 1.51].into_iter().for_each(|y| part(b, GOODS, 0.018, [0.35, y], [0.26, 0.17], 0xaeb2b2));
+                    return melted(b);
                 }
                 for (row, y) in [1.17, 1.26, 1.46, 1.55].into_iter().enumerate() {
                     for i in 0..3 {
@@ -100,12 +115,13 @@ pub(crate) fn front(b: &Batch, [d, x]: [f64; 2], f: f64, s: f64, kind: u32, colo
             over(GOODS, [-0.12, 1.25], [0.64, 1.0], 0xdd8f4c);
             face(Mat::RUBBER, [0.42, 1.36], [0.2, 0.62], 0x3a3f44);
             face(Mat::STEEL, [-0.06, 0.34], [0.8, 0.22], 0x8b9093);
+            afar(&|b| part(b, GOODS, 0.018, [-0.12, 1.25], [0.64, 1.0], 0xe6b791));
             detail(&|b, lod| {
                 part(b, GOODS, 0.018, [-0.12, 1.71], [0.64, 0.08], 0xdce8ec);
                 part(b, Mat::PAINT, 0.018, [0.42, 1.27], [0.13, 0.12], 0xc8641f);
                 part(b, Mat::RUBBER, 0.018, [-0.06, 0.32], [0.7, 0.12], 0x2b3034);
                 if lod != Lod::Near {
-                    return (0..5).for_each(|i| part(b, GOODS, 0.018, [-0.12, 0.85 + 0.19 * f64::from(i)], [0.56, 0.1], 0xeab886));
+                    return (0..5).for_each(|i| part(b, GOODS, 0.018, [-0.12, 0.85 + 0.19 * f64::from(i)], [0.56, 0.1], 0xeecca8));
                 }
                 part(b, GOODS, 0.018, [0.42, 1.55], [0.11, 0.07], 0xb9c9cc);
                 for i in 0..20_u32 {
@@ -122,6 +138,7 @@ pub(crate) fn front(b: &Batch, [d, x]: [f64; 2], f: f64, s: f64, kind: u32, colo
             face(GOODS, [0.4, 1.62], [0.25, 0.24], 0xdfe6e8);
             face(Mat::PAINT, [0.4, 1.23], [0.25, 0.42], if color == PALE { 0x3f9a9c } else { 0xd3c93c });
             face(Mat::RUBBER, [0.4, 0.62], [0.25, 0.2], 0x24282b);
+            afar(&|b| part(b, GOODS, 0.018, [-0.13, 1.], [0.64, 1.09], 0x8d7f6e));
             detail(&|b, lod| {
                 // The lamp on the inner side.
                 part(b, GOODS, 0.018, [-0.505, 1.03], [0.025, 1.1], 0xf4f7f7);
@@ -129,7 +146,7 @@ pub(crate) fn front(b: &Batch, [d, x]: [f64; 2], f: f64, s: f64, kind: u32, colo
                 for row in 0..6_usize {
                     let y = 0.45 + 0.2 * row as f64;
                     if lod != Lod::Near {
-                        part(b, GOODS, 0.016, [-0.13, y + 0.05], [0.64, 0.09], [0x8a7f70, 0x7d8478][row % 2]);
+                        part(b, GOODS, 0.016, [-0.13, y + 0.05], [0.64, 0.09], [0xb29c81, 0xae9b81][row % 2]);
                         continue;
                     }
                     part(b, Mat::STEEL, 0.014, [-0.13, y - 0.02], [0.68, 0.016], 0x9ca2a5);
@@ -148,12 +165,16 @@ pub(crate) fn front(b: &Batch, [d, x]: [f64; 2], f: f64, s: f64, kind: u32, colo
 #[cfg(test)]
 mod tests {
     use super::super::clear::{Drawn, bars, drawn};
+    use super::super::lamps::CUPS;
+    use super::super::more::STORE;
     use super::super::seated::triangles_of;
-    use super::super::{PLACED, vending, vendors};
+    use super::super::{PLACED, ahead, island_vendors, vending, vendors};
     use super::*;
     use crate::course::Course;
+    use crate::geom::Vector3;
     use crate::js;
     use crate::material::{Surfaces, WEB_LOOK};
+    use crate::model::Model;
     use crate::scene::geometry::BoxCall;
     use crate::scene::station::Station;
     use crate::scene::turnout::platform_end;
@@ -213,6 +234,28 @@ mod tests {
         }
     }
 
+    /// Across an island a machine of any kind has the front of a drink machine, and only a
+    /// cupboard has a door.
+    #[test]
+    fn only_a_cupboard_has_a_door_across_an_island() {
+        let c = course(&data(), "Kc", 1.);
+        let kit = Surfaces::open();
+        let d = c.stations.iter().find(|s| s.stop.code == "K112").unwrap().d;
+        assert!(ahead("Kc", "K112").is_some());
+        let row = |paint: u32| {
+            let b = Batch::new(&c, &kit, "Machines");
+            island_vendors(&b, "K112", d, 0., 1., 1., &[paint], false, 1.);
+            let draws = b.finish().draws;
+            assert!(!draws.is_empty(), "{paint:x}");
+            draws.into_iter().map(|draw| (draw.material, draw.instances)).collect::<Vec<_>>()
+        };
+        let drinks = row(0xb4b8bb);
+        for kind in KINDS_EACH.into_iter().chain([CUPS]) {
+            assert!(row(kind | 0xb4b8bb) == drinks, "{kind:x}");
+        }
+        assert!(row(STORE | 0xb4b8bb) != drinks);
+    }
+
     /// Triangles that are always there, up to 25 m and up to 80 m.
     #[test]
     fn the_small_parts_go_with_the_distance() {
@@ -234,6 +277,64 @@ mod tests {
             assert!(always > 0 && always <= 100, "{kind:x}: {always} always");
             assert!(near > mid && near <= 620, "{kind:x}: {near} nearby");
             assert!(mid > 0 && mid <= 130, "{kind:x}: {mid} further off");
+        }
+    }
+    /// The light of a front as seen from before it at `away` metres, by colour. A grid of
+    /// 1 cm, of which each point has the part that stands out furthest.
+    fn glow(model: &Model, face: [Vector3; 3], away: f64) -> [f64; 3] {
+        let [at, along, out] = face;
+        let mut parts: Vec<(f64, [f64; 4], Option<[f64; 3]>)> = vec![];
+        for draw in model.draws.iter().filter(|r| r.range.is_none_or(|r| (r.near..r.far).contains(&away))) {
+            for i in &draw.instances {
+                let e = i.matrix().elements;
+                let on = |k: usize, v: Vector3| e[k] * v.x + e[k + 1] * v.y + e[k + 2] * v.z;
+                let from = Vector3 { x: e[12] - at.x, y: e[13] - at.y, z: e[14] - at.z };
+                let u = from.x * along.x + from.z * along.z;
+                let size = |v: Vector3| [0, 4, 8].map(|k| js::abs(on(k, v))).into_iter().sum::<f64>() / 2.;
+                let (wide, high) = (size(along), size(Vector3 { x: 0., y: 1., z: 0. }));
+                let front = from.x * out.x + from.z * out.z + size(out);
+                parts.push((front, [u - wide, u + wide, from.y - high, from.y + high], (draw.material == GOODS).then(|| i.color.map(f64::from))));
+            }
+        }
+        parts.sort_by(|p, q| q.0.total_cmp(&p.0));
+        let mut sum = [0.; 3];
+        for (i, j) in (0..120).flat_map(|i| (0..190).map(move |j| (i, j))) {
+            let (u, y) = ((f64::from(i) + 0.5) * 0.01 - 0.6, (f64::from(j) + 0.5) * 0.01);
+            let seen = parts.iter().find(|(_, [a, z, low, high], _)| u > *a && u < *z && y > *low && y < *high);
+            if let Some((_, _, Some(color))) = seen {
+                (0..3).for_each(|k| sum[k] += color[k] * 1e-4);
+            }
+        }
+        sum
+    }
+    /// The machines keep their light from step to step.
+    #[test]
+    fn they_shine_as_much_from_afar() {
+        if WEB_LOOK {
+            return;
+        }
+        let c = course(&data(), "K1", 1.);
+        let kit = Surfaces::open();
+        // Close to the origin of the map, where the coordinates keep the millimetres.
+        let st = c.stations.iter().min_by(|p, q| {
+            let [p, q] = [c.frame(p.d), c.frame(q.d)];
+            js::hypot(&[p.x, p.z]).total_cmp(&js::hypot(&[q.x, q.z]))
+        });
+        let d = st.unwrap().d;
+        for kind in [SLIM | 0xb4b8bb, SLIM | YELLOW, SLIM | 0xd0662a, ESPRESSO, TOUCH, SNACK | PALE, SNACK] {
+            let b = Batch::new(&c, &kit, "Machines");
+            front(&b, [d, 0.], 0., 1., kind & KINDS, kind & 0xffffff);
+            let at = b.coord(d, 0., 0.);
+            let way = |p: Vector3| Vector3 { x: p.x - at.x, y: 0., z: p.z - at.z };
+            let face = [at, way(b.coord(d + 1., 0., 0.)), way(b.coord(d, 1., 0.))];
+            let model = b.finish();
+            let [near, mid, far] = [10., 50., 120.].map(|away| glow(&model, face, away));
+            assert!(near.iter().sum::<f64>() > 0.3, "{kind:x}: {near:?}");
+            for (step, now) in [("mid", mid), ("far", far)] {
+                let most = near.iter().zip(&now).map(|(p, q)| js::abs(p - q)).fold(0., js::max);
+                let all = near.iter().sum::<f64>() / 3.;
+                assert!(most < all * 0.08, "{kind:x} {step}: {near:?} {now:?}");
+            }
         }
     }
     const KINDS_EACH: [u32; 4] = [SLIM, ESPRESSO, SNACK, TOUCH];

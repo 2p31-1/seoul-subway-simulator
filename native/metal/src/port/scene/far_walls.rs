@@ -20,6 +20,9 @@
 //!   to be 2 m apart both put it some 27 m from the camera, 17.5 m from the road to
 //!   Chuncheon, give or take 3 m. It begins where the mapped sidings leave room for it, 190 m
 //!   from the station. Its far end is an estimate.
+//! - Before the house of Wollong, from its platforms (25042): mint sheets under clear ones, right
+//!   behind the outermost of the mapped sidings (OSM 402356437 and 402356442 to 402356444), 3.2 m
+//!   from it. The photograph shows some 25 m beside the house. The rest is an estimate.
 use super::far_fence::level;
 use super::geometry::Batch;
 use super::rail_ground::rail_street;
@@ -41,7 +44,43 @@ const CHUNCHEON: [&str; 2] = ["춘천", "춘천"];
 const NET: &[[f64; 2]] =
     &[[65196.4, -35189.5], [65183.5, -35162.4], [65170.5, -35135.4], [65157.6, -35108.0], [65140.9, -35071.7], [65124.1, -35035.3]];
 const MANGU_LINE: [&str; 2] = ["광운대", "상봉"];
-const ROWS: [Row; 10] = [
+const ROWS: [Row; 11] = [
+    Row {
+        line: "Kc",
+        between: ["월롱", "월롱"],
+        style: "mintSlots",
+        points: &[
+            [-16378.2, -25682.7],
+            [-16382.5, -25671.5],
+            [-16386.9, -25660.3],
+            [-16391.5, -25649.2],
+            [-16396.1, -25638.1],
+            [-16399.9, -25626.7],
+            [-16403.6, -25615.3],
+            [-16414.7, -25581.0],
+            [-16425.7, -25546.7],
+            [-16436.7, -25512.5],
+            [-16447.7, -25478.2],
+            [-16455.1, -25455.3],
+            [-16458.4, -25443.8],
+            [-16460.9, -25432.0],
+            [-16462.8, -25420.0],
+            [-16464.9, -25408.1],
+            [-16467.2, -25396.2],
+            [-16469.9, -25384.5],
+            [-16472.9, -25372.9],
+            [-16476.3, -25361.3],
+            [-16479.8, -25349.9],
+            [-16490.9, -25315.6],
+            [-16498.4, -25292.8],
+            [-16505.4, -25269.8],
+            [-16512.3, -25246.9],
+            [-16515.2, -25235.2],
+            [-16517.6, -25223.4],
+            [-16520.1, -25211.6],
+            [-16522.9, -25199.9],
+        ],
+    },
     Row { line: "Kf", between: CHUNCHEON, style: "farFence", points: NET },
     Row { line: "KfG", between: CHUNCHEON, style: "farFence", points: NET },
     Row {
@@ -263,7 +302,8 @@ mod tests {
         let mut wrong: Vec<String> = vec![];
         // Line, whether on the shared map, number of walls, metres of them all, and the least and
         // greatest offset. The crossover of the shuttle lies elsewhere on the shared map.
-        let rows: [(&str, bool, usize, f64, [f64; 2]); 4] = [
+        let rows: [(&str, bool, usize, f64, [f64; 2]); 5] = [
+            ("Kc", true, 1_usize, 504.0_f64, [14.0_f64, 34.0_f64]),
             ("K1G", false, 2_usize, 472.0_f64, [11.0_f64, 30.0_f64]),
             ("K1G", true, 2_usize, 472.0_f64, [2.55_f64, 40.0_f64]),
             ("Kf", true, 4_usize, 1030.0_f64, [11.0_f64, 34.0_f64]),

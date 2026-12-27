@@ -4,6 +4,9 @@ use super::*;
 // 033의 rts-012·015를 바탕으로 하고, 올록볼록한 부분의 두께와 광학계 안쪽 치수는 추정했다.
 // 코끝에서 뒤로 가는 거리는 express.glsl의 d다. 유리는 이 겉면에서 12 mm 물린다.
 const OPTICS: [(f64, f64, f64, Finish, f64); 2] = [(0.963, 1.813, 0.078, FRONT, rgb(0xfff4dc)), (0.765, 1.748, 0.055, TAIL, rgb(0xff2a1c))];
+/// 전조등 유리 안쪽의 은빛 그릇.
+pub(super) const BOWL: Finish = finish(0.5, 0.1, 0., 0.);
+pub(super) const BOWL_TONE: u32 = 0xa3a8aa;
 pub(super) const PLEATS: [(f64, f64); 2] = [(0.016, 0.081), (0.103, 0.168)];
 
 pub(super) fn sections(from: f64, to: f64, coarse: bool) -> Vec<f64> {
@@ -61,10 +64,17 @@ fn upper_lamp(m: &CoachMesh) {
     }
 }
 
-/// 중·원경에서는 불투명한 유리면 앞에 반사판과 발광면만 남긴다. 점등은 기존 앞뒤 회로가 결정한다.
+/// 중·원경에서는 불투명한 유리면 앞에 은빛 바닥과 반사판, 발광면만 남긴다. 점등은 기존 앞뒤 회로가 결정한다.
 pub(super) fn lamps_lod(m: &CoachMesh) {
     upper_lamp(m);
     for s in SIDES {
+        // 가까이에서 유리 안으로 보이는 바닥과 같은 빛깔. 둘레에 남는 유리의 어두운 띠가 고무 테로 보인다.
+        let ring = |k: f64| (0..12).map(|i| lamp_at(s, -s * TAU * i as f64 / 12., k, 0.004)).collect::<Vec<_>>();
+        let (rim, half, centre) = (ring(0.94), ring(0.5), lamp_at(s, 0., 0., 0.004));
+        m.loft(BOWL, rgb(BOWL_TONE), &rim, &half, true);
+        for i in 0..12 {
+            m.tri(BOWL, rgb(BOWL_TONE), centre, half[i], half[(i + 1) % 12]);
+        }
         for lamp in OPTICS {
             optic(m, s, lamp, true);
         }
@@ -98,12 +108,16 @@ fn optic(m: &CoachMesh, s: f64, (x, y, r, f, c): (f64, f64, f64, Finish, f64), c
 
 // lampEye의 회전·늘림을 반대로 적용한다. 아래쪽이 좁고 위 바깥쪽으로 갈수록 넓어진다.
 fn lamp_edge(s: f64, t: f64) -> V {
+    lamp_at(s, t, 1., 0.003)
+}
+/// 그 둘레를 `k`배로 줄인 점. 겉면에서 `out`만큼 나온다.
+fn lamp_at(s: f64, t: f64, k: f64, out: f64) -> V {
     let u = 0.42 * js::cos(t);
     let v = 0.10 * u + (0.150 + 0.12 * u) * js::sin(t);
     let det = 0.940 * 0.940 + 0.342 * 0.342;
-    let x = 0.775 + (0.940 * u - 0.342 * v) / det;
-    let y = 1.745 + (0.342 * u + 0.940 * v) / det;
-    front(s * x, y, 0.003)
+    let x = 0.775 + k * (0.940 * u - 0.342 * v) / det;
+    let y = 1.745 + k * (0.342 * u + 0.940 * v) / det;
+    front(s * x, y, out)
 }
 
 pub(super) fn lamps_near(m: &CoachMesh) {

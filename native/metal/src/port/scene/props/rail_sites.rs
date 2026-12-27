@@ -222,6 +222,11 @@ fn fitted(b: &Batch, center: Vector3, name: &'static str, build: impl Fn(&Batch,
     }
 }
 
+/// What a listening test hears for these signs, with the way of the arrow.
+#[cfg(test)]
+pub(crate) const RAIL_DOWN: Mat = crate::material::mat("rail sign down");
+#[cfg(test)]
+pub(crate) const RAIL_UP: Mat = crate::material::mat("rail sign up");
 /// Hang a boarding sign with its middle at `x` and its top at `top` from the
 /// ceiling at `soffit`. Return false where this station has no such sign.
 #[allow(clippy::too_many_arguments)]
@@ -229,6 +234,8 @@ pub(crate) fn direction(b: &Batch, code: &str, down: bool, way: f64, d: f64, x: 
     if side(code, down).is_none() {
         return false;
     }
+    #[cfg(test)]
+    crate::scene::geometry::heard(if down { RAIL_DOWN } else { RAIL_UP }, [d, x, top, way, 0., 0.]);
     let p = b.coord(d, x, soffit);
     let yaw = b.frame(d).yaw;
     fitted(b, p, "Rail boarding signs", |b, lod| {

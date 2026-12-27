@@ -55,6 +55,7 @@ pub fn board(sim: &Simulation) -> BoardInput<'_> {
         target: sim.target,
         last: sim.last,
         round: sim.goes_round(),
+        eungam: sim.circuit() == Some("응암순환"),
         calls: &sim.calls,
         service: sim.plan.service.as_deref(),
         service_time: sim.service_time(),

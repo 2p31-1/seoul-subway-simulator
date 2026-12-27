@@ -5,7 +5,7 @@
 use super::*;
 
 /// 이음 1호차 발판. 상단은 의자 다리에, 넓어진 하단은 홈이 있는 발판에 물린다.
-fn footrest(m: &CoachMesh, shell: f64) {
+pub(super) fn footrest(m: &CoachMesh, shell: f64) {
     let section = |w: f64, y: f64, z: f64| [[-w, y, z - 0.012], [-w, y, z + 0.012], [w, y, z + 0.012], [w, y, z - 0.012]];
     let rings = [
         section(0.041, 0.292, 0.184),
@@ -90,7 +90,8 @@ fn pocket(m: &CoachMesh, shell: f64) {
 }
 
 /// 좌석마다 인스턴싱한다. 공용 등판의 높이별 깊이를 따라 화면 테와 성형 홈을 만든다.
-pub(super) fn chair(m: &CoachMesh, stock: &Stock, superior: bool, behind: impl Fn(f64, f64, f64) -> V) {
+/// `behind`는 등판 한가운데의 깊이, `around`는 양옆으로 휜 겉면을 따른다.
+pub(super) fn chair(m: &CoachMesh, stock: &Stock, superior: bool, behind: impl Fn(f64, f64, f64) -> V, around: impl Fn(f64, f64, f64) -> V) {
     debug_assert!(!stock.dragon);
     let shell = stock.shell;
     let edge = |w: f64, y: f64, d: f64| [behind(-w, y, d), behind(w, y, d)];
@@ -108,26 +109,33 @@ pub(super) fn chair(m: &CoachMesh, stock: &Stock, superior: bool, behind: impl F
             true,
         );
     } else {
+        // 넓은 판은 등판의 굽음을 따라 네 폭으로 나눈다. 한 장으로 이으면 가장자리가 등판에서 뜬다.
+        let bent = |[w, y, d]: V, [q, h, e]: V, k: f64| {
+            for pair in [-1., -0.75, 0., 0.75, 1.].windows(2) {
+                let [a, b] = [pair[0], pair[1]];
+                band([around(a * w, y, d), around(b * w, y, d)], [around(a * q, h, e), around(b * q, h, e)], k);
+            }
+        };
         // 접상의 위쪽. 넓은 면에서 좁은 수납 입구로 갈수록 옆 빗면이 깊어진다.
         let levels = [(0.900, 0.108, 0.118), (0.937, 0.130, 0.145), (1.060, 0.144, 0.159), (1.118, 0.141, 0.156)];
         for pair in levels.windows(2) {
             let [(a, u, v), (b, w, t)] = [pair[0], pair[1]];
-            band(edge(u, a, 0.004), edge(w, b, 0.004), 0.87);
+            bent([u, a, 0.004], [w, b, 0.004], 0.87);
             for s in SIDES {
                 m.quad(
                     indoor(0.45),
                     tint(shell, 0.96),
-                    behind(s * u, a, 0.004),
-                    behind(s * v, a, 0.014),
-                    behind(s * t, b, 0.014),
-                    behind(s * w, b, 0.004),
+                    around(s * u, a, 0.004),
+                    around(s * v, a, 0.014),
+                    around(s * t, b, 0.014),
+                    around(s * w, b, 0.004),
                     None,
                     None,
                     None,
                 );
             }
         }
-        band(edge(0.141, 1.118, 0.004), edge(0.156, 1.133, 0.014), 0.76);
+        bent([0.141, 1.118, 0.004], [0.156, 1.133, 0.014], 0.76);
         band(edge(0.105, 0.896, 0.018), edge(0.116, 0.907, 0.013), 1.12);
         band(edge(0.120, 0.674, 0.016), edge(0.117, 0.681, 0.021), 1.08);
         band(edge(0.117, 0.681, 0.021), edge(0.116, 0.693, 0.016), 0.52);
@@ -135,7 +143,7 @@ pub(super) fn chair(m: &CoachMesh, stock: &Stock, superior: bool, behind: impl F
 }
 
 /// 팔걸이 앞(-z) 또는 충전함 뒤(+z)를 향한 원형 콘센트.
-fn socket(m: &CoachMesh, [x, y, z]: V, d: f64) {
+pub(super) fn socket(m: &CoachMesh, [x, y, z]: V, d: f64) {
     for (r, h, c) in [(0.021, 0., FRAMES), (0.017, 0.002, BLACK)] {
         let rim: [V; 8] = std::array::from_fn(|i| {
             let a = TAU * i as f64 / 8.;
@@ -229,7 +237,7 @@ fn rack(m: &CoachMesh, car: Coach) {
 }
 
 /// 맑은 자동문. 가운데는 비워 기존 반투명 사각 띠와 건너편 승강대가 보인다.
-fn reflections(glass: &CoachMesh, car: Coach) {
+pub(super) fn reflections(glass: &CoachMesh, car: Coach) {
     let [a, b] = car.room();
     for (z, d) in [(a, 1.), (b, -1.)] {
         if car.cab && d > 0. {
@@ -279,7 +287,7 @@ mod tests {
             }
             // 분기별 추가 메시만 따로 세어 인스턴싱 전 예산을 확인한다.
             let extra = mesh();
-            super::chair(&extra, &EUM, superior, |x, y, u| [x, y, 0.35 + u]);
+            super::chair(&extra, &EUM, superior, |x, y, u| [x, y, 0.35 + u], |x, y, u| [x, y, 0.35 + u]);
             let g = extra.take().body;
             let limit = if superior { 240 } else { 110 };
             assert!(!g.indices.is_empty() && g.indices.len() / 3 <= limit);
