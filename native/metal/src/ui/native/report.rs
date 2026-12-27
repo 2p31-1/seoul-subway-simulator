@@ -241,7 +241,7 @@ mod tests {
         for kind in Kind::ALL {
             assert!(here.iter().all(|word| kind.note().contains(word)), "{}", kind.note());
         }
-        let device = ["기기 모델", "운영체제", "소리 상태"];
+        let device = ["기기 모델", "운영체제", "소리(", "음량", "재생 상태", "음성 수", "출력 장치", "중단 기록"];
         assert!(device.iter().all(|word| Kind::Problem.note().contains(word)));
         assert!(!device.iter().any(|word| Kind::Improvement.note().contains(word)));
     }
