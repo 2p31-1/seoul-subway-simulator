@@ -16,7 +16,7 @@ fn lead(name: &'static str) -> (&'static str, Pane, Arms) {
 }
 /// The leading car of every train of the network.
 fn leads() -> Vec<(&'static str, Pane, Arms)> {
-    let more = ["K1 312014", "K1 311047", "K1 5111", "K5 5001"];
+    let more = ["K1 312014", "K1 311047", "K1 5111", "K5 5001", "KeX"];
     // Branches run the trains of their line.
     let mut list: Vec<&'static str> = ROUTES.iter().map(|r| r.0).collect();
     list.dedup_by_key(|code| get_train_spec(code, None).code);
@@ -202,7 +202,7 @@ const PARKED: [(&str, usize, f64, [f64; 2]); 24] = [
     ("Kg", 2, 0., [0.5, 0.85]),
     ("Kh", 2, 0., [0.3, 0.75]),
     ("Ki", 2, 0., [0.4, 0.7]),
-    ("Kk", 1, 1., [0.6, 0.9]),
+    ("Kk", 1, 1., [0.55, 0.8]),
     ("Km", 1, -1., [0.5, 0.85]),
     ("Ko", 1, 1., [0.7, 0.95]),
 ];
