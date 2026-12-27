@@ -6,6 +6,7 @@
 use super::geometry::{Batch, P, Sweep, random};
 use super::guro_junction::DRY;
 use super::mapped_roads::mapped_axes;
+use super::open_bank::parting_at;
 use super::platform_bed::{lay, roads};
 use super::stations::neighbour::{Neighbour, neighbour_roads};
 use super::turnout::platform_end;
@@ -56,7 +57,9 @@ fn pairs(c: &Course, a: f64, z: f64, near: &[Neighbour]) -> Vec<[usize; 2]> {
             x - l > 2. * UNDER + 0.1 && x - l < WIDEST && js::abs(high - low) < 0.3 && !crossed
         })
     };
-    order.windows(2).filter(|p| level(p)).map(|p| [p[0], p[1]]).collect()
+    // 오목천에서 사리까지는 두 본선 사이가 모두 자갈이고 `gap_floor`가 깐다.
+    let mains = |p: &[usize]| parting_at(c, mid) && p[0].max(p[1]) == 1;
+    order.windows(2).filter(|p| level(p) && !mains(p)).map(|p| [p[0], p[1]]).collect()
 }
 /// 승강장의 바닥은 역이 깐다.
 pub fn loop_bed(b: &Batch, a: f64, z: f64) {

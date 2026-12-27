@@ -171,6 +171,121 @@ impl Loops {
 const OIDO_SHIFT: f64 = 28.;
 /// 오이도의 안쪽 두 가닥은 4.8 m 떨어져 있다. 구간의 보통 간격보다 이만큼 넓다.
 const OIDO_PAIR: f64 = 0.95;
+/// 오이도의 정왕 쪽. 4호선 하행의 기준 선형에서 잰 거리로, 열은 [역의 가운데에서 간 거리, 수인분당선 하행,
+/// 수인분당선 상행, 4호선 상행]이다. 기준 선형이 갈라지는 자리를 길게 다듬은 것이라, 본선에서 벌어지는 폭으로
+/// 셈하면 상행이 그 차이를 다 떠안아 반지름 157 m로 꺾인다. -270~-200 m는 OSM과 0.25 m 안이고, 승강장 끝까지는
+/// 역의 너비에 닿는 고른 호, 분기기 앞은 다듬은 값이다.
+const OIDO: [[f64; 4]; 24] = [
+    [-340., 0., 4.42, 4.42],
+    [-330., 0., 4.44, 4.44],
+    [-320., 0., 4.45, 4.45],
+    [-310., 0., 4.46, 4.47],
+    [-300., 0.04, 4.49, 4.58],
+    [-290., 0.17, 4.55, 4.86],
+    [-280., 0.5, 4.75, 5.42],
+    [-270., 0.96, 5.16, 6.27],
+    [-260., 1.52, 5.73, 7.45],
+    [-250., 2.18, 6.41, 8.91],
+    [-240., 2.94, 7.18, 10.57],
+    [-230., 3.78, 8.03, 12.25],
+    [-220., 4.66, 8.92, 13.99],
+    [-210., 5.56, 9.83, 15.74],
+    [-200., 6.45, 10.74, 17.48],
+    [-190., 7.27, 11.65, 19.15],
+    [-180., 7.99, 12.46, 20.63],
+    [-170., 8.61, 13.18, 21.92],
+    [-160., 9.15, 13.78, 23.02],
+    [-150., 9.59, 14.28, 23.92],
+    [-140., 9.93, 14.68, 24.63],
+    [-130., 10.18, 14.96, 25.15],
+    [-120., 10.34, 15.14, 25.48],
+    [-110., 10.41, 15.22, 25.62],
+];
+/// 표에서 하행의 두 선로가 갈라지기 시작하는 자리.
+const OIDO_TOE: f64 = -310.;
+/// 오이도의 정왕 쪽에서 [`OIDO`]의 세 값과, 본선의 보통 간격에서 표로 옮겨 온 몫.
+fn oido(c: &Course, s: &Platform, d: f64) -> Option<([f64; 3], f64)> {
+    let out = (d - s.d) * c.dir;
+    let ends = OIDO[0][0]..=OIDO[OIDO.len() - 1][0];
+    if c.line.code != "K4" || s.stop.code != "456" || !ends.contains(&out) {
+        return None;
+    }
+    let read = |i: usize| curve(&OIDO.map(|r| [r[0], r[i]]), out);
+    Some(([read(1), read(2), read(3)], smoothstep(OIDO[0][0], -300., out)))
+}
+/// 표대로 두면 역의 너비에서 지도의 값으로 옮겨 가는 60 m가 짧거나 지도의 꺾인 점이 남아, 대피선이 반지름
+/// 230 m 아래로 급해지는 쪽. 승강장 옆에서 곧게 나와 두 호와 그 사이의 곧은 선으로 본선에 닿는다. 두 호는
+/// 반지름 260 m 위에서 표에 가장 가까운 값을 고른 것이라 지도의 자리와는 다르다(망포의 매탄권선 쪽이 가장 멀어 6 m쯤).
+struct Bend {
+    code: &'static str,
+    /// 하행의 앞쪽이 +1이다.
+    side: f64,
+    /// 두 대피선이 모두 본선에 닿은 자리. 역의 너비는 분기기의 끝을 물어 정해지므로 여기서 셈하지 않고 적어 둔다.
+    end: f64,
+    /// [하행 대피선, 상행 대피선]마다 [역의 가운데에서 꺾이기 시작하는 거리, 곧은 선의 각(rad), 첫 호의 반지름, 둘째 호의 반지름].
+    roads: [[f64; 4]; 2],
+}
+#[rustfmt::skip]
+const BENDS: [Bend; 30] = [
+    Bend { code: "444", side: -1., end: 262., roads: [[112., 0.09, 450., 260.], [140., 0.115, 260., 260.]] },
+    Bend { code: "444", side: 1., end: 242., roads: [[108., 0.115, 320., 260.], [116., 0.115, 260., 320.]] },
+    Bend { code: "448", side: -1., end: 243., roads: [[108., 0.095, 260., 320.], [108., 0.11, 260., 450.]] },
+    Bend { code: "448", side: 1., end: 273., roads: [[120., 0.085, 450., 320.], [128., 0.09, 320., 260.]] },
+    Bend { code: "453", side: -1., end: 332., roads: [[152., 0.08, 700., 260.], [132., 0.08, 700., 450.]] },
+    Bend { code: "453", side: 1., end: 284., roads: [[132., 0.09, 320., 260.], [108., 0.115, 260., 260.]] },
+    Bend { code: "454", side: -1., end: 364., roads: [[172., 0.08, 700., 260.], [180., 0.08, 700., 320.]] },
+    Bend { code: "454", side: 1., end: 252., roads: [[108., 0.115, 450., 320.], [116., 0.165, 450., 260.]] },
+    Bend { code: "K232", side: -1., end: 264., roads: [[68., 0.08, 700., 320.], [84., 0.09, 700., 260.]] },
+    Bend { code: "K232", side: 1., end: 256., roads: [[84., 0.1, 700., 260.], [92., 0.11, 700., 260.]] },
+    Bend { code: "K233", side: -1., end: 180., roads: [[68., 0.205, 260., 260.], [72., 0.205, 260., 260.]] },
+    Bend { code: "K233", side: 1., end: 271., roads: [[148., 0.13, 260., 320.], [104., 0.09, 700., 260.]] },
+    Bend { code: "K237", side: -1., end: 189., roads: [[68., 0.215, 260., 260.], [76., 0.215, 260., 260.]] },
+    Bend { code: "K237", side: 1., end: 209., roads: [[68., 0.13, 260., 450.], [96., 0.215, 260., 260.]] },
+    Bend { code: "K241", side: -1., end: 237., roads: [[124., 0.215, 260., 260.], [120., 0.195, 260., 260.]] },
+    Bend { code: "K241", side: 1., end: 181., roads: [[68., 0.215, 260., 260.], [68., 0.215, 260., 260.]] },
+    Bend { code: "K246", side: -1., end: 268., roads: [[88., 0.09, 700., 260.], [76., 0.08, 450., 450.]] },
+    Bend { code: "K246", side: 1., end: 304., roads: [[152., 0.1, 320., 260.], [92., 0.08, 700., 450.]] },
+    Bend { code: "K249", side: -1., end: 245., roads: [[68., 0.08, 450., 260.], [72., 0.1, 450., 260.]] },
+    Bend { code: "K249", side: 1., end: 244., roads: [[76., 0.095, 450., 260.], [72., 0.08, 320., 260.]] },
+    Bend { code: "K258", side: 1., end: 350., roads: [[208., 0.145, 700., 260.], [180., 0.1, 700., 260.]] },
+    Bend { code: "K260", side: -1., end: 199., roads: [[68., 0.11, 260., 450.], [68., 0.105, 260., 320.]] },
+    Bend { code: "K262", side: -1., end: 242., roads: [[108., 0.105, 260., 260.], [68., 0.09, 700., 260.]] },
+    Bend { code: "K262", side: 1., end: 241., roads: [[104., 0.105, 320., 260.], [68., 0.09, 700., 260.]] },
+    Bend { code: "K267", side: -1., end: 223., roads: [[76., 0.105, 700., 260.], [72., 0.085, 450., 320.]] },
+    Bend { code: "K267", side: 1., end: 223., roads: [[88., 0.12, 450., 260.], [68., 0.095, 700., 320.]] },
+    Bend { code: "A04", side: -1., end: 174., roads: [[68., 0.2, 260., 260.], [68., 0.2, 260., 260.]] },
+    Bend { code: "A04", side: 1., end: 174., roads: [[68., 0.2, 260., 260.], [68., 0.2, 260., 260.]] },
+    Bend { code: "A072", side: -1., end: 175., roads: [[68., 0.155, 260., 320.], [68., 0.15, 260., 320.]] },
+    Bend { code: "A072", side: 1., end: 174., roads: [[68., 0.19, 260., 260.], [68., 0.18, 260., 320.]] },
+];
+impl Bend {
+    fn at(s: &Platform, out: f64) -> Option<&'static Self> {
+        BENDS.iter().find(|b| b.code == s.stop.code && out * b.side > 0.)
+    }
+    /// 두 호가 끝나는 자리 셋: 첫 호의 끝, 둘째 호의 처음, 본선에 닿는 곳.
+    fn joints(&self, hall: f64, up: bool) -> [f64; 3] {
+        let [start, turn, near, far] = self.roads[up as usize];
+        let first = start + near * turn;
+        let second = first + js::max(0., hall / turn - (near + far) * turn / 2.);
+        [first, second, second + far * turn]
+    }
+    /// 가운데에서 `away`만큼 나간 자리에서 본선까지의 거리.
+    fn read(&self, hall: f64, up: bool, away: f64) -> f64 {
+        let [start, turn, near, far] = self.roads[up as usize];
+        let [first, second, toe] = self.joints(hall, up);
+        if away <= start {
+            hall
+        } else if away < first {
+            hall - (away - start) * (away - start) / (2. * near)
+        } else if away < second {
+            hall - near * turn * turn / 2. - (away - first) * turn
+        } else if away < toe {
+            (toe - away) * (toe - away) / (2. * far)
+        } else {
+            0.
+        }
+    }
+}
 /// 이 역의 표와, 표에 더할 거리.
 fn loops_at(c: &Course, s: &Platform) -> Option<(&'static Loops, f64)> {
     if c.line.code == "K4" && s.stop.code == "456" {
@@ -187,7 +302,13 @@ fn loop_width(c: &Course, s: &Platform, d: f64, up: bool) -> Option<f64> {
     if matches!(s.stop.code.as_str(), "449" | "456") && apart(c, s, d) {
         return None;
     }
+    if let Some(([down, far, gap], on)) = oido(c, s, d) {
+        return Some(if up { (gap - far) * on } else { down });
+    }
     let hall = js::abs(siding_at(c, s.d));
+    if let Some(bend) = Bend::at(s, (d - s.d) * c.dir) {
+        return Some(bend.read(hall, up, js::abs(d - s.d)));
+    }
     let away = js::abs(d - s.d) - platform_reach(c, s, d - s.d);
     Some(mix(hall, loops.read((d - s.d) * c.dir + shift, up as usize), smoothstep(5., 65., away)))
 }
@@ -372,34 +493,59 @@ const APART: [Apart; 8] = [
         ],
     },
     // 금정의 산본 쪽. 두 선로는 1호선 양쪽에서 저마다의 고가로 올라 산본 앞에서 만난다
-    // (OSM 943477893과 156815572, 943477894와 226702951).
+    // (OSM 943477893과 156815572, 943477894와 226702951). 지도의 꺾인 점은 상행이 반지름 230 m
+    // 위가 되게 고르게 이었고, 지도에서 최대 1.2 m 떨어진다. 표는 역의 너비가 곧은 곳에서
+    // 시작해야 한다. 승강장 밖에서 시작하면 이미 줄어든 간격과 섞여 상행이 안쪽으로 꺾였다가 나온다.
     Apart {
         line: "K4",
         code: "443",
         points: &[
-            [120., 37.4],
+            [50., 36.57],
+            [115., 36.6],
+            [170., 37.15],
             [220., 37.5],
             [300., 37.2],
-            [340., 36.7],
-            [380., 38.],
-            [420., 47.4],
-            [460., 59.2],
-            [500., 70.1],
-            [540., 80.],
-            [580., 83.2],
-            [620., 82.6],
-            [660., 79.4],
-            [700., 74.],
-            [740., 69.8],
-            [780., 64.],
-            [820., 55.8],
-            [860., 47.8],
-            [900., 38.5],
-            [940., 27.3],
-            [980., 15.8],
-            [1020., 7.4],
-            [1060., 5.1],
-            [1120., 5.],
+            [330., 36.74],
+            [350., 36.77],
+            [370., 37.69],
+            [390., 40.05],
+            [410., 44.07],
+            [430., 49.49],
+            [450., 55.72],
+            [470., 62.1],
+            [490., 68.08],
+            [510., 73.27],
+            [530., 77.42],
+            [550., 80.42],
+            [570., 82.27],
+            [590., 83.08],
+            [610., 82.95],
+            [630., 82.03],
+            [650., 80.48],
+            [670., 78.46],
+            [690., 76.15],
+            [710., 73.63],
+            [730., 70.97],
+            [750., 68.15],
+            [770., 65.1],
+            [790., 61.8],
+            [810., 58.18],
+            [830., 54.25],
+            [850., 49.99],
+            [870., 45.39],
+            [890., 40.44],
+            [910., 35.18],
+            [930., 29.68],
+            [950., 24.14],
+            [970., 18.81],
+            [990., 14.05],
+            [1010., 10.17],
+            [1030., 7.36],
+            [1050., 5.62],
+            [1070., 4.79],
+            [1090., 4.56],
+            [1110., 4.62],
+            [1130., 4.73],
         ],
     },
     // 한대앞의 사리 쪽. 4호선의 두 선로가 가운데를 지난다(OSM 833822496, 700350356).
@@ -487,6 +633,9 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         // 달월 쪽에서 간격이 줄면 여기서 재는 수인분당선의 상행이 하행을 가로지른다.
         if apart(c, s, d) {
             return gap_at(c, s.d);
+        }
+        if let Some(([.., gap], on)) = oido(c, s, d) {
+            return mix(own - 2. * siding_at(c, d), gap, on);
         }
         // 4호선은 바깥 두 가닥이다. 상행 쪽의 폭은 따로 잰 값이다.
         let down = siding_at(c, d);
@@ -587,6 +736,12 @@ pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64) -> f64 {
     if let Some(end) = parallel(c, s, s.d + side) {
         return s.d + side * end;
     }
+    if c.line.code == "K4" && s.stop.code == "456" && side * c.dir < 0. {
+        return s.d - side * OIDO_TOE;
+    }
+    if let Some(bend) = Bend::at(s, side * c.dir).filter(|_| loops_at(c, s).is_some()) {
+        return s.d + side * bend.end;
+    }
     if let Some((loops, shift)) = loops_at(c, s) {
         return s.d + side * (loops.end(side * c.dir) - side * c.dir * shift);
     }
@@ -669,6 +824,46 @@ mod tests {
                 assert!((8. ..15.5).contains(&loops.read(0., side)), "{code}");
                 let most = (-200..200).map(|t| (loops.read(t as f64 + 1., side) - loops.read(t as f64, side)).abs()).fold(0., f64::max);
                 assert!(most < 0.26, "{code}: {most}");
+            }
+        }
+    }
+    /// 적어 둔 끝이 두 호가 본선에 닿는 자리와 맞는다.
+    #[test]
+    fn the_bends_end_where_they_say() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        for bend in &BENDS {
+            let [c, _] = db.trunk(if bend.code.starts_with('4') { "K4" } else if bend.code.starts_with('K') { "Kd" } else { "Ke" });
+            let s = c.stations.iter().find(|s| s.stop.code == bend.code).unwrap();
+            let hall = siding_at(&c, s.d).abs();
+            let toe = [false, true].map(|up| bend.joints(hall, up)[2]).into_iter().fold(0., f64::max);
+            assert!((0. ..1.5).contains(&(bend.end - toe)), "{} {}: {} {toe}", bend.code, bend.side, bend.end);
+        }
+    }
+    /// 승강장에 드는 선로가 급하게 꺾이지 않는다. 반지름은 앞뒤 10 m의 방향에서 잰다.
+    #[test]
+    fn the_roads_into_the_islands_bend_gently() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        type Road = fn(&Course, f64) -> f64;
+        let all: &[(&str, Road)] = &[("하행 옆", siding_at), ("상행 옆", far_siding_at), ("상행", gap_at)];
+        let own = [("443", 40, 330, &all[2..], 400.), ("443", 330, 1100, &all[2..], 210.), ("456", -330, -60, all, 400.)];
+        let bends = BENDS.iter().map(|b| if b.side > 0. { (b.code, 0, 380, &all[..2], 210.) } else { (b.code, -380, 0, &all[..2], 210.) });
+        for (code, from, to, roads, least) in own.into_iter().chain(bends) {
+            let [c, _] = db.trunk(if code.starts_with('4') { "K4" } else if code.starts_with('K') { "Kd" } else { "Ke" });
+            let s = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+            for (name, road) in roads {
+                let at = |t: i32| {
+                    let d = s.d + t as f64;
+                    c.place(d, road(&c, d) * c.layout_sign(d), 0.)
+                };
+                let (most, spot) = (from..=to).step_by(5).fold((0f64, 0), |best, t| {
+                    let [a, b, z] = [at(t - 10), at(t), at(t + 10)];
+                    let turn = ((z.z - b.z).atan2(z.x - b.x) - (b.z - a.z).atan2(b.x - a.x)).sin().abs() / (b.x - a.x).hypot(b.z - a.z);
+                    if turn > best.0 { (turn, t) } else { best }
+                });
+                println!("{} {name}: 가장 급한 곳 R {:.0} m, {spot:+} m", s.stop.name, 1. / most);
+                assert!(most < 1. / least, "{} {name} {spot}: R {:.0}", s.stop.name, 1. / most);
             }
         }
     }

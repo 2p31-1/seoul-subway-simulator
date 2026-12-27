@@ -138,6 +138,7 @@ pub mod land;
 pub mod lane_station;
 pub mod line1_lineside;
 pub mod line_signs;
+pub mod deck_bed;
 pub mod loop_bed;
 pub mod loop_rows;
 pub mod magok;

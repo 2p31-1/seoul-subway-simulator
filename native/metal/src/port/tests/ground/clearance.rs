@@ -625,6 +625,15 @@ impl<'a> Ride<'a> {
                 // A road far away can bend within the 4 cm between the cuts, so more is allowed there.
                 let slant = 0.002 * r[0].abs();
                 // A road that forks here starts beside a rail which itself runs on.
+                // Where a blade leaves its stock rail the two heads touch on one side of the cut and
+                // count as one rail in the middle of them, and on the other side they are just apart.
+                let parted = |one: &[f64; 2], two: &[[f64; 2]]| {
+                    let pair = |p: &[f64; 2], q: &[f64; 2]| q[0] - p[0] < 0.08 && ((p[0] + q[0]) / 2. - one[0]).abs() < 0.015;
+                    two.windows(2).any(|w| pair(&w[0], &w[1]) && w.iter().all(|e| (e[1] - one[1]).abs() < 0.01))
+                };
+                if parted(old, &here) || parted(r, &before) {
+                    continue;
+                }
                 if off > 0.015 + slant && off < 0.5 && !here.iter().any(|o| o != r && (o[0] - old[0]).abs() < 0.015) {
                     self.out.step += 1;
                     if self.said.insert(format!("step {a:.0} {:.1}", r[0])) {

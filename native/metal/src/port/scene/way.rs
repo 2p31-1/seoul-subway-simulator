@@ -1490,17 +1490,23 @@ fn walled_ramp(b: &Batch, a: f64, z: f64, axis: Axis) {
 fn gap_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, open_bank: bool, built: bool) {
     // The slabs reach this far in from their roads, and the floor a little under them.
     const SLAB: f64 = 2.52;
+    // Just over the slabs. Between Omokcheon and Sari the gravel lies level from the sleepers
+    // to a narrow strip of grass at the edge (9Ea7jFvnkZQ 18-33, 57 and 66 s).
+    const BED: f64 = -0.32;
+    const SHOULDER: f64 = 2.2;
     let c = &*b.course;
     let shallow = [a, z].iter().any(|d| c.surface_level(*d) - c.frame(*d).y < 0.8);
     let (mut a, mut z) = (a, z);
     let shared = open_bank && one_bed(c, a, z, left, right);
     // Grass and shrubs grow between a main and its loop: w82nya1_t0c at 0 s. Only the two mains share a bed.
-    // The slab over there lies under the outer road. Without one the floor goes on to the ballast of the far main.
-    let bare = [a, z].iter().any(|d| js::abs(right(*d) - gap_at(c, *d)) > 0.02);
-    let far = |d: f64| gap_at(c, d) + if bare { SLAB - 1.3 } else { 0. };
+    // It covers the slabs too, from the ballast of the one main to that of the other.
+    let bed = shallow && !shared && open_bank;
+    let edges = [left, right];
+    let far = |d: f64| gap_at(c, d);
     let mains: [Axis; 2] = [&|_| 0., &far];
-    let [left, right] = if shallow && !shared && open_bank { mains } else { [left, right] };
-    let apart = |d: f64| right(d) - left(d) - 2. * SLAB;
+    let [left, right] = if bed { mains } else { edges };
+    let under = if bed { 1.25 } else { SLAB };
+    let apart = |d: f64| right(d) - left(d) - 2. * under;
     if shallow && !shared && (built || open_bank && !parting_at(c, (a + z) / 2.)) {
         return;
     }
@@ -1516,7 +1522,20 @@ fn gap_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, open_bank: bool
         return;
     }
     // 둑에서는 loop_fill의 자갈(-0.42) 밑에 깐다.
-    let top = if shallow && shared { -0.43 } else { -0.39 };
+    let top = match (bed, shallow && shared) {
+        (true, _) => BED,
+        (_, true) => -0.43,
+        _ => -0.39,
+    };
+    if bed {
+        // Outside the roads it goes on nearly to the strip or trough at the edge.
+        for (side, edge) in [(-1., edges[0]), (1., edges[1])] {
+            let [p, q] = if side < 0. { [-SHOULDER, -under] } else { [under, SHOULDER] };
+            let level = |d: f64, _: f64, y: f64| if side > 0. { y + c.beside(d) } else { y };
+            let form = Sweep { shift: Some(edge), height: Some(&level), ..Sweep::default() };
+            b.sweep_with(ballast(&b.kit), a, z, &[P(p, BED), P(q, BED)], 0xb9b2a4, 1.48, 2., form);
+        }
+    }
     let centre = |d: f64| (left(d) + right(d)) / 2.;
     let half = |d: f64| js::max(0.02, apart(d)) / 2. + 0.15;
     // 무늬는 늘이기 전의 너비로 깔리므로 가운데의 실제 너비를 쓴다.
@@ -1923,9 +1942,14 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         } else {
             slab();
             if !own_decks {
-                gap_floor(b, a, z, &left, &right, open_bank, deck || river_span || jungang);
+                // The bridges over the lanes there carry the same bed.
+                let bridge = deck && !river_span && c.line.code == "Kd" && parting_at(c, mid);
+                gap_floor(b, a, z, &left, &right, open_bank || bridge, (deck || river_span || jungang) && !bridge);
                 if open_bank {
                     loop_bed(b, a, z);
+                }
+                if deck && !river_span && !jungang {
+                    super::deck_bed::deck_bed(b, a, z);
                 }
             }
         }
