@@ -8550,6 +8550,12 @@
 {"id": "exit50-27", "route": "K7", "dir": 1, "station": "신대방삼거리", "view": "free", "size": [1440, 1080], "world": [-4529.8, 30.58, 7345.78, -4521.71, 29.48, 7341.88], "fov": 66, "tags": ["station", "exits"], "note": "신대방삼거리 4번 출구 앞, 지붕 open"},
 {"id": "exit50-28", "route": "Kg", "dir": 1, "station": "양재시민의숲", "view": "free", "size": [1440, 1080], "world": [5353.55, 21.69, 10605.35, 5351.18, 20.59, 10614.01], "fov": 66, "tags": ["station", "exits"], "note": "양재시민의숲 1번 출구 앞, 지붕 arch"},
 {"id": "exit50-29", "route": "Ka", "dir": 1, "station": "예술회관", "view": "free", "size": [1440, 1080], "world": [-24540.37, 27.44, 12882.08, -24532.12, 26.34, 12878.52], "fov": 66, "tags": ["station", "exits"], "note": "예술회관 9번 출구 앞, 지붕 glass"},
-{"id": "exit50-30", "route": "K4", "dir": 1, "station": "총신대입구", "view": "free", "size": [1440, 1080], "world": [409.8, 23.81, 8616.36, 405.72, 22.46, 8624.36], "fov": 66, "tags": ["station", "exits"], "note": "총신대입구 1번 출구 앞, 지붕 slab"}
+{"id": "exit50-30", "route": "K4", "dir": 1, "station": "총신대입구", "view": "free", "size": [1440, 1080], "world": [409.8, 23.81, 8616.36, 405.72, 22.46, 8624.36], "fov": 66, "tags": ["station", "exits"], "note": "총신대입구 1번 출구 앞, 지붕 slab"},
+{"id": "people-cny-wait", "route": "Kc", "dir": 1, "station": "청량리", "offset": 0, "view": "free", "spot": [-60, 31, 2.25], "yaw": 14, "pitch": -3, "time": "12:11", "trains": true, "tags": ["people", "people-cny"], "note": "무궁화호 1675를 기다리는 사람들"},
+{"id": "people-cny-bench", "route": "Kc", "dir": 1, "station": "청량리", "offset": 0, "view": "free", "spot": [-47, 33.4, 2.0], "yaw": -4, "pitch": -8, "time": "12:11", "trains": true, "tags": ["people", "people-cny"], "note": "의자에 앉아 기다리는 사람들"},
+{"id": "people-cny-board", "route": "Kc", "dir": 1, "station": "청량리", "offset": 0, "view": "free", "spot": [-52, 32, 2.25], "yaw": 20, "pitch": -3, "time": "12:12", "trains": true, "tags": ["people", "people-cny"], "note": "문이 열린 1675에 타는 사람들"},
+{"id": "people-cny-off", "route": "Kc", "dir": 1, "station": "청량리", "offset": 0, "view": "free", "spot": [-52, 34, 2.25], "yaw": -20, "pitch": -3, "time": "11:58", "trains": true, "tags": ["people", "people-cny"], "note": "종착한 이음 856에서 내리는 사람들"},
+{"id": "people-cny-ramp", "route": "Kc", "dir": 1, "station": "청량리", "offset": 0, "view": "free", "spot": [-22, 32.5, 2.25], "yaw": 0, "pitch": 4, "time": "11:59", "trains": true, "tags": ["people", "people-cny"], "note": "에스컬레이터로 오르내리는 사람들"},
+{"id": "people-cny-night", "route": "Kc", "dir": 1, "station": "청량리", "offset": 0, "view": "free", "spot": [-60, 31, 2.25], "yaw": 14, "pitch": -3, "time": "21:55", "trains": true, "tags": ["people", "people-cny"], "note": "밤, 1661을 기다리는 사람들"}
 ]
 }
