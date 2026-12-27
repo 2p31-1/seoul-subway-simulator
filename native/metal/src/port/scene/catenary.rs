@@ -527,7 +527,20 @@ pub fn aerial_down(b: &Batch, a: f64, z: f64, axis: Axis, meets: [Option<f64>; 2
             let q = point(b, &run, d);
             b.rod(Mat::BASE, p.shoe, q.shoe, CONTACT_R, COPPER, 2. * CONTACT_R);
             b.rod(Mat::BASE, p.high, q.high, MESSENGER_R, MESSENGER, 2. * MESSENGER_R);
-            b.rod(Mat::BASE, p.upper, q.upper, FEEDER_R, 0x474740, 2. * FEEDER_R);
+            if twin_feeder(&c, (previous + d) / 2.) {
+                let strand = |at: f64, q: &Point, x: f64| b.coord(at, q.p.feed + x, q.p.height);
+                let [l, r] = [-0.05, 0.05].map(|x| [strand(previous, &p, x), strand(d, &q, x)]);
+                for [start, end] in [l, r] {
+                    b.rod(Mat::BASE, start, end, FEEDER_R, 0x474740, 2. * FEEDER_R);
+                }
+                // 두 가닥을 묶는 물림쇠. 간격은 어림이다.
+                for t in [0.25, 0.75] {
+                    let on = |[start, end]: [Vector3; 2]| Vector3 { x: mix(start.x, end.x, t), y: mix(start.y, end.y, t), z: mix(start.z, end.z, t) };
+                    b.rod(Mat::BASE, on(l), on(r), 0.022, SHADE, 0.044);
+                }
+            } else {
+                b.rod(Mat::BASE, p.upper, q.upper, FEEDER_R, 0x474740, 2. * FEEDER_R);
+            }
             // The second, lower wire ends on the last single-line pole.
             if p.p.paired {
                 let start = b.coord(previous, p.p.return_x, p.p.return_y);
@@ -824,6 +837,11 @@ fn glaze(c: &Course, d: f64) -> u32 {
 fn low_voltage(c: &Course, d: f64) -> bool {
     let line = &*c.line.code;
     k_line(line, "2347") && !(line == "K4" && number(&c.nearest(d).stop.code) >= 435.)
+}
+/// 급전선이 물림쇠로 묶은 두 가닥인 곳. 강변(27345), 신답(138), 옥수(28045), 지축(55385)에서 보았고, 당산(177)은 한 가닥으로 보인다.
+fn twin_feeder(c: &Course, d: f64) -> bool {
+    let line = &*c.line.code;
+    !WEB_LOOK && (line.starts_with("K2") || line == "K3") && !matches!(&*c.nearest(d).stop.code, "237" | "238")
 }
 /// 가동 브래킷 한 벌. `root`는 기둥의 옆면, `ceiling`은 위 관이 넘지 못하는 높이다.
 ///
