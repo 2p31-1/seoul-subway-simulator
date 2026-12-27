@@ -19,6 +19,7 @@ use super::seoul_landmarks::{noryangjin_market, on_horizon};
 use super::stations::arex_hall_cheongna::cheongna_site;
 use super::stations::exit_walk::exit_walks;
 use super::stations::guil_house::{guil_house, guil_tile};
+use super::stations::line2_sindorim::{garden_front, garden_tile};
 use super::stations::street_lifts::street_lifts;
 use super::stations::line34_town::{has_line34_landmark, line34_landmarks};
 use super::stations::line78_town::{has_landmark, line78_landmarks};
@@ -231,6 +232,9 @@ impl City {
         line34_landmarks(&b.batch, land, k, mode);
         if guil_tile(k) {
             guil_house(&b.batch, land);
+        }
+        if garden_tile(k) {
+            garden_front(&b.batch, land);
         }
         if k == (-39, 20) {
             b.dangsan_street(land);

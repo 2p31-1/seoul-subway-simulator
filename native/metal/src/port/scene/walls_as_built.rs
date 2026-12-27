@@ -209,7 +209,10 @@ fn meant(c: &Course, run: &Barrier, side: f64, d: f64) -> bool {
     let (a, z) = (d - 1.0_f64, d + 1.0_f64);
     let whole = |parts: &[(f64, f64)]| parts.iter().map(|(u, v)| v - u).sum::<f64>() > z - a - 0.01_f64;
     let edge: f64 = outer_axis(c, d, side) + side * 2.83_f64;
+    // 성수 서쪽의 갈림 구조에서 지선의 장면은 본선의 표로 벽을 세운다(`screens_of_the_main`).
+    let of_the_main = c.line.code == "K2S" && crate::seoul::seongsu::seongsu_cell(c, a, z).is_some();
     !c.tunnel(d)
+        && !of_the_main
         && whole(&open_parts(c, [run.first, run.last], a, z, |d| stands_at(c, run, side, d).0))
         && opened(c, side, [a, z]).iter().map(|[u, v]| v - u).sum::<f64>() > z - a - 0.01_f64
         && !line_beside(c, d, edge)
@@ -229,9 +232,9 @@ struct Found {
     crossed: usize,
     faults: Vec<(f64, &'static str, f64, Fault)>,
 }
-fn ask(c: &Course, [a, z]: [f64; 2], model: &Model, found: &mut Found) {
+fn ask(c: &Course, [a, z]: [f64; 2], models: &[Model], found: &mut Found) {
     const STEP: f64 = 4.0;
-    let all = solid(model);
+    let all: Vec<Piece> = models.iter().flat_map(solid).collect();
     for run in barriers(c, a, z) {
         for side in sides(&run) {
             for d in js::through(run.a + 0.7_f64, run.z - 0.7_f64, STEP).filter(|d| meant(c, &run, side, *d)) {
@@ -302,7 +305,12 @@ fn check(line: &str, walled: bool) {
             last = cell;
             sections += 1;
             let before = found.faults.len();
-            ask(h, home.span(a, z), &track_section(&c, &kit, a, z).model, &mut found);
+            // A bay is drawn in one piece by the section that it starts in, so the first metres of
+            // this one may belong to the section before it, or after it on the way back.
+            let around = [(a - SECTION, a), (a, z), (z, (z + SECTION).min(c.length))];
+            let models: Vec<Model> =
+                around.into_iter().filter(|(u, v)| *u >= 0.0_f64 && v > u).map(|(u, v)| track_section(&c, &kit, u, v).model).collect();
+            ask(h, home.span(a, z), &models, &mut found);
             // One row for each fault of a wall in a section, with the first place of it.
             let mut rows: BTreeMap<(&str, &str, bool), (usize, f64, String)> = BTreeMap::new();
             for (d, style, side, (what, how)) in &found.faults[before..] {

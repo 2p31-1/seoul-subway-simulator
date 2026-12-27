@@ -113,7 +113,7 @@ pub fn at_entrance(x: f64, z: f64, radius: f64) -> bool {
             || super::stations::kw_ui::in_house(e, u, v, radius)
             || super::stations::maglev_exit::on_court(e, u, v, radius)
     });
-    inside || at_street_lift(x, z, radius) || at_viaduct_stairs(x, z, radius)
+    inside || at_street_lift(x, z, radius) || at_viaduct_stairs(x, z, radius) || super::stations::line2_frame::at_shoe_shops(x, z, radius) || super::stations::line2_sindorim::at_garden_front(x, z, radius)
 }
 /// 출구에서 곧장 걸어 나오는 길. 보도를 가로막는 지붕 달린 정류장은 여기에 세우지 않는다.
 pub fn before_entrance(x: f64, z: f64, radius: f64) -> bool {
@@ -224,7 +224,7 @@ pub fn threshold_if(land: &(impl Land + ?Sized), e: &Entry, dug: bool) -> Option
 }
 /// Entrances that other modules build whole.
 fn elsewhere(e: &Entry) -> bool {
-    yongdap_doors(e.station) || super::stations::house_doors_korail::own(e) || super::stations::house_doors_rest::own(e) || viaduct_stairs(e.station, e.exit) || bridge_flights(e.station, e.exit) || super::stations::maglev_exit::porch(e)
+    yongdap_doors(e.station) || super::stations::house_doors_korail::own(e) || super::stations::house_doors_rest::own(e) || viaduct_stairs(e.station, e.exit) || bridge_flights(e.station, e.exit) || super::stations::line2_sindorim::garden_door(e.station, e.exit) || super::stations::maglev_exit::porch(e)
 }
 /// Whether an entrance is built here, and not as a part of a station.
 pub fn opens(land: &(impl Land + ?Sized), line: &str, e: &Entry) -> bool {
