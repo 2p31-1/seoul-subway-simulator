@@ -538,6 +538,8 @@ fn nameplate(b: &Batch, st: &Platform) -> Mat {
 pub fn reversed(p: &[ProfilePoint]) -> Vec<ProfilePoint> {
     p.iter().rev().copied().collect()
 }
+/// Speckled granite, hardly redder than the grey slabs beside it (36423, 29347, 29351).
+const COURSE: u32 = if WEB_LOOK { 0x86695a } else { 0x7a6f67 };
 /// Tactile pads and dark stones behind the warning strip at each door. `width`
 /// is the depth of the platform and `well` the middle of its stairs, which go
 /// down the way `foot`.
@@ -588,8 +590,8 @@ pub fn u_line_marks(b: &Batch, doors: &[f64], edge: f64, s: f64, f: f64, width: 
         if !beside {
             strip(d, width - 2.2, end, 0x26282b);
         }
-        strip(d, 1.57, js::min(end, width - 2.2), 0x86695a);
-        strip(d, 0.3, 0.62, 0x86695a);
+        strip(d, 1.57, js::min(end, width - 2.2), COURSE);
+        strip(d, 0.3, 0.62, COURSE);
     }
     // The second row of studs lies at one door only, where the ribbed slabs to
     // the stairs begin (36423, 36441). The other doors have the stones alone

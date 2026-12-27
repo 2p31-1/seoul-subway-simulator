@@ -642,7 +642,7 @@ fn platform(&Section { b, st, labels, f, a, z, c, r, .. }: &Section, s: f64, kin
     }
     let well = mid + s * arex_belts::outward(&b.course, st, s > 0.);
     if let Some(belts) = arex_belts::belts(&b.course, st) {
-        arex_belts::descend(b, well, f, st.d, ceiling, labels, belts, true);
+        arex_belts::descend(b, well, f, st.d, ceiling, labels, belts, true, 1.);
         exit_board(b, st, well, s, f);
     } else {
         stairs(b, st, well, s, f);

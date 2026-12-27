@@ -7,14 +7,16 @@ use crate::material::WEB_LOOK;
 // a second one along the middle of the ceiling, timber slats between it and the
 // wall in front of the stairs (photographs 415, 6284, 6287, 123, 24386) and
 // orange fire cabinets. The southern section shares pale stone panels, and Guseong is lined with ribbed steel.
+// Its taupe wall is darker than the floor (6284, 6287, 28403), between the white of a name board
+// and the dado (2864). The dull stone is a warm grey (121, 123, 24386).
 const NORTH: Fit = Fit {
-    floor: 0xcbc8c2,
+    floor: if WEB_LOOK { 0xcbc8c2 } else { 0xb7b4ae },
     pads: true,
-    wall: 0xcfcac3,
+    wall: if WEB_LOOK { 0xcfcac3 } else { 0xa8a49e },
     panel: [1.5, 0.74],
     joint: Some(0x4d4b49),
     skirt: 0.1,
-    dado: Some((0.74, 0x9b9792)),
+    dado: Some((0.74, if WEB_LOOK { 0x9b9792 } else { 0x918d88 })),
     roof: 3.36,
     ceiling: 0xd9d9d6,
     lining: Some(0xeceae7),
@@ -50,10 +52,10 @@ pub fn gtx(code: &str) -> Option<Fit> {
         "X101" => NORTH,
         // Kintex: the ceiling stays white almost up to the stairs (photograph 122).
         "X102" => Fit { bands: STRIP, timber: Some((0xb39877, 8.4)), ..NORTH },
-        "X103" => Fit { timber: Some((0x8c6147, 16.)), ..NORTH },
+        "X103" => Fit { timber: Some((if WEB_LOOK { 0x8c6147 } else { 0x8a6b55 }, 16.)), ..NORTH },
         "X105" => Fit { bands: STRIP, ..NORTH },
         // Seoul Station: polished stone, two more rows of light over the queue.
-        "X106" => Fit { floor: 0xc4c1ba, timber: Some((0xa58d70, 8.4)), lights: &[(-2.8, Lamp::Line, 0.), (-1.2, Lamp::Cross, 2.4)], ..NORTH },
+        "X106" => Fit { floor: if WEB_LOOK { 0xc4c1ba } else { 0xbab7b0 }, timber: Some((0xa58d70, 8.4)), lights: &[(-2.8, Lamp::Line, 0.), (-1.2, Lamp::Cross, 2.4)], ..NORTH },
         // Suseo: one island shared by both directions, broad pale columns.
         // Yellow soles wait before the doors (video 6_cw6XyzUj0, 0 s).
         "X108" => Fit {

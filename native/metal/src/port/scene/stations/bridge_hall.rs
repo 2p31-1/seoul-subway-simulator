@@ -240,7 +240,8 @@ pub fn under_hall_reach(c: &Course, st: &Platform) -> Option<[f64; 2]> {
         return Some([js::min(at, to), js::max(at, to)]);
     }
     let open = !matches!(&*st.stop.code, "P139" | "K113") && below_concourse(st) && st.platform_depth? >= -8.;
-    (open && c.line.code.starts_with("K1")).then_some([st.d + 6.82, st.d + 33.82])
+    let ends = [6.82, 33.82].map(|u| st.d + stairs_way(c, st) * u);
+    (open && c.line.code.starts_with("K1")).then_some([js::min(ends[0], ends[1]), js::max(ends[0], ends[1])])
 }
 const FOOTING: u32 = 0xa9a7a0;
 /// Outside of the walls of the halls under the tracks.
@@ -283,7 +284,7 @@ pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, 
         for x in [l, (l + r) / 2., r] {
             let d = from + (to - from) * t;
             let p = c.place(d, x * c.layout_sign(d), hall.y);
-            let over = if stairs_back(st) {
+            let over = if hall.turn.is_some() {
                 // This hall runs the other way.
                 let q = hall.place(c, d, x, hall.y);
                 q.y - ground(q.x, q.z)

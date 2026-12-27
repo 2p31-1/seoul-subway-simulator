@@ -22,7 +22,7 @@ use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
-use crate::scene::platform_finish::GLOSS_PAVING;
+use crate::scene::platform_finish::{GLOSS_PAVING, OWN_GLOW};
 use crate::scene::signs::Signs;
 use crate::scene::spare_cars::car_centres;
 use crate::scene::station_survey::station_survey;
@@ -242,7 +242,7 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
         // The panels are 165 to 190 of 255 in #7272, #1977 and #6487. At 2.6 they
         // came out at 245 and lost their joints.
         let panel = tint(tile.unwrap_or(0xdad8d3), 1.6);
-        let pale = tint(detail.ceiling.or(survey.ceiling).unwrap_or(0xd0cecb), 0.86);
+        let pale = tint(detail.ceiling.or(survey.ceiling).unwrap_or(0xd0cecb), 0.86 * OWN_GLOW);
         let white = tint(0xe9e8e4, 3.1);
 
         // A lined wall from chainage offset t to v. Rows are .9 m high.

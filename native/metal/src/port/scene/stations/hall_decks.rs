@@ -2,7 +2,7 @@
 //! columns at Oryu-dong and Gaebong, pressed panels in two colours at Baegun,
 //! long bands round a disc of light at Bugae, coloured frames at Uiwang, fields
 //! of rings at Geumjeong, coloured panels among white ones at Osan and Seojeong-ri,
-//! brown boards at Cheongsan, hanging discs at Sungkyunkwan University, slats
+//! brown boards at Cheongsan, red and ochre panels between green bars at Dongam, hanging discs at Sungkyunkwan University, slats
 //! between lines of light at Tangjeong and a lit frame at Jeongok.
 //! Read from photographs. Rises, pitches and the places of the bands are estimates.
 use super::nine_ceiling::Room;
@@ -105,6 +105,8 @@ pub enum Deck {
     Slats,
     /// Jeongok: 29404, 31245.
     Cove,
+    /// Dongam: 33134, 30868, 35798, 29169.
+    Quilt,
 }
 /// Side of a panel, plain or pressed.
 pub const PANEL: f64 = 0.6;
@@ -121,6 +123,7 @@ pub fn deck(line: &str, id: &str) -> Option<Deck> {
         "P153" => Some(Deck::Discs),
         "P173" => Some(Deck::Slats),
         "100-2" => Some(Deck::Cove),
+        "154" if !crate::material::WEB_LOOK => Some(Deck::Quilt),
         _ => None,
     }
 }
@@ -182,6 +185,20 @@ pub fn fields(kind: Deck, room: &Room, lay: Lay) {
         }
         Deck::Clay => cells(room, lay, &|i, j| (if i % 8. < 2. && (j + js::floor(i / 8.) * 4.) % 8. < 2. { 0xb56a48 } else { 0xdad6cb }, true)),
         Deck::Boards => cells(room, lay, &|i, _| (if i % 14. < 11. { 0xaa8a70 } else { 0xe2e2de }, false)),
+        Deck::Quilt => {
+            // Green bars both ways, red and ochre panels in twos between them. How many
+            // panels lie between two bars is an estimate.
+            const EVERY: f64 = 5.;
+            cells(room, lay, &|i, j| {
+                let (p, q) = (i % EVERY, j % EVERY);
+                if p == EVERY - 1. || q == EVERY - 1. {
+                    (0x3f9a6e, false)
+                } else {
+                    let turn = js::floor(i / EVERY) + js::floor(j / EVERY);
+                    (if (js::floor(p / 2.) + js::floor(q / 2.) + turn) % 2. == 0. { 0xc4523c } else { 0xd3a35e }, true)
+                }
+            });
+        }
         Deck::Discs | Deck::Cove => lay([a, z], [left, right], 0xeeeeea, false),
         Deck::Slats => lay([a, z], [left, right], 0x141516, false),
         Deck::Bands => lay([a, z], [left, right], 0x93bcb7, false),
@@ -306,7 +323,7 @@ mod tests {
     /// No hole and no field twice, whatever the size of the hall.
     #[test]
     fn fields_cover_the_ceiling_once() {
-        for kind in [Deck::Pressed, Deck::Bands, Deck::Frames, Deck::Rings, Deck::Motley, Deck::Clay, Deck::Boards, Deck::Discs, Deck::Slats, Deck::Cove] {
+        for kind in [Deck::Pressed, Deck::Bands, Deck::Frames, Deck::Rings, Deck::Motley, Deck::Clay, Deck::Boards, Deck::Discs, Deck::Slats, Deck::Cove, Deck::Quilt] {
             for [w, long] in [[14.2, 31.3], [23.9, 47.], [9., 8.2]] {
                 let room = Room { left: -3., right: w - 3., a: 100., z: 100. + long, gate: 112., y: 0., top: 3., lane: 2. };
                 let area = std::cell::Cell::new(0.);

@@ -6,7 +6,7 @@ use crate::lines::Stop;
 use crate::material::{Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
-use crate::scene::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOARD, CEILING_BOSS, CEILING_PITCH, PAVING, PAVING_PITCH, Wall, ceiling_glow};
+use crate::scene::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOARD, CEILING_BOSS, CEILING_CUSHION, CEILING_PITCH, CUSHION_PITCH, PAVING, PAVING_PITCH, Wall, ceiling_glow};
 use crate::scene::station_survey::Lights;
 use crate::scene::stations::ceiling_cameras::eye_of;
 use crate::scene::stations::ceiling_props::{Aisle, ceiling_props};
@@ -244,6 +244,9 @@ pub enum Floor {
     Quarry,
     /// Seoul Station: bars of black and grey stone laid aslant in a basket weave.
     Weave,
+    /// Dull tiles of 0.2 m between dark joints, which take the colour laid
+    /// (18619, 20118, 4201).
+    Setts,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Form {
@@ -424,6 +427,8 @@ pub struct Form {
     pub boards: bool,
     /// A flat ceiling of pressed panels, each with a round boss.
     pub bosses: bool,
+    /// A flat ceiling of square panels with soft corners.
+    pub cushions: bool,
     /// Coloured trough with lamps in the ceiling along the rear wall.
     pub trough: Option<u32>,
     /// Light that a bright floor returns to a flat ceiling, as a factor.
@@ -653,6 +658,7 @@ impl Default for Form {
             slats: None,
             boards: false,
             bosses: false,
+            cushions: false,
             trough: None,
             bright: None,
             patches: None,
@@ -820,6 +826,7 @@ struct Row<'a> {
     slats: Option<&'a str>,
     boards: Option<bool>,
     bosses: Option<bool>,
+    cushions: Option<bool>,
     trough: Option<&'a str>,
     bright: Option<f64>,
     patches: Option<[&'a str; 2]>,
@@ -988,6 +995,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
             p.slats = hex(r.slats).or(p.slats);
             p.boards = r.boards.unwrap_or(p.boards);
             p.bosses = r.bosses.unwrap_or(p.bosses);
+            p.cushions = r.cushions.unwrap_or(p.cushions);
             p.trough = hex(r.trough).or(p.trough);
             p.bright = r.bright.or(p.bright);
             p.patches = r.patches.map(|p| p.map(|c| hex(Some(c)).unwrap())).or(p.patches);
@@ -1128,6 +1136,7 @@ impl Floor {
             Floor::Tilted => "floor-tilted",
             Floor::Quarry => "floor-quarry",
             Floor::Weave => "floor-weave",
+            Floor::Setts => "floor-setts",
         }
     }
     pub fn material(self) -> Mat {
@@ -1142,7 +1151,7 @@ impl Floor {
     /// tiles, take the colour laid.
     pub fn pitch(self) -> f64 {
         match self {
-            Floor::Checker | Floor::Octagon | Floor::Squares | Floor::Quarry => 1.6,
+            Floor::Checker | Floor::Octagon | Floor::Squares | Floor::Quarry | Floor::Setts => 1.6,
             Floor::Weave => 1.6 * js::sqrt(2.),
             Floor::Fan => 3.1,
             Floor::Clay => 2.4,
@@ -1163,6 +1172,7 @@ impl Floor {
             Floor::Checker | Floor::Squares => 0.28,
             Floor::Fan | Floor::Octagon => 0.7,
             Floor::Rosette => 0.36,
+            Floor::Setts => 0.62,
             _ => 0.45,
         }
     }
@@ -1215,6 +1225,17 @@ fn quarry(c: &Pen, rng: &Random) {
         for j in 0..8 {
             c.set_fill_style(hex(0xb0a28b + js::round(rng.next() * 14.) as u32 * 0x01_01_01));
             c.fill_rect(i as f64 * 64. + 1., j as f64 * 64. + 1., 62., 62.);
+        }
+    }
+}
+fn setts(c: &Pen, rng: &Random) {
+    c.set_fill_style(css("#67625c"));
+    c.fill_rect(0., 0., 512., 512.);
+    for i in 0..8 {
+        for j in 0..8 {
+            let v = js::round(228. + rng.next() * 16.) as u32;
+            c.set_fill_style(hex(v * 0x01_01_01));
+            c.fill_rect(i as f64 * 64. + 1.2, j as f64 * 64. + 1.2, 61.6, 61.6);
         }
     }
 }
@@ -1548,6 +1569,7 @@ pub fn form_materials(kit: &Surfaces, floor: Floor) {
                     Floor::Tilted => tilted(c, rng),
                     Floor::Quarry => quarry(c, rng),
                     Floor::Weave => weave(c),
+                    Floor::Setts => setts(c, rng),
                     Floor::Marble | Floor::Folded | Floor::Speckle | Floor::Grid | Floor::Fan => unreachable!("maps of their own"),
                 }
             });
@@ -1572,6 +1594,7 @@ pub fn form_materials(kit: &Surfaces, floor: Floor) {
         }
         Floor::Quarry => install::<14>(kit, floor),
         Floor::Weave => install::<15>(kit, floor),
+        Floor::Setts => install::<17>(kit, floor),
         Floor::Marble | Floor::Folded | Floor::Speckle | Floor::Grid => {}
     }
 }
@@ -1831,16 +1854,26 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
             }
         }
     }
+    // Shade of the ceiling against that of the floor below it, by line, in the scene and in
+    // photographs of the same stations: Line 2 0.95 and 0.79 (20 stations), Line 3 0.84 and
+    // 0.76 (34), Line 5 0.88 and 0.69 (15), Line 4 0.79 and 0.77 (36). Line 6 is lit as Line 5.
+    let share = |own: f64| match b.course.line.code.get(..2) {
+        _ if WEB_LOOK => ceiling_glow(own),
+        Some("K2") => 0.7,
+        Some("K3") => 0.85,
+        Some("K5" | "K6") => 0.7,
+        _ => ceiling_glow(own),
+    };
     let bright = |c: u32| *lamplit(c, form.glow).multiply_scalar(ceiling_glow(form.glow) / form.glow);
     let panel = match form.panel {
         _ if form.bright.is_some() => {
             // Only the warm ground light reaches a face that looks down.
             // Photographs of the bright ceilings are lighter and close to
             // neutral. The narrow side platforms need more of it than the islands.
-            let bounce = ceiling_glow(form.bright.unwrap()) * if r.side < 0. { 1.2 } else { 1. };
+            let bounce = share(form.bright.unwrap()) * if r.side < 0. { 1.2 } else { 1. };
             *color(form.panel.unwrap_or(r.ceiling)).multiply(rgb(bounce, bounce * 1.03, bounce * 1.14))
         }
-        None if r.glow != 1. => lit(r.ceiling, ceiling_glow(r.glow)),
+        None if r.glow != 1. => lit(r.ceiling, share(r.glow)),
         panel => bright(panel.unwrap_or(r.ceiling)),
     };
     let inner = form.inner.map_or(panel, bright);
@@ -1864,8 +1897,12 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
             if p.len() < 2 {
                 return;
             }
-            if key == CEILING_BOARD || key == CEILING_BOSS {
-                let pitch = if key == CEILING_BOSS { BOSS_PITCH } else { CEILING_PITCH };
+            if key == CEILING_BOARD || key == CEILING_BOSS || key == CEILING_CUSHION {
+                let pitch = match key {
+                    CEILING_BOSS => BOSS_PITCH,
+                    CEILING_CUSHION => CUSHION_PITCH,
+                    _ => CEILING_PITCH,
+                };
                 b.sweep_with(key, u, v, p, color, pitch, 4.2, from_station(r.d, pitch));
             } else {
                 let pitch = match key {
@@ -2313,6 +2350,8 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                         }
                     }
                 }
+            } else if form.cushions && !WEB_LOOK {
+                lay(&p, panel, CEILING_CUSHION);
             } else if form.boards || form.bosses {
                 lay(&p, panel, if form.boards { CEILING_BOARD } else { CEILING_BOSS });
             } else if let Some(width) = form.slots {

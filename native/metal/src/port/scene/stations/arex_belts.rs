@@ -192,21 +192,24 @@ pub fn by_windows(c: &Course, st: &Platform) -> Option<f64> {
 }
 
 /// With a `hall` the foot stays open.
-/// The belts run down from `d - RUN` to the landing under `d + RUN`.
+/// The belts run down from `d - RUN` to the landing under `d + RUN`, or the other way where
+/// `way` is -1.
 #[allow(clippy::too_many_arguments)]
-pub fn descend(b: &Batch, x: f64, f: f64, d: f64, roof: f64, labels: &Signs, Belts { lane, half, hood }: Belts, hall: bool) {
+pub fn descend(b: &Batch, x: f64, f: f64, d: f64, roof: f64, labels: &Signs, Belts { lane, half, hood }: Belts, hall: bool, way: f64) {
+    // Along the platform, from the head of the belts to their foot.
+    let at = |u: f64| d + way * u;
     let low = f - UNDERPASS_DROP;
     let n = js::round(UNDERPASS_DROP / 0.2);
     let run = UNDERPASS_DROP / js::tan(PI / 6.);
-    let head = d - RUN + 1.05;
+    let head = -RUN + 1.05;
     let foot = head + run;
-    let climb = Climb { b, d: foot, way: -1., f: low, steps: n, run: run / n, rise: UNDERPASS_DROP / n, drift: 0., crest: true };
+    let climb = Climb { b, d: at(foot), way: -way, f: low, steps: n, run: run / n, rise: UNDERPASS_DROP / n, drift: 0., crest: true };
     for k in [-1., 1.] {
         let q = x + k * lane;
         for i in js::range(0., n) {
             // Wide enough to be read as a way out (register_exits).
             let h = f - UNDERPASS_DROP * (i + 1.) / n;
-            b.box_(Mat::RUBBER, head + run * (i + 0.5) / n, q, h - 0.13, 1., 0.2, run / n + 0.006, 0x1f2325);
+            b.box_(Mat::RUBBER, at(head + run * (i + 0.5) / n), q, h - 0.13, 1., 0.2, run / n + 0.006, 0x1f2325);
         }
         climb.treads(q, 0.84);
         climb.plate(q, 0.9);
@@ -215,13 +218,13 @@ pub fn descend(b: &Batch, x: f64, f: f64, d: f64, roof: f64, labels: &Signs, Bel
         }
         // White posts with a black head and a yellow notice stand before the belts, a rail
         // of steel hoops between them (#27863, #30748).
-        let gate = d - RUN - 1.15;
+        let gate = -RUN - 1.15;
         let edge = x + k * (half + 0.02);
-        b.box_(Mat::PAINT, gate, edge, f + 0.46, 0.15, 0.92, 0.12, 0xe9ebe9);
-        b.box_(Mat::RUBBER, gate, edge, f + 0.99, 0.15, 0.14, 0.12, 0x202325);
-        b.box_(Mat::PAINT, gate - 0.063, edge, f + 0.5, 0.1, 0.3, 0.008, 0xe0b428);
+        b.box_(Mat::PAINT, at(gate), edge, f + 0.46, 0.15, 0.92, 0.12, 0xe9ebe9);
+        b.box_(Mat::RUBBER, at(gate), edge, f + 0.99, 0.15, 0.14, 0.12, 0x202325);
+        b.box_(Mat::PAINT, at(gate - 0.063), edge, f + 0.5, 0.1, 0.3, 0.008, 0xe0b428);
         for y in [0.45, 0.95] {
-            b.rod(Mat::CHROME, b.coord(gate + 0.06, edge, f + y), b.coord(d - RUN, edge, f + y), 0.022, RAIL, 0.);
+            b.rod(Mat::CHROME, b.coord(at(gate + 0.06), edge, f + y), b.coord(at(-RUN), edge, f + y), 0.022, RAIL, 0.);
         }
         b.box_(Mat::CEMENT, d, x + k * half, f - 3., 0.052, 6., 2. * RUN, 0xa9adab);
         // Green glass on a kerb under a steel rail.
@@ -262,72 +265,72 @@ pub fn descend(b: &Batch, x: f64, f: f64, d: f64, roof: f64, labels: &Signs, Bel
         // Round signs on the floor, red before the belt that comes up, on the left of
         // somebody who goes down (#45765, #7491, #45431, #29165, #24351).
         for k in [-1., 1.] {
-            let ring = if k * b.layout_sign(d) > 0. { 0x2b4fa0 } else { 0xb8313a };
-            let (t, q) = (d - RUN - 0.75, x + k * lane);
+            let ring = if k * way * b.layout_sign(d) > 0. { 0x2b4fa0 } else { 0xb8313a };
+            let (t, q) = (at(-RUN - 0.75), x + k * lane);
             b.pole(Mat::PAINT, t, q, f + 0.004, 0.27, 0.008, ring);
             b.pole(Mat::PAINT, t, q, f + 0.006, 0.21, 0.008, 0xf4f4f0);
             b.box_(Mat::PAINT, t, q, f + 0.008, 0.06, 0.008, 0.26, 0x26282b);
-            b.box_(Mat::PAINT, t + 0.1, q, f + 0.008, 0.17, 0.008, 0.05, 0x26282b);
+            b.box_(Mat::PAINT, t + way * 0.1, q, f + 0.008, 0.17, 0.008, 0.05, 0x26282b);
         }
     }
-    let gate = d - RUN - 1.15;
-    b.box_(Mat::PAINT, gate, x, f + 0.46, 0.15, 0.92, 0.12, 0xe9ebe9);
-    b.box_(Mat::RUBBER, gate, x, f + 0.99, 0.15, 0.14, 0.12, 0x202325);
-    b.box_(Mat::PAINT, gate - 0.063, x, f + 0.5, 0.1, 0.3, 0.008, 0xe0b428);
+    let gate = -RUN - 1.15;
+    b.box_(Mat::PAINT, at(gate), x, f + 0.46, 0.15, 0.92, 0.12, 0xe9ebe9);
+    b.box_(Mat::RUBBER, at(gate), x, f + 0.99, 0.15, 0.14, 0.12, 0x202325);
+    b.box_(Mat::PAINT, at(gate - 0.063), x, f + 0.5, 0.1, 0.3, 0.008, 0xe0b428);
     let wide = 2. * half;
     if lane > 0.7 {
         // The floor goes on between the belts, under the columns.
         b.box_(Mat::GRANITE, d, x, f - 0.09, 2. * (lane - 0.57), 0.18, 2. * RUN, 0xb2b3b1);
     }
-    b.box_(Mat::RUBBER, (foot + d + RUN) / 2., x, low - 0.066, wide, 0.132, d + RUN - foot + 0.3, 0x313339);
+    b.box_(Mat::RUBBER, at((foot + RUN) / 2.), x, low - 0.066, wide, 0.132, RUN - foot + 0.3, 0x313339);
     b.box_(Mat::RUBBER, d, x, low - 0.24, wide, 0.039, 2. * RUN, 0x202423);
     // The cut face of the slab over the foot, and the tiled passage that turns away there.
-    let end = d + RUN;
-    b.box_(Mat::CEMENT, end + 0.05, x, (f - 0.15 + low + 2.5) / 2., wide, f - 0.15 - low - 2.5, 0.1, 0xa9adab);
+    let end = RUN;
+    b.box_(Mat::CEMENT, at(end + 0.05), x, (f - 0.15 + low + 2.5) / 2., wide, f - 0.15 - low - 2.5, 0.1, 0xa9adab);
     if hall {
         // Somebody on foot goes on through a door into the hall (bridge_hall.rs).
-        b.box_(Mat::GRANITE, end + 0.08, x, low - 0.066, wide, 0.132, 0.24, 0xb7b7b2);
+        b.box_(Mat::GRANITE, at(end + 0.08), x, low - 0.066, wide, 0.132, 0.24, 0xb7b7b2);
     } else {
-        b.box_(Mat::GRANITE, end + 1.3, x, low - 0.066, wide, 0.132, 2.6, 0xb7b7b2);
-        b.box_(Mat::BASE, end + 1.3, x, low + 2.56, wide, 0.12, 2.6, 0xd8d8d2);
-        b.box_(Mat::LAMP, end + 1.3, x, low + 2.48, 0.16, 0.04, 1.8, 0xf6f3e8);
-        b.box_(Mat::BASE, end + 2.6, x, low + 1.25, wide, 2.5, 0.1, 0xd5d3ca);
+        b.box_(Mat::GRANITE, at(end + 1.3), x, low - 0.066, wide, 0.132, 2.6, 0xb7b7b2);
+        b.box_(Mat::BASE, at(end + 1.3), x, low + 2.56, wide, 0.12, 2.6, 0xd8d8d2);
+        b.box_(Mat::LAMP, at(end + 1.3), x, low + 2.48, 0.16, 0.04, 1.8, 0xf6f3e8);
+        b.box_(Mat::BASE, at(end + 2.6), x, low + 1.25, wide, 2.5, 0.1, 0xd5d3ca);
         for k in [-1., 1.] {
-            b.box_(Mat::BASE, end + 1.3, x + k * half, low + 1.25, 0.06, 2.5, 2.6, 0xd5d3ca);
+            b.box_(Mat::BASE, at(end + 1.3), x + k * half, low + 1.25, 0.06, 2.5, 2.6, 0xd5d3ca);
         }
     }
-    cover(b, x, f, d, half, hood);
+    cover(b, x, f, d, half, hood, way);
     match hood {
         Hood::Wall(color) => {
-            b.box_(Mat::BASE, end + 0.02, x, f + 0.55, wide + 0.24, 1.1, 0.12, color);
-            b.box_(Mat::GRANITE, end + 0.02, x, f + 1.12, wide + 0.3, 0.04, 0.18, 0xb9b9b4);
+            b.box_(Mat::BASE, at(end + 0.02), x, f + 0.55, wide + 0.24, 1.1, 0.12, color);
+            b.box_(Mat::GRANITE, at(end + 0.02), x, f + 1.12, wide + 0.3, 0.04, 0.18, 0xb9b9b4);
         }
         Hood::Screen => well_screen(b, "447", d, x, f, half + 0.06),
         Hood::Rails => {
             for h in [0.32, 0.52, 0.72, 1.08] {
-                b.box_(Mat::CHROME, end, x, f + h, wide + 0.18, 0.04, 0.04, RAIL);
+                b.box_(Mat::CHROME, at(end), x, f + h, wide + 0.18, 0.04, 0.04, RAIL);
             }
         }
         _ => {
-            b.box_(Mat::GLASS, end, x, f + 0.57, wide + 0.12, 0.9, 0.02, GREEN);
-            b.box_(Mat::CHROME, end, x, f + 1.08, wide + 0.18, 0.06, 0.06, RAIL);
+            b.box_(Mat::GLASS, at(end), x, f + 0.57, wide + 0.12, 0.9, 0.02, GREEN);
+            b.box_(Mat::CHROME, at(end), x, f + 1.08, wide + 0.18, 0.06, 0.06, RAIL);
         }
     }
-    b.box_(Mat::BUMPS, d - RUN - 0.4, x, f + 0.013, wide, 0.025, 0.4, WHITE);
+    b.box_(Mat::BUMPS, at(-RUN - 0.4), x, f + 0.0105, wide, 0.025, 0.4, WHITE);
     // Incheon Line 2 has yellow boards of its own (incheon2.rs).
     if b.course.line.code == "Kb" {
         return;
     }
     for o in [-0.8, 0.8] {
-        b.box_(Mat::STEEL, d - 7.15, x + o, (roof + f + 2.39) / 2., 0.047, roof - f - 2.39, 0.044, 0x777f89);
+        b.box_(Mat::STEEL, at(-7.15), x + o, (roof + f + 2.39) / 2., 0.047, roof - f - 2.39, 0.044, 0x777f89);
     }
-    b.box_(Mat::RUBBER, d - 7.15, x, f + 2.39, 2.35, 0.57, 0.19, 0x141e26);
-    b.face(labels.exit, d - 7.25, x, f + 2.39, 2.28, 0.535, 0., WHITE, 0.);
+    b.box_(Mat::RUBBER, at(-7.15), x, f + 2.39, 2.35, 0.57, 0.19, 0x141e26);
+    b.face(labels.exit, at(-7.25), x, f + 2.39, 2.28, 0.535, if way > 0. { 0. } else { PI }, WHITE, 0.);
 }
 
 /// The heights are estimates, read against the screen doors.
-fn cover(b: &Batch, x: f64, f: f64, d: f64, half: f64, hood: Hood) {
-    let (a, z) = (d - RUN - 0.2, d + RUN + 0.1);
+fn cover(b: &Batch, x: f64, f: f64, d: f64, half: f64, hood: Hood, way: f64) {
+    let (a, z) = if way > 0. { (d - RUN - 0.2, d + RUN + 0.1) } else { (d - RUN - 0.1, d + RUN + 0.2) };
     let side = half + 0.1;
     let n = 9.;
     let step = (z - a) / n;

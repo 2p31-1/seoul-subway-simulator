@@ -270,6 +270,36 @@ fn gyeongchun(id: &str) -> Option<Roof> {
         _ => return None,
     })
 }
+/// The round casing of a column, 2.9 m high. Slabs of cast stone meet at chest height, under a
+/// collar and above a grey foot, and stand up in four quarters (4236 Daegok, 1053 Tanhyeon,
+/// 24713 Munsan). Deokso has the same in glossy enamel (18586). At Namchuncheon it is of painted
+/// steel in four rings on a thin dark foot (26759, 2015). Joints are measured against its height.
+fn jacket(b: &Batch, id: &str, d: f64, x: f64, f: f64, r: f64, color: u32) {
+    if WEB_LOOK {
+        b.pole(Mat::BASE, d, x, f + 1.45, r, 2.9, color);
+        b.pole(Mat::STEEL, d, x, f + 1.46, r + 0.004, 0.018, 0x8a8781);
+        b.pole(Mat::BASE, d, x, f + 0.05, r + if r > 0.35 { 0.025 } else { 0.02 }, 0.1, 0x8f8c86);
+        return;
+    }
+    let steel = id == "P139";
+    let skin = if steel || id == "K126" { Mat::PAINT } else { Mat::BASE };
+    b.pole(skin, d, x, f + 1.45, r, 2.9, color);
+    if steel {
+        for y in [0.88, 1.52, 2.17] {
+            b.pole(Mat::RUBBER, d, x, f + y, r + 0.002, 0.01, 0x7d7a78);
+        }
+        b.pole(Mat::RUBBER, d, x, f + 0.03, r + 0.006, 0.06, 0x3c3b3b);
+        return;
+    }
+    for y in [1.46, 2.64] {
+        b.pole(Mat::STEEL, d, x, f + y, r + 0.003, 0.014, 0x8a8781);
+    }
+    for [u, v] in [[1., 0.], [-1., 0.], [0., 1.], [0., -1.]] {
+        let (long, deep) = if u == 0. { (0.014, 0.008) } else { (0.008, 0.014) };
+        b.box_(Mat::STEEL, d + u * r, x + v * r, f + 1.5, deep, 2.8, long, 0x8a8781);
+    }
+    b.pole(Mat::BASE, d, x, f + 0.07, r + 0.006, 0.14, 0x8f8c86);
+}
 /// Jungang Line from Dosim to Jipyeong, same reading.
 #[rustfmt::skip]
 fn jungang(id: &str) -> Option<Roof> {
@@ -765,15 +795,13 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                         // over the name strip (18586).
                         let banded = st.stop.code == "K126";
                         let casing = if banded { Some(0xe6e7e4) } else { row.casing.or(post_color) };
-                        b.pole(Mat::BASE, d, x + s * o, f + 1.45, 0.3, 2.9, casing.unwrap_or(0xded6c9));
+                        jacket(b, &st.stop.code, d, x + s * o, f, 0.3, casing.unwrap_or(0xded6c9));
                         if banded {
                             b.pole(Mat::PAINT, d, x + s * o, f + 2.72, 0.306, 0.24, 0x2c4d70);
                         }
-                        b.pole(Mat::STEEL, d, x + s * o, f + 1.46, 0.304, 0.018, 0x8a8781);
                         if let Some(bare) = if row.cap { Some(paint) } else { row.pipes } {
                             b.box_(Mat::PAINT, d, x + s * o, (f + 2.9 + row.h) / 2., 0.42, row.h - f - 2.9, 0.42, bare);
                         }
-                        b.pole(Mat::BASE, d, x + s * o, f + 0.05, 0.32, 0.1, 0x8f8c86);
                     }
                 }
             }
@@ -802,11 +830,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     b.box_(Mat::BASE, d, x + s * o, f + 0.001, 1.25, 0.014, 1.25, mat);
                 }
                 if row.cladding && !stair {
-                    b.pole(Mat::BASE, d, x + s * o, f + 1.45, 0.37, 2.9, row.casing.or(post_color).unwrap_or(0xc0bec1));
-                    // Two courses of slabs meet at chest height above a low foot
-                    // (#4236 Daegok, #1053 Tanhyeon).
-                    b.pole(Mat::STEEL, d, x + s * o, f + 1.46, 0.374, 0.018, 0x8a8781);
-                    b.pole(Mat::BASE, d, x + s * o, f + 0.05, 0.395, 0.1, 0x8f8c86);
+                    jacket(b, &st.stop.code, d, x + s * o, f, 0.37, row.casing.or(post_color).unwrap_or(0xc0bec1));
                     // Deokso ties a red band with yellow edges below every other
                     // name strip (24723, 33363).
                     if st.stop.code == "K126" && i % 2. == 1. {

@@ -59,7 +59,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_concrete;
 use crate::scene::open_station::{Apron, catenary_beside, lay_deck, overpass, stairs, unlisted, well_centre, window_wall};
 use crate::scene::other_lines::stop_level;
-use crate::scene::platform_access::{below_concourse, boarded, served};
+use crate::scene::platform_access::{below_concourse, boarded, served, stairs_way};
 use crate::scene::platform_details::{PlatformDetails, platform_details};
 use crate::scene::platform_finish::{self, ROOF_DECK};
 use crate::scene::signs::Signs;
@@ -937,6 +937,14 @@ fn flanged(code: &str) -> bool {
             | "P166"
             | "P168"
     )
+}
+/// Whether one looks down the line from outside the gates, with the platform of the trains
+/// down the line on the left. The boards over the gates tell it: Bucheon (30896), Ganseok
+/// (30864), Dangjeong (31890) and Osan Univ. (31593). The others look up the line, which
+/// 30902, 31893, 31583, 29649 and 31563 show and the rest is an estimate. It only matters
+/// where stairs reach both ends of the building.
+fn gates_face_down(code: &str) -> bool {
+    matches!(code, "148" | "155" | "P151" | "P159")
 }
 /// Bupyeong (#24557, #4328): the beige band sits over the name plates and has
 /// a narrower navy one on top.
@@ -2199,8 +2207,10 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let [left, right] = slab.at(at - s * FLIGHT / 2.);
         (left + right) / 2.
     });
-    // Somebody on foot can go through one end of the building.
-    let upper = hall.zip(flights.first()).and_then(|(hall, &(at, s))| {
+    // Somebody on foot can go through one end of the building, the same one for the trains both ways.
+    let way = if gates_face_down(id) { -c.dir } else { c.dir };
+    let chosen = flights.iter().find(|(d, s)| !WEB_LOOK && *s == way && covered[0].contains(d)).or(flights.first());
+    let upper = hall.zip(chosen).and_then(|(hall, &(at, s))| {
         let [p, q] = covered[0];
         let length = js::min(q - p, 30.);
         let ends = [at, at + s * length].map(|d| middle(c, d));
@@ -2356,7 +2366,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     let side = [P(x + s * 1.225, f), P(x + s * 1.225, f + 1.05), P(x + s * 1.04, f + 1.05)];
                     b.sweep(granite.material(), st.d - 7.1, st.d + 7.2, &side, stone, granite.pitch(), 3.2);
                 }
-                b.box_(granite.material(), st.d + 7.13, x, f + 0.525, 2.45, 1.05, 0.14, stone);
+                b.box_(granite.material(), st.d + stairs_way(c, st) * 7.13, x, f + 0.525, 2.45, 1.05, 0.14, stone);
             }
             // Tiled parapet around the opening, Bupyeong and Juan photographs.
             if id == "108" && !WEB_LOOK {
@@ -2364,7 +2374,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 for s in [-1., 1.] {
                     b.box_(Mat::GLASS, st.d, x + s * 1.15, f + 0.66, 0.02, 0.62, 14., 0x5fa79b);
                 }
-                b.box_(Mat::GLASS, st.d + 7.08, x, f + 0.66, 2.2, 0.62, 0.02, 0x5fa79b);
+                b.box_(Mat::GLASS, st.d + stairs_way(c, st) * 7.08, x, f + 0.66, 2.2, 0.62, 0.02, 0x5fa79b);
             } else if under && belts.is_none() {
                 for s in [-1., 1.] {
                     b.box_(Mat::BASE, st.d, x + s * 1.15, f + 0.52, 0.13, 1.04, 14.1, look.tile.unwrap_or(0xc6c4bb));

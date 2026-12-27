@@ -434,6 +434,8 @@ impl WeatherEffects {
         let sunlight = hazy * (1. - 0.48 * station);
         light.sun.intensity *= 1. - sunlight * (1. - mood.sun);
         light.sun.color.lerp(tint, sunlight * 0.15);
+        // Overcast light is flat, but a camera still stretches it.
+        light.contrast *= 1. - 0.6 * sunlight * (1. - mood.sun);
         light.ambient.intensity *= 1. + sunlight * (mood.ambient - 1.);
         light.reflection_intensity *= 1. - 0.16 * sunlight;
         light.fog.color.lerp(tint, hazy);

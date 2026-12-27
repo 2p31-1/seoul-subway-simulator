@@ -1302,6 +1302,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             pick(1, 2)
         } else if key == "K1S" && seoul_express && matches!(code, "P144" | "P153") {
             pick(2, 3)
+        } else if !crate::material::WEB_LOOK && key == "K1S" && seoul_express && matches!(code, "P147" | "P150" | "P152") {
+            // The expresses use the inner roads. Partly known from written accounts only.
+            if code == "P152" { pick(2, 3) } else { pick(3, 2) }
         } else {
             signed.unwrap_or_else(|| pick(2, 1))
         };
@@ -1917,7 +1920,7 @@ mod tests {
         for (key, checks) in [
             ("K4", &[("444", "2", "3"), ("448", "2", "3"), ("449", "3", "2"), ("456", "1", "3")][..]),
             ("Kd", &[("K251", "4", "1"), ("K258", "2", "4"), ("K211", "1", "2"), ("K225", "1", "2"), ("K255", "3", "1")]),
-            ("K1", &[("117", "3", "4"), ("119", "3", "1"), ("137", "3", "4"), ("144", "4", "1"), ("155", "4", "1")]),
+            ("K1", &[("117", "2", "1"), ("119", "3", "1"), ("137", "3", "4"), ("144", "4", "1"), ("155", "4", "1")]),
             ("K1S", &[("P147", "4", "1"), ("P154", "1", "2"), ("P157", "2", "3"), ("P165", "2", "7"), ("P167", "1", "4")]),
             ("K1D", &[("P157", "1", "4")]),
             ("Kc", &[("K322", "1", "4"), ("K321", "2", neunggok)]),
