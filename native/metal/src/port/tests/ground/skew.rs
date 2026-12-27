@@ -239,6 +239,13 @@ fn joints(name: &str, c: &Arc<Course>, kit: &Arc<Surfaces>, want: impl Fn(f64) -
                 };
                 // 한 이음은 앞 토막에서 한 번만 적는다.
                 if gap(q) > APART && std::ptr::eq(from, &left) {
+                    if gap(q) > 0.1 {
+                        for e in [-40., -20., -10., -5., -2., -0.8, -0.3, 0.3, 0.8, 2., 5., 10., 20., 40.] {
+                            let part = if e < 0. { &one } else { &two };
+                            let near = |x: f64| part.rails(d + e).into_iter().map(|q| q[0]).filter(|q| (q - x).abs() < 1.2).collect::<Vec<_>>();
+                            println!("  이음에서 {e:+.1} m: 레일 {:.3?}, 표 {:.3?}", near(r[0]), axes(d + e, r[0]));
+                        }
+                    }
                     let (st, p) = (c.nearest(d), c.frame(d));
                     found.push(format!(
                         "{name}: {} {:+.1} m [{:.1}, {:.1}] 옆 {:+.2} m의 레일이 옆으로 {:+.1} cm, 위로 {:+.1} cm, 표의 선로 앞 {:.2?} 뒤 {:.2?}",
