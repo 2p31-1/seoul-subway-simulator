@@ -315,6 +315,7 @@ mod tests {
             ("1종각", 363.5, -457.2),
             ("2을지로입구", 407., 8.4),
             ("2역삼", 5206.5, 7234.),
+            ("5김포공항", -15620.1, 431.1),
         ];
         let heights: HashMap<String, Vec<f64>> = serde_json::from_str(include_str!("../data/height.json")).unwrap();
         for (station, x, z) in rows {
