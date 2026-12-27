@@ -9,6 +9,7 @@ use crate::train::geometry::{CoachMesh, Finish, SIDES, V, flat_at, mix, side_at,
 use crate::train::util::rgb;
 
 mod desk;
+pub(super) mod guide;
 mod saloon;
 mod shell;
 
@@ -1464,6 +1465,7 @@ pub(super) fn make_with_lights(kit: &Surfaces, lights: Lights) -> Detail {
 pub(super) type Control = (usize, &'static str, usize, Matrix4, Motion);
 pub(super) fn make_with_controls(kit: &Surfaces, lights: Lights) -> (Detail, Vec<Control>) {
     fittings(kit);
+    guide::furnish(kit, lights.information);
     consist(lights)
 }
 fn consist(lights: Lights) -> (Detail, Vec<Control>) {
@@ -1496,6 +1498,7 @@ fn consist(lights: Lights) -> (Detail, Vec<Control>) {
             wipers(&mut model, &mut car, node);
             cab_controls(&mut model, &mut car, node, number - 1, lights.cab, &mut controls);
         }
+        guide::install(&mut model, &mut car, node, c);
         if c.power() {
             collector(&mut model, &mut car, node);
         }
@@ -1879,7 +1882,8 @@ mod tests {
             (active, blank, built.body.indices.len() + built.glass.indices.len() + built.text.indices.len())
         };
         let (normal, blank, indices) = inspect(RUNNING);
-        assert!(normal.iter().all(|n| *n > 0));
+        // 객실의 화면과 그림판은 따로 그린다(`guide`). 선두차의 차체에는 안내 회로가 켜는 면이 없다.
+        assert!(normal[..5].iter().all(|n| *n > 0) && normal[5] == 0);
         assert_eq!(blank, 0);
         let choices = [
             Lights { front: false, ..RUNNING },
@@ -2193,6 +2197,7 @@ fn interior(sh: &Shell, car: Coach) {
         }
     }
     saloon::draw(sh, car);
+    guide::frames(m, car);
 }
 fn stairs(m: &CoachMesh) {
     // 보행표와 같은 높이의 단판을 부채꼴로 벌린다. 난간은 중앙 벽 모서리를 따라 돈다.
@@ -2292,21 +2297,6 @@ fn stair_landing(m: &CoachMesh, end: f64) {
             m.sheet(IRON, EDGE, &mark, -0.04, -0.025, -0.009, -0.019, None);
         }
     }
-}
-fn lcd(m: &CoachMesh, [x, y, z]: V, face: f64, w: f64) {
-    m.box_(indoor(0.54), LINER, [x, y, z], [w + 0.082, w * 0.61 + 0.076, 0.079]);
-    let at = flat_at(z + 0.042 * face);
-    m.sheet(GLASS, EDGE, &at, x - w / 2., y - w * 0.305, x + w / 2., y + w * 0.305, None);
-    m.box_(INFORMATION, rgb(0x38749d), [x, y + w * 0.043, z + 0.045 * face], [w * 0.936, w * 0.394, 0.003]);
-    for k in 0..5 {
-        m.box_(
-            INFORMATION,
-            if k == 2 { YELLOW } else { PEARL },
-            [x + w * (k as f64 - 2.) * 0.153, y + w * 0.047, z + 0.049 * face],
-            [w * 0.076, w * 0.075, 0.004],
-        );
-    }
-    m.box_(INFORMATION, rgb(0xfac45a), [x, y - w * 0.207, z + 0.048 * face], [w * 0.636, 0.019, 0.004]);
 }
 fn saloon(car: Coach, m: &CoachMesh, y: f64, ceiling: f64) {
     for &bay in car.bays() {
@@ -2444,7 +2434,7 @@ fn fit_bay(car: Coach, m: &CoachMesh, y: f64, ceiling: f64, bay: Bay) {
         let x = s * 0.831;
         // 2층 끝벽의 통로 우측 상단 모서리와 수하물 칸.
         let half = if double { DOUBLE_PORTAL } else { 0.453 };
-        let top = ceiling - if double { LINTEL } else { 0.148 };
+        let top = ceiling - if double { LINTEL } else { guide::HEADER };
         for k in SIDES {
             m.box_(
                 indoor(0.52),
@@ -2458,7 +2448,6 @@ fn fit_bay(car: Coach, m: &CoachMesh, y: f64, ceiling: f64, bay: Bay) {
         if double {
             let at = flat_at(end - s * 0.033);
             m.tri(indoor(0.45), TEAL, at(s * half, top - 0.19), at(s * half, top), at(s * (half - 0.12), top));
-            lcd(m, [-s * 0.844, ceiling - 0.450, end - s * 0.083], -s, 0.539);
             let rack_z = end - s * 0.397;
             for h in [0.042, 0.544] {
                 m.box_(indoor(0.38), VINYL, [x, y + h, rack_z], [0.81, 0.047, 0.705]);
@@ -2477,16 +2466,9 @@ fn fit_bay(car: Coach, m: &CoachMesh, y: f64, ceiling: f64, bay: Bay) {
                 m.box_(IRON, STEEL_GREY, [0., y + 0.109 + 0.022 * i as f64, a + 0.024], [0.387, 0.011, 0.011]);
             }
             m.box_(IRON, MASK, [0., ceiling - 0.221, a + 0.04], [1.528, 0.212, 0.057]);
-            lcd(m, [0., ceiling - 0.216, a + 0.109], 1., 0.444);
-            for k in SIDES {
-                m.box_(INFORMATION, TEAL, [k * 0.514, ceiling - 0.217, a + 0.072], [0.297, 0.061, 0.008]);
-            }
             m.rod(indoor(0.45), rgb(0xa4372a), [-0.613, 1.192, a + 0.169], [-0.613, 1.625, a + 0.169], 0.078, 10., 0.066, true);
             m.box_(IRON, MASK, [-0.601, 1.641, a + 0.169], [0.147, 0.056, 0.041]);
         } else {
-            if !short {
-                lcd(m, [0., ceiling - 0.21, z + s * len * 0.27], -s, 0.544);
-            }
             // 객실 통로에 열려 있는 미닫이 유리문과 상부 안내기.
             m.box_(STEEL, STEEL_GREY, [s * 0.537, y + 1.061, end - s * 0.063], [0.067, 2.052, 0.041]);
         }

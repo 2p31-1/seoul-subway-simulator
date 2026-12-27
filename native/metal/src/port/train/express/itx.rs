@@ -2542,7 +2542,7 @@ fn rack(m: &CoachMesh, s: f64, z: f64) {
     }
 }
 
-fn vestibule(m: &CoachMesh, car: Coach, first: f64, last: f64, information: bool) {
+fn vestibule(m: &CoachMesh, car: Coach, first: f64, last: f64) {
     let panel = indoor(0.46);
     let trim = indoor(0.34);
     let natural = rgb(0xdcded9);
@@ -2561,21 +2561,6 @@ fn vestibule(m: &CoachMesh, car: Coach, first: f64, last: f64, information: bool
         }
         m.box_(panel, natural, [0., 3.108, z], [0.878, 0.343, 0.063]);
         m.box_(trim, BLACK, [0., 3.108, z], [0.477, 0.236, 0.085]);
-        let room = m.surface.get();
-        lighting(m, information);
-        m.box_(
-            indoor(0.86),
-            if information { rgb(0x39526a) } else { BLACK },
-            [0., 3.108, z],
-            [0.429, 0.204, 0.089],
-        );
-        m.box_(
-            indoor(1.19),
-            if information { strip } else { BLACK },
-            [0., 3.183, z],
-            [0.377, 0.021, 0.091],
-        );
-        m.surface.set(room);
         m.box_(STEEL, SILVER, [0., FLOOR + 0.003, z], [0.852, 0.008, 0.099]);
     }
     // 연결 통로 천장 끝은 차체 끝판에서 15 mm 물려 두 면이 겹치지 않게 한다.
@@ -2722,8 +2707,12 @@ fn ceiling(m: &CoachMesh, car: Coach, center: f64, len: f64) {
     }
 }
 
-fn cabin(m: &CoachMesh, car: Coach, information: bool) {
-    let (first, last) = (car.row(0) - 0.578, car.row(car.rows() - 1) + 0.578);
+/// 객실 앞뒤 문의 z.
+fn saloon_ends(car: Coach) -> (f64, f64) {
+    (car.row(0) - 0.578, car.row(car.rows() - 1) + 0.578)
+}
+fn cabin(m: &CoachMesh, car: Coach) {
+    let (first, last) = saloon_ends(car);
     let (len, center) = (last - first, (last + first) * 0.5);
     let f = if car.turned() { 1. } else { -1. };
     m.box_(indoor(0.38), LIP, [0., 3.322, center], [2.93, 0.1, len]);
@@ -2795,7 +2784,7 @@ fn cabin(m: &CoachMesh, car: Coach, information: bool) {
             }
         }
     }
-    vestibule(m, car, first, last, information);
+    vestibule(m, car, first, last);
     let entry = car.door() - car.door().signum() * 0.92;
     m.box_(indoor(0.46), LIP, [1.02, 2.126, entry], [0.883, 1.919, 0.173]);
     m.box_(indoor(0.33), BLACK, [1.076, 1.74, entry], [0.36, 0.734, 0.19]);
@@ -3470,7 +3459,7 @@ fn coach(car: Coach, near: bool, lights: Lights) -> Shapes {
         }
     }
     if near {
-        cabin(&body, car, lights.information);
+        cabin(&body, car);
     }
     underside(&body, car, near);
     roof(&body, car, near);
@@ -3501,6 +3490,7 @@ pub(super) fn make_with_lights(kit: &Surfaces, lights: Lights) -> Detail {
 /// 첫 값은 0부터 센 차량 번호다. 마디 변환은 차체 기준으로 home에 motion을 곱한다.
 pub(super) fn make_with_controls(kit: &Surfaces, lights: Lights) -> (Detail, Vec<Control>) {
     fittings(kit);
+    super::cheongchun::guide::furnish(kit, lights.information);
     consist(lights)
 }
 
@@ -3544,6 +3534,8 @@ fn consist(lights: Lights) -> (Detail, Vec<Control>) {
             attach(&mut model, &mut car.middle, &mid_cab, node, turned);
         }
         fixtures(&mut model, &mut car, spec, node, lights, &glass);
+        let (first, last) = saloon_ends(spec);
+        super::cheongchun::guide::install_saemaeul(&mut model, &mut car, node, number, [[first, 1.], [last, -1.]]);
         let bank = model.node(number, at([0., 0., spec.row(8) * if turned { -1. } else { 1. }]));
         attach(&mut model, &mut car.near, &seats, bank, turned);
         // 차축은 대차 좌표를 상속한다. 대차를 돌려도 윤축은 올바른 위치에서 자전한다.
@@ -3927,10 +3919,6 @@ mod tests {
             // 정보 화면이 끄는 것은 점등판뿐이다. 호차판과 차호 UV는 변하지 않는다.
             assert_eq!(near.text.vertices[0].uv == baseline.text.vertices[0].uv, off != 5);
             assert_eq!(near.text.vertices[4].uv, baseline.text.vertices[4].uv);
-            let screen = near.body.vertices.iter().any(|v| {
-                v.position[0].abs() < 0.24 && v.position[1] > 3.16 && v.position[1] < 3.209 && v.finish[2] == 38 && v.finish[3] == 1
-            });
-            assert_eq!(screen, off != 5);
             let mut model = Model::default();
             let mut state = Car::default();
             fixtures(&mut model, &mut state, car, 0, lights, &glass);

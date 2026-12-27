@@ -41,6 +41,10 @@ pub struct Notice {
     kmh: i32,
     minute: i32,
     page: usize,
+    /// ITX의 화면은 아래의 검은 띠에 이번 역과 행선지를 번갈아 적는다.
+    band: Option<Band>,
+    /// 자료로 알 수 있는 종착역.
+    bound: Option<&'static str>,
 }
 /// 정차역에서 이만큼(m) 안이면 그 역에 있는 것으로 본다.
 const AT_STOP: f64 = 30.;
@@ -49,6 +53,36 @@ const DWELL: f64 = 15.;
 fn row(path: &Path) -> Option<&'static Row> {
     let called = |r: &&Row| path.calls.iter().any(|c| !c.pass && r.stops.iter().any(|s| s.1 == c.time));
     ROWS.iter().filter(|r| r.number == path.number && r.days.0 & path.days.0 != 0).find(called)
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Band {
+    /// 노란 '이번역 : ', 초록 '용산'과 '용 산 행'(사진 R0, C15).
+    Cheongchun,
+    /// 역 이름만, 그리고 '서울행'(사진 g20, f05, i04).
+    Saemaeul,
+}
+impl Band {
+    fn of(row: &Row) -> Option<Self> {
+        match row.type_ {
+            "ITX-청춘" => Some(Self::Cheongchun),
+            "ITX-새마을" => Some(Self::Saemaeul),
+            _ => None,
+        }
+    }
+    /// 노랑과 초록 글자.
+    fn words(self, page: usize, stop: &str, bound: Option<&str>) -> [String; 2] {
+        match (self, bound.filter(|_| page == 2)) {
+            (Self::Cheongchun, None) => ["이번역 : ".into(), stop.into()],
+            (Self::Cheongchun, Some(end)) => [String::new(), end.chars().chain(['행']).map(String::from).collect::<Vec<_>>().join(" ")],
+            (Self::Saemaeul, None) => [String::new(), stop.into()],
+            (Self::Saemaeul, Some(end)) => [String::new(), format!("{end}행")],
+        }
+    }
+}
+/// 자료에는 수도권 둘레의 역만 있다. 끝까지 있는 것은 ITX-청춘과, 서울로 오는(짝수) 열차다.
+fn bound(row: &'static Row) -> Option<&'static str> {
+    let inward = row.number.ends_with(['0', '2', '4', '6', '8']);
+    row.stops.last().filter(|_| row.type_ == "ITX-청춘" || inward).map(|s| s.0)
 }
 impl Notice {
     /// `at`은 노선에서의 자리(m), `speed`는 m/s다.
@@ -74,6 +108,8 @@ impl Notice {
             kmh,
             minute: (time / 60.).floor() as i32 % 1440,
             page: (time / 8.).floor() as usize % 3,
+            band: Band::of(row),
+            bound: bound(row),
         }
     }
     fn words(&self) -> String {
@@ -96,16 +132,30 @@ impl Notice {
             let ink = Ink(c);
             ink.block(0xe9f0f6, [0., 0., w, h], 0.);
             ink.block(0x173a6b, [0., 0., w, 62.], 0.);
-            ink.block(0x173a6b, [0., 306., w, 70.], 0.);
-            c.set_text_align(Align::Center);
-            ink.text(&self.words(), [w / 2., 342.], 27., 600, 0xffffff, w - 30.);
+            if let Some(band) = self.band {
+                ink.block(0x050606, [0., 306., w, 70.], 0.);
+                let [label, name] = band.words(self.page, self.stops[1].map_or("", |s| s.0), self.bound);
+                c.set_font(Font::new(LETTERS, 700, 50.));
+                let [a, b] = [&label, &name].map(|t| c.measure_text(t).width);
+                c.set_text_align(Align::Left);
+                ink.text(&label, [(w - a - b) / 2., 343.], 50., 700, 0xf3ea2a, w);
+                ink.text(&name, [(w - a - b) / 2. + a, 343.], 50., 700, 0x35e86c, w);
+            } else {
+                ink.block(0x173a6b, [0., 306., w, 70.], 0.);
+                c.set_text_align(Align::Center);
+                ink.text(&self.words(), [w / 2., 342.], 27., 600, 0xffffff, w - 30.);
+            }
             if self.number.is_empty() {
                 return;
             }
             c.set_text_align(Align::Left);
             ink.text(&format!("제{}열차  {}", self.number, self.line), [22., 32.], 27., 600, 0xffffff, 380.);
             c.set_text_align(Align::Right);
-            let speed = if self.standing { "정차 중".into() } else { format!("{} km/h", self.kmh) };
+            let speed = match (self.band, self.bound) {
+                (Some(_), end) => end.map_or(String::new(), |name| format!("{name}행")),
+                _ if self.standing => "정차 중".into(),
+                _ => format!("{} km/h", self.kmh),
+            };
             ink.text(&speed, [w - 22., 32.], 33., 700, 0xffe27a, 210.);
             c.set_text_align(Align::Center);
             // 세 역을 잇는 줄. 지나온 쪽은 흐리다.
@@ -144,21 +194,21 @@ impl Notice {
 fn clock_text(minute: i32) -> String {
     format!("{:02}:{:02}", minute / 60 % 24, minute % 60)
 }
-struct Ink<'a>(&'a Pen);
+pub(in crate::train::express) struct Ink<'a>(pub &'a Pen);
 impl Ink<'_> {
-    fn block(&self, color: u32, [x, y, w, h]: [f64; 4], r: f64) {
+    pub fn block(&self, color: u32, [x, y, w, h]: [f64; 4], r: f64) {
         self.0.set_fill_style(hex(color));
         self.0.begin_path();
         self.0.round_rect(x, y, w, h, r);
         self.0.fill();
     }
-    fn disc(&self, [x, y]: UV, r: f64, color: u32) {
+    pub fn disc(&self, [x, y]: UV, r: f64, color: u32) {
         self.0.set_fill_style(hex(color));
         self.0.begin_path();
         self.0.arc(x, y, r, 0., TAU);
         self.0.fill();
     }
-    fn line(&self, color: u32, width: f64, points: &[UV]) {
+    pub fn line(&self, color: u32, width: f64, points: &[UV]) {
         self.0.set_stroke_style(hex(color));
         self.0.set_line_width(width);
         self.0.begin_path();
@@ -167,7 +217,7 @@ impl Ink<'_> {
         }
         self.0.stroke();
     }
-    fn area(&self, color: u32, points: &[UV]) {
+    pub fn area(&self, color: u32, points: &[UV]) {
         self.0.set_fill_style(hex(color));
         self.0.begin_path();
         for (i, [x, y]) in points.iter().enumerate() {
@@ -181,7 +231,7 @@ impl Ink<'_> {
         let (s, c) = (js::sin(turn * TAU), js::cos(turn * TAU));
         self.line(color, width, &[[x + s * a, y - c * a], [x + s * b, y - c * b]]);
     }
-    fn text(&self, s: &str, [x, y]: UV, size: f64, weight: u16, color: u32, most: f64) {
+    pub fn text(&self, s: &str, [x, y]: UV, size: f64, weight: u16, color: u32, most: f64) {
         self.0.set_text_baseline(Baseline::Middle);
         self.0.set_fill_style(hex(color));
         self.0.set_font(Font::new(LETTERS, weight, size));
@@ -250,7 +300,7 @@ pub fn preview(kit: &Surfaces, number: &str, time: f64, kmh: i32) {
     let Some(row) = ROWS.iter().find(|r| r.number == number) else { return };
     let i = row.stops.iter().position(|s| time <= s.1).unwrap_or(row.stops.len() - 1);
     let stops = [i.checked_sub(1).map(|k| row.stops[k]), Some(row.stops[i]), row.stops.get(i + 1).copied()];
-    let notice = Notice { number: row.number, line: row.line, stops, standing: kmh == 0, arriving: row.stops[i].1 - time <= 120., kmh, minute: (time / 60.) as i32, page: 0 };
+    let notice = Notice { number: row.number, line: row.line, stops, standing: kmh == 0, arriving: row.stops[i].1 - time <= 120., kmh, minute: (time / 60.) as i32, page: 0, band: Band::of(row), bound: bound(row) };
     kit.set("express guide screen", screen(&notice));
 }
 
@@ -498,7 +548,7 @@ fn panels(kind: Kind, srt: bool) -> Vec<Panel> {
     }
     list
 }
-fn glasses(m: &CoachMesh, list: &[Panel]) {
+pub(in crate::train::express) fn glasses(m: &CoachMesh, list: &[Panel]) {
     for ([x, y, z], d, [w, h]) in list {
         let at = |a: f64, b: f64| -> V { [x + d * a * w / 2., y + b * h / 2., *z] };
         m.card(finish(0.3, 0., 0., 0.), [0., 0., 1., 1.], at(-1., 1.), at(1., 1.), at(1., -1.), at(-1., -1.));
@@ -535,7 +585,7 @@ pub(in crate::train::express) fn fit(model: &mut Model, car: &mut Car, node: usi
     exits(&signs, wall);
     hang(model, car, node, [(glass, SCREEN), (signs, SIGNS)]);
 }
-fn hang<const N: usize>(model: &mut Model, car: &mut Car, node: usize, parts: [(CoachMesh, Mat); N]) {
+pub(in crate::train::express) fn hang<const N: usize>(model: &mut Model, car: &mut Car, node: usize, parts: [(CoachMesh, Mat); N]) {
     for (mesh, material) in parts {
         let mut draw = Draw::new(Shape::Coach(Arc::new(mesh.take().body)), material);
         (draw.node, draw.visible) = (node, false);
@@ -574,6 +624,20 @@ mod tests {
         assert!(n.standing && names(&n)[1] == Some(b.0));
         assert_eq!(pages(&n).map(|w| w.starts_with("이번 역")), [true, true, false]);
         assert_eq!(names(&Notice::new(&path, clock(b.1 + 30.), 20_200., 20.))[..2], [Some(b.0), Some(c.0)]);
+    }
+    #[test]
+    fn the_band_of_an_itx_names_the_stop_and_the_end() {
+        let row = ROWS.iter().find(|r| r.type_ == "ITX-청춘" && r.stops[0].0 == "춘천").unwrap();
+        let words = |row, page, stop| Band::of(row).unwrap().words(page, stop, bound(row));
+        assert_eq!(words(row, 0, "가평"), ["이번역 : ", "가평"]);
+        assert_eq!(words(row, 2, "가평"), ["", "용 산 행"]);
+        for row in ROWS.iter().filter(|r| r.type_ == "ITX-새마을") {
+            let end = row.stops.last().unwrap().0;
+            let inward = ["서울역", "서울", "용산", "청량리", "행신"].contains(&end);
+            assert_eq!(bound(row).is_some(), inward, "{} {end}", row.number);
+            assert_eq!(words(row, 0, "평택"), ["", "평택"]);
+            assert_eq!(words(row, 2, "평택")[1], if inward { format!("{end}행") } else { "평택".into() });
+        }
     }
     #[test]
     fn each_train_has_a_screen_of_its_own() {

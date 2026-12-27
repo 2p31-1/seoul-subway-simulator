@@ -712,6 +712,8 @@
  {"id":"east-oksu-paving","route":"K3","station":"옥수","view":"free","world":[3462,11,2981,3481,8,2995],"fov":55,"tags":["day","park"],"note":"선착장 앞 포장"},
  {"id":"east-oksu-park-night","route":"K3","station":"옥수","view":"free","world":[3440,40,2960,3560,8,2880],"fov":60,"time":"21:00","tags":["night","park"]},
 {"id":"ext-intercity-ktx","route":"K1S","dir":1,"station":"수원","offset":0,"view":"free","time":"15:56","spot":[210.0,36,3.4],"yaw":-159.4,"pitch":-4,"fov":60,"tags":["exterior","day","intercity","train"],"note":"KTX 175호 동력차"},
+{"id":"guide-sancheon-front","route":"K1G","station":"광명","view":"free","time":"21:47","spot":[-66,21.66,2.62],"yaw":0,"pitch":5,"fov":60,"tags":["interior","night","intercity","train"],"note":"광명에 선 KTX-산천 112호 5호차. 화면의 역이 이 열차의 것인지 본다"},
+{"id":"guide-sancheon-back","route":"K1G","station":"광명","view":"free","time":"21:47","spot":[-66,21.66,2.62],"yaw":180,"pitch":5,"fov":60,"tags":["interior","night","intercity","train"],"note":"광명에 선 KTX-산천 112호 5호차. 화면의 역이 이 열차의 것인지 본다"},
 {"id":"ext-intercity-sancheon","route":"K1S","dir":1,"station":"수원","offset":-60,"view":"free","time":"16:01","spot":[-56.5,12.5,3.4],"yaw":14.0,"pitch":-4,"fov":60,"tags":["exterior","day","intercity","train"],"note":"KTX-산천 164호 전면"},
 {"id":"ext-intercity-cheongryong","route":"K1S","dir":-1,"station":"독산","offset":0,"view":"free","time":"14:49","spot":[-17.5,10.2,3.4],"yaw":-159.4,"pitch":-4,"fov":60,"tags":["exterior","day","intercity","train"],"note":"KTX-청룡 36호 전면"},
 {"id":"ext-intercity-eum","route":"Kc","dir":1,"station":"덕소","offset":0,"view":"free","time":"09:51","spot":[91.2,-18.2,3.4],"yaw":159.4,"pitch":-4,"fov":60,"tags":["exterior","day","intercity","train"],"note":"KTX-이음 881호 전면"},
