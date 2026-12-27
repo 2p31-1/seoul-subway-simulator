@@ -21,7 +21,7 @@
 | K1, K1S, K1D | 의정부 (110) | 1 | 3 | 본선은 인천 방면 1번과 소요산 방면 3번. 2번은 시종착, 4번은 대피 | [승강장](https://ko.wikipedia.org/wiki/의정부역) |
 | K1, K1S, K1D | 도봉산 (113) | 3 | 2 | 바깥 1·4번은 대피선 | [승강장](https://ko.wikipedia.org/wiki/도봉산역) |
 | K1, K1S, K1D | 창동 (116) | 3 | 2 | 3·4번 인천 방면 중 본선 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/224525466336) [승강장](https://ko.wikipedia.org/wiki/창동역) |
-| K1, K1S, K1D | 녹천 (117) | 3 | 4 | 대합실 표지의 구로·인천 방면 3번, 의정부·소요산 방면 4번. 같은 글의 승강장 표지는 월계·구로·인천 방면을 2번으로 적어 서로 다르며, 대합실 표지를 따랐다 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222931386955) |
+| K1, K1S, K1D | 녹천 (117) | 2 | 1 | 승강장 표지의 월계·구로·인천 방면 2번. 반대쪽은 짝 번호로 추정. 같은 글의 대합실 표지는 구로·인천 방면 3번, 의정부·소요산 방면 4번이라, 앱도 대합실에는 3·4번을 적는다 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222931386955) |
 | K1, K1S | 광운대 (119) | 3 | 1 | 석계·인천 방면은 2·3번이고, 인천·부평·구로 방면 표지는 3번. 의정부 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223138405813) [사진2](https://m.blog.naver.com/ianhan/224478132779) |
 | K1D | 광운대 (119) | 2 | 1 | 석계·구로·병점·서동탄 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223138405813) |
 | K1, K1S, K1D | 대방 (137) | 3 | 4 | 인천·병점·천안·신창 방면 3번. 서울·청량리·소요산 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222763575758) [사진2](https://sta.nuttari.net/overseas/korea/gyeongbu/daebang) |

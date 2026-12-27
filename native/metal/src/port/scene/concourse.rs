@@ -1403,6 +1403,11 @@ pub fn platform_pair(c: &Course, st: &Platform) -> [Option<u32>; 2] {
     if bare && c.line.code.starts_with("K1") {
         return [None, None];
     }
+    // At Nokcheon the board over the gates counts 3 and 4, those on the platforms 1 and 2
+    // (31491, 37157).
+    if !WEB_LOOK && &*st.stop.code == "117" && c.line.code.starts_with("K1") {
+        return if c.dir > 0. { [Some(4), Some(3)] } else { [Some(3), Some(4)] };
+    }
     let own: Option<u32> = st.platform.as_deref().and_then(|n| n.parse().ok());
     // Beside the pair of the expresses the table of the line gives the local one.
     let express = matches!(own, Some(1 | 2)) && c.line.code == "K1" && matches!(&*st.stop.code, "137" | "138");
