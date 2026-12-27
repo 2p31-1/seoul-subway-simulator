@@ -129,6 +129,8 @@ pub struct Roof {
     pub twin: bool,
     /// Two rows of columns: distance from the middle.
     pub pair: Option<f64>,
+    /// How far the single row of columns stands from the middle, away from the tracks.
+    pub aside: f64,
     /// The island is wide enough to carry both rows past the stairs.
     pub wide: bool,
     /// Segments of the profile glazed from end to end.
@@ -183,6 +185,7 @@ const fn roof(h: f64, shape: Shape, rib: Rib) -> Roof {
         tubes: false,
         twin: false,
         pair: None,
+        aside: 0.,
         wide: false,
         clear: &[],
         open: 0,
@@ -316,6 +319,16 @@ fn gyeongui(id: &str) -> Option<Roof> {
         _ => return None,
     })
 }
+/// Dorasan: truss wings rise from a row of columns on the far side of the platform to
+/// the tracks, with a short wing behind it and blue edges (2102, 27276, 28067).
+fn dorasan(id: &str) -> Option<Roof> {
+    (id == "K338").then(|| Roof {
+        aside: 0.8,
+        sky: Some((1, 1.8, 1)),
+        tint: Some(0x3f9c86),
+        ..roof(4.95, Points(|e| vec![P(e.near - 0.7, 6.3), P(e.near + 1.1, 5.98), P((e.near + e.post) / 2. + 0.7, 5.6), P(e.post, 5.14), P(e.far + 0.5, 5.52)]), Rib::Truss)
+    })
+}
 /// The Seoul Station branch leaves Gajwa from a separate surface platform.
 fn branch(id: &str) -> Option<Roof> {
     (id == "K315").then(|| roof(4.95, Barrel(5., 0.85, 0.6), Rib::Beam))
@@ -343,7 +356,7 @@ pub fn station_roof(route: &str, id: &str) -> Option<Roof> {
     }
     if route.starts_with("Kc") {
         let own = if route == "KcS" { branch(id) } else { None };
-        return own.or_else(|| jungang(id)).or_else(|| gyeongui(id)).or_else(|| namyangju(id));
+        return own.or_else(|| dorasan(id)).or_else(|| jungang(id)).or_else(|| gyeongui(id)).or_else(|| namyangju(id));
     }
     if route.starts_with("Ki") {
         return gyeongui(match id {
@@ -366,7 +379,7 @@ pub fn canopy_edges(c: &Course, st: &Platform, left: f64, right: f64) -> Option<
     let lone = left < axis && right > axis;
     let (p, q) = (js::abs(left - axis), js::abs(right - axis));
     let (near, far) = (if lone { left - axis } else { js::min(p, q) }, js::max(p, q));
-    let line = row.shape.line(Edge { near, far, post: (near + far) / 2. });
+    let line = row.shape.line(Edge { near, far, post: (near + far) / 2. + row.aside });
     let inner = if row.crown.is_some() { 0. } else { line[row.open][0] };
     let [p, q] = [inner, line[line.len() - 1][0]].map(|q| axis + s * q);
     Some([js::min(p, q), js::max(p, q)])
@@ -480,7 +493,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
         let lone = left < gap / 2. && right > gap / 2.;
         let near = if lone { left - gap / 2. } else { js::min(js::abs(left - gap / 2.), js::abs(right - gap / 2.)) };
         let far = js::max(js::abs(left - gap / 2.), js::abs(right - gap / 2.));
-        let post = (near + far) / 2.;
+        let post = (near + far) / 2. + row.aside;
         let line = row.shape.line(Edge { near, far, post });
         let last = line[line.len() - 1];
         let active = left <= st.edge + 0.05 && right >= -st.edge - 0.05;

@@ -8555,6 +8555,7 @@
 {"id": "sn-unjeong-esc-own", "route": "Kc", "dir": 1, "station": "K329", "view": "free", "size": [1440, 700], "spot": [-18.5, -6.5, 2.7], "yaw": 24, "pitch": -1, "fov": 36, "tags": ["study-north"], "note": "운정 맞은편 섬에서 거울로 본 같은 자리: 사진 20626"},
 {"id": "sn-unjeong-roof", "route": "Kc", "dir": 1, "station": "K329", "view": "free", "spot": [45, -4.2, 2.7], "yaw": -8, "pitch": 14, "fov": 50, "tags": ["study-north"], "note": "운정 승강장 끝 쪽 지붕과 두 줄 기둥: 사진 32950"},
 {"id": "sn-unjeong-out", "route": "Kc", "dir": 1, "station": "K329", "view": "free", "spot": [-40, -5, 2.7], "yaw": -80, "pitch": 6, "fov": 56, "tags": ["study-north"], "note": "운정 대피선 쪽 난간과 바깥 날개: 사진 3040, 3578"},
-{"id": "sn-unjeong-air", "route": "Kc", "dir": 1, "station": "K329", "view": "free", "spot": [-75, -26, 13], "yaw": 40, "pitch": -14, "fov": 56, "tags": ["study-north"], "note": "운정 지붕 바깥쪽 전체"}
+{"id": "sn-unjeong-air", "route": "Kc", "dir": 1, "station": "K329", "view": "free", "spot": [-75, -26, 13], "yaw": 40, "pitch": -14, "fov": 56, "tags": ["study-north"], "note": "운정 지붕 바깥쪽 전체"},
+{"id": "sn-dorasan-wing", "route": "KcD", "dir": 1, "station": "도라산", "view": "free", "spot": [-30, -4.4, 2.74], "yaw": 6, "pitch": 6, "fov": 62, "tags": ["study-north"], "note": "도라산 1번 바깥 기둥 줄에서 선로 쪽으로 오르는 날개: 사진 2102, 28067"}
 ]
 }

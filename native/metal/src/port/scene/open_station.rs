@@ -2308,7 +2308,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             } else if yongdap && fence != 0. {
                 &[center + fence * (w / 2. - 1.25)]
             } else {
-                &[center]
+                &[center + side * own.as_ref().map_or(0., |own| own.aside)]
             };
             let samdong = gyeonggang && st.stop.code == "K412";
             let stone_foot = c.line.code == "Kc" && (seobinggo || st.stop.code == "K111");

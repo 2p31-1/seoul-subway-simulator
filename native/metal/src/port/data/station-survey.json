@@ -1013,7 +1013,7 @@
   {"route":"KcN","id":"K336","beam":"#b9b7ad","post":"square","postColor":"#c4cbd0","ceiling":"#978d83","floor":"#a39fa1"},
   {"route":"KcN","id":"K337","post":"round","postColor":"#abafb8","beam":"#848081","ceiling":"#646369","floor":"#989286"},
   {"route":"KcD","id":"K337","post":"round","postColor":"#abafb8","beam":"#848081","ceiling":"#646369","floor":"#989286"},
-  {"route":"KcD","id":"K338","post":"round","postColor":"#b2b3b4","beam":"#565454","ceiling":"#494948","floor":"#a9aaae"},
+  {"route":"KcD","id":"K338","fascia":"#3f7fb4","post":"round","postColor":"#b2b3b4","beam":"#565454","ceiling":"#494948","floor":"#a9aaae"},
   {"route":"KfG","id":"119","fascia":"#e6c353","post":"square","postColor":"#e5b369","beam":"#ce9f60","ceiling":"#e3ba7e","floor":"#aa9c87"},
   {"route":"KfG","id":"K120","post":"round","postColor":"#d9d5cb","beam":"#b5afa3","ceiling":"#777573","floor":"#8d837b","fascia":"#c9c7c0"},
   {"route":"KfG","id":"K121","post":"round","postColor":"#d4d2cb","beam":"#9e9c96","ceiling":"#696863","tile":"#d8d7d4","floor":"#6b6970"},
