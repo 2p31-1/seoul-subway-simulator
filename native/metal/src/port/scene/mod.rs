@@ -200,6 +200,7 @@ pub mod road_commercial;
 mod road_bank;
 pub mod road_corner;
 pub mod road_crossing;
+pub mod road_doors;
 pub mod road_features;
 pub mod road_flow;
 pub mod road_grade;

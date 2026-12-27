@@ -20,6 +20,7 @@ use crate::scene::gyeongin_station::EXPRESS_STOPS;
 use crate::scene::han::{han_layout, yongsan_aprons};
 use crate::scene::korean_signs::is_korail;
 use crate::scene::lane_station::on_map;
+use crate::scene::road_doors::along_the_road;
 use crate::scene::way::{gap_at, siding_at};
 use crate::train::fleet::TrainSpec;
 use std::sync::Arc;
@@ -382,6 +383,10 @@ impl<'a> Doorways<'a> {
         for i in 0..cars {
             let centre = if far { model.car_beside(stop.d, i as f64) } else { model.car(stop.d, i as f64) };
             doors.extend(train.doors.iter().map(|dz| if far { model.shift_beside(centre, -dz) } else { model.shift(centre, -dz) }));
+        }
+        // The other roads of Line 1 have lengths of their own.
+        if let Some(own) = along_the_road(model, stop, x, s) {
+            doors = own;
         }
         let find = |d: f64| {
             let [near, _] = seen(model, stop.d + way * (d - st.d), ground(d, st.side * st.edge));
