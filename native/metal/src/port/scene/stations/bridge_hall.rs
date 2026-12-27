@@ -124,12 +124,19 @@ fn stairs_plan(o: f64, st: &Platform, stairs: &[f64], lo: f64, hi: f64, reach: f
 pub fn plan_end_hall(
     c: &Course, st: &Platform, at: f64, s: f64, length: f64, left: f64, right: f64, stairs: &[f64], run: f64, under: Option<f64>,
 ) -> Option<Arc<Hall>> {
-    end_hall(at, s, length, left, right, stairs, run, under, 2.3).map(|hall| keep_hall(c, st, Hall { high: clear_height(&c.line.code, &st.stop.code), ..hall }))
+    plan_wide_hall(c, st, at, s, length, left, right, stairs, run, under, 2.3)
+}
+/// The same with doors as wide as the stairs.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_wide_hall(
+    c: &Course, st: &Platform, at: f64, s: f64, length: f64, left: f64, right: f64, stairs: &[f64], run: f64, under: Option<f64>, door: f64,
+) -> Option<Arc<Hall>> {
+    end_hall(at, s, length, left, right, stairs, run, under, door).map(|hall| keep_hall(c, st, Hall { high: clear_height(&c.line.code, &st.stop.code), ..hall }))
 }
 #[allow(clippy::too_many_arguments)]
 pub fn end_hall(at: f64, s: f64, length: f64, left: f64, right: f64, stairs: &[f64], run: f64, under: Option<f64>, door: f64) -> Option<Hall> {
     // Stairs beside the outer wall have doors as wide as themselves.
-    let margin = if door < 2.3 { door / 2. } else { 1.4 };
+    let margin = if door < 2.3 { door / 2. } else { js::max(1.4, door / 2.) };
     let (least, most) = (js::min_of(stairs.iter().copied()), js::max_of(stairs.iter().copied()));
     // Wide enough for the stairs and a row of gates, within the building.
     let mid = (least + most) / 2.;

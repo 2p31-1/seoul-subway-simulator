@@ -1,7 +1,7 @@
 //! src/scene/stations/gyeongin.ts
 use super::anyang_front::{anyang_front, anyang_store};
 use super::baegun_cutting::baegun_cutting;
-use super::bridge_hall::{deck_shell, plan_deck_hall, plan_end_hall, plan_under_hall};
+use super::bridge_hall::{deck_shell, plan_deck_hall, plan_wide_hall, plan_under_hall};
 use super::direction_boards::hang_guide;
 use super::bucheon_front::{bucheon_north, bucheon_south};
 use super::bupyeong_front::{bupyeong_north, bupyeong_south};
@@ -130,6 +130,8 @@ struct Section {
     roof: Roof,
     r: f64,
     reach: f64,
+    /// Half the opening over a flight between two sheets on one row of posts.
+    aside: f64,
 }
 impl Section {
     /// Seonghwan (#24528) and Geumcheon-gu Office (#279): wings of a single girder.
@@ -137,7 +139,7 @@ impl Section {
         matches!(self.roof, Roof::Wing | Roof::Gull)
     }
     fn height(&self, u: f64) -> f64 {
-        let &Section { roof, r, reach } = self;
+        let &Section { roof, r, reach, .. } = self;
         let q = js::abs(u);
         if self.single() {
             let t = js::max(0., (q - r) / (reach - r));
@@ -340,28 +342,44 @@ impl Cover {
     fn of(code: &str, up: f64) -> Self {
         match code {
             _ if WEB_LOOK => Self::Flat,
-            // Onsu (#26754) and Bucheon (#29191): broad open stairs. Their width is not
-            // carried over.
+            // Onsu (#26754) and Bucheon (#29191): broad open stairs.
             "145" | "148" => Self::None,
             // Bugae (#45606, #4329). The other end has escalators.
             "151" if up > 0. => Self::Barrel(0x8fa3a6),
             // Baegun (#25516), Ganseok (#20488) and Jemulpo (#18746).
             "153" => Self::Barrel(0x7fc4a4),
+            // Jungdong (#29188, #29189, #35846).
+            "149" => Self::Barrel(0x9dbfc4),
             "155" => Self::Barrel(0xb9d8c4),
             "158" => Self::Barrel(0x6fbf9c),
             _ => Self::Flat,
         }
     }
 }
+/// Width of the flights up to the hall on a platform `w` wide. The broad ones are estimates
+/// from people on them: Onsu (#26754), Bucheon (#29191), Jungdong (#29188, #29189), Bugae
+/// (#45606) and Ganseok (#20488). `r` is the place of the posts of a double row.
+fn flight_width(code: &str, w: f64, r: Option<f64>) -> f64 {
+    let want: f64 = match code {
+        _ if WEB_LOOK => STEPS,
+        "145" | "148" => 3.8,
+        "149" | "151" | "155" => 3.,
+        _ => STEPS,
+    };
+    // A way of more than a metre stays free on both sides.
+    js::max(STEPS, js::min(want, r.map_or(w - 3.4, |r| 2. * r - 0.5)))
+}
+const STEPS: f64 = 2.14;
+/// From the middle of the platforms of Gasan Digital Complex to the ends with one row of posts.
+const LONE: f64 = 62.;
 // Up to the concourse. The last tread meets the wall of the hall, and the
 // glazed cover begins where the climb would reach the gable.
 /// `start`: where along the climb the cover begins.
 #[allow(clippy::too_many_arguments)]
-fn hall_stairs(b: &Batch, x: f64, f: f64, at: f64, s: f64, start: f64, labels: &Signs, paint: u32) {
+fn hall_stairs(b: &Batch, x: f64, w: f64, f: f64, at: f64, s: f64, start: f64, labels: &Signs, paint: u32) {
     let top = SLAB + 1.16;
     let n = js::ceil((top - f) / RISER);
     let pitch = FLIGHT / n;
-    let w = 2.14;
     // Onsu (#26754) has pale stone.
     let stone = if b.course.nearest(at).stop.code == "145" { 0xe4e0d6 } else { 0x959491 };
     let foot = at - s * FLIGHT;
@@ -488,7 +506,7 @@ fn opening_trim(b: &Batch, [p, q]: Span, x: f64, section: &Section) {
 const TRIM: u32 = 0xd6d9d5;
 
 fn canopy(b: &Batch, [a, z]: Span, x: f64, form: &Form, section: Section, look: &Look, holes: &[Span]) {
-    let Section { roof, r, reach } = section;
+    let Section { roof, r, reach, aside: opening } = section;
     let y = |u: f64| section.height(u);
     let steel = look.beam.unwrap_or(0xa9b1ac);
     let under = look.ceiling.unwrap_or(0x59636a);
@@ -566,7 +584,7 @@ fn canopy(b: &Batch, [a, z]: Span, x: f64, form: &Form, section: Section, look: 
     // rows have only the sheets between them there.
     let whole = if alone { clear([a, z], holes) } else { vec![[a, z]] };
     let cut: Vec<Span> = holes.iter().filter(|_| alone).map(|[p, q]| [js::max(*p, a), js::min(*q, z)]).filter(|[p, q]| q - p > 0.01).collect();
-    let aside = |us: &[f64]| [&[BESIDE][..], &us.iter().copied().filter(|u| *u > BESIDE + 0.01).collect::<Vec<_>>()].concat();
+    let aside = |us: &[f64]| [&[opening][..], &us.iter().copied().filter(|u| *u > opening + 0.01).collect::<Vec<_>>()].concat();
     for s in [-1., 1.] {
         let line: Vec<f64> = outer.iter().map(|u| s * u).collect();
         for &[p, q] in &whole {
@@ -574,7 +592,7 @@ fn canopy(b: &Batch, [a, z]: Span, x: f64, form: &Form, section: Section, look: 
         }
         for &[p, q] in &cut {
             skin(p, q, &aside(&outer).iter().map(|u| s * u).collect::<Vec<_>>());
-            purlin(p, q, s * (BESIDE + 0.05), 0.03, 0.05, 0.16);
+            purlin(p, q, s * (opening + 0.05), 0.03, 0.05, 0.16);
         }
         if let Some(patch) = form.patch {
             let us = &line[1..line.len() - 1];
@@ -716,8 +734,13 @@ fn hangar(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, form: &Form, look: &Look)
     // every bay.
     let strips = code == "P172";
     let bay = (z - a) / js::round((z - a) / 6.4);
+    // Banghak (#26633, #29512, #785): blue up to the ridge, with one narrow band of light over the
+    // edge of either platform. Its place and width are estimates.
+    let band = (code == "115" && !WEB_LOOK).then_some([open, 4.3]);
     let us = if strips {
         vec![0., half]
+    } else if let Some([_, end]) = band {
+        vec![end, half]
     } else if bow {
         vec![open, half * 0.55, half * 0.78, half]
     } else {
@@ -747,7 +770,15 @@ fn hangar(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, form: &Form, look: &Look)
             let (sheet, light) = if !WEB_LOOK && code == "114" { (0x3f92c4, 0xc9cc96) } else { (0x8fa7a4, 0xcfe3dc) };
             let top = line(0.14, 1.);
             sweep(open_concrete::sheet(b, &top), &top, sheet);
-            sweep(Mat::GLASS, &[P(x + s * open, y(open) + 0.1), P(x + s * open * 0.5, y(open * 0.5) + 0.1), P(x, y(0.) + 0.1)], light);
+            if let Some([start, end]) = band {
+                let roof = |h: f64, k: f64| [0., start].map(|u| P3(x + s * u, y(u) + h, k));
+                b.sweep(ROOF_DECK, a, z, &roof(0.05, 1.9), under, 0.8, 8.);
+                sweep(open_concrete::sheet(b, &roof(0.14, 1.)), &roof(0.14, 1.), sheet);
+                sweep(Mat::GLASS, &[start, end].map(|u| P(x + s * u, y(u) + 0.1)), light);
+                sweep(Mat::PAINT, &[P(x + s * end - 0.06, y(end) - 0.16), P(x + s * end + 0.06, y(end) - 0.16)], steel);
+            } else {
+                sweep(Mat::GLASS, &[P(x + s * open, y(open) + 0.1), P(x + s * open * 0.5, y(open * 0.5) + 0.1), P(x, y(0.) + 0.1)], light);
+            }
         }
         for u in [open, half * 0.68] {
             let q = x + s * u;
@@ -2206,7 +2237,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let ends = [at, at + s * length].map(|d| middle(c, d));
         let [l, r] = if c.dir > 0. { [hall.left, hall.right] } else { [-hall.right, -hall.left] };
         let stairs: Vec<f64> = aprons.iter().map(|p| (p.left + p.right) / 2.).chain(across).collect();
-        plan_end_hall(c, st, at, s, length, js::max_of(ends) + l + 0.5, js::min_of(ends) + r - 0.5, &stairs, FLIGHT, None)
+        // As wide as the flights on the narrowest of the platforms.
+        let door = js::max(2.3, js::min_of(aprons.iter().map(|p| flight_width(id, p.right - p.left, None))));
+        plan_wide_hall(c, st, at, s, length, js::max_of(ends) + l + 0.5, js::min_of(ends) + r - 0.5, &stairs, FLIGHT, None, door)
     });
     if id == "144" {
         covered.push(oryu_dong(b, st, aprons, f));
@@ -2273,7 +2306,13 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         } else {
             js::min(1.9, w * 0.21)
         };
-        let section = Section { roof: shape.roof, r, reach: w / 2. + 0.42 };
+        let broad = flight_width(id, w, double.then_some(r));
+        // Gasan Digital Complex (#543, #484): on the narrow ends the sheets rise from one row of
+        // posts to both tracks.
+        let lone_wing = (id == "P142" && !WEB_LOOK).then_some(Section { roof: Roof::Wing, r: 0.2, reach: w / 2. + 0.42, aside: BESIDE });
+        // The posts beside a flight, and the opening of the sheets over it.
+        let abreast = broad / 2. + 0.45;
+        let section = Section { roof: shape.roof, r, reach: w / 2. + 0.42, aside: js::max(BESIDE, broad / 2. + 0.33) };
         for end in [a, z] {
             b.box_(Mat::CEMENT, end, x, (f - 0.51) / 2., w, f + 0.51, 0.16, 0x777875);
             b.box_(Mat::GRANITE, end, x, f - 0.085, w, 0.161, 0.18, 0xc9ccc8);
@@ -2298,8 +2337,17 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 lean(b, span, x, w, outer, &look, if id == "117" { &holes[..] } else { &[] });
             }
         } else if !whole {
-            for &span in &roofs {
-                canopy(b, span, x, shape, section, &look, &holes);
+            for &[p, q] in &roofs {
+                let Some(wing) = lone_wing else {
+                    canopy(b, [p, q], x, shape, section, &look, &holes);
+                    continue;
+                };
+                let (u, v) = (js::max(p, (a + z) / 2. - LONE), js::min(q, (a + z) / 2. + LONE));
+                for (span, section) in [([p, js::min(q, u)], wing), ([u, v], section), ([js::max(p, v), q], wing)] {
+                    if span[1] - span[0] > 0.4 {
+                        canopy(b, span, x, shape, section, &look, &holes);
+                    }
+                }
             }
             if bridge && !section.single() {
                 opening_trim(b, [st.d - 6., st.d + 11.], x, &section);
@@ -2330,7 +2378,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 }
                 continue;
             }
-            hall_stairs(b, x, f, d, s, if long { 1. - OPEN } else { 0.3 }, labels, look.beam.unwrap_or(0x5c7f78));
+            hall_stairs(b, x, broad, f, d, s, if long { 1. - OPEN } else { 0.3 }, labels, look.beam.unwrap_or(0x5c7f78));
         }
         if below {
             stairs(b, st, x, f, labels, false, VALLEY + 0.4, st.d);
@@ -2445,12 +2493,12 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     splayed(b, d, x, f, section.height(1.72), &look);
                     continue;
                 }
-                let wing = if single && stair { section.height(1.52) - 0.16 } else { VALLEY - 0.32 };
+                let wing = if single && stair { section.height(abreast) - 0.16 } else { VALLEY - 0.32 };
                 // Beside a flight the single row gives way to a pair of posts.
                 let rows: &[f64] = if double {
                     &[-r, r]
                 } else if stair {
-                    &[-1.52, 1.52]
+                    &[-abreast, abreast]
                 } else {
                     &[0.]
                 };
@@ -2458,8 +2506,8 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 let row = way * rows[0];
                 let i = if way > 0. { i } else { n - 1. - i };
                 // Gasan Digital Complex (#543): one row on the narrow ends.
-                let lone = id == "P142" && !stair && js::abs(d - (a + z) / 2.) > 62.;
-                if lone {
+                let lone = id == "P142" && !stair && js::abs(d - (a + z) / 2.) > LONE;
+                if lone && lone_wing.is_none() {
                     b.box_(Mat::PAINT, d, x, VALLEY - 0.38, 2. * r + 0.3, 0.24, 0.2, beam);
                 }
                 let (rows, top) = if lone { (&[0.][..], VALLEY - 0.4) } else { (rows, if double { VALLEY - 0.28 } else { wing }) };
@@ -2776,7 +2824,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let lo = js::min_of(aprons.iter().map(|p| p.left));
     let hi = js::max_of(aprons.iter().map(|p| p.right));
     if let Some((x, &(d, s))) = across.zip(flights.first()) {
-        unlisted(b, || hall_stairs(b, x, f, d, s, 0.3, labels, 0x5c7f78));
+        unlisted(b, || hall_stairs(b, x, STEPS, f, d, s, 0.3, labels, 0x5c7f78));
         // The roof of that platform is higher than those of Line 1, so its board hangs lower.
         for k in [-0.8, 0.8] {
             b.box_(Mat::STEEL, d - s * (FLIGHT + 0.62), x + k, (VALLEY + 6.2) / 2., 0.048, 6.2 - VALLEY, 0.048, 0x899393);
