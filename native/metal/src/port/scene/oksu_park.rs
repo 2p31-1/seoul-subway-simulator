@@ -607,6 +607,7 @@ fn geumho_garden(b: &Batch, land: &dyn Land, s: &Section, rng: &Random) {
 
 fn reeds(b: &Batch, x: f64, y: f64, z: f64, rng: &Random, flowers: bool) {
     let bloom = if flowers { [0xf2cb66, 0xda7984, 0xf3e4cd, 0xd65a67, 0xe88545][(rng.next() * 5.) as usize] } else { 0 };
+    let green = super::season::turf(b, Mat::BASE);
     for _ in 0..4 {
         let u = x + rng.next() * 2.9 - 1.45;
         let v = z + rng.next() * 2.7 - 1.35;
@@ -624,7 +625,7 @@ fn reeds(b: &Batch, x: f64, y: f64, z: f64, rng: &Random, flowers: bool) {
             let dz = js::sin(a);
             let tip = v3(u + dx * h * 0.47, y + h * (0.68 + rng.next() * 0.39), v + dz * h * 0.47);
             b.quad(
-                Mat::BASE,
+                green,
                 v3(u - dz * 0.086, y - 0.17, v + dx * 0.086),
                 v3(u + dz * 0.086, y - 0.17, v - dx * 0.086),
                 *tip.clone().add(v3(dz * 0.023, 0., -dx * 0.023)),

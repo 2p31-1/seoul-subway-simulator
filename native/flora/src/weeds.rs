@@ -15,7 +15,7 @@ const PLANTS: [(&str, &str, &[usize]); 6] = [
     ("weed", "shrub_sorrel_01", &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
 ];
 
-fn png(path: &str) -> Picture {
+fn png(path: &str, cut: bool) -> Picture {
     let mut reader = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(path).unwrap_or_else(|e| panic!("{path}: {e}")))).read_info().unwrap();
     let mut data = vec![0; reader.output_buffer_size().unwrap()];
     let info = reader.next_frame(&mut data).unwrap();
@@ -24,12 +24,13 @@ fn png(path: &str) -> Picture {
     for (t, p) in out.texels.iter_mut().zip(data.chunks_exact(step)) {
         let line = |v: u8| (v as f32 / 255.).powf(2.2);
         // 잎 바깥은 검게 칠해져 있고 투명도는 따로 없다.
-        *t = [line(p[0]), line(p[1]), line(p[2]), if p[..3].iter().all(|v| *v < 14) { 0. } else { 1. }];
+        *t = [line(p[0]), line(p[1]), line(p[2]), if cut && p[..3].iter().all(|v| *v < 14) { 0. } else { 1. }];
     }
     out
 }
 /// glTF의 메시들을 하나로 모은다. `pick`은 마디의 번호다.
-fn read(folder: &str, name: &str, pick: &[usize]) -> (Mesh, Picture) {
+/// `cut`이면 검은 바탕을 투명하게 본다.
+pub fn read(folder: &str, name: &str, pick: &[usize], cut: bool) -> (Mesh, Picture) {
     let g: Value = serde_json::from_slice(&std::fs::read(format!("{folder}/{name}/{name}.gltf")).unwrap()).unwrap();
     let bin = std::fs::read(format!("{folder}/{name}/{name}.bin")).unwrap();
     let start = |a: &Value| {
@@ -64,7 +65,7 @@ fn read(folder: &str, name: &str, pick: &[usize]) -> (Mesh, Picture) {
             mesh.faces.extend(index.chunks_exact(3).map(|f| [f[0] + base, f[1] + base, f[2] + base]));
         }
     }
-    (mesh, png(&format!("{folder}/png/{name}.png")))
+    (mesh, png(&format!("{folder}/png/{name}.png"), cut))
 }
 
 /// 첫 줄은 위에서, 둘째 줄은 옆에서 본 그림이다. 모형은 낮은 지붕 꼴의 판과 세워 엇댄 판 셋이다.
@@ -72,7 +73,7 @@ pub fn bake(folder: &str) -> (Picture, Vec<(String, Mesh)>) {
     let mut sheet = Picture::new(CELL * PLANTS.len(), CELL * 2);
     let mut models = vec![];
     for (i, (kind, file, pick)) in PLANTS.into_iter().enumerate() {
-        let (mut mesh, picture) = read(folder, file, pick);
+        let (mut mesh, picture) = read(folder, file, pick, true);
         let (mut low, mut high) = ([f32::MAX; 3], [f32::MIN; 3]);
         for c in &mesh.corners {
             for k in 0..3 {

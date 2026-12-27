@@ -2,7 +2,7 @@
 //! 자료의 모양은 `native/flora/src/bake.rs`에 적혀 있다. 단위는 m이고 밑동이 원점이다.
 use super::geometry::Batch;
 use super::props::trees_kr::Species;
-use crate::geom::{Geometry, Has, Matrix4, Vector3, Vertex, v3};
+use crate::geom::{Color, Geometry, Has, Matrix4, Vector3, Vertex, rgb, v3};
 use crate::material::{Mat, Material, mat};
 use crate::texture::Texture;
 use std::collections::HashMap;
@@ -12,6 +12,10 @@ use std::sync::{Arc, OnceLock};
 /// 실내 화단 식물의 잎과 꽃.
 const HERBS: &str = "Flora herbs";
 
+/// 밝기만 바꾸는 색.
+pub fn grey(v: f64) -> Color {
+    rgb(v, v, v)
+}
 pub struct Plant {
     pub shape: Arc<Geometry>,
     /// 원점에서 꼭대기까지의 높이.
@@ -101,7 +105,7 @@ pub fn herb(b: &Batch, name: &str, at: Vector3, h: f64, turn: f64, seed: usize, 
     m.make_rotation_y(turn);
     m.scale(v3(k, k, k));
     m.set_position(at.x, at.y, at.z);
-    b.add(&one.shape, herb_material(b), &m, [light; 3]);
+    b.add(&one.shape, herb_material(b), &m, grey(light));
 }
 
 /// 다듬은 산울타리. `name`은 늘푸른 "boxwood"(회양목)나 겨울에 잎이 지는 "privet"(쥐똥나무)다. `at`은 밑면의
@@ -126,7 +130,7 @@ pub fn hedge(b: &Batch, name: &str, at: Vector3, yaw: f64, [long, high, wide]: [
         m.make_rotation_y(yaw + if n % 2 == 0 { 0. } else { std::f64::consts::PI });
         m.scale(v3(step, high, wide));
         m.set_position(p.x, p.y, p.z);
-        b.add(&kinds[n % kinds.len()].shape, key, &m, [0.92 + 0.04 * (n % 5) as f64; 3]);
+        b.add(&kinds[n % kinds.len()].shape, key, &m, grey(0.92 + 0.04 * (n % 5) as f64));
     }
 }
 
@@ -148,7 +152,7 @@ pub fn weed(b: &Batch, kind: &str, at: Vector3, size: f64, turn: f64, seed: usiz
     m.make_rotation_y(turn);
     m.scale(v3(size, size, size));
     m.set_position(at.x, at.y, at.z);
-    b.add(&kinds[seed % kinds.len()].shape, WEEDS, &m, [0.9 + 0.05 * (seed % 5) as f64; 3]);
+    b.add(&kinds[seed % kinds.len()].shape, WEEDS, &m, grey(0.9 + 0.05 * (seed % 5) as f64));
 }
 
 /// 거리의 나무 한 단계. 높이와 수관의 너비가 1이다.

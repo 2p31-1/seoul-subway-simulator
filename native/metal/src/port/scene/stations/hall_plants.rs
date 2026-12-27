@@ -234,7 +234,7 @@ pub fn creeper(b: &Batch, d: f64, x: [f64; 2], high: [f64; 2]) {
         let light = 0.8 + 0.28 * rng.next();
         let (u, v) = (x[0] + w * (column as f64 + 0.5 + 0.2 * (rng.next() - 0.5)), high[0] + h * (row as f64 - 0.35 * rng.next()));
         let bottom = js::max(v, high[0]);
-        b.place_r(&one.shape, key, d - 0.01, u, bottom, k[0], js::min(k[1], (high[1] - bottom) / one.tall), 1., [light; 3], PI, 0., 0.);
+        b.place_r(&one.shape, key, d - 0.01, u, bottom, k[0], js::min(k[1], (high[1] - bottom) / one.tall), 1., flora::grey(light), PI, 0., 0.);
     }
 }
 

@@ -1,5 +1,6 @@
 //! 나무와 풀을 기르고, 사진과 견줄 그림을 뽑고, 앱이 읽을 자료로 굽는다. 쓰는 법은 README.md.
 mod bake;
+mod goods;
 mod grow;
 mod hedge;
 mod herbs;
@@ -166,6 +167,13 @@ fn main() {
             }
             std::fs::write(format!("{root}/metal/src/port/data/flora-hedges.bin"), bake::pack(&models)).unwrap();
             hedge::look(&twigs::atlas()).save(&format!("{out}/hedges.png"));
+        }
+        Some("bake-goods") => {
+            let root = format!("{}/..", env!("CARGO_MANIFEST_DIR"));
+            let (sheet, models, page) = goods::bake(&option("--from").expect("--from 모형 폴더"));
+            page.save(&format!("{out}/goods.png"));
+            sheet.save(&format!("{root}/assets/art/street-goods.png"));
+            std::fs::write(format!("{root}/metal/src/port/data/street-goods.bin"), bake::pack(&models)).unwrap();
         }
         Some("bake-weeds") => {
             let root = format!("{}/..", env!("CARGO_MANIFEST_DIR"));

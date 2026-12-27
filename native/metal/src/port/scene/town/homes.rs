@@ -275,7 +275,7 @@ fn beds(b: &Batch, ring: &[[f64; 2]], land: &dyn Land, clear: Clear) {
                 let (x, z) = (m * c - v * s, m * s + v * c);
                 let (a, e) = (land.ground(x - c * len / 2., z - s * len / 2.), land.ground(x + c * len / 2., z + s * len / 2.));
                 if clear(x, z, len) {
-                    b.rod(Mat::RUBBER, v3(x - c * len / 2., a + 0.2, z - s * len / 2.), v3(x + c * len / 2., e + 0.2, z + s * len / 2.), 0.21, tone, 0.62);
+                    b.rod(crate::scene::season::turf(b, Mat::RUBBER), v3(x - c * len / 2., a + 0.2, z - s * len / 2.), v3(x + c * len / 2., e + 0.2, z + s * len / 2.), 0.21, tone, 0.62);
                 }
                 u += len + 0.06;
             }
