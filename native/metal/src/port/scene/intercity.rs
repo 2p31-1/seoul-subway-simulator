@@ -145,15 +145,13 @@ impl Roads {
             return within.then(|| if path.forward < 0. { far_siding_at(c, d) } else { siding_at(c, d) });
         }
         if let Some(han) = han_layout(c, d) {
-            // A Gyeongbu express player may already be on the main pair.
-            if han.pair == 4 {
-                return None;
-            }
             // North of the hall the rails lie as surveyed (yongsan_north_yard.rs).
             let north = |c: &Course, d: f64| yongsan_north_pairs(c, d).map(|pairs| pairs[1]);
             let mains = seen(c, d, &north).or_else(|| north(c, d)).unwrap_or([han.positions[4], han.positions[5]]);
             let x = mains[usize::from(!down)];
-            return clear(x, x.abs().min((x - han.gap).abs()).min((mains[0] - mains[1]).abs()));
+            // A Gyeongbu express player may be on the main pair, with the other direction of it across.
+            let across = if han.pair == 4 { f64::INFINITY } else { (x - han.gap).abs() };
+            return clear(x, x.abs().min(across).min((mains[0] - mains[1]).abs()));
         }
         let station = c.nearest(d);
         let code = station.stop.code.as_str();
@@ -223,7 +221,9 @@ impl Roads {
         if let Some(mains) = open_roads(c, d).filter(|_| one && c.line.shared) {
             let south = code.strip_prefix('P').and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n > 144);
             let x = mains[if down { 2 } else { 3 }][0];
-            return clear(x, js::min(x.abs(), (x - gap_at(c, d)).abs())).filter(|_| !(path.via_gm && south));
+            // The other direction of a Seoul express has the main itself.
+            let across = if facing_main(c, d).is_some() { f64::INFINITY } else { (x - gap_at(c, d)).abs() };
+            return clear(x, js::min(x.abs(), across)).filter(|_| !(path.via_gm && south));
         }
         // The Seoul express is on the mains itself, and the roads beside it are the local ones. The trains
         // the same way are on its own road.
@@ -850,6 +850,14 @@ mod tests {
                     let Some(x) = roads.axis(&c, &path, d) else {
                         // 급행이 바로 그 선로에 있거나 완행에서도 그리지 않는 곳만 비운다.
                         row.1[if own { 2 } else { 3 }] += 1;
+                        // 급행의 맞은편 선로가 본선이면 마주 오는 간선열차가 거기 있어야 한다.
+                        let gap = gap_at(&c, d);
+                        if way < 0. && js::abs(gap) >= 3.6 && off(&mains[usize::from(!down)], &c, d, gap) < 1. {
+                            row.1[4] += 1;
+                            if row.1[4] % 10 == 1 {
+                                wrong.push(format!("{dir:+} {way:+} {d:.0} m {part}: 맞은편 본선 {gap:.1} m가 비어 있음"));
+                            }
+                        }
                         continue;
                     };
                     row.1[1] += 1;
