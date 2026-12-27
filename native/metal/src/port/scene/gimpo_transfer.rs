@@ -9,6 +9,7 @@ use crate::scene::geometry::*;
 use crate::scene::gimpo_banks::{BANKS, HALF_WELL, LEVEL, Place, banks, between};
 use crate::scene::gimpo_concourse::concourse;
 use crate::scene::gimpo_hall::{CEILING, PASSAGE, guides, passage};
+use crate::scene::gimpo_signs::{dressed, signs};
 use crate::scene::open_station::station_doors;
 use crate::scene::platform_details::platform_details;
 use crate::scene::platform_finish::{PAVING, PAVING_PITCH};
@@ -345,8 +346,7 @@ fn floor(b: &Batch, st: &Platform, labels: &Signs, f: f64, layout: GimpoLayout, 
         let around = [P3(x(u), f - 0.15, 0.5), P(x(u), f), P3(x((u + v) / 2.), f, 1.15), P(x(v), f), P3(x(v), f - 0.15, 0.5)];
         b.sweep(PAVING, a, z, &around, color, PAVING_PITCH, 1.3);
     };
-    // Dark polished stone between the rows of columns (photos 227 and 4160).
-        deck(e, mid - 3.68, survey.floor.unwrap_or(0xe2dfd4));
+    deck(e, mid - 3.68, survey.floor.unwrap_or(0xe2dfd4));
     deck(mid + 3.68, SPAN - e, arex.floor.or(survey.floor).unwrap_or(0xe2dfd4));
     // Dark polished stone between the rows of columns (photos 227 and 4160).
     for part in between(ends[0], ends[1], &below) {
@@ -542,17 +542,21 @@ fn floor(b: &Batch, st: &Platform, labels: &Signs, f: f64, layout: GimpoLayout, 
             // Broad columns in grey sheet metal.
             b.pole(Mat::PAINT, d, x(u), (ceiling + f) / 2., 0.7, ceiling - f, tint(post, 0.92));
             b.pole(Mat::RUBBER, d, x(u), f + centre, 0.72, detail.base_height.unwrap_or(0.175), base);
-            let q = x(u) - s * 0.711;
-            let tall = if local { 0.875 } else { 0.9625 };
-            b.box_(Mat::BASE, d, q, f + 1.81, 0.045, tall + 0.005, 0.71, 0x282b2f);
-            b.face(pillar, d, q - s * 0.025, f + 1.81, 0.7, tall, -s * HALF, 0xffffff, 0.);
+            // Sheets from the board to the rails take the place of the plates (227).
+            let dressed = dressed(upper, i);
+            if !dressed {
+                let q = x(u) - s * 0.711;
+                let tall = if local { 0.875 } else { 0.9625 };
+                b.box_(Mat::BASE, d, q, f + 1.81, 0.045, tall + 0.005, 0.71, 0x282b2f);
+                b.face(pillar, d, q - s * 0.025, f + 1.81, 0.7, tall, -s * HALF, 0xffffff, 0.);
+            }
             if upper && local {
-                super::stations::k9_survey::gimpo_column(b, i, d, x(u), s, f);
+                super::stations::k9_survey::gimpo_column(b, i, d, x(u), s, f, !dressed);
             }
             if !upper && !local && i == 1. {
                 super::stations::ka_survey::rescue_case(b, d + 1.4, x(u), -s, f);
             }
-            let rows: &[f64] = if upper { &[1.62, 3.63, 5.86] } else { &[5.86] };
+            let rows: &[f64] = if upper { &[1.62, 3.63] } else { &[5.86] };
             for &offset in rows {
                 // The row over the stone gives way to the escalators.
                 if offset > 5. && above.iter().any(|h| i * 7.5 > h[0] - 2.7 && i * 7.5 < h[1] + 2.7) {
@@ -607,8 +611,9 @@ fn floor(b: &Batch, st: &Platform, labels: &Signs, f: f64, layout: GimpoLayout, 
             b.box_(Mat::RUBBER, at(east + 0.68), x(14.96), f + 0.579, 0.193, 0.052, 0.087, 0x342f2b);
         }
     }
-    banks(&place, upper, ceiling);
-    guides(&place, upper, ceiling);
+    banks(&place, upper, ceiling - f);
+    guides(&place, upper, ceiling - f);
+    signs(&place, upper, ceiling - f);
     if upper {
         passage(&place, st);
         concourse(&place, labels);

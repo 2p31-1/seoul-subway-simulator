@@ -24,9 +24,9 @@ pub const BRUSHED: Side = Side::Steel(0x9a9ea0);
 const RAIL: f64 = 0.95;
 /// Foot of the sides above the same line.
 const SILL: f64 = 0.17;
-const NEWEL: f64 = (RAIL - SILL) / 2.;
+pub(super) const NEWEL: f64 = (RAIL - SILL) / 2.;
 /// Middle of the newel, before the first riser.
-const REACH: f64 = -0.56;
+pub(super) const REACH: f64 = -0.56;
 /// Half the thickness of steel sides.
 const HALF_SIDE: f64 = 0.07;
 /// Where the handrail passes from level to sloping, to both sides of the foot.
@@ -197,7 +197,7 @@ pub struct Rig<'a> {
     pub at: &'a dyn Fn(f64, f64, f64) -> Vector3,
 }
 /// Corners in the order in which they are seen from `eye`.
-fn facing(c: [(Vector3, [f64; 2]); 4], eye: Vector3) -> [(Vector3, [f64; 2]); 4] {
+pub(crate) fn facing(c: [(Vector3, [f64; 2]); 4], eye: Vector3) -> [(Vector3, [f64; 2]); 4] {
     let from = |a: Vector3, p: Vector3| [p.x - a.x, p.y - a.y, p.z - a.z];
     // Across the corners, so that a quad may end in a point.
     let ([ax, ay, az], [bx, by, bz], [ex, ey, ez]) = (from(c[0].0, c[2].0), from(c[1].0, c[3].0), from(c[0].0, eye));
@@ -354,7 +354,7 @@ impl Climb<'_> {
     fn at(&self, t: f64, q: f64, h: f64) -> Vector3 {
         self.b.coord(self.d + self.way * t, q + self.drift * t, self.f + h)
     }
-    fn rig<T>(&self, draw: impl FnOnce(&Rig) -> T) -> T {
+    pub(super) fn rig<T>(&self, draw: impl FnOnce(&Rig) -> T) -> T {
         draw(&Rig { b: self.b, at: &|t, q, h| self.at(t, q, h) })
     }
     fn quad_to(&self, key: Mat, corners: [Vector3; 4], eye: Vector3, color: u32) {

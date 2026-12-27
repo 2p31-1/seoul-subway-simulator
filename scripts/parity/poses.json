@@ -8753,6 +8753,14 @@
 {"id": "l9-flat-907", "dir": 1, "route": "K9", "station": "가양", "view": "free", "spot": [37, -3.4, 1.75], "yaw": 0, "pitch": -14, "tags": ["free", "day", "station", "floor-print"], "note": "가양 문 앞 점자판과 세모를 낮은 눈높이에서"},
 {"id": "l9-flat-927", "dir": 1, "route": "K9", "station": "선정릉", "view": "free", "spot": [-28.2, 3.2, 1.75], "yaw": 184, "pitch": -14, "tags": ["free", "day", "station", "floor-print"], "note": "선정릉 문 앞 점자판과 세모를 낮은 눈높이에서"},
 {"id": "l9-flat-i216", "dir": 1, "route": "Kb", "station": "주안", "view": "free", "spot": [4, 3.4, 1.75], "yaw": 184, "pitch": -14, "tags": ["free", "day", "station", "floor-print"], "note": "인천2호선 문 앞의 안전선을 낮은 눈높이에서"},
-{"id": "l9-flat-kk", "dir": 1, "route": "Kk", "station": "강남대", "view": "free", "spot": [4, 3.4, 1.75], "yaw": 184, "pitch": -14, "tags": ["free", "day", "station", "floor-print"], "note": "에버라인 문 앞의 발 그림을 낮은 눈높이에서"}
+{"id": "l9-flat-kk", "dir": 1, "route": "Kk", "station": "강남대", "view": "free", "spot": [4, 3.4, 1.75], "yaw": 184, "pitch": -14, "tags": ["free", "day", "station", "floor-print"], "note": "에버라인 문 앞의 발 그림을 낮은 눈높이에서"},
+{"id": "l9-e5-227", "dir": 1, "route": "K9X", "station": "902", "view": "free", "spot": [-11.5, 10.6, 2.75], "yaw": 180, "pitch": 4, "time": "08:10", "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "에스컬레이터 앞의 기둥, 울타리, 바닥 표시와 긴 안내판(사진 227)"},
+{"id": "l9-e5-posts", "dir": 1, "route": "K9X", "station": "902", "view": "free", "spot": [-19.5, 9.4, 2.65], "yaw": 195, "pitch": -14, "time": "08:10", "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "진입 표시 기둥과 바닥 그림을 가까이서(사진 227)"},
+{"id": "l9-e5-column-nine", "dir": 1, "route": "K9X", "station": "902", "view": "free", "spot": [-18.6, 3.4, 2.75], "yaw": 150, "pitch": 0, "time": "08:10", "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "9호선 쪽 기둥의 층 안내와 목록(사진 227)"},
+{"id": "l9-e5-column-arex", "dir": 1, "route": "K9X", "station": "902", "view": "free", "spot": [-18.6, 17.8, 2.75], "yaw": 210, "pitch": 0, "time": "08:10", "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "공항철도 쪽 기둥의 노선별 안내(사진 227)"},
+{"id": "l9-e5-4160", "dir": 1, "route": "K9X", "station": "902", "view": "free", "spot": [-27.5, 10.6, 4.6], "yaw": 0, "pitch": -6, "time": "08:10", "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "내려오는 이가 보는 두 안내판과 기둥(사진 4160)"},
+{"id": "l9-e5-4162", "dir": 1, "route": "K9X", "station": "902", "view": "free", "spot": [-34.5, 2.6, 2.75], "yaw": 20, "pitch": 2, "time": "08:10", "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "9호선 타는 곳의 노란 안내와 통로 안내판(사진 4162)"},
+{"id": "l9-e5-41320", "dir": 1, "route": "K9X", "station": "902", "view": "free", "spot": [-15.5, 17.6, -4.15], "yaw": 190, "pitch": 2, "time": "08:10", "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "B4 통로 안내판과 기둥, 울타리(사진 41320)"},
+{"id": "l9-e5-b2", "dir": 1, "route": "K9X", "station": "902", "view": "free", "spot": [-42.5, 10.6, 10.4], "yaw": 0, "pitch": -10, "time": "08:10", "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "B2에 오른 머리의 기둥과 울타리"}
 ]
 }

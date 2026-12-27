@@ -321,11 +321,6 @@ fn up_to_b1(w: &Way) {
     for side in STAIRS {
         stair(w, FOOT, side, UP, B1 - UP, &treads());
     }
-    // Posts that keep carts off the steps: photographs 227 and 43634.
-    for o in [-3.6, -1.8, 0., 1.8, 3.6] {
-        p.block(Mat::STEEL, [START + 2.75, START + 2.87], o, 0.12, [UP, UP + 0.95], 0xd2d5d6);
-        p.block(Mat::RED, [START + 2.74, START + 2.88], o, 0.13, [UP + 0.8, UP + 0.86], 0xc4262b);
-    }
 }
 
 fn lifts(w: &Way) {
