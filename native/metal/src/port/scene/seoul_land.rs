@@ -1717,7 +1717,7 @@ impl SeoulLand {
     fn fouls(&self, [x, z, u, v]: [f64; 4]) -> bool {
         let (dx, dz) = (u - x, v - z);
         // 간선 승강장이 서는 선로는 본선에 가까워도 남긴다.
-        let wide = if at_mainline_face((x + u) / 2., (z + v) / 2.) { 3.4 } else { 5. };
+        let wide = if at_mainline_face((x + u) / 2., (z + v) / 2.) { 1. } else { 5. };
         self.envelope.floor((x + u) / 2., (z + v) / 2., wide, js::hypot(&[dx, dz]), -js::atan2(dx, dz)) != f64::NEG_INFINITY
             || loop_row(&self.course, [x, z, u, v])
     }

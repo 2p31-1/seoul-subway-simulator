@@ -53,13 +53,17 @@ struct House {
     /// Whether a name pole stands on the square. Wide photographs show none at
     /// Goksan (42272, 42273), Pungsan (27758) and Mangu (19111, 26727).
     pole: bool,
+    /// Direction of the footprint towards the far terminus. Without it the house turns with
+    /// the rails of the player's own line, which differs by 2 degrees between the lines at Sangbong.
+    axis: Option<[f64; 2]>,
     draw: fn(&Site, &Signs),
 }
 const fn house(code: &'static str, x: f64, z: f64, court: f64, draw: fn(&Site, &Signs)) -> House {
-    House { code, x, z, court, back: 0., front: 0., tone: 0xc4beb2, weave: None, flank: None, pole: true, draw }
+    House { code, x, z, court, back: 0., front: 0., tone: 0xc4beb2, weave: None, flank: None, pole: true, axis: None, draw }
 }
 /// Beside Mangu-ro, south of both lines, which share it.
-const SANGBONG: House = House { back: 8.4, pole: false, ..house("K120", 9525., -3409., 0., sangbong_house) };
+/// The angle is that of the footprint, 2831 mrad.
+const SANGBONG: House = House { back: 8.4, pole: false, axis: Some([0.9522, -0.3055]), ..house("K120", 9525., -3409., 0., sangbong_house) };
 static GYEONGCHUN: [House; 16] = [
     SANGBONG,
     House { back: 11.4, front: 17., pole: false, ..house("K121", 10205., -3722., 30., mangu) },
@@ -201,10 +205,13 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
     let track = if refuge { -js::min(0., siding_at(c, d)) } else { wall };
     let push = js::max(0., row.back + track + 2.6 - if s > 0. { mapped - gap } else { -mapped });
     let turn = c.layout_sign(d) * s;
-    let along = [p.dx * c.dir, p.dz * c.dir];
+    let along = row.axis.unwrap_or([p.dx * c.dir, p.dz * c.dir]);
     let land = verge_land(c);
     let ground = land.as_ref().and_then(|l| l.ground.as_ref());
-    let out = [-p.dz * turn, p.dx * turn];
+    let out = match row.axis {
+        Some([x, z]) => [-z * turn * c.dir, x * turn * c.dir],
+        None => [-p.dz * turn, p.dx * turn],
+    };
     let push = push + off_the_yard(row, land.as_deref(), [x + out[0] * push, z + out[1] * push], along, out);
     let q = mapped + s * push;
     let exits = exit_numbers(c, st);
@@ -224,6 +231,7 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
         d,
         q,
         s,
+        turned: row.axis.is_some(),
         rail: p.y,
         half: Cell::new(0.),
         front: Cell::new(0.),

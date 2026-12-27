@@ -420,6 +420,7 @@ mod tests {
             d: 0.0_f64,
             q: 0.0_f64,
             s: 1.0_f64,
+            turned: false,
             rail: 0.0_f64,
             half: Cell::new(0.0_f64),
             front: Cell::new(0.0_f64),
