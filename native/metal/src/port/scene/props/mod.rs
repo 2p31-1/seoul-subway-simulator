@@ -43,6 +43,7 @@ pub(crate) mod street_sites;
 pub mod studio;
 pub mod trackside_kr;
 pub mod yard_detail;
+pub mod street_goods;
 pub mod trees_kr;
 pub mod yard_kr;
 pub mod lineside_kr;

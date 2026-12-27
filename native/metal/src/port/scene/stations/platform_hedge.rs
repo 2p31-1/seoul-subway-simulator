@@ -4,7 +4,8 @@ use crate::scene::geometry::*;
 use crate::material::WEB_LOOK;
 use crate::scene::seoul_facades::{FOLIAGE, tree};
 use crate::scene::stations::ansan_line::station_key;
-use crate::scene::street_trees::conifer;
+use crate::scene::avenue_trees::shrub;
+use crate::scene::flora::Shrub;
 
 // Singil Oncheon: a dense row of conifers follows the outer railings of the
 // platforms a few metres away, with tops a little above the heads of the
@@ -50,7 +51,9 @@ pub fn platform_hedge(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
             if WEB_LOOK {
                 tree(b, p.x, p.y, p.z, height, &rng, 2.5 + girth * 0.9, false);
             } else {
-                conifer(b, p, [2.5 + girth * 0.9, height], [rng.next(), rng.next()]);
+                let wide = 1.8 + girth * 0.7;
+                let (turn, light) = (rng.next() * js::PI * 2., 0.88 + 0.2 * rng.next());
+                shrub(b, Shrub::Cypress, p, turn, [wide, height, wide], light);
             }
         }
     }

@@ -296,23 +296,22 @@ pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width:
     }
 }
 
-/// A shrub or small tree in an indoor bed. Streets overhead do not matter.
+/// 실내 화단의 떨기나 작은 나무. 사철 푸르다. `width`가 키에 견주어 넓으면 낮은 포기를 심는다.
 pub fn potted(b: &Batch, at: Vector3, height: f64, rng: &Random, width: f64) {
     if !b.kit.has(FOLIAGE) {
         return;
     }
-    let shape = (rng.next() * 3.).floor() as usize;
-    // Indoors the leaves stay on all year: only the evergreen tones.
-    let shade = match (rng.next() * 5.).floor() as usize {
-        n if WEB_LOOK => FOLIAGE_COLORS[n],
-        n => FOLIAGE_COLORS[if n % 2 == 0 { 2 } else { 4 }],
+    let (pick, light) = ((rng.next() * 12.).floor() as usize, 0.86 + 0.2 * rng.next());
+    let (turn, seed) = (rng.next() * 2. * PI, (rng.next() * 12.).floor() as usize);
+    let tall = height * 0.8;
+    let kinds: &[&str] = if tall < 0.75 || width > height * 1.2 {
+        &["lime", "heart", "whorl", "lance"]
+    } else if tall < 1.2 {
+        &["rhapis", "strap", "tiered"]
+    } else {
+        &["fig", "rhapis", "fig", "norfolk"]
     };
-    let shade = tint(shade, 1.5 + rng.next() * 0.7);
-    let mut matrix = Matrix4::new();
-    matrix.make_rotation_y(rng.next() * PI);
-    matrix.scale(v3(width, height, width));
-    matrix.set_position(at.x, at.y - height * 0.2, at.z);
-    b.add(&CROWNS[shape], FOLIAGE, &matrix, shade);
+    super::flora::herb(b, kinds[pick % kinds.len()], at, tall, turn, seed, light);
 }
 
 /// Adds the foliage and bark of the Seoul lines to the surfaces.

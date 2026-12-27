@@ -228,7 +228,9 @@ pub(super) fn between_roads(b: &Batch, a: f64, z: f64) {
             Kind::Mound(n) => {
                 // No two of them are alike. The number is that of the place in the row.
                 let own = super::unlike::mixed(0x6e21, i as f64);
-                mounds()[n].clad_as(b, p, yaw, green, 1. - LOWER * share(own, 83), super::unlike::tone(own));
+                let tall = 1. - LOWER * share(own, 83);
+                mounds()[n].clad_as(b, p, yaw, green, tall, super::unlike::tone(own));
+                super::clipped::leafed(b, p, yaw, MOUNDS[n], tall, own);
             }
         }
     }

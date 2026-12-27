@@ -35,7 +35,7 @@ pub const TURF: [(Mat, Mat, &str); 5] = [
     (Mat::CEMENT, mat("turf-cement"), "turf-cement"),
 ];
 /// Plants with a material of their own.
-const PLANTS: [Mat; 6] = [mat("Town lawn"), mat("blade"), mat("creeper"), mat("Gyeongwon ivy"), mat("depot grass"), mat("rail-bank")];
+const PLANTS: [Mat; 7] = [super::flora::WEEDS, mat("Town lawn"), mat("blade"), mat("creeper"), mat("Gyeongwon ivy"), mat("depot grass"), mat("rail-bank")];
 
 /// A material of plants that dry up in winter.
 pub fn grass(m: Material) -> Material {
