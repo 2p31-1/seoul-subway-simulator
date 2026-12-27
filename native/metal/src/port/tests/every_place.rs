@@ -855,6 +855,7 @@ fn every_hall_board_points_to_its_stairs() {
 }
 /// 간석의 표지는 왼쪽 4번, 오른쪽 1번이다(30864). 두 방향의 열차에서 같은 번호가 나와야 한다.
 #[test]
+#[ignore = "검사소의 every-place로 맡긴다"]
 fn the_hall_boards_of_ganseok_name_both_platforms() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
     let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
