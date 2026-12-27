@@ -49,7 +49,11 @@ pub fn read(text: &'static str) -> Vec<Centre> {
 }
 /// 묶음과 선로의 이름으로 찾은 중심선(scripts/seoul/centreline-ways.txt).
 pub fn centre(line: &str, road: &str) -> &'static Centre {
-    ALL.iter().find(|c| c.line == line && c.road == road).unwrap_or_else(|| panic!("no centre line {line} {road}"))
+    find(line, road).unwrap_or_else(|| panic!("no centre line {line} {road}"))
+}
+/// 자료에 없을 수도 있는 선로.
+pub fn find(line: &str, road: &str) -> Option<&'static Centre> {
+    ALL.iter().find(|c| c.line == line && c.road == road)
 }
 impl Centre {
     pub fn length(&self) -> f64 {
