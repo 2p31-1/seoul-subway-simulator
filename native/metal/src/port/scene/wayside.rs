@@ -306,7 +306,7 @@ pub fn cross_section(c: &Course, x: f64, z: f64, near: f64) -> (f64, f64) {
         d += (x - p.x) * p.dx + (z - p.z) * p.dz;
     }
     let p = c.frame(d);
-    (d, ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d))
+    (d, p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d))
 }
 /// Roads that the models of the fork south of Guro and of Guil lay themselves and
 /// `road_axes` does not know. Not those that pass over or under a post.

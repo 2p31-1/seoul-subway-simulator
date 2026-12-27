@@ -29,21 +29,20 @@ fn least_radius(span: f64) -> f64 {
     if span > 45. { 1000. } else { 300. }
 }
 
-fn lateral(c: &Course, d: f64) -> ([f64; 2], [f64; 2]) {
-    let (p, sign) = (c.frame(d), c.layout_sign(d));
-    ([p.x, p.z], [-p.dz * sign, p.dx * sign])
-}
 /// 거리 `d`에서 옆으로 `x`인 자리의 평면 좌표.
 pub(super) fn point(c: &Course, d: f64, x: f64) -> [f64; 2] {
-    let (p, n) = lateral(c, d);
-    [p[0] + n[0] * x, p[1] + n[1] * x]
+    let (p, sign) = (c.frame(d), c.layout_sign(d));
+    // 배치의 옆 거리를 `geometry::coord`처럼 땅으로 옮긴다.
+    let x = p.onto(x * sign);
+    [p.x - p.dz * x, p.z + p.dx * x]
 }
 /// 두 점을 지나는 직선이 거리 `d`의 단면과 만나는 옆 거리.
 pub(super) fn crossing(c: &Course, d: f64, [p, q]: [[f64; 2]; 2]) -> f64 {
-    let (at, n) = lateral(c, d);
+    let (frame, sign) = (c.frame(d), c.layout_sign(d));
+    let (at, n) = ([frame.x, frame.z], [-frame.dz, frame.dx]);
     let along = [q[0] - p[0], q[1] - p[1]];
     let cross = |v: [f64; 2]| along[0] * v[1] - along[1] * v[0];
-    -cross([at[0] - p[0], at[1] - p[1]]) / cross(n)
+    frame.flat(-cross([at[0] - p[0], at[1] - p[1]]) / cross(n)) * sign
 }
 
 /// 두 거리를 잇는 곧은 선에서 선로가 가장 멀리 벗어나는 길이.
