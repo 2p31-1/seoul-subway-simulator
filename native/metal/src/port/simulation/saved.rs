@@ -3,7 +3,7 @@
 use super::{Arrival, Mode, Phase, Reverser, Simulation};
 use crate::drive::effort::Effort;
 use crate::lines::Network;
-use crate::scene::world::view::Mode as View;
+use crate::scene::world::view::{Mode as View, Post};
 use crate::seoul::changeover::{Notice, Power, Section, Signal};
 use crate::seoul::environment::{Preferences, environmental_start};
 use crate::seoul::network::boardable;
@@ -22,6 +22,9 @@ pub struct Look {
     /// Where in the car the passenger stood, as x and z in its space.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<[f64; 2]>,
+    /// The view of the cab, unless it is as at first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cab: Option<Post>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Train {

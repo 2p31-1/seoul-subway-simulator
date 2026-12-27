@@ -274,8 +274,15 @@ impl Session {
     fn keep(&mut self, look: Look, sim: Option<&Simulation>) {
         let Some(ride) = &self.ride else { return };
         let clock = clock(&self.ui.prefs);
+        let post = look.cab.unwrap_or_default();
+        let vehicle = vehicle(&ride.game.sim);
         self.saved = Saved::new(sim.unwrap_or(&ride.game.sim), &ride.pick, look, &clock, self.wall);
         self.orders.push(Order::Keep(self.saved.as_ref().map(Saved::write)));
+        let cab = Some(convert::cab(vehicle, post)).filter(|c| c.used());
+        if self.ui.prefs.cab != cab {
+            self.ui.prefs.cab = cab;
+            self.orders.push(Order::Save(self.ui.prefs.write()));
+        }
     }
     /// Go on with the trip that was cut short.
     fn go_on(&mut self) {
@@ -414,10 +421,12 @@ impl Session {
     }
     fn depart(&mut self, pick: Pick, mode: Mode, previous: Option<&Simulation>) {
         let preferences = convert::preferences(&self.ui.prefs);
-        let Ok(game) = self.railway.depart(&pick, mode, preferences, self.wall, previous) else {
+        let Ok(mut game) = self.railway.depart(&pick, mode, preferences, self.wall, previous) else {
             self.ui.toast("이 역에서는 출발할 수 없습니다.", 3100.);
             return;
         };
+        let at = vehicle(&game.sim);
+        game.post = self.ui.prefs.cab.as_ref().filter(|c| c.vehicle == at).map(convert::post);
         self.open(game, pick, None);
     }
     /// The stations a passenger can go straight to, in the order of travel.
@@ -527,7 +536,7 @@ impl Session {
                     self.ui.talk();
                     return true;
                 }
-                (Key::Digit(n) | Key::Numpad(n), Some(reports)) => {
+                (Key::Digit(n), Some(reports)) => {
                     let topic = talk.page(reports).nth(usize::from(n).wrapping_sub(1)).filter(|_| !talk.busy && !press.repeat);
                     if n == 0 && talk.turns(reports) {
                         self.ui.turn_talk();
@@ -975,6 +984,10 @@ impl Session {
             }
             Effect::Restart(mode, plan) => {
                 let pick = ride.pick.again(&plan);
+                if pick.dir != ride.pick.dir {
+                    // The cab at the other end is one where nobody has been.
+                    self.ui.prefs.cab = None;
+                }
                 self.depart(pick, mode, None);
             }
             Effect::Keep(look, sim) => self.keep(look, sim.as_deref()),
@@ -993,6 +1006,11 @@ impl Session {
 /// Which time of day is set, for `Saved`.
 fn clock(p: &Prefs) -> String {
     format!("{}{}", p.time, p.light)
+}
+/// The kind of the train, whose cabs are all alike.
+fn vehicle(sim: &Simulation) -> String {
+    let train = &sim.course.line.train;
+    format!("{}/{}", train.code, train.number)
 }
 fn title(ride: &Ride) -> String {
     if let Some(to) = &ride.to {

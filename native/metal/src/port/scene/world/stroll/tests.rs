@@ -1,9 +1,15 @@
 use super::*;
+use crate::scene::person::Terrain;
+use crate::scene::solids::Shell;
+use crate::course::Course;
+use crate::scene::world::view::{Body, Mode, Motion, Post, View};
+use crate::seoul::city::read;
+use crate::seoul::network::{Database, departure};
 use crate::material::Surfaces;
 use crate::seoul::network::ROUTES;
-use crate::train::fleet::{TrainSpec, get_train_spec};
+use crate::train::fleet::{LINE_ONE_CARS, TrainSpec, get_train_spec};
 use crate::train::index::{Role, make_train, saloon};
-use crate::scene::world::player::{body, distant_canvases, passages, plan};
+use crate::scene::world::player::{body, cab_plan, distant_canvases, passages, plan};
 use crate::train::printing::RunLabels;
 
 /// The floors of the first, a middle and the last car, and where people get on them.
@@ -66,6 +72,181 @@ fn every_train_can_be_walked_from_end_to_end() {
         }
     }
     assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// Every kind of train, by a route it runs on.
+fn kinds() -> Vec<(&'static str, Option<&'static str>)> {
+    let mut seen = std::collections::HashSet::new();
+    let codes = ROUTES.iter().map(|r| (r.0, None)).chain([("KeX", None), ("K5", Some("5001"))]);
+    let all = codes.chain(LINE_ONE_CARS.map(|n| ("K1", Some(n))));
+    all.filter(|(c, n)| {
+        let s = get_train_spec(c, *n);
+        seen.insert((s.code.clone(), s.number.clone()))
+    })
+    .collect()
+}
+/// The cab of one kind of train: its model, measures and floor.
+fn cab_of(code: &str, number: Option<&str>) -> (Model, TrainSpec, Body, Option<Plan>) {
+    let spec = get_train_spec(code, number);
+    let kit = Surfaces::open();
+    let canvases = distant_canvases(code, &spec, "", "", &[], &RunLabels::default());
+    let train = make_train(&kit, "test", code, spec.clone(), &canvases, true);
+    let b = body(&spec, train.cab, train.passenger);
+    let model = saloon(&spec, Role::Lead, &train.coatings);
+    let plan = cab_plan(&model, &spec, &b);
+    (model, spec, b, plan)
+}
+struct Level;
+impl Terrain for Level {
+    fn ground(&self, _: f64, _: f64) -> f64 {
+        0.
+    }
+    fn open(&self, _: f64, _: f64) -> bool {
+        false
+    }
+    fn ready(&self, _: f64, _: f64, _: f64) -> bool {
+        true
+    }
+    fn stamp(&self) -> u64 {
+        0
+    }
+    fn shells(&self, _: f64, _: f64, _: f64, _: &mut dyn FnMut(&Shell)) {}
+}
+/// In the cab of every train somebody gets up, goes round along the walls and
+/// sits down again, and never leaves the cab or puts the eye into something.
+#[test]
+fn every_cab_can_be_walked_about_in() {
+    let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+    let (trip, tracks) = departure(&db, "K3", 5, 1., None, None);
+    let c = Course::new(&trip.line, trip.dir, &tracks);
+    let mut bad = vec![];
+    for (code, number) in kinds() {
+        let (model, spec, b, plan) = cab_of(code, number);
+        let code = &*format!("{code} {}", spec.number);
+        let nose = -spec.length / 2.;
+        let Some(plan) = plan else {
+            bad.push(format!("{code}: 설 자리가 없음"));
+            continue;
+        };
+        if std::env::var("CAB_PLANS").is_ok() {
+            print(&plan, code, nose, &b);
+        }
+        // Everything between the knees and above the eye, to measure from.
+        let sight = Plan::empty([spec.width, spec.length], [false; 2]);
+        let solid = { let mut p = sight.clone(); p.solid(&model, [spec.floor + 1.3, spec.floor + UPRIGHT + BROW], spec.floor, nose + 4.) };
+        let mut view = View::new(&c, Mode::Cab, 1.6);
+        let sim = Motion { position: c.stations[5].d, ..Default::default() };
+        view.switch_to(&c, &Level, &sim, Mode::Cab);
+        view.swing(0.4, 0.1);
+        let seat = view.post();
+        let (mut area, mut last) = ([f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY], None::<P>);
+        // Along the walls, by always turning a little to the side.
+        for i in 0..4000 {
+            let a = f64::from(i) * 0.0117 + f64::from(i / 400) * 1.7;
+            view.pace(&plan, &[], &b, [a.cos() * 0.0225, a.sin() * 0.0225]);
+            let at = view.post().at.unwrap();
+            if !plan.free(at) || last.is_some_and(|l| (l[0] - at[0]).hypot(l[1] - at[1]) > 0.03) {
+                bad.push(format!("{code}: {at:?}에 섬"));
+                break;
+            }
+            // A hand's width around the eye is empty.
+            let near = (-4..=4).flat_map(|x| (-4..=4).map(move |z| [f64::from(x) * CELL, f64::from(z) * CELL]));
+            if near.into_iter().any(|[x, z]| sight.at([at[0] + x, at[1] + z]).is_some_and(|i| solid[i])) {
+                bad.push(format!("{code}: 눈이 {at:?}에서 물건에 닿음"));
+                break;
+            }
+            area = [area[0].min(at[0]), area[1].max(at[0]), area[2].min(at[1] - nose), area[3].max(at[1] - nose)];
+            last = Some(at);
+        }
+        let up = plan.stand([b.cab.x, b.cab.z]);
+        eprintln!(
+            "{code:10} {:.2} m², x {:.2}..{:.2}, 앞에서 {:.2}..{:.2}, 의자 {:.2} {:.2}에서 {:.2} m",
+            plan.area(), area[0], area[1], area[2], area[3], b.cab.x, b.cab.z - nose, (up[0] - b.cab.x).hypot(up[1] - b.cab.z)
+        );
+        if area[1] - area[0] < 0.5 && area[3] - area[2] < 0.5 {
+            bad.push(format!("{code}: 걸을 곳이 좁음 {area:?}"));
+        }
+        // What was kept is found again, but not a place in the wall.
+        let left = view.post();
+        view.take_post(Some(&plan), &b, left);
+        assert_eq!(view.post(), left, "{code}");
+        view.take_post(Some(&plan), &b, Post { at: Some([spec.width / 2., nose]), ..left });
+        assert_eq!(view.post(), Post::default(), "{code}");
+        view.take_post(Some(&plan), &b, left);
+        view.sit_down(&b);
+        assert_eq!(view.post(), seat, "{code}");
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+/// The floor as letters, for a look at it.
+fn print(plan: &Plan, code: &str, nose: f64, b: &Body) {
+    eprintln!("{code}");
+    let mut z = nose + 0.4;
+    while z < nose + 3.3 {
+        let row = (0..plan.size[0] / 2).map(|k| {
+            let x = (k as f64 + 0.5) * 2. * CELL - plan.half[0];
+            let eye = (x - b.cab.x).abs() < 0.026 && (z - b.cab.z).abs() < 0.051;
+            if eye { '@' } else if plan.free([x, z]) { '.' } else { '#' }
+        });
+        eprintln!("{:.1} {}", z - nose, row.collect::<String>());
+        z += 0.1;
+    }
+}
+
+/// The view of the cab is found as it was left, whatever was looked at
+/// meanwhile, and choosing it again puts it back.
+#[test]
+fn the_cab_is_found_as_it_was_left() {
+    let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+    let (trip, tracks) = departure(&db, "K3", 5, 1., None, None);
+    let c = Course::new(&trip.line, trip.dir, &tracks);
+    let (_, _, b, plan) = cab_of("K3", None);
+    let plan = plan.unwrap();
+    let sim = Motion { position: c.stations[5].d, ..Default::default() };
+    let mut view = View::new(&c, Mode::Cab, 1.6);
+    view.switch_to(&c, &Level, &sim, Mode::Cab);
+    let see = |view: &mut View| {
+        view.locate(&c, &Level, &b, &sim, false, |_, side| (side, 0.));
+        view.eye
+    };
+    let first = see(&mut view);
+    for walks in [false, true] {
+        if walks {
+            for _ in 0..20 {
+                view.pace(&plan, &[], &b, [0.02, 0.]);
+            }
+        } else {
+            view.move_cab(&b, -0.2);
+        }
+        view.swing(0.7, 0.2);
+        view.zoom(&c, -300.);
+        view.settle_down(1.);
+        let (left, eye) = (view.post(), see(&mut view));
+        for mode in [Mode::Passenger, Mode::Window, Mode::Exterior, Mode::Front, Mode::Drone, Mode::Free, Mode::Glide, Mode::Side, Mode::Top] {
+            view.switch_to(&c, &Level, &sim, mode);
+            view.swing(0.3, 0.1);
+            view.zoom(&c, 200.);
+            assert_eq!(view.post(), left, "{mode:?}");
+        }
+        view.switch_to(&c, &Level, &sim, Mode::Cab);
+        view.focus_dispatch(&c);
+        assert_eq!(view.post(), left);
+        view.switch_to(&c, &Level, &sim, Mode::Cab);
+        let back = see(&mut view);
+        assert_eq!((back.position, back.rotation, back.fov), (eye.position, eye.rotation, eye.fov));
+        // Again: it goes there without a jump, and ends as at first.
+        assert!(view.sit_anew(&b));
+        assert!(see(&mut view).position.distance_to_squared(eye.position) < 1e-12);
+        view.settle_down(0.1);
+        let half = see(&mut view);
+        let far = |a: Vector3, b: Vector3| a.distance_to_squared(b).sqrt();
+        let (way, done) = (far(eye.position, first.position), far(eye.position, half.position));
+        assert!((0.4..0.6).contains(&(done / way)), "{done} of {way}");
+        view.settle_down(0.2);
+        let end = see(&mut view);
+        assert_eq!((end.position, end.rotation, end.fov), (first.position, first.rotation, first.fov));
+        assert_eq!(view.post(), Post::default());
+    }
 }
 
 #[test]

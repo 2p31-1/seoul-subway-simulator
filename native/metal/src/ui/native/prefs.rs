@@ -2,6 +2,22 @@
 use crate::{act::{Bar, Toggle}, touch::{Fit, pad}};
 use serde::{Deserialize, Serialize};
 
+/// How the view of the cab was left, and in what kind of train.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Cab {
+    pub vehicle: String,
+    pub at: Option<[f64; 2]>,
+    pub shift: f64,
+    pub turn: [f64; 2],
+    pub zoom: f64,
+}
+impl Cab {
+    /// It is not as at first.
+    pub fn used(&self) -> bool {
+        *self != Self { vehicle: self.vehicle.clone(), ..Self::default() }
+    }
+}
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Prefs {
@@ -69,6 +85,8 @@ pub struct Prefs {
     pub captions: Option<bool>,
     /// The wipers follow the rain until the switch is touched.
     pub wipers: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cab: Option<Cab>,
 }
 impl Default for Prefs {
     fn default() -> Self {
@@ -110,6 +128,7 @@ impl Default for Prefs {
             debug: false,
             captions: None,
             wipers: true,
+            cab: None,
         }
     }
 }

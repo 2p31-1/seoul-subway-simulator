@@ -19,6 +19,14 @@ const HIGH: f64 = 1.5;
 const CUSHION: [f64; 2] = [0.34, 0.56];
 /// Metres per second, an unhurried walk in a moving train.
 pub const PACE: f64 = 1.35;
+/// The eye of somebody who stands in the cab, over its floor. What is as high
+/// as the eye, and a little higher, is in the way there.
+pub const UPRIGHT: f64 = 1.58;
+const BROW: f64 = 0.08;
+/// Somebody in a hurry is so many times as fast.
+pub const HURRY: f64 = 1.8;
+/// Corners between two things are no place to walk about in.
+const NOOK: f64 = 0.1;
 /// Nobody gets closer to somebody else.
 const ELBOW: f64 = 0.32;
 
@@ -36,8 +44,52 @@ pub struct Plan {
 impl Plan {
     /// `from` is a place where somebody can stand.
     pub fn new(model: &Model, [width, length]: P, floor: f64, ends: [bool; 2], from: P) -> Self {
+        let mut out = Self::empty([width, length], ends);
+        let solid = out.solid(model, [floor + LOW, floor + HIGH], floor, f64::INFINITY);
+        out.free = out.grown(&solid);
+        for (way, _) in [-1., 1.].into_iter().zip(ends).filter(|(_, open)| *open) {
+            out.open(way);
+        }
+        out.keep_connected(from);
+        out
+    }
+    /// The floor of the cab, which ends at `back`, for somebody who gets up
+    /// from the seat with the eye at `eye`. None if there is nowhere to stand.
+    pub fn cab(model: &Model, size: P, floor: f64, back: f64, eye: P) -> Option<Self> {
+        let mut out = Self::empty(size, [false; 2]);
+        let solid = out.solid(model, [floor + LOW, floor + UPRIGHT + BROW], floor, back + 0.5);
+        out.free = out.grown(&solid);
+        out.cushion.fill(false);
+        for i in 0..out.free.len() {
+            out.free[i] &= out.middle(i)[1] < back - GIRTH;
+        }
+        // The nearest part of the floor with room to walk, not a gap behind
+        // the desk.
+        let all = out.free.clone();
+        let mut left = all.clone();
+        let mut best: Option<(f64, Vec<bool>)> = None;
+        while let Some(first) = left.iter().position(|c| *c) {
+            out.free.clone_from(&all);
+            out.keep_connected(out.middle(first));
+            left.iter_mut().zip(&out.free).for_each(|(l, taken)| *l &= !taken);
+            let near = out.stand(eye);
+            let far = (near[0] - eye[0]).hypot(near[1] - eye[1]);
+            if out.area() >= NOOK && best.as_ref().is_none_or(|b| far < b.0) {
+                best = Some((far, out.free.clone()));
+            }
+        }
+        out.free = best?.1;
+        Some(out)
+    }
+    fn empty([width, length]: P, ends: [bool; 2]) -> Self {
         let size = [width, length].map(|v| (v / CELL).ceil() as usize);
-        let mut out = Self { half: [width / 2., length / 2.], size, ends, free: vec![], cushion: vec![false; size[0] * size[1]] };
+        Self { half: [width / 2., length / 2.], size, ends, free: vec![], cushion: vec![false; size[0] * size[1]] }
+    }
+    /// What stands on the floor between two levels, in front of `back`. Finds
+    /// the cushions too.
+    fn solid(&mut self, model: &Model, levels: [f64; 2], floor: f64, back: f64) -> Vec<bool> {
+        let size = self.size;
+        let out = self;
         let mut solid = vec![false; size[0] * size[1]];
         for draw in &model.draws {
             let mut place = Matrix4::new();
@@ -57,7 +109,10 @@ impl Plan {
             };
             for t in indices.chunks_exact(3) {
                 let t = [t[0], t[1], t[2]].map(|i| corners[i as usize]);
-                out.mark(&mut solid, t, [floor + LOW, floor + HIGH]);
+                if t.iter().all(|p| p.z > back) {
+                    continue;
+                }
+                out.mark(&mut solid, t, levels);
                 let level = t.iter().all(|p| (floor + CUSHION[0]..floor + CUSHION[1]).contains(&p.y));
                 if level && steep(t) < 0.45 {
                     let mut cushion = std::mem::take(&mut out.cushion);
@@ -66,12 +121,7 @@ impl Plan {
                 }
             }
         }
-        out.free = out.grown(&solid);
-        for (way, _) in [-1., 1.].into_iter().zip(ends).filter(|(_, open)| *open) {
-            out.open(way);
-        }
-        out.keep_connected(from);
-        out
+        solid
     }
     fn at(&self, p: P) -> Option<usize> {
         let (x, z) = ((p[0] + self.half[0]) / CELL, (p[1] + self.half[1]) / CELL);

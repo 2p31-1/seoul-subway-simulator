@@ -10,7 +10,7 @@ use crate::lines::Journey;
 use crate::scene::flight::{FlightKey, FlightMode};
 use crate::scene::person::Controls;
 use crate::scene::materials::LightMode;
-use crate::scene::world::view::Mode as View;
+use crate::scene::world::view::{Mode as View, Post};
 use crate::seoul::driving_keys::{NotchAction, NotchHold, next_notch};
 use crate::seoul::environment::{Preferences, environment_key, environmental_start};
 use crate::simulation::saved::{Look, Saved, Unfit};
@@ -50,9 +50,22 @@ pub trait Scene {
     }
     /// Walk through the car for `dt` seconds, `forward` and `right` from -1
     /// to 1.
-    fn stroll(&mut self, dt: f64, forward: f64, right: f64) {
+    fn stroll(&mut self, dt: f64, forward: f64, right: f64, _fast: bool) {
         self.walk((0. - forward) * dt * 1.57, right * dt);
     }
+    /// The same in the cab. Call it in every frame there.
+    fn pace(&mut self, _dt: f64, _forward: f64, _right: f64, _fast: bool) {}
+    /// Back onto the seat of the driver.
+    fn sit_down(&mut self) {}
+    /// The view of the cab as at first. False if that is not the one shown.
+    fn sit_anew(&mut self) -> bool {
+        false
+    }
+    /// How the view of the cab is, or was when it was left.
+    fn post(&self) -> Post {
+        Post::default()
+    }
+    fn take_post(&mut self, _post: Post) {}
     /// Sit down on a seat nearby or stand up from it. `None` leaves that to
     /// `passenger_choice`, false means there is no empty one.
     fn settle(&mut self) -> Option<bool> {
@@ -167,6 +180,19 @@ impl Key {
             _ => return None,
         })
     }
+    /// The same place on the number pad, for keyboards without one: held with
+    /// Control it walks in the cab.
+    fn on_pad(self) -> Option<u8> {
+        Some(match self {
+            Self::Letter(b'W') => 8,
+            Self::Letter(b'S') => 2,
+            Self::Letter(b'A') => 4,
+            Self::Letter(b'D') => 6,
+            Self::Letter(b'E') => 5,
+            Self::ShiftLeft | Self::ShiftRight => 0,
+            _ => return None,
+        })
+    }
     fn notch(self) -> Option<NotchAction> {
         Some(match self {
             Self::Letter(b'Q') => NotchAction::MasterDown,
@@ -196,6 +222,22 @@ impl Key {
             Self::Semicolon => Action::Wiper,
             _ => return None,
         })
+    }
+}
+/// The ways to walk on the number pad.
+fn pad_keys(n: u8) -> &'static [FlightKey] {
+    use FlightKey::*;
+    match n {
+        8 => &[Forward],
+        2 => &[Back],
+        4 => &[Left],
+        6 => &[Right],
+        7 => &[Forward, Left],
+        9 => &[Forward, Right],
+        1 => &[Back, Left],
+        3 => &[Back, Right],
+        0 => &[Fast],
+        _ => &[],
     }
 }
 #[derive(Clone, Copy, Debug)]
@@ -406,6 +448,8 @@ pub struct Game {
     kept: f64,
     /// What a trip that is gone on with looks at first.
     look: Option<Look>,
+    /// The view of the cab of a trip that begins anew.
+    pub post: Option<Post>,
     /// This trip was gone to from another station, not taken up again.
     moved: bool,
 }
@@ -455,6 +499,7 @@ impl Game {
             after: 0.,
             kept: 0.,
             look: None,
+            post: None,
             moved: false,
         })
     }
@@ -484,7 +529,8 @@ impl Game {
     }
     /// What the player looks at.
     pub fn look(&self, scene: &impl Scene) -> Look {
-        Look { view: scene.mode(), car: scene.car(), sitting: scene.sitting(), at: scene.whereabouts() }
+        let cab = Some(scene.post()).filter(|p| *p != Post::default());
+        Look { view: scene.mode(), car: scene.car(), sitting: scene.sitting(), at: scene.whereabouts(), cab }
     }
     /// Begin where the saved trip was cut short, standing still. `clock` tells
     /// which time of day is set, as in the saved trip.
@@ -527,6 +573,9 @@ impl Game {
         self.stage = Stage::On;
         self.last = now;
         self.effects.extend([Effect::ResetFps, Effect::Refresh, Effect::Branch]);
+        if let Some(post) = self.look.map_or(self.post, |l| l.cab) {
+            scene.take_post(post);
+        }
         self.frame(scene, now);
         let Some(look) = self.look else { return self.keep(scene) };
         self.view(scene, look.view);
@@ -613,9 +662,13 @@ impl Game {
         }
         if scene.mode().flight().is_some() {
             self.step_flight(scene, dt);
+        } else if scene.mode() == View::Cab {
+            let held = self.pad();
+            let [forward, right] = [Controls::axis(held.forward, held.back), Controls::axis(held.right, held.left)];
+            scene.pace(dt, forward, right, held.fast);
         } else if !self.keys.is_empty() || scene.walkable() && !self.flight_touches.is_empty() {
             let [forward, right] = self.steps(scene);
-            self.stroll(scene, dt, forward, right);
+            self.stroll(scene, dt, forward, right, self.pad().fast);
         }
         let phase = self.sim.phase;
         self.remember();
@@ -655,7 +708,7 @@ impl Game {
                     if let Some(to) = self.before(self.sim.elapsed) {
                         let mut to = self.past[to].clone();
                         to.notch = 0;
-                        let look = Look { view: View::Cab, car: 0, sitting: false, at: None };
+                        let look = Look { view: View::Cab, car: 0, sitting: false, at: None, cab: self.look(scene).cab };
                         self.effects.push(Effect::Keep(look, Some(to.into())));
                     }
                 }
@@ -743,9 +796,9 @@ impl Game {
     fn held(&self, key: Key) -> f64 {
         if self.keys.contains(&key) { 1. } else { 0. }
     }
-    fn stroll(&mut self, scene: &mut impl Scene, dt: f64, forward: f64, right: f64) {
+    fn stroll(&mut self, scene: &mut impl Scene, dt: f64, forward: f64, right: f64, fast: bool) {
         let before = (scene.mode(), scene.car());
-        scene.stroll(dt, forward, right);
+        scene.stroll(dt, forward, right, fast);
         // Through to the next car, or out onto a platform.
         if (scene.mode(), scene.car()) != before {
             if !scene.walkable() {
@@ -763,7 +816,7 @@ impl Game {
         if self.strolls_by_arrows(scene) {
             forward += self.held(Key::Up) - self.held(Key::Down);
         }
-        let held = self.flight_touches.iter().fold(Controls::default(), |a, t| a.and(t.1));
+        let held = self.flight_touches.iter().fold(self.pad(), |a, t| a.and(t.1));
         let axis = |a: bool, b: bool| f64::from(u8::from(a)) - f64::from(u8::from(b));
         forward += axis(held.forward, held.back);
         right += axis(held.right, held.left);
@@ -774,9 +827,14 @@ impl Game {
     fn strolls_by_arrows(&self, scene: &impl Scene) -> bool {
         self.sim.mode == Mode::Drive && scene.walkable()
     }
+    /// What the number pad holds.
+    fn pad(&self) -> Controls {
+        let digits = self.keys.iter().filter_map(|k| if let Key::Numpad(n) = k { Some(*n) } else { None });
+        digits.flat_map(pad_keys).fold(Controls::default(), |all, key| all.and((*key).into()))
+    }
     fn flight_controls(&self, scene: &impl Scene) -> Controls {
         let held = self.keys.iter().filter_map(|k| flight_key(scene, *k)).map(Controls::from);
-        held.chain(self.flight_touches.iter().map(|t| t.1)).fold(self.flight_taps, Controls::and)
+        held.chain(self.flight_touches.iter().map(|t| t.1)).fold(self.flight_taps.and(self.pad()), Controls::and)
     }
     /// People take off and land by themselves, which changes the view.
     fn move_flight(&mut self, scene: &mut impl Scene, dt: f64, held: Controls) {
@@ -921,8 +979,16 @@ impl Game {
     /// The buttons of the views work while the trip is paused, too.
     pub fn choose_view(&mut self, scene: &mut impl Scene, mode: View) {
         if self.stage != Stage::Finish {
-            self.view(scene, mode);
+            self.pick_view(scene, mode);
         }
+    }
+    /// The view of the cab chosen again is as at first.
+    fn pick_view(&mut self, scene: &mut impl Scene, mode: View) {
+        if mode == View::Cab && scene.sit_anew() {
+            self.show_view(scene);
+            return self.clear_input(scene);
+        }
+        self.view(scene, mode);
     }
     fn view(&mut self, scene: &mut impl Scene, mode: View) {
         scene.switch_to(&self.sim, mode);
@@ -1102,8 +1168,19 @@ impl Game {
             return self.watch(scene, press);
         }
         let flight = flight_key(scene, key);
-        if self.stage != Stage::On || command || control && !sprinting(scene, flight) {
+        let pad = match key {
+            Key::Numpad(n) => Some(n),
+            _ if control && scene.mode() == View::Cab => key.on_pad(),
+            _ => None,
+        };
+        if self.stage != Stage::On || command || control && pad.is_none() && !sprinting(scene, flight) {
             return;
+        }
+        if let Some(n) = pad {
+            if control && shift {
+                self.hold_key(Key::Numpad(0));
+            }
+            return self.press_pad(scene, n, repeat);
         }
         if let Some(flight) = flight {
             if repeat {
@@ -1181,10 +1258,10 @@ impl Game {
             return self.act(scene, action);
         }
         let view = match key {
-            Key::Digit(1) | Key::Numpad(1) => return self.act(scene, Action::Emergency),
-            Key::Digit(7) | Key::Numpad(7) => return self.act(scene, Action::Dispatch),
+            Key::Digit(1) => return self.act(scene, Action::Emergency),
+            Key::Digit(7) => return self.act(scene, Action::Dispatch),
             // 2 to 6 and 8, 9, 0 are the views in their order.
-            Key::Digit(n) | Key::Numpad(n) => VIEWS[[7, 0, 0, 1, 2, 3, 4, 0, 5, 6][n as usize]],
+            Key::Digit(n) => return self.pick_view(scene, VIEWS[[7, 0, 0, 1, 2, 3, 4, 0, 5, 6][n as usize]]),
             Key::Letter(b'V') => {
                 let at = VIEWS.iter().position(|v| *v == scene.mode()).unwrap();
                 VIEWS[(at + 1) % VIEWS.len()]
@@ -1207,6 +1284,9 @@ impl Game {
         if key == Key::Backspace && !repeat {
             return self.rewind(scene);
         }
+        if let Key::Numpad(n) = key {
+            return self.press_pad(scene, n, repeat);
+        }
         if key == Key::Letter(b'Y') && !repeat {
             return self.toggle_mouse();
         }
@@ -1220,7 +1300,7 @@ impl Game {
         use View::*;
         let view = match key {
             Key::Enter => return self.skip(scene),
-            Key::Digit(n) | Key::Numpad(n) => [Glide, Side, Cab, Passenger, Window, Exterior, Front, Top, Drone, Free][n as usize],
+            Key::Digit(n) => [Glide, Side, Cab, Passenger, Window, Exterior, Front, Top, Drone, Free][n as usize],
             Key::Letter(b'V') => {
                 let at = INCIDENT_VIEWS.iter().position(|v| *v == scene.mode());
                 INCIDENT_VIEWS[at.map_or(0, |i| i + 1) % INCIDENT_VIEWS.len()]
@@ -1232,6 +1312,26 @@ impl Game {
             _ => return,
         };
         self.view(scene, view);
+    }
+    /// The number pad only walks: in the cab, through the train, and as
+    /// somebody on foot or in the air.
+    fn press_pad(&mut self, scene: &mut impl Scene, n: u8, repeat: bool) {
+        if n == 5 {
+            if !repeat && scene.mode() == View::Cab {
+                self.keys.retain(|k| !matches!(k, Key::Numpad(_)));
+                scene.sit_down();
+            }
+            return;
+        }
+        if repeat {
+            return;
+        }
+        if scene.mode().flight().is_some() {
+            for key in pad_keys(n) {
+                self.press_flight_key(*key);
+            }
+        }
+        self.hold_key(Key::Numpad(n));
     }
     fn toggle_mouse(&mut self) {
         let on = !self.preferences.mouse_look;
@@ -1246,6 +1346,10 @@ impl Game {
     }
     pub fn key_up(&mut self, key: Key) {
         self.keys.retain(|k| *k != key);
+        // Control may have been let go before.
+        if let Some(n) = key.on_pad() {
+            self.keys.retain(|k| *k != Key::Numpad(n));
+        }
         self.hold.release_key(&Grip::Key(key));
     }
     /// The window is no longer the one in use.
@@ -1296,7 +1400,7 @@ impl Game {
         if self.stage == Stage::On && scene.walkable() {
             let held = Controls::from(key);
             let axis = |a: bool, b: bool| f64::from(u8::from(a)) - f64::from(u8::from(b));
-            return self.stroll(scene, 0.16, axis(held.forward, held.back), axis(held.right, held.left));
+            return self.stroll(scene, 0.16, axis(held.forward, held.back), axis(held.right, held.left), false);
         }
         if self.stage == Stage::On && scene.mode().flight().is_some() {
             self.move_flight(scene, 0.16, key.into());

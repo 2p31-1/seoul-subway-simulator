@@ -77,7 +77,7 @@ fn visit(route: &str, station: &str, dir: f64) -> Vec<String> {
             draw(&mut world, &mut stage);
             world.view.aim(-side * PI / 2., 0.);
             for _ in 0..240 {
-                world.stroll(1. / 60., 1., 0., &mut stage);
+                world.stroll(1. / 60., 1., 0., false, &mut stage);
                 draw(&mut world, &mut stage);
                 if world.view.mode == Mode::Free {
                     break;

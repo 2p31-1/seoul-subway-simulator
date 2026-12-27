@@ -315,7 +315,8 @@ fn a_finger_moves_the_view_as_far_as_itself() {
     let c = Course::new(&plan.line, plan.dir, &tracks);
     for (width, height) in [(393., 852.), (852., 393.), (320., 568.), (1133., 744.), (820., 1180.)] {
         for (mode, zoom) in [Mode::Cab, Mode::Front, Mode::Passenger, Mode::Window, Mode::Free, Mode::Glide].into_iter().flat_map(|m| [(m, 0.), (m, -900.), (m, 500.)]) {
-            let (body, sim) = (body(&c), motion(&c));
+            let sim = Motion { position: c.stations[5].d, ..Default::default() };
+            let body = body(&c, v3(-0.6, c.line.train.floor + 1.5, -c.line.train.length / 2. + 1.4));
             let mut view = View::new(&c, mode, width / height);
             view.switch_to(&c, &Bare, &sim, mode);
             view.zoom(&c, zoom);

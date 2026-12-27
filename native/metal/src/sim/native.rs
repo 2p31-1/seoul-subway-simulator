@@ -319,6 +319,8 @@ impl Native {
         self.with(|session, scene| {
             let set = |game: &mut Game, scene: &mut Stagehand| {
                 game.choose_view(scene, pose.camera()?);
+                // The picture does not wait for the eye to get there.
+                scene.world.view.settle_down(1.);
                 game.preferences.fall = pose.fall();
                 game.sim.set_fall(game.preferences.falling());
                 place(pose, &station, &mut game.sim, scene.world, scene.sink)?;

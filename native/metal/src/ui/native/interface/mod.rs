@@ -1629,7 +1629,9 @@ impl Interface {
                         if let (Some(Act::Option(i)), Some(l)) = (act, &mut self.list) {
                             l.at = i.into();
                         }
-                        self.enter(act);
+                        if !self.unpointed {
+                            self.enter(act);
+                        }
                         let same = self.rest.filter(|r| Some(r.0) == act);
                         self.rest = act.map(|a| same.map_or((a, self.now, [x, y]), |r| (a, r.1, if self.now - r.1 < TIP_AFTER { [x, y] } else { r.2 })));
                     }
