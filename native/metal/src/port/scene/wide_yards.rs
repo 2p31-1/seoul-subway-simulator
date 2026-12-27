@@ -781,6 +781,14 @@ fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
     let floor = [P(-4.4, HEIGHT - 0.1), P(-4.4, HEIGHT), P(4.4, HEIGHT), P(4.4, HEIGHT - 0.1)];
     let (paving, tile) = if arched { (BLOCK_PAVING, 1.6) } else { (OPEN_PAVING, 2.1) };
     b.sweep_with(paving, p, q, &floor, low.paving, tile, steps, Sweep { shift: Some(axis), stretch: Some(&paved), ..Sweep::default() });
+    // The sweep leaves the body open at both ends of the island.
+    for (end, inward) in [(low.from, 1.), (low.to, -1.)] {
+        let d = st.d + c.dir * (end + inward * 0.08);
+        if (a..z).contains(&d) {
+            let top = HEIGHT - 0.02;
+            b.box_(Mat::CEMENT, d, axis(d), (top - 0.6) / 2., 2. * half(d) - 0.02, top + 0.6, 0.14, 0x9a958b);
+        }
+    }
     for side in [-1., 1.] {
         let edge = |d: f64| axis(d) + side * half(d);
         if arched {
