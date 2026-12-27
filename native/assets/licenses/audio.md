@@ -22,7 +22,7 @@
 | RutgerMuller | [Japan Tokyo Hamamatsuchou Train Trip 1](https://freesound.org/people/RutgerMuller/sounds/364883/) | 車輪音、きしみ、走行中の車体の響き、接触器や扉の音 |
 | LamaMakesMusic | [Train 1 Arrival Outside Screech Steam](https://freesound.org/people/LamaMakesMusic/sounds/420655/) | 低速時のブレーキ音に重ねる金属の摩擦音 |
 
-公開されている高音質MP3からアナウンスや発車メロディーを避けて23の区間を選び、帯域・左右バランス・音量を調整し、ループの継ぎ目をクロスフェードしました。配布素材は `native/assets/audio/field.wav`（24 kHz、16 bit、2チャンネル）と `public/audio/regions.json` です。
+公開されている高音質MP3からアナウンスや発車メロディーを避けて23の区間を選び、帯域・左右バランス・音量を調整し、ループの継ぎ目をクロスフェードしました。配布素材は `native/assets/audio/field.wav`（24 kHz、16 bit、2チャンネル）と `native/assets/audio/regions.json` です。
 
 脱線時の車内の声には、同じくFreesoundでCC0 1.0として公開されている次の4点を使います。
 
@@ -37,12 +37,4 @@
 
 ## 実装と検証
 
-`src/audio.ts` が走行状態を受け取り、`public/audio/rail.js` がWeb AudioのAudioWorkletで音を合成します。AudioWorkletを使えない環境では、利用できる場合に限りScriptProcessorによる互換再生を試みます。
-
-| コマンド | 確認・再作成の内容 |
-| --- | --- |
-| `node --test tests/audio.test.mjs` | 全路線の音量範囲、速度とモーター周波数、車軸の通過、選択号車、停車と戸扱い、消音・一時停止・復帰 |
-| `node scripts/audio/render.mjs` | 丸ノ内線の試聴ファイルを再作成 |
-| `node scripts/audio/render.mjs meet` | すれ違いの試聴ファイルを再作成 |
-
-Chromeのオフライン音声出力では、消音中と一時停止中の安定区間がいずれも無音になり、復帰後に音が戻ることを確認しました。丸ノ内線の試聴音声は全区間を試聴し、初期音量74%で統合ラウドネス約−23.2 LUFS、4倍オーバーサンプリングで推定したトゥルーピーク約−4.9 dBTPでした。利用者のスピーカーやヘッドホンでの聞こえ方は未確認です。
+`native/metal/src/audio/` が走行状態を受け取り、音を合成します。確認は `native/metal` で `cargo test --release` を実行します。
