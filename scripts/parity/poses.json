@@ -9823,6 +9823,9 @@
 {"id": "leads-pyeongnae-loop-air", "route": "Kf", "station": "평내호평", "offset": -420, "view": "free", "spot": [0, 1, 30], "pitch": -30, "tags": ["yards"], "note": "인입선이 역의 대피선과 만나는 분기기"},
 {"id": "leads-gangmae-air", "route": "Kc", "dir": 1, "station": "강매", "offset": 1500, "view": "free", "world": [-10330, 52, -4540, -10440, 20, -4665], "fov": 60, "tags": ["yards"], "note": "셈한 값, 그려 보지 않음. 고양기지 인입선 둘이 본선들의 위를 넘는 곳"},
 {"id": "leads-gangmae-cab", "route": "Kc", "dir": 1, "station": "강매", "offset": 1420, "view": "cab", "tags": ["yards"], "note": "고양기지 인입선의 상판 밑으로 드는 운전실, 경의중앙선 하행"},
-{"id": "leads-gangmae-kcs-cab", "route": "KcS", "dir": 1, "station": "강매", "offset": 1420, "view": "cab", "tags": ["yards"], "note": "고양기지 인입선의 상판 밑으로 드는 운전실, 서울역 계통 하행"}
+{"id": "leads-gangmae-kcs-cab", "route": "KcS", "dir": 1, "station": "강매", "offset": 1420, "view": "cab", "tags": ["yards"], "note": "고양기지 인입선의 상판 밑으로 드는 운전실, 서울역 계통 하행"},
+{"id": "masts-sema", "route": "K1", "dir": 1, "station": "세마", "offset": 250, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 52912: 속 찬 H형강 문형. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-gyeyang", "route": "Ka", "dir": 1, "station": "계양", "offset": 200, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 41303: H형강 문형, 빔 위의 틀 둘. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-jangam", "route": "K7", "dir": 1, "station": "장암", "offset": 0, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 44960: 승강장 맞은편의 H형강 외기둥. 셈한 자리, 그려 보지 않음"}
 ]
 }
