@@ -1,46 +1,20 @@
-//! 산천 16호기의 전두부와 집전기, 차간·출입문 접합.
+//! 산천 16호기와 SRT 303호기의 전두부, 집전기, 차간·출입문 접합.
 use super::*;
 
-// 산천의 닫힌 문 안쪽과 맞춘 바닥. SRT의 기존 ROOMS와 승객·좌석 기준은 건드리지 않는다.
-const fn steps(mut floors: [Floor; 7]) -> [Floor; 7] {
-    floors[4].x[0] = -1.40;
-    floors[5].x[1] = 1.40;
-    floors
-}
-const END: [Floor; 7] = steps(END_FLOORS);
-const ORDINARY: [Floor; 7] = steps(MIDDLE_FLOORS);
-const PREMIUM: [Floor; 7] = steps(FIRST_FLOORS);
-pub(super) const ROOMS_16: [Room; 10] = {
-    let mut rooms = ROOMS;
-    let mut i = 1;
-    while i <= 8 {
-        rooms[i].floors = match i {
-            1 | 8 => &END,
-            3 => &PREMIUM,
-            _ => &ORDINARY,
-        };
-        i += 1;
-    }
-    rooms
-};
-
-// TFV-01·05에서 확인되는 왼쪽 단일 와이퍼. 바깥 시점의 유리 기울기와 가장자리에서 추정한 스윕이다.
+// TFV-01·05에서 보이는 16호의 단일 와이퍼. 사진과 앞창 곡률에서 추정한 회전각이다.
 pub(super) const SWEEP: f64 = 0.52;
-pub(super) fn blade(root: V, lift: f64) -> [V; 9] {
+pub(super) fn blade(s: f64, root: V, lift: f64) -> [V; 9] {
     let clearance = [0.007, 0.011, 0.014, 0.016, 0.016, 0.016, 0.016, 0.016, 0.016];
     std::array::from_fn(|i| {
-        let p = off(0.612, mix(2.49, 3.13, i as f64 / 8.), clearance[i] + lift);
+        let p = off(s * 0.612, mix(2.49, 3.13, i as f64 / 8.), clearance[i] + lift);
         std::array::from_fn(|k| p[k] - root[k])
     })
 }
 
 /// 완전히 평평하게 접으면 보조봉과 가로틀·회전축이 겹친다. 접힘 한계는 실측 전 보수적인 자세 추정이다.
 /// 세 관절을 같은 비율로 접어 습판을 수평에 둔다. 주행 상태의 양단 전개는 현재 가정이다.
-pub(super) fn joint(look: &Look, p: V, angle: f64) -> (Matrix4, Motion) {
+pub(super) fn joint(p: V, angle: f64) -> (Matrix4, Motion) {
     let rotate = |angle| Motion::Turn([1., 0., 0.], angle);
-    if look.srt {
-        return (still(p), rotate(angle));
-    }
     (rotate(angle * 0.55).at(still(p), 1.), rotate(angle * 0.45))
 }
 
@@ -330,14 +304,18 @@ fn lens(m: &CoachMesh, near: bool, f: Finish, c: f64, at: impl Fn(f64, f64, f64)
 }
 
 const EYE: [UV; 4] = [[0.385, 1.40], [0.675, 1.385], [0.825, 1.955], [0.605, 1.800]];
-pub(super) fn optics(m: &CoachMesh, near: bool) {
+pub(super) fn optics(m: &CoachMesh, near: bool, srt: bool) {
+    let mut eye = EYE;
+    if srt {
+        eye[3][1] = 1.925;
+    }
     for s in SIDES {
         if near {
-            // 검은 등집은 위로 갈수록 좁아지고 바깥 모서리는 뾰족하다.
-            let edge = outline(&EYE, 7, |x, y| panel(s * x, y));
+            // 16호는 위로 갈수록 뾰족하고 303호는 윗변이 거의 수평이다.
+            let edge = outline(&eye, 7, |x, y| panel(s * x, y));
             m.tube(RUBBERY, DARK, &edge, 0.008, 5., false);
-            let back = outline(&EYE, 7, |x, y| [s * x, y, TIP + depth(x, y) + 0.137]);
-            let seal = outline(&EYE, 7, |x, y| [s * x, y, TIP + depth(x, y) + 0.026]);
+            let back = outline(&eye, 7, |x, y| [s * x, y, TIP + depth(x, y) + 0.137]);
+            let seal = outline(&eye, 7, |x, y| [s * x, y, TIP + depth(x, y) + 0.026]);
             m.loft(IRON, DARK, &seal, &back, false);
             let rows: Vec<Vec<_>> = (0..=7)
                 .map(|i| {
@@ -345,7 +323,7 @@ pub(super) fn optics(m: &CoachMesh, near: bool) {
                     (0..=7)
                         .map(|j| {
                             let u = j as f64 / 7.;
-                            let uv = |k: usize| mix(mix(EYE[0][k], EYE[3][k], t), mix(EYE[1][k], EYE[2][k], t), u);
+                            let uv = |k: usize| mix(mix(eye[0][k], eye[3][k], t), mix(eye[1][k], eye[2][k], t), u);
                             [s * uv(0), uv(1), TIP + depth(uv(0), uv(1)) + 0.137]
                         })
                         .collect()
@@ -380,10 +358,13 @@ pub(super) fn optics(m: &CoachMesh, near: bool) {
     }
 }
 
-pub(super) fn distant_fittings(m: &CoachMesh, far: bool) {
+pub(super) fn distant_fittings(m: &CoachMesh, far: bool, srt: bool) {
     chin(m);
     fittings(m, false);
-    optics(m, false);
+    optics(m, false, srt);
+    if srt {
+        sr_shell::nose(m, false);
+    }
     let z = (REAR - TIP) * 0.5;
     for (y, w, h) in [(2.21, 2.32, 2.31), (3.59, 2.07, 0.58), (0.81, 0.43, 0.29)] {
         m.box_(RUBBERY, DARK, [0., y, z], [w, h, -TIP - REAR]);
@@ -430,17 +411,32 @@ pub(super) fn distant_fittings(m: &CoachMesh, far: bool) {
             );
         }
     }
-    let w = blade([0.; 3], 0.);
-    m.tube(RUBBERY, DARK, &w, 0.010, 4., false);
-    let arm: Vec<_> = (0..=6)
-        .map(|i| {
-            let t = i as f64 / 6.;
-            off(0.02 + 0.58 * t, 2.25 + 0.56 * t - 0.10 * js::sin(js::PI * t), mix(0.050, 0.038, t))
-        })
-        .collect();
-    m.tube(IRON, DARK, &arm, 0.012, 4., false);
-    rod(off(0., 2.25, 0.), arm[0], 0.025);
-    rod(arm[6], w[4], 0.014);
+    let start = if srt { sr_shell::PIVOT } else { 0.02 };
+    for s in SIDES {
+        if !srt && s < 0. {
+            continue;
+        }
+        let w = blade(s, [0.; 3], 0.);
+        m.tube(RUBBERY, DARK, &w, 0.010, 4., false);
+        let root = front(if srt { s * start } else { 0. }, 2.25).0;
+        let arm: Vec<_> = (0..=6)
+            .map(|i| {
+                if srt && i == 0 {
+                    let axis = sr_shell::axis(s);
+                    return std::array::from_fn(|j| root[j] + 0.048 * axis[j]);
+                }
+                let t = i as f64 / 6.;
+                off(
+                    s * (start + (0.60 - start) * t),
+                    2.25 + 0.56 * t - 0.10 * js::sin(js::PI * t),
+                    mix(0.050, 0.038, t),
+                )
+            })
+            .collect();
+        m.tube(IRON, DARK, &arm, 0.012, 4., false);
+        rod(root, arm[0], 0.025);
+        rod(arm[6], w[4], 0.014);
+    }
 }
 
 #[cfg(test)]
@@ -450,7 +446,7 @@ mod tests {
     #[test]
     fn forehead_light_is_between_the_glass_and_the_cab_ceiling() {
         let m = mesh();
-        optics(&m, true);
+        optics(&m, true, false);
         let mut count = 0;
         for vertex in &m.take().body.vertices {
             let [x, y, z] = vertex.position.map(f64::from);
@@ -465,9 +461,9 @@ mod tests {
 
     #[test]
     fn blade_stays_above_the_outer_profile_and_inside_the_frame() {
-        let (root, normal, _) = wiper(1., 2.81, false);
+        let (root, normal, _) = wiper(1., false);
         let wipe = Motion::Turn(normal, -SWEEP);
-        let edge = blade(root, 0.);
+        let edge = blade(1., root, 0.);
         for i in 0..=32 {
             let e = wipe.at(still(root), i as f64 / 32.).elements;
             for pair in edge.windows(2) {
@@ -502,7 +498,7 @@ mod tests {
     }
 
     #[test]
-    fn plug_fits_the_corner_and_sill_without_moving_srt_floors() {
+    fn plug_fits_the_corner_and_sill_on_both_series() {
         let r = 0.075;
         let corner = js::hypot(&[PLUG - (0.59 - r), 0.725 + r - 0.76]);
         assert!(r - corner > 0.020);
@@ -514,7 +510,7 @@ mod tests {
         for i in 1..=8 {
             for k in 0..2 {
                 assert_eq!(RIG.rooms[i].floors[k + 4].x[k].abs(), 1.40);
-                assert_eq!(ROOMS[i].floors[k + 4].x[k].abs(), 1.46);
+                assert_eq!(ROOMS[i].floors[k + 4].x[k].abs(), 1.40);
                 assert!(RIG.rooms[i].floors[k + 4].z[1] - RIG.rooms[i].floors[k + 4].z[0] > 2. * SLOT);
             }
         }
@@ -523,11 +519,11 @@ mod tests {
     #[test]
     fn both_distant_power_car_variants_fit_the_middle_budget() {
         let n = |shape: &Shapes| shape.body.indices.len() / 3;
-        let arms: usize = arms(&LOOK).iter().map(n).sum();
-        let blade = n(&wiper(1., 2.81, false).2);
+        let arms: usize = arms().iter().map(n).sum();
+        let blade = n(&wiper(1., false).2);
         let middle = n(&power_mid(&LOOK)) + arms + blade;
         let far = n(&power_lod(&LOOK, true));
         assert!(middle < 9000 && far < middle, "{middle} {far}");
-        assert_eq!(n(&step(1., &LOOK)), 84);
+        assert_eq!(n(&step(1.)), 84);
     }
 }

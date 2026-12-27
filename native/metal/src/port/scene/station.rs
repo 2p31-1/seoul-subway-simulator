@@ -110,6 +110,8 @@ use super::stations::line2_halls::{Side, side_platform, arched_bay, platform_arc
 use super::stations::wall_patterns::{self, name_boards, paint_wall, wall_pattern, WallFace, WallPattern};
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{between_islands, platform_access, platform_end};
+use super::ballast::ballast;
+use super::platform_bed::gravelled;
 use super::way::{self, gate_of_tunnel, proportions};
 use crate::seoul::map::{PARTY_WALL, outer_end};
 use crate::around::Screens;
@@ -1776,9 +1778,13 @@ impl Core {
             let mids = well_centres(&self.c, st, &self.aprons.borrow());
             // As far as the road behind a shared island.
             let beyond = far_face(&self.c, st).map_or(0., |face| -face.s * (e + 2.48));
+            // On the ground the gravel of the tracks runs on between them; a dark grimy sheet lay
+            // over it, seen from the footbridges and past the ends of the low islands.
+            let (key, tone, tile) =
+                if self.outdoor && gravelled(&self.c, &st.stop.code) { (ballast(&b.kit), 0xb9b2a4, 1.48) } else { (Mat::BED, 0x4f4e4c, 2.8) };
             for [a, z, wall, far_wall] in self.halls() {
                 pierce(a, z, wall + js::min(0., beyond), far_wall + js::max(0., beyond), &wells, &mids, |u, v, l, r| {
-                    b.sweep(Mat::BED, u, v, &[P(l, -0.41), P(r, -0.41)], 0x4f4e4c, 2.8, 3.2);
+                    b.sweep(key, u, v, &[P(l, -0.41), P(r, -0.41)], tone, tile, 3.2);
                 });
             }
         }
@@ -2793,16 +2799,7 @@ impl Core {
                         0x798393,
                     );
                     leaf.box_(Mat::LIGHT, center, xx, f + 0.92, 0.04, 0.043, 0.122, 0xd9ddcf);
-                    b.box_(
-                        Mat::PAINT,
-                        d + o * (width * 0.5 + 0.19),
-                        edge_x + s * 1.28,
-                        f + 0.015,
-                        0.61,
-                        0.01,
-                        0.066,
-                        strip,
-                    );
+                    stations::floor_print::strip(b, Mat::PAINT, d + o * (width * 0.5 + 0.19), edge_x + s * 1.28, f + stations::floor_print::SHEET, 0.61, 0.066, 0., strip);
                 }
                 if i == positions.len() - 1 && animated {
                     b.face(
@@ -4421,6 +4418,8 @@ impl Core {
             let tile = tile_pitch(kind, wall);
             let island = self.on_island();
             let sides = [-1., 1.];
+            let lanes = |s: f64| self.moving_only() || lifts[(s * turn > 0.) as usize] > 0.;
+            let moving: Vec<f64> = sides.into_iter().filter(|s| lanes(*s)).collect();
             stair_walls(
                 b,
                 &StairWalls {
@@ -4428,6 +4427,7 @@ impl Core {
                     lo: axis - span / 2.,
                     hi: axis + span / 2.,
                     sides: if island { &sides } else { std::slice::from_ref(&turn) },
+                    moving: &moving,
                     door: if island { 0. } else { -turn },
                     count: low,
                     f,

@@ -75,7 +75,7 @@ const ROWS: [Row; 6] = [
 // widths are estimates.
 const BELOW: [Row; 2] = [
     Row { kind: Kind::Cloth, x: -6646.6, z: 8993.3, angle: -3.0545, width: 5.4, depth: 4.2, count: 2. },
-    Row { kind: Kind::Cloth, x: -6634.04, z: 8981.84, angle: 0.0871, width: 5.4, depth: 4.2, count: 3. },
+    Row { kind: Kind::Cloth, x: -6637.04, z: 8981.58, angle: 0.0871, width: 5.4, depth: 4.2, count: 3. },
 ];
 
 static ROOF: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));

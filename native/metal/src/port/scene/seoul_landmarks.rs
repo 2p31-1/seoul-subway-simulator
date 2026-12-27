@@ -33,7 +33,8 @@ pub fn ichon_estate(x: f64, z: f64) -> Option<usize> {
 pub fn pavement(land: &(impl Surface + ?Sized), x: f64, z: f64) -> f64 {
     // SeoulLand already interpolates the finer mesh at the campus. Sampling
     // its 32 m corners again would suspend trees over Wangsimni-ro.
-    if on_hanyang_hill(x, z) {
+    // The corners beside the paved plaza of Guro Digital Complex lie in the open stream.
+    if on_hanyang_hill(x, z) || super::streams::on_guro_plaza(x, z) {
         return land.ground(x, z);
     }
     let (u, v) = ((x / 32.).floor() * 32., (z / 32.).floor() * 32.);

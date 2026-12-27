@@ -38,6 +38,7 @@ use super::stations::stair_house::stair_house;
 use super::stations::roof_tops::{Top, flat_top};
 use super::stations::susaek_roof::stair_tiers;
 use super::stations::maglev::{maglev_station, maglev_steps, maglev_stop};
+use super::stations::floor_print;
 use super::stations::gate_room::{GateRoom, bands, column, panels};
 use super::stations::landing::{HEAD, Hollow};
 use super::stations::bridge_hall::{deck_reach, deck_shell, plan_deck_hall, plan_island_hall, plan_under_hall, under_deck_hall};
@@ -181,10 +182,17 @@ pub fn byeollae_doors(route: &str, id: &str) -> bool {
 }
 
 /// Advertising frame on the platform side of the fixed panes. Many of them
-/// stand empty and only show the white back light.
+/// stand empty.
 fn ad_frame(b: &Batch, d: f64, x: f64, s: f64, f: f64, w: f64, print: Option<Mat>) {
     let h = 1.62;
     let y = f + 1.33;
+    if !WEB_LOOK && print.is_none() {
+        // The light is off, and the pale sheet shows the station around it (928, 24682).
+        let enamel = mat("post-enamel");
+        b.box_(enamel, d, x + s * 0.075, y, 0.13, h + 0.1, w + 0.1, 0xd9dbda);
+        b.box_(enamel, d, x + s * 0.141, y, 0.012, h, w, 0xb4b9ba);
+        return;
+    }
     b.box_(Mat::STEEL, d, x + s * 0.075, y, 0.13, h + 0.1, w + 0.1, 0xaeb3b3);
     b.box_(Mat::STRIP, d, x + s * 0.143, y, 0.008, h, w, if print.is_none() { 0xe3e8e8 } else { 0xf3f5f4 });
     if let Some(print) = print {
@@ -903,21 +911,10 @@ pub fn station_doors(
                     leaf.face(warning, mid, px + k * 0.024, f + 1.38, 0.691, 0.207, k * HALF, WHITE, 0.);
                 }
                 if b.course.line.code != "K6" {
-                    b.box_(Mat::PAINT, mid, edge + s * 0.421, f + 0.016, 0.174, 0.014, 0.79, 0xe5ac38);
+                    // Over the studs at the doors.
+                    floor_print::strip(b, Mat::PAINT, mid, edge + s * 0.421, f + 0.0225, 0.174, 0.79, 0., 0xe5ac38);
                     for k in [-1., 1.] {
-                        b.box_r(
-                            Mat::PAINT,
-                            mid + k * 0.187,
-                            edge + s * 0.571,
-                            f + 0.022,
-                            0.069,
-                            0.012,
-                            0.48,
-                            0xe5ac38,
-                            s * k * 0.69,
-                            0.,
-                            0.,
-                        );
+                        floor_print::strip(b, Mat::PAINT, mid + k * 0.187, edge + s * 0.571, f + 0.0225, 0.069, 0.48, s * k * 0.69, 0xe5ac38);
                     }
                 }
             } else if shin || gtx {
@@ -1023,7 +1020,7 @@ pub fn station_doors(
             let ansan = station_key(&c.line.code, id).0 == "K4" && ("444"..="456").contains(&station_key(&c.line.code, id).1);
             let plain = bundang || ansan || sheets || orange_pads(&c.line.code, id) || uline && !WEB_LOOK || sillim || ["Kc", "Kf", "Kl"].iter().any(|line| c.line.code.starts_with(line));
             if panes.is_none() && look.is_none() && !metro && !older && !later && !dangsan && !shin && !gtx && !gold && !nine && !airport && !line1 && !plain {
-                b.box_(Mat::PAINT, d + o * (width * 0.5 + 0.19), edge + s * 1.28, f + 0.017, 0.61, 0.01, 0.066, trim);
+                floor_print::strip(b, Mat::PAINT, d + o * (width * 0.5 + 0.19), edge + s * 1.28, f + floor_print::SHEET, 0.61, 0.066, 0., trim);
             }
             b.box_(Mat::BASE, d + o * width * 0.5, x, top + 0.33, 0.25, 0.657, 0.014, 0x777f82);
         }

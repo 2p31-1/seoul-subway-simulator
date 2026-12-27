@@ -2,6 +2,7 @@
 //! photographs. Numbers are photographs in the ledger. Places and sizes that no
 //! photograph fixes are marked as estimates.
 use super::canopies::{VENDORS, vendors};
+use super::floor_print::{self, PRINT, SHEET};
 use super::hall_fittings::{exit_light, print};
 use super::ku_survey::chair;
 use crate::canvas::{Pen, css};
@@ -246,14 +247,14 @@ pub fn row(b: &Batch, st: &Platform, doors: &[f64], edge: f64, x: f64, s: f64, f
                 shape(p, "#255f77", &[[x, 122.], [x + 68., 10.], [x + 136., 122.]]);
             }
         });
-        b.face(key, d, edge + s * 1.035, f + 0.019, 2.6, 0.148, s * HALF, WHITE, -HALF);
+        b.face(key, d, edge + s * 1.035, f + SHEET, 2.6, 0.148, s * HALF, WHITE, -HALF);
         // Blue footprints on both sides of the way out (36140, 36143, 36149).
         for o in [-1., 1.] {
             for k in [-0.075, 0.075] {
                 let at = d + o * (width / 2. + 0.2) + k;
-                for (color, up, grow) in [(0x3a62ad_u32, 0.006, 0.014), (0xd7dee6, 0.009, 0.)] {
-                    b.pole(Mat::PAINT, at, edge + s * 1.33, f + up, 0.042 + grow, 0.006, color);
-                    b.pole(Mat::PAINT, at, edge + s * 1.45, f + up, 0.032 + grow, 0.006, color);
+                for (color, up, grow) in [(0x3a62ad_u32, SHEET, 0.014), (0xd7dee6, SHEET + PRINT, 0.)] {
+                    floor_print::disc(b, Mat::PAINT, [at, edge + s * 1.33], f + up, 0.042 + grow, color);
+                    floor_print::disc(b, Mat::PAINT, [at, edge + s * 1.45], f + up, 0.032 + grow, color);
                 }
             }
         }
