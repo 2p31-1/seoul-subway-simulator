@@ -8761,6 +8761,12 @@
 {"id": "l9-e5-4160", "dir": 1, "route": "K9X", "station": "902", "view": "free", "spot": [-27.5, 10.6, 4.6], "yaw": 0, "pitch": -6, "time": "08:10", "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "내려오는 이가 보는 두 안내판과 기둥(사진 4160)"},
 {"id": "l9-e5-4162", "dir": 1, "route": "K9X", "station": "902", "view": "free", "spot": [-34.5, 2.6, 2.75], "yaw": 20, "pitch": 2, "time": "08:10", "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "9호선 타는 곳의 노란 안내와 통로 안내판(사진 4162)"},
 {"id": "l9-e5-41320", "dir": 1, "route": "K9X", "station": "902", "view": "free", "spot": [-15.5, 17.6, -4.15], "yaw": 190, "pitch": 2, "time": "08:10", "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "B4 통로 안내판과 기둥, 울타리(사진 41320)"},
-{"id": "l9-e5-b2", "dir": 1, "route": "K9X", "station": "902", "view": "free", "spot": [-42.5, 10.6, 10.4], "yaw": 0, "pitch": -10, "time": "08:10", "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "B2에 오른 머리의 기둥과 울타리"}
+{"id": "l9-e5-b2", "dir": 1, "route": "K9X", "station": "902", "view": "free", "spot": [-42.5, 10.6, 10.4], "yaw": 0, "pitch": -10, "time": "08:10", "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "B2에 오른 머리의 기둥과 울타리"},
+{"id": "l9-wall-906", "dir": 1, "route": "K9", "station": "양천향교", "view": "free", "spot": [-32.4, 2.7, 2.75], "yaw": 90, "pitch": 0, "fov": 60, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "양천향교 벽의 한 칸을 채운 역명판: 사진 2072, 2163"},
+{"id": "l9-wall-906-along", "dir": 1, "route": "K9", "station": "양천향교", "view": "free", "spot": [-40, 2.4, 2.75], "yaw": 25, "pitch": 0, "fov": 60, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "양천향교 벽판의 단과 좁은 판: 사진 232"},
+{"id": "l9-wall-912", "dir": 1, "route": "K9", "station": "선유도", "view": "free", "spot": [-32.4, 2.7, 2.75], "yaw": 90, "pitch": 0, "fov": 60, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "선유도 벽의 역명판과 고객안내 띠: 사진 33829"},
+{"id": "l9-wall-919", "dir": 1, "route": "K9", "station": "흑석", "view": "free", "spot": [-32.4, 2.7, 2.75], "yaw": 90, "pitch": 0, "fov": 60, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "흑석 벽의 역명판과 옆의 좁은 판: 사진 33816"},
+{"id": "l9-wall-908-goods", "dir": -1, "route": "K9", "station": "증미", "view": "free", "spot": [-62, 2.7, 2.75], "yaw": 90, "pitch": 0, "fov": 60, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "증미 역명판과 옆의 구호함: 사진 7573"},
+{"id": "l9-wall-922-goods", "dir": -1, "route": "K9", "station": "신반포", "view": "free", "spot": [57, 2.7, 2.75], "yaw": 90, "pitch": 0, "fov": 60, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "신반포 역명판과 바로 아래의 구호함: 사진 33807"}
 ]
 }

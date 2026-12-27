@@ -18,6 +18,7 @@ use super::stations::moving_stairs::{Climb, Side};
 use super::stations::nine_machines::{lift_block, machines, row_at, safety_zone};
 use super::stations::nine_median::nine_median;
 use super::stations::nine_relief::{relief, relief_at};
+use super::stations::nine_wall;
 use super::stations::nine_rest::{SLOT, bracket_camera, slot_lamps};
 use super::stations::nine_sheet::{route_sheet, transfer_sheet};
 use super::station_survey::{station_survey, Lights};
@@ -431,13 +432,23 @@ pub fn nine_station(
             3.2,
         );
         let face = x + s * 0.015;
-        if side {
+        // One panel of the wall is the name: see nine_wall.rs.
+        let whole = side && first && !WEB_LOOK;
+        if whole {
+            nine_wall::joints(b, [a, z], face, f, mid + 3. * b.course.dir, b.course.dir);
+        } else if side {
             for h in [0.13, if first { 0.55 } else { 0.35 }, 1.15, 1.95, 2.75] {
                 b.sweep(Mat::BASE, a, z, &[P(face, f + h - 0.012), P(face, f + h)], 0x686866, 1., 3.2);
             }
             for d in pitches(2.4, 0.) {
                 b.box_(Mat::BASE, d, face, f + 1.63, 0.012, 3.21, 0.012, 0x696967);
             }
+        } else {
+            for h in [0.42, 0.71, 3.84] {
+                b.sweep(Mat::STEEL, a, z, &[P(face, h), P(face, h + 0.11)], 0x494f53, 1., 3.2);
+            }
+        }
+        if side {
             // Pale granite dado of the first phase, below the panels
             // and hardly darker than them. Photos 35222, 35226 and 27314.
             if first {
@@ -454,10 +465,6 @@ pub fn nine_station(
             if code == 930. {
                 lean(x, s, tint(wall_paint, 1.35));
             }
-        } else {
-            for h in [0.42, 0.71, 3.84] {
-                b.sweep(Mat::STEEL, a, z, &[P(face, h), P(face, h + 0.11)], 0x494f53, 1., 3.2);
-            }
         }
         for d in pitches(12., 3. * b.course.dir) {
             if side && js::abs(d - mid) >= 13. && js::abs(d - mid) <= 21. {
@@ -465,13 +472,22 @@ pub fn nine_station(
             }
             let h = f + 1.55;
             let inset = side && panel.is_some() && first;
-            if inset {
+            let rescue = code == 906. && panel.is_some() && s * b.course.dir == -1. && js::abs(d - mid) < 4.;
+            if whole {
+                let [middle, tall] = nine_wall::NAME;
+                b.face(labels.name_for(s < 0.), d, x + s * 0.021, f + middle, nine_wall::PANEL - 0.014, tall - 0.014, s * HALF, WHITE, 0.);
+                if !rescue {
+                    nine_wall::help(b, code as u32, d, x, s, f);
+                }
+            } else if inset {
                 b.box_(Mat::BASE, d, x + s * 0.024, h, 0.018, 0.814, 1.614, 0x5a5650);
             } else {
                 b.box_(Mat::STEEL, d, x + s * 0.047, h, 0.077, 0.836, 1.65, 0x6e7174);
             }
             let offset = if inset { 0.036 } else { 0.092 };
-            b.face(labels.name_for(s < 0.), d, x + s * offset, h, 1.6, 0.8, s * HALF, WHITE, 0.);
+            if !whole {
+                b.face(labels.name_for(s < 0.), d, x + s * offset, h, 1.6, 0.8, s * HALF, WHITE, 0.);
+            }
             // Glazed lightbox frame and clips on the observed side only.
             if side && panel.is_some() && (code == 926. || code == 931. || code == 938.) {
                 for o in [-1., 1.] {
@@ -486,14 +502,17 @@ pub fn nine_station(
             if let Some((at, beside, strip, _)) = relief_at(code as u32).filter(|goods| side && !WEB_LOOK && goods.3.here(b, st, x))
                 && js::abs(d - mid - at * b.course.dir) < 0.1
             {
-                relief(b, d + beside * s * b.layout_sign(d), x + s * 0.02, s, f, strip);
+                let out = beside * s * b.layout_sign(d);
+                let out = if whole && out != 0. { nine_wall::beside(js::sign(out), b.course.dir) } else { out };
+                relief(b, d + out, x + s * 0.02, s, f, strip);
             }
-            if code == 906. && panel.is_some() && s * b.course.dir == -1. && js::abs(d - mid) < 4. {
-                // Rescue equipment under the name on the Magongnaru side.
-                b.box_(Mat::STEEL, d, x + s * 0.104, f + 0.655, 0.18, 0.97, 1.57, 0x858487);
-                b.box_(Mat::PAINT, d, x + s * 0.201, f + 1.041, 0.024, 0.165, 1.53, 0xb42621);
-                for o in [-0.49, 0., 0.49] {
-                    b.box_(Mat::GLASS, d + o, x + s * 0.207, f + 0.611, 0.036, 0.625, 0.459, 0xb8d4d9);
+            if rescue {
+                // Rescue equipment under the name on the Magongnaru side. Its red
+                // head touches the panel with the name: photo 529.
+                b.box_(Mat::STEEL, d, x + s * 0.104, f + 0.72, 0.18, 1., 1.42, 0x858487);
+                b.box_(Mat::PAINT, d, x + s * 0.201, f + 1.135, 0.024, 0.165, 1.42, 0xb42621);
+                for o in [-0.45, 0., 0.45] {
+                    b.box_(Mat::GLASS, d + o, x + s * 0.207, f + 0.69, 0.036, 0.65, 0.42, 0xb8d4d9);
                 }
             }
         }
