@@ -240,7 +240,7 @@ pub fn nine_ceiling(b: &Batch, id: &str, &Room { left, right, a, z, gate, y, top
                 let t = i * 2.39996;
                 let k = 0.5 + 1.9 * f64::from((n * 5) % 9) / 9.;
                 let long = 0.5 + 0.3 * f64::from(n % 3);
-                b.box_r(Mat::BASE, d + js::cos(t) * k, x + js::sin(t) * k, y + 0.004, 0.07, 0.006, long, 0x3a3c40, t * 1.7, 0., 0.);
+                b.box_r(Mat::BASE, d + js::cos(t) * k, x + js::sin(t) * k, y - 0.001, 0.07, 0.006, long, 0x3a3c40, t * 1.7, 0., 0.);
             }
             Some(Box::new(move |u, v| js::hypot(&[u - d, v - x]) < 3.5))
         }

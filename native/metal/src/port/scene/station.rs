@@ -2799,16 +2799,7 @@ impl Core {
                         0x798393,
                     );
                     leaf.box_(Mat::LIGHT, center, xx, f + 0.92, 0.04, 0.043, 0.122, 0xd9ddcf);
-                    b.box_(
-                        Mat::PAINT,
-                        d + o * (width * 0.5 + 0.19),
-                        edge_x + s * 1.28,
-                        f + 0.015,
-                        0.61,
-                        0.01,
-                        0.066,
-                        strip,
-                    );
+                    stations::floor_print::strip(b, Mat::PAINT, d + o * (width * 0.5 + 0.19), edge_x + s * 1.28, f + stations::floor_print::SHEET, 0.61, 0.066, 0., strip);
                 }
                 if i == positions.len() - 1 && animated {
                     b.face(

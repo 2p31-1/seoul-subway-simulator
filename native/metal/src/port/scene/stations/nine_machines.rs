@@ -10,6 +10,7 @@ use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, HALF, WHITE, tint};
 use crate::scene::nine_signs::SignKey;
+use crate::scene::nine_station::STONE;
 use crate::scene::stations::goldline::purifier;
 use crate::scene::stations::wall_calls::{mirror, notice, telephone, zone_post};
 
@@ -275,7 +276,7 @@ pub fn safety_zone(b: &Batch, code: f64, d: f64, wall: f64, s: f64, f: f64) {
 pub fn lift_block(b: &Batch, d: f64, x: f64, f: f64, h: f64, r: f64, post: Color, base: u32, name: &dyn Fn(bool) -> SignKey) {
     let half = 2.1;
     let dark = 0x3d4046;
-    b.box_(Mat::PAINT, d, x, f + 0.006, 2. * r + 0.88, 0.012, 2. * half, 0x5c5d5b);
+    b.box_(Mat::PAINT, d, x, f + STONE - 0.006, 2. * r + 0.88, 0.012, 2. * half, 0x5c5d5b);
     let layer = |key: Mat, y: f64, tall: f64, out: f64, c: Color| {
         b.box_(key, d, x, f + y, 2. * (r + out), tall, 2. * half, c);
         for e in [-half, half] {
@@ -283,7 +284,7 @@ pub fn lift_block(b: &Batch, d: f64, x: f64, f: f64, h: f64, r: f64, post: Color
         }
     };
     for e in [-half, half] {
-        b.pole(Mat::PAINT, d + e, x, f + 0.006, r + 0.44, 0.012, 0x5c5d5b);
+        b.pole(Mat::PAINT, d + e, x, f + STONE - 0.006, r + 0.44, 0.012, 0x5c5d5b);
     }
     layer(Mat::PAINT, h / 2., h, 0., post);
     for y in [0.14, 0.91, 1.68, 2.45, 3.22].into_iter().filter(|&y| y < h - 0.05) {
