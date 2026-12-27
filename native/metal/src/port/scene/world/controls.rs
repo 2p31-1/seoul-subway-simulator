@@ -1,7 +1,7 @@
 //! What `Game` asks of the scene, passed on to the world and the renderer
 //! it is drawn by.
 use super::RailWorld;
-use super::view::Mode;
+use super::view::{Mode, Post};
 use crate::drive::wiper::Speed;
 use crate::game::Scene;
 use crate::model::SceneSink;
@@ -37,15 +37,6 @@ impl Scene for Stagehand<'_> {
     fn focus_dispatch(&mut self, _: &Simulation) {
         self.world.focus_dispatch();
     }
-    fn follow_mouse(&mut self, x: f64, y: f64) {
-        self.world.view.follow_mouse(x, y);
-    }
-    fn release_mouse(&mut self) {
-        self.world.view.release_mouse();
-    }
-    fn track_mouse(&mut self, dt: f64, enabled: bool) {
-        self.world.view.track_mouse(dt, enabled);
-    }
     fn move_flight(&mut self, dt: f64, held: Controls) {
         self.world.move_flight(dt, held);
         self.world.board(self.sink);
@@ -68,8 +59,23 @@ impl Scene for Stagehand<'_> {
     fn walkable(&self) -> bool {
         self.world.view.mode.riding()
     }
-    fn stroll(&mut self, dt: f64, forward: f64, right: f64) {
-        self.world.stroll(dt, forward, right, self.sink);
+    fn stroll(&mut self, dt: f64, forward: f64, right: f64, fast: bool) {
+        self.world.stroll(dt, forward, right, fast, self.sink);
+    }
+    fn pace(&mut self, dt: f64, forward: f64, right: f64, fast: bool) {
+        self.world.pace_about(dt, forward, right, fast);
+    }
+    fn sit_down(&mut self) {
+        self.world.sit_down();
+    }
+    fn sit_anew(&mut self) -> bool {
+        self.world.sit_anew()
+    }
+    fn post(&self) -> Post {
+        self.world.view.post()
+    }
+    fn take_post(&mut self, post: Post) {
+        self.world.take_post(post);
     }
     fn settle(&mut self) -> Option<bool> {
         Some(self.world.settle())

@@ -9,7 +9,7 @@ use crate::drive::signals::Signals;
 use crate::lines::Line;
 use crate::model::{Draw, Model, ModelId, SceneSink};
 use crate::scene::gimpo_trains::Across;
-use crate::scene::intercity::{IntercityKind, IntercityTraffic, TrainId};
+use crate::scene::intercity::{IntercityKind, IntercityTraffic, TrainId, intercity_clock};
 use crate::scene::passengers::Carriage;
 use crate::scene::passengers::others::{Sight, Strangers};
 use crate::scene::road_rail::{Cars, car};
@@ -19,7 +19,7 @@ use crate::seoul::calendar::service_clock;
 use crate::seoul::drive_state::DriveState;
 use crate::seoul::service::{Call, Service};
 use crate::train::index::{Train, make_train, train_spec};
-use crate::train::express::{Detail, Level, make_detail};
+use crate::train::express::{Detail, Level, guide, make_detail};
 use crate::train::seated_load::seat_density;
 use crate::train::intercity::{self, make_intercity};
 use crate::train::printing::{RunLabels, StopLabel};
@@ -119,6 +119,8 @@ struct Guest {
     cars: Vec<Coach>,
     /// The two closer levels, added when the train first comes near.
     detail: Option<ModelId>,
+    /// What the displays of the saloon say.
+    screen: Option<guide::Live>,
     levels: Vec<Level>,
     doors: [f64; 2],
 }
@@ -295,6 +297,7 @@ impl OtherTrains {
             if !stays {
                 sink.remove(guest.id);
                 guest.detail.into_iter().for_each(|id| sink.remove(id));
+                guest.screen.take().into_iter().for_each(|s| s.remove(kit));
             }
             stays
         });
@@ -305,7 +308,7 @@ impl OtherTrains {
                 let cars: Vec<Coach> = shells.iter().map(hidden).collect();
                 let id = sink.insert(model.clone());
                 (0..cars.len()).for_each(|i| sink.set_node_visible(id, i + 1, false));
-                Guest { id, levels: vec![Level::Far; cars.len()], cars, detail: None, doors: [0.; 2] }
+                Guest { id, levels: vec![Level::Far; cars.len()], cars, detail: None, screen: None, doors: [0.; 2] }
             });
             let moved = guest.doors != t.doors;
             guest.doors = t.doors;
@@ -323,7 +326,9 @@ impl OtherTrains {
                     let [x, y, z] = p.position;
                     level = Level::at(v3(x, y + 1.8, z).distance_to(eye) - t.kind.lengths()[i] / 2., now);
                     if level != Level::Far && guest.detail.is_none() {
-                        guest.detail = Some(sink.insert(detail.model.clone()));
+                        let mut model = detail.model.clone();
+                        guest.screen = guide::Live::new(kit, &format!("{:?}", t.id), &mut model);
+                        guest.detail = Some(sink.insert(model));
                     }
                 }
                 if shown != car.visible || now != level {
@@ -341,6 +346,12 @@ impl OtherTrains {
                     }
                 }
                 guest.levels[i] = level;
+            }
+            let run = self.intercity.as_ref().and_then(|list| list.run(t.id));
+            if let (Some(screen), Some((path, at))) = (&mut guest.screen, run)
+                && guest.levels.contains(&Level::Near)
+            {
+                screen.update(kit, path, intercity_clock(sim), at, elapsed);
             }
         }
     }
@@ -505,6 +516,7 @@ impl OtherTrains {
         self.guests.drain().for_each(|(_, g)| {
             sink.remove(g.id);
             g.detail.into_iter().for_each(|id| sink.remove(id));
+            g.screen.into_iter().for_each(|s| s.remove(kit));
         });
     }
 }

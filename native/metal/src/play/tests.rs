@@ -1,7 +1,7 @@
 use super::*;
 use seoul_port::{
     drive::wiper::Speed,
-    scene::{derailment::Cause, person::Controls},
+    scene::{derailment::Cause, person::Controls, world::view::Post},
     seoul::environment::Preferences,
     simulation::Phase,
 };
@@ -20,13 +20,18 @@ struct Still {
     steps: Vec<Controls>,
     /// What every frame of walking through the car was given.
     strolls: Vec<[f64; 2]>,
+    /// The same in the cab, with the hurry.
+    paces: Vec<([f64; 2], bool)>,
+    /// How often somebody sat down on the seat, and chose the cab again.
+    seats: [usize; 2],
+    post: Post,
     /// The next step leads out onto a platform.
     door: bool,
     wiper: Speed,
 }
 impl Still {
     fn new(mode: Camera) -> Self {
-        Self { mode, car: 0, sitting: false, frames: 0, steps: vec![], strolls: vec![], door: false, wiper: Speed::Off }
+        Self { mode, car: 0, sitting: false, frames: 0, steps: vec![], strolls: vec![], paces: vec![], seats: [0; 2], post: Post::default(), door: false, wiper: Speed::Off }
     }
 }
 impl Scene for Still {
@@ -47,9 +52,6 @@ impl Scene for Still {
         (self.car, self.sitting) = (car, sitting);
     }
     fn focus_dispatch(&mut self, _: &Simulation) {}
-    fn follow_mouse(&mut self, _: f64, _: f64) {}
-    fn release_mouse(&mut self) {}
-    fn track_mouse(&mut self, _: f64, _: bool) {}
     fn move_flight(&mut self, _: f64, held: Controls) {
         self.steps.push(held);
     }
@@ -60,11 +62,30 @@ impl Scene for Still {
     fn walkable(&self) -> bool {
         self.mode.riding()
     }
-    fn stroll(&mut self, _: f64, forward: f64, right: f64) {
+    fn stroll(&mut self, _: f64, forward: f64, right: f64, _: bool) {
         self.strolls.push([forward, right]);
         if std::mem::take(&mut self.door) {
             self.mode = Camera::Free;
         }
+    }
+    fn pace(&mut self, _: f64, forward: f64, right: f64, fast: bool) {
+        self.paces.push(([forward, right], fast));
+    }
+    fn sit_down(&mut self) {
+        self.seats[0] += 1;
+    }
+    fn sit_anew(&mut self) -> bool {
+        let there = self.mode == Camera::Cab;
+        if there {
+            (self.seats[1], self.post) = (self.seats[1] + 1, Post::default());
+        }
+        there
+    }
+    fn post(&self) -> Post {
+        self.post
+    }
+    fn take_post(&mut self, post: Post) {
+        self.post = post;
     }
     fn settle(&mut self) -> Option<bool> {
         self.sitting = !self.sitting;
@@ -331,7 +352,7 @@ fn settings_reach_the_trip_and_are_stored() {
     p.frame();
     p.click("계속 운행");
     p.press("KeyY");
-    assert!(p.session.ui.prefs.mouse_look && Prefs::read(&p.session.ui.prefs.write()).mouse_look);
+    assert!(!p.session.ui.prefs.mouse_look && !Prefs::read(&p.session.ui.prefs.write()).mouse_look);
 }
 
 /// The counter has nothing but the frames, and the readings are on their own.
@@ -433,6 +454,7 @@ fn a_trip_goes_on_before_the_first_frame_after_a_long_absence() {
 fn a_booked_train_runs_by_its_timetable() {
     let mut p = Player::new(1440., 1300.);
     p.click("3호선");
+    p.session.ui.prefs.time = "07:00".into();
     p.click("시간표");
     let row = p.session.ui.elements().into_iter().find(|e| e.label.starts_with("07:")).expect("trains after seven");
     p.session.activate(p.scene.as_mut(), row.id);
@@ -457,6 +479,7 @@ fn a_line_six_train_is_called_after_its_loop() {
     let labels = |p: &Player| p.session.ui.all_elements().into_iter().map(|e| e.label).collect::<Vec<_>>().join("\n");
     p.session.select("K6", 7, -1.);
     p.frame();
+    p.session.ui.prefs.time = "07:00".into();
     p.click("시간표");
     let row = p.session.ui.elements().into_iter().find(|e| e.label.starts_with("07:")).expect("trains after seven");
     assert!(labels(&p).contains("응암순환") && !labels(&p).contains("외선순환"), "{}", labels(&p));
@@ -1187,7 +1210,7 @@ fn a_menu_scrolls_in_a_low_window() {
 fn state(p: &Player) -> String {
     let game = p.session.game().unwrap();
     let ride = p.session.ride.as_ref().unwrap();
-    let look = Look { view: Camera::Cab, car: 0, sitting: false, at: None };
+    let look = Look { view: Camera::Cab, car: 0, sitting: false, at: None, cab: None };
     Saved::new(&game.sim, &ride.pick, look, "", 0.).unwrap().write()
 }
 /// The app is ended without a word in each of these moments, opened again,
@@ -1318,10 +1341,13 @@ fn a_wreck_is_not_kept() {
 fn a_booked_train_goes_on_with_its_timetable() {
     let mut p = Player::new(1440., 1300.);
     p.click("3호선");
+    p.session.ui.prefs.time = "07:00".into();
     p.click("시간표");
     let row = p.session.ui.elements().into_iter().find(|e| e.label.starts_with("07:")).unwrap();
     p.session.activate(p.scene.as_mut(), row.id);
     p.frame();
+    // The next one goes by the clock, as somebody who opens the app does.
+    p.session.ui.prefs.time.clear();
     p.click("탑승하기");
     p.run(20.);
     p.press("Escape");
@@ -1804,4 +1830,297 @@ fn a_passenger_goes_straight_to_a_station() {
     p.run(1.);
     p.press("KeyP");
     assert!(p.says("계속 운행") && !p.says("다른 역으로 이동"));
+}
+
+/// Pictures of the screens with the real lines and timetables, over a plain
+/// ground: SCREENS_OUTPUT=<folder>. SCREENS=393x852 keeps one window.
+#[test]
+#[ignore = "그림"]
+fn pictures_of_the_screens() {
+    let folder = std::path::PathBuf::from(std::env::var_os("SCREENS_OUTPUT").expect("SCREENS_OUTPUT"));
+    std::fs::create_dir_all(&folder).unwrap();
+    let only = std::env::var("SCREENS").ok();
+    let sizes = [
+        (393., 852., true, [59., 0., 34., 0.]),
+        (852., 393., true, [0., 59., 21., 59.]),
+        (320., 568., true, [20., 0., 0., 0.]),
+        (568., 320., true, [0.; 4]),
+        (820., 1180., true, [24., 0., 20., 0.]),
+        (1133., 744., true, [24., 0., 20., 0.]),
+        (1440., 900., false, [0.; 4]),
+        (900., 640., false, [0.; 4]),
+    ];
+    for (width, height, touch, insets) in sizes {
+        let size = format!("{width}x{height}");
+        if only.as_ref().is_some_and(|o| *o != size) {
+            continue;
+        }
+        let open = || {
+            let mut p = Player::new(width, height);
+            p.session.ui.resize(Window { width, height, scale: if touch { 2. } else { 1. } }, touch, insets);
+            p.session.ui.prefs.incidents = false;
+            p.session.ui.app = "0.1.0 (50)".into();
+            p.run(0.1);
+            p
+        };
+        let save = |p: &mut Player, name: &str| {
+            p.run(0.1);
+            let ui = &p.session.ui;
+            let top = ui.surface();
+            let (w, h) = (top.width, top.height);
+            let mut rgb: Vec<u8> = (0..w * h).flat_map(|i| if i / w * 2 < h { [150, 175, 200] } else { [96, 100, 98] }).collect();
+            let trip = p.session.riding();
+            for s in [ui.controls_picture().filter(|_| trip), Some(top)].into_iter().flatten() {
+                for (q, o) in s.pixels().chunks_exact(4).zip(rgb.chunks_exact_mut(3)) {
+                    for c in 0..3 {
+                        o[c] = (u32::from(q[c]) + u32::from(o[c]) * (255 - u32::from(q[3])) / 255).min(255) as u8;
+                    }
+                }
+            }
+            let mut file = format!("P6 {w} {h} 255\n").into_bytes();
+            file.extend(rgb);
+            std::fs::write(folder.join(format!("{size}-{name}.ppm")), file).unwrap();
+        };
+        let mut p = open();
+        for (line, stop, name) in [("K3", 3, "3호선"), ("K2", 10, "2호선"), ("K1", 60, "1호선")] {
+            p.session.select(line, stop, 1.);
+            p.run(0.1);
+            save(&mut p, &format!("시작-{name}"));
+            p.click("시간표");
+            save(&mut p, &format!("시간표-{name}"));
+            p.session.edit(p.scene.as_mut(), edit::Key::Escape);
+            p.frame();
+        }
+        let down = |p: &mut Player, by: f32| {
+            p.session.event(p.scene.as_mut(), Event::Wheel { x: width / 2., y: height / 2., dx: 0., dy: by });
+        };
+        p.session.ui.help();
+        save(&mut p, "도움말");
+        down(&mut p, 1e5);
+        save(&mut p, "도움말-끝");
+        p.session.edit(p.scene.as_mut(), edit::Key::Escape);
+        p.session.ui.settings();
+        save(&mut p, "설정");
+        down(&mut p, 0.6 * height);
+        save(&mut p, "설정-가운데");
+        down(&mut p, 1e5);
+        save(&mut p, "설정-끝");
+
+        for (mode, name) in [("직접 운전", "운전"), ("탑승하기", "승객")] {
+            let mut p = open();
+            p.session.select("K3", 20, 1.);
+            p.frame();
+            p.click(mode);
+            p.run(2.);
+            save(&mut p, &format!("{name}-정차"));
+            for (key, view) in [("Digit5", "외부"), ("Digit9", "걷기"), ("Digit0", "날기")] {
+                p.press(key);
+                save(&mut p, &format!("{name}-{view}"));
+            }
+            p.press("KeyL");
+            save(&mut p, &format!("{name}-정차역"));
+        }
+        let mut p = open();
+        p.click("직접 운전");
+        p.run(1.);
+        p.press("Quote");
+        save(&mut p, "무전-묻기");
+        p.press("Digit0");
+        save(&mut p, "무전-보고");
+        p.press("Digit1");
+        p.run(4.);
+        save(&mut p, "무전-말");
+        let sim = &mut p.session.ride.as_mut().unwrap().game.sim;
+        (sim.phase, sim.position, sim.speed, sim.doors) = (Phase::Driving, sim.position + 300., 20., 0.);
+        p.run(1.);
+        save(&mut p, "주행");
+        p.session.ride.as_mut().unwrap().game.sim.derail(Cause::Overspeed, 0, 1.);
+        p.run(0.5);
+        save(&mut p, "사고");
+        p.click("결과");
+        save(&mut p, "사고-보고");
+    }
+}
+
+/// The pointer is seen where something is clicked, and else only with the key.
+#[test]
+fn the_pointer_hides_during_a_trip() {
+    use Pointer::*;
+    let mut p = Player::new(1440., 900.);
+    let is = |p: &Player, want: Pointer, what: &str| {
+        assert_eq!(p.session.pointer(false), want, "{what}");
+        assert_eq!(p.session.pointer(true), Shown, "{what} 부름");
+    };
+    is(&p, Shown, "첫 화면");
+    p.click("시간표");
+    is(&p, Shown, "시간표");
+    p.session.edit(p.scene.as_mut(), edit::Key::Escape);
+    p.frame();
+    p.click("직접 운전");
+    p.run(1.);
+    // The mouse turns the view from the start, until that is switched off.
+    for want in [Held, Hidden] {
+        for key in ["Digit3", "Digit4", "Digit5", "Digit6", "Digit8", "Digit9", "Digit0", "Digit2"] {
+            p.press(key);
+            is(&p, want, key);
+        }
+        p.press("KeyY");
+    }
+    // Everything with something to choose, and back.
+    for (open, close) in [("Escape", "Escape"), ("KeyL", "Escape"), ("KeyG", "KeyG"), ("Quote", "Quote")] {
+        p.press(open);
+        is(&p, Shown, open);
+        p.press(close);
+        is(&p, Held, close);
+    }
+    p.session.ui.settings();
+    p.frame();
+    is(&p, Shown, "설정");
+    p.session.edit(p.scene.as_mut(), edit::Key::Escape);
+    p.frame();
+    is(&p, Held, "설정을 닫음");
+    let sim = &mut p.session.ride.as_mut().unwrap().game.sim;
+    (sim.phase, sim.position, sim.speed) = (Phase::Driving, sim.position + 700., 26.);
+    sim.derail(Cause::Overspeed, 0, 1.);
+    p.frame();
+    is(&p, Held, "탈선 장면");
+    p.run(6.);
+    is(&p, Shown, "결과");
+}
+
+/// The number pad walks and does nothing else, also while the train is driven.
+#[test]
+fn the_number_pad_only_walks() {
+    fn key(p: &mut Player, code: &str, down: bool, control: bool, shift: bool, repeat: bool) {
+        let key = Key::parse(code).unwrap();
+        p.session.key(p.scene.as_mut(), KeyPress { key, repeat, shift, control, command: false }, down);
+    }
+    fn last(p: &Player) -> ([f64; 2], bool) {
+        *p.scene.as_ref().unwrap().paces.last().unwrap()
+    }
+    let mut p = Player::new(1440., 1300.);
+    p.click("직접 운전");
+    p.run(1.);
+    let ways = [(8, [1., 0.]), (2, [-1., 0.]), (4, [0., -1.]), (6, [0., 1.]), (7, [1., -1.]), (9, [1., 1.]), (1, [-1., -1.]), (3, [-1., 1.])];
+    for (n, way) in ways {
+        let code = format!("Numpad{n}");
+        key(&mut p, &code, true, false, false, false);
+        p.frame();
+        assert_eq!(last(&p), (way, false), "{n}");
+        key(&mut p, "Numpad0", true, false, false, false);
+        // The handle goes on meanwhile.
+        let notch = p.sim().notch;
+        p.press("KeyS");
+        assert_eq!((last(&p), p.sim().notch), ((way, true), (notch - 1).max(-8)), "{n}");
+        key(&mut p, &code, false, false, false, false);
+        key(&mut p, "Numpad0", false, false, false, false);
+        p.frame();
+        assert_eq!(last(&p), ([0., 0.], false));
+        assert_eq!(p.scene.as_ref().unwrap().mode, Camera::Cab, "{n}");
+    }
+    assert!(p.sim().notch > -9);
+    // The seat ends the walk.
+    key(&mut p, "Numpad8", true, false, false, false);
+    key(&mut p, "Numpad5", true, false, false, false);
+    p.frame();
+    assert_eq!((last(&p), p.scene.as_ref().unwrap().seats), (([0., 0.], false), [1, 0]));
+    key(&mut p, "Numpad8", false, false, false, false);
+    // Without a number pad: with Control, which may be let go first.
+    let notch = p.sim().notch;
+    key(&mut p, "KeyW", true, true, false, false);
+    p.frame();
+    assert_eq!(last(&p), ([1., 0.], false));
+    key(&mut p, "ShiftLeft", true, true, true, false);
+    key(&mut p, "KeyD", true, true, true, false);
+    p.frame();
+    assert_eq!(last(&p), ([1., 1.], true));
+    key(&mut p, "KeyW", true, false, false, true);
+    for code in ["ShiftLeft", "KeyD", "KeyW"] {
+        key(&mut p, code, false, false, false, false);
+    }
+    p.run(1.);
+    assert_eq!((last(&p), p.sim().notch), (([0., 0.], false), notch));
+    key(&mut p, "KeyE", true, true, false, false);
+    assert_eq!(p.scene.as_ref().unwrap().seats, [2, 0]);
+    // On foot, in the air and in the saloon.
+    for (view, fast) in [("Digit9", true), ("Digit0", true), ("Digit8", true)] {
+        p.press(view);
+        p.run(0.1);
+        let mode = p.scene.as_ref().unwrap().mode;
+        for n in ["Numpad7", "Numpad0"] {
+            key(&mut p, n, true, false, false, false);
+        }
+        p.scene.as_mut().unwrap().steps.clear();
+        p.frame();
+        let held = *p.scene.as_ref().unwrap().steps.last().unwrap();
+        assert!(held.forward && held.left && held.fast == fast && !held.right && !held.back, "{view} {held:?}");
+        for n in ["Numpad7", "Numpad0"] {
+            key(&mut p, n, false, false, false, false);
+        }
+        p.run(0.1);
+        assert_eq!(*p.scene.as_ref().unwrap().steps.last().unwrap(), Controls::default());
+        assert_eq!(p.scene.as_ref().unwrap().mode, mode);
+    }
+    p.press("Digit3");
+    key(&mut p, "Numpad3", true, false, false, false);
+    p.frame();
+    assert_eq!(p.scene.as_ref().unwrap().strolls.last(), Some(&[-1., 1.]));
+    key(&mut p, "Numpad3", false, false, false, false);
+    // Nor does it choose where the wreck is seen from.
+    p.session.ride.as_mut().unwrap().game.sim.derail(Cause::Overspeed, 0, 1.);
+    p.frame();
+    let mode = p.scene.as_ref().unwrap().mode;
+    for n in 0..10 {
+        p.press(&format!("Numpad{n}"));
+        assert_eq!(p.scene.as_ref().unwrap().mode, mode);
+    }
+}
+
+/// The view of the cab is kept with the trip and for the next one in the same
+/// kind of train. Chosen again it is as at first.
+#[test]
+fn the_view_of_the_cab_is_remembered() {
+    let post = Post { at: Some([0.25, -8.5]), shift: 0., turn: [0.5, -0.125], zoom: -10. };
+    let of = |p: &Player| p.scene.as_ref().unwrap().post;
+    let mut p = Player::new(1440., 1300.);
+    p.click("직접 운전");
+    assert_eq!(of(&p), Post::default());
+    p.scene.as_mut().unwrap().post = post;
+    p.run(6.);
+    p.press("Digit5");
+    p.press("Escape");
+    // Closed and opened again.
+    let mut q = Player::again(1440., 1300., p.file.clone());
+    q.click("계속하기");
+    assert_eq!((of(&q), q.scene.as_ref().unwrap().mode), (post, Camera::Exterior));
+    // Another trip.
+    let prefs = p.session.ui.prefs.write();
+    let anew = |cab: &str| {
+        let mut q = Player::new(1440., 1300.);
+        q.session.ui.prefs = Prefs::read(&prefs);
+        q.click(cab);
+        q.click("직접 운전");
+        of(&q)
+    };
+    assert_eq!((anew("1호선"), anew("3호선")), (post, Post::default()));
+    // The other end of the train is a new cab.
+    p.press("Escape");
+    p.session.ride.as_mut().unwrap().game.act(p.scene.as_mut().unwrap(), seoul_port::game::Action::Turn);
+    p.run(1.);
+    assert_eq!(of(&p), Post::default());
+    // Going through the views is no second choice of the cab, nor is a key
+    // that is held.
+    p.scene.as_mut().unwrap().post = post;
+    // As many as V goes through.
+    for _ in 0..8 {
+        p.press("KeyV");
+    }
+    let press = KeyPress { key: Key::Digit(2), repeat: true, shift: false, control: false, command: false };
+    p.session.key(p.scene.as_mut(), press, true);
+    assert_eq!((of(&p), p.scene.as_ref().unwrap().mode), (post, Camera::Cab));
+    p.press("Digit2");
+    assert_eq!((of(&p), p.scene.as_ref().unwrap().mode), (Post::default(), Camera::Cab));
+    p.scene.as_mut().unwrap().post = post;
+    p.click("운전실");
+    assert_eq!(of(&p), Post::default());
 }

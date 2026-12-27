@@ -44,6 +44,8 @@ operators! {
     HighSpeedEmu "high-speed-emu" "KTX-이음 차체" "고속열차" "High-speed Train";
     HighSpeedDragon "high-speed-dragon" "KTX-청룡 차체" "고속열차" "High-speed Train";
     Intercity "intercity" "일반열차 차체" "일반열차" "Intercity Train";
+    IntercityCheongchun "intercity-cheongchun" "ITX-청춘 차체" "일반열차" "Intercity Train";
+    IntercityMaeum "intercity-maeum" "ITX-마음 차체" "일반열차" "Intercity Train";
 }
 impl Operator {
     /// 노선 코드(K1, KcS …)를 운행하는 곳. 1호선은 둘이 함께 하므로 없다.

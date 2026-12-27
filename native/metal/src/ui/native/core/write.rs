@@ -402,16 +402,19 @@ impl<A> Writer<'_, A> {
         match field {
             Field::Select(label) => {
                 let shape = font::shape(&spec, label);
-                self.push(m, Draw::Clip(rect(x, y, w - 8., h), SQUARE));
+                // The words end before the chevron, however narrow the padding.
+                let inset = 3. + n.style.padding[1] / 2.;
+                let room = inset + 12. - n.style.padding[1] - n.style.border[1];
+                self.push(m, Draw::Clip(rect(x, y, w - room.max(0.), h), SQUARE));
                 // The browser centres a line of the first font, even when the
                 // letters of another one would make it taller.
                 let (a, d) = super::inline::metrics(t, None, self.tree.grid);
                 self.text(m, &shape, 0..shape.pen.len() - 1, x + 4., y + (h - a - d) / 2. + a, t);
                 self.push(m, Draw::Pop);
-                // The chevron of Chromium's menu button hangs on whole pixels.
+                // The chevron hangs on whole pixels.
                 let b = self.border_box(index);
                 let k = m.a.abs();
-                let at = Matrix::translate(b.x + b.w - CHEVRON_INSET * k, b.y + (b.h / 2.).floor()).then(Matrix::scale(k, k));
+                let at = Matrix::translate(b.x + b.w - f64::from(inset) * k, b.y + (b.h / 2.).floor()).then(Matrix::scale(k, k));
                 thread_local!(static CHEVRON: Rc<Path> = Rc::new(crate::canvas::svg::path("M-8.6-2L-4.5 2.1L-.4-2")));
                 let stroke = Stroke { color: t.color, width: 2., dash: Vec::new(), butt: true };
                 self.push(Matrix::ONE, Draw::Vector(at, [Shape { path: CHEVRON.with(Rc::clone), fill: None, stroke: Some(stroke) }].into()));
@@ -604,9 +607,6 @@ fn clock(value: &str) -> [(String, f32); 5] {
     let minute = if m.is_empty() { "--" } else { m };
     [(noon.into(), 1.), (" ".into(), 0.), (hour, 1.), (":".into(), 0.), (minute.into(), 1.)]
 }
-
-/// From the right edge of a list to its chevron.
-const CHEVRON_INSET: f64 = 2.2;
 
 /// Borders cover whole pixels, but at least one.
 fn edges(style: &Style, k: f64) -> [f64; 4] {

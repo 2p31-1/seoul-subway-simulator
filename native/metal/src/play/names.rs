@@ -7,7 +7,6 @@ use seoul_port::{
     game::Scene,
     operators::{self, Book, MOST_FILE, Mark, Operator, Slot},
     seoul::stock,
-    simulation::saved::Look,
 };
 use seoul_ui::{
     act::Word,
@@ -323,9 +322,9 @@ impl Session {
         }
         let Some(scene) = scene else { return };
         self.shelf.drawn = operators::edition();
-        let whole = self.game().is_some_and(|g| g.sim.derailment.is_none() && g.stage != seoul_port::game::Stage::Finish);
-        if whole {
-            self.keep(Look { view: scene.mode(), car: scene.car(), sitting: scene.sitting(), at: scene.whereabouts() }, None);
+        let whole = self.game().filter(|g| g.sim.derailment.is_none() && g.stage != seoul_port::game::Stage::Finish);
+        if let Some(look) = whole.map(|g| g.look(&*scene)) {
+            self.keep(look, None);
             if let Some(saved) = self.saved.clone()
                 && self.take_up(&saved).is_ok()
             {

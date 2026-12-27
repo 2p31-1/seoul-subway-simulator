@@ -65,7 +65,7 @@ impl Desk<'_, '_> {
         let [west, east] = [fly(Fly::Left, icons::CHEVRON_LEFT), fly(Fly::Right, icons::CHEVRON_RIGHT)];
         let [up, down] = [fly(Fly::Up, icons::CHEVRONS_UP), fly(Fly::Down, icons::CHEVRONS_DOWN)];
         let rows = if self.s.view.person() {
-            vec![[None, forward, None, None], [west, fly(Fly::Crouch, icons::MINUS), east, up], [reset, back, None, down]]
+            vec![[None, forward, None, None], [west, fly(Fly::Crouch, icons::CROUCHER), east, up], [reset, back, None, down]]
         } else {
             vec![[up, forward, down, reset], [west, back, east, None]]
         };

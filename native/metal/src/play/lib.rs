@@ -19,6 +19,7 @@ use seoul_port::{
     scene::world::view::Mode as Camera,
     seoul::{
         branches::Branch,
+        calendar::service_clock,
         driving_keys::NotchAction,
         environment::{Preferences, Weather},
         service::{self, Runs},
@@ -73,6 +74,16 @@ pub enum Order {
     Choose { picture: bool },
     /// Let the user keep this file or hand it on.
     Export { name: String, bytes: Arc<[u8]> },
+}
+/// The pointer of a mouse.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Pointer {
+    #[default]
+    Shown,
+    /// Not seen. A button of the mouse which is down turns the view.
+    Hidden,
+    /// Not seen and kept in the window. The mouse turns the view.
+    Held,
 }
 const SOURCES: &str = "licenses/seoul.md";
 const PRIVACY: &str = "https://github.com/2p31-1/seoul-subway-simulator/blob/main/PRIVACY.md";
@@ -263,8 +274,15 @@ impl Session {
     fn keep(&mut self, look: Look, sim: Option<&Simulation>) {
         let Some(ride) = &self.ride else { return };
         let clock = clock(&self.ui.prefs);
+        let post = look.cab.unwrap_or_default();
+        let vehicle = vehicle(&ride.game.sim);
         self.saved = Saved::new(sim.unwrap_or(&ride.game.sim), &ride.pick, look, &clock, self.wall);
         self.orders.push(Order::Keep(self.saved.as_ref().map(Saved::write)));
+        let cab = Some(convert::cab(vehicle, post)).filter(|c| c.used());
+        if self.ui.prefs.cab != cab {
+            self.ui.prefs.cab = cab;
+            self.orders.push(Order::Save(self.ui.prefs.write()));
+        }
     }
     /// Go on with the trip that was cut short.
     fn go_on(&mut self) {
@@ -302,6 +320,17 @@ impl Session {
     /// The trip is what the window shows.
     pub fn riding(&self) -> bool {
         self.ride.as_ref().is_some_and(|r| !r.game.on_map()) && self.next.is_none()
+    }
+    /// What becomes of the pointer of a mouse. `called`: the key is held
+    /// which brings it out for the buttons of the screen.
+    pub fn pointer(&self, called: bool) -> Pointer {
+        let Some(ride) = self.ride.as_ref().filter(|_| self.riding() && !called) else { return Pointer::Shown };
+        let list = self.ui.takes_keys() || self.ui.talking().is_some() || self.ui.fingers().is_some_and(|h| h.sheet().is_some());
+        if ride.game.stage != Stage::On || list {
+            return Pointer::Shown;
+        }
+        // The dispatch screen is looked at from a fixed place.
+        if self.ui.prefs.mouse_look && !ride.show.dispatch { Pointer::Held } else { Pointer::Hidden }
     }
     /// Since the last call.
     pub fn orders(&mut self) -> Vec<Order> {
@@ -387,15 +416,17 @@ impl Session {
     pub fn failed(&mut self, ticket: u64) {
         if self.next.as_ref().is_some_and(|n| n.0 == ticket) {
             self.back();
-            self.ui.toast("3D 장면을 불러오지 못했습니다.", 6000.);
+            self.ui.toast("3D 장면을 불러오지 못했습니다. 앱을 완전히 닫았다가 다시 열어 주세요.", 6000.);
         }
     }
     fn depart(&mut self, pick: Pick, mode: Mode, previous: Option<&Simulation>) {
         let preferences = convert::preferences(&self.ui.prefs);
-        let Ok(game) = self.railway.depart(&pick, mode, preferences, self.wall, previous) else {
+        let Ok(mut game) = self.railway.depart(&pick, mode, preferences, self.wall, previous) else {
             self.ui.toast("이 역에서는 출발할 수 없습니다.", 3100.);
             return;
         };
+        let at = vehicle(&game.sim);
+        game.post = self.ui.prefs.cab.as_ref().filter(|c| c.vehicle == at).map(convert::post);
         self.open(game, pick, None);
     }
     /// The stations a passenger can go straight to, in the order of travel.
@@ -505,7 +536,7 @@ impl Session {
                     self.ui.talk();
                     return true;
                 }
-                (Key::Digit(n) | Key::Numpad(n), Some(reports)) => {
+                (Key::Digit(n), Some(reports)) => {
                     let topic = talk.page(reports).nth(usize::from(n).wrapping_sub(1)).filter(|_| !talk.busy && !press.repeat);
                     if n == 0 && talk.turns(reports) {
                         self.ui.turn_talk();
@@ -891,6 +922,7 @@ impl Session {
             self.ui.saved = self.saved.as_ref().map(card);
         }
         let clock = (wall / 1000. + 32400.).rem_euclid(86400.);
+        self.ui.holiday = service_clock(wall / 1000.).day == 1;
         let view = self.ride.as_ref().map(|r| View { journey: &r.journey, trip: &r.trip, scene: &r.show, layer: r.layer() });
         let patches = self.ui.frame(now, clock, view.as_ref());
         self.carry_out(scene);
@@ -952,6 +984,10 @@ impl Session {
             }
             Effect::Restart(mode, plan) => {
                 let pick = ride.pick.again(&plan);
+                if pick.dir != ride.pick.dir {
+                    // The cab at the other end is one where nobody has been.
+                    self.ui.prefs.cab = None;
+                }
                 self.depart(pick, mode, None);
             }
             Effect::Keep(look, sim) => self.keep(look, sim.as_deref()),
@@ -970,6 +1006,11 @@ impl Session {
 /// Which time of day is set, for `Saved`.
 fn clock(p: &Prefs) -> String {
     format!("{}{}", p.time, p.light)
+}
+/// The kind of the train, whose cabs are all alike.
+fn vehicle(sim: &Simulation) -> String {
+    let train = &sim.course.line.train;
+    format!("{}/{}", train.code, train.number)
 }
 fn title(ride: &Ride) -> String {
     if let Some(to) = &ride.to {

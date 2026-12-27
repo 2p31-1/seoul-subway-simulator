@@ -282,6 +282,8 @@ pub struct Interface {
     mouse: Option<[f32; 2]>,
     /// What it entered last.
     entered: Option<Act>,
+    /// The rows of the timetable are new and the pointer has not moved since.
+    unpointed: bool,
     /// What the pointer rests on, since when and where.
     rest: Option<(Act, f64, [f32; 2])>,
     toast: Option<(String, f64)>,
@@ -336,6 +338,8 @@ pub struct Interface {
     moment: Option<f64>,
     /// Time of day in seconds.
     clock: f64,
+    /// The trains of today are those of a weekend or a holiday.
+    pub holiday: bool,
     blink: f64,
     pub requests: Vec<Request>,
 }
@@ -407,6 +411,7 @@ impl Interface {
             stops: false,
             mouse: None,
             entered: None,
+            unpointed: false,
             rest: None,
             toast: None,
             sample: 0.,
@@ -439,6 +444,7 @@ impl Interface {
             now: 0.,
             moment: None,
             clock: 0.,
+            holiday: false,
             blink: 0.,
             requests: Vec::new(),
         };
@@ -548,8 +554,7 @@ impl Interface {
         {
             (t.failed, t.day) = (day.is_none(), day);
             t.refresh(&self.catalog);
-            // These are other rows, also where the pointer is.
-            self.entered = None;
+            self.new_rows();
         }
     }
     /// The car of line 1 with this number leads, if there is one.
@@ -991,7 +996,7 @@ impl Interface {
     fn measure_map(&mut self) -> bool {
         let Some((area, controls)) = start::map_place(&self.tree) else { return false };
         self.place = area;
-        self.map.resize(f64::from(area[2]), f64::from(area[3]), f64::from(self.window.scale), f64::from(self.tree.grid), &controls)
+        self.map.resize(&self.catalog, f64::from(area[2]), f64::from(area[3]), f64::from(self.window.scale), f64::from(self.tree.grid), &controls)
     }
     fn build(&mut self, clock: f64, view: Option<&View>) {
         let Window { width, height, scale } = self.window;
@@ -1121,6 +1126,7 @@ impl Interface {
                         fall: self.prefs.falls().then(|| (self.prefs.bar(Bar::Fall), (self.falling)(&self.prefs.weather, self.prefs.fall))),
                         radio: self.prefs.loud(),
                         lift: self.prefs.caption_lift,
+                        look: (self.prefs.bar(Bar::Look), format!("{}%", self.prefs.look_speed)),
                         lever: lever.map(|l| {
                             let size = self.prefs.lever_size;
                             let words = if l.cut { format!("{size}% · 화면에 맞춤") } else { format!("{size}%") };
@@ -1148,7 +1154,7 @@ impl Interface {
                     let way = if route.circular() { way.name } else { way.name.trim_end_matches('행').trim_end_matches("순환").to_owned() + " 방면" };
                     train_time = typed(Act::TrainTime, &t.time);
                     let message = match (&t.day, t.rows.is_empty()) {
-                        _ if t.failed => Some("시간표를 불러오지 못했습니다."),
+                        _ if t.failed => Some("시간표를 불러오지 못했습니다. 자유 운행은 할 수 있습니다."),
                         (None, _) => Some("열차를 찾고 있습니다."),
                         (_, true) => Some("이 방향에 해당하는 열차가 없습니다."),
                         _ => None,
@@ -1398,7 +1404,7 @@ impl Interface {
             {
                 t.time = time;
                 t.refresh(&self.catalog);
-                self.entered = None;
+                self.new_rows();
                 self.scrolls.remove(&Act::Trains);
             }
         } else if self.prefs.time != time {
@@ -1519,6 +1525,7 @@ impl Interface {
         }
         let _ = dx;
         if let Some(list) = self.scroller(x, y, dy) {
+            self.unpointed = false;
             self.scroll(list, dy);
         }
         // The camera has the wheel only where the scene itself is.
@@ -1528,7 +1535,9 @@ impl Interface {
     fn point(&mut self, phase: Phase, id: u64, x: f32, y: f32, touch: bool) -> bool {
         let now = self.now;
         let time = self.moment.take().unwrap_or(now);
-        self.mouse = (!touch && phase != Phase::Cancel).then_some([x, y]);
+        let mouse = (!touch && phase != Phase::Cancel).then_some([x, y]);
+        self.unpointed &= mouse.is_none() || mouse == self.mouse;
+        self.mouse = mouse;
         // A finger which went down on a menu stays there.
         let held = self.held.iter().any(|f| f.id == id);
         if let Some((hud, trip)) = self.controls().filter(|_| !held) {
@@ -1620,7 +1629,9 @@ impl Interface {
                         if let (Some(Act::Option(i)), Some(l)) = (act, &mut self.list) {
                             l.at = i.into();
                         }
-                        self.enter(act);
+                        if !self.unpointed {
+                            self.enter(act);
+                        }
                         let same = self.rest.filter(|r| Some(r.0) == act);
                         self.rest = act.map(|a| same.map_or((a, self.now, [x, y]), |r| (a, r.1, if self.now - r.1 < TIP_AFTER { [x, y] } else { r.2 })));
                     }
@@ -1725,13 +1736,18 @@ impl Interface {
             _ => false,
         }
     }
+    /// The timetable has other rows. The first one is marked until the mouse
+    /// goes to another or the list is scrolled.
+    fn new_rows(&mut self) {
+        (self.entered, self.unpointed) = (None, true);
+    }
     /// What the last frame has moved under the pointer of a mouse is under it
-    /// as well as if the pointer had come there, as in a browser.
+    /// as well as if the pointer had come there.
     fn follow_mouse(&mut self) -> bool {
         let Some([x, y]) = self.mouse.filter(|_| self.controls().is_none()) else { return false };
         let act = self.at(x, y).filter(|u| u.1).map(|u| u.0);
         self.hands.over = act;
-        self.enter(act)
+        !self.unpointed && self.enter(act)
     }
     fn drag_map(&mut self, i: usize, dx: f32, dy: f32) {
         self.map_moved = self.now;
@@ -2285,11 +2301,9 @@ impl Interface {
             let n = &self.tree.nodes[at];
             if let Some(list) = n.action.filter(|_| n.style.overflow == Overflow::Scroll) {
                 let l = &n.layout;
-                // The start screen of a phone keeps room for its last buttons.
                 let foot = match list {
-                    Act::Aside if self.space.small() => 62. + self.space.insets[2],
-                    // The settings have theirs over the lower edge.
-                    Act::Sheet => self.foot(at, inside).map_or(0., |f| self.tree.nodes[f].size().1),
+                    // Buttons may stay over the lower edge.
+                    Act::Aside | Act::Sheet => self.foot(at, inside).map_or(0., |f| self.tree.nodes[f].size().1),
                     _ => 0.,
                 };
                 let seen = l.size.height - l.border.top - l.border.bottom - foot;
@@ -2392,8 +2406,8 @@ impl Interface {
                 self.requests.push(Request::StartTime);
             }
             Act::Timetable => {
-                let time = self.prefs.fixed_time().unwrap_or("07:00").to_owned();
-                let t = Trains::new(self.pick, self.booking.as_ref(), &time);
+                let time = self.prefs.fixed_time().map_or_else(|| self.today(), str::to_owned);
+                let t = Trains::new(self.pick, self.booking.as_ref(), self.holiday, &time);
                 self.requests.push(Request::Trains { pick: t.pick, holiday: t.holiday });
                 self.sheet(Open::Trains(Box::new(t)));
                 self.scrolls.remove(&Act::Trains);
@@ -2681,7 +2695,7 @@ impl Interface {
             Choice::Day | Choice::Kind => {
                 let Some(Open::Trains(t)) = &mut self.open else { return };
                 self.scrolls.remove(&Act::Trains);
-                self.entered = None;
+                (self.entered, self.unpointed) = (None, true);
                 if choice == Choice::Kind {
                     t.kind = Kind::LIST[i].0;
                     t.refresh(&self.catalog);

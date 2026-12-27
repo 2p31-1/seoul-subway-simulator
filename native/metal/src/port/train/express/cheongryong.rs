@@ -44,6 +44,7 @@ pub(super) const LONG: Stock = Stock {
         Coach { layout: Layout::Full(REAR_WINDOWS), superior: false, cab: true, collector: false, turned: true },
     ],
 };
+#[cfg(test)]
 pub(super) fn make(kit: &Surfaces) -> Detail {
     make_with_controls(kit).0
 }

@@ -169,6 +169,15 @@ pub fn seated(l: &Look, t: f64, lap: bool) -> Stance {
         };
         Hold::Set { at, elbow: [s * CLOSE, -0.8, -0.7], turn }
     };
+    // One hand on the other between the thighs, the left one on top.
+    let clasped = || [0, 1].map(|side| {
+        let s = if side == 0 { 1. } else { -1. };
+        let ends = [THIGH, SHIN].map(|k| thighs.at[leg(side, k)]);
+        let (at, turn) = laps::on_thigh(&l.pieces, h, side, ends, 0.36 + 0.07 * ((q * 9.) % 1.), 0.72);
+        let over = if side == 0 { [-0.022 * h, 0.021 * h, 0.012 * h] } else { [0.012 * h, 0., 0.] };
+        Hold::Set { at: add(at, over), elbow: [s * CLOSE, -0.8, -0.7], turn }
+    });
+    let clasps = !lap && l.load.is_none() && legs != Legs::Knees && (q * 27.7) % 1. < 0.55;
     match l.habit {
         Habit::Typing | Habit::Watching => {
             let both = l.habit == Habit::Typing;
@@ -186,14 +195,14 @@ pub fn seated(l: &Look, t: f64, lap: bool) -> Stance {
             out.trunk[0] += 0.07 + 0.05 * bow;
         }
         Habit::Idle => {
-            out.hands = [resting(1.), resting(-1.)];
+            out.hands = if clasps { clasped() } else { [resting(1.), resting(-1.)] };
             out.fingers = Fingers::Resting;
             if !lap && folds(l) {
                 fold(&mut out, l);
             }
         }
         Habit::Dozing => {
-            out.hands = [resting(1.), resting(-1.)];
+            out.hands = if clasps { clasped() } else { [resting(1.), resting(-1.)] };
             out.fingers = Fingers::Resting;
             // The head sinks slowly and starts up again.
             let cycle = (t * 0.055 + q * 5.) % 1.;

@@ -149,6 +149,8 @@ struct Room {
     above: f32,
     small: bool,
     tiny: bool,
+    /// The train in one low row, so that the timetable is in sight as well.
+    row: bool,
 }
 impl Room {
     fn new(s: &Space) -> Self {
@@ -157,11 +159,11 @@ impl Room {
         if s.small() {
             let (gap, block) = if low { (10., [13., 13.]) } else { (9., [10., 0.]) };
             let art = if low { (0.13 * h).clamp(80., 116.) } else { 61. };
-            return Self { pad: [block[0], 12., block[1], 12.], gap, form: 9., art, field: 44., above: 4., small: true, tiny: s.width <= 355. };
+            return Self { pad: [block[0], 12., block[1], 12.], gap, form: 9., art, field: 44., above: 4., small: true, tiny: s.width <= 355., row: true };
         }
         if low {
             let (side, field, above) = if h <= 905. { (22., 37., 6.) } else { (24., 44., 8.) };
-            return Self { pad: sides(13., side), gap: 10., form: 9., art: (0.13 * h).clamp(80., 116.), field, above, small: false, tiny: false };
+            return Self { pad: sides(13., side), gap: 10., form: 9., art: (0.13 * h).clamp(80., 116.), field, above, small: false, tiny: false, row: h <= 800. };
         }
         Self {
             pad: sides((0.03 * h).clamp(16., 30.), 24.),
@@ -172,6 +174,7 @@ impl Room {
             above: 8.,
             small: false,
             tiny: false,
+            row: false,
         }
     }
 }
@@ -331,7 +334,7 @@ fn panel(ui: &mut Ui<Act>, s: &Start, space: &Space) {
     }
     timetable(ui, s, route, small);
     summary(ui, s, small);
-    actions(ui, space);
+    actions(ui, space, room.pad[2]);
     ui.tree.leave(at);
 }
 const HALVES: [Track; 2] = [Track::Fraction(1.); 2];
@@ -409,8 +412,8 @@ fn train(ui: &mut Ui<Act>, s: &Start, room: &Room) {
         }
         None => ui.add(place, |_| ()),
     };
-    if room.small {
-        let card = Style { column: false, align: Align::Center, ..card.height(57.).round(12.) };
+    if room.row {
+        let card = Style { column: false, align: Align::Center, ..card.height(if room.small { 57. } else { 64. }).round(12.) };
         ui.add(card, |ui| {
             ui.text(BLOCK.pad(sides(0., 8.)).fixed().text(say(15., 850., WHITE)).nowrap(), &route.name);
             picture(ui, Style { position: Position::Relative, size: [Pc(0.34), Px(room.art)], ..BLOCK });
@@ -489,17 +492,22 @@ fn summary(ui: &mut Ui<Act>, s: &Start, small: bool) {
         ui.say(t, &format!("{} km", crate::touch::reading::fixed(long / 1000., 1)));
     });
 }
-fn actions(ui: &mut Ui<Act>, space: &Space) {
+/// `edge` is the padding of the panel below the buttons, which they cover.
+fn actions(ui: &mut Ui<Act>, space: &Space, edge: f32) {
     let small = space.small();
-    let mut row = Style { columns: &HALVES, ..BLOCK.gaps(9.).fixed() };
-    if small {
-        // Always in sight while the panel scrolls.
-        row = Style { position: Position::Sticky, z: 1, border: [1., 0., 0., 0.], border_color: EDGE, ..row };
-        row = row.pad([8., 0., space.insets[2].max(8.), 0.]).fill(css("#111a26"));
-        row.inset[2] = Px(0.);
-    }
+    // Always in sight while the panel scrolls, and as wide as the outline of
+    // what lies under it.
+    const SIDE: f32 = 5.;
+    let row = Style { columns: &HALVES, position: Position::Sticky, z: 1, ..BLOCK.gaps(9.).fixed().fill(css("#111a26")) };
+    let mut row = if small {
+        Style { border: [1., 0., 0., 0.], border_color: EDGE, ..row.pad([8., SIDE, space.insets[2].max(8.).max(edge), SIDE]).margin(0., -SIDE, -edge, -SIDE) }
+    } else {
+        // Where all of the panel fits, the buttons lie as if they had no room.
+        row.pad([8., SIDE, space.insets[2].max(edge), SIDE]).margin(-8., -SIDE, -edge, -SIDE)
+    };
+    row.inset[2] = Px(-edge);
     let row = ui.tree.enter(row);
-    ui.tree.nodes[row].action = small.then_some(Act::Foot);
+    ui.tree.nodes[row].action = Some(Act::Foot);
     let (tall, letters) = if small { (45., 15.) } else { (51., 16.) };
     for (act, icon, size, name, ink, back) in
         [(Act::Ride, icons::ARMCHAIR, 20., "탑승하기", WHITE, css("#273749")), (Act::Drive, icons::GAUGE, 21., "직접 운전", css("#122116"), LIME)]

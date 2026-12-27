@@ -291,8 +291,18 @@ fn subtitles_go_below_every_line_they_would_cover() {
     assert_eq!(shift(words, &[[0., 0., 500., 400.]], 1., 6., 100.), 0.);
     assert_eq!(shift(words, &[[10., 0., 180., 16.]], 0.5, 6., 100.), -20.);
     assert_eq!(shift(words, &[], 1., 6., 100.), -56.);
-    // Rows of branches on a small phone reach further down.
+    // Rows of branches on a small phone reach further down. Without a free
+    // place above that they cover the first a little, not all of the next.
     let rows = [[10., 70., 200., 44.], [10., 120., 200., 44.]];
-    assert_eq!(shift(words, &rows, 0., 6., 100.), 58.);
+    assert_eq!(shift(words, &rows, 0., 6., 100.), 0.);
     assert_eq!(shift(words, &rows, 0., 6., 200.), 108.);
+}
+
+/// Without a free place subtitles leave the button and cover a short note.
+#[test]
+fn subtitles_do_not_hide_a_button() {
+    let (times, note, button) = ([10., 100., 180., 40.], [80., 168., 105., 23.], [90., 197., 85., 35.]);
+    let by = super::shift([46., 98., 150., 35.], &[times, note, button], 0., 6., 100.);
+    let y = 98. + by;
+    assert!(y >= times[1] + times[3] && y + 35. <= button[1], "{y}");
 }

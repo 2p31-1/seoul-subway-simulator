@@ -7,7 +7,7 @@ use crate::scene::derailment::{Pose, Wreck};
 use crate::scene::exterior::exterior;
 use crate::scene::flight::{Flight, FlightMode};
 use crate::scene::person::{Controls, Terrain};
-use super::stroll::Plan;
+use super::stroll::{Plan, UPRIGHT};
 use crate::scene::wreck_view::WreckEye;
 use crate::geom::{DEG2RAD, Euler, Matrix4, Order, Quaternion, Vector2, Vector3, v3};
 
@@ -151,6 +151,36 @@ impl Eye {
     }
 }
 
+/// How somebody has left the view of the cab, to find it again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Post {
+    /// Where on the floor one stands, as x and z in the space of the car.
+    /// None on the seat.
+    pub at: Option<[f64; 2]>,
+    /// How far the seat is moved back.
+    pub shift: f64,
+    /// The head, to the left and up in radians.
+    pub turn: [f64; 2],
+    /// Degrees added to the angle of view.
+    pub zoom: f64,
+}
+/// Seconds of the way between the seat and the floor.
+const EASE: f64 = 0.2;
+/// How far the picture still is from where the eye goes.
+#[derive(Clone, Copy, Debug, Default)]
+struct Ease {
+    left: f64,
+    point: Vector3,
+    turn: Vector2,
+    fov: f64,
+}
+impl Ease {
+    fn share(&self) -> f64 {
+        smoothstep(0., 1., self.left / EASE)
+    }
+}
+
 /// What the viewer has chosen, and what follows from it each frame.
 #[derive(Clone, Debug)]
 pub struct View {
@@ -168,8 +198,6 @@ pub struct View {
     /// How the train leaves the rails, and where that is seen from.
     pub wreck: Option<std::sync::Arc<Wreck>>,
     pub outlook: Option<WreckEye>,
-    gaze: Vector2,
-    gaze_target: Vector2,
     aim_side: f64,
     /// Turn and tilt by dragging.
     turn: Vector2,
@@ -184,6 +212,11 @@ pub struct View {
     spot: Option<[f64; 2]>,
     /// The cushion chosen, if not the usual one.
     cushion: Option<[f64; 2]>,
+    /// Where one stands in the cab. None on the seat.
+    upright: Option<[f64; 2]>,
+    /// The view of the cab while another is shown.
+    post: Post,
+    ease: Ease,
 }
 
 impl View {
@@ -207,8 +240,6 @@ impl View {
             contacts: Vec::new(),
             wreck: None,
             outlook: None,
-            gaze: Vector2::default(),
-            gaze_target: Vector2::default(),
             aim_side: 1.,
             turn: Vector2::default(),
             way: 1.,
@@ -218,6 +249,9 @@ impl View {
             seat: 0.,
             spot: None,
             cushion: None,
+            upright: None,
+            post: Post::default(),
+            ease: Ease::default(),
         }
     }
     pub fn flying(&self) -> bool {
@@ -235,39 +269,15 @@ impl View {
         let nearest = self.coaches.iter().map(|c| self.eye.position.distance_to_squared(c.position)).fold(f64::INFINITY, f64::min);
         f64::min(1., 25. / (nearest + 1.).sqrt())
     }
-    /// The pointer, from -1 to 1 on both axes.
-    pub fn follow_mouse(&mut self, x: f64, y: f64) {
-        // Ease in near the centre so small pointer movements leave the line visible.
-        let curve = |v: f64| js::sign(v) * js::pow(clamp((v.abs() - 0.055) / 0.945, 0., 1.), 1.35);
-        self.gaze_target.set(curve(x), curve(y));
-    }
     /// What the pointer has changed, as JSON, for comparisons.
     pub fn sight(&self) -> String {
-        let (turn, gaze, flight) = (self.turn, self.gaze_target, self.flight.aim());
+        let (turn, flight) = (self.turn, self.flight.aim());
         let (fov, offset) = (self.fov, self.offset);
-        format!(r#"{{"turn":{:?},"fov":{fov:?},"offset":{offset:?},"gaze":{:?},"flight":{flight:?}}}"#, [turn.x, turn.y], [gaze.x, gaze.y])
-    }
-    pub fn release_mouse(&mut self) {
-        self.gaze = Vector2::default();
-        self.gaze_target = Vector2::default();
+        format!(r#"{{"turn":{:?},"fov":{fov:?},"offset":{offset:?},"flight":{flight:?}}}"#, [turn.x, turn.y])
     }
     /// Turned by dragging, in radians.
     pub fn turned(&self) -> [f64; 2] {
         [self.turn.x, self.turn.y]
-    }
-    /// `enabled`: the preference, and no derailment in progress.
-    pub fn track_mouse(&mut self, dt: f64, enabled: bool) {
-        if !enabled || self.desk {
-            return self.release_mouse();
-        }
-        let before = self.gaze;
-        self.gaze.lerp(self.gaze_target, 1. - js::exp(-12. * dt));
-        let Some(mode) = self.mode.flight() else { return };
-        if mode.person() {
-            self.flight.look(mode, self.gaze.x * 230. * dt, self.gaze.y * 150. * dt);
-        } else {
-            self.flight.look(mode, (self.gaze.x - before.x) * 185., (self.gaze.y - before.y) * 105.);
-        }
     }
     /// People take off and land by themselves, which changes the mode.
     pub fn move_flight(&mut self, course: &Course, land: &impl Terrain, dt: f64, held: Controls) {
@@ -278,6 +288,109 @@ impl View {
                 FlightMode::Glide => Mode::Glide,
             };
         }
+    }
+    /// The eye in the cab, in the space of the car.
+    fn cab_point(&self, body: &Body) -> Vector3 {
+        match self.upright {
+            Some([x, z]) => v3(x, body.floor + UPRIGHT, z),
+            None => v3(body.cab.x, body.cab.y, body.cab.z + self.offset),
+        }
+    }
+    /// Change the view of the cab. The picture follows within a moment.
+    fn ease_to(&mut self, body: &Body, change: impl FnOnce(&mut Self)) {
+        let state = |v: &Self| {
+            let k = v.ease.share();
+            let mut point = v.cab_point(body);
+            point.add(*v.ease.point.clone().multiply_scalar(k));
+            (point, [v.turn.x + v.ease.turn.x * k, v.turn.y + v.ease.turn.y * k], v.fov + v.ease.fov * k)
+        };
+        let (from, turn, fov) = state(self);
+        self.ease = Ease::default();
+        change(self);
+        let mut point = from;
+        point.sub(self.cab_point(body));
+        self.ease = Ease { left: EASE, point, turn: Vector2::new(turn[0] - self.turn.x, turn[1] - self.turn.y), fov: fov - self.fov };
+    }
+    /// `dt` seconds go by.
+    pub fn settle_down(&mut self, dt: f64) {
+        self.ease.left = f64::max(0., self.ease.left - dt);
+    }
+    /// The eye is in the cab, and neither at the dispatch screen nor looking
+    /// at a wreck.
+    pub fn in_cab(&self) -> bool {
+        self.mode == Mode::Cab && !self.desk && self.wreck.is_none()
+    }
+    /// Walk by metres over the floor of the cab. Whoever sits gets up first.
+    /// Returns how far it went.
+    pub fn pace(&mut self, plan: &Plan, others: &[[f64; 2]], body: &Body, by: [f64; 2]) -> f64 {
+        if !self.in_cab() {
+            return 0.;
+        }
+        let from = self.upright.unwrap_or_else(|| {
+            let at = plan.stand([body.cab.x, body.cab.z + self.offset]);
+            self.ease_to(body, |v| v.upright = Some(at));
+            at
+        });
+        let to = plan.step(from, by, others);
+        self.upright = Some(to);
+        (to[0] - from[0]).hypot(to[1] - from[1])
+    }
+    /// Back onto the seat of the driver, looking the same way.
+    pub fn sit_down(&mut self, body: &Body) {
+        if self.in_cab() && self.upright.is_some() {
+            self.ease_to(body, |v| {
+                v.upright = None;
+                v.offset = 0.;
+                // The neck of somebody who sits turns only so far.
+                let x = v.turn.x;
+                v.turn.x = js::sin(x).atan2(js::cos(x));
+                v.rotate(0., 0.);
+            });
+            // By the shorter way.
+            let x = self.ease.turn.x;
+            self.ease.turn.x = js::sin(x).atan2(js::cos(x));
+        }
+    }
+    /// The view of the cab as a trip begins with it. False if another view is
+    /// shown.
+    pub fn sit_anew(&mut self, body: &Body) -> bool {
+        if !self.in_cab() {
+            return false;
+        }
+        self.turn.x = js::sin(self.turn.x).atan2(js::cos(self.turn.x));
+        self.ease_to(body, Self::centre);
+        true
+    }
+    /// How the view of the cab is, or was when it was left.
+    pub fn post(&self) -> Post {
+        if !self.in_cab() {
+            return self.post;
+        }
+        let x = self.turn.x;
+        Post { at: self.upright, shift: self.offset, turn: [js::sin(x).atan2(js::cos(x)), self.turn.y], zoom: self.fov }
+    }
+    /// Keep the view of the cab for later.
+    pub fn leave_post(&mut self) {
+        self.post = self.post();
+    }
+    /// Find the view of the cab as it was once. A place off the floor of this
+    /// cab, or in the middle of something, counts as the seat.
+    pub fn take_post(&mut self, plan: Option<&Plan>, body: &Body, mut post: Post) {
+        if post.at.is_some_and(|at| plan.is_none_or(|p| !p.free(at))) {
+            post = Post::default();
+        }
+        post.shift = clamp(post.shift, body.reach[0], body.reach[1]);
+        self.post = post;
+        if self.in_cab() {
+            self.assume();
+        }
+    }
+    fn assume(&mut self) {
+        let Post { at, shift, turn, zoom } = self.post;
+        (self.upright, self.offset, self.fov) = (at, shift, zoom);
+        self.turn = Vector2::new(turn[0], turn[1]);
+        self.rotate(0., 0.);
+        self.ease = Ease::default();
     }
     /// `up` and `down` along the cab floor.
     pub fn move_cab(&mut self, body: &Body, metres: f64) {
@@ -292,12 +405,22 @@ impl View {
             None => self.rotate(left * gain, up * gain),
         }
     }
-    /// A drag of the pointer in CSS pixels.
-    pub fn drag(&mut self, dx: f64, dy: f64, touch: bool) {
-        // Zooming in reduces angular travel per CSS pixel. Keep the
-        // original larger touch target on short phone screens.
-        let gain = if touch { 0.8 } else { 0.38 } * js::min(1., self.eye.fov / 65.);
-        self.look(dx * gain, dy * gain);
+    /// Radians for a point in the middle of a picture so many points high. A
+    /// finger which turns the view by this stays on what it touches there.
+    pub fn per_point(&self, height: f64) -> f64 {
+        2. * js::tan(DEG2RAD * 0.5 * self.eye.fov) / height
+    }
+    /// The same for a mouse, whose way does not depend on the window.
+    pub fn per_count(&self) -> f64 {
+        0.002 * js::min(1., self.eye.fov / 65.)
+    }
+    /// Turn at once by radians to the right and down, the same way in every
+    /// view.
+    pub fn swing(&mut self, right: f64, down: f64) {
+        match self.mode.flight() {
+            Some(mode) => self.flight.swing(mode, right, down),
+            None => self.rotate(-right, -down),
+        }
     }
     fn base_fov(&self, course: &Course) -> f64 {
         let aspect = self.eye.aspect;
@@ -316,20 +439,13 @@ impl View {
     pub fn set_fov(&mut self, course: &Course, fov: f64) {
         self.fov = fov - self.base_fov(course);
     }
-    /// The eye turns the way of the drag in every view: to the right and down
-    /// for positive numbers, as `Person::look` does.
-    pub fn look(&mut self, dx: f64, dy: f64) {
-        if let Some(mode) = self.mode.flight() {
-            return self.flight.drag(mode, dx, dy);
-        }
-        self.rotate(-dx * 0.00435, -dy * 0.0038);
-    }
     /// Radians to the left and up, as the eye turns.
     fn rotate(&mut self, left: f64, up: f64) {
         self.turn.x += left * self.way;
         self.turn.y = clamp(self.turn.y + up, -1.18, 1.18);
         match self.mode {
-            Mode::Cab => self.turn.x = clamp(self.turn.x, -2.1, 2.1),
+            // Somebody who stands turns round altogether.
+            Mode::Cab if self.upright.is_none() => self.turn.x = clamp(self.turn.x, -2.1, 2.1),
             Mode::Front => self.turn.x = clamp(self.turn.x, -1.46, 1.46),
             _ => {}
         }
@@ -339,7 +455,7 @@ impl View {
         self.turn = Vector2::new(turn, tilt);
     }
     pub fn switch_to(&mut self, course: &Course, land: &impl Terrain, sim: &Motion, mode: Mode) {
-        self.release_mouse();
+        self.leave_post();
         if let Some(flight) = mode.flight() {
             let from = (mode != Mode::Drone && self.flying() && self.mode != mode).then_some((self.eye.position, self.eye.rotation));
             self.flight.reset(course, land, flight, sim.position, from);
@@ -347,6 +463,9 @@ impl View {
         self.desk = false;
         self.mode = mode;
         self.centre();
+        if self.in_cab() {
+            self.assume();
+        }
         self.sitting = false;
         self.aim_side = course.door_side(&course.stations[if sim.stopped { sim.current } else { sim.target }]);
     }
@@ -356,6 +475,8 @@ impl View {
         self.offset = 0.;
         self.seat = 0.;
         self.cushion = None;
+        self.upright = None;
+        self.ease = Ease::default();
     }
     pub fn passenger_choice(&mut self, course: &Course, land: &impl Terrain, sim: &Motion, body: &Body, index: usize, sitting: bool) {
         if self.car != index.min(body.cars - 1) {
@@ -399,8 +520,7 @@ impl View {
     /// Metres `forward` and `right` of where the passenger looks, in the
     /// space of the car.
     pub fn bearing(&self, forward: f64, right: f64) -> [f64; 2] {
-        let gain = js::min(1., self.eye.fov / 65.);
-        let yaw = self.turn.x - self.gaze.x * 1.08 * gain - if self.mode == Mode::Window { self.aim_side * 1.32 } else { 0. };
+        let yaw = self.turn.x - if self.mode == Mode::Window { self.aim_side * 1.32 } else { 0. };
         let (s, c) = (js::sin(yaw), js::cos(yaw));
         [right * c - forward * s, -right * s - forward * c]
     }
@@ -409,7 +529,6 @@ impl View {
     pub fn alight(&mut self, spots: Vec<Vector3>, d: f64) {
         let v = self.eye.direction();
         let pitch = js::asin(clamp(v.y, -1., 1.));
-        self.release_mouse();
         self.centre();
         (self.mode, self.desk, self.sitting, self.spot) = (Mode::Free, false, false, None);
         self.flight.step_out(spots, d, js::atan2(-v.x, -v.z), pitch);
@@ -419,7 +538,6 @@ impl View {
         let (yaw, pitch) = (self.flight.person.yaw, self.flight.person.pitch);
         let heading = Euler::default().set_from_quaternion(self.coaches[car].rotation, Order::YXZ).y;
         let turn = yaw - heading;
-        self.release_mouse();
         self.centre();
         (self.mode, self.desk, self.sitting, self.car) = (Mode::Passenger, false, false, car);
         // A passenger looks down a little when not told otherwise.
@@ -471,13 +589,14 @@ impl View {
     }
     /// Look down at the dispatch screen. Only lines 2 to 8 have one.
     pub fn focus_dispatch(&mut self, course: &Course) {
+        self.leave_post();
+        self.centre();
         self.desk = true;
         let six = course.line.code == "K6";
         self.turn = if six { Vector2::new(-0.724, -0.076) } else { Vector2::new(-0.75, -0.166) };
         self.fov = if six { -34. } else { -36. };
     }
     pub fn reset(&mut self, course: &Course, land: &impl Terrain, sim: &Motion) {
-        self.release_mouse();
         if let Some(mode) = self.mode.flight() {
             self.flight.reset(course, land, mode, sim.position, None);
         }
@@ -537,7 +656,7 @@ impl View {
         let aspect = self.eye.aspect;
         let small = js::max(0., 1.28 - aspect);
         let portrait = if self.desk { clamp(1. - aspect, 0., 1.) } else { 0. };
-        self.eye.fov = clamp(self.base_fov(c) + self.fov, 25., 112.);
+        self.eye.fov = clamp(self.base_fov(c) + self.fov + self.ease.fov * self.ease.share(), 25., 112.);
         // At aerial heights the cab's 35 mm near plane loses metres of
         // depth precision across the Han, causing the river bed to flicker.
         let above = self.flight.position;
@@ -546,9 +665,9 @@ impl View {
         let (current, target) = (&c.stations[sim.current], &c.stations[sim.target]);
         let face =
             if sim.stopped { current.side } else { mix(current.side, target.side, smoothstep(0.24, 0.76, sim.progress)) };
-        let gain = js::min(1., self.eye.fov / 65.);
-        let turn = self.turn.x - portrait * 0.1 - self.gaze.x * 1.08 * gain;
-        let tilt = self.turn.y - self.gaze.y * 0.57 * gain;
+        let ease = self.ease.share();
+        let turn = self.turn.x + self.ease.turn.x * ease - portrait * 0.1;
+        let tilt = self.turn.y + self.ease.turn.y * ease;
         if let Some(mode) = self.mode.flight() {
             self.eye_distance = self.flight.distance;
             self.eye.position = self.flight.position;
@@ -595,8 +714,8 @@ impl View {
                 pitch = -0.012;
             }
             Mode::Cab => {
-                point = body.cab;
-                point.z += self.offset;
+                point = self.cab_point(body);
+                point.add(*self.ease.point.clone().multiply_scalar(ease));
                 yaw = 0.;
                 pitch = if c.line.code.starts_with('K') { -0.17 } else { -0.127 };
             }

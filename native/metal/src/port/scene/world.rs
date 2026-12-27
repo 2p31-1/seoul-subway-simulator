@@ -38,9 +38,9 @@ use self::pieces::Shown;
 use self::player::Player;
 use self::seam::{Seam, Viewer};
 use self::stream::{Change, SECTION, Stream, urgent};
-use self::stroll::PACE;
+use self::stroll::{HURRY, PACE};
 use self::trains::OtherTrains;
-use self::view::{Mode, View};
+use self::view::{Mode, Post, View};
 use self::work::{Job, Key, Piece, Queue, Rank, Section, Workshop};
 use super::adaptive::ResolutionPolicy;
 use super::airport_stations::airport_light;
@@ -535,7 +535,36 @@ impl RailWorld {
         [person.speed(), person.height(&self.air)]
     }
     pub fn move_cab(&mut self, metres: f64) {
-        self.view.move_cab(&self.player.body, metres);
+        if self.view.in_cab() && self.view.post().at.is_some() {
+            self.pace_cab([0., metres]);
+        } else {
+            self.view.move_cab(&self.player.body, metres);
+        }
+    }
+    /// Walk by metres in the space of the car.
+    fn pace_cab(&mut self, by: [f64; 2]) -> f64 {
+        let Some(plan) = self.player.cab() else { return 0. };
+        self.view.pace(&plan, &self.player.company(), &self.player.body, by)
+    }
+    /// Walk about in the cab for `dt` seconds. Each way is from -1 to 1.
+    pub fn pace_about(&mut self, dt: f64, forward: f64, right: f64, fast: bool) {
+        self.view.settle_down(dt);
+        if forward == 0. && right == 0. || !self.view.in_cab() {
+            return;
+        }
+        let v = PACE * if fast { HURRY } else { 1. } / forward.hypot(right).max(1.);
+        let far = self.pace_cab(self.view.bearing(forward * v * dt, right * v * dt));
+        self.pace = if dt > 0. { far / dt } else { 0. };
+        self.strolled = true;
+    }
+    pub fn sit_down(&mut self) {
+        self.view.sit_down(&self.player.body);
+    }
+    pub fn sit_anew(&mut self) -> bool {
+        self.view.sit_anew(&self.player.body)
+    }
+    pub fn take_post(&mut self, post: Post) {
+        self.view.take_post(self.player.cab().as_deref(), &self.player.body, post);
     }
     pub fn zoom(&mut self, amount: f64) {
         self.view.zoom(&self.course, amount);
@@ -550,9 +579,9 @@ impl RailWorld {
         self.view.walk(&self.player.body, forward, across);
     }
     /// Walk through the train for `dt` seconds. Each way is from -1 to 1.
-    pub fn stroll(&mut self, dt: f64, forward: f64, right: f64, sink: &mut dyn SceneSink) {
+    pub fn stroll(&mut self, dt: f64, forward: f64, right: f64, fast: bool, sink: &mut dyn SceneSink) {
         let Some(plan) = self.player.plan(self.view.car).filter(|_| self.disaster.is_none()) else { return };
-        let long = forward.hypot(right).max(1.);
+        let long = forward.hypot(right).max(1.) / if fast { HURRY } else { 1. };
         let [forward, right] = [forward, right].map(|v| v / long * PACE * dt);
         if self.alight(self.view.bearing(forward, right), sink) {
             return;
@@ -603,6 +632,7 @@ impl RailWorld {
             *slot = Some(blow);
         }
         self.run_down(disaster.wreck.trampled(&course, incident.position, disaster.wreck.width));
+        self.view.leave_post();
         self.view.wreck = Some(disaster.wreck.clone());
         self.disaster = Some(disaster);
     }

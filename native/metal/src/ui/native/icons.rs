@@ -86,3 +86,5 @@ pub const X: Icon = Icon(&["M18 6 6 18", "m6 6 12 12"]);
 pub const ZAP: Icon = Icon(&["M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"]);
 /// Not from lucide: somebody who runs.
 pub const RUNNER: Icon = Icon(&["M17 4.5a2 2 0 1 1 -4 0a2 2 0 1 1 4 0z", "M6.5 11.5L9 8.5h4.5l2 3H19", "M13 8.7L10.5 14l4 2.5l-1 5", "M10.5 14L8.5 17.5L4 18"]);
+/// Not from lucide: somebody who crouches.
+pub const CROUCHER: Icon = Icon(&["M16 6.5a2 2 0 1 1 -4 0a2 2 0 1 1 4 0z", "M11 10.5L6.5 15.5l8-1L12.5 20.5H16", "M11 10.5l3 1.5h4"]);

@@ -6,6 +6,7 @@ pub mod airport_interior;
 pub mod arex;
 pub mod automated;
 pub mod cab;
+pub mod cab_room;
 pub mod cab_speed;
 pub mod carriage_diagram;
 pub mod carriage_map;

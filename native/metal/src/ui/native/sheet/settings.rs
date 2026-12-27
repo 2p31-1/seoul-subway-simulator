@@ -20,6 +20,8 @@ pub struct Settings<'a> {
     pub radio: Option<f32>,
     /// How far subtitles are moved up, 0 to 1.
     pub lift: f32,
+    /// How far a finger or the mouse turns the view, 0 to 1 and in words.
+    pub look: (f32, String),
     /// The lever for a finger: the place of its two bars and its size in
     /// words. None without touch.
     pub lever: Option<([f32; 2], String)>,
@@ -36,6 +38,12 @@ const PAIR: Style = Style { columns: &TWO, gap: [10., 10.], ..BLOCK }.fixed();
 fn percent(v: f32) -> String {
     format!("{}%", round(f64::from(v) * 100.))
 }
+/// Switches whose names do not say enough.
+const WHAT: [&str; 3] = [
+    "제동 보조: 직접 운전할 때 제한 속도, 신호, 정차 위치에 맞춰 저절로 제동합니다.",
+    "옛 환승 음악: 2000년대에 쓰던 비발디와 모차르트의 곡으로 바꿉니다.",
+    "탈선 음향 줄이기: 비명과 웅성거림을 빼고 충돌 소리를 줄입니다.",
+];
 /// A slider below its name and its value in words.
 fn bar(ui: &mut Ui<Act>, bar: Bar, name: &str, value: f32, words: &str) {
     beside(ui, bar, name, value, words, false);
@@ -108,7 +116,12 @@ impl Settings<'_> {
         ui.add(COLUMN, |ui| bar(ui, Bar::Volume, "음량", self.volume, &percent(self.volume)));
         self.switch(ui, space, Toggle::Fps, Some(icons::ACTIVITY), "FPS 표시 · F3");
         self.switch(ui, space, Toggle::Times, None, "운행 시각 표시");
-        self.switch(ui, space, Toggle::MouseLook, None, "마우스 따라보기 · Y");
+        if space.touch {
+            self.switch(ui, space, Toggle::LookAlong, None, "끌기 방향 반대로");
+        } else {
+            self.switch(ui, space, Toggle::MouseLook, None, "마우스로 둘러보기 · Y");
+            self.switch(ui, space, Toggle::LookFlip, None, "마우스 위아래 뒤집기");
+        }
         self.switch(ui, space, Toggle::Assist, None, "제동 보조");
         self.switch(ui, space, Toggle::Wipers, None, "와이퍼 자동");
         self.switch(ui, space, Toggle::OldChime, None, "옛 환승 음악");
@@ -118,6 +131,12 @@ impl Settings<'_> {
             self.switch(ui, space, Toggle::Lefty, None, "왼손 배치");
         }
         ui.tree.leave(more);
+        ui.add(COLUMN.margin(8., 0., 0., 0.).fixed(), |ui| {
+            for text in WHAT {
+                ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, text);
+            }
+        });
+        ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| bar(ui, Bar::Look, "둘러보기 감도", self.look.0, &self.look.1));
         if let Some(([size, place], words)) = &self.lever {
             // The lever itself shows on the side of its hand, over the words.
             let near = !self.on.contains(&Toggle::Lefty);

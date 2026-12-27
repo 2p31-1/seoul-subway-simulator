@@ -4,11 +4,13 @@
 //!
 //! 한 줄에 `이름 차종 시각 날씨 차 눈x 눈y 눈z 표적x 표적y 표적z 화각`. 좌표는 그 차의 것(m, 앞이 -z, 레일면이 0)이다.
 //! `DOORS=1`이면 왼쪽 문을 열고, `LEVEL=near|middle|far`로 거리 단계를 정한다(없으면 거리대로).
+//! `MARKS=파일`이면 이름과 마크의 프리셋(.railmarks)을 불러온다.
 //! `WARM=1`이면 쓴 셰이더를 앱에 든 목록 warm.json에 더한다.
 //! `차`는 앞에서부터 0. 열차는 `PLACE=계통,역,방향,앞으로,옆으로`(기본 K1S,안양,1,260,-9)에 선다.
 use seoul_port::{
     geom::{Euler, Matrix4, Order, Quaternion, Vector3, v3},
     model::{ModelId, SceneSink},
+    operators,
     scene::{
         flight::Stand,
         wide_yards,
@@ -31,6 +33,9 @@ fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [list, out, ..] = &args[..] else { return Err("stock-studio 자리.txt <폴더>".into()) };
     let list = std::fs::read_to_string(list).map_err(|e| e.to_string())?;
+    if let Ok(file) = std::env::var("MARKS") {
+        operators::install(operators::Book::read(&std::fs::read(file).map_err(|e| e.to_string())?)?);
+    }
     let place = std::env::var("PLACE").unwrap_or("K1S,안양,1,260,-9".into());
     let [key, station, dir, ahead, lateral] = place.split(',').collect::<Vec<_>>()[..] else { return Err("PLACE".into()) };
     let number = |s: &str| s.parse::<f64>().map_err(|_| format!("숫자 {s}"));
@@ -95,6 +100,11 @@ fn main() -> Result<(), String> {
                 Some(b) if matches!(stock, IntercityKind::Ktx) => Some(make_lit(&world.kit, Circuits { front: b[0], tail: b[1], board: b[3], saloon: b[4], cab: b[5], desk: b[6] })),
                 _ => make_detail(&world.kit, stock),
             };
+            // NOTICE=141,22500,180: 객실 화면에 띄울 열차 번호, 시각(초), km/h
+            if let Ok(v) = std::env::var("NOTICE") {
+                let [train, time, kmh] = v.split(',').collect::<Vec<_>>()[..] else { return Err("NOTICE".into()) };
+                seoul_port::train::express::guide::preview(&world.kit, train, number(time)?, number(kmh)? as i32);
+            }
             println!("{kind} 가까운 단계 {:.0} ms", start.elapsed().as_secs_f64() * 1e3);
             if let Some(b) = lamps {
                 for rear in [false, true] {

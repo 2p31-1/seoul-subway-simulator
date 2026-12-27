@@ -158,13 +158,18 @@ if single && d > 0. {
 return;
 }
 let lean = if flat { 1. } else { d };
-let px = if single { -0.038 } else { d * 0.099 };
-let py = sill - (if single { 0.076 } else { 0.192 });
+// Read off the parked blades: spindle below the glass, then both ends of the
+// rubber. Two in a V on 312014, 312019, 312024, 312025 and 312033, one on
+// 311047 and 5111. The tips end 40 to 50 % up the glass.
+// https://hnlee6.tistory.com/1769
+let [px, drop, lower, low, upper, high] = match car {
+"5111" => [-0.038, 0.076, 0.278, 1.985, 0.324, 2.409],
+"311047" => [0.195 * d, 0.137, 0.46, 1.977, 0.81, 2.284],
+"312025" => [0.087 * d, 0.108, 0.44, 2.06, 1.0, 2.457],
+_ => [0.135 * d, 0.24, 0.5, 2.028, 1.04, 2.478],
+};
+let py = sill - drop;
 let v = S(0.094);
-let lower = if flat { 0.278 } else if round { 0.433 } else { 0.49 };
-let upper = if flat { 0.324 } else if round { 0.98 } else { 1.074 };
-let low = if flat { 1.985 } else if round { 2.028 } else { 2.137 };
-let high = if flat { 2.409 } else if round { 2.52 } else { 2.526 };
 let u = lean * mix(lower, upper, 0.56);
 let h = mix(low, high, 0.56);
 m.wiper(v(px, py), [S(0.065)(lean * lower, low), S(0.065)(lean * upper, high)], || {
