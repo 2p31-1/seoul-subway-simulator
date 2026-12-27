@@ -5,21 +5,24 @@ use crate::seoul::network::ROUTES;
 use crate::train::fleet::get_train_spec;
 use crate::train::index::{Role, build_coach};
 
-fn lead(code: &'static str, number: Option<&str>) -> (&'static str, Pane, Arms) {
-    let spec = get_train_spec(code, number);
-    let parts = build_coach(&spec, Role::Lead, true, false).parts();
-    let pane = Pane::new(&parts[1]).unwrap_or_else(|| panic!("{code} has no front window"));
+/// `name` is the code of a line, with the number of the car after it where the
+/// line has several faces.
+fn lead(name: &'static str) -> (&'static str, Pane, Arms) {
+    let (code, number) = name.split_once(' ').map_or((name, None), |(code, number)| (code, Some(number)));
+    let parts = build_coach(&get_train_spec(code, number), Role::Lead, true, false).parts();
+    let pane = Pane::new(&parts[1]).unwrap_or_else(|| panic!("{name} has no front window"));
     let arms = Arms::new(&pane, &parts[0]);
-    (code, pane, arms)
+    (name, pane, arms)
 }
 /// The leading car of every train of the network.
 fn leads() -> Vec<(&'static str, Pane, Arms)> {
-    let more = [("K1", Some("312014")), ("K1", Some("5111")), ("K5", Some("5001"))];
-    let mut list: Vec<(&'static str, Option<&str>)> = ROUTES.iter().map(|r| (r.0, None)).chain(more).collect();
+    let more = ["K1 312014", "K1 311047", "K1 5111", "K5 5001"];
     // Branches run the trains of their line.
-    list.dedup_by_key(|(code, number)| (get_train_spec(code, *number).code, *number));
+    let mut list: Vec<&'static str> = ROUTES.iter().map(|r| r.0).collect();
+    list.dedup_by_key(|code| get_train_spec(code, None).code);
+    list.extend(more);
     std::thread::scope(|s| {
-        let work: Vec<_> = list.chunks(8).map(|part| s.spawn(move || part.iter().map(|(c, n)| lead(c, *n)).collect::<Vec<_>>())).collect();
+        let work: Vec<_> = list.chunks(8).map(|part| s.spawn(move || part.iter().map(|&name| lead(name)).collect::<Vec<_>>())).collect();
         work.into_iter().flat_map(|t| t.join().unwrap()).collect()
     })
 }
@@ -82,7 +85,7 @@ fn parked_wipers_are_the_model_itself() {
 }
 
 fn screen(code: &'static str) -> Windscreen {
-    let (_, pane, arms) = lead(code, None);
+    let (_, pane, arms) = lead(code);
     Windscreen::new(Arc::new(pane), arms)
 }
 #[test]
@@ -173,11 +176,55 @@ fn rests(pane: &Pane, arms: &Arms) -> Vec<[f64; 5]> {
         .collect()
 }
 
+/// How many blades the photographs show, on which side of its spindle the tip
+/// of the only one is (-1 the left from outside, 0 for two or level ones), and
+/// how high up the glass the highest tip may end. Trains whose photographs are
+/// too small or dark to read are left out.
+const PARKED: [(&str, usize, f64, [f64; 2]); 24] = [
+    ("K1", 2, 0., [0.4, 0.58]),
+    ("K1 312014", 2, 0., [0.4, 0.6]),
+    ("K1 311047", 1, 1., [0.3, 0.5]),
+    ("K1 5111", 1, -1., [0.38, 0.6]),
+    ("K2", 1, 1., [0.2, 0.5]),
+    ("K3", 1, 1., [0.3, 0.55]),
+    ("K4", 2, 0., [0., 0.2]),
+    ("K5", 1, 0., [0., 0.25]),
+    ("K6", 1, 0., [0., 0.25]),
+    ("K7", 1, 0., [0., 0.2]),
+    ("K8", 1, 0., [0., 0.2]),
+    ("K9", 1, 0., [-0.1, 0.2]),
+    ("Ka", 1, 0., [-0.1, 0.2]),
+    ("Kb", 2, 0., [0.2, 0.9]),
+    ("Kc", 1, -1., [0.4, 0.75]),
+    ("Kd", 2, 0., [0.65, 0.95]),
+    ("KeX", 1, -1., [0.4, 0.7]),
+    ("Kf", 1, 1., [0.4, 0.8]),
+    ("Kg", 2, 0., [0.5, 0.85]),
+    ("Kh", 2, 0., [0.3, 0.75]),
+    ("Ki", 2, 0., [0.4, 0.7]),
+    ("Kk", 1, 1., [0.6, 0.9]),
+    ("Km", 1, -1., [0.5, 0.85]),
+    ("Ko", 1, 1., [0.7, 0.95]),
+];
+
 #[test]
 fn blades_rest_where_photographs_show_them() {
+    let (mut bad, mut seen) = (vec![], vec![]);
     for (code, pane, arms) in leads() {
-        for [ax, ay, bx, by, lean] in rests(&pane, &arms) {
-            eprintln!("rest {code:4} ({ax:.2}, {ay:.2}) to ({bx:.2}, {by:.2}) lean {lean:.0}");
+        let list = rests(&pane, &arms);
+        for [ax, ay, bx, by, lean] in &list {
+            eprintln!("rest {code:10} ({ax:.2}, {ay:.2}) to ({bx:.2}, {by:.2}) lean {lean:.0}");
+        }
+        let Some((_, count, side, [low, high])) = PARKED.iter().find(|p| p.0 == code) else { continue };
+        seen.push(code);
+        let tip = list.iter().map(|b| b[1].max(b[3])).fold(f64::NEG_INFINITY, f64::max);
+        let [ax, ay, bx, by, _] = list[0];
+        // The way it points going up.
+        let way = if by >= ay { bx - ax } else { ax - bx };
+        if list.len() != *count || !(*low..=*high).contains(&tip) || way * side < 0. {
+            bad.push(format!("{code}: {} blades, tip {tip:.2}, way {way:.2}", list.len()));
         }
     }
+    let missing: Vec<_> = PARKED.iter().filter(|p| !seen.contains(&p.0)).map(|p| p.0).collect();
+    assert!(bad.is_empty() && missing.is_empty(), "{bad:?}, not built: {missing:?}");
 }
