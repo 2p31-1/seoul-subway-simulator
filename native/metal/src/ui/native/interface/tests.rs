@@ -1691,7 +1691,7 @@ fn long_names_leave_the_figures_of_the_pause() {
             }
             let all = ui.elements();
             let find = |label: &str| all.iter().find(|e| e.label.contains(label)).unwrap_or_else(|| panic!("{width}x{height} {layer:?} {label}: {all:#?}")).rect;
-            let texts = [if layer == Layer::Pause { "일시 정지" } else { "동대문역사문화공원 도착" }, "→ 동대문역사문화공원", "123.46", "125:30", "정차 점수", "무전"].map(find);
+            let texts = [if layer == Layer::Pause { "일시 정지" } else { "동대문역사문화공원 도착" }, "디지털미디어시티", "123.46", "125:30", "정차 점수", "무전"].map(find);
             // No unit falls below its number.
             assert!((texts[2][3] - texts[3][3]).abs() < 1. && (texts[2][1] - texts[3][1]).abs() < 1., "{width}x{height} {layer:?}: {:?} {:?}", texts[2], texts[3]);
             for (i, a) in texts.iter().enumerate() {
@@ -1705,6 +1705,10 @@ fn long_names_leave_the_figures_of_the_pause() {
                 let tell = all.iter().find(|e| e.id == Act::Tell(Kind::Improvement).id()).unwrap();
                 assert!(!tell.hidden && tell.rect[1] + tell.rect[3] <= height, "{width}x{height} {layer:?}: {:?}", tell.rect);
             }
+            // The whole board, down to its last line, without scrolling.
+            let last = find("비공식");
+            let board = all.iter().find(|e| e.id == Act::Board.id()).map_or(height, |b| b.rect[1] + b.rect[3]);
+            assert!(last[1] + last[3] <= board.min(height), "{width}x{height} {layer:?}: {last:?} {board}");
         }
     }
 }
