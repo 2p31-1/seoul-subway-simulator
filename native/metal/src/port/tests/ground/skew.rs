@@ -18,7 +18,7 @@ const ASIDE: f64 = 0.3;
 const KINK: f64 = 0.12;
 
 /// 이 면의 두 끝에 닿은 다른 레일과 이룬 꺾임 가운데 큰 것. 입체로 건너는 선로는 비스듬해도 앞뒤가 매끈하게 이어진다.
-/// 토막의 끝(`ends`)에서 이웃 토막에 닿는 것은 세지 않는다. 토막 안에서 어디에도 닿지 않는 비스듬한 레일은 튄 것이다.
+/// `rails`에는 이웃 토막의 레일도 들어 있다. 토막의 끝(`bounds`)에서 배경 선로로 이어지는 것은 세지 않는다. 토막 안에서 어디에도 닿지 않는 비스듬한 레일은 튄 것이다.
 fn kink(at: &[[f64; 3]; 3], rails: &[[[f64; 3]; 3]], bounds: [f64; 2]) -> f64 {
     let ((a, z), (l, r)) = (extent(at, 0), extent(at, 1));
     // 가장 긴 두 변의 하나가 레일의 방향이다.
@@ -42,9 +42,9 @@ fn kink(at: &[[f64; 3]; 3], rails: &[[[f64; 3]; 3]], bounds: [f64; 2]) -> f64 {
     ends.into_iter().fold(0., f64::max)
 }
 /// 가로지른 레일: 거리와 좌우의 두 끝.
-fn jumps(built: &Stretch, bounds: [f64; 2]) -> Vec<[f64; 4]> {
+fn jumps(built: &Stretch, around: &[Stretch], bounds: [f64; 2]) -> Vec<[f64; 4]> {
     let mut out: Vec<[f64; 4]> = vec![];
-    let rails: Vec<_> = built.pieces.iter().filter(|p| p.material == Mat::CHROME).map(|p| p.at).collect();
+    let rails: Vec<_> = around.iter().chain([built]).flat_map(|b| &b.pieces).filter(|p| p.material == Mat::CHROME).map(|p| p.at).collect();
     for p in built.pieces.iter().filter(|p| p.material == Mat::CHROME) {
         let ((a, z), (l, r), (low, high)) = (extent(&p.at, 0), extent(&p.at, 1), extent(&p.at, 2));
         // 세운 거울이나 표지의 면은 레일이 아니다.
@@ -68,7 +68,16 @@ fn along(name: &str, c: &Arc<Course>, kit: &Arc<Surfaces>, want: impl Fn(f64) ->
         if z - a < 1. || !want((a + z) / 2.) {
             continue;
         }
-        for [u, v, l, r] in jumps(&Stretch::new(&track_section(c, kit, a, z).model, c, a, z), [a, z]) {
+        let part = |from: f64, to: f64| Stretch::new(&track_section(c, kit, from, to).model, c, a, z);
+        let built = part(a, z);
+        // 비스듬히 멀어지는 선로는 그 선로에 직각으로 잘려, 토막의 끝에서 몇 m 떨어져 끝난다. 이웃 토막까지 놓고 이어지는지 본다.
+        // 비스듬한 레일이 있는 토막에서만 이웃을 짓는다.
+        let mut found_here = jumps(&built, &[], [a, z]);
+        if !found_here.is_empty() {
+            let around: Vec<Stretch> = [(a - SECTION, a), (z, c.length.min(z + SECTION))].into_iter().filter(|(u, v)| *u >= 0. && v - u > 1.).map(|(u, v)| part(u, v)).collect();
+            found_here = jumps(&built, &around, [a, z]);
+        }
+        for [u, v, l, r] in found_here {
             let (d, st) = ((u + v) / 2., c.nearest((u + v) / 2.));
             let p = c.frame(d);
             let near = [-1., 0., 1.].map(|e| {
