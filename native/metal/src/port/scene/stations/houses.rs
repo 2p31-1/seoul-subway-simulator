@@ -488,7 +488,7 @@ fn paldang(s: &Site, labels: &Signs) {
         s.box_(Mat::PAINT, u, 7.03, 2.2, along - 6., 0.06, 1.3, 0x4b5a60);
     }
     s.box_(Mat::BASE, 0., -3., 4.2, 22., 22., 9.6, PALE);
-    glazed(s, 0., front, 21.6, 0.2, 9., 1.8);
+    glazed(s, 0., front, 21.6, 0.2, 9., 1.8, SLATE);
     // The visor is a frame with five openings over the glass.
     s.box_(Mat::BASE, 0., -1., 10.1, 27., 20., 1.2, WHITE);
     s.box_(Mat::BASE, 0., 15.2, 10.1, 27., 1.1, 1.2, WHITE);
