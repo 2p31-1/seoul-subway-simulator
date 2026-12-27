@@ -17,6 +17,7 @@ use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 use crate::scene::platform_access::UNDERPASS_DROP;
 use crate::scene::signs::Signs;
+use crate::scene::way::gap_at;
 
 /// Half the length of the opening.
 const RUN: f64 = 7.;
@@ -184,6 +185,16 @@ pub fn descend(b: &Batch, x: f64, f: f64, d: f64, roof: f64, labels: &Signs, Bel
             b.box_(Mat::STEEL, d - RUN + 2. * i, guard + k * 0.03, f + 0.56, 0.04, 1., 0.06, 0xb7babb);
         }
     }
+    if b.course.line.code == "Ke" && &*b.course.nearest(d).stop.code == "A07" {
+        // A round sign on the floor before the belt away from the doors (#27863).
+        const BLUE: u32 = 0x2b4fa0;
+        let out = js::sign(x - gap_at(&b.course, d) / 2.);
+        let (t, q) = (d - RUN - 2.1, x + out * lane);
+        b.pole(Mat::PAINT, t, q, f + 0.004, 0.3, 0.008, BLUE);
+        b.pole(Mat::PAINT, t, q, f + 0.006, 0.25, 0.008, 0xf4f4f0);
+        b.box_(Mat::PAINT, t, q, f + 0.008, 0.07, 0.008, 0.3, BLUE);
+        b.box_(Mat::PAINT, t + 0.12, q, f + 0.008, 0.2, 0.008, 0.06, BLUE);
+    }
     let gate = d - RUN - 1.15;
     b.box_(Mat::PAINT, gate, x, f + 0.46, 0.15, 0.92, 0.12, 0xe9ebe9);
     b.box_(Mat::RUBBER, gate, x, f + 0.99, 0.15, 0.14, 0.12, 0x202325);
@@ -284,7 +295,6 @@ fn cover(b: &Batch, x: f64, f: f64, d: f64, half: f64, hood: Hood) {
 mod tests {
     use super::*;
     use crate::scene::platform_access::stair_holes;
-    use crate::scene::way::gap_at;
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
 
