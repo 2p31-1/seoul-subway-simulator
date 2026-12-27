@@ -151,6 +151,9 @@ pub fn gayang_doors(
         if i % 4 == 2 {
             // Between the second and the third door of a car: 731.
             nine_boards::advert(b, i / 4, d - 2.27, x + s * 0.116, s, f + 3.12);
+            if i % 8 == 2 {
+                nine_boards::pane(b, true, d - 2.27, x, s, f);
+            }
         }
     }
     fixed(cursor.get(), z);

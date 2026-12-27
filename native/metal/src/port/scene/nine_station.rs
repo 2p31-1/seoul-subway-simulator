@@ -644,6 +644,9 @@ pub fn nine_station(
             if nine_boards::has_adverts(code as u32) {
                 for (i, car) in cars.iter().enumerate() {
                     nine_boards::advert(b, i, *car, at(0.313), s, roof);
+                    if code == 915. && i % 2 == 0 {
+                        nine_boards::pane(b, false, *car, at(0.18), s, f);
+                    }
                 }
             }
         }

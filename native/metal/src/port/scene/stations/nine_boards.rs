@@ -61,6 +61,40 @@ pub fn advert(b: &Batch, index: usize, d: f64, front: f64, s: f64, top: f64) {
     }
 }
 
+/// Upright sheet on the fixed pane under such a box: 731 at Gayang and 47 at Yeouido.
+/// `x` is the middle of the glass. The size is read against the pane.
+pub fn pane(b: &Batch, orange: bool, d: f64, x: f64, s: f64, f: f64) {
+    let sheet = if orange {
+        print(b, "nine-pane-orange", 640., 960., |p, w, h| {
+            rect(p, "#e8862c", [0., 0., w, h]);
+            rect(p, "#f6e3c4", [60., 440., w - 120., 380.]);
+            say(p, "마음 놓고 타는", [w / 2., 150.], 64., "#fff6e6", Align::Center);
+            say(p, "우리 지하철", [w / 2., 260.], 88., "#fff6e6", Align::Center);
+            for (i, tone) in ["#5b7f9c", "#c25b45", "#7c9a5a"].iter().enumerate() {
+                let x = 190. + i as f64 * 130.;
+                p.set_fill_style(css(tone));
+                p.begin_path();
+                p.arc(x, 560., 44., 0., PI * 2.);
+                p.fill();
+                rect(p, tone, [x - 50., 616., 100., 204.]);
+            }
+        })
+    } else {
+        print(b, "nine-pane-night", 640., 960., |p, w, h| {
+            rect(p, "#141a33", [0., 0., w, h]);
+            for i in 0..60 {
+                let (x, y) = (f64::from(i * 97 % 640), f64::from(i * 53 % 700));
+                rect(p, "#c9d2ee", [x, y, 3., 3.]);
+            }
+            say(p, "별을 보러 가는 길", [w / 2., 200.], 70., "#eef1fb", Align::Center);
+            say(p, "광고 문의", [w / 2., 300.], 40., "#aeb8da", Align::Center);
+            stroke(p, "#e9e2cf", 60., &[[320., 520.], [320., 740.]]);
+            stroke(p, "#e08a3a", 34., &[[320., 750.], [320., 880.]]);
+        })
+    };
+    b.face(sheet, d, x + s * 0.05, f + 1.17, 1.3, 1.95, s * HALF, WHITE, 0.);
+}
+
 /// Streets round the station with a yellow list beside them, the platform in outline
 /// and a pale notice.
 fn area(p: &Pen) {
