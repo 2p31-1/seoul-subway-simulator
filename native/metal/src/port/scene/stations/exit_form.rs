@@ -242,29 +242,16 @@ pub fn guide_blocks(b: &Batch, key: Mat, corners: [Vector3; 4]) {
 }
 /// Shade over the print of the guide blocks in the open.
 pub const GUIDE: u32 = 0xffeccf;
-/// Where the pavement falls away in front, more of them lead down to it.
+/// `steps` is the number that `exit_floor` fits to the pavement in front.
 /// Returns how far the lowest step reaches out from the mouth.
 pub fn front_steps(b: &Batch, e: &Entrance, s: &Site, steps: f64, skirt: f64) -> f64 {
     let front = -e.length / 2.;
     let [left, right, ahead, _] = e.apron;
-    let room = ahead - 0.15;
     let side = js::min(js::min(left, right), 0.45);
-    let flight = |steps: f64| {
-        let tread = js::min(0.32, js::max(0.12, (room - 0.35) / js::max(1., steps - 1.)));
-        (tread, js::max(0.35, js::min(1.1, room - tread * (steps - 1.))))
-    };
+    let [tread, landing] = front_flight(ahead, steps);
     // The pavement at the foot of the steps, from the landing.
-    let foot = |steps: f64| {
-        let (tread, landing) = flight(steps);
-        (s.ground)(0., front - landing - tread * (steps - 1.) - 0.1)
-    };
-    let mut steps = steps;
-    // Nobody climbs a first step higher than two risers.
-    while steps < 24. && -RISER * (steps - 1.) - foot(steps) > 2. * RISER {
-        steps += 1.;
-    }
-    let (tread, landing) = flight(steps);
-    let skirt = js::max(skirt, 0.25 - foot(steps));
+    let foot = (s.ground)(0., front - landing - tread * (steps - 1.) - 0.1);
+    let skirt = js::max(skirt, 0.25 - foot);
     for i in js::range(0., steps) {
         // Each lower step reaches further out and a little to both sides.
         let reach = landing + tread * i;
@@ -1170,9 +1157,14 @@ pub fn steps_reach(e: &Entrance, steps: f64) -> f64 {
     if steps < 1. {
         return 0.;
     }
-    let room = e.apron[2] - 0.15;
+    let [tread, landing] = front_flight(e.apron[2], steps);
+    landing + tread * (steps - 1.)
+}
+/// The depth of the treads of such steps and of the landing above them.
+pub fn front_flight(ahead: f64, steps: f64) -> [f64; 2] {
+    let room = ahead - 0.15;
     let tread = js::min(0.32, js::max(0.12, (room - 0.35) / js::max(1., steps - 1.)));
-    js::max(0.35, js::min(1.1, room - tread * (steps - 1.))) + tread * (steps - 1.)
+    [tread, js::max(0.35, js::min(1.1, room - tread * (steps - 1.)))]
 }
 /// The middle of the sign pillar beside an exit, in its `u` and `v`. None where
 /// the map leaves no room for it.
