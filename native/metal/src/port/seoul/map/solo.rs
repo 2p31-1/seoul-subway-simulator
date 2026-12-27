@@ -354,10 +354,12 @@ pub fn part_ends(c: &Course) -> Vec<f64> {
     let Some(from) = past_gangdong(c, 0.) else { return vec![] };
     [DIVE, PART, NOSE].map(|run| (run - from) * c.dir).to_vec()
 }
-/// 갈라지는 하행의 점마다 [5호선에서의 거리, 5호선 하행에서 바깥으로 떨어진 거리, 마천지선에서의 거리].
-struct Leaving(Vec<[f64; 3]>);
+/// 갈라지는 하행의 점마다 [5호선에서의 거리, 5호선 하행에서 바깥으로 떨어진 거리, 마천지선에서의 거리, 마천지선에서
+/// 5호선까지의 거리]. 두 선로가 비스듬해, 저마다 제 선로에 수직으로 잰 두 거리는 끝벽 앞에서 0.1 m 다르다.
+type Parting = [f64; 4];
+struct Leaving(Vec<Parting>);
 /// `five`는 5호선의 기준 선형이다. 다른 노선이면 빈 표다.
-fn leaving(five: &Course) -> &[[f64; 3]] {
+fn leaving(five: &Course) -> &[Parting] {
     if five.line.code != "K5" || !five.line.shared || five.track.lane.is_some() {
         return &[];
     }
@@ -375,14 +377,22 @@ fn leaving(five: &Course) -> &[[f64; 3]] {
             }
             let q = five.frame(d);
             let x = ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * five.layout_sign(d);
-            [d, js::max(0., -x), run]
+            // 마천지선에 수직인 선이 5호선을 만나는 자리.
+            let mut e = d;
+            for _ in 0..8 {
+                let q = five.frame(e);
+                e -= ((q.x - p.x) * p.dx + (q.z - p.z) * p.dz) / (q.dx * p.dx + q.dz * p.dz);
+            }
+            let q = five.frame(e);
+            let back = ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * o.layout_sign(run);
+            [d, js::max(0., -x), run, js::max(0., back)]
         };
         Leaving((0..=(NOSE + SEEN - PART) as usize).map(row).collect())
     };
     &five.memo.peek(find).0
 }
 /// 표에서 `from`째 값이 `v`인 자리의 `to`째 값. 표의 밖에서는 끝의 값이다.
-fn read(rows: &[[f64; 3]], from: usize, to: usize, v: f64) -> f64 {
+fn read(rows: &[Parting], from: usize, to: usize, v: f64) -> f64 {
     let i = rows.partition_point(|r| r[from] <= v).clamp(1, rows.len() - 1);
     let (a, b) = (rows[i - 1], rows[i]);
     mix(a[to], b[to], clamp((v - a[from]) / (b[from] - a[from]), 0., 1.))
@@ -416,7 +426,7 @@ pub fn beside_nose(c: &Course, d: f64) -> Option<f64> {
     }
     let run = past_gangdong(c, d).filter(|run| *run > PART && *run < NOSE)?;
     let rows = leaving(five_of(c, d - run * c.dir)?);
-    (!rows.is_empty()).then(|| read(rows, 2, 1, d))
+    (!rows.is_empty()).then(|| read(rows, 2, 3, d))
 }
 /// 마천지선의 기준 선형이 달리는 5호선. `d`는 강동의 거리다.
 fn five_of(c: &Course, d: f64) -> Option<&Arc<Course>> {
@@ -467,6 +477,24 @@ pub fn third_end(c: &Course, st: &Platform) -> Option<f64> {
     (c.line.shared && matches!(&*c.line.code, "K5" | "K5M") && st.stop.code == "548").then(|| st.d + c.dir * DIVE)
 }
 
+/// 지상과 고가에서 두 선로의 간격이 고른 노선의 그 간격과, 상대식 승강장 사이도 그 값인지.
+/// OSM의 두 선은 흔들리나 앞창 영상에서는 두 선로 사이의 통로와 함께 끝까지 고르다. 설계 간격의 자료는 찾지 못했다.
+/// - 인천 2호선: OSM은 2.7~7.1 m이고 가운데 값이 4.3 m다. D0nF5q4J4-s 102~159초, 2928~2967초, 3027~3045초에 고르고,
+///   궤간으로 재면 120초가 4.45 m, 153초가 4.31 m다. 검암의 승강장 사이는 3.3 m쯤으로 더 좁아 역마다 잰 값을 둔다.
+/// - 용인선: OSM은 1.7~8.6 m이고 가운데 값이 4.4 m다. Jt-wJk5vgaQ 186~1770초에 역 안까지 고르고, 궤간으로 재면
+///   1167초가 4.27 m, 1770초가 4.31 m다.
+/// - 의정부선: OSM은 2.2~7.3 m이고 가운데 값이 4.0 m다. BxtZRlTuhHQ 339~1239초에 역 안까지 고르다. 레일이 없는
+///   고무차륜이라 영상에서 재지 못해 OSM의 가운데 값을 쓴다(추정).
+/// - 경강선: 지상에서 OSM은 1.4~9 m로 흔들린다. y1SC3C0GhiI 828~2300초의 지상 구간에서 역 안까지 고르고, 궤간으로 재면
+///   1434초가 3.97 m, 1797초가 4.11 m, 신둔도예촌의 승강장 사이인 1698초가 3.97 m다.
+pub fn steady_gap(c: &Course) -> Option<(f64, bool)> {
+    match c.line.code.as_str() {
+        "Kb" => Some((4.3, false)),
+        "Kk" => Some((4.3, true)),
+        "Kj" | "KjD" | "Kh" => Some((4., true)),
+        _ => None,
+    }
+}
 /// 반대 선로까지의 거리. 지상과 고가의 역 사이는 OSM에서 잰 값이다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     // 지선의 두 선로는 성수를 벗어나 본선 아래에서 만날 때까지 떨어져 있다.
@@ -486,8 +514,7 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         // 잠실철교는 4.2 m에서 4.6 m까지 고르게 벌어지다가 잠실나루 쪽 끝 90 m에서만 3.3 m로 준다.
         // 거더를 한 간격으로 지으므로 가운데 값으로 고르게 둔다. 끝에서 좁아지는 것은 그린 이의 오차로 본다(추정).
         "K2" => mix(4.4, mapped, off_bridge(c, d)),
-        // OSM의 두 선은 2.69~7.14 m로 흔들린다. 차 폭이 2.65 m라 가장 좁은 값은 그린 이의 오차다.
-        // 가운데 값은 4.3 m이고, 좁은 곳만 3.5 m로 받친다. 설계 간격의 자료는 찾지 못했다(추정).
+        // 역 사이는 `steady_gap`이고, 여기서는 승강장 사이가 너무 좁게 잰 역만 받친다.
         "Kb" if !c.tunnel(d) => at_least(3.5, mapped),
         // 둔촌동의 승강장 옆 간격에 이른다.
         "K5M" => match past_gangdong(c, d).filter(|run| *run > DIVE) {
@@ -692,7 +719,7 @@ mod tests {
         let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
         let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
         for c in db.trunk("Kb") {
-            let mut open = 0;
+            let (mut open, mut steady) = (0, 0);
             for d in (1..c.length as usize).map(|d| d as f64) {
                 let (was, gap) = (gap_at(&c, d - 1.), gap_at(&c, d));
                 if !c.tunnel(d) {
@@ -700,8 +727,41 @@ mod tests {
                     assert!((gap - was).abs() < 0.2, "{} {d}: {was} {gap}", c.nearest(d).stop.name);
                     assert!(gap >= 3.5, "{} {d}: {gap}", c.nearest(d).stop.name);
                 }
+                // 승강장과 굴에서 벗어나면 통로가 들어가는 한 간격이다.
+                let st = c.nearest(d);
+                let clear = (d - st.d).abs() > st.half + 140. && js::through(-140., 140., 10.).all(|o| !c.tunnel(d + o));
+                if clear && d > 200. && d < c.length - 200. {
+                    steady += 1;
+                    assert!((gap - 4.3).abs() < 0.02, "{} {d}: {gap}", st.stop.name);
+                }
             }
+            assert!(steady > 2000, "{steady}");
             assert!(open > 4000, "{open}");
+        }
+    }
+    /// 용인선, 의정부선, 경강선의 두 선로는 상대식 승강장 사이에서도 한 간격이다. 섬식 승강장과 단선, 굴의 둘레는 뺀다.
+    #[test]
+    fn the_even_lines_keep_one_spacing() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        for (key, want) in [("Kk", 4.3), ("Kj", 4.), ("Kh", 4.)] {
+            for c in db.trunk(key) {
+                let mut seen = 0;
+                let island = |d: f64| {
+                    let s = c.nearest(d);
+                    s.layout.as_deref() != Some("side") && (d - s.d).abs() < s.half + 140.
+                };
+                let single = |d: f64| c.track.sections.iter().flatten().filter_map(|s| s.single).any(|[a, z]| d > a - 300. && d < z + 300.);
+                for d in (200..c.length as usize - 200).map(|d| d as f64) {
+                    if island(d) || single(d) || js::through(-140., 140., 10.).any(|o| c.tunnel(d + o)) {
+                        continue;
+                    }
+                    seen += 1;
+                    let gap = gap_at(&c, d);
+                    assert!((gap - want).abs() < 0.02, "{key} {} {d}: {gap}", c.nearest(d).stop.name);
+                }
+                assert!(seen as f64 > c.length * if key == "Kh" { 0.2 } else { 0.5 }, "{key}: {seen}");
+            }
         }
     }
     /// 마천에서 오는 선로는 5호선의 두 선로를 굴 하나 넘게 아래에서 건너고, 갈라지는 자리에서 두 노선의
@@ -731,6 +791,13 @@ mod tests {
             let (p, w) = (down.frame(d + run), leaving_by(&five, at));
             let q = five.place(at, -w * five.layout_sign(at), 0.);
             assert!((p.x - q.x).hypot(p.z - q.z) < 0.03 && (p.y - q.y).abs() < 0.03, "{run}: {p:?} {q:?}");
+            // 마천지선의 장면에서 본 5호선도 제자리다.
+            if let Some(x) = beside_nose(&down, d + run) {
+                let r = down.place(d + run, x * down.layout_sign(d + run), 0.);
+                let off = |q: crate::course::Frame| (q.x - r.x).hypot(q.z - r.z);
+                let near = (-200..=200).map(|i| off(five.place(at + f64::from(i) * 0.02, 0., 0.))).fold(f64::INFINITY, f64::min);
+                assert!(near < 0.03, "{run}: line 5 is {near} m away from its place beside the branch");
+            }
             let grown = leaving_by(&five, at + 1.) - w;
             // 두 점열을 따로 다듬어 처음 몇 m에서는 몇 mm 오갈 수 있다.
             assert!((-0.01..0.25).contains(&grown), "{run}: {grown}");

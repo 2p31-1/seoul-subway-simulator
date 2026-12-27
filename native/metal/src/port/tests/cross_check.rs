@@ -28,6 +28,7 @@ use seoul_port::seoul::city;
 use seoul_port::scene::way::{far_siding_at, gap_at, is_tube, laid, side_roads, siding_at};
 use seoul_port::scene::yeongdeungpo::yeongdeungpo_layout;
 use seoul_port::scene::yongsan_north_yard::yongsan_north_axes;
+use seoul_port::seoul::map::{leaving_by, nose};
 use seoul_port::seoul::map::l1::{fast_levels, north_end, open_roads, road_kind, south_turn};
 use seoul_port::seoul::trunk::beside_view;
 use seoul_port::seoul::network::{Database, departure, seoul_network};
@@ -471,6 +472,20 @@ fn beside_line(e: &Course, f: f64, x: f64, y: f64, z: f64) -> Option<[f64; 2]> {
     let near = roads(e, f).into_iter().map(|q| [(q - x).abs(), (level(q) - y).abs()]);
     near.min_by(|a, b| (a[0] + a[1]).total_cmp(&(b[0] + b[1])))
 }
+/// 강동을 지나 하행 마천지선은 5호선에서 분기기로 갈라진다. 한 장면에는 5호선만, 다른 장면에는 마천지선만 있어
+/// 서로 다른 두 선로를 견주게 되므로, 이 점에서 두 선로가 벌어진 거리를 준다. 다른 쌍이나 갈라지기 전에는 0이다.
+fn parted(c: &Arc<Course>, e: &Arc<Course>, x: f64, z: f64) -> f64 {
+    let of = |code: &str| [c, e].into_iter().find(|r| r.line.code == code);
+    let (Some(five), Some(_)) = (of("K5"), of("K5M")) else { return 0. };
+    let five = five.map();
+    let Some([from, end]) = nose(&five) else { return 0. };
+    let p = five.frame(from);
+    if (p.x - x).hypot(p.z - z) > 200. {
+        return 0.;
+    }
+    let (f, ..) = foot(&five, x, z, from);
+    if (from..end).contains(&f) { leaving_by(&five, f) } else { 0. }
+}
 /// 터널 하나가 레일에서 천장 바깥까지 차지하는 높이(추정).
 const BORE: f64 = 5.;
 fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
@@ -513,6 +528,10 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             let (off, y) = beyond.filter(|b| b.0 < off).unwrap_or((off, y));
             let mapped = if off > 2.5 { background(&list[m].course, own.x, own.z) } else { None };
             let (off, y) = mapped.filter(|b| b.0 < off).unwrap_or((off, y));
+            let split = parted(c, &list[m].course, own.x, own.z);
+            if split > TOLERANCE && (off - split).abs() <= TOLERANCE {
+                continue;
+            }
             // 서로 다른 터널로 나란히 가는 두 노선은 상대를 그리지 않는다.
             if off > 2.5 && (c.tunnel(d) || e.tunnel(f)) {
                 continue;

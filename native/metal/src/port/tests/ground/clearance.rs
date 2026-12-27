@@ -32,6 +32,7 @@ use seoul_port::scene::other_lines::{axis, line_code, other_roads};
 use seoul_port::scene::bridges::spans;
 use seoul_port::scene::cityscape::{self, Blocks, City, TILE};
 use seoul_port::scene::town::Town;
+use seoul_port::seoul::map::{part_ends, third_end};
 use seoul_port::seoul::network::seoul_network;
 use seoul_port::scene::station::Station;
 use seoul_port::scene::street_finish::street_materials;
@@ -666,10 +667,13 @@ impl<'a> Ride<'a> {
             self.out.close += o[1] - o[0];
             self.runs.note("close", o[0], 3.5 - o[4], 0.);
         }
+        // 강동을 지나 상행 마천지선은 끝벽의 어귀로 들고(+104 m), 하행은 5호선에서 갈라진다(+240 m). 거기서
+        // 옆 선로는 제 굴로 들어가 보이지 않는다(그림 dive-gangdong-*, nose-gangdong-*).
+        let mouths: Vec<f64> = c.stations.iter().filter_map(|st| third_end(c, st)).chain(part_ends(c).into_iter().take(2)).collect();
         let mut x = siding_at(c, 0.);
         for d in (1..).map(f64::from).take_while(|d| *d < c.length) {
             let next = siding_at(c, d);
-            let drawn = self.junction(d) || self.junction(d - 1.) || on_han(c, d) || c.nearest(d).stop.code == "211";
+            let drawn = self.junction(d) || self.junction(d - 1.) || on_han(c, d) || c.nearest(d).stop.code == "211" || mouths.iter().any(|m| (m - d).abs() < 2.);
             if (next - x).abs() > 1. && !drawn && !self.goes_on(d, if next.abs() > x.abs() { next } else { x }) {
                 self.out.jump += 1;
                 self.runs.note("jump", d, (next - x).abs(), 0.);
