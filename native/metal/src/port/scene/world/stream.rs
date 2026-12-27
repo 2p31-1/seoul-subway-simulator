@@ -12,6 +12,8 @@ pub const SECTION: f64 = 60.;
 /// the stations behind it. The air of the tunnels (`TUNNEL_AIR`) hides the rest.
 const TUNNEL: [f64; 2] = if WEB_LOOK { [105., 330.] } else { [420., 450.] };
 const PASSED: f64 = if WEB_LOOK { 290. } else { 560. };
+/// The same on a phone that has run short of memory: the end of the longest train is still in it.
+const PASSED_SHORT: f64 = 290.;
 
 /// What to build and what to drop after the viewer has moved.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -29,11 +31,13 @@ pub struct Stream {
     core: Option<f64>,
     sections: RangeInclusive<i64>,
     stations: Vec<usize>,
+    /// Keep less of what has been passed.
+    short: bool,
 }
 impl Default for Stream {
     fn default() -> Self {
         #[allow(clippy::reversed_empty_ranges)]
-        Self { core: None, sections: 1..=0, stations: Vec::new() }
+        Self { core: None, sections: 1..=0, stations: Vec::new(), short: false }
     }
 }
 
@@ -51,6 +55,11 @@ impl Stream {
     /// after entering or leaving a flight.
     pub fn refresh(&mut self) {
         self.core = None;
+    }
+    /// Memory has run short: from now on stations go sooner once they are passed.
+    pub fn shorten(&mut self) {
+        self.short = true;
+        self.refresh();
     }
     /// Forget the stations, so that the next update builds them anew with
     /// other signs. Returns the ones to drop now.
@@ -93,12 +102,13 @@ impl Stream {
             ..Change::default()
         };
         self.sections = next;
+        let passed = if self.short { PASSED_SHORT } else { PASSED };
         self.stations.retain(|&i| {
             let st = &c.stations[i];
             let gone = if depot(c, st) {
                 (st.d - d).abs() > 1260.
             } else {
-                st.d < d - if flying { 740. } else { PASSED + 50. } || st.d > d + 740.
+                st.d < d - if flying { 740. } else { passed + 50. } || st.d > d + 740.
             };
             if gone {
                 change.drop_stations.push(i);
@@ -109,7 +119,7 @@ impl Stream {
             let near = if depot(c, s) {
                 (s.d - d).abs() <= 1200.
             } else {
-                s.d >= d - if flying { 680. } else { PASSED } && s.d < d + 680.
+                s.d >= d - if flying { 680. } else { passed } && s.d < d + 680.
             };
             if near && !self.stations.contains(&i) {
                 self.stations.push(i);

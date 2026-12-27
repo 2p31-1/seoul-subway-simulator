@@ -244,6 +244,9 @@ final class NativeGameView: UIView {
         seoul_metal_app_set_audible(app, audible)
     }
 
+    /// The system wants memory back.
+    func lowMemory() { seoul_metal_app_low_memory(app) }
+
     private func json(_ get: (UnsafeMutablePointer<CChar>?, Int) -> Int) -> Data {
         var buffer = [CChar](repeating: 0, count: 16384)
         var length = get(&buffer, buffer.count)

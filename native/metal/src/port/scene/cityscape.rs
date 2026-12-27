@@ -33,7 +33,6 @@ use crate::course::Course;
 use crate::js;
 use crate::material::Surfaces;
 use crate::model::{Model, ModelId, SceneSink};
-use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -47,9 +46,67 @@ fn street_cell(x: f64, z: f64) -> Cell {
     ((x / 250.).floor() as i32, (z / 250.).floor() as i32)
 }
 
+/// A record of whole numbers, as nearly all of the 358,910 are, in 28 bytes instead of 96.
+struct Row {
+    place: [i32; 2],
+    /// Width, length, yaw, height, kind, floors and number.
+    rest: [i16; 7],
+    /// One more than the numbers of the outline, or 0 without one.
+    count: u16,
+    /// Where they start in those of the tile.
+    first: u32,
+}
+/// The buildings of one tile. `row` gives them back bit for bit.
+struct Tile {
+    rows: Box<[Row]>,
+    outlines: Box<[i16]>,
+    /// Those with other numbers, by their place in `rows`.
+    odd: Box<[(u32, SeoulBlock)]>,
+}
+/// The same number as an integer, if it is one that fits. -0 is not.
+fn whole<T: TryFrom<i64>>(v: f64) -> Option<T> {
+    let n = v as i64;
+    if (n as f64).to_bits() == v.to_bits() { T::try_from(n).ok() } else { None }
+}
+impl Tile {
+    fn new(blocks: Vec<SeoulBlock>) -> Self {
+        let (mut rows, mut outlines, mut odd) = (Vec::with_capacity(blocks.len()), vec![], vec![]);
+        for b in blocks {
+            let pack = |first: usize| {
+                let mut rest = [0i16; 7];
+                for (to, v) in rest.iter_mut().zip([b.w, b.l, b.yaw, b.h, b.kind, b.floors, b.number]) {
+                    *to = whole(v)?;
+                }
+                let outline: Vec<i16> = b.outline.iter().flatten().map(|v| whole(*v)).collect::<Option<_>>()?;
+                let count = if b.outline.is_some() { u16::try_from(outline.len() + 1).ok()? } else { 0 };
+                Some((Row { place: [whole(b.x)?, whole(b.z)?], rest, count, first: first as u32 }, outline))
+            };
+            if let Some((row, outline)) = pack(outlines.len()) {
+                rows.push(row);
+                outlines.extend(outline);
+            } else {
+                odd.push((rows.len() as u32, b));
+                rows.push(Row { place: [0; 2], rest: [0; 7], count: 0, first: 0 });
+            }
+        }
+        Self { rows: rows.into(), outlines: outlines.into(), odd: odd.into() }
+    }
+    fn row(&self, i: usize) -> SeoulBlock {
+        if let Ok(k) = self.odd.binary_search_by_key(&(i as u32), |o| o.0) {
+            return self.odd[k].1.clone();
+        }
+        let Row { place, rest, count, first } = &self.rows[i];
+        let ([x, z], [w, l, yaw, h, kind, floors, number]) = (place.map(f64::from), rest.map(f64::from));
+        let outline = (*count > 0).then(|| self.outlines[*first as usize..][..usize::from(*count) - 1].iter().map(|v| f64::from(*v)).collect());
+        SeoulBlock { x, z, w, l, yaw, h, kind, floors, number, outline }
+    }
+    fn all(&self) -> impl Iterator<Item = SeoulBlock> + '_ {
+        (0..self.rows.len()).map(|i| self.row(i))
+    }
+}
 /// Every mapped building by tile. The same for all lines.
 pub struct Blocks {
-    tiles: HashMap<Key, Vec<SeoulBlock>>,
+    tiles: HashMap<Key, Tile>,
     /// The keys of `tiles` as they first appear in the records.
     order: Vec<Key>,
     /// Places in `tiles` of those seen from beyond 12 tiles.
@@ -78,6 +135,7 @@ impl Blocks {
             }
             tile.push(b);
         }
+        let tiles = tiles.into_iter().map(|(k, rows)| (k, Tile::new(rows))).collect();
         Self { tiles, order, skyline }
     }
     /// Read once and kept while any line uses them.
@@ -95,13 +153,13 @@ impl Blocks {
     fn near(&self, x: f64, z: f64, gap: f64) -> bool {
         let (u, v) = key(x, z);
         let spots = [[0., 0.], [gap, 0.], [-gap, 0.], [0., gap], [0., -gap]];
-        (u - 1..=u + 1).flat_map(|i| (v - 1..=v + 1).map(move |j| (i, j))).flat_map(|k| self.tile(k)).any(|row| {
+        (u - 1..=u + 1).flat_map(|i| (v - 1..=v + 1).map(move |j| (i, j))).filter_map(|k| self.tiles.get(&k)).flat_map(Tile::all).any(|row| {
             (row.x - x).abs().max((row.z - z).abs()) < (row.w + row.l) * 0.5 + gap + 2.
-                && spots.iter().any(|s| inside_building(row, x + s[0], z + s[1]))
+                && spots.iter().any(|s| inside_building(&row, x + s[0], z + s[1]))
         })
     }
-    fn tile(&self, k: Key) -> &[SeoulBlock] {
-        self.tiles.get(&k).map_or(&[], Vec::as_slice)
+    fn tile(&self, k: Key) -> Vec<SeoulBlock> {
+        self.tiles.get(&k).map_or(vec![], |t| t.all().collect())
     }
 }
 
@@ -147,14 +205,14 @@ impl City {
         Self { town, ..self }
     }
     /// A record with its outline cut back from the roads.
-    fn footprint(&self, k: Key, i: usize) -> Cow<'_, SeoulBlock> {
-        let rows = self.blocks.tile(k);
-        let tile = self.fitted[&k].get_or_init(|| rows.iter().map(|_| OnceLock::new()).collect());
-        let row = &rows[i];
-        match tile[i].get_or_init(|| fit_building(row, &self.roads)) {
-            None => Cow::Borrowed(row),
-            Some(outline) => Cow::Owned(SeoulBlock { outline: Some(outline.clone()), ..*row }),
+    fn footprint(&self, k: Key, i: usize) -> SeoulBlock {
+        let rows = &self.blocks.tiles[&k];
+        let tile = self.fitted[&k].get_or_init(|| rows.rows.iter().map(|_| OnceLock::new()).collect());
+        let mut row = rows.row(i);
+        if let Some(outline) = tile[i].get_or_init(|| fit_building(&row, &self.roads)) {
+            row.outline = Some(outline.clone());
         }
+        row
     }
     /// The highest roof over a point, or -∞.
     pub fn roof(&self, x: f64, z: f64) -> f64 {
@@ -434,7 +492,7 @@ impl Skyline {
         // In the order of the files, which decides between walls in one plane.
         for row in city.blocks.order.iter().flat_map(|k| city.blocks.tile(*k)) {
             if row.h >= 22. && !seoul_icon(row.x, row.z, true) {
-                distant.add(row, false);
+                distant.add(&row, false);
             }
         }
         for &[x, z, w, l, yaw, h] in towers.values().flatten() {
@@ -584,5 +642,30 @@ impl Skyline {
         }
         (self.far, self.last, self.pending) = (None, None, None);
         self.asked.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tile_gives_its_buildings_back() {
+        let all = load_seoul_buildings().unwrap();
+        let tile = Tile::new(all.clone());
+        assert!(tile.odd.is_empty());
+        assert!(tile.all().eq(all));
+        let plain = SeoulBlock { x: 3., z: -4., w: 5., ..SeoulBlock::default() };
+        let odd = [
+            SeoulBlock { yaw: 0.5, ..plain.clone() },
+            plain.clone(),
+            SeoulBlock { outline: Some(vec![]), ..plain.clone() },
+            SeoulBlock { outline: Some(vec![1., 2.25]), ..plain.clone() },
+            SeoulBlock { outline: Some(vec![-7., 40000.]), ..plain.clone() },
+            SeoulBlock { outline: Some(vec![-7., 9.]), ..plain },
+        ];
+        let tile = Tile::new(odd.to_vec());
+        assert_eq!(tile.odd.len(), 3);
+        assert!(tile.all().eq(odd));
     }
 }

@@ -367,6 +367,11 @@ impl RailWorld {
         out.switch_to(sim, mode, sink);
         Ok(out)
     }
+    /// Memory has run short: let go of what is out of sight, and keep less of it from now on.
+    pub fn spare(&mut self) {
+        self.stream.shorten();
+        self.others.spare();
+    }
     pub fn switch_to(&mut self, sim: &Simulation, mode: Mode, sink: &mut dyn SceneSink) {
         if mode.flight().is_some() || self.view.flying() {
             self.stream.refresh();
@@ -715,8 +720,8 @@ impl RailWorld {
             return self.seam.keep(key, piece);
         }
         match (key, piece) {
-            (Key::Section(i), Piece::Section(Section { mut model, mut lamps, crossing, tongues })) => {
-                self.air.2.section(i, Some(&model));
+            (Key::Section(i), Piece::Section(Section { mut model, shells, mut lamps, crossing, tongues })) => {
+                self.air.2.section(i, Some(shells));
                 if let Some(lamps) = &mut lamps {
                     lamps.add_far(&mut model);
                     if let Some(old) = self.track.get(&i).and_then(|t| t.lamps.as_ref()) {
@@ -727,14 +732,14 @@ impl RailWorld {
                     old.shown.remove(&self.kit, sink);
                 }
             }
-            (Key::Station(i), Piece::Station(mut station)) => {
-                let solid = station.models().skip(usize::from(station.shaft.is_some()));
-                self.air.2.station(i, solid, station.shaft.as_ref());
+            (Key::Station(i), Piece::Station(built)) => {
+                let (mut station, [body, shaft]) = *built;
+                self.air.2.station(i, body, shaft, station.shaft.is_none());
                 let rows = station.rows.iter().map(|r| r.leaves.each_ref().map(|l| sink.insert(l.model.clone()))).collect();
                 let shaft = station.shaft.take().map(|m| Shown::new(m, sink));
                 let body = Shown::new(std::mem::take(&mut station.model), sink);
                 let slides = [&station.slide_a, &station.slide_b, &station.steps].map(|s| sink.insert(s.model.clone()));
-                self.stations.insert(i, Stop { station, rows, shaft, body, slides, hall: None, open: false });
+                self.stations.insert(i, Stop { station: Box::new(station), rows, shaft, body, slides, hall: None, open: false });
             }
             (Key::Hall(i), Piece::Hall(hall)) => {
                 let (mut model, shells) = *hall;

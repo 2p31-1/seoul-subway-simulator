@@ -19,7 +19,7 @@ pub use sancheon::{Lights, guide, switch};
 #[cfg(test)]
 mod tests;
 
-use crate::canvas::{Align, Baseline, Font, Stack, canvas_map, hex};
+use crate::canvas::{Align, Baseline, Font, Stack, canvas_map, canvas_map_later, hex};
 use crate::geom::{Euler, Matrix4, color, v3};
 use crate::js;
 use crate::material::{Mat, Material, Program, Side, Surfaces, mat};
@@ -75,7 +75,7 @@ impl Style {
 }
 /// `lit`이면 스스로 빛나는 표시기의 글자만 남긴다.
 fn prints(lit: bool) -> crate::texture::Texture {
-    canvas_map(SHEET[0], SHEET[1], |c, w, h| {
+    canvas_map_later(SHEET[0], SHEET[1], move |c, w, h| {
         c.clear_rect(0., 0., w, h);
         if lit {
             c.set_fill_style(hex(0x000000));

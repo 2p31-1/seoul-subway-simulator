@@ -311,7 +311,7 @@ pub fn footprint() -> u64 {
     if done == 0 { info[18] } else { 0 }
 }
 /// Bytes until iOS ends the app.
-fn left() -> Option<u64> {
+pub fn left() -> Option<u64> {
     #[cfg(target_os = "ios")]
     {
         unsafe extern "C" {

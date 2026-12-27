@@ -1,5 +1,5 @@
 // Composite the interface over the scene. Browsers blend and blur display
-// values, so everything between the first and the last step is sRGB encoded.
+// values, and all pictures here hold those.
 struct Panel {
     rect:vec4f,
     // Radius, opacity and the size of the target.
@@ -26,27 +26,30 @@ struct At {
     let uv=(panel.rect.xy+corner*panel.rect.zw)/size;
     return At(vec4f(uv.x*2.-1.,1.-uv.y*2.,0.,1.),uv);
 }
-fn encode(c:vec3f)->vec3f {
-    return select(1.055*pow(max(c,vec3f(.0031308)),vec3f(1./2.4))-.055,c*12.92,c<=vec3f(.0031308));
-}
-fn decode(c:vec3f)->vec3f {
-    return select(pow((c+.055)/1.055,vec3f(2.4)),c/12.92,c<=vec3f(.04045));
-}
+// The finished scene starts at the bottom.
 @fragment fn capture(v:At)->@location(0) vec4f {
-    return vec4f(encode(textureLoad(source,vec2i(v.position.xy),0).rgb),1.);
+    let p=vec2i(v.position.xy);
+    return vec4f(textureLoad(source,vec2i(p.x,i32(textureDimensions(source).y)-1-p.y),0).rgb,1.);
 }
 // A quarter of the size: the average of sixteen texels in four samples.
-// What the interface hides below a veil has no share in the blur: the last
-// value is the part which is visible, and the colour is multiplied by it.
 @fragment fn reduce(v:At)->@location(0) vec4f {
     let t=1./vec2f(textureDimensions(source));
-    var c=vec4f(0.);
+    var c=vec3f(0.);
+    for(var i=0;i<4;i++){
+        c+=textureSampleLevel(source,bilinear,vec2f(v.uv.x,1.-v.uv.y)+t*(vec2f(f32(i&1),f32(i>>1))*2.-1.),0.).rgb;
+    }
+    return vec4f(c*.25,1.);
+}
+// What the interface hides below a veil has no share in the blur: the last
+// value is the part which is visible, and the colour is multiplied by it.
+@fragment fn hide(v:At)->@location(0) vec4f {
+    let t=.25/vec2f(textureDimensions(source));
+    var seen=0.;
     for(var i=0;i<4;i++){
         let uv=v.uv+t*(vec2f(f32(i&1),f32(i>>1))*2.-1.);
-        let seen=1.-textureSampleLevel(page,bilinear,uv*panel.rect.xy,0.).r;
-        c+=vec4f(textureSampleLevel(source,bilinear,uv,0.).rgb,1.)*seen;
+        seen+=1.-textureSampleLevel(page,bilinear,uv*panel.rect.xy,0.).r;
     }
-    return c*.25;
+    return vec4f(textureLoad(source,vec2i(v.position.xy),0).rgb,1.)*seen*.25;
 }
 @fragment fn smear(v:At)->@location(0) vec4f {
     let t=panel.blur.xy/vec2f(textureDimensions(source));
@@ -69,8 +72,6 @@ fn decode(c:vec3f)->vec3f {
     let c=textureSampleLevel(source,bilinear,v.uv,0.);
     return vec4f(min(c.rgb/max(c.a,1./255.),vec3f(1.)),cover);
 }
-@fragment fn compose(v:At)->@location(0) vec4f {
-    let p=vec2i(v.position.xy);
-    let ui=textureLoad(page,p,0);
-    return vec4f(decode(textureLoad(source,p,0).rgb*(1.-ui.a)+ui.rgb),1.);
+@fragment fn write(v:At)->@location(0) vec4f {
+    return textureLoad(source,vec2i(v.position.xy),0);
 }

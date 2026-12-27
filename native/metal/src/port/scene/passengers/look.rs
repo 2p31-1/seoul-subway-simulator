@@ -220,7 +220,7 @@ pub fn look(who: u32, senior: bool) -> Look {
     let own = if near(own, outer) && !dark(own) { BAG[if dark(outer) { 4 } else { [0, 1, 6][i % 3] }] } else { own };
     dye(Zone::Bag, own, 0.72, 0.12);
     // Long hair does not go with a hood on the back.
-    let own: Vec<usize> = (0..faces::BARE).filter(|h| (heads()[*h].woman, heads()[*h].senior) == (woman, senior) && !(top == HOOD && heads()[*h].long())).collect();
+    let own: Vec<usize> = (0..faces::BARE).filter(|h| (heads()[*h].woman, heads()[*h].senior) == (woman, senior) && !(top == HOOD && heads()[*h].long)).collect();
     let portrait = (!own.is_empty()).then(|| own[turn(own.len(), 1)]);
     // About one in eleven, and one in five or six of the old. That is a guess: one of the seven on the
     // bench of the one photograph in light clothes has a hat, and hardly anybody in the others.

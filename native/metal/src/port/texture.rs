@@ -28,32 +28,50 @@ pub enum Format {
     Rgba32Float,
     R32Float,
 }
-/// A finished canvas. Its pixels are needed until the renderer has uploaded
+enum Held {
+    /// Not drawn yet: most maps of a table of materials are never on a surface.
+    Later(Box<dyn FnOnce() -> Canvas + Send>),
+    Here(Arc<Vec<u8>>),
+    Gone,
+}
+/// A canvas. Its pixels are needed until the renderer has uploaded
 /// them, and would otherwise stay in memory twice.
-#[derive(Debug)]
 pub struct Drawing {
     pub width: usize,
     pub height: usize,
-    pixels: Mutex<Option<Arc<Vec<u8>>>>,
+    pixels: Mutex<Held>,
     /// Other textures may ask for the same pixels later.
     shared: AtomicBool,
 }
 impl Drawing {
     fn new(c: Canvas) -> Self {
-        Self { width: c.width, height: c.height, pixels: Mutex::new(Some(c.pixels.into())), shared: false.into() }
+        Self { width: c.width, height: c.height, pixels: Mutex::new(Held::Here(c.pixels.into())), shared: false.into() }
     }
-    fn held(&self) -> MutexGuard<'_, Option<Arc<Vec<u8>>>> {
+    fn held(&self) -> MutexGuard<'_, Held> {
         self.pixels.lock().unwrap_or_else(|e| e.into_inner())
     }
-    /// None once they have been dropped.
+    /// None once they have been dropped. Draws them if that has not been done.
     pub fn pixels(&self) -> Option<Arc<Vec<u8>>> {
-        self.held().clone()
+        let mut held = self.held();
+        if matches!(*held, Held::Later(_))
+            && let Held::Later(draw) = std::mem::replace(&mut *held, Held::Gone)
+        {
+            let c = draw();
+            assert_eq!((c.width, c.height), (self.width, self.height), "a picture of another size");
+            *held = Held::Here(c.pixels.into());
+        }
+        if let Held::Here(pixels) = &*held { Some(pixels.clone()) } else { None }
     }
     /// The renderer has the pixels, and keeps them as long as this exists.
     pub fn uploaded(&self) {
         if !self.shared.load(Ordering::Relaxed) {
-            self.held().take();
+            *self.held() = Held::Gone;
         }
+    }
+}
+impl std::fmt::Debug for Drawing {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "Drawing({} x {})", self.width, self.height)
     }
 }
 
@@ -152,6 +170,10 @@ impl Texture {
     }
     pub fn canvas(canvas: Canvas) -> Self {
         Self::new(Image::Canvas(Arc::new(Drawing::new(canvas))))
+    }
+    /// Drawn when the pixels are first asked for, see `Surfaces::draw_maps`.
+    pub fn later(width: usize, height: usize, draw: impl FnOnce() -> Canvas + Send + 'static) -> Self {
+        Self::new(Image::Canvas(Arc::new(Drawing { width, height, pixels: Mutex::new(Held::Later(Box::new(draw))), shared: false.into() })))
     }
     /// With the defaults of `T.DataTexture`.
     pub fn pixels(data: Vec<u8>, width: u32, height: u32, format: Format) -> Self {

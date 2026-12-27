@@ -2,6 +2,7 @@
 use crate::js;
 use crate::lines::{Dir, Line, Point, Stop, clamp, mix, segment, smoothstep};
 use crate::memo::Memo;
+use crate::samples::Samples;
 use crate::seoul::rail_curves::ease_rail_curves;
 use crate::seoul::service::Service;
 use crate::seoul::track_spacing::RunningSection;
@@ -88,7 +89,7 @@ pub struct Track {
     pub service: Option<Arc<Service>>,
     pub opposite: Option<Dir>,
     pub change_at: Option<f64>,
-    pub path: Vec<Point>,
+    pub path: Samples<Point>,
     pub stops: Vec<TrackStop>,
     /// Distance, tunnel (0 or 1) and km/h.
     pub zones: Vec<[f64; 3]>,
@@ -229,18 +230,18 @@ pub struct Course {
     pub length_of_car: f64,
     /// For `WeakMap<Course, …>`.
     pub memo: Memo,
-    x: Vec<f64>,
-    z: Vec<f64>,
-    y: Vec<f32>,
-    heading: Vec<f64>,
-    bank: Vec<f32>,
-    curves: Vec<f32>,
-    speed: Vec<f32>,
-    advisory: Vec<f32>,
-    tunnels: Vec<u8>,
+    x: Samples<f64>,
+    z: Samples<f64>,
+    y: Samples<f32>,
+    heading: Samples<f64>,
+    bank: Samples<f32>,
+    curves: Samples<f32>,
+    speed: Samples<f32>,
+    advisory: Samples<f32>,
+    tunnels: Samples<u8>,
     /// Metres along the rails up to each sample, where distances are those
     /// of a reference course beside this road.
-    run: Vec<f64>,
+    run: Samples<f64>,
 }
 impl Course {
     pub fn new(line: &Arc<Line>, dir: Dir, tracks: &Tracks) -> Self {
@@ -265,7 +266,7 @@ impl Course {
         let looped = line.code == "K2" && line.stops[0].code == line.stops.last().unwrap().code && length > 2. * MARGIN;
         let padded;
         let rails = if looped {
-            padded = Track { path: loop_path(&data.path, length), stops: data.stops.clone(), ..Track::default() };
+            padded = Track { path: loop_path(&data.path, length).into(), stops: data.stops.clone(), ..Track::default() };
             &padded
         } else {
             data.as_ref()
@@ -488,16 +489,16 @@ impl Course {
             half_train,
             length_of_car: line.train.length,
             memo: Memo::default(),
-            x: xx,
-            z: zz,
-            y: yy,
-            heading: hh,
-            bank,
-            curves: cc,
-            speed: vv,
-            advisory: signs,
-            tunnels: tt,
-            run,
+            x: xx.into(),
+            z: zz.into(),
+            y: yy.into(),
+            heading: hh.into(),
+            bank: bank.into(),
+            curves: cc.into(),
+            speed: vv.into(),
+            advisory: signs.into(),
+            tunnels: tt.into(),
+            run: run.into(),
         };
         course.stations = data
             .stops

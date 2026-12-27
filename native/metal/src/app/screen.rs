@@ -8,7 +8,7 @@ use seoul_ui::core::Patch;
 use std::path::Path;
 use wgpu as g;
 
-const OFFSCREEN: g::TextureFormat = g::TextureFormat::Rgba8UnormSrgb;
+const OFFSCREEN: g::TextureFormat = g::TextureFormat::Rgba8Unorm;
 
 /// Where a picture of the scene and the interface come together: a window,
 /// or nothing but the files saved from it.
@@ -18,8 +18,6 @@ pub struct Screen {
     surface: Option<(g::Surface<'static>, g::SurfaceConfiguration)>,
     pub size: (u32, u32),
     pub interface: Pass,
-    blit: g::RenderPipeline,
-    layout: g::BindGroupLayout,
 }
 
 impl Screen {
@@ -44,10 +42,8 @@ impl Screen {
                 let mut config = s
                     .get_default_config(&adapter, size.0, size.1)
                     .ok_or("지원하지 않는 창 표면")?;
-                let formats = s.get_capabilities(&adapter).formats;
-                if let Some(format) = formats.into_iter().find(g::TextureFormat::is_srgb) {
-                    config.format = format;
-                }
+                // The scene and the interface hold display values already.
+                config.format = config.format.remove_srgb_suffix();
                 config.present_mode = g::PresentMode::Fifo;
                 s.configure(&device, &config);
                 Some((s, config))
@@ -55,53 +51,12 @@ impl Screen {
             None => None,
         };
         let format = surface.as_ref().map_or(OFFSCREEN, |(_, c)| c.format);
-        let layout = device.create_bind_group_layout(&g::BindGroupLayoutDescriptor {
-            label: Some("Scene"),
-            entries: &[g::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: g::ShaderStages::FRAGMENT,
-                ty: g::BindingType::Texture {
-                    sample_type: g::TextureSampleType::Float { filterable: false },
-                    view_dimension: g::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-                count: None,
-            }],
-        });
-        let module = device.create_shader_module(g::include_wgsl!("screen.wgsl"));
-        let blit = device.create_render_pipeline(&g::RenderPipelineDescriptor {
-            label: Some("Scene"),
-            layout: Some(&device.create_pipeline_layout(&g::PipelineLayoutDescriptor {
-                label: Some("Scene"),
-                bind_group_layouts: &[Some(&layout)],
-                ..Default::default()
-            })),
-            vertex: g::VertexState {
-                module: &module,
-                entry_point: Some("cover"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(g::FragmentState {
-                module: &module,
-                entry_point: Some("show"),
-                compilation_options: Default::default(),
-                targets: &[Some(format.into())],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
         Ok(Self {
             interface: Pass::new(&device, format),
             device,
             queue,
             surface,
             size,
-            blit,
-            layout,
         })
     }
 
@@ -116,47 +71,16 @@ impl Screen {
     /// Take over what has changed in the interface.
     pub fn apply(&mut self, patch: &Patch) {
         // Creates the texture which the patch goes to.
-        self.interface.scene(&self.device, self.size);
+        self.interface.resize(self.size);
         self.interface.apply(&self.queue, patch);
     }
 
     /// `scene` is what `Renderer::output` gives, or None without a scene.
     fn compose(&mut self, scene: Option<&g::Texture>, target: &g::TextureView) {
-        let behind = self.interface.scene(&self.device, self.size);
+        self.interface.resize(self.size);
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        let picture = scene.map(|texture| {
-            self.device.create_bind_group(&g::BindGroupDescriptor {
-                label: Some("Scene"),
-                layout: &self.layout,
-                entries: &[g::BindGroupEntry {
-                    binding: 0,
-                    resource: g::BindingResource::TextureView(
-                        &texture.create_view(&Default::default()),
-                    ),
-                }],
-            })
-        });
-        {
-            let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
-                label: Some("Scene"),
-                color_attachments: &[Some(g::RenderPassColorAttachment {
-                    view: &behind,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: g::Operations {
-                        load: g::LoadOp::Clear(g::Color::BLACK),
-                        store: g::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            if let Some(picture) = &picture {
-                pass.set_pipeline(&self.blit);
-                pass.set_bind_group(0, picture, &[]);
-                pass.draw(0..3, 0..1);
-            }
-        }
-        self.interface.draw(&self.device, &mut encoder, target);
+        let scene = scene.map(|s| s.create_view(&Default::default()));
+        self.interface.draw(&mut encoder, scene.as_ref(), target);
         self.queue.submit([encoder.finish()]);
     }
 

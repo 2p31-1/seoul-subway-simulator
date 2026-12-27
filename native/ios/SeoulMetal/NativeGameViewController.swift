@@ -77,6 +77,11 @@ final class NativeGameViewController: UIViewController {
         game.becomeFirstResponder()
     }
 
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        game.lowMemory()
+    }
+
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { driving }
     /// The lever is at one side and is pulled toward the bottom edge. The

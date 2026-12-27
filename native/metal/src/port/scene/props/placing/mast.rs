@@ -70,7 +70,7 @@ mod tests {
     fn batch() -> Batch {
         let stop = |d: f64| TrackStop { d, ..TrackStop::default() };
         let track = Arc::new(Track {
-            path: vec![[0., 0., 0.], [1000., 0., 1000.]],
+            path: vec![[0., 0., 0.], [1000., 0., 1000.]].into(),
             stops: vec![stop(0.), stop(1000.)],
             zones: vec![[0., 0., 80.], [1000., 0., 80.]],
             profile: vec![[0., 0., 0.], [1000., 0., 0.]],

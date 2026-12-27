@@ -292,7 +292,7 @@ fn the_renderer_follows_the_crowd() {
                 for (thrown, parts) in screen.parts[&(id as u64, k)].iter().enumerate() {
                     let mut at = 0;
                     for p in parts {
-                        assert!(p.instances[0] >= at && p.instances[0] < p.instances[1] && p.indices[1] <= shape.indices.len() as u32);
+                        assert!(p.instances[0] >= at && p.instances[0] < p.instances[1] && p.indices[1] <= 3 * shape.triangles() as u32);
                         at = p.instances[1];
                     }
                     assert!(at as usize <= *count && (k > 0 || thrown > 0 || at as usize == *count), "{:?}", d.material);
@@ -308,6 +308,18 @@ fn the_renderer_follows_the_crowd() {
     assert!(screen.models.iter().all(Option::is_none));
 }
 
+/// The renderer takes the meshes, and they are not kept. Asked for again they are the same.
+#[test]
+fn the_meshes_come_back_as_they_were() {
+    Cast::prepare();
+    let first = Cast::taken();
+    let again = Cast::taken();
+    assert_eq!(first.len(), 2 + LAYERS.len());
+    for ((a, told), (b, _)) in first.iter().zip(&again) {
+        assert!(!a.vertices.is_empty() && a.later.is_none() && a.indices.len() == 3 * told);
+        assert!(a == b);
+    }
+}
 /// Time this thread has spent computing, which a busy machine hardly changes.
 #[cfg(target_os = "macos")]
 fn busy() -> std::time::Duration {

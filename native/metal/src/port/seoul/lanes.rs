@@ -10,6 +10,7 @@ use super::rail_map::{BACK, rail_section, road_rise};
 use super::track_spacing::loop_station;
 use super::trunk::{trunk_edge, trunk_rise};
 use crate::js;
+use crate::samples::Samples;
 use crate::course::{Course, MARGIN, Platform, STEP, Track, TrackStop, elevation};
 use crate::lines::{Line, clamp, mix, smoothstep};
 use crate::scene::turnout::platform_reach;
@@ -22,7 +23,7 @@ pub struct Lane {
     /// 기준 선형.
     pub course: Arc<Course>,
     /// 상행 `Course`의 표본마다 `[x, z, 레일 높이, 방위각]`.
-    pub points: Vec<[f64; 4]>,
+    pub points: Samples<[f64; 4]>,
 }
 impl std::fmt::Debug for Lane {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
