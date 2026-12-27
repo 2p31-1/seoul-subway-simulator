@@ -432,7 +432,12 @@ impl Renderer {
             }
             port::Image::File(_) | port::Image::Baked(_) | port::Image::Target(_) => unreachable!("화소가 없는 이미지"),
         };
-        texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, data, look)
+        let upload = match image {
+            port::Image::Canvas(_) => texture::upload_packed,
+            // 셰이더가 값으로 읽는 표가 섞여 있다.
+            _ => texture::upload,
+        };
+        upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, data, look)
     }
 
     /// 아직 풀고 있는 사진과 미리 만들고 있는 셰이더의 수. 장면을 처음 열 때는 0이 될 때까지
@@ -477,7 +482,7 @@ impl Renderer {
                     continue;
                 }
                 let size = (pixels.width, pixels.height, pixels.half);
-                let made = texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, &pixels.data, &p.look);
+                let made = texture::upload_packed(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, &pixels.data, &p.look);
                 for t in self.native.textures.values().filter(|t| t.picture.as_ref() == Some(key)) {
                     if let Some(shown) = self.textures.get_mut(&t.id) {
                         shown.view = made.create_view(&Default::default());
@@ -979,11 +984,27 @@ impl SceneSink for Renderer {
         let Some(t) = self.native.textures.get(&texture) else {
             return;
         };
-        let Some(p) = t.picture.as_ref().and_then(|key| self.native.pictures.get(key)) else {
+        let Some((key, p)) = t.picture.as_ref().and_then(|key| Some((key, self.native.pictures.get_mut(key)?))) else {
             return;
         };
-        if let Some(made) = &p.texture {
-            texture::replace(&self.gpu.device, &self.gpu.queue, &mut self.mipper, made, &t.look, rect, pixels);
+        let Some(made) = &mut p.texture else {
+            return;
+        };
+        let plain = texture::unpack(&self.gpu.device, &self.gpu.queue, &mut self.mipper, made, &t.look);
+        let fresh = plain.is_some();
+        if let Some(plain) = plain {
+            *made = plain;
+        }
+        texture::replace(&self.gpu.device, &self.gpu.queue, &mut self.mipper, made, &t.look, rect, pixels);
+        // 고쳐 쓰는 그림은 또 고쳐 쓰므로 푼 채로 둔다.
+        if fresh {
+            let users: Vec<u32> = self.native.textures.values().filter(|t| t.picture.as_ref() == Some(key)).map(|t| t.id).collect();
+            for id in &users {
+                if let Some(shown) = self.textures.get_mut(id) {
+                    shown.view = made.create_view(&Default::default());
+                }
+            }
+            self.rebind(&users);
         }
     }
 }

@@ -672,6 +672,7 @@ impl Renderer {
         let (mut mipper, mut filters) = (Mipper::new(&device), Filters::new(&device));
         let gpu = Gpu::new(device, queue);
         mipper.gate = gpu.gate.clone();
+        mipper.packer = super::astc::Packer::new(&gpu.device);
         filters.mipper.gate = gpu.gate.clone();
         Self {
             mipper,

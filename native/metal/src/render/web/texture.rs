@@ -1,5 +1,5 @@
 //! 이미지 디코드, 텍스처 업로드, 밉맵, 샘플러. WebGL과 같은 형식과 순서를 따른다.
-use super::{gate::Gate, scn};
+use super::{astc::Packer, gate::Gate, scn};
 use std::path::Path;
 use wgpu::{self as g, util::DeviceExt};
 
@@ -215,6 +215,8 @@ impl From<&seoul_port::texture::Texture> for Look {
 
 pub struct Mipper {
     pub gate: std::sync::Arc<Gate>,
+    /// 있으면 [`upload_packed`]가 그림을 압축한다.
+    pub packer: Option<Packer>,
     module: g::ShaderModule,
     sampler: g::Sampler,
     pipelines: std::collections::HashMap<g::TextureFormat, g::RenderPipeline>,
@@ -224,6 +226,7 @@ impl Mipper {
     pub fn new(device: &g::Device) -> Self {
         Self {
             gate: Default::default(),
+            packer: None,
             module: device.create_shader_module(g::ShaderModuleDescriptor {
                 label: Some("mip"),
                 source: g::ShaderSource::Wgsl(
@@ -251,7 +254,16 @@ impl Mipper {
 
     /// 앞 단계를 선형으로 줄인다. sRGB 텍스처는 선형 공간에서 평균한다.
     pub fn generate(&mut self, device: &g::Device, encoder: &mut g::CommandEncoder, texture: &g::Texture) {
-        let format = texture.format();
+        for layer in 0..texture.depth_or_array_layers() {
+            for level in 1..texture.mip_level_count() {
+                self.reduce(device, encoder, (texture, level - 1), (texture, level), layer);
+            }
+        }
+    }
+
+    /// 한 단계를 다른 단계에 그린다. 크기가 같으면 그대로 옮긴다.
+    pub fn reduce(&mut self, device: &g::Device, encoder: &mut g::CommandEncoder, from: (&g::Texture, u32), to: (&g::Texture, u32), layer: u32) {
+        let format = to.0.format();
         let pipeline = self.pipelines.entry(format).or_insert_with(|| {
             super::gpu::firm(device, &self.gate, "mip", || device.create_render_pipeline(&g::RenderPipelineDescriptor {
                 label: Some("mip"),
@@ -275,51 +287,47 @@ impl Mipper {
                 cache: None,
             }))
         });
-        for layer in 0..texture.depth_or_array_layers() {
-            let view = |level| {
-                texture.create_view(&g::TextureViewDescriptor {
-                    dimension: Some(g::TextureViewDimension::D2),
-                    base_mip_level: level,
-                    mip_level_count: Some(1),
-                    base_array_layer: layer,
-                    array_layer_count: Some(1),
-                    ..Default::default()
-                })
-            };
-            for level in 1..texture.mip_level_count() {
-                let source = device.create_bind_group(&g::BindGroupDescriptor {
-                    label: None,
-                    layout: &pipeline.get_bind_group_layout(0),
-                    entries: &[
-                        g::BindGroupEntry {
-                            binding: 0,
-                            resource: g::BindingResource::TextureView(&view(level - 1)),
-                        },
-                        g::BindGroupEntry {
-                            binding: 1,
-                            resource: g::BindingResource::Sampler(&self.sampler),
-                        },
-                    ],
-                });
-                let out = view(level);
-                let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
-                    label: Some("mip"),
-                    color_attachments: &[Some(g::RenderPassColorAttachment {
-                        view: &out,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: g::Operations {
-                            load: g::LoadOp::Clear(g::Color::TRANSPARENT),
-                            store: g::StoreOp::Store,
-                        },
-                    })],
-                    ..Default::default()
-                });
-                pass.set_pipeline(pipeline);
-                pass.set_bind_group(0, &source, &[]);
-                pass.draw(0..3, 0..1);
-            }
-        }
+        let view = |(texture, level): (&g::Texture, u32)| {
+            texture.create_view(&g::TextureViewDescriptor {
+                dimension: Some(g::TextureViewDimension::D2),
+                base_mip_level: level,
+                mip_level_count: Some(1),
+                base_array_layer: layer,
+                array_layer_count: Some(1),
+                ..Default::default()
+            })
+        };
+        let source = device.create_bind_group(&g::BindGroupDescriptor {
+            label: None,
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[
+                g::BindGroupEntry {
+                    binding: 0,
+                    resource: g::BindingResource::TextureView(&view(from)),
+                },
+                g::BindGroupEntry {
+                    binding: 1,
+                    resource: g::BindingResource::Sampler(&self.sampler),
+                },
+            ],
+        });
+        let out = view(to);
+        let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
+            label: Some("mip"),
+            color_attachments: &[Some(g::RenderPassColorAttachment {
+                view: &out,
+                depth_slice: None,
+                resolve_target: None,
+                ops: g::Operations {
+                    load: g::LoadOp::Clear(g::Color::TRANSPARENT),
+                    store: g::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &source, &[]);
+        pass.draw(0..3, 0..1);
     }
 }
 
@@ -371,7 +379,8 @@ pub fn empty(device: &g::Device, (width, height, half): (u32, u32, bool), look: 
         usage: g::TextureUsages::TEXTURE_BINDING
             | g::TextureUsages::COPY_DST
             | g::TextureUsages::RENDER_ATTACHMENT,
-        view_formats: &[],
+        // 압축할 때 저장된 값 그대로 읽는다.
+        view_formats: if look.srgb && !half { &[g::TextureFormat::Rgba8Unorm] } else { &[] },
     })
 }
 
@@ -436,6 +445,34 @@ pub fn upload(
         mipper.gate.submit(queue, encoder);
     }
     out
+}
+
+/// 사진과 표지를 올리고 GPU에서 압축한다. 밉이 없는 것은 자주 고쳐 쓰는 화면이라 그대로 둔다.
+pub fn upload_packed(
+    device: &g::Device,
+    queue: &g::Queue,
+    mipper: &mut Mipper,
+    size: (u32, u32, bool),
+    data: &[u8],
+    look: &Look,
+) -> g::Texture {
+    let made = upload(device, queue, mipper, size, data, look);
+    match &mipper.packer {
+        Some(packer) if made.mip_level_count() > 1 => packer.pack(device, queue, &mipper.gate, made),
+        _ => made,
+    }
+}
+
+/// 압축한 그림을 고쳐 쓸 수 있게 푼다. 밉은 [`replace`]가 다시 만든다. 압축하지 않았으면 없다.
+pub fn unpack(device: &g::Device, queue: &g::Queue, mipper: &mut Mipper, texture: &g::Texture, look: &Look) -> Option<g::Texture> {
+    if !texture.format().is_compressed() {
+        return None;
+    }
+    let out = empty(device, (texture.width(), texture.height(), false), look);
+    let mut encoder = device.create_command_encoder(&Default::default());
+    mipper.reduce(device, &mut encoder, (texture, 0), (&out, 0), 0);
+    mipper.gate.submit(queue, encoder);
+    Some(out)
 }
 
 /// 압축해 둔 그림을 밉까지 그대로 올린다.
