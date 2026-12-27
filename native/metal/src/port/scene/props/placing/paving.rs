@@ -263,7 +263,7 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
         let rise = level(middle) - sill;
         let ramp = js::abs(rise) * 6.;
         let mut slopes = |line: &[[f64; 3]]| {
-            for q in shoulders(line, &earth, front) {
+            for q in shoulders(line, &earth, front, floor.steps > 0.) {
                 quad(&mut sloped, q.map(|[u, y, v]| at(u, y, v)));
             }
         };

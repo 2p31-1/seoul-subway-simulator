@@ -28,6 +28,8 @@ const LIFTED: f64 = 5.;
 const COVER: [f64; 2] = [0.04, 0.115];
 /// Length of the pieces of an apron, and of a strip of guide blocks.
 const PIECE: f64 = 1.;
+/// Behind the front of an entrance it is over the land all along from here on. An estimate.
+const PAST: f64 = 1.5;
 const BLOCK: f64 = 0.3;
 /// The guide blocks lie this far over what they are on.
 const PROUD: f64 = 0.02;
@@ -237,7 +239,14 @@ impl<'a> ExitFloor<'a> {
             (if a.raised { outer } else { base }, outer, most)
         };
         let inner = a.sill.unwrap_or(inner);
-        let y = js::min(inner + (outer - inner) * t, most);
+        let mut y = inner + (outer - inner) * t;
+        if a.sill.is_some() && a.flat.is_none() {
+            // The threshold is level with the ground before the mouth. Beside and behind an entrance
+            // on a slope the land lies higher, and it covered the apron there (exit 8 of Hanti).
+            let past = js::max(0., js::min(1., (v + self.back) / PAST));
+            y += js::max(0., self.base(x, z) - y) * past;
+        }
+        let y = js::min(y, most);
         if v > self.back + 1e-6 { js::max(y, a.rear) } else { y }
     }
     /// What people walk on: the pavement of the street, the apron or the walk.
@@ -424,6 +433,18 @@ mod tests {
                 }
             }
         }
+    }
+    /// Nor beside or behind an entrance whose threshold lies under the land there.
+    #[test]
+    fn the_land_does_not_cover_the_apron_behind_a_low_threshold() {
+        let e = entrances().next().unwrap();
+        let land = Beside(e.x + 6.);
+        let f = floor(&land, e, Some(19.));
+        for [u, y, v] in f.pieces().iter().flat_map(|p| p.corners).filter(|p| p[2] > f.apron.brink + PAST) {
+            let [x, z] = f.at(u, v);
+            assert!(y > land.ground(x, z), "{u:.2} {v:.2}: {:.3}", y - land.ground(x, z));
+        }
+        assert!(js::abs(f.sloped(0., f.apron.brink) - 19.) < 1e-9);
     }
     #[test]
     fn the_walk_climbs_to_the_street_without_a_step() {

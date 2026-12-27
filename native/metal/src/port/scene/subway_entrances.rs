@@ -391,11 +391,12 @@ fn joined(land: &(impl Land + ?Sized), e: &Entry, high: f64, y: f64) -> (Option<
     (to_street, beside)
 }
 /// 옆 보도로 나가는 길의 양옆을 둘레의 바닥까지 비탈로 메운다. `line`은 길을 따라 적은 자리와 입구 쪽, 바깥쪽 가장자리의
-/// 높이다. 사진의 출구 둘레에는 이런 턱이 없다. 비탈의 길이는 추정이고, 높은 턱은 벽으로 남긴다.
-pub(super) fn shoulders(line: &[[f64; 3]], ground: &dyn Fn(f64, f64) -> f64, front: f64) -> Vec<[[f64; 3]; 4]> {
+/// 높이다. 사진의 출구 둘레에는 이런 턱이 없다. 비탈의 길이는 추정이고, 높은 턱은 벽으로 남긴다. 입구 앞에 계단이 있으면
+/// (`stepped`) 앞쪽은 메우지 않는다. 비탈이 계단의 모서리를 덮는다(신방화 3, 이수 10).
+pub(super) fn shoulders(line: &[[f64; 3]], ground: &dyn Fn(f64, f64) -> f64, front: f64, stepped: bool) -> Vec<[[f64; 3]; 4]> {
     const HIGH: f64 = 0.8;
     let mut out = vec![];
-    for (v, way, k) in [(front, 1., 1), (front - LANDING, -1., 2)] {
+    for (v, way, k) in [(front, 1., 1), (front - LANDING, -1., 2)].into_iter().take(if stepped { 1 } else { 2 }) {
         let drop = |p: &[f64; 3]| p[k] - ground(p[0], v);
         let foot = |p: &[f64; 3]| {
             let v = v + way * js::max(0.3, js::min(2.4, drop(p) * 5.));
@@ -821,7 +822,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             // The faces of the paving look away from it, on either hand.
             let edge_of = |near: bool, from: Vector3, to: Vector3| if (side > 0.) == near { hem(to, from) } else { hem(from, to) };
             let slopes = |line: &[[f64; 3]]| {
-                for q in shoulders(line, &|u, v| ground(u, v) - y, front) {
+                for q in shoulders(line, &|u, v| ground(u, v) - y, front, stepped) {
                     pave(b, tone, q.map(|[u, h, v]| point(u, h, v)));
                 }
             };
