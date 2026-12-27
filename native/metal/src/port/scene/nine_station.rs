@@ -1182,7 +1182,12 @@ pub fn nine_station(
                     b.sweep(Mat::STRIP, from, to, &[P(x - r * 0.295, roof - 0.13), P(x - r * 0.222, roof - 0.13)], 0xfafaff, 1., 3.2);
                 }
             }
-            super::stations::k9_survey::blades(b, code, &boxes, light_x, r, roof);
+            // The blades hang lower than the box. They end short of the openings, or they
+            // would strike the head of somebody on the flights.
+            let ends = cuts.concat();
+            let short = |d: f64, by: f64| if ends.iter().any(|e| js::abs(e - d) < 0.01) { d + by } else { d };
+            let runs: Vec<_> = boxes.iter().map(|&[p, q]| [short(p, 0.6), short(q, -0.6)]).filter(|[p, q]| q - p > 0.1).collect();
+            super::stations::k9_survey::blades(b, code, &runs, light_x, r, roof);
             for d in pitches(1.5, 0.).into_iter().filter(|&d| !in_hall(d, 0.) && !cut_at(d, light_x, 0.)) {
                 b.box_(Mat::LIGHT, d, light_x, roof - 0.14, 2. * r, 0.017, 0.017, 0x75797c);
             }
