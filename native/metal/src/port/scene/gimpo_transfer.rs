@@ -105,7 +105,7 @@ fn draw_direction(ctx: &Pen, w: f64, h: f64, upper: bool, nine: bool) {
 }
 
 fn direction_sign(b: &Batch, upper: bool, nine: bool) -> Mat {
-    let name = format!("gimpo-{}{}", (if upper { "B3" } else { "B4" }), (if nine { "-9" } else { "-AREX" }));
+    let name = format!("gimpo-{}{}", (if upper { "B3" } else { "B4" }), (if nine { "-9" } else { "-airport" }));
     let key = mat(&name);
     if !b.kit.has(key) {
         b.kit.sign(&name, &Arc::new(canvas_map(960., 160., |g, w, h| draw_direction(g, w, h, upper, nine))), 1.04);
@@ -202,7 +202,7 @@ fn draw_level(ctx: &Pen, w: f64, h: f64, upper: bool) {
 }
 
 fn level_sign(b: &Batch, upper: bool, nine: bool) -> Mat {
-    let name = format!("gimpo-pillar-{}{}", (if upper { "B3" } else { "B4" }), (if nine { "-9" } else { "-AREX" }));
+    let name = format!("gimpo-pillar-{}{}", (if upper { "B3" } else { "B4" }), (if nine { "-9" } else { "-airport" }));
     let key = mat(&name);
     if !b.kit.has(key) {
         let map = if nine {

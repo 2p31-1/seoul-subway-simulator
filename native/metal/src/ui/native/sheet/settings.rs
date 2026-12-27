@@ -182,6 +182,9 @@ impl Settings<'_> {
                 ui.say(note.line(1.6).color(ink), &format!("{} {}", about.version, self.app));
             }
             ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.6)) }, &about.unofficial);
+            ui.control(Act::Privacy, true, Style { min: [Auto, Px(44.)], ..ROW.fixed() }, |ui| {
+                ui.say(Type { underline: true, ..LABEL.color(LIME) }, &about.privacy);
+            });
         });
         let wide = Style { at_column: [Place::Line(1), Place::Line(-1)], min: [Auto, Px(42.)], ..MIDDLE.round(10.).fill(LIME) };
         // Always in sight while the sheet scrolls: over its lower edge, which

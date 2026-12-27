@@ -18,6 +18,8 @@ use crate::geom::Vector3;
 use crate::js;
 use crate::lines::smoothstep;
 use crate::material::{Mat, mat};
+use crate::operators::{self, Operator};
+use std::borrow::Cow;
 use std::sync::Arc;
 
 const SANS: Stack = &["sans-serif"];
@@ -30,7 +32,8 @@ const GATES: f64 = -86.5;
 const FIVE: (&str, &str) = ("5", "#8a55b5");
 const NINE: (&str, &str) = ("9", "#b49a5e");
 const AREX: (&str, &str) = ("공항", "#1b8fd6");
-const GOLD: (&str, &str) = ("골드", "#a5834a");
+/// Without a word: `operators::badge` has the short name of that line.
+const GIMPO: (&str, &str) = ("", "#a5834a");
 const SEOHAE: (&str, &str) = ("서해", "#7fb53c");
 
 /// One field of a board: an arrow in quarter turns from "up" to the right,
@@ -39,12 +42,12 @@ struct Field {
     arrow: Option<f64>,
     lines: &'static [(&'static str, &'static str)],
     ko: &'static str,
-    en: &'static str,
+    en: Cow<'static, str>,
     /// Yellow is the way out.
     out: bool,
 }
 const fn field(arrow: f64, lines: &'static [(&'static str, &'static str)], ko: &'static str, en: &'static str) -> Field {
-    Field { arrow: Some(arrow), lines, ko, en, out: false }
+    Field { arrow: Some(arrow), lines, ko, en: Cow::Borrowed(en), out: false }
 }
 /// Boards by where the reader walks: photographs 227, 4160, 29522 and 41320.
 #[derive(Clone, Copy, PartialEq)]
@@ -71,14 +74,14 @@ pub enum Board {
     In,
 }
 const fn out(arrow: f64, ko: &'static str, en: &'static str) -> Field {
-    Field { arrow: Some(arrow), lines: &[], ko, en, out: true }
+    Field { arrow: Some(arrow), lines: &[], ko, en: Cow::Borrowed(en), out: true }
 }
 const OUT: Field = out(0., "나가는 곳", "Way Out");
 fn fields(board: Board) -> Vec<Field> {
     match board {
         Board::Up3 => vec![
             field(-1., &[AREX], "서울역 방면", "for Seoul Station"),
-            field(0., &[FIVE, GOLD, SEOHAE], "갈아타는 곳", "Transfer"),
+            field(0., &[FIVE, GIMPO, SEOHAE], "갈아타는 곳", "Transfer"),
             out(0., "나가는 곳", "Way Out"),
             field(1., &[NINE], "중앙보훈병원 방면", "for VHS Medical Center"),
         ],
@@ -91,7 +94,7 @@ fn fields(board: Board) -> Vec<Field> {
         Board::Up4 => vec![
             field(-1., &[AREX], "인천공항 방면", "for Incheon Airport"),
             field(0., &[NINE, AREX], "타는 곳 B3", "Platforms"),
-            field(0., &[FIVE, GOLD, SEOHAE], "갈아타는 곳", "Transfer"),
+            field(0., &[FIVE, GIMPO, SEOHAE], "갈아타는 곳", "Transfer"),
             field(1., &[NINE], "개화 방면", "for Gaehwa"),
         ],
         Board::East4 => vec![
@@ -116,10 +119,10 @@ fn fields(board: Board) -> Vec<Field> {
         Board::Out => vec![OUT],
         Board::In => vec![field(0., &[NINE, AREX], "타는 곳 B3 · B4", "Platforms")],
         Board::Hall => vec![
-            Field { arrow: None, lines: &[FIVE], ko: "갈아타는 곳", en: "Transfer · Line 5", out: false },
-            Field { arrow: None, lines: &[GOLD, SEOHAE], ko: "갈아타는 곳", en: "Goldline · Seohae Line", out: false },
+            Field { arrow: None, lines: &[FIVE], ko: "갈아타는 곳", en: "Transfer · Line 5".into(), out: false },
+            Field { arrow: None, lines: &[GIMPO, SEOHAE], ko: "갈아타는 곳", en: format!("{} · Seohae Line", operators::en(Operator::Gimpo)).into(), out: false },
             field(2., &[NINE, AREX], "타는 곳 B3 · B4", "Platforms"),
-            Field { arrow: None, lines: &[], ko: "나가는 곳", en: "Way Out", out: true },
+            Field { arrow: None, lines: &[], ko: "나가는 곳", en: "Way Out".into(), out: true },
         ],
     }
 }
@@ -160,7 +163,8 @@ fn draw(ctx: &Pen, w: f64, h: f64, board: Board) {
             arrow(ctx, if last { end - 44. } else { x + 44. }, h / 2., turn);
             if last { end -= 104. } else { x += 104. }
         }
-        for (name, color) in f.lines {
+        for &(name, color) in f.lines {
+            let name = if name.is_empty() { operators::badge(Operator::Gimpo) } else { name };
             ctx.set_fill_style(css(color));
             ctx.begin_path();
             ctx.arc(x + 46., h / 2., 45., 0., PI * 2.);
@@ -178,7 +182,7 @@ fn draw(ctx: &Pen, w: f64, h: f64, board: Board) {
         ctx.set_font(Font::new(SANS, 700, 60.));
         ctx.fill_text(f.ko, x + 8., 66., end - x - 8.);
         ctx.set_font(Font::new(SANS, 400, 34.));
-        ctx.fill_text(f.en, x + 8., 130., end - x - 8.);
+        ctx.fill_text(&f.en, x + 8., 130., end - x - 8.);
         if i > 0 {
             ctx.set_fill_style(css("#5a5e66"));
             ctx.fill_rect(left - 2., 30., 4., h - 60.);

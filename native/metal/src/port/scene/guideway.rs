@@ -1,5 +1,6 @@
 //! `src/scene/guideway.ts`.
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep};
+use super::stations::everline::twin_hole;
 use super::stations::everline_yard::{crossovers, depot_triangle, walkway_runs};
 use super::stations::maglev_switch::clear_of_switch;
 use super::turnout::{Axis, rail_centre};
@@ -213,12 +214,29 @@ pub fn guideway_deck(b: &Batch, a: f64, z: f64, axis: Axis, second: bool) {
         return;
     }
     let mid = |d: f64| gap_at(&b.course, d) / 2.;
+    // The stairs and the belts of the island there go down through the slab and the walkway.
+    let hole = twin_hole(&b.course, a, z);
+    let beside = |p: f64, q: f64| {
+        let parts = hole.map_or(vec![[p, q]], |([u, v], _)| vec![[p, js::min(q, u)], [js::max(p, v), q]]);
+        parts.into_iter().filter(|[p, q]| q - p > 0.01)
+    };
     // At Giheung the tracks part around the island. The slab fills the
     // space between them and the walkway follows its centre.
     if gap_at(&b.course, a) > 4.3 || gap_at(&b.course, z) > 4.3 {
         let fill = |d: f64| js::max(0.1, mid(d) - 1.7);
-        let o = Sweep { shift: Some(&mid), stretch: Some(&fill), ..Sweep::default() };
-        b.sweep_with(Mat::CEMENT, a, z, &[P(-1., -0.31), P(1., -0.31)], 0xc4cad2, 2.4, 2.5, o);
+        let lay = |p: f64, q: f64, shift: Axis, stretch: Axis| {
+            let o = Sweep { shift: Some(shift), stretch: Some(stretch), ..Sweep::default() };
+            b.sweep_with(Mat::CEMENT, p, q, &[P(-1., -0.31), P(1., -0.31)], 0xc4cad2, 2.4, 2.5, o);
+        };
+        for [p, q] in beside(a, z) {
+            lay(p, q, &mid, &fill);
+        }
+        if let Some(([u, v], half)) = hole {
+            let strip = |d: f64| js::max(0.05, (fill(d) - half) / 2.);
+            for s in [-1., 1.] {
+                lay(u, v, &|d| mid(d) + s * (half + strip(d)), &strip);
+            }
+        }
     }
     let walkway = [P3(-0.36, -0.31, 0.6), P(-0.36, 0.5), P(0.36, 0.5), P3(0.36, -0.31, 0.6)];
     // The coaches need more room on a bend, where the walkway gets narrower
@@ -230,7 +248,7 @@ pub fn guideway_deck(b: &Batch, a: f64, z: f64, axis: Axis, second: bool) {
     let half = |d: f64| js::min(0.36, js::max(0.1, mid(d) - c.line.train.width / 2. - 0.045 - sweep * bend(d)));
     let wide = |d: f64| half(d) / 0.36;
     let along = || Sweep { shift: Some(&mid), stretch: Some(&wide), ..Sweep::default() };
-    for [p, q] in walkway_runs(&b.course, a, z) {
+    for [p, q] in walkway_runs(&b.course, a, z).into_iter().flat_map(|[p, q]| beside(p, q)) {
         b.sweep_with(Mat::CEMENT, p, q, &walkway, 0xc6ccd0, 2., 2.5, along());
         for d in [p, q] {
             if d > a && d < z {
