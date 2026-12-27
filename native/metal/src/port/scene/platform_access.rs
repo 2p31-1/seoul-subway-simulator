@@ -116,7 +116,15 @@ impl Face {
 /// platform between two edges. Both see the same boards.
 pub fn served(c: &Course, st: &Platform, left: f64, right: f64) -> bool {
     let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
-    let s = if same_side(c, st) { st.side } else { -st.side };
+    let s = if st.siding.as_deref() == Some("beside") {
+        // The island lies between the two roads out, and the platform back beyond its own road,
+        // whichever side the doors of this train are on (Uijeongbu, Kwangwoon University, Byeongjeom).
+        1.
+    } else if same_side(c, st) {
+        st.side
+    } else {
+        -st.side
+    };
     near || Face { x: gap_at(c, st.d) + s * st.edge, s }.on(left, right)
 }
 /// Whether the train of the player stops at a platform between two edges.
