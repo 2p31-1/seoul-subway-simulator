@@ -250,7 +250,7 @@
  "미아/1": {"steps":2},
  "미아/3": {"pole":"black","side":"left","steps":2},
  "미아/7": {"steps":1},
- "미아사거리/1": {"steps":1,"mouth":"ese"},
+ "미아사거리/1": {"steps":1,"mouth":"ee"},
  "진접/2": {"mouth":"ee"},
  "미아사거리/2": {"steps":2},
  "미아사거리/3": {"steps":2},
