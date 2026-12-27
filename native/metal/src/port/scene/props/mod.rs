@@ -16,6 +16,7 @@ pub use monitor::{Split, cctv, update_cctv};
 pub mod alley;
 pub mod belongings;
 pub mod board_kr;
+pub mod priority_models_kr;
 pub mod facade;
 pub mod fittings_kr;
 pub mod form;
