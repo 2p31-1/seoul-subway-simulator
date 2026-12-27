@@ -794,7 +794,7 @@ impl Gpu {
 /// 파이프라인을 만든다. Metal의 컴파일러는 앱 밖의 프로세스라 메모리가 모자라면 멈출 수 있고, 그러면
 /// 멀쩡한 셰이더도 실패한다. wgpu는 이 오류를 패닉으로 바꾸므로 여기서 받아 몇 번 더 만들어 본다.
 /// 앱이 화면에 없는 동안은 컴파일러도 멈출 수 있어, 만들기 전마다 앱이 돌아오기를 기다린다.
-pub fn firm(device: &g::Device, gate: &super::gate::Gate, label: &str, make: impl Fn() -> g::RenderPipeline) -> g::RenderPipeline {
+pub fn firm<T>(device: &g::Device, gate: &super::gate::Gate, label: &str, make: impl Fn() -> T) -> T {
     let make = || {
         gate.wait();
         let scope = device.push_error_scope(g::ErrorFilter::Internal);

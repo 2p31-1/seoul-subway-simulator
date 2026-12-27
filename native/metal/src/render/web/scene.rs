@@ -2439,6 +2439,7 @@ impl Renderer {
         }
         self.sync_surfaces();
         self.receive_photos(false);
+        self.pack_next();
         self.fold_on();
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         self.gpu.clock.begin(&mut encoder, self.gpu.profiler.is_some());
