@@ -4,6 +4,7 @@
 use super::super::shared_ground::courses;
 use super::PLACED;
 use super::clear::{Drawn, drawn};
+use super::under::{beside_board, things};
 use crate::course::Course;
 use crate::js;
 use crate::lines::Network;
@@ -110,8 +111,6 @@ fn the_islands_of_wangsimni_lie_side_by_side() {
 /// both directions see one model, so the boards of the other direction are none.
 #[test]
 fn things_beside_a_name_board_have_one() {
-    /// From the end of the board to the middle of the thing.
-    const REACH: f64 = 1.6;
     // Those of Line 4 that are listed without metres.
     const CODES: [&str; 10] = ["405", "406", "413", "415", "416", "418", "420", "427", "432", "435"];
     if WEB_LOOK {
@@ -142,7 +141,8 @@ fn things_beside_a_name_board_have_one() {
             if off.is_finite() {
                 looked += 1;
             }
-            if off.is_finite() && off > REACH {
+            let reach = things("K4", code).iter().find(|(thing, _)| thing.name() == t.0).map_or(1.6, |&(thing, _)| beside_board(thing));
+            if off.is_finite() && off > reach {
                 wrong.push(format!("{code} {} at {:+.1}: {off:.2} m from a name board", t.0, t.1 - model.st.d));
             }
         }

@@ -529,13 +529,13 @@ pub(crate) fn along(c: &Course, st: &Platform, [left, right]: [f64; 2], fence: f
     } else {
         -1.
     };
-    if borrowed(c, st) { -way } else { way }
+    if borrowed(c, &st.stop.code) { -way } else { way }
 }
 /// Digital Media City and Korea Aerospace University: the trains for Seoul
 /// Station share an island with those the other way on the Gyeongui-Jungang
 /// line, whose count it keeps.
-fn borrowed(c: &Course, st: &Platform) -> bool {
-    !bare() && c.line.code == "KcS" && matches!(&*st.stop.code, "K316" | "K318")
+fn borrowed(c: &Course, stop: &str) -> bool {
+    !bare() && c.line.code == "KcS" && matches!(stop, "K316" | "K318")
 }
 /// Which way the metres of the tables run along the course. A row is counted along
 /// the first course of the line it is listed under. The trains to Imjingang leave
@@ -558,7 +558,7 @@ fn fit_of(c: &Course, stop: &str) -> Option<Fit> {
 /// first one if it lies between the two. The seats look there. `along` is that
 /// of the function above.
 pub(crate) fn away(c: &Course, st: &Platform, [left, right]: [f64; 2], along: f64) -> f64 {
-    let flip = if borrowed(c, st) { -1. } else { 1. };
+    let flip = if borrowed(c, &st.stop.code) { -1. } else { 1. };
     let near = if along * flip > 0. { left } else { gap_at(c, st.d) - right };
     let side = if near > 0. { 1. } else { -1. };
     if along > 0. { side } else { -side }

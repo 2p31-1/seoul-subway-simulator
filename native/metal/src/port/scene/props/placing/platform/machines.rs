@@ -164,17 +164,16 @@ pub(crate) fn front(b: &Batch, [d, x]: [f64; 2], f: f64, s: f64, kind: u32, colo
 
 #[cfg(test)]
 mod tests {
-    use super::super::clear::{Drawn, bars, drawn};
+    use super::super::clear::{Drawn, bars, drawn, facing};
     use super::super::lamps::CUPS;
     use super::super::more::STORE;
-    use super::super::seated::triangles_of;
     use super::super::{PLACED, ahead, island_vendors, vending, vendors};
     use super::*;
     use crate::course::Course;
     use crate::geom::Vector3;
     use crate::js;
     use crate::material::{Surfaces, WEB_LOOK};
-    use crate::model::Model;
+    use crate::model::{Draw, Model, Shape};
     use crate::scene::geometry::BoxCall;
     use crate::scene::station::Station;
     use crate::scene::turnout::platform_end;
@@ -269,9 +268,14 @@ mod tests {
             vendors(&b, c.stations[3].d, 0., 1., 1., &[kind | 0xb4b8bb], false);
             let model = b.finish();
             let count = |near: Option<f64>| {
-                let mut n = 0;
-                triangles_of(&model, |draw| draw.range.as_ref().map(|r| r.near) == near, |_, _| n += 1);
-                n
+                // `triangles_of` leaves out what is seen from further off alone.
+                let own = model.draws.iter().filter(|draw| draw.range.as_ref().map(|r| r.near) == near);
+                let count = |draw: &Draw| {
+                    let Shape::Standard(shape) = &draw.shape else { return 0 };
+                    let corners = if shape.indices.is_empty() { shape.vertices.len() } else { shape.indices.len() };
+                    corners / 3 * draw.instances.len().max(1)
+                };
+                own.map(count).sum::<usize>()
             };
             let [always, near, mid] = [None, Some(0.), Some(25.)].map(count);
             assert!(always > 0 && always <= 100, "{kind:x}: {always} always");
@@ -355,6 +359,8 @@ mod tests {
         let db = data();
         let net = seoul_network(&db);
         let kit = Surfaces::open();
+        // The app has the trees before any station (`Grounds::new`).
+        crate::scene::seoul_facades::load_seoul_trees(&kit);
         let near = |a: f64, b: f64| js::abs(a - b) < 0.001;
         let (mut wrong, mut seen) = (BTreeSet::new(), BTreeSet::new());
         for line in ["K1", "K1S", "Kc", "KcS", "KcN", "Kd", "Kf", "K4"] {
@@ -384,8 +390,8 @@ mod tests {
                             bad(format!("two within {:.2} m", p[1].d - p[0].d));
                         }
                         // The side they face, by the shallow parts on the front.
-                        let front = boxes.iter().find(|b| js::abs(b.d - d) < 3. && near(b.w, 0.02) && near(js::abs(b.x - x), DEEP + 0.005));
-                        let Some(s) = front.map(|b| js::sign(b.x - x)) else {
+                        let front = facing(&boxes, d, x);
+                        let Some(s) = front else {
                             bad("no front".into());
                             continue;
                         };

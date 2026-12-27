@@ -43,8 +43,8 @@ pub fn machines(b: &Batch, code: &str, [d, along]: [f64; 2], x: f64, f: f64, s: 
         litter_basket(b, d + along * o, x, f, clear);
     }
 }
-/// Litter baskets beside the machines of Geumchon (40401), Munsan (36942) and
-/// Sinchon (38281). `mid` is the middle of the row, whose back is on side `s`, and
+/// Litter baskets beside the machines of Geumchon (40401) and Munsan (36942). That of Sinchon
+/// (38281) is in `by_walls.rs`. `mid` is the middle of the row, whose back is on side `s`, and
 /// `along` the way the bays are counted. Their places are estimates.
 pub fn baskets(b: &Batch, code: &str, [mid, along]: [f64; 2], x: f64, s: f64, f: f64) {
     if !here(&b.course.line.code) {
@@ -56,7 +56,6 @@ pub fn baskets(b: &Batch, code: &str, [mid, along]: [f64; 2], x: f64, s: f64, f:
             litter_basket(b, mid - along * 1.75, x, f, true);
             litter_basket(b, mid - along * 2.3, x, f, false);
         }
-        "P314" => litter_basket(b, mid + along * 1.75, x, f, true),
         _ => {}
     }
 }

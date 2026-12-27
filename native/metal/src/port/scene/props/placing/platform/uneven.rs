@@ -15,11 +15,13 @@ use super::super::unlike::mixed;
 use super::*;
 use crate::js;
 
-/// The side of the tracks that a platform is on as the ground has it, 0 between them.
-fn side(b: &Batch, d: f64, x: f64) -> f64 {
+/// The side of the tracks that a platform is on as the ground has it, 0 between them. An
+/// island that is counted along another line is on the side it has there.
+fn side(b: &Batch, stop: &str, d: f64, x: f64) -> f64 {
     let c = &b.course;
     let off = x - gap_at(c, d) / 2.;
-    if js::abs(off) < 3. { 0. } else { js::sign(off) * c.dir * b.layout_sign(d) }
+    let turn = if borrowed(c, stop) { -1. } else { 1. };
+    if js::abs(off) < 3. { 0. } else { js::sign(off) * c.dir * b.layout_sign(d) * turn }
 }
 fn seed(stop: &str, side: f64, n: f64) -> u32 {
     let name = stop.bytes().fold(11u32, |n, b| n.wrapping_mul(31).wrapping_add(b.into()));
@@ -38,7 +40,7 @@ pub(crate) fn basket(b: &Batch, stop: &str, n: f64, [d, x]: [f64; 2], f: f64, aw
     if WEB_LOOK {
         return litter_basket(b, d, x, f, clear);
     }
-    let [right, out, turn] = stance(seed(stop, side(b, d, x), n), n);
+    let [right, out, turn] = stance(seed(stop, side(b, stop, d, x), n), n);
     // To the right of somebody who looks down the line, whichever way the train runs.
     let across = b.course.dir * b.layout_sign(d);
     let (d, x) = if away == 0. { (d, x) } else { (d + away * out, x + across * right) };
@@ -67,7 +69,7 @@ pub(crate) fn seat(b: &Batch, stop: &str, n: f64, [d, x]: [f64; 2], way: f64, ro
     if WEB_LOOK {
         return (d, 255);
     }
-    let own = seed(stop, side(b, d, x), n);
+    let own = seed(stop, side(b, stop, d, x), n);
     let off = js::max(-room[0], js::min(room[1], shift(own)));
     (d + way * off, js::round(255. * (0.86 + 0.14 * share(own, 104))) as u32)
 }
@@ -96,7 +98,7 @@ pub(crate) struct Place {
 }
 /// The `j`th place of the bed `k` beside the platform at `x`.
 pub(crate) fn place(b: &Batch, d: f64, x: f64, k: f64, j: f64) -> Place {
-    let own = seed("211-2", side(b, d, x), k * 100. + j);
+    let own = seed("211-2", side(b, "211-2", d, x), k * 100. + j);
     let of = |salt: u32, low: f64, high: f64| low + share(own, salt) * (high - low);
     let grey = js::round(255. * of(98, 0.8, 1.)) as u32;
     Place {

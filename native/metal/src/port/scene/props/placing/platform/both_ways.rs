@@ -206,6 +206,8 @@ fn nothing_is_sold_before_the_stairs_of_a_hall() {
     let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
     let net = seoul_network(&db);
     let kit = Surfaces::open();
+    // The app has the trees before any station (`Grounds::new`).
+    crate::scene::seoul_facades::load_seoul_trees(&kit);
     let mut nearest: BTreeMap<String, f64> = BTreeMap::new();
     let mut asked = BTreeSet::new();
     let mut unasked = BTreeSet::new();

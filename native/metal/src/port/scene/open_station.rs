@@ -2714,7 +2714,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 fittings::wall_basket(b, &st.stop.code, mid + count * 1.7, if fence < 0. { left } else { right }, fence, f);
             }
             if fence != 0. && i == 4. {
-                fittings::by_walls::against(b, &st.stop.code, mid, if fence < 0. { left } else { right }, fence, f, count);
+                fittings::by_walls::against(b, &st.stop.code, [mid, pitch], if fence < 0. { left } else { right }, fence, f, count);
             }
             // One bay for the shop, the next free one for the machines.
             if !shopped && i % 6. == 5. && js::abs(mid - access) > 13. && w > 5. {

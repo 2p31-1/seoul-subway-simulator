@@ -20,15 +20,19 @@ fn bottle(line: &str, stop: &str) -> Option<Bottle> {
 }
 /// From the brown column of Soraepogu to the case after it, an estimate from #39005.
 const PAST: f64 = 2.2;
-/// `d` is the middle of a bay, `wall` the outer edge of the platform, `s` the
-/// side it is on and `along` the way the bays are counted.
-pub(crate) fn against(b: &Batch, stop: &str, d: f64, wall: f64, s: f64, floor: f64, along: f64) {
+/// From a pier of Obin to the extinguisher after it. The seat of the bay stands at the same
+/// wall and ends 0.6 m before the pier (`seats::room`).
+const PIER: f64 = 0.5;
+/// `d` is the middle of a bay of the length `bay`, `wall` the outer edge of the platform, `s`
+/// the side it is on and `along` the way the bays are counted.
+pub(crate) fn against(b: &Batch, stop: &str, [d, bay]: [f64; 2], wall: f64, s: f64, floor: f64, along: f64) {
     if bare() {
         return;
     }
     let line = &b.course.line.code;
     if let Some(Bottle { out, plate }) = bottle(line, stop) {
         let x = wall - s * out;
+        let d = if stop == "K134" { d - along * (bay / 2. - PIER) } else { d };
         placed("wall bottle", d, x);
         extinguisher(b, d, x, floor, -s);
         if let Some(face) = plate {

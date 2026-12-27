@@ -135,9 +135,11 @@ pub(super) fn bars(b: &BoxCall, [d0, d1]: [f64; 2], [x0, x1]: [f64; 2], floor: f
 fn machine(b: &BoxCall) -> bool {
     near(b.w, 0.78) && near(b.h, 1.84) && near(b.l, 1.14) || near(b.w, 1.68) && near(b.h, 2.04) && near(b.l, 0.04)
 }
-/// The side a row of machines at `d` faces, by the shallow front of one of them.
-fn facing(boxes: &[BoxCall], d: f64, x: f64) -> Option<f64> {
-    boxes.iter().find(|b| js::abs(b.d - d) < 3. && near(b.w, 0.02) && near(js::abs(b.x - x), 0.395)).map(|b| js::sign(b.x - x))
+/// The side a row of machines at `d` faces, by the shallow front of one of them. The black
+/// fronts, with bottles on spirals or pictures of cups, are a little thinner than the others.
+pub(super) fn facing(boxes: &[BoxCall], d: f64, x: f64) -> Option<f64> {
+    let front = |b: &&BoxCall| [[0.02, 0.395], [0.016, 0.394]].iter().any(|[w, out]| near(b.w, *w) && near(js::abs(b.x - x), *out));
+    boxes.iter().filter(|b| js::abs(b.d - d) < 3.).find(front).map(|b| js::sign(b.x - x))
 }
 /// What a box is a part of, if it stands on the floor of an island.
 fn named(b: &BoxCall) -> Option<&'static str> {

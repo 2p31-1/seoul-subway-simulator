@@ -319,11 +319,13 @@ mod tests {
             let (plan, tracks) = departure(&db, "K8", start, dir, None, None);
             let c = Arc::new(Course::new(&plan.line, dir, &tracks));
             let st = c.stations.iter().find(|st| &*st.stop.code == "821").unwrap();
-            let next = c.stations.iter().find(|st| &*st.stop.code == "822").unwrap();
             PLACED.with_borrow_mut(Vec::clear);
             drop(clear::drawn());
             drop(Station::new(&c, &kit, st, &net));
             let model = clear::drawn().unwrap();
+            // The trains back may be shown the model of the first course, noted in its distances.
+            let (c, st, dir) = (model.c.clone(), &model.st, model.c.dir);
+            let next = c.stations.iter().find(|st| &*st.stop.code == "822").unwrap();
             let list: Vec<_> = model.things.iter().filter(|p| p.0 == "metro end").collect();
             assert_eq!(list.len(), 1, "{dir:+}");
             let (d, x) = (list[0].1, list[0].2);

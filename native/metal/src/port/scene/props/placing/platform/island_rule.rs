@@ -108,7 +108,8 @@ mod tests {
     }
     /// Kinds of the machines and cupboards of the tables, told as in `under_row.rs` by a part of
     /// the front that no other kind has: its width and height.
-    const FRONTS: [(&str, [f64; 2]); 4] = [("drinks", [0.74, 0.98]), ("store", [0.92, 0.5]), ("coffee", [0.17, 0.86]), ("snacks", [0.78, 1.27])];
+    /// The dark green drink machines have one black front with spirals behind a tall pane.
+    const FRONTS: [(&str, [f64; 2]); 5] = [("drinks", [0.74, 0.98]), ("drinks", [1.11, 1.78]), ("store", [0.92, 0.5]), ("coffee", [0.17, 0.86]), ("snacks", [0.78, 1.27])];
     fn kind(paint: u32) -> &'static str {
         match paint >> 24 {
             0 => "drinks",
@@ -219,6 +220,10 @@ mod tests {
                     for &(name, [d, x], [long, deep]) in &stands {
                         let u = d - own.d;
                         let Some([left, right]) = on(x) else {
+                            // The second platform of Saejeol is a side one, with benches of its own.
+                            if model.floors.iter().any(|[left, right]| x > *left && x < *right) {
+                                continue;
+                            }
                             bad(format!("{name} at {u:.1} is on no island"));
                             continue;
                         };

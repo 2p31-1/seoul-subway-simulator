@@ -130,7 +130,8 @@ impl Side<'_> {
         }
         // The telephone on a post of its own (7403, 2401, 18838, 53860).
         match stop {
-            "Y113" | "Y116" | "Y117" | "Y119" => self.post(self.at(-away - 1.15)),
+            // Between the red bottle beside the cabinet and the timber seat.
+            "Y113" | "Y116" | "Y117" | "Y119" => self.post(self.at(-away - 1.19)),
             // A pale bin with its lid open at the side of the cabinet (53859).
             "Y120" => {
                 let (d, x, f) = (self.at(-away - 1.2), self.x(0.62), self.f);
@@ -292,7 +293,8 @@ impl Side<'_> {
             });
         }
         for i in [6., 14.] {
-            self.bottle(self.at(half * (i / 10. - 1.) + bay / 2. + 1.6), 0.58);
+            // Past the granite foot of the two benches, which ends 2.24 m from the middle of the bay.
+            self.bottle(self.at(half * (i / 10. - 1.) + bay / 2. + 2.45), 0.58);
         }
     }
 }

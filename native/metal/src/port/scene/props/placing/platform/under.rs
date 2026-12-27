@@ -496,6 +496,11 @@ fn beside(taken: &[[f64; 2]], boards: &[f64], half: f64, least: f64, room: f64) 
         })
         .collect()
 }
+/// From the end of a board to the middle of what stands beside it, at most. A row of machines
+/// is as near with its end as a single one.
+pub(super) fn beside_board(thing: Thing) -> f64 {
+    js::max(1.6, thing.half() + 0.95)
+}
 /// Whether there is a pilaster in every joint of the wall, as at Euljiro 4-ga.
 fn pilasters(line: &str, stop: &str) -> bool {
     [0.5, 1.5].iter().all(|n| stands_out(line, stop, 1., n * BAY) > 0.)
@@ -538,8 +543,6 @@ fn settle(
     list: &[(Thing, f64)],
     open: &dyn Fn(f64, f64) -> bool,
 ) -> Vec<(Thing, f64)> {
-    /// From the end of a board to the middle of what stands beside it.
-    const BESIDE: f64 = 1.6;
     // Every other board of these has lamps and a hydrant beside it.
     let late = matches!(line, "K5" | "K5M" | "K6" | "K7" | "K8");
     let least = nearest(line, stop);
@@ -574,7 +577,7 @@ fn settle(
             let site = drawn(if pairs.is_empty() { all.clone() } else { pairs });
             // Where trains of both directions see one model, a chart of the other direction
             // may keep it too far from a narrow board. Then it goes to the nearest other one.
-            let close = |site: &Site| two || late || js::abs(site.u - site.board) - sides.board / 2. <= BESIDE;
+            let close = |site: &Site| two || late || js::abs(site.u - site.board) - sides.board / 2. <= beside_board(thing);
             match site {
                 Some(far) if !close(&far) => {
                     all.into_iter().filter(close).min_by(|p, q| js::abs(p.u - far.u).total_cmp(&js::abs(q.u - far.u))).or(site)
