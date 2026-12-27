@@ -3,7 +3,7 @@ use super::props::{board_kr::banded_plate, mast_kr::Mast, placing::{blue_headed,
 use super::yard_joins::with_joins;
 use super::bridges::{cheongdam_roof_end, spans};
 use super::daebang::under_the_slab;
-use super::catenary_types::{SupportType, arms_from_masts, feeder_height, k_line, pair_portals, platform_columns, single_masts, support_type, tube_portal};
+use super::catenary_types::{SupportType, arms_from_masts, feeder_height, feeders_together, k_line, pair_portals, platform_columns, single_masts, support_type, tube_portal};
 use super::geometry::Batch;
 use super::gyeongbu_masts::{drop_posts, seoul_portals, tall_beams};
 use super::gyeongwon_yard::spur_beside;
@@ -209,6 +209,8 @@ fn attachment(c: &Course, d: f64, axis: f64) -> Attachment {
     let kind = support_type(c, d);
     let reach = match kind {
         SupportType::Airport | SupportType::Tube => 1.36,
+        // 약 4 m 떨어진 두 선로의 급전선이 0.8 m 사이로 모인다.
+        SupportType::Lattice if feeders_together(c, d) => 1.6,
         SupportType::Concrete | SupportType::Lattice => 1.17,
         _ => 0.51,
     };
@@ -993,7 +995,8 @@ pub(super) fn double_cantilever(b: &Batch, d: f64, left: f64, right: f64, level:
 // the insulated feeders above the beam, not between the two running wires.
 fn feeder_frame(b: &Batch, d: f64, axes: &[f64], chord: f64) {
     let points: Vec<Overhead> = axes.iter().map(|&x| overhead(&b.course, d, x)).collect();
-    let (lo, hi) = (points[0].feed - 0.58, points[points.len() - 1].feed + 0.58);
+    let spare = if feeders_together(&b.course, d) { 0.27 } else { 0.58 };
+    let (lo, hi) = (points[0].feed - spare, points[points.len() - 1].feed + spare);
     let top = points[0].height + 0.67;
     for x in [lo, hi] {
         b.box_(Mat::BASE, d, x, chord, 0.197, 0.099, 0.48, SHADE);

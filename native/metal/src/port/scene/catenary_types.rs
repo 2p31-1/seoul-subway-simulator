@@ -270,6 +270,11 @@ fn raised_feeders(c: &Course, d: f64) -> bool {
     let line = c.line.code.get(..2).unwrap_or("");
     matches!((line, &*c.nearest(d).stop.code), ("K2", "211-1" | "211-2" | "231") | ("K3", "319") | ("K4", "431") | ("K7", "710"))
 }
+/// 두 선로의 급전선이 내린 기둥 위의 좁은 틀 하나에 함께 걸리는 곳. 지축(55385)의 틀은 약 1.3 m다. 도봉산(28240)과
+/// 동작(47223)에서는 선로마다 틀이 하나씩이다.
+pub(super) fn feeders_together(c: &Course, d: f64) -> bool {
+    LACED && !WEB_LOOK && matches!(c.line.code.get(..2), Some("K2" | "K3")) && raised_feeders(c, d)
+}
 /// 문형인데도 팔이 양쪽 기둥에서 나오는 곳: 당산(177)과 동작(47223).
 pub(super) fn arms_from_masts(c: &Course, d: f64) -> bool {
     !WEB_LOOK && matches!((&*c.line.code, &*c.nearest(d).stop.code), ("K2", "237" | "238") | ("K4", "431"))
