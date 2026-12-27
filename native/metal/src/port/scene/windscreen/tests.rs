@@ -153,3 +153,31 @@ fn a_step_of_the_glass() {
     }
     eprintln!("{:?} a frame, {:?} cells", from.elapsed() / 600, s.pane.size);
 }
+/// Where a parked blade lies, as the photographs are read: heights as shares
+/// of the glass above its lower edge there, and how far it leans from level.
+/// x is that of the picture from outside, from the left edge (0) to the right.
+fn rests(pane: &Pane, arms: &Arms) -> Vec<[f64; 5]> {
+    let across = |x: f64| {
+        let on: Vec<f64> = (0..400).map(|i| pane.origin[1] + f64::from(i) * CELL).filter(|y| pane.clear([x, *y])).collect();
+        (!on.is_empty()).then(|| [on[0], on[on.len() - 1]])
+    };
+    let xs: Vec<f64> = (0..400).map(|i| pane.origin[0] + f64::from(i) * CELL).filter(|x| across(*x).is_some()).collect();
+    let [left, right] = [xs[xs.len() - 1], xs[0]];
+    let [low, high] = across((left + right) / 2.).or_else(|| across(left * 0.5)).expect("glass");
+    let share = |p: P| [(p[0] - left) / (right - left), (p[1] - low) / (high - low)];
+    arms.blades(0.)
+        .map(|[a, b]| {
+            let ([ax, ay], [bx, by]) = (share(a), share(b));
+            [ax, ay, bx, by, (b[1] - a[1]).atan2((b[0] - a[0]).abs()).to_degrees()]
+        })
+        .collect()
+}
+
+#[test]
+fn blades_rest_where_photographs_show_them() {
+    for (code, pane, arms) in leads() {
+        for [ax, ay, bx, by, lean] in rests(&pane, &arms) {
+            eprintln!("rest {code:4} ({ax:.2}, {ay:.2}) to ({bx:.2}, {by:.2}) lean {lean:.0}");
+        }
+    }
+}
