@@ -3226,7 +3226,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             }
         }
     }
-    for (i, &ad) in labels.ads[1..3].iter().enumerate().filter(|_| rail.is_none() && !paint.leaning && !sillim) {
+    let broad = nine_wells::broad_ad(b, id, hall);
+    for (i, &ad) in labels.ads[1..3].iter().enumerate().filter(|_| rail.is_none() && !paint.leaning && !sillim && !broad) {
         board(gate - 3.4 - i as f64 * 2.1, 1., ad, 1.5, 1.5);
     }
     let up = y + hall.climb() * RISER;

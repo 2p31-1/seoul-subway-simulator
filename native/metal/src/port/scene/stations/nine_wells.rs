@@ -4,12 +4,15 @@
 //! whole walls, or behind glass between steel posts on a granite kerb. Bright
 //! tubes follow the steps down the wall, or short lamps come down it in stages.
 //! Heights are read against the panels of the walls and the handrails.
+use crate::canvas::{Align, Baseline, Font, Pen, css};
 use crate::geom::{Color, Shade};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::{Flight, Hall, RISER};
 use crate::scene::geometry::{Batch, HALF, P, P3, PI, WHITE};
+use crate::scene::korean_signs::station_font;
 use crate::scene::platform_finish::{PAVING, PAVING_PITCH};
+use crate::scene::stations::hall_fittings::print;
 
 /// Drop of the flights for a metre along the hall.
 const FALL: f64 = RISER / 0.292;
@@ -108,7 +111,14 @@ pub fn wells(b: &Batch, id: &str, hall: &Hall, wells: &[[f64; 2]], holes: &[[f64
                     across(b, look.key, mouth, [js::min(x, out), js::max(x, out)], [y, look.top], look.color, look.pitch);
                     foot(b, mouth + e * 0.01, [js::min(x, out), js::max(x, out)], y, look);
                     if block > 1.2 {
-                        screen(b, mouth, e, out, s, js::min(block, 2.6), y, look, ads.get(shown % ads.len().max(1)).copied());
+                        // The train of 32401, and upright sheets in 32363 and 32347.
+                        let wide = js::min(block, 2.6);
+                        let ad = if id == "908" {
+                            Some((print(b, "nine-ad-train", 1024., 568., 1.15, train_sheet), [wide - 0.3, (wide - 0.3) * 568. / 1024.]))
+                        } else {
+                            ads.get(shown % ads.len().max(1)).map(|&key| (key, [js::min(1.5, wide - 0.3); 2]))
+                        };
+                        screen(b, mouth, e, out, s, wide, y, look, ad);
                         shown += 1;
                     }
                 } else {
@@ -156,7 +166,7 @@ fn wall(b: &Batch, [u, v]: [f64; 2], x: f64, s: f64, y: f64, look: &Finish) {
 /// advertisement: 32401, 32363 and 32347. How far it reaches is an estimate that
 /// keeps the columns free.
 #[allow(clippy::too_many_arguments)]
-fn screen(b: &Batch, mouth: f64, e: f64, from: f64, s: f64, wide: f64, y: f64, look: &Finish, ad: Option<Mat>) {
+fn screen(b: &Batch, mouth: f64, e: f64, from: f64, s: f64, wide: f64, y: f64, look: &Finish, ad: Option<(Mat, [f64; 2])>) {
     let to = from + s * wide;
     let span = [js::min(from, to), js::max(from, to)];
     let back = mouth - e * 0.6;
@@ -168,10 +178,10 @@ fn screen(b: &Batch, mouth: f64, e: f64, from: f64, s: f64, wide: f64, y: f64, l
     b.sweep(look.key, p, q, &[P(to, y), P(to, look.top)], look.color, look.pitch, 3.2);
     b.sweep(Mat::BASE, p, q, &[P(to + s * 0.012, y), P(to + s * 0.012, y + 0.13)], look.foot, 1., 3.2);
     b.sweep(PAVING, p, q, &[P(to + s * 0.008, y + 0.13), P(to + s * 0.008, y + DADO_TOP)], DADO, PAVING_PITCH, 3.2);
-    if let Some(ad) = ad {
-        let (side, mid) = (js::min(1.5, wide - 0.3), (from + to) / 2.);
-        b.box_(Mat::RUBBER, mouth + e * 0.05, mid, y + 1.56, side + 0.1, side + 0.1, 0.1, 0x3b3c3e);
-        b.face(ad, mouth + e * 0.112, mid, y + 1.56, side, side, if e > 0. { PI } else { 0. }, WHITE, 0.);
+    if let Some((ad, [long, high])) = ad {
+        let mid = (from + to) / 2.;
+        b.box_(Mat::RUBBER, mouth + e * 0.05, mid, y + 1.62, long + 0.1, high + 0.1, 0.1, 0x3b3c3e);
+        b.face(ad, mouth + e * 0.112, mid, y + 1.62, long, high, if e > 0. { PI } else { 0. }, WHITE, 0.);
     }
 }
 /// Posts, panes and rails above the kerb, by the kind.
@@ -304,6 +314,83 @@ pub fn landing(b: &Batch, at: &dyn Fn(f64) -> f64, y: f64, [x, wide]: [f64; 2], 
     }
 }
 
+/// One broad lit advertisement on the wall between the gates and the way down:
+/// 32430, 32425, 32410, 32401, 32376, 32363 and 32351. True where it hangs. The
+/// two sheets are our own, flowers on a pale ground (32363, 32351) and a train
+/// (32401). The width is read against the panels beside it.
+pub fn broad_ad(b: &Batch, id: &str, hall: &Hall) -> bool {
+    if !ours(b) || !matches!(id, "903" | "904" | "906" | "908" | "917" | "919" | "921") {
+        return false;
+    }
+    const WIDE: f64 = 3.1;
+    const HIGH: f64 = 1.72;
+    let trains = matches!(id, "904" | "908" | "917");
+    let key = if trains { print(b, "nine-ad-train", 1024., 568., 1.15, train_sheet) } else { print(b, "nine-ad-flowers", 1024., 568., 1.15, flower_sheet) };
+    let (d, x, h) = (hall.gate - 4.45, hall.left, hall.y + 1.72);
+    b.box_(Mat::RUBBER, d, x + 0.05, h, 0.1, HIGH + 0.12, WIDE + 0.12, 0x37383a);
+    b.face(key, d, x + 0.108, h, WIDE, HIGH, HALF, WHITE, 0.);
+    true
+}
+fn say(p: &Pen, text: &str, x: f64, y: f64, size: f64, ink: &str) {
+    p.set_fill_style(css(ink));
+    p.set_text_align(Align::Center);
+    p.set_text_baseline(Baseline::Middle);
+    p.set_font(Font::new(station_font(false, text), 600, size));
+    p.fill_text(text, x, y, None);
+}
+fn dot(p: &Pen, x: f64, y: f64, r: f64, ink: &str) {
+    p.set_fill_style(css(ink));
+    p.begin_path();
+    p.arc(x, y, r, 0., PI * 2.);
+    p.fill();
+}
+fn flower_sheet(p: &Pen) {
+    p.set_fill_style(css("#f3f1ec"));
+    p.fill_rect(0., 0., 1024., 568.);
+    // Blooms along the left edge and at the lower right corner.
+    let blooms = [(70., 80., 62.), (180., 60., 44.), (60., 220., 50.), (150., 170., 58.), (40., 350., 46.), (110., 440., 60.), (230., 490., 48.), (930., 490., 66.), (820., 510., 42.), (980., 380., 40.)];
+    for (i, &(x, y, r)) in blooms.iter().enumerate() {
+        for k in 0..7 {
+            let a = f64::from(k) * PI * 2. / 7. + i as f64;
+            dot(p, x + js::cos(a) * r * 1.15, y + js::sin(a) * r * 1.15, r * 0.3, ["#7fa36c", "#93b27f"][k as usize % 2]);
+        }
+        for k in 0..6 {
+            let a = f64::from(k) * PI / 3. + i as f64 * 0.7;
+            dot(p, x + js::cos(a) * r * 0.55, y + js::sin(a) * r * 0.55, r * 0.46, ["#f4c9cf", "#fbf6e6", "#f0d36b", "#e79ba8"][i % 4]);
+        }
+        dot(p, x, y, r * 0.3, ["#d98a45", "#e5b437", "#b9713a", "#f3dc8a"][i % 4]);
+    }
+    say(p, "광고 문의", 590., 220., 118., "#3b3a38");
+    say(p, "이 자리에 광고를 싣습니다", 590., 340., 42., "#6a6762");
+}
+fn train_sheet(p: &Pen) {
+    p.set_fill_style(css("#f0eee6"));
+    p.fill_rect(0., 0., 1024., 568.);
+    for i in 0..9 {
+        p.set_fill_style(css(["#e6e2d6", "#ebe8de", "#e1ddd0"][i % 3]));
+        let h = 90. + (i * 53 % 7) as f64 * 22.;
+        p.fill_rect(460. + i as f64 * 64., 380. - h, 58., h);
+    }
+    // A train of the line, seen from the side.
+    let body = |x: f64, y: f64, w: f64, h: f64, ink: &str| {
+        p.set_fill_style(css(ink));
+        p.begin_path();
+        p.round_rect(x, y, w, h, 12.);
+        p.fill();
+    };
+    body(430., 250., 640., 170., "#d9dadb");
+    body(430., 356., 640., 26., "#bfa24a");
+    for i in 0..5 {
+        let x = 470. + f64::from(i) * 118.;
+        body(x, 284., 82., 58., "#3a4a5a");
+    }
+    p.set_fill_style(css("#8b8a84"));
+    p.fill_rect(380., 428., 644., 8.);
+    say(p, "마음을 잇는", 215., 150., 66., "#3d3a36");
+    say(p, "우리 동네 지하철", 250., 240., 66., "#3d3a36");
+    say(p, "오늘도 안전하게", 205., 330., 34., "#7b7770");
+}
+
 /// Green plates let into the floor of the hall, a runner beside an arrow in a steel
 /// frame: 32397, 32387, 32350, 32346, 30242, 30230, 30226, 30215 and 30189. They
 /// lie beside the guiding strip. The distances are an estimate.
@@ -312,8 +399,7 @@ pub fn floor_exits(b: &Batch, hall: &Hall, lane: f64) {
         return;
     }
     let name = "nine-hall-floor-exit";
-    let plate = super::hall_fittings::print(b, name, 416., 224., 0.95, |p| {
-        use crate::canvas::css;
+    let plate = print(b, name, 416., 224., 0.95, |p| {
         p.set_fill_style(css("#8d9193"));
         p.fill_rect(0., 0., 416., 224.);
         p.set_fill_style(css("#f0fbf6"));
