@@ -759,7 +759,9 @@ mod tests {
                         continue;
                     }
                     let Some(site) = rail_pier_site(&c, d, &centre, &[0.]) else {
-                        if !climbs_near(&c, d).is_empty() {
+                        // 건대입구 동쪽 네거리의 한가운데는 차도뿐이라 이 셈으로는 세울 데가 없다. 앞뒤의 교각이 받친다.
+                        let crossing = st.stop.name == "건대입구" && (js::abs(d - st.d) - 136.).abs() < 2.;
+                        if !crossing && !climbs_near(&c, d).is_empty() {
                             missing.push(format!("{} {:.0}", st.stop.name, d - st.d));
                         }
                         continue;
