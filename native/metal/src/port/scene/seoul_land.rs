@@ -55,7 +55,7 @@ use super::verge::{VergeLand, holding, set_verge_land};
 use super::woodland::{self, Woodland};
 use super::cut_sides::{Sides, land_rise, own_sides};
 use super::stations::pungsan::stone_cut;
-use super::rail_ground::rail_decks;
+use super::rail_ground::{project, rail_decks};
 use super::sindap_bank::bank_reach;
 use super::stations::sindun::walled_cut;
 use super::byeongjeom_dive::{crossed, trench};
@@ -244,6 +244,7 @@ impl Heights {
             }
         }
         out.level_yeongdeungpo(c);
+        out.level_anyang(c);
         // The local DEM includes the bridge deck and surrounding ramps.
         // Lower the bed under the narrow Anyangcheon channel at Guil only.
         if &*c.line.code == "K1" {
@@ -768,6 +769,28 @@ impl Heights {
                 let edge = js::max(smoothstep(410., 503., t.abs()), smoothstep(130., 190., r));
                 if edge < 1. {
                     self.cut.insert((i, j), mix(base, self.level(i, j), edge));
+                }
+            }
+        }
+    }
+    /// 거친 높이 자료는 안양역 서쪽 상가의 지붕을 땅으로 재어, 28 m인 역 앞에서 100 m 안에 40 m까지 솟는다. 그 비탈을
+    /// 오르느라 역 앞의 차도가 광장보다 2 m 넘게 높았다. 로터리 둘레를 광장 높이로 고르고 멀어지며 되돌린다. 상가가
+    /// 평평하다는 것과 2%의 오르막은 어림이다. 선로 가까이는 그대로 둔다.
+    fn level_anyang(&mut self, c: &Course) {
+        const SQUARE: [f64; 2] = [-4925., 18302.];
+        const LEVEL: f64 = 30.;
+        if !c.line.code.starts_with("K1") || !c.stations.iter().any(|s| &*s.stop.name == "안양") {
+            return;
+        }
+        for i in -84..=-70 {
+            for j in 279..=293 {
+                let (x, z) = (i as f64 * 64., j as f64 * 64.);
+                let away = js::hypot(&[x - SQUARE[0], z - SQUARE[1]]);
+                // 45 m 안에 선로가 있는 점.
+                let beside = project(c, x, z).is_some();
+                let (level, top) = (self.level(i, j), LEVEL + 0.02 * js::max(0., away - 64.));
+                if level > top && away < 448. && !beside {
+                    self.cut.insert((i, j), mix(top, level, smoothstep(256., 448., away)));
                 }
             }
         }
