@@ -749,6 +749,7 @@ impl Batch {
             (0..3).any(|i| span[1][i] <= from[i] || span[0][i] >= to[i])
         };
         let empty = |shape: &Geometry, at: Option<&Instance>| {
+            let shape = &*shape.whole();
             let point = |v: &Vertex| {
                 let [a, b, c] = v.position;
                 let q = at.map_or([a, b, c], |i| std::array::from_fn(|r| i.columns[0][r] * a + i.columns[1][r] * b + i.columns[2][r] * c + i.columns[3][r]));

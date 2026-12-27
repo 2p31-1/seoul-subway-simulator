@@ -74,6 +74,7 @@ fn digest<'a>(models: impl IntoIterator<Item = &'a Model>, kit: &Surfaces) -> St
             hash.write(bytemuck::cast_slice(&draw.instances));
             let corners = match &draw.shape {
                 Shape::Standard(g) => {
+                    let g = g.whole();
                     hash.write(bytemuck::cast_slice(&g.vertices));
                     hash.write(bytemuck::cast_slice(&g.indices));
                     if g.indices.is_empty() { g.vertices.len() } else { g.indices.len() }

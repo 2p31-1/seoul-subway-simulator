@@ -205,7 +205,7 @@ fn main() {
                         }
                     }
                 }
-                let data = bake::pack(&models);
+                let data = bake::raw(&models);
                 let faces: Vec<_> = models.iter().map(|m| m.1.faces.len()).collect();
                 println!("{name}: {} KB, 삼각형 {faces:?}", data.len() / 1024);
                 std::fs::write(format!("{root}/metal/src/port/data/flora-{name}.bin"), data).unwrap();

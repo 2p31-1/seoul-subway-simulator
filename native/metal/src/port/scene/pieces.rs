@@ -6,6 +6,7 @@ use crate::course::Course;
 use crate::geom::{Matrix4, Vector3};
 use crate::material::{Mat, Surfaces};
 use crate::model::{Draw, Model, Shape};
+use std::borrow::Cow;
 use std::sync::Arc;
 
 /// A mesh, or one of the places of a box, a post or a model.
@@ -21,7 +22,13 @@ impl Piece<'_> {
         self.points.iter().fold([f64::INFINITY, f64::NEG_INFINITY], |[low, high], p| [low.min(p.y), high.max(p.y)])
     }
     pub fn triangles(&self) -> impl Iterator<Item = [Vector3; 3]> + '_ {
-        let order: &[u32] = if let Shape::Standard(g) = &self.draw.shape { &g.indices } else { &[] };
+        let order = match &self.draw.shape {
+            Shape::Standard(g) => match g.whole() {
+                Cow::Borrowed(g) => Cow::Borrowed(&g.indices[..]),
+                Cow::Owned(g) => Cow::Owned(g.indices),
+            },
+            Shape::Coach(_) => Cow::Borrowed(&[][..]),
+        };
         let count: usize = if order.is_empty() { self.points.len() } else { order.len() };
         let at = move |i: usize| self.points[order.get(i).map_or(i, |k| *k as usize)];
         (0_usize..count / 3_usize).map(move |n| [at(3_usize * n), at(3_usize * n + 1_usize), at(3_usize * n + 2_usize)])
@@ -32,6 +39,7 @@ pub fn pieces(model: &Model) -> Vec<Piece<'_>> {
     let mut out: Vec<Piece> = vec![];
     for draw in &model.draws {
         let Shape::Standard(g) = &draw.shape else { continue };
+        let g = g.whole();
         if draw.instances.is_empty() {
             out.push(Piece { draw, origin: None, points: g.vertices.iter().map(|v| v.p()).collect() });
         }

@@ -1,11 +1,12 @@
 //! 앱이 읽을 자료. 정점은 16바이트로 줄인다. 읽는 쪽은 `native/metal/src/port/scene/flora.rs`다.
 //!
-//! 파일은 zlib로 누른 것이고, 풀면 `FLR1`, 모형의 수, 모형들이 차례로 온다. 모형 하나는 이름의
+//! 파일은 zlib로 누른 것이고(거리의 나무는 누르지 않는다), 풀면 `FLR1`, 모형의 수, 모형들이 차례로 온다. 모형 하나는 이름의
 //! 길이와 이름, 정점 수, 번호 수, 상자의 낮은 모서리와 크기(f32 여섯), 정점들, 번호들(u16)이다.
 use crate::raster::{Mesh, display};
 use std::io::Write;
 
-pub fn pack(models: &[(String, Mesh)]) -> Vec<u8> {
+/// 누르지 않은 자료. 앱이 풀어 두지 않고 그 자리에서 읽는다.
+pub fn raw(models: &[(String, Mesh)]) -> Vec<u8> {
     let mut out = b"FLR1".to_vec();
     out.extend((models.len() as u32).to_le_bytes());
     for (name, m) in models {
@@ -38,6 +39,10 @@ pub fn pack(models: &[(String, Mesh)]) -> Vec<u8> {
             out.extend((*i as u16).to_le_bytes());
         }
     }
+    out
+}
+pub fn pack(models: &[(String, Mesh)]) -> Vec<u8> {
+    let out = raw(models);
     let mut z = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::best());
     z.write_all(&out).unwrap();
     z.finish().unwrap()

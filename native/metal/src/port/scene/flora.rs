@@ -2,7 +2,7 @@
 //! 자료의 모양은 `native/flora/src/bake.rs`에 적혀 있다. 단위는 m이고 밑동이 원점이다.
 use super::geometry::Batch;
 use super::props::trees_kr::Species;
-use crate::geom::{Color, Geometry, Has, Matrix4, Vector3, Vertex, rgb, v3};
+use crate::geom::{Color, Geometry, Has, Later, Matrix4, Sphere, Vector3, Vertex, rgb, v3};
 use crate::material::{Mat, Material, mat};
 use crate::texture::Texture;
 use std::collections::HashMap;
@@ -45,33 +45,80 @@ fn linear(v: u8) -> f32 {
     2. * if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
 }
 
-/// 적힌 차례대로의 이름과 모형.
-pub fn unpack(packed: &[u8]) -> Vec<(String, Plant)> {
-    let mut data = vec![];
-    flate2::read::ZlibDecoder::new(packed).read_to_end(&mut data).expect("구운 식물 자료");
-    let mut bytes = Bytes(&data);
+/// 구운 모형 하나. 정점은 읽을 때마다 푼다.
+#[derive(Clone, Copy)]
+struct Raw<'a> {
+    name: &'a str,
+    corners: &'a [u8],
+    order: &'a [u8],
+    low: [f32; 3],
+    size: [f32; 3],
+}
+/// 풀어 둔 자료에 적힌 차례대로의 모형.
+fn read(data: &[u8]) -> Vec<Raw<'_>> {
+    let mut bytes = Bytes(data);
     assert_eq!(bytes.take(4), b"FLR1");
-    let mut out = vec![];
-    for _ in 0..bytes.whole() {
-        let n = usize::from(bytes.take(1)[0]);
-        let name = std::str::from_utf8(bytes.take(n)).unwrap();
-        let (corners, indices) = (bytes.whole(), bytes.whole());
-        let (low, size) = (bytes.three(), bytes.three());
-        let vertices = bytes
-            .take(corners * 16)
+    (0..bytes.whole())
+        .map(|_| {
+            let n = usize::from(bytes.take(1)[0]);
+            let name = std::str::from_utf8(bytes.take(n)).unwrap();
+            let (corners, indices) = (bytes.whole(), bytes.whole());
+            let (low, size) = (bytes.three(), bytes.three());
+            Raw { name, corners: bytes.take(corners * 16), order: bytes.take(indices * 2), low, size }
+        })
+        .collect()
+}
+impl Raw<'_> {
+    fn geometry(&self) -> Geometry {
+        let vertices = self
+            .corners
             .chunks_exact(16)
             .map(|c| Vertex {
-                position: [0, 1, 2].map(|k| low[k] + size[k] * f32::from(short(c, k * 2)) / 65535.),
+                position: [0, 1, 2].map(|k| self.low[k] + self.size[k] * f32::from(short(c, k * 2)) / 65535.),
                 uv: [6, 8].map(|k| f32::from(short(c, k)) / 65535.),
                 normal: [10, 11, 12].map(|k| f32::from(c[k] as i8) / 127.),
                 color: [13, 14, 15].map(|k| linear(c[k])),
             })
             .collect();
-        let indices = bytes.take(indices * 2).chunks_exact(2).map(|c| u32::from(short(c, 0))).collect();
-        let shape = Geometry { vertices, indices, has: Has { normal: true, uv: true, color: true }, ..Geometry::default() }.bound();
-        out.push((name.into(), Plant { shape: Arc::new(shape), tall: f64::from(low[1] + size[1]) }));
+        let indices = self.order.chunks_exact(2).map(|c| u32::from(short(c, 0))).collect();
+        Geometry { vertices, indices, has: Has { normal: true, uv: true, color: true }, ..Geometry::default() }
     }
-    out
+}
+impl Raw<'static> {
+    /// `raise`가 있으면 줄기를 늘인 모형으로. 잎은 GPU에 올릴 때마다 풀고 메모리에 남기지 않는다. 목질은
+    /// 사람이 부딪히는지 셈할 때 읽으므로 풀어 둔다.
+    fn shape(self, raise: Option<f32>) -> Arc<Geometry> {
+        let make = move || {
+            let mut out = self.geometry();
+            if let Some(from) = raise {
+                out.vertices.iter_mut().for_each(|v| v.position[1] = raised(v.position[1], from));
+            }
+            out
+        };
+        if self.name.starts_with("wood") {
+            return Arc::new(make().bound());
+        }
+        let (low, high) = (self.low, [0, 1, 2].map(|k| self.low[k] + self.size[k]));
+        let tall = |y: f32| raise.map_or(y, |from| raised(y, from));
+        let corner = |p: [f32; 3]| v3(f64::from(p[0]), f64::from(tall(p[1])), f64::from(p[2]));
+        let (low, high) = (corner(low), corner(high));
+        let sphere = Sphere::new(v3((low.x + high.x) / 2., (low.y + high.y) / 2., (low.z + high.z) / 2.), low.distance_to(high) / 2.);
+        let later = Later { make: Arc::new(make), triangles: self.order.len() / 6 };
+        Arc::new(Geometry { has: Has { normal: true, uv: true, color: true }, sphere: Some(sphere), later: Some(later), ..Geometry::default() })
+    }
+}
+/// 가장 낮은 잎이 `from`에 있는 나무를 어린 나무로 바꿀 때의 높이.
+fn raised(y: f32, from: f32) -> f32 {
+    let to = YOUNG_FOOT as f32;
+    if y < from { y * to / from } else { to + (y - from) * (1. - to) / (1. - from) }
+}
+
+/// 적힌 차례대로의 이름과 모형.
+pub fn unpack(packed: &[u8]) -> Vec<(String, Plant)> {
+    let mut data = vec![];
+    flate2::read::ZlibDecoder::new(packed).read_to_end(&mut data).expect("구운 식물 자료");
+    let plant = |r: Raw| Plant { shape: Arc::new(r.geometry().bound()), tall: f64::from(r.low[1] + r.size[1]) };
+    read(&data).into_iter().map(|r| (r.name.into(), plant(r))).collect()
 }
 
 /// 화단 식물 한 가지의 개체들.
@@ -213,6 +260,8 @@ pub struct Tree {
     levels: Vec<Level>,
     /// 줄기를 늘이고 수관을 줄인 모형.
     young: OnceLock<Vec<Level>>,
+    /// 단계마다 목질, 잎, 잔가지.
+    raw: Vec<[Raw<'static>; 3]>,
     /// 실제 나무의 높이를 수관의 너비로 나눈 값.
     pub aspect: f64,
     /// 가장 낮은 잎의 높이. 나무의 높이가 1이다.
@@ -227,29 +276,23 @@ impl Tree {
             return &self.levels;
         }
         self.young.get_or_init(|| {
-            let (from, to) = (self.foot as f32, YOUNG_FOOT as f32);
-            let raised = |g: &Arc<Geometry>| {
-                let mut out = Geometry { vertices: g.vertices.clone(), indices: g.indices.clone(), has: g.has, ..Geometry::default() };
-                for v in &mut out.vertices {
-                    let y = v.position[1];
-                    v.position[1] = if y < from { y * to / from } else { to + (y - from) * (1. - to) / (1. - from) };
-                }
-                Arc::new(out.bound())
-            };
             // 키 4 m쯤의 나무에는 중간 단계의 판도 촘촘하다. 가까운 단계가 같은 자료를 함께 써서 메모리를 아낀다.
-            let [middle, far] = [1, 2].map(|i| {
-                let l = &self.levels[i];
-                Level { wood: raised(&l.wood), leaves: raised(&l.leaves), twigs: raised(&l.twigs) }
-            });
+            let [middle, far] = [1, 2].map(|i| Level::new(self.raw[i], Some(self.foot as f32)));
             vec![middle.clone(), middle, far]
         })
     }
 }
-/// 한 수종의 개체들. 수종마다 처음 쓰일 때 푼다.
+impl Level {
+    fn new(raw: [Raw<'static>; 3], raise: Option<f32>) -> Self {
+        let [wood, leaves, twigs] = raw.map(|r| r.shape(raise));
+        Self { wood, leaves, twigs }
+    }
+}
+/// 한 수종의 개체들. 자료는 누르지 않은 채 앱에 들어 있어, 잎은 그때그때 읽고 메모리에 두지 않는다.
 pub fn trees(species: Species) -> &'static [Tree] {
     static ALL: [OnceLock<Vec<Tree>>; Species::ALL.len()] = [const { OnceLock::new() }; Species::ALL.len()];
     ALL[species as usize].get_or_init(|| {
-        let packed: &[u8] = match species {
+        let data: &'static [u8] = match species {
             Species::Ginkgo => include_bytes!("../data/flora-ginkgo.bin"),
             Species::Plane => include_bytes!("../data/flora-plane.bin"),
             Species::Cherry => include_bytes!("../data/flora-cherry.bin"),
@@ -261,16 +304,18 @@ pub fn trees(species: Species) -> &'static [Tree] {
             Species::Redwood => include_bytes!("../data/flora-redwood.bin"),
         };
         let mut out: Vec<Tree> = vec![];
-        let mut parts = unpack(packed).into_iter();
-        while let (Some(wood), Some(leaves), Some(twigs)) = (parts.next(), parts.next(), parts.next()) {
+        for raw in read(data).chunks_exact(3) {
+            let raw = [raw[0], raw[1], raw[2]];
             // `부분:단계:비율`
-            let mut name = wood.0.split(':').skip(1);
+            let mut name = raw[0].name.split(':').skip(1);
             let (level, aspect) = (name.next().unwrap(), name.next().unwrap());
             if level == "0" {
-                let foot = leaves.1.shape.vertices.iter().map(|v| f64::from(v.position[1])).fold(1., f64::min);
-                out.push(Tree { levels: vec![], young: OnceLock::new(), aspect: aspect.parse().unwrap(), foot });
+                let foot = f64::from(raw[1].low[1]);
+                out.push(Tree { levels: vec![], young: OnceLock::new(), raw: vec![], aspect: aspect.parse().unwrap(), foot });
             }
-            out.last_mut().unwrap().levels.push(Level { wood: wood.1.shape, leaves: leaves.1.shape, twigs: twigs.1.shape });
+            let tree = out.last_mut().unwrap();
+            tree.levels.push(Level::new(raw, None));
+            tree.raw.push(raw);
         }
         out
     })
@@ -338,7 +383,7 @@ mod tests {
             assert_eq!(all.len(), 3, "{species:?}");
             for t in all {
                 assert!((0.8..3.5).contains(&t.aspect) && t.levels.len() == 3, "{species:?} {}", t.aspect);
-                let counts: Vec<usize> = t.levels.iter().map(|l| (l.wood.indices.len() + l.leaves.indices.len()) / 3).collect();
+                let counts: Vec<usize> = t.levels.iter().map(|l| l.wood.triangles() + l.leaves.triangles()).collect();
                 assert!(counts[0] < 16000 && counts[1] < 6000 && counts[2] < 1200, "{species:?} {counts:?}");
                 assert!(counts[0] > counts[1] && counts[1] > counts[2]);
                 // 보도 위로 잎이 늘어지지 않는다. 메타세쿼이아와 버드나무는 크게만 심는다.
@@ -348,12 +393,17 @@ mod tests {
                     _ => 0.29,
                 };
                 assert!(t.foot > least, "{species:?} {}", t.foot);
-                assert!(t.shapes(true).iter().all(|l| l.leaves.vertices.iter().all(|v| f64::from(v.position[1]) > YOUNG_FOOT - 0.06)), "{species:?}");
+                assert!(t.shapes(true).iter().all(|l| l.leaves.whole().vertices.iter().all(|v| f64::from(v.position[1]) > YOUNG_FOOT - 0.06)), "{species:?}");
                 for l in &t.levels {
                     // 줄기는 땅에서 시작하고 수관은 너비 1 안팎이다.
                     let foot = l.wood.vertices.iter().map(|v| v.position[1]).fold(f32::MAX, f32::min);
                     assert!((-0.06..0.02).contains(&foot), "{species:?} {foot}");
-                    for v in &l.leaves.vertices {
+                    // 잎은 메모리에 남지 않고, 셈해 둔 구가 모두를 감싼다.
+                    assert!(l.leaves.vertices.is_empty() && l.twigs.vertices.is_empty(), "{species:?}");
+                    let (leaves, sphere) = (l.leaves.whole(), l.leaves.sphere.unwrap());
+                    assert_eq!(leaves.triangles(), l.leaves.triangles());
+                    assert!(leaves.vertices.iter().all(|v| v.p().distance_to(sphere.center) < sphere.radius + 1e-4), "{species:?}");
+                    for v in &leaves.vertices {
                         let [x, y, z] = v.position;
                         assert!(x.hypot(z) < 1.05 && (-0.1..1.3).contains(&y), "{species:?} {:?}", v.position);
                     }

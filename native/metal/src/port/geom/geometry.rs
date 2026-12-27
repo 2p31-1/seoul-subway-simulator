@@ -1,5 +1,7 @@
 use super::{Box3, Matrix3, Matrix4, Quaternion, Sphere, Vector3, v3};
 use crate::js;
+use std::borrow::Cow;
+use std::sync::Arc;
 
 /// One vertex as the GPU reads it. Parts a shape does not have are zero,
 /// and colour is white; `Geometry::has` tells them apart.
@@ -105,6 +107,24 @@ impl Extra {
     }
 }
 
+/// Vertices that are made each time they are wanted, so that none stay in memory
+/// once they are on the GPU.
+#[derive(Clone)]
+pub struct Later {
+    pub make: Arc<dyn Fn() -> Geometry + Send + Sync>,
+    pub triangles: usize,
+}
+impl std::fmt::Debug for Later {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Later({})", self.triangles)
+    }
+}
+impl PartialEq for Later {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.make, &other.make)
+    }
+}
+
 /// Vertices and indices ready for upload. Transforming methods take and
 /// return the value: `BoxGeometry(&[1., 2., 3.]).translate(0., 1., 0.)`.
 /// Share a finished one as `Arc<Geometry>`.
@@ -121,9 +141,16 @@ pub struct Geometry {
     pub morphs_relative: bool,
     /// Set by `bound`.
     pub sphere: Option<Sphere>,
+    /// Then `vertices` and `indices` are empty and `whole` has them. Such a shape
+    /// carries its sphere, and is only placed, never changed or merged.
+    pub later: Option<Later>,
 }
 
 impl Geometry {
+    /// With its vertices, also when they are only made on demand.
+    pub fn whole(&self) -> Cow<'_, Self> {
+        self.later.as_ref().map_or(Cow::Borrowed(self), |l| Cow::Owned((l.make)()))
+    }
     /// Flat lists as the three.js constructors collect them.
     pub(super) fn solid(indices: &[usize], p: &[f64], n: &[f64], uv: &[f64]) -> Self {
         Self::from_lists(indices, p, Some(n), Some(uv), None)
@@ -152,6 +179,9 @@ impl Geometry {
     }
     /// Number of triangles drawn.
     pub fn triangles(&self) -> usize {
+        if let Some(l) = &self.later {
+            return l.triangles;
+        }
         if self.indices.is_empty() { self.vertices.len() / 3 } else { self.indices.len() / 3 }
     }
 
@@ -204,6 +234,9 @@ impl Geometry {
 
     /// The box over the base and every morph target.
     pub fn bounding_box(&self) -> Box3 {
+        if self.later.is_some() {
+            return self.whole().bounding_box();
+        }
         // Widening to f64 keeps the order of f32 values, so the vertices
         // are compared as stored.
         let (mut lo, mut hi) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
@@ -231,6 +264,9 @@ impl Geometry {
     }
     /// `computeBoundingSphere`.
     pub fn bounding_sphere(&self) -> Sphere {
+        if self.later.is_some() {
+            return self.whole().bounding_sphere();
+        }
         let center = self.bounding_box().get_center();
         let mut far = 0f64;
         for v in &self.vertices {
@@ -319,6 +355,7 @@ impl Geometry {
             has: self.has,
             groups: self.groups.clone(),
             morphs_relative: self.morphs_relative,
+            later: None,
         }
     }
 }
