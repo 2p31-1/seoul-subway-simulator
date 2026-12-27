@@ -19,12 +19,23 @@ Rust는 안정판의 최신이 필요하다(`run.sh`가 `rustup run stable`로 �
 | --- | --- |
 | `./run.sh look <수종> --seeds 1,2` | 잎이 달린 나무와 맨가지를 그린다 |
 | `./run.sh herbs [이름,…]` | 화단 식물의 그림과 삼각형 수를 낸다 |
+| `./run.sh trees <수종,…> [--levels]` | 앱에 들어갈 나무를 개체별로, 또는 거리 단계별로 그린다 |
+| `./run.sh twigs` | 잎가지 그림을 낸다 |
 | `./run.sh bake-herbs` | 화단 식물을 앱의 자료로 굽는다 |
+| `./run.sh bake-trees` | 거리의 나무와 잎가지 그림을 굽는다 |
+| `./run.sh bake-hedges` | 산울타리 토막을 굽는다 |
+| `./run.sh bake-weeds --from <폴더>` | 민들레와 잡초를 굽는다 |
+| `./run.sh bake-goods --from <폴더>` | 의자와 상자 같은 물건을 굽는다 |
 
 그림은 `--out`으로 정한 폴더(없으면 `target/look`)에 남는다. 수종의 값은 `species/<수종>.values`에
 있다. `/`로 시작하는 줄은 telperion의 값이고 나머지는 이 도구의 값이다.
 
+마지막 둘은 Poly Haven의 모형(CC0)을 쓴다. `<폴더>/<모형>/<모형>.gltf`와 `.bin`, 그리고 색 그림을 PNG로
+바꾼 `<폴더>/png/<모형>.png`가 있어야 한다. 모형의 이름과 받는 곳은 `native/assets/licenses/poly-haven.md`에
+있다.
+
 ## 나오는 자료
 
 - `native/assets/art/flora-herbs.png`: 화단 식물의 잎과 꽃 그림 한 장(2048×2048)
-- `native/metal/src/port/data/flora-herbs.bin`: 모형. 형식은 `src/bake.rs`에 적혀 있다
+- `native/assets/art/flora-twigs.png`, `flora-weeds.png`, `street-goods.png`: 잎가지, 잡초, 물건의 그림
+- `native/metal/src/port/data/flora-*.bin`, `street-goods.bin`: 모형. 형식은 `src/bake.rs`에 적혀 있다

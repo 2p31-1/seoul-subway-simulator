@@ -46,7 +46,7 @@ fn linear(v: u8) -> f32 {
 }
 
 /// 적힌 차례대로의 이름과 모형.
-fn unpack(packed: &[u8]) -> Vec<(String, Plant)> {
+pub fn unpack(packed: &[u8]) -> Vec<(String, Plant)> {
     let mut data = vec![];
     flate2::read::ZlibDecoder::new(packed).read_to_end(&mut data).expect("구운 식물 자료");
     let mut bytes = Bytes(&data);

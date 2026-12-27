@@ -2,12 +2,12 @@
 use crate::raster::*;
 use std::collections::HashMap;
 
-/// 이름, 모형 파일, 가까운 모형과 먼 모형의 삼각형 수.
-const GOODS: [(&str, &str, [usize; 2]); 4] = [
-    ("chair", "plastic_monobloc_chair_01", [1500, 260]),
-    ("crate", "plastic_crate_02", [2200, 260]),
-    ("carton", "cardboard_box_01", [1300, 160]),
-    ("broom", "plastic_broom", [1500, 200]),
+/// 이름, 모형 파일, 삼각형 수의 위쪽 한도.
+const GOODS: [(&str, &str, usize); 4] = [
+    ("chair", "plastic_monobloc_chair_01", 3400),
+    ("crate", "plastic_crate_02", 6000),
+    ("carton", "cardboard_box_01", 1300),
+    ("broom", "plastic_broom", 1500),
 ];
 const CELL: usize = 512;
 
@@ -50,6 +50,9 @@ fn simplified(m: &Mesh, side: f32, seams: f32) -> Mesh {
     out
 }
 fn fitted(m: &Mesh, most: usize) -> Mesh {
+    if m.faces.len() <= most {
+        return m.clone();
+    }
     // 칸을 키워도 이음 때문에 줄지 않으면 이음도 조금씩 합친다.
     let mut best = m.clone();
     for i in 0..32 {
@@ -64,27 +67,26 @@ fn fitted(m: &Mesh, most: usize) -> Mesh {
 pub fn bake(folder: &str) -> (Picture, Vec<(String, Mesh)>, Picture) {
     let mut sheet = Picture::new(CELL * 2, CELL * 2);
     let mut models = vec![];
-    let mut page = Picture::new(1600, 800);
-    for (i, (name, file, sizes)) in GOODS.into_iter().enumerate() {
+    let mut page = Picture::new(1600, 400);
+    for (i, (name, file, most)) in GOODS.into_iter().enumerate() {
         let (mut mesh, picture) = crate::weeds::read(folder, file, &[0], false);
         let low = mesh.corners.iter().map(|c| c.at[1]).fold(f32::MAX, f32::min);
         mesh.corners.iter_mut().for_each(|c| c.at[1] -= low);
         let half = picture.half();
         sheet.paste(&half, [i % 2 * CELL, i / 2 * CELL]);
-        for (k, most) in sizes.into_iter().enumerate() {
-            let mut m = fitted(&mesh, most);
-            println!("{name} {k}: 삼각형 {} → {}", mesh.faces.len(), m.faces.len());
-            let scene = Scene { meshes: vec![Mesh { picture: Some(0), ..m.clone() }], pictures: vec![half.clone()] };
-            let tall = m.corners.iter().map(|c| c.at[1]).fold(0., f32::max);
-            let far = tall.max(0.5);
-            let light = Light { toward: unit([-0.5, 0.75, 0.6]), sun: [1.6; 3], sky: [0.9; 3], ground: [0.5; 3] };
-            let shot = draw(&scene, &Camera::look([far * 1.2, far * 1.3, far * 1.9], [0., tall * 0.45, 0.], 34.), 400, 400, 2, Show::Lit, &light);
-            page.paste(&over(&shot, hex(0xa9a8a2)), [i * 400, k * 400]);
-            for c in &mut m.corners {
-                c.uv = [(c.uv[0].rem_euclid(1.) + (i % 2) as f32) / 2., (c.uv[1].rem_euclid(1.) + (i / 2) as f32) / 2.];
-            }
-            models.push((format!("{name}-{k}"), m));
+        let mut m = fitted(&mesh, most);
+        m.corners.iter_mut().for_each(|c| c.tone = [1.; 3]);
+        println!("{name}: 삼각형 {} → {}", mesh.faces.len(), m.faces.len());
+        let scene = Scene { meshes: vec![Mesh { picture: Some(0), ..m.clone() }], pictures: vec![half.clone()] };
+        let tall = m.corners.iter().map(|c| c.at[1]).fold(0., f32::max);
+        let far = tall.max(0.5);
+        let light = Light { toward: unit([-0.5, 0.75, 0.6]), sun: [1.6; 3], sky: [0.9; 3], ground: [0.5; 3] };
+        let shot = draw(&scene, &Camera::look([far * 1.2, far * 1.3, far * 1.9], [0., tall * 0.45, 0.], 34.), 400, 400, 2, Show::Lit, &light);
+        page.paste(&over(&shot, hex(0xa9a8a2)), [i * 400, 0]);
+        for c in &mut m.corners {
+            c.uv = [(c.uv[0].rem_euclid(1.) + (i % 2) as f32) / 2., (c.uv[1].rem_euclid(1.) + (i / 2) as f32) / 2.];
         }
+        models.push((name.into(), m));
     }
     (sheet, models, page)
 }
