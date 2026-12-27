@@ -301,18 +301,20 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
 /// 경춘선의 상행이 경의중앙선의 상행을 떠나는 자리: 회기 앞과 중랑 뒤로 잰 거리. 하행의 갈림보다 바깥이라, 하행이
 /// 떠난 뒤에도 여기까지는 경의중앙선의 상행 위다(OSM에서 두 상행의 점열이 같다). 다듬은 두 선이 저절로 만나는
 /// 자리이고, 거기서 `KF_LEAVES` 동안 표의 간격으로 옮겨 간다.
-const KF_UP: [f64; 2] = [803., 475.];
-const KF_LEAVES: f64 = 12.;
+/// 중랑 뒤는 두 상행이 더 큰 각으로 만나, 짧게 옮기면 170 m의 곡선이 된다.
+const KF_UP: [f64; 2] = [803., 466.];
+const KF_LEAVES: [f64; 2] = [12., 32.];
 /// 하행이 떠난 뒤의 경춘선에서 경의중앙선의 상행까지.
 fn on_jungang_up(c: &Course, d: f64, own: f64) -> f64 {
     let stop = |name: &str| c.stations.iter().find(|s| s.stop.name == name).map(|s| (d - s.d) * c.dir);
     let (Some(hoegi), Some(jungnang)) = (stop("회기"), stop("중랑")) else { return own };
-    let past = if hoegi < 0. { -hoegi - KF_UP[0] } else { jungnang - KF_UP[1] };
-    if past >= KF_LEAVES || hoegi > 0. && jungnang < 0. {
+    let end = usize::from(hoegi >= 0.);
+    let past = [-hoegi, jungnang][end] - KF_UP[end];
+    if past >= KF_LEAVES[end] || hoegi > 0. && jungnang < 0. {
         return own;
     }
     let up = trunk_up(c, d, "Kc").unwrap_or(own);
-    mix(up, own, smoothstep(0., KF_LEAVES, past))
+    mix(up, own, smoothstep(0., KF_LEAVES[end], past))
 }
 /// 표에서 잰 간격. 굴 안과 표의 바깥에서는 식의 값 `own`이다.
 fn measured(c: &Course, d: f64, s: &Platform, own: f64) -> f64 {
