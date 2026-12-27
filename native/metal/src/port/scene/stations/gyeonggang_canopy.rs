@@ -10,7 +10,7 @@ use super::cross_beam::cross_beam;
 use super::express_plaques::{STRIP, strip_wraps};
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 use crate::scene::station_survey::station_survey;
 use crate::scene::turnout::platform_access;
@@ -111,7 +111,10 @@ pub fn gull_canopy(
     let tone = station_survey(&b.course.line.code, &st.stop.code);
     let beam = plan.beam;
     let post = tone.post_color.unwrap_or(plan.post);
-    let wide = right - left > 7.;
+    // Yamok (372, 20887) and Bubal (680, 2160) have one row in the middle, which parts only
+    // beside the steps.
+    let single = !WEB_LOOK && matches!(&*st.stop.code, "K249" | "K418");
+    let wide = right - left > 7. && !single;
     let clear = 1.24 / half;
     let runs = match well {
         Some([p, q]) => vec![[a - 0.35, p], [q, z + 0.35], [p, q]],
