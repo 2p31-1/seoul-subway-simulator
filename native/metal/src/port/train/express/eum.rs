@@ -1858,16 +1858,7 @@ fn cabin(m: &CoachMesh, text: &CoachMesh, seating: &CoachMesh, stock: &Stock, ca
         let strip = |a: f64, b: f64, hole_at: Option<f64>| {
             for k in ys.windows(2) {
                 let c = paint((k[0] + k[1]) / 2.);
-                let quad = |z: [f64; 4]| {
-                    let (a, b) = (at(z[0], k[0]), at(z[1], k[0]));
-                    let (p, q) = (at(z[2], k[1]), at(z[3], k[1]));
-                    if hole_at.is_some() && k[1] == 2.92 {
-                        // 창 한 칸의 선등 바로 밑. 원래 면의 위쪽 두 점부터 시작한다.
-                        decor.panel(m, FinishSkin::Wall, lit, c, [p, q, a, b]);
-                    } else {
-                        m.quad(wall, c, a, b, p, q, None, None, None);
-                    }
-                };
+                let quad = |z: [f64; 4]| m.quad(wall, c, at(z[0], k[0]), at(z[1], k[0]), at(z[2], k[1]), at(z[3], k[1]), None, None, None);
                 match hole_at {
                     None => quad([a, b, b, a]),
                     Some(c) => {

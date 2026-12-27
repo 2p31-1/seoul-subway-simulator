@@ -4,7 +4,7 @@ use super::finishes::{Stock as Decor, Surface as Skin};
 use super::parts::{self, COATED, FRONT, IRON, RUBBERY, STEEL, TAIL, finish, indoor};
 use super::rig::{CarPlan, Curve, Floor, Joint, Motion, Part, Proof, Room, Screen, Signal, guess, source};
 use super::*;
-use crate::train::geometry::{Finish, V, flat_at, side_at, top_at};
+use crate::train::geometry::{Finish, V, flat_at, side_at, tint, top_at};
 use crate::operators::{Slot, paint};
 use crate::train::conventional::lettering;
 use crate::train::util::rgb;
@@ -1876,6 +1876,8 @@ fn saloon_planes(m: &CoachMesh, ivory: f64) {
     let ceiling = indoor(0.47);
     let green = rgb(0x6c8684);
     let (deck, roof, soffit) = (1.512, 1.561, 3.108);
+    // 두 형광등 사이는 가운데에 이음이 없는 판이다.
+    m.sheet(decor.material(Skin::Ceiling, ceiling), ivory, &top_at(soffit), -0.768, -end, 0.768, end, None);
     slab(Skin::Floor, floor, green, deck, FLOOR - 0.128, FLOOR);
     slab(Skin::Ceiling, ceiling, ivory, roof, soffit, soffit + 0.096);
     for s in SIDES {
@@ -1887,9 +1889,7 @@ fn saloon_planes(m: &CoachMesh, ivory: f64) {
         decor.panel(m, Skin::Floor, floor, green, [a, b, c, d]);
         let line = |x| [at(x, soffit, -end), at(x, soffit, end)];
         let [a, b] = line(0.768);
-        let [d, c] = line(0.);
         let [e, f] = line(roof);
-        decor.panel(m, Skin::Ceiling, ceiling, ivory, [a, b, c, d]);
         decor.panel(m, Skin::Ceiling, ceiling, ivory, [b, a, e, f]);
     }
 }
@@ -1928,8 +1928,17 @@ fn saloon(m: &CoachMesh, window: &CoachMesh, information: bool) {
         m.box_(shelf, GREY, [s * 1.162, 2.796, 1.348], [0.599, 0.054, 17.568]);
         m.box_(lip, RED, [s * 0.866, 2.831, 1.348], [0.027, 0.039, 17.568]);
         m.rod(lip, GREY, [s * 0.866, 2.862, -7.436], [s * 0.866, 2.862, 10.132], 0.014, 8., 0.014, true);
-        let shoulder = |p| [[s * 1.246, 3.108, p], [s * 1.334, 3.091, p], [s * 1.402, 3.043, p], [s * 1.444, 2.942, p]];
+        let inside = |p, d: f64| [[1.246, 3.108], [1.334, 3.091], [1.402, 3.043], [1.444, 2.942]].map(|[x, y]| [s * (x - d), y - d, p]);
+        let shoulder = |p| inside(p, 0.);
         m.loft(lining, ivory, &shoulder(-7.702), &shoulder(10.398), false);
+        // 천장과 둥근 어깨의 판은 창 한 칸마다 가로로 이어진다. M18, M19
+        for k in 1..9 {
+            let z = FIRST + (k as f64 - 0.5) * PITCH;
+            let joint = tint(ivory, 0.55);
+            m.loft(lining, joint, &inside(z - 0.003, 0.002), &inside(z + 0.003, 0.002), false);
+            let [a, b] = if s < 0. { [-1.246, 0.] } else { [0., 1.246] };
+            m.sheet(lining, joint, &top_at(3.106), a, z - 0.003, b, z + 0.003, None);
+        }
         for k in 0..9 {
             let z = FIRST + k as f64 * PITCH;
             ceiling_bay(m, s, z);
