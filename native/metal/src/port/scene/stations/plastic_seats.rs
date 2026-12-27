@@ -468,6 +468,8 @@ pub fn slab_seat(route: &str, id: &str) -> Option<u32> {
         ("K4", "421") => 0xc3c7c9,
         ("K4", "423") => 0x7a4f30,
         ("K4", "433") => 0x8a4f30,
+        // Singil Oncheon: a grey plank on thin metal legs (6698, 6693).
+        ("K4", "454") if !WEB_LOOK => 0x6f7263,
         ("K4", "437" | "441") => 0xb98a55,
         ("K4", "438") => 0xb87f45,
         ("K4", "439") => 0xb9673a,
