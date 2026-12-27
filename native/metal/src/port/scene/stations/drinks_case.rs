@@ -314,6 +314,12 @@ pub fn drinks(b: &Batch, d: f64, x: f64, s: f64, f: f64, wide: f64, seed: usize)
     let [win, low] = fronts(b, seed);
     b.face(win, d, x + s * 0.008, f + 1.37, WINDOW[0] * k, WINDOW[1], yaw, WHITE, 0.);
     b.face(low, d, x + s * 0.008, f + 0.51, LOWER[0] * k, LOWER[1], yaw, WHITE, 0.);
+    // Pictures leave no box. The tests of the platforms tell the kinds of a row by one of a size
+    // that no other front has, and find the side it looks to by it.
+    #[cfg(test)]
+    if let Some(list) = &mut *b.boxes.borrow_mut() {
+        list.push(crate::scene::geometry::BoxCall { key: win, d, x: x + s * 0.005, y: f + 1.37, w: 0.02, h: 0.98, l: 0.74, ry: 0., rx: 0., rz: 0. });
+    }
 }
 /// Print on both sides of a green machine `wide` metres across: a paler sweep and
 /// a white word on end (36442, 38330, 25173). The word is made up.

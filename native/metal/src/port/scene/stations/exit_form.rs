@@ -40,6 +40,8 @@ struct Lists<'a> {
     beak: HashMap<&'a str, Hand>,
     #[serde(rename = "poleSide")]
     pole_side: HashMap<&'a str, Stand>,
+    /// The post that carries the plate about the facilities.
+    plate: HashMap<&'a str, Hand>,
     bow: HashSet<&'a str>,
     barrel: HashSet<&'a str>,
     shell: HashSet<&'a str>,
@@ -134,6 +136,8 @@ pub struct ExitForm {
     pub city: bool,
     /// Side of the local `u` where its roof juts out.
     pub beak: Option<f64>,
+    /// Side of the local `u` of the post with `facility_plate`.
+    pub plate: Option<f64>,
     /// Struts fan out below the rim of a bowed roof.
     pub fan: bool,
     /// Thin roof that rises and widens towards the street.
@@ -155,6 +159,9 @@ pub struct ExitForm {
 pub struct Glaze {
     pub roof: u32,
     pub side: Option<u32>,
+}
+fn across(hand: Hand) -> f64 {
+    if hand == Hand::Left { 1. } else { -1. }
 }
 pub fn exit_form(e: &Entrance) -> ExitForm {
     let id = &*format!("{}/{}", e.station, e.exit);
@@ -180,7 +187,8 @@ pub fn exit_form(e: &Entrance) -> ExitForm {
         truss: lists.truss.contains(id),
         gable: lists.gable.contains(id),
         city: lists.city.contains(id),
-        beak: lists.beak.get(id).map(|&hand| if hand == Hand::Left { 1. } else { -1. }),
+        beak: lists.beak.get(id).copied().map(across),
+        plate: lists.plate.get(id).copied().map(across),
         fan: lists.fan.contains(id),
         flare: lists.flare.contains(id),
         bow: lists.bow.contains(id),
@@ -638,25 +646,24 @@ pub fn front_visor(e: &Entrance, s: &Site) {
 }
 
 const FACE: [&str; 3] = ["Seoul", "Malgun Gothic", "sans-serif"];
-/// Whether the plate about the facilities hangs on the left post.
-fn has_plate(form: &ExitForm) -> bool {
-    matches!(form.pole, Some(Totem::Teal | Totem::Black))
-}
 /// Engraved granite posts on both sides of a stair.
 pub fn stone_posts(b: &Batch, e: &Entrance, s: &Site) {
-    engraved_posts(b, e, s, true);
+    engraved_posts(b, e, s, None);
 }
 /// The same with the plate of `facility_plate`. The post under it has no
-/// letters: 1128, 20856 and 1127 show them on the right one only.
+/// letters: 1128, 20856 and 1127 show them on the other one only.
 pub fn plated_posts(b: &Batch, e: &Entrance, s: &Site, form: &ExitForm) {
-    engraved_posts(b, e, s, !has_plate(form));
+    engraved_posts(b, e, s, form.plate);
 }
-fn engraved_posts(b: &Batch, e: &Entrance, s: &Site, both: bool) {
+fn engraved_posts(b: &Batch, e: &Entrance, s: &Site, plate: Option<f64>) {
     let key = mat("Seoul exit stone");
     if !b.kit.has(key) {
         let map = canvas_map(64., 192., |c, w, h| {
-            c.set_fill_style(css("#b3b0a9"));
-            c.fill_rect(0., 0., w, h);
+            // The letters are cut into the stone itself (28401, 28392, 28665).
+            if WEB_LOOK {
+                c.set_fill_style(css("#b3b0a9"));
+                c.fill_rect(0., 0., w, h);
+            }
             c.set_fill_style(css("#34332f"));
             c.set_text_align(Align::Center);
             c.set_text_baseline(Baseline::Middle);
@@ -665,26 +672,27 @@ fn engraved_posts(b: &Batch, e: &Entrance, s: &Site, both: bool) {
                 c.fill_text(t, w / 2., 34. + i as f64 * 31., w);
             }
         });
-        b.kit.set("Seoul exit stone", Material { map: Some(Arc::new(map)), roughness: 0.9, ..Material::standard() });
+        b.kit.set("Seoul exit stone", Material { map: Some(Arc::new(map)), roughness: 0.9, transparent: !WEB_LOOK, depth_write: WEB_LOOK, ..Material::standard() });
     }
     for side in [-1., 1.] {
         let u = side * (e.width / 2. - 0.17);
         let v = -e.length / 2. + 0.2;
         (s.block)(Mat::BASE, u, 0.72, v, 0.4, 1.44, 0.46, 0xb3b0a9);
         (s.block)(Mat::BASE, u, 1.47, v, 0.31, 0.07, 0.36, 0xa9a69f);
-        if side < 0. || both {
-            (s.block)(key, u, 0.83, v - 0.235, 0.33, 1., 0.012, 0xffffff);
+        if plate != Some(side) {
+            // The rear of the sheet lies inside the stone, or its mirrored letters show through.
+            let (out, deep) = if WEB_LOOK { (0.235, 0.012) } else { (0.232, 0.008) };
+            (s.block)(key, u, 0.83, v - out, 0.33, 1., deep, 0xffffff);
         }
     }
 }
 
 /// Grey plate of the city's operator about the facilities for the disabled, on
-/// the left post of the mouth: 1128, 20856, 1127 and 28352. At one exit of five
-/// it hangs on the right (20767).
+/// one of the two posts of the mouth: 1128, 20856 and 1127 on the left, 20861 and
+/// 1178 on the right. `plate` lists the exits whose photographs show it. Others
+/// have the letters on both posts (28665, 28415, 28423).
 pub fn facility_plate(b: &Batch, e: &Entrance, s: &Site, form: &ExitForm) {
-    if !has_plate(form) {
-        return;
-    }
+    let Some(side) = form.plate else { return };
     let key = mat("Seoul exit facilities");
     if !b.kit.has(key) {
         let map = canvas_map(128., 256., |c, w, h| {
@@ -716,8 +724,7 @@ pub fn facility_plate(b: &Batch, e: &Entrance, s: &Site, form: &ExitForm) {
     }
     b.own_sign(key);
     let front = -e.length / 2.;
-    // In front of the engraved post, or of the pier over its base.
-    let (u, v, h) = if form.pier { (e.width / 2. - 0.19, front - 0.03, 0.97) } else { (e.width / 2. - 0.17, front - 0.046, 0.9) };
+    let (u, v, h) = (side * (e.width / 2. - 0.17), front - 0.046, 0.9);
     (s.block)(Mat::STEEL, u, h, v, 0.33, 0.66, 0.014, 0x5c6367);
     (s.block)(key, u, h, v - 0.0095, 0.32, 0.64, 0.005, 0xffffff);
 }
@@ -1298,4 +1305,21 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
         block(Mat::RUBBER, u, y + 1.92, v, 0.44, 0.03, 0.44, solid);
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::subway_entrances::entrances;
+
+    /// The plate hangs on a stone post, and only where a photograph shows it. 28665 shows none.
+    #[test]
+    fn plates_hang_on_the_posts_of_known_exits() {
+        for id in LISTS.plate.keys() {
+            let e = entrances().find(|e| format!("{}/{}", e.station, e.exit) == **id).unwrap_or_else(|| panic!("{id}"));
+            let form = exit_form(e);
+            assert!((form.stone || form.truss) && !form.pier, "{id}");
+        }
+        assert!(entrances().filter(|e| e.station == "김포공항").all(|e| exit_form(e).plate.is_none()));
+    }
 }

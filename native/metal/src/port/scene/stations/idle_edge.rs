@@ -1,7 +1,7 @@
 //! `src/scene/stations/idle-edge.ts`.
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 use crate::scene::open_concrete;
 use crate::scene::way::{gap_at, siding_at};
@@ -17,6 +17,12 @@ pub fn middle_pair(route: &str, st: &Platform) -> bool {
 /// Ansan, and both faces are screened at Ansan.
 pub fn idle_outer(route: &str, st: &Platform) -> bool {
     middle_pair(route, st) && !matches!(&*st.stop.code, "449" | "453")
+}
+
+/// The railed outer edge of the island between two edges, -1 for the left and 1
+/// for the right, or 0. No board points there (#6693, #6698, #4581).
+pub fn shut_way(c: &Course, st: &Platform, left: f64, right: f64) -> f64 {
+    if WEB_LOOK || !idle_outer(&c.line.code, st) { 0. } else { js::sign((left + right - gap_at(c, st.d)) / 2.) }
 }
 
 #[allow(clippy::too_many_arguments)]

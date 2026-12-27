@@ -26,7 +26,7 @@ fn middle(m: &Columns) -> [i64; 2] {
 #[test]
 fn side_tracks_lie_on_the_ground_and_join() {
     let kit: Arc<Surfaces> = Surfaces::open();
-    let mut failed = vec![];
+    let (mut failed, mut looked) = (vec![], [0_usize; 2]);
     for key in lines(&["K1", "Kc", "Kf"]) {
         for dir in [1., -1.] {
             let (c, land) = land(&key, dir);
@@ -104,11 +104,14 @@ fn side_tracks_lie_on_the_ground_and_join() {
             for (at, gap) in floating.iter().take(5) {
                 println!("  {at:?} {gap:.2} m");
             }
+            looked[0] += beds;
+            looked[1] += joined;
             if !floating.is_empty() || widest.0 > 0.02 {
                 failed.push(format!("{key} {dir}"));
             }
         }
     }
+    assert!(looked.iter().all(|n| *n > 0), "본 측선 칸과 이음: {looked:?}");
     assert!(failed.is_empty(), "{failed:?}");
 }
 

@@ -155,9 +155,9 @@ fn korail_name_boards_keep_their_size() {
         let kit = Surfaces::open();
         kit.set("Seoul foliage", crate::material::Material::standard());
         for st in c.stations.iter().filter(|st| st.outside && is_korail(&c.line, &st.stop.code, true)) {
-            *FACES.lock().unwrap() = Some(vec![]);
+            FACES.set(Some(vec![]));
             let station = Station::new(&c, &kit, st, &net);
-            let faces = FACES.lock().unwrap().take().unwrap_or_default();
+            let faces = FACES.take().unwrap_or_default();
             let labels = &station.labels;
             let keys = [labels.name_for(false), labels.name_for(true), labels.name_inside(false, true), labels.name_inside(true, true)];
             let names: Vec<_> = faces.iter().filter(|f| keys.contains(&f.0)).map(|f| f.1).collect();

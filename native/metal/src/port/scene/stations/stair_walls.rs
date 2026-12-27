@@ -1,6 +1,6 @@
 //! `src/scene/stations/stair-walls.ts`.
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, P, P3, ProfilePoint, Sweep, tint};
 
 /// On Lines 7 and 8 the wall finish of the station also closes the room below
@@ -13,6 +13,8 @@ pub struct StairWalls<'a> {
     pub hi: f64,
     /// Sides open to a platform, and the side with the door.
     pub sides: &'a [f64],
+    /// Those of them where an escalator is the last lane.
+    pub moving: &'a [f64],
     pub door: f64,
     pub count: f64,
     pub f: f64,
@@ -24,6 +26,8 @@ pub struct StairWalls<'a> {
 }
 const RISE: f64 = 0.157;
 const RUN: f64 = 0.292;
+/// Pieces of the wall for each step of an escalator.
+const PARTS: f64 = 4.;
 /// End of the opening in the ceiling, measured from the foot of the stairs.
 pub const STAIR_ROOM: f64 = 9.36;
 /// The light on the wall itself by height, from the skirting to the ceiling.
@@ -34,7 +38,7 @@ fn lum(h: f64) -> f64 {
     k + (l - k) * js::min(1., (h - p) / (q - p))
 }
 pub fn stair_walls(b: &Batch, o: &StairWalls) {
-    let &StairWalls { d, lo, hi, sides, door, count, f, y, wall, tile, color, origin } = o;
+    let &StairWalls { d, lo, hi, sides, moving, door, count, f, y, wall, tile, color, origin } = o;
     let end = d + js::max(STAIR_ROOM, (count - 0.5) * RUN);
     let clad = |u: f64, v: f64, x: f64, top: f64| {
         let mut line: Vec<ProfilePoint> = LIGHT.iter().filter(|[h, _]| *h < top - 0.01).map(|&[h, k]| P3(x, h, k)).collect();
@@ -43,9 +47,26 @@ pub fn stair_walls(b: &Batch, o: &StairWalls) {
     };
     for &s in sides {
         let x = (if s < 0. { lo } else { hi }) + s * 0.012;
-        // Each piece ends level with the tread beside it.
-        for j in js::range(1., count) {
-            clad(d + (j - 0.5) * RUN, d + (j + 0.5) * RUN, x, f + (j + 1.) * RISE);
+        if !WEB_LOOK && moving.contains(&s) {
+            // Beside an escalator the wall runs up with the skirt, under a flat steel trim that
+            // hides the ends of the short pieces.
+            let up = |t: f64| f + t * RISE / RUN + 0.06;
+            let (from, long) = (d + RUN / 2., (count - 1.) * RUN);
+            for j in js::range(0., (count - 1.) * PARTS) {
+                let (u, v) = (j * RUN / PARTS, (j + 1.) * RUN / PARTS);
+                clad(from + u, from + v, x, up((u + v) / 2. + RUN));
+            }
+            let part = long / 4.;
+            let slope = js::atan(RISE / RUN);
+            for i in js::range(0., 4.) {
+                let mid = (i + 0.5) * part;
+                b.box_r(Mat::STEEL, from + mid, x - s * 0.012, up(mid + RUN), 0.05, 0.055, part / js::cos(slope) + 0.004, 0xb4b8b9, 0., slope, 0.);
+            }
+        } else {
+            // Each piece ends level with the tread beside it.
+            for j in js::range(1., count) {
+                clad(d + (j - 0.5) * RUN, d + (j + 0.5) * RUN, x, f + (j + 1.) * RISE);
+            }
         }
         clad(d + (count - 0.5) * RUN, end, x, y);
         b.sweep(Mat::BASE, d + RUN, end, &[P(x + s * 0.008, f), P(x + s * 0.008, f + 0.12)], 0x2a2829, 1., 3.2);

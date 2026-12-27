@@ -17,6 +17,7 @@ use crate::scene::verge::{Barrier, barriers, nearest_face};
 use crate::scene::stations::neighbour::neighbour_roads;
 use crate::scene::wayside::road_axes;
 use crate::scene::way::beds;
+use crate::scene::yongsan_north_yard::yongsan_north_axes;
 use crate::seoul::trunk::on_trunk;
 use crate::scene::wayside_plan::{BeaconKind, SignalRole, WaysidePlan, WaysideSite};
 
@@ -104,6 +105,8 @@ pub(super) fn free(b: &Batch, d: f64, side: f64, outer: Axis, off: f64, foot: f6
     [d - TROUGH / 2., d, d + TROUGH / 2.].iter().all(|d| {
         !road_axes(c, *d, true).into_iter().any(near)
             && !neighbour_roads(c, d - 0.1, d + 0.1).iter().any(|r| near(r.axis(c, *d)))
+            // The yard north of Yongsan has more roads than the six of the bridge, which answer for it near the platforms.
+            && !yongsan_north_axes(c, *d).into_iter().flatten().any(near)
             && b.streets.as_ref().is_none_or(|on| {
                 let p = b.coord(*d, x, 0.);
                 !on(p.x, p.z, 0.6)

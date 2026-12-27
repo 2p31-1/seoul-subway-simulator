@@ -19,6 +19,38 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
     // 실제 등은 1 m가 넘는 관이다. 점으로 계산하면 바로 앞의 안전문 머리와 기둥이 하얗게 탄다.
     // 약 1.9 m 안쪽에서는 더 밝아지지 않게 한다.
     at(chunks, "lights_pars_begin", "max( pow( lightDistance, decayExponent ), 0.01 )", "max( pow( lightDistance, decayExponent ), 3.2 )");
+    // 같은 까닭으로 반사도 점이 아니라 관만큼 퍼진다. 그러지 않으면 대합실의 판벽에 등과 닮지 않은
+    // 둥근 얼룩이 뜬다. 반지름 0.7 m의 빛으로 보고 거칠기를 거리에 따라 늘린다(어림). 등의 모양이
+    // 비치는 것은 `gloss.rs`가 맡는다.
+    at(
+        chunks,
+        "lights_fragment_begin",
+        "\t\tRE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+\t}
+\t#pragma unroll_loop_end
+#endif
+#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )",
+        "\t\t#ifdef STANDARD
+\t\tmaterial.roughness = sqrt( min( 1.0, lampRough * lampRough + 0.35 / max( length( pointLight.position - geometryPosition ), 0.35 ) ) );
+\t\t#endif
+\t\tRE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+\t}
+\t#pragma unroll_loop_end
+\t#ifdef STANDARD
+\tmaterial.roughness = lampRough;
+\t#endif
+#endif
+#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )",
+    );
+    at(
+        chunks,
+        "lights_fragment_begin",
+        "\tPointLight pointLight;",
+        "\tPointLight pointLight;
+\t#ifdef STANDARD
+\tfloat lampRough = material.roughness;
+\t#endif",
+    );
     // 그림자 지도의 가장자리에서 그림자가 칼로 자른 듯 끊기지 않게 한다.
     at(
         chunks,
@@ -81,6 +113,7 @@ fn tunnel_lamp(plain: Source) -> Source {
 
 /// 옆 선로의 노반. 상자를 선로 길이로 늘여 깔므로 무늬 자리를 지도의 미터로 다시 잡고,
 /// 레일 옆의 녹은 본선의 자갈(`seoul-ballast`)과 같게 물들인다.
+/// 레일의 녹은 평평한 윗면에만 진다. 막힌 끝의 비탈까지 녹 두 줄이 흘러내렸다.
 fn yard_ballast(plain: Source) -> Source {
     let vertex = format!("varying float vYardAcross;\n{}", plain.vertex);
     let vertex = swap(
@@ -89,7 +122,7 @@ fn yard_ballast(plain: Source) -> Source {
         "#include <uv_vertex>
   vYardAcross=0.;
   #ifdef USE_INSTANCING
-  vYardAcross=position.x*length(instanceMatrix[0].xyz);
+  vYardAcross=normal.y>.99?position.x*length(instanceMatrix[0].xyz):9.;
   vec3 yardAt=mat3(instanceMatrix)*position+mod(instanceMatrix[3].xyz,4.15);
   vec2 yardLay=abs(normal.y)>.5?yardAt.xz:vec2(dot(yardAt.xz,normalize(instanceMatrix[2].xz)),yardAt.y);
   vMapUv=yardLay/4.15;

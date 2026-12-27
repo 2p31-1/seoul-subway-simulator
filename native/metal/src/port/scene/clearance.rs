@@ -5,7 +5,7 @@ use super::han::{han_layout, han_siding};
 use super::mapped_roads::mapped_axes;
 use super::other_lines::{CLEAR, along, dug};
 use super::way::{far_siding_at, gap_at, proportions, siding_at};
-use crate::seoul::map::l1::{calling_road, open_roads};
+use crate::seoul::map::l1::{calling_road, open_roads, yard_links};
 use crate::seoul::map::leads;
 use crate::course::Course;
 use crate::js;
@@ -114,10 +114,12 @@ fn run(c: &Course, [from, to]: [f64; 2], top: f64, push: &mut dyn FnMut(Sample))
             push(Sample { x: p.x, z: p.z, rail: p.y + rise, roof: p.y + rise + top, r: 3.27, track: true });
         }
         // It lies on the level of the mains, the last of the roads above.
-        if let (Some(x), Some(r)) = (calling_road(c, d), open_roads(c, d)) {
-            let p = c.place(d, x * c.layout_sign(d), 0.);
-            let rail = p.y + r[3][1];
-            push(Sample { x: p.x, z: p.z, rail, roof: rail + top, r: 3.27, track: true });
+        if let Some(r) = open_roads(c, d) {
+            for x in yard_links(c, d).into_iter().chain([calling_road(c, d)]).flatten() {
+                let p = c.place(d, x * c.layout_sign(d), 0.);
+                let rail = p.y + r[3][1];
+                push(Sample { x: p.x, z: p.z, rail, roof: rail + top, r: 3.27, track: true });
+            }
         }
         d += 3.;
     }

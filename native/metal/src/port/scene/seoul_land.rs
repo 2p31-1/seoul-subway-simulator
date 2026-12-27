@@ -19,7 +19,7 @@ use super::cut_roads::cut_roads;
 use super::gyeongwon_road::{gyeongwon_roads, oksu_approach_roads, seobinggo_road_cut};
 use super::gyeongwon_yard::{gyeongwon_building, gyeongwon_cutting, gyeongwon_mapped};
 use super::stations::houses::house_site;
-use super::stations::mainline_islands::{at_mainline_face, mainline_islands, on_mainline_island};
+use super::stations::mainline_islands::{at_mainline_face, mainline_islands, on_express_island, on_mainline_island};
 use super::stations::station_front::front_site;
 use super::han_crossings::far_bridge_deck;
 use super::streams::Streams;
@@ -33,7 +33,7 @@ pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
 use super::mountain_tunnel::{self, mountain_section};
-use super::other_lines::{along, dug, on_other_rails, parted_mapped, under_flyover};
+use super::other_lines::{along, bay_of_seoul, dug, line_code, lines_beside, on_other_rails, other_roads, parted_mapped, under_flyover};
 use super::pits::{Pit, cut, mouth_pits, pits};
 use super::incheon2_track::{WALL_BACK, slab_line};
 use super::namwirye::namwirye_wall;
@@ -49,6 +49,7 @@ use super::road_network::{Road, RoadId, RoadMap, RoadNetwork};
 use super::road_over::SideTracks;
 use super::seoul_bridges::metro_bridge_roads;
 use super::cheongnyangni_yard;
+use super::siding_curve::{Curve, way_out};
 use super::sidetrack_support::{Feed, SidetrackLevels, draw_sidetrack_bed, joined, on_platform, sidetrack_clear, sidetrack_mast_clear, wire_fed, yard_feed};
 use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, holding, set_verge_land};
@@ -72,7 +73,7 @@ use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
 use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
-use crate::seoul::map::l1::from_north_end;
+use crate::seoul::map::l1::{FLAT_END, PORTAL, between_mains, flat_north, from_north_end, past_bay, seoul_bay};
 use crate::course::Course;
 use crate::geom::{BoxGeometry, Euler, Extra, Geometry, Matrix4, Order, PlaneGeometry, Quaternion, Vector3, v3};
 use crate::js::{self, through, upto};
@@ -213,7 +214,9 @@ impl Heights {
         out.cut_rivers(c, &water);
         // 금정과 용산에서는 낮게 달리는 옆 노선도 같은 땅을 판다. 노선마다 따로 깎고 낮은 쪽을 두어,
         // 어느 노선에서 보아도 땅이 같다.
-        let dug = dug(c);
+        let mut dug = dug(c);
+        dug.extend(level_with_line_one(c));
+        dug.extend(bay_of_seoul(c));
         let rivers = if dug.is_empty() { KeyMap::default() } else { out.cut.clone() };
         let before = out.cut.clone();
         out.cut_railway(c, past_ends(c, 128.));
@@ -340,8 +343,10 @@ impl Heights {
                 || wangsimni.is_some_and(|w| from(w) >= -155. && from(w) < 234.)
         };
         let yard = |d: f64| {
-            code.starts_with("K1") && yongsan.is_some_and(|y| (d - y) * c.dir > -740. && (d - y) * c.dir < 510.)
+            code.starts_with("K1") && yongsan.is_some_and(|y| (d - y) * c.dir > -740. && (d - y) * c.dir < 510.) || flat_north(c, d)
         };
+        // 땅의 점은 130 m 떨어진 단면에서도 높이를 받으므로, 남영 북쪽에서는 선로가 내려간 자리의 점을 뺀다.
+        let sinks = |d: f64, z: f64| flat_north(c, d) && z < FLAT_END;
         // The outer tracks and platforms of a station reach past the 6.4 m that the
         // shader leaves out, so the ground stays below them.
         let station = |d: f64| c.stations.iter().any(|s| (s.d - d).abs() < s.half + 12.);
@@ -362,7 +367,7 @@ impl Heights {
         let guarded = if slab_line(c) { SILL } else { 3. };
         let mut nearest: HashMap<(i32, i32), (f64, f64)> = HashMap::new();
         for d in upto(start, to, 24.).filter(|d| *d >= from) {
-            if c.closed_circuit() && (d < 0. || d > c.length) || c.tunnel(d) && !walled(d) {
+            if c.closed_circuit() && (d < 0. || d > c.length) || c.tunnel(d) && !walled(d) || past_bay(c, d) {
                 continue;
             }
             let p = c.frame(d);
@@ -380,7 +385,7 @@ impl Heights {
             // A DEM triangle crossing the track behind a tunnel mouth can
             // hide the rails. Continue the terrain cut through the visible
             // portal throat, until the tunnel itself occludes the surface.
-            if c.closed_circuit() && (d < 0. || d > c.length) {
+            if c.closed_circuit() && (d < 0. || d > c.length) || past_bay(c, d) {
                 continue;
             }
             let tunnel = c.tunnel(d);
@@ -446,11 +451,12 @@ impl Heights {
                             self.cut.insert(k, mix(level, js::min(level, raw), smoothstep(55., 112., r)));
                             yard_range.insert(k, r);
                         }
-                    } else if yard(d) {
+                    } else if yard(d) && !sinks(d, v as f64 * 64.) {
                         // Adjacent track samples share terrain vertices. The closest
                         // sample controls the flat yard, including at oblique crossings.
                         if closest {
-                            let level = p.y - 0.85;
+                            // 남영 북쪽에서는 모양이 다른 노반이 이어진다. 땅이 자갈의 가장자리 바로 밑이라야 그 끝이 턱으로 드러나지 않는다.
+                            let level = p.y - if flat_north(c, d) { 0.6 } else { 0.85 };
                             self.cut.insert(k, mix(level, js::min(level, raw), smoothstep(65., 130., r)));
                             yard_range.insert(k, r);
                         }
@@ -481,7 +487,7 @@ impl Heights {
         let node = |x: f64| js::round(x / 64.) as i32;
         // 격자점마다 가장 가까운 선로 자리.
         let mut foot: HashMap<(i32, i32), (f64, f64)> = HashMap::new();
-        for d in upto(0., c.length, 8.).filter(|d| from_mouth(*d) < REACH) {
+        for d in upto(0., c.length, 8.).filter(|d| from_mouth(*d) < REACH && !past_bay(c, *d)) {
             let p = c.frame(d);
             let (i, j) = (node(p.x), node(p.z));
             for u in i - 2..=i + 2 {
@@ -670,15 +676,25 @@ impl Heights {
     }
     // The ramp of Line 1 towards Cheongnyangni beside the Jungang and Gyeongchun Lines.
     fn cut_ramp(&mut self, c: &Course) {
-        if !c.line.shared || !["Kc", "Kf"].iter().any(|k| c.line.code.starts_with(k)) {
+        // The express to Seoul Station leaves the trunk north of Namyeong, where Line 1 dives.
+        let express = c.line.code == "K1S" && other_roads(c).any(|(i, _)| line_code(c, i) == Some("K1"));
+        if !c.line.shared || !express && !["Kc", "Kf"].iter().any(|k| c.line.code.starts_with(k)) {
             return;
         }
         let Some(o) = c.track.others.as_ref().and_then(|o| o.courses().iter().find(|o| o.line.code == "K1")) else { return };
         let at = |name: &str| o.stations.iter().find(|s| s.stop.name == name).map(|s| s.d);
-        let (Some(from), Some(to)) = (at("회기"), at("청량리")) else { return };
         let portals = portals(o);
+        let [from, to] = if express {
+            let (Some(seoul), Some(namyeong)) = (at("서울역"), at("남영")) else { return };
+            let to = namyeong - PORTAL;
+            let Some(mouth) = portals.iter().copied().filter(|p| (seoul..to).contains(p)).reduce(js::max) else { return };
+            [mouth - 48., to]
+        } else {
+            let (Some(from), Some(to)) = (at("회기"), at("청량리")) else { return };
+            [from + 200., to - 60.]
+        };
         let before: HashMap<_, _> = self.nodes.iter().map(|(at, n)| (*at, n.range)).collect();
-        for d in upto(from + 200., to - 60., 24.) {
+        for d in upto(from, to, 24.) {
             if o.tunnel(d) {
                 self.tunnel_clearance(o, d, &portals, &|_| true);
             } else {
@@ -724,7 +740,7 @@ impl Heights {
         let portals = portals(c);
         let mut nodes: HashMap<(i32, i32), (f64, f64)> = HashMap::new();
         let Proportions { roof, tube_r, cy, .. } = proportions(c);
-        let beds = upto(0., to, 16.).filter(|d| *d >= from).flat_map(|d| lone_beds(c, d).into_iter().map(move |own| (d, own)));
+        let beds = upto(0., to, 16.).filter(|d| *d >= from && !past_bay(c, *d)).flat_map(|d| lone_beds(c, d).into_iter().map(move |own| (d, own)));
         for (d, own) in beds {
             let (p, tunnel) = (on_bed(c, d, own), c.tunnel(d));
             let side = if tunnel && own.is_none() { 1.93 * c.layout_sign(d) } else { 0. };
@@ -1022,6 +1038,29 @@ impl Ground {
             (u + v - 1.) * node(a + HILL_GRID, b + HILL_GRID) + (1. - v) * right + (1. - u) * bottom
         }
     }
+}
+
+/// 1호선의 세 계통은 역 앞에서 같은 땅을 본다(tests/ground/one_ground.rs). 서동탄 계통은 의정부에서 선로가 끝나
+/// 그 북쪽을 파지 않으므로 경원선의 선로로도 파고, 광운대에서는 서쪽의 가운데 선로에 서서 더 파므로 다른 두
+/// 계통도 그 선로로 판다.
+fn level_with_line_one(c: &Course) -> Option<(Arc<Course>, [f64; 2])> {
+    let c = c.track.lane.as_ref().map_or(c, |lane| &*lane.course);
+    let other = |c: &Course, code: &str| -> Option<Arc<Course>> { c.track.others.as_ref()?.courses().iter().find(|o| *o.line.code == *code).cloned() };
+    let (o, name, [from, to]) = match &*c.line.code {
+        _ if !c.line.shared => return None,
+        "K1D" => {
+            let mut trunks = c.track.trunks.iter().flat_map(|on| &on.course.track.trunks);
+            (trunks.find(|on| on.course.line.code == "K1")?.course.clone(), "의정부", [-600., 200.])
+        }
+        "K1S" => (other(c, "K1D")?, "광운대", [-400., 400.]),
+        "K1" => {
+            let south = c.track.fork.as_ref()?.courses().iter().find(|o| o.line.code == "K1S")?;
+            (other(south, "K1D")?, "광운대", [-400., 400.])
+        }
+        _ => return None,
+    };
+    let d = o.stations.iter().find(|s| s.stop.name == name)?.d;
+    Some((o, [d + from, d + to]))
 }
 
 /// The 250 m cells around a point.
@@ -1347,6 +1386,10 @@ impl SeoulLand {
             self.attach_roads(&row.course);
             self.attach_one(&row.course);
         }
+        // 그 밖의 옆 노선은 철망만 그린다(between_lines.rs). 철망은 이 땅의 길과 옆 선로를 비킨다.
+        for o in lines_beside(course) {
+            self.attach_roads(o);
+        }
         self.attach_one(course);
     }
     fn attach_one(self: &Arc<Self>, course: &Course) {
@@ -1626,7 +1669,7 @@ impl SeoulLand {
         }
         // 넓은 구내의 본선도 장면이 부본선으로 그리는 자리에서는 한 번 더 놓지 않는다.
         let taken = || if wide { loop_row(c, row) } else { self.fouls(row) };
-        if next.is_none() && lead.is_none() && !apart && over.is_none() && taken() {
+        if next.is_none() && lead.is_none() && !apart && over.is_none() && taken() && !between_mains(c, row) {
             return Err(if loop_row(c, row) { "대피선 위" } else { "본선에 걸림" });
         }
         let level = |x: f64, z: f64| {
@@ -1756,7 +1799,9 @@ impl SeoulLand {
         if !WEB_LOOK {
             let rail = |x: f64, z: f64| self.siding_level(x, z).unwrap_or_else(|| self.formation(x, z) + 0.593);
             // 승강장의 가장자리는 선로에서 1.7 m라, 짓지 않는 것은 선로가 섬 안을 지나는 곳뿐이다.
-            let clear = |x: f64, z: f64| !self.envelope.on_track(x, z, 1.95);
+            // 서울 급행의 장면에서는 1번과 2번의 섬을 급행의 역이 그린다.
+            let own = seoul_bay(&self.course).is_some();
+            let clear = |x: f64, z: f64| !self.envelope.on_track(x, z, 1.95) && !(own && on_express_island(x, z));
             mainline_islands(b, cell, &rail, &clear);
         }
     }
@@ -1890,6 +1935,33 @@ impl SeoulLand {
             && !self.water(x, z)
             && cells(x, z, 50.).all(|cell| self.roads.cell(cell).map(|id| &self.roads[id]).all(|r| buried(r) || off_lane([r.x, r.z, r.u, r.v], x, z, r.width * 0.5 + 0.3)))
     }
+    /// 이 토막의 레일이 놓이는 곡선. 두 끝에서, 그려지는 이웃 토막과 방향이 이어진다.
+    fn siding_curve(&self, [x, z, u, v]: [f64; 4], straight: bool) -> Curve {
+        let ends = [[x, z], [u, v]];
+        let away = |from: [f64; 2], to: [f64; 2]| {
+            let (dx, dz) = (to[0] - from[0], to[1] - from[1]);
+            let long = js::hypot(&[dx, dz]);
+            [dx / long, dz / long]
+        };
+        let out = [0, 1].map(|end| {
+            let (at, own) = (ends[end], away(ends[end], ends[1 - end]));
+            if straight {
+                return own;
+            }
+            let others: Vec<[f64; 2]> = joined(&self.data.yards, at[0], at[1])
+                .filter_map(|r| self.piece(*r))
+                .filter_map(|p| match ([p.x, p.z], [p.u, p.v]) {
+                    (a, b) if a == at => Some(b),
+                    (a, b) if b == at => Some(a),
+                    _ => None,
+                })
+                .filter(|far| *far != ends[1 - end])
+                .map(|far| away(at, far))
+                .collect();
+            way_out(own, &others)
+        });
+        Curve::new(ends, out)
+    }
     /// `bridge`: 밑을 채우지 않고 바닥판과 양옆의 보로 받친다.
     fn sidetrack(&self, b: &Batch, SideTrack { x, z, u, v, y, h }: SideTrack, bridge: bool) {
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
@@ -2017,16 +2089,38 @@ impl SeoulLand {
                 block(Mat::STEEL, end, side * 0.53, 5.31, v3(1.54, 0.06, 0.07), 0x5c5a53);
             }
         }
+        let curve = self.siding_curve([x, z, u, v], WEB_LOOK || bridge);
+        // 레일 한 도막의 두 끝을 곡선 위에 놓는다. 옆 도막과 끝을 나눈다.
+        let along = |key: Mat, [from, to]: [[f64; 2]; 2], [low, high]: [f64; 2], level: f64, [w, t, more]: [f64; 3], color: u32| {
+            let mut way = v3(to[0] - from[0], high - low, to[1] - from[1]);
+            let long = way.length();
+            way.normalize();
+            let flat = js::hypot(&[way.x, way.z]);
+            let across = v3(way.z / flat, 0., -way.x / flat);
+            let up = *v3(0., 0., 0.).cross_vectors(way, across);
+            let turn = *Quaternion::default().set_from_rotation_matrix(*Matrix4::new().make_basis(across, up, way));
+            let p = v3((from[0] + to[0]) / 2., (low + high) / 2. + level, (from[1] + to[1]) / 2.);
+            b.add(&PAVING, key, Matrix4::new().compose(p, turn, v3(w, t, long + more)), color);
+        };
+        let steps = curve.steps;
         for s in [-1., 1.] {
-            // 본선의 레일과 같은 재질과 색이다.
-            block(Mat::RAIL_WEB, 0., s * 0.751, 0.513, v3(0.088, 0.141, span + 0.04), 0x724c36);
-            block(Mat::CHROME, 0., s * 0.751, 0.584, v3(0.069, 0.018, span + 0.04), 0xd7c9b5);
+            for k in 0..steps {
+                let part = [k, k + 1].map(|k| k as f64 / steps as f64);
+                let (row, rise) = (part.map(|t| curve.beside(t, s * 0.751)), part.map(|t| mix(y, h, t)));
+                // 본선의 레일과 같은 재질과 색이다.
+                along(Mat::RAIL_WEB, row, rise, 0.513, [0.088, 0.141, 0.04], 0x724c36);
+                along(Mat::CHROME, row, rise, 0.584, [0.069, 0.018, 0.04], 0xd7c9b5);
+            }
         }
         let count = (span / 0.71).ceil();
         for n in 0..count as i32 {
-            let t = ((n as f64 + 0.5) / count - 0.5) * span;
+            let t = (n as f64 + 0.5) / count;
             // 0.17 m보다 높아야 셰이더가 콘크리트 침목으로 보고 레일 옆의 녹과 때를 입힌다. 윗면은 0.455 m다.
-            block(Mat::SLEEPER, t, 0., 0.365, v3(2.47, 0.18, 0.26), 0x8c857a);
+            let ([a, c], [p, q]) = (curve.at(t), curve.way(t));
+            let half = 0.13;
+            let row = [[a - p * half, c - q * half], [a + p * half, c + q * half]];
+            let slope = (h - y) / length * half;
+            along(Mat::SLEEPER, row, [mix(y, h, t) - slope, mix(y, h, t) + slope], 0.365, [2.47, 0.18, 0.], 0x8c857a);
         }
     }
     // Decks and approach streets must change detail on the same 250 m

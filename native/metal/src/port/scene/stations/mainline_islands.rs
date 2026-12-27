@@ -263,6 +263,13 @@ pub fn on_mainline_island(x: f64, z: f64, room: f64) -> bool {
         x > l - room && x < r + room
     })
 }
+/// 서울역의 1번과 2번, 1호선 급행의 섬 위인가.
+pub fn on_express_island(x: f64, z: f64) -> bool {
+    SEOUL.iter().filter(|i| i.roads == [2, 1]).any(|i| {
+        let ([a, q], [l, r]) = (i.ends(), i.edges(z));
+        z >= a && z <= q && x > l && x < r
+    })
+}
 /// 이 섬들의 면에 붙은 선로의 자리인가. 본선과 4.3 m까지 가까운 것도 있다(상봉, OSM 634884003).
 pub fn at_mainline_face(x: f64, z: f64) -> bool {
     on_mainline_island(x, z, 2.6) && !on_mainline_island(x, z, 0.9)

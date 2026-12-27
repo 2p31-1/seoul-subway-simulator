@@ -359,17 +359,32 @@ fn masts_of(c: &Course, d: f64) -> (&Course, f64, f64) {
 /// On the shared map the masts are those of the course that lays the track, so that
 /// the trains of every line and of both directions have their signals at one place. Where
 /// the two roads have levels of their own a train back lays its road itself, with masts
-/// counted from its own start. There the posts keep off both rows.
+/// counted from its own start. There the posts keep off both rows. They also keep off those
+/// of a train back that lays its road in that section, which the course of the masts does
+/// not know.
 fn clear_post(c: &Course, d: f64, mut reserved: Option<&mut HashSet<i64>>) -> f64 {
     let (line, there, way) = if c.line.shared { masts_of(c, d) } else { (c, d, 1.) };
     // One section of the scenery to either side.
     let apart = c.line.shared && !common(line, there - 60., there + 60.);
+    // The course of the train back, and whether it counts from the other end than `c`.
+    let back = match &c.track.lane {
+        Some(_) => Some((c, false)),
+        None => c.track.facing.as_ref().map(|f| (&*f.0, true)),
+    };
+    let in_own_row = |at: f64| {
+        let Some((back, turned)) = back.filter(|_| c.line.shared) else { return false };
+        let u = if turned { c.length - at } else { at };
+        // The section of the scenery that the post stands in.
+        let a = js::floor(u / 60.) * 60.;
+        !common(back, a, a + 60.) && !back.tunnel(u) && in_row(back, u)
+    };
     for offset in [0., 1.4, -1.4, 2.8, -2.8, 4.2, -4.2] {
         let at = d + way * offset;
         let mounted = there + offset;
         let tunnel = line.tunnel(mounted);
         let grid = mounted / 24.;
-        if if tunnel { (grid - js::round(grid)).abs() * 24. < 1.2 } else { in_row(line, mounted) || apart && in_row(line, line.length - mounted) } {
+        let listed = if tunnel { (grid - js::round(grid)).abs() * 24. < 1.2 } else { in_row(line, mounted) || apart && in_row(line, line.length - mounted) };
+        if listed || in_own_row(at) {
             continue;
         }
         let key = js::round(at) as i64;
@@ -700,6 +715,42 @@ mod tests {
         }
         println!("{count} signals");
         assert!(count > 100 && wrong.is_empty(), "{count} {wrong:#?}");
+    }
+
+    /// 2호선을 한 지도로 켜면 한 선로의 신호기와 지상자가 그 선로를 달리는 열차의 계획과
+    /// 건너편 열차의 계획에서 같은 자리에 선다. 순환의 이음매 너머에 적힌 것까지 본다.
+    #[test]
+    fn line_two_has_one_set_of_signals_for_both_directions() {
+        // 방향마다 제 선형으로 달리는 동안에는 자리가 저마다 다르다.
+        if !crate::seoul::map::on("K2") {
+            return println!("2호선은 아직 한 지도로 옮기지 않음");
+        }
+        use crate::seoul::network::{Database, departure};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [first, second] = [1.0_f64, -1.0_f64].map(|dir| {
+            let (plan, tracks) = departure(&db, "K2", 0, dir, None, None);
+            Course::new(&plan.line, dir, &tracks)
+        });
+        assert!(second.track.lane.is_some(), "no lane");
+        // 종류와 기준 선형의 거리.
+        let list = |c: &Course, reverse: bool| -> Vec<(String, f64)> {
+            let at = |d: f64| c.track.lane.as_ref().map_or(d, |lane| lane.reference(d));
+            let plan = WaysidePlan::of(c);
+            let sites = plan.sites.iter().filter_map(|s| match s {
+                WaysideSite::Signal(h) if h.reverse == reverse => Some((format!("{:?}", h.role), at(h.d))),
+                WaysideSite::Beacon(b) if b.reverse == reverse => Some((format!("{:?}", b.kind), at(b.d))),
+                _ => None,
+            });
+            let mut out: Vec<(String, f64)> = sites.collect();
+            out.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+            out
+        };
+        for reverse in [false, true] {
+            let (own, other) = (list(&first, reverse), list(&second, !reverse));
+            assert!(!own.is_empty() && own.len() == other.len(), "{reverse}: {} and {}", own.len(), other.len());
+            let wrong: Vec<_> = own.iter().zip(&other).filter(|(a, b)| a.0 != b.0 || (a.1 - b.1).abs() > 1.0_f64).collect();
+            assert!(wrong.is_empty(), "{reverse}: {wrong:#?}");
+        }
     }
 
     /// Where the two roads have levels of their own, a train back lays its road itself, with

@@ -226,6 +226,12 @@ pub struct Line1Boards {
     pub opposite: Option<Board>,
     pub far: Option<Board>,
 }
+/// The names towards one end of the line, for the boards in the ticket halls.
+pub fn board_names(code: &str, down: bool) -> Option<Vec<&'static str>> {
+    let row = row(code);
+    let names = if down { row.down } else { row.up }.map_or_else(|| ahead(code, down), <[_]>::to_vec);
+    (listed(code) && !names.is_empty()).then_some(names)
+}
 pub fn line1_boards(code: &str, dir: Dir, number: Option<&str>) -> Option<Line1Boards> {
     if !listed(code) {
         return None;

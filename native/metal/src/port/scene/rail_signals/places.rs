@@ -23,11 +23,14 @@ use crate::scene::way::{gap_at, outer_axis, siding_at};
 use crate::scene::wayside::{cross_section, drawn_beside, lens_count, post_position, road_axes};
 use crate::scene::wayside_plan::{Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
 use crate::scene::yard_joins::joins_beside;
+use crate::scene::yongsan_north_yard::yongsan_north_axes;
 use crate::seoul::map::l1::shuttle_axes;
 use crate::seoul::trunk::{Home, beside_view};
 use crate::seoul::turnouts::turnouts_between;
 use std::sync::{Arc, Mutex, RwLock};
 
+#[cfg(test)]
+mod clear;
 #[cfg(test)]
 mod measure;
 mod more;
@@ -94,6 +97,7 @@ pub(crate) fn rails(c: &Course, d: f64) -> Vec<f64> {
         out.extend(joins_beside(c, d));
         out.extend(shuttle_axes(c, d));
         out.extend(fork_roads(c, d, 0.));
+        out.extend(yongsan_north_axes(c, d).into_iter().flatten());
     }
     out
 }
@@ -229,9 +233,10 @@ fn hung(c: &Course, h: &Signal, kind: Kind, low: f64) -> Option<f64> {
     if matches!(kind, Kind::Shunt { .. }) {
         return Some(own.x);
     }
-    let ([axis, up], dir) = if h.reverse { (plan_head::back_road(c, h.d), -1.) } else { ([0.; 2], 1.) };
+    let [axis, up] = if h.reverse { plan_head::back_road(c, h.d) } else { [0.; 2] };
     let all = if h.reverse { plan_head::roads(c, h.d, up) } else { rails(c, h.d) };
-    let room = fit(c, h.d, axis, dir, width(kind, Mount::Shared), top(kind, Mount::Shared, low), &all)?;
+    // On the side of the head, which is right of its road where another leaves no room on the left.
+    let room = fit(c, h.d, axis, -js::sign(own.x - axis), width(kind, Mount::Shared), top(kind, Mount::Shared, low), &all)?;
     ((room - own.x).abs() < 0.12).then_some(room)
 }
 /// What photographs show on the post of the signal.

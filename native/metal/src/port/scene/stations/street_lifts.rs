@@ -15,6 +15,7 @@ use crate::material::{Mat, Material, mat};
 use super::exit_form::studs;
 use crate::scene::geometry::{Batch, OnStreet, PI};
 use crate::scene::land::Land;
+use crate::scene::subway_entrances::{entrances_near, exit_floor};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -195,6 +196,29 @@ fn rail(b: &Batch, at: &dyn Fn(f64, f64) -> Vector3, a: f64, z: f64) {
     }
 }
 
+/// 높은 길까지 올린 출구의 바닥. 그 옆의 탑도 땅이 아니라 이 바닥에서 탄다(선릉 10번).
+struct Deck {
+    at: [f64; 2],
+    turn: (f64, f64),
+    bounds: [f64; 4],
+    top: f64,
+}
+impl Deck {
+    fn over(&self, x: f64, z: f64) -> Option<f64> {
+        let ((s, c), dx, dz) = (self.turn, x - self.at[0], z - self.at[1]);
+        let ([u0, u1, v0, v1], u, v) = (self.bounds, dx * c - dz * s, dx * s + dz * c);
+        (u > u0 && u < u1 && v > v0 && v < v1).then_some(self.top)
+    }
+}
+/// `door`가 놓이는 바닥. 문 앞이 바닥 밖이면 탑은 땅에 선다.
+fn deck_at(land: &dyn Land, x: f64, z: f64, door: [f64; 2]) -> Option<Deck> {
+    entrances_near(x, z).filter(|e| !e.above && js::hypot(&[e.x - x, e.z - z]) < 14.).find_map(|e| {
+        let floor = exit_floor(land, e)?;
+        let deck = Deck { at: [e.x, e.z], turn: js::sin_cos(e.yaw), bounds: floor.bounds(), top: floor.apron.flat? };
+        deck.over(door[0], door[1]).map(|_| deck)
+    })
+}
+
 /// `roof` tells how high a house stands over a point, `road` whether cars
 /// drive within a distance of one. Both know more than the records did.
 pub fn street_lifts(b: &Batch, land: &dyn Land, tile: Tile, roof: &dyn Fn(f64, f64) -> f64, road: &OnStreet) {
@@ -202,8 +226,12 @@ pub fn street_lifts(b: &Batch, land: &dyn Land, tile: Tile, roof: &dyn Fn(f64, f
         let (s, c) = js::sin_cos(e.yaw);
         let r = SIZE / 2.;
         let spot = |u: f64, v: f64| [e.x + c * u + s * v, e.z - s * u + c * v];
+        let deck = ramp.and_then(|_| deck_at(land, e.x, e.z, spot(0., -r - 0.6)));
         let ground = |u: f64, v: f64| {
             let [x, z] = spot(u, v);
+            if let Some(top) = deck.as_ref().and_then(|d| d.over(x, z)) {
+                return top;
+            }
             if ramp.is_some() { js::max(land.ground(x, z), land.paving(x, z)) } else { land.ground(x, z) }
         };
         let corners = [[0., 0.], [-r, -r], [r, -r], [-r, r], [r, r]];
@@ -217,7 +245,7 @@ pub fn street_lifts(b: &Batch, land: &dyn Land, tile: Tile, roof: &dyn Fn(f64, f
                 let [x, z] = spot(u, v);
                 roof(x, z) > f64::NEG_INFINITY || road(x, z, 0.1)
             });
-            if shut || high - low > 1.4 || land.on_track(e.x, e.z, SIZE, SIZE, -e.yaw) {
+            if shut || high - low > if deck.is_some() { 4.5 } else { 1.4 } || land.on_track(e.x, e.z, SIZE, SIZE, -e.yaw) {
                 continue;
             }
         }
@@ -329,6 +357,9 @@ pub fn street_lifts(b: &Batch, land: &dyn Land, tile: Tile, roof: &dyn Fn(f64, f
         if let Some(ramp) = ramp {
             // A landing at the door, then a slope down to the street between
             // rails (42389, 42019, 44551).
+            // On the floor of an exit it ends before that does.
+            let level = |d: &f64| ground(0., -r - d) > high - 0.1;
+            let ramp = if deck.is_some() { js::upto(1.5, *ramp, 0.1).take_while(level).fold(1.5, js::max) } else { *ramp };
             let (top, foot) = (-r - 0.32 * ramp, -r - ramp);
             let end = js::max(-1.2, js::min(0.6, js::max(ground(-1.1, foot), ground(1.1, foot)) + 0.015 - y));
             let floor = |v: f64| if v > top { 0.02 } else { 0.02 + (end - 0.02) * (top - v) / (top - foot) };
@@ -336,7 +367,7 @@ pub fn street_lifts(b: &Batch, land: &dyn Land, tile: Tile, roof: &dyn Fn(f64, f
             for o in [-1., 1.] {
                 // Cheeks under the slope, seen from outside.
                 let (p, q) = (at(o * 1.3, floor(top), top), at(o * 1.3, end, foot));
-                let (m, n) = (at(o * 1.3, end - 0.5, foot), at(o * 1.3, -skirt, top));
+                let (m, n) = (at(o * 1.3, if deck.is_some() { -skirt } else { end - 0.5 }, foot), at(o * 1.3, -skirt, top));
                 if o > 0. {
                     b.quad(Mat::GRANITE, p, n, m, q, 0xa3a19a, 1.);
                 } else {

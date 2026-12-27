@@ -1,5 +1,6 @@
 //! `src/scene/line1-lineside.ts`.
 use super::geometry::{Batch, P, ProfilePoint, Sweep, random};
+use super::guro_junction::guro_beside;
 use super::guro_yard::guro_layout;
 use super::pine::pine;
 use super::seoul_facades::tree;
@@ -388,6 +389,19 @@ pub(crate) fn draw_wall(b: &Batch, walls: &[Wall], wall: &Wall, a: f64, z: f64) 
     barrier(b, &run, side, &x, Some(Place { x: &x, lift: &lift, deep: 7., free }));
 }
 
+/// Does the crown of this tree reach into a train on one of the roads beside it? `planting_clear`
+/// looks round the trunk only, and does not know the raised roads south of Guro.
+fn in_a_train(c: &Course, t: &Stand, ground: f64, crown: f64) -> bool {
+    const TRAIN: [f64; 2] = [1.8, 4.1];
+    let roads = [[0., 0.], [gap_at(c, t.d), c.beside(t.d)]].into_iter().chain(open_roads(c, t.d).into_iter().flatten()).chain(guro_beside(c, t.d));
+    let rail = c.frame(t.d).y;
+    let mut level = roads.filter(|[_, rise]| (ground - TRAIN[1]..ground + t.height).contains(&(rail + rise)));
+    level.any(|[x, _]| {
+        let p = c.place(t.d, x * c.layout_sign(t.d), 0.);
+        js::hypot(&[p.x - t.x, p.z - t.z]) < crown + TRAIN[0]
+    })
+}
+
 pub fn line1_lineside(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
     let land = verge_land(c);
@@ -400,6 +414,9 @@ pub fn line1_lineside(b: &Batch, a: f64, z: f64) {
         for t in line_trees(c).iter().filter(|t| t.d >= a && t.d < z) {
             let low = t.height < 4.3;
             let width = t.height * if low { 1.05 } else { 0.72 };
+            if in_a_train(c, t, ground(t.x, t.z), width / 2.) {
+                continue;
+            }
             if (land.planting_clear)(t.x, t.z, if low { 0.8 } else { width * 0.4 }) {
                 let y = ground(t.x, t.z) - 0.12;
                 if t.pine {

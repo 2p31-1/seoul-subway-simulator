@@ -340,7 +340,7 @@ fn label(m: &CoachMesh, rect: Rect, at: Surface, s: f64, z: f64, y: f64, w: f64,
 }
 fn lamps(m: &CoachMesh) {
     // 유리 안쪽의 은빛 그릇
-    shell(m, finish(0.5, 0.1, 0., 0.), rgb(0xa3a8aa), 0.72, 2.8, 0.13, false);
+    shell(m, shell::BOWL, rgb(shell::BOWL_TONE), 0.72, 2.8, 0.13, false);
     shell::lamps_near(m);
 }
 fn blinds(m: &CoachMesh) {

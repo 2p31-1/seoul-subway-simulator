@@ -267,8 +267,9 @@ fn station_turnouts(c: &Course) -> Vec<Turnout> {
     let mut roads: Vec<[f64; 2]> = c.track.sections.iter().flatten().filter_map(|r| r.single).collect();
     roads.dedup();
     for [p, q] in roads {
-        add(p, p - 122., Road::Own, Road::Gap, true);
-        add(q, q + 122., Road::Own, Road::Gap, true);
+        let throat = crate::seoul::track_spacing::throat(c, [p, q]);
+        add(p, p - throat, Road::Own, Road::Gap, true);
+        add(q, q + throat, Road::Own, Road::Gap, true);
     }
     for st in &c.stations {
         if st.siding.is_none() || st.stop.code == "211" {
@@ -470,7 +471,7 @@ mod tests {
         for key in ["K1G", "K1S", "K1D"] {
             let (plan, tracks) = departure_of(&db, key);
             let c = Course::new(&plan.line, 1., &tracks);
-            if !c.line.shared {
+            if !crate::seoul::map::l1::MOVED.contains(&key) {
                 // 1호선의 새 지도(map/l1.rs의 MOVED)가 꺼져 있으면 연결선은 줄기의 갈림으로 나오지 않는다.
                 println!("{key}: 새 지도가 꺼져 있어 보지 않음");
                 continue;

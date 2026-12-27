@@ -1,6 +1,7 @@
 //! 지상역의 승강장 구간에서 나란한 두 선로 사이의 자갈. 역 밖에서는 노반의 슬래브(±2.52 m)가 이
 //! 틈을 닫지만, 역 안에서는 선로마다 ±1.93 m의 자갈만 깔려 사이가 땅까지 뚫려 보인다.
 use super::ballast::ballast;
+use super::incheon2_track::slab_line;
 use super::geometry::*;
 use super::stations::mainline_islands::beside_low_island;
 use super::stations::neighbour::{Neighbour, neighbour_roads};
@@ -8,16 +9,18 @@ use super::way::{gap_at, side_roads};
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
+use crate::material::WEB_LOOK;
 
 /// 이보다 멀면 사이에 승강장이 있을 수 있다(양쪽 한계 1.6 m와 섬식 승강장의 너비).
 const WIDEST: f64 = 6.;
 /// 양평과 용문의 낮은 섬이 놓인 틈. 섬은 이 자갈 위에 서고, 섬이 끝난 곳에서는 자갈이 보인다.
 const LOW_ISLAND: f64 = 13.;
-/// 낮은 섬의 끝에서 전철 승강장의 끝까지보다 길다.
-const BEYOND: f64 = 120.;
-/// 선로의 자갈 자락(1.93 m, -0.414 m) 밑으로 들어가는 자리와 높이.
-const UNDER: f64 = 1.8;
-const TOP: f64 = -0.425;
+/// 낮은 섬의 끝에서 전철 승강장의 끝까지보다 길다(양평 약 140 m).
+const BEYOND: f64 = 160.;
+/// 선로의 자갈 비탈 밑으로 들어가는 자리와, 슬래브(-0.35 m)와 역의 어두운 콘크리트 바닥(-0.41 m)을 덮는
+/// 높이. 역 밖(`loop_bed`)과 같아야 승강장 끝에 턱이 지지 않는다.
+pub(super) const UNDER: f64 = 1.64;
+pub(super) const TOP: f64 = -0.335;
 
 /// `d`에 있는 선로의 자리와 높이.
 pub(super) fn roads(c: &Course, others: &[Neighbour], d: f64) -> Vec<[f64; 2]> {
@@ -26,15 +29,21 @@ pub(super) fn roads(c: &Course, others: &[Neighbour], d: f64) -> Vec<[f64; 2]> {
     list.extend(others.iter().map(|r| [r.axis(c, d), r.rise(c, d)]));
     list
 }
+/// 왼쪽부터 늘어놓은 선로의 번호. 겹친 선로는 앞 번호만 남긴다. 대피선이 없는 역에서는 그 자리가 본선과
+/// 같은데, -0.0이라 본선보다 앞에 오기도 한다.
+pub(super) fn across(roads: &[[f64; 2]]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..roads.len()).collect();
+    order.retain(|&i| (0..i).all(|j| js::abs(roads[j][0] - roads[i][0]) >= 0.5));
+    order.sort_by(|i, j| roads[*i][0].total_cmp(&roads[*j][0]));
+    order
+}
 /// 자갈을 깔 이웃한 두 선로(`roads`의 번호).
 fn open_pairs(c: &Course, a: f64, z: f64, others: &[Neighbour]) -> Vec<[usize; 2]> {
     let ends = [a, (a + z) / 2., z].map(|d| roads(c, others, d));
     if ends.iter().any(|r| r.len() != ends[1].len()) {
         return vec![];
     }
-    let mut order: Vec<usize> = (0..ends[1].len()).collect();
-    order.sort_by(|i, j| ends[1][*i][0].total_cmp(&ends[1][*j][0]));
-    order.dedup_by(|j, i| js::abs(ends[1][*j][0] - ends[1][*i][0]) < 0.5);
+    let order = across(&ends[1]);
     let near = |p: &[usize]| {
         ends.iter().zip([a, (a + z) / 2., z]).all(|(r, d)| {
             let ([l, low], [x, high]) = (r[p[0]], r[p[1]]);
@@ -82,6 +91,13 @@ pub(super) fn lay(b: &Batch, a: f64, z: f64, others: &[Neighbour], [i, j]: [usiz
     let form = Sweep { shift: Some(&centre), stretch: Some(&stretch), height: Some(&rise), ..Sweep::default() };
     b.sweep_with(ballast(&b.kit), a, z, &[P(-own, top), P(own, top)], 0xb9b2a4, 1.48, 2., form);
 }
+/// 지상역의 선로가 자갈 위에 놓이는가. 공항철도는 영종 사진 6800·6802·6710, 안산선은 신길온천
+/// 사진 3007에서 보았고 같은 노선의 다른 역은 추정이다. 콘크리트 슬래브에 레일을 붙인 노선은 아니다.
+pub fn gravelled(c: &Course, code: &str) -> bool {
+    let rail = ["K1", "Kc", "Kd", "Ke", "Kf", "Kh"].iter().any(|k| c.line.code.starts_with(k));
+    let ansan = c.line.code == "K4" && ("443"..="456").contains(&code);
+    !WEB_LOOK && (rail || ansan) && !slab_line(c)
+}
 
 #[cfg(test)]
 mod tests {
@@ -95,7 +111,7 @@ mod tests {
         for c in db.trunk("Kc") {
             for name in ["양평", "용문"] {
                 let st = c.stations.iter().find(|s| s.stop.name == name).unwrap();
-                for u in [-90., 0., 90.] {
+                for u in [-95., 0., 95.] {
                     let d = st.d + u;
                     let list = roads(&c, &[], d);
                     let wide = open_pairs(&c, d - 4., d + 4., &[]).into_iter().filter(|[i, j]| list[*j][0] - list[*i][0] > WIDEST).count();
@@ -104,6 +120,13 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// 본선과 겹친 대피선은 본선의 번호로 남는다.
+    #[test]
+    fn a_loop_on_the_main_keeps_the_number_of_the_main() {
+        assert_eq!(across(&[[0., 0.], [4.15, 0.], [-0., 0.], [4.15, 0.]]), [0, 1]);
+        assert_eq!(across(&[[0., 0.], [4.15, 0.], [-5., 0.], [9.15, 0.]]), [2, 0, 1, 3]);
     }
 
     /// 바깥 승강장 역은 두 선로 사이가 비어 있고, 섬식 승강장 역은 승강장이 있다.

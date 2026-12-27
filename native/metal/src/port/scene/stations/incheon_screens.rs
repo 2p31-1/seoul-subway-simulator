@@ -3,9 +3,12 @@
 //! Prints on the glass of the full-height screens. None of these lines has a
 //! bar across the panes: emergency panes and sliding leaves carry strips,
 //! notices and warnings instead. Heights are read off the doors, 2.3 m high.
-//! Incheon 1: a red strip and yellow ovals on the emergency panes, blue
-//! priority strips on the leaves (#29104, #980, #18531, #4294); green ovals
-//! and strips at the stations of 2009 and 2025 (#4303, #975).
+//! Incheon 1: a red strip with a yellow middle and a long yellow plate with
+//! round ends and a thin red rim on the emergency panes, blue priority strips
+//! on the leaves (#29125, #4832, #6590, #6268, #6120, #18531). The plates and
+//! their strips are green from Campus Town to the International Business
+//! District (#4303, #2038, #4815, #4816); the panes without a plate keep the
+//! red strip there (#4811, #4815).
 //! Incheon 2: a green strip and a round lock in a broad black stile, an
 //! orange-red strip on the leaves (#23130, #20479, #1977).
 //! Seohae: rows of white dots over a red strip, a pale strip and a yellow
@@ -144,7 +147,7 @@ enum Inner {
 }
 
 /// One emergency pane.
-fn pane(p: &Pen, look: Look, inner: Inner, extra: bool) {
+fn pane(p: &Pen, look: Look, inner: Inner, extra: bool, green: bool) {
     let at = |u: f64| if inner == Inner::Left { W - u } else { u };
     let span = |u: f64, v: f64| if at(u) < at(v) { (at(u), at(v)) } else { (at(v), at(u)) };
     match look {
@@ -186,25 +189,49 @@ fn pane(p: &Pen, look: Look, inner: Inner, extra: bool) {
             }
         }
         Look::Old | Look::Green => {
-            let red = look == Look::Old;
-            strip(p, 0.93, 0.06, 30., W - 30., if red { "#b5373a" } else { "#2f8f4d" });
-            words(p, "비상시 문을 여세요", W / 2., 0.93, 20., if red { "#f3c53c" } else { "#bfe6b0" }, W * 0.5, Align::Center);
-            notice(p, at(W - 62.), 1.72, 60., 92., "#e6c440", "#efead2");
-            if !extra {
-                return;
+            // `extra` panes have the plate of `GlassMarks::plate` over the strip.
+            if green {
+                strip(p, 0.93, 0.06, 30., W - 30., "#5fa535");
+                words(p, "비상시 사용하는 문", W / 2., 0.93, 21., "#1f3a16", W * 0.5, Align::Center);
+            } else {
+                strip(p, 0.93, 0.06, 30., W - 30., "#d23a32");
+                strip(p, 0.93, 0.06, W * 0.27, W * 0.77, "#f0b840");
+                words(p, "비상시 사용하는 문", W * 0.52, 0.93, 20., "#4a2a1c", W * 0.42, Align::Center);
             }
-            p.set_fill_style(css(if red { "#f2cf24" } else { "#8fd02c" }));
-            p.set_stroke_style(css(if red { "#c8302e" } else { "#3f8f2c" }));
-            p.set_line_width(12.);
-            p.begin_path();
-            p.ellipse(W / 2., row(1.42), 108., 44., 0., 0., PI * 2.);
-            p.fill();
-            p.stroke();
-            let ink = if red { "#1f1f1d" } else { "#1f3a16" };
-            words(p, "비상문", W / 2., 1.44, 48., ink, 170., Align::Center);
-            words(p, "Emergency Door", W / 2., 1.35, 15., ink, 120., Align::Center);
+            notice(p, at(W - 62.), 1.72, 60., 92., "#e6c440", "#efead2");
         }
     }
+}
+/// Metres of the plate on the emergency panes of Incheon 1, scaled on the strip
+/// 0.93 m over the platform in #6590.
+const PLATE: [f64; 2] = [0.485, 0.19];
+const PLATE_AT: f64 = 1.385;
+/// Whether the plates of a station are green.
+fn green_plates(id: &str) -> bool {
+    ("I133"..="I138").contains(&id)
+}
+/// The plate itself: round ends, a thin red rim, letters of a dark green.
+fn exit_plate(p: &Pen, green: bool) {
+    let (w, h) = (p.width(), p.height());
+    let pill = |edge: f64, color: &str| {
+        let r = h / 2. - edge;
+        p.set_fill_style(css(color));
+        p.begin_path();
+        p.arc(edge + r, h / 2., r, PI * 0.5, PI * 1.5);
+        p.arc(w - edge - r, h / 2., r, PI * 1.5, PI * 2.5);
+        p.fill();
+    };
+    pill(2., if green { "#9a3a22" } else { "#dd3f2b" });
+    pill(2. + h * 0.07, if green { "#62bd1c" } else { "#f2e81e" });
+    p.set_fill_style(css("#1d3b17"));
+    p.set_text_align(Align::Center);
+    p.set_text_baseline(Baseline::Middle);
+    p.set_font(seoul(700, h * 0.42));
+    for (i, text) in ["비", "상", "문"].into_iter().enumerate() {
+        p.fill_text(text, w * (0.5 + 0.215 * (i as f64 - 1.)), h * 0.42, None);
+    }
+    p.set_font(seoul(500, h * 0.17));
+    p.fill_text("Emergency Door", w / 2., h * 0.735, w * 0.56);
 }
 /// Network map over the upper half of the pane.
 fn network(p: &Pen, c: f64, d: f64) {
@@ -395,8 +422,28 @@ impl GlassMarks<'_> {
         } else {
             (Inner::Left, "left")
         };
-        let name = format!("pane {name}{}", if extra { " print" } else { "" });
-        self.print(self.b, &name, |p| pane(p, look, inner, extra), [at, q, l]);
+        let own = matches!(look, Look::Old | Look::Green);
+        // Every pane of the stations of 2025 has a plate (#6268, #6590, #2050).
+        let extra = extra || own && &*self.st.stop.code < "I110";
+        let green = own && extra && green_plates(&self.st.stop.code);
+        let name = format!("pane {name}{}", if green { " green" } else if extra && !own { " print" } else { "" });
+        self.print(self.b, &name, |p| pane(p, look, inner, extra, green), [at, q, l]);
+        if own && extra {
+            self.plate(at, q, green);
+        }
+    }
+    /// The sheet of the pane is clear here, so both can share one plane.
+    fn plate(&self, at: f64, q: f64, green: bool) {
+        let name = format!("Incheon exit plate {}", if green { "green" } else { "yellow" });
+        let key = mat(&name);
+        let kit = &self.b.kit;
+        if !kit.has(key) {
+            let [w, h] = PLATE.map(|v| js::round(v * 1056.));
+            kit.sign(&name, &Arc::new(canvas_map(w, h, |p, _, _| exit_plate(p, green))), 0.8);
+            kit.edit(key, false, |m| m.alpha_test = 0.48);
+        }
+        self.b.own_sign(key);
+        self.b.face(key, at, q + self.s * 0.018, self.f + PLATE_AT, PLATE[0], PLATE[1], self.s * HALF, WHITE, 0.);
     }
     /// The sliding leaf on side `o` of a doorway.
     pub fn leaf(&self, to: &Batch, at: f64, q: f64, l: f64, o: f64) {

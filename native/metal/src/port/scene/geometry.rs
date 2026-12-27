@@ -205,6 +205,9 @@ pub struct Batch {
     /// The train whose signals stand beside this track, and where its course has the track.
     /// `None` where they are those of `course`.
     pub train: Option<(Arc<Course>, Home)>,
+    /// Takes the plain wire fence. Where it is set the rest of this batch is thrown away: only
+    /// the fences of another line are wanted. See `between_lines::drawn_apart`.
+    pub wire: Option<Box<Batch>>,
     /// Doors for the other trains that call here.
     pub(super) gates: RefCell<Vec<super::gates::Gates>>,
     _building: crate::material::Building,
@@ -224,9 +227,19 @@ pub struct BoxCall {
     pub rz: f64,
 }
 
-/// Every flat picture placed while a test listens: along, across, height, width, height of the picture and turn.
 #[cfg(test)]
-pub static FACES: std::sync::Mutex<Option<Vec<(Mat, [f64; 6])>>> = std::sync::Mutex::new(None);
+thread_local! {
+    /// Every flat picture placed while a test listens: along, across, height, width, height of the picture and turn.
+    pub static FACES: std::cell::RefCell<Option<Vec<(Mat, [f64; 6])>>> = const { std::cell::RefCell::new(None) };
+}
+#[cfg(test)]
+pub fn heard(key: Mat, face: [f64; 6]) {
+    FACES.with_borrow_mut(|faces| {
+        if let Some(faces) = faces {
+            faces.push((key, face));
+        }
+    });
+}
 #[allow(clippy::too_many_arguments)]
 impl Batch {
     pub fn new(course: &Arc<Course>, kit: &Arc<Surfaces>, name: &'static str) -> Self {
@@ -257,6 +270,7 @@ impl Batch {
             section: None,
             forms: RefCell::default(),
             train: None,
+            wire: None,
             displays: vec![],
             gates: RefCell::default(),
             _building: kit.build(),
@@ -487,9 +501,7 @@ impl Batch {
     }
     pub fn face<'a>(&self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, c: impl Into<Shade<'a>>, rx: f64) {
         #[cfg(test)]
-        if let Some(faces) = &mut *FACES.lock().unwrap() {
-            faces.push((key, [d, x, y, w, h, yaw]));
-        }
+        heard(key, [d, x, y, w, h, yaw]);
         self.place_r(&UNITS.plane, key, d, x, y, w, h, 1., c, yaw, rx, 0.);
     }
     /// What a picture needs beyond its gap of some millimetres to stay before its
@@ -504,6 +516,8 @@ impl Batch {
     /// Offsetting `d` instead sinks the face into its board on the inside of
     /// a curve.
     pub fn plate<'a>(&self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, out: f64, c: impl Into<Shade<'a>>) {
+        #[cfg(test)]
+        heard(key, [d, x, y, w, h, yaw]);
         let p = self.frame(d);
         let side = self.layout_sign(d);
         let (x, turn) = (x * side, p.yaw + yaw * side);
@@ -634,7 +648,7 @@ impl Batch {
         // Stones and concrete keep their size however wide the sheet grows. Its texture
         // is counted in metres to the side, so that sheets beside each other agree.
         let level = points.iter().all(|p| js::abs(p[1] - points[0][1]) < 0.8);
-        let spread = !crate::material::WEB_LOOK && o.stretch.is_some() && level && (key == super::ballast::BALLAST || key == super::ballast::SHOULDER || key == Mat::STONE || key == Mat::CEMENT);
+        let spread = !crate::material::WEB_LOOK && o.stretch.is_some() && level && (key == super::ballast::BALLAST || key == super::ballast::SHOULDER || key == Mat::STONE || key == Mat::CEMENT || key == super::rail_ground::RAIL_BANK);
         let run: Vec<f64> = if spread { points.iter().map(|p| p[0] - points[0][0]).collect() } else { vec![] };
         let rings = parts as usize + 1;
         let mut out = Vec::with_capacity(rings * span);

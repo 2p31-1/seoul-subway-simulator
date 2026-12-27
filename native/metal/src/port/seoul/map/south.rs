@@ -791,7 +791,9 @@ mod tests {
         track.stops.iter_mut().for_each(|s| s.siding = None);
         let track = Arc::new(track);
         let main = Course::new(&local.line, 1., &HashMap::from([("K9".to_string(), [track.clone(), track])]));
+        let mut seen = 0_usize;
         for s in local.stations.iter().filter(|s| nine_loop(&s.stop.code, s) != 0.) {
+            seen += 1;
             let (mut most, mut wide) = (0f64, 0f64);
             for k in -300..=300 {
                 let d = s.d + k as f64;
@@ -810,6 +812,7 @@ mod tests {
             assert!(most < 0.3 && wide > 4., "{}: {most} {wide}", s.stop.name);
             assert!((nine_loop(&s.stop.code, s) - siding(&local, s.d)[0]).abs() < 1e-9);
         }
+        assert!(seen > 0, "각역 선로가 갈라지는 역이 없다");
     }
     /// 대피선은 승강장 끝에서 멀어질수록 본선에 다가가고, 분기기 끝에서 닿는다.
     #[test]

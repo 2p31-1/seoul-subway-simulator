@@ -15,7 +15,7 @@ use super::sites_metro::Extra::Cycles;
 pub(super) static DOORS: &[Door] = &[
     // South side, towards the stairs at the east end (#13280 to #13287). The row
     // ends 11 m before the foot of exit 6.
-    Door { station: "뚝섬", at: [6169.44, 2117.91], yaw: 2.7443, spots: &[(Metro(Cycles(20)), 9.4, 0., Look::Out)] },
+    Door { station: "뚝섬", at: [6169.39, 2118.05], yaw: 2.7443, spots: &[(Metro(Cycles(20)), 9.4, 0., Look::Out)] },
     // North side, west of exit 1 (#15492 to #15498).
     Door { station: "건대입구", at: [8002.04, 2796.16], yaw: -0.3934, spots: &[(Metro(Cycles(15)), 7.7, 0., Look::Out)] },
     // North side: below the stairs of exit 1 (#18420) and two rows towards
