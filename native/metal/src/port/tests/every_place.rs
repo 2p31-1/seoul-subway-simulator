@@ -870,6 +870,7 @@ fn the_hall_boards_of_ganseok_name_both_platforms() {
 /// 간석은 개찰구 밖에서 보아 왼쪽이 4번이고(30864), 오류동은 오른쪽이 4번이다(30902).
 /// 어느 방향의 열차에서 보아도 대합실은 같은 자리에 있어야 한다.
 #[test]
+#[ignore = "검사소의 every-place로 맡긴다"]
 fn the_halls_of_line_1_face_as_photographed() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
     seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
