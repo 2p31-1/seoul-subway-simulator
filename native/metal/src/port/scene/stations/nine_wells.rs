@@ -325,11 +325,15 @@ pub fn broad_ad(b: &Batch, id: &str, hall: &Hall) -> bool {
     const WIDE: f64 = 3.1;
     const HIGH: f64 = 1.72;
     let trains = matches!(id, "904" | "908" | "917");
-    let key = if trains { print(b, "nine-ad-train", 1024., 568., 1.15, train_sheet) } else { print(b, "nine-ad-flowers", 1024., 568., 1.15, flower_sheet) };
+    let key = advert(b, trains);
     let (d, x, h) = (hall.gate - 4.45, hall.left, hall.y + 1.72);
     b.box_(Mat::RUBBER, d, x + 0.05, h, 0.1, HIGH + 0.12, WIDE + 0.12, 0x37383a);
     b.face(key, d, x + 0.108, h, WIDE, HIGH, HALF, WHITE, 0.);
     true
+}
+/// One of the two lit sheets of our own.
+pub fn advert(b: &Batch, trains: bool) -> Mat {
+    if trains { print(b, "nine-ad-train", 1024., 568., 1.15, train_sheet) } else { print(b, "nine-ad-flowers", 1024., 568., 1.15, flower_sheet) }
 }
 fn say(p: &Pen, text: &str, x: f64, y: f64, size: f64, ink: &str) {
     p.set_fill_style(css(ink));

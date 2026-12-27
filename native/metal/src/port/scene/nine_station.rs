@@ -18,7 +18,7 @@ use super::stations::moving_stairs::{Climb, Side};
 use super::stations::nine_machines::{lift_block, machines, row_at, safety_zone};
 use super::stations::nine_median::nine_median;
 use super::stations::nine_relief::{relief, relief_at};
-use super::stations::{nine_doors, nine_wall, nine_wells};
+use super::stations::{nine_boards, nine_doors, nine_wall, nine_wells};
 use super::stations::nine_rest::{SLOT, bracket_camera, slot_lamps};
 use super::stations::nine_sheet::{route_sheet, transfer_sheet};
 use super::station_survey::{station_survey, Lights};
@@ -496,6 +496,12 @@ pub fn nine_station(
                 if !rescue {
                     nine_wall::help(b, code as u32, d, x, s, f);
                 }
+                // One to either side of the stairs, where no cabinet stands.
+                let along = (d - mid) * b.course.dir;
+                let taken = relief_at(code as u32).is_some_and(|goods| js::abs(along - goods.0) < 0.1);
+                if !taken && [-33., 27.].iter().any(|t| js::abs(along - t) < 0.1) {
+                    nine_boards::timetable(b, d + nine_wall::beside(-b.course.dir, b.course.dir), x, s, f);
+                }
             } else if inset {
                 b.box_(Mat::BASE, d, x + s * 0.024, h, 0.018, 0.814, 1.614, 0x5a5650);
             } else {
@@ -535,8 +541,15 @@ pub fn nine_station(
         }
         if side {
             super::props::placing::platform::under::back_wall(b, st, x, s, f);
+            if whole {
+                for t in [-39.2, 8.8, 32.8].map(|t| mid + t * b.course.dir).into_iter().filter(|d| *d > a + 2. && *d < z - 2.) {
+                    nine_boards::stand(b, t, x, s, f);
+                }
+                nine_boards::strips(b, [a, z], x, s, f, mid);
+                nine_boards::extinguisher(b, mid + 25. * b.course.dir, x, s, f);
+            }
             for d in pitches(24., 8.8 * b.course.dir) {
-                if js::abs(d - mid) >= 12. && js::abs(d - mid) <= 23. {
+                if whole || js::abs(d - mid) >= 12. && js::abs(d - mid) <= 23. {
                     continue;
                 }
                 b.box_(Mat::STEEL, d, x + s * 0.045, f + 1.56, 0.08, 1.02, 4.06, 0x696d6e);
@@ -628,6 +641,11 @@ pub fn nine_station(
         }
         if first && !WEB_LOOK {
             nine_doors::exit_lights(b, &cars, train.length, edge, s, f, mid);
+            if nine_boards::has_adverts(code as u32) {
+                for (i, car) in cars.iter().enumerate() {
+                    nine_boards::advert(b, i, *car, at(0.313), s, roof);
+                }
+            }
         }
         if third {
             let panel = |d: f64, u: f64| {
