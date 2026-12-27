@@ -1,6 +1,6 @@
-//! 임시: 기준 선형을 10 m마다 적는다. OUT, KEYS.
+//! 임시: 기준 선형을 10 m마다 적는다. OUT, KEYS. P 줄의 끝 셋은 상행과 두 옆 선로가 땅 위에서 놓이는 옆 거리다.
 use seoul_port::course::Course;
-use seoul_port::scene::way::{gap_at, siding_at};
+use seoul_port::scene::way::{far_siding_at, gap_at, siding_at};
 use seoul_port::seoul::network::{Database, departure};
 use std::fmt::Write;
 #[test]
@@ -20,8 +20,9 @@ fn probe() {
             }
             let mut d = 0.;
             while d <= c.length {
-                let p = c.frame(d);
-                writeln!(out, "P\t{key}\t{dir}\t{d:.0}\t{:.3}\t{:.3}\t{:.3}\t{:.5}\t{:.5}\t{:.3}\t{:.3}\t{}", p.x, p.z, p.y, p.dx, p.dz, gap_at(&c, d), siding_at(&c, d), c.tunnel(d) as u8).unwrap();
+                let (p, sign) = (c.frame(d), c.layout_sign(d));
+                let on = |x: f64| p.onto(x * sign) * sign;
+                writeln!(out, "P\t{key}\t{dir}\t{d:.0}\t{:.3}\t{:.3}\t{:.3}\t{:.5}\t{:.5}\t{:.3}\t{:.3}\t{}\t{:.3}\t{:.3}\t{:.3}", p.x, p.z, p.y, p.dx, p.dz, gap_at(&c, d), siding_at(&c, d), c.tunnel(d) as u8, on(gap_at(&c, d)), on(siding_at(&c, d)), on(far_siding_at(&c, d))).unwrap();
                 d += 10.;
             }
         }
