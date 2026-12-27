@@ -8565,6 +8565,9 @@
 {"id": "sn-mouth-goksan-two-side", "route": "Kc", "dir": 1, "station": "곡산", "view": "free", "headlight": false, "spot": [9, -37.5, 1.6], "yaw": 114, "pitch": 6, "fov": 64, "time": "12:00", "tags": ["study-north"], "note": "곡산 2번 비스듬히. 사진 42269. 셈한 값"},
 {"id": "sn-mouth-haengsin", "route": "Kc", "dir": 1, "station": "행신", "view": "free", "world": [-12701, 13.9, -5162.5, -12700.8, 15.1, -5150], "fov": 64, "time": "12:00", "tags": ["study-north"], "note": "행신 1번 차양 밑: 우물 천장, 매단 판, 계단과 양옆 에스컬레이터. 사진 32053. 셈한 값"},
 {"id": "sn-mouth-yangsu", "route": "Kc", "dir": 1, "station": "양수", "view": "free", "world": [30989.6, 37.3, 2234.7, 31001.6, 39.5, 2241.8], "fov": 64, "time": "12:00", "tags": ["study-north"], "note": "양수 1번 계단 밑: 이름 판, 유리벽, 넓은 계단. 사진 31783. 셈한 값"},
-{"id": "sn-mouth-yangsu-front", "route": "Kc", "dir": 1, "station": "양수", "view": "free", "world": [30996, 38.5, 2267, 31007.2, 40, 2248], "fov": 64, "time": "12:00", "tags": ["study-north"], "note": "양수 역사 정면 왼쪽의 층층 유리 지붕. 사진 26613. 셈한 값"}
+{"id": "sn-mouth-yangsu-front", "route": "Kc", "dir": 1, "station": "양수", "view": "free", "world": [30996, 38.5, 2267, 31007.2, 40, 2248], "fov": 64, "time": "12:00", "tags": ["study-north"], "note": "양수 역사 정면 왼쪽의 층층 유리 지붕. 사진 26613. 셈한 값"},
+{"id": "sn-under-wollong", "route": "Kc", "dir": 1, "station": "월롱", "view": "free", "headlight": false, "spot": [9.5, -2.2, -3.2], "yaw": 0, "pitch": 0, "fov": 72, "time": "12:00", "tags": ["study-north"], "note": "월롱 승강장 밑 대합실. 땅만 파이고 방이 없던 자리"},
+{"id": "sn-under-obin", "route": "Kc", "dir": 1, "station": "오빈", "view": "free", "headlight": false, "spot": [9.5, -2.2, -3.2], "yaw": 0, "pitch": 0, "fov": 72, "time": "12:00", "tags": ["study-north"], "note": "오빈 승강장 밑 대합실. 땅만 파이고 방이 없던 자리"},
+{"id": "sn-under-paju", "route": "Kc", "dir": 1, "station": "파주", "view": "free", "headlight": false, "spot": [9.5, -2.2, -3.2], "yaw": 0, "pitch": 0, "fov": 72, "time": "12:00", "tags": ["study-north"], "note": "파주 승강장 밑 대합실. 땅만 파이고 방이 없던 자리"}
 ]
 }

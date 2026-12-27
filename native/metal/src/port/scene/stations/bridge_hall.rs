@@ -9,7 +9,7 @@ use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::{Dress, Flight, Hall, ROOM, keep_hall};
 use crate::scene::geometry::{Batch, P};
 use crate::scene::nine_station::NINE_FINISH;
-use crate::scene::open_station::{Apron, well_centre};
+use crate::scene::open_station::{Apron, stair_wells, well_centre};
 use crate::scene::platform_access::{UNDERPASS_DROP, below_concourse, stairs_back, stairs_way};
 use crate::scene::platform_finish::{Finish, Wall};
 use crate::scene::turnout::platform_access;
@@ -213,8 +213,11 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     if stairs_back(st) {
         hall.windows = Some([[hall.a + 0.9, hall.a + 3.7], [hall.z; 2]]);
     }
-    // Where the land lies between its floor and its ceiling.
-    hall.cut = depth > -5.2 && depth < -1.7;
+    // Where the land lies between its floor and its ceiling. The depth is that at the
+    // middle of the platforms. On a slope the land can cross one end of the hall although
+    // the middle is clear, and pits.rs cuts it there as well.
+    let dug = !WEB_LOOK && wells.is_none() && st.outside && !st.absent && (access == st.d || code == "Kh") && !stair_wells(c, st).is_empty();
+    hall.cut = dug || depth > -5.2 && depth < -1.7;
     Some(hall)
 }
 /// Length of the hall of Sinnae. A road runs under the platforms 20 m from the foot
