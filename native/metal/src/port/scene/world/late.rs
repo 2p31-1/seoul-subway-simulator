@@ -18,12 +18,11 @@ use std::sync::Arc;
 
 const TRAFFIC: [&str; 4] = ["Seoul road vehicles", "Vehicle brake lamps", "Street lighting", "shadow"];
 
-/// Everything the renderer reads of a draw, as one number. The threads take
-/// places on the shared sheet of street signs in any order, so there it is
-/// the text that counts.
-fn digest(model: &Model, d: &Draw, signs: &SignSheet) -> u64 {
+/// All of a mesh as one number. The passengers' are made anew whenever they
+/// are read, as the renderer keeps the only copy.
+fn mesh(shape: &Shape) -> u64 {
     let mut h = DefaultHasher::new();
-    match &d.shape {
+    match shape {
         Shape::Standard(g) => {
             let g = g.whole();
             bytemuck::cast_slice::<_, u8>(&g.vertices).hash(&mut h);
@@ -35,6 +34,14 @@ fn digest(model: &Model, d: &Draw, signs: &SignSheet) -> u64 {
             g.indices.hash(&mut h);
         }
     }
+    h.finish()
+}
+/// Everything the renderer reads of a draw, as one number. The threads take
+/// places on the shared sheet of street signs in any order, so there it is
+/// the text that counts.
+fn digest(model: &Model, d: &Draw, mesh: u64, signs: &SignSheet) -> u64 {
+    let mut h = DefaultHasher::new();
+    mesh.hash(&mut h);
     if d.material == PANELS {
         for i in &d.instances {
             bytemuck::bytes_of(&i.columns).hash(&mut h);
@@ -56,13 +63,18 @@ fn digest(model: &Model, d: &Draw, signs: &SignSheet) -> u64 {
 /// when their road arrives, so the moving ones are some frames behind and
 /// left out. Those and the people are the draws that are never culled.
 fn draws(stage: &Stage, world: &RailWorld) -> BTreeMap<(String, u64), i32> {
-    let (whole, mut out) = (stage.whole(), BTreeMap::new());
+    let (whole, mut out, mut meshes) = (stage.whole(), BTreeMap::new(), BTreeMap::new());
     for d in &whole.draws {
         let name = world.kit.material(d.material).name.to_string();
         if !d.culled && TRAFFIC.contains(&&*name) {
             continue;
         }
-        *out.entry((name, digest(&whole, d, &world.signs))).or_default() += 1;
+        let place = match &d.shape {
+            Shape::Standard(g) => Arc::as_ptr(g).cast::<()>(),
+            Shape::Coach(g) => Arc::as_ptr(g).cast(),
+        };
+        let mesh = *meshes.entry(place).or_insert_with(|| mesh(&d.shape));
+        *out.entry((name, digest(&whole, d, mesh, &world.signs))).or_default() += 1;
     }
     out
 }
