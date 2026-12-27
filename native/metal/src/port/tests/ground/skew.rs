@@ -177,3 +177,96 @@ fn no_rail_ends_between_the_sleepers_north_of_namyeong() {
     println!("{}", found.join("\n"));
     assert!(found.is_empty(), "{}곳", found.len());
 }
+
+/// 토막이 이어지는 자리에서 앞 토막의 레일과 뒤 토막의 레일이 옆이나 위로 어긋난 자리와, 맞은편에 레일이 없는 자리의 수.
+/// 두 토막의 레일을 이음까지 곧게 늘려 견준다. 레일의 면은 짓는 선로에 직각으로 끝나, 이음에서 바로 재면 비어 있다.
+fn joints(name: &str, c: &Arc<Course>, kit: &Arc<Surfaces>, want: impl Fn(f64) -> bool) -> (usize, usize, Vec<String>) {
+    /// 레일마다 허용하는 어긋남.
+    const APART: f64 = 0.02;
+    /// 같은 레일로 보는 거리. 두 레일의 머리가 겹치는 분기기의 끝은 `rails`가 뺀다.
+    const SAME: f64 = 0.3;
+    const WIDE: f64 = 9.;
+    let built = |i: usize| {
+        let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
+        Stretch::new(&track_section(c, kit, a, z).model, c, a, z)
+    };
+    // 이음 `d`에서 `way` 쪽 토막의 레일을 이음까지 늘린 자리.
+    let ends = |part: &Stretch, d: f64, way: f64| -> Vec<[f64; 2]> {
+        let far = part.rails(d + way * 0.8);
+        let near = part.rails(d + way * 0.3).into_iter().filter(|r| r[0].abs() < WIDE);
+        near.filter_map(|r| {
+            let gap = |q: &[f64; 2]| (q[0] - r[0]).hypot(q[1] - r[1]);
+            let q = far.iter().min_by(|a, b| gap(a).total_cmp(&gap(b))).filter(|q| gap(q) < 0.15)?;
+            Some([0, 1].map(|k| r[k] + (r[k] - q[k]) * 0.6))
+        })
+        .collect()
+    };
+    let (mut seen, mut alone, mut found) = (0, 0, vec![]);
+    let mut before: Option<(usize, Stretch)> = None;
+    for i in 1..(c.length / SECTION).ceil() as usize {
+        let d = i as f64 * SECTION;
+        if !want(d) || c.length - d < 2. {
+            continue;
+        }
+        let one = before.take().filter(|(k, _)| *k == i - 1).map_or_else(|| built(i - 1), |(_, part)| part);
+        let two = built(i);
+        let (left, right) = (ends(&one, d, -1.), ends(&two, d, 1.));
+        for (from, to) in [(&left, &right), (&right, &left)] {
+            for r in from {
+                seen += 1;
+                let gap = |q: &[f64; 2]| (q[0] - r[0]).abs().max((q[1] - r[1]).abs());
+                let Some(q) = to.iter().min_by(|a, b| gap(a).total_cmp(&gap(b))).filter(|q| gap(q) < SAME) else {
+                    alone += 1;
+                    continue;
+                };
+                // 한 이음은 앞 토막에서 한 번만 적는다.
+                if gap(q) > APART && std::ptr::eq(from, &left) {
+                    let (st, p) = (c.nearest(d), c.frame(d));
+                    found.push(format!(
+                        "{name}: {} {:+.1} m [{:.1}, {:.1}] 옆 {:+.2} m의 레일이 옆으로 {:+.1} cm, 위로 {:+.1} cm",
+                        st.stop.name, (d - st.d) * c.dir, p.x, p.z, r[0], (q[0] - r[0]) * 100., (q[1] - r[1]) * 100.
+                    ));
+                }
+            }
+        }
+        before = Some((i, two));
+    }
+    println!("{name}: 레일의 끝 {seen}개를 봄, 맞은편에 레일이 없는 끝 {alone}개, 어긋난 이음 {}개", found.len());
+    (seen, alone, found)
+}
+
+#[test]
+fn rails_meet_where_the_sections_join_before_the_seoul_express() {
+    let kit = Surfaces::open();
+    let (mut seen, mut found) = (0, vec![]);
+    for c in seoul_expresses() {
+        // 땅과 이웃 선로의 자료를 읽어 둔다.
+        let _ground = super::land_of(&c);
+        let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+        let (a, z) = (at("133"), at("P142"));
+        let (n, _, list) = joints(&format!("서울 급행 {}", c.dir), &c, &kit, |d| (a.min(z)..a.max(z)).contains(&d));
+        seen += n;
+        found.extend(list);
+    }
+    assert!(seen > 0, "본 레일이 없습니다");
+    assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
+}
+
+#[test]
+#[ignore = "모든 노선의 토막을 짓는다"]
+fn rails_meet_where_the_sections_join() {
+    let every: Vec<String> = FILES.net.iter().map(|l| l.code.to_string()).collect();
+    let usual: Vec<&str> = every.iter().map(String::as_str).collect();
+    let (mut seen, mut found) = (0, vec![]);
+    for key in lines(&usual) {
+        let kit = Surfaces::open();
+        for dir in [1., -1.] {
+            let (c, _ground) = land(&key, dir);
+            let (n, _, list) = joints(&format!("{key} {dir}"), &c, &kit, |_| true);
+            seen += n;
+            found.extend(list);
+        }
+    }
+    assert!(seen > 0, "본 레일이 없습니다");
+    assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
+}
