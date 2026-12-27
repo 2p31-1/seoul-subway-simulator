@@ -69,6 +69,7 @@ use super::wayside::road_axes;
 use super::siding_map::Span as SidingSpan;
 use super::siding_masts::{SidingMasts, on_bridge};
 use super::siding_floor::draw_floors;
+use super::siding_forks::{self, Road as SidingRoad, draw_fork};
 use super::siding_slopes::{draw_bank, draw_end};
 use super::yard_joins::{Join, Piece, YardMap, led_on, loose_ends, yard_joins};
 use super::mapped_roads::mapped_row;
@@ -2011,6 +2012,12 @@ impl SeoulLand {
         });
         Curve::new(ends, out)
     }
+    /// 지도의 토막이 그려진 칸과 그 곡선.
+    fn siding_road(&self, row: [f64; 4]) -> Option<SidingRoad> {
+        let Piece { x, z, u, v, y, h } = self.piece(row)?;
+        let row = [x, z, u, v];
+        Some(SidingRoad { row, curve: self.siding_curve(row, WEB_LOOK), rise: [y, h] })
+    }
     /// 측선의 전주가 이 자리에 설 수 있는가.
     fn mast_room(&self, x: f64, z: f64) -> bool {
         self.envelope.floor(x, z, 1.52, 1.52, 0.) == f64::NEG_INFINITY
@@ -2195,15 +2202,44 @@ impl SeoulLand {
                 along(Mat::CHROME, row, rise, 0.584, [0.069, 0.018, 0.04], 0xd7c9b5);
             }
         }
+        let own = SidingRoad { row: [x, z, u, v], curve, rise: [y, h] };
+        // 침목이 겹칠 만큼 가까운 옆 측선.
+        let apart = !WEB_LOOK && !bridge;
+        let others: Vec<SidingRoad> = if apart {
+            let rows = cells(cx, cz, 72.).filter_map(|cell| self.data.yards.get(&cell)).flatten().copied();
+            let near = |r: &[f64; 4]| js::abs(r[0] + r[2] - 2. * cx) < 144. && js::abs(r[1] + r[3] - 2. * cz) < 144.;
+            let rows: Vec<_> = rows.filter(near).collect();
+            siding_forks::around(own.row, &rows).into_iter().filter_map(|r| self.siding_road(r)).collect()
+        } else {
+            vec![]
+        };
         let count = (span / 0.71).ceil();
         for n in 0..count as i32 {
             let t = (n as f64 + 0.5) / count;
+            // 분기기에서는 두 선로를 함께 받치는 긴 침목 하나를 한 선로에서만 놓는다.
+            let Some([left, right]) = siding_forks::tie(&own, t, &others) else { continue };
+            let curve = &own.curve;
             // 0.17 m보다 높아야 셰이더가 콘크리트 침목으로 보고 레일 옆의 녹과 때를 입힌다. 윗면은 0.455 m다.
-            let ([a, c], [p, q]) = (curve.at(t), curve.way(t));
+            let ([a, c], [p, q]) = (curve.beside(t, (left + right) / 2.), curve.way(t));
             let half = 0.13;
             let row = [[a - p * half, c - q * half], [a + p * half, c + q * half]];
             let slope = (h - y) / length * half;
-            along(Mat::SLEEPER, row, [mix(y, h, t) - slope, mix(y, h, t) + slope], 0.365, [2.47, 0.18, 0.], 0x8c857a);
+            along(Mat::SLEEPER, row, [mix(y, h, t) - slope, mix(y, h, t) + slope], 0.365, [right - left, 0.18, 0.], 0x8c857a);
+        }
+        // 고무 바퀴의 선로에는 텅레일도 크로싱도 없다.
+        if !apart || yard_feed(cx, cz) == Feed::Guide {
+            return;
+        }
+        let room = |[x, z]: [f64; 2]| {
+            sidetrack_clear(&self.data.yards, x, z, 1.25)
+                && self.envelope.floor(x, z, 1.5, 1.5, 0.) == f64::NEG_INFINITY
+                && !on_platform(&self.course, x, z)
+                && !on_mainline_island(x, z, 0.3)
+        };
+        for end in 0..2 {
+            if let Some(fork) = siding_forks::fork(&self.data.yards, &|row| self.siding_road(row), own.row, end) {
+                draw_fork(b, &PAVING, &fork, &room);
+            }
         }
     }
     // Decks and approach streets must change detail on the same 250 m
