@@ -86,6 +86,7 @@ pub mod floor_hue;
 pub mod gayang_shaft;
 pub mod nine_median;
 pub mod nine_relief;
+pub mod nine_doors;
 pub mod nine_wall;
 pub mod nine_rest;
 pub mod nine_sheet;

@@ -18,7 +18,7 @@ use super::stations::moving_stairs::{Climb, Side};
 use super::stations::nine_machines::{lift_block, machines, row_at, safety_zone};
 use super::stations::nine_median::nine_median;
 use super::stations::nine_relief::{relief, relief_at};
-use super::stations::nine_wall;
+use super::stations::{nine_doors, nine_wall};
 use super::stations::nine_rest::{SLOT, bracket_camera, slot_lamps};
 use super::stations::nine_sheet::{route_sheet, transfer_sheet};
 use super::station_survey::{station_survey, Lights};
@@ -552,9 +552,17 @@ pub fn nine_station(
         }
         // Six tactile tiles per doorway, aligned to the same rolling-stock
         // coordinates as the sliding leaves, including the opposite platform.
-        for car in &cars {
+        for (index, car) in cars.iter().enumerate() {
             for off in &train.doors {
                 let d = car - off;
+                // The unused ends of the platform have no number.
+                if index < train.count as usize && !WEB_LOOK {
+                    // Car 1 is ahead of trains to VHS Medical Center.
+                    let way = b.course.dir;
+                    let number = if way > 0. { index + 1 } else { train.count as usize - index };
+                    let door = 1 + train.doors.iter().filter(|&&other| (off - other) * way > 0.01).count();
+                    nine_doors::Door { d, edge, s, floor: f }.marks(b, code as u32, [number, door], train.count as usize, PAD, PRINT);
+                }
                 b.sweep_with(
                     Mat::OCHRE_BUMPS,
                     d - 0.90,
@@ -600,6 +608,9 @@ pub fn nine_station(
                     b.pole(Mat::LAMP, d, at(0.79), roof - 0.06, 0.128, 0.022, 0xfafaff);
                 }
             }
+        }
+        if first && !WEB_LOOK {
+            nine_doors::exit_lights(b, &cars, train.length, edge, s, f, mid);
         }
         if third {
             let panel = |d: f64, u: f64| {
