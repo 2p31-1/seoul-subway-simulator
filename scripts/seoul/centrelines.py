@@ -9,7 +9,8 @@ Usage: centrelines.py rail-ways.json centreline-ways.txt out.txt [노선/선로 
 
 rail-ways.json은 [way 번호, 태그, [[x, z], ...]]의 목록이다(x 동쪽, z 남쪽, m. extract.py와 같은 좌표).
 centreline-ways.txt에는 `@ 노선 선로` 다음에 그 선로가 지나는 way 번호를 순서대로 적는다. 이웃한 way는
-한 점을 함께 가져야 하고, way의 가운데에서 갈아타도 된다. 끝의 way는 온 길이를 쓴다.
+한 점을 함께 가져야 하고, way의 가운데에서 갈아타도 된다. 끝의 way는 온 길이를 쓴다. 번호 뒤에 `!3`을 붙이면
+그 way의 (0부터 세어) 3째 점을 쓰지 않는다. 앞뒤의 점에서 혼자 1 m 넘게 튄 점에만 붙인다.
 
 지도의 점은 선로 위에 찍혀 있지만 몇십 cm씩 흔들리고, 성긴 곳에서는 곡선을 현으로 그린다. 그래서 점을 그대로
 잇지 않고, 곧은 선, 원곡선, 완화곡선으로만 된 선 가운데 점에서 TOL 안을 지나는 가장 단순한 것을 찾는다.
@@ -33,6 +34,9 @@ LEAST = 4.      # 나란한 두 선로의 중심은 이보다 가까울 수 없�
 AGAIN, FEWER = 5, 16    # 간격을 벌리며 다시 맞추는 횟수와, 그때 푸는 횟수
 
 
+SKIP = set()     # 혼자 튄 지도의 점: (way 번호, 몇째 점)
+
+
 def extract(source, target):
     import osmium
     ways = [(w.id, dict(w.tags), [n.ref for n in w.nodes])
@@ -53,13 +57,16 @@ def read_list(path):
             assert len(key) == 2 and key not in out, line
             out[key] = []
         elif line:
-            out[key] += map(int, line.split())
+            for word in line.split():
+                way, *skip = word.split('!')
+                out[key].append(int(way))
+                SKIP.update((int(way), int(i)) for i in skip)
     return out
 
 
 def chain(ways, ids):
     """way들을 이어 한 줄의 점으로 만든다. 점마다 그 way의 번호를 함께 적는다."""
-    lines = [[tuple(p) for p in ways[i]] for i in ids]
+    lines = [[tuple(p) for k, p in enumerate(ways[i]) if (i, k) not in SKIP] for i in ids]
     joins = []
     for a, b, i, j in zip(lines, lines[1:], ids, ids[1:]):
         both = set(a) & set(b)
