@@ -69,6 +69,10 @@ pub struct YongsanTrack {
     bend: Bend,
 }
 impl YongsanTrack {
+    /// 고가 선로가 다리가 아니라 땅까지 찬 옹벽 위에 놓이는 자리인가. 다리는 받침까지 조금 더 이어진다.
+    pub fn walled(&self, s: f64) -> bool {
+        s < self.bridge_start || s >= self.bridge_end + 5.
+    }
     pub fn points(&self) -> &[YongsanPoint] {
         &self.survey.points
     }

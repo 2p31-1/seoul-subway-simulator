@@ -1231,8 +1231,8 @@ pub struct SeoulLand {
     pub roads: Arc<RoadNetwork>,
     pub grade: Arc<RoadGrade>,
     pub surface: Ground,
-    /// The tracks of the Yongsan junction by squares of 8 m.
-    junction: HashMap<Cell, Vec<YongsanPoint>>,
+    /// The tracks of the Yongsan junction by squares of 8 m, and whether solid walls carry them there.
+    junction: HashMap<Cell, Vec<(YongsanPoint, bool)>>,
     levels: SidetrackLevels,
     roofs: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
     covers: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
@@ -1296,11 +1296,12 @@ impl SeoulLand {
         let grade = Arc::new(RoadGrade::over(course.clone(), base, clear, tracks, roads.clone()));
         let carve = grade.clone();
         let carve = Arc::new(move |x: f64, z: f64, y: f64| carve.cut(x, z, y));
-        let mut junction: HashMap<Cell, Vec<YongsanPoint>> = HashMap::new();
+        let mut junction: HashMap<Cell, Vec<(YongsanPoint, bool)>> = HashMap::new();
         if let Some(hub) = &hub {
-            for line in [&hub.ktx, &hub.spur, &hub.down, &hub.up, &hub.one_down, &hub.one_up] {
+            for (line, high) in [(&hub.ktx, true), (&hub.spur, true), (&hub.down, true), (&hub.up, true), (&hub.one_down, false), (&hub.one_up, false)] {
                 for p in line.points() {
-                    junction.entry(((p.x / 8.).floor() as i32, (p.z / 8.).floor() as i32)).or_default().push(*p);
+                    let walled = high && line.walled(p.s);
+                    junction.entry(((p.x / 8.).floor() as i32, (p.z / 8.).floor() as i32)).or_default().push((*p, walled));
                 }
             }
         }
@@ -1542,9 +1543,10 @@ impl SeoulLand {
         !sidetrack_clear(&self.data.yards, x, z, 2.6) || guro_right_of_way(&self.course, x, z)
     }
     fn on_junction(&self, x: f64, y: f64, z: f64) -> bool {
-        let near = |p: &YongsanPoint| {
+        let near = |(p, walled): &(YongsanPoint, bool)| {
             let (dx, dz) = (x - p.x, z - p.z);
-            (y - p.y).abs() < 4.5 && (dx * p.dx + dz * p.dz).abs() <= 1.01 && (dx * p.dz - dz * p.dx).abs() < 1.7
+            // 옹벽 위로 오르는 선로의 배경본은 땅 높이에 놓여, 높이 차가 커져도 벽 속에 묻힌 같은 선로다.
+            ((y - p.y).abs() < 4.5 || *walled && y < p.y) && (dx * p.dx + dz * p.dz).abs() <= 1.01 && (dx * p.dz - dz * p.dx).abs() < 1.7
         };
         let range = |q: f64| ((q - 2.) / 8.).floor() as i32..=((q + 2.) / 8.).floor() as i32;
         !self.junction.is_empty()

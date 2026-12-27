@@ -32,6 +32,57 @@ fn portal_masts_keep_clear_of_the_gyeongbu_roads() {
     }
 }
 
+/// 지도의 측선이 막힌 끝에 놓인 차막이의 자리인가. 자갈 더미는 끝에서 4.2 m까지 덮는다.
+fn at_a_blind_end(x: f64, z: f64) -> bool {
+    use seoul_port::scene::siding_map::ends;
+    let cells = |q: f64| ((q - 6.) / 250.).floor() as i32..=((q + 6.) / 250.).floor() as i32;
+    cells(x).any(|i| cells(z).any(|j| ends((i, j)).iter().any(|e| {
+        let (dx, dz) = (x - e.at[0], z - e.at[1]);
+        let (along, across) = (dx * e.inward[0] + dz * e.inward[1], dx * e.inward[1] - dz * e.inward[0]);
+        (-1. ..5.).contains(&along) && across.abs() < 1.6
+    })))
+}
+
+/// 용산의 고가로 오르는 선로는 땅까지 찬 옹벽 위에 있다. 지도의 같은 선로를 땅 높이에 한 번 더 놓으면 벽 속에 묻히거나 벽을 뚫고 나온다.
+#[test]
+fn no_side_track_lies_inside_the_walls_of_the_yongsan_flyover() {
+    use seoul_port::material::{Mat, Surfaces};
+    use seoul_port::scene::geometry::Batch;
+    use seoul_port::scene::yongsan_tracks::yongsan_tracks;
+    use std::collections::HashSet;
+    let kit = Surfaces::open();
+    let mut found = vec![];
+    let expresses = super::clearance::seoul_expresses().into_iter().map(|c| super::land_of(&c));
+    for ground in expresses.chain([1., -1.].map(|dir| super::land("Kc", dir).1)) {
+        let c = &ground.course;
+        let hub = yongsan_tracks(c).unwrap();
+        let walls: Vec<_> = [&hub.ktx, &hub.spur, &hub.down, &hub.up]
+            .iter()
+            .flat_map(|r| r.points().iter().filter(|p| p.s < r.bridge_start || p.s >= r.bridge_end + 5.))
+            .collect();
+        let cells: HashSet<_> = walls.iter().map(|p| ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32)).collect();
+        let mut seen = 0;
+        for cell in cells {
+            let b = Batch::new(c, &kit, "");
+            ground.sidetracks(&b, cell);
+            let model = b.finish();
+            for at in model.draws.iter().filter(|d| d.material == Mat::CHROME).flat_map(|d| d.instances.iter().map(|i| i.columns[3].map(f64::from))) {
+                seen += 1;
+                let inside = |p: &&&seoul_port::scene::yongsan_tracks::YongsanPoint| {
+                    let (dx, dz) = (at[0] - p.x, at[2] - p.z);
+                    at[1] < p.y - 1. && (dx * p.dx + dz * p.dz).abs() <= 1.01 && (dx * p.dz - dz * p.dx).abs() < 1.2
+                };
+                if let Some(p) = walls.iter().find(inside) {
+                    found.push(format!("{} {:+}: [{:.1}, {:.1}, {:.1}] 고가의 레일보다 {:.2} m 아래", c.line.code, c.dir, at[0], at[1], at[2], p.y - at[1]));
+                }
+            }
+        }
+        println!("{} {:+}: 배경 레일 {seen}개를 봄", c.line.code, c.dir);
+        assert!(seen > 0);
+    }
+    assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
+}
+
 /// 전차선 기둥의 받침이나 신호기, 표지가 레일 위에 서지 않는지 본다. 배경 선로와 그 기둥까지, 그려진 삼각형만 읽는다.
 /// 레일의 머리 위 15 cm에서 2.5 m 사이를 덮는 면이 있으면 그 자리를 적는다.
 fn standing_on_rails(name: &str, c: &std::sync::Arc<Course>, ground: &seoul_port::scene::seoul_land::SeoulLand, range: [f64; 2]) -> Vec<String> {
@@ -86,6 +137,11 @@ fn standing_on_rails(name: &str, c: &std::sync::Arc<Course>, ground: &seoul_port
                 let Some((top, left, right, kind, back)) = over.iter().filter(|([p, q], ..)| p[0] < x && q[0] > x).map(|&([p, q], kind, back)| (p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0]) - y, p[0], q[0], kind, back)).find(|t| (0.15..2.5).contains(&t.0)) else { continue };
                 // 한 물건은 한 번만 적는다.
                 let known = last.iter().any(|(at, side)| d - at < 0.7 && (side - x).abs() < 0.3);
+                // 지도의 측선이 막힌 끝에는 차막이가 그 선로의 레일 위에 놓인다.
+                let q = c.place(d, x * c.layout_sign(d), 0.);
+                if back && at_a_blind_end(q.x, q.z) {
+                    continue;
+                }
                 last.push((d, x));
                 if !known {
                     let (p, st) = (c.frame(d), c.nearest(d));
