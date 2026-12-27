@@ -1393,6 +1393,12 @@ pub fn hall_ways(c: &Course, st: &Platform, hall: &Hall) -> Option<Ways> {
 }
 /// The numbers of the opposite platform and of the train's own.
 pub fn platform_pair(c: &Course, st: &Platform) -> [Option<u32>; 2] {
+    // The boards over these gates name the directions only (34778, 31245, 4426, 31358, 31351,
+    // 31280, 31692, 31580).
+    let bare = matches!(&*st.stop.code, "100-3" | "100-2" | "100-1" | "112" | "114" | "121" | "P147" | "P162");
+    if bare && c.line.code.starts_with("K1") {
+        return [None, None];
+    }
     let own: Option<u32> = st.platform.as_deref().and_then(|n| n.parse().ok());
     let other = platform_number(&c.line.code, &st.stop.code, c.dir < 0.).or(match own {
         Some(n @ 1..=4) if st.layout.as_deref() == Some("twin") => Some(5 - n),
