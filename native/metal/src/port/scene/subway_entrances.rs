@@ -1,4 +1,5 @@
 //! src/scene/subway-entrances.ts
+use crate::scene::props::priority_models_kr;
 use super::stations::line2_exits::{at_viaduct_stairs, more_entrances, viaduct_stairs};
 use super::stations::line2_houses::bridge_flights;
 use super::stations::line2_mouths::{hood_roof, lining, own_hood, shelter_plate};
@@ -679,6 +680,12 @@ pub(super) fn pave(b: &Batch, tone: u32, [p, q, r, s]: [Vector3; 4]) {
     }
 }
 
+/// Dark pillars beside the stairs that do not replace the board on the canopy
+/// (Incheon Line 1).
+fn brow(e: &Entrance) -> bool {
+    !crate::material::WEB_LOOK && matches!((e.station, e.exit), ("부평시장", "2") | ("인천시청", "4") | ("지식정보단지", "4"))
+}
+
 pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
     let Some(entries) = TILES.get(&tile) else { return };
     for &e in entries {
@@ -1058,7 +1065,10 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             iron_rail(b, e, &site);
         }
         let fascia = form.cap.then(|| cap_roof(b, e, &site));
-        if super::stations::k3_survey::own_roof(e) {
+        let modelled = priority_models_kr::has_roof(e.station, e.exit);
+        if modelled {
+            priority_models_kr::exit_roof(b, e.station, e.exit, point(0., 0., front), yaw + js::PI);
+        } else if super::stations::k3_survey::own_roof(e) {
             super::stations::k3_survey::roof(b, e, &site);
         } else if let Some(kind) = hooded {
             hood_roof(b, e, &site, kind);
@@ -1121,7 +1131,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         }
         if let Some(pole) = kind.pole {
             let name = format!("Seoul exit {}{}", if canopy && !form.flare { "pole " } else { "" }, e.node);
-            if exit_pole(b, e, &site, pole, &name) && (!canopy || kind.bare || form.flare || super::stations::k3_survey::own_roof(e)) {
+            if exit_pole(b, e, &site, pole, &name) && !brow(e) && (!canopy || modelled || kind.bare || form.flare || super::stations::k3_survey::own_roof(e)) {
                 continue;
             }
         }
@@ -1167,6 +1177,12 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                         title(e.station, 170., 33., 38., 200., white);
                         title(e.en, 350., 34., 18., 130., white);
                         title(e.exit, 478., 33., 42., 50., white);
+                    } else if plate.square {
+                        p.set_fill_style(hex(yellow));
+                        p.fill_rect(40., 12., 44., 40.);
+                        title(e.exit, 62., 33., 32., 40., 0x26282b);
+                        title(e.station, 234., 33., 36., 170., white);
+                        title(e.en, 384., 34., 17., 118., white);
                     } else {
                         let (ko, en) = super::stations::kw_gimpo::way_name(e).unwrap_or((e.station, e.en));
                         title(ko, 170., 33., 40., 250., white);

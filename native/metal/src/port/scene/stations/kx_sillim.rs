@@ -310,7 +310,7 @@ pub fn end_door(b: &Batch, [d, x, f]: [f64; 3], dir: f64) {
 /// Pictures were found at these stations (2169, 38477 for S403 and S407). The
 /// hydrant of the common hall stays at the others.
 fn has_cases(id: &str) -> bool {
-    matches!(id, "S401" | "S402" | "S403" | "S404" | "S405" | "S406" | "S407" | "S408")
+    matches!(id, "S401" | "S402" | "S403" | "S404" | "S405" | "S406" | "S407" | "S408" | "S410")
 }
 fn receiver(p: &Pen, x: f64, y: f64, k: f64) {
     p.set_stroke_style(css("#fff"));

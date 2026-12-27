@@ -23,6 +23,7 @@ use super::stations::hall_crown::{COFFER_RISE, Crown, Oval, barrel, coffers, cro
 use super::stations::hall_rest::{long_strips, spotted_row};
 use super::stations::landing::within_room;
 use super::stations::neighbour::to_other_line;
+use super::stations::platform_form::{GREEN_SIDE, LIFT_WIDTH, escalator};
 use super::stations::line34_halls::{above_coves, jinjeop, line_hall, tree_dome};
 use super::stations::line56_halls::{leaning_shaft, line56_hall};
 use super::stations::nine_ceiling::{Room, Skip, nine_beds, nine_ceiling, nine_clear, nine_column, nine_vault};
@@ -1450,8 +1451,9 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Optio
     if ways.map_or(turn, |w| w.own_right != (c.dir > 0.)) {
         ends.reverse();
     }
-    // At its last station GTX-A runs one way only, and not to the station itself.
-    if !WEB_LOOK && route.starts_with("Ko") {
+    // From the last station trains run one way only, and not to the station itself
+    // (4685).
+    if !WEB_LOOK {
         let own = &*st.stop.name;
         if ends[0] == own {
             ends[0] = ends[1];
@@ -3525,7 +3527,11 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     }
     // Bright steel lines the stairs of Dongdaemun (32807).
     let lining = (digit == b'4' && id == "421").then_some(Mat::STEEL);
-    exits(b, hall, wall, facing, lining, matches!(digit, b'3' | b'4'));
+    // Two escalators and no steps lead to one of the exits (44293, 45930, 45944,
+    // 45620, 45680, 27367, 27539). Which of the
+    // two openings has them is an estimate.
+    let belts = !WEB_LOOK && matches!((code, id), ("K8", "804") | ("Kl", "S116" | "S117") | ("Ki", "S19" | "S23" | "S25" | "S26"));
+    exits(b, hall, wall, facing, lining, matches!(digit, b'3' | b'4'), belts);
 }
 /// A darker border and bands across the open area. `landing` is where the
 /// openings in the floor end.
@@ -4201,18 +4207,32 @@ fn diamonds(b: &Batch, d: f64, x: f64, y: f64, r: f64, h: f64) {
 /// Two flights up to the street. The way out goes on from their landing.
 /// `lit` adds a line of tubes that climbs along both walls and a lower rail for
 /// children (25163, 32503, 32807).
-fn exits(b: &Batch, hall: &Hall, wall: Color, tile: Wall, lining: Option<Mat>, lit: bool) {
+fn exits(b: &Batch, hall: &Hall, wall: Color, tile: Wall, lining: Option<Mat>, lit: bool, moving: bool) {
     let (face, wall) = lining.map_or((tile.material(), wall), |steel| (steel, color(0xb9bdbe)));
     let &Hall { y, z, mouths, .. } = hall;
     let n = hall.climb();
     let run = hall.mouth_run();
     let up = y + n * RISER;
     let head = 2.48;
-    for x in mouths {
+    for (k, x) in mouths.into_iter().enumerate() {
         let l = x - MOUTH_WIDTH / 2.;
         let r = x + MOUTH_WIDTH / 2.;
+        let belts = moving && k == 1;
+        if belts {
+            // Their treads are a little shorter, so they begin later and end at the landing.
+            let foot = z + 0.6 + n * (0.3 - 0.292);
+            b.sweep(PAVING, z + 0.6, foot, &[P(l, y), P(r, y)], 0xc9c7c2, PAVING_PITCH, 3.2);
+            for o in [-1., 1.] {
+                escalator(b, foot + 0.146, x + o * LIFT_WIDTH / 2., y, n as usize, GREEN_SIDE);
+            }
+            // Gate posts with a red and a green light.
+            for (o, light) in [(-1.24, 0xd23a34), (-0.12, 0xd23a34), (0.12, 0x35b36a), (1.24, 0x35b36a)] {
+                b.box_(Mat::STEEL, z + 0.2, x + o, y + 0.5, 0.14, 1., 0.14, 0xc3c6c7);
+                b.box_(Mat::LIGHT, z + 0.125, x + o, y + 0.9, 0.09, 0.09, 0.01, light);
+            }
+        }
         b.sweep(PAVING, z, z + 0.6, &[P(l, y), P(r, y)], 0xc9c7c2, PAVING_PITCH, 3.2);
-        for i in js::range(0., n) {
+        for i in js::range(0., if belts { 0. } else { n }) {
             let d = z + 0.75 + i * 0.3;
             // Grey stone in the photographs of Lines 3 and 4 (46204, 32674, 24619). The
             // scanned granite is dark brown.

@@ -1329,7 +1329,8 @@ impl Core {
         let gain = if polished { 1.12 } else { 1. };
         let floor_light = |d, x, y| luminous(d, x, y) * gain;
         // Tactile pads at the doors only, laid by the station's own model.
-        let own_pads = sheltered || yard || self.outdoor && orange_pads(&self.c.line.code, &st.stop.code) || self.c.line.code == "Km";
+        let amber = !WEB_LOOK && self.c.line.code == "Kd" && st.stop.code == "K233";
+        let own_pads = sheltered || yard || amber || self.outdoor && orange_pads(&self.c.line.code, &st.stop.code) || self.c.line.code == "Km";
         let paved = self.finish.is_some();
         let pattern = floor_pattern(&self.c.line.code, &st.stop.code);
         let university = konkuk(&self.c, st);
@@ -2618,7 +2619,9 @@ impl Core {
                 // Sinnae is outside the second phase, yet its doors have the red studs
                 // with black triangles too (30556, 40245, 7061).
                 let sinnae = !WEB_LOOK && self.c.line.code == "K6" && st.stop.code == "648";
-                let marks = if orange && self.c.line.code != "Kg" {
+                // Jukjeon has one row of yellow studs before each door.
+                let amber = !WEB_LOOK && self.c.line.code == "Kd" && st.stop.code == "K233";
+                let marks = if (orange || amber) && self.c.line.code != "Kg" {
                     // One row: Namdong Induspark, Sari, Yamok and Jungang.
                     Some(Doors::Single)
                 } else if yard || orange {
@@ -4196,13 +4199,31 @@ impl Core {
         let kind = self.form.and_then(|form| form.flight_kind);
         !self.outdoor && self.stair_width() >= 2.4 && !matches!(kind, Some(FlightKind::Lift | FlightKind::Pair)) && !self.open_stairs() && self.on_island()
     }
+    /// The escalators beside the stairs. Those of the Sillim Line stand next to the
+    /// wall (6952, 6957, 6970, 6932, 6944, 406), at Sillim itself on one side of the
+    /// flight in the middle (6926, 32014). They are left out where the platform is too narrow.
+    fn lift_kind(&self) -> Lifts {
+        // Two escalators at Donggureung (7580).
+        if !WEB_LOOK && self.c.line.code == "K8" && &*self.st.stop.code == "806" {
+            return Lifts::Only;
+        }
+        if WEB_LOOK || self.c.line.code != "Kn" {
+            return self.form.map_or(Lifts::None, |form| form.lift);
+        }
+        match &*self.st.stop.code {
+            "S408" => Lifts::One,
+            "S402" | "S405" | "S406" | "S407" | "S409" | "S411" if self.on_island() => Lifts::One,
+            "S402" | "S405" | "S406" | "S407" | "S409" | "S411" if self.stair_depth() >= 4.9 => Lifts::Beside,
+            _ => Lifts::None,
+        }
+    }
     /// Two escalators take the place of the steps.
     fn moving_only(&self) -> bool {
-        self.form.is_some_and(|form| form.lift == Lifts::Only) && !self.on_island()
+        self.lift_kind() == Lifts::Only && !self.on_island()
     }
     /// Escalators on the wall side of the stairs and on the platform side.
     fn lifts(&self) -> [f64; 2] {
-        match self.form.map_or(Lifts::None, |form| form.lift) {
+        match self.lift_kind() {
             Lifts::None => [0., 0.],
             _ if self.moving_only() => [0., 0.],
             Lifts::One if self.on_island() => [0., 1.],
@@ -4223,7 +4244,7 @@ impl Core {
         match self.side > 0. && !self.flank.get() {
             true if self.single => self.far_wall - 1.26,
             true => {
-                let one = self.form.is_some_and(|form| form.lift == Lifts::One);
+                let one = self.lift_kind() == Lifts::One;
                 self.gap / 2. - if one { LIFT_WIDTH / 2. } else { 0. }
             }
             false if self.isle && !self.flank.get() => siding_at(&self.c, self.st.d) / 2.,
@@ -4231,7 +4252,7 @@ impl Core {
         }
     }
     fn stair_width(&self) -> f64 {
-        let lift = self.form.is_some_and(|form| form.lift != Lifts::None);
+        let lift = self.lift_kind() != Lifts::None;
         let given = self.form.and_then(|form| form.flight_width);
         if self.moving_only() {
             return 2. * LIFT_WIDTH + 0.12;
@@ -4262,11 +4283,16 @@ impl Core {
     /// Side platforms without a form of their own. In photographs 24855, 18750,
     /// 20113 and 20119 the stairs take about half of the platform. Leave 2 m to
     /// its edge, more beside a post, and stay behind a row of columns.
+    /// From the edge of a side platform to its wall.
+    fn stair_depth(&self) -> f64 {
+        (if self.flank.get() { self.far_wall - 2. * self.platform_axis } else { -self.wall }) - self.edge
+    }
     fn plain_stairs(&self) -> f64 {
         if self.single || self.on_island() || self.outdoor {
             return 1.64;
         }
-        let deep = if self.flank.get() { self.far_wall - 2. * self.platform_axis } else { -self.wall } - self.edge;
+        let sillim = !WEB_LOOK && self.c.line.code == "Kn" && self.lift_kind() != Lifts::None;
+        let deep = self.stair_depth() - if sillim { LIFT_WIDTH } else { 0. };
         let free = match self.finish.map_or(Posts::All, |p| p.posts) {
             Posts::None => 2.6,
             Posts::Foot => 3.1,
@@ -4335,7 +4361,7 @@ impl Core {
             for (lifts, o) in lifts.into_iter().zip([-1., 1.]) {
                 for k in js::range(0., lifts) {
                     let q = x + turn * o * (width / 2. + (k + 0.5) * LIFT_WIDTH);
-                    escalator(b, d, q, f, count as usize, if beside { BRUSHED } else { GREEN_SIDE });
+                    escalator(b, d, q, f, count as usize, if beside && (WEB_LOOK || self.c.line.code != "Kn") { BRUSHED } else { GREEN_SIDE });
                     climbing.push(q);
                 }
             }

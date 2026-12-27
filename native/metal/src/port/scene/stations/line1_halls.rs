@@ -42,6 +42,9 @@ pub fn slat_hall(line: &str, id: &str) -> Option<SlatHall> {
 /// ends (31239, 31245, 31249, 30753, 31488, 31185, 31235, 31881, 30976).
 pub fn gate_ends(line: &str, id: &str) -> Ends {
     match id {
+        // Blue all over at Guryong, navy with red leaves at Imae.
+        "K218" if line == "Kd" => Ends::Rim,
+        "K227" if line == "Kd" => Ends::Navy,
         _ if !line1(line) => Ends::Blue,
         "111" | "112" | "113" | "157" | "159" | "161" => Ends::Steel,
         "P173" => Ends::Rim,

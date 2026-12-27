@@ -2,6 +2,7 @@
 use crate::canvas::{Align, Baseline, Font, Ink, Join, Outline, Pen, css, hex};
 use crate::js;
 use crate::lines::{Line, Stop};
+use crate::material::WEB_LOOK;
 use crate::scene::geometry::{PI, WRAP_ANGLE, random};
 use crate::scene::korean_signs::{same, station_font};
 use crate::scene::sign_readings::readings;
@@ -536,6 +537,10 @@ fn rail_capsule(stop: Stop, blue: bool, wings: bool) -> Panel {
             text(p, &station.code, x, 68., 24., 94., c, 500);
             text(p, &station.name, x, 110., 44., 190., c, 700);
             text(p, &station.en, x, 150., 20., 180., c, 500);
+            // The boards of the Gyeonggang Line point to the next stop.
+            if blue && same(station, next) {
+                arrow(p, 768. + o * 716., 110., o, 40., WHITE);
+            }
         }
         pill(p, 335., 4., 866., 216., 108., tone);
         pill(p, 358., 27., 820., 170., 85., WHITE);
@@ -681,7 +686,9 @@ fn course_capsule(stop: Stop) -> Panel {
             }
         }
         pill(p, 624., 0., 800., 205., 102., tone);
-        pill(p, 646., 22., 756., 161., 80., WHITE);
+        // Cream at Seolleung (3056).
+        let ground = if !WEB_LOOK && &*stop.code == "K215" { hex(0xf0dc9a) } else { WHITE };
+        pill(p, 646., 22., 756., 161., 80., ground);
         pill(p, 668., 40., 125., 125., 62., tone);
         text(p, &stop.code, 730., 104., 50., 112., INK, 600);
         let long = js::length(&stop.name) > 3;

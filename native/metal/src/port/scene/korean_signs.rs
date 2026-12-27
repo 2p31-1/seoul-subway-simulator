@@ -1900,11 +1900,20 @@ impl KoreanSigns {
                 "K126" | "K319" => Some(0x2f68b4),
                 _ => None,
             };
-            let ink = if panel.is_some() || self.s.code == "K338" { WHITE } else { hex(0x2453a8) };
+            // Yongmun has white letters on grey louvres (19035).
+            let louvres = self.s.code == "K338" || !crate::material::WEB_LOOK && self.s.code == "K137";
+            let ink = if panel.is_some() || louvres { WHITE } else { hex(0x2453a8) };
             let wide = if panel.is_some() { 620. } else { 900. };
             if let Some(panel) = panel {
                 p.set_fill_style(hex(panel));
                 p.fill_rect(290., 0., 700., 256.);
+            }
+            if !crate::material::WEB_LOOK && self.s.code == "K338" {
+                // Three rows at Dorasan (24806, 24802).
+                self.label(p, "도라산역", 640., 58., 112., wide, ink, 700);
+                self.label(p, "都羅山驛", 640., 154., 74., wide, ink, 700);
+                self.label(p, "Dorasan Station", 640., 224., 56., wide, ink, 600);
+                return;
             }
             self.label(p, &format!("{}역", self.s.name), 640., 92., 150., wide, ink, 700);
             self.label(p, &format!("{} Station", english(&self.s)), 640., 212., 60., wide, ink, 600);
@@ -2927,6 +2936,9 @@ impl KoreanSigns {
         if let Some(next) = next {
             caption(next, 384. + side * 238., false, if gtx { INK } else { hex(0x2f5fae) });
             self.horizontal(p, 384. + side * 132., 46., side, 30., if gtx { INK } else { hex(0xc8313a) });
+        } else if !crate::material::WEB_LOOK && !gtx && prev.is_some() {
+            // The arrow stays at the last stop of the Shinbundang Line (47024).
+            self.horizontal(p, 384. + side * 132., 46., side, 30., hex(0xc8313a));
         }
         p.set_fill_style(hex(if gtx { 0xc22a35 } else { 0xe0512f }));
         p.begin_path();

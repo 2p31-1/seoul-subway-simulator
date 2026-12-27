@@ -99,6 +99,8 @@ pub(super) fn things(line: &str, stop: &str) -> &'static [(Thing, f64)] {
         ("K5" | "K5M", "526") => &[(Drinks(0x1c4f9c), ANY)],
         // Between a bench and a map, the stairs in sight (46056).
         ("K7", "743") => &[(BASKET, 26.2)],
+        // The telephone in a red case.
+        ("K7", "748") => &[(Phone(RED, YELLOW), ANY)],
         // From a bench: the telephone (36233). The post after it is in k8_survey.rs.
         ("K8", "808") => &[(Phone(PINK, YELLOW), 39.)],
         // At the end of a bench (34714).

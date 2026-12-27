@@ -2129,6 +2129,14 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let tube = if unlit_by_day(&b.course.line.code) { platform_finish::CANOPY_LAMP } else { Mat::LAMP };
         // Cheongnyangni: pairs of short tubes across the ceiling as well
         // (#4223). Their pitch is an estimate.
+        // The platform of the Suin-Bundang Line has them across the way, closer together (7442).
+        if !WEB_LOOK && b.course.line.code == "Kd" && st.stop.code == "K209" {
+            for d in js::upto(a + 3.6, z - 2., 3.6).filter(|d| js::abs(d - access) >= 8.) {
+                for o in [-1.2, 1.2] {
+                    b.box_(tube, d, center + o, h - 0.05, 1.2, 0.06, 0.16, 0xdce8f9);
+                }
+            }
+        }
         if lobby {
             for d in js::upto(a + 3.6, z - 2., 7.2) {
                 if js::abs(d - access) < 8. {

@@ -63,7 +63,7 @@ pub fn shinbundang(code: &str) -> Option<Fit> {
         // A narrow gallery in front of a long bare wall. Only the stairs have
         // columns, and those are yellow (photograph 6425).
         "D12" => Fit { smoke: true, columns: Some(Columns { exit: Some(YELLOW), sparse: true, ..THICK }), blind: Some((14., 0x8f8c80, true)), ..EARLY },
-        "D13" => Fit { guide: true, inlay: Some((Inlay::Long, 0x6b6c6d)), lights: &[(1.35, Lamp::Spot, 1.6), (2.7, Lamp::Cross, 1.9)], ..BASE },
+        "D13" => Fit { guide: true, inlay: Some((Inlay::Long, 0x6b6c6d)), lights: &[(1.35, Lamp::Spot, 1.6), (2.7, Lamp::Cross, 1.9), (4.4, Lamp::Cross, 1.9)], ..BASE },
         // The southern extension of 2016 marks its stairs with yellow columns.
         "D14" => Fit { columns: Some(Columns { exit: Some(YELLOW), ..THICK }), ..SOUTHERN },
         "D15" => Fit { smoke: true, guide: true, columns: Some(Columns { exit: Some(YELLOW), ..THICK }), ..SOUTHERN },
