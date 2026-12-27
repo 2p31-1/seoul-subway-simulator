@@ -48,6 +48,13 @@ pub fn choose(who: u32, pupil: bool, bag: Option<usize>, habit: Habit, hem: f64,
         95..135 => PAPER + 1,
         _ => return None,
     };
+    if pupil || !free(bag, habit, hem, skirt) {
+        return None;
+    }
+    Some((kind, paint(kind, &dice)))
+}
+/// Whether there is a hand and a place on a seat for it.
+fn free(bag: Option<usize>, habit: Habit, hem: f64, skirt: bool) -> bool {
     let left = habit == Habit::Watching;
     // Where the hand is free there is no bag, and on a seat it goes between
     // the feet, where a skirt or a long coat is in its way.
@@ -57,9 +64,9 @@ pub fn choose(who: u32, pupil: bool, bag: Option<usize>, habit: Habit, hem: f64,
         Some(b) if b % PADDED == PADDED - 1 => !left,
         Some(_) => left,
     };
-    if pupil || skirt || hem < 0.80 || !clear {
-        return None;
-    }
+    clear && !skirt && hem >= 0.80
+}
+fn paint(kind: usize, dice: &Dice) -> [f32; 4] {
     let (list, rough): (&[u32], f32) = match kind {
         0 | 1 => (&SHELLS, 0.42),
         PAPER => (&PAPERS, 0.95),
@@ -67,7 +74,15 @@ pub fn choose(who: u32, pupil: bool, bag: Option<usize>, habit: Habit, hem: f64,
     };
     let c = crate::geom::color(list[dice.pick(list.len())]);
     let k = 1. + 0.10 * (dice.next() - 0.5);
-    Some((kind, [(c.r * k) as f32, (c.g * k) as f32, (c.b * k) as f32, rough]))
+    [(c.r * k) as f32, (c.g * k) as f32, (c.b * k) as f32, rough]
+}
+/// Many of those who go far have a case. How many is a guess.
+pub fn travel(l: &mut Look, dice: &Dice) {
+    let skirt = l.pieces.contains(&Piece::Bottom(4));
+    if l.load.is_none() && free(l.bag, l.habit, l.hem, skirt) && dice.next() < 0.55 {
+        let kind = usize::from(dice.next() < 0.4);
+        l.load = Some((kind, paint(kind, dice)));
+    }
 }
 
 /// The hand that has it: the one without a phone.

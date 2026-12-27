@@ -3,6 +3,7 @@
 //! pair of slacks or sinks into a padded coat.
 use super::act::{FLESH, SEAT};
 use super::hand::{self, Fingers};
+use super::look::Look;
 use super::rig::{Build, FOOT, Foot, HAND, Hold, REST, SHIN, Skeleton, Stance, THIGH, Turn, V3, add, arm, dot, drape, leg, scale, sub, unit};
 use super::wardrobe::{BACKPACKS, BARE, BOTTOMS, PADDED, Piece, TOPS, drapes, hands};
 use crate::geom::{ExtraData, Geometry};
@@ -62,6 +63,12 @@ pub fn lies(bag: usize, fingers: Fingers) -> bool {
         Fingers::Watching | Fingers::StrapWatching => bag % PADDED < BACKPACKS,
         _ => false,
     }
+}
+
+/// Whether the strap of the small bag on the lap is still over the shoulder. How many leave it there
+/// is a guess after a few photographs.
+pub fn slung(l: &Look, fingers: Fingers) -> bool {
+    l.bag.is_some_and(|b| b % PADDED == BACKPACKS && !lies(b, fingers)) && (l.phase * 41.9) % 1. < 0.5
 }
 
 /// How high over the hips a bag stands on the lap. A backpack leans on the
