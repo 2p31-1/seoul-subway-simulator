@@ -2,6 +2,7 @@
 //! pines, all of it evergreen (1492, 1493, 1494, people in winter coats). Sizes are read
 //! against the people and the shops there, est. The beds lie on the ground, so all trains
 //! pass the same ones.
+use super::flora;
 use super::geometry::{Batch, random};
 use super::pine::pine;
 use super::props::form::{Form, MATTE, Made};
@@ -31,14 +32,17 @@ fn hedges() -> &'static [Made; 2] {
 /// the street to the world, `yaw` is the way the street runs.
 pub(super) fn grow(b: &Batch, point: &dyn Fn(f64, f64, f64) -> Vector3, [u, y, v]: [f64; 3], yaw: f64) {
     let rng = random(21104. + (u + 64.) * 31.);
-    let hedge = |made: &Made, p: Vector3| {
+    let hedge = |made: &Made, p: Vector3, [w, h, l]: [f64; 3]| {
         let grey = 226 + js::floor(rng.next() * 30.) as u32;
-        made.scaled(b, p, yaw, v3(1., 1. - LOWER * rng.next(), 1.), grey << 16 | grey << 8 | grey);
+        let tall = 1. - LOWER * rng.next();
+        made.scaled(b, p, yaw, v3(1., tall, 1.), grey << 16 | grey << 8 | grey);
+        // 덩어리는 어두운 속으로 남고 잎이 그 겉을 덮는다.
+        flora::hedge(b, flora::Shrub::Boxwood, p, yaw, [w, h * tall + 0.03, l], false);
     };
     for k in [-1., 0., 1.] {
-        hedge(&hedges()[0], point(u + k * 1.78, y - 0.02, v));
+        hedge(&hedges()[0], point(u + k * 1.78, y - 0.02, v), HEDGES[0]);
     }
-    hedge(&hedges()[1], point(u + 1.76, y - 0.28, v - 1.56));
+    hedge(&hedges()[1], point(u + 1.76, y - 0.28, v - 1.56), HEDGES[1]);
     for k in [-1., 1.] {
         let p = point(u + k * 1.5 + (rng.next() - 0.5) * 0.7, y, v + (rng.next() - 0.5) * 0.4);
         pine(b, p.x, p.y, p.z, 3.4 + rng.next() * 1.3, &rng);
