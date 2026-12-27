@@ -59,6 +59,8 @@ pub mod design_plaza;
 pub mod line34_giants;
 pub mod line34_gates;
 pub mod line34_squares;
+pub mod line34_greens;
+pub mod line34_greenhouses;
 pub mod line2_adverts;
 pub mod line2_benches;
 pub mod line2_town;
