@@ -17,6 +17,7 @@ use crate::scene::catenary::from_mast;
 use crate::scene::clipped_leaves::NEEDLES;
 use crate::scene::flora::Shrub;
 use crate::scene::geometry::{P, Sweep};
+use crate::scene::loop_bed::bed_at;
 use crate::scene::mapped_roads::mapped_levels;
 use crate::scene::rail_ground::rail_decks;
 use crate::scene::rail_signals::places::rails;
@@ -126,7 +127,8 @@ fn seen_from(o: &Course, c: &Course, b: &Bush) -> Option<Bush> {
     let st = o.stations.iter().find(|s| s.stop.code == "P144")?;
     let p = c.place(b.d, b.x * c.layout_sign(b.d), 0.);
     let (d, x) = cross_section(o, p.x, p.z, past(o, st, 185.));
-    Some(Bush { d, x, y: BANK, ..*b })
+    // The gravel between its roads (`loop_bed.rs`) lies higher than the bank.
+    Some(Bush { d, x, y: bed_at(o, d, x).unwrap_or(BANK), ..*b })
 }
 /// Clear on every line that passes it.
 fn free(c: &Course, b: &Bush) -> bool {
@@ -269,8 +271,9 @@ fn geumcheon_beside(c: &Course, plan: &mut Plan) {
     let Some(o) = beside_line(c, "K1G") else { return };
     let mut theirs = Plan::new();
     geumcheon(o, &mut theirs);
-    plan.bare.extend(theirs.bushes.iter().filter_map(|b| seen_from(c, o, b)));
-    plan.bushes.extend(&plan.bare);
+    let seen: Vec<Bush> = theirs.bushes.iter().filter_map(|b| seen_from(c, o, b)).collect();
+    plan.bare.extend(seen.iter().filter(|b| bed_at(c, b.d, b.x).is_none()));
+    plan.bushes.extend(seen);
 }
 /// The space between the beds of the tracks on either side of `x`.
 fn between_beds(c: &Course, d: f64, x: f64) -> [f64; 2] {

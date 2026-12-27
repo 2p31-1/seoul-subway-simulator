@@ -5,6 +5,7 @@
 //! https://www.codil.or.kr/filebank/moctroadguide/RR/CIKCRR213974/CIKCRR213974.pdf
 //! 받침의 자리는 추정이다. 전주의 격자를 그대로 두고, 표의 경간보다 넓은 굽은 칸에만 가운데에 하나를 더한다.
 use super::catenary::{ORIGIN, span};
+use super::props::placing::front_reach;
 use super::stations::bubal_arch::masts_around;
 use super::turnout::Axis;
 use super::way::{far_siding_at, gap_at, siding_at};
@@ -82,29 +83,61 @@ pub(super) fn halved(c: &Course, i: f64) -> bool {
     let i = if c.closed_circuit() && !tight.is_empty() { i.rem_euclid(js::round(c.length / span(c))) } else { i };
     i >= 0. && tight.get(i as usize).copied().unwrap_or(false)
 }
-/// 격자의 `i`번째 칸의 가운데.
+/// 격자의 `i`번째 칸의 가운데. 굴 어귀에 걸리면 격자의 전주처럼 밖으로 옮긴다.
 pub(super) fn middle(c: &Course, i: f64) -> f64 {
-    (post(c, i) + post(c, i + 1.)) / 2.
+    let d = (post(c, i) + post(c, i + 1.)) / 2.;
+    let mouths = &c.memo.peek(|| find_mouths(c)).0;
+    mouths.iter().find_map(|m| m.outside(d)).unwrap_or(d)
+}
+/// 어귀에서 이보다 가까운 전주를 이만큼 떨어진 밖에 세운다. 추정.
+const MOUTH: [f64; 2] = [2.5, 3.];
+/// 깔때기나 아치로 된 어귀의 끝에서 전주의 가운데까지. 추정.
+const BEYOND: f64 = 0.5;
+/// 굴 어귀: 자리, 굴 밖으로 가는 방향, 전주가 비켜야 하는 길이와 비켜서 서는 거리.
+struct Mouth {
+    at: f64,
+    out: f64,
+    near: f64,
+    clear: f64,
+}
+impl Mouth {
+    /// `d`의 전주가 어귀에 걸리면 옮겨 설 자리.
+    fn outside(&self, d: f64) -> Option<f64> {
+        let t = (d - self.at) * self.out;
+        (t > -MOUTH[0] && t < self.near).then_some(self.at + self.out * self.clear)
+    }
+}
+struct Mouths(Vec<Mouth>);
+fn find_mouths(c: &Course) -> Mouths {
+    if span(c) < 45. {
+        // 30 m 격자의 전주는 그대로 둔다. 어귀의 장비가 그 자리에 맞춰 놓였다.
+        return Mouths(vec![]);
+    }
+    let zones = &c.track.zones;
+    let mouths = (1..zones.len()).filter(|&i| zones[i][1] != zones[i - 1][1]).map(|i| {
+        let at = zones[i][0];
+        let reach = match front_reach(c, at) {
+            0. => 0.,
+            long => long + BEYOND,
+        };
+        let out = if js::truthy(zones[i][1]) { -1. } else { 1. };
+        Mouth { at, out, near: js::max(MOUTH[0], reach), clear: js::max(MOUTH[1], reach) }
+    });
+    Mouths(mouths.collect())
 }
 /// 제 격자의 자리에서 옮겨 세우는 전주들: 굴 어귀의 벽과 겹치는 것과, 아치의 갈비 사이에 들 것.
 struct Moved(Vec<(f64, f64)>);
-/// 어귀에서 이보다 가까운 전주를 이만큼 떨어진 밖에 세운다. 추정.
-const MOUTH: [f64; 2] = [2.5, 3.];
 /// 아치 때문에 옮긴 전주에서 이만큼의 이웃까지 간격의 차이를 고르게 나눈다. 추정.
 const SHARED: i32 = 4;
 fn find_moved(c: &Course) -> Moved {
     let s = span(c);
     if s < 45. {
-        // 30 m 격자의 전주는 그대로 둔다. 어귀의 장비가 그 자리에 맞춰 놓였다.
         return Moved(vec![]);
     }
-    let zones = &c.track.zones;
-    let mouths = (1..zones.len()).filter(|&i| zones[i][1] != zones[i - 1][1]);
-    let moved = mouths.filter_map(|i| {
-        let at = zones[i][0];
-        let n = js::round((at - ORIGIN) / s);
-        let out = if js::truthy(zones[i][1]) { -1. } else { 1. };
-        (js::abs(n * s + ORIGIN - at) < MOUTH[0]).then_some((n, at + out * MOUTH[1]))
+    let mouths = &c.memo.peek(|| find_mouths(c)).0;
+    let moved = mouths.iter().filter_map(|m| {
+        let n = js::round((m.at - ORIGIN) / s);
+        m.outside(n * s + ORIGIN).map(|d| (n, d))
     });
     // 아치의 앞뒤에 한 쌍씩 서고 갈비 사이에는 없다. 옮기는 거리는 한 칸이 안 된다.
     let arches = masts_around(c).flat_map(|[a, z]| {

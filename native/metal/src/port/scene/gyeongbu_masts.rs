@@ -21,7 +21,8 @@ const ROADS_OVER: [[f64; 2]; 36] = [
 /// either way keep the lower masts, as in `catenary_types.rs`.
 const CLEAR: f64 = 70.;
 
-fn under_road(c: &Course, d: f64) -> bool {
+/// 이 표의 길이 선로 위를 지나는 곳. 낮은 전주가 선다.
+pub(super) fn under_road(c: &Course, d: f64) -> bool {
     let p = c.frame(d);
     ROADS_OVER.iter().any(|[x, z]| js::hypot(&[p.x - x, p.z - z]) < CLEAR)
 }
@@ -69,6 +70,9 @@ mod tests {
             let (a, z) = (js::min(at("P157"), at("P169")), js::max(at("P157"), at("P169")));
             let mut masts: Vec<(f64, SupportType)> = vec![];
             supports(a, z, |d, _| masts.push((d, support_type(&c, d))));
+            // The first road of the table lies 380 m north of the platforms of Byeongjeom.
+            let mut around: Vec<(f64, SupportType)> = vec![];
+            supports(a - 500., z + 500., |d, _| around.push((d, support_type(&c, d))));
             let laced = masts.iter().filter(|m| m.1 == SupportType::Crossbeam).count();
             println!("{dir:+} {laced} of {} masts are laced", masts.len());
             if laced * 2 < masts.len() {
@@ -76,7 +80,7 @@ mod tests {
             }
             for [x, z] in ROADS_OVER {
                 let away = |d: f64| js::hypot(&[c.frame(d).x - x, c.frame(d).z - z]);
-                let near: Vec<_> = masts.iter().filter(|m| away(m.0) < 45.).collect();
+                let near: Vec<_> = around.iter().filter(|m| away(m.0) < 45.).collect();
                 if near.is_empty() || near.iter().any(|m| m.1 == SupportType::Crossbeam) {
                     wrong.push(format!("{dir:+} the road at {x} {z}: {near:?}"));
                 }

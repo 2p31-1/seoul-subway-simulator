@@ -14,8 +14,8 @@ pub(super) fn tables(c: &Course, a: f64, z: f64) -> Vec<Barrier> {
 /// How far from the outermost track one length around `d` can reach out before `walls` whose
 /// foot comes up past `level`.
 pub(super) fn reach(c: &Course, walls: &[Barrier], d: f64, side: f64, outer: Axis, level: f64) -> f64 {
-    /// Between a thing and the wall behind it.
-    const GAP: f64 = 0.01;
+    /// Between a thing and the wall behind it, est.
+    const GAP: f64 = 0.03;
     // The ends of a straight length lie a little farther along a curve.
     let half = TROUGH / 2. + 0.05;
     let here = walls.iter().filter(|r| (r.side == 0. || r.side == side) && r.a < d + half && r.z > d - half);
@@ -48,6 +48,7 @@ mod tests {
     use crate::material::Surfaces;
     use crate::model::Shape;
     use crate::scene::verge::stands_at;
+    use crate::scene::stations::neighbour::neighbour_roads;
     use crate::scene::way::{common, outer_axis, track_section};
     use crate::scene::wayside::cross_section;
     use crate::seoul::city;
@@ -79,6 +80,7 @@ mod tests {
                 // Lengths of the trough in full and before a wall, relay cases and parts of pairs.
                 let mut seen = [0_usize; 5];
                 let mut slim = 0_usize;
+                let mut theirs = 0_usize;
                 for i in 0..((last - first) / SECTION) as usize {
                     let a: f64 = first + i as f64 * SECTION;
                     let z: f64 = a + SECTION;
@@ -97,6 +99,17 @@ mod tests {
                                 [d, side * (x - outer_axis(host, d, side))]
                             });
                             let points: Vec<[f64; 2]> = points.collect();
+                            // Before Sangbong the section of the Gyeongchun Line has the shoulder of the
+                            // Jungang Line as well, across its other road and clear of both.
+                            let beyond = points.iter().all(|[d, y]| {
+                                let x = outer_axis(host, *d, side) + side * y;
+                                let next = || neighbour_roads(host, d - 0.1, d + 0.1).iter().map(|r| js::abs(r.axis(host, *d) - x)).fold(f64::INFINITY, js::min);
+                                -side * (x - outer_axis(host, *d, -side)) > 2.35_f64 && (2.35_f64..3.3_f64).contains(&next())
+                            });
+                            if beyond {
+                                theirs += 1;
+                                continue;
+                            }
                             let near: f64 = points.iter().map(|p| p[1]).fold(f64::INFINITY, js::min);
                             // The foot of a wall, 0.34 m wide, that comes up beside the lids.
                             let face = |d: f64| {
@@ -115,7 +128,7 @@ mod tests {
                         }
                     }
                 }
-                println!("{line} {:+} shared {}: {seen:?}, {slim} parts of relay cases before a wall", c.dir, c.line.shared);
+                println!("{line} {:+} shared {}: {seen:?}, {slim} parts of relay cases before a wall, {theirs} things of another line", c.dir, c.line.shared);
                 let cases = if line == "K1" { seen[2] } else { seen[3].min(seen[4]) };
                 if seen[0] == 0 || seen[1] == 0 || cases == 0 || line == "K1" && slim == 0 {
                     wrong.push(format!("{line} {:+}: {seen:?} says nothing", c.dir));

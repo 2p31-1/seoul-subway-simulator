@@ -9,7 +9,8 @@ use super::verge::ranged;
 use super::*;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::random;
-use crate::scene::seoul_facades::{FOLIAGE, tree};
+use crate::scene::avenue_trees::WOOD;
+use crate::scene::seoul_facades::{FOLIAGE, hedge_bush, tree};
 use crate::scene::stations::lot::{BLACKTOP, LINE, Lot, Path, Point, ROAD};
 use crate::scene::street_finish::ASPHALT;
 use crate::scene::verge::verge_land;
@@ -129,9 +130,9 @@ fn paths(b: &Batch) {
         for i in js::range(0., js::floor(east.length() / EVERY)) {
             let p = east.at((i + 0.5) * EVERY, TALL);
             let [least, more, wide] = BUSH;
-            if b.kit.has(FOLIAGE) && free(p, 1.) {
+            if b.kit.has(WOOD) && free(p, 1.) {
                 let rng = random(56227. + i);
-                tree(b, p[0], ground(p[0], p[1]), p[1], least + rng.next() * more, &rng, wide, false);
+                hedge_bush(b, [p[0], ground(p[0], p[1]), p[1]], least + rng.next() * more, wide, &rng);
             }
         }
         for i in js::range(0., js::floor(west.length() / 9.)) {
@@ -167,6 +168,8 @@ mod tests {
     use super::super::viaduct::tests::{courses, flat};
     use super::*;
     use crate::material::Surfaces;
+    use crate::model::Draw;
+    use crate::scene::avenue_trees::LEAVES;
     use crate::scene::seoul_facades::load_seoul_trees;
     use crate::scene::stations::lot::lot_ground;
     use crate::scene::verge::set_verge_land;
@@ -225,13 +228,16 @@ mod tests {
             let b = Batch::new(c, &kit, "jungnang");
             paths(&b);
             let draws = b.finish().draws;
-            let leaves = draws.iter().filter(|d| d.material == FOLIAGE).flat_map(|d| &d.instances);
+            // The low shrubs are cards. The tall bushes are twigs with leaves, in a near and a far form.
+            let near = |d: &&Draw| d.material == FOLIAGE || d.material == LEAVES && d.range.is_some_and(|r| r.near == 0.);
+            let leaves = draws.iter().filter(near).flat_map(|d| &d.instances);
             let all = leaves.map(|i| {
                 let [u, up, v, at] = i.columns.map(|c| c.map(f64::from));
-                // The cards are one unit wide and high.
+                // Both are about one unit wide and high.
                 ([at[0], at[2]], js::max(js::hypot(&u), js::hypot(&v)) / 2., js::hypot(&up))
             });
-            let mut out: Vec<_> = all.filter(|(p, ..)| beside(&EAST, p[0], p[1]).is_some_and(|q| q > 0.)).collect();
+            // The trees of the other bank stand 100 m and more to the right of the road.
+            let mut out: Vec<_> = all.filter(|(p, ..)| beside(&EAST, p[0], p[1]).is_some_and(|q| q > 0. && q < 50.)).collect();
             out.sort_by(|p, q| p.partial_cmp(q).unwrap());
             out
         };

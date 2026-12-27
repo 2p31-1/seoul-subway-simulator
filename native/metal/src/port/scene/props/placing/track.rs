@@ -11,6 +11,7 @@ use crate::material::WEB_LOOK;
 use crate::model::Range;
 use crate::scene::ground_walls;
 use crate::scene::lane_station::drawn_reach;
+use crate::scene::other_lines::line_beside;
 use crate::scene::rail_ground::{Axis, rail_decks, shoulder_level};
 use crate::scene::rail_signals::places::mast;
 use crate::scene::verge::{Barrier, barriers, nearest_face};
@@ -159,8 +160,7 @@ pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> boo
     let mut d = from + (first + 0.5) * TROUGH;
     let walls = tables(c, a, z);
     while d < z {
-        let x = outer(d) + side * LINE;
-        if d >= a && free(b, d, side, outer, LINE, GROUND) {
+        if d >= a && !overhangs(c, d, [a, z], side, outer) && free(b, d, side, outer, LINE, GROUND) {
             // A case takes the place of one length of the trough.
             let case = case_off(b, d, side, outer);
             let at = case.is_some();
@@ -174,11 +174,11 @@ pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> boo
             // The lids lie askew by 8 mm and more.
             let trough = || foot_room::fit(foot_room::reach(c, &walls, d, side, outer, TOP), 0.217);
             if let Some([off, deep]) = case.or_else(trough) {
-                let x = outer(d) + side * off;
-                let cased = at && super::lineside::cases(b, d, right, |d| along_track(b, d, x, GROUND, turned));
+                let line = |d: f64| outer(d) + side * off;
+                let cased = at && super::lineside::cases(b, d, right, |d| along_line(b, d, &line, GROUND, turned, [a, z]));
                 if !cased && (at || ducted(c)) {
                     let high = if at { super::unlike::height(own) } else { 1. };
-                    let mut pose = along_track(b, d, x, GROUND, turned);
+                    let mut pose = along_line(b, d, &line, GROUND, turned, [a, z]);
                     pose.multiply(*Matrix4::new().make_scale(1., high, deep));
                     mesh(kind, Lod::Mid).stained(b, &pose, super::unlike::tone(own));
                 }
@@ -186,7 +186,8 @@ pub(crate) fn shoulder(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> boo
             // The coil between the rails is wired to a box behind the trough.
             if coil_box(b, d, side, outer) {
                 let out = if right > 0. { js::PI } else { 0. };
-                mesh(Trackside::JunctionBox, Lod::Mid).set(b, &along_track(b, d, x + side * BEHIND, SLOPE, out));
+                let line = |d: f64| outer(d) + side * (LINE + BEHIND);
+                mesh(Trackside::JunctionBox, Lod::Mid).set(b, &along_line(b, d, &line, SLOPE, out, [a, z]));
             }
         }
         d += TROUGH;
@@ -232,10 +233,10 @@ fn guard(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) {
     for (end, way) in rail_decks(c).iter().flat_map(|s| [(s.a, -1.), (s.z, 1.)]) {
         for i in 0..(RUN / RAILING) as usize {
             let d = end + way * (3. + (i as f64 + 0.5) * RAILING);
-            let x = outer(d) + side * (LINE + BEHIND);
+            let line = |d: f64| outer(d) + side * (LINE + BEHIND);
             let half = RAILING / 2. + 0.1;
             if d >= a && d < z && free(b, d, side, outer, LINE + BEHIND, SLOPE) && !walled(c, d - half, d + half, side, outer) {
-                mesh(Trackside::Railing, Lod::Mid).set(b, &along_track(b, d, x, SLOPE, 0.));
+                mesh(Trackside::Railing, Lod::Mid).set(b, &along_line(b, d, &line, SLOPE, 0., [a, z]));
             }
         }
     }
@@ -314,9 +315,37 @@ fn signal_in(b: &Batch, a: f64, z: f64) -> bool {
     any_site(b, a, z, |s, _| matches!(s, WaysideSite::Signal(h) if h.role != SignalRole::Circuit))
 }
 
+/// Whether the length of the trough at `d` reaches past the end of the shoulder between `a` and `z`, on to
+/// the bed that two lines share. `flank` in `way.rs` asks for that bed in the middle of a piece, and lays no
+/// shoulder along the whole of it.
+fn overhangs(c: &Course, d: f64, [a, z]: [f64; 2], side: f64, outer: Axis) -> bool {
+    let (end, way) = if d + TROUGH / 2. > z {
+        (z, 1.)
+    } else if d - TROUGH / 2. < a {
+        (a, -1.)
+    } else {
+        return false;
+    };
+    // The next piece is at most a section of 60 m long.
+    [1., 10., 20., 30.].iter().any(|on| line_beside(c, end + way * on, outer(end) + side * LINE))
+}
+/// `along_track` for a thing on the line `x`, which leaves the track where the outermost road turns off
+/// from it. `x` holds between `a` and `z`.
+fn along_line(b: &Batch, d: f64, x: Axis, y: f64, turned: f64, [a, z]: [f64; 2]) -> Matrix4 {
+    /// Metres across for one along. Turnouts stay below it. More is a line that begins or ends.
+    const STEEP: f64 = 0.2;
+    let at = js::max(a, js::min(z, d));
+    let (u, v) = (js::max(a, at - 0.5), js::min(z, at + 0.5));
+    let bend = (x(v) - x(u)) / (v - u);
+    aligned(b, d, x(d), if js::abs(bend) < STEEP { bend } else { 0. }, y, turned)
+}
 /// +X runs along the track and climbs with it, +Z points to its right.
 pub(super) fn along_track(b: &Batch, d: f64, x: f64, y: f64, turned: f64) -> Matrix4 {
-    let [p, q] = [-0.5, 0.5].map(|s| b.coord(d + s, x, y));
+    aligned(b, d, x, 0., y, turned)
+}
+/// The same, `bend` metres to the right for each along the track.
+fn aligned(b: &Batch, d: f64, x: f64, bend: f64, y: f64, turned: f64) -> Matrix4 {
+    let [p, q] = [-0.5, 0.5].map(|s| b.coord(d + s, x + bend * s, y));
     let run = *q.clone().sub(p).normalize();
     let right = *Vector3::default().cross_vectors(run, v3(0., 1., 0.)).normalize();
     let up = *Vector3::default().cross_vectors(right, run);

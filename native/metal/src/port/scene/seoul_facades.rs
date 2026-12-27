@@ -306,6 +306,15 @@ pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width:
     }
 }
 
+/// A bush of a tall hedge, as high as given. `tree` makes a bare trunk with a small crown of one so high.
+pub fn hedge_bush(b: &Batch, [x, y, z]: [f64; 3], height: f64, width: f64, rng: &Random) {
+    let [turn, light] = std::array::from_fn(|_| rng.next());
+    let taken = super::off_road::plant_in_road(&b.course, [x, y, z]) || b.on_street(x, z, js::min(2.2, width * 0.18)) || in_ramp(&b.course, x, z, 0.3);
+    if !taken {
+        avenue_trees::bush(b, false, v3(x, y, z), [width, height], [turn, light]);
+    }
+}
+
 /// 실내 화단의 떨기나 작은 나무. 사철 푸르다. `width`가 키에 견주어 넓으면 낮은 포기를 심는다.
 pub fn potted(b: &Batch, at: Vector3, height: f64, rng: &Random, width: f64) {
     if !b.kit.has(FOLIAGE) {

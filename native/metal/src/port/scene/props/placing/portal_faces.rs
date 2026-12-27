@@ -125,7 +125,8 @@ struct Mouth<'a> {
 fn mouths(c: &Course) -> impl Iterator<Item = Mouth<'_>> {
     FACES.iter().filter_map(move |face| mouth(c, face))
 }
-fn mouth<'a>(c: &'a Course, face: &'static Face) -> Option<Mouth<'a>> {
+/// The mouth of the course that `face` stands before: its place, and 1 where the bore begins, -1 where it ends.
+fn site(c: &Course, face: &Face) -> Option<(f64, f64)> {
     // The express trains of the Gyeongchun Line have a code of their own.
     if !c.line.code.starts_with(face.line) {
         return None;
@@ -135,18 +136,33 @@ fn mouth<'a>(c: &'a Course, face: &'static Face) -> Option<Mouth<'a>> {
     let at = from + js::sign(to - from) * face.at;
     let off = |d: f64| js::abs(d - at);
     let zone = c.track.zones.iter().filter(|z| off(z[0]) < NEAR).min_by(|p, q| off(p[0]).total_cmp(&off(q[0])))?;
-    let gap = gap_at(c, zone[0]);
+    Some((zone[0], if js::truthy(zone[1]) { 1. } else { -1. }))
+}
+/// How far a funnel or an arch reaches out from the mouth at `d`. A mast has to stand beyond it: under
+/// the crown it would go through the concrete. It asks no mast, so that `wire_spans.rs` can place them by it.
+pub(crate) fn front_reach(c: &Course, d: f64) -> f64 {
+    if WEB_LOOK || !ON {
+        return 0.;
+    }
+    let here = FACES.iter().find(|face| site(c, face).is_some_and(|(at, _)| js::abs(at - d) < 0.5));
+    here.map_or(0., |face| match face.form {
+        Form::Flat { .. } => 0.,
+        Form::Funnel { long, .. } | Form::Arch { long, .. } => OUT + long,
+    })
+}
+fn mouth<'a>(c: &'a Course, face: &'static Face) -> Option<Mouth<'a>> {
+    let (d, into) = site(c, face)?;
+    let gap = gap_at(c, d);
     let half = gap / 2. - vault_point(gap, 0.).x;
-    let into = if js::truthy(zone[1]) { 1. } else { -1. };
     let mut out = OUT;
     // Behind a mast that stands in the mouth, as beyond Wondang.
-    supports_on(c, zone[0] - 2., zone[0] + 2., |at, _| {
-        let before = (zone[0] - at) * into;
+    supports_on(c, d - 2., d + 2., |at, _| {
+        let before = (d - at) * into;
         if before > 0. && before < OUT + MAST {
             out = js::max(0., before - MAST);
         }
     });
-    Some(Mouth { face, c, d: zone[0], into, gap, half, out })
+    Some(Mouth { face, c, d, into, gap, half, out })
 }
 /// Whether the mouth at `d` has a front here, in place of the ring of stones.
 pub(crate) fn portal_faced(c: &Course, d: f64) -> bool {

@@ -141,7 +141,7 @@ pub(crate) use paving::{Paving, paving};
 pub(crate) use pier_feet::{guideway_foot, in_columns, storey_feet};
 pub(crate) use pier_walk::{over_walk, set_walk};
 pub(crate) use pole::{board, dress, jacket};
-pub(crate) use portal_faces::{mouth_shelter, portal_faced, portal_faces};
+pub(crate) use portal_faces::{front_reach, mouth_shelter, portal_faced, portal_faces};
 pub(crate) use railing::bowed_railing;
 pub(crate) use shop::{Wall, front, open_front};
 pub(crate) use railing_parts::{POSTS, THIN, thinned, two_forms};

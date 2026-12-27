@@ -83,6 +83,16 @@ pub fn loop_bed(b: &Batch, a: f64, z: f64, deck: bool) {
         }
     }
 }
+/// 땅 위에서 이 자갈이 `x`에 깔리면 그 높이.
+pub(super) fn bed_at(c: &Course, d: f64, x: f64) -> Option<f64> {
+    const PART: f64 = 0.1;
+    let (a, z) = (d - PART, d + PART);
+    pairs(c, a, z, &neighbour_roads(c, a, z), false).into_iter().find_map(|[i, j]| {
+        let r = roads(c, &[], d);
+        let ([l, low], [r, high]) = (r[i], r[j]);
+        (x > l + UNDER && x < r - UNDER).then(|| TOP + low + (high - low) * (x - l - UNDER) / (r - l - 2. * UNDER))
+    })
+}
 fn pieces(a: f64, z: f64) -> impl Iterator<Item = [f64; 2]> {
     let count = js::max(1., js::ceil((z - a) / STEP - 1e-9)) as usize;
     let at = move |i: usize| if i == count { z } else { a + (z - a) * i as f64 / count as f64 };

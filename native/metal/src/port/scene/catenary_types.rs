@@ -1,5 +1,5 @@
 //! `src/scene/catenary-types.ts`.
-use super::gyeongbu_masts::laced_portals;
+use super::gyeongbu_masts::{self, laced_portals};
 use super::turnout::platform_reach;
 use crate::course::Course;
 use crate::js;
@@ -76,7 +76,8 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
         }
         // Gyeongin: overhead truss (45581, 27750). Gyeongbu: multiple feeder
         // frames over the four tracks (26864, 52853, 20280).
-        if (id.starts_with("P14") || id.starts_with("P15")) && st.track.parallel {
+        // 세마와 오산대 사이의 다리 밑에서도 `laced_portals`처럼 낮은 전주가 선다.
+        if (id.starts_with("P14") || id.starts_with("P15")) && st.track.parallel && !gyeongbu_masts::under_road(c, d) {
             return Crossbeam;
         }
         if laced_portals(c, d) {

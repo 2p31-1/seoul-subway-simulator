@@ -136,8 +136,8 @@ const MOWN: bool = true;
 struct Pairs(Vec<[f64; 2]>);
 /// Whether a clump of grass of this `width` with its root at `x` would come through the pair.
 pub(crate) fn grass_in_cases(c: &Course, d: f64, x: f64, width: f64) -> bool {
-    /// The blades end this part of the width away from the root (`blades` in `verge.rs`).
-    const BLADES: f64 = 0.7;
+    /// The longest blade ends 0.822 of the width away from the root (`blades` in `verge.rs`).
+    const BLADES: f64 = 0.83;
     if WEB_LOOK || !MOWN || !SCRUB.iter().any(|row| c.line.code == row.0) {
         return false;
     }
@@ -230,6 +230,7 @@ mod tests {
     use crate::scene::street_finish::Streets;
     use crate::scene::verge::verge_land;
     use crate::scene::way::{gap_at, outer_axis, track_section};
+    use crate::scene::wayside::drawn_beside;
     use crate::scene::wayside_boards::marker;
     use crate::scene::wayside_plan::{Marker, MarkerKind, Signal, SignalRole};
     use crate::seoul::city;
@@ -607,26 +608,52 @@ mod tests {
         }
         y
     }
-    /// A lower line beside the bank makes its shoulder narrower at these places.
-    /// The trough stops there instead of standing in the air.
+    /// The lines on banks.
+    const BANKS: [&str; 11] = ["K1", "K1S", "K1D", "K1G", "K4", "Kc", "KcS", "Kd", "Kf", "KfG", "Ki"];
+    /// The sections that the scenery of a line builds itself.
+    fn own_sections(c: &Arc<Course>) -> Vec<[f64; 2]> {
+        use crate::scene::way::common;
+        use crate::seoul::trunk::Home;
+        let all = (0..(c.length / SECTION) as usize).map(|n| [n as f64 * SECTION, (n + 1) as f64 * SECTION]);
+        all.filter(|&[a, z]| Arc::ptr_eq(&Home::of(c, a, z, common).course, c)).collect()
+    }
+    /// How many metres beside the trough have a shoulder that is too narrow for it, though the
+    /// other line leaves the trains their room.
+    fn narrow(c: &Course, from: f64, to: f64) -> usize {
+        let short = js::through(from, to, 1.).filter(|&d| {
+            let side = cable_side(c, d);
+            let outer = |d: f64| outer_axis(c, d, side);
+            let level = shoulder_level(c, d, d + 0.2, side, &outer, LINE + WIDE);
+            (0.1..1.).contains(&(GROUND - level))
+        });
+        short.count()
+    }
+    /// A lower line beside the bank makes its shoulder narrower. The trough stops there instead
+    /// of standing in the air. The three places have had such a line on one map or another. Where
+    /// it lies on this one is looked for along all banks.
     #[test]
     fn the_trough_lies_on_the_shoulder_that_is_drawn() {
         const AIR: f64 = 0.1;
         let pole = trackside_kr::mesh(Trackside::Trough, Lod::Mid);
+        /// Sections of each line that are built where the shoulder is narrow.
+        const BUILT: usize = 3;
         let (mut wrong, mut lying, mut left_out) = (vec![], 0, 0);
+        let mut places: Vec<(Arc<Course>, String, f64, [f64; 2])> = vec![];
         for (line, name, from, to) in [("K1S", "구로", 380., 500.), ("Ki", "곡산", 1480., 1590.), ("Kc", "응봉", 1120., 1240.)] {
             let c = course(line);
             let st = at(&c, name);
+            places.push((c, name.into(), st, [from, to]));
+        }
+        for line in BANKS {
+            let c = course(line);
+            let found = own_sections(&c).into_iter().filter(|&[a, z]| !c.tunnel((a + z) / 2.) && narrow(&c, a, z) > 4).take(BUILT);
+            // Inside of the section, or the next ones would be built as well.
+            places.extend(found.map(|[a, z]| (c.clone(), "narrow".into(), a, [0.5, z - a - 0.5])));
+        }
+        for (c, name, st, [from, to]) in places {
+            let line = &*c.line.code;
             let models = drive(&c, &Surfaces::open(), &[[st + from, st + to]]);
-            // Places on the side of the trough whose shoulder is too narrow for
-            // it, though the other line leaves the trains their room.
-            let narrow = js::through(st + from, st + to, 1.).filter(|&d| {
-                let side = cable_side(&c, d);
-                let outer = |d: f64| outer_axis(&c, d, side);
-                let level = shoulder_level(&c, d, d + 0.2, side, &outer, LINE + WIDE);
-                (0.1..1.).contains(&(GROUND - level))
-            });
-            let narrow = narrow.count();
+            let narrow = narrow(&c, st + from, st + to);
             let (mut troughs, mut most) = (0, f64::NEG_INFINITY);
             for draw in models.iter().flat_map(|m| &m.draws) {
                 if !matches!(&draw.shape, Shape::Standard(shape) if pole.first(shape)) {
@@ -640,12 +667,12 @@ mod tests {
                         most = most.max(air);
                         if air > AIR {
                             let [d, x] = local(&c, st + (from + to) / 2., [p.x, p.y, p.z]);
-                            wrong.push(format!("{line} {name} {:+.1}, {x:.2}: {air:.2} m of air", d - st));
+                            wrong.push(format!("{line} {name} {st:.0} {:+.1}, {x:.2}: {air:.2} m of air", d - st));
                         }
                     }
                 }
             }
-            println!("{line} {name}: {troughs} troughs, at most {most:.3} m of air, {narrow} m too narrow");
+            println!("{line} {name} {st:.0}: {troughs} troughs, at most {most:.3} m of air, {narrow} m too narrow");
             lying += troughs;
             left_out += narrow;
         }
@@ -665,7 +692,7 @@ mod tests {
         }
         let kit = Surfaces::open();
         kit.set("Seoul foliage", Material::standard());
-        let (mut wrong, mut lying, mut three): (Vec<String>, usize, usize) = (vec![], 0, 0);
+        let (mut wrong, mut lying): (Vec<String>, usize) = (vec![], 0);
         BUSHES.take();
         for (line, name, from, to) in [
             ("K1S", "구로", 380.0_f64, 500.0_f64),
@@ -678,7 +705,6 @@ mod tests {
             let (roots, hanging) = BUSHES.take();
             println!("{line} {name}: {} bushes, {hanging} left out", roots.len());
             lying += roots.len();
-            three += hanging;
             for [x, y, z] in roots {
                 let air: f64 = y - bank_below(&models, [x, z], y + 0.3_f64);
                 if air > AIR + 0.05_f64 {
@@ -689,9 +715,9 @@ mod tests {
         }
         // Several lines run over one trunk. Each of its sections counts once.
         let (mut met, mut all) = (HashSet::new(), 0_usize);
-        for line in ["K1", "K1S", "K1D", "K1G", "K4", "Kc", "KcS", "Kd", "Kf", "KfG", "Ki"] {
+        for line in BANKS {
             let c = course(line);
-            let mut sections = 0_usize;
+            let (mut sections, mut hanging) = (0_usize, 0_usize);
             for n in 0..(c.length / SECTION) as usize {
                 let home = Home::of(&c, n as f64 * SECTION, (n + 1) as f64 * SECTION, common);
                 let (host, [from, to]) = (&home.course, home.span(n as f64 * SECTION, (n + 1) as f64 * SECTION));
@@ -707,89 +733,106 @@ mod tests {
                     });
                     if narrow && Arc::ptr_eq(&Home::of(host, a, z, common).course, host) {
                         sections += 1;
-                        drop(track_section(host, &kit, a, z));
+                        let model = [track_section(host, &kit, a, z).model];
+                        let (roots, out) = BUSHES.take();
+                        hanging += out;
+                        for [x, y, z] in roots {
+                            let air: f64 = y - bank_below(&model, [x, z], y + 0.3_f64);
+                            if air > AIR + 0.05_f64 {
+                                let [d, x] = local(host, a + SECTION / 2.0_f64, [x, y, z]);
+                                wrong.push(format!("{} {d:.1}, {x:.2}: {air:.2} m of air", host.line.code));
+                            }
+                        }
                     }
                 }
             }
-            let (_, hanging) = BUSHES.take();
             println!("{line}: {hanging} bushes left out in {sections} more sections with a narrow bank");
             all += hanging;
         }
-        println!("{lying} bushes on the bank and {three} left out at the three places, {all} left out along all lines");
-        assert!(lying > 0 && three > 0 && all > 0 && wrong.is_empty(), "{lying} {three} {all} {wrong:#?}");
+        println!("{lying} bushes on the bank at the three places, {all} left out along all lines");
+        assert!(lying > 0 && all > 0 && wrong.is_empty(), "{lying} {all} {wrong:#?}");
     }
-    /// Where the Suin-Bundang Line climbs beside the Gyeongui-Jungang Line towards
-    /// Wangsimni, up to 3 m lower on its right: metres past Eungbong. The lines beside
-    /// Gwangun University, Yeongdeungpo and Neunggok lie level with the bank or higher.
-    const LOW: [f64; 2] = [1120., 1290.];
     /// From the outermost track to a post, as in `post_position`.
     const POST: f64 = 2.17;
+    /// Where a lower line beside the bank leaves no shoulder for a post, on either side. They are
+    /// looked for on the map: the Suin-Bundang Line lay so beside the Gyeongui-Jungang Line before
+    /// Wangsimni until its climb was moved.
+    fn low_places(c: &Arc<Course>) -> Vec<[f64; 2]> {
+        const PITCH: f64 = 5.;
+        let mut out = vec![];
+        for [a, z] in own_sections(c) {
+            for d in js::range(0., (z - a) / PITCH).map(|i| a + i * PITCH) {
+                let low = |side: f64| ground_beside(c, d, outer_axis(c, d, side) + side * POST, 0.122).is_some_and(|y| y < -0.6);
+                // The models of the fork south of Guro and of Guil lay a deck there.
+                if [-1., 1.].into_iter().any(low) && drawn_beside(c, d).is_empty() {
+                    out.extend([-1., 1.].into_iter().filter(|side| low(*side)).map(|side| [d, side]));
+                }
+            }
+        }
+        out
+    }
     /// Beside the lower road of the other line the concrete goes on to the ground.
     /// The plan has no board at the lowest places, so one of its boards is put there.
     #[test]
     fn boards_reach_the_ground_beside_a_lower_line() {
         let (mut deep, mut wrong) = (0, vec![]);
-        let c = course("Kc");
-        let st = at(&c, "응봉");
-        let plan = WaysidePlan::of(&c);
+        let kit = Surfaces::open();
+        let kc = course("Kc");
         let board = |s: &WaysideSite| if let WaysideSite::Marker(m) = s { Some(*m).filter(|m| matches!(m.kind, MarkerKind::Grade { .. })) } else { None };
-        let board = plan.sites.iter().find_map(board).expect("no board");
-        for d in js::through(st + LOW[0], st + LOW[1], 2.) {
-            let x = outer_axis(&c, d, 1.) + POST;
-            let Some(ground) = ground_beside(&c, d, x, 0.122) else {
-                wrong.push(format!("{:+.0}: no ground", d - st));
+        let board = WaysidePlan::of(&kc).sites.iter().find_map(board).expect("no board");
+        for (c, [d, side]) in BANKS.map(course).iter().flat_map(|c| low_places(c).into_iter().map(move |p| (c, p))) {
+            let line = &c.line.code;
+            let x = outer_axis(c, d, side) + side * POST;
+            let Some(ground) = ground_beside(c, d, x, 0.122) else {
+                wrong.push(format!("{line} {d:.0}: no ground"));
                 continue;
             };
-            if ground >= -0.6 {
-                continue;
-            }
             deep += 1;
-            let b = Batch::new(&c, &Surfaces::open(), "Boards");
+            let b = Batch::new(c, &kit, "Boards");
             marker(&b, &Marker { d, post: None, ..board }, x);
             let model = b.finish();
             let boxes = model.draws.iter().filter(|d| d.material == Mat::CEMENT).flat_map(|d| &d.instances);
             let foot = boxes.map(|i| f64::from(i.columns[3][1]) - f64::from(i.columns[1][1]).abs() / 2.).fold(f64::INFINITY, f64::min);
             let air = foot - c.frame(d).y - ground;
-            println!("{:+.0}: ground {ground:.2}, {air:.2} m of air", d - st);
+            println!("{line} {d:.0} {side:+}: ground {ground:.2}, {air:.2} m of air");
             if air > AIR {
-                wrong.push(format!("{:+.0}: {air:.2}", d - st));
+                wrong.push(format!("{line} {d:.0} {side:+}: {air:.2}"));
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
         assert!(deep > 0);
     }
-    /// So does that under the signals, in both of their shapes. One of the other way
-    /// stands on that side.
+    /// So does that under the signals, in both of their shapes.
     #[test]
     fn signals_reach_the_ground_beside_a_lower_line() {
         let (mut deep, mut wrong) = (0, vec![]);
-        let c = course("Kc");
-        let st = at(&c, "응봉");
-        let plan = WaysidePlan::of(&c);
-        let signal = |s: &WaysideSite| if let WaysideSite::Signal(h) = s { Some(*h).filter(|h| h.reverse && plan_head::applies(&c, h)) } else { None };
-        let signal = plan.sites.iter().find_map(signal).expect("no signal");
-        for d in js::through(st + LOW[0], st + LOW[1], 2.) {
-            let place = plan_head::Place { x: outer_axis(&c, d, 1.) + POST, tall: true, up: None };
-            let own = plan_head::site(&c, &Signal { d, ..signal }, place, 3, plan_head::MAIN);
+        let kit = Surfaces::open();
+        for (c, [d, side]) in BANKS.map(course).iter().flat_map(|c| low_places(c).into_iter().map(move |p| (c, p))) {
+            let line = &c.line.code;
+            // One that the train obeys, whose post stands at the level of its own road.
+            let signal = |s: &WaysideSite| if let WaysideSite::Signal(h) = s { Some(*h).filter(|h| !h.reverse && plan_head::applies(c, h)) } else { None };
+            let Some(signal) = WaysidePlan::of(c).sites.iter().find_map(signal) else { continue };
+            let place = plan_head::Place { x: outer_axis(c, d, side) + side * POST, tall: true, up: None };
+            let own = plan_head::site(c, &Signal { d, ..signal }, place, 3, plan_head::MAIN);
             let post = mount::post(own.kind, own.mount).expect("a post");
-            let Some(ground) = ground_beside(&c, d, own.x, mount::sole(post) / 2.) else {
-                wrong.push(format!("{:+.0}: no ground", d - st));
+            let Some(ground) = ground_beside(c, d, own.x, mount::sole(post) / 2.) else {
+                wrong.push(format!("{line} {d:.0}: no ground"));
                 continue;
             };
             if ground >= own.base - 0.39 - AIR {
                 continue;
             }
             deep += 1;
-            let b = Batch::new(&c, &Surfaces::open(), "Signals");
+            let b = Batch::new(c, &kit, "Signals");
             models::draw(&b, &own, &mut |_| {});
             let model = b.finish();
             for plain in [false, true] {
                 let shown = model.draws.iter().filter(|d| d.material == Mat::CEMENT && d.range.is_some_and(|r| (r.near > 0.) == plain));
                 let foot = shown.flat_map(|d| &d.instances).map(|i| f64::from(i.columns[3][1]) - f64::from(i.columns[1][1]).abs() / 2.);
                 let air = foot.fold(f64::INFINITY, f64::min) - c.frame(d).y - ground;
-                println!("{:+.0} at {:.2}, plain {plain}: ground {ground:.2}, {air:.2} m of air", d - st, own.x);
+                println!("{line} {d:.0} at {:.2}, plain {plain}: ground {ground:.2}, {air:.2} m of air", own.x);
                 if air > AIR {
-                    wrong.push(format!("{:+.0}, plain {plain}: {air:.2}", d - st));
+                    wrong.push(format!("{line} {d:.0} {side:+}, plain {plain}: {air:.2}"));
                 }
             }
         }
@@ -800,15 +843,18 @@ mod tests {
     #[test]
     fn drain_and_fence_end_where_the_shoulder_does() {
         let (mut left_out, mut wrong): (f64, Vec<String>) = (0.0_f64, vec![]);
-        for (line, name, [from, to]) in [("Kc", "응봉", LOW)] {
-            let c = course(line);
-            let st = at(&c, name);
-            for side in [-1., 1.] {
+        for c in BANKS.map(course) {
+            let line = &c.line.code;
+            for ([from, to], side) in own_sections(&c).into_iter().flat_map(|s| [(s, -1.), (s, 1.)]) {
                 let outer = |d: f64| outer_axis(&c, d, side);
                 for (x, foot) in [(2.91, -0.42), (4.035, -1.575)] {
-                    let parts = carried(&c, st + from, st + to, side, &outer, x, foot);
+                    let parts = carried(&c, from, to, side, &outer, x, foot);
                     let kept: f64 = parts.iter().map(|(u, v)| v - u).sum();
-                    println!("{line} {name} {side:+}, {x}: {kept:.0} of {:.0} m", to - from);
+                    // It asks the whole of a section first, and only cuts one that is too narrow.
+                    if to - from - kept < 0.01 {
+                        continue;
+                    }
+                    println!("{line} {from:.0} {side:+}, {x}: {kept:.0} of {:.0} m", to - from);
                     left_out += to - from - kept;
                     for (u, v) in parts {
                         // The place with the most air under it.
@@ -817,11 +863,11 @@ mod tests {
                             let level = shoulder_level(&c, d, d + 0.2, side, &outer, x);
                             let lies = foot - level < AIR + 0.05;
                             if !lies && worst.is_none_or(|(_, least)| level < least) {
-                                worst = Some((d - st, level));
+                                worst = Some((d, level));
                             }
                         }
                         if let Some((d, level)) = worst {
-                            wrong.push(format!("{line} {name} {side:+}, {x}, {d:+.1}: {level:.2} under {foot}"));
+                            wrong.push(format!("{line} {side:+}, {x}, {d:.1}: {level:.2} under {foot}"));
                         }
                     }
                 }
