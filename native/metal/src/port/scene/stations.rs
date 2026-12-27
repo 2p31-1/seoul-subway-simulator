@@ -426,6 +426,7 @@ pub mod k5_west;
 pub mod houses_east;
 pub mod houses_ilsan;
 pub mod house_mouths;
+pub mod house_stairs;
 pub mod houses_jungang;
 pub mod houses_plaza;
 pub mod pole_sign;

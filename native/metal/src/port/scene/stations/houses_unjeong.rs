@@ -305,21 +305,13 @@ pub fn haengsin(site: &Site, labels: &Signs) {
         ribbon(s, 21., front + 0.05, 10., y - 1.2, y + 1.2, 1.4, glass);
     }
     // Leaning glass hall and low entrance on the left.
-    s.quad(0x6b8e8b, &[[-19., front - 1., 0.], [-31., front - 1., 0.], [-33., front - 1., 16.4], [-19., front - 1., 12.6]]);
-    for i in js::range_to(0., 5.) {
-        s.rod([-19. - 2.4 * i, front - 0.9, 0.], [-19. - 2.8 * i, front - 0.9, 12.6 + 0.76 * i], 0.09, 0xe3e6e2);
-    }
-    for y in [4., 8., 12.] {
-        s.rod([-19., front - 0.88, y], [-31. - y / 8.2, front - 0.88, y + 0.4], 0.08, 0xe3e6e2);
-    }
+    super::house_stairs::haengsin(site, front);
     s.quad(0xbec3c1, &[[-18., front + 3., 12.8], [-34.5, front + 3., 17.2], [-34.5, -front, 17.2], [-18., -front, 12.8]]);
-    s.box_(Mat::BASE, -25., -2., 6., 12., 10., 12., 0xc9c3b6);
     s.box_(Mat::BASE, -25., front + 2.6, 4.4, 15., 8., 0.9, 0x9a8f80);
-    for u in [-31.5, -25., -18.5] {
+    // No post stands before the stairs.
+    for u in [-31.5, -18.5] {
         s.box_(Mat::BASE, u, front + 6., 1.8, 0.9, 0.9, 4.6, stone);
     }
-    s.box_(Mat::RUBBER, -25., front - 0.8, 1.9, 10., 0.14, 3.8, 0x2e3a3d);
-    s.band(-25., front + 6.64, 4.4, 9., 0.08, 0.62, BLUE);
     for [u, v] in [[-14.5, front - 1.], [-1.5, front - 1.]] {
         s.box_(Mat::PAINT, u, v, 15.7, 6.8, 0.5, 2.4, 0x2f6cb8);
         site.sign(labels.exterior, -u, v + 0.27, 15.7, 12.2, 2.44);
