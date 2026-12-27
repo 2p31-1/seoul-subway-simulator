@@ -8,6 +8,7 @@
 //! Maseok has two is read from a dim photograph.
 //! Widths and distances are estimates, read against the doors and people.
 use super::moving_stairs::{Climb, Side};
+use super::sinnae_ways;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
@@ -50,6 +51,8 @@ pub fn belts(c: &Course, st: &Platform) -> Option<Belts> {
             "P125" => Hood::Box,
             "P132" => Hood::Barrel,
             "P130" => Hood::Wall(0xc9c7c0),
+            // Beside the stairs in one opening (sinnae_ways.rs).
+            "P122" => return Some(Belts { lane: 0.6, half: sinnae_ways::HALF, hood: Hood::None }),
             _ => return None,
         };
         return Some(Belts { lane: 0.6, half: 1.2, hood });
@@ -90,6 +93,7 @@ pub fn outward(c: &Course, st: &Platform, right: bool) -> f64 {
         "A08" => 1.05,
         // Between the sign posts and the wall (#6025).
         "K263" => 0.7,
+        "P122" => sinnae_ways::ASIDE,
         _ => 0.,
     }
 }
@@ -253,7 +257,7 @@ mod tests {
     #[test]
     fn openings_leave_a_passage_beside_the_doors() {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
-        for (line, code) in [("Ke", "A06"), ("Ke", "A07"), ("Ke", "A08"), ("Kf", "P125"), ("Kf", "P130"), ("Kf", "P132"), ("Kd", "K261"), ("Kd", "K262"), ("Kd", "K263")] {
+        for (line, code) in [("Ke", "A06"), ("Ke", "A07"), ("Ke", "A08"), ("Kf", "P122"), ("Kf", "P125"), ("Kf", "P130"), ("Kf", "P132"), ("Kd", "K261"), ("Kd", "K262"), ("Kd", "K263")] {
             let mut seen: Vec<[f64; 2]> = vec![];
             for dir in [1.0_f64, -1.0_f64] {
                 let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };

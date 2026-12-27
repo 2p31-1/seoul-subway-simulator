@@ -2298,6 +2298,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 &[]
             } else if let (false, Some(row @ (Posts::Edge | Posts::Wall))) = (stair_bay, posts) {
                 &[center + side * (w / 2. - 1.72) * (if row == Posts::Wall { 1. } else { -1. })]
+            } else if stair_bay && stairs_back(st) {
+                &[center - fence * super::stations::sinnae_ways::COLUMN]
             } else if stair_bay || paired {
                 &[center - offset, center + offset]
             } else if yongdap && fence != 0. {
@@ -3297,6 +3299,10 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
     }
     if let Some(belts) = super::stations::arex_belts::belts(&b.course, st) {
         let hall = station_hall(&b.course, st).is_some_and(|hall| hall.doors);
+        if stairs_back(st) {
+            let out = if x > gap_at(&b.course, st.d) / 2. { 1. } else { -1. };
+            return super::stations::sinnae_ways::descend(b, d, x, f, roof, labels, stairs_way(&b.course, st), out, hall);
+        }
         return super::stations::arex_belts::descend(b, x, f, d, roof, labels, belts, hall);
     }
     if below_concourse(st) {
