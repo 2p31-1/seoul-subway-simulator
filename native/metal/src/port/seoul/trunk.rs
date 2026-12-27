@@ -306,7 +306,8 @@ pub fn trunk_far(c: &Course, d: f64, own: impl Fn() -> f64) -> Option<f64> {
     // 하행은 줄기의 선로 그대로이고 상행만 옆 선로를 달리는 역(망우)도 있다.
     let aside = |on: &On| {
         let [down, up] = on.roads(d);
-        let own = on.row.on == on.row.key && crate::seoul::map::uneven(&c.line);
+        // 수원에서는 하행이 2번, 상행이 완행의 9번이 아닌 8번에 선다.
+        let own = on.one_stop || on.row.on == on.row.key && crate::seoul::map::uneven(&c.line) || crate::seoul::map::l1::joined_at_suwon(&on.course, on.at(d), true);
         down != 0. || own && js::abs(up - gap_at(&on.course, on.at(d))) > 1e-6
     };
     let (on, _) = on(c, d).filter(|(on, w)| *w == 1. && aside(on))?;
@@ -485,13 +486,13 @@ pub fn refuge(c: &Course, d: f64) -> Option<(&Arc<Course>, f64)> {
 }
 /// `key`의 구간을 줄기의 점열로 바꾼다. `kind`는 열차의 종별이고 `waits`는 대피하는 역이다. `own_rows`는 이 열차만
 /// 한 역에서 옮겨 서는 선로이고, 표의 줄보다 뒤에 놓여 그 역에서는 이긴다.
-pub fn over_trunks(db: &Arc<Database>, key: &str, kind: Option<&str>, stops: &[Label], waits: &[String], own_rows: &[(&'static Shared, (f64, u32))], forward: &mut Legs) -> Vec<Plan> {
+pub fn over_trunks(db: &Arc<Database>, key: &str, kind: Option<&str>, stops: &[Label], waits: &[String], own_rows: &[&'static Shared], forward: &mut Legs) -> Vec<Plan> {
     let kind = kind.unwrap_or("일반");
     let mut out = vec![];
     let table = map::shared(key).filter(|row| row.kinds.is_empty() || row.kinds.contains(&kind));
     // 줄기는 각역 열차의 선형이다.
     let table = table.filter(|row| !(row.on == key && kind == "일반"));
-    for (row, one_stop) in table.map(|row| (row, false)).chain(own_rows.iter().map(|&(row, _)| (row, true))) {
+    for (row, one_stop) in table.map(|row| (row, false)).chain(own_rows.iter().map(|&row| (row, true))) {
         let find = |name: &str, from: usize| {
             let i = stops[from..].iter().position(|s| s.name == name);
             from + i.unwrap_or_else(|| panic!("{key}: no station {name} on the way along {}", row.on))

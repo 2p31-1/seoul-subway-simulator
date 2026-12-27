@@ -14,7 +14,7 @@ use crate::seoul::calendar::service_clock;
 use crate::seoul::headways;
 use crate::lines::{Journey, Network};
 use crate::seoul::service::{Call, Service, SignalTrain, available, counterpart, opposing_calls, read_runs, runs_file};
-use crate::seoul::map::l1::{beside_the_limited, passed_at, seoul_bay, under};
+use crate::seoul::map::l1::{beside_the_limited, joined_at_suwon, passed_at, seoul_bay, under};
 use crate::seoul::track_spacing::shared_route;
 use crate::seoul::trunk::refuge;
 use crate::train::fleet::get_train_spec;
@@ -528,7 +528,7 @@ fn swapped(c: &Course, service: &Service) -> Vec<bool> {
 /// Whether the opposing train is not on the counterpart of the player's road. A
 /// player who waits on the loop has the other loop across, not the main.
 fn crossed(c: &Course, p: f64, swapped: bool) -> bool {
-    refuge(c, p).is_some() || swapped && c.nearest(p).siding.is_some()
+    refuge(c, p).is_some() || swapped && c.nearest(p).siding.is_some() && !joined_at_suwon(c, p, c.dir < 0.)
 }
 /// On which side of itself an opposing train of Line 1, or one at International Business District,
 /// has its platform, where that does not mirror the player's: `side` of the stops that seoul/network.rs and gyeongin_platforms.rs make.
@@ -548,6 +548,8 @@ fn far_side(c: &Course, st: &Platform, inner: bool) -> Option<f64> {
         "외대앞" | "의정부" | "광운대" | "병점" => Some(if down { 1. } else { -1. }),
         // 4번에서 떠나는 시발 열차는 오른쪽 문을 열지만(seoul/map/l1.rs의 `own_roads`), 맞은편 열차는 언제나 왼쪽이다.
         "양주" => Some(-1.),
+        // 비키지 않는 열차는 하행이 2번, 상행이 8번에 선다(seoul/map/l1.rs의 `own_roads`).
+        "수원" => Some(if down { 1. } else { -1. }),
         // Seen from a train up, those down open the same side as the player.
         "구로" if down => Some(-st.side),
         "신도림" => Some(if inner || down { 1. } else { -1. }),

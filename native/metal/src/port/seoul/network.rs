@@ -4,7 +4,7 @@ use super::gyeongin_profile::fit_gyeongin_profile;
 use super::line1_profile::fit_surface_profile;
 use super::daebang_profile::fit_daebang;
 use super::guro_profile::{fit_guro_profile, guro_alignment, guro_local};
-use super::map::l1::{Berth, SOUTH_TURN, SOUTH_TURN_FAST, own_roads, road_kind, south_turn};
+use super::map::l1::{SOUTH_TURN, SOUTH_TURN_FAST, Stance, own_roads, road_kind, south_turn};
 use super::lanes::share_track;
 use super::rail_curves::join_express_leg;
 use super::rail_map::{fit_roads, grade_roads, over_roads};
@@ -405,11 +405,11 @@ struct Working<'a> {
     fixed: Vec<bool>,
     /// Stations where this train lets an express pass, on the loop outside the mains.
     waits: Vec<String>,
-    /// Stations where this train is on a road of its own on the way down, the side of its doors there and the platform.
-    sides: Vec<(&'a str, Berth)>,
+    /// Stations where this train is on a road of its own, the side of its doors there and the platform.
+    stances: Vec<Stance>,
 }
 fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, working: &Working) -> Track {
-    let &Working { fast, kind, pass_jungnang, ref fixed, ref waits, ref sides } = working;
+    let &Working { fast, kind, pass_jungnang, ref fixed, ref waits, ref stances } = working;
     let key = line.code.as_str();
     // Lines not on the shared map yet keep the layout they had.
     let on = line.shared;
@@ -604,8 +604,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // South of Byeongjeom the expresses keep to the local roads (OSM route relations).
         // Those of the Suin-Bundang Line have no roads of their own.
         // On the shared map those from the surface station of Seoul have the inner
-        // pair as far as Suwon.
-        let limited = on && seoul_express && numbered(code, "P", 142, 155);
+        // pair as far as Suwon, where they stand on the roads of the others.
+        let limited = on && seoul_express && numbered(code, "P", 142, 154);
         let inner = fast && !(on && key == "Kd") && (gyeongin || limited || !parallel && !(on && k1 && numbered(code, "P", 157, 177)));
         // Three roads at two platforms. A middle road between two islands
         // turns trains back. At Gangdong the trains from Hanam and Macheon use
@@ -858,6 +858,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         if siding == Some("inner") && waits.iter().any(|w| w == name) {
             siding = Some("outer");
         }
+        // 시발 열차와 병점의 각역 열차, 수원의 모든 열차(seoul/map/l1.rs의 `own_roads`).
+        let stance = stances.iter().find(|s| on && s.down == down && s.name == name);
+        siding = stance.and_then(|s| s.siding).or(siding);
         // Yongsan 3/4 and 5/6 face outwards from their respective track
         // pairs. Platforms 2–3 and 4–5 share islands, 6 has its own side.
         let yongsan = name == "용산" && k1 && !seoul_express;
@@ -1322,6 +1325,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         } else if !crate::material::WEB_LOOK && key == "K1S" && seoul_express && matches!(code, "P147" | "P150" | "P152") {
             // The expresses use the inner roads. Partly known from written accounts only.
             if code == "P152" { pick(2, 3) } else { pick(3, 2) }
+        } else if on && k1 && code == "P155" && !down {
+            // 줄기의 상행은 완행의 선로, 9번이다. 열차는 `stances`가 8번에 세운다.
+            9
         } else {
             signed.unwrap_or_else(|| pick(2, 1))
         };
@@ -1346,8 +1352,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         if on && down && (key == "K1D" && name == "광운대" || key == "K1S" && name == "병점" && express) {
             stop.side = -1.;
         }
-        // 시발 열차와 병점의 각역 열차(seoul/map/l1.rs의 `own_roads`).
-        if let Some(&(_, (side, number))) = sides.iter().find(|s| down && s.0 == name) {
+        if let Some(&Stance { berth: (side, number), .. }) = stance {
             stop.side = side;
             stop.platform = Some(number.to_string());
         }
@@ -1570,6 +1575,19 @@ fn guro_shuttle(db: &Database, base: &Route, legs: &Legs, back: bool) -> Legs {
 pub(crate) fn seoul_express(db: &Arc<Database>, dir: Dir) -> Arc<Course> {
     express(db, "K1S", "서울 급행", &["서울역", "영등포", "안양", "수원", "천안"], dir)
 }
+/// 수원의 3번에서 급행을 먼저 보내는 하행 완행.
+fn held_at_suwon(db: &Arc<Database>) -> Arc<Course> {
+    let stops = &db.route("K1S").stops;
+    let at = stops.iter().position(|s| s.name == "수원").expect("수원이 없음");
+    let calls = (at - 1..=at + 1).zip(1..).map(|(i, n)| {
+        let time = 3600. * n as f64;
+        Call { pass_at: (i == at).then_some(time + 120.), ..Call::new(i as f64, time, time + 300.) }
+    });
+    let run = Run { type_: "일반".into(), key: "K1S".into(), dir: 1., calls: calls.collect(), ..Run::default() };
+    let booking = Booking { run: Arc::new(run), day: 0., at: 0, runs: Arc::default() };
+    let (plan, tracks) = depart(db, "K1S", at - 1, 1., Some(&booking), None, true, false);
+    Arc::new(Course::new(&plan.line, 1., &tracks))
+}
 /// The express to Dongincheon at the stations where it has a platform of its own.
 const EXPRESS_CALLS: [&str; 5] = ["용산", "영등포", "신도림", "구로", "동인천"];
 /// A train that calls at some of the stations. Only its roads and its calls
@@ -1769,7 +1787,7 @@ pub fn departure(
     booking: Option<&Booking>,
     vehicle: Option<&str>,
 ) -> (Journey, Tracks) {
-    let (plan, mut tracks) = make_departure(db, key, index, dir, booking, vehicle, super::map::on(key));
+    let (plan, mut tracks) = depart(db, key, index, dir, booking, vehicle, super::map::on(key), false);
     if key == "K6" && dir == 1. && super::map::on(key) {
         tracks.get_mut(key).expect("no K6")[0] = Arc::new(super::eungam::entered(db));
     }
@@ -1777,7 +1795,7 @@ pub fn departure(
 }
 /// The local trains of a line as the others that share its rails see them.
 pub fn departure_of(db: &Arc<Database>, key: &str) -> (Journey, Tracks) {
-    make_departure(db, key, 0, 1., None, None, true)
+    depart(db, key, 0, 1., None, None, true, true)
 }
 /// Where a local train that calls on the inner mains takes the loop instead, to let
 /// another train pass. Line 9 and the airport line have roads of their own for that.
@@ -1800,6 +1818,20 @@ pub(crate) fn make_departure(
     vehicle: Option<&str>,
     shared: bool,
 ) -> (Journey, Tracks) {
+    depart(db, key, index, dir, booking, vehicle, shared, false)
+}
+/// `trunk`: 다른 열차가 옆 선로를 재는 줄기 자신이다. 어느 역에서도 옮겨 서지 않는다.
+#[allow(clippy::too_many_arguments)]
+fn depart(
+    db: &Arc<Database>,
+    key: &str,
+    index: usize,
+    dir: Dir,
+    booking: Option<&Booking>,
+    vehicle: Option<&str>,
+    shared: bool,
+    trunk: bool,
+) -> (Journey, Tracks) {
     let booked = booking.map(|b| b.run.type_.as_str());
     let fast = booked.is_some_and(|t| t != "일반" && t != "경원 급행");
     let mut route = prepare(db, key, index, dir, booking, shared);
@@ -1814,8 +1846,7 @@ pub(crate) fn make_departure(
     let road_kind = if pass_jungnang { Some("중랑 통과") } else { run.and_then(|run| road_kind(key, &names, run)).or(kind) };
     let waits = if shared { refuges(key, &route.stops, booking) } else { vec![] };
     let road_kind = if waits.is_empty() || pass_jungnang { road_kind } else { Some(REFUGE) };
-    let own = run.map_or_else(Vec::new, |run| own_roads(key, &names, run));
-    let sides: Vec<(&str, Berth)> = own.iter().map(|&(row, berth)| (row.from, berth)).collect();
+    let (own, stances) = if shared && !trunk { own_roads(key, &names, dir, run) } else { Default::default() };
     let plans = if shared { over_trunks(db, key, road_kind, &route.stops, &waits, &own, &mut route.forward) } else { vec![] };
     let mut line = build_line(key, &route, shared);
     connect(db, &mut line);
@@ -1839,7 +1870,7 @@ pub(crate) fn make_departure(
     let sections: HashMap<&str, &str> = base.stops.iter().enumerate().map(|(i, s)| (s.code.as_str(), signature(i))).collect();
     // Expresses of the Gyeongui-Jungang and Gyeongchun lines run on the local roads.
     let fixed = (0..route.stops.len()).map(|i| plans.iter().any(|p| p.holds(i))).collect();
-    let working = Working { fast: fast && !(shared && (key.starts_with("Kc") || key.starts_with("Kf"))) || key == "K9X", kind, pass_jungnang, fixed, waits, sides };
+    let working = Working { fast: fast && !(shared && (key.starts_with("Kc") || key.starts_with("Kf"))) || key == "K9X", kind, pass_jungnang, fixed, waits, stances };
     let mut pair =
         [track(&line, 1., &route.forward, &sections, &working), track(&line, -1., &route.back, &sections, &working)];
     fit_sections(&line, &route.forward, &route.back, &mut pair);
@@ -1899,7 +1930,8 @@ pub(crate) fn make_departure(
         }
         if key == "K1S" {
             let db = db.clone();
-            let courses = Others::new(move || [1., -1.].map(|dir| seoul_express(&db, dir)).to_vec());
+            // 줄기의 두 선로(2번과 9번) 말고도 3번과 8번에 열차가 선다.
+            let courses = Others::new(move || vec![held_at_suwon(&db), seoul_express(&db, -1.)]);
             pair[0].guests.push(Guests { from: "수원", to: "수원", courses });
         }
         if key == "Ke" {
@@ -1948,7 +1980,7 @@ mod tests {
             ("K4", &[("444", "2", "3"), ("448", "2", "3"), ("449", "3", "2"), ("453", "3", "2"), ("456", "1", "3")][..]),
             ("Kd", &[("K251", "4", "1"), ("K258", "2", "4"), ("K211", "1", "2"), ("K225", "1", "2"), ("K255", "3", "2")]),
             ("K1", &[("117", "2", "1"), ("119", "3", "1"), ("137", "3", "4"), ("144", "4", "1"), ("155", "4", "1")]),
-            ("K1S", &[("P147", "4", "1"), ("P154", "1", "2"), ("P157", "2", "3"), ("P165", "2", "7"), ("P167", "1", "4")]),
+            ("K1S", &[("P147", "4", "1"), ("P154", "1", "2"), ("P155", "2", "8"), ("P157", "2", "3"), ("P165", "2", "7"), ("P167", "1", "4")]),
             ("K1D", &[("P157", "1", "4")]),
             ("Kf", &[("K118", "3", "4"), ("K121", "6", "5")]),
             ("KfG", &[("K121", "6", "5")]),
