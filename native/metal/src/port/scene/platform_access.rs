@@ -420,7 +420,15 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
     // The edge the train stops at, and the way from it onto the platform.
     let face = far.unwrap_or(Face { x: side * st.edge, s: side });
     let mut routes: Vec<PlatformExit> = vec![];
-    let mut treads: Vec<Tread> = boxes.iter().filter_map(|call| tread(call, if moving { 0.93 } else { 0.97 })).collect();
+    // The four escalators of Dangsan are narrower still, side by side on its island.
+    let least = if !WEB_LOOK && c.line.code.starts_with("K9") && st.stop.code == "913" {
+        0.6
+    } else if moving {
+        0.93
+    } else {
+        0.97
+    };
+    let mut treads: Vec<Tread> = boxes.iter().filter_map(|call| tread(call, least)).collect();
     let ground = ground_gate(c, st).filter(|gate| side == gate.town);
     if ground.is_some() {
         treads.clear();
