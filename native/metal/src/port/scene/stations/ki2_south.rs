@@ -427,8 +427,8 @@ pub fn safety_line(b: &Batch, id: &str, doors: &[f64], edge: f64, s: f64, f: f64
     const GREY: u32 = 0x5b5e60;
     // The words lie on the studded row along the edge and the lines run over the ribbed one:
     // both a little over the tops that station.rs gives these.
-    const ON_STUDS: f64 = 0.0155;
-    const ON_RIBS: f64 = 0.0125;
+    const ON_STUDS: f64 = 0.012;
+    const ON_RIBS: f64 = 0.0105;
     let words = print(b, "Incheon 2 safety line", 512., 128., 1., |p| {
         rect(p, "#5b5e60", 0., 0., 512., 128.);
         write(p, "안전선", 118., 66., 66., 200., "#e9ebea", 700);
