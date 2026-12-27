@@ -654,15 +654,13 @@ pub fn partners<'a>(c: &'a Course, name: &str) -> Vec<(&'a Arc<Course>, &'a Plat
 /// 신도림에서 3번 선로가 2호선의 방을 나온 뒤, 두 노선이 저마다의 굴로 나란히 가는 구간. 방에서 어귀
 /// 너머로 보이는 데까지 상대 노선의 굴과 선로도 함께 짓는다. 상대 노선과 그 거리를 낸다.
 pub fn past_third(c: &Course, a: f64, z: f64) -> Vec<(Arc<Course>, [f64; 2])> {
-    /// 정차점에서 잰 거리. 240 m부터는 지선이 2호선 밑으로 건너간다.
-    const SEEN: f64 = 200.;
     let name = "신도림";
     if c.track.lane.is_some() || !third_platform(c, name) {
         return vec![];
     }
     let Some(st) = c.stations.iter().find(|s| s.stop.name == name) else { return vec![] };
     let Some(end) = outer_end(c, st).or_else(|| party_ends(c).map(|ends| ends[0])) else { return vec![] };
-    let seen = st.d + c.dir * SEEN;
+    let seen = st.d + c.dir * THIRD_SEEN;
     let (from, to) = (js::max(a, js::min(end, seen)), js::min(z, js::max(end, seen)));
     if to - from < 0.01 {
         return vec![];
@@ -672,6 +670,13 @@ pub fn past_third(c: &Course, a: f64, z: f64) -> Vec<(Arc<Course>, [f64; 2])> {
         [js::min(p, q), js::max(p, q)]
     };
     partners(c, name).into_iter().filter(|(o, _)| matches!(&*o.line.code, "K2" | "K2D")).map(|(o, t)| (o.clone(), there(o, t))).collect()
+}
+/// 신도림의 정차점에서 잰 거리. 240 m부터는 지선이 2호선 밑으로 건너간다.
+const THIRD_SEEN: f64 = 200.;
+/// 2호선의 장면에 함께 짓는 지선의 굴이 끝나는 거리. 그 너머가 비어 보이지 않게 가린다.
+pub fn third_dark(branch: &Course) -> Option<f64> {
+    let st = branch.stations.iter().find(|s| s.stop.name == "신도림").filter(|_| branch.line.code == "K2D")?;
+    Some(st.d + branch.dir * THIRD_SEEN)
 }
 /// `d`에서 시작해 `x`, `z`에 가장 가까운 거리를 찾는다.
 pub fn settle(c: &Course, mut d: f64, x: f64, z: f64) -> f64 {

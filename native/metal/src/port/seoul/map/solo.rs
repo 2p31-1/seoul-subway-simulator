@@ -10,7 +10,7 @@ use crate::scene::turnout::platform_reach;
 use crate::scene::way::{gap_at, siding_at};
 use crate::seoul::lanes::{mapped_spread, spread_at};
 use crate::seoul::network::{Legs, SINJEONG_DIVE, XY};
-use crate::seoul::seongsu::ISLAND_PITCH;
+use crate::seoul::seongsu::{ISLAND_PITCH, MARKER};
 use std::sync::Arc;
 
 /// 켠 계통. 한 줄에 하나.
@@ -123,9 +123,9 @@ pub const SHARED: &[Shared] = &[
     // 까치산행은 두 방향 모두 3번 승강장의 선로 하나에 선다. 2호선의 바깥 선로다.
     // 150 m를 지나면 두 점열이 같은 자리다.
     Shared::new("K2D", "K2", "신도림", "신도림").beside(sinjeong).levels(sinjeong_level).reach(700., SINDORIM_END).taper(35.),
-    // 지선의 정차점은 역의 서쪽 끝이다(OSM). 역 가운데에서 서쪽으로 150 m까지 본선과 나란하다.
+    // 지선도 역 가운데에 선다(추정, seoul/seongsu.rs). 거기서 서쪽으로 150 m까지 본선과 나란하다.
     // 지선은 130 m쯤부터 내려가므로 본선의 높이에서 그 앞에서 거의 떠난다. 겹치면 비탈이 3.5 %를 넘는다.
-    Shared::new("K2S", "K2", "성수", "성수").beside(seongsu).levels(seongsu_level).own_stops().reach(700., 48.).taper(100.),
+    Shared::new("K2S", "K2", "성수", "성수").beside(seongsu).levels(seongsu_level).own_stops().reach(700., 48. + MARKER).taper(100.),
 ];
 /// 성수의 지선은 본선을 사이에 둔 두 바깥 선로에 선다. 본선에서 갈라진 뒤에도 같은
 /// 거리로 이어, 줄기를 떠나는 동안 본선으로 붙지 않게 한다.
@@ -469,8 +469,8 @@ pub fn third_end(c: &Course, st: &Platform) -> Option<f64> {
 
 /// 반대 선로까지의 거리. 지상과 고가의 역 사이는 OSM에서 잰 값이다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
-    // 지선의 두 선로는 성수를 벗어나 본선 아래에서 만날 때까지 떨어져 있다.
-    let leaving = |c: &Course| c.stations.first().is_some_and(|s| s.stop.name == "성수" && (0. ..700.).contains(&(d - s.d)));
+    // 지선의 두 선로는 성수의 서쪽 끝을 벗어나 본선 아래에서 만날 때까지 떨어져 있다.
+    let leaving = |c: &Course| c.stations.first().is_some_and(|s| s.stop.name == "성수" && (MARKER..MARKER + 700.).contains(&(d - s.d)));
     if c.line.code == "K2S" && leaving(c) {
         return spread_at(c, d).map(|s| s[0]).filter(|gap| *gap > 0.).unwrap_or(own);
     }

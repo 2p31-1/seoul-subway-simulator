@@ -5082,7 +5082,15 @@ impl Core {
                 xs.extend(across.map(|track| track - 1.2));
                 xs
             };
-            for x in xs {
+            let mut runs: Vec<_> = xs.into_iter().map(|x| (x, [a, z])).collect();
+            // Those over the third road of Sindorim go on past the model of its platform.
+            if let Some([from, to]) = third_ends(&self.c, st) {
+                let x = siding_at(&self.c, st.d) + 1.2;
+                let end = outer_end(&self.c, st).unwrap_or(if self.c.dir > 0. { z } else { a });
+                let room = if self.c.dir > 0. { [a, end] } else { [end, z] };
+                runs.extend([[room[0], from], [to, room[1]]].into_iter().filter(|[a, z]| z - a > 0.1).map(|span| (x, span)));
+            }
+            for (x, [a, z]) in runs {
                 for i in js::upto(0., 4., 1.) {
                     let xx = x + i * 0.13;
                     b.sweep(

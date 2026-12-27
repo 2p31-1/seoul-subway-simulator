@@ -1206,6 +1206,10 @@ fn every_exit_can_be_entered() {
                     draw(world, stage, &sim, &noon(), &mut now, 0.);
                     for _ in 0..45 {
                         world.step_flight(&sim, 1. / 60., Controls::default());
+                        // 순환의 이음매를 넘어 선 출구에서는 거리가 반대쪽 끝에서 이어져, 그 둘레를 다시 만든다.
+                        if !world.surrounded() {
+                            draw(world, stage, &sim, &noon(), &mut now, 0.);
+                        }
                     }
                 };
                 // 목표를 보며 걷는다. 다른 곳으로 이어지면 0, 아니면 남은 거리.

@@ -413,9 +413,9 @@ impl Course {
                 let half = half_platform(s) + 35.;
                 bank[ix(s.d - half)..=ix(s.d + half)].fill(0.);
                 // All four Seongsu roads leave one level slab. Only branch stop
-                // nodes are at the leading cab.
+                // nodes are at the leading cab, and on the shared map not even those.
                 if (line.code == "K2" || line.code == "K2S") && line.stops[s.i].code == "211" {
-                    let ahead = if data.lane.is_some() { -99. } else { 99. };
+                    let ahead = if line.shared { 0. } else { 99. };
                     let centre = s.d - if line.code == "K2S" { ahead } else { 0. };
                     bank[ix(centre - 155.)..=ix(centre + 155.)].fill(0.);
                 }

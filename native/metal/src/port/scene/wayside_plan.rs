@@ -702,6 +702,42 @@ mod tests {
         assert!(count > 100 && wrong.is_empty(), "{count} {wrong:#?}");
     }
 
+    /// 2호선을 한 지도로 켜면 한 선로의 신호기와 지상자가 그 선로를 달리는 열차의 계획과
+    /// 건너편 열차의 계획에서 같은 자리에 선다. 순환의 이음매 너머에 적힌 것까지 본다.
+    #[test]
+    fn line_two_has_one_set_of_signals_for_both_directions() {
+        // 방향마다 제 선형으로 달리는 동안에는 자리가 저마다 다르다.
+        if !crate::seoul::map::on("K2") {
+            return println!("2호선은 아직 한 지도로 옮기지 않음");
+        }
+        use crate::seoul::network::{Database, departure};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [first, second] = [1.0_f64, -1.0_f64].map(|dir| {
+            let (plan, tracks) = departure(&db, "K2", 0, dir, None, None);
+            Course::new(&plan.line, dir, &tracks)
+        });
+        assert!(second.track.lane.is_some(), "no lane");
+        // 종류와 기준 선형의 거리.
+        let list = |c: &Course, reverse: bool| -> Vec<(String, f64)> {
+            let at = |d: f64| c.track.lane.as_ref().map_or(d, |lane| lane.reference(d));
+            let plan = WaysidePlan::of(c);
+            let sites = plan.sites.iter().filter_map(|s| match s {
+                WaysideSite::Signal(h) if h.reverse == reverse => Some((format!("{:?}", h.role), at(h.d))),
+                WaysideSite::Beacon(b) if b.reverse == reverse => Some((format!("{:?}", b.kind), at(b.d))),
+                _ => None,
+            });
+            let mut out: Vec<(String, f64)> = sites.collect();
+            out.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+            out
+        };
+        for reverse in [false, true] {
+            let (own, other) = (list(&first, reverse), list(&second, !reverse));
+            assert!(!own.is_empty() && own.len() == other.len(), "{reverse}: {} and {}", own.len(), other.len());
+            let wrong: Vec<_> = own.iter().zip(&other).filter(|(a, b)| a.0 != b.0 || (a.1 - b.1).abs() > 1.0_f64).collect();
+            assert!(wrong.is_empty(), "{reverse}: {wrong:#?}");
+        }
+    }
+
     /// Where the two roads have levels of their own, a train back lays its road itself, with
     /// masts on a grid of its own. Signals keep off the masts of the course that lays the road.
     #[test]
