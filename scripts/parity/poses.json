@@ -8738,6 +8738,12 @@
 {"id": "eye50-kn-s411", "route": "Kn", "dir": 1, "station": "S411", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "관악산 승강장"},
 {"id": "eye50-kp-101", "route": "Kp", "dir": 1, "station": "101", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "인천공항1터미널 승강장"},
 {"id": "eye50-kp-103", "route": "Kp", "dir": 1, "station": "103", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "합동청사 승강장"},
-{"id": "eye50-kp-104", "route": "Kp", "dir": 1, "station": "104", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "파라다이스시티 승강장"}
+{"id": "eye50-kp-104", "route": "Kp", "dir": 1, "station": "104", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "파라다이스시티 승강장"},
+{"id": "front-sari-1", "route": "Kd", "station": "사리", "view": "free", "size": [900, 1200], "world": [-10627.09, 16.5, 30536.42, -10659.26, 19.5, 30524.72], "fov": 52, "tags": ["station", "town"], "note": "사리 1번 출구 곁의 유리 별동을 18578과 같은 쪽에서"},
+{"id": "front-sari-road", "route": "Kd", "station": "사리", "view": "free", "size": [1400, 800], "world": [-10588.96, 17.6, 30557.74, -10656.0, 20, 30532.68], "fov": 50, "tags": ["station", "town"], "note": "길 건너에서 본 사리역(28727)"},
+{"id": "front-sari-above", "route": "Kd", "station": "사리", "view": "free", "size": [1400, 900], "world": [-10591.03, 52, 30475.06, -10670.02, 18, 30518.07], "fov": 50, "tags": ["station", "town"], "note": "사리 별동을 위에서"},
+{"id": "front-donong", "route": "Kc", "station": "도농", "view": "free", "size": [1400, 860], "world": [16231.31, 29.2, -4678.12, 16216.4, 33, -4725.88], "fov": 62, "tags": ["station", "town"], "note": "도농역 주차장 쪽을 19511과 같은 쪽에서"},
+{"id": "front-donong-steps", "route": "Kc", "station": "도농", "view": "free", "size": [1200, 900], "world": [16242.07, 29.6, -4700.05, 16221.66, 32, -4728.77], "fov": 58, "tags": ["station", "town"], "note": "도농역 덮개 계단의 어귀"},
+{"id": "front-donong-above", "route": "Kc", "station": "도농", "view": "free", "size": [1400, 900], "world": [16293.74, 68, -4695.41, 16210.22, 32, -4735.03], "fov": 50, "tags": ["station", "town"], "note": "도농역을 남동쪽 위에서"}
 ]
 }
