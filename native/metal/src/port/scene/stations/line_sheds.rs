@@ -1220,55 +1220,64 @@ pub fn vault_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ste
     }
 }
 
-// Singil Oncheon and Oido. A shallow blue arch on slender ribs stands on
-// one column row of each platform. The eaves stay level.
+// Singil Oncheon and Oido. Blue sheets on bent rafters over one column row of
+// each platform, lowest in the middle.
 pub fn arched(c: &Course, st: &Platform) -> bool {
     matches!(station_key(&c.line.code, &st.stop.code), ("K4", "454" | "456"))
 }
+/// Rise of its sheets from the girder in the middle to the edge. An estimate from
+/// the end of the roof in 7331.
+const ARCH_RISE: f64 = 0.6;
+/// The sheets `u` from the middle, above the valley.
+pub fn arch_under(u: f64, span: f64) -> f64 {
+    ARCH_RISE * js::min(1., js::abs(u) / (span / 2.))
+}
+/// The bent rafters leave the head of the columns below the sheets and meet them
+/// about two thirds of the way out.
+fn rafter(u: f64, span: f64) -> f64 {
+    arch_under(u, span) - 0.12 - 0.46 * (1. - js::sin(PI / 2. * js::min(1., js::abs(u) / (span * 0.34))))
+}
+// Oido (374, 7335, 7331) and Singil Oncheon (24116, 6693, 6698): two slopes rise
+// from a deep girder over the row of columns, on bent rafters.
 pub fn arch_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ceiling: u32, steel: u32, fascia: u32) {
     let half = span / 2.;
-    let m = 8.;
-    let n = js::ceil((z - a) / 3.7);
+    // A rafter stands at each column, and one between them.
+    let n = 2. * js::ceil((z - a) / 7.3);
     let pitch = (z - a) / n;
-    let point = |j: f64, drop: f64| P(center - half + span * j / m, y + 0.12 + 1.02 * js::sin(PI * j / m) - drop);
-    let line = |drop: f64| js::range_to(0., m).map(|j| point(j, drop)).collect::<Vec<_>>();
-    b.sweep(open_concrete::roof(b), a, z, &line(-0.05), 0x3f6d9d, 1., 3.2);
-    // Ribbed sheets run down the slope (18774, 374).
-    b.sweep(ROOF_DECK, a, z, &line(0.), paint(ceiling, UNDERSIDE), 0.8, 3.2);
-    for j in js::range(1., m) {
-        let [x, h, _] = point(j, 0.);
-        b.sweep(Mat::PAINT, a, z, &[P(x - 0.03, h), P(x - 0.03, h - 0.09), P(x + 0.03, h - 0.09), P(x + 0.03, h)], steel, 1., 3.2);
-    }
-    for i in js::range_to(0., n) {
-        for j in js::range(0., m) {
-            let [p, q] = [point(j, 0.14), point(j + 1., 0.14)].map(|[x, y, _]| b.coord(a + i * pitch, x, y));
-            b.rod(Mat::PAINT, p, q, 0.1, steel, 0.13);
-        }
-    }
     for k in [-1., 1.] {
-        let x = center + k * half;
-        b.sweep(Mat::PAINT, a, z, &[P(x, y - 0.08), P(x, y + 0.24), P(x - k * 0.08, y + 0.24)], fascia, 1., 3.2);
-        b.sweep(
-            Mat::PAINT,
-            a,
-            z,
-            &[P(x - k * 0.2, y + 0.1), P(x - k * 0.2, y - 0.07), P(x - k * 0.31, y - 0.07), P(x - k * 0.31, y + 0.1)],
-            steel,
-            1.,
-            3.2,
-        );
+        let at = |u: f64, drop: f64| P(center + k * u, y + arch_under(u, span) - drop);
+        b.sweep(open_concrete::roof(b), a, z, &[at(0., -0.05), at(half, -0.05)], 0x3f6d9d, 1., 3.2);
+        // Ribbed sheets run down the slope (18774, 374).
+        b.sweep(ROOF_DECK, a, z, &[at(0., 0.), at(half, 0.)], paint(ceiling, UNDERSIDE), 0.8, 3.2);
+        for j in (1..=4).map(f64::from) {
+            let [x, h, _] = at(half * j / 4.4, 0.);
+            b.sweep(Mat::PAINT, a, z, &[P(x - 0.03, h), P(x - 0.03, h - 0.12), P(x + 0.03, h - 0.12), P(x + 0.03, h)], steel, 1., 3.2);
+        }
+        for i in js::range_to(0., n) {
+            for j in js::range(0., 6.) {
+                let [p, q] = [j, j + 1.].map(|j| {
+                    let u = (half - 0.12) * j / 6.;
+                    b.coord(a + i * pitch, center + k * u, y + rafter(u, span))
+                });
+                b.rod(Mat::PAINT, p, q, 0.1, steel, 0.16);
+            }
+        }
+        let (x, y) = (center + k * half, y + ARCH_RISE);
+        b.sweep(Mat::PAINT, a, z, &[P(x, y - 0.12), P(x, y + 0.2), P(x - k * 0.08, y + 0.2)], fascia, 1., 3.2);
     }
+    let girder = [P(center - 0.15, y), P(center - 0.15, y - 0.42), P(center + 0.15, y - 0.42), P(center + 0.15, y)];
+    b.sweep(Mat::PAINT, a, z, &girder, steel, 1., 3.2);
 }
 
-/// Curved arms from a column to the arch above.
+/// Deep brackets from a column along the rafters over it.
 pub fn arch_arms(b: &Batch, d: f64, center: f64, span: f64, y: f64, steel: u32) {
-    let reach = span * 0.36;
     for k in [-1., 1.] {
-        let mut p = b.coord(d, center, y - 1.12);
-        for [u, h] in [[0.2, -0.62], [0.5, -0.18], [1., 0.52]] {
-            let q = b.coord(d, center + k * reach * u, y + h);
-            b.rod(Mat::PAINT, p, q, 0.11, steel, 0.15);
-            p = q;
+        for j in js::range(0., 3.) {
+            let [p, q] = [j, j + 1.].map(|j| {
+                let u = 0.1 + span * 0.07 * j;
+                b.coord(d, center + k * u, y + rafter(u, span) - 0.2 + 0.05 * j)
+            });
+            b.rod(Mat::PAINT, p, q, 0.13, steel, 0.24);
         }
     }
 }

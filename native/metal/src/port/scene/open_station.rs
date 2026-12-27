@@ -107,7 +107,7 @@ use super::stations::line_plaques::{STRIP_REACH, window_strip};
 use super::stations::{suin_sheets, uncheon_board};
 use super::stations::plastic_seats::window_seat;
 use super::stations::platform_hedge::platform_hedge;
-use super::stations::line_sheds::{GIRDER_ENDS, Posts, VALLEY, arch_arms, arch_roof, arched, build_line_shed, butterfly, butterfly_roof, butterfly_under, girder_arms, girder_roof, lattice_roof, latticed, line_shed, shed_height, shed_inset, shed_under_deck, steel_room, vault_roof, vaulted, waiting_booth};
+use super::stations::line_sheds::{GIRDER_ENDS, Posts, VALLEY, arch_arms, arch_roof, arch_under, arched, build_line_shed, butterfly, butterfly_roof, butterfly_under, girder_arms, girder_roof, lattice_roof, latticed, line_shed, shed_height, shed_inset, shed_under_deck, steel_room, vault_roof, vaulted, waiting_booth};
 use super::stations::metro_doors::{PUSH_BAR, Pane, door_ad, later_doors, map_board, metro_doors, older_doors, pane as pane_kind};
 use super::station_survey::{station_survey, Lights, Survey};
 use super::stop_guide::indicator_distance;
@@ -2324,7 +2324,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     6.46
                 } else if cover.is_some() {
                     above(x) - (if column.is_some() { 0.02 } else { 0.2 })
-                } else if bow || web {
+                } else if web {
                     h + 0.1
                 } else {
                     h
@@ -2863,7 +2863,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 let x = center - side * if gull.is_some() { 1.5 } else if key == ("K4", "431") { js::min(1.3, w / 2. - 1.3) } else { 0.55 };
                 let y = js::min(h - 0.84, f + 2.67);
                 let at = d + if sindap { 1.47 } else { 0.86 };
-                let soffit = |x: f64| if wings { butterfly_under(x - center, span) } else if cover.is_none() { h } else if under_deck_hall(c, st, at) { 6.46 } else { above(x) - 0.1 };
+                let soffit = |x: f64| if wings { butterfly_under(x - center, span) } else if bow && !under_deck_hall(c, st, at) { h + arch_under(x - center, span) } else if cover.is_none() { h } else if under_deck_hall(c, st, at) { 6.46 } else { above(x) - 0.1 };
                 if let (true, true, &[post]) = (screen && labels.korail, boards_on_columns(st), xs) {
                     hold_track_boards(b, st, labels, d, [left, right, fence], f, h, extra, post);
                     continue;
@@ -2895,7 +2895,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                             WHITE,
                             0.,
                         );
-                        let roof = if wings { butterfly_under(x + o * 0.83 - center, span) } else { h };
+                        let roof = if wings || bow { soffit(x + o * 0.83) } else { h };
                         b.box_(Mat::STEEL, at, x + o * 0.83, (roof + y) / 2., 0.035, roof - y, 0.035, 0x74787b);
                     }
                 };
