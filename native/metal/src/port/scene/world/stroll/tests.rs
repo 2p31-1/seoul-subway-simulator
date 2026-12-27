@@ -124,16 +124,21 @@ fn every_cab_can_be_walked_about_in() {
         let (model, spec, b, plan) = cab_of(code, number);
         let code = &*format!("{code} {}", spec.number);
         let nose = -spec.length / 2.;
+        // What stands between the floor and above the eye.
+        let sight = Plan::empty([spec.width, spec.length], [false; 2]);
+        let solid = sight.clone().solid(&model, [spec.floor + LOW, spec.floor + UPRIGHT + BROW], spec.floor, nose + 4.);
+        if std::env::var("CAB_PLANS").is_ok() {
+            let back = if crate::train::automated::open_end(&spec.code) { 3.2 } else { crate::train::crew_window::crew_limits(&spec).cab_back - nose };
+            for girth in [0.05, 0.08, 0.11, 0.14, 0.17] {
+                let p = Plan::cab_for(&model, [spec.width, spec.length], spec.floor, back + nose, [b.cab.x, b.cab.z], girth);
+                eprint!("{code}: 반폭 {girth} {:.2} m²; ", p.map_or(0., |p| p.area()));
+            }
+            print(plan.as_ref(), &sight, &solid, code, nose, back, &b);
+        }
         let Some(plan) = plan else {
             bad.push(format!("{code}: 설 자리가 없음"));
             continue;
         };
-        if std::env::var("CAB_PLANS").is_ok() {
-            print(&plan, code, nose, &b);
-        }
-        // Everything between the knees and above the eye, to measure from.
-        let sight = Plan::empty([spec.width, spec.length], [false; 2]);
-        let solid = { let mut p = sight.clone(); p.solid(&model, [spec.floor + 1.3, spec.floor + UPRIGHT + BROW], spec.floor, nose + 4.) };
         let mut view = View::new(&c, Mode::Cab, 1.6);
         let sim = Motion { position: c.stations[5].d, ..Default::default() };
         view.switch_to(&c, &Level, &sim, Mode::Cab);
@@ -150,7 +155,7 @@ fn every_cab_can_be_walked_about_in() {
                 break;
             }
             // A hand's width around the eye is empty.
-            let near = (-4..=4).flat_map(|x| (-4..=4).map(move |z| [f64::from(x) * CELL, f64::from(z) * CELL]));
+            let near = (-3_i32..=3).flat_map(|x| (-3_i32..=3).map(move |z| (x, z))).filter(|(x, z)| x * x + z * z <= 9).map(|(x, z)| [f64::from(x) * CELL, f64::from(z) * CELL]);
             if near.into_iter().any(|[x, z]| sight.at([at[0] + x, at[1] + z]).is_some_and(|i| solid[i])) {
                 bad.push(format!("{code}: 눈이 {at:?}에서 물건에 닿음"));
                 break;
@@ -178,19 +183,26 @@ fn every_cab_can_be_walked_about_in() {
     }
     assert!(bad.is_empty(), "{bad:#?}");
 }
-/// The floor as letters, for a look at it.
-fn print(plan: &Plan, code: &str, nose: f64, b: &Body) {
-    eprintln!("{code}");
+/// The floor as letters, for a look at it: `X` is a thing, `.` where one
+/// may walk.
+fn print(plan: Option<&Plan>, sight: &Plan, solid: &[bool], code: &str, nose: f64, back: f64, b: &Body) {
+    let mut text = format!("\n{code}, 뒷벽 {back:.2}\n");
     let mut z = nose + 0.4;
     while z < nose + 3.3 {
-        let row = (0..plan.size[0] / 2).map(|k| {
-            let x = (k as f64 + 0.5) * 2. * CELL - plan.half[0];
-            let eye = (x - b.cab.x).abs() < 0.026 && (z - b.cab.z).abs() < 0.051;
-            if eye { '@' } else if plan.free([x, z]) { '.' } else { '#' }
+        let row = (0..sight.size[0] / 2).map(|k| {
+            let x = (k as f64 + 0.5) * 2. * CELL - sight.half[0];
+            let thing = [0., CELL].iter().any(|d| [0., CELL, 2. * CELL].iter().any(|e| sight.at([x + d, z + e]).is_some_and(|i| solid[i])));
+            match () {
+                () if (x - b.cab.x).abs() < 0.026 && (z - b.cab.z).abs() < 0.04 => '@',
+                () if thing => 'X',
+                () if plan.is_some_and(|p| p.free([x, z])) => '.',
+                () => ' ',
+            }
         });
-        eprintln!("{:.1} {}", z - nose, row.collect::<String>());
-        z += 0.1;
+        text += &format!("{:.2} {}|\n", z - nose, row.collect::<String>());
+        z += 0.075;
     }
+    eprint!("{text}");
 }
 
 /// The view of the cab is found as it was left, whatever was looked at

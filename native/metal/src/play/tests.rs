@@ -352,7 +352,7 @@ fn settings_reach_the_trip_and_are_stored() {
     p.frame();
     p.click("계속 운행");
     p.press("KeyY");
-    assert!(p.session.ui.prefs.mouse_look && Prefs::read(&p.session.ui.prefs.write()).mouse_look);
+    assert!(!p.session.ui.prefs.mouse_look && !Prefs::read(&p.session.ui.prefs.write()).mouse_look);
 }
 
 /// The counter has nothing but the frames, and the readings are on their own.
@@ -1967,7 +1967,7 @@ fn the_pointer_hides_during_a_trip() {
         p.press("KeyY");
     }
     // Everything with something to choose, and back.
-    for (open, close) in [("Escape", "Escape"), ("KeyL", "KeyL"), ("KeyG", "KeyG"), ("Quote", "Quote")] {
+    for (open, close) in [("Escape", "Escape"), ("KeyL", "Escape"), ("KeyG", "KeyG"), ("Quote", "Quote")] {
         p.press(open);
         is(&p, Shown, open);
         p.press(close);

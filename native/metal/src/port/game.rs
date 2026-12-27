@@ -420,6 +420,8 @@ pub struct Game {
     pub hidden: bool,
     effects: Vec<Effect>,
     keys: Vec<Key>,
+    /// The keys that walk as the number pad does, with their digit there.
+    pads: Vec<(Key, u8)>,
     flight_touches: Vec<(u64, Controls)>,
     /// Pressed since the last frame. A quick tap may be over before the next.
     flight_taps: Controls,
@@ -484,6 +486,7 @@ impl Game {
             hidden: false,
             effects: vec![],
             keys: vec![],
+            pads: vec![],
             flight_touches: vec![],
             flight_taps: Controls::default(),
             flight_presses: [0; 3],
@@ -666,7 +669,7 @@ impl Game {
             let held = self.pad();
             let [forward, right] = [Controls::axis(held.forward, held.back), Controls::axis(held.right, held.left)];
             scene.pace(dt, forward, right, held.fast);
-        } else if !self.keys.is_empty() || scene.walkable() && !self.flight_touches.is_empty() {
+        } else if !self.keys.is_empty() || !self.pads.is_empty() || scene.walkable() && !self.flight_touches.is_empty() {
             let [forward, right] = self.steps(scene);
             self.stroll(scene, dt, forward, right, self.pad().fast);
         }
@@ -783,6 +786,7 @@ impl Game {
 
     fn clear_input(&mut self, scene: &mut impl Scene) {
         self.keys.clear();
+        self.pads.clear();
         self.hold.release();
         self.effects.push(Effect::ReleaseTouch);
         self.flight_touches.clear();
@@ -829,8 +833,7 @@ impl Game {
     }
     /// What the number pad holds.
     fn pad(&self) -> Controls {
-        let digits = self.keys.iter().filter_map(|k| if let Key::Numpad(n) = k { Some(*n) } else { None });
-        digits.flat_map(pad_keys).fold(Controls::default(), |all, key| all.and((*key).into()))
+        self.pads.iter().flat_map(|p| pad_keys(p.1)).fold(Controls::default(), |all, key| all.and((*key).into()))
     }
     fn flight_controls(&self, scene: &impl Scene) -> Controls {
         let held = self.keys.iter().filter_map(|k| flight_key(scene, *k)).map(Controls::from);
@@ -1177,10 +1180,10 @@ impl Game {
             return;
         }
         if let Some(n) = pad {
-            if control && shift {
-                self.hold_key(Key::Numpad(0));
+            if control && shift && !repeat {
+                self.press_pad(scene, Key::ShiftLeft, 0, false);
             }
-            return self.press_pad(scene, n, repeat);
+            return self.press_pad(scene, key, n, repeat);
         }
         if let Some(flight) = flight {
             if repeat {
@@ -1285,7 +1288,7 @@ impl Game {
             return self.rewind(scene);
         }
         if let Key::Numpad(n) = key {
-            return self.press_pad(scene, n, repeat);
+            return self.press_pad(scene, key, n, repeat);
         }
         if key == Key::Letter(b'Y') && !repeat {
             return self.toggle_mouse();
@@ -1315,10 +1318,10 @@ impl Game {
     }
     /// The number pad only walks: in the cab, through the train, and as
     /// somebody on foot or in the air.
-    fn press_pad(&mut self, scene: &mut impl Scene, n: u8, repeat: bool) {
+    fn press_pad(&mut self, scene: &mut impl Scene, key: Key, n: u8, repeat: bool) {
         if n == 5 {
             if !repeat && scene.mode() == View::Cab {
-                self.keys.retain(|k| !matches!(k, Key::Numpad(_)));
+                self.pads.clear();
                 scene.sit_down();
             }
             return;
@@ -1327,11 +1330,12 @@ impl Game {
             return;
         }
         if scene.mode().flight().is_some() {
-            for key in pad_keys(n) {
-                self.press_flight_key(*key);
+            for way in pad_keys(n) {
+                self.press_flight_key(*way);
             }
         }
-        self.hold_key(Key::Numpad(n));
+        self.pads.retain(|p| p.0 != key);
+        self.pads.push((key, n));
     }
     fn toggle_mouse(&mut self) {
         let on = !self.preferences.mouse_look;
@@ -1346,10 +1350,8 @@ impl Game {
     }
     pub fn key_up(&mut self, key: Key) {
         self.keys.retain(|k| *k != key);
-        // Control may have been let go before.
-        if let Some(n) = key.on_pad() {
-            self.keys.retain(|k| *k != Key::Numpad(n));
-        }
+        let shift = |k: Key| matches!(k, Key::ShiftLeft | Key::ShiftRight);
+        self.pads.retain(|p| p.0 != key && !(shift(p.0) && shift(key)));
         self.hold.release_key(&Grip::Key(key));
     }
     /// The window is no longer the one in use.

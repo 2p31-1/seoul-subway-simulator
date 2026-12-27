@@ -25,8 +25,12 @@ pub const UPRIGHT: f64 = 1.58;
 const BROW: f64 = 0.08;
 /// Somebody in a hurry is so many times as fast.
 pub const HURRY: f64 = 1.8;
+/// Half of somebody who squeezes past the seat of the driver sideways.
+const SLENDER: f64 = 0.11;
 /// Corners between two things are no place to walk about in.
 const NOOK: f64 = 0.1;
+/// Metres from the seat to where one stands up.
+const STEP: f64 = 1.2;
 /// Nobody gets closer to somebody else.
 const ELBOW: f64 = 0.32;
 
@@ -46,7 +50,7 @@ impl Plan {
     pub fn new(model: &Model, [width, length]: P, floor: f64, ends: [bool; 2], from: P) -> Self {
         let mut out = Self::empty([width, length], ends);
         let solid = out.solid(model, [floor + LOW, floor + HIGH], floor, f64::INFINITY);
-        out.free = out.grown(&solid);
+        out.free = out.grown(&solid, GIRTH);
         for (way, _) in [-1., 1.].into_iter().zip(ends).filter(|(_, open)| *open) {
             out.open(way);
         }
@@ -56,15 +60,17 @@ impl Plan {
     /// The floor of the cab, which ends at `back`, for somebody who gets up
     /// from the seat with the eye at `eye`. None if there is nowhere to stand.
     pub fn cab(model: &Model, size: P, floor: f64, back: f64, eye: P) -> Option<Self> {
+        Self::cab_for(model, size, floor, back, eye, SLENDER)
+    }
+    fn cab_for(model: &Model, size: P, floor: f64, back: f64, eye: P, girth: f64) -> Option<Self> {
         let mut out = Self::empty(size, [false; 2]);
         let solid = out.solid(model, [floor + LOW, floor + UPRIGHT + BROW], floor, back + 0.5);
-        out.free = out.grown(&solid);
+        out.free = out.grown(&solid, girth);
         out.cushion.fill(false);
         for i in 0..out.free.len() {
-            out.free[i] &= out.middle(i)[1] < back - GIRTH;
+            out.free[i] &= out.middle(i)[1] < back - girth;
         }
-        // The nearest part of the floor with room to walk, not a gap behind
-        // the desk.
+        // The seat may cut the floor in two. The larger part within a step.
         let all = out.free.clone();
         let mut left = all.clone();
         let mut best: Option<(f64, Vec<bool>)> = None;
@@ -74,8 +80,9 @@ impl Plan {
             left.iter_mut().zip(&out.free).for_each(|(l, taken)| *l &= !taken);
             let near = out.stand(eye);
             let far = (near[0] - eye[0]).hypot(near[1] - eye[1]);
-            if out.area() >= NOOK && best.as_ref().is_none_or(|b| far < b.0) {
-                best = Some((far, out.free.clone()));
+            let area = out.area();
+            if area >= NOOK && far < STEP && best.as_ref().is_none_or(|b| area > b.0) {
+                best = Some((area, out.free.clone()));
             }
         }
         out.free = best?.1;
@@ -172,13 +179,13 @@ impl Plan {
         }
     }
     /// Free cells, with room for a body around each.
-    fn grown(&self, solid: &[bool]) -> Vec<bool> {
+    fn grown(&self, solid: &[bool], girth: f64) -> Vec<bool> {
         let [w, h] = self.size;
         let mut free = vec![true; solid.len()];
-        let r = (GIRTH / CELL).ceil() as isize;
+        let r = (girth / CELL).ceil() as isize;
         let ring: Vec<(isize, isize)> = (-r..=r)
             .flat_map(|z| (-r..=r).map(move |x| (x, z)))
-            .filter(|(x, z)| ((x * x + z * z) as f64).sqrt() * CELL <= GIRTH)
+            .filter(|(x, z)| ((x * x + z * z) as f64).sqrt() * CELL <= girth)
             .collect();
         for i in (0..solid.len()).filter(|i| solid[*i]) {
             let (x, z) = ((i % w) as isize, (i / w) as isize);
@@ -189,7 +196,7 @@ impl Plan {
                 }
             }
         }
-        let edge = (GIRTH / CELL) as usize;
+        let edge = (girth / CELL) as usize;
         for (i, cell) in free.iter_mut().enumerate() {
             *cell &= (edge..w - edge).contains(&(i % w));
         }
