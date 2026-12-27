@@ -478,12 +478,14 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         let rise = |d: f64| rise_at(&c, &join, d);
         let height = |d: f64, _x: f64, y: f64| y + rise(d);
         // One bed as far as the running road, on a bank or wall down to the ground.
-        let edge = |d: f64| x(d) + join.side * 2.44;
+        // 측선에 이어지는 끝에서는 둑의 어깨도 측선의 노반만큼 좁아진다.
+        let bank = |d: f64| 2.44 - (2.44 - BROAD) * broadened(&join, d);
+        let edge = |d: f64| x(d) + join.side * bank(d);
         let road = |d: f64| edge_road(&c, d, join.side);
         let near = |d: f64| road(d) + join.side * 1.6;
         // The bed goes up and down with the siding. A slope fills the room beside the running road.
         let falls = c.line.shared;
-        let inner = |d: f64| if falls && (x(d) - near(d)) * join.side > 2.44 { x(d) - join.side * 2.44 } else { near(d) };
+        let inner = |d: f64| if falls && (x(d) - near(d)) * join.side > 2.44 { x(d) - join.side * bank(d) } else { near(d) };
         let bed = |inner: &dyn Fn(f64) -> f64, outer: &dyn Fn(f64) -> f64, drop: &dyn Fn(f64, f64) -> f64| {
             let centre = |d: f64| (outer(d) + inner(d)) / 2.;
             let half = |d: f64| js::max(0.02, (outer(d) - inner(d)).abs() / 2.);
@@ -514,15 +516,29 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         // 잘린 단면으로 드러나지 않게 한다.
         let stone = |d: f64, x: f64, y: f64| {
             let full = if js::abs(js::abs(x) - BROAD) < 1e-6 { mix(y, -0.253, broadened(&join, d)) } else { y };
-            height(d, x, full)
+            height(d, x, full) - if d < first || d > last { 0.015 } else { 0. }
         };
+        // 이음은 달리는 선로에, 측선의 노반은 제 방향에 직각으로 끝난다. 비스듬한 만큼 바깥 모서리가 벌어지므로
+        // 자갈을 측선의 노반 속으로 더 넣는다. 윗면은 겹쳐 떨리지 않게 조금 낮다.
+        let lean = |at: f64, inward: f64| (x(at + inward * 0.5) - x(at)) / (inward * 0.5);
+        let (head, tail) = (lean(first, 1.), lean(last, -1.));
+        let run = |d: f64| if d < first { x(first) + head * (d - first) } else if d > last { x(last) + tail * (d - last) } else { x(d) };
+        let past = |lean: f64| 0.05 + BROAD * js::abs(lean);
+        let start = if join.meets[0] && from <= first { from - past(head) } else { from };
+        let end = if join.meets[1] && to >= last { to + past(tail) } else { to };
         let slope = |x: f64| -0.56 + (2.13 - x) / (2.13 - 1.41) * (0.56 - 0.258);
         let (under, brink) = (slope(BROAD + 0.02), slope(BROAD));
         let profile = [
             P(-2.13, -0.56), P(-BROAD - 0.02, under), P(-BROAD, brink), P(-1.41, -0.258),
             P(1.41, -0.258), P(BROAD, brink), P(BROAD + 0.02, under), P(2.13, -0.56),
         ];
-        b.sweep_with(ballast(&b.kit), from, to, &profile, 0xaba08f, 1.8, 1.28, Sweep { shift: Some(&x), height: Some(&stone), ..Sweep::default() });
+        let form = || Sweep { shift: Some(&run), height: Some(&stone), ..Sweep::default() };
+        // 넘친 몫은 따로 놓아, 이음의 끝에서 윗면이 꺾인다.
+        for [u, v] in [[start, from], [from, to], [to, end]] {
+            if v - u > 0.001 {
+                b.sweep_with(ballast(&b.kit), u, v, &profile, 0xaba08f, 1.8, 1.28, form());
+            }
+        }
         for q in [-g, g] {
             let web = [
                 P(q - 0.067, -0.163),
