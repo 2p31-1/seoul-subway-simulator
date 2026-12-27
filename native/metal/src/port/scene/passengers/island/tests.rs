@@ -6,24 +6,35 @@ use crate::scene::boarding::{Doorway, Phase};
 use crate::scene::intercity::IntercityTraffic;
 use crate::seoul::intercity_schedule::clock_of;
 use crate::seoul::network::{Database, departure, seoul_network};
+use crate::seoul::service::{Booking, corridor, read_runs, runs_file};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-fn courses() -> Vec<Arc<Course>> {
+/// Every island with the courses that pass it. The express to Seoul takes a road of the trains out
+/// of town at Yeongdeungpo, and these then take the others.
+fn courses() -> Vec<(usize, Arc<Course>)> {
     let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
     let mut out = vec![];
-    for key in ["Kc", "Kf"] {
+    for (key, express) in [("Kc", None), ("Kf", None), ("K1", None), ("K1S", Some("서울 급행"))] {
         for dir in [1., -1.] {
-            let from = if dir > 0. { 0 } else { seoul_network(&db).iter().find(|l| l.code == key).unwrap().stops.len() - 1 };
-            let (plan, tracks) = departure(&db, key, from, dir, None, None);
-            out.push(Arc::new(Course::new(&plan.line, dir, &tracks)));
+            let booking = express.map(|kind| {
+                let runs = read_runs(&crate::seoul::city::read(&format!("data/{}", runs_file(key, 0.))).unwrap(), key).unwrap();
+                let run = runs.iter().find(|r| r.key == corridor(key) && r.dir == dir && r.type_ == kind).unwrap().clone();
+                Booking { run, at: 0, day: 0., runs: runs.clone() }
+            });
+            let last = seoul_network(&db).iter().find(|l| l.code == key).unwrap().stops.len() - 1;
+            let from = booking.as_ref().map_or(if dir > 0. { 0 } else { last }, |b| b.run.calls[0].station as usize);
+            let (plan, tracks) = departure(&db, key, from, dir, booking.as_ref(), None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let sites: &[usize] = if key.starts_with("K1") { &[1, 2] } else { &[0] };
+            out.extend(sites.iter().map(|site| (*site, c.clone())));
         }
     }
     out
 }
-/// One thread for each line and direction.
-fn on_each(test: fn(Arc<Course>)) {
-    std::thread::scope(|s| courses().into_iter().for_each(|c| drop(s.spawn(move || test(c)))));
+/// One thread for each island, line and direction.
+fn on_each(test: fn(usize, Arc<Course>)) {
+    std::thread::scope(|s| courses().into_iter().for_each(|(site, c)| drop(s.spawn(move || test(site, c)))));
 }
 fn motion(c: &Arc<Course>, position: f64, clock: f64) -> Motion<'_> {
     let doorway = Doorway { elapsed: clock, stage: 0., phase: Phase::Open, doors: 1., speed: 0., position, current: 0, last: c.stations.len() - 1 };
@@ -35,7 +46,7 @@ mod act_ {
 }
 fn live(i: &mut Island, c: &Arc<Course>, clock: f64, eye: V3) -> Shown {
     let mut out = Shown::new();
-    let position = c.stations.iter().find(|s| s.stop.code == "K117").unwrap().d;
+    let position = c.stations.iter().find(|s| s.stop.code == SITES[i.site].station).unwrap().d;
     i.update(&motion(c, position, clock), Some(Some(0.)), v3(eye[0], eye[1], eye[2]), 0.7, 11, &mut |n| look(n, false), &mut |l, s, lap| {
         assert!(out.insert(l.phase.to_bits(), (s.at, s.yaw, s.stance, lap, l.build.height)).is_none(), "the same person twice");
     });
@@ -59,7 +70,7 @@ fn people_walk_to_the_doors_that_open() {
     use crate::geom::Matrix4;
     use crate::model::Shape;
     let kit = crate::material::Surfaces::open();
-    for (kind, stock) in [(IntercityKind::Eum, Stock::Eum), (IntercityKind::Mugunghwa, Stock::Mugunghwa)] {
+    for (kind, stock) in [(IntercityKind::Eum, Stock::Eum), (IntercityKind::Mugunghwa, Stock::Mugunghwa), (IntercityKind::Itx, Stock::Itx)] {
         let detail = express::make_detail(&kit, stock).unwrap();
         let lengths = kind.lengths();
         let half = lengths.iter().sum::<f64>() / 2.;
@@ -108,13 +119,17 @@ fn people_walk_to_the_doors_that_open() {
 #[test]
 fn the_trains_are_there_when_people_board() {
     use crate::seoul::intercity_schedule::tests::{plan, state};
-    on_each(|c| {
-        let g = Ground::new(&c).unwrap();
+    on_each(|site, c| {
+        let g = Ground::new(&SITES[site], &c).unwrap();
         let mut traffic = IntercityTraffic::new(&c).unwrap();
         let plan = plan(&c, None);
         let (mut stands, mut missed) = (0, vec![]);
         for (i, s) in g.services.iter().enumerate() {
-            assert!(!s.doors.is_empty(), "{:?}", s.path.kind);
+            // Nobody waits for a KTX.
+            assert!(!s.doors.is_empty() || site > 0 && !matches!(s.path.kind, IntercityKind::Itx | IntercityKind::Mugunghwa), "{:?}", s.path.kind);
+            if s.doors.is_empty() {
+                continue;
+            }
             for [from, to] in stands_at(&s.path, g.stop, None, 43200.) {
                 if !(0. ..86400.).contains(&from) {
                     continue;
@@ -127,10 +142,10 @@ fn the_trains_are_there_when_people_board() {
                     let own = clock_of(None, t);
                     assert_eq!((clock.day, clock.time), (own.day, own.time));
                     traffic.update(&sim, &[], None);
-                    // On the left of the train.
-                    let there = traffic.trains().iter().any(|t| t.doors[0] > 0.8 && t.edge.is_some_and(|e| {
+                    // With the doors on this side of the train.
+                    let there = traffic.trains().iter().any(|t| t.opened().is_some_and(|o| o.1 > 0.8) && t.edge.is_some_and(|e| {
                         let [along, _, across] = local(&g, &c, e);
-                        along.abs() < 2. && across * s.side > 3.5
+                        along.abs() < 2. && (3.5..g.road(&c, 0.)).contains(&(across * s.side))
                     }));
                     if !there {
                         missed.push((i, s.path.number, s.path.kind, t));
@@ -138,18 +153,19 @@ fn the_trains_are_there_when_people_board() {
                 }
             }
         }
-        println!("{} {}: {stands} stands, missed {missed:?}", c.line.code, c.dir);
-        assert!(stands > 15 && missed.is_empty(), "{missed:?}");
+        println!("{} {} {site}: {stands} stands, missed {missed:?}", c.line.code, c.dir);
+        assert!((stands > 15 || site > 0) && missed.is_empty(), "{missed:?}");
     });
 }
 
 /// Over two hours nobody walks into anybody or anything, jumps, or turns up in sight.
 #[test]
 fn nobody_on_the_island_is_in_the_way() {
-    on_each(|c| {
-        let g = Ground::new(&c).unwrap();
+    on_each(|site, c| {
+        let g = Ground::new(&SITES[site], &c).unwrap();
         let eye = g.world(&c, 60., 0., 2.2);
-        let mut i = Island::default();
+        let mut i = Island { site, ..Island::default() };
+        let ground = g.site;
         let mut last = Shown::new();
         let (mut most, mut all, mut sat, mut cases, mut n) = (0, 0, 0, 0, 0);
         let mut worst = std::time::Duration::ZERO;
@@ -185,17 +201,21 @@ fn nobody_on_the_island_is_in_the_way() {
                 }
             }
             for (who, [t, y, q]) in &places {
-                let inside = *y > FLOOR + 0.02;
+                let inside = *y > ground.floor + 0.02;
                 if !inside {
                     // Columns, the escalators and the edge.
                     let near = ((t - COLUMNS[0]) / COLUMNS[1]).round();
                     let column = near * COLUMNS[1] + COLUMNS[0];
-                    let stands = !(column > -12. && column < COLUMNS[0]);
+                    let stands = site == 0 && !(column > -12. && column < COLUMNS[0]);
                     check(!stands || (t - column).hypot(*q) > 0.46 + 0.22, "in a column", &|| format!("{t:.2} {q:.2}"));
-                    check(!(-9.4..8.).contains(t) || q.abs() > 1.3 || *t < FOOT + 0.05, "in the escalators", &|| format!("{t:.2} {q:.2}"));
+                    let post = (t / 9. + 66. / 9.).round() * 9. - 66.;
+                    let stands = site > 0 && !(-31. ..2.).contains(&post);
+                    check(!stands || (t - post).hypot(*q) > 0.55 + 0.1, "in a post", &|| format!("{t:.2} {q:.2}"));
+                    check(!(ground.foot - 1.6..ground.foot + ground.run + 1.4).contains(t) || q.abs() > 1.3 || *t < ground.foot + 0.05, "in the escalators", &|| format!("{t:.2} {q:.2}"));
                     let doors = g.services.iter().flat_map(|s| s.doors.iter().filter(|d| s.side * q > 0. && (d.t - t).abs() < 0.5)).count();
-                    check(q.abs() < 3.45 || doors > 0, "over the edge", &|| format!("{t:.2} {q:.2}"));
-                    check((-150. ..107.).contains(t), "off the island", &|| format!("{t:.2}"));
+                    check(q.abs() < g.half(&c, *t) - 1. || doors > 0, "over the edge", &|| format!("{t:.2} {q:.2}"));
+                    let more = if site > 0 { 3.7 } else { 0. };
+                    check((ground.ends[0] - more..ground.ends[1] + more).contains(t), "off the island", &|| format!("{t:.2}"));
                 }
                 match last.get(who) {
                     Some(old) => {
@@ -219,8 +239,8 @@ fn nobody_on_the_island_is_in_the_way() {
             }
             last = now;
         }
-        println!("{} {}: at most {most}, {:.1} on average, {:.1} on benches, {:.1} with things, {worst:?} a frame", c.line.code, c.dir, all as f64 / n as f64, sat as f64 / n as f64, cases as f64 / n as f64);
-        assert!(wrong.is_empty(), "{} {}: {wrong:#?}", c.line.code, c.dir);
-        assert!(most > 10 && sat > 0 && cases > 0);
+        println!("{} {} {site}: at most {most}, {:.1} on average, {:.1} on benches, {:.1} with things, {worst:?} a frame", c.line.code, c.dir, all as f64 / n as f64, sat as f64 / n as f64, cases as f64 / n as f64);
+        assert!(wrong.is_empty(), "{} {} {site}: {wrong:#?}", c.line.code, c.dir);
+        assert!(most > 0 && (site > 0 || most > 10 && sat > 0 && cases > 0));
     });
 }

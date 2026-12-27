@@ -286,8 +286,8 @@ pub struct Passengers {
     gathering: hall::Gathering,
     /// Where those stand who wait at the station near by.
     kerb: Option<kerb::Kerb>,
-    /// At the platforms of the trains out of town at Cheongnyangni.
-    island: island::Island,
+    /// At the platforms of the trains out of town.
+    islands: island::Islands,
     /// The day of the timetable, if there is one.
     service: Option<Option<f64>>,
     boarding: Boarding,
@@ -318,7 +318,7 @@ impl Default for Passengers {
             trips: HashMap::new(),
             gathering: hall::Gathering::default(),
             kerb: None,
-            island: island::Island::default(),
+            islands: island::Islands::default(),
             service: None,
             boarding: Boarding::default(),
             seats: Vec::new(),
@@ -449,7 +449,7 @@ impl Passengers {
             self.straps.clear();
             self.trips.clear();
             self.gathering.clear();
-            self.island.clear();
+            self.islands.clear();
             self.last = None;
         }
         let change = (s.elapsed - self.load_time).max(0.) * 0.068;
@@ -832,7 +832,7 @@ impl Passengers {
             None => self.gathering.clear(),
         }
         let seed = crowd.borrow().seed();
-        self.island.update(s, self.service, eye, load, seed, &mut |nth| crowd.borrow_mut().traveller(nth), &mut |l, s, lap| {
+        self.islands.update(s, self.service, eye, load, seed, &mut |nth| crowd.borrow_mut().traveller(nth), &mut |l, s, lap| {
             street.rest(l, &s.stance, s.at, s.yaw, 0.35, lap);
         });
         self.trips.retain(|_, t| t.1);

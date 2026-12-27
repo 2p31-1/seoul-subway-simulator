@@ -1,12 +1,13 @@
-//! Travellers on platforms 7 and 8 of Cheongnyangni, where the trains of the Jungang and
-//! Gangneung Lines call: they come down the escalator, wait at the edge or on a bench, let the
-//! others off and get in. When the trains come is in the timetable. How many people there are,
+//! Travellers on the islands for the trains out of town: platforms 7 and 8 of Cheongnyangni, where
+//! those of the Jungang and Gangneung Lines call, and 6 to 9 of Yeongdeungpo with those of the
+//! Gyeongbu Line. They come down from the station, wait at the edge or on a bench, let the others
+//! off and get in. When the trains come is in the timetable. How many people there are,
 //! how early they come and who has a case is an estimate.
 //!
 //! Somebody is added only if they can walk their whole way without meeting anybody else.
 //!
-//! Places on the island are given as the distance from the stop towards Yongmun and that from
-//! the middle towards platform 8.
+//! Places on an island are given as the distance from the stop, towards Yongmun or Sindorim, and
+//! that from the middle, towards platform 8 or, at Yeongdeungpo, 6 and 8.
 use super::act;
 use super::gait::{Marks, Route, Spot, walk};
 use super::hall::{Seen, near, round};
@@ -16,28 +17,78 @@ use super::rig::{V3, heading, length, mix, sub};
 use crate::course::Course;
 use crate::geom::Vector3;
 use crate::scene::boarding::Motion;
-use crate::scene::cheongnyangni_yard::{Yard, between};
+use crate::scene::cheongnyangni_yard::Yard;
+use crate::scene::intercity::{Roads, gwangmyeong};
+use crate::scene::yeongdeungpo::yeongdeungpo_layout;
 use crate::seoul::intercity_schedule::{IntercityKind, Path, ROWS, intercity_paths, stands_at};
 use crate::train::{express, intercity::IntercityKind as Stock};
 use std::collections::{HashSet, VecDeque};
 
-/// As in stations/cheongnyangni_mainline.rs: the floor over the rails, the columns, and the pair
-/// of escalators up from its foot.
-const FLOOR: f64 = 0.55;
-const HALF: f64 = 4.45;
+/// What differs between the islands.
+#[derive(Debug)]
+struct Site {
+    station: &'static str,
+    /// At Yeongdeungpo, the roads on both sides, counted from 0.
+    roads: Option<[usize; 2]>,
+    /// The floor over the rails.
+    floor: f64,
+    /// The pair of escalators or the stairs up from its foot. Up on the right and down on the left
+    /// of somebody who looks up.
+    foot: f64,
+    run: f64,
+    treads: usize,
+    top: f64,
+    /// Clear of the posts before them.
+    clear: f64,
+    /// Where people walk along, between those at the edge and the things in the middle.
+    lane: f64,
+    /// How far they stand from the edge, short of the tactile strip.
+    back: f64,
+    /// Doors out here are not used.
+    ends: [f64; 2],
+    benches: bool,
+}
+/// As in stations/cheongnyangni_mainline.rs.
+const CHEONGNYANGNI: Site = Site {
+    station: "K117",
+    roads: None,
+    floor: 0.55,
+    foot: -7.8,
+    run: 14.4,
+    treads: 36,
+    top: 7.62,
+    clear: -10.7,
+    lane: 1.92,
+    back: 1.5,
+    ends: [-150., 107.],
+    benches: true,
+};
+/// As in yeongdeungpo.rs. The platforms begin 76 m before the stop, and railings stand at the
+/// inner edges from 78 m after it on.
+const fn yeongdeungpo(roads: [usize; 2]) -> Site {
+    Site {
+        station: "139",
+        roads: Some(roads),
+        floor: 0.5,
+        foot: -30.155,
+        run: 0.31 * 43.,
+        treads: 43,
+        top: 8.12,
+        clear: -33.,
+        lane: 1.75,
+        back: 1.4,
+        ends: [-72., 74.],
+        benches: false,
+    }
+}
+const COUNT: usize = 3;
+static SITES: [Site; COUNT] = [CHEONGNYANGNI, yeongdeungpo([5, 6]), yeongdeungpo([7, 8])];
+/// The columns with the benches at Cheongnyangni.
 const COLUMNS: [f64; 2] = [9., 14.17];
-const FOOT: f64 = -7.8;
-const RUN: f64 = 14.4;
-const TREADS: usize = 36;
-const TOP: f64 = 7.62;
-/// Up on the right and down on the left of somebody who looks up.
+/// Half of that island, and from the face of a platform at Yeongdeungpo to its road.
+const HALF: f64 = 4.45;
+const FACE: f64 = 1.73;
 const RAMP: f64 = 0.55;
-/// Clear of the posts before the escalators.
-const CLEAR: f64 = -10.7;
-/// Where people walk along, between those at the edge and the things in the middle.
-const LANE: f64 = 1.92;
-/// Where they stand, short of the tactile strip.
-const EDGE: f64 = 2.95;
 /// Between the middles of two people.
 const APART: f64 = 0.56;
 /// Everybody sets out on one of these moments.
@@ -62,12 +113,14 @@ struct Door {
     inward: f64,
     treads: [[f64; 2]; 3],
 }
-/// Of a train that has its middle at the stop and runs towards Yongmun or, with -1, away from it.
+/// Of a train that has its middle at the stop and runs towards larger distances or, with -1, away
+/// from them. There are no people for the KTX.
 fn doors(kind: IntercityKind, forward: f64) -> Vec<Door> {
     let (stock, treads) = match kind {
         // The two folding steps of `eum.rs`, and the steps inside of `mugunghwa.rs`.
         IntercityKind::Eum => (Stock::Eum, [[1.79, 0.68], [1.60, 0.97], [1.42, 1.25]]),
         IntercityKind::Mugunghwa => (Stock::Mugunghwa, [[1.509, 0.763], [1.301, 0.979], [1.032, 1.195]]),
+        IntercityKind::Itx => (Stock::Itx, [[1.565, 0.81], [1.375, 0.99], [1.185, 1.17]]),
         _ => return vec![],
     };
     let Some(rig) = express::rig(stock) else { return vec![] };
@@ -217,43 +270,74 @@ impl Member {
 /// A train that calls here.
 struct Service {
     path: Path,
-    /// 1 on platform 8, -1 on platform 7.
+    /// On which side of the island it stands.
     side: f64,
     doors: Vec<Door>,
     /// It ends or begins here.
     last: bool,
     first: bool,
 }
-/// The island on a course.
+/// An island on a course.
 struct Ground {
+    site: &'static Site,
     stop: f64,
-    yard: Yard,
     services: Vec<Service>,
 }
+/// The middle of the island and half of what lies between its two roads.
+fn section(site: &Site, c: &Course, d: f64) -> Option<[f64; 2]> {
+    let [a, b] = match site.roads {
+        Some(roads) => {
+            let all = yeongdeungpo_layout(c, c.nearest(d), d);
+            roads.map(|i| all[i])
+        }
+        None => {
+            let yard = Yard::new(c)?;
+            [yard.axis(c, d, true, 0.)?, yard.axis(c, d, false, 0.)?]
+        }
+    };
+    Some([(a + b) / 2., (a - b).abs() / 2.])
+}
 impl Ground {
-    fn new(c: &Course) -> Option<Self> {
-        let yard = Yard::new(c)?;
-        let stop = yard.stop * c.dir;
+    fn new(site: &'static Site, c: &Course) -> Option<Self> {
+        // Cheongnyangni has its island only where the lines share one map.
+        let there = if site.roads.is_some() { c.line.code.starts_with("K1") } else { Yard::new(c).is_some() };
+        let stop = c.stations.iter().find(|s| there && s.stop.code == site.station)?.d;
+        let [middle, _] = section(site, c, stop)?;
+        let roads = Roads::new(c);
         let here = |at: f64| (at - stop).abs() < 1.;
-        let services = intercity_paths(c, &ROWS, None).into_iter().filter(|p| p.kind != IntercityKind::Cheongchun).filter_map(|path| {
+        let services = intercity_paths(c, &ROWS, gwangmyeong(c)).into_iter().filter(|p| p.kind != IntercityKind::Cheongchun).filter_map(|path| {
             let call = path.calls.iter().position(|q| !q.pass && here(q.at))?;
-            // Platform 8 is that of the trains to Yongmun.
-            let side = path.forward * c.dir;
+            // Yeongdeungpo has two islands, and one of a road the player is on is not drawn.
+            let away = (roads.axis(c, &path, stop)? - middle) * c.dir;
+            if away.abs() > 8. {
+                return None;
+            }
             let (last, first) = (path.calls[call..].iter().all(|q| here(q.at)), call == 0);
-            Some(Service { side, doors: doors(path.kind, side), last, first, path })
+            let mut doors = doors(path.kind, path.forward * c.dir);
+            doors.retain(|d| site.ends[0] < d.t && d.t < site.ends[1]);
+            Some(Service { side: away.signum(), doors, last, first, path })
         });
-        Some(Self { stop, yard, services: services.collect() })
+        Some(Self { site, stop, services: services.collect() })
+    }
+    fn section(&self, c: &Course, t: f64) -> [f64; 2] {
+        section(self.site, c, self.stop + t * c.dir).unwrap_or([0., HALF + FACE])
     }
     fn world(&self, c: &Course, t: f64, q: f64, y: f64) -> V3 {
         let d = self.stop + t * c.dir;
-        let p = c.place(d, (between(c, d).unwrap_or(0.) + q * c.dir) * c.layout_sign(d), y);
+        let p = c.place(d, (self.section(c, t)[0] + q * c.dir) * c.layout_sign(d), y);
         [p.x, p.y, p.z]
     }
     /// From the middle of the island to the road on a side.
-    fn road(&self, c: &Course, t: f64, side: f64) -> f64 {
-        let d = self.stop + t * c.dir;
-        let axis = self.yard.axis(c, d, side > 0., 0.).unwrap_or(0.) - between(c, d).unwrap_or(0.);
-        axis.abs()
+    fn road(&self, c: &Course, t: f64) -> f64 {
+        self.section(c, t)[1]
+    }
+    /// From the middle to the edge.
+    fn half(&self, c: &Course, t: f64) -> f64 {
+        if self.site.roads.is_some() { self.road(c, t) - FACE } else { HALF }
+    }
+    /// Where people stand.
+    fn edge(&self, c: &Course, t: f64) -> f64 {
+        self.half(c, t) - self.site.back
     }
     /// Along straight lines, in pieces short enough for the bend of the island.
     fn way(&self, c: &Course, points: Vec<([f64; 3], Vec<[f64; 2]>)>, step: f64) -> Way {
@@ -274,66 +358,72 @@ impl Ground {
         Way::new(&out, step)
     }
     /// Down from the station, and up to it.
-    fn ramp(up: bool) -> Vec<([f64; 3], Vec<[f64; 2]>)> {
-        let n = TREADS as f64;
-        let high = |j: usize| FLOOR + (TOP - FLOOR) * (j + 1) as f64 / n;
+    fn ramp(&self, up: bool) -> Vec<([f64; 3], Vec<[f64; 2]>)> {
+        let Site { floor, foot, run, treads, top, clear, .. } = *self.site;
+        let n = treads as f64;
+        let high = |j: usize| floor + (top - floor) * (j + 1) as f64 / n;
         if up {
-            let treads = (0..TREADS).map(|j| [j as f64 / n, high(j)]).collect();
-            vec![([CLEAR, RAMP, FLOOR], vec![]), ([FOOT, RAMP, FLOOR], treads), ([FOOT + RUN, RAMP, TOP], vec![]), ([FOOT + RUN + 1.6, RAMP, TOP], vec![])]
+            let steps = (0..treads).map(|j| [j as f64 / n, high(j)]).collect();
+            vec![([clear, RAMP, floor], vec![]), ([foot, RAMP, floor], steps), ([foot + run, RAMP, top], vec![]), ([foot + run + 1.6, RAMP, top], vec![])]
         } else {
-            let treads = (0..TREADS).rev().map(|j| [(TREADS - 1 - j) as f64 / n, high(j)]).collect();
-            vec![([FOOT + RUN + 1.6, -RAMP, TOP], vec![]), ([FOOT + RUN, -RAMP, TOP], treads), ([FOOT, -RAMP, FLOOR], vec![]), ([CLEAR, -RAMP, FLOOR], vec![])]
+            let steps = (0..treads).rev().map(|j| [(treads - 1 - j) as f64 / n, high(j)]).collect();
+            vec![([foot + run + 1.6, -RAMP, top], vec![]), ([foot + run, -RAMP, top], steps), ([foot, -RAMP, floor], vec![]), ([clear, -RAMP, floor], vec![])]
         }
     }
-    /// From the foot of the escalators to a place, `aside` from the middle of the lane.
+    /// From the station to a place, `aside` from the middle of the lane.
     fn come(&self, c: &Course, [t, q]: [f64; 2], aside: f64, step: f64) -> Way {
         let side = q.signum();
-        let mut points = Self::ramp(false);
-        let lane = side * (LANE + aside);
-        points.push(([CLEAR - 1.1 - side * 0.4, lane, FLOOR], vec![]));
+        let Site { floor, clear, .. } = *self.site;
+        let mut points = self.ramp(false);
+        let lane = side * (self.site.lane + aside);
+        points.push(([clear - 1.1 - side * 0.4, lane, floor], vec![]));
         // Turning off the lane a little before the place.
-        let before = t - (t - CLEAR).signum() * 0.7;
-        if (before - CLEAR).abs() > 1.8 && (before - CLEAR) * (t - CLEAR) > 0. {
-            points.push(([before, lane, FLOOR], vec![]));
+        let before = t - (t - clear).signum() * 0.7;
+        if (before - clear).abs() > 1.8 && (before - clear) * (t - clear) > 0. {
+            points.push(([before, lane, floor], vec![]));
         }
-        points.push(([t, q, FLOOR], vec![]));
+        points.push(([t, q, floor], vec![]));
         self.way(c, points, step)
     }
     /// From the vestibule out to the platform.
     fn steps(&self, c: &Course, door: &Door, side: f64) -> Vec<([f64; 3], Vec<[f64; 2]>)> {
-        let road = self.road(c, door.t, side);
+        let floor = self.site.floor;
+        let road = self.road(c, door.t);
         let [low, _, high] = door.treads;
-        let floor = high[1];
+        let inside = high[1];
         // The low platform ends short of the car.
-        let edge = road - HALF;
+        let edge = road - self.half(c, door.t);
         let (inner, outer) = (0.62, edge.max(low[0]) + 0.26);
         let part = |x: f64| (x - inner) / (outer - inner);
         // The floor of the car ends at the edge of its tread, and so on.
-        let treads = vec![[0., floor], [part(high[0]), door.treads[1][1]], [part(door.treads[1][0]), low[1]], [part(low[0].max(edge)), FLOOR]];
+        let treads = vec![[0., inside], [part(high[0]), door.treads[1][1]], [part(door.treads[1][0]), low[1]], [part(low[0].max(edge)), floor]];
         vec![
-            ([door.t + door.inward * 2.2, side * road, floor], vec![]),
-            ([door.t + door.inward * 0.5, side * road, floor], vec![]),
-            ([door.t, side * (road - inner), floor], treads),
-            ([door.t, side * (road - outer), FLOOR], vec![]),
+            ([door.t + door.inward * 2.2, side * road, inside], vec![]),
+            ([door.t + door.inward * 0.5, side * road, inside], vec![]),
+            ([door.t, side * (road - inner), inside], treads),
+            ([door.t, side * (road - outer), floor], vec![]),
         ]
     }
     fn leave(&self, c: &Course, door: &Door, side: f64, aside: f64, step: f64) -> Way {
+        let Site { floor, clear, lane, .. } = *self.site;
         let mut points = self.steps(c, door, side);
-        points.push(([door.t, side * (EDGE + 0.2), FLOOR], vec![]));
-        let lane = side * (LANE + aside);
-        let on = door.t - (door.t - CLEAR).signum() * 0.9;
-        points.push(([on, lane, FLOOR], vec![]));
-        points.push(([CLEAR - 1.1 + side * 0.4, lane, FLOOR], vec![]));
-        points.extend(Self::ramp(true));
+        points.push(([door.t, side * (self.edge(c, door.t) + 0.2), floor], vec![]));
+        let lane = side * (lane + aside);
+        let on = door.t - (door.t - clear).signum() * 0.9;
+        points.push(([on, lane, floor], vec![]));
+        points.push(([clear - 1.1 + side * 0.4, lane, floor], vec![]));
+        points.extend(self.ramp(true));
         self.way(c, points, step)
     }
     fn board(&self, c: &Course, from: [f64; 2], door: &Door, side: f64, step: f64) -> Way {
-        let mut points = vec![([from[0], from[1], FLOOR], vec![])];
+        let floor = self.site.floor;
+        let edge = self.edge(c, door.t);
+        let mut points = vec![([from[0], from[1], floor], vec![])];
         if from[1].abs() < 1. {
             // From a bench over to the edge.
-            points.push(([door.t + (from[0] - door.t).signum() * 0.5, side * (EDGE - 0.3), FLOOR], vec![]));
+            points.push(([door.t + (from[0] - door.t).signum() * 0.5, side * (edge - 0.3), floor], vec![]));
         }
-        points.push(([door.t, side * (EDGE + 0.55), FLOOR], vec![]));
+        points.push(([door.t, side * (edge + 0.55), floor], vec![]));
         let mut steps = self.steps(c, door, side);
         steps.reverse();
         // Treads belong to the place before them.
@@ -356,7 +446,8 @@ struct Wish {
     off: bool,
 }
 #[derive(Default)]
-pub struct Island {
+struct Island {
+    site: usize,
     /// The course it was last looked for on, and what was found there.
     ground: Option<((String, f64), Option<Ground>)>,
     members: Vec<Member>,
@@ -369,7 +460,7 @@ pub struct Island {
 impl Island {
     pub fn clear(&mut self) {
         let ground = self.ground.take();
-        *self = Self { ground, ..Self::default() };
+        *self = Self { site: self.site, ground, ..Self::default() };
     }
     /// Everybody on the island. `person` gives the look of a number, `busy` is how full the trains
     /// are, from 0 to 1, and `service` the day of the timetable, if there is one.
@@ -381,14 +472,17 @@ impl Island {
         let c = s.course;
         if self.ground.as_ref().is_none_or(|g| (&*g.0.0, g.0.1) != (&*c.line.code, c.dir)) {
             self.clear();
-            self.ground = Some(((c.line.code.clone(), c.dir), Ground::new(c)));
+            self.ground = Some(((c.line.code.clone(), c.dir), Ground::new(&SITES[self.site], c)));
         }
         let Some((key, Some(ground))) = self.ground.take() else { return };
         // The trains are there while the player is so near (intercity.rs).
         let off = s.position - ground.stop;
         let eye = [eye.x, eye.y, eye.z];
-        let gap = sub(eye, ground.world(c, 0., 0., FLOOR));
-        if off < -540. || off > 300. || gap[0] * gap[0] + gap[2] * gap[2] > 400. * 400. {
+        let away = || {
+            let gap = sub(eye, ground.world(c, 0., 0., ground.site.floor));
+            gap[0] * gap[0] + gap[2] * gap[2] > 400. * 400.
+        };
+        if off < -540. || off > 300. || away() {
             self.ground = Some((key, Some(ground)));
             self.clear();
             return;
@@ -429,8 +523,10 @@ impl Island {
         while let Some(w) = self.wishes.pop_front() {
             if self.members.len() < MOST {
                 self.met += 1;
-                let mut look = person(self.met);
-                let dice = Dice::new(seed ^ u64::from(self.met) << 32 ^ 0x15_1a4d);
+                // Nobody stands on two islands.
+                let who = self.met * COUNT as u32 + self.site as u32;
+                let mut look = person(who);
+                let dice = Dice::new(seed ^ u64::from(who) << 32 ^ 0x15_1a4d);
                 load::travel(&mut look, &dice);
                 if let Some(m) = self.find(c, g, &w, &look, &dice).filter(|m| now < m.go.end()) {
                     // Nobody turns up in the middle of the platform.
@@ -447,6 +543,7 @@ impl Island {
     /// A way for somebody that nobody else is on.
     fn find(&self, c: &Course, g: &Ground, w: &Wish, look: &Look, dice: &Dice) -> Option<Member> {
         let service = &g.services[w.service];
+        let floor = g.site.floor;
         let (door, side, step) = (&service.doors[w.door], service.side, act::step(look));
         let tick = |t: f64| (t / TICK).ceil() * TICK;
         let [open, shut] = [w.stand[0] + OPEN, w.stand[1] - SHUT];
@@ -463,15 +560,16 @@ impl Island {
             // Beside the door, the first ones next to it. The others leave room to get off.
             let nth = (w.nth + k / 2) as f64;
             let away = if (w.nth + k) % 2 == 0 { 1. } else { -1. };
-            let bench = dice.next() < 0.3 && look.load.is_none_or(|l| !load::is_case(l.0));
+            let bench = g.site.benches && dice.next() < 0.3 && look.load.is_none_or(|l| !load::is_case(l.0));
             let (spot, rest) = if bench {
                 let Some(t) = self.bench(g, c, door.t, dice) else { continue };
-                let seat = g.world(c, t, 0., FLOOR);
-                ([t, side * act::RISE], Rest { at: seat, yaw: heading(sub(g.world(c, t, side, FLOOR), seat)), bench })
+                let seat = g.world(c, t, 0., floor);
+                ([t, side * act::RISE], Rest { at: seat, yaw: heading(sub(g.world(c, t, side, floor), seat)), bench })
             } else {
-                let spot = [door.t + away * (1.05 + 0.86 * (nth / 2.).floor() + 0.1 * dice.next()), side * (EDGE - 0.16 * dice.next())];
-                let at = g.world(c, spot[0], spot[1], FLOOR);
-                let ahead = heading(sub(g.world(c, spot[0], spot[1] + side, FLOOR), at));
+                let t = door.t + away * (1.05 + 0.86 * (nth / 2.).floor() + 0.1 * dice.next());
+                let spot = [t, side * (g.edge(c, t) - 0.16 * dice.next())];
+                let at = g.world(c, spot[0], spot[1], floor);
+                let ahead = heading(sub(g.world(c, spot[0], spot[1] + side, floor), at));
                 (spot, Rest { at, yaw: ahead + 0.5 * (dice.next() - 0.5), bench })
             };
             let mut way = g.come(c, spot, 0.24 * dice.next() - 0.12, step);
@@ -506,13 +604,34 @@ impl Island {
             return None;
         }
         let t = t + 4.6 + [-0.58, 0., 0.58][dice.pick(3)];
-        let seat = g.world(c, t, 0., FLOOR);
+        let seat = g.world(c, t, 0., g.site.floor);
         let taken = self.members.iter().filter_map(|m| m.come.as_ref()).any(|(_, r)| r.bench && near(r.at, seat, 0.5));
         (!taken).then_some(t)
     }
     #[cfg(test)]
     fn count(&self) -> usize {
         self.members.len()
+    }
+}
+/// All of them.
+pub struct Islands([Island; COUNT]);
+impl Default for Islands {
+    fn default() -> Self {
+        Self(std::array::from_fn(|site| Island { site, ..Island::default() }))
+    }
+}
+impl Islands {
+    pub fn clear(&mut self) {
+        self.0.iter_mut().for_each(Island::clear);
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn update(
+        &mut self, s: &Motion, service: Option<Option<f64>>, eye: Vector3, busy: f64, seed: u32, person: &mut dyn FnMut(u32) -> Look,
+        show: &mut dyn FnMut(&Look, Seen, bool),
+    ) {
+        for island in &mut self.0 {
+            island.update(s, service, eye, busy, seed, person, show);
+        }
     }
 }
 /// Who gets off and on. Those who get off come first, for the others wait for them.
