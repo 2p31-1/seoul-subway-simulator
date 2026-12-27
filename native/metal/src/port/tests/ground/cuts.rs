@@ -9,6 +9,7 @@ use super::{Built, Runs, land, lines};
 use seoul_port::course::Course;
 use seoul_port::material::Surfaces;
 use seoul_port::scene::arex_west::arex_west_at;
+use seoul_port::scene::cut_sides::{Sides, own_sides};
 use seoul_port::scene::land::Surface;
 use seoul_port::scene::pits::pits;
 use seoul_port::scene::seoul_facades::load_seoul_trees;
@@ -134,13 +135,23 @@ fn walls(c: &Arc<Course>, land: &SeoulLand, seen: &mut HashSet<(i64, i64)>, out:
     }
 }
 
-fn streets(c: &Course, land: &SeoulLand, out: &mut Found, runs: &mut Runs) {
+/// 옹벽 없이 트인 곳으로 적힌 줄. 땅을 낮추었어도 길은 본다.
+fn listed_open(c: &Course, d: f64) -> bool {
+    matches!(own_sides(c, d), Some(Sides::Open))
+}
+
+/// 땅이 레일보다 0.8 m 넘게 높던 곳. 트인 줄로 땅을 낮춘 앞뒤도 들어간다.
+fn dug(c: &Course, d: f64) -> bool {
+    cut_rise(c, d).max(c.surface_level(d) - c.frame(d).y) >= 0.8 || listed_open(c, d)
+}
+
+fn streets(c: &Course, land: &SeoulLand, seen: fn(&Course, f64) -> bool, out: &mut Found, runs: &mut Runs) {
     let mut near: HashMap<(i32, i32), Vec<f64>> = HashMap::new();
     let mut tiles = vec![];
     let cell = |x: f64, z: f64, size: f64| ((x / size).floor() as i32, (z / size).floor() as i32);
     let around = |(i, j): (i32, i32)| (i - 1..=i + 1).flat_map(move |i| (j - 1..=j + 1).map(move |j| (i, j)));
     for d in (0..).map(|i| f64::from(i) * 4.).take_while(|d| *d < c.length) {
-        if c.tunnel(d) || cut_rise(c, d) < 0.8 {
+        if c.tunnel(d) || !seen(c, d) {
             continue;
         }
         let p = c.frame(d);
@@ -187,14 +198,15 @@ fn streets(c: &Course, land: &SeoulLand, out: &mut Found, runs: &mut Runs) {
 #[test]
 fn walls_of_open_cuts_end_near_the_land_and_hold_no_earth_or_street_inside() {
     let mut seen = HashSet::new();
-    let mut failed = vec![];
+    let (mut failed, mut looked) = (vec![], 0.);
     for key in lines(&["K1", "K1S", "K1G", "K2", "K4", "K7", "K8", "Kb", "Ke"]) {
         let (c, land) = land(&key, 1.);
         let (mut out, mut runs) = (Found::default(), Runs::default());
         walls(&c, &land, &mut seen, &mut out, &mut runs);
-        streets(&c, &land, &mut out, &mut runs);
+        streets(&c, &land, dug, &mut out, &mut runs);
         println!("{key} {out:.1?}");
         runs.print(&key, &c, STEP);
+        looked += out.walls;
         // One sample behind Dangsan stands in the open.
         let ledge = if key == "K8" { 0. } else { 56. };
         // The bank of the Han at Oksu, and the hills of Line 1.
@@ -204,6 +216,25 @@ fn walls_of_open_cuts_end_near_the_land_and_hold_no_earth_or_street_inside() {
         let hole = if key.starts_with("Kc") { 312. } else if key == "K2" { 200. } else { 0. };
         let good = out.buried == 0. && out.roads < 0.5 && out.open <= 8. && out.ledge <= ledge && out.hole <= hole && out.most < most;
         if !good {
+            failed.push(key);
+        }
+    }
+    assert!(looked > 0., "no open cut");
+    assert!(failed.is_empty(), "{failed:?}");
+}
+
+// 위의 시험이 돌지 않는 노선도 트인 줄만은 본다.
+#[test]
+fn no_street_crosses_the_trains_on_the_open_rows() {
+    let mut failed = vec![];
+    for key in lines(&["K1", "K1D", "Kd", "Kc", "Kf", "KfG", "Ki"]) {
+        let (c, land) = land(&key, 1.);
+        let open = (0..).map(|i| f64::from(i) * 4.).take_while(|d| *d < c.length).filter(|d| listed_open(&c, *d)).count();
+        let (mut out, mut runs) = (Found::default(), Runs::default());
+        streets(&c, &land, listed_open, &mut out, &mut runs);
+        println!("{key} {:.0} m open, {:.1} m of streets", open as f64 * 4., out.roads);
+        runs.print(&key, &c, STEP);
+        if open == 0 || out.roads >= 0.5 {
             failed.push(key);
         }
     }

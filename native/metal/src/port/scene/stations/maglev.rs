@@ -1,5 +1,6 @@
 //! src/scene/stations/maglev.ts
 use super::arex_parts::{Shed, beam, ends, way_board};
+use super::floor_print::{self, PRINT};
 use super::maglev_body::maglev_body;
 use super::maglev_parking::maglev_parking;
 use super::maglev_terminal::{maglev_terminal, paradise_arch};
@@ -347,14 +348,14 @@ fn balustrades(s: &Shed, m: f64) {
     for (k, colour) in [(-1., 0xc23a3a), (1., 0x2f5fb0)] {
         let x = m + k * 0.54;
         let y = f + 0.0135;
-        b.pole(Mat::PAINT, d - 8., x, y, 0.2, 0.003, colour);
-        b.pole(Mat::PAINT, d - 8., x, y + 0.002, 0.165, 0.003, 0xe9eae8);
+        floor_print::disc(b, Mat::PAINT, [d - 8., x], y, 0.2, colour);
+        floor_print::disc(b, Mat::PAINT, [d - 8., x], y + PRINT, 0.165, 0xe9eae8);
         if k < 0. {
-            b.box_(Mat::PAINT, d - 8., x, y + 0.005, 0.24, 0.003, 0.06, colour);
+            floor_print::strip(b, Mat::PAINT, d - 8., x, y + 2. * PRINT, 0.24, 0.06, 0., colour);
         } else {
-            b.box_(Mat::PAINT, d - 8.03, x, y + 0.005, 0.055, 0.003, 0.16, colour);
+            floor_print::strip(b, Mat::PAINT, d - 8.03, x, y + 2. * PRINT, 0.055, 0.16, 0., colour);
             for i in [0., 1., 2.] {
-                b.box_(Mat::PAINT, d - 7.94 + i * 0.03, x, y + 0.005, 0.18 - i * 0.06, 0.003, 0.031, colour);
+                floor_print::strip(b, Mat::PAINT, d - 7.94 + i * 0.03, x, y + 2. * PRINT, 0.18 - i * 0.06, 0.031, 0., colour);
             }
         }
     }

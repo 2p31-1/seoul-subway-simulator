@@ -99,8 +99,7 @@ fn ends(b: &Batch, st: &Platform, p: &Apron, i: f64, f: f64) {
 
 // Platform 1 has a glazed wall behind it. The old island facing it keeps
 // hooped rails with yellow and blue boards above them (#20102, 2026-08).
-// Incheon -> Yeoncheon, 52:50–53:05.
-// https://www.youtube.com/watch?v=vVKWyFbRGKY&t=3170s
+// 고리 난간은 사진(23772)으로 확인, 유리벽과 두 색 판의 꼴은 추정.
 fn back_wall(b: &Batch, st: &Platform, p: &Apron, i: f64, f: f64) {
     if p.fence == 0. {
         return;

@@ -359,9 +359,10 @@ mod tests {
     #[test]
     fn a_drain_has_the_same_joints_both_ways() {
         let mut wrong: Vec<String> = vec![];
+        let mut met = [0_usize; super::SEEN.len()];
         for line in ["Kh", "Kf"] {
             let ways = courses(line);
-            for (code, on, side) in super::SEEN {
+            for (row, (code, on, side)) in super::SEEN.into_iter().enumerate() {
                 // Metres from the station, down the line.
                 let [out, back] = ways.each_ref().map(|c| -> Vec<f64> {
                     let Some(st) = c.stations.iter().find(|s| s.stop.code == code) else { return vec![] };
@@ -372,11 +373,13 @@ mod tests {
                 let pairs: Vec<f64> = back.iter().map(near).filter(|gap| *gap < UNIT / 2.0_f64 + 0.01_f64).collect();
                 let off: f64 = pairs.iter().copied().fold(0.0_f64, f64::max);
                 println!("{line} {code} {on:+}: {} out, {} back, {} pairs, {off:.3} m", out.len(), back.len(), pairs.len());
+                met[row] += pairs.len();
                 if off > 0.05_f64 || pairs.len() * 10 < out.len() * 8 {
                     wrong.push(format!("{line} {code} {on:+}: {} of {} pairs, {off:.3} m", pairs.len(), out.len()));
                 }
             }
         }
+        assert!(met.iter().all(|n| *n > 0), "a drain that no line shows: {met:?}");
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
     /// One draw for the concrete, and none of the silt beyond its range.

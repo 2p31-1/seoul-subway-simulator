@@ -16,22 +16,25 @@ pub mod l1;
 mod loops;
 pub mod roads;
 mod solo;
-pub use solo::{BALGOK_FORK, LAID_FROM_GANGDONG, PARTY_WALL, Lead, beside_nose, decks_meet, in_nose, lead_below, leads, leaves_trunk, level_lead, leaving_by, nose, nose_turnout, outer_end, part_ends, party, party_ends, past_nose, third_end, widened};
+pub use solo::{BALGOK_FORK, balgok_cross, LAID_FROM_GANGDONG, PARTY_WALL, Lead, beside_nose, decks_meet, in_nose, lead_below, leads, leaves_trunk, level_lead, leaving_by, nose, nose_turnout, outer_end, part_ends, party, party_ends, past_nose, third_end, widened};
 mod south;
 mod spread;
 pub mod through;
 
 /// 광명셔틀과 8호선.
 const MOVED: &[&str] = &[
-    "K8", //
+    "K8", "K1G", //
 ];
 /// 광명셔틀은 영등포부터 구로 구내까지 1호선 급행 옆을, 거기서 금천구청까지 신창 방면의 옆을 달리다가
 /// 그 완행 선로에 들어간다. 금천구청 남쪽은 지도의 선로(rail-map.json)다. 구로에서는 8·6번이 아니라
 /// 9·5번 앞에, 다른 열차보다 63 m 남쪽에 선다. 뻗는 거리는 그 정차점에서 잰다.
 const SHUTTLE: &[Shared] = &[
     Shared::new("K1G", "K1", "영등포", "구로").beside(l1::shuttle).reach(160., l1::YARD - SHUTTLE_STOP),
-    Shared::new("K1G", "K1S", "구로", "금천구청").beside(l1::shuttle_south).levels(l1::shuttle_levels).reach(5., GATE).taper(6.),
+    Shared::new("K1G", "K1S", "구로", "금천구청").beside(l1::shuttle_south).levels(l1::shuttle_levels).reach(5., GATE + PARTING).taper(6.),
 ];
+/// 지도의 선로가 시작되는 `GATE`에서 건넘선이 갈라지는 곳까지(m). 셔틀을 따로 다듬은 선은 갈라지기 앞에서 반대쪽으로
+/// 6 cm 불룩하므로, 두 선이 다시 만나는 여기까지 완행 선로를 그대로 달린다.
+const PARTING: f64 = 11.;
 /// 광명셔틀이 구로에서 다른 열차보다 남쪽에 서는 거리(m).
 pub const SHUTTLE_STOP: f64 = 63.;
 /// 상행과 하행이 한 기준 선형의 차선으로 달리는 계통.
@@ -256,6 +259,7 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
     }
     if key == "K1S" || key == "K1D" {
         l1::to_seoksu(names, forward);
+        l1::from_the_bay(names, forward, back);
     }
 }
 /// 대피선 분기기의 끝. `side`는 역에서 본 앞뒤이고, `own`은 승강장 끝에서 잰 지금의 식이다.

@@ -38,6 +38,7 @@ use super::stations::stair_house::stair_house;
 use super::stations::roof_tops::{Top, flat_top};
 use super::stations::susaek_roof::stair_tiers;
 use super::stations::maglev::{maglev_station, maglev_steps, maglev_stop};
+use super::stations::floor_print;
 use super::stations::gate_room::{GateRoom, bands, column, panels};
 use super::stations::landing::{HEAD, Hollow};
 use super::stations::bridge_hall::{deck_reach, deck_shell, plan_deck_hall, plan_island_hall, plan_under_hall, under_deck_hall};
@@ -53,8 +54,8 @@ use super::stations::gyeongin_halls::gyeongin_form;
 use super::stations::crossings::{has_crossing, station_crossing};
 use super::stations::sangbong::{sangbong, sangbong_fence, sangbong_island, sangbong_jungang, sangbong_wells};
 use super::stations::deck_hall::{deck_hall, deck_soffit, deck_station};
-use super::stations::idle_edge::{idle_fill, middle_pair};
 use super::stations::exit_band::{self, Words};
+use super::stations::idle_edge::{idle_fill, middle_pair, shut_way};
 use super::stations::incheon_screens::{glass_marks, screen_look};
 use super::stations::station_front::station_front;
 use super::stations::canopies::{VENDORS, canopies, canopy_wires, lift, name_strip, station_roof, tube_post, vendors, waiting_room};
@@ -932,21 +933,10 @@ pub fn station_doors(
                     leaf.face(warning, mid, px + k * 0.024, f + 1.38, 0.691, 0.207, k * HALF, WHITE, 0.);
                 }
                 if b.course.line.code != "K6" {
-                    b.box_(Mat::PAINT, mid, edge + s * 0.421, f + 0.016, 0.174, 0.014, 0.79, 0xe5ac38);
+                    // Over the studs at the doors.
+                    floor_print::strip(b, Mat::PAINT, mid, edge + s * 0.421, f + 0.0225, 0.174, 0.79, 0., 0xe5ac38);
                     for k in [-1., 1.] {
-                        b.box_r(
-                            Mat::PAINT,
-                            mid + k * 0.187,
-                            edge + s * 0.571,
-                            f + 0.022,
-                            0.069,
-                            0.012,
-                            0.48,
-                            0xe5ac38,
-                            s * k * 0.69,
-                            0.,
-                            0.,
-                        );
+                        floor_print::strip(b, Mat::PAINT, mid + k * 0.187, edge + s * 0.571, f + 0.0225, 0.069, 0.48, s * k * 0.69, 0xe5ac38);
                     }
                 }
             } else if shin || gtx {
@@ -1052,7 +1042,7 @@ pub fn station_doors(
             let ansan = station_key(&c.line.code, id).0 == "K4" && ("444"..="456").contains(&station_key(&c.line.code, id).1);
             let plain = bundang || ansan || sheets || orange_pads(&c.line.code, id) || uline && !WEB_LOOK || sillim || ["Kc", "Kf", "Kl"].iter().any(|line| c.line.code.starts_with(line));
             if panes.is_none() && look.is_none() && !metro && !older && !later && !dangsan && !shin && !gtx && !gold && !nine && !airport && !line1 && !plain {
-                b.box_(Mat::PAINT, d + o * (width * 0.5 + 0.19), edge + s * 1.28, f + 0.017, 0.61, 0.01, 0.066, trim);
+                floor_print::strip(b, Mat::PAINT, d + o * (width * 0.5 + 0.19), edge + s * 1.28, f + floor_print::SHEET, 0.61, 0.066, 0., trim);
             }
             b.box_(Mat::BASE, d + o * width * 0.5, x, top + 0.33, 0.25, 0.657, 0.014, 0x777f82);
         }
@@ -1626,6 +1616,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     refuge_wall(b, st);
     let mut waiting = vec![];
     let mut rows = vec![];
+    // The way into the garden of Sindap is drawn after the seats, clear of what stands there.
+    let mut garden = None;
     for &Apron { left, right, fence } in aprons {
         let w = right - left;
         let center = (left + right) / 2.;
@@ -1634,6 +1626,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         // The platform of the trains back has boards too, although none of its own trains is here.
         let timed = active || has_boards(b, st, labels, left, right);
         let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
+        // The edge without trains, railed or not.
+        let shut = if fence != 0. { fence } else { shut_way(c, st, left, right) };
         let dir = if twin || st.layout.as_deref() == Some("side") && st.side == -1. && matches!(st.siding.as_deref(), None | Some("through")) {
             if near { c.dir } else { -c.dir }
         } else {
@@ -1714,7 +1708,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             }
         } else if sindap && dir == 1. {
             let x = if fence < 0. { left } else { right };
-            sindap_garden(b, st, x, fence, f, ground.as_ref());
+            garden = Some((x, fence, f, ground));
             if let Some(house) = &ground {
                 ground_house(b, st, x, fence, f, labels.exterior);
                 // Rails between the house and the planted beds.
@@ -2683,7 +2677,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 let wall = if fence < 0. { left } else { right };
                 // The other stops have theirs in open_b.rs.
                 if !WEB_LOOK && !matches!(code, "U114" | "U115" | "U117" | "U119" | "U120" | "U121" | "U122" | "U123") {
-                    super::stations::ku_survey::bins(b, sold + c.dir * 1.1, wall - fence * 0.42, f);
+                    super::stations::ku_survey::bins(b, sold + c.dir * 1.2, wall - fence * 0.42, f);
                 }
                 // Seats against the wall beyond each end of the stairs.
                 for at in [d + 1.1, a + z - d - 1.1] {
@@ -2877,7 +2871,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 }
                 if screen && labels.korail {
                     let at = between_piers(c, st, at, 1.2, 1.);
-                    hang_track_boards(b, st, labels, at, [left, right, fence], f, &soffit, extra);
+                    hang_track_boards(b, st, labels, at, [left, right, shut], f, &soffit, extra);
                     continue;
                 }
                 if screen {
@@ -2910,7 +2904,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 let ways = [left, right].map(|edge| near_edge(c, st, edge));
                 if labels.korail && fence == 0. && w > 5.84 && (labels.both() || labels.far_platform.is_some() || ways[0] == ways[1]) {
                     let off = js::min(2., w / 2. - 1.62);
-                    for (way, near) in [-1., 1.].into_iter().zip(ways) {
+                    for (way, near) in [-1., 1.].into_iter().zip(ways).filter(|(way, _)| *way != shut) {
                         sign(center + way * off, -way, near);
                     }
                 } else {
@@ -3123,6 +3117,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     // The masts of the overhead line are not at the same places for both directions.
     let ground = fittings::seats::Ground { floor: f, ends: [a, z], access, stairs: &entrances, rows: &rows };
     fittings::seats::settle(b, &st.stop.code, &ground, &waiting, bench);
+    if let Some((x, fence, floor, gate)) = garden {
+        sindap_garden(b, st, x, fence, floor, gate.as_ref());
+    }
     if own.as_ref().is_some_and(|own| own.hung) {
         canopy_wires(b, st);
     } else {
@@ -3145,6 +3142,10 @@ fn sindap_garden(b: &Batch, st: &Platform, x: f64, s: f64, f: f64, house: Option
             } else {
                 v = house.d - house.half - 0.1;
             }
+        }
+        // The steps take the bed on the side of Sinseol-dong where there is room for them.
+        if super::stations::sindap_garden::replace(b, st, super::stations::sindap_garden::Bed { bounds: [u, v], x, s, f, k }, house, &rng) {
+            continue;
         }
         b.sweep(Mat::STONE, u, v, &[P(x, f - 0.31), P(x, f + 0.13),
             P(x + s * 1.3, f + 0.13), P(x + s * 1.3, -0.9)], 0x88755f, 1., 3.2);

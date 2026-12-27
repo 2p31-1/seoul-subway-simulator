@@ -104,10 +104,13 @@ mod tests {
     /// Things of two tables before one exit do not stand in each other.
     #[test]
     fn rows_of_two_tables_stand_apart() {
+        let mut seen = 0_usize;
         for s in SQUARES {
             let rows: Vec<_> = grounds().into_iter().filter(|(station, _)| *station == s.station).map(|(_, points)| points).collect();
             for (i, row) in rows.iter().enumerate() {
                 for other in &rows[i + 1..] {
+                    assert!(!row.is_empty() && !other.is_empty(), "{}", s.station);
+                    seen += 1;
                     let gap = row
                         .iter()
                         .flat_map(|p| other.iter().map(move |q| js::hypot(&[p[0] - q[0], p[1] - q[1]])))
@@ -116,5 +119,6 @@ mod tests {
                 }
             }
         }
+        assert!(seen > 0, "no two rows at one station");
     }
 }

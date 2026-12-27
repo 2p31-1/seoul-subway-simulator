@@ -1072,7 +1072,7 @@ fn airport_panel(
     let destination = stops.iter().find(|s| s.name == dest);
     rect(p, 0., 0., 1280., 360., css("#dbe4f4"), 0.);
     rect(p, 16., 1., 1248., 55., navy, 10.);
-    label(p, "A’REX", 100., 30., 35., WHITE, 128., 850., false);
+    label(p, operators::ko(Operator::Airport), 96., 30., 32., WHITE, 128., 850., false);
     rect(p, 175., 10., 2., 38., WHITE, 0.);
     label(p, if en { "Car No." } else { "호차번호" }, 220., 18., 13., WHITE, 72., 700., false);
     label(p, car, 220., 39., 22., WHITE, 72., 700., false);
@@ -1090,10 +1090,10 @@ fn airport_panel(
     );
     rect(p, 735., 10., 230., 36., css("#dfebff"), 18.);
     rect(p, 978., 10., 262., 36., css("#dfebff"), 18.);
-    label(p, if en { "Railroad Police   1588-7722" } else { "범죄신고   1588-7722" }, 850., 29., 18., navy, 208., 700., false);
+    label(p, if en { "Railroad Police" } else { "범죄신고 · 철도경찰" }, 850., 29., 18., navy, 208., 700., false);
     label(
         p,
-        if en { "Lost & Found   1599-7788" } else { "콜센터 · 유실물   1599-7788" },
+        if en { "Help Desk · Lost & Found" } else { "고객안내 · 유실물" },
         1109.,
         29.,
         18.,

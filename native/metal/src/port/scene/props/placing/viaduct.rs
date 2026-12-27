@@ -414,6 +414,29 @@ pub(super) mod tests {
             assert!(portals >= 2, "{} {} {portals}", c.line.code, c.dir);
         }
     }
+    /// The row of piers between the platforms of Seongsu and its junction stands under the same
+    /// four roads as the first row of the junction, and at one place for the trains either way.
+    #[test]
+    fn the_bay_west_of_seongsu_stands_under_its_roads() {
+        use crate::seoul::seongsu::west_bay;
+        let feet = courses("K2").map(|c| {
+            let bay = west_bay(&c).unwrap();
+            assert!(bay.span[0] < bay.row && bay.row < bay.span[1], "{:?} {}", bay.span, bay.row);
+            let feet = bay.roads.map(|x| c.place(bay.row, x * c.layout_sign(bay.row), 0.));
+            let row = seongsu_cell(&c, 0., c.length).unwrap().rows[0];
+            for p in &feet {
+                // 30 m apart along the line.
+                let gap = row.iter().map(|q| js::hypot(&[q[0] - p.x, q[2] - p.z])).fold(f64::INFINITY, js::min);
+                assert!((28. ..32.).contains(&gap), "{} {gap}", c.dir);
+            }
+            feet
+        });
+        for p in &feet[0] {
+            let gap = feet[1].iter().map(|q| js::hypot(&[q.x - p.x, q.z - p.z])).fold(f64::INFINITY, js::min);
+            println!("{gap:.2} m between the two ways");
+            assert!(gap < 1.5, "{gap}");
+        }
+    }
     #[test]
     fn a_head_is_deepest_at_its_columns() {
         let head = Head { at: v3(0., 20., 0.), across: [1., 0.], posts: vec![0., 9.], ends: [-1.7, 13.], wide: 1., depth: 0.9, drop: 0.7, half: 1., run: RUN };

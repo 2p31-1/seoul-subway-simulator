@@ -18,6 +18,9 @@ use crate::scene::stations::arex_parts::door_studs;
 use crate::train::fleet::get_train_spec;
 use std::sync::Arc;
 
+/// The painted lines before the doors have no thickness. Above the pads.
+const LINES: f64 = 0.0135;
+
 // Seoul Metro 9, Gimpo Airport plans A-102/A-103 and section A-111.
 // https://www.g2b.go.kr/pn/pnp/pnpe/UntyAtchFile/downloadFile.do?bidPbancNo=20240909684&bidPbancOrd=000&fileSeq=15&fileType=&prcmBsneSeCd=07#page=6
 // https://www.airportrailroad.com/train/normal/info/050
@@ -102,7 +105,7 @@ fn draw_direction(ctx: &Pen, w: f64, h: f64, upper: bool, nine: bool) {
 }
 
 fn direction_sign(b: &Batch, upper: bool, nine: bool) -> Mat {
-    let name = format!("gimpo-{}{}", (if upper { "B3" } else { "B4" }), (if nine { "-9" } else { "-AREX" }));
+    let name = format!("gimpo-{}{}", (if upper { "B3" } else { "B4" }), (if nine { "-9" } else { "-airport" }));
     let key = mat(&name);
     if !b.kit.has(key) {
         b.kit.sign(&name, &Arc::new(canvas_map(960., 160., |g, w, h| draw_direction(g, w, h, upper, nine))), 1.04);
@@ -199,7 +202,7 @@ fn draw_level(ctx: &Pen, w: f64, h: f64, upper: bool) {
 }
 
 fn level_sign(b: &Batch, upper: bool, nine: bool) -> Mat {
-    let name = format!("gimpo-pillar-{}{}", (if upper { "B3" } else { "B4" }), (if nine { "-9" } else { "-AREX" }));
+    let name = format!("gimpo-pillar-{}{}", (if upper { "B3" } else { "B4" }), (if nine { "-9" } else { "-airport" }));
     let key = mat(&name);
     if !b.kit.has(key) {
         let map = if nine {
@@ -519,16 +522,9 @@ fn floor(b: &Batch, st: &Platform, labels: &Signs, f: f64, layout: GimpoLayout, 
             door_studs(b, d, &|u| edge + s * u, f, false, 0xffd048);
             if local && upper {
                 for i in js::range(0., 4.) {
-                    b.box_(
-                        Mat::PAINT,
-                        d + i * 0.47 - 0.7,
-                        edge + s * 2.18,
-                        f + 0.019,
-                        2.11,
-                        0.012,
-                        0.055,
-                        if i == 3. { 0x279663 } else { 0xc24242 },
-                    );
+                    let q = d + i * 0.47 - 0.7;
+                    let line = [P(edge + s * 1.125, f + LINES), P(edge + s * 3.235, f + LINES)];
+                    b.sweep(Mat::PAINT, q - 0.0275, q + 0.0275, &line, if i == 3. { 0x279663 } else { 0xc24242 }, 1., 1.8);
                 }
             }
         }

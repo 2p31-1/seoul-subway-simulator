@@ -11,8 +11,9 @@ use crate::material::Mat;
 use crate::scene::guil::gyeongin_axes;
 use crate::scene::signal_traffic::gyeongin_road;
 use crate::scene::way::gap_at;
-use crate::scene::wayside::{drawn_beside, drawn_level, drawn_roads, laid_road, post_beside};
+use crate::scene::wayside::{cross_section, drawn_beside, drawn_level, drawn_roads, laid_road, post_beside};
 use crate::scene::wayside_plan::{Control, Signal, SignalRole};
+use crate::seoul::daebang_profile::{NORTH, SOUTH, UNDERPASS_LEVEL};
 use crate::seoul::network::platform_number;
 
 /// The lowest lamp over the rails on main roads and on loops. 운전취급규정, copy of 2020.
@@ -111,11 +112,11 @@ pub fn back_road(c: &Course, d: f64) -> [f64; 2] {
     })
 }
 /// The road of the trains the other way where the models of the fork south of Guro and of
-/// Guil draw it on the shared map at another level than this one. The roads beside a post
-/// there are those at its own height.
-fn split_road(c: &Course, d: f64) -> Option<[f64; 2]> {
+/// Guil draw the roads of the shared map. The roads beside a post there are those that they
+/// draw at its own height, not all of `post_beside`.
+fn modelled_back_road(c: &Course, d: f64) -> Option<[f64; 2]> {
     let road = c.line.shared.then(|| back_road(c, d))?;
-    (road[1].abs() > 0.3 && !drawn_roads(c, d, road[1]).is_empty()).then_some(road)
+    (!drawn_roads(c, d, road[1]).is_empty()).then_some(road)
 }
 /// A place left of a road, or else right of it, clear of all at its height.
 fn beside(c: &Course, d: f64, [x, y]: [f64; 2], reverse: bool, room: f64) -> Option<f64> {
@@ -124,22 +125,35 @@ fn beside(c: &Course, d: f64, [x, y]: [f64; 2], reverse: bool, room: f64) -> Opt
     let at = |dir: f64| fit(c, d, x, dir, room, COACH, &all);
     at(dir).or_else(|| at(-dir))
 }
+/// Whether the mains run under Daebang here. A head on a post would reach into the deck.
+/// No photograph shows the signals there: the low head is an estimate.
+fn under_daebang(c: &Course, d: f64) -> bool {
+    if crate::material::WEB_LOOK || !c.line.code.starts_with("K1") || c.frame(d).y > UNDERPASS_LEVEL + 0.5 {
+        return false;
+    }
+    let Some(st) = c.stations.iter().find(|s| s.stop.code == "137") else { return false };
+    let [a, b] = [NORTH, SOUTH].map(|[x, z]| cross_section(c, x, z, st.d).0);
+    (a.min(b)..a.max(b)).contains(&d)
+}
 pub fn place(c: &Course, h: &Signal, adjacent: bool) -> Option<Place> {
-    let back = || split_road(c, h.d).filter(|_| h.reverse);
+    let low = under_daebang(c, h.d);
+    let back = || modelled_back_road(c, h.d).filter(|_| h.reverse);
     let laid = if adjacent { second_road(c, h.d, h.reverse) } else { laid_road(c, h.d, h.reverse, false).or_else(back) };
     if let Some(road) = laid
         && let Some(slim) = beside(c, h.d, road, h.reverse, SLIM)
     {
-        let wide = |room: f64| beside(c, h.d, road, h.reverse, room).filter(|x| (x - slim).abs() < 0.3);
+        let wide = |room: f64| beside(c, h.d, road, h.reverse, room).filter(|x| !low && (x - slim).abs() < 0.3);
         let disc = (!adjacent && matches!(h.role, SignalRole::Home | SignalRole::Departure)).then(|| wide(DISC)).flatten();
         let tall = disc.or_else(|| wide(WIDE));
-        return Some(Place { x: tall.unwrap_or(slim), tall: tall.is_some(), up: Some(road[1]) });
+        // A road back that is level with this one leaves the height to `site`, as before.
+        let own_height = adjacent || !c.line.shared || road[1].abs() > 0.3;
+        return Some(Place { x: tall.unwrap_or(slim), tall: tall.is_some(), up: own_height.then_some(road[1]) });
     }
     let drawn = drawn_beside(c, h.d);
     let at = |room: f64| post_beside(c, h.d, h.reverse, room, COACH, adjacent, &drawn);
     let slim = at(SLIM)?;
     // Not on the other side of the road for the sake of a wider plate.
-    let wide = |room: f64| at(room).filter(|x| (x - slim).abs() < 0.3);
+    let wide = |room: f64| at(room).filter(|x| !low && (x - slim).abs() < 0.3);
     let disc = matches!(h.role, SignalRole::Home | SignalRole::Departure).then(|| wide(DISC)).flatten();
     Some(match disc.or_else(|| wide(WIDE)) {
         Some(x) => Place { x, tall: true, up: None },

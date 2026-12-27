@@ -272,7 +272,7 @@ pub(super) fn read_board(line: &str, code: &str, up: bool) -> Option<&'static [&
 /// value is an estimate.
 pub fn board_light(line: &str, code: &str, up: bool) -> f64 {
     let white = line.starts_with("K2") && !dark_board(code) && (way_back(code).is_some() || read_board(line, code, up).is_some());
-    if white && !WEB_LOOK { 0.8 } else { 1.23 }
+    if white && !WEB_LOOK { 0.7 } else { 1.23 }
 }
 /// Two stations of Line 2 have dark boards (4508, 29777).
 fn dark_board(code: &str) -> bool {
@@ -1107,9 +1107,16 @@ impl KoreanSigns {
         p.begin_path();
         p.arc(140., 870., 98., 0., js::PI * 2.);
         p.fill();
-        self.label(p, "의정부", 140., 834., 46., 160., INK, 700);
-        self.label(p, "경전철", 140., 884., 46., 160., INK, 700);
-        self.label(p, "U-Line", 140., 930., 26., 130., INK, 500);
+        let [first, last] = operators::halves(operators::ko(Operator::Uijeongbu));
+        if last.is_empty() {
+            self.label(p, first, 140., 859., 46., 172., INK, 700);
+        } else {
+            self.label(p, first, 140., 834., 46., 160., INK, 700);
+            self.label(p, last, 140., 884., 46., 160., INK, 700);
+        }
+        let [first, last] = operators::halves(operators::en(Operator::Uijeongbu));
+        self.label(p, first, 140., 921., 19., 140., INK, 500);
+        self.label(p, last, 140., 941., 19., 116., INK, 500);
         p.restore();
     }
     /// Amber over charcoal. The concourse lies below the platforms.
@@ -2153,8 +2160,17 @@ impl KoreanSigns {
                 self.label(p, "·", at, 98., size * 0.9, unit * 0.3, ink, 700);
             }
             at += w;
-            self.label(p, ko, x, 98., size, w - unit * 0.35, ink, 700);
-            self.label(p, en, x, 170., js::max(24., size * 0.5), w - unit * 0.25, ink, 500);
+            // Dark letters on a white panel are heavier than the font at hand (4686, 4571).
+            // From the far end of a platform thin ones would fade into it.
+            let heavy = dots && ink != WHITE;
+            for (text, y, size, room, weight) in [(ko, 98., size, w - unit * 0.35, 700), (en, 170., js::max(24., size * 0.5), w - unit * 0.25, 500)] {
+                self.label(p, text, x, y, size, room, ink, weight);
+                if heavy {
+                    p.set_stroke_style(ink);
+                    p.set_line_width(size * 0.07);
+                    p.stroke_text(text, x, y, room);
+                }
+            }
         }
     }
     pub fn platform(&self, p: &Pen, number: &str, next: Option<&Stop>, last: &Stop, dir: f64, mirror: bool) {
@@ -2196,10 +2212,7 @@ impl KoreanSigns {
                 self.label(p, &ko, x, 98., 58., 210., WHITE, 700);
                 self.label(p, english(stop), x, 166., 26., 210., WHITE, 500);
             }
-            let name = operators::ko(Operator::Gimpo);
-            // The badge has the part of the name by which the line is called.
-            let short: String = if name.contains("골드") { "골드".into() } else { name.chars().take(2).collect() };
-            self.badge(p, if mirror { 230. } else { 1040. }, 128., 72., &short, WHITE, INK);
+            self.badge(p, if mirror { 230. } else { 1040. }, 128., 72., operators::badge(Operator::Gimpo), WHITE, INK);
             self.horizontal(p, if mirror { 84. } else { 1190. }, 128., if mirror { -1. } else { 1. }, 110., WHITE);
             return;
         }

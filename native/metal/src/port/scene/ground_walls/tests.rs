@@ -3,7 +3,7 @@ use crate::material::Surfaces;
 use crate::scene::open_bank::{RIB_TOP, ribbed_at};
 use crate::scene::pieces::pieces as drawn;
 use crate::scene::verge::{Barrier, barriers, stands_at};
-use crate::scene::way::{common, track_section};
+use crate::scene::way::{FENCE, common, track_section};
 use crate::scene::wayside::cross_section;
 use crate::seoul::city;
 use crate::seoul::network::{Database, departure};
@@ -141,6 +141,49 @@ fn plain_walls_go_on_up_to_those_of_the_tables() {
         }
     }
     assert!(met > 0, "no plain wall before Jamsil");
+}
+
+/// Low land on a bridge asks for no wall. Where it climbs past `LAND` the whole slope keeps it.
+#[test]
+fn only_low_land_on_a_bridge_goes_without() {
+    let row = |land: &[f64]| -> Vec<bool> {
+        let at = |i: f64| if i >= 0.0_f64 { land.get(i as usize).copied() } else { None };
+        (0..land.len()).map(|i| low(i as f64, at)).collect()
+    };
+    assert_eq!(row(&[-0.7_f64, 0.2_f64, 0.7_f64]), [true; 3]);
+    assert_eq!(row(&[-0.7_f64, 0.2_f64, 0.9_f64, 0.7_f64]), [false; 4]);
+}
+/// On the lines: no wall stands on a bridge over low land although one was asked for there, and
+/// the walls go on over an underpass and on the land before and behind.
+#[test]
+fn no_low_wall_stands_on_a_bridge() {
+    if WEB_LOOK {
+        return;
+    }
+    let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+    for line in ["Kb", "Kc", "Kd"] {
+        for c in courses(&data, line) {
+            let (mut gone, mut beside) = (0_usize, 0_usize);
+            for side in [-1.0_f64, 1.0_f64] {
+                for i in js::range(1.0_f64, number(c.length)) {
+                    let d: f64 = middle(i);
+                    if own_decks(&c, d) || !holds(&c, d, side, foot(&c, d, 0, false, side)) {
+                        continue;
+                    }
+                    if on_bridge(&c, i) {
+                        gone += 1;
+                        assert!(rise(&c, d) <= LAND, "{line} {:+} {d:.0}: land over the rails", c.dir);
+                        assert!(!stands(&c, d, 0, side), "{line} {:+} {side} {d:.0}: a wall on a bridge", c.dir);
+                    } else if bridge(&c, i).is_none() {
+                        beside += 1;
+                        assert!(held(&c, i, 0, side), "{line} {:+} {side} {d:.0}: no wall on land", c.dir);
+                    }
+                }
+            }
+            println!("{line} {:+}: {gone} pieces on bridges left out, {beside} asked for on land", c.dir);
+            assert!(gone > 0 && beside > 0, "{line} {:+} {gone} {beside}", c.dir);
+        }
+    }
 }
 
 /// In the sections where a wall begins or ends: its coping lies on the ground all along, the end is

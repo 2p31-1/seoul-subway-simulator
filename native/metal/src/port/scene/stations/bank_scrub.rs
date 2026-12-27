@@ -463,6 +463,7 @@ mod tests {
     #[test]
     fn slopes_leave_the_line_free() {
         for c in ["Kf", "KfG"].into_iter().flat_map(courses) {
+            assert!(!cut_banks(&c).is_empty(), "{}", c.line.code);
             for cut in cut_banks(&c) {
                 assert!(rail_decks(&c).iter().all(|s| s.z < cut.a || s.a > cut.z), "{} {}", cut.a, cut.z);
                 assert!(!barriers(&c, cut.a, cut.z).iter().any(|r| r.side == 0. || r.side == cut.side), "{} {}", cut.a, cut.z);
@@ -481,6 +482,7 @@ mod tests {
     fn no_road_lies_under_a_slope() {
         let maps = LandData::load().unwrap();
         for c in ["Kf", "KfG"].into_iter().flat_map(courses) {
+            assert!(!cut_banks(&c).is_empty(), "{}", c.line.code);
             for cut in cut_banks(&c) {
                 for d in js::through(cut.a, cut.z, 4.) {
                     for x in js::through(FOOT, BROW, 2.) {
@@ -504,6 +506,7 @@ mod tests {
     fn slopes_grow_out_of_the_bank() {
         assert!(UNDER < bank_level(FOOT - 0.3));
         for c in ["Kf", "KfG"].into_iter().flat_map(courses) {
+            assert!(!cut_banks(&c).is_empty(), "{}", c.line.code);
             for cut in cut_banks(&c) {
                 for (end, beyond) in [(cut.a + 0.1, cut.a - 3.), (cut.z - 0.1, cut.z + 3.)] {
                     let foot = cut_rise(&c, end, cut.side, FOOT).unwrap();
@@ -523,6 +526,8 @@ mod tests {
     fn slopes_stand_on_the_same_side_both_ways() {
         for line in ["Kf", "KfG"] {
             let [down, up] = courses(line);
+            let count = [&down, &up].map(|c| cut_banks(c).len());
+            assert!(count[0] > 0 && count[0] == count[1], "{line} {count:?}");
             for (p, q) in cut_banks(&down).iter().zip(cut_banks(&up)) {
                 let at = |c: &Course, cut: &CutBank| {
                     let d = (cut.a + cut.z) / 2.;
