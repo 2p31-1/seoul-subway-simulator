@@ -33,7 +33,7 @@ use super::platform_details::platform_details;
 use super::stations::arex::{arex_station, arex_surface};
 use super::stations::arex_parts::Shed;
 use super::stations::moving_stairs::{BRUSHED, Climb};
-use super::stations::escalators::{escalator_pair, escalators};
+use super::stations::escalators::{escalator_pair, escalators, flanks};
 use super::stations::stair_house::stair_house;
 use super::stations::roof_tops::{Top, flat_top};
 use super::stations::susaek_roof::stair_tiers;
@@ -3360,6 +3360,9 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
     // (5774, 20626, 42003).
     if let Some(pair) = escalator_pair(&b.course.line.code, &st.stop.code) {
         return escalators(b, x, f, labels.exit, roof, base, top, climb, pair);
+    }
+    if !WEB_LOOK && b.course.line.code == "Ke" && st.stop.code == "A071" {
+        flanks(b, x, f, base, top, climb);
     }
     let w = 2.14;
     let n = js::ceil((top - f) / 0.163);

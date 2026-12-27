@@ -8857,6 +8857,8 @@
   {"id": "roofs51-bubal-posts", "route": "Kh", "dir": 1, "station": "부발", "view": "free", "spot": [-60, 3.6, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "가운데 한 줄 기둥(680)"},
   {"id": "roofs51-toegyewon-belt", "route": "Kf", "dir": 1, "station": "퇴계원", "view": "free", "spot": [-20, 4.2, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "두 기둥 줄 사이 유리 칸 안의 에스컬레이터(29662)"},
   {"id": "roofs51-cheongpyeong-belt", "route": "Kf", "dir": 1, "station": "청평", "view": "free", "spot": [-16, 4.2, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "활꼴 투명 덮개 안의 에스컬레이터(29620)"},
-  {"id": "roofs51-sinnae-wall", "route": "Kf", "dir": 1, "station": "신내", "view": "free", "spot": [-60, 5.0, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "바깥벽의 네모 기둥(7053)"}
+  {"id": "roofs51-sinnae-wall", "route": "Kf", "dir": 1, "station": "신내", "view": "free", "spot": [-60, 5.0, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "바깥벽의 네모 기둥(7053)"},
+  {"id": "roofs51-cheongna-belts", "route": "Ke", "dir": 1, "station": "청라국제도시", "view": "free", "spot": [-22, 3.2, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "두 기둥 줄 사이의 에스컬레이터, 계단, 에스컬레이터(18825)"},
+  {"id": "roofs51-yeongjong-belts", "route": "Ke", "dir": 1, "station": "영종", "view": "free", "spot": [-15, 3.4, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "나란한 에스컬레이터와 띠를 두른 기둥(6711, 6807)"}
 ]
 }
