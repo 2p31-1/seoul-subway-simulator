@@ -6,7 +6,9 @@ use crate::js::{self, PI};
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::station_font;
+use crate::scene::avenue_trees;
 use crate::scene::props::road_cars::street::standing;
+use crate::scene::props::trees_kr::Species;
 use crate::scene::road_models::RoadVehicle;
 use crate::scene::seoul_facades::{BARK, CROWNS, FOLIAGE};
 use crate::scene::street_finish::{ASPHALT, LED, MARKING, PAINTED, SIDEWALK, street_materials};
@@ -114,6 +116,20 @@ pub fn red_pine(b: &Batch, foot: Vector3, h: f64, rng: &Random) {
     if !b.kit.has(FOLIAGE) || !b.kit.has(BARK) {
         return;
     }
+    let brace = |top: Vector3| {
+        // Three props hold a new tree.
+        for k in 0..3 {
+            let a = k as f64 * PI * 2. / 3.;
+            b.rod(BARK, moved(foot, js::sin(a) * 1.1, 0., js::cos(a) * 1.1), top, 0.035, 0x8a7258, 0.);
+        }
+    };
+    if b.kit.has(avenue_trees::WOOD) {
+        // As many numbers as the cards below take.
+        let chance: [f64; 18] = std::array::from_fn(|_| rng.next());
+        avenue_trees::stand(b, Species::Pine, foot, [h * (0.5 + 0.14 * chance[2]), h, 1.], [chance[0], chance[1]]);
+        brace(moved(foot, 0., h * 0.2, 0.));
+        return;
+    }
     let lean = [(rng.next() - 0.5) * h * 0.08, (rng.next() - 0.5) * h * 0.08];
     let on = |r: f64| moved(foot, lean[0] * r, h * r, lean[1] * r);
     b.rod(BARK, moved(foot, 0., -0.4, 0.), on(0.55), h * 0.017, 0x6d4f3f, 0.);
@@ -128,11 +144,7 @@ pub fn red_pine(b: &Batch, foot: Vector3, h: f64, rng: &Random) {
         m.set_position(at.x + off, at.y - h * 0.03, at.z - off);
         b.add(&CROWNS[2], FOLIAGE, &m, tint(0x6f8a68, 0.55 + rng.next() * 0.3));
     }
-    // Three props hold a new tree.
-    for k in 0..3 {
-        let a = k as f64 * PI * 2. / 3.;
-        b.rod(BARK, moved(foot, js::sin(a) * 1.1, 0., js::cos(a) * 1.1), on(0.2), 0.035, 0x8a7258, 0.);
-    }
+    brace(on(0.2));
 }
 
 /// One flat triangle of paving, right side up, its pattern laid in map space.
@@ -367,10 +379,15 @@ impl<'a> Lot<'a> {
                 if !within(corners, p[0], p[1]) {
                     continue;
                 }
+                let y = self.level(p);
+                if self.b.kit.has(avenue_trees::WOOD) {
+                    // Low clipped shrubs of a station square keep their leaves.
+                    avenue_trees::bush(self.b, true, v3(p[0], y + 0.05, p[1]), [size * 1.45, size], [turn / PI, rng.next()]);
+                    continue;
+                }
                 let mut m = Matrix4::new();
                 m.make_rotation_y(turn);
                 m.scale(v3(size * 1.35, size, size * 1.35));
-                let y = self.level(p);
                 m.set_position(p[0], y - size * 0.18 + 0.1, p[1]);
                 self.b.add(&CROWNS[if turn < 1.5 { 0 } else { 2 }], FOLIAGE, &m, tint(color, 0.5 + rng.next() * 0.4));
             }

@@ -46,6 +46,7 @@ use crate::material::Mat;
 use crate::model::Range;
 use crate::scene::building_clearance::inside_building;
 use crate::scene::clipped_leaves::LEAVES;
+use crate::scene::flora::{Shrub, pose};
 use crate::scene::geometry::random;
 use crate::scene::land::Land;
 use crate::scene::season::turf;
@@ -665,7 +666,7 @@ fn foot(thing: Thing) -> f64 {
 }
 /// Hedges and beds, which follow the ground.
 fn planted(thing: Thing) -> bool {
-    matches!(thing, Metro(Extra::Hedge(_) | Extra::Bed(_)))
+    matches!(thing, Metro(Extra::Hedge(_) | Extra::Bed(_) | Extra::Bank(_)))
 }
 /// Cycles and carts, whose wheels stand on the slope.
 fn wheeled(thing: Thing) -> bool {
@@ -799,6 +800,10 @@ fn draw(b: &Batch, seat: &Seat, yaw: f64, seed: u32, (lod, [racks, cycles]): (Lo
         Trough => {
             let turn = yaw + sites_metro::half_turn(seed);
             square_kr::mesh(Stand::Trough, lod).scaled(b, p, turn, v3(1., 1., 1.), left_cycles::shade(seed));
+            for (k, [x, wide, high]) in [[-0.44, 0.66, 0.44], [0.04, 0.72, 0.57], [0.46, 0.62, 0.4]].into_iter().enumerate() {
+                let place = [x, 0.66, 0.];
+                Shrub::Azalea.over(b, &pose(p, turn, [1.; 3]), place, f64::from(seed % 7) + k as f64, [wide, high, 0.7], 0.95, lod != Lod::Near);
+            }
         }
         Ring => mesh_of("round bench", lod, ring).put(b, p, yaw),
         Bowl(shell) => {

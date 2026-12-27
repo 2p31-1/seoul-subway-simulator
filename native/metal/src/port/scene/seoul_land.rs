@@ -55,7 +55,7 @@ use super::verge::{VergeLand, holding, set_verge_land};
 use super::woodland::{self, Woodland};
 use super::cut_sides::{Sides, land_rise, own_sides};
 use super::stations::pungsan::stone_cut;
-use super::rail_ground::rail_decks;
+use super::rail_ground::{project, rail_decks};
 use super::sindap_bank::bank_reach;
 use super::stations::sindun::walled_cut;
 use super::byeongjeom_dive::{crossed, trench};
@@ -196,6 +196,24 @@ impl Heights {
         self.cut.get(&(i, j)).copied().unwrap_or_else(|| self.raw(i, j))
     }
     pub fn road_base(&self, x: f64, z: f64) -> f64 {
+        // 중랑천의 둑은 32 m 격자점에서 돋운다. 길도 돋운 땅에 놓아야, 길 밑을 깎을 때 둑이 도로 낮아지지 않는다.
+        let banks = !WEB_LOOK && super::streams::has_levee(x, z);
+        if !banks {
+            return self.before_levee(x, z);
+        }
+        let (i, j) = ((x / 32.).floor(), (z / 32.).floor());
+        let (u, v) = (x / 32. - i, z / 32. - j);
+        let h = self.before_levee(x, z);
+        if u == 0. && v == 0. {
+            return super::streams::levee(x, z).map_or(h, |y| js::max(h, y));
+        }
+        let lift = |i: f64, j: f64| {
+            let (x, z) = (i * 32., j * 32.);
+            super::streams::levee(x, z).map_or(0., |y| js::max(0., y - self.before_levee(x, z)))
+        };
+        h + mix(mix(lift(i, j), lift(i + 1., j), u), mix(lift(i, j + 1.), lift(i + 1., j + 1.), u), v)
+    }
+    fn before_levee(&self, x: f64, z: f64) -> f64 {
         let (i, j) = ((x / 64.).floor(), (z / 64.).floor());
         let (u, v) = (x / 64. - i, z / 64. - j);
         let (i, j) = (i as i32, j as i32);
@@ -246,6 +264,7 @@ impl Heights {
             }
         }
         out.level_yeongdeungpo(c);
+        out.level_anyang(c);
         // The local DEM includes the bridge deck and surrounding ramps.
         // Lower the bed under the narrow Anyangcheon channel at Guil only.
         if &*c.line.code == "K1" {
@@ -783,6 +802,28 @@ impl Heights {
                 let edge = js::max(smoothstep(410., 503., t.abs()), smoothstep(130., 190., r));
                 if edge < 1. {
                     self.cut.insert((i, j), mix(base, self.level(i, j), edge));
+                }
+            }
+        }
+    }
+    /// 거친 높이 자료는 안양역 서쪽 상가의 지붕을 땅으로 재어, 28 m인 역 앞에서 100 m 안에 40 m까지 솟는다. 그 비탈을
+    /// 오르느라 역 앞의 차도가 광장보다 2 m 넘게 높았다. 로터리 둘레를 광장 높이로 고르고 멀어지며 되돌린다. 상가가
+    /// 평평하다는 것과 2%의 오르막은 어림이다. 선로 가까이는 그대로 둔다.
+    fn level_anyang(&mut self, c: &Course) {
+        const SQUARE: [f64; 2] = [-4925., 18302.];
+        const LEVEL: f64 = 30.;
+        if !c.line.code.starts_with("K1") || !c.stations.iter().any(|s| &*s.stop.name == "안양") {
+            return;
+        }
+        for i in -84..=-70 {
+            for j in 279..=293 {
+                let (x, z) = (i as f64 * 64., j as f64 * 64.);
+                let away = js::hypot(&[x - SQUARE[0], z - SQUARE[1]]);
+                // 45 m 안에 선로가 있는 점.
+                let beside = project(c, x, z).is_some();
+                let (level, top) = (self.level(i, j), LEVEL + 0.02 * js::max(0., away - 64.));
+                if level > top && away < 448. && !beside {
+                    self.cut.insert((i, j), mix(top, level, smoothstep(256., 448., away)));
                 }
             }
         }

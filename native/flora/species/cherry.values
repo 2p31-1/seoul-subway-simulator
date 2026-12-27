@@ -1,0 +1,8 @@
+# 왕벚나무
+base = yoshino-cherry
+leaf = cherry
+green = 55733e
+bark = 6b5d54
+clear = 0.2
+/traits/form/crownClearFrac = 0.35
+/traits/form/crownClearStrength = 5.0

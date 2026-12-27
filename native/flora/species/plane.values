@@ -1,0 +1,9 @@
+# 양버즘나무. 해마다 가지를 쳐 수관이 좁고 빽빽하다.
+base = european-beech
+leaf = plane
+green = 627b42
+bark = a39d8c
+clear = 0.24
+reach = 3.4
+round = 0.6
+twig = 0.95

@@ -176,7 +176,7 @@ pub fn bark(plain: Source) -> Source {
     Source { vertex: canopy_vertex(&plain.vertex).into(), fragment: fragment.into(), ..plain }
 }
 
-/// 가로수의 잎가지 판(`leafy.rs`).
+/// 가로수의 잎가지 판(`flora.rs`의 그림).
 pub fn leaves(plain: Source) -> Source {
     let head = format!("uniform vec4 season;\nvarying vec3 vLeafSpot;\n{SPECKS}{CARD}");
     let fragment = card(&format!("{head}{}", plain.fragment), "
@@ -220,7 +220,7 @@ fn card(text: &str, colour: &str) -> String {
 const CARD: &str = "
 #ifdef USE_MAP
 float cardGain(float each){
-  vec2 texel=vMapUv*vec2(2048.,1024.);
+  vec2 texel=vMapUv*vec2(4096.,1536.);
   return 1.+each*max(0.,log2(max(length(dFdx(texel)),length(dFdy(texel)))));
 }
 #else

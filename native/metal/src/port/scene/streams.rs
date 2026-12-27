@@ -56,6 +56,11 @@ static LOWER: LazyLock<KeyMap<Key, Vec<[f64; 3]>>> = LazyLock::new(|| {
 fn lower(z: f64) -> bool {
     z > -16480.
 }
+/// `levee`가 땅을 돋우는 격자점이 이 자리나 그 32 m 칸의 모서리에 있을 수 있는가.
+pub fn has_levee(x: f64, z: f64) -> bool {
+    let cell = |q: f64| (q / 128.).floor() as i32;
+    (5800. ..9200.).contains(&x) && [-32., 32.].iter().any(|a| [-32., 32.].iter().any(|b| LOWER.contains_key(&(cell(x + a), cell(z + b)))))
+}
 /// 중랑천 가의 땅이 내려가지 않는 높이. 땅의 격자 한 칸 밖까지다.
 pub fn levee(x: f64, z: f64) -> Option<f64> {
     let rows = LOWER.get(&((x / 128.).floor() as i32, (z / 128.).floor() as i32))?;
@@ -603,7 +608,8 @@ mod tests {
     fn the_bed_lies_under_the_water() {
         let streams = Streams::new(hill);
         for reach in &streams.reaches {
-            for c in reach.cuts.iter().skip(1).step_by(5).filter(|c| !c.lid) {
+            // 맨 끝 단면에서는 조금만 비켜도 물길의 밖이다.
+            for c in reach.cuts[..reach.cuts.len() - 1].iter().skip(1).step_by(5).filter(|c| !c.lid) {
                 let bed = streams.bed(c.x + 0.01, c.z + 0.01).unwrap();
                 let level = streams.level(c.x, c.z);
                 assert!((level - c.stage).abs() < 0.5 && (0.2..1.6).contains(&(level - bed)), "{} {}: {bed} {level}", c.x, c.z);
@@ -664,7 +670,7 @@ mod tests {
         let db = Database::read(&std::fs::read(format!("{root}/data/seoul.json")).unwrap()).unwrap();
         let net = seoul_network(&db);
         let (data, ..) = Grounds::load_files().unwrap();
-        for code in ["Kj", "K2", "K1", "Kk"] {
+        for code in ["Kj", "K2", "K1", "KfG", "Kk"] {
             let line = net.iter().find(|l| l.code == code).unwrap();
             let (plan, tracks) = departure(&db, &line.code, 0, 1., None, None);
             let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));

@@ -36,12 +36,27 @@ const TONGIL: [([f64; 4], bool, [f64; 2]); 14] = [
     ([-16670., -24760.4, -16667.8, -24790.], false, [11., 0.]),
 ];
 
+/// 서부여성회관역 옆 가남로. 지도에는 한 방향 다섯 차로이지만 사진 43904와 43907에서는 고속도로 방음벽 옆의 한 차로
+/// 일방통행이고, 출구는 방음벽과 길 사이의 보도에 선다. 역 둘레의 두 교차로 사이만 고친다. 폭은 도로에 연석과
+/// 보도가 붙는 가장 좁은 값이고(사진으로는 4~5 m), 서쪽으로 옮긴 1.5 m는 출구가 들어갈 만큼 어림한 것이다.
+const GANAM: [([f64; 4], [f64; 4]); 4] = [
+    ([-26729., 7247., -26730., 7282.], [-26729., 7247., -26731.5, 7282.]),
+    ([-26730., 7282., -26731., 7318.], [-26731.5, 7282., -26732.5, 7318.]),
+    ([-26731., 7318., -26732., 7353.], [-26732.5, 7318., -26733.5, 7353.]),
+    ([-26732., 7353., -26734., 7397.], [-26733.5, 7353., -26734., 7397.]),
+];
+
 /// The widths of the tables come from the map as it was before `relane`. Where that has since narrowed a
 /// carriageway to its real lanes, the narrower one holds.
 pub fn cut_roads(c: &Course, roads: &mut RoadNetwork) {
     for (ends, bridge, lift) in TONGIL {
         change(roads, ends, |row| Edit::Replace(Box::new(Road { bridge, lift, ..row.clone() })));
     }
+    for (ends, [x, z, u, v]) in GANAM {
+        change(roads, ends, |row| Edit::Replace(Box::new(Road { x, z, u, v, width: 6., forward: 1., turns: 0., mapped: Some(Box::new((ends, row.width))), ..row.clone() })));
+    }
+    // 같은 점에서 갈라지는 골목도 따라 옮긴다.
+    change(roads, [-26732., 7353., -26739., 7366.], |row| Edit::Replace(Box::new(Road { x: -26733.5, ..row.clone() })));
     for &[x, z, u, v, x1, z1, u1, v1, width] in NARROWED.get(&*c.line.code).into_iter().flatten() {
         change(roads, [x, z, u, v], |row| {
             if width == 0. {
@@ -98,5 +113,17 @@ mod tests {
             let apart = js::abs(x - (a[0] + a[2]) / 2.);
             assert!(apart > (width(*a) + width(*b)) / 2., "{a:?}: {apart}");
         }
+    }
+
+    /// 가남로의 네 토막은 지도에 있는 그대로 적혔고, 옮긴 뒤에도 끝이 서로 맞는다.
+    #[test]
+    fn ganam_ro_stays_joined_beside_the_station() {
+        use super::super::road_network::tests::MAP;
+        for (ends, _) in GANAM.iter().chain([&([-26732., 7353., -26739., 7366.], [0.; 4])]) {
+            let cell = (((ends[0] + ends[2]) / 500.).floor() as i32, ((ends[1] + ends[3]) / 500.).floor() as i32);
+            assert!(MAP.range(cell).any(|id| [MAP[id].x, MAP[id].z, MAP[id].u, MAP[id].v] == *ends), "{ends:?}");
+        }
+        assert!(GANAM.windows(2).all(|p| p[0].1[2..] == p[1].1[..2]));
+        assert_eq!((GANAM[0].1[..2].to_vec(), GANAM[3].1[2..].to_vec()), (GANAM[0].0[..2].to_vec(), GANAM[3].0[2..].to_vec()));
     }
 }

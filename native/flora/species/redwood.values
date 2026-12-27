@@ -1,0 +1,9 @@
+# 메타세쿼이아
+base = norway-spruce
+leaf = redwood
+green = 6a8a45
+bark = 7d5a45
+loose = 0.4
+lift = 0.05
+clear = 0.14
+twig = 1.15

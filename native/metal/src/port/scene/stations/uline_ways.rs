@@ -34,6 +34,21 @@ pub fn foot(c: &Course, st: &Platform) -> f64 {
     }
     if towards_balgok(&st.stop.code) { -c.dir } else { c.dir }
 }
+/// At City Hall (#31118, #33231), Dongo (#45991, #7230) and the provincial office (#31139,
+/// #33241) an escalator runs beside the stairs, on the side of the windows. Half the width of
+/// the opening for both. The widths are estimates.
+pub fn belt_well(st: &Platform) -> Option<f64> {
+    (!WEB_LOOK && matches!(&*st.stop.code, "U114" | "U118" | "U120")).then_some(BELT_WELL)
+}
+const BELT_WELL: f64 = BELT_STEPS + 0.6;
+/// Half the width of the stairs there.
+pub const BELT_STEPS: f64 = 0.875;
+/// From the middle of that opening to the middle of the stairs and of the escalator.
+pub const BELT_OFFS: [f64; 2] = [BELT_WELL - BELT_STEPS, BELT_WELL - 0.6];
+/// Distance from the wall to the middle of the opening.
+pub fn off_wall(st: &Platform) -> f64 {
+    belt_well(st).map_or(1.62, |half| 0.54 + half)
+}
 /// The end of the station from which the street is reached: 1 towards larger `d`, else -1.
 /// Where the photographs show no stairs outside, it is taken to be that of the lift.
 pub fn way_out(c: &Course, st: &Platform) -> f64 {
@@ -50,9 +65,9 @@ pub fn machine(c: &Course, st: &Platform, bay: f64) -> f64 {
 }
 /// The wall over the way out at the foot, on the other side of the well than
 /// `underpass_end` has it.
-pub fn turned_end(b: &Batch, d: f64, x: f64, f: f64) {
+pub fn turned_end(b: &Batch, d: f64, x: f64, f: f64, half: f64, way: f64) {
     let head = f - UNDERPASS_DROP + 2.5;
-    b.box_(Mat::CEMENT, d - 7.05, x, (f - 0.15 + head) / 2., 2.21, f - 0.15 - head, 0.1, 0xa9adab);
+    b.box_(Mat::CEMENT, d + way * 7.05, x, (f - 0.15 + head) / 2., 2. * half + 0.05, f - 0.15 - head, 0.1, 0xa9adab);
 }
 /// Ribbed slabs from one door to the head of the stairs whose middle is at
 /// `well`. Gives the door they start at.

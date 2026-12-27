@@ -32,6 +32,54 @@ const BLOCK: f64 = 0.3;
 /// The guide blocks lie this far over what they are on.
 const PROUD: f64 = 0.02;
 
+/// The floor stays this far under the treads of the steps beside it.
+const BELOW: f64 = 0.03;
+/// Away from them it climbs again to what lies around, by this much for each metre. An estimate.
+const CLIMB: f64 = 0.35;
+/// The floor is laid in pieces between points, so it is held down as far out as one of these reaches.
+const HELD: f64 = 0.7;
+/// The same for a forecourt, whose pieces are larger.
+const HELD_COURT: f64 = 1.3;
+/// How far the floor comes down from the threshold along the walls. An estimate.
+const CORNER: f64 = 1.;
+/// Length of the pieces of an apron with steps.
+const FINE: f64 = 0.5;
+
+/// Steps on the floor, or a level part before them. It lies under all of their treads.
+pub struct Flight {
+    /// The middle of the upper or inner end, in `u` and `v`, and the way that it runs from there.
+    pub from: [f64; 2],
+    pub way: [f64; 2],
+    pub long: f64,
+    pub half: f64,
+    /// A line under the treads: its height at both ends.
+    pub under: [f64; 2],
+    /// Where each tread begins and ends along the way, and its top.
+    pub treads: Vec<[f64; 3]>,
+}
+impl Flight {
+    /// The highest that the floor may lie at a point.
+    fn most(&self, u: f64, v: f64, held: f64) -> f64 {
+        let (du, dv) = (u - self.from[0], v - self.from[1]);
+        let t = du * self.way[0] + dv * self.way[1];
+        let across = js::abs(du * self.way[1] - dv * self.way[0]);
+        let beyond = js::max(0., js::max(-t, t - self.long) - held);
+        let out = js::hypot(&[beyond, js::max(0., across - self.half - held)]);
+        let part = if self.long > 0. { js::max(0., js::min(1., t / self.long)) } else { 0. };
+        self.under[0] + (self.under[1] - self.under[0]) * part - BELOW + out * CLIMB
+    }
+    /// Places on the treads, in `u`, height and `v`.
+    pub fn places(&self) -> Vec<[f64; 3]> {
+        let on = |[a, b, top]: [f64; 3]| {
+            [-0.9, -0.5, 0., 0.5, 0.9].map(|k| {
+                let (t, o) = ((a + b) / 2., self.half * k);
+                [self.from[0] + self.way[0] * t - self.way[1] * o, top, self.from[1] + self.way[1] * t + self.way[0] * o]
+            })
+        };
+        self.treads.iter().flat_map(|t| on(*t)).collect()
+    }
+}
+
 /// The outer edge of a pavement, with the way in towards the street.
 struct Kerb {
     line: SideTrack,
@@ -99,6 +147,10 @@ pub struct ExitFloor<'a> {
     back: f64,
     kerbs: Vec<Kerb>,
     pub apron: Apron,
+    /// The floor does not cover them.
+    pub flights: Vec<Flight>,
+    /// How many steps lead up to the mouth.
+    pub steps: f64,
 }
 impl<'a> ExitFloor<'a> {
     pub fn new(land: &'a dyn Land, e: &Entrance, apron: Apron) -> Self {
@@ -108,7 +160,7 @@ impl<'a> ExitFloor<'a> {
         let edges = land.pavement_edges([e.x - reach, e.z - reach, e.x + reach, e.z + reach]);
         let kerbs = edges.into_iter().filter_map(|line| Kerb::new(land, line)).collect();
         let (s, c) = js::sin_cos(e.yaw);
-        Self { land, middle: [e.x, e.z], turn: [s, c], half: e.width / 2., back: e.length / 2., kerbs, apron }
+        Self { land, middle: [e.x, e.z], turn: [s, c], half: e.width / 2., back: e.length / 2., kerbs, apron, flights: vec![], steps: 0. }
     }
     pub fn at(&self, u: f64, v: f64) -> [f64; 2] {
         let ([x, z], [s, c]) = (self.middle, self.turn);
@@ -134,6 +186,16 @@ impl<'a> ExitFloor<'a> {
     fn base(&self, x: f64, z: f64) -> f64 {
         self.land.ground(x, z) + if self.apron.court { 0.04 } else { LIFT }
     }
+    /// The highest that the floor may lie without covering a step. The ground at `base` stays covered.
+    pub fn under_steps(&self, u: f64, v: f64, base: f64) -> f64 {
+        let held = if self.apron.court { HELD_COURT } else { HELD };
+        js::max(base, self.flights.iter().map(|f| f.most(u, v, held)).fold(f64::INFINITY, js::min))
+    }
+    /// What cannot be laid lower: the covers of the ground and the pavement of a street.
+    pub fn least(&self, u: f64, v: f64) -> f64 {
+        let [x, z] = self.at(u, v);
+        js::max(self.base(x, z), self.paving(u, v).unwrap_or(f64::NEG_INFINITY))
+    }
     /// From the ground at `base` up to the pavement of the nearest street.
     fn rise(&self, x: f64, z: f64, base: f64) -> f64 {
         let walked = |top: f64| {
@@ -154,10 +216,11 @@ impl<'a> ExitFloor<'a> {
     /// The walk away from the apron.
     pub fn level(&self, u: f64, v: f64) -> f64 {
         let [x, z] = self.at(u, v);
-        self.rise(x, z, self.base(x, z))
+        let base = self.base(x, z);
+        js::min(self.rise(x, z, base), self.under_steps(u, v, base))
     }
-    /// The apron at a point of it. It slopes evenly from the entrance to its
-    /// outer edge, where the walk goes on.
+    /// The apron at a point of it. It slopes evenly from the mouth to its outer edge, where the walk
+    /// goes on. Beside and behind an entrance without steps it lies as the walk does.
     pub fn sloped(&self, u: f64, v: f64) -> f64 {
         let a = &self.apron;
         let [left, right, ahead, rear] = a.out;
@@ -165,17 +228,23 @@ impl<'a> ExitFloor<'a> {
         let ways = [part(-self.half - u, left), part(u - self.half, right), part(a.brink - v, ahead), part(v - self.back, rear)];
         let t = js::min(1., js::max(0., js::max_of(ways)));
         let [x, z] = self.at(u, v);
-        let (inner, outer) = if let Some(y) = a.flat {
-            (y + 0.05, y + 0.05)
+        let (inner, outer, most) = if let Some(y) = a.flat {
+            (y + 0.05, y + 0.05, f64::INFINITY)
         } else {
             let (ground, base) = (self.land.ground(x, z), self.base(x, z));
             let cover = self.land.covering(x, z);
             let base = if (COVER[0]..COVER[1]).contains(&(cover - ground)) { js::max(base, cover + 0.015) } else { base };
-            let outer = self.rise(x, z, base);
-            (if a.raised { outer } else { base }, outer)
+            let most = self.under_steps(u, v, base);
+            let outer = js::min(self.rise(x, z, base), most);
+            (if a.raised { outer } else { base }, outer, most)
         };
-        let inner = a.sill.unwrap_or(inner);
-        let y = inner + (outer - inner) * t;
+        // Up to the threshold before the mouth and round its corners only. Along the walls, which go
+        // down into the ground, the floor would fold within the narrow strip beside them (Gwanaksan 1).
+        let inner = a.sill.map_or(inner, |sill| {
+            let along = js::max(0., js::min(1., (v + self.back) / CORNER));
+            sill + (js::min(outer, sill) - sill) * along
+        });
+        let y = js::min(inner + (outer - inner) * t, most);
         if v > self.back + 1e-6 { js::max(y, a.rear) } else { y }
     }
     /// What people walk on: the pavement of the street, the apron or the walk.
@@ -186,7 +255,17 @@ impl<'a> ExitFloor<'a> {
     /// The entrance itself, at the level where the apron meets it.
     pub fn slab(&self) -> [Vector3; 4] {
         let (a, brink) = (self.half, self.apron.brink);
-        [(-a, brink), (a, brink), (a, self.back), (-a, self.back)].map(|(u, v)| self.point([u, self.sloped(u, v), v]))
+        [(-a, brink), (a, brink), (a, self.back), (-a, self.back)].map(|(u, v)| self.point([u, self.apron.sill.unwrap_or_else(|| self.sloped(u, v)), v]))
+    }
+    /// The longest piece of the apron.
+    fn size(&self) -> f64 {
+        if self.flights.is_empty() { PIECE } else { FINE }
+    }
+    /// Where the pieces meet along an outer edge of the apron from `a` to `b`. The walk beside it is cut at
+    /// the same places, or the ground shows through the seam where the floor bends (Gusan 2).
+    pub fn seam(&self, a: f64, b: f64) -> Vec<f64> {
+        let count = js::max(1., js::ceil((b - a) / self.size()));
+        js::range_to(0., count).map(|k| a + (b - a) * k / count).collect()
     }
     /// The apron in pieces that follow the ground.
     pub fn pieces(&self) -> Vec<Piece> {
@@ -196,7 +275,8 @@ impl<'a> ExitFloor<'a> {
         let outer = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
         let [left, right, ahead, rear] = self.apron.out;
         // The four sides have as many rows, so that their corners fit.
-        let rows = js::max(1., js::ceil(js::max_of(self.apron.out) / PIECE));
+        let size = self.size();
+        let rows = js::max(1., js::ceil(js::max_of(self.apron.out) / size));
         let mut all = vec![];
         for (i, distance) in [ahead, right, rear, left].into_iter().enumerate() {
             if distance <= 0. {
@@ -204,7 +284,7 @@ impl<'a> ExitFloor<'a> {
             }
             let j = (i + 1) % 4;
             let long = js::hypot(&[outer[j][0] - outer[i][0], outer[j][1] - outer[i][1]]);
-            let count = js::max(1., js::ceil(long / PIECE));
+            let count = js::max(1., js::ceil(long / size));
             let place = |k: f64, t: f64| {
                 let on = |ring: &[[f64; 2]; 4], n: usize| ring[i][n] + (ring[j][n] - ring[i][n]) * k / count;
                 let [u, v] = [0, 1].map(|n| on(&inner, n) + (on(&outer, n) - on(&inner, n)) * t / rows);
@@ -306,6 +386,69 @@ mod tests {
                 }
             }
         }
+    }
+    /// Level land below the same street.
+    struct Low(f64);
+    impl Surface for Low {
+        fn ground(&self, _: f64, _: f64) -> f64 {
+            20.
+        }
+    }
+    impl Land for Low {
+        fn paving(&self, x: f64, z: f64) -> f64 {
+            Beside(self.0).paving(x, z)
+        }
+        fn pavement_edges(&self, around: [f64; 4]) -> Vec<SideTrack> {
+            Beside(self.0).pavement_edges(around)
+        }
+    }
+    /// Steps up to the mouth and beside a landing, with a street above them on one hand.
+    #[test]
+    fn the_floor_stays_under_the_steps() {
+        let e = entrances().next().unwrap();
+        for away in [1., 2., 4.] {
+            let land = Low(e.x + away);
+            let mut f = floor(&land, e, None);
+            let (half, front) = (e.width / 2., -e.length / 2.);
+            let top = 20.5;
+            f.flights = vec![
+                Flight { from: [0., front], way: [0., -1.], long: 1.4, half, under: [top - 0.155; 2], treads: vec![[0., 1.1, top], [1.1, 1.4, top - 0.155]] },
+                Flight { from: [-half, front - 0.9], way: [-1., 0.], long: 0.9, half: 0.9, under: [top, top + 0.45], treads: (0..3).map(|i| [0.3 * f64::from(i), 0.3 * f64::from(i + 1), top + 0.15 * f64::from(i + 1)]).collect() },
+            ];
+            assert!(f.kerbs.len() == 1);
+            for [u, y, v] in f.flights.iter().flat_map(Flight::places).collect::<Vec<_>>() {
+                let own = if f.within(u, v) { f.sloped(u, v) } else { f.level(u, v) };
+                assert!(own <= y - BELOW + 1e-9, "{away} {u:.2} {v:.2}: {:.3}", own - y);
+            }
+            // The walk is cut where these pieces end.
+            let [u0, u1, v0, v1] = f.bounds();
+            let (us, vs) = (f.seam(u0, u1), f.seam(v0, v1));
+            let on = |list: &[f64], x: f64| list.iter().any(|y| js::abs(x - y) < 1e-6);
+            for [u, _, v] in f.pieces().iter().filter(|p| p.outer).flat_map(|p| [p.corners[2], p.corners[3]]) {
+                assert!(on(&us, u) && on(&vs, v), "{away} {u:.2} {v:.2}");
+            }
+            // The floor is still one at the edge of the apron.
+            for [u, y, v] in f.pieces().iter().filter(|p| p.outer).flat_map(|p| [p.corners[2], p.corners[3]]) {
+                assert!(js::abs(y - f.level(u, v)) < 1e-6, "{away} {u:.2} {v:.2}");
+            }
+        }
+    }
+    /// The threshold is reached before the mouth, and the floor beside the walls stays level.
+    #[test]
+    fn the_floor_does_not_fold_along_the_walls() {
+        let e = entrances().next().unwrap();
+        let land = Low(e.x + 60.);
+        let f = floor(&land, e, Some(20.5));
+        let (half, back) = (e.width / 2., e.length / 2.);
+        for u in [-half, 0., half] {
+            assert!(js::abs(f.sloped(u, -back) - 20.5) < 1e-9);
+        }
+        for u in [-half, half, half + 0.8] {
+            for v in [-back + CORNER, 0., back] {
+                assert!(js::abs(f.sloped(u, v) - f.level(u, v)) < 1e-9, "{u:.2} {v:.2}");
+            }
+        }
+        assert!(f.slab().iter().all(|p| js::abs(p.y - 20.5) < 1e-9));
     }
     #[test]
     fn the_land_does_not_come_through() {

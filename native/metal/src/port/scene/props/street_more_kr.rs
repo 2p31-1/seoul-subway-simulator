@@ -10,6 +10,7 @@ use super::*;
 use crate::geom::{Has, Vertex, color, rgb};
 use crate::material::WEB_LOOK;
 use crate::scene::clipped_leaves::LEAVES;
+use crate::scene::flora::{Shrub, pose};
 use crate::scene::korean_stalls::COUNTERS;
 use crate::scene::street_finish::{LED, lamp_pool};
 
@@ -50,10 +51,14 @@ impl More {
         // No two pots turn the same side to the front.
         let turned = yaw + f64::from(seed % 16) * js::PI / 8.;
         match self {
-            Pot => mesh(self, lod).put(b, p, turned),
+            Pot => {
+                mesh(self, lod).put(b, p, turned);
+                Shrub::Mound.over(b, &pose(p, turned, [1.; 3]), [0., 0.5, 0.], 0., [0.98, 1.06, 0.98], 1., lod != Lod::Near);
+            }
             Tub => {
                 mesh(self, lod).put(b, p, yaw);
                 plants(lod).clad(b, p, turned, if b.kit.has(LEAVES) { LEAVES } else { MATTE });
+                Shrub::Azalea.over(b, &pose(p, turned, [1.; 3]), [0., 0.44, 0.], 0., [0.92, 0.34, 0.92], 1.05, lod != Lod::Near);
             }
             Shelter => {
                 mesh(self, lod).lit(b, p, yaw, TUBE);

@@ -524,36 +524,50 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
         let outer = if upper { 0xc3c9cd } else { lower.fascia.unwrap_or(0xabb2c2) };
         let boards: Vec<Mat> = (if island { vec![3, 2] } else { vec![4 - i as usize] }).into_iter().map(|n| placard(b, n)).collect();
         let edge_roof = width / 2. + 0.32;
+        // Platform 1 has one sheet that rises from the posts by the windows towards the
+        // track (#19287, #30912). The island has two rows of posts, a low gable between them
+        // and wings that rise outside (#19287, an old photograph). The heights are estimates.
+        let own_roof = !upper && !crate::material::WEB_LOOK;
+        let row = width / 2. - 1.65;
+        let top = |x: f64| {
+            if !own_roof {
+                return roof + 0.36 * js::max(0., 1. - js::abs(x - centre) / edge_roof);
+            }
+            if !island {
+                return roof - 0.22 + 0.6 * (back - x) * s / width;
+            }
+            let q = js::abs(x - centre);
+            roof - 0.05 + if q < row { 0.45 * (1. - q / row) } else { 0.4 * (q - row) / (edge_roof - row) }
+        };
+        let folds = match (own_roof, island) {
+            (true, true) => vec![centre - edge_roof, centre - row, centre, centre + row, centre + edge_roof],
+            (true, false) => vec![centre - edge_roof, centre + edge_roof],
+            _ => vec![centre - edge_roof, centre, centre + edge_roof],
+        };
+        let [first, last] = [centre - edge_roof, centre + edge_roof];
         b.sweep(
             Mat::PAINT,
             a,
             z,
-            &[
-                P(centre - edge_roof, roof - 0.19),
-                P(centre, roof + 0.17),
-                P(centre + edge_roof, roof - 0.19),
-            ],
+            &folds.iter().map(|&x| P(x, top(x) - 0.19)).collect::<Vec<_>>(),
             lining.ceiling.unwrap_or(outer),
             1.,
             3.2,
         );
-        b.sweep(
-            Mat::PAINT,
-            a,
-            z,
-            &[
-                P(centre + edge_roof, roof - 0.19),
-                P(centre + edge_roof, roof),
-                P(centre, roof + 0.36),
-                P(centre - edge_roof, roof),
-                P(centre - edge_roof, roof - 0.19),
-            ],
-            outer,
-            1.,
-            3.2,
-        );
+        let mut skin = vec![P(last, top(last) - 0.19)];
+        skin.extend(folds.iter().rev().map(|&x| P(x, top(x))));
+        skin.push(P(first, top(first) - 0.19));
+        b.sweep(Mat::PAINT, a, z, &skin, outer, 1., 3.2);
         // Return the coloured fascia across the ends, below a pale pitched cap.
-        for d in [a, z] {
+        if own_roof {
+            for d in [a, z] {
+                for pair in folds.windows(2) {
+                    let [p, q] = [pair[0], pair[1]].map(|x| b.coord(d, x, top(x) - 0.14));
+                    b.rod(Mat::PAINT, p, q, 0.07, accent, 0.3);
+                }
+            }
+        }
+        for d in if own_roof { vec![] } else { vec![a, z] } {
             b.box_(Mat::PAINT, d, centre, roof - 0.29, edge_roof * 2., 0.2, 0.18, accent);
             for k in [-1., 1.] {
                 b.box_r(
@@ -573,6 +587,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
         }
         for sign in [-1., 1.] {
             let x = centre + sign * edge_roof;
+            let roof = top(x);
             b.sweep(
                 Mat::PAINT,
                 a,
@@ -641,6 +656,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                 let bay = (z - a) / 34.;
                 let d = a + js::round((d - a) / bay) * bay;
                 let (x, high) = (back - s * 1.05, y + 2.8);
+                let roof = if own_roof { top(x) - 0.1 } else { roof };
                 b.box_(Mat::STEEL, d, x, high, 0.12, 1.3, 1.62, 0x2f7d62);
                 for k in [-1., 1.] {
                     b.box_(Mat::STEEL, d + k * 0.5, x, (high + roof) / 2., 0.05, roof - high, 0.05, 0x8c6b4a);
@@ -651,13 +667,31 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
         for j in (0..34).map(f64::from) {
             let d = a + (j + 0.5) * (z - a) / 34.;
             let col = if island { centre } else { back - s * 0.19 };
-            b.box_(Mat::PAINT, d, col, y + 1.95, 0.24, 4.02, 0.27, lower.post_color.unwrap_or(if island { 0x8c989b } else { accent }));
-            b.box_(Mat::STEEL, d, centre, roof - 0.31, width + 0.36, 0.21, 0.17, lining.beam.or(lower.beam).unwrap_or(0x858b87));
+            let paint = lower.post_color.unwrap_or(if island { 0x8c989b } else { accent });
+            if own_roof {
+                let steel = lining.beam.or(lower.beam).unwrap_or(0x858b87);
+                // Each row of the island stands on wide square plates.
+                for x in if island { vec![centre - row, centre + row] } else { vec![col] } {
+                    let high = top(x) - 0.1 - y;
+                    b.box_(Mat::PAINT, d, x, y + high / 2., 0.24, high, 0.27, paint);
+                    if island {
+                        b.box_(Mat::STEEL, d, x, y + 0.04, 0.46, 0.08, 0.46, paint);
+                    }
+                }
+                for pair in folds.windows(2) {
+                    let [p, q] = [pair[0], pair[1]].map(|x| b.coord(d, x, top(x) - 0.3));
+                    b.rod(Mat::STEEL, p, q, 0.06, steel, 0.21);
+                }
+            } else {
+                b.box_(Mat::PAINT, d, col, y + 1.95, 0.24, 4.02, 0.27, paint);
+                b.box_(Mat::STEEL, d, centre, roof - 0.31, width + 0.36, 0.21, 0.17, lining.beam.or(lower.beam).unwrap_or(0x858b87));
+            }
             if !island {
-                b.rod(Mat::STEEL, b.coord(d, col, roof - 1.56), b.coord(d, centre, roof - 0.31), 0.071, lining.beam.or(lower.beam).unwrap_or(0xabc1be), 0.12);
+                b.rod(Mat::STEEL, b.coord(d, col, roof - 1.56), b.coord(d, centre, if own_roof { top(centre) - 0.31 } else { roof - 0.31 }), 0.071, lining.beam.or(lower.beam).unwrap_or(0xabc1be), 0.12);
             }
             for &sign in if island { &[-1., 1.][..] } else { &own } {
                 let x = centre + sign * (width / 2. - 1.28);
+                let roof = if own_roof { top(x) } else { roof };
                 b.box_(Mat::BASE, d, x, roof - 0.48, 0.26, 0.094, 2.96, 0x96978e);
                 b.box_(Mat::STRIP, d, x, roof - 0.54, 0.18, 0.035, 2.87, 0xfff3d2);
                 if j % 7. == 2. {
@@ -674,7 +708,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                 let road = |way: f64| if way == s { i + 1. } else { i };
                 let near = |way: f64| (road(way) < 2.) == (g.active < 2.);
                 let fence = if island { 0. } else { s };
-                hang_boards_of(b, st, labels, d + (z - a) / 68., [l, r, fence], y, &|_| roof - 0.42, 0., &near);
+                hang_boards_of(b, st, labels, d + (z - a) / 68., [l, r, fence], y, &|u| if own_roof { top(u) - 0.3 } else { roof - 0.42 }, 0., &near);
             }
             let bay = if c.dir > 0. { j } else { 33. - j };
             if bay % 5. == 3. && bay < 33. {

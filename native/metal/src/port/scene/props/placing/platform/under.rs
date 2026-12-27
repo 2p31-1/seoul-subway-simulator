@@ -171,7 +171,7 @@ pub(super) fn things(line: &str, stop: &str) -> &'static [(Thing, f64)] {
         ("K5", "557") => &[(CABINET, 25.), (Phone(PINK, ORANGE), 29.)],
         // Past a name board and a hydrant (5836), beside a name board (36567). The
         // machine and its cupboards (36568).
-        ("K7", "757") => &[(Phone(RED, YELLOW), 30.), (Case(0x746c57), -30.), (Row(under_row::TWO_CUPBOARDS), ANY)],
+        ("K7", "757") => &[(Phone(RED, YELLOW), 30.), (Case(0xe4e6e4), -30.), (Row(under_row::TWO_CUPBOARDS), ANY)],
         // Past a name board (6666), before the lift (6663).
         ("K7", "760") => &[(Phone(RED, YELLOW), -34.), (Case(0xc8743a), 28.)],
         // On the leaning wall, just before the foot of the stairs (6341). Both

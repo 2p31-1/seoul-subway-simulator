@@ -412,5 +412,7 @@
 {"route":"K5","ids":["521"],"grille":"#8a6d5a","grilleAt":"cross"},
 {"route":"K5","ids":["547"],"grille":"#5a4a40","grilleAt":"all","grilleRim":[0,1.95]},
 {"route":"K5","ids":["548"],"pier":"#d8ccb8","pierLow":"#8a4a35"},
-{"route":"K5","ids":["P549"],"battens":"#3f78b0"}
+{"route":"K5","ids":["P549"],"battens":"#3f78b0"},
+{"route":"K3","ids":["328"],"lift":"one","flightWidth":1.9},
+{"route":"K7","ids":["735"],"lift":true}
 ]

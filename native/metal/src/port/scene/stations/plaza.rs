@@ -18,6 +18,7 @@ use crate::model::{Draw, Instance};
 use crate::scene::campus::Floor;
 use crate::scene::cityscape::Parking;
 use crate::scene::geometry::{Batch, random};
+use crate::scene::gyeongan::{GYEONGAN_HALF, gyeongan};
 use crate::scene::land::Land;
 use crate::scene::seoul_facades::tree;
 use crate::scene::town::split;
@@ -278,7 +279,9 @@ fn surface(b: &Batch, kind: Kind) -> Mat {
 pub fn plaza(b: &Batch, land: &dyn Land, floor: Floor, tile: Tile, park: Parking) {
     let Some(plaza) = PLAZAS.get(&tile) else { return };
     lay(b, plaza, land, floor);
-    let clear = |x: f64, z: f64, r: f64| floor(x, z, r, r, 0.) <= land.ground(x, z) - 0.25;
+    // 보평역 앞에서는 지도의 포장이 경안천의 물속까지 이어진다. 물에 잠기는 자리에는 아무것도 세우지 않는다.
+    let wet = |x: f64, z: f64| gyeongan(x, z).is_some_and(|s| s.away < GYEONGAN_HALF + 12. && land.ground(x, z) < s.stage + 0.3);
+    let clear = |x: f64, z: f64, r: f64| floor(x, z, r, r, 0.) <= land.ground(x, z) - 0.25 && !wet(x, z);
     for &[x, z, u, v] in &plaza.kerbs {
         let (mx, mz, long) = ((x + u) / 2., (z + v) / 2., js::hypot(&[u - x, v - z]));
         if !clear(mx, mz, 1.) {

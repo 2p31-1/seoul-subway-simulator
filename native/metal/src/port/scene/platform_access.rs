@@ -2,6 +2,7 @@
 use super::geometry::{Batch, BoxCall, P};
 use super::open_station::Apron;
 use super::split_side::same_side;
+use super::stations::arex_belts;
 use super::stations::everline::{side_belt, twin_well};
 use super::stations::ground_houses::{GROUND_WAY, TERMINAL_RUN, ground_gate, terminal_gate};
 use super::turnout::platform_end;
@@ -245,6 +246,9 @@ pub fn stairwell(c: &Course, st: &Platform) -> Stairwell {
     if let Some(half) = twin_well(c, st) {
         return Stairwell { inner: half, outer: half };
     }
+    if let Some(belts) = arex_belts::belts(c, st) {
+        return Stairwell { inner: belts.half, outer: belts.half };
+    }
     let wide = c.line.code == "Ka" && st.stop.code == "I110";
     Stairwell { inner: STAIR_HALF, outer: if wide { 1.6 } else { STAIR_HALF } }
 }
@@ -263,7 +267,8 @@ pub fn stair_holes(c: &Course, st: &Platform, gap: f64) -> Vec<[f64; 2]> {
         gap / 2. + st.edge + js::max(4.1, js::min(js::or(st.width.unwrap_or(0.), 5.3), 7.7)) / 2.
     };
     let Stairwell { inner, outer } = stairwell(c, st);
-    vec![[-mid - outer, -mid + inner], [mid - inner, mid + outer]]
+    let [l, r] = [false, true].map(|right| mid + arex_belts::outward(c, st, right));
+    vec![[-l - outer, -l + inner], [r - inner, r + outer]]
 }
 /// The same openings from the platforms themselves, in station coordinates.
 pub fn apron_holes(aprons: &[Apron]) -> Vec<[f64; 2]> {

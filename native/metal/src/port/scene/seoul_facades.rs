@@ -3,6 +3,7 @@
 use super::geometry::{Batch, PI, Random, WHITE, random, tint};
 #[path = "dangsan_walk.rs"]
 mod dangsan_walk;
+mod districts;
 use dangsan_walk::dangsan_walk;
 use super::avenue_trees;
 use super::land::Land;
@@ -170,6 +171,11 @@ const OFFICES: [(f64, u32, f64); 12] = [
     (GLASS, 0xd8d2c6, 2.),
     (BRICK, 0xf0e2d8, 1.),
 ];
+/// Buildings whose cladding a photograph of an exit shows: middle on the map, style, colour, gain.
+const SEEN: [([f64; 2], (f64, u32, f64)); 1] = [
+    // The dark red brick beside exit 2 of Hyehwa (1166).
+    ([2153., -1728.], (BRICK, 0xc98878, 1.)),
+];
 const TOWERS: [usize; 8] = [7, 7, 8, 9, 10, 4, 1, 8];
 const BLOCKS: [usize; 10] = [0, 1, 2, 3, 0, 4, 5, 2, 11, 11];
 const HOUSES: [usize; 5] = [0, 1, 2, 3, 2];
@@ -291,23 +297,22 @@ pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width:
     }
 }
 
-/// A shrub or small tree in an indoor bed. Streets overhead do not matter.
+/// 실내 화단의 떨기나 작은 나무. 사철 푸르다. `width`가 키에 견주어 넓으면 낮은 포기를 심는다.
 pub fn potted(b: &Batch, at: Vector3, height: f64, rng: &Random, width: f64) {
     if !b.kit.has(FOLIAGE) {
         return;
     }
-    let shape = (rng.next() * 3.).floor() as usize;
-    // Indoors the leaves stay on all year: only the evergreen tones.
-    let shade = match (rng.next() * 5.).floor() as usize {
-        n if WEB_LOOK => FOLIAGE_COLORS[n],
-        n => FOLIAGE_COLORS[if n % 2 == 0 { 2 } else { 4 }],
+    let (pick, light) = ((rng.next() * 12.).floor() as usize, 0.86 + 0.2 * rng.next());
+    let (turn, seed) = (rng.next() * 2. * PI, (rng.next() * 12.).floor() as usize);
+    let tall = height * 0.8;
+    let kinds: &[&str] = if tall < 0.75 || width > height * 1.2 {
+        &["lime", "heart", "whorl", "lance"]
+    } else if tall < 1.2 {
+        &["rhapis", "strap", "tiered"]
+    } else {
+        &["fig", "rhapis", "fig", "norfolk"]
     };
-    let shade = tint(shade, 1.5 + rng.next() * 0.7);
-    let mut matrix = Matrix4::new();
-    matrix.make_rotation_y(rng.next() * PI);
-    matrix.scale(v3(width, height, width));
-    matrix.set_position(at.x, at.y - height * 0.2, at.z);
-    b.add(&CROWNS[shape], FOLIAGE, &matrix, shade);
+    super::flora::herb(b, kinds[pick % kinds.len()], at, tall, turn, seed, light);
 }
 
 /// Adds the foliage and bark of the Seoul lines to the surfaces.
@@ -984,6 +989,22 @@ impl SeoulBlocks {
     }
     /// The web defaults are no land and `clear = -Infinity`.
     pub fn building(&mut self, row: &SeoulBlock, ground: f64, mode: LightMode, land: Option<&dyn Land>, clear: f64) {
+        self.clad_building(row, ground, mode, land, clear, districts::local(row));
+    }
+    /// Use instead of `building` only for a verified classroom wing. The map
+    /// export does not distinguish schools, so proximity never selects this.
+    pub fn classroom_wing(&mut self, row: &SeoulBlock, ground: f64, mode: LightMode, land: Option<&dyn Land>, clear: f64) {
+        self.clad_building(row, ground, mode, land, clear, Some(districts::Finish::Classroom));
+    }
+    fn clad_building(
+        &mut self,
+        row: &SeoulBlock,
+        ground: f64,
+        mode: LightMode,
+        land: Option<&dyn Land>,
+        clear: f64,
+        finish: Option<districts::Finish>,
+    ) {
         let near = land.is_some();
         let SeoulBlock { x, z, w, l, yaw, kind: usage, floors: levels, number, .. } = *row;
         let ring = row.outline.as_deref();
@@ -1075,7 +1096,15 @@ impl SeoulBlocks {
         }
         // Unmapped buildings only receive a generic shop on one street-facing
         // wall. Keep blind ends, back alleys and hillside blocks free of signs.
-        let mut generic = near && !store && !tenanted && retail;
+        // Use the same exclusions for the plain distant block, where the
+        // shop mesh is absent. Keep the structural style and RNG unchanged.
+        let finish = finish.filter(|treatment| {
+            !WEB_LOOK && front.is_none() && shaft.is_none() && estate.is_none()
+                && crown.is_none() && hotel.is_none() && rural.is_none()
+                && !store && !tenanted && storefront_site(row, h).is_none() && shops_at(x, z).is_empty()
+                && (*treatment != districts::Finish::Classroom || (!apt && usage == 0. && levels >= 1.))
+        });
+        let mut generic = near && !store && !tenanted && retail && finish != Some(districts::Finish::Classroom);
         let fascia = (mix(x, 7573, z, 179) & 7) as usize;
         let (c, s) = (js::cos(angle), js::sin(angle));
         let mut outline: Vec<Vector2> = match ring {
@@ -1126,7 +1155,7 @@ impl SeoulBlocks {
             (seed % 2 == 1).then(|| HOUSES[(seed >> 1) % HOUSES.len()])
         }
         .map(|i| OFFICES[i]);
-        let cladding = known.or(cladding);
+        let cladding = known.or_else(|| SEEN.iter().find(|(at, _)| *at == [x, z]).map(|(_, c)| *c)).or(cladding);
         if let Some((_, tone, gain)) = cladding {
             color.set(tone).multiply_scalar(gain);
         }
@@ -1352,7 +1381,7 @@ impl SeoulBlocks {
                 let shade = Color::of(0xede4cd);
                 walls.wall(Wall { a: whole.0, b: whole.1, y: skirt, high: top, style: END, uv: [0., 0.25, 0., 0.125], shade, bottom: 0.87 });
             } else {
-                walls.wall(Wall {
+                let wall = Wall {
                     a: whole.0,
                     b: whole.1,
                     y: skirt,
@@ -1361,7 +1390,12 @@ impl SeoulBlocks {
                     uv: [u, u + units * 0.25, v, v + floors * 0.125],
                     shade: color,
                     bottom: 0.5,
-                });
+                };
+                if let Some(finish) = finish {
+                    finish.paint(walls, wall, length, floors, seed);
+                } else {
+                    walls.wall(wall);
+                }
             }
             if !bridge {
                 let low = js::max(clear, base);

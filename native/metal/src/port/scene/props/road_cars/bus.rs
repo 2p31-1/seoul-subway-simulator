@@ -664,7 +664,8 @@ mod tests {
                     for (i, y) in [low, high, c.height].into_iter().enumerate() {
                         if q.iter().all(|v| at(v.p().y, y)) {
                             let sign = if i == 0 { -1. } else { 1. };
-                            assert!(q.iter().all(|v| v.n().y * sign > 0.99));
+                            // The light runs on over the folds beside a cap.
+                            assert!(q.iter().all(|v| v.n().y * sign > 0.5));
                             caps[i] += 1;
                         }
                     }

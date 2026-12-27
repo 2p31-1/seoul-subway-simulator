@@ -7,13 +7,16 @@
 use super::moving_stairs::{Rig, Side, Steps};
 use super::bridge_hall::{building_hall, deck_slab};
 use super::landing::{FLOOR, Landing};
+use super::loop_rail::loop_rail;
 use super::forecourt::{BRICK, SLAB, flags, gate_board, letters, pave, pylon, street};
 use super::yeonsu::{yeonsu, yeonsu_over};
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, well_centre};
+use crate::scene::props::Lod;
+use crate::scene::props::station_fronts_kr::sari;
 use crate::scene::rail_ground::rail_foot;
 use crate::scene::signs::Signs;
 use crate::scene::way::{gap_at, siding_at};
@@ -70,6 +73,8 @@ fn walked(code: &str) -> bool {
 pub fn suin_slab(c: &Course, st: &Platform, d: f64) -> f64 {
     if yeonsu_over(c, st, d) {
         6.52
+    } else if c.line.code == "Kd" && st.stop.code == "K250" && annex_over(c, st, d) {
+        6.44
     } else if c.line.code != "Kd" || js::abs(d - st.d) >= over(&st.stop.code).map_or(-1., |o| o.half) + 0.3 {
         0.
     } else if walked(&st.stop.code) {
@@ -82,6 +87,14 @@ pub fn suin_slab(c: &Course, st: &Platform, d: f64) -> f64 {
 #[allow(clippy::too_many_arguments)]
 pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f64, lo: f64, hi: f64, aprons: &[Apron]) {
     let code = &*st.stop.code;
+    if code == "K267" && !WEB_LOOK {
+        // No screen doors along the loops of Songdo (station.rs), a steel railing instead. No
+        // photograph shows it closely, so its make is that of the stops before.
+        for p in aprons {
+            let (edge, s) = if p.left + p.right < lo + hi { (p.left, 1.) } else { (p.right, -1.) };
+            loop_rail(b, a, z, edge, s, f);
+        }
+    }
     if code == "K259" {
         return darwol(b, st, labels, a, z, f, lo, hi);
     }
@@ -217,7 +230,17 @@ pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f
             "K250" => {
                 letters(b, labels.exterior, d - s * 6., x + s * 0.2, 11.4, 1.15, s);
                 escalators(b, labels.entrance, d + s * (half - 5.), x, s);
-                pave(b, d - half - 3., d + half + 3., x, x + s * 12., &BRICK);
+                let mut to = [-half - 3., half + 3.];
+                if !WEB_LOOK {
+                    let other = if s < 0. { r } else { l };
+                    annex(b, d, s, x - s * ANNEX_BACK, inner, other + s * 8.3, [lo, hi]);
+                    // Up to the front of the annex, which stands back.
+                    let long = ANNEX + ANNEX_HALF + 1.;
+                    let [u, v] = [d + s * (half + 0.4), d + s * long];
+                    pave(b, js::min(u, v), js::max(u, v), x - s * ANNEX_BACK, x, &BRICK);
+                    to = if s < 0. { [-long, half + 3.] } else { [-half - 3., long] };
+                }
+                pave(b, d + to[0], d + to[1], x, x + s * 12., &BRICK);
             }
             _ => {
                 letters(b, labels.exterior, d + s * half * 0.42, x + s * 0.2, 13.9, 2.1, s);
@@ -233,6 +256,75 @@ pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f
         if code == "K267" {
             tower(b, d - s * (half - 3.), x + s * 2.1, foot, top);
         }
+    }
+}
+
+/// The glass annex of Sari, from the middle of the hall towards Incheon, and
+/// how far its front stands back from that of the hall (842929999).
+const ANNEX: f64 = 27.5;
+const ANNEX_HALF: f64 = 7.5;
+const ANNEX_BACK: f64 = 10.;
+fn annex_over(c: &Course, st: &Platform, d: f64) -> bool {
+    !WEB_LOOK && js::abs((d - st.d) * c.dir - ANNEX) < ANNEX_HALF + 0.3
+}
+/// The storeys behind the glass front of the annex (18578, 28727). The upper
+/// ones reach over the tracks to `far`, the lowest ends at `inner` beside them.
+/// The plan is on the map. The finish away from the street is an estimate.
+fn annex(b: &Batch, d: f64, s: f64, front: f64, inner: f64, far: f64, rows: [f64; 2]) {
+    let mid = d + s * ANNEX;
+    let base = street(b, mid, front);
+    let [p, o] = [b.coord(mid, front, base), b.coord(mid, front + s, base)];
+    sari::front(b, p, js::atan2(o.x - p.x, o.z - p.z), Lod::Near);
+    let (wall, metal) = (0xd4d8d6, 0xb9c2c1);
+    let (top, long) = (base + sari::WALL, 2. * ANNEX_HALF);
+    let back = front - s * 0.25;
+    let foot = rail_foot(&b.course, mid, (back + inner) / 2., -6., js::abs(back - inner), long);
+    b.box_(Mat::BASE, mid, (back + inner) / 2., (foot + 6.54) / 2., js::abs(back - inner), 6.54 - foot, long, wall);
+    b.box_(Mat::BASE, mid, (back + far) / 2., (6.54 + top) / 2., js::abs(back - far), top - 6.54, long, wall);
+    for (x, o) in [(rows[0], -1.), (rows[1], 1.)] {
+        let x = x + o * 0.62;
+        for u in [-ANNEX_HALF + 0.9, ANNEX_HALF - 0.9] {
+            let foot = rail_foot(&b.course, mid + u, x, -3., 0.8, 0.8);
+            b.box_(Mat::CEMENT, mid + u, x, (foot + 6.54) / 2., 0.7, 6.54 - foot, 0.7, 0xc9c8c1);
+        }
+    }
+    // Rows of windows on the end away from the hall and over the tracks.
+    let (end, deep) = (mid + s * ANNEX_HALF, js::abs(back - far) - 2.4);
+    for y in [8.2, top - 1.5] {
+        let x = (back + far) / 2.;
+        b.box_(Mat::PAINT, end + s * 0.02, x, y, deep, 1.7, 0.06, 0x487676);
+        b.box_(Mat::PAINT, mid, far - s * 0.02, y, 0.06, 1.7, long - 1.6, 0x487676);
+        let n = js::round(deep / 1.6);
+        for i in js::range_to(0., n) {
+            b.box_(Mat::STEEL, end + s * 0.06, x + deep * (i / n - 0.5), y, 0.07, 1.7, 0.06, metal);
+        }
+        for i in js::range_to(0., 8.) {
+            b.box_(Mat::STEEL, mid + (long - 1.6) * (i / 8. - 0.5), far - s * 0.06, y, 0.06, 1.7, 0.07, metal);
+        }
+        for o in [-0.85, 0.85] {
+            b.box_(Mat::STEEL, end + s * 0.06, x, y + o, deep + 0.07, 0.08, 0.08, metal);
+            b.box_(Mat::STEEL, mid, far - s * 0.06, y + o, 0.08, 0.08, long - 1.53, metal);
+        }
+    }
+    // The thin roof of the front runs on over the building.
+    let line = |i: i32, x: f64, h: f64| {
+        let u = -7.6 + 1.9 * f64::from(i);
+        b.coord(mid + s * u, x, base + sari::roof(u) + h)
+    };
+    let (from, to) = (front - s * 1.3, far - s * 0.6);
+    for i in 0..8 {
+        for h in [-0.22, 0.22] {
+            b.quad(Mat::BASE, line(i, from, h), line(i + 1, from, h), line(i + 1, to, h), line(i, to, h), metal, 2.);
+        }
+        b.quad(Mat::BASE, line(i, to, -0.22), line(i + 1, to, -0.22), line(i + 1, to, 0.22), line(i, to, 0.22), metal, 2.);
+        let low = |i: i32| b.coord(mid + s * (-7.6 + 1.9 * f64::from(i)).clamp(-ANNEX_HALF, ANNEX_HALF), far, top);
+        b.quad(Mat::BASE, low(i), low(i + 1), line(i + 1, far, 0.), line(i, far, 0.), wall, 2.);
+    }
+    for (i, o) in [(0, -1.), (8, 1.)] {
+        b.quad(Mat::BASE, line(i, from, -0.22), line(i, to, -0.22), line(i, to, 0.22), line(i, from, 0.22), metal, 2.);
+        let at = |x: f64, y: f64| b.coord(mid + s * o * ANNEX_HALF, x, y);
+        let h = base + sari::roof(o * ANNEX_HALF);
+        b.quad(Mat::BASE, at(back, top), at(far, top), at(far, h), at(back, h), wall, 2.);
     }
 }
 
