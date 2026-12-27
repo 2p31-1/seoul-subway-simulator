@@ -1030,13 +1030,18 @@ mod tests {
     fn a_lone_number_is_on_the_side_of_the_mainline_trains() {
         use crate::course::Course;
         use crate::scene::way::siding_at;
-        use crate::seoul::network::{Database, departure};
+        use crate::seoul::network::{Database, departure, seoul_express};
+        use std::sync::Arc;
         let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         for (islands, line) in [(&ANYANG, "K1S"), (&YONGMUN, "Kc")] {
             let courses = [1.0_f64, -1.0].map(|dir| {
+                // 안양의 가운데 두 선로는 서울 급행의 것이다. 1호선의 일반열차는 바깥 두 선로를 달린다.
+                if line == "K1S" {
+                    return seoul_express(&data, dir);
+                }
                 let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
                 let (plan, tracks) = departure(&data, line, start, dir, None, None);
-                Course::new(&plan.line, dir, &tracks)
+                Arc::new(Course::new(&plan.line, dir, &tracks))
             });
             for i in islands.iter() {
                 let [a, z] = i.ends();
