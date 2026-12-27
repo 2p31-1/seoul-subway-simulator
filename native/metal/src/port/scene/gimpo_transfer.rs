@@ -16,6 +16,7 @@ use crate::scene::platform_finish::{PAVING, PAVING_PITCH};
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
 use crate::scene::stations::arex_parts::door_studs;
+use crate::scene::stations::floor_print::SHEET;
 use crate::train::fleet::get_train_spec;
 use std::sync::Arc;
 
@@ -519,16 +520,9 @@ fn floor(b: &Batch, st: &Platform, labels: &Signs, f: f64, layout: GimpoLayout, 
             door_studs(b, d, &|u| edge + s * u, f, false, 0xffd048);
             if local && upper {
                 for i in js::range(0., 4.) {
-                    b.box_(
-                        Mat::PAINT,
-                        d + i * 0.47 - 0.7,
-                        edge + s * 2.18,
-                        f + 0.019,
-                        2.11,
-                        0.012,
-                        0.055,
-                        if i == 3. { 0x279663 } else { 0xc24242 },
-                    );
+                    let q = d + i * 0.47 - 0.7;
+                    let line = [P(edge + s * 1.125, f + SHEET + 0.004), P(edge + s * 3.235, f + SHEET + 0.004)];
+                    b.sweep(Mat::PAINT, q - 0.0275, q + 0.0275, &line, if i == 3. { 0x279663 } else { 0xc24242 }, 1., 1.8);
                 }
             }
         }
@@ -542,6 +536,11 @@ fn floor(b: &Batch, st: &Platform, labels: &Signs, f: f64, layout: GimpoLayout, 
             // Broad columns in grey sheet metal.
             b.pole(Mat::PAINT, d, x(u), (ceiling + f) / 2., 0.7, ceiling - f, tint(post, 0.92));
             b.pole(Mat::RUBBER, d, x(u), f + centre, 0.72, detail.base_height.unwrap_or(0.175), base);
+            // Dark stone laid across the pale floor from the column to about a metre
+            // before the doors, on both levels: photos 18824, 26799 and 29521. The
+            // width of 0.44 m is read against the column.
+            let band = [P(edge + s * 1.1, f + 0.005), P(x(u) - s * 0.7, f + 0.005)];
+            b.sweep(PAVING, d - 0.22, d + 0.22, &band, 0x5d5f60, PAVING_PITCH, 1.8);
             // Sheets from the board to the rails take the place of the plates (227).
             let dressed = dressed(upper, i);
             if !dressed {

@@ -8767,6 +8767,8 @@
 {"id": "l9-wall-912", "dir": 1, "route": "K9", "station": "선유도", "view": "free", "spot": [-32.4, 2.7, 2.75], "yaw": 90, "pitch": 0, "fov": 60, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "선유도 벽의 역명판과 고객안내 띠: 사진 33829"},
 {"id": "l9-wall-919", "dir": 1, "route": "K9", "station": "흑석", "view": "free", "spot": [-32.4, 2.7, 2.75], "yaw": 90, "pitch": 0, "fov": 60, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "흑석 벽의 역명판과 옆의 좁은 판: 사진 33816"},
 {"id": "l9-wall-908-goods", "dir": -1, "route": "K9", "station": "증미", "view": "free", "spot": [-62, 2.7, 2.75], "yaw": 90, "pitch": 0, "fov": 60, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "증미 역명판과 옆의 구호함: 사진 7573"},
-{"id": "l9-wall-922-goods", "dir": -1, "route": "K9", "station": "신반포", "view": "free", "spot": [57, 2.7, 2.75], "yaw": 90, "pitch": 0, "fov": 60, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "신반포 역명판과 바로 아래의 구호함: 사진 33807"}
+{"id": "l9-wall-922-goods", "dir": -1, "route": "K9", "station": "신반포", "view": "free", "spot": [57, 2.7, 2.75], "yaw": 90, "pitch": 0, "fov": 60, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "신반포 역명판과 바로 아래의 구호함: 사진 33807"},
+{"id": "l9-band-gimpo-b4", "dir": 1, "route": "K9X", "station": "902", "view": "free", "spot": [-6, 17.4, -4.15], "yaw": 172, "pitch": -8, "time": "08:10", "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "공항철도 문 앞의 짙은 돌 띠: 사진 18824"},
+{"id": "l9-band-gimpo-b3", "dir": 1, "route": "K9X", "station": "902", "view": "free", "spot": [-6, 3.8, 2.75], "yaw": 8, "pitch": -8, "time": "08:10", "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "9호선 문 앞의 짙은 돌 띠와 빨강·초록 줄: 사진 26799, 29521"}
 ]
 }
