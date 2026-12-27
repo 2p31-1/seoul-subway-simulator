@@ -182,6 +182,7 @@ pub fn across(road: &Centre, mut s: f64, p: [f64; 2], way: [f64; 2]) -> Option<(
 mod tests {
     use super::*;
     use crate::scene::way::{far_siding_at, gap_at, siding_at};
+    use super::super::l1::{passing_mains, suwon_yard};
     use crate::seoul::network::Database;
 
     /// 줄과 줄 사이에서도 길이가 거리와 맞고, 적은 곡률보다 급히 돌지 않는다.
@@ -225,8 +226,18 @@ mod tests {
             assert!(count > 3000, "{name}: {count}");
         }
     }
-    /// 줄기의 네 선로(완행 하행은 뺀다)와 그 중심선의 이름.
-    const LAID: [(&str, fn(&Course, f64) -> f64); 3] = [("main1-down", siding_at), ("main1-up", far_siding_at), ("main2-up", gap_at)];
+    type Road = (&'static str, fn(&Course, f64) -> f64);
+    /// 한 역에서 옆 선로의 중심선 이름과, 장면이 그 선로를 두는 자리.
+    fn laid(code: &str) -> [Road; 4] {
+        let up: Road = ("main2-up", gap_at);
+        match code {
+            // 급행은 3번과 8번에 서고 본선은 그 사이를 지난다.
+            "P155" => [("main2-down", |_, _| 0.), ("main1-down", |c, d| suwon_yard(c, d).unwrap()[1]), ("main1-up", |c, d| suwon_yard(c, d).unwrap()[2]), up],
+            // 완행은 1번에 서고 급행이 2번의 본선에 선다.
+            "P157" => [("byeongjeom-1", |_, _| 0.), ("main1-down", |c, d| passing_mains(c, d).unwrap()[0]), ("main1-up", |c, d| passing_mains(c, d).unwrap()[1]), up],
+            _ => [("main2-down", |_, _| 0.), ("main1-down", siding_at), ("main1-up", far_siding_at), up],
+        }
+    }
     /// 한 역의 앞뒤에서 장면의 선로가 제 중심선에서 벗어난 거리(m)와 방향의 차이(도) 가운데 가장 큰 것.
     fn strays(c: &Course, st: &crate::course::Platform, name: &str, lateral: fn(&Course, f64) -> f64, reach: f64) -> [f64; 2] {
         let road = centre("gyeongbu", name);
@@ -255,7 +266,7 @@ mod tests {
         let (mut bad, mut seen) = (vec![], 0);
         for st in c.stations.iter().filter(|s| super::super::l1::own_places(&c, s.d).is_some()) {
             seen += 1;
-            for (name, lateral) in LAID {
+            for (name, lateral) in laid(&st.stop.code) {
                 let [off, turn] = strays(&c, st, name, lateral, 200.);
                 println!("{} {name}: {off:.2} m {turn:.2}도", st.stop.name);
                 if off > 0.3 || turn > 0.2 {
@@ -263,6 +274,10 @@ mod tests {
                 }
             }
         }
+        // 급행이 서는 병점의 2번도 본선이다.
+        let st = c.stations.iter().find(|s| s.stop.code == "P157").unwrap();
+        let [off, turn] = strays(&c, st, "main2-down", siding_at, 100.);
+        assert!(off < 0.3 && turn < 0.2, "병점 2번: {off:.2} m {turn:.2}도");
         assert!(seen >= 15, "{seen}");
         assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
     }

@@ -4,6 +4,7 @@
 나란한 두 선로를 지도가 LEAST보다 좁게 그린 곳은 둘이 반씩 비킨다. 그래서 한 노선에는 옆을 나란히 달리는 선로를 함께 적는다.
 
 Usage: centrelines.py rail-ways.json centreline-ways.txt out.txt [노선/선로 ...]
+       선로를 적으면 그 선로만 맞추고 out.txt의 나머지는 그대로 둔다. 옆 선로와의 간격은 함께 적은 것끼리만 본다.
        centrelines.py --extract korea.osm.pbf rail-ways.json
 
 rail-ways.json은 [way 번호, 태그, [[x, z], ...]]의 목록이다(x 동쪽, z 남쪽, m. extract.py와 같은 좌표).
@@ -400,7 +401,8 @@ def main():
     ways = {i: p for i, _, p in json.load(open(source))}
     jobs = [(line, road, [q[:2] for q in chain(ways, ids)]) for (line, road), ids in read_list(listed).items()
             if not only or f'{line}/{road}' in only]
-    text = ['# 자료 © OpenStreetMap contributors, ODbL. scripts/seoul/centrelines.py가 만든다.', '# 거리 x z 방위 곡률']
+    head = ['# 자료 © OpenStreetMap contributors, ODbL. scripts/seoul/centrelines.py가 만든다.', '# 거리 x z 방위 곡률']
+    done = sections(target) if only else {}
     with Pool(3) as pool:
         points = [samples(v) for _, _, v in jobs]
         fits = pool.map(centre, [(q,) for q in points], 1)
@@ -418,8 +420,20 @@ def main():
                 fits[i] = p
         for note, rows in pool.imap(written, [(*j, p) for j, p in zip(jobs, fits)]):
             print(note, flush=True)
-            text += rows
-    open(target, 'w').write('\n'.join(text) + '\n')
+            done[rows[0]] = rows
+    names = [f'@ {line} {road}' for line, road in read_list(listed)]
+    open(target, 'w').write('\n'.join(head + [row for name in names for row in done.get(name, [])]) + '\n')
+
+
+def sections(path):
+    """만들어 둔 파일을 선로마다 나눈다. 몇 선로만 다시 맞출 때 나머지를 그대로 둔다."""
+    out = {}
+    for line in open(path).read().splitlines():
+        if line.startswith('@'):
+            rows = out[line] = []
+        if not line.startswith('#'):
+            rows.append(line)
+    return out
 
 
 def signs(rows):

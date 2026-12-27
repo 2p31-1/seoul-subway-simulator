@@ -874,24 +874,32 @@ pub fn hold_centre(line: &Line, track: &Track, x: &mut [f64], z: &mut [f64]) {
         "K1S" => (guro + APART, f64::INFINITY),
         _ => return,
     };
-    let road = centre("gyeongbu", "main2-down");
     let (xs, zs) = (x.to_vec(), z.to_vec());
-    let first = ((from + MARGIN) / STEP) as usize;
-    let mut s = road.nearest([xs[first], zs[first]]);
-    for i in first..xs.len() - 3 {
-        let d = i as f64 * STEP - MARGIN;
-        if d > to {
-            return;
+    let mut hold = |name: &str, weight: &dyn Fn(f64) -> f64| {
+        let road = centre("gyeongbu", name);
+        let mut last: Option<f64> = None;
+        for i in 3..xs.len() - 3 {
+            let w = weight(i as f64 * STEP - MARGIN);
+            if w == 0. {
+                last = None;
+                continue;
+            }
+            let at = [xs[i], zs[i]];
+            let (u, v) = (xs[i + 3] - xs[i - 3], zs[i + 3] - zs[i - 3]);
+            let run = js::hypot(&[u, v]);
+            let way = [u / run, v / run];
+            let Some((s, off)) = across(road, last.map_or_else(|| road.nearest(at), |s| s + STEP), at, way) else { break };
+            last = Some(s);
+            let w = w * smoothstep(0., EASE, js::min(s, road.length() - s));
+            x[i] -= way[1] * off * w;
+            z[i] += way[0] * off * w;
         }
-        let (u, v) = (xs[i + 3] - xs[i - 3], zs[i + 3] - zs[i - 3]);
-        let run = js::hypot(&[u, v]);
-        let way = [u / run, v / run];
-        let Some((at, off)) = across(road, s + STEP, [xs[i], zs[i]], way) else { return };
-        s = at;
-        let w = smoothstep(0., EASE, js::min(js::min(d - from, to - d), road.length() - s));
-        x[i] -= way[1] * off * w;
-        z[i] += way[0] * off * w;
-    }
+    };
+    // 병점에서는 완행이 본선을 떠나 1번에 선다. 갈라지기 전과 다시 만난 뒤의 두 선은 같은 way다.
+    let aside = at("P157").filter(|_| line.code == "K1S").map(|st| BYEONGJEOM_ROAD.map(|t| st + t));
+    let aside = |d: f64| aside.map_or(0., |[a, z]| smoothstep(0., 60., js::min(d - a, z - d)));
+    hold("main2-down", &|d| smoothstep(0., EASE, js::min(d - from, to - d)) * (1. - aside(d)));
+    hold("byeongjeom-1", &aside);
 }
 /// 지도의 꺾은선으로 적힌 그 선로를 곡선의 짧은 칸으로 바꾼다. 거기서 갈라지는 선로의 끝점도 함께 옮겨 이어 둔다.
 pub fn bend_bay(mut yards: Yards) -> Yards {
@@ -1878,7 +1886,8 @@ fn four(c: &Course, d: f64) -> Option<[f64; 3]> {
     // 수원에서는 급행이 본선이 아니라 승강장의 3번과 8번을 달린다. 거기는 그 선로를 잰 표다.
     let away = c.stations.iter().find(|s| s.stop.code == "P155").map_or(f64::INFINITY, |s| js::abs(d - s.d));
     let own = [MAIN[0], MAIN[1], LOCAL_UP];
-    Some(std::array::from_fn(|i| mix(row[i], on_centre(c, d, own[i], row[i]), smoothstep(620., 720., away))))
+    let w = [smoothstep(620., 720., away), smoothstep(620., 720., away), 1.];
+    Some(std::array::from_fn(|i| mix(row[i], on_centre(c, d, own[i], row[i]), w[i])))
 }
 /// 네 선로 역의 승강장 옆에서 `four`의 값. 승강장이 곧으므로 앞뒤 100 m의 가운데 값 하나로
 /// 둔다. 역 모형은 두 섬의 너비가 같아서 두 쪽의 평균을 쓴다. 급행이 역 앞뒤에서 휘는
@@ -1915,14 +1924,38 @@ pub fn own_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     }
     /// 배치와 이보다 멀면 다른 선로를 가리키는 것이다.
     const FAR: f64 = 3.5;
-    if c.line.code != "K1S" || open(c, d) == 1. || !joined(c, d) || hall(c, d).is_none() {
+    if c.line.code != "K1S" {
+        return None;
+    }
+    if c.nearest(d).stop.code == "P157" {
+        return byeongjeom_places(c, d);
+    }
+    if open(c, d) == 1. || !joined(c, d) || hall(c, d).is_none() {
         return None;
     }
     let own = four(c, d)?;
     let laid = [siding_at(c, d), far_siding_at(c, d), gap_at(c, d)];
-    let roads: Vec<_> = std::iter::once([0.; 2]).chain(laid.into_iter().zip(own).map(|(a, b)| [a, b])).collect();
+    // 수원에서는 급행이 서는 두 선로 사이에 본선과 저상 승강장의 선로가 더 있다. 이미 지도에서 잰 자리다.
+    let yard = suwon_yard(c, d).into_iter().flat_map(|[p, down, up, q]| [[p; 2], [down, on_centre(c, d, MAIN[0], down)], [up, on_centre(c, d, MAIN[1], up)], [q; 2]]);
+    let roads: Vec<_> = std::iter::once([0.; 2]).chain(laid.into_iter().zip(own).map(|(a, b)| [a, b])).chain(yard).collect();
     roads.iter().all(|[a, b]| js::abs(a - b) < FAR).then_some(roads)
 }
+/// 병점의 다섯 선로. 줄기는 완행이 서는 1번이고, 급행이 서는 2번이 경부2선의 하행 본선이다.
+fn byeongjeom_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
+    const EASE: f64 = 60.;
+    let t = d - c.nearest(d).d;
+    let [from, to] = BYEONGJEOM_ROAD;
+    let w = smoothstep(0., EASE, js::min(t - from, to - t));
+    if w == 0. {
+        return None;
+    }
+    let second = Some(siding_at(c, d)).filter(|x| *x > 0.).map(|x| (LOCAL_DOWN, x));
+    let mains = passing_mains(c, d).into_iter().flat_map(|[down, up]| [(MAIN[0], down), (MAIN[1], up)]);
+    let laid = std::iter::once((LOCAL_UP, gap_at(c, d))).chain(second).chain(mains);
+    Some(std::iter::once([0.; 2]).chain(laid.map(|(road, x)| [x, mix(x, on_centre(c, d, road, x), w)])).collect())
+}
+/// 병점의 1번이 경부2선 하행에서 갈라지기 전부터 다시 만난 뒤까지. 역에서 하행으로 잰 거리다.
+const BYEONGJEOM_ROAD: Pair = [-600., 330.];
 /// 남영에서 구로 구내의 끝까지. 급행과 본선, 완행의 상행이다.
 fn yard_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     const EASE: f64 = 100.;
