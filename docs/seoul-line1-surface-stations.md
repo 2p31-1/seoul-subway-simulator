@@ -32,7 +32,7 @@
 
 ## 통과선 쪽의 난간
 
-석수·관악·명학·의왕·직산·두정은 섬식 승강장의 바깥쪽에만 전철이 선다. 바깥쪽에는 안전문이, 통과선 쪽에는 살 난간이 있다([석수](https://commons.wikimedia.org/wiki/File:20230711_%EC%84%9D%EC%88%98%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [관악](https://commons.wikimedia.org/wiki/File:20230712_%EA%B4%80%EC%95%85%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [명학 2026](https://commons.wikimedia.org/wiki/File:20260707_%EB%AA%85%ED%95%99%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [의왕](https://commons.wikimedia.org/wiki/File:1%ED%98%B8%EC%84%A0_uiwang_platform.JPG), [직산](https://m.blog.naver.com/qkrtmdwns0x/222898480757), [두정](https://m.blog.naver.com/qkrtmdwns0x/223861903871)). 의왕 사진은 안전문을 달기 전이라 통과선 쪽이 지금도 난간인지는 미루어 정했다. 금천구청·안양·성균관대·수원·병점·평택·성환은 사진에서 양쪽 모두 안전문이다. 난간 높이 1.1m와 한 짝 2.4m는 추정이다.
+석수·관악·명학·직산·두정은 섬식 승강장의 바깥쪽에만 전철이 선다. 바깥쪽에는 안전문이, 통과선 쪽에는 살 난간이 있다([석수](https://commons.wikimedia.org/wiki/File:20230711_%EC%84%9D%EC%88%98%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [관악](https://commons.wikimedia.org/wiki/File:20230712_%EA%B4%80%EC%95%85%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [명학 2026](https://commons.wikimedia.org/wiki/File:20260707_%EB%AA%85%ED%95%99%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [직산](https://m.blog.naver.com/qkrtmdwns0x/222898480757), [두정](https://m.blog.naver.com/qkrtmdwns0x/223861903871)). 의왕은 서울 급행이 안쪽 2·3번에 서고, [2022년 사진](https://m.blog.naver.com/qkrtmdwns0x/222788416160)에서 섬의 양쪽이 모두 안전문이다. 금천구청·안양·성균관대·수원·병점·평택·성환은 사진에서 양쪽 모두 안전문이다. 난간 높이 1.1m와 한 짝 2.4m는 추정이다.
 
 천안은 1호선이 5번과 8번, 곧 32m 떨어진 두 섬의 바깥쪽에만 서고 안쪽 6·7번은 장항선이 쓴다([승강장 2026](https://commons.wikimedia.org/wiki/File:20260725_%EC%B2%9C%EC%95%88%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)). 섬 하나를 두 방향이 함께 쓰던 것을 고쳤다.
 

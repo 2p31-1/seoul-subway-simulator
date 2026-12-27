@@ -43,11 +43,13 @@ pub fn shinbundang(code: &str) -> Option<Fit> {
         // Sinsa and Sinnonhyeon opened in 2022, with columns only near the stairs.
         "D04" => Fit { columns: Some(Columns { pitch: 19.2, ..THICK }), ..BASE },
         // One wide island at Nonhyeon. Broad white columns stand in two rows with a
-        // line of benches between them (photographs 7472, 25023 and 41848).
+        // line of benches between them (photographs 7472, 25023 and 41848). Photographs 7472 and
+        // 24422 show a broad way between them and the doors. The island here is narrower than the
+        // real one seems to be, so the rows stand closer and the shafts are those of the line.
         "D05" => Fit {
             smoke: true,
             lights: &[(1.35, Lamp::Spot, 1.6), (2.5, Lamp::Cross, 2.4)],
-            columns: Some(Columns { r: 0.7, pitch: 8.4, twin: Some(2.25), ..THICK }),
+            columns: Some(Columns { pitch: 8.4, twin: Some(2.), ..THICK }),
             exit_corner: Some(AMBER),
             ..BASE
         },

@@ -269,6 +269,10 @@ impl Renderer {
 
     /// 형상 하나를 올린다. `place`가 있으면 모델의 공용 버퍼에 이미 들어 있다.
     fn solid(&self, s: &geom::Geometry, place: Option<Slice>) -> Geometry {
+        // 올릴 때만 만드는 정점은 이 함수가 끝나면 사라진다.
+        if s.later.is_some() {
+            return Geometry { sphere: s.sphere.as_ref().map(ball), ..self.solid(&s.whole(), None) };
+        }
         let (woven, base, indices, first) = match place {
             Some(p) => (p.vertices.0.clone(), p.vertices.1, p.indices.0.clone(), p.indices.1),
             None => (

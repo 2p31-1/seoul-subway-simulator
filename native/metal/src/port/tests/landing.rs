@@ -2,6 +2,7 @@
 //! 계통마다 첫 역, 가운데 역, 끝 역에 앱과 같은 장면을 만들어 본다. `ALL=1`이면 모든 역을 본다.
 #![cfg(feature = "oracle")]
 use seoul_port::game::{Game, Scene};
+use seoul_port::scene::lane_station::drawn_reach;
 use seoul_port::scene::person::Controls;
 use seoul_port::scene::world::RailWorld;
 use seoul_port::scene::world::controls::Stagehand;
@@ -68,7 +69,10 @@ fn a_walker_comes_down_on_the_platform() {
             let across = ((person.eye.z - q.z) * q.dx - (person.eye.x - q.x) * q.dz) * c.door_side(st) - st.edge;
             let high = person.feet - q.y - c.line.train.floor;
             println!("{name}: 가장자리에서 {across:.2} m 안, 역 가운데에서 {:+.0} m, 바닥과 {high:+.2} m", d - st.d);
-            if !(0.3..4.).contains(&across) || (d - st.d).abs() > st.half || high.abs() > 0.3 {
+            // 짧은 열차는 긴 열차의 승강장 앞쪽에 선다. 제 길이가 아니라 그려진 승강장의 끝으로 잰다.
+            let off = d - st.d;
+            let past = off.abs() > drawn_reach(&c, st, off.signum());
+            if !(0.3..4.).contains(&across) || past || high.abs() > 0.3 {
                 bad(format!("승강장이 아님: 가장자리에서 {across:.2} m, 역 가운데에서 {:+.0} m, 높이 {high:+.2} m", d - st.d));
             }
         }

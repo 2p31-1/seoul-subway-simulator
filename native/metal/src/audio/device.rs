@@ -372,7 +372,11 @@ unsafe extern "C" fn refill(ctx: Handle, queue: Handle, buffer: *mut Buffer) {
     // are ours until enqueued.
     unsafe {
         let samples = std::slice::from_raw_parts_mut((*buffer).data, FRAMES * 2);
-        state.fill(samples);
+        // A panic leaves the engine locked for good: from then on the app is
+        // silent, but it lives.
+        if !super::apple::contain(|| state.fill(samples)) {
+            samples.fill(0.);
+        }
         // Bits of positive numbers are in the order of the numbers.
         let level = samples.iter().fold(0f32, |most, x| most.max(x.abs()));
         link.level.fetch_max(level.to_bits(), Ordering::Relaxed);
@@ -419,6 +423,8 @@ mod tests {
         delay: AtomicU64,
         begun: AtomicUsize,
         ended: AtomicUsize,
+        /// The next callback panics while it holds the engine.
+        broken: AtomicBool,
         /// Callbacks which found the engine in use and gave silence.
         pub blocked: AtomicUsize,
     }
@@ -427,6 +433,7 @@ mod tests {
         pub fn delay(&self) {
             self.begun.fetch_add(1, Ordering::SeqCst);
             std::thread::sleep(Duration::from_millis(self.delay.load(Ordering::SeqCst)));
+            assert!(!self.broken.swap(false, Ordering::SeqCst), "a broken engine");
         }
         pub fn end(&self) {
             self.ended.fetch_add(1, Ordering::SeqCst);
@@ -622,6 +629,34 @@ mod tests {
         // Lost is what the first queue held: the rest of a buffer and three more.
         let end = from + head.len() / 2;
         assert!((end..=end.next_multiple_of(FRAMES) + 4 * FRAMES).contains(&on));
+    }
+
+    /// A panic in the callback would end the app. It only ends the sound.
+    #[test]
+    fn a_panic_in_the_callback_leaves_silence() {
+        let mut queue = Queue::idle(false);
+        let (line, _) = tune();
+        queue.state.engine.lock().unwrap().receive(line);
+        let mut export = export::Export::open(&queue.state);
+        export.take(FRAMES);
+        let probe = &queue.state.probe;
+        probe.broken.store(true, Ordering::SeqCst);
+        let start = Instant::now();
+        // The queue still asks for samples after it.
+        while probe.blocked.load(Ordering::SeqCst) < 8 {
+            export.render(FRAMES as u32);
+            assert!(start.elapsed().as_secs() < 120);
+        }
+        assert!(queue.state.engine.is_poisoned());
+        assert!(export.render(FRAMES as u32).iter().all(|x| *x == 0.));
+        // Nor does the app fall over it.
+        let (line, _) = tune();
+        queue.send([line, Command::Hold(true)]);
+        queue.spoken();
+        queue.offline = true;
+        queue.record(&mut [1.; 64]);
+        queue.offline = false;
+        queue.send([Command::Hold(false)]);
     }
 
     /// AudioToolbox disposes of a queue while its callback still runs. That

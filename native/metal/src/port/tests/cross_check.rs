@@ -853,6 +853,12 @@ fn gwangmyeong_yard_is_one_place() {
     let of = |dir: f64| &list.iter().find(|r| r.dir == dir).unwrap().course;
     let (down, up) = (of(1.), of(-1.));
     let hall = |c: &Course| gwangmyeong_layout(c.stations.iter().find(|s| s.stop.code == "P144-1").unwrap().d, c.dir);
+    // 정차점에서 셈하는 역 건물의 가운데가 두 방향 모두 지도의 역 가운데다. 상행의 정차점이 하행의 맞은편에
+    // 놓이면 121.6 m 어긋난다.
+    for c in [down, up] {
+        let off = yard::along(c, hall(c).center).unwrap() - yard::CENTRE;
+        assert!(off.abs() < 1., "역 가운데 {}: {off:.2} m", c.dir);
+    }
     let mut checked = 0;
     for t in (yard::ENDS[0] as i32 + 2..yard::ENDS[1] as i32 - 2).step_by(5).map(f64::from) {
         for i in 0..8 {

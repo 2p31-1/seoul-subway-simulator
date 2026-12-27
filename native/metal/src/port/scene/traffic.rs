@@ -544,7 +544,10 @@ fn far_side(c: &Course, st: &Platform, inner: bool) -> Option<f64> {
     let down = c.dir < 0.;
     match &*st.stop.name {
         // The island is on the right of the trains down, and those up have a platform on their left.
-        "외대앞" => Some(if down { 1. } else { -1. }),
+        // 의정부, 광운대, 병점의 섬은 하행의 두 선로 사이에 있다(seoul/network.rs의 `lone`). 맞은편 열차는 본선에 그린다.
+        "외대앞" | "의정부" | "광운대" | "병점" => Some(if down { 1. } else { -1. }),
+        // 4번에서 떠나는 시발 열차는 오른쪽 문을 열지만(seoul/map/l1.rs의 `own_roads`), 맞은편 열차는 언제나 왼쪽이다.
+        "양주" => Some(-1.),
         // Seen from a train up, those down open the same side as the player.
         "구로" if down => Some(-st.side),
         "신도림" => Some(if inner || down { 1. } else { -1. }),
@@ -606,4 +609,51 @@ fn opposite(c: &Course, guil: Option<&Guil>, p: f64, inner: bool, swapped: bool)
     }
     let x = if crossed(c, p, swapped) { far_siding_at(c, p) } else { gap_at(c, p) };
     at(c.place(p, x * c.layout_sign(p), 0.))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seoul::network::{Database, departure};
+    use crate::seoul::service::departures;
+
+    /// 1호선에서 두 방향의 승강장이 서로 비치지 않는 역에서도, 맞은편에 선 열차는 그 열차를 직접 탈 때와 같은 쪽 문을 연다.
+    /// 다른 선로에서 떠나는 시발 열차에서 보아도 같다.
+    #[test]
+    fn the_train_across_opens_the_side_it_opens_for_its_own_passengers() {
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        let mut wrong = vec![];
+        let (mut seen, mut moved) = (0, 0);
+        for dir in [1., -1.] {
+            let (plan, tracks) = departure(&db, "K1S", 0, 1., None, None);
+            let [own, across] = [dir, -dir].map(|dir| Course::new(&plan.line, dir, &tracks));
+            let find = |c: &Course, name: &str| c.stations.iter().find(|s| s.stop.name == name).cloned();
+            for key in ["K1", "K1S", "K1D"] {
+                let runs = read_runs(&crate::seoul::city::read(&format!("data/{}", runs_file(key, 0.))).unwrap(), key).unwrap();
+                let (plan, tracks) = departure(&db, key, 0, 1., None, None);
+                let mut rides = vec![("보통".to_string(), Course::new(&plan.line, dir, &tracks))];
+                for name in ["의정부", "광운대", "양주"] {
+                    let Some(from) = plan.line.stops.iter().position(|s| s.name == name).filter(|_| dir > 0.) else { continue };
+                    let Some(b) = departures(&runs, key, from, dir, 0.).into_iter().find(|b| b.at == 0) else { continue };
+                    let (plan, tracks) = departure(&db, key, from, dir, Some(&b), None);
+                    rides.push((format!("{name} 시발 {}", b.run.number), Course::new(&plan.line, dir, &tracks)));
+                }
+                for (ride, c) in &rides {
+                    for name in ["외대앞", "의정부", "광운대", "병점", "양주"] {
+                        let Some(st) = find(c, name) else { continue };
+                        let there = find(&across, name).unwrap();
+                        let side = far_side(c, &st, false).map_or_else(|| c.door_side(&st), |side| side * c.layout_sign(st.d));
+                        seen += 1;
+                        moved += usize::from(ride != "보통" && c.door_side(&st) != own.door_side(&find(&own, name).unwrap()));
+                        if side != across.door_side(&there) {
+                            wrong.push(format!("{key} {dir:+} {ride} {name}: 문 쪽 {side:+}, 직접 타면 {:+}", across.door_side(&there)));
+                        }
+                    }
+                }
+            }
+        }
+        println!("본 자리 {seen}곳, 다른 선로에서 떠나는 자리 {moved}곳");
+        assert!(moved > 0, "다른 선로에서 떠나는 열차를 보지 못함");
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
 }

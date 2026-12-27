@@ -648,7 +648,7 @@ impl Batch {
         // Stones and concrete keep their size however wide the sheet grows. Its texture
         // is counted in metres to the side, so that sheets beside each other agree.
         let level = points.iter().all(|p| js::abs(p[1] - points[0][1]) < 0.8);
-        let spread = !crate::material::WEB_LOOK && o.stretch.is_some() && level && (key == super::ballast::BALLAST || key == super::ballast::SHOULDER || key == Mat::STONE || key == Mat::CEMENT || key == super::rail_ground::RAIL_BANK);
+        let spread = !crate::material::WEB_LOOK && o.stretch.is_some() && level && (key == super::ballast::BALLAST || key == super::ballast::SHOULDER || key == Mat::STONE || key == Mat::CEMENT || key == super::rail_ground::RAIL_BANK || key == super::loop_bed::DRY_SOIL);
         let run: Vec<f64> = if spread { points.iter().map(|p| p[0] - points[0][0]).collect() } else { vec![] };
         let rings = parts as usize + 1;
         let mut out = Vec::with_capacity(rings * span);
@@ -749,6 +749,7 @@ impl Batch {
             (0..3).any(|i| span[1][i] <= from[i] || span[0][i] >= to[i])
         };
         let empty = |shape: &Geometry, at: Option<&Instance>| {
+            let shape = &*shape.whole();
             let point = |v: &Vertex| {
                 let [a, b, c] = v.position;
                 let q = at.map_or([a, b, c], |i| std::array::from_fn(|r| i.columns[0][r] * a + i.columns[1][r] * b + i.columns[2][r] * c + i.columns[3][r]));

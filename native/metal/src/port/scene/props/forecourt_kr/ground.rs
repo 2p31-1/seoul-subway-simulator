@@ -313,6 +313,7 @@ mod tests {
                     let mut count = 0;
                     for draw in b.finish().draws {
                         let Shape::Standard(g) = &draw.shape else { panic!("expected static geometry") };
+                        let g = g.whole();
                         let crown = [avenue_trees::LEAVES, avenue_trees::TWIGS].contains(&draw.material) || draw.material == avenue_trees::WOOD && g.triangles() > 200;
                         if !crown {
                             count += g.triangles() * draw.instances.len().max(1);

@@ -108,10 +108,17 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         _ => solo::fit_gap(c, d, own),
     }
 }
-/// 상행이 하행의 정차점보다 얼마나 뒤에(하행의 앞쪽으로) 서는가. 두 승강장이 어긋난 종점에만 있다.
+/// 상행이 하행의 정차점보다 얼마나 뒤에(하행의 앞쪽으로) 서는가. 음수는 그만큼 앞이다. 두 승강장이 어긋난 인천과,
+/// 긴 승강장의 저마다 앞머리 쪽에 서는 광명(OSM의 두 stop_position)에만 있다.
 pub fn set_back(line: &Line, i: usize) -> f64 {
-    let incheon = line.code == "K1" && line.stops[i].code == "161";
-    if incheon { crate::scene::incheon_terminal::OFFSET } else { 0. }
+    match (line.code.as_str(), line.stops[i].code.as_str()) {
+        ("K1", "161") => crate::scene::incheon_terminal::OFFSET,
+        ("K1G", "P144-1") => {
+            let [down, up] = crate::scene::gwangmyeong::STOPS;
+            -(down + up)
+        }
+        _ => 0.,
+    }
 }
 /// 열차가 통과선에서 벗어나 승강장 쪽 대피선으로 옮겨 가는 거리. 진행 방향의 오른쪽이 +다.
 /// 거리 `d`와 점열은 곧게 나가는 통과선의 것이다.

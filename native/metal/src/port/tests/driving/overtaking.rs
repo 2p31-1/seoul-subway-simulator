@@ -131,14 +131,14 @@ fn an_express_passes_the_local_that_waits_beside_it() {
     }
     let mut list: Vec<_> = seen.into_iter().collect();
     list.sort_by(|a, b| a.0.cmp(&b.0));
-    for (_, o) in &list {
-        check(o);
-    }
+    // One station that fails does not hide the ones after it.
+    let failed: Vec<_> = list.iter().filter(|(_, o)| std::panic::catch_unwind(|| check(o)).is_err()).map(|(k, _)| k).collect();
     let count = |key: &str| list.iter().filter(|(k, _)| k.0 == key).count();
     println!("{:?}", LINES.map(|key| (key, count(key))));
     for key in ["K9", "Ke", "K4", "Kd", "Kc", "K1S", "K1D"] {
         assert!(count(key) > 0, "{key}");
     }
+    assert!(failed.is_empty(), "{failed:?}");
 }
 #[test]
 #[ignore = "takes minutes"]

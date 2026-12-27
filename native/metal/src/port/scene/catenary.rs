@@ -14,6 +14,7 @@ use super::rigid_ocs::rigid_section;
 use super::stations::gyeongin::under_slab;
 use super::stations::gyeongin_halls::{SLAB, soffit_at};
 use super::stations::hoegi_house::below_hoegi;
+use super::stations::mainline_islands::on_mainline_island;
 use super::stations::neighbour::{Neighbour, beam_end, beam_gaps, island_middle, level_roads, mains_beside, mast_beside, neighbour_roads, road_beside};
 use super::stations::road_boxes::box_support;
 use super::turnout::platform_reach;
@@ -1166,8 +1167,19 @@ fn off_sidings(c: &Course, d: f64, rails: &[f64], x: f64, side: f64, taken: &dyn
     let free = |x: &f64| {
         rails.iter().all(|r| js::abs(r - x) >= 2.3) && !on_siding(c, d, *x) && !taken(*x) && road_beside(c, d, *x).is_none() && mains_beside(c, d, *x).is_none()
     };
+    let island = |x: f64| {
+        let p = c.place(d, x * c.layout_sign(d), 0.);
+        on_mainline_island(p.x, p.z, 0.6)
+    };
     let between = |x: f64| rails.iter().any(|r| (r - x) * side > 0.);
-    js::through(1., 40., 1.).flat_map(|k| [x - side * k * STEP, x + side * k * STEP]).filter(|x| !between(*x)).find(free).unwrap_or(x)
+    let between = &between;
+    let places = |a: f64, z: f64| js::through(a, z, 1.).flat_map(move |k| [x - side * k * STEP, x + side * k * STEP]).filter(move |x| !between(*x));
+    // 상봉에서는 옆 선로 바로 뒤가 간선 승강장이다. 섬 위의 빈자리가 가장 가까우면 문형을 섬과 그 뒤의 선로까지 건너게 한다.
+    // 그 승강장의 사진(ktx.rs)에는 전주가 없다. 건너간 자리는 추정이다.
+    match places(1., 40.).find(free) {
+        Some(near) if island(near) => places(1., 90.).filter(|x| !island(*x)).find(free).unwrap_or(near),
+        near => near.unwrap_or(x),
+    }
 }
 /// Where the outer mast at `x` of a portal over `rails` has to stand to be off the roads of the
 /// intercity trains, `express`: the nearest place that also leaves room beside all the other roads,

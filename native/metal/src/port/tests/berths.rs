@@ -4,8 +4,10 @@ use seoul_port::course::{Course, Platform};
 use seoul_port::material::{Material, Surfaces};
 use seoul_port::model::Model;
 use seoul_port::scene::gates::Sliding;
+use seoul_port::scene::lane_station::{calls, on_map};
 use seoul_port::scene::station::Station;
 use seoul_port::seoul::network::{Database, departure, seoul_network};
+use seoul_port::seoul::service::{Booking, Call, corridor, read_runs, runs_file};
 use seoul_port::seoul::trunk::on_trunk;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
@@ -47,12 +49,30 @@ fn host(c: &Arc<Course>, st: &Platform) -> (Arc<Course>, Platform) {
 }
 /// 문의 가운데. 선로 위에서 잰다.
 fn doors(c: &Course, st: &Platform) -> Vec<[f64; 4]> {
+    doors_from(c, st.berth, c.line.train.count)
+}
+/// 가운데가 `d`에 서는 `count`량의 문.
+fn doors_from(c: &Course, d: f64, count: f64) -> Vec<[f64; 4]> {
     let t = &c.line.train;
     let at = |i: usize| {
-        let centre = c.car(st.berth, i as f64);
-        t.doors_of(i).map(move |dz| c.frame(c.shift(centre, -dz))).map(|p| [p.x, p.z, p.dx, p.dz]).collect::<Vec<_>>()
+        let centre = c.shift(d, (count / 2. - i as f64 - 0.5) * t.length);
+        // 맨 뒤 칸은 돌려세운 칸이다.
+        let kind = if i + 1 == count as usize { t.count as usize - 1 } else { i.min(t.count as usize - 2) };
+        t.doors_of(kind).map(move |dz| c.frame(c.shift(centre, -dz))).map(|p| [p.x, p.z, p.dx, p.dz]).collect::<Vec<_>>()
     };
-    (0..t.count as usize).flat_map(at).collect()
+    (0..count as usize).flat_map(at).collect()
+}
+/// 긴 열차가 짧은 열차의 선로에 서면 그 문이 오는 자리. 신도림과 구로에서 각역 열차는 다른 선로에 서고 승강장이 굽어
+/// 있어, 그 열차의 문을 옆으로 옮긴 자리와는 몇 m까지 다르다.
+fn doors_on_the_road(c: &Course, st: &Platform, long: &Course, there: &Platform) -> Vec<[f64; 4]> {
+    let p = long.frame(there.berth);
+    let mut d = st.d;
+    for _ in 0..12 {
+        let q = c.frame(d);
+        d += (p.x - q.x) * q.dx + (p.z - q.z) * q.dz;
+    }
+    let q = c.frame(d);
+    if (p.x - q.x).hypot(p.z - q.z) < 1. { doors(long, there) } else { doors_from(c, d, long.line.train.count) }
 }
 
 /// 짧은 열차의 모든 문이 긴 열차의 어느 문과 같은 자리에 있다. 그런 승강장을 모든 계통에서 세어 목록과 견준다.
@@ -69,10 +89,9 @@ fn every_door_of_a_short_train_is_at_a_door_of_the_long_one() {
                 let name = format!("{} {dir:+} {}", line.code, st.stop.name);
                 found.entry(line.code.clone()).or_default().insert(st.stop.name.clone());
                 assert_eq!(st.bank, Some(long.line.train.count), "{name}");
-                let theirs = doors(&long, &there);
+                let theirs = doors_on_the_road(&c, st, &long, &there);
                 let mut most = 0f64;
                 for p in doors(&c, st) {
-                    // 구로처럼 두 선로가 떨어져 있어도 선로 방향으로는 같은 자리여야 한다.
                     let off = |q: &[f64; 4]| ((q[0] - p[0]) * p[2] + (q[1] - p[1]) * p[3]).abs();
                     most = most.max(theirs.iter().map(off).fold(f64::INFINITY, f64::min));
                 }
@@ -91,7 +110,8 @@ fn every_door_of_a_short_train_is_at_a_door_of_the_long_one() {
 #[test]
 fn both_ways_agree_on_the_berth_of_the_opposing_train() {
     let db = database();
-    for (key, _) in SHARED {
+    // K1은 두 승강장이 64 m 어긋난 인천 때문이다.
+    for key in SHARED.map(|s| s.0).into_iter().chain(["K1"]) {
         let [down, up] = [1., -1.].map(|dir| course(&db, key, dir));
         for (a, b) in down.stations.iter().zip(up.stations.iter().rev()) {
             assert!((down.length - a.meets - b.berth).abs() < 0.05, "{key} {}: {} {}", a.stop.name, down.length - a.meets, b.berth);
@@ -111,6 +131,16 @@ fn leaves(station: &Station) -> Vec<[f64; 3]> {
 }
 fn near(all: &[[f64; 3]], p: &[f64; 3]) -> f64 {
     all.iter().map(|q| (q[0] - p[0]).hypot(q[2] - p[2]).hypot(q[1] - p[1])).fold(f64::INFINITY, f64::min)
+}
+
+/// 차 문의 가운데 `q`에서 그 앞에서 움직이는 두 문짝의 가운데까지. 문짝이 없으면 무한대다.
+fn middle(station: &Station, q: &[f64; 4]) -> f64 {
+    let mean = |s: &Sliding| {
+        let near: Vec<f64> = parts(&s.model).map(|p| (p[0] - q[0]) * q[2] + (p[2] - q[1]) * q[3]).filter(|v| v.abs() < 1.6).collect();
+        near.iter().sum::<f64>() / near.len() as f64
+    };
+    let off = ((mean(&station.slide_a) + mean(&station.slide_b)) / 2.).abs();
+    if off.is_nan() { f64::INFINITY } else { off }
 }
 
 /// 긴 열차에서 본 안전문의 문짝이 짧은 열차에서 본 역에도 모두 같은 자리에 있고, 짧은 열차의 문 앞에서만 움직인다.
@@ -139,15 +169,7 @@ fn the_screen_doors_are_the_same_whichever_line_is_driven() {
                 // 문의 가운데에서 문짝까지. 선로 방향으로 잰다.
                 let along = |p: &[f64; 3]| doors.iter().map(|q| ((p[0] - q[0]) * q[2] + (p[2] - q[1]) * q[3]).abs()).fold(f64::INFINITY, f64::min);
                 let stray = own.iter().map(along).fold(0., f64::max);
-                // 두 문짝의 가운데가 차 문의 가운데와 같은가.
-                let middle = |q: &[f64; 4]| {
-                    let mean = |s: &Sliding| {
-                        let near: Vec<f64> = parts(&s.model).map(|p| (p[0] - q[0]) * q[2] + (p[2] - q[1]) * q[3]).filter(|v| v.abs() < 1.6).collect();
-                        near.iter().sum::<f64>() / near.len().max(1) as f64
-                    };
-                    ((mean(&mine.slide_a) + mean(&mine.slide_b)) / 2.).abs()
-                };
-                let off = doors.iter().map(middle).fold(0., f64::max);
+                let off = doors.iter().map(|q| middle(&mine, q)).fold(0., f64::max);
                 let bare = doors.iter().filter(|q| !own.iter().any(|p| ((p[0] - q[0]) * q[2] + (p[2] - q[1]) * q[3]).abs() < 1.)).count();
                 println!("{name}: 문짝의 조각 {} 가운데 빠진 것 {missing}, 움직이는 것 {}, 문에서 {stray:.2} m까지, 가운데의 차이 {off:.2} m까지, 문짝이 없는 문 {bare}", list.len(), own.len());
                 if list.is_empty() || missing > 0 || own.is_empty() || stray > 1.5 || off > DOOR || bare > 0 {
@@ -155,6 +177,51 @@ fn the_screen_doors_are_the_same_whichever_line_is_driven() {
                 }
             }
         }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// 1호선 모형의 옆 선로에 서는 10량 열차(경인 급행, 구로에서 떠나거나 끝나는 경부선 열차)의 문도 안전문 앞에 온다.
+#[test]
+fn the_doors_of_a_train_on_another_road_are_at_its_own_screens() {
+    let db = database();
+    let net = Arc::new(seoul_network(&db));
+    let kit = Surfaces::open();
+    kit.set("Seoul foliage", Material::standard());
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data");
+    let (mut seen, mut wrong) = (HashSet::new(), vec![]);
+    for (key, kind) in [("K1", "급행"), ("K1S", "일반"), ("K1D", "일반")] {
+        let guro = net.iter().find(|l| l.code == key).unwrap().stops.iter().position(|s| s.name == "구로").unwrap();
+        let runs = read_runs(&std::fs::read(format!("{root}/{}", runs_file(key, 0.))).unwrap(), key).unwrap();
+        for dir in [1., -1.] {
+            let ends = |calls: &[Call]| kind == "급행" || (if dir > 0. { calls.first() } else { calls.last() }).is_some_and(|c| c.station as usize == guro);
+            let own = runs.iter().filter(|r| r.dir == dir && r.key == corridor(key) && r.type_ == kind && r.calls.len() > 1 && ends(&r.calls));
+            let Some(run) = own.max_by_key(|r| r.calls.len()) else {
+                println!("{key} {dir:+} {kind}: 열차가 없음");
+                continue;
+            };
+            let booking = Booking { run: run.clone(), day: 0., at: 0, runs: runs.clone() };
+            let (plan, tracks) = departure(&db, key, run.calls[0].station as usize, dir, Some(&booking), None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for st in c.stations.iter().filter(|s| !s.absent && s.outside && s.siding.as_deref() != Some("bypass") && calls(&c, s)) {
+                if on_map(&c, st).is_none_or(|s| s.home.course.line.code != "K1") {
+                    continue;
+                }
+                let station = Station::new(&c, &kit, st, &net);
+                if station.screens.faces().is_empty() {
+                    continue;
+                }
+                let off = doors(&c, st).iter().map(|q| middle(&station, q)).fold(0., f64::max);
+                println!("{key} {dir:+} {kind} {}: 문의 차이 {off:.2} m까지", st.stop.name);
+                seen.insert((key, st.stop.name.clone()));
+                if off > DOOR {
+                    wrong.push(format!("{key} {dir:+} {kind} {}: {off:.2} m", st.stop.name));
+                }
+            }
+        }
+    }
+    for at in [("K1", "신도림"), ("K1", "구로"), ("K1S", "구로")] {
+        assert!(seen.contains(&(at.0, at.1.to_string())), "{at:?}를 보지 않음");
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

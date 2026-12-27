@@ -8,7 +8,9 @@ use crate::model::{Draw, Instance};
 use crate::scene::campus::Floor;
 use crate::scene::geometry::Batch;
 use crate::scene::land::{Land, Surface};
+use crate::scene::stair_pit::outline;
 use crate::scene::street_finish::{ASPHALT, MARKING, PAINTED, SIDEWALK, street_materials};
+use crate::scene::subway_entrances::{entrance_apron, entrances_near, opens};
 use std::sync::Arc;
 
 pub(super) type Point = [f64; 2];
@@ -54,10 +56,14 @@ fn surfaces(kit: &Surfaces) {
 
 /// Cut a convex polygon where the plane `axis(p) = k` crosses it.
 pub fn halve(polygon: &[Point], axis: fn(Point) -> f64, k: f64) -> [Vec<Point>; 2] {
+    part(polygon, &|p| axis(p) - k)
+}
+/// The parts of a convex polygon where `side`, linear in the place, is negative and positive.
+fn part(polygon: &[Point], side: &dyn Fn(Point) -> f64) -> [Vec<Point>; 2] {
     let (mut low, mut high) = (Vec::with_capacity(polygon.len() + 1), Vec::with_capacity(polygon.len() + 1));
     let mut a = *polygon.last().unwrap();
     for &b in polygon {
-        let (s, t) = (axis(a) - k, axis(b) - k);
+        let (s, t) = (side(a), side(b));
         if s * t < 0. {
             let f = s / (s - t);
             let p = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
@@ -73,6 +79,71 @@ pub fn halve(polygon: &[Point], axis: fn(Point) -> f64, k: f64) -> [Vec<Point>; 
         a = b;
     }
     [low, high]
+}
+fn twice_area(polygon: &[Point]) -> f64 {
+    (0..polygon.len()).map(|i| (polygon[i], polygon[(i + 1) % polygon.len()])).map(|(a, b)| a[0] * b[1] - b[0] * a[1]).sum()
+}
+/// 볼록한 조각에서 볼록한 네모를 뺀 나머지. 닿지 않으면 그대로다.
+fn without(polygon: Vec<Point>, quad: &[Point; 4]) -> Vec<Vec<Point>> {
+    let apart = |k: usize| {
+        let range = |l: &[Point]| [js::min_of(l.iter().map(|p| p[k])), js::max_of(l.iter().map(|p| p[k]))];
+        let ([a, b], [c, d]) = (range(&polygon), range(quad));
+        a >= d || b <= c
+    };
+    if apart(0) || apart(1) {
+        return vec![polygon];
+    }
+    let turn = twice_area(quad).signum();
+    let (mut inside, mut out) = (polygon.clone(), vec![]);
+    for i in 0..4 {
+        let (a, b) = (quad[i], quad[(i + 1) % 4]);
+        let [beyond, rest] = part(&inside, &|p| ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) * turn);
+        if rest.len() < 3 {
+            return vec![polygon];
+        }
+        if beyond.len() > 2 {
+            out.push(beyond);
+        }
+        inside = rest;
+    }
+    if twice_area(&inside).abs() < 1e-3 { vec![polygon] } else { out }
+}
+/// 출구가 땅에 낸 구멍과 그 앞바닥. 마당의 윤곽은 자료를 만들 때 있던 출구만 비켜 가므로, 나중에 더한 출구에서는
+/// 마당이 계단을 메우고 앞바닥 위로 비쳤다(부평 6, 신당 12, 왕십리 6).
+struct Exits {
+    pits: Vec<[Point; 4]>,
+    aprons: Vec<[Point; 4]>,
+}
+impl Exits {
+    fn near(b: &Batch, plot: &Plot, land: &dyn Land) -> Self {
+        let mut out = Self { pits: vec![], aprons: vec![] };
+        let Some(ring) = plot.covers.first().and_then(|c| c.2.first()).filter(|r| !r.is_empty() && !WEB_LOOK) else { return out };
+        let [x, z] = [0, 1].map(|k| ring.iter().map(|p| p[k]).sum::<f64>() / ring.len() as f64);
+        for e in entrances_near(x, z).filter(|e| opens(land, &b.course.line.code, e)) {
+            let (s, c) = js::sin_cos(e.yaw);
+            let at = |[u, v]: Point| [e.x + c * u + s * v, e.z - s * u + c * v];
+            if let Some(far) = land.dug_to(e) {
+                // 구멍의 가장자리에 놓인 꼭짓점을 구멍 안으로 보지 않게 조금 넓힌다.
+                const RIM: f64 = 0.03;
+                let q = outline(e, far);
+                out.pits.push([0, 1, 2, 3].map(|i| {
+                    let (u, v) = ([-1., 1., 1., -1.][i] * RIM, [-1., -1., 1., 1.][i] * RIM);
+                    [q[i][0] + c * u + s * v, q[i][1] - s * u + c * v]
+                }));
+            }
+            // 앞바닥은 마당 위에 조금 걸친다.
+            const LAP: f64 = 0.1;
+            let [left, right, ahead, rear] = entrance_apron(land, e).map(|d| js::max(0., d - LAP));
+            let (w, l) = (e.width / 2., e.length / 2.);
+            out.aprons.push([[-w - left, -l - ahead], [w + right, -l - ahead], [w + right, l + rear], [-w - left, l + rear]].map(at));
+        }
+        out
+    }
+    /// 광장은 스스로 포장된 바닥이라 구멍만 뺀다.
+    fn clear(&self, polygon: Vec<Point>, cover: Cover) -> Vec<Vec<Point>> {
+        let aprons = if cover == Cover::Plaza { &[][..] } else { &self.aprons[..] };
+        self.pits.iter().chain(aprons).fold(vec![polygon], |parts, quad| parts.into_iter().flat_map(|p| without(p, quad)).collect())
+    }
 }
 /// The parts of a triangle that each lie on one triangle of the terrain.
 fn facets(triangle: [Point; 3], out: &mut Vec<Vec<Point>>) {
@@ -328,6 +399,7 @@ pub(super) fn taxi_bay(plot: &Plot, ring: &[Point]) -> bool {
 }
 pub fn draw(b: &Batch, plot: &Plot, raised: &Raised, floor: Floor) {
     let land = raised.land;
+    let exits = Exits::near(b, plot, land);
     surfaces(&b.kit);
     let mut sheets = [(GROUND, Cover::Floor), (COVER, Cover::Alley), (PAVERS, Cover::Plaza), (LAWN, Cover::Lawn)].map(|(m, cover)| Sheet::new(m, cover.rise()));
     for (cover, shade, rings) in &plot.covers {
@@ -339,7 +411,7 @@ pub fn draw(b: &Batch, plot: &Plot, raised: &Raised, floor: Floor) {
         }];
         let tone = tone(*cover, *shade);
         let lifted = raised.any() && (*cover == Cover::Plaza || *cover == Cover::Parking && taxi_bay(plot, &rings[0]));
-        for polygon in split(rings) {
+        for polygon in split(rings).into_iter().flat_map(|p| exits.clear(p, *cover)) {
             if lifted {
                 chop(polygon, FINE).iter().for_each(|p| sheet.lay(p, raised, floor, tone));
             } else {
@@ -378,6 +450,26 @@ mod tests {
 
     fn area(p: &[Point]) -> f64 {
         (0..p.len()).map(|i| p[i][0] * p[(i + 1) % p.len()][1] - p[(i + 1) % p.len()][0] * p[i][1]).sum::<f64>().abs() / 2.
+    }
+    /// 32 m 조각의 꼭짓점과 가운데를 비켜난 구멍도 뺀다.
+    #[test]
+    fn a_yard_leaves_the_stairs_of_an_exit_open() {
+        let yard = vec![[0., 0.], [32., 0.], [0., 32.]];
+        let inside = |q: &[Point; 4], p: Point| within(&[q.to_vec()], p);
+        let hole = |x: f64, z: f64, a: f64| [[-1.5, -4.], [1.5, -4.], [1.5, 4.], [-1.5, 4.]].map(|[u, v]| [x + a.cos() * u + a.sin() * v, z - a.sin() * u + a.cos() * v]);
+        for quad in [hole(8., 7., 0.4), hole(16., 16., 0.8), hole(5., 1., 2.)] {
+            for quad in [quad, [quad[3], quad[2], quad[1], quad[0]]] {
+                let left = without(yard.clone(), &quad);
+                for i in 0..64 {
+                    for j in 0..64 {
+                        let p = [0.27 + i as f64 * 0.5, 0.31 + j as f64 * 0.5];
+                        let laid = left.iter().filter(|part| within(&[part.to_vec()], p)).count();
+                        assert_eq!(laid, usize::from(within(&[yard.clone()], p) && !inside(&quad, p)), "{p:?}");
+                    }
+                }
+            }
+        }
+        assert_eq!(without(yard.clone(), &hole(40., 8., 0.)), vec![yard]);
     }
     /// 선로가 땅보다 1.8 m 낮은 자리(4호선 이촌과 동작 사이). 바닥은 열차 자리만 비우고 나머지는 남긴다.
     #[test]

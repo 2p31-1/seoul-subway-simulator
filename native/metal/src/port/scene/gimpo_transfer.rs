@@ -9,7 +9,7 @@ use crate::scene::geometry::*;
 use crate::scene::gimpo_banks::{BANKS, HALF_WELL, LEVEL, Place, banks, between};
 use crate::scene::gimpo_concourse::concourse;
 use crate::scene::gimpo_hall::{CEILING, PASSAGE, guides, passage};
-use crate::scene::gimpo_signs::{dressed, signs};
+use crate::scene::gimpo_signs::{ROWS, dressed, signs};
 use crate::scene::open_station::station_doors;
 use crate::scene::platform_details::platform_details;
 use crate::scene::platform_finish::{PAVING, PAVING_PITCH};
@@ -532,7 +532,7 @@ fn floor(b: &Batch, st: &Platform, labels: &Signs, f: f64, layout: GimpoLayout, 
         let base = detail.base.or(survey.base).unwrap_or(0x33363a);
         for i in js::range_to(-((st.half - 4.) / 7.5).floor(), ((st.half - 4.) / 7.5).floor()) {
             let d = at(i * 7.5);
-            let u = if local { 5.94 } else { 14.96 };
+            let u = ROWS[usize::from(!local)];
             // Broad columns in grey sheet metal.
             b.pole(Mat::PAINT, d, x(u), (ceiling + f) / 2., 0.7, ceiling - f, tint(post, 0.92));
             b.pole(Mat::RUBBER, d, x(u), f + centre, 0.72, detail.base_height.unwrap_or(0.175), base);

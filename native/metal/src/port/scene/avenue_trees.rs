@@ -21,6 +21,9 @@ pub const TWIGS: Mat = mat("Street tree twigs");
 /// 단계마다 모형을 쓰기 시작하는 거리와 함께 그리는 묶음의 한 변(m).
 const FROM: [f64; 4] = [0., 45., 120., 1e6];
 const CLUMP: f64 = 48.;
+/// 보도의 나무에서 가장 낮은 잎까지의 높이(m). 여의도의 느티나무 길(#53371)에서 걷는 사람의 키로 잰 어림은
+/// 2.5 m쯤이고, 그보다 조금 낮은 나무까지는 그대로 둔다.
+const WALK: f64 = 2.3;
 fn clump(p: Vector3) -> [i64; 2] {
     [p.x, p.z].map(|v| js::floor(v / CLUMP) as i64)
 }
@@ -54,7 +57,8 @@ pub fn usual(p: Vector3, school: bool) -> Species {
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Plant {
-    Tree(u8),
+    /// 수종의 번호와 어린 나무인가.
+    Tree(u8, bool),
     /// 늘푸른 덤불인가.
     Bush(bool),
     Shrub(flora::Shrub),
@@ -77,13 +81,16 @@ pub fn stand(b: &Batch, species: Species, p: Vector3, [width, height, depth]: [f
     let aspect = kinds[one].aspect;
     let width = (height / aspect).clamp(width * 0.85, width * 1.3);
     let height = js::min(height, width * aspect * 1.2);
+    // 작은 나무를 큰 나무의 비율대로 줄이면 수관이 사람 키까지 내려온다. 줄기의 몫이 긴 어린 나무로 바꾼다.
+    let young = height * kinds[one].foot < WALK;
+    let height = if young { js::max(height, js::min(WALK / flora::YOUNG_FOOT, height * 1.2)) } else { height };
     let mut m = Matrix4::new();
     m.make_rotation_y(chance[0] * 2. * PI);
     m.scale(v3(width, height, width * depth));
     // 밑동을 흙에 조금 묻는다.
     m.set_position(p.x, p.y - 0.03, p.z);
     let light = 0.86 + 0.2 * chance[1];
-    b.stands.borrow_mut().push(Stand { plant: Plant::Tree(species as u8), species, one, at: p, instance: Instance::new(&m, [light; 3]) });
+    b.stands.borrow_mut().push(Stand { plant: Plant::Tree(species as u8, young), species, one, at: p, instance: Instance::new(&m, [light; 3]) });
 }
 /// 거리 단계를 스스로 고르는 묶음 안에 한 그루를 바로 그린다. `level`은 `flora`의 단계다.
 pub fn alone(b: &Batch, species: Species, level: usize, p: Vector3, [width, height, depth]: [f64; 3], turn: f64, seed: usize) {
@@ -91,7 +98,8 @@ pub fn alone(b: &Batch, species: Species, level: usize, p: Vector3, [width, heig
         return;
     }
     let kinds = flora::trees(species);
-    let l = &kinds[seed % kinds.len()].levels[level];
+    let tree = &kinds[seed % kinds.len()];
+    let l = &tree.shapes(height * tree.foot < WALK)[level];
     let mut m = Matrix4::new();
     m.make_rotation_y(turn);
     m.scale(v3(width, height, depth));
@@ -146,15 +154,15 @@ pub fn plant(stands: Vec<Stand>, out: &mut Model) {
         for level in 0..3 {
             // 먼 단계는 개체를 가리지 않고 한 번에 그린다. 줄기가 한두 화소다.
             let apart = !matches!(plant, Plant::Bush(_)) && level < 2;
-            let kinds = if matches!(plant, Plant::Tree(_)) { flora::trees(species).len() } else { flora::Shrub::KINDS };
+            let kinds = if matches!(plant, Plant::Tree(..)) { flora::trees(species).len() } else { flora::Shrub::KINDS };
             for one in 0..if apart { kinds } else { 1 } {
                 let some: Vec<Instance> = here.iter().filter(|s| !apart || s.one == one).map(|s| s.instance.clone()).collect();
                 if some.is_empty() {
                     continue;
                 }
                 let (wood, leaves, twigs, evergreen) = match plant {
-                    Plant::Tree(_) => {
-                        let l = &flora::trees(species)[one].levels[level];
+                    Plant::Tree(_, young) => {
+                        let l = &flora::trees(species)[one].shapes(young)[level];
                         (Some(&l.wood), &l.leaves, Some(&l.twigs), species == Species::Pine)
                     }
                     Plant::Bush(evergreen) => {

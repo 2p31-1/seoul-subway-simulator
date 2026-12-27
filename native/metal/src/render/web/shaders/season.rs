@@ -2,7 +2,7 @@
 //! 값은 seoul-port의 `scene/season.rs`가 날짜로 정한다. 모두 0이면 여름의 색 그대로다.
 //!
 //! 색은 날짜가 적힌 역 사진과 눈으로 견준 어림이다.
-use super::look::swap;
+use super::{look::swap, program::LIBRARY};
 use crate::Source;
 
 /// 역 바깥의 여름 사진 174장에서 풀과 나무의 색상은 70~90도에 모인다. 붉은빛이 그보다 적은 초록만
@@ -192,8 +192,35 @@ pub fn bark(plain: Source) -> Source {
 /// 가로수의 잎가지 판(`flora.rs`의 그림).
 pub fn leaves(plain: Source) -> Source {
     let head = format!("uniform vec4 season;\nvarying vec3 vLeafSpot;\n{SPECKS}{CARD}");
-    let fragment = card(&format!("{head}{}", plain.fragment), &format!("{SUMMER}{FALL}"));
-    Source { vertex: canopy_vertex(&plain.vertex).into(), fragment: fragment.into(), ..plain }
+    let fragment = card(&format!("{head}{}", plain.fragment), &format!("{SUMMER}{FALL}{THIN}"));
+    Source { vertex: canopy_vertex(&plain.vertex).into(), fragment: glowing(&fragment).into(), ..plain }
+}
+/// 옆으로 선 판은 납작한 줄로 보이므로 잎을 솎는다. 판의 법선은 수관을 따르므로 화면에서 다시 구한다.
+const THIN: &str = "
+  {
+    vec3 flatNormal=cross(dFdx(vViewPosition),dFdy(vViewPosition));
+    float facing=abs(dot(flatNormal,vViewPosition))/max(length(flatNormal)*length(vViewPosition),1e-9);
+    diffuseColor.a*=smoothstep(.04,.30,facing);
+  }";
+
+/// 잎은 빛을 통과시킨다. 앞면만 빛을 받으면 바깥 카메라의 대비(`composite.frag`)에서 그늘 쪽이 검게 뭉갠다.
+/// 여름과 가을의 거리 사진 14장에서 잎의 밝기는 가운데 값이 25~135이고 대개 50~85다. 세기는 거기에 맞춘 어림이다.
+fn glowing(text: &str) -> String {
+    let lit = swap(
+        &LIBRARY.chunks["lights_physical_pars_fragment"],
+        "reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );",
+        "float leafSpread=mix(dotNL,saturate(.5*dot(geometryNormal,directLight.direction)+.5),.6);
+	float leafThrough=.45*pow2(saturate(-dot(geometryViewDir,directLight.direction)));
+	reflectedLight.directDiffuse+=directLight.color*diffuseBRDF*(leafSpread*vec3(1.10,1.04,.86)+leafThrough*vec3(1.35,1.25,.45));",
+    );
+    // 수관 안의 그림자는 잎 몇 장을 지난 빛이라 새까맣지 않다.
+    const SHADE: &str = "getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] )";
+    let lights = swap(&LIBRARY.chunks["lights_fragment_begin"], SHADE, &format!("mix( .22, 1., {SHADE} )"));
+    let text = swap(text, "#include <lights_physical_pars_fragment>", &lit);
+    let text = swap(&text, "#include <lights_fragment_begin>", &lights);
+    // 하늘빛은 앞뒤에서 함께 든다.
+    swap(&text, "#include <aomap_fragment>", "#include <aomap_fragment>
+	reflectedLight.indirectDiffuse*=vec3(1.62,1.50,1.15);")
 }
 const FALL: &str = "
   {
@@ -234,7 +261,7 @@ fn card(text: &str, colour: &str) -> String {
 const CARD: &str = "
 #ifdef USE_MAP
 float cardGain(float each){
-  vec2 texel=vMapUv*vec2(4096.,1536.);
+  vec2 texel=vMapUv*vec2(2048.,768.);
   return 1.+each*max(0.,log2(max(length(dFdx(texel)),length(dFdy(texel)))));
 }
 #else

@@ -22,6 +22,8 @@ const APPLE: Stack = &["Apple SD Gothic Neo", "sans-serif"];
 // OSM ways 167713999, 167719091, 168404940 and 168405060. The shuttle
 // stop_position nodes are 121.6 m apart along the line. Both fall on the
 // outside roads, with the KTX islands and the two through roads in between.
+/// How far past the middle of the hall the shuttle stops, southbound and northbound.
+pub const STOPS: [f64; 2] = [65., 56.6];
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
     pub center: f64,
@@ -30,7 +32,7 @@ pub struct Layout {
     pub end: f64,
 }
 pub fn gwangmyeong_layout(d: f64, dir: f64) -> Layout {
-    let center = d + (if dir == 1. { -65. } else { -56.6 });
+    let center = d - STOPS[usize::from(dir != 1.)];
     let tracks = PLACES.map(|x| if dir == 1. { x } else { WIDTH - x });
     Layout { center, tracks, start: center - 222.5, end: center + 222.5 }
 }

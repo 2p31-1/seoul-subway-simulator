@@ -25,6 +25,7 @@ fn digest(model: &Model, d: &Draw, signs: &SignSheet) -> u64 {
     let mut h = DefaultHasher::new();
     match &d.shape {
         Shape::Standard(g) => {
+            let g = g.whole();
             bytemuck::cast_slice::<_, u8>(&g.vertices).hash(&mut h);
             g.indices.hash(&mut h);
             format!("{:?}{:?}", g.extra, g.groups).hash(&mut h);

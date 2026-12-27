@@ -91,6 +91,9 @@ impl Land for Raised<'_> {
     fn paving(&self, x: f64, z: f64) -> f64 {
         self.land.paving(x, z)
     }
+    fn rounded_off(&self, x: f64, z: f64) -> bool {
+        self.land.rounded_off(x, z)
+    }
     fn dug_to(&self, e: &crate::scene::subway_entrances::Entry) -> Option<f64> {
         self.land.dug_to(e)
     }

@@ -122,9 +122,12 @@ fn every_korail_platform_has_arrival_boards() {
             // And some over the platform of the trains back.
             let gap = gap_at(home, at.d);
             let (out, back): (Vec<&(f64, f64)>, Vec<&(f64, f64)>) = hung.iter().partition(|h| h.1.abs() <= (h.1 - gap).abs());
+            // With a third road the platform back lies beyond the road back. What hangs over the
+            // island between the two roads out is not one of its boards.
+            let beyond = at.siding.as_deref() != Some("beside") || hung.iter().any(|h| h.1 > gap);
             // One road serves both ways at Jipyeong, Cheongnyangni and Kwangwoon University.
             let one_road = gap.abs() < 1.;
-            if out.is_empty() || back.is_empty() && !one_road || layout == "island" && !single && pairs == 0 {
+            if out.is_empty() || back.is_empty() && !one_road || !beyond || layout == "island" && !single && pairs == 0 {
                 let (out, back) = (out.len(), back.len());
                 bad.push(format!("{} {} {}: {out} boards out, {back} back, {pairs} pairs", line.code, st.stop.code, st.stop.name));
             }

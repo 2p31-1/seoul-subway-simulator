@@ -6,6 +6,7 @@
 //! 영등포에 도착한 광명셔틀의 자리는 추정이다. docs/rail-map.md 참고.
 use crate::course::{Course, TrackStop};
 use crate::js;
+use crate::scene::way::gap_at;
 use super::trunk::on_trunk;
 
 /// 같은 이름의 역이 줄기에서 이보다 멀면 같은 승강장이 아니다.
@@ -32,9 +33,11 @@ pub fn berth(c: &Course, down: &mut [TrackStop], up: &mut [TrackStop]) {
         if !shuttle && on.joins(there) != [true; 2] {
             continue;
         }
-        // 하행은 거리가 느는 쪽이 앞이고, 상행은 주는 쪽이 앞이다.
-        let (apart, slack) = (there.d - at, host.half_train - c.half_train);
-        let there_and_back = [apart + there.ahead[0] + slack, apart + there.ahead[1] - slack];
+        // 하행은 거리가 느는 쪽이 앞이고, 상행은 주는 쪽이 앞이다. 긴 열차의 자리까지는 이 열차가 달리는 선로의
+        // 길이로 잰다. 굽은 구로에서 9번 선로는 기준 거리 63 m마다 0.7 m 길다.
+        let (long_d, slack) = (stop.d + there.d - at, host.half_train - c.half_train);
+        let [apart, apart_back] = [false, true].map(|up| rails(c, stop.d, long_d, up));
+        let there_and_back = [apart + there.ahead[0] + slack, apart_back + there.ahead[1] - slack];
         let [out, mut back] = there_and_back;
         // 영등포 5번처럼 한 선로에서 돌아가면 나갈 자리에 그대로 들어온다. 추정.
         if shuttle && on.single(there) {
@@ -44,4 +47,12 @@ pub fn berth(c: &Course, down: &mut [TrackStop], up: &mut [TrackStop]) {
         let turned = &mut up[last - k];
         (turned.bank, turned.ahead) = (Some(long), [-back, -out]);
     }
+}
+/// 하행이나 상행의 레일을 따라 기준 거리 `a`에서 `b`까지. 뒤로 가면 음수다.
+fn rails(c: &Course, a: f64, b: f64, up: bool) -> f64 {
+    let at = |d: f64| c.place(d, if up { gap_at(c, d) * c.layout_sign(d) } else { 0. }, 0.);
+    let count = js::abs(b - a).ceil().max(1.);
+    let points: Vec<_> = (0..=count as usize).map(|i| at(a + (b - a) * i as f64 / count)).collect();
+    let length: f64 = points.windows(2).map(|p| js::hypot(&[p[1].x - p[0].x, p[1].z - p[0].z])).sum();
+    if b < a { -length } else { length }
 }

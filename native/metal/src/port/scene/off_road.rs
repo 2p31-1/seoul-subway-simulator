@@ -604,25 +604,59 @@ mod tests {
     fn nothing_grows_in_a_road_on_the_other_lines() {
         check_plants(&rest());
     }
-    /// Singil-ro ends north of the railway on the map, 14 m wide. What stands past that end is
-    /// not on it, and where the next piece begins the road goes on. At Sinchon the last piece
-    /// goes straight on from the one before it.
+    /// A road that nothing joins is cut square: what stands past its end is not on it. The map says
+    /// which roads end so, since the ways below the tracks are filled in as they are found.
     #[test]
     fn a_road_that_ends_at_the_railway_is_cut_square() {
         if WEB_LOOK {
             return;
         }
+        /// How near the railway the roads are looked at.
+        const NEAR: f64 = 400.;
         let c = courses("K1", 1.).remove(0);
         let land = SeoulLand::new(&c, &MAPS, &Arc::new(Clearance::new(&c)));
-        let on = |x: f64, z: f64| drawn_at(&land, [x, z], [-1000., 1000.], 0.);
-        assert!(on(-5802.2, 5429.), "the road before its end");
-        for past in [1., 3., 6.] {
-            assert!(!on(-5802., 5431. + past), "{past} m past the end");
+        let on = |[x, z]: [f64; 2]| drawn_at(&land, [x, z], [-1000., 1000.], 0.);
+        let around = |[x, z]: [f64; 2]| {
+            let cells = |q: f64| ((q - 60.) / 250.).floor() as i32..=((q + 60.) / 250.).floor() as i32;
+            cells(x).flat_map(move |i| cells(z).map(move |j| (i, j))).flat_map(|cell| land.roads.corrected(cell)).collect::<Vec<_>>()
+        };
+        let track: Vec<_> = js::upto(0., c.length, 100.).map(|d| c.place(d, 0., 0.)).collect();
+        let near = |x: f64, z: f64| track.iter().any(|p| (p.x - x).hypot(p.z - z) < NEAR);
+        let (mut ends, mut wrong) = (0, vec![]);
+        for id in land.roads.cells().flat_map(|cell| land.roads.corrected(cell)) {
+            let r = &land.roads[id];
+            let length = r.length();
+            if r.width < 6. || r.bridge || r.is_campus() || length < 8. || !near(r.x, r.z) {
+                continue;
+            }
+            for (end, from) in [([r.u, r.v], [r.x, r.z]), ([r.x, r.z], [r.u, r.v])] {
+                let ahead = |by: f64| [0, 1].map(|i| end[i] + (end[i] - from[i]) / length * by);
+                // Clear of every other road for as far as the points below go.
+                let joined = around(end).into_iter().filter(|other| *other != id).any(|other| {
+                    let o = &land.roads[other];
+                    let (dx, dz) = (o.u - o.x, o.v - o.z);
+                    let t = ((end[0] - o.x) * dx + (end[1] - o.z) * dz) / js::max(dx * dx + dz * dz, 1e-9);
+                    let t = t.clamp(0., 1.);
+                    (end[0] - o.x - dx * t).hypot(end[1] - o.z - dz * t) < o.width / 2. + 10.
+                });
+                // Roads on decks and those that are not drawn do not count here either.
+                if joined || !on(ahead(-1.)) {
+                    continue;
+                }
+                ends += 1;
+                let cut = asphalt_past(r);
+                for past in [cut + 0.5, cut + 2., 6.] {
+                    if on(ahead(past)) {
+                        wrong.push(format!("{end:.0?}, {} m wide: {past:.1} m past the end", r.width));
+                    }
+                }
+            }
         }
-        for past in [1., 3.] {
-            assert!(on(-5805., 5395. - past), "{past} m past the joint");
-        }
-        assert!(!on(-3325., 685.4) && on(-3325., 681.), "the road to the railway at Sinchon");
+        println!("{ends} ends");
+        assert!(ends > 10, "{ends} ends");
+        assert!(wrong.is_empty(), "{}\n{}", wrong.len(), wrong.join("\n"));
+        // Singil-ro goes on below the railway from where the street ends on the map.
+        assert!([1., 3., 6.].iter().all(|past| on([-5802., 5431. + past])), "the way below the railway at Singil");
     }
     /// The fence leaves out a road at its own level and passes over one that lies deeper.
     #[test]

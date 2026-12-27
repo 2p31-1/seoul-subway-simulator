@@ -395,25 +395,60 @@ fn joined(land: &(impl Land + ?Sized), e: &Entry, high: f64, y: f64) -> (Option<
     (to_street, beside)
 }
 /// 옆 보도로 나가는 길의 양옆을 둘레의 바닥까지 비탈로 메운다. `line`은 길을 따라 적은 자리와 입구 쪽, 바깥쪽 가장자리의
-/// 높이다. 사진의 출구 둘레에는 이런 턱이 없다. 비탈의 길이는 추정이고, 높은 턱은 벽으로 남긴다. 입구 앞에 계단이 있으면
-/// (`stepped`) 앞쪽은 메우지 않는다. 비탈이 계단의 모서리를 덮는다(신방화 3, 이수 10).
-pub(super) fn shoulders(line: &[[f64; 3]], ground: &dyn Fn(f64, f64) -> f64, front: f64, stepped: bool) -> Vec<[[f64; 3]; 4]> {
+/// 높이다. 사진의 출구 둘레에는 이런 턱이 없다. 비탈의 길이는 추정이고, 높은 턱은 벽으로 남긴다.
+///
+/// 바깥쪽은 `before`의 자리(입구의 가운데에서 잼)부터 메우고, 거기서는 비탈의 길이가 그 앞의 계단이나 앞바닥과 같다.
+/// 더 가까이서 시작하면 비탈이 계단의 모서리를 덮고(신방화 3, 이수 10), 아예 메우지 않으면 계단 옆부터 보도까지 턱이
+/// 남으며(잠실새내 7, 서울대입구 2), 길이가 다르면 비탈의 옆이 앞바닥 위에 뜬다(강남 1). `closed`이면 길이 보도에 닿기
+/// 전에 계단으로 바뀌므로, 비탈도 그 끝에서 짧아진다.
+pub(super) fn shoulders(line: &[[f64; 3]], ground: &dyn Fn(f64, f64) -> f64, front: f64, before: [f64; 2], closed: bool) -> Vec<[[f64; 3]; 4]> {
     const HIGH: f64 = 0.8;
+    /// 바닥의 굽은 곳을 따라가도록 비탈을 이 길이로 나눈다.
+    const LONG: f64 = 0.6;
+    let (Some(first), Some(last)) = (line.first(), line.last()) else { return vec![] };
+    let side = js::sign(last[0] - first[0]);
     let mut out = vec![];
-    for (v, way, k) in [(front, 1., 1), (front - LANDING, -1., 2)].into_iter().take(if stepped { 1 } else { 2 }) {
+    for (v, way, k) in [(front, 1., 1), (front - LANDING, -1., 2)] {
+        let from = if way < 0. { js::max(before[0], first[0] * side) } else { first[0] * side };
+        let mut places: Vec<[f64; 3]> = vec![];
+        for w in line.windows(2) {
+            let (a, b) = (w[0][0] * side, w[1][0] * side);
+            if b <= from + 0.05 || b - a < 1e-6 {
+                continue;
+            }
+            let start = js::max(a, from);
+            let n = js::max(1., js::ceil((b - start) / LONG));
+            places.extend(js::range_to(0., n).map(|i| (start + (b - start) * i / n - a) / (b - a)).map(|t| [0, 1, 2].map(|m| w[0][m] + (w[1][m] - w[0][m]) * t)));
+        }
+        places.dedup_by(|a, b| js::abs(a[0] - b[0]) < 1e-6);
         let drop = |p: &[f64; 3]| p[k] - ground(p[0], v);
         let foot = |p: &[f64; 3]| {
-            let v = v + way * js::max(0.3, js::min(2.4, drop(p) * 5.));
+            let mut run = js::max(0.3, js::min(2.4, drop(p) * 5.));
+            if way < 0. {
+                run = mix(before[1], run, js::min(1., p[0] * side - from));
+            }
+            if closed {
+                run = js::min(run, 0.3 + (last[0] - p[0]) * side * 2.);
+            }
+            let v = v + way * run;
             [p[0], ground(p[0], v) + 0.03, v]
         };
-        for w in line.windows(2) {
+        for w in places.windows(2) {
             let most = js::max(drop(&w[0]), drop(&w[1]));
-            if js::abs(w[1][0] - w[0][0]) > 0.05 && most > 0.1 && most < HIGH {
+            if js::abs(w[1][0] - w[0][0]) > 0.05 && most > 0.03 && most < HIGH {
                 out.push([[w[0][0], w[0][k], v], [w[1][0], w[1][k], v], foot(&w[1]), foot(&w[0])]);
             }
         }
     }
     out
+}
+/// 옆 보도로 나가는 길의 바깥쪽 비탈이 시작하는 자리와 거기서의 길이. 입구 앞의 계단이나 앞바닥에 맞춘다.
+pub(super) fn shoulder_start(e: &Entry, floor: &ExitFloor) -> [f64; 2] {
+    if floor.steps > 0. {
+        let steps = mouth_steps(e, floor.steps, floor.apron.brink, 0.);
+        return [steps.half + 0.02, js::max(0.3, steps.long)];
+    }
+    [e.width / 2., floor.apron.out[2]]
 }
 /// 발자국 안의 보도가 출구를 덮는 높이.
 fn covered(land: &(impl Land + ?Sized), e: &Entry, high: f64, dug: bool) -> Option<f64> {
@@ -831,8 +866,9 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             };
             // The faces of the paving look away from it, on either hand.
             let edge_of = |near: bool, from: Vector3, to: Vector3| if (side > 0.) == near { hem(to, from) } else { hem(from, to) };
-            let slopes = |line: &[[f64; 3]]| {
-                for q in shoulders(line, &|u, v| ground(u, v) - y, front, stepped) {
+            let before = shoulder_start(e, &floor);
+            let slopes = |line: &[[f64; 3]], closed: bool| {
+                for q in shoulders(line, &|u, v| ground(u, v) - y, front, before, closed) {
                     pave(b, tone, q.map(|[u, h, v]| point(u, h, v)));
                 }
             };
@@ -844,7 +880,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                     pave(b, tone, [foot[0][0], foot[0][1], foot[1][1], foot[1][0]]);
                     edge_of(true, foot[0][0], foot[0][1]);
                     edge_of(false, foot[1][0], foot[1][1]);
-                    slopes(&[[edge, 0.008, 0.008], [flat, 0.008, 0.008]]);
+                    slopes(&[[edge, 0.008, 0.008], [flat, 0.008, 0.008]], true);
                 }
                 // A cheek on either side closes the steps, with a rail where they are many.
                 let nose = |t: f64| js::min(rise * t + js::max(rise, 0.) / flight, js::max(rise, 0.)) + 0.06;
@@ -901,11 +937,11 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 edge_of(false, far[0], far[1]);
                 let last = [out, level(front), level(brink)];
                 if (start - edge) * side > 0.05 {
-                    slopes(&[[edge, 0.008, 0.008], [start, 0.008, 0.008], last]);
+                    slopes(&[[edge, 0.008, 0.008], [start, 0.008, 0.008], last], false);
                 } else {
                     // The ramp begins on the landing, so it is part of the way up at the edge.
                     let t = (edge - start) / (out - start);
-                    slopes(&[[edge, mix(0.008, last[1], t), mix(0.008, last[2], t)], last]);
+                    slopes(&[[edge, mix(0.008, last[1], t), mix(0.008, last[2], t)], last], false);
                 }
                 if start * side > 0.15 {
                     strip([side * 0.15, 0.026, middle], [start, 0.026, middle], [0., 1.]);
@@ -924,6 +960,10 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         }
         for piece in if court { vec![] } else { floor.pieces() } {
             let corners = floor.world(piece.corners);
+            // 둥근 모퉁이의 차도까지 나오지 않는다. 그 안쪽은 모퉁이의 보도가 덮는다(청구 3번).
+            if corners.iter().any(|p| land.rounded_off(p.x, p.z)) {
+                continue;
+            }
             pave(b, tone, corners);
             // Where it stands above the land there is a side to it.
             let [.., near, far] = corners;

@@ -7,14 +7,16 @@ use super::geometry::{Batch, P, Sweep, random};
 use super::mapped_roads::mapped_axes;
 use super::open_bank::parting_at;
 use super::platform_bed::{TOP, UNDER, across, lay, roads};
-use super::rail_ground::bank_surface;
 use super::stations::neighbour::{Neighbour, neighbour_roads};
 use super::turnout::platform_end;
 use super::verge::grass_clump;
 use super::way::interval;
 use crate::course::Course;
 use crate::js;
-use crate::material::Mat;
+use crate::lines::{mix, smoothstep};
+use crate::material::{Mat, Material, mat};
+use crate::texture::{Filter, Format, Texture};
+use std::sync::{Arc, LazyLock};
 
 /// 이보다 멀면 저마다의 노반으로 본다(추정).
 const WIDEST: f64 = 15.;
@@ -23,9 +25,55 @@ const SHOULDER: f64 = 3.1;
 const SOIL: f64 = -0.32;
 /// 홈통을 두는 가장 좁은 틈.
 const CHANNEL: f64 = 7.6;
-/// 비탈의 짧은 풀 그림을 영상의 마른 갈색으로 물들인다. 같은 화면의 자갈과 견준 색의 비를 영상(xd6NO3G6Lh8
-/// 1380초)에 맞췄다. 붉은 기가 녹색보다 많아 계절의 풀색은 입지 않는다.
-const DRY: u32 = 0xe7b7f3;
+/// 마른 흙의 색(sRGB)과 얼룩의 세기. 영상(xd6NO3G6Lh8 1380초)의 흙은 붉은빛과 녹색의 비가 1.26~1.39, 푸른빛과
+/// 녹색의 비가 0.68~0.70이고, 밝기는 자갈의 0.6~0.9다(빛의 세기로 잼). 앱의 햇빛이 더하는 붉은 기를 뺐다.
+/// 풀 그림에 색을 입히면 마른 풀 얼룩이 분홍으로 떠서 그림을 따로 둔다. 얼룩의 세기는 추정이다.
+const EARTH: [f64; 3] = [89., 83., 69.];
+const PATCHES: f64 = 20.;
+const GRAIN: f64 = 40.;
+const SIZE: usize = 256;
+pub(super) const DRY_SOIL: Mat = mat("dry-soil");
+fn soil_texels() -> Vec<u8> {
+    let rng = random(9241.);
+    let octave = |cells: usize| {
+        let values: Vec<f64> = (0..cells * cells).map(|_| rng.next() - 0.5).collect();
+        move |col: usize, row: usize| {
+            let at = |x: usize, y: usize| values[(y % cells) * cells + x % cells];
+            let (u, v) = ((col * cells) as f64 / SIZE as f64, (row * cells) as f64 / SIZE as f64);
+            let (x, y) = (js::floor(u), js::floor(v));
+            let (f, g) = (smoothstep(0., 1., u - x), smoothstep(0., 1., v - y));
+            let (x, y) = (x as usize, y as usize);
+            mix(mix(at(x, y), at(x + 1, y), f), mix(at(x, y + 1), at(x + 1, y + 1), f), g)
+        }
+    };
+    let (broad, fine) = (octave(5), octave(37));
+    let mut texels = Vec::with_capacity(SIZE * SIZE * 4);
+    for row in 0..SIZE {
+        for col in 0..SIZE {
+            // 세 색을 같은 비로 밝히고 어둡게 해, 어느 얼룩에서도 빛깔이 같다.
+            let light = 1. + (PATCHES * (broad(col, row) + 0.6 * fine(col, row)) + GRAIN * (rng.next() - 0.5)) / EARTH[1];
+            texels.extend(EARTH.map(|v| js::to_int32(v * light) as u8));
+            texels.push(255);
+        }
+    }
+    texels
+}
+static SOIL_LOOK: LazyLock<Material> = LazyLock::new(|| {
+    let map = Texture {
+        srgb: true,
+        mipmaps: true,
+        min: Filter::LinearMipLinear,
+        mag: Filter::Linear,
+        ..Texture::pixels(soil_texels(), SIZE as u32, SIZE as u32, Format::Rgba8).repeating()
+    };
+    Material { map: Some(Arc::new(map)), roughness: 1., ..Material::standard() }
+});
+fn dry_soil(b: &Batch) -> Mat {
+    if !b.kit.has(DRY_SOIL) {
+        b.kit.set("dry-soil", SOIL_LOOK.clone());
+    }
+    DRY_SOIL
+}
 /// 분기기에서는 간격이 빨리 좁아진다. 긴 칸을 통째로 재면 좁은 끝 때문에 넓은 쪽까지 비므로 나누어 깐다.
 const STEP: f64 = 4.;
 
@@ -126,7 +174,7 @@ fn soil(b: &Batch, a: f64, z: f64, [i, j]: [usize; 2], near: &[Neighbour]) {
     // 무늬는 늘이기 전의 너비로 깔린다.
     let own = room(mid) / 2.;
     let form = Sweep { shift: Some(&centre), stretch: Some(&|d| room(d) / 2. / own), height: Some(&lift), ..Sweep::default() };
-    b.sweep_with(bank_surface(b), a, z, &[P(-own, SOIL), P(own, SOIL)], DRY, 9., 2., form);
+    b.sweep_with(dry_soil(b), a, z, &[P(-own, SOIL), P(own, SOIL)], 0xffffff, 4., 2., form);
     let rng = random(js::round(a * 13.) + i as f64 * 7. + j as f64 * 31.);
     interval(
         a,
@@ -158,6 +206,15 @@ fn soil(b: &Batch, a: f64, z: f64, [i, j]: [usize; 2], near: &[Neighbour]) {
 mod tests {
     use super::*;
     use crate::seoul::network::Database;
+
+    /// 흙의 어느 얼룩도 붉게 뜨지 않는다. 밝은 점과 어두운 점의 빛깔이 같다.
+    #[test]
+    fn the_dry_soil_has_one_hue() {
+        for t in soil_texels().chunks_exact(4) {
+            let [r, g, b] = [t[0], t[1], t[2]].map(f64::from);
+            assert!((1.03..1.12).contains(&(r / g)) && (0.79..0.87).contains(&(b / g)), "{t:?}");
+        }
+    }
 
     /// 슬래브(양쪽 2.52 m)가 서로 닿지 않게 벌어진 본선과 부본선 사이에는 자갈이 있다.
     #[test]

@@ -1,7 +1,7 @@
 //! AVSpeechSynthesizer on macOS and iOS. It writes to memory and plays
 //! nothing itself, except for `aloud`.
 use crate::audio::apple::{
-    Id, NsString, class, default_speech_rate, msg, on_main, pool, string,
+    Id, NsString, class, contain, default_speech_rate, msg, on_main, pool, string,
 };
 use seoul_port::seoul::announcement::Language;
 use std::{
@@ -667,11 +667,18 @@ unsafe extern "C" {
 
 /// One AVAudioPCMBuffer of a line. An empty one ends it.
 unsafe extern "C" fn receive(block: *const Block, buffer: Id) {
+    // SAFETY: as in `take`.
+    let serial = unsafe { (*block).serial };
+    if !contain(|| unsafe { take(serial, buffer) }) {
+        finish(serial);
+    }
+}
+
+unsafe fn take(serial: u64, buffer: Id) {
     // SAFETY: called by the synthesizer with our copied block and a live
     // buffer. Channel 0 holds frameLength samples `stride` apart, in the one
     // of three formats whose pointer is not null.
     unsafe {
-        let serial = (*block).serial;
         let frames = if buffer.is_null() {
             0
         } else {

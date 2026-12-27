@@ -254,3 +254,38 @@ fn nothing_stands_on_a_rail_of_the_shared_lines() {
     }
     assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
 }
+
+/// 상봉의 간선 섬은 본선의 옆 선로 바로 뒤에 있다. 그 선로를 비킨 전주가 승강장의 노란 띠 위에 섰다.
+#[test]
+fn no_mast_stands_on_the_mainline_island_at_sangbong() {
+    use super::clearance::Stretch;
+    use seoul_port::material::Surfaces;
+    use seoul_port::scene::stations::mainline_islands::on_mainline_island;
+    use seoul_port::scene::way::track_section;
+    let kit = Surfaces::open();
+    let mut found = vec![];
+    for (key, dir) in [("Kc", 1.), ("Kc", -1.), ("Kf", 1.), ("Kf", -1.)] {
+        let c = super::land(key, dir).0;
+        let st = c.stations.iter().find(|s| &*s.stop.name == "상봉" && !s.absent).unwrap();
+        let mut seen = 0;
+        for i in ((st.d - 420.).max(0.) / 60.) as usize..((st.d + 420.).min(c.length) / 60.) as usize {
+            let (a, z) = (i as f64 * 60., (i + 1) as f64 * 60.);
+            let part = Stretch::new(&track_section(&c, &kit, a, z).model, &c, a, z);
+            for p in &part.pieces {
+                // 전주의 몸통: 승강장의 바닥보다 높고 지붕보다 낮다.
+                let [d, x, y] = [0, 1, 2].map(|k| p.at.iter().map(|q| q[k]).sum::<f64>() / 3.);
+                if !(1. ..4.).contains(&y) {
+                    continue;
+                }
+                seen += 1;
+                let q = c.place(d, x * c.layout_sign(d), 0.);
+                if on_mainline_island(q.x, q.z, 0.) {
+                    found.push(format!("{key} {dir:+}: {:+.0} m, 옆 {x:+.2} m [{:.1}, {:.1}] {:?}", (d - st.d) * c.dir, q.x, q.z, p.material));
+                }
+            }
+        }
+        println!("{key} {dir:+}: 면 {seen}개를 봄");
+        assert!(seen > 0);
+    }
+    assert!(found.is_empty(), "{}곳\n{}", found.len(), found[..found.len().min(20)].join("\n"));
+}
