@@ -21,7 +21,7 @@ use crate::course::Course;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::seoul::map::l1::open_roads;
-use crate::seoul::map::own_decks;
+use crate::seoul::map::{dives, own_decks};
 
 /// A wall of the tables comes from films and photographs, the height of the land here is an
 /// estimate. Where both would stand within a metre, the plain wall leaves the place to the other
@@ -109,7 +109,8 @@ fn on_bridge(c: &Course, i: f64) -> bool {
 fn held(c: &Course, i: f64, bed: usize, side: f64) -> bool {
     let d = middle(i);
     let apart = own_decks(c, d);
-    (bed == 0 || apart)
+    // 병점 남쪽에서 내려가는 서동탄 상행은 제 옹벽(byeongjeom_dive.rs) 사이를 달린다. 여기서 세우면 하행의 높이에 뜬다.
+    (bed == 0 || apart && !dives(c, d))
         && rise(c, d) > -0.8
         && !(c.line.code.starts_with("K1") && c.nearest(d).stop.code == "139")
         && holds(c, d, side, foot(c, d, bed, apart, side))
