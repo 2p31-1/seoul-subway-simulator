@@ -11,7 +11,7 @@ use super::stairwell::{STAIRWELL, stairwell_materials};
 use super::seoul_facades::SeoulBlock;
 use super::stations::chowol_hall::chowol_hall;
 use super::stations::exit_court::{exit_court, walk};
-use super::stations::exit_floor::{Apron, ExitFloor, WALKED};
+use super::stations::exit_floor::{Apron, ExitFloor};
 use super::stations::lean_exits::lean_roof;
 use super::stations::shell_roof::{shell_height, shell_roof, under_shell};
 use super::stations::station_front::front_mouth;
@@ -295,7 +295,7 @@ fn lifted(land: &(impl Land + ?Sized), e: &Entry, high: f64, dug: bool) -> Optio
 /// 발자국 밖의 가까운 보도가 땅보다 이만큼까지 높으면 출구를 그 높이에 세운다. 고도 자료로는 도로와 출구의
 /// 땅이 1 m 안팎으로 비슷한데, 앱의 도로가 옆의 땅보다 3~4 m 높게 놓인 곳이 있다(강일, 금호 2, 독립문 4).
 const HIGH_STREET: f64 = 4.2;
-/// 그런 보도를 입구에서 찾는 거리. `exit_walks`의 비탈로도 못 오르게 높은 보도는 조금 더 멀리까지 찾는다(천왕 3).
+/// 그런 보도를 입구에서 찾는 거리. 천왕 3번은 보도가 조금 더 멀고, 다른 쪽으로도 걸어 나갈 길이 없다.
 const NEAR_STREET: f64 = 4.;
 const FAR_STREET: f64 = 5.5;
 /// 보도가 입구 가까이에 있으나 걸어서 오르지 못할 만큼 높은 곳. 땅 자료의 비탈 밑에 선 출구들이다(노량진 5, 사당 7).
@@ -311,8 +311,8 @@ fn beside_high_street(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Opti
     let (front, edge) = (-e.length / 2., e.width / 2.);
     let middle = front - LANDING / 2.;
     let ways = [([0., front], [0., -1.]), ([-edge, front], [0., -1.]), ([edge, front], [0., -1.]), ([-edge, middle], [-1., 0.]), ([edge, middle], [1., 0.])];
-    let found = ways.into_iter().filter_map(|(from, out)| meet(&paving, from, out, FAR_STREET).map(|[d, top]| (d, top, out)));
-    let found = found.filter(|(d, top, _)| *d <= NEAR_STREET || top - high > WALKED[1]);
+    let near = if (e.station, e.exit) == ("천왕", "3") { FAR_STREET } else { NEAR_STREET };
+    let found = ways.into_iter().filter_map(|(from, out)| meet(&paving, from, out, near).map(|[d, top]| (d, top, out)));
     let (d, top, out) = found.min_by(|a, b| a.0.total_cmp(&b.0))?;
     if !(COVER..HIGH_STREET).contains(&(top - high)) {
         return None;

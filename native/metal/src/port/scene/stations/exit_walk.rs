@@ -7,7 +7,7 @@
 //! ground between the two is paved in straight lines. How far the walk runs on
 //! past the exit, and which ones have a hedge, are estimates.
 use super::design_plaza::design_ground;
-use super::exit_floor::{ExitFloor, WALKED};
+use super::exit_floor::ExitFloor;
 use super::exit_form::{exit_form, steps_reach};
 use super::line34_squares::square_ground;
 use super::line78_town::landmark_ground;
@@ -132,7 +132,7 @@ fn way(land: &dyn Land, floor: &ExitFloor, road: Road, from: [f64; 2], out: [f64
         if top.is_finite() {
             let low = land.ground(x, z);
             // A street on a wall or in a cutting is not walked to.
-            return if (WALKED[0]..WALKED[1]).contains(&(top - low)) { Reach { far: d, top: Some(top) } } else { Reach { far: js::max(0., d - 1.5), top: None } };
+            return if (floor.walked[0]..floor.walked[1]).contains(&(top - low)) { Reach { far: d, top: Some(top) } } else { Reach { far: js::max(0., d - 1.5), top: None } };
         }
         if road(x, z, 0.3) {
             return Reach { far: js::max(0., d - 0.5), top: None };
