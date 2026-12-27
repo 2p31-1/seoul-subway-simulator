@@ -67,6 +67,7 @@ use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
 use super::wayside::road_axes;
 use super::siding_map::Span as SidingSpan;
+use super::siding_floor::draw_floors;
 use super::siding_slopes::{draw_bank, draw_end};
 use super::yard_joins::{Join, Piece, YardMap, led_on, loose_ends, yard_joins};
 use super::mapped_roads::mapped_row;
@@ -2038,6 +2039,9 @@ impl SeoulLand {
             None => {
                 for ([s, t], roof) in self.bed_parts([x, z, u, v], y, h) {
                     let ((x, z, y), (u, v, h)) = (part(s), part(t));
+                    if !WEB_LOOK && roof.is_none() {
+                        draw_floors(b, [x, z, u, v], y, h, &|x, z| self.surface.ground(x, z), &|x, z, level| self.open_to_bank(x, z, level));
+                    }
                     if !WEB_LOOK && roof.is_none() && draw_bank(b, &self.surface, [x, z, u, v], y, h, &|x, z, level| self.open_to_bank(x, z, level)) {
                         continue;
                     }
