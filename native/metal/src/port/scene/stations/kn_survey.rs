@@ -326,7 +326,7 @@ pub fn bench(b: &Batch, id: &str, [d, x, f]: [f64; 3]) -> bool {
 
 /// Where the benches stand beside the name panels.
 pub fn seats_by_names(b: &Batch, id: &str) -> bool {
-    ours(b) && matches!(id, "D06" | "D15")
+    ours(b) && matches!(id, "D06" | "D14" | "D15" | "D17")
 }
 
 /// The benches of 2011 are cream wedges that stand out of the wall, beside the

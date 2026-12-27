@@ -414,5 +414,8 @@
 {"route":"K5","ids":["548"],"pier":"#d8ccb8","pierLow":"#8a4a35"},
 {"route":"K5","ids":["P549"],"battens":"#3f78b0"},
 {"route":"K3","ids":["328"],"lift":"one","flightWidth":1.9},
-{"route":"K7","ids":["735"],"lift":true}
+{"route":"K7","ids":["735"],"lift":true},
+{"route":"K6","ids":["610"],"lift":true},
+{"route":"K6","ids":["630","635","636"],"lift":"one"},
+{"route":"K7","ids":["744"],"lift":"pair"}
 ]

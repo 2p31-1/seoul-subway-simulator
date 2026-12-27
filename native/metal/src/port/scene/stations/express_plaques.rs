@@ -536,6 +536,10 @@ fn rail_capsule(stop: Stop, blue: bool, wings: bool) -> Panel {
             text(p, &station.code, x, 68., 24., 94., c, 500);
             text(p, &station.name, x, 110., 44., 190., c, 700);
             text(p, &station.en, x, 150., 20., 180., c, 500);
+            // The boards of the Gyeonggang Line point to the next stop.
+            if blue && same(station, next) {
+                arrow(p, 768. + o * 716., 110., o, 40., WHITE);
+            }
         }
         pill(p, 335., 4., 866., 216., 108., tone);
         pill(p, 358., 27., 820., 170., 85., WHITE);

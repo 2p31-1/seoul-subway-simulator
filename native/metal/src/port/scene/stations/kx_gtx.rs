@@ -728,19 +728,28 @@ fn beside(e: &Entrance, most: f64) -> f64 {
 }
 /// Name and number on a dark or blue board, `v` the front of it.
 fn name_board(b: &Batch, e: &Entrance, s: &Site, [h, v]: [f64; 2], width: f64, ground: u32) {
+    // The blue boards of Seongnam name both lines and carry a white number.
+    let both = e.station == "성남";
+    let ground = if both { 0x24459b } else { ground };
     let paper = format!("#{ground:06x}");
     let key = print(b, &format!("GTX exit board {} {}", e.station, e.exit), 1024., 112., 1.05, |p| {
         rect(p, &paper, 0., 0., 1024., 112.);
         rect(p, "#8f3f78", 26., 26., 60., 60.);
         write(p, "A", 56., 58., 46., 50., "#fff", 700);
+        if both {
+            rect(p, "#1f8fd0", 98., 26., 92., 60.);
+            write(p, "경강", 144., 58., 38., 84., "#fff", 700);
+        }
         write(p, e.station, 440., 58., 62., 300., "#f4f3ef", 700);
         write(p, e.en, 660., 62., 26., 170., "#d6d7da", 500);
         if e.exit.is_empty() {
             write(p, "출입구", 920., 58., 42., 160., "#f4f3ef", 600);
         } else {
             write(p, "출입구", 860., 58., 28., 100., "#f4f3ef", 600);
-            rect(p, "#f0bd16", 926., 14., 84., 84.);
-            write(p, e.exit, 968., 60., 68., 74., "#26272a", 700);
+            if !both {
+                rect(p, "#f0bd16", 926., 14., 84., 84.);
+            }
+            write(p, e.exit, 968., 60., 68., 74., if both { "#fff" } else { "#26272a" }, 700);
         }
     });
     let high = width * 112. / 1024.;

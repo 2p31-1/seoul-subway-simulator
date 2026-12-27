@@ -78,6 +78,7 @@ pub fn goldline(code: &str) -> Option<Fit> {
         // Geolpo Bukbyeon: dark slats with cross lights in front of the doors.
         "G105" => Fit {
             purifier: true,
+            guide: true,
             floor: 0xc9c7c2,
             pads: true,
             wall: 0xe8e7e2,

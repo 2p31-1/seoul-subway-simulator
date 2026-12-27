@@ -1,5 +1,5 @@
 //! src/scene/stations/gtx.ts
-use super::fitout::{Between, COLUMNS, Columns, FIT, Fit, Form, Lamp, Median, Pilaster, Shaft};
+use super::fitout::{Between, COLUMNS, Columns, FIT, Fit, Form, Lamp, Median, Pairs, Pilaster, Shaft};
 use crate::material::WEB_LOOK;
 
 // GTX-A platforms. docs/seoul-gtx-platforms.md lists the photographs. The
@@ -51,9 +51,9 @@ pub fn gtx(code: &str) -> Option<Fit> {
         // Kintex: the ceiling stays white almost up to the stairs (photograph 122).
         "X102" => Fit { bands: STRIP, timber: Some((0xb39877, 8.4)), ..NORTH },
         "X103" => Fit { timber: Some((0x8c6147, 16.)), ..NORTH },
-        "X105" => Fit { bands: STRIP, ..NORTH },
+        "X105" => Fit { bands: STRIP, guide: true, ..NORTH },
         // Seoul Station: polished stone, two more rows of light over the queue.
-        "X106" => Fit { floor: 0xc4c1ba, timber: Some((0xa58d70, 8.4)), lights: &[(-2.8, Lamp::Line, 0.), (-1.2, Lamp::Cross, 2.4)], ..NORTH },
+        "X106" => Fit { floor: 0xc4c1ba, timber: Some((0xa58d70, 8.4)), row: false, lights: &[(1.2, Lamp::Along, 2.4), (-2.8, Lamp::Line, 0.), (-1.2, Lamp::Cross, 2.4)], ..NORTH },
         // Suseo: one island shared by both directions, broad pale columns.
         // Yellow soles wait before the doors (video 6_cw6XyzUj0, 0 s).
         "X108" => Fit {
@@ -71,6 +71,7 @@ pub fn gtx(code: &str) -> Option<Fit> {
             form: Some(Form::Round),
             pilaster: Pilaster::Flat(0x9c8a76),
             lights: &[(1.45, Lamp::Along, 2.4), (2.6, Lamp::Along, 2.4), (-1.9, Lamp::Along, 2.4)],
+            pairs: Some(Pairs::Plain),
             ..SOUTH
         },
         // Guseong: ribbed steel walls with taupe uprights and a rail near the top, over a black floor
@@ -93,6 +94,7 @@ pub fn gtx(code: &str) -> Option<Fit> {
         // Yellow soles wait before the doors (126, 6297, 6304, 6309).
         "X111" => Fit {
             lower: true,
+            guide: true,
             feet: !WEB_LOOK,
             floor: 0xb7b5b0,
             wall: 0xbdb5ac,

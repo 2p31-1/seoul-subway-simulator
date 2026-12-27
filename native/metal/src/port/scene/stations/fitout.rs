@@ -3266,7 +3266,7 @@ impl Room<'_> {
             }
             for o in [-1., 1.] {
                 b.box_(Mat::LIGHT, d, centre + o * 0.215, f + 1.86, 0.02, 0.7, 1.4, 0x33363a);
-                b.face(labels.name_for(o > 0.), d, centre + o * 0.235, f + 1.86, 1.34, 0.66, o * HALF, WHITE, 0.);
+                b.face(labels.name_inside(o > 0., !crate::material::WEB_LOOK), d, centre + o * 0.235, f + 1.86, 1.34, 0.66, o * HALF, WHITE, 0.);
             }
             b.face(Mat::SHADOW, d, centre, f + 0.026, 1.4, 2.4, 0., 0xffffff, -HALF);
             for o in [-1., 1.] {

@@ -1268,6 +1268,10 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     };
     let opposite = match nine {
         Some(n) => n.opposite,
+        // On the single track of the loop of Line 6 both walls point to the same next stop.
+        None if !WEB_LOOK && route == "K6" && matches!(code, "611" | "612" | "613" | "615") => {
+            m.make("reverse", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.prev.as_ref(), a.next.as_ref()))
+        }
         None => m.make("reverse", board_size, PLAIN, |a, p| a.name(p, a.direction, a.next.as_ref(), a.prev.as_ref())),
     };
     let north = st.outside && (route.starts_with("Kc") || route.starts_with("Kf"));
@@ -1280,7 +1284,9 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let hung = korail && st.outside && st.layout.as_deref() != Some("island") && (["K1", "K4", "Kc", "Kf"].iter().any(|l| route.starts_with(l)) || board_in_middle(route, code));
     // The rooms down the middle of these islands carry the boards.
     let backed = route == "K7" && matches!(code, "754" | "755");
-    let inward = (paired || hung || backed).then(|| {
+    // The board on the outer face of the totems of Gurae belongs to the same track.
+    let totems = !WEB_LOOK && route == "Km" && code == "G101";
+    let inward = (paired || hung || backed || totems).then(|| {
         [
             m.make("name-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.prev.as_ref(), a.next.as_ref())),
             m.make("reverse-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.next.as_ref(), a.prev.as_ref())),

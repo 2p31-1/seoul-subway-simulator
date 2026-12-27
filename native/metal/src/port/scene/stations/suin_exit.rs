@@ -17,6 +17,7 @@ pub fn suin(e: &Entrance) -> bool {
     matches!(
         e.station,
         "신갈"
+            | "인천"
             | "청명"
             | "영통"
             | "망포"

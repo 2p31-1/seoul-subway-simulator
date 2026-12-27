@@ -500,6 +500,12 @@ pub(super) fn pave(b: &Batch, tone: u32, [p, q, r, s]: [Vector3; 4]) {
     }
 }
 
+/// Dark pillars beside the stairs that do not replace the board on the canopy
+/// (Incheon Line 1).
+fn brow(e: &Entrance) -> bool {
+    !WEB_LOOK && matches!((e.station, e.exit), ("부평시장", "2") | ("인천시청", "4") | ("지식정보단지", "4"))
+}
+
 pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
     let Some(entries) = TILES.get(&tile) else { return };
     for &e in entries {
@@ -985,7 +991,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         }
         if let Some(pole) = kind.pole {
             let name = format!("Seoul exit {}{}", if canopy && !form.flare { "pole " } else { "" }, e.node);
-            if exit_pole(b, e, &site, pole, &name) && (!canopy || kind.bare || form.flare || super::stations::k3_survey::own_roof(e)) {
+            if exit_pole(b, e, &site, pole, &name) && !brow(e) && (!canopy || kind.bare || form.flare || super::stations::k3_survey::own_roof(e)) {
                 continue;
             }
         }

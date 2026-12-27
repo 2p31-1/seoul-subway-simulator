@@ -222,7 +222,7 @@ pub fn yangchon_station(s: &Shed) {
             let d = st.d + dir * t;
             let x = wall - k * 0.42;
             b.box_(Mat::PAINT, d, x, f + 2.42, 0.17, 0.72, 1.42, GOLD);
-            b.face(labels.name_for(k == st.side), d, x - k * 0.09, f + 2.42, 1.32, 0.64, -k * HALF, WHITE, 0.);
+            b.face(labels.name_for(k != st.side), d, x - k * 0.09, f + 2.42, 1.32, 0.64, -k * HALF, WHITE, 0.);
             for o in [-0.55, 0.55] {
                 b.box_(Mat::RUBBER, d + o, x, f + 3.45, 0.03, 1.4, 0.03, 0x2b2d2f);
             }
