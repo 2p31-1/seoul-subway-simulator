@@ -18,7 +18,7 @@ use seoul_math::{cos, sin};
 use std::collections::HashMap;
 #[cfg(test)]
 use std::f64::consts::PI;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {
@@ -92,15 +92,42 @@ pub(super) fn raw(i: usize) -> Head {
     }
     head
 }
-pub fn heads() -> &'static [Head] {
-    static HEADS: LazyLock<Vec<Head>> = LazyLock::new(|| {
-        let make = |i| {
-            let mut head = raw(i);
-            head.mark(light::head(i));
-            head
-        };
-        // On one thread: others of the pool may be waiting for this.
-        (0..faces::HEADS).map(make).collect()
+static MODELLED: Mutex<Option<Arc<Vec<Head>>>> = Mutex::new(None);
+/// Every head with its meshes, which take 42 MB. `cast` copies them into its own, and nobody
+/// needs these after `release`. Asked for again, they are made again.
+pub(super) fn modelled() -> Arc<Vec<Head>> {
+    let make = |i| {
+        let mut head = raw(i);
+        head.mark(light::head(i));
+        head
+    };
+    // On one thread: others of the pool may be waiting for this.
+    MODELLED.lock().unwrap().get_or_insert_with(|| Arc::new((0..faces::HEADS).map(make).collect())).clone()
+}
+pub(super) fn release() {
+    // What is known of them stays.
+    heads();
+    MODELLED.lock().unwrap().take();
+}
+/// A head without its meshes.
+pub struct Kind {
+    pub woman: bool,
+    pub senior: bool,
+    /// Its hair reaches the back.
+    pub long: bool,
+    sheets: Vec<Shade>,
+}
+/// Of a `Sheet`.
+struct Shade {
+    layer: Layer,
+    picture: usize,
+    mean: [f64; 3],
+}
+pub fn heads() -> &'static [Kind] {
+    static HEADS: LazyLock<Vec<Kind>> = LazyLock::new(|| {
+        let shade = |s: &Sheet| Shade { layer: s.layer, picture: s.picture, mean: s.mean };
+        let kind = |h: &Head| Kind { woman: h.woman, senior: h.senior, long: h.long(), sheets: h.sheets.iter().map(shade).collect() };
+        modelled().iter().map(kind).collect()
     });
     &HEADS
 }
@@ -289,10 +316,10 @@ pub fn meet(p: V3, ray: V3, [a, b, c]: &[V3; 3]) -> Option<f64> {
 
 impl Head {
     /// Its hair reaches the back.
-    pub fn long(&self) -> bool {
+    fn long(&self) -> bool {
         self.mesh(Layer::Hair).is_some_and(|g| g.vertices.iter().any(|v| v.position[1] < 1.3))
     }
-    fn mesh(&self, layer: Layer) -> Option<&Geometry> {
+    pub(super) fn mesh(&self, layer: Layer) -> Option<&Geometry> {
         self.sheets.iter().find(|s| s.layer == layer).map(|s| &s.mesh)
     }
     /// Makes the foot of the neck fill every collar: shoulders are drawn in to
@@ -498,11 +525,12 @@ pub struct Fit {
 }
 impl Fit {
     pub fn new(head: usize) -> Self {
-        let get = |layer| heads()[head].mesh(layer).expect("every head has skin and eyes");
+        let heads = modelled();
+        let get = |layer| heads[head].mesh(layer).expect("every head has skin and eyes");
         let eyes: Vec<V3> = get(Layer::Eyes).vertices.iter().map(|v| point(v.position)).filter(|p| p[0] > 0.).collect();
         let skin = get(Layer::Skin);
         Self {
-            woman: heads()[head].woman,
+            woman: heads[head].woman,
             eye: scale(eyes.iter().fold([0.; 3], |a, b| add(a, *b)), 1. / eyes.len() as f64),
             skin: skin.indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]].map(|i| point(skin.vertices[i as usize].position))).collect(),
         }
@@ -517,6 +545,8 @@ impl Fit {
 }
 
 /// A layer of a head with every triangle of it.
+#[cfg(test)]
 pub fn whole(head: usize, layer: Layer) -> Option<&'static Geometry> {
-    heads()[head].mesh(layer)
+    static ALL: LazyLock<Arc<Vec<Head>>> = LazyLock::new(modelled);
+    ALL[head].mesh(layer)
 }

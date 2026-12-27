@@ -55,9 +55,13 @@ static RACKS: LazyLock<Vec<Rack>> = LazyLock::new(|| {
     let pieces: Vec<_> = Piece::all().collect::<Vec<_>>().into_par_iter().map(Piece::whole).collect();
     // The thighs that bags lie on are measured on the same meshes.
     laps::prepare();
-    let layers = (0..LAYERS.len()).into_par_iter().map(|k| Rack::new(PIECES + k, LAYERS.len(), (0..portrait::heads().len()).map(|head| portrait::whole(head, LAYERS[k]))));
+    let heads = portrait::modelled();
+    let layers = (0..LAYERS.len()).into_par_iter().map(|k| Rack::new(PIECES + k, LAYERS.len(), heads.iter().map(|head| head.mesh(LAYERS[k]))));
     let [clothes, hands] = [(0, &pieces[..CLOTHES]), (CLOTHES, &pieces[CLOTHES..])].map(|(first, p)| Rack::new(first, 1, p.iter().map(|g| Some(&**g))));
-    [clothes, hands].into_iter().chain(layers.collect::<Vec<_>>()).collect()
+    let all = [clothes, hands].into_iter().chain(layers.collect::<Vec<_>>()).collect();
+    // Everything that is drawn of the heads is in these now.
+    portrait::release();
+    all
 });
 /// The slots before those of the heads.
 const WORN: usize = 0;
