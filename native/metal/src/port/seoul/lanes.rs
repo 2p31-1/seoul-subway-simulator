@@ -22,12 +22,12 @@ use std::sync::Arc;
 pub struct Lane {
     /// 기준 선형.
     pub course: Arc<Course>,
-    /// 상행 `Course`의 표본마다 `[x, z, 레일 높이, 방위각]`.
-    pub points: Samples<[f64; 4]>,
+    /// 상행 `Course`의 표본마다 x, z, 레일 높이, 방위각. 따로 두어 그 `Course`의 표본과 한 벌을 나눠 쓴다.
+    pub points: [Samples<f64>; 4],
 }
 impl std::fmt::Debug for Lane {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "Lane({} {})", self.course.line.code, self.points.len())
+        write!(f, "Lane({} {})", self.course.line.code, self.points[0].len())
     }
 }
 impl PartialEq for Lane {
@@ -302,7 +302,8 @@ fn opposite(course: Arc<Course>) -> Lane {
         let p = c.place(d, side, c.beside(d));
         [p.x, p.z, p.y, p.yaw + std::f64::consts::PI]
     };
-    let points = (0..c.samples()).map(point).collect();
+    let rows: Vec<[f64; 4]> = (0..c.samples()).map(point).collect();
+    let points = std::array::from_fn(|k| rows.iter().map(|p| p[k]).collect());
     Lane { course, points }
 }
 
@@ -355,7 +356,7 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
         let spread = spreads(&rough, up, old).into();
         rough = build(1., Track { spread: Some(spread), ..down.clone() });
     }
-    let rise: Arc<[f64]> = rises(&rough, |d| elevation(&up.profile, old(d))).into();
+    let rise: Samples<f64> = rises(&rough, |d| elevation(&up.profile, old(d))).into();
     // 두 선로를 지나는 차체가 모두 닿지 않는 승강장 끝선을 두 방향이 함께 쓴다.
     let mut shared = Track { rise: Some(rise.clone()), spread: rough.track.spread.clone(), ..down.clone() };
     // 더 긴 열차가 서는 승강장에서 짧은 열차가 서는 자리. 그 자리에서도 끝선에 닿지 않아야 한다.
@@ -376,12 +377,13 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
     }
     let lane = opposite(build(1., shared.clone()));
     let mut length = 0.;
-    let step = |(i, p): (usize, &[f64; 4])| {
-        let q = lane.points[i.saturating_sub(1)];
-        length += js::hypot(&[p[0] - q[0], p[1] - q[1]]);
+    let [x, z, ..] = &lane.points;
+    let step = |i: usize| {
+        let k = i.saturating_sub(1);
+        length += js::hypot(&[x[i] - x[k], z[i] - z[k]]);
         length
     };
-    shared.beside_run = Some(lane.points.iter().enumerate().map(step).collect());
+    shared.beside_run = Some((0..x.len()).map(step).collect());
     // 상행이 타는 역도 기준 선형에 지으므로, 그 기준 선형에서도 건너편 열차를 알아야 한다.
     // 서로를 붙잡아 지워지지 않는 고리가 되지 않게, 그 건너편은 한 겹에서 끝난다.
     let points = lane.points;
@@ -420,7 +422,7 @@ fn mirrored(up: &Track, down: &Track, lane: Lane) -> Track {
         .collect();
     let skip = (MARGIN / STEP) as usize;
     let count = (length / STEP).ceil() as usize + 1;
-    let path = lane.points[skip..skip + count].iter().enumerate().map(|(i, p)| [p[0], p[1], i as f64 * STEP]).collect();
+    let path = (0..count).map(|i| [lane.points[0][skip + i], lane.points[1][skip + i], i as f64 * STEP]).collect();
     let zones = down.zones.iter().enumerate().rev().map(|(i, z)| {
         let from = down.zones.get(i + 1).map_or(0., |next| to(next[0]));
         [from, z[1], z[2]]
