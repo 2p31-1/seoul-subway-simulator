@@ -1503,6 +1503,11 @@ pub fn beside_the_limited(c: &Course, d: f64, rapid: bool, against: bool) -> Opt
     let i = usize::from((c.dir > 0.) == against);
     if rapid { Some([quick(c, d)?[i], open_level(c, d, i)]) } else { Some(trunk_pair(c, d)[i]) }
 }
+/// 경부 본선을 달리는 서울 급행인가. 제 계통의 완행을 줄기로 삼는다.
+pub fn is_limited(c: &Course) -> bool {
+    let map = c.track.lane.as_ref().map_or(c, |lane| &*lane.course);
+    map.line.code == "K1S" && map.track.trunks.iter().any(|on| !on.one_stop() && on.course.line.code == "K1S")
+}
 /// 서울 급행처럼 줄기의 완행 선로를 벗어나 본선을 달리는 열차에서 본 맞은편 본선. 완행 선로에 있으면 None이다.
 pub fn facing_main(c: &Course, d: f64) -> Option<f64> {
     fn mains(c: &Course, d: f64) -> Option<Pair> {

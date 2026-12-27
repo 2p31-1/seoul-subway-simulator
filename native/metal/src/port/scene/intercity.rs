@@ -11,7 +11,7 @@ use super::wide_yards::suwon_main;
 use super::han::han_layout;
 use super::traffic::beside;
 use super::yongsan_north_yard::yongsan_north_pairs;
-use crate::seoul::map::l1::{facing_main, open_roads, seen, under};
+use crate::seoul::map::l1::{facing_main, is_limited, open_roads, seen, under};
 use crate::seoul::map::walled_mains;
 use super::way::{far_siding_at, gap_at, is_tube, siding_at};
 use super::yeongdeungpo::{yeongdeungpo_axis, yeongdeungpo_layout};
@@ -125,6 +125,9 @@ impl Roads {
         let down = path.forward * c.dir > 0.;
         let one = c.line.code.starts_with("K1");
         let clear = |x: f64, distance: f64| (distance >= 3.6).then_some(x);
+        // The other direction of a Seoul express has the main itself.
+        let limited = one && is_limited(c);
+        let across = |x: f64, gap: f64| if limited { f64::INFINITY } else { (x - gap).abs() };
         if path.kind == IntercityKind::Cheongchun {
             // The Gyeongchun line has two tracks for all trains. They take the
             // platform road where they call and the through road elsewhere.
@@ -149,17 +152,13 @@ impl Roads {
             let north = |c: &Course, d: f64| yongsan_north_pairs(c, d).map(|pairs| pairs[1]);
             let mains = seen(c, d, &north).or_else(|| north(c, d)).unwrap_or([han.positions[4], han.positions[5]]);
             let x = mains[usize::from(!down)];
-            // A Gyeongbu express player may be on the main pair, with the other direction of it across.
-            let across = if han.pair == 4 { f64::INFINITY } else { (x - han.gap).abs() };
-            return clear(x, x.abs().min(across).min((mains[0] - mains[1]).abs()));
+            return clear(x, x.abs().min(across(x, han.gap)).min((mains[0] - mains[1]).abs()));
         }
         let station = c.nearest(d);
         let code = station.stop.code.as_str();
         if code == "139" && one && (d - station.d).abs() < 475. {
             let x = yeongdeungpo_axis(c, station, d, down);
-            // The other direction of a Seoul express has the main itself.
-            let limited = matches!(station.platform.as_deref(), Some("5" | "8"));
-            return clear(x, if limited { x.abs() } else { x.abs().min((x - gap_at(c, d)).abs()) });
+            return clear(x, x.abs().min(across(x, gap_at(c, d))));
         }
         if c.line.code == "K1G" && station.stop.name == "광명" {
             if !path.via_gm {
@@ -221,16 +220,18 @@ impl Roads {
         if let Some(mains) = open_roads(c, d).filter(|_| one && c.line.shared) {
             let south = code.strip_prefix('P').and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n > 144);
             let x = mains[if down { 2 } else { 3 }][0];
-            // The other direction of a Seoul express has the main itself.
-            let rides = mains[if c.dir > 0. { 2 } else { 3 }][0].abs() < 1.;
-            let across = if rides { f64::INFINITY } else { (x - gap_at(c, d)).abs() };
-            return clear(x, js::min(x.abs(), across)).filter(|_| !(path.via_gm && south));
+            return clear(x, js::min(x.abs(), across(x, gap_at(c, d)))).filter(|_| !(path.via_gm && south));
         }
         // The Seoul express is on the mains itself, and the roads beside it are the local ones. The trains
         // the same way are on its own road.
         if let Some(x) = facing_main(c, d).filter(|_| one && c.line.shared) {
             let south = code.strip_prefix('P').and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n > 144);
             return clear(x, x.abs()).filter(|_| path.forward < 0. && !(path.via_gm && south));
+        }
+        // Where one trunk hands over to the next, the roads beside the express are those of its own course.
+        if limited && under(c, d).is_none() && [-40., 40.].iter().any(|o| facing_main(c, d + o).is_some()) {
+            let x = gap_at(c, d);
+            return clear(x, x.abs()).filter(|_| path.forward < 0.);
         }
         siding?;
         if one {
@@ -863,11 +864,13 @@ mod tests {
                     };
                     row.1[1] += 1;
                     let far = off(&mains[usize::from(!down)], &c, d, x);
+                    // 줄기가 바뀌는 자리에서는 완행의 선로를 모른다.
+                    let known = under(&c, d).is_some();
                     let aside = trunk_pair(&c, d).iter().map(|l| js::abs(l[0] - x)).fold(f64::INFINITY, f64::min);
                     if far < 50. {
                         row.2 = js::max(row.2, far);
                     }
-                    if (1. ..50.).contains(&far) || !c.tunnel(d) && aside < 2. {
+                    if (1. ..50.).contains(&far) || known && !c.tunnel(d) && aside < 2. {
                         row.1[4] += 1;
                         if row.1[4] % 10 != 1 {
                             continue;
