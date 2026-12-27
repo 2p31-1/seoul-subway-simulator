@@ -564,11 +564,15 @@ mod tests {
         assert_eq!(names(&n), [Some(a.0), Some(b.0), Some(c.0)]);
         assert_eq!((n.kmh, n.standing, n.arriving), (216, false, false));
         let n = Notice::new(&path, clock(b.1 - 60.), 19_000., 30.);
-        assert!(n.arriving && n.words().contains(b.0));
+        // 안내 문구는 8초마다 바뀐다. 세 장 가운데 둘이 역을 알린다.
+        let pages = |n: &Notice| [0, 1, 2].map(|page| Notice { page, ..n.clone() }.words());
+        assert!(n.arriving);
+        assert_eq!(pages(&n).map(|w| w.contains(b.0)), [true, true, false]);
         // 시각이 지나도 닿기 전이면 이번 역이 그대로다.
         assert_eq!(names(&Notice::new(&path, clock(b.1 + 90.), 19_000., 0.))[1], Some(b.0));
         let n = Notice::new(&path, clock(b.1), 20_000., 0.);
-        assert!(n.standing && names(&n)[1] == Some(b.0) && n.words().starts_with("이번 역"));
+        assert!(n.standing && names(&n)[1] == Some(b.0));
+        assert_eq!(pages(&n).map(|w| w.starts_with("이번 역")), [true, true, false]);
         assert_eq!(names(&Notice::new(&path, clock(b.1 + 30.), 20_200., 20.))[..2], [Some(b.0), Some(c.0)]);
     }
     #[test]
@@ -623,7 +627,9 @@ mod tests {
                 let near = |d: f64| c.place(d, 0., 0.);
                 let far = |d: f64| (near(d).x - car.position[0]).hypot(near(d).z - car.position[2]);
                 let d = (-300..300).map(|k| gm + k as f64).min_by(|a, b| far(*a).total_cmp(&far(*b))).unwrap();
-                println!("{t} {} dir {} 5호차: 역에서 {:.0} m, 옆으로 {:.2} m, 높이 {:.2}, 선로 {:.3} 차 {:?}", path.number, path.forward, d - gm, far(d), car.position[1] - near(d).y, c.frame(d).yaw, car.rotation);
+                let right = c.place(d, 1., 0.);
+                let side = (right.x - near(d).x) * (car.position[0] - near(d).x) + (right.z - near(d).z) * (car.position[2] - near(d).z);
+                println!("{t} {} 5호차: 역에서 {:.0} m, 오른쪽으로 {side:.2} m, 높이 {:.2}, 선로 {:.3} 차 {:?}", path.number, d - gm, car.position[1] - near(d).y, c.frame(d).yaw, car.rotation);
             }
         }
         assert!(seen > 0);
