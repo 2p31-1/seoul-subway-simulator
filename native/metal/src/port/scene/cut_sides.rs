@@ -274,6 +274,8 @@ mod tests {
         }
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
         let (mut high, mut highest) = (f64::NEG_INFINITY, String::new());
+        // 줄마다의 가장 큰 값. 어느 줄이 바뀌었는지 가린다.
+        let mut rows = std::collections::BTreeMap::new();
         for row in ROWS.iter().filter(|r| r.sides == Sides::Open) {
             for line in row.lines {
                 for c in courses(&data, line) {
@@ -289,6 +291,8 @@ mod tests {
                                 break;
                             }
                             let above = plain(d) - land_rise(&c, d);
+                            let most = rows.entry(format!("{line} {:+} {}~{}", c.dir, row.from, row.to)).or_insert(f64::NEG_INFINITY);
+                            *most = js::max(*most, above);
                             if above > high {
                                 (high, highest) = (above, format!("{line} {:+} {}~{} 끝에서 {off} m, 땅 {:.1} m", c.dir, row.from, row.to, plain(d)));
                             }
@@ -298,7 +302,7 @@ mod tests {
                 }
             }
         }
-        println!("{high:.2} m: {highest}");
+        println!("{high:.2} m: {highest}\n{rows:#.2?}");
         assert!(high > 6.0_f64, "{high}: {highest}");
     }
 

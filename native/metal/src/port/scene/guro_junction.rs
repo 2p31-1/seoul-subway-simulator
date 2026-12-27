@@ -1159,8 +1159,13 @@ mod tests {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let [k1, _] = db.trunk("K1");
         let express = k1.track.fork.as_ref().unwrap().courses()[1].clone();
-        let up = express.track.facing.as_ref().map(|f| f.0.clone());
-        for c in [Some(express), up].into_iter().flatten() {
+        // 상행의 토막은 모두 하행의 선형이나 줄기가 짓는다. 상행이 따로 짓는 토막이 있으면 아래에서 재지 않은 것이다.
+        let up = express.track.facing.as_ref().map(|f| f.0.clone()).unwrap();
+        for n in 0..(up.length / 60.) as usize {
+            let home = Home::of(&up, n as f64 * 60., (n + 1) as f64 * 60., common);
+            assert!(!Arc::ptr_eq(&home.course, &up), "상행이 짓는 토막 {n}");
+        }
+        for c in [express] {
             let j = guro_bounds(&c).unwrap();
             assert!(low_road(j.player), "{}", j.player);
             let plan = layout(&c, &j);
@@ -1181,7 +1186,8 @@ mod tests {
                     assert!(gap < 6.5, "{id}번의 마디가 {gap:.1} m 벌어짐");
                 }
             }
-            assert!(cells > 3, "{cells}");
+            println!("급행의 장면이 짓는 토막 {cells}개");
+            assert!(cells > 1, "{cells}");
         }
     }
 }

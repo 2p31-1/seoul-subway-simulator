@@ -14,13 +14,43 @@ const STEEP: f64 = 0.25;
 /// 레일 머리의 폭보다 넉넉히 넓은 옆 이동.
 const ASIDE: f64 = 0.3;
 
+/// 텅레일의 끝보다 크게 꺾인 레일. 분기기의 텅레일은 1/20보다 완만하게 벌어진다. 추정.
+const KINK: f64 = 0.12;
+
+/// 이 면의 두 끝에 닿은 다른 레일과 이룬 꺾임 가운데 큰 것. 입체로 건너는 선로는 비스듬해도 앞뒤가 매끈하게 이어진다.
+/// 닿은 것이 없는 끝은 토막의 끝이거나 땅에 묻힌 것이라 세지 않는다.
+fn kink(at: &[[f64; 3]; 3], rails: &[[[f64; 3]; 3]]) -> f64 {
+    let ((a, z), (l, r)) = (extent(at, 0), extent(at, 1));
+    // 가장 긴 두 변의 하나가 레일의 방향이다.
+    let way = |p: &[[f64; 3]; 3]| {
+        let sides = [(0, 1), (1, 2), (2, 0)].map(|(i, j)| (p[j][0] - p[i][0], p[j][1] - p[i][1]));
+        let long = sides.into_iter().max_by(|a, b| a.0.hypot(a.1).total_cmp(&b.0.hypot(b.1))).unwrap();
+        (long.1 / long.0).atan()
+    };
+    let own = way(at);
+    let ends = [a, z].map(|d| {
+        let x = at.iter().min_by(|p, q| (p[0] - d).abs().total_cmp(&(q[0] - d).abs())).unwrap()[1];
+        let touching = rails.iter().filter(|q| {
+            let ((b, y), (m, s)) = (extent(*q, 0), extent(*q, 1));
+            // 같은 면의 다른 삼각형은 두 끝이 같다.
+            let same = (b - a).abs() < 0.05 && (y - z).abs() < 0.05 && (m - l).abs() < 0.2 && (s - r).abs() < 0.2;
+            !same && y - b > 0.5 && q.iter().any(|p| (p[0] - d).abs() < 0.2 && (p[1] - x).abs() < 0.2)
+        });
+        touching.map(|q| (way(q) - own).abs()).fold(f64::INFINITY, f64::min)
+    });
+    ends.into_iter().filter(|k| k.is_finite()).fold(0., f64::max)
+}
 /// 가로지른 레일: 거리와 좌우의 두 끝.
 fn jumps(built: &Stretch) -> Vec<[f64; 4]> {
     let mut out: Vec<[f64; 4]> = vec![];
+    let rails: Vec<_> = built.pieces.iter().filter(|p| p.material == Mat::CHROME).map(|p| p.at).collect();
     for p in built.pieces.iter().filter(|p| p.material == Mat::CHROME) {
         let ((a, z), (l, r), (low, high)) = (extent(&p.at, 0), extent(&p.at, 1), extent(&p.at, 2));
         // 세운 거울이나 표지의 면은 레일이 아니다.
         if r - l < ASIDE || r - l < STEEP * (z - a) || high - low > 0.5 || l.abs().min(r.abs()) > 40. {
+            continue;
+        }
+        if kink(&p.at, &rails) < KINK {
             continue;
         }
         match out.iter_mut().find(|q| a <= q[1] + 0.5 && z >= q[0] - 0.5) {

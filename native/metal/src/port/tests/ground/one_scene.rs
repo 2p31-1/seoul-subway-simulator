@@ -115,6 +115,26 @@ impl Scene {
         });
         here.min_by(|p, q| off(p)[0].total_cmp(&off(q)[0]))
     }
+    /// 가장 가까운 다른 선로까지 옆으로, 위로 얼마인가. 선로가 없는지, 다른 자리나 높이에 있는지를 가린다.
+    fn nearest(&self, r: &Road, seen: &HashMap<(i32, i32), Vec<SideTrack>>) -> String {
+        let (i, j) = cell(r.at[0], r.at[2]);
+        let near = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b))).filter_map(|k| self.cells.get(&k)).flatten();
+        let own = near.map(|i| &self.roads[*i]).filter_map(|q| {
+            let (x, z) = (r.at[0] - q.at[0], r.at[2] - q.at[2]);
+            let (along, across) = ((x * q.head[0] + z * q.head[1]).abs(), (z * q.head[0] - x * q.head[1]).abs());
+            (along <= STEP * 0.8).then_some((across, q.at[1] - r.at[1]))
+        });
+        let mapped = seen.values().flatten().map(|t| {
+            let (dx, dz) = (t.u - t.x, t.v - t.z);
+            let f = (((r.at[0] - t.x) * dx + (r.at[2] - t.z) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+            ((t.x + dx * f - r.at[0]).hypot(t.z + dz * f - r.at[2]), t.y + (t.h - t.y) * f - r.at[1])
+        });
+        let show = |found: Option<(f64, f64)>| found.map_or("없음".into(), |(x, y)| format!("옆 {x:.1} 위 {y:+.1}"));
+        // 높이만 다른 선로를 먼저 찾는다.
+        let off = |p: &(f64, f64)| p.0 + p.1.abs() * 0.2;
+        let (own, mapped) = (own.min_by(|a, b| off(a).total_cmp(&off(b))), mapped.min_by(|a, b| off(a).total_cmp(&off(b))));
+        format!("가까운 것 {}, 배경 {}", show(own), show(mapped))
+    }
     /// 지도의 배경 선로로 놓였는가.
     fn mapped(&self, r: &Road, seen: &mut HashMap<(i32, i32), Vec<SideTrack>>) -> bool {
         let (i, j) = ((r.at[0] / 250.).floor() as i32, (r.at[2] / 250.).floor() as i32);
@@ -189,8 +209,8 @@ fn every_scene_of_line_one_lays_the_same_roads() {
                     let [a, z] = [run.first.d, run.last.d].map(|d| (d - st.d) * own.c.dir);
                     let p = run.first.at;
                     table.entry(format!("{} | {what}", other.name)).or_default().push(format!(
-                        "{} {a:+.0}~{z:+.0} m, 옆 {:+.1} m, 높이 {:.1} m [{:.0}, {:.0}]: {}에는 있음",
-                        st.stop.name, run.first.x, p[1], p[0], p[2], own.name
+                        "{} {a:+.0}~{z:+.0} m, 옆 {:+.1} m, 높이 {:.1} m [{:.0}, {:.0}]: {}에는 있음 ({})",
+                        st.stop.name, run.first.x, p[1], p[0], p[2], own.name, other.nearest(&run.first, &tracks)
                     ));
                 }
             }
