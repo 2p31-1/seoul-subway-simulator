@@ -3,6 +3,7 @@
 pub mod glsl;
 mod cars;
 mod clipped;
+mod lean;
 mod look;
 pub mod program;
 pub mod rider;

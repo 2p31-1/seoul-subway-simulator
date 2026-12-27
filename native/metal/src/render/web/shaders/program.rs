@@ -53,6 +53,7 @@ pub struct Library {
 pub static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
     let mut library: Library = serde_json::from_str(include_str!("three.json")).expect("three.js shaders");
     super::look::chunks(&mut library.chunks);
+    super::lean::chunks(&mut library.chunks);
     library
 });
 
@@ -479,6 +480,7 @@ layout(location = 0) out highp vec4 pc_fragColor;
         // 보이는 재질이 모두 새 셰이더가 되므로 유니폼으로 받는다.
         on(true, "ENVMAP_MAX_LOD web_envMapMaxLod");
     }
+    on(super::lean::fits(p), "SEOUL_LEAN");
     on(p.alpha_test, "USE_ALPHATEST");
     on(p.colors || p.instance_color, "USE_COLOR");
     on(p.opaque, "OPAQUE");
