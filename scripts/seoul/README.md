@@ -30,6 +30,7 @@ python scripts/seoul/shopfronts.py .cache/korea.osm.pbf .cache/sbiz-20260930.zip
 python scripts/seoul/powerlines.py .cache/korea.osm.pbf
 python scripts/seoul/yards.py .cache/korea.osm.pbf
 python scripts/seoul/satellite.py dem
+python scripts/seoul/towers.py
 python scripts/seoul/satellite.py
 ```
 
