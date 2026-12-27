@@ -114,7 +114,9 @@ enum Fall {
 pub fn own_roof(station: &str, exit: &str) -> bool {
     !WEB_LOOK
         && match station {
-            "상동" | "삼산체육관" | "굴포천" => true,
+            "상동" | "굴포천" => true,
+            // Exit 5 has a flat tilted roof over glass walls (42542, 44868).
+            "삼산체육관" => exit != "5",
             "부평구청" => matches!(exit, "5" | "6" | "7"),
             _ => false,
         }

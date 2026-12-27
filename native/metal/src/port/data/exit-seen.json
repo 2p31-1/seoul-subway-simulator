@@ -325,6 +325,7 @@
  "삼산체육관/2": {"pole":"black","side":"left","steps":3,"mouth":"ee"},
  "삼산체육관/3": {"side":"right","steps":2,"mouth":"ee"},
  "삼산체육관/4": {"pole":"black","side":"left","steps":3,"mouth":"ee"},
+ "삼산체육관/5": {"steps":2,"mouth":"ese","kit":"shape.wedge","roof":"slab","wall":"glass"},
  "삼성/3": {"side":"right"},
  "삼성중앙/1": {"side":"right","steps":3},
  "삼성중앙/6": {"side":"right"},
