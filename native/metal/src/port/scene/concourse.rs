@@ -1427,7 +1427,6 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Optio
     if ways.map_or(turn, |w| w.own_right != (c.dir > 0.)) {
         ends.reverse();
     }
-    let aim = ways.map_or([PI, PI], |w| w.aim);
     // At its last station GTX-A runs one way only, and not to the station itself.
     if !WEB_LOOK && route.starts_with("Ko") {
         let own = &*st.stop.name;
@@ -1439,11 +1438,15 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Optio
     }
     // Korail prints the whole beam navy, the number in a disc of the line colour.
     let rail = is_korail(line, code, st.outside);
-    // Its boards name the platforms, not the line (30864, 795). `[left, right]`.
-    let numbers = ways.filter(|_| rail).map(|w| {
+    // Its boards name the platforms, not the line (30864, 795, 31491). `[left, right]`.
+    let own_right = ways.map_or((c.dir > 0.) != turn, |w| w.own_right);
+    let numbers = (!WEB_LOOK && rail).then(|| {
         let [other, own] = platform_pair(c, st);
-        if w.own_right { [other, own] } else { [own, other] }
+        if own_right { [other, own] } else { [own, other] }
     });
+    // Straight on is up there (30868, 31351), and down on the boards of the others.
+    let ahead = if numbers.is_some() { 0. } else { PI };
+    let aim = ways.map_or([PI, PI], |w| w.aim).map(|turn| if turn == PI { ahead } else { turn });
     // The next stop and the terminus either way, as they print them there.
     let toward = |next: Option<&Platform>, last: Option<&Platform>| {
         let mut list: Vec<&str> = next.into_iter().chain(last).map(|s| &*s.stop.name).filter(|name| *name != &*st.stop.name).collect();
@@ -1454,7 +1457,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Optio
         toward(st.index.checked_sub(1).and_then(|i| c.stations.get(i)), c.stations.first()),
         toward(c.stations.get(st.index + 1), c.stations.last()),
     ];
-    if ways.is_some_and(|w| !w.own_right) {
+    if !own_right {
         names.reverse();
     }
     let plate = |p: &Pen, n: Option<u32>, x: f64| {
@@ -1555,6 +1558,10 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Optio
             write(p, "Tracks", 898., 48., 34., 130., ink, 500);
             for (i, (end, (x, s))) in ends.iter().zip([(270., -1.), (1266., 1.)]).enumerate() {
                 if let Some(numbers) = numbers {
+                    // No train leaves that way from a terminus.
+                    if names[i].is_empty() {
+                        continue;
+                    }
                     arrow(p, 768. + s * 706., 48., 32., aim[i], "#fff");
                     plate(p, numbers[i], 768. + s * 620.);
                     write(p, &names[i], 768. + s * 420., 48., 50., 290., "#fff", 700);
@@ -1587,6 +1594,10 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Optio
         for (i, (end, s)) in ends.iter().zip([-1., 1.]).enumerate() {
             let at = |u: f64| 768. + s * u;
             if let Some(numbers) = numbers {
+                // No train leaves that way from a terminus.
+                if names[i].is_empty() {
+                    continue;
+                }
                 arrow(p, at(706.), 48., 32., aim[i], "#fff");
                 plate(p, numbers[i], at(620.));
                 write(p, &names[i], at(475.), 48., 48., 200., "#fff", 700);
