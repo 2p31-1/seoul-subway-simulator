@@ -261,6 +261,36 @@ fn the_cab_is_found_as_it_was_left() {
     }
 }
 
+/// However wide the picture, its corners do not reach the wall somebody
+/// stands at in the cab.
+#[test]
+fn a_wide_picture_stays_in_front_of_the_wall() {
+    let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+    let (trip, tracks) = departure(&db, "K3", 5, 1., None, None);
+    let c = Course::new(&trip.line, trip.dir, &tracks);
+    let (_, _, b, plan) = cab_of("K3", None);
+    let sim = Motion { position: c.stations[5].d, ..Default::default() };
+    for aspect in [0.46, 1.6, 2.17, 3.6] {
+        let mut view = View::new(&c, Mode::Cab, aspect);
+        view.switch_to(&c, &Level, &sim, Mode::Cab);
+        for amount in [0., -9999., 9999.] {
+            view.zoom(&c, amount);
+            view.sit_down(&b);
+            view.settle_down(1.);
+            view.locate(&c, &Level, &b, &sim, false, |_, side| (side, 0.));
+            assert_eq!(view.eye.near, 0.035);
+            view.pace(plan.as_ref().unwrap(), &[], &b, [0.02, 0.]);
+            view.settle_down(1.);
+            view.locate(&c, &Level, &b, &sim, false, |_, side| (side, 0.));
+            // From the middle of the picture to its corner, on the plane
+            // where it begins.
+            let e = view.eye.projection().elements;
+            let far = 1_f64.hypot((1. / e[0]).hypot(1. / e[5])) * view.eye.near;
+            assert!(far < BERTH + 1e-9 && view.eye.near > 0.009, "{aspect} {amount}: {far} {}", view.eye.near);
+        }
+    }
+}
+
 #[test]
 fn steps_slide_along_seats_and_leave_people_room() {
     let (spec, [_, plan, _], [_, from, _]) = floors("K3");

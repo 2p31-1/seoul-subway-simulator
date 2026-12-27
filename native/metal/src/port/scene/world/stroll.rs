@@ -27,6 +27,8 @@ const BROW: f64 = 0.08;
 pub const HURRY: f64 = 1.8;
 /// Half of somebody who squeezes past the seat of the driver sideways.
 const SLENDER: f64 = 0.08;
+/// What is empty around the eye in the cab, whatever part of a cell it is in.
+pub const BERTH: f64 = SLENDER - CELL;
 /// Corners between two things are no place to walk about in.
 const NOOK: f64 = 0.1;
 /// Metres from the seat to where one stands up.
