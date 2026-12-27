@@ -17,9 +17,11 @@ pub fn escalator_pair(line: &str, code: &str) -> Option<Side> {
         "A072" if !WEB_LOOK => Side::Glass(0xc4d8d6),
         // Songdo, between two of the mauve columns (19384).
         "K267" if !WEB_LOOK => Side::Glass(0xa9c4c0),
+        // Seodongtan (#803). The make of the sides is an estimate.
+        "P157-1" if !WEB_LOOK => Side::Glass(0x9fb3b5),
         _ => return None,
     };
-    (matches!(line, "Kc" | "KcS") || code == "A072" && line == "Ke" || code == "K267" && line == "Kd" || code == "K117" && line.starts_with("Kf")).then_some(side)
+    (matches!(line, "Kc" | "KcS") || code == "A072" && line == "Ke" || code == "K267" && line == "Kd" || code == "K117" && line.starts_with("Kf") || code == "P157-1" && line.starts_with("K1")).then_some(side)
 }
 
 /// Middle of the escalators of Cheongna from that of the steps between them, and the outer

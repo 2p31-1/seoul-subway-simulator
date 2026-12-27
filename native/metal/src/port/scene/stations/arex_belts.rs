@@ -8,6 +8,10 @@
 //! Maseok has two is read from a dim photograph. Geomdan Oryu (#19363), Wanggil (#6147) and
 //! Geombawi (#7275) have them by the windows. Their stairs, elsewhere on the platform (#7287),
 //! are left out.
+//! On Line 1 two go down side by side at Sosa (#45765), Juan (#29165), Seryu (#7575) and
+//! Onyangoncheon (#29631) in the middle of the platform, at Cheongsan (#7491) and Tangjeong
+//! (#45431) by the wall, and at Asan (#29637) between the doors and the columns. The separate
+//! stairs of Sosa, Asan and Tangjeong are left out.
 //! Widths and distances are estimates, read against the doors and people.
 use super::moving_stairs::{Climb, Side};
 use super::sinnae_ways;
@@ -79,6 +83,19 @@ pub fn belts(c: &Course, st: &Platform) -> Option<Belts> {
         };
         return Some(Belts { lane: 0.6, half: 1.2, hood });
     }
+    if c.line.code.starts_with("K1") {
+        let hood = match &*st.stop.code {
+            // Glass (#7491, #45431, #29631).
+            "100-1" | "P173" | "P176" => Hood::None,
+            // Stone or tiles to the waist (#45765, #29165, #7575, #29637).
+            "147" => Hood::Wall(0xb9b6af),
+            "156" => Hood::Wall(0xada79f),
+            "P156" => Hood::Wall(0xcfc4c5),
+            "P172" => Hood::Wall(0xc3b3a1),
+            _ => return None,
+        };
+        return Some(Belts { lane: 0.6, half: 1.2, hood });
+    }
     if c.line.code != "Ke" {
         return None;
     }
@@ -110,13 +127,24 @@ pub fn outward(c: &Course, st: &Platform, right: bool) -> f64 {
         // Between the sign posts and the wall (#6025).
         "K263" => 0.7,
         "P122" => sinnae_ways::ASIDE,
+        // Away from the Janghang Line, on the near side of the columns (#29637).
+        "P172" => 1.6,
         _ => 0.,
     }
 }
 
-/// On the raised platforms of Incheon Line 2 the way down lies by the windows, with one broad
+/// On the raised platforms of Incheon Line 2 and at three stops of Line 1 the way down lies by the windows, with one broad
 /// passage beside the doors. From the outer edge of the platform to the middle of the opening.
-fn by_windows(c: &Course, st: &Platform) -> Option<f64> {
+pub fn by_windows(c: &Course, st: &Platform) -> Option<f64> {
+    if !WEB_LOOK && c.line.code.starts_with("K1") {
+        return match &*st.stop.code {
+            // #7491, #45431.
+            "100-1" | "P173" => Some(1.95),
+            // Stairs between the row of columns and the wall (#29673, #20624).
+            "108" => Some(1.6),
+            _ => None,
+        };
+    }
     if WEB_LOOK || c.line.code != "Kb" {
         return None;
     }
@@ -194,6 +222,18 @@ pub fn descend(b: &Batch, x: f64, f: f64, d: f64, roof: f64, labels: &Signs, Bel
         b.pole(Mat::PAINT, t, q, f + 0.006, 0.25, 0.008, 0xf4f4f0);
         b.box_(Mat::PAINT, t, q, f + 0.008, 0.07, 0.008, 0.3, BLUE);
         b.box_(Mat::PAINT, t + 0.12, q, f + 0.008, 0.2, 0.008, 0.06, BLUE);
+    }
+    if b.course.line.code.starts_with("K1") {
+        // Round signs on the floor, red before the belt that comes up, on the left of
+        // somebody who goes down (#45765, #7491, #45431, #29165).
+        for k in [-1., 1.] {
+            let ring = if k * b.layout_sign(d) > 0. { 0x2b4fa0 } else { 0xb8313a };
+            let (t, q) = (d - RUN - 0.75, x + k * lane);
+            b.pole(Mat::PAINT, t, q, f + 0.004, 0.27, 0.008, ring);
+            b.pole(Mat::PAINT, t, q, f + 0.006, 0.21, 0.008, 0xf4f4f0);
+            b.box_(Mat::PAINT, t, q, f + 0.008, 0.06, 0.008, 0.26, 0x26282b);
+            b.box_(Mat::PAINT, t + 0.1, q, f + 0.008, 0.17, 0.008, 0.05, 0x26282b);
+        }
     }
     let gate = d - RUN - 1.15;
     b.box_(Mat::PAINT, gate, x, f + 0.46, 0.15, 0.92, 0.12, 0xe9ebe9);
@@ -303,7 +343,7 @@ mod tests {
     #[test]
     fn openings_leave_a_passage_beside_the_doors() {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
-        for (line, code) in [("Ke", "A06"), ("Ke", "A07"), ("Ke", "A08"), ("Kf", "P122"), ("Kf", "P125"), ("Kf", "P130"), ("Kf", "P132"), ("Kd", "K261"), ("Kd", "K262"), ("Kd", "K263"), ("Kb", "I201"), ("Kb", "I202"), ("Kb", "I208")] {
+        for (line, code) in [("Ke", "A06"), ("Ke", "A07"), ("Ke", "A08"), ("Kf", "P122"), ("Kf", "P125"), ("Kf", "P130"), ("Kf", "P132"), ("Kd", "K261"), ("Kd", "K262"), ("Kd", "K263"), ("Kb", "I201"), ("Kb", "I202"), ("Kb", "I208"), ("K1", "100-1"), ("K1", "147"), ("K1", "156"), ("K1S", "P156"), ("K1S", "P172"), ("K1S", "P173"), ("K1S", "P176")] {
             let mut seen: Vec<[f64; 2]> = vec![];
             for dir in [1.0_f64, -1.0_f64] {
                 let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
@@ -312,7 +352,15 @@ mod tests {
                 let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
                 // The other lines have platforms of other shapes.
                 if line != "Ke" {
-                    assert!(belts(&c, st).is_some(), "{code} {dir}");
+                    let Belts { half, .. } = belts(&c, st).unwrap_or_else(|| panic!("{code} {dir}"));
+                    if line.starts_with("K1") {
+                        let wide = st.width.unwrap() / 2.0_f64;
+                        for right in [false, true] {
+                            let aside = outward(&c, st, right);
+                            assert!(wide + aside - half > 1.6_f64, "{code} {dir} {aside}");
+                            assert!(wide - aside - half > 0.4_f64, "{code} {dir} {aside}");
+                        }
+                    }
                     continue;
                 }
                 // The platform of the train is on the left in layout coordinates.
