@@ -966,6 +966,68 @@ fn nothing_covers_the_express_between_seoul_and_namyeong() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// 남영 북쪽의 건넘선을 달리는 서울 급행의 선로 가운데에서 옆의 기둥과 난간까지. 급행의 장면과, 그 급행이 옆에
+/// 보이는 1호선의 장면에서 잰다. 레일 위 0.42~3.9 m만 본다.
+#[test]
+fn the_express_has_room_beside_the_crossover_north_of_namyeong() {
+    const WIDE: f64 = 3.5;
+    let mut close = vec![];
+    for express in seoul_expresses() {
+        let ride = Ride::new(&express);
+        let scenes = [("서울 급행", express.clone(), land_of(&express))].into_iter().chain(["K1", "K1S", "K1D"].map(|key| {
+            let (c, ground) = land(key, express.dir);
+            (key, c, ground)
+        }));
+        for (name, c, ground) in scenes {
+            let inside = |z: f64| (1780. ..2000.).contains(&z);
+            let mut models: Vec<Model> = vec![];
+            for i in 0..(c.length / SECTION).ceil() as usize {
+                let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
+                let p = c.frame((a + z) / 2.);
+                if inside(p.z) && p.x.abs() < 1000. {
+                    models.push(track_section(&c, &ride.kit, a, z).model);
+                }
+            }
+            let mut cells = HashSet::new();
+            let at: Vec<f64> = (0..(express.length / SLAB) as usize).map(|i| i as f64 * SLAB).filter(|d| {
+                let p = express.frame(*d);
+                (1820. ..1960.).contains(&p.z) && p.x.abs() < 1000.
+            }).collect();
+            assert!(!at.is_empty() && !models.is_empty(), "{name}: 잴 자리가 없습니다");
+            for d in &at {
+                let p = express.frame(*d);
+                for (x, z) in [(-30., -30.), (-30., 30.), (30., -30.), (30., 30.)] {
+                    cells.insert((((p.x + x) / 250.).floor() as i32, ((p.z + z) / 250.).floor() as i32));
+                }
+            }
+            for cell in cells {
+                let b = Batch::new(&ground.course, &ride.kit, "");
+                ground.sidetracks(&b, cell);
+                models.push(b.finish());
+            }
+            let (from, to) = (at[0], at[at.len() - 1] + SLAB);
+            let things: Vec<Stretch> = models.iter().map(|m| Stretch::new(m, &express, from, to)).collect();
+            let mut least: Option<(f64, f64, Mat, [f64; 3])> = None;
+            for d in at {
+                for (material, depth, place) in things.iter().flat_map(|t| ride.sweep(t, d, WIDE, [0.; 2], [0.; 2])) {
+                    let off = WIDE - depth;
+                    if off < 2. {
+                        let _ = writeln!(std::io::stderr(), "  {name} {}: z {:.0}, 옆 {off:.2} m, 높이 {:.2} m, {material:?}", express.dir, express.frame(d).z, place[2]);
+                    }
+                    if least.as_ref().is_none_or(|l| off < l.0) {
+                        least = Some((off, express.frame(d).z, material, place));
+                    }
+                }
+            }
+            let _ = writeln!(std::io::stderr(), "{name} {}: 가장 가까운 것 {least:.2?}", express.dir);
+            if let Some((off, z, ..)) = least.filter(|l| l.0 < express.line.train.width / 2. + 0.1) {
+                close.push(format!("{name} {}: z {z:.0}에서 {off:.2} m", express.dir));
+            }
+        }
+    }
+    assert!(close.is_empty(), "{close:#?}");
+}
+
 /// 같은 자리를 다른 노선의 장면에서 본다. 거기서 배경 선로가 놓인 높이보다 땅이 높으면 안 된다.
 #[test]
 fn no_scene_covers_the_road_of_the_express_north_of_namyeong() {
