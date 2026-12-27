@@ -1502,6 +1502,7 @@ impl Room<'_> {
     fn fittings(&self, at: At, width: f64) {
         let &Self { b, fit, a, z, roof, ref flights, .. } = self;
         let [well, e, _] = flights[0];
+        let slim = super::ka_airport::slim_tubes(b, &self.st.stop.code);
         for &(row, kind, pitch) in fit.lights {
             let u = if row < 0. { width + row } else { row };
             if kind == Lamp::Spot && u < 1.7 {
@@ -1542,6 +1543,8 @@ impl Room<'_> {
                 }
                 let [w, l] = if kind == Lamp::Panel {
                     [0.58, 0.58]
+                } else if kind == Lamp::Cross && slim {
+                    [1.2, 0.09]
                 } else if kind == Lamp::Cross {
                     [1.16, 0.26]
                 } else {
@@ -2675,6 +2678,9 @@ impl Room<'_> {
             return;
         }
         for o in if js::truthy(face) { vec![-face] } else { vec![-1., 1.] } {
+            if super::ka_airport::column_sheet(b, &st.stop.code, [d, x, f], r, o) {
+                continue;
+            }
             let q = x + o * (r + (if style == Shaft::Steel { 0.06 } else { 0.03 }));
             let face = if o == -st.side { labels.pole } else { labels.far_pole };
             if let Some(plate) = labels.column.as_ref().filter(|_| !square) {
@@ -2956,6 +2962,7 @@ impl Room<'_> {
                 let width = if fit.soffit { 3.42 } else { half - 1.25 };
                 self.overhead([at(0.), at(width)], -s, &[P(0., roof), P(width, roof)], 99.);
             }
+            let slim = super::ka_airport::slim_tubes(b, &self.st.stop.code);
             for &(row, kind, pitch) in fit.lights {
                 for d in self.marks(pitch, pitch / 2.) {
                     // Rows counted from the back wall belong to side platforms only.
@@ -2969,6 +2976,8 @@ impl Room<'_> {
                     }
                     let [w, l] = if kind == Lamp::Panel {
                         [0.58, 0.58]
+                    } else if kind == Lamp::Cross && slim {
+                        [1.2, 0.09]
                     } else if kind == Lamp::Cross {
                         [1.3, 0.3]
                     } else {
@@ -3036,6 +3045,13 @@ impl Room<'_> {
             }
             if i % 2. == 0. && columns.seat.is_none() {
                 for o in [-1., 1.] {
+                    if super::ka_airport::slatted_seat(b, &self.st.stop.code) {
+                        let at = d + o * (columns.r + 1.35);
+                        if !self.in_well(at, 1.) {
+                            super::ka_airport::slatted(b, [at, centre, f]);
+                        }
+                        continue;
+                    }
                     for k in [-0.36, 0.36] {
                         if !self.in_well(d + o * (columns.r + 1.2), 0.6) {
                             self.cube(d + o * (columns.r + 1.1), centre + k);

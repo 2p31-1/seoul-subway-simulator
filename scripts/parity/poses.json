@@ -8776,6 +8776,8 @@
 {"id": "l9-door-920", "dir": 1, "route": "K9", "station": "동작", "view": "free", "spot": [-12.4, 3.6, 2.6], "yaw": -90, "pitch": -34, "fov": 60, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "동작 문 앞 바닥의 번호, 노란 줄서기 표시, 바닥 유도등: 사진 39243"},
 {"id": "l9-door-934", "dir": 1, "route": "K9", "station": "송파나루", "view": "free", "spot": [-12.4, 3.6, 2.6], "yaw": -90, "pitch": -34, "fov": 60, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "송파나루 문 앞 바닥의 번호, 노란 줄서기 표시, 바닥 유도등: 사진 39154"},
 {"id": "l9-door-924", "dir": -1, "route": "K9", "station": "사평", "view": "free", "spot": [-12.4, 3.6, 2.6], "yaw": -90, "pitch": -34, "fov": 60, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "사평 문 앞 바닥의 번호, 노란 줄서기 표시, 바닥 유도등: 사진 7378, 39220"},
-{"id": "l9-pipe-a071", "dir": 1, "route": "Ke", "station": "A071", "view": "free", "spot": [-30, 4.6, 2.75], "yaw": 8, "pitch": 0, "fov": 66, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "청라국제도시 기둥 옆의 관: 사진 18825"}
+{"id": "l9-pipe-a071", "dir": 1, "route": "Ke", "station": "A071", "view": "free", "spot": [-30, 4.6, 2.75], "yaw": 8, "pitch": 0, "fov": 66, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "청라국제도시 기둥 옆의 관: 사진 18825"},
+{"id": "l9-a11-526", "dir": -1, "route": "Ke", "station": "인천공항2터미널", "view": "free", "spot": [30, 3.4, 2.75], "yaw": 192, "pitch": 2, "fov": 60, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "2터미널의 기둥, 가로등, 의자와 문 위의 은색 판: 사진 526"},
+{"id": "l9-a10-column", "dir": 1, "route": "Ke", "station": "인천공항1터미널", "view": "free", "spot": [-24, 3.8, 2.75], "yaw": 14, "pitch": 0, "fov": 60, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "1터미널 기둥의 짙은 역명판: 사진 2216"}
 ]
 }

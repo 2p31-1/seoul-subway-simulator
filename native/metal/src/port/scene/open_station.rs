@@ -359,7 +359,8 @@ pub fn station_doors(
     } else if c.line.code == "Ka" && &*st.stop.code < "I110" {
         Some(0xb9bdc0)
     } else if airport {
-        Some(if matches!(&*st.stop.code, "A09" | "A10" | "A11") { 0x3f8fc4 } else { 0x9b9fa3 })
+        // Terminal 2 has no blue line over the doors (526).
+        Some(if matches!(&*st.stop.code, "A09" | "A10") || WEB_LOOK && st.stop.code == "A11" { 0x3f8fc4 } else { 0x9b9fa3 })
     } else if st.stop.code == "K245" {
         Some(0xe6a62d)
     } else if st.stop.code == "443" {
