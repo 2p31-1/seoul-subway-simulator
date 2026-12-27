@@ -33,7 +33,7 @@ final class NativeGameViewController: UIViewController {
         view = game
     }
 
-    /// Testers can send the reason: nothing else of it leaves the phone.
+    /// Testers can send the reason: it leaves the phone only when they paste it.
     private func explain(_ fault: String, title: String) {
         let info = Bundle.main.infoDictionary
         let build = info?["CFBundleVersion"] as? String ?? "?"
@@ -44,15 +44,20 @@ final class NativeGameViewController: UIViewController {
         uname(&name)
         let model = withUnsafeBytes(of: &name.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         let text = "빌드 \(build) · \(model) · \(device.systemName) \(device.systemVersion) · 발열 \(heat.indices.contains(level) ? heat[level] : "?")\n\(fault)"
-        Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "scene").error("\(text, privacy: .public)")
+        Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "scene").error("\(text, privacy: .private)")
         // Over the licences, but one alert at a time.
         let top = presentedViewController ?? self
         guard !(top is UIAlertController), !top.isBeingDismissed else { return }
         let ended = game.state.error != nil
         let next = ended ? "창을 닫으면 시작 화면을 다시 엽니다. " : ""
         let alert = UIAlertController(title: title,
-                                      message: next + "아래 내용을 복사해 보내 주시면 원인을 찾는 데 도움이 됩니다.\n\n" + text.prefix(900),
+                                      message: next + "문제 신고를 누르면 아래 내용을 복사하고 GitHub를 엽니다. 붙여 넣어 올리면 누구에게나 보입니다.\n\n" + text.prefix(900),
                                       preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "문제 신고", style: .default) { [weak self] _ in
+            UIPasteboard.general.string = text
+            self?.browse(Self.report)
+            self?.closed(ended)
+        })
         alert.addAction(UIAlertAction(title: "오류 내용 복사", style: .default) { [weak self] _ in
             UIPasteboard.general.string = text
             self?.closed(ended)
@@ -60,6 +65,10 @@ final class NativeGameViewController: UIViewController {
         alert.addAction(UIAlertAction(title: ended ? "다시 열기" : "닫기", style: .cancel) { [weak self] _ in self?.closed(ended) })
         top.present(alert, animated: true)
     }
+
+    /// The empty form for a problem. The engine, which fills it in, may have
+    /// ended. The address is that of report.json.
+    private static let report = "https://github.com/2p31-1/seoul-subway-simulator/issues/new?template=bug.yml"
 
     /// The engine may have ended while the alert told of something else.
     private func closed(_ ended: Bool) {
@@ -91,7 +100,7 @@ final class NativeGameViewController: UIViewController {
         var link = link
         // The report of a problem ends with the state of the sound, of which
         // the session is a part that the engine does not know.
-        if link.contains("&body="),
+        if link.contains("template=bug.yml"), link.contains("&body="),
            let session = "- \(AudioSession.shared.describe())\n".addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
             link += session
         }
