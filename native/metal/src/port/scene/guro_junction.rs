@@ -626,7 +626,30 @@ fn build(c: &Course, j: &Junction) -> Plan {
         }
         Road { id: 100. + id, nodes }
     };
-    let beyond = if low_road(player) { BEYOND.iter().map(carry_on).collect() } else { vec![] };
+    let mut beyond: Vec<Road> = if low_road(player) { BEYOND.iter().map(carry_on).collect() } else { vec![] };
+    // 두 상행(0, 4)은 저마다의 거리로 1100 m에서 끝나, 이 열차의 1100 m에서 시작하는 옆 노선의 선로에 20 m쯤 못 미친다.
+    // 거기를 달리는 열차의 선형을 따라 이 열차의 단면까지 잇는다.
+    if low_road(player) && trunk_of(c).is_some_and(|t| t.track.fork.is_some()) {
+        let end = c.frame(start + 1100. * c.dir);
+        let short = |p: Vector3| ((end.x - p.x) * end.dx + (end.z - p.z) * end.dz) * c.dir;
+        for id in [0., 4.].into_iter().filter(|id| *id != player) {
+            let mut nodes = vec![*roads[id as usize].nodes.last().unwrap()];
+            for i in 1..=24 {
+                let from = nodes[nodes.len() - 1];
+                let left = short(from.p);
+                if left < 0.05 {
+                    break;
+                }
+                let t = 1100. + f64::from(i) * 5.;
+                let p = position(id, t);
+                let f = js::min(1., left / (left - short(p)));
+                nodes.push(Axis { t: mix(from.t, t, f), p: *from.p.clone().lerp(p, f) });
+            }
+            if nodes.len() > 1 {
+                beyond.push(Road { id: 100. + id, nodes });
+            }
+        }
+    }
     // A small metric grid keeps piers and catenary posts out of the lower
     // routes, including the diagonal crossings between survey samples.
     let mut cells: HashMap<i64, Vec<(f64, Vector3)>> = HashMap::new();

@@ -5035,6 +5035,7 @@
 {"id": "exp-seoul-d-250", "route": "K1S", "dir": 1, "station": "서울역", "offset": 250, "view": "front", "service": "18:25", "time": "12:00", "tags": ["map"], "note": "서울역을 떠난 서울 급행, 정차점에서 +250 m"},
 {"id": "exp-seoul-d-350", "route": "K1S", "dir": 1, "station": "서울역", "offset": 350, "view": "front", "service": "18:25", "time": "12:00", "tags": ["map"], "note": "서울역을 떠난 서울 급행, 정차점에서 +350 m"},
 {"id": "exp-seoul-d-460", "route": "K1S", "dir": 1, "station": "서울역", "offset": 460, "view": "front", "service": "18:25", "time": "12:00", "tags": ["map"], "note": "서울역을 떠난 서울 급행, 정차점에서 +460 m"},
+{"id": "map-k1s-guro1100-express-air", "route": "K1S", "dir": -1, "station": "구로", "offset": -1100, "view": "free", "train": "K1902", "world": [-8640, 55, 7875, -8678, 20, 7930], "fov": 60, "time": "12:00", "tags": ["map"], "note": "서울 급행의 장면에서 본 구로 갈림의 남쪽 끝, 위쪽 상행 두 선로가 이어지는 자리"},
 {"id": "map-k1s-seoul-end", "route": "K1S", "dir": -1, "station": "서울역", "offset": 0, "view": "front", "train": "K1902", "time": "12:00", "tags": ["map"], "note": "서울역(지상)에 들어온 서울 급행에서 본 선로의 끝"},
 {"id": "map-k1s-seoul-end-air", "route": "K1S", "dir": 1, "station": "서울역", "view": "free", "service": "18:25", "world": [-548, 42, 1385, -574, 28, 1332], "fov": 60, "time": "12:00", "tags": ["map"], "note": "1번과 2번 승강장의 북쪽 끝, 끝나는 선로와 전차선"},
 {"id": "map-k1s-seoul-south-fast", "route": "K1S", "dir": 1, "station": "서울역", "offset": 223, "view": "front", "service": "18:25", "time": "12:00", "tags": ["map"], "note": "서울 급행에서 본 서울역 남쪽, 옆의 상행 선로"},

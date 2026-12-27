@@ -28,7 +28,7 @@ use seoul_port::seoul::city;
 use seoul_port::scene::way::{far_siding_at, gap_at, is_tube, laid, side_roads, siding_at};
 use seoul_port::scene::yeongdeungpo::yeongdeungpo_layout;
 use seoul_port::scene::yongsan_north_yard::yongsan_north_axes;
-use seoul_port::seoul::map::{balgok_cross, leaving_by, nose};
+use seoul_port::seoul::map::{balgok_cross, leaves_trunk, leaving_by, nose};
 use seoul_port::seoul::map::l1::{calling_road, fast_levels, north_end, open_roads, road_kind, south_turn};
 use seoul_port::seoul::trunk::{beside_view, trunk_roads};
 use seoul_port::seoul::network::{Database, departure, seoul_network};
@@ -215,7 +215,8 @@ fn raised(c: &Course, d: f64) -> Vec<[f64; 2]> {
 
 /// 이 자리의 선로를 짓는 줄기와 거기서의 거리(way.rs의 track_beside). 열차가 달리는 선로를
 /// 줄기가 그리지 않으면 열차가 스스로 짓는다. 상행은 줄기의 옆 선로를 달릴 때만 옮긴다. 하행이 먼저 줄기에 닿고
-/// 상행은 아직 옆에 있는 곳(대곡 북쪽의 서해선)에서도 장면은 줄기가 짓는다(trunk.rs의 Home::of).
+/// 상행은 아직 옆에 있는 곳(대곡 북쪽의 서해선)에서도 장면은 줄기가 짓는다(trunk.rs의 Home::of). 상행만 제 굴로 떠난
+/// 곳(강동 남쪽의 마천지선)은 상행이 스스로 짓는다(way.rs의 common).
 fn home(c: &Course, d: f64) -> (&Course, f64) {
     let (map, at) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
     let mut out = (c, d);
@@ -224,7 +225,7 @@ fn home(c: &Course, d: f64) -> (&Course, f64) {
         if !laid(here.0, here.1) {
             break;
         }
-        let up_beside = trunk_roads(here.0, here.1).is_some_and(|(trunk, at, [_, up])| (up - gap_at(trunk, at)).abs() > 1e-6);
+        let up_beside = !leaves_trunk(c, d) && trunk_roads(here.0, here.1).is_some_and(|(trunk, at, [_, up])| (up - gap_at(trunk, at)).abs() > 1e-6);
         here = (&**trunk, at);
         if own != 0. || up_beside || c.track.lane.is_none() || !std::ptr::eq(out.0, c) {
             out = here;
@@ -963,6 +964,8 @@ fn every_train_runs_on_its_rails() {
             let (f, x, _) = foot(e, p.x, p.z, f);
             let off = roads(e, f).into_iter().map(|q| (q - x).abs()).fold(f64::INFINITY, f64::min);
             let off = junction(e, f, p.x, p.z).map_or(off, |j| j.0.min(off));
+            // 남영 북쪽의 건넘선은 줄기가 아니라 배경 선로가 그린다. 거기서는 그 선로까지 잰다.
+            let off = if off > TOLERANCE { background(&ride.course, p.x, p.z).map_or(off, |b| b.0.min(off)) } else { off };
             if off > most.0 {
                 most = (off, d);
             }

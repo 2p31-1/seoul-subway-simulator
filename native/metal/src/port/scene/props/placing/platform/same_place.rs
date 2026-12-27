@@ -208,6 +208,9 @@ fn same(lines: &[&str], part: fn(&str) -> bool, on: bool, least: [usize; 2]) {
         }
     }
     println!("{lines:?} on the shared map {on}: {} stations, {held} things held against others", met.len());
+    // 모두 한 지도를 쓰면 역마다 모형이 하나라 견줄 짝이 없다.
+    let shared = models.values().flatten().all(|m| m.0);
+    let least = [least[0], if shared { 0 } else { least[1] }];
     assert!(met.len() >= least[0] && held >= least[1], "{lines:?}: {} stations, {held} things", met.len());
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
