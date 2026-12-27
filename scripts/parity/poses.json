@@ -8867,6 +8867,8 @@
   {"id": "roofs51-songdo-belts", "route": "Kd", "dir": 1, "station": "송도", "view": "free", "spot": [-18, 3.4, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "기둥 사이로 오르는 에스컬레이터 두 대(19384)"},
   {"id": "roofs51-maseok-belts", "route": "Kf", "dir": 1, "station": "마석", "view": "free", "spot": [-16, 3.4, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "낮은 돌벽을 두른 에스컬레이터(39902)"},
   {"id": "roofs51-sinnae-ways", "route": "Kf", "dir": -1, "station": "신내", "view": "free", "spot": [-20, 3.6, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "선로 쪽 계단과 벽 쪽 에스컬레이터 두 대, 둘레의 타일 벽(45536)"},
-  {"id": "roofs51-t1-ways", "route": "Ke", "dir": 1, "station": "인천공항1터미널", "view": "free", "spot": [7, 5.6, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "에스컬레이터, 계단, 에스컬레이터 차례와 흰 봉 셋(26836)"}
+  {"id": "roofs51-t1-ways", "route": "Ke", "dir": 1, "station": "인천공항1터미널", "view": "free", "spot": [7, 5.6, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "에스컬레이터, 계단, 에스컬레이터 차례와 흰 봉 셋(26836)"},
+  {"id": "roofs51-baegyangri-edge", "route": "Kf", "dir": 1, "station": "백양리", "view": "free", "spot": [30, -4.0, 2.75], "yaw": -25, "pitch": 4, "fov": 75, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "난간 밖 빈 선로 자리와 그 너머의 받침, 투명벽(20482, 20483)"},
+  {"id": "roofs51-baegyangri-out", "route": "Kf", "dir": 1, "station": "백양리", "view": "free", "spot": [20, -4.0, 2.75], "yaw": -80, "pitch": 8, "fov": 80, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "바깥 받침 하나를 옆에서(20485)"}
 ]
 }

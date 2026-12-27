@@ -1,5 +1,6 @@
 //! src/scene/stations/canopies.ts
 use crate::scene::props::placing::platform::{along, away, front, vending};
+use super::baegyang_edge;
 use super::bridge_hall::deck_reach;
 use super::drinks_case::{drinks, spirals};
 use super::sangbong::kiosk;
@@ -253,7 +254,7 @@ fn gyeongchun(id: &str) -> Option<Roof> {
         "P133" => Roof { skirt: Some(0x4f9ea2), booth: Some(0x2f5f95), ..roof(4.98, Winged(5.02, 5.65, 0.4), Rib::Beam) },
         "P134" => Roof { machines: RED, hung: true, tie: true, booth: Some(0x55b3ae), ..roof(5.3, Points(|e| vec![P(0.62, 7.12), P(e.near - 2.1, 7.06), P(e.near, 6.86), P((e.near + e.post) / 2., 6.6), P(e.post, 6.28), P((e.far + e.post) / 2., 5.92), P(e.far - 0.35, 5.56), P(e.far + 0.25, 5.2), P(e.far + 0.42, 4.86)]), Rib::Beam) },
         "P135" => Roof { wall: Some(4.98), wall_posts: true, ..roof(4.95, Barrel(5., 1.05, 0.35), Rib::Beam) },
-        "P136" => Roof { shaft: Some(0.28), machines: STEEL, hung: true, forks: true, booth: Some(0x2f5f95), ..roof(5.5, Vaulted(0., 7.75, 5.75, 0.75, 2.2), Rib::Truss) },
+        "P136" => Roof { shaft: Some(0.28), machines: STEEL, hung: true, forks: true, booth: Some(0x2f5f95), ..roof(5.5, Vaulted(0., 7.75, 5.75, if WEB_LOOK { 0.75 } else { baegyang_edge::OVER }, 2.2), Rib::Truss) },
         "P137" => Roof { shaft: Some(0.24), machines: RED, hung: true, sky: Some((0, 2.2, 0)), arches: true, booth: Some(0x3f8d70), ..roof(5.5, Points(|e| vec![P(1.15, 7.5), P(e.near - 2.5, 7.32), P(e.near, 6.98), P((e.near + e.post) / 2., 6.72), P(e.post, 6.42), P((e.far + e.post) / 2., 6.3), P(e.far + 0.1, 6.2)]), Rib::Tube) },
         "P138" => Roof { shaft: Some(0.24), booth: Some(0x33517c), ..roof(4.95, Bent(5.02, 6., 5.02, 0.75), Rib::Beam) },
         "P139" => Roof { machines: RED, booth: Some(0x4f8a7f), hung: true, crown: Some(0xa5cd78), lantern: Some(0.6), tie: true, wall: Some(6.3), cladding: true, ..roof(5.75, Vaulted(3.2, 8.35, 6.35, 0.1, 1.), Rib::Beam) },
@@ -626,6 +627,10 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 }
             }
         }
+        let beyond = (row.forks && !WEB_LOOK).then_some(baegyang_edge::Side { s, far, f, centre: &centre });
+        if let Some(side) = beyond {
+            side.ground(b, a, z);
+        }
         for i in js::range(0., bays) {
             let d = a + (i + 0.5) * pitch;
             if cut && js::abs(d - access) < clear + 0.1 {
@@ -975,7 +980,11 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             }
             if row.forks {
                 // Raking tubes at the outer edge spread from one foot to the truss.
-                for k in [-1., 1.] {
+                if let Some(side) = beyond {
+                    side.post(b, d, last[1], (i + 1. < bays).then_some(pitch), paint);
+                }
+                let ways: &[f64] = if beyond.is_some() { &[] } else { &[-1., 1.] };
+                for &k in ways {
                     b.rod(
                         Mat::PAINT,
                         at(d, far - 0.2, f + 1.5),
@@ -985,7 +994,9 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                         0.,
                     );
                 }
-                b.rod(Mat::PAINT, at(d, far - 0.2, f), at(d, far - 0.2, f + 1.55), 0.12, paint, 0.);
+                if beyond.is_none() {
+                    b.rod(Mat::PAINT, at(d, far - 0.2, f), at(d, far - 0.2, f + 1.55), 0.12, paint, 0.);
+                }
                 if !stair {
                     for k in [-1., 1.] {
                         b.rod(

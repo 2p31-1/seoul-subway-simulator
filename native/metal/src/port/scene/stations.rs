@@ -2,6 +2,7 @@
 pub mod arex_unseo_plaza;
 pub mod baegun_cutting;
 pub mod bank_scrub;
+pub mod baegyang_edge;
 pub mod bridge_hall;
 pub mod bubal_arch;
 pub mod anyang_front;
