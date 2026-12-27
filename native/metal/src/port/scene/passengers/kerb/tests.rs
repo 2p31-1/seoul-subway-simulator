@@ -13,8 +13,8 @@ use crate::scene::way::{gap_at, siding_at};
 use crate::seoul::guro_profile::guro_local;
 use crate::seoul::map::l1::{road_kind, south_turn};
 use crate::seoul::network::{Database, departure, seoul_network};
-use crate::seoul::service::{Booking, available, corridor, read_runs, runs_file};
-use std::collections::BTreeMap;
+use crate::seoul::service::{Booking, available, corridor, local, read_runs, runs_file};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -118,11 +118,47 @@ fn jobs(net: &crate::lines::Network) -> Vec<Job> {
     out
 }
 
+/// 종별, 첫 역, 끝 역이 다른 열차 하나씩. 같은 역에서 떠나도 서는 선로가 다를 수 있다.
+fn every_run(net: &crate::lines::Network) -> Vec<Job> {
+    let wanted = std::env::var("KERB").ok();
+    let mut out = vec![];
+    for line in net.iter().filter(|l| wanted.as_ref().is_none_or(|w| w.split(',').any(|k| k == &*l.code)) && available(&l.code)) {
+        let key = &*line.code;
+        let shift = usize::from(key == "K9X");
+        for dir in [1., -1.] {
+            let mut trains: BTreeMap<(String, usize, usize), Booking> = BTreeMap::new();
+            for day in [0., 1.] {
+                let file = crate::seoul::city::read(&format!("data/{}", runs_file(key, day))).unwrap();
+                let runs = read_runs(&file, key).unwrap();
+                for run in runs.iter().filter(|r| r.key == corridor(key) && r.dir == dir && r.calls.len() > 1 && !(key == "K9X" && local(r))) {
+                    let [first, last] = [&run.calls[0], &run.calls[run.calls.len() - 1]].map(|c| c.station as usize);
+                    if line.stops.get(first.wrapping_sub(shift)).is_some() {
+                        trains.entry((run.type_.clone(), first, last)).or_insert_with(|| Booking { run: run.clone(), at: 0, day, runs: runs.clone() });
+                    }
+                }
+            }
+            out.extend(trains.into_iter().map(|((kind, ..), b)| Job { name: format!("{key} {dir:+} {kind} {}", b.run.number), key: key.into(), dir, booking: Some(b) }));
+        }
+    }
+    out
+}
+
 #[test]
 fn everybody_who_waits_has_the_platform_under_their_feet() {
+    measure(jobs, false);
+}
+/// 문이 열리는 쪽에 승강장이 있는지는 문 앞에 선 사람의 발밑으로 안다. 같은 노선에서 문이 같은 자리에
+/// 오는 역은 한 번만 짓는다.
+#[test]
+fn every_train_opens_its_doors_to_a_platform() {
+    measure(every_run, true);
+}
+/// `calls`이면 서는 역만, 문의 자리마다 한 번씩 본다.
+fn measure(jobs: impl Fn(&crate::lines::Network) -> Vec<Job>, calls: bool) {
     let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
     let net = Arc::new(seoul_network(&db));
     let jobs = jobs(&net);
+    let seen = Mutex::new(HashSet::new());
     // 계단 옆이 좁아 비워 두는 자리는 적어야 한다.
     let [next, stations, past, stood, empty, tight] = [0; 6].map(AtomicUsize::new);
     let wrong = Mutex::new(vec![]);
@@ -144,9 +180,15 @@ fn everybody_who_waits_has_the_platform_under_their_feet() {
             for st in c.stations.iter().filter(|st| run.as_ref().is_none_or(|run| run.contains(&st.i))) {
                 let Some(kerb) = Kerb::new(&c, st) else {
                     empty.fetch_add(1, Ordering::Relaxed);
+                    println!("{} {}: 아무도 세우지 않음", job.name, st.stop.name);
                     continue;
                 };
-                if job.booking.is_some() && !kerb.past() && st.siding.is_none() {
+                let door = c.place(st.d, c.door_side(st) * st.edge, 0.);
+                let place = (job.key.clone(), st.stop.code.to_string(), door.x.round() as i64, door.z.round() as i64);
+                if calls && (kerb.past() || !seen.lock().unwrap().insert(place)) {
+                    continue;
+                }
+                if !calls && job.booking.is_some() && !kerb.past() && st.siding.is_none() {
                     continue;
                 }
                 // 계단의 자리는 역을 지을 때 정해진다.
@@ -179,6 +221,9 @@ fn everybody_who_waits_has_the_platform_under_their_feet() {
                     .filter(|(_, off)| off.is_none_or(|y| y.abs() > NEAR))
                     .map(|((name, _), off)| off.map_or(format!("{name} 없음"), |y| format!("{name} {y:+.2}")))
                     .collect();
+                if calls && job.key.starts_with("K1") && st.siding.is_some() {
+                    println!("{} {}: 문 쪽 {:+}, 승강장 {:?} {:?}", job.name, st.stop.name, c.door_side(st), st.platform, st.siding);
+                }
                 if kerb.past() && job.booking.is_some() {
                     println!("{} {} 지나침: {} {:+}의 문 옆, 승강장 {:?} {:?}, 자리 {waiting}", job.name, st.stop.name, kerb.course.line.code, kerb.course.dir, kerb.st.platform, kerb.st.siding);
                 }
@@ -208,7 +253,7 @@ fn everybody_who_waits_has_the_platform_under_their_feet() {
     let [_, stations, past, stood, empty, tight] = [next, stations, past, stood, empty, tight].map(AtomicUsize::into_inner);
     println!("열차 {}종, 역 {stations}곳(지나치는 곳 {past}), 기다리는 자리 {stood}개, 승강장이 없는 곳 {empty}, 계단 옆이라 비운 자리 {tight}", jobs.len());
     if std::env::var("KERB").is_err() {
-        assert!(stations > 1900 && past > 40, "역을 빠뜨렸습니다");
+        assert!(stations > 1000 && (calls || stations > 1900 && past > 40), "역을 빠뜨렸습니다");
         assert!(tight * 50 < stood, "비운 자리가 너무 많습니다");
     }
     let wrong = wrong.into_inner().unwrap();
