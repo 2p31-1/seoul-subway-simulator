@@ -72,7 +72,7 @@ use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
 use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
-use crate::seoul::map::l1::{PORTAL, between_mains, flat_north, from_north_end, past_bay, seoul_bay};
+use crate::seoul::map::l1::{FLAT_END, PORTAL, between_mains, flat_north, from_north_end, past_bay, seoul_bay};
 use crate::course::Course;
 use crate::geom::{BoxGeometry, Euler, Extra, Geometry, Matrix4, Order, PlaneGeometry, Quaternion, Vector3, v3};
 use crate::js::{self, through, upto};
@@ -344,6 +344,8 @@ impl Heights {
         let yard = |d: f64| {
             code.starts_with("K1") && yongsan.is_some_and(|y| (d - y) * c.dir > -740. && (d - y) * c.dir < 510.) || flat_north(c, d)
         };
+        // 땅의 점은 130 m 떨어진 단면에서도 높이를 받으므로, 남영 북쪽에서는 선로가 내려간 자리의 점을 뺀다.
+        let sinks = |d: f64, z: f64| flat_north(c, d) && z < FLAT_END;
         // The outer tracks and platforms of a station reach past the 6.4 m that the
         // shader leaves out, so the ground stays below them.
         let station = |d: f64| c.stations.iter().any(|s| (s.d - d).abs() < s.half + 12.);
@@ -448,7 +450,7 @@ impl Heights {
                             self.cut.insert(k, mix(level, js::min(level, raw), smoothstep(55., 112., r)));
                             yard_range.insert(k, r);
                         }
-                    } else if yard(d) {
+                    } else if yard(d) && !sinks(d, v as f64 * 64.) {
                         // Adjacent track samples share terrain vertices. The closest
                         // sample controls the flat yard, including at oblique crossings.
                         if closest {

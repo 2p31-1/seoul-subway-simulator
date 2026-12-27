@@ -566,6 +566,9 @@ const LEVEL_NORTH: f64 = 1040.;
 /// 남영 북쪽 760~975 m, 건넘선과 측선이 갈라지는 구내의 장면 좌표(z). 남영을 서지 않는 급행에는 그 역이 없을 수 있어
 /// 자리로 정한다. 그림에서 땅이 팬 자리를 덮는 범위다.
 const NORTH_FLAT: Pair = [1850., 2065.];
+/// 그 구내의 땅이 닿는 북쪽 끝(z). 완행은 남영에서 `LEVEL_NORTH`를 지나 내려가므로, 그 너머의 땅까지 구내의 높이로 두면
+/// 흙이 내려간 레일 위로 올라온다.
+pub const FLAT_END: f64 = NAMYEONG_Z - LEVEL_NORTH;
 /// `d`가 그 구내인가. 선로들이 한 높이로 나란하므로 땅도 용산 구내처럼 평평하다.
 pub fn flat_north(c: &Course, d: f64) -> bool {
     if !c.line.shared || !matches!(c.line.code.as_str(), "K1" | "K1S" | "K1D") {
