@@ -1239,6 +1239,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         let sindorim = k1 && code == "140" && !seoul_express;
         let inner_pair = gyeongin_road || key == "K1G";
         let signed = PLATFORM_NUMBERS.get(&format!("{key} {code}")).and_then(|pair| pair[if down { 0 } else { 1 }]);
+        // The Gyeongin expresses have roads of their own past these two (29813, 32029, 41161).
+        let express = !crate::material::WEB_LOOK && gyeongin_road && matches!(code, "137" | "138");
+        let signed = if express { Some(pick(1, 2)) } else { signed };
         // Neunggok counts the four of the Seohae Line between its own pairs (33344, 41457).
         let signed = if !crate::material::WEB_LOOK && !down && code == "K321" { Some(7) } else { signed };
         let platform = if sindorim {
@@ -1880,14 +1883,13 @@ mod tests {
         let neunggok = if crate::material::WEB_LOOK { "3" } else { "7" };
         for (key, checks) in [
             ("K4", &[("444", "2", "3"), ("448", "2", "3"), ("449", "3", "2"), ("456", "1", "3")][..]),
-            ("Kd", &[("K251", "4", "1"), ("K258", "2", "4")]),
+            ("Kd", &[("K251", "4", "1"), ("K258", "2", "4"), ("K211", "1", "2"), ("K225", "1", "2"), ("K255", "3", "1")]),
             ("K1", &[("117", "3", "4"), ("119", "3", "1"), ("137", "3", "4"), ("144", "4", "1"), ("155", "4", "1")]),
-            ("K1G", &[("137", "1", "2"), ("138", "1", "2")]),
             ("K1S", &[("P147", "4", "1"), ("P154", "1", "2"), ("P157", "2", "3"), ("P165", "2", "7"), ("P167", "1", "4")]),
             ("K1D", &[("P157", "1", "4")]),
             ("Kc", &[("K322", "1", "4"), ("K321", "2", neunggok)]),
             ("KcS", &[("K321", "2", neunggok)]),
-            ("Ki", &[("S11", "2", "3")]),
+            ("Ki", &[("S11", "2", "3"), ("S12", "4", "5")]),
             ("Ke", &[("A01", "2", "2"), ("A03", "1", "2"), ("A072", "1", "2")]),
         ] {
             let (plan, tracks) = departure(&db, key, 0, 1., None, None);
@@ -1897,6 +1899,31 @@ mod tests {
                     assert_eq!(stop.platform.as_deref(), Some(number), "{key} {code} {side}");
                 }
             }
+        }
+    }
+
+    /// The Gyeongin expresses have platforms 1 and 2 at Daebang and Singil, the locals 3 and 4.
+    #[test]
+    fn gyeongin_expresses_have_their_own_numbers() {
+        use crate::scene::concourse::platform_pair;
+        use crate::seoul::city::read;
+        use crate::seoul::service::{departures, local, read_runs, runs_file};
+        let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let line = net.iter().find(|l| l.code == "K1").unwrap();
+        let stop = |name: &str| line.stops.iter().position(|s| s.name == name).unwrap();
+        let runs = read_runs(&read(&format!("data/{}", runs_file("K1", 0.))).unwrap(), "K1").unwrap();
+        for (from, to, dir, own) in [("동인천", "용산", -1., 2), ("용산", "동인천", 1., 1)] {
+            let (from, to) = (stop(from), stop(to) as f64);
+            let all = departures(&runs, "K1", from, dir, 0.);
+            let booking = all.iter().find(|b| !local(&b.run) && b.run.calls.last().unwrap().station == to).unwrap();
+            let (plan, tracks) = departure(&db, "K1", from, dir, Some(booking), None);
+            let c = crate::course::Course::new(&plan.line, plan.dir, &tracks);
+            for code in ["137", "138"] {
+                let Some(st) = c.stations.iter().find(|st| st.stop.code == code) else { continue };
+                assert_eq!(platform_pair(&c, st), [Some(3 - own), Some(own)], "{code} {dir}");
+            }
+            assert!(c.stations.iter().any(|st| st.stop.code == "137"), "{dir}: no Daebang");
         }
     }
 

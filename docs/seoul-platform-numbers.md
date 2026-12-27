@@ -21,11 +21,11 @@
 | K1, K1S, K1D | 의정부 (110) | 1 | 3 | 본선은 인천 방면 1번과 소요산 방면 3번. 2번은 시종착, 4번은 대피 | [승강장](https://ko.wikipedia.org/wiki/의정부역) |
 | K1, K1S, K1D | 도봉산 (113) | 3 | 2 | 바깥 1·4번은 대피선 | [승강장](https://ko.wikipedia.org/wiki/도봉산역) |
 | K1, K1S, K1D | 창동 (116) | 3 | 2 | 3·4번 인천 방면 중 본선 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/224525466336) [승강장](https://ko.wikipedia.org/wiki/창동역) |
-| K1, K1S, K1D | 녹천 (117) | 3 | 4 | 대합실 표지의 구로·인천 방면 3번, 의정부·소요산 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222931386955) |
+| K1, K1S, K1D | 녹천 (117) | 3 | 4 | 대합실 표지의 구로·인천 방면 3번, 의정부·소요산 방면 4번. 같은 글의 승강장 표지는 월계·구로·인천 방면을 2번으로 적어 서로 다르며, 대합실 표지를 따랐다 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222931386955) |
 | K1, K1S, K1D | 광운대 (119) | 3 | 1 | 석계·인천 방면은 2·3번이고, 인천·부평·구로 방면 표지는 3번. 의정부 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223138405813) [사진2](https://m.blog.naver.com/ianhan/224478132779) |
 | K1, K1S, K1D | 대방 (137) | 3 | 4 | 인천·병점·천안·신창 방면 3번. 4번은 남은 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222763575758) [사진2](https://sta.nuttari.net/overseas/korea/gyeongbu/daebang) |
-| K1G | 대방 (137), 신길 (138) | 1 | 2 | 동인천 급행 1번, 용산 급행 2번. 신길의 2번은 대방과 같은 배열로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222763575758) [사진2](https://m.blog.naver.com/qkrtmdwns0x/222805241922) |
-| K1, K1S, K1D | 신길 (138) | 3 | 4 | 대합실 표지에 4번, 3번, 급행 1번. 3번이 인천·천안 쪽인 것은 대방과 같은 배열로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222805241922) |
+| K1 급행선 | 대방 (137), 신길 (138) | 1 | 2 | 동인천 급행 1번, 용산 급행 2번. 완행과 다른 승강장이라 급행선을 달리는 열차에만 코드에서 따로 정한다 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222763575758) [사진2](https://m.blog.naver.com/qkrtmdwns0x/222805241922) [사진3](https://m.blog.naver.com/correctgame/224519523854) |
+| K1, K1S, K1D | 신길 (138) | 3 | 4 | 대합실 표지의 천안·병점·인천·신창 방면 3번, 청량리·서울·소요산 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222805241922) [사진2](https://m.blog.naver.com/correctgame/224519523854) |
 | K1S, K1D, K1G | 독산 (P143) | 1 | 2 | 가산디지털단지 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222853222438) [승강장](https://ko.wikipedia.org/wiki/독산역) |
 | K1S, K1D, K1G | 금천구청 (P144) | 1 | 4 | 구로 방면 4번. 서울 급행은 안쪽 2·3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222853232695) [승강장](https://ko.wikipedia.org/wiki/금천구청역) |
 | K1S, K1D | 석수 (P145) | 1 | 2 | 금천구청 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222853262982) [승강장](https://ko.wikipedia.org/wiki/석수역) |
@@ -110,6 +110,7 @@
 | Kc, KcS | 월롱 (K333) | 2 | 3 | 서울역·지평 방면 2번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221176112147) |
 | Kc, KcS | 파주 (K334) | 2 | 3 | 서울역·지평 방면 2번, 문산 방면 3·4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221176116868) [사진2](https://commons.wikimedia.org/wiki/File:Paju-pf.jpg) |
 | Kc, KcS | 문산 (K335) | 2 | 3 | 서울역·용문 방면 1·2번, 임진강 방면 3·4번. 안전문이 있는 안쪽 본선의 번호를 씀 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223119806621) |
+| KcN | 문산 (K335) | 3 |  | 임진강 방면 3·4번 | [사진1](https://m.blog.naver.com/jihwan090428/222566866217) |
 | Kf, KfG | 망우 (K121) |  | 5 | 청량리·상봉 방면 5번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223068889598) |
 | Kf, KfG | 신내 (P122) | 1 | 2 | 춘천 방면 1번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221744656611) |
 | Kf, KfG | 갈매 (P123) | 1 | 2 | 청량리·광운대 방면 2번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222777903778) |
@@ -128,9 +129,16 @@
 | Kf, KfG | 김유정 (P138) | 2 | 3 | 남춘천·춘천 방면 1번. 반대쪽은 짝 번호로 추정. 안전문이 있는 안쪽 본선의 번호를 씀 | [사진1](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4120) |
 | Kf, KfG | 남춘천 (P139) | 2 | 3 | 상봉 방면 3번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/ferrovia/70108691765) |
 | Kf, KfG | 춘천 (P140) | 4 | 2 | 섬 둘에 선로 넷. 청량리·광운대 방면 2번, 3번은 ITX-청춘, 도착 열차는 4·5번 가운데 지도의 도착 선로인 4번. 1번은 없다 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221266955420) [역 안내](https://itwiki.kr/w/춘천역) [지도](https://www.openstreetmap.org/way/942194594) |
+| KfG | 광운대 (119) | 5 | 5 | 신창·춘천 방면 5번. 도착 열차도 같은 번호로 추정 | [사진1](https://m.blog.naver.com/ianhan/221521921872) |
 | Kd | 청량리 (K209) | 1 | 1 | 두 방향이 한 선로를 쓴다. 왕십리·선릉·수원 방면 1번 | [사진1](https://m.blog.naver.com/jeon704/221451149698) [지도](https://www.openstreetmap.org/way/623814227) |
 | Kd | 왕십리 (K210) | 4 | 3 | 선릉·기흥·수원·인천 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222624363301) [승강장](https://ko.wikipedia.org/wiki/왕십리역) |
+| Kd | 서울숲 (K211) | 1 | 2 | 수원·강남구청 방면 1번, 왕십리 방면 2번 | [사진1](https://m.blog.naver.com/digmon2001/220983148454) |
+| Kd | 강남구청 (K213) | 1 | 2 | 망포·죽전·선정릉 방면 1번, 왕십리·서울숲 방면 2번 | [사진1](https://m.blog.naver.com/digmon2001/50167374405) |
 | Kd | 선정릉 (K214) | 1 | 2 | 선릉·수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223344961033) [승강장](https://ko.wikipedia.org/wiki/선정릉역) |
+| Kd | 태평 (K224) | 1 | 2 | 인천·수원·기흥·모란 방면 1번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222624442836) |
+| Kd | 모란 (K225) | 1 | 2 | 복정·수서·도곡·선릉 방면 2번. 반대쪽은 짝 번호로 추정 | [사진1](https://commons.wikimedia.org/wiki/File:Moran_Station_2.JPG) |
+| Kd | 야탑 (K226) | 1 | 2 | 모란·수서·도곡·왕십리 방면 2번. 반대쪽은 짝 번호로 추정 | [사진1](https://commons.wikimedia.org/wiki/File:Q46186_Yatap_A02.JPG) |
+| Kd | 압구정로데오 (K212), 선릉~수서 (K215~K221), 가천대 (K223), 이매 (K227), 서현 (K228) | 1 | 2 | 방면과 번호가 함께 나온 사진은 없다. 서울숲부터 미금까지 확인한 역이 모두 수원 방면 1번이라 같은 배열로 추정. 복정은 8호선과 승강장을 나눠 써서 추정에서 뺐다 | |
 | Kd | 수내 (K229) | 1 | 2 | 기흥·수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222624460379) [승강장](https://ko.wikipedia.org/wiki/수내역) |
 | Kd | 정자 (K230) | 1 | 2 | 기흥·수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222698198837) [승강장](https://ko.wikipedia.org/wiki/정자역) |
 | Kd | 미금 (K231) | 1 | 2 | 기흥·수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223225447820) [승강장](https://ko.wikipedia.org/wiki/미금역) |
@@ -151,6 +159,7 @@
 | Kd | 고색 (K246) | 2 | 3 | 노선 자료에서 안쪽 선로로 운행 | [열차 정차 선로](seoul-bundang-platforms.md) |
 | Kd | 야목 (K249) | 2 | 3 | 노선 자료에서 안쪽 선로로 운행 | [열차 정차 선로](seoul-bundang-platforms.md) |
 | Kd | 한대앞 (K251) | 4 | 1 | 사리 1번과 중앙 방면 수인분당선 승강장. 사진에 없는 4번은 승강장 자료 참고 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222104124600) [사진2](https://commons.wikimedia.org/wiki/File:20260727_%ED%95%9C%EB%8C%80%EC%95%9E%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [승강장](https://ko.wikipedia.org/wiki/한대앞역) |
+| Kd | 안산 (K255) | 3 | 1 | 신길온천·오이도·인천 방면 3·4번 중 통상 정차 3번. 상행은 4호선과 같은 1번으로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222104134959) |
 | Kd | 오이도 (K258) | 2 | 4 | 대합실 노선별 표지에서 인천 2번, 수원·왕십리 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222700229097) [승강장](https://ko.wikipedia.org/wiki/오이도역) |
 | Kd | 달월 (K259) | 1 | 2 | 오이도·수원·왕십리 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222700230366) [승강장](https://ko.wikipedia.org/wiki/달월역) |
 | Kd | 월곶 (K260) | 2 | 3 | 2번 소래포구·인천, 3번 달월·왕십리 | [열차 정차 선로](seoul-bundang-platforms.md) |
@@ -164,9 +173,10 @@
 | Kd | 인하대 (K269) | 1 | 2 | 송도·오이도 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222700250020) [승강장](https://ko.wikipedia.org/wiki/인하대역) |
 | Kd | 숭의 (K270) | 1 | 2 | 인천 1번, 인하대 2번 | [사진1](https://commons.wikimedia.org/wiki/File:Q16095154_Sungui_Station_A01.jpeg) [사진2](https://m.blog.naver.com/qkrtmdwns0x/222700252647) [승강장](https://ko.wikipedia.org/wiki/숭의역) |
 | Kd | 신포 (K271) | 1 | 2 | 인천 1번, 원인재 2번 | [사진1](https://commons.wikimedia.org/wiki/File:Sinpo_station%2C_Platform_1.jpg) [사진2](https://commons.wikimedia.org/wiki/File:Q18815348_Sinpo_A01.jpg) [승강장](https://ko.wikipedia.org/wiki/신포역_%28인천%29) |
+| Kd | 인천 (K272) | 1 | 2 | 수원·왕십리·오이도 방면 2번 | [사진1](https://m.blog.naver.com/digmon2001/220645849211) [사진2](https://commons.wikimedia.org/wiki/File:20260708_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%9D%B8%EC%B2%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | Ki | 일산 (S07) | 3 | 4 | 원시 방면 3번. 일산 종착 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223198751278) [승강장](https://ko.wikipedia.org/wiki/일산역) |
 | Ki | 대곡 (S11) | 2 | 3 | 원시 2번. 일산 방면 3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223145722692) [승강장](https://ko.wikipedia.org/wiki/대곡역_%28고양%29) |
-| Ki | 능곡 (S12) | 4 |  | 원시·김포공항 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223145739906) [승강장](https://ko.wikipedia.org/wiki/능곡역) |
+| Ki | 능곡 (S12) | 4 | 5 | 원시·김포공항 방면 3·4번, 대곡 방면 5·6번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223145739906) [사진2](https://m.blog.naver.com/jeon704/223159745235) [승강장](https://ko.wikipedia.org/wiki/능곡역) |
 | Ke | 서울역 (A01) |  | 2 | 서울역에 닿는 열차가 2번에서 문을 엶. 떠나는 쪽은 사진이 없어 기존 규칙 | [사진1](https://commons.wikimedia.org/wiki/File:20260529_%EA%B3%B5%ED%95%AD%EC%B2%A0%EB%8F%84_%EC%84%9C%EC%9A%B8%EC%97%AD_%EC%A2%85%EC%B0%A9%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | Ke | 공덕 (A02) | 1 | 2 | 서울역 방면 2번. 공항 방면 1번은 짝으로 본 추정 | [사진1](https://commons.wikimedia.org/wiki/File:AREX-A02-Gongdeok-station-platform-20191021-062840.jpg) |
 | Ke | 홍대입구 (A03) | 1 | 2 | 공항 방면 1번. 서울역 방면 2번은 짝으로 본 추정 | [사진1](https://commons.wikimedia.org/wiki/File:AREX_Hongik_University_Station_platform.jpg) |
