@@ -222,7 +222,8 @@ impl Roads {
             let south = code.strip_prefix('P').and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n > 144);
             let x = mains[if down { 2 } else { 3 }][0];
             // The other direction of a Seoul express has the main itself.
-            let across = if facing_main(c, d).is_some() { f64::INFINITY } else { (x - gap_at(c, d)).abs() };
+            let rides = mains[if c.dir > 0. { 2 } else { 3 }][0].abs() < 1.;
+            let across = if rides { f64::INFINITY } else { (x - gap_at(c, d)).abs() };
             return clear(x, js::min(x.abs(), across)).filter(|_| !(path.via_gm && south));
         }
         // The Seoul express is on the mains itself, and the roads beside it are the local ones. The trains
