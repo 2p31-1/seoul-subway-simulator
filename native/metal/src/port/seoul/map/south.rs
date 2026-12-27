@@ -171,6 +171,48 @@ impl Loops {
 const OIDO_SHIFT: f64 = 28.;
 /// 오이도의 안쪽 두 가닥은 4.8 m 떨어져 있다. 구간의 보통 간격보다 이만큼 넓다.
 const OIDO_PAIR: f64 = 0.95;
+/// 오이도의 정왕 쪽. 4호선 하행의 기준 선형에서 잰 거리로, 열은 [역의 가운데에서 간 거리, 수인분당선 하행,
+/// 수인분당선 상행, 4호선 상행]이다. 기준 선형이 갈라지는 자리를 길게 다듬은 것이라, 본선에서 벌어지는 폭으로
+/// 셈하면 상행이 그 차이를 다 떠안아 반지름 157 m로 꺾인다. -270~-200 m는 OSM과 0.25 m 안이고, 승강장 끝까지는
+/// 역의 너비에 닿는 고른 호, 분기기 앞은 다듬은 값이다.
+const OIDO: [[f64; 4]; 24] = [
+    [-340., 0., 4.42, 4.42],
+    [-330., 0., 4.44, 4.44],
+    [-320., 0., 4.45, 4.45],
+    [-310., 0., 4.46, 4.47],
+    [-300., 0.04, 4.49, 4.58],
+    [-290., 0.17, 4.55, 4.86],
+    [-280., 0.5, 4.75, 5.42],
+    [-270., 0.96, 5.16, 6.27],
+    [-260., 1.52, 5.73, 7.45],
+    [-250., 2.18, 6.41, 8.91],
+    [-240., 2.94, 7.18, 10.57],
+    [-230., 3.78, 8.03, 12.25],
+    [-220., 4.66, 8.92, 13.99],
+    [-210., 5.56, 9.83, 15.74],
+    [-200., 6.45, 10.74, 17.48],
+    [-190., 7.27, 11.65, 19.15],
+    [-180., 7.99, 12.46, 20.63],
+    [-170., 8.61, 13.18, 21.92],
+    [-160., 9.15, 13.78, 23.02],
+    [-150., 9.59, 14.28, 23.92],
+    [-140., 9.93, 14.68, 24.63],
+    [-130., 10.18, 14.96, 25.15],
+    [-120., 10.34, 15.14, 25.48],
+    [-110., 10.41, 15.22, 25.62],
+];
+/// 표에서 하행의 두 선로가 갈라지기 시작하는 자리.
+const OIDO_TOE: f64 = -310.;
+/// 오이도의 정왕 쪽에서 [`OIDO`]의 세 값과, 본선의 보통 간격에서 표로 옮겨 온 몫.
+fn oido(c: &Course, s: &Platform, d: f64) -> Option<([f64; 3], f64)> {
+    let out = (d - s.d) * c.dir;
+    let ends = OIDO[0][0]..=OIDO[OIDO.len() - 1][0];
+    if c.line.code != "K4" || s.stop.code != "456" || !ends.contains(&out) {
+        return None;
+    }
+    let read = |i: usize| curve(&OIDO.map(|r| [r[0], r[i]]), out);
+    Some(([read(1), read(2), read(3)], smoothstep(OIDO[0][0], -300., out)))
+}
 /// 이 역의 표와, 표에 더할 거리.
 fn loops_at(c: &Course, s: &Platform) -> Option<(&'static Loops, f64)> {
     if c.line.code == "K4" && s.stop.code == "456" {
@@ -186,6 +228,9 @@ fn loop_width(c: &Course, s: &Platform, d: f64, up: bool) -> Option<f64> {
     // 두 노선이 분기기 없이 나란히 나가는 쪽.
     if matches!(s.stop.code.as_str(), "449" | "456") && apart(c, s, d) {
         return None;
+    }
+    if let Some(([down, far, gap], on)) = oido(c, s, d) {
+        return Some(if up { (gap - far) * on } else { down });
     }
     let hall = js::abs(siding_at(c, s.d));
     let away = js::abs(d - s.d) - platform_reach(c, s, d - s.d);
@@ -491,6 +536,9 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         if apart(c, s, d) {
             return gap_at(c, s.d);
         }
+        if let Some(([.., gap], on)) = oido(c, s, d) {
+            return mix(own - 2. * siding_at(c, d), gap, on);
+        }
         // 4호선은 바깥 두 가닥이다. 상행 쪽의 폭은 따로 잰 값이다.
         let down = siding_at(c, d);
         let up = if d == s.d { down } else { loop_width(c, s, d, c.dir > 0.).unwrap_or(down) };
@@ -590,6 +638,9 @@ pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64) -> f64 {
     if let Some(end) = parallel(c, s, s.d + side) {
         return s.d + side * end;
     }
+    if c.line.code == "K4" && s.stop.code == "456" && side * c.dir < 0. {
+        return s.d - side * OIDO_TOE;
+    }
     if let Some((loops, shift)) = loops_at(c, s) {
         return s.d + side * (loops.end(side * c.dir) - side * c.dir * shift);
     }
@@ -669,6 +720,31 @@ mod tests {
                 assert!((8. ..15.5).contains(&loops.read(0., side)), "{code}");
                 let most = (-200..200).map(|t| (loops.read(t as f64 + 1., side) - loops.read(t as f64, side)).abs()).fold(0., f64::max);
                 assert!(most < 0.26, "{code}: {most}");
+            }
+        }
+    }
+    /// 승강장에 드는 선로가 급하게 꺾이지 않는다. 반지름은 앞뒤 10 m의 방향에서 잰다.
+    #[test]
+    fn the_roads_into_the_islands_bend_gently() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        type Road = fn(&Course, f64) -> f64;
+        let all: &[(&str, Road)] = &[("하행 옆", siding_at), ("상행 옆", far_siding_at), ("상행", gap_at)];
+        let [c, _] = db.trunk("K4");
+        for (code, from, to, roads) in [("443", 40, 330, &all[2..]), ("456", -330, -60, all)] {
+            let s = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+            for (name, road) in roads {
+                let at = |t: i32| {
+                    let d = s.d + t as f64;
+                    c.place(d, road(&c, d) * c.layout_sign(d), 0.)
+                };
+                let (most, spot) = (from..=to).step_by(5).fold((0f64, 0), |best, t| {
+                    let [a, b, z] = [at(t - 10), at(t), at(t + 10)];
+                    let turn = ((z.z - b.z).atan2(z.x - b.x) - (b.z - a.z).atan2(b.x - a.x)).sin().abs() / (b.x - a.x).hypot(b.z - a.z);
+                    if turn > best.0 { (turn, t) } else { best }
+                });
+                println!("{} {name}: 가장 급한 곳 R {:.0} m, {spot:+} m", s.stop.name, 1. / most);
+                assert!(most < 1. / 400., "{} {name} {spot}: R {:.0}", s.stop.name, 1. / most);
             }
         }
     }
