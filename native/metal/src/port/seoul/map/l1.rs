@@ -1735,7 +1735,8 @@ pub fn six(c: &Course, d: f64) -> Option<[f64; 5]> {
 /// 남쪽 목에서 급행 선로에 이어질 때까지 적혀 있다. 줄기에 놓이지 않은 열차는 None.
 pub fn suwon_yard(c: &Course, d: f64) -> Option<[f64; 4]> {
     struct Yard(Vec<Row<4>>);
-    if c.line.code == "K1S" && reference(c) {
+    // 서울 급행의 하행도 `reference`이지만 표는 완행의 선로에서 잰 값이다.
+    if c.line.code == "K1S" && reference(c) && beside_view(c, d).is_none() {
         return read(&c.memo.peek(|| Yard(project(c, "S"))).0, d);
     }
     seen(c, d, &suwon_yard)
