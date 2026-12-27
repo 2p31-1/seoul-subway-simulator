@@ -4,6 +4,7 @@
 //! 격자이므로 만든 장면끼리만 견준다. 실제 지형과 같은지는 알 수 없다.
 //! `PLACES=K1,K4 cargo test --release -p seoul-port --test ground -- --nocapture`
 //! PLACES=all이면 모든 노선을 보고, `RUNS=1`이면 걸린 구간을 하나씩 적는다.
+mod bends;
 mod bores;
 mod clearance;
 mod cuts;

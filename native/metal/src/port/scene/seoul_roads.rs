@@ -14,7 +14,7 @@ pub use super::road_grade::han_overpass;
 use super::road_grade::{Clear, Grade, RoadGrade};
 use super::rail_ground::project;
 use super::road_bank::{self, Banks, Brink};
-use super::road_corner::{self, corners, footway, Corner};
+use super::road_corner::{self, corners, footway, miter, Corner};
 use super::road_signs::{junction_sign, road_destination};
 use super::road_meet::{rest, Meets, Meeting, LINE_WIDTH, ZEBRA};
 use super::road_network::{Cell, Road, RoadId, RoadNetwork};
@@ -668,12 +668,18 @@ impl Builder<'_> {
         let mark = |shape: &Arc<Geometry>, p: Vector3, turn: Quaternion, size: Vector3, color: u32| {
             street.add(shape, PAINTED, Matrix4::new().compose(p, turn, size), color);
         };
-        let paint_in = |q: f64, y: f64, w: f64, color: u32, lo: f64, hi: f64| {
-            let (lo, hi) = (js::max(0., lo), js::min(length, hi));
+        let paint_past = |q: f64, y: f64, w: f64, color: u32, lo: f64, hi: f64| {
             if hi - lo < 0.115 {
                 return;
             }
             mark(&MARKING, at((lo + hi) * 0.5, q, y), rot, v3(w, 1., (hi - lo) * stretch), color);
+        };
+        let paint_in = |q: f64, y: f64, w: f64, color: u32, lo: f64, hi: f64| paint_past(q, y, w, color, js::max(0., lo), js::min(length, hi));
+        // 옆자리 `q`의 띠를 굽은 이음매에서 이웃 토막의 띠와 만나는 데까지 늘이거나 줄인다. 가운데서 끊긴 끝은 두고,
+        // 안쪽에서 이웃과 겹치는 만큼만 자른다.
+        let joined = |q: f64, lo: f64, hi: f64| {
+            let (first, last) = (-miter(entry, q), length + miter(exit, q));
+            (if lo <= 0. { first } else { js::max(lo, first) }, if hi >= length { last } else { js::min(hi, last) })
         };
         let span = length + width + 8.;
         let by_rails = floor(cx, cz, span, span, 0.) > f64::NEG_INFINITY;
@@ -816,7 +822,8 @@ impl Builder<'_> {
             cuts.extend(walks.iter().map(|t| nose(*t)));
             cuts.extend(tracks(line));
             for [lo, hi] in rest(0., length, &mut cuts).into_iter().filter(lasting) {
-                paint_in(line, 0.027, 0.15, if bridge || freeway { WHITE } else { YELLOW }, lo, hi);
+                let (lo, hi) = joined(line, lo, hi);
+                paint_past(line, 0.027, 0.15, if bridge || freeway { WHITE } else { YELLOW }, lo, hi);
             }
             if divided && sign < 0. && !bridge && !freeway {
                 let mut cuts = gone(width * 0.5 - 0.1, width * 0.5 + 0.1);
@@ -824,6 +831,7 @@ impl Builder<'_> {
                 cuts.extend(tracks(edge));
                 let least = if by_rails { 4. } else { 0. };
                 for [lo, hi] in rest(0., length, &mut cuts).into_iter().filter(|run| run[1] - run[0] > least && lasting(run)) {
+                    let (lo, hi) = joined(edge, lo, hi);
                     strip(edge, 0.136, 0.365, 0.34, 0x98988e, lo, hi);
                     if width >= 11. {
                         strip(edge, 0.51, 0.125, 0.24, 0x656e72, lo, hi);
@@ -833,9 +841,9 @@ impl Builder<'_> {
                     // 마주 보는 두 차도 사이. 무악재의 사진에서는 연석 사이에 흙을 채우고 낮은 나무를 심었다.
                     let lean = |t: f64| {
                         if t < 0.01 {
-                            -js::tan(entry / 2.)
+                            js::tan(entry / 2.)
                         } else if t > length - 0.01 {
-                            js::tan(exit / 2.)
+                            -js::tan(exit / 2.)
                         } else {
                             0.
                         }
@@ -891,7 +899,6 @@ impl Builder<'_> {
             let kerbs = rest(0., length, &mut cuts);
             let broken = |d: f64, r: f64| kerbs.iter().all(|[lo, hi]| d < lo + if *lo > 0. { r } else { 0. } || d > hi - if *hi < length { r } else { 0. });
             if bridge || freeway {
-                let joint = |angle: f64| 0.02 + js::min(1.5, js::max(0., sign * js::tan(angle / 2.) * width * 0.5));
                 // 선로와 같은 상판을 달리는 길의 난간은 열차의 자리 밖으로 물린다(동작대교 남단). 지도에서 그런
                 // 길의 너비는 차로 수로 어림한 값이라 선로 쪽으로 넘칠 수 있다.
                 let clear_of_rail = |t: f64| {
@@ -906,15 +913,20 @@ impl Builder<'_> {
                         strip(line, 0.87, 0.13, 0.14, 0xb8bcb8, lo, hi);
                     }
                 };
-                let (lo, hi) = (-joint(entry), length + joint(exit));
+                let (lo, hi) = joined(edge, 0., length);
+                let (lo, hi) = (lo - 0.02, hi + 0.02);
                 if course.line.code == "K7" {
                     ttukseom_barrier(row, sign, lo, hi, &barrier);
                 } else {
                     barrier(lo, hi);
                 }
             } else {
-                // 굽은 길의 안쪽에서는 이웃 토막의 보도와 엇갈려 끝이 튀어나온다.
-                let inner = |angle: f64| js::min(length * 0.45, js::max(0., -sign * js::tan(angle / 2.)) * (width * 0.5 + side * 0.5));
+                // 굽은 길의 바깥쪽에서는 이웃 토막의 보도까지 늘이고, 안쪽에서는 엇갈려 튀어나오는 끝을 자른다.
+                let past = |angle: f64| {
+                    let out = miter(angle, edge + sign * (side + 0.1));
+                    if out > 0. { out } else { js::max(-length * 0.45, miter(angle, edge + sign * side * 0.5)) }
+                };
+                let (first, last) = (-past(entry), length + past(exit));
                 let paved = rest(0., length, &mut gone(width * 0.5 + 0.1, width * 0.5 + side));
                 // 선로와 맞닿은 길에서는 보도를 열차의 자리 밖까지만 깐다. 구간과 남는 폭.
                 let whole = side + 0.1;
@@ -929,7 +941,7 @@ impl Builder<'_> {
                     }
                 }
                 for [lo, hi] in paved {
-                    let (lo, hi) = (js::max(lo, inner(entry)), js::min(hi, length - inner(exit)));
+                    let (lo, hi) = (if lo <= 0. { first } else { js::max(lo, first) }, if hi >= length { last } else { js::min(hi, last) });
                     // 양쪽이 끊긴 짧은 조각은 보도로 보이지 않는다.
                     if hi - lo < 0.03 || hi - lo < 4. && lo > 0.1 && hi < length - 0.1 || hi - lo < 2.5 && hi - lo < length * 0.4 {
                         continue;
@@ -973,21 +985,23 @@ impl Builder<'_> {
                     }
                 }
                 for [lo, hi] in &kerbs {
-                    strip(edge + sign * 0.075, 0.07, 0.198, 0.236, 0xc6c4bd, *lo, *hi);
+                    let (lo, hi) = joined(edge + sign * 0.17, *lo, *hi);
+                    strip(edge + sign * 0.075, 0.07, 0.198, 0.236, 0xc6c4bd, lo, hi);
                 }
                 if raised {
                     let rail = edge + sign * side;
                     let barred = |t: f64| {
                         let p = at(t, rail, 0.);
-                        broken(t, 0.) || on_rails(p, 0.2, 1.3) || !plain_halls() && at_entrance(p.x, p.z, 0.2)
+                        broken(t.clamp(0., length), 0.) || on_rails(p, 0.2, 1.3) || !plain_halls() && at_entrance(p.x, p.z, 0.2)
                     };
-                    for (lo, hi) in gaps(from, to, barred) {
+                    let (first, last) = joined(rail, from, to);
+                    for (lo, hi) in gaps(first, js::max(first, last), barred) {
                         strip(rail, 0.29, 0.21, 0.38, 0xa4a7a5, lo, hi);
                         for y in [0.71, 1.06] {
                             strip(rail, y, 0.085, 0.073, 0x797f80, lo, hi);
                         }
                     }
-                    for t in js::upto(from + 0.25, to, 2.4) {
+                    for t in js::upto(js::max(first, from) + 0.25, js::min(last, to), 2.4) {
                         if !barred(t) {
                             block(at(t, rail, 0.72), 0.096, 0.79, 0.1, 0x747c81);
                         }
@@ -999,6 +1013,7 @@ impl Builder<'_> {
                     cuts.extend(poles.iter().filter(|(_, q)| q[0] < 1.745 && q[1] > 1.475).map(|p| p.0));
                     cuts.extend(tight.iter().filter(|(_, reach)| *reach < 1.9).map(|t| t.0));
                     for [lo, hi] in rest(0., length, &mut cuts) {
+                        let (lo, hi) = joined(edge + sign * 1.61, lo, hi);
                         strip(edge + sign * 1.61, 0.14, 0.27, 0.016, look.strip, lo, hi);
                         super::props::placing::guide(street, edge + sign * 1.61, lo, hi, &look, &at);
                     }

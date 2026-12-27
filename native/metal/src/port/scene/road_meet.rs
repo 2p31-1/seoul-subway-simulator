@@ -381,7 +381,7 @@ impl Meets {
         Meeting { junctions, stops }
     }
     /// 나뉜 도로의 왼쪽 가장자리에서 마주 보는 차도까지의 거리와 그 가장자리의 높이. `s`는 따라간 거리,
-    /// `lean`은 토막의 끝을 이웃 토막과 맞추려고 옆으로 1 m 갈 때마다 앞으로 미는 거리다. 두 차도 가운데
+    /// `lean`은 토막의 끝을 이웃 토막과 맞추려고 왼쪽으로 1 m 갈 때마다 뒤로 물리는 거리다. 두 차도 가운데
     /// 한쪽만 답을 얻으므로 그 사이를 두 번 채우지 않는다.
     pub fn median(&self, way: u32, s: f64, lean: f64) -> Option<(f64, f64)> {
         let r = &self.ways[way as usize];

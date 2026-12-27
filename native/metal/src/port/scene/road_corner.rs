@@ -20,6 +20,13 @@ const STEPS: usize = 8;
 pub fn footway(width: f64) -> f64 {
     if width >= 10. { 2.56 } else { 1.64 }
 }
+/// 굽은 이음매에서 옆자리 `q`(오른쪽이 양수)의 띠가 이웃 토막의 띠와 만나려면 끝을 토막 밖으로 내밀 거리. 굽은
+/// 안쪽에서는 음수다. `turn`은 다음 토막으로 돌아가는 각이고 오른쪽으로 돌면 양수다. 두 끝에서 식이 같다.
+pub fn miter(turn: f64, q: f64) -> f64 {
+    /// 연석이 접히도록 꺾인 곳에서 내미는 한도.
+    const MOST: f64 = 3.;
+    (-q * (turn / 2.).tan()).clamp(-MOST, MOST)
+}
 /// 모서리 하나. 두 가장자리의 방향은 모서리에서 멀어지는 쪽이다.
 #[derive(Clone, Copy, Debug)]
 pub struct Corner {
@@ -257,6 +264,27 @@ mod tests {
     use super::*;
     use crate::scene::road_meet::tests::divided;
 
+    /// 굽은 이음매의 두 토막에서 늘이거나 줄인 끝이 한 점에서 만난다. 예전에는 부호가 뒤집혀 바깥쪽 보도가
+    /// 벌어지고 안쪽 난간이 엇갈렸다(구로 남쪽의 굽은 고가).
+    #[test]
+    fn the_edges_of_a_bend_meet() {
+        // 구로 남쪽 고가의 두 토막.
+        let guro = [[-8570., 7186.], [-8590., 7206.], [-8603., 7226.]];
+        let right = [[0., 0.], [30., 0.], [55., 14.]];
+        for [a, b, c] in [guro, right, [guro[2], guro[1], guro[0]]] {
+            let way = |p: [f64; 2], q: [f64; 2]| {
+                let length = (q[0] - p[0]).hypot(q[1] - p[1]);
+                (p, [(q[0] - p[0]) / length, (q[1] - p[1]) / length], length)
+            };
+            let at = |(p, d, _): ([f64; 2], [f64; 2], f64), t: f64, q: f64| [p[0] + d[0] * t - d[1] * q, p[1] + d[1] * t + d[0] * q];
+            let (one, two) = (way(a, b), way(b, c));
+            let turn = (one.1[0] * two.1[1] - one.1[1] * two.1[0]).asin();
+            for q in [-6., -3.5, 3.5, 6.] {
+                let (end, start) = (at(one, one.2 + miter(turn, q), q), at(two, -miter(turn, q), q));
+                assert!((end[0] - start[0]).hypot(end[1] - start[1]) < 1e-9, "{q} {end:?} {start:?}");
+            }
+        }
+    }
     /// 모서리와 호 사이만 아스팔트다.
     #[test]
     fn the_blacktop_of_a_corner_lies_outside_its_arc() {
