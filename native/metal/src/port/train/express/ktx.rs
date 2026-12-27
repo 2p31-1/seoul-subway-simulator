@@ -7,6 +7,7 @@
 //! https://railtravelstation.com/korea-train-express-ktx-158-busan-to-seoul-by-gyeongbu-ktx-line-ktx-i-tgv-k-train/
 //! https://commons.wikimedia.org/wiki/File:Korail_KTX-I%2C_Guro_%2820240403b%29_%2854219627407%29.jpg
 //! 도장의 경계, 이음선, 창 구멍은 shaders/glsl/express*.glsl이 같은 좌표로 그린다.
+use super::finishes::{Stock as Decor, Surface as Skin};
 use super::ktx_cab::{CAB, ROOMS, cab};
 use super::parts::*;
 use super::rig::{CarPlan, Curve, Rig, Signal, Spec, guess, source};
@@ -867,46 +868,67 @@ fn window_bays(kind: Kind) -> [UV; 9] {
 
 // 창 위 전구색, 선반 아랫면의 녹색 띠, 짐칸, 천장 간접등과 중앙 덮개 순서.
 // 발광 띠 자체를 단면에 넣어 그 앞에 불투명한 천장판이 겹치지 않는다.
-fn ceiling(m: &CoachMesh, s: f64, [z0, z1]: UV, bays: &[UV]) {
+fn ceiling(m: &CoachMesh, s: f64, [z0, z1]: UV, bays: &[UV], decor: Decor) {
+    use Skin::{Ceiling, Shelf, Trim};
+    // rts-025·034의 선반과 천장판. 단면을 따라 등 쪽 변(p 또는 q)부터 그늘 쪽으로 잇는다.
+    enum Band {
+        Lamp,
+        Solid(Skin),
+        FromP(Skin),
+        FromQ(Skin),
+    }
+    use Band::*;
     let mut p = [WALL, 2.62];
-    for (q, color, glow, joints) in [
-        ([1.293, 2.620], 0xbbb9ac, 0.55, true),
-        ([1.203, 2.620], 0xffedc8, 3.20, false),
-        ([1.125, 2.622], FELT, 0.57, true),
-        ([0.995, 2.643], 0x739f93, 0.53, true),
-        ([0.865, 2.656], FELT, 0.51, true),
-        ([0.844, 2.669], 0xd1d2cc, 0.70, false),
-        ([0.844, 2.711], 0x888d8c, 0.52, false),
-        ([0.867, 2.711], 0xd2d2cd, 0.67, false),
-        ([0.867, SHELF], 0x7d8383, 0.40, false),
-        ([WALL, SHELF], 0x959793, 0.43, true),
-        ([WALL, 2.964], 0xabaeac, 0.51, true),
-        ([0.800, 3.036], 0xbec1bd, 0.55, true),
-        ([0.486, 3.066], 0xcdd1d3, 0.69, true),
-        ([0.404, 3.081], 0xe0e7ee, 0.97, false),
-        ([0.336, 3.076], 0xf4f6ff, 3.40, false),
-        ([0.333, 3.077], 0x92948c, 0.50, false),
-        ([0.321, 3.078], 0xd6cfc2, 0.69, false),
-        ([0.000, 3.079], 0xccc6b9, 0.58, true),
+    for (q, color, glow, joints, band) in [
+        ([1.293, 2.620], 0xbbb9ac, 0.55, true, FromQ(Shelf)),
+        ([1.203, 2.620], 0xffedc8, 3.20, false, Lamp),
+        ([1.125, 2.622], FELT, 0.57, true, FromP(Shelf)),
+        ([0.995, 2.643], 0x739f93, 0.53, true, Solid(Shelf)),
+        ([0.865, 2.656], FELT, 0.51, true, Solid(Shelf)),
+        ([0.844, 2.669], 0xd1d2cc, 0.70, false, Solid(Trim)),
+        ([0.844, 2.711], 0x888d8c, 0.52, false, Solid(Trim)),
+        ([0.867, 2.711], 0xd2d2cd, 0.67, false, Solid(Trim)),
+        ([0.867, SHELF], 0x7d8383, 0.40, false, Solid(Trim)),
+        ([WALL, SHELF], 0x959793, 0.43, true, FromP(Shelf)),
+        ([WALL, 2.964], 0xabaeac, 0.51, true, FromQ(Shelf)),
+        ([0.800, 3.036], 0xbec1bd, 0.55, true, FromQ(Ceiling)),
+        ([0.486, 3.066], 0xcdd1d3, 0.69, true, FromQ(Ceiling)),
+        ([0.404, 3.081], 0xe0e7ee, 0.97, false, FromQ(Ceiling)),
+        ([0.336, 3.076], 0xf4f6ff, 3.40, false, Lamp),
+        ([0.333, 3.077], 0x92948c, 0.50, false, Solid(Trim)),
+        ([0.321, 3.078], 0xd6cfc2, 0.69, false, Solid(Trim)),
+        ([0.000, 3.079], 0xccc6b9, 0.58, true, FromP(Ceiling)),
     ] {
-        let draw = |a: f64, b: f64, c: u32, g: f64| {
+        let draw = |a: f64, b: f64, seam: bool| {
             let mut face = [[s * p[0], p[1], a], [s * p[0], p[1], b], [s * q[0], q[1], b], [s * q[0], q[1], a]];
             if s < 0. {
                 face.reverse();
             }
-            m.quad(if c == FELT { felt(g) } else { indoor(g) }, rgb(c), face[0], face[1], face[2], face[3], None, None, None);
+            let old = if color == FELT { felt(glow) } else { indoor(glow) };
+            let (finish, tint) = match band {
+                _ if seam => (indoor(0.42), rgb(0x75756f)),
+                Lamp => (old, rgb(color)),
+                Solid(skin) => (decor.material(skin, old), rgb(color)),
+                FromP(skin) | FromQ(skin) => {
+                    if matches!(band, FromP(_)) != (s > 0.) {
+                        face.rotate_left(2);
+                    }
+                    return decor.panel(m, skin, old, rgb(color), face);
+                }
+            };
+            m.quad(finish, tint, face[0], face[1], face[2], face[3], None, None, None);
         };
         // 선반 줄눈은 창 사이 기둥 쪽에 있다. 중앙판의 피치도 같은 간격으로 추정했다.
         let mut start = z0;
         if joints {
             for pair in bays.windows(2) {
                 let z = (pair[0][1] + pair[1][0]) * 0.5;
-                draw(start, z - 0.003, color, glow);
-                draw(z - 0.003, z + 0.003, 0x75756f, 0.42);
+                draw(start, z - 0.003, false);
+                draw(z - 0.003, z + 0.003, true);
                 start = z + 0.003;
             }
         }
-        draw(start, z1, color, glow);
+        draw(start, z1, false);
         p = q;
     }
 }
@@ -1007,7 +1029,15 @@ fn family_table(m: &CoachMesh, s: f64, z: f64) {
 }
 
 fn seats(m: &CoachMesh, number: usize, chance: &mut impl FnMut() -> f64) {
+    // 공통 등판·좌판, 특실의 덧댄 날개와 팔걸이까지 같은 벨벳만 골라 마감한다.
+    fn fabric<const FIRST: bool>(f: Finish) -> Finish {
+        if f == velour(f.v[2]) { Decor::Ktx(FIRST).material(Skin::Cloth, f) } else { f }
+    }
     let first = (2..=4).contains(&number);
+    let previous_surface = m.surface.get();
+    if previous_surface.is_none() {
+        m.surface.set(Some(if first { fabric::<true> } else { fabric::<false> }));
+    }
     let (cloth, wide) = if first { (rgb(0x5d2f35), 0.52) } else { (rgb(0x1b506b), 0.45) };
     let coats = [0x2a2c31, 0x5b5f66, 0x7c6a55, 0x33475f, 0x8c8478, 0x6e3335, 0xb9b4a8, 0x3d4a3c];
     let mut previous: Option<(f64, f64)> = None;
@@ -1057,6 +1087,7 @@ fn seats(m: &CoachMesh, number: usize, chance: &mut impl FnMut() -> f64) {
             }
         }
     });
+    m.surface.set(previous_surface);
 }
 
 /// 특실의 공통 23석 앞쪽. 일반 좌석 수와 휠체어 고정 공간을 따로 센다.
@@ -1147,6 +1178,7 @@ pub(super) fn guide(kind: Kind, fit: impl FnOnce(&[super::guide::Panel], &super:
     fit(&list, &super::guide::Wall { at: &|_| WALL, windows, y: 2.558, hammer: [WALL + 0.024, 2.445], caption: [1.428, 1.84], pale: false });
 }
 fn saloon(m: &CoachMesh, kind: Kind, seed: u32, number: usize) {
+    let decor = Decor::Ktx(kind == Kind::First);
     let (stop, door) = (kind.stop(), kind.door());
     let [z0, z1] = room(kind);
     let near = if kind == Kind::End { -7.0 } else { -stop + 0.05 };
@@ -1164,11 +1196,13 @@ fn saloon(m: &CoachMesh, kind: Kind, seed: u32, number: usize) {
         // 벽, 선반 밑, 비스듬한 선반 앞면, 천장
         let lining = finish(0.6, 0.02, 0.50, 20. + kind.code());
         let wall_at = side_at(s * wall);
-        m.sheet(lining, pale, &wall_at, near, 0.85, stop - 0.02, 2.62, None);
-        ceiling(m, s, [z0 + 0.02, z1 + 0.03], &bays);
+        let end = stop - 0.02;
+        decor.panel(m, Skin::Wall, lining, pale, [wall_at(end, 2.62), wall_at(near, 2.62), wall_at(near, 0.85), wall_at(end, 0.85)]);
+        ceiling(m, s, [z0 + 0.02, z1 + 0.03], &bays, decor);
         saloon::shelf(m, s, [z0 + 0.02, z1 + 0.03], &bays);
         // 벽 아래의 회색 천과 바닥 옆 난방 덮개
-        m.sheet(felt(0.36), rgb(0x8a8883), &side_at(s * (wall - 0.008)), z0, FLOOR, z1, 1.70, None);
+        let lower = side_at(s * (wall - 0.008));
+        decor.panel(m, Skin::Cloth, felt(0.36), rgb(0x8a8883), [lower(z1, 1.70), lower(z0, 1.70), lower(z0, FLOOR), lower(z1, FLOOR)]);
         // 창 아래로 길게 이어지는 회색 턱. 윗면에 바람 나오는 살이 있다.
         m.box_(indoor(0.42), rgb(0xaab2b5), [s * (wall - 0.018), 1.735, (z0 + z1) / 2.], [0.040, 0.075, z1 - z0]);
         for k in 0..3 {
@@ -1194,7 +1228,7 @@ fn saloon(m: &CoachMesh, kind: Kind, seed: u32, number: usize) {
         // 창틀의 안쪽 깊이와 내린 가리개
         for &[a, b] in &bays {
             let (x0, x1) = (s * wall, s * 1.432);
-            let trim = indoor(0.22);
+            let trim = decor.material(Skin::Trim, indoor(0.22));
             let c = rgb(0x8d8a80);
             for (y, z, w, h) in [(1.785, a, b, 1.785), (2.495, a, b, 2.495), (1.785, a, a, 2.495), (1.785, b, b, 2.495)] {
                 m.quad(trim, c, [x0, y, z], [x1, y, z], [x1, h, w], [x0, h, w], None, None, None);
@@ -1210,7 +1244,10 @@ fn saloon(m: &CoachMesh, kind: Kind, seed: u32, number: usize) {
         }
     }
     // 바닥: 청록 고무. 문간은 발판 앞에서 끝난다.
-    m.quad(STUDDED, TEAL, [-wall, FLOOR, z0], [-wall, FLOOR, stop], [wall, FLOOR, stop], [wall, FLOOR, z0], None, None, None);
+    for s in SIDES {
+        let (a, b) = if s > 0. { (z0, stop) } else { (stop, z0) };
+        decor.panel(m, Skin::Floor, STUDDED, TEAL, [[0., FLOOR, a], [0., FLOOR, b], [s * wall, FLOOR, b], [s * wall, FLOOR, a]]);
+    }
     // 문간은 노란 등 아래라 바닥이 풀빛, 벽이 누런빛으로 보인다.
     m.quad(STUDDED, rgb(0x566a4c), [-1.16, FLOOR, near], [-1.16, FLOOR, z0], [1.16, FLOOR, z0], [1.16, FLOOR, near], None, None, None);
     for s in SIDES {
@@ -1470,12 +1507,22 @@ mod saloon_tests {
             let m = CoachMesh::new(false, false, false);
             let bays = window_bays(kind);
             for s in SIDES {
-                ceiling(&m, s, [kind.door() + 0.97, kind.stop() - 0.32], &bays);
+                ceiling(&m, s, [kind.door() + 0.97, kind.stop() - 0.32], &bays, Decor::Ktx(kind == Kind::First));
             }
             let g = m.take().body;
-            assert_eq!(g.indices.len(), 648 * 3);
+            // 기존 648개 중 양쪽 각각 7줄×9칸과 연속판 한 장을 네 폭으로 나눈다.
+            let panels = 2 * (7 * 9 + 1);
+            assert_eq!(g.indices.len(), (648 + panels * 6) * 3);
+            for glow in [102, 109] {
+                assert_eq!(g.vertices.iter().filter(|v| v.finish[2..] == [glow, 1]).count(), 2 * 4);
+            }
+            assert_eq!(g.vertices.iter().filter(|v| v.finish[3] == 27).count(), 2 * 9 * (4 + 1) * 4);
             for pair in bays.windows(2) {
                 let z = (pair[0][1] + pair[1][0]) * 0.5;
+                for edge in [z - 0.003, z + 0.003] {
+                    let seam = g.vertices.iter().filter(|v| v.finish == [153, 5, 13, 1] && (f64::from(v.position[2]) - edge).abs() < 1e-6);
+                    assert_eq!(seam.count(), 2 * 9 * 2);
+                }
                 assert!(hit(&g, [0.20, 2.4, z], [0., 1., 0.], Some(13)).is_finite());
             }
             for eye in [[0., 2.75, 4.6], [0.1, 2.50, -3.], [-0.59, 2.13, -2.]] {
