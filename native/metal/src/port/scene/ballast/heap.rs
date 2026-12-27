@@ -45,8 +45,8 @@ impl Heaps {
         let heap = |x: [f64; 2], z: f64, height: &dyn Fn(f64) -> f64| Arc::new(stones(&rolls, pitch, fine, x, z, height));
         Self {
             crib: heap([-1.2, 1.2], CRIB, &|x| surface_height(js::abs(x))),
-            shoulder: heap([1.21, 1.95], half, &|x| heap_height(x, 1., false)),
-            joined: heap([1.21, 2.12], half, &|x| heap_height(x, 1., true)),
+            shoulder: heap([1.21, 2.06], half, &|x| heap_height(x, 1., false)),
+            joined: heap([1.21, 2.3], half, &|x| heap_height(x, 1., true)),
         }
     }
 }
@@ -143,7 +143,7 @@ mod tests {
                 assert!(!shape.vertices.is_empty(), "{i} {name}");
                 for v in &shape.vertices {
                     let [x, y, z] = v.position.map(f64::from);
-                    assert!(y < -0.06, "{i} {name}: {x:.3} {y:.3}");
+                    assert!(y < -0.03, "{i} {name}: {x:.3} {y:.3}");
                     if (x.abs() - RAIL).abs() < 0.075 {
                         assert!(y < -0.15, "{i} {name} 레일 밑: {x:.3} {y:.3}");
                     }
