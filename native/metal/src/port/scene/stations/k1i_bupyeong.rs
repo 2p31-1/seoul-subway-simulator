@@ -39,6 +39,9 @@ pub fn hall(b: &Batch, id: &str, upper: &Upper) {
     if id == "151" {
         shafts(b, upper);
     }
+    if id == "155" && !WEB_LOOK {
+        guards(b, upper);
+    }
     build(&mut Room::new(b, upper));
 }
 
@@ -242,6 +245,21 @@ fn shafts(b: &Batch, upper: &Upper) {
         for k in [-1., 1.] {
             b.box_(Mat::RUBBER, d + k * (half + 0.1), x, y + 2.3, 0.05, 0.05, 0.22, 0x2c2e30);
             globe(b, d + k * (half + 0.2), x, y + 2.12, 0.14);
+        }
+    }
+}
+
+/// Ganseok: bright steel round the corners of the tiled columns (29167, 30864).
+fn guards(b: &Batch, upper: &Upper) {
+    let y = upper.hall.y;
+    for &[d, x, r, h] in upper.posts {
+        // The slim steel shafts have none.
+        if r < 0.3 {
+            continue;
+        }
+        let half = r * 0.8;
+        for (i, j) in [(-1., -1.), (-1., 1.), (1., -1.), (1., 1.)] {
+            b.box_(Mat::STEEL, d + i * (half - 0.02), x + j * (half - 0.02), y + 0.14 + (h - 0.24) / 2., 0.056, h - 0.24, 0.056, 0xc3c6c6);
         }
     }
 }

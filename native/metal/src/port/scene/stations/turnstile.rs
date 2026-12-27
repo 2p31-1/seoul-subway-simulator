@@ -70,9 +70,9 @@ fn print(b: &Batch, card: Card) -> Mat {
 /// One housing. `open` tells which end shows the green arrow, `index` its
 /// place in the row. The arms turn at its side with the higher `x`.
 pub fn turnstile(b: &Batch, d: f64, x: f64, y: f64, front: Front, index: usize, open: impl Fn(f64) -> bool) {
-    const SIDE: u32 = 0xaeb2b3;
-    const POST: u32 = 0xbabebf;
-    const CAP: u32 = 0xc5c9ca;
+    // Korail's are of darker brushed steel (30864, 35792).
+    let dark = !crate::material::WEB_LOOK && matches!(front, Front::Cards(_));
+    let [side, post, cap]: [u32; 3] = if dark { [0x8b8e8f, 0x989b9c, 0xa8abac] } else { [0xaeb2b3, 0xbabebf, 0xc5c9ca] };
     // Half the width and half the length of the body, and of the top of the cap.
     const BODY: [f64; 2] = [0.135, 0.63];
     const TOP: [f64; 2] = [0.105, 0.53];
@@ -81,22 +81,22 @@ pub fn turnstile(b: &Batch, d: f64, x: f64, y: f64, front: Front, index: usize, 
     let [half, long] = BODY;
     b.box_(Mat::BASE, d, x, y + 0.035, 0.25, 0.07, 1.22, 0x767b7d);
     for s in [-1., 1.] {
-        b.box_(Mat::STEEL, d + s * (long - 0.13), x, y + 0.48, 2. * half, 0.84, 0.26, POST);
+        b.box_(Mat::STEEL, d + s * (long - 0.13), x, y + 0.48, 2. * half, 0.84, 0.26, post);
     }
     let inner = 2. * (long - 0.26);
-    b.box_(Mat::STEEL, d, x, y + 0.78, 2. * half - 0.006, 0.24, inner, SIDE);
-    b.box_(Mat::STEEL, d, x - 0.08, y + 0.365, 0.104, 0.59, inner, SIDE);
+    b.box_(Mat::STEEL, d, x, y + 0.78, 2. * half - 0.006, 0.24, inner, side);
+    b.box_(Mat::STEEL, d, x - 0.08, y + 0.365, 0.104, 0.59, inner, side);
     // The sill under the arms.
     let sill = |e: f64, o: f64, h: f64| b.coord(d + e * inner / 2., x + o, y + h);
-    b.quad(Mat::STEEL, sill(-1., -0.028, 0.33), sill(1., -0.028, 0.33), sill(1., half - 0.004, 0.1), sill(-1., half - 0.004, 0.1), CAP, 1.);
+    b.quad(Mat::STEEL, sill(-1., -0.028, 0.33), sill(1., -0.028, 0.33), sill(1., half - 0.004, 0.1), sill(-1., half - 0.004, 0.1), cap, 1.);
     // The cap leans in on all sides.
     let low = |e: f64, o: f64| b.coord(d + e * long, x + o * half, y + SHOULDER);
     let high = |e: f64, o: f64| b.coord(d + e * TOP[1], x + o * TOP[0], y + CROWN);
     for s in [-1., 1.] {
-        b.quad(Mat::STEEL, low(s, -1.), low(s, 1.), high(s, 1.), high(s, -1.), CAP, 1.);
-        b.quad(Mat::STEEL, low(-1., s), low(1., s), high(1., s), high(-1., s), SIDE, 1.);
+        b.quad(Mat::STEEL, low(s, -1.), low(s, 1.), high(s, 1.), high(s, -1.), cap, 1.);
+        b.quad(Mat::STEEL, low(-1., s), low(1., s), high(1., s), high(-1., s), side, 1.);
     }
-    b.quad(Mat::STEEL, high(-1., -1.), high(1., -1.), high(1., 1.), high(-1., 1.), CAP, 1.);
+    b.quad(Mat::STEEL, high(-1., -1.), high(1., -1.), high(1., 1.), high(-1., 1.), cap, 1.);
     // Hub of the arms.
     let hub = |o: f64| b.coord(d + 0.05, x + o, y + 0.78);
     b.rod(Mat::STEEL, hub(half - 0.01), hub(half + 0.03), 0.055, 0x8c9193, 0.);
@@ -127,7 +127,7 @@ pub fn turnstile(b: &Batch, d: f64, x: f64, y: f64, front: Front, index: usize, 
             Front::Cards(row) => {
                 // Blue beside the arrow, yellow beside the disc (32029, 31703).
                 b.box_(Mat::PAINT, face, x - left * 0.068, y + 0.765, 0.085, 0.235, 0.012, if open(s) { 0x2857a8 } else { 0xe3b02c });
-                b.box_(Mat::PAINT, face, x, y + 0.36, 0.2, 0.5, 0.012, 0xe4e6e5);
+                b.box_(if dark { Mat::STEEL } else { Mat::PAINT }, face, x, y + 0.36, 0.2, 0.5, 0.012, if dark { 0xb9bcbd } else { 0xe4e6e5 });
                 b.face(print(b, row[index % row.len()]), face + s * 0.018, x, y + 0.36, 0.174, 0.47, yaw, WHITE, 0.);
             }
         }

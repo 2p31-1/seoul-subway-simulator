@@ -161,6 +161,9 @@ pub const CEILING_BOARD: Mat = mat("ceiling-board");
 /// Pressed panels with one shallow round boss each.
 pub const CEILING_BOSS: Mat = mat("ceiling-boss");
 pub const BOSS_PITCH: f64 = 0.75;
+/// Thin metal sheets with rows of small waves, 0.6 m square.
+pub const CEILING_SCALE: Mat = mat("ceiling-scale");
+pub const SCALE_PITCH: f64 = 0.6;
 /// Soft-cornered panels between sunken grooves (Banghwa 808, 4549, 5661). The
 /// side is estimated against the columns beside them.
 pub const CEILING_CUSHION: Mat = mat("ceiling-cushion");
@@ -1647,6 +1650,32 @@ fn boss(c: &Pen, w: f64, h: f64) {
     }
 }
 
+/// Overlapping waves like the scales of a fish, five to a side. Each catches the lamps
+/// on its near edge and falls into shade behind. The number and depth are estimates.
+fn scales(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#cfcbc6"));
+    c.fill_rect(0., 0., w, h);
+    let step = w / 5.;
+    // From the far row to the near one, so that each hangs over the next.
+    for j in (0..12).rev() {
+        let shift = if j % 2 == 1 { step / 2. } else { 0. };
+        // Twelve half rows from edge to edge, so the sheet repeats.
+        let y = f64::from(j) * h / 10. - h / 10.;
+        for i in -1..6 {
+            let x = f64::from(i) * step + shift + step / 2.;
+            for (r, tone) in [(0.56, "#9d9791"), (0.53, "#f7f5f2"), (0.47, "#e4e1dd"), (0.34, "#d3cfca"), (0.18, "#c3beb8")] {
+                c.set_fill_style(css(tone));
+                c.begin_path();
+                c.arc(x, y, step * r, 0., js::PI);
+                c.fill();
+            }
+        }
+    }
+    // The butt joints between the sheets.
+    c.set_fill_style(css("#8a857f"));
+    c.fill_rect(0., 0., w, 1.6);
+    c.fill_rect(0., 0., 1.6, h);
+}
 /// One square panel with soft corners. The groove around it is darkest in the
 /// middle and catches light on the far lip.
 fn cushion(c: &Pen, w: f64, h: f64) {
@@ -1739,6 +1768,7 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("gate-arm"),
     mat("ceiling-boss"),
     mat("ceiling-cushion"),
+    mat("ceiling-scale"),
     mat("wave-tile"),
     mat("cable-tray"),
     mat("caution-plate"),
@@ -1830,6 +1860,7 @@ pub fn finish_materials(kit: &Surfaces) {
         });
         set("ceiling-board", boards.repeating(), 0.34, 0.08);
         set("ceiling-boss", canvas_map(128., 128., boss).repeating(), 0.42, 0.);
+        set("ceiling-scale", canvas_map(256., 256., scales).repeating(), 0.3, 0.25);
         set("ceiling-cushion", canvas_map(256., 256., cushion).repeating(), 0.5, 0.);
         let stone = Some(Arc::new(canvas_map(STONES, STONES, paving).repeating()));
         kit.set("paving", Material { map: stone.clone(), roughness: 0.33, ..Material::standard() });

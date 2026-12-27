@@ -10,7 +10,7 @@ use super::floor_mirror::{Floor, Hole, mirror_lamps};
 use super::geometry::*;
 use super::gimpo_hall::within_passage;
 use super::korean_signs::{is_korail, station_font};
-use super::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOSS, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, GRAIN_PITCH, HALL_GLOW, PAVING, PAVING_PITCH, SLATE_PAVING, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft};
+use super::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOSS, CEILING_PITCH, CEILING_SCALE, Clad, Finish, GLOSS_PAVING, GRAIN_PITCH, HALL_GLOW, PAVING, PAVING_PITCH, SCALE_PITCH, SLATE_PAVING, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft};
 use super::signs::{Sheet, Signs};
 use super::stations::gate_fence;
 use super::stations::globe_lamp::globe;
@@ -519,6 +519,8 @@ struct Paints {
     pane: bool,
     /// Ceiling panels pressed with rings.
     boss: bool,
+    /// Ceiling of thin glossy sheets pressed with small waves (30864, 29167, 35792).
+    scale: bool,
     /// Height of a barrel over the open area between the columns.
     arch: Option<f64>,
     /// One large feature in the ceiling of the open area.
@@ -2660,7 +2662,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         },
         front: turnstile::front_of(id, korail),
         flap: paint.gates == Some(Gates::Flap),
-        wide: korail && matches!(paint.gates, Some(Gates::Bars | Gates::Arms)),
+        // Ganseok has steel ones only (30864).
+        wide: korail && matches!(paint.gates, Some(Gates::Bars | Gates::Arms)) && (WEB_LOOK || !code.starts_with("K1") || id != "155"),
         closed: paint.open && shades.counter.is_none(),
         kind: NineGate::of(id),
         rail: paint.gates.map_or(korail, |g| g == Gates::Blue),
@@ -2910,7 +2913,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         // Pieces beside an opening keep the joints of the whole ceiling.
         let glow = Sweep { lum: Some(&bright), u_start: if WEB_LOOK { 0. } else { l - left }, ..Sweep::default() };
         let boss = paint.boss || rail.is_some_and(|r| r.boss) || super::stations::k4_ansan::dished(code, id);
-        let (deck, pitch) = if boss { (CEILING_BOSS, BOSS_PITCH) } else { (CEILING, CEILING_PITCH) };
+        let (deck, pitch) = if paint.scale { (CEILING_SCALE, SCALE_PITCH) } else if boss { (CEILING_BOSS, BOSS_PITCH) } else { (CEILING, CEILING_PITCH) };
         b.sweep_with(deck, u, v, &[P(l, h), P(r, h)], lid, pitch, 1.5, glow);
     };
     let panels = |u: f64, v: f64, l: f64, r: f64, h: f64| sheet(u, v, l, r, h, lid);
@@ -3920,6 +3923,14 @@ fn columns(
                 if paint.leaning {
                     leaning_shaft(b, d, x, y, h, if x < (left + right) / 2. { -1. } else { 1. }, post);
                     posts.push([d, x, 0.5, h]);
+                    continue;
+                }
+                // Slim ones in steel out by the exits of Ganseok (29167). Which ones is an estimate.
+                if paint.scale && s > 0. && k > 0. {
+                    b.pole(Mat::STEEL, d, x, y + h / 2., 0.17, h, 0xb9bbbb);
+                    b.pole(Mat::STEEL, d, x, y + 0.05, 0.19, 0.1, 0x8f9293);
+                    b.face(Mat::SHADOW, d, x, y + 0.016, 1., 1., 0., 0xffffff, -HALF);
+                    posts.push([d, x, 0.19, h]);
                     continue;
                 }
                 if shell == Clad::Stone && paint.eight {
