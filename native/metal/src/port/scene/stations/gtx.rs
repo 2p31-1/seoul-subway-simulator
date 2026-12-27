@@ -1,5 +1,5 @@
 //! src/scene/stations/gtx.ts
-use super::fitout::{Between, COLUMNS, Columns, FIT, Fit, Form, Lamp, Median, Pairs, Pilaster, Shaft};
+use super::fitout::{COLUMNS, Columns, FIT, Fit, Form, Lamp, Pairs, Pilaster, Shaft};
 use crate::material::WEB_LOOK;
 
 // GTX-A platforms. docs/seoul-gtx-platforms.md lists the photographs. The
@@ -43,8 +43,6 @@ const SOUTH: Fit = Fit {
     bench: Some([0x8a4a2f, 0x4b4e52]),
     ..FIT
 };
-// Columns between the platform tracks and the passing tracks.
-const MEDIAN: Option<Median> = Some(Median { form: Between::Slab, length: 1., pitch: 3.2, color: 0x8f8f8b });
 /// Glowing green strip along the foot of the wall (photographs 2915, 9101, 9109).
 const STRIP: &[(f64, f64, u32)] = &[(0.5, 0.05, 0x2f8f74)];
 pub fn gtx(code: &str) -> Option<Fit> {
@@ -77,10 +75,11 @@ pub fn gtx(code: &str) -> Option<Fit> {
             ..SOUTH
         },
         // Guseong: ribbed steel walls with taupe uprights and a rail near the top, over a black floor
-        // (photographs 2035, 2037 and 25251).
+        // (photographs 2035, 2037 and 25251). The mains lie 19 m away behind the lining of the track
+        // (cab video SkpbnbSmwIE, 303 to 312 s). That lining is an estimate after Seongnam.
         "X110" => {
             Fit {
-                median: MEDIAN,
+                bore: Some(0x9c9a94),
                 floor: 0x45474a,
                 wall: 0xb9bcbe,
                 ribbed: true,

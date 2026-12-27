@@ -234,7 +234,8 @@ fn home(c: &Course, d: f64) -> (&Course, f64) {
             break;
         }
         let missing = trunk_roads(here.0, here.1).is_some_and(|(trunk, at, [_, up])| !road_axes(trunk, at, false).iter().any(|x| (x - up).abs() < TOLERANCE));
-        if c.track.lane.is_some() && missing && !common(here.0, span[0], span[1]) {
+        // 하행의 급행 장면도 상행이 건넘선을 달리는 토막은 스스로 짓는다(way.rs의 common).
+        if missing && !common(here.0, span[0], span[1]) {
             break;
         }
         span = span.map(|e| e + at - here.1);

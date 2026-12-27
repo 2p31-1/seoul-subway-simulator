@@ -26,7 +26,7 @@ use super::han::{JUNGANG_END, JUNGANG_LEVEL, han_layout, jungang_apart, on_han, 
 use super::hanyang_yard::hanyang_side;
 use super::incheon2_track::{centre_walk, cut_wall, slab_line, slab_mouth, slab_parapet, slab_track};
 use super::incheon_terminal::{incheon_gap, incheon_start, incheon_track};
-use super::bank_floor::one_bed;
+use super::bank_floor::{neighbour_floor, one_bed};
 use super::jungang::jungang_viaduct;
 use super::mapped_roads::{draw_mapped, in_trough, mapped_axes, mapped_bearer, mapped_cuts, mapped_edges, mapped_gap, mapped_points, on_map};
 use super::mountain_tunnel::{hill_bore, mountain_lining, mountain_portal, mountain_section};
@@ -471,6 +471,9 @@ pub fn is_tube(c: &Course, d: f64) -> bool {
             return false;
         }
         if shared_route(c, d, 0.) {
+            return true;
+        }
+        if c.line.code == "KoS" && crate::seoul::map::own_bores(c, d) {
             return true;
         }
         if js::truthy(split_at(c, d)) {
@@ -1487,17 +1490,23 @@ fn walled_ramp(b: &Batch, a: f64, z: f64, axis: Axis) {
 fn gap_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, open_bank: bool, built: bool) {
     // The slabs reach this far in from their roads, and the floor a little under them.
     const SLAB: f64 = 2.52;
+    // Just over the slabs. Between Omokcheon and Sari the gravel lies level from the sleepers
+    // to a narrow strip of grass at the edge (9Ea7jFvnkZQ 18-33, 57 and 66 s).
+    const BED: f64 = -0.32;
+    const SHOULDER: f64 = 2.2;
     let c = &*b.course;
     let shallow = [a, z].iter().any(|d| c.surface_level(*d) - c.frame(*d).y < 0.8);
     let (mut a, mut z) = (a, z);
     let shared = open_bank && one_bed(c, a, z, left, right);
     // Grass and shrubs grow between a main and its loop: w82nya1_t0c at 0 s. Only the two mains share a bed.
-    // The slab over there lies under the outer road. Without one the floor goes on to the ballast of the far main.
-    let bare = [a, z].iter().any(|d| js::abs(right(*d) - gap_at(c, *d)) > 0.02);
-    let far = |d: f64| gap_at(c, d) + if bare { SLAB - 1.3 } else { 0. };
+    // It covers the slabs too, from the ballast of the one main to that of the other.
+    let bed = shallow && !shared && open_bank;
+    let edges = [left, right];
+    let far = |d: f64| gap_at(c, d);
     let mains: [Axis; 2] = [&|_| 0., &far];
-    let [left, right] = if shallow && !shared && open_bank { mains } else { [left, right] };
-    let apart = |d: f64| right(d) - left(d) - 2. * SLAB;
+    let [left, right] = if bed { mains } else { edges };
+    let under = if bed { 1.25 } else { SLAB };
+    let apart = |d: f64| right(d) - left(d) - 2. * under;
     if shallow && !shared && (built || open_bank && !parting_at(c, (a + z) / 2.)) {
         return;
     }
@@ -1513,7 +1522,20 @@ fn gap_floor(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, open_bank: bool
         return;
     }
     // 둑에서는 loop_fill의 자갈(-0.42) 밑에 깐다.
-    let top = if shallow && shared { -0.43 } else { -0.39 };
+    let top = match (bed, shallow && shared) {
+        (true, _) => BED,
+        (_, true) => -0.43,
+        _ => -0.39,
+    };
+    if bed {
+        // Outside the roads it goes on nearly to the strip or trough at the edge.
+        for (side, edge) in [(-1., edges[0]), (1., edges[1])] {
+            let [p, q] = if side < 0. { [-SHOULDER, -under] } else { [under, SHOULDER] };
+            let level = |d: f64, _: f64, y: f64| if side > 0. { y + c.beside(d) } else { y };
+            let form = Sweep { shift: Some(edge), height: Some(&level), ..Sweep::default() };
+            b.sweep_with(ballast(&b.kit), a, z, &[P(p, BED), P(q, BED)], 0xb9b2a4, 1.48, 2., form);
+        }
+    }
     let centre = |d: f64| (left(d) + right(d)) / 2.;
     let half = |d: f64| js::max(0.02, apart(d)) / 2. + 0.15;
     // 무늬는 늘이기 전의 너비로 깔리므로 가운데의 실제 너비를 쓴다.
@@ -1920,9 +1942,11 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         } else {
             slab();
             if !own_decks {
-                gap_floor(b, a, z, &left, &right, open_bank, deck || river_span || jungang);
-                if open_bank {
-                    loop_bed(b, a, z);
+                // The bridges over the lanes there carry the same bed.
+                let bridge = deck && !river_span && c.line.code == "Kd" && parting_at(c, mid);
+                gap_floor(b, a, z, &left, &right, open_bank || bridge, (deck || river_span || jungang) && !bridge);
+                if open_bank || deck {
+                    loop_bed(b, a, z, deck);
                 }
             }
         }
@@ -2995,7 +3019,9 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         if d >= a && d < z {
             let Proportions { side, tube_r, cy, .. } = proportions(c);
             let before = is_tube(c, d - 0.01);
-            ring_wall(b, d, if before { 1. } else { -1. }, gap, side, tube_r, cy);
+            let out = if before { 1. } else { -1. };
+            ring_wall(b, d, out, gap, side, tube_r, cy);
+            super::gtx_wall::mouth_of_mains(b, d, out);
         }
     }
     split.extend(along(c).iter().flat_map(|row| row.spans.iter().flat_map(|s| s[0])));
@@ -3107,7 +3133,8 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         if banked && !four_roads(c, mid) && gap_at(c, mid) > 5.6 {
             loop_fill(b, start, end);
         }
-        if four_roads(c, mid) {
+        // The mains run on behind the walls where the GTX has a bore of its own.
+        if four_roads(c, mid) && !crate::seoul::map::walled_mains(c, mid) {
             // One loop may already have joined its main where the other goes on.
             let here = !uneven(&c.line) || js::abs(siding_at(c, mid)) > 0.001;
             let there = !uneven(&c.line) || js::abs(far_siding_at(c, mid) - gap_at(c, mid)) > 0.001;
@@ -3170,6 +3197,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
                 None => draw(),
             }
         }
+        neighbour_floor(b, start, end);
         if !b.part {
             sunk_way(b, start, end);
             risen_way(b, start, end);
@@ -3608,6 +3636,8 @@ fn outer_mains(c: &Course, d: f64) -> Option<[f64; 3]> {
 fn between_roads(b: &Batch, a: f64, z: f64) {
     // A narrower way is covered by the beds of its roads.
     const LEAST: f64 = 2.6;
+    // 노반이 저마다 따로인 선로들은 이만큼만 떨어져도 사이로 맨땅이 드러난다(영등포 남쪽 600 m).
+    const BARE: f64 = 2.1;
     // Half of the width that is filled right across, and how far the edge falls beyond it. Estimates.
     const HALF: f64 = 7.;
     const EDGE: f64 = 0.9;
@@ -3654,7 +3684,8 @@ fn between_roads(b: &Batch, a: f64, z: f64) {
             if apart { between - ramp_half(c, d, at(high, d), side) } else { between / 2. }
         };
         // Along the platforms the beds leave a bare strip between a loop and the local.
-        if half(mid) < if apart || on_loops(c, mid) && island { 1.5 } else { LEAST } {
+        let least = if i < 2 && j < 2 { LEAST } else { BARE };
+        if half(mid) < if apart || on_loops(c, mid) && island { 1.5 } else { least } {
             continue;
         }
         for (k, side) in [(i, 1.), (j, -1.)] {
@@ -4122,11 +4153,13 @@ pub mod tests {
                 assert_eq!(c.layout_sign(st.d), 1.);
                 assert_eq!(c.door_side(st), if outer { 1. } else { -1. });
                 let gap = gap_at(&c, st.d);
-                assert!((gap - if outer { 35.492 } else { 13.9 }).abs() < 1e-6);
+                // 한 지도의 4호선은 두 섬이 1호선과의 사이만큼 넓다(`own_gap`).
+                let wide = if outer && c.line.shared { 13.9 + 2. * (8.04 + 2. * st.edge) } else if outer { 35.492 } else { 13.9 };
+                assert!((gap - wide).abs() < 1e-6, "{key} {dir}: {gap} {wide}");
                 for side in [1., -1.] {
                     assert_eq!(gap_at(&c, st.d + side * 135.), gap);
                     let end = st.d + side * 460.;
-                    assert!((gap_at(&c, end) - spacing(&c, end)).abs() < 1e-6);
+                    assert!((gap_at(&c, end) - spacing(&c, end)).abs() < 1e-6, "{key} {dir} {side}");
                 }
             }
         }

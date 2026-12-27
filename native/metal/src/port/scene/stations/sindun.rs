@@ -120,6 +120,43 @@ pub fn sindun_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs
     super::gyeongchun_rooms::sindun_plan(b, st, aprons, [NEAR, FAR], FLOOR);
 }
 
+/// Height of the grass that `retaining` and `cutting` lay over the terrain
+/// beside the cut. The terrain itself is dug out too broadly there.
+pub fn lawn(c: &Course, ground: impl Fn(f64, f64) -> f64, x: f64, z: f64) -> Option<f64> {
+    if c.line.code != "Kh" {
+        return None;
+    }
+    let st = c.stations.iter().find(|s| s.stop.code == "K416")?;
+    let mut d = st.d;
+    for _ in 0..6 {
+        let p = c.frame(d);
+        d += (x - p.x) * p.dx + (z - p.z) * p.dz;
+    }
+    let u = (d - st.d) * c.dir;
+    if !(u > -272. && u < 338.) {
+        return None;
+    }
+    let p = c.frame(d);
+    let q = ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
+    let gap = gap_at(c, d);
+    let (s, off) = if q > gap / 2. { (1., q - gap) } else { (-1., -q) };
+    let top = cut_top(u);
+    // From the edge: where the level strip begins, where it ends, and the toe.
+    let [near, level, toe] = if js::abs(d - st.d) < st.half + 0.5 {
+        [7.7, 12.3, 44.3]
+    } else {
+        let k = js::max(0.05, top / 4.4);
+        [4.3 + 6.4 * k, 4.3 + 10. * k, 4.3 + 31. * k]
+    };
+    if off < near || off > toe {
+        return None;
+    }
+    let r = (if s > 0. { gap + toe } else { -toe }) * c.layout_sign(d);
+    let low = js::min(top, ground(p.x - p.dz * r, p.z + p.dx * r) - p.y + 0.05);
+    let t = js::max(0., (off - level) / (toe - level));
+    Some(p.y + top + 0.05 + (low - top) * t)
+}
+
 /// The wall is cast in large irregular blocks. Ribs mark the joints.
 fn retaining(b: &Batch, a: f64, z: f64, x: f64, s: f64, f: f64, st: &Platform) {
     let c = &*b.course;

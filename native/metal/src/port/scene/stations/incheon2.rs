@@ -237,9 +237,9 @@ fn shell(&Section { b, st, a, z, c, r, f, .. }: &Section) {
 
 /// A light steel railing with one rail stands on the parapet where the viaduct
 /// leaves Geomdan Oryu, on the flank of the exits (Commons,
-/// Q20823454_GeomdanOryu_Station_Panorama.jpg). The picture shows nine posts
-/// towards Wanggil and eight towards the end of the track, up to its edges;
-/// spacing and height are estimates.
+/// Q20823454_GeomdanOryu_Station_Panorama.jpg). The picture shows eight posts
+/// towards the end of the track, up to its edge; spacing and height are
+/// estimates. The one towards Wanggil is `incheon2_track::switch_rail`.
 fn oryu_rail(b: &Batch, st: &Platform, a: f64, z: f64) {
     const STEEL: u32 = 0xaeb3b5;
     const PITCH: f64 = 1.75;
@@ -250,17 +250,13 @@ fn oryu_rail(b: &Batch, st: &Platform, a: f64, z: f64) {
     // Over the middle of the parapet of `incheon2_track::slab_parapet`.
     let x = |d: f64| if k < 0. { 0. } else { gap_at(c, d) } + k * 2.6;
     // The building ends 3.4 m past the platform.
-    let ends = [(a - 3.4, -1.), (z + 3.4, 1.)];
-    for (from, way) in ends {
-        let n = if way == dir { 8. } else { 7. };
-        let at = |i: f64| from + way * PITCH * i;
-        for i in js::range_to(0., n) {
-            // Past the terminus `d` runs below zero; `coord` carries it on.
-            let d = at(i);
-            b.pole(Mat::STEEL, d, x(d), 1.0, 0.03, 0.8, STEEL);
-            if i == n {
-                continue;
-            }
+    let (from, way) = if dir > 0. { (a - 3.4, -1.) } else { (z + 3.4, 1.) };
+    let at = |i: f64| from + way * PITCH * i;
+    for i in js::range(0., 8.) {
+        // Past the terminus `d` runs below zero; `coord` carries it on.
+        let d = at(i);
+        b.pole(Mat::STEEL, d, x(d), 1.0, 0.03, 0.8, STEEL);
+        if i < 7. {
             let e = at(i + 1.);
             b.rod(Mat::STEEL, b.coord(d, x(d), 1.38), b.coord(e, x(e), 1.38), 0.022, STEEL, 0.);
         }

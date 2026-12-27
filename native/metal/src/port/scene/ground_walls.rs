@@ -7,6 +7,7 @@ use super::cut_sides::{land_rise, own_sides};
 use super::geometry::Batch;
 use super::gwangun_verge::gwangun_cover;
 use super::gyeongwon_yard::spur_beside;
+use super::off_tracks::on_siding;
 use super::other_lines::line_beside;
 use super::road_rail::flat_at_level;
 use super::sindap_bank::banked;
@@ -58,10 +59,15 @@ pub fn holds(c: &Course, d: f64, side: f64, x: f64) -> bool {
         && !gwangun_cover(c, d, side)
         && !banked(c, d, side)
         && join_openings(c, d, d + 0.01, side).is_empty()
+        && !before_siding(c, d, side, x)
         && !line_beside(c, d, x)
         && !spur_beside(c, d, x)
         && road_beside(c, d, x).is_none()
         && ![d - PIECE / 2. + 0.01, d, d + PIECE / 2. - 0.01].into_iter().any(mains)
+}
+/// 벽 바로 뒤가 나란한 측선이고 받칠 땅이 낮은가. 양평 서쪽에서는 본선과 측선 사이에 흰 턱이 홀로 섰다.
+fn before_siding(c: &Course, d: f64, side: f64, x: f64) -> bool {
+    rise(c, d) <= LAND && [0., 2.].into_iter().any(|out| on_siding(c, d, x + side * out))
 }
 /// The middle of the wall on one side of a bed (`way::beds`). `apart` where each track has a
 /// bed of its own.

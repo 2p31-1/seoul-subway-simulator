@@ -134,6 +134,13 @@ fn plan(c: &Course) -> Plan {
     out
 }
 
+/// Middle of the parked wagons that reach over `d`, across the track.
+pub(crate) fn parked(c: &Course, d: f64) -> Vec<f64> {
+    /// Half a wagon with its couplings.
+    const LONG: f64 = 7.2;
+    let plan = c.memo.get(|| plan(c));
+    plan.wagons.iter().filter(|[at, _]| js::abs(at - d) < LONG).map(|p| p[1]).collect()
+}
 pub(super) fn beside_yard(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
     if c.line.code != "Kc" {

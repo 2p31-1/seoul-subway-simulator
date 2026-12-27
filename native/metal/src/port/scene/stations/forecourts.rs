@@ -6,13 +6,14 @@ use super::house_parts::{Site, Spot};
 use crate::geom::{Geometry, Matrix4, TorusGeometry, Vector3};
 use crate::js::{self, PI};
 use crate::material::Mat;
-use crate::scene::geometry::{Random, random};
+use crate::scene::geometry::{Batch, Random, random};
 use crate::scene::gyeongwon_station::park_car;
 use crate::scene::open_concrete;
 use crate::scene::pine::pine;
 use crate::scene::props::weathered::sky;
 use crate::scene::road_models::RoadVehicle;
 use crate::scene::seoul_facades::{FOLIAGE, tree};
+use std::cell::Cell;
 use std::sync::{Arc, LazyLock};
 
 /// Places are shares: across, from -1 to 1 between the edges of the paving, and
@@ -41,8 +42,8 @@ enum Thing {
 }
 use Thing::*;
 
-const TEAL: u32 = 0x4f9a83;
-const SMOKE: u32 = 0x5d6467;
+pub const TEAL: u32 = 0x4f9a83;
+pub const SMOKE: u32 = 0x5d6467;
 const CLEAR: u32 = 0x9dbcc4;
 const TILES: u32 = 0x4b4744;
 const SHINGLE: u32 = 0x7b4a3a;
@@ -295,6 +296,17 @@ impl Square<'_> {
     }
 }
 
+/// The curved roof and its bicycles on their own, in map metres. `out` points
+/// from the posts to the open side.
+pub fn cycles(b: &Batch, [x, base, z]: [f64; 3], along: [f64; 2], out: [f64; 2], long: f64, pane: u32) {
+    let Some(first) = b.course.stations.first() else { return };
+    let zero = || Cell::new(0.);
+    let yaw = js::atan2(-out[1], out[0]);
+    let (blocks, slopes) = (Default::default(), Default::default());
+    let site = &Site { b, stop: &first.stop, exits: &[], x, z, base, along, out, yaw, d: 0., q: 0., s: 1., rail: 0., half: zero(), front: zero(), blocks, slopes };
+    Square { site, land: &|_, _| 0., rng: random(x.abs() + z.abs()) }.bikes(0., 0., 0., long, pane);
+}
+
 /// `half` and `deep` are the size of the paving, which starts at `front`.
 pub fn forecourt(site: &Site, half: f64, front: f64, deep: f64, land: &dyn Fn(f64, f64) -> f64) {
     let list = things(&site.stop.code);
@@ -420,6 +432,7 @@ mod tests {
             d: 0.0_f64,
             q: 0.0_f64,
             s: 1.0_f64,
+            turned: false,
             rail: 0.0_f64,
             half: Cell::new(0.0_f64),
             front: Cell::new(0.0_f64),

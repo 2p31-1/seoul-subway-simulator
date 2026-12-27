@@ -6,6 +6,7 @@ use crate::lines::Stop;
 use crate::material::{Mat, Material, Surfaces, mat};
 use crate::scene::geometry::{self, Batch, HALF};
 use super::roof_tops::Top;
+use crate::scene::wayside::cross_section;
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
@@ -27,6 +28,8 @@ pub struct Site<'a> {
     pub d: f64,
     pub q: f64,
     pub s: f64,
+    /// Whether the house stands at an angle to the rails.
+    pub turned: bool,
     pub rail: f64,
     /// Half length and front of the parts that touch the ground.
     pub half: Cell<f64>,
@@ -68,6 +71,14 @@ impl Site<'_> {
         self.letter(key, u, v, y, w, h, -self.s * HALF);
     }
     fn letter(&self, key: Mat, u: f64, v: f64, y: f64, w: f64, h: f64, yaw: f64) {
+        if self.turned {
+            let (o, c) = (self.at([u, v, y]), &self.b.course);
+            let (d, x) = cross_section(c, o.x, o.z, self.d);
+            let p = c.frame(d);
+            let way = js::sign(yaw) * self.s;
+            let yaw = (js::atan2(self.out[0] * way, self.out[1] * way) - p.yaw) * c.layout_sign(d);
+            return self.b.face(key, d, x, o.y - p.y, w, h, yaw, geometry::WHITE, 0.);
+        }
         let d = self.d + self.b.course.dir * u;
         self.b.face(key, d, self.q + self.s * v, self.base - self.rail + y, w, h, yaw, geometry::WHITE, 0.);
     }

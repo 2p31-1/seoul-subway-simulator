@@ -6,6 +6,9 @@ use crate::material::Mat;
 use crate::scene::ballast::{ballast, track_bed};
 use crate::scene::catenary::{aerial, support, supports_on};
 use crate::scene::geometry::{Batch, Sweep, P, P3};
+use crate::scene::props::placing::platform::ends_decks::opened;
+use crate::scene::verge::{Barrier, barrier, barriers};
+use crate::scene::way::outer_axis;
 use crate::seoul::map::l1::{Pair, along_table, reference, seen, six, trunk_of, turns_at_guro};
 use crate::seoul::track_spacing::spacing;
 use std::cell::RefCell;
@@ -437,7 +440,7 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
                     P(x + 0.015, -0.108),
                     P(x + 0.069, -0.152),
                 ],
-                0x724e3d,
+                0x724c36,
                 0.91,
                 2.,
                 Sweep { shift: Some(&axis), ..Default::default() },
@@ -447,7 +450,7 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
                 a,
                 z,
                 &[P(x - 0.0335, -0.023), P(x - 0.031, 0.), P(x + 0.031, 0.), P(x + 0.0335, -0.023)],
-                0xd2c8bb,
+                0xd7c9b5,
                 1.,
                 2.,
                 Sweep { shift: Some(&axis), ..Default::default() },
@@ -468,10 +471,23 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
             if overlap > 2.41 {
                 continue;
             }
-            b.box_(Mat::SLEEPER, d, x - js::sign(nearest) * overlap * 0.5, -0.213, 2.45 - overlap, 0.122, 0.238, 0x93887c);
+            b.box_(Mat::SLEEPER, d, x - js::sign(nearest) * overlap * 0.5, -0.242, 2.45 - overlap, 0.18, 0.26, 0x8c857a);
         }
         aerial(b, a, z, &axis);
         drawn.push(i);
+    }
+    // The walls of the tables go on beside the outermost road of the yard, as the noise
+    // barrier north of Sindorim does (vVKWyFbRGKY 3300 to 3339 s, docs/noise-walls/cab-survey.md).
+    for run in barriers(c, a, z) {
+        for side in [-1., 1.].into_iter().filter(|side| run.side == 0. || run.side == *side) {
+            let edge = |d: f64| {
+                let own = outer_axis(c, d, side);
+                if side < 0. { js::min(lo(d), own) } else { js::max(hi(d), own) }
+            };
+            for [from, to] in opened(c, side, [run.a, run.z]) {
+                barrier(b, &Barrier { a: from, z: to, ..run }, side, &edge, None);
+            }
+        }
     }
     fittings(b, a, z, origin, &roads);
     super::guro_links::guro_links(b, a, z);

@@ -4,7 +4,7 @@ use crate::js;
 use crate::train::doorway::{LOW_LIGHT, coat, light, low_lights};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
-use crate::train::photo::kl;
+use crate::train::photo::{kl, kp};
 use crate::train::printing::PLACARD;
 use crate::train::shell::CarSpace;
 use crate::operators::{Operator, Slot, book, paint};
@@ -30,6 +30,8 @@ pub fn lights(code: &str) -> UV {
 pub const FRONT_LIGHT: UV = [1.1, 1.35];
 /// The band just encloses the windows (61a-8gp04.jpg).
 const BAND: UV = [0.8, 1.7];
+/// The edges of the ribbon from the nose where the side begins.
+const RIBBON: UV = [0.43, 1.12];
 
 // Surface coordinates are metres above the floor and observer's right.
 // Each section gives the outer mask and the clear aperture in half-widths.
@@ -97,7 +99,8 @@ pub fn moulding<'a>(
         body,
         &(|u: f64, v: f64| {
             let x = h * js::sin((u - 0.5) * js::PI);
-            front(x, mix(last, cap(x), v))
+            // Tucked under the row below, whose points stand elsewhere along the bow.
+            front(x, mix(last - 0.004, cap(x), v))
         }),
         4. * n,
         3.,
@@ -219,12 +222,14 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
             PAINT,
             BRONZE,
             &(|u: f64, v: f64| {
-                let y = mix(0.346, 0.933, v);
+                // It keeps climbing around the corner. The outer edge meets the face
+                // and the inner one the side, so no gold shows between them.
+                let y = mix(mix(0.346, RIBBON[0], u), mix(0.933, RIBBON[1], u), v);
                 let z = S(0.)(h, y)[2];
-                [d * (h + 0.002), f.floor + y, mix(z - 0.011, g.front + 0.001, u)]
+                [d * (h + 0.005 * js::sin(u * js::PI / 2.)), f.floor + y, mix(z - 0.011, g.front + 0.001, u)]
             }),
-            1.,
-            3.,
+            4.,
+            4.,
         );
         // Small upper eyebrow and dark sill return of the windshield.
         let edge = S(0.012);
@@ -349,11 +354,11 @@ pub fn window_band(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, color
             &(|u: f64, v: f64| {
                 let y = mix(lower, upper, v);
                 let lead = if f.code == "Km" {
-                    js::pow(clamp((y - 0.933) / (upper - 0.933), 0., 1.), 1.8)
+                    js::pow(clamp((y - RIBBON[1]) / (upper - RIBBON[1]), 0., 1.), 1.8)
                 } else if f.code == "Kl" {
                     0.72 + 0.28 * js::pow(js::max(0., 1. - 2. * v), 6.)
                 } else {
-                    js::pow(v, 2.)
+                    js::pow(clamp((y - kp::CORNER) / (upper - kp::CORNER), 0., 1.), 2.)
                 };
                 P(z0 + edge * mix(lead, 1., u), b + y)
             }),
@@ -471,7 +476,7 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
         BRONZE,
         &(|u: f64, v: f64| {
             let z = mix(z0, z0 + 0.97, u);
-            let y = low - (low - 0.346) * js::pow(1. - u, 2.);
+            let y = low - (low - RIBBON[0]) * js::pow(1. - u, 2.);
             P(z, f.floor + mix(y, low, v))
         }),
         14.,

@@ -139,9 +139,10 @@ impl<'a> StreetFace<'a> {
     pub fn sign(&self, key: Mat, a: f64, v: f64, y: f64, w: f64, h: f64) {
         self.face(key, a, v, y, w, h, self.s * HALF);
     }
-    /// Picture facing the right (`o` = 1) or the left hand of the reader.
+    /// Picture facing the right (`o` = 1) or the left hand of the reader. A face with yaw 0
+    /// looks towards smaller distances.
     pub fn side_sign(&self, key: Mat, a: f64, v: f64, y: f64, w: f64, h: f64, o: f64) {
-        self.face(key, a, v, y, w, h, if o * self.way > 0. { 0. } else { PI });
+        self.face(key, a, v, y, w, h, if o * self.way > 0. { PI } else { 0. });
     }
     fn face(&self, key: Mat, a: f64, v: f64, y: f64, w: f64, h: f64, yaw: f64) {
         if let Some(pivot) = self.pivot {

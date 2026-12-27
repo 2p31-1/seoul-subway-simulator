@@ -263,7 +263,9 @@ impl Radio {
         if self.korail { format!("{} 기관사", self.train(&self.number)) } else { self.train(&self.number) }
     }
     pub(super) fn train(&self, number: &str) -> String {
-        if self.korail { format!("제{number}열차") } else { format!("{number}열차") }
+        // "임시" is no number.
+        let ordinal = if self.korail && number.contains(|c: char| c.is_ascii_digit()) { "제" } else { "" };
+        format!("{ordinal}{number}열차")
     }
     pub(super) fn put(&mut self, order: Order) {
         self.waiting = Some(order);

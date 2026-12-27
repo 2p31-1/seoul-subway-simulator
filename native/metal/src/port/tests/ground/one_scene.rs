@@ -57,10 +57,11 @@ fn roads(c: &Course, built: &Stretch, d: f64) -> Vec<Road> {
     let rails = built.rails(d);
     let mut out: Vec<Road> = vec![];
     for (i, l) in rails.iter().enumerate() {
-        // 부채꼴로 갈라지는 구내의 선로는 열차의 선로와 나란하지 않다. 1 m 앞이나 뒤의 같은 레일로 기울기를 잰다.
-        let lean = [1., -1.].into_iter().find_map(|e| {
-            let near = built.rails(d + e).into_iter().filter(|q| (q[1] - l[1]).abs() < 0.2).map(|q| q[0] - l[0]).filter(|x| x.abs() < 0.7);
-            near.min_by(|a, b| a.abs().total_cmp(&b.abs())).map(|x| x * e)
+        // 부채꼴로 갈라지는 구내의 선로는 열차의 선로와 나란하지 않다. 0.4 m 앞이나 뒤의 같은 레일로 기울기를 잰다.
+        // 구로 남쪽에서 경인선과 경부선은 37도까지 엇갈린다.
+        let lean = [0.4, -0.4].into_iter().find_map(|e| {
+            let near = built.rails(d + e).into_iter().filter(|q| (q[1] - l[1]).abs() < 0.2).map(|q| q[0] - l[0]).filter(|x| x.abs() < 0.5);
+            near.min_by(|a, b| a.abs().total_cmp(&b.abs())).map(|x| x / e)
         });
         let lean = lean.unwrap_or(0.);
         let Some(r) = rails[i + 1..].iter().find(|r| ((r[0] - l[0]) / 1f64.hypot(lean) - gauge).abs() < 0.05 && (r[1] - l[1]).abs() < 0.34) else { continue };
@@ -70,13 +71,16 @@ fn roads(c: &Course, built: &Stretch, d: f64) -> Vec<Road> {
         }
         // 상판의 이음매에 걸린 단면은 빈 것으로 보인다. 앞뒤 60 cm까지 본다.
         let under: Vec<_> = [0., -0.6, 0.6].iter().flat_map(|e| built.across(d + e, |m| m != Mat::CHROME && m != Mat::STEEL)).collect();
-        let spans = |low: f64, high: f64| {
+        let spans_at = |x: f64, low: f64, high: f64| {
             under.iter().any(|[a, b]| a[0] <= x && b[0] >= x && (a[1] + b[1]) / 2. > y + low && (a[1] + b[1]) / 2. < y + high)
         };
+        let spans = |low: f64, high: f64| spans_at(x, low, high);
+        // 구로의 고가는 거더 둘이라 가운데가 비어 있고, 땅 위의 노반은 레일 밑 6.5 m까지 속이 차 있다.
+        let deck = [0., -1.52, 1.52].into_iter().any(|e| spans_at(x + e, -3., -1.)) && !spans(-6.9, -3.2);
         let p = c.place(d, x * c.layout_sign(d), 0.);
         let q = c.place(d + 1., (x + lean) * c.layout_sign(d), 0.);
         let long = (q.x - p.x).hypot(q.z - p.z);
-        out.push(Road { at: [p.x, p.y + y, p.z], head: [(q.x - p.x) / long, (q.z - p.z) / long], d, x, bed: spans(-1., -0.2), deck: spans(-3., -1.) });
+        out.push(Road { at: [p.x, p.y + y, p.z], head: [(q.x - p.x) / long, (q.z - p.z) / long], d, x, bed: spans(-1., -0.2), deck });
     }
     out
 }

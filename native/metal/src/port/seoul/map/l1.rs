@@ -589,6 +589,10 @@ const BESIDE_BAY: [&[[f64; 2]]; 3] = [
     &[[-603.1, 1916.3], [-604.2, 1898.8], [-605.4, 1881.4], [-606.3, 1867.3], [-607.2, 1853.3], [-608.1, 1839.3]],
     &[[-598.9, 1874.2], [-599.3, 1857.7], [-599.2, 1842.1], [-599., 1826.4], [-599.2, 1812.], [-599.3, 1797.7], [-598.9, 1787.6], [-598.6, 1777.6]],
 ];
+/// 남영 북쪽에서 서쪽 본선의 바깥을 4 m쯤 떨어져 달리는 선로의 마디(OSM). z 2345.5부터 남쪽은 고가 모형의 KTX 연결선이다.
+const WEST_ROAD: &[[f64; 2]] = &[
+    [-615.1, 2099.8], [-614.4, 2237.], [-614.3, 2269.5], [-614.1, 2309.6], [-613.3, 2345.5], [-613.1, 2511.4], [-613.5, 2676.7], [-613.3, 2708.3], [-613., 2797.],
+];
 /// 용산 북쪽 구내 모형의 끝(yongsan_north_yard.rs). 그 앞에서 표의 값으로 옮긴다.
 const NORTH_YARD: Pair = [-1250., -1100.];
 /// 그 구내에서 완행 두 선로의 간격(OSM 308993740, 317153983). 용산에서 하행으로 잰 거리다. 구내 모형이 놓는 선로와
@@ -1228,11 +1232,12 @@ fn from_the_up_road(c: &Course, mut row: [f64; 4]) -> [f64; 4] {
     }
     row
 }
-/// 남영 북쪽의 건넘선 둘레에서 `d`의 단면을 지나는 배경 선로들(`LEADS`, `BESIDE_BAY`)의 좌우 거리. 장면의 선로가 아니라
+/// 남영 북쪽의 건넘선 둘레와 서쪽 본선 곁에서 `d`의 단면을 지나는 배경 선로들(`LEADS`, `BESIDE_BAY`, `WEST_ROAD`)의 좌우 거리. 장면의 선로가 아니라
 /// 다른 표에는 없으므로, 전차선 기둥이 이 선로 위에 서지 않게 따로 본다.
 pub fn bay_roads(c: &Course, d: f64) -> Vec<f64> {
     let p = c.frame(d);
-    if !c.line.shared || !c.line.code.starts_with("K1") || !(1766. ..1990.).contains(&p.z) || !(-625. ..-575.).contains(&p.x) {
+    let west = (WEST_ROAD[0][1]..WEST_ROAD[WEST_ROAD.len() - 1][1]).contains(&p.z);
+    if !c.line.shared || !c.line.code.starts_with("K1") || !(1766. ..1990.).contains(&p.z) && !west || !(-625. ..-575.).contains(&p.x) {
         return vec![];
     }
     let along = |[x, z]: [f64; 2]| (x - p.x) * p.dx + (z - p.z) * p.dz;
@@ -1241,7 +1246,7 @@ pub fn bay_roads(c: &Course, d: f64) -> Vec<f64> {
         let (u, v) = (along(w[0]), along(w[1]));
         (u * v <= 0. && u != v).then(|| mix(across(w[0]), across(w[1]), u / (u - v)))
     };
-    LEADS.iter().chain(&BESIDE_BAY).filter_map(|lead| lead.windows(2).find_map(cut)).collect()
+    LEADS.iter().chain(&BESIDE_BAY).chain([&WEST_ROAD]).filter_map(|lead| lead.windows(2).find_map(cut)).collect()
 }
 /// 지도의 한 칸이 이 선로들 위에 있는가. 본선이나 급행의 길에 가까워 여유에 걸린다.
 fn on_leads(leads: &[&[[f64; 2]]], row: [f64; 4]) -> bool {
@@ -1256,10 +1261,13 @@ fn on_leads(leads: &[&[[f64; 2]]], row: [f64; 4]) -> bool {
 }
 /// 남영을 지나는 경부 본선의 하행과 상행 사이를 나란히 달리는 배경 선로의 한 칸(OSM 428893917, 380059565). 두 본선과
 /// 4 m쯤 떨어져 있어 본선의 여유 안이지만 실제로 있는 선로다(사진 19243). 본선으로 갈라져 드는 칸은 해당하지 않는다.
+/// 서쪽 본선의 바깥을 4 m쯤 떨어져 달리는 선로(OSM, 남영 북쪽 480~690 m)도 같다. 고가 모형의 KTX 연결선을 이어받는다.
 pub fn between_mains(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
     const STEP: f64 = 5.;
     // 열차 둘이 스치지 않는 간격.
     const APART: f64 = 3.4;
+    // 열차의 여유에 걸리는 가장 먼 간격보다 조금 멀다.
+    const BESIDE: f64 = 6.;
     /// 자리와 방향, 거기서 옆으로 잰 두 본선.
     struct Mains(Vec<[f64; 6]>);
     if !c.line.shared || !matches!(c.line.code.as_str(), "K1" | "K1S" | "K1D") {
@@ -1277,7 +1285,7 @@ pub fn between_mains(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
     let inside = |x: f64, z: f64| {
         mains.iter().any(|[p, q, dx, dz, low, high]| {
             let (along, across) = ((x - p) * dx + (z - q) * dz, (z - q) * dx - (x - p) * dz);
-            js::abs(along) <= STEP / 2. + 0.1 && across > low + APART && across < high - APART
+            js::abs(along) <= STEP / 2. + 0.1 && (across > low + APART && across < high - APART || across > high + APART && across < high + BESIDE)
         })
     };
     [0., 0.5, 1.].into_iter().all(|t| inside(x + (u - x) * t, z + (v - z) * t))

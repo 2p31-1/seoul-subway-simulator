@@ -37,8 +37,14 @@ fn nothing_is_missing_when_the_train_comes_round() {
             if sim.position < before - 1000. {
                 assert!(ready, "{at}: 미리 만들지 않음");
                 let old = world.view.eye.position;
+                let lamps = world.lighting.dots.clone();
                 world.render(&sim, &prefs, now, 0., false, &mut stage);
                 assert!(world.view.eye.position.distance_to(old) < 5., "{at}: 눈이 {} m 뜀", world.view.eye.position.distance_to(old));
+                // 가까운 등은 제자리에 있다.
+                for lamp in lamps.iter().filter(|l| l.intensity > 3.) {
+                    let near = world.lighting.dots.iter().map(|l| l.position.distance_to(lamp.position)).fold(f64::INFINITY, f64::min);
+                    assert!(near < 0.5, "{at}: 등이 {near} m 뜀");
+                }
                 for i in world.stream.sections() {
                     assert!(world.track.contains_key(&i), "{at}: 선로 {i}이 없음");
                 }

@@ -192,8 +192,8 @@ pub fn guro_links(b: &Batch, a: f64, z: f64) {
             };
             if let Some(ends) = part(LAP) {
                 for s in [-1., 1.] {
-                    strip(ends, Mat::STEEL, s * gauge, -0.085, 0.092, 0.142, 0x744f3b);
-                    strip(ends, Mat::CHROME, s * gauge, -0.012, 0.067, 0.027, 0xc6c6bb);
+                    strip(ends, Mat::RAIL_WEB, s * gauge, -0.085, 0.092, 0.142, 0x724c36);
+                    strip(ends, Mat::CHROME, s * gauge, -0.012, 0.067, 0.027, 0xd7c9b5);
                 }
             }
             if let Some(ends) = part(0.) {
@@ -208,8 +208,8 @@ pub fn guro_links(b: &Batch, a: f64, z: f64) {
             let p = at(t);
             let right = y.axes(at, t).1;
             for [u, v] in exposed([-TIE, TIE], &beside(t, p, right)) {
-                let end = |x: f64| *p.clone().add_scaled_vector(right, x).add_scaled_vector(v3(0., 1., 0.), -0.211);
-                beam(end(u), end(v), Mat::SLEEPER, 0.225, 0.12, 0x8e8479);
+                let end = |x: f64| *p.clone().add_scaled_vector(right, x).add_scaled_vector(v3(0., 1., 0.), -0.241);
+                beam(end(u), end(v), Mat::SLEEPER, 0.26, 0.18, 0x8c857a);
             }
         }
         for (id, toe, way) in [(link.from, l.start(), 1.), (link.to, l.end(), -1.)] {

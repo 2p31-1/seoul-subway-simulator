@@ -448,7 +448,7 @@ mod tests {
                 assert_eq!(c.door_side(st), side, "{name} {}", c.dir);
                 assert_eq!(st.layout.as_deref(), Some(layout), "{name} {}", c.dir);
                 let beside = [siding_at(&c, st.d), gap_at(&c, st.d) - far_siding_at(&c, st.d)];
-                let width = [("수서", 0.), ("동탄", 13.7)].iter().find(|w| w.0 == name).map_or(4.15, |w| w.1);
+                let width = [("수서", 0.), ("성남", 13.2), ("구성", 19.2), ("동탄", 13.7)].iter().find(|w| w.0 == name).unwrap().1;
                 assert!(beside.iter().all(|x| (x - width).abs() < 0.01), "{name} {}: {beside:?}", c.dir);
             }
             // 고속열차의 두 선로는 가까이 나란하고, 승강장은 GTX와 그 사이에 들어간다.

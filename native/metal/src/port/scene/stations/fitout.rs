@@ -926,12 +926,12 @@ impl Room<'_> {
     }
 
     /// Springs from the far side of the track, over it and down to the door heads.
-    /// It keeps to its half of the space beside a passing track.
+    /// No other track lies behind it (seoul/map/solo.rs).
     fn lining(&self, edge: f64, s: f64, color: u32) {
         let &Self { b, st, a, z, f, .. } = self;
         let track = edge - s * st.edge;
         let head = edge + s * 0.16;
-        let (low, rise, far, near) = (2.4, 3.35, 2.3, 2.9);
+        let (low, rise, far, near) = (2.4, 3.35, 2.9, 2.9);
         let mut points = vec![P3(track - s * 2.1, -0.41, 0.5), P3(track - s * 2.2, 1., 0.9)];
         let last = PI - js::acos((head - track) * s / near);
         for i in js::range_to(0., 14.) {
@@ -942,13 +942,14 @@ impl Room<'_> {
         points.push(P3(head, f + 2.92, 0.7));
         b.sweep(Mat::CEMENT, a, z, &points, color, 3., 3.2);
         for h in [2.62, 3.3] {
-            let (u, v) = (track - s * (far - 0.05), track - s * (far - 0.09));
+            let face = far * js::sqrt(1. - ((h - low) / rise).powi(2));
+            let (u, v) = (track - s * (face - 0.03), track - s * (face - 0.07));
             b.sweep(Mat::STEEL, a, z, &[P(u, h), P(v, h), P(v, h + 0.05), P(u, h + 0.05)], 0x4a4d4f, 1., 3.2);
         }
         // Shaded lamps throw their light down the lining.
         for d in self.marks(9., 4.5) {
-            b.box_(Mat::STEEL, d, track - s * 2.17, 2.5, 0.14, 0.08, 0.7, 0x6d7072);
-            b.box_(Mat::LAMP, d, track - s * 2.16, 2.45, 0.1, 0.03, 0.62, 0xfff3dc);
+            b.box_(Mat::STEEL, d, track - s * (far - 0.13), 2.5, 0.14, 0.08, 0.7, 0x6d7072);
+            b.box_(Mat::LAMP, d, track - s * (far - 0.14), 2.45, 0.1, 0.03, 0.62, 0xfff3dc);
         }
     }
 
