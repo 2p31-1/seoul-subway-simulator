@@ -568,7 +568,7 @@ mod tests {
                 d += (p.x - f.x) * f.dx + (p.z - f.z) * f.dz;
             }
             let f = c.frame(d);
-            let x = ((p.z - f.z) * f.dx - (p.x - f.x) * f.dz) * c.layout_sign(d);
+            let x = f.flat((p.z - f.z) * f.dx - (p.x - f.x) * f.dz) * c.layout_sign(d);
             assert!(rails(&c, d).into_iter().all(|axis| (axis - x).abs() > 2.35), "{d} {x}");
         }
         assert!(grown(cut.z + 60., cut.z + 80., cut.side).is_empty());

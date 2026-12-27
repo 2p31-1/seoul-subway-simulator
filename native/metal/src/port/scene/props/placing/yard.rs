@@ -141,7 +141,7 @@ pub(super) fn blocked(c: &crate::course::Course, [x, z]: [f64; 2], near: f64) ->
         d = (d + (x - p.x) * p.dx + (z - p.z) * p.dz).clamp(0., c.length - 0.2);
     }
     let p = c.frame(d);
-    let at = ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
+    let at = p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
     let mut axes = rails(c, d);
     axes.extend(neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)));
     let room = axes.iter().map(|axis| js::abs(axis - at)).fold(f64::INFINITY, js::min);

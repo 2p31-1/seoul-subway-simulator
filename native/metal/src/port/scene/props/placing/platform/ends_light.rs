@@ -296,7 +296,7 @@ mod tests {
                             let axis = c.frame(d);
                             let along = d + (q.x - axis.x) * axis.dx + (q.z - axis.z) * axis.dz;
                             let axis = c.frame(along);
-                            let x = (-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * c.layout_sign(along);
+                            let x = axis.flat(-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * c.layout_sign(along);
                             near(x) - c.line.train.width / 2.
                         };
                         for q in &points(&model) {

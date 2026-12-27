@@ -3,12 +3,13 @@
 //! docs/rail-map.md의 "줄기" 참고.
 use super::trunk::{Shared, siding};
 use super::network::Legs;
-use crate::course::{Course, Platform, Track, TrackStop};
+use crate::course::{Course, MARGIN, Platform, STEP, Track, TrackStop};
 use crate::lines::Line;
 use super::rail_map::GATE;
 use crate::js;
 use crate::scene::turnout::{far_turnout_end, turnout_end};
-use std::sync::LazyLock;
+use crate::warp::Warp;
+use std::sync::{Arc, LazyLock};
 pub mod centre;
 pub mod east;
 pub mod jangam;
@@ -297,4 +298,15 @@ pub fn fit_far_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
         return toe;
     }
     if uneven(&c.line) { east::fit_turnout(c, st, side, own, true) } else { own }
+}
+/// 기준 선형의 표본마다, 배치의 선로들을 지도의 중심선으로 옮기는 셈(warp.rs). 옮길 것이 없는 노선은 None.
+pub fn warps(c: &Course) -> Option<Arc<[Warp]>> {
+    let at = |i: usize| i as f64 * STEP - MARGIN;
+    let own = |i: usize| {
+        let sign = c.layout_sign(at(i));
+        let roads = l1::own_places(c, at(i))?;
+        Some(Warp::new(&mut roads.map(|road| road.map(|x| x * sign))))
+    };
+    let out: Vec<Warp> = (0..c.samples()).map(|i| own(i).unwrap_or_default()).collect();
+    out.iter().any(Warp::moves).then(|| out.into())
 }

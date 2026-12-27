@@ -305,7 +305,7 @@ fn within_plan(c: &Course, st: &Platform, eye: Vector3, at: f64) -> f64 {
     let [u, v] = [eye.x - p.x, eye.z - p.z];
     let d = at + u * p.dx + v * p.dz;
     let d = hall.turn.map_or(d, |at| 2. * at - d);
-    let x = (v * p.dx - u * p.dz) * c.layout_sign(at);
+    let x = p.flat(v * p.dx - u * p.dz) * c.layout_sign(at);
     let up = eye.y - p.y - hall.y;
     if x < hall.left || x > hall.right || up > 6.4 {
         return 0.;

@@ -520,7 +520,7 @@ mod tests {
                         }
                         let axis = c.frame(d);
                         let side = st.side * c.layout_sign(d);
-                        let lateral = (-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * side;
+                        let lateral = axis.flat(-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * side;
                         let body = *bodies.entry((d * 2.).round() as i64).or_insert_with(|| {
                             let extent = c.length_of_car / 2.;
                             (-20..=20).fold(c.line.train.width / 2., |body: f64, step| {

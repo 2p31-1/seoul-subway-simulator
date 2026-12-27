@@ -317,7 +317,7 @@ mod tests {
                         let axis = c.frame(d);
                         let along = d + (q.x - axis.x) * axis.dx + (q.z - axis.z) * axis.dz;
                         let axis = c.frame(along);
-                        let x = (-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * c.layout_sign(along);
+                        let x = axis.flat(-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * c.layout_sign(along);
                         let spare = js::min(js::abs(x), js::abs(x - gap_at(c, along))) - free;
                         if spare.is_nan() || spare < least.0 {
                             least = (spare, along - st.d);

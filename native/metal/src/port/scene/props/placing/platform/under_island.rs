@@ -445,7 +445,7 @@ fn face(t: f64) -> Frame {
 fn along(b: &Batch, site: &Site, model: impl FnOnce(&Batch)) {
     let (p, o, sign) = (b.frame(site.d), b.coord(site.d, site.x, 0.), b.layout_sign(site.d));
     let (dx, dz) = (-p.dz, p.dx);
-    FACE.set(Frame { x: o.x, y: o.y, z: o.z, dx, dz, yaw: js::atan2(-dx, -dz), pitch: 0., roll: 0. });
+    FACE.set(Frame { x: o.x, y: o.y, z: o.z, dx, dz, yaw: js::atan2(-dx, -dz), ..Frame::default() });
     let turn = |d: f64, x: f64| (site.d - x, site.x + d * sign);
     let before = b.boxes.borrow().as_ref().map_or(0, Vec::len);
     #[cfg(test)]

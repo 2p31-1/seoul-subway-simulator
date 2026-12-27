@@ -91,7 +91,7 @@ mod tests {
                         let Some(site) = rail_pier_site(&c, (first + i) * 27., &centre, &[0.]) else { continue };
                         out.extend(site.posts.iter().map(|x| {
                             let (p, at) = (c.frame(site.d), (centre(site.d) + x) * c.layout_sign(site.d));
-                            [p.x - p.dz * at, p.z + p.dx * at]
+                            [p.x - p.dz * p.onto(at), p.z + p.dx * p.onto(at)]
                         }));
                     }
                     assert!(out.len() > 9, "{line} {d}");

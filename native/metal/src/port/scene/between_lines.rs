@@ -159,7 +159,7 @@ pub(super) fn wire<'a>(c: &'a Course, a: f64, z: f64, side: f64, x0: Axis<'a>) -
         }
         // The other line may have a fence of another kind there.
         let q = o.frame(u);
-        let x = ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * o.layout_sign(u);
+        let x = q.flat((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * o.layout_sign(u);
         let facing = if x < outer_axis(o, u, -1.) { -1. } else { 1. };
         own_run(o, u - 0.5, u + 0.5, facing).is_none()
     };
@@ -285,7 +285,7 @@ pub(super) fn drawn_apart(c: &Course, a: f64, z: f64) -> Vec<(Arc<Course>, [f64;
             let f = c.frame(d);
             [-1., 1.].into_iter().all(|side| {
                 let p = o.place(u, outer_axis(o, u, side) * o.layout_sign(u), 0.);
-                let x = ((p.z - f.z) * f.dx - (p.x - f.x) * f.dz) * c.layout_sign(d);
+                let x = f.flat((p.z - f.z) * f.dx - (p.x - f.x) * f.dz) * c.layout_sign(d);
                 theirs.iter().any(|(i, [p, q])| (*p..=*q).contains(&d) && js::abs(axis(c, *i, d) - x) < 1.5 && !self_drawn(c, *i, d))
             })
         };
@@ -457,7 +457,7 @@ mod tests {
             let c = &*self.c;
             let Some(d) = nearest_on(c, x, z) else { return f64::INFINITY };
             let f = c.frame(d);
-            let x = ((z - f.z) * f.dx - (x - f.x) * f.dz) * c.layout_sign(d);
+            let x = f.flat((z - f.z) * f.dx - (x - f.x) * f.dz) * c.layout_sign(d);
             let others = other_roads(c).filter(|(_, [p, q])| (*p..=*q).contains(&d)).map(|(i, _)| (axis(c, i, d), rise(c, i, d)));
             let own = road_axes(c, d, false).into_iter().map(|r| (r, if js::abs(r - gap_at(c, d)) < js::abs(r) { c.beside(d) } else { 0. }));
             let near = others.chain(own).filter(|(_, up)| js::abs(f.y + up - level) < LEVEL);

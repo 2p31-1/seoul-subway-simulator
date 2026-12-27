@@ -395,7 +395,7 @@ mod tests {
                 let floor = axis.y + train.floor - 0.026;
                 let points = corners(&model);
                 assert!(!points.is_empty(), "{name}");
-                let lateral = |q: &Vector3| (-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * side;
+                let lateral = |q: &Vector3| axis.flat(-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * side;
                 let nearest = points.iter().map(lateral).fold(f64::INFINITY, f64::min);
                 let top = points.iter().map(|q| q.y - floor).fold(f64::NEG_INFINITY, f64::max);
                 println!("{name}: {:.3} m from the train, {:.3} m from the edge, {top:.3} m high", nearest - body, nearest - st.edge);
@@ -406,7 +406,7 @@ mod tests {
                 let eye = crate::train::crew_window::korean_eye(train);
                 for back in [0., 10., 20.] {
                     let at = c.frame(c.shift(st.d - back, c.half_train - train.length / 2. - eye.z));
-                    let from = v3(at.x - at.dz * eye.x, at.y + eye.y, at.z + at.dx * eye.x);
+                    let from = v3(at.x - at.dz * at.onto(eye.x), at.y + eye.y, at.z + at.dx * at.onto(eye.x));
                     // The indicator begins above everything of the table.
                     let slope = |q: &Vector3| (q.y - from.y) / (q.x - from.x).hypot(q.z - from.z);
                     let foot = {

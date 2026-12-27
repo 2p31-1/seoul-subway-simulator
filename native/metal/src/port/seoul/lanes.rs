@@ -368,7 +368,11 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
         b.ahead[1] += apart;
     }
     let up = &up;
-    let front = build(1., shared.clone());
+    let mut front = build(1., shared.clone());
+    if let Some(warp) = super::map::warps(&front) {
+        shared.warp = Some(warp);
+        front = build(1., shared.clone());
+    }
     let back = build(-1., mirrored(up, &shared, opposite(front.clone())));
     for (k, stop) in shared.stops.iter_mut().enumerate() {
         let own = || front.stations[k].edge.max(back.stations[back.stations.len() - 1 - k].edge);

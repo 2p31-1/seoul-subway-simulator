@@ -202,7 +202,7 @@ pub(super) fn floor(c: &Course, x: f64, z: f64, land: f64) -> f64 {
     let (dx, dz) = (x - p.x, z - p.z);
     let along = js::abs(dx * p.dx + dz * p.dz);
     // Out from the middle between the tracks, towards the side of the square at Unseo.
-    let off = (dz * p.dx - dx * p.dz) * c.layout_sign(st.d) - gap_at(c, st.d) / 2.;
+    let off = p.flat(dz * p.dx - dx * p.dz) * c.layout_sign(st.d) - gap_at(c, st.d) / 2.;
     if st.stop.name == "운서" {
         let laid = along < 35. && (34.3..75.8).contains(&(off * c.dir));
         return if laid { land + SQUARE } else { land };

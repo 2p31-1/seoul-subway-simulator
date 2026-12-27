@@ -141,7 +141,7 @@ impl Embankment {
     /// For something at the height `y`: there is room under a high viaduct.
     pub fn top(&self, x: f64, y: f64, z: f64) -> f64 {
         let p = &self.p;
-        let lateral = (z - p.z) * p.dx - (x - p.x) * p.dz;
+        let lateral = p.flat((z - p.z) * p.dx - (x - p.x) * p.dz);
         let outside = js::max(self.low - lateral, lateral - self.high);
         let own = [0., self.low, self.high].map(|x| js::abs(lateral - x)).into_iter().fold(f64::INFINITY, js::min);
         let off = if self.split { own } else { outside };
@@ -174,7 +174,7 @@ fn limits(c: &Course, d: f64, around: &dyn Surroundings) -> Limits {
     let mut out = Limits { left: 10.5, right: 10.5, deck: false, closed: false, verge };
     for side in [-1., 1.] {
         let mut room = 10.5;
-        let at = |offset: f64| (p.x - p.dz * side * offset, p.z + p.dx * side * offset);
+        let at = |offset: f64| (p.x - p.dz * p.onto(side * offset), p.z + p.dx * p.onto(side * offset));
         let (x, z) = at(6.);
         let near = around.ground(x, z);
         if near.is_finite() {
@@ -478,7 +478,7 @@ fn run(c: &Course, incident: &Incident, area: &mut dyn FnMut(f64) -> Limits, aro
             if !q.off {
                 (q.x, q.z) = (f.x, f.z);
             }
-            let side = (q.z - f.z) * f.dx - (q.x - f.x) * f.dz;
+            let side = f.flat((q.z - f.z) * f.dx - (q.x - f.x) * f.dz);
             q.lat = side;
             q.room = area(q.d);
             let (mut u, mut w) = ((q.x - q.px) / TICK, (q.z - q.pz) / TICK);
@@ -547,7 +547,7 @@ fn run(c: &Course, incident: &Incident, area: &mut dyn FnMut(f64) -> Limits, aro
                     let at = mix(q.d, r.d, u);
                     let f = c.frame(at);
                     let (x, z) = (mix(q.x, r.x, u), mix(q.z, r.z, u));
-                    let crest = bed(&f, &area(at), x, z, (z - f.z) * f.dx - (x - f.x) * f.dz, around);
+                    let crest = bed(&f, &area(at), x, z, f.flat((z - f.z) * f.dx - (x - f.x) * f.dz), around);
                     let height = |j: usize| if p[j].off { p[j].bed + p[j].lift } else { p[j].y };
                     let need = crest - mix(height(j), height(j + 1), u);
                     if need <= 0. {
@@ -736,7 +736,7 @@ impl Wreck {
             for [u, v] in [[1., 1.], [-1., 1.], [1., -1.], [-1., -1.]] {
                 let corner = *v3(u * width / 2., 0., v * c.length_of_car / 2.).apply_quaternion(pose.rotation);
                 let (x, z) = (pose.position.x + corner.x - q.x, pose.position.z + corner.z - q.z);
-                let (along, lateral) = (x * q.dx + z * q.dz, (z * q.dx - x * q.dz) * sign);
+                let (along, lateral) = (x * q.dx + z * q.dz, q.flat(z * q.dx - x * q.dz) * sign);
                 (low, high) = (js::min(low, along), js::max(high, along));
                 reach = [js::max(reach[0], -lateral), js::max(reach[1], lateral)];
             }

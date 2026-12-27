@@ -47,7 +47,7 @@ fn local(c: &Course, near: f64, p: Vector3) -> [f64; 3] {
         d += (p.x - f.x) * f.dx + (p.z - f.z) * f.dz;
     }
     let f = c.frame(d);
-    [d, ((p.z - f.z) * f.dx - (p.x - f.x) * f.dz) * c.layout_sign(d), p.y - f.y]
+    [d, f.flat((p.z - f.z) * f.dx - (p.x - f.x) * f.dz) * c.layout_sign(d), p.y - f.y]
 }
 /// The parts of the details as they are seen nearby, and the middles of the details.
 fn parts(c: &Course, near: f64, model: &Model) -> (Vec<Part>, Vec<Vector3>) {

@@ -293,7 +293,7 @@ mod tests {
                         let e = c.frame(q.at - q.out * 3_f64);
                         seen += 1;
                         for x in [-ASIDE, ASIDE] {
-                            let along = (e.x - e.dz * x - p.x) * p.dx + (e.z + e.dx * x - p.z) * p.dz;
+                            let along = (e.x - e.dz * e.onto(x) - p.x) * p.dx + (e.z + e.dx * e.onto(x) - p.z) * p.dz;
                             assert!(along <= a || along >= z || js::abs(along) > 36_f64, "{name}: {along:.1} in {a:.1} {z:.1}");
                         }
                     }

@@ -8,6 +8,7 @@ use crate::js;
 use crate::material::{Mat, Material, Program, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Instance, Model, Range, Reach};
 use crate::texture::Texture;
+use crate::warp::Warp;
 use std::cell::OnceCell;
 use std::sync::{Arc, LazyLock};
 
@@ -179,6 +180,7 @@ struct Spot {
     at: [f64; 3],
     /// `Frame::dx` and `dz`.
     along: [f64; 2],
+    warp: Warp,
     sign: f64,
     sin: f64,
     cos: f64,
@@ -186,11 +188,11 @@ struct Spot {
 impl Spot {
     fn new(b: &Batch, d: f64, p: &Frame, roll: f64) -> Self {
         let (sin, cos) = if roll == 0. { (roll, 1.) } else { js::sin_cos(roll) };
-        Self { d, at: [p.x, p.y, p.z], along: [p.dx, p.dz], sign: b.course.layout_sign(d), sin, cos }
+        Self { d, at: [p.x, p.y, p.z], along: [p.dx, p.dz], warp: p.warp, sign: b.course.layout_sign(d), sin, cos }
     }
     /// `Batch::coord` seen from `center`.
     fn seen(&self, center: Vector3, x: f64, y: f64) -> [f32; 3] {
-        let x = x * self.sign;
+        let x = self.warp.onto(x * self.sign);
         let [px, py, pz] = self.at;
         let [dx, dz] = self.along;
         [(px - dz * x - center.x) as f32, (py + y - center.y) as f32, (pz + dx * x - center.z) as f32]

@@ -120,7 +120,7 @@ fn walls_at_oido_stand_beyond_the_outer_roads_of_both_lines() {
                 let mut least: (f64, f64) = (f64::INFINITY, 0.0_f64);
                 for d in js::through(run.first, run.last, 4.0_f64) {
                     let (f, x) = (c.frame(d), nearest_face(&c, &run, run.side, d) * c.layout_sign(d));
-                    let (x, z) = (f.x - x * f.dz, f.z + x * f.dx);
+                    let (x, z) = (f.x - f.onto(x) * f.dz, f.z + f.onto(x) * f.dx);
                     for &[a, b, u, v] in yards.values().flatten() {
                         let (dx, dz) = (u - a, v - b);
                         let t: f64 = (((x - a) * dx + (z - b) * dz) / js::max(dx * dx + dz * dz, 1e-9_f64)).clamp(0.0_f64, 1.0_f64);
@@ -148,7 +148,7 @@ fn walls_at_oido_stand_beyond_the_outer_roads_of_both_lines() {
                     let mut least: (f64, f64) = (f64::INFINITY, 0.0_f64);
                     for d in js::through(run.first, run.last, 2.0_f64) {
                         let (f, x) = (c.frame(d), nearest_face(&c, &run, run.side, d) * c.layout_sign(d));
-                        let (e, y) = cross_section(&o, f.x - x * f.dz, f.z + x * f.dx, at);
+                        let (e, y) = cross_section(&o, f.x - f.onto(x) * f.dz, f.z + f.onto(x) * f.dx, at);
                         for axis in rails(&o, e) {
                             let gap: f64 = (y - axis).abs();
                             if gap < least.0 {

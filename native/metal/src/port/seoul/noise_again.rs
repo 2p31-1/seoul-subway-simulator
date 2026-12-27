@@ -503,7 +503,7 @@ mod tests {
             for i in 0_i32..=10_i32 {
                 let d: f64 = run.first + (run.last - run.first) * f64::from(i) / 10.0_f64;
                 let (f, x) = (branch.frame(d), nearest_face(&branch, &run, run.side, d) * branch.layout_sign(d));
-                let (e, y) = cross_section(&main, f.x - x * f.dz, f.z + x * f.dx, at + d - own);
+                let (e, y) = cross_section(&main, f.x - f.onto(x) * f.dz, f.z + f.onto(x) * f.dx, at + d - own);
                 let off: f64 = (y - nearest_face(&main, &of, of.side, e)).abs();
                 if off > 0.5_f64 || e < of.first - 10.0_f64 || e > of.last + 10.0_f64 {
                     wrong.push(format!("{dir} {d:.0}: {off:.2} m aside, {e:.0} of {:.0}..{:.0}", of.first, of.last));
@@ -556,7 +556,7 @@ mod tests {
                     }
                     let mut ends = [r.first, r.last].map(|d| {
                         let (f, x) = (c.frame(d), nearest_face(&c, &run, r.side, d) * c.layout_sign(d));
-                        [f.x - x * f.dz, f.z + x * f.dx]
+                        [f.x - f.onto(x) * f.dz, f.z + f.onto(x) * f.dx]
                     });
                     if dir < 0.0_f64 {
                         ends.reverse();
@@ -738,7 +738,7 @@ mod tests {
                     }
                     let mut ends = [r.first, r.last].map(|d| {
                         let (f, x) = (c.frame(d), nearest_face(&c, &run, r.side, d) * c.layout_sign(d));
-                        [f.x - x * f.dz, f.z + x * f.dx]
+                        [f.x - f.onto(x) * f.dz, f.z + f.onto(x) * f.dx]
                     });
                     if dir < 0.0_f64 {
                         ends.reverse();

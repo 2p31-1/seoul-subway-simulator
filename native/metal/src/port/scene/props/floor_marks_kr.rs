@@ -269,7 +269,7 @@ fn seen(c: &Course, near: f64, p: [f64; 2]) -> [f64; 2] {
         d += (p[0] - q.x) * q.dx + (p[1] - q.z) * q.dz;
     }
     let q = c.frame(d);
-    [d, ((p[1] - q.z) * q.dx - (p[0] - q.x) * q.dz) * c.layout_sign(d)]
+    [d, q.flat((p[1] - q.z) * q.dx - (p[0] - q.x) * q.dz) * c.layout_sign(d)]
 }
 /// The doors of a train as the model of the station has them. The triangles
 /// follow its course and its stop, which are not always those of the train.

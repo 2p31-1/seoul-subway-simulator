@@ -63,7 +63,7 @@ fn leaves(b: Batch, c: &Course, from: f64, key: Mat) -> Vec<Leaf> {
                 d += (x - p.x) * p.dx + (z - p.z) * p.dz;
             }
             let p = c.frame(d);
-            let right: f64 = (z - p.z) * p.dx - (x - p.x) * p.dz;
+            let right: f64 = p.flat((z - p.z) * p.dx - (x - p.x) * p.dz);
             out.push([(d - from) * c.dir, y - p.y, f64::from(v.uv[1]), f64::from(v.color[1]), (right * c.dir).signum()]);
         }
     }

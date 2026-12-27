@@ -294,7 +294,7 @@ pub fn beyond(c: &Course, name: &str, row: &Beyond, width: f64) -> Option<Slab> 
             let p = o.place(u, x * o.layout_sign(u), 0.);
             let d = settle(h, start, p.x, p.z);
             let q = h.frame(d);
-            [d, ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * h.layout_sign(d)]
+            [d, q.flat((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * h.layout_sign(d)]
         };
         let ([d, l], [_, r]) = (side(left), side(right));
         [d, js::min(l, r), js::max(l, r)]
@@ -363,7 +363,7 @@ pub fn along(c: &Course) -> &[Along] {
             let f = p.frame(u);
             let d = foot(q, &grid, f.x, f.z)?;
             let g = q.frame(d);
-            let x = ((g.z - f.z) * f.dx - (g.x - f.x) * f.dz) * p.layout_sign(u);
+            let x = f.flat((g.z - f.z) * f.dx - (g.x - f.x) * f.dz) * p.layout_sign(u);
             let own = [0., gap_at(p, u)];
             let same = f.dx * g.dx + f.dz * g.dz;
             // 하행끼리 마주 달리는 노선(왕십리의 수인분당선)은 상행이 반대쪽에 있다.
@@ -895,7 +895,7 @@ impl Blade {
             let p = o.place(u, x * o.layout_sign(u), 0.);
             let d = foot(main, &grid, p.x, p.z)?;
             let q = main.frame(d);
-            Some(((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * main.layout_sign(d) - gap_at(main, d))
+            Some(q.flat((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * main.layout_sign(d) - gap_at(main, d))
         };
         let apart = |u: f64| off(u, spur.at(u - stop)[0]);
         let (mut a, mut z) = (stop + spur.points[0][0], stop);
@@ -975,7 +975,7 @@ fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to
         let p = o.place(u, x, y);
         let d = foot(c, grid, p.x, p.z)?;
         let q = c.frame(d);
-        let x = ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d);
+        let x = q.flat((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d);
         // 비스듬히 넘어가는 두 선로의 간격이 벌어지는 곳에서는 옆 선로의 방향이 기준 선형과 다르다.
         let [dx, dz] = heading(u).unwrap_or([p.dx, p.dz]);
         let along = js::abs(dx * q.dx + dz * q.dz) > least;
@@ -1105,7 +1105,7 @@ mod tests {
                 let off = |c: &Course| {
                     let d = settle(c, c.stations.iter().find(|s| s.stop.name == "계양").unwrap().d, p.x, p.z);
                     let q = c.frame(d);
-                    (d, ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d))
+                    (d, q.flat((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d))
                 };
                 if js::abs(off(&up).1) > 45. || up.tunnel(off(&up).0) {
                     continue;

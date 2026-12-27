@@ -155,7 +155,7 @@ impl Flight {
         self.distance = front + 1.;
         let (p, tunnel) = (c.frame(self.distance), c.tunnel(self.distance));
         let side = if tunnel { 0. } else { 12. };
-        self.position = v3(p.x - p.dz * side, p.y + if tunnel { 2.55 } else { 13. }, p.z + p.dx * side);
+        self.position = v3(p.x - p.dz * p.onto(side), p.y + if tunnel { 2.55 } else { 13. }, p.z + p.dx * p.onto(side));
         self.put(if tunnel { p.yaw } else { p.yaw + PI - 0.62 }, if tunnel { 0. } else { -0.44 }, false);
     }
     /// Come out at another place, facing along the track or into the street.

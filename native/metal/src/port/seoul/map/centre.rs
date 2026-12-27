@@ -173,6 +173,7 @@ fn across(road: &Centre, mut s: f64, p: [f64; 2], way: [f64; 2]) -> Option<(f64,
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::way::{far_siding_at, gap_at, siding_at};
     use crate::seoul::network::Database;
 
     /// 줄과 줄 사이에서도 길이가 거리와 맞고, 적은 곡률보다 급히 돌지 않는다.
@@ -215,6 +216,68 @@ mod tests {
             }
             assert!(count > 3000, "{name}: {count}");
         }
+    }
+    /// 줄기의 네 선로(완행 하행은 뺀다)와 그 중심선의 이름.
+    const LAID: [(&str, fn(&Course, f64) -> f64); 3] = [("main1-down", siding_at), ("main1-up", far_siding_at), ("main2-up", gap_at)];
+    /// 한 역의 앞뒤에서 장면의 선로가 제 중심선에서 벗어난 거리(m)와 방향의 차이(도) 가운데 가장 큰 것.
+    fn strays(c: &Course, st: &crate::course::Platform, name: &str, lateral: fn(&Course, f64) -> f64, reach: f64) -> [f64; 2] {
+        let road = centre("gyeongbu", name);
+        let spot = |d: f64| {
+            let p = c.place(d, lateral(c, d) * c.layout_sign(d), 0.);
+            [p.x, p.z]
+        };
+        let mut worst = [0f64; 2];
+        for d in js::through(st.d - reach, st.d + reach, 5.) {
+            let ([a, b], [x, z]) = ([spot(d - 5.), spot(d + 5.)], spot(d));
+            let run = js::hypot(&[b[0] - a[0], b[1] - a[1]]);
+            let way = [(b[0] - a[0]) / run, (b[1] - a[1]) / run];
+            let (s, off) = across(road, road_near(road, x, z), [x, z], way).expect("beside the road");
+            let q = road.at(s);
+            let turn = js::abs(way[0] * q.dz - way[1] * q.dx).to_degrees();
+            worst = [worst[0].max(js::abs(off)), worst[1].max(turn)];
+        }
+        worst
+    }
+    /// 네 선로 역의 승강장 옆과 앞뒤 200 m에서 급행 두 선로와 상행이 제 중심선을 달린다. 방향이 0.2도 안으로 같으면
+    /// 지도에 없는 S자도 없다.
+    #[test]
+    fn the_roads_beside_a_platform_keep_to_their_own_lines() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [c, _] = db.trunk("K1S");
+        let (mut bad, mut seen) = (vec![], 0);
+        for st in c.stations.iter().filter(|s| super::super::l1::own_places(&c, s.d).is_some()) {
+            seen += 1;
+            for (name, lateral) in LAID {
+                let [off, turn] = strays(&c, st, name, lateral, 200.);
+                println!("{} {name}: {off:.2} m {turn:.2}도", st.stop.name);
+                if off > 0.3 || turn > 0.2 {
+                    bad.push(format!("{} {name}: {off:.2} m {turn:.2}도", st.stop.name));
+                }
+            }
+        }
+        assert!(seen >= 15, "{seen}");
+        assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
+    }
+    /// 상행 열차가 달리는 자리도 같은 중심선이고, 거기서 본 이웃 선로도 같은 자리다.
+    #[test]
+    fn both_ways_see_the_same_lines() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [c, back] = db.trunk("K1S");
+        let mut worst: (f64, String) = (0., String::new());
+        for st in c.stations.iter().filter(|s| super::super::l1::own_places(&c, s.d).is_some()) {
+            for d in js::through(st.d - 200., st.d + 200., 10.) {
+                let there = c.length - d;
+                for x in [0., siding_at(&c, d), far_siding_at(&c, d), gap_at(&c, d)] {
+                    let p = c.place(d, x * c.layout_sign(d), 0.);
+                    let q = back.place(there, (gap_at(&c, d) - x) * back.layout_sign(there), 0.);
+                    let off = js::hypot(&[p.x - q.x, p.z - q.z]);
+                    if off > worst.0 {
+                        worst = (off, format!("{} {:+.0} m {x:.1}", st.stop.name, d - st.d));
+                    }
+                }
+            }
+        }
+        assert!(worst.0 < 0.02, "{worst:?}");
     }
     fn road_near(road: &Centre, x: f64, z: f64) -> f64 {
         let far = |s: f64| {

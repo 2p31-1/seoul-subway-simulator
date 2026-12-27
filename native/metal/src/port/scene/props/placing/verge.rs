@@ -519,7 +519,7 @@ mod tests {
             }
             let at = |run: &Barrier, d: f64| {
                 let (f, x) = (c.frame(d), nearest_face(&c, run, run.side, d) * c.layout_sign(d));
-                [f.x - x * f.dz, f.z + x * f.dx]
+                [f.x - f.onto(x) * f.dz, f.z + f.onto(x) * f.dx]
             };
             ends.push(if c.dir > 0.0_f64 { [at(&ramp, ramp.first), at(&ramp, ramp.last)] } else { [at(&ramp, ramp.last), at(&ramp, ramp.first)] });
         }

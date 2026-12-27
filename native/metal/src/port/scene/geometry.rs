@@ -74,7 +74,10 @@ impl Random {
 pub fn tint<'a>(s: impl Into<Shade<'a>>, b: f64) -> Color {
     *color(s).multiply_scalar(b)
 }
+/// 배치를 옮기는 곳에서 단면을 뜨는 간격.
+const WARP_STEP: f64 = 4.;
 pub fn coord(p: &Frame, x: f64, y: f64) -> Vector3 {
+    let x = p.onto(x);
     v3(p.x - p.dz * x, p.y + y, p.z + p.dx * x)
 }
 
@@ -140,7 +143,7 @@ pub fn turned_frame(c: &Course, turn: Option<[f64; 2]>, d: f64) -> Frame {
     let Some([at, side]) = turn else { return c.frame(d) };
     let q = 2. * at - d;
     let p = c.place(q, side * c.layout_sign(q), 0.);
-    Frame { dx: -p.dx, dz: -p.dz, yaw: p.yaw + PI, pitch: -p.pitch, roll: -p.roll, ..p }
+    Frame { dx: -p.dx, dz: -p.dz, yaw: p.yaw + PI, pitch: -p.pitch, roll: -p.roll, warp: p.warp.back(), ..p }
 }
 pub fn turned_sign(c: &Course, turn: Option<[f64; 2]>, d: f64) -> f64 {
     c.layout_sign(turn.map_or(d, |[at, _]| 2. * at - d))
@@ -364,6 +367,11 @@ impl Batch {
     pub fn lifted(&self) -> bool {
         self.lift.get().is_some()
     }
+    /// `a`와 `b` 사이에서 배치를 선로의 중심선으로 옮기는가.
+    fn warped(&self, a: f64, b: f64) -> bool {
+        let on = |d: f64| self.turn.map_or(d, |[at, _]| 2. * at - d);
+        self.axis.get().is_none() && self.course.warped(on(a), on(b))
+    }
     pub fn coord(&self, d: f64, x: f64, y: f64) -> Vector3 {
         coord(&self.frame(d), x * self.layout_sign(d), y)
     }
@@ -401,9 +409,30 @@ impl Batch {
         let p = self.frame(d);
         let side = self.layout_sign(d);
         let (x, ry, rz) = (x * side, ry * side, rz * side);
+        let [x, w, ry] = if p.warp.moves() { self.fitted(d, x, w, length, ry) } else { [x, w, ry] };
         let q = *Quaternion::default().set_from_euler(Euler::ordered(rx, p.yaw + ry, rz, Order::YXZ));
         let m = *Matrix4::new().compose(v3(p.x - p.dz * x, p.y + y, p.z + p.dx * x), q, v3(w, h, length));
         self.add(shape, material, &m, color);
+    }
+    /// 배치를 옮기는 곳에서 상자 하나의 자리, 너비, 방향. 너른 것은 두 끝을 맞추고, 긴 것은 옮겨 가는 비탈을 따라 돌린다.
+    fn fitted(&self, d: f64, x: f64, w: f64, length: f64, ry: f64) -> [f64; 3] {
+        /// 이보다 좁은 물건은 모양 그대로 옮긴다.
+        const WIDE: f64 = 2.5;
+        let p = self.frame(d);
+        if js::abs(js::sin(ry)) > 0.02 {
+            return [p.onto(x), w, ry];
+        }
+        let (at, w) = if w > WIDE {
+            let (left, right) = (p.onto(x - w / 2.), p.onto(x + w / 2.));
+            ((left + right) / 2., right - left)
+        } else {
+            (p.onto(x), w)
+        };
+        if length < 1. {
+            return [at, w, ry];
+        }
+        let [back, ahead] = [-0.5, 0.5].map(|k| self.frame(d + k * length).onto(x));
+        [at, w, ry - js::atan((ahead - back) / length)]
     }
     pub fn add<'a>(&self, shape: &Arc<Geometry>, key: Mat, matrix: &Matrix4, color: impl Into<Shade<'a>>) {
         // Narrow tunnel columns and fence posts share the original finish.
@@ -455,6 +484,7 @@ impl Batch {
             let x = lamp.x * self.layout_sign(lamp.d);
             list.extend(js::range(0., n).map(|i| {
                 let p = self.frame(lamp.d + ((i + 0.5) / n - 0.5) * lamp.l);
+                let x = p.onto(x);
                 [p.x - p.dz * x, p.y + lamp.y, p.z + p.dx * x, lamp.w * lamp.l / n]
             }));
         }
@@ -520,7 +550,7 @@ impl Batch {
         heard(key, [d, x, y, w, h, yaw]);
         let p = self.frame(d);
         let side = self.layout_sign(d);
-        let (x, turn) = (x * side, p.yaw + yaw * side);
+        let (x, turn) = (p.onto(x * side), p.yaw + yaw * side);
         let at = v3(p.x - p.dz * x + js::sin(turn) * out, p.y + y, p.z + p.dx * x + js::cos(turn) * out);
         let q = *Quaternion::default().set_from_euler(Euler::ordered(0., turn, 0., Order::YXZ));
         self.add(&UNITS.plane, key, Matrix4::new().compose(at, q, v3(w, h, 1.)), c);
@@ -549,7 +579,12 @@ impl Batch {
         let mut a = ends.next().unwrap();
         for b in ends {
             let x = x * self.layout_sign((a + b) / 2.);
-            self.rod(key, coord(&self.frame(a), x, y), coord(&self.frame(b), x, y), r, shade, 0.);
+            // 선로를 따라 옮겨 가는 곳에서는 짧게 이어 붙인다.
+            let parts = if self.warped(a, b) { js::ceil(js::abs(b - a) / WARP_STEP) } else { 1. };
+            for i in js::range(0., parts) {
+                let [from, to] = [i, i + 1.].map(|k| coord(&self.frame(a + (b - a) * k / parts), x, y));
+                self.rod(key, from, to, r, shade, 0.);
+            }
             a = b;
         }
     }
@@ -639,6 +674,7 @@ impl Batch {
             _ => js::floor(a / whole) * whole,
         };
         let way = if o.back { -1. } else { 1. };
+        let step = if self.warped(a, b) { js::min(step, WARP_STEP) } else { step };
         let parts = ((b - a) / step).ceil();
         let span = points.len();
         let mut diffs = vec![0.; span];
@@ -663,7 +699,8 @@ impl Batch {
                 let y = o.height.map_or(h, |f| f(d, xx, h));
                 let x = (xx * width * cosine + offset) * sign - y * sine;
                 let brightness = k * o.lum.map_or(1., |f| f(d, x, y));
-                let at = [p.x - p.dz * x, p.y + y * cosine + xx * sign * sine, p.z + p.dx * x];
+                let right = p.onto(x);
+                let at = [p.x - p.dz * right, p.y + y * cosine + xx * sign * sine, p.z + p.dx * right];
                 let u = if spread { points[0][0] * width + offset + run[j] * width.abs() } else { diffs[j] + o.u_start };
                 let uv = [u / tile, way * (d - origin) / tile];
                 out.push(Vertex::at(at, uv).with_color([rgb.r * brightness, rgb.g * brightness, rgb.b * brightness]));

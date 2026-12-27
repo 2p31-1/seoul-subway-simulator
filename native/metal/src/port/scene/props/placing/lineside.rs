@@ -282,7 +282,7 @@ mod tests {
             d += (x - p.x) * p.dx + (z - p.z) * p.dz;
         }
         let p = c.frame(d);
-        [d, ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d)]
+        [d, p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d)]
     }
     /// How many of `found` stand within `reach` of `d`.
     fn count(found: &[[f64; 2]], d: f64, reach: f64) -> usize {

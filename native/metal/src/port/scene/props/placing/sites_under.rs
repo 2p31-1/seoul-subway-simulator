@@ -130,7 +130,7 @@ mod tests {
                     let p = c.frame(site.d);
                     for post in &site.posts {
                         let q = (centre(site.d) + post) * c.layout_sign(site.d);
-                        let [u, v] = [p.x - p.dz * q, p.z + p.dx * q];
+                        let [u, v] = [p.x - p.dz * p.onto(q), p.z + p.dx * p.onto(q)];
                         for [x, z] in &all {
                             // Half the diagonals of a roof and of a pier.
                             let off = js::hypot(&[u - x, v - z]);

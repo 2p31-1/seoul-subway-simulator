@@ -87,7 +87,7 @@ fn locate(c: &Course, x: f64, z: f64, reach: f64) -> Option<Spot<'_>> {
         if js::abs(d - st.d) > reach {
             continue;
         }
-        let v = (z - p.z) * p.dx - (x - p.x) * p.dz;
+        let v = p.flat((z - p.z) * p.dx - (x - p.x) * p.dz);
         return Some(Spot { st, plan: plan_of(c, st).unwrap(), t: (d - st.d) * c.dir, p, v });
     }
     None

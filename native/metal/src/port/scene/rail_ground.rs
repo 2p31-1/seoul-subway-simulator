@@ -453,7 +453,7 @@ pub fn rail_foot(c: &Course, d: f64, x: f64, fallback: f64, width: f64, length: 
     let Some(ground) = land.as_ref().and_then(|l| l.ground.as_ref()) else { return fallback };
     let p = c.frame(d);
     let r = x * c.layout_sign(d);
-    let (u, v) = (p.x - p.dz * r, p.z + p.dx * r);
+    let (u, v) = (p.x - p.dz * p.onto(r), p.z + p.dx * p.onto(r));
     let mut floor = ground(u, v);
     // A column centre can land on the uphill side of a terrain triangle.
     // Match the unbanked box transform and bury all four corners as well.
@@ -675,7 +675,7 @@ impl<'a> Streets<'a> {
     }
     fn at(&self, d: f64, x: f64) -> (f64, f64) {
         let (p, r) = (self.c.frame(d), x * self.c.layout_sign(d));
-        (p.x - p.dz * r, p.z + p.dx * r)
+        (p.x - p.dz * p.onto(r), p.z + p.dx * p.onto(r))
     }
     /// How far a slope that starts at `x` may spread (0..1) if it is `reach` wide.
     fn spread(&self, d: f64, x: f64, side: f64, reach: f64) -> f64 {
@@ -794,7 +794,7 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         move |d: f64| {
             let p = c.frame(d);
             let r = outer(d) * c.layout_sign(d);
-            let space = -oksu_offset(p.x - p.dz * r, p.z + p.dx * r) - 4.05;
+            let space = -oksu_offset(p.x - p.dz * p.onto(r), p.z + p.dx * p.onto(r)) - 4.05;
             js::max(0.004, js::min(smoothstep(275., 410., (d - st.d) * c.dir), (space - 1.72) / 11.68))
         }
     });
@@ -1016,7 +1016,7 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
             }
             let p = c.frame(d);
             let r = axis(d) * c.layout_sign(d);
-            let edge = (p.x - p.dz * r + 10994.8) * 0.787 - (p.z + p.dx * r - 28443.85) * 0.617;
+            let edge = (p.x - p.dz * p.onto(r) + 10994.8) * 0.787 - (p.z + p.dx * p.onto(r) - 28443.85) * 0.617;
             js::min(taper(d), js::max(0.05, (36.6 - edge) / 12.))
         };
         let foot = bank_foot(b, &axis, Some(&stretch), 30.);
@@ -1105,7 +1105,7 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
         let stair = in_guro_stair(c, s);
         let available = |offset: f64| {
             let at = (x + offset) * sign;
-            !stair && clear(p.x - p.dz * at, p.z + p.dx * at) && !blocks(c, s, x + offset, 0.) && !climb(s, x + offset)
+            !stair && clear(p.x - p.dz * p.onto(at), p.z + p.dx * p.onto(at)) && !blocks(c, s, x + offset, 0.) && !climb(s, x + offset)
         };
         if nominal.iter().all(|o| available(*o)) {
             return Some(PierSite { d: s, posts: nominal.to_vec() });
@@ -1133,7 +1133,7 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
             for r in 7..=reach {
                 let r = r as f64;
                 let at = (x + side * r) * sign;
-                if !clear(p.x - p.dz * at, p.z + p.dx * at) || blocks(c, s, x + side * r, 0.) || climb(s, x + side * r) {
+                if !clear(p.x - p.dz * p.onto(at), p.z + p.dx * p.onto(at)) || blocks(c, s, x + side * r, 0.) || climb(s, x + side * r) {
                     continue;
                 }
                 posts.push(side * r);

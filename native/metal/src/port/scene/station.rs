@@ -409,7 +409,7 @@ fn display_beside(c: &Course, st: &Platform, train: &Course, at: &Platform) -> [
     let q = c.frame(near);
     let own = train.frame(d);
     let way = js::sign(own.dx * q.dx + own.dz * q.dz);
-    [near, ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(near), way]
+    [near, q.flat((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(near), way]
 }
 /// The platform edge a train stands at, as seen from `c`, beside the middle of the train.
 fn edge_beside(c: &Course, st: &Platform, train: &Course, at: &Platform) -> f64 {
@@ -424,7 +424,7 @@ fn beside(c: &Course, st: &Platform, train: &Course, d: f64, x: f64) -> [f64; 2]
         near += (p.x - q.x) * q.dx + (p.z - q.z) * q.dz;
     }
     let q = c.frame(near);
-    [near, ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(near)]
+    [near, q.flat((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(near)]
 }
 impl Station {
     pub fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network) -> Self {

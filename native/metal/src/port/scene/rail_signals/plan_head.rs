@@ -459,7 +459,7 @@ mod tests {
                         for v in &g.vertices {
                             let mut p = v.p();
                             p.apply_matrix4(m);
-                            let x = (p.z - f.z) * f.dx - (p.x - f.x) * f.dz;
+                            let x = f.flat((p.z - f.z) * f.dx - (p.x - f.x) * f.dz);
                             assert!((x - at.x).abs() <= if tall { WIDE } else { SLIM }, "{x} {role:?} {tall}");
                             top = js::max(top, p.y - f.y);
                         }

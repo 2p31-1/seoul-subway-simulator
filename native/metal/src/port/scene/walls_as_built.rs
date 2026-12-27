@@ -66,7 +66,7 @@ impl Line {
 /// Along the track from the frame, to the right of the course and above the rail.
 fn place(f: &Frame, sign: f64, p: &Vector3) -> [f64; 3] {
     let (x, z) = (p.x - f.x, p.z - f.z);
-    [x * f.dx + z * f.dz, (z * f.dx - x * f.dz) * sign, p.y - f.y]
+    [x * f.dx + z * f.dz, f.flat(z * f.dx - x * f.dz) * sign, p.y - f.y]
 }
 /// All but the plants, the shadows and the forms for far off.
 fn solid(model: &Model) -> Vec<Piece<'_>> {

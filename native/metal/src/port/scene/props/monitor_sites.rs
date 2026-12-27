@@ -450,7 +450,7 @@ fn monitored_platforms_are_direction_specific() {
                     let m = instance.matrix();
                     for v in &g.vertices {
                         let q = *v.p().apply_matrix4(m);
-                        let lateral = (-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * side;
+                        let lateral = axis.flat(-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * side;
                         nearest = nearest.min(lateral);
                     }
                 }
@@ -470,7 +470,7 @@ fn monitored_platforms_are_direction_specific() {
             let eye = crate::train::crew_window::korean_eye(train);
             let at = c.frame(c.shift(st.d, c.half_train - train.length / 2. - eye.z));
             let (sin, cos) = (at.dx, at.dz);
-            let from = v3(at.x - at.dz * eye.x, at.y + eye.y, at.z + at.dx * eye.x);
+            let from = v3(at.x - at.dz * at.onto(eye.x), at.y + eye.y, at.z + at.dx * at.onto(eye.x));
             for draw in &model.draws {
                 if !model.signs.contains(&draw.material) {
                     continue;
@@ -560,7 +560,7 @@ fn indicators_and_screens_face_the_cab_everywhere() {
                 let eyes = [0., 10., 20.].map(|back| {
                     let at = c.frame(st.d - back + c.half_train - train.length / 2. - eye.z);
                     let side = c.layout_sign(st.d) * eye.x;
-                    v3(at.x - at.dz * side, at.y + eye.y, at.z + at.dx * side)
+                    v3(at.x - at.dz * at.onto(side), at.y + eye.y, at.z + at.dx * at.onto(side))
                 });
                 for draw in &model.draws {
                     let screen = model.signs.contains(&draw.material);

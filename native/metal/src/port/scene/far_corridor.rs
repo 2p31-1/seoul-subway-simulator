@@ -206,7 +206,7 @@ fn cross(c: &Course, d: f64) -> Vec<Lane> {
     corridor_axes(c, d)
         .into_iter()
         .map(|x| Lane {
-            at: section(p.x - x * p.dz * side, p.y - 0.19, p.z + x * p.dx * side, -p.dz, p.dx),
+            at: section(p.x - p.onto(x) * p.dz * side, p.y - 0.19, p.z + p.onto(x) * p.dx * side, -p.dz, p.dx),
             offset: x,
         })
         .collect()

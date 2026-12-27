@@ -103,7 +103,7 @@ fn across(c: &Course, view: &View, screens: &Screens) -> Option<f64> {
 }
 fn lateral(c: &Course, d: f64, [x, z]: [f64; 2]) -> f64 {
     let track = c.frame(d);
-    c.layout_sign(d) * ((z - track.z) * track.dx - (x - track.x) * track.dz)
+    c.layout_sign(d) * track.flat((z - track.z) * track.dx - (x - track.x) * track.dz)
 }
 /// For the player's own train. In the train nothing is in the way.
 fn own_wall(sim: &Simulation, view: &View, screens: &Screens) -> f64 {
@@ -202,7 +202,7 @@ pub fn around(sim: &Simulation, view: &View, fall: Fall, volume: f64, screens: O
     let (d, at) = (flight.distance, flight.position);
     let track = c.frame(d);
     let up = at.y - track.y;
-    let lateral = ((at.z - track.z) * track.dx - (at.x - track.x) * track.dz).abs();
+    let lateral = track.flat((at.z - track.z) * track.dx - (at.x - track.x) * track.dz).abs();
     let st = c.nearest(d);
     let beyond = (d - st.d).abs() - st.half;
     let platform = lateral < 16. && covered(c, d, up);

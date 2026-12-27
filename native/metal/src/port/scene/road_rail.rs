@@ -69,7 +69,7 @@ fn levels(c: &Course) -> Arc<Levels> {
         while d < c.length {
             let p = c.frame(d);
             let q = gap_at(c, d) * 0.5 * c.layout_sign(d);
-            let (x, z) = (p.x - p.dz * q, p.z + p.dx * q);
+            let (x, z) = (p.x - p.dz * p.onto(q), p.z + p.dx * p.onto(q));
             for ((_, nodes), best) in LEVEL.iter().zip(&mut found) {
                 let r = nodes.iter().map(|n| js::hypot(&[n[0] - x, n[1] - z])).fold(f64::INFINITY, js::min);
                 if r < best.0 {
@@ -83,7 +83,7 @@ fn levels(c: &Course) -> Arc<Levels> {
             let p = c.frame(d);
             let gap = gap_at(c, d) * 0.5;
             let q = gap * c.layout_sign(d);
-            [p.x - p.dz * q, p.z + p.dx * q, p.y + PAVED, js::abs(gap) + 4.4]
+            [p.x - p.dz * p.onto(q), p.z + p.dx * p.onto(q), p.y + PAVED, js::abs(gap) + 4.4]
         };
         let around = |d: f64| js::upto(js::max(0., d - SPREAD), js::min(c.length, d + SPREAD), 1.).map(bed).collect();
         Levels(near.map(|((name, nodes), (_, d))| Level { name, nodes, d, y: c.frame(d).y + PAVED, bed: around(d) }).collect())
@@ -178,7 +178,7 @@ pub fn rail_crossing(c: &Course, r: &Road) -> Option<RailCrossing> {
     let meet = |d: f64| {
         let f = c.frame(d);
         let q = gap_at(c, d) * 0.5 * c.layout_sign(d);
-        let (x, z) = (f.x - f.dz * q - r.x, f.z + f.dx * q - r.z);
+        let (x, z) = (f.x - f.dz * f.onto(q) - r.x, f.z + f.dx * f.onto(q) - r.z);
         (f.y, x * dx + z * dz, js::abs(z * dx - x * dz), js::abs(f.dx * dx + f.dz * dz))
     };
     let sites = gyeongwon_crossings(c);
@@ -321,7 +321,7 @@ mod tests {
         let [left, right] = [-1.0_f64, 1.0_f64].map(|side| outer_axis(c, d, side));
         let near = |[u, y, v]: &[f64; 3]| {
             let along = (u - f.x) * f.dx + (v - f.z) * f.dz;
-            let x = ((v - f.z) * f.dx - (u - f.x) * f.dz) * c.layout_sign(d);
+            let x = f.flat((v - f.z) * f.dx - (u - f.x) * f.dz) * c.layout_sign(d);
             js::abs(along) < 5.0_f64 && (2.4_f64..3.4_f64).contains(&js::max(left - x, x - right)) && (0.4_f64..4.5_f64).contains(&(y - f.y))
         };
         concrete(&built).iter().flatten().filter(|p| near(p)).count()
@@ -425,7 +425,7 @@ mod tests {
                 let l = l.iter().find(|l| l.nodes == LEVEL[0].1).unwrap();
                 let f = c.frame(l.d);
                 let gap = gap_at(&c, l.d) * c.layout_sign(l.d);
-                let across = |[x, z]: [f64; 2]| (z - f.z) * f.dx - (x - f.x) * f.dz;
+                let across = |[x, z]: [f64; 2]| f.flat((z - f.z) * f.dx - (x - f.x) * f.dz);
                 let mut sides = [f64::INFINITY, f64::NEG_INFINITY];
                 for (_, n) in APPROACH.iter().filter(|(name, _)| *name == l.name) {
                     let y = level_node(&c, n[0], n[1]).unwrap();

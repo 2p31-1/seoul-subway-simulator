@@ -673,7 +673,7 @@ pub fn station_footprint(c: &Course) -> Option<Footprint> {
     let station = c.stations.iter().find(|s| s.stop.name == "용산")?;
     let p = c.frame(station.d);
     let offset = if c.line.code.starts_with("Kc") { 49. } else { 17. } * c.dir;
-    Some(Footprint { cx: p.x - p.dz * offset, cz: p.z + p.dx * offset, dx: p.dx, dz: p.dz })
+    Some(Footprint { cx: p.x - p.dz * p.onto(offset), cz: p.z + p.dx * p.onto(offset), dx: p.dx, dz: p.dz })
 }
 impl Footprint {
     pub fn covers(&self, x: f64, z: f64, w: f64, l: f64, yaw: f64) -> bool {

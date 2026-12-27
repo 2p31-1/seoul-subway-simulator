@@ -20,7 +20,7 @@ pub struct YongsanPoint {
 }
 impl From<YongsanPoint> for Frame {
     fn from(p: YongsanPoint) -> Self {
-        Frame { x: p.x, y: p.y, z: p.z, dx: p.dx, dz: p.dz, yaw: p.yaw, pitch: p.pitch, roll: p.roll }
+        Frame { x: p.x, y: p.y, z: p.z, dx: p.dx, dz: p.dz, yaw: p.yaw, pitch: p.pitch, roll: p.roll, ..Frame::default() }
     }
 }
 /// A surveyed centreline, sampled every two metres.

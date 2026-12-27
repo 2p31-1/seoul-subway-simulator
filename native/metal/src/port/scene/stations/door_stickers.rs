@@ -149,7 +149,7 @@ mod tests {
                         q.apply_matrix4(place);
                     }
                     let along = (q.x - axis.x) * axis.dx + (q.z - axis.z) * axis.dz;
-                    let across = (-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * st.side * c.layout_sign(st.d);
+                    let across = axis.flat(-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * st.side * c.layout_sign(st.d);
                     for (i, u) in [along, q.y - axis.y - HIGH, across - st.edge].into_iter().enumerate() {
                         low[i] = low[i].min(u);
                         high[i] = high[i].max(u);

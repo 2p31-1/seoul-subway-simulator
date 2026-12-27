@@ -282,7 +282,7 @@ mod tests {
                             let axis = c.frame(d);
                             let along = d + (q.x - axis.x) * axis.dx + (q.z - axis.z) * axis.dz;
                             let axis = c.frame(along);
-                            let x = (-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * c.layout_sign(along);
+                            let x = axis.flat(-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * c.layout_sign(along);
                             js::min(js::abs(x), js::abs(x - gap)) - c.line.train.width / 2.
                         };
                         for q in &points(&model) {
@@ -348,7 +348,7 @@ mod tests {
             let model = b.finish();
             // Every corner, of the meshes as well, is as far from the trains as at the other ends.
             let spare = |q: &crate::geom::Vector3| {
-                let across = ((q.z - frame.z) * frame.dx - (q.x - frame.x) * frame.dz) * c.layout_sign(d);
+                let across = frame.flat((q.z - frame.z) * frame.dx - (q.x - frame.x) * frame.dz) * c.layout_sign(d);
                 js::min(js::abs(across), js::abs(across - gap)) - c.line.train.width / 2.0_f64
             };
             let least = |m: &crate::model::Model| points(m).iter().map(spare).fold(f64::INFINITY, js::min);
@@ -357,7 +357,7 @@ mod tests {
             for i in model.draws.iter().flat_map(|draw| draw.instances.iter()) {
                 let e = i.matrix().elements;
                 let along = (e[12] - frame.x) * frame.dx + (e[14] - frame.z) * frame.dz;
-                let across = ((e[14] - frame.z) * frame.dx - (e[12] - frame.x) * frame.dz) * c.layout_sign(d);
+                let across = frame.flat((e[14] - frame.z) * frame.dx - (e[12] - frame.x) * frame.dz) * c.layout_sign(d);
                 assert!((along * dir) < 0.05 && along * dir > -0.8, "{dir:+}: {along:.2} m along");
                 assert!((across - edge) * fence > 0.2 && js::abs(across - edge) < span[1] - span[0], "{dir:+}: {across:.2} m across");
                 (count, high) = (count + 1, js::max(high, e[13] - frame.y - 1.));

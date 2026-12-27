@@ -1,0 +1,169 @@
+//! 배치의 옆 좌표를 땅 위의 옆 거리로 옮긴다.
+//!
+//! 역 모형은 승강장을 따라 선로의 간격이 한결같다고 보고 그린다. 실제 선로는 저마다의 중심선을 달리므로
+//! (seoul/map/centre.rs) 승강장 옆에서도 간격이 1 m 넘게 바뀐다. 모형을 거리마다 다시 짓는 대신, 배치의 좌표를 땅에
+//! 놓을 때 선로마다 제 중심선으로 옮긴다. 선로와 그 옆의 승강장 끝은 모양 그대로 옮겨 가고, 섬의 가운데만 늘거나 준다.
+//! 선로, 승강장, 문, 바닥, 열차가 모두 `Frame`으로 놓이므로 서로 어긋나지 않는다.
+use crate::lines::mix;
+
+/// 한 단면에서 옮길 수 있는 선로의 수.
+pub const ROADS: usize = 6;
+/// 선로에서 이 안에 있는 것은 모양 그대로 옮긴다. 승강장 끝, 안전선, 안전문이 들어간다.
+const HOLD: f64 = 2.6;
+/// 두 선로가 가까우면 사이의 이만큼까지만.
+const SHARE: f64 = 0.3;
+/// 바깥 선로 너머로 함께 옮기는 폭과, 그 뒤로 옮기지 않게 되는 거리.
+const BEYOND: [f64; 2] = [12., 30.];
+
+/// 한 단면의 옮김. 좌우는 레일의 오른쪽이 +인 좌표이고, `axis`와 `turn`은 이 자리의 원점과 앞쪽이 단면의
+/// 어디에서 어느 쪽을 보는가이다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Warp {
+    roads: u8,
+    turn: f64,
+    axis: f64,
+    /// 배치에서 선로의 자리. 작은 값부터.
+    at: [f32; ROADS],
+    /// 그 선로를 옮기는 거리.
+    by: [f32; ROADS],
+}
+impl Default for Warp {
+    fn default() -> Self {
+        Self { roads: 0, turn: 1., axis: 0., at: [0.; ROADS], by: [0.; ROADS] }
+    }
+}
+impl Warp {
+    /// 선로마다 `[배치의 자리, 땅 위의 자리]`.
+    pub fn new(roads: &mut [[f64; 2]]) -> Self {
+        roads.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        let mut out = Self::default();
+        for [at, to] in roads.iter().copied() {
+            let n = out.roads as usize;
+            // 한 자리로 모이는 두 선로는 한 선로다.
+            if n > 0 && at - f64::from(out.at[n - 1]) < 0.5 {
+                continue;
+            }
+            assert!(n < ROADS, "too many roads in one section");
+            (out.at[n], out.by[n]) = (at as f32, (to - at) as f32);
+            out.roads += 1;
+        }
+        out
+    }
+    /// 옮기는 것이 있는가.
+    pub fn moves(&self) -> bool {
+        self.by[..self.roads as usize].iter().any(|by| by.abs() > 1e-4)
+    }
+    /// 두 단면의 사이. 선로의 수가 다르면 가까운 쪽이다.
+    pub fn between(&self, next: &Self, f: f64) -> Self {
+        if self.roads != next.roads || self.turn != next.turn {
+            return if f < 0.5 { *self } else { *next };
+        }
+        let part = |a: &[f32; ROADS], b: &[f32; ROADS]| std::array::from_fn(|i| mix(f64::from(a[i]), f64::from(b[i]), f) as f32);
+        Self { axis: mix(self.axis, next.axis, f), at: part(&self.at, &next.at), by: part(&self.by, &next.by), ..*self }
+    }
+    /// 원점을 오른쪽으로 `x`만큼(배치의 좌표) 옮긴다.
+    pub fn aside(self, x: f64) -> Self {
+        Self { axis: self.axis + self.turn * x, ..self }
+    }
+    /// 반대쪽을 본다.
+    pub fn back(self) -> Self {
+        Self { turn: -self.turn, ..self }
+    }
+    /// 옮기는 거리에 `w`를 곱한다.
+    pub fn eased(mut self, w: f64) -> Self {
+        for by in &mut self.by {
+            *by = (f64::from(*by) * w) as f32;
+        }
+        self
+    }
+    /// 꺾은선의 점 `[배치, 땅]`을 차례로 준다.
+    fn points(&self) -> impl Iterator<Item = [f64; 2]> + '_ {
+        let n = self.roads as usize;
+        let road = move |i: usize| [f64::from(self.at[i]), f64::from(self.by[i])];
+        let hold = move |i: usize| crate::js::min(HOLD, SHARE * f64::from(self.at[i + 1] - self.at[i]));
+        (0..2 * n + 2).map(move |k| match k {
+            0 => [road(0)[0] - BEYOND[1]; 2],
+            k if k == 2 * n + 1 => [road(n - 1)[0] + BEYOND[1]; 2],
+            k => {
+                let i = (k - 1) / 2;
+                let [at, by] = road(i);
+                let x = match k % 2 {
+                    1 if i == 0 => at - BEYOND[0],
+                    1 => at - hold(i - 1),
+                    _ if i + 1 == n => at + BEYOND[0],
+                    _ => at + hold(i),
+                };
+                [x, x + by]
+            }
+        })
+    }
+    /// 꺾은선에서 `from`의 값이 `v`인 자리의 `to` 값.
+    fn read(&self, v: f64, from: usize, to: usize) -> f64 {
+        let mut last: Option<[f64; 2]> = None;
+        for p in self.points() {
+            if v <= p[from] {
+                let Some(q) = last else { return v };
+                let run = p[from] - q[from];
+                return if run > 1e-9 { mix(q[to], p[to], (v - q[from]) / run) } else { p[to] };
+            }
+            last = Some(p);
+        }
+        v
+    }
+    /// 배치의 오른쪽 거리 `x`가 땅 위에서 이 원점의 오른쪽 몇 m인가.
+    pub fn onto(&self, x: f64) -> f64 {
+        if self.roads == 0 {
+            return x;
+        }
+        self.turn * (self.read(self.axis + self.turn * x, 0, 1) - self.read(self.axis, 0, 1))
+    }
+    /// `onto`의 반대. 땅에서 잰 거리를 배치의 좌표로 되돌린다.
+    pub fn flat(&self, x: f64) -> f64 {
+        if self.roads == 0 {
+            return x;
+        }
+        self.turn * (self.read(self.read(self.axis, 0, 1) + self.turn * x, 1, 0) - self.axis)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::js;
+
+    fn hall() -> Warp {
+        Warp::new(&mut [[0., 0.], [9.5, 10.3], [13.5, 14.4], [23., 22.1]])
+    }
+    #[test]
+    fn a_road_and_the_edge_beside_it_move_together() {
+        let w = hall();
+        for (at, by) in [(0., 0.), (9.5, 0.8), (13.5, 0.9), (23., -0.9)] {
+            for off in [-1., 0., 1.] {
+                assert!((w.onto(at + off) - at - off - by).abs() < 1e-5, "{at} {off}: {}", w.onto(at + off));
+            }
+        }
+        // 승강장 끝은 섬 쪽으로 1.7 m에 있다.
+        assert!((w.onto(1.7) - 1.7).abs() < 1e-5 && (w.onto(9.5 - 1.7) - 8.6).abs() < 1e-5);
+        assert!((w.onto(80.) - 80.).abs() < 1e-9 && (w.onto(-60.) + 60.).abs() < 1e-9);
+    }
+    #[test]
+    fn going_there_and_back_ends_at_the_same_place() {
+        for w in [hall(), hall().aside(13.5), hall().aside(23.).back(), hall().back().aside(4.)] {
+            let mut last = f64::NEG_INFINITY;
+            for x in js::through(-50., 50., 0.37) {
+                let y = w.onto(x);
+                assert!(y > last, "{x}: {y}");
+                assert!((w.flat(y) - x).abs() < 1e-5, "{x}: {}", w.flat(y));
+                last = y;
+            }
+        }
+    }
+    #[test]
+    fn a_train_on_the_other_road_sees_the_same_ground() {
+        let (own, other) = (hall(), hall().aside(23.).back());
+        let gap = own.onto(23.);
+        for x in js::through(-5., 28., 0.9) {
+            assert!((gap - other.onto(23. - x) - own.onto(x)).abs() < 1e-5, "{x}");
+        }
+    }
+}

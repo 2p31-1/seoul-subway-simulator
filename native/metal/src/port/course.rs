@@ -6,6 +6,7 @@ use crate::samples::Samples;
 use crate::seoul::rail_curves::ease_rail_curves;
 use crate::seoul::service::Service;
 use crate::seoul::track_spacing::RunningSection;
+use crate::warp::Warp;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -115,6 +116,8 @@ pub struct Track {
     /// The mapped distance to the opposite road and how far it applies, from 0
     /// to 1, per sample of the reference course (seoul/lanes.rs).
     pub spread: Option<Arc<[[f64; 2]]>>,
+    /// 표본마다, 배치의 선로를 제 중심선으로 옮기는 거리(seoul/map/centre.rs).
+    pub warp: Option<Arc<[Warp]>>,
     /// The course of the trains on the opposite road, where they share this one.
     pub facing: Option<crate::seoul::lanes::Facing>,
     /// Where this reference course runs over that of another line (seoul/trunk.rs).
@@ -139,6 +142,18 @@ pub struct Frame {
     pub yaw: f64,
     pub pitch: f64,
     pub roll: f64,
+    /// 배치의 옆 좌표를 땅으로 옮기는 셈. 대부분의 자리에서는 아무것도 옮기지 않는다.
+    pub warp: Warp,
+}
+impl Frame {
+    /// 배치에서 오른쪽으로 `x`인 것이 땅 위에서 오른쪽 몇 m에 놓이는가.
+    pub fn onto(&self, x: f64) -> f64 {
+        self.warp.onto(x)
+    }
+    /// 땅 위에서 오른쪽으로 `x`인 자리의 배치 좌표.
+    pub fn flat(&self, x: f64) -> f64 {
+        self.warp.flat(x)
+    }
 }
 
 pub const STEP: f64 = 2.;
@@ -146,6 +161,29 @@ pub const MARGIN: f64 = 500.;
 
 fn mix_angle(a: f64, b: f64, t: f64) -> f64 {
     a + js::atan2(js::sin(b - a), js::cos(b - a)) * t
+}
+
+/// 기준 선형은 제 표에서, 그 옆이나 위를 달리는 선형은 그 기준 선형에서 가져온다.
+fn warps(data: &Track, n: usize) -> Arc<[Warp]> {
+    let at = |i: usize| i as f64 * STEP - MARGIN;
+    if let Some(lane) = &data.lane {
+        let c = &lane.course;
+        if c.warps.is_empty() {
+            return Arc::default();
+        }
+        let seen = |i: usize| {
+            let d = lane.reference(at(i));
+            c.frame(d).warp.aside(crate::scene::way::gap_at(c, d) * c.layout_sign(d)).back()
+        };
+        return (0..n).map(seen).collect();
+    }
+    if let Some(own) = &data.warp {
+        return own.clone();
+    }
+    if data.trunks.iter().all(|on| on.course.warps.is_empty()) {
+        return Arc::default();
+    }
+    (0..n).map(|i| crate::seoul::trunk::on_trunk(&data.trunks, at(i)).map_or_else(Warp::default, |(on, w)| on.warp(at(i)).eased(w))).collect()
 }
 
 // The same constraint must apply from either end of an S-bend. Pin a
@@ -242,6 +280,8 @@ pub struct Course {
     /// Metres along the rails up to each sample, where distances are those
     /// of a reference course beside this road.
     run: Samples<f64>,
+    /// 표본마다의 옮김. 옮기는 것이 없는 선형에서는 비어 있다.
+    warps: Arc<[Warp]>,
 }
 impl Course {
     pub fn new(line: &Arc<Line>, dir: Dir, tracks: &Tracks) -> Self {
@@ -499,6 +539,7 @@ impl Course {
             advisory: signs.into(),
             tunnels: tt.into(),
             run: run.into(),
+            warps: warps(&data, n),
         };
         course.stations = data
             .stops
@@ -524,6 +565,10 @@ impl Course {
             })
             .collect();
         course
+    }
+    /// `a`와 `b` 사이에서 배치를 옮기는 곳이 있는가.
+    pub fn warped(&self, a: f64, b: f64) -> bool {
+        !self.warps.is_empty() && self.warps[self.ix(a.min(b))..=self.ix(a.max(b))].iter().any(Warp::moves)
     }
     /// The Seoul circle is rotated to the chosen departure station.
     /// Only a complete circuit shares track on either side of distance zero.
@@ -576,6 +621,7 @@ impl Course {
             yaw: js::atan2(-dx, -dz),
             pitch: js::atan2(b.y - a.y, n),
             roll: (a.roll + b.roll) / 2.,
+            warp: Warp::default(),
         }
     }
     /// Lateral extent of the coach at the longitudinal coordinate z in that
@@ -739,14 +785,17 @@ impl Course {
             yaw,
             pitch: js::atan(self.grade(d)),
             roll: mix(self.bank[i] as f64, self.bank[i + 1] as f64, f),
+            warp: if self.warps.is_empty() { Warp::default() } else { self.warps[i].between(&self.warps[i + 1], f) },
         }
     }
     /// `height` is 0 when the web leaves it out.
     pub fn place(&self, d: f64, lateral: f64, height: f64) -> Frame {
         let mut p = self.frame(d);
-        p.x -= p.dz * lateral;
-        p.z += p.dx * lateral;
+        let right = p.onto(lateral);
+        p.x -= p.dz * right;
+        p.z += p.dx * right;
         p.y += height;
+        p.warp = p.warp.aside(lateral);
         p
     }
 }

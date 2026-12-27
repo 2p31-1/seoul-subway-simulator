@@ -104,7 +104,7 @@ fn run(c: &Course, [from, to]: [f64; 2], top: f64, push: &mut dyn FnMut(Sample))
         }
         for local in offsets {
             let dx = local * c.layout_sign(d);
-            let (x, z) = (p.x - p.dz * dx, p.z + p.dx * dx);
+            let (x, z) = (p.x - p.dz * p.onto(dx), p.z + p.dx * p.onto(dx));
             // 두 선로의 높이가 다르면 옆 땅과 유치선은 가까운 쪽 선로의 높이를 따른다.
             let rail = if local == gap && gap != 0. { p.y + c.beside(d) } else { p.y };
             push(Sample { x, z, rail, roof: rail + top, r: if station { 3.85 } else { 3.27 }, track: !fillers.contains(&local) });

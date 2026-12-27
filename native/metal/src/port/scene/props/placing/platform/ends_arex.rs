@@ -171,7 +171,7 @@ mod tests {
                         let model = b.finish();
                         crate::scene::props::shine::dull("platform end", &model.draws, &kit, Some([c.frame(d).dx, c.frame(d).dz]));
                         let spare = |q: &crate::geom::Vector3| {
-                            let x = (-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * c.layout_sign(d);
+                            let x = axis.flat(-(q.x - axis.x) * axis.dz + (q.z - axis.z) * axis.dx) * c.layout_sign(d);
                             js::min(js::abs(x), js::abs(x - gap)) - c.line.train.width / 2.
                         };
                         for q in &points(&model) {

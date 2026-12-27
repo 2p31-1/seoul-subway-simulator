@@ -55,7 +55,7 @@ fn rail_room(c: &Course, p: &Vector3) -> Option<f64> {
     if js::abs(p.y - f.y) > 2.5 {
         return None;
     }
-    let q = ((p.z - f.z) * f.dx - (p.x - f.x) * f.dz) * c.layout_sign(d);
+    let q = f.flat((p.z - f.z) * f.dx - (p.x - f.x) * f.dz) * c.layout_sign(d);
     Some(js::min(js::abs(q), js::abs(q - gap_at(c, d))))
 }
 /// Kept apart from the box of `Batch`, so draws fall into the same groups as

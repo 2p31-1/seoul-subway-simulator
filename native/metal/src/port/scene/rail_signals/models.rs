@@ -62,7 +62,7 @@ fn course_place(b: &Batch, near: f64, p: Vector3) -> [f64; 3] {
         d += (p.x - f.x) * f.dx + (p.z - f.z) * f.dz;
     }
     let f = b.frame(d);
-    [d, ((p.z - f.z) * f.dx - (p.x - f.x) * f.dz) * b.layout_sign(d), p.y - f.y]
+    [d, f.flat((p.z - f.z) * f.dx - (p.x - f.x) * f.dz) * b.layout_sign(d), p.y - f.y]
 }
 
 /// No head is plain to an eye nearer than this. The plain shapes are drawn beyond any

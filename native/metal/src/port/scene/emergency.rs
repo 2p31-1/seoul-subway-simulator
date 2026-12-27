@@ -79,7 +79,7 @@ pub fn responders(c: &Course, d: f64, wreck: &Wreck, width: f64, around: &dyn Si
             for side in [-1., 1.] {
                 let mut lateral = if closed { 0. } else { 8. };
                 while lateral <= if closed || reach < 100. { 40. } else { 76. } {
-                    let (x, z) = (p.x - p.dz * side * lateral, p.z + p.dx * side * lateral);
+                    let (x, z) = (p.x - p.dz * p.onto(side * lateral), p.z + p.dx * p.onto(side * lateral));
                     let far = lateral;
                     lateral += if closed || reach > 200. { 8. } else { 3. };
                     let street = around.street(x, z);

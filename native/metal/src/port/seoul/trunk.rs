@@ -173,6 +173,11 @@ impl On {
         let p = self.course.place(at, self.roads(d)[0] * self.course.layout_sign(at), 0.);
         [p.x, p.z, self.levels(d).map_or(p.y, |y| y[0])]
     }
+    /// 줄기가 배치를 옮기는 것을 이 선형의 선로에서 본 것.
+    pub fn warp(&self, d: f64) -> crate::warp::Warp {
+        let at = self.at(d);
+        self.course.frame(at).warp.aside(self.roads(d)[0] * self.course.layout_sign(at))
+    }
     /// 옆 선로를 달리는 `c`의 수직선이 줄기의 다른 선로와 만나는 자리까지, `c`의 배치 좌표.
     /// 두 선로가 벌어지는 곳에서는 수직선의 방향이 줄기와 달라 좌우 거리의 차와 같지 않다.
     fn across(&self, c: &Course, d: f64, road: impl Fn(f64) -> f64) -> f64 {
@@ -190,7 +195,7 @@ impl On {
         }
         let x = road(at) * self.course.layout_sign(at);
         let q = self.course.place(at, x, 0.);
-        ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d)
+        p.flat((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d)
     }
     /// 자기 대피선이 따로 있는 역에서는 분기기까지 그 대피선이고, 지나면 줄기의 선로다.
     fn looped(&self, c: &Course, d: f64, trunk: f64, own: impl Fn() -> f64) -> f64 {
@@ -374,7 +379,7 @@ impl Home {
     /// `course`에서 본 열차의 선로까지, 레일의 오른쪽으로 잰 거리. `d`는 열차의 거리다.
     pub fn road(&self, train: &Course, d: f64) -> f64 {
         let (p, q) = (self.course.frame(self.reference(d)), train.frame(d));
-        (q.z - p.z) * p.dx - (q.x - p.x) * p.dz
+        p.flat((q.z - p.z) * p.dx - (q.x - p.x) * p.dz)
     }
     /// `course`의 선로에서 오른쪽으로 `x`인 자리를 열차의 선로에서 잰다.
     pub fn beside(&self, train: &Course, d: f64, x: f64) -> f64 {

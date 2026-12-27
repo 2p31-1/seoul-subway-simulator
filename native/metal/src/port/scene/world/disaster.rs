@@ -58,7 +58,7 @@ impl<A: Surroundings + ?Sized> Surroundings for Beside<'_, A> {
             if (x * p.dx + z * p.dz).abs() > 26. {
                 continue;
             }
-            let lateral = (z * p.dx - x * p.dz) * side;
+            let lateral = p.flat(z * p.dx - x * p.dz) * side;
             if lateral > 1. {
                 room = js::min(room, lateral - 3.3);
             }

@@ -113,7 +113,7 @@ fn project(c: &Course, x: f64, z: f64, mut d: f64) -> Spot {
         d += (x - p.x) * p.dx + (z - p.z) * p.dz;
     }
     let p = c.frame(d);
-    Spot { d, x: ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d), y: p.y }
+    Spot { d, x: p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d), y: p.y }
 }
 
 /// Joins which leave the drawn sidings in one 250 m tile. `roads` gives the
@@ -371,7 +371,7 @@ pub fn joins_beside(c: &Course, d: f64) -> Vec<f64> {
     let p = c.frame(d);
     let from_here = |o: &Course, u: f64, x: f64| {
         let q = o.place(u, x * o.layout_sign(u), 0.);
-        ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d)
+        p.flat((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d)
     };
     let mut out = join_axes(c, d);
     for (o, [u, _]) in along_within(c, d, d + 0.02) {

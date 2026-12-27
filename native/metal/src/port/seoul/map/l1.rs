@@ -1864,6 +1864,19 @@ fn hall(c: &Course, d: f64) -> Option<[f64; 3]> {
     };
     c.memo.peek(|| Halls(c.stations.iter().map(make).collect())).0[c.nearest(d).index]
 }
+/// 네 선로 역의 둘레에서 선로마다 `[배치의 자리, 제 중심선의 자리]`. 배치는 `hall`과 `open`이 정하는 값이고, 땅에 놓을
+/// 때 이 표로 중심선에 옮긴다(warp.rs). 그래서 승강장 앞뒤에서 급행만 S자로 비키지 않고 두 쪽이 지도처럼 벌어진다.
+pub fn own_places(c: &Course, d: f64) -> Option<[[f64; 2]; 4]> {
+    /// 배치와 이보다 멀면 다른 선로를 가리키는 것이다.
+    const FAR: f64 = 3.5;
+    if c.line.code != "K1S" || !reference(c) || open(c, d) == 1. || !joined(c, d) || hall(c, d).is_none() {
+        return None;
+    }
+    let own = four(c, d)?;
+    let laid = [siding_at(c, d), far_siding_at(c, d), gap_at(c, d)];
+    let roads = std::array::from_fn(|i| if i == 0 { [0.; 2] } else { [laid[i - 1], own[i - 1]] });
+    roads.iter().all(|[a, b]| js::abs(a - b) < FAR).then_some(roads)
+}
 /// 역의 배치는 승강장의 것이므로 곧게 두고, 승강장을 벗어나면서 OSM의 간격으로 옮겨 간다.
 /// 0이면 역의 배치, 1이면 OSM이다.
 fn open(c: &Course, d: f64) -> f64 {

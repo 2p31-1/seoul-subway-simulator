@@ -748,7 +748,7 @@ impl Heights {
                     // Past both ends the bed of the road covers what stays open.
                     let past = k == 0 && ahead < 0. || k == path.len() - 1 && ahead > 0.;
                     let inside = if range > 64. * 64. || past { -10. } else { SKY + 1. };
-                    let x = (dz * p.dx - dx * p.dz) * 6.4 / HALF;
+                    let x = p.flat(dz * p.dx - dx * p.dz) * 6.4 / HALF;
                     self.nodes.insert((u, v), TunnelNode { range, x, y: p.y, inside });
                 }
             }
@@ -764,7 +764,7 @@ impl Heights {
         for (d, own) in beds {
             let (p, tunnel) = (on_bed(c, d, own), c.tunnel(d));
             let side = if tunnel && own.is_none() { 1.93 * c.layout_sign(d) } else { 0. };
-            let (x, z) = (p.x - p.dz * side, p.z + p.dx * side);
+            let (x, z) = (p.x - p.dz * p.onto(side), p.z + p.dx * p.onto(side));
             let covered = tunnel && !portals.iter().any(|q| (q - d).abs() < 36.);
             let level = if covered {
                 p.y + (if is_tube(c, d) { tube_r + cy + 0.3 } else { roof + 0.4 }) + 1.8
@@ -876,7 +876,7 @@ impl Heights {
                 } else {
                     (centre, scale, drop)
                 };
-                let x = ((dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale * facing;
+                let x = (p.flat(dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale * facing;
                 self.nodes.insert((u, v), TunnelNode { range, x, y: c.frame(s).y - drop, inside });
             }
         }
@@ -903,7 +903,7 @@ impl Heights {
                     continue;
                 }
                 let s = d + dx * p.dx + dz * p.dz;
-                let x = ((dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale * facing;
+                let x = (p.flat(dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale * facing;
                 let inside = if range > 64. * 64. {
                     -10.
                 } else if c.tunnel(s) {

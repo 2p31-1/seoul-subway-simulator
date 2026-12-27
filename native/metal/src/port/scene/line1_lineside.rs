@@ -85,7 +85,7 @@ fn locate(c: &Course, coarse: &[[f64; 3]], x: f64, z: f64) -> Option<Pin> {
         d = js::max(0., js::min(c.length, d + (x - f.x) * f.dx + (z - f.z) * f.dz));
         f = c.frame(d);
     }
-    let right = (z - f.z) * f.dx - (x - f.x) * f.dz;
+    let right = f.flat((z - f.z) * f.dx - (x - f.x) * f.dz);
     if js::abs(right) > 75. || js::abs((x - f.x) * f.dx + (z - f.z) * f.dz) > 1. {
         return None;
     }
