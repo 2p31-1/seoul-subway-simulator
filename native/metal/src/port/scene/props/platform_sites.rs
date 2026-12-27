@@ -1,11 +1,10 @@
 //! Mixed-length local trains. Only scenery is added here. Distances and
 //! which screen doors open continue to come from the booked train.
-use super::platform::{Boarding, StopMarker, boarding, label, matte, print, stop_marker};
+use super::platform::{Boarding, boarding, label, matte, print};
 use super::{Batch, Frame, Lod, add_detail, js};
 use crate::canvas::hex;
 use crate::course::{Course, Platform};
 use crate::scene::platform_finish::{Doors, orange_pads, platform_finish, railway_open};
-use crate::scene::stop_guide::stop_guide_position;
 use crate::train::fleet::{TrainSpec, get_train_spec};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -52,7 +51,7 @@ impl Bank {
     }
 
     // Use fleet geometry rather than baking in train lengths or door pitch.
-    // A centred overlay requires the same door pattern and whole-car offsets.
+    // One row of doors for both requires the same door pattern.
     fn lengths(self, train: &TrainSpec) -> Option<(u8, u8)> {
         let (short, long) = self.services();
         let a = get_train_spec(short, None);
@@ -60,28 +59,26 @@ impl Bank {
         let compatible =
             |t: &TrainSpec| t.length == train.length && t.doors == train.doors && t.count == f64::from(t.count as u8);
         let (short, long) = (a.count as u8, b.count as u8);
-        if !compatible(&a) || !compatible(&b) || short == 0 || short >= long || (long - short) % 2 != 0 {
+        if !compatible(&a) || !compatible(&b) || short == 0 || short >= long {
             return None;
         }
         (train.count == a.count || train.count == b.count).then_some((short, long))
     }
 
-    // Ansan short trains have been pictured stopping at the leading end
-    // (https://brunch.co.kr/@bigstar102/174). At Yeongdeungpo and Gwangun
-    // the services still have distinct approaches. In these three cases
-    // there is no confirmed common centre for a second plate or decal.
-    fn centred(self) -> bool {
-        matches!(self, Self::Gyeongbu | Self::Gyeongui)
+    // The short train stops with its head where the long one does
+    // (https://brunch.co.kr/@bigstar102/174: the six cars between Hanyang Univ.
+    // at Ansan and Oido, and the shuttle to Gwangmyeong; the four of the Seohae
+    // Line are an estimate). At Yeongdeungpo the long trains leave the other way,
+    // and at Gwangun each has a platform of its own.
+    fn aligned(self) -> bool {
+        matches!(self, Self::Gyeongbu | Self::Gyeongui | Self::Ansan)
     }
 }
 
-/// Convert a zero-based gate in the longer bank into a one-based car
-/// number, or None where that train has no doors. The middle four cars
-/// of ten correspond to 4..7, those of eight to 3..6.
+/// Convert a zero-based gate in the longer bank, counted from the front, into a
+/// one-based car number of the short train, or None where it has no doors.
 fn car_at(index: u8, bank: u8, cars: u8) -> Option<u8> {
-    let first = bank.checked_sub(cars)? / 2;
-    let car = index.checked_sub(first)?;
-    (car < cars).then(|| car + 1)
+    (cars <= bank && index < cars).then(|| index + 1)
 }
 
 // Dark numbered triangles at the sliding leaves. Doksan and Gasan have
@@ -151,11 +148,8 @@ fn gwangmyeong_sign(b: &Batch, st: &Platform, d: f64, floor: f64, cars: u8, car:
 }
 
 /// Called immediately after the ordinary plate and live indicator are fitted.
-/// The inactive plate uses the same eye-to-side-window offset as the active
-/// one. Keep the active centre and the train-specific station geometry.
 /// `heads` are all the trains whose plates hang at this station, `st` among
-/// them. Of those at one centred face the longest numbers the doors, and a
-/// train that is there has its own plate instead of a second one.
+/// them. Of those at one face the longest numbers the doors.
 pub(crate) fn fit(b: &Batch, st: &Platform, heads: &[(&Course, &Platform)]) {
     let c = &b.course;
     if st.absent || st.siding.as_deref() == Some("bypass") {
@@ -168,7 +162,7 @@ pub(crate) fn fit(b: &Batch, st: &Platform, heads: &[(&Course, &Platform)]) {
     let side = st.side;
     let floor = train.floor - 0.026;
     let seed = st.i as u32;
-    let both = bank.centred();
+    let both = bank.aligned();
     let me = heads.iter().position(|(_, p)| std::ptr::eq(*p, st));
     let shares = |(o, p): &(&Course, &Platform)| {
         let known = || Bank::select(&o.line.code, &p.stop.code, o.dir, p.platform.as_deref()) == Some(bank);
@@ -180,37 +174,28 @@ pub(crate) fn fit(b: &Batch, st: &Platform, heads: &[(&Course, &Platform)]) {
     if rivals.iter().any(|&(i, cars)| cars == active && Some(i) < me) {
         return;
     }
-    let cars = if active == short { long } else { short };
-    if both && !rivals.iter().any(|r| r.1 == cars) {
-        let guide = stop_guide_position(c, st);
-        let at = c.shift(guide.at, f64::from(cars) * train.length * 0.5 - c.half_train);
-        // Never hang a plate beyond the actual slab, including older maps
-        // with only four gate bays in the short service's platform model.
-        if (at - st.d).abs() + 0.25 <= st.half && guide.y.is_finite() {
-            let p = b.coord(at, side * (st.edge + 0.078), guide.y);
-            let yaw = b.frame(at).yaw - side * b.layout_sign(at) * js::PI / 2.;
-            add_detail(b, p, "Second stop plate", |b, lod| {
-                stop_marker(b, p, yaw, seed, lod, cars, StopMarker::Rail(&st.stop.name));
-            });
-        }
-    }
-    if c.dir > 0. {
-        let car = match (st.stop.code.as_str(), c.line.code.as_str()) {
-            ("P144", _) => Some(short),
-            ("139", "K1G") => Some(1),
-            _ => None,
-        };
-        if let Some(car) = car {
-            let index = (train.count - f64::from(short)) * 0.5 + f64::from(car - 1);
-            gwangmyeong_sign(b, st, c.car(st.d, index), floor, short, car);
-        }
-    }
     if rivals.iter().any(|r| r.1 > active) {
         return;
     }
-    // Keep the door pitch of the current train. Use the longer bank for
-    // the extensions of a centred shuttle, but only if it actually fits.
-    let slots = if both { long } else { active };
+    // The car whose doors the sign of the shuttle names, from the front of this train.
+    let down = c.dir > 0.;
+    let at_platform = |line: &str, down: bool| heads.iter().any(|(o, p)| o.line.code == line && (o.dir > 0.) == down && p.platform == st.platform);
+    let sign = match (st.stop.code.as_str(), c.line.code.as_str()) {
+        ("P144", _) if down => Some((short, short - 1)),
+        ("139", "K1G") if down => Some((1, 0)),
+        // The long trains stand there the other way round.
+        ("139", _) if !down && active == long && !at_platform("K1G", true) => Some((1, long - 1)),
+        _ => None,
+    };
+    if let Some((car, index)) = sign {
+        gwangmyeong_sign(b, st, c.car(st.berth, f64::from(index)), floor, short, car);
+    }
+    // At Yeongdeungpo the numbers are those of the trains whose doors are there.
+    if !both && st.bank.is_some() {
+        return;
+    }
+    let slots = if both && (active == long || st.bank.is_some()) { long } else { active };
+    let shared = both && slots == long;
     let pink = matches!(st.stop.code.as_str(), "P142" | "P143" | "451" | "454" | "K253" | "K256");
     // The studs begin nearer to the edge where they are pads, as in `Core::padded`.
     let (route, id) = (c.line.code.as_str(), st.stop.code.as_str());
@@ -219,35 +204,23 @@ pub(crate) fn fit(b: &Batch, st: &Platform, heads: &[(&Course, &Platform)]) {
     let near = if padded { 0.45 } else { 0.488 };
     for index in 0..slots {
         // Follow Core::platform_doors exactly. Moving gates use rail length.
-        // The six closed shuttle bays use a fixed pitch on the platform axis.
-        let car = car_at(index, slots, active);
-        let centre = match car {
-            Some(car) => c.car(st.d, f64::from(car - 1)),
-            None if c.line.code == "K1G" && st.platform_length.is_some() => {
-                let offset = (f64::from(slots) * 0.5 - f64::from(index) - 0.5) * train.length;
-                if offset.abs() + train.length * 0.5 > st.half {
-                    continue;
-                }
-                st.d + offset
-            }
-            None => continue,
-        };
+        let centre = c.car(st.berth, f64::from(index));
         let anchor = b.coord(centre, side * (st.edge + 0.58), floor);
-        let short_car = car_at(index, slots, short).filter(|_| both).map(|car| (short, car));
+        let short_car = car_at(index, slots, short).filter(|_| shared).map(|car| (short, car));
         add_detail(b, anchor, "Platform door indices", |b, lod| {
             if lod != Lod::Near {
                 return;
             }
             for (j, &dz) in train.doors.iter().enumerate() {
-                let at = if car.is_some() { c.shift(centre, -dz) } else { centre - dz };
+                let at = c.shift(centre, -dz);
                 let yaw = b.frame(at).yaw + side * b.layout_sign(at) * js::PI / 2.;
                 let p = b.coord(at, side * (st.edge + near + 0.105), floor + 0.025);
                 gate_index(b, &Frame::new(b, p, yaw), index + 1, j as u8 + 1, short_car, pink);
             }
-            if both && short_car.is_none() {
+            if shared && short_car.is_none() {
                 // Place it on the near fixed pane below the emergency bar,
                 // clear of the sliding leaves (station_doors).
-                let at = if car.is_some() { c.shift(centre, -0.62) } else { centre - 0.62 };
+                let at = c.shift(centre, -0.62);
                 let p = b.coord(at, side * (st.edge + 0.148), floor + 0.70);
                 let yaw = b.frame(at).yaw + side * b.layout_sign(at) * js::PI / 2.;
                 boarding(b, p, yaw, seed, lod, short, Boarding::NoStop);
@@ -261,8 +234,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn centres_and_doors_agree_in_both_directions() {
-        for bank in [Bank::Gyeongbu, Bank::Gyeongui] {
+    fn heads_and_doors_agree() {
+        for bank in [Bank::Gyeongbu, Bank::Gyeongui, Bank::Ansan] {
             let (a, b) = bank.services();
             let (a, b) = (get_train_spec(a, None), get_train_spec(b, None));
             let (short, long) = bank.lengths(&a).unwrap();
@@ -271,8 +244,9 @@ mod tests {
             for i in 0..long {
                 let Some(car) = car_at(i, long, short) else { continue };
                 for (j, dz) in b.doors.iter().enumerate() {
-                    let at = |t: &TrainSpec, index: u8| (t.count / 2. - f64::from(index) - 0.5) * t.length;
-                    assert_eq!(at(&b, i) - *dz, at(&a, car - 1) - a.doors[j]);
+                    // Metres behind the head, which both have at one spot.
+                    let behind = |t: &TrainSpec, index: u8| (f64::from(index) + 0.5) * t.length;
+                    assert_eq!(behind(&b, i) + *dz, behind(&a, car - 1) + a.doors[j]);
                     shared += 1;
                 }
             }
@@ -339,8 +313,8 @@ mod tests {
                 }
             }
         }
-        for bank in [Bank::Yeongdeungpo, Bank::Gwangun, Bank::Ansan] {
-            assert!(!bank.centred());
+        for bank in [Bank::Yeongdeungpo, Bank::Gwangun] {
+            assert!(!bank.aligned());
         }
     }
 }

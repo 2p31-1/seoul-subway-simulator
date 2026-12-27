@@ -1,6 +1,7 @@
 //! src/seoul. One file per web module, named in snake case.
 pub mod announcement;
 pub mod announcement_scripts;
+pub mod berths;
 pub mod brake_blend;
 pub mod branches;
 pub mod calendar;

@@ -1186,7 +1186,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                     b.block(Mat::COLUMN, u.x, 10. + h / 2., u.z, 1.95, h, 1.95, 0x9a9891, 0.);
                 }
                 let cap = at(0., 0., -2.11);
-                b.block(Mat::CEMENT, cap.x, cap.y, cap.z, js::min(4.17, 2. * js::min(half[0][0], half[0][1])), 0.87, 1.81, 0xa5a29b, js::atan2(delta.x, delta.z));
+                b.block(Mat::CEMENT, cap.x, cap.y, cap.z, js::min(4.17, 2. * js::min(wide[0], wide[1])), 0.87, 1.81, 0xa5a29b, js::atan2(delta.x, delta.z));
             }
         }
     }

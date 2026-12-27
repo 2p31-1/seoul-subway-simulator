@@ -16,7 +16,7 @@ pub struct Exterior {
 /// No binary change of a lateral limit at a tunnel edge or platform end.
 pub fn exterior(c: &Course, front: f64, face: f64, turn: f64, tilt: f64, small: f64) -> Exterior {
     let station = c.nearest(front);
-    let off = (front - station.d).abs() - station.half;
+    let off = station.away(front);
     let near = 1. - smoothstep(-3., 12., off);
     let tube = is_tube(c, front);
     let angle = clamp(-face * 0.43 + turn, -1.19, 1.19);

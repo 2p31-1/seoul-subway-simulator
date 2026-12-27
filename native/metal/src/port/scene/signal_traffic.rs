@@ -71,7 +71,7 @@ fn traffic<R>(sim: &SignalState, read: impl FnOnce(&[Traffic]) -> R) -> R {
             for t in list.iter().filter(|t| t.reverse || sim.signals.is_none()) {
                 if let Some(train) = counterpart(&t.calls, sim.service_time, t.reverse) {
                     trains.push(Traffic {
-                        at: train.at,
+                        at: sim.course.on_the_way(train.at, t.reverse),
                         reverse: t.reverse,
                         express: Some(t.express),
                     });
@@ -81,7 +81,7 @@ fn traffic<R>(sim: &SignalState, read: impl FnOnce(&[Traffic]) -> R) -> R {
             for calls in &service.opposing {
                 if let Some(train) = counterpart(calls, sim.service_time, true) {
                     trains.push(Traffic {
-                        at: train.at,
+                        at: sim.course.on_the_way(train.at, true),
                         reverse: true,
                         express: None,
                     });

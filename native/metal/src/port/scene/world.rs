@@ -456,9 +456,9 @@ impl RailWorld {
         let c = &*self.course;
         let st = sim.current_platform();
         let (side, floor) = (c.door_side(st), self.player.body.floor);
-        let ahead = st.d + (c.half_train - 14.).min(st.half - 4.).max(0.);
+        let ahead = st.berth + (c.half_train - 14.).min(st.half - 4.).max(0.);
         let row = |i: u32| ahead - f64::from(i) * 0.7;
-        let spots: Vec<Vector3> = (0..).map(row).take_while(|d| *d > st.d - st.half + 4.)
+        let spots: Vec<Vector3> = (0..).map(row).take_while(|d| *d > st.berth.min(st.d) - st.half + 4.)
             .flat_map(|d| [1.6, 1.2, 2.2].map(|far| c.place(d, side * (st.edge + far), floor)))
             .map(|p| v3(p.x, p.y, p.z))
             .collect();
@@ -758,7 +758,7 @@ impl RailWorld {
         let at = self.on_foot().then_some(self.view.flight.distance);
         let (c, land) = (self.course.clone(), self.air.1.clone());
         let buried = |upstairs: &Upstairs| upstairs.hall.buried(&c, |x, z| land.ground(x, z));
-        let near = |st: &Platform| at.is_some_and(|d| (st.d - d).abs() < st.half + 60.);
+        let near = |st: &Platform| at.is_some_and(|d| st.away(d) < 60.);
         let mut asked = false;
         for (&i, stop) in &self.stations {
             let Some(upstairs) = &stop.station.upstairs else { continue };
@@ -1241,7 +1241,7 @@ impl RailWorld {
         let falls = strength > 0.;
         let open = || {
             let st = c.nearest(front);
-            if c.tunnel(front) || (front - st.d).abs() < st.half {
+            if c.tunnel(front) || st.away(front) < 0. {
                 return false;
             }
             let (p, mut cover) = (c.frame(front), Cover::default());

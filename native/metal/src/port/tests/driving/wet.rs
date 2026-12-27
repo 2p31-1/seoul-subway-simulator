@@ -201,7 +201,7 @@ fn call(fall: Fall, every: usize, from: usize, seconds: f64) {
                     s.step(STEP);
                     if s.phase == Phase::Missed || s.phase == Phase::Derailed {
                         let c = &s.course;
-                        let to = s.target_platform().d;
+                        let to = s.target_platform().berth;
                         let grade: Vec<f64> = (0..12).map(|i| (c.grade(to - f64::from(i) * 50.) * 1e3).round()).collect();
                         println!("{} {dir}: {} at {to:.0}, speed {:.1}, grades back from the stop {grade:?}", l.code, s.target_platform().stop.name, s.speed);
                         bad.push(format!("{} {dir} {:?} {} {:?} {:.1}", l.code, fall.weather, s.target_platform().stop.name, s.phase, s.position));
@@ -210,7 +210,7 @@ fn call(fall: Fall, every: usize, from: usize, seconds: f64) {
                     if s.results.len() > calls {
                         calls = s.results.len();
                         since = s.elapsed;
-                        let off = (s.position - s.current_platform().d).abs();
+                        let off = (s.position - s.current_platform().berth).abs();
                         if off > worst.0 {
                             worst = (off, format!("{} {dir} {:?}", l.code, s.current_platform().stop.name));
                         }

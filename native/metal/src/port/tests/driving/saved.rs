@@ -69,7 +69,7 @@ fn play(hand: Hand, s: &mut Simulation) {
             if s.phase == Phase::Open {
                 s.use_door();
             }
-            let origin = s.current_platform().d;
+            let origin = s.current_platform().berth;
             let forward = s.reverser == Reverser::Forward;
             if s.phase == Phase::Closed && s.buzzer == 0. && forward && s.position < origin + 1. {
                 s.set_notch(5);
@@ -274,7 +274,7 @@ fn stations_measured_anew_keep_the_train_at_the_same_part_of_the_leg() {
     sim.step(60.);
     assert_eq!(sim.phase, Phase::Driving);
     // The same trip on a line that began 500 m earlier and had shorter legs.
-    let origin = sim.current_platform().d;
+    let origin = sim.current_platform().berth;
     let old = |v: &Value| json!((v.as_f64().unwrap() - origin) * 0.9 + origin + 500.);
     let mut saved: Value = serde_json::from_str(&write(&sim, &choice)).unwrap();
     let state = &mut saved["sim"];

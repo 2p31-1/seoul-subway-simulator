@@ -104,7 +104,7 @@ impl PathRun {
             self.dwell -= dt;
             return;
         };
-        let stop = c.stations[target].d;
+        let stop = c.stations[target].meets;
         let dist = self.at - stop;
         let desired = (dist.max(0.) * 1.47).sqrt().min(c.suggested(self.at) / 3.6);
         let a = clamp((desired - self.v) * 2., -1.04, 0.82);
@@ -229,7 +229,7 @@ impl Traffic {
         } else {
             dt * speed
         };
-        let center = station.d + distance;
+        let center = station.berth + distance;
         let point = |p: f64| match guil.filter(|g| p >= g.a && p <= g.b) {
             Some(g) => {
                 let q = guil_axis(c, g, p, if c.dir > 0. { 1. } else { 2. });
@@ -239,7 +239,7 @@ impl Traffic {
         };
         for car in 0..self.cars {
             let at = c.car(center, car as f64);
-            if (at - station.d).abs() >= station.half + 150. {
+            if station.away(at) >= 150. {
                 continue;
             }
             let (pos, a, b) = (point(at), point(at - 4.), point(at + 4.));
@@ -383,7 +383,8 @@ impl Traffic {
                 }
             }
             for (i, calls) in service.opposing.iter().enumerate() {
-                let Some(other) = counterpart(calls, service.start + elapsed, true) else { continue };
+                let Some(mut other) = counterpart(calls, service.start + elapsed, true) else { continue };
+                other.at = c.on_the_way(other.at, true);
                 let its = self.against.get(i).copied().flatten();
                 if its.is_some_and(|rapid| beside_the_limited(c, other.at, rapid, true).is_none()) {
                     continue;
@@ -401,7 +402,8 @@ impl Traffic {
             let day = service_clock(clock);
             let time = day.now + (clock - clock.floor());
             for calls in &timetable[day.day] {
-                let Some(other) = counterpart(calls, time, true) else { continue };
+                let Some(mut other) = counterpart(calls, time, true) else { continue };
+                other.at = c.on_the_way(other.at, true);
                 if run.is_none_or(|r| (other.at - d).abs() < (r.0 - d).abs()) {
                     run = Some((other.at, other.v, other.dwell, other.since));
                 }
@@ -428,7 +430,7 @@ impl Traffic {
         for car in 0..self.cars {
             let center = at - c.half_train + self.car_length * (car as f64 + 0.5);
             let station = c.nearest(center);
-            let apart = |s: &Platform| s.layout.as_deref() == Some("stacked") || (s.d - center).abs() > s.half + 3.;
+            let apart = |s: &Platform| s.layout.as_deref() == Some("stacked") || (s.d - center).abs().min((s.meets - center).abs()) > s.half + 3.;
             let separate = c.tunnel(center) && is_tube(c, center) && apart(station);
             if separate || road(center) == Some(None) || center >= d + SIGHT[1] + c.half_train || center <= d - SIGHT[0] {
                 continue;

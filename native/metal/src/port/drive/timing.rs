@@ -93,7 +93,7 @@ impl Simulation {
         }
         // From the beginning of the trip on, with every stop.
         let start = self.course.travel_index(self.plan.start);
-        let d = |k: usize| self.course.stations[k].d;
+        let d = |k: usize| self.course.stations[k].berth;
         let mut dep = self.day_time() - self.elapsed + self.begun + DWELL;
         let mut arr = None;
         for s in start..k {
@@ -106,7 +106,7 @@ impl Simulation {
     /// `k` on the course, less than nothing for one that lies behind.
     pub fn until(&self, k: usize) -> f64 {
         let pace = self.course.memo.get(|| Pace::new(&self.course));
-        let d = |k: usize| self.course.stations[k].d;
+        let d = |k: usize| self.course.stations[k].berth;
         let leg = |s: usize| pace.ride(d(s), d(s + 1), d(s + 1)) + DWELL;
         // The seconds from the first station to a place on the course.
         let at = self.position.clamp(d(0), d(self.course.stations.len() - 1));
@@ -125,7 +125,7 @@ impl Simulation {
         let at = if standing {
             self.current
         } else {
-            (self.current + 1..self.target).find(|k| stations[*k].d > self.position).unwrap_or(self.target)
+            (self.current + 1..self.target).find(|k| stations[*k].berth > self.position).unwrap_or(self.target)
         };
         let stops = standing || at == self.target;
         let now = self.day_time();
@@ -137,12 +137,12 @@ impl Simulation {
             depart.map(|t| (now - t).max(0.))
         } else {
             // When it would be at a place between the two stops.
-            let (from, to) = (stations[self.current].d, stations[self.target].d);
+            let (from, to) = (stations[self.current].berth, stations[self.target].berth);
             let (left, due) = (self.time_at(&pace, self.current).dep, self.time_at(&pace, self.target).arr);
             let ends = left.zip(due).filter(|(a, b)| b > a && to > from);
             let when = |d: f64| ends.map(|(a, b)| a + (b - a) * js::max(0., js::min(1., pace.ride(from, to, d) / pace.ride(from, to, to))));
             if !stops && time.arr.is_none() {
-                time.arr = when(stations[at].d);
+                time.arr = when(stations[at].berth);
                 estimated = true;
             }
             when(self.position).map(|t| now - t)

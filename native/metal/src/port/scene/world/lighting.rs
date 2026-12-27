@@ -200,7 +200,7 @@ fn indoors(c: &Course, view: &View) -> f64 {
     if airborne || !enclosed(c, st) {
         return 0.;
     }
-    1. - smoothstep(st.half - 9., st.half + 9., (view.eye_distance - st.d).abs())
+    1. - smoothstep(-9., 9., st.away(view.eye_distance))
 }
 
 /// Where the line enters or leaves the ground, and which way is out.
@@ -280,7 +280,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     let station = if airborne {
         room
     } else {
-        js::max(js::max(js::max(atrium, roof), inside), 1. - smoothstep(s.half - 2., s.half + 19., (camd - s.d).abs()))
+        js::max(js::max(js::max(atrium, roof), inside), 1. - smoothstep(-2., 19., s.away(camd)))
     };
     let (night, dusk) = (day == LightMode::Night, day == LightMode::Dusk);
     let pick = |at_night: f64, at_dusk: f64, by_day: f64| {
@@ -425,7 +425,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         let n = m + i as f64 - 1.;
         let dist = n * 7.5 + origin;
         let at = c.nearest(dist);
-        let in_station = (at.d - dist).abs() < at.half || !airborne && inside > 0. && along_hall(c, at, dist);
+        let in_station = at.away(dist) < 0. || !airborne && inside > 0. && along_hall(c, at, dist);
         let even = n % 2. == 0.;
         let side = if even { -1. } else { 1. };
         let x = if in_station {

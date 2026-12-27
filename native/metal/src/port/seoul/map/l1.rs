@@ -81,6 +81,44 @@ pub const SHARED: &[Shared] = &[
     Shared::new("K1S", "K1S", "가산디지털단지", "신창").only(&["일반·급행선"]).reach(1100., 160.),
 ];
 
+/// 옮겨 서는 자리의 문 쪽(+1이 오른쪽)과 승강장 번호.
+pub type Berth = (f64, u32);
+/// 하행 시발 열차가 각역 열차의 선로가 아닌 선로에서 떠나는 역: 그 선로와 `Berth`. 줄기의 그 역
+/// 하나만 따르고, 뻗는 거리는 그 선로가 본선에 닿는 곳까지다. 각역 열차의 선형과 승강장 모형은 그대로이다.
+/// 의정부와 광운대의 2번은 하행의 오른쪽, 양주의 4번은 왼쪽의 대피선이다(OSM의 정차점과 역의 승강장 표).
+static STARTS: [(Shared, Berth); 6] = [
+    (Shared::new("K1", "K1", "의정부", "의정부").beside(uijeongbu_second).reach(300., 520.), (-1., 2)),
+    (Shared::new("K1S", "K1S", "의정부", "의정부").beside(uijeongbu_second).reach(300., 520.), (-1., 2)),
+    (Shared::new("K1D", "K1S", "의정부", "의정부").beside(uijeongbu_second).reach(300., 520.), (-1., 2)),
+    (Shared::new("K1S", "K1S", "광운대", "광운대").beside(gwangun_second).reach(280., 350.), (-1., 2)),
+    (Shared::new("K1", "K1", "양주", "양주").beside(yangju_fourth).reach(290., 360.), (1., 4)),
+    (Shared::new("K1S", "K1S", "양주", "양주").beside(yangju_fourth).reach(290., 360.), (1., 4)),
+];
+/// 병점에서 신창 방면 각역 열차는 급행과 같은 2번에 선다(역의 승강장 표). 1번은 서동탄행과 대피의 것이다.
+static BYEONGJEOM_LOCAL: Shared = Shared::new("K1S", "K1S", "병점", "병점").beside(byeongjeom_second).reach(532.5, 287.5);
+fn uijeongbu_second(c: &Course, d: f64) -> Pair {
+    onto_loop(c, d, "110")
+}
+fn gwangun_second(c: &Course, d: f64) -> Pair {
+    onto_loop(c, d, "119")
+}
+fn yangju_fourth(c: &Course, d: f64) -> Pair {
+    onto_loop(c, d, "107")
+}
+fn byeongjeom_second(c: &Course, d: f64) -> Pair {
+    onto_loop(c, d, "P157")
+}
+/// 이 시간표 열차가 한 역에서만 옮겨 서는 선로와 그 자리.
+pub fn own_roads(key: &str, stops: &[&str], run: &Run) -> Vec<(&'static Shared, Berth)> {
+    if run.dir < 0. {
+        return vec![];
+    }
+    let first = run.calls.first().and_then(|c| stops.get(c.station as usize)).copied();
+    let starts = STARTS.iter().filter(|(row, _)| row.key == key && first == Some(row.from));
+    let local = (key == "K1S" && run.type_.starts_with("일반")).then_some(&BYEONGJEOM_LOCAL);
+    starts.map(|(row, berth)| (row, *berth)).chain(local.map(|row| (row, (-1., 2)))).collect()
+}
+
 /// 영등포에 서는 서울역행 급행. 7번 줄의 본선이 아니라 5번에 선다.
 const SEOUL_CALLING: &str = "서울 급행 영등포 정차";
 /// 구로에서 떠나거나 끝나는 경부선 열차.
@@ -339,6 +377,7 @@ fn up_table(code: &str) -> Option<&'static [Pair]> {
         "119" => Some(&GWANGUN_UP),
         "120" => Some(&SEOKGYE_UP),
         "P157" => Some(&BYEONGJEOM_UP),
+        "P157-1" => Some(&SEODONGTAN_ISLAND),
         "P168" => Some(&DUJEONG_UP),
         _ => None,
     }
@@ -352,10 +391,10 @@ const DONGINCHEON: [[f64; 4]; 16] = [
     [588., 4.3, 8.9, 13.6], [638., 2.6, 9.6, 12.6], [688., 0., 8., 8.], [738., 0., 4.6, 4.6], [788., 0., 4.2, 4.2],
 ];
 const CHEONAN: [[f64; 4]; 18] = [
-    [-432., 0., 4.1, 4.1], [-372., 4.8, 9.2, 9.6], [-322., 6.9, 10.9, 11.2], [-272., 9.4, 13.4, 14.8], [-222., 12.4, 16.4, 21.],
-    [-172., 14.2, 18.2, 27.9], [-122., 13.9, 17.9, 32.1], [-72., 13.8, 18.2, 31.9], [-22., 14., 18.5, 32.3], [28., 14.1, 19., 32.1],
-    [78., 14.6, 19.8, 32.1], [128., 15., 20.2, 32.1], [178., 15.4, 20.2, 29.9], [228., 12.3, 16.3, 21.3], [278., 8., 12., 14.8],
-    [328., 2.5, 6.5, 6.8], [368., 0., 4.6, 4.6], [408., 0., 4.3, 4.3],
+    [-495., 0., 4.1, 4.1], [-435., 4.8, 9.2, 9.6], [-385., 6.9, 10.9, 11.2], [-335., 9.4, 13.4, 14.8], [-285., 12.4, 16.4, 21.],
+    [-235., 14.2, 18.2, 27.9], [-185., 13.9, 17.9, 32.1], [-135., 13.8, 18.2, 31.9], [-85., 14., 18.5, 32.3], [-35., 14.1, 19., 32.1],
+    [15., 14.6, 19.8, 32.1], [65., 15., 20.2, 32.1], [115., 15.4, 20.2, 29.9], [165., 12.3, 16.3, 21.3], [215., 8., 12., 14.8],
+    [265., 2.5, 6.5, 6.8], [305., 0., 4.6, 4.6], [345., 0., 4.3, 4.3],
 ];
 const ASAN: [[f64; 4]; 18] = [
     [-316., 0., 4.1, 4.1], [-281., 0., 4.2, 4.2], [-216., 2.8, 6.8, 11.8], [-166., 6.1, 10.1, 19.8], [-116., 11.3, 15.3, 29.4],
@@ -379,9 +418,9 @@ const MAINS: f64 = 300.;
 const GWANGUN: [Pair; 10] = [
     [-266., 0.], [-206., 3.6], [-156., 7.9], [-116., 9.6], [-106., 9.6], [110., 9.6], [194., 10.2], [244., 8.5], [294., 3.7], [344., 0.],
 ];
-const BYEONGJEOM: [Pair; 18] = [
-    [-495., 0.], [-440., 3.6], [-360., 3.7], [-320., 4.], [-280., 4.8], [-240., 5.5], [-200., 6.7], [-160., 8.3], [-120., 9.4], [-105., 9.4],
-    [105., 9.4], [120., 9.5], [160., 9.2], [200., 7.3], [240., 4.7], [280., 1.2], [300., 0.2], [312., 0.],
+const BYEONGJEOM: [Pair; 17] = [
+    [-527.5, 0.], [-472.5, 3.6], [-392.5, 3.7], [-352.5, 4.], [-312.5, 4.8], [-272.5, 5.5], [-232.5, 6.7], [-192.5, 8.3], [-152.5, 9.4],
+    [-105., 9.4], [105., 9.4], [127.5, 9.2], [167.5, 7.3], [207.5, 4.7], [247.5, 1.2], [267.5, 0.2], [279.5, 0.],
 ];
 /// 군포의 바깥 대피선. 승강장이 없고, 완행이 서 있는 동안 급행이 지나간다. 역에서 하행으로 잰 거리와 옆 완행까지의
 /// 거리다. 하행은 OSM 496138765이고, 거기서는 3.1 m라 두 열차가 닿으므로 4.1 m로 벌린다(추정).
@@ -393,49 +432,77 @@ const GUNPO_UP: [Pair; 9] = [
 /// 두정 남쪽에서 상행이 하행 옆으로 돌아오는 자리(OSM 624255521). OSM의 상행은 1040 m까지 16 m 넘게 떨어진
 /// 고가에 있지만 앱은 역의 간격 12.6 m로 나란히 두므로, 1080 m에서 지도의 자리에 닿게 잇는다. 1140 m부터는
 /// OSM이 3.4 m로 좁아 3.8 m로 벌린다. 잰 값을 13 m에서 자르면 선로가 거기서 꺾인다.
+/// 그 앞에서는 역 모형(wide_yards.rs)의 고른 곡선만 쓴다. OSM의 상행이 80 m 넘게 돌아가 재지 못한 자리가 있어, 잰 간격을
+/// 섞으면 364 m에서 선로가 V자로 꺾인다.
 const DUJEONG_UP: [Pair; 13] = [
     [900., 12.6], [980., 12.6], [1010., 12.6], [1030., 12.4], [1045., 11.9], [1060., 10.9], [1080., 8.9], [1100., 6.7], [1120., 5.2],
     [1140., 4.3], [1160., 3.9], [1190., 3.8], [1270., 3.8],
 ];
 /// 병점 상행. 승강장은 곧게 짓는데 OSM은 북쪽 끝이 1.7 m 가깝다.
 const BYEONGJEOM_UP: [Pair; 19] = [
-    [-520., 16.3], [-480., 17.6], [-440., 20.2], [-400., 19.9], [-360., 19.5], [-320., 19.4], [-280., 20.1], [-240., 20.9], [-200., 22.2],
-    [-160., 24.], [-120., 25.2], [-105., 25.2], [105., 25.2], [160., 24.9], [200., 23.9], [240., 21.4], [280., 17.8], [320., 16.], [400., 15.4],
+    [-552.5, 16.3], [-512.5, 17.6], [-472.5, 20.2], [-432.5, 19.9], [-392.5, 19.5], [-352.5, 19.4], [-312.5, 20.1], [-272.5, 20.9],
+    [-232.5, 22.2], [-192.5, 24.], [-152.5, 25.2], [-105., 25.2], [105., 25.2], [127.5, 24.9], [167.5, 23.9], [207.5, 21.4], [247.5, 17.8],
+    [287.5, 16.], [367.5, 15.4],
 ];
 
 /// 병점에서 서동탄으로 갈라지는 두 선로: 역에서 잰 거리, 하행과 상행의 좌우 거리. 상행의
 /// 승강장 앞은 OSM에서 11.5 m 더 바깥의 선로지만 모형은 신창에서 오는 열차와 한 선로에 세우고,
-/// 240~340 m에서 옮긴다.
+/// 208~308 m에서 옮긴다.
 const SEODONGTAN: [[f64; 3]; 7] = [
-    [205., 0., 32.], [240., -1.6, 27.1], [280., -4.1, 22.2], [320., -4.7, 20.5], [360., -5.4, 20.9], [400., -5.2, 24.], [440., -5.3, 27.7],
+    [172.5, 0., 32.], [207.5, -1.6, 27.1], [247.5, -4.1, 22.2], [287.5, -4.7, 20.5], [327.5, -5.4, 20.9], [367.5, -5.2, 24.],
+    [407.5, -5.3, 27.7],
 ];
-const SPLIT: f64 = 400.;
+const SPLIT: f64 = 367.5;
 /// 서동탄에서 북쪽으로 잰 가지의 길이. 병점에서 500 m쯤까지다.
 const SPUR: f64 = 1700.;
 /// 거기부터 서동탄 하행에서 잰 상행까지의 거리(OSM 476268644, 476268643). 상행은 경부선의 서쪽으로
 /// 나가 다섯 선로를 가로지른 뒤 하행 옆으로 온다. 0점은 병점이고, 끝에서는 표준 간격에 이어진다.
 const SEODONGTAN_UP: [Pair; 17] = [
-    [360., 26.7], [400., 29.1], [440., 33.2], [480., 37.4], [520., 42.4], [560., 45.2], [600., 44.9], [640., 44.], [680., 43.],
-    [720., 40.2], [760., 35.2], [800., 30.], [840., 24.4], [880., 16.9], [920., 9.2], [960., 5.1], [1000., 4.],
+    [327.5, 26.7], [367.5, 29.1], [407.5, 33.2], [447.5, 37.4], [487.5, 42.4], [527.5, 45.2], [567.5, 44.9], [607.5, 44.], [647.5, 43.],
+    [687.5, 40.2], [727.5, 35.2], [767.5, 30.], [807.5, 24.4], [847.5, 16.9], [887.5, 9.2], [927.5, 5.1], [967.5, 4.],
 ];
 /// 서동탄 상행이 경부선 밑으로 내려갔다 올라오는 구간과, 그 가운데의 굴(OSM 476268643의 양 끝).
 /// 병점에서 잰 거리.
-pub const DIVE: [f64; 2] = [320., 990.];
-pub const BORE: [f64; 2] = [594., 714.];
-/// 서동탄 하행의 레일에서 상행의 레일까지. 상행은 병점에서 628~690 m에 경부선 네 선로 밑을 지난다.
-/// 깊이는 굴의 높이 5.6 m에 경부선 노반의 두께를 더한 추정이다. 620~650 m에서 평평하고, 거기서부터
-/// 하행과 5 m까지 가까워지는 990 m까지 28‰로 오른다. 하행이 오르는 동안 상행도 오르므로 690 m에서도
+pub const DIVE: [f64; 2] = [287.5, 957.5];
+pub const BORE: [f64; 2] = [561.5, 681.5];
+/// 서동탄 하행의 레일에서 상행의 레일까지. 상행은 병점에서 596~658 m에 경부선 네 선로 밑을 지난다.
+/// 깊이는 굴의 높이 5.6 m에 경부선 노반의 두께를 더한 추정이다. 588~618 m에서 평평하고, 거기서부터
+/// 하행과 5 m까지 가까워지는 958 m까지 28‰로 오른다. 하행이 오르는 동안 상행도 오르므로 658 m에서도
 /// 6.7 m 아래다. 비탈의 길이는 기울기가 30‰를 넘지 않게 정한 추정이다.
 pub fn dive(t: f64) -> f64 {
     const FLOOR: f64 = 18.15;
     let [near, .., far] = BESIDE_GYEONGBU;
     let points = [[near.0, near.1, 0.], [BESIDE_GYEONGBU[1].0, BESIDE_GYEONGBU[1].1, 0.], [far.0, far.1, 0.], [SEODONGTAN_STOP.0, SEODONGTAN_STOP.1, 0.]];
     let down = |t: f64| elevation(&points, js::max(near.0, t));
-    let up = [[DIVE[0], near.1, 0.], [620., FLOOR, 0.], [650., FLOOR, 0.], [DIVE[1], down(DIVE[1]), 0.]];
+    let up = [[DIVE[0], near.1, 0.], [587.5, FLOOR, 0.], [617.5, FLOOR, 0.], [DIVE[1], down(DIVE[1]), 0.]];
     if t > DIVE[0] && t < DIVE[1] { elevation(&up, t) - down(t) } else { 0. }
 }
 /// 서동탄역까지의 거리와 하행 레일의 높이(line1_profile.rs).
-const SEODONGTAN_STOP: (f64, f64) = (2203., 27.5);
+const SEODONGTAN_STOP: (f64, f64) = (2170.5, 27.5);
+/// 서동탄 앞의 단선(OSM 625380184). 서동탄의 정차점에서 북쪽으로 잰 두 끝이다.
+pub const SEODONGTAN_LONE: [f64; 2] = [733., 424.];
+/// 자료의 두 방향은 모두 섬의 서쪽 선로(OSM 838518598)로 들어간다. 열차의 오른쪽에 섬이 보이는 영상(t-geiZME6lo
+/// 336초)에 맞춰 하행은 섬의 동쪽 선로(625380188)로 보낸다. 그 열차가 동쪽 선로에 섰다는 것은 추정이다. 분기기의
+/// 마디(6171.6, 40882.3)는 앞뒤 12 m로 나눠 꺾임을 던다. 끝점은 자료의 끝점과 나란한 자리다.
+pub fn into_seodongtan(leg: &mut Vec<[f64; 2]>) {
+    const FORK: [f64; 2] = [6171.6, 40882.3];
+    const EAST: [[f64; 2]; 9] = [
+        [6161.61, 40875.65], [6182.15, 40888.01], [6204.5, 40900.1], [6219.01, 40908.67], [6300.94, 40959.35], [6374.23, 40993.51],
+        [6401.68, 41006.71], [6426.1, 41021.06], [6534.83, 41090.06],
+    ];
+    let at = leg.iter().position(|p| js::hypot(&[p[0] - FORK[0], p[1] - FORK[1]]) < 0.5).expect("the fork at Seodongtan");
+    leg.truncate(at);
+    leg.extend(EAST);
+}
+/// 서동탄 하행에서 잰 상행. 북쪽의 건넘선(OSM 625380193)에서 하행과 하나가 되었다가 섬의 북쪽에서 다시 갈라진다.
+/// 두 선로는 승강장 옆에서 12~16 m로 벌어지는데, 곧은 승강장이라 가운데 값 하나로 둔다. 상행은 OSM에서 2.5 m까지 벗어난다.
+#[rustfmt::skip]
+const SEODONGTAN_ISLAND: [Pair; 37] = [
+    [-870., 4.3], [-850., 4.4], [-830., 4.4], [-815., 4.2], [-803., 3.6], [-793., 2.75], [-783., 1.95], [-773., 1.2], [-763., 0.6], [-753., 0.2],
+    [-743., 0.03], [-733., 0.], [-424., 0.], [-414., 0.2], [-404., 0.9], [-394., 1.8], [-384., 2.7], [-374., 3.4], [-360., 4.04], [-340., 4.57],
+    [-320., 5.1], [-300., 5.63], [-280., 6.15], [-260., 6.7], [-240., 7.5], [-220., 8.3], [-200., 9.], [-180., 9.9], [-160., 11.05], [-150., 11.75],
+    [-140., 12.5], [-130., 13.25], [-120., 13.9], [-112., 14.35], [-105., 14.55], [-98., 14.6], [160., 14.6],
+];
 fn from_byeongjeom(c: &Course, d: f64) -> Option<f64> {
     c.stations.iter().find(|s| s.stop.code == "P157").map(|s| (d - s.d) * c.dir)
 }
@@ -499,7 +566,7 @@ pub fn dive_ends(c: &Course) -> Option<[f64; 4]> {
 }
 /// 서동탄 하행은 경부선 옆을 떠날 때까지 경부선과 같은 높이로 달린다. 신창 계통의 높이표가 그
 /// 자리에서 내는 값이다. 병점에서 잰 거리.
-const BESIDE_GYEONGBU: [(f64, f64); 3] = [(400., 24.8), (590., 24.62), (760., 25.85)];
+const BESIDE_GYEONGBU: [(f64, f64); 3] = [(367.5, 24.8), (557.5, 24.62), (727.5, 25.85)];
 /// 회기에서 청량리 쪽으로 잰 거리와 레일 높이. 지상의 경원선으로 가는 선로가 갈라지는 마디(OSM 405047381과
 /// 405403207)까지는 1호선도 경의중앙선과 같은 높이이고, 거기서부터 굴로 내려간다.
 const BESIDE_GYEONGWON: [(f64, f64); 6] = [(200., 28.15), (300., 27.68), (400., 27.22), (500., 26.76), (600., 26.3), (702.7, 25.82)];
@@ -1001,7 +1068,7 @@ pub fn turnback(c: &Course, d: f64) -> Pair {
         return [down, up];
     }
     let own = |k: usize| along_table(&SEODONGTAN.map(|r| [r[0], r[k]]), t);
-    [own(1), mix(up, own(2), smoothstep(240., 340., t))]
+    [own(1), mix(up, own(2), smoothstep(207.5, 307.5, t))]
 }
 fn onto_loop(c: &Course, d: f64, code: &str) -> Pair {
     [if c.nearest(d).stop.code == code { siding_at(c, d) } else { 0. }, gap_at(c, d)]
@@ -1113,7 +1180,7 @@ pub fn trunk_of(c: &Course) -> Option<&Course> {
     if let Some(lane) = &c.track.lane {
         return trunk_of(&lane.course);
     }
-    if c.line.code == "K1" && reference(c) && c.track.trunks.is_empty() {
+    if c.line.code == "K1" && reference(c) && c.track.trunks.iter().all(|on| on.one_stop()) {
         return Some(c);
     }
     c.track.trunks.iter().find_map(|on| trunk_of(&on.course))
@@ -1347,7 +1414,7 @@ fn siding_ends(code: &str) -> [Option<f64>; 2] {
         "110" => [Some(-UIJEONGBU[0][0]), Some(UIJEONGBU[UIJEONGBU.len() - 1][0])],
         "119" => [Some(-GWANGUN[0][0]), Some(GWANGUN[GWANGUN.len() - 1][0])],
         "160" => [None, Some(688.)],
-        "P169" => [Some(432.), Some(368.)],
+        "P169" => [Some(495.), Some(305.)],
         "P172" => [Some(281.), Some(469.)],
         "P157" => [Some(-BYEONGJEOM[0][0]), Some(BYEONGJEOM[BYEONGJEOM.len() - 1][0])],
         _ => [None; 2],
@@ -1685,7 +1752,7 @@ fn down_to_seoul(c: &Course, d: f64, table: f64) -> f64 {
 fn four(c: &Course, d: f64) -> Option<[f64; 3]> {
     struct Four(Vec<Row<3>>);
     // 서울 급행처럼 줄기를 떠나 달리는 열차의 반대 선로는 완행의 것이 아니다.
-    let trunk = matches!(c.line.code.as_str(), "K1" | "K1S") && c.track.trunks.iter().all(|on| on.course.line.code != c.line.code);
+    let trunk = matches!(c.line.code.as_str(), "K1" | "K1S") && c.track.trunks.iter().all(|on| on.one_stop() || on.course.line.code != c.line.code);
     let table = || {
         let mut out = if trunk { project(c, &c.line.code) } else { vec![] };
         for st in c.stations.iter().filter(|_| trunk) {
@@ -1869,6 +1936,9 @@ fn gap_of_table(c: &Course, d: f64, own: f64) -> f64 {
         past_split(c, d).map_or(beyond, |(up, far)| mix(up, beyond, smoothstep(0., 60., far)))
     };
     let out = four(c, d).map_or_else(two, |[_, _, up]| mix(own, up, open(c, d)));
+    if st.stop.code == "P168" && (0. ..DUJEONG_UP[1][0]).contains(&((d - st.d) * c.dir)) {
+        return own;
+    }
     if let Some(table) = up_table(&st.stop.code) {
         let (t, [from, to]) = ((d - st.d) * c.dir, [table[0][0], table[table.len() - 1][0]]);
         // 0으로 끝나는 표는 단선에 닿는 분기기에서 끝나므로 다른 값과 섞지 않는다.
@@ -1985,6 +2055,20 @@ mod tests {
             assert!((read(&rows, d).unwrap()[0] - d * 0.1 - 4.).abs() < 1e-9, "{d}");
         }
         assert!(read(&rows, 151.).is_none() && read(&rows, -1.).is_none());
+    }
+    /// 두정의 상행은 넓은 승강장에서 하행 옆으로 고르게 모인다. 10 m 사이에 방향이 몇 도씩 바뀌면 열차가 덜컹한다.
+    #[test]
+    fn the_up_road_closes_in_smoothly_south_of_dujeong() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [c, _] = db.trunk("K1S");
+        let st = c.stations.iter().find(|s| s.stop.code == "P168").unwrap().d;
+        let bend = |t: i32| {
+            let gap = |t: i32| gap_at(&c, st + f64::from(t));
+            (gap(t - 5) - 2. * gap(t) + gap(t + 5)).abs()
+        };
+        let most = (100..1300).map(|t| (bend(t), t)).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+        assert!(most.0 < 0.2, "{} m: {:.2} m", most.1, most.0);
+        assert!((gap_at(&c, st + 100.) - 40.7).abs() < 0.1 && (gap_at(&c, st + 700.) - 12.6).abs() < 0.1);
     }
     #[test]
     fn a_kink_becomes_the_curve_of_a_turnout() {
@@ -2336,5 +2420,43 @@ mod tests {
             last = now;
         }
         assert!(bad.is_empty(), "{}곳 {:#?}", bad.len(), bad.iter().step_by(1 + bad.len() / 60).collect::<Vec<_>>());
+    }
+    /// 서동탄에서는 하행이 섬의 동쪽, 상행이 서쪽 선로에 서고, 그 앞의 단선에서는 두 방향이 한 선로를 달린다.
+    #[test]
+    fn seodongtan_has_its_island_between_the_two_roads() {
+        // OSM 625380188의 두 마디, 838518598의 끝, 625380184의 두 마디.
+        let east = [[6300.94, 40959.35], [6426.1, 41021.06]];
+        let west = [6525.86, 41103.08];
+        let lone = [[6102.85, 40836.53], [5999.83, 40796.58]];
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for c in db.trunk("K1D") {
+            let st = c.stations.iter().find(|s| s.stop.code == "P157-1").unwrap();
+            // 그 방향의 선로에서 벗어난 거리.
+            let off = |[x, z]: [f64; 2]| {
+                let mut d = st.d;
+                for _ in 0..12 {
+                    let p = c.frame(d);
+                    d += (x - p.x) * p.dx + (z - p.z) * p.dz;
+                }
+                let p = c.frame(d);
+                js::hypot(&[x - p.x, z - p.z])
+            };
+            for p in lone {
+                assert!(off(p) < 0.5, "{} 단선 {p:?} {:.2}", c.dir, off(p));
+            }
+            if c.dir > 0. {
+                for p in east {
+                    assert!(off(p) < 0.5, "동쪽 선로 {p:?} {:.2}", off(p));
+                }
+            } else {
+                assert!(off(west) < 1.5, "서쪽 선로 {:.2}", off(west));
+            }
+            // 문 앞은 섬의 가운데에 선로보다 가깝다.
+            let far = |x: f64| {
+                let p = c.place(st.d, x, 0.);
+                js::hypot(&[p.x - 6530.4, p.z - 41096.6])
+            };
+            assert!(far(c.door_side(st) * st.edge) < far(0.) - 1., "{} 문이 섬의 반대쪽으로 열림", c.dir);
+        }
     }
 }

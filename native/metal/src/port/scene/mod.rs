@@ -275,6 +275,8 @@ pub mod uline_towers;
 pub mod unyeon_woods;
 pub mod verge;
 #[cfg(test)]
+mod door_sides;
+#[cfg(test)]
 mod verge_in_winter;
 #[cfg(test)]
 mod wall_both_ways;

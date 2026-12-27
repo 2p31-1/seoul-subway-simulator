@@ -40,6 +40,11 @@ pub struct TrackStop {
     pub rail_z: Option<f64>,
     pub platform_depth: Option<f64>,
     pub elevation_source: Option<String>,
+    /// 여기에 서는 가장 긴 열차의 량수. 이 계통의 열차가 더 짧을 때만 있다(seoul/berths.rs).
+    pub bank: Option<f64>,
+    /// `d`에서 열차의 가운데가 서는 자리까지, 이 방향의 앞쪽으로 몇 m: 이 열차, 마주 오는 열차.
+    /// 긴 열차와 함께 쓰는 승강장에 서는 짧은 열차에만 있다.
+    pub ahead: [f64; 2],
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Platform {
@@ -49,6 +54,16 @@ pub struct Platform {
     pub half: f64,
     pub outside: bool,
     pub edge: f64,
+    /// 열차의 가운데가 서는 자리. `d`는 승강장의 기준이고, 짧은 열차는 그 앞쪽에 설 수 있다.
+    pub berth: f64,
+    /// 마주 오는 열차의 가운데가 서는 자리.
+    pub meets: f64,
+}
+impl Platform {
+    /// 승강장이나 거기에 선 열차의 끝에서 `d`까지. 그 안이면 0보다 작다.
+    pub fn away(&self, d: f64) -> f64 {
+        (d - self.d).abs().min((d - self.berth).abs()) - self.half
+    }
 }
 /// The fields of `TrackStop` read as the platform's own: `s.d`, `s.side`.
 impl std::ops::Deref for Platform {
@@ -497,6 +512,13 @@ impl Course {
                     index,
                     outside: !course.tunnel(s.d),
                     edge: s.edge.unwrap_or_else(|| course.platform_edge(s, half)),
+                    berth: if s.ahead[0] == 0. { s.d } else { course.shift(s.d, s.ahead[0]) },
+                    meets: match &data.lane {
+                        _ if s.ahead[1] == 0. => s.d,
+                        // 상행에게 마주 오는 열차는 기준 선형을 달린다.
+                        Some(lane) => length - lane.course.shift(length - s.d, -s.ahead[1]),
+                        None => course.shift_beside(s.d, s.ahead[1]),
+                    },
                 }
             })
             .collect();
@@ -572,14 +594,21 @@ impl Course {
         let mut swept = car.width * 0.5 + 0.028;
         // Sample moving and stopped cars. Use a small additional allowance for
         // suspension movement, track tessellation and the curved screen-door sill.
-        for centre in js::through(st.d - half - extent, st.d + half + extent, 1.) {
-            let p = self.coach(centre);
-            for z in js::through(-extent, extent + 0.01, 1.) {
-                if (centre - z - st.d).abs() > half + 0.5 {
-                    continue;
+        let mut sweep = |at: f64| {
+            for centre in js::through(at - half - extent, at + half + extent, 1.) {
+                let p = self.coach(centre);
+                for z in js::through(-extent, extent + 0.01, 1.) {
+                    if (centre - z - at).abs() > half + 0.5 {
+                        continue;
+                    }
+                    swept = js::max(swept, self.body_edge(centre, z, st.side, Some(p)));
                 }
-                swept = js::max(swept, self.body_edge(centre, z, st.side, Some(p)));
             }
+        };
+        sweep(st.d);
+        // 승강장의 앞쪽에 서는 짧은 열차는 거기서도 닿지 않아야 한다.
+        if st.ahead[0] != 0. {
+            sweep(self.shift(st.d, st.ahead[0]));
         }
         swept + 0.06
     }
@@ -639,6 +668,17 @@ impl Course {
         let first = self.before(d);
         let second = &self.stations[first.index + 1];
         if d - first.d < second.d - d { first } else { second }
+    }
+    /// 시간표의 호출은 역의 기준 `d`로 적혀 있다. 그 사이를 달리는 열차의 가운데가 실제로 있는 자리.
+    /// `against`는 마주 오는 열차인가이다.
+    pub fn on_the_way(&self, at: f64, against: bool) -> f64 {
+        let off = |s: &Platform| if against { s.meets - s.d } else { s.berth - s.d };
+        if self.stations.iter().all(|s| off(s) == 0.) {
+            return at;
+        }
+        let i = self.stations.partition_point(|s| s.d < at).clamp(1, self.stations.len() - 1);
+        let (a, b) = (&self.stations[i - 1], &self.stations[i]);
+        at + mix(off(a), off(b), clamp((at - a.d) / js::max(b.d - a.d, 1.), 0., 1.))
     }
     pub fn surface_level(&self, d: f64) -> f64 {
         let round = self.closed_circuit() && !(0. ..=self.length).contains(&d);

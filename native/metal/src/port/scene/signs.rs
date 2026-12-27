@@ -1716,7 +1716,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         korail,
         flush_header,
         guide: Guide {
-            at: st.d,
+            at: st.berth,
             entrance: st.half + c.half_train,
             flash_error: korail && among(route, "134"),
             bar: route.starts_with("K1") && code == "135" && c.dir < 0.,
