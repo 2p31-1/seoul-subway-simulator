@@ -8852,6 +8852,13 @@
 {"id": "map-stop-hwaseo-u", "route": "K1S", "dir": -1, "station": "화서", "offset": 0, "view": "front", "time": "12:00", "tags": ["map"], "note": "정차점을 지도의 승강장 가운데로 옮긴 화서에 선 열차의 앞"},
 {"id": "map-stop-byeongjeom-d", "route": "K1D", "dir": 1, "station": "병점", "offset": 0, "view": "front", "time": "12:00", "tags": ["map"], "note": "정차점을 지도의 승강장 가운데로 옮긴 병점에 선 열차의 앞"},
 {"id": "map-stop-byeongjeom-u", "route": "K1D", "dir": -1, "station": "병점", "offset": 0, "view": "front", "time": "12:00", "tags": ["map"], "note": "정차점을 지도의 승강장 가운데로 옮긴 병점에 선 열차의 앞"},
-{"id": "map-stop-cheonan-air", "route": "K1S", "dir": 1, "station": "천안", "view": "free", "spot": [-190, -60, 60], "yaw": 10, "pitch": -25, "fov": 70, "time": "12:00", "tags": ["map"], "note": "천안 북쪽 위에서 승강장과 낮은 섬의 두 끝"}
+{"id": "map-stop-cheonan-air", "route": "K1S", "dir": 1, "station": "천안", "view": "free", "spot": [-190, -60, 60], "yaw": 10, "pitch": -25, "fov": 70, "time": "12:00", "tags": ["map"], "note": "천안 북쪽 위에서 승강장과 낮은 섬의 두 끝"},
+{"id": "map-seodongtan-lone-in", "route": "K1D", "dir": 1, "station": "서동탄", "offset": -790, "view": "front", "time": "12:00", "tags": ["map"], "note": "서동탄행, 건넘선에서 단선으로 드는 곳"},
+{"id": "map-seodongtan-part", "route": "K1D", "dir": 1, "station": "서동탄", "offset": -470, "view": "front", "time": "12:00", "tags": ["map"], "note": "서동탄행, 단선에서 섬의 동쪽 선로로 갈라지는 곳"},
+{"id": "map-seodongtan-d", "route": "K1D", "dir": 1, "station": "서동탄", "offset": -130, "view": "front", "time": "12:00", "tags": ["map"], "note": "서동탄행, 섬이 오른쪽"},
+{"id": "map-seodongtan-u", "route": "K1D", "dir": -1, "station": "서동탄", "offset": 0, "view": "front", "time": "12:00", "tags": ["map"], "note": "서동탄에서 떠나는 열차의 앞"},
+{"id": "map-seodongtan-u-lone", "route": "K1D", "dir": -1, "station": "서동탄", "offset": 440, "view": "front", "time": "12:00", "tags": ["map"], "note": "서울 방면, 단선의 북쪽"},
+{"id": "map-seodongtan-air", "route": "K1D", "dir": 1, "station": "서동탄", "offset": -100, "view": "free", "world": [6230, 130, 41060, 6330, 28, 40980], "fov": 75, "time": "12:00", "tags": ["map"], "note": "서동탄의 단선 끝, 섬의 두 선로, 기지의 선로"},
+{"id": "map-seodongtan-top", "route": "K1D", "dir": 1, "station": "서동탄", "offset": 0, "view": "free", "world": [6440, 140, 41140, 6510, 28, 41080], "fov": 75, "time": "12:00", "tags": ["map"], "note": "서동탄역의 섬과 역사를 위에서"}
 ]
 }

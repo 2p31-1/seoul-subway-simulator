@@ -434,6 +434,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     if kc {
         legs.to_mut().iter_mut().flatten().for_each(|[x, z]| align_ramp(x, z));
     }
+    if key == "K1D" && on && down && line.stops.last().is_some_and(|s| s.code == "P157-1") {
+        super::map::l1::into_seodongtan(legs.to_mut().last_mut().expect("no legs"));
+    }
     let (mut path, mut distances) = trace(&legs);
     // At Yeoju the mapped stop nodes are 78 m apart, each at the leading cab of
     // a four-car train in the middle of the island (OSM 628199084 and 628199087).
@@ -1409,6 +1412,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         } else if on && key == "K6" && code == "610" {
             // The tracks are 10.6 m apart (OSM).
             7.7
+        } else if on && key == "K1D" && code == "P157-1" {
+            // The tracks are 14.6 m apart on average (OSM), and the gap is this and 3.38 m.
+            11.22
         } else if key == "Kk" && name == "기흥" {
             // The tracks are 10.8 m apart (OSM).
             7.9

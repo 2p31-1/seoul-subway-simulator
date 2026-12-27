@@ -377,6 +377,7 @@ fn up_table(code: &str) -> Option<&'static [Pair]> {
         "119" => Some(&GWANGUN_UP),
         "120" => Some(&SEOKGYE_UP),
         "P157" => Some(&BYEONGJEOM_UP),
+        "P157-1" => Some(&SEODONGTAN_ISLAND),
         "P168" => Some(&DUJEONG_UP),
         _ => None,
     }
@@ -478,6 +479,30 @@ pub fn dive(t: f64) -> f64 {
 }
 /// 서동탄역까지의 거리와 하행 레일의 높이(line1_profile.rs).
 const SEODONGTAN_STOP: (f64, f64) = (2170.5, 27.5);
+/// 서동탄 앞의 단선(OSM 625380184). 서동탄의 정차점에서 북쪽으로 잰 두 끝이다.
+pub const SEODONGTAN_LONE: [f64; 2] = [733., 424.];
+/// 자료의 두 방향은 모두 섬의 서쪽 선로(OSM 838518598)로 들어간다. 열차의 오른쪽에 섬이 보이는 영상(t-geiZME6lo
+/// 336초)에 맞춰 하행은 섬의 동쪽 선로(625380188)로 보낸다. 그 열차가 동쪽 선로에 섰다는 것은 추정이다. 분기기의
+/// 마디(6171.6, 40882.3)는 앞뒤 12 m로 나눠 꺾임을 던다. 끝점은 자료의 끝점과 나란한 자리다.
+pub fn into_seodongtan(leg: &mut Vec<[f64; 2]>) {
+    const FORK: [f64; 2] = [6171.6, 40882.3];
+    const EAST: [[f64; 2]; 9] = [
+        [6161.61, 40875.65], [6182.15, 40888.01], [6204.5, 40900.1], [6219.01, 40908.67], [6300.94, 40959.35], [6374.23, 40993.51],
+        [6401.68, 41006.71], [6426.1, 41021.06], [6534.83, 41090.06],
+    ];
+    let at = leg.iter().position(|p| js::hypot(&[p[0] - FORK[0], p[1] - FORK[1]]) < 0.5).expect("the fork at Seodongtan");
+    leg.truncate(at);
+    leg.extend(EAST);
+}
+/// 서동탄 하행에서 잰 상행. 북쪽의 건넘선(OSM 625380193)에서 하행과 하나가 되었다가 섬의 북쪽에서 다시 갈라진다.
+/// 두 선로는 승강장 옆에서 12~16 m로 벌어지는데, 곧은 승강장이라 가운데 값 하나로 둔다. 상행은 OSM에서 2.5 m까지 벗어난다.
+#[rustfmt::skip]
+const SEODONGTAN_ISLAND: [Pair; 37] = [
+    [-870., 4.3], [-850., 4.4], [-830., 4.4], [-815., 4.2], [-803., 3.6], [-793., 2.75], [-783., 1.95], [-773., 1.2], [-763., 0.6], [-753., 0.2],
+    [-743., 0.03], [-733., 0.], [-424., 0.], [-414., 0.2], [-404., 0.9], [-394., 1.8], [-384., 2.7], [-374., 3.4], [-360., 4.04], [-340., 4.57],
+    [-320., 5.1], [-300., 5.63], [-280., 6.15], [-260., 6.7], [-240., 7.5], [-220., 8.3], [-200., 9.], [-180., 9.9], [-160., 11.05], [-150., 11.75],
+    [-140., 12.5], [-130., 13.25], [-120., 13.9], [-112., 14.35], [-105., 14.55], [-98., 14.6], [160., 14.6],
+];
 fn from_byeongjeom(c: &Course, d: f64) -> Option<f64> {
     c.stations.iter().find(|s| s.stop.code == "P157").map(|s| (d - s.d) * c.dir)
 }
@@ -2354,5 +2379,43 @@ mod tests {
             last = now;
         }
         assert!(bad.is_empty(), "{}곳 {:#?}", bad.len(), bad.iter().step_by(1 + bad.len() / 60).collect::<Vec<_>>());
+    }
+    /// 서동탄에서는 하행이 섬의 동쪽, 상행이 서쪽 선로에 서고, 그 앞의 단선에서는 두 방향이 한 선로를 달린다.
+    #[test]
+    fn seodongtan_has_its_island_between_the_two_roads() {
+        // OSM 625380188의 두 마디, 838518598의 끝, 625380184의 두 마디.
+        let east = [[6300.94, 40959.35], [6426.1, 41021.06]];
+        let west = [6525.86, 41103.08];
+        let lone = [[6102.85, 40836.53], [5999.83, 40796.58]];
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for c in db.trunk("K1D") {
+            let st = c.stations.iter().find(|s| s.stop.code == "P157-1").unwrap();
+            // 그 방향의 선로에서 벗어난 거리.
+            let off = |[x, z]: [f64; 2]| {
+                let mut d = st.d;
+                for _ in 0..12 {
+                    let p = c.frame(d);
+                    d += (x - p.x) * p.dx + (z - p.z) * p.dz;
+                }
+                let p = c.frame(d);
+                js::hypot(&[x - p.x, z - p.z])
+            };
+            for p in lone {
+                assert!(off(p) < 0.5, "{} 단선 {p:?} {:.2}", c.dir, off(p));
+            }
+            if c.dir > 0. {
+                for p in east {
+                    assert!(off(p) < 0.5, "동쪽 선로 {p:?} {:.2}", off(p));
+                }
+            } else {
+                assert!(off(west) < 1.5, "서쪽 선로 {:.2}", off(west));
+            }
+            // 문 앞은 섬의 가운데에 선로보다 가깝다.
+            let far = |x: f64| {
+                let p = c.place(st.d, x, 0.);
+                js::hypot(&[p.x - 6530.4, p.z - 41096.6])
+            };
+            assert!(far(c.door_side(st) * st.edge) < far(0.) - 1., "{} 문이 섬의 반대쪽으로 열림", c.dir);
+        }
     }
 }
