@@ -35,6 +35,7 @@ use super::stations::metro_gates;
 use super::stations::metro_kit::extinguisher;
 use super::stations::nine_late;
 use super::stations::nine_sheet;
+use super::stations::nine_wells;
 use super::stations::rail_halls::{self, Ends, rail_hall};
 use super::stations::bowed_gate;
 use super::stations::turnstile::{self, Front};
@@ -2420,6 +2421,11 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     if !WEB_LOOK && code.starts_with("K9") && id == "909" {
         paint.lights = None;
     }
+    if code.starts_with("K9") && nine_wells::granite_foot(id) {
+        paint.shades.dado = Some(nine_wells::DADO);
+        paint.dado_top = Some(nine_wells::DADO_TOP);
+        paint.clean = true;
+    }
     let paint = paint;
     let shades = &paint.shades;
     let dado_top = paint.dado_top.unwrap_or(1.2);
@@ -2572,7 +2578,18 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             across(w1 + 2.4, w1 + 2.7, x, lane);
         }
     } else {
-        for &Flight { x, width, .. } in flights {
+        for flight in flights.iter().filter(|_| nine_wells::ours(b)) {
+            let share = super::nine_station::share(hall, flight, id, 1.);
+            for [u, v, x, wide] in nine_wells::pads(&share) {
+                guide(Mat::BUMPS, w1 + u, w1 + v, x - wide / 2., x + wide / 2.);
+            }
+            let x = share.walk();
+            if share.stairs.is_some() {
+                guide(Mat::RIBS, w1 + 0.6, w1 + 2.4, x - 0.15, x + 0.15);
+            }
+            across(w1 + 2.4, w1 + 2.7, x, lane);
+        }
+        for &Flight { x, width, .. } in flights.iter().filter(|_| !nine_wells::ours(b)) {
             guide(Mat::BUMPS, w1 + 0.3, w1 + 0.6, x - width / 2., x + width / 2.);
             if moving.is_some() {
                 across(w1 + 0.8, w1 + 1.1, x, lane);
@@ -2588,7 +2605,18 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         // Round the parapet of the flights behind, and on between both rows to
         // the path from those ahead.
         let aside = free_aisle(left, right, &holes, lane);
-        for &Flight { x, width, .. } in flights {
+        for flight in flights.iter().filter(|_| nine_wells::ours(b)) {
+            let share = super::nine_station::share(hall, flight, id, -1.);
+            for [u, v, x, wide] in nine_wells::pads(&share) {
+                guide(Mat::BUMPS, r0 - v, r0 - u, x - wide / 2., x + wide / 2.);
+            }
+            let x = share.walk();
+            if share.stairs.is_some() {
+                guide(Mat::RIBS, r0 - 2.4, r0 - 0.6, x - 0.15, x + 0.15);
+            }
+            across(r0 - 2.7, r0 - 2.4, x, aside);
+        }
+        for &Flight { x, width, .. } in flights.iter().filter(|_| !nine_wells::ours(b)) {
             guide(Mat::BUMPS, r0 - 0.6, r0 - 0.3, x - width / 2., x + width / 2.);
             guide(Mat::RIBS, r0 - 2.4, r0 - 0.6, x - 0.15, x + 0.15);
             across(r0 - 2.7, r0 - 2.4, x, aside);
@@ -2958,6 +2986,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             if above_coves(code, id, x, left, right) || dark.as_ref().is_some_and(|dark| dark(d, x)) || flush.as_ref().is_some_and(|flush| in_uline_oval(flush, d, x)) {
                 continue;
             }
+            if nine_wells::in_wall(b, id, hall, d, x, w) {
+                continue;
+            }
             if arch.is_some_and(|[l, r]| d > nave[0] - 0.4 && d < z - 2. && x > l - 0.7 && x < r + 0.7) {
                 continue;
             }
@@ -2987,7 +3018,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     // Tiled parapets round the stairs, with a rail on top.
     // Halls open to the platform have glass round the opening (ui_atrium.rs).
     let railed = open.is_none()
-        && (super::stations::line2_rest::balustrades(b, id, y, &wells, &holes) || super::stations::k4_south::rails(b, id, y, &wells, &holes));
+        && (super::stations::line2_rest::balustrades(b, id, y, &wells, &holes) || super::stations::k4_south::rails(b, id, y, &wells, &holes)
+            || nine_wells::wells(b, id, hall, &wells, &holes, &nine_wells::Finish { key, pitch, color: wall, foot: foot_color(b), top }, &labels.ads));
     for (i, &[u, v]) in wells.iter().enumerate().filter(|_| open.is_none() && !railed) {
         for &[l, r] in &holes {
             // People come out at `way`, where the parapet ends.
@@ -3285,6 +3317,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     }
     if nine {
         nine_mural(b, id, (left + right) / 2., y, a);
+        nine_wells::floor_exits(b, hall, lane);
     }
     if let Some(garden) = paint.garden {
         let seed = id.get(1..).and_then(|n| n.parse().ok()).filter(|n| *n != 0.).unwrap_or(1.);
@@ -3853,12 +3886,18 @@ fn columns(
                             part(Mat::BASE, y + at, 0.012, 0.007, 0x8c8f90);
                         }
                     }
+                } else if shell == Clad::Panel && round && nine_wells::ours(b) {
+                    // A bright sheet, not the mirror of a dark room: 30242, 32350.
+                    part(Mat::PAINT, y + 0.055, 0.11, 0.008, 0xbfc2c3);
                 } else if shell == Clad::Panel && round {
                     part(Mat::STEEL, y + 0.07, 0.14, 0.008, 0xb4b6b7);
                 } else {
                     part(Mat::BASE, y + 0.07, 0.14, 0.012, 0x2a2829);
                 }
-                part(Mat::STEEL, y + h - 0.04, 0.08, 0.02, 0x9a9c9d);
+                // The panels of Line 9 run up to the ceiling (30242, 32346, 32350).
+                if !nine_wells::ours(b) {
+                    part(Mat::STEEL, y + h - 0.04, 0.08, 0.02, 0x9a9c9d);
+                }
                 line2_halls::shaft(b, id, posts.len(), [d, x, y], r, h);
                 // Curved sheets meet at upright joints too (#27396, #30064, #29412,
                 // #30096, #38366). Four to a shaft is an estimate.

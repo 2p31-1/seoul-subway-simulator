@@ -1,5 +1,5 @@
 //! Underground stations of Line 9 (src/scene/nine-station.ts).
-use super::concourse::{Hall, flight, hall_over, hall_rise, keep_hall};
+use super::concourse::{Flight, Hall, flight, hall_over, hall_rise, keep_hall};
 use super::geometry::{tint, Batch, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
 use super::korean_signs::{address, station_font};
 use super::nine_columns;
@@ -18,7 +18,7 @@ use super::stations::moving_stairs::{Climb, Side};
 use super::stations::nine_machines::{lift_block, machines, row_at, safety_zone};
 use super::stations::nine_median::nine_median;
 use super::stations::nine_relief::{relief, relief_at};
-use super::stations::{nine_doors, nine_wall};
+use super::stations::{nine_doors, nine_wall, nine_wells};
 use super::stations::nine_rest::{SLOT, bracket_camera, slot_lamps};
 use super::stations::nine_sheet::{route_sheet, transfer_sheet};
 use super::station_survey::{station_survey, Lights};
@@ -199,7 +199,7 @@ enum Gate {
 /// `along` counts from the first step up the flight. `right` is the side of
 /// those who walk up to it. Sizes are estimates. The posts of the `first` part
 /// of the line are dark steel without notices (32430, 32393 and 32347).
-fn landing(b: &Batch, along: &dyn Fn(f64) -> f64, [x, f, half]: [f64; 3], right: f64, gate: Gate, first: bool) {
+fn landing(b: &Batch, along: &dyn Fn(f64) -> f64, [x, f, half]: [f64; 3], right: f64, gate: Gate, first: bool, down: bool) {
     // Clear of the round ends of the handrails.
     const POST: f64 = -1.7;
     let dark = gate == Gate::Dark;
@@ -221,7 +221,7 @@ fn landing(b: &Batch, along: &dyn Fn(f64) -> f64, [x, f, half]: [f64; 3], right:
                 b.box_(Mat::RUBBER, along(POST - 0.05), q, f + h, 0.026, 0.04, 0.003, 0x24272a);
             }
             // The escalator on the right runs up, the one on the left comes down.
-            let closed = o * right < 0. && !matches!(gate, Gate::Beside(_));
+            let closed = if matches!(gate, Gate::Beside(_)) { down } else { o * right < 0. };
             b.box_(Mat::LAMP, front, q, f + 1.03, 0.05, 0.05, 0.004, if closed { 0xff3b2e } else { 0x3dff9a });
         }
         if o == 0. || dark {
@@ -235,6 +235,23 @@ fn landing(b: &Batch, along: &dyn Fn(f64) -> f64, [x, f, half]: [f64; 3], right:
             b.rod(Mat::STEEL, b.coord(t, q, f + 0.2), b.coord(t, q, f + 0.88), 0.009, 0xc9cccd, 0.);
         }
     }
+}
+/// How a flight is split, with the fixed stairs on the side `low`.
+fn shared(code: f64, x: f64, width: f64, low: f64, moving: bool) -> nine_wells::Share {
+    let half = width / 2.;
+    let (stairs, belts) = match pair_belt(code) {
+        _ if !moving => (Some([x, width]), None),
+        Some(belt) => (Some([x + low * belt, width - 2. * belt]), Some(([x + low * (belt - half), 2. * belt], 2.))),
+        None if beside(code) => (Some([x + low * half / 2., half]), Some(([x - low * half / 2., half], 1.))),
+        None => (None, Some(([x, width], if four(code) { 4. } else { 2. }))),
+    };
+    nine_wells::Share { stairs, belts }
+}
+/// The same for a flight as the hall above has it. People come out along `out`.
+pub(super) fn share(hall: &Hall, f: &Flight, id: &str, out: f64) -> nine_wells::Share {
+    let code = address(id);
+    let low = nine_wells::away(hall, f);
+    shared(code, f.x, f.width, low, moves(code) || forward_only(code) && out == low)
 }
 /// Centre and width of the flights over one platform.
 fn access_of(code: f64, &Apron { left, right, fence }: &Apron, paired: bool) -> [f64; 2] {
@@ -806,7 +823,7 @@ pub fn nine_station(
         let on = beyond(dir).map(|hall| &hall.flights[0]);
         let (run, rise) = if on.is_some() { (0.292, 0.157) } else { (0.32, 0.17) };
         let count = on.map_or(28., |flight| flight.count);
-        let climb = Climb { b, d: along(-run / 2.), way: dir, f, steps: count, run, rise, drift: 0., crest: false };
+        let climb = Climb { b, d: along(-run / 2.), way: dir, f, steps: count, run, rise, drift: 0., crest: on.is_some() && !WEB_LOOK };
         // Middle and width of each lane, and whether it is the fixed stairs.
         let half = width * 0.5;
         let lanes = match pair_belt(code) {
@@ -865,15 +882,27 @@ pub fn nine_station(
             let half = width / 2. + if code == 936. { 0.14 } else { 0.05 };
             let right = dir * b.course.layout_sign(d);
             let gate = if code == 905. { Gate::Dark } else if split { Gate::Beside(low) } else { Gate::Railed };
-            match pair_belt(code) {
-                Some(belt) => landing(b, &along, [x + low * (belt - width / 2.), f, belt + 0.05], right, Gate::Railed, first),
-                None if four(code) => {
-                    for o in [-1., 1.] {
-                        landing(b, &along, [x + o * (width / 4. + 0.05), f, width / 4.], right, gate, first);
+            // At the foot, and at the head where the hall is built.
+            let up = |t: f64| along((count - 0.5) * run - t);
+            let foot = |t: f64| along(t);
+            let mut ends: Vec<(&dyn Fn(f64) -> f64, f64, f64, bool)> = vec![(&foot, f, right, false)];
+            if let Some(hall) = beyond(dir).filter(|_| !WEB_LOOK) {
+                ends.push((&up, hall.y, -right, true));
+            }
+            for (along, f, right, down) in ends {
+                match pair_belt(code) {
+                    Some(belt) => landing(b, along, [x + low * (belt - width / 2.), f, belt + 0.05], right, Gate::Railed, first, down),
+                    None if four(code) => {
+                        for o in [-1., 1.] {
+                            landing(b, along, [x + o * (width / 4. + 0.05), f, width / 4.], right, gate, first, down);
+                        }
                     }
+                    // Those of Sapyeong are pale and carry the yellow notices: 23480.
+                    None => landing(b, along, [x, f, half], right, gate, first && !forward_only(code), down),
                 }
-                // Those of Sapyeong are pale and carry the yellow notices: 23480.
-                None => landing(b, &along, [x, f, half], right, gate, first && !forward_only(code)),
+                if down && let Some((belts, _)) = shared(code, x, width, low, true).belts {
+                    nine_wells::landing(b, along, f, belts, (first && split).then_some(x));
+                }
             }
         }
         flank(x, d, dir, width, rise / run);

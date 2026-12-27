@@ -88,6 +88,7 @@ pub mod nine_median;
 pub mod nine_relief;
 pub mod nine_doors;
 pub mod nine_wall;
+pub mod nine_wells;
 pub mod nine_rest;
 pub mod nine_sheet;
 pub mod nine_exits;
