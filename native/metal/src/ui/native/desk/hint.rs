@@ -83,9 +83,9 @@ impl Desk<'_, '_> {
     /// `room` is the width of the camera menu.
     pub(super) fn flight(&mut self, room: f32) {
         let keys = match self.s.view {
-            View::Drone => "W/S·휠 거리 조절 · A/D·드래그 회전\nE 상승 · Q 하강 · Shift 가속 · R 초기화",
-            View::Free => "WASD 이동 · W 두 번 달리기 · 드래그·Y 시선\nSpace 점프, 두 번 날기 · Shift 웅크리기 · R 초기화",
-            View::Glide => "WASD 이동 · W 두 번 빠르게 · 휠 속도 · 드래그·Y 시선\nSpace 상승, 두 번 걷기 · Shift 하강 · R 초기화",
+            View::Drone => "W/S·휠 거리 조절 · A/D·마우스 회전\nE 상승 · Q 하강 · Shift 가속 · R 초기화",
+            View::Free => "WASD 이동 · W 두 번 달리기 · 마우스 시선\nSpace 점프, 두 번 날기 · Shift 웅크리기 · R 초기화",
+            View::Glide => "WASD 이동 · W 두 번 빠르게 · 휠 속도 · 마우스 시선\nSpace 상승, 두 번 걷기 · Shift 하강 · R 초기화",
             _ => return,
         };
         let g = self.s.glide;

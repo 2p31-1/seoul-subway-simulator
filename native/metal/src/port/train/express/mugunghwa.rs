@@ -1,9 +1,10 @@
 //! 8200호대 전기 기관차와 72석 일반실. 레일면은 y=0, 진행 방향은 -z.
 //! 길이와 창·좌석 피치는 공개 제원과 일반형 객차 도면, 도장 경계·하부 기기는 사진 근사.
+use super::finishes::{Stock as Decor, Surface as Skin};
 use super::parts::{self, COATED, FRONT, IRON, RUBBERY, STEEL, TAIL, finish, indoor};
 use super::rig::{CarPlan, Curve, Floor, Joint, Motion, Part, Proof, Room, Screen, Signal, guess, source};
 use super::*;
-use crate::train::geometry::{Finish, V, flat_at, side_at, top_at};
+use crate::train::geometry::{Finish, V, flat_at, side_at, tint, top_at};
 use crate::operators::{Slot, paint};
 use crate::train::conventional::lettering;
 use crate::train::util::rgb;
@@ -524,13 +525,6 @@ fn cab_mechanisms(on: bool, mut attach: impl FnMut(&'static str, Matrix4, Motion
     pair(["seat", "rear_seat"], SEAT, Motion::Slide([0., 0., SEAT_SLIDE]), seat);
 }
 
-/// 맨 앞의 8200호대는 객차 전원을 공급할 수 있다. 기존 시각표의 7량에는 발전차를 더하지 않는다.
-pub(super) fn make(kit: &Surfaces) -> Detail {
-    make_with_lights(kit, RUNNING)
-}
-pub(super) fn make_with_lights(kit: &Surfaces, lights: Lights) -> Detail {
-    make_with_controls(kit, lights).0
-}
 pub(super) fn make_with_controls(kit: &Surfaces, lights: Lights) -> (Detail, Vec<CabControl>) {
     surfaces(kit);
     let mut controls = Vec::with_capacity(24);
@@ -1727,7 +1721,7 @@ fn vestibule(m: &CoachMesh, d: f64) {
 // 72석 기준 피치와 착석 원점은 고정한다. 굴곡, 손잡이, 무늬와 망 간격은 사진 근사.
 fn coach_seat(m: &CoachMesh, [x, y, z]: V) {
     let blue = rgb(0x263669);
-    let fabric = indoor(0.44);
+    let fabric = Decor::Mugunghwa.material(Skin::Cloth, indoor(0.44));
     let plastic = indoor(0.42);
     let grey = rgb(0xbabbb7);
     let lean = |h: f64| z + 0.17 + (h - 0.4) * 0.27;
@@ -1757,7 +1751,7 @@ fn coach_seat(m: &CoachMesh, [x, y, z]: V) {
     cap(last, true);
 
     // 앞면에만 흰 덮개가 걸려 있다. 직물 무늬는 짧은 가로·세로 실로 단순화한다.
-    let towel = indoor(0.55);
+    let towel = Decor::Mugunghwa.material(Skin::Cloth, indoor(0.55));
     let head = |u, h| point(u, h, -0.078);
     m.sheet(towel, IVORY, &head, 0.126, 0.931, -0.126, 1.181, None);
     m.quad(towel, IVORY, head(-0.126, 1.181), point(-0.126, 1.181, 0.024), point(0.126, 1.181, 0.024), head(0.126, 1.181), None, None, None);
@@ -1865,10 +1859,44 @@ fn ceiling_bay(m: &CoachMesh, side: f64, z: f64) {
     }
 }
 
+// M18·M19의 통로 중앙과 두 형광등 옆이 가장 밝다. 기존 상자의 옆면과 바깥면은
+// 그대로 닫고 객실 쪽 한 면만 나눈다. 바닥과 승강대가 만나는 높이는 양쪽 모두 FLOOR다.
+fn saloon_planes(m: &CoachMesh, ivory: f64) {
+    let decor = Decor::Mugunghwa;
+    let end = 10.49;
+    let slab = |skin, old, tint, half: f64, bottom, top| {
+        let ring = |y| [[-half, y, -end], [half, y, -end], [half, y, end], [-half, y, end]];
+        let (low, high) = (ring(bottom), ring(top));
+        let finish = decor.material(skin, old);
+        m.loft(finish, tint, &high, &low, true);
+        let [a, b, c, d] = if skin == Skin::Floor { low } else { [high[0], high[3], high[2], high[1]] };
+        m.quad(finish, tint, a, b, c, d, None, None, None);
+    };
+    let floor = indoor(0.39);
+    let ceiling = indoor(0.47);
+    let green = rgb(0x6c8684);
+    let (deck, roof, soffit) = (1.512, 1.561, 3.108);
+    // 두 형광등 사이는 가운데에 이음이 없는 판이다.
+    m.sheet(decor.material(Skin::Ceiling, ceiling), ivory, &top_at(soffit), -0.768, -end, 0.768, end, None);
+    slab(Skin::Floor, floor, green, deck, FLOOR - 0.128, FLOOR);
+    slab(Skin::Ceiling, ceiling, ivory, roof, soffit, soffit + 0.096);
+    for s in SIDES {
+        // 반대편은 x와 z를 함께 반전해 윗면은 +Y, 아랫면은 -Y를 향한다.
+        let at = |x: f64, y, z: f64| [s * x, y, s * z];
+        let aisle = |x| [at(x, FLOOR, -end), at(x, FLOOR, end)];
+        let [a, b] = aisle(0.);
+        let [d, c] = aisle(deck);
+        decor.panel(m, Skin::Floor, floor, green, [a, b, c, d]);
+        let line = |x| [at(x, soffit, -end), at(x, soffit, end)];
+        let [a, b] = line(0.768);
+        let [e, f] = line(roof);
+        decor.panel(m, Skin::Ceiling, ceiling, ivory, [b, a, e, f]);
+    }
+}
+
 fn saloon(m: &CoachMesh, window: &CoachMesh, information: bool) {
     let ivory = rgb(0xe3dcc8);
-    m.box_(indoor(0.39), rgb(0x6c8684), [0., 1.131, 0.], [3.024, 0.128, 20.98]);
-    m.box_(indoor(0.47), ivory, [0., 3.156, 0.], [3.122, 0.096, 20.98]);
+    saloon_planes(m, ivory);
 
     // 좁은 측창은 화장실 쪽에만 있다. 통로를 남기고 양쪽에 칸막이를 둔다.
     for s in SIDES {
@@ -1888,15 +1916,29 @@ fn saloon(m: &CoachMesh, window: &CoachMesh, information: bool) {
         }
     }
 
+    let decor = Decor::Mugunghwa;
+    let wall = decor.material(Skin::Wall, indoor(0.42));
+    let shelf = decor.material(Skin::Shelf, indoor(0.42));
+    let lip = decor.material(Skin::Trim, indoor(0.43));
+    let lining = decor.material(Skin::Ceiling, indoor(0.44));
     for s in SIDES {
         vestibule(m, s);
-        m.box_(indoor(0.42), ivory, [s * 1.486, 1.585, 1.348], [0.102, 0.785, 18.10]);
-        m.box_(indoor(0.42), ivory, [s * 1.49, 2.96, 1.348], [0.095, 0.375, 18.10]);
-        m.box_(indoor(0.42), GREY, [s * 1.162, 2.796, 1.348], [0.599, 0.054, 17.568]);
-        m.box_(indoor(0.43), RED, [s * 0.866, 2.831, 1.348], [0.027, 0.039, 17.568]);
-        m.rod(indoor(0.43), GREY, [s * 0.866, 2.862, -7.436], [s * 0.866, 2.862, 10.132], 0.014, 8., 0.014, true);
-        let shoulder = |p| [[s * 1.246, 3.108, p], [s * 1.334, 3.091, p], [s * 1.402, 3.043, p], [s * 1.444, 2.942, p]];
-        m.loft(indoor(0.44), ivory, &shoulder(-7.702), &shoulder(10.398), false);
+        m.box_(wall, ivory, [s * 1.486, 1.585, 1.348], [0.102, 0.785, 18.10]);
+        m.box_(wall, ivory, [s * 1.49, 2.96, 1.348], [0.095, 0.375, 18.10]);
+        m.box_(shelf, GREY, [s * 1.162, 2.796, 1.348], [0.599, 0.054, 17.568]);
+        m.box_(lip, RED, [s * 0.866, 2.831, 1.348], [0.027, 0.039, 17.568]);
+        m.rod(lip, GREY, [s * 0.866, 2.862, -7.436], [s * 0.866, 2.862, 10.132], 0.014, 8., 0.014, true);
+        let inside = |p, d: f64| [[1.246, 3.108], [1.334, 3.091], [1.402, 3.043], [1.444, 2.942]].map(|[x, y]| [s * (x - d), y - d, p]);
+        let shoulder = |p| inside(p, 0.);
+        m.loft(lining, ivory, &shoulder(-7.702), &shoulder(10.398), false);
+        // 천장과 둥근 어깨의 판은 창 한 칸마다 가로로 이어진다. M18, M19
+        for k in 1..9 {
+            let z = FIRST + (k as f64 - 0.5) * PITCH;
+            let joint = tint(ivory, 0.55);
+            m.loft(lining, joint, &inside(z - 0.003, 0.002), &inside(z + 0.003, 0.002), false);
+            let [a, b] = if s < 0. { [-1.246, 0.] } else { [0., 1.246] };
+            m.sheet(lining, joint, &top_at(3.106), a, z - 0.003, b, z + 0.003, None);
+        }
         for k in 0..9 {
             let z = FIRST + k as f64 * PITCH;
             ceiling_bay(m, s, z);

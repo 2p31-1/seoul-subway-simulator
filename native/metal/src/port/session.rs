@@ -277,9 +277,6 @@ mod tests {
         fn reset(&mut self, _: &Simulation) {}
         fn passenger_choice(&mut self, _: &Simulation, _: usize, _: bool) {}
         fn focus_dispatch(&mut self, _: &Simulation) {}
-        fn follow_mouse(&mut self, _: f64, _: f64) {}
-        fn release_mouse(&mut self) {}
-        fn track_mouse(&mut self, _: f64, _: bool) {}
         fn move_flight(&mut self, _: f64, _: Controls) {}
         fn move_cab(&mut self, _: f64) {}
         fn turn_head(&mut self, _: f64, _: f64) {}

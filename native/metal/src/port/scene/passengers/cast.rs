@@ -9,7 +9,7 @@ use super::hand::Fingers;
 use super::laps::{self, Lying};
 use super::thin::Rack;
 use super::ground::{self, Ground};
-use super::wardrobe::{CLOTHES, FITTED, LODS, PADDED, PIECES, Piece, drapes, hands, is_pack};
+use super::wardrobe::{CLOTHES, FITTED, LODS, PADDED, PIECES, Piece, SLING, SLUNG, drapes, hands, is_pack};
 use crate::geom::{Matrix4, Sphere, Vector3, v3};
 use crate::material::{Mat, Material, Param, Program, Side, Surfaces, mat};
 use crate::model::{Draw, Instance, Model, ModelId, Part, SceneSink};
@@ -237,11 +237,16 @@ impl Cast {
         match l.bag {
             Some(bag) if lap => {
                 // The whole bag moves as one, straps and all.
+                let worn = bag;
                 let (bag, flat) = (bag % PADDED, laps::lies(bag, s.fingers));
                 let on = if flat && !is_pack(bag) { Lying::over(bag, &bones, &l.build, &l.pieces) } else { Lying::new(bag, s.hips, l.build.height, flat, &l.pieces) };
                 let (turn, o) = (on.turn, on.origin());
                 let rigid: Vec<[f32; 4]> = (0..BONES).flat_map(|_| [0, 1, 2].map(|i| [turn.0[i][0] as f32, turn.0[i][1] as f32, turn.0[i][2] as f32, o[i] as f32])).collect();
-                put(Piece::Bag(on.piece), me + 1);
+                let slung = laps::slung(l, s.fingers);
+                put(Piece::Bag(if slung { SLUNG } else { on.piece }), me + 1);
+                if slung {
+                    put(Piece::Bag(SLING + worn / PADDED), me);
+                }
                 self.places.push(instance);
                 self.rows.extend(rigid);
                 self.rows.extend_from_within(row + BONES * 3..row + ROW);

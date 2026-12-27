@@ -1174,7 +1174,7 @@ const TIGHT: &[Tight] = &[
     ("Kf", -1., "회기", [49., 115.], 0.24),
 ];
 const HELD: &[&str] = &[
-    "K1G", "K2D", "K3", "K4", "K5", "K5M", "K6", "K8", "K9", "K9X", "Ka", "Kb", "KcD", "KcN", "Kd", "Ke", "Kf", "Kg", "Kh", "Ki", "Kk", "Km",
+    "K1G", "K2", "K2D", "K2S", "K3", "K4", "K5", "K5M", "K6", "K8", "K9", "K9X", "Ka", "Kb", "KcD", "KcN", "Kd", "Ke", "Kf", "Kg", "Kh", "Ki", "Kk", "Km",
     "Ko", "KoS",
 ];
 

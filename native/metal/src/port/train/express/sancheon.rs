@@ -3,6 +3,7 @@
 //! 공개 제원: 편성 201 m, 동력차 22.7×2.814×4.062 m, 객차 너비 2.970 m와 높이 3.48 m, 축간 거리 3 m.
 //! 앞머리, 창, 문, 도장의 자리는 옆과 앞에서 찍은 사진의 비율로 읽었다.
 //! 도장의 경계, 이음선, 창 구멍은 shaders/glsl/sancheon*.glsl이 같은 좌표로 그린다.
+use super::finishes::{Stock as Decor, Surface as Skin};
 use super::parts::{COATED, FRONT, IRON, RUBBERY, STEEL, TAIL, ellipsoid, finish, indoor, passenger, skin};
 use super::rig::{Cab, CarPlan, Curve, Floor, Joint, Motion, Part, Proof, Rig, Room, Screen, Signal, Spec, guess, source};
 use super::{Align, Arc, Baseline, Car, Detail, Draw, Euler, Font, LETTERS, Mat, Material, Matrix4, Model, Program, Shape, Shapes, Side, Surfaces, canvas_map, color, hex, mat, posed, v3};
@@ -13,6 +14,7 @@ use crate::train::geometry::*;
 use crate::train::util::rgb;
 
 mod desk;
+pub mod guide;
 mod saloon;
 mod shell;
 mod sr_desk;
@@ -63,8 +65,8 @@ pub fn switch(kit: &Surfaces, rear: bool, lights: Lights) {
         kit.edit(key, false, |m| lights.params().into_iter().for_each(|(name, value)| m.set_param(name, value)));
     }
     if !rear {
-        for key in [mat("sancheon print"), mat("srt print")].into_iter().filter(|k| kit.has(*k)) {
-            kit.edit(key, false, |m| m.emissive_intensity = if lights.sign { SIGN_GLOW } else { 0. });
+        for key in [mat("sancheon print"), mat("srt print"), guide::SCREEN].into_iter().filter(|k| kit.has(*k)) {
+            kit.edit(key, false, |m| m.emissive_intensity = if !lights.sign { 0. } else if key == guide::SCREEN { guide::GLOW } else { SIGN_GLOW });
         }
     }
 }
@@ -1202,11 +1204,14 @@ fn chain(m: &CoachMesh, f: Finish, c: f64, points: &[UV], z: UV) {
 fn saloon(m: &CoachMesh, kind: Kind, look: &Look) {
     let zs = kind.saloon();
     let [z0, z1] = zs;
+    let first = kind == Kind::First;
+    let decor = if look.srt { Decor::Srt(first) } else { Decor::Sancheon(first) };
     let (wall, stop) = (if look.srt { look.wall } else { saloon::wall(kind) }, kind.face() - BOOT);
     let start = -stop + 0.03;
     for s in SIDES {
         let lining = finish(0.6, 0.02, 0.50, 50. + 2. * kind.style());
-        m.sheet(lining, wall, &side_at(s * WALL), start, FLOOR - 0.07, stop - 0.02, 2.72, None);
+        let at = side_at(s * WALL);
+        decor.panel(m, Skin::Wall, lining, wall, [at(stop - 0.02, 2.72), at(start, 2.72), at(start, FLOOR - 0.07), at(stop - 0.02, FLOOR - 0.07)]);
         // 창틀의 안쪽 깊이와 굽은 턱
         for (i, [a, b]) in kind.bays().into_iter().enumerate() {
             let (z, w) = ((a + b) / 2., b - a);
@@ -1226,27 +1231,21 @@ fn saloon(m: &CoachMesh, kind: Kind, look: &Look) {
         // 벽 아래의 난방 덮개와 띠
         m.box_(indoor(0.36), tint(wall, 0.82), [s * (WALL - 0.03), FLOOR + 0.10, (z0 + z1) / 2.], [0.06, 0.18, z1 - z0]);
         m.sheet(indoor(0.30), rgb(0x8d8f8f), &side_at(s * (WALL - 0.004)), z0, 1.665, z1, 1.680, None);
-        // 비상 망치와 안내판
-        for z in [z0 + 1.1, (z0 + z1) / 2. - 0.7, z1 - 1.2] {
-            for (d, w, h) in [(-0.13, 0.13, 0.16), (0.09, 0.24, 0.13)] {
-                m.box_(indoor(0.7), rgb(0x2f8f3e), [s * (WALL - 0.004), 2.60, z + d], [0.006, h, w]);
-                m.box_(indoor(0.7), rgb(0xe8efe6), [s * (WALL - 0.008), 2.59, z + d - 0.2 * w], [0.004, h * 0.55, w * 0.34]);
-                m.box_(indoor(0.7), rgb(0xe8efe6), [s * (WALL - 0.008), 2.60, z + d + 0.24 * w], [0.004, h * 0.12, w * 0.30]);
-            }
-        }
     }
-    match (look.srt, kind == Kind::First) {
-        (true, true) => bins(m, zs, Seating::new(look, 3)),
-        (true, false) => shelves(m, zs, look.pitch[0]),
+    match (look.srt, first) {
+        (true, true) => bins(m, zs, Seating::new(look, 3), decor),
+        (true, false) => shelves(m, zs, look.pitch[0], decor),
         _ => {
-            racks(m, zs, wall);
+            racks(m, zs, wall, decor);
             saloon::room(m, kind);
         }
     }
     if look.srt { sr_saloon::room(m, kind, look); }
     // 특실은 무늬가 있는 깔개다. 산천은 의자 밑에만, SRT는 통로까지 이어진다.
-    let first = kind == Kind::First;
-    let rug = |plain: bool| finish(0.95, 0., 0.34, if !first || plain { 1. } else if look.srt { 12. } else { 11. });
+    let rug = |plain: bool| {
+        let fabric = finish(0.95, 0., 0.34, if !first || plain { 1. } else if look.srt { 12. } else { 11. });
+        decor.material(Skin::Floor, fabric)
+    };
     m.quad(rug(false), look.carpet, [-WALL, FLOOR, z0], [-WALL, FLOOR, z1], [WALL, FLOOR, z1], [WALL, FLOOR, z0], None, None, None);
     let [l, r] = aisle(first);
     let edge = |x: f64, z: f64| [x, FLOOR + 0.002, z];
@@ -1269,34 +1268,23 @@ fn saloon(m: &CoachMesh, kind: Kind, look: &Look) {
     // 천장에 매단 화면
     let mid = (z0 + z1) / 2.;
     for z in [mid - 2.9, mid + 2.9] {
-        m.housing(indoor(0.34), rgb(0x9fa1a1), [0., 3.12, z], [0.62, 0.34, 0.16], 0.05, 'z', 2.);
-        for d in SIDES {
-            monitor(m, [0., 3.11, z + d * 0.083], 0.46, 0.27);
-        }
-    }
-}
-fn monitor(m: &CoachMesh, [x, y, z]: V, w: f64, h: f64) {
-    let at = flat_at(z);
-    m.sheet(display(1.5, 6.), rgb(0x2b5f9a), &at, x - w / 2., y - h / 2., x + w / 2., y + h / 2., None);
-    for e in SIDES {
-        let at = flat_at(z + e * 0.002);
-        m.sheet(display(1.9, 6.), rgb(0xe8ecee), &at, x - w * 0.38, y + h * 0.10, x + w * 0.30, y + h * 0.24, None);
-        m.sheet(display(1.7, 6.), rgb(0xd7b64a), &at, x - w * 0.38, y - h * 0.16, x + w * 0.12, y - h * 0.04, None);
+        m.housing(indoor(0.34), rgb(0x9fa1a1), [0., guide::hung(look.srt) + 0.01, z], [0.62, 0.34, 0.16], 0.05, 'z', 2.);
     }
 }
 /// 산천: 풀빛 유리 선반과 그 밑의 독서등 상자, 간접 조명.
-fn racks(m: &CoachMesh, zs: UV, wall: f64) {
+fn racks(m: &CoachMesh, zs: UV, wall: f64, decor: Decor) {
     let lit = indoor(0.46);
-    chain(m, lit, tint(wall, 0.96), &[[WALL, 2.72], [WALL, 2.98]], zs);
-    m_glass_rack(m, zs);
-    chain(m, lit, rgb(0xdcdcd8), &[[1.30, 2.99], [1.16, 3.17], [0.92, 3.26]], zs);
+    chain(m, decor.material(Skin::Wall, lit), tint(wall, 0.96), &[[WALL, 2.72], [WALL, 2.98]], zs);
+    m_glass_rack(m, zs, decor);
+    chain(m, decor.material(Skin::Ceiling, lit), rgb(0xdcdcd8), &[[1.30, 2.99], [1.16, 3.17], [0.92, 3.26]], zs);
     strip(m, indoor(2.5), rgb(0xf3f6ff), [0.84, 3.258], [0.66, 3.274], zs);
     // 등의 빛을 받아 밝은 흰 금속 천장. 가운데로 갈수록 조금 어둡다.
     let white = rgb(0xe3e5e4);
-    chain(m, indoor(1.15), white, &[[0.92, 3.26], [0.84, 3.258]], zs);
-    chain(m, indoor(1.02), white, &[[0.66, 3.274], [0.44, 3.275], [0.42, 3.225]], zs);
-    fade(m, indoor(1.15), white, [0.42, 3.225], [0.21, 3.225], [0.86, 0.60], zs);
-    fade(m, indoor(1.15), white, [0.21, 3.225], [0., 3.225], [0.60, 0.50], zs);
+    let ceiling = decor.material(Skin::Ceiling, indoor(1.15));
+    chain(m, ceiling, white, &[[0.92, 3.26], [0.84, 3.258]], zs);
+    chain(m, decor.material(Skin::Ceiling, indoor(1.02)), white, &[[0.66, 3.274], [0.44, 3.275], [0.42, 3.225]], zs);
+    fade(m, ceiling, white, [0.42, 3.225], [0.21, 3.225], [0.86, 0.60], zs);
+    fade(m, ceiling, white, [0.21, 3.225], [0., 3.225], [0.60, 0.50], zs);
     // 천장 가운데 판의 이음과 바람 나오는 틈
     let n = ((zs[1] - zs[0]) / 1.78) as usize;
     for k in 0..=n {
@@ -1316,14 +1304,15 @@ fn racks(m: &CoachMesh, zs: UV, wall: f64) {
         }
     }
 }
-fn m_glass_rack(m: &CoachMesh, zs: UV) {
+fn m_glass_rack(m: &CoachMesh, zs: UV, decor: Decor) {
     let glass = finish(0.12, 0.05, 0.62, 1.);
     chain(m, glass, rgb(0x9db7a9), &[[WALL - 0.02, 2.955], [0.88, 2.985]], zs);
-    chain(m, indoor(0.5), rgb(0xc7cbc8), &[[0.88, 2.965], [0.845, 2.975], [0.845, 3.005], [0.88, 3.01]], zs);
+    chain(m, decor.material(Skin::Trim, indoor(0.5)), rgb(0xc7cbc8), &[[0.88, 2.965], [0.845, 2.975], [0.845, 3.005], [0.88, 3.01]], zs);
+    let bracket = decor.material(Skin::Shelf, indoor(0.40));
     let n = ((zs[1] - zs[0]) / 0.98) as usize;
     for k in 0..=n {
         for s in SIDES {
-            m.box_(indoor(0.40), rgb(0x8d9291), [s * 1.10, 2.962, zs[0] + 0.98 * k as f64], [0.46, 0.022, 0.018]);
+            m.box_(bracket, rgb(0x8d9291), [s * 1.10, 2.962, zs[0] + 0.98 * k as f64], [0.46, 0.022, 0.018]);
         }
     }
 }
@@ -1357,18 +1346,19 @@ fn reading(m: &CoachMesh, z: f64, first: bool, single_left: bool) {
     }
 }
 /// SRT 특실: 비행기처럼 덮개가 달린 흰 선반. 덮개 밑은 짙고 천장은 은빛이다.
-fn bins(m: &CoachMesh, zs: UV, layout: Seating) {
+fn bins(m: &CoachMesh, zs: UV, layout: Seating, decor: Decor) {
     let pitch = layout.pitch;
-    let lit = indoor(0.50);
+    let lit = decor.material(Skin::Shelf, indoor(0.50));
     valance(m, zs);
-    chain(m, indoor(0.44), rgb(0xcfc8bc), &[[WALL - 0.02, 2.70], [1.27, 2.785]], zs);
-    chain(m, indoor(0.36), rgb(0x4d4242), &[[1.27, 2.785], [1.00, 2.800]], zs);
+    chain(m, decor.material(Skin::Wall, indoor(0.44)), rgb(0xcfc8bc), &[[WALL - 0.02, 2.70], [1.27, 2.785]], zs);
+    chain(m, decor.material(Skin::Shelf, indoor(0.36)), rgb(0x4d4242), &[[1.27, 2.785], [1.00, 2.800]], zs);
     chain(m, lit, rgb(0xe4e1da), &[[1.00, 2.800], [0.945, 2.825], [0.895, 2.88], [0.87, 2.95], [0.865, 3.03], [0.88, 3.11], [0.92, 3.18], [0.93, 3.21]], zs);
-    chain(m, lit, rgb(0xd6d3cc), &[[0.93, 3.21], [0.815, 3.246]], zs);
+    chain(m, decor.material(Skin::Trim, indoor(0.50)), rgb(0xd6d3cc), &[[0.93, 3.21], [0.815, 3.246]], zs);
     cove(m, zs, pitch, rgb(0xfff3dc), 3.2);
     let ceiling = rgb(0xcfccc5);
-    fade(m, indoor(1.15), ceiling, [0.735, 3.260], [0.45, 3.273], [1., 0.76], zs);
-    fade(m, indoor(1.15), ceiling, [0.45, 3.273], [0., 3.280], [0.76, 0.64], zs);
+    let panel = decor.material(Skin::Ceiling, indoor(1.15));
+    fade(m, panel, ceiling, [0.735, 3.260], [0.45, 3.273], [1., 0.76], zs);
+    fade(m, panel, ceiling, [0.45, 3.273], [0., 3.280], [0.76, 0.64], zs);
     let n = layout.rows();
     for k in 0..=n {
         let z = (zs[1] + zs[0]) * 0.5 + pitch * (k as f64 - n as f64 * 0.5);
@@ -1379,19 +1369,20 @@ fn bins(m: &CoachMesh, zs: UV, layout: Seating) {
     }
 }
 /// SRT 일반실: 밑이 비스듬히 올라가는 트인 선반과 누런 천장.
-fn shelves(m: &CoachMesh, zs: UV, pitch: f64) {
+fn shelves(m: &CoachMesh, zs: UV, pitch: f64, decor: Decor) {
     let (lit, tan) = (indoor(0.46), rgb(0xd9c6a8));
     valance(m, zs);
-    chain(m, lit, rgb(0xe3d6c0), &[[WALL - 0.02, 2.70], [1.27, 2.775]], zs);
-    chain(m, lit, tan, &[[1.27, 2.775], [1.05, 2.835], [0.88, 2.925]], zs);
+    chain(m, decor.material(Skin::Wall, lit), rgb(0xe3d6c0), &[[WALL - 0.02, 2.70], [1.27, 2.775]], zs);
+    chain(m, decor.material(Skin::Shelf, lit), tan, &[[1.27, 2.775], [1.05, 2.835], [0.88, 2.925]], zs);
     // 앞턱과 짐이 놓이는 바닥
-    chain(m, lit, rgb(0xe6dcc8), &[[0.88, 2.925], [0.855, 2.945], [0.85, 2.975], [0.868, 2.995]], zs);
-    chain(m, indoor(0.36), rgb(0xb7a68b), &[[0.868, 2.995], [1.30, 2.90]], zs);
-    chain(m, lit, tan, &[[1.31, 2.90], [1.30, 3.00], [1.16, 3.16], [0.96, 3.225], [0.815, 3.246]], zs);
+    chain(m, decor.material(Skin::Trim, lit), rgb(0xe6dcc8), &[[0.88, 2.925], [0.855, 2.945], [0.85, 2.975], [0.868, 2.995]], zs);
+    chain(m, decor.material(Skin::Shelf, indoor(0.36)), rgb(0xb7a68b), &[[0.868, 2.995], [1.30, 2.90]], zs);
+    chain(m, decor.material(Skin::Ceiling, lit), tan, &[[1.31, 2.90], [1.30, 3.00], [1.16, 3.16], [0.96, 3.225], [0.815, 3.246]], zs);
     cove(m, zs, pitch, rgb(0xffd9a0), 3.0);
     let ceiling = rgb(0xd6c09c);
-    fade(m, indoor(1.10), ceiling, [0.735, 3.260], [0.45, 3.273], [1., 0.74], zs);
-    fade(m, indoor(1.10), ceiling, [0.45, 3.273], [0., 3.280], [0.74, 0.60], zs);
+    let panel = decor.material(Skin::Ceiling, indoor(1.10));
+    fade(m, panel, ceiling, [0.735, 3.260], [0.45, 3.273], [1., 0.74], zs);
+    fade(m, panel, ceiling, [0.45, 3.273], [0., 3.280], [0.74, 0.60], zs);
     let n = ((zs[1] - zs[0]) / (2. * pitch)) as usize;
     for k in 0..=n {
         let z = (zs[1] + zs[0]) * 0.5 + pitch * (2. * k as f64 - n as f64);
@@ -1410,21 +1401,15 @@ fn partition(m: &CoachMesh, z: f64, d: f64, look: &Look) {
     let (dark, f) = (if look.srt { rgb(0x6a6156) } else { rgb(0x565759) }, indoor(0.40));
     for s in SIDES {
         m.box_(f, dark, [s * 0.90, 2.17, z], [0.96, 2.10, 0.05]);
-        // 벽의 작은 화면과 잡지꽂이, 접는 탁자
-        m.box_(indoor(0.25), rgb(0x1c1e20), [s * 0.86, 2.42, z + d * 0.035], [0.42, 0.28, 0.03]);
-        monitor(m, [s * 0.86, 2.42, z + d * 0.052], 0.37, 0.23);
+        // 잡지꽂이와 접는 탁자
         m.housing(f, rgb(0xb9bab6), [s * 0.86, 1.86, z + d * 0.05], [0.70, 0.34, 0.05], 0.03, 'z', 2.);
         for k in 0..4 {
             m.box_(indoor(0.28), rgb(0x8c8d8a), [s * 0.86, 1.34 + 0.05 * k as f64, z + d * 0.03], [0.56, 0.018, 0.012]);
         }
     }
     m.box_(f, dark, [0., 3.12, z], [0.86, 0.20, 0.05]);
-    // 문 위의 표시기: 호차, 화장실, 문
-    m.housing(indoor(0.20), rgb(0x1a1b1d), [0., 3.00, z + d * 0.05], [1.90, 0.115, 0.06], 0.03, 'z', 2.);
-    let sign = flat_at(z + d * 0.084);
-    for (x, w, c) in [(-0.80, 0.07, 0xd84a34), (-0.68, 0.06, 0xe9e9e4), (-0.58, 0.06, 0xe9e9e4), (-0.40, 0.07, 0xff4a2c), (0.40, 0.06, 0xd84a34), (0.55, 0.09, 0x49b45f), (0.72, 0.09, 0x49b45f)] {
-        m.sheet(display(1.8, 6.), rgb(c), &sign, x - w / 2., 2.972, x + w / 2., 3.028, None);
-    }
+    // 문 위 표지의 검은 바탕. 표지와 화면은 guide.rs가 단다.
+    m.housing(indoor(0.20), rgb(0x1a1b1d), [0., 3.025, z + d * 0.05], [1.90, 0.17, 0.06], 0.03, 'z', 2.);
     // 저절로 열리는 유리문. 아래는 흰 무늬 유리다.
     m.box_(indoor(0.30), rgb(0x9b9ea0), [0., 2.12, z], [0.84, 1.98, 0.02]);
     for e in SIDES {
@@ -1607,7 +1592,8 @@ fn vending_machine(kind: Kind) -> Shapes {
 fn chair(m: &CoachMesh, [x, y, z]: V, f: f64, first: bool, single: bool, look: &Look) {
     let (cloth, rest) = (look.cloth[!first as usize], look.rest);
     let lit = indoor(0.44);
-    let woven = finish(0.85, 0., 0.44, look.weave[!first as usize]);
+    let decor = if look.srt { Decor::Srt(first) } else { Decor::Sancheon(first) };
+    let woven = decor.material(Skin::Cloth, finish(0.85, 0., 0.44, look.weave[!first as usize]));
     let half = if first { 0.255 } else { 0.215 };
     let wing = if first { 0.085 } else { 0.040 };
     let plastic = rgb(0xcfd0cb);
@@ -1656,7 +1642,7 @@ fn chair(m: &CoachMesh, [x, y, z]: V, f: f64, first: bool, single: bool, look: &
             [-0.50, -0.34, -0.17, 0., 0.17, 0.34, 0.50].map(|u| [x + u * half, y + h, lean(h) + f * (t + bend(u))]).to_vec()
         })
         .to_vec();
-    skin(m, finish(0.8, 0., 0.44, 10.), rest, &cover, |_| [x, y + 1.05, lean(1.05)]);
+    skin(m, decor.material(Skin::Cloth, finish(0.8, 0., 0.44, 10.)), rest, &cover, |_| [x, y + 1.05, lean(1.05)]);
     // TFV-04 가운데, SRG-25. 수직판을 세우면 기울어진 등판 위쪽에 파묻힌다.
     // 등받이 뒤 테이블과 접힘 경첩을 등판에서 같은 간격으로 띄운다.
     let back = |dx: f64, h: f64, t: f64| [x + dx, y + h, lean(h) - f * t];
@@ -1947,6 +1933,7 @@ fn prints(look: &Look, lit: bool) -> crate::texture::Texture {
     })
 }
 fn furnish(kit: &Surfaces, look: &Look) {
+    guide::furnish(kit);
     if !kit.has(SKIN[0]) {
         for i in 0..2 {
             let params = || Lights::running(i == 1).params();
@@ -2013,9 +2000,6 @@ fn hinge(model: &mut Model, car: &mut Car, parent: usize, part: Part, home: Matr
     car.joints.push(joint);
     joint.node
 }
-pub(super) fn make(kit: &Surfaces) -> Detail {
-    assemble(kit, &LOOK)
-}
 pub(super) fn make_with_controls(kit: &Surfaces, look: &Look) -> (Detail, Vec<super::Control>) {
     furnish(kit, look);
     with_controls(look)
@@ -2052,11 +2036,13 @@ pub(super) fn distant(kit: &Surfaces, look: &Look) -> Model {
     model.draws.iter_mut().for_each(|d| d.visible = true);
     model
 }
+#[cfg(test)]
 pub(super) fn assemble(kit: &Surfaces, look: &Look) -> Detail {
     furnish(kit, look);
     consist(look)
 }
-pub(super) fn consist(look: &Look) -> Detail {
+#[cfg(test)]
+fn consist(look: &Look) -> Detail {
     with_controls(look).0
 }
 pub(super) fn with_controls(look: &Look) -> (Detail, Vec<super::Control>) {
@@ -2146,6 +2132,7 @@ pub(super) fn with_controls(look: &Look) -> (Detail, Vec<super::Control>) {
             let middle = if i == 4 { &fourth } else { mid };
             attach(&mut model, &mut car.middle, middle, node, tail, look);
             attach(&mut model, &mut car.near, &labels(kind, i), node, tail, look);
+            guide::install(&mut model, &mut car, node, kind, i, SKIN[tail as usize], look.srt);
             let [z0, z1] = kind.saloon();
             let place = posed(v3(0., 0., (z0 + z1) / 2.), Euler::new(0., if turned { js::PI } else { 0. }, 0.));
             let place = model.node(node, place);

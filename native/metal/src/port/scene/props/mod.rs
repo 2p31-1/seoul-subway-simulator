@@ -51,6 +51,7 @@ pub mod lineside_kr;
 pub mod mast_kr;
 pub(crate) mod door_table_kr;
 pub mod floor_marks_kr;
+pub mod hall_tiles_kr;
 pub mod square_kr;
 pub mod speaker_kr;
 pub mod stop_sign_kr;

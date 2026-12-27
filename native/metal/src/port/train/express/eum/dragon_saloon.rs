@@ -4,41 +4,34 @@
 //! 좌석 중심 간격에 맞춘 추정 치수다. 앉은 사람·의자와 팔걸이는 같은 좌표계에 둔다.
 use super::*;
 
-// 우등실은 큰 머리 쿠션 옆에 굽은 날개가 감긴다. 일반실은 어깨부터 올라오는 얕은 덧댐이다.
+// 머리 옆 날개의 안쪽과 앞을 덮는 덧댐. 날개의 단면에서 고르게 띄워 두 면이 서로 뚫지 않고,
+// 가장자리는 날개 속으로 접힌다. 덮는 폭과 두께는 추정이다.
+fn lining(wide: f64, s: f64) -> Vec<Vec<V>> {
+    const PROUD: f64 = 0.007;
+    const TUCK: f64 = -0.009;
+    let [_, low, mid, high, _] = WING;
+    [([0.90, 0.383], TUCK), (low, PROUD), (mid, PROUD), (high, PROUD), ([1.18, 0.39], TUCK)]
+        .into_iter()
+        .map(|([y, k], out)| {
+            let [x, z, p, q] = wing_at(wide, y, k);
+            // 0도가 의자 가운데 쪽, 90도가 앞이다.
+            [(-20., TUCK), (-20., out), (10., out), (40., out), (70., out), (100., out), (100., TUCK)]
+                .map(|(turn, out): (f64, f64)| {
+                    let (sn, cs) = turn.to_radians().sin_cos();
+                    [s * (x - (p + out) * cs), y, z - (q + out) * sn]
+                })
+                .to_vec()
+        })
+        .collect()
+}
+
 fn wings(m: &CoachMesh, superior: bool) {
-    let (color, profile) = if superior {
-        (
-            rgb(0xb59695),
-            [
-                (0.790, 0.144, 0.189, 0.282, 0.298),
-                (0.887, 0.143, 0.201, 0.223, 0.306),
-                (1.045, 0.154, 0.204, 0.197, 0.328),
-                (1.137, 0.152, 0.199, 0.228, 0.345),
-                (1.184, 0.143, 0.183, 0.352, 0.370),
-            ],
-        )
-    } else {
-        (
-            rgb(0x79787a),
-            [
-                (0.818, 0.134, 0.175, 0.288, 0.297),
-                (0.904, 0.136, 0.185, 0.240, 0.302),
-                (1.039, 0.144, 0.188, 0.205, 0.324),
-                (1.141, 0.140, 0.186, 0.238, 0.344),
-                (1.174, 0.132, 0.170, 0.343, 0.364),
-            ],
-        )
-    };
+    let (color, wide) = if superior { (rgb(0xb59695), 0.255) } else { (rgb(0x79787a), 0.228) };
     for s in SIDES {
-        let rows = profile.map(|(h, a, b, front, back)| {
-            vec![
-                [s * a, h, back],
-                [s * (a + 0.004), h, front + 0.014],
-                [s * (b - 0.012), h, front],
-                [s * b, h, back],
-            ]
+        super::super::parts::skin(m, indoor(0.45), color, &lining(wide, s), |p| {
+            let [x, z, ..] = wing_at(wide, p[1], 1.);
+            [s * x, p[1], z]
         });
-        super::super::parts::skin(m, indoor(0.45), color, &rows, |p| [s * if superior { 0.177 } else { 0.161 }, p[1], 0.285]);
         if superior {
             // 좌우 목쿠션. 230mm 흰 덮개를 가리지 않고 가로 쿠션 끝에서 접힌다.
             let cheek = [(0.970, 0.296), (1.016, 0.238), (1.068, 0.211), (1.117, 0.233), (1.145, 0.341)].map(|(h, z)| {
@@ -251,6 +244,31 @@ mod tests {
         assert_eq!(places(&EUM, true), [-1.09, -0.53, 0.53, 1.09]);
     }
 
+    /// 덧댐은 날개의 겉면 위에 떠 있다. 두 면이 엇갈리면 덧댐이 의자를 뚫고 나온다.
+    #[test]
+    fn the_lining_lies_over_the_wing() {
+        for wide in [0.255, 0.228] {
+            for s in SIDES {
+                let rows = lining(wide, s);
+                for (i, [y, k]) in WING.into_iter().enumerate().skip(1).take(3) {
+                    let [x, z, p, q] = wing_at(wide, y, k);
+                    let ring: Vec<UV> = span(0., 2. * js::PI, 7).into_iter().map(|a| [s * x + p * a.cos(), z + q * a.sin()]).collect();
+                    for pair in rows[i][1..6].windows(2) {
+                        for t in [0., 0.25, 0.5, 0.75, 1.] {
+                            let at = along(pair[0], pair[1], t);
+                            let out = ring.windows(2).map(|e| {
+                                let (u, v) = (e[1][0] - e[0][0], e[1][1] - e[0][1]);
+                                ((at[0] - e[0][0]) * v - (at[2] - e[0][1]) * u) / u.hypot(v)
+                            });
+                            let gap = out.fold(f64::NEG_INFINITY, f64::max);
+                            assert!(gap > 0.003, "{wide} {s} {y}: {gap}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn paired_arms_leave_the_aisle_and_both_tie_downs_clear() {
         let mut people = 0;
@@ -303,7 +321,7 @@ mod tests {
             let m = mesh();
             chair(&m, &LONG, superior, |x, h, d| [x, h, 0.40 + d]);
             let g = m.take().body;
-            assert_eq!(g.indices.len() / 3, if superior { 128 } else { 86 });
+            assert_eq!(g.indices.len() / 3, if superior { 176 } else { 134 });
             total += bytes(&g);
         }
         for (i, &car) in LONG.cars.iter().enumerate() {

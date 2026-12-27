@@ -25,6 +25,27 @@ pub struct Hit {
 }
 type Box4 = [f64; 4];
 
+/// The first place in the window for a name of this width which is free of what
+/// is `occupied` and covers no marker of the `others`. One which `must` be seen
+/// may cover such a marker when there is no better place.
+pub(super) fn place(places: &[[f64; 2]], width: f64, window: [f64; 2], occupied: &[Box4], others: &[[f64; 2]], must: bool) -> Option<[f64; 2]> {
+    let mut second = None;
+    for &[left, top] in places {
+        let (right, below) = (left + width, top + 19.);
+        if left < 2. || top < 0. || right > window[0] - 2. || below > window[1] {
+            continue;
+        }
+        if occupied.iter().any(|b| left < b[2] + 3. && right > b[0] - 3. && top < b[3] && below > b[1]) {
+            continue;
+        }
+        if !others.iter().any(|&[x, y]| left < x + 5. && right > x - 5. && top < y + 4. && below > y - 4.) {
+            return Some([left, top]);
+        }
+        second = second.or(Some([left, top]));
+    }
+    second.filter(|_| must)
+}
+
 /// Side of the squares, in metres, whose roads are drawn together.
 const TILE: f64 = 6000.;
 /// Lines of one kind near each other.
@@ -164,6 +185,8 @@ pub struct Map {
     player: Option<[f64; 2]>,
     /// Controls over the map: left, top, right, bottom.
     controls: Vec<Box4>,
+    /// Nobody moved it since it was opened.
+    fresh: bool,
     hits: Vec<Hit>,
     painter: Painter,
     base: Option<Base>,
@@ -204,6 +227,8 @@ fn margin(side: f64) -> f64 {
 /// Between letters, like the text around the map. Chromium hands it to the
 /// canvas in pixels of the screen.
 const SPACING: f64 = -0.35;
+/// What the first map shows in the middle, in metres.
+const OVERVIEW: [f64; 2] = [900., 2850.];
 impl Map {
     /// `ground` is data/seoul-map.json.
     pub fn new(catalog: &Catalog, ground: &[Vec<Vec<[f64; 2]>>], pick: Pick) -> Self {
@@ -215,7 +240,8 @@ impl Map {
             path
         };
         Self {
-            center: [900., 2850.],
+            center: OVERVIEW,
+            fresh: true,
             zoom: 0.049,
             size: [0.; 2],
             ratio: 1.,
@@ -253,7 +279,7 @@ impl Map {
     /// Size in points. Pictures have at most two pixels per point.
     /// Returns whether anything is new.
     /// `grid` is that of the layout tree.
-    pub fn resize(&mut self, width: f64, height: f64, scale: f64, grid: f64, controls: &[Box4]) -> bool {
+    pub fn resize(&mut self, catalog: &Catalog, width: f64, height: f64, scale: f64, grid: f64, controls: &[Box4]) -> bool {
         let ratio = scale.min(2.);
         // Whole points, like the size which a browser reports.
         let (width, height) = (width.round(), height.round());
@@ -268,13 +294,27 @@ impl Map {
             self.grid = grid;
             self.controls = controls.to_vec();
             self.image = None;
+            if self.fresh {
+                self.open(catalog);
+            }
         }
         new
+    }
+    /// The first look: the middle of the city, or the chosen station where a
+    /// small map would hide it.
+    fn open(&mut self, catalog: &Catalog) {
+        let stop = &catalog.routes[self.pick.route].stops[self.pick.stop];
+        let at = |i: usize, v: f64| (v - OVERVIEW[i]) * self.zoom + self.size[i] / 2.;
+        let (x, y, around) = (at(0, stop.x), at(1, stop.y), 24.);
+        let [w, h] = self.size;
+        let inside = x > around && x < w - around && y > around && y < h - around;
+        let hidden = |b: &Box4| x + around > b[0] && x - around < b[2] && y + around > b[1] && y - around < b[3];
+        self.center = if inside && !self.controls.iter().any(hidden) { OVERVIEW } else { [stop.x, stop.y] };
     }
     /// Keep the point under the pointer where it is. Call `settle` when the
     /// gesture is over.
     pub fn scale_at(&mut self, factor: f64, x: f64, y: f64) {
-        self.moving = true;
+        (self.moving, self.fresh) = (true, false);
         let next = (self.zoom * factor).clamp(0.002, 0.38);
         let shift = 1. / self.zoom - 1. / next;
         self.center[0] += (x - self.size[0] / 2.) * shift;
@@ -293,14 +333,14 @@ impl Map {
         }
     }
     pub fn pan(&mut self, dx: f64, dy: f64) {
-        self.moving = true;
+        (self.moving, self.fresh) = (true, false);
         self.center[0] -= dx / self.zoom;
         self.center[1] -= dy / self.zoom;
         self.image = None;
     }
     /// Look at a place, in metres, with pixels per metre.
     pub fn look(&mut self, center: [f64; 2], zoom: f64) {
-        (self.center, self.zoom) = (center, zoom);
+        (self.center, self.zoom, self.fresh) = (center, zoom, false);
         self.image = None;
     }
     /// Show the whole route.
@@ -312,11 +352,12 @@ impl Map {
         }
         let (w, h) = (b[2] - b[0], b[3] - b[1]);
         self.center = [b[0] + w / 2., b[1] + h / 2.];
+        self.fresh = false;
         self.zoom = (self.size[0] * 0.8 / w).min(self.size[1] * 0.72 / h).min(0.18);
         self.image = None;
     }
     pub fn select(&mut self, catalog: &Catalog, pick: Pick, recenter: bool, player: Option<[f64; 2]>) {
-        (self.pick, self.player) = (pick, player);
+        (self.pick, self.player, self.fresh) = (pick, player, false);
         if recenter {
             let s = &catalog.routes[pick.route].stops[pick.stop];
             self.center = player.unwrap_or([s.x, s.y]);
@@ -499,7 +540,8 @@ impl Map {
         // The names of the last picture. When it only moves they fit again.
         let mut old = std::mem::take(&mut self.tags);
         let mut tags = HashMap::new();
-        for &Hit { route, stop: i, x, y } in &self.hits {
+        // All markers lie below the names, those of the chosen line on top.
+        for &Hit { route, x, y, .. } in self.hits.iter().rev() {
             let r = &catalog.routes[route];
             let (active, branch) = (route == chosen, related(route));
             circle(x, y, if active { 4.8 } else if branch { 3.8 } else { 2.8 });
@@ -508,6 +550,13 @@ impl Map {
             p.set_stroke_style(color(r));
             p.set_line_width(if active { 2.3 } else { 1.5 });
             p.stroke();
+        }
+        // Markers which only names of the chosen line and its branches may
+        // cover, if need be.
+        let others: Vec<[f64; 2]> = self.hits.iter().filter(|h| !related(h.route)).map(|h| [h.x, h.y]).collect();
+        for &Hit { route, stop: i, x, y } in &self.hits {
+            let r = &catalog.routes[route];
+            let (active, branch) = (route == chosen, related(route));
             if self.player.is_none() && active && i == self.pick.stop || z < 0.021 && !branch {
                 continue;
             }
@@ -515,13 +564,8 @@ impl Map {
             p.set_font(tag_font(if active { 2 } else { u8::from(branch) }));
             let width = p.measure_text(name).width;
             let places = [[x + 9., y - 9.], [x - 9. - width, y - 9.], [x - width / 2., y + 9.], [x - width / 2., y - 28.]];
-            for &[left, top] in &places[..if branch { 4 } else { 2 }] {
-                if left < 2. || top < 0. || left + width > w - 2. || top + 19. > h {
-                    continue;
-                }
-                if occupied.iter().any(|b| left < b[2] + 3. && left + width > b[0] - 3. && top < b[3] && top + 19. > b[1]) {
-                    continue;
-                }
+            let place = place(&places, width, [w, h], &occupied, &others, branch);
+            if let Some([left, top]) = place {
                 occupied.push([left, top, left + width, top + 19.]);
                 // Whole pixels, and what is left of the place between them.
                 let (left, top) = if rough { ((left * ratio).round() / ratio, (top * ratio).round() / ratio) } else { (left, top) };
@@ -533,7 +577,6 @@ impl Map {
                 let [w, h] = [tag.width() as f64, tag.height() as f64];
                 p.draw_image_sized(&tag, (dx - TAG) / ratio, (dy - TAG) / ratio, w / ratio, h / ratio);
                 tags.insert(key, tag);
-                break;
             }
         }
         self.tags = tags;

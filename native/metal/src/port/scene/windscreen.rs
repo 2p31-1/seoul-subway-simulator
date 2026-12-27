@@ -264,7 +264,9 @@ impl Arm {
 pub struct Arms(Vec<Arm>);
 impl Arms {
     pub fn new(pane: &Pane, body: &CoachGeometry) -> Self {
-        let mut arms: Vec<Arm> = body.wipers.iter().map(|part| Arm::new(pane, body, part)).collect();
+        // A car alone has another wiper on its far end, which is not on this glass.
+        let front = body.wipers.iter().filter(|part| part.blade[0][2] < 0.);
+        let mut arms: Vec<Arm> = front.map(|part| Arm::new(pane, body, part)).collect();
         // Two that would touch turn less.
         let clash = |arms: &[Arm]| {
             (0..=20).any(|i| {

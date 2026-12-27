@@ -96,11 +96,11 @@ pub struct Trains {
     version: u64,
 }
 impl Trains {
-    /// Starts with the booked train, or at a time.
-    pub fn new(pick: Pick, booking: Option<&Booking>, time: &str) -> Self {
+    /// Starts with the booked train, or at a time of a kind of day.
+    pub fn new(pick: Pick, booking: Option<&Booking>, holiday: bool, time: &str) -> Self {
         Self {
             pick,
-            holiday: booking.is_some_and(|b| b.holiday),
+            holiday: booking.map_or(holiday, |b| b.holiday),
             kind: Kind::All,
             time: booking.map_or_else(|| time.to_owned(), |b| clock(b.departure())[..5].to_owned()),
             day: None,

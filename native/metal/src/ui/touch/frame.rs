@@ -642,7 +642,8 @@ impl Build<'_> {
         };
         let mut lines: Vec<Vec<Vec<(Label, Color)>>> = vec![times.first.iter().map(part).collect(), times.second.iter().map(part).collect()];
         lines[0].extend(times.late.iter().map(|(words, how)| vec![(label(words, t), how.color())]));
-        let (left, most) = self.upper();
+        // The pad is laid out later and stays below these lines.
+        let (left, most) = self.beside(false);
         let (mut x, mut y, high) = (x, y, tall.max(14.4) + 2.);
         let mut fresh = false;
         for (i, line) in lines.into_iter().filter(|l| !l.is_empty()).enumerate() {
@@ -879,7 +880,7 @@ impl Build<'_> {
                 (Right, true) => ("ChevronRight", "오른쪽"),
                 (Up, _) => ("ChevronsUp", if view == View::Free { "점프" } else { "상승" }),
                 (Down, _) => ("ChevronsDown", "하강"),
-                (Crouch, _) => ("Minus", if glide { "계속 하강" } else { "웅크리기" }),
+                (Crouch, _) => ("Croucher", "웅크리기"),
                 (Run, _) => ("Runner", "뛰기"),
             };
             Some((Part::Fly(m), icon, name))
@@ -895,8 +896,9 @@ impl Build<'_> {
             _ if riding => vec![None, move_(Forward), None, move_(Left), move_(Back), move_(Right)],
             (false, false) => vec![move_(Up), move_(Forward), move_(Down), move_(Left), reset, move_(Right), None, move_(Back)],
             (false, true) => vec![move_(Up), move_(Forward), move_(Down), reset, move_(Left), move_(Back), move_(Right)],
+            // Another button goes down.
+            (true, false) if glide => vec![move_(Run), move_(Forward), None, move_(Left), None, move_(Right), None, move_(Back), reset],
             (true, false) => vec![move_(Run), move_(Forward), None, move_(Left), move_(Crouch), move_(Right), None, move_(Back), reset],
-            // Another button goes down as well.
             (true, true) if glide => vec![slower, move_(Forward), faster, move_(Run), move_(Left), move_(Back), move_(Right), reset],
             (true, true) => vec![move_(Run), move_(Forward), move_(Crouch), reset, move_(Left), move_(Back), move_(Right)],
         };
@@ -938,8 +940,19 @@ impl Build<'_> {
             let own = head > line;
             let now = label(&if own { format!("지금 {now} km/h") } else { format!("지금 {now}/{chosen} km/h") }, t);
             let far = x + now.width + 8.;
-            self.text(now, x, top, WHITE, true);
-            self.text(height, far, top, WHITE, true);
+            let both = Area::new(x, top, now.width + 8. + height.width, now.height);
+            if !own && taken.iter().any(|a| a.meets(both)) {
+                // The lowest screens have no room above the pad: one below the
+                // other beside the speed of the train, away from subtitles.
+                let at = |l: &Label| if self.scene.lefty { x1 - 100. - l.width } else { x0 + 100. };
+                let y = bottom + 10.;
+                let ((a, b), low) = ((at(&now), at(&height)), y + now.height);
+                self.text(now, a, y, WHITE, true);
+                self.text(height, b, low, WHITE, true);
+            } else {
+                self.text(now, x, top, WHITE, true);
+                self.text(height, far, top, WHITE, true);
+            }
             if own {
                 let row = Area::new(x, top + line, place.area.w.min(200.), 44.);
                 let chosen = label(&format!("{chosen} km/h"), Type::new(15., 700.).tabular());
@@ -1005,6 +1018,10 @@ impl Build<'_> {
         let seats = matches!(self.scene.view, View::Passenger | View::Window);
         let score = if self.scene.score { self.trip.results.last() } else { None };
         let mut keys = self.context();
+        // In the air subtitles need the room of the note on the smallest
+        // phones, where the button to close the doors tells the same.
+        let told = crowded && self.scene.view == View::Glide && self.trip.phase == Phase::Open && !keys.is_empty() && !r.alarm && !r.buzzing && r.risk <= 0.;
+        let pill = pill && !told;
 
         let pill_text = Type::new(12., if r.risk > 0. { 720. } else { 560. });
         let pill_text = label(&r.state, if r.buzzing { pill_text.tabular() } else { pill_text });
@@ -1523,7 +1540,11 @@ impl Build<'_> {
     fn upper(&self) -> (f32, f32) {
         let s = self.screen;
         let short = s.landscape() && s.height <= 500.;
-        let pad = short && (self.scene.view.flying() || self.scene.view.riding());
+        self.beside(short && (self.scene.view.flying() || self.scene.view.riding()))
+    }
+    /// The same beside the lever, and beside the pad if it is there.
+    fn beside(&self, pad: bool) -> (f32, f32) {
+        let s = self.screen;
         let rows = if s.landscape() { 1. } else { self.scene.branches.len() as f32 };
         let high = self.lever.area.y < self.top + 150. + 50. * rows;
         let lead = match (high && self.scene.lefty, pad) {

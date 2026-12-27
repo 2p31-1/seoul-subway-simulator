@@ -330,7 +330,8 @@ pub fn cab_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     // Lines 6 to 8 have a bright frame around the pane.
     let (rim, tone) = if matches!(&*f.code, "K6" | "K7" | "K8") { (RAIL, STEEL) } else { (RUBBER, rgb(0x23282b)) };
     m.ring(rim, tone, &trim, door, b + height, pane_width + 0.03, pane_height + 0.03, 0.07, 0.03);
-    m.ring(RUBBER, rgb(0x23282b), &at(inside), door, b + height, pane_width + 0.03, pane_height + 0.03, 0.07, 0.03);
+    // No glass hides the square opening on this side, so the corners are tighter.
+    m.ring(RUBBER, rgb(0x23282b), &at(inside), door, b + height, pane_width + 0.03, pane_height + 0.03, 0.04, 0.03);
     // The pane reaches under the rounded trim, so no corner is left open.
     let glass = at(-0.018);
     match wall.pane {

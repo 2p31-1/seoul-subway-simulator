@@ -374,10 +374,17 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
     } else {
         sticker(GLYPH, PLACARD.number, 0., 1.495, 0.593, 0.238);
         sticker(DARK_GLYPH, PLACARD.operator, 0., 1.011, 1.72, 0.254);
-        m.wiper(S(0.039)(0.047, 1.714), [S(0.058)(-0.272, 2.034), S(0.059)(-0.529, 2.648)], || {
-            m.rod(TRIM, rgb(0x222931), S(0.004)(0.047, 1.714), S(0.067)(0.047, 1.714), 0.051, 12., 0.051, true);
-            m.rod(TRIM, dark, S(0.039)(0.047, 1.714), S(0.058)(-0.291, 2.158), 0.024, 9., 0.024, true);
-            m.rod(RUBBER, dark, S(0.058)(-0.272, 2.034), S(0.059)(-0.529, 2.648), 0.021, 7., 0.021, true);
+        // Two thin arms side by side and a blade which stands almost upright.
+        // https://2427junction.com/61a-8y101.jpg
+        let arms = [[0.06, 1.714, -0.325, 2.25], [0.02, 1.69, -0.365, 2.226]].map(|[x, y, u, v]| [S(0.039)(x, y), S(0.06)(u, v)]);
+        let blade = [S(0.058)(-0.325, 1.874), S(0.059)(-0.37, 2.62)];
+        m.upright_wiper(&arms, blade, || {
+            m.rod(TRIM, rgb(0x222931), S(0.004)(0.04, 1.702), S(0.067)(0.04, 1.702), 0.051, 12., 0.051, true);
+            for [a, b] in arms {
+                m.rod(TRIM, dark, a, b, 0.012, 8., 0.012, true);
+            }
+            m.rod(TRIM, dark, arms[0][1], arms[1][1], 0.014, 8., 0.014, true);
+            m.rod(RUBBER, dark, blade[0], blade[1], 0.017, 7., 0.017, true);
         });
     }
     for d in SIDES {

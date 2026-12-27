@@ -14,7 +14,7 @@ use super::yongsan_north_yard::yongsan_north_pairs;
 use crate::seoul::map::l1::{open_roads, seen};
 use crate::seoul::map::walled_mains;
 use super::way::{far_siding_at, gap_at, is_tube, siding_at};
-use super::yeongdeungpo::yeongdeungpo_axis;
+use super::yeongdeungpo::{yeongdeungpo_axis, yeongdeungpo_layout};
 use super::yongsan_north_yard::yongsan_north_main;
 use super::yongsan_traffic::{YongsanTraffic, yongsan_cars, yongsan_traffic};
 use crate::course::{Course, Frame};
@@ -262,6 +262,15 @@ impl Roads {
             // The island lies between the two roads, on the left of the trains on either.
             return Some(-1.);
         }
+        let station = c.nearest(at);
+        if station.stop.code == "139" && c.line.code.starts_with("K1") {
+            // The islands lie between platforms 6 and 7 and between 8 and 9.
+            let own = self.axis(c, path, at)?;
+            let all = yeongdeungpo_layout(c, station, at);
+            let i = (5..9).find(|i| (all[*i] - own).abs() < 0.1)?;
+            let mate = all[if i % 2 == 1 { i + 1 } else { i - 1 }];
+            return Some(js::sign(mate - own) * c.layout_sign(at) * path.forward);
+        }
         let back = Path { calls: vec![], forward: -path.forward, ..path.clone() };
         let away = self.axis(c, path, at)? - self.axis(c, &back, at)?;
         (away.abs() > 1.).then(|| js::sign(away) * c.layout_sign(at) * path.forward)
@@ -385,6 +394,13 @@ impl IntercityTraffic {
     }
     pub fn trains(&self) -> &[Train] {
         &self.trains
+    }
+    /// The timetabled train and how far along the course its middle is.
+    pub fn run(&self, id: TrainId) -> Option<(&Path, f64)> {
+        let TrainId::Road(index) = id else { return None };
+        // `update` adds to both lists together. Only the flyover comes after.
+        let i = self.active.iter().position(|a| *a == id)?;
+        Some((self.paths.get(index)?, self.occupied.get(i)?.center))
     }
     pub fn paths(&self) -> &[Path] {
         &self.paths

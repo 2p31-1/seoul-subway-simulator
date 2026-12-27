@@ -18,7 +18,7 @@ static RAILWAY: LazyLock<Railway> = LazyLock::new(|| {
 /// 셋째 칸, 짧은 열차면 마지막 칸에 선 승객.
 fn look(s: &Simulation) -> Look {
     let cars = s.course.line.train.count as usize;
-    Look { view: View::Passenger, car: 2.min(cars - 1), sitting: false, at: None }
+    Look { view: View::Passenger, car: 2.min(cars - 1), sitting: false, at: None, cab: None }
 }
 const NOW: f64 = 1.76e12;
 

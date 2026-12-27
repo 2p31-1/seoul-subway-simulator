@@ -16,15 +16,37 @@ pub(super) struct Mouse {
     held: Vec<MouseButton>,
     /// The last click on the scene, for a second one.
     clicked: Option<(Instant, [f32; 2])>,
+    /// The pointer is not seen, so that nothing under it is meant.
+    blind: bool,
+    /// The view turns also without a button.
+    free: bool,
 }
+/// Outside of everything.
+const NOWHERE: [f32; 2] = [-1.; 2];
 impl Mouse {
     fn point(&self, phase: Phase) -> Event {
         let [x, y] = self.at;
         Event::Point { phase, id: 1, x, y, touch: false }
     }
     pub fn moved(&mut self, game: &mut Native, at: [f32; 2]) {
-        self.at = at;
-        game.event(self.point(Phase::Move));
+        let from = std::mem::replace(&mut self.at, at);
+        if !self.blind {
+            game.event(self.point(Phase::Move));
+        } else if self.free || !self.held.is_empty() {
+            game.turn([at[0] - from[0], at[1] - from[1]].map(f64::from));
+        }
+    }
+    /// The pointer is seen or not from now on, perhaps at another place.
+    /// `free`: its way turns the view.
+    pub fn seen(&mut self, game: &mut Native, seen: bool, free: bool, at: Option<[f32; 2]>) {
+        self.at = at.unwrap_or(self.at);
+        self.forget(game);
+        self.clicked = None;
+        (self.blind, self.free) = (!seen, free);
+        game.event(if seen { self.point(Phase::Move) } else { Event::Leave });
+    }
+    pub fn down(&self) -> bool {
+        !self.held.is_empty()
     }
     pub fn button(&mut self, game: &mut Native, button: MouseButton, down: bool) {
         let first = self.held.is_empty();
@@ -33,6 +55,12 @@ impl Mouse {
             self.held.push(button);
         }
         game.pressed = !self.held.is_empty();
+        if self.blind {
+            if button == MouseButton::Left && down && first {
+                self.twice(game);
+            }
+            return;
+        }
         match (button, down) {
             // Every button turns the view and moves the map, but only the
             // left one clicks.
@@ -44,10 +72,14 @@ impl Mouse {
         }
     }
     fn click(&mut self, game: &mut Native) {
-        let [x, y] = self.at;
         if game.event(self.point(Phase::Down)) {
             return;
         }
+        self.twice(game);
+    }
+    /// The second click on the scene faces ahead again.
+    fn twice(&mut self, game: &mut Native) {
+        let [x, y] = self.at;
         let near = |p: [f32; 2]| (p[0] - x).hypot(p[1] - y) < 4.;
         if self.clicked.take().is_some_and(|(at, p)| at.elapsed().as_millis() < 500 && near(p)) {
             game.reset_view();
@@ -60,6 +92,9 @@ impl Mouse {
         self.held.clear();
         game.pressed = false;
     }
+    fn aim(&self) -> [f32; 2] {
+        if self.blind { NOWHERE } else { self.at }
+    }
     pub fn wheel(&self, game: &mut Native, delta: MouseScrollDelta, scale: f64, shift: bool) {
         let [dx, dy] = match delta {
             MouseScrollDelta::LineDelta(x, y) => [x * NOTCH, y * NOTCH],
@@ -69,14 +104,14 @@ impl Mouse {
             }
         };
         // Down is positive in the interface and negative here.
-        game.wheel(self.at, [-dx, -dy], shift);
+        game.wheel(self.aim(), [-dx, -dy], shift);
     }
     /// Two fingers on the trackpad have grown apart by a share of their
     /// distance. Chrome makes 100 ln(scale) of it and calls it a wheel.
     pub fn pinch(&self, game: &mut Native, share: f64) {
         let scale = 1. + share;
         if scale > 0. {
-            game.pinch(self.at, (-100. * scale.ln()) as f32);
+            game.pinch(self.aim(), (-100. * scale.ln()) as f32);
         }
     }
 }

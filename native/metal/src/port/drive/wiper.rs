@@ -154,6 +154,35 @@ mod tests {
         assert_eq!((w.at(), w.moving()), (0., false));
     }
 
+    /// Whatever the switch was at and wherever the blades were, by hand or when
+    /// the rain stops: they end where they are parked, and stay there.
+    #[test]
+    fn they_never_stop_on_the_glass() {
+        for speed in [Speed::Pauses, Speed::Low, Speed::High] {
+            for frames in 1..240 {
+                for by_hand in [true, false] {
+                    let mut w = Wiper::default();
+                    if by_hand {
+                        w.set(speed);
+                    }
+                    let rain = if speed == Speed::High { 2. } else { 1. };
+                    (0..frames).for_each(|_| w.step(1. / 60., rain, true));
+                    if by_hand {
+                        w.set(Speed::Off);
+                    }
+                    let mut seconds = 0.;
+                    while w.moving() {
+                        w.step(1. / 60., 0., true);
+                        seconds += 1. / 60.;
+                        assert!(seconds < 1.6, "{speed:?} after {frames} frames");
+                    }
+                    (0..600).for_each(|_| w.step(1. / 60., 0., true));
+                    assert_eq!(w.at(), 0., "{speed:?} after {frames} frames");
+                }
+            }
+        }
+    }
+
     #[test]
     fn they_follow_the_rain_until_touched() {
         let mut w = Wiper::default();
