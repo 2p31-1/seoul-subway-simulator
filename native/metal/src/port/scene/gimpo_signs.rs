@@ -14,6 +14,7 @@ use super::stations::moving_stairs::facing;
 use crate::canvas::{Align, Baseline, Font, Pen, Stack, canvas_map, css};
 use crate::js;
 use crate::material::{Mat, mat};
+use crate::operators::{self, Operator};
 use std::sync::Arc;
 
 const SANS: Stack = &["sans-serif"];
@@ -145,7 +146,7 @@ fn draw_half(p: &Pen, w: f64, h: f64, half: Half) {
             row(330., low, hanam);
             exits(p, 1130., h);
             way_out(p, 1370., h);
-            badge(p, [1900., mid], 74., "#a5793f", "골드라인", WHITE_INK);
+            badge(p, [1900., mid], 74., "#a5793f", operators::badge(Operator::Gimpo), WHITE_INK);
             badge(p, [2060., mid], 74., GREEN, "서해선", WHITE_INK);
             arrow(p, [2210., mid], 68., 0., WHITE_INK);
         }
@@ -200,7 +201,7 @@ fn draw_half(p: &Pen, w: f64, h: f64, half: Half) {
             row(330., low, banghwa);
             bar(1130.);
             way_out(p, 1170., h);
-            badge(p, [1760., mid], 74., "#a5793f", "골드라인", WHITE_INK);
+            badge(p, [1760., mid], 74., "#a5793f", operators::badge(Operator::Gimpo), WHITE_INK);
             badge(p, [1930., mid], 74., GREEN, "서해선", WHITE_INK);
             arrow(p, [2160., mid], 74., 1., WHITE_INK);
         }
@@ -251,7 +252,7 @@ fn draw_sheet(p: &Pen, w: f64, h: f64, sheet: Sheet, b4: bool) {
         Sheet::Lines => {
             for (y, tall, color, name, rows) in [
                 (0., 268., "#33276e", "5", [("하남검단산 방면", false), ("방화 · 개화산 방면", true)]),
-                (268., 186., GOLD, "골드라인", [("김포 양촌 방면", true), ("", false)]),
+                (268., 186., GOLD, operators::badge(Operator::Gimpo), [("김포 양촌 방면", true), ("", false)]),
                 (454., 184., GREEN, "서해선", [("대곡 · 원시 방면", true), ("", false)]),
             ] {
                 rect(p, color, [0., y, w, tall]);
@@ -299,7 +300,7 @@ fn draw_sheet(p: &Pen, w: f64, h: f64, sheet: Sheet, b4: bool) {
             line(300.);
             stairs(p, [150., 346.], 32., true, WHITE_INK);
             left(p, "갈아타는 곳", [230., 338.], 42., 260., WHITE_INK);
-            for (y, color, name, way) in [(412., "#a5793f", "골드라인", "양촌 | 사우"), (484., GREEN, "서해선", "대곡 | 원시")] {
+            for (y, color, name, way) in [(412., "#a5793f", operators::badge(Operator::Gimpo), "양촌 | 사우"), (484., GREEN, "서해선", "대곡 | 원시")] {
                 badge(p, [150., y], 33., color, name, WHITE_INK);
                 left(p, way, [230., y], 34., 260., WHITE_INK);
             }

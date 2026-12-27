@@ -1608,6 +1608,7 @@ name = "seoul-metal"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "flate2",
  "image",
  "naga",
  "png",

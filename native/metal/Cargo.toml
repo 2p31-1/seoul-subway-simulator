@@ -37,5 +37,6 @@ wgpu = { version = "30", default-features = false, features = ["std", "parking_l
 winit = "0.30"
 
 [dev-dependencies]
+flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 naga = { version = "30", features = ["glsl-in", "wgsl-out", "termcolor"] }
