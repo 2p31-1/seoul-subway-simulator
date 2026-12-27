@@ -62,12 +62,20 @@ fn roads(c: &Course, built: &Stretch, d: f64) -> Vec<Road> {
         if x.abs() > NEAR + 5. {
             continue;
         }
-        let under = built.across(d, |m| m != Mat::CHROME && m != Mat::STEEL);
+        // 상판의 이음매에 걸린 단면은 빈 것으로 보인다. 앞뒤 60 cm까지 본다.
+        let under: Vec<_> = [0., -0.6, 0.6].iter().flat_map(|e| built.across(d + e, |m| m != Mat::CHROME && m != Mat::STEEL)).collect();
         let spans = |low: f64, high: f64| {
             under.iter().any(|[a, b]| a[0] <= x && b[0] >= x && (a[1] + b[1]) / 2. > y + low && (a[1] + b[1]) / 2. < y + high)
         };
         let p = c.place(d, x * c.layout_sign(d), 0.);
-        out.push(Road { at: [p.x, p.y + y, p.z], head: [p.dx, p.dz], d, x, bed: spans(-1., -0.2), deck: spans(-3., -1.) });
+        // 부채꼴로 갈라지는 구내의 선로는 열차의 선로와 나란하지 않다. 그 레일의 방향으로 옆 거리를 잰다.
+        let along = [1., -1.].into_iter().find_map(|e| {
+            let next = built.rails(d + e).into_iter().map(|q| q[0] - l[0]).filter(|x| x.abs() < 0.5).min_by(|a, b| a.abs().total_cmp(&b.abs()))?;
+            let q = c.place(d + e, (x + next) * c.layout_sign(d + e), 0.);
+            let long = (q.x - p.x).hypot(q.z - p.z);
+            Some([(q.x - p.x) / long, (q.z - p.z) / long])
+        });
+        out.push(Road { at: [p.x, p.y + y, p.z], head: along.unwrap_or([p.dx, p.dz]), d, x, bed: spans(-1., -0.2), deck: spans(-3., -1.) });
     }
     out
 }
