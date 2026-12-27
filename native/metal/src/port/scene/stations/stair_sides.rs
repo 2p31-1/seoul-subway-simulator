@@ -31,7 +31,7 @@ enum Figure {
 const COURSES: [[f64; 2]; 2] = [[0.95, 1.25], [1.75, 2.05]];
 fn side(route: &str, id: &str) -> Option<Side> {
     let (skin, color, base, strip) = match station_key(route, id) {
-        ("K3", "320") => (Skin::Square, 0x9c5530, 0x2c2624, None),
+        ("K3", "320") => (Skin::Upright, 0x8c6748, 0x2c2624, None),
         ("K3", "323") => (Skin::Upright, 0xe0d5b4, 0x3a3230, Some(0xcf8a52)),
         ("K3", "324") => (Skin::Upright, 0xd9cfb6, 0x231f20, None),
         ("K3", "327") => (Skin::Panel, 0x77756d, 0x3b3a38, None),
