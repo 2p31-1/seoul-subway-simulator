@@ -180,6 +180,12 @@ impl Stretch {
     }
     /// The middle and top of every rail head, also of roads on another level.
     pub(super) fn rails(&self, d: f64) -> Vec<[f64; 2]> {
+        let mut out = self.rail_heads(d);
+        out.retain(|r| r[1] - r[0] < 0.12);
+        out.iter().map(|r| [(r[0] + r[1]) / 2., r[2]]).collect()
+    }
+    /// 레일 머리의 왼쪽과 오른쪽 끝, 윗면의 높이. 분기기의 텅레일처럼 맞닿은 레일은 하나로 넓게 나온다.
+    pub(super) fn rail_heads(&self, d: f64) -> Vec<[f64; 3]> {
         let mut cuts = self.across(d, |m| m == Mat::CHROME);
         cuts.sort_by(|a, b| a[0][0].total_cmp(&b[0][0]));
         let mut out: Vec<[f64; 3]> = vec![];
@@ -191,8 +197,7 @@ impl Stretch {
                 _ => out.push([a[0], b[0], top]),
             }
         }
-        out.retain(|r| r[1] - r[0] < 0.12);
-        out.iter().map(|r| [(r[0] + r[1]) / 2., r[2]]).collect()
+        out
     }
 }
 pub fn extent(at: &[[f64; 3]], k: usize) -> (f64, f64) {

@@ -54,17 +54,39 @@ fn reach(c: &Course) -> [f64; 2] {
 }
 fn roads(c: &Course, built: &Stretch, d: f64) -> Vec<Road> {
     let gauge = c.line.train.gauge + 0.067;
-    let rails = built.rails(d);
+    // 분기기에서는 두 선로의 레일이 20 m 넘게 맞닿아 하나로 넓게 나온다(영등포 +671~695 m). 가운데 대신 왼쪽 끝끼리,
+    // 오른쪽 끝끼리 재면 두 선로가 저마다 궤간을 지킨다. 맞닿은 레일이 낀 쌍만 그렇게 잰다.
+    const HEAD: f64 = 0.067;
+    const TOUCHING: f64 = 0.4;
+    let edges = |d: f64, k: usize| -> Vec<([f64; 2], bool)> {
+        let heads = built.rail_heads(d).into_iter().map(|h| (h, h[1] - h[0]));
+        heads.filter(|(_, wide)| *wide < TOUCHING).map(|(h, wide)| ([h[k] + [HEAD, -HEAD][k] / 2., h[2]], wide >= 0.12)).collect()
+    };
+    let plain = |d: f64| -> Vec<([f64; 2], bool)> { built.rails(d).into_iter().map(|r| (r, false)).collect() };
+    let mut pairs: Vec<([f64; 2], [f64; 2], f64)> = vec![];
+    for by in 0..3 {
+        let at = |d: f64| if by == 0 { plain(d) } else { edges(d, by - 1) };
+        let rails = at(d);
+        if by > 0 && !rails.iter().any(|(_, touching)| *touching) {
+            continue;
+        }
+        let near = [0.4, -0.4].map(|e| (e, at(d + e)));
+        for (i, (l, one)) in rails.iter().enumerate() {
+            // 부채꼴로 갈라지는 구내의 선로는 열차의 선로와 나란하지 않다. 0.4 m 앞이나 뒤의 같은 레일로 기울기를 잰다.
+            // 구로 남쪽에서 경인선과 경부선은 37도까지 엇갈린다.
+            let lean = near.iter().find_map(|(e, near)| {
+                let near = near.iter().filter(|(q, _)| (q[1] - l[1]).abs() < 0.2).map(|(q, _)| q[0] - l[0]).filter(|x| x.abs() < 0.5);
+                near.min_by(|a, b| a.abs().total_cmp(&b.abs())).map(|x| x / e)
+            });
+            let lean = lean.unwrap_or(0.);
+            let found = rails[i + 1..].iter().find(|(r, other)| {
+                (by == 0 || *one || *other) && ((r[0] - l[0]) / 1f64.hypot(lean) - gauge).abs() < 0.05 && (r[1] - l[1]).abs() < 0.34
+            });
+            pairs.extend(found.map(|(r, _)| (*l, *r, lean)));
+        }
+    }
     let mut out: Vec<Road> = vec![];
-    for (i, l) in rails.iter().enumerate() {
-        // 부채꼴로 갈라지는 구내의 선로는 열차의 선로와 나란하지 않다. 0.4 m 앞이나 뒤의 같은 레일로 기울기를 잰다.
-        // 구로 남쪽에서 경인선과 경부선은 37도까지 엇갈린다.
-        let lean = [0.4, -0.4].into_iter().find_map(|e| {
-            let near = built.rails(d + e).into_iter().filter(|q| (q[1] - l[1]).abs() < 0.2).map(|q| q[0] - l[0]).filter(|x| x.abs() < 0.5);
-            near.min_by(|a, b| a.abs().total_cmp(&b.abs())).map(|x| x / e)
-        });
-        let lean = lean.unwrap_or(0.);
-        let Some(r) = rails[i + 1..].iter().find(|r| ((r[0] - l[0]) / 1f64.hypot(lean) - gauge).abs() < 0.05 && (r[1] - l[1]).abs() < 0.34) else { continue };
+    for (l, r, lean) in pairs {
         let (x, y) = ((l[0] + r[0]) / 2., (l[1] + r[1]) / 2.);
         if x.abs() > NEAR + 5. {
             continue;
