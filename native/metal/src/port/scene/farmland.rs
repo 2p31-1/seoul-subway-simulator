@@ -303,12 +303,45 @@ static PAINTS: LazyLock<Paints> = LazyLock::new(|| Paints {
     bow: color(0x808a80),
 });
 
+struct Covering {
+    skin: Arc<Geometry>,
+    ends: Arc<Geometry>,
+    tints: [[Color; 2]; 3],
+}
+
+// 골조에도 쓰는 원본은 그대로 두고 피복의 양 끝과 둘레만 재질 그룹대로 나눈다.
+// 원래 정점과 법선을 옮겨 쓰므로 덧장이 없고 경사진 밭에서도 아치가 맞닿는다.
+static COVERING: LazyLock<Covering> = LazyLock::new(|| {
+    let shed = &SHAPES.shed;
+    let part = |group: Group| {
+        let vertices = shed.vertices[group.start..group.start + group.count].to_vec();
+        Arc::new(Geometry { vertices, has: shed.has, ..Geometry::default() }.bound())
+    };
+    Covering {
+        ends: part(shed.groups[0]),
+        skin: part(shed.groups[1]),
+        // 곡산(2014)의 은회색 지붕과 어두운 끝, 대곡(2022)의 밝고 짙은 지붕 열.
+        // 원경이라 피복별 색과 차광 정도는 추정이다. 각 쌍은 둘레, 끝면 순서다.
+        tints: [
+            [color(0x475460), color(0x2f373d)],
+            [color(0x98a6af), color(0x424e55)],
+            [color(0xd5d9d9), color(0x656e71)],
+        ],
+    }
+});
+
 fn hoop_houses(b: &Batch, farm: &Farm) {
     let (c, s) = (FIELD_COS, FIELD_SIN);
     let &Farm { x, z, y, length, rows, pitch, style } = farm;
     let direction = *Quaternion::default().set_from_euler(Euler::ordered(-atan(pitch), atan2(s, c), 0., Order::YXZ));
     let paints = &*PAINTS;
-    let film = paints.films[if style < 0.18 { 0 } else if style < 0.55 { 1 } else { 2 }];
+    let film = if style < 0.18 {
+        0
+    } else if style < 0.55 {
+        1
+    } else {
+        2
+    };
     for k in 0..rows {
         let offset = (k as f64 - (rows - 1) as f64 * 0.5) * 8.7;
         let add = |shape: &Arc<Geometry>, key: Mat, [a, d, h]: [f64; 3], [w, t, l]: [f64; 3], color: Color| {
@@ -321,7 +354,13 @@ fn hoop_houses(b: &Batch, farm: &Farm) {
         };
         let shed = |at, size, color| add(&SHAPES.shed, Mat::PAINT, at, size, color);
         let beam = |at, size, color| add(&UNITS.unit_box, Mat::BASE, at, size, color);
-        shed([0., 0., 0.], [1., 1., length], film);
+        if crate::material::WEB_LOOK {
+            shed([0., 0., 0.], [1., 1., length], paints.films[film]);
+        } else {
+            let [skin, ends] = COVERING.tints[film];
+            add(&COVERING.skin, Mat::PAINT, [0.; 3], [1., 1., length], skin);
+            add(&COVERING.ends, Mat::PAINT, [0.; 3], [1., 1., length], ends);
+        }
         for sign in [-1., 1.] {
             beam([3.25 * sign, 0., 0.94], [0.12, 0.28, length + 0.23], paints.rail);
             beam([3.24 * sign, 0., 0.14], [0.19, 0.65, length + 0.12], paints.sill);
@@ -331,6 +370,24 @@ fn hoop_houses(b: &Batch, farm: &Farm) {
         for d in upto(1., length, 3.3) {
             shed([0., d - length * 0.5, 0.], [1.025, 1.015, 0.078], paints.bow);
         }
+    }
+}
+
+#[test]
+fn hoop_cover_keeps_the_closed_extrusion() {
+    let (whole, skin, ends) = (&SHAPES.shed, &COVERING.skin, &COVERING.ends);
+    assert!(whole.indices.is_empty());
+    assert_eq!((skin.vertices.len(), ends.vertices.len()), (72, 60));
+    assert_eq!(skin.has, whole.has);
+    assert_eq!(ends.has, whole.has);
+    assert!(ends.vertices.iter().chain(&skin.vertices).eq(&whole.vertices));
+    for sign in [-1., 1.] {
+        let face = ends.vertices.iter().filter(|v| v.position[2] == sign * 0.5);
+        assert_eq!(face.filter(|v| v.normal[2] == sign).count(), 30);
+    }
+    assert!(skin.vertices.iter().all(|v| v.normal[2] == 0.));
+    for [film, end] in COVERING.tints {
+        assert!(film.r > end.r && film.g > end.g && film.b > end.b);
     }
 }
 
