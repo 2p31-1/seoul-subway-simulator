@@ -18,6 +18,7 @@ pub mod memo;
 pub mod model;
 pub mod operators;
 pub mod polish;
+pub(crate) mod samples;
 pub mod scene;
 pub mod seoul;
 pub mod session;

@@ -1510,7 +1510,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         (distances[crossing] + distances[crossing.wrapping_add_signed(dir as isize)]) / 2.
     });
     Track {
-        path,
+        path: path.into(),
         stops,
         zones,
         profile,
