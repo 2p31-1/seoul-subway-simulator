@@ -1400,7 +1400,10 @@ pub fn platform_pair(c: &Course, st: &Platform) -> [Option<u32>; 2] {
         return [None, None];
     }
     let own: Option<u32> = st.platform.as_deref().and_then(|n| n.parse().ok());
-    let other = platform_number(&c.line.code, &st.stop.code, c.dir < 0.).or(match own {
+    // Beside the pair of the expresses the table of the line gives the local one.
+    let express = matches!(own, Some(1 | 2)) && c.line.code == "K1" && matches!(&*st.stop.code, "137" | "138");
+    let listed = platform_number(&c.line.code, &st.stop.code, c.dir < 0.).filter(|_| !express);
+    let other = listed.or(if express { own.map(|n| 3 - n) } else { None }).or(match own {
         Some(n @ 1..=4) if st.layout.as_deref() == Some("twin") => Some(5 - n),
         Some(n @ 1..=2) if st.siding.is_none() => Some(3 - n),
         _ => None,
