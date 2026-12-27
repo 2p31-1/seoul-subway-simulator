@@ -178,13 +178,18 @@ fn sheets(c: &Course, st: &Platform, &Apron { left, right, .. }: &Apron) -> Opti
         ("K9", "901") => Some([mid - 4.84, mid + 4.84]),
         ("Ka", "I111") => past(0.1),
         ("Ki", "S11" | "S12") => past(0.35),
+        // Open over the outer roads only (30131).
+        ("Kd", "K262") => {
+            let axis = gap_at(c, st.d) / 2.;
+            Some(if mid < axis { [left - 0.4, axis] } else { [axis, right + 0.4] })
+        }
         ("Kd", "K264") => past(0.86),
         ("Kc", "K111" | "K112") | ("Kh", "K412" | "K413") => past(0.61),
         ("K2" | "K2S", "211-1" | "211-2")
         | ("K3", "319")
         | ("K4", "446" | "447" | "449" | "453" | "454" | "456")
         | ("Kd", "K259")
-        | ("Kf" | "KfG", "P122" | "P129") => past(0.34),
+        | ("Kf" | "KfG", "P129") => past(0.34),
         _ => None,
     }
 }

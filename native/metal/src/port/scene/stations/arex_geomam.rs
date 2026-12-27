@@ -118,10 +118,10 @@ pub fn geomam_roof(s: &Shed) {
         for i in js::range(0., bays) {
             let d = a + (i + 0.5) * step;
             let stair = js::abs(d - st.d) < 8.6;
-            for &k in if stair { &[-1.42, 1.42][..] } else { &[0.] } {
+            for &k in if stair && WEB_LOOK { &[-1.42, 1.42][..] } else { &[0.] } {
                 post(b, d, m + k, f, tray + 0.05, 0.2, 0xe4e4e0, 0x8d9091, 0.1);
             }
-            if stair {
+            if stair && WEB_LOOK {
                 b.box_(Mat::PAINT, d, m, tray + 0.12, 3.3, 0.22, 0.24, PALE);
             }
             // Branches spread from the head of the column to the ribs.

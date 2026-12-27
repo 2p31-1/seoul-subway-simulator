@@ -1,7 +1,7 @@
 //! src/scene/stations/escalators.ts
 use crate::js;
-use crate::material::Mat;
-use super::moving_stairs::{Climb, Side};
+use crate::material::{Mat, WEB_LOOK};
+use super::moving_stairs::{Climb, Rig, Side};
 use crate::scene::geometry::*;
 
 /// Platforms of the Gyeongui and Jungang lines whose way up is a pair of
@@ -13,9 +13,46 @@ pub fn escalator_pair(line: &str, code: &str) -> Option<Side> {
         "K323" | "K117" => Side::Steel(0x6d7376),
         "K329" => Side::Tint(0x3f7a66),
         "K116" => Side::Steel(0x7f8587),
+        // Yeongjong, with clear panes (6709, 6711, 6807).
+        "A072" if !WEB_LOOK => Side::Glass(0xc4d8d6),
+        // Songdo, between two of the mauve columns (19384).
+        "K267" if !WEB_LOOK => Side::Glass(0xa9c4c0),
+        // Seodongtan (#803). The make of the sides is an estimate.
+        "P157-1" if !WEB_LOOK => Side::Glass(0x9fb3b5),
         _ => return None,
     };
-    (matches!(line, "Kc" | "KcS") || code == "K117" && line.starts_with("Kf")).then_some(side)
+    (matches!(line, "Kc" | "KcS") || code == "A072" && line == "Ke" || code == "K267" && line == "Kd" || code == "K117" && line.starts_with("Kf") || code == "P157-1" && line.starts_with("K1")).then_some(side)
+}
+
+/// Middle of the escalators of Cheongna from that of the steps between them, and the outer
+/// edge of their sides, which stays clear of the columns.
+const FLANK: f64 = 1.66;
+const FLANK_EDGE: f64 = FLANK + 0.47;
+/// Cheongna: an escalator on either side of the steps, between the two rows of columns
+/// (18825). Green panes stand on a panelled skirt that reaches the floor (27413, 46913,
+/// 46914). Widths are estimates.
+pub fn flanks(b: &Batch, x: f64, f: f64, base: f64, top: f64, climb: f64) {
+    let run = 14.4;
+    let n = js::ceil((top - f) / 0.2);
+    let pitch = run / n;
+    let lane = Climb { b, d: base, way: climb, f, steps: n, run: pitch, rise: (top - f) / n, drift: 0., crest: false };
+    for k in [-1., 1.] {
+        let q = x + k * FLANK;
+        for j in js::range(0., n) {
+            // Wide enough to be read as a way out (register_exits).
+            let h = (j + 1.) * (top - f) / n;
+            b.box_(Mat::RUBBER, base + climb * (j + 0.5) * pitch, q, f + h - 0.105, 1., 0.2, pitch + 0.006, 0x1f2325);
+        }
+        lane.treads(q, 0.78);
+        lane.plate(q, 0.8);
+        for o in [-0.47, 0.47] {
+            lane.side(q + o, Side::Tint(0x2f7a62));
+        }
+        b.box_(Mat::STEEL, base + climb * (run - 0.2), q, top - 0.05, 1., 0.112, 0.44, 0x8f9494);
+        b.box_(Mat::BUMPS, base - climb * 1.1, q, f + 0.011, 0.9, 0.024, 0.33, WHITE);
+        let at = |t: f64, u: f64, h: f64| b.coord(base + climb * t, x + u, h);
+        Rig { b, at: &at }.faces(Mat::BASE, &[[0., f, f + 0.12], [run, f, top - 0.1]], k * FLANK_EDGE, 0.03, 0xd9dcda);
+    }
 }
 
 /// Two escalators side by side in the place of the steps. `side` is the make

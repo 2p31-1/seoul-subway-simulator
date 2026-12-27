@@ -43,7 +43,8 @@ pub fn plan_uline_hall(c: &Course, st: &Platform, aprons: &[Apron], f: f64) -> O
     }
     let head = if way > 0. { st.d - 7. } else { foot - 14. };
     let across = |x: f64| if way > 0. { x } else { left + right - x };
-    let flight = |p: &Apron| Flight { d: head, x: across(well_centre(c, st, p.left, p.right)), width: WIDE, low: 0., count: 0. };
+    let wide = uline_ways::belt_well(st).map_or(WIDE, |half| 2. * half + 0.14);
+    let flight = |p: &Apron| Flight { d: head, x: across(well_centre(c, st, p.left, p.right)), width: wide, low: 0., count: 0. };
     let hall = Hall {
         y: f - UNDERPASS_DROP,
         a,

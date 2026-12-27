@@ -55,14 +55,14 @@ use crate::scene::concourse::{self, DOOR_HEAD, door_span};
 use crate::scene::gaehwa;
 use crate::scene::geometry::*;
 use crate::scene::open_concrete;
-use crate::scene::open_station::{Apron, catenary_beside, lay_deck, overpass, stairs, unlisted, window_wall};
+use crate::scene::open_station::{Apron, catenary_beside, lay_deck, overpass, stairs, unlisted, well_centre, window_wall};
 use crate::scene::other_lines::stop_level;
 use crate::scene::platform_access::{below_concourse, boarded, served};
-use crate::scene::platform_details::platform_details;
+use crate::scene::platform_details::{PlatformDetails, platform_details};
 use crate::scene::platform_finish::{self, ROOF_DECK};
 use crate::scene::signs::Signs;
 use crate::scene::split_side::closed_face;
-use crate::scene::station_survey::{Lights, station_survey};
+use crate::scene::station_survey::{Lights, Survey, station_survey};
 use crate::scene::turnout::platform_end;
 use crate::scene::verge::verge_land;
 use crate::scene::way::{gap_at, siding_at};
@@ -88,8 +88,23 @@ struct Look {
 }
 fn look(route: &str, id: &str, dir: f64, beam: Option<u32>) -> Look {
     let (common, own) = (station_survey(route, id), platform_details(route, id, dir));
+    if id == "P167" && !WEB_LOOK {
+        // Pale violet with a darker foot up to the arms of a person (#33433, #5971, #5963).
+        let same = look_of(id, &common, &own, beam);
+        return Look { post: Some(0x9b93d6), base: Some(0x5f57b8), base_height: Some(1.2), ..same };
+    }
+    look_of(id, &common, &own, beam)
+}
+fn look_of(id: &str, common: &Survey, own: &PlatformDetails, beam: Option<u32>) -> Look {
     Look {
-        round: own.round.or(common.round) == Some(true),
+        round: match id {
+            // Round at Jiksan (#33433, #5971) and Tangjeong (#45430), steel boxes at Asan (#33426).
+            "P167" | "P173" if !WEB_LOOK => true,
+            "P172" if !WEB_LOOK => false,
+            // Green H-shaped steel at Hoeryong, a pipe in its hollow (#46618, #542).
+            "111" if !WEB_LOOK => false,
+            _ => own.round.or(common.round) == Some(true),
+        },
         lit_strips: own.lights.or(common.lights) == Some(Lights::Line),
         post: own.post_color.or(beam).or(common.post_color),
         base: own.base.or(common.base),
@@ -750,6 +765,8 @@ fn girth(code: &str) -> Option<f64> {
         "108" => 0.36,
         "113" => 0.32,
         "134" => 0.3,
+        // Beside a name plate and a bench (#33433, #5963).
+        "P167" if !WEB_LOOK => 0.21,
         _ => return None,
     })
 }
@@ -799,7 +816,7 @@ fn well_tiles(code: &str) -> Option<u32> {
 fn flanged(code: &str) -> bool {
     matches!(
         code,
-        "117"
+        "111" | "117"
             | "119"
             | "145"
             | "146"
@@ -924,6 +941,23 @@ fn post(b: &Batch, d: f64, x: f64, f: f64, top: f64, look: &Look, labels: &Signs
         return;
     }
     post_names(b, d, x, f, r, labels, flat);
+}
+/// The roof of Yangju spans both roads from wall to wall. In the middle of the platform
+/// stand white masts for lamps and loudspeakers that end well below it (#30097). The sizes
+/// are estimates, read against the screen doors.
+fn mast(b: &Batch, d: f64, x: f64, f: f64) {
+    const PALE: u32 = 0xe4e6e6;
+    b.box_(Mat::PAINT, d, x, f + 0.95, 0.24, 1.9, 0.2, PALE);
+    for k in [-1., 1.] {
+        b.box_(Mat::PAINT, d, x + k * 0.1, f + 2.9, 0.05, 2., 0.07, PALE);
+    }
+    for h in [2.5, 3.2] {
+        b.box_(Mat::PAINT, d, x, f + h, 0.2, 0.05, 0.06, PALE);
+    }
+    b.box_(Mat::PAINT, d, x, f + 3.62, 0.62, 0.07, 0.09, PALE);
+    b.box_(Mat::PAINT, d, x, f + 3.93, 0.26, 0.2, 0.14, PALE);
+    b.box_(Mat::BASE, d, x - 0.17, f + 2.62, 0.16, 0.3, 0.2, 0xc9cbcb);
+    b.face(Mat::SHADOW, d, x, f + 0.036, 0.9, 1., 0., 0xffffff, -HALF);
 }
 /// Jiksan (#18860): the column with the stop buttons has no name plates.
 fn names_later(code: &str) -> bool {
@@ -2091,6 +2125,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         holes.push([st.d - 6., st.d + 11.]);
     }
     let below = hall.is_none() || under;
+    // Half the opening for a pair of escalators, and what stands clear of it on either side.
+    let belts = super::arex_belts::belts(c, st).map(|belts| belts.half);
+    let beside = belts.map_or(1.52, |half| half + 0.36);
     // Observations of one side stay on that side when the course reverses.
     let split = match st.layout.as_deref() {
         _ if st.siding.as_deref() == Some("outer") => true,
@@ -2128,6 +2165,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let double = shape.rows == 2 && !(w < 7.2 && (id == "138" || w < 4.5));
         let r = if single {
             0.2
+        } else if id == "P169" && !WEB_LOOK {
+            // About a metre from the edges (#52847, #27942).
+            w / 2. - 1.15
         } else if double {
             js::min(2.1, w / 2. - 1.62)
         } else {
@@ -2183,19 +2223,28 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             hall_stairs(b, x, f, d, s, if long { 1. - OPEN } else { 0.3 }, labels, look.beam.unwrap_or(0x5c7f78));
         }
         if below {
+            let x = if WEB_LOOK { x } else { well_centre(c, st, left, right) };
             stairs(b, st, x, f, labels, false, VALLEY + 0.4, st.d);
+            if id == "P157-1" && !WEB_LOOK {
+                // The pair stands between white walls that reach the roof (#803).
+                let run = [st.d - 7.2, st.d + 7.6];
+                for s in [-1., 1.] {
+                    b.box_(Mat::BASE, (run[0] + run[1]) / 2., x + s * 1.25, (f + VALLEY) / 2., 0.1, VALLEY - f, run[1] - run[0], 0xe3e2dc);
+                    b.box_(Mat::BASE, (run[0] + run[1]) / 2., x + s * 1.3, f + 0.1, 0.03, 0.2, run[1] - run[0], 0x77797a);
+                }
+            }
             if let Some(tiles) = well_tiles(id) {
                 let square = platform_finish::Wall::Square;
                 for s in [-1., 1.] {
-                    let faces = [(1.045, f - 5.9), (1.222, f)];
+                    let (faces, high) = belts.map_or(([(1.045, f - 5.9), (1.222, f)], 1.04), |half| ([(half - 0.035, f - 5.9), (half + 0.125, f)], 1.09));
                     for (o, low) in faces.into_iter().take(if id == "147" { 1 } else { 2 }) {
-                        let side = [P(x + s * o, low), P(x + s * o, f + 1.04)];
+                        let side = [P(x + s * o, low), P(x + s * o, f + high)];
                         b.sweep(square.material(), st.d - 7., st.d + 7., &side, tiles, square.pitch(), 3.5);
                     }
                 }
             }
             // Sosa (#274): pale granite outside and on top, pink tiles only inside.
-            if id == "147" {
+            if id == "147" && belts.is_none() {
                 let stone = 0xb9b6af;
                 let granite = platform_finish::Wall::Granite;
                 for s in [-1., 1.] {
@@ -2205,7 +2254,13 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 b.box_(granite.material(), st.d + 7.13, x, f + 0.525, 2.45, 1.05, 0.14, stone);
             }
             // Tiled parapet around the opening, Bupyeong and Juan photographs.
-            if under {
+            if id == "108" && !WEB_LOOK {
+                // Green panes under the steel rails (#29673, #20624).
+                for s in [-1., 1.] {
+                    b.box_(Mat::GLASS, st.d, x + s * 1.15, f + 0.66, 0.02, 0.62, 14., 0x5fa79b);
+                }
+                b.box_(Mat::GLASS, st.d + 7.08, x, f + 0.66, 2.2, 0.62, 0.02, 0x5fa79b);
+            } else if under && belts.is_none() {
                 for s in [-1., 1.] {
                     b.box_(Mat::BASE, st.d, x + s * 1.15, f + 0.52, 0.13, 1.04, 14.1, look.tile.unwrap_or(0xc6c4bb));
                 }
@@ -2215,7 +2270,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             flights.iter().any(|&(p, s)| {
                 let [from, to] = span(p, p - s * (FLIGHT + 1.4));
                 d > from - m && d < to + m
-            }) || below && js::abs(d - st.d) < if bridge { 11. } else { 7.6 } + m
+            }) || below && js::abs(d - st.d) < if bridge { 11. } else if belts.is_some() { 9.5 } else { 7.6 } + m
         };
         let beam = look.beam.unwrap_or(0xa9b1ac);
         let mut posts = Columns::new(b, id, st.d);
@@ -2237,7 +2292,12 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     let j = (1..RIB.len()).find(|&j| RIB[j][0] >= u).expect("a post under the barrel");
                     let ([p, y], [q, h]) = (RIB[j - 1], RIB[j]);
                     let top = y + (h - y) * ((u - p) / (q - p)) - 0.2;
-                    for o in if stair { &[-1.52, 1.52][..] } else { &[0.] } {
+                    if id == "107" && !stair && !WEB_LOOK {
+                        mast(b, d, x, f);
+                        posts.add(Column { d, x, r: 0.2, floor: f });
+                        continue;
+                    }
+                    for o in if stair { &[-beside, beside][..] } else { &[0.] } {
                         post(b, d, x + o, f, top, &look, labels, flat, false);
                     }
                     if !stair {
@@ -2248,6 +2308,14 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 if whole {
                     let u = x + if x < gap_at(c, st.d) / 2. { -1. } else { 1. }
                         * wall_posts(id).map_or(if stair { w / 2. - 0.7 } else { 0. }, |inset| w / 2. - inset);
+                    let u = match id {
+                        // One row along the whole platform, on the near side of the stairs
+                        // (#29673, #20624).
+                        "108" if !WEB_LOOK => x - outer * 0.36,
+                        // The same beside the escalators (#29637).
+                        "P172" if !WEB_LOOK => x,
+                        _ => u,
+                    };
                     post(b, d, u, f, shed::levels(id)[0] + 0.5, &look, labels, flat, false);
                     if !stair {
                         posts.add(Column { d, x: u, r: 0.2, floor: f });
@@ -2263,6 +2331,15 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                         }
                     } else {
                         let u = x + outer * (w / 2. - 0.93);
+                        if stair && belts.is_some() {
+                            // One post on either side of the opening, the outer one by the
+                            // wall (#7491, #45431).
+                            let inner = well_centre(c, st, left, right) - outer * beside;
+                            let rise = (LEAN_EDGE - LEAN_WALL) * js::abs(x + outer * w / 2. - inner) / w;
+                            post(b, d, inner, f, LEAN_WALL + rise - 0.2, &look, labels, flat, false);
+                            post(b, d, x + outer * (w / 2. - 0.36), f, LEAN_WALL - 0.2, &look, labels, flat, false);
+                            continue;
+                        }
                         post(b, d, u, f, LEAN_WALL - 0.2, &look, labels, flat, false);
                         if !stair {
                             posts.add(Column { d, x: u, r: 0.2, floor: f });
@@ -2274,12 +2351,12 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     splayed(b, d, x, f, section.height(1.72), &look);
                     continue;
                 }
-                let wing = if single && stair { section.height(1.52) - 0.16 } else { VALLEY - 0.32 };
+                let wing = if single && stair { section.height(beside) - 0.16 } else { VALLEY - 0.32 };
                 // Beside a flight the single row gives way to a pair of posts.
                 let rows: &[f64] = if double {
                     &[-r, r]
                 } else if stair {
-                    &[-1.52, 1.52]
+                    &[-beside, beside]
                 } else {
                     &[0.]
                 };
@@ -2395,7 +2472,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             [from, to, 3.2]
         }));
         if below {
-            let half = if bridge { 11. } else { 7.6 };
+            let half = if bridge { 11. } else if belts.is_some() { 9.5 } else { 7.6 };
             bars.push([st.d - half, st.d + half, 3.2]);
         }
         bars.extend(sold.map(|i| seats::row_bar(route, id, at(i), 0.93)));

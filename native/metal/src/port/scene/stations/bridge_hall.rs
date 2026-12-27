@@ -35,9 +35,9 @@ fn built(c: &Course, st: &Platform) -> bool {
         // The Seohae line shares the four buildings from Ilsan to Goksan and has
         // its own at Daegok and Neunggok.
         "Ki" => matches!(id, "S07" | "S08" | "S09" | "S10" | "S11" | "S12"),
-        "K4" | "K4S" => matches!(id, "445" | "453" | "456"),
+        "K4" | "K4S" => matches!(id, "445" | "453" | "456") || !WEB_LOOK && id == "454",
         line if line.starts_with("Kf") => matches!(id, "P126" | "P140" | "K117" | "K118") || WEB_LOOK && id == "P122",
-        line if line.starts_with("Kd") => matches!(id, "K255" | "K258"),
+        line if line.starts_with("Kd") => matches!(id, "K255" | "K258") || !WEB_LOOK && id == "K256",
         _ => false,
     }
 }
@@ -208,7 +208,8 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     let right = js::max_of(platforms.iter().map(|p| p[1])) + more - inset;
     let way = stairs_way(c, st);
     let length = if stairs_back(st) { BACK_HALL } else { 27. };
-    let mut hall = end_hall(access + way * 6.82, way, length, left, right, &stairs, 13.82, Some(f - UNDERPASS_DROP), if wells.is_some() { 2.1 } else { 2.3 })?;
+    let door = super::arex_belts::belts(c, st).map_or(if wells.is_some() || (code.starts_with("K1") || code == "K4") && super::arex_belts::by_windows(c, st).is_some() { 2.1 } else { 2.3 }, |belts| 2. * belts.half + 0.14);
+    let mut hall = end_hall(access + way * 6.82, way, length, left, right, &stairs, 13.82, Some(f - UNDERPASS_DROP), door)?;
     // The storey around it has a row of windows along the street.
     if (closed || two && id != "212") && hall.right - hall.left > 17. && !super::k4_dongjak::walled(code, id) {
         hall.windows = Some([[hall.a + 1.2, hall.z - 1.2]; 2]);
@@ -270,7 +271,9 @@ pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, 
     }
     let footing = if brick { FRONT_BRICK } else { FOOTING };
     // From the outer face of the walls to that of the doors at the exits.
-    let (from, to) = (hall.a - 0.2, hall.z + 1.7);
+    // The hall of Daeyami has its exits in the long walls, and a road runs right past
+    // the end (#24983, #28697).
+    let (from, to) = (hall.a - 0.2, hall.z + if brick && !WEB_LOOK { 0.1 } else { 1.7 });
     let (l, r, top) = (hall.left - 0.12, hall.right + 0.12, hall.y - 0.02);
     let mut deepest = 0.;
     for t in [0., 0.25, 0.5, 0.75, 1.] {

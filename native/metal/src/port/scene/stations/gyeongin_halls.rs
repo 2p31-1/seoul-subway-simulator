@@ -259,7 +259,8 @@ static FORMS: [(&str, Form); 82] = [
     ("152", Form { skylight: Some(0xbfe6d2), hall: Some(hall([16.8, 173.3, -51.1, 67.6], if WEB_LOOK { 31. } else { WINGS }, [0xd0bcb1, 0xa68f88, 0xa7a39c, 0x55646b, 0xd9d6cc])), ..form(Roof::Fold, 2) }),
     ("153", Form { hall: Some(Hall { vault: 1.7, porch: Some(0x4fa48c), lift: Some(Lift { glass: 0x4f9184, crown: 0xd6d8d8, rise: 0.2 }), mouth: Some(0x4fa48c), ..hall([-92.3, -38.1, -19.1, 29.2], 13.8, [0xd6d8d8, 0x9b7168, 0xc9cccc, 0x4f9184, 0xdcdcd6]) }), ..form(Roof::Gull, 1) }),
     ("154", form(Roof::Gull, 1)),
-    ("155", Form { hall: Some(Hall { porch: Some(0xa9c4b8), lift: Some(Lift { glass: 0x5c8c80, crown: 0xb9b2aa, rise: 3.4 }), brow: Some(0xb5533a), ..hall([-35.5, 37.5, -17.2, 20.], 13., [0xa98078, 0x9cc3d3, 0x9c9a95, 0x487069, 0xe1ded3]) }), ..form(Roof::Fold, 2) }),
+    // One girder with straight sheets rising to either side (#4319, #4320).
+    ("155", Form { hall: Some(Hall { porch: Some(0xa9c4b8), lift: Some(Lift { glass: 0x5c8c80, crown: 0xb9b2aa, rise: 3.4 }), brow: Some(0xb5533a), ..hall([-35.5, 37.5, -17.2, 20.], 13., [0xa98078, 0x9cc3d3, 0x9c9a95, 0x487069, 0xe1ded3]) }), ..form(if WEB_LOOK { Roof::Fold } else { Roof::Wing }, if WEB_LOOK { 2 } else { 1 }) }),
     ("156", Form { hall: Some(Hall { porch: Some(0x5f9187), eave: Some(2.1), oriel: Some(-1.), disc: Some(0x2b4f9c), ..hall([-141., -58.5, -31.6, 41.9], 15., [0xcdcbc1, 0x8f9290, 0xbab8b0, 0x4b5d64, 0xd2cfc5]) }), ..form(Roof::Arch, 2) }),
     // Curved ribs from a single girder: Dohwa (#4315), Jemulpo (#4313), Dowon
     // (#4310), Dongincheon (#277), Suwon (#28003) and Seryu (#799).
@@ -286,17 +287,20 @@ static FORMS: [(&str, Form); 82] = [
     ("P157", Form { hall: Some(hall([-2.8, 76.4, -43., 40.1], 15.2, [0xe4e3dd, 0xd0693c, 0xbebdb6, 0x4c6e80, 0xdedcd4])), ..form(Roof::Gull, 1) }),
     // One low gable over all four roads and both platforms (52853).
     ("P158", form(if WEB_LOOK { Roof::Wing } else { Roof::Shed }, 1)),
-    ("P159", Form { hall: Some(hall([-13.2, 40., if WEB_LOOK { -26.1 } else { -14.4 }, 36.], 13.4, [0xd2d4d2, 0x98a09f, 0xb9bcba, 0x4e7e7d, 0xe0dfd9])), ..form(Roof::Wing, 1) }),
-    ("P160", Form { hall: Some(Hall { panel: true, belt: Some(0xb46a58), ..hall([-98.1, -46.2, -46.1, 32.7], 14.8, [0xe0dfd8, 0xb7b6ad, 0xb4b5b0, 0x485963, 0xe6dcc8]) }), ..form(Roof::Wing, 1) }),
-    ("P161", Form { hall: Some(Hall { bowed: Some(-1.), ..hall([-6.8, 33.6, -24.2, 28.1], 14.4, [0xcfc5c0, 0xb9aaa6, 0xbab6b0, 0x5b9a92, 0xe7dedc]) }), ..form(Roof::Wing, 1) }),
+    // Curved ribs from one girder here (#993, #20505), at Osan (#29658), Seojeongni (#5328),
+    // Pyeongtaek-Jije (#37459) and, less clearly seen, Jinwi (#284).
+    ("P159", Form { hall: Some(hall([-13.2, 40., if WEB_LOOK { -26.1 } else { -14.4 }, 36.], 13.4, [0xd2d4d2, 0x98a09f, 0xb9bcba, 0x4e7e7d, 0xe0dfd9])), ..form(if WEB_LOOK { Roof::Wing } else { Roof::Gull }, 1) }),
+    ("P160", Form { hall: Some(Hall { panel: true, belt: Some(0xb46a58), ..hall([-98.1, -46.2, -46.1, 32.7], 14.8, [0xe0dfd8, 0xb7b6ad, 0xb4b5b0, 0x485963, 0xe6dcc8]) }), ..form(if WEB_LOOK { Roof::Wing } else { Roof::Gull }, 1) }),
+    ("P161", Form { hall: Some(Hall { bowed: Some(-1.), ..hall([-6.8, 33.6, -24.2, 28.1], 14.4, [0xcfc5c0, 0xb9aaa6, 0xbab6b0, 0x5b9a92, 0xe7dedc]) }), ..form(if WEB_LOOK { Roof::Wing } else { Roof::Gull }, 1) }),
     ("P162", Form { hall: Some(Hall { plain: true, vault: 3., ceiling: Some(0xa3a6a9), ..hall([47.1, 101.2, -14., 22.3], 13.8, [0xd8d7d2, 0xd5795a, 0xc4c5c1, 0x5b8f92, 0xe0dccf]) }), ..form(Roof::Gull, 1) }),
-    ("P163", Form { hall: Some(Hall { arch: Some(arch([5.4, 15.6, 4.6, 1.8], 0xddd6c6, 0xc2985e)), ..hall([-104.8, -26., -47.3, 37.3], 14.6, [0xe0dccd, 0xb59a66, 0xb8b6ac, 0x4b5f63, 0xdcd9cd]) }), ..form(Roof::Wing, 1) }),
-    ("P164", Form { hall: Some(Hall { pane: 0.78, ..hall([-4.5, 43.7, -34.4, 84.1], 14.2, [0xd8dbdb, 0xa3acb0, 0xc5cac9, 0x4f7683, 0xd9dad6]) }), ..form(Roof::Wing, 1) }),
+    ("P163", Form { hall: Some(Hall { arch: Some(arch([5.4, 15.6, 4.6, 1.8], 0xddd6c6, 0xc2985e)), ..hall([-104.8, -26., -47.3, 37.3], 14.6, [0xe0dccd, 0xb59a66, 0xb8b6ac, 0x4b5f63, 0xdcd9cd]) }), ..form(if WEB_LOOK { Roof::Wing } else { Roof::Gull }, 1) }),
+    ("P164", Form { hall: Some(Hall { pane: 0.78, ..hall([-4.5, 43.7, -34.4, 84.1], 14.2, [0xd8dbdb, 0xa3acb0, 0xc5cac9, 0x4f7683, 0xd9dad6]) }), ..form(if WEB_LOOK { Roof::Wing } else { Roof::Gull }, 1) }),
     ("P165", Form { second: PYEONGTAEK_DECKS, ..form(Roof::Gull, 1) }),
     ("P166", Form { hall: Some(Hall { vault: 3., arch: Some(Arch { sill: Some(7.6), door: Some(4.7), steps: 5., ..arch([6.2, 10.4, 4.6, 3.4], 0xc3c4be, 0x2f8a63) }), ..hall([-18.5, 59.3, -49.3, 45.5], 12.8, [0xc3c4be, 0xd3a59c, 0x2f8a63, 0x47776b, 0xd8d9d3]) }), ..form(Roof::Gull, 1) }),
     ("P167", Form { hall: Some(hall([4.5, 69.9, -24.5, 45.9], 15., [0xd8d8d2, 0xc88f8a, 0xb2b4b0, 0x3f6d66, 0xd8d8d0])), ..form(Roof::Gull, 1) }),
     ("P168", Form { hall: Some(Hall { vault: 4.2, arch: Some(Arch { porch: true, ..arch([12.5, 6.6, 5.6, 1.6], 0xe0b5ab, 0x4d9a80) }), ..hall([105., 140.3, -24., 25.], 12.6, [0xe0b5ab, 0xc88f8a, 0xcaa59d, 0x4f7a78, 0xdad5cc]) }), ..form(Roof::Gull, 1) }),
-    ("P169", Form { beam: Some(0x35806b), ..form(Roof::Wing, 1) }),
+    // Cheonan: a row of posts near either edge and an arch between them (#52847, #27942).
+    ("P169", Form { beam: Some(0x35806b), ..form(if WEB_LOOK { Roof::Wing } else { Roof::Arch }, if WEB_LOOK { 1 } else { 2 }) }),
     ("P170", Form { hall: Some(Hall { pane: 0.82, ..hall([0.1, 47.4, -18.4, 27.9], 15., [0xd6dadb, 0x9aa6ab, 0xc9cdcd, 0x5d8d96, 0xdddcd6]) }), ..form(Roof::Wing, 1) }),
     ("P171", form(Roof::Wing, 1)),
     ("P172", Form { wall: Some(Wall::Glazed), ..form(Roof::Shed, 1) }),

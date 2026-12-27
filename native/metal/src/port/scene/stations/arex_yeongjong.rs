@@ -16,6 +16,17 @@ const INSIDE: u32 = 0xd3d5d5;
 pub const WALL_HEAD: f64 = 5.15;
 const EAVES: f64 = 5.;
 const VALLEY: f64 = 4.28;
+/// Outside of the passage over the stairs (arex_hall_yeongjong.rs), from their middle.
+const CASE: f64 = 2.5;
+/// The columns stand in two rows beside the escalators (6709, 6711). An estimate.
+const ASIDE: f64 = 1.9;
+/// One of them, with its yellow and black guard at the height of a chest.
+fn striped(b: &Batch, d: f64, x: f64, f: f64, top: f64) {
+    post(b, d, x, f, top, 0.19, 0xb7c2c8, 0x9da5a8, 0.06);
+    for i in (0..8).map(f64::from) {
+        b.pole(Mat::PAINT, d, x, f + 0.85 + (i + 0.5) * 0.1, 0.197, 0.1, if i % 2. == 0. { 0xe0b428 } else { 0x202325 });
+    }
+}
 pub fn yeongjong_roof(s: &Shed, &Apron { left, right, .. }: &Apron, hole: [f64; 2]) {
     let &Shed { b, st, labels, a, z, f, .. } = s;
     let m = (left + right) / 2.;
@@ -51,14 +62,20 @@ pub fn yeongjong_roof(s: &Shed, &Apron { left, right, .. }: &Apron, hole: [f64; 
             b.box_(Mat::BASE, d + pitch / 2., out, (low + head) / 2., 0.014, head - low, 0.022, 0xc4d8d5);
         }
         // Deck, standing seams and purlins of one half of the roof.
-        for [u, v] in [[a, hole[0]], [hole[1], z]] {
-            if u >= v {
+        // It goes on beside the opening, up to the passage over it (6711, 6798).
+        let beside = CASE / js::abs(inn - m);
+        for [u, v, from] in [[a, hole[0], 0.], [hole[1], z, 0.], [hole[0], hole[1], beside]] {
+            if u >= v || WEB_LOOK && from > 0. {
                 continue;
             }
-            b.sweep(open_concrete::roof(b), u, v, &[P(inn, f + EAVES + 0.2), P(m, f + VALLEY + 0.2)], 0x6b7074, 1., 3.2);
-            b.sweep(Mat::BASE, u, v, &[P(m, f + VALLEY + 0.12), P(inn, f + EAVES + 0.12)], 0xc6c1b8, 1., 3.2);
+            let (x0, y0) = (m + (inn - m) * from, f + VALLEY + (EAVES - VALLEY) * from);
+            b.sweep(open_concrete::roof(b), u, v, &[P(inn, f + EAVES + 0.2), P(x0, y0 + 0.2)], 0x6b7074, 1., 3.2);
+            b.sweep(Mat::BASE, u, v, &[P(x0, y0 + 0.12), P(inn, f + EAVES + 0.12)], 0xc6c1b8, 1., 3.2);
             for j in (1..5).map(f64::from) {
                 let t = j / 4.6;
+                if t < from + 0.02 {
+                    continue;
+                }
                 let x = m + (inn - m) * t;
                 let y = f + VALLEY + (EAVES - VALLEY) * t + 0.1;
                 b.sweep(
@@ -73,7 +90,7 @@ pub fn yeongjong_roof(s: &Shed, &Apron { left, right, .. }: &Apron, hole: [f64; 
             }
             let c = js::ceil((v - u) / 0.92);
             for j in js::range_to(0., c) {
-                beam(b, Mat::STEEL, u + (v - u) * j / c, m, f + VALLEY + 0.23, inn, f + EAVES + 0.23, 0.05, 0.05, 0x868b8f);
+                beam(b, Mat::STEEL, u + (v - u) * j / c, x0, y0 + 0.23, inn, f + EAVES + 0.23, 0.05, 0.05, 0x868b8f);
             }
         }
     }
@@ -101,6 +118,18 @@ pub fn yeongjong_roof(s: &Shed, &Apron { left, right, .. }: &Apron, hole: [f64; 
         let d = a + i * pitch / 2.;
         let major = i % 2. == 1.;
         if d > hole[0] && d < hole[1] {
+            if !WEB_LOOK {
+                for x in [left + 0.3, right - 0.3] {
+                    let k = js::sign(x - m);
+                    let q = m + k * if major { ASIDE } else { CASE };
+                    let y = f + VALLEY + (EAVES - VALLEY) * (q - m) / (x - m) - 0.1;
+                    let (deep, long) = if major { (0.34, 0.24) } else { (0.2, 0.13) };
+                    beam(b, Mat::PAINT, d, q, y, x, f + EAVES - 0.1, deep, long, FRAME);
+                    if major {
+                        striped(b, d, q, f, y);
+                    }
+                }
+            }
             continue;
         }
         for x in [left + 0.3, right - 0.3] {

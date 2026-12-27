@@ -124,6 +124,13 @@ pub fn cheongna_roof(s: &Shed, &Apron { left, right, .. }: &Apron, hole: [f64; 2
                 continue;
             }
             post(b, d, x, f, f + DECK - 0.1, 0.18, 0xb9c9d3, 0xa5adb1, 0.05);
+            if !WEB_LOOK {
+                // Square posts on the wall carry the outer part of the wings (18825).
+                let edge = if k < 0. { left } else { right };
+                let wall = edge - k * 0.18;
+                let under = f + DECK + 0.14 + (WING - DECK - 0.14) * (wall - x) / (edge + k * 0.95 - x);
+                b.box_(Mat::PAINT, d, wall, (f + 4.93 + under) / 2., 0.2, under - f - 4.93, 0.2, 0xd5dadb);
+            }
             let t = 0.62;
             beam(b, Mat::PAINT, d, x, f + DECK - 0.95, x + (tip - x) * t, f + DECK + (WING - DECK) * t - 0.14, 0.13, 0.12, 0xb9c0c3);
             if i % 4. == 1. {

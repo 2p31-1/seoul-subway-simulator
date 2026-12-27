@@ -535,8 +535,8 @@ fn strips(s: &Spot) {
     }
 }
 
-/// Buramsan: brick round the opening of the stairs with a black coping, and
-/// panes in black frames on it (30974). `d` is the middle of the opening, which
+/// Buramsan: brick round the opening of the stairs with a black coping. Panes in black
+/// frames stand on the far end only (30974, 28493). `d` is the middle of the opening, which
 /// people enter at its near end.
 pub fn parapet(b: &Batch, route: &str, id: &str, [d, x, f]: [f64; 3]) -> bool {
     const HALF_WELL: f64 = 1.13;
@@ -555,17 +555,15 @@ pub fn parapet(b: &Batch, route: &str, id: &str, [d, x, f]: [f64; 3]) -> bool {
         }
         b.box_(Mat::BASE, d - 7.055, q, f + HIGH / 2., 0.16, HIGH, 0.01, 0xb59a86);
         b.box_(Mat::BASE, d + 0.04, q, f + HIGH + 0.03, 0.22, 0.06, 14.26, BLACK);
-        b.box_(Mat::GLASS, d + 0.04, q, f + (HIGH + TOP) / 2., 0.014, TOP - HIGH - 0.12, 14.1, 0xb9ccd2);
-        b.box_(Mat::PAINT, d + 0.04, q, f + TOP, 0.08, 0.08, 14.18, BLACK);
-        for i in js::range(0., 11.) {
-            b.box_(Mat::PAINT, d - 7. + i * 1.408, q, f + (HIGH + TOP) / 2., 0.07, TOP - HIGH, 0.06, BLACK);
-        }
     }
     let end = d + 7.05;
     b.box_(Mat::BASE, end, x, f + HIGH / 2., 2. * HALF_WELL - 0.16, HIGH, 0.16, 0xb59a86);
     b.box_(Mat::BASE, end, x, f + HIGH + 0.03, 2. * HALF_WELL - 0.22, 0.06, 0.22, BLACK);
     b.box_(Mat::GLASS, end, x, f + (HIGH + TOP) / 2., 2. * HALF_WELL - 0.1, TOP - HIGH - 0.12, 0.014, 0xb9ccd2);
     b.box_(Mat::PAINT, end, x, f + TOP, 2. * HALF_WELL, 0.08, 0.08, BLACK);
+    for i in js::range_to(0., 3.) {
+        b.box_(Mat::PAINT, end, x + (i / 1.5 - 1.) * (HALF_WELL - 0.03), f + (HIGH + TOP) / 2., 0.06, TOP - HIGH, 0.07, BLACK);
+    }
     true
 }
 

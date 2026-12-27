@@ -19,7 +19,7 @@ use super::stations::houses::station_house;
 use super::stations::line34_boards::{hub_board, paint_hub_board};
 use super::stations::line34_props::blue_strips;
 use super::stations::platform_charts::{self, Charts, GUIDE, NETWORK, SCREEN, SOS};
-use super::station_plaques::{airport_diagram, column_plaque, spread, station_plaque, Panel};
+use super::station_plaques::{butterfly_stop, airport_diagram, column_plaque, spread, station_plaque, Panel};
 use super::stop_guide::{stop_display, stop_guide_state, stop_plate, StopGuideState};
 use crate::canvas::canvas_map;
 use crate::canvas::{css, hex, Align, Baseline, Font, Ink, Outline, Pen, Stack};
@@ -1133,6 +1133,7 @@ impl Maker<'_> {
             "roof-name" => matches!(code, "115" | "P171" | "P174"),
             "exterior" => art.line.code == "K7" && code == "728" || station_house(&art.line.code, code) || cheongnyangni(&art.line.code, code) || art.line.code == "Kd" && plain_face(code) || art.line.code == "Kh" && ky_face(code) || matches!(&*art.line.code, "Kk" | "Kp") || arex_shed(&art.line.code, code) || yongdap_name(&art.line.code, code),
             "name" | "reverse" | "name-inner" | "reverse-inner" => window || art.line.code == "K2" && code == "237",
+            "column" | "column-back" => butterfly_stop(&art.line, &art.st),
             _ => false,
         };
         let clear = id == "glass-word" || art.ko.flush.is_some() && (id.starts_with("header") || id.starts_with("farHeader"))
@@ -1301,7 +1302,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         m.make_if(two_faced, "column-back", col_size, 0.71, |a, p| a.pillar(p, a.next.as_ref(), a.prev.as_ref())).unwrap_or(pole);
     let upright = m.make_if((north && code != "K114" || blue_strips(route, code)) && !super::stations::kce_survey::bare_posts(route, code), "upright", (256, 848), 0.71, |a, p| a.ko.upright(p));
     // Stations without a lane still have boards over the track of the trains back.
-    let alone = korail && st.outside && !crate::seoul::map::has_far(line);
+    let alone = korail && st.outside && !crate::seoul::map::has_far(line) || butterfly_stop(line, st);
     let boards = art.boards.as_ref().map(|boards| {
         let mut pair = |ids: [&'static str; 2], pick: fn(&Line1Boards) -> Option<&Board>| {
             pick(boards).map(|_| {
@@ -1343,7 +1344,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     };
     let hubs = hub_pair(["hub-near-1", "hub-near1"], c.dir, &art.number).map(|near| Hubs {
         near,
-        far: if st.outside && !oksu3 { None } else { hub_pair(["hub-far-1", "hub-far1"], -c.dir, if art.number == "1" { "2" } else { "1" }) },
+        far: if st.outside && !oksu3 && !butterfly_stop(line, st) { None } else { hub_pair(["hub-far-1", "hub-far1"], -c.dir, if art.number == "1" { "2" } else { "1" }) },
     });
     // Lines whose fit-out hangs signs over the platform of the other track.
     let across = matches!(route, "Kd" | "Kg" | "Kh" | "Ko" | "KoS") && !st.outside || route == "Kk";
