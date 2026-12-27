@@ -820,6 +820,14 @@ fn flanged(code: &str) -> bool {
             | "P168"
     )
 }
+/// Whether one looks down the line from outside the gates, with the platform of the trains
+/// down the line on the left. The boards over the gates tell it: Bucheon (30896), Ganseok
+/// (30864), Dangjeong (31890) and Osan Univ. (31593). The others look up the line, which
+/// 30902, 31893, 31583, 29649 and 31563 show and the rest is an estimate. It only matters
+/// where stairs reach both ends of the building.
+fn gates_face_down(code: &str) -> bool {
+    matches!(code, "148" | "155" | "P151" | "P159")
+}
 /// Bupyeong (#24557, #4328): the beige band sits over the name plates and has
 /// a narrower navy one on top.
 fn high_band(code: &str) -> Option<(f64, u32)> {
@@ -2056,8 +2064,10 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let [left, right] = slab.at(at - s * FLIGHT / 2.);
         (left + right) / 2.
     });
-    // Somebody on foot can go through one end of the building.
-    let upper = hall.zip(flights.first()).and_then(|(hall, &(at, s))| {
+    // Somebody on foot can go through one end of the building, the same one for the trains both ways.
+    let way = if gates_face_down(id) { -c.dir } else { c.dir };
+    let chosen = flights.iter().find(|(d, s)| !WEB_LOOK && *s == way && covered[0].contains(d)).or(flights.first());
+    let upper = hall.zip(chosen).and_then(|(hall, &(at, s))| {
         let [p, q] = covered[0];
         let length = js::min(q - p, 30.);
         let ends = [at, at + s * length].map(|d| middle(c, d));

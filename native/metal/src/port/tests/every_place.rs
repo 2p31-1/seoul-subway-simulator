@@ -866,6 +866,36 @@ fn the_hall_boards_of_ganseok_name_both_platforms() {
         assert_eq!(platform_pair(&c, st), pair, "{dir}");
     }
 }
+/// 간석은 개찰구 밖에서 보아 왼쪽이 4번이고(30864), 오류동은 오른쪽이 4번이다(30902).
+/// 어느 방향의 열차에서 보아도 대합실은 같은 자리에 있어야 한다.
+#[test]
+fn the_halls_of_line_1_face_as_photographed() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    for (code, four_left) in [("155", true), ("144", false)] {
+        let mut gates = vec![];
+        for dir in [1., -1.] {
+            let mut sim = local(&db, &net, "K1", dir);
+            let course = sim.course.clone();
+            let c = &*course;
+            let st = c.stations.iter().find(|st| st.stop.code == code).unwrap();
+            place(&mut sim, st.d);
+            let (mut world, mut stage) = open(&sim, &net);
+            world.switch_to(&sim, Mode::Free, &mut stage);
+            let mut now = 1e6;
+            draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+            let hall = station_hall(c, st).expect("대합실");
+            let ways = hall_ways(c, st, &hall).expect("두 승강장의 계단");
+            assert_eq!(ways.own_right == (dir > 0.), !four_left, "{code} {dir}: {ways:?}");
+            let p = hall.place(c, hall.gate, (hall.left + hall.right) / 2., 0.);
+            gates.push([p.x, p.z]);
+        }
+        let apart = (gates[0][0] - gates[1][0]).hypot(gates[0][1] - gates[1][1]);
+        assert!(apart < 4., "{code}: 두 방향의 개찰구가 {apart:.1} m 떨어져 있다");
+    }
+}
 /// 한 역만 늘 걷는다. 대합실의 물건을 옮기다 길을 막으면 여기서 드러난다.
 #[test]
 fn the_hall_ways_of_bongeunsa_are_free() {

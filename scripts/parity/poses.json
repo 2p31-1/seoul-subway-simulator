@@ -1619,7 +1619,7 @@
 {"id": "k1hall-p148", "route": "K1S", "dir": 1, "station": "명학", "view": "free", "spot": [-97.7, 14.3, 9.32], "yaw": 0.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
 {"id": "k1hall-p148-gate", "route": "K1S", "dir": 1, "station": "명학", "view": "free", "spot": [-90.7, 14.3, 9.32], "yaw": 0.0, "pitch": -8.0, "tags": ["station", "k1hall"], "note": "1호선 팔 회전식 개찰구"},
 {"id": "k1hall-p157", "route": "K1S", "dir": 1, "station": "병점", "view": "free", "spot": [17.1, 18.6, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
-{"id": "k1hall-p159", "route": "K1S", "dir": 1, "station": "오산대", "view": "free", "spot": [6.7, 6.3, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-p159", "route": "K1S", "dir": 1, "station": "오산대", "view": "free", "spot": [20.1, 6.3, 9.32], "yaw": 0.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
 {"id": "k1hall-p163", "route": "K1S", "dir": 1, "station": "서정리", "view": "free", "spot": [-45.9, 10.1, 9.32], "yaw": 0.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
 {"id": "k1hall-p164", "route": "K1S", "dir": 1, "station": "평택지제", "view": "free", "spot": [15.4, 6.3, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
 {"id": "k1hall-p166", "route": "K1S", "dir": 1, "station": "성환", "view": "free", "spot": [1.4, 11.9, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
@@ -1634,7 +1634,7 @@
 {"id": "k1hall-144-roof", "route": "K1", "dir": 1, "station": "오류동", "view": "free", "spot": [11.9, 12.0, 9.32], "yaw": 180.0, "pitch": 16.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 천장"},
 {"id": "k1hall-144-gate", "route": "K1", "dir": 1, "station": "오류동", "view": "free", "spot": [4.9, 12.0, 9.32], "yaw": 180.0, "pitch": -8.0, "tags": ["station", "k1hall"], "note": "1호선 팔 회전식 개찰구"},
 {"id": "k1hall-150", "route": "K1", "dir": 1, "station": "송내", "view": "free", "spot": [-19.1, 15.6, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
-{"id": "k1hall-155", "route": "K1", "dir": 1, "station": "간석", "view": "free", "spot": [-15.6, 15.1, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-155", "route": "K1", "dir": 1, "station": "간석", "view": "free", "spot": [17.6, 15.1, 9.32], "yaw": 0.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
 {"id": "k1hall-134", "route": "K1", "dir": 1, "station": "남영", "view": "free", "spot": [26.7, 6.2, -3.1], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
 {"id": "k1hall-134-roof", "route": "K1", "dir": 1, "station": "남영", "view": "free", "spot": [26.7, 6.2, -3.1], "yaw": 180.0, "pitch": 14.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 천장과 기둥"},
 {"id": "k1hall-p147", "route": "K1S", "dir": 1, "station": "안양", "view": "free", "spot": [-30.9, 14.3, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
@@ -8832,6 +8832,10 @@
 {"id": "eye51-kd-k258-a", "route": "Kd", "dir": 1, "station": "K258", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "오이도 승강장 (쪽을 모름)"},
 {"id": "eye51-kd-k258-b", "route": "Kd", "dir": 1, "station": "K258", "view": "free", "spot": [-36, -2.98, 2.75], "yaw": -8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "오이도 승강장 (쪽을 모름)"},
 {"id": "eye51-kh-k420-a", "route": "Kh", "dir": 1, "station": "K420", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "여주 승강장 (쪽을 모름)"},
-{"id": "eye51-kh-k420-b", "route": "Kh", "dir": 1, "station": "K420", "view": "free", "spot": [-36, -2.98, 2.75], "yaw": -8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "여주 승강장 (쪽을 모름)"}
+{"id": "eye51-kh-k420-b", "route": "Kh", "dir": 1, "station": "K420", "view": "free", "spot": [-36, -2.98, 2.75], "yaw": -8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "여주 승강장 (쪽을 모름)"},
+{"id": "k1hall-155-back", "route": "K1", "dir": -1, "station": "간석", "view": "free", "spot": [-17.6, 11.0, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "서울 쪽 열차에서 본 같은 대합실"},
+{"id": "k1hall-148", "route": "K1", "dir": 1, "station": "부천", "view": "free", "spot": [33.1, 12.8, 9.32], "yaw": 0.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "사진 30896의 개찰구"},
+{"id": "k1hall-p151", "route": "K1S", "dir": 1, "station": "당정", "view": "free", "spot": [12.9, 6.3, 9.32], "yaw": 0.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "사진 31890의 개찰구"},
+{"id": "k1hall-144-back", "route": "K1", "dir": -1, "station": "오류동", "view": "free", "spot": [-11.9, 10.0, 9.32], "yaw": 0.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "서울 쪽 열차에서 본 같은 대합실"}
 ]
 }
