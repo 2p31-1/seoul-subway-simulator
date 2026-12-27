@@ -12,7 +12,7 @@ pub(super) fn draw(sh: &Shell, car: Coach) {
             }
         } else {
             seating(m, car, bay, ENTRY);
-            single(m, car, bay);
+            single(m, bay);
         }
     }
     for end in SIDES {
@@ -114,35 +114,9 @@ fn tray(m: &CoachMesh, [x, y, z]: V, f: f64) {
     }
 }
 
-fn single(m: &CoachMesh, car: Coach, bay: Bay) {
+fn single(m: &CoachMesh, bay: Bay) {
     let [a, b] = bay.ends;
     for s in SIDES {
-        // R0·C15. 짧은 별실의 운전실 쪽은 원래부터 별도 문과 모니터가 있다.
-        if !(car.cab() && bay.rows == 3 && s < 0.) {
-            let end = if s < 0. { a } else { b };
-            m.box_(indoor(0.52), LINER, [0., 3.264, end - s * 0.065], [1.768, 0.188, 0.091]);
-            let at = |d: f64| move |x: f64, y: f64| [-s * x, y, end - s * d];
-            m.sheet(indoor(0.28), EDGE, &at(0.112), -0.179, 3.181, 0.179, 3.347, None);
-            m.sheet(INFORMATION, rgb(0x406e86), &at(0.113), -0.165, 3.222, 0.165, 3.336, None);
-            m.sheet(INFORMATION, YELLOW, &at(0.113), -0.111, 3.195, 0.111, 3.209, None);
-            for k in SIDES {
-                let x = k * 0.443;
-                m.sheet(indoor(0.31), MASK, &at(0.112), x - 0.219, 3.191, x + 0.219, 3.301, None);
-                for i in 0..4 {
-                    let t = x + (i as f64 - 1.5) * 0.103;
-                    m.sheet(
-                        INFORMATION,
-                        if i == 0 { LIME } else { PEARL },
-                        &at(0.113),
-                        t - 0.027,
-                        3.219,
-                        t + 0.027,
-                        3.274,
-                        None,
-                    );
-                }
-            }
-        }
         // 선반 앞 띠의 황색·보라색은 살리고 얇은 위아래 테와 선반 이음쇠를 더한다.
         let (lo, hi) = if s < 0. { (b, a) } else { (a, b) };
         for h in [1.650, 1.728] {
@@ -213,28 +187,8 @@ fn deck(m: &CoachMesh, bay: Bay, floor: f64, ceiling: f64) {
             let z = a + (b - a) * (i as f64 + 0.5) / 4.;
             m.box_(indoor(0.57), SILVER, [s * 0.902, ceiling - 0.180, z], [0.074, 0.062, 0.047]);
         }
-        // 4·5호는 짐대 맞은편 화면의 벽 체결판과 짐대 위 2단 표시판으로 분리한다.
         let end = if s < 0. { a } else { b };
-        let center = ceiling - 0.450;
-        m.box_(STEEL, STEEL_GREY, [-s * 0.844, center, end - s * 0.034], [0.476, 0.268, 0.031]);
         m.box_(STEEL, SILVER, [s * 0.831, floor + 0.548, end - s * 0.750], [0.798, 0.036, 0.040]);
-        let board = |d: f64| move |x: f64, h: f64| [s * (0.831 - x), center + h, end - s * d];
-        m.sheet(indoor(0.33), MASK, &board(0.026), -0.260, -0.132, 0.260, 0.132, None);
-        for i in 0..4 {
-            let x = (i as f64 - 1.5) * 0.127;
-            for h in [-0.060, 0.060] {
-                m.sheet(
-                    INFORMATION,
-                    if i == 0 { LIME } else { PEARL },
-                    &board(0.027),
-                    x - 0.037,
-                    h - 0.037,
-                    x + 0.037,
-                    h + 0.037,
-                    None,
-                );
-            }
-        }
     }
 }
 
@@ -307,7 +261,7 @@ mod tests {
     }
 
     #[test]
-    fn all_levels_have_their_own_seats_and_end_displays() {
+    fn all_levels_have_their_own_seats() {
         let mut hinges = 0;
         for n in 1..=8 {
             let car = Coach(n);
@@ -317,7 +271,6 @@ mod tests {
             let tris = g.indices.len() / 3;
             assert!(tris < 4000);
             let mut crowns = [0; 3];
-            let mut screens = 0;
             for v in &g.vertices {
                 let [x, y, z] = v.position.map(f64::from);
                 assert!(x.abs() < 1.50 && z > car.start() && z < car.end());
@@ -332,55 +285,12 @@ mod tests {
                 if (x.abs() - 1.256).abs() < 1e-5 && (y - 1.453).abs() < 1e-5 {
                     hinges += 1;
                 }
-                if (x.abs() - 0.165).abs() < 1e-5 && (y - 3.336).abs() < 1e-5 {
-                    screens += 1;
-                }
             }
-            // 손잡이마다 꼭짓점 6개, 화면 한 개에 윗모서리 두 개. 운전실문 위는 기존 부품.
+            // 손잡이마다 꼭짓점 6개.
             let count = [40, 48, 30, 48, 48, 40, 48, 40][n - 1];
             assert_eq!(crowns, if car.double() { [0, 144, 144] } else { [count * 6, 0, 0] });
-            assert_eq!(
-                screens,
-                if car.double() {
-                    0
-                } else if car.cab() {
-                    6
-                } else {
-                    4
-                }
-            );
         }
         assert_eq!(hinges, 60 * 4);
-    }
-
-    #[test]
-    fn double_deck_wall_screens_reach_their_mounts_below_the_duct() {
-        let car = Coach(4);
-        let bay = car.bays()[0];
-        for (floor, ceiling) in [(LOW, 2.217), (HIGH, 4.252)] {
-            let sh = Shell::new(View::Near, RUNNING);
-            fit_bay(car, &sh.body, floor, ceiling, bay);
-            deck(&sh.body, bay, floor, ceiling);
-            let g = sh.pack().body;
-            for s in SIDES {
-                // (+X) 쪽 끝에 짐대가 있으면 화면은 (-X) 쪽이다.
-                let corner = |x: f64, inset: f64| {
-                    g.vertices
-                        .iter()
-                        .filter_map(|v| {
-                            let [u, h, z] = v.position.map(f64::from);
-                            ((u * s + x).abs() < 1e-5 && (DOUBLE_END - z * s - inset).abs() < 1e-5).then_some(h)
-                        })
-                        .reduce(f64::max)
-                        .expect("벽과 체결판, 화면 외곽의 접점")
-                };
-                let duct = ceiling - 0.237;
-                let top = corner(0.844 + 0.3105, 0.0435);
-                let bracket = corner(0.844 + 0.238, 0.0495);
-                assert!(top + 0.010 < duct);
-                assert!((top - bracket - 0.068395).abs() < 1e-5);
-            }
-        }
     }
 
     #[test]

@@ -95,6 +95,11 @@ fn main() -> Result<(), String> {
                 Some(b) if matches!(stock, IntercityKind::Ktx) => Some(make_lit(&world.kit, Circuits { front: b[0], tail: b[1], board: b[3], saloon: b[4], cab: b[5], desk: b[6] })),
                 _ => make_detail(&world.kit, stock),
             };
+            // NOTICE=141,22500,180: 객실 화면에 띄울 열차 번호, 시각(초), km/h
+            if let Ok(v) = std::env::var("NOTICE") {
+                let [train, time, kmh] = v.split(',').collect::<Vec<_>>()[..] else { return Err("NOTICE".into()) };
+                seoul_port::train::express::guide::preview(&world.kit, train, number(time)?, number(kmh)? as i32);
+            }
             println!("{kind} 가까운 단계 {:.0} ms", start.elapsed().as_secs_f64() * 1e3);
             if let Some(b) = lamps {
                 for rear in [false, true] {

@@ -386,6 +386,13 @@ impl IntercityTraffic {
     pub fn trains(&self) -> &[Train] {
         &self.trains
     }
+    /// The timetabled train and how far along the course its middle is.
+    pub fn run(&self, id: TrainId) -> Option<(&Path, f64)> {
+        let TrainId::Road(index) = id else { return None };
+        // `update` adds to both lists together. Only the flyover comes after.
+        let i = self.active.iter().position(|a| *a == id)?;
+        Some((self.paths.get(index)?, self.occupied.get(i)?.center))
+    }
     pub fn paths(&self) -> &[Path] {
         &self.paths
     }

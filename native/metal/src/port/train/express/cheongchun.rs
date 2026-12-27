@@ -1,6 +1,7 @@
 //! 368000호대 ITX-청춘. 1호차(용산)에서 8호차(춘천) 순서. 각 차의 앞은 -Z.
 //! CODIL OTKCRK150165 그림 2.1.5~6의 편성, 복층차 대차 간격과 평면 치수를 적용.
 //! 도면에 치수가 없는 창틀, 운전실, 축거와 계단 단수는 사진과 투영 비율로 추정했다.
+use super::finishes::{Stock as Decor, Surface as Skin};
 use super::parts::*;
 use super::rig::{self, CarPlan, Floor, Joint, Motion, Part, Room, Screen, Signal, guess, source};
 use super::{BODY, Car, Detail, Draw, Euler, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, mat, posed, v3};
@@ -9,6 +10,7 @@ use crate::train::geometry::{CoachMesh, Finish, SIDES, V, flat_at, mix, side_at,
 use crate::train::util::rgb;
 
 mod desk;
+pub(super) mod guide;
 mod saloon;
 mod shell;
 
@@ -1453,17 +1455,12 @@ pub(super) fn far(kit: &Surfaces) -> Model {
     super::furnish(kit);
     distant(RUNNING)
 }
-pub(super) fn make(kit: &Surfaces) -> Detail {
-    make_with_lights(kit, RUNNING)
-}
-pub(super) fn make_with_lights(kit: &Surfaces, lights: Lights) -> Detail {
-    make_with_controls(kit, lights).0
-}
 // 차 순서(0부터), 제어기 이름, 마디, 기준 자세, 기준 자세에 대한 변위.
 // 의자·핸들과 바늘은 0~1, 역전기와 토글은 -1~1로 정규화한 게임용 입력이다.
 pub(super) type Control = (usize, &'static str, usize, Matrix4, Motion);
 pub(super) fn make_with_controls(kit: &Surfaces, lights: Lights) -> (Detail, Vec<Control>) {
     fittings(kit);
+    guide::furnish(kit, lights.information);
     consist(lights)
 }
 fn consist(lights: Lights) -> (Detail, Vec<Control>) {
@@ -1496,6 +1493,7 @@ fn consist(lights: Lights) -> (Detail, Vec<Control>) {
             wipers(&mut model, &mut car, node);
             cab_controls(&mut model, &mut car, node, number - 1, lights.cab, &mut controls);
         }
+        guide::install(&mut model, &mut car, node, c);
         if c.power() {
             collector(&mut model, &mut car, node);
         }
@@ -1764,6 +1762,36 @@ mod tests {
         }
     }
     #[test]
+    fn saloon_ceiling_preserves_the_slab_and_deck_finishes() {
+        let mut roughness = Vec::new();
+        for (floor, ceiling, half) in [(LOW, 2.217, 1.497), (ENTRY, 3.41, 1.497), (HIGH, 4.252, 1.404)] {
+            for on in [true, false] {
+                let sh = Shell::new(View::Near, Lights { saloon: on, ..RUNNING });
+                ceiling_panel(&sh.body, saloon_finish(floor), LINER, half, ceiling, -3.81, 3.81);
+                let g = sh.pack().body;
+                assert_eq!(g.indices.len(), 42 * 3);
+                let top = g.vertices.iter().filter(|v| v.normal[1] > 0);
+                assert_eq!(top.clone().count(), 4);
+                for v in top {
+                    assert!((f64::from(v.position[1]) - ceiling - 0.0635).abs() < 1e-6);
+                }
+                let underside = g.vertices.iter().filter(|v| v.normal[1] < 0);
+                assert_eq!(underside.clone().count(), 64);
+                for x in [-half, -0.695, 0., 0.695, half] {
+                    assert!(underside.clone().any(|v| (f64::from(v.position[0]) - x).abs() < 1e-6));
+                }
+                if on {
+                    roughness.push(underside.clone().next().unwrap().finish[0]);
+                }
+                for v in underside {
+                    assert!((f64::from(v.position[1]) - ceiling - 0.0005).abs() < 1e-6);
+                    assert_eq!(v.finish[2] > 0, on);
+                }
+            }
+        }
+        assert!(roughness[0] > roughness[1] && roughness[1] > roughness[2]);
+    }
+    #[test]
     fn saloon_seat_envelope_and_paired_lenses() {
         assert!(ARM_X[2] - ARM_WIDTH / 2. > 0.33);
         assert!(ARM_X[0] + ARM_WIDTH / 2. < HALF - 0.072);
@@ -1879,7 +1907,8 @@ mod tests {
             (active, blank, built.body.indices.len() + built.glass.indices.len() + built.text.indices.len())
         };
         let (normal, blank, indices) = inspect(RUNNING);
-        assert!(normal.iter().all(|n| *n > 0));
+        // 객실의 화면과 그림판은 따로 그린다(`guide`). 선두차의 차체에는 안내 회로가 켜는 면이 없다.
+        assert!(normal[..5].iter().all(|n| *n > 0) && normal[5] == 0);
         assert_eq!(blank, 0);
         let choices = [
             Lights { front: false, ..RUNNING },
@@ -2193,6 +2222,7 @@ fn interior(sh: &Shell, car: Coach) {
         }
     }
     saloon::draw(sh, car);
+    guide::frames(m, car);
 }
 fn stairs(m: &CoachMesh) {
     // 보행표와 같은 높이의 단판을 부채꼴로 벌린다. 난간은 중앙 벽 모서리를 따라 돈다.
@@ -2293,25 +2323,20 @@ fn stair_landing(m: &CoachMesh, end: f64) {
         }
     }
 }
-fn lcd(m: &CoachMesh, [x, y, z]: V, face: f64, w: f64) {
-    m.box_(indoor(0.54), LINER, [x, y, z], [w + 0.082, w * 0.61 + 0.076, 0.079]);
-    let at = flat_at(z + 0.042 * face);
-    m.sheet(GLASS, EDGE, &at, x - w / 2., y - w * 0.305, x + w / 2., y + w * 0.305, None);
-    m.box_(INFORMATION, rgb(0x38749d), [x, y + w * 0.043, z + 0.045 * face], [w * 0.936, w * 0.394, 0.003]);
-    for k in 0..5 {
-        m.box_(
-            INFORMATION,
-            if k == 2 { YELLOW } else { PEARL },
-            [x + w * (k as f64 - 2.) * 0.153, y + w * 0.047, z + 0.049 * face],
-            [w * 0.076, w * 0.075, 0.004],
-        );
-    }
-    m.box_(INFORMATION, rgb(0xfac45a), [x, y - w * 0.207, z + 0.048 * face], [w * 0.636, 0.019, 0.004]);
-}
 fn saloon(car: Coach, m: &CoachMesh, y: f64, ceiling: f64) {
     for &bay in car.bays() {
         fit_bay(car, m, y, ceiling, bay);
     }
+}
+
+fn saloon_finish(y: f64) -> Decor {
+    Decor::Cheongchun(if y == LOW {
+        -1
+    } else if y == HIGH {
+        1
+    } else {
+        0
+    })
 }
 
 // 6호차와 복층 객실의 둥근 어깨, 바깥쪽 손잡이, 짧은 뒤 덮개와 얕은 수납주머니.
@@ -2322,6 +2347,9 @@ const ARM_WIDTH: f64 = 0.047;
 const BACK: [[f64; 3]; 6] =
     [[0.34, 0.222, 0.062], [0.72, 0.207, 0.06], [0.94, 0.223, 0.063], [1.09, 0.243, 0.067], [1.165, 0.216, 0.049], [1.19, 0.172, 0.027]];
 fn upholstered_seat(m: &CoachMesh, [x, y, z]: V, forward: f64, cloth: f64, grip: f64) {
+    let decor = saloon_finish(y);
+    let fabric = decor.material(Skin::Cloth, indoor(0.44));
+    let cover = decor.material(Skin::Cloth, indoor(0.55));
     let lean = |h: f64| z - forward * (0.17 + (h - 0.40) * 0.27);
     let rows = BACK.map(|[h, w, t]| {
         let shoulder = w * 0.77;
@@ -2330,25 +2358,25 @@ fn upholstered_seat(m: &CoachMesh, [x, y, z]: V, forward: f64, cloth: f64, grip:
             .map(|(u, v)| [x + u, y + h, lean(h) + v])
             .to_vec()
     });
-    skin(m, indoor(0.44), cloth, &rows, |p| [x, p[1], lean(p[1] - y)]);
+    skin(m, fabric, cloth, &rows, |p| [x, p[1], lean(p[1] - y)]);
     for (i, upper) in [(0, false), (rows.len() - 1, true)] {
         for j in 0..3 {
             let mut q = [j, j + 1, 6 - j, 7 - j].map(|k| rows[i][k]);
             if !upper {
                 q.reverse();
             }
-            m.quad(indoor(0.44), cloth, q[0], q[1], q[2], q[3], None, None, None);
+            m.quad(fabric, cloth, q[0], q[1], q[2], q[3], None, None, None);
         }
     }
     // 무지 머리천이 앞면에서 윗면을 감아 뒤쪽으로 넘어간다.
     let drape = [(0.98, 0.068), (1.09, 0.071), (1.165, 0.053), (1.194, 0.031), (1.194, -0.031), (1.165, -0.053), (1.09, -0.071), (1.074, -0.071)]
         .map(|(h, d)| SIDES.map(|s| [x + s * forward * 0.124, y + h, lean(h) + forward * d]));
     for strip in drape.windows(2) {
-        m.loft(indoor(0.55), PEARL, &strip[0], &strip[1], false);
+        m.loft(cover, PEARL, &strip[0], &strip[1], false);
     }
     let handle = |h| [x + grip * 0.158, y + h, lean(1.175)];
     m.rod(indoor(0.32), MASK, handle(1.16), handle(1.237), 0.027, 6., 0.013, true);
-    m.housing(indoor(0.44), cloth, [x, y + 0.40, z + forward * 0.07], [0.475, 0.13, 0.48], 0.042, 'y', 1.);
+    m.housing(fabric, cloth, [x, y + 0.40, z + forward * 0.07], [0.475, 0.13, 0.48], 0.042, 'y', 1.);
     m.box_(indoor(0.32), VINYL, [x, y + 0.17, z], [0.07, 0.34, 0.32]);
     let pocket = |h: f64, depth: f64| {
         [(-0.134, 0.056), (-0.134, depth), (0.134, depth), (0.134, 0.056)].map(|(u, v)| [x + forward * u, y + h, lean(h) - forward * v])
@@ -2410,8 +2438,30 @@ fn aisle_pattern(m: &CoachMesh, y: f64, a: f64, b: f64) {
     }
 }
 
+// 단층·상층·하층의 바탕색은 다르다. 두 등줄에서 중앙과 벽 쪽으로
+// 어두워지는 아랫면만 나누고 원래 천장 상자의 나머지 다섯 면은 유지한다.
+fn ceiling_panel(m: &CoachMesh, decor: Decor, color: f64, half: f64, ceiling: f64, a: f64, b: f64) {
+    let old = indoor(0.53);
+    let finish = decor.material(Skin::Ceiling, old);
+    let bottom = ceiling + 0.032 - 0.063 / 2.;
+    let rim = |h| [[-half, h, a], [-half, h, b], [half, h, b], [half, h, a]];
+    let top = rim(ceiling + 0.032 + 0.063 / 2.);
+    m.loft(finish, color, &rim(bottom), &top, true);
+    m.quad(finish, color, top[0], top[1], top[2], top[3], None, None, None);
+    for s in SIDES {
+        let lamp = s * 0.695;
+        for edge in [0., s * half] {
+            let [u, v] = if edge < lamp { [a, b] } else { [b, a] };
+            let points = [[lamp, bottom, u], [lamp, bottom, v], [edge, bottom, v], [edge, bottom, u]];
+            decor.panel(m, Skin::Ceiling, old, color, points);
+        }
+    }
+}
+
 fn fit_bay(car: Coach, m: &CoachMesh, y: f64, ceiling: f64, bay: Bay) {
     let Bay { ends: [a, b], first, rows } = bay;
+    let decor = saloon_finish(y);
+    let partition = decor.material(Skin::Wall, indoor(0.52));
     let short = car.cab() && rows == 3;
     let (len, z) = (b - a, (a + b) / 2.);
     let double = car.double();
@@ -2425,7 +2475,7 @@ fn fit_bay(car: Coach, m: &CoachMesh, y: f64, ceiling: f64, bay: Bay) {
         rgb(0x433c5c)
     };
     let trim = if car.0 == 6 { rgb(0xcfad31) } else { rgb(0x632c63) };
-    m.box_(indoor(0.36), carpet, [0., y - 0.018, z], [2.985, 0.036, len]);
+    m.box_(decor.material(Skin::Floor, indoor(0.36)), carpet, [0., y - 0.018, z], [2.985, 0.036, len]);
     let headlining = if y == LOW {
         rgb(0xe0c5b4)
     } else if double {
@@ -2434,9 +2484,9 @@ fn fit_bay(car: Coach, m: &CoachMesh, y: f64, ceiling: f64, bay: Bay) {
         LINER
     };
     // 상층은 외피가 안쪽으로 꺾이기 전까지 평판을 놓고 양쪽 환기 덮개로 잇는다.
-    m.box_(indoor(0.53), headlining, [0., ceiling + 0.032, z], [if y == HIGH { 2.808 } else { 2.994 }, 0.063, len]);
+    ceiling_panel(m, decor, headlining, if y == HIGH { 1.404 } else { 1.497 }, ceiling, a, b);
     if double {
-        m.box_(indoor(0.44), SILVER, [0., ceiling - 0.004, z], [0.026, 0.012, len]);
+        m.box_(decor.material(Skin::Trim, indoor(0.44)), SILVER, [0., ceiling - 0.004, z], [0.026, 0.012, len]);
     }
     aisle_pattern(m, y, a, b);
     for s in SIDES {
@@ -2444,24 +2494,23 @@ fn fit_bay(car: Coach, m: &CoachMesh, y: f64, ceiling: f64, bay: Bay) {
         let x = s * 0.831;
         // 2층 끝벽의 통로 우측 상단 모서리와 수하물 칸.
         let half = if double { DOUBLE_PORTAL } else { 0.453 };
-        let top = ceiling - if double { LINTEL } else { 0.148 };
+        let top = ceiling - if double { LINTEL } else { guide::HEADER };
         for k in SIDES {
             m.box_(
-                indoor(0.52),
+                partition,
                 if double { TEAL } else { LINER },
                 [k * (1.49 + half) / 2., (y + ceiling) / 2., end],
                 [1.49 - half, ceiling - y, 0.049],
             );
             m.box_(STEEL, SILVER, [k * half, (y + top) / 2., end - s * 0.039], [0.023, top - y, 0.022]);
         }
-        m.box_(indoor(0.52), LINER, [0., (ceiling + top) / 2., end], [half * 2., ceiling - top, 0.048]);
+        m.box_(partition, LINER, [0., (ceiling + top) / 2., end], [half * 2., ceiling - top, 0.048]);
         if double {
             let at = flat_at(end - s * 0.033);
             m.tri(indoor(0.45), TEAL, at(s * half, top - 0.19), at(s * half, top), at(s * (half - 0.12), top));
-            lcd(m, [-s * 0.844, ceiling - 0.450, end - s * 0.083], -s, 0.539);
             let rack_z = end - s * 0.397;
             for h in [0.042, 0.544] {
-                m.box_(indoor(0.38), VINYL, [x, y + h, rack_z], [0.81, 0.047, 0.705]);
+                m.box_(decor.material(Skin::Shelf, indoor(0.38)), VINYL, [x, y + h, rack_z], [0.81, 0.047, 0.705]);
             }
             for k in SIDES {
                 m.rod(STEEL, SILVER, [x + k * 0.376, y, rack_z - s * 0.318], [x + k * 0.376, y + 0.779, rack_z - s * 0.318], 0.019, 6., 0.019, true);
@@ -2477,18 +2526,11 @@ fn fit_bay(car: Coach, m: &CoachMesh, y: f64, ceiling: f64, bay: Bay) {
                 m.box_(IRON, STEEL_GREY, [0., y + 0.109 + 0.022 * i as f64, a + 0.024], [0.387, 0.011, 0.011]);
             }
             m.box_(IRON, MASK, [0., ceiling - 0.221, a + 0.04], [1.528, 0.212, 0.057]);
-            lcd(m, [0., ceiling - 0.216, a + 0.109], 1., 0.444);
-            for k in SIDES {
-                m.box_(INFORMATION, TEAL, [k * 0.514, ceiling - 0.217, a + 0.072], [0.297, 0.061, 0.008]);
-            }
             m.rod(indoor(0.45), rgb(0xa4372a), [-0.613, 1.192, a + 0.169], [-0.613, 1.625, a + 0.169], 0.078, 10., 0.066, true);
             m.box_(IRON, MASK, [-0.601, 1.641, a + 0.169], [0.147, 0.056, 0.041]);
         } else {
-            if !short {
-                lcd(m, [0., ceiling - 0.21, z + s * len * 0.27], -s, 0.544);
-            }
             // 객실 통로에 열려 있는 미닫이 유리문과 상부 안내기.
-            m.box_(STEEL, STEEL_GREY, [s * 0.537, y + 1.061, end - s * 0.063], [0.067, 2.052, 0.041]);
+            m.box_(STEEL, STEEL_GREY, [s * 0.537, (y + 0.035 + top) / 2., end - s * 0.063], [0.067, top - y - 0.035, 0.041]);
         }
         let light = if double {
             7
@@ -2506,8 +2548,8 @@ fn fit_bay(car: Coach, m: &CoachMesh, y: f64, ceiling: f64, bay: Bay) {
             // 복층의 휜 천장과 분절등 받침. 초록 봉 위로 두 줄의 환기구가 이어진다.
             let curve = |at| [(0.391, -0.001), (0.473, 0.005), (0.528, 0.02), (0.554, 0.041), (0.919, 0.041)].map(|(x, h)| [s * x, ceiling - h, at]);
             let ends = if s > 0. { [a, b] } else { [b, a] };
-            m.loft(indoor(0.51), headlining, &curve(ends[0]), &curve(ends[1]), false);
-            m.box_(indoor(0.44), TEAL, [s * 1.203, ceiling - 0.118, z], [0.573, 0.238, len]);
+            m.loft(decor.material(Skin::Ceiling, indoor(0.51)), headlining, &curve(ends[0]), &curve(ends[1]), false);
+            m.box_(decor.material(Skin::Ceiling, indoor(0.44)), TEAL, [s * 1.203, ceiling - 0.118, z], [0.573, 0.238, len]);
             let vent = side_at(s * 0.915);
             for i in 0..40 {
                 let u = a + len * (i as f64 + 0.5) / 40.;
@@ -2517,9 +2559,9 @@ fn fit_bay(car: Coach, m: &CoachMesh, y: f64, ceiling: f64, bay: Bay) {
             }
             m.rod(indoor(0.47), rgb(0x47844b), [s * 0.894, ceiling - 0.18, a], [s * 0.894, ceiling - 0.18, b], 0.027, 7., 0.027, true);
         } else {
-            m.box_(indoor(0.47), TEAL, [s * 1.223, y + 1.645, z], [0.519, 0.081, len]);
-            m.box_(indoor(0.53), trim, [s * 0.957, y + 1.688, z], [0.055, 0.09, len]);
-            m.box_(indoor(0.48), trim, [s * 0.282, ceiling - 0.011, z], [0.129, 0.031, len]);
+            m.box_(decor.material(Skin::Shelf, indoor(0.47)), TEAL, [s * 1.223, y + 1.645, z], [0.519, 0.081, len]);
+            m.box_(decor.material(Skin::Trim, indoor(0.53)), trim, [s * 0.957, y + 1.688, z], [0.055, 0.09, len]);
+            m.box_(decor.material(Skin::Trim, indoor(0.48)), trim, [s * 0.282, ceiling - 0.011, z], [0.129, 0.031, len]);
             m.box_(indoor(0.43), rgb(0x6f524a), [s * 1.22, y + 1.819, z + s * 1.15], [0.376, 0.263, 0.569]);
             for i in 0..4 {
                 m.box_(STEEL, VINYL, [s * (0.027 + i as f64 * 0.046), ceiling - 0.01, z], [0.012, 0.017, len]);
