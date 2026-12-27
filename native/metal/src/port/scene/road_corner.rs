@@ -31,6 +31,13 @@ pub struct Corner {
     /// 두 도로의 보도 폭.
     pub side: [f64; 2],
 }
+impl Corner {
+    /// 모퉁이의 아스팔트와 연석에서 `gap` 안쪽인가.
+    pub fn covers(&self, [x, z]: [f64; 2], gap: f64) -> bool {
+        const N: usize = 8;
+        (0..N).map(|i| (i as f64 / N as f64 * std::f64::consts::TAU).sin_cos()).any(|(s, c)| inside(self.at, self.arms, self.size, [x + s * gap, z + c * gap])) || inside(self.at, self.arms, self.size, [x, z])
+    }
+}
 /// 이 토막의 가장자리가 다른 토막의 가장자리와 만나는 모서리. 한 모서리는 번호가 작은 토막이 맡는다.
 pub fn corners(meets: &Meets, way: u32, others: impl Iterator<Item = u32>) -> Vec<Corner> {
     let r = &meets.ways[way as usize];

@@ -154,7 +154,7 @@ pub(crate) fn at_signal(b: &Batch, road: &Road, c: &SignalSite) {
         return;
     };
     // Do not extrapolate this detail to poles moved away from an exit.
-    if pole.s > 2.95 {
+    if !(2.5..2.95).contains(&pole.s) {
         return;
     }
     // The casing projects 0.225 + 0.032/2 metres from the pole centre.

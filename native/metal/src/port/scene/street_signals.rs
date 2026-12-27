@@ -1,7 +1,6 @@
 //! `src/scene/street-signals.ts`.
 use super::geometry::Batch;
 use super::road_features::Control;
-use super::subway_entrances::at_entrance;
 use crate::geom::*;
 use crate::js::{self, PI};
 use crate::material::Mat;
@@ -26,8 +25,31 @@ pub struct SignalSite {
     pub grade: f64,
     pub control: Option<Control>,
     pub turns: f64,
+    /// 앞으로 가는 차와 마주 오는 차의 신호 기둥이 선 자리. 횡단보도(없으면 정지선)에서 길을 따라간 거리와 옆자리.
+    pub posts: [Option<[f64; 2]>; 2],
 }
 impl SignalSite {
+    /// 두 기둥의 자리를 고른다. 횡단보도의 교차로 쪽은 둥근 모퉁이의 차도일 때가 많으므로 비지 않았으면 바깥쪽으로
+    /// 물리고, 그래도 없으면 횡단보도의 반대쪽에 세운다. `free(sign, s, q)`는 그 자리가 보도의 빈 곳인지.
+    pub fn stand(&mut self, walk: bool, offsets: &[f64], free: impl Fn(f64, f64, f64) -> bool) {
+        // 횡단보도의 가장자리에서 정지선까지와 그만한 거리.
+        const FAR: usize = 10;
+        self.posts = [1., -1.].map(|sign| {
+            let mut places = vec![];
+            for (k, out) in offsets.iter().enumerate() {
+                for i in 0..=FAR {
+                    let more = 0.4 * i as f64;
+                    let cost = more + 0.5 * k as f64;
+                    let q = sign * (self.width * 0.5 + out);
+                    places.push((cost, sign * (ARM_OFFSET + more), q));
+                    let back = if walk { -ARM_OFFSET - more } else { ARM_OFFSET - more - 0.4 };
+                    places.push((cost + 0.6, sign * back, q));
+                }
+            }
+            places.sort_by(|a, b| a.0.total_cmp(&b.0));
+            places.into_iter().find(|(_, s, q)| free(sign, *s, *q)).map(|(_, s, q)| [s, q])
+        });
+    }
     pub fn axis(&self) -> f64 {
         self.second_axis.load(Ordering::Relaxed) as u32 as f64
     }
@@ -97,11 +119,7 @@ pub fn signal_layout(c: &SignalSite) -> Vec<Approach> {
         if n == 0. && c.control == Some(Control::Junction) {
             continue;
         }
-        // The post makes way for the people at the mouth of a subway exit.
-        let q = curb(c, sign);
-        let free = |s: &f64| !at_entrance(c.x + c.dx * s - c.dz * q, c.z + c.dz * s + c.dx * q, 0.25);
-        let steps = if sign > 0. && c.control == Some(Control::Junction) { 2. } else { 10. };
-        if let Some(s) = js::range_to(0., steps).map(|i| sign * (ARM_OFFSET + 0.4 * i)).find(free) {
+        if let Some([s, q]) = c.posts[usize::from(sign < 0.)] {
             sides.push(Approach { sign, s, q, heads, arrow });
         }
     }

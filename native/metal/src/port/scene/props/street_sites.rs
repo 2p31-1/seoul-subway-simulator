@@ -352,7 +352,9 @@ mod attachments {
             grade: -0.025,
             control: Some(Control::Signal),
             turns: 0.,
+            posts: [None; 2],
         };
+        site.stand(true, &[0.62], |_, _, _| true);
         let b = batch();
         at_signal(&b, &road, &site);
         let m = b.finish();
