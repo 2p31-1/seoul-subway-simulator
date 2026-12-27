@@ -681,7 +681,7 @@ impl Passengers {
                 }
             }
             // Those who wait face the train from beside the doors.
-            let queue = |lane: f64| kerb.and_then(|kerb| kerb.spot(coach, i % t.doors.len(), distance, lane));
+            let queue = |lane: f64| kerb.and_then(|kerb| kerb.spot(coach, i % t.doors.len(), distance, lane, &access));
             if let Some(r) = &d.entering {
                 if d.into == 1. {
                     stand(r);

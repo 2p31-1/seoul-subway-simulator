@@ -3,6 +3,7 @@
 use super::rig::V3;
 use crate::course::{Course, Platform};
 use crate::scene::lane_station::{calls, on_map};
+use crate::scene::platform_access::PlatformExit;
 use crate::scene::way::platform_road;
 use crate::train::fleet::{door_of, is_turned};
 use std::f64::consts::PI;
@@ -15,14 +16,19 @@ mod tests;
 const BACK: f64 = 1.04;
 /// How far beside the middle of the door.
 const ASIDE: f64 = 1.03;
+/// The least room between them and the edge, and between them and the opening of a stair.
+const TIGHT: f64 = 0.45;
+const RAIL: f64 = 0.3;
 
 pub struct Kerb {
     train: Arc<Course>,
     stop: usize,
     course: Arc<Course>,
     st: Platform,
-    /// The train goes past, and the doors are those of the local trains.
+    /// The train goes past.
     past: bool,
+    /// The doors are those of the local trains, on the course of which they stand.
+    local: bool,
 }
 impl Kerb {
     /// Nothing where the station has no platform to wait on.
@@ -34,11 +40,11 @@ impl Kerb {
         let stand = on_map(train, st);
         let local = stand.as_ref().filter(|s| s.guest).and_then(|s| s.local());
         let past = stand.is_some_and(|s| s.passes(train, st)) || !calls(train, st);
-        let own = |past| Self { train: train.clone(), stop: st.index, course: train.clone(), st: st.clone(), past };
+        let own = |past| Self { train: train.clone(), stop: st.index, course: train.clone(), st: st.clone(), past, local: false };
         match local.filter(|_| past) {
             Some((_, there)) if there.absent => None,
-            Some((course, there)) => Some(Self { course, st: there, ..own(true) }),
-            None => Some(own(false)),
+            Some((course, there)) => Some(Self { course, st: there, local: true, ..own(true) }),
+            None => Some(own(past)),
         }
     }
     /// Whether this is still the kerb of that station for that train.
@@ -50,11 +56,12 @@ impl Kerb {
         self.past
     }
     /// Someone `lane` door halves from the middle of a door, and which way they
-    /// face. `door` is the chainage of that door on the course of the train.
-    pub fn spot(&self, coach: usize, k: usize, door: f64, lane: f64) -> Option<(V3, f64)> {
+    /// face. `door` is the chainage of that door on the course of the train, and
+    /// `exits` are those of the platform there.
+    pub fn spot(&self, coach: usize, k: usize, door: f64, lane: f64, exits: &[PlatformExit]) -> Option<(V3, f64)> {
         let (c, st) = (&*self.course, &self.st);
         let t = &c.line.train;
-        let door = if self.past {
+        let door = if self.local {
             // Shorter trains stop here than the one that goes past.
             if coach >= t.count as usize || k >= t.doors.len() {
                 return None;
@@ -64,9 +71,23 @@ impl Kerb {
             door
         };
         let (at, sign) = (door + lane * ASIDE, c.door_side(st));
-        // An express can have the road of the local between itself and them.
-        let road = if self.past { 0. } else { platform_road(c, st, at) * c.layout_sign(at) };
-        let p = c.place(at, sign * (st.edge + BACK) + road, t.floor - 0.026);
+        // An express that goes past can have the road of the local between itself
+        // and them. A train that calls has the platform at its own doors, whatever
+        // other road lies behind that.
+        let road = if self.past && !self.local { platform_road(c, st, at) * c.layout_sign(at) } else { 0. };
+        // Beside the opening of a stair there is less room.
+        let mut back = BACK;
+        for e in exits.iter().filter(|e| !self.local && e.steps > 0. && e.x * sign > 0.) {
+            let (a, z) = (e.d.min(e.end_d) - 1., e.d.max(e.end_d) + 1.);
+            let near = e.x.abs() - e.width / 2. - st.edge;
+            if (a..z).contains(&at) && near < BACK + RAIL && near + e.width > BACK - RAIL {
+                back = back.min(near - RAIL);
+            }
+        }
+        if back < TIGHT {
+            return None;
+        }
+        let p = c.place(at, sign * (st.edge + back) + road, t.floor - 0.026);
         Some(([p.x, p.y, p.z], p.yaw - sign * (PI / 2. + lane * 0.64)))
     }
 }

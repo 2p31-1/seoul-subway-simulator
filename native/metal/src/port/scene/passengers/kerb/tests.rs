@@ -122,7 +122,8 @@ fn everybody_who_waits_has_the_platform_under_their_feet() {
     let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
     let net = Arc::new(seoul_network(&db));
     let jobs = jobs(&net);
-    let [next, stations, past, stood, empty] = [0; 5].map(AtomicUsize::new);
+    // 계단 옆이 좁아 비워 두는 자리는 적어야 한다.
+    let [next, stations, past, stood, empty, tight] = [0; 6].map(AtomicUsize::new);
     let wrong = Mutex::new(vec![]);
     // 한 열차의 역을 다 재면 버린다. 모두 쥐고 있으면 20 GB를 넘는다.
     let work = || {
@@ -142,19 +143,23 @@ fn everybody_who_waits_has_the_platform_under_their_feet() {
                 if job.booking.is_some() && !kerb.past() && st.siding.is_none() {
                     continue;
                 }
+                // 계단의 자리는 역을 지을 때 정해진다.
+                let station = Station::new(&c, &kit, st, &net);
+                let exits = platform_exits(&c, st);
                 let t = &c.line.train;
                 let mut spots = vec![];
                 for coach in 0..t.count as usize {
                     for k in 0..t.doors.len() {
                         let door = c.shift(c.car(st.d, coach as f64), -door_of(&t.doors, is_turned(coach, t.count as usize), k));
-                        spots.extend([-1., 1.].into_iter().filter_map(|lane| Some((format!("{}-{}", coach + 1, k + 1), kerb.spot(coach, k, door, lane)?.0))));
+                        spots.extend([-1., 1.].into_iter().filter_map(|lane| Some((format!("{}-{}", coach + 1, k + 1), kerb.spot(coach, k, door, lane, &exits)?.0))));
                     }
                 }
-                let station = Station::new(&c, &kit, st, &net);
                 let waiting = spots.len();
+                if !kerb.past() {
+                    tight.fetch_add(t.count as usize * t.doors.len() * 2 - waiting, Ordering::Relaxed);
+                }
                 // 대합실에서 내려온 사람이 승강장을 걷는 자리.
                 if job.key.starts_with("K9") && station_hall(&c, st).is_some() {
-                    let exits = platform_exits(&c, st);
                     spots.extend(exits.iter().filter(|e| e.steps > 0.).flat_map(|e| landing(&c, st, &exits, e)).map(|p| ("계단".into(), p)));
                 }
                 stations.fetch_add(1, Ordering::Relaxed);
@@ -170,9 +175,10 @@ fn everybody_who_waits_has_the_platform_under_their_feet() {
                     .collect();
                 if !bad.is_empty() {
                     let told = format!(
-                        "{} {} {}{}: {}/{} (edge {:.2} side {} {:?} {:?}) {}",
+                        "{} {} {}{}: {}/{} (edge {:.2} side {} {:?} {:?}) {} 계단 {:?}",
                         job.name, st.stop.code, st.stop.name, if kerb.past() { " 지나침" } else { "" }, bad.len(), spots.len(),
-                        st.edge, st.side, st.layout, st.siding, bad.iter().take(6).cloned().collect::<Vec<_>>().join(", ")
+                        st.edge, st.side, st.layout, st.siding, bad.iter().take(6).cloned().collect::<Vec<_>>().join(", "),
+                        exits.iter().map(|e| [e.d - st.d, e.end_d - st.d, e.x, e.width].map(|v| (v * 100.).round() / 100.)).collect::<Vec<_>>()
                     );
                     println!("{told}");
                     wrong.lock().unwrap().push(told);
@@ -181,10 +187,11 @@ fn everybody_who_waits_has_the_platform_under_their_feet() {
         }
     };
     std::thread::scope(|s| (0..4).for_each(|_| drop(s.spawn(work))));
-    let [_, stations, past, stood, empty] = [next, stations, past, stood, empty].map(AtomicUsize::into_inner);
-    println!("열차 {}종, 역 {stations}곳(지나치는 곳 {past}), 기다리는 자리 {stood}개, 승강장이 없는 곳 {empty}", jobs.len());
+    let [_, stations, past, stood, empty, tight] = [next, stations, past, stood, empty, tight].map(AtomicUsize::into_inner);
+    println!("열차 {}종, 역 {stations}곳(지나치는 곳 {past}), 기다리는 자리 {stood}개, 승강장이 없는 곳 {empty}, 계단 옆이라 비운 자리 {tight}", jobs.len());
     if std::env::var("KERB").is_err() {
         assert!(stations > 1900 && past > 40, "역을 빠뜨렸습니다");
+        assert!(tight * 50 < stood, "비운 자리가 너무 많습니다");
     }
     let wrong = wrong.into_inner().unwrap();
     assert!(wrong.is_empty(), "{}곳에서 발밑에 바닥이 없음", wrong.len());
