@@ -1,8 +1,7 @@
 #!/bin/bash
 # Xcode "Copy scenery data" phase: puts the files which the engine reads into
 # the app at the same paths as in native/assets/, and the licenses. The list is that
-# of native/metal/scripts/bundle.sh. Builds with SEOUL_RUST_FEATURES=web-oracle
-# also get the web page to compare with (copy-scene.sh), which needs Node.js.
+# of native/metal/scripts/bundle.sh.
 set -euo pipefail
 ios="$(cd "$(dirname "$0")/.." && pwd -P)"
 root="$(cd "$ios/../.." && pwd -P)"
@@ -38,6 +37,3 @@ if find "$app" -iname '*seoulnamsan*' -o -iname '*korail*' | grep -q .; then
 fi
 cp "$root"/native/assets/licenses/* "$app/licenses/"
 cp "$root/LICENSE" "$app/licenses/LICENSE"
-if [[ ${CONFIGURATION:?} == Debug && ${SEOUL_RUST_FEATURES:-} == *web-oracle* ]]; then
-    "$ios/scripts/copy-scene.sh" "$app"
-fi

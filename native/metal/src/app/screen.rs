@@ -1,9 +1,10 @@
 //! The picture of a window: the scene with the interface on top.
 use crate::{
     render::SurfaceSource,
-    ui::{pass::Pass, view::Patch},
+    ui::pass::Pass,
 };
 use seoul_render::scene;
+use seoul_ui::core::Patch;
 use std::path::Path;
 use wgpu as g;
 
@@ -67,7 +68,7 @@ impl Screen {
                 count: None,
             }],
         });
-        let module = device.create_shader_module(g::include_wgsl!("live.wgsl"));
+        let module = device.create_shader_module(g::include_wgsl!("screen.wgsl"));
         let blit = device.create_render_pipeline(&g::RenderPipelineDescriptor {
             label: Some("Scene"),
             layout: Some(&device.create_pipeline_layout(&g::PipelineLayoutDescriptor {

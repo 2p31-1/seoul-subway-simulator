@@ -1,8 +1,6 @@
 //! The windows of the application and their replays off screen.
 #[cfg(target_os = "macos")]
 mod cadence;
-#[cfg(feature = "web-oracle")]
-pub(crate) mod live;
 /// The game inside an iOS view.
 #[cfg(any(target_os = "ios", test))]
 #[path = "host/ios_app.rs"]
@@ -11,7 +9,7 @@ mod ios_app;
 mod files;
 #[cfg(target_os = "macos")]
 mod keyboard;
-#[cfg(any(target_os = "macos", feature = "web-oracle"))]
+#[cfg(target_os = "macos")]
 mod measure;
 #[cfg(target_os = "macos")]
 mod mouse;
@@ -21,7 +19,7 @@ pub(crate) mod screen;
 #[cfg(target_os = "macos")]
 pub(crate) mod still;
 
-#[cfg(any(target_os = "macos", feature = "web-oracle"))]
+#[cfg(target_os = "macos")]
 fn initial_size(screen: winit::dpi::LogicalSize<f64>) -> winit::dpi::LogicalSize<f64> {
     // Leave space for the menu bar, Dock and title bar on smaller displays.
     let scale = (screen.width / 1280.).min(screen.height / 720.) * 0.9;

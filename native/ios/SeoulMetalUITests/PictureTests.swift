@@ -1,8 +1,6 @@
 import XCTest
 
-/// Pictures of the screens that scripts/parity/phone.mjs takes of the web
-/// edition at the same size, under the same names. Only the steps are
-/// checked; scripts/parity/phone.py compares the pictures.
+/// Pictures of the screens, to look at. Only the steps are checked.
 @MainActor
 final class PictureTests: XCTestCase {
     private var app: XCUIApplication!

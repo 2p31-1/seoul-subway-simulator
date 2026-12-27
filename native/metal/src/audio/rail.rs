@@ -22,7 +22,7 @@ mod leaves;
 mod lever;
 mod passer;
 mod pump;
-#[cfg(any(test, feature = "web-oracle"))]
+#[cfg(test)]
 pub(super) mod message;
 mod screen;
 mod seat;

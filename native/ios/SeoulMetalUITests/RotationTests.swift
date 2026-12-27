@@ -1,7 +1,6 @@
 import XCTest
 
-/// Turns the device on every kind of screen, in the web page with its Metal
-/// scene and in the game without a web view.
+/// Turns the device on every kind of screen.
 @MainActor
 final class RotationTests: XCTestCase {
     private var app: XCUIApplication!
@@ -50,8 +49,6 @@ final class RotationTests: XCTestCase {
             keep("\(name)-\(way)")
             let size = app.windows.firstMatch.frame.size
             XCTAssertEqual(size.width > size.height, way != "portrait", "\(name) \(way)")
-            // There is no scene behind the start screen of the page.
-            guard name != "web-select" else { continue }
             let picture = app.descendants(matching: .any)["seoul.picture"].firstMatch.value as? String ?? ""
             let pixels = picture.split(separator: "x").compactMap { Double($0) }
             XCTAssertEqual(pixels.count, 2, "\(name) \(way): \(picture)")
@@ -82,15 +79,6 @@ final class RotationTests: XCTestCase {
         tap("설정")
         sleep(1)
         turn("\(name)-settings")
-    }
-
-    func testWebPage() {
-        app.launchArguments = ["-SceneWeb", "1", "-PictureProbe", "1", "-SceneWebQuery", "route=K3&station=옥수&dir=1"]
-        // For measurements: TEST_RUNNER_SCENE_SCRIPT=$(base64 -i file.js) xcodebuild test
-        if let script = ProcessInfo.processInfo.environment["SCENE_SCRIPT"].flatMap({ Data(base64Encoded: $0) }) {
-            app.launchArguments += ["-SceneWebScript", String(decoding: script, as: UTF8.self)]
-        }
-        tour("web")
     }
 
     func testNative() {
