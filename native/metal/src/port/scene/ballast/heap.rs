@@ -19,7 +19,8 @@ pub(super) struct Heaps {
 }
 /// 가까이에서 돌아가며 쓰는 꼴의 수.
 pub(super) const KINDS: usize = 3;
-pub(super) static NEAR: LazyLock<[Heaps; KINDS]> = LazyLock::new(|| std::array::from_fn(|i| Heaps::new(i as f64 + 1., GRAIN, true)));
+pub(super) static NEAR: LazyLock<[Heaps; KINDS]> =
+    LazyLock::new(|| std::array::from_fn(|i| Heaps::new(i as f64 + 1., GRAIN, true)));
 pub(super) static AWAY: LazyLock<Heaps> = LazyLock::new(|| Heaps::new(9., GRAIN_AWAY, false));
 
 /// 침목 사이의 자갈이 침목 옆면에 닿는 곳.
@@ -29,10 +30,21 @@ impl Heaps {
     fn new(seed: f64, pitch: f64, fine: bool) -> Self {
         let rolls = random(seed * 7919.);
         let half = TIE_PITCH / 2.;
-        let heap = |x: [f64; 2], z: f64, height: &dyn Fn(f64) -> f64| Arc::new(stones(&rolls, pitch, fine, x, z, height));
+        let heap = |x: [f64; 2], z: f64, height: &dyn Fn(f64) -> f64| {
+            Arc::new(stones(&rolls, pitch, fine, x, z, height, 0))
+        };
+        let strays = STRAYS[usize::from(!fine)];
         Self {
             crib: heap([-1.2, 1.2], CRIB, &|x| surface_height(js::abs(x))),
-            shoulder: heap([1.21, 2.06], half, &|x| heap_height(x, 1., Form::Mound)),
+            shoulder: Arc::new(stones(
+                &rolls,
+                pitch,
+                fine,
+                [1.21, 2.06],
+                half,
+                &|x| heap_height(x, 1., Form::Mound),
+                strays,
+            )),
             joined: heap([1.21, 2.3], half, &|x| heap_height(x, 1., Form::Joined)),
             flat: heap([1.21, 2.06], half, &|x| heap_height(x, 1., Form::Flat)),
         }
@@ -41,54 +53,103 @@ impl Heaps {
 
 /// 모난 돌 하나의 꼭짓점과 면. 깬 돌은 면이 적고 넓다. 가까이에서는 이지러진 육면체, 멀리서는 팔면체다.
 fn block(fine: bool) -> Geometry {
-    if fine { BoxGeometry(&[1.24, 1.24, 1.24]) } else { OctahedronGeometry(1., 0) }
+    if fine {
+        BoxGeometry(&[1.24, 1.24, 1.24])
+    } else {
+        OctahedronGeometry(1., 0)
+    }
 }
 
-fn stones(rolls: &Random, pitch: f64, fine: bool, [from, to]: [f64; 2], half: f64, height: &dyn Fn(f64) -> f64) -> Geometry {
+fn stones(
+    rolls: &Random,
+    pitch: f64,
+    fine: bool,
+    [from, to]: [f64; 2],
+    half: f64,
+    height: &dyn Fn(f64) -> f64,
+    strays: usize,
+) -> Geometry {
     let shape = block(fine);
-    let mut out = Geometry { has: Has { normal: true, uv: true, color: true }, ..Geometry::default() };
+    let mut out = Geometry {
+        has: Has {
+            normal: true,
+            uv: true,
+            color: true,
+        },
+        ..Geometry::default()
+    };
     let (rows, files) = (js::round(2. * half / pitch), js::round((to - from) / pitch));
-    for i in 0..files as usize {
-        for j in 0..rows as usize {
+    let count = files as usize * rows as usize;
+    for n in 0..count + strays {
+        let (i, j) = (n / rows as usize, n % rows as usize);
+        let (x, z) = if n < count {
             let x = from + (i as f64 + 0.5 + (rolls.next() - 0.5) * 0.9) * (to - from) / files;
-            let z = -half + (j as f64 + 0.5 + (rolls.next() - 0.5) * 0.9) * 2. * half / rows;
-            // 멀리서 쓰는 돌은 드물어서 크다. 둔덕 위로 너무 솟지 않게 줄인다.
-            let [least, more] = if fine { SIZE } else { SIZE_AWAY };
-            let radius = pitch * (least + more * rolls.next());
-            let ground = height(x);
-            // 레일 밑에서는 돌이 레일에 닿지 않게 낮춘다.
-            let under = js::abs(js::abs(x) - RAIL) < 0.12;
-            let y = ground + radius * if under { -0.45 } else { (rolls.next() - 0.45) * 0.5 };
-            let turn = Euler::new(rolls.next() * PI, rolls.next() * PI, rolls.next() * PI);
-            let q = *Quaternion::default().set_from_euler(turn);
-            let size = v3(radius, radius * (0.62 + 0.3 * rolls.next()), radius * (0.7 + 0.3 * rolls.next()));
-            let m = *Matrix4::new().compose(v3(x, y, z), q, size);
-            let tone = tone(rolls);
-            // 같은 꼭짓점은 어느 면에서나 같은 만큼 들고 난다.
-            let salt = rolls.next() * 40.;
-            let bump = |p: [f32; 3]| {
-                let [a, b, c] = p.map(f64::from);
-                let k = 0.96 + 0.24 * js::sin(a * 5.3 + b * 9.1 + c * 7.7 + salt);
-                *v3(a * k, b * k, c * k).apply_matrix4(m)
-            };
-            let faces: Vec<usize> = if shape.indices.is_empty() { (0..shape.vertices.len()).collect() } else { shape.indices.iter().map(|i| *i as usize).collect() };
-            for face in faces.chunks_exact(3) {
-                let p = [0, 1, 2].map(|k| bump(shape.vertices[face[k]].position));
-                let normal = *v3(0., 0., 0.).cross_vectors(*p[1].clone().sub(p[0]), *p[2].clone().sub(p[0])).normalize();
-                // 바닥에 묻힌 면은 그리지 않는다.
-                if normal.y < -0.12 || p.iter().all(|p| p.y < ground - 0.012) {
-                    continue;
-                }
-                for p in p {
-                    // 돌 틈으로 내려갈수록 어둡다.
-                    let light = 0.34 + 0.72 * smooth((p.y - ground + radius * 0.55) / (radius * 1.25));
-                    out.vertices.push(Vertex {
-                        position: [p.x as f32, p.y as f32, p.z as f32],
-                        normal: [normal.x as f32, normal.y as f32, normal.z as f32],
-                        uv: [p.x as f32, p.z as f32],
-                        color: stained(tone, x).map(|c| (c * light) as f32),
-                    });
-                }
+            (
+                x,
+                -half + (j as f64 + 0.5 + (rolls.next() - 0.5) * 0.9) * 2. * half / rows,
+            )
+        } else {
+            // 발치에서 멀수록 드물다.
+            let out = rolls.next();
+            (
+                STRAY[0] + (STRAY[1] - STRAY[0]) * out * out,
+                half * (2. * rolls.next() - 1.),
+            )
+        };
+        // 멀리서 쓰는 돌은 드물어서 크다. 둔덕 위로 너무 솟지 않게 줄인다.
+        let [least, more] = if fine { SIZE } else { SIZE_AWAY };
+        let radius = pitch * (least + more * rolls.next());
+        let ground = height(x);
+        // 레일 밑에서는 돌이 레일에 닿지 않게 낮춘다.
+        let under = js::abs(js::abs(x) - RAIL) < 0.12;
+        let y = ground
+            + radius
+                * if under {
+                    -0.45
+                } else {
+                    (rolls.next() - 0.45) * 0.5
+                };
+        // 마루의 큰 돌도 레일 윗면에서 3.5 cm 아래에 머문다. 1.3은 이지러진 돌의 가장 먼 꼭짓점이다.
+        let y = js::min(y, -0.035 - 1.3 * radius);
+        let turn = Euler::new(rolls.next() * PI, rolls.next() * PI, rolls.next() * PI);
+        let q = *Quaternion::default().set_from_euler(turn);
+        let size = v3(
+            radius,
+            radius * (0.62 + 0.3 * rolls.next()),
+            radius * (0.7 + 0.3 * rolls.next()),
+        );
+        let m = *Matrix4::new().compose(v3(x, y, z), q, size);
+        let tone = tone(rolls);
+        // 같은 꼭짓점은 어느 면에서나 같은 만큼 들고 난다.
+        let salt = rolls.next() * 40.;
+        let bump = |p: [f32; 3]| {
+            let [a, b, c] = p.map(f64::from);
+            let k = 0.96 + 0.24 * js::sin(a * 5.3 + b * 9.1 + c * 7.7 + salt);
+            *v3(a * k, b * k, c * k).apply_matrix4(m)
+        };
+        let faces: Vec<usize> = if shape.indices.is_empty() {
+            (0..shape.vertices.len()).collect()
+        } else {
+            shape.indices.iter().map(|i| *i as usize).collect()
+        };
+        for face in faces.chunks_exact(3) {
+            let p = [0, 1, 2].map(|k| bump(shape.vertices[face[k]].position));
+            let normal = *v3(0., 0., 0.)
+                .cross_vectors(*p[1].clone().sub(p[0]), *p[2].clone().sub(p[0]))
+                .normalize();
+            // 바닥에 묻힌 면은 그리지 않는다.
+            if normal.y < -0.12 || p.iter().all(|p| p.y < ground - 0.012) {
+                continue;
+            }
+            for p in p {
+                // 돌 틈으로 내려갈수록 어둡다.
+                let light = 0.34 + 0.72 * smooth((p.y - ground + radius * 0.55) / (radius * 1.25));
+                out.vertices.push(Vertex {
+                    position: [p.x as f32, p.y as f32, p.z as f32],
+                    normal: [normal.x as f32, normal.y as f32, normal.z as f32],
+                    uv: [p.x as f32, p.z as f32],
+                    color: stained(tone, x).map(|c| (c * light) as f32),
+                });
             }
         }
     }
@@ -107,12 +168,16 @@ fn tone(rolls: &Random) -> [f64; 3] {
         upto += share;
         kind < upto
     });
-    mix.map_or([1., 1., 1.01], |(_, mix)| *mix).map(|c| c * light)
+    mix.map_or([1., 1., 1.01], |(_, mix)| *mix)
+        .map(|c| c * light)
 }
 /// 레일 옆의 돌은 쇳가루로 붉다.
 fn stained(tone: [f64; 3], x: f64) -> [f64; 3] {
     let rust = 1. - smooth((js::abs(js::abs(x) - RAIL) - 0.05) / 0.3);
-    std::array::from_fn(|i| tone[i] * (1. - RUST[i] * rust))
+    let out = smooth((js::abs(x) - 1.) / 0.28);
+    std::array::from_fn(|i| {
+        tone[i] * (INNER[i] + (OUTER[i] - INNER[i]) * out) * (1. - RUST[i] * rust)
+    })
 }
 
 #[cfg(test)]
@@ -123,7 +188,12 @@ mod tests {
     #[test]
     fn stones_stay_below_the_rails_and_between_the_sleepers() {
         for (i, heaps) in NEAR.iter().chain(std::iter::once(&*AWAY)).enumerate() {
-            for (name, shape) in [("crib", &heaps.crib), ("shoulder", &heaps.shoulder), ("joined", &heaps.joined), ("flat", &heaps.flat)] {
+            for (name, shape) in [
+                ("crib", &heaps.crib),
+                ("shoulder", &heaps.shoulder),
+                ("joined", &heaps.joined),
+                ("flat", &heaps.flat),
+            ] {
                 assert!(!shape.vertices.is_empty(), "{i} {name}");
                 for v in &shape.vertices {
                     let [x, y, z] = v.position.map(f64::from);
@@ -137,7 +207,12 @@ mod tests {
                 }
             }
             let faces = |g: &Geometry| g.vertices.len() / 3;
-            println!("{i}: crib {} shoulder {} joined {}", faces(&heaps.crib), faces(&heaps.shoulder), faces(&heaps.joined));
+            println!(
+                "{i}: crib {} shoulder {} joined {}",
+                faces(&heaps.crib),
+                faces(&heaps.shoulder),
+                faces(&heaps.joined)
+            );
         }
     }
 }

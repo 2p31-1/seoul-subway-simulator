@@ -1,5 +1,5 @@
 //! `src/scene/sidetrack-support.ts`.
-use super::ballast::{BED_TONE, yard_stone};
+use super::ballast::beside::{self, Edge};
 use super::clearance::Adjacent;
 use super::geometry::Batch;
 use super::geumjeong::gyeongbu_rail;
@@ -9,7 +9,7 @@ use super::way::{gap_at, side_roads};
 use super::wide_yards::four_aprons;
 use super::yongsan_tracks::yongsan_tracks;
 use crate::course::Course;
-use crate::geom::{BoxGeometry, Geometry, Matrix4};
+use crate::geom::{BoxGeometry, Geometry, Matrix4, v3};
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::{Mat, WEB_LOOK};
@@ -322,10 +322,22 @@ pub fn bed_of(ground: &dyn Surface, [x, z, u, v]: [f64; 4], y: f64, h: f64, widt
     ])
 }
 
+/// 선로의 높이(`SideTrack::y`)에서 레일 윗면까지.
+pub const RAIL_TOP: f64 = 0.593;
+/// 자갈의 겉을 본선과 같은 단면으로 놓고, `top`은 그 밑을 채우는 상자로 낮춘다.
+pub fn draw_stone(b: &Batch, paving: &Arc<Geometry>, mut top: Matrix4, [x, z, u, v]: [f64; 4], y: f64, h: f64, edges: [Edge; 2]) {
+    // 겉의 옆면이 상자와 4 cm 겹친다.
+    let less = 0.34 - (RAIL_TOP + beside::FOOT + 0.04);
+    top.elements[5] -= less;
+    top.elements[13] -= less / 2.;
+    b.add(paving, super::ballast::yard_stone(&b.kit), &top, super::ballast::BED_TONE);
+    beside::bed(b, v3(x, y + RAIL_TOP, z), v3(u, h + RAIL_TOP, v), edges, 0.1);
+}
+
 // One gravel bed on level ground. For deep cuts let a tapered retaining
 // wall take the load under the ballast, including the outside of bends.
 /// `over`: the bed passes over another road, whose trains see it from below.
-pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64, over: bool) {
+pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64, over: bool, edges: [Edge; 2]) {
     let mut bed = sidetrack_bed(ground, row, y, h);
     let mut top = bed;
     let e = &mut top.elements;
@@ -348,7 +360,7 @@ pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surfac
     if WEB_LOOK {
         b.add(paving, Mat::STONE, &top, 0x80776d);
     } else {
-        b.add(paving, yard_stone(&b.kit), &top, BED_TONE);
+        draw_stone(b, paving, top, row, y, h, edges);
     }
 }
 

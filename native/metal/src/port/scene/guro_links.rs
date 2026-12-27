@@ -7,8 +7,8 @@ use crate::course::Course;
 use crate::geom::{Matrix4, Vector3, v3};
 use crate::js;
 use crate::lines::{clamp, mix};
-use crate::material::Mat;
-use crate::scene::ballast::ballast;
+use crate::material::{Mat, WEB_LOOK};
+use crate::scene::ballast::{ballast, beside};
 use crate::scene::geometry::{Batch, UNITS};
 use crate::scene::guro_junction::{Plan, guro_bounds, layout};
 use crate::scene::guro_yard::{guro_layout, guro_station};
@@ -166,7 +166,7 @@ pub fn guro_links(b: &Batch, a: f64, z: f64) {
         let inside = |t: f64| (from..to).contains(&t);
         // The parents, and the other half of the scissors for its second one.
         let crossed = (n == SCISSORS[1]).then(|| curve(&y, &LINKS[SCISSORS[0]]));
-        let beside = |t: f64, p: Vector3, right: Vector3| {
+        let others = |t: f64, p: Vector3, right: Vector3| {
             let across = |q: Vector3| *q.clone().sub(p);
             let mut out: Vec<f64> = [link.from, link.to].map(|id| across(y.road(id, t)).dot(right)).to_vec();
             if let Some(o) = crossed.as_ref().filter(|o| t > o.start() && t < o.end()) {
@@ -192,13 +192,18 @@ pub fn guro_links(b: &Batch, a: f64, z: f64) {
             };
             if let Some(ends) = part(LAP) {
                 for s in [-1., 1.] {
+                    if !WEB_LOOK {
+                        let [u, v] = line(ends, s * gauge, 0.);
+                        beside::rail(b, u, v);
+                        continue;
+                    }
                     strip(ends, Mat::RAIL_WEB, s * gauge, -0.085, 0.092, 0.142, 0x724c36);
                     strip(ends, Mat::CHROME, s * gauge, -0.012, 0.067, 0.027, 0xd7c9b5);
                 }
             }
             if let Some(ends) = part(0.) {
                 // Just below the beds it runs into.
-                strip(ends, stone, 0., -0.352, 3.3, 0.17, 0xb6ada1);
+                strip(ends, stone, 0., if WEB_LOOK { -0.352 } else { -0.3 }, 3.3, 0.17, 0xb6ada1);
                 for h in [4.6, 5.69] {
                     strip(ends, Mat::STEEL, 0., h, 0.033, 0.034, 0x4f4941);
                 }
@@ -207,7 +212,11 @@ pub fn guro_links(b: &Batch, a: f64, z: f64) {
         for t in js::upto(js::ceil(l.start() / 0.62) * 0.62, l.end(), 0.62).filter(|t| inside(*t)) {
             let p = at(t);
             let right = y.axes(at, t).1;
-            for [u, v] in exposed([-TIE, TIE], &beside(t, p, right)) {
+            for [u, v] in exposed([-TIE, TIE], &others(t, p, right)) {
+                if !WEB_LOOK && v - u > 2. * TIE - 0.01 {
+                    beside::tie(b, p, y.axes(at, t).0);
+                    continue;
+                }
                 let end = |x: f64| *p.clone().add_scaled_vector(right, x).add_scaled_vector(v3(0., 1., 0.), -0.241);
                 beam(end(u), end(v), Mat::SLEEPER, 0.26, 0.18, 0x8c857a);
             }

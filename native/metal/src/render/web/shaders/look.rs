@@ -99,6 +99,19 @@ pub fn own(kind: &str, name: &str) -> Option<Source> {
             let floor = floor_ballast(plain).crevices();
             Some(Source { fragment: swap(&floor.fragment, "mix(.42,1.22,", "mix(.68,1.12,").into(), ..floor })
         }
+        // 둔덕의 발치 밖은 흙이 섞인 자갈이다(구로 27484, 세류 27563). 흙이 고르지 않게 덮어, 자갈과 흙이 곧은 금으로
+        // 갈리지 않는다. 덮이는 몫과 흙의 색은 추정이다.
+        "seoul-shoulder-ballast" => {
+            let floor = own(kind, "seoul-floor-ballast")?;
+            let text = swap(
+                &floor.fragment,
+                "+.40*stretch;",
+                "+.40*stretch;
+      float soil=smoothstep(-.10,.12,stretch+.8*heap+.35*(.40-grain));
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*vec3(.33,.285,.21)*(.75+.6*grain),.78*soil);",
+            );
+            Some(Source { fragment: text.into(), ..floor })
+        }
         _ => None,
     }
 }
@@ -156,7 +169,7 @@ fn yard_ballast(plain: Source) -> Source {
     float railDistance=abs(abs(vYardAcross)-.751);
     float stain=1.-smoothstep(.035,.34,railDistance+.14*(grain-.3));
     float foot=1.-smoothstep(.026,.13,railDistance);
-    diffuseColor.rgb=(diffuseColor.rgb*.98+.011)*mix(vec3(.99,1.,1.05),vec3(.96,.67,.50),stain)*(1.-.32*foot);
+    diffuseColor.rgb=(diffuseColor.rgb*.98+.011)*mix(mix(vec3(.93,.84,.74),vec3(1.10,1.10,1.09),smoothstep(1.,1.28,abs(vYardAcross))),vec3(.96,.67,.50),stain)*(1.-.32*foot);
   }",
     );
     Source { vertex: vertex.into(), fragment: fragment.into(), ..plain }
@@ -188,7 +201,17 @@ impl Crevices for Source {
 /// 이름으로 찾는 원문을 고친다.
 pub fn source(name: &str, source: Source) -> Source {
     match name {
-        "seoul-ballast" => source.crevices(),
+        // 침목 폭 안의 돌은 갈색이고 어깨의 돌은 밝은 회색이다. 값은 `ballast/section.rs`의 INNER, OUTER와 같다.
+        "seoul-ballast" => Source {
+            fragment: swap(
+                &source.fragment,
+                "mix(vec3(.99,1.,1.05),vec3(.96,.67,.50),stain)",
+                "mix(mix(vec3(.93,.84,.74),vec3(1.10,1.10,1.09),smoothstep(1.,1.28,across)),vec3(.96,.67,.50),stain)",
+            )
+            .into(),
+            ..source
+        }
+        .crevices(),
         // 기지의 자갈도 본선의 사진이다. 한 장이 4.15 m만 한 땅이다.
         "depot ballast" => Source { vertex: swap(&source.vertex, "*0.58;", "/4.15;").into(), ..source },
         "floor-mirror-v2" => Source {
@@ -542,7 +565,7 @@ mod tests {
             translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
         }
         // 계절과 눈을 함께 받는 나무와 찻길.
-        for name in ["seoul-canopy", "seoul-yard-ballast", "seoul-grass", "seoul-lawn", "depot grass", "Street paving", "Street markings", "Sidewalk pavers"] {
+        for name in ["seoul-canopy", "seoul-yard-ballast", "seoul-shoulder-ballast", "seoul-grass", "seoul-lawn", "depot grass", "Street paving", "Street markings", "Sidewalk pavers"] {
             let p = Params {
                 kind: "MeshStandardMaterial".into(),
                 instancing: true,

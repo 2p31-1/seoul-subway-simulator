@@ -15,6 +15,7 @@ use heap::{AWAY, KINDS, NEAR};
 use std::cell::OnceCell;
 use std::sync::{Arc, LazyLock};
 
+pub mod beside;
 mod heap;
 mod section;
 
@@ -323,13 +324,13 @@ fn lay(kit: &Surfaces, tone: Color) {
     let (asked, want) = (Color::of(FLOOR_ASKED), tone);
     let color = Color { r: want.r / asked.r * FLOOR, g: want.g / asked.g * FLOOR, b: want.b / asked.b * FLOOR };
     kit.set("ballast", Material { map: wide(stone.map.clone()), normal_map: wide(stone.normal_map.clone()), color, ..stone });
-    crevices(kit, BALLAST);
+    crevices(kit, BALLAST, "seoul-floor-ballast");
 }
 
 /// 돌 틈의 그늘을 셰이더에서 넣는다. 정점의 색을 쓰는 사본은 셰이더를 물려받지 않아 따로 고친다.
-fn crevices(kit: &Surfaces, key: Mat) {
+fn crevices(kit: &Surfaces, key: Mat, program: &'static str) {
     for vertex in [false, true] {
-        kit.edit(key, vertex, |m| m.program = Some(Program("seoul-floor-ballast")));
+        kit.edit(key, vertex, |m| m.program = Some(Program(program)));
     }
 }
 
@@ -341,7 +342,7 @@ pub fn shoulder_stone(kit: &Surfaces, before: u32) -> (Mat, u32) {
     }
     if !kit.has(SHOULDER) {
         kit.set("rail-shoulder", kit.material(ballast(kit)).plain_copy());
-        crevices(kit, SHOULDER);
+        crevices(kit, SHOULDER, "seoul-shoulder-ballast");
     }
     (SHOULDER, 0xb9b2a4)
 }
@@ -400,7 +401,8 @@ impl Shoulder {
                 out
             })
             .collect();
-        let alone = if c.tunnel((a + z) / 2.) { Form::Flat } else { Form::Mound };
+        // 2호선의 고가는 자갈이 양쪽 벽의 턱 사이에 갇혀 낮게 이어진다(신대방 26143, 구로디지털단지 27415, 27439).
+        let alone = if c.tunnel((a + z) / 2.) || c.line.code.starts_with("K2") { Form::Flat } else { Form::Mound };
         // 맞은편 선로가 다른 높이로 지나면 메우지 않는다.
         let level = [a, z].iter().all(|d| c.beside(*d).abs() < 0.05);
         [0, 1].map(|side| Self {
@@ -602,23 +604,22 @@ impl Road {
         let place = |center: Vector3, list: &[(Heap, f64)], side: Option<f64>| -> Vec<Instance> {
             list.iter().map(|(h, x)| h.placed(center, *x, side.unwrap_or(if h.flip { -1. } else { 1. }))).collect()
         };
-        if !player {
-            layer.heap(&AWAY.crib, place(layer.center, &cribs, None), 0., BESIDE_FAR);
-            for side in 0..2 {
-                layer.heap(shape(&AWAY, side), place(layer.center, &sides[side], Some([-1., 1.][side])), 0., BESIDE_FAR);
-            }
-        }
         let mut bunches = vec![];
-        for bunch in cribs.chunk_by(|p, q| p.0.i.div_euclid(BUNCH) == q.0.i.div_euclid(BUNCH)).filter(|_| player) {
+        let size = if player { BUNCH } else { BESIDE_BUNCH };
+        for bunch in cribs.chunk_by(|p, q| p.0.i.div_euclid(size) == q.0.i.div_euclid(size)) {
             let h = &bunch[bunch.len() / 2].0;
-            let id = h.i.div_euclid(BUNCH);
+            let id = h.i.div_euclid(size);
             let at = h.spot.at;
-            let mut part = Layer::new(v3(at[0], at[1], at[2]), AWAY_FAR);
+            let origin = v3(at[0], at[1], at[2]);
+            let [x, y, z] = h.spot.seen(origin, bunch[bunch.len() / 2].1, 0.).map(f64::from);
+            let mut part = Layer::new(*v3(x, y, z).add(origin), AWAY_FAR);
             let near = &NEAR[id.rem_euclid(KINDS as i64) as usize];
-            for (heaps, from, to) in [(near, 0., CLOSE), (&*AWAY, CLOSE, AWAY_FAR)] {
+            let own = [(near, 0., CLOSE), (&*AWAY, CLOSE, AWAY_FAR)];
+            let other = [(&*AWAY, 0., BESIDE_FAR)];
+            for &(heaps, from, to) in if player { &own[..] } else { &other[..] } {
                 part.heap(&heaps.crib, place(part.center, bunch, None), from, to);
                 for side in 0..2 {
-                    let own: Vec<_> = sides[side].iter().filter(|p| p.0.i.div_euclid(BUNCH) == id).copied().collect();
+                    let own: Vec<_> = sides[side].iter().filter(|p| p.0.i.div_euclid(size) == id).copied().collect();
                     part.heap(shape(heaps, side), place(part.center, &own, Some([-1., 1.][side])), from, to);
                 }
             }

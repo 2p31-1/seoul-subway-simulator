@@ -1,10 +1,10 @@
 //! 땅보다 조금 높은 옆 선로의 자갈 둑. 공용 받침은 0.64 m만 떠도 수직 옹벽이 되어, 나란한 본선과의 사이가
 //! 도랑처럼 보였다. 여주역 앞의 사진 60997과 60999에서는 옆 선로가 저마다 자갈 비탈 위에 놓이고 그 사이는
 //! 평평한 흙이다. 비탈의 기울기와 옹벽으로 바뀌는 높이는 추정이다.
-use super::ballast::{BED_TONE, slope_stone, yard_stone};
+use super::ballast::{beside::Edge, slope_stone};
 use super::geometry::Batch;
 use super::land::Surface;
-use super::sidetrack_support::{STONE_WIDTH, WIDTH, bed_of, draw_sidetrack_bed};
+use super::sidetrack_support::{STONE_WIDTH, WIDTH, bed_of, draw_sidetrack_bed, draw_stone};
 use crate::geom::{BoxGeometry, Geometry, Matrix4};
 use crate::js;
 use crate::lines::mix;
@@ -87,8 +87,8 @@ pub fn draw_end(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surface, [x, z]:
         return false;
     }
     let [u, v] = point(BEYOND, 0.);
-    if !draw_bank(b, ground, [x, z, u, v], y, y, clear) {
-        draw_sidetrack_bed(b, paving, ground, [x, z, u, v], y, y, false);
+    if !draw_bank(b, ground, [x, z, u, v], y, y, clear, [Edge::Mound; 2]) {
+        draw_sidetrack_bed(b, paving, ground, [x, z, u, v], y, y, false, [Edge::Mound; 2]);
     }
     let [cx, cz] = point(BEYOND + long / 2., 0.);
     let m = *Matrix4::new().set([wide * nx, 0., long * out[0], cx, 0., high, 0., y + OVER - high / 2., wide * nz, 0., long * out[1], cz, 0., 0., 0., 1.]);
@@ -104,7 +104,7 @@ fn spread(high: f64) -> (usize, f64) {
 
 /// 선로 한 칸을 자갈 둑 위에 놓는다. 땅에 바로 놓이거나, 너무 높거나, 비탈이 설 자리가 양쪽에 다 없으면
 /// 그리지 않고 거짓을 돌려준다. `clear`는 그 자리에 그 높이의 흙이 있어도 되는가이다.
-pub fn draw_bank(b: &Batch, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64, clear: &dyn Fn(f64, f64, f64) -> bool) -> bool {
+pub fn draw_bank(b: &Batch, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64, clear: &dyn Fn(f64, f64, f64) -> bool, edges: [Edge; 2]) -> bool {
     let tall = bed_of(ground, row, y, h, WIDTH).elements[5];
     if tall <= 1.25 || tall - UNDER > HIGH {
         return false;
@@ -142,7 +142,7 @@ pub fn draw_bank(b: &Batch, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64,
     bed.elements[5] -= UNDER;
     bed.elements[13] -= UNDER / 2.;
     b.add(&BANKS[n * 4 + sides], slope_stone(&b.kit), &bed, 0x9c9386);
-    b.add(&BANKS[STEPS * 4], yard_stone(&b.kit), &top, BED_TONE);
+    draw_stone(b, &BANKS[STEPS * 4], top, row, y, h, edges);
     true
 }
 
