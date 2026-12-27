@@ -1299,7 +1299,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let opposite = match nine {
         Some(n) => n.opposite,
         // On the single track of the loop of Line 6 both walls point to the same next stop.
-        None if !WEB_LOOK && route == "K6" && matches!(code, "611" | "612" | "613" | "615") => {
+        None if !crate::material::WEB_LOOK && route == "K6" && matches!(code, "611" | "612" | "613" | "615") => {
             m.make("reverse", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.prev.as_ref(), a.next.as_ref()))
         }
         None => m.make("reverse", board_size, PLAIN, |a, p| a.name(p, a.direction, a.next.as_ref(), a.prev.as_ref())),
@@ -1315,7 +1315,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     // The rooms down the middle of these islands carry the boards.
     let backed = route == "K7" && matches!(code, "754" | "755");
     // The board on the outer face of the totems of Gurae belongs to the same track.
-    let totems = !WEB_LOOK && route == "Km" && code == "G101";
+    let totems = !crate::material::WEB_LOOK && route == "Km" && code == "G101";
     let inward = (paired || hung || backed || totems).then(|| {
         [
             m.make("name-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.prev.as_ref(), a.next.as_ref())),
