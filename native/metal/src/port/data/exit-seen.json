@@ -384,6 +384,7 @@
  "선정릉/2": {"side":"left"},
  "선정릉/3": {"side":"right"},
  "성복/1": {"side":"right","steps":2},
+ "성수/1": {"pole":"black","side":"right","steps":5,"mouth":"see"},
  "성수/3": {"pole":"black","side":"left","steps":4},
  "성신여대입구/1": {"steps":2},
  "성신여대입구/2": {"steps":5},

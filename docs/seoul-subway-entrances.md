@@ -900,6 +900,8 @@
 | 잠실새내 | 4 | 유리 | 도로(추정) | 3.50m | [위치](https://www.openstreetmap.org/node/3404877579) | 사진 없음 |
 | 잠실새내 | 5 | 유리 | 도로(추정) | 0.00m | [위치](https://www.openstreetmap.org/node/4650887402) | 사진 없음 |
 | 잠실새내 | 6 | 유리 | 도로(추정) | 7.50m | [위치](https://www.openstreetmap.org/node/3404877574) | 사진 없음 |
+| 성수 | 1 | 아치 | 사진과 도로 | 0.50m | [위치](https://www.openstreetmap.org/node/3404887383) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-211-Seongsu-station-entrance-1-20181123-082900.jpg) |
+| 성수 | 4 | 아치(추정) | 1번과 대칭(추정) | 0.00m | [위치](https://www.openstreetmap.org/node/3404887384) | 사진 없음 |
 | 성수 | 3 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3404887386) | [사진](https://www.youtube.com/watch?v=B_aemPKmk_0&t=6s) |
 | 뚝섬 | 7 | 아치 | 도로 | 3.50m | [위치](https://www.openstreetmap.org/node/3404892520) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-210-Ttukseom-station-entrance-7-20181122-093412.jpg) |
 | 을지로입구 | 6 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3404901189) | [사진](https://commons.wikimedia.org/wiki/File:Q487872_Euljiro_1%28il%29-ga_A04.JPG) |
