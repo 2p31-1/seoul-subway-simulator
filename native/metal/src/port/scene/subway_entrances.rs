@@ -1,4 +1,5 @@
 //! src/scene/subway-entrances.ts
+use crate::scene::props::priority_models_kr;
 use super::stations::line2_exits::{at_viaduct_stairs, more_entrances, viaduct_stairs};
 use super::stations::line2_houses::bridge_flights;
 use super::stations::line2_mouths::{hood_roof, lining, own_hood, shelter_plate};
@@ -928,7 +929,10 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             iron_rail(b, e, &site);
         }
         let fascia = form.cap.then(|| cap_roof(b, e, &site));
-        if super::stations::k3_survey::own_roof(e) {
+        let modelled = priority_models_kr::has_roof(e.station, e.exit);
+        if modelled {
+            priority_models_kr::exit_roof(b, e.station, e.exit, point(0., 0., front), yaw + js::PI);
+        } else if super::stations::k3_survey::own_roof(e) {
             super::stations::k3_survey::roof(b, e, &site);
         } else if let Some(kind) = hooded {
             hood_roof(b, e, &site, kind);
@@ -991,7 +995,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         }
         if let Some(pole) = kind.pole {
             let name = format!("Seoul exit {}{}", if canopy && !form.flare { "pole " } else { "" }, e.node);
-            if exit_pole(b, e, &site, pole, &name) && !brow(e) && (!canopy || kind.bare || form.flare || super::stations::k3_survey::own_roof(e)) {
+            if exit_pole(b, e, &site, pole, &name) && !brow(e) && (!canopy || modelled || kind.bare || form.flare || super::stations::k3_survey::own_roof(e)) {
                 continue;
             }
         }

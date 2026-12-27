@@ -7,6 +7,8 @@ use super::uline_street::u_line_street;
 use crate::canvas::{Align, Baseline, Font, canvas_map, css};
 use crate::course::Platform;
 use crate::js;
+use crate::scene::props::Lod;
+use crate::scene::props::priority_models_kr::platform_a::suspended_strip_light;
 use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
@@ -159,6 +161,15 @@ pub fn u_line_roof(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, e
                     0xa9bac3,
                     0.045,
                 );
+            }
+        }
+    }
+    if hoeryong {
+        // A row of long lamps hangs along the screen doors of either track (29369).
+        for s in [-1., 1.] {
+            let x = (if s < 0. { -edge } else { mid * 2. + edge }) + s * 0.6;
+            for d in js::upto(a + 2., z - 1.4, 2.75) {
+                suspended_strip_light(b, b.coord(d, x, top(x) - 0.12), b.frame(d).yaw, Lod::Mid);
             }
         }
     }

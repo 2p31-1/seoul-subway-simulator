@@ -13,6 +13,25 @@ pub mod other;
 pub mod platform_a;
 pub mod platform_b;
 
+/// Roofs of single street exits. `p` is the middle of the threshold and +Z of `yaw`
+/// faces the street.
+fn roof(station: &str, exit: &str) -> Option<fn(&Batch, Vector3, f64, Lod)> {
+    match (station, exit) {
+        ("정발산", "1") => Some(entry_a::grid_visor),
+        ("화정", "4") => Some(entry_a::rolled_shoulder),
+        _ => None,
+    }
+}
+pub fn has_roof(station: &str, exit: &str) -> bool {
+    !crate::material::WEB_LOOK && roof(station, exit).is_some()
+}
+/// They are seen from far away, so they do not end with the reach of a detail.
+pub fn exit_roof(b: &Batch, station: &str, exit: &str, p: Vector3, yaw: f64) {
+    if let Some(build) = roof(station, exit) {
+        build(b, p, yaw, Lod::Near);
+    }
+}
+
 /// A rectangular section following a chord in the local XY plane.
 /// The local Z axis stays normal to that plane, even on a rotated building.
 fn ribbon(f: &Frame<'_>, [x0, y0]: [f64; 2], [x1, y1]: [f64; 2], z: f64, thickness: f64, depth: f64, color: u32) {
