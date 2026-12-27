@@ -8738,6 +8738,12 @@
 {"id": "eye50-kn-s411", "route": "Kn", "dir": 1, "station": "S411", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "관악산 승강장"},
 {"id": "eye50-kp-101", "route": "Kp", "dir": 1, "station": "101", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "인천공항1터미널 승강장"},
 {"id": "eye50-kp-103", "route": "Kp", "dir": 1, "station": "103", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "합동청사 승강장"},
-{"id": "eye50-kp-104", "route": "Kp", "dir": 1, "station": "104", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "파라다이스시티 승강장"}
+{"id": "eye50-kp-104", "route": "Kp", "dir": 1, "station": "104", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "파라다이스시티 승강장"},
+{"id": "l9-flat-g105", "dir": 1, "route": "Km", "station": "걸포북변", "view": "free", "spot": [4, 3.4, 1.75], "yaw": 184, "pitch": -14, "tags": ["free", "day", "station", "floor-print"], "note": "걸포북변 문 앞 바닥의 줄을 낮은 눈높이에서"},
+{"id": "l9-flat-g104", "dir": 1, "route": "Km", "station": "사우", "view": "free", "spot": [4, 3.4, 1.75], "yaw": 184, "pitch": -14, "tags": ["free", "day", "station", "floor-print"], "note": "사우 문 앞 바닥의 줄을 낮은 눈높이에서"},
+{"id": "l9-flat-907", "dir": 1, "route": "K9", "station": "가양", "view": "free", "spot": [37, -3.4, 1.75], "yaw": 0, "pitch": -14, "tags": ["free", "day", "station", "floor-print"], "note": "가양 문 앞 점자판과 세모를 낮은 눈높이에서"},
+{"id": "l9-flat-927", "dir": 1, "route": "K9", "station": "선정릉", "view": "free", "spot": [-28.2, 3.2, 1.75], "yaw": 184, "pitch": -14, "tags": ["free", "day", "station", "floor-print"], "note": "선정릉 문 앞 점자판과 세모를 낮은 눈높이에서"},
+{"id": "l9-flat-i216", "dir": 1, "route": "Kb", "station": "주안", "view": "free", "spot": [4, 3.4, 1.75], "yaw": 184, "pitch": -14, "tags": ["free", "day", "station", "floor-print"], "note": "인천2호선 문 앞의 안전선을 낮은 눈높이에서"},
+{"id": "l9-flat-kk", "dir": 1, "route": "Kk", "station": "강남대", "view": "free", "spot": [4, 3.4, 1.75], "yaw": 184, "pitch": -14, "tags": ["free", "day", "station", "floor-print"], "note": "에버라인 문 앞의 발 그림을 낮은 눈높이에서"}
 ]
 }
