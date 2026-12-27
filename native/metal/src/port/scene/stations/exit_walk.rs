@@ -34,6 +34,12 @@ const BEFORE: f64 = 7.5;
 const BEHIND: f64 = 4.8;
 /// Size of the pieces of the walk.
 const CUT: f64 = 1.3;
+/// The most that a piece rises: steeper ground is no walk. The second is for pieces half as long,
+/// a little over half as much, so that the floor may still climb away from steps.
+const RISES: [f64; 2] = [0.6, 0.34];
+/// How much farther the next way out may be, about 1.3 m on: some 60 degrees. The second is for
+/// ways half as far apart, with the step of `way` in it. Estimates.
+const NEXT: [f64; 2] = [2.4, 1.4];
 
 /// Exits with such a walk: none for those in a wall or over the ground.
 fn walks(e: &Entry) -> bool {
@@ -81,17 +87,15 @@ struct Reach {
 /// Every way of a side, each to its own end. Where most of them meet the
 /// street the others run as far as those do. A street that runs off at an
 /// angle is followed from one way to the next, or a strip of bare ground
-/// would be left along it.
-fn side(ways: &[Reach], short: f64) -> Vec<Reach> {
-    /// How much farther the next way may be, about 1.3 m on: some 60 degrees. An estimate.
-    const NEXT: f64 = 2.4;
+/// would be left along it. `next` is how much farther the next one may be.
+fn side(ways: &[Reach], short: f64, next: f64) -> Vec<Reach> {
     let mut met: Vec<f64> = ways.iter().filter(|w| w.top.is_some()).map(|w| w.far).collect();
     met.sort_by(f64::total_cmp);
     let wide = if met.len() * 2 >= ways.len().max(1) { met[met.len() / 2] } else { short };
     let mut kept: Vec<bool> = ways.iter().map(|w| w.far <= js::max(wide + 2., short)).collect();
     let mut follow = |from: usize, to: usize| {
         let (a, b) = (ways[from], ways[to]);
-        if kept[from] && a.top.is_some() && b.top.is_some() && js::abs(a.far - b.far) <= NEXT {
+        if kept[from] && a.top.is_some() && b.top.is_some() && js::abs(a.far - b.far) <= next {
             kept[to] = true;
         }
     };
@@ -170,19 +174,20 @@ impl<'a> Walk<'a> {
         let (half, front, back) = (e.width / 2., -e.length / 2., e.length / 2.);
         let way = |from: [f64; 2], out: [f64; 2]| way(land, &floor, road, from, out);
         // Straight ahead of the mouth the street counts if most of the front meets it.
-        let ahead = side(&[-half, 0., half].map(|u| way([u, front], [0., -1.])), BEFORE);
+        let ahead = side(&[-half, 0., half].map(|u| way([u, front], [0., -1.])), BEFORE, NEXT[0]);
         let deep = ahead.iter().map(|w| w.far).fold(BEFORE, js::max);
         // Smaller ones where the floor goes under steps. No cell lies across the edge of the apron.
-        let most = if floor.flights.is_empty() { CUT } else { CUT / 2. };
+        let fine = usize::from(!floor.flights.is_empty());
+        let (most, next) = ([CUT, CUT / 2.][fine], NEXT[fine]);
         let cuts = |a: f64, b: f64| cuts(a, b, most);
         let [u0, u1, v0, v1] = floor.bounds();
         let vs = through(join([cuts(front - deep, front), cuts(front, back), cuts(back, back + BEHIND)]), [v0, v1]);
-        let beside = [-1., 1.].map(|o| side(&vs.iter().map(|v| way([o * half, *v], [o, 0.])).collect::<Vec<_>>(), BESIDE));
+        let beside = [-1., 1.].map(|o| side(&vs.iter().map(|v| way([o * half, *v], [o, 0.])).collect::<Vec<_>>(), BESIDE, next));
         let wide = |ways: &[Reach]| ways.iter().map(|w| w.far).fold(BESIDE, js::max);
         let [left, right] = [wide(&beside[0]), wide(&beside[1])];
         let us = through(join([cuts(-half - left, -half), cuts(-half, half), cuts(half, half + right)]), [u0, u1]);
-        let before = side(&us.iter().map(|u| way([*u, front], [0., -1.])).collect::<Vec<_>>(), BEFORE);
-        let behind = side(&us.iter().map(|u| way([*u, back], [0., 1.])).collect::<Vec<_>>(), BEHIND);
+        let before = side(&us.iter().map(|u| way([*u, front], [0., -1.])).collect::<Vec<_>>(), BEFORE, next);
+        let behind = side(&us.iter().map(|u| way([*u, back], [0., 1.])).collect::<Vec<_>>(), BEHIND, next);
         // Whether a corner lies inside the walk, by the edges it is measured from.
         let inside = |i: usize, j: usize| {
             let (u, v) = (us[i], vs[j]);
@@ -216,7 +221,7 @@ impl<'a> Walk<'a> {
                     continue;
                 }
                 let heights = corners.map(|c| tops[n(c)]);
-                if js::max_of(heights) - js::min_of(heights) > 0.6 {
+                if js::max_of(heights) - js::min_of(heights) > RISES[fine] {
                     continue;
                 }
                 laid[n([i, j])] = true;
@@ -348,18 +353,18 @@ mod tests {
         let met = |far: f64| Reach { far, top: Some(1.) };
         let none = Reach { far: STREET, top: None };
         // Most ways meet the street, so the one that passes a gap ends with them.
-        assert_eq!(side(&[met(6.), met(6.5), none], BESIDE), [met(6.), met(6.5), Reach { far: 6.5, top: None }]);
+        assert_eq!(side(&[met(6.), met(6.5), none], BESIDE, NEXT[0]), [met(6.), met(6.5), Reach { far: 6.5, top: None }]);
         // One corner alone does not draw the whole walk out to it.
-        assert_eq!(side(&[met(9.), none, none], BESIDE), [Reach { far: BESIDE, top: None }; 3]);
-        assert_eq!(side(&[met(2.), none, none], BESIDE)[0], met(2.));
+        assert_eq!(side(&[met(9.), none, none], BESIDE, NEXT[0]), [Reach { far: BESIDE, top: None }; 3]);
+        assert_eq!(side(&[met(2.), none, none], BESIDE, NEXT[0])[0], met(2.));
         // A street at an angle is met all along, up to the first jump.
         let skew: Vec<_> = (0..12).map(|i| met(2. + f64::from(i))).collect();
-        assert_eq!(side(&skew, BESIDE), skew);
-        assert_eq!(side(&[met(4.), met(4.), met(4.), met(9.)], BESIDE)[3], Reach { far: 4., top: None });
+        assert_eq!(side(&skew, BESIDE, NEXT[0]), skew);
+        assert_eq!(side(&[met(4.), met(4.), met(4.), met(9.)], BESIDE, NEXT[0])[3], Reach { far: 4., top: None });
         // A street aslant is met all along, one round a corner is not.
         let slant = [met(1.), met(2.5), met(4.), met(5.5), met(7.)];
-        assert_eq!(side(&slant, BESIDE), slant);
-        assert_eq!(side(&[met(1.), met(1.), met(1.), met(15.)], BESIDE)[3], Reach { far: 1., top: None });
+        assert_eq!(side(&slant, BESIDE, NEXT[0]), slant);
+        assert_eq!(side(&[met(1.), met(1.), met(1.), met(15.)], BESIDE, NEXT[0])[3], Reach { far: 1., top: None });
     }
 
     #[test]
