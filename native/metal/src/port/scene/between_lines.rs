@@ -316,8 +316,9 @@ mod tests {
     use crate::material::Surfaces;
     use crate::model::{Model, Shape};
     use crate::scene::clearance::Clearance;
+    use crate::scene::seoul_facades::load_seoul_trees;
     use crate::scene::seoul_land::{LandData, SeoulLand};
-    use crate::scene::way::track_beside;
+    use crate::scene::way::{gap_at, track_beside};
     use crate::seoul::city;
     use crate::seoul::map::on;
     use crate::seoul::network::{Database, make_departure};
@@ -378,12 +379,16 @@ mod tests {
     }
 
     thread_local! {
-        /// Posts of the plain fence that were drawn: the line, and the point of the map.
-        static POSTS: RefCell<Vec<(String, [f64; 2])>> = const { RefCell::new(vec![]) };
+        /// Posts of the plain fence that were drawn: the line, the point of the map, and the level
+        /// of the rails they stand beside.
+        static POSTS: RefCell<Vec<Post>> = const { RefCell::new(vec![]) };
     }
+    type Post = (String, [f64; 2], f64);
     pub(super) fn note(b: &Batch, d: f64, x: f64) {
         let p = b.course.place(d, x * b.course.layout_sign(d), 0.);
-        POSTS.with_borrow_mut(|posts| posts.push((b.course.line.code.to_string(), [p.x, p.z])));
+        let up = js::abs(x - gap_at(&b.course, d)) < js::abs(x);
+        let level = b.course.frame(d).y + if up { b.course.beside(d) } else { 0. };
+        POSTS.with_borrow_mut(|posts| posts.push((b.course.line.code.to_string(), [p.x, p.z], level)));
     }
     /// The middles of all steel boxes as high as a post of the fence.
     fn boxes(model: &Model) -> Vec<[f64; 2]> {
@@ -413,7 +418,7 @@ mod tests {
         c: Arc<Course>,
         /// The numbers of the sections of 60 m that were built.
         built: BTreeSet<i64>,
-        posts: Vec<(String, [f64; 2])>,
+        posts: Vec<Post>,
     }
     impl Scene {
         fn new(data: &Arc<Database>, maps: &Arc<LandData>, kit: &Arc<Surfaces>, [line, mate]: [&str; 2]) -> Self {
@@ -430,10 +435,10 @@ mod tests {
                 }
                 let model = track_beside(&c, kit, a, a + 60., None).model;
                 let boxes = boxes(&model);
-                for (code, p) in POSTS.take() {
+                for (code, p, level) in POSTS.take() {
                     assert!(boxes.iter().any(|q| apart(p, *q) < 0.05), "{line}: no box for the post at {p:?}");
                     if code == line || code == mate {
-                        posts.push((code, p));
+                        posts.push((code, p, level));
                     }
                 }
                 built.insert((a / 60.).floor() as i64);
@@ -446,14 +451,17 @@ mod tests {
             let whole = [-8., 0., 8.].iter().all(|t| self.built.contains(&(((d + t) / 60.).floor() as i64)));
             whole && (self.c.line.code == line || [-8., 8.].iter().all(|t| beside_line(&self.c, d + t, line)))
         }
-        /// The nearest track to a point, of all that are drawn at its level.
-        fn nearest_track(&self, [x, z]: [f64; 2]) -> f64 {
+        /// The nearest track to a point, of all whose rails lie near `level`. South of Gangmae the
+        /// down road of the Jungang Line passes 7 m over the fence of the line from Seoul Station.
+        fn nearest_track(&self, [x, z]: [f64; 2], level: f64) -> f64 {
             let c = &*self.c;
             let Some(d) = nearest_on(c, x, z) else { return f64::INFINITY };
             let f = c.frame(d);
             let x = ((z - f.z) * f.dx - (x - f.x) * f.dz) * c.layout_sign(d);
-            let others = other_roads(c).filter(|(i, [p, q])| (*p..=*q).contains(&d) && js::abs(rise(c, *i, d)) < LEVEL);
-            others.map(|(i, _)| axis(c, i, d)).chain(road_axes(c, d, false)).map(|r| js::abs(r - x)).fold(f64::INFINITY, js::min)
+            let others = other_roads(c).filter(|(_, [p, q])| (*p..=*q).contains(&d)).map(|(i, _)| (axis(c, i, d), rise(c, i, d)));
+            let own = road_axes(c, d, false).into_iter().map(|r| (r, if js::abs(r - gap_at(c, d)) < js::abs(r) { c.beside(d) } else { 0. }));
+            let near = others.chain(own).filter(|(_, up)| js::abs(f.y + up - level) < LEVEL);
+            near.map(|(r, _)| js::abs(r - x)).fold(f64::INFINITY, js::min)
         }
     }
     /// Whether tracks of `line` are drawn at `d`, up to `ACROSS` from this one.
@@ -470,6 +478,8 @@ mod tests {
         }
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
         let (maps, kit) = (LandData::load().unwrap(), Surfaces::open());
+        // The app has the trees before any section of the track.
+        load_seoul_trees(&kit);
         let scenes = [[first, second], [second, first]].map(|lines| Scene::new(&data, &maps, &kit, lines));
         let mut wrong: Vec<String> = vec![];
         let mut asked = 0_usize;
@@ -481,7 +491,7 @@ mod tests {
                 format!("{ridden} {:+.0} m from {}", d - st.d, st.stop.name)
             };
             println!("{ridden}: {} sections, {} posts", one.built.len(), one.posts.len());
-            for (i, (code, p)) in one.posts.iter().enumerate() {
+            for (i, (code, p, level)) in one.posts.iter().enumerate() {
                 if other.shows(code, *p) {
                     asked += 1;
                     let off = other.posts.iter().filter(|q| q.0 == *code).map(|q| apart(*p, q.1)).fold(f64::INFINITY, js::min);
@@ -495,7 +505,7 @@ mod tests {
                 if let Some(q) = one.posts[i + 1..].iter().find(|q| q.0 != *code && apart(*p, q.1) < 2.5) {
                     wrong.push(format!("{}: fences of {code} and {} {:.1} m apart", place(*p), q.0, apart(*p, q.1)));
                 }
-                let room = one.nearest_track(*p);
+                let room = one.nearest_track(*p, *level);
                 if room < 2.35 {
                     wrong.push(format!("{}: a post of {code} {room:.2} m from a track", place(*p)));
                 }
