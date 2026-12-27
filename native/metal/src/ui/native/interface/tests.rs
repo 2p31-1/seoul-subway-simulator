@@ -1271,6 +1271,28 @@ fn a_problem_can_be_told_in_a_low_window() {
     }
 }
 
+/// The settings lead to what the app keeps and sends.
+#[test]
+fn the_privacy_policy_opens_from_the_settings() {
+    for (width, height, touch) in [(320., 568., true), (568., 320., true), (393., 852., true), (1440., 900., false)] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, touch, [0.; 4]);
+        ui.settings();
+        frame(&mut ui);
+        ui.show(Act::Privacy.id());
+        frame(&mut ui);
+        frame(&mut ui);
+        let area = |a| ui.tree.nodes.iter().find(|n| n.action == Some(a)).unwrap().area();
+        let ([_, y, _, h], done) = (area(Act::Privacy), area(Act::Done));
+        assert!(y > 0. && h >= 43.5 && y + h <= done[1], "{width}x{height}: {y} {h} {done:?}");
+        click(&mut ui, Act::Privacy);
+        assert!(matches!(std::mem::take(&mut ui.requests)[..], [Request::Privacy]), "{width}x{height}");
+        ui.ring = Some(Act::Privacy);
+        key(&mut ui, Key::Enter);
+        assert!(matches!(ui.requests[..], [Request::Privacy]));
+    }
+}
+
 /// Both are in the pause as well, below the line which says that all can read
 /// it.
 #[test]
