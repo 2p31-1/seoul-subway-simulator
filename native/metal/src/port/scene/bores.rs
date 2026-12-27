@@ -25,7 +25,7 @@ pub enum BoreForm {
 }
 use BoreForm::*;
 type Row = (&'static str, &'static str, &'static str, f64, f64, BoreForm);
-const ROWS: [Row; 38] = [
+const ROWS: [Row; 36] = [
     // te6Zs1Dt26g
     ("Kg", "신사", "논현", 0., 0.42, Arch),
     ("Kg", "신사", "논현", 0.42, 1., Divided),
@@ -63,12 +63,10 @@ const ROWS: [Row; 38] = [
     ("Ko", "연신내", "서울역", 0.008, 0.935, Arch),
     ("KoS", "수서", "성남", 0.015, 0.185, Arch),
     ("KoS", "수서", "성남", 0.185, 0.345, Divided),
-    ("KoS", "수서", "성남", 0.345, 0.955, Arch),
-    ("KoS", "수서", "성남", 0.955, 1., Ring),
-    // SkpbnbSmwIE and cDKVLZ-aFDw together. The first is timed evenly, so its
-    // slow run into Seongnam is taken from the second.
-    ("KoS", "성남", "구성", 0., 0.055, Ring),
-    ("KoS", "성남", "구성", 0.055, 0.96, Arch),
+    // Around Seongnam and Guseong the GTX leaves the vault for a round bore of its own,
+    // where the map has it (`walls_of_gtx`).
+    ("KoS", "수서", "성남", 0.345, 1., Arch),
+    ("KoS", "성남", "구성", 0., 0.96, Arch),
     ("KoS", "구성", "동탄", 0.03, 0.87, Arch),
     // Not from film: a shield of 7.4 m drove both roads apart here. The plan in
     // https://koreascience.kr/article/JAKO200625459313930.pdf (Fig. 1) gives the
@@ -99,8 +97,12 @@ pub fn surveyed_bores(c: &Course) -> &[Bore] {
                 let v = p.d + (q.d - p.d) * end;
                 let (near, far) = if p.d < q.d { (p, q) } else { (q, p) };
                 // The platforms keep their own boxes, with a short concourse end wall.
-                let a = js::max(js::min(u, v), near.d + near.half + 14.);
-                let z = js::min(js::max(u, v), far.d - far.half - 14.);
+                let [low, high] = [(near, 1), (far, 0)].map(|(s, i)| {
+                    let out = if i == 1 { 1. } else { -1. };
+                    crate::seoul::map::walls_of_gtx(c, s).map_or(s.d + out * (s.half + 14.), |ends| ends[i])
+                });
+                let a = js::max(js::min(u, v), low);
+                let z = js::min(js::max(u, v), high);
                 if z > a {
                     out.push(Bore { a, z, form });
                 }

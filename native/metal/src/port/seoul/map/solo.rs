@@ -93,24 +93,88 @@ const DONGTAN: [XY; 4] = [
 pub fn to_dongtan(leg: &mut Vec<XY>) {
     roads::end_on(leg, &DONGTAN);
 }
-/// 서는 열차의 선로에서 본선까지의 거리와, 승강장 끝에서 [휘기 시작하는 자리, 분기기].
-/// 100 m에 걸쳐 4.15 m를 옮기면 가장 급한 곳이 1:16, 반지름 약 400 m로 15번 분기기에 가깝다.
-/// 분기기의 번호와 자리는 추정이다. OSM의 분기기는 역마다 달라 성남에서 앞뒤 376 m와 1160 m,
-/// 구성에서 463 m와 152 m이고, 두 선로는 13~20 m 떨어져 있다. 모형의 역 상자는 그보다 좁고 짧다.
+/// GTX가 고속열차의 본선에서 비켜 가는 폭과, 정차점에서 분기기까지의 거리(수서 쪽, 동탄 쪽).
+struct Passing {
+    code: &'static str,
+    width: f64,
+    toes: [Option<f64>; 2],
+}
+/// 성남과 구성은 OSM의 자리다(본선 1268124407·1268124414, GTX 1262631297·1262631301). 하행의 폭은 성남 역 안에서
+/// 12.4~14.0 m, 구성 18.5~19.6 m다. 상행은 지도에서 16~20 m로 조금 더 넓으나 앱은 좌우를 같게 둔다. 지도의 하행은
+/// 성남에서 280 m 너머 17.7 m까지 더 벌어지는데, 저마다의 굴 안이라 한 폭으로 둔다.
+/// 구성의 동탄 쪽 분기기는 지도에서 정차점에서 152 m다. 승강장 옆에서 이미 휘는 모양이라, 승강장 끝에서 24 m를
+/// 곧게 나간 뒤 휘게 했다(추정).
 ///
-/// 동탄은 두 선로 사이에 승강장이 있어(scene/stations/dongtan.rs) 13.7 m를 비킨다. OSM의 승강장 옆
-/// 거리와 맞춘 추정이다. 100·√(13.7/4.15) = 182 m에 걸쳐 옮겨 가장 급한 곳의 반지름이 다른 역과 같다.
-fn passing_plan(code: &str) -> (f64, [f64; 2]) {
-    if code == "X111" { (13.7, [64., 246.]) } else { (4.15, [64., 164.]) }
+/// 동탄은 두 선로 사이에 승강장이 있어(scene/stations/dongtan.rs) 13.7 m를 비킨다. OSM의 승강장 옆 거리와 맞춘
+/// 추정이고, 분기기는 승강장 끝에서 246 m다.
+static PASSINGS: [Passing; 3] = [
+    Passing { code: "X109", width: 13.2, toes: [Some(376.), Some(1160.)] },
+    Passing { code: "X110", width: 19.2, toes: [Some(463.), None] },
+    Passing { code: "X111", width: 13.7, toes: [None, None] },
+];
+impl Passing {
+    fn of(code: &str) -> Option<&'static Self> {
+        PASSINGS.iter().find(|p| p.code == code)
+    }
+    /// 휘는 길이. 4.15 m를 옮기는 데 100 m인 굽이와 급한 정도가 같다. 가장 급한 곳이 반지름 약 400 m다.
+    fn span(&self) -> f64 {
+        100. * (self.width / 4.15).sqrt()
+    }
+    /// 정차점에서 [휘기 시작하는 자리, 분기기]까지. `half`는 승강장의 반길이다.
+    fn ends(&self, half: f64, ahead: bool) -> [f64; 2] {
+        let straight = if self.code == "X111" { 64. } else { 24. };
+        let toe = self.toes[usize::from(ahead)].unwrap_or(half + straight + self.span());
+        [toe - self.span(), toe]
+    }
+    fn at(&self, half: f64, run: f64) -> f64 {
+        let [from, to] = self.ends(half, run > 0.);
+        self.width * (1. - smoothstep(from, to, js::abs(run)))
+    }
+    /// 정차점에서 막음벽까지. 두 선로가 `BORED`만큼 벌어지는 자리다. 동탄에는 막음벽이 없다.
+    fn wall(&self, half: f64, ahead: bool) -> Option<f64> {
+        if self.code == "X111" {
+            return None;
+        }
+        let [mut near, mut far] = self.ends(half, ahead);
+        let side = if ahead { 1. } else { -1. };
+        for _ in 0..40 {
+            let mid = (near + far) / 2.;
+            if self.at(half, side * mid) > BORED { near = mid } else { far = mid }
+        }
+        Some(near)
+    }
 }
-fn passing(code: &str, siding: Option<&str>, away: f64) -> f64 {
-    let (width, [from, to]) = passing_plan(code);
-    if siding == Some("through") { width * (1. - smoothstep(from, to, away)) } else { 0. }
-}
+/// GTX의 굴이 막음벽에서 시작할 때 본선과의 거리. 본선 쪽 굴의 옆벽(2.94 m)과 GTX의 둥근 굴(3.06 m)이 겹치지 않는다.
+const BORED: f64 = 6.5;
 /// GTX가 곧은 본선에서 승강장 쪽으로 비켜 가는 거리.
 pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f64) -> f64 {
     let near = track.stops.iter().min_by(|a, b| js::abs(a.d - d).total_cmp(&js::abs(b.d - d)));
-    near.map_or(0., |s| -passing(&line.stops[s.i].code, s.siding.as_deref(), js::abs(d - s.d) - half(s)) * track.opposite.unwrap_or(1.))
+    let Some(s) = near.filter(|s| s.siding.as_deref() == Some("through")) else { return 0. };
+    // 기준 선형은 하행이다.
+    Passing::of(&line.stops[s.i].code).map_or(0., |p| -p.at(half(s), d - s.d) * track.opposite.unwrap_or(1.))
+}
+/// GTX가 성남과 구성에서 본선을 떠나 제 굴로 달리는 구간의 두 막음벽. `c`의 거리이고 작은 것이 먼저다.
+///
+/// 동탄→성남 운전실 영상 SkpbnbSmwIE의 561~576초에서, 여러 선로가 놓인 넓은 굴의 끝에 둥근 굴이 하나씩 나 있고 열차가
+/// 왼쪽 굴로 든다. 본선을 지난 구성에서는 303초와 312초에 GTX의 굴이 왼쪽에서 갈라졌다가 다시 만난다.
+pub fn walls_of_gtx(c: &Course, st: &Platform) -> Option<[f64; 2]> {
+    if c.line.code != "KoS" || !c.line.shared || st.siding.as_deref() != Some("through") {
+        return None;
+    }
+    let p = Passing::of(&st.stop.code)?;
+    let at = |side: f64| Some(st.d + side * p.wall(st.half, side * c.dir > 0.)?);
+    Some([at(-1.)?, at(1.)?])
+}
+/// GTX가 본선과 벽으로 나뉜 곳인가. 승강장도 든다. 여기서는 본선과 그 위의 고속열차가 보이지 않는다.
+pub fn walled_mains(c: &Course, d: f64) -> bool {
+    c.line.code == "KoS" && walls_of_gtx(c, c.nearest(d)).is_some_and(|[a, z]| d > a && d < z)
+}
+/// 그 가운데 승강장 밖의 둥근 굴.
+pub fn gtx_bore(c: &Course, d: f64) -> bool {
+    walled_mains(c, d) && {
+        let st = c.nearest(d);
+        js::abs(d - st.d) > st.half - 0.05
+    }
 }
 /// 줄기 위를 달리는 구간. 한 줄에 하나.
 pub const SHARED: &[Shared] = &[
@@ -336,15 +400,22 @@ pub fn fit_rise(c: &Course, d: f64) -> f64 {
 }
 /// 두 선로가 저마다의 굴로 가는 곳. 상행은 강동의 셋째 선로가 끝나는 자리부터, 하행은 5호선에서 갈라진 뒤부터다.
 pub fn own_bores(c: &Course, d: f64) -> bool {
+    if gtx_bore(c, d) {
+        return true;
+    }
     let from = if c.track.lane.is_some() { DIVE } else { PART };
     past_gangdong(c, d).is_some_and(|run| run >= from && run < merge(c))
 }
 /// 상행만 제 굴에 있고 하행은 아직 5호선의 상자에 있는 곳인가. 줄기의 모양을 따르지 않는다.
 pub fn leaves_trunk(c: &Course, d: f64) -> bool {
-    c.track.lane.is_some() && own_bores(c, d)
+    c.line.code == "K5M" && c.track.lane.is_some() && own_bores(c, d)
 }
 /// 한 상자가 두 굴로 갈라지는 거리와, 그 벽에 보이는 옆 굴까지의 거리. 강동 쪽의 끝벽은 5호선의 상자에 있다.
 pub fn bores_part(c: &Course) -> Vec<(f64, f64)> {
+    if c.line.code == "KoS" {
+        let ends = c.stations.iter().filter_map(|st| walls_of_gtx(c, st)).flatten();
+        return ends.map(|d| (d, gap_at(c, d))).collect();
+    }
     let Some(from) = past_gangdong(c, 0.).filter(|_| merge(c) > PART) else { return vec![] };
     let d = (merge(c) - from) * c.dir;
     vec![(d, gap_at(c, d))]
@@ -575,7 +646,8 @@ fn macheon_side(c: &Course, st: &Platform, side: f64) -> bool {
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     let s = c.nearest(d);
     if c.line.code == "KoS" {
-        return passing(&s.stop.code, s.siding.as_deref(), js::abs(d - s.d) - s.half);
+        let plan = Passing::of(&s.stop.code).filter(|_| s.siding.as_deref() == Some("through"));
+        return plan.map_or(0., |p| p.at(s.half, (d - s.d) * c.dir));
     }
     if macheon_side(c, s, d - s.d) {
         let far = js::abs(d - s.d);
@@ -699,7 +771,7 @@ pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
         return st.d + side * SINDORIM_END;
     }
     if c.line.code == "KoS" {
-        return st.d + side * (st.half + passing_plan(&st.stop.code).1[1]);
+        return Passing::of(&st.stop.code).map_or(own, |p| st.d + side * p.ends(st.half, side * c.dir > 0.)[1]);
     }
     if macheon_side(c, st, side) {
         return st.d + side * DIVE;
@@ -901,18 +973,18 @@ mod tests {
             };
             for s in c.stations.iter().filter(|s| s.siding.is_some()) {
                 for side in [-1., 1.] {
-                    let toe = s.d + side * (s.half + passing_plan(&s.stop.code).1[1] - 30.);
+                    let toe = s.d + side * (Passing::of(&s.stop.code).unwrap().ends(s.half, side * c.dir > 0.)[1] - 30.);
                     if !(100. ..c.length + 300.).contains(&toe) {
                         continue;
                     }
                     let own = turn(&|_| 0., toe);
                     let mains = [turn(&|d| siding_at(&c, d), toe), turn(&|d| far_siding_at(&c, d), toe)];
                     println!("{} {side}: GTX {own:.2} 본선 {mains:.2?}", s.stop.name);
-                    // 성남의 동탄 쪽은 본선이 곡선이다. 두 본선이 함께 돌고 GTX는 거기서 따로 돈다.
+                    // 성남의 두 끝에서는 지도의 본선도 1.3~2도 꺾인다. 두 본선이 함께 돌고 GTX는 거기서 따로 돈다.
                     assert!((mains[0] - mains[1]).abs() < 0.2, "{} {side}: {mains:?}", s.stop.name);
                     assert!((own - mains[0]).abs() > 2., "{} {side}: {own} {mains:?}", s.stop.name);
-                    let curved = s.stop.name == "성남" && side * c.dir > 0.;
-                    assert!(curved || mains[0].abs() < 0.5, "{} {side}: {mains:?}", s.stop.name);
+                    let most = if s.stop.name == "성남" { 2.5 } else { 0.5 };
+                    assert!(mains[0].abs() < most, "{} {side}: {mains:?}", s.stop.name);
                 }
             }
         }
