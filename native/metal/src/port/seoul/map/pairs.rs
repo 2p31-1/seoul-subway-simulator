@@ -9,7 +9,7 @@ use crate::js;
 use crate::lines::{Line, mix, smoothstep};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 
-pub const LINES: [&str; 5] = ["Kc", "Kd", "Ke", "Kf", "Ki"];
+pub const LINES: [&str; 6] = ["Kc", "Kd", "Ke", "Kf", "Kh", "Ki"];
 /// 쓰지 않는 자리에서 이만큼 떨어진 곳부터 옮기기 시작해, 이만큼 떨어지면 온전히 옮긴다.
 const EASE: [f64; 2] = [20., 220.];
 /// 하행이 이보다 멀리 있으면 자료의 판이 다른 것이다.
