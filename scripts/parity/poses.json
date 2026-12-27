@@ -8859,6 +8859,12 @@
   {"id": "roofs51-cheongpyeong-belt", "route": "Kf", "dir": 1, "station": "청평", "view": "free", "spot": [-16, 4.2, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "활꼴 투명 덮개 안의 에스컬레이터(29620)"},
   {"id": "roofs51-sinnae-wall", "route": "Kf", "dir": 1, "station": "신내", "view": "free", "spot": [-60, 5.0, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "바깥벽의 네모 기둥(7053)"},
   {"id": "roofs51-cheongna-belts", "route": "Ke", "dir": 1, "station": "청라국제도시", "view": "free", "spot": [-22, 3.2, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "두 기둥 줄 사이의 에스컬레이터, 계단, 에스컬레이터(18825)"},
-  {"id": "roofs51-yeongjong-belts", "route": "Ke", "dir": 1, "station": "영종", "view": "free", "spot": [-15, 3.4, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "나란한 에스컬레이터와 띠를 두른 기둥(6711, 6807)"}
+  {"id": "roofs51-yeongjong-belts", "route": "Ke", "dir": 1, "station": "영종", "view": "free", "spot": [-15, 3.4, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "나란한 에스컬레이터와 띠를 두른 기둥(6711, 6807)"},
+  {"id": "roofs51-nonhyeon-belts", "route": "Kd", "dir": 1, "station": "인천논현", "view": "free", "spot": [-16, 3.4, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "허리 높이 벽을 두른 에스컬레이터 두 대(6024)"},
+  {"id": "roofs51-nonhyeon-loop", "route": "Kd", "dir": 1, "station": "인천논현", "view": "free", "spot": [30, 5.2, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "대피선 쪽의 난간(30131, 38998)"},
+  {"id": "roofs51-hogupo-belts", "route": "Kd", "dir": 1, "station": "호구포", "view": "free", "spot": [-18, 3.0, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "벽 쪽의 에스컬레이터 두 대(6025)"},
+  {"id": "roofs51-soraepogu-belts", "route": "Kd", "dir": 1, "station": "소래포구", "view": "free", "spot": [-16, 2.6, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "난간을 두른 에스컬레이터 두 대(375)"},
+  {"id": "roofs51-songdo-belts", "route": "Kd", "dir": 1, "station": "송도", "view": "free", "spot": [-18, 3.4, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "기둥 사이로 오르는 에스컬레이터 두 대(19384)"},
+  {"id": "roofs51-maseok-belts", "route": "Kf", "dir": 1, "station": "마석", "view": "free", "spot": [-16, 3.4, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "낮은 돌벽을 두른 에스컬레이터(39902)"}
 ]
 }

@@ -15,9 +15,11 @@ pub fn escalator_pair(line: &str, code: &str) -> Option<Side> {
         "K116" => Side::Steel(0x7f8587),
         // Yeongjong, with clear panes (6709, 6711, 6807).
         "A072" if !WEB_LOOK => Side::Glass(0xc4d8d6),
+        // Songdo, between two of the mauve columns (19384).
+        "K267" if !WEB_LOOK => Side::Glass(0xa9c4c0),
         _ => return None,
     };
-    (matches!(line, "Kc" | "KcS") || code == "A072" && line == "Ke" || code == "K117" && line.starts_with("Kf")).then_some(side)
+    (matches!(line, "Kc" | "KcS") || code == "A072" && line == "Ke" || code == "K267" && line == "Kd" || code == "K117" && line.starts_with("Kf")).then_some(side)
 }
 
 /// Middle of the escalators of Cheongna from that of the steps between them, and the outer

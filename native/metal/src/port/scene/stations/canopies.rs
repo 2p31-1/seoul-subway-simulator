@@ -462,6 +462,7 @@ pub fn tube_post(b: &Batch, d: f64, x: f64, f: f64, top: f64, lamps: bool) {
 // `cut` is the bay left open where a stair climbs to a concourse overhead.
 #[allow(clippy::too_many_arguments)]
 pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f64, access: f64, cut: bool, name: Option<Mat>) {
+    let beside = super::arex_belts::beside(&b.course, st);
     let c = &b.course;
     let Some(row) = station_roof(&c.line.code, &st.stop.code) else { return };
     let common = station_survey(&c.line.code, &st.stop.code);
@@ -718,11 +719,11 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 b.upright(d, x, if row.twin { 0.15 } else { 0.21 }, f);
             }
             if stair {
-                b.box_(Mat::PAINT, d, x, row.h, 3.2, 0.2, 0.22, paint);
+                b.box_(Mat::PAINT, d, x, row.h, 2. * beside + 0.38, 0.2, 0.22, paint);
                 // At Yadang, Mangu and Yongmun square panels box in the columns
                 // beside the stairs (27756, 33098, 6001, 19369, 30605, 34070).
                 if matches!(&*st.stop.code, "K328" | "K121" | "K137") {
-                    for o in [-1.41, 1.41] {
+                    for o in [-beside, beside] {
                         b.box_(Mat::BASE, d, x + s * o, (f + row.h) / 2., 0.56, row.h - f, 0.8, 0xdfe3df);
                         for y in [1.2, 2.4, 3.6] {
                             b.box_(Mat::STEEL, d, x + s * o, f + y, 0.564, 0.016, 0.804, 0x8a8f8c);
@@ -732,7 +733,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 }
                 // The clad columns also flank the stairs (Daegok 355, Munsan 24713).
                 if row.cladding {
-                    for o in [-1.41, 1.41] {
+                    for o in [-beside, beside] {
                         // Glossy white under the station of Deokso, with a blue band
                         // over the name strip (18586).
                         let banded = st.stop.code == "K126";
@@ -795,7 +796,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 }
             }
             if let Some(skirt) = row.skirt {
-                for &o in if stair { &[-1.41, 1.41][..] } else { &columns } {
+                for &o in if stair { &[-beside, beside][..] } else { &columns } {
                     b.pole(Mat::PAINT, d, x + s * o, f + 0.71, 0.2, 1.42, skirt);
                 }
             }
@@ -853,7 +854,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             }
             if st.stop.code == "P134" {
                 // White to head height under a turquoise collar (511, 26758).
-                for &o in if stair { &[-1.41, 1.41][..] } else { &columns } {
+                for &o in if stair { &[-beside, beside][..] } else { &columns } {
                     b.pole(Mat::PAINT, d, x + s * o, f + 2.74, 0.36, 0.34, 0x4f9fa8);
                     b.pole(Mat::PAINT, d, x + s * o, f + 1.22, 0.27, 2.44, 0xd5d8d6);
                 }

@@ -2241,7 +2241,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             let paired = pair.is_some() || st.stop.code == "100-3" && w >= 5.6 && js::abs(d - access) < 27.;
             let offset = match pair {
                 Some(pair) if island || !stair_bay => pair,
-                _ if stair_bay => 1.41,
+                _ if stair_bay => super::stations::arex_belts::beside(c, st),
                 _ => js::min(1.96, w / 2. - 1.7),
             };
             if uline {
