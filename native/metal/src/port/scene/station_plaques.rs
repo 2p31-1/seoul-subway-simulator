@@ -8,7 +8,7 @@ use super::stations::metro_pillar::metro_pillar;
 use super::stations::line2_signs::elevated_plaque;
 use super::stations::korail_boards::korail_board;
 use super::stations::line_plaques::{line_plaque, standing_board};
-use super::stations::{k5_walls, suin_sheets, uncheon_board};
+use super::stations::{jichuk_boards, k5_walls, suin_sheets, uncheon_board};
 use super::sign_readings::{plate_reading, reading, readings};
 use crate::canvas::{css, hex, Align, Baseline, Cap, Font, Gradient, Ink, Join, Outline, Pen};
 use crate::course::Platform;
@@ -1674,9 +1674,16 @@ fn metro_capsule(route: &str, stop: &Stop, dir: f64) -> Option<Panel> {
     };
     Some(Panel { bands, enamel: true, ..Panel::new(4.16, 0.52, 2048., 256., paint) })
 }
+/// Jichuk, whose boards hang under a valley roof.
+pub fn butterfly_stop(line: &Line, st: &Platform) -> bool {
+    line.code == "K3" && st.stop.code == "319"
+}
 pub fn station_plaque(line: &Line, st: &Platform, dir: f64) -> Option<Panel> {
     if st.stop.code == "K336" {
         return Some(uncheon_board::panel(&st.stop));
+    }
+    if butterfly_stop(line, st) {
+        return Some(jichuk_boards::names(&st.stop));
     }
     if suin_sheets::has_sheets(&line.code, &st.stop.code) {
         return Some(suin_sheets::panel(&st.stop));
@@ -2167,6 +2174,9 @@ pub fn column_plaque(line: &Line, st: &Platform) -> Option<Panel> {
     }
     if line.code == "K8" && st.stop.code == "821" {
         return Some(Panel::new(0.5, 0.88, 400., 704., namwirye));
+    }
+    if butterfly_stop(line, st) {
+        return Some(jichuk_boards::capsule(&st.stop));
     }
     if line.code == "Kh" {
         return post_strip(&st.stop);

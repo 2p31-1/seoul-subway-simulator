@@ -54,6 +54,7 @@ use super::stations::crossings::{has_crossing, station_crossing};
 use super::stations::sangbong::{sangbong, sangbong_fence, sangbong_island, sangbong_jungang, sangbong_wells};
 use super::stations::deck_hall::{deck_hall, deck_soffit, deck_station};
 use super::stations::idle_edge::{idle_fill, middle_pair, shut_way};
+use super::stations::jichuk_boards;
 use super::stations::incheon_screens::{glass_marks, screen_look};
 use super::stations::station_front::station_front;
 use super::stations::canopies::{VENDORS, canopies, canopy_wires, lift, name_strip, station_roof, tube_post, vendors, waiting_room};
@@ -106,7 +107,7 @@ use super::stations::line_plaques::{STRIP_REACH, window_strip};
 use super::stations::{suin_sheets, uncheon_board};
 use super::stations::plastic_seats::window_seat;
 use super::stations::platform_hedge::platform_hedge;
-use super::stations::line_sheds::{GIRDER_ENDS, Posts, VALLEY, arch_arms, arch_roof, arched, build_line_shed, butterfly, butterfly_roof, girder_arms, girder_roof, lattice_roof, latticed, line_shed, shed_height, shed_inset, shed_under_deck, steel_room, vault_roof, vaulted, waiting_booth};
+use super::stations::line_sheds::{GIRDER_ENDS, Posts, VALLEY, arch_arms, arch_roof, arched, build_line_shed, butterfly, butterfly_roof, butterfly_under, girder_arms, girder_roof, lattice_roof, latticed, line_shed, shed_height, shed_inset, shed_under_deck, steel_room, vault_roof, vaulted, waiting_booth};
 use super::stations::metro_doors::{PUSH_BAR, Pane, door_ad, later_doors, map_board, metro_doors, older_doors, pane as pane_kind};
 use super::station_survey::{station_survey, Lights, Survey};
 use super::stop_guide::indicator_distance;
@@ -2558,10 +2559,20 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     if drum {
                         continue;
                     }
+                    if wings {
+                        // How many columns carry them is an estimate.
+                        if o > 0. && !stair_bay && i % 2. == 0. {
+                            jichuk_boards::hang_capsules(b, labels, d, x, r, extra);
+                        }
+                        continue;
+                    }
                     let q = x + o * (r + 0.024);
                     b.box_(Mat::BASE, d, q, f + 1.6, 0.06, 0.586, 0.45, 0x8f9395);
                     b.face(labels.pole, d, q + o * (0.035 + extra), f + 1.6, 0.414, 0.55, o * HALF, WHITE, 0.);
                 }
+            }
+            if wings && i < bays - 1. {
+                jichuk_boards::strip(b, labels, mid, center, pitch, i % 3. == 1., st.side, extra);
             }
             if stair_bay || i == bays - 1. {
                 continue;
@@ -2703,7 +2714,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 && super::stations::gwanggyo::name_panel(b, between_piers(c, st, mid, 2.5, 0.), if fence < 0. { lo } else { hi }, fence, f)
             {
                 // Gwanggyo has its purple panels on the windows.
-            } else if i % 3. == 0. && !uline && !uncheon && !sheets {
+            } else if i % 3. == 0. && !uline && !uncheon && !sheets && !wings {
                 let mid = between_piers(c, st, mid, 2.5, 0.);
                 // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
                 let old = matches!(c.line.code.get(..2), Some("K4" | "Kc" | "Kf"));
@@ -2850,12 +2861,12 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 let x = center - side * if gull.is_some() { 1.5 } else if key == ("K4", "431") { js::min(1.3, w / 2. - 1.3) } else { 0.55 };
                 let y = js::min(h - 0.84, f + 2.67);
                 let at = d + if sindap { 1.47 } else { 0.86 };
-                let soffit = |x: f64| if cover.is_none() { h } else if under_deck_hall(c, st, at) { 6.46 } else { above(x) - 0.1 };
+                let soffit = |x: f64| if wings { butterfly_under(x - center, span) } else if cover.is_none() { h } else if under_deck_hall(c, st, at) { 6.46 } else { above(x) - 0.1 };
                 if let (true, true, &[post]) = (screen && labels.korail, boards_on_columns(st), xs) {
                     hold_track_boards(b, st, labels, d, [left, right, fence], f, h, extra, post);
                     continue;
                 }
-                if screen && labels.korail {
+                if screen && (labels.korail || wings) {
                     let at = between_piers(c, st, at, 1.2, 1.);
                     hang_track_boards(b, st, labels, at, [left, right, shut], f, &soffit, extra);
                     continue;
@@ -2882,13 +2893,15 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                             WHITE,
                             0.,
                         );
-                        b.box_(Mat::STEEL, at, x + o * 0.83, (h + y) / 2., 0.035, h - y, 0.035, 0x74787b);
+                        let roof = if wings { butterfly_under(x + o * 0.83 - center, span) } else { h };
+                        b.box_(Mat::STEEL, at, x + o * 0.83, (roof + y) / 2., 0.035, roof - y, 0.035, 0x74787b);
                     }
                 };
                 // One over each track where two of them fit (20180 Wangsimni,
                 // 2100 Geumjeong, 6000 Neunggok, 31438 Deokso).
                 let ways = [left, right].map(|edge| near_edge(c, st, edge));
-                if labels.korail && fence == 0. && w > 5.84 && (labels.both() || labels.far_platform.is_some() || ways[0] == ways[1]) {
+                // So do those of Jichuk, under the rafters (#4687).
+                if wings || labels.korail && fence == 0. && w > 5.84 && (labels.both() || labels.far_platform.is_some() || ways[0] == ways[1]) {
                     let off = js::min(2., w / 2. - 1.62);
                     for (way, near) in [-1., 1.].into_iter().zip(ways).filter(|(way, _)| *way != shut) {
                         sign(center + way * off, -way, near);

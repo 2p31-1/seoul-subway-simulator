@@ -1105,8 +1105,8 @@ fn wall(b: &Batch, w: &Wall, upper: Option<[f64; 2]>, x: impl Fn(f64) -> f64, r:
 }
 
 // Jichuk. Two slopes rise outwards from a valley over one row of columns.
-// Tapered rafters, exposed purlins and the orange name strip below the
-// valley follow the platform photographs. Spacings are estimated.
+// Tapered rafters and exposed purlins follow the platform photographs. Spacings
+// are estimated. The strip below the valley is in jichuk_boards.rs.
 pub fn butterfly(c: &Course, st: &Platform) -> bool {
     c.line.code == "K3" && st.stop.code == "319"
 }
@@ -1159,18 +1159,10 @@ pub fn butterfly_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, ceiling
         1.,
         3.2,
     );
-    b.sweep(
-        Mat::PAINT,
-        a,
-        z,
-        &[P(center - 0.07, 3.92), P(center - 0.07, 4.26), P(center + 0.07, 4.26), P(center + 0.07, 3.92), P(center - 0.07, 3.92)],
-        0xd98a35,
-        1.,
-        3.2,
-    );
-    for i in js::range(0., n) {
-        b.box_(Mat::STEEL, a + (i + 0.5) * pitch, center, (4.26 + VALLEY - 0.3) / 2., 0.04, VALLEY - 0.3 - 4.26, 0.04, 0x6f7474);
-    }
+}
+/// The underside of that roof, `u` from the valley.
+pub fn butterfly_under(u: f64, span: f64) -> f64 {
+    VALLEY + RISE * js::abs(u) / (span / 2.)
 }
 
 // Banwol. A translucent barrel vault runs along the middle of each
