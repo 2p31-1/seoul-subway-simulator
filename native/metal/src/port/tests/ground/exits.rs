@@ -196,12 +196,19 @@ fn people_walk_from_every_exit_to_the_pavement() {
                 let (s, co) = e.yaw.sin_cos();
                 let v = -e.length / 2. - 0.3;
                 let door = [e.x + s * v, e.z + co * v];
+                // 문의 가운데에 손잡이가 선 출구(구산 4, 응암 3)가 있어 그 양옆에서도 걸어 나와 본다.
+                let starts = [0., -0.25, 0.25].map(|k| [co, -s].map(|way| (way * e.width * k / CELL).round() as i32));
+                let walk = |site: &Site| {
+                    let mut all: Vec<Walk> = starts.iter().map(|[i, j]| site.walk((*i, *j), high + 1.5)).collect();
+                    let free = all.iter().position(|w| *w == Walk::Free).unwrap_or(0);
+                    all.swap_remove(free)
+                };
                 let mut site = Site::new(&land, &[&built], door);
-                let mut found = site.walk((0, 0), high + 1.5);
+                let mut found = walk(&site);
                 if found != Walk::Free {
                     let streets = around(e);
                     site = Site::new(&land, &std::iter::once(&built).chain(&streets).collect::<Vec<_>>(), door);
-                    let again = site.walk((0, 0), high + 1.5);
+                    let again = walk(&site);
                     println!("  다시 걸음 {} {}: {found:.2?} -> {again:.2?}", e.station, e.exit);
                     found = again;
                 }
