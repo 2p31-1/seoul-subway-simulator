@@ -1331,7 +1331,7 @@ fn a_problem_can_be_told_from_the_pause() {
             next(&mut ui);
             let all = ui.elements();
             let button = all.iter().find(|e| e.id == Act::Tell(kind).id()).unwrap();
-            let note = all.iter().find(|e| e.label.contains("GitHub에 공개로 올라갑니다")).unwrap_or_else(|| panic!("{width} {moves}: {all:#?}"));
+            let note = all.iter().find(|e| e.label.contains(crate::report::public())).unwrap_or_else(|| panic!("{width} {moves}: {all:#?}"));
             assert!(!button.hidden && !note.hidden, "{width}x{height} {moves} {kind:?}");
             let ([x, y, w, h], [_, top, _, tall]) = (button.rect, note.rect);
             assert!(top + tall <= y && y + h <= height && h >= 35. && w >= 70., "{width}x{height} {moves}: {:?} {:?}", button.rect, note.rect);
