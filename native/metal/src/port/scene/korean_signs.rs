@@ -2649,11 +2649,13 @@ impl KoreanSigns {
     }
     // White names on a slate band, over every platform door of Line 6 and the
     // later doors of Line 5. Line 6 has no roundels, only a small orange mark.
-    fn slate_header(&self, p: &Pen, ground: u32, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
+    fn slate_header(&self, p: &Pen, ground: Option<u32>, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
         let six = self.line.code == "K6";
         let faint = hex(0xb4b8be);
-        p.set_fill_style(hex(ground));
-        p.fill_rect(0., 0., 768., 128.);
+        if let Some(ground) = ground {
+            p.set_fill_style(hex(ground));
+            p.fill_rect(0., 0., 768., 128.);
+        }
         let caption = |stop: &Stop, x: f64, big: bool, hue: Ink| {
             let (size, width) = if big { (35., 150.) } else { (23., 84.) };
             let half = js::min(width, stop.name.chars().count() as f64 * size * 0.96) / 2.;
@@ -2706,16 +2708,37 @@ impl KoreanSigns {
     fn metro_header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
         let strip = door_head(&self.line.code, &self.s.code);
         if let Some(band) = strip.and_then(|strip| strip.band) {
-            return self.slate_header(p, band, side, prev, next);
+            return self.slate_header(p, Some(band), side, prev, next);
         }
         if !WEB_LOOK && self.flush == Some(Lintel::Grey) {
+            // Roundels and an arrow between the names where they have been renewed
+            // (5582, 4969, 5640, 5852, 5781, 4862, 5614, 5501, 5538, 6654, 1300,
+            // 4857, 5121, 5680). Isu still had the first names in August 2026 (837).
+            let renewed = match &*self.line.code {
+                "K7" => matches!(&*self.s.code, "732" | "735" | "742" | "746" | "752" | "756" | "757" | "758" | "759" | "760" | "761"),
+                "K8" => matches!(&*self.s.code, "810" | "815" | "824"),
+                _ => false,
+            };
+            if renewed {
+                return self.slate_header(p, None, side, prev, next);
+            }
             return self.grey_header(p, side, prev, next);
         }
-        if !WEB_LOOK && self.line.code == "K7" && self.s.code == "710" {
+        // Plates from the first years that still hung there in 2025 and 2026 (5454,
+        // 5456, 5460, 2459, 5908, 5873, 7384). Yongmasan and Hak-dong have new names.
+        if !WEB_LOOK && self.line.code == "K7" && matches!(&*self.s.code, "710" | "712" | "713" | "717" | "719" | "725" | "730") {
             return self.plate_header(p, side, prev, next);
         }
         let stripe = if among(&self.line.code, "5678") { 0. } else { 117. };
-        let tone = if self.jayang { hex(0x697623) } else { self.color };
+        // Dark olive roundels on the white heads (5491, 5189, 5188, 5186, 5285, 5284).
+        let white_head = !WEB_LOOK && self.line.code == "K7" && ("711".."732").contains(&&*self.s.code);
+        let tone = if self.jayang {
+            hex(0x697623)
+        } else if white_head {
+            hex(0x5b6b38)
+        } else {
+            self.color
+        };
         // Names are printed straight onto the lintel, which carries its own stripe.
         // Seongsu prints them in white on its bare metal head, and so do the grey
         // heads of the later screens.
@@ -2767,11 +2790,16 @@ impl KoreanSigns {
             self.horizontal(p, if side > 0. { 536. } else { 231. }, y, side, 29., hue);
         }
     }
-    /// A grey plate on the white heads of Dobongsan: dark roundels, black names
+    /// A grey plate on the white heads of Dobongsan and some stations after it: dark roundels, black names
     /// with the readings below, and the arrow at the end beyond the next stop
     /// (5454, 5455, 6825, 5876).
     fn plate_header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
-        p.set_fill_style(hex(0xcccbc4));
+        p.set_fill_style(hex(match &*self.s.code {
+            "710" => 0xcccbc4,
+            // The plate at Madeul is as white as the head.
+            "712" => 0xe9e9e6,
+            _ => 0xd6d4cb,
+        }));
         p.fill_rect(14., 14., 740., 96.);
         let olive = hex(0x5b6349);
         let entry = |stop: &Stop, x: f64, big: bool| {

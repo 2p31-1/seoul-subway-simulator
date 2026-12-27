@@ -569,7 +569,10 @@ pub fn station_doors(
                     b.sweep(Mat::STEEL, a, z, &[P3(out, y, 1.1), P3(out, y + 0.012, 1.25)], 0xd3d7d8, 1., 3.2);
                 }
             } else if strip.is_none_or(|p| p.stripe) {
-                b.sweep(Mat::PAINT, a, z, &[P(q, top + h), P(q, top + h + if gold || raised { 0.052 } else { 0.031 })], trim, 1., 3.2);
+                // The green line on the white heads of Line 7 is broader (5908, 5189, 5186, 7384).
+                let broad = !WEB_LOOK && c.line.code == "K7" && ("710".."732").contains(&&*st.stop.code) && st.stop.code != "728";
+                let deep = if gold || raised { 0.052 } else if broad { 0.055 } else { 0.031 };
+                b.sweep(Mat::PAINT, a, z, &[P(q, top + h), P(q, top + h + deep)], if broad { 0x5a8a3c } else { trim }, 1., 3.2);
             }
             b.sweep(Mat::BASE, a, z, &[P(q, top + 0.56), P(q, top + 0.566)], 0x9a9ea2, 1., 3.2);
             continue;
@@ -930,10 +933,27 @@ pub fn station_doors(
                 leaf.box_(Mat::PAINT, d + o * 0.2, px, f + 1.16, 0.038, 0.05, 0.05, if shin { 0xdadcdc } else { 0x7a2f63 });
             } else if let (Some(caution), true) = (labels.caution, (rim.is_some() || byeollae) && !(nine && id <= "925")) {
                 // A dark strip at waist height and a rounded notice above it.
-                if panes.is_none_or(|p| p.waist) {
+                if panes.is_none_or(|p| p.waist && p.strip.is_none()) {
                     leaf.box_(Mat::PAINT, mid, px, f + 1.1, 0.033, 0.085, span - 0.106, 0x3c4f57);
                 }
-                leaf.face(caution, mid, px + s * 0.018, f + 1.38, 0.62, 0.155, s * HALF, WHITE, 0.);
+                if panes.is_none_or(|p| p.pill) {
+                    leaf.face(caution, mid, px + s * 0.018, f + 1.38, 0.62, 0.155, s * HALF, WHITE, 0.);
+                }
+                let left = o * s * b.layout_sign(d) < 0.;
+                if let (Some(color), Some(rush)) = (panes.and_then(|p| p.strip), labels.rush) {
+                    // The print stands on the left leaf, as seen from the platform.
+                    if panes.is_some_and(|p| p.film) {
+                        leaf.face(Mat::SCREEN_GLASS, mid, px + s * 0.0165, f + 1.1, span - 0.106, 0.085, s * HALF, WHITE, 0.);
+                    } else {
+                        leaf.box_(Mat::PAINT, mid, px, f + 1.1, 0.033, 0.085, span - 0.106, color);
+                    }
+                    if left {
+                        leaf.face(rush, mid, px + s * 0.0185, f + 1.1, 0.7, 0.07, s * HALF, WHITE, 0.);
+                    }
+                }
+                if let Some(slide) = labels.slide {
+                    leaf.face(slide[usize::from(!left)], d + o * 0.2, px + s * 0.018, f + 0.93, 0.11, 0.11, s * HALF, WHITE, 0.);
+                }
                 // Lines 5 and 6, the first doors of Line 7 and the Byeollae extension repeat it at the
                 // foot of the glass (#18798, #18526).
                 if panes.is_some_and(|p| p.foot) || byeollae {
@@ -1055,7 +1075,9 @@ pub fn station_doors(
         if let Some(map) = labels.head_map.filter(|_| uline && i % 4 == 1) {
             b.face(map, d, x + s * 0.132, top + 0.35, 3.4, 0.5, s * HALF, WHITE, 0.);
         }
-        if let (Some(header), true) = (header, !transfer && (header_trim.is_some() || raised || i % 2 == 0 || kk && !WEB_LOOK || sillim)) {
+        // Lines 7 and 8 name every door (7245, 4205, 555, 4204, 837, 301).
+        let each = !WEB_LOOK && matches!(&*c.line.code, "K7" | "K8");
+        if let (Some(header), true) = (header, !transfer && (header_trim.is_some() || raised || each || i % 2 == 0 || kk && !WEB_LOOK || sillim)) {
             if sillim {
                 // The red lamp under the display (5466, 5636, 6959).
                 b.box_(Mat::LIGHT, d, x + s * 0.136, top + 0.1, 0.02, 0.035, 0.3, 0xb3202a);

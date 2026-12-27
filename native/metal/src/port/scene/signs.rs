@@ -189,6 +189,10 @@ pub struct Signs {
     pub warning: Option<SignKey>,
     /// Notice on the screen doors.
     pub caution: Option<SignKey>,
+    /// Small print on the waist strip of the screen doors of Lines 7 and 8.
+    pub rush: Option<SignKey>,
+    /// Round arrows on the left and the right leaf.
+    pub slide: Option<[SignKey; 2]>,
     pub store: Option<SignKey>,
     pub mall: Option<SignKey>,
     pub ads: [SignKey; 4],
@@ -1082,6 +1086,31 @@ impl Art {
         self.text(p, "발빠짐 주의!", 312., 48., 54., hex(0xf7cf55), 310., BOLD);
         self.text(p, "Watch your step", 312., 97., 28., IVORY, 280., Type { weight: 550, latin: true, ..BOLD });
     }
+    /// Line of small print with two red signs and a yellow one on the doors of
+    /// Lines 7 and 8 (5456, 5614, 1300).
+    fn rush(&self, p: &Pen, ground: Option<u32>) {
+        if let Some(ground) = ground {
+            p.set_fill_style(hex(ground));
+            p.fill_rect(0., 0., 960., 96.);
+        }
+        self.text(p, "무리한 승하차는 안전사고를 유발할 수 있습니다.", 330., 49., 36., IVORY, 620., BOLD);
+        for (x, strokes) in [(714., "M704 60L724 36M706 38L722 58"), (796., "M786 62L796 34L806 62M784 46H808")] {
+            p.set_fill_style(hex(0xc9343a));
+            p.begin_path();
+            p.arc(x, 48., 34., 0., 2. * js::PI);
+            p.fill();
+            p.set_fill_style(IVORY);
+            p.begin_path();
+            p.arc(x, 48., 25., 0., 2. * js::PI);
+            p.fill();
+            p.set_stroke_style(hex(0x2a2d30));
+            p.set_line_width(6.);
+            p.stroke_path(&Outline::svg(strokes));
+        }
+        p.set_fill_style(hex(0xf0c22e));
+        p.fill_path(&Outline::svg("M842 80L880 14L918 80Z"));
+        self.text(p, "!", 880., 58., 46., hex(0x24272c), 26., BOLD);
+    }
     fn tower_ad(&self, p: &Pen) {
         poster(p, 0);
         p.set_fill_style(hex(0x04345d));
@@ -1129,7 +1158,7 @@ impl Maker<'_> {
         let code = art.code();
         let window = art.line.code == "K3" && code == "335" || art.ko.unseo || art.line.code == "Kp" || art.plaque.as_ref().is_some_and(|p| p.edge.is_none());
         let cut = match id {
-            "warning" | "caution" | "disc-prev" | "disc-next" | "lift-name" | "arrival-sticker" | "verse" | "screen" | "farScreen" => true,
+            "warning" | "caution" | "rush-film" | "slide-left" | "slide-right" | "disc-prev" | "disc-next" | "lift-name" | "arrival-sticker" | "verse" | "screen" | "farScreen" => true,
             "stop" => code == "P144-1",
             "roof-name" => matches!(code, "115" | "P171" | "P174"),
             "exterior" => art.line.code == "K7" && code == "728" || station_house(&art.line.code, code) || cheongnyangni(&art.line.code, code) || art.line.code == "Kd" && plain_face(code) || art.line.code == "Kh" && ky_face(code) || matches!(&*art.line.code, "Kk" | "Kp") || arex_shed(&art.line.code, code) || yongdap_name(&art.line.code, code),
@@ -1532,6 +1561,25 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         .then(|| [m.make("gate-ad", GATE_NOTICE, PLAIN, |_, p| gate_notice(p)), m.make("gate-box", GATE_BOX, 1.25, |_, p| gate_box(p))]);
     let rim = matches!(route, "K5" | "K5M" | "K6" | "K7" | "K8") && door_finish(route, code).is_some_and(|d| d.rim.is_some());
     let caution = m.make_if(nine_head(route, st.outside) || route == "Ke" || rim || super::open_station::byeollae_doors(route, code), "caution", (512, 128), PLAIN, Art::caution);
+    let panes = if korail { None } else { super::stations::door_heads::door_panes(route, code) };
+    let rush = panes.and_then(|p| Some((p.strip?, p.film))).map(|(color, film)| {
+        // On a film the letters stand on the bare glass.
+        let (id, ground) = if film { ("rush-film", None) } else { ("rush", Some(color)) };
+        m.make(id, (960, 96), PLAIN, move |a, p| a.rush(p, ground))
+    });
+    let slide = panes.is_some_and(|p| p.arrow).then(|| {
+        [("slide-left", -1.), ("slide-right", 1.)].map(|(id, way)| {
+            m.make(id, (128, 128), PLAIN, move |_, p| {
+                p.set_stroke_style(hex(0x8fc9c4));
+                p.set_line_width(9.);
+                p.begin_path();
+                p.arc(64., 64., 56., 0., 2. * js::PI);
+                p.stroke();
+                p.set_fill_style(hex(0x8fc9c4));
+                p.fill_path(&Outline::svg(if way < 0. { "M34 64L82 34V94Z" } else { "M94 64L46 34V94Z" }));
+            })
+        })
+    });
     let four = campaigns(code);
     let ads = [("poster0", four[0]), ("poster1", four[1]), ("poster2", four[2]), ("poster3", four[3])]
         .map(|(id, i)| {
@@ -1592,6 +1640,8 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         lift_name,
         warning,
         caution,
+        rush,
+        slide,
         geumjeong,
         geumjeong_sos,
         dangsan_transfer,
@@ -1699,6 +1749,8 @@ impl Signs {
             dangsan_transfer: Some(key("sign-dangsanTransfer")),
             warning: Some(key("sign-warning")),
             caution: Some(key("sign-caution")),
+            rush: None,
+            slide: None,
             store: Some(key("sign-store")),
             mall: Some(key("sign-mall")),
             ads: [0, 1, 2, 3].map(|i| key(&format!("sign-ad{i}"))),

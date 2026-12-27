@@ -185,7 +185,7 @@
 {"route":"K7","ids":["736","755","756"],"wall":"speckle"},
 {"route":"K8","ids":["817"],"wall":"speckle"},
 {"route":"K8","ids":["814","815"],"wall":"board"},
-{"route":"K7","ids":["751","723"],"wall":"upright"},
+{"route":"K7","ids":["751","723","741"],"wall":"upright"},
 {"route":"K7","ids":["748"],"wall":"wide"},
 {"route":"K5M","ids":["P551","P552","P554"],"posts":"all"},
 {"route":"K5M","ids":["P550","P555"],"wall":"panel"},
