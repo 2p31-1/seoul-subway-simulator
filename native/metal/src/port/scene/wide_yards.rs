@@ -6,7 +6,7 @@ use super::open_station::Apron;
 use super::platform_finish::{BLOCK_PAVING, OPEN_PAVING, ROOF_DECK};
 use super::seoul_facades::{FOLIAGE, tree};
 use super::way::{far_siding_at, gap_at, siding_at};
-use crate::seoul::map::l1::{open_roads, suwon_yard};
+use crate::seoul::map::l1::{open_roads, suwon_mains, suwon_yard};
 use crate::course::{Course, Frame, Platform};
 use crate::js;
 use crate::lines::{clamp, smoothstep};
@@ -22,7 +22,7 @@ const SANS: Stack = &["sans-serif"];
 // tracks. t is in metres from the stopping centre away from Seoul.
 #[rustfmt::skip]
 const SUWON: &[&[f64]] = &[
-    &[-300., 14.5, 28.8, 35.6, 44.5], &[-250., 16.1, 28.6, 33.5, 47.9], &[-200., 17.3, 31.4, 36.9, 49.3], &[-150., 18.9, 32.6, 38.1, 50.6],
+    &[-300., 14.5, 23.8, 28.7, 35.4], &[-250., 15.9, 28.3, 33.2, 42.7], &[-200., 17.3, 31.4, 36.9, 49.3], &[-150., 18.9, 32.6, 38.1, 50.6],
     &[-100., 19.1, 32.5, 37.9, 50.], &[-50., 18.9, 31.9, 37.3, 48.9], &[0., 18.8, 31.4, 36.8, 47.9], &[50., 18.9, 31.1, 36.4, 47.],
     &[100., 19.1, 31., 36.2, 46.3], &[150., 19.4, 30.9, 36., 45.6], &[200., 19.6, 30.8, 35.9, 45.], &[250., 19.9, 30.8, 35.7, 44.4],
     &[300., 20.2, 30.7, 35.6, 43.7],
@@ -230,11 +230,18 @@ fn wide_road(c: &Course, st: &Platform, plan: &Plan, d: f64, n: usize) -> f64 {
     if let Some(x) = on_the_map(c, st, d) {
         return x[n - 1];
     }
+    let suwon = c.line.shared && st.stop.code == "P155";
+    if suwon && matches!(n, 2 | 3) && let Some(mains) = suwon_mains(c, d) {
+        return mains[n - 2];
+    }
     let t = (d - st.d) * c.dir;
     let gap = gap_at(c, d);
-    let inner = siding_at(c, d) + 4.3;
+    // The two islands at Suwon part from the main line at different rates. `at` counts from the road for Cheonan.
+    let [near, far] = if suwon { [siding_at(c, d), gap - far_siding_at(c, d)] } else { [siding_at(c, d); 2] };
+    let [near, far] = if c.dir == 1. { [near, far] } else { [far, near] };
+    let inner = near + 4.3;
     // At Byeongjeom the opposite road is on the inner face of its island.
-    let outer = if st.siding.as_deref() == Some("beside") { 4.3 } else { inner };
+    let outer = if st.siding.as_deref() == Some("beside") { 4.3 } else { far + 4.3 };
     // Two roads leave each other room where the islands are drawn wider than mapped.
     let pair = plan.roads[0].len() == 3;
     let at = |n: usize| {

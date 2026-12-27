@@ -384,4 +384,26 @@ mod tests {
         }
         assert!(worst.0 < 0.02, "{worst:?}");
     }
+    /// 수원 북쪽에서 간선열차가 달리는 두 본선이, 어느 쪽에서 보아도 제 중심선에 있다.
+    #[test]
+    fn the_mains_north_of_suwon_keep_to_their_own_lines() {
+        use crate::scene::wide_yards::suwon_main;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut worst: (f64, String) = (0., String::new());
+        for c in db.trunk("K1S") {
+            let st = c.stations.iter().find(|s| s.stop.code == "P155").unwrap();
+            for t in js::through(-295., 200., 5.) {
+                let d = st.d + t * c.dir;
+                for (name, down) in [("main1-down", true), ("main1-up", false)] {
+                    let p = c.place(d, suwon_main(&c, st, d, down).unwrap() * c.layout_sign(d), 0.);
+                    let road = centre("gyeongbu", name);
+                    let (_, off) = across(road, road.nearest([p.x, p.z]), [p.x, p.z], [p.dx, p.dz]).expect("beside the road");
+                    if js::abs(off) > worst.0 {
+                        worst = (js::abs(off), format!("{} {name} {t:+.0} m", c.dir));
+                    }
+                }
+            }
+        }
+        assert!(worst.0 < 0.3, "{worst:?}");
+    }
 }

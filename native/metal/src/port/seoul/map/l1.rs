@@ -1850,9 +1850,20 @@ fn on_centre(c: &Course, d: f64, road: usize, table: f64) -> f64 {
 pub fn suwon_yard(c: &Course, d: f64) -> Option<[f64; 4]> {
     struct Yard(Vec<Row<4>>);
     if c.line.code == "K1S" && reference(c) {
-        return read(&c.memo.peek(|| Yard(project(c, "S"))).0, d);
+        let [p, down, up, q] = read(&c.memo.peek(|| Yard(project(c, "S"))).0, d)?;
+        // 승강장 옆에서는 `own_places`가 두 본선을 중심선에 옮긴다.
+        let [down, up] = [(MAIN[0], down), (MAIN[1], up)].map(|(road, x)| mix(x, on_centre(c, d, road, x), open(c, d)));
+        return Some([p, down, up, q]);
     }
     seen(c, d, &suwon_yard)
+}
+/// `suwon_yard`의 자료가 시작하기 전, 수원의 북쪽 300 m까지 본선의 하행과 상행.
+pub fn suwon_mains(c: &Course, d: f64) -> Option<Pair> {
+    if c.line.code != "K1S" || !reference(c) {
+        return seen(c, d, &suwon_mains);
+    }
+    let north = c.stations.iter().find(|s| s.stop.code == "P155").is_some_and(|s| (-305. ..-150.).contains(&(d - s.d)));
+    north.then(|| MAIN.map(|road| on_centre(c, d, road, 0.)))
 }
 /// 남영 앞뒤의 경부 본선 하행과 상행.
 fn namyeong(c: &Course, d: f64) -> Option<Pair> {
