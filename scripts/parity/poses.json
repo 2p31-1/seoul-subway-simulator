@@ -8550,6 +8550,11 @@
 {"id": "exit50-27", "route": "K7", "dir": 1, "station": "신대방삼거리", "view": "free", "size": [1440, 1080], "world": [-4529.8, 30.58, 7345.78, -4521.71, 29.48, 7341.88], "fov": 66, "tags": ["station", "exits"], "note": "신대방삼거리 4번 출구 앞, 지붕 open"},
 {"id": "exit50-28", "route": "Kg", "dir": 1, "station": "양재시민의숲", "view": "free", "size": [1440, 1080], "world": [5353.55, 21.69, 10605.35, 5351.18, 20.59, 10614.01], "fov": 66, "tags": ["station", "exits"], "note": "양재시민의숲 1번 출구 앞, 지붕 arch"},
 {"id": "exit50-29", "route": "Ka", "dir": 1, "station": "예술회관", "view": "free", "size": [1440, 1080], "world": [-24540.37, 27.44, 12882.08, -24532.12, 26.34, 12878.52], "fov": 66, "tags": ["station", "exits"], "note": "예술회관 9번 출구 앞, 지붕 glass"},
-{"id": "exit50-30", "route": "K4", "dir": 1, "station": "총신대입구", "view": "free", "size": [1440, 1080], "world": [409.8, 23.81, 8616.36, 405.72, 22.46, 8624.36], "fov": 66, "tags": ["station", "exits"], "note": "총신대입구 1번 출구 앞, 지붕 slab"}
+{"id": "exit50-30", "route": "K4", "dir": 1, "station": "총신대입구", "view": "free", "size": [1440, 1080], "world": [409.8, 23.81, 8616.36, 405.72, 22.46, 8624.36], "fov": 66, "tags": ["station", "exits"], "note": "총신대입구 1번 출구 앞, 지붕 slab"},
+{"id": "sn-unjeong-esc", "route": "Kc", "dir": 1, "station": "K329", "view": "free", "size": [1440, 700], "spot": [-18.5, 11.5, 2.7], "yaw": -24, "pitch": -1, "fov": 36, "tags": ["study-north"], "note": "운정 두 줄 기둥 사이의 에스컬레이터와 휘어 오르는 보: 사진 20626"},
+{"id": "sn-unjeong-esc-own", "route": "Kc", "dir": 1, "station": "K329", "view": "free", "size": [1440, 700], "spot": [-18.5, -6.5, 2.7], "yaw": 24, "pitch": -1, "fov": 36, "tags": ["study-north"], "note": "운정 맞은편 섬에서 거울로 본 같은 자리: 사진 20626"},
+{"id": "sn-unjeong-roof", "route": "Kc", "dir": 1, "station": "K329", "view": "free", "spot": [45, -4.2, 2.7], "yaw": -8, "pitch": 14, "fov": 50, "tags": ["study-north"], "note": "운정 승강장 끝 쪽 지붕과 두 줄 기둥: 사진 32950"},
+{"id": "sn-unjeong-out", "route": "Kc", "dir": 1, "station": "K329", "view": "free", "spot": [-40, -5, 2.7], "yaw": -80, "pitch": 6, "fov": 56, "tags": ["study-north"], "note": "운정 대피선 쪽 난간과 바깥 날개: 사진 3040, 3578"},
+{"id": "sn-unjeong-air", "route": "Kc", "dir": 1, "station": "K329", "view": "free", "spot": [-75, -26, 13], "yaw": 40, "pitch": -14, "fov": 56, "tags": ["study-north"], "note": "운정 지붕 바깥쪽 전체"}
 ]
 }

@@ -2236,9 +2236,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 }
             }
             let pair = own.as_ref().and_then(|own| own.pair);
+            let swept = own.as_ref().is_some_and(|own| own.sweep);
             let paired = pair.is_some() || st.stop.code == "100-3" && w >= 5.6 && js::abs(d - access) < 27.;
             let offset = match pair {
-                Some(pair) if island || !stair_bay => pair,
+                Some(pair) if island || !stair_bay || swept => pair,
                 _ if stair_bay => 1.41,
                 _ => js::min(1.96, w / 2. - 1.7),
             };
@@ -2267,6 +2268,12 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     let s = js::or(fence, 1.);
                     let foot = (if s < 0. { left } else { right }) - s * 0.1;
                     lamp(foot, foot - s * out);
+                } else if own.as_ref().is_some_and(|own| own.sweep) {
+                    // Outside both rows of Unjeong, on the columns (20626).
+                    for s in [-1., 1.] {
+                        let foot = center + s * super::stations::unjeong_roof::ROW;
+                        lamp(foot, foot + s * 0.55);
+                    }
                 } else {
                     for s in [-1., 1.] {
                         lamp(center, center + s * out);
@@ -2308,7 +2315,12 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             for &x in xs {
                 let drum = matches!(posts, Some(Posts::Towards(_)));
                 let column = cover.and_then(|shed| shed.column);
-                let top = if lobby {
+                let top = if swept && off < 6. {
+                    // Up to the floor of the station over the tracks.
+                    6.46
+                } else if swept {
+                    super::stations::unjeong_roof::head((x - center) * side)
+                } else if lobby {
                     if !stair_bay && js::abs(d - st.d) < DECK_REACH - 1. { DECK_UNDER } else { h }
                 } else if (cover.is_some() || bow || web) && under_deck_hall(c, st, d) {
                     6.46

@@ -133,6 +133,7 @@ pub mod stair_walls;
 mod sun_fence;
 pub mod roof_tops;
 pub mod susaek_roof;
+pub mod unjeong_roof;
 pub mod suseo_wall;
 pub mod transfer_stairs;
 pub mod ui_atrium;

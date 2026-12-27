@@ -5,6 +5,7 @@ use super::drinks_case::{drinks, spirals};
 use super::sangbong::kiosk;
 use super::susaek_roof;
 use super::undercroft::{croft_bay, croft_hall, undercroft};
+use super::unjeong_roof;
 use crate::course::{Course, Platform};
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK, mat};
@@ -134,6 +135,8 @@ pub struct Roof {
     clear: &'static [usize],
     /// Leading segments left open to the sky between the ribs.
     open: usize,
+    /// One sweep from the outer row of columns up to the tracks (unjeong_roof.rs).
+    pub sweep: bool,
     /// The whole roof rises and falls along the platform (susaek_roof.rs).
     wave: bool,
     tint: Option<u32>,
@@ -183,6 +186,7 @@ const fn roof(h: f64, shape: Shape, rib: Rib) -> Roof {
         wide: false,
         clear: &[],
         open: 0,
+        sweep: false,
         wave: false,
         tint: None,
         screen: None,
@@ -286,7 +290,9 @@ fn gyeongui(id: &str) -> Option<Roof> {
         "K333" => Roof { machines: STEEL, sky: Some((1, 3.2, 1)), tint: Some(0x9cc4ba), cladding: true, pipes: Some(0x3d3835), ..roof(5.25, Points(|e| vec![P(e.near - 0.7, 5.62), P(e.near + 1.5, 5.54), P(e.post, 5.46), P(e.far - 1.5, 5.54), P(e.far + 0.7, 5.62)]), Rib::Beam) },
         "K331" => Roof { machines: row(&[0xbfc3c6, 0xd08a30]), hung: true, clear: &[1, 2, 3], screen: Some(0x7f9bb0), cladding: true, casing: Some(0xd3c4b0), ..roof(5.35, Points(|e| vec![P(0., 8.05), P(e.near * 0.42, 7.88), P(e.near * 0.8, 7.38), P(e.near + 0.55, 6.5), P(e.post, 5.95), P(e.far + 0.35, 5.42)]), Rib::Beam) },
         "K330" => Roof { machines: STEEL, limbs: true, ..roof(5.25, Bent(6., 5.45, 6., 0.7), Rib::Beam) },
-        "K329" => Roof { machines: STEEL, ..roof(5.15, Bent(5.24, 5.86, 5.24, 0.6), Rib::Beam) },
+        // Two rows of round columns; the beams rise from the outer row to the tracks
+        // (20626, 32950, 2015).
+        "K329" => Roof { machines: STEEL, pair: Some(unjeong_roof::ROW), sweep: true, ..roof(unjeong_roof::HANG, Points(|e| unjeong_roof::section(e.near, e.far)), Rib::Beam) },
         "K328" => Roof { mat: Some(0x45484b), machines: row(&[0xe0b21e, 0x8e9396]), ..roof(5.05, Bent(5.95, 5.2, 5.95, 0.6), Rib::Beam) },
         "K327" => Roof { machines: row(&[0xe6e2bf, 0xc3c6c7]), clear: &[2, 3], tint: Some(0x23a07c), cladding: true, casing: Some(0xd4d6d0), ..roof(5.05, Bent(5.12, 5.88, 5.12, 0.6), Rib::Truss) },
         "K326" => Roof { machines: STEEL, pair: Some(1.96), cladding: true, ..roof(4.98, Barrel(5.02, 1.02, 0.6), Rib::Beam) },
@@ -531,7 +537,10 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     strip(d + l, u + (j + 1.) * step, i, false);
                 }
             }
-            for &[q, y, _] in &line[row.open.max(1)..line.len() - 1] {
+            if row.sweep {
+                unjeong_roof::frame(b, [u, v], [a, pitch], &line, post, s, &centre, paint);
+            }
+            for &[q, y, _] in line[row.open.max(1)..line.len() - 1].iter().filter(|_| !row.sweep) {
                 b.sweep_with(
                     Mat::PAINT,
                     u,
@@ -614,7 +623,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             let line: Vec<ProfilePoint> = line.iter().map(|&[q, y, k]| [q, y + ride(d), k]).collect();
             let drop = 0.16;
             let r = if row.rib == Rib::Tube { 0.075 } else { 0.07 };
-            for j in js::range(1., line.len() as f64) {
+            for j in js::range(1., if row.sweep { 1. } else { line.len() as f64 }) {
                 if row.soffit.is_some_and(|soffit| soffit.0 == j as usize) {
                     continue;
                 }
@@ -642,7 +651,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 let [q, y, _] = line[0];
                 b.rod(Mat::PAINT, at(d, -q, y - drop), at(d, q, y - drop), r, paint, 0.2);
             }
-            let stair = !row.wide && js::abs(d - access) < 11.;
+            let stair = !row.wide && !row.sweep && js::abs(d - access) < 11.;
             let x = centre(d) + s * post;
             let columns = match row.pair {
                 Some(offset) if !stair => vec![-offset, offset],
@@ -730,7 +739,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     }
                 }
             }
-            for &o in &columns {
+            for &o in columns.iter().filter(|_| !row.sweep) {
                 let top = level(&line, post + o) - 0.2;
                 if top > row.h && (!row.mast || stair) {
                     b.box_(
