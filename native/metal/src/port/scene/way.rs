@@ -1941,6 +1941,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 if open_bank {
                     loop_bed(b, a, z);
                 }
+                if deck && !river_span && !jungang {
+                    super::deck_bed::deck_bed(b, a, z);
+                }
             }
         }
     }
