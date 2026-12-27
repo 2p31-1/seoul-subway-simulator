@@ -453,6 +453,7 @@ pub mod maglev_dome;
 pub mod maglev_parking;
 pub mod sangbong;
 pub mod hongdae_mall;
+pub mod airport_mall;
 pub mod sangbong_house;
 pub mod suin_front;
 pub mod geombawi_exit4;

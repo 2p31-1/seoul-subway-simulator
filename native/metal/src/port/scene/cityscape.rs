@@ -239,6 +239,9 @@ impl City {
         if k == (-38, 18) {
             super::props::placing::yanghwa_parking(&b.batch);
         }
+        if k == super::stations::airport_mall::CORNER {
+            super::stations::airport_mall::airport_corner(&b.batch);
+        }
         if k == (47, -21) {
             super::props::placing::jungnang_paths(&b.batch);
         }

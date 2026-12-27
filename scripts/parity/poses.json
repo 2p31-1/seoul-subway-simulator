@@ -8554,6 +8554,9 @@
 {"id": "exit50-27", "route": "K7", "dir": 1, "station": "신대방삼거리", "view": "free", "size": [1440, 1080], "world": [-4529.8, 30.58, 7345.78, -4521.71, 29.48, 7341.88], "fov": 66, "tags": ["station", "exits"], "note": "신대방삼거리 4번 출구 앞, 지붕 open"},
 {"id": "exit50-28", "route": "Kg", "dir": 1, "station": "양재시민의숲", "view": "free", "size": [1440, 1080], "world": [5353.55, 21.69, 10605.35, 5351.18, 20.59, 10614.01], "fov": 66, "tags": ["station", "exits"], "note": "양재시민의숲 1번 출구 앞, 지붕 arch"},
 {"id": "exit50-29", "route": "Ka", "dir": 1, "station": "예술회관", "view": "free", "size": [1440, 1080], "world": [-24540.37, 27.44, 12882.08, -24532.12, 26.34, 12878.52], "fov": 66, "tags": ["station", "exits"], "note": "예술회관 9번 출구 앞, 지붕 glass"},
-{"id": "exit50-30", "route": "K4", "dir": 1, "station": "총신대입구", "view": "free", "size": [1440, 1080], "world": [409.8, 23.81, 8616.36, 405.72, 22.46, 8624.36], "fov": 66, "tags": ["station", "exits"], "note": "총신대입구 1번 출구 앞, 지붕 slab"}
+{"id": "exit50-30", "route": "K4", "dir": 1, "station": "총신대입구", "view": "free", "size": [1440, 1080], "world": [409.8, 23.81, 8616.36, 405.72, 22.46, 8624.36], "fov": 66, "tags": ["station", "exits"], "note": "총신대입구 1번 출구 앞, 지붕 slab"},
+{"id":"airport-corner-1","route":"K5","station":"김포공항","view":"free","size":[1430,803],"world":[-15660.91,22.4,502.41,-15656.2,22.05,493.93],"fov":41,"tags":["line56","exits","town"],"note":"김포공항 1번 출구를 28665와 같은 자리와 화각에서"},
+{"id":"airport-drum","route":"K5","station":"김포공항","view":"free","size":[1430,953],"world":[-15430,17,474,-15451,46.4,306],"fov":59,"tags":["line56","town"],"note":"출구 4번 쪽 잔디밭에서 본 둥근 복합몰. 20008과 같은 방향, 자리는 어림"},
+{"id":"airport-above","route":"K5","station":"김포공항","view":"free","size":[1430,953],"world":[-15760,130,640,-15560,20,400],"fov":60,"tags":["line56","town"],"note":"김포공항 1번 출구 둘레의 길과 잔디를 위에서"}
 ]
 }

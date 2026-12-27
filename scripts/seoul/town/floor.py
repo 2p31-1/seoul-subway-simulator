@@ -6,6 +6,7 @@ from rasterio.transform import Affine
 from scipy import ndimage as nd
 from sat import colour,leaf
 FLOOR,ALLEY,PARK,SOIL,LAWN,PLOT,PITCH,PLAZA=range(8)
+LAWNS=[[(-15662.4, 496.2), (-15693.6, 478.9), (-15672.7, 441.3), (-15636.0, 461.7), (-15647.6, 482.7), (-15653.2, 479.6)]]      # 김포공항 1번 출구 왼쪽과 뒤(28665)
 FOREST=2      # seoul-cover.bin의 숲. 그 나무는 앱이 심는다
 TREE,LAMP,POT,BENCH,POST,KIOSK,TAXI,SHELTER=range(8)
 _cover={}
@@ -173,6 +174,10 @@ def floor_plan(L):
                 res+=[q for q in polys(p) if q.area>=least]
         res=[p for p in res if (lambda s:s is not None and s[2].any() and not ban[s[0],s[1]][s[2]].any())(L['cells'](p))]
         ground.extend((cls,p,1) for p in res); return res
+    # 사진에서 읽은 잔디. 지도와 위성 색에는 나오지 않는다. 모서리는 어림이고, 찻길에서 4 m를 물린다.
+    # 출구 바로 옆까지 이어지므로 마지막에 따로 깐다
+    turf=[geo.Polygon(p).difference(geo.union_all([g.buffer(4) for g in L['street']])) for p in LAWNS if geo.Polygon(p).intersects(frame)] if L['street'] else []
+    areas=[(tg,g.difference(geo.union_all(turf))) if turf and tg.get('amenity')=='parking' else (tg,g) for tg,g in areas]
     lots=real([g for tg,g in areas if tg.get('amenity')=='parking' and tg.get('parking','surface') in('surface','street_side','lane')],PARK)
     real([g for tg,g in areas if tg.get('leisure')=='pitch'],PITCH); real([g for tg,g in areas if tg.get('landuse') in('allotments','plant_nursery')],PLOT)
     school=real([g for tg,g in areas if tg.get('amenity')=='school'],PITCH,900)
@@ -370,4 +375,7 @@ def floor_plan(L):
                 r=RND(a+L['fi']*9973,b+L['fj']*7919,6)
                 if r.random()<.42: trees.append((x0+2*b+4+r.uniform(-2,2),z0+2*a+4+r.uniform(-2,2),r.uniform(4,8.5)))
     L['extra'].update(things=things,poles=poles,spans=spans,walls=walls,trees=trees,cars=cars,stalls=stalls)
+    if turf:
+        turf=geo.union_all(turf).difference(geo.union_all([p.buffer(.5) for p in shapes_]) if shapes_ else geo.Point())
+        ground=[(k,q,s) for k,p,s in ground for q in (polys(p.difference(turf)) if k not in(FLOOR,ALLEY) and p.intersects(turf) else [p])]+[(LAWN,p,1) for p in polys(turf)]
     return ground
