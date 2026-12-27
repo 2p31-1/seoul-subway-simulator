@@ -2460,7 +2460,8 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                         posts.add(Column { d, x, r: 0.2, floor: f });
                         continue;
                     }
-                    for o in if stair { &[-beside, beside][..] } else { &[0.] } {
+                    let sides = [-beside, beside];
+                    for o in if stair { &sides[..] } else { &[0.] } {
                         post(b, d, x + o, f, top, &look, labels, flat, false);
                     }
                     if !stair {
