@@ -44,6 +44,7 @@ pub mod dangsan_concourse;
 pub mod depots;
 pub mod derailment;
 pub mod emergency;
+pub mod flora;
 pub mod floor_mirror;
 pub mod gyeongan;
 pub mod hall_places;

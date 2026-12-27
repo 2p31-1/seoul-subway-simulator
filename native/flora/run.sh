@@ -1,0 +1,3 @@
+#!/bin/sh
+# 한 번에 짓고 돌린다: ./run.sh <명령> …
+cd "$(dirname "$0")" && rustup run stable cargo build --release -q && exec ./target/release/seoul-flora "$@"

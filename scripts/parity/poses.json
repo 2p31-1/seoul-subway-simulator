@@ -8738,6 +8738,8 @@
 {"id": "eye50-kn-s411", "route": "Kn", "dir": 1, "station": "S411", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "관악산 승강장"},
 {"id": "eye50-kp-101", "route": "Kp", "dir": 1, "station": "101", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "인천공항1터미널 승강장"},
 {"id": "eye50-kp-103", "route": "Kp", "dir": 1, "station": "103", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "합동청사 승강장"},
-{"id": "eye50-kp-104", "route": "Kp", "dir": 1, "station": "104", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "파라다이스시티 승강장"}
+{"id": "eye50-kp-104", "route": "Kp", "dir": 1, "station": "104", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "파라다이스시티 승강장"},
+{"id": "trees-gobun-a", "route": "K9", "dir": 1, "station": "932", "view": "free", "spot": [36, 1.2, 8.25], "yaw": 40, "pitch": -10, "fov": 58, "tags": ["free", "station", "interior", "flora"], "note": "사진 19275처럼 화단을 비스듬히"},
+{"id": "trees-gobun-b", "route": "K9", "dir": 1, "station": "932", "view": "free", "spot": [36, 1.2, 8.25], "yaw": -40, "pitch": -10, "fov": 58, "tags": ["free", "station", "interior", "flora"], "note": "사진 19275처럼 화단을 비스듬히(반대쪽)"}
 ]
 }
