@@ -149,8 +149,11 @@ impl Roads {
         }
         if let Some(han) = han_layout(c, d) {
             // North of the hall the rails lie as surveyed (yongsan_north_yard.rs).
-            let north = |c: &Course, d: f64| yongsan_north_pairs(c, d).map(|pairs| pairs[1]);
-            let mains = seen(c, d, &north).or_else(|| north(c, d)).unwrap_or([han.positions[4], han.positions[5]]);
+            // The way up reads them through the way down of the express, which is beside the trunk itself.
+            fn north(c: &Course, d: f64) -> Option<[f64; 2]> {
+                seen(c, d, &north).or_else(|| yongsan_north_pairs(c, d).map(|pairs| pairs[1]))
+            }
+            let mains = north(c, d).unwrap_or([han.positions[4], han.positions[5]]);
             let x = mains[usize::from(!down)];
             return clear(x, x.abs().min(across(x, han.gap)).min((mains[0] - mains[1]).abs()));
         }
@@ -832,8 +835,7 @@ mod tests {
             near.map(|(x, z)| js::abs(x * f.dz - z * f.dx)).fold(f64::INFINITY, f64::min)
         };
         let mut wrong = vec![];
-        for dir in [1., -1.] {
-            let c = seoul_express(&data, dir);
+        for (dir, c) in [(1., seoul_express(&data, 1.)), (-1., seoul_express(&data, -1.)), (-1., local(-1.))] {
             let (traffic, roads) = (IntercityTraffic::new(&c).unwrap(), Roads::new(&c));
             let (a, z) = (at(&c, "서울역"), at(&c, "천안"));
             for way in [1., -1.] {
@@ -842,7 +844,7 @@ mod tests {
                 for d in js::upto(js::min(a, z), js::max(a, z), 10.) {
                     let st = c.nearest(d);
                     // 건넘선 앞뒤를 따로 센다.
-                    let part = format!("{} {}", st.stop.name, if (d - st.d) * dir < 0. { "북쪽" } else { "남쪽" });
+                    let part = format!("{}{} {}", if is_limited(&c) { "" } else { "완행 " }, st.stop.name, if (d - st.d) * dir < 0. { "북쪽" } else { "남쪽" });
                     if rows.last().is_none_or(|r| r.0 != part) {
                         rows.push((part.clone(), [0; 5], 0.));
                     }
@@ -854,7 +856,7 @@ mod tests {
                         row.1[if own { 2 } else { 3 }] += 1;
                         // 급행의 맞은편 선로가 본선이면 마주 오는 간선열차가 거기 있어야 한다.
                         let gap = gap_at(&c, d);
-                        if way < 0. && js::abs(gap) >= 3.6 && off(&mains[usize::from(!down)], &c, d, gap) < 1. {
+                        if way < 0. && is_limited(&c) && js::abs(gap) >= 3.6 && off(&mains[usize::from(!down)], &c, d, gap) < 1. {
                             row.1[4] += 1;
                             if row.1[4] % 10 == 1 {
                                 wrong.push(format!("{dir:+} {way:+} {d:.0} m {part}: 맞은편 본선 {gap:.1} m가 비어 있음"));
@@ -864,13 +866,13 @@ mod tests {
                     };
                     row.1[1] += 1;
                     let far = off(&mains[usize::from(!down)], &c, d, x);
-                    // 줄기가 바뀌는 자리에서는 완행의 선로를 모른다.
-                    let known = under(&c, d).is_some();
-                    let aside = trunk_pair(&c, d).iter().map(|l| js::abs(l[0] - x)).fold(f64::INFINITY, f64::min);
+                    // 노량진과 대방 사이에서는 본선과 완행 선로가 높이를 달리해 엇갈린다.
+                    let level = roads.level(&c, d);
+                    let aside = trunk_pair(&c, d).iter().filter(|l| js::abs(l[1] - level) < 3.).map(|l| js::abs(l[0] - x)).fold(f64::INFINITY, f64::min);
                     if far < 50. {
                         row.2 = js::max(row.2, far);
                     }
-                    if (1. ..50.).contains(&far) || known && !c.tunnel(d) && aside < 2. {
+                    if (1. ..50.).contains(&far) || !c.tunnel(d) && aside < 2. {
                         row.1[4] += 1;
                         if row.1[4] % 10 != 1 {
                             continue;
