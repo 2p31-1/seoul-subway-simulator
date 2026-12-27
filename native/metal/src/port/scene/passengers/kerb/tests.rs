@@ -144,6 +144,7 @@ fn everybody_who_waits_has_the_platform_under_their_feet() {
             for st in c.stations.iter().filter(|st| run.as_ref().is_none_or(|run| run.contains(&st.i))) {
                 let Some(kerb) = Kerb::new(&c, st) else {
                     empty.fetch_add(1, Ordering::Relaxed);
+                    println!("{} {}: 아무도 세우지 않음", job.name, st.stop.name);
                     continue;
                 };
                 if job.booking.is_some() && !kerb.past() && st.siding.is_none() {
