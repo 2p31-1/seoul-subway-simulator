@@ -2551,7 +2551,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         paint.pattern = rail.pattern.unwrap_or(paint.pattern);
         paint.spot = rail.spot.or(paint.spot);
         paint.shades.inlay = rail.inlay.or(paint.shades.inlay);
-        paint.shades.floor = Some(rail_halls::warm(rail.floor.or(paint.shades.floor).unwrap_or(dress.floor)));
+        // Not warmed: made yellower here, red was 1.32 of blue on screen, against
+        // 1.11 in photographs of 46 halls (linear, medians).
+        paint.shades.floor = Some(rail.floor.or(paint.shades.floor).unwrap_or(dress.floor));
         paint.shades.wall = Some(rail_halls::wall_shade(paint.shades.wall.unwrap_or(dress.wall)));
         paint.shades.machine = super::stations::gyeongui_sites::cabinet(code, id).or(paint.shades.machine);
         if let Some(color) = super::stations::gyeongui_sites::desk(code, id) {

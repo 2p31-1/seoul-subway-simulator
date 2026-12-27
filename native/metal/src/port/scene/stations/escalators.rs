@@ -17,7 +17,7 @@ pub fn escalator_pair(line: &str, code: &str) -> Option<Side> {
     let side = match code {
         "K323" => GOKSAN,
         "K117" => Side::Steel(0x6d7376),
-        "K329" => Side::Tint(0x3f7a66),
+        "K329" => Side::Glass(0xb9d9cc),
         "K116" => Side::Steel(0x7f8587),
         // Yeongjong, with clear panes (6709, 6711, 6807).
         "A072" if !WEB_LOOK => Side::Glass(0xc4d8d6),
@@ -90,6 +90,9 @@ pub fn escalators(b: &Batch, x: f64, f: f64, exit: Mat, roof: f64, base: f64, to
     });
     for u in [-1.02, -0.09, 0.09, 1.02] {
         lane.side(x + u, side);
+    }
+    if b.course.line.code.starts_with("Kc") && matches!(side, Side::Glass(_)) {
+        super::unjeong_roof::flanks(b, x, f, [base, climb], [run, top - f]);
     }
     // The comb plate covers the end of the sides.
     b.box_(Mat::STEEL, at(run - 0.2), x, top - 0.05, 2.4, 0.112, 0.44, 0x8f9494);

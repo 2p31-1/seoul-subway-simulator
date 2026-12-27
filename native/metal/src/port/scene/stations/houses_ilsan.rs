@@ -217,6 +217,8 @@ pub fn baengma(s: &Site, labels: &Signs) {
     let half = 45.;
     let bow = |u: f64| 8. - 3.2 * js::pow((u / half), 2.);
     let n = 18.;
+    // The front stands in flat pieces, each at the bow of its middle.
+    let wall = |u: f64| bow((js::floor((u / half + 1.) * n / 2.) + 0.5) * 2. * half / n - half);
     for i in js::range(0., n) {
         let u = half * (2. * i / n - 1.);
         let w = half * (2. * (i + 1.) / n - 1.);
@@ -264,18 +266,7 @@ pub fn baengma(s: &Site, labels: &Signs) {
         }
         s.band(1., bow(0.) + 4.04, 3.9, 7., 0.08, 0.5, BLUE);
     }
-    for i in js::range(0., 5.) {
-        s.box_(
-            Mat::BASE,
-            1.,
-            bow(0.) + 5. + 0.5 * i,
-            0.32 - 0.1 * i,
-            64.,
-            0.5,
-            0.2,
-            if i % 2. != 0. { 0xa86a52 } else { 0xb5785f },
-        );
-    }
+    super::house_mouths::baengma(s, bow(0.), &wall);
     for u in [-5., -1.6, 1.6, 5.] {
         s.box_(Mat::STEEL, 1.5 + u, bow(0.) - 0.4, 13.4, 0.09, 0.09, 1.4, 0x7e8486);
     }
@@ -422,17 +413,15 @@ pub fn ilsan(s: &Site, labels: &Signs) {
 /// Munsan: four white storeys and a corner tower under a dark red ring.
 pub fn munsan(s: &Site, labels: &Signs) {
     let front = 9.;
-    s.box_(Mat::BASE, 13., -1., 7.5, 28., 2. * front - 2., 16.6, WHITE);
+    s.box_(Mat::BASE, 13., -0.5, 7.5, 28., 2. * front - 1., 16.6, WHITE);
     joints(s, 13., front - 0.98, 28., 0.4, 15.4, 1.5);
     for y in [2.6, 6.2, 9.8, 13.2] {
         panes(s, 14., front - 0.96, 25., y, 1.7, 4., 4.6, 0x33504e);
     }
-    s.box_(Mat::BASE, 13., -1., 15.9, 28.4, 2. * front - 1.6, 0.4, 0xd2d5d4);
-    s.box_(Mat::BASE, -19., -1., 6., 20., 2. * front - 2., 13.6, WHITE);
-    joints(s, -19., front - 0.98, 20., 0.4, 12.4, 1.5);
-    for y in [2.6, 6.4] {
-        panes(s, -19., front - 0.96, 18., y, 1.3, 4., 2.2, 0x33504e);
-    }
+    s.box_(Mat::BASE, 13., -0.5, 15.9, 28.4, 2. * front - 0.6, 0.4, 0xd2d5d4);
+    super::house_mouths::munsan(s, front - 1., WHITE);
+    panes(s, -23.6, front - 0.96, 9., 2.6, 1.3, 2., 2.2, 0x33504e);
+    panes(s, -19., front - 0.96, 18., 6.4, 1.3, 4., 2.2, 0x33504e);
     // The wall towards the tracks is panelled as well, with strips of windows
     // (25600, 31403). Their number and height are estimates.
     let rear = -front - 0.02;
@@ -481,6 +470,5 @@ pub fn munsan(s: &Site, labels: &Signs) {
         3.4,
     );
     s.box_(Mat::RUBBER, -4., front + 0.1, 1.7, 7., 0.12, 3.4, 0x2f3d3f);
-    s.band(-4., front + 0.7, 3.7, 8., 1.2, 0.5, BLUE);
     s.sign(labels.exterior, -5., front + 0.3, 17.4, 11., 2.2);
 }
