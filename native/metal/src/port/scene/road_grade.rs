@@ -356,8 +356,8 @@ impl RoadGrade {
                 }
             }
         }
-        // Over another road, on the ground or on a bridge of its own.
-        if bridge && ends.iter().all(|p| p.fixed.is_none()) {
+        // Over another road, on the ground or on a bridge of its own. 청담대교의 도로는 전철 위의 높이가 이미 정해져 있다.
+        if bridge && !upper && ends.iter().all(|p| p.fixed.is_none()) {
             let up = storeys(r);
             let below = beneath(&self.roads, r).into_iter().map(|[x, z]| (self.ground)(x, z) + 0.29 + STOREY);
             let least = below.fold(f64::NEG_INFINITY, js::max);
