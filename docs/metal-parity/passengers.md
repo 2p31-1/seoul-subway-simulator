@@ -278,7 +278,7 @@ python3 -I scripts/passengers/faces.py <CC0 자료 폴더>
 - 영등포와 용산에서 일반열차만 서는 승강장에는 기다리는 사람이 아직 없다.
 - 문 옆에 계단의 구멍이 있으면(옥수, 한남) 계단과 승강장 끝 사이로 다가선다. 승강장 끝에서 0.45 m보다 가까워지면 그 자리를 비운다.
 
-시험 `everybody_who_waits_has_the_platform_under_their_feet`가 모든 노선의 두 방향과, 선로나 정차역이 다른 종별마다 열차 하나씩을 골라, 지은 역의 삼각형에서 발밑 5 cm 안에 바닥이 있는지 잰다.
+시험 `everybody_who_waits_has_the_platform_under_their_feet`가 모든 노선의 두 방향과, 선로나 정차역이 다른 종별마다 열차 하나씩을 골라, 지은 역의 삼각형에서 발밑 5 cm 안에 바닥이 있는지 잰다. `every_train_opens_its_doors_to_a_platform`는 종별, 첫 역, 끝 역이 다른 열차마다 서는 역의 문 앞을 같은 방법으로 잰다.
 
 ## 같은 사람 없애기
 
