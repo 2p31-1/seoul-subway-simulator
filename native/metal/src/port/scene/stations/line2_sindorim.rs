@@ -12,10 +12,10 @@ use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::geom::{CylinderGeometry, Geometry, Vector3, v3};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK, mat};
+use crate::scene::avenue_trees;
 use crate::scene::geometry::{Batch, PI, WHITE, random};
 use crate::scene::land::Land;
-use crate::scene::props::form::{LEAFY, MATTE};
-use crate::scene::props::trees_kr::{self, Species};
+use crate::scene::props::trees_kr::Species;
 use crate::scene::seoul_facades::potted;
 use crate::scene::seoul_landmarks::pavement;
 use std::sync::{Arc, LazyLock};
@@ -238,13 +238,8 @@ impl Front<'_> {
         }
     }
     fn tree(&self, u: f64, up: f64, out: f64, high: f64) {
-        let tree = trees_kr::model(Species::Cherry, true, false);
-        let (p, wide, turn) = (self.at(u, up, out), high * 0.85, u * 2.4 % PI);
-        self.b.solid(&tree.wood, MATTE, p.x, p.y, p.z, wide, high, wide, WHITE, turn);
-        if let Some(leaves) = &tree.leaves {
-            let key = if self.b.kit.has(LEAFY) { LEAFY } else { MATTE };
-            self.b.solid(leaves, key, p.x, p.y, p.z, wide, high, wide, WHITE, turn);
-        }
+        let turn = (u * 0.38).rem_euclid(1.);
+        avenue_trees::stand(self.b, Species::Cherry, self.at(u, up, out), [high * 0.85, high, 1.], [turn, 0.5]);
     }
     /// Dark rows of seats up to the terrace, and the stone wall between them and the front.
     fn seats(&self) {
