@@ -138,8 +138,8 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
             "P131" => RailHall { cladding: STONE, screen: true, machines: 1., clear: true, pattern: Some(Pattern::Net), ..NEW },
             // 31516, 37251.
             "P132" => RailHall { cladding: SHEET, screen: true, ribs: Some(0x6a6d70), post: Some(0xcfd5d8), floor: Some(0xc4bcae), ..NEW },
-            // 31512, 29616, 26907.
-            "P134" => RailHall { cladding: STONE, screen: true, machines: 4., ..NEW },
+            // 31512, 29616, 26907. No columns (25450).
+            "P134" => RailHall { cladding: STONE, screen: true, machines: 4., clear: true, ..NEW },
             // 31632, 29679.
             "P135" => RailHall { cladding: STONE, ..NEW },
             // 31629, 29677 and 31625, 37608.
@@ -147,8 +147,8 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
             // Two fields of pressed panels lie in its ceiling (52858); 29676.
             "P137" => RailHall { cladding: STONE, screen: true, boss: true, clear: true, floor: Some(0xb4afa6), inlay: Some(0x3c3d40), pattern: Some(Pattern::Motley), ..NEW },
             // 31620, 29675. Two machines (23672), pressed panels overhead (25452) and
-            // a red carpet (31621, 37600).
-            "P138" => RailHall { cladding: STONE, boss: true, runner: Some(0x9c2f31), ..NEW },
+            // a red carpet (31621, 37600). No columns (23673, 31620).
+            "P138" => RailHall { cladding: STONE, boss: true, clear: true, runner: Some(0x9c2f31), ..NEW },
             // 26908, 29674, 31616.
             "P139" => RailHall { cladding: STONE, boss: true, ..NEW },
             // 26909, 32916.
