@@ -913,11 +913,9 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let posts = kind.stone || form.truss;
         if posts {
             plated_posts(b, e, &site, &form);
-        }
-        sand_bin(b, e, &site);
-        if posts || form.pier {
             facility_plate(b, e, &site, &form);
         }
+        sand_bin(b, e, &site);
         if kind.iron {
             iron_rail(b, e, &site);
         }
