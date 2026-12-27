@@ -506,6 +506,12 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
             let middle = (aprons[0].left + aprons[0].right) / 2.;
             level(gate.d - gate.out * 2., middle, gate.d + gate.out * (TERMINAL_RUN - 1.4), middle, 2.6);
         } else {
+        // The side of the platform the train stops at that lies away from its track.
+        let beyond = |s: f64| {
+            let off = |p: &&Apron| js::abs((if s > 0. { p.left } else { p.right }) - face.x);
+            let own = aprons.iter().min_by(|p, q| off(p).total_cmp(&off(q)));
+            own.map_or(face.x + s * st.width.unwrap_or(3.), |p| if s > 0. { p.right } else { p.left })
+        };
         match (&*c.line.code, &*st.stop.code) {
             ("K1", "161") => {
                 let base = st.d + if dir < 0. { 64.3 } else { 0. };
@@ -565,6 +571,31 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
                 let d = st.d + dir * 12.35;
                 // On through the hall, short of the street doors.
                 level(d, back - side * 0.7, d, back + side * if WEB_LOOK { 2.6 } else { 6.4 }, 0.7);
+            }
+            // The gates of Hoeryong are in the wall behind the platform, on its level (31179,
+            // 41796, 28731).
+            ("Kj" | "KjD", "U111") if !WEB_LOOK => {
+                let wall = beyond(face.s);
+                let d = super::stations::panel_walls::gate_way(c, st);
+                if super::stations::panel_walls::gated(c, st, face.s) {
+                    level(d, wall - face.s * 0.7, d, wall + face.s * 2.5, 0.9);
+                } else {
+                    // The wall by the stream has no room behind it (41813), and no photograph
+                    // shows where one leaves this platform.
+                    level(d, wall - face.s * 2.4, d, wall - face.s * 0.6, 1.8);
+                }
+            }
+            // The glass doors and the gates of the platform in the depot are beyond its end,
+            // straight ahead (23744, 41526). It is the end next to the door on the street.
+            ("KjD", "임시") if !WEB_LOOK => {
+                const DOOR: [f64; 2] = [10345.92, -18040.15];
+                let far = |e: f64| {
+                    let p = c.frame(st.d + e * st.half);
+                    js::hypot(&[p.x - DOOR[0], p.z - DOOR[1]])
+                };
+                let e = if far(1.) < far(-1.) { 1. } else { -1. };
+                let x = (face.x + beyond(face.s)) / 2.;
+                level(st.d + e * (st.half - 6.), x, st.d + e * (st.half - 1.), x, 1.2);
             }
             // Which end the way out lies at is not known.
             ("KcN" | "KcD", "K337") => {
