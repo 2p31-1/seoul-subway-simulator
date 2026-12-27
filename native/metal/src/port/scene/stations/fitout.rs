@@ -2797,6 +2797,13 @@ impl Room<'_> {
                     b.box_(Mat::RUBBER, d + o * 1.2, x + s * 0.012, (f + 0.1 + level - 0.18) / 2., 0.024, level - 0.28 - f, 0.06, 0x1d1f22);
                 }
             }
+            if !WEB_LOOK && self.st.stop.code == "K237" {
+                // An olive strip behind the name from the skirting to the ceiling (3531, 46440). Its
+                // width is an estimate.
+                for (low, high, color) in [(f + 1.08, level, 0x9a9a55), (level, self.roof, 0xc0c98c)] {
+                    b.box_(Mat::PAINT, d, x + s * 0.006, (low + high) / 2., 0.012, high - low, 0.9, tint(color, 1.5));
+                }
+            }
             if let Some((long, high, color)) = fit.tab {
                 b.box_(Mat::PAINT, d, x + s * 0.008, level, 0.014, high, long, tint(color, 1.5));
             }

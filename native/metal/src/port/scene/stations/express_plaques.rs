@@ -685,7 +685,9 @@ fn course_capsule(stop: Stop) -> Panel {
             }
         }
         pill(p, 624., 0., 800., 205., 102., tone);
-        pill(p, 646., 22., 756., 161., 80., WHITE);
+        // Cream at Seolleung (3056).
+        let ground = if !WEB_LOOK && &*stop.code == "K215" { hex(0xf0dc9a) } else { WHITE };
+        pill(p, 646., 22., 756., 161., 80., ground);
         pill(p, 668., 40., 125., 125., 62., tone);
         text(p, &stop.code, 730., 104., 50., 112., INK, 600);
         let long = js::length(&stop.name) > 3;

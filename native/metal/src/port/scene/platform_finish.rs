@@ -539,9 +539,12 @@ pub fn slab_route(route: &str) -> bool {
 }
 /// Backless timber slab on two steel blocks, with a pair of low arm rests.
 pub fn slab_bench(b: &Batch, d: f64, x: f64, f: f64, wood: u32) {
+    // Dark blocks at Sangok and Seoknam (6655, 6658, 6360, 6357).
+    let dark = !crate::material::WEB_LOOK && matches!(&*b.course.nearest(d).stop.code, "760" | "761") && b.course.line.code == "K7";
+    let leg = if dark { 0x3a3b3d } else { 0xa3a7a8 };
     b.box_(Mat::PAINT, d, x, f + 0.415, 0.46, 0.07, 1.8, wood);
     for o in [-1., 1.] {
-        b.box_(Mat::STEEL, d + o * 0.58, x, f + 0.19, 0.34, 0.38, 0.1, 0xa3a7a8);
+        b.box_(if dark { Mat::PAINT } else { Mat::STEEL }, d + o * 0.58, x, f + 0.19, 0.34, 0.38, 0.1, leg);
         for q in [-0.13, 0.13] {
             b.box_(Mat::STEEL, d + o * 0.3, x + q, f + 0.49, 0.024, 0.09, 0.024, 0xb9bdbe);
         }

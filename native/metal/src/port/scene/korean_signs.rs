@@ -2895,6 +2895,9 @@ impl KoreanSigns {
         if let Some(next) = next {
             caption(next, 384. + side * 238., false, if gtx { INK } else { hex(0x2f5fae) });
             self.horizontal(p, 384. + side * 132., 46., side, 30., if gtx { INK } else { hex(0xc8313a) });
+        } else if !crate::material::WEB_LOOK && !gtx && prev.is_some() {
+            // The arrow stays at the last stop of the Shinbundang Line (47024).
+            self.horizontal(p, 384. + side * 132., 46., side, 30., hex(0xc8313a));
         }
         p.set_fill_style(hex(if gtx { 0xc22a35 } else { 0xe0512f }));
         p.begin_path();
