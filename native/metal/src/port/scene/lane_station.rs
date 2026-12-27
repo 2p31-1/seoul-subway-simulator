@@ -2,7 +2,7 @@
 //! those of the lines that run over the same rails (seoul/trunk.rs) share it.
 use crate::course::{Course, Platform};
 use crate::scene::gyeongin_station::EXPRESS_STOPS;
-use crate::scene::other_lines::{Others, apart, settle};
+use crate::scene::other_lines::{Others, apart, other_roads, settle};
 use crate::scene::platform_access::Face;
 use crate::scene::stop_guide::indicator_distance;
 use crate::scene::turnout::{between_islands, lone_road, platform_end, platform_reach};
@@ -268,6 +268,19 @@ pub fn expresses(c: &Arc<Course>, st: &Platform) -> Vec<(Arc<Course>, Platform)>
         Some((c.clone(), st.clone()))
     };
     row.courses.courses().iter().filter_map(here).collect()
+}
+/// Work out what building this station asks for first: the runs of the trains of other lines
+/// that call here, and the roads beside theirs. Each is kept once made.
+pub fn prepare(c: &Arc<Course>, st: &Platform) {
+    let home = Stand::of(c, st);
+    let mut callers = guests(c, st);
+    callers.extend(guests(&home.home.course, &home.st));
+    callers.extend(expresses(c, st));
+    callers.push((c.clone(), st.clone()));
+    callers.push((home.home.course.clone(), home.st.clone()));
+    for (train, _) in callers {
+        other_roads(&train).for_each(drop);
+    }
 }
 /// Whether the timetable of the train has a call here. Without one it does.
 pub fn calls(c: &Course, st: &Platform) -> bool {
