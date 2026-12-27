@@ -1258,7 +1258,7 @@ fn a_problem_can_be_told_in_a_low_window() {
             let text = ui.tree.nodes.iter().enumerate().filter(|(i, n)| *i > told && matches!(n.content, Content::Text(_))).nth(1).unwrap().1.area();
             assert!(text[0] >= x && text[0] + text[2] <= x + w && text[1] > y && text[1] + text[3] <= y + h, "{width} {kind:?}: {text:?}");
             let button = ui.elements().into_iter().find(|e| e.id == report.id()).unwrap();
-            assert!(button.label.starts_with(name) && button.label.contains("GitHub 계정") && button.label.contains("누구에게나 보입니다"), "{}", button.label);
+            assert!(button.label.starts_with(name) && button.label.contains("GitHub 계정") && button.label.contains("누구나 볼 수 있습니다"), "{}", button.label);
             click(&mut ui, report);
             assert!(matches!(std::mem::take(&mut ui.requests)[..], [Request::Report(k)] if k == kind));
             // As a link: only the return key follows it.

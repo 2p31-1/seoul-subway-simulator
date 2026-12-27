@@ -51,7 +51,7 @@ final class NativeGameViewController: UIViewController {
         let ended = game.state.error != nil
         let next = ended ? "창을 닫으면 시작 화면을 다시 엽니다. " : ""
         let alert = UIAlertController(title: title,
-                                      message: next + "문제 신고를 누르면 아래 내용을 복사하고 GitHub를 엽니다. 붙여 넣어 올리면 누구에게나 보입니다.\n\n" + text.prefix(900),
+                                      message: next + "문제 신고를 누르면 아래 내용이 복사되고 GitHub가 열립니다. 붙여 넣어 등록하면 누구나 볼 수 있습니다.\n\n" + text.prefix(900),
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "문제 신고", style: .default) { [weak self] _ in
             UIPasteboard.general.string = text
