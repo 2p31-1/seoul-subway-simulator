@@ -156,7 +156,7 @@ impl Section {
 
 /// Their arms rise straight from the girder, without struts from the posts.
 fn plain_arms(code: &str) -> bool {
-    matches!(code, "137" | "145" | "146" | "147" | "151" | "P174")
+    matches!(code, "137" | "145" | "146" | "147" | "151" | "P170" | "P171" | "P174" | "P177")
 }
 
 type Span = [f64; 2];
@@ -811,7 +811,7 @@ fn well_tiles(code: &str) -> Option<u32> {
     }
 }
 /// H-shaped steel with the flanges towards the tracks. The hollow shows in #742,
-/// #788, #4171, #503, #274, #7151, #29188, #29185, #4329, #7087, #4320, #27875,
+/// #788, #4171, #503, #274, #7151, #37525, #37515, #29188, #29185, #4329, #7087, #4320, #27875,
 /// #4315, #3166, #279, #800, #33449, #29654, #29652, #285, #286, #33435, #29242.
 fn flanged(code: &str) -> bool {
     matches!(
@@ -830,6 +830,8 @@ fn flanged(code: &str) -> bool {
             | "P142"
             | "P144"
             | "P157"
+            | "P158"
+            | "P159"
             | "P161"
             | "P162"
             | "P163"
@@ -2288,8 +2290,13 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     continue;
                 }
                 if whole {
-                    let u = x + if x < gap_at(c, st.d) / 2. { -1. } else { 1. }
-                        * wall_posts(id).map_or(if stair { w / 2. - 0.7 } else { 0. }, |inset| w / 2. - inset);
+                    let u = if id == "P172" && fence != 0. && !WEB_LOOK {
+                        // By the rail away from the doors (#290, #29637). The distance is estimated.
+                        x + js::sign(fence) * js::max(w / 2. - 1.2, 1.6)
+                    } else {
+                        x + if x < gap_at(c, st.d) / 2. { -1. } else { 1. }
+                            * wall_posts(id).map_or(if stair { w / 2. - 0.7 } else { 0. }, |inset| w / 2. - inset)
+                    };
                     post(b, d, u, f, shed::levels(id)[0] + 0.5, &look, labels, flat, false);
                     if !stair {
                         posts.add(Column { d, x: u, r: 0.2, floor: f });

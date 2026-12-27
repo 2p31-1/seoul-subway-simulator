@@ -60,6 +60,17 @@ pub fn belts(c: &Course, st: &Platform) -> Option<Belts> {
         };
         return Some(Belts { lane: 0.6, half: 1.2, hood });
     }
+    // Line 1. Asan (#29637, #290) has stone round them, Tangjeong (#45430) and Onyangoncheon
+    // (#29631) green glass. Tangjeong has stairs in another opening as well (#7009), which are
+    // left out. Of the two at Onyangoncheon only one shows for certain.
+    if c.line.code.starts_with("K1") {
+        let hood = match &*st.stop.code {
+            "P172" => Hood::Wall(0xbfae9e),
+            "P173" | "P176" => Hood::None,
+            _ => return None,
+        };
+        return Some(Belts { lane: 0.6, half: 1.2, hood });
+    }
     if c.line.code == "Kd" {
         let hood = match &*st.stop.code {
             "K261" => Hood::Rails,
