@@ -5,6 +5,7 @@ use super::clearance::Clearance;
 use super::farmland::{Lot, soil_shade};
 use super::fields::embankments;
 use super::geometry::{Batch, PI, Random, random};
+use super::guro_junction::tree_clear;
 use super::hanyang_seoul::campus_offset;
 use super::land::{Cell, Land};
 use super::oksu_bank::oksu_path;
@@ -92,6 +93,9 @@ impl Planting<'_> {
     }
     fn plant(&self, b: &Batch, x: f64, z: f64, height: f64, width: f64, seed: &Random, shade: bool) {
         let Some(y) = self.root(x, z, width) else { return };
+        if !tree_clear(self.course, v3(x, y, z), height, width / 2.) {
+            return;
+        }
         tree(b, x, y, z, height, seed, width, true);
         if shade {
             self.shade(b, x, y, z, width);
@@ -113,6 +117,7 @@ impl Planting<'_> {
                 let w = h * (0.74 + seed.next() * 0.38);
                 let root = self.root(x, z, w);
                 let salt = seed.next() * 4294967296.;
+                let root = root.filter(|y| tree_clear(self.course, v3(x, *y, z), h, w / 2.));
                 out.extend(root.map(|y| Crown { x, y, z, h, w, salt }));
             }
         }

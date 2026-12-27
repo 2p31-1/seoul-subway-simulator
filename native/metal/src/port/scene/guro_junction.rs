@@ -780,6 +780,14 @@ impl Plan {
     }
 }
 
+/// `p`에 심은 나무의 가지가 갈림의 선로와 고가의 상판에 닿지 않는가. 나무 자리를 고르는 검사들은 줄기 둘레의
+/// 땅만 보아서, 위로 지나는 고가를 모른다.
+pub fn tree_clear(c: &Course, p: Vector3, height: f64, radius: f64) -> bool {
+    /// 레일에서 상판의 밑면까지.
+    const DECK: f64 = 1.5;
+    guro_bounds(c).is_none_or(|j| layout(c, &j).clear(p, p.y, p.y + height + DECK, radius, -1.))
+}
+
 pub fn layout(c: &Course, j: &Junction) -> Arc<Plan> {
     c.memo.get(|| build(c, j))
 }

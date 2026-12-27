@@ -1,6 +1,7 @@
 //! `src/scene/street-trees.ts`.
 use super::avenue_trees::{WOOD, stand, usual};
 use super::geometry::{Batch, Random};
+use super::guro_junction::tree_clear;
 use super::props::trees_kr::Species;
 use super::seoul_facades::tree;
 use super::seoul_land::Land;
@@ -288,6 +289,9 @@ pub fn street_trees(b: &Batch, land: &dyn Land, floor: &Floor, o: &Verge) {
         let height = if urban { kind.height[0] + seed.next() * kind.height[1] } else { 4.7 + seed.next() * 4.1 };
         let width = if urban { kind.width[0] + seed.next() * kind.width[1] } else { height };
         let Some(y) = street_tree_base(land, floor, p, width) else { continue };
+        if !tree_clear(&b.course, *p.clone().set_y(y), height, width / 2.) {
+            continue;
+        }
         if urban {
             // The pit is in the paving, which carries its own fill down to the soil.
             if y > p.y - 0.01 {
