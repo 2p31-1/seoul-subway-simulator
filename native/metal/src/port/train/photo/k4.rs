@@ -470,6 +470,27 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
             m.tube(RUBBER, rgb(0x05070a), &line, 0.006, 5., false);
             let clear = ROWS.iter().filter(|r| r[3] > 0.).map(|r| skin.at(0.003, s * r[3], r[0])).collect::<Vec<_>>();
             m.tube(RUBBER, SEAL, &clear, 0.009, 5., false);
+            // Inside, the lining stands 5 cm off the black glass. Close that slit
+            // all round, over the top to the centre line as well.
+            let edge: Vec<UV> = ROWS.iter().filter(|r| r[2] > 0.).map(|r| [r[2], r[0]]).chain([[0., end[0]]]).collect();
+            let rim = |depth: f64| edge.iter().map(|&[c, y]| skin.at(depth, s * c, y)).collect::<Vec<_>>();
+            m.loft(RUBBER, SEAL, &rim(-0.001), &rim(-0.05), false);
+            // The ceiling panel begins behind the curved front wall. Carry it on
+            // to the wall, and out to the cheeks as far back as the cove.
+            let under = g.ceiling - b - 0.004;
+            let wall = js::min(end[0], under);
+            m.patch(
+                LINING,
+                rgb(0xe7e6e0),
+                &(|u: f64, v: f64| {
+                    let p = skin.at(-0.05, s * mix(0., WRAP, u), wall);
+                    let x = js::min(js::abs(p[0]), h - 0.26);
+                    let q = [s * x, b + under, js::max(p[2], g.front + 0.02)];
+                    [0, 1, 2].map(|k| mix(p[k], q[k], v))
+                }),
+                n,
+                1.,
+            );
         }
         for [lo, hi, color] in [[0.246, 0.492, rgb(0x244995)], [0.544, 0.6, rgb(0xce3338)]] {
             m.patch(PAINT, color, &(|u: f64, v: f64| skin.at(0.003, s * mix(1.69, WRAP, u), mix(lo, hi, v))), if m.distant { 3. } else { 7. }, 1.);
@@ -543,4 +564,57 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         });
     }
     apron(m, f, g);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::train::fleet::get_train_spec;
+    use crate::train::index::{Role, build_coach};
+    use crate::train::shell::car_space;
+
+    /// 선 눈에서 `d` 쪽으로 처음 닿는 곳까지의 거리.
+    fn first_hit(faces: &[[V; 3]], from: V, d: V) -> Option<f64> {
+        let dot = |a: V, b: V| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let cross = |a: V, b: V| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        let less = |a: V, b: V| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+        faces
+            .iter()
+            .filter_map(|[a, b, c]| {
+                let (e, g) = (less(*b, *a), less(*c, *a));
+                let p = cross(d, g);
+                let k = dot(e, p);
+                if k.abs() < 1e-12 {
+                    return None;
+                }
+                let s = less(from, *a);
+                let q = cross(s, e);
+                let (u, v, t) = (dot(s, p) / k, dot(d, q) / k, dot(g, q) / k);
+                (u >= 0. && v >= 0. && u + v <= 1. && t > 1e-6).then_some(t)
+            })
+            .min_by(f64::total_cmp)
+    }
+
+    #[test]
+    fn no_gap_shows_the_outer_skin_above_the_windscreen() {
+        let f = get_train_spec("K4", None);
+        let g = car_space(&f, true);
+        let coach = build_coach(&f, Role::Lead, true, false);
+        let mut faces: Vec<[V; 3]> = vec![];
+        for part in [&coach.body, &coach.glass, &coach.atlas, &coach.screen] {
+            faces.extend(part.indices.chunks_exact(3).map(|t| [0, 1, 2].map(|k| part.vertices[t[k] as usize].position.map(f64::from))));
+        }
+        // 천장의 밑면보다 높은 곳에 닿으면 바깥 껍데기의 안쪽이 보이는 것이다.
+        let limit = g.ceiling + 0.001;
+        for eye in [[-0.6, f.floor + 1.6, g.cab_back - 0.25], [0.6, f.floor + 1.6, g.cab_back - 0.25]] {
+            for i in 0..=44 {
+                for k in 0..=30 {
+                    let to = [-1.1 + 0.05 * f64::from(i), f.floor + 2.25, g.front - 0.22 + 0.02 * f64::from(k)];
+                    let d = [to[0] - eye[0], to[1] - eye[1], to[2] - eye[2]];
+                    let t = first_hit(&faces, eye, d).unwrap_or(f64::INFINITY);
+                    assert!(eye[1] + d[1] * t <= limit, "눈 {eye:.2?}에서 {to:.2?} 쪽: 높이 {:.3}", eye[1] + d[1] * t - f.floor);
+                }
+            }
+        }
+    }
 }
