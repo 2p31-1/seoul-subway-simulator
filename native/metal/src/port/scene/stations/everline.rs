@@ -944,7 +944,7 @@ fn named_end(code: &str) -> Option<f64> {
 }
 /// The name there is without the Chinese characters of the side walls.
 fn end_name(b: &Batch, st: &Platform) -> Mat {
-    super::hall_fittings::print(b, &format!("EverLine end {}", st.stop.code), 1280., 256., 1., |p| {
+    super::hall_fittings::print(b, &format!("Yongin end {}", st.stop.code), 1280., 256., 1., |p| {
         crate::scene::concourse::rect(p, "#918a80", 0., 0., 1280., 256.);
         crate::scene::concourse::write(p, &format!("{}역", st.stop.name), 640., 96., 136., 1100., "#f0f0ea", 700);
         crate::scene::concourse::write(p, &st.stop.en, 640., 208., 62., 1000., "#f0f0ea", 600);

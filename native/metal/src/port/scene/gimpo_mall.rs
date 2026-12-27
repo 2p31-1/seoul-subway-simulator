@@ -17,6 +17,7 @@ use super::stations::nine_desk::sign;
 use crate::canvas::{Pen, css};
 use crate::js;
 use crate::material::{Mat, mat};
+use crate::operators::{self, Operator};
 
 /// The west end, where the stair begins, and the middle of the way.
 pub const END: f64 = -96.;
@@ -373,11 +374,11 @@ fn way_out(p: &Pen) {
 fn to_the_trains(p: &Pen) {
     let wide = 1920. / 5.;
     for (i, (ground, name, ko, en)) in [
-        ("#1d62ae", "공항", "서울역 · 인천공항", "Airport Railroad"),
-        ("#8f7838", "9", "개화 · 중앙보훈병원", "Line 9"),
+        ("#1d62ae", "공항", "서울역 · 인천공항", operators::en(Operator::Airport)),
+        ("#8f7838", "9", "개화 · 중앙보훈병원", operators::en(Operator::Nine)),
         ("#7a4aa5", "5", "방화 · 하남검단산", "Line 5"),
         ("#5f9c3a", "서해", "일산 · 원시", "Seohae Line"),
-        ("#a8722c", "골드", "양촌", "Gimpo Goldline"),
+        ("#a8722c", operators::badge(Operator::Gimpo), "양촌", operators::en(Operator::Gimpo)),
     ]
     .into_iter()
     .enumerate()

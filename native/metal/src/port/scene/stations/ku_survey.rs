@@ -129,7 +129,7 @@ pub fn between(b: &Batch, id: &str, i: usize, count: usize, [lo, hi]: [f64; 2], 
     // Blue wheelchair mark on the pane beside one door (29211, 29339, 29345,
     // 29349, 29353, 29355, 29357). Which door is an estimate.
     if i == 1 {
-        let key = print(b, "U Line wheelchair mark", 208., 256., 0.92, |p| {
+        let key = print(b, "Uijeongbu wheelchair mark", 208., 256., 0.92, |p| {
             rect(p, "#1f6fc0", 0., 0., 208., 256.);
             chair(p);
         });
@@ -188,7 +188,7 @@ pub fn post_edges(b: &Batch, id: &str, off: f64, d: f64, x: f64, s: f64, f: f64)
     if WEB_LOOK || !matches!(id, "U114" | "U118" | "U120") || js::abs(off) > 3.65 {
         return;
     }
-    let key = print(b, "U Line column edge", 32., 512., 0.92, |p| {
+    let key = print(b, "Uijeongbu column edge", 32., 512., 0.92, |p| {
         rect(p, "#e6bd2b", 0., 0., 32., 512.);
         p.set_fill_style(css("#1d1d1c"));
         for i in 0..10 {
@@ -259,7 +259,7 @@ fn over_ring(b: &Batch, st: &Platform, upper: &Upper) {
         rect(p, "#fff", x - 44., 46., 88., 88.);
         arrow(p, x, 90., 30., turn, INK);
     };
-    let id = format!("U Line hall {} {}", st.stop.code, js::string(c.dir));
+    let id = format!("Uijeongbu hall {} {}", st.stop.code, js::string(c.dir));
     let tracks = print(b, &format!("{id} tracks"), 1024., 256., 0.95, |p| {
         foot(p, &[("엘리베이터", 130.), ("승차권 자동발매기", 385.), ("화장실", 640.), ("엘리베이터", 890.)]);
         for (way, s) in ways.iter().zip([-1., 1.]) {
@@ -275,7 +275,7 @@ fn over_ring(b: &Batch, st: &Platform, upper: &Upper) {
         write(p, "타는 곳", 566., 72., 62., 205., INK, 700);
         write(p, "Track | 乘車", 566., 130., 28., 200., INK, 500);
     });
-    let out = print(b, "U Line hall way out", 1024., 256., 0.95, |p| {
+    let out = print(b, "Uijeongbu hall way out", 1024., 256., 0.95, |p| {
         foot(p, &[("엘리베이터  Elevator", 290.), ("화장실  Toilet", 750.)]);
         field(p, 306., 0.);
         write(p, "나가는 곳", 590., 72., 78., 370., INK, 700);
@@ -302,7 +302,7 @@ fn machines(b: &Batch, upper: &Upper) {
     let fits = |d: f64, half: f64| d + half < hall.z - 0.05 && (upper.bare)(d, half, 0);
     let pair = hall.gate + 3.3;
     if fits(pair, 0.9) {
-        let front = print(b, "U Line ticket machines", 512., 432., 1., |p| {
+        let front = print(b, "Uijeongbu ticket machines", 512., 432., 1., |p| {
             rect(p, "#8f9293", 0., 0., 512., 432.);
             for x in [8., 260.] {
                 rect(p, "#b9bcbc", x, 6., 244., 420.);
@@ -332,7 +332,7 @@ fn machines(b: &Batch, upper: &Upper) {
         b.box_(Mat::STEEL, pair, x + 0.04, y + 1.17, 0.08, 1.5, 1.74, 0xa9adae);
         b.face(front, pair, x + 0.084, y + 1.17, 1.66, 1.4, HALF, WHITE, 0.);
         b.box_(Mat::STEEL, pair, x + 0.07, y + 0.4, 0.14, 0.05, 1.76, 0xc3c6c7);
-        let map = print(b, "U Line hall network map", 640., 480., 0.92, |p| {
+        let map = print(b, "Uijeongbu hall network map", 640., 480., 0.92, |p| {
             rect(p, "#e08a22", 0., 0., 640., 480.);
             rect(p, "#f4f5f2", 12., 12., 616., 356.);
             let lines: [(&str, &[[f64; 2]]); 7] = [
@@ -394,7 +394,7 @@ fn notices(b: &Batch, upper: &Upper) {
     if js::abs(hall.mouths[1] - hall.mouths[0]) < 2.8 + 2.3 {
         return;
     }
-    let key = print(b, "U Line notice board", 760., 520., 0.92, |p| {
+    let key = print(b, "Uijeongbu notice board", 760., 520., 0.92, |p| {
         rect(p, "#48474a", 0., 0., 760., 520.);
         p.set_fill_style(css("#e9b52b"));
         p.begin_path();
