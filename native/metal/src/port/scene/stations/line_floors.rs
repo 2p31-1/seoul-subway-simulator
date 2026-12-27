@@ -189,6 +189,17 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         // Seoul Racecourse Park: orange granite among beige slabs.
         ("K4", "436") => (4.8, chequer(0xb8936f)),
         ("K1" | "K1S", "134") if !WEB_LOOK => (DOORS, door_field()),
+        // Daebang: pressed dark tiles of 0.2 m from the studs on, slabs only along the edge (476).
+        ("K1" | "K1S", "137") if !WEB_LOOK => {
+            return Some(Pattern { tiles: Some((Floor::Setts, 0x625b58)), ..Pattern::default() });
+        }
+        // Byeongjeom: a square of four by four slabs in the middle of the platform before every
+        // door, brown around four grey ones (800).
+        ("K1S" | "K1D", "P157") if !WEB_LOOK => {
+            const BROWN: u32 = 0x84746a;
+            let a = (DOORS - 2.4) / 2.;
+            (DOORS, vec![strip(-1.2, -0.6, a, a + 2.4, BROWN), strip(-0.6, 0., a, a + 0.6, BROWN), strip(-0.6, 0., a + 1.8, a + 2.4, BROWN)])
+        }
         // Baengma: dark slabs behind the yellow studs, some three and a half metres
         // long (353). Their spacing along the track is an estimate.
         ("Kc" | "KcS", "K324") => (9., vec![strip(1.45, 2.05, 0., 3.6, 0x55565a)]),
