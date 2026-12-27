@@ -26,7 +26,7 @@ use super::han::{JUNGANG_END, JUNGANG_LEVEL, han_layout, jungang_apart, on_han, 
 use super::hanyang_yard::hanyang_side;
 use super::incheon2_track::{centre_walk, cut_wall, slab_line, slab_mouth, slab_parapet, slab_track};
 use super::incheon_terminal::{incheon_gap, incheon_start, incheon_track};
-use super::bank_floor::one_bed;
+use super::bank_floor::{neighbour_floor, one_bed};
 use super::jungang::jungang_viaduct;
 use super::mapped_roads::{draw_mapped, in_trough, mapped_axes, mapped_bearer, mapped_cuts, mapped_edges, mapped_gap, mapped_points, on_map};
 use super::mountain_tunnel::{hill_bore, mountain_lining, mountain_portal, mountain_section};
@@ -3139,6 +3139,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
                 None => draw(),
             }
         }
+        neighbour_floor(b, start, end);
         if !b.part {
             sunk_way(b, start, end);
             risen_way(b, start, end);
