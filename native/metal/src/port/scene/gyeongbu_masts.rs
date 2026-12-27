@@ -1,8 +1,7 @@
-//! Portals of the four Gyeongbu roads from Byeongjeom to Cheonan: laced masts under a truss with
-//! square frames for the feeders on it, as north of Byeongjeom. Photographs at
-//! Sema (52912), Songtan (19089), Pyeongtaek (25519), Jiksan (18860) and Cheonan (26866), and
-//! the cab films ABSAeSrvsG8 2373-2379 s and t-geiZME6lo 75-90 s at Byeongjeom. They show the ends
-//! of the platforms. The way between the stations is taken to be the same.
+//! 병점에서 천안까지 네 선로를 건너는 문형. 트러스 빔 위의 네모난 틀이 급전선을 든다(송탄 19089, 천안 26866, 병점의 운전실
+//! 영상 ABSAeSrvsG8 2373-2379초, t-geiZME6lo 75-90초). 기둥은 세류(27563) 쪽이 앵글을 엮은 꼴이고, 세마(52912), 평택(25519),
+//! 직산(18860)은 속 찬 H형강이며(`catenary_types::solid_columns`), 천안은 둘이 섞인다. 다른 역과 역 사이의 기둥은 사진이
+//! 없어 엮은 꼴로 두었다.
 //!
 //! 남영에서 구로까지도 앵글을 엮은 기둥에 트러스 빔이 걸리고, 빔 위의 네모난 틀이 급전선을 든다. 용산(25746, 25849),
 //! 노량진(26717), 대방(26039), 신길(27302), 영등포(27380), 구로(27484, 2024년)의 사진이다. 그 사이는 같다고 추정했다.

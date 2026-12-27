@@ -9817,6 +9817,9 @@
 {"id": "masts-dongjak", "route": "K4", "dir": 1, "station": "동작", "offset": 200, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 47223: 양쪽 기둥에서 나온 팔. 셈한 자리, 그려 보지 않음"},
 {"id": "masts-dobongsan-7", "route": "K7", "dir": 1, "station": "도봉산", "offset": 200, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 28240: 빔 위 급전선. 셈한 자리, 그려 보지 않음"},
 {"id": "masts-dowon-e", "route": "K1", "dir": 1, "station": "도원", "offset": -250, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 25512: 선로마다 외기둥. 셈한 자리, 그려 보지 않음"},
-{"id": "masts-dowon-w", "route": "K1", "dir": 1, "station": "도원", "offset": 250, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 25512: 선로마다 외기둥. 셈한 자리, 그려 보지 않음"}
+{"id": "masts-dowon-w", "route": "K1", "dir": 1, "station": "도원", "offset": 250, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 25512: 선로마다 외기둥. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-sema", "route": "K1", "dir": 1, "station": "세마", "offset": 250, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 52912: 속 찬 H형강 문형. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-gyeyang", "route": "Ka", "dir": 1, "station": "계양", "offset": 200, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 41303: H형강 문형, 빔 위의 틀 둘. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-jangam", "route": "K7", "dir": 1, "station": "장암", "offset": 0, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 44960: 승강장 맞은편의 H형강 외기둥. 셈한 자리, 그려 보지 않음"}
 ]
 }

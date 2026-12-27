@@ -3,7 +3,7 @@ use super::props::{board_kr::banded_plate, mast_kr::Mast, placing::{blue_headed,
 use super::yard_joins::with_joins;
 use super::bridges::{cheongdam_roof_end, spans};
 use super::daebang::under_the_slab;
-use super::catenary_types::{SupportType, arms_from_masts, feeder_height, feeders_together, k_line, number, pair_portals, platform_columns, single_masts, support_type, tube_portal};
+use super::catenary_types::{SupportType, arms_from_masts, feeder_height, feeders_together, k_line, number, pair_portals, platform_columns, single_masts, solid_columns, support_type, tube_portal};
 use super::geometry::Batch;
 use super::gyeongbu_masts::{drop_posts, seoul_portals, tall_beams};
 use super::gyeongwon_yard::spur_beside;
@@ -203,6 +203,9 @@ fn attachment(c: &Course, d: f64, axis: f64) -> Attachment {
             let raised = (d - deck.roof) * c.dir > 0. && (deck.south - d) * c.dir > 0.35;
             return Attachment { offset: -side * 1.12, height: if raised { 6.85 } else { 5.82 }, return_offset: 0. };
         }
+    }
+    if let Some(s) = jangam_masts(c, d) {
+        return Attachment { offset: s * 1.75, height: 6.9, return_offset: 0. };
     }
     // Under portals the auxiliary line is suspended inboard of the
     // registration tube, clear of the diagonal stay.
@@ -857,9 +860,7 @@ fn footing(c: &Course, d: f64, x: f64, bottom: f64) -> f64 {
     let ground = rail_street(c, d, x, bottom);
     if ground < bottom && ground > -DEEP { ground - 0.3 } else { bottom }
 }
-#[allow(clippy::too_many_arguments)]
-fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: bool, finish: u32, angle: u32) {
-    let leg = if metro { 0.127 } else { 0.174 };
+fn mast_foot(b: &Batch, d: f64, x: f64, deck: bool, finish: u32) {
     // The Yongsan fan sits on fill at -0.52, falling towards the shoulder.
     // Bridge masts instead bolt through a shoe on the outer girder (top +0.396).
     if deck {
@@ -873,6 +874,43 @@ fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: boo
         b.box_(Mat::CEMENT, d, x, (0.591 + bottom) / 2., 0.72, 0.591 - bottom, 0.8, 0xb7b4a6);
     }
     b.box_(Mat::BASE, d, x, 0.617, 0.62, 0.09, 0.6, SHADE);
+}
+/// 속 찬 H형강 전주. 살이 없고 빔 위로 조금 솟는다(52912, 41303). 굵기는 빔의 높이와 견준 어림이다.
+fn solid_mast(b: &Batch, d: f64, x: f64, top: f64, deck: bool, steel: u32) {
+    mast_foot(b, d, x, deck, steel);
+    let (y, tall) = ((top + 0.65) / 2., top - 0.63);
+    for side in [-1., 1.] {
+        b.box_(Mat::BASE, d, x + side * 0.142, y, 0.018, tall, 0.3, steel);
+    }
+    b.box_(Mat::BASE, d, x, y, 0.27, tall, 0.014, steel);
+}
+/// 장암의 새 승강장(2026년 10월부터)에서 승강장의 맞은편. 도금한 H형강 외기둥이 이쪽에 선다.
+fn jangam_masts(c: &Course, d: f64) -> Option<f64> {
+    if WEB_LOOK || c.line.code != "K7" {
+        return None;
+    }
+    let st = c.nearest(d);
+    (st.stop.code == "709" && st.side * c.dir < 0. && js::abs(d - st.d) <= st.half).then_some(-st.side)
+}
+/// 도금한 H형강 외기둥 하나와 가동 브래킷, 꼭대기 가까이의 짧은 급전선 팔(장암 44960, 45016, 44997). 치수는 어림이다.
+pub fn lone_mast(b: &Batch, d: f64, axis: f64, post: f64) {
+    const HIGH: f64 = 7.9;
+    if !js::truthy(b.course.line.train.wire) || rigid_section(&b.course, d) {
+        return;
+    }
+    let p = overhead(&b.course, d, axis);
+    let s = js::sign(post - axis);
+    solid_mast(b, d, post, HIGH, false, 0xa9b0b3);
+    mast_arm(b, d, &p, post, HIGH);
+    let (arm, end) = (p.height + 0.5, p.feed - 0.1 * s);
+    b.box_(Mat::BASE, d, (post + end) / 2., arm, js::abs(post - end), 0.075, 0.075, ZINC);
+    disc_string(b, d, p.feed, p.height + 0.25, 0.42);
+    b.box_(Mat::BASE, d, p.feed, p.height, 0.122, 0.084, 0.124, ZINC);
+}
+#[allow(clippy::too_many_arguments)]
+fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: bool, finish: u32, angle: u32) {
+    let leg = if metro { 0.127 } else { 0.174 };
+    mast_foot(b, d, x, deck, finish);
     for s in [-1., 1.] {
         if !laced {
             b.box_(Mat::BASE, d, x + s * leg, (top + 0.65) / 2., 0.075, top - 0.63, 0.24, finish);
@@ -1778,7 +1816,12 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
         tube_columns(b, d, &columns, live, if pipe { level + 1.05 } else { top + 0.35 }, deck);
     }
     let masts = if airport || pipe || kind == Tube || round { &[][..] } else { &columns[..] };
+    let solid = !line_two && solid_columns(&b.course, d);
     for &x in masts {
+        if solid {
+            solid_mast(b, d, x, top + 0.45, deck, 0x767d80);
+            continue;
+        }
         if !line_two {
             mast(b, d, x, top + if laced && look.is_none() { 0.53 } else { 0.13 }, metro, deck, laced, ZINC, SHADE);
             mast_plates(b, d, x, laced, plate_side(&b.course, d, x, live));
