@@ -1,4 +1,5 @@
 //! src/scene/gwangmyeong.ts
+use crate::scene::wire_height::wire_height;
 use crate::canvas::{canvas_map, css, Font, Pen, Stack};
 use crate::course::Platform;
 use crate::js;
@@ -126,7 +127,7 @@ fn track_hall(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
 pub fn hall_wires(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
     // Twin cantilevers spring from the island edges and the centre barriers.
     let shuttle = |x: f64| x == tracks[0] || x == tracks[7];
-    let height = |x: f64| if shuttle(x) { b.course.line.train.wire } else { WIRE };
+    let height = |x: f64| if shuttle(x) { wire_height(&b.course, center) } else { WIRE };
     // 고속선의 전선은 기둥마다 좌우로 비켜 걸리고 그 사이를 곧게 지난다. 홀의 두 끝에서는 터널의
     // 전선과 가운데에서 만난다. 셔틀의 전선은 본선의 것을 그대로 잇는다.
     let west = if tracks[0] < tracks[7] { 1. } else { -1. };

@@ -1,4 +1,5 @@
 //! src/scene/gyeongwon-yard.ts
+use crate::scene::wire_height::wire_height;
 use crate::course::Course;
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
@@ -544,7 +545,7 @@ fn cutting(b: &Batch, yard: &Yard, a: f64, z: f64) {
 fn cut_wires(b: &Batch, yard: &Yard, a: f64, z: f64, track: &Branch, x: Axis) {
     let sign = if std::ptr::eq(track, &WANG[0]) { -1. } else { 1. };
     let c = &b.course;
-    let h = |d: f64| c.line.train.wire - bundang_cut_depth((d - yard.d) * c.dir);
+    let h = |d: f64| wire_height(c, d) - bundang_cut_depth((d - yard.d) * c.dir);
     let taut = |d: f64| strung(c, d, x);
     for dy in [0., 0.88] {
         b.sweep_with(

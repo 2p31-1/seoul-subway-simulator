@@ -4,6 +4,7 @@
 //! 561.5~681.5 m를 굴로 지나고(476268643, layer -1), 경부선의 동쪽으로 나와 하행 옆에 붙는다
 //! (625380187). 레일의 깊이와 옹벽, 굴의 모양은 추정이다. 서동탄행과 신창행의 장면이 모두
 //! 이 파일로 짓는다.
+use crate::scene::wire_height::wire_height;
 use super::ballast::ballast;
 use super::catenary::aerial;
 use super::geometry::*;
@@ -402,7 +403,7 @@ pub fn wires(b: &Batch, a: f64, z: f64, x0: Axis) -> bool {
     if list.iter().all(|p| p.2 != Part::Bore) {
         return false;
     }
-    let h = c.line.train.wire;
+    let h = wire_height(&c, (a + z) / 2.);
     for (u, v, part) in list {
         if part != Part::Bore {
             aerial(b, u, v, x0);

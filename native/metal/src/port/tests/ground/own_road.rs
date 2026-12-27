@@ -190,7 +190,7 @@ fn there(c: &Course, built: &Stretch, d: f64) -> [bool; 3] {
     let st = c.nearest(d);
     let elsewhere = st.stop.code == "P144-1"
         || c.line.code == "K9" && st.stop.code == "901" && (d - st.d) * c.dir < -80.;
-    let h = train.wire;
+    let h = seoul_port::scene::wire_height::wire_height(c, d);
     let wire = h == 0.
         || elsewhere
         || built

@@ -294,6 +294,7 @@ pub mod way;
 pub mod wayside;
 pub mod wide_yards;
 pub mod wire_changes;
+pub mod wire_height;
 pub mod wire_spans;
 pub mod wayside_boards;
 pub mod wayside_plan;

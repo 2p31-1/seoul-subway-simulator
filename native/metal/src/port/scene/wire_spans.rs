@@ -287,6 +287,7 @@ mod tests {
     use crate::scene::catenary::{aerial, overhead, overhead_along, second, support, supports_on};
     use crate::scene::geometry::Batch;
     use crate::scene::rigid_ocs::rigid_section;
+    use crate::scene::wire_height::wire_height;
     use crate::scene::wire_changes::{LONGEST, change_near, changes, outward, pairs_near};
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure, seoul_network};
@@ -365,7 +366,7 @@ mod tests {
                 for (k, axis) in [0., gap_at(&c, d)].into_iter().enumerate() {
                     let p = overhead_along(&c, d, &|d| if k == 0 { 0. } else { gap_at(&c, d) });
                     let roll = c.frame(d).roll * c.layout_sign(d);
-                    let off = js::abs((p.x - axis + c.line.train.wire * js::sin(roll)) / js::cos(roll));
+                    let off = js::abs((p.x - axis + wire_height(&c, d) * js::sin(roll)) / js::cos(roll));
                     worst[k] = js::max(worst[k], off);
                     if off > 0.35 {
                         match spots.iter_mut().rev().find(|p| p.1 == k && d - p.0 < 30.) {
@@ -413,7 +414,7 @@ mod tests {
                     // 내려와 있는 동안의 두 가닥.
                     for e in [m - 0.05 * s, m + 0.05 * s] {
                         let q = second(&c, e, &road).unwrap();
-                        let off = [q.x, overhead(&c, e, road(e)).x].map(|x| js::abs(x - road(e) + c.line.train.wire * js::sin(c.frame(e).roll * c.layout_sign(e))));
+                        let off = [q.x, overhead(&c, e, road(e)).x].map(|x| js::abs(x - road(e) + wire_height(&c, e) * js::sin(c.frame(e).roll * c.layout_sign(e))));
                         if js::max(off[0], off[1]) > 0.35 {
                             wrong.push(format!("{name}: 편위 {off:.2?}"));
                         }

@@ -25,6 +25,7 @@ use super::way::gap_at;
 use super::yongsan_flyover::walls_across;
 use super::wire_changes::{APART, ASIDE, LIFT, TWIN, change_near, held_still, leaving, outward, pairs_near, tied, weighted};
 use super::wide_yards::mast_between;
+use super::wire_height::wire_height;
 use super::wire_spans::{between, crossing as cut, halved, held_from, met, middle, nearest_post, piece, point as plan, post, stagger, trunk};
 use crate::course::Course;
 use crate::js;
@@ -252,7 +253,6 @@ impl Run {
     fn around(c: &Course, d: f64, axis: Axis) -> Self {
         let ends = piece(c, d, axis, &c.memo.peek(|| joins(c)).0);
         let held = between(c, d);
-        let h = c.line.train.wire;
         let axes = ends.map(axis);
         let ties = [0, 1].map(|i| attachment(c, ends[i], axes[i]));
         let wire = [0, 1].map(|i| {
@@ -264,7 +264,7 @@ impl Run {
                 off += side * if i == 1 { APART } else { -APART };
             }
             let roll = c.frame(at).roll * c.layout_sign(at);
-            plan(c, at, x - h * js::sin(roll) + off * js::cos(roll))
+            plan(c, at, x - wire_height(c, at) * js::sin(roll) + off * js::cos(roll))
         });
         let [a, z] = [0, 1].map(|i| js::or(ties[i].return_offset, ties[1 - i].return_offset));
         // 가지의 전선은 본선에 올라타는 자리에서 그 본선의 전선에 닿는다. 받침 사이의 어디라도 끝이 뜨지 않는다.
@@ -299,7 +299,8 @@ impl Run {
         let long = z - a > 0.01;
         let t = if long { (d - a) / (z - a) } else { 0. };
         let side = |line: [[f64; 2]; 2]| cut(c, d, line);
-        let h = c.line.train.wire;
+        // 높이가 바뀌는 칸에서도 전선은 받침 사이를 곧게 지난다.
+        let h = mix(wire_height(c, a), wire_height(c, z), t);
         let roll = c.frame(d).roll * c.layout_sign(d);
         // 집전판은 차체와 함께 기운다. 전선은 드로퍼가 그 면의 높이에 맞춰 든다.
         let x = if long { side(self.wire) } else { axis - h * js::sin(roll) };
