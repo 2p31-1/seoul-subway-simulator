@@ -118,7 +118,9 @@ fn no_rail_ends_between_the_sleepers_north_of_namyeong() {
     use std::collections::HashSet;
     /// 재는 간격과, 한 간격에 레일이 옆으로 옮겨 갈 수 있는 거리.
     const BY: f64 = 0.5;
-    const DRIFT: f64 = 0.1;
+    const DRIFT: f64 = 0.06;
+    /// 재는 폭. 가장자리에서 드나드는 레일은 세지 않는다.
+    const WIDE: f64 = 8.;
     /// 레일 두 줄이 닿은 것으로 보는 거리. 텅레일의 끝이 기본레일에 붙는 폭이다.
     const TOUCH: f64 = 0.16;
     let kit = Surfaces::open();
@@ -158,7 +160,10 @@ fn no_rail_ends_between_the_sleepers_north_of_namyeong() {
         for (k, pair) in rows.windows(2).enumerate() {
             for (one, two, d, what) in [(&pair[0], &pair[1], at[k], "끝남"), (&pair[1], &pair[0], at[k + 1], "시작함")] {
                 for (j, (x, _)) in one.iter().enumerate() {
-                    let goes_on = two.iter().any(|(y, _)| (x - y).abs() < DRIFT);
+                    let next = if what == "끝남" { at[k + 1] } else { at[k] };
+                    // 두 레일이 만나는 자리는 한 줄로 이어 붙어 `rails`가 넓은 것으로 보고 뺀다.
+                    let met = || parts.iter().any(|p| p.across(next, |m| m == Mat::CHROME).iter().any(|[a, b]| a[0] - DRIFT < *x && b[0] + DRIFT > *x && a[1].abs() < 0.3));
+                    let goes_on = x.abs() > WIDE || two.iter().any(|(y, _)| (x - y).abs() < DRIFT) || met();
                     let touches = one.iter().enumerate().any(|(i, (y, _))| i != j && (x - y).abs() < TOUCH);
                     if !goes_on && !touches {
                         let p = c.frame(d);
