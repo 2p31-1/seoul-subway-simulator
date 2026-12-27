@@ -13,6 +13,10 @@ streets={'motorway':12,'trunk':11,'primary':16,'secondary':12,'tertiary':8,'resi
 # Their other arms start outside the railway cells, including the link
 # south to Gyeongchun-ro. Keep the shared nodes on both sides of the cut.
 maseok_links={1227652835,588399501,1190349199,1190349202}
+# Gimpo Airport: its own roads are mapped as service roads, but have 2 to 7 lanes and run past exits 1 to 3
+# of the station. The two ramps into the underpass (227085077, 227085081) are left out: they lie in a cutting.
+# Way 1313988790 has no lane count. It lies between ways of 7 and 4 lanes, so 5 is an estimate.
+airport={37399275,220313330,220313331,220313332,220313338,220313339,220313340,220313343,220313346,220313354,220313355,220313356,220313357,220313359,220313363,220313735,220313738,226544061,226575482,226575490,227085073,227085075,227085078,264039959,264039960,264039961,264039962,264039963,264039964,264039991,264039994,264040001,264040007,264040010,264040011,264040012,264040013,264040014,264040015,264040016,264042208,264042209,264042212,264042213,264042218,264042219,465459859,468199876,468199877,468199878,468199882,468199883,468199884,468199885,581428820,581428823,855898989,855898990,1313988786,1313988789,1313988790,1313988791,1320743226,1501145350}
 roads=defaultdict(list)
 # Join fragments with the same lane arrangement so traffic crosses way
 # boundaries and streamed tiles without restarting at each intersection.
@@ -40,7 +44,7 @@ for w in stream.with_filter(osmium.filter.KeyFilter('building','highway')):
         marks[w.id]=2 if kind=='traffic_signals' else 1
         continue
     if len(w.nodes)<2 or not w.nodes[0].location.valid():continue
-    kind=w.tags.get('highway')
+    kind='tertiary' if w.id in airport else w.tags.get('highway')
     building=w.tags.get('building')
     p=w.nodes[0]
     cell=tile((p.lon-126.978)*88400,(37.566-p.lat)*110990)
@@ -54,7 +58,7 @@ for w in stream.with_filter(osmium.filter.KeyFilter('building','highway')):
         def count(tag,default):
             try:return max(1,min(9,int(w.tags[tag])))
             except (ValueError,TypeError,KeyError):return default
-        lanes=count('lanes',round(streets[kind]/3.25))
+        lanes=count('lanes',5 if w.id==1313988790 else round(streets[kind]/3.25))
         reverse_lanes=0 if one else count('lanes:backward',lanes//2)
         forward=lanes if one else count('lanes:forward',lanes-reverse_lanes)
         freeway=int(kind in ('motorway','trunk'))
