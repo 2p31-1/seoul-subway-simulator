@@ -354,6 +354,12 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
     // 더 긴 열차가 서는 승강장에서 짧은 열차가 서는 자리. 그 자리에서도 끝선에 닿지 않아야 한다.
     let mut up = up.clone();
     super::berths::berth(&rough, &mut shared.stops, &mut up.stops);
+    // 두 승강장이 어긋난 종점에서는 마주 오는 열차가 이 열차의 정차점 맞은편이 아니라 제 정차점에 선다.
+    for (a, b) in shared.stops.iter_mut().zip(up.stops.iter_mut().rev()) {
+        let apart = super::map::set_back(line, a.i);
+        a.ahead[1] += apart;
+        b.ahead[1] += apart;
+    }
     let up = &up;
     let front = build(1., shared.clone());
     let back = build(-1., mirrored(up, &shared, opposite(front.clone())));

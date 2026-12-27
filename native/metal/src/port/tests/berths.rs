@@ -110,7 +110,8 @@ fn every_door_of_a_short_train_is_at_a_door_of_the_long_one() {
 #[test]
 fn both_ways_agree_on_the_berth_of_the_opposing_train() {
     let db = database();
-    for (key, _) in SHARED {
+    // K1은 두 승강장이 64 m 어긋난 인천 때문이다.
+    for key in SHARED.map(|s| s.0).into_iter().chain(["K1"]) {
         let [down, up] = [1., -1.].map(|dir| course(&db, key, dir));
         for (a, b) in down.stations.iter().zip(up.stations.iter().rev()) {
             assert!((down.length - a.meets - b.berth).abs() < 0.05, "{key} {}: {} {}", a.stop.name, down.length - a.meets, b.berth);
