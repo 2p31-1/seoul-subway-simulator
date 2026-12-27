@@ -9,7 +9,7 @@ use super::{
     material::{Material, kind_name, program_key},
     photos::Photos,
     program,
-    scene::{COACH, COMMON, Geometry, Instances, Placed, Renderer, Stream, Texture, clusters},
+    scene::{COACH, COMMON, Geometry, Indices, Instances, Placed, Renderer, Stream, Texture, clusters},
     scn::{self, Kind},
     texture::{self, Look},
 };
@@ -175,7 +175,7 @@ fn floats(e: &Extra) -> Vec<f32> {
 /// 공용 버퍼에서 형상 하나가 차지하는 자리.
 struct Slice<'a> {
     vertices: (&'a g::Buffer, u32),
-    indices: (&'a g::Buffer, u32),
+    indices: (&'a Indices, u32),
 }
 
 impl Renderer {
@@ -258,6 +258,16 @@ impl Renderer {
         })
     }
 
+    /// 색인이 작은 형상은 두 바이트로 올린다. Metal은 가장 큰 값(0xFFFF)을 도형을 끊는 표시로 읽는다. 이어 붙인 형상도 색인은 저마다 0부터 센다.
+    fn indices(&self, list: &[u32]) -> Indices {
+        let short: Option<Vec<u16>> = list.iter().map(|i| u16::try_from(*i).ok().filter(|i| *i < u16::MAX)).collect();
+        let (data, format): (&[u8], _) = match &short {
+            Some(short) => (bytemuck::cast_slice(short), g::IndexFormat::Uint16),
+            None => (bytemuck::cast_slice(list), g::IndexFormat::Uint32),
+        };
+        Indices { buffer: self.buffer(data, g::BufferUsages::INDEX), format, first: 0, count: list.len() as u32 }
+    }
+
     fn stream(&self, e: &Extra, instanced: bool) -> (String, Stream) {
         let stream = Stream {
             buffer: self.vertex_buffer(&floats(e)),
@@ -273,13 +283,13 @@ impl Renderer {
         if s.later.is_some() {
             return Geometry { sphere: s.sphere.as_ref().map(ball), ..self.solid(&s.whole(), None) };
         }
-        let (woven, base, indices, first) = match place {
-            Some(p) => (p.vertices.0.clone(), p.vertices.1, p.indices.0.clone(), p.indices.1),
+        let count = s.indices.len() as u32;
+        let (woven, base, index) = match place {
+            Some(p) => (p.vertices.0.clone(), p.vertices.1, Indices { first: p.indices.1, count, ..p.indices.0.clone() }),
             None => (
                 self.buffer(bytemuck::cast_slice(&s.vertices), g::BufferUsages::VERTEX),
                 0,
-                self.buffer(bytemuck::cast_slice(&s.indices), g::BufferUsages::INDEX),
-                0,
+                self.indices(&s.indices),
             ),
         };
         let has = [("position", 3, true), ("normal", 3, s.has.normal), ("uv", 2, s.has.uv), ("color", 3, s.has.color)];
@@ -296,7 +306,7 @@ impl Renderer {
             base,
             attributes: own.chain(extra).collect(),
             streams: s.extra.iter().map(|e| self.stream(e, false)).collect(),
-            index: (!s.indices.is_empty()).then(|| (indices, first, s.indices.len() as u32)),
+            index: (count > 0).then_some(index),
             vertices: s.vertices.len() as u32,
             range: (0, None),
             instances: None,
@@ -314,7 +324,7 @@ impl Renderer {
             base: 0,
             attributes: names.into_iter().map(|(n, c)| (n.into(), c)).collect(),
             streams: HashMap::new(),
-            index: Some((self.buffer(bytemuck::cast_slice(&s.indices), g::BufferUsages::INDEX), 0, s.indices.len() as u32)),
+            index: Some(self.indices(&s.indices)),
             vertices: s.vertices.len() as u32,
             range: (0, None),
             instances: None,
@@ -723,7 +733,7 @@ impl SceneSink for Renderer {
             instances.extend_from_slice(&d.instances);
         }
         let vertices = self.buffer(bytemuck::cast_slice(&vertices), g::BufferUsages::VERTEX);
-        let indices = self.buffer(bytemuck::cast_slice(&indices), g::BufferUsages::INDEX);
+        let indices = self.indices(&indices);
         let shared = self.buffer(bytemuck::cast_slice(&instances), g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST);
 
         let nodes = model.nodes.iter().map(|n| Node {

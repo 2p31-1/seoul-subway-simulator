@@ -92,13 +92,21 @@ pub(super) struct Geometry {
     /// 원래 있던 속성의 이름과 성분 수.
     pub attributes: HashMap<String, u32>,
     pub streams: HashMap<String, Stream>,
-    /// 인덱스 버퍼와 첫 자리, 개수.
-    pub index: Option<(g::Buffer, u32, u32)>,
+    pub index: Option<Indices>,
     pub vertices: u32,
     pub range: (u32, Option<u32>),
     pub instances: Option<u32>,
     pub sphere: Option<[f64; 4]>,
     pub morph: Option<MorphTable>,
+}
+
+/// 형상이 쓰는 색인의 자리.
+#[derive(Clone)]
+pub(super) struct Indices {
+    pub buffer: g::Buffer,
+    pub format: g::IndexFormat,
+    pub first: u32,
+    pub count: u32,
 }
 
 pub(super) struct Instances {
@@ -774,7 +782,7 @@ impl Renderer {
                     contents: bytemuck::cast_slice(&data),
                     usage: g::BufferUsages::INDEX,
                 });
-                Ok::<_, String>((buffer, 0, data.len() as u32))
+                Ok::<_, String>(Indices { buffer, format: g::IndexFormat::Uint32, first: 0, count: data.len() as u32 })
             })
             .transpose()?;
         let morph = record
@@ -1754,7 +1762,7 @@ impl Renderer {
             Some(i) => i.count,
             None => geometry.instances.unwrap_or(1),
         };
-        let total = geometry.index.as_ref().map_or(geometry.vertices, |i| i.2);
+        let total = geometry.index.as_ref().map_or(geometry.vertices, |i| i.count);
         let (a, n) = geometry.range;
         let end = n.map_or(total, |n| (a + n).min(total));
         let range = match d.range {
@@ -2116,10 +2124,10 @@ impl Renderer {
             }
             let first = instances.map_or(0, |i| i.first);
             if !program.points
-                && let Some((buffer, ..)) = &geometry.index
+                && let Some(Indices { buffer, format, .. }) = &geometry.index
                 && index != Some(buffer)
             {
-                pass.set_index_buffer(buffer.slice(..), g::IndexFormat::Uint32);
+                pass.set_index_buffer(buffer.slice(..), *format);
                 index = Some(buffer);
             }
             for [(a, b), (from, to)] in &item.runs {
@@ -2127,8 +2135,8 @@ impl Renderer {
                 if program.points {
                     let each = if item.instances.is_some() { copies } else { a + geometry.base..b + geometry.base };
                     pass.draw(0..6, each);
-                } else if let Some((_, start, _)) = &geometry.index {
-                    pass.draw_indexed(a + start..b + start, geometry.base as i32, copies);
+                } else if let Some(Indices { first, .. }) = &geometry.index {
+                    pass.draw_indexed(a + first..b + first, geometry.base as i32, copies);
                 } else {
                     pass.draw(a + geometry.base..b + geometry.base, copies);
                 }
