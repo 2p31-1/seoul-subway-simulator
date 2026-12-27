@@ -2293,8 +2293,14 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     }
                 }
             }
-            // White drums carry the station building over the platforms of Oido.
-            let drums = !stair_bay && off < 24. && c.line.code == "K4" && st.stop.code == "456";
+            // White drums carry the station building over the platforms of Oido (24628) and
+            // Singil Oncheon (6694, 985), where they are known only below the building.
+            let drums = !stair_bay
+                && match key {
+                    ("K4", "456") => off < 24. && (c.line.code == "K4" || !WEB_LOOK),
+                    ("K4", "454") => !WEB_LOOK && under_deck_hall(c, st, d),
+                    _ => false,
+                };
             if drums {
                 for k in [-1., 1.] {
                     let x = center + k * js::min(1.75, w / 2. - 1.9);
@@ -2340,6 +2346,14 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             // under the building (18491, 350, 24738).
             let survey = if !WEB_LOOK && hanyang && web && !stair_bay && js::min(d - a, z - d) >= (z - a) * GIRDER_ENDS {
                 Survey { round: Some(true), ..survey }
+            } else if !WEB_LOOK && c.line.code == "Kd" && matches!(&*st.stop.code, "K254" | "K256" | "K258") {
+                // The same square columns as on Line 4 (26236, 44686; 18774, 24116; 374).
+                let (color, band) = match &*st.stop.code {
+                    "K254" => (0x5fb9aa, Some(0xc04b41)),
+                    "K256" => (0xddd6bd, Some(0xc0453a)),
+                    _ => (0x79b9a6, survey.band),
+                };
+                Survey { round: Some(false), post_color: Some(color), band, ..survey }
             } else {
                 survey
             };

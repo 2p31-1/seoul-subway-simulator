@@ -36,6 +36,8 @@ fn parapet(route: &str, id: &str) -> Option<Parapet> {
         "444" => of(Wall::Square, 1., 0xd5d8d9, (Mat::CEMENT, 0x9b9d9c), 0xd5d8d9, 1.1),
         // Jungang: cream plaster under pink granite (#294).
         "450" => Parapet { key: Mat::BASE, tile: 1., color: 0xe3dcc6, cap: (Mat::CEMENT, 0xb79f8f), shaft: 0xe3dcc6, high: 1.05 },
+        // Choji: beige tiles between dark joints under grey stone, cream ones inside (#384, #3027).
+        "452" if !WEB_LOOK => of(Wall::Square, 1., 0xd8b79c, (Mat::CEMENT, 0xa9a39a), 0xe6dccb, 1.05),
         _ => return None,
     })
 }

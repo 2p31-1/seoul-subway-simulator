@@ -35,9 +35,9 @@ fn built(c: &Course, st: &Platform) -> bool {
         // The Seohae line shares the four buildings from Ilsan to Goksan and has
         // its own at Daegok and Neunggok.
         "Ki" => matches!(id, "S07" | "S08" | "S09" | "S10" | "S11" | "S12"),
-        "K4" | "K4S" => matches!(id, "445" | "453" | "456"),
+        "K4" | "K4S" => matches!(id, "445" | "453" | "456") || !WEB_LOOK && id == "454",
         line if line.starts_with("Kf") => matches!(id, "P126" | "P140" | "K117" | "K118") || WEB_LOOK && id == "P122",
-        line if line.starts_with("Kd") => matches!(id, "K255" | "K258"),
+        line if line.starts_with("Kd") => matches!(id, "K255" | "K258") || !WEB_LOOK && id == "K256",
         _ => false,
     }
 }

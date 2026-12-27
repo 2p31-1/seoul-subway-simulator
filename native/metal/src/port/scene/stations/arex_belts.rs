@@ -74,6 +74,8 @@ pub fn belts(c: &Course, st: &Platform) -> Option<Belts> {
             "K263" => Hood::Wall(0xa9aaa8),
             // Green glass (#24745, #25053).
             "K259" => Hood::None,
+            // Jeongwang: cream panels to the waist (#18775, two belts in #42829).
+            "K257" => Hood::Wall(0xd9d1c0),
             _ => return None,
         };
         return Some(Belts { lane: 0.6, half: 1.2, hood });
@@ -90,7 +92,12 @@ pub fn belts(c: &Course, st: &Platform) -> Option<Belts> {
     }
     if c.line.code == "K4" {
         // Banwol: between glazed screens on cream walls (#24351, #24352).
-        return (&*st.stop.code == "447").then_some(Belts { lane: 0.6, half: 1.2, hood: Hood::Screen });
+        let hood = match &*st.stop.code {
+            "447" => Hood::Screen,
+            "455" => Hood::Wall(0xd9d1c0),
+            _ => return None,
+        };
+        return Some(Belts { lane: 0.6, half: 1.2, hood });
     }
     if c.line.code.starts_with("K1") {
         let hood = match &*st.stop.code {
@@ -154,8 +161,8 @@ pub fn by_windows(c: &Course, st: &Platform) -> Option<f64> {
             _ => None,
         };
     }
-    if !WEB_LOOK && c.line.code == "Kd" && st.stop.code == "K259" {
-        // Between the row of columns and the wall (#24745, #25053).
+    if !WEB_LOOK && c.line.code == "Kd" && matches!(&*st.stop.code, "K259" | "K257") {
+        // Between the row of columns and the wall (#24745, #25053, #18775).
         return Some(1.95);
     }
     if !WEB_LOOK && c.line.code == "K4" {
@@ -165,6 +172,8 @@ pub fn by_windows(c: &Course, st: &Platform) -> Option<f64> {
             "409" | "412" => Some(1.6),
             // Nearer to the wall than to the doors (#18619, #20117).
             "411" => Some(2.2),
+            // The belts of Jeongwang (#18775).
+            "455" => Some(1.95),
             _ => None,
         };
     }
@@ -370,7 +379,7 @@ mod tests {
     #[test]
     fn openings_leave_a_passage_beside_the_doors() {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
-        for (line, code) in [("Ke", "A06"), ("Ke", "A07"), ("Ke", "A08"), ("Kf", "P122"), ("Kf", "P125"), ("Kf", "P130"), ("Kf", "P132"), ("Kd", "K261"), ("Kd", "K262"), ("Kd", "K263"), ("Kd", "K259"), ("Kb", "I201"), ("Kb", "I202"), ("Kb", "I208"), ("K4", "447"), ("K1", "100-1"), ("K1", "147"), ("K1", "156"), ("K1S", "P156"), ("K1S", "P172"), ("K1S", "P173"), ("K1S", "P176")] {
+        for (line, code) in [("Ke", "A06"), ("Ke", "A07"), ("Ke", "A08"), ("Kf", "P122"), ("Kf", "P125"), ("Kf", "P130"), ("Kf", "P132"), ("Kd", "K261"), ("Kd", "K262"), ("Kd", "K263"), ("Kd", "K259"), ("Kd", "K257"), ("Kb", "I201"), ("Kb", "I202"), ("Kb", "I208"), ("K4", "447"), ("K4", "455"), ("K1", "100-1"), ("K1", "147"), ("K1", "156"), ("K1S", "P156"), ("K1S", "P172"), ("K1S", "P173"), ("K1S", "P176")] {
             let mut seen: Vec<[f64; 2]> = vec![];
             for dir in [1.0_f64, -1.0_f64] {
                 let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
