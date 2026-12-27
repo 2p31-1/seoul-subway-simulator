@@ -596,7 +596,7 @@
  "장암/1": {"pole":"black","side":"left","kit":"form.plain","roof":"wall"},
  "장지/1": {"pole":"teal","side":"right","steps":1,"stone":true,"iron":true},
  "장지/2": {"side":"left","steps":1,"stone":true,"iron":true},
- "장지/3": {"pole":"teal","side":"right","steps":4},
+ "장지/3": {"pole":"teal","side":"right","steps":3},
  "장한평/6": {"pole":"teal","side":"left","kit":"form.slope","roof":"glass"},
  "정릉/1": {"steps":3,"mouth":"ee"},
  "정발산/1": {"side":"right","mouth":"ee","kit":"form.slope"},
