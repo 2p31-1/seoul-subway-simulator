@@ -70,6 +70,12 @@ pub fn plan(model: &Model, spec: &TrainSpec, role: Role, body: &Body) -> Plan {
     let standing = body.standing(if role == Role::Rear { body.cars - 1 } else { 0 });
     Plan::new(model, [spec.width, spec.length], spec.floor, passages(spec, role), [standing.x, standing.z])
 }
+/// The floor of the cab in the leading car.
+pub fn cab_plan(model: &Model, spec: &TrainSpec, body: &Body) -> Option<Plan> {
+    // Without a wall behind the desk the cab is the front of the saloon.
+    let back = if open_end(&spec.code) { 3.2 - spec.length / 2. } else { crew_limits(spec).cab_back };
+    Plan::cab(model, [spec.width, spec.length], spec.floor, back, [body.cab.x, body.cab.z])
+}
 const ROLES: [Role; 3] = [Role::Lead, Role::Coach, Role::Rear];
 pub struct Player {
     pub body: Body,
@@ -83,6 +89,7 @@ pub struct Player {
     saloons: Builder<u8, Interior, (Model, Plan)>,
     /// The floors of the interiors made so far.
     plans: [Option<Arc<Plan>>; 3],
+    cab: Option<Arc<Plan>>,
 }
 impl Player {
     /// The train itself. Takes the longest, and may run on any thread.
@@ -108,6 +115,7 @@ impl Player {
         }
         let body = body(spec, own.train.cab, own.train.passenger);
         let lead = own.train.interior(Role::Lead).map(|model| Arc::new(plan(model, spec, Role::Lead, &body)));
+        let cab = own.train.interior(Role::Lead).and_then(|model| cab_plan(model, spec, &body)).map(Arc::new);
         own.show(kit, sink);
         let measures = body.clone();
         let mut ground = Model::default();
@@ -135,6 +143,7 @@ impl Player {
                 (model, plan)
             }),
             plans: [lead, None, None],
+            cab,
         }
     }
     fn ask(&mut self, car: usize) -> bool {
@@ -225,6 +234,10 @@ impl Player {
     /// The floor of a car whose interior has been shown.
     pub fn plan(&self, car: usize) -> Option<Arc<Plan>> {
         self.plans[self.role(car) as usize].clone()
+    }
+    /// The floor of the cab, if there is one to walk on.
+    pub fn cab(&self) -> Option<Arc<Plan>> {
+        self.cab.clone()
     }
     fn role(&self, car: usize) -> Role {
         match car {

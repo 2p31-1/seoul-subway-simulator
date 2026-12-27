@@ -21,7 +21,7 @@ fn a_walker_comes_down_on_the_platform() {
     seoul_port::seoul::city::set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets").to_string());
     let railway = Railway::open().unwrap();
     let prefs = Preferences { quality: Quality::Low, radio: false, incidents: false, ..Preferences::default() };
-    let look = Look { view: View::Glide, car: 0, sitting: false, at: None };
+    let look = Look { view: View::Glide, car: 0, sitting: false, at: None, cab: None };
     let all = std::env::var("ALL").is_ok();
     let mut jobs = vec![];
     for line in railway.network.iter().filter(|l| l.code.starts_with('K')) {

@@ -3,7 +3,7 @@ use seoul_port::{
     drive::fall::Fall,
     game::{self, Action},
     lines::Network,
-    scene::{flight::FlightKey, materials::LightMode, world::view::Mode},
+    scene::{flight::FlightKey, materials::LightMode, world::view::{Mode, Post}},
     seoul::{
         environment::{Preferences, Quality, Weather},
         network::{ROUTES, boardable},
@@ -13,7 +13,7 @@ use seoul_port::{
 };
 use seoul_ui::{
     act::Act,
-    prefs::Prefs,
+    prefs::{Cab, Prefs},
     sheet::{
         diagram::{Call, Run},
         stations::{self, Place},
@@ -194,6 +194,13 @@ pub fn preferences(p: &Prefs) -> Preferences {
 /// Rain or snow of 0 to 100 in words.
 pub fn falling(weather: &str, amount: f32) -> String {
     Fall { weather: Weather::parse(weather).unwrap_or_default(), amount: f64::from(amount) }.label()
+}
+/// The view of the cab, as the settings keep it for the next trip.
+pub fn cab(vehicle: String, p: Post) -> Cab {
+    Cab { vehicle, at: p.at, shift: p.shift, turn: p.turn, zoom: p.zoom }
+}
+pub fn post(c: &Cab) -> Post {
+    Post { at: c.at, shift: c.shift, turn: c.turn, zoom: c.zoom }
 }
 /// Settings which the game changes by a key.
 pub fn adopt(p: &mut Prefs, from: &game::Game) {

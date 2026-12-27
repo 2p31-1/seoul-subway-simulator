@@ -402,7 +402,7 @@ pub fn pad(ui: &mut Ui<Act>, sample: &crate::touch::pad::Sample) {
             Fly::Right => icons::CHEVRON_RIGHT,
             Fly::Up => icons::CHEVRONS_UP,
             Fly::Down => icons::CHEVRONS_DOWN,
-            Fly::Crouch => icons::MINUS,
+            Fly::Crouch => icons::CROUCHER,
             Fly::Run => icons::RUNNER,
         };
         let round = if *way == Fly::Up { a.w / 2. } else { 12. };

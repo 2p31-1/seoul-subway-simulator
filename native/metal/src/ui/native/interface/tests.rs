@@ -217,6 +217,7 @@ fn a_train_is_booked() {
     };
     let day = Day { runs: Arc::new((0..30).map(run).collect()), departures: (0..30).map(|i| (i, 1)).collect() };
     ui.timetable(pick, false, Some(Arc::new(day)));
+    ui.set_time(Act::TrainTime, "07:00".into());
     frame(&mut ui);
     // The Tab key goes through all trains, also those which are not drawn.
     // Without an hour they are listed from the start of the day.
@@ -271,10 +272,11 @@ fn a_train_is_booked() {
     ui.event(Event::Point { phase: Phase::Move, id: 1, x: x + 1., y, touch: false });
     frame(&mut ui);
     assert_eq!(ui.marked_train(), Some((1, 26400.)));
-    // The same list anew has other rows, one of them under the pointer.
+    // The list anew begins with its first train, also under a pointer which
+    // rests.
     ui.set_time(Act::TrainTime, "08:00".into());
     frame(&mut ui);
-    assert_eq!(ui.marked_train().map(|m| m.0), Some(2));
+    assert_eq!(ui.marked_train().map(|m| m.0), Some(0));
     ui.set_time(Act::TrainTime, "07:00".into());
     frame(&mut ui);
     ui.event(Event::Wheel { x, y, dx: 0., dy: 60. });
@@ -488,12 +490,17 @@ fn the_keyboard_reaches_every_control() {
     // Controls below the edge of the panel come into sight.
     ui.resize(Window { width: 1000., height: 600., scale: 1. }, false, [0.; 4]);
     frame(&mut ui);
-    assert!(ui.elements().iter().all(|e| e.label != "직접 운전"));
-    while ui.ring != Some(Act::Drive) {
+    let seen = |ui: &Interface| ui.elements().iter().any(|e| e.label.starts_with("시간표"));
+    assert!(!seen(&ui));
+    while ui.ring != Some(Act::Timetable) {
         ui.event(Event::Key(Key::Tab));
     }
     frame(&mut ui);
-    assert!(ui.elements().iter().any(|e| e.label == "직접 운전"));
+    // Above the buttons which stay at the lower end.
+    assert!(seen(&ui));
+    let area = |act| ui.tree.nodes[ui.place(act).unwrap()].area();
+    let ([_, y, _, h], [_, foot, _, _]) = (area(Act::Timetable), area(Act::Foot));
+    assert!(y + h <= foot + 1., "{y} {h} {foot}");
 }
 
 #[test]
@@ -772,9 +779,10 @@ fn letters_choose_at_a_list() {
     assert_eq!(ui.pick.stop, 1);
 }
 
-/// The mouse stays where it is.
+/// The timetable opens at the time and with the trains of the day, and a
+/// mouse which has not moved since does not choose one.
 #[test]
-fn rows_which_come_under_the_mouse_are_marked() {
+fn the_timetable_opens_with_the_next_train() {
     let mut ui = interface();
     click(&mut ui, Act::Group(3));
     let day = |shift: f64| {
@@ -787,10 +795,17 @@ fn rows_which_come_under_the_mouse_are_marked() {
     };
     let open = |ui: &mut Interface| {
         click(ui, Act::Timetable);
-        let Some(Request::Trains { pick, .. }) = ui.requests.pop() else { panic!() };
+        let Some(Request::Trains { pick, holiday }) = ui.requests.pop() else { panic!() };
+        let Some(Open::Trains(t)) = &ui.open else { panic!() };
+        assert_eq!((&*t.time, t.holiday, holiday), ("12:00", ui.holiday, ui.holiday));
         ui.set_time(Act::TrainTime, "07:00".into());
         pick
     };
+    ui.holiday = true;
+    open(&mut ui);
+    ui.event(Event::Key(Key::Escape));
+    frame(&mut ui);
+    ui.holiday = false;
     let pick = open(&mut ui);
     ui.timetable(pick, false, day(0.));
     frame(&mut ui);
@@ -803,7 +818,14 @@ fn rows_which_come_under_the_mouse_are_marked() {
     // The trains are found later.
     ui.timetable(pick, false, day(0.));
     frame(&mut ui);
-    assert_eq!((ui.marked_train().map(|m| m.0), ui.hands.over), (Some(2), Some(Act::Train(2))));
+    let marked = |ui: &Interface| (ui.marked_train().map(|m| m.0), ui.hands.over);
+    assert_eq!(marked(&ui), (Some(0), Some(Act::Train(2))));
+    ui.event(Event::Point { phase: Phase::Move, id: 1, x, y, touch: false });
+    frame(&mut ui);
+    assert_eq!(marked(&ui).0, Some(0));
+    ui.event(Event::Point { phase: Phase::Move, id: 1, x: x + 1., y, touch: false });
+    frame(&mut ui);
+    assert_eq!(marked(&ui).0, Some(2));
     ui.event(Event::Leave);
     ui.timetable(pick, false, day(60.));
     frame(&mut ui);
@@ -1233,6 +1255,76 @@ fn the_room_around_the_last_buttons_covers_the_list() {
     }
 }
 
+/// The way to the timetable is not hidden below the two buttons.
+#[test]
+fn the_timetable_is_in_sight_on_a_low_tablet() {
+    let mut ui = interface();
+    ui.resize(Window { width: 1133., height: 744., scale: 2. }, true, [24., 0., 20., 0.]);
+    frame(&mut ui);
+    let area = |a| ui.tree.nodes.iter().find(|n| n.action == Some(a)).unwrap().area();
+    let ([_, y, _, h], foot) = (area(Act::Timetable), area(Act::Foot));
+    assert!(y + h <= foot[1], "{y} {h} {foot:?}");
+}
+
+/// Both ways to start stay in sight, and nothing shows below them.
+#[test]
+fn a_trip_can_be_started_without_scrolling() {
+    for (width, height, touch, insets) in [
+        (1133., 744., true, [24., 0., 20., 0.]),
+        (900., 640., false, [0.; 4]),
+        (1440., 900., false, [0.; 4]),
+        (852., 393., true, [0., 59., 21., 59.]),
+        (568., 320., true, [0.; 4]),
+        (393., 852., true, [59., 0., 34., 0.]),
+    ] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, touch, insets);
+        frame(&mut ui);
+        let area = |act| ui.tree.nodes[ui.place(act).unwrap()].area();
+        for act in [Act::Ride, Act::Drive] {
+            let [_, y, _, h] = area(act);
+            assert!(y > 72. && y + h <= height - insets[2], "{width}x{height} {act:?}: {y} {h}");
+        }
+        let ([_, y, _, h], [_, top, _, tall]) = (area(Act::Foot), area(Act::Aside));
+        assert!((y + h - top - tall).abs() < 1., "{width}x{height}: {} {}", y + h, top + tall);
+    }
+}
+
+/// A phone on its side has several trains beside the diagram, and the sheet
+/// itself does not scroll.
+#[test]
+fn trains_are_seen_beside_the_diagram() {
+    for (width, height, insets) in [(852., 393., [0., 59., 21., 59.]), (667., 375., [0.; 4]), (568., 320., [0.; 4]), (320., 568., [20., 0., 0., 0.])] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, true, insets);
+        ui.frame(ui.now + 16., 25200., None);
+        ui.choose(Pick { route: 3, stop: 1, way: 1 }, false);
+        frame(&mut ui);
+        let id = Act::Timetable.id();
+        ui.show(id);
+        frame(&mut ui);
+        click(&mut ui, Act::Timetable);
+        let run = |n: u32| {
+            let t = 25200. + 600. * f64::from(n);
+            let call = |stop, arrive, depart, other: Option<&str>| Call { stop, arrive, depart, other: other.map(Into::into) };
+            Run { number: format!("S30{n:02}"), kind: "일반".into(), corridor: "K3".into(), way: 1, calls: vec![call(0, 0., t, None), call(1, t + 100., t + 130., Some("급행")), call(2, t + 260., 0., None)], round: false }
+        };
+        let day = Day { runs: Arc::new((0..30).map(run).collect()), departures: (0..30).map(|i| (i, 1)).collect() };
+        ui.timetable(ui.pick, false, Some(Arc::new(day)));
+        frame(&mut ui);
+        ui.set_time(Act::TrainTime, "07:00".into());
+        frame(&mut ui);
+        let list = ui.tree.nodes[ui.place(Act::Trains).unwrap()].area();
+        let sheet = &ui.tree.nodes[ui.place(Act::Sheet).unwrap()];
+        assert!(list[1] + list[3] <= sheet.area()[1] + sheet.area()[3] - 12., "{width}x{height}: {list:?} {:?}", sheet.area());
+        let least = if width > height { 3 } else { 2 };
+        let rows: Vec<_> = (0..30).filter_map(|i| ui.place(Act::Train(i))).map(|i| ui.tree.nodes[i].area()).collect();
+        assert!(rows.iter().filter(|r| r[1] + r[3] <= list[1] + list[3]).count() >= least, "{width}x{height}: {list:?} {rows:?}");
+        // Also with two lines all rows are as tall as the list expects.
+        assert!(rows.iter().all(|r| (r[3] - sheet::train_row_height(true, ui.tree.grid)).abs() < 0.6), "{width}x{height}: {rows:?}");
+    }
+}
+
 /// The lowest rows of the settings come out from under the buttons at the end.
 #[test]
 fn a_problem_can_be_told_in_a_low_window() {
@@ -1248,6 +1340,9 @@ fn a_problem_can_be_told_in_a_low_window() {
                 frame(&mut ui);
             }
             // On a low phone the end of the sheet is below the first of them.
+            // One which is seen in part stays where it is.
+            ui.scrolls.insert(Act::Sheet, 0.);
+            frame(&mut ui);
             ui.show(report.id());
             frame(&mut ui);
             let area = |a| ui.tree.nodes.iter().find(|n| n.action == Some(a)).unwrap().area();
@@ -1303,7 +1398,7 @@ fn a_problem_can_be_told_from_the_pause() {
     let trip: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
     let mut scene: Scene = serde_json::from_value(all["show"].clone()).unwrap();
     for (width, height, touch, insets) in
-        [(393., 852., true, [59., 0., 34., 0.]), (852., 393., true, [0., 59., 21., 59.]), (320., 568., true, [20., 0., 0., 0.]), (667., 375., true, [0.; 4]), (1440., 900., false, [0.; 4]), (900., 440., false, [0.; 4])]
+        [(393., 852., true, [59., 0., 34., 0.]), (852., 393., true, [0., 59., 21., 59.]), (320., 568., true, [20., 0., 0., 0.]), (667., 375., true, [0.; 4]), (568., 320., true, [0.; 4]), (1440., 900., false, [0.; 4]), (900., 440., false, [0.; 4])]
     {
         for (moves, kind) in [false, true].into_iter().flat_map(|m| Kind::ALL.map(|k| (m, k))) {
             scene.moves = moves;
@@ -1602,12 +1697,67 @@ fn the_lever_is_shown_while_its_size_changes() {
     assert!(ui.tree.nodes.iter().all(|n| n.action != Some(Act::Slide(Bar::Lever))));
 }
 
+/// The longest names and all four figures, after more than two hours.
+fn long_trip() -> (crate::touch::trip::Journey, crate::touch::trip::Trip, crate::touch::trip::Scene) {
+    use crate::touch::trip::{Radio, Score};
+    let all: serde_json::Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
+    let mut journey: crate::touch::trip::Journey = serde_json::from_value(all["journey"].clone()).unwrap();
+    let mut trip: crate::touch::trip::Trip = serde_json::from_value(all["trip"].clone()).unwrap();
+    (journey.line.name, journey.origin) = ("경의·중앙선".into(), "디지털미디어시티".into());
+    let last = journey.last();
+    journey.stations[last].name = "동대문역사문화공원".into();
+    (trip.distance, trip.elapsed) = (123_456., 7_530.);
+    trip.results = vec![Score { name: "회기".into(), error: 0., score: 100., automatic: false }];
+    trip.radio = Some(Radio { text: String::new(), driver: false, since: 99., open: false, count: 1, score: Some(100.) });
+    (journey, trip, serde_json::from_value(all["show"].clone()).unwrap())
+}
+
+/// Beside its name or below it, no figure of the pause covers another text,
+/// and the last button stays in sight.
+#[test]
+fn long_names_leave_the_figures_of_the_pause() {
+    use crate::desk::Layer;
+    let (journey, trip, scene) = long_trip();
+    for (width, height, insets) in [(568., 320., [0.; 4]), (640., 360., [0.; 4]), (667., 375., [0.; 4]), (852., 393., [0., 59., 21., 59.]), (320., 568., [20., 0., 0., 0.])] {
+        for layer in [Layer::Pause, Layer::Finish] {
+            let mut ui = interface();
+            ui.resize(Window { width, height, scale: 2. }, true, insets);
+            ui.trip();
+            let view = View { journey: &journey, trip: &trip, scene: &scene, layer: Some(layer) };
+            for _ in 0..2 {
+                let now = ui.now + 16.;
+                ui.frame(now, 43200., Some(&view));
+            }
+            let all = ui.elements();
+            let find = |label: &str| all.iter().find(|e| e.label.contains(label)).unwrap_or_else(|| panic!("{width}x{height} {layer:?} {label}: {all:#?}")).rect;
+            let texts = [if layer == Layer::Pause { "일시 정지" } else { "동대문역사문화공원 도착" }, "디지털미디어시티", "123.46", "125:30", "정차 점수", "무전"].map(find);
+            // No unit falls below its number.
+            assert!((texts[2][3] - texts[3][3]).abs() < 1. && (texts[2][1] - texts[3][1]).abs() < 1., "{width}x{height} {layer:?}: {:?} {:?}", texts[2], texts[3]);
+            for (i, a) in texts.iter().enumerate() {
+                assert!(a[0] >= 0. && a[0] + a[2] <= width, "{width}x{height} {layer:?}: {a:?}");
+                for b in &texts[i + 1..] {
+                    let apart = a[0] + a[2] <= b[0] + 0.5 || b[0] + b[2] <= a[0] + 0.5 || a[1] + a[3] <= b[1] + 0.5 || b[1] + b[3] <= a[1] + 0.5;
+                    assert!(apart, "{width}x{height} {layer:?}: {a:?} {b:?}");
+                }
+            }
+            if height <= 440. {
+                let tell = all.iter().find(|e| e.id == Act::Tell(Kind::Improvement).id()).unwrap();
+                assert!(!tell.hidden && tell.rect[1] + tell.rect[3] <= height, "{width}x{height} {layer:?}: {:?}", tell.rect);
+            }
+            // The whole board, down to its last line, without scrolling.
+            let last = find("비공식");
+            let board = all.iter().find(|e| e.id == Act::Board.id()).map_or(height, |b| b.rect[1] + b.rect[3]);
+            assert!(last[1] + last[3] <= board.min(height), "{width}x{height} {layer:?}: {last:?} {board}");
+        }
+    }
+}
+
 /// Pictures of the lever over a plain scene: LEVER_OUTPUT=<folder>. The name
 /// tells the window, the size and the place in percent, and the hand.
 #[test]
 #[ignore = "그림"]
 fn pictures_of_the_lever() {
-    use crate::touch::trip::{Journey, Phase as Stage, Scene, Trip, View as Seen};
+    use crate::touch::trip::{Journey, Mode, Phase as Stage, Scene, Timing, Trip, View as Seen};
     let folder = PathBuf::from(std::env::var_os("LEVER_OUTPUT").expect("LEVER_OUTPUT"));
     let all: serde_json::Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
     let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
@@ -1667,6 +1817,10 @@ fn pictures_of_the_lever() {
             ui.prefs.pad_size = size;
             (scene.lefty, scene.view) = (false, seen);
             (scene.glide.speed, scene.glide.height, scene.pace) = (10.9, 42., 40.);
+            // With the longest times beside the buttons to walk.
+            (scene.times, trip.mode, trip.phase) = (true, Mode::Ride, Stage::Open);
+            let station = journey.stations[trip.target].name.clone();
+            trip.timing = Some(Timing { station, stops: true, arrive: Some(43400.), dwell: Some(40.), close: Some(43425.), depart: Some(43430.), late: Some(72.), estimated: true });
             ui.trip();
             for _ in 0..3 {
                 let now = ui.now + 16.;
@@ -1678,6 +1832,7 @@ fn pictures_of_the_lever() {
             }
             save(&mut ui, Some(&View { journey: &journey, trip: &trip, scene: &scene, layer: None }), format!("이동-{width}x{height}-{size}-{seen:?}"));
         }
+        (scene.times, trip.mode, trip.phase, trip.timing) = (false, Mode::Drive, Stage::Driving, None);
         for chosen in [None, Some(9)] {
             let mut ui = interface();
             ui.resize(Window { width, height, scale: 2. }, true, insets);
@@ -1725,6 +1880,15 @@ fn pictures_of_the_lever() {
             ui.slide_to(bar, 70.);
             frame(&mut ui);
             save(&mut ui, None, format!("{width}x{height}-설정-{name}"));
+        }
+    }
+    let (far, done, plain) = long_trip();
+    for (width, height) in [(568., 320.), (640., 360.), (667., 375.), (320., 568.)] {
+        for layer in [crate::desk::Layer::Pause, crate::desk::Layer::Finish] {
+            let mut ui = interface();
+            ui.resize(Window { width, height, scale: 2. }, true, [0.; 4]);
+            ui.trip();
+            save(&mut ui, Some(&View { journey: &far, trip: &done, scene: &plain, layer: Some(layer) }), format!("긴이름-{width}x{height}-{layer:?}"));
         }
     }
     for (width, height) in [(1440., 900.), (900., 640.)] {

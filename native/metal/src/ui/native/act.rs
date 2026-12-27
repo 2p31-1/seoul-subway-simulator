@@ -187,6 +187,10 @@ pub enum Toggle {
     Passengers,
     Fps,
     MouseLook,
+    /// The mouse up looks down.
+    LookFlip,
+    /// The picture follows the finger.
+    LookAlong,
     Assist,
     Lefty,
     OldChime,
@@ -224,6 +228,8 @@ pub enum Bar {
     LeverPlace,
     /// How large the buttons to walk and fly are.
     Pad,
+    /// How far a finger or the mouse turns the view.
+    Look,
 }
 
 /// What the click on a name leads to.

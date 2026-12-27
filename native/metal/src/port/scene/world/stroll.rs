@@ -19,6 +19,18 @@ const HIGH: f64 = 1.5;
 const CUSHION: [f64; 2] = [0.34, 0.56];
 /// Metres per second, an unhurried walk in a moving train.
 pub const PACE: f64 = 1.35;
+/// The eye of somebody who stands in the cab, over its floor. What is as high
+/// as the eye, and a little higher, is in the way there.
+pub const UPRIGHT: f64 = 1.58;
+const BROW: f64 = 0.08;
+/// Somebody in a hurry is so many times as fast.
+pub const HURRY: f64 = 1.8;
+/// Half of somebody who squeezes past the seat of the driver sideways.
+const SLENDER: f64 = 0.08;
+/// Corners between two things are no place to walk about in.
+const NOOK: f64 = 0.1;
+/// Metres from the seat to where one stands up.
+const STEP: f64 = 1.2;
 /// Nobody gets closer to somebody else.
 const ELBOW: f64 = 0.32;
 
@@ -36,8 +48,55 @@ pub struct Plan {
 impl Plan {
     /// `from` is a place where somebody can stand.
     pub fn new(model: &Model, [width, length]: P, floor: f64, ends: [bool; 2], from: P) -> Self {
+        let mut out = Self::empty([width, length], ends);
+        let solid = out.solid(model, [floor + LOW, floor + HIGH], floor, f64::INFINITY);
+        out.free = out.grown(&solid, GIRTH);
+        for (way, _) in [-1., 1.].into_iter().zip(ends).filter(|(_, open)| *open) {
+            out.open(way);
+        }
+        out.keep_connected(from);
+        out
+    }
+    /// The floor of the cab, which ends at `back`, for somebody who gets up
+    /// from the seat with the eye at `eye`. None if there is nowhere to stand.
+    pub fn cab(model: &Model, size: P, floor: f64, back: f64, eye: P) -> Option<Self> {
+        Self::cab_for(model, size, floor, back, eye, SLENDER)
+    }
+    fn cab_for(model: &Model, size: P, floor: f64, back: f64, eye: P, girth: f64) -> Option<Self> {
+        let mut out = Self::empty(size, [false; 2]);
+        let solid = out.solid(model, [floor + LOW, floor + UPRIGHT + BROW], floor, back + 0.5);
+        out.free = out.grown(&solid, girth);
+        out.cushion.fill(false);
+        for i in 0..out.free.len() {
+            out.free[i] &= out.middle(i)[1] < back - girth;
+        }
+        // The seat may cut the floor in two. The larger part within a step.
+        let all = out.free.clone();
+        let mut left = all.clone();
+        let mut best: Option<(f64, Vec<bool>)> = None;
+        while let Some(first) = left.iter().position(|c| *c) {
+            out.free.clone_from(&all);
+            out.keep_connected(out.middle(first));
+            left.iter_mut().zip(&out.free).for_each(|(l, taken)| *l &= !taken);
+            let near = out.stand(eye);
+            let far = (near[0] - eye[0]).hypot(near[1] - eye[1]);
+            let area = out.area();
+            if area >= NOOK && far < STEP && best.as_ref().is_none_or(|b| area > b.0) {
+                best = Some((area, out.free.clone()));
+            }
+        }
+        out.free = best?.1;
+        Some(out)
+    }
+    fn empty([width, length]: P, ends: [bool; 2]) -> Self {
         let size = [width, length].map(|v| (v / CELL).ceil() as usize);
-        let mut out = Self { half: [width / 2., length / 2.], size, ends, free: vec![], cushion: vec![false; size[0] * size[1]] };
+        Self { half: [width / 2., length / 2.], size, ends, free: vec![], cushion: vec![false; size[0] * size[1]] }
+    }
+    /// What stands on the floor between two levels, in front of `back`. Finds
+    /// the cushions too.
+    fn solid(&mut self, model: &Model, levels: [f64; 2], floor: f64, back: f64) -> Vec<bool> {
+        let size = self.size;
+        let out = self;
         let mut solid = vec![false; size[0] * size[1]];
         for draw in &model.draws {
             let mut place = Matrix4::new();
@@ -57,7 +116,10 @@ impl Plan {
             };
             for t in indices.chunks_exact(3) {
                 let t = [t[0], t[1], t[2]].map(|i| corners[i as usize]);
-                out.mark(&mut solid, t, [floor + LOW, floor + HIGH]);
+                if t.iter().all(|p| p.z > back) {
+                    continue;
+                }
+                out.mark(&mut solid, t, levels);
                 let level = t.iter().all(|p| (floor + CUSHION[0]..floor + CUSHION[1]).contains(&p.y));
                 if level && steep(t) < 0.45 {
                     let mut cushion = std::mem::take(&mut out.cushion);
@@ -66,12 +128,7 @@ impl Plan {
                 }
             }
         }
-        out.free = out.grown(&solid);
-        for (way, _) in [-1., 1.].into_iter().zip(ends).filter(|(_, open)| *open) {
-            out.open(way);
-        }
-        out.keep_connected(from);
-        out
+        solid
     }
     fn at(&self, p: P) -> Option<usize> {
         let (x, z) = ((p[0] + self.half[0]) / CELL, (p[1] + self.half[1]) / CELL);
@@ -122,13 +179,13 @@ impl Plan {
         }
     }
     /// Free cells, with room for a body around each.
-    fn grown(&self, solid: &[bool]) -> Vec<bool> {
+    fn grown(&self, solid: &[bool], girth: f64) -> Vec<bool> {
         let [w, h] = self.size;
         let mut free = vec![true; solid.len()];
-        let r = (GIRTH / CELL).ceil() as isize;
+        let r = (girth / CELL).ceil() as isize;
         let ring: Vec<(isize, isize)> = (-r..=r)
             .flat_map(|z| (-r..=r).map(move |x| (x, z)))
-            .filter(|(x, z)| ((x * x + z * z) as f64).sqrt() * CELL <= GIRTH)
+            .filter(|(x, z)| ((x * x + z * z) as f64).sqrt() * CELL <= girth)
             .collect();
         for i in (0..solid.len()).filter(|i| solid[*i]) {
             let (x, z) = ((i % w) as isize, (i / w) as isize);
@@ -139,7 +196,7 @@ impl Plan {
                 }
             }
         }
-        let edge = (GIRTH / CELL) as usize;
+        let edge = (girth / CELL) as usize;
         for (i, cell) in free.iter_mut().enumerate() {
             *cell &= (edge..w - edge).contains(&(i % w));
         }

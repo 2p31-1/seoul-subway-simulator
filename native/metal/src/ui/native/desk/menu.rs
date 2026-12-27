@@ -41,8 +41,10 @@ impl Desk<'_, '_> {
         let tall = if layer == Layer::Stops { (self.w.height * 0.72).min(720.) } else { self.w.height * 0.9 };
         // Reports fit on a phone held sideways.
         let flat = layer == Layer::Incident && self.w.height <= 440.;
-        let width = if flat { (self.w.width - 32.).min(430.) } else { width };
-        let tall = if flat { 0.96 * self.w.height } else if low { 0.72 * self.w.height } else { tall };
+        // The lowest windows show the name of the pause beside its figures.
+        let wide = matches!(layer, Layer::Pause | Layer::Finish) && self.wide();
+        let width = if wide { (self.w.width - 32.).min(560.) } else if flat { (self.w.width - 32.).min(430.) } else { width };
+        let tall = if flat || wide { 0.96 * self.w.height } else if low { 0.72 * self.w.height } else { tall };
         let board = Style {
             max: [Auto, Px(if layer == Layer::Stops && self.w.height <= 620. { self.w.height * 0.96 } else { tall })],
             align: Align::Auto,
@@ -80,6 +82,10 @@ impl Desk<'_, '_> {
     fn pairs(&self) -> bool {
         self.w.height <= 440. && self.t.fault.is_none()
     }
+    /// Too low for the figures of the pause below its name.
+    fn wide(&self) -> bool {
+        self.pairs() && self.w.height <= 360. && self.w.width >= 540.
+    }
     fn choice(&mut self, act: Act, gap: f32, icon: Icon, size: f32, name: &str) {
         let amber = matches!(act, Act::Resume | Act::Turn | Act::Rewind);
         let h = self.ui.over(act);
@@ -105,15 +111,20 @@ impl Desk<'_, '_> {
         let (j, t) = (self.j, self.t);
         let last = &j.stations[j.last()].name;
         let tight = self.pairs();
-        let title = self.ui.tree.enter(ROW.gaps(14.).fixed());
+        let wide = self.wide();
+        let head = wide.then(|| self.ui.tree.enter(ROW.gaps(16.).fixed()));
+        let title = self.ui.tree.enter(if wide { ROW.gaps(12.).flexible(1.) } else { ROW.gaps(14.).fixed() });
         self.badge(43., false);
-        self.ui.add(COLUMN, |ui| {
-            let h2 = Type::new(20., 690., PAPER).spacing(0.6);
+        self.ui.add(if wide { COLUMN.flexible(1.) } else { COLUMN }, |ui| {
+            // A long name in the lowest and the narrowest windows.
+            let long = end && last.chars().count() > 6 && (wide || self.w.width < 360.);
+            let h2 = Type::new(if long { 16. } else { 20. }, 690., PAPER).spacing(if long { 0. } else { 0.6 });
             let name = if end { format!("{last} 도착") } else { "일시 정지".into() };
-            ui.text(BLOCK.text(h2).margin(0., 0., 4., 0.), &name);
+            ui.text(Style { wrap: Wrap::WordsAnywhere, ..BLOCK.text(h2).margin(0., 0., 4., 0.) }, &name);
             let to = j.round.as_ref().unwrap_or(last);
-            let line = format!("{} · {} → {to}", j.line.name, j.origin);
-            ui.rich(BLOCK.text(TEXT), &[Span(&line, TEXT.size(12.).color(css("#aebaca")))]);
+            // The name above already tells the terminus.
+            let line = if long && j.round.is_none() { format!("{} · {} 출발", j.line.name, j.origin) } else { format!("{} · {} → {to}", j.line.name, j.origin) };
+            ui.rich(Style { wrap: Wrap::WordsAnywhere, ..BLOCK.text(TEXT) }, &[Span(&line, TEXT.size(12.).color(css("#aebaca")))]);
         });
         self.ui.tree.leave(title);
 
@@ -131,17 +142,27 @@ impl Desk<'_, '_> {
         if let Some(score) = t.radio.as_ref().and_then(|r| r.score) {
             stats.push((round(score).to_string(), " 점", "무전"));
         }
-        let band = Style { border: [1., 0., 1., 0.], border_color: STROKE, ..ROW.spread().gaps(8.).pad(sides(if tight { 10. } else { 18. }, 1.)).margin(if tight { 12. } else { 20. }, 0., if tight { 4. } else { 10. }, 0.).fixed() };
+        // All four stay on one line on the narrowest phones, and leave room for
+        // the name beside them on the lowest.
+        let close = stats.len() > 3 && (self.w.width < 360. || wide);
+        if close && !manual.is_empty() {
+            stats[2].2 = "정차 점수";
+        }
+        let band = Style { border: [1., 0., 1., 0.], border_color: STROKE, ..ROW.spread().gaps(if close { 4. } else { 8. }).pad(sides(if tight { 10. } else { 18. }, 1.)).margin(if tight { 12. } else { 20. }, 0., if tight { 4. } else { 10. }, 0.).fixed() };
+        let band = if wide { ROW.gaps(if close { 12. } else { 16. }).fixed() } else { band };
         self.ui.add(band, |ui| {
             for (value, unit, name) in &stats {
                 ui.add(COLUMN, |ui| {
                     let small = Type::new(11., 400., css("#c0cddd")).tabular();
-                    let strong = Type::new(18., 700., WHITE).tabular();
-                    ui.rich(BLOCK.text(small), &[Span(value, strong), Span(unit, small)]);
-                    ui.text(BLOCK.text(small.color(css("#97a8bb"))).margin(3., 0., 0., 0.), name);
+                    let strong = Type::new(if close { 16. } else { 18. }, 700., WHITE).tabular();
+                    ui.rich(BLOCK.text(small).nowrap(), &[Span(value, strong), Span(unit, small)]);
+                    ui.text(BLOCK.text(small.color(css("#97a8bb"))).margin(3., 0., 0., 0.).nowrap(), name);
                 });
             }
         });
+        if let Some(head) = head {
+            self.ui.tree.leave(head);
+        }
         if end && !self.s.branches.is_empty() {
             // Above the buttons, below the figures.
             let row = self.ui.tree.enter(Style { flex_wrap: true, ..BLOCK.gaps(6.).margin(10., 0., 0., 0.).fixed() });
@@ -335,7 +356,7 @@ impl Desk<'_, '_> {
             return "다음 역".into();
         }
         match s.depth {
-            Some(0.) => "Ground level".into(),
+            Some(d) if d.abs() < 0.05 => "지상".into(),
             Some(d) => format!("{} {} m", if d > 0. { "지하" } else { "지상" }, fixed(d.abs(), 1)),
             None => fixed((s.d - j.stations[j.calls[0]].d).abs() / 1000., 1) + " km",
         }
