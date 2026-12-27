@@ -5,11 +5,14 @@
 //! parking) inform the forms. Dimensions and utility sites are estimates.
 use super::alley::{self, Alley};
 use super::{Batch, Frame, Lod, Mat, UNITS, Vector3, facade_sites, js, v3};
-use crate::canvas::{canvas_map, css};
-use crate::geom::{CylinderGeometry, Geometry, Vertex, v2};
-use crate::material::Material;
+use crate::canvas::{Align, Baseline, Font, canvas_map, css};
+use crate::geom::{CylinderGeometry, Geometry, Vertex, color, v2};
+use crate::material::{Material, WEB_LOOK};
+use crate::scene::{shop_map, storefronts};
 use std::collections::VecDeque;
 use std::sync::{Arc, LazyLock, Mutex, Weak};
+
+pub mod seongsu;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -23,6 +26,70 @@ const TRIM: u32 = 0xdcdad0;
 const SHADOW: u32 = 0x354147;
 const RAIL: u32 = 0x777f80;
 const GAS: u32 = 0x924d35;
+
+// 동네 사진의 범위만 적용한다. 반경과 색·창틀 비례는 추정값이다.
+// 기존 건물 유형, 문 위치와 벽 구멍은 그대로여서 SkinKey를 공유한다.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Frontage {
+    Common,
+    Yongdap,
+    Onsu,
+    Sillim,
+    Ttukseom,
+}
+
+impl Frontage {
+    fn at(p: Vector3, kind: Kind) -> Self {
+        if WEB_LOOK {
+            return Self::Common;
+        }
+        let near = |x: f64, z: f64| (p.x - x).powi(2) + (p.z - z).powi(2) <= 300. * 300.;
+        let area = match kind {
+            Kind::Brick | Kind::Pilotis if near(6440., 430.) => Self::Yongdap,
+            Kind::Brick | Kind::Pilotis if near(-13620., 8168.) => Self::Onsu,
+            Kind::Shop if near(-4270., 9075.) => Self::Sillim,
+            Kind::Shop if near(6135., 2083.) => Self::Ttukseom,
+            _ => return Self::Common,
+        };
+        // 지정 점포의 간판과 입면은 건드리지 않는다.
+        if !shop_map::shops_at(p.x, p.z).is_empty() || storefronts::SHOPS.iter().any(|&(x, z, ..)| (x, z) == (p.x as i32, p.z as i32)) {
+            Self::Common
+        } else {
+            area
+        }
+    }
+}
+
+// 한 동의 기존 출입문 위에만 놓는 창작 간판. 지점별 재질을 만들지 않는다.
+struct Fascias([Mat; 4]);
+
+fn fascias(b: &Batch) -> &[Mat; 4] {
+    let sheets = b.kit.memo.peek(|| {
+        let designs = [
+            ("갈피샘 문구", "#f9eecb", "#244d5b"),
+            ("저녁결 국수", "#fcf1df", "#973f31"),
+            ("누비달 수선", "#2f5961", "#fff5d3"),
+            ("꽃자락 찻집", "#754734", "#ffeace"),
+        ];
+        Fascias(std::array::from_fn(|i| {
+            let (title, ground, ink) = designs[i];
+            let map = Arc::new(canvas_map(320., 64., |pen, w, h| {
+                pen.set_fill_style(css(ground));
+                pen.fill_rect(0., 0., w, h);
+                pen.set_fill_style(css(ink));
+                pen.fill_rect(0., h - 4., w, 4.);
+                pen.set_text_align(Align::Center);
+                pen.set_text_baseline(Baseline::Middle);
+                pen.set_font(Font::new(&["Seoul", "sans-serif"], 700, 42.));
+                pen.fill_text(title, w / 2., h / 2. - 2., w - 32.);
+            }));
+            let lit = Material { map: Some(map.clone()), emissive_map: Some(map), roughness: 0.58, ..Material::standard() };
+            let face = Material { emissive: color(0xffffff), emissive_intensity: if i < 2 { 0.42 } else { 0.15 }, ..lit };
+            b.kit.set_apart(&format!("low-rise fascia {i}"), face)
+        }))
+    });
+    &sheets.0
+}
 
 // Per-scene, opaque and shared. Glass is a recessed, shaded backing to
 // actual reveals. There are no duplicated transparent panes or signs.
@@ -63,6 +130,7 @@ fn finishes(b: &Batch) -> &Finishes {
 
 struct Plan {
     kind: Kind,
+    frontage: Frontage,
     seed: u32,
     floors: usize,
     height: f64,
@@ -250,14 +318,34 @@ impl Plan {
         self.row(f, w, y, &openings, Face::Front, skin);
         if shop {
             let band = if entry { (h * 0.72).max(2.02) } else { h * 0.78 };
-            let bh = (h - band - 0.13).min(0.70);
+            // 신림은 아래층의 밝은 간판 띠, 뚝섬은 짧은 차양과 얇은 위층 인방.
+            let bh = match (self.frontage, entry) {
+                (Frontage::Sillim, false) => 0.21,
+                (Frontage::Ttukseom, false) => 0.14,
+                _ => (h - band - 0.13).min(0.70),
+            };
             for (i, o) in openings.iter().enumerate() {
-                // Blank sign fascias are separate from the over-door shade.
-                let c = if (i + floor) % 2 == 0 { self.accent } else { 0xd9d2bd };
+                let c = match (self.frontage, entry) {
+                    (Frontage::Sillim, true) => [0xe7dbbe, 0xb37755, 0xe3ddd3][i % 3],
+                    (Frontage::Ttukseom, true) => [0x415657, 0x925f4a, 0xc6bba5][i % 3],
+                    (Frontage::Sillim | Frontage::Ttukseom, false) => SHADOW,
+                    _ if (i + floor) % 2 == 0 => self.accent,
+                    _ => 0xd9d2bd,
+                };
                 f.block(o.x, y + band + bh / 2. + 0.03, 0.064, o.w + 0.12, bh, 0.14, c);
-                f.face(o.x, y + band + 0.064, 0.156, o.w + 0.09, 0.037, SHADOW);
+                if o.door && matches!(self.frontage, Frontage::Sillim | Frontage::Ttukseom) {
+                    let label = usize::from(self.frontage == Frontage::Ttukseom) * 2 + ((self.seed >> 5) & 1) as usize;
+                    let width = o.w.min(5. * (bh - 0.07));
+                    f.panel(fascias(f.batch)[label], o.x, y + band + bh / 2. + 0.03, 0.156, width, width / 5., 0xffffff);
+                } else {
+                    f.face(o.x, y + band + 0.064, 0.156, o.w + 0.09, 0.037, SHADOW);
+                }
                 if entry {
-                    let z = if o.door { 0.87 } else { 0.53 };
+                    let z = match (self.frontage, o.door) {
+                        (Frontage::Ttukseom, false) => 0.34 + 0.14 * (i % 2) as f64,
+                        (_, true) => 0.87,
+                        _ => 0.53,
+                    };
                     f.block(o.x, y + band + 0.012, z * 0.5, o.w + 0.10, 0.085, z, self.accent);
                     f.block(o.x, y + band - 0.061, z - 0.024, o.w + 0.10, 0.074, 0.048, TRIM);
                 }
@@ -488,14 +576,21 @@ impl Opening {
         let (w, x) = (self.w, self.x);
         let height = self.high - self.low;
         let middle = y + (self.low + self.high) * 0.5;
-        let setback = if self.door {
-            0.33
-        } else if p.kind == Kind::Shop {
-            0.21
-        } else {
-            0.135
+        let frontage = if front { p.frontage } else { Frontage::Common };
+        let setback = match (frontage, self.door) {
+            (Frontage::Ttukseom, true) => 0.38,
+            (_, true) => 0.33,
+            (Frontage::Sillim, _) if y == 0. => 0.14,
+            (Frontage::Ttukseom, _) if y == 0. => 0.16 + 0.07 * (index % 2) as f64,
+            _ if p.kind == Kind::Shop => 0.21,
+            _ => 0.135,
         };
-        let trim = if p.kind == Kind::Shop || self.door { SHADOW } else { TRIM };
+        let trim = match frontage {
+            _ if p.kind == Kind::Shop || self.door => SHADOW,
+            Frontage::Yongdap => [0xebe8de, 0xaba898, 0x7b807b][(p.seed % 3) as usize],
+            Frontage::Onsu => [0xb0b0aa, 0xe5e3dd, 0x8d8982][(p.seed % 3) as usize],
+            _ => TRIM,
+        };
         let left = x - w * 0.5;
         let right = x + w * 0.5;
         let corners = [(left, self.low), (right, self.low), (right, self.high), (left, self.high)];
@@ -515,18 +610,45 @@ impl Opening {
             );
         }
         let n = (p.seed as usize + index + (y * 4.) as usize) % 4;
-        let shade = if self.stair { 0x71afae } else { [0x74868d, 0x5a727d, 0xa2acac, 0x7a8d99][n] };
+        let shade = match frontage {
+            Frontage::Sillim if y == 0. => [0xede1be, 0xe8dfd1, 0xdadcd4, 0xe8ccab][n],
+            Frontage::Sillim | Frontage::Ttukseom => [0x586975, 0x495963, 0x697879, 0x536368][n],
+            Frontage::Yongdap if self.stair => 0x809c97,
+            Frontage::Onsu if self.stair => 0x6e8086,
+            _ if self.stair => 0x71afae,
+            _ => [0x74868d, 0x5a727d, 0xa2acac, 0x7a8d99][n],
+        };
         f.panel(finishes(f.batch).glass, x, middle, -setback, w, height, shade);
         let panes = if self.door { 2 } else { (w / 0.98).ceil().clamp(1., 5.) as usize };
         let z = -setback + 0.04;
+        // 같은 벽 개구 안에서 양옆 틀 너비로 유효 창폭을 나눈다.
+        let jamb = match frontage {
+            Frontage::Sillim => Some(if y == 0. { 0.055 } else { w * 0.08 }),
+            Frontage::Ttukseom if self.door => Some(0.065),
+            Frontage::Ttukseom => {
+                let base = if y == 0. { 0.04 } else { 0.085 };
+                Some(w * (base + 0.05 * (index % 2) as f64))
+            }
+            _ => None,
+        };
         for i in 0..=panes {
             let u = left + w * i as f64 / panes as f64;
-            f.face(u, middle, z, if i == 0 || i == panes { 0.105 } else { 0.047 }, height, trim);
+            let (center, thickness) = match jamb {
+                Some(t) if i == 0 => (left + t / 2., t),
+                Some(t) if i == panes => (right - t / 2., t),
+                _ if i == 0 || i == panes => (u, 0.105),
+                _ => (u, 0.047),
+            };
+            f.face(center, middle, z, thickness, height, trim);
         }
         for v in [self.low + 0.026, self.high - 0.026] {
             f.face(x, y + v, z + 0.017, w, 0.052, trim);
         }
-        if self.stair || self.door || p.kind == Kind::Shop {
+        if self.stair && matches!(frontage, Frontage::Yongdap | Frontage::Onsu) {
+            // 계단참 앞의 불투명 띠. 위아래 창틀과 같은 면에서 겹치지 않게 한다.
+            let at = if frontage == Frontage::Yongdap { -0.15 } else { -0.04 };
+            f.face(x, middle + height * at, z + 0.017, w, height * 0.16, trim);
+        } else if self.stair || self.door || p.kind == Kind::Shop {
             f.face(x, middle + height * 0.24, z + 0.017, w, 0.056, trim);
         }
         if self.door {
@@ -649,13 +771,22 @@ fn draw(
         return None;
     }
     let index = (seed % 3) as usize;
-    let wall = match kind {
+    let frontage = Frontage::at(p, kind);
+    let wall = match (frontage, kind) {
+        // 용답의 밝은 미장과 갈색 벽돌, 온수의 짙은 연립 외벽.
+        // 조적의 벽돌과 줄눈에 같은 색을 곱해 기존 줄눈 간격을 살린다.
+        (Frontage::Yongdap, Kind::Brick) => [0x94857c, 0xb5b0a1, 0x817b76],
+        (Frontage::Onsu, Kind::Brick) => [0x897970, 0x9a8279, 0x82726c],
+        (Frontage::Yongdap, Kind::Pilotis) => [0xc7c5b8, 0xe1ded1, 0xb8b5ab],
+        (Frontage::Onsu, Kind::Pilotis) => [0xafaca3, 0xc9c5bc, 0xa79c90],
+        (Frontage::Sillim, Kind::Shop) => [0xa29085, 0xaba69e, 0x8b8a89],
+        (Frontage::Ttukseom, Kind::Shop) => [0xa99583, 0xa29d93, 0x917e72],
         // The clay itself is redder than walls look. Sunlit brick in photo 1442
         // of the Kc-K115 study returns 2.0 to 2.3 times as much red as green.
-        Kind::Brick => [0xa99c8e, 0x92867c, 0xb4a899],
-        Kind::House => [0xb4aea0, 0xa1998a, 0x978d83],
-        Kind::Pilotis => [0xccc7bd, 0xe5dfd5, 0xbebbbb],
-        Kind::Shop => [0xb2b9b8, 0xd6cec1, 0x8e9699],
+        (_, Kind::Brick) => [0xa99c8e, 0x92867c, 0xb4a899],
+        (_, Kind::House) => [0xb4aea0, 0xa1998a, 0x978d83],
+        (_, Kind::Pilotis) => [0xccc7bd, 0xe5dfd5, 0xbebbbb],
+        (_, Kind::Shop) => [0xb2b9b8, 0xd6cec1, 0x8e9699],
     }[index];
     let skin = match kind {
         Kind::Brick | Kind::House => facade_sites::masonry(&b.kit),
@@ -666,7 +797,7 @@ fn draw(
     // rear 170 mm, front 940 mm (balcony or entry canopy).
     let root = Frame::new(b, p, yaw);
     let f = Frame::new(b, root.at(-0.185, 0., -0.385), yaw);
-    let plan = Plan { kind, seed, floors, height, w: width - 0.59, d: depth - 1.11, skin, wall, accent };
+    let plan = Plan { kind, frontage, seed, floors, height, w: width - 0.59, d: depth - 1.11, skin, wall, accent };
     plan.elevations(&f);
     let top = plan.roof(&f, tank);
     Some(v3(width, top, depth))
@@ -678,6 +809,63 @@ mod tests {
     use crate::geom::Matrix4;
     use crate::model::Shape;
     use crate::scene::storefronts::testing::batch;
+
+    #[test]
+    fn neighbourhood_finishes_respect_the_lot_and_existing_shops() {
+        assert_eq!(Frontage::at(v3(6440., 0., 430.), Kind::Shop), Frontage::Common);
+        assert_eq!(Frontage::at(v3(-13620., 0., 8168.), Kind::House), Frontage::Common);
+        assert_eq!(Frontage::at(v3(-13560., 0., 8090.), Kind::Brick), Frontage::Common);
+        assert_eq!(Frontage::at(v3(6135., 0., 2083.), Kind::Pilotis), Frontage::Common);
+        assert_eq!(Frontage::at(v3(-4270., 0., 9375.1), Kind::Shop), Frontage::Common);
+        assert_eq!(Frontage::at(v3(-5680., 0., -9117.), Kind::Brick), Frontage::Common);
+        if !WEB_LOOK {
+            assert_eq!(Frontage::at(v3(6440.25, 0., 430.), Kind::Brick), Frontage::Yongdap);
+            assert_eq!(Frontage::at(v3(-13620.25, 0., 8168.), Kind::Pilotis), Frontage::Onsu);
+            assert_eq!(Frontage::at(v3(-4270.25, 0., 9075.), Kind::Shop), Frontage::Sillim);
+            assert_eq!(Frontage::at(v3(6135.25, 0., 2083.), Kind::Shop), Frontage::Ttukseom);
+        }
+    }
+
+    #[test]
+    fn one_fascia_on_the_door_keeps_the_wall_and_triangle_budget() {
+        let fixture = batch();
+        let labels = *fascias(&fixture);
+        let wall = finishes(&fixture).stone;
+        let mut shared = None;
+        for (p, seed, name) in [
+            (v3(0., 0., 0.), 0, None),
+            (v3(-4270.25, 0., 9075.), 0, Some(0)),
+            (v3(-4270.25, 0., 9075.), 32, Some(1)),
+            (v3(6135.25, 0., 2083.), 0, Some(2)),
+            (v3(6135.25, 0., 2083.), 32, Some(3)),
+        ] {
+            let b = Batch::new(&fixture.course, &fixture.kit, "shop fascia");
+            let size = model(&b, p, 0., Kind::Shop, 12., 16., 4, 14., seed).unwrap();
+            assert_eq!((size.x, size.z), (12., 16.));
+            let mut total = 0;
+            let mut found = None;
+            for draw in b.finish().draws {
+                let Shape::Standard(g) = &draw.shape else { panic!("expected geometry") };
+                let points = if g.indices.is_empty() { g.vertices.len() } else { g.indices.len() };
+                total += points / 3 * draw.instances.len().max(1);
+                if draw.material == wall {
+                    assert!(Arc::ptr_eq(shared.get_or_insert_with(|| Arc::clone(g)), g));
+                }
+                if let Some(index) = labels.iter().position(|&m| m == draw.material) {
+                    assert!(found.replace(index).is_none());
+                    assert_eq!(draw.instances.len(), 1);
+                    let [x, y, z] = draw.instances[0].columns[3].map(f64::from);
+                    // Both seeds place the door in the first of four bays.
+                    assert!((x - p.x + 0.185 + 11.41 * 0.375).abs() < 0.001);
+                    assert!((y - 2.90).abs() < 0.001);
+                    assert!((z - p.z - (8. - 0.94 + 0.156)).abs() < 0.001);
+                }
+            }
+            assert!(shared.is_some());
+            assert_eq!(total, 2280);
+            assert_eq!(found, if WEB_LOOK { None } else { name });
+        }
+    }
 
     #[test]
     fn rejected_lots_emit_nothing() {
