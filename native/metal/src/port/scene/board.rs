@@ -4,7 +4,7 @@ use crate::canvas::Pen;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::Stop;
-use crate::seoul::service::{format_time, Call, Service};
+use crate::seoul::service::{format_time, Call, Service, EUNGAM};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -20,6 +20,8 @@ pub struct BoardInput<'a> {
     pub last: usize,
     /// Around Line 2 the last station is where the next lap begins.
     pub round: bool,
+    /// It goes round the loop at Eungam and back to Sinnae.
+    pub eungam: bool,
     /// The stations served, in travel order.
     pub calls: &'a [usize],
     pub service: Option<&'a Service>,
@@ -55,6 +57,11 @@ fn departure_time(code: &str, seconds: f64) -> String {
     } else {
         value
     }
+}
+/// Estimate: no photograph of this line on a platform has been found. The
+/// displays and the announcement in the trains call it so.
+fn eungam_loop(en: bool) -> String {
+    if en { "Eungam Loop" } else { "응암순환" }.into()
 }
 #[derive(Clone, Debug, PartialEq)]
 struct Arrival {
@@ -131,6 +138,8 @@ fn timetable(course: &Course, st: &Platform, sim: &BoardInput) -> Timetable {
                 } else {
                     ("길동 방면".to_string(), "Toward Gil-dong".to_string())
                 }
+            } else if course.line.code == "K6" && run.dir < 0. && end == EUNGAM as f64 && going_on.contains(&*run.number) {
+                (eungam_loop(false), eungam_loop(true))
             } else {
                 let continuing = goes_on;
                 let to = if continuing {
@@ -351,7 +360,7 @@ impl StationBoard {
         let overtaken = overtaken.filter(|(at, leave)| *at > 0. && sim.service_time > at - 60. && sim.service_time < leave + 8.);
         let tr = |ko: &'static str, english: &'static str| if en { english } else { ko };
         let status = if here {
-            if sim.current == sim.last {
+            if sim.current == sim.last && !sim.eungam {
                 tr("종착 열차입니다", "Last stop")
             } else {
                 match sim.phase {
@@ -410,6 +419,8 @@ impl StationBoard {
             } else {
                 format!("{} 방면", next.name)
             }
+        } else if sim.eungam {
+            eungam_loop(en)
         } else if en {
             format!("For {}", last.stop.en)
         } else {
@@ -594,7 +605,8 @@ impl FarBoard {
                 }
                 .into();
             } else if let Some((_, stop)) = find(run[run.len() - 1].station) {
-                shown.dest = bound(stop);
+                let around = self.course.line.code == "K6" && self.course.dir > 0. && stop.name == "응암";
+                shown.dest = if around { eungam_loop(en) } else { bound(stop) };
             }
             shown.here = now >= call.arr;
             shown.arriving = !shown.here && call.arr - now < 20.;

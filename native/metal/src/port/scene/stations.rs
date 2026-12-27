@@ -309,6 +309,9 @@ pub mod wangsimni_room;
 pub mod wall_letters;
 pub mod line34_flights;
 pub mod idle_edge;
+pub mod jichuk_boards;
+#[cfg(test)]
+mod sign_ways;
 pub mod station_front;
 pub mod stair_house;
 pub mod stair_sides;

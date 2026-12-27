@@ -296,7 +296,7 @@ impl Tile {
             Self::Pavers => 0.6,
             Self::Octagon => 0.8,
             Self::Herringbone => 0.9,
-            Self::Lattice => 0.92,
+            Self::Lattice => 1.2,
             Self::Slabs | Self::Panels => 2.4,
             Self::Sheeting => 1.7,
             Self::Hazard => 1.,
@@ -304,7 +304,7 @@ impl Tile {
         }
     }
     const fn pixels(self) -> f64 {
-        if matches!(self, Self::Glazed | Self::Campus) { 1024. } else { 256. }
+        if matches!(self, Self::Glazed | Self::Campus | Self::Lattice) { 1024. } else { 256. }
     }
     fn paint(self) -> (&'static str, fn(&Pen, f64, f64)) {
         match self {
@@ -502,27 +502,56 @@ fn herringbone(p: &Pen, w: f64, h: f64) {
         }
     }
 }
-/// Cream strips cross between fields of three by three brown tiles.
+/// Daerim (#777, #25946): printed tiles of 0.15 m. Four of them make a field of
+/// greyish brown between cream strips, whose pointed ends meet at each crossing.
 fn lattice(p: &Pen, w: f64, h: f64) {
+    const N: usize = 4;
     let rng = random(233.);
-    let half = w / 2.;
-    p.set_fill_style(css("#cdc5b4"));
-    p.fill_rect(0., 0., w, h);
-    for (x, y) in [(0., 0.), (0., 1.), (1., 0.), (1., 1.)] {
-        for i in 0..3 {
-            for j in 0..3 {
-                let v = js::round(100. + 17. * rng.next());
-                p.set_fill_style(rgb(v + 6., v, v - 3.));
-                p.fill_rect(x * half + 34. + i as f64 * 31., y * half + 34. + j as f64 * 31., 30., 30.);
+    let pitch = w / N as f64;
+    let strip = pitch * 0.23;
+    let half = pitch / 2.;
+    // A strip runs along both edges of the canvas, half of it on either side.
+    let at = |i: usize| i as f64 * pitch;
+    for i in 0..2 * N {
+        for j in 0..2 * N {
+            let v = js::round(203. + 9. * rng.next());
+            p.set_fill_style(rgb(v, v - 5., v - 16.));
+            p.fill_rect(i as f64 * half, j as f64 * half, half, half);
+            let v = js::round(106. + 13. * rng.next());
+            p.set_fill_style(rgb(v + 4., v - 1., v + 1.));
+            let from = |k: usize| k as f64 * half + if k % 2 == 0 { strip / 2. } else { 0. };
+            p.fill_rect(from(i), from(j), half - strip / 2., half - strip / 2.);
+        }
+    }
+    p.set_stroke_style(css("#7d766d"));
+    p.set_line_width(2.5);
+    p.begin_path();
+    for i in 0..=N {
+        for j in 0..=N {
+            for (a, b) in [(1., 1.), (1., -1.)] {
+                p.move_to(at(i) - a * strip / 2., at(j) - b * strip / 2.);
+                p.line_to(at(i) + a * strip / 2., at(j) + b * strip / 2.);
             }
         }
     }
-    p.set_fill_style(css("#8f887c"));
-    for x in [0., half] {
-        p.fill_rect(x, 0., 1., h);
-        p.fill_rect(x + 32., 0., 1., h);
-        p.fill_rect(0., x, w, 1.);
-        p.fill_rect(0., x + 32., w, 1.);
+    p.stroke();
+    // Joints between the tiles, through the fields and along the strips.
+    p.set_fill_style(css("#6a645d"));
+    for i in 0..=2 * N {
+        let x = i as f64 * half;
+        if i % 2 == 1 {
+            p.fill_rect(x - 1.5, 0., 3., h);
+            p.fill_rect(0., x - 1.5, w, 3.);
+            continue;
+        }
+        // The crossings are cut by the diagonals alone.
+        for j in 0..N {
+            let (from, long) = (at(j) + strip / 2., pitch - strip);
+            p.fill_rect(x - strip / 2. - 1., from, 2., long);
+            p.fill_rect(x + strip / 2. - 1., from, 2., long);
+            p.fill_rect(from, x - strip / 2. - 1., long, 2.);
+            p.fill_rect(from, x + strip / 2. - 1., long, 2.);
+        }
     }
 }
 /// Grey granite with narrow black slabs in a staggered sequence.

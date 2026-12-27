@@ -271,7 +271,9 @@ pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, 
     }
     let footing = if brick { FRONT_BRICK } else { FOOTING };
     // From the outer face of the walls to that of the doors at the exits.
-    let (from, to) = (hall.a - 0.2, hall.z + 1.7);
+    // The hall of Daeyami has its exits in the long walls, and a road runs right past
+    // the end (#24983, #28697).
+    let (from, to) = (hall.a - 0.2, hall.z + if brick && !WEB_LOOK { 0.1 } else { 1.7 });
     let (l, r, top) = (hall.left - 0.12, hall.right + 0.12, hall.y - 0.02);
     let mut deepest = 0.;
     for t in [0., 0.25, 0.5, 0.75, 1.] {
