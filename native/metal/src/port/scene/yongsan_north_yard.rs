@@ -69,7 +69,8 @@ pub fn yongsan_north_pairs(c: &Course, d: f64) -> Option<[[f64; 2]; 2]> {
     let tracks = roads(c);
     // Beyond the survey they keep their distance.
     let at = js::max(s, SECTIONS[0][0]);
-    let mains = [1, 2].map(|column| {
+    // The road beside the down one (column 2) is a relief road without a name.
+    let mains = [1, 6].map(|column| {
         let road = tracks.lines.iter().find(|r| matches!(r.route, Route::Survey { column: k, .. } if k == column && r.from == START));
         road.map_or(0., |r| tracks.x(c, r, at) * c.dir)
     });
