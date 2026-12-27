@@ -303,7 +303,9 @@ mod tests {
             }
         }
         println!("{high:.2} m: {highest}\n{rows:#.2?}");
-        assert!(high > 6.0_f64, "{high}: {highest}");
+        // 땅이 더 높은 줄이 하나라도 있어야 위의 검사가 무언가를 본 것이다. 남영 북쪽의 레일을 건넘선이 이어지는 1,040 m까지
+        // 본선과 같은 높이로 둔 뒤로 가장 높은 줄의 차가 6 m 위에서 4.73 m로 줄었다. 허용값이 아니다.
+        assert!(high > 3.0_f64, "{high}: {highest}");
     }
 
     /// Without those walls no land comes up onto the tracks, nor onto a road that crosses them,

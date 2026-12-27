@@ -1161,7 +1161,9 @@ mod tests {
         let express = k1.track.fork.as_ref().unwrap().courses()[1].clone();
         // 상행의 토막은 모두 하행의 선형이나 줄기가 짓는다. 상행이 따로 짓는 토막이 있으면 아래에서 재지 않은 것이다.
         let up = express.track.facing.as_ref().map(|f| f.0.clone()).unwrap();
-        for n in 0..(up.length / 60.) as usize {
+        let guro = up.stations.iter().find(|s| s.stop.code == "141").unwrap().d;
+        // 여기서 재는 구로 남쪽만 본다. 남영 북쪽의 건넘선은 상행이 제 토막을 짓는다.
+        for n in (0..(up.length / 60.) as usize).filter(|n| (0. ..1700.).contains(&(guro - *n as f64 * 60.))) {
             let home = Home::of(&up, n as f64 * 60., (n + 1) as f64 * 60., common);
             assert!(!Arc::ptr_eq(&home.course, &up), "상행이 짓는 토막 {n}");
         }
