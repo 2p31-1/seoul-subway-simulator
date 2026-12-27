@@ -38,6 +38,9 @@ const CUT: f64 = 1.3;
 /// The most that a piece rises: steeper ground is no walk. The second is for pieces half as long,
 /// a little over half as much, so that the floor may still climb away from steps.
 const RISES: [f64; 2] = [0.6, 0.34];
+/// Beside steps the floor starts low and the pavement of the street may lie within a metre of
+/// them. The last piece goes up to it as a bank, or bare ground showed there (Yeoksam 7).
+const BANK: f64 = 0.75;
 /// How much farther the next way out may be, about 1.3 m on: some 60 degrees. The second is for
 /// ways half as far apart, with the step of `way` in it. Estimates.
 const NEXT: [f64; 2] = [2.4, 1.4];
@@ -223,7 +226,9 @@ impl<'a> Walk<'a> {
                     continue;
                 }
                 let heights = corners.map(|c| tops[n(c)]);
-                if js::max_of(heights) - js::min_of(heights) > RISES[fine] {
+                let rise = js::max_of(heights) - js::min_of(heights);
+                let street = || corners.iter().any(|&[i, j]| floor.paving(us[i], vs[j]).is_some());
+                if rise > RISES[fine] && !(rise < BANK && street()) {
                     continue;
                 }
                 laid[n([i, j])] = true;
