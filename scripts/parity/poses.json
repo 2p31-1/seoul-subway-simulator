@@ -8869,6 +8869,11 @@
   {"id": "roofs51-sinnae-ways", "route": "Kf", "dir": -1, "station": "신내", "view": "free", "spot": [-20, 3.6, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "선로 쪽 계단과 벽 쪽 에스컬레이터 두 대, 둘레의 타일 벽(45536)"},
   {"id": "roofs51-t1-ways", "route": "Ke", "dir": 1, "station": "인천공항1터미널", "view": "free", "spot": [7, 5.6, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "에스컬레이터, 계단, 에스컬레이터 차례와 흰 봉 셋(26836)"},
   {"id": "roofs51-baegyangri-edge", "route": "Kf", "dir": 1, "station": "백양리", "view": "free", "spot": [30, -4.0, 2.75], "yaw": -25, "pitch": 4, "fov": 75, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "난간 밖 빈 선로 자리와 그 너머의 받침, 투명벽(20482, 20483)"},
-  {"id": "roofs51-baegyangri-out", "route": "Kf", "dir": 1, "station": "백양리", "view": "free", "spot": [20, -4.0, 2.75], "yaw": -80, "pitch": 8, "fov": 80, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "바깥 받침 하나를 옆에서(20485)"}
+  {"id": "roofs51-baegyangri-out", "route": "Kf", "dir": 1, "station": "백양리", "view": "free", "spot": [20, -4.0, 2.75], "yaw": -80, "pitch": 8, "fov": 80, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "바깥 받침 하나를 옆에서(20485)"},
+  {"id": "roofs51-kb-oryu", "route": "Kb", "dir": 1, "station": "검단오류", "view": "free", "spot": [-19, 3.6, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "창 쪽의 에스컬레이터 두 대와 문 쪽의 넓은 통로(19363)"},
+  {"id": "roofs51-kb-wanggil", "route": "Kb", "dir": 1, "station": "왕길", "view": "free", "spot": [-10.5, 4.6, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "창 쪽의 에스컬레이터 두 대와 둥근 기둥에 단 노란 판(6147, 19364)"},
+  {"id": "roofs51-kb-geombawi", "route": "Kb", "dir": 1, "station": "검바위", "view": "free", "spot": [-12, 4.4, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "창 쪽의 에스컬레이터 두 대, 쇠 난간과 흰 봉 셋(7275)"},
+  {"id": "roofs51-kb-grandpark", "route": "Kb", "dir": 1, "station": "인천대공원", "view": "free", "spot": [-12, 3.4, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "네모 기둥 옆의 계단(423)"},
+  {"id": "roofs51-kb-geomam", "route": "Kb", "dir": 1, "station": "검암", "view": "free", "spot": [-19, 3.4, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "벽 쪽의 계단(19365)"}
 ]
 }

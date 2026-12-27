@@ -5,7 +5,9 @@
 //! Toegyewon (#29662) has them in a glazed box between two rows of columns, Cheongpyeong
 //! (#29620) under a clear barrel roof. Incheon Nonhyeon (#6024), Hogupo (#6025, #6070) and
 //! Maseok (#39902) have waist-high walls round them, Soraepogu (#375, #27749) steel rails. That
-//! Maseok has two is read from a dim photograph.
+//! Maseok has two is read from a dim photograph. Geomdan Oryu (#19363), Wanggil (#6147) and
+//! Geombawi (#7275) have them by the windows. Their stairs, elsewhere on the platform (#7287),
+//! are left out.
 //! Widths and distances are estimates, read against the doors and people.
 use super::moving_stairs::{Climb, Side};
 use super::sinnae_ways;
@@ -66,6 +68,16 @@ pub fn belts(c: &Course, st: &Platform) -> Option<Belts> {
         };
         return Some(Belts { lane: 0.6, half: 1.2, hood });
     }
+    if c.line.code == "Kb" {
+        let hood = match &*st.stop.code {
+            // Glass on a stone kerb (#19363, #19364).
+            "I201" | "I202" => Hood::None,
+            // Steel bars (#7275).
+            "I208" => Hood::Rails,
+            _ => return None,
+        };
+        return Some(Belts { lane: 0.6, half: 1.2, hood });
+    }
     if c.line.code != "Ke" {
         return None;
     }
@@ -83,6 +95,9 @@ pub fn beside(c: &Course, st: &Platform) -> f64 {
 /// How far the opening lies from the middle of the platform towards the outer wall. `right`
 /// is the platform on the right of the course.
 pub fn outward(c: &Course, st: &Platform, right: bool) -> f64 {
+    if let Some(off) = by_windows(c, st) {
+        return js::max(4.1, js::min(js::or(st.width.unwrap_or(0.), 5.3), 7.7)) / 2. - off;
+    }
     if belts(c, st).is_none() {
         return 0.;
     }
@@ -95,6 +110,23 @@ pub fn outward(c: &Course, st: &Platform, right: bool) -> f64 {
         "K263" => 0.7,
         "P122" => sinnae_ways::ASIDE,
         _ => 0.,
+    }
+}
+
+/// On the raised platforms of Incheon Line 2 the way down lies by the windows, with one broad
+/// passage beside the doors. From the outer edge of the platform to the middle of the opening.
+fn by_windows(c: &Course, st: &Platform) -> Option<f64> {
+    if WEB_LOOK || c.line.code != "Kb" {
+        return None;
+    }
+    match &*st.stop.code {
+        // #19363, #6147, #7275.
+        "I201" | "I202" | "I208" => Some(1.95),
+        // Stairs (#19365).
+        "I207" => Some(1.6),
+        // Stairs in front of the panelled piers (#423, #6144).
+        "I226" => Some(2.1),
+        _ => None,
     }
 }
 
@@ -195,6 +227,10 @@ pub fn descend(b: &Batch, x: f64, f: f64, d: f64, roof: f64, labels: &Signs, Bel
         }
     }
     b.box_(Mat::BUMPS, d - RUN - 0.4, x, f + 0.013, wide, 0.025, 0.4, WHITE);
+    // Incheon Line 2 has yellow boards of its own (incheon2.rs).
+    if b.course.line.code == "Kb" {
+        return;
+    }
     for o in [-0.8, 0.8] {
         b.box_(Mat::STEEL, d - 7.15, x + o, (roof + f + 2.39) / 2., 0.047, roof - f - 2.39, 0.044, 0x777f89);
     }
@@ -257,7 +293,7 @@ mod tests {
     #[test]
     fn openings_leave_a_passage_beside_the_doors() {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
-        for (line, code) in [("Ke", "A06"), ("Ke", "A07"), ("Ke", "A08"), ("Kf", "P122"), ("Kf", "P125"), ("Kf", "P130"), ("Kf", "P132"), ("Kd", "K261"), ("Kd", "K262"), ("Kd", "K263")] {
+        for (line, code) in [("Ke", "A06"), ("Ke", "A07"), ("Ke", "A08"), ("Kf", "P122"), ("Kf", "P125"), ("Kf", "P130"), ("Kf", "P132"), ("Kd", "K261"), ("Kd", "K262"), ("Kd", "K263"), ("Kb", "I201"), ("Kb", "I202"), ("Kb", "I208")] {
             let mut seen: Vec<[f64; 2]> = vec![];
             for dir in [1.0_f64, -1.0_f64] {
                 let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };

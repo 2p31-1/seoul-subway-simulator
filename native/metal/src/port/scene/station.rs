@@ -1688,7 +1688,14 @@ impl Core {
                 && (self.outdoor && !self.padded && !unmarked && !matches!(&*self.c.line.code, "K3" | "K4") || self.finish.is_none_or(|p| p.guide))
                 && (left == wall || right == far_wall)
             {
-                let x = if left == wall { left + 1.45 } else { right - 1.45 };
+                // On the raised platforms of Incheon Line 2 it runs beside the doors (#19363, #423).
+                let doors = !WEB_LOOK && self.c.line.code == "Kb";
+                let x = match (left == wall, doors) {
+                    (true, false) => left + 1.45,
+                    (false, false) => right - 1.45,
+                    (true, true) => right - 1.45,
+                    (false, true) => left + 1.45,
+                };
                 let strip = [P(x - 0.15, f + 0.009), P(x + 0.15, f + 0.009)];
                 // Older stations keep their pale guiding slabs instead of yellow ones.
                 match detail.guide {
