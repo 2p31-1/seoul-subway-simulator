@@ -110,9 +110,47 @@ fn bracket_walk(b: &Batch, u: f64, v: f64, mid: Axis) {
 /// Between the axes of two roads side by side, at most. The measured ones sway up to 5 m apart, as
 /// just past Wanggil, and `track_spacing::adjacent` has the same limit.
 const APART: f64 = if WEB_LOOK { 4.4 } else { 5.4 };
+/// Where a flat fill lies between the roads instead of the walk: between the retaining walls at
+/// Dokjeong and at Asiad Main Stadium (D0nF5q4J4-s 738 and 1011-1014 s) and in the second open
+/// stretch before Unyeon (3078-3108 s). At the mouths past Wanggil, Namdong-gu Office and
+/// Incheon Grand Park the walk goes on between the walls (252-258, 2925 and 3048-3051 s).
+fn flat_fill(c: &Course, d: f64) -> bool {
+    let past = |from: &str, to: &str, metres: f64| {
+        let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).map(|s| s.d);
+        let (Some(from), Some(to)) = (at(from), at(to)) else { return false };
+        let way = js::sign(to - from);
+        (d - from) * way > metres && (d - to) * way < 0.
+    };
+    past("I206", "I209", 0.) || past("I226", "I227", 600.)
+}
+/// That fill: pale concrete almost level with the plinths, with a gutter along each of them
+/// (738, 1005-1014 and 3081-3105 s). The widths are estimates.
+fn centre_slab(b: &Batch, a: f64, z: f64) {
+    const TOP: f64 = -0.19;
+    const GUTTER: f64 = 0.2;
+    let c = &b.course;
+    let mid = |d: f64| gap_at(c, d) / 2.;
+    let half = |d: f64| js::abs(gap_at(c, d)) / 2. - 1.13 - GUTTER;
+    let clear = |d: f64| {
+        let st = c.nearest(d);
+        js::abs(d - st.d) > st.half + 7. && half(d) > 0.3
+    };
+    if ![a, (a + z) / 2., z].into_iter().all(clear) {
+        return;
+    }
+    let slab = [P3(-1., -0.41, 0.6), P(-1., TOP), P(1., TOP), P3(1., -0.41, 0.6)];
+    let along = Sweep { shift: Some(&mid), stretch: Some(&half), ..Default::default() };
+    b.sweep_with(Mat::CEMENT, a, z, &crisp(&slab), tint(SLAB, 1.12), 2.4, 2.5, along);
+    every(a, z, 5.2, |d| b.box_(Mat::RUBBER, d, mid(d), TOP - 0.004, half(d) * 2., 0.012, 0.05, 0x4b463d));
+}
+/// From the front of a mouth to the end of the walk before it, est. (258 and 3051 s).
+const MOUTH: f64 = 2.5;
 /// Raised walk with loop handrails, where the two roads run side by side.
 pub fn centre_walk(b: &Batch, a: f64, z: f64, light: f64) {
     let c = &b.course;
+    if light == 1. && slab_line(c) && !on_piers(c, (a + z) / 2.) && flat_fill(c, (a + z) / 2.) {
+        return centre_slab(b, a, z);
+    }
     let wide = |d: f64| {
         let g = js::abs(gap_at(c, d));
         g > 3.7 && g < APART
@@ -147,10 +185,11 @@ pub fn centre_walk(b: &Batch, a: f64, z: f64, light: f64) {
             continue;
         }
         if light == 1. {
-            let d = (u + v) / 2.;
-            // The open cut has a flat fill between the roads and no walk.
-            if c.surface_level(d) - c.frame(d).y <= -0.8 {
-                bracket_walk(b, u, v, &mid);
+            // Up to the pier of the mouth.
+            let from = if c.tunnel(u - 0.5) { u + MOUTH } else { u };
+            let to = if c.tunnel(v + 0.5) { v - MOUTH } else { v };
+            if to - from > 1. {
+                bracket_walk(b, from, to, &mid);
             }
             continue;
         }
@@ -262,7 +301,8 @@ pub fn slab_mouth(b: &Batch, d: f64, left: f64, right: f64, wall: f64, h: f64) {
     for (from, to) in [(l, left - wall), (right + wall, r)] {
         b.box_(Mat::CEMENT, d, (from + to) / 2., (h - 0.6) / 2., to - from, h + 0.6, 0.6, GREY);
     }
-    if right - left > 3.6 {
+    // The crossover before Unyeon passes through a mouth without a pier (3111 s).
+    if right - left > 3.6 && !open_links(c).iter().any(|l| d > l.low && d < l.high) {
         b.box_(Mat::CEMENT, d, (left + right) / 2., (h - 0.4) / 2., 0.42, h + 0.4, 0.9, GREY);
     }
 }

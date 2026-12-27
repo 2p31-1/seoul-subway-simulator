@@ -157,8 +157,11 @@ const AREX: [(&str, f64, f64, f64); 11] = [
 // D0nF5q4J4-s 2970-2973 s. The one outside Geomdan Oryu is not on the map: the same film
 // has it at 90-93 s, leaving the road for Wanggil about 10 m past the roof (read against
 // the rail gauge, est.) and joining the other one. Its length is that of the mapped one.
+// Neither is the one before Unyeon: at 3108-3117 s it leaves the road for Unyeon some 23 m before
+// the bore, read against the gauge and the width of the mouth, and joins the other one inside.
+// Its end is an estimate.
 // Metres run from the station towards Unyeon.
-const INCHEON2: [(&str, f64, f64, f64); 2] = [("I201", 35., 82., 1.), ("I226", -148., -101., 1.)];
+const INCHEON2: [(&str, f64, f64, f64); 3] = [("I201", 35., 82., 1.), ("I226", -148., -101., 1.), ("I227", -171., -111., 1.)];
 pub fn open_links(c: &Course) -> Vec<TunnelLink<'_>> {
     let rows = match c.line.code.as_str() {
         "Ke" => &AREX[..],
@@ -201,11 +204,12 @@ mod tests {
         let mut seen = vec![];
         for c in data.trunk("Kb") {
             let links = open_links(&c);
-            assert_eq!(links.len(), 2, "{:+}", c.dir);
+            assert_eq!(links.len(), 3, "{:+}", c.dir);
             for l in &links {
                 let st = c.nearest(l.low);
                 assert!([l.low, l.high].iter().all(|d| js::abs(d - st.d) > st.half + 7.), "{}: on the platform", st.stop.name);
-                assert!(!c.tunnel(l.low) && !c.tunnel(l.high), "{}: in a tunnel", st.stop.name);
+                let covered = [l.start, l.end].map(|d| c.tunnel(d));
+                assert_eq!(covered, [false, st.stop.code == "I227"], "{}: in a tunnel", st.stop.name);
                 assert!(js::abs((l.axis)(l.start) - (l.main)(l.start)) < 0.001 && js::abs((l.axis)(l.end) - (l.other)(l.end)) < 0.001);
                 for d in js::through(l.low + 1., l.high, 1.) {
                     assert!(js::abs((l.axis)(d) - (l.axis)(d - 1.)) < 0.2, "{} {d}", st.stop.name);
