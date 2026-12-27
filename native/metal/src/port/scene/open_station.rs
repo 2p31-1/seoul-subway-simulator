@@ -1060,7 +1060,9 @@ pub fn station_doors(
         if let Some(map) = labels.head_map.filter(|_| uline && i % 4 == 1) {
             b.face(map, d, x + s * 0.132, top + 0.35, 3.4, 0.5, s * HALF, WHITE, 0.);
         }
-        if let (Some(header), true) = (header, !transfer && (header_trim.is_some() || raised || i % 2 == 0 || kk && !WEB_LOOK)) {
+        // Lines 7 and 8 name every door (7245, 4205, 555, 4204, 837, 301).
+        let each = !WEB_LOOK && matches!(&*c.line.code, "K7" | "K8");
+        if let (Some(header), true) = (header, !transfer && (header_trim.is_some() || raised || each || i % 2 == 0 || kk && !WEB_LOOK)) {
             b.face(header, d, x + s * if flush.is_some() { 0.134 } else { 0.132 }, top + 0.33, 2.22, 0.37, s * HALF, WHITE, 0.);
         }
         // A pair of screens set into the head of the later phases, one door in

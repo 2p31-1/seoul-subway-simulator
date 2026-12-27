@@ -2549,11 +2549,13 @@ impl KoreanSigns {
     }
     // White names on a slate band, over every platform door of Line 6 and the
     // later doors of Line 5. Line 6 has no roundels, only a small orange mark.
-    fn slate_header(&self, p: &Pen, ground: u32, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
+    fn slate_header(&self, p: &Pen, ground: Option<u32>, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
         let six = self.line.code == "K6";
         let faint = hex(0xb4b8be);
-        p.set_fill_style(hex(ground));
-        p.fill_rect(0., 0., 768., 128.);
+        if let Some(ground) = ground {
+            p.set_fill_style(hex(ground));
+            p.fill_rect(0., 0., 768., 128.);
+        }
         let caption = |stop: &Stop, x: f64, big: bool, hue: Ink| {
             let (size, width) = if big { (35., 150.) } else { (23., 84.) };
             let half = js::min(width, stop.name.chars().count() as f64 * size * 0.96) / 2.;
@@ -2606,9 +2608,20 @@ impl KoreanSigns {
     fn metro_header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
         let strip = door_head(&self.line.code, &self.s.code);
         if let Some(band) = strip.and_then(|strip| strip.band) {
-            return self.slate_header(p, band, side, prev, next);
+            return self.slate_header(p, Some(band), side, prev, next);
         }
         if !WEB_LOOK && self.flush == Some(Lintel::Grey) {
+            // Roundels and an arrow between the names where they have been renewed
+            // (5582, 4969, 5640, 5852, 5781, 4862, 5614, 5501, 5538, 6654, 1300,
+            // 4857, 5121, 5680). Isu still had the first names in August 2026 (837).
+            let renewed = match &*self.line.code {
+                "K7" => matches!(&*self.s.code, "732" | "735" | "742" | "746" | "752" | "756" | "757" | "758" | "759" | "760" | "761"),
+                "K8" => matches!(&*self.s.code, "810" | "815" | "824"),
+                _ => false,
+            };
+            if renewed {
+                return self.slate_header(p, None, side, prev, next);
+            }
             return self.grey_header(p, side, prev, next);
         }
         // Plates from the first years that still hung there in 2025 and 2026 (5454,

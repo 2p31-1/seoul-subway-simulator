@@ -90,6 +90,8 @@ fn later_panes(route: &str, number: u32) -> Option<DoorPanes> {
         // strip at Sangok and Seoknam (6653, 1300).
         ("K7", 757..=759) => Some(DoorPanes { strip: Some(0x34454c), pill: false, ..slate }),
         ("K7", 760 | 761) => Some(DoorPanes { strip: Some(0x54435a), pill: false, ..slate }),
+        // A second notice at the foot (301, 23797, 914, 5697).
+        ("K7", 746) | ("K8", 811 | 822 | 827) => Some(DoorPanes { foot: true, ..slate }),
         ("K7", 732..=756) | ("K8", 810..=827) => Some(slate),
         ("K8", 804..=809) => Some(DoorPanes { rim: 0x26292a, frame: Some(0xd9d6d0), glass: Some(0x5d666b), ..slate }),
         _ => None,
