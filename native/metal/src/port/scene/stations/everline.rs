@@ -84,6 +84,11 @@ const TWIN_HALF: f64 = TWIN_STEPS + 1.2;
 pub fn twin_well(c: &Course, st: &Platform) -> Option<f64> {
     (!WEB_LOOK && c.line.code == "Kk" && st.stop.code == "Y110").then_some(TWIN_HALF)
 }
+/// Both ends of that opening and half its width, where it meets the track between `a` and `z`.
+pub fn twin_hole(c: &Course, a: f64, z: f64) -> Option<([f64; 2], f64)> {
+    let holes = c.stations.iter().filter_map(|st| Some(([st.d - 7., st.d + 7.], twin_well(c, st)?)));
+    holes.filter(|([u, v], _)| *v > a && *u < z).map(|([u, v], half)| ([js::max(a, u), js::min(z, v)], half)).next()
+}
 /// Middle and width of each way into the hall: the stairs and the escalator beside them.
 fn doorways(c: &Course, st: &Platform, aprons: &[Apron], mid: f64) -> Vec<[f64; 2]> {
     let Some(Stairwell { inner, outer }) = side_belt(c, st).map(|belt| belt.opening()) else { return vec![] };

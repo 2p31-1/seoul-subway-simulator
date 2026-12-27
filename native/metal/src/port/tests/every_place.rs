@@ -503,6 +503,41 @@ fn every_stair_can_be_walked() {
     });
 }
 
+/// 기흥역 용인경전철의 섬 한가운데 계단을 양방향 열차로 오르내린다. 선로 사이의 바닥이 계단 구멍을 덮으면
+/// 두 단만 내려가고 멈춘다.
+#[cfg(feature = "app-look")]
+#[test]
+fn the_stairs_at_giheung_lead_down() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        let mut sim = local(&db, &net, "Kk", dir);
+        let course = sim.course.clone();
+        let c = &*course;
+        let st = c.stations.iter().find(|st| st.stop.code == "Y110").unwrap();
+        place(&mut sim, st.d.clamp(0., c.length));
+        let (mut world, mut stage) = open(&sim, &net);
+        world.switch_to(&sim, Mode::Free, &mut stage);
+        let mut now = 1e6;
+        draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+        let exits = platform_exits(c, st);
+        assert!(!exits.is_empty(), "{dir}: 기흥에 계단이 없다");
+        for (i, e) in exits.iter().enumerate() {
+            walk_stair(&mut world, &mut stage, &sim, &mut now, e, |walk, world, stage| {
+                if !walk.good() {
+                    println!("{dir} 계단 {i} {}: 남은 거리 {:.1} m. {}{}", walk.way, walk.left, walk.by, blockers(world, stage));
+                    blocked(world, c, st.d, walk.goal);
+                    failed.push(format!("{dir} 계단 {i} {}", walk.way));
+                }
+            });
+        }
+    }
+    assert!(failed.is_empty(), "막힌 자리: {failed:#?}");
+}
+
 /// 김포공항의 네 층을 한 번에 이어 걷는다. 지하 4층에서 3층과 2층을 지나 1층까지 갔다가 되돌아오고,
 /// 지하 3층의 개찰구와 지하 2층의 경사로로 5호선의 두 승강장에 간다. 자리는 역 가운데에서 동쪽으로, 9호선
 /// 선로에서 섬 쪽으로, 지하 3층 바닥에서 위로 잰 값이다.
@@ -1026,6 +1061,7 @@ fn the_transfer_at_neunggok_is_free() {
                     if moved || left(&world) >= 0.35 {
                         let why = if moved { "거리로 나감".to_string() } else { blockers(&world, &stage) };
                         println!("{key} {dir} 계단 {from}에서 {to}: {n}번째 자리 앞 {:.1} m에서 멈춤. {why}", left(&world));
+                        blocked(&world, c, st.d, goal.y);
                         failed.push(format!("{key} {dir} 계단 {from}에서 {to} {n}번째"));
                         break;
                     }
