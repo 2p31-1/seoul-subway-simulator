@@ -261,7 +261,7 @@ fn card(text: &str, colour: &str) -> String {
 const CARD: &str = "
 #ifdef USE_MAP
 float cardGain(float each){
-  vec2 texel=vMapUv*vec2(4096.,1536.);
+  vec2 texel=vMapUv*vec2(2048.,768.);
   return 1.+each*max(0.,log2(max(length(dFdx(texel)),length(dFdy(texel)))));
 }
 #else

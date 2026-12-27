@@ -2476,6 +2476,7 @@
 {"id": "look-tree-plane-air", "route": "K3", "station": "신사", "view": "free", "world": [3642.1, 87.7, 5350.2, 3623.4, 32.7, 5442.3], "fov": 58, "note": "가로수 상공", "tags": ["look", "trees"]},
 {"id": "look-tree-plane-3-jan", "route": "K3", "station": "신사", "view": "free", "world": [3610.7, 34.9, 5419.6, 3619.0, 37.7, 5442.3], "fov": 58, "note": "가로수 3 m", "tags": ["look", "trees"], "date": "2026-01-20"},
 {"id": "look-tree-plane-20-jan", "route": "K3", "station": "신사", "view": "free", "world": [3635.4, 35.1, 5423.9, 3619.3, 37.7, 5443.3], "fov": 58, "note": "가로수 20 m", "tags": ["look", "trees"], "date": "2026-01-20"},
+{"id": "look-tree-plane-20-night", "route": "K3", "station": "신사", "view": "free", "world": [3635.4, 35.1, 5423.9, 3619.3, 37.7, 5443.3], "fov": 58, "note": "가로수 20 m의 밤. 잎이 스스로 빛나 보이지 않아야 함", "tags": ["look", "trees"], "time": "22:00"},
 {"id": "look-tree-plane-100-jan", "route": "K3", "station": "신사", "view": "free", "world": [3640.0, 44.0, 5350.0, 3619.3, 38.0, 5443.0], "fov": 58, "note": "가로수 100 m", "tags": ["look", "trees"], "date": "2026-01-20"},
 {"id": "look-tree-plane-air-jan", "route": "K3", "station": "신사", "view": "free", "world": [3642.1, 87.7, 5350.2, 3623.4, 32.7, 5442.3], "fov": 58, "note": "가로수 상공", "tags": ["look", "trees"], "date": "2026-01-20"},
 {"id": "look-tree-ginkgo", "route": "K3", "station": "구파발", "view": "free", "world": [-5230.0, 42.0, -7811.0, -5224.2, 44.6, -7856.4], "fov": 58, "note": "은행나무 길", "tags": ["look", "trees"]},

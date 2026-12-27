@@ -201,6 +201,7 @@ pub fn weed(b: &Batch, kind: &str, at: Vector3, size: f64, turn: f64, seed: usiz
 }
 
 /// 거리의 나무 한 단계. 높이와 수관의 너비가 1이다.
+#[derive(Clone)]
 pub struct Level {
     pub wood: Arc<Geometry>,
     pub leaves: Arc<Geometry>,
@@ -209,9 +210,40 @@ pub struct Level {
 }
 pub struct Tree {
     /// 가까운 것부터 셋.
-    pub levels: Vec<Level>,
+    levels: Vec<Level>,
+    /// 줄기를 늘이고 수관을 줄인 모형.
+    young: OnceLock<Vec<Level>>,
     /// 실제 나무의 높이를 수관의 너비로 나눈 값.
     pub aspect: f64,
+    /// 가장 낮은 잎의 높이. 나무의 높이가 1이다.
+    pub foot: f64,
+}
+/// 어린 나무에서 가장 낮은 잎의 높이. 받침목을 댄 역 앞의 나무는 줄기가 절반쯤이다(어림).
+pub const YOUNG_FOOT: f64 = 0.46;
+impl Tree {
+    /// 가까운 것부터 셋.
+    pub fn shapes(&self, young: bool) -> &[Level] {
+        if !young || self.foot >= YOUNG_FOOT {
+            return &self.levels;
+        }
+        self.young.get_or_init(|| {
+            let (from, to) = (self.foot as f32, YOUNG_FOOT as f32);
+            let raised = |g: &Arc<Geometry>| {
+                let mut out = Geometry { vertices: g.vertices.clone(), indices: g.indices.clone(), has: g.has, ..Geometry::default() };
+                for v in &mut out.vertices {
+                    let y = v.position[1];
+                    v.position[1] = if y < from { y * to / from } else { to + (y - from) * (1. - to) / (1. - from) };
+                }
+                Arc::new(out.bound())
+            };
+            // 키 4 m쯤의 나무에는 중간 단계의 판도 촘촘하다. 가까운 단계가 같은 자료를 함께 써서 메모리를 아낀다.
+            let [middle, far] = [1, 2].map(|i| {
+                let l = &self.levels[i];
+                Level { wood: raised(&l.wood), leaves: raised(&l.leaves), twigs: raised(&l.twigs) }
+            });
+            vec![middle.clone(), middle, far]
+        })
+    }
 }
 /// 한 수종의 개체들. 수종마다 처음 쓰일 때 푼다.
 pub fn trees(species: Species) -> &'static [Tree] {
@@ -235,7 +267,8 @@ pub fn trees(species: Species) -> &'static [Tree] {
             let mut name = wood.0.split(':').skip(1);
             let (level, aspect) = (name.next().unwrap(), name.next().unwrap());
             if level == "0" {
-                out.push(Tree { levels: vec![], aspect: aspect.parse().unwrap() });
+                let foot = leaves.1.shape.vertices.iter().map(|v| f64::from(v.position[1])).fold(1., f64::min);
+                out.push(Tree { levels: vec![], young: OnceLock::new(), aspect: aspect.parse().unwrap(), foot });
             }
             out.last_mut().unwrap().levels.push(Level { wood: wood.1.shape, leaves: leaves.1.shape, twigs: twigs.1.shape });
         }
@@ -308,6 +341,14 @@ mod tests {
                 let counts: Vec<usize> = t.levels.iter().map(|l| (l.wood.indices.len() + l.leaves.indices.len()) / 3).collect();
                 assert!(counts[0] < 16000 && counts[1] < 6000 && counts[2] < 1200, "{species:?} {counts:?}");
                 assert!(counts[0] > counts[1] && counts[1] > counts[2]);
+                // 보도 위로 잎이 늘어지지 않는다. 메타세쿼이아와 버드나무는 크게만 심는다.
+                let least = match species {
+                    Species::Redwood => 0.17,
+                    Species::Willow => 0.22,
+                    _ => 0.29,
+                };
+                assert!(t.foot > least, "{species:?} {}", t.foot);
+                assert!(t.shapes(true).iter().all(|l| l.leaves.vertices.iter().all(|v| f64::from(v.position[1]) > YOUNG_FOOT - 0.06)), "{species:?}");
                 for l in &t.levels {
                     // 줄기는 땅에서 시작하고 수관은 너비 1 안팎이다.
                     let foot = l.wood.vertices.iter().map(|v| v.position[1]).fold(f32::MAX, f32::min);

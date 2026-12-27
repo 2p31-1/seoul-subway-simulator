@@ -190,7 +190,8 @@ fn main() {
         }
         Some("bake-trees") => {
             let root = format!("{}/..", env!("CARGO_MANIFEST_DIR"));
-            twigs::atlas().save(&format!("{root}/assets/art/flora-twigs.png"));
+            // 칸 하나가 0.8 m이므로 반으로 줄여도 한 화소가 3 mm다. 화면 메모리는 넷에 하나로 준다.
+            twigs::atlas().half().save(&format!("{root}/assets/art/flora-twigs.png"));
             TREES.par_iter().for_each(|(name, seeds)| {
                 let species = Species::read(name);
                 let mut models = vec![];
