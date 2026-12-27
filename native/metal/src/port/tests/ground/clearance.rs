@@ -566,7 +566,12 @@ impl<'a> Ride<'a> {
             let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
             let around: Vec<&Model> = (first..=last).filter(|k| *k != i).map(|k| &built[&k]).collect();
             let here = Stretch::beside(&built[&i], &around, c, a, z);
-            self.hits(&here, &here, a, z);
+            // 열차가 서는 자리를 이만큼 지난 데까지만 잰다. 그 너머의 차막이는 길을 막는 것이 아니다.
+            const PAST: f64 = 4.;
+            let (near, beyond) = (a.max(from - PAST), z.min(to + PAST));
+            if beyond - near > SLAB {
+                self.hits(&here, &here, near, beyond);
+            }
             let ends = i == last || !wanted[i + 1];
             for d in (0..).map(|j| a + 0.25 + f64::from(j) * 0.5).take_while(|d| *d < z) {
                 let heads = here.across(d, |m| m == Mat::CHROME);
