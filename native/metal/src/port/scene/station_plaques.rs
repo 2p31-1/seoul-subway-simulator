@@ -1685,6 +1685,9 @@ pub fn station_plaque(line: &Line, st: &Platform, dir: f64) -> Option<Panel> {
     if butterfly_stop(line, st) {
         return Some(jichuk_boards::names(&st.stop));
     }
+    if !WEB_LOOK && line.code == "K3" && st.stop.code == "316" {
+        return Some(jichuk_boards::wall_capsule(&st.stop));
+    }
     if suin_sheets::has_sheets(&line.code, &st.stop.code) {
         return Some(suin_sheets::panel(&st.stop));
     }

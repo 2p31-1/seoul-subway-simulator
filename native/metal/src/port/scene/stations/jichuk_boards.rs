@@ -23,10 +23,26 @@ const NAMES: f64 = 3.6;
 
 /// The capsule on both sides of a column (#33871, #55356).
 pub fn capsule(stop: &Stop) -> Panel {
+    rimmed(stop, YELLOW, 0x8a6a1c)
+}
+/// Wondang has the same shape with an orange rim on the tiles under the windows
+/// (#26468, taken when its number was still 317). It gives no neighbours.
+pub fn wall_capsule(stop: &Stop) -> Panel {
+    rimmed(stop, ORANGE, 0xa85428)
+}
+const ORANGE: u32 = 0xe8713a;
+/// On the wall behind the platform at `mid`. The height follows the tiles.
+pub fn on_wall(b: &Batch, labels: &Signs, mid: f64, wall: f64, fence: f64, f: f64, side: f64) {
+    let [w, h] = CAPSULE;
+    let (x, y) = (wall - fence * 0.14, f + 0.98);
+    b.box_(Mat::PAINT, mid, x, y, 0.05, h - 0.04, w - h, ORANGE);
+    b.face(labels.name_for(fence != side), mid, x - fence * 0.032, y, w, h, -fence * HALF, WHITE_PAINT, 0.);
+}
+fn rimmed(stop: &Stop, rim: u32, seam: u32) -> Panel {
     let stop = stop.clone();
     Panel::new(CAPSULE[0], CAPSULE[1], 1024., 268., move |p: &Pen, _, _, _| {
-        pill(p, 0., 0., 1024., 268., 134., hex(YELLOW));
-        pill(p, 22., 22., 980., 224., 112., hex(0x8a6a1c));
+        pill(p, 0., 0., 1024., 268., 134., hex(rim));
+        pill(p, 22., 22., 980., 224., 112., hex(seam));
         pill(p, 26., 26., 972., 216., 108., hex(0xf4f4f1));
         pill(p, 46., 62., 144., 144., 72., hex(0xe8713a));
         text(p, &stop.code, 118., 137., 70., 118., hex(0x4a3a34), 700, false);

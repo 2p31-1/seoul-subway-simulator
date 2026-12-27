@@ -2714,6 +2714,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 && super::stations::gwanggyo::name_panel(b, between_piers(c, st, mid, 2.5, 0.), if fence < 0. { lo } else { hi }, fence, f)
             {
                 // Gwanggyo has its purple panels on the windows.
+            } else if i % 3. == 0. && key == ("K3", "316") && fence != 0. {
+                jichuk_boards::on_wall(b, labels, mid, center + fence * w * 0.5, fence, f, st.side);
             } else if i % 3. == 0. && !uline && !uncheon && !sheets && !wings {
                 let mid = between_piers(c, st, mid, 2.5, 0.);
                 // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
