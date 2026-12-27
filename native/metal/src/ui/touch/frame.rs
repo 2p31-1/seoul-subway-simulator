@@ -939,8 +939,19 @@ impl Build<'_> {
             let own = head > line;
             let now = label(&if own { format!("지금 {now} km/h") } else { format!("지금 {now}/{chosen} km/h") }, t);
             let far = x + now.width + 8.;
-            self.text(now, x, top, WHITE, true);
-            self.text(height, far, top, WHITE, true);
+            let both = Area::new(x, top, now.width + 8. + height.width, now.height);
+            if !own && taken.iter().any(|a| a.meets(both)) {
+                // The lowest screens have no room above the pad: one below the
+                // other beside the speed of the train, away from subtitles.
+                let at = |l: &Label| if self.scene.lefty { x1 - 100. - l.width } else { x0 + 100. };
+                let y = bottom + 10.;
+                let ((a, b), low) = ((at(&now), at(&height)), y + now.height);
+                self.text(now, a, y, WHITE, true);
+                self.text(height, b, low, WHITE, true);
+            } else {
+                self.text(now, x, top, WHITE, true);
+                self.text(height, far, top, WHITE, true);
+            }
             if own {
                 let row = Area::new(x, top + line, place.area.w.min(200.), 44.);
                 let chosen = label(&format!("{chosen} km/h"), Type::new(15., 700.).tabular());

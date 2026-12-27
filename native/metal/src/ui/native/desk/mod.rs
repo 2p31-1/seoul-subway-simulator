@@ -214,6 +214,14 @@ fn shift(area: [f32; 4], all: &[[f32; 4]], share: f32, least: f32, most: f32) ->
     while let Some(next) = near.iter().filter(|a| a[1] < y + h && a[1] + a[3] + GAP > y).map(|a| a[1] + a[3] + GAP).filter(|&to| to <= top + most).reduce(f32::max) {
         y = next;
     }
+    // Without a free place it is the one where the least is covered, which
+    // leaves a button rather than a short note.
+    let covered = |y: f32| near.iter().map(|a| ((x + w).min(a[0] + a[2]) - x.max(a[0])).max(0.) * ((y + h).min(a[1] + a[3]) - y.max(a[1])).max(0.)).sum::<f32>();
+    if covered(y) > 0. {
+        let first = top.max(least);
+        let places = near.iter().flat_map(|a| [a[1] - GAP - h, a[1] + a[3] + GAP]).filter(|&to| to >= first && to <= top + most);
+        y = places.chain([first]).fold(y, |best, to| if covered(to) < covered(best) { to } else { best });
+    }
     if y > top {
         return (y - top).ceil();
     }
