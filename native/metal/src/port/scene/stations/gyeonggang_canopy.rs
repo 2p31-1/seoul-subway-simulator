@@ -8,6 +8,7 @@
 use crate::scene::open_concrete;
 use super::cross_beam::cross_beam;
 use super::express_plaques::{STRIP, strip_wraps};
+use super::yeonsu::yeonsu_over;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
@@ -176,12 +177,14 @@ pub fn gull_canopy(
         let reach = if wide { 1.95 } else { 1.41 };
         let lone = open.map_or(center, |o| center - o.side * 0.75);
         let two = [center - reach, center + reach];
+        // Outside its building the columns of Yeonsu are round (4617, 33748).
+        let square = tone.round == Some(false) && (WEB_LOOK || st.stop.code != "K266" || yeonsu_over(&b.course, st, d));
         for &x in if pair { &two[..] } else { std::slice::from_ref(&lone) } {
             let top = if pair || open.is_some() { at(x) - 0.16 } else { valley - 0.28 };
             if !stairs {
-                b.upright(d, x, if tone.round == Some(false) { 0.22 } else { 0.165 }, f);
+                b.upright(d, x, if square { 0.22 } else { 0.165 }, f);
             }
-            if tone.round == Some(false) {
+            if square {
                 b.box_(Mat::PAINT, d, x, (f + top) / 2., 0.44, top - f, 0.44, post);
                 b.box_(Mat::STEEL, d, x, f + plinth / 2., 0.48, plinth, 0.48, 0x8f8d8a);
             } else {

@@ -77,7 +77,7 @@ use super::stations::sindun::{sindun, sindun_hall, sindun_roof};
 use super::stations::suin::{SuinRoof, suin_roof, suin_station};
 use super::stations::goldline;
 use super::stations::ground_houses::{Gate, footbridge, ground_gate, ground_house, terminal_gate, terminal_room};
-use super::stations::suin_hall::{suin_hall, suin_halls, suin_slab};
+use super::stations::suin_hall::{darwol_beams, darwol_roof, darwol_row, suin_hall, suin_halls, suin_slab};
 use super::stations::hannam::{HANNAM_HANGER, HANNAM_INSET, hannam_shed, hannam_station};
 use super::stations::houses::station_houses;
 use super::stations::sinchon::{SINCHON_CEILING, sinchon_hall, sinchon_station};
@@ -1832,6 +1832,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             }
         } else if wings {
             butterfly_roof(b, a, z, center, span, survey.ceiling.unwrap_or(0x416459), survey.beam.unwrap_or(0x978873));
+        } else if darwol && !WEB_LOOK {
+            let edges = [center - span / 2., center + span / 2.];
+            let (sheet, steel) = (survey.ceiling.unwrap_or(0x7a746f), survey.beam.unwrap_or(0xbdb7b1));
+            darwol_roof(b, a, z, darwol_row(left, right, fence), edges, roof, sheet, steel, fascia);
         } else if vault {
             vault_roof(b, a, z, center, span, roof, survey.beam.unwrap_or(0x579681), fascia);
         } else if bow || web {
@@ -2043,7 +2047,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             }
         }
         let h = if let Some(dome) = &dome {
-            dome.at(center) - 0.34
+            dome.over(center, w / 2. - 1.08) - 0.34
         } else if let Some(gull) = &gull {
             gull.at(center + w * 0.36, center, w / 2.) - 0.16
         } else if sinchon {
@@ -2117,7 +2121,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     }
                 }
             }
-            if arch || dome.is_some() || gull.is_some() || wings || vault || bow || web || cheonmasan {
+            if arch || dome.is_some() || gull.is_some() || wings || vault || bow || web || cheonmasan || darwol && !WEB_LOOK {
                 continue;
             }
             let gutter = center + s * (span / 2. - 0.09);
@@ -2194,7 +2198,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             let (croft, off) = (undercroft(c, st), js::abs(d - access));
             let clear = high == 36. && js::abs(d - st.d) < high || off > 6.1 && croft > 0. && off < croft + 0.3;
             if !coffers && !lobby && !cheonmasan && !hannam && own.is_none() && !light && !bosan && dome.is_none() && gull.is_none() && cover.is_none() && !wings && !bow && !web && !clear && (noryangjin || below_concourse(st) || js::abs(d - access) > 5.95) && !(gwanggyo && d > hall + 6.81) {
-                if exposed {
+                if darwol && !WEB_LOOK {
+                    let edges = [center - span / 2., center + span / 2.];
+                    darwol_beams(b, d, darwol_row(left, right, fence), edges, h, survey.beam.unwrap_or(0xbdb7b1));
+                } else if exposed {
                     for s in [-1., 1.] {
                         // Two H beams rise to the post and carry the purlins.
                         let x = center + s * span / 4.;
@@ -2296,6 +2303,12 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             let xs: &[f64] = if clear || gwanggyo && !stair_bay || drums || coffers || light || fitted || uline || dome.is_some() || gull.is_some() || bosan || galmae || cheonmasan || bare || lobby && stair_bay {
                 // Nothing stands beside the escalators of Cheongnyangni (42002, 42003).
                 &[]
+            } else if darwol && !WEB_LOOK {
+                // One row all along, also beside the escalators (24745, 25053).
+                &[darwol_row(left, right, fence)]
+            } else if lobby && !WEB_LOOK && matches!((&*c.line.code, &*st.stop.code), ("Kd", "K209") | ("Kf", "K117")) {
+                // One row nearer to the trains of the Gyeongchun Line (362, 7441, 7442, 2103).
+                &[center + side * w / 4. * if c.line.code == "Kd" { 1. } else { -1. }]
             } else if let (false, Some(row @ (Posts::Edge | Posts::Wall))) = (stair_bay, posts) {
                 &[center + side * (w / 2. - 1.72) * (if row == Posts::Wall { 1. } else { -1. })]
             } else if stair_bay && stairs_back(st) {
@@ -2596,8 +2609,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             // The waiting rooms of `canopies` take the bays of a booth.
             let roomed_bay = own.as_ref().is_some_and(|own| own.booth.is_some()) && (i == 5. || i == bays - 6.);
             if !vended && !roomed_bay && !super::stations::kf_chuncheon::vends(&c.line.code, &st.stop.code, fence) && i % 6. == 5. && js::abs(mid - access) > 13. {
-                // Before the columns at the walls of Soraepogu, between the legs of Gojan.
-                let inset = if &*st.stop.code == "K261" { 0.86 } else { 0.75 };
+                // Behind the columns of Soraepogu, between the legs of Gojan.
+                let inset = if WEB_LOOK && &*st.stop.code == "K261" { 0.86 } else { 0.75 };
                 let (x, way) = if fence != 0. { (center + fence * (w / 2. - inset), -fence) } else { (center, front) };
                 let at = cover.map_or(mid, |shed| shed.between_legs([a, z], mid));
                 vended = fittings::machine_row_along(b, &st.stop.code, at, x, way, f, count);

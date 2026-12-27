@@ -69,6 +69,8 @@ pub fn belts(c: &Course, st: &Platform) -> Option<Belts> {
             "K261" => Hood::Rails,
             "K262" => Hood::Wall(0xdcdcd8),
             "K263" => Hood::Wall(0xa9aaa8),
+            // Green glass (#24745, #25053).
+            "K259" => Hood::None,
             _ => return None,
         };
         return Some(Belts { lane: 0.6, half: 1.2, hood });
@@ -133,7 +135,7 @@ pub fn outward(c: &Course, st: &Platform, right: bool) -> f64 {
     }
 }
 
-/// On the raised platforms of Incheon Line 2 and at three stops of Line 1 the way down lies by the windows, with one broad
+/// On the raised platforms of Incheon Line 2, at Darwol and at three stops of Line 1 the way down lies by the windows, with one broad
 /// passage beside the doors. From the outer edge of the platform to the middle of the opening.
 pub fn by_windows(c: &Course, st: &Platform) -> Option<f64> {
     if !WEB_LOOK && c.line.code.starts_with("K1") {
@@ -144,6 +146,10 @@ pub fn by_windows(c: &Course, st: &Platform) -> Option<f64> {
             "108" => Some(1.6),
             _ => None,
         };
+    }
+    if !WEB_LOOK && c.line.code == "Kd" && st.stop.code == "K259" {
+        // Between the row of columns and the wall (#24745, #25053).
+        return Some(1.95);
     }
     if WEB_LOOK || c.line.code != "Kb" {
         return None;
@@ -343,7 +349,7 @@ mod tests {
     #[test]
     fn openings_leave_a_passage_beside_the_doors() {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
-        for (line, code) in [("Ke", "A06"), ("Ke", "A07"), ("Ke", "A08"), ("Kf", "P122"), ("Kf", "P125"), ("Kf", "P130"), ("Kf", "P132"), ("Kd", "K261"), ("Kd", "K262"), ("Kd", "K263"), ("Kb", "I201"), ("Kb", "I202"), ("Kb", "I208"), ("K1", "100-1"), ("K1", "147"), ("K1", "156"), ("K1S", "P156"), ("K1S", "P172"), ("K1S", "P173"), ("K1S", "P176")] {
+        for (line, code) in [("Ke", "A06"), ("Ke", "A07"), ("Ke", "A08"), ("Kf", "P122"), ("Kf", "P125"), ("Kf", "P130"), ("Kf", "P132"), ("Kd", "K261"), ("Kd", "K262"), ("Kd", "K263"), ("Kd", "K259"), ("Kb", "I201"), ("Kb", "I202"), ("Kb", "I208"), ("K1", "100-1"), ("K1", "147"), ("K1", "156"), ("K1S", "P156"), ("K1S", "P172"), ("K1S", "P173"), ("K1S", "P176")] {
             let mut seen: Vec<[f64; 2]> = vec![];
             for dir in [1.0_f64, -1.0_f64] {
                 let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
@@ -353,7 +359,7 @@ mod tests {
                 // The other lines have platforms of other shapes.
                 if line != "Ke" {
                     let Belts { half, .. } = belts(&c, st).unwrap_or_else(|| panic!("{code} {dir}"));
-                    if line.starts_with("K1") {
+                    if line.starts_with("K1") || code == "K259" {
                         let wide = st.width.unwrap() / 2.0_f64;
                         for right in [false, true] {
                             let aside = outward(&c, st, right);
