@@ -15,11 +15,12 @@ use crate::material::WEB_LOOK;
 const WIDEST: f64 = 6.;
 /// 양평과 용문의 낮은 섬이 놓인 틈. 섬은 이 자갈 위에 서고, 섬이 끝난 곳에서는 자갈이 보인다.
 const LOW_ISLAND: f64 = 13.;
-/// 낮은 섬의 끝에서 전철 승강장의 끝까지보다 길다.
-const BEYOND: f64 = 120.;
-/// 선로의 자갈 자락(1.93 m, -0.414 m) 밑으로 들어가는 자리와 높이.
+/// 낮은 섬의 끝에서 전철 승강장의 끝까지보다 길다(양평 약 140 m).
+const BEYOND: f64 = 160.;
+/// 선로의 자갈 자락(1.67 m에서 -0.343 m, 1.93 m에서 -0.414 m) 밑으로 들어가는 자리와 높이. 역의 바닥이
+/// -0.41 m에 깔리므로 그보다 높아야 보인다.
 const UNDER: f64 = 1.8;
-const TOP: f64 = -0.425;
+const TOP: f64 = -0.39;
 
 /// `d`에 있는 선로의 자리와 높이.
 pub(super) fn roads(c: &Course, others: &[Neighbour], d: f64) -> Vec<[f64; 2]> {
@@ -104,7 +105,7 @@ mod tests {
         for c in db.trunk("Kc") {
             for name in ["양평", "용문"] {
                 let st = c.stations.iter().find(|s| s.stop.name == name).unwrap();
-                for u in [-90., 0., 90.] {
+                for u in [-95., 0., 95.] {
                     let d = st.d + u;
                     let list = roads(&c, &[], d);
                     let wide = open_pairs(&c, d - 4., d + 4., &[]).into_iter().filter(|[i, j]| list[*j][0] - list[*i][0] > WIDEST).count();
