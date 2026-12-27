@@ -385,7 +385,10 @@ impl Builder<'_> {
         for (i, node) in [0., length].into_iter().enumerate() {
             let (near, tip) = (at(node, 0., 0.), at(laps[i], 0., 0.));
             let under = way.filter(|_| !raised && !boxed).and_then(|w| meets.beside(w, [tip.x, tip.z], near.y));
-            let Some(y) = under.filter(|y| tip.y - y > 0.012) else { continue };
+            // 건널목에서는 겹친 끝을 이웃의 도로면 밑으로 숨긴다. 레일의 머리가 포장 위로 4 cm만 나와 있어, 뻗은 끝이
+            // 조금만 솟아도 레일을 덮는다(문산의 통일로).
+            let hidden = if railway.is_some() { 0.05 } else { 0. };
+            let Some(y) = under.map(|y| y - hidden).filter(|y| tip.y - y > 0.012) else { continue };
             laps[i] = node;
             let ends = [v3(near.x, near.y - LAID, near.z), v3(tip.x, y - LAID, tip.z)];
             let along = *ends[1].clone().sub(ends[0]).normalize();
