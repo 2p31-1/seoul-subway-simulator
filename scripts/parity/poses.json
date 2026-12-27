@@ -9770,6 +9770,9 @@
 {"id": "edge-ka-gyeyang-u", "route": "Ka", "dir": -1, "station": "계양", "view": "free", "spot": [6.9, 2.6, 2.6], "yaw": -90, "pitch": -45, "fov": 62, "doors": true, "time": "12:00", "tags": ["station"], "note": "셈한 값, 그려 보지 않음. 상행 열차와 승강장 끝 사이. 간격을 4.1 m로 받치며 상행 선로와 승강장이 함께 옮겨 감. 전체 모습은 signals-gyeyang-end"},
 {"id": "leads-pyeongnae-cab", "route": "Kf", "station": "평내호평", "offset": -950, "view": "front", "pitch": -4, "tags": ["yards"], "note": "평내 기지로 드는 두 선로의 다리. 본선 양옆"},
 {"id": "leads-pyeongnae-air", "route": "Kf", "station": "평내호평", "offset": -800, "view": "free", "spot": [0, 1, 45], "pitch": -30, "tags": ["yards"], "note": "평내 기지 인입선의 다리와 기둥을 위에서"},
-{"id": "leads-pyeongnae-loop-air", "route": "Kf", "station": "평내호평", "offset": -420, "view": "free", "spot": [0, 1, 30], "pitch": -30, "tags": ["yards"], "note": "인입선이 역의 대피선과 만나는 분기기"}
+{"id": "leads-pyeongnae-loop-air", "route": "Kf", "station": "평내호평", "offset": -420, "view": "free", "spot": [0, 1, 30], "pitch": -30, "tags": ["yards"], "note": "인입선이 역의 대피선과 만나는 분기기"},
+{"id": "leads-gangmae-air", "route": "Kc", "dir": 1, "station": "강매", "offset": 1500, "view": "free", "world": [-10330, 52, -4540, -10440, 20, -4665], "fov": 60, "tags": ["yards"], "note": "셈한 값, 그려 보지 않음. 고양기지 인입선 둘이 본선들의 위를 넘는 곳"},
+{"id": "leads-gangmae-cab", "route": "Kc", "dir": 1, "station": "강매", "offset": 1420, "view": "cab", "tags": ["yards"], "note": "고양기지 인입선의 상판 밑으로 드는 운전실, 경의중앙선 하행"},
+{"id": "leads-gangmae-kcs-cab", "route": "KcS", "dir": 1, "station": "강매", "offset": 1420, "view": "cab", "tags": ["yards"], "note": "고양기지 인입선의 상판 밑으로 드는 운전실, 서울역 계통 하행"}
 ]
 }

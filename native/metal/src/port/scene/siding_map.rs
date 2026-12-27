@@ -1,6 +1,6 @@
 //! 지도의 측선 가운데 `seoul-yards.bin`의 토막이 담지 못한 것: 다리, 막힌 끝, 전차선이 없는 선로.
 //! `scripts/seoul/sidings.py`가 OpenStreetMap에서 뽑는다. Map data © OpenStreetMap contributors, ODbL.
-use super::siding_leads::{around, is_lead};
+use super::siding_leads::{around, crossing, is_lead};
 use crate::js;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -202,6 +202,24 @@ impl Bridges {
     pub fn long(&self, way: usize) -> bool {
         self.length(way) > LONGEST
     }
+    /// 본선들의 위를 넘는 다리이면 넘는 동안의 거리.
+    pub fn crossing(&self, way: usize) -> Option<[f64; 2]> {
+        crossing(self.line(way)[0])
+    }
+    /// 본선들의 위를 넘는 동안 약 3 m마다 놓은 점.
+    pub fn over(&self, way: usize) -> Vec<P2> {
+        let Some([from, to]) = self.crossing(way) else { return vec![] };
+        let (mut s, mut out) = (0., vec![]);
+        for w in self.line(way).windows(2) {
+            let ([x, z], [u, v]) = (w[0], w[1]);
+            let length = far(w[0], w[1]);
+            let n = js::ceil(length / 3.);
+            let at = (0..n as i32).map(|k| f64::from(k) / n).filter(|t| (from..=to).contains(&(s + t * length)));
+            out.extend(at.map(|t| [x + (u - x) * t, z + (v - z) * t]));
+            s += length;
+        }
+        out
+    }
     /// 다리마다 양 끝의 높이. `ground`는 마디에 닿는 선로의 높이이고, 다리 위의 분기기는 이어진 다리들의
     /// 거리에 따라 그 사이를 잇는다. 한쪽 끝이 어디에도 닿지 않는 다리는 없다.
     pub fn levels(&self, ground: impl Fn(P2) -> Option<f64>) -> Vec<Option<[f64; 2]>> {
@@ -265,6 +283,15 @@ pub fn on_lead(x: f64, z: f64, room: f64) -> bool {
     let mut near = (a..=u).flat_map(|i| (b..=v).flat_map(move |j| spans((i, j)))).filter(|s| bridges(s.group).long(s.way));
     near.any(|s| off(s.row, x, z) < room)
 }
+/// 본선들의 위를 넘는 인입선의 가운데까지 거리. `room`보다 멀면 없다. 그 밑의 전선과 전주가 비킬 자리다.
+pub fn over_mains(x: f64, z: f64, room: f64) -> Option<f64> {
+    if !around(x, z, room) {
+        return None;
+    }
+    let decks = MAP.bridges.iter().flat_map(|g| (0..g.ways.len()).map(move |w| g.over(w)));
+    let near = decks.flat_map(|line| line.windows(2).map(|w| off([w[0][0], w[0][1], w[1][0], w[1][1]], x, z)).collect::<Vec<_>>());
+    near.reduce(js::min).filter(|q| *q < room)
+}
 fn off([a, b, u, v]: [f64; 4], x: f64, z: f64) -> f64 {
     let (dx, dz) = (u - a, v - b);
     let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / js::or(dx * dx + dz * dz, 1.)));
@@ -306,11 +333,11 @@ mod tests {
         assert_eq!((&spans[0].0[..2], &spans[2].0[2..], &spans[3].0[2..]), (&line[0][..], &line[1][..], &line[2][..]));
         assert!(spans[0].1[0] == 0. && (spans[3].1[1] - 1.).abs() < 1e-12);
     }
-    /// 평내의 여섯, 용문의 둘, 부발의 둘. 그 밑에는 나무를 심지 않는다.
+    /// 평내의 여섯, 용문의 둘, 부발의 둘, 강매의 둘. 그 밑에는 나무를 심지 않는다.
     #[test]
     fn the_leads_of_the_depots_are_bridges() {
         let count = MAP.bridges.iter().map(|g| (0..g.ways.len()).filter(|w| g.long(*w)).count()).sum::<usize>();
-        assert_eq!(count, 10);
+        assert_eq!(count, 12);
         for (g, group) in MAP.bridges.iter().enumerate().filter(|(_, g)| g.lead()) {
             for w in (0..group.ways.len()).filter(|w| group.long(*w)) {
                 let [x, z] = group.line(w)[0];
@@ -318,6 +345,17 @@ mod tests {
             }
         }
         assert!(!on_lead(22700., -9400., 3.));
+    }
+    /// 강매의 인입선은 지도의 두 본선이 지나는 자리를 모두 위로 넘는다.
+    #[test]
+    fn the_leads_of_goyang_pass_over_the_mains() {
+        let over: Vec<_> = MAP.bridges.iter().flat_map(|g| (0..g.ways.len()).filter_map(|w| Some((g.length(w), g.crossing(w)?)))).collect();
+        assert_eq!(over.len(), 2);
+        assert!(over.iter().all(|(long, [from, to])| from < to && to < long));
+        for [x, z] in [[-10392., -4666.], [-10410., -4668.], [-10463., -4674.], [-10490., -4678.], [-10397., -4632.], [-10357., -4621.]] {
+            assert!(over_mains(x, z, 14.).is_some_and(|q| q < 1.), "{x} {z}");
+        }
+        assert_eq!(over_mains(-10600., -4709., 14.), None);
     }
     #[test]
     fn the_map_has_its_ends_bridges_and_bare_tracks() {

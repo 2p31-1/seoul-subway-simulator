@@ -1320,9 +1320,9 @@ fn not_in_photos(x: f64, z: f64) -> bool {
 
 /// 측선의 가운데에서 그 전주까지의 거리, 먼저 고를 것부터.
 const SHOULDERS: [f64; 4] = [2.32, -2.32, 2., -2.];
-/// 다리의 무리마다, 다리들의 양 끝 높이.
+/// 다리의 무리마다, 다리들의 양 끝 높이와 본선을 넘는 동안의 높이.
 #[derive(Default)]
-struct BridgeLevels(Mutex<HashMap<usize, Arc<Vec<Option<[f64; 2]>>>>>);
+struct BridgeLevels(Mutex<HashMap<usize, Arc<Vec<Option<[f64; 2]>>>>>, Mutex<HashMap<(usize, usize), Option<f64>>>);
 impl SeoulLand {
     pub fn new(course: &Arc<Course>, data: &Arc<LandData>, envelope: &Arc<Clearance>) -> Arc<Self> {
         let c = &**course;
@@ -1923,12 +1923,20 @@ impl SeoulLand {
         });
         let [first, last] = levels[span.way]?;
         let long = group.length(span.way);
+        // 본선들을 넘는 다리는 그 본선들을 그리는 장면에만 놓는다.
+        let over = match group.crossing(span.way) {
+            Some(stretch) => Some((stretch, self.crest(span)?)),
+            None => None,
+        };
         if long < 0.4 || js::abs(last - first) > 0.4 + 0.03 * long {
             return None;
         }
         let row = span.row;
         let [x, z, u, v] = row;
         let [y, h] = [(x, z, span.part[0]), (u, v, span.part[1])].map(|(x, z, t)| {
+            if let Some((stretch, crest)) = over {
+                return siding_leads::climb(t * long, long, stretch, [first, last], crest) - 0.593;
+            }
             let rail = mix(first, last, t);
             let rail = if lead { siding_leads::level(rail, self.envelope.adjacent(x, z), js::min(t, 1. - t) * long) } else { rail };
             rail - 0.593
@@ -1939,8 +1947,22 @@ impl SeoulLand {
         // 인입선은 본선의 상판에 붙어 달리므로, 열차에 닿을 만큼 가까운 토막과 대피선이 대신하는 토막만 뺀다.
         let own = || self.envelope.on_track((x + u) / 2., (z + v) / 2., siding_leads::SAME) || loop_row(&self.course, row);
         let fouls = if lead { own() } else { beside && self.fouls(row) };
-        let taken = drawn || fouls || neighbour_mapped(&self.course, row) || parted_mapped(&self.course, row);
+        // 위를 넘는 토막은 밑의 본선과 같은 자리에 있어도 다른 선로다.
+        let above = over.is_some() && near.distance < 60. && y + 0.593 - near.height > 5.;
+        let taken = drawn || !above && (fouls || neighbour_mapped(&self.course, row) || parted_mapped(&self.course, row));
         (js::hypot(&[u - x, v - z]) > 0.1 && !taken).then_some(SideTrack { x, z, u, v, y, h })
+    }
+    /// 본선들을 넘는 인입선의 높이. 그 본선들을 이 장면이 그리지 않으면 없다.
+    fn crest(&self, span: &SidingSpan) -> Option<f64> {
+        let seen = self.course.memo.peek(BridgeLevels::default);
+        let key = (span.group, span.way);
+        if let Some(known) = seen.1.lock().unwrap().get(&key) {
+            return *known;
+        }
+        let below = super::siding_map::bridges(span.group).over(span.way).into_iter().map(|[x, z]| self.envelope.adjacent(x, z));
+        let crest = below.filter(|p| p.distance < 2.5).map(|p| p.height).reduce(js::max).map(|rail| rail + siding_leads::RISE);
+        seen.1.lock().unwrap().insert(key, crest);
+        crest
     }
     /// 지도의 조각이나 다리의 토막이 그려진 모습.
     fn piece(&self, row: [f64; 4]) -> Option<Piece> {

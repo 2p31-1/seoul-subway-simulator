@@ -1,7 +1,7 @@
 //! 본선 옆을 길게 달리는 기지 인입선의 다리. 짧은 다리(`siding_map`)와 달리 250 m가 넘어 그리지 않았고, 평내에서는
 //! 구내로 드는 두 선로가 저마다 1.27 km 비어 있었다. 역의 대피선은 장면이 따로 그리므로, 지도에서 두 끝이 땅 위의
-//! 측선에 닿는데 그 표에는 없는 곳만 여기 적는다. 강매의 고양기지 인입선은 본선을 넘는 높이를 몰라 뺐다.
-//! 본선에서 먼 곳의 높이와 기둥의 치수, 간격은 추정이다.
+//! 측선에 닿는데 그 표에는 없는 곳만 여기 적는다. 강매의 고양기지 인입선 둘은 본선들의 위를 넘는다(OSM layer 1, 본선은 0).
+//! 넘는 높이, 본선에서 먼 곳의 높이, 기둥의 치수와 간격은 추정이다.
 use super::clearance::Adjacent;
 use super::geometry::Batch;
 use crate::geom::{Geometry, Matrix4, Quaternion, v3};
@@ -11,8 +11,14 @@ use crate::material::Mat;
 use std::sync::Arc;
 
 type P2 = [f64; 2];
-/// 인입선의 다리가 드는 네모(x, z부터 x, z까지): 평내, 용문, 부발.
-const LEADS: [[f64; 4]; 3] = [[22400., -9710., 23695., -9560.], [55500., 8850., 55760., 9000.], [47080., 33870., 47195., 34155.]];
+/// 인입선의 다리가 드는 네모(x, z부터 x, z까지): 평내, 용문, 부발, 강매.
+const LEADS: [[f64; 4]; 4] =
+    [[22400., -9710., 23695., -9560.], [55500., 8850., 55760., 9000.], [47080., 33870., 47195., 34155.], [-10712., -4778., -10008., -4462.]];
+/// 본선들의 위를 넘는 다리의 첫 점과, 넘는 동안의 거리(첫 점에서 잰 m). 지도에서 만나는 자리의 앞뒤로 8 m를 더했다.
+/// 고양기지 인입선 407864117은 본선 넷, 405845149는 북쪽의 둘을 넘는다.
+const OVER: [(P2, [f64; 2]); 2] = [([-10010.9, -4464.7], [439., 555.]), ([-10709.2, -4770.4], [337., 396.])];
+/// 넘는 다리의 레일이 본선의 레일보다 높은 만큼. 강매 남쪽의 고가(`map::east`)와 같은 값이다.
+pub const RISE: f64 = 7.2;
 /// 본선의 상판과 나란히 붙어, 본선과 같은 높이로 달리는 거리.
 pub const BESIDE: f64 = 14.;
 /// 이보다 가까우면 본선과 같은 선로다. 평내의 인입선은 본선에서 5 m 남짓 떨어져 있다.
@@ -36,6 +42,32 @@ pub fn around(x: f64, z: f64, room: f64) -> bool {
 pub fn level(rail: f64, near: Adjacent, inside: f64) -> f64 {
     let close = 1. - smoothstep(BESIDE, BESIDE + 10., near.distance);
     mix(rail, near.height, close * smoothstep(0., 60., inside))
+}
+/// 첫 점이 `first`인 다리가 본선들을 넘는 동안의 거리.
+pub fn crossing(first: P2) -> Option<[f64; 2]> {
+    OVER.iter().find(|(p, _)| js::hypot(&[p[0] - first[0], p[1] - first[1]]) < 1.).map(|(_, s)| *s)
+}
+/// 본선을 넘는 다리의 높이. `at`은 첫 점에서 잰 거리, `crest`는 넘는 동안의 높이다. 두 끝까지 한 기울기로 내려오고,
+/// 기울기가 바뀌는 자리는 그 길이의 1/8에 걸쳐 휜다.
+pub fn climb(at: f64, long: f64, [from, to]: [f64; 2], [first, last]: [f64; 2], crest: f64) -> f64 {
+    const BEND: f64 = 1. / 8.;
+    let ease = |t: f64| {
+        let steep = 1. / (1. - BEND);
+        if t < BEND {
+            steep * t * t / (2. * BEND)
+        } else if t > 1. - BEND {
+            1. - steep * (1. - t) * (1. - t) / (2. * BEND)
+        } else {
+            steep * (t - BEND / 2.)
+        }
+    };
+    if at < from {
+        mix(first, crest, ease(at / from))
+    } else if at > to {
+        mix(last, crest, ease((long - at) / (long - to)))
+    } else {
+        crest
+    }
 }
 /// 다리의 길이에 대한 몫이 `part`인 토막의 뒤쪽 끝에 기둥이 서는가. 다리의 두 끝에는 서지 않는다.
 pub fn stands(length: f64, [from, to]: [f64; 2]) -> bool {
@@ -83,7 +115,24 @@ mod tests {
     #[test]
     fn only_bridges_inside_a_yard_are_leads() {
         assert!(is_lead([[22407., -9614.], [23002., -9658.]]));
-        // 강매의 다리와, 평내에서 밖으로 나가는 다리.
-        assert!(!is_lead([[-10011., -4465.], [-10707., -4775.]]) && !is_lead([[22407., -9614.], [23900., -9700.]]));
+        assert!(is_lead([[-10010.9, -4464.7], [-10706.6, -4774.8]]));
+        // 평내에서 밖으로 나가는 다리.
+        assert!(!is_lead([[22407., -9614.], [23900., -9700.]]));
+    }
+    /// 넘는 동안은 높이가 같고, 두 끝에서는 닿는 선로의 높이이며, 전동차가 오르지 못할 만큼 급하지 않다.
+    #[test]
+    fn a_lead_over_the_mains_climbs_gently() {
+        for (long, over) in [(786.3, OVER[0].1), (657.6, OVER[1].1)] {
+            let y = |at: f64| climb(at, long, over, [14., 15.], 21.2);
+            assert!((y(0.) - 14.).abs() < 1e-9 && (y(long) - 15.).abs() < 1e-9);
+            assert!(over.iter().all(|s| y(*s) == 21.2));
+            let mut last = 0.;
+            for k in 0..long as i32 {
+                let slope = y(f64::from(k) + 1.) - y(f64::from(k));
+                assert!(slope.abs() < 0.036, "{k} m: {slope}");
+                assert!(k == 0 || js::abs(slope - last) < 0.0015, "{k} m에서 꺾임");
+                last = slope;
+            }
+        }
     }
 }
