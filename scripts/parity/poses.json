@@ -9105,9 +9105,9 @@
 {"id": "ocheck-k1-117", "route": "K1", "dir": 1, "station": "117", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 5, "fov": 72, "tags": ["ocheck"], "note": "녹천 지붕: 26746, 37156"},
 {"id": "ocheck-k1-117-r", "route": "K1", "dir": -1, "station": "117", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 5, "fov": 72, "tags": ["ocheck"], "note": "녹천 지붕: 26746, 37156"},
 {"id": "ocheck-k1-117-hall", "route": "K1", "dir": 1, "station": "117", "view": "free", "spot": [60, 2.98, 2.75], "yaw": 8, "pitch": 5, "fov": 72, "tags": ["ocheck"], "note": "녹천 지붕: 26746, 37156"},
-{"id": "ocheck-k1g-gwangmyeong-hall", "route": "K1G", "dir": 1, "station": "광명", "view": "free", "spot": [-20, 8.6, 2.2], "yaw": 0, "pitch": 2, "fov": 70, "tags": ["ocheck"], "note": "광명 낮은 바닥: 18856, 4789"},
-{"id": "ocheck-k1g-gwangmyeong-walk", "route": "K1G", "dir": 1, "station": "광명", "view": "free", "spot": [22, 3.2, 2.75], "yaw": 0, "pitch": 2, "fov": 70, "tags": ["ocheck"], "note": "광명 선로 쪽 통로: 28593, 30654"},
-{"id": "ocheck-k1g-gwangmyeong-stairs", "route": "K1G", "dir": 1, "station": "광명", "view": "free", "spot": [112, 3, 2.75], "yaw": 4, "pitch": 6, "fov": 70, "tags": ["ocheck"], "note": "광명 계단과 에스컬레이터: 28593"},
-{"id": "ocheck-k1g-gwangmyeong-hall-r", "route": "K1G", "dir": -1, "station": "광명", "view": "free", "spot": [-20, 8.6, 2.2], "yaw": 0, "pitch": 2, "fov": 70, "tags": ["ocheck"], "note": "광명 6번 쪽 낮은 바닥: 26505"}
+{"id": "ocheck-k1g-gwangmyeong-hall", "route": "K1G", "dir": 1, "station": "광명", "view": "free", "spot": [-22, -8.6, 2.2], "yaw": 0, "pitch": 2, "fov": 70, "tags": ["ocheck"], "note": "광명 낮은 바닥: 18856, 4789"},
+{"id": "ocheck-k1g-gwangmyeong-walk", "route": "K1G", "dir": 1, "station": "광명", "view": "free", "spot": [22, -3.2, 2.75], "yaw": 0, "pitch": 2, "fov": 70, "tags": ["ocheck"], "note": "광명 선로 쪽 통로: 28593, 30654"},
+{"id": "ocheck-k1g-gwangmyeong-stairs", "route": "K1G", "dir": 1, "station": "광명", "view": "free", "spot": [26, -6.6, 2.2], "yaw": 4, "pitch": 6, "fov": 70, "tags": ["ocheck"], "note": "광명 계단과 에스컬레이터: 28593"},
+{"id": "ocheck-k1g-gwangmyeong-hall-r", "route": "K1G", "dir": -1, "station": "광명", "view": "free", "spot": [-22, -8.6, 2.2], "yaw": 0, "pitch": 2, "fov": 70, "tags": ["ocheck"], "note": "광명 6번 쪽 낮은 바닥: 26505"}
 ]
 }
