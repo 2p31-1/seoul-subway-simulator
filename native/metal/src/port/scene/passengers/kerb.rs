@@ -19,10 +19,8 @@ const ASIDE: f64 = 1.03;
 /// The least room between them and the edge, and between them and the opening of a stair.
 const TIGHT: f64 = 0.45;
 const RAIL: f64 = 0.3;
-
-/// Where the Seoul expresses call at a face of their own beside the main line.
-/// Not all of them do, but people wait there while one goes past.
-const SEOUL_CALLS: [&str; 1] = ["139"];
+/// From the last tread to the end of the opening, with a metre to spare.
+const LANDING: f64 = 3.6;
 
 pub struct Kerb {
     train: Arc<Course>,
@@ -45,8 +43,8 @@ impl Kerb {
         let local = stand.as_ref().filter(|s| s.guest).and_then(|s| s.local());
         let past = stand.is_some_and(|s| s.passes(train, st)) || !calls(train, st);
         let own = |past| Self { train: train.clone(), stop: st.index, course: train.clone(), st: st.clone(), past, local: false };
-        if !past || SEOUL_CALLS.contains(&&*st.stop.code) {
-            return Some(own(past));
+        if !past {
+            return Some(own(false));
         }
         // The expresses to Dongincheon have faces of their own, often nearer to
         // the train that goes past than those of the local trains.
@@ -99,7 +97,9 @@ impl Kerb {
         // Beside the opening of a stair there is less room.
         let mut back = BACK;
         for e in exits.iter().filter(|e| !self.local && e.steps > 0. && e.x * sign > 0.) {
-            let (a, z) = (e.d.min(e.end_d) - 1., e.d.max(e.end_d) + 1.);
+            // The opening goes on over the foot of the stairs.
+            let on = if e.end_d < e.d { -LANDING } else { LANDING };
+            let (a, z) = ((e.d - 1.).min(e.end_d + on), (e.d + 1.).max(e.end_d + on));
             let near = e.x.abs() - e.width / 2. - st.edge;
             if (a..z).contains(&at) && near < BACK + RAIL && near + e.width > BACK - RAIL {
                 back = back.min(near - RAIL);

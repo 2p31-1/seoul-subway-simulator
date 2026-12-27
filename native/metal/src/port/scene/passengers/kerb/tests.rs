@@ -9,6 +9,7 @@ use crate::model::{Model, Shape};
 use crate::scene::concourse::station_hall;
 use crate::scene::platform_access::platform_exits;
 use crate::scene::station::Station;
+use crate::scene::way::{gap_at, siding_at};
 use crate::seoul::guro_profile::guro_local;
 use crate::seoul::map::l1::{road_kind, south_turn};
 use crate::seoul::network::{Database, departure, seoul_network};
@@ -135,7 +136,12 @@ fn everybody_who_waits_has_the_platform_under_their_feet() {
             let c = Arc::new(Course::new(&plan.line, job.dir, &tracks));
             let kit = Surfaces::open();
             kit.set("Seoul foliage", Material::standard());
-            for st in &c.stations {
+            // 그 열차가 달리는 구간만 본다.
+            let run = job.booking.as_ref().map(|b| {
+                let ends = [&b.run.calls[0], b.run.calls.last().unwrap()].map(|c| c.station as usize - shift);
+                ends[0].min(ends[1])..=ends[0].max(ends[1])
+            });
+            for st in c.stations.iter().filter(|st| run.as_ref().is_none_or(|run| run.contains(&st.i))) {
                 let Some(kerb) = Kerb::new(&c, st) else {
                     empty.fetch_add(1, Ordering::Relaxed);
                     continue;
@@ -184,6 +190,15 @@ fn everybody_who_waits_has_the_platform_under_their_feet() {
                         exits.iter().map(|e| [e.d - st.d, e.end_d - st.d, e.x, e.width].map(|v| (v * 100.).round() / 100.)).collect::<Vec<_>>()
                     );
                     println!("{told}");
+                    // 역 가운데를 가로질러 승강장 높이의 바닥이 있는 범위와, 모형의 선로에서 본 이 열차의 자리.
+                    let level = t.floor - 0.026;
+                    let across: Vec<f64> = (-90..=90).map(|k| f64::from(k) * 0.5).collect();
+                    let line: Vec<V3> = across.iter().map(|x| c.place(st.d + 9.3, *x, level)).map(|p| [p.x, p.y, p.z]).collect();
+                    let floor = floors(&station.model, &line);
+                    let on: Vec<f64> = across.iter().zip(floor).filter(|(_, y)| y.is_some_and(|y| y.abs() < NEAR)).map(|(x, _)| *x).collect();
+                    let spans: Vec<[f64; 2]> = on.chunk_by(|a, b| b - a < 0.6).map(|s| [s[0], s[s.len() - 1]]).collect();
+                    let home = on_map(&c, st).map(|s| (s.home.clone(), s.home.road(&c, st.d), s.aside, s.guest, s.st.side, s.st.siding.clone()));
+                    println!("    문 쪽 {:+} 바닥 {spans:?} 모형 {home:?} 옆 선로 {:.2} 반대 선로 {:.2}", c.door_side(st), siding_at(&c, st.d), gap_at(&c, st.d));
                     wrong.lock().unwrap().push(told);
                 }
             }
