@@ -33,7 +33,7 @@ pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
 use super::mountain_tunnel::{self, mountain_section};
-use super::other_lines::{along, dug, line_code, lines_beside, on_other_rails, other_roads, parted_mapped, under_flyover};
+use super::other_lines::{along, bay_of_seoul, dug, line_code, lines_beside, on_other_rails, other_roads, parted_mapped, under_flyover};
 use super::pits::{Pit, cut, mouth_pits, pits};
 use super::incheon2_track::{WALL_BACK, slab_line};
 use super::namwirye::namwirye_wall;
@@ -215,6 +215,7 @@ impl Heights {
         // 어느 노선에서 보아도 땅이 같다.
         let mut dug = dug(c);
         dug.extend(level_with_line_one(c));
+        dug.extend(bay_of_seoul(c));
         let rivers = if dug.is_empty() { KeyMap::default() } else { out.cut.clone() };
         let before = out.cut.clone();
         out.cut_railway(c, past_ends(c, 128.));

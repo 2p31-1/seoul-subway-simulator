@@ -7,7 +7,7 @@ use crate::scene::han::{YARD_ROADS, yard_road};
 use crate::scene::turnout::{far_turnout_end, lone_road, platform_end, turnout_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::scene::wayside::road_axes;
-use crate::seoul::map::l1::{PORTAL, gyeongbu_mains, passing_mains};
+use crate::seoul::map::l1::{PORTAL, gyeongbu_mains, passing_mains, seoul_bay};
 use crate::seoul::map::{outer_end, party_ends};
 use crate::seoul::trunk::{keeps_loop, shares, trunk_roads};
 use std::collections::HashMap;
@@ -603,13 +603,30 @@ fn low_at_guro(c: &Course) -> Option<(Arc<Course>, [f64; 2])> {
     /// 두 노선의 땅이 갈리기 시작하는 역의 북쪽과, 경부선이 옆으로 벗어난 자리. 승강장 북쪽 끝의 옆에서도
     /// 땅이 0.8 m 달랐다. 북쪽으로 파는 거리는 땅의 격자(64 m)와 파는 너비(130 m)보다 넉넉히 둔 추정이다.
     const LOW: [f64; 2] = [-400., 1300.];
-    fn trunk(c: &Course) -> Option<&Arc<Course>> {
-        let mut own = c.track.trunks.iter().map(|on| &on.course);
-        own.clone().find(|o| o.line.code == "K1").or_else(|| own.find_map(|o| trunk(o)))
-    }
-    let o = trunk(c).filter(|_| matches!(&*c.line.code, "K1S" | "K1D" | "K1G"))?;
+    let o = trunk_of_line_one(c).filter(|_| matches!(&*c.line.code, "K1S" | "K1D" | "K1G"))?;
     let d = o.stations.iter().find(|s| s.stop.code == "141")?.d;
     Some((o.clone(), LOW.map(|t| d + t)))
+}
+/// `c`가 따라가는 1호선의 줄기. 줄기 자신에게는 없다.
+fn trunk_of_line_one(c: &Course) -> Option<&Arc<Course>> {
+    let mut own = c.track.trunks.iter().map(|on| &on.course);
+    own.clone().find(|o| o.line.code == "K1").or_else(|| own.find_map(|o| trunk_of_line_one(o)))
+}
+/// 서울역(지상)의 승강장에 드나드는 서울 급행. 1호선은 그 밑의 굴에 있어 구내를 파지 않는데, 배경 선로와 섬은
+/// 급행의 높이에 놓이므로 땅도 급행의 장면에서처럼 파여 있어야 한다. 파지 않으면 선로의 북쪽 끝이 땅에 묻힌다.
+/// 이 장면에서 급행의 선로는 배경이므로, 장면이 짓는 선로로 세는 `dug`에는 넣지 않는다.
+pub fn bay_of_seoul(c: &Course) -> Option<(Arc<Course>, [f64; 2])> {
+    /// 승강장의 가운데에서 선로 끝 너머까지와, 남쪽 끝을 지난 데까지. 굴의 어귀는 그보다 남쪽이다.
+    const YARD: [f64; 2] = [-120., 160.];
+    if !matches!(&*c.line.code, "K1" | "K1S" | "K1D") || seoul_bay(c).is_some() {
+        return None;
+    }
+    let c = home(c);
+    let line_one = trunk_of_line_one(c).map_or(c, |o| &**o);
+    let express = line_one.track.fork.as_ref()?.courses().iter().find(|o| seoul_bay(o).is_some())?;
+    let d = seoul_bay(express)?.d;
+    let [a, z] = YARD.map(|t| d + t * express.dir);
+    Some((express.clone(), [js::min(a, z), js::max(a, z)]))
 }
 /// 연선을 함께 그리는 옆 노선이 있을 때, `d`에서 `x`만큼 옆이 다른 노선의 레일 위인가.
 pub fn on_other_rails(c: &Course, d: f64, x: f64) -> bool {
