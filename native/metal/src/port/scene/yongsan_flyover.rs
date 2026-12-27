@@ -404,22 +404,51 @@ fn portals(part: &Part, r: &YongsanTrack, from: f64, to: f64, pair: Option<&Yong
     }
 }
 
+// The abutments and the walls dividing spans are parallel to the
+// tracks BELOW. A normal pier across either upper pair would foul them.
+// Distance along Line 1, offset to its right, length and the height of the top.
+#[rustfmt::skip]
+const WALLS: [[f64; 4]; 8] = [
+    [-640., 48., 16., 29.94], [-609., 55., 18., 29.72],
+    [-596., 24., 19., 30.69], [-571., 24., 20., 30.68],
+    [-571., 7.76, 20., 30.77], [-541., 7.76, 22., 30.69],
+    [-553., -4.2, 20., 30.63], [-524., -4.2, 22., 30.53],
+];
+const WALL: f64 = 1.16;
+/// `d`에서 노선에 직각인 선이 고가를 받치는 벽을 지나는 곳들. 벽의 두 옆면까지의 거리이고 왼쪽부터 준다.
+pub fn walls_across(c: &Course, d: f64) -> Vec<[f64; 2]> {
+    let Some(hub) = junction(c) else { return vec![] };
+    let own = c.frame(d);
+    let mut out: Vec<[f64; 2]> = WALLS
+        .into_iter()
+        .filter_map(|[s, x, length, _]| {
+            let p = hub.one_down.point(s);
+            let at = offset(&p, x, 0.);
+            let along = p.dx * own.dx + p.dz * own.dz;
+            let t = ((own.x - at.x) * own.dx + (own.z - at.z) * own.dz) / along;
+            // 벽머리의 기둥과 갓돌이 조금 더 나온다.
+            if js::abs(t) > length / 2. + 0.3 {
+                return None;
+            }
+            let (x, z) = (at.x + p.dx * t, at.z + p.dz * t);
+            let q = ((z - own.z) * own.dx - (x - own.x) * own.dz) * c.layout_sign(d);
+            let half = WALL / 2. / js::abs(along);
+            Some([q - half, q + half])
+        })
+        .collect();
+    js::sort_by(&mut out, |a, b| a[0] - b[0]);
+    out
+}
+
 fn supports(part: &Part, hub: &Junction) {
     let Part { b, lo, hi } = *part;
-    // The abutments and the walls dividing spans are parallel to the
-    // tracks BELOW. A normal pier across either upper pair would foul them.
-    for [s, x, length, top] in [
-        [-640., 48., 16., 29.94], [-609., 55., 18., 29.72],
-        [-596., 24., 19., 30.69], [-571., 24., 20., 30.68],
-        [-571., 7.76, 20., 30.77], [-541., 7.76, 22., 30.69],
-        [-553., -4.2, 20., 30.63], [-524., -4.2, 22., 30.53],
-    ] {
+    for [s, x, length, top] in WALLS {
         if s < lo || s >= hi {
             continue;
         }
         let p = &hub.one_down.point(s);
         let h = top - p.y;
-        block(b, p, Mat::CEMENT, x, (h - 6.) / 2., 1.16, h + 6., length, 0xb5b1a6);
+        block(b, p, Mat::CEMENT, x, (h - 6.) / 2., WALL, h + 6., length, 0xb5b1a6);
         block(b, p, Mat::BASE, x, h - 0.51, 1.54, 0.92, length + 0.23, 0x9d9c93);
         block(b, p, Mat::BASE, x, h - 0.12, 1.67, 0.24, length + 0.29, 0xd0cec3);
         let mut j = -length / 2. + 1.;

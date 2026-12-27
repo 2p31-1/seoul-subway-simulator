@@ -83,6 +83,38 @@ fn no_side_track_lies_inside_the_walls_of_the_yongsan_flyover() {
     assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
 }
 
+/// 용산 고가의 상판은 지도에 짧은 다리로 적혀 있다. 그것을 측선의 다리로 또 놓으면 고가 밑의 땅에 선로가 한 벌 더 생겨
+/// 벽 속에 묻히고, 그 전주의 팔이 벽 밖으로 나온다.
+#[test]
+fn the_decks_of_the_yongsan_flyover_are_not_laid_again_as_side_tracks() {
+    use seoul_port::scene::siding_map;
+    use seoul_port::scene::yongsan_tracks::yongsan_tracks;
+    use std::collections::HashSet;
+    let mut found = vec![];
+    let expresses = super::clearance::seoul_expresses().into_iter().map(|c| super::land_of(&c));
+    for ground in expresses.chain([1., -1.].map(|dir| super::land("Kc", dir).1)) {
+        let c = &ground.course;
+        let hub = yongsan_tracks(c).unwrap();
+        let points: Vec<_> = [&hub.ktx, &hub.spur, &hub.down, &hub.up].iter().flat_map(|r| r.points().iter()).collect();
+        let deck = |x: f64, z: f64| {
+            points.iter().any(|p| {
+                let (dx, dz) = (x - p.x, z - p.z);
+                (dx * p.dx + dz * p.dz).abs() <= 1.01 && (dx * p.dz - dz * p.dx).abs() < 1.2
+            })
+        };
+        let cells: HashSet<_> = points.iter().map(|p| ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32)).collect();
+        let mapped = cells.iter().flat_map(|cell| siding_map::spans(*cell)).filter(|s| deck((s.row[0] + s.row[2]) / 2., (s.row[1] + s.row[3]) / 2.));
+        assert!(mapped.count() > 20, "지도에 고가의 상판이 없음");
+        for t in cells.iter().flat_map(|cell| ground.siding_bridges(*cell)) {
+            let (x, z) = ((t.x + t.u) / 2., (t.z + t.v) / 2.);
+            if deck(x, z) {
+                found.push(format!("{} {:+}: [{x:.1}, {:.1}, {z:.1}]", c.line.code, c.dir, (t.y + t.h) / 2. + 0.593));
+            }
+        }
+    }
+    assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
+}
+
 /// 전차선 기둥의 받침이나 신호기, 표지가 레일 위에 서지 않는지 본다. 배경 선로와 그 기둥까지, 그려진 삼각형만 읽는다.
 /// 레일의 머리 위 15 cm에서 2.5 m 사이를 덮는 면이 있으면 그 자리를 적는다.
 fn standing_on_rails(name: &str, c: &std::sync::Arc<Course>, ground: &seoul_port::scene::seoul_land::SeoulLand, range: [f64; 2]) -> Vec<String> {
