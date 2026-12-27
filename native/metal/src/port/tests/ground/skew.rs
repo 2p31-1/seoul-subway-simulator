@@ -6,7 +6,7 @@ use seoul_port::course::Course;
 use seoul_port::material::{Mat, Surfaces};
 use seoul_port::scene::wayside::road_axes;
 use seoul_port::scene::way::{far_siding_at, gap_at, siding_at, track_section};
-use seoul_port::seoul::map::l1::open_roads;
+use seoul_port::seoul::map::l1::{open_roads, yard_links};
 use std::sync::Arc;
 
 const SECTION: f64 = 60.;
@@ -353,7 +353,7 @@ fn the_seoul_express_runs_between_the_rails_that_are_drawn() {
     assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
 }
 
-/// 영등포 남쪽에서 완행의 장면이 급행 선로 20 m를 빠뜨렸다. 급행의 두 선로와 대피선의 표를 나란히 적고, 급행 선로의 자리마다
+/// 영등포 남쪽에서 완행의 장면이 급행 선로 20 m를 빠뜨렸다. 급행의 두 선로와 대피선의 표를 나란히 적고, 급행 선로와 측선 둘의 자리마다
 /// 레일이 그려졌는지 본다. 본선은 열차에서 44 m까지 떨어진다. 분기기에서 텅레일과 붙은 레일도 레일로 센다.
 #[test]
 fn the_express_roads_go_on_south_of_yeongdeungpo() {
@@ -370,7 +370,13 @@ fn the_express_roads_go_on_south_of_yeongdeungpo() {
                 let part = Stretch::within(&track_section(&c, &kit, a, z).model, &[], &c, a, z, 60.);
                 let (rails, heads) = (part.rails(d), part.across(d, |m| m == Mat::CHROME));
                 let Some(roads) = open_roads(&c, d) else { continue };
-                for (k, [x, _]) in roads.into_iter().enumerate() {
+                // 4번과 5번은 급행 하행과 본선 상행으로 이어지는 구내의 측선이다. 그 표가 끝난 뒤에는 없다.
+                let links = yard_links(&c, d);
+                if t < 10 && links.iter().any(Option::is_none) {
+                    found.push((key, dir, t));
+                }
+                let all = roads.into_iter().map(|[x, _]| Some(x)).chain(links).enumerate();
+                for (k, x) in all.filter_map(|(k, x)| Some((k, x?))) {
                     let near = [-0.751, 0.751].into_iter().filter(|q| heads.iter().any(|[l, r]| l[0] < x + q + 0.05 && r[0] > x + q - 0.05)).count();
                     if near < 2 {
                         let table = format!("급행 {:.3}, 대피선 {:.3}/{:.3}, 간격 {:.3}", x, siding_at(&c, d), far_siding_at(&c, d), gap_at(&c, d));

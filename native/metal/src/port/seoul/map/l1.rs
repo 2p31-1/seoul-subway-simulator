@@ -17,7 +17,7 @@ use crate::scene::gyeongin_station::get_gaebong;
 use crate::scene::han::han_layout;
 use crate::scene::turnout::platform_reach;
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
-use crate::scene::yeongdeungpo::yeongdeungpo_layout;
+use crate::scene::yeongdeungpo::{yeongdeungpo_layout, yeongdeungpo_sidings};
 use crate::scene::yongsan_north_yard::yongsan_north_pairs;
 use crate::seoul::lanes::mapped_spread;
 use crate::seoul::network::{Legs, XY};
@@ -866,6 +866,48 @@ pub fn calling_road(c: &Course, d: f64) -> Option<f64> {
         seen(c, d, &axis).or_else(|| calling_ends(c).filter(|[a, z]| d > *a && d < *z).map(|_| [calling_line(c, d)[1]]))
     }
     axis(c, d).map(|[x]| x)
+}
+/// 영등포의 구내 모형이 끝나는 곳에서 측선 둘이 본선에 붙기까지. 영등포에서 하행으로 잰 거리와, 모형의 끝(475 m)에서
+/// 벌어져 있던 간격이 남은 몫이다. 둘 다 지도의 측선에서 쟀고 두 끝의 분기기는 둥글렸다. 연결 선로와 가까워 지도의
+/// 측선으로는 그려지지 않는다. 끝은 텅레일이 이웃 선로의 레일에서 4 cm쯤 벌어지는 자리다.
+/// 4번과 5번 사이의 측선은 광명셔틀이 급행 하행으로 가는 선로에 붙는다. 그 뒤로는 그 선로와 함께 간다.
+const MIDDLE_OUT: [Pair; 14] = [
+    [465., 1.04], [475., 1.], [494., 0.895], [509., 0.834], [524., 0.763], [539., 0.7], [553., 0.58], [567., 0.489],
+    [580., 0.345], [594., 0.19], [607., 0.07], [619., 0.015], [630., 0.], [676., 0.],
+];
+/// 6번은 본선 상행에 붙는다.
+const SIXTH_OUT: [Pair; 11] = [
+    [465., 1.085], [475., 1.], [488., 0.818], [503., 0.657], [521., 0.503], [539., 0.348], [557., 0.194], [568., 0.1],
+    [578., 0.04], [586., 0.012], [594., 0.],
+];
+/// 그 둘을 그리는 구간. 앞이 4번과 5번 사이의 측선이다.
+const YARD_LINKS: [Pair; 2] = [[475., 676.], [475., 588.]];
+/// 줄기에서 그 구간들의 두 끝.
+pub fn yard_link_ends(c: &Course) -> Option<[Pair; 2]> {
+    let [from, _] = calling_ends(c)?;
+    Some(YARD_LINKS.map(|ends| ends.map(|t| from + t - CALL_ROAD[0])))
+}
+fn yard_link(c: &Course, d: f64, which: usize) -> Option<f64> {
+    if let Some([x]) = seen(c, d, &|c, d| yard_link(c, d, which).map(|x| [x])) {
+        return Some(x);
+    }
+    let [a, z] = yard_link_ends(c)?[which];
+    if d <= a || d >= z {
+        return None;
+    }
+    let (st, t) = (c.nearest(a), d - a + CALL_ROAD[0]);
+    let end = a - 0.1;
+    let yard = yeongdeungpo_layout(c, st, end);
+    if which == 1 {
+        return Some(seoul_line(c, d)[1] + (yard[5] - yard[6]) * along_table(&SIXTH_OUT, t));
+    }
+    let between = |x: &f64| (x - yard[3]) * (x - yard[4]) < 0.;
+    let siding = yeongdeungpo_sidings(c, st, end).into_iter().find(between)?;
+    Some(shuttle(c, d)[0] + (siding - yard[4]) * along_table(&MIDDLE_OUT, t))
+}
+/// 그 두 측선. `calling_road`처럼 어느 열차에서나 보인다.
+pub fn yard_links(c: &Course, d: f64) -> [Option<f64>; 2] {
+    [0, 1].map(|which| yard_link(c, d, which))
 }
 /// 구로부터 경부선으로 가는 완행. 구로역 북쪽의 분기기에서 경인선과 갈라진다.
 pub fn south(c: &Course, d: f64) -> Pair {
