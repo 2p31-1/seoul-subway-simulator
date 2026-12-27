@@ -1317,7 +1317,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     // The rooms down the middle of these islands carry the boards.
     let backed = route == "K7" && matches!(code, "754" | "755");
     // The board on the outer face of the totems of Gurae belongs to the same track.
-    let totems = !WEB_LOOK && route == "Km" && code == "G101";
+    let totems = !crate::material::WEB_LOOK && route == "Km" && code == "G101";
     let inward = (paired || hung || backed || totems).then(|| {
         [
             m.make("name-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.prev.as_ref(), a.next.as_ref())),
