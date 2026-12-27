@@ -3,7 +3,7 @@ use super::props::{board_kr::banded_plate, mast_kr::Mast, placing::{blue_headed,
 use super::yard_joins::with_joins;
 use super::bridges::{cheongdam_roof_end, spans};
 use super::daebang::under_the_slab;
-use super::catenary_types::{SupportType, arms_from_masts, feeder_height, feeders_together, k_line, pair_portals, platform_columns, single_masts, support_type, tube_portal};
+use super::catenary_types::{SupportType, arms_from_masts, feeder_height, feeders_together, k_line, number, pair_portals, platform_columns, single_masts, support_type, tube_portal};
 use super::geometry::Batch;
 use super::gyeongbu_masts::{drop_posts, seoul_portals, tall_beams};
 use super::gyeongwon_yard::spur_beside;
@@ -212,14 +212,40 @@ fn attachment(c: &Course, d: f64, axis: f64) -> Attachment {
     let kind = support_type(c, d);
     let reach = match kind {
         SupportType::Airport | SupportType::Tube => 1.36,
-        // 약 4 m 떨어진 두 선로의 급전선이 0.8 m 사이로 모인다.
-        SupportType::Lattice if feeders_together(c, d) => 1.6,
         SupportType::Concrete | SupportType::Lattice => 1.17,
         _ => 0.51,
     };
     // 높은 빔 위의 틀에 매달린 급전선. 빔 윗면에서 0.8 m쯤이라는 것은 사진에서 어림했다(26717).
     let height = if kind == SupportType::Crossbeam && tall_beams(c, d) { 8.6 } else { feeder_height(kind) };
-    Attachment { offset: side * reach, height, return_offset: 0. }
+    // 외기둥에서는 전주 쪽에, 빔 위의 틀에서는 선로 위나 두 선로의 가운데에 걸린다.
+    let offset = if height > beam_level(c, d, kind) && !own_masts(c, d, kind) { on_the_beam(c, d, axis) } else { side * reach };
+    Attachment { offset, height, return_offset: 0. }
+}
+/// 두 선로의 전주가 문형이 아니라 선로마다 따로 서는 꼴인지. 선로가 셋 이상이면 이 꼴이어도 문형이다.
+fn own_masts(c: &Course, d: f64, kind: SupportType) -> bool {
+    use SupportType::*;
+    if matches!(kind, Crossbeam | Gyeongin) || pair_portals(c, d) || seoul_portals(c, d) || !WEB_LOOK && tube_portal(c, d) {
+        return false;
+    }
+    k_line(&c.line.code, "1cdefhi") || kind == Concrete || kind == Lattice && single_masts(c, d)
+}
+/// 두 선로의 급전선이 틀 하나에 모이는 곳에서 가운데까지의 거리. 지축(55385), 응봉(28819), 회기(25504), 가능(26459), 보산(19542),
+/// 원덕(1971)의 사진에서 어림했고, 같은 노선의 나머지 역은 짐작이다. 가평(26912), 용산(26717), 도봉산(28240)에서는 선로마다 틀이 하나다.
+fn feeders_meet(c: &Course, d: f64) -> Option<f64> {
+    match &*c.nearest(d).stop.code {
+        "319" if feeders_together(c, d) => Some(0.4),
+        "K115" => Some(1.2),
+        "102" | "109" | "116" | "118" | "120" | "121" | "123" | "K118" => Some(0.7),
+        _ if tube_portal(c, d) => Some(0.7),
+        _ => None,
+    }
+}
+/// 빔 위의 급전선이 제 선로에서 비켜난 거리.
+fn on_the_beam(c: &Course, d: f64, axis: f64) -> f64 {
+    let gap = gap_at(c, d);
+    let partner = if js::abs(axis) < 0.3 { gap } else { 0. };
+    let paired = (3.55..5.9).contains(&js::abs(gap)) && js::min(js::abs(axis), js::abs(axis - gap)) < 0.3;
+    feeders_meet(c, d).filter(|_| paired).map_or(0., |half| js::sign(partner - axis) * (js::abs(gap) / 2. - half))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -784,11 +810,22 @@ fn glaze(c: &Course, d: f64) -> u32 {
         0x6b4a3c
     } else if line.starts_with("K1") && c.nearest(d).stop.code == "135" {
         0xdedfd4
-    } else if k_line(line, "2347") && !(line == "K4" && matches!(c.nearest(d).stop.code.parse::<f64>(), Ok(n) if n >= 434.)) {
-        PORCELAIN
-    } else {
+    } else if !low_voltage(c, d) {
         0x4f4b4a
+    } else if line.starts_with("K2") {
+        // 강변(27345)과 신대방(27397)은 상아색이다.
+        0xd9d0b8
+    } else if line == "K3" && &*c.nearest(d).stop.code != "319" {
+        // 옥수(28045)는 밝은 회색이고 지축역 둘레(55385)는 붉은 갈색이다.
+        0xb7b8b2
+    } else {
+        PORCELAIN
     }
+}
+/// 직류 1,500 V 구간인지. 장간애자가 짧고 갓이 적다(27345, 26597, 55385).
+fn low_voltage(c: &Course, d: f64) -> bool {
+    let line = &*c.line.code;
+    k_line(line, "2347") && !(line == "K4" && number(&c.nearest(d).stop.code) >= 435.)
 }
 /// 가동 브래킷 한 벌. `root`는 기둥의 옆면, `ceiling`은 위 관이 넘지 못하는 높이다.
 ///
@@ -805,7 +842,8 @@ fn cantilever(b: &Batch, d: f64, p: &Overhead, root: f64, ceiling: f64, pulled: 
     let tint = glaze(&b.course, d);
     let (dx, dy) = (join - root, upper - lower);
     let slope = js::hypot(&[dx, dy]);
-    let [flat, steep] = [js::min(0.7, reach * 0.36), js::min(0.64, slope * 0.36)];
+    let long = if low_voltage(&b.course, d) { [0.45, 0.45] } else { [0.7, 0.64] };
+    let [flat, steep] = [js::min(long[0], reach * 0.36), js::min(long[1], slope * 0.36)];
     let t = (0.08 + steep / 2.) / slope;
     rod_insulator(b, d, root - s * (0.08 + flat / 2.), upper, flat, s * js::PI / 2., tint);
     rod_insulator(b, d, root + dx * t, lower + dy * t, steep, -js::atan2(dx, dy), tint);
@@ -997,7 +1035,17 @@ pub(super) fn drop_pairs(axes: &[f64]) -> Vec<[f64; 2]> {
 /// 빔에서 내린 기둥(하수강). 빔 밑에서 두 가닥으로 벌어지고 그 아래는 관 하나다(24545, 24837). 굵기는 어림이다.
 fn drop_post(b: &Batch, d: f64, x: f64, level: f64, foot: f64) {
     b.box_(Mat::BASE, d, x, level, 0.42, 0.12, 0.46, SHADE);
-    let neck = js::max(foot + 1.3, level - 0.55);
+    // 위가 벌어지는 꼴은 1호선과 지축에서만 보았다. 수원(26378)과 다른 노선에서는 곧은 기둥이고, 팔당과 원덕에서는
+    // 비스듬한 버팀 둘이 붙는다(25830, 1971).
+    let c = &b.course;
+    let code = &*c.nearest(d).stop.code;
+    let forked = c.line.code.starts_with("K1") && code != "P155" && (drop_posts(c, d) || number(code) >= 142. && number(code) <= 161.) || code == "319";
+    if tube_portal(c, d) {
+        for sign in [-1., 1.] {
+            tube(b, d, x + sign * 0.75, level, x + sign * 0.06, js::max(foot + 0.9, level - 0.8), 0.03, ZINC);
+        }
+    }
+    let neck = if forked { js::max(foot + 1.3, level - 0.55) } else { level };
     if neck < level - 0.2 {
         for sign in [-1., 1.] {
             tube(b, d, x + sign * 0.17, level, x + sign * 0.03, neck, 0.036, ZINC);
@@ -1033,9 +1081,22 @@ pub(super) fn double_cantilever(b: &Batch, d: f64, left: f64, right: f64, level:
 
 // A separate inverted-U steel frame rises from the upper chord. It carries
 // the insulated feeders above the beam, not between the two running wires.
+// 급전선이 가까이 모이면 틀 하나에, 아니면 선로마다 하나에 건다.
+fn feeder_frames(b: &Batch, d: f64, axes: &[f64], chord: f64) {
+    if let [p, q] = *axes {
+        let [u, v] = [p, q].map(|x| overhead(&b.course, d, x).feed);
+        if js::abs(u - v) > 2.6 {
+            feeder_frame(b, d, &[p], chord);
+            feeder_frame(b, d, &[q], chord);
+            return;
+        }
+    }
+    feeder_frame(b, d, axes, chord);
+}
 fn feeder_frame(b: &Batch, d: f64, axes: &[f64], chord: f64) {
     let points: Vec<Overhead> = axes.iter().map(|&x| overhead(&b.course, d, x)).collect();
-    let spare = if feeders_together(&b.course, d) { 0.27 } else { 0.58 };
+    // 틀의 너비는 지축 1.3, 회기 약 3, 가평 약 2.4 m로 어림했다.
+    let spare = if axes.len() == 1 { 1. } else if &*b.course.nearest(d).stop.code == "319" { 0.27 } else { 0.8 };
     let (lo, hi) = (points[0].feed - spare, points[points.len() - 1].feed + spare);
     let top = points[0].height + 0.67;
     for x in [lo, hi] {
@@ -1597,8 +1658,7 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
     if open
         && live.len() == 2
         && right - left < 11.
-        && ((k_line(&c.line.code, "1cdefhi") || kind == SupportType::Concrete) && !pair_portals(&c, d) || kind == SupportType::Lattice && single_masts(&c, d))
-        && !seoul_portals(&c, d)
+        && own_masts(&c, d, kind)
         && !deck
     {
         bracket(b, d, live[0], left, kind, false);
@@ -1812,7 +1872,7 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
                 tube(b, d, mid, level, mid, 4.45, 0.1, ZINC);
             }
             if raised {
-                feeder_frame(b, d, &[x, live[i + 1]], top);
+                feeder_frames(b, d, &[x, live[i + 1]], top);
             }
             i += 2;
             continue;
