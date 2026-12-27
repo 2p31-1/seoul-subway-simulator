@@ -47,9 +47,12 @@ pub struct DoorPanes {
     pub waist: bool,
     /// The notice of the gap once more at the foot of the leaves.
     pub foot: bool,
-    /// Colour of a strip with a line of small print and three signs, which
-    /// takes the place of the notice of the gap.
+    /// Colour of the strip with a line of small print and three signs.
     pub strip: Option<u32>,
+    /// Rounded notice of the gap above the strip.
+    pub pill: bool,
+    /// Round arrow under the strip that shows which way the leaf slides.
+    pub arrow: bool,
 }
 /// Doors of Lines 7 and 8 below ground. The first ones, as far as Gangnam-gu
 /// Office and Hak-dong, have a pale bar and a second notice at the foot (555,
@@ -68,17 +71,25 @@ fn later_panes(route: &str, number: u32) -> Option<DoorPanes> {
         exit: true,
         waist: true,
         foot: false,
-        strip: None,
+        // Small print under the notice (5454, 5456, 5460, 2459, 5582, 5640,
+        // 4205, 4849, 4851, 68), taken for the doors without a photograph too.
+        strip: Some(0x3c4f57),
+        pill: true,
+        arrow: false,
     };
     match (route, number) {
         // Ivory frames with broad black gaskets at Namwirye (6315, 6328, 6332).
         ("K8", 821) => Some(DoorPanes { rim: 0x26292a, frame: Some(0xe6e2d9), ..slate }),
         ("K7", 710 | 728) => Some(DoorPanes { rim: 0x5f9698, frame: Some(0xe2e4e2), ..slate }),
-        ("K7", 711..=731) => Some(DoorPanes { frame: Some(0xd3d5d2), bar: 0xa9cbb6, every: false, exit: false, foot: true, ..slate }),
-        // Small print on the waist strip and no notice of the gap west of Sang-dong
-        // (5614, 5501, 5535), on purple at Seoknam (1300).
-        ("K7", 757..=760) => Some(DoorPanes { strip: Some(0x34454c), ..slate }),
-        ("K7", 761) => Some(DoorPanes { strip: Some(0x5a4258), ..slate }),
+        ("K7", 711..=731) => {
+            // Arrows at Madeul, Nowon, Hagye and Taereung (5456, 5460, 5491, 2459).
+            let arrow = matches!(number, 712 | 713 | 715 | 717);
+            Some(DoorPanes { frame: Some(0xd3d5d2), bar: 0xa9cbb6, every: false, exit: false, foot: true, arrow, ..slate })
+        }
+        // No notice of the gap west of Sang-dong (5614, 5501, 5535), and a purple
+        // strip at Sangok and Seoknam (6653, 1300).
+        ("K7", 757..=759) => Some(DoorPanes { strip: Some(0x34454c), pill: false, ..slate }),
+        ("K7", 760 | 761) => Some(DoorPanes { strip: Some(0x54435a), pill: false, ..slate }),
         ("K7", 732..=756) | ("K8", 810..=827) => Some(slate),
         ("K8", 804..=809) => Some(DoorPanes { rim: 0x26292a, frame: Some(0xd9d6d0), glass: Some(0x5d666b), ..slate }),
         _ => None,
@@ -89,7 +100,7 @@ pub fn door_panes(route: &str, id: &str) -> Option<DoorPanes> {
     if !crate::material::WEB_LOOK && (route == "K7" || route == "K8") {
         return later_panes(route, number);
     }
-    let pale = DoorPanes { rim: 0x5e7674, frame: None, glass: None, bar: 0xc9cf4a, every: true, ads: false, exit: false, waist: false, foot: true, strip: None };
+    let pale = DoorPanes { rim: 0x5e7674, frame: None, glass: None, bar: 0xc9cf4a, every: true, ads: false, exit: false, waist: false, foot: true, strip: None, pill: true, arrow: false };
     if route == "K6" && id != "648" {
         let ads = matches!(number, 617 | 619 | 622 | 623 | 625 | 626 | 630 | 631 | 634 | 639 | 641 | 642 | 645);
         return Some(DoorPanes { ads, ..pale });

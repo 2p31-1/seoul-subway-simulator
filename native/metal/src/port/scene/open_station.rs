@@ -926,14 +926,19 @@ pub fn station_doors(
                 if panes.is_none_or(|p| p.waist && p.strip.is_none()) {
                     leaf.box_(Mat::PAINT, mid, px, f + 1.1, 0.033, 0.085, span - 0.106, 0x3c4f57);
                 }
-                if let Some(color) = panes.and_then(|p| p.strip) {
-                    // The print stands on the left leaf, as seen from the platform.
-                    leaf.box_(Mat::PAINT, mid, px, f + 1.1, 0.035, 0.1, span - 0.106, color);
-                    if o * s * b.layout_sign(d) < 0. {
-                        leaf.face(caution, mid, px + s * 0.0195, f + 1.1, 0.7, 0.07, s * HALF, WHITE, 0.);
-                    }
-                } else {
+                if panes.is_none_or(|p| p.pill) {
                     leaf.face(caution, mid, px + s * 0.018, f + 1.38, 0.62, 0.155, s * HALF, WHITE, 0.);
+                }
+                let left = o * s * b.layout_sign(d) < 0.;
+                if let (Some(color), Some(rush)) = (panes.and_then(|p| p.strip), labels.rush) {
+                    // The print stands on the left leaf, as seen from the platform.
+                    leaf.box_(Mat::PAINT, mid, px, f + 1.1, 0.033, 0.085, span - 0.106, color);
+                    if left {
+                        leaf.face(rush, mid, px + s * 0.0185, f + 1.1, 0.7, 0.07, s * HALF, WHITE, 0.);
+                    }
+                }
+                if let Some(slide) = labels.slide {
+                    leaf.face(slide[usize::from(!left)], d + o * 0.2, px + s * 0.018, f + 0.93, 0.11, 0.11, s * HALF, WHITE, 0.);
                 }
                 // Lines 5 and 6, the first doors of Line 7 and the Byeollae extension repeat it at the
                 // foot of the glass (#18798, #18526).
