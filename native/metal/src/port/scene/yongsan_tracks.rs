@@ -69,6 +69,10 @@ pub struct YongsanTrack {
     bend: Bend,
 }
 impl YongsanTrack {
+    /// 고가 선로가 다리가 아니라 땅까지 찬 옹벽 위에 놓이는 자리인가. 다리는 받침까지 조금 더 이어진다.
+    pub fn walled(&self, s: f64) -> bool {
+        s < self.bridge_start || s >= self.bridge_end + 5.
+    }
     pub fn points(&self) -> &[YongsanPoint] {
         &self.survey.points
     }
@@ -139,7 +143,8 @@ fn ground(n: f64) -> [[f64; 3]; 2] {
 fn commuter(h: f64) -> [[f64; 3]; 3] {
     [[h, HYOCHANG_HEIGHT, 89.], [-YONGSAN_CREST, YONGSAN_HEIGHT, 0.], [0., 22.5, 89.]]
 }
-const CONNECTOR: [[f64; 3]; 4] = [[-3000., 20., 100.], [-1420., 24.5, 109.], [-YONGSAN_CREST, YONGSAN_HEIGHT, 0.], [0., 22.5, 89.]];
+/// 북쪽에서는 나란한 경부 본선, 1호선과 같은 높이다.
+const CONNECTOR: [[f64; 3]; 4] = [[-3000., 24.5, 100.], [-1420., 24.5, 109.], [-YONGSAN_CREST, YONGSAN_HEIGHT, 0.], [0., 22.5, 89.]];
 
 #[derive(Clone, Copy)]
 struct Plan {
@@ -280,7 +285,8 @@ fn build() -> Junction {
             (-1022.9, 3932.5), (-1029.2, 3937.7),
         ],
         &CONNECTOR,
-        -1890., -245., -664.3, -555.18, 0.05,
+        // 지도의 배경 선로가 이어받는 마디(z 2345.5)에서 시작한다.
+        -1894., -245., -664.3, -555.18, 0.05,
     );
     let spur = alignment(
         -777.035,

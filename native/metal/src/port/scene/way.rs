@@ -3604,6 +3604,8 @@ fn outer_mains(c: &Course, d: f64) -> Option<[f64; 3]> {
 fn between_roads(b: &Batch, a: f64, z: f64) {
     // A narrower way is covered by the beds of its roads.
     const LEAST: f64 = 2.6;
+    // 노반이 저마다 따로인 선로들은 이만큼만 떨어져도 사이로 맨땅이 드러난다(영등포 남쪽 600 m).
+    const BARE: f64 = 2.1;
     // Half of the width that is filled right across, and how far the edge falls beyond it. Estimates.
     const HALF: f64 = 7.;
     const EDGE: f64 = 0.9;
@@ -3650,7 +3652,8 @@ fn between_roads(b: &Batch, a: f64, z: f64) {
             if apart { between - ramp_half(c, d, at(high, d), side) } else { between / 2. }
         };
         // Along the platforms the beds leave a bare strip between a loop and the local.
-        if half(mid) < if apart || on_loops(c, mid) && island { 1.5 } else { LEAST } {
+        let least = if i < 2 && j < 2 { LEAST } else { BARE };
+        if half(mid) < if apart || on_loops(c, mid) && island { 1.5 } else { least } {
             continue;
         }
         for (k, side) in [(i, 1.), (j, -1.)] {

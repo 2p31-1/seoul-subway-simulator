@@ -1231,8 +1231,8 @@ pub struct SeoulLand {
     pub roads: Arc<RoadNetwork>,
     pub grade: Arc<RoadGrade>,
     pub surface: Ground,
-    /// The tracks of the Yongsan junction by squares of 8 m.
-    junction: HashMap<Cell, Vec<YongsanPoint>>,
+    /// The tracks of the Yongsan junction by squares of 8 m, and whether solid walls carry them there.
+    junction: HashMap<Cell, Vec<(YongsanPoint, bool)>>,
     levels: SidetrackLevels,
     roofs: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
     covers: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
@@ -1296,11 +1296,12 @@ impl SeoulLand {
         let grade = Arc::new(RoadGrade::over(course.clone(), base, clear, tracks, roads.clone()));
         let carve = grade.clone();
         let carve = Arc::new(move |x: f64, z: f64, y: f64| carve.cut(x, z, y));
-        let mut junction: HashMap<Cell, Vec<YongsanPoint>> = HashMap::new();
+        let mut junction: HashMap<Cell, Vec<(YongsanPoint, bool)>> = HashMap::new();
         if let Some(hub) = &hub {
-            for line in [&hub.ktx, &hub.spur, &hub.down, &hub.up, &hub.one_down, &hub.one_up] {
+            for (line, high) in [(&hub.ktx, true), (&hub.spur, true), (&hub.down, true), (&hub.up, true), (&hub.one_down, false), (&hub.one_up, false)] {
                 for p in line.points() {
-                    junction.entry(((p.x / 8.).floor() as i32, (p.z / 8.).floor() as i32)).or_default().push(*p);
+                    let walled = high && line.walled(p.s);
+                    junction.entry(((p.x / 8.).floor() as i32, (p.z / 8.).floor() as i32)).or_default().push((*p, walled));
                 }
             }
         }
@@ -1541,10 +1542,12 @@ impl SeoulLand {
     pub fn yard(&self, x: f64, z: f64) -> bool {
         !sidetrack_clear(&self.data.yards, x, z, 2.6) || guro_right_of_way(&self.course, x, z)
     }
-    fn on_junction(&self, x: f64, y: f64, z: f64) -> bool {
-        let near = |p: &YongsanPoint| {
+    /// `deck`: 지도에 다리로 적힌 토막. 고가 모형의 상판도 여기 들어 있고, 그 배경본은 땅 높이에 놓인다.
+    fn on_junction(&self, x: f64, y: f64, z: f64, deck: bool) -> bool {
+        let near = |(p, walled): &(YongsanPoint, bool)| {
             let (dx, dz) = (x - p.x, z - p.z);
-            (y - p.y).abs() < 4.5 && (dx * p.dx + dz * p.dz).abs() <= 1.01 && (dx * p.dz - dz * p.dx).abs() < 1.7
+            // 옹벽 위로 오르는 선로의 배경본은 땅 높이에 놓여, 높이 차가 커져도 벽 속에 묻힌 같은 선로다.
+            ((y - p.y).abs() < 4.5 || (*walled || deck) && y < p.y) && (dx * p.dx + dz * p.dz).abs() <= 1.01 && (dx * p.dz - dz * p.dx).abs() < 1.7
         };
         let range = |q: f64| ((q - 2.) / 8.).floor() as i32..=((q + 2.) / 8.).floor() as i32;
         !self.junction.is_empty()
@@ -1682,7 +1685,7 @@ impl SeoulLand {
         if js::min(y, h) < 6. && self.water(cx, cz) {
             return Err("물 위");
         }
-        if self.on_junction(cx, (y + h) / 2. + 0.593, cz) {
+        if self.on_junction(cx, (y + h) / 2. + 0.593, cz, false) {
             return Err("용산 갈림");
         }
         Ok(SideTrack { x, z, u, v, y, h })
@@ -1874,7 +1877,8 @@ impl SeoulLand {
         let [x, z, u, v] = row;
         let near = self.envelope.adjacent((x + u) / 2., (z + v) / 2.);
         let beside = near.distance > 20. || js::abs(near.height - y - 0.593) < 5.;
-        let taken = beside && self.fouls(row) || neighbour_mapped(&self.course, row) || parted_mapped(&self.course, row);
+        let drawn = self.on_junction((x + u) / 2., (y + h) / 2. + 0.593, (z + v) / 2., true);
+        let taken = drawn || beside && self.fouls(row) || neighbour_mapped(&self.course, row) || parted_mapped(&self.course, row);
         (js::hypot(&[u - x, v - z]) > 0.1 && !taken).then_some(SideTrack { x, z, u, v, y, h })
     }
     /// 지도의 조각이나 다리의 토막이 그려진 모습.

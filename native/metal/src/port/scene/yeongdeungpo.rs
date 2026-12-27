@@ -8,7 +8,7 @@ use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::seoul::map::l1::{reference, seen, six};
 use crate::material::{mat, Mat};
-use crate::scene::ballast::ballast;
+use crate::scene::ballast::{TrackBeds, ballast, concrete_tie, line_one_sleeper};
 use crate::scene::catenary::{strung, supports_on, suspension};
 use crate::scene::geometry::{tint, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Apron;
@@ -24,6 +24,7 @@ use crate::scene::guro_links::exposed;
 use crate::scene::yeongdeungpo_front;
 use crate::scene::yeongdeungpo_tracks::{Siding, road, sidings, station_metre};
 use crate::scene::verge;
+use crate::scene::way::{interval, running_rail};
 use std::sync::Arc;
 
 const SANS: Stack = &["sans-serif"];
@@ -239,50 +240,37 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
     }
     let g = rail_centre(1.435);
     let track = |axis: &dyn Fn(f64) -> f64, beside: &dyn Fn(f64) -> Vec<f64>, wired: bool, u: f64, v: f64| {
-        b.sweep_with(
-            stone,
-            u,
-            v,
-            &[P(-1.91, -0.48), P(-1.32, -0.262), P(1.32, -0.262), P(1.91, -0.48)],
-            0xb6ada1,
-            1.7,
-            2.,
-            Sweep { shift: Some(axis), lum: Some(&|d, _, _| shade(d)), ..Default::default() },
-        );
-        for d in js::upto(js::ceil(u / 0.65) * 0.65, v, 0.65) {
-            let color = if shade(d) < 0.7 { 0x69655f } else { 0x958e85 };
-            for [p, q] in exposed([-1.235, 1.235], &beside(d)) {
-                b.box_(Mat::SLEEPER, d, axis(d) + (p + q) / 2., -0.212, q - p, 0.124, 0.248, color);
-            }
-        }
-        for q in [-g, g] {
+        // 지붕 밖에서는 줄기가 그리는 선로(way.rs)와 같은 자갈과 체결구를 쓴다. 지붕 밑의 그늘과, 옆으로 30 m보다
+        // 멀어 체결구가 보이지 않는 선로는 자갈의 띠만 놓는다.
+        let open = [u, (u + v) / 2., v].iter().all(|d| shade(*d) > 0.999 && js::abs(axis(*d)) < 30.);
+        if open {
+            TrackBeds::new(b, u, v, 1., axis).lay(axis, |x| *x);
+        } else {
             b.sweep_with(
-                Mat::GRIME,
+                stone,
                 u,
                 v,
-                &[
-                    P(q - 0.065, -0.15),
-                    P(q - 0.013, -0.112),
-                    P(q - 0.013, -0.021),
-                    P(q + 0.013, -0.021),
-                    P(q + 0.013, -0.112),
-                    P(q + 0.065, -0.15),
-                ],
-                0x734d39,
-                1.,
-                2.,
-                Sweep { shift: Some(axis), ..Default::default() },
-            );
-            b.sweep_with(
-                Mat::CHROME,
-                u,
-                v,
-                &[P(q - 0.0335, -0.028), P(q - 0.032, 0.), P(q + 0.032, 0.), P(q + 0.0335, -0.028)],
-                0xc9c9bd,
-                1.,
+                &[P(-1.91, -0.48), P(-1.32, -0.262), P(1.32, -0.262), P(1.91, -0.48)],
+                0xb6ada1,
+                1.7,
                 2.,
                 Sweep { shift: Some(axis), lum: Some(&|d, _, _| shade(d)), ..Default::default() },
             );
+        }
+        let mut sleeper = |d: f64, _: f64| {
+            let parts = exposed([-1.235, 1.235], &beside(d));
+            if open && parts[..] == [[-1.235, 1.235]] {
+                line_one_sleeper(b, d, axis(d), 0., g);
+                return;
+            }
+            // 분기기에서는 옆 선로의 침목이 덮지 않는 몫만 남는다. 윗면은 온전한 침목과 같은 높이다.
+            for [p, q] in parts {
+                b.place(concrete_tie(), Mat::SLEEPER, d, axis(d) + (p + q) / 2., -0.251, q - p, 0.18, 0.26, tint(0x978f83, 0.9 * shade(d)));
+            }
+        };
+        interval(u, v, 0.625, &mut sleeper, 0.);
+        for q in [-g, g] {
+            running_rail(b, u, v, q, axis, true, true);
         }
         let taut = |d: f64| strung(c, d, axis);
         for h in if wired { &[5.2, 5.96][..] } else { &[] } {

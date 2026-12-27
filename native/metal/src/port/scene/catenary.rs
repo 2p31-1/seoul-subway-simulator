@@ -17,6 +17,7 @@ use super::stations::neighbour::{Neighbour, beam_end, beam_gaps, island_middle, 
 use super::stations::road_boxes::box_support;
 use super::turnout::platform_reach;
 use super::way::gap_at;
+use super::yongsan_flyover::walls_across;
 use super::wire_changes::{APART, ASIDE, LIFT, TWIN, change_near, held_still, leaving, outward, pairs_near, tied, weighted};
 use super::wide_yards::mast_between;
 use super::wire_spans::{between, crossing as cut, halved, held_from, met, middle, nearest_post, piece, point as plan, post, stagger, trunk};
@@ -1291,15 +1292,26 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
                 // The two skewed spans of the Yongsan flyover carry the lower
                 // contact wires on channels bolted to their girder flanges.
                 if north >= 521. && north <= 545. || north >= 551. && north <= 572. {
-                    let (lo, hi) = (live[0] - 2.4, live[live.len() - 1] + 2.4);
-                    b.box_(Mat::BASE, d, (lo + hi) / 2., 6.44, hi - lo, 0.197, 0.261, SHADE);
-                    for q in [-0.56, 3.78] {
-                        let top = 30.86 - y;
-                        b.box_(Mat::BASE, d, q, (6.44 + top) / 2., 0.142, top - 6.44, 0.17, ZINC);
-                        b.box_(Mat::BASE, d, q, top - 0.32, 0.371, 0.098, 0.36, SHADE);
-                    }
-                    for &q in &live {
-                        suspension(b, d, q, if q < (lo + hi) / 2. { -1. } else { 1. }, 6.36, None);
+                    // 벽과 만나면 가로보는 벽의 옆면에서 끝난다. 벽 사이마다 따로 놓인 것으로 추정했다.
+                    let walls = walls_across(&c, d);
+                    let (first, last) = (live[0] - 2.4, live[live.len() - 1] + 2.4);
+                    let mut from = first;
+                    for [end, next] in walls.into_iter().filter(|w| w[1] > first && w[0] < last).chain([[last, last]]) {
+                        let (lo, hi) = (from, end);
+                        from = next;
+                        let group: Vec<f64> = live.iter().copied().filter(|q| *q > lo && *q < hi).collect();
+                        if group.is_empty() {
+                            continue;
+                        }
+                        b.box_(Mat::BASE, d, (lo + hi) / 2., 6.44, hi - lo, 0.197, 0.261, SHADE);
+                        for q in [-0.56, 3.78].into_iter().filter(|q| *q > lo + 0.2 && *q < hi - 0.2) {
+                            let top = 30.86 - y;
+                            b.box_(Mat::BASE, d, q, (6.44 + top) / 2., 0.142, top - 6.44, 0.17, ZINC);
+                            b.box_(Mat::BASE, d, q, top - 0.32, 0.371, 0.098, 0.36, SHADE);
+                        }
+                        for q in group {
+                            suspension(b, d, q, if q < (lo + hi) / 2. { -1. } else { 1. }, 6.36, None);
+                        }
                     }
                 }
                 return;
