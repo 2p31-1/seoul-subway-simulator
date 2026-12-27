@@ -24,7 +24,7 @@ use super::road_traffic::{lanes, LaneGate, RoadSpan, Rule, TrafficLane};
 use super::seoul_facades::tree;
 use super::seoul_land::Land;
 use super::street_finish::{street_lamp, street_materials, LampSite, StreetSigns, Streets, ASPHALT, MARKING, PAINTED, SIDEWALK};
-use super::street_signals::{fixtures, SignalSite};
+use super::street_signals::{SignalSite, fixtures, signal_layout};
 pub use super::street_trees::street_tree_base;
 use super::street_trees::{street_trees, Floor, Verge};
 use super::stations::hall_stands::plain_halls;
@@ -287,6 +287,14 @@ impl Builder<'_> {
                 road_corner::place(&self.pavement, &self.street, c, &wells);
             }
         }
+        // 신호 기둥이 피할 둥근 모퉁이.
+        let bends: Vec<Corner> = match way.filter(|_| !meeting.stops.is_empty()) {
+            Some(w) => {
+                let near: Vec<u32> = self.meets.around(w).chain([w]).collect();
+                near.into_iter().flat_map(|i| self.own_corners(i).to_vec()).collect()
+            }
+            None => vec![],
+        };
         let Self { land, floor, grade, streets, grove, pavement, street, signs, traffic, walkers, placed, meets, banks, halts, .. } = self;
         let (land, floor, grade, grove) = (*land, *floor, *grade, *grove);
         let course = &*grade.course;
@@ -385,7 +393,10 @@ impl Builder<'_> {
         for (i, node) in [0., length].into_iter().enumerate() {
             let (near, tip) = (at(node, 0., 0.), at(laps[i], 0., 0.));
             let under = way.filter(|_| !raised && !boxed).and_then(|w| meets.beside(w, [tip.x, tip.z], near.y));
-            let Some(y) = under.filter(|y| tip.y - y > 0.012) else { continue };
+            // 건널목에서는 겹친 끝을 이웃의 도로면 밑으로 숨긴다. 레일의 머리가 포장 위로 4 cm만 나와 있어, 뻗은 끝이
+            // 조금만 솟아도 레일을 덮는다(문산의 통일로).
+            let hidden = if railway.is_some() { 0.05 } else { 0. };
+            let Some(y) = under.map(|y| y - hidden).filter(|y| tip.y - y > 0.012) else { continue };
             laps[i] = node;
             let ends = [v3(near.x, near.y - LAID, near.z), v3(tip.x, y - LAID, tip.z)];
             let along = *ends[1].clone().sub(ends[0]).normalize();
@@ -552,6 +563,13 @@ impl Builder<'_> {
                 lane.speed = js::min(lane.speed, speed / 3.6);
             }
         }
+        // 길가의 기둥, 난간, 가로등은 열차의 자리에 서지 않는다. 레일보다 한참 낮은 고가 밑의 길과, 지붕보다
+        // 높은 길은 여기에 들지 않는다. `ROOF`는 `Clearance`의 지붕에서 레일까지이고, `height`는 세우는 것의 높이다.
+        let on_rails = |p: Vector3, size: f64, height: f64| {
+            const ROOF: f64 = 6.7;
+            let roof = floor(p.x, p.z, size, size, 0.);
+            p.y < roof && p.y + height > roof - ROOF
+        };
         // 신호등은 정지선이 아니라 횡단보도가 있는 토막이 맡는다.
         let sites: Vec<Option<Arc<SignalSite>>> = meeting
             .stops
@@ -569,7 +587,7 @@ impl Builder<'_> {
                 let point = at(t, 0., 0.);
                 let axis = junction.map_or(js::abs(dx) < js::abs(dz), |j| j.axis == 1);
                 let control = if s.walk.is_none() { Some(Control::Junction) } else { control.filter(|c| *c == Control::Signal) };
-                let signal = Arc::new(SignalSite {
+                let mut signal = SignalSite {
                     x: point.x,
                     y: point.y,
                     z: point.z,
@@ -583,12 +601,31 @@ impl Builder<'_> {
                     grade: (b - a) / length,
                     control,
                     turns,
-                });
-                let before = placed.len();
+                    posts: [None; 2],
+                };
+                // 기둥의 발은 연석 안쪽의 보도에 선다. 다른 길과 둥근 모퉁이의 차도, 점자 블록, 출구, 선로를 피한다.
+                let free = |sign: f64, along: f64, q: f64| {
+                    let p = at(t + along, q, 0.13);
+                    let spot = [p.x, p.z];
+                    // 마주 보는 차도와의 좁은 띠에는 세우지 않는다.
+                    let strip = || {
+                        let p = at(t + along, sign * (width * 0.5 + 1.6), 0.);
+                        sign < 0. && back == 0. && meets.close_to([p.x, p.z], p.y, 0., way)
+                    };
+                    let own = if bridge || freeway { way } else { None };
+                    !meets.close_to(spot, p.y, 0.24, own)
+                        && !bends.iter().any(|c| (c.level[0] - p.y).abs() < 1.6 && c.covers(spot, 0.24))
+                        && !meets.on_blocks(spot, p.y, 0.24)
+                        && !at_entrance(p.x, p.z, 0.25)
+                        && !on_rails(p, 0.5, 7.2)
+                        && !land.on_track(p.x, p.z, 0.5, 0.5, 0.)
+                        && !super::props::placing::taken(p.x, p.z, 0.25)
+                        && !strip()
+                };
+                let offsets: &[f64] = if bridge || freeway { &[-0.12] } else if width >= 10. { &[0.62, 0.92] } else { &[0.62] };
+                signal.stand(s.walk.is_some(), offsets, free);
+                let signal = Arc::new(signal);
                 fixtures(street, placed, &signal);
-                if placed.len() != before {
-                    super::props::street_sites::at_signal(street, row, &signal);
-                }
                 Some(signal)
             })
             .collect();
@@ -637,13 +674,6 @@ impl Builder<'_> {
                 return;
             }
             mark(&MARKING, at((lo + hi) * 0.5, q, y), rot, v3(w, 1., (hi - lo) * stretch), color);
-        };
-        // 길가의 기둥, 난간, 가로등은 열차의 자리에 서지 않는다. 레일보다 한참 낮은 고가 밑의 길과, 지붕보다
-        // 높은 길은 여기에 들지 않는다. `ROOF`는 `Clearance`의 지붕에서 레일까지이고, `height`는 세우는 것의 높이다.
-        let on_rails = |p: Vector3, size: f64, height: f64| {
-            const ROOF: f64 = 6.7;
-            let roof = floor(p.x, p.z, size, size, 0.);
-            p.y < roof && p.y + height > roof - ROOF
         };
         let span = length + width + 8.;
         let by_rails = floor(cx, cz, span, span, 0.) > f64::NEG_INFINITY;
@@ -722,9 +752,17 @@ impl Builder<'_> {
         let seed = random(x * 15471. + z * 671.);
         // 보도 옆 비탈의 끝이 닿는 땅에 열차가 다니는지.
         let rails_below = |x: f64, z: f64| on_rails(v3(x, land.ground(x, z), z), 0., 1.3);
+        let signals: Vec<[f64; 2]> = sites
+            .iter()
+            .flatten()
+            .flat_map(|c| signal_layout(c).into_iter().map(|a| [c.x + c.dx * a.s - c.dz * a.q, c.z + c.dz * a.s + c.dx * a.q]))
+            .collect();
         let clear = |p: Vector3, gap: f64| {
             const POST: f64 = 5.;
             let size = gap * 2. + 1.;
+            if signals.iter().any(|q| (q[0] - p.x).hypot(q[1] - p.z) < gap + 0.3) {
+                return false;
+            }
             !on_rails(p, gap * 2., POST) && !streets.contains(p.x, p.z, gap) && !land.on_track(p.x, p.z, size, size, 0.) && !at_entrance(p.x, p.z, gap)
                 && !super::props::placing::taken(p.x, p.z, gap)
         };

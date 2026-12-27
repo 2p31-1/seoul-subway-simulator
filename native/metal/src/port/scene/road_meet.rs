@@ -453,6 +453,28 @@ impl Meets {
             .filter_map(|o| r.cover(o, q - 0.1, q + 0.1, -0.2).filter(|c| self.flush(r, o, (c[0] + c[1]) / 2.)))
             .collect()
     }
+    /// 이 점에서 `gap` 안쪽에 포장이 있는가. `but`은 보지 않는다.
+    pub fn close_to(&self, at: [f64; 2], y: f64, gap: f64, but: Option<u32>) -> bool {
+        self.near(at, 48.).filter(|i| Some(*i) != but).any(|i| {
+            let w = &self.ways[i as usize];
+            let [s, q] = w.local(at);
+            (-gap..=w.length + gap).contains(&s) && q.abs() < w.width / 2. + gap && (w.level(s) - y).abs() < 1.6
+        })
+    }
+    /// 이 점이 옆길의 보도를 따라가는 점자 띠나 그 횡단보도 앞의 점자 블록에서 `gap` 안쪽인가.
+    pub fn on_blocks(&self, at: [f64; 2], y: f64, gap: f64) -> bool {
+        self.near(at, 48.).any(|i| {
+            let w = &self.ways[i as usize];
+            let [s, q] = w.local(at);
+            let out = q.abs() - w.width / 2.;
+            if !w.main || w.bridge || w.freeway || !(-gap..=w.length + gap).contains(&s) || !(0. ..1.75 + gap).contains(&out) || (w.level(s) - y).abs() > 1.6 {
+                return false;
+            }
+            // seoul_roads.rs의 띠(1.61 m)와 횡단보도 앞의 블록(0.38~1.58 m).
+            w.width >= 10. && (out - 1.61).abs() < 0.14 + gap
+                || self.meeting(i).stops.iter().filter_map(|s| s.walk).any(|t| (s - t).abs() < 1.78 + gap && out < 0.94 + gap || (s - t).abs() < 0.14 + gap && out < 1.58 + gap)
+        })
+    }
     /// 이 점을 덮는 포장이 있는가.
     pub fn paved(&self, at: [f64; 2], y: f64) -> bool {
         self.near(at, 45.).any(|i| {

@@ -8,6 +8,7 @@ use std::sync::{Arc, LazyLock};
 
 pub mod low_rise_kr;
 pub mod road_cars;
+pub mod roadside_kr;
 
 mod monitor;
 pub(crate) mod monitor_sites;
