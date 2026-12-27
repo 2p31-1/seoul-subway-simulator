@@ -2561,7 +2561,9 @@ pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64) -> Tr
 pub(super) fn common(c: &Course, a: f64, z: f64) -> bool {
     // The reference course lays the opposite road of these lines at its own level.
     let level = |d: f64| c.beside(d) == 0. || uneven(&c.line) || crate::seoul::map::dives(c, d) || crate::seoul::map::climbs(c, d) || crate::seoul::map::l1::past_the_fork(c, d);
-    js::through(a, z, 10.).into_iter().all(|d| !(underground_at(c, d) && is_tube(c, d)) && level(d) && laid(c, d))
+    // 남영 북쪽의 건넘선은 토막의 끝에 와서야 줄기의 선로를 벗어나기도 한다. 끝을 보지 않으면 급행의 레일이 거기서 옆으로 튄다.
+    let end = crate::seoul::map::l1::seoul_bay(c).map(|_| z - 1e-6);
+    js::through(a, z, 10.).into_iter().chain(end).all(|d| !(underground_at(c, d) && is_tube(c, d)) && level(d) && laid(c, d))
 }
 /// Whether the trunk lays the road this train runs on. Where it does not, the
 /// train brings its own.
