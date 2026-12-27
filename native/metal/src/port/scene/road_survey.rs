@@ -56,7 +56,7 @@ fn check(salt: f64) -> Option<Check> {
             3.,
             5.,
             true,
-            &[(-4607.8, -1.3), (-4200., -1.8), (-3800., -2.1), (-3410., -3.1), (-2750., -2.9), (-2310., -2.), (-2158., 0.)],
+            &[(-4607.8, -1.3), (-4200., -1.8), (-3800., -2.1), (-3410., -3.1), (-2750., -2.9), (-2411., -2.2), (-2375., -0.7), (-2290., -0.7), (-2200., -1.1), (-2158., 0.)],
             true,
         ),
         8025 => (
@@ -65,7 +65,7 @@ fn check(salt: f64) -> Option<Check> {
             3.,
             5.,
             false,
-            &[(-4076.9, 1.9), (-3820., 2.5), (-3410., 1.2), (-2750., 1.6), (-2310., 2.6), (-2161., 0.)],
+            &[(-4076.9, 1.9), (-3820., 2.5), (-3410., 1.2), (-2750., 1.6), (-2411., 2.4), (-2378., 1.), (-2290., 1.), (-2200., 1.2), (-2161., 0.)],
             true,
         ),
         6303 => ("노량진로", [5780., 5940.], 3., 3., false, &[(-4643., 0.), (-4077., 0.)], true),
@@ -109,18 +109,22 @@ fn shift(check: &Check, x: f64) -> f64 {
     }
     points[points.len() - 1].1
 }
-/// 노량진로에서 버스차로를 넣어 네 차로인 구간: 줄기와 x. 나머지는 셋이다. 노량진역 네거리의 서쪽은 북쪽 차도가 버스차로 하나와
+/// 노량진로에서 셋보다 차로가 많은 구간: 줄기, x, 차로 수(버스차로를 넣어 셈). 노량진역 네거리의 서쪽은 북쪽 차도가 버스차로 하나와
 /// 일반 차로 셋이고, 네거리의 동쪽과 남쪽 차도는 하나와 둘이다(서울연구데이터서비스의 서울경관기록 2024–25, 노량진역 07L01101과
-/// 07L01105). 다른 구간은 중앙 정류장의 둘레로, 섬에 내줄 차로를 더한 추정이다.
-const NORYANGJIN_WIDE: [(i64, [f64; 2]); 8] = [
-    (2220, [-4150., -4070.]),
-    (2220, [-3540., -3440.]),
-    (2220, [-3050., -3000.]),
-    (2220, [-2590., -2500.]),
-    (2220, [-2420., -2370.]),
-    (8025, [-4080., -4000.]),
-    (8025, [-3570., -3341.]),
-    (8025, [-2970., -2910.]),
+/// 07L01105). 노들역의 서쪽은 남쪽 차도가 버스차로 없이 유턴 차로를
+/// 넣어 다섯, 북쪽 차도가 버스차로 하나와 일반 차로 셋이다(서울경관기록 2019–20, 노량진배수지공원 06L02606). 그 구간이 서쪽으로
+/// 어디까지인지는 1번 출구의 자리로 어림했다. 다른 구간은 중앙 정류장의 둘레로, 섬에 내줄 차로를 더한 추정이다.
+const NORYANGJIN_WIDE: [(i64, [f64; 2], f64); 10] = [
+    (2220, [-4150., -4070.], 4.),
+    (2220, [-3540., -3440.], 4.),
+    (2220, [-3050., -3000.], 4.),
+    (2220, [-2590., -2500.], 4.),
+    (2220, [-2420., -2375.], 4.),
+    (2220, [-2375., -2158.], 5.),
+    (8025, [-4080., -4000.], 4.),
+    (8025, [-3570., -3341.], 4.),
+    (8025, [-2970., -2910.], 4.),
+    (8025, [-2378., -2161.], 4.),
 ];
 /// The corrected road, or nothing when the original stands.
 pub fn survey(road: &Road) -> Option<Road> {
@@ -189,8 +193,8 @@ pub fn survey(road: &Road) -> Option<Road> {
         (out.z, out.v) = (side, far);
     }
     let middle = (x + u) / 2.;
-    let wide = NORYANGJIN_WIDE.iter().any(|(id, [a, b])| *id as f64 == salt && (*a..*b).contains(&middle));
-    let lanes = check.lanes + if wide { 1. } else { 0. };
+    let wide = NORYANGJIN_WIDE.iter().find(|(id, [a, b], _)| *id as f64 == salt && (*a..*b).contains(&middle));
+    let lanes = wide.map_or(check.lanes, |w| w.2);
     out.width = lanes * 3.25 + 0.62;
     out.forward = lanes;
     if out.centre > 0. {
@@ -198,7 +202,8 @@ pub fn survey(road: &Road) -> Option<Road> {
         out.centre = js::max(0., out.centre + js::round(delta * 10.));
     }
     if check.median {
-        out.bus_lane = 2.;
+        // 다섯 차로인 노들역 앞의 남쪽 차도에는 버스차로가 없다.
+        out.bus_lane = if lanes == 5. { 0. } else { 2. };
     }
     Some(out)
 }
@@ -216,13 +221,25 @@ mod tests {
         let near: Vec<&Road> = near.flat_map(|c| map.range(c)).map(|id| &map[id]).collect();
         let along = |r: &&&Road| {
             let west = if r.salt == 2220. { -4607.8 } else { -4076.9 };
-            (r.salt == 2220. || r.salt == 8025.) && r.forward == 5. && r.z.min(r.v) > 5780. && r.x.min(r.u) >= west && r.x.max(r.u) <= -2161.
+            (r.salt == 2220. || r.salt == 8025.) && r.forward == 5. && r.z.min(r.v) > 5780. && r.x.min(r.u) >= west && r.x.max(r.u) <= -2158.
         };
         let rows: Vec<(&Road, Road)> = near.iter().filter(along).map(|r| (*r, survey(r).unwrap_or_else(|| panic!("고치지 않은 토막 {r:?}")))).collect();
         assert!(rows.len() > 100, "{}", rows.len());
-        assert!(rows.iter().all(|(_, r)| r.bus_lane == 2. && (r.forward == 3. || r.forward == 4.)));
+        assert!(rows.iter().all(|(_, r)| if r.forward == 5. { r.bus_lane == 0. } else { r.bus_lane == 2. && (r.forward == 3. || r.forward == 4.) }));
         let wide = rows.iter().filter(|(_, r)| r.forward == 4.).count();
-        assert!((15..=30).contains(&wide), "{wide}");
+        assert!((15..=36).contains(&wide), "{wide}");
+        // 노들역의 서쪽: 넓힌 두 차도가 서로 겹치지 않는다.
+        let nodeul = |salt: f64| rows.iter().map(|(_, r)| r).filter(move |r| r.salt == salt && r.x.min(r.u) >= -2378.);
+        let at = |r: &Road, x: f64| r.z + (r.v - r.z) * (x - r.x) / (r.u - r.x);
+        assert!(nodeul(2220.).count() == 6 && nodeul(2220.).all(|r| r.forward == 5.));
+        assert!(nodeul(8025.).count() == 6 && nodeul(8025.).all(|r| r.forward == 4.));
+        for (south, north) in nodeul(2220.).flat_map(|s| nodeul(8025.).map(move |n| (s, n))) {
+            let (a, b) = (south.x.max(north.u), south.u.min(north.x));
+            for x in [a, b] {
+                let gap = at(south, x) - at(north, x) - (south.width + north.width) / 2.;
+                assert!(a >= b || gap > 0.2, "{x} {gap}");
+            }
+        }
         // 7번 출구 앞의 북쪽 차도 끝에서 상가의 앞면(z 5803.7)까지 보도가 남는다.
         let (_, front) = rows.iter().find(|(r, _)| r.salt == 8025. && r.x == -3341.1).unwrap();
         assert!(front.forward == 4. && front.z - front.width / 2. - 5803.7 > 5., "{front:?}");
