@@ -1021,9 +1021,13 @@ fn the_transfer_at_oksu_is_free() {
                             (person.eye.x - q.x).hypot(person.eye.z - q.z).max((person.feet - q.y).abs())
                         };
                         let mut moved = false;
-                        for _ in 0..30 * 40 {
+                        for i in 0..30 * 40 {
                             if left(&world) < 0.35 || moved {
                                 break;
+                            }
+                            // 앱처럼 걷는 동안에도 앞의 거리와 다리를 불러온다. 다 오지 않은 자리에서는 사람이 멈춘다.
+                            if i % 90 == 89 {
+                                draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
                             }
                             let eye = world.view.flight.person.eye;
                             world.view.flight.person.yaw = facing(eye, q);

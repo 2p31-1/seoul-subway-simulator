@@ -622,7 +622,9 @@ impl Station {
         }
         // The two escalators of Namwirye leave no way up between them.
         let twin_belts = c.line.code == "K8" && st.stop.code == "821";
-        let exits = register_exits(c, st, &boxes, core.gap, &core.aprons.borrow(), core.batch.far, core.middle_rail() || twin_belts, core.moving_only());
+        // A handrail stands in the middle of the four flights at Oksu, on the platforms of the Jungang Line.
+        let railed = !WEB_LOOK && c.line.code.starts_with("Kc") && st.stop.code == "K114";
+        let exits = register_exits(c, st, &boxes, core.gap, &core.aprons.borrow(), core.batch.far, core.middle_rail() || twin_belts || railed, core.moving_only());
         if let Some(stand) = &shared {
             turn_exits(&stand.home, rider, stop_at, &exits);
         } else {
