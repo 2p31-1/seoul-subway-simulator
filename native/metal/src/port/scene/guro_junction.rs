@@ -721,7 +721,7 @@ fn twin(id: f64) -> Option<usize> {
     }
 }
 /// 마른 흙과 풀. 바탕 그림(stone)이 붉은 갈색이라 푸른 쪽으로 물들여야 영상의 빛깔이 된다.
-pub(super) const DRY: u32 = 0xb0bda1;
+const DRY: u32 = 0xb0bda1;
 impl Plan {
     /// 갈림의 선로 `id`를 여기부터는 `beyond`가 그리는가.
     pub fn retold(&self, id: f64, t: f64) -> bool {

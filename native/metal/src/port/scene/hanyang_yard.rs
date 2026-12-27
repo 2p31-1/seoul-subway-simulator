@@ -148,12 +148,12 @@ pub fn hanyang_yard(b: &Batch, st: &Platform) {
         // Continue onto the common railhead at each toe. Leave the sleepers
         // to the through road where the two track beds still overlap.
         b.sweep_with(
-            Mat::STONE,
+            super::ballast::ballast(&b.kit),
             a,
             z,
             &[P(-1.98, -0.56), P(-1.49, -0.254), P(1.49, -0.254), P(1.98, -0.56)],
-            0xada192,
-            1.6,
+            0xb9b2a4,
+            1.48,
             1.25,
             Sweep { shift: Some(&axis), ..Default::default() },
         );

@@ -17,10 +17,10 @@ const WIDEST: f64 = 6.;
 const LOW_ISLAND: f64 = 13.;
 /// 낮은 섬의 끝에서 전철 승강장의 끝까지보다 길다(양평 약 140 m).
 const BEYOND: f64 = 160.;
-/// 선로의 자갈 자락(1.67 m에서 -0.343 m, 1.93 m에서 -0.414 m) 밑으로 들어가는 자리와 높이. 역의 바닥이
-/// -0.41 m에 깔리므로 그보다 높아야 보인다.
-const UNDER: f64 = 1.8;
-const TOP: f64 = -0.39;
+/// 선로의 자갈 비탈 밑으로 들어가는 자리와, 슬래브(-0.35 m)와 역의 어두운 콘크리트 바닥(-0.41 m)을 덮는
+/// 높이. 역 밖(`loop_bed`)과 같아야 승강장 끝에 턱이 지지 않는다.
+pub(super) const UNDER: f64 = 1.64;
+pub(super) const TOP: f64 = -0.335;
 
 /// `d`에 있는 선로의 자리와 높이.
 pub(super) fn roads(c: &Course, others: &[Neighbour], d: f64) -> Vec<[f64; 2]> {
@@ -29,15 +29,21 @@ pub(super) fn roads(c: &Course, others: &[Neighbour], d: f64) -> Vec<[f64; 2]> {
     list.extend(others.iter().map(|r| [r.axis(c, d), r.rise(c, d)]));
     list
 }
+/// 왼쪽부터 늘어놓은 선로의 번호. 겹친 선로는 앞 번호만 남긴다. 대피선이 없는 역에서는 그 자리가 본선과
+/// 같은데, -0.0이라 본선보다 앞에 오기도 한다.
+pub(super) fn across(roads: &[[f64; 2]]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..roads.len()).collect();
+    order.retain(|&i| (0..i).all(|j| js::abs(roads[j][0] - roads[i][0]) >= 0.5));
+    order.sort_by(|i, j| roads[*i][0].total_cmp(&roads[*j][0]));
+    order
+}
 /// 자갈을 깔 이웃한 두 선로(`roads`의 번호).
 fn open_pairs(c: &Course, a: f64, z: f64, others: &[Neighbour]) -> Vec<[usize; 2]> {
     let ends = [a, (a + z) / 2., z].map(|d| roads(c, others, d));
     if ends.iter().any(|r| r.len() != ends[1].len()) {
         return vec![];
     }
-    let mut order: Vec<usize> = (0..ends[1].len()).collect();
-    order.sort_by(|i, j| ends[1][*i][0].total_cmp(&ends[1][*j][0]));
-    order.dedup_by(|j, i| js::abs(ends[1][*j][0] - ends[1][*i][0]) < 0.5);
+    let order = across(&ends[1]);
     let near = |p: &[usize]| {
         ends.iter().zip([a, (a + z) / 2., z]).all(|(r, d)| {
             let ([l, low], [x, high]) = (r[p[0]], r[p[1]]);
@@ -114,6 +120,13 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// 본선과 겹친 대피선은 본선의 번호로 남는다.
+    #[test]
+    fn a_loop_on_the_main_keeps_the_number_of_the_main() {
+        assert_eq!(across(&[[0., 0.], [4.15, 0.], [-0., 0.], [4.15, 0.]]), [0, 1]);
+        assert_eq!(across(&[[0., 0.], [4.15, 0.], [-5., 0.], [9.15, 0.]]), [2, 0, 1, 3]);
     }
 
     /// 바깥 승강장 역은 두 선로 사이가 비어 있고, 섬식 승강장 역은 승강장이 있다.

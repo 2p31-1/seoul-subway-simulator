@@ -1,6 +1,6 @@
 //! `src/scene/rigid-ocs.ts`.
 use super::catenary_types::{k_line, number};
-use super::catenary::wire_joins;
+use super::catenary::{round_the_circle, wire_joins};
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep};
 use super::turnout::turnouts;
 use super::wire_spans::{crossing, point};
@@ -389,7 +389,7 @@ pub fn tunnel_ocs(b: &Batch, a: f64, z: f64, axis: Axis, roof: f64, ceiling: Cei
         r_bar(b, a, z, axis, roof, Some(ceiling));
         return;
     }
-    let grid = [5., 0.23];
+    let grid = [round_the_circle(&b.course, 5.), 0.23];
     loops(b, a, z, axis, grid);
     held_still(b, a, z, axis, grid, ceiling);
     conductor(b, a, z, axis, grid, 0x99684e, &[P(-0.014, h + 0.023), P(0., h), P(0.014, h + 0.023)]);
