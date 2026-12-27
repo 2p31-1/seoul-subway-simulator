@@ -4,6 +4,7 @@
 //! stone, and the ticket hall crosses the tracks one floor above the street.
 //! Sources are in docs/seoul-gyeonggang-platforms.md. Levels are estimated
 //! from the ground around the station, stairs and catenary, in metres.
+use super::escalator_gates::prints;
 use super::moving_stairs::{Climb, Side};
 use crate::course::{Course, Platform};
 use crate::geom::*;
@@ -240,6 +241,7 @@ fn rise(b: &Batch, st: &Platform, x: f64, s: f64, f: f64, labels: &Signs) {
         Climb { b, d: d(start), way: dir, f, steps, run: (run - 1.) / steps, rise: (FLOOR - f) / steps, drift: 0., crest: true }
     };
     climb.lane(x + s * 0.57, 0.9);
+    climb.rig(|r| prints(r, &[x + s * 0.57], 1.25));
     for q in [0.05, 1.09] {
         climb.side(x + s * q, Side::Tint(0x2f7a62));
         b.box_(Mat::PAINT, d(start - 1.4), x + s * q, f + 0.53, 0.13, 1.06, 0.16, 0x1f2123);

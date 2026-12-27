@@ -32,6 +32,7 @@ use super::platform_finish::{self, DoorFinish, Lintel, Wall, door_finish, lintel
 use super::platform_details::platform_details;
 use super::stations::arex::{arex_station, arex_surface};
 use super::stations::arex_parts::Shed;
+use super::stations::escalator_gates::prints;
 use super::stations::moving_stairs::{BRUSHED, Climb};
 use super::stations::escalators::{escalator_pair, escalators};
 use super::stations::stair_house::stair_house;
@@ -3699,6 +3700,8 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
         };
         climb.treads(escalator(foot), 1.1);
         climb.plate(escalator(foot), 1.12);
+        climb.post(escalator(foot) + 0.64, true);
+        climb.rig(|r| prints(r, &[escalator(foot)], 1.8));
         for k in [-1., 1.] {
             climb.side(escalator(foot) + k * 0.64, BRUSHED);
         }

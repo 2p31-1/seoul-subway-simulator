@@ -9,6 +9,7 @@ use super::geometry::*;
 use super::korean_signs::station_font;
 use super::road_network::Road;
 use super::signs::Signs;
+use super::stations::escalator_gates::prints;
 use super::stations::moving_stairs::{self, Rig, Steps};
 use super::stations::jayang_mouths::{Stair, broad_mouth, hood_board};
 use super::ttukseom::{jayang_ramp_rows, ttukseom_road_level};
@@ -627,6 +628,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
                         let climb = |t: f64, q: f64, h: f64| at_point(t, q, elevation + h);
                         let edges = [s * 1.21, s * 2.49];
                         Rig { b, at: &climb }.escalators(&Steps::over(run, rise, false), &[s * 1.85], 1.14, &edges, moving_stairs::Side::Tint(0x2f6a5c));
+                        prints(&Rig { b, at: &climb }, &[s * 1.85], 1.4);
                         {
                             let r = x;
                             b.quad(

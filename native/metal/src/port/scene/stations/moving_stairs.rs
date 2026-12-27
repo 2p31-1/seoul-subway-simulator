@@ -354,7 +354,7 @@ impl Climb<'_> {
     fn at(&self, t: f64, q: f64, h: f64) -> Vector3 {
         self.b.coord(self.d + self.way * t, q + self.drift * t, self.f + h)
     }
-    pub(super) fn rig<T>(&self, draw: impl FnOnce(&Rig) -> T) -> T {
+    pub(crate) fn rig<T>(&self, draw: impl FnOnce(&Rig) -> T) -> T {
         draw(&Rig { b: self.b, at: &|t, q, h| self.at(t, q, h) })
     }
     fn quad_to(&self, key: Mat, corners: [Vector3; 4], eye: Vector3, color: u32) {
@@ -379,7 +379,7 @@ impl Climb<'_> {
     pub fn side(&self, q: f64, side: Side) {
         self.rig(|r| r.side(&self.flight(), q, side));
     }
-    fn flight(&self) -> Steps {
+    pub fn flight(&self) -> Steps {
         Steps { steps: self.steps, run: self.run, rise: self.rise, crest: self.crest }
     }
     /// Plate in the floor with the comb at its end.

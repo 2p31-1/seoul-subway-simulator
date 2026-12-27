@@ -13,6 +13,7 @@ use super::signs::{SignKey, Signs};
 use super::spare_cars::{car_centres, chains};
 use super::stations::line2_campus::print;
 use super::stations::floor_print::PRINT;
+use super::stations::escalator_gates::prints;
 use super::stations::moving_stairs::{Climb, Side};
 use super::stations::nine_machines::{lift_block, machines, row_at, safety_zone};
 use super::stations::nine_median::nine_median;
@@ -826,6 +827,9 @@ pub fn nine_station(
         for q in sides {
             climb.side(q, if green { Side::Tint(0x168163) } else { Side::Glass(0xa3babc) });
         }
+        let moving: Vec<f64> = lanes.iter().filter(|l| !l.2).map(|l| l.0).collect();
+        // Before the posts (47981).
+        climb.rig(|r| prints(r, &moving, 2.15));
         if !WEB_LOOK || code == 936. {
             // Beside a wall the outer post keeps in front of it.
             let half = width / 2. + if code == 936. { 0.14 } else { 0.05 };

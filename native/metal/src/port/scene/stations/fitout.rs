@@ -17,6 +17,7 @@ use super::smoke_glass::smoke_glass;
 use super::suseo_wall::suseo_bay;
 use super::fire_case::{Coat, fire_case};
 use super::metro_gates::{Body, Trim, metro_gate};
+use super::escalator_gates::prints;
 use super::moving_stairs::{Climb, Side};
 use super::wall_calls::{hydrant, notice, telephone};
 use super::shinbundang::shinbundang;
@@ -2214,6 +2215,7 @@ impl Room<'_> {
         }
         climb.post(lane(0.08), true);
         climb.post(lane(1.42), false);
+        climb.rig(|r| prints(r, &[lane(0.415), lane(1.085)], 1.9));
         // Two round rails on posts over the side of the stairs. They end level
         // before the first step.
         {

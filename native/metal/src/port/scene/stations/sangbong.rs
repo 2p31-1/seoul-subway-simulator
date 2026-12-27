@@ -1,4 +1,5 @@
 //! src/scene/stations/sangbong.ts
+use super::escalator_gates::{keep_right, prints};
 use super::moving_stairs::{Climb, Side};
 use crate::course::{Course, Platform};
 use crate::js::{self, PI};
@@ -102,6 +103,18 @@ pub fn sangbong_island(b: &Batch, st: &Platform, x: f64, f: f64, roof: f64, exit
                     climb.side(q + o, Side::Steel(0x85898b));
                 }
             }
+            // Lit posts between the lanes and on the right, and a slim one in the
+            // way of carts (28783). The prints are an estimate.
+            climb.rig(|r| {
+                for (q, up) in keep_right(r, &[mid - 0.65, mid + 0.65]) {
+                    let inner = js::sign(mid - q);
+                    climb.post(q + inner * 0.56, up);
+                    if up {
+                        climb.post(q - inner * 0.56, true);
+                    }
+                }
+                prints(r, &[mid - 0.65, mid + 0.65], 1.9);
+            });
         }
         let hall = !moving && station_hall(c, st).is_some_and(|h| h.doors);
         landing(b, d + dir * 7., dir, x, half, f, hall);

@@ -15,6 +15,7 @@ use crate::scene::nine_signs::SignKey;
 use crate::scene::stations::arex_hall_parts::{bar, bar_in, ground, mass as block, panel};
 use crate::scene::stations::arex_parts::{Shed, across, along, turn_of};
 use crate::scene::stations::maglev_ground::exit_court;
+use crate::scene::stations::escalator_gates::prints;
 use crate::scene::stations::moving_stairs::{Rig, Side, Steps};
 use crate::scene::subway_entrances::Entrance;
 
@@ -91,6 +92,7 @@ pub fn maglev_exit(s: &Shed, way: &Way, under: f64, sign: SignKey) {
     };
     let edges: Vec<f64> = flights.iter().flat_map(|o| [o - 0.54, o + 0.54]).collect();
     Rig { b, at: &climb }.escalators(&Steps::over(run, drop, false), flights, 0.94, &edges, Side::Tint(0x3f8f7a));
+    prints(&Rig { b, at: &climb }, flights, 1.4);
     for &o in sides {
         panel(s, Mat::BASE, p(top, o, under - 0.25), p(foot, o, low - 0.1), p(foot, o, low + 0.12), p(top, o, under + 0.12), TRIM);
     }

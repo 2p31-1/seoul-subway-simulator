@@ -1,4 +1,5 @@
 //! `src/scene/stations/gyeyang-access.ts`.
+use super::escalator_gates::prints;
 use super::moving_stairs::{Climb, Side};
 use crate::course::Platform;
 use crate::js;
@@ -63,6 +64,7 @@ pub fn gyeyang_access(b: &Batch, st: &Platform, labels: &Signs, x: f64, s: f64, 
         climb.side(u(q), Side::Tint(0x2f7a62));
     }
     climb.post(u(near + 0.07), true);
+    climb.rig(|r| prints(r, &[mid], 1.75));
     // Panelling below the escalator closes the side seen from the stairs.
     let p = |v: f64, y: f64| b.coord(d + v, u(near - 0.02), y);
     b.quad(Mat::BASE, p(head, f - 1.7), p(foot, low - 0.2), p(foot, low + 0.1), p(head, f + 0.04), 0xc9cbc8, 1.);

@@ -282,8 +282,14 @@ fn draw_sheet(p: &Pen, w: f64, h: f64, sheet: Sheet, b4: bool) {
             left(p, "갈아타는 곳", [230., 40.], 44., 260., WHITE_INK);
             left(p, "Transfer", [230., 78.], 24., 200., WHITE_INK);
             badge(p, [150., 54.], 42., PURPLE, "5", WHITE_INK);
-            for (y, way, en, climb) in [(150., "하남검단산 · 마천 방면", "Hanam Geomdansan · Macheon", false), (240., "방화 · 개화산 방면", "Banghwa · Gaehwasan", true)] {
-                if climb { stairs(p, [150., y], 32., true, WHITE_INK) } else { arrow(p, [150., y], 34., 0.5, WHITE_INK) }
+            for (y, way, en, climb) in
+                [(150., "하남검단산 · 마천 방면", "Hanam Geomdansan · Macheon", false), (240., "방화 · 개화산 방면", "Banghwa · Gaehwasan", true)]
+            {
+                if climb {
+                    stairs(p, [150., y], 32., true, WHITE_INK)
+                } else {
+                    arrow(p, [150., y], 34., 0.5, WHITE_INK)
+                }
                 left(p, way, [230., y - 12.], 32., 270., WHITE_INK);
                 left(p, en, [230., y + 22.], 20., 270., WHITE_INK);
             }
@@ -305,7 +311,9 @@ fn draw_sheet(p: &Pen, w: f64, h: f64, sheet: Sheet, b4: bool) {
             rect(p, "#f3cf1c", [0., 0., w, h]);
             left(p, "무리한 승차는", [36., 100.], 42., 290., "#1d1e1c");
             left(p, "사고로 이어집니다.", [36., 154.], 42., 290., "#1d1e1c");
-            for (i, words) in [["문이 닫힐 때", "뛰어들지 않기"], ["계단과 통로에서", "뛰지 않기"], ["손잡이 잡고", "두 줄로 서기"]].into_iter().enumerate() {
+            for (i, words) in
+                [["문이 닫힐 때", "뛰어들지 않기"], ["계단과 통로에서", "뛰지 않기"], ["손잡이 잡고", "두 줄로 서기"]].into_iter().enumerate()
+            {
                 let y = 280. + 128. * i as f64;
                 left(p, words[0], [36., y - 16.], 24., 190., "#1d1e1c");
                 left(p, words[1], [36., y + 16.], 24., 190., "#1d1e1c");
@@ -330,7 +338,12 @@ fn draw_sheet(p: &Pen, w: f64, h: f64, sheet: Sheet, b4: bool) {
                 text(p, floor, [62., y], 48., 80., "#17191a", Align::Center);
                 text(p, name, [62., y + 46.], 20., 80., "#17191a", Align::Center);
             }
-            for (y, ko, en) in [(148., "중앙보훈병원 방면", "To VHS Medical Center"), (212., "고속터미널", "Express Bus Terminal"), (276., "당산", "Dangsan"), (480., "개화 방면", "To Gaehwa")] {
+            for (y, ko, en) in [
+                (148., "중앙보훈병원 방면", "To VHS Medical Center"),
+                (212., "고속터미널", "Express Bus Terminal"),
+                (276., "당산", "Dangsan"),
+                (480., "개화 방면", "To Gaehwa"),
+            ] {
                 text(p, ko, [262., y], 32., 270., "#17191a", Align::Center);
                 text(p, en, [262., y + 27.], 18., 260., "#17191a", Align::Center);
             }
@@ -344,7 +357,22 @@ fn draw_sheet(p: &Pen, w: f64, h: f64, sheet: Sheet, b4: bool) {
             badge(p, [60., 42.], 30., BLUE, "공항", WHITE_INK);
             left(p, "공항철도 타는 곳", [106., 32.], 34., 290., WHITE_INK);
             left(p, "Airport Railroad", [106., 64.], 20., 260., WHITE_INK);
-            let stops = ["서울역", "공덕", "홍대입구", "디지털미디어시티", "마곡나루", "김포공항", "계양", "검암", "청라국제도시", "영종", "운서", "공항화물청사", "인천공항1터미널", "인천공항2터미널"];
+            let stops = [
+                "서울역",
+                "공덕",
+                "홍대입구",
+                "디지털미디어시티",
+                "마곡나루",
+                "김포공항",
+                "계양",
+                "검암",
+                "청라국제도시",
+                "영종",
+                "운서",
+                "공항화물청사",
+                "인천공항1터미널",
+                "인천공항2터미널",
+            ];
             for (i, name) in stops.into_iter().enumerate() {
                 let (y, here) = (122. + 45. * i as f64, i == 5);
                 let color = if i <= 5 { "#2a63b4" } else { "#7d8790" };

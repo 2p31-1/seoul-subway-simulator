@@ -4,6 +4,8 @@
 //! Footprints follow the OpenStreetMap ways named below, fitted around the
 //! platforms of the game. Sources are in docs/seoul-suin-platforms.md.
 //! Storeys and panels are estimated from doors, stairs and people, in metres.
+use super::escalator_gates::{Gates, Posts, keep_right};
+use super::floor_print::{PRINT, SHEET};
 use super::moving_stairs::{Rig, Side, Steps};
 use super::bridge_hall::{building_hall, deck_slab};
 use super::landing::{FLOOR, Landing};
@@ -303,6 +305,10 @@ fn escalators(b: &Batch, board: Mat, d: f64, x: f64, s: f64) {
     }
     let climb = |t: f64, u: f64, h: f64| p(u, out - s * (1.6 + t), y + h);
     Rig { b, at: &climb }.escalators(&Steps::over(9.2, rise * 0.62, true), &[-2., -0.55], 0.94, &[-2.54, -1.46, -1.09, -0.01], Side::Tint(0x2f7a62));
+    let foot = Rig { b: b, at: &climb };
+    let lanes = keep_right(&foot, &[-2., -0.55]);
+    // An estimate after 18687.
+    Gates { posts: Posts::White, lanes: &lanes, half: 0.54, outer: 0.54, before: [1.45, 0.], print: 0.45, lift: SHEET - PRINT, studs: false }.foot(&foot);
     for u in [0.3, 2.95] {
         let a = p(u, out - s * 1.2, y + 0.95);
         let c = p(u, out - s * 10.8, y + rise * 0.62 + 0.95);

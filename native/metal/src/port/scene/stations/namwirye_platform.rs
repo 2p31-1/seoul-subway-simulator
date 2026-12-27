@@ -1,6 +1,7 @@
 //! Fittings of the two platforms of Namwirye read from the photographs of
 //! 2021 to 2024: broad name boards across the windows (342, 2437, 2637, 5700)
 //! and the pair of escalators under an ivory portal (6318, 6321).
+use super::escalator_gates::prints;
 use super::moving_stairs::{Climb, Side};
 use crate::canvas::{Align, Baseline, Font, canvas_map, css};
 use crate::js::{self, PI};
@@ -81,6 +82,7 @@ pub fn escalators(b: &Batch, start: f64, way: f64, run: f64, u: f64, f: f64, top
         }
     }
     climb.notice(u + 0.09);
+    climb.rig(|r| prints(r, &[u - 0.62, u + 0.62], 1.95));
     // Gate posts, grey with a dark reader.
     for o in [-1.32, -0.13, 0.13, 1.32] {
         b.box_(Mat::STEEL, start - way * 1.5, u + o, f + 0.54, 0.2, 1.08, 0.24, 0x74787a);

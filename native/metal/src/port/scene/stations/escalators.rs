@@ -1,8 +1,13 @@
 //! src/scene/stations/escalators.ts
 use crate::js;
 use crate::material::Mat;
+use super::escalator_gates::{Gates, Posts, keep_right};
+use super::floor_print::{PRINT, SHEET};
 use super::moving_stairs::{Climb, Side};
 use crate::scene::geometry::*;
+
+/// The only make with white posts before it.
+const GOKSAN: Side = Side::Steel(0x6f7578);
 
 /// Platforms of the Gyeongui and Jungang lines whose way up is a pair of
 /// escalators between two columns: Goksan (5774), Unjeong with green glass
@@ -10,7 +15,8 @@ use crate::scene::geometry::*;
 /// make of the balustrades.
 pub fn escalator_pair(line: &str, code: &str) -> Option<Side> {
     let side = match code {
-        "K323" | "K117" => Side::Steel(0x6d7376),
+        "K323" => GOKSAN,
+        "K117" => Side::Steel(0x6d7376),
         "K329" => Side::Tint(0x3f7a66),
         "K116" => Side::Steel(0x7f8587),
         _ => return None,
@@ -37,8 +43,14 @@ pub fn escalators(b: &Batch, x: f64, f: f64, exit: Mat, roof: f64, base: f64, to
         }
         lane.treads(q, 0.78);
         lane.plate(q, 0.8);
-        lane.post(x + k * 1.1, k * climb * b.layout_sign(base) > 0.);
     }
+    // Three posts with railings back to the steps, dark but at Goksan, and
+    // round prints between them (5774, 20626, 42003). Pads lie before them.
+    lane.rig(|r| {
+        let posts = if side == GOKSAN { Posts::White } else { Posts::Dark };
+        let lanes = keep_right(r, &[x - 0.55, x + 0.55]);
+        Gates { posts, lanes: &lanes, half: 0.55, outer: 0.72, before: [1.85, 0.], print: -0.45, lift: SHEET - PRINT, studs: false }.foot(r);
+    });
     for u in [-1.02, -0.09, 0.09, 1.02] {
         lane.side(x + u, side);
     }

@@ -4311,18 +4311,23 @@ impl Core {
         // Lines 3 and 4 have walls around the stairs and the escalator together
         // (#23465, #20123, #31441).
         let beside = !open && kind.is_none() && !self.moving_only() && lifts != [0., 0.];
+        let mut climbing = vec![];
         if open || beside {
             for (lifts, o) in lifts.into_iter().zip([-1., 1.]) {
                 for k in js::range(0., lifts) {
-                    escalator(b, d, x + turn * o * (width / 2. + (k + 0.5) * LIFT_WIDTH), f, count as usize, if beside { BRUSHED } else { GREEN_SIDE });
+                    let q = x + turn * o * (width / 2. + (k + 0.5) * LIFT_WIDTH);
+                    escalator(b, d, q, f, count as usize, if beside { BRUSHED } else { GREEN_SIDE });
+                    climbing.push(q);
                 }
             }
         }
         if self.moving_only() {
             for o in [-1., 1.] {
                 escalator(b, d, x + o * LIFT_WIDTH / 2., f, count as usize, GREEN_SIDE);
+                climbing.push(x + o * LIFT_WIDTH / 2.);
             }
         }
+        super::stations::escalator_gates::usual(b, d - 0.146, f, &climbing, LIFT_WIDTH / 2. - 0.09);
         if self.middle_rail() {
             for q in [-0.07, 0.07] {
                 b.rod(Mat::STEEL, b.coord(d, x + q, f + 0.86), b.coord(d + count * 0.292, x + q, head + 0.86), 0.026, 0xc9cbca, 0.);

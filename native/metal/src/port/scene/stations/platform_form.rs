@@ -3387,6 +3387,8 @@ pub fn flight_sides(b: &Batch, kind: Flight, d: f64, x: f64, f: f64, count: usiz
         for o in lanes {
             escalator(b, d, x + o * LIFT_WIDTH, f, count, BRUSHED);
         }
+        let lanes: Vec<f64> = lanes.iter().map(|o| x + o * LIFT_WIDTH).collect();
+        super::escalator_gates::usual(b, d - run / 2., f, &lanes, LIFT_WIDTH / 2. - 0.09);
         // The truss is boxed in down to the floor.
         b.box_r(Mat::STEEL, mid, x, h - 0.5, broad, 0.5, length, 0xa9acac, 0., angle, 0.);
         for j in js::upto(4., steps, 2.) {

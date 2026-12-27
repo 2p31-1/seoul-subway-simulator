@@ -7,6 +7,7 @@ use super::bridge_hall::deck_slab;
 use crate::scene::open_concrete;
 use super::cross_beam::cross_beam;
 use super::everline_access::{access as exitway, accesses, end_stairs, footbridge, footbridges, name_pylon, plaza_steps};
+use super::escalator_gates::prints;
 use super::moving_stairs::{Climb, Side};
 use super::everline_hall::{door_heads, storey_hall, upper_hall, window, window_heights};
 use super::forecourt::{BLOCK, Pavement, SLAB, pave, street};
@@ -1175,6 +1176,7 @@ fn escalator(b: &Batch, foot: f64, x: f64, f: f64) {
         climb.side(x + s * 0.52, Side::Glass(0x7fa9a4));
     }
     climb.post(x + 0.52, true);
+    climb.rig(|r| prints(r, &[x], 1.75));
 }
 
 // Down to the same landing as underpass_steps. The well has its own cheek
