@@ -234,6 +234,8 @@ pub struct Interface {
     pub prefs: Prefs,
     /// Version of the app, for its settings and the debug mode. Empty if unknown.
     pub app: String,
+    /// Where memory ran out in an earlier run, for the settings. Mostly empty.
+    pub low_memory: String,
     /// Announcements can be heard, as far as is known.
     pub voiced: bool,
     /// Rain or snow of so many percent in words, for its slider.
@@ -389,6 +391,7 @@ impl Interface {
             booking: None,
             prefs,
             app: String::new(),
+            low_memory: String::new(),
             voiced: true,
             falling: |_, percent| format!("{percent:.0}%"),
             saved: None,
@@ -1123,6 +1126,7 @@ impl Interface {
                     on = self.prefs.on(self.voiced);
                     settings = Settings {
                         app: &self.app,
+                        low_memory: &self.low_memory,
                         light: LIGHTS[scenery.light].1,
                         time: &scenery.time,
                         typed: part(Act::SceneTime),

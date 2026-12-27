@@ -29,6 +29,8 @@ pub struct Settings<'a> {
     pub pad: Option<(f32, String)>,
     /// "0.1.0 (48)", empty if unknown.
     pub app: &'a str,
+    /// Where memory ran out in an earlier run, or empty.
+    pub low_memory: &'a str,
 }
 const LABEL: Type = Type::new(13., 650., css("#c2ccda"));
 const TWO: [Track; 2] = [Track::Share(1.); 2];
@@ -199,6 +201,9 @@ impl Settings<'_> {
             ui.text(BLOCK.text(LABEL).margin(0., 0., 6., 0.), &about.title);
             if !self.app.is_empty() {
                 ui.say(note.line(1.6).color(ink), &format!("{} {}", about.version, self.app));
+            }
+            if !self.low_memory.is_empty() {
+                ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.6)) }, &format!("{} {}", about.memory, self.low_memory));
             }
             ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.6)) }, &about.unofficial);
             ui.control(Act::Privacy, true, Style { min: [Auto, Px(44.)], ..ROW.fixed() }, |ui| {

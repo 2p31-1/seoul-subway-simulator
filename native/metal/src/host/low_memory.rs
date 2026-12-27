@@ -1,12 +1,12 @@
 //! iOS ends an app that takes too much memory without a word: no panic, no
 //! alert, and often no report. So the app writes down where it was and how
-//! much it had when little was left. The next run adds that line to the
-//! report of a problem. It stays on the device otherwise.
+//! much it had when little was left. The next run shows that line in the
+//! settings. It stays on the device.
 use std::path::{Path, PathBuf};
 
 /// Bytes until the system ends the app at which it lets go of what it can.
 /// A piece of the scene arrives with some 100 MB at once.
-const LITTLE: u64 = 400 << 20;
+const LITTLE: u64 = 500 << 20;
 /// Milliseconds between two looks, and between two lines.
 const LOOK: f64 = 1000.;
 const AGAIN: f64 = 10_000.;

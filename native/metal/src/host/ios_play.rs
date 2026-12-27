@@ -84,7 +84,7 @@ impl<'a> Play<'a> {
             game.session.remember(&trip);
         }
         let low = LowMemory::beside(&options.settings);
-        game.low_memory.clone_from(&low.before);
+        game.session.ui.low_memory.clone_from(&low.before);
         Ok(Self {
             shared,
             game,
