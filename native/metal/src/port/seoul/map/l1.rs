@@ -1351,6 +1351,11 @@ pub fn open_limits(c: &Course) -> Vec<f64> {
     }
     let suwon = c.stations.iter().find(|s| s.stop.code == "P155").map(|s| s.d);
     let mut out: Vec<f64> = suwon.into_iter().flat_map(|at| [NORTH_CROSS, CROSS].concat().concat().into_iter().map(move |d| at + d)).collect();
+    // 서울 급행이 줄기에 닿는 자리. 여기서 나누지 않으면 줄기의 본선을 그리던 레일이 급행의 선로로 튄다.
+    if let Some(on) = c.track.trunks.iter().find(|on| on.course.line.code == "K1").filter(|_| from_seoul(c)) {
+        out.push(on.start());
+        out.extend(north_ends(&on.course).map(|[from, _]| from - on.at(0.)));
+    }
     out.extend(guro_station(c).map(|at| at + FORK));
     out.extend(gasan(c).map(|at| at - GASAN));
     out.extend(passing(c).into_iter().flatten().flatten());

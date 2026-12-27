@@ -111,6 +111,10 @@ impl On {
     pub fn whole(course: Arc<Course>, from: f64, to: f64, shift: f64) -> Self {
         Self { course, row: &WHOLE, from, to, shift, waits: vec![] }
     }
+    /// 줄기를 따르는 첫 거리.
+    pub fn start(&self) -> f64 {
+        self.from
+    }
     /// 줄기를 따르는 마지막 거리.
     pub fn end(&self) -> f64 {
         self.to
