@@ -81,6 +81,8 @@ cd native/metal
 SCREENS_OUTPUT=<그림 폴더> SCREENS=393x852 cargo test --release -p seoul-play -- --ignored pictures_of_the_screens
 ```
 
+시험을 이미 `-p seoul-ui -p seoul-play`로 지었다면 위 명령은 꾸러미 묶음이 달라 `seoul-port`를 다시 짓는다. 그때는 시험 기록의 `Running unittests`에 나온 `seoul_play-…` 파일을 `src/play`에서 바로 실행한다. 창 크기마다 따로 돌 수 있어, 넷씩 나누면 여덟 크기가 11초쯤 걸린다.
+
 ### 낮은 창과 좁은 창
 
 - 시작 화면의 "탑승하기"와 "직접 운전"은 판의 아래쪽에 고정되어, 내용이 넘쳐도 밀지 않고 누를 수 있다. 높이 800 pt 이하에서는 차량 카드를 한 줄로 줄여 시간표 단추도 보이게 한다.
