@@ -16,6 +16,12 @@ const EASE: [f64; 2] = [20., 220.];
 const APART: f64 = 1.5;
 /// 상행의 배치가 이보다 멀리 있으면 다른 선로를 가리키는 것이다.
 const FAR: f64 = 6.;
+/// 지도의 점을 믿을 수 없는 곳: 노선, 가운데(x, z), 반지름. 원덕 앞의 다리(OSM 1317367600, 1317367602)는 두 점이 이웃과
+/// 6~8 m 어긋나 본선에 있을 수 없는 S자가 된다. 어느 점이 틀렸는지는 가릴 사진이 없다.
+const UNSURE: [(&str, [f64; 2], f64); 1] = [("Kc", [49700., 10680.], 250.)];
+fn unsure(key: &str, x: f64, z: f64) -> bool {
+    UNSURE.iter().any(|(line, [a, b], r)| *line == key && js::hypot(&[x - a, z - b]) < *r)
+}
 
 /// 표본마다 옮길 거리에, 쓰지 못하는 자리(None)에서 떨어진 만큼의 몫을 곱한다.
 fn eased(raw: &[Option<f64>]) -> Vec<f64> {
@@ -51,7 +57,7 @@ pub fn hold(line: &Line, tunnels: &[u8], x: &mut [f64], z: &mut [f64]) {
             let at = [x[i], z[i]];
             let found = across(road, last.map_or_else(|| road.nearest(at), |s| s + STEP), at, ways[i]);
             last = found.map(|(s, _)| s);
-            found.map(|(_, off)| off).filter(|off| tunnels[i] == 0 && js::abs(*off) < APART)
+            found.map(|(_, off)| off).filter(|off| tunnels[i] == 0 && js::abs(*off) < APART && !unsure(&line.code, x[i], z[i]))
         })
         .collect();
     for (i, by) in eased(&raw).into_iter().enumerate() {
@@ -70,6 +76,10 @@ pub fn places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
         let beside = Beside::of(c, centre(&c.line.code, "up"));
         let raw = |i: usize| {
             let gap = gap_at(c, at(i));
+            let p = c.frame(at(i));
+            if unsure(&c.line.code, p.x, p.z) {
+                return None;
+            }
             // 단선에서는 상행이 따로 없다.
             let by = beside.at(at(i)).filter(|_| gap > 0.5 && !c.tunnel(at(i)))? - gap;
             (js::abs(by) < FAR).then_some(by)
@@ -103,7 +113,7 @@ mod tests {
             for (road, up) in [("down", false), ("up", true)] {
                 let road = centre(key, road);
                 for d in js::through(0., c.length, 10.) {
-                    let near = js::through(d - 220., d + 220., 20.).any(|d| c.tunnel(d) || gap_at(&c, d) < 0.5);
+                    let near = js::through(d - 220., d + 220., 20.).any(|d| c.tunnel(d) || gap_at(&c, d) < 0.5 || unsure(key, c.frame(d).x, c.frame(d).z));
                     if near || crate::seoul::trunk::shares(&c, d) {
                         continue;
                     }
