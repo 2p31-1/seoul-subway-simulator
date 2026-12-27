@@ -1,6 +1,8 @@
 //! 승객이 고른 역으로 바로 옮겨 가는 것. docs/going-to-a-station.md
 use super::NETWORK;
 use seoul_port::game::Game;
+use seoul_port::scene::board::StationBoard;
+use seoul_port::scene::world::state::board as board_input;
 use seoul_port::scene::world::view::Mode as View;
 use seoul_port::seoul::environment::Preferences;
 use seoul_port::seoul::service::{available, departures};
@@ -155,11 +157,18 @@ fn a_line_six_train_goes_round_the_loop_and_back() {
                 seen.push(s.current);
             }
         }
+        // 승강장 전광판도 차내 표시기처럼 부르고, 한 바퀴 뒤의 응암을 종착역이라 하지 않는다.
+        let at = game.sim.course.stations[game.sim.current].clone();
+        let shown = StationBoard::new(&game.sim.course, &at, false).update(&board_input(&game.sim)).unwrap();
+        let english = shown.page % 2. == 1.;
+        assert_eq!(shown.dest, if english { "Eungam Loop" } else { "응암순환" }, "{booked}");
+        assert_eq!(shown.status, if english { "Now boarding" } else { "열차 정차 중" }, "{booked}");
         let names: Vec<_> = seen.iter().map(|&i| game.sim.course.stations[i].stop.name.as_str()).collect();
         assert_eq!(names[names.len() - 8..], ["새절", "응암", "역촌", "불광", "독바위", "연신내", "구산", "응암"], "{booked}");
         let sim = &game.sim;
         let (to, next) = RAILWAY.onward(&pick, sim, look(sim), wishes(), NOW).expect("다시 신내로 가지 않음");
         assert_eq!((to.dir, &*next.sim.current_platform().stop.name), (1., "응암"));
+        assert_eq!((next.sim.distance_travelled, next.sim.results.len()), (sim.distance_travelled, sim.results.len()), "{booked}");
         let ahead = next.sim.course.stations[next.sim.calls[1]].stop.name.clone();
         assert_eq!(ahead, "새절", "{booked}");
         assert!((-1. ..200.).contains(&(clock(&next) - clock(&game))), "{booked}: {}", clock(&next) - clock(&game));
