@@ -15,7 +15,7 @@ use crate::scene::clearance::Clearance;
 use crate::scene::geometry::Batch;
 use crate::scene::land::{Land, Surface};
 use crate::scene::nine_loop::loop_roads;
-use crate::scene::other_lines::{axis, other_roads};
+use crate::scene::other_lines::{axis, other_roads, rise};
 use crate::scene::pits::platforms;
 use crate::scene::storefronts::testing::batch;
 use crate::scene::way::gap_at;
@@ -35,12 +35,19 @@ const NEAR: f64 = 70.;
 
 type Ground = (&'static str, Vec<[f64; 2]>);
 
-/// Every track that the scene of a line draws at a distance along it.
+/// Every track that the scene of a line draws at a distance along it, but for those a storey
+/// or more above the street. Things stand below them, such as the cycles before exit 1 of
+/// Hoeryong (#41807, #41809), and `off_the_piers` looks at what carries them.
 fn roads(c: &Course, d: f64) -> Vec<f64> {
-    let mut out = road_axes(c, d, true);
-    out.extend(drawn_beside(c, d));
-    out.extend(loop_roads(c, d));
-    out.extend(other_roads(c).filter(|(_, [a, z])| (*a..=*z).contains(&d)).map(|(i, _)| axis(c, i, d)));
+    let above = c.frame(d).y - c.surface_level(d);
+    let mut out = vec![];
+    if above < STOREY {
+        out.extend(road_axes(c, d, true));
+        out.extend(drawn_beside(c, d));
+        out.extend(loop_roads(c, d));
+    }
+    let others = other_roads(c).filter(|(i, [a, z])| (*a..=*z).contains(&d) && above + rise(c, *i, d) < STOREY);
+    out.extend(others.map(|(i, _)| axis(c, i, d)));
     out
 }
 /// What stands too close to the tracks and the platforms of one line.
