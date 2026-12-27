@@ -130,8 +130,6 @@ pub struct Native {
     fingers: Vec<Finger>,
     /// The mouse is over the interface, and one of its buttons is down.
     over: bool,
-    /// The place of the free mouse turns the head, if that is wanted.
-    pub aims: bool,
     pub pressed: bool,
     /// Distance of two fingers.
     spread: f64,
@@ -259,7 +257,6 @@ impl Native {
             window,
             fingers: vec![],
             over: false,
-            aims: true,
             pressed: false,
             spread: 0.,
             tapped: None,
@@ -398,10 +395,7 @@ impl Native {
         let used = self.with(|session, scene| session.event(scene, event.clone()));
         match event {
             Event::Point { phase, id, x, y, touch } => self.point(phase, id, [x, y], touch, used),
-            Event::Leave => {
-                self.over = false;
-                self.look_ahead();
-            }
+            Event::Leave => self.over = false,
             Event::Blur => self.fingers.clear(),
             _ => (),
         }
@@ -422,7 +416,6 @@ impl Native {
         }
     }
     fn hold(&mut self, id: u64, at: [f32; 2]) {
-        self.look(|scene| scene.follow_mouse(0., 0.));
         self.fingers.retain(|f| f.id != id);
         self.fingers.push(Finger { id, at, tap: None, second: false });
         self.spread = 0.;
@@ -441,13 +434,6 @@ impl Native {
                 let Some(finger) = self.fingers.iter_mut().find(|f| f.id == id) else {
                     if !touch {
                         self.over = used;
-                        // The instruments lie above the scene: there the
-                        // pointer has left it.
-                        if used {
-                            self.look_ahead();
-                        } else if !self.pressed {
-                            self.hover(at);
-                        }
                     }
                     return;
                 };
@@ -461,7 +447,7 @@ impl Native {
                         self.look(|scene| scene.zoom((before - distance) * 7.5));
                     }
                 } else {
-                    self.look(|scene| scene.world.view.drag(dx, dy, touch));
+                    self.swing([dx, dy], touch);
                 }
             }
             Phase::Up | Phase::Cancel => {
@@ -478,23 +464,29 @@ impl Native {
             Phase::Down => self.tapped = None,
         }
     }
-    /// The free mouse no longer turns the head.
-    fn look_ahead(&mut self) {
-        self.with(|_, scene| scene.map(|scene| scene.follow_mouse(0., 0.)));
+    /// Turn the view with a finger or the mouse, by points to the right and
+    /// down.
+    fn swing(&mut self, [dx, dy]: [f64; 2], touch: bool) {
+        let prefs = &self.session.ui.prefs;
+        let speed = f64::from(prefs.look_speed) / 100.;
+        let [x, y] = match () {
+            // What is touched comes along, as on a page which is scrolled.
+            () if touch && prefs.look_along => [-speed, -speed],
+            () if !touch && prefs.look_flip => [speed, -speed],
+            () => [speed, speed],
+        };
+        let height = f64::from(self.window.height);
+        self.look(|scene| {
+            let view = &mut scene.world.view;
+            let by = if touch { view.per_point(height) } else { view.per_count() };
+            view.swing(dx * x * by, dy * y * by);
+        });
     }
     /// The mouse moved by points without a pointer.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub fn turn(&mut self, [dx, dy]: [f64; 2]) {
+    pub fn turn(&mut self, way: [f64; 2]) {
         if self.session.game().is_some_and(|g| g.stage == Stage::On) {
-            self.look(|scene| scene.world.view.drag(dx, dy, false));
-        }
-    }
-    /// The free mouse turns the head, if that is wanted.
-    pub fn hover(&mut self, at: [f32; 2]) {
-        let game = self.session.game().filter(|g| g.stage == Stage::On && self.aims);
-        if game.is_some_and(|g| g.preferences.mouse_look) {
-            let [x, y] = [(at[0], self.window.width), (at[1], self.window.height)].map(|(v, all)| f64::from(v) * 2. / f64::from(all) - 1.);
-            self.with(|_, scene| scene.map(|scene| scene.follow_mouse(x, y)));
+            self.swing(way, false);
         }
     }
     /// Scrolled by points, positive to the right and down.
@@ -550,7 +542,6 @@ impl Native {
     pub fn reset_view(&mut self) {
         let Some(sim) = self.session.game().map(|g| &g.sim) else { return };
         if let Some(world) = self.world.as_deref_mut().filter(|w| !matches!(w.view.mode, Camera::Free | Camera::Glide)) {
-            world.view.release_mouse();
             world.reset(sim);
             self.moved = true;
         }

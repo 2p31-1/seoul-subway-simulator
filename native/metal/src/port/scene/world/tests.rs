@@ -300,10 +300,55 @@ fn turned_by(c: &Course, d: f64, (mode, sitting): (Mode, bool), crash: Option<&A
     if keys {
         view.turn_head(-dx * 0.004, -dy * 0.004);
     } else {
-        view.drag(dx, dy, true);
+        view.swing(dx * 0.004, dy * 0.004);
     }
     let (b, high) = eye(&mut view);
     [(a.x * b.z - a.z * b.x).atan2(a.x * b.x + a.z * b.z), high - low]
+}
+
+/// A finger stays on what it touches in the middle, on every screen and also
+/// zoomed in: what lies a tenth of the width beside the middle comes there.
+#[test]
+fn a_finger_moves_the_view_as_far_as_itself() {
+    let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+    let (plan, tracks) = departure(&db, "K3", 5, 1., None, None);
+    let c = Course::new(&plan.line, plan.dir, &tracks);
+    for (width, height) in [(393., 852.), (852., 393.), (320., 568.), (1133., 744.), (820., 1180.)] {
+        for (mode, zoom) in [Mode::Cab, Mode::Front, Mode::Passenger, Mode::Window, Mode::Free, Mode::Glide].into_iter().flat_map(|m| [(m, 0.), (m, -900.), (m, 500.)]) {
+            let (body, sim) = (body(&c), motion(&c));
+            let mut view = View::new(&c, mode, width / height);
+            view.switch_to(&c, &Bare, &sim, mode);
+            view.zoom(&c, zoom);
+            let mut see = |view: &mut View| {
+                if let Some(flight) = mode.flight() {
+                    view.flight.update(&c, &Bare, flight, sim.position);
+                }
+                view.locate(&c, &Bare, &body, &sim, false, |_, side| (side, 0.));
+                view.eye
+            };
+            see(&mut view);
+            // Level, where the way to the side is that of the heading.
+            let tilt = view.eye.direction().y.asin();
+            view.swing(0., tilt);
+            let before = see(&mut view);
+            // Small steps as the fingers make them, and one large.
+            for steps in [1, 40] {
+                let mut view = view.clone();
+                let points = 0.1 * width;
+                for _ in 0..steps {
+                    let by = view.per_point(height) * points / f64::from(steps);
+                    view.swing(by, 0.);
+                }
+                let after = see(&mut view);
+                let (a, b) = (before.direction(), after.direction());
+                let turned = (a.x * b.z - a.z * b.x).atan2(a.x * b.x + a.z * b.z);
+                // Half the width is seen under this tangent.
+                let half = (before.fov.to_radians() / 2.).tan() * width / height;
+                let wanted = 0.2 * half;
+                assert!((turned / wanted - 1.).abs() < 0.01, "{mode:?} {width}x{height} zoom {zoom}: {turned} {wanted}");
+            }
+        }
+    }
 }
 
 #[test]

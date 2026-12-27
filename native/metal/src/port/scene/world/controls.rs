@@ -37,15 +37,6 @@ impl Scene for Stagehand<'_> {
     fn focus_dispatch(&mut self, _: &Simulation) {
         self.world.focus_dispatch();
     }
-    fn follow_mouse(&mut self, x: f64, y: f64) {
-        self.world.view.follow_mouse(x, y);
-    }
-    fn release_mouse(&mut self) {
-        self.world.view.release_mouse();
-    }
-    fn track_mouse(&mut self, dt: f64, enabled: bool) {
-        self.world.view.track_mouse(dt, enabled);
-    }
     fn move_flight(&mut self, dt: f64, held: Controls) {
         self.world.move_flight(dt, held);
         self.world.board(self.sink);

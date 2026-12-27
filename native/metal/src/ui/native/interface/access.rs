@@ -142,6 +142,7 @@ impl Act {
             Self::Slide(Bar::Lever) => "마스콘 크기",
             Self::Slide(Bar::LeverPlace) => "마스콘 위치",
             Self::Slide(Bar::Pad) => "이동 단추 크기",
+            Self::Slide(Bar::Look) => "둘러보기 감도",
             Self::PlainSizes => "조작 크기 기본값",
             Self::Choose(c) => match c {
                 Choice::Region => "수도권 전철 노선",
@@ -175,7 +176,9 @@ impl Act {
             Self::Forget => "저장한 운행 지우기",
             Self::Toggle(Toggle::Fps) => "FPS 표시",
             Self::Toggle(Toggle::Debug) => "디버그 모드",
-            Self::Toggle(Toggle::MouseLook) => "마우스 따라보기",
+            Self::Toggle(Toggle::MouseLook) => "마우스로 둘러보기",
+            Self::Toggle(Toggle::LookFlip) => "마우스 위아래 뒤집기",
+            Self::Toggle(Toggle::LookAlong) => "화면이 손가락을 따라오기",
             _ => return None,
         })
     }
@@ -274,6 +277,7 @@ impl Interface {
                 Content::Field(Field::Range { .. }) if act == Act::Slide(Bar::Fall) => ("range", (self.falling)(&self.prefs.weather, self.prefs.fall)),
                 Content::Field(Field::Range { .. }) if act == Act::Slide(Bar::Lever) => ("range", format!("{}%", self.prefs.lever_size)),
                 Content::Field(Field::Range { .. }) if act == Act::Slide(Bar::Pad) => ("range", format!("{}%", self.prefs.pad_size)),
+                Content::Field(Field::Range { .. }) if act == Act::Slide(Bar::Look) => ("range", format!("{}%", self.prefs.look_speed)),
                 Content::Field(Field::Range { value, .. }) => ("range", format!("{}%", (value * 100.).round())),
                 _ if matches!(act, Act::Toggle(_)) => ("toggle", String::new()),
                 _ => ("button", String::new()),

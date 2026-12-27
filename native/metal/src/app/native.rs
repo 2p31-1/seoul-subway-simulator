@@ -854,8 +854,7 @@ impl Live {
         // What the pointer has taken hold of keeps it until it lets go.
         let called = !window.has_focus() || self.keyboard.modifiers.alt_key() || self.hold.seen() && self.mouse.down();
         let Some(put) = self.hold.set(game.session.pointer(called), &**window) else { return };
-        game.aims = self.hold.loose();
-        self.mouse.seen(game, self.hold.seen(), put);
+        self.mouse.seen(game, self.hold.seen(), self.hold.loose(), put);
     }
     fn step(&mut self) {
         self.point();

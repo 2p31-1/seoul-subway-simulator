@@ -322,8 +322,8 @@ impl Session {
         if ride.game.stage != Stage::On || list {
             return Pointer::Shown;
         }
-        let follows = self.ui.prefs.mouse_look && ride.game.sim.derailment.is_none() && !ride.show.dispatch;
-        if ride.show.view.person() || follows { Pointer::Held } else { Pointer::Hidden }
+        // The dispatch screen is looked at from a fixed place.
+        if self.ui.prefs.mouse_look && !ride.show.dispatch { Pointer::Held } else { Pointer::Hidden }
     }
     /// Since the last call.
     pub fn orders(&mut self) -> Vec<Order> {

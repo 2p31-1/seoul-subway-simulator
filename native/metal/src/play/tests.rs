@@ -47,9 +47,6 @@ impl Scene for Still {
         (self.car, self.sitting) = (car, sitting);
     }
     fn focus_dispatch(&mut self, _: &Simulation) {}
-    fn follow_mouse(&mut self, _: f64, _: f64) {}
-    fn release_mouse(&mut self) {}
-    fn track_mouse(&mut self, _: f64, _: bool) {}
     fn move_flight(&mut self, _: f64, held: Controls) {
         self.steps.push(held);
     }
@@ -1934,28 +1931,30 @@ fn the_pointer_hides_during_a_trip() {
     p.session.edit(p.scene.as_mut(), edit::Key::Escape);
     p.click("직접 운전");
     p.run(1.);
-    for (key, want) in [("Digit2", Hidden), ("Digit3", Hidden), ("Digit4", Hidden), ("Digit5", Hidden), ("Digit6", Hidden), ("Digit8", Hidden), ("Digit9", Held), ("Digit0", Held), ("Digit2", Hidden)] {
-        p.press(key);
-        is(&p, want, key);
+    // The mouse turns the view from the start, until that is switched off.
+    for want in [Held, Hidden] {
+        for key in ["Digit3", "Digit4", "Digit5", "Digit6", "Digit8", "Digit9", "Digit0", "Digit2"] {
+            p.press(key);
+            is(&p, want, key);
+        }
+        p.press("KeyY");
     }
     // Everything with something to choose, and back.
     for (open, close) in [("Escape", "Escape"), ("KeyL", "KeyL"), ("KeyG", "KeyG"), ("Quote", "Quote")] {
         p.press(open);
         is(&p, Shown, open);
         p.press(close);
-        is(&p, Hidden, close);
+        is(&p, Held, close);
     }
     p.session.ui.settings();
     p.frame();
     is(&p, Shown, "설정");
     p.session.edit(p.scene.as_mut(), edit::Key::Escape);
     p.frame();
-    is(&p, Hidden, "설정을 닫음");
-    p.press("KeyY");
-    is(&p, Held, "마우스 따라보기");
+    is(&p, Held, "설정을 닫음");
     p.session.ride.as_mut().unwrap().game.sim.derail(Cause::Overspeed, 0, 1.);
     p.frame();
-    is(&p, Hidden, "탈선 장면");
+    is(&p, Held, "탈선 장면");
     p.press("Enter");
     is(&p, Shown, "결과");
 }

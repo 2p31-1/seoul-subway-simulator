@@ -18,6 +18,8 @@ pub(super) struct Mouse {
     clicked: Option<(Instant, [f32; 2])>,
     /// The pointer is not seen, so that nothing under it is meant.
     blind: bool,
+    /// The view turns also without a button.
+    free: bool,
 }
 /// Outside of everything.
 const NOWHERE: [f32; 2] = [-1.; 2];
@@ -30,18 +32,17 @@ impl Mouse {
         let from = std::mem::replace(&mut self.at, at);
         if !self.blind {
             game.event(self.point(Phase::Move));
-        } else if self.held.is_empty() {
-            game.hover(at);
-        } else {
+        } else if self.free || !self.held.is_empty() {
             game.turn([at[0] - from[0], at[1] - from[1]].map(f64::from));
         }
     }
     /// The pointer is seen or not from now on, perhaps at another place.
-    pub fn seen(&mut self, game: &mut Native, seen: bool, at: Option<[f32; 2]>) {
+    /// `free`: its way turns the view.
+    pub fn seen(&mut self, game: &mut Native, seen: bool, free: bool, at: Option<[f32; 2]>) {
         self.at = at.unwrap_or(self.at);
         self.forget(game);
         self.clicked = None;
-        self.blind = !seen;
+        (self.blind, self.free) = (!seen, free);
         game.event(if seen { self.point(Phase::Move) } else { Event::Leave });
     }
     pub fn down(&self) -> bool {

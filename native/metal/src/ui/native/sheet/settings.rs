@@ -20,6 +20,8 @@ pub struct Settings<'a> {
     pub radio: Option<f32>,
     /// How far subtitles are moved up, 0 to 1.
     pub lift: f32,
+    /// How far a finger or the mouse turns the view, 0 to 1 and in words.
+    pub look: (f32, String),
     /// The lever for a finger: the place of its two bars and its size in
     /// words. None without touch.
     pub lever: Option<([f32; 2], String)>,
@@ -114,7 +116,12 @@ impl Settings<'_> {
         ui.add(COLUMN, |ui| bar(ui, Bar::Volume, "음량", self.volume, &percent(self.volume)));
         self.switch(ui, space, Toggle::Fps, Some(icons::ACTIVITY), "FPS 표시 · F3");
         self.switch(ui, space, Toggle::Times, None, "운행 시각 표시");
-        self.switch(ui, space, Toggle::MouseLook, None, "마우스 따라보기 · Y");
+        if space.touch {
+            self.switch(ui, space, Toggle::LookAlong, None, "화면이 손가락을 따라오기");
+        } else {
+            self.switch(ui, space, Toggle::MouseLook, None, "마우스로 둘러보기 · Y");
+            self.switch(ui, space, Toggle::LookFlip, None, "마우스 위아래 뒤집기");
+        }
         self.switch(ui, space, Toggle::Assist, None, "제동 보조");
         self.switch(ui, space, Toggle::Wipers, None, "와이퍼 자동");
         self.switch(ui, space, Toggle::OldChime, None, "옛 환승 음악");
@@ -129,6 +136,7 @@ impl Settings<'_> {
                 ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(2., 0., 0., 0.) }, text);
             }
         });
+        ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| bar(ui, Bar::Look, "둘러보기 감도", self.look.0, &self.look.1));
         if let Some(([size, place], words)) = &self.lever {
             // The lever itself shows on the side of its hand, over the words.
             let near = !self.on.contains(&Toggle::Lefty);

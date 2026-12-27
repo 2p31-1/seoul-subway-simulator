@@ -48,7 +48,16 @@ pub struct Prefs {
     pub fps: bool,
     /// When the train has to be where.
     pub times: bool,
+    /// The mouse turns the view. The name is not that of the older setting,
+    /// which was off for everybody who had not touched it.
+    #[serde(rename = "mouseTurns")]
     pub mouse_look: bool,
+    /// How far a finger or the mouse turns the view, in percent.
+    pub look_speed: f32,
+    /// The mouse up looks down.
+    pub look_flip: bool,
+    /// The picture follows the finger, instead of the eye.
+    pub look_along: bool,
     pub lefty: bool,
     /// Earlier classical transfer cues instead of the original ones.
     pub old_chime: bool,
@@ -91,7 +100,10 @@ impl Default for Prefs {
             passengers: true,
             fps: false,
             times: true,
-            mouse_look: false,
+            mouse_look: true,
+            look_speed: 100.,
+            look_flip: false,
+            look_along: false,
             lefty: false,
             old_chime: false,
             quiet_derail: false,
@@ -105,6 +117,7 @@ impl Default for Prefs {
 const LEVER: [f32; 2] = [100. * Fit::SMALLEST, 100. * Fit::LARGEST];
 /// The same for the buttons to walk and fly.
 const PAD: [f32; 2] = [100. * pad::SMALLEST, 100. * pad::LARGEST];
+const LOOK: [f32; 2] = [50., 200.];
 /// Steps of the speed to fly at in km/h, from a walk to the next station
 /// within seconds.
 pub const PACES: [f32; 10] = [15., 25., 40., 60., 80., 120., 160., 240., 320., 470.];
@@ -134,6 +147,7 @@ impl Prefs {
         p.lever_size = if p.lever_size.is_finite() { p.lever_size.clamp(LEVER[0], LEVER[1]).round() } else { plain.lever_size };
         p.lever_place = if p.lever_place.is_finite() { p.lever_place.clamp(0., 1.) } else { 0. };
         p.pad_size = if p.pad_size.is_finite() { p.pad_size.clamp(PAD[0], PAD[1]).round() } else { plain.pad_size };
+        p.look_speed = if p.look_speed.is_finite() { p.look_speed.clamp(LOOK[0], LOOK[1]).round() } else { plain.look_speed };
         let [slowest, .., fastest] = PACES;
         p.flight_speed = if p.flight_speed.is_finite() { p.flight_speed.clamp(slowest, fastest) } else { plain.flight_speed };
         if !WEATHERS.contains(&&*p.weather) {
@@ -164,6 +178,7 @@ impl Prefs {
             Bar::Lever => (self.lever_size - LEVER[0]) / (LEVER[1] - LEVER[0]),
             Bar::LeverPlace => self.lever_place,
             Bar::Pad => (self.pad_size - PAD[0]) / (PAD[1] - PAD[0]),
+            Bar::Look => (self.look_speed - LOOK[0]) / (LOOK[1] - LOOK[0]),
         }
     }
     /// In whole percent. Tells whether that is new.
@@ -179,6 +194,7 @@ impl Prefs {
             Bar::Lever => (&mut self.lever_size, (LEVER[0] + (LEVER[1] - LEVER[0]) * percent / 100.).round()),
             Bar::LeverPlace => (&mut self.lever_place, percent / 100.),
             Bar::Pad => (&mut self.pad_size, (PAD[0] + (PAD[1] - PAD[0]) * percent / 100.).round()),
+            Bar::Look => (&mut self.look_speed, (LOOK[0] + (LOOK[1] - LOOK[0]) * percent / 100.).round()),
         };
         std::mem::replace(v, to) != to
     }
@@ -223,6 +239,8 @@ impl Prefs {
             Toggle::Fps => &mut self.fps,
             Toggle::Times => &mut self.times,
             Toggle::MouseLook => &mut self.mouse_look,
+            Toggle::LookFlip => &mut self.look_flip,
+            Toggle::LookAlong => &mut self.look_along,
             Toggle::Assist => &mut self.assist,
             Toggle::Lefty => &mut self.lefty,
             Toggle::OldChime => &mut self.old_chime,
@@ -246,6 +264,8 @@ impl Prefs {
             (Toggle::Fps, self.fps),
             (Toggle::Times, self.times),
             (Toggle::MouseLook, self.mouse_look),
+            (Toggle::LookFlip, self.look_flip),
+            (Toggle::LookAlong, self.look_along),
             (Toggle::Assist, self.assist),
             (Toggle::Lefty, self.lefty),
             (Toggle::OldChime, self.old_chime),
@@ -271,6 +291,15 @@ mod tests {
     fn keeps_the_web_format() {
         let p = Prefs::read(r#"{"muted":true,"volume":0.5,"mouseLook":true,"time":"25:00","weather":"storm","light":"dusk","new":1}"#);
         assert!(p.muted && p.mouse_look && p.terrain);
+        // Off counts only if it was chosen since the mouse turns the view
+        // from the start.
+        assert!(Prefs::read(r#"{"mouseLook":false}"#).mouse_look);
+        let mut off = Prefs::default();
+        off.toggle(Toggle::MouseLook, true);
+        assert!(!Prefs::read(&off.write()).mouse_look);
+        assert_eq!(Prefs::read(r#"{"lookSpeed":900}"#).look_speed, 200.);
+        off.slide(Bar::Look, 33.);
+        assert_eq!(off.look_speed, 100.);
         assert_eq!((p.volume, &*p.time, &*p.weather, p.fixed_time()), (0.5, "", "clear", Some("18:00")));
         assert_eq!(Prefs::read(&p.write()), p);
         // Nothing is chosen until it is touched. Then that counts.

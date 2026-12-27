@@ -168,8 +168,6 @@ pub struct View {
     /// How the train leaves the rails, and where that is seen from.
     pub wreck: Option<std::sync::Arc<Wreck>>,
     pub outlook: Option<WreckEye>,
-    gaze: Vector2,
-    gaze_target: Vector2,
     aim_side: f64,
     /// Turn and tilt by dragging.
     turn: Vector2,
@@ -207,8 +205,6 @@ impl View {
             contacts: Vec::new(),
             wreck: None,
             outlook: None,
-            gaze: Vector2::default(),
-            gaze_target: Vector2::default(),
             aim_side: 1.,
             turn: Vector2::default(),
             way: 1.,
@@ -235,39 +231,15 @@ impl View {
         let nearest = self.coaches.iter().map(|c| self.eye.position.distance_to_squared(c.position)).fold(f64::INFINITY, f64::min);
         f64::min(1., 25. / (nearest + 1.).sqrt())
     }
-    /// The pointer, from -1 to 1 on both axes.
-    pub fn follow_mouse(&mut self, x: f64, y: f64) {
-        // Ease in near the centre so small pointer movements leave the line visible.
-        let curve = |v: f64| js::sign(v) * js::pow(clamp((v.abs() - 0.055) / 0.945, 0., 1.), 1.35);
-        self.gaze_target.set(curve(x), curve(y));
-    }
     /// What the pointer has changed, as JSON, for comparisons.
     pub fn sight(&self) -> String {
-        let (turn, gaze, flight) = (self.turn, self.gaze_target, self.flight.aim());
+        let (turn, flight) = (self.turn, self.flight.aim());
         let (fov, offset) = (self.fov, self.offset);
-        format!(r#"{{"turn":{:?},"fov":{fov:?},"offset":{offset:?},"gaze":{:?},"flight":{flight:?}}}"#, [turn.x, turn.y], [gaze.x, gaze.y])
-    }
-    pub fn release_mouse(&mut self) {
-        self.gaze = Vector2::default();
-        self.gaze_target = Vector2::default();
+        format!(r#"{{"turn":{:?},"fov":{fov:?},"offset":{offset:?},"flight":{flight:?}}}"#, [turn.x, turn.y])
     }
     /// Turned by dragging, in radians.
     pub fn turned(&self) -> [f64; 2] {
         [self.turn.x, self.turn.y]
-    }
-    /// `enabled`: the preference, and no derailment in progress.
-    pub fn track_mouse(&mut self, dt: f64, enabled: bool) {
-        if !enabled || self.desk {
-            return self.release_mouse();
-        }
-        let before = self.gaze;
-        self.gaze.lerp(self.gaze_target, 1. - js::exp(-12. * dt));
-        let Some(mode) = self.mode.flight() else { return };
-        if mode.person() {
-            self.flight.look(mode, self.gaze.x * 230. * dt, self.gaze.y * 150. * dt);
-        } else {
-            self.flight.look(mode, (self.gaze.x - before.x) * 185., (self.gaze.y - before.y) * 105.);
-        }
     }
     /// People take off and land by themselves, which changes the mode.
     pub fn move_flight(&mut self, course: &Course, land: &impl Terrain, dt: f64, held: Controls) {
@@ -292,12 +264,22 @@ impl View {
             None => self.rotate(left * gain, up * gain),
         }
     }
-    /// A drag of the pointer in CSS pixels.
-    pub fn drag(&mut self, dx: f64, dy: f64, touch: bool) {
-        // Zooming in reduces angular travel per CSS pixel. Keep the
-        // original larger touch target on short phone screens.
-        let gain = if touch { 0.8 } else { 0.38 } * js::min(1., self.eye.fov / 65.);
-        self.look(dx * gain, dy * gain);
+    /// Radians for a point in the middle of a picture so many points high. A
+    /// finger which turns the view by this stays on what it touches there.
+    pub fn per_point(&self, height: f64) -> f64 {
+        2. * js::tan(DEG2RAD * 0.5 * self.eye.fov) / height
+    }
+    /// The same for a mouse, whose way does not depend on the window.
+    pub fn per_count(&self) -> f64 {
+        0.002 * js::min(1., self.eye.fov / 65.)
+    }
+    /// Turn at once by radians to the right and down, the same way in every
+    /// view.
+    pub fn swing(&mut self, right: f64, down: f64) {
+        match self.mode.flight() {
+            Some(mode) => self.flight.swing(mode, right, down),
+            None => self.rotate(-right, -down),
+        }
     }
     fn base_fov(&self, course: &Course) -> f64 {
         let aspect = self.eye.aspect;
@@ -316,14 +298,6 @@ impl View {
     pub fn set_fov(&mut self, course: &Course, fov: f64) {
         self.fov = fov - self.base_fov(course);
     }
-    /// The eye turns the way of the drag in every view: to the right and down
-    /// for positive numbers, as `Person::look` does.
-    pub fn look(&mut self, dx: f64, dy: f64) {
-        if let Some(mode) = self.mode.flight() {
-            return self.flight.drag(mode, dx, dy);
-        }
-        self.rotate(-dx * 0.00435, -dy * 0.0038);
-    }
     /// Radians to the left and up, as the eye turns.
     fn rotate(&mut self, left: f64, up: f64) {
         self.turn.x += left * self.way;
@@ -339,7 +313,6 @@ impl View {
         self.turn = Vector2::new(turn, tilt);
     }
     pub fn switch_to(&mut self, course: &Course, land: &impl Terrain, sim: &Motion, mode: Mode) {
-        self.release_mouse();
         if let Some(flight) = mode.flight() {
             let from = (mode != Mode::Drone && self.flying() && self.mode != mode).then_some((self.eye.position, self.eye.rotation));
             self.flight.reset(course, land, flight, sim.position, from);
@@ -399,8 +372,7 @@ impl View {
     /// Metres `forward` and `right` of where the passenger looks, in the
     /// space of the car.
     pub fn bearing(&self, forward: f64, right: f64) -> [f64; 2] {
-        let gain = js::min(1., self.eye.fov / 65.);
-        let yaw = self.turn.x - self.gaze.x * 1.08 * gain - if self.mode == Mode::Window { self.aim_side * 1.32 } else { 0. };
+        let yaw = self.turn.x - if self.mode == Mode::Window { self.aim_side * 1.32 } else { 0. };
         let (s, c) = (js::sin(yaw), js::cos(yaw));
         [right * c - forward * s, -right * s - forward * c]
     }
@@ -409,7 +381,6 @@ impl View {
     pub fn alight(&mut self, spots: Vec<Vector3>, d: f64) {
         let v = self.eye.direction();
         let pitch = js::asin(clamp(v.y, -1., 1.));
-        self.release_mouse();
         self.centre();
         (self.mode, self.desk, self.sitting, self.spot) = (Mode::Free, false, false, None);
         self.flight.step_out(spots, d, js::atan2(-v.x, -v.z), pitch);
@@ -419,7 +390,6 @@ impl View {
         let (yaw, pitch) = (self.flight.person.yaw, self.flight.person.pitch);
         let heading = Euler::default().set_from_quaternion(self.coaches[car].rotation, Order::YXZ).y;
         let turn = yaw - heading;
-        self.release_mouse();
         self.centre();
         (self.mode, self.desk, self.sitting, self.car) = (Mode::Passenger, false, false, car);
         // A passenger looks down a little when not told otherwise.
@@ -477,7 +447,6 @@ impl View {
         self.fov = if six { -34. } else { -36. };
     }
     pub fn reset(&mut self, course: &Course, land: &impl Terrain, sim: &Motion) {
-        self.release_mouse();
         if let Some(mode) = self.mode.flight() {
             self.flight.reset(course, land, mode, sim.position, None);
         }
@@ -546,9 +515,8 @@ impl View {
         let (current, target) = (&c.stations[sim.current], &c.stations[sim.target]);
         let face =
             if sim.stopped { current.side } else { mix(current.side, target.side, smoothstep(0.24, 0.76, sim.progress)) };
-        let gain = js::min(1., self.eye.fov / 65.);
-        let turn = self.turn.x - portrait * 0.1 - self.gaze.x * 1.08 * gain;
-        let tilt = self.turn.y - self.gaze.y * 0.57 * gain;
+        let turn = self.turn.x - portrait * 0.1;
+        let tilt = self.turn.y;
         if let Some(mode) = self.mode.flight() {
             self.eye_distance = self.flight.distance;
             self.eye.position = self.flight.position;

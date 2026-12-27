@@ -261,6 +261,18 @@ impl Flight {
             self.look(mode, dx, dy);
         }
     }
+    /// Radians to the right and down. The drone turns around the train.
+    pub fn swing(&mut self, mode: FlightMode, right: f64, down: f64) {
+        if mode.person() {
+            self.person.yaw -= right;
+            self.person.pitch = clamp(self.person.pitch - down, -1.56, 1.56);
+        } else if self.sky {
+            self.yaw -= right;
+            self.height = clamp(self.height + self.radius * down, 3., 320.);
+        } else {
+            self.drag(mode, right / 0.005, down / 0.004);
+        }
+    }
     /// `arrange` of js/host/index.js, after `reset`. `d` is the position of
     /// the train.
     pub fn stand(&mut self, c: &Course, land: &impl Terrain, mode: FlightMode, d: f64, stand: Option<Stand>, turn: f64, tilt: f64) {

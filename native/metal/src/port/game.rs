@@ -37,10 +37,6 @@ pub trait Scene {
     fn passenger_choice(&mut self, sim: &Simulation, car: usize, sitting: bool);
     /// Look at the dispatch display. Does nothing without one.
     fn focus_dispatch(&mut self, sim: &Simulation);
-    /// The pointer, from -1 to 1 on both axes.
-    fn follow_mouse(&mut self, x: f64, y: f64);
-    fn release_mouse(&mut self);
-    fn track_mouse(&mut self, dt: f64, enabled: bool);
     fn move_flight(&mut self, dt: f64, held: Controls);
     /// How many times as fast as usual a person flies.
     fn set_flight(&mut self, _times: f64) {}
@@ -615,8 +611,6 @@ impl Game {
         if !self.keys.is_empty() {
             self.adjust_view(scene, js::min(0.09, dt), None);
         }
-        let looking = self.preferences.mouse_look && self.sim.derailment.is_none();
-        scene.track_mouse(js::min(0.1, dt), looking);
         if scene.mode().flight().is_some() {
             self.step_flight(scene, dt);
         } else if !self.keys.is_empty() || scene.walkable() && !self.flight_touches.is_empty() {
@@ -735,7 +729,6 @@ impl Game {
     }
 
     fn clear_input(&mut self, scene: &mut impl Scene) {
-        scene.release_mouse();
         self.keys.clear();
         self.hold.release();
         self.effects.push(Effect::ReleaseTouch);
@@ -1140,11 +1133,7 @@ impl Game {
         match key {
             Key::Letter(b'Y') => {
                 if !repeat {
-                    let on = !self.preferences.mouse_look;
-                    self.preferences.mouse_look = on;
-                    self.effects.push(Effect::Save);
-                    scene.release_mouse();
-                    self.toast(if on { "마우스 따라보기 켜짐" } else { "마우스 따라보기 꺼짐" }, 1200.);
+                    self.toggle_mouse();
                 }
                 return;
             }
@@ -1218,6 +1207,9 @@ impl Game {
         if key == Key::Backspace && !repeat {
             return self.rewind(scene);
         }
+        if key == Key::Letter(b'Y') && !repeat {
+            return self.toggle_mouse();
+        }
         let turns = matches!(key, Key::Left | Key::Right | Key::Up | Key::Down | Key::Minus | Key::Equal);
         if turns || flight.is_some() {
             return self.hold_key(key);
@@ -1241,6 +1233,12 @@ impl Game {
         };
         self.view(scene, view);
     }
+    fn toggle_mouse(&mut self) {
+        let on = !self.preferences.mouse_look;
+        self.preferences.mouse_look = on;
+        self.effects.push(Effect::Save);
+        self.toast(if on { "마우스로 둘러보기 켜짐" } else { "마우스로 둘러보기 꺼짐" }, 1200.);
+    }
     fn hold_key(&mut self, key: Key) {
         if !self.keys.contains(&key) {
             self.keys.push(key);
@@ -1255,12 +1253,6 @@ impl Game {
         self.clear_input(scene);
     }
 
-    /// The pointer moved without a button, from -1 to 1 on both axes.
-    pub fn follow_mouse(&mut self, scene: &mut impl Scene, x: f64, y: f64) {
-        if self.preferences.mouse_look && self.stage == Stage::On {
-            scene.follow_mouse(x, y);
-        }
-    }
     /// Hold a button of the flight controls until `pointer_up`.
     pub fn press_flight(&mut self, scene: &impl Scene, pointer: u64, key: FlightKey) {
         if self.stage == Stage::On && (scene.mode().flight().is_some() || scene.walkable()) {

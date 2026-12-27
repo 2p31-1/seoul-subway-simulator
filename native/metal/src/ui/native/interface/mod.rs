@@ -1126,6 +1126,7 @@ impl Interface {
                         fall: self.prefs.falls().then(|| (self.prefs.bar(Bar::Fall), (self.falling)(&self.prefs.weather, self.prefs.fall))),
                         radio: self.prefs.loud(),
                         lift: self.prefs.caption_lift,
+                        look: (self.prefs.bar(Bar::Look), format!("{}%", self.prefs.look_speed)),
                         lever: lever.map(|l| {
                             let size = self.prefs.lever_size;
                             let words = if l.cut { format!("{size}% · 화면에 맞춤") } else { format!("{size}%") };
