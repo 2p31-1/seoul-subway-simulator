@@ -72,7 +72,7 @@ use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
 use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
-use crate::seoul::map::l1::{PORTAL, between_mains, from_north_end, past_bay, seoul_bay};
+use crate::seoul::map::l1::{PORTAL, between_mains, flat_north, from_north_end, past_bay, seoul_bay};
 use crate::course::Course;
 use crate::geom::{BoxGeometry, Euler, Extra, Geometry, Matrix4, Order, PlaneGeometry, Quaternion, Vector3, v3};
 use crate::js::{self, through, upto};
@@ -342,7 +342,7 @@ impl Heights {
                 || wangsimni.is_some_and(|w| from(w) >= -155. && from(w) < 234.)
         };
         let yard = |d: f64| {
-            code.starts_with("K1") && yongsan.is_some_and(|y| (d - y) * c.dir > -740. && (d - y) * c.dir < 510.)
+            code.starts_with("K1") && yongsan.is_some_and(|y| (d - y) * c.dir > -740. && (d - y) * c.dir < 510.) || flat_north(c, d)
         };
         // The outer tracks and platforms of a station reach past the 6.4 m that the
         // shader leaves out, so the ground stays below them.
