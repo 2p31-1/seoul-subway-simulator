@@ -20,7 +20,8 @@ use crate::scene::platform_finish::{BLOCK_PAVING, CANOPY_LAMP, OPEN_PAVING, ROOF
 /// 지도의 섬 하나. 줄은 `from`에서 `way`로 간 거리와 왼쪽, 오른쪽 가장자리의 자리이다.
 /// 남쪽으로 갈 때 동쪽이 +이다. 서울역은 from이 0이고 남쪽으로 가므로 그대로 지도의 z와 x이다.
 struct Island {
-    /// 왼쪽과 오른쪽 선로의 번호. 하나만 알면 앞에 적고, 모르면 0이다.
+    /// 왼쪽과 오른쪽 선로의 번호. 모르거나 열차가 서지 않는 면은 0이다. 번호는 하나 아는데 어느 면인지
+    /// 모르면 둘 다에 적는다.
     roads: [u32; 2],
     from: [f64; 2],
     way: [f64; 2],
@@ -102,27 +103,28 @@ static SANGBONG: [Island; 1] = [
 #[rustfmt::skip]
 static ANYANG: [Island; 2] = [
     // OSM 624436706. 1호선 선로의 둑과 옆 본선 사이의 낮은 땅에 선다. 둑의 울타리는 way.rs가 비운다.
+    // 2번은 동쪽 면, 가운데의 상행 급행선(OSM 481148294)이다.
     Island { roads: [2,0], from: [-4923.4, 18170.4], way: [-0.54357, -0.83936], rows: &[
         [0.6, -0.42, 4.98], [26.2, -0.47, 4.83], [51.9, -0.50, 4.65], [77.5, -0.61, 4.56], [103.1, -0.69, 4.39],
         [128.7, -0.69, 4.23], [154.4, -0.78, 4.14], [180.0, -0.88, 3.98], [205.6, -0.98, 3.81],
     ] },
-    // OSM 624436707
-    Island { roads: [3,0], from: [-4909.7, 18165.7], way: [-0.56429, -0.82558], rows: &[
+    // OSM 624436707. 3번은 서쪽 면, 가운데의 하행 급행선(OSM 476901958)이다.
+    Island { roads: [0,3], from: [-4909.7, 18165.7], way: [-0.56429, -0.82558], rows: &[
         [0.6, 0.15, 6.68], [24.7, -0.38, 5.99], [48.8, -0.97, 5.29], [72.9, -1.51, 4.64], [97.0, -2.05, 3.96],
         [121.1, -2.65, 3.25], [145.2, -3.17, 2.59], [169.3, -3.76, 1.92], [193.4, -4.31, 1.21], [217.6, -4.85, 0.54],
     ] },
 ];
 #[rustfmt::skip]
 static JIJE: [Island; 2] = [
-    // OSM 817199333
+    // OSM 817199333. 선로는 서쪽 면에만 있다(OSM 817199344).
     Island { roads: [1,0], from: [8123.4, 60675.6], way: [0.10078, 0.99491], rows: &[
         [0.6, -0.05, 8.51], [26.3, -0.54, 7.98], [51.9, -1.07, 7.45], [77.6, -1.55, 6.92], [103.2, -2.01, 6.39],
         [128.9, -2.50, 5.85], [154.6, -3.03, 5.32], [180.2, -3.53, 4.79], [205.9, -4.03, 4.26], [231.6, -4.49, 3.73],
         [257.2, -5.05, 3.20], [282.9, -5.51, 2.67], [308.5, -5.99, 2.14], [334.2, -6.50, 1.61], [359.9, -6.98, 1.07],
         [385.5, -7.52, 0.54], [411.2, -7.93, 0.01],
     ] },
-    // OSM 817199334
-    Island { roads: [2,0], from: [8102.4, 60676.7], way: [0.05864, 0.99828], rows: &[
+    // OSM 817199334. 두 면에 다 옆 선로가 있어 2번이 어느 쪽인지 모른다.
+    Island { roads: [2,2], from: [8102.4, 60676.7], way: [0.05864, 0.99828], rows: &[
         [0.6, -9.62, 0.16], [26.2, -9.04, 0.71], [51.8, -8.37, 1.40], [77.4, -7.79, 2.00], [103.1, -7.12, 2.65],
         [128.7, -6.53, 3.28], [154.3, -5.86, 3.88], [179.9, -5.27, 4.57], [205.5, -4.61, 5.17], [231.1, -4.01, 5.79],
         [256.7, -3.35, 6.44], [282.3, -2.74, 7.05], [308.0, -2.10, 7.74], [333.6, -1.48, 8.33], [359.2, -0.85, 8.93],
@@ -146,6 +148,8 @@ static YANGPYEONG: [Island; 2] = [
 ];
 #[rustfmt::skip]
 static YONGMUN: [Island; 2] = [
+    // 선로 여섯이 남쪽으로 가며 1번부터 6번이다. 전철이 서는 1·2번과 5·6번을 빼면 3번과 4번은 가운데의
+    // 두 본선(OSM 404234839, 398955582)이다.
     // OSM 623678710
     Island { roads: [3, 0], from: [54319.1, 9394.6], way: [0.86886, -0.49505], rows: &[
         [0.0, -6.84, -1.70], [24.9, -6.94, -1.61], [49.9, -7.04, -1.48], [74.8, -7.16, -1.40], [99.7, -7.24, -1.33], [124.6, -7.42, -1.23],
@@ -153,7 +157,7 @@ static YONGMUN: [Island; 2] = [
         [299.0, -8.29, -1.70],
     ] },
     // OSM 623678707
-    Island { roads: [4, 0], from: [54319.1, 9394.6], way: [0.86886, -0.49505], rows: &[
+    Island { roads: [0, 4], from: [54319.1, 9394.6], way: [0.86886, -0.49505], rows: &[
         [0.1, -22.53, -15.56], [25.0, -22.59, -15.47], [50.0, -22.70, -15.41], [75.1, -22.87, -15.42], [99.9, -23.01, -15.37], [124.5, -23.21, -15.42],
         [149.4, -23.35, -15.40], [174.4, -23.48, -15.45], [199.3, -23.72, -15.57], [224.2, -23.88, -15.70], [249.1, -24.11, -15.82], [274.0, -24.42, -15.95],
         [298.9, -24.62, -16.08],
@@ -609,6 +613,17 @@ fn board(p: &Pen, name: &str, english: &str, [left, right]: [u32; 2]) {
     text(name, 384., 76., 84., 380.);
     text(english, 384., 148., 40., 380.);
 }
+/// 판에 적는 차례. `s`가 +이면 거리가 줄어드는 쪽을 보는 사람이 읽고, 왼쪽 선로가 왼쪽에 온다. 돌아서면 뒤집힌다.
+/// 면을 모르는 번호는 어느 쪽에서나 앞에 적는다.
+fn as_read([l, r]: [u32; 2], s: f64) -> [u32; 2] {
+    if l == r {
+        [l, 0]
+    } else if s > 0. {
+        [l, r]
+    } else {
+        [r, l]
+    }
+}
 fn hanging_board(d: &Draw, (name, english): (&str, &str), i: &Island, z: f64, top: f64) {
     let (x, f) = (i.middle(z), d.floor(i, z));
     let y = f + 2.95;
@@ -620,10 +635,7 @@ fn hanging_board(d: &Draw, (name, english): (&str, &str), i: &Island, z: f64, to
             [0.04, top - y - 0.37, 0.04],
             0xb4b9bb,
         );
-        // 북쪽을 보는 사람에게는 서쪽 선로가 왼쪽이고, 남쪽을 보면 뒤집힌다.
-        // 번호를 하나만 아는 섬은 어느 쪽에서나 앞에 적는다.
-        let [l, r] = i.roads;
-        let roads = if s > 0. || r == 0 { [l, r] } else { [r, l] };
+        let roads = as_read(i.roads, s);
         let sheet = format!("{english} mainline board {} {}", roads[0], roads[1]);
         let key = sign(d.b, &sheet, 768., 192., 0.8, |p| {
             board(p, name, english, roads)
@@ -1012,6 +1024,58 @@ mod tests {
                 );
             }
         }
+    }
+    /// 안양과 용문의 번호는 어느 쪽에서 읽어도 간선열차가 달리는 선로 쪽에 있고, 반대쪽 면에는 전철의 선로가 있다.
+    #[test]
+    fn a_lone_number_is_on_the_side_of_the_mainline_trains() {
+        use crate::course::Course;
+        use crate::scene::way::siding_at;
+        use crate::seoul::network::{Database, departure};
+        let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for (islands, line) in [(&ANYANG, "K1S"), (&YONGMUN, "Kc")] {
+            let courses = [1.0_f64, -1.0].map(|dir| {
+                let start = if dir > 0. { 0 } else { data.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, line, start, dir, None, None);
+                Course::new(&plan.line, dir, &tracks)
+            });
+            for i in islands.iter() {
+                let [a, z] = i.ends();
+                let s = (a + z) / 2.;
+                let [l, r] = i.edges(s);
+                // 두 방향의 간선열차가 섬의 가운데 옆을 지나는 자리.
+                let mains = courses.each_ref().map(|c| {
+                    let across = |d: f64| {
+                        // 서울 급행은 스스로 그 선로를 달리고, 용문의 전철은 본선 옆의 선로에 선다.
+                        let p = c.place(d, if line == "K1S" { 0. } else { siding_at(c, d) }, 0.);
+                        let (dx, dz) = (p.x - i.from[0], p.z - i.from[1]);
+                        let [u, v] = i.way;
+                        [dx * u + dz * v - s, dx * v - dz * u]
+                    };
+                    let d = js::upto(0., c.length, 1.)
+                        .min_by(|a, b| {
+                            let far = |d: f64| {
+                                let [s, x] = across(d);
+                                js::hypot(&[s, x])
+                            };
+                            far(*a).total_cmp(&far(*b))
+                        })
+                        .unwrap();
+                    across(d)[1]
+                });
+                println!("{line} {:?}: 섬 {l:.1}~{r:.1}, 간선열차 {mains:.1?}", i.roads);
+                for s in [1.0_f64, -1.0] {
+                    let read = as_read(i.roads, s);
+                    assert!((read[0] == 0) != (read[1] == 0), "{read:?}");
+                    // 읽는 사람의 왼쪽은 `s`가 +일 때 왼쪽 가장자리이다.
+                    let left = (read[0] > 0) == (s > 0.);
+                    let (own, other) = if left { (l - RIM, r + RIM) } else { (r + RIM, l - RIM) };
+                    let near = |x: f64| mains.iter().any(|m| js::abs(m - x) < 1.);
+                    assert!(near(own) && !near(other), "{line} {:?} {s}: 섬 {l:.1}~{r:.1}, 간선열차 {mains:.1?}", i.roads);
+                }
+            }
+        }
+        assert_eq!([as_read([4, 3], 1.), as_read([4, 3], -1.)], [[4, 3], [3, 4]]);
+        assert_eq!([as_read([2, 2], 1.), as_read([2, 2], -1.)], [[2, 0]; 2]);
     }
     /// 상봉 간선 섬의 두 면 앞에는 어느 노선, 어느 방향에서 보아도 선로가 본선의 높이로 끊김 없이 놓인다.
     #[test]
