@@ -554,10 +554,6 @@ fn nose(m: &CoachMesh, glass: &CoachMesh, front_pane: &FrontPane, stock: &Stock,
         // 프리셋의 글자 마크. 먼 모형(emu_ktx.rs)과 같은 자리다.
         let who = if stock.dragon { Operator::HighSpeedDragon } else { Operator::HighSpeedEmu };
         paint(m, who, Slot::Word, &|x, y| raise(facing(&stock.side(s), x, y), 0.012), stock.crew - 1.31, 2.09, -s * 1.46, 0.33);
-        if s > 0. && !stock.dragon {
-            let hood = stock.deck();
-            paint(m, who, Slot::Word, &|x, y| raise(facing(&hood, 1.18 + (y - 1.95) * 1.1, x * 0.68), 0.012), 0.02, 2.09, -1.46, 0.33);
-        }
         // 앞머리와 차체 사이의 검은 고무 이음
         trace(m, RUBBERY, SEAM, &side, &dense(stock.joints[1], 0.12), 0.052, 0.004);
         let shift = stock.joints[1][3][0];
@@ -1035,6 +1031,11 @@ fn wall(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, car: Coach, s: f64, nea
         } else {
             plate(m, MID_PANE, SMOKE, &at, z, SALOON_PANE, -0.003);
         }
+    }
+    if !stock.dragon {
+        // 행선 표시기 아래의 흰 글자 마크(eum-005).
+        let z = door - if car.cab { 2.37 } else { -2.37 };
+        crate::operators::paint(m, Operator::Rail, Slot::WordOnDark, &|z, y| raise(facing(&at, z, y), 0.006), z, 1.68, -s * 0.9, 0.24);
     }
     if near {
         wall_details(m, stock, car, s, [start, end]);

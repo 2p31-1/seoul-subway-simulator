@@ -6,6 +6,7 @@ use super::parts::*;
 use super::rig::{self, CarPlan, Floor, Joint, Motion, Part, Room, Screen, Signal, guess, source};
 use super::{BODY, Car, Detail, Draw, Euler, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, mat, posed, v3};
 use crate::js;
+use crate::operators::{Operator, Slot, paint};
 use crate::train::geometry::{CoachMesh, Finish, SIDES, V, flat_at, mix, side_at, top_at};
 use crate::train::util::rgb;
 
@@ -273,7 +274,9 @@ struct Shell {
 }
 impl Shell {
     fn new(view: View, lights: Lights) -> Self {
-        let body = mesh();
+        let mut body = mesh();
+        // 붙이는 글자 마크의 면을 줄인다.
+        body.distant = view == View::Far;
         body.surface.set(match (lights.saloon, lights.information) {
             (false, false) => Some(dark_both),
             (false, true) => Some(dark_room),
@@ -322,6 +325,15 @@ fn nose(u: f64, y: f64, r: f64) -> V {
     let tip = mix(z, q, f);
     // 모서리를 지나면서만 옆으로 빨리 돌아간다.
     [(mix(w, v, f) + r) * s * (1. + 0.062 * c * c), y, mix(JOINT, tip - r, c.max(0.).powf(0.64))]
+}
+/// 옆벽에서 코 쪽으로 이어지는 겉면. 코에서는 앞뒤 위치를 돌아간 각도로 바꾼다.
+fn flank(s: f64, z: f64, y: f64, r: f64) -> V {
+    if z >= JOINT {
+        return [s * (HALF + r), y, z];
+    }
+    let tip = nose(0., y, r)[2];
+    let c = ((z - JOINT) / (tip - JOINT)).clamp(0., 1.).powf(1. / 0.64);
+    nose(s * c.acos() / (js::PI * 0.5), y, r)
 }
 fn windshield(y: f64) -> f64 {
     let corner = ((y - 2.555).abs() - 0.326).max(0.) / 0.124;
@@ -478,6 +490,9 @@ fn front(sh: &Shell, car: Coach) {
     m.box_(IRON, STEEL_GREY, [0., 0.319, -9.716], [1.215, 0.12, 0.55]);
     m.box_(IRON, MASK, [0., 0.835, -9.947], [0.314, 0.256, 0.989]);
     shell::coupler(sh);
+    // 프리셋의 글자 마크. 앞코 가운데의 차호 위(368008, 368902). 옆과 달리 아랫줄이 없어 자리를 따로 둔다.
+    let hood = |x: f64, y: f64| nose((x / 1.65).asin() / (js::PI * 0.5), y, 0.026);
+    paint(m, Operator::IntercityCheongchun, Slot::Symbol, &hood, 0., 1.735, -0.8, 0.28);
     let panel = |u: f64, y: f64| shell::sign(-u, y, 0.018);
     m.round(GLASS, EDGE, &panel, 0., 3.271, 0.547, 0.302, 0.062, 3.);
     if sh.view != View::Far {
@@ -513,7 +528,7 @@ fn front(sh: &Shell, car: Coach) {
     }
     if sh.near() {
         m.ring(STEEL, STEEL_GREY, &panel, 0., 3.271, 0.566, 0.316, 0.062, 0.008);
-        m.ring(IRON, STEEL_GREY, &|u, y| nose(u, y, 0.009), 0., 1.819, 0.169, 0.211, 0.021, 0.004);
+        m.ring(IRON, STEEL_GREY, &|u, y| nose(u, y, 0.009), -0.17, 1.875, 0.169, 0.155, 0.021, 0.004);
         for s in SIDES {
             m.rod(STEEL, STEEL_GREY, [s * 0.136, 0.927, -10.45], [s * 0.136, 0.927, -10.486], 0.036, 9., 0.028, true);
             m.rod(STEEL, STEEL_GREY, [s * 0.139, 0.718, -10.45], [s * 0.139, 0.718, -10.467], 0.024, 6., 0.021, true);
@@ -774,6 +789,14 @@ fn wall(sh: &Shell, car: Coach, s: f64) {
             }
         }
         panel(bottom, top);
+    }
+    // 프리셋의 글자 마크. 운전실 옆창 아래와 승무원문 뒤(368907), 복층차는 앞문 옆.
+    let youth = |z: f64, y: f64, w: f64, h: f64| paint(m, Operator::IntercityCheongchun, Slot::Word, &|z, y| flank(s, z, y, 0.012), z, y, -s * w, h);
+    if car.cab() {
+        youth(-7.63, 1.53, 0.9, 0.4);
+        paint(m, Operator::Rail, Slot::Word, &side_at(s * (HALF + 0.012)), -5.5, 1.46, -s * 0.72, 0.19);
+    } else if car.double() {
+        youth(-5.85, 2.27, 1., 0.44);
     }
     // 청색 띠 아래의 짙은 금속 마감. 복층 중앙에서는 가장 낮은 창 밑까지만 올린다.
     let sill = |a: f64, b: f64, lo, hi| {

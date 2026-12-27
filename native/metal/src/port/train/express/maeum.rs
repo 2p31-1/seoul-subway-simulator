@@ -5,6 +5,7 @@ use super::parts::*;
 use super::rig::{self, Cab, CarPlan, Floor, Joint, Motion, Part, Room, Screen, Signal, Spec, guess, source};
 use super::{BODY, Car, Detail, Draw, Euler, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, mat, posed, v3};
 use crate::js;
+use crate::operators::{Operator, Slot, paint};
 use crate::train::geometry::{CoachMesh, Finish, SIDES, V, flat_at, linear, mix, side_at, top_at};
 use crate::train::intercity::{cross, minus, normalize};
 use crate::train::util::rgb;
@@ -907,6 +908,10 @@ fn side(m: &CoachMesh, g: &CoachMesh, i: usize, s: f64, range: Range, lights: Li
         }
     }
     supply(m, lights.saloon);
+    if cab(i) {
+        // 프리셋의 글자 마크. 승무원문 뒤의 짙은 띠에 있다(a02, c01, e11).
+        paint(m, Operator::IntercityMaeum, Slot::WordOnDark, &at(0.012), -6.48, 1.2, -s * 1.08, 0.3);
+    }
     flat(l, r, 0.951, FLOOR, NAVY);
     flat(l, r, 3.172, COVE, RED);
     if range != Far {
@@ -1653,7 +1658,9 @@ fn truck(motor: bool, near: bool) -> Shapes {
 }
 
 fn shell(i: usize, range: Range, lights: Lights, wind: &CoachMesh) -> Shapes {
-    let (m, g, t) = (mesh(), mesh(), mesh());
+    let (mut m, g, t) = (mesh(), mesh(), mesh());
+    // 붙이는 글자 마크의 면을 줄인다.
+    m.distant = range == Far;
     for s in SIDES {
         if cab(i) {
             supply(&m, lights.cab);

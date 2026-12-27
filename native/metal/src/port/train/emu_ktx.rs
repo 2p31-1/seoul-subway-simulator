@@ -293,7 +293,7 @@ fn shell(m: &CoachMesh, nose: &Nose, cab: bool, dragon: bool) {
     }
 }
 
-fn front(m: &CoachMesh, nose: &Nose, dragon: bool, turned: bool) {
+fn front(m: &CoachMesh, nose: &Nose, turned: bool) {
     let [a, b] = nose.screen;
     let panel = |first: f64, last: f64, left: f64, right: f64, lift: f64, bow: f64| {
         move |u: f64, v: f64| {
@@ -346,13 +346,10 @@ fn front(m: &CoachMesh, nose: &Nose, dragon: bool, turned: bool) {
         };
         m.patch(WINDOW, GLAZING, &quarter, 6., 1.);
     }
-    // 앞 덮개 중앙 이음과 견인구. 기존 운영사 설정에 그림이 없으면 도장만 남는다.
+    // 앞 덮개 중앙 이음과 견인구.
     m.patch(RUBBER, SEAL, &|u, v| crown(nose, 0.51 * u, (v - 0.5) * 0.018, 0.008), 6., 1.);
     m.sheet(RUBBER, SEAL, &flat_at(-CAB_HALF - 0.003), -0.007, 0.72, 0.007, nose.top[0][1], None);
     m.round(RUBBER, SEAL, &flat_at(-CAB_HALF - 0.006), -0.10, 0.74, 0.20, 0.13, 0.05, 2.);
-    if !dragon {
-        paint(m, Operator::HighSpeedEmu, Slot::Word, &|x, y| crown(nose, 1.18 + (y - 1.95) * 1.1, x * 0.68, 0.042), 0.02, 2.09, -1.46, 0.33);
-    }
 }
 
 /// 대차 중심과 윤축을 구분한다. 일반 원경 대차의 2.1 m 축거를 이 차종에는 쓰지 않는다.
@@ -490,7 +487,7 @@ pub(super) fn car(m: &CoachMesh, dragon: bool, cab: bool, pickup: bool, turned: 
     let plane = half(dragon, cab);
     shell(m, nose, cab, dragon);
     if cab {
-        front(m, nose, dragon, turned);
+        front(m, nose, turned);
         let center = nose.crew - CAB_HALF;
         shroud(m, center - 1.18, center + 0.72, 0.86, 0.15);
     } else {
