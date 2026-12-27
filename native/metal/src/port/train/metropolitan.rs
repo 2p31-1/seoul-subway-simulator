@@ -232,6 +232,10 @@ m.card(mat, [u + i * du / 12., v + dv * margin, du / 12., dv * (1. - 2. * margin
 }
 };
 let skin = if white { PAINT } else { LIGHT_METAL };
+// The painted face of 312014 lies 9 mm outside its skin. On the curved shoulder
+// the two are divided differently and cross, which showed in the cab as torn
+// patches of steel in the lining. With one finish on both nothing is seen.
+let front_skin = if blunt { PAINT } else { skin };
 let outer = if flat { 1.451 } else if round { 1.338 } else { h };
 let w = if flat { 1.369 } else if round { 1.216 } else if white { 1.317 } else { 1.161 };
 let edge = |x: f64| js::min(1., js::abs(x) / w);
@@ -249,7 +253,7 @@ strip(skin, f.body, -w, w, &|_: f64| base, &bottom, 0.);
 } else {
 // The coupler bay is open to the front below this line. The narrow overlap
 // is behind the skin, so different horizontal divisions leave no slit.
-strip(skin, f.body, -w, w, &|_: f64| BAY, &bottom, 0.);
+strip(front_skin, f.body, -w, w, &|_: f64| BAY, &bottom, 0.);
 for d in SIDES {
 strip(skin, f.body, d * opening, d * w, &|_: f64| base, &|_: f64| BAY + 0.015, -0.002);
 m.patch(RUBBER, SEAL, &(|u: f64, v: f64| {
@@ -258,13 +262,13 @@ let y = mix(base, BAY, v);
 }), 2., 2.);
 }
 }
-strip(skin, f.body, -w, w, &top, &cap, 0.);
+strip(front_skin, f.body, -w, w, &top, &cap, 0.);
 strip(PANE, rgb(0x0e2434), -w, w, &bottom, &top, 0.);
 for d in SIDES {
 let x = d * h;
-strip(skin, f.body, w * d, x, &|_: f64| base, &bottom, 0.);
-strip(skin, f.body, w * d, x, &bottom, &top, 0.);
-strip(skin, f.body, w * d, x, &top, &cap, 0.);
+strip(front_skin, f.body, w * d, x, &|_: f64| base, &bottom, 0.);
+strip(front_skin, f.body, w * d, x, &bottom, &top, 0.);
+strip(front_skin, f.body, w * d, x, &top, &cap, 0.);
 m.patch(skin, f.body, &(|u: f64, v: f64| {
 let y = mix(base, g.eave, v);
 [x, y, mix(S(0.)(x, y)[2], g.front, u)]
