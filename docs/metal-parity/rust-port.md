@@ -1,6 +1,6 @@
 # Rust 이식
 
-웹 장면 코드를 Rust로 옮겨 앱에서 JavaScript 실행을 없애는 작업의 기준이다. JavaScriptCore로 실행하는 웹 장면([host.md](host.md))은 비교의 정답으로 쓴다.
+웹 장면 코드를 Rust로 옮겨 앱에서 JavaScript 실행을 없애는 작업의 기준이다. JavaScriptCore로 실행하는 웹 장면([host.md](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/docs/metal-parity/host.md))은 비교의 정답으로 쓴다.
 
 ## 원칙
 
@@ -155,7 +155,7 @@ node scripts/parity/run.mjs --run <이름> --scene native cab-k3-oksu '@tunnel'
 
 2026년 12월 19일 a12f03d0의 결과는 3D 포즈 204개 평균 SSIM 0.988, 구도 0.999, ΔE 0.76이다. 같은 렌더러로 웹 장면 묶음을 그렸을 때와 차이가 없다. 구도가 0.994보다 낮은 포즈는 `front-gaehwa` 하나이며 이유는 [port-west.md](port-west.md)에 있다. 모두 정지 화면이다.
 
-화면이 다르면 장면 자료부터 나눠 본다. 아래는 같은 입력의 모든 그리기를 웹과 비교해 모듈마다 다른 개수를 보여 준다([port-progress.md](port-progress.md)).
+화면이 다르면 장면 자료부터 나눠 본다. 아래는 같은 입력의 모든 그리기를 웹과 비교해 모듈마다 다른 개수를 보여 준다([port-progress.md](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/docs/metal-parity/port-progress.md)).
 
 ```sh
 cargo run --release -p seoul-port --features oracle --example world-scene -- <폴더> K3a-bridge

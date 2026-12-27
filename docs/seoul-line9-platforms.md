@@ -34,8 +34,8 @@
 
 | 역 | 모델 | 구분 |
 | --- | --- | --- |
-| 신논현(925), 중앙보훈병원(938) | 2면 3선. 중앙보훈병원 방면은 벽 쪽 승강장, 개화 방면은 양쪽에 열차가 서는 섬식([`nine-loop.ts`](../src/scene/nine-loop.ts)) | 형식은 노선 자료의 단면과 OSM 선로, 사진으로 확인. 섬의 폭 9 m는 사진 추정. 세 번째 선로는 신논현 양쪽과 중앙보훈병원 서쪽에서 개화 방면 본선에 붙는다. 자리는 아래 「김포공항~종합운동장의 굴 모양」에 적었다 |
-| 당산(913) | 가운데 계단 사이가 높게 트인 홀, 기둥마다 긴 조명을 단 깊은 보([`nine-hall.ts`](../src/scene/nine-hall.ts)) | 있다는 것은 사진 확인, 길이 22.6 m와 높이는 추정 |
+| 신논현(925), 중앙보훈병원(938) | 2면 3선. 중앙보훈병원 방면은 벽 쪽 승강장, 개화 방면은 양쪽에 열차가 서는 섬식([`nine-loop.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/nine-loop.ts)) | 형식은 노선 자료의 단면과 OSM 선로, 사진으로 확인. 섬의 폭 9 m는 사진 추정. 세 번째 선로는 신논현 양쪽과 중앙보훈병원 서쪽에서 개화 방면 본선에 붙는다. 자리는 아래 「김포공항~종합운동장의 굴 모양」에 적었다 |
+| 당산(913) | 가운데 계단 사이가 높게 트인 홀, 기둥마다 긴 조명을 단 깊은 보([`nine-hall.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/nine-hall.ts)) | 있다는 것은 사진 확인, 길이 22.6 m와 높이는 추정 |
 | 샛강(916) | 벽 타일이 위까지 이어지는 높은 홀, 벽에서 떨어진 네모 기둥과 그 위의 세로 보, 끝벽 위쪽의 창 | 있다는 것은 사진 확인, 길이와 높이(7.35 m)는 추정 |
 | 등촌(909), 노량진(917), 선정릉(927) | 벽에서 떨어져 선 굵은 원기둥과 그 뒤의 통로. 지름 1.36, 1.4, 1.6 m, 승강장 폭 6.6, 6.8, 7.2 m | 기둥이 떨어져 선 것은 사진 확인([등촌](https://m.blog.naver.com/qkrtmdwns0x/222692091851), [노량진](https://commons.wikimedia.org/wiki/File:20260905_9%ED%98%B8%EC%84%A0_%EB%85%B8%EB%9F%89%EC%A7%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [선정릉](https://commons.wikimedia.org/wiki/File:Seonjeongneung_Station_20150328_143401398.JPG)). 지름은 안전문 높이에 견준 사진 추정, 폭과 간격은 추정 |
 | 공항시장(903), 신방화(904), 선유도(912), 여의도(915) | 벽에서 떨어져 선 기둥과 그 뒤의 통로. 903과 904는 네모 판 기둥, 912와 915는 굵은 원기둥(지름 1.24, 1.4 m). 승강장 폭 6.4 m, 여의도 6.8 m. 여의도의 기둥은 가운데 84 m에만 있다 | 기둥은 사진 확인([공항시장](https://commons.wikimedia.org/wiki/File:20260721_%EA%B3%B5%ED%95%AD%EC%8B%9C%EC%9E%A5%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [신방화](https://commons.wikimedia.org/wiki/File:20260721_%EC%8B%A0%EB%B0%A9%ED%99%94%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [선유도](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-912-Seonyudo-station-platform-20180914-155830.jpg), [여의도](https://m.blog.naver.com/correctgame/224510600636)). 치수는 추정 |
@@ -43,7 +43,7 @@
 | 증미(908), 염창(910), 흑석(919), 구반포(921), 신반포(922), 사평(924), 언주(926), 삼성중앙(928), 삼전(931) | 벽을 따라 선 기둥이 없다 | 사진 확인([증미](https://commons.wikimedia.org/wiki/File:Q59989_Jeungmi_A02.JPG), [염창](https://commons.wikimedia.org/wiki/File:Yeomchang_Station_Platform.jpg), [사평](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4039), [흑석](https://m.blog.naver.com/qkrtmdwns0x/222693977515), [구반포](https://m.blog.naver.com/digmon2001/50187275788), [신반포](https://m.blog.naver.com/qkrtmdwns0x/222694028682), [언주](https://m.blog.naver.com/qkrtmdwns0x/223344938147), [삼성중앙](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-928-Samseong-jungang-station-platform-20181124-105824.jpg), [삼전](https://m.blog.naver.com/qkrtmdwns0x/222694221314)) |
 | 동작(920), 신논현(925), 중앙보훈병원(938) | 섬 기둥의 앞뒤에 급행과 일반이 어느 쪽에서 떠나는지 알리는 띠. 1단계 두 역은 역명판 위의 가는 띠, 중앙보훈병원은 높은 띠 | 띠의 모양은 사진 확인, 모든 기둥에 붙인 것은 추정. 신논현과 중앙보훈병원에서는 세 번째 선로 쪽을 일반으로 적었는데 이 배정도 추정이다 |
 | 석촌(933), 송파나루(934) | 둥근 기둥 둘레 바닥에 짙은 돌 고리 | 사진 확인([석촌](https://m.blog.naver.com/digmon2001/221461839796), [송파나루](https://m.blog.naver.com/qkrtmdwns0x/222694326983)), 크기는 추정 |
-| 석촌(933) | 승강기를 품은 긴 벽체. 양 끝이 둥글고 기둥 줄 위에 선다([`nine-machines.ts`](../src/scene/stations/nine-machines.ts)) | 사진 44580, 6736, 6738. 길이, 판의 순서, 놓인 끝은 추정 |
+| 석촌(933) | 승강기를 품은 긴 벽체. 양 끝이 둥글고 기둥 줄 위에 선다([`nine-machines.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/stations/nine-machines.ts)) | 사진 44580, 6736, 6738. 길이, 판의 순서, 놓인 끝은 추정 |
 | 언주(926), 선정릉(927), 삼전(931)~중앙보훈병원(938)의 바닥 | 다른 역에 있는 가로 검은 띠가 없다 | 사진 확인([삼전](https://commons.wikimedia.org/wiki/File:931_Samjeon_Platform.jpg), [송파나루](https://commons.wikimedia.org/wiki/File:934_Songpanaru_platform.jpg), [한성백제](https://commons.wikimedia.org/wiki/File:935_Hansung_Baekje_platform.jpg), [둔촌오륜](https://commons.wikimedia.org/wiki/File:937_Dunchon_Oryun_Platform.jpg), [중앙보훈병원](https://commons.wikimedia.org/wiki/File:VHS_Medical_Center_Station_platform_in_2018.jpg)) |
 | 언주(926)~봉은사(929)의 등 | 언주와 선정릉은 선로 방향 두 가닥 등이 사이를 띄고 두 줄로, 삼성중앙과 봉은사는 문을 따라 끊기지 않는 한 줄로 놓인다. 1단계 역의 벽 쪽 넓은 등 상자는 없다 | 사진 확인([언주](https://commons.wikimedia.org/wiki/File:Eonju_Station_20150328_141133947.JPG), [선정릉](https://commons.wikimedia.org/wiki/File:Q46111_Seonjeongneung_A04.JPG)). 등 사이 거리는 추정 |
 | 중앙보훈병원(938)의 등 | 안전문에서 약 2.3 m 안쪽에 세로로 이어진 긴 등이 있고 문 앞에는 네모 등이 있다. 섬 승강장의 에스컬레이터 둘레는 가로 등이다 | 사진 확인(원장 496, 2955, 3344, 28740, 30174). 2.3 m와 등이 바뀌는 자리(가운데에서 20.5 m)는 추정 |
@@ -53,7 +53,7 @@
 | 언주(926), 삼성중앙(928), 봉은사(929) | 에스컬레이터 앞 벽의 노란 세로 띠. 봉은사는 에스컬레이터 두 대와 ㄷ자 유도 띠 | 있다는 것은 사진 확인([봉은사](https://commons.wikimedia.org/wiki/File:Bongeunsa_Station_Platform_201604.JPG), [언주](https://commons.wikimedia.org/wiki/File:Eonju_Station_20150328_141133947.JPG)), 자리와 크기, 대수는 추정 |
 | 올림픽공원(936) | 에스컬레이터 어귀 양옆의 은색 난간과 검은 머리의 흰 기둥 | 사진 확인([승강장 에스컬레이터](https://commons.wikimedia.org/wiki/File:936_Olympic_Park_Platform_line9.jpg)), 길이는 추정 |
 | 지하역의 계단과 에스컬레이터 | 옆이 트인 비탈 옆판 위에 난간이나 유리 옆판을 두고, 밝은 천장 구멍으로 올라간다. 뒤쪽은 벽과 같은 판으로 막는다 | 모양은 사진 확인([신반포](https://m.blog.naver.com/qkrtmdwns0x/222694028682), [삼성중앙](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-928-Samseong-jungang-station-platform-20181124-105824.jpg), [송파나루](https://commons.wikimedia.org/wiki/File:934_Songpanaru_platform.jpg)), 자리·수·기울기는 추정 |
-| 석촌고분(932) | 가운데 기둥 둘레에 타원형으로 파인 천장([`nine-oval.ts`](../src/scene/nine-oval.ts)) | 사진 추정 |
+| 석촌고분(932) | 가운데 기둥 둘레에 타원형으로 파인 천장([`nine-oval.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/nine-oval.ts)) | 사진 추정 |
 
 - 사진: 신논현 [2026-08](https://commons.wikimedia.org/wiki/File:20260814_9%ED%98%B8%EC%84%A0_%EC%8B%A0%EB%85%BC%ED%98%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5_3.jpg), [2022-06](https://commons.wikimedia.org/wiki/File:20220606_9%ED%98%B8%EC%84%A0_%EC%8B%A0%EB%85%BC%ED%98%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [중앙보훈병원](https://m.blog.naver.com/qkrtmdwns0x/222694353273), 당산 [2026-07](https://commons.wikimedia.org/wiki/File:20260730_9%ED%98%B8%EC%84%A0_%EB%8B%B9%EC%82%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [홀](https://m.blog.naver.com/qkrtmdwns0x/222692191976), [샛강 2026-11](https://m.blog.naver.com/gtree5115/224477670879), [석촌고분](https://commons.wikimedia.org/wiki/File:Seokchon_Gobun_Station_2.JPG)
 
@@ -70,7 +70,7 @@
 
 ## 마감
 
-지하역의 벽, 기둥 명판, 의자는 [`nine-station.ts`](../src/scene/nine-station.ts)에 개통 단계별로 나누어 두었다. 치수는 모두 **사진 추정**이다.
+지하역의 벽, 기둥 명판, 의자는 [`nine-station.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/nine-station.ts)에 개통 단계별로 나누어 두었다. 치수는 모두 **사진 추정**이다.
 
 | 구분 | 1단계(902~925) | 2·3단계(926~938) |
 | --- | --- | --- |
@@ -134,7 +134,7 @@
 
 ## 개화
 
-지상역 개화의 모습은 [`gaehwa.ts`](../src/scene/gaehwa.ts)에 따로 있다.
+지상역 개화의 모습은 [`gaehwa.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/gaehwa.ts)에 따로 있다.
 
 대합실 모퉁이의 유리 상자와 파란 차양, 낱글자 역명은 1번 출구다. 자리와 크기, 높이는 [2018년 출구 사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-901-Gaehwa-station-entrance-1-20180914-164216.jpg)과 [역사 외관](https://commons.wikimedia.org/wiki/File:SeoulMetro9-Gaehwa_Station.jpg)에서 추정했다. 길가의 유리벽은 실물에서 완만하게 휘지만 여기서는 곧은 벽이다.
 
@@ -144,7 +144,7 @@
 | 기둥 | 짙은 각기둥 한 개와 양옆의 굽은 은색 관 | 사진 확인, 치수는 추정 |
 | 기둥 받침 | 모서리가 둥근 크림색 큰 타일 3단, 높이 1.7 m | 사진 추정 |
 | 바닥 | 밝은 화강석, 점자블록은 문 앞에만 | 사진 확인 |
-| 차량기지 반대쪽 | 역 곁의 높고 촘촘한 소나무 두 줄, 그 뒤로 선로 바로 옆의 낮고 성긴 소나무 한 줄과 풀밭 | 영상 확인. 역 곁은 간격 2.9~5.2 m와 높이 5.4~9.5 m, 그 뒤는 선로에서 약 9 m 떨어져 간격 4.2~6.5 m와 높이 3.9~6.8 m이며 모두 추정이다. 소나무는 [`pine.ts`](../src/scene/pine.ts)가 위로 갈수록 좁아지는 수관 세 층으로 만든다 |
+| 차량기지 반대쪽 | 역 곁의 높고 촘촘한 소나무 두 줄, 그 뒤로 선로 바로 옆의 낮고 성긴 소나무 한 줄과 풀밭 | 영상 확인. 역 곁은 간격 2.9~5.2 m와 높이 5.4~9.5 m, 그 뒤는 선로에서 약 9 m 떨어져 간격 4.2~6.5 m와 높이 3.9~6.8 m이며 모두 추정이다. 소나무는 [`pine.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/pine.ts)가 위로 갈수록 좁아지는 수관 세 층으로 만든다 |
 | 비닐하우스 | 소나무 줄 뒤 흰 비닐하우스 6동 | 있다는 것은 영상 확인, 자리·크기·수는 추정 |
 | 검수고 | 흰 벽에 띄엄띄엄한 창, 앞쪽의 둥근 관목 | 사진 확인, 창 치수는 추정 |
 
@@ -154,7 +154,7 @@
 
 ## 김포공항~종합운동장의 굴 모양
 
-달리는 영상 네 편을 3초마다 끊어, 두 역 승강장을 드나든 시각에 맞추어 굴 모양이 바뀌는 자리를 읽었다. 자리는 [`seoul-tunnel.ts`](../src/scene/seoul-tunnel.ts)의 `lineNineVaults`에 역 가운데에서 잰 거리로 적었다. 시각으로 어림한 값이라 끝마다 40 m쯤 어긋날 수 있다. 표에 없는 구간은 가운데 기둥이 선 상자 굴이다.
+달리는 영상 네 편을 3초마다 끊어, 두 역 승강장을 드나든 시각에 맞추어 굴 모양이 바뀌는 자리를 읽었다. 자리는 [`seoul-tunnel.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/seoul-tunnel.ts)의 `lineNineVaults`에 역 가운데에서 잰 거리로 적었다. 시각으로 어림한 값이라 끝마다 40 m쯤 어긋날 수 있다. 표에 없는 구간은 가운데 기둥이 선 상자 굴이다.
 
 | 구간 | 아치 굴이 놓이는 자리 | 근거 |
 | --- | --- | --- |
@@ -170,9 +170,9 @@
 | 고속터미널~사평~신논현 | 아치라는 것만 확인, 양 끝 자리는 추정 | [빨리 돌린 뒷면](https://www.youtube.com/watch?v=DvhYSfwWIuI) 2:24~2:42 |
 | 신논현~종합운동장 | 역 둘레를 뺀 거의 전부. 삼성중앙과 봉은사 옆은 상자 굴 | [뒷면](https://www.youtube.com/watch?v=WzyIQzoJ_NM) 0:26~6:38 |
 
-건넘선은 네 곳에 놓았다. 언주 동쪽은 개화 방면 선로에서 갈라지는 한 줄이고(WzyIQzoJ_NM 5:42), 종합운동장 서쪽은 두 줄이 엇갈린다(0:33~0:36, 두 선로 양 끝에 선로전환기 불빛이 보인다). 자리는 승강장을 지난 시각으로 어림했고 길이 50 m는 추정이다. 그리기는 [`tunnel-links.ts`](../src/scene/tunnel-links.ts)가 맡으며 골드라인도 함께 쓴다.
+건넘선은 네 곳에 놓았다. 언주 동쪽은 개화 방면 선로에서 갈라지는 한 줄이고(WzyIQzoJ_NM 5:42), 종합운동장 서쪽은 두 줄이 엇갈린다(0:33~0:36, 두 선로 양 끝에 선로전환기 불빛이 보인다). 자리는 승강장을 지난 시각으로 어림했고 길이 50 m는 추정이다. 그리기는 [`tunnel-links.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/tunnel-links.ts)가 맡으며 골드라인도 함께 쓴다.
 
-신논현과 중앙보훈병원의 세 번째 선로는 [`nine-loop.ts`](../src/scene/nine-loop.ts)가 굴 안까지 그린다. OSM에서 신논현의 선로([way 379091106](https://www.openstreetmap.org/way/379091106))는 정차 자리에서 동쪽 159 m, 서쪽 169 m에 개화 방면 본선과 만난다. 뒷면 영상 WzyIQzoJ_NM 6:24~6:36에서는 세 선로가 든 넓은 아치 굴이 역 끝까지 이어지고, 약 200 m 밖에서 줄무늬 막음대를 지나자마자 두 선로 굴로 좁아진다. 동쪽은 이 시각에 맞춰 212 m, 서쪽은 영상이 없어 205 m로 어림했다. 막음대까지 뻗은 짧은 선로의 갈라지는 자리와 막음대 모양의 세부는 추정이다. 중앙보훈병원 서쪽은 [way 650568203](https://www.openstreetmap.org/way/650568203)의 271 m를 그대로 썼다. 두 역 서쪽의 건넘선([way 379091161](https://www.openstreetmap.org/way/379091161), [way 650568201](https://www.openstreetmap.org/way/650568201))도 OSM에서 옮겼고, 신논현 것은 분기기와의 앞뒤 순서에 맞춰 자리를 조금 옮겼다. 중앙보훈병원 동쪽 종점 뒤의 선로는 아직 없다.
+신논현과 중앙보훈병원의 세 번째 선로는 [`nine-loop.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/nine-loop.ts)가 굴 안까지 그린다. OSM에서 신논현의 선로([way 379091106](https://www.openstreetmap.org/way/379091106))는 정차 자리에서 동쪽 159 m, 서쪽 169 m에 개화 방면 본선과 만난다. 뒷면 영상 WzyIQzoJ_NM 6:24~6:36에서는 세 선로가 든 넓은 아치 굴이 역 끝까지 이어지고, 약 200 m 밖에서 줄무늬 막음대를 지나자마자 두 선로 굴로 좁아진다. 동쪽은 이 시각에 맞춰 212 m, 서쪽은 영상이 없어 205 m로 어림했다. 막음대까지 뻗은 짧은 선로의 갈라지는 자리와 막음대 모양의 세부는 추정이다. 중앙보훈병원 서쪽은 [way 650568203](https://www.openstreetmap.org/way/650568203)의 271 m를 그대로 썼다. 두 역 서쪽의 건넘선([way 379091161](https://www.openstreetmap.org/way/379091161), [way 650568201](https://www.openstreetmap.org/way/650568201))도 OSM에서 옮겼고, 신논현 것은 분기기와의 앞뒤 순서에 맞춰 자리를 조금 옮겼다. 중앙보훈병원 동쪽 종점 뒤의 선로는 아직 없다.
 
 대피선이 있는 동작·사평·삼성중앙 옆은 선로가 모일 때까지 250 m를 상자 굴로 둔다. 종합운동장 뒤는 공개 영상이 없어 설계 자료의 대표 단면을 그대로 쓴다.
 

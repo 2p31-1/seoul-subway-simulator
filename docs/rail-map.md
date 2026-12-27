@@ -27,7 +27,7 @@
 
 좌표는 `x = (경도 − 126.978) × 88400`, `z = (37.566 − 위도) × 110990`이다. 노선 자료와 같다.
 
-[`rails.py`](../scripts/seoul/rails.py)가 OSM 추출본에서 수도권의 모든 선로·분기기·승강장을 한 번 꺼내고, [`rail-map.mjs`](../scripts/seoul/rail-map.mjs)가 선로를 이어 매끄럽게 만든 뒤 높이를 붙인다. 지도 자료는 © OpenStreetMap contributors, ODbL이다.
+[`rails.py`](../scripts/seoul/rails.py)가 OSM 추출본에서 수도권의 모든 선로·분기기·승강장을 한 번 꺼내고, [`rail-map.mjs`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/scripts/seoul/rail-map.mjs)가 선로를 이어 매끄럽게 만든 뒤 높이를 붙인다. 지도 자료는 © OpenStreetMap contributors, ODbL이다.
 
 | 값 | 근거 |
 | --- | --- |
@@ -75,7 +75,7 @@ OSM의 `layer`는 겹치는 순서만 나타내어 높이로 쓰지 않았다. �
 
 ## 장면이 읽는 접점
 
-**구현됨.** 장면은 [`mapped-roads.ts`](../src/scene/mapped-roads.ts)에서 지도의 선로를 읽는다.
+**구현됨.** 장면은 [`mapped-roads.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/mapped-roads.ts)에서 지도의 선로를 읽는다.
 
 | 함수 | 뜻 |
 | --- | --- |
@@ -321,7 +321,7 @@ OSM은 하행이 갈라지는 곳을 점 하나의 꺾임으로 그린다. 앱�
 
 ## 시험
 
-[`rail-map.test.mjs`](../tests/rail-map.test.mjs)는 다음을 확인한다.
+[`rail-map.test.mjs`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/tests/rail-map.test.mjs)는 다음을 확인한다.
 
 - 두 방향의 열차가 지도 선로 위를 달린다
 - 한 방향에서 본 반대 선로가 반대 방향 열차의 선로와 같다

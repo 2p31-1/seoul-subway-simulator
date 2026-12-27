@@ -2,7 +2,7 @@
 
 본선 내선 21구간·성수지선 신설동행 4구간. **전면**은 강변→잠실나루만 확인했다. 나머지는 실차 **측창** 표본으로, 터널 단면·곡률·설비 간격·정면 가시성은 확인 불가다. 시각은 영상 재생 위치(정차·접근 포함)이지 구간 경계가 아니다. A = [2018 내선 우창](https://youtu.be/SF_7QlvOwB0), B·C = [2026 왕십리발](https://youtu.be/Pr8t_riUuy4)·[성수발](https://youtu.be/F3u_jO7YET8) 좌창, D = [2021 성수지선](https://youtu.be/hFAa0wp9ipk). [동부](../noise-walls/k2-east.md)·[지선](../noise-walls/k2-west.md) 기존 판독도 참고했다.
 
-**P1** 큰 구조·원경, **P2** 국부 차이, **보류** 근거 부족. [Metal 공통 터널](../../native/metal/src/scenery.rs#L1947)은 양벽 배선 3단·등·함을 반복한다. 지하 행의 점검 대상은 이 반복에서 구별되지 않는 후보로, 실물 누락 확정이 아니다. [본선](../../src/seoul/noise-w1.ts)·[지선](../../src/seoul/noise-w2.ts) 방음벽은 [Metal](../../native/metal/src/scenery/noise.rs)에도 적용된다. 코드 대조만 했으며 구현·렌더 검증은 별도다.
+**P1** 큰 구조·원경, **P2** 국부 차이, **보류** 근거 부족. [Metal 공통 터널](../../native/metal/src/scenery.rs#L1947)은 양벽 배선 3단·등·함을 반복한다. 지하 행의 점검 대상은 이 반복에서 구별되지 않는 후보로, 실물 누락 확정이 아니다. [본선](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/seoul/noise-w1.ts)·[지선](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/seoul/noise-w2.ts) 방음벽은 [Metal](../../native/metal/src/scenery/noise.rs)에도 적용된다. 코드 대조만 했으며 구현·렌더 검증은 별도다.
 
 | 역간 | 실사 시점과 관찰 | Metal 대조 → 후속 우선순위 |
 |---|---|---|
@@ -19,7 +19,7 @@
 | 성수→건대입구 | [C 00:58](https://youtu.be/F3u_jO7YET8?t=58) 측선 너머 수평 골판·적갈색 몇 칸, [건대 진입](https://commons.wikimedia.org/wiki/File:Seoul_Metro_Line_2_train_(VVVF)_arriving_at_Konkuk_Univ.jpg) 높은 곡선 벽 | P2 · 측선·차막이는 있음. 단일 `silver`와 다른 부분이 배경인지 도장인지 확인 후 분리 |
 | 건대입구→구의 | [C 02:53](https://youtu.be/F3u_jO7YET8?t=173) 흐린 창 → [03:42](https://youtu.be/F3u_jO7YET8?t=222) 청록 창·밝은 수평 골 | P2 · 좌측 색 전환 반영. 우측 `teal`의 무색 창 혼재·교체 흔적 확인 |
 | 구의→강변 | [C 05:18](https://youtu.be/F3u_jO7YET8?t=318) 탁한 두 단 창 너머 고층 주거동, 후반 일부 투명 | P2 · 좌 `ivory`·우 `silver` 고정. 좌측 후반 투과율 변화와 아파트 윤곽 대조 |
-| 강변→잠실나루 | [전면 00:12](https://youtu.be/CafPiUl1U5U?t=12) 북단 우측 외벽 → [00:36](https://youtu.be/CafPiUl1U5U?t=36) 흰 난간·우측 롯데월드타워 → [01:22](https://youtu.be/CafPiUl1U5U?t=82) 우창 선행 → 01:29 양쪽 높은 벽 → 01:38 역 지붕 | **P1** · [철교](../../native/metal/src/scenery/jamsil.rs)·남단 벽은 있음. 북단 난간 밖 별도 유백판과 [웹의 타워 전용 형상](../../src/scene/seoul-icons.ts#L261)에 대응하는 Metal 전용 처리 미발견. 일반 건물 대체 여부 확인 |
+| 강변→잠실나루 | [전면 00:12](https://youtu.be/CafPiUl1U5U?t=12) 북단 우측 외벽 → [00:36](https://youtu.be/CafPiUl1U5U?t=36) 흰 난간·우측 롯데월드타워 → [01:22](https://youtu.be/CafPiUl1U5U?t=82) 우창 선행 → 01:29 양쪽 높은 벽 → 01:38 역 지붕 | **P1** · [철교](../../native/metal/src/scenery/jamsil.rs)·남단 벽은 있음. 북단 난간 밖 별도 유백판과 [웹의 타워 전용 형상](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/seoul-icons.ts#L261)에 대응하는 Metal 전용 처리 미발견. 일반 건물 대체 여부 확인 |
 | 잠실나루→잠실 | [C 09:27](https://youtu.be/F3u_jO7YET8?t=567) 높은 판 뒤 주거동 → [A 27:37](https://youtu.be/SF_7QlvOwB0?t=1657) 가로 이음·세로 물때가 있는 옹벽 → 암부 | P1 · 판→망은 있음. 갱구 직전 옹벽 단차·이음과 상단 수목 차폐 확인 |
 | 잠실→잠실새내 | [A 29:50](https://youtu.be/SF_7QlvOwB0?t=1790) 상부 흰 조명과 회색 벽 | 보류 · 역 끝 조명과 터널등 구분 불가 |
 | 잠실새내→종합운동장 | [A 31:45](https://youtu.be/SF_7QlvOwB0?t=1905) 어두운 벽, 하부 수평 띠 | 보류 · 하단 통로 폭·배선 높이 미상 |

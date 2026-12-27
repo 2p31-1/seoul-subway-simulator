@@ -29,7 +29,7 @@
 [K2.forward](../../native/assets/data/seoul.json)의 각 선분에 최근접 투영했다. 누적 길이로 `s`를 구하고,
 동쪽 +x·남쪽 +z에서 진행 벡터와 건물 방향 벡터의 외적이 양수면 R이다.
 위도 `37.566−z/110990`, 경도 `126.978+x/88400`.
-[생성기](../../scripts/seoul/shopfronts.py)는 [상가정보](https://www.data.go.kr/data/15083033/fileData.do)와
+[생성기](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/scripts/seoul/shopfronts.py)는 [상가정보](https://www.data.go.kr/data/15083033/fileData.do)와
 [OSM](https://download.geofabrik.de/asia/south-korea.html)을 건물에 매칭하며 건물당 최대 9행을 고른다.
 층 0은 미상이다. 행 수는 한 면의 간판 수나 실제 영업 점포 수가 아니며, 입점층과 돌출판 높이도 다를 수 있다.
 

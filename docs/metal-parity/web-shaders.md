@@ -44,7 +44,7 @@ WEB_SHADERS=/tmp/web-programs cargo test --release --locked --target-dir target 
 
 2026년 12월 19일, 커밋 46893019의 웹 화면 기준으로 포즈 13개에서 프로그램 174쌍을 모아 전부 통과했다. 포즈는 `cab-k3-oksu`, `cab-k2-gangnam`, `front-dongho-rain`, `front-cheongdam-night`, `front-hanyang`, `ext-ke-cheongna`, `drone-yongsan`, `drone-gaehwa`, `drone-jeongok`, `drone-seongsu-snow`, `saloon-k3`, `drone-hangang-dusk`, `world-konkuk-platform`이다.
 
-이 시험은 번역과 검증까지만 확인한다. 화소가 같은지는 [재질 대조 시험](materials.md)과 같은 포즈의 화면 비교로 확인한다.
+이 시험은 번역과 검증까지만 확인한다. 화소가 같은지는 [재질 대조 시험](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/docs/metal-parity/materials.md)과 같은 포즈의 화면 비교로 확인한다.
 
 ## 재질별 재정의
 

@@ -1,6 +1,6 @@
 # 김포골드라인 지하역
 
-구래(G101)부터 김포공항(G109)까지 아홉 역의 천장, 벽, 바닥, 조명을 역마다 따로 적는다. 값은 [`goldline.ts`](../src/scene/stations/goldline.ts), 그리는 코드는 [`fitout.ts`](../src/scene/stations/fitout.ts)에 있다. 양촌(G100)은 지상역이라 아래에 따로 적는다. 사진은 저장소에 두지 않고 출처만 적는다.
+구래(G101)부터 김포공항(G109)까지 아홉 역의 천장, 벽, 바닥, 조명을 역마다 따로 적는다. 값은 [`goldline.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/stations/goldline.ts), 그리는 코드는 [`fitout.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/stations/fitout.ts)에 있다. 양촌(G100)은 지상역이라 아래에 따로 적는다. 사진은 저장소에 두지 않고 출처만 적는다.
 
 아래는 모두 **사진 추정**이다. 안전문 구조, 전광판의 글, 계단의 치수는 **공용 모델**이다. 도면으로 잰 값은 없다.
 
@@ -22,7 +22,7 @@
 
 ## 역 사이의 굴
 
-[`goldline-tunnel.ts`](../src/scene/goldline-tunnel.ts)가 그린다. 근거는 [운전실 뒤쪽 영상](https://www.youtube.com/watch?v=ptJN14apaVc)의 549~2,463초이다. 뒤를 보고 찍은 영상이라 좌우가 진행 방향과 반대다.
+[`goldline-tunnel.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/goldline-tunnel.ts)가 그린다. 근거는 [운전실 뒤쪽 영상](https://www.youtube.com/watch?v=ptJN14apaVc)의 549~2,463초이다. 뒤를 보고 찍은 영상이라 좌우가 진행 방향과 반대다.
 
 - 양촌에서 구래까지는 기둥 없는 상자 굴이다. 구래부터 김포공항까지는 두 선로가 한 아치 안에 들어간다. 역 앞뒤에서만 기둥이 선 상자로 바뀐다(영상 확인).
 - 두 선로 사이에는 높은 점검 통로와 세로 살 난간이 이어진다. 도상에는 침목이 없고, 벽에는 케이블 선반이 두 줄 있다(영상 확인).
@@ -33,7 +33,7 @@
 
 ## 양촌(G100)
 
-하나뿐인 지상역이다. 낮은 금속판 건물이 승강장마다 하나씩 서고 두 선로 위는 하늘로 열려 있다. 모델은 [`yangchon.ts`](../src/scene/stations/yangchon.ts)이며 치수는 모두 **사진 추정**이다.
+하나뿐인 지상역이다. 낮은 금속판 건물이 승강장마다 하나씩 서고 두 선로 위는 하늘로 열려 있다. 모델은 [`yangchon.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/stations/yangchon.ts)이며 치수는 모두 **사진 추정**이다.
 
 - 천장: 골판 지붕 아래 흰 보와 전선받이, 매달린 줄등 두 줄. 안전문 위 흰 판이 천장까지 기울어 올라간다.
 - 벽: 절반은 바닥부터 창, 절반은 흰 판. 흰 판 쪽에 개표기와 녹색 유리 출입칸이 있다.
@@ -45,7 +45,7 @@
 
 ## 대합실
 
-마산부터 김포공항까지 여덟 역에 [공용 대합실](seoul-concourse.md)을 만든다. 계단은 승강장 한쪽 끝에만 있으므로 대합실도 그 끝 위에 놓는다. 계단은 32단이고 단 높이 0.163 m는 추정이다. 계단이 진행 방향 뒤쪽에 있으면 배치 전체를 반 바퀴 돌린다(`Hall.turn`). 색은 [`concourse.json`](../native/metal/src/port/data/concourse.json), 역마다 다른 천장과 기둥, 벽은 [`own-halls.ts`](../src/scene/stations/own-halls.ts)에 있다. 사진 번호는 조사 장부의 번호다.
+마산부터 김포공항까지 여덟 역에 [공용 대합실](seoul-concourse.md)을 만든다. 계단은 승강장 한쪽 끝에만 있으므로 대합실도 그 끝 위에 놓는다. 계단은 32단이고 단 높이 0.163 m는 추정이다. 계단이 진행 방향 뒤쪽에 있으면 배치 전체를 반 바퀴 돌린다(`Hall.turn`). 색은 [`concourse.json`](../native/metal/src/port/data/concourse.json), 역마다 다른 천장과 기둥, 벽은 [`own-halls.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/stations/own-halls.ts)에 있다. 사진 번호는 조사 장부의 번호다.
 
 - 공통: 은색 개찰구에 갈색 손잡이가 달리고 넓은 칸의 앞판도 갈색이다. 발매기 몸통은 갈색, 매단 안내판은 검은색이다(사진 확인, 32860, 32876, 43659).
 - 마산: 물결치는 빛 홈, 골판 금속에 주황 초승달을 붙인 벽과 긴 나무 의자(35405). 벽은 북 안쪽처럼 둥글게 휜다. 휜 깊이 1.9 m는 추정이다.

@@ -1,12 +1,6 @@
 # iOS 장면과 화면
 
-앱은 웹 코드를 실행하지 않고 macOS와 같은 Rust 엔진으로 장면·운행·화면·소리를 만든다. WKWebView를 쓰던 이전 화면은 비교용으로 Debug 빌드에만 남아 있다. 배포하는 Release 빌드에는 웹 페이지, JavaScript, WASM이 없고 실행 파일도 WebKit과 JavaScriptCore에 연결되지 않는다(`testflight.sh`가 올리기 전에 검사).
-
-| 화면 | 켜는 방법 | 장면·운행·UI를 만드는 쪽 | 그리기·소리 |
-|---|---|---|---|
-| **네이티브** | 기본 | Rust | Rust(Metal) · Rust |
-| 이전 화면(Debug) | `-SceneWeb 1` | WKWebView 안의 웹 코드 | Rust(Metal) · 웹 |
-| 네이티브 비교용(Debug) | `-NativeGame web`, `SEOUL_RUST_FEATURES=web-oracle`로 빌드 | 앱 안의 JavaScriptCore | Rust(Metal) · Rust |
+앱은 macOS와 같은 Rust 엔진으로 장면·운행·화면·소리를 만든다. 웹 페이지, JavaScript, WASM이 없고 실행 파일도 WebKit과 JavaScriptCore에 연결되지 않는다(`testflight.sh`가 올리기 전에 검사). 빌드 8까지는 WKWebView의 웹 페이지 아래에 Metal 장면을 그렸다. 측정값의 "이전 화면"은 그 구성을 가리킨다.
 
 ## 네이티브 화면
 
@@ -25,7 +19,7 @@ Swift는 레이어, 입력, 오디오 세션, 수명주기만 맡는다. 게임�
 | `SeoulMetal/NativeGameView.swift` | 레이어, 여러 손가락, 외장 키보드·트랙패드, 시스템 키보드, 진동, VoiceOver 요소 |
 | `SeoulMetal/NativeGameViewController.swift` | 앱 전환, 화면 꺼짐 방지, 오류와 출처 표시 |
 | `SeoulMetal/AudioSession.swift` | 오디오 세션, 통화·알람·Siri로 인한 중단 |
-| `native/metal/src/host/ios_app.rs` | `seoul_metal_app_*` C ABI와 그리기 스레드, 비교용 엔진 |
+| `native/metal/src/host/ios_app.rs` | `seoul_metal_app_*` C ABI와 그리기 스레드 |
 | `native/metal/src/host/ios_play.rs` | UIKit의 입력을 `Native`에 넘기고 바뀐 상태를 알림 |
 | `native/metal/src/ui/event.rs` | 플랫폼과 무관한 입력 |
 
@@ -50,17 +44,6 @@ Swift는 레이어, 입력, 오디오 세션, 수명주기만 맡는다. 게임�
 - **스크롤 밖의 요소**도 목록에 `hidden`으로 나온다. 낭독기의 커서가 닿으면 목록이 스크롤해 그 요소를 보인다(`seoul_metal_app_show`). 아래에 붙어 있는 단추가 덮은 요소도 같다. 그전에는 낭독기로 이런 요소에 닿을 수 없거나, 작은 iPhone에서 출발 시각을 골랐을 때 그 위의 `직접 운전`이 눌렸다.
 - **전체 화면 단추**는 메뉴와 일시정지에 없다. 앱은 늘 화면 전체를 쓰고, iPhone의 Safari에서도 웹은 메뉴에 이 단추를 넣지 않는다.
 
-### 이식 단계
-
-| 단계 | 상태 |
-|---|---|
-| 1. 연결층 | 끝남 |
-| 2. 장면 | 연결됨. 남은 차이는 [port-progress.md](port-progress.md) |
-| 3. 운행 | 연결됨([port-game.md](port-game.md)) |
-| 4. 화면 | 연결됨([native-ui.md](native-ui.md), [touch-ui.md](touch-ui.md)) |
-| 5. 네이티브 화면을 기본으로 | 바꿈. 시뮬레이터에서만 확인했다 |
-| 6. WKWebView 화면, `Scene/`, JavaScriptCore 연결 삭제 | 배포본에서 뺌. 소스는 실기기에서 프레임·메모리·발열·소리를 확인한 뒤에 지운다 |
-
 ### 확인
 
 ```sh
@@ -68,27 +51,7 @@ cargo test --release --locked --target-dir target --lib -- ios_app     # C ABI�
 xcodebuild ... -only-testing:SeoulMetalUITests/NativeGameTests test     # 시뮬레이터에서 실제 터치
 ```
 
-앞의 시험은 `--features web-oracle`을 붙이면 같은 동작을 두 엔진에서 모두 확인한다. `RotationTests`는 시작 화면, 주행, 일시정지, 설정에서 기기를 양쪽으로 돌리고 그림의 가로세로비가 화면과 같은지 본다(`-PictureProbe 1`). `-NativeGameSeconds 5`를 주면 첫 운행부터 5초마다 메모리(MB, 현재와 최대)와 프레임 시간을 앱의 `Documents/native.txt`에 적는다.
-
-### 웹 화면과 비교
-
-`scripts/parity/phone.mjs`는 iPhone 17 Pro(`phone`), iPhone SE 3세대(`small`), iPad Air 11(`tablet`), iPad mini(`mini`)와 같은 크기와 안전 영역의 웹 화면을 찍고, `phone.py`는 이것을 `PictureTests`가 남긴 같은 이름의 그림과 견준다. 앱의 `Library/Application Support/settings.json`에는 `phone.mjs`의 `prefs`와 같은 설정을 넣고 `PictureTests`만 따로 돌린다. `NativeGameTests`는 그래픽을 `낮음`으로 바꿔 놓는다.
-
-```sh
-node scripts/parity/phone.mjs <웹 폴더> http://127.0.0.1:5423 phone     # 또는 small, tablet, mini. npm run build 뒤 PORT=5423 npm start
-python3 scripts/parity/phone.py <웹 폴더> <앱 폴더> <결과 폴더>
-```
-
-시작 화면, 3호선 옥수 운전실(정차, 메뉴, 시점, 일시정지, 설정), 2호선 강남 객실을 세로와 가로로 찍는다. 두 기기 모두 배치와 3D 장면이 같다. 남은 차이는 다음과 같다.
-
-- 찍은 시각이 달라 생기는 것: 지나가는 자동차·열차와 걷는 승객의 위치, 시계, 깜빡이는 표시등, 4초 뒤 사라지는 단추 이름
-- 글자와 테두리의 가장자리(1화소 안)
-- 일시정지 화면 아래의 전체 화면 단추는 앱에 없다
-- 웹의 `홈 화면에 추가` 단추는 앱에 없고 그 자리가 빈다. 홈 화면에 설치한 웹 앱도 이 단추를 숨긴다
-- 목록은 웹에서 브라우저가 그리므로 비교하지 않는다
-- 앱은 목록을 밀 때도 초당 60장까지만 그린다(`NativeGameView`의 `preferredFrameRateRange`, 발열을 줄이려고 정한 값). 120 Hz 화면의 Safari는 목록을 더 자주 그릴 수 있으며, 실기기에서 견주지 않았다
-
-이 비교로 기기를 돌리면 열어 둔 판이 닫히고 사라진 이름이 다시 나타나던 것을 찾아 고쳤다(`turning_keeps_the_touch_controls`).
+`RotationTests`는 시작 화면, 주행, 일시정지, 설정에서 기기를 양쪽으로 돌리고 그림의 가로세로비가 화면과 같은지 본다(`-PictureProbe 1`). `-NativeGameSeconds 5`를 주면 첫 운행부터 5초마다 메모리(MB, 현재와 최대)와 프레임 시간을 앱의 `Documents/native.txt`에 적는다.
 
 ### 측정
 
@@ -124,7 +87,7 @@ iOS 27.0 시뮬레이터(iPhone 17 Pro)에서 3호선 옥수 터치 시험을 �
 
 #### 1호선 갱구
 
-`PortalTests`는 새로 설치한 앱으로 서울역을 떠나 지하에서 지상으로 나온다. 앱은 33 ms 넘게 새 그림이 나오지 않은 때를 `late`에 [첫 그림부터 초, ms]로 적는다(`-SceneWebLog 5`는 `Documents/web.txt`, `-NativeGameSeconds 5`는 `native.txt`). 시뮬레이터에서 한 번씩 잰 값이며 부하 평균은 수정 전 138~291, 수정 뒤 130~145라 차이에 부하의 몫이 섞여 있다. 시험 도구가 화면 요소를 찾는 동안에도 앱이 잠깐 멈추므로 절대값은 기준으로 쓰지 않는다.
+`PortalTests`는 새로 설치한 앱으로 서울역을 떠나 지하에서 지상으로 나온다. 앱은 33 ms 넘게 새 그림이 나오지 않은 때를 `late`에 [첫 그림부터 초, ms]로 적는다(`-NativeGameSeconds 5`를 주면 `Documents/native.txt`). 시뮬레이터에서 한 번씩 잰 값이며 부하 평균은 수정 전 138~291, 수정 뒤 130~145라 차이에 부하의 몫이 섞여 있다. 시험 도구가 화면 요소를 찾는 동안에도 앱이 잠깐 멈추므로 절대값은 기준으로 쓰지 않는다.
 
 | 항목 | 처음 보는 셰이더를 기다림 | 뒤에서 만듦 |
 |---|---|---|
@@ -136,14 +99,6 @@ iOS 27.0 시뮬레이터(iPhone 17 Pro)에서 3호선 옥수 터치 시험을 �
 
 60 Hz로 끊김 없이 달리는지는 바쁘지 않은 기계나 실기기에서 다시 재야 한다.
 
-### 실기기에서 확인한 뒤 지울 것
-
-이전 화면의 설정은 WebKit 저장소에 있어 네이티브 화면으로 넘어오지 않는다. 앱을 갱신하면 설정은 처음 값으로 시작한다.
-
-
-- `native/ios/Scene/`, `SceneWebHost.swift`, `SceneWebViewController.swift`, `SceneMetalView.swift`, `scripts/copy-scene.sh`가 만드는 `scene*` 자료, `host/ios_view.rs`
-- `ios_app.rs`의 `Player`와 `web` 인자. macOS의 `--live`가 없어지면 `host/jsc.rs`, `sim/page.rs`, `sim/worker.rs`, `js/`도 함께 지운다
-
 ### 확인하지 않은 것
 
 - 실기기의 프레임, 발열, 메모리 한도, 소리, 안내 방송, 진동, 햇빛 아래 대비, 시스템 제스처와 레버의 간섭
@@ -152,119 +107,3 @@ iOS 27.0 시뮬레이터(iPhone 17 Pro)에서 3호선 옥수 터치 시험을 �
 - iOS 17. 설치된 시뮬레이터가 iOS 27뿐이다
 - 장면을 여는 중에 실기기에서 앱을 떠나는 경우. 시뮬레이터는 배경의 GPU 작업을 막지 않는다
 - 기기를 돌리는 동안의 중간 프레임
-
-# 이전 화면(WKWebView)
-
-iOS 앱에서 웹과 같은 장면과 화면을 얻는 방법을 비교하고 고른 결과다. 장면 묶음 형식은 [scn-format.md](scn-format.md), macOS의 방법은 [lanes.md](lanes.md)에 있다.
-
-## 결론
-
-**웹 페이지를 투명한 WKWebView에서 실행하고, 그 아래에 장면을 Metal로 그린다.** 시작 화면, HUD, 터치, 글자 입력, 소리, 운행은 웹 코드가 진짜 DOM에서 그대로 맡는다. 바꾼 것은 `RailWorld`의 WebGL 렌더러뿐이다. 그리기 호출을 장면 묶음(.scn)으로 만들어 앱에 보내고, macOS와 같은 Rust·wgpu 렌더러가 그린다. 앱 안의 JavaScriptCore에는 JIT를 켤 수 없지만 WebKit의 별도 프로세스는 JIT를 쓴다.
-
-같은 화소 수로 찍은 웹 화면과 네 포즈(옥수 운전실, 용산 전방, 자양 드론, 강남 운전실)를 견주면 채널 평균 차이가 255단계에서 1.1 이하다(1206×2622 시뮬레이터 캡처를 201×437로 줄여 비교).
-
-| 방법 | 장면 준비 | 주행 중 갱신 | 앱에 추가되는 용량 | 판정 |
-|---|---|---|---|---|
-| WKWebView의 웹 페이지와 Metal | 3~6초 | 중앙값 3~7 ms | 자료와 코드 약 90 MB | **채택** |
-| 앱 안 JavaScriptCore(JIT 없음) | 7~13초 | 중앙값 15~19 ms, 95% 31~41 ms, 최대 480 ms | 비슷함 | 쓰지 않음 |
-| 구간별로 미리 구움 | 파일 읽기 | 파일 읽기 | 계통·방향마다 0.02~3.2 GB | 쓰지 않음 |
-| 근경은 WKWebView, 원경은 미리 구움 | - | - | 위 두 용량의 합 | 이득이 없어 만들지 않음 |
-
-미리 구운 묶음은 38계통 한 방향이 압축해도 18 GB이고, 문·승객·신호·시각·날씨처럼 주행 중 바뀌는 것을 담지 못한다.
-
-## 구조
-
-```
-WKWebView(투명, 위)                                  앱
-  웹 페이지: main.ts, game.ts, hud.ts ...
-  RailWorld ─ 기록 렌더러(js/host) ── .scn POST ──► SceneWebHost ─► SceneMetalView ─► host/ios_view.rs
-  requestAnimationFrame ◄──────── 반영한 뒤 답 ────┘                (전용 스레드)     CAMetalLayer(아래)
-```
-
-| 파일 | 역할 |
-|---|---|
-| `native/ios/Scene/build.mjs` | 웹의 `index.html`을 웹과 같은 Vite로 빌드. 장면 렌더러와 브라우저 대역만 바꾼다 |
-| `Scene/page.js`, `pose.js` | 시작점. 주소에 `pose`가 있으면 게임 대신 비교 포즈 하나를 연다 |
-| `Scene/world.js` | `game.ts`가 만드는 `RailWorld`. 프레임마다 변경분을 보낸다 |
-| `Scene/browser.js` | 장면이 만드는 캔버스는 명령을 기록하고, 그림은 크기만 알려 준다. 화면의 DOM과 캔버스는 건드리지 않는다 |
-| `Scene/link.js` | 묶음 전달과 프레임 조절 |
-| `SeoulMetal/SceneWebHost.swift` | `seoul://app/` 요청에 앱 번들의 파일로 답하고 묶음을 받는다. 인터넷에는 접속하지 않는다 |
-| `SeoulMetal/SceneMetalView.swift`, `native/metal/src/host/ios_view.rs` | 묶음을 반영하고 그린다 |
-
-- **프레임 조절**: 앱은 묶음을 반영한 뒤에 답한다. 답이 없는 묶음이 둘이면 페이지의 애니메이션 프레임도 쉰다. 웹의 `Game`은 지난 시간만큼 진행하므로 운행 속도는 그대로다. GPU에는 화면을 둘까지만 쌓는다. 제한이 없을 때는 바쁜 기계에서 7장 가까이 쌓여 약 190 ms 늦게 보였다.
-- **첫 장면**: 전체 묶음(약 70 MB)을 GPU가 다 그린 뒤에 웹의 불러오기 화면을 닫는다. 이렇게 하지 않으면 몇 초 동안 검은 화면 위에 HUD만 보였다.
-- **긴 끊김**: 묶음 때문에 1초 넘게 멈추면 그 시간을 페이지 시계에서 뺀다. 웹은 2초 넘게 끊기면 일시정지하므로, 느린 기기에서 출발하자마자 멈추는 것을 막는다.
-- **회전**: WebKit은 폭만 바뀌고 높이는 옛 값인 때에 `resize`를 한 번 보내고, 높이가 바뀐 뒤에는 보내지 않는다. 그대로 두면 장면이 정사각형으로 그려져 가로 화면에서 약 2.2배 늘어난다. `world.js`가 캔버스를 `ResizeObserver`로 지켜보다가 크기가 다르면 `resize`를 다시 보낸다.
-- **화면 크기**: 그림은 웹 캔버스의 화소 수로 그리고 시스템이 화면 크기로 늘린다. 그래픽 설정별 해상도와 자동 조절이 웹과 같다.
-- **흐림**: 일시정지와 불러오기 화면의 `backdrop-filter`는 아래의 Metal 레이어에도 적용된다.
-- **WebKit 종료**: 메모리 부족 등으로 페이지가 끝나면 마지막으로 선 역을 고른 시작 화면을 다시 연다. 운행 위치는 이어지지 않는다.
-- **무음**: 시뮬레이터에서는 `SEOUL_AUDIO=1`이 아니면, 실기기에서는 `SEOUL_MUTE=1`이면 오디오 문맥을 시작하지 않고 음성도 읽지 않는다.
-- **하늘 HDR**: 파일 경로로만 보낸다. 빌드 순서가 잘못되어 화소 배열(17 MB)로 보냈을 때 장면이 하얗게 나왔다. 화소 배열로 받은 HDR이 왜 그렇게 그려지는지는 확인하지 않았다.
-
-개발용 실행 인자는 `SceneWebViewController.swift`에 있다.
-
-## 확인
-
-```sh
-node --test native/ios/Scene/page.test.mjs      # 헤드리스 Chrome. 출발, 전체 장면 재전송, 일시정지, 복귀, 포즈
-xcodebuild ... -only-testing:SeoulMetalUITests/WebSceneTests test   # 실제 터치로 출발, 가속, 시점, 일시정지, 회전, 배경 전환
-```
-
-WebKit 프로세스를 강제로 끝낸 뒤의 복구와 그래픽 `낮음`은 시뮬레이터에서 손으로 확인했다.
-
-## 측정
-
-Apple 실리콘 Mac(메모리 32 GB)의 iOS 27.0 시뮬레이터(iPhone 17 Pro)에서 쟀다. 다른 빌드가 함께 돌아 시간은 불리한 쪽이다. **실기기에서는 재지 않았다.**
-
-| 조건 | 프레임 | 간격 중앙값 / 95% / 최대 |
-|---|---|---|
-| 3호선 옥수 출발, 5노치, 20초, 그래픽 자동 | 초당 50.6 | 17 / 39 / 88 ms |
-| 같은 조건, 기계가 더 바쁠 때(GPU 대기 제한 전) | 초당 36 | 17 / 100 / 219 ms |
-
-| 항목 | 값 |
-|---|---|
-| 앱 실행부터 첫 묶음 | 3.3초(포즈), 약 6초(시작 화면에서 바로 출발) |
-| 묶음 반영 | 중앙값 4~6 ms |
-| 그리기 기록(CPU) | 중앙값 8 ms |
-| 앱 메모리(주행 / 최대) | 460 / 723 MB |
-| WebKit 페이지 프로세스(주행 / 최대) | 641 / 861 MB |
-| 앱 크기(Release, 압축 전) | 215 MB |
-
-아래 두 절은 방법을 고를 때의 측정이다.
-
-### 앱 안 JavaScriptCore, JIT 없음
-
-macOS에서 `allow-jit` 권한 없이 서명한 실행 파일로 쟀다. 1/60초씩 1,200프레임이다.
-
-| 포즈 | 장면 준비(JIT 있음) | 갱신 p50 / p95 / 최대(JIT 있음) |
-|---|---|---|
-| 옥수 앞 250 m | 7.4초(1.8초) | 18.6 / 41.0 / 479 ms(2.3 / 5.9 / 67 ms) |
-| 용산 앞 600 m | 12.6초(2.7초) | 15.3 / 30.9 / 479 ms(3.2 / 7.5 / 71 ms) |
-
-지상 구간에서 초당 60번 갱신할 수 없고, 장면 메모리(JIT를 켠 옥수 포즈에서 최대 2.0 GB)가 앱의 한도에 들어간다.
-
-### 미리 구운 묶음의 용량
-
-`scripts/scene-bake-size.mjs`는 열차를 30 m씩 옮기며 바뀐 레코드만 받고, 같은 배열은 한 번만 센 뒤 zstd로 압축한 크기를 잰다. 운전실 시점, 기본 시각과 날씨, 캔버스 화소 제외 기준이다. `16비트`는 위치·법선·UV·행렬·색을 성분마다 16비트로 줄인 값이며, 화질에 미치는 영향은 확인하지 않았다.
-
-| 계통(한 방향) | 길이 | 변경분 | 중복 제거 | 무손실 압축 | 16비트 |
-|---|---|---|---|---|---|
-| K1S | 184 km | 18.68 GB | 13.41 GB | 3.19 GB | 1.85 GB |
-| K1 | 107 km | 9.81 GB | 7.05 GB | 1.87 GB | 1.08 GB |
-| Kf | 85 km | 6.84 GB | 4.73 GB | 1.20 GB | 0.69 GB |
-| K4 | 86 km | 4.00 GB | 3.03 GB | 0.80 GB | 0.46 GB |
-| K3 | 57 km | 1.52 GB | 1.08 GB | 0.30 GB | 0.17 GB |
-| K9 | 41 km | 0.48 GB | 0.32 GB | 0.11 GB | 0.06 GB |
-| K5 | 53 km | 0.53 GB | 0.32 GB | 0.11 GB | 0.06 GB |
-| Kl | 11 km | 0.11 GB | 0.07 GB | 0.02 GB | 0.01 GB |
-| **38계통 합계** | 1768 km | 97.46 GB | 70.07 GB | 18.02 GB | 10.42 GB |
-
-양방향이면 약 두 배다. 이전 실험의 21계통 한 방향 35.6 GB와는 계통 수와 세는 방법이 달라 바로 견줄 수 없다. 지하 구간은 작고(km당 2 MB 안팎), 지상 구간이 긴 계통은 크다(km당 최대 20 MB).
-
-## 남은 일
-
-- 실기기 측정. 프레임, 발열, WebKit 프로세스의 메모리 한도를 확인하지 않았다. 장면을 열 때의 최대값이 가장 위험하다.
-- 소리. 시뮬레이터에서는 무음으로만 시험했다. 주행음과 안내 방송이 실기기에서 나는지, 무음 스위치와 통화 중단을 따르는지 확인해야 한다.
-- 최소 지원 버전인 iOS 17과 iPad에서는 실행하지 않았다.
-- 차단 모드(Lockdown Mode)에서는 WebKit의 JIT도 꺼진다. 장면 준비와 갱신이 JavaScriptCore 표의 JIT 없는 값만큼 느려질 것으로 본다(확인하지 않음).
-- 인스턴스 배열은 쓰는 개수가 아니라 버퍼 전체를 보낸다. 옥수에서는 프레임 묶음 약 150 KB의 대부분이다.
