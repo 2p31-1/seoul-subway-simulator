@@ -81,6 +81,7 @@ pub fn rail_body(ends: Ends, suin: bool, wide: bool) -> Body {
         Ends::Navy => Body::Twin { color: top, side: 0xb4b8b8, flap: 0xa83a3a, head: true },
         Ends::Blue if !suin => Body::Twin { color: top, side: 0xb4b8b8, flap: 0x1f2326, head: true },
         Ends::Rim | Ends::Sky => Body::Trim(Trim::Topped { top, ends: true, bow: true }),
+        Ends::Bare => Body::Trim(Trim::Topped { top: 0xc3c7c7, ends: false, bow: false }),
         Ends::Blue | Ends::Steel | Ends::Wide => Body::Trim(Trim::Topped { top, ends: wide, bow: true }),
     }
 }
@@ -541,6 +542,7 @@ mod tests {
         assert_eq!(body("Ka", "I119", true, None), Some(Body::Head { blue: false }));
         assert_eq!(rail_body(Ends::Blue, true, false), rail_body(Ends::Steel, false, false));
         assert!(matches!(rail_body(Ends::Navy, false, false), Body::Twin { head: true, .. }));
+        assert!(matches!(rail_body(Ends::Bare, false, true), Body::Trim(Trim::Topped { ends: false, bow: false, .. })));
         assert_eq!(body("K9", "915", false, None), None);
     }
 }
