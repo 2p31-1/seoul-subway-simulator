@@ -838,6 +838,13 @@ mod tests {
         for (dir, c) in [(1., seoul_express(&data, 1.)), (-1., seoul_express(&data, -1.)), (-1., local(-1.))] {
             let (traffic, roads) = (IntercityTraffic::new(&c).unwrap(), Roads::new(&c));
             let (a, z) = (at(&c, "서울역"), at(&c, "천안"));
+            // 맞은편 급행이 달리는 선로.
+            let facing: Vec<_> = if is_limited(&c) {
+                let back = seoul_express(&data, -dir);
+                js::upto(js::min(at(&back, "서울역"), at(&back, "천안")), js::max(at(&back, "서울역"), at(&back, "천안")), 2.).map(|d| point(&back, d, 0.)).collect()
+            } else {
+                vec![]
+            };
             for way in [1., -1.] {
                 let (path, down) = (path(&traffic, way), way * dir > 0.);
                 let mut rows: Vec<(String, [usize; 5], f64)> = vec![];
@@ -872,6 +879,8 @@ mod tests {
                     if far < 50. {
                         row.2 = js::max(row.2, far);
                     }
+                    // 줄기가 바뀌는 곳에서는 `trunk_pair`가 급행의 두 선로다. 거기서는 맞은편 급행의 선로에 있어야 한다.
+                    let aside = if is_limited(&c) && under(&c, d).is_none() && off(&facing, &c, d, x) < 1. { f64::INFINITY } else { aside };
                     if (1. ..50.).contains(&far) || !c.tunnel(d) && aside < 2. {
                         row.1[4] += 1;
                         if row.1[4] % 10 != 1 {
