@@ -280,10 +280,10 @@ static FORMS: [(&str, Form); 82] = [
     ("P151", Form { hall: Some(Hall { float: Some(15.), ..hall([-56., 32.8, -18.6, 19.2], 14.6, [0x8c8e8d, 0x5a5f63, 0xc3c6c6, 0x5b7a84, 0xd9d9d6]) }), ..form(Roof::Gull, 1) }),
     ("P152", Form { globes: true, hall: Some(Hall { corner: Some(0xc65a35), ..hall([-96.5, -61.9, -60.5, 24.], 14.8, [0xb9b2a4, 0xc65a35, 0xaeaca4, 0x46575c, 0xd6d2c7]) }), ..form(Roof::Wing, 1) }),
     ("P153", Form { hall: Some(Hall { disc: Some(0x2f3f3a), hip: Some(0x3da287), ..hall([12.2, 35.2, -22., 21.1], 11.4, [0xe0d6bb, 0xb8ad93, 0x3da287, 0x4b5a56, 0xd9d4c5]) }), ..form(Roof::Gull, 1) }),
-    ("P154", Form { wall: Some(Wall::Brick), hall: Some(Hall { disc: Some(0x2f3f3a), ..hall([-128.1, -53.4, -21.1, 34.9], 10.9, [0xd9d0ac, 0x86c3b0, 0x8fb8a4, 0x49645f, 0xd9d6c8]) }), ..form(Roof::Wing, 1) }),
+    ("P154", Form { wall: Some(Wall::Brick), hall: Some(Hall { disc: Some(0x2f3f3a), ..hall([-150.6, -75.9, -21.1, 34.9], 10.9, [0xd9d0ac, 0x86c3b0, 0x8fb8a4, 0x49645f, 0xd9d6c8]) }), ..form(Roof::Wing, 1) }),
     ("P155", Form { hall: Some(Hall { ceiling: Some(0xa9a7a0), ..hall([-161.2, -56.8, if WEB_LOOK { -71.4 } else { suwon_front::STEP - 71.4 }, 34.8], if WEB_LOOK { 21. } else { suwon_front::TOP }, [0xc2bfb6, 0x8f9d9b, 0xb3b5b1, 0x4d848a, 0xd4d3cb]) }), second: SUWON_DECKS, ..form(Roof::Gull, 1) }),
     ("P156", Form { globes: true, ..form(Roof::Gull, 1) }),
-    ("P157", Form { hall: Some(hall([-2.8, 76.4, -43., 40.1], 15.2, [0xe4e3dd, 0xd0693c, 0xbebdb6, 0x4c6e80, 0xdedcd4])), ..form(Roof::Gull, 1) }),
+    ("P157", Form { hall: Some(hall([-35.3, 43.9, -43., 40.1], 15.2, [0xe4e3dd, 0xd0693c, 0xbebdb6, 0x4c6e80, 0xdedcd4])), ..form(Roof::Gull, 1) }),
     // One low gable over all four roads and both platforms (52853).
     ("P158", form(if WEB_LOOK { Roof::Wing } else { Roof::Shed }, 1)),
     ("P159", Form { hall: Some(hall([-13.2, 40., if WEB_LOOK { -26.1 } else { -14.4 }, 36.], 13.4, [0xd2d4d2, 0x98a09f, 0xb9bcba, 0x4e7e7d, 0xe0dfd9])), ..form(Roof::Wing, 1) }),

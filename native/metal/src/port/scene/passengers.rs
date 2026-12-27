@@ -418,13 +418,13 @@ impl Passengers {
         let hour = s.clock / 3600.;
         // The Seoul express bypasses all nine Guro platform faces.
         let bypass = st.stop.code == "141" && c.track.han.as_ref().is_some_and(|h| h.road == "main") || st.absent;
-        let near = !bypass && (st.d - s.position).abs() < st.half + c.half_train + 85.;
+        let near = !bypass && st.away(s.position) < c.half_train + 85.;
         if near && !self.kerb.as_ref().is_some_and(|k| k.serves(c, st)) {
             self.kerb = kerb::Kerb::new(c, st);
         }
         // Door positions follow the actual stop, including short stops and overruns.
-        let aligned = s.current == st.index && (s.position - st.d).abs() <= ARRIVAL_WINDOW && s.speed == 0.;
-        let marker = if aligned { s.position } else { st.d };
+        let aligned = s.current == st.index && (s.position - st.berth).abs() <= ARRIVAL_WINDOW && s.speed == 0.;
+        let marker = if aligned { s.position } else { st.berth };
         let terminal = aligned && s.phase == Phase::End && s.doors == 1. && s.last == st.index;
         let stop = &c.stations[if s.phase == Phase::Driving { s.target } else { s.current }].stop;
         let load = seat_density(hour, &stop.name, stop.transfers.as_ref().map_or(0, Vec::len) as f64);
@@ -600,7 +600,7 @@ impl Passengers {
                         q.done = true;
                         self.boarding.walkers.push(Walker {
                             station: st.index,
-                            offset: marker - st.d,
+                            offset: marker - st.berth,
                             door: coach * t.doors.len() + q.door,
                             rider: r.rider,
                             start: now - (age - q.rise - lasts),
@@ -767,7 +767,7 @@ impl Passengers {
             }
             met.push(w.rider.who);
             let station = &c.stations[w.station];
-            if (station.d - s.position).abs() > station.half + c.half_train + 220. {
+            if station.away(s.position) > c.half_train + 220. {
                 return false;
             }
             let other;
@@ -782,7 +782,7 @@ impl Passengers {
                 // Its beginning was not seen. Straight out of the door.
                 let coach = w.door / t.doors.len();
                 let dz = t.door(coach, w.door % t.doors.len());
-                let d = c.shift(c.car(station.d + w.offset, coach as f64), -dz);
+                let d = c.shift(c.car(station.berth + w.offset, coach as f64), -dz);
                 let x = c.door_side(station) * platform_lane(exits, station.edge, w.rider.id);
                 let way = Route::new(vec![place(d, x * 0.3), place(d, x)]);
                 let mut trip = Trip::outside(way, act::step(&l), exits, Outside { d, x, id: w.rider.id });

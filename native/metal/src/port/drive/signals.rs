@@ -328,15 +328,17 @@ impl Plan {
                 _ => None,
             })
             .collect();
+        // 시간표의 호출은 역의 기준에 적혀 있고, 열차는 제 정차 위치에 선다.
+        let berths: Vec<f64> = c.stations.iter().map(|s| s.berth).collect();
         for h in &mut heads {
-            let stop = d[d.partition_point(|s| *s <= h.d).saturating_sub(1)] + c.half_train + 30.;
+            let stop = berths[berths.partition_point(|s| *s <= h.d).saturating_sub(1)] + c.half_train + 30.;
             if h.d > stop - c.half_train - 30. && h.d < stop {
                 h.d = stop;
             }
         }
         heads.sort_by(|a, b| a.d.total_cmp(&b.d));
         let refuge = c.stations.iter().map(|s| s.siding.as_deref() == Some("inner")).collect();
-        let mut plan = Self { d, half: c.half_train, rows, lists, passing, quad, heads, refuge };
+        let mut plan = Self { d: berths, half: c.half_train, rows, lists, passing, quad, heads, refuge };
         // A train that is passed calls there, whatever its timetable says.
         for r in 1..plan.rows.len() {
             for s in plan.rows[r].first + 1..plan.rows[r].last {

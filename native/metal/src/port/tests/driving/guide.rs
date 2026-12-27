@@ -25,7 +25,7 @@ fn an_express_has_the_booked_time_of_every_pass() {
             let target = s.target;
             assert!(target > s.current + 1);
             for i in s.current + 1..target {
-                let (d, stop) = (s.course.stations[i].d, s.course.stations[i].i);
+                let (d, stop) = (s.course.stations[i].berth, s.course.stations[i].i);
                 // The stations of the express line begin one later.
                 let at = stop + usize::from(key == "K9X");
                 let row = rows.iter().find(|r| r.station == at as f64).unwrap();
@@ -47,7 +47,7 @@ fn an_express_has_the_booked_time_of_every_pass() {
 #[test]
 fn a_pass_without_a_time_is_estimated_within_the_leg_across_midnight() {
     let (mut s, mut guide) = trip("K9X", "김포공항", 1., Some("E9504"));
-    let [from, station, to] = [s.current, s.current + 1, s.target].map(|i| s.course.stations[i].d);
+    let [from, station, to] = [s.current, s.current + 1, s.target].map(|i| s.course.stations[i].berth);
     let (here, there) = (s.current_platform().i, s.target_platform().i);
     service(&mut s, |service| {
         service.pass_times = None;
@@ -70,10 +70,10 @@ fn a_free_express_expects_each_pass_without_changing_its_next_stop() {
     assert_eq!(begin.basis, Basis::Expected);
     assert!(begin.time.is_finite() && begin.time > 43200.);
     assert_eq!(guide.read(&s.state(), 43260.).pass.unwrap().time, begin.time + 60.);
-    s.position = s.course.stations[1].d;
+    s.position = s.course.stations[1].berth;
     let next = guide.read(&s.state(), 43200.).pass.unwrap().station;
     assert_eq!(s.course.stations[next].stop.name, "신방화");
-    s.position = s.course.stations[2].d;
+    s.position = s.course.stations[2].berth;
     assert_eq!(guide.read(&s.state(), 43200.).pass, None);
     assert_eq!(s.target_platform().stop.name, "마곡나루");
     let (all, mut guide) = trip("K9", "김포공항", 1., None);
@@ -103,7 +103,7 @@ fn changes_are_where_the_limit_changes_in_either_direction_of_a_seek() {
             }
         }
     }
-    let end = s.course.stations[s.last].d - 1200.;
+    let end = s.course.stations[s.last].berth - 1200.;
     let places: Vec<f64> = (0..).map(|i| f64::from(i) * 37.3).take_while(|d| *d < end).collect();
     for d in places.iter().chain(places.iter().rev()) {
         s.position = *d;
@@ -130,7 +130,7 @@ fn changes_are_where_the_limit_changes_in_either_direction_of_a_seek() {
 #[test]
 fn the_terminal_signal_leads_down_to_zero() {
     let (mut s, mut guide) = trip("Kd", "신포", 1., None);
-    let end = s.course.stations[s.last].d;
+    let end = s.course.stations[s.last].berth;
     s.phase = Phase::Driving;
     s.position = end - 100.;
     s.speed = 19.;

@@ -189,7 +189,7 @@ impl Saved {
                 current: sim.current,
                 target: sim.target,
                 results: sim.results.clone(),
-                marks: [current.d, target.d],
+                marks: [current.berth, target.berth],
                 position: sim.position,
                 speed: sim.speed,
                 accel: sim.accel,
@@ -353,9 +353,9 @@ impl Simulation {
         }
         // Distances run along the line, which may have been measured anew.
         let [a, b] = s.marks;
-        let scale = if b > a { (target.d - current.d) / (b - a) } else { 1. };
-        let still = a == current.d && b == target.d;
-        let from = current.d;
+        let scale = if b > a { (target.berth - current.berth) / (b - a) } else { 1. };
+        let still = a == current.berth && b == target.berth;
+        let from = current.berth;
         let moved = |d: f64| if still { d } else { from + (d - a) * scale };
         let position = moved(s.position);
         if !(-200. ..=self.course.length + 200.).contains(&position) {

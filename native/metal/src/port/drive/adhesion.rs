@@ -72,7 +72,7 @@ pub struct Adhesion {
 
 fn roofed(c: &Course, d: f64) -> bool {
     let st = c.nearest(d);
-    c.tunnel(d) || (d - st.d).abs() < st.half || covered_cheongdam(c, d)
+    c.tunnel(d) || st.away(d) < 0. || covered_cheongdam(c, d)
 }
 
 impl Adhesion {

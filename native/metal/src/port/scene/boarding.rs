@@ -387,7 +387,7 @@ impl Boarding {
                 && d.out == 1.
             {
                 let start = now - (if open { f64::max(0., t - d.delay - 2.4) } else { 0. });
-                self.walkers.push(Walker { rider, station: st.index, offset: s.position - st.d, door, start });
+                self.walkers.push(Walker { rider, station: st.index, offset: s.position - st.berth, door, start });
             }
             if out != d.out || into != d.into {
                 self.revision += 1;

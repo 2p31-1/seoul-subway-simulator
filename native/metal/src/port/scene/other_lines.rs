@@ -503,7 +503,7 @@ fn parting(c: &Course, a: &str, b: &str) -> bool {
 }
 /// 옆 노선이 스스로 짓기 시작하는 곳: 병점에서 서동탄 하행을 따라 잰 거리. 상행이 굴 안에서 경부선의
 /// 노반을 벗어난 자리다.
-const PARTED: f64 = 704.;
+const PARTED: f64 = 671.5;
 fn at_byeongjeom(c: &Course) -> Option<f64> {
     c.stations.iter().find(|s| s.stop.code == "P157").map(|s| s.d)
 }

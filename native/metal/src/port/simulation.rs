@@ -283,7 +283,7 @@ impl Simulation {
         let train = plan.train.as_ref();
         let (calls, last) = calls(&course, &plan)?;
         let start = calls[0];
-        let position = stations[start].d;
+        let position = stations[start].berth;
         let seoul = plan.line.code.starts_with('K');
         let ends_there = last == stations.len() - 1;
         let mut sim = Self {
@@ -357,9 +357,9 @@ impl Simulation {
         }
         if let Some((train, to)) = train.and_then(|t| Some((t, t.to?)))
             && let Some(next) = stations.get(course.travel_index(to))
-            && next.d > sim.position
+            && next.berth > sim.position
         {
-            sim.position = mix(sim.position, next.d, clamp(train.progress, 0., 0.985));
+            sim.position = mix(sim.position, next.berth, clamp(train.progress, 0., 0.985));
             sim.speed = [
                 sim.line_speed() / 3.6 * 0.85,
                 (1.1 * sim.remaining()).sqrt(),
@@ -372,7 +372,7 @@ impl Simulation {
             sim.notch = 0;
         }
         if matches!(plan.line.code.as_str(), "K1" | "K1S" | "K1D" | "K4") {
-            let end = stations[last].d;
+            let end = stations[last].berth;
             sim.changeover = Some(ChangeoverState::new(&course, sim.position, end, mode == Mode::Ride));
         }
         if seoul {
@@ -485,7 +485,7 @@ impl Simulation {
         let limit = if remaining <= ARRIVAL_WINDOW {
             0.
         } else {
-            let grip = js::min(1.6, 2. * self.grip_to(self.target_platform().d));
+            let grip = js::min(1.6, 2. * self.grip_to(self.target_platform().berth));
             js::min(self.derail_limit(), ((grip * remaining).sqrt() * 3.6).ceil())
         };
         Some(TerminalSignal { system, limit, braking: self.terminal_brake })
@@ -494,7 +494,7 @@ impl Simulation {
         derail_limit_at(&self.course, self.position)
     }
     pub fn remaining(&self) -> f64 {
-        self.target_platform().d - self.position
+        self.target_platform().berth - self.position
     }
     pub fn stopped(&self) -> bool {
         !matches!(self.phase, Phase::Driving | Phase::Missed | Phase::Derailed)
@@ -576,11 +576,11 @@ impl Simulation {
         self.call_by_number();
     }
     pub fn progress(&self) -> f64 {
-        let from = self.current_platform().d;
-        clamp((self.position - from) / js::or(self.target_platform().d - from, 1.), 0., 1.)
+        let from = self.current_platform().berth;
+        clamp((self.position - from) / js::or(self.target_platform().berth - from, 1.), 0., 1.)
     }
     pub fn braking_distance(&self) -> f64 {
-        let brake = js::min(self.course.line.drive.service(), self.grip_to(self.target_platform().d));
+        let brake = js::min(self.course.line.drive.service(), self.grip_to(self.target_platform().berth));
         self.speed * self.speed / (2. * brake) + self.speed * self.effort.kind.late(brake)
     }
     /// km/h
@@ -591,7 +591,7 @@ impl Simulation {
     fn reference_after(&self, way: f64) -> f64 {
         js::min(
             self.course.suggested(self.position + way),
-            (js::min(1.32, 2. * self.grip_to(self.target_platform().d)) * js::max(0., self.remaining() - way)).sqrt() * 3.6,
+            (js::min(1.32, 2. * self.grip_to(self.target_platform().berth)) * js::max(0., self.remaining() - way)).sqrt() * 3.6,
         )
     }
     /// Seconds to the stop `dist` metres ahead without power from now on.
@@ -799,7 +799,7 @@ impl Simulation {
         if b.index < a.index {
             return;
         }
-        let pos = mix(a.d, b.d, progress_at(vehicle, (now - source_time) * 0.001));
+        let pos = mix(a.berth, b.berth, progress_at(vehicle, (now - source_time) * 0.001));
         let error = pos - self.position;
         if error.abs() > 380. {
             return;
@@ -920,7 +920,7 @@ impl Simulation {
         if self.brakes.is_none() {
             return;
         }
-        self.position = self.current_platform().d + (previous.position - previous.current_platform().d);
+        self.position = self.current_platform().berth + (previous.position - previous.current_platform().berth);
         self.reverse_boundary = self.position;
         self.auto_doors = previous.auto_doors;
         if self.mode == Mode::Drive {
@@ -990,7 +990,7 @@ impl Simulation {
         self.ato = false;
         self.terminal_brake = false;
         let marker = self.target_platform();
-        let (d, name) = (marker.d, marker.stop.name.clone());
+        let (d, name) = (marker.berth, marker.stop.name.clone());
         self.last_error = self.position - d;
         let penalty = 100. - 35. * self.last_error.abs() - js::min(40., self.sped * 2.);
         self.results.push(Arrival {
@@ -1280,8 +1280,8 @@ impl Simulation {
         let drag = line.drive.resistance(v);
         let rolling = line.drive.rolling(v, signed_grade);
         let target_stop = &course.stations[self.target];
-        let dist = target_stop.d - self.position;
-        let grip = self.grip_to(target_stop.d);
+        let dist = target_stop.berth - self.position;
+        let grip = self.grip_to(target_stop.berth);
         // An order given now works only after a while. Whatever drives by
         // itself looks at where the train will be then.
         let helped = auto || self.driver_assist || self.terminal_brake || self.terminal.is_some();
@@ -1310,7 +1310,7 @@ impl Simulation {
             let loss = self
                 .schedule_loss
                 .as_ref()
-                .map_or(0., |times| loss_at(times, target_stop.d) - loss_at(times, self.position));
+                .map_or(0., |times| loss_at(times, target_stop.berth) - loss_at(times, self.position));
             self.arrival_time().unwrap_or(0.) - self.service_time() - v / 1.33 - loss
         } else {
             0.
@@ -1511,7 +1511,7 @@ impl Simulation {
                 return;
             }
         }
-        let remaining = target_stop.d - self.position;
+        let remaining = target_stop.berth - self.position;
         if remaining < -ARRIVAL_WINDOW {
             let legacy_stop =
                 !seoul && (self.speed <= 0.02 || remaining < -js::min(120., course.half_train + 20.));

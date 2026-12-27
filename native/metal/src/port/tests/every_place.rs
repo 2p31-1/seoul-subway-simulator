@@ -1483,7 +1483,7 @@ fn place(sim: &mut Simulation, d: f64) {
     sim.position = d;
     sim.elapsed += 3.;
     (sim.speed, sim.accel, sim.notch, sim.buzzer, sim.stage) = (12., 0., 0, 0., 1.);
-    let here = sim.calls.iter().rposition(|i| course.stations[*i].d <= d + 1.25).unwrap_or(0);
+    let here = sim.calls.iter().rposition(|i| course.stations[*i].berth <= d + 1.25).unwrap_or(0);
     sim.current = sim.calls[here];
     sim.target = sim.calls.get(here + 1).copied().unwrap_or(sim.last);
     (sim.phase, sim.doors) = (Phase::Driving, 0.);

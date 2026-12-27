@@ -23,7 +23,7 @@ pub fn journey(sim: &Simulation) -> trip::Journey {
     let stations = course.stations.iter().map(|p| trip::Station {
         i: p.i as i32,
         name: p.stop.name.clone(),
-        d: p.d,
+        d: p.berth,
         door_side: if course.door_side(&p.track) > 0. { 1 } else { -1 },
         code: p.stop.code.clone(),
         depth: p.platform_depth.map(|depth| {
@@ -47,8 +47,8 @@ pub fn journey(sim: &Simulation) -> trip::Journey {
             ChangeKind::Stop => trip::LimitKind::Stop,
         },
     });
-    let from = course.stations[sim.calls[0]].d;
-    let total = (course.stations[sim.last].d - from).max(0.01);
+    let from = course.stations[sim.calls[0]].berth;
+    let total = (course.stations[sim.last].berth - from).max(0.01);
     trip::Journey {
         line: trip::Line {
             name: label.name.into(),

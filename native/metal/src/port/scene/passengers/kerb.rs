@@ -85,7 +85,7 @@ impl Kerb {
             if coach >= t.count as usize || k >= t.doors.len() {
                 return None;
             }
-            c.shift(c.car(st.d, coach as f64), -door_of(&t.doors, is_turned(coach, t.count as usize), k))
+            c.shift(c.car(st.berth, coach as f64), -door_of(&t.doors, is_turned(coach, t.count as usize), k))
         } else {
             door
         };

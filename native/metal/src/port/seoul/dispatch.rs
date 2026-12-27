@@ -168,7 +168,7 @@ impl Dispatch {
         let d = &mut self.data;
         let a = sim.course.before(sim.position);
         let b = &sim.course.stations[a.index + 1];
-        let t = clamp((sim.position - a.d) / (b.d - a.d), 0., 1.);
+        let t = clamp((sim.position - a.berth) / (b.berth - a.berth), 0., 1.);
         let p = self.indices[a.i];
         // On Line 6 an inbound train first reaches Eungam (6) via Saejeol
         // and then goes round the loop in the same direction as outbound trains.

@@ -133,9 +133,9 @@ impl Facts<'_> {
     /// The station where something is, or the two between which it is.
     fn place(&self, at: f64) -> String {
         let s = &self.sim.course.stations;
-        let i = s.partition_point(|s| s.d <= at + 40.).saturating_sub(1);
+        let i = s.partition_point(|s| s.berth <= at + 40.).saturating_sub(1);
         let name = |i: usize| station(&s[i].stop.name);
-        if (s[i].d - at).abs() <= 40. || i + 1 >= s.len() { name(i) } else { format!("{}~{} 간", name(i), name(i + 1)) }
+        if (s[i].berth - at).abs() <= 40. || i + 1 >= s.len() { name(i) } else { format!("{}~{} 간", name(i), name(i + 1)) }
     }
     fn here(&self) -> String {
         station(&self.sim.current_platform().stop.name)

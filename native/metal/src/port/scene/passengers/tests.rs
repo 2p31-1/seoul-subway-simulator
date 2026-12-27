@@ -53,7 +53,7 @@ impl Ride {
     fn step(&mut self, phase: Phase, offset: f64, stage: f64, after: f64, unloading: f64) {
         let c = &self.course;
         let spec = &c.line.train;
-        let position = c.stations[self.station].d + offset;
+        let position = c.stations[self.station].berth + offset;
         let cars: Vec<Carriage> = (0..spec.count as usize)
             .map(|i| {
                 let p = c.coach(position + c.half_train - spec.length * (i as f64 + 0.5));
