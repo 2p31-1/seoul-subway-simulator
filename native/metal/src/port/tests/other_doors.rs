@@ -126,6 +126,14 @@ fn trains_beside_the_seoul_express_stand_on_their_own_roads() {
                     let worst = met.entry(place.clone()).or_insert([0f64; 2]);
                     *worst = [worst[0].max(own[0]), worst[1].max(own[1])];
                     if own[0] > 0.3 || own[1] > 0.3 {
+                        if !wrong.contains_key(&place) {
+                            // 어느 열차가 어느 선로의 곁에 섰는지 적는다.
+                            let near: Vec<_> = roads[usize::from(way < 0.)].iter().map(|c| off(c)).collect();
+                            let service = s.plan.service.as_ref().unwrap();
+                            let list = service.signal_trains.iter().flatten().filter(|t| t.reverse == (way != dir));
+                            let kinds: Vec<_> = list.map(|t| (t.express, t.limited)).collect();
+                            println!("{place}: {}번째 량 [{x:.1}, {y:.1}, {z:.1}], 속도 {:.1}, 완행 K1·K1S와 K1 급행까지 {near:.2?}, 열차(급행 선로, 서울 급행) {kinds:?}", car.car, t.motion.speed);
+                        }
                         wrong.insert(place.clone(), *worst);
                     }
                 }
