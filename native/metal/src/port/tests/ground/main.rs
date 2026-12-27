@@ -18,6 +18,7 @@ mod levels;
 mod pits;
 mod masts;
 mod sidetracks;
+mod signals;
 mod street_props;
 mod twice;
 mod underpasses;
