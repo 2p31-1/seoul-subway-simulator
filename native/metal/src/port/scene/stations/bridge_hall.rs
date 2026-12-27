@@ -208,7 +208,8 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     let right = js::max_of(platforms.iter().map(|p| p[1])) + more - inset;
     let way = stairs_way(c, st);
     let length = if stairs_back(st) { BACK_HALL } else { 27. };
-    let mut hall = end_hall(access + way * 6.82, way, length, left, right, &stairs, 13.82, Some(f - UNDERPASS_DROP), if wells.is_some() { 2.1 } else { 2.3 })?;
+    let door = super::arex_belts::belts(c, st).map_or(if wells.is_some() { 2.1 } else { 2.3 }, |belts| 2. * belts.half + 0.14);
+    let mut hall = end_hall(access + way * 6.82, way, length, left, right, &stairs, 13.82, Some(f - UNDERPASS_DROP), door)?;
     // The storey around it has a row of windows along the street.
     if (closed || two && id != "212") && hall.right - hall.left > 17. && !super::k4_dongjak::walled(code, id) {
         hall.windows = Some([[hall.a + 1.2, hall.z - 1.2]; 2]);

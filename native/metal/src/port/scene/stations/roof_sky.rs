@@ -184,7 +184,7 @@ fn sheets(c: &Course, st: &Platform, &Apron { left, right, .. }: &Apron) -> Opti
         | ("K3", "319")
         | ("K4", "446" | "447" | "449" | "453" | "454" | "456")
         | ("Kd", "K259")
-        | ("Kf" | "KfG", "P122" | "P129") => past(0.34),
+        | ("Kf" | "KfG", "P129") => past(0.34),
         _ => None,
     }
 }

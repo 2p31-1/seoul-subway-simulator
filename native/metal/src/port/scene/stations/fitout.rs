@@ -2193,37 +2193,45 @@ impl Room<'_> {
             b.box_(Mat::LIGHT, along((shaft + 1.35) / 2.), lane(1.37), top, 2.7, 0.04, shaft - 1.35, 0xa3a6a8);
         }
         let (run, rise) = (GOING, RISE);
+        // Terminal 1 has the stairs between the escalators (413, 26836, 28007).
+        let split = self.hall && !WEB_LOOK;
+        let flight = if split { 1.37 } else { 2.08 };
+        let belts = if split { [0.415, 2.325] } else { [0.415, 1.085] };
         let steps = js::min(if self.hall || up { CLIMB } else { 20. }, js::floor(shaft / run));
         for i in js::range(0., steps) {
             let h = rise * (i + 1.);
             let t = (i + 0.5) * run;
-            b.box_(Mat::LIGHT, along(t), lane(2.08), f + h / 2., 1.14, h, run + 0.002, if i % 2. != 0. { 0x8b8a85 } else { 0x93928c });
-            b.box_(Mat::PAINT, along(t - 0.13), lane(2.08), f + h + 0.002, 1.14, 0.012, 0.04, 0x55585a);
-            for u in [0.42, 1.08] {
+            b.box_(Mat::LIGHT, along(t), lane(flight), f + h / 2., 1.14, h, run + 0.002, if i % 2. != 0. { 0x8b8a85 } else { 0x93928c });
+            b.box_(Mat::PAINT, along(t - 0.13), lane(flight), f + h + 0.002, 1.14, 0.012, 0.04, 0x55585a);
+            for u in belts {
                 b.box_(Mat::RUBBER, along(t), lane(u), f + h / 2. - 0.01, 0.62, h - 0.02, run + 0.002, 0x24272a);
             }
         }
         // Escalators between green panes (24887, 41320, 581, 29521).
         let climb = Climb { b, d: start, way: e, f, steps, run, rise, drift: 0., crest: false };
-        for u in [0.415, 1.085] {
+        for u in belts {
             climb.treads(lane(u), 0.54);
             climb.plate(lane(u), 0.55);
         }
-        for u in [0.08, 0.75, 1.42] {
+        for &u in if split { &[0.08, 0.75, 1.99, 2.66][..] } else { &[0.08, 0.75, 1.42] } {
             climb.side(lane(u), Side::Tint(0x2f7a62));
         }
-        climb.post(lane(0.08), true);
-        climb.post(lane(1.42), false);
+        if split {
+            self.bollards(&along, &lane, belts);
+        } else {
+            climb.post(lane(0.08), true);
+            climb.post(lane(1.42), false);
+        }
         // Two round rails on posts over the side of the stairs. They end level
         // before the first step.
-        {
+        for &side in if split { &[0.84, 1.9][..] } else { &[2.7] } {
             const PIPE: u32 = 0xb4b8ba;
             let line = |t: f64| f + rise * js::max(0., t) / run;
             let bay = (steps * run - 0.3) / js::max(1., js::round((steps * run - 0.3) / 1.5));
             let mut ends: Vec<f64> = vec![-0.3];
             ends.extend(js::upto(0.3, steps * run + 0.01, bay));
             for (i, &t) in ends.iter().enumerate() {
-                b.rod(Mat::STEEL, b.coord(along(t), lane(2.7), line(t) + if t > 0. { 0.1 } else { 0. }), b.coord(along(t), lane(2.7), line(t) + 0.93), 0.02, PIPE, 0.);
+                b.rod(Mat::STEEL, b.coord(along(t), lane(side), line(t) + if t > 0. { 0.1 } else { 0. }), b.coord(along(t), lane(side), line(t) + 0.93), 0.02, PIPE, 0.);
                 if i > 0 {
                     // From level to sloping at the first step.
                     let from = ends[i - 1];
@@ -2233,7 +2241,7 @@ impl Room<'_> {
                     }
                     for p in parts.windows(2) {
                         for h in [0.5, 0.93] {
-                            b.rod(Mat::STEEL, b.coord(along(p[0]), lane(2.7), line(p[0]) + h), b.coord(along(p[1]), lane(2.7), line(p[1]) + h), 0.022, PIPE, 0.);
+                            b.rod(Mat::STEEL, b.coord(along(p[0]), lane(side), line(p[0]) + h), b.coord(along(p[1]), lane(side), line(p[1]) + h), 0.022, PIPE, 0.);
                         }
                     }
                 }
@@ -2290,6 +2298,28 @@ impl Room<'_> {
         }
         for i in (0..5).map(f64::from) {
             b.box_(Mat::STEEL, back + e * 0.012, lane(1.37), f + 2.32 + i * 0.06, 1.1, 0.034, 0.02, 0x8d9295);
+        }
+    }
+
+    /// White posts with a black foot before the escalators of Terminal 1, and a round sign on
+    /// the floor before either: a blue arrow to go up, a red bar to stay out (413, 28007).
+    fn bollards(&self, along: &dyn Fn(f64) -> f64, lane: &dyn Fn(f64) -> f64, belts: [f64; 2]) {
+        let &Self { b, f, .. } = self;
+        for u in [0.02, 0.8, 2.7] {
+            let (d, x) = (along(-1.25), lane(u));
+            b.pole(Mat::PAINT, d, x, f + 0.6, 0.075, 0.76, 0xeeeeea);
+            b.pole(Mat::RUBBER, d, x, f + 0.11, 0.078, 0.22, 0x1c1e20);
+            b.pole(Mat::RUBBER, d, x, f + 1.02, 0.078, 0.08, 0x2b3a4c);
+        }
+        for (u, color, up) in [(belts[0], 0x2b4fa0, true), (belts[1], 0xc8302c, false)] {
+            let (d, x) = (along(-2.2), lane(u));
+            b.pole(Mat::PAINT, d, x, f + 0.004, 0.3, 0.008, color);
+            b.pole(Mat::PAINT, d, x, f + 0.006, 0.25, 0.008, 0xf4f4f0);
+            let [wide, long] = if up { [0.07, 0.3] } else { [0.34, 0.08] };
+            b.box_(Mat::PAINT, d, x, f + 0.008, wide, 0.008, long, color);
+            if up {
+                b.box_(Mat::PAINT, along(-2.08), x, f + 0.008, 0.2, 0.008, 0.06, color);
+            }
         }
     }
 
@@ -2393,7 +2423,17 @@ impl Room<'_> {
                 };
                 if (track - x) * b.layout_sign(d) > 0. { [right, left] } else { [left, right] }
             }
-            _ => super::kh_survey::ways(b, self.st, labels, label, d, x),
+            _ => {
+                let near = label == labels.platform;
+                let boards = labels.hubs_at(near).filter(|_| near || Some(label) == labels.far_platform);
+                match boards {
+                    Some([left, right]) => {
+                        let track = if near { 0. } else { gap_at(&b.course, self.st.d) };
+                        if (track - x) * b.layout_sign(d) > 0. { [right, left] } else { [left, right] }
+                    }
+                    None => super::kh_survey::ways(b, self.st, labels, label, d, x),
+                }
+            }
         };
         b.face(front, d - 0.069, x, level, w, h, 0., WHITE, 0.);
         b.face(back, d + 0.069, x, level, w, h, PI, WHITE, 0.);

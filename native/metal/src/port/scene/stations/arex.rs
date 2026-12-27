@@ -10,7 +10,7 @@ use super::arex_yeongjong::yeongjong_roof;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
-use crate::scene::open_station::lay_deck;
+use crate::scene::open_station::{lay_deck, well_centre};
 use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports_on, suspension};
 use crate::scene::geometry::*;
 use crate::scene::props::placing::platform::arex::furnish;
@@ -60,7 +60,7 @@ pub fn arex_station(site: &Shed, mut stairs: impl FnMut(f64, f64)) {
         _ => 6.6,
     };
     for p in aprons {
-        stairs((p.left + p.right) / 2., top);
+        stairs(well_centre(c, st, p.left, p.right), top);
     }
     hall(s, lo, hi);
     outer_fences(b, st, [lo, hi], [a, z]);

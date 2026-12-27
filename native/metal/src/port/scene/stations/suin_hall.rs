@@ -7,6 +7,7 @@
 use super::moving_stairs::{Rig, Side, Steps};
 use super::bridge_hall::{building_hall, deck_slab};
 use super::landing::{FLOOR, Landing};
+use super::loop_rail::loop_rail;
 use super::forecourt::{BRICK, SLAB, flags, gate_board, letters, pave, pylon, street};
 use super::yeonsu::{yeonsu, yeonsu_over};
 use crate::course::{Course, Platform};
@@ -86,6 +87,14 @@ pub fn suin_slab(c: &Course, st: &Platform, d: f64) -> f64 {
 #[allow(clippy::too_many_arguments)]
 pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f64, lo: f64, hi: f64, aprons: &[Apron]) {
     let code = &*st.stop.code;
+    if code == "K267" && !WEB_LOOK {
+        // No screen doors along the loops of Songdo (station.rs), a steel railing instead. No
+        // photograph shows it closely, so its make is that of the stops before.
+        for p in aprons {
+            let (edge, s) = if p.left + p.right < lo + hi { (p.left, 1.) } else { (p.right, -1.) };
+            loop_rail(b, a, z, edge, s, f);
+        }
+    }
     if code == "K259" {
         return darwol(b, st, labels, a, z, f, lo, hi);
     }

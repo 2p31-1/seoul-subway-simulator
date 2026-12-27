@@ -2,6 +2,7 @@
 pub mod arex_unseo_plaza;
 pub mod baegun_cutting;
 pub mod bank_scrub;
+pub mod baegyang_edge;
 pub mod bridge_hall;
 pub mod bubal_arch;
 pub mod anyang_front;
@@ -172,6 +173,8 @@ pub mod arex_city_sites;
 pub mod ka_survey;
 pub mod ka_airport;
 pub mod ka_maglev;
+pub mod arex_belts;
+pub mod sinnae_ways;
 pub mod arex_cheongna;
 pub mod arex_fences;
 pub mod arex_geomam;

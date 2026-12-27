@@ -6,6 +6,7 @@
 //! docs/seoul-elevated-platforms.md. All dimensions are estimated from the
 //! people, doors and trains in the pictures.
 use crate::scene::open_concrete;
+use super::arex_belts;
 use super::bridge_hall::end_hall;
 use super::geombawi::geombawi_passages;
 use super::grand_park::grand_park_bridge;
@@ -15,7 +16,7 @@ use super::shell_exits::shell_exits;
 use crate::course::{Course, Platform};
 use crate::geom::Color;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::{keep_hall, station_hall};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
@@ -110,9 +111,11 @@ pub fn incheon2_station(b: &Batch, st: &Platform, kind: Kind, aprons: &[Apron], 
     }
     // The part for people on foot takes the building from the foot of the stairs
     // to its end wall. Its windows lie behind those of the outer wall.
-    let wells = [-1., 1.].map(|k| c + k * (st.edge + c + r) / 2.);
+    let wells = [-1., 1.].map(|k| c + k * ((st.edge + c + r) / 2. + arex_belts::outward(&b.course, st, k > 0.)));
+    // As wide as the way down, which lies by the windows.
+    let door = if WEB_LOOK { 2.3 } else { arex_belts::belts(&b.course, st).map_or(2.1, |belts| 2. * belts.half + 0.14) };
     let at = st.d + 6.82;
-    if let Some(mut room) = end_hall(at, 1., z + 2.1 - at, c - r + 0.5, c + r - 0.5, &wells, 13.82, Some(f - UNDERPASS_DROP), 2.3) {
+    if let Some(mut room) = end_hall(at, 1., z + 2.1 - at, c - r + 0.5, c + r - 0.5, &wells, 13.82, Some(f - UNDERPASS_DROP), door) {
         if kind == Kind::Hall {
             // The link to the footbridge of Incheon Grand Park starts beside one door.
             room.mouths = [c - 3.1, c + 3.1];
@@ -637,7 +640,13 @@ fn platform(&Section { b, st, labels, f, a, z, c, r, .. }: &Section, s: f64, kin
             3.2,
         );
     }
-    stairs(b, st, mid, s, f);
+    let well = mid + s * arex_belts::outward(&b.course, st, s > 0.);
+    if let Some(belts) = arex_belts::belts(&b.course, st) {
+        arex_belts::descend(b, well, f, st.d, ceiling, labels, belts, true);
+        exit_board(b, st, well, s, f);
+    } else {
+        stairs(b, st, well, s, f);
+    }
     // Timber benches, boards with an orange border and a drinks machine
     // are all kept against the outside wall.
     for t in if kind == Kind::Hall { [-18.4, -10.4, 13.6, 18.2] } else { [-17., -12.4, 11.2, 17.4] } {
@@ -725,7 +734,24 @@ pub fn stairs(b: &Batch, st: &Platform, x: f64, s: f64, f: f64) {
         b.box_(Mat::GLASS, d + 7., x, f + 0.62, 2.24, 0.78, 0.024, PANEL);
     }
     b.box_(Mat::CHROME, d + 7., x, f + 1.05, 2.26, 0.05, 0.05, 0xd9dcdc);
-    // The board hangs over the aisle by the doors and points to the stairs.
+    exit_board(b, st, x, s, f);
+}
+
+/// The board hangs over the aisle by the doors and points to the way down at `x`.
+fn exit_board(b: &Batch, st: &Platform, x: f64, s: f64, f: f64) {
+    let d = st.d;
+    if !WEB_LOOK && st.stop.code == "I202" {
+        // On a dark round post at the corner of the opening (#6147, #19364). Sizes are estimates.
+        let post = x - s * 1.52;
+        let q = post - s * 0.9;
+        b.pole(Mat::PAINT, d - 7.6, post, f + 1.47, 0.09, 2.94, 0x43474b);
+        b.box_(Mat::RUBBER, d - 7.6, q, f + 2.66, 1.66, 0.27, 0.15, 0x24262a);
+        for j in [-1., 1.] {
+            let key = incheon2_exit(b, st, j * s * b.course.layout_sign(d) < 0., true);
+            b.face(key, d - 7.6 + j * 0.082, q, f + 2.66, 1.6, 0.208, if j > 0. { PI } else { 0. }, WHITE, 0.);
+        }
+        return;
+    }
     let q = x - s * 1.3;
     let side = b.course.layout_sign(d);
     b.box_(Mat::RUBBER, d - 7.6, q, f + 2.66, 2.48, 0.39, 0.15, 0x24262a);

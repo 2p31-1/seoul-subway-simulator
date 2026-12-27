@@ -21,7 +21,10 @@ pub(crate) fn furnish(b: &Batch, st: &Platform, [a, z]: [f64; 2], platforms: &[[
         match &*st.stop.code {
             // Gyeyang: a drink machine and a blue cupboard at the outer wall of
             // the platform for Seoul (#28438, #35964).
-            "A06" if fence * st.side * c.dir < 0. => site.machine(if fence < 0. { left } else { right }, fence),
+            "A06" if fence * st.side * c.dir < 0. => {
+                let deep = crate::scene::stations::arex_gyeyang::WING;
+                site.machine(if fence < 0. { left - deep } else { right + deep }, fence)
+            }
             // Geomam: an extinguisher on the plinth of a column (#42421) and
             // wire baskets with a blue rim (#42436, #3059).
             "A07" => {

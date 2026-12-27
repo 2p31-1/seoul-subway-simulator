@@ -1,7 +1,7 @@
 //! src/scene/stations/loop-rail.ts
 use crate::course::Platform;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, P};
 use crate::scene::open_concrete;
 
@@ -10,8 +10,11 @@ use crate::scene::open_concrete;
 /// outer edges. The second platform there is assumed to match the photographed
 /// one. Bubal has it on the Pangyo platform only, the Chungju trains use the
 /// other loop. nuttari.net gonjiam and bubal, Commons 부발역 승강장.
+/// Wolgot (7406, 33753), Incheon Nonhyeon (30131, 38998) and Namdong Induspark (35145) have it
+/// on the Suin Line. One platform of each is seen, the other is assumed to match.
 pub fn railed_loop(code: &str, st: &Platform, dir: f64, near: bool) -> bool {
-    code == "Kh" && (&*st.stop.code == "K415" || &*st.stop.code == "K418" && near == (dir < 0.))
+    !WEB_LOOK && code == "Kd" && matches!(&*st.stop.code, "K260" | "K262" | "K264")
+        || code == "Kh" && (&*st.stop.code == "K415" || &*st.stop.code == "K418" && near == (dir < 0.))
 }
 /// Stainless railing panels with a chained gap between them and a guiding line
 /// behind. s points from the edge into the platform. Lengths are estimated from
