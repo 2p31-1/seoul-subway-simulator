@@ -22,7 +22,7 @@ use seoul_port::{
 };
 use std::{
     any::Any,
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     sync::{Arc, Weak},
 };
 use wgpu::{self as g, util::DeviceExt};
@@ -149,6 +149,10 @@ pub struct Native {
     idle: Vec<(Source, [bool; 4])>,
     /// 웹 묶음에서 새 원문이 왔다. 기다리던 재질을 다시 풀어 본다.
     pub arrived: bool,
+    /// 올렸지만 아직 압축하지 않은 그림. [`Renderer::pack_next`]가 하나씩 줄인다.
+    raw: VecDeque<(Source, [bool; 4])>,
+    /// 첫 화면을 기다리는 동안 GPU를 기다리지 않고 압축한 화소의 수.
+    packed: u32,
     /// 다른 스레드가 아직 그리고 있는, 이번 프레임의 그림.
     pub late: Option<Arc<dyn LateTextures>>,
     /// 셰이더 이름마다 가져온 원문의 번호와 정의.
@@ -171,6 +175,9 @@ fn floats(e: &Extra) -> Vec<f32> {
         ExtraData::I16(v) => v.iter().map(|v| if n { (*v as f32 / 32767.).max(-1.) } else { *v as f32 }).collect(),
     }
 }
+
+/// 첫 화면을 기다릴 때 GPU를 기다리지 않고 이어서 압축하는 화소의 수.
+const PACK_AT_ONCE: u32 = 4 << 20;
 
 /// 공용 버퍼에서 형상 하나가 차지하는 자리.
 struct Slice<'a> {
@@ -374,7 +381,7 @@ impl Renderer {
                             self.photos().request(path);
                             None
                         }
-                        _ => Some(self.upload_native(image, &look)),
+                        _ => Some(self.upload_native(key, image, &look)),
                     };
                     let only = matches!(image, port::Image::Canvas(c) if c.pixels().is_none());
                     let made = Picture { texture, look, users: 0, pin, only };
@@ -411,7 +418,7 @@ impl Renderer {
         id
     }
 
-    fn upload_native(&mut self, image: &port::Image, look: &Look) -> g::Texture {
+    fn upload_native(&mut self, key: &(Source, [bool; 4]), image: &port::Image, look: &Look) -> g::Texture {
         if let port::Image::Baked(b) = image {
             return texture::upload_baked(&self.gpu.device, &self.gpu.queue, b, look.srgb);
         }
@@ -442,12 +449,11 @@ impl Renderer {
             }
             port::Image::File(_) | port::Image::Baked(_) | port::Image::Target(_) => unreachable!("화소가 없는 이미지"),
         };
-        let upload = match image {
-            port::Image::Canvas(_) => texture::upload_packed,
-            // 셰이더가 값으로 읽는 표가 섞여 있다.
-            _ => texture::upload,
-        };
-        upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, data, look)
+        if matches!(image, port::Image::Canvas(_)) {
+            return self.upload_picture(key, size, data, look);
+        }
+        // 셰이더가 값으로 읽는 표가 섞여 있어 줄이지 않는다.
+        texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, data, look)
     }
 
     /// 아직 풀고 있는 사진과 미리 만들고 있는 셰이더의 수. 장면을 처음 열 때는 0이 될 때까지
@@ -487,19 +493,16 @@ impl Renderer {
             if let Err(e) = self.photo_arrived(&path, &pixels) {
                 self.fail(format!("텍스처: {e}"));
             }
-            for (key, p) in &mut self.native.pictures {
-                if p.texture.is_some() || key.0 != Source::File(path.clone()) {
-                    continue;
-                }
-                let size = (pixels.width, pixels.height, pixels.half);
-                let made = texture::upload_packed(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, &pixels.data, &p.look);
-                for t in self.native.textures.values().filter(|t| t.picture.as_ref() == Some(key)) {
+            let waiting: Vec<_> = self.native.pictures.iter().filter(|(key, p)| p.texture.is_none() && key.0 == Source::File(path.clone())).map(|(key, p)| (key.clone(), p.look)).collect();
+            for (key, look) in waiting {
+                let made = self.upload_picture(&key, (pixels.width, pixels.height, pixels.half), &pixels.data, &look);
+                for t in self.native.textures.values().filter(|t| t.picture.as_ref() == Some(&key)) {
                     if let Some(shown) = self.textures.get_mut(&t.id) {
                         shown.view = made.create_view(&Default::default());
                     }
                     users.push(t.id);
                 }
-                p.texture = Some(made);
+                self.native.pictures.get_mut(&key).unwrap().texture = Some(made);
             }
             if let Some((id, _)) = PANORAMAS.into_iter().find(|p| p.1 == path)
                 && self.native.folding.remove(&id)
@@ -509,6 +512,50 @@ impl Renderer {
         }
         if !users.is_empty() {
             self.rebind(&users);
+        }
+    }
+
+    /// 사진이나 표지를 올린다. 첫 화면을 기다릴 때는 바로 압축하고, 달리는 중에는 [`Self::pack_next`]에 맡긴다.
+    fn upload_picture(&mut self, key: &(Source, [bool; 4]), size: (u32, u32, bool), data: &[u8], look: &Look) -> g::Texture {
+        let made = texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, data, look);
+        // 밉이 없는 것은 자주 고쳐 쓰는 화면이라 그대로 둔다.
+        let Some(packer) = self.mipper.packer.as_ref().filter(|p| made.mip_level_count() > 1 && p.fits(&made)) else {
+            return made;
+        };
+        if !self.is_patient() {
+            self.native.raw.push_back(key.clone());
+            return made;
+        }
+        self.native.packed += size.0 * size.1;
+        let made = packer.pack(&self.gpu.device, &self.gpu.queue, &self.mipper.gate, made);
+        if self.native.packed >= PACK_AT_ONCE {
+            // 다 줄인 원본과 임시 버퍼를 놓고 간다.
+            self.native.packed = 0;
+            self.gpu.device.poll(g::PollType::wait_indefinitely()).unwrap();
+        }
+        made
+    }
+
+    /// 올려 둔 그림을 압축한 것으로 바꾼다. 여러 장을 한꺼번에 줄이면 원본과 임시 버퍼가 모두
+    /// 함께 살아 있으므로 한 프레임에 하나만 한다. 그동안은 원본이 보인다.
+    pub(super) fn pack_next(&mut self) {
+        let Some(packer) = &self.mipper.packer else {
+            return;
+        };
+        while let Some(key) = self.native.raw.pop_front() {
+            // 그사이 사라졌거나 고쳐 쓰기 시작한 그림은 건너뛴다.
+            let Some(made) = self.native.pictures.get_mut(&key).and_then(|p| p.texture.as_mut()).filter(|t| packer.fits(t)) else {
+                continue;
+            };
+            *made = packer.pack(&self.gpu.device, &self.gpu.queue, &self.mipper.gate, made.clone());
+            let users: Vec<u32> = self.native.textures.values().filter(|t| t.picture.as_ref() == Some(&key)).map(|t| t.id).collect();
+            for id in &users {
+                if let Some(shown) = self.textures.get_mut(id) {
+                    shown.view = made.create_view(&Default::default());
+                }
+            }
+            self.rebind(&users);
+            return;
         }
     }
 
@@ -1006,6 +1053,7 @@ impl SceneSink for Renderer {
             *made = plain;
         }
         texture::replace(&self.gpu.device, &self.gpu.queue, &mut self.mipper, made, &t.look, rect, pixels);
+        self.native.raw.retain(|k| k != key);
         // 고쳐 쓰는 그림은 또 고쳐 쓰므로 푼 채로 둔다.
         if fresh {
             let users: Vec<u32> = self.native.textures.values().filter(|t| t.picture.as_ref() == Some(key)).map(|t| t.id).collect();

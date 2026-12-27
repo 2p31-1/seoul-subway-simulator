@@ -215,12 +215,30 @@ impl From<&seoul_port::texture::Texture> for Look {
 
 pub struct Mipper {
     pub gate: std::sync::Arc<Gate>,
-    /// 있으면 [`upload_packed`]가 그림을 압축한다.
+    /// 있으면 올린 그림을 압축한다.
     pub packer: Option<Packer>,
     module: g::ShaderModule,
     sampler: g::Sampler,
     pipelines: std::collections::HashMap<g::TextureFormat, g::RenderPipeline>,
+    /// 컴퓨트로 줄이는 것. sRGB인지에 따라 다르다.
+    shrinkers: [Option<g::ComputePipeline>; 2],
 }
+
+/// 앞 단계를 선형으로 줄여 다음 단계에 적는다. 저장하는 텍스처에는 sRGB가 없어 직접 바꿔 적는다.
+const SHRINK: &str = "
+override SRGB: bool;
+@group(0) @binding(0) var source: texture_2d<f32>;
+@group(0) @binding(1) var smp: sampler;
+@group(0) @binding(2) var made: texture_storage_2d<rgba8unorm, write>;
+@compute @workgroup_size(8, 8) fn shrink(@builtin(global_invocation_id) id: vec3u) {
+    let size = textureDimensions(made);
+    if any(id.xy >= size) { return; }
+    var c = textureSampleLevel(source, smp, (vec2f(id.xy) + .5) / vec2f(size), 0.);
+    if SRGB {
+        c = vec4f(select(1.055 * pow(c.rgb, vec3f(1. / 2.4)) - .055, c.rgb * 12.92, c.rgb <= vec3f(.0031308)), c.a);
+    }
+    textureStore(made, id.xy, c);
+}";
 
 impl Mipper {
     pub fn new(device: &g::Device) -> Self {
@@ -249,15 +267,83 @@ impl Mipper {
                 ..Default::default()
             }),
             pipelines: Default::default(),
+            shrinkers: Default::default(),
         }
     }
 
     /// 앞 단계를 선형으로 줄인다. sRGB 텍스처는 선형 공간에서 평균한다.
     pub fn generate(&mut self, device: &g::Device, encoder: &mut g::CommandEncoder, texture: &g::Texture) {
+        if matches!(texture.format(), g::TextureFormat::Rgba8Unorm | g::TextureFormat::Rgba8UnormSrgb) && texture.depth_or_array_layers() == 1 {
+            return self.shrink(device, encoder, texture);
+        }
         for layer in 0..texture.depth_or_array_layers() {
             for level in 1..texture.mip_level_count() {
                 self.reduce(device, encoder, (texture, level - 1), (texture, level), layer);
             }
+        }
+    }
+
+    /// 사진의 밉을 컴퓨트로 만든다. 드라이버는 렌더 패스마다 정점을 모을 자리를 따로 잡고 1초쯤 쥐고 있으므로, 역이
+    /// 열릴 때 표지 수십 장의 밉을 패스로 만들면 수백 MB가 튄다.
+    fn shrink(&mut self, device: &g::Device, encoder: &mut g::CommandEncoder, texture: &g::Texture) {
+        let levels = texture.mip_level_count();
+        if levels < 2 {
+            return;
+        }
+        let srgb = texture.format().is_srgb();
+        let gate = &self.gate;
+        let pipeline = self.shrinkers[usize::from(srgb)].get_or_insert_with(|| {
+            let module = device.create_shader_module(g::ShaderModuleDescriptor { label: Some("shrink"), source: g::ShaderSource::Wgsl(SHRINK.into()) });
+            super::gpu::firm(device, gate, "shrink", || device.create_compute_pipeline(&g::ComputePipelineDescriptor {
+                label: Some("shrink"),
+                layout: None,
+                module: &module,
+                entry_point: Some("shrink"),
+                compilation_options: g::PipelineCompilationOptions { constants: &[("SRGB", f64::from(u8::from(srgb)))], ..Default::default() },
+                cache: None,
+            }))
+        });
+        let size = |level: u32| g::Extent3d { width: (texture.width() >> level).max(1), height: (texture.height() >> level).max(1), depth_or_array_layers: 1 };
+        // 2단계부터를 담는다. 원래 텍스처는 컴퓨트가 적을 수 없는 sRGB일 수 있어 끝에 옮긴다.
+        let small = device.create_texture(&g::TextureDescriptor {
+            label: Some("mips"),
+            size: size(1),
+            mip_level_count: levels - 1,
+            sample_count: 1,
+            dimension: g::TextureDimension::D2,
+            format: g::TextureFormat::Rgba8Unorm,
+            usage: g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::STORAGE_BINDING | g::TextureUsages::COPY_SRC,
+            view_formats: &[g::TextureFormat::Rgba8UnormSrgb],
+        });
+        let view = |texture: &g::Texture, level, format, usage| {
+            texture.create_view(&g::TextureViewDescriptor { base_mip_level: level, mip_level_count: Some(1), format: Some(format), usage: Some(usage), ..Default::default() })
+        };
+        {
+            let mut pass = encoder.begin_compute_pass(&Default::default());
+            pass.set_pipeline(pipeline);
+            for level in 1..levels {
+                let from = if level == 1 { (texture, 0) } else { (&small, level - 2) };
+                let from = view(from.0, from.1, texture.format(), g::TextureUsages::TEXTURE_BINDING);
+                let to = view(&small, level - 1, g::TextureFormat::Rgba8Unorm, g::TextureUsages::STORAGE_BINDING);
+                let group = device.create_bind_group(&g::BindGroupDescriptor {
+                    label: None,
+                    layout: &pipeline.get_bind_group_layout(0),
+                    entries: &[
+                        g::BindGroupEntry { binding: 0, resource: g::BindingResource::TextureView(&from) },
+                        g::BindGroupEntry { binding: 1, resource: g::BindingResource::Sampler(&self.sampler) },
+                        g::BindGroupEntry { binding: 2, resource: g::BindingResource::TextureView(&to) },
+                    ],
+                });
+                pass.set_bind_group(0, &group, &[]);
+                pass.dispatch_workgroups(size(level).width.div_ceil(8), size(level).height.div_ceil(8), 1);
+            }
+        }
+        for level in 1..levels {
+            encoder.copy_texture_to_texture(
+                g::TexelCopyTextureInfo { mip_level: level - 1, ..small.as_image_copy() },
+                g::TexelCopyTextureInfo { mip_level: level, ..texture.as_image_copy() },
+                size(level),
+            );
         }
     }
 
@@ -447,7 +533,8 @@ pub fn upload(
     out
 }
 
-/// 사진과 표지를 올리고 GPU에서 압축한다. 밉이 없는 것은 자주 고쳐 쓰는 화면이라 그대로 둔다.
+/// 올리자마자 압축한다. 앱은 `Renderer::pack_next`가 나눠서 한다.
+#[cfg(test)]
 pub fn upload_packed(
     device: &g::Device,
     queue: &g::Queue,
@@ -597,6 +684,55 @@ mod tests {
         }
         assert_eq!(to_half(1e-9), 0);
         assert_eq!(from_half(to_half(1e9)), 65504.);
+    }
+
+    #[test]
+    fn computed_mips_are_what_passes_draw() {
+        let adapter = pollster::block_on(g::Instance::default().request_adapter(&Default::default())).unwrap();
+        let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let mut mipper = Mipper::new(&device);
+        // 홀수로 줄어드는 크기도 본다.
+        let (w, h) = (200u32, 84u32);
+        let data: Vec<u8> = (0..w * h).flat_map(|k| [(k * 7) as u8, (k / w * 3) as u8, (k % 13 * 19) as u8, 255 - (k % 5 * 40) as u8]).collect();
+        for srgb in [false, true] {
+            let look = Look { srgb, mipmaps: true, mip: Some(g::MipmapFilterMode::Linear), ..Look::PANORAMA };
+            let computed = upload(&device, &queue, &mut mipper, (w, h, false), &data, &look);
+            let level = 3;
+            let mut found = vec![];
+            for drawn in [false, true] {
+                let mut encoder = device.create_command_encoder(&Default::default());
+                // 앞의 세 단계를 패스로 다시 그려 견준다.
+                if drawn {
+                    for level in 1..=level {
+                        mipper.reduce(&device, &mut encoder, (&computed, level - 1), (&computed, level), 0);
+                    }
+                }
+                let size = g::Extent3d { width: w >> level, height: h >> level, depth_or_array_layers: 1 };
+                let plain = device.create_texture(&g::TextureDescriptor {
+                    label: None,
+                    size,
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: g::TextureDimension::D2,
+                    format: computed.format(),
+                    usage: g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::COPY_SRC,
+                    view_formats: &[],
+                });
+                mipper.reduce(&device, &mut encoder, (&computed, level), (&plain, 0), 0);
+                let read = device.create_buffer(&g::BufferDescriptor { label: None, size: (256 * size.height) as u64, usage: g::BufferUsages::COPY_DST | g::BufferUsages::MAP_READ, mapped_at_creation: false });
+                let layout = g::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(256), rows_per_image: None };
+                encoder.copy_texture_to_buffer(plain.as_image_copy(), g::TexelCopyBufferInfo { buffer: &read, layout }, size);
+                queue.submit([encoder.finish()]);
+                read.map_async(g::MapMode::Read, .., |r| r.unwrap());
+                device.poll(g::PollType::wait_indefinitely()).unwrap();
+                let bytes = read.slice(..).get_mapped_range().unwrap().to_vec();
+                found.push(bytes.chunks(256).flat_map(|row| row[..size.width as usize * 4].to_vec()).collect::<Vec<u8>>());
+            }
+            assert!(found[0].iter().any(|v| *v > 20));
+            let worst = found[0].iter().zip(&found[1]).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+            println!("밉 {srgb}: 가장 큰 차이 {worst}");
+            assert!(worst <= 2, "{srgb}: {worst}");
+        }
     }
 
     #[test]
