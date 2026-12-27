@@ -1,5 +1,6 @@
 //! src/scene/passages.ts
 use super::concourse::{Hall, MOUTH_WIDTH, RISER, station_hall};
+use super::gimpo_concourse::{at_the_shutters, way_out};
 use super::land::Land;
 use super::person::{Person, Terrain};
 use super::platform_access::{PlatformExit, platform_exits};
@@ -92,6 +93,10 @@ impl Passages {
             let [foot, end] = Self::mouth(c, &hall, e.map_or(0, |e| Self::nearest_mouth(c, &hall, e)));
             return Arrival { feet: end, yaw: js::atan2(end.x - foot.x, end.z - foot.z), d: hall.track_d(hall.z), way: Some(vec![foot, end]) };
         }
+        if let Some((way, d)) = way_out(c, st) {
+            let [foot, end] = way;
+            return Arrival { feet: end, yaw: js::atan2(end.x - foot.x, end.z - foot.z), d, way: Some(way.to_vec()) };
+        }
         let mut best = None;
         let mut range = f64::INFINITY;
         for r in Self::stairs(c, st).iter() {
@@ -138,6 +143,17 @@ impl Passages {
                     return Some(Self::street(e, above.track_d(above.z), land));
                 }
             }
+            // Halls one can walk all the way through: their stairs lead nowhere else.
+            if let Some((way, d)) = way_out(c, st) {
+                let last = self.last.filter(|e| e.station == st.stop.name);
+                if at_the_shutters(way, [x, feet, z], wish)
+                    && let Some(e) = last.or_else(|| Self::outside(c, st, way[1], land))
+                {
+                    self.last = Some(e);
+                    return Some(Self::street(e, d, land));
+                }
+                continue;
+            }
             for r in Self::stairs(c, st).iter() {
                 // These stairs of the platform lead into the hall.
                 if upper.as_ref().is_some_and(|hall| hall.feet().any(|d| (hall.track_d(d) - r.d).abs() < 1.)) {
@@ -173,8 +189,11 @@ impl Passages {
                     let (x, y, z) = ahead(0.7);
                     who.footing(around, x, y, z, 0.7, None).is_none()
                 } else {
+                    // Past the gates at the end of the island of Terminal 1 the floor goes on
+                    // under the dome, with no wall to press against.
+                    let gates = c.line.code == "Kp" && st.stop.code == "101" && on > run - 0.3;
                     // A slit behind the last step is no end.
-                    on <= run + 0.5 && [0.4, 0.7].map(ahead).into_iter().all(|(x, y, z)| who.brink(around, x, y, z))
+                    gates || on <= run + 0.5 && [0.4, 0.7].map(ahead).into_iter().all(|(x, y, z)| who.brink(around, x, y, z))
                 };
                 // Time to look around the hall before its wall lets one out.
                 if !shut && stuck < if on > run - 1. { 0.8 } else { 0.25 } {

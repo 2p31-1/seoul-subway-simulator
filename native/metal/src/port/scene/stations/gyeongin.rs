@@ -16,6 +16,7 @@ use super::{namyeong_bridge::namyeong_bridge, onyang_front::onyang_front, singil
 use super::{asan_front::asan_front, cheongsan_front::cheongsan_front};
 use super::daebang_hall::daebang_hall;
 use super::gwangundae_front::gwangundae_front;
+use super::sema_roof;
 use super::seryu_front::seryu_front;
 use super::sinchang_front::sinchang_front;
 use super::songnae_front::{songnae_deck, songnae_south};
@@ -49,7 +50,7 @@ use crate::scene::props::placing::platform::stalls::stall_bay;
 use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::board_sizes::hang_board;
 use crate::scene::track_boards::{hang_track_boards, has_boards};
-use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, suspension};
+use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports_on, suspension};
 use crate::scene::concourse::{self, DOOR_HEAD, door_span};
 use crate::scene::gaehwa;
 use crate::scene::geometry::*;
@@ -590,19 +591,20 @@ fn wall_posts(id: &str) -> Option<f64> {
 // opaque sheets over the platforms and clear ones over the tracks. Deokgye
 // (#24516) and Nogyang have the same plan on curved ribs.
 fn hangar(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, form: &Form, look: &Look) {
-    use shed::*;
+    let code = &*b.course.nearest((a + z) / 2.).stop.code;
+    let [eave, ridge] = shed::levels(code);
     let x = (lo + hi) / 2.;
     let half = (hi - lo) / 2.;
-    let rise = RIDGE - EAVE;
+    let rise = ridge - eave;
     let bow = form.roof == Roof::Vault;
     let y = |u: f64| {
         let t = js::abs(u) / half;
-        EAVE + rise * if bow { js::pow(js::cos(js::min(1., t) * HALF), 0.8) } else { 1. - t }
+        eave + rise * if bow { js::pow(js::cos(js::min(1., t) * HALF), 0.8) } else { 1. - t }
     };
     let steel = look.beam.unwrap_or(0xc3c8c4);
     let under = look.ceiling.unwrap_or(0xb9bdb8);
-    let open = 3.1;
-    let code = &*b.course.nearest((a + z) / 2.).stop.code;
+    // At Sema only a slit along the ridge lets the light in (52853).
+    let open = if code == "P158" { 0.7 } else { 3.1 };
     // Asan (#290, #25343): opaque up to the ridge, with a row of rooflights in
     // every bay.
     let strips = code == "P172";
@@ -651,14 +653,14 @@ fn hangar(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, form: &Form, look: &Look)
         let e = x + s * half;
         sweep(
             Mat::PAINT,
-            &[P(e - s * 0.05, EAVE - 0.2), P(e + s * 0.12, EAVE - 0.2), P(e + s * 0.12, EAVE + 0.18)],
+            &[P(e - s * 0.05, eave - 0.2), P(e + s * 0.12, eave - 0.2), P(e + s * 0.12, eave + 0.18)],
             look.fascia.unwrap_or(0x6f8d86),
         );
         // Asan hangs unbroken lines of tubes well below the sheets (#290).
         let rows = if strips { vec![half - 2.1, half * 0.66, half * 0.3] } else { vec![half - 2.1] };
         for u in rows {
             let tube = x + s * u;
-            let level = if strips { EAVE - 0.35 } else { y(u) - 0.42 };
+            let level = if strips { eave - 0.35 } else { y(u) - 0.42 };
             for d in js::upto(a + 1.8, z - 1.3, 3.4) {
                 b.box_(Mat::LAMP, d, tube, level, 0.13, 0.05, if strips { 3.2 } else { 1.3 }, TUBE);
             }
@@ -709,7 +711,7 @@ fn hangar(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, form: &Form, look: &Look)
                 let at = |u: f64| b.coord(d, x + s * u, y(u) - 0.1);
                 b.rod(Mat::PAINT, at(pair[0]), at(pair[1]), 0.06, steel, 0.24);
             }
-            b.box_(Mat::PAINT, d, x + s * (half - 0.1), EAVE / 2. - 0.3, 0.2, EAVE + 0.6, 0.24, steel);
+            b.box_(Mat::PAINT, d, x + s * (half - 0.1), eave / 2. - 0.3, 0.2, eave + 0.6, 0.24, steel);
         }
         if !bow {
             let at = |u: f64| b.coord(d, x + u, y(half * 0.42) - 0.2);
@@ -962,7 +964,7 @@ fn edge(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f64, f: f64, look: 
     } else if st.stop.code == "137" {
         DAEBANG_WALL
     } else if form.covers() {
-        shed::EAVE
+        shed::levels(&st.stop.code)[0]
     } else {
         VALLEY + 0.45
     };
@@ -974,6 +976,9 @@ fn edge(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f64, f: f64, look: 
         }
         for d in js::upto(a, z, 2.12) {
             b.box_(Mat::STEEL, d, x - s * 0.122, (f + roof) / 2., 0.021, roof - f, 0.013, 0xb4b1a6);
+        }
+        if form.covers() {
+            sema_roof::windows(b, x, s, a, z, f);
         }
         return;
     }
@@ -999,6 +1004,7 @@ fn edge(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f64, f: f64, look: 
         let (q, sill, head) = (x - s * 0.16, f + 1.4, f + 2.62);
         let (green, dark) = (0xa9c9bf, 0x57534f);
         sweep(Mat::BASE, &[P(x, -1.3), P(x, sill), P(q, sill), P(q, f)], 0xc9c9c3);
+        crate::scene::daebang::wall_to_the_mains(b, x, s, a, z, sill);
         for h in js::upto(0.28, 1.3, 0.28) {
             sweep(Mat::BASE, &[P(q - s * 0.004, f + h), P(q - s * 0.004, f + h + 0.012)], 0x8f8c86);
         }
@@ -2038,8 +2044,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let a = platform_end(c, st, -1.);
     let z = platform_end(c, st, 1.);
     let common = station_survey(route, id);
-    let origin = b.frame(st.d);
-    let flat = if js::max(js::abs(origin.x), js::abs(origin.z)) >= 65536. { 0.015 } else { 0. };
+    let flat = b.grid_gap(st.d);
     let mut covered: Vec<Span> = vec![];
     for hall in [hall, shape.second.as_ref()].into_iter().flatten() {
         covered.push(span(st.d + c.dir * hall.from, st.d + c.dir * hall.to));
@@ -2164,7 +2169,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             let eaves = Edges { from, to, left, right, fence, access: st.d, floor: f };
             cameras(b, id, &eaves, |u| {
                 if whole {
-                    shed::EAVE
+                    shed::levels(id)[0]
                 } else if leaning {
                     LEAN_WALL - 0.3
                 } else {
@@ -2243,7 +2248,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 if whole {
                     let u = x + if x < gap_at(c, st.d) / 2. { -1. } else { 1. }
                         * wall_posts(id).map_or(if stair { w / 2. - 0.7 } else { 0. }, |inset| w / 2. - inset);
-                    post(b, d, u, f, shed::EAVE + 0.5, &look, labels, flat, false);
+                    post(b, d, u, f, shed::levels(id)[0] + 0.5, &look, labels, flat, false);
                     if !stair {
                         posts.add(Column { d, x: u, r: 0.2, floor: f });
                     }
@@ -2423,7 +2428,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             let soffit = if tall {
                 Some(RIB[2][1] - 0.6)
             } else if whole {
-                Some(shed::EAVE + 0.9)
+                Some(shed::levels(id)[0] + 0.9)
             } else if roofs.iter().any(|[p, q]| d > p + 1. && d < q - 1.) {
                 Some(VALLEY + 0.5)
             } else {
@@ -2463,14 +2468,21 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 continue;
             }
             if kind == 0. {
-                b.box_(Mat::STEEL, d, x, y, 0.136, 0.78, 3.49, 0x4a5055);
+                let (wide, high) = labels.plaque.as_ref().map_or((3.38, 0.704), |p| (p.width, p.height));
+                let mut y = f + 2.32 + high / 2.;
+                if soffit == VALLEY + 0.5 {
+                    // Under the flange of the girder, not through it (25324, 25143). The foot of
+                    // the board at Osan is about 1.8 m over the platform (33450).
+                    y = js::min(y, VALLEY - 0.36 - high / 2. - 0.038);
+                }
+                b.box_(Mat::STEEL, d, x, y, 0.136, high + 0.076, wide + 0.11, labels.plaque.as_ref().and_then(|p| p.edge).unwrap_or(0x4a5055));
                 let both = labels.korail && fence != 0.;
                 for o in [-1., 1.] {
-                    b.box_(Mat::STEEL, d + o * 1.26, x, (y + soffit) / 2., 0.05, soffit - y, 0.05, 0x888d92);
+                    b.box_(Mat::STEEL, d + o * wide * 0.373, x, (y + soffit) / 2., 0.05, soffit - y, 0.05, 0x888d92);
                     if o != fence || both {
                         // Both faces of a side platform serve one direction.
                         let far = if both { -fence == st.side } else { o == st.side };
-                        b.face(labels.name_inside(far, both && o == fence), d, x + o * (0.072 + flat), y, 3.38, 0.704, o * HALF, WHITE, 0.);
+                        b.face(labels.name_inside(far, both && o == fence), d, x + o * (0.072 + flat), y, wide, high, o * HALF, WHITE, 0.);
                     }
                 }
                 continue;
@@ -2624,7 +2636,11 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         if tall {
             barrel(b, a, z, (left + right) / 2., (right - left) / 2. + wide - 0.17, &look(route, id, 0., None));
         } else if whole {
+            let plain = if id == "P158" { Look { ceiling: Some(sema_roof::SHEET), ..plain } } else { plain };
             hangar(b, a, z, left + 0.02, right - 0.02, shape, &plain);
+            if id == "P158" {
+                sema_roof::ends(b, a, z, left, right);
+            }
         }
         // Asan (#290, #33427): the glazed walls stand beyond the outer roads.
         if whole && st.siding.as_deref() == Some("outer") {
@@ -2648,7 +2664,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         catenary_beside(b, st, left, right, false, false, None, &beside);
         return;
     }
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         let (gap, siding) = (gap_at(c, d), siding_at(c, d));
         let roads = [0., gap, siding, gap - siding];
         let left = js::min(lo, js::min_of(roads.iter().map(|x| x - 2.61)));

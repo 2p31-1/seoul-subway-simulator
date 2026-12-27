@@ -6,7 +6,7 @@ use crate::js::{self, PI};
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::station_font;
-use crate::scene::props::road_cars::standing;
+use crate::scene::props::road_cars::street::standing;
 use crate::scene::road_models::RoadVehicle;
 use crate::scene::seoul_facades::{BARK, CROWNS, FOLIAGE};
 use crate::scene::street_finish::{ASPHALT, LED, MARKING, PAINTED, SIDEWALK, street_materials};

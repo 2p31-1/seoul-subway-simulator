@@ -65,15 +65,15 @@ fn islands(line: &Line, code: &str) -> &'static [Island] {
         (_, "K118") => {
             &[Island { left: -17.05, right: -6.25, of: Some(Beyond { line: "K1", left: Some(Track::Down), right: Some(Track::Up) }), ..HOEGI }]
         }
-        // Platforms 1 and 2, then 7 and 8, seen from platform 4 (OSM 623814227 and
-        // 623814221). Gyeongchun trains at platform 2 see 3 to 6 instead.
+        // Platforms 1 and 2, seen from platform 4 (OSM 623814227). Gyeongchun trains at
+        // platform 2 see 3 to 6 instead. For 7 and 8 see cheongnyangni_mainline.rs.
         // The Jungang island beside it, on the same level (25763).
         ("K1", "123") => &[HOEGI],
         ("Kf", "K117") => &[
             Island { left: 8., right: 15.8, of: Some(Beyond { line: "Kc", left: None, right: Some(Track::Down) }), ..CHEONGNYANGNI },
             Island { left: 24.8, right: 33.2, of: Some(Beyond { line: "Kc", left: Some(Track::Up), right: None }), ..CHEONGNYANGNI },
         ],
-        (_, "K117") => &[Island { of: Some(Beyond { line: "Kf", left: None, right: Some(Track::Down) }), ..CHEONGNYANGNI }, Island { left: 27., right: 35., doors: false, ..CHEONGNYANGNI }],
+        (_, "K117") => &[Island { of: Some(Beyond { line: "Kf", left: None, right: Some(Track::Down) }), ..CHEONGNYANGNI }],
         // Neunggok: platforms 3 to 6, Seohae Line in the middle (27939, 27940).
         (_, "K321") => &[
             Island { of: Some(Beyond { line: "Ki", left: Some(Track::Siding), right: Some(Track::Down) }), ..NEUNGGOK },
@@ -376,6 +376,12 @@ impl Neighbour {
         if c.dir > 0. { x } else { gap - x }
     }
 }
+/// The lateral place at `d` of the road in row `n` of the table for `st`, and how far beyond the stop
+/// that row goes. Before its beginning it keeps to the first place.
+pub fn beside_road(c: &Course, st: &Platform, n: usize, d: f64) -> Option<(f64, f64)> {
+    let road = roads(c, &st.stop.code).get(n)?;
+    Some((Neighbour { a: d, z: d, kind: Kind::Table(st.d, *road) }.axis(c, d), road.1[road.1.len() - 1][0]))
+}
 /// Centre lines of the neighbouring tracks between `a` and `z`.
 pub fn neighbour_roads(c: &Course, a: f64, z: f64) -> Vec<Neighbour> {
     let st = c.nearest((a + z) / 2.);
@@ -420,6 +426,12 @@ fn merging_roads(c: &Course, d: f64) -> Vec<f64> {
 const BRUSH: f64 = 1.98;
 /// Roads farther up or down than this hang from supports of their own.
 const LEVEL: f64 = 1.5;
+/// Axes of the player's pair and of all the roads beside it on about its level.
+pub fn level_roads(c: &Course, d: f64) -> Vec<f64> {
+    let others = neighbour_roads(c, d - 0.1, d + 0.1);
+    let others = others.iter().filter(|r| js::abs(r.rise(c, d)) < LEVEL).map(|r| r.axis(c, d));
+    [0., gap_at(c, d)].into_iter().chain(others).chain(joins_beside(c, d)).chain(merging_roads(c, d)).collect()
+}
 /// The place of the outer mast of a portal over `rails` that would stand at `x`, on the side
 /// `side`, without reaching over a road that climbs or falls away: behind the last road on the
 /// level, or halfway to the one that leaves it. None where the mast would stand in the way of
@@ -528,6 +540,29 @@ pub fn bush_beside(c: &Course, d: f64, x: f64, width: f64) -> Option<f64> {
 pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
     open_parts(c, [0., c.length], a, z, x)
 }
+/// The same for the side tracks of the map alone. Those are there on every line.
+fn off_sidings(c: &Course, within: [f64; 2], a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
+    let n = js::max(1., js::ceil((z - a) / 2.));
+    let at = |i: f64| a + (z - a) * i / n;
+    let free: Vec<bool> = js::through(0., n, 1.).map(|i| !on_siding(c, at(i), x(at(i)))).collect();
+    if free.iter().all(|f| *f) {
+        return vec![(a, z)];
+    }
+    let mut out: Vec<(f64, f64)> = vec![];
+    for (i, _) in free.windows(2).enumerate().filter(|(_, ends)| ends[0] && ends[1]) {
+        let (u, v) = (at(i as f64), at(i as f64 + 1.));
+        match out.last_mut() {
+            Some(last) if u - last.1 < 0.01 => last.1 = v,
+            _ => out.push((u, v)),
+        }
+    }
+    without_stubs(c, within, [a, z], out, &x)
+}
+/// The parts of a wall of the tables. The tracks of other lines pass through it on the shared
+/// map only, and the side tracks everywhere.
+pub fn wall_parts(c: &Course, within: [f64; 2], a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
+    if c.line.shared { open_parts(c, within, a, z, x) } else { off_sidings(c, within, a, z, x) }
+}
 /// The same for a wall that begins and ends at `within`.
 pub fn open_parts(c: &Course, within: [f64; 2], a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
     let mut roads = neighbour_roads(c, a, z);
@@ -536,7 +571,7 @@ pub fn open_parts(c: &Course, within: [f64; 2], a: f64, z: f64, x: impl Fn(f64) 
     roads.retain(|r| js::abs(r.rise(c, mid)) < 4.);
     let mains = open_roads(c, mid).is_some();
     if roads.is_empty() && !mains && !c.line.shared {
-        return vec![(a, z)];
+        return off_sidings(c, within, a, z, x);
     }
     // Line 1 runs beside its own express pair and mains.
     let on_mains = |d: f64| {

@@ -16,12 +16,13 @@ use super::sangbong_house::sangbong_house;
 use super::viaduct_house::viaduct_house;
 use crate::course::Platform;
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::concourse::exit_numbers;
 use crate::scene::geometry::Batch;
+use crate::scene::split_side::idle_face;
 use crate::scene::signs::Signs;
 use crate::scene::turnout::bridge_house;
-use crate::scene::verge::verge_land;
+use crate::scene::verge::{VergeLand, verge_land};
 use crate::scene::way::{gap_at, siding_at};
 use crate::scene::wayside::cross_section;
 use std::cell::{Cell, RefCell};
@@ -49,7 +50,8 @@ struct House {
     weave: Option<u32>,
     /// Colour of the square on both sides of a middle walk, 11 m from its axis.
     flank: Option<u32>,
-    /// Whether a name pole stands on the square.
+    /// Whether a name pole stands on the square. Wide photographs show none at
+    /// Goksan (42272, 42273), Pungsan (27758) and Mangu (19111, 26727).
     pole: bool,
     draw: fn(&Site, &Signs),
 }
@@ -60,7 +62,7 @@ const fn house(code: &'static str, x: f64, z: f64, court: f64, draw: fn(&Site, &
 const SANGBONG: House = House { back: 8.4, pole: false, ..house("K120", 9525., -3409., 0., sangbong_house) };
 static GYEONGCHUN: [House; 16] = [
     SANGBONG,
-    House { back: 11.4, front: 17., ..house("K121", 10205., -3722., 30., mangu) },
+    House { back: 11.4, front: 17., pole: false, ..house("K121", 10205., -3722., 30., mangu) },
     // 지도 윤곽(11077, -5175)의 서쪽 끝. 6호선 대합실이 동쪽에 붙는다.
     House { tone: 0xa5705f, ..house("P122", 11056., -5183., 15., sinnae) },
     House { back: 8.4, ..house("P124", 13217., -8489., 21., byeollae) },
@@ -80,7 +82,7 @@ static GYEONGCHUN: [House; 16] = [
 ];
 static JUNGANG: [House; 31] = [
     SANGBONG,
-    House { back: 12., front: 17., ..house("K121", 10205., -3722., 30., mangu) },
+    House { back: 12., front: 17., pole: false, ..house("K121", 10205., -3722., 30., mangu) },
     House { back: 8., front: 8.5, tone: 0x9d9a93, ..house("K125", 19123., -4220., 27., yangjeong) },
     House { front: 7., tone: 0xa9685e, ..house("K126", 20392., -2283., 12., deokso) },
     House { flank: Some(0x9c5a4c), ..house("K128", 23553., 2176., 18., paldang) },
@@ -90,7 +92,9 @@ static JUNGANG: [House; 31] = [
     House { back: 8.4, ..house("K133", 41115., 5801., 12., asin) },
     house("K134", 43830., 6671., 12., obin),
     House { back: 10., tone: 0xb0a08d, ..house("K136", 50258., 10806., 18., wondeok) },
-    house("K137", 54519., 9321., 0., yongmun),
+    // Its doors are in the north wall of the footprint, towards the town. The middle of that
+    // footprint lies over the rails, and the house stands clear of the mapped side track.
+    house("K137", 54488.8, 9264.3, 0., yongmun),
     house("K138", 57605., 9892., 12., jipyeong),
     House { tone: 0xd1b795, weave: Some(0xb3806a), ..house("K316", -6846., -1302., 30., media_city) },
     House { back: 7., ..house("K317", -7268., -1672., 33., susaek) },
@@ -98,9 +102,9 @@ static JUNGANG: [House; 31] = [
     House { tone: 0x4c4642, weave: Some(0xc9b48c), ..house("K319", -11722., -5211., 21., gangmae) },
     House { back: 8., ..house("K320", -12729., -5153., 12., haengsin) },
     House { back: 8., tone: 0xb0796a, ..house("K321", -13863., -5906., 18., neunggok) },
-    House { back: 7., ..house("K323", -15599., -8838., 15., goksan) },
+    House { back: 7., pole: false, ..house("K323", -15599., -8838., 15., goksan) },
     House { back: 7., tone: 0xa9685e, weave: Some(0x8f9a8c), ..house("K324", -16244., -10237., 27., baengma) },
-    House { back: 9., tone: 0xb98468, ..house("K325", -16967., -11783., 24., pungsan) },
+    House { back: 9., tone: 0xb98468, pole: false, ..house("K325", -16967., -11783., 24., pungsan) },
     House { back: 7.6, ..house("K326", -18450., -12861., 18., ilsan) },
     House { back: 6., ..house("K327", -19156., -14210., 9., tanhyeon) },
     House { back: 8.4, front: 12., ..house("K328", -19157., -16308., 18., yadang) },
@@ -111,7 +115,8 @@ static JUNGANG: [House; 31] = [
     House { tone: 0xc3b299, weave: Some(0xb07a6a), ..house("K334", -16371., -27661., 18., paju) },
     House { back: 9., ..house("K335", -16848., -32041., 12., munsan) },
 ];
-static NORTH: [House; 3] = [
+static NORTH: [House; 4] = [
+    House { back: 9., ..house("K335", -16848., -32041., 12., munsan) },
     // The footprint itself: its rear wall is the back of the platform.
     house("K336", -18392.8, -34849.2, 12., uncheon),
     House { pole: false, tone: 0xb9b8a6, weave: Some(0x8f9384), ..house("K337", -20194., -35787., 21., imjingang) },
@@ -160,16 +165,30 @@ pub fn house_site(line: &str, x: f64, z: f64) -> bool {
     ground_site(line, x, z) || !rows.is_empty() && (REPLACED.contains(&[x, z]) || rows.iter().any(|h| h.x == x && h.z == z))
 }
 
+/// How much farther out Munsan has to stand to clear the mapped side track behind it, which
+/// the trains to Imjingang see beside its rear wall. That wall is 57 m long.
+fn off_the_yard(row: &House, land: Option<&VergeLand>, [x, z]: [f64; 2], along: [f64; 2], out: [f64; 2]) -> f64 {
+    let Some(yard) = land.and_then(|l| l.yard.as_ref()).filter(|_| !WEB_LOOK && row.code == "K335") else { return 0. };
+    let blocked = |push: f64| {
+        js::through(-30., 28., 2.).any(|u| {
+            // The bed counts up to 2.6 m from the middle of the track. Leave a walkway.
+            let v = push - row.back - 0.9;
+            yard(x + along[0] * u + out[0] * v, z + along[1] * u + out[1] * v)
+        })
+    };
+    js::through(0., 9., 0.25).find(|&push| !blocked(push)).unwrap_or(0.)
+}
+
 pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
     let c = &b.course;
+    super::street_poles::street_poles(b, st);
     let Some(row) = row(&c.line.code, &st.stop.code) else { return };
     let [x, z] = bridge_house(c, st).unwrap_or([row.x, row.z]);
     let (d, mapped) = cross_section(c, x, z, st.d);
     let p = c.frame(d);
     let s = js::or(js::sign(mapped), 1.);
     let gap = gap_at(c, d);
-    // Trains leave Yongmun from a road drawn beside the real one, where the
-    // footprint would stand across the rails.
+    // A house whose place falls between the roads would stand across the rails.
     if mapped > -10. && mapped < gap + 10. {
         return;
     }
@@ -177,14 +196,17 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
     // clear of the outer one, and of the refuge track where one runs outside
     // the island platform.
     let refuge = st.siding.as_deref() == Some("inner") && row.back > 0.;
-    let track = if refuge { -js::min(0., siding_at(c, d)) } else { 0. };
+    // At Mangu the platform for Seoul lies there, against its own wall.
+    let wall = idle_face(c, st).map_or(0., |_| st.edge + 5.8 - 2.2);
+    let track = if refuge { -js::min(0., siding_at(c, d)) } else { wall };
     let push = js::max(0., row.back + track + 2.6 - if s > 0. { mapped - gap } else { -mapped });
-    let q = mapped + s * push;
     let turn = c.layout_sign(d) * s;
     let along = [p.dx * c.dir, p.dz * c.dir];
     let land = verge_land(c);
     let ground = land.as_ref().and_then(|l| l.ground.as_ref());
     let out = [-p.dz * turn, p.dx * turn];
+    let push = push + off_the_yard(row, land.as_deref(), [x + out[0] * push, z + out[1] * push], along, out);
+    let q = mapped + s * push;
     let exits = exit_numbers(c, st);
     let site = Site {
         b,

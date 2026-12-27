@@ -5,14 +5,15 @@ use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use crate::scene::ballast::ballast;
-use crate::scene::catenary::{supports, suspension};
-use crate::scene::geometry::{Batch, PI, random};
+use crate::scene::catenary::{supports_on, suspension};
+use crate::scene::geometry::{BESIDE, Batch, PI, random};
 use crate::scene::guro_links::{LAP, TIE, exposed, guro_links, lead_level, link_nodes};
 use crate::scene::guro_yard::{guro_layout, guro_mapped_yard, guro_player, guro_station, GURO_OFFSETS};
+use crate::scene::other_lines::settle;
 use crate::scene::season::turf;
 use crate::scene::turnout::rail_centre;
 use crate::scene::verge::grass_tuft;
-use crate::scene::way::gap_at;
+use crate::scene::way::{gap_at, rails};
 use crate::seoul::map::l1::{fast, fast_levels, trunk_of};
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -484,8 +485,23 @@ pub fn guro_beside(c: &Course, d: f64) -> Vec<[f64; 2]> {
 /// The same with the number of each road in `ATLAS`.
 pub fn guro_roads(c: &Course, d: f64) -> Vec<(f64, [f64; 2])> {
     let Some(j) = guro_bounds(c).filter(|j| d > j.a && d < j.b) else { return vec![] };
-    let p = c.frame(d);
     let plan = layout(c, &j);
+    cuts(c, d, plan.roads.iter().filter(|r| r.id != j.player))
+}
+/// 갈림이 끝난 뒤 낮은 선로의 장면에 `guro_viaducts`가 잇는 위쪽 선로들.
+pub fn guro_beyond(c: &Course, d: f64) -> Vec<[f64; 2]> {
+    let Some(j) = guro_bounds(c) else { return vec![] };
+    let t = (d - j.start) * c.dir;
+    // 선로마다 길이가 달라, 이 단면의 거리가 1100 m가 되기 전에 이미 이어지는 토막에 든 선로가 있다.
+    if t < 750. || t >= if c.line.shared { JOINED } else { 2200. } {
+        return vec![];
+    }
+    let plan = layout(c, &j);
+    let late = plan.roads.iter().filter(|r| t >= 1100. && t < 1150. && r.id != j.player && plan.beyond.iter().any(|b| b.id == 100. + r.id));
+    cuts(c, d, plan.beyond.iter().chain(late)).into_iter().map(|(_, q)| q).collect()
+}
+fn cuts<'a>(c: &Course, d: f64, roads: impl Iterator<Item = &'a Road>) -> Vec<(f64, [f64; 2])> {
+    let p = c.frame(d);
     let cut = |road: &Road| {
         let along = |q: Vector3| (q.x - p.x) * p.dx + (q.z - p.z) * p.dz;
         let across = |q: Vector3| ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d);
@@ -496,7 +512,49 @@ pub fn guro_roads(c: &Course, d: f64) -> Vec<(f64, [f64; 2])> {
         });
         cuts.min_by(|a, b| js::abs(a[0]).total_cmp(&js::abs(b[0])))
     };
-    plan.roads.iter().filter(|r| r.id != j.player).filter_map(|r| Some((r.id, cut(r)?))).collect()
+    roads.filter_map(|r| Some((r.id, cut(r)?))).collect()
+}
+/// 갈림의 끝에서 이어지는 위쪽 선로가 옆 노선의 하행에 들어가는 곳(seoul/map/l1.rs의 SHUTTLE_DOWN).
+const JOINED: f64 = 1628.;
+/// 네 위쪽 선로를 이 열차의 거리로 고쳐 적기 시작하는 곳. 두 거리는 여기서도 수십 m 다르지만, 장면이 줄기로 넘어가는
+/// 단면보다 한참 앞이라 앞뒤가 모두 그려진다.
+const RETOLD: f64 = 860.;
+/// `c`의 장면을 구로 남쪽에서 이어받는 경부선 줄기와, 거기서의 거리에서 이 선형의 기준 거리를 뺀 값.
+fn heir(c: &Course) -> Option<(&Arc<Course>, f64)> {
+    let down = c.track.lane.as_ref().map_or(c, |lane| &*lane.course);
+    down.track.trunks.iter().find(|on| on.course.line.code == "K1S").map(|on| (&on.course, on.at(0.)))
+}
+/// 이 점이 갈림의 거리로 어디인가. 장면이 줄기로 넘어가는 단면은 줄기의 것이라, 줄기가 있으면 거기서 잰다.
+fn abreast(c: &Course, j: &Junction, near: f64, p: Vector3) -> f64 {
+    let d = match heir(c) {
+        Some((trunk, shift)) => {
+            let guess = guro_station(trunk).map_or(0., |at| at + near);
+            let d = settle(trunk, guess, p.x, p.z) - shift;
+            c.track.lane.as_ref().map_or(d, |lane| lane.reference(d))
+        }
+        None => settle(c, j.start + near * c.dir, p.x, p.z),
+    };
+    (d - j.start) * c.dir
+}
+/// 갈림을 나가는 선로 `id`. 네 선로는 저마다의 길이로 재어, 같은 1100 m라도 이 열차의 1100 m보다 80 m까지 못 미친다.
+/// 거기를 달리는 열차의 선형을 따라 이 열차의 1100 m를 지나서까지 잇고, 마디의 거리는 이 열차의 것으로 적어 이 열차의
+/// 단면에서 끊기게 한다. 상행(0, 4)은 1100 m부터 옆 노선의 선로로 놓인다.
+fn run_on(c: &Course, j: &Junction, id: f64, position: impl Fn(f64) -> Vector3) -> Vec<Axis> {
+    let end = if id == 0. || id == 4. { 1100. } else { JOINED };
+    let first = position(RETOLD);
+    let mut nodes = vec![Axis { t: abreast(c, j, RETOLD, first), p: first }];
+    for i in 1..=200 {
+        let from = nodes[nodes.len() - 1];
+        if end - from.t < 0.05 {
+            break;
+        }
+        let own = RETOLD + f64::from(i) * 5.;
+        let p = position(own);
+        let t = abreast(c, j, own, p);
+        let f = js::min(1., (end - from.t) / (t - from.t));
+        nodes.push(Axis { t: mix(from.t, t, f), p: *from.p.clone().lerp(p, f) });
+    }
+    nodes
 }
 pub struct Plan {
     pub roads: Vec<Road>,
@@ -611,7 +669,15 @@ fn build(c: &Course, j: &Junction) -> Plan {
         }
         Road { id: 100. + id, nodes }
     };
-    let beyond = if low_road(player) { BEYOND.iter().map(carry_on).collect() } else { vec![] };
+    let forked = trunk_of(c).is_some_and(|t| t.track.fork.is_some());
+    let beyond: Vec<Road> = match low_road(player) {
+        false => vec![],
+        true if forked => {
+            let rest = |id: f64| Road { id: 100. + id, nodes: run_on(c, j, id, |t| position(id, t)) };
+            [0., 2., 4., 8.].into_iter().filter(|id| *id != player).map(rest).filter(|r| r.nodes.len() > 1).collect()
+        }
+        true => BEYOND.iter().map(carry_on).collect(),
+    };
     // A small metric grid keeps piers and catenary posts out of the lower
     // routes, including the diagonal crossings between survey samples.
     let mut cells: HashMap<i64, Vec<(f64, Vector3)>> = HashMap::new();
@@ -645,8 +711,12 @@ fn twin(id: f64) -> Option<usize> {
     }
 }
 /// 마른 흙과 풀. 바탕 그림(stone)이 붉은 갈색이라 푸른 쪽으로 물들여야 영상의 빛깔이 된다.
-const DRY: u32 = 0xb0bda1;
+pub(super) const DRY: u32 = 0xb0bda1;
 impl Plan {
+    /// 갈림의 선로 `id`를 여기부터는 `beyond`가 그리는가.
+    pub fn retold(&self, id: f64, t: f64) -> bool {
+        t > RETOLD && self.beyond.iter().any(|r| r.id == 100. + id && r.nodes[0].t < 1000.)
+    }
     /// 고가의 `i`번째 토막을 받치는 기둥의 자리. 30 m마다 서고, 밑으로 선로가 지나면 없다.
     fn pier(&self, id: f64, nodes: &[Axis], i: usize) -> Option<Vector3> {
         let (u, t) = (nodes[i - 1].p, (nodes[i - 1].t + nodes[i].t) / 2.);
@@ -706,8 +776,14 @@ pub fn layout(c: &Course, j: &Junction) -> Arc<Plan> {
 pub use layout as guro_junction_layout;
 
 pub fn guro_upper_road(id: f64, t: f64) -> bool {
+    // 두 상행의 다리(OSM 311725639, 311725637)는 790 m와 730 m쯤에서 끝난다. 레일의 높이는 추정이라 거기서 아직 땅보다
+    // 높으므로, 땅에 내려온 데부터 자갈 노반으로 짓는다.
+    let landed = |road: f64| road == 0. && t > 1030. || road == 4. && t > 773.;
     if id >= 100. {
-        return t < DECK_END;
+        return t < DECK_END && !landed(id - 100.);
+    }
+    if landed(id) {
+        return false;
     }
     (id == 0. || id == 2. || id == 4.) && t > 262. || id == 3. && t > 620. || id == 8. && t > 515. || id == ATLAS.len() as f64
 }
@@ -787,7 +863,7 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
     let clear = |p: Vector3, bottom: f64, top: f64, r: f64, skip: f64| plan.clear(p, bottom, top, r, skip);
     // These supports follow the actual wire grid, even in the reverse
     // direction. Where an overpass is close, use a suspended arm.
-    supports(a, z, |d, _| {
+    supports_on(&b.course, a, z, |d, _| {
         // 고가 기둥 바로 옆에 전주가 붙는 자리에서는 9 m 안에서 앞뒤로 비켜 세운다. 상판이 높으면
         // 기둥에 가로대를 단다.
         let at = |d: f64, s: f64| b.coord(d, s * 2.43, 0.);
@@ -832,24 +908,47 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
         b.rod(Mat::STEEL, b.coord(d, post, 5.41), b.coord(d, post * 0.6, 6.44), 0.035, 0x858580, 0.);
         suspension(b, d, 0., side, 6.4, None);
     });
-    draw_roads(b, a, z, j, &plan.roads, &plan);
+    let laid = laid_mate(c, a, z, j, &plan);
+    if laid.is_some() {
+        b.raised((BESIDE, |c, _, d| c.beside(d)), || rails(b, a, z, true, 0, None));
+    }
+    draw_roads(b, a, z, j, &plan.roads, &plan, laid);
     guro_links(b, a, z);
+}
+/// 한 지도의 장면은 하행의 선형으로 그려지므로 상행 열차에게는 제 선로가 이 갈림의 옆 선로다. 땅 위에 있고 그 자리와
+/// 높이가 선형의 반대 선로와 같은 토막에서는 다른 곳의 반대 선로처럼 자세히 놓는다. 그 선로의 번호를 준다.
+fn laid_mate(c: &Course, a: f64, z: f64, j: &Junction, plan: &Plan) -> Option<f64> {
+    if !c.line.shared || !matches!(j.player as usize, 2 | 3 | 7 | 8 | 10) {
+        return None;
+    }
+    let mate = MATES[j.player as usize];
+    let same = |d: f64| {
+        let row = cuts(c, d, plan.roads.iter().filter(|r| r.id == mate));
+        let low = !guro_upper_road(mate, (d - j.start) * c.dir);
+        low && row.first().is_some_and(|(_, [x, y])| js::abs(x - gap_at(c, d)) < 0.05 && js::abs(y - c.beside(d)) < 0.05)
+    };
+    [0.001, 0.25, 0.5, 0.75, 0.999].into_iter().all(|f| same(mix(a, z, f))).then_some(mate)
 }
 /// The upper roads after the fork, beside the player's low road.
 pub fn guro_viaducts(b: &Batch, a: f64, z: f64, j: &Junction) {
     let dir = b.course.dir;
-    if (z - j.start) * dir < 1100. && (a - j.start) * dir < 1100. {
+    let far = js::max((a - j.start) * dir, (z - j.start) * dir);
+    if far < 750. {
         return;
     }
     // 한 지도에서는 1628 m에서 광명셔틀이 신창 하행에 들어가고(seoul/map/l1.rs의 SHUTTLE_DOWN), 거기부터
     // 그 한 선로를 반대 선로로 이미 그린다.
-    if b.course.line.shared && js::min((a - j.start) * dir, (z - j.start) * dir) >= 1628. {
+    if b.course.line.shared && js::min((a - j.start) * dir, (z - j.start) * dir) >= JOINED {
         return;
     }
     let plan = layout(&b.course, j);
-    draw_roads(b, a, z, j, &plan.beyond, &plan);
+    if plan.beyond.iter().all(|r| r.nodes[0].t >= far + LAP) {
+        return;
+    }
+    draw_roads(b, a, z, j, &plan.beyond, &plan, None);
 }
-fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Plan) {
+/// `laid`는 레일과 침목과 자갈을 이미 놓은 선로다.
+fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Plan, laid: Option<f64>) {
     let c = &b.course;
     let clear = |p: Vector3, bottom: f64, top: f64, r: f64, skip: f64| plan.clear(p, bottom, top, r, skip);
     let gauge = rail_centre(c.line.train.gauge);
@@ -860,13 +959,14 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
     for Road { id, nodes } in roads {
         let id = *id;
         let player = id == j.player;
+        let bare = !player && laid != Some(id);
         for i in js::range(1., nodes.len() as f64) {
             let first = nodes[(i - 1.) as usize];
             let last = nodes[i as usize];
             let t = (first.t + last.t) * 0.5;
             let d = j.start + c.dir * t;
             let part = [js::max(first.t, from), js::min(last.t, to)];
-            if part[1] - part[0] < 0.01 {
+            if part[1] - part[0] < 0.01 || plan.retold(id, t) {
                 continue;
             }
             let u = first.p;
@@ -885,7 +985,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             // All rails go on to the end of the stretch, as those of the links
             // do, and meet the next one there. The rest belongs to the stretch that
             // holds its middle.
-            if !player {
+            if bare {
                 let [f, g] = part.map(|t| (t - first.t) / (last.t - first.t));
                 for x in [-gauge, gauge] {
                     beam(at(f, x, -0.085), at(g, x, -0.085), Mat::STEEL, 0.092, 0.142, 0x744f3b, 0.);
@@ -897,7 +997,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             }
             // Towards Gasan the spans are grey concrete boxes on round piers (#54176,
             // #54177, #54178). Green girders cross the stream only (#54179).
-            let concrete = t > 860.;
+            let concrete = t > 860. || id >= 100.;
             let (key, girder, flange) = if concrete { (Mat::CEMENT, 0xa3a099, 0x96938c) } else { (Mat::PAINT, STEEL, EDGE) };
             // The deck ends short of the trains on a lower road close by.
             // The other road closes in along the five metres, so both ends count, with the
@@ -905,7 +1005,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             let room = |s: f64| [-0.2, 0.5, 1.].map(|f| plan.room(id, at(f, 0., 0.), normal, s)).into_iter().fold(f64::INFINITY, js::min);
             let half = if high && c.line.shared { [room(-1.), room(1.)] } else { [f64::INFINITY; 2] };
             let half = [2.09, 1.745].map(|own| half.map(|x| js::min(own, x)));
-            if !player {
+            if bare {
                 let [_, [left, right]] = half;
                 slab(stone, (right - left) / 2., -0.345, left + right, 0.18, 0xb6ada1);
                 let n = js::ceil(length / 0.74);
@@ -915,6 +1015,8 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                         beam(at(f, u, -0.211), at(f, v, -0.211), Mat::SLEEPER, 0.225, 0.12, 0x8e8479, 0.);
                     }
                 }
+            }
+            if !player {
                 for h in [4.6, 5.69] {
                     slab(Mat::STEEL, 0., h, 0.033, 0.034, 0x4f4941);
                 }
@@ -951,7 +1053,12 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                             let q = *plan.at(m, mix(first.t, last.t, f)).sub(own);
                             (q.dot(normal) * s, q.y)
                         };
-                        let low = |m: &usize| *m as f64 != id && !guro_upper_road(*m as f64, t) && t <= plan.roads[*m].nodes[plan.roads[*m].nodes.len() - 1].t;
+                        // 땅에 내려온 두 상행은 거리를 달리 재므로 그 사이를 메우지 않고 제 비탈만 둔다.
+                        let lone = |m: f64| (m == 0. || m == 4.) && t > 262.;
+                        if lone(id) || id >= 100. {
+                            return None;
+                        }
+                        let low = |m: &usize| *m as f64 != id && !lone(*m as f64) && !guro_upper_road(*m as f64, t) && t <= plan.roads[*m].nodes[plan.roads[*m].nodes.len() - 1].t;
                         (0..ATLAS.len()).filter(low).map(level).filter(|q| q.0 > 0.6).min_by(|a, b| a.0.total_cmp(&b.0))
                     };
                     let edge = |f: f64| beside(f).filter(|q| q.0 < 18.);
@@ -1058,6 +1165,53 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                 let cap = at(0., 0., -2.11);
                 b.block(Mat::CEMENT, cap.x, cap.y, cap.z, js::min(4.17, 2. * js::min(half[0][0], half[0][1])), 0.87, 1.81, 0xa5a29b, js::atan2(delta.x, delta.z));
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::way::common;
+    use crate::seoul::network::Database;
+    use crate::seoul::trunk::Home;
+    /// 서울 급행이 구로를 지나 장면이 줄기로 넘어가는 단면까지, 갈림의 네 위쪽 선로가 끊기지 않고 이어진다.
+    #[test]
+    fn the_upper_roads_reach_the_trunk() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [k1, _] = db.trunk("K1");
+        let express = k1.track.fork.as_ref().unwrap().courses()[1].clone();
+        // 상행의 토막은 모두 하행의 선형이나 줄기가 짓는다. 상행이 따로 짓는 토막이 있으면 아래에서 재지 않은 것이다.
+        let up = express.track.facing.as_ref().map(|f| f.0.clone()).unwrap();
+        let guro = up.stations.iter().find(|s| s.stop.code == "141").unwrap().d;
+        // 여기서 재는 구로 남쪽만 본다. 남영 북쪽의 건넘선은 상행이 제 토막을 짓는다.
+        for n in (0..(up.length / 60.) as usize).filter(|n| (0. ..1700.).contains(&(guro - *n as f64 * 60.))) {
+            let home = Home::of(&up, n as f64 * 60., (n + 1) as f64 * 60., common);
+            assert!(!Arc::ptr_eq(&home.course, &up), "상행이 짓는 토막 {n}");
+        }
+        for c in [express] {
+            let j = guro_bounds(&c).unwrap();
+            assert!(low_road(j.player), "{}", j.player);
+            let plan = layout(&c, &j);
+            let mut cells = 0;
+            for n in 0..(c.length / 60.) as usize {
+                let (a, z) = (n as f64 * 60., (n + 1) as f64 * 60.);
+                let [near, far] = [a, z].map(|d| (d - j.start) * c.dir);
+                let far = js::max(near, far);
+                if !(RETOLD..1700.).contains(&far) || !Arc::ptr_eq(&Home::of(&c, a, z, common).course, &c) {
+                    continue;
+                }
+                cells += 1;
+                for id in [0., 2., 4., 8.] {
+                    let rest = plan.beyond.iter().find(|r| r.id == 100. + id).unwrap();
+                    let [first, last] = [rest.nodes[0].t, rest.nodes[rest.nodes.len() - 1].t];
+                    assert!(first < far && last >= far - 0.1, "{}쪽 {far:.1} m에서 {id}번이 {first:.1}..{last:.1} m뿐", c.dir);
+                    let gap = rest.nodes.windows(2).map(|w| js::hypot(&[w[1].p.x - w[0].p.x, w[1].p.z - w[0].p.z])).fold(0., js::max);
+                    assert!(gap < 6.5, "{id}번의 마디가 {gap:.1} m 벌어짐");
+                }
+            }
+            println!("급행의 장면이 짓는 토막 {cells}개");
+            assert!(cells > 1, "{cells}");
         }
     }
 }

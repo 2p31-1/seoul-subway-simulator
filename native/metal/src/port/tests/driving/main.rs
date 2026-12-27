@@ -1,21 +1,29 @@
 //! 운전 조작과 운행 규칙의 시험. 웹판의 같은 이름 시험을 옮긴 것이다.
 //! 웹의 결과와 견주는 시험과 달리, 규칙 자체를 확인한다.
 mod adaptive;
+mod announcing;
 mod asking;
 mod ato;
 mod brakes;
 mod calendar;
 mod changeover;
 mod checks;
+mod circle;
 mod dispatch;
+mod ends;
+mod express;
 mod flying;
+mod gtx;
 mod guide;
 mod junctions;
 mod keys;
 mod lamps;
+mod moving;
 mod overtaking;
 mod passing;
+mod points;
 mod radio;
+mod response;
 mod reverser;
 mod route;
 mod saved;

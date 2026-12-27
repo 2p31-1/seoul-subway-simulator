@@ -1,8 +1,10 @@
 //! src/scene/platform-access.ts
 use super::geometry::{Batch, BoxCall, P};
 use super::open_station::Apron;
+use super::split_side::same_side;
 use super::stations::everline::{side_belt, twin_well};
 use super::stations::ground_houses::{GROUND_WAY, TERMINAL_RUN, ground_gate, terminal_gate};
+use super::turnout::platform_end;
 use super::way::{gap_at, siding_at};
 use crate::seoul::trunk::Home;
 use crate::course::{Course, Platform};
@@ -34,12 +36,27 @@ pub fn below_concourse(st: &Platform) -> bool {
         // from the platforms and nothing over the tracks.
         || matches!(numbered(code, "K"), Some(119 | 120 | 123 | 125 | 127..=129 | 131 | 132 | 134 | 318 | 331 | 333 | 334 | 338))
         || matches!(numbered(code, "P"), Some(124 | 125 | 127 | 128 | 130..=139))
+        || stairs_back(st)
         // U Line exit signs point down. Hoeryong and the depot platform have the
         // gates beside the platform, so no stairs are drawn there.
         || matches!(numbered(code, "U"), Some(110 | 112..=125))
         || matches!(numbered(code, "Y"), Some(110 | 112..=123))
         || LOW_CONCOURSE.contains(&&*st.stop.name)
 }
+/// The stairs of Sinnae lead down to the hall as well (45534, 45536, 32847). They
+/// go towards Mangu, because Line 6 crosses under the platforms on the other side.
+/// The photographs do not tell the direction, so it is an estimate.
+pub fn stairs_back(st: &Platform) -> bool {
+    !WEB_LOOK && st.stop.code == "P122"
+}
+/// Which way along the course the stairs down lead.
+pub fn stairs_way(c: &Course, st: &Platform) -> f64 {
+    if stairs_back(st) { -c.dir } else { 1. }
+}
+/// From the middle of the platforms of Sinnae towards Chuncheon to the middle of
+/// the stairs. It keeps the hall off the road at one end and the stairs off
+/// Line 6 at the other.
+pub const BACK_ACCESS: f64 = 7.;
 /// Uncheon and Imjingang stand level with their platforms: the photographs
 /// show gates and doors at the back of the platform and no stairs.
 pub fn level_gates(c: &Course, st: &Platform) -> bool {
@@ -83,7 +100,8 @@ impl Face {
 /// platform between two edges. Both see the same boards.
 pub fn served(c: &Course, st: &Platform, left: f64, right: f64) -> bool {
     let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
-    near || Face { x: gap_at(c, st.d) - st.side * st.edge, s: -st.side }.on(left, right)
+    let s = if same_side(c, st) { st.side } else { -st.side };
+    near || Face { x: gap_at(c, st.d) + s * st.edge, s }.on(left, right)
 }
 /// Whether the train of the player stops at a platform between two edges.
 pub fn boarded(b: &Batch, st: &Platform, left: f64, right: f64) -> bool {
@@ -188,19 +206,23 @@ const PASSAGE_RUN: f64 = 2.65;
 /// The cut face of the platform and deck above the foot of the steps. Without
 /// a ticket hall below, a short tiled passage turns away out of sight.
 pub fn underpass_end(b: &Batch, d: f64, x: f64, f: f64, hall: bool) {
+    underpass_end_facing(b, d, x, f, hall, 1.)
+}
+/// `dir` is the way down, as for `underpass_steps_facing`.
+pub fn underpass_end_facing(b: &Batch, d: f64, x: f64, f: f64, hall: bool, dir: f64) {
     let foot = f - UNDERPASS_DROP;
     let head = foot + 2.5;
-    let end = d + 7.;
-    b.box_(Mat::CEMENT, end + 0.05, x, (f - 0.15 + head) / 2., 2.21, f - 0.15 - head, 0.1, 0xa9adab);
+    let end = d + dir * 7.;
+    b.box_(Mat::CEMENT, end + dir * 0.05, x, (f - 0.15 + head) / 2., 2.21, f - 0.15 - head, 0.1, 0xa9adab);
     if hall {
         return;
     }
     let run = PASSAGE_RUN - 0.05;
-    let mid = end + run / 2.;
+    let mid = end + dir * (run / 2.);
     b.box_(Mat::GRANITE, mid, x, foot - 0.066, 2.2, 0.132, run, 0xb7b7b2);
     b.box_(Mat::BASE, mid, x, head + 0.06, 2.2, 0.12, run, 0xd8d8d2);
     b.box_(Mat::LAMP, mid, x, head - 0.02, 0.16, 0.04, 1.8, 0xf6f3e8);
-    b.box_(Mat::BASE, end + run, x, (foot + head) / 2., 2.2, head - foot, 0.1, 0xd5d3ca);
+    b.box_(Mat::BASE, end + dir * run, x, (foot + head) / 2., 2.2, head - foot, 0.1, 0xd5d3ca);
     for side in [-1., 1.] {
         b.box_(Mat::BASE, mid, x + side * 1.1, (foot + head) / 2., 0.06, head - foot, run, 0xd5d3ca);
     }
@@ -474,9 +496,15 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
                 level(st.d + 0.55, hall - dir * 1.38, st.d + 0.55, hall + dir * 2.45, 0.77);
             }
             ("K7", "709") => {
-                let hall = st.d - dir * 23.6;
-                let back = if dir > 0. { aprons[0].right } else { aprons[0].left };
-                level(hall, back - dir * 0.7, hall, dir * 28.95, 3.2);
+                let back = if side > 0. { aprons[0].right } else { aprons[0].left };
+                if side * dir < 0. {
+                    // To the foot of the stair up to the red bridge.
+                    let hall = st.d + dir * super::stations::jangam_now::CROSSING;
+                    level(hall, back - side * 0.7, hall, back + side * 2.4, 3.2);
+                } else {
+                    let hall = st.d - dir * 23.6;
+                    level(hall, back - dir * 0.7, hall, dir * 28.95, 3.2);
+                }
             }
             // The gates of Terminal 1 stand on the island, at the end of the line
             // (20090, 43822, 52908). The way leads between two of them.
@@ -486,7 +514,8 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
             }
             // The fare gates stand on the island itself, at both ends.
             ("Km", "G101") => {
-                let x = gap / 2. + 0.72;
+                // Through the wide gate.
+                let x = gap / 2. + dir * if WEB_LOOK { 0.72 } else { super::stations::gurae_gates::LANE };
                 for e in [-1., 1.] {
                     level(st.d + e * (st.half - 5.2), x, st.d + e * (st.half - 0.7), x, 0.9);
                 }
@@ -520,8 +549,11 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
             }
             ("K9", "901") => {
                 // On either side of the columns under the hall (gaehwa.rs).
-                for lane in if WEB_LOOK { [-0.485, 0.485] } else { [-1.1, 1.1] } {
-                    level(st.d - dir * 39., gap / 2. + lane, st.d - dir * 52., gap / 2. + lane, 0.65);
+                // Up to the edge of the floor, beyond which there is only a drop
+                // of a metre: one who walks past it no longer finds the way out.
+                let (lanes, end) = if WEB_LOOK { ([-0.485, 0.485], st.d - dir * 52.) } else { ([-1.1, 1.1], platform_end(c, st, -dir) + dir * 0.3) };
+                for lane in lanes {
+                    level(st.d - dir * 39., gap / 2. + lane, end, gap / 2. + lane, 0.65);
                 }
             }
             _ => {}

@@ -238,6 +238,22 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
                 return v3(x + right.x * offset, y + h * js::cos(roll) + r * js::sin(roll), v + right.z * offset);
             }
         };
+        // 전선을 잡는 줄은 급한 곡선에서 20 m마다, 구내의 빔에서는 30 m마다다. 20 m는 추정이다.
+        let bay = if yard { 6. } else { 4. };
+        let pulled = |i: f64| {
+            let row = |i: f64| rows[js::max(0., js::min(last, i)) as usize][k as usize];
+            let (o, p, q) = (row(i), row(i - 2.), row(i + 2.));
+            let right = *v3(p[2] - q[2], 0., q[0] - p[0]).normalize();
+            let bow = ((p[0] + q[0]) / 2. - o[0]) * right.x + ((p[2] + q[2]) / 2. - o[2]) * right.z;
+            if js::abs(bow) > 100. / 3200. { -0.2 * js::sign(bow) } else if (i / bay) % 2. == 0. { 0.2 } else { -0.2 }
+        };
+        // 잡은 줄 사이를 곧게 지나는 전선의 점.
+        let strung = |i: f64, h: f64| {
+            let u = js::floor(i / bay) * bay;
+            let v = js::min(u + bay, last);
+            let t = if v > u { (i - u) / (v - u) } else { 0. };
+            *section(u)(pulled(u), h).lerp(section(v)(pulled(v), h), t)
+        };
         for i in js::range(0., last) {
             let extension = yard && i >= buffers;
             let outer = if extension { k == 1. || k == 2. } else { k == 0. || k == 3. };
@@ -279,30 +295,47 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
                 b.rod(Mat::SLEEPER, tie(-1.24), tie(1.24), 0.07, 0x938c81, 0.24);
             }
             for h in [5.5, 6.26] {
-                b.rod(Mat::STEEL, p(0., h), q(0., h), 0.018, 0x70523d, 0.);
+                b.rod(Mat::STEEL, strung(i, h), strung(i + 1., h), 0.018, 0x70523d, 0.);
             }
-            b.rod(Mat::STEEL, p(0., 5.5), p(0., 6.26), 0.015, 0x70523d, 0.);
+            b.rod(Mat::STEEL, strung(i, 5.5), strung(i, 6.26), 0.015, 0x70523d, 0.);
             if yard && !outer {
                 continue;
             }
             if yard && i == buffers - 1. {
+                // The road ends 498 m east of the centre, 2 m before the edge of the slab.
+                let stop = |r: f64, h: f64| *p(r, h).lerp(q(r, h), 0.6);
                 for s in [-1., 1.] {
-                    b.rod(Mat::STEEL, p(s * 0.75, 0.), p(s * 0.75, 1.), 0.1, 0x454746, 0.);
+                    b.rod(Mat::STEEL, stop(s * 0.75, 0.), stop(s * 0.75, 1.), 0.1, 0x454746, 0.);
                 }
-                b.rod(Mat::PAINT, p(-1.25, 1.), p(1.25, 1.), 0.17, 0xe7e2db, 0.24);
+                b.rod(Mat::PAINT, stop(-1.25, 1.), stop(1.25, 1.), 0.17, 0xe7e2db, 0.24);
                 for r in [-1., 0., 1.] {
-                    b.rod(Mat::PAINT, p(r - 0.2, 1.), p(r + 0.2, 1.), 0.18, 0xaa3029, 0.25);
+                    b.rod(Mat::PAINT, stop(r - 0.2, 1.), stop(r + 0.2, 1.), 0.18, 0xaa3029, 0.25);
                 }
             }
             let edge = outside * 2.32;
             // The deck carries on to the foot of the screen in place of a railing.
             let beside = |s: &ScreenLine| k as usize == if (i as usize) < s.split { s.branch } else { s.main };
             if screened.iter().any(beside) && !barriers(&b.course, d, d + 0.1).is_empty() {
-                strip(Mat::CEMENT, 2.45 * outside, -0.46, 3.5 * outside, -0.46, 0xa8a398);
+                // Where the screen of the mains steps in from the branch below, so does its foot.
+                let main = k == 1. || k == 2.;
+                let [u, v] = [d, d + sign * 5.].map(|d| {
+                    let inset = screened.iter().filter(|s| main && beside(s)).map(|s| s.inset(d)).fold(0., js::max);
+                    (3.5 - inset) * outside
+                });
+                let x = 2.45 * outside;
+                b.quad(Mat::CEMENT, p(x, -0.46), q(x, -0.46), q(v, -0.46), p(u, -0.46), 0xa8a398, 1.);
             } else {
                 strip(Mat::CEMENT, edge, -0.45, edge, 0.25, 0x98968b);
                 b.rod(Mat::STEEL, p(edge, 0.93), q(edge, 0.93), 0.04, 0x707571, 0.);
                 b.rod(Mat::STEEL, p(edge, 0.24), p(edge, 0.93), 0.04, 0x707571, 0.);
+            }
+            if !yard && i % bay == 0. {
+                let x = pulled(i);
+                b.rod(Mat::STEEL, p(edge, -0.4), p(edge, 6.7), 0.118, 0x878885, 0.);
+                b.rod(Mat::STEEL, p(edge, 6.5), p(x, 6.5), 0.091, 0x878885, 0.);
+                b.rod(Mat::STEEL, p(x, 6.5), p(x, 6.26), 0.058, 0x454341, 0.);
+                // 전차선을 잡는 당김쇠.
+                b.rod(Mat::STEEL, p(edge, 5.75), p(x, 5.53), 0.03, 0x878885, 0.);
             }
             if i % 6. != 0. {
                 continue;
@@ -317,10 +350,6 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
                 let out = *v.clone().sub(u).normalize();
                 let foot = [*u.clone().add_scaled_vector(out, -2.32), *v.clone().add_scaled_vector(out, 2.32)];
                 yard_portal(b, foot, &(near..=far).map(road).collect::<Vec<_>>());
-            } else if !yard {
-                b.rod(Mat::STEEL, p(edge, -0.4), p(edge, 6.7), 0.118, 0x878885, 0.);
-                b.rod(Mat::STEEL, p(edge, 6.5), p(0., 6.5), 0.091, 0x878885, 0.);
-                b.rod(Mat::STEEL, p(0., 6.5), p(0., 6.26), 0.058, 0x454341, 0.);
             }
             if !stands(junction, k as usize, i as usize) {
                 continue;
@@ -361,9 +390,16 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
                         0.24,
                     );
                 }
+                // The rails of two pieces meet in the cross section of the row between them.
+                let across = |n: usize| {
+                    let [[ax, _, az, _], [bx, _, bz, _]] = [rows[n.saturating_sub(1)][1], rows[(n + 1).min(rows.len() - 1)][1]];
+                    let right = *v3(az - bz, 0., bx - ax).normalize();
+                    if right.dot(normal) < 0. { v3(-right.x, 0., -right.z) } else { right }
+                };
+                let ends = [across(i + j - 1), across(i + j)];
                 for r in [-0.751, 0.751] {
-                    let mut u = *p.clone().add_scaled_vector(normal, r);
-                    let mut v = *q.clone().add_scaled_vector(normal, r);
+                    let mut u = *p.clone().add_scaled_vector(ends[0], r);
+                    let mut v = *q.clone().add_scaled_vector(ends[1], r);
                     u.y -= 0.07;
                     v.y -= 0.07;
                     b.rod(Mat::RAIL_WEB, u, v, 0.07, 0x76543c, 0.055);

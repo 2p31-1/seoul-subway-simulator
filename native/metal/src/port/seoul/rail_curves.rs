@@ -357,10 +357,17 @@ pub fn ease_rail_curves(
         if let Some(reach) = super::map::through::reach(line, &station.code) {
             hold(s.d - reach, s.d + reach, 0.03, true);
         }
+        // 마천지선은 강동에서 5호선의 선로 그대로 갈라진다.
+        if line.shared && line.code == "K5M" && station.name == "강동" {
+            let [from, to] = super::map::LAID_FROM_GANGDONG;
+            hold(s.d + from, s.d + to, 0.03, true);
+        }
         // 청량리에서는 경춘선과 수인분당선이 한 섬의 두 쪽에 선다. 승강장은 곧고, 그 앞의 굽은
         // 선로에 맞추느라 섬이 옆 선로 쪽으로 밀리지 않아야 한다.
         if line.shared && matches!(&*line.code, "Kf" | "Kd") && station.name == "청량리" {
             hold(s.d - 200., s.d + 200., YARD_TOLERANCE, true);
+            // 두 선로가 저마다 허용 값까지 휘면 열차와 섬의 가장자리가 0.1 m 가까이 어긋난다.
+            hold(s.d - 85., s.d + 85., 0.02, true);
         }
     }
     let at = |name: &str| track.stops.iter().find(|s| line.stops[s.i].name == name).map(|s| s.d);
@@ -398,7 +405,11 @@ pub fn ease_rail_curves(
         z[i] += r.dz;
     }
     // Assumed design minima: the oldest downtown bends, later metros, light rail.
+    // The map of the GTX turns 12 to 15 degrees at single points between straights of 400 to 700 m,
+    // which no train at 180 km/h could follow. 900 m is the least for 150 km/h on a slab
+    // (철도의 건설기준에 관한 규정 제6조); how it was really built was not found.
     let radius = match line.code.as_bytes().get(1) {
+        _ if line.code == "Ko" => 900.,
         Some(b'1' | b'2') => 140.,
         Some(b'b' | b'j' | b'k' | b'l' | b'm' | b'n' | b'p') => 60.,
         _ => 180.,

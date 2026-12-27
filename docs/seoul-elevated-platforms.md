@@ -85,6 +85,14 @@
 | 서울창포원 | [남쪽 상공](https://data.si.re.kr/photo/06J03502Ac42000), [동쪽 상공](https://data.si.re.kr/photo/06J03504Ac62000), [서쪽 상공](https://data.si.re.kr/photo/06J03513Ac32000), [연못](https://data.si.re.kr/photo/06J03515Ac40000), [꽃밭](https://data.si.re.kr/photo/06J03512Ac52000) | 논으로 나오던 자리를 공원으로 바꿨다. 경계·산책로·큰 연못·동쪽 광장은 지도(OSM) 윤곽이다. 둥근 연못, 꽃밭, 소나무 숲과 나무 띠의 자리는 항공사진을 산책로와 견주어 읽었다. 오차는 4 m쯤으로 본다. 나무 높이, 울타리와 나무다리 치수는 추정이다. 남쪽의 유리 승강기와 계단, 7호선 터널 입구 위로 비탈까지 이어지는 보행교도 지도 선을 따라 세웠다. 다리 높이는 비탈 높이에 맞춘 추정이다. |
 | 1호선 환승 통로 | 서쪽 상공 사진 | 7호선 서쪽 문에서 짧은 통로로 나가 지붕 덮인 경사로로 역사에 오른다. 경사는 두 층의 추정 높이에서 나왔다. |
 
+#### 역 뒤의 바위산
+
+앱의 표고는 64 m 간격이라 선인봉의 절벽이 없다. `scene/crags.rs`가 이름난 봉우리를 6 m 격자로 따로 세우고 비탈에 바위를 흩는다. 도봉산 말고도 북한산, 수락산, 불암산에 쓰며 12.4 km 안에서 보인다.
+
+- 봉우리의 자리와 높이: 지도의 위경도와 알려진 높이를 따른 어림. 선인봉 둘레의 모양과 남쪽 작은 봉은 서울경관기록의 창포원 사진 여러 장(2014~2020)에 맞췄다.
+- 바위의 자리: 표고가 높고 볼록하고 가파른 곳에 많게 뿌린 것으로, 하나하나 사진에서 잰 것이 아니다.
+- 북한산, 수락산, 불암산의 모양은 사진과 견주지 않은 어림이다.
+
 ### 자양
 
 [2024년 승강장](https://commons.wikimedia.org/wiki/File:20240229_자양역_승강장.jpg)과 [방면별 답사](https://m.blog.naver.com/qkrtmdwns0x/223371413217)에 맞춰 바닥을 베이지빛 회색으로, 창 아래 벽을 하늘빛 정사각 타일로 바꿨다. 둥근 지붕에는 주황빛 채광판을 두 줄로 엇갈려 놓았다. 지붕 안쪽은 [두 승강장이 함께 나온 사진](https://commons.wikimedia.org/wiki/File:Seoul-Metropolitan-Rapid-Transit-7-Ttukseom-resort-station-platform.jpg)대로 양쪽 모두 청록색이다. 원기둥 지름 1.33 m와 채광판 간격은 추정이다.
@@ -152,6 +160,8 @@
 검암·검바위·인천대공원의 승강장 끝은 `native/metal/src/port/scene/stations/incheon2_ends.rs`가 그린다. 안전문이 끝난 뒤에도 같은 높이의 좁은 바닥이 이어지고, 선로 쪽에 세로살 난간이 선다. 건물 끝의 판벽은 그 뒤로 물러나 있고, 바닥 끝에서 선로로 내려가는 짧은 계단이 있다. 검암의 [낮 앞창](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=840s)과 [밤 앞창](https://www.youtube.com/watch?v=CzhLxpfevx8&t=882s), 검바위의 [밤 앞창](https://www.youtube.com/watch?v=CzhLxpfevx8&t=816s), 인천대공원의 [들어가는 앞창](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=2976s)과 [나가는 앞창](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=3021s)에서 보았다. 바닥 길이와 폭, 계단의 단 수, 안전문 끝에서 벽으로 꺾이는 문의 모양은 추정이다. 사진으로 확인하지 못한 반대쪽 끝도 같은 모양으로 두었다.
 
 짙은 회색 바탕에 주황 테두리를 두른 역명판은 [검단오류](https://commons.wikimedia.org/wiki/File:Q20823454_Geomdan_Oryu_A01.jpg), [왕길](https://commons.wikimedia.org/wiki/File:Q20823455_Wangil_A01.jpg), 인천대공원, [운연](https://commons.wikimedia.org/wiki/File:Q20823481_Unyeon_A02.jpg) 사진에서 같은 모양을 확인했다. 검암·검바위의 판은 같은 노선의 사진으로 추정한 것이다. 판과 의자·자판기의 자리와 수량도 추정이다.
+
+역명판의 폭은 지상역과 지하역 모두 1.17 m로 두었다. [시민공원](https://commons.wikimedia.org/wiki/File:Q20823473_Citizen%27s_park_A01.jpg)처럼 정면에서 찍힌 사진에서 판이 벽 패널 한 장을 꼭 채우고, [석바위시장](https://m.blog.naver.com/digmon2001/220806451550) 승강장 끝의 문 높이에 견주면 패널 한 단이 0.6~0.66 m이다. 앱의 천장 높이에 맞춰 0.66 m로 정했으므로 실제 치수는 이보다 조금 작을 수 있다. [가정중앙시장](https://m.blog.naver.com/gtree5115/224486979387)의 공기 청정기는 역명판 옆이라는 것만 사진으로 확인했고, 두 역명판 가운데 어느 쪽인지는 추정이다.
 
 인천대공원의 보도육교는 `src/scene/stations/grand-park.ts`에 만들었다. [2번 출구](https://commons.wikimedia.org/wiki/File:ITC-Incheon_Grand_Park_Stn-Exit_2.jpg) 사진에서 강철 상자형 다리, 녹색 뼈대의 둥근 유리 지붕, 한쪽 계단과 반대쪽 에스컬레이터, 뒤편 승강기, 역명을 적은 검은 띠와 안내 기둥을 확인했다. 자리는 OpenStreetMap의 2번 출구 위치에 맞췄다. 다리 높이는 공용 레일 높이에서 찻길 위 여유를 남겨 정한 값이며, 길이·폭·계단 수는 추정이다.
 
@@ -317,7 +327,7 @@
 | 시우 | [승강장](https://commons.wikimedia.org/wiki/File:20211123_%EC%8B%9C%EC%9A%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) | 공통 |
 | 원시 | [승강장](https://commons.wikimedia.org/wiki/File:Wonsi_Stn._Platform.jpg) | 공통 |
 
-소사~원시의 역 사이는 두 선로가 한 아치 굴을 지나고, 승강장 사이에는 기둥 줄이 아니라 창이 난 콘크리트 벽이 선다. [국토교통부 전면 주행](https://www.youtube.com/watch?v=Ym81vVETkzY)에서 소사·신천·달미·시우는 승강장 끝에서 바로 아치가 시작하고 신현·시흥시청·시흥능곡·선부·초지는 네모 굴이 더 이어지는 것을 확인했다. 원시로 가는 쪽 한 방향 화면이라 북쪽 끝의 길이와 창의 간격은 추정이다. 김포공항~소사는 자료가 없어 네모 단면을 그대로 두었다.
+소사~원시의 역 사이는 두 선로가 한 아치 굴을 지나고, 승강장 사이에는 기둥 줄이 아니라 창이 난 콘크리트 벽이 선다. [국토교통부 전면 주행](https://www.youtube.com/watch?v=Ym81vVETkzY)에서 소사·신천·달미·시우는 승강장 끝에서 바로 아치가 시작하고 신현·시흥시청·시흥능곡·선부·초지는 네모 굴이 더 이어지는 것을 확인했다. 원시로 가는 쪽 한 방향 화면이라 북쪽 끝의 길이와 창의 간격은 추정이다. 김포공항~소사는 자료가 없어 네모 단면을 그대로 두었다. 소사·신천·달미·시우에서는 대합실이 아치의 첫머리 위까지 뻗는다. 아치 꼭대기가 대합실 바닥을 뚫지 않도록 역 가운데에서 64 m까지는 네모 굴과 같은 5.86 m로 낮추고 14 m에 걸쳐 6.59 m로 올린다. 실제 굴이 그렇게 낮아지는지는 모르며, 대합실 바닥 높이가 추정값이라 둔 처리다.
 
 매단 남색 안내판은 `src/scene/stations/seohae-guide.ts`가 그린다. 화살표가 문 쪽을 가리키고 노선 표시, 다음 역, 갈아타는 큰 역, 종점을 차례로 적는다. [소새울](https://m.blog.naver.com/qkrtmdwns0x/223201130697), [시흥대야](https://m.blog.naver.com/qkrtmdwns0x/223201135867), [신천](https://m.blog.naver.com/qkrtmdwns0x/223201141760), [시흥능곡](https://m.blog.naver.com/digmon2001/221317932364)에서 읽었다. 적는 역의 수가 판마다 조금씩 달라 한 규칙으로 묶었다.
 
@@ -341,5 +351,9 @@
 서해선에서 갈아타는 노선이 없는 역의 나가는 곳 판은 노란 바탕이다. 계단에서 먼 곳에는 앞쪽 화살표가 있는 긴 판을([시우](https://commons.wikimedia.org/wiki/File:20211123_%EC%8B%9C%EC%9A%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [소새울](https://commons.wikimedia.org/wiki/File:%EC%84%9C%ED%95%B4%EC%84%A0_%EC%86%8C%EC%83%88%EC%9A%B8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)), 계단 옆에는 벽 쪽 계단을 가리키는 짧은 판을([신천](https://commons.wikimedia.org/wiki/File:Sincheon_Stn._Platform.jpg)) 건다. 거는 자리와 크기는 추정이다.
 
 인천1호선의 옛 구간은 짧은 주황빛 나가는 곳 판을 건다([갈산](https://m.blog.naver.com/digmon2001/220142056753), [인천시청](https://commons.wikimedia.org/wiki/File:%EC%9D%B8%EC%B2%9C%EC%8B%9C%EC%B2%AD%EC%97%AD_.jpg)). 부평과 부평구청은 갈아타는 노선을 함께 적는 공용 판을 그대로 쓴다. 계산과 경인교대입구의 문짝에는 노란 발빠짐 주의판이 파란 띠 바로 아래에 붙는다([계산](https://m.blog.naver.com/gtree5115/224486730184), [경인교대입구](https://m.blog.naver.com/gtree5115/224486735338)).
+
+문 위 역 이름은 따로 판을 대지 않고 덮개에 바로 찍는다. 서해선 지하역은 소새울·신천·소사, 인천1호선은 인천대입구·원인재·계양, 인천2호선은 서해구청·운연 사진에서 보았다. 덮개의 가로 줄눈은 이름 위로 지나간다([석남](https://m.blog.naver.com/qkrtmdwns0x/222787123936)). 사진이 없는 역은 같은 노선을 따른 추정이다.
+
+인천2호선 지하역의 흰 덮개와 벽판은 사진의 밝기(255 가운데 덮개 140~205, 벽 165~190)에 맞춰 낮추었다. 앱이 245 안팎으로 그려 줄눈이 보이지 않던 것을 고친 값이며, 사진마다 노출이 달라 어림이다. 계단통 안쪽의 밝기는 추정이다.
 
 벽에는 비상전화 깃발을 소화전 곁에 달았다. 인천1호선과 서해선은 붉은색, 인천2호선은 녹색이다([갈산](https://m.blog.naver.com/digmon2001/220142056753), [소사](https://commons.wikimedia.org/wiki/File:20260703_%EC%84%9C%ED%95%B4%EC%84%A0_%EC%86%8C%EC%82%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [아시아드경기장](https://m.blog.naver.com/digmon2001/220846654605)). 서해선에는 쇠테를 두른 투명 휴지통도 놓았다([달미](https://commons.wikimedia.org/wiki/File:Dalmi_Stn._Platform.jpg)). 두 가지 모두 자리는 추정이다.

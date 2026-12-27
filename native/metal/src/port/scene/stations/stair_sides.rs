@@ -6,7 +6,7 @@
 //! size of the piers is an estimate from the door height.
 use super::ansan_line::station_key;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, P};
 use crate::scene::platform_finish::Wall as Skin;
 
@@ -43,11 +43,14 @@ fn side(route: &str, id: &str) -> Option<Side> {
         ("K3", "330") => (Skin::Square, 0xdedbd3, 0x3a3634, None),
         ("K3", "332") => (Skin::Brick, 0x7d4a3f, 0x26282a, None),
         ("K4", "419") => (Skin::Square, 0xd9d4c4, 0x26282a, None),
+        // 41446, 41447.
+        ("K5" | "K5M", "547") if !WEB_LOOK => (Skin::Course, 0xdcd0b4, 0x26282a, None),
         _ => return None,
     };
     let figure = match (route, id) {
         ("K3", "321") => Figure::Climb(0xc8702e),
         ("K3", "330") => Figure::Climb(0xc9713f),
+        ("K5" | "K5M", "547") => Figure::Climb(0x5b3a8e),
         ("K4", "419") => Figure::Courses(0xc7a27c),
         _ => Figure::Plain,
     };
@@ -55,9 +58,10 @@ fn side(route: &str, id: &str) -> Option<Side> {
 }
 const PIER: f64 = 0.38;
 
-/// `d` is the front of the first step and `x` the middle of the flight.
+/// `d` is the front of the first step and `x` the middle of the flight. `turn` is the
+/// side of the doors.
 #[allow(clippy::too_many_arguments)]
-pub fn stair_sides(b: &Batch, route: &str, id: &str, d: f64, x: f64, f: f64, y: f64, top: f64, width: f64) {
+pub fn stair_sides(b: &Batch, route: &str, id: &str, d: f64, x: f64, f: f64, y: f64, top: f64, width: f64, turn: f64) {
     let Some(Side { skin, color, base, strip, figure, inside }) = side(route, id) else { return };
     // The same flight as the stairs of the station: 0.157 m risers and
     // 0.292 m treads.
@@ -81,7 +85,13 @@ pub fn stair_sides(b: &Batch, route: &str, id: &str, d: f64, x: f64, f: f64, y: 
         if let Figure::Climb(color) = figure {
             let u = cheek - o * 0.061;
             let at = |k: f64, up: f64| b.coord(d + k * 0.292, u, js::min(y, f + k * 0.157 + up));
-            b.quad(Mat::PAINT, at(0., 0.78), at(0., 1.12), at(steps, 1.12), at(steps, 0.78), color, 1.);
+            // At Cheonho high above the rail, violet towards the doors and pink towards the
+            // wall (41446, 41447).
+            let cheonho = id == "547";
+            let (low, high) = if cheonho { (1.87, 2.09) } else { (0.78, 1.12) };
+            let end = if cheonho { js::max(0., (y - f - high) / 0.157) } else { steps };
+            let color = if cheonho && o != turn { 0xe0457f } else { color };
+            b.quad(Mat::PAINT, at(0., low), at(0., high), at(end, high), at(end, low), color, 1.);
         }
         if inside {
             continue;

@@ -153,7 +153,7 @@ pub fn campus_platforms(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             } else if i % 8. == 6. {
                 guide(b, labels, m, &x, &|_| c, f - 0.12);
             } else if i % 8. == 7. {
-                machine(b, m, &|u| x(u + 0.1), f, 1.);
+                machine(b, m, &|u| x(u + 0.1), f);
             }
         }
     }

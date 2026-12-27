@@ -122,13 +122,62 @@ fn every_korail_platform_has_arrival_boards() {
             // And some over the platform of the trains back.
             let gap = gap_at(home, at.d);
             let (out, back): (Vec<&(f64, f64)>, Vec<&(f64, f64)>) = hung.iter().partition(|h| h.1.abs() <= (h.1 - gap).abs());
-            if out.is_empty() || back.is_empty() || layout == "island" && !single && pairs == 0 {
+            // One road serves both ways at Jipyeong, Cheongnyangni and Kwangwoon University.
+            let one_road = gap.abs() < 1.;
+            if out.is_empty() || back.is_empty() && !one_road || layout == "island" && !single && pairs == 0 {
                 let (out, back) = (out.len(), back.len());
                 bad.push(format!("{} {} {}: {out} boards out, {back} back, {pairs} pairs", line.code, st.stop.code, st.stop.name));
             }
         }
     }
     assert!(seen.len() > 100, "{} stations", seen.len());
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// The name boards of Korail hang at the size of the photographs, and their pictures
+/// are not stretched. Prints where they are.
+#[test]
+fn korail_name_boards_keep_their_size() {
+    use crate::material::Surfaces;
+    use crate::scene::geometry::FACES;
+    use crate::scene::korean_signs::is_korail;
+    use crate::scene::station::Station;
+    use crate::seoul::network::{Database, departure, seoul_network};
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
+    crate::seoul::city::set_source_dir(root);
+    let db = Database::read(&std::fs::read(format!("{root}/data/seoul.json")).unwrap()).unwrap();
+    let net = seoul_network(&db);
+    let (mut seen, mut bad) = (0, vec![]);
+    for line in net.iter().filter(|l| ["K1", "K4", "Kc", "Kd", "Kf", "Kh"].iter().any(|k| l.code.starts_with(k))) {
+        let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| departure(&db, &line.code, 0, 1., None, None)));
+        let Ok((plan, tracks)) = made else { continue };
+        let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+        let kit = Surfaces::open();
+        kit.set("Seoul foliage", crate::material::Material::standard());
+        for st in c.stations.iter().filter(|st| st.outside && is_korail(&c.line, &st.stop.code, true)) {
+            *FACES.lock().unwrap() = Some(vec![]);
+            let station = Station::new(&c, &kit, st, &net);
+            let faces = FACES.lock().unwrap().take().unwrap_or_default();
+            let labels = &station.labels;
+            let keys = [labels.name_for(false), labels.name_for(true), labels.name_inside(false, true), labels.name_inside(true, true)];
+            let names: Vec<_> = faces.iter().filter(|f| keys.contains(&f.0)).map(|f| f.1).collect();
+            let list: Vec<_> = names.iter().map(|[d, x, y, w, h, _]| format!("{:.1}/{x:.2}/{y:.2} {w:.2}x{h:.2}", d - st.d)).collect();
+            println!("{} {} {} {}: {}", line.code, st.stop.code, st.stop.name, st.layout.as_deref().unwrap_or("-"), list.join(", "));
+            if names.is_empty() {
+                continue;
+            }
+            // Boards without a picture of their own hung too wide on the branches.
+            let Some(plaque) = labels.plaque.as_ref() else {
+                bad.extend(names.iter().find(|f| f[3] > 2.6).map(|f| format!("{} {} {}: {:.2} x {:.2}", line.code, st.stop.code, st.stop.name, f[3], f[4])));
+                continue;
+            };
+            seen += 1;
+            if let Some(f) = names.iter().find(|[.., w, h, _]| (w / h / (plaque.px / plaque.py) - 1.).abs() > 0.05 || *w > 2.6) {
+                bad.push(format!("{} {} {}: {:.2} x {:.2} for {} x {}", line.code, st.stop.code, st.stop.name, f[3], f[4], plaque.px, plaque.py));
+            }
+        }
+    }
+    assert!(seen > 100, "{seen} stations");
     assert!(bad.is_empty(), "{bad:#?}");
 }
 

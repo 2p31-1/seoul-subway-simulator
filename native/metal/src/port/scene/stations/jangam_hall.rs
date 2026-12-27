@@ -18,19 +18,24 @@ const PALE: u32 = 0xbfc3c5;
 /// Range of the platform fence left open for the hall, along the platform.
 pub const JANGAM_HALL_SPAN: [f64; 2] = [-29.5, -5.5];
 pub const JANGAM_EXIT: [f64; 2] = [-26.8, -20.4];
+/// From the stop of today to that of the old platform, towards Dobongsan and away from the depot
+/// (seoul/map/jangam.rs).
+pub const JANGAM_MOVED: [f64; 2] = [10., 13.1];
 // t runs towards Dobongsan and x away from the running road, behind the
 // platform, to the left when facing Dobongsan. The mapped siding passes
 // 19 to 26 m behind the track, between the pink-tiled hall on the platform and the mapped 28 by 15 m building.
 // Commons JangAm-station-building and the October 2026 visit show the hall
 // entrance facing away from Dobongsan, a stair up to a green-glass footbridge
 // and the lift beside the front of the gabled building. Hall size and all heights are estimated.
-pub fn jangam_hall(b: &Batch, st: &Platform, back: f64, f: f64, ground: f64) {
+pub fn jangam_hall(b: &Batch, st: &Platform, back: f64, f: f64, ground: f64, moved: bool) {
+    // The hall stayed where it was when the platform moved.
+    let [along, aside] = if moved { JANGAM_MOVED } else { [0., 0.] };
     let s = b.course.dir;
-    let at = |t: f64| st.d + t * s;
+    let at = |t: f64| st.d + (t + along) * s;
     let part = |key: Mat, t0: f64, t1: f64, x0: f64, x1: f64, y0: f64, y1: f64, color: u32| {
-        b.box_(key, at((t0 + t1) / 2.), s * (x0 + x1) / 2., (y0 + y1) / 2., x1 - x0, y1 - y0, t1 - t0, color)
+        b.box_(key, at((t0 + t1) / 2.), s * ((x0 + x1) / 2. + aside), (y0 + y1) / 2., x1 - x0, y1 - y0, t1 - t0, color)
     };
-    let p = &|t: f64, x: f64, y: f64| b.coord(at(t), s * x, y);
+    let p = &|t: f64, x: f64, y: f64| b.coord(at(t), s * (x + aside), y);
     let [near, far] = JANGAM_HALL_SPAN;
     let inner = js::abs(back) + 0.16;
     let outer = 15.4;
@@ -105,7 +110,7 @@ pub fn jangam_hall(b: &Batch, st: &Platform, back: f64, f: f64, ground: f64) {
     part(Mat::STEEL, out(0.14), out(0.09), door - 1.9, door + 1.9, f + 2.26, f + 2.35, RAIL);
     part(Mat::CEMENT, out(0.62), out(-0.02), door - 2.35, door + 2.35, f + 3.2, f + 4.15, 0xb9b2a8);
     let board = |exit: &str| door_board(b, &st.stop.name, &st.stop.en, exit, "#747f28");
-    b.face(board(""), at(out(0.65)), s * door, f + 3.67, 4.5, 0.3, facing, WHITE, 0.);
+    b.face(board(""), at(out(0.65)), s * (door + aside), f + 3.67, 4.5, 0.3, facing, WHITE, 0.);
     // Entrance landing and the stair up to the footbridge.
     let plaza = out(5.6);
     let foot = out(17.2);
@@ -120,41 +125,46 @@ pub fn jangam_hall(b: &Batch, st: &Platform, back: f64, f: f64, ground: f64) {
     let rise = |t: f64| f + (deck - f) * (t - plaza) / (foot - plaza);
     for i in js::range(0., steps) {
         let t = plaza + (i + 0.5) * (foot - plaza) / steps;
-        b.box_(Mat::CEMENT, at(t), s * door, rise(t) - 0.09, x1 - x0 - 0.1, 0.18, (plaza - foot) / steps + 0.03, 0xc3c1b8);
+        b.box_(Mat::CEMENT, at(t), s * (door + aside), rise(t) - 0.09, x1 - x0 - 0.1, 0.18, (plaza - foot) / steps + 0.03, 0xc3c1b8);
     }
     flight(b, p, plaza, foot, x0, x1, &rise);
     let land = foot - 3.4;
-    let cross = 30.2;
+    // The covered walk to exit 1 passes between this stair and the road (44952, 44979, 44990).
+    let cross = if moved { 23.9 } else { 30.2 };
     gallery(&part, x0, cross, land, foot, deck);
     // Clear the siding, whose centre is 16 to 17 m from the running road here.
-    for x in [x0 + 0.6, 22., cross - 0.6] {
+    for x in [x0 + 0.6, js::min(22., cross - 1.9), cross - 0.6] {
         part(Mat::CEMENT, foot - 2.1, foot - 1.3, x - 0.4, x + 0.4, ground - 0.5, deck - 0.4, 0xb4b3aa);
     }
     // Lift shaft and the stair down to the road beside the gabled building.
-    let lift = cross + 1.35;
-    part(Mat::GLASS, foot - 2.9, foot - 0.2, cross, cross + 2.7, ground, deck + 3.9, GREEN);
-    for x in [cross, cross + 2.7] {
-        for t in [foot - 2.9, foot - 0.2] {
+    // It stands on the side of the building where the walk leaves no room beyond the gallery.
+    let [from, side] = if moved { [foot + 3., cross - 2.8] } else { [foot, cross] };
+    let lift = side + 1.35;
+    part(Mat::GLASS, from - 2.9, from - 0.2, side, side + 2.7, ground, deck + 3.9, GREEN);
+    for x in [side, side + 2.7] {
+        for t in [from - 2.9, from - 0.2] {
             part(Mat::BASE, t - 0.08, t + 0.08, x - 0.08, x + 0.08, ground, deck + 4., RAIL);
         }
     }
     for y in js::upto(ground + 1.7, deck + 4., 1.9) {
-        for t in [foot - 2.9, foot - 0.2] {
-            part(Mat::BASE, t - 0.04, t + 0.04, cross, cross + 2.7, y - 0.05, y + 0.05, RAIL);
+        for t in [from - 2.9, from - 0.2] {
+            part(Mat::BASE, t - 0.04, t + 0.04, side, side + 2.7, y - 0.05, y + 0.05, RAIL);
         }
     }
-    part(Mat::BASE, foot - 3.1, foot, cross - 0.2, cross + 2.9, deck + 3.9, deck + 4.12, 0x8d9694);
-    part(Mat::PAINT, foot - 2.96, foot - 2.89, lift - 0.7, lift + 0.7, ground + 0.1, ground + 2.2, 0x9fa5a5);
+    part(Mat::BASE, from - 3.1, from, side - 0.2, side + 2.9, deck + 3.9, deck + 4.12, 0x8d9694);
+    part(Mat::PAINT, from - 2.96, from - 2.89, lift - 0.7, lift + 0.7, ground + 0.1, ground + 2.2, 0x9fa5a5);
     let end = land - 12.4;
     let down = |t: f64| deck - (deck - ground) * (t - land) / (end - land);
     let l = cross - 3.4;
     let r = cross;
     for i in (0..40).map(f64::from) {
         let t = land + (i + 0.5) * (end - land) / 40.;
-        b.box_(Mat::CEMENT, at(t), s * (l + r) / 2., down(t) - 0.09, r - l - 0.1, 0.18, (land - end) / 40. + 0.03, 0xc3c1b8);
+        b.box_(Mat::CEMENT, at(t), s * ((l + r) / 2. + aside), down(t) - 0.09, r - l - 0.1, 0.18, (land - end) / 40. + 0.03, 0xc3c1b8);
     }
     flight(b, p, land, end, l, r, &down);
-    gabled(b, &part, p, ground, board("1"), &at, s, facing);
+    if !moved {
+        gabled(b, &part, p, ground, board("1"), at(-38. - 2.4), s * 37., facing);
+    }
 }
 
 type Part<'a> = &'a dyn Fn(Mat, f64, f64, f64, f64, f64, f64, u32);
@@ -201,7 +211,7 @@ fn gallery(part: Part, x0: f64, x1: f64, t0: f64, t1: f64, y: f64) {
 
 /// Grey ribbed building with the gable over exit 1, 28 by 15 m on the map.
 #[allow(clippy::too_many_arguments)]
-fn gabled(b: &Batch, part: Part, p: Point, ground: f64, board: Mat, at: &dyn Fn(f64) -> f64, s: f64, facing: f64) {
+fn gabled(b: &Batch, part: Part, p: Point, ground: f64, board: Mat, front: f64, centre: f64, facing: f64) {
     let t0 = -38.;
     let t1 = -10.;
     let x0 = 29.5;
@@ -259,7 +269,7 @@ fn gabled(b: &Batch, part: Part, p: Point, ground: f64, board: Mat, at: &dyn Fn(
         part(Mat::STEEL, t0 - 2.1, t0, x - 0.18, x + 0.18, ground, ground + 3.3, 0xb6b6ab);
     }
     part(Mat::PAINT, t0 - 2.38, t0 - 2.3, mid - 3.8, mid + 3.8, ground + 3.98, ground + 4.5, 0x4b4744);
-    b.face(board, at(t0 - 2.4), s * mid, ground + 4.24, 7.5, 0.5, facing, WHITE, 0.);
+    b.face(board, front, centre, ground + 4.24, 7.5, 0.5, facing, WHITE, 0.);
     // Small paired windows above and below on the road side.
     for i in (0..8).map(f64::from) {
         for y in [1.2, 5.4] {

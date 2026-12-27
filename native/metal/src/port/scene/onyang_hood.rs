@@ -1,10 +1,9 @@
 //! src/scene/onyang-hood.ts
 //!
-//! Roof over both tracks between Baebang and Onyangoncheon. Cab footage
-//! S9hQu2RW5nw, 2:34:00: closed on the left towards Sinchang, open between
-//! posts on the right, with cross beams one after another overhead. It ends
-//! some 20 s before the road bridge at .70 of the interval. The ends, the
-//! height and the pitch are estimates.
+//! Roof over both tracks between Baebang and Onyangoncheon. Closed on
+//! the left towards Sinchang, open between posts on the right, with cross
+//! beams one after another overhead. It ends before the road bridge at .70 of
+//! the interval. 자리와 꼴 모두 추정, 확인하지 못함.
 use crate::course::Course;
 use crate::js;
 use crate::material::Mat;

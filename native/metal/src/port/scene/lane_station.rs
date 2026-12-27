@@ -2,10 +2,11 @@
 //! those of the lines that run over the same rails (seoul/trunk.rs) share it.
 use crate::course::{Course, Platform};
 use crate::scene::gyeongin_station::EXPRESS_STOPS;
-use crate::scene::other_lines::{Others, apart};
+use crate::scene::other_lines::{Others, apart, settle};
 use crate::scene::platform_access::Face;
 use crate::scene::stop_guide::indicator_distance;
-use crate::scene::turnout::{lone_road, platform_end, platform_reach};
+use crate::scene::turnout::{between_islands, lone_road, platform_end, platform_reach};
+use crate::scene::wayside::cross_section;
 use crate::js;
 use crate::seoul::eungam::approach;
 use crate::seoul::lanes::Lane;
@@ -18,7 +19,40 @@ use std::sync::Arc;
 const APART: [&str; 3] = ["902", "A05", "P144-1"];
 /// Models with every road and platform at its real place, whichever of them the
 /// train uses.
-const WHOLE: [&str; 11] = ["P140", "119", "122", "135", "136", "139", "140", "141", "142", "161", "P157"];
+const WHOLE: [&str; 13] = ["U110", "P140", "K137", "119", "122", "135", "136", "139", "140", "141", "142", "161", "P157"];
+
+/// One island between the roads of two lines that share no rails: the line and the stop of the
+/// guest at the far face, then those of the line that has the model. At Cheongnyangni the
+/// Suin-Bundang Line has platform 1 and the Gyeongchun Line platform 2 (OSM 623814227).
+const ISLAND: [&str; 4] = ["Kd", "K209", "Kf", "K117"];
+fn over_the_island(own: &Home, st: &Platform) -> Option<(Home, Platform)> {
+    let c = &own.course;
+    let [line, code, host, stop] = ISLAND;
+    if !c.line.shared || (&*c.line.code, &*st.stop.code) != (line, code) {
+        return None;
+    }
+    let host = c.track.others.as_ref()?.courses().iter().find(|o| o.line.code == host && o.line.shared)?;
+    let there = host.stations.iter().find(|s| s.stop.code == stop)?;
+    let p = c.frame(st.d);
+    let d = settle(host, there.d, p.x, p.z);
+    let q = host.frame(d);
+    let way = js::sign(p.dx * q.dx + p.dz * q.dz);
+    Some((own.across(host.clone(), way, st.d, d), there.clone()))
+}
+/// Whether another line has the far face of the island here, seen from the line of the model.
+pub fn hosts_island(c: &Course, st: &Platform) -> bool {
+    c.line.shared && (&*c.line.code, &*st.stop.code) == (ISLAND[2], ISLAND[3])
+}
+/// That face on the course of the model.
+pub fn far_face(c: &Course, st: &Platform) -> Option<Face> {
+    if !hosts_island(c, st) {
+        return None;
+    }
+    let guest = c.track.others.as_ref()?.courses().iter().find(|o| o.line.code == ISLAND[0])?;
+    let at = guest.stations.iter().find(|s| s.stop.code == ISLAND[1])?;
+    let p = guest.place(at.d, at.side * at.edge * guest.layout_sign(at.d), 0.);
+    Some(Face { x: cross_section(c, p.x, p.z, st.d).1, s: -st.side })
+}
 
 /// The lane a train runs on at a station. Trains bound for the Eungam loop
 /// follow one as far as Eungam.
@@ -52,6 +86,10 @@ fn on_lane(c: &Course, down: &Platform, up: &Platform) -> Option<bool> {
         // One road at one platform, as at Jangam and Sinnae.
         return (shared_route(c, d, 0.) && down.side == -up.side).then_some(false);
     }
+    // Two islands and three roads, of which the other two lie on one side of this one.
+    if between_islands(down) {
+        return Some(false);
+    }
     // The island beside a third road is modelled by the train that stops there.
     if lone_road(up) == Some(1) {
         return Some(true);
@@ -79,6 +117,9 @@ impl Stand {
         let back = self.home.course.track.lane.is_some();
         let on_reference = if back { self.turned()? } else { self.clone() };
         let Self { home: own, st, aside, .. } = on_reference;
+        if let Some((home, st)) = over_the_island(&own, &st) {
+            return Some(Self { home, st, aside: true, guest: true });
+        }
         let (home, road) = own.on_trunk(st.d)?;
         // Its trains have platforms of their own beside those of the trunk.
         if apart(&own.course, &own.course.line.code, &home.course.line.code, &st.stop.name) {
@@ -90,12 +131,17 @@ impl Stand {
         let there = named.min_by(|a, b| js::abs(a.d - d).total_cmp(&js::abs(b.d - d)))?.clone();
         // The model has the platforms at every road, whichever the train is on.
         // A train that only passes has no platform of its own beside it.
-        let passes = st.siding.as_deref() == Some("bypass");
+        // 서울 급행의 본선에는 대방과 신길의 승강장이 없지만, 옆 선로와 함께 역도 줄기의 것을 짓는다. 줄기는 그
+        // 구간의 노반을 역 모형에 맡기므로, 역이 빠지면 네 선로가 허공에 뜬다.
+        let passes = st.siding.as_deref() == Some("bypass") || st.absent;
         let beside = if road == 0. { alike_down(&there, &st) } else { there.siding.is_some() || passes };
         // The trains back may have another road there than those of the trunk.
         let third = back && road == 0. && lone_road(&there) == Some(2) && there.siding != st.siding;
+        // An express back that goes past Mangu, where only its own way has a loop.
+        let past = back && road == 0. && self.st.siding.as_deref() == Some("bypass");
         let same = beside || WHOLE.contains(&&*st.stop.code);
-        (same && !st.absent && !there.absent).then_some(Self { home, st: there, aside: aside || road != 0. || third, guest: true })
+        let aside = aside || road != 0. || third || past || st.absent;
+        ((same || st.absent) && !there.absent).then_some(Self { home, st: there, aside, guest: true })
     }
     /// Whether the model is on the lane of the pair this course belongs to.
     fn on_lane(&self) -> Option<bool> {
@@ -136,6 +182,10 @@ pub fn drawn_reach(c: &Course, st: &Platform, side: f64) -> f64 {
     let turned = c.track.lane.is_some();
     // Both ways share the ends, measured from the station on the course they share.
     let measure = |at: &Platform| {
+        // 열차의 선로 옆에는 승강장이 없다.
+        if at.absent {
+            return [-1., 1.].map(|side| platform_reach(map, at, side));
+        }
         let Stand { home, st: there, .. } = Stand::of(map, at);
         let [a, z] = [-1., 1.].map(|side| platform_end(&home.course, &there, side));
         let [a, z] = home.back(a, z);
@@ -161,7 +211,7 @@ impl Stand {
         let loops = [&self.st, st].iter().any(|s| s.siding.as_deref() == Some("flank"));
         // The loops outside the platforms of Gunpo.
         let loops = loops || crate::seoul::map::l1::on_loops(train, st.d);
-        self.aside && (loops || st.siding.as_deref() == Some("bypass") || train.line.code == "Ke")
+        self.aside && (loops || st.absent || st.siding.as_deref() == Some("bypass") || train.line.code == "Ke")
     }
     /// The trains of other lines that call at these platforms, both ways.
     pub fn guests(&self) -> Vec<(Arc<Course>, Platform)> {
@@ -244,6 +294,62 @@ pub fn facing(c: &Arc<Course>, st: &Platform) -> Option<(Arc<Course>, Platform)>
     Some((home.course, st))
 }
 
+/// The furniture of these stations of Line 2 is counted from one end of the platforms, so it
+/// stands at one place only where both directions are shown the same model.
+#[test]
+fn line_two_shows_one_model_both_ways() {
+    // 방향마다 제 선형으로 달리는 동안에는 모형도 방향마다 하나다.
+    if !crate::seoul::map::on("K2") {
+        return println!("2호선은 아직 한 지도로 옮기지 않음");
+    }
+    use crate::seoul::network::{Database, departure, seoul_network};
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let line = seoul_network(&db).iter().find(|line| &*line.code == "K2").expect("no Line 2").clone();
+    let courses = [1., -1.].map(|dir| {
+        let (plan, tracks) = departure(&db, "K2", 0, dir, None, None);
+        Arc::new(Course::new(&plan.line, dir, &tracks))
+    });
+    let mut wrong = vec![];
+    for code in ["210", "212", "213", "214", "215", "231", "232", "233"] {
+        let models = courses.each_ref().map(|c| {
+            let st = c.stations.iter().find(|s| &*s.stop.code == code).unwrap_or_else(|| panic!("{}: no {code}", line.code));
+            let home = Stand::of(c, st);
+            (home.home.course.dir, home.st.stop.code.to_string(), home.home.course.frame(home.st.d))
+        });
+        let [(down, _, p), (up, _, q)] = &models;
+        if down != up || (p.x - q.x).hypot(p.z - q.z) > 0.5 {
+            wrong.push(format!("{code}: {down} {up} {:.2} m", (p.x - q.x).hypot(p.z - q.z)));
+        }
+    }
+    assert!(wrong.is_empty(), "두 방향이 다른 모형을 보는 역 {wrong:#?}");
+}
+
+/// The room at Sindorim is measured at the stop itself. There the outer roads must be as far
+/// away as a step before and after, and the loop must lay the road of the branch.
+#[test]
+fn outer_roads_of_sindorim_hold_at_the_stop() {
+    use crate::scene::way::{laid, siding_at};
+    use crate::seoul::network::{Database, departure, seoul_network};
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    for key in ["K2", "K2D"] {
+        if !crate::seoul::map::on(key) {
+            println!("{key}: 아직 한 지도로 옮기지 않음");
+            continue;
+        }
+        let line = seoul_network(&db).iter().find(|line| &*line.code == key).expect("no such line").clone();
+        for dir in [1., -1.] {
+            let start = if dir > 0. || key == "K2" { 0 } else { line.stops.len() - 1 };
+            let (plan, tracks) = departure(&db, key, start, dir, None, None);
+            // 상행의 장면도 하행의 기준 선형에서 짓는다.
+            let c = std::sync::Arc::new(Course::new(&plan.line, dir, &tracks)).map();
+            let d = c.stations.iter().find(|s| &*s.stop.code == "234").expect("no Sindorim").d;
+            let near = [-1., 0., 1.].map(|by| siding_at(&c, d + by));
+            assert!(near.iter().all(|x| (x - near[0]).abs() < 0.02 && x.abs() > 4.), "{key} {dir}: {near:?}");
+            assert!([-10., 0., 10.].iter().all(|by| laid(&c, d + by)), "{key} {dir}: 2호선이 3번 선로를 놓지 않음");
+        }
+    }
+}
+
 /// Trains of one length that run the same way along one platform edge stop
 /// with their heads at one spot. A sign for each, a little apart, would hide
 /// the lit indicator behind one that is out.
@@ -292,6 +398,7 @@ fn trains_of_one_platform_share_a_stop_sign() {
         }
     }
     println!("{pairs} pairs");
+    assert!(pairs > 0, "no two trains at one edge");
     assert!(wrong.is_empty(), "{} of {pairs}: {wrong:#?}", wrong.len());
 }
 
@@ -370,4 +477,68 @@ fn every_stop_indicator_lights_up() {
     println!("{} indicators, {} dark: {dark:#?}", seen.load(Ordering::Relaxed), dark.len());
     assert!(seen.load(Ordering::Relaxed) > 0);
     assert!(dark.is_empty());
+}
+
+/// The island of platforms 1 and 2 at Cheongnyangni is one model, and the trains of both
+/// lines find their own edge of it along its whole length.
+#[test]
+fn two_lines_stand_at_one_island_of_cheongnyangni() {
+    use crate::seoul::network::{Database, departure};
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let course = |key: &str, dir: f64| {
+        let start = if dir > 0. { 0 } else { db.route(key).stops.len() - 1 };
+        let (plan, tracks) = departure(&db, key, start, dir, None, None);
+        Arc::new(Course::new(&plan.line, dir, &tracks))
+    };
+    let stop = |c: &Course| c.stations.iter().find(|s| s.stop.name == "청량리").unwrap().clone();
+    let host = course("Kf", 1.);
+    let st = stop(&host);
+    let far = far_face(&host, &st).expect("no face for the other line");
+    println!("Kf edge {:.2}, far face {far:?}", st.side * st.edge);
+    assert!((js::abs(far.x) - st.edge - st.width.unwrap()).abs() < 0.3, "the island is {:.2} m wide", js::abs(far.x) - st.edge);
+    for dir in [1., -1.] {
+        let c = course("Kd", dir);
+        let at = stop(&c);
+        let stand = on_map(&c, &at).expect("a model of its own");
+        assert_eq!((&*stand.home.course.line.code, stand.home.course.dir, stand.home.mirrored()), ("Kf", 1., dir > 0.));
+        let face = stand.face(&c, &at);
+        println!("Kd {dir:+}: stops at {:+.1} m of the other, {face:?}", stand.home.reference(at.d) - stand.st.d);
+        assert_eq!(face.s, far.s);
+        for u in js::through(-c.half_train, c.half_train, 10.) {
+            let p = c.place(at.d + u, at.side * at.edge * c.layout_sign(at.d), 0.);
+            let x = cross_section(&stand.home.course, p.x, p.z, stand.st.d).1;
+            assert!(js::abs(x - far.x) < 0.05, "Kd {dir:+} {u:+.0} m: {x:.2}, not {:.2}", far.x);
+        }
+        let [own, other] = [&c, &host].map(|c| guests(c, &stop(c)).iter().filter(|(c, _)| c.line.code == "Kd").count());
+        assert_eq!([own, other], [2, 2]);
+    }
+}
+
+/// 줄기가 역 모형에 노반을 맡기는 구간마다 그 장면에 역이 있어야 한다. 서울 급행의 장면에서 대방과 신길이 빠져
+/// 네 선로가 받침 없이 떠 있었다.
+#[test]
+fn every_station_of_the_trunk_stands_beside_the_expresses() {
+    use crate::seoul::network::{Database, departure};
+    use crate::seoul::service::{Booking, read_runs, runs_file};
+    if !crate::seoul::map::on("K1S") {
+        return println!("1호선은 아직 한 지도로 옮기지 않음");
+    }
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let runs = read_runs(&crate::seoul::city::read(&format!("data/{}", runs_file("K1S", 0.))).unwrap(), "K1S").unwrap();
+    let mut wrong = vec![];
+    for dir in [1., -1.] {
+        let run = runs.iter().find(|r| r.key == "K1S" && r.type_ == "서울 급행" && r.dir == dir).expect("서울 급행이 없음");
+        let booking = Booking { run: run.clone(), day: 0., at: 0, runs: runs.clone() };
+        let (plan, tracks) = departure(&db, "K1S", run.calls[0].station as usize, dir, Some(&booking), None);
+        let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+        let passed: Vec<_> = c.stations.iter().filter(|st| st.absent).collect();
+        assert!(passed.iter().any(|st| &*st.stop.name == "대방"), "{dir}: 대방에 승강장이 있음");
+        for st in passed {
+            let built = on_map(&c, st).is_some_and(|stand| !stand.st.absent && stand.passes(&c, st) && stand.home.course.line.code == "K1");
+            if !built {
+                wrong.push(format!("{dir} {}", st.stop.name));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "역이 빠진 장면 {wrong:#?}");
 }

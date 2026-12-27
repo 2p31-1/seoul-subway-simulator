@@ -4,6 +4,7 @@ use super::korean_signs::station_font;
 use crate::canvas::{css, hex, rgba, Align, Baseline, Font, Gradient, Ink, Pen};
 use crate::course::{Course, Platform};
 use crate::js;
+use crate::material::WEB_LOOK;
 use crate::lines::{Dir, Line, Stop};
 use crate::operators::{self, Operator, Slot};
 use crate::train::passenger_art::{campaign, rect};
@@ -137,6 +138,9 @@ pub fn board_style(line: &str, station: &str, korail: bool, outside: bool) -> &'
     }
     if line == "Ka" {
         return "incheon";
+    }
+    if !WEB_LOOK && line == "Kk" {
+        return "ever";
     }
     return "regional";
 }
@@ -924,6 +928,23 @@ impl PlatformScreen {
     fn regional(&self, p: &Pen, d: &BoardDisplay) {
         let st = &self.st;
         let en = d.page % 2. == 1.;
+        if !WEB_LOOK && self.line.code.starts_with("Ko") {
+            // Blue head with the way of the trains, then the end of this one (121, 416, 7362).
+            rect(p, 0., 0., 640., 360., hex(0x0c1838), 0.);
+            rect(p, 0., 0., 640., 62., hex(0x1f7fd0), 0.);
+            text(p, "GTX-A", 66., 35., 30., WHITE, 104.);
+            text(p, &d.now, 574., 34., 30., WHITE, 112.);
+            let last = d.dest.strip_suffix('행').filter(|_| !en);
+            text(p, &last.map_or_else(|| d.dest.clone(), |to| format!("{to}방면안내")), 320., 34., 36., WHITE, 370.);
+            if let Some(to) = last {
+                text(p, "이번열차 :", 190., 122., 46., YELLOW, 240.);
+                text(p, &format!("{to} 행"), 446., 122., 46., WHITE, 260.);
+            } else {
+                text(p, &d.dest, 320., 122., 48., WHITE, 560.);
+            }
+            text(p, &d.status, 320., 200., 46., WHITE, 570.);
+            return;
+        }
         rect(p, 0., 0., 640., 62., self.ink, 0.);
         text(p, &st.stop.code, 73., 35., 32., WHITE, 107.);
         text(p, if en { &st.stop.en } else { &st.stop.name }, 312., 34., 39., WHITE, 332.);
@@ -934,6 +955,23 @@ impl PlatformScreen {
         }
         text(p, &d.dest, 375., 117., 58., YELLOW, 436.);
         text(p, &d.status, 318., 198., 49., WHITE, 570.);
+    }
+    /// Two rows of green and red dots without a picture (31347, 18833).
+    fn ever(&self, p: &Pen, d: &BoardDisplay) {
+        rect(p, 0., 0., 1280., 360., hex(0x17191b), 0.);
+        if !d.here && !d.arriving && (d.marker.is_none() || d.minutes > 3.) {
+            // Between trains (18833, 18842, 18845).
+            let green = hex(0x9bd32a);
+            text(p, "Trains arrive every", 640., 110., 120., green, 1160.);
+            text(p, "6", 135., 255., 120., hex(0xe8324a), 100.);
+            text(p, "minutes.", 410., 255., 120., green, 600.);
+            return;
+        }
+        let en = d.page % 2. == 1.;
+        text(p, if en { "This train" } else { "이번열차" }, 330., 110., 130., hex(0x9bd32a), 560.);
+        // The name alone (31347).
+        let dest = d.dest.strip_suffix("행").or_else(|| d.dest.strip_prefix("For ")).unwrap_or(&d.dest);
+        text(p, dest, 700., 255., 130., hex(0xe8324a), 1080.);
     }
     // Line 1, Sinseol-dong (0apTCWFVgrY). The 10 → 1 panel uses the
     // game's occupied-seat model, shared with the passengers and Line 9.
@@ -1072,6 +1110,8 @@ impl PlatformScreen {
             self.korail(p, d);
         } else if kind == "nine" {
             self.nine(p, d);
+        } else if kind == "ever" {
+            self.ever(p, d);
         } else if self.single {
             // The texture atlas uses the same 1280 pixels as the twin sets.
             // The housing and visible screen are half as wide in the world.
@@ -1079,6 +1119,7 @@ impl PlatformScreen {
             match kind {
                 "panel" => self.panel(p, d),
                 "metro" => self.metro(p, d),
+                "regional" => self.regional(p, d),
                 _ => self.smrt(p, d),
             }
             self.location(p, d);

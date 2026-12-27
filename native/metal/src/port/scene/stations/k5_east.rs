@@ -69,7 +69,7 @@ fn stools(b: &Batch, [d, x, f]: [f64; 3]) {
 }
 /// Three cubes of polished black stone against the wall (29715, 34938). In 2018
 /// steel benches stood there (28371).
-fn cubes(b: &Batch, [d, x, f]: [f64; 3]) {
+pub(super) fn cubes(b: &Batch, [d, x, f]: [f64; 3]) {
     for i in js::range(0., 3.) {
         let at = d + (i - 1.) * 0.52;
         b.box_(Mat::STEEL, at, x, f + 0.2, 0.45, 0.4, 0.45, 0x1d1e20);

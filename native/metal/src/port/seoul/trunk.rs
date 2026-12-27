@@ -116,6 +116,10 @@ impl On {
     pub fn one_stop(&self) -> bool {
         self.one_stop
     }
+    /// 줄기를 따르는 첫 거리.
+    pub fn start(&self) -> f64 {
+        self.from
+    }
     /// 줄기를 따르는 마지막 거리.
     pub fn end(&self) -> f64 {
         self.to
@@ -216,7 +220,8 @@ pub fn trunk_roads(c: &Course, d: f64) -> Option<(&Arc<Course>, f64, [f64; 2])> 
 pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };
     let [down, up] = on.roads(d);
-    let gap = if down == 0. { up * on.turn(c, d) } else { on.across(c, d, |at| on.roads_at(at)[1]) };
+    // 두 방향이 한 선로로 달리면 줄기에서 멀어지는 동안에도 사이가 없다.
+    let gap = if down == up { 0. } else if down == 0. { up * on.turn(c, d) } else { on.across(c, d, |at| on.roads_at(at)[1]) };
     if w == 1. {
         return gap;
     }
@@ -240,6 +245,14 @@ fn past_toes(c: &Course, d: f64) -> bool {
 /// 옆 선로를 달리는 열차에게는 줄기의 선로가 대피선 자리에 있다.
 pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };
+    // 줄기를 떠나며 바로 제 굴에 드는 선로 옆에는 줄기의 선로가 없다.
+    if w < 1. && crate::seoul::map::own_bores(c, d) {
+        return own();
+    }
+    // 서울역에서 오는 급행이 줄기에 닿기 전에는 1호선의 두 선로가 옆 노선의 선로로 따로 놓인다.
+    if w < 1. && d < on.from && crate::seoul::map::l1::from_seoul(c) {
+        return own();
+    }
     let [x, up] = on.roads(d);
     let (trunk, at) = (&on.course, on.at(d));
     // 줄기를 떠나 자기 분기기까지 지나면, 줄기의 본선은 이 노선의 대피선이 아니라 옆 노선의 선로다.
@@ -268,7 +281,13 @@ pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
 /// 옆 선로를 달리는 열차에서 줄기의 반대 선로까지. 줄기의 선로를 달리면 None.
 /// `own`은 줄기가 없을 때 반대 방향의 대피선이고, 자기 대피선이 있는 역에서 쓴다.
 pub fn trunk_far(c: &Course, d: f64, own: impl Fn() -> f64) -> Option<f64> {
-    let (on, _) = on(c, d).filter(|(on, w)| *w == 1. && on.roads(d)[0] != 0.)?;
+    // 하행은 줄기의 선로 그대로이고 상행만 옆 선로를 달리는 역(망우)도 있다.
+    let aside = |on: &On| {
+        let [down, up] = on.roads(d);
+        let own = on.row.on == on.row.key && crate::seoul::map::uneven(&c.line);
+        down != 0. || own && js::abs(up - gap_at(&on.course, on.at(d))) > 1e-6
+    };
+    let (on, _) = on(c, d).filter(|(on, w)| *w == 1. && aside(on))?;
     let trunk = on.across(c, d, |at| gap_at(&on.course, at));
     Some(on.looped(c, d, trunk, own))
 }
@@ -317,6 +336,11 @@ impl Home {
         let c = &self.course;
         let other = c.track.lane.as_ref().map(|lane| &lane.course).or(c.track.facing.as_ref().map(|f| &f.0))?;
         Some(Self { course: other.clone(), sign: -self.sign, shift: c.length - self.shift })
+    }
+    /// 나란히 선 다른 노선의 선형으로. 지금 선형의 거리 `at`이 거기서는 `there`이고, `sign`은 두
+    /// 노선이 같은 쪽으로 달리는가다. 그 둘레에서만 맞는다.
+    pub fn across(&self, course: Arc<Course>, sign: f64, at: f64, there: f64) -> Self {
+        Self { course, sign: sign * self.sign, shift: sign * (self.shift - at) + there }
     }
     /// 이 자리에서 따르는 줄기와, 거기서 본 열차의 선로의 좌우 거리. 0이면 줄기의 선로
     /// 그대로다. `at`은 `course`의 거리다.

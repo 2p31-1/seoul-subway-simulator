@@ -183,10 +183,17 @@ pub fn paving(s: &Shed, bands: f64, color: u32) {
                 door_studs(b, d, &|u| edge - side * u, f, false, 0xffffff);
             }
         }
-        // Unseo has a guide strip along the doors (photos 412 and 46909).
-        if s.st.stop.code == "A08" {
+        // Unseo and Geomam have a guide strip along the doors (photos 412,
+        // 46909 and 974). At Geomam it runs just behind the studs; the
+        // distance is an estimate from the picture.
+        let strip = match &*s.st.stop.code {
+            "A07" => Some(1.2),
+            "A08" => Some(1.95),
+            _ => None,
+        };
+        if let Some(off) = strip {
             for side in [-1., 1.].into_iter().filter(|side| fence != *side) {
-                let x = (if side < 0. { left } else { right }) - side * 1.95;
+                let x = (if side < 0. { left } else { right }) - side * off;
                 b.sweep(Mat::OCHRE_RIBS, a, z, &[P(x - 0.15, f + 0.012), P(x + 0.15, f + 0.012)], 0xffffff, 0.3, 3.2);
             }
         }

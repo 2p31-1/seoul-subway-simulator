@@ -105,8 +105,15 @@ pub struct Journey {
     /// Number and kind of the train of the timetable.
     #[serde(default)]
     pub train: Option<String>,
+    /// "내선순환" or "응암순환", of a train that goes on after the last call.
+    #[serde(default)]
+    pub round: Option<String>,
 }
 impl Journey {
+    /// Where the train goes, as passengers say it.
+    pub fn bound(&self) -> String {
+        self.round.clone().unwrap_or_else(|| format!("{}행", self.stations[self.last()].name))
+    }
     pub fn last(&self) -> usize {
         self.calls.last().copied().unwrap_or(0)
     }
@@ -426,6 +433,9 @@ pub struct Scene {
     pub car: u32,
     pub seated: bool,
     pub glide: Glide,
+    /// The speed to fly at which was chosen, in km/h.
+    #[serde(default)]
+    pub pace: f64,
     /// Speed-up of time: 1, 2 or 4.
     pub rate: u32,
     pub muted: bool,
@@ -444,6 +454,9 @@ pub struct Scene {
     pub hidden: bool,
     /// Show the result of the last stop.
     pub score: bool,
+    /// A passenger can go straight to another station.
+    #[serde(default)]
+    pub moves: bool,
     /// Other routes which start from this station.
     pub branches: Vec<String>,
     /// What the station says, while it has no voice. One line per language.

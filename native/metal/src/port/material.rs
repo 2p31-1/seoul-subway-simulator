@@ -41,6 +41,8 @@ impl Mat {
     pub const SCREEN_GLASS: Self = if WEB_LOOK { mat("glass") } else { mat("screen-glass") };
     /// What somebody on a lit platform sees of the same panes in front of a dark track.
     pub const DARK_GLASS: Self = mat("dark-glass");
+    /// The other side of a dark pane, seen from the track.
+    pub const TRACK_GLASS: Self = mat("track-glass");
     /// Enamelled lintel over the screen doors, `base` on the web.
     pub const DOOR_HEAD: Self = if WEB_LOOK { mat("base") } else { mat("door-head") };
     pub const LIGHT: Self = mat("light");
@@ -57,6 +59,8 @@ impl Mat {
     /// railway and the Goldline, where blue is about half of red.
     pub const OCHRE_BUMPS: Self = if WEB_LOOK { mat("bumps") } else { mat("bumps-ochre") };
     pub const OCHRE_RIBS: Self = if WEB_LOOK { mat("ribs") } else { mat("ribs-ochre") };
+    /// Ribbed slabs of pale stone in the older halls.
+    pub const STONE_RIBS: Self = if WEB_LOOK { mat("ribs") } else { mat("ribs-stone") };
     pub const CEMENT: Self = mat("cement");
     pub const LINER: Self = mat("liner");
     pub const BED: Self = mat("bed");

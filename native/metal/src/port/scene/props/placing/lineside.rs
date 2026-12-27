@@ -8,7 +8,7 @@ use super::track::cut_wall;
 use super::*;
 use crate::course::Course;
 use crate::geom::Matrix4;
-use crate::scene::catenary::{ORIGIN, SPAN};
+use crate::scene::catenary::from_mast;
 use crate::scene::lane_station::drawn_reach;
 use crate::scene::rail_ground::rail_decks;
 use crate::scene::rail_signals::places::rails;
@@ -157,7 +157,7 @@ pub(crate) fn grass_in_cases(c: &Course, d: f64, x: f64, width: f64) -> bool {
 fn roomy(c: &Course, d: f64, side: f64, x: f64) -> bool {
     let [long, deep] = HALF;
     let st = c.nearest(d);
-    let mast = js::abs(d - ORIGIN - js::round((d - ORIGIN) / SPAN) * SPAN);
+    let mast = from_mast(c, d);
     // A board stands up to 4.2 m from where it counts.
     let post = WaysidePlan::of(c).sites_in(d - 8., d + 8.).iter().any(|s| {
         let at = match s {
@@ -589,7 +589,7 @@ mod tests {
     /// Highest point of the gravel and the grass that are drawn at a place, up to `top`.
     fn bank_below(models: &[Model], [x, z]: [f64; 2], top: f64) -> f64 {
         let mut y = f64::NEG_INFINITY;
-        for draw in models.iter().flat_map(|m| &m.draws).filter(|d| d.instances.is_empty() && [Mat::STONE, mat("rail-bank")].contains(&d.material)) {
+        for draw in models.iter().flat_map(|m| &m.draws).filter(|d| d.instances.is_empty() && [Mat::STONE, mat("rail-shoulder"), mat("rail-bank")].contains(&d.material)) {
             let Shape::Standard(shape) = &draw.shape else { continue };
             for corners in shape.indices.chunks_exact(3) {
                 let [p, q, r] = [0, 1, 2].map(|i| shape.vertices[corners[i] as usize].position.map(f64::from));

@@ -1,7 +1,7 @@
 //! 병점 남쪽에서 서동탄 상행이 경부선 밑을 지나는 자리.
 //!
 //! OSM에서 상행은 병점의 서울 방면 승강장 바깥에서 갈라져(476268644) 역 중심의 남쪽
-//! 594~714 m를 굴로 지나고(476268643, layer -1), 경부선의 동쪽으로 나와 하행 옆에 붙는다
+//! 561.5~681.5 m를 굴로 지나고(476268643, layer -1), 경부선의 동쪽으로 나와 하행 옆에 붙는다
 //! (625380187). 레일의 깊이와 옹벽, 굴의 모양은 추정이다. 서동탄행과 신창행의 장면이 모두
 //! 이 파일로 짓는다.
 use super::ballast::ballast;
@@ -96,7 +96,7 @@ impl<'a> Hollow<'a> {
         if !c.line.shared || !matches!(&*c.line.code, "K1S" | "K1D") {
             return None;
         }
-        let earth = key == Mat::STONE || key == super::rail_ground::RAIL_BANK;
+        let earth = [Mat::STONE, super::ballast::SHOULDER, super::rail_ground::RAIL_BANK].contains(&key);
         if !earth && key != Mat::CEMENT && key != super::ballast::BALLAST {
             return None;
         }

@@ -290,6 +290,15 @@ pub fn platform(b: &Batch, id: &str, [centre, x]: [f64; 2], s: f64, f: f64) {
         b.box_(Mat::RUBBER, d, at, f + 0.983, 0.3, 0.008, 0.3, 0x24282b);
         b.box_(Mat::PAINT, d, x + s * 0.484, f + 0.56, 0.006, 0.4, 0.34, tint(0xb9bab7, 1.3));
         b.face(Mat::SHADOW, d, at, f + 0.026, 0.8, 0.8, 0., WHITE, -HALF);
+        // The red extinguisher on wheels between the bin and the board (20534).
+        let d = d - 0.52;
+        b.pole(Mat::RED, d, at, f + 0.45, 0.13, 0.7, 0x9c2020);
+        b.pole(Mat::STEEL, d, at, f + 0.83, 0.045, 0.08, 0x474949);
+        b.box_(Mat::PAINT, d, at, f + 0.98, 0.03, 0.03, 0.3, 0x9c2020);
+        for o in [-0.15, 0.15] {
+            b.box_(Mat::PAINT, d + o, at, f + 0.55, 0.03, 0.86, 0.02, 0x9c2020);
+        }
+        b.box_(Mat::RUBBER, d, at + s * 0.1, f + 0.11, 0.05, 0.22, 0.32, 0x232425);
     }
 }
 /// Heads of the notices, ours.

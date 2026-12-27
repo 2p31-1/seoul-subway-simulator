@@ -4,7 +4,7 @@
 use super::gyeonggang_fronts::Plot;
 use super::platform_furniture::litter_basket;
 use crate::canvas::{Pen, canvas_map, hex};
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
 use crate::lines::Stop;
@@ -13,6 +13,7 @@ use crate::scene::geometry::Batch;
 use crate::scene::korean_signs::station_reading;
 use crate::scene::props::korail_sites::text;
 use crate::scene::signs::Signs;
+use crate::scene::turnout::platform_reach;
 use crate::scene::way::gap_at;
 use std::sync::{Arc, LazyLock};
 
@@ -23,10 +24,114 @@ const LEMON: u32 = 0xe9e73a;
 fn here(line: &str) -> bool {
     !WEB_LOOK && line == "Kh"
 }
+/// Middles of the cars past the trains of four, at Pangyo, Seongnam and Chowol.
+/// The screens have doors there (6905, 6908, 40558; at Pangyo KTX-Eum boards at
+/// them, 36305 and 4861). One car at each end is an estimate.
+pub fn idle_cars(c: &Course, st: &Platform) -> Vec<f64> {
+    if !here(&c.line.code) || !matches!(&*st.stop.code, "K409" | "K410" | "K414") {
+        return vec![];
+    }
+    let length = c.line.train.length;
+    let room = |way: &f64| platform_reach(c, st, *way) >= c.half_train + length;
+    [-1., 1.].into_iter().filter(room).map(|way| st.d + way * (c.half_train + length / 2.)).collect()
+}
 /// The station whose stopping place is nearest to `d`.
 fn stop_at(b: &Batch, d: f64) -> Option<&Stop> {
     let stations = b.course.stations.iter();
     stations.min_by(|p, q| js::abs(p.d - d).total_cmp(&js::abs(q.d - d))).map(|st| &st.stop)
+}
+
+/// One of the two bands: chevrons on the leaf towards the train, stripes on the
+/// other one, both at the outer edge. `left` is where the train is for the
+/// reader.
+fn notice(p: &Pen, ground: u32, left: bool, ahead: bool, [ko, en]: [&str; 2]) {
+    p.set_fill_style(hex(ground));
+    p.fill_rect(0., 0., 840., 170.);
+    p.set_fill_style(hex(WHITE));
+    // Room for the marks, which are on the left of one leaf in either case.
+    let x = match (ahead, left) {
+        (true, true) => 480.,
+        (true, false) => 360.,
+        (false, true) => 400.,
+        (false, false) => 440.,
+    };
+    text(p, ko, x, 66., 640., 58., 700);
+    text(p, en, x, 130., 600., 36., 500);
+    p.set_stroke_style(hex(WHITE));
+    p.set_line_width(20.);
+    for i in 0..3 {
+        if ahead {
+            let at = 30. + 40. * f64::from(i);
+            let (tip, tail) = if left { (at, at + 36.) } else { (840. - at, 804. - at) };
+            line(p, &[[tail, 28.], [tip, 85.], [tail, 142.]]);
+        } else {
+            let at = 750. + 34. * f64::from(i);
+            let x = if left { at } else { 840. - at };
+            line(p, &[[x, 20.], [x, 150.]]);
+        }
+    }
+}
+/// Bands across the glass of the leaves past the trains: orange at Seongnam
+/// (6905, 6908), red at Chowol (40558). `doors` are those of one idle car.
+/// Pangyo had them before KTX-Eum came (660, still numbered K410) and has none
+/// at the bays of its cars (36305). The height and size are estimates against
+/// the leaf, and so is the English of Chowol.
+#[allow(clippy::too_many_arguments)]
+pub fn notices(b: &Batch, st: &Platform, doors: &[f64], edge: f64, s: f64, f: f64, width: f64) {
+    if !here(&b.course.line.code) || !matches!(&*st.stop.code, "K410" | "K414") {
+        return;
+    }
+    let (ground, en) = if &*st.stop.code == "K414" {
+        (0xb8453c, ["Please, move forward", "The train does not stop at this location"])
+    } else {
+        (0xd9602e, ["Please move forward", "Trains do not stop at this spot"])
+    };
+    let ko = ["앞쪽으로 이동하여 주시기 바랍니다", "이곳은 열차가 정차하지 않습니다"];
+    for &d in doors {
+        let train = js::sign(st.d - d);
+        // Whether the train is to the left of somebody facing the screens.
+        let left = train * s * b.layout_sign(d) < 0.;
+        for (leaf, ahead) in [(train, true), (-train, false)] {
+            let id = format!("Gyeonggang idle door {ground} {left} {ahead}");
+            let key = mat(&id);
+            if !b.kit.has(key) {
+                let words = usize::from(!ahead);
+                let map = canvas_map(840., 170., |p, _, _| notice(p, ground, left, ahead, [ko[words], en[words]]));
+                b.kit.sign(&id, &Arc::new(map), 0.92);
+            }
+            b.face(key, d + leaf * width * 0.25, edge + s * 0.255, f + 1.98, 0.84, 0.17, s * js::PI / 2., 0xffffff, 0.);
+        }
+    }
+}
+
+/// Seongnam: yellow warnings low on both sliding leaves of the doorways where
+/// the train of four stops (6902, 6903, 6906), none on those past it (6908).
+/// The words are those of the same sticker at Pangyo (18829), where they can be
+/// read. The size and height are estimates.
+pub fn foot_label(leaf: &Batch, st: &Platform, door: f64, mid: f64, px: f64, s: f64, f: f64) {
+    let c = &*leaf.course;
+    if !here(&c.line.code) || &*st.stop.code != "K410" || js::abs(door - st.d) > c.half_train {
+        return;
+    }
+    let id = "Gyeonggang Seongnam door warning";
+    let key = mat(id);
+    if !leaf.kit.has(key) {
+        let map = canvas_map(800., 200., |p, w, h| {
+            p.set_fill_style(hex(0xf2cf1d));
+            p.fill_rect(0., 0., w, h);
+            p.set_stroke_style(hex(INK));
+            p.set_line_width(12.);
+            line(p, &[[95., 40.], [160., 155.], [30., 155.], [95., 40.]]);
+            line(p, &[[95., 80.], [95., 122.]]);
+            p.set_fill_style(hex(0xb8231c));
+            text(p, "발 빠짐 주의", 480., 50., 560., 66., 700);
+            p.set_fill_style(hex(INK));
+            text(p, "열차와 타는 곳 사이가 넓습니다.", 480., 118., 580., 44., 600);
+            text(p, "Watch the gap between the train and platform.", 480., 168., 580., 30., 500);
+        });
+        leaf.kit.sign(id, &Arc::new(map), 0.92);
+    }
+    leaf.face(key, mid, px + s * 0.017, f + 0.32, 0.76, 0.19, s * js::PI / 2., 0xffffff, 0.);
 }
 
 /// The college under the name: Gonjiam (674, 7408, 34119, 19773, 46491),

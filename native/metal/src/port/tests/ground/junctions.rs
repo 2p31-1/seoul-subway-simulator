@@ -10,7 +10,6 @@ use seoul_port::geom::v3;
 use seoul_port::material::Surfaces;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::Cell;
-use seoul_port::scene::road_features::load_road_features;
 use seoul_port::scene::road_flow::RoadFlow;
 use seoul_port::scene::road_grade::Clear;
 use seoul_port::scene::road_traffic::{RoadTraffic, TrafficLane, lane_position};
@@ -18,7 +17,6 @@ use seoul_port::scene::seoul_facades::load_seoul_trees;
 use seoul_port::scene::seoul_land::SeoulLand;
 use seoul_port::scene::seoul_roads::{RoadTile, StreetSource};
 use seoul_port::scene::street_finish::{PAINTED, Streets};
-use seoul_port::seoul::city;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -71,6 +69,8 @@ impl Slabs {
 
 #[derive(Default)]
 struct Count {
+    /// 본 차선의 길이.
+    lanes: f64,
     paint: f64,
     stood: HashSet<[i64; 2]>,
     hidden: usize,
@@ -111,6 +111,7 @@ fn count(key: &str, spots: usize) -> Count {
                     if !(0.1..0.16).contains(&w) || l < 1. {
                         continue;
                     }
+                    out.lanes += l;
                     let steps = l.ceil();
                     let piece = l / steps;
                     for s in 0..steps as usize {
@@ -135,7 +136,7 @@ fn count(key: &str, spots: usize) -> Count {
             traffic.arrange(p.x, p.z, time, true, || lanes.clone(), step == 0, false);
             flow.update(&lanes, time, step == 0, &[]);
             let mut now = HashMap::new();
-            for m in traffic.pools[..16].iter().flat_map(|p| &p.list).chain(traffic.blinds().flat_map(|b| b.2)) {
+            for m in traffic.pools[..16].iter().chain(&traffic.pools[19..]).flat_map(|p| &p.list).chain(traffic.blinds().flat_map(|b| b.2)) {
                 out.drawn += 1;
                 let e = m.matrix().elements;
                 let place = [e[12], e[14]].map(|v| (v * 100.).round() as i64);
@@ -152,7 +153,7 @@ fn count(key: &str, spots: usize) -> Count {
                 let at = lane_position(v.lane, v.t);
                 v3(at.x - p.x, 0., at.z - p.z).length() <= 535.
             });
-            let drawn = traffic.pools[..16].iter().map(|p| p.list.len()).sum::<usize>() + traffic.blinds().map(|b| b.2.len()).sum::<usize>();
+            let drawn = traffic.pools[..16].iter().chain(&traffic.pools[19..]).map(|p| p.list.len()).sum::<usize>() + traffic.blinds().map(|b| b.2.len()).sum::<usize>();
             out.hidden += near.count().saturating_sub(drawn);
         }
     }
@@ -161,16 +162,18 @@ fn count(key: &str, spots: usize) -> Count {
 
 #[test]
 fn junctions_are_bare_and_kept_clear() {
-    load_road_features(&city::unzip("data/seoul-road-features.bin").unwrap()).unwrap();
+    super::road_features();
     let spots = std::env::var("SPOTS").map_or(2, |n| n.parse().unwrap());
     let keys = lines(&["K1", "K2", "K4", "Kc"]);
     let found: Vec<(String, Count)> = keys.into_par_iter().filter(|k| k != "K9X").map(|key| (key.clone(), count(&key, spots))).collect();
     let mut failed = vec![];
     for (key, c) in &found {
         let share = c.hidden as f64 / (c.drawn + c.hidden).max(1) as f64 * 100.;
-        println!("{key}: 교차로 안 차선 {:.0} m, 5초 넘게 선 차 {}, 겹쳐 빠진 차 {share:.2}%, 본 차 {}", c.paint, c.stood.len(), c.drawn / 270);
+        let (stood, cars) = (c.stood.len(), c.drawn / 270);
+        println!("{key}: 교차로 안 차선 {:.0} / {:.0} m, 5초 넘게 선 차 {stood}, 겹쳐 빠진 차 {share:.2}%, 본 차 {cars}", c.paint, c.lanes);
         c.spots.iter().for_each(|s| println!("  {s}"));
-        if c.paint > 0. || !c.stood.is_empty() || share > 1. {
+        // 본 차선이나 차가 없으면 비어 있다고 할 수 없다.
+        if c.lanes == 0. || c.drawn == 0 || c.paint > 0. || !c.stood.is_empty() || share > 1. {
             failed.push(key);
         }
     }

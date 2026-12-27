@@ -138,6 +138,23 @@ mod tests {
         let middle = out.iter().find(|p| (p[0] - 255.).abs() < 1.5).unwrap();
         assert!((12. * middle[1] - 12. * (290. - middle[0]) / 200.).abs() < 0.03);
     }
+    /// 원종은 두 방향 모두 안쪽 두 본선에 서서 왼쪽 문을 연다. 대피선은 섬의 바깥 면에 있고 자기 분기기에서 닫힌다.
+    #[test]
+    fn trains_of_wonjong_stop_between_its_two_islands() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = departure_of(&db, "Ki");
+        for dir in [1., -1.] {
+            let c = Course::new(&plan.line, dir, &tracks);
+            let s = c.stations.iter().find(|s| s.stop.code == "S14").unwrap();
+            assert_eq!((s.side, s.siding.as_deref()), (-1., Some("inner")));
+            assert!(gap_at(&c, s.d) < 6., "{}", gap_at(&c, s.d));
+            assert!((siding_at(&c, s.d) + 9.6).abs() < 0.05 && (far_siding_at(&c, s.d) - gap_at(&c, s.d) - 9.6).abs() < 0.05);
+            for side in [-1., 1.] {
+                assert!(siding_at(&c, turnout_end(&c, s, side)).abs() < 0.01);
+                assert!((far_siding_at(&c, far_turnout_end(&c, s, side)) - gap_at(&c, far_turnout_end(&c, s, side))).abs() < 0.01);
+            }
+        }
+    }
     /// 대피선은 승강장에서 멀어질수록 본선에 다가가고, 자기 분기기에서 꼭 본선에 닿는다.
     #[test]
     fn every_loop_closes_at_its_own_toe() {

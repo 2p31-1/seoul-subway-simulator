@@ -1,12 +1,15 @@
 //! `src/scene/rail-ground.ts`.
+use super::ballast::shoulder_stone;
 use super::daebang::{TROUGH, in_the_box, trough};
 use super::gyeongchun_spans::under_truss;
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
 use super::incheon2_track::slab_line;
 use super::stations::bridge_hall::under_hall_reach;
+use super::stations::line2_exits::in_guro_stair;
 use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
 use super::platform_access::{below_concourse, stair_holes};
 use super::stations::neighbour::{Neighbour, bush_beside, neighbour_roads};
+use crate::seoul::seongsu::{WestBay, west_bay};
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
 use super::oksu_bank::oksu_offset;
@@ -829,7 +832,8 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     let down_to = |d: f64, _: f64, y: f64| js::max(y, js::max(least(d), streets.least(d, shift(d) + side * 1.72)));
     let edge = Sweep { shift: Some(&shift), stretch: spread, height: Some(&down_to), ..Sweep::default() };
     let gravel = if green { &SHOULDER[..3] } else { &SHOULDER[..] };
-    b.sweep_with(Mat::STONE, a, z, &sided(side, gravel), 0x988b75, 2.15, step, edge);
+    let (stone, tone) = shoulder_stone(&b.kit, 0x988b75);
+    b.sweep_with(stone, a, z, &sided(side, gravel), tone, 2.15, step, edge);
     if green {
         let grass = [P3(3.06, -0.48, 0.9), P3(4.8, -1.64, 0.96), P(5.9, -3.32)];
         let edge = Sweep { shift: Some(&shift), lum: Some(&light), stretch: spread, height: Some(&down_to), ..Sweep::default() };
@@ -933,12 +937,13 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
     let c = &*b.course;
     let mid = (a + z) * 0.5;
     let centre = |d: f64| (left(d) + right(d)) * 0.5;
+    let (stone, tone) = shoulder_stone(&b.kit, 0x847e71);
     b.sweep_with(
-        Mat::STONE,
+        stone,
         a,
         z,
         &[P(-0.5, -0.56), P(0.5, -0.56)],
-        0x847e71,
+        tone,
         2.,
         2.5,
         Sweep { shift: Some(&centre), stretch: Some(&|d| right(d) - left(d) + 4.9), ..Sweep::default() },
@@ -1086,9 +1091,10 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
     for delta in &shifts {
         let s = d + delta;
         let (p, x, sign) = (c.frame(s), centre(s), c.layout_sign(s));
+        let stair = in_guro_stair(c, s);
         let available = |offset: f64| {
             let at = (x + offset) * sign;
-            clear(p.x - p.dz * at, p.z + p.dx * at) && !blocks(c, s, x + offset, 0.)
+            !stair && clear(p.x - p.dz * at, p.z + p.dx * at) && !blocks(c, s, x + offset, 0.)
         };
         if nominal.iter().all(|o| available(*o)) {
             return Some(PierSite { d: s, posts: nominal.to_vec() });
@@ -1105,6 +1111,9 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
     // the carriageway. Straddle it with a crosshead and roadside columns.
     for delta in &shifts {
         let s = d + delta;
+        if in_guro_stair(c, s) {
+            continue;
+        }
         let (p, x, sign) = (c.frame(s), centre(s), c.layout_sign(s));
         let mut posts = vec![];
         for side in [-1., 1.] {
@@ -1186,7 +1195,7 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         );
     };
     // Steps down to a ticket hall pass through the slab as well.
-    let steps = platform.filter(|_| !suspended).map(|p| (p.d, stair_holes(c, p, right(p.d) - left(p.d)))).filter(|(_, holes)| !holes.is_empty());
+    let steps = platform.filter(|_| !suspended).map(|p| (platform_access(c, p), stair_holes(c, p, right(p.d) - left(p.d)))).filter(|(_, holes)| !holes.is_empty());
     if let Some((at, holes)) = &steps {
         let lo = js::min(z, js::max(a, at - 7.));
         let hi = js::max(a, js::min(z, at + 7.));
@@ -1241,6 +1250,10 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
     }
     let pitch = if js::truthy(length) { length / js::max(1., js::round(length / 27.)) } else { 27. };
     let origin = deck.map_or(0., |p| p.a + pitch / 2.);
+    // Between the platforms of Seongsu and its junction the search for a free place led out from
+    // under the deck to the foot of the houses, and elsewhere for the trains back.
+    let bay = if crate::material::WEB_LOOK || platform.is_some() { None } else { west_bay(c) };
+    let mut sites = vec![];
     let mut i = ((a - 12. - origin) / pitch).ceil();
     while origin + i * pitch < z + 12. {
         let at = origin + i * pitch;
@@ -1248,8 +1261,12 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         if deck.is_some_and(|p| at < p.a || at >= p.z) {
             continue;
         }
-        let Some(PierSite { d, posts }) = rail_pier_site(c, at, &centre, &[0.]) else { continue };
-        if d < a || d >= z || deck.is_some_and(|p| d < p.a + 2. || d >= p.z - 2.) || under_truss(c, d) {
+        let site = rail_pier_site(c, at, &centre, &[0.]);
+        sites.extend(site.filter(|site| !bay.as_ref().is_some_and(|bay| bay.span[0] <= site.d && site.d <= bay.span[1])));
+    }
+    sites.extend(bay.map(|WestBay { row, roads, .. }| PierSite { d: row, posts: roads.map(|x| x - centre(row)).to_vec() }));
+    for PierSite { d, posts } in sites {
+        if d < a || d >= z || deck.is_some_and(|p| d < p.a + 2. || d >= p.z - 2.) || under_truss(c, d) || crate::seoul::map::lead_below(c, d) {
             continue;
         }
         if room.is_some_and(|[u, v]| d > u - 1.2 && d < v + 1.2) {
@@ -1257,11 +1274,15 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         }
         let x = centre(d);
         let half = width(d) * 0.5 - 0.18;
+        // The concrete frame along both sides of Seongsu carries the deck. No pier stands outside
+        // of it (19851, 21707).
+        let framed = !crate::material::WEB_LOOK && platform.is_some_and(|p| p.stop.name == "성수" && js::abs(d - p.d) < p.half);
+        let posts: Vec<f64> = posts.into_iter().filter(|at| !framed || js::abs(*at) + 1.7 < half).collect();
         // A crosshead beside the steps stops short of their openings.
         let reach = if js::truthy(hall) { 8.2 } else { 11. };
         let room = steps.as_ref().filter(|(at, _)| (d - at).abs() < reach).map_or(f64::INFINITY, |(_, holes)| holes[1][0] - 0.1);
-        let lo = js::max(-room, js::min(-half, posts[0] - 1.7));
-        let hi = js::min(room, js::max(half, posts[posts.len() - 1] + 1.7));
+        let lo = js::max(-room, posts.first().map_or(-half, |at| js::min(-half, at - 1.7)));
+        let hi = js::min(room, posts.last().map_or(half, |at| js::max(half, at + 1.7)));
         let under_hall = platform.is_some_and(|p| js::truthy(hall) && (d - p.d).abs() < hall);
         let ceiling = if under_hall { if suspended && !shed { HALL_BASE } else { -4.90 } } else { -1.53 };
         // South of Gangmae a wide crosshead spans the two roads of the Seoul Station trains. It lies within
@@ -1274,7 +1295,7 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
             rail_crosshead(b, d, x + (lo + hi) * 0.5, ceiling, hi - lo, 0.92, 2.2, 0xbdb9b2)
         };
         let top = soffit + 0.05;
-        if !shed {
+        if !shed && !posts.is_empty() {
             super::props::placing::pier(b, d, x, &posts, [lo, hi], soffit, platform);
         }
         for at in posts {
@@ -1283,6 +1304,10 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
             if shed {
                 b.pole(Mat::COLUMN, d, x + at, (bottom + top) * 0.5, 1.06, top - bottom, 0xb7b3a9);
                 hazard_band(b, d, x + at);
+            } else if platform.is_none() && c.line.code == "Kb" && matches!(&*c.nearest(d).stop.code, "I201" | "I202") {
+                // One round pale column under each head by Wanggil (Commons,
+                // Q20823455_Wanggil_Station_Panorama.jpg). Its girth is an estimate.
+                b.pole(Mat::COLUMN, d, x + at, (bottom + top) * 0.5, 0.9, top - bottom, 0xc4c5c1);
             } else if platform.is_none() && super::props::placing::round_pier(c, d) {
                 b.pole(Mat::COLUMN, d, x + at, (bottom + top) * 0.5, super::props::placing::ROUND, top - bottom, super::props::placing::round_color(c));
             } else {

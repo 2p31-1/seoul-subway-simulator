@@ -168,10 +168,10 @@ fn canopy(
             hang_boards_of(b, st, labels, pos, [apron.left, apron.right, apron.fence], f, &|_| h, 0., near);
         }
         if i % 3. == 0. {
-            b.box_(Mat::BASE, pos, q, h - 0.85, 0.12, 0.733, 3.71, 0x384b57);
+            b.box_(Mat::STEEL, pos, q, h - 0.85, 0.12, 0.876, 2.51, super::stations::korail_boards::RIM);
             for k in [-1., 1.] {
-                b.box_(Mat::STEEL, pos + k * 1.26, q, h - 0.38, 0.047, 0.73, 0.063, FRAME);
-                b.face(labels.name_for(k > 0.), pos, q + k * 0.067, h - 0.85, 3.59, 0.701, k * HALF, WHITE, 0.);
+                b.box_(Mat::STEEL, pos + k * 0.9, q, h - 0.2, 0.047, 0.42, 0.063, FRAME);
+                b.face(labels.name_for(k > 0.), pos, q + k * 0.067, h - 0.85, 2.4, 0.8, k * HALF, WHITE, 0.);
             }
         } else if i % 3. == 1. {
             bench(pos, q, back);
@@ -219,8 +219,7 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
         b.box_(Mat::CEMENT, at(t), q, (bottom + top) / 2., w, top - bottom, l, 0xb9b9b1);
     };
     // The ticket hall (OSM 252928033) spans the tracks beyond the last
-    // doors. Roof breaks and stair enclosures follow the KORAIL cab views
-    // vVKWyFbRGKY 48:16 / S9hQu2RW5nw 31:20. Heights are estimated.
+    // doors. 지붕의 꺾임과 계단 덮개, 높이는 추정, 확인하지 못함.
     let wing = |a: f64, z: f64, l: f64, r: f64, color: u32, hollow: Option<&Hollow>| {
         let t = (a + z) / 2.;
         let q = x((l + r) / 2.);

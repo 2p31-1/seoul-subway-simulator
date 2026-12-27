@@ -2,7 +2,8 @@
 //!
 //! OSM에서 1호선의 두 선로는 땅을 판 길로 내려가(405047381, 772050083, 405054042) 굴로 들어간다
 //! (405047382). 옹벽의 두께와 높이, 굴의 머리벽은 추정이다. 옆 노선의 장면에서는 1호선이 내려가는 길을,
-//! 1호선의 장면에서는 옆 노선을 받치는 옹벽과 흙을 이 파일로 짓는다.
+//! 1호선의 장면에서는 옆 노선을 받치는 옹벽과 흙을 이 파일로 짓는다. 남영에서 서울역(지상)으로 오르는 서울
+//! 급행의 장면에서도 그 옆에서 굴로 내려가는 1호선을 같은 모형으로 짓는다.
 use super::ballast::ballast;
 use super::geometry::*;
 use super::other_lines::{axis, line_code, other_roads, rise};
@@ -15,7 +16,7 @@ use crate::material::Mat;
 /// 이 노선의 레일에서 이만큼 낮아지면 옹벽 사이로 본다.
 const LOWER: f64 = -0.15;
 /// 굴의 어귀보다 깊은 높이.
-const DEEP: f64 = -14.;
+const DEEP: f64 = -16.;
 /// 이보다 멀리 떨어진 비탈과의 사이에는 저마다의 비탈이 있다.
 const APART: f64 = 24.;
 /// 1호선은 굴의 어귀에서 경의중앙선 하행에서 27 m 떨어져 있다. 선로를 짓는 한 토막이 어귀를 지나서까지
@@ -51,12 +52,26 @@ impl Sunk {
 fn ramps(c: &Course, i: usize) -> bool {
     line_code(c, i).is_some_and(|code| code == "K1")
 }
+/// 1호선이 굴로 내려가는 옆의 두 역. 서울 급행(K1S)은 서울역과 남영 사이에서 본다.
+fn by_the_ramp(c: &Course, name: &str) -> bool {
+    matches!(name, "회기" | "청량리") || c.line.code == "K1S" && matches!(name, "서울역" | "남영")
+}
 /// `d`에서 이 노선의 옆을 내려가는 1호선.
 pub fn sunk(c: &Course, d: f64) -> Option<Sunk> {
-    if !(c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf")) {
+    if !(c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf") || c.line.code == "K1S") {
         return None;
     }
     beside(c, d, SUNK_APART, &|i| ramps(c, i) && (DEEP..LOWER).contains(&rise(c, i, d)))
+}
+/// `a..z`의 어디든 1호선이 내려가면 그 비탈과, 두 선로가 모두 땅 위에 있는 구간. 선로는 굴의 어귀에서
+/// 끝나므로 토막의 가운데만 보면 어귀가 걸린 토막이 통째로 빠진다.
+fn sunk_within(c: &Course, a: f64, z: f64) -> Option<(Sunk, [f64; 2])> {
+    let here = other_roads(c).filter(|(i, [u, v])| ramps(c, *i) && js::min(z, *v) - js::max(a, *u) > 0.05);
+    let [from, to] = here.fold([a, z], |e, (_, [u, v])| [js::max(e[0], u), js::min(e[1], v)]);
+    let s = sunk(c, (from + to) / 2.)?;
+    let ends = other_roads(c).filter(|(i, _)| *i == s.near || *i == s.far).map(|(_, e)| e);
+    let span = ends.fold([f64::NEG_INFINITY, f64::INFINITY], |e, p| [js::max(e[0], p[0]), js::min(e[1], p[1])]);
+    Some((s, span))
 }
 /// 1호선의 장면에서, 내려가는 1호선 옆에 높이 남은 경의중앙선과 경춘선.
 fn risen(c: &Course, d: f64) -> Option<Sunk> {
@@ -67,7 +82,7 @@ fn risen(c: &Course, d: f64) -> Option<Sunk> {
     beside(c, d, APART, &|i| matches!(line_code(c, i), Some("Kc" | "Kf")) && high(i))
 }
 fn beside(c: &Course, d: f64, apart: f64, wanted: &dyn Fn(usize) -> bool) -> Option<Sunk> {
-    if !c.line.shared || !matches!(&*c.nearest(d).stop.name, "회기" | "청량리") {
+    if !c.line.shared || !by_the_ramp(c, &c.nearest(d).stop.name) {
         return None;
     }
     let here = other_roads(c).filter(|(i, [a, z])| (*a..=*z).contains(&d) && wanted(*i));
@@ -98,7 +113,9 @@ pub fn slab_beside(c: &Course, a: f64, z: f64, side: f64) -> Option<f64> {
 pub fn in_ramp(c: &Course, x: f64, z: f64, room: f64) -> bool {
     struct Way(Vec<[f64; 2]>);
     let points = || {
-        let stops = || c.stations.iter().filter(|s| matches!(&*s.stop.name, "회기" | "청량리")).map(|s| s.d);
+        let express = c.line.code == "K1S";
+        let here = |s: &&crate::course::Platform| by_the_ramp(c, &s.stop.name) && express == matches!(&*s.stop.name, "서울역" | "남영");
+        let stops = || c.stations.iter().filter(here).map(|s| s.d);
         let (from, to) = (stops().fold(f64::INFINITY, js::min), stops().fold(f64::NEG_INFINITY, js::max));
         let mut out = vec![];
         for d in js::upto(from, js::max(from, to), 4.).take_while(|d| d.is_finite()) {
@@ -165,9 +182,7 @@ pub fn risen_way(b: &Batch, a: f64, z: f64) {
 pub fn sunk_way(b: &Batch, a: f64, z: f64) {
     const THICK: f64 = 0.24;
     let c = &*b.course;
-    let Some(s) = sunk(c, (a + z) / 2.) else { return };
-    let ends = other_roads(c).filter(|(i, _)| *i == s.near || *i == s.far).map(|(_, e)| e);
-    let [first, last] = ends.fold([f64::NEG_INFINITY, f64::INFINITY], |e, p| [js::max(e[0], p[0]), js::min(e[1], p[1])]);
+    let Some((s, [first, last])) = sunk_within(c, a, z) else { return };
     let (a, z) = (js::max(a, first), js::min(z, last));
     if z - a < 0.05 {
         return;
@@ -256,8 +271,33 @@ pub fn sunk_way(b: &Batch, a: f64, z: f64) {
         }
         let (up, w) = (s.up(c, d), wide(d));
         let top = js::max(bank(d), up + SOFFIT + 0.6);
-        b.box_(Mat::BASE, d + out * 0.3, centre(d), up + SOFFIT / 2. - 0.3, w, SOFFIT + 0.6, 0.1, 0x020202);
-        b.box_(Mat::CEMENT, d + out * 0.2, centre(d), (up + SOFFIT + top) / 2., w + 2. * THICK, top - up - SOFFIT, 0.36, 0xbfbcb2);
-        b.box_(Mat::CEMENT, d + out * 0.18, centre(d), top + 0.06, w + 2. * THICK + 0.2, 0.12, 0.46, 0xc9c6bc);
+        // 굴 위의 땅은 머리벽 앞으로 조금 넘어와 천장 밑까지 처진다. 머리벽을 그만큼 앞으로 두껍게 해 덮는다.
+        const HOOD: f64 = 2.5;
+        let front = |back: f64| d + out * (back - HOOD / 2.);
+        b.box_(Mat::BASE, d + out * (0.3 - HOOD), centre(d), up + SOFFIT / 2. - 0.3, w, SOFFIT + 0.6, 0.1, 0x020202);
+        b.box_(Mat::CEMENT, front(0.2), centre(d), (up + SOFFIT + top) / 2., w + 2. * THICK, top - up - SOFFIT, 0.36 + HOOD, 0xbfbcb2);
+        b.box_(Mat::CEMENT, front(0.18), centre(d), top + 0.06, w + 2. * THICK + 0.2, 0.12, 0.46 + HOOD, 0xc9c6bc);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seoul::network::{Database, departure_of};
+
+    /// 굴의 어귀가 어느 토막에 걸려도 비탈은 어귀까지 이어진다.
+    #[test]
+    fn the_ramp_reaches_the_mouth_in_every_piece() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for key in ["Kc", "Kf"] {
+            let (plan, tracks) = departure_of(&db, key);
+            let c = Course::new(&plan.line, 1., &tracks);
+            let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+            let deep = |d: &f64| sunk(&c, *d).is_some_and(|s| s.up(&c, *d) < -3.);
+            let mouth = js::upto(at("청량리"), at("회기"), 1.).find(deep).expect(key);
+            for before in [3., 15., 30., 45., 57.] {
+                assert!(sunk_within(&c, mouth - before, mouth - before + 60.).is_some(), "{key} {before}");
+            }
+        }
     }
 }

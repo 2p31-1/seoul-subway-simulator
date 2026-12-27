@@ -12,6 +12,7 @@ pub(crate) mod ends_metro;
 pub(crate) mod ends_light;
 pub(crate) mod ends_more;
 pub(crate) mod ends_short;
+pub(crate) mod island_rule;
 pub(crate) mod lamps;
 pub(crate) mod machines;
 mod more;
@@ -50,6 +51,7 @@ use super::super::{Frame, Mat};
 use super::*;
 use crate::material::mat;
 use crate::scene::stations::canopies::vendors;
+use crate::scene::stations::fire_case;
 use crate::scene::stations::platform_furniture::{Shop, litter_basket, platform_shop};
 use crate::material::WEB_LOOK;
 use crate::course::{Course, Platform};
@@ -97,6 +99,8 @@ pub(super) struct Fit {
 /// share the platforms of the Ansan line from Hanyang Univ. at Ansan to Oido.
 fn home<'a>(line: &'a str, stop: &'a str) -> (&'a str, &'a str) {
     match (line, stop) {
+        // One island with the Suin-Bundang Line (lane_station.rs).
+        ("Kf", "K117") => ("Kd", "K209"),
         ("KfG", _) => ("Kf", stop),
         // Gajwa has the trains for Seoul Station on a platform of its own.
         ("KcS", "K315") => (line, stop),
@@ -121,7 +125,7 @@ pub(super) fn fit(line: &str, stop: &str) -> Option<Fit> {
     Some(match home(line, stop) {
         ("Kc", "K111") => Fit { phones: &[18.], baskets: &[18.], cameras: true, ..none },
         ("Kc", "K112") => Fit { baskets: &[33.], ..none },
-        ("Kc" | "Kf", "K117") => Fit { hydrants: &[-40., 40.], ..none },
+        ("Kc", "K117") => Fit { hydrants: &[-40., 40.], ..none },
         ("Kc" | "Kf", "K118") => Fit { phones: &[-18., 18.], double: true, baskets: &[-33., 33.], ..none },
         ("Kc" | "Kf", "K119") => Fit { cameras: true, ..none },
         ("Kc", "K120") => Fit { phones: &[18.], hydrants: &[18.], bottles: &[18.], cameras: true, ..none },
@@ -424,39 +428,9 @@ fn red_booth(f: &Frame<'_>) {
 /// One machine `at` metres to the right for somebody before it.
 fn machine_front(f: &Frame<'_>, at: f64, color: u32) {
     f.block(at, 0.93, -0.42, 1.02, 1.84, 0.76, color);
-    let cans = |b: &Batch, j: i32| {
-        for i in 0..8 {
-            let tone = [0xc9c2b4, 0x3a5f96, 0x3f8f4a, 0xb23a2a, 0xe0b250][(i * 2 + j as usize) % 5];
-            let p = f.at(at - 0.4 + 0.092 * i as f64, 1.1 + 0.28 * f64::from(j), -0.018);
-            b.block(lamps::GOODS, p.x, p.y, p.z, 0.055, 0.15, 0.03, tone, f.yaw);
-        }
-    };
-    // The lit window, as in `vendors` in canopies.rs.
-    f.panel(Mat::LIGHT, at - 0.08, 1.36, -0.028, 0.78, 0.86, 0xdfe6e4);
-    for j in 0..3 {
-        let y = 1. + 0.28 * f64::from(j);
-        f.block(at - 0.08, y, -0.02, 0.76, 0.035, 0.02, 0xc9ced0);
-        if !lamps::melts() {
-            cans(f.batch, j);
-        }
-    }
-    if lamps::melts() {
-        lamps::melting(
-            f.batch,
-            f.at(at, 0.93, 0.),
-            |b| (0..3).for_each(|j| cans(b, j)),
-            |b| {
-                for (j, tone) in (0..3).zip([0xc0bcab, 0xbcb5ae, 0xb9b6a9]) {
-                    let p = f.at(at - 0.078, 1.1 + 0.28 * f64::from(j), -0.018);
-                    b.block(lamps::GOODS, p.x, p.y, p.z, 0.699, 0.15, 0.03, tone, f.yaw);
-                }
-            },
-        );
-    }
-    let p = f.at(at - 0.24, 0.62, -0.03);
-    f.batch.block(lamps::GOODS, p.x, p.y, p.z, 0.36, 0.36, 0.012, 0x2f8b5c, f.yaw);
-    f.block(at + 0.4, 1.1, -0.03, 0.14, 0.4, 0.014, 0x2e3338);
-    f.block(at - 0.08, 0.24, -0.03, 0.66, 0.16, 0.014, 0x22262a);
+    let [window, lower] = crate::scene::stations::drinks_case::fronts(f.batch, (color >> 4) as usize);
+    f.panel(window, at, 1.36, -0.032, 0.94, 0.84, 0xffffff);
+    f.panel(lower, at, 0.51, -0.032, 0.94, 0.84, 0xffffff);
 }
 /// Rows across an island that look along it: 1 the way its own trains go, -1
 /// back towards them. Seobinggo (#39957), Yangsu (#37986), Guksu (#37965) and
@@ -514,7 +488,9 @@ pub(crate) fn island_vendors(b: &Batch, stop: &str, d: f64, x: f64, f: f64, s: f
         let at = (k as f64 - (paint.len() as f64 - 1.) / 2.) * 1.16;
         #[cfg(test)]
         clear::across([d, x + at]);
-        let store = cabinet && k == 0 || color >> 24 != 0;
+        // The other kinds have no front of their own that stands across. They get that of a
+        // drink machine and not the door of a cupboard.
+        let store = cabinet && k == 0 || color & more::STORE != 0;
         let color = color & 0xffffff;
         if !store {
             machine_front(&f, at, color);
@@ -544,7 +520,9 @@ pub(crate) fn along(c: &Course, st: &Platform, [left, right]: [f64; 2], fence: f
         clear::island([left, right]);
     }
     let middle = gap_at(c, st.d) / 2.;
-    let way = if one || left < middle && right > middle {
+    let way = if one {
+        counted(c, &st.stop.code)
+    } else if left < middle && right > middle {
         c.dir
     } else if (left + right) / 2. < middle {
         1.
@@ -561,9 +539,20 @@ fn borrowed(c: &Course, st: &Platform) -> bool {
 }
 /// Which way the metres of the tables run along the course. A row is counted along
 /// the first course of the line it is listed under. The trains to Imjingang leave
-/// Munsan the other way than those to Seoul, whose row they share.
+/// Munsan the other way than those to Seoul, whose row they share. The Gyeongchun trains
+/// leave Cheongnyangni the other way than the Suin-Bundang ones, which have the row there,
+/// and the shuttles leave Seongsu the other way than the trains of the loop.
 pub(crate) fn counted(c: &Course, stop: &str) -> f64 {
-    if !bare() && c.line.code == "KcN" && stop == "K335" { -c.dir } else { c.dir }
+    let turned = matches!((&*c.line.code, stop), ("KcN", "K335") | ("Kf", "K117" | "K209")) || among_the_loop(c, stop);
+    if !bare() && turned { -c.dir } else { c.dir }
+}
+/// Whether the shuttles stand in the middle of the islands of Seongsu, as on the shared map, among
+/// the things that the row of the loop has there.
+fn among_the_loop(c: &Course, stop: &str) -> bool {
+    c.line.shared && c.line.code == "K2S" && stop == "211"
+}
+fn fit_of(c: &Course, stop: &str) -> Option<Fit> {
+    fit(if among_the_loop(c, stop) { "K2" } else { &c.line.code }, stop)
 }
 /// The side of an island away from the track of its own trains, or from the
 /// first one if it lies between the two. The seats look there. `along` is that
@@ -659,7 +648,7 @@ impl<'a> Columns<'a> {
     }
     /// Metres along the line of those with a button that stops the trains.
     pub fn buttons(&self) -> Vec<f64> {
-        let Some(fit) = fit(&self.b.course.line.code, self.stop) else { return vec![] };
+        let Some(fit) = fit_of(&self.b.course, self.stop) else { return vec![] };
         self.pick(fit.stops, &self.pick(fit.hydrants, &[])).into_iter().map(|i| self.list[i].d).collect()
     }
     /// Metres along the line of those with something that stands on the floor or that
@@ -667,7 +656,7 @@ impl<'a> Columns<'a> {
     pub fn laden(&self) -> Vec<f64> {
         let line = &self.b.course.line.code;
         let mut all = if ends::louvred(line, self.stop) { self.pick(&ends::LOUVRE, &[]) } else { vec![] };
-        if let Some(fit) = fit(line, self.stop) {
+        if let Some(fit) = fit_of(&self.b.course, self.stop) {
             let hydrants = self.pick(fit.hydrants, &[]);
             let taken = [self.pick(fit.stops, &hydrants), hydrants].concat();
             all.extend(self.pick(fit.phones, &[]));
@@ -722,7 +711,7 @@ impl Drop for Columns<'_> {
         speakers::speakers(self);
         let (b, stop) = (self.b, self.stop);
         let c = &b.course;
-        let Some(fit) = fit(&c.line.code, stop) else { return };
+        let Some(fit) = fit_of(c, stop) else { return };
         let ahead = self.way();
         // A frame on the face towards the end of the first course, or its opposite.
         let face = |at: &Column, way: f64| {
@@ -926,21 +915,11 @@ fn hydrant(f: &Frame<'_>) {
     let p = f.at(0., 0.98, 0.125);
     f.batch.block(Mat::STEEL, p.x, p.y, p.z, 0.74, 1.62, 0.25, 0xa3a6a5, f.yaw);
     f.block(0., 0.085, 0.12, 0.70, 0.17, 0.22, 0x6d7171);
-    for y in [1.785, 1.2, 0.178] {
-        f.block(0., y, 0.25, 0.70, 0.008, 0.004, 0x4c4f4f);
-    }
-    for x in [-0.35, 0.35] {
-        f.block(x, 0.98, 0.25, 0.008, 1.6, 0.004, 0x4c4f4f);
-    }
-    f.block(-0.06, 1.46, 0.262, 0.13, 0.13, 0.024, 0xb3201f);
-    f.block(0.14, 1.5, 0.262, 0.07, 0.05, 0.024, 0xc9322c);
-    f.block(0., 1.68, 0.251, 0.24, 0.05, 0.004, 0xe9e6e0);
-    // The plates are painted for the app only.
-    if !WEB_LOOK {
-        f.panel(mat("hydrant-name"), 0., 0.72, 0.254, 0.14, 0.455, 0xffffff);
-        // The lamp beside the bell is always lit (#42929, #33750, #19368).
-        f.panel(Mat::LIGHT, 0.14, 1.5, 0.2745, 0.055, 0.035, lamps::ALARM);
-    }
+    f.panel(fire_case::print(f.batch, fire_case::Coat::Steel), 0., 0.98, 0.253, 0.73, 1.61, 0xffffff);
+    f.block(-0.19, 1.63, 0.262, 0.15, 0.15, 0.02, 0xb8261f);
+    f.block(-0.045, 1.64, 0.262, 0.04, 0.04, 0.024, 0xe0382c);
+    // The lamp beside the bell is always lit (#42929, #33750, #19368).
+    f.panel(Mat::LIGHT, -0.045, 1.64, 0.2755, 0.034, 0.034, lamps::ALARM);
 }
 
 /// From the edge to the pole of a camera, the height of the lens over the
@@ -963,7 +942,7 @@ pub(crate) struct Edges {
 /// station is drawn (`overhead::hang`). Called once for each platform.
 pub(crate) fn cameras(b: &Batch, stop: &str, e: &Edges, soffit: impl Fn(f64) -> f64) {
     let c = &b.course;
-    if !fit(&c.line.code, stop).is_some_and(|f| f.cameras) {
+    if !fit_of(c, stop).is_some_and(|f| f.cameras) {
         return;
     }
     for (k, edge) in [(-1., e.left), (1., e.right)] {

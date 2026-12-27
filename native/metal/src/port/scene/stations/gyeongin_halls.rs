@@ -284,7 +284,8 @@ static FORMS: [(&str, Form); 82] = [
     ("P155", Form { hall: Some(Hall { ceiling: Some(0xa9a7a0), ..hall([-161.2, -56.8, if WEB_LOOK { -71.4 } else { suwon_front::STEP - 71.4 }, 34.8], if WEB_LOOK { 21. } else { suwon_front::TOP }, [0xc2bfb6, 0x8f9d9b, 0xb3b5b1, 0x4d848a, 0xd4d3cb]) }), second: SUWON_DECKS, ..form(Roof::Gull, 1) }),
     ("P156", Form { globes: true, ..form(Roof::Gull, 1) }),
     ("P157", Form { hall: Some(hall([-35.3, 43.9, -43., 40.1], 15.2, [0xe4e3dd, 0xd0693c, 0xbebdb6, 0x4c6e80, 0xdedcd4])), ..form(Roof::Gull, 1) }),
-    ("P158", form(Roof::Wing, 1)),
+    // One low gable over all four roads and both platforms (52853).
+    ("P158", form(if WEB_LOOK { Roof::Wing } else { Roof::Shed }, 1)),
     ("P159", Form { hall: Some(hall([-13.2, 40., if WEB_LOOK { -26.1 } else { -14.4 }, 36.], 13.4, [0xd2d4d2, 0x98a09f, 0xb9bcba, 0x4e7e7d, 0xe0dfd9])), ..form(Roof::Wing, 1) }),
     ("P160", Form { hall: Some(Hall { panel: true, belt: Some(0xb46a58), ..hall([-98.1, -46.2, -46.1, 32.7], 14.8, [0xe0dfd8, 0xb7b6ad, 0xb4b5b0, 0x485963, 0xe6dcc8]) }), ..form(Roof::Wing, 1) }),
     ("P161", Form { hall: Some(Hall { bowed: Some(-1.), ..hall([-6.8, 33.6, -24.2, 28.1], 14.4, [0xcfc5c0, 0xb9aaa6, 0xbab6b0, 0x5b9a92, 0xe7dedc]) }), ..form(Roof::Wing, 1) }),
@@ -371,6 +372,11 @@ pub mod shed {
     pub const EAVE: f64 = 4.95;
     pub const RIDGE: f64 = 7.55;
     pub const SOFFIT: f64 = 6.86;
+    /// Eaves and ridge. Those of Sema are read from its north end against the width of the
+    /// four roads (52853), an estimate.
+    pub fn levels(code: &str) -> [f64; 2] {
+        if code == "P158" { [6.3, 7.5] } else { [EAVE, RIDGE] }
+    }
 }
 /// Underside of the halls.
 pub const SLAB: f64 = 6.46;

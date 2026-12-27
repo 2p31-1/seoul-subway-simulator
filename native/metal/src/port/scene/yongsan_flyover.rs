@@ -59,7 +59,7 @@ fn chord(b: &Batch, a: YongsanPoint, z: YongsanPoint) -> impl Fn(Mat, f64, f64, 
 }
 
 /// 이 모형의 네 선로. 한 지도에서는 두 노선의 실제 차선을 그대로 따라, 어느 노선에서 보아도 같은 자리다.
-fn junction(c: &Course) -> Option<Junction> {
+pub fn junction(c: &Course) -> Option<Junction> {
     struct Laid(Option<Junction>);
     if !apart(c, "Kc", "K1", "용산") {
         return yongsan_tracks(c);
@@ -103,6 +103,30 @@ fn on_lanes(c: &Course, hub: &Junction) -> Junction {
     }
 }
 
+/// 두 노선은 비스듬히 달려, 역에서 잰 거리가 몇 미터 다르다. 끝을 넘어 이만큼까지는 이 모형의 선로가 남을 수 있다.
+const SKEW: f64 = 20.;
+/// 기준 선형과 거기서의 용산.
+fn fan(c: &Course) -> Option<(&Course, f64)> {
+    let h = c.track.lane.as_ref().map_or(c, |lane| &*lane.course);
+    Some((h, h.stations.iter().find(|s| s.stop.name == "용산")?.d))
+}
+/// 옆 노선의 선로를 아직 이 모형이 그리는 자리인가. 그 뒤는 옆 선로로 그린다(other_lines.rs의 `drawn`).
+fn before_the_fan(c: &Course, d: f64) -> bool {
+    let at = c.track.lane.as_ref().map_or(d, |lane| lane.reference(d));
+    fan(c).is_some_and(|(h, hall)| (at - hall) * h.dir < YONGSAN_FAN)
+}
+/// 옆 노선의 선로를 장면의 노선에서 잰 그 자리에서 끝낸다. 옆 노선의 거리로 자르면 그 사이에 선로가 비거나 겹친다.
+fn to_the_fan(c: &Course, r: &YongsanTrack) -> YongsanTrack {
+    let Some((h, hall)) = fan(c) else { return r.until(YONGSAN_FAN) };
+    let to = hall + YONGSAN_FAN * h.dir;
+    let mut s = YONGSAN_FAN;
+    for _ in 0..8 {
+        let p = r.point(s);
+        s += (to - cross_section(h, p.x, p.z, to).0) * h.dir;
+    }
+    r.until(s)
+}
+
 // The station fan in Line 1 is centred on the chosen running pair. Join
 // its easternmost two faces exactly at the split in way.ts. Keep the
 // original survey alignment all the way to the last possible KTX car.
@@ -110,7 +134,7 @@ fn approaches(part: &Part, hub: &Junction) -> (YongsanTrack, YongsanTrack, Yongs
     let c = &part.b.course;
     // 한 지도에서는 두 선로가 이미 제 차선에 있다. 연결선은 그 상행에 합친다.
     if apart(c, "Kc", "K1", "용산") {
-        let end = |r: &YongsanTrack| if c.line.code == "Kc" { r.clone() } else { r.until(YONGSAN_FAN) };
+        let end = |r: &YongsanTrack| if c.line.code == "Kc" { r.clone() } else { to_the_fan(c, r) };
         let survey = yongsan_tracks(c).map_or_else(|| hub.up.clone(), |raw| raw.up);
         return (end(&hub.down), end(&hub.up), hub.ktx.ladder(-193., &survey, &hub.up));
     }
@@ -155,7 +179,48 @@ fn deck_reach(b: &Batch, p: &YongsanPoint, s: f64, k: f64) -> f64 {
     reach
 }
 
-fn tracks(part: &Part, r: &YongsanTrack, side: i32, active: bool, branch: bool) {
+/// 빔 사이의 거리. 고가의 반지름 200 m쯤에서 33 m를 곧게 걸면 전선이 집전판을 벗어난다. 간격은 추정이다.
+const HIGH_SPAN: f64 = 24.;
+const LOW_SPAN: f64 = 42.;
+/// 빔에서 전선을 선로의 가운데에서 비켜 잡는 거리. 굽은 곳에서는 바깥쪽이다.
+fn pulled(r: &YongsanTrack, s: f64) -> f64 {
+    let (p, half) = (r.point(s), 12.);
+    let [a, z] = [r.point(js::max(r.start, s - half)), r.point(js::min(r.end, s + half))];
+    let bow = ((z.z + a.z) / 2. - p.z) * p.dx - ((z.x + a.x) / 2. - p.x) * p.dz;
+    if js::abs(bow) > half * half / 3200. {
+        return -0.2 * js::sign(bow);
+    }
+    if js::round(s / HIGH_SPAN) % 2. == 0. { 0.2 } else { -0.2 }
+}
+/// `r`의 빔에서 옆 선로 `pair`를 바라본 자리의 거리.
+fn across(p: &YongsanPoint, pair: &YongsanTrack, s: f64) -> f64 {
+    let q = pair.point(s);
+    s - (q.x - p.x) * p.dx - (q.z - p.z) * p.dz
+}
+fn beams(from: f64, to: f64, spacing: f64) -> impl Iterator<Item = f64> {
+    js::upto(from, to, spacing)
+}
+/// 전선을 잡는 자리들. 빔이 없는 긴 틈은 고르게 나눈다.
+fn held(r: &YongsanTrack, spacing: f64, beams: impl IntoIterator<Item = f64>) -> Vec<f64> {
+    let mut at: Vec<f64> = beams.into_iter().filter(|s| *s > r.start && *s < r.end).chain([r.start, r.end]).collect();
+    js::sort_by(&mut at, |a, b| a - b);
+    let mut out = vec![at[0]];
+    for w in at.windows(2) {
+        let count = js::max(1., js::ceil((w[1] - w[0]) / (spacing * 1.3)));
+        out.extend(js::range_to(1., count).map(|k| w[0] + (w[1] - w[0]) * k / count));
+    }
+    out
+}
+/// 잡은 자리 사이를 곧게 지나는 전선의 점.
+fn strung(r: &YongsanTrack, held: &[f64], s: f64, h: f64) -> Vector3 {
+    let i = held.partition_point(|m| *m <= s).clamp(1, held.len() - 1);
+    let (u, v) = (held[i - 1], held[i]);
+    let [p, q] = [u, v].map(|m| offset(&r.point(m), pulled(r, m), h));
+    let t = if v - u > 0.01 { (s - u) / (v - u) } else { 0. };
+    *p.clone().lerp(q, t)
+}
+
+fn tracks(part: &Part, r: &YongsanTrack, side: i32, active: bool, branch: bool, held: &[f64]) {
     let Part { b, lo, hi } = *part;
     let (start, end) = (js::max(lo, r.start), js::min(hi, r.end));
     if end - start < 0.001 {
@@ -202,9 +267,16 @@ fn tracks(part: &Part, r: &YongsanTrack, side: i32, active: bool, branch: bool) 
                 bar(Mat::BASE, sign * 0.751, -0.115, 0.114, 0.16, 0x684941);
                 bar(Mat::STEEL, sign * 0.751, -0.019, 0.078, 0.042, 0xb2b4ad);
             }
-            bar(Mat::BASE, 0., 5.19, 0.03, 0.028, 0x574b39);
-            bar(Mat::BASE, 0., 6.02, 0.03, 0.028, 0x4b4335);
-            block(b, p, Mat::STEEL, 0., 5.61, 0.021, 0.85, 0.021, 0x554839);
+            // 묶음의 끝에서 잘려도 같은 직선 위에 있고, 칸 안의 빔에서만 꺾인다.
+            let mut knots = vec![a];
+            knots.extend(held.iter().copied().filter(|m| *m > a && *m < z));
+            knots.push(z);
+            for w in knots.windows(2) {
+                for (h, color) in [(5.19, 0x574b39), (6.02, 0x4b4335)] {
+                    b.rod(Mat::BASE, strung(r, held, w[0], h), strung(r, held, w[1], h), 0.015, color, 0.03);
+                }
+            }
+            b.rod(Mat::STEEL, strung(r, held, m, 5.19), strung(r, held, m, 6.02), 0.011, 0x554839, 0.022);
         }
         if !upper {
             bar(Mat::STONE, 0., -2.93, 4.55, 4.64, 0x827965);
@@ -277,11 +349,7 @@ fn tracks(part: &Part, r: &YongsanTrack, side: i32, active: bool, branch: bool) 
 // heads on the two pairs are independent until their approaches converge.
 fn portals(part: &Part, r: &YongsanTrack, from: f64, to: f64, pair: Option<&YongsanTrack>, ground: bool) {
     let Part { b, lo, hi } = *part;
-    let spacing = if ground { 42. } else { 33. };
-    let mut next = from;
-    while next < to {
-        let s = next;
-        next += spacing;
+    for s in beams(from, to, if ground { LOW_SPAN } else { HIGH_SPAN }) {
         if s < lo || s >= hi || ground && s > -651. && s < -474. {
             continue;
         }
@@ -289,10 +357,12 @@ fn portals(part: &Part, r: &YongsanTrack, from: f64, to: f64, pair: Option<&Yong
         // The two OSM polylines have different lengths. Project onto the
         // other centreline rather than imposing a constant track spacing.
         let mut width = 0.;
+        let mut pulls = vec![pulled(r, s)];
         if let Some(pair) = pair {
-            let q = pair.point(s);
-            let other = pair.point(s - (q.x - p.x) * p.dx - (q.z - p.z) * p.dz);
+            let s = across(p, pair, s);
+            let other = pair.point(s);
             width = (other.z - p.z) * p.dx - (other.x - p.x) * p.dz;
+            pulls.push(pulled(pair, s));
         }
         let place = |x: f64, h: f64, w: f64, height: f64, l: f64, c: u32| block(b, p, Mat::BASE, x, h, w, height, l, c);
         for x in [-2.57, width + 2.57] {
@@ -319,13 +389,16 @@ fn portals(part: &Part, r: &YongsanTrack, from: f64, to: f64, pair: Option<&Yong
             let (y0, y1) = if j % 2 != 0 { (7.12, 6.61) } else { (6.61, 7.12) };
             b.rod(Mat::STEEL, offset(p, x, y0), offset(p, x + (width + 5.14) / n as f64, y1), 0.028, IRON, 0.058);
         }
-        for x in if pair.is_some() { vec![0., width] } else { vec![0.] } {
+        for (x, pull) in [0., width].into_iter().zip(pulls) {
             place(x, 6.31, 0.048, 0.64, 0.048, IRON);
             let k = if x > 0. { 1. } else { -1. };
             for j in 0..4 {
                 place(x, 6.26 + j as f64 * 0.075, 0.21, 0.046, 0.21, 0x574535);
             }
-            place(x + k * 0.51, 5.26, 1.06, 0.07, 0.07, IRON);
+            let (toe, root) = (x + pull, x + k * 1.04);
+            place((toe + root) / 2., 5.26, js::abs(root - toe), 0.07, 0.07, IRON);
+            // 조가선은 애자에서 비켜난 전선 위까지 짧은 팔로 잡는다.
+            place(x + pull / 2., 6.03, js::abs(pull) + 0.05, 0.05, 0.05, IRON);
             b.rod(Mat::STEEL, offset(p, x + k, 5.27), offset(p, x + k * 2.53, 6.21), 0.045, IRON, 0.);
         }
     }
@@ -430,22 +503,34 @@ pub fn yongsan_flyover(b: &Batch, a: f64, z: f64) {
     let commuter = c.line.code == "Kc";
     // On the shared map either line lays its own way south of here, in both scenes.
     let ends = apart(c, "Kc", "K1", "용산");
-    if ends && !commuter && lo >= YONGSAN_FAN {
+    let past = lo >= YONGSAN_FAN + SKEW;
+    if ends && !commuter && past {
         return;
     }
     if lo >= if commuter { -140. } else { -180. } || hi <= hub.ktx.start {
         return;
     }
     let (down, up, ktx) = &approaches(part, hub);
-    tracks(part, down, -1, commuter, false);
-    tracks(part, up, 1, commuter, false);
-    tracks(part, ktx, -1, false, true);
-    tracks(part, &hub.spur, 1, false, true);
-    if commuter && !(ends && lo >= YONGSAN_FAN) {
-        let end = |r: &YongsanTrack| if ends { r.until(YONGSAN_FAN) } else { r.clone() };
-        tracks(part, &end(&hub.one_down), 0, false, false);
-        tracks(part, &end(&hub.one_up), 0, false, false);
-        portals(part, &hub.one_down, -1279., if ends { YONGSAN_FAN } else { -160. }, Some(&hub.one_up), true);
+    let beside = |r: &YongsanTrack, pair: &YongsanTrack, from: f64, to: f64, spacing: f64| -> Vec<f64> {
+        beams(from, to, spacing).map(|s| across(&r.point(s), pair, s)).collect()
+    };
+    let high = |from: f64, to: f64| beams(from, to, HIGH_SPAN);
+    let downs = held(down, HIGH_SPAN, high(-951., -426.).chain(high(-261., -209.)));
+    let ups = [beside(&hub.down, up, -951., -426., HIGH_SPAN), beside(ktx, up, -393., -284., HIGH_SPAN), beside(down, up, -261., -209., HIGH_SPAN)];
+    let ups = held(up, HIGH_SPAN, ups.concat());
+    let links = held(ktx, HIGH_SPAN, high(-1820., -772.).chain(high(-723., -425.)).chain(high(-393., -284.)));
+    let spurs = held(&hub.spur, HIGH_SPAN, beside(&hub.ktx, &hub.spur, -723., -425., HIGH_SPAN));
+    tracks(part, down, -1, commuter, false, &downs);
+    tracks(part, up, 1, commuter, false, &ups);
+    tracks(part, ktx, -1, false, true, &links);
+    tracks(part, &hub.spur, 1, false, true, &spurs);
+    if commuter && !(ends && past) {
+        let end = |r: &YongsanTrack| if ends { to_the_fan(c, r) } else { r.clone() };
+        let to = if ends { YONGSAN_FAN } else { -160. };
+        let (first, second) = (end(&hub.one_down), end(&hub.one_up));
+        tracks(part, &first, 0, false, false, &held(&first, LOW_SPAN, beams(-1279., to, LOW_SPAN)));
+        tracks(part, &second, 0, false, false, &held(&second, LOW_SPAN, beside(&hub.one_down, &second, -1279., to, LOW_SPAN)));
+        portals(part, &hub.one_down, -1279., to, Some(&hub.one_up), true);
     }
     portals(part, &hub.down, -951., -426., Some(&hub.up), false);
     portals(part, &hub.ktx, -1820., -772., None, false);
@@ -461,8 +546,7 @@ pub fn yongsan_flyover(b: &Batch, a: f64, z: f64) {
 pub fn flyover_roads(c: &Course, d: f64) -> Vec<[f64; 2]> {
     let Some(hub) = junction(c).filter(|_| apart(c, "Kc", "K1", "용산")) else { return vec![] };
     let s = (d - hub.yongsan) * c.dir;
-    // 비스듬히 달리는 두 노선은 역에서 잰 거리가 몇 미터 다르다. 끝은 선로마다 제 거리로 자른다.
-    if !(-1000. ..YONGSAN_FAN + 20.).contains(&s) {
+    if s < -1000. || !before_the_fan(c, d) {
         return vec![];
     }
     let own = c.frame(d);
@@ -471,14 +555,14 @@ pub fn flyover_roads(c: &Course, d: f64) -> Vec<[f64; 2]> {
     let pair = if commuter { [&hub.one_down, &hub.one_up] } else { [&hub.down, &hub.up] };
     let mut out: Vec<[f64; 2]> = pair
         .into_iter()
-        .filter_map(|r| {
+        .map(|r| {
             let mut s = s;
             for _ in 0..4 {
                 let p = r.point(s);
                 s += (d - cross_section(c, p.x, p.z, d).0) * c.dir;
             }
             let p = r.point(s);
-            (s < YONGSAN_FAN).then(|| seen(p.x, p.y, p.z))
+            seen(p.x, p.y, p.z)
         })
         .collect();
     if let Some((line, han)) = line_one(c).and_then(|line| Some((line, line.track.han.as_ref()?))) {

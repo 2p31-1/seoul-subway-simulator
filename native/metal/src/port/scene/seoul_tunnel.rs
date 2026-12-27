@@ -1,19 +1,21 @@
 //! src/scene/seoul-tunnel.ts
 use super::stations::gayang_shaft::{beside, end_shafts, pierced, stretches};
 use super::stations::ui_tunnel::ui_tunnel;
+use super::byeollae_bore;
 use super::bores::{BoreForm, bore_form, low_fittings, northern_kg, wall_fittings};
 use super::incheon2_track::slab_line;
 use super::lamp_pools::{far_lamp, lamp_pools, reach};
 use super::nine_loop::{draw_loop_leads, loop_width};
 use super::tunnel_links::{TIMBER, TunnelLink, draw_link, line_nine_links, open_links};
-use super::twin_bore::in_twin_bore;
+use super::twin_bore::{LOW, in_twin_bore, vault_rise};
 use super::geometry::{BESIDE, Batch, P, P3, PI, ProfilePoint, Sweep};
-use super::turnout::Axis;
+use super::turnout::{Axis, lone_road};
 use super::way::{Proportions, far_siding_at, gap_at, is_tube, proportions, siding_at};
 use crate::course::Course;
 use crate::material::{Mat, WEB_LOOK};
 use crate::js;
 use crate::lines::smoothstep;
+use crate::seoul::track_spacing::shared_route;
 use std::sync::{Arc, LazyLock};
 use crate::geom::{Geometry, Extrude, ExtrudeGeometry, Shape};
 
@@ -94,7 +96,9 @@ fn mouth() -> Geometry {
         .translate(0., 0., -0.23)
 }
 static SURROUND: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(mouth().bound()));
-static COLLAR: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(collar().bound()));
+static COLLAR: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(collar(4.05, 6.68).bound()));
+/// The same before a vault that begins under a ticket hall.
+static LOW_COLLAR: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(collar(4.05 * LOW, 5.96).bound()));
 pub fn bore_portal(b: &Batch, d: f64) {
     for x in [0., 8.64] {
         b.place(&SURROUND, Mat::CEMENT, d, x, 0., 1., 1., 1., 0x89897f);
@@ -191,15 +195,15 @@ pub fn line_nine_vaults(c: &Course) -> &[NineVault] {
 
 // The outer corners above the haunches are closed, with a smooth
 // intrados and a level central soffit. Scale only the horizontal axis.
-fn collar() -> Geometry {
+fn collar(rise: f64, top: f64) -> Geometry {
     let mut face = Shape::new();
     face.move_to(-1., 2.54);
     for i in 1..=48 {
         let t = PI * i as f64 / 48.;
-        face.line_to(-js::cos(t), js::min(5.66, 2.54 + 4.05 * js::sin(t)));
+        face.line_to(-js::cos(t), js::min(5.66, 2.54 + rise * js::sin(t)));
     }
-    face.line_to(1., 6.68);
-    face.line_to(-1., 6.68);
+    face.line_to(1., top);
+    face.line_to(-1., top);
     face.close_path();
     ExtrudeGeometry(&face, Extrude { depth: 0.58, bevel_enabled: false, ..Default::default() }).translate(0., 0., -0.29)
 }
@@ -209,7 +213,8 @@ pub fn saetgang_portal(b: &Batch, d: f64, tall: f64) {
     let middle = gap_at(&b.course, d) / 2.;
     let centre = middle + extra;
     let span = middle + js::abs(extra) + proportions(&b.course).side;
-    b.place(&COLLAR, Mat::CEMENT, d, centre, 0., span, tall, 1., 0x85847e);
+    let low = [-0.01, 0.01].into_iter().any(|by| vault_rise(&b.course, d + by) < 0.9);
+    b.place(if low { &LOW_COLLAR } else { &COLLAR }, Mat::CEMENT, d, centre, 0., span, tall, 1., 0x85847e);
 }
 
 /// Cab footage at 00:55 and 02:45 distinguishes the Yeouido box from the
@@ -251,7 +256,7 @@ pub fn shared_arch(c: &Course, d: f64) -> bool {
     if c.line.code.starts_with("K9") {
         return line_nine_arch(c, d);
     }
-    bore_form(c, d) == Some(BoreForm::Arch) || in_twin_bore(c, d) || city_vaults(c).iter().any(|&[a, z]| d >= a && d < z)
+    bore_form(c, d) == Some(BoreForm::Arch) || in_twin_bore(c, d) || byeollae_bore::vaulted(c, d) || city_vaults(c).iter().any(|&[a, z]| d >= a && d < z)
 }
 
 // Sillim Line cab footage shows one horseshoe vault for both roads, with a
@@ -340,6 +345,26 @@ pub enum TunnelShape {
     Arch,
     Shield,
 }
+/// The single road from Sinjeongnegeori to Kkachisan. A photo from the platform of Kkachisan shows
+/// joints only every few metres on a round wall and no segments, so it is taken for one cast in
+/// place. The pitch of the joints is estimated, as is that the rest of the bore looks the same.
+/// From the window the single road out of Sindorim has the same plain wall (cIHAxcepC0s 24 to 63 s
+/// and 528 to 591 s).
+fn cast_single(c: &Course, d: f64) -> bool {
+    let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).map(|s| s.d);
+    let ends = (&*c.line.code == "K2D").then(|| at("신정네거리").zip(at("까치산"))).flatten();
+    ends.is_some_and(|(p, q)| d > js::min(p, q) && d < js::max(p, q) || shared_route(c, d, 0.))
+}
+/// The pitch that puts as many whole bays into one lap of Line 2 as come closest, so that the train
+/// sees the same columns before and after the seam of the circle. Twelve at a time, for what
+/// alternates from one bay to the next.
+fn round_the_circle(c: &Course, pitch: f64) -> f64 {
+    let circle = c.line.code == "K2" && matches!(&c.line.stops[..], [a, .., z] if a.code == z.code);
+    if WEB_LOOK || !circle || c.length < pitch * 24. {
+        return pitch;
+    }
+    c.length / (js::round(c.length / (pitch * 12.)) * 12.)
+}
 fn repeat(a: f64, z: f64, pitch: f64, offset: f64, mut draw: impl FnMut(f64, i64)) {
     let mut i = ((a - offset) / pitch).ceil();
     while i * pitch + offset < z - 1e-5 {
@@ -417,7 +442,7 @@ pub fn dress_wall(b: &Batch, a: f64, z: f64, sign: f64, edge: Axis, dress: &Dres
         let (key, color) = if thick { (Mat::RUBBER, 0x2d2d2e) } else { (Mat::STEEL, 0x565656) };
         b.sweep_with(key, a, z, &ring, color, 1., 3., Sweep { shift: Some(edge), ..Default::default() });
     }
-    repeat(a, z, 3., 0., |d, i| {
+    repeat(a, z, round_the_circle(&b.course, 3.), 0., |d, i| {
         let x = edge(d);
         b.box_(Mat::STEEL, d, x - sign * 0.05, 0.95, 0.061, 1.41, 0.053, 0x61615f);
         for y in [0.405, 1.18] {
@@ -431,7 +456,7 @@ pub fn dress_wall(b: &Batch, a: f64, z: f64, sign: f64, edge: Axis, dress: &Dres
     if nine && boxed && sign > 0. {
         return;
     }
-    repeat(a, z, pitch, 1.25, |d, _| {
+    repeat(a, z, round_the_circle(&b.course, pitch), 1.25, |d, _| {
         let x = edge(d) - sign * (lean + if boxed { 0.28 } else if tube { 0.12 } else { 0.19 });
         let y = lamp;
         b.box_(Mat::STEEL, d, x, y, 0.124, 0.19, 1.48, 0x555659);
@@ -495,7 +520,7 @@ fn split_level(b: &Batch, a: f64, z: f64) {
         let color = if nine { 0xc1beb4 } else { 0xaaa7a0 };
         b.sweep_with(Mat::CEMENT, a, z, &tunnel_profile(TunnelShape::Box, w, roof, 0., &COMMON), color, 4.8, 1.5, along());
         b.sweep_with(Mat::BED, a, z, &[P(-w, -0.38), P(w, -0.38)], 0x454648, 3., 1.5, along());
-        repeat(a, z, if nine { 8. } else { 9. }, 0., |d, _| {
+        repeat(a, z, round_the_circle(c, if nine { 8. } else { 9. }), 0., |d, _| {
             b.box_(Mat::CEMENT, d, centre(d), roof - 0.23, half(d) * 2. - 0.1, 0.48, 0.55, 0x96948e);
             b.box_(Mat::CEMENT, d, centre(d) + out * (half(d) - 0.11), roof * 0.5, 0.24, roof, 0.52, 0xa3a096);
         });
@@ -562,7 +587,27 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         if tube {
             return [0., 0.];
         }
+        // Past Gangdong the box widens with the road for Macheon.
+        let leaving = crate::seoul::map::widened(c, mid, d);
+        if leaving > 0. {
+            return [leaving, 0.];
+        }
+        // The third road there ends at a wall, where the next span starts without it.
+        if crate::seoul::map::third_end(c, c.nearest(mid)).is_some_and(|end| (mid - end) * c.dir > 0.) {
+            return [0., 0.];
+        }
+        // One wall between the loop and the branch, close to either road.
+        if let Some((side, share)) = crate::seoul::map::party(c, d) {
+            let less = (crate::seoul::map::PARTY_WALL - wall) * share;
+            return if side < 0. { [less, 0.] } else { [0., less] };
+        }
         let near = js::max(0., -siding_at(c, d));
+        // A third road widens the box on its own side only.
+        match lone_road(c.nearest(d)) {
+            Some(1) => return [near, 0.],
+            Some(_) => return [0., near],
+            None => {}
+        }
         [near, if crate::seoul::map::has_far(&c.line) { js::max(0., far_siding_at(c, d) - gap_at(c, d)) } else { near }]
     };
     let centre = |d: f64| middle(d) + wider(d) + (loops(d)[1] - loops(d)[0]) / 2.;
@@ -580,6 +625,10 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
     };
     let vault = vault(c);
     let profile = tunnel_profile(shape, wall, roof, cy, &vault);
+    // The crown stays low under a ticket hall. `settled` is the lining halfway along.
+    let sunk = shape == TunnelShape::Arch && [a, mid, z].into_iter().any(|d| vault_rise(c, d) < 1.);
+    let height = |d: f64, _x: f64, y: f64| if y > vault.base { vault.base + (y - vault.base) * vault_rise(c, d.clamp(a + 1e-3, z - 1e-3)) } else { y };
+    let settled: Vec<ProfilePoint> = if sunk { profile.iter().map(|&[x, y, k]| P3(x, height(mid, x, y), k)).collect() } else { profile.clone() };
     let shafts = if boxed { end_shafts(c, a, z) } else { vec![] };
     let lining = if nine {
         0xc1beb4
@@ -591,7 +640,7 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         0xaaa7a0
     };
     let line = |u: f64, v: f64, points: &[ProfilePoint]| {
-        let lit = Sweep { shift: Some(&centre), lum: Some(&illumination), stretch: Some(&width), ..Default::default() };
+        let lit = Sweep { shift: Some(&centre), lum: Some(&illumination), stretch: Some(&width), height: if sunk { Some(&height) } else { None }, ..Default::default() };
         b.sweep_with(if shield { Mat::LINER } else { Mat::CEMENT }, u, v, points, lining, 4.8, if low.is_some() { 2. } else { 1.5 }, lit);
     };
     if shafts.is_empty() {
@@ -612,14 +661,18 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         }
         draw_loop_leads(b, a, z);
     }
-    if nine && line_nine_wall(c, (a + z) / 2.) {
+    let walled = byeollae_bore::walled(c, mid);
+    if walled {
+        byeollae_bore::wall_ledges(b, a, z);
+    }
+    if walled || nine && line_nine_wall(c, mid) {
         // A single NATM vault, divided all the way up to the crown.
         let along = || Sweep { shift: Some(&centre), ..Default::default() };
         let wall = [P(-0.105, -0.39), P(-0.105, 6.59), P(0.105, 6.59), P(0.105, -0.39)];
         b.sweep_with(Mat::CEMENT, a, z, &wall, 0x948e82, 3.2, 1.5, Sweep { lum: Some(&illumination), ..along() });
         let foot = [P(-0.19, -0.38), P(-0.19, 0.19), P(0.19, 0.19), P(0.19, -0.38)];
         b.sweep_with(Mat::CEMENT, a, z, &foot, 0x6b6860, 2., 1.5, along());
-        repeat(a, z, 6., 0., |d, _| b.box_(Mat::BASE, d, centre(d), 3.09, 0.219, 6.92, 0.018, 0x484541));
+        repeat(a, z, round_the_circle(c, 6.), 0., |d, _| b.box_(Mat::BASE, d, centre(d), 3.09, 0.219, 6.92, 0.018, 0x484541));
     } else if nine && bore_at(c, (a + z) / 2.).is_some() {
         // The second road remains visible through the neighbouring mouth.
         let beside = |_: f64| 8.64;
@@ -632,7 +685,7 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
             Mat::CEMENT, a, z, &[P(-0.2, -0.39), P(-0.2, roof), P(0.2, roof), P(0.2, -0.39)], 0x9b978e, 3.2, 1.5,
             Sweep { shift: Some(&centre), lum: Some(&illumination), ..Default::default() },
         );
-        repeat(a, z, 12., 0., |d, _| b.box_(Mat::BASE, d, centre(d), roof / 2. - 0.2, 0.412, roof + 0.38, 0.018, 0x5c5851));
+        repeat(a, z, round_the_circle(c, 12.), 0., |d, _| b.box_(Mat::BASE, d, centre(d), roof / 2. - 0.2, 0.412, roof + 0.38, 0.018, 0x5c5851));
     } else if boxed {
         // Separate the shuttle approaches where they straddle Gwangmyeong's
         // high-speed platforms. Follow the moving outer road on the far side.
@@ -673,13 +726,13 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
             );
         }
         // Long plain reinforced-concrete piers. No hazard bands on the shaft.
-        repeat(a, z, if nine { 8. } else { 9. }, 0., |d, i| {
+        repeat(a, z, round_the_circle(c, if nine { 8. } else { 9. }), 0., |d, i| {
             let (x, span) = (centre(d), half(d));
             let length = if nine { 2.32 } else { 1.84 };
             // Between the running roads, and beside the third one where there is room.
             let main = middle(d);
             let mut piers = vec![];
-            if !shuttle && main > 1.83 && !js::truthy(siding_at(c, d)) {
+            if !shuttle && main > 1.83 && !js::truthy(siding_at(c, d)) && !byeollae_bore::open_box(c, d) {
                 let linked = |l: &TunnelLink| d > l.low - 3. && d < l.high + 3.;
                 if !if nine { line_nine_links(c).iter().any(linked) } else { open_links(c).iter().any(linked) } {
                     piers.push(main);
@@ -713,16 +766,17 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         // Shallow lining joints and alternating segment seams in the shield.
         // The surveyed bores are cast in long plain bays, without segments.
         let stride = if low.is_some() { 2 } else { 1 };
+        let cast = low.is_some() || cast_single(c, mid);
         let bay = if low.is_some() {
             12.
-        } else if tube {
+        } else if tube && !cast {
             1.5
         } else {
             10.
         };
-        repeat(a, z, bay, 0., |d, i| {
+        repeat(a, z, round_the_circle(c, bay), 0., |d, i| {
             let (span, mid) = (width(d), centre(d));
-            if tube && low.is_none() {
+            if tube && !cast {
                 // Flat seams a centimetre off the lining. There are so many that
                 // round ones would weigh more than the rest of the station.
                 let near = |[x, y, _]: ProfilePoint| {
@@ -745,6 +799,7 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
             }
             for j in (stride..profile.len()).step_by(stride) {
                 let ([x, y, _], [u, v, _]) = (profile[j - stride], profile[j]);
+                let [y, v] = if sunk { [height(d, x, y), height(d, u, v)] } else { [y, v] };
                 b.rod(Mat::RUBBER, b.coord(d, mid + x * span, y), b.coord(d, mid + u * span, v), if tube { 0.013 } else { 0.017 }, 0x504f4b, 0.);
             }
         });
@@ -752,7 +807,7 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         let hanger = |d: f64, _| {
             let (span, x) = (half(d), centre(d));
             for rail in if tube { vec![0.] } else { vec![0., 2. * middle(d)] } {
-                let crown = if tube { cy + wall } else { vault.base + vault.rise * (1. - js::pow((x - rail) / span, 2.)).sqrt() };
+                let crown = if tube { cy + wall } else { vault.base + vault.rise * vault_rise(c, d) * (1. - js::pow((x - rail) / span, 2.)).sqrt() };
                 if crown > roof - 0.2 {
                     b.box_(Mat::STEEL, d, rail, (roof - 0.18 + crown) / 2., 0.072, crown - roof + 0.2, 0.07, 0x646464);
                 }
@@ -760,7 +815,7 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         };
         // Rubber-tyred Sillim trains collect current beside the track instead.
         if !slab_line(c) && code != "Kn" {
-            repeat(a, z, 7.5, 0.23, hanger);
+            repeat(a, z, round_the_circle(c, 7.5), 0.23, hanger);
         }
     }
     if shape == TunnelShape::Arch && code == "Kn" {
@@ -773,12 +828,12 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         }
     }
     let lamp = if nine && tube { 3.04 } else if tube { cy + 0.67 } else { lamp_height(c, roof, shape == TunnelShape::Arch) };
-    let lean = if WEB_LOOK || tube { 0. } else { js::max(0., wall - reach(&profile, 1., lamp)) };
+    let lean = if WEB_LOOK || tube { 0. } else { js::max(0., wall - reach(&settled, 1., lamp)) };
     if shafts.is_empty() {
         // The heights and sides of `wall_fittings` and `dress_wall`.
         let lamp = low.map_or(lamp, |fit| fit.lamp);
         let sides: &[f64] = if low.is_none() && nine && boxed { &[-1.] } else { &[-1., 1.] };
-        lamp_pools(b, a, z, &profile, lamp, pitch, sides, &centre, &width);
+        lamp_pools(b, a, z, &settled, lamp, pitch, sides, &centre, &width);
     }
     for sign in [-1., 1.] {
         let edge = |d: f64| centre(d) + sign * (half(d) - if shield { 0.48 } else { 0. });
@@ -792,7 +847,39 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
             wall_fittings(b, a, z, sign, &edge, if shield { -0.36 } else { 0. }, low);
             continue;
         }
-        dress_wall(b, a, z, sign, &edge, &Dress { nine, boxed, tube, cy, pitch, lamp, lean });
+        // No room for a walkway or cables on the wall between two bores.
+        let shared = |d: f64| crate::seoul::map::party(c, d).is_some_and(|(side, _)| side == sign);
+        let dress = Dress { nine, boxed, tube, cy, pitch, lamp, lean };
+        if WEB_LOOK {
+            if !shared(mid) {
+                dress_wall(b, a, z, sign, &edge, &dress);
+            }
+            continue;
+        }
+        // Just before both ends, so that each end of that wall belongs to one piece alone.
+        let [before, last] = [a, z].map(|d| shared(d - 0.02));
+        if before == last {
+            if !last {
+                dress_wall(b, a, z, sign, &edge, &dress);
+            }
+            continue;
+        }
+        let (mut p, mut q) = (a - 0.02, z - 0.02);
+        while q - p > 0.01 {
+            let m = (p + q) / 2.;
+            if shared(m) == before { p = m } else { q = m }
+        }
+        let end = js::max(a, js::min(z, q));
+        let run = if before { [end, z] } else { [a, end] };
+        if run[1] - run[0] > 0.1 {
+            dress_wall(b, run[0], run[1], sign, &edge, &dress);
+        }
+        // The cables leave the wall through a box over their ends. Its form is an estimate.
+        // Beside the wall between the two bores it is no deeper than leaves the train its room.
+        let deep = js::min(0.5, js::abs(edge(end)) - 1.72);
+        if deep > 0.05 {
+            b.box_(Mat::STEEL, end, edge(end) + sign * (0.02 - deep / 2.), 0.95, deep, 1.5, 0.9, 0x858784);
+        }
     }
     true
 }

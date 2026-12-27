@@ -5,14 +5,24 @@
 //!   which has walls of its own. On the shared map the shuttle has the scenery of Line 1,
 //!   whose tables have them, except where it brings its own.
 //! - At the edge of the yard between Sangbong and Mangu, right of a train to Seoul: grey
-//!   sheets on pale concrete (xd6NO3G6Lh8 2856-2871 s). The film has them along the street
-//!   beside the yard, so they stand 0.8 m before its mapped edge. By that distance they are
-//!   about 2.6 m high.
+//!   sheets on pale concrete (xd6NO3G6Lh8 2856-2871 s), and turquoise boards nearer to Mangu
+//!   (2850-2856 s). The film has them along the street beside the yard, so they stand 0.8 m
+//!   before its mapped edge. Behind the platforms of Mangu the boards were not seen.
+//! - South of the Jungang Line between Mangu and the bore to Sinnae, left of a train to Seoul,
+//!   seen across its tracks (2751-2790 s). It stands where the trains of that line have it.
+//! - East of the two roads of Line 1 that run beside the trains from Gwangun University, right of
+//!   a train to Sangbong: ribbed sheets, then some with a green band, then creepers (DRWXtPhUCZU
+//!   174-228 s). The tables have them, but beside the own road, where the trains of Line 1 run,
+//!   so nothing was drawn. By the gauge in the window at 174 s they stand some 5.5 m from the
+//!   outer road, est.
 //! - Green net along the west edge of the yard of Chuncheon, seen to the south from the end
 //!   of the platform (26915). The tracks before it, at their mapped places, and posts taken
 //!   to be 2 m apart both put it some 27 m from the camera, 17.5 m from the road to
 //!   Chuncheon, give or take 3 m. It begins where the mapped sidings leave room for it, 190 m
 //!   from the station. Its far end is an estimate.
+//! - Before the house of Wollong, from its platforms (25042): mint sheets under clear ones, right
+//!   behind the outermost of the mapped sidings (OSM 402356437 and 402356442 to 402356444), 3.2 m
+//!   from it. The photograph shows some 25 m beside the house. The rest is an estimate.
 use super::far_fence::level;
 use super::geometry::Batch;
 use super::rail_ground::rail_street;
@@ -33,7 +43,44 @@ const YEONGDEUNGPO: [&str; 2] = ["영등포", "신도림"];
 const CHUNCHEON: [&str; 2] = ["춘천", "춘천"];
 const NET: &[[f64; 2]] =
     &[[65196.4, -35189.5], [65183.5, -35162.4], [65170.5, -35135.4], [65157.6, -35108.0], [65140.9, -35071.7], [65124.1, -35035.3]];
-const ROWS: [Row; 5] = [
+const MANGU_LINE: [&str; 2] = ["광운대", "상봉"];
+const ROWS: [Row; 11] = [
+    Row {
+        line: "Kc",
+        between: ["월롱", "월롱"],
+        style: "mintSlots",
+        points: &[
+            [-16378.2, -25682.7],
+            [-16382.5, -25671.5],
+            [-16386.9, -25660.3],
+            [-16391.5, -25649.2],
+            [-16396.1, -25638.1],
+            [-16399.9, -25626.7],
+            [-16403.6, -25615.3],
+            [-16414.7, -25581.0],
+            [-16425.7, -25546.7],
+            [-16436.7, -25512.5],
+            [-16447.7, -25478.2],
+            [-16455.1, -25455.3],
+            [-16458.4, -25443.8],
+            [-16460.9, -25432.0],
+            [-16462.8, -25420.0],
+            [-16464.9, -25408.1],
+            [-16467.2, -25396.2],
+            [-16469.9, -25384.5],
+            [-16472.9, -25372.9],
+            [-16476.3, -25361.3],
+            [-16479.8, -25349.9],
+            [-16490.9, -25315.6],
+            [-16498.4, -25292.8],
+            [-16505.4, -25269.8],
+            [-16512.3, -25246.9],
+            [-16515.2, -25235.2],
+            [-16517.6, -25223.4],
+            [-16520.1, -25211.6],
+            [-16522.9, -25199.9],
+        ],
+    },
     Row { line: "Kf", between: CHUNCHEON, style: "farFence", points: NET },
     Row { line: "KfG", between: CHUNCHEON, style: "farFence", points: NET },
     Row {
@@ -72,6 +119,79 @@ const ROWS: [Row; 5] = [
             [9885.3, -3725.5],
             [9903.6, -3733.7],
             [9921.7, -3742.0],
+        ],
+    },
+    Row {
+        line: "Kf",
+        between: ["상봉", "망우"],
+        style: "yardMint",
+        points: &[
+            [9921.7, -3742.0],
+            [9941.4, -3751.0],
+            [9966.4, -3763.0],
+            [9993.4, -3776.0],
+        ],
+    },
+    Row {
+        line: "Kf",
+        between: ["망우", "신내"],
+        style: "ribWall",
+        points: &[
+            [10506.3, -3892.4],
+            [10540.7, -3908.9],
+            [10575.1, -3925.1],
+            [10609.3, -3941.6],
+            [10643.7, -3958.0],
+            [10678.0, -3974.6],
+            [10712.3, -3990.8],
+            [10747.0, -4006.9],
+            [10780.9, -4024.3],
+            [10814.6, -4042.6],
+            [10846.7, -4063.1],
+            [10878.0, -4085.4],
+            [10907.6, -4109.6],
+            [10935.7, -4135.7],
+            [10962.3, -4163.1],
+            [10987.3, -4191.9],
+        ],
+    },
+    Row {
+        line: "KfG",
+        between: MANGU_LINE,
+        style: "plank",
+        points: &[
+            [7913.1, -4883.1],
+            [7918.0, -4844.5],
+            [7921.0, -4806.2],
+            [7922.5, -4766.9],
+            [7923.3, -4727.7],
+            [7924.1, -4688.9],
+            [7924.9, -4649.6],
+            [7925.7, -4610.4],
+            [7926.4, -4571.2],
+            [7927.2, -4532.0],
+        ],
+    },
+    Row {
+        line: "KfG",
+        between: MANGU_LINE,
+        style: "plankGreen",
+        points: &[
+            [7927.2, -4532.0],
+            [7927.8, -4498.5],
+            [7928.4, -4465.1],
+            [7929.1, -4431.5],
+        ],
+    },
+    Row {
+        line: "KfG",
+        between: MANGU_LINE,
+        style: "ivy",
+        points: &[
+            [7929.1, -4431.5],
+            [7930.2, -4393.8],
+            [7931.3, -4356.0],
+            [7932.2, -4318.3],
         ],
     },
 ];
@@ -182,11 +302,12 @@ mod tests {
         let mut wrong: Vec<String> = vec![];
         // Line, whether on the shared map, number of walls, metres of them all, and the least and
         // greatest offset. The crossover of the shuttle lies elsewhere on the shared map.
-        let rows: [(&str, bool, usize, f64, [f64; 2]); 4] = [
+        let rows: [(&str, bool, usize, f64, [f64; 2]); 5] = [
+            ("Kc", true, 1_usize, 504.0_f64, [14.0_f64, 34.0_f64]),
             ("K1G", false, 2_usize, 472.0_f64, [11.0_f64, 30.0_f64]),
             ("K1G", true, 2_usize, 472.0_f64, [2.55_f64, 40.0_f64]),
-            ("Kf", true, 2_usize, 395.0_f64, [11.0_f64, 34.0_f64]),
-            ("KfG", false, 1_usize, 170.0_f64, [11.0_f64, 34.0_f64]),
+            ("Kf", true, 4_usize, 1030.0_f64, [11.0_f64, 34.0_f64]),
+            ("KfG", false, 4_usize, 735.0_f64, [11.0_f64, 34.0_f64]),
         ];
         for (line, shared, count, long, [least, most]) in rows {
             for dir in [1.0_f64, -1.0_f64] {

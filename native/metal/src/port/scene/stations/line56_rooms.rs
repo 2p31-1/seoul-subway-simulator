@@ -143,6 +143,22 @@ const SHEETS: [Sheet; 7] = [
     Sheet { route: "K6", id: "626", ground: "#33343a", links: &[Link("5", "#6a3f96", "김포공항 · 하남검단산", "Gimpo Airport · Hanam Geomdansan")], exits: None },
     Sheet { route: "K6", id: "645", ground: "#33343a", links: &[SEVEN], exits: Some("나가는 곳") },
 ];
+/// Read later: 4198 (Gongdeok), 28601 (Chungjeongno). The way of Line 2 is that of the
+/// wall of the same station (53966).
+const MORE_SHEETS: [Sheet; 2] = [
+    Sheet {
+        route: "K5",
+        id: "529",
+        ground: "#1b1c20",
+        links: &[
+            Link("6", "#b5632c", "응암 · 신내", "Eungam · Sinnae"),
+            Link("공항", "#2f86c0", "서울역 · 인천국제공항", "Seoul Station · Incheon Airport"),
+            Link("경의", "#4f9f86", "문산 · 용문", "Munsan · Yongmun"),
+        ],
+        exits: None,
+    },
+    Sheet { route: "K5", id: "531", ground: "#1b1c20", links: &[Link("2", "#3a9a4a", "시청 · 합정", "City Hall · Hapjeong")], exits: Some("나가는 곳") },
+];
 fn rect(p: &Pen, color: &str, x: f64, y: f64, w: f64, h: f64) {
     p.set_fill_style(css(color));
     p.fill_rect(x, y, w, h);
@@ -192,12 +208,115 @@ fn paint(p: &Pen, sheet: &Sheet) {
         upward(p, 430., TALL - foot + 120., 96., "#1d1c1a");
     }
 }
+/// Arrow along the platform. `way` is 1 to the right and -1 to the left.
+fn sideways(p: &Pen, x: f64, y: f64, size: f64, way: f64, color: &str) {
+    p.set_stroke_style(css(color));
+    p.set_line_width(size * 0.13);
+    for line in [&[[-0.5, 0.], [0.44, 0.]][..], &[[0.08, -0.36], [0.46, 0.], [0.08, 0.36]]] {
+        p.begin_path();
+        for (i, &[u, v]) in line.iter().enumerate() {
+            let (x, y) = (x + u * size * way, y + v * size);
+            if i == 0 { p.move_to(x, y) } else { p.line_to(x, y) }
+        }
+        p.stroke();
+    }
+}
+/// Suseo: the exits on yellow above, the other lines on dark below.
+fn paint_suseo(p: &Pen, way: f64) {
+    const WHITE: &str = "#f3f3f1";
+    const INK: &str = "#1d1c1a";
+    rect(p, "#f0c01e", 0., 0., 512., 600.);
+    rect(p, "#3a3b40", 0., 600., 512., 600.);
+    sideways(p, 256., 180., 130., way, INK);
+    text(p, "나가는 곳", 256., 320., 74., 420., 600, INK, Align::Center);
+    text(p, "Exit 出口", 256., 388., 40., 300., 500, INK, Align::Center);
+    for (row, numbers) in [["1", "1-1", "2", "3", "4"], ["5", "5-1", "5-2", "6", "7"]].iter().enumerate() {
+        for (i, number) in numbers.iter().enumerate() {
+            let (x, y) = (96. + 80. * i as f64, 460. + 70. * row as f64);
+            rect(p, INK, x - 32., y - 30., 64., 60.);
+            text(p, number, x, y + 3., 42., 58., 700, WHITE, Align::Center);
+        }
+    }
+    sideways(p, 256., 690., 100., -way, WHITE);
+    text(p, "갈아타는 곳", 256., 800., 70., 420., 600, WHITE, Align::Center);
+    text(p, "Transfer 換乘 乗り換え", 256., 866., 34., 420., 500, WHITE, Align::Center);
+    let rows = [("#e5a11c", ["청량리", "인천"], ["Cheongnyangni", "Incheon"]), ("#8d5b8e", ["수서", "동탄"], ["Suseo", "Dongtan"])];
+    for (i, (color, ko, en)) in rows.into_iter().enumerate() {
+        let y = 970. + 120. * i as f64;
+        p.set_fill_style(css(color));
+        p.begin_path();
+        p.arc(56., y, 34., 0., PI * 2.);
+        p.fill();
+        rect(p, WHITE, 286., y - 36., 4., 80.);
+        for (j, x) in [190., 384.].into_iter().enumerate() {
+            text(p, ko[j], x, y - 10., 56., 170., 600, WHITE, Align::Center);
+            text(p, en[j], x, y + 36., 26., 170., 500, "#d5d6d6", Align::Center);
+        }
+    }
+}
+/// The sheets of Suseo face both tracks, where the name sheets would be.
+fn suseo_sheets(b: &Batch, d: f64, x: f64, floor: f64, radius: f64) {
+    let r = radius + 0.012;
+    let tall = js::min(2.3, r * WRAP_ANGLE * TALL / 512.);
+    for (yaw, way) in [(HALF, 1.), (-HALF, -1.)] {
+        let name = format!("Column way K3 349 {way}");
+        let key = mat(&name);
+        if !b.kit.has(key) {
+            b.kit.sign(&name, &Arc::new(canvas_map(512., TALL, |p, _, _| paint_suseo(p, way))), 0.9);
+        }
+        b.own_sign(key);
+        b.wrap(Mat::STEEL, d, x, floor + 0.32 + tall / 2., r - 0.003, tall + 0.03, yaw, 0x6d7174);
+        b.wrap(key, d, x, floor + 0.32 + tall / 2., r, tall, yaw, WHITE);
+    }
+}
+/// Ogeum: a narrow plate with the arrow, the ends of Line 5 and a large 5 over
+/// the purple (28468). Its size is an estimate.
+fn ogeum_plates(b: &Batch, d: f64, x: f64, floor: f64, radius: f64) {
+    const NAME: &str = "Column way K3 352";
+    let key = mat(NAME);
+    if !b.kit.has(key) {
+        let picture = canvas_map(256., 500., |p, _, _| {
+            const WHITE: &str = "#f3f3f1";
+            rect(p, "#2b2234", 0., 0., 256., 260.);
+            rect(p, "#4a2482", 0., 260., 256., 240.);
+            sideways(p, 180., 60., 90., 1., WHITE);
+            for (i, [a, z]) in [["개롱", "마천"], ["방화", "상일동"]].into_iter().enumerate() {
+                let y = 148. + 62. * i as f64;
+                text(p, a, 64., y, 36., 112., 600, WHITE, Align::Center);
+                text(p, z, 190., y, 36., 112., 600, WHITE, Align::Center);
+                rect(p, WHITE, 126., y - 22., 3., 44.);
+            }
+            text(p, "5", 70., 350., 160., 110., 700, WHITE, Align::Center);
+            text(p, "타는 곳", 128., 448., 34., 220., 600, WHITE, Align::Center);
+            text(p, "Track 乗車", 128., 482., 24., 220., 500, WHITE, Align::Center);
+        });
+        b.kit.sign(NAME, &Arc::new(picture), 0.9);
+    }
+    b.own_sign(key);
+    let (wide, high) = (js::min(0.44, radius * 1.3), 0.86);
+    for (s, yaw) in [(-1., 0.), (1., PI)] {
+        b.box_(Mat::STEEL, d + s * (radius - 0.03), x, floor + 1.3, wide + 0.02, high + 0.02, 0.07, 0x6d7174);
+        b.face(key, d + s * (radius + 0.007), x, floor + 1.3, wide, high, yaw, WHITE, 0.);
+    }
+}
 /// Sheets that face both ends of the platform and keep clear of the name
-/// board, which faces `front`.
+/// board, which faces `front`. True where they take the place of the name sheet.
 #[allow(clippy::too_many_arguments)]
-pub fn way_sheets(b: &Batch, route: &str, id: &str, d: f64, x: f64, floor: f64, radius: f64, front: f64) {
+pub fn way_sheets(b: &Batch, route: &str, id: &str, d: f64, x: f64, floor: f64, radius: f64, front: f64) -> bool {
     let route = if route == "K5M" { "K5" } else { route };
-    let Some(sheet) = SHEETS.iter().find(|s| (s.route, s.id) == (route, id)) else { return };
+    if (route, id) == ("K6", "628") {
+        transfer_band(b, d, x, floor, radius);
+        return false;
+    }
+    match (route, id) {
+        ("K3", "349") => {
+            suseo_sheets(b, d, x, floor, radius);
+            return true;
+        }
+        ("K3", "352") => ogeum_plates(b, d, x, floor, radius),
+        _ => {}
+    }
+    let Some(sheet) = SHEETS.iter().chain(&MORE_SHEETS).find(|s| (s.route, s.id) == (route, id)) else { return false };
     let name = format!("Column way {route} {id}");
     let key = mat(&name);
     if !b.kit.has(key) {
@@ -209,6 +328,28 @@ pub fn way_sheets(b: &Batch, route: &str, id: &str, d: f64, x: f64, floor: f64, 
     for yaw in [-front * 0.16, PI + front * 0.16] {
         b.wrap(Mat::STEEL, d, x, floor + 0.32 + tall / 2., r - 0.003, tall + 0.03, yaw, 0x6d7174);
         b.wrap(key, d, x, floor + 0.32 + tall / 2., r, tall, yaw, WHITE);
+    }
+    false
+}
+/// Light blue band with the way to Line 4 all the way round the columns of
+/// Samgakji, above the name sheets (25976, 5986, 30964). The arrow is
+/// left out, as which way it points on each column is not known. Sizes are
+/// estimates.
+fn transfer_band(b: &Batch, d: f64, x: f64, floor: f64, radius: f64) {
+    const NAME: &str = "Column band K6 628";
+    let key = mat(NAME);
+    if !b.kit.has(key) {
+        let picture = canvas_map(512., 128., |p, _, _| {
+            rect(p, "#3a9fd4", 0., 0., 512., 128.);
+            text(p, "4호선 갈아타는 곳", 256., 50., 58., 470., 600, "#f3f3f1", Align::Center);
+            text(p, "Transfer to Line 4", 256., 100., 32., 400., 500, "#f3f3f1", Align::Center);
+        });
+        b.kit.sign(NAME, &Arc::new(picture), 0.9);
+    }
+    b.own_sign(key);
+    // Four arcs close the ring. Two stand a little further out where they lap.
+    for (yaw, out) in [(0., 0.012), (PI, 0.012), (HALF, 0.0135), (-HALF, 0.0135)] {
+        b.wrap(key, d, x, floor + 2.3, radius + out, 0.24, yaw, WHITE);
     }
 }
 /// How the boards over a side platform look.

@@ -247,8 +247,9 @@ impl Course {
         let mut tt = vec![0u8; n];
         // Sample the real approach on both sides of the loop seam. Include
         // adjacent vertices so the curve fit sees the same bend at both ends.
+        let looped = line.code == "K2" && line.stops[0].code == line.stops.last().unwrap().code && length > 2. * MARGIN;
         let padded;
-        let rails = if line.code == "K2" && line.stops[0].code == line.stops.last().unwrap().code && length > 2. * MARGIN {
+        let rails = if looped {
             padded = Track { path: loop_path(&data.path, length), stops: data.stops.clone(), ..Track::default() };
             &padded
         } else {
@@ -260,7 +261,12 @@ impl Course {
             while j + 2 < rails.path.len() && rails.path[j + 1][2] < d {
                 j += 1;
             }
-            while q + 1 < data.zones.len() && data.zones[q + 1][0] <= d {
+            // Beyond the seam of a circle lies its other end, with its levels and tunnels.
+            let ground = if looped && !(0. ..=length).contains(&d) { d.rem_euclid(length) } else { d };
+            if looped {
+                q = data.zones.partition_point(|z| z[0] <= ground).saturating_sub(1);
+            }
+            while q + 1 < data.zones.len() && data.zones[q + 1][0] <= ground {
                 q += 1;
             }
             let (a, b) = (rails.path[j], rails.path[j + 1]);
@@ -269,7 +275,7 @@ impl Course {
             zz[i] = mix(a[1], b[1], f);
             vv[i] = js::min(line.max, js::or(data.zones[q][2], line.max)) as f32;
             tt[i] = data.zones[q][1] as u8;
-            yy[i] = elevation(&data.profile, d) as f32;
+            yy[i] = elevation(&data.profile, ground) as f32;
         }
         if let Some(crate::seoul::rail_map::Rails { from, to, level }) = &data.rails {
             let mut k = 1;
@@ -292,6 +298,7 @@ impl Course {
             }
         } else if smooth_curves && seoul {
             ease_rail_curves(&mut xx, &mut zz, &tt, line, rails, &half_platform, STEP, MARGIN);
+            crate::seoul::map::l1::hold_bay(line, &data, &mut xx, &zz);
         } else {
             let (xs, zs) = (xx.clone(), zz.clone());
             // Flatten cartographic vertices into a continuous tangent.
@@ -342,7 +349,7 @@ impl Course {
         for i in (0..n).rev() {
             let (a, b) = (i.saturating_sub(7), (i + 7).min(n - 1));
             cc[i] = ((hh[b] - hh[a]) / ((b - a) as f64 * STEP)) as f32;
-            let curve_v = js::max(28., (1.02 / js::max(0.0001, (cc[i] as f64).abs())).sqrt() * 3.6);
+            let curve_v = line.drive.bend_speed(cc[i] as f64);
             let upper = js::min(vv[i] as f64 - 0.8, curve_v);
             guide = js::min((js::pow(guide / 3.6, 2.) + 1.18 * STEP).sqrt() * 3.6, upper);
             signs[i] = guide as f32;
@@ -407,9 +414,9 @@ impl Course {
                 let half = half_platform(s) + 35.;
                 bank[ix(s.d - half)..=ix(s.d + half)].fill(0.);
                 // All four Seongsu roads leave one level slab. Only branch stop
-                // nodes are at the leading cab.
+                // nodes are at the leading cab, and on the shared map not even those.
                 if (line.code == "K2" || line.code == "K2S") && line.stops[s.i].code == "211" {
-                    let ahead = if data.lane.is_some() { -99. } else { 99. };
+                    let ahead = if line.shared { 0. } else { 99. };
                     let centre = s.d - if line.code == "K2S" { ahead } else { 0. };
                     bank[ix(centre - 155.)..=ix(centre + 155.)].fill(0.);
                 }
@@ -417,6 +424,16 @@ impl Course {
             limit_cant(&mut bank);
             for v in &mut bank {
                 *v = js::asin(*v as f64 / gauge) as f32;
+            }
+            // Both roads of one level lie on rails drawn with the cant of the reference course.
+            // A road at a level of its own has its own rails.
+            if let Some(lane) = &data.lane {
+                const LEVEL: f64 = 0.3;
+                for (i, v) in bank.iter_mut().enumerate() {
+                    let p = lane.course.frame(lane.reference(i as f64 * STEP - MARGIN));
+                    let own = smoothstep(0., LEVEL, (p.y - yy[i] as f64).abs());
+                    *v = mix(-p.roll, *v as f64, own) as f32;
+                }
             }
             for (i, v) in bank.iter_mut().enumerate() {
                 if let Some((on, d, w)) = on_trunk(i) {
@@ -490,6 +507,17 @@ impl Course {
     pub fn closed_circuit(&self) -> bool {
         let stops = &self.line.stops;
         self.line.code == "K2" && stops[0].code == stops.last().unwrap().code
+    }
+    /// Whether two places in `stations` are the same one: the circle ends where
+    /// it began.
+    pub fn same_station(&self, a: usize, b: usize) -> bool {
+        a == b || a.abs_diff(b) == self.stations.len() - 1 && self.closed_circuit()
+    }
+    /// Whether something from `a` to `b` is nearer than `reach` along the
+    /// track, on a circle also beyond the place where it closes.
+    pub fn within(&self, [a, b]: [f64; 2], d: f64, reach: f64) -> bool {
+        let round = if self.closed_circuit() { self.length } else { 0. };
+        [d, d - round, d + round].iter().any(|d| a < d + reach && b > d - reach)
     }
     /// Local layout coordinates put the opposite line at positive x.
     /// Keep signs readable when placing this layout on right-running tracks.
@@ -613,6 +641,8 @@ impl Course {
         if d - first.d < second.d - d { first } else { second }
     }
     pub fn surface_level(&self, d: f64) -> f64 {
+        let round = self.closed_circuit() && !(0. ..=self.length).contains(&d);
+        let d = if round { d.rem_euclid(self.length) } else { d };
         // The land beside a cut is known in more detail than the ground of its leg.
         if let Some(leg) = self.track.surface.iter().find(|l| d >= l[0][0] && d <= l[l.len() - 1][0]) {
             let i = leg.partition_point(|p| p[0] < d).max(1);

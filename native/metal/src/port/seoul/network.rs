@@ -8,7 +8,7 @@ use super::map::l1::{Berth, SOUTH_TURN, SOUTH_TURN_FAST, own_roads, road_kind, s
 use super::lanes::share_track;
 use super::rail_curves::join_express_leg;
 use super::rail_map::{fit_roads, grade_roads, over_roads};
-use super::seongsu::{Roads, seongsu_profile};
+use super::seongsu::{MARKER, Roads, seongsu_profile};
 use super::service::{Booking, Call, Run, apply_booking};
 use super::stock::{seoul_label, stock};
 use super::trunk::{REFUGE, join_trunks, over_trunks, trunk_pair};
@@ -110,9 +110,9 @@ impl Database {
 static PORTALS: LazyLock<HashMap<String, Vec<f64>>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../data/portals.json")).expect("tunnel portals"));
 /// The Sinjeong branch passes below the two roads of the loop beyond Sindorim
-/// (OSM ways 1212976942 and 1212976943). How far from the stop it is at its lowest,
+/// (OSM way 1212976943, tagged a layer below them). How far from the stop it is at its lowest,
 /// and by how much. Both are estimates.
-pub const SINJEONG_DIVE: [f64; 2] = [280., 6.5];
+pub const SINJEONG_DIVE: [f64; 2] = [290., 6.5];
 /// The published rail level there.
 const SINDORIM_RAIL: f64 = -0.72;
 /// Low points of a tunnel under a valley, from scripts/seoul/tunnel-dips.mjs.
@@ -277,10 +277,28 @@ fn last<T: Copy>(list: &[T]) -> T {
 /// 두 방향의 노드 사이의 절반이다. 신창, 신설동, 오이도는 OSM 승강장의 가운데와 7 m 안에서 맞는다.
 // Seongnam has no mapped platform (OSM nodes 8754538368 and 8754538369). The middle
 // lies within 4 m of that of exits 4 to 7.
-const TERMINAL_CENTRES: [(&str, &str, f64); 5] =
-    [("K1S", "신창", 104.9), ("K2S", "신설동", 97.6), ("K4", "진접", 129.7), ("K4", "오이도", 95.9), ("K7", "석남", 98.6)];
+// 성수의 99 m는 추정이다. 앞머리 너머로 승강장이 이어지는 사진과 어긋나지 않지만, 몇 m인지는 모른다.
+const TERMINAL_CENTRES: [(&str, &str, f64); 6] = [
+    ("K1S", "신창", 104.9),
+    ("K2S", "성수", MARKER),
+    ("K2S", "신설동", 97.6),
+    ("K4", "진접", 129.7),
+    ("K4", "오이도", 95.9),
+    ("K7", "석남", 98.6),
+];
 fn terminal_centre(key: &str, name: &str) -> Option<f64> {
     TERMINAL_CENTRES.iter().find(|t| t.0 == key && t.1 == name).map(|t| t.2)
+}
+/// OSM의 정차점이 실제 승강장의 가운데에서 벗어난 역과, 옮길 거리(m, 하행의 진행 방향이 +).
+/// 김포공항은 9호선 도면(A-102, 정거장 중심 X11)에서 5호선 선로가 중심의 서쪽 126 m를 지나는데 지도의
+/// 정차점에서는 14 m다. 이렇게 옮기면 도면의 거리표(STA)로 셈한 다른 역의 어긋남이 출구 무리의 가운데와
+/// 맞는다(가양 -105와 -107 m, 염창 -58과 -78, 여의도 23과 22). 공항시장은 그 거리표의 값이다.
+/// 증미(908)는 거리표가 -98, 출구가 -17 m로 서로 달라 지도의 정차점에 둔다.
+const RECENTRED: [(&str, &str, f64); 5] =
+    [("K9", "902", 112.), ("K9", "903", 59.), ("K9", "907", -105.), ("K9", "910", -58.), ("Ke", "A05", -112.)];
+fn recentred(key: &str, code: &str) -> Option<f64> {
+    let source = if key == "K9X" { "K9" } else { key };
+    RECENTRED.iter().find(|t| t.0 == source && t.1 == code).map(|t| t.2)
 }
 /// 들어오는 열차의 선로를 끝에서 `m`만큼 자른다.
 fn stop_short(leg: &mut Vec<XY>, mut m: f64) {
@@ -516,6 +534,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     if key == "K2" {
         centre_loop(&mut path, &mut distances, &mut markers);
     }
+    if on && key == "K7" && labels[if down { 0 } else { labels.len() - 1 }].code == "709" {
+        super::map::jangam::extend(&mut path, down);
+    }
     if key == "K1G"
         && let Some(sindorim) = find("140")
         && sindorim > 0
@@ -527,6 +548,13 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         && let Some(guro) = find("141").filter(|&i| down && fixed[i])
     {
         distances[guro] += super::map::SHUTTLE_STOP;
+    }
+    // Heights and water along a leg were read as fractions between the mapped stops.
+    let surveyed = distances.clone();
+    if on {
+        for i in (0..labels.len()).filter(|&i| !(down && fixed[i])) {
+            distances[i] += recentred(key, &labels[i].code).map_or(0., |m| m * dir);
+        }
     }
     // A mountain tunnel on Gyeongchun or Gyeonggang is still a mainline
     // section. Keep the same rolling stock cap and curve advisory as outside.
@@ -585,7 +613,15 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // Suseo is the same towards Daehwa, with the third road behind the island.
         let mixed = second && matches!(name, "강동" | "광명사거리" | "새절") || key == "K3" && name == "수서";
         let isle = mixed && dir == if name == "새절" { 1. } else { -1. };
-        let mut siding = if second && sig == "RPRPR" || key == "Ka" && matches!(code, "I112" | "I138") {
+        // Three roads and two islands at International Business District. The doors of the trains
+        // for Central Park open on the right (#4816, #6119, #29146), so these use the middle road
+        // and leave the third behind the island on their right. That those for Songdo Moonlight
+        // Festival Park keep to the outer road is an estimate, as no photograph shows it. OSM has
+        // two roads 14 m apart: one island.
+        let business = key == "Ka" && code == "I138";
+        let mut siding = if business && !down {
+            Some("behind")
+        } else if second && sig == "RPRPR" || key == "Ka" && code == "I112" {
             Some("middle")
         } else if isle {
             Some(if key == "K5M" || name == "새절" { "beside" } else { "behind" })
@@ -646,10 +682,6 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         if kcf && name == "회기" {
             siding = None;
         }
-        // Yangpyeong has two islands with the through roads between them.
-        if key == "Kc" && code == "K135" {
-            siding = Some("outer");
-        }
         if key == "K2" && name == "성수" {
             siding = Some("inner");
         }
@@ -675,8 +707,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             siding = Some("inner");
         }
         // Line Seohae uses platforms 2 and 3 at Daegok, between those of Kc. At Baengma
-        // and Neunggok it keeps to the two mains in the middle as well (OSM).
-        if on && key == "Ki" && matches!(name, "대곡" | "백마" | "능곡") {
+        // and Neunggok it keeps to the two mains in the middle as well (OSM), and at Wonjong,
+        // where the strips over the screen doors of both directions point left (402, 2882, 4914).
+        if on && key == "Ki" && matches!(name, "대곡" | "백마" | "능곡" | "원종") {
             siding = Some("inner");
         }
         if key == "K4" && matches!(name, "산본" | "상록수" | "한대앞" | "안산" | "신길온천") {
@@ -793,10 +826,29 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         } else {
             None
         };
-        // The platform roads lie outside the two mains, 36 m apart (OSM).
-        if on && key == "Kc" && code == "K137" {
-            siding = Some("outer");
+        // Yangpyeong and Yongmun: the metro has the outer two of four islands. Those between,
+        // beside the through roads, belong to the expresses (split_side.rs).
+        let beyond = on && key == "Kc" && matches!(code, "K135" | "K137");
+        if beyond {
+            siding = Some("through");
         }
+        // Mangu: the trains back have a loop beside their through road, those out stand on
+        // their main (seoul/map/through.rs, split_side.rs).
+        let mangu = on && key == "Kc" && code == "K121";
+        if mangu {
+            siding = Some("through");
+        }
+        // The expresses that go past Jungnang go past these two as well, on the straight roads.
+        // The one out at Mangu has the platform beside it.
+        if on && key == "Kc" && pass_jungnang && !(mangu && down) && super::map::east::PASSED.contains(&code) {
+            siding = Some("bypass");
+        }
+        // Dongtan: both platforms lie between the GTX, which has the outer roads, and the
+        // high-speed roads in the middle, so the doors open towards the other track
+        // (scene/stations/dongtan.rs). The strips over the screen doors name Seongnam on the
+        // right where the trains leave and on the left where they end, and trains keep left:
+        // https://m.blog.naver.com/digmon2001/223415114981
+        let dongtan = on && key == "KoS" && code == "X111";
         if jangam || sinnae || kkachisan || uncheon || jipyeong || turnback || dobongsan || terminal || gimpo {
             siding = None;
         }
@@ -825,21 +877,28 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // Trains arrive at platform 4 on their left and leave from 2, on the island
         // between the two roads (split_side.rs).
         let chuncheon = on && key.starts_with("Kf") && code == "P140";
-        // The map draws one island at Sinjung-dong and Bucheon City Hall, but
-        // photos show a wall opposite the doors with signs for both directions.
-        let walled = key == "K7" && matches!(code, "754" | "755");
+        // Sinjung-dong and Bucheon City Hall lie between two bores that run far
+        // apart (docs/seoul-line7-tunnels.md). Both directions open their doors on
+        // the left, onto an island with rooms down its middle.
+        let apart = key == "K7" && matches!(code, "754" | "755");
         // Both directions of the Sinjeong branch use platform 3, beyond the road of
         // the loop for Mullae.
         let sinjeong = key == "K2D" && name == "신도림";
-        let shared_edge = on && sinjeong;
+        // Both ways of the Seoul express use the road at platform 2 of the surface station
+        // (the route relations of OSM share their ways as far as the scissors, map/l1.rs).
+        let seoul_bay = on && seoul_express && name == "서울역";
+        let shared_edge = on && sinjeong || seoul_bay;
+        // Trains turn back at platform 1 of Balgok, on the road of the arrivals (map/solo.rs).
+        let balgok = on && key == "Kj" && code == "U110";
         let island = if jangam
             || kkachisan
             || jipyeong
             || turnback
             || riverside
             || sinjeong
+            || seoul_bay
+            || balgok
             || dobongsan
-            || walled
             || yongsan
             || cheongnyangni
             || looped
@@ -847,12 +906,15 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             || mixed && !isle
             || lone && !down
             || nine && code == "925"
-            || chuncheon && down
+            || (chuncheon || beyond) && down
+            || beyond && code == "K135"
         {
             // PRRPS: Sinnonhyeon's third track lies behind the Gaehwa-bound platform.
             false
         } else if gwangun
             || chuncheon
+            || beyond
+            || dongtan
             || key == "KcS" && name == "가좌"
             || wangsimni
             || key == "Kd" && code == "K210"
@@ -872,7 +934,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                     && match key {
                         "Kp" => code == "101",
                         "Km" => name == "구래",
-                        "Ka" if matches!(code, "I116" | "I129" | "I132") => true,
+                        "Ka" if matches!(code, "I116" | "I129" | "I132" | "I138") => true,
                         _ => ISLANDS.contains(&name),
                     }
         };
@@ -922,6 +984,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                 han = Some(HanCrossing { north, south, yongsan: from, noryangjin: to, road: road.into() });
                 water.push([north.min(south), north.max(south)]);
             } else if let Some([a, b]) = f.or(r.map(|r| [1. - r[1], 1. - r[0]])) {
+                let (d, gap) = (surveyed[j], surveyed[j + 1] - surveyed[j]);
                 water.push([d + gap * a, d + gap * b]);
             }
             // Use the original leg endpoints for the survey fractions. Moving
@@ -982,11 +1045,17 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                     (_, true) => 0.73,
                     (_, false) => 0.27,
                 };
-                zones.push([d + gap * ratio, flag(end), limit(end)]);
+                // 서울 급행의 선로는 승강장의 북쪽 끝에서 끝나고, 그 너머의 헛선로는 굴로 친다(map/l1.rs).
+                let bay = on && seoul_express && between("시청", "서울역");
+                let back = super::map::l1::BAY_BACK;
+                let at = if !bay { d + gap * ratio } else if down { distances[j + 1] - back } else { d + back };
+                zones.push([at, flag(end), limit(end)]);
             }
         }
         let gwangmyeong = key == "K1G" && code == "P144-1";
-        let altitude = if gimpo {
+        let altitude = if seoul_bay {
+            super::map::l1::SEOUL_LEVEL
+        } else if gimpo {
             ground - if upper { 29.9 } else { 36.8 }
         } else if ydp {
             16.
@@ -1150,8 +1219,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             let mouth = |u: f64| if name == "능곡" { u < 0.2 } else { next.name == "능곡" && u > 0.8 };
             let sunk = on && key == "Ki" && ["S13", "S15"].iter().any(|s| code == *s || next.code == *s);
             for [u, y] in VALLEYS.get(&leg).into_iter().flatten().filter(|[u, _]| !deep && (!sunk || mouth(*u))) {
-                profile.push([d + (far - d) * u, *y, 0.]);
+                profile.push([surveyed[j] + (surveyed[j + 1] - surveyed[j]) * u, *y, 0.]);
             }
+            let (d, far) = (surveyed[j], surveyed[j + 1]);
             surface.extend(SURFACES.get(&leg).map(|l| l.iter().map(|[u, y]| [d + (far - d) * u, *y]).collect::<Vec<_>>()));
         }
         let pick = |a: u32, b: u32| if down { a } else { b };
@@ -1202,6 +1272,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         let signed = PLATFORM_NUMBERS.get(&format!("{key} {code}")).and_then(|pair| pair[if down { 0 } else { 1 }]);
         // Neunggok counts the four of the Seohae Line between its own pairs (33344, 41457).
         let signed = if !crate::material::WEB_LOOK && !down && code == "K321" { Some(7) } else { signed };
+        // 2호선의 성수와 신도림은 내선순환이 1번, 외선순환이 2번이다. 승강장 번호판과 갈 곳의 방향으로 읽었다
+        // (성수 10739, 10740, 47592, 신도림 52945). 차선을 켜기 전에도 같다.
+        let signed =
+            if !crate::material::WEB_LOOK && key == "K2" && matches!(code, "211" | "234") { Some(pick(1, 2)) } else { signed };
         let platform = if sindorim {
             if inner_pair { pick(4, 3) } else { pick(2, 1) }
         } else if ydp {
@@ -1217,9 +1291,11 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             }
         } else if gwangmyeong {
             pick(5, 6)
+        } else if seoul_bay {
+            2
         } else if shared_edge {
             3
-        } else if jangam || sinnae || kkachisan || uncheon {
+        } else if jangam || sinnae || kkachisan || uncheon || balgok {
             1
         } else if jipyeong {
             4
@@ -1248,9 +1324,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             turned(!down && !inner_pair)
         } else if ydp {
             if key == "K1G" { dir } else { -1. }
-        } else if jangam || uncheon {
+        } else if uncheon || balgok || jangam && !on {
             dir
-        } else if sinnae || kkachisan || shared_edge || jipyeong || turnback {
+        } else if jangam || sinnae || kkachisan || shared_edge || jipyeong || turnback {
             -dir
         } else {
             turned(!(left_doors || island || gyeongin_fast && !down))
@@ -1267,7 +1343,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             stop.platform = Some(number.to_string());
         }
         stop.layout = Some(
-            if jangam || sinnae || kkachisan || shared_edge || uncheon || jipyeong || turnback || looped {
+            if jangam || sinnae || kkachisan || shared_edge || balgok || uncheon || jipyeong || turnback || looped {
                 "stacked"
             } else if island {
                 "island"
@@ -1290,11 +1366,16 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         } else if river.is_some() && name == "한남" {
             4.1
         } else if jangam {
-            3.2
+            // The platform of 2026 is wider. Estimated from the height of its gates (6832, 6833).
+            if on { 4.2 } else { 3.2 }
         } else if jipyeong {
             5.7
+        } else if seoul_bay {
+            // 섬은 6.2~7.1 m이고 남쪽으로 좁아진다(OSM 458512502).
+            6.1
         } else if turnback {
-            8.9
+            // Between the two roads, 12.5 m apart (map/east.rs).
+            9.2
         } else if riverside {
             5.
         } else if sinnae {
@@ -1313,9 +1394,15 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             7.5
         } else if cheongnyangni || aero_dmc {
             7.7
+        } else if beyond {
+            if code == "K135" { 7.7 } else { 6.4 }
+        } else if mangu {
+            if down { 7.5 } else { 5.8 }
+        } else if dongtan {
+            crate::scene::split_side::DONGTAN_DECK
         } else if key == "Kc" && name == "지평" {
             6.2
-        } else if key == "K3" && matches!(name, "충무로" | "교대") || key == "K4" && name == "사당" {
+        } else if key == "K3" && matches!(name, "충무로" | "교대") || key == "K4" && name == "사당" || apart {
             11.4
         } else if key == "Kp" && island {
             10.
@@ -1333,6 +1420,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             7.
         } else if ke && matches!(code, "A02" | "A03" | "A09") {
             7.5
+        } else if business {
+            // Leaves the 14 m between the roads of OSM.
+            10.8
         } else if island || siding == Some("behind") || (middle_pair || k1 && !gyeongin) && siding == Some("inner") {
             9.
         } else if wide_shin {
@@ -1356,7 +1446,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     if key == "K2" || key == "K2S" {
         let at: Vec<f64> = stops.iter().map(|s| s.d).collect();
         let labels: Vec<Stop> = labels.iter().map(|s| (*s).clone()).collect();
-        seongsu_profile(&mut profile, &at, &labels, dir, key == "K2S");
+        seongsu_profile(&mut profile, &at, &labels, dir, key == "K2S", on);
     }
     if kc {
         let names: Vec<&str> = labels.iter().map(|s| s.name.as_str()).collect();
@@ -1369,9 +1459,11 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     if key == "K1" {
         fit_gyeongin_profile(line, &mut stops, &mut profile);
     }
+    let named: Vec<(&str, f64)> = labels.iter().map(|s| s.name.as_str()).zip(distances.iter().copied()).collect();
     if on {
-        super::map::fit_profile(key, dir, &labels.iter().map(|s| s.name.as_str()).zip(distances.iter().copied()).collect::<Vec<_>>(), &mut profile);
+        super::map::fit_profile(key, dir, &named, &mut profile);
     }
+    let steep = super::map::steep(key, &named).filter(|_| on);
     let ground = fit_surface_profile(line, &mut stops, &mut profile);
     let rails = fit_roads(key, dir, &path, &mut profile, &mut zones);
     // Bound the slope of the eased curve, excluding both flat platform halves.
@@ -1381,6 +1473,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     let cap = if key == "Kb" { 0.05498 } else if main_line || key == "K4" { 0.02998 } else { 0.03498 };
     let bound = |a: [f64; 3], b: &mut [f64; 3]| {
         let run = (b[0] - a[0]).abs() - b[2] - a[2];
+        let within = |[from, to]: [f64; 2]| [a[0], b[0]].iter().all(|d| (from..=to).contains(d));
+        let cap = steep.filter(|s| within(s.0)).map_or(cap, |s| s.1);
         let rise = cap * (run - (run * 0.145).min(70.));
         b[1] = b[1].min(a[1] + rise);
     };
@@ -1615,8 +1709,7 @@ fn build_line(key: &str, route: &Prepared, shared: bool) -> Line {
             b'n' => 60.,
             _ => 80.,
         },
-        accel: 3.,
-        brake: 3.5,
+        drive: super::dynamics::Ratings::of(key),
         length: stops.last().map_or(0., |s| s.d),
         home: stops.iter().position(|s| s.name == origin).unwrap_or(0),
         train,
@@ -1756,6 +1849,11 @@ pub(crate) fn make_departure(
                 beside.iter().map(|key| db.trunk(key)[0].clone()).collect()
             }));
         }
+        // 강동을 지나 5호선의 상자에서 갈라지는 마천지선.
+        if key == "K5" {
+            let db = db.clone();
+            pair[0].fork = Some(Others::new(move || vec![db.trunk("K5M")[0].clone()]));
+        }
         if key == "K1" {
             let db = db.clone();
             pair[0].fork = Some(Others::new(move || {
@@ -1768,6 +1866,11 @@ pub(crate) fn make_departure(
                 Guests { from: row.from, to: row.to, courses: Others::new(move || db.trunk(row.key).to_vec()) }
             })
             .collect();
+        if key == "Kf" {
+            // The Suin-Bundang trains at the other face of the island (scene/lane_station.rs).
+            let db = db.clone();
+            pair[0].guests.push(Guests { from: "청량리", to: "청량리", courses: Others::new(move || db.trunk("Kd").to_vec()) });
+        }
         if key == "K1" {
             // Those bound for Seoul Station have platform 5 of Yeongdeungpo to themselves.
             let db = db.clone();
@@ -1837,6 +1940,7 @@ mod tests {
             ("Kc", &[("K322", "1", "4"), ("K321", "2", neunggok)]),
             ("KcS", &[("K321", "2", neunggok)]),
             ("Ki", &[("S11", "2", "3")]),
+            ("Ke", &[("A01", "2", "2"), ("A03", "1", "2"), ("A072", "1", "2")]),
         ] {
             let (plan, tracks) = departure(&db, key, 0, 1., None, None);
             for &(code, forward, reverse) in checks {
@@ -1879,6 +1983,19 @@ mod tests {
             assert!(past.abs() < 6., "{dir}: {past:.1} m from the middle");
             // 짧은 쪽인 8번 승강장(197 m, OSM 624352475)에도 열 량이 다 들어온다.
             assert!(past.abs() + c.half_train <= 98.5, "{dir}: {past:.1} + {} m past the platform", c.half_train);
+        }
+    }
+
+    #[test]
+    fn line_two_numbers_seongsu_and_sindorim_from_the_inner_loop() {
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        let numbers = if crate::material::WEB_LOOK { ["2", "1"] } else { ["1", "2"] };
+        for (side, dir) in [1., -1.].into_iter().enumerate() {
+            let (plan, tracks) = departure(&db, "K2", 0, dir, None, None);
+            for code in ["211", "234"] {
+                let stop = tracks["K2"][side].stops.iter().find(|s| plan.line.stops[s.i].code == code).unwrap();
+                assert_eq!(stop.platform.as_deref(), Some(numbers[side]), "{code} {dir}");
+            }
         }
     }
 

@@ -15,7 +15,7 @@ use super::seoul_bridges::metro_deck_level;
 use super::stations::hall_stands::plain_halls;
 use super::subway_entrances::to_entrance;
 use super::teal_overpass::{TEAL_DEPTH, teal_span};
-use super::underpass::{Trench, buried, mouth_level, trenches};
+use super::underpass::{LOW, Trench, buried, headroom, mouth_level, sinks, trenches};
 use super::ttukseom::ttukseom_road_level;
 use crate::course::Course;
 use crate::js;
@@ -176,7 +176,15 @@ fn spans_bore(c: &Course, r: &Road) -> bool {
 
 const BLOCK: f64 = 1024.;
 const NODES: usize = 32;
-/// Ceilings for the 32 m terrain vertices of one 1024 m block.
+/// 땅보다 높은 길 밑으로 땅을 돋우는 높이의 한도. 이만큼까지는 길 바로 밑까지 돋우고, 더 높이 뜬 길은 고가로
+/// 오르는 비탈이라 점점 덜 돋운다. 어림이다.
+const FILL: f64 = 2.4;
+/// `gap`만큼 뜬 길 밑의 땅을 돋울 높이. `gap`을 넘지 않으므로 땅이 길을 뚫지 않는다.
+fn filled(gap: f64) -> f64 {
+    js::max(0., js::min(gap, 2. * FILL - gap))
+}
+/// Levels that the roads allow the 32 m terrain vertices of one 1024 m block. Below the
+/// terrain it is dug away, above it earth is filled in. ∞ where it stays as it is.
 type Cuts = Box<[f64; NODES * NODES]>;
 /// Road levels of one line, solved when it is made. Reading is free of
 /// locks, so tiles can be built on several threads.
@@ -410,14 +418,16 @@ impl RoadGrade {
     fn beneath_rails(&self, r: &Road, roof: f64) -> Edge {
         // 천장과 그 위의 흙에 더 내줄 깊이. 어림이다.
         const MORE: f64 = 0.55;
+        // 버스가 지나지 못하는 낮은 굴은 그만큼 얕다.
+        let more = MORE - (LOW - headroom(r));
         let length = r.length();
         let bed = self.tracks.below((r.x + r.u) / 2., (r.z + r.v) / 2., r.width, length, -js::atan2(r.u - r.x, r.v - r.z));
         let mut cap = f64::INFINITY;
         if roof != f64::NEG_INFINITY {
-            cap = roof - under(&self.course) - MORE;
+            cap = roof - under(&self.course) - more;
         }
         if bed != f64::NEG_INFINITY {
-            cap = js::min(cap, bed - DOWN - MORE);
+            cap = js::min(cap, bed - DOWN - more);
         }
         let level = |x: f64, z: f64| mouth_level(&*self.ground, r, x, z).unwrap_or(0.);
         let (a, b) = (level(r.x, r.z), level(r.u, r.v));
@@ -485,10 +495,14 @@ impl RoadGrade {
             })
             .collect();
         let tilts: Vec<f64> = ids.iter().zip(&edges).map(|(id, edge)| self.tilt(&self.roads[*id], edge, self.solved[id])).collect();
-        if lifts.iter().all(Option::is_none) && tilts.iter().all(|y| *y == 0.) {
+        let sinks = sinks(self, &ids);
+        if lifts.iter().chain(&sinks).all(Option::is_none) && tilts.iter().all(|y| *y == 0.) {
             return;
         }
-        for ((edge, lift), tilt) in edges.iter_mut().zip(lifts).zip(tilts) {
+        for (((edge, lift), tilt), sink) in edges.iter_mut().zip(lifts).zip(tilts).zip(sinks) {
+            if let Some(y) = sink {
+                edge.ends.iter_mut().for_each(|p| p.cap = js::min(p.cap, y));
+            }
             if tilt > 0. {
                 edge.ends.iter_mut().for_each(|p| p.cap -= tilt);
             }
@@ -650,8 +664,13 @@ impl RoadGrade {
     /// corners of a triangle no further than the road on it asks for, and
     /// never lift terrain to a deck. Carrying the slope of a short ramp on to
     /// corners 30 m away dug trenches of 3 to 4 m beside the streets.
+    ///
+    /// 거친 땅의 높은 쪽에 맞춘 길은 둘레의 땅보다 1~2 m 높아, 역 앞의 차도가 회색 벽 위에 올라앉았다(안양역 앞).
+    /// 모든 길이 허락하는 만큼 그 밑의 땅을 돋운다. 다리와 고가로 오르는 길만 지나는 곳은 그대로 둔다.
     fn block(&self, u: i32, v: i32) -> Cuts {
         let mut cuts: Cuts = Box::new([f64::INFINITY; NODES * NODES]);
+        // Vertices under a street that lies on the ground.
+        let mut street = [false; NODES * NODES];
         let (left, top) = (u * NODES as i32, v * NODES as i32);
         // The terrain at the corners of the block and of the triangles around it.
         const WIDE: usize = NODES + 2;
@@ -671,6 +690,7 @@ impl RoadGrade {
             if length < 1. {
                 continue;
             }
+            let low = !r.bridge && !r.freeway && r.lift == [0.; 2];
             for (px, pz, corners) in footprint(r, length) {
                 let t = ((px - r.x) * (r.u - r.x) + (pz - r.z) * (r.v - r.z)) / (length * length);
                 let y = grade.a + (grade.b - grade.a) * t - 0.12;
@@ -690,15 +710,40 @@ impl RoadGrade {
                 let square = corners.iter().map(|c| c.2 * c.2).sum::<f64>();
                 for (&(k, l, part), base) in corners.iter().zip(base) {
                     if part > 0. && inside(k, l) {
-                        let cut = &mut cuts[(k - left) as usize * NODES + (l - top) as usize];
+                        let at = (k - left) as usize * NODES + (l - top) as usize;
+                        street[at] |= low;
+                        let cut = &mut cuts[at];
                         *cut = js::min(*cut, base - if over > 0. { over * part / square } else { over });
                     }
                 }
             }
         }
+        for (at, cut) in cuts.iter_mut().enumerate().filter(|(_, cut)| cut.is_finite()) {
+            let (k, l) = (left + (at / NODES) as i32, top + (at % NODES) as i32);
+            let base = (self.ground)(k as f64 * 32., l as f64 * 32.);
+            if *cut > base {
+                let rise = if street[at] && !plain_halls() { filled(*cut - base) } else { 0. };
+                *cut = if rise > 0.02 && self.may_fill(k as f64 * 32., l as f64 * 32., base, rise) { base + rise } else { f64::INFINITY };
+            }
+        }
         cuts
     }
-    /// The terrain level at a 32 m vertex, lowered under the roads.
+    /// 이 격자점의 땅 `base`를 `rise`만큼 돋워도 선로에 닿지 않는가. 점이 움직이는 삼각형은 32 m까지 닿는다. 고가 밑과
+    /// 굴 위는 괜찮다. 측선은 땅에 놓이므로 그 둘레의 땅은 건드리지 않는다.
+    fn may_fill(&self, x: f64, z: f64, base: f64, rise: f64) -> bool {
+        const AROUND: f64 = 66.;
+        // 역 앞 광장의 바닥은 거친 땅과 따로 평평하게 깔린다. 그 둘레의 격자점 하나만 돋우면 풀 덮인 뿔이 바닥을
+        // 뚫고 선다(안양역 앞 로터리). 거리는 어림이다.
+        const SQUARE: f64 = 50.;
+        if to_entrance(x, z) < SQUARE {
+            return false;
+        }
+        let c = &*self.course;
+        let roof = (self.clearance)(x, z, AROUND, AROUND, 0.);
+        let below = || roof < base - 3. && project(c, x, z).is_none_or(|d| c.tunnel(d));
+        (roof == f64::NEG_INFINITY || base + rise < roof - under(c) || below()) && self.tracks.below(x, z, AROUND, AROUND, 0.) == f64::NEG_INFINITY
+    }
+    /// The terrain level at a 32 m vertex, lowered or filled up under the roads.
     pub fn cut(&self, x: f64, z: f64, base: f64) -> f64 {
         let mut base = base;
         // Restore the field flattened by the coarse portal cut. Follow the
@@ -717,7 +762,10 @@ impl RoadGrade {
         let carved = match self.cuts.get(&(u, v)) {
             Some(block) if vertex => {
                 let (a, b) = (i.rem_euclid(NODES as i32) as usize, j.rem_euclid(NODES as i32) as usize);
-                js::min(base, block.get_or_init(|| self.block(u, v))[a * NODES + b])
+                let level = block.get_or_init(|| self.block(u, v))[a * NODES + b];
+                // 강바닥처럼 따로 높이를 정한 땅은 돋우지 않는다.
+                let own = base != (self.ground)(x, z);
+                if level.is_infinite() || level > base && own { base } else { level }
             }
             _ => base,
         };
@@ -945,6 +993,16 @@ mod tests {
                 assert!(node(k, l) - y < 5., "{turn}: 땅을 {:.1} m 깎음", node(k, l) - y);
             }
         }
+    }
+
+    /// 길에 닿을 만큼까지만 돋우고, 높이 뜬 길 밑은 그대로 둔다.
+    #[test]
+    fn earth_is_filled_in_under_low_streets_only() {
+        for i in 0..=80 {
+            let gap = f64::from(i) * 0.1;
+            assert!(filled(gap) <= gap && filled(gap) <= FILL && filled(gap) >= 0.);
+        }
+        assert_eq!([filled(2.), filled(5.), filled(-1.)], [2., 0., 0.]);
     }
 
     #[test]

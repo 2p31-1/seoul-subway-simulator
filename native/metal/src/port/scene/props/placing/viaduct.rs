@@ -63,12 +63,17 @@ fn seen(c: &Course, d: f64) -> Option<[u32; 2]> {
 fn round(c: &Course, d: f64) -> bool {
     seen(c, d).is_some_and(|s| SEEN_4.contains(&s) || s == [210, 211] && &*c.nearest(d).stop.code == "210")
 }
-/// Whether the column at `d` is round.
+/// Whether the column at `d` is round. All of the EverLine follows the stretch at Bopyeong
+/// (46588, 46589). The other stretches are an estimate.
 pub(crate) fn round_pier(c: &Course, d: f64) -> bool {
-    !WEB_LOOK && round(c, d)
+    !WEB_LOOK && (round(c, d) || c.line.code == "Kk")
 }
 pub(crate) fn round_color(c: &Course) -> u32 {
-    if c.line.code == "K4" { GREY } else { BLUE }
+    match &*c.line.code {
+        "K4" => GREY,
+        "Kk" => 0xb7b3a9,
+        _ => BLUE,
+    }
 }
 
 /// A beam on one or two columns whose underside falls towards each of them.
@@ -407,6 +412,29 @@ pub(super) mod tests {
                 }
             }
             assert!(portals >= 2, "{} {} {portals}", c.line.code, c.dir);
+        }
+    }
+    /// The row of piers between the platforms of Seongsu and its junction stands under the same
+    /// four roads as the first row of the junction, and at one place for the trains either way.
+    #[test]
+    fn the_bay_west_of_seongsu_stands_under_its_roads() {
+        use crate::seoul::seongsu::west_bay;
+        let feet = courses("K2").map(|c| {
+            let bay = west_bay(&c).unwrap();
+            assert!(bay.span[0] < bay.row && bay.row < bay.span[1], "{:?} {}", bay.span, bay.row);
+            let feet = bay.roads.map(|x| c.place(bay.row, x * c.layout_sign(bay.row), 0.));
+            let row = seongsu_cell(&c, 0., c.length).unwrap().rows[0];
+            for p in &feet {
+                // 30 m apart along the line.
+                let gap = row.iter().map(|q| js::hypot(&[q[0] - p.x, q[2] - p.z])).fold(f64::INFINITY, js::min);
+                assert!((28. ..32.).contains(&gap), "{} {gap}", c.dir);
+            }
+            feet
+        });
+        for p in &feet[0] {
+            let gap = feet[1].iter().map(|q| js::hypot(&[q.x - p.x, q.z - p.z])).fold(f64::INFINITY, js::min);
+            println!("{gap:.2} m between the two ways");
+            assert!(gap < 1.5, "{gap}");
         }
     }
     #[test]

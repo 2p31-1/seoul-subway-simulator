@@ -605,12 +605,12 @@ impl FarBridges {
         let active = HAN_SPANS.iter().map(|s| near.iter().find(|v| std::ptr::eq(v.0, s)).map(|v| v.1)).collect();
         Self { decks: HAN_SPANS.iter().map(|_| None).collect(), active }
     }
-    pub fn update(&mut self, sink: &mut dyn SceneSink, x: f64, z: f64, mode: LightMode, visible: bool, d: Option<f64>) {
+    pub fn update(&mut self, sink: &mut dyn SceneSink, x: f64, z: f64, mode: LightMode, visible: bool, d: Option<(&Course, f64)>) {
         let squared = |v: f64| v * v;
         for ((s, deck), detail) in HAN_SPANS.iter().zip(&mut self.decks).zip(&self.active) {
             // The same limits as Rivers.update, including the discontinuous
             // sections on K2. The player can see one bridge from the other.
-            let near = detail.is_some_and(|q| d.is_none_or(|d| q.a < d + 2160. && q.b > d - 2160.));
+            let near = detail.is_some_and(|q| d.is_none_or(|(c, d)| c.within([q.a, q.b], d, 2160.)));
             let dist = squared(x - s.x) + squared(z - s.z);
             if !visible || near || dist > squared(12000. + s.length / 2.) {
                 if let Some(m) = deck

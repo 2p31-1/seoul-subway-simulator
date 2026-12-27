@@ -46,9 +46,11 @@ const CUTS: [Cut; 16] = [
 // 금곡의 둘은 지도의 좁은 길 앞에서 끊었다. 하나는 767 m에서 비탈 자리로 들어오고,
 // 하나는 1066 m에서 가로지른 뒤 굴 입구까지 비탈 자리를 따라간다.
 // 오른쪽(1)은 역광이라 겉을 다 가리지 못했으며 풀로 둔 것은 추정이다.
+// 대성리와 가평의 넷은 굴 어귀에 닿은 산비탈이다: 1407, 1410초(대성리 6.4 km 오른쪽), 1419초(그 굴의
+// 대성리 쪽 왼쪽, 덩굴이 덮은 격자 옹벽이라 풀로 둔 것은 추정), 1050, 1053초(가평 앞 양쪽).
 // 턱이 음수인 둘은 밑에 배수로(placing/verge.rs)가 있어 그 윗면에서 비탈이 시작한다.
 #[rustfmt::skip]
-const GYEONGCHUN: [Cut; 15] = [
+const GYEONGCHUN: [Cut; 23] = [
     ("P127", -1825., -1577., -1., 9., -1.15), ("P127", -1750., -1577., 1., 6.5, 0.),
     ("P127", -585., -165., -1., 8., -1.15), ("P127", -565., -165., 1., 5.5, 0.),
     ("P127", 530., 760., -1., 5., 0.9), ("P127", 590., 758., 1., 5.5, 0.),
@@ -57,6 +59,15 @@ const GYEONGCHUN: [Cut; 15] = [
     ("P130", 485., 672., -1., 7., 0.9), ("P130", 485., 672., 1., 5., 0.),
     ("P130", 1823., 1910., -1., 5., 0.9), ("P130", 1823., 2020., 1., 6., 0.),
     ("P130", 2200., 2440., -1., 9., 0.9), ("P130", 2230., 2420., 1., 7., 0.),
+    // 신내 앞뒤 굴의 어귀 앞. 2745–2751초(망우 쪽)는 바위가 드문드문 드러난 덤불이고,
+    // 2625–2631초(갈매 쪽)는 양쪽이 나무로 덮였다. 두 방향의 열차가 서는 자리가 망우와
+    // 별내에서는 130 m 넘게 달라 신내와 퇴계원에서 잰다.
+    ("P122", -932., -857., -1., 7., 0.),
+    ("P122", 1236., 1345., 1., 7., 0.), ("P122", 1236., 1345., -1., 5., 0.),
+    // 별내 앞 두 고가도로 바로 앞, 2478–2487초. 드러난 바위는 만들지 않았다.
+    ("P125", -1210., -1078., -1., 9., 0.),
+    ("P131", 6075., 6192., -1., 8., 0.), ("P131", 6440., 6690., 1., 9., 0.),
+    ("P133", 6636., 6770., -1., 8., 0.), ("P133", 6636., 6770., 1., 9., 0.),
 ];
 /// An end this near to a bore belongs to its mouth.
 const MOUTH: f64 = 40.;
@@ -439,7 +450,7 @@ mod tests {
             }
             // The rows that end at a bore reach it.
             let mouths = cuts.iter().flat_map(|r| [r.a - 3., r.z + 3.]).filter(|d| c.tunnel(*d)).count();
-            assert_eq!(mouths, 4);
+            assert_eq!(mouths, 11);
             for d in js::through(0., c.length, 5.) {
                 for side in [-1., 1.] {
                     let inside = cuts.iter().any(|r| r.side == side && d > r.a && d < r.z);
@@ -452,6 +463,7 @@ mod tests {
     #[test]
     fn slopes_leave_the_line_free() {
         for c in ["Kf", "KfG"].into_iter().flat_map(courses) {
+            assert!(!cut_banks(&c).is_empty(), "{}", c.line.code);
             for cut in cut_banks(&c) {
                 assert!(rail_decks(&c).iter().all(|s| s.z < cut.a || s.a > cut.z), "{} {}", cut.a, cut.z);
                 assert!(!barriers(&c, cut.a, cut.z).iter().any(|r| r.side == 0. || r.side == cut.side), "{} {}", cut.a, cut.z);
@@ -470,6 +482,7 @@ mod tests {
     fn no_road_lies_under_a_slope() {
         let maps = LandData::load().unwrap();
         for c in ["Kf", "KfG"].into_iter().flat_map(courses) {
+            assert!(!cut_banks(&c).is_empty(), "{}", c.line.code);
             for cut in cut_banks(&c) {
                 for d in js::through(cut.a, cut.z, 4.) {
                     for x in js::through(FOOT, BROW, 2.) {
@@ -493,6 +506,7 @@ mod tests {
     fn slopes_grow_out_of_the_bank() {
         assert!(UNDER < bank_level(FOOT - 0.3));
         for c in ["Kf", "KfG"].into_iter().flat_map(courses) {
+            assert!(!cut_banks(&c).is_empty(), "{}", c.line.code);
             for cut in cut_banks(&c) {
                 for (end, beyond) in [(cut.a + 0.1, cut.a - 3.), (cut.z - 0.1, cut.z + 3.)] {
                     let foot = cut_rise(&c, end, cut.side, FOOT).unwrap();
@@ -512,6 +526,8 @@ mod tests {
     fn slopes_stand_on_the_same_side_both_ways() {
         for line in ["Kf", "KfG"] {
             let [down, up] = courses(line);
+            let count = [&down, &up].map(|c| cut_banks(c).len());
+            assert!(count[0] > 0 && count[0] == count[1], "{line} {count:?}");
             for (p, q) in cut_banks(&down).iter().zip(cut_banks(&up)) {
                 let at = |c: &Course, cut: &CutBank| {
                     let d = (cut.a + cut.z) / 2.;

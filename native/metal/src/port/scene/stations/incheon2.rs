@@ -24,6 +24,7 @@ use crate::scene::platform_details::platform_details;
 use crate::scene::rail_ground::{rail_crosshead, rail_foot};
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
+use crate::scene::way::gap_at;
 
 /// Open band round a post, without the hidden faces of a full disc.
 #[allow(clippy::too_many_arguments)]
@@ -89,6 +90,9 @@ pub fn incheon2_station(b: &Batch, st: &Platform, kind: Kind, aprons: &[Apron], 
         Kind::Shell => {
             shell(s);
             shell_exits(b, st, f - UNDERPASS_DROP, r - 0.25);
+            if st.stop.code == "I201" {
+                oryu_rail(b, st, a, z);
+            }
         }
         Kind::Deck => {
             deck(s);
@@ -162,7 +166,8 @@ fn shell(&Section { b, st, a, z, c, r, f, .. }: &Section) {
             points.iter().map(|[x, y]| P3(c + s * (x - inset), y - inset * 0.7, light)).collect::<Vec<_>>()
         };
         let top_line = line(&roof, 0., 1.);
-        b.sweep(open_concrete::sheet(b, &top_line), low, high, &top_line, ALUMINIUM, 1., 3.2);
+        // The curved roof is nearly white in both panoramas, lighter than the walls below.
+        b.sweep(open_concrete::sheet(b, &top_line), low, high, &top_line, 0xdde1e3, 1., 3.2);
         b.sweep(Mat::BASE, low, high, &line(&roof, 0.1, 1.5), ceiling, 1., 3.2);
         b.sweep(
             Mat::BASE,
@@ -223,6 +228,38 @@ fn shell(&Section { b, st, a, z, c, r, f, .. }: &Section) {
                 let [from, to] = [pair[0], pair[1]].map(|[x, y]| b.coord(d, c + s * x, y - 0.08));
                 b.rod(Mat::BASE, from, to, 0.11, ALUMINIUM, 0.12);
             }
+        }
+    }
+}
+
+/// A light steel railing with one rail stands on the parapet where the viaduct
+/// leaves Geomdan Oryu, on the flank of the exits (Commons,
+/// Q20823454_GeomdanOryu_Station_Panorama.jpg). The picture shows nine posts
+/// towards Wanggil and eight towards the end of the track, up to its edges;
+/// spacing and height are estimates.
+fn oryu_rail(b: &Batch, st: &Platform, a: f64, z: f64) {
+    const STEEL: u32 = 0xaeb3b5;
+    const PITCH: f64 = 1.75;
+    let c = &*b.course;
+    let dir = c.dir;
+    // Away from the middle of the two roads, to the side of the exits.
+    let k = -dir * c.layout_sign(st.d);
+    // Over the middle of the parapet of `incheon2_track::slab_parapet`.
+    let x = |d: f64| if k < 0. { 0. } else { gap_at(c, d) } + k * 2.6;
+    // The building ends 3.4 m past the platform.
+    let ends = [(a - 3.4, -1.), (z + 3.4, 1.)];
+    for (from, way) in ends {
+        let n = if way == dir { 8. } else { 7. };
+        let at = |i: f64| from + way * PITCH * i;
+        for i in js::range_to(0., n) {
+            // Past the terminus `d` runs below zero; `coord` carries it on.
+            let d = at(i);
+            b.pole(Mat::STEEL, d, x(d), 1.0, 0.03, 0.8, STEEL);
+            if i == n {
+                continue;
+            }
+            let e = at(i + 1.);
+            b.rod(Mat::STEEL, b.coord(d, x(d), 1.38), b.coord(e, x(e), 1.38), 0.022, STEEL, 0.);
         }
     }
 }
@@ -609,11 +646,12 @@ fn platform(&Section { b, st, labels, f, a, z, c, r, .. }: &Section, s: f64, kin
     for t in if kind == Kind::Hall { [-14., 10.] } else { [-9.4, 13.9] } {
         let d = st.d + t * dir;
         let q = x(r - 0.36);
-        b.box_(Mat::RUBBER, d, q, f + 1.2, 0.13, 2.4, 1.86, CHARCOAL);
+        // The plate leaves a rim of the dark board on either side (#34167, #34164).
+        b.box_(Mat::RUBBER, d, q, f + 1.2, 0.13, 2.4, 1.54, CHARCOAL);
         for i in (0..8).map(f64::from) {
-            b.box_(Mat::RUBBER, d, q - s * 0.07, f + 0.12 + i * 0.105, 0.02, 0.03, 1.84, 0x222427);
+            b.box_(Mat::RUBBER, d, q - s * 0.07, f + 0.12 + i * 0.105, 0.02, 0.03, 1.52, 0x222427);
         }
-        b.face(labels.name_for(near == (st.side == 1.)), d, q - s * 0.09, f + 1.56, 1.74, 0.98, -s * HALF, WHITE, 0.);
+        b.face(labels.name_for(near == (st.side == 1.)), d, q - s * 0.09, f + 1.62, 1.17, 0.66, -s * HALF, WHITE, 0.);
     }
     let vend = st.d + 20.1 * dir;
     let v = x(r - 0.6);
@@ -725,6 +763,26 @@ fn curtain(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, w: f64, low: f64, h
         let h = if js::abs(t) <= narrow { sill } else { sill + (js::abs(t) - narrow) * (top - sill) / (wide - narrow) };
         b.rod(Mat::PAINT, p(t, h, 0.02), p(t, top, 0.02), 0.04, frame, 0.08);
     }
+    // Joints of the panels beside and below the glass (panoramas of both stations).
+    // Eight even rows; `ticket_hall` draws the second and the sixth.
+    const JOINT: u32 = 0x989ea1;
+    for h in [1., 3., 4., 5., 7.].map(|k| foot + (top - foot) * k / 8.) {
+        let spans = if h < sill { vec![[low - st.d, high - st.d]] } else { vec![[low - st.d, -side(h)], [side(h), high - st.d]] };
+        for [u, v] in spans {
+            b.rod(Mat::PAINT, p(u, h, 0.012), p(v, h, 0.012), 0.014, JOINT, 0.014);
+        }
+    }
+    for t in js::upto(low - st.d + 0.6, high - st.d - 0.1, 1.2) {
+        // Up to the foot of the glass, which rises to either side of the shaft.
+        let h = if js::abs(t) >= wide {
+            top
+        } else if js::abs(t) <= narrow {
+            sill
+        } else {
+            sill + (js::abs(t) - narrow) * (top - sill) / (wide - narrow)
+        };
+        b.rod(Mat::PAINT, p(t, foot, 0.012), p(t, h, 0.012), 0.014, JOINT, 0.014);
+    }
     let mid = (sill + top) / 2.;
     b.rod(Mat::PAINT, p(-side(mid), mid, 0.02), p(side(mid), mid, 0.02), 0.05, frame, 0.);
     // The shaft passes the window band and ends in a panelled head.
@@ -743,6 +801,32 @@ fn curtain(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, w: f64, low: f64, h
     for y in js::upto(sill + 1.3, h, 1.3) {
         for o in [-1., 1.] {
             b.box_(Mat::PAINT, st.d, q + o * 1.01, y, 0.05, 0.07, 2.6, 0xd7dbda);
+        }
+    }
+}
+
+/// Small windows and louvres in the panels past the glass, away from the
+/// stairs (Commons, Q20823454_GeomdanOryu_Station_Panorama.jpg). Places are
+/// measured from the lift shaft with its width as the scale; sizes are estimates.
+fn oryu_windows(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, w: f64, low: f64, high: f64) {
+    // Distance from the shaft towards the end of the track, height, width, height of the opening.
+    const WINDOWS: [[f64; 4]; 3] = [[11.2, -4.04, 0.4, 0.46], [14.6, -4.04, 1.1, 0.46], [17.8, -4.04, 1.1, 0.46]];
+    const LOUVRES: [[f64; 4]; 2] = [[20.3, -2.57, 1.1, 0.4], [23.2, -2.57, 1.1, 0.4]];
+    let u = |h: f64| w - 0.2 * (-1.36 - h) / (-1.36 - HALL_BOTTOM);
+    for (list, louvre) in [(&WINDOWS[..], false), (&LOUVRES[..], true)] {
+        for &[t, h, long, tall] in list {
+            let d = st.d - t * b.course.dir;
+            if d - long / 2. < low || d + long / 2. > high {
+                continue;
+            }
+            b.box_(Mat::PAINT, d, x(u(h) + 0.02), h, 0.05, tall + 0.1, long + 0.1, 0xd7dbda);
+            if louvre {
+                for k in [-1.5, -0.5, 0.5, 1.5] {
+                    b.box_(Mat::STEEL, d, x(u(h) + 0.05), h + k * tall / 4., 0.02, 0.035, long, 0x7d8386);
+                }
+            } else {
+                b.box_(Mat::GLASS, d, x(u(h) + 0.05), h, 0.02, tall, long, 0x55777a);
+            }
         }
     }
 }
@@ -773,6 +857,10 @@ fn ticket_hall(&Section { b, st, f, a, z, c, r, .. }: &Section, kind: Kind) {
         let x = |u: f64| c + s * u;
         if kind == Kind::Shell {
             curtain(b, st, &x, w, low, high);
+            // Only the flank with the exits of Geomdan Oryu is seen clearly enough.
+            if st.stop.code == "I201" && s == -b.course.dir * b.course.layout_sign(st.d) {
+                oryu_windows(b, st, &x, w, low, high);
+            }
         } else if !front {
             // Metal cladding with a ribbon window along the middle of the hall.
             let from = st.d - 13.;

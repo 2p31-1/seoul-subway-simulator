@@ -70,9 +70,13 @@ const ROWS: [Row; 6] = [
 
 // Only the app has these. Goods and clothes under awnings below the viaduct of
 // Guro Digital Complex, at the crossing towards Sindaebang (#15037 to #15041).
-// They stand on both sides of an aisle there. Between the two roads of the map
-// is room for one, clear of the piers. Number and widths are estimates.
-const BELOW: [Row; 1] = [Row { kind: Kind::Cloth, x: -6660.01, z: 8992.58, angle: -3.1071, width: 5.4, depth: 4.2, count: 3. }];
+// They stand on both sides of an aisle there (#15039). The white wall of exit 6
+// ends the aisle in the west and the ramps of the road in the east. Number and
+// widths are estimates.
+const BELOW: [Row; 2] = [
+    Row { kind: Kind::Cloth, x: -6646.6, z: 8993.3, angle: -3.0545, width: 5.4, depth: 4.2, count: 2. },
+    Row { kind: Kind::Cloth, x: -6634.04, z: 8981.84, angle: 0.0871, width: 5.4, depth: 4.2, count: 3. },
+];
 
 static ROOF: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
 static ROUND: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(SphereGeometry(&[0.5, 8., 5.]).bound()));

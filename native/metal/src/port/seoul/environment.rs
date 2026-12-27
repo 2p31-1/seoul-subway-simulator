@@ -78,6 +78,9 @@ pub struct Preferences {
     pub captions: Option<bool>,
     /// The wipers follow the rain until somebody turns the switch.
     pub wipers: bool,
+    /// How many times as fast as usual a person flies, `SLOWEST` to `FASTEST`
+    /// of `scene::person`.
+    pub flight: f64,
 }
 impl Default for Preferences {
     fn default() -> Self {
@@ -107,6 +110,7 @@ impl Default for Preferences {
             debug: false,
             captions: None,
             wipers: true,
+            flight: 1.,
         }
     }
 }

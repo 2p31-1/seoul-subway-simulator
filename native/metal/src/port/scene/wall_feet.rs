@@ -1,6 +1,6 @@
 //! What closes the foot of the walls that are surveyed bay by bay (`acoustic_wall.rs`). The
 //! others have a plinth with a ledge of their own (`verge.rs`).
-use super::catenary::supports;
+use super::catenary::supports_on;
 use super::geometry::{Batch, P, Sweep};
 use super::rail_ground::rail_decks;
 use super::turnout::Axis;
@@ -37,7 +37,7 @@ pub(super) fn ledge(b: &Batch, [a, z]: [f64; 2], side: f64, offset: f64, foot: f
         };
         // It ends before the foot of a mast, which stands on the edge of the slab.
         let mut on = u;
-        supports(u - SHOE, v + SHOE, |d, _| {
+        supports_on(&b.course, u - SHOE, v + SHOE, |d, _| {
             let (p, q) = (js::max(on, d - SHOE), js::min(v, d + SHOE));
             lay(on, p, 2.6);
             lay(p, q, 2.8);
@@ -171,7 +171,7 @@ mod tests {
             for run in barriers(&c, 0.0_f64, c.length).into_iter().filter(|r| r.style == "blueFold") {
                 for deck in rail_decks(&c).iter() {
                     let (from, to) = (js::max(run.first, deck.a) + 1.0_f64, js::min(run.last, deck.z) - 1.0_f64);
-                    supports(from, to, |d, _| {
+                    supports_on(&c, from, to, |d, _| {
                         for side in [-1.0_f64, 1.0_f64].into_iter().filter(|s| run.side == 0.0_f64 || run.side == *s) {
                             seen += 1;
                             // The nearest of the ledge to the track.

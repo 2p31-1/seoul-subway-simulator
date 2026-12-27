@@ -15,6 +15,7 @@ use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::scene::concourse::Hall;
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::{Wall, finish_materials};
+use crate::scene::station_plaques::text;
 use crate::scene::subway_entrances::Entrance;
 use std::sync::Arc;
 
@@ -135,13 +136,127 @@ pub fn shaft(b: &Batch, id: &str, [d, x, y]: [f64; 3], r: f64) {
 /// Called by k3_north.rs for halls without windows and doors on the lines `K3`.
 pub fn hall(b: &Batch, id: &str, upper: &Upper, room: &Room) {
     match id {
+        "327" => {
+            immortal_gate(b, upper, room);
+            relief(b, upper, room);
+        }
         "328" => {
             boards(b, upper);
             pillar(b, upper, room);
+            frieze(b, upper, room);
+            blue_well(b, upper, room);
         }
         "331" => wooden_bench(b, upper, room),
         "332" => black_seats(b, upper, room),
         _ => super::k3_south::hall(b, id, upper, room),
+    }
+}
+/// Gyeongbokgung: the gate of long life, a copy in pale stone of the one in the
+/// palace garden, on the floor of the ticket hall (27292, 27401). Its place in
+/// the hall is an estimate.
+fn immortal_gate(b: &Batch, upper: &Upper, room: &Room) {
+    const STONE_PALE: u32 = 0xc3c0b7;
+    const HALF_WIDE: f64 = 1.3;
+    let &Room { left, right, gate, z, y, lane, .. } = room;
+    let clear = |d: f64, x: f64| {
+        x - HALF_WIDE > left + 1.
+            && x + HALF_WIDE < right - 0.6
+            && d < z - 3.
+            && upper.posts.iter().all(|&[p, q, r, _]| [-1., 0., 1.].iter().all(|&s: &f64| js::hypot(&[p - d, q - x - s * 0.98]) > r + 0.45))
+    };
+    let places = [11.5, 9., 13.5].into_iter().flat_map(|u| [-2.4, 2.4, -3.4, 3.4].map(|v| [gate + u, lane + v]));
+    let Some([d, x]) = places.into_iter().find(|&[d, x]| clear(d, x)) else { return };
+    for s in [-1., 1.] {
+        b.box_(Mat::BASE, d, x + s * 0.98, y + 0.16, 0.56, 0.32, 0.52, 0xa5a299);
+        b.box_(Mat::BASE, d, x + s * 0.98, y + 1.22, 0.34, 1.8, 0.28, STONE_PALE);
+        // A small block in each corner below the lintel.
+        b.box_(Mat::BASE, d, x + s * 0.76, y + 2.07, 0.1, 0.1, 0.28, STONE_PALE);
+        b.face(Mat::SHADOW, d, x + s * 0.98, y + 0.016, 0.8, 0.8, 0., WHITE, -HALF);
+    }
+    b.box_(Mat::BASE, d, x, y + 2.33, 2.3, 0.42, 0.28, STONE_PALE);
+    let key = print(b, "Gyeongbokgung gate name", 256., 72., 0.62, gate_name);
+    for (side, yaw) in [(-1., 0.), (1., PI)] {
+        b.face(key, d + side * 0.158, x, y + 2.33, 1.05, 0.3, yaw, WHITE, 0.);
+    }
+}
+fn gate_name(p: &Pen) {
+    p.set_fill_style(hex(0xc3c0b7));
+    p.fill_rect(0., 0., 256., 72.);
+    // Read from the right, as carved.
+    text(p, "門老不", 128., 38., 50., 236., hex(0x34322e), 700, false);
+}
+/// Gyeongbokgung: a long relief of riders and walkers in pale stone on a pale
+/// foot with a black skirting (26357, 39482). The figures are our own; which wall it is on is an
+/// estimate.
+fn relief(b: &Batch, upper: &Upper, room: &Room) {
+    const LONG: f64 = 4.8;
+    let &Room { left, gate, y, .. } = room;
+    let (d, half) = (gate - 10., LONG / 2. + 0.08);
+    if d - half < upper.hall.a + 0.4 || !(upper.bare)(d, half, 0) {
+        return;
+    }
+    b.box_(Mat::BASE, d, left + 0.065, y + 0.04, 0.11, 0.08, half * 2., 0x252523);
+    b.box_(Mat::BASE, d, left + 0.06, y + 0.39, 0.1, 0.62, half * 2., 0xaaa79f);
+    b.box_(Mat::BASE, d, left + 0.05, y + 1.62, 0.08, 1.84, half * 2., 0xbdbab1);
+    let key = print(b, "Gyeongbokgung relief", 1024., 440., 0.62, procession);
+    b.face(key, d, left + 0.095, y + 1.62, LONG, 1.76, HALF, WHITE, 0.);
+}
+/// Each figure twice: its shade below and to the right, then the lit stone.
+fn procession(p: &Pen) {
+    let (w, h) = (1024., 440.);
+    p.set_fill_style(hex(0xb4b1a8));
+    p.fill_rect(0., 0., w, h);
+    let rng = random(3270.);
+    for _ in 0..2600 {
+        p.set_fill_style(hex(if rng.next() < 0.5 { 0xa29f96 } else { 0xc3c0b7 }));
+        p.fill_rect(rng.next() * w, rng.next() * h, 3., 3.);
+    }
+    let disc = |x: f64, y: f64, rx: f64, ry: f64| {
+        p.save();
+        p.translate(x, y);
+        p.scale(rx, ry);
+        p.begin_path();
+        p.arc(0., 0., 1., 0., PI * 2.);
+        p.fill();
+        p.restore();
+    };
+    let line = |wide: f64, from: [f64; 2], to: [f64; 2]| {
+        p.set_line_width(wide);
+        p.begin_path();
+        p.move_to(from[0], from[1]);
+        p.line_to(to[0], to[1]);
+        p.stroke();
+    };
+    for (shift, color) in [(7., 0x77746c), (0., 0xd4d1c8)] {
+        p.set_fill_style(hex(color));
+        p.set_stroke_style(hex(color));
+        for i in 0..7 {
+            let x = 80. + f64::from(i) * 144. + shift;
+            let base = h - 40. + shift;
+            if i % 3 == 2 {
+                // A walker with a banner.
+                line(22., [x - 8., base - 90.], [x - 22., base]);
+                line(22., [x + 8., base - 90.], [x + 20., base]);
+                disc(x, base - 140., 30., 62.);
+                disc(x + 2., base - 222., 20., 22.);
+                line(9., [x + 36., base - 20.], [x + 44., base - 330.]);
+                disc(x + 72., base - 305., 30., 20.);
+                continue;
+            }
+            // A horse in step and its rider.
+            let step = if i % 2 == 0 { 16. } else { -12. };
+            for (leg, stride) in [(-44., step), (-20., -step), (26., step), (48., -step)] {
+                line(14., [x + leg, base - 100.], [x + leg + stride, base - js::max(0., -stride)]);
+            }
+            disc(x, base - 118., 68., 36.);
+            line(32., [x + 46., base - 130.], [x + 72., base - 190.]);
+            disc(x + 84., base - 196., 28., 16.);
+            line(12., [x - 62., base - 128.], [x - 88., base - 70.]);
+            disc(x - 4., base - 190., 24., 46.);
+            disc(x, base - 252., 19., 21.);
+            line(13., [x - 4., base - 210.], [x + 44., base - 170.]);
+            line(16., [x - 8., base - 160.], [x + 18., base - 96.]);
+        }
     }
 }
 /// Anguk: dark boards at uneven heights over a line of light along the pale wall
@@ -181,6 +296,169 @@ fn lines_of_text(p: &Pen) {
     p.set_fill_style(hex(0x6f6c66));
     p.fill_rect(156., 40., 82., 96.);
 }
+/// Anguk: a long stone relief of wheels, roofs and clouds high on the wall behind the lit
+/// pillar (28986, 29556, 34836). The figures are our own, the place and the
+/// size are estimates.
+fn frieze(b: &Batch, upper: &Upper, room: &Room) {
+    let &Room { left, gate, z, y, top, .. } = room;
+    let (d, half) = (gate + 13.2, 2.6);
+    let tall = js::min(0.72, top - y - 2.28);
+    if d + half > z - 0.6 || tall < 0.45 || !(upper.bare)(d, half, 0) {
+        return;
+    }
+    let h = y + 2.22 + tall / 2.;
+    b.box_(Mat::BASE, d, left + 0.03, h, 0.05, tall + 0.04, half * 2. + 0.06, 0x8c8980);
+    let key = print(b, "Anguk frieze", 1024., 144., 0.62, carved);
+    b.face(key, d, left + 0.062, h, half * 2., tall, HALF, WHITE, 0.);
+}
+/// A wheel at each end, tiled roofs, clouds and a beast holding a ring, each
+/// first as a shade and then as lit stone.
+fn carved(p: &Pen) {
+    p.set_fill_style(hex(0xb9b4a7));
+    p.fill_rect(0., 0., 1024., 144.);
+    let ring = |x: f64, y: f64, r: f64| {
+        p.begin_path();
+        p.arc(x, y, r, 0., PI * 2.);
+        p.stroke();
+    };
+    let disc = |x: f64, y: f64, r: f64| {
+        p.begin_path();
+        p.arc(x, y, r, 0., PI * 2.);
+        p.fill();
+    };
+    let line = |from: [f64; 2], to: [f64; 2]| {
+        p.begin_path();
+        p.move_to(from[0], from[1]);
+        p.line_to(to[0], to[1]);
+        p.stroke();
+    };
+    for (shift, color) in [(4., 0x7c776c), (0., 0xd6d2c6)] {
+        p.set_fill_style(hex(color));
+        p.set_stroke_style(hex(color));
+        p.set_line_width(5.);
+        // Bands of mist along the top and the foot.
+        for i in 0..14 {
+            let x = f64::from(i) * 74. + shift;
+            let low = f64::from(i % 3) * 5.;
+            line([x, 24. + low + shift], [x + 52., 20. + low + shift]);
+            line([x + 20., 128. - low + shift], [x + 78., 124. - low + shift]);
+        }
+        for x in [62., 962.] {
+            let (x, y) = (x + shift, 72. + shift);
+            ring(x, y, 42.);
+            ring(x, y, 31.);
+            disc(x, y, 9.);
+            for k in 0..4 {
+                let t = f64::from(k) * PI / 4.;
+                line([x - js::cos(t) * 31., y - js::sin(t) * 31.], [x + js::cos(t) * 31., y + js::sin(t) * 31.]);
+            }
+        }
+        for (x, y) in [(170., 82.), (260., 64.), (360., 86.), (700., 78.), (790., 58.), (870., 88.)] {
+            let (x, y) = (x + shift, y + shift);
+            // A roof with turned-up eaves and its tiles.
+            line([x - 52., y], [x - 30., y + 8.]);
+            line([x - 30., y + 8.], [x + 30., y + 8.]);
+            line([x + 30., y + 8.], [x + 52., y]);
+            line([x - 40., y + 6.], [x - 14., y - 24.]);
+            line([x - 14., y - 24.], [x + 14., y - 24.]);
+            line([x + 14., y - 24.], [x + 40., y + 6.]);
+            for k in -2..=2 {
+                let u = f64::from(k) * 11.;
+                line([x + u * 0.5, y - 21.], [x + u, y + 6.]);
+            }
+        }
+        for x in [130., 215., 315., 405., 610., 655., 745., 835., 905.] {
+            let (x, y) = (x + shift, 108. + shift);
+            ring(x, y, 12.);
+            ring(x + 17., y + 4., 9.);
+            disc(x, y, 4.);
+        }
+        // The beast face, its mane and the ring in its mouth.
+        let (x, y) = (555. + shift, 66. + shift);
+        ring(x, y - 4., 52.);
+        for k in 0..12 {
+            let t = f64::from(k) * PI / 6.;
+            ring(x + js::cos(t) * 42., y - 4. + js::sin(t) * 42., 10.);
+        }
+        disc(x, y, 24.);
+        for u in [-19., 19.] {
+            disc(x + u, y - 20., 10.);
+        }
+        ring(x, y + 40., 24.);
+    }
+}
+/// Side of one picture of the blue tiles in metres.
+const BLUE_PITCH: f64 = 1.2;
+/// Anguk: walls of deep blue tiles stand on both sides of the stairs down to the
+/// trains (27175, 27353, 29557). Their length and thickness are estimates.
+fn blue_well(b: &Batch, upper: &Upper, room: &Room) {
+    const THICK: f64 = 0.34;
+    const LONG: f64 = 2.6;
+    let &Room { left, right, y, top, .. } = room;
+    let &Hall { well: [_, end], ref flights, .. } = upper.hall;
+    let key = blue_tiles(b);
+    let (a, z, high) = (end - LONG, end + 0.05, top - 0.02);
+    for flight in flights {
+        for s in [-1., 1.] {
+            let x = flight.x + s * (flight.width / 2. + 0.3 + THICK / 2.);
+            let (near, far) = (x - THICK / 2., x + THICK / 2.);
+            let another = flights.iter().any(|f| near < f.x + f.width / 2. && far > f.x - f.width / 2.);
+            if another || near < left + 0.9 || far > right - 0.9 {
+                continue;
+            }
+            // The core lies behind the faces of tiles.
+            b.box_(Mat::BASE, (a + z) / 2., x, (y + high) / 2., THICK - 0.02, high - y, z - a - 0.02, 0x262a62);
+            let at = |d: f64, x: f64, h: f64| b.coord(d, x, h);
+            let face = |from: [f64; 2], to: [f64; 2]| {
+                let wide = js::hypot(&[to[0] - from[0], to[1] - from[1]]) / BLUE_PITCH;
+                let up = (high - y) / BLUE_PITCH;
+                let corners = [
+                    (at(from[0], from[1], y), [0., 0.]),
+                    (at(to[0], to[1], y), [wide, 0.]),
+                    (at(to[0], to[1], high), [wide, up]),
+                    (at(from[0], from[1], high), [0., up]),
+                ];
+                let [p, q, r, t] = corners;
+                b.quad_uv(key, [p, q, r, t], WHITE);
+                b.quad_uv(key, [t, r, q, p], WHITE);
+            };
+            face([a, near], [z, near]);
+            face([a, far], [z, far]);
+            face([z, near], [z, far]);
+            face([a, near], [a, far]);
+        }
+    }
+}
+fn blue_tiles(b: &Batch) -> Mat {
+    let name = "Anguk blue tiles";
+    let key = mat(name);
+    if !b.kit.has(key) {
+        let map = canvas_map(384., 384., |p, w, _| small_blue(p, w)).repeating();
+        b.kit.set(name, Material { map: Some(Arc::new(map)), roughness: 0.3, ..Material::standard() });
+    }
+    key
+}
+/// Six tiles each way, some with a short raised mark.
+fn small_blue(p: &Pen, w: f64) {
+    p.set_fill_style(hex(0x191c45));
+    p.fill_rect(0., 0., w, w);
+    let rng = random(3280.);
+    let side = w / 6.;
+    for i in 0..6 {
+        for j in 0..6 {
+            let (x, y) = (f64::from(i) * side, f64::from(j) * side);
+            let tone = [0x2b307a, 0x303686, 0x272b6e][(rng.next() * 2.99) as usize];
+            p.set_fill_style(hex(tone));
+            p.fill_rect(x + 1.5, y + 1.5, side - 3., side - 3.);
+            if rng.next() < 0.6 {
+                p.set_fill_style(hex(0x565cae));
+                let (u, v) = (x + 8. + rng.next() * 30., y + 8. + rng.next() * 40.);
+                p.fill_rect(u, v, 16., 5.);
+            }
+        }
+    }
+}
+
 /// Radius of the lit pillar over its corners.
 const GLOW: f64 = 0.42;
 /// Anguk: a pillar of coloured light with eight sides before a screen of bent
@@ -389,6 +667,10 @@ mod tests {
         stones(&Pen::new(1024., 1024.), 1024.);
         glow(&Pen::new(64., 512.), 64., 512.);
         lines_of_text(&Pen::new(256., 160.));
+        carved(&Pen::new(1024., 144.));
+        small_blue(&Pen::new(384., 384.), 384.);
+        gate_name(&Pen::new(256., 72.));
+        procession(&Pen::new(1024., 440.));
     }
     #[test]
     fn the_roof_clears_the_doors() {

@@ -33,7 +33,7 @@ fn estimates_respect_dwell_and_the_ends_on_both_ways_through_city_hall() {
         let a = if dir > 0. { 42. } else { 0. };
         let b = 42. - a;
         let calls = vec![Call::new(a, 85000., 85100.), Call::new(b, 85200., 85230.)];
-        let run = Run { number: "S21".into(), type_: "일반".into(), key: "K2".into(), dir, calls };
+        let run = Run { number: "S21".into(), type_: "일반".into(), key: "K2".into(), dir, calls, next: None };
         let at = |time| estimate(&run, time, 43.);
         assert_eq!(at(84999.), None);
         assert_eq!(at(85050.), Some(a));

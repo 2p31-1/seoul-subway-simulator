@@ -6,11 +6,12 @@ mod exits;
 use exits::CLAY;
 
 use super::*;
+use crate::lines::mix;
 use crate::scene::exit_shape::{Shape, exit_shape};
 use crate::scene::land::Land;
-use crate::scene::stations::exit_form::{RISER, exit_form, steps_reach};
-use crate::scene::stations::hall_stands::plain_halls;
-use crate::scene::subway_entrances::{Entry, entrance_levels, entrances_near, ground_levels, opens, threshold};
+use crate::scene::stations::exit_form::RISER;
+use crate::scene::stations::exit_walk::walk_faces;
+use crate::scene::subway_entrances::{Entry, entrance_levels, entrances_near, exit_floor, ground_levels, opens, shoulders, threshold};
 
 /// What the road builder lays beside a road.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -158,21 +159,39 @@ struct Laid {
 }
 /// The paving around the exits near a place. What stands or shines on it asks
 /// here how high it lies.
-pub(super) struct Aprons(Vec<Laid>);
+pub(super) struct Aprons {
+    laid: Vec<Laid>,
+    /// The walks that run on from there (`exit_walk`).
+    walks: Vec<[Vector3; 3]>,
+}
 impl Aprons {
     pub(super) fn around(b: &Batch, land: &dyn Land, e: &Entry) -> Self {
         const NEAR: f64 = 60.;
         let near = entrances_near(e.x, e.z).filter(|o| js::hypot(&[o.x - e.x, o.z - e.z]) < NEAR);
-        Self(near.filter_map(|o| laid(&b.course.line.code, land, o)).collect())
+        let line = &b.course.line.code;
+        let (roof, road) = (|x: f64, z: f64| land.roof_at(x, z), |x: f64, z: f64, gap: f64| b.on_street(x, z, gap));
+        let (mut all, mut walks) = (vec![], vec![]);
+        for o in near {
+            all.extend(laid(line, land, o));
+            for cell in walk_faces(line, land, o, &roof, &road) {
+                quad(&mut walks, cell);
+            }
+        }
+        Self { laid: all, walks }
     }
     /// The top of the paving. Under an entrance it goes on from edge to edge.
     pub(super) fn top(&self, x: f64, z: f64) -> Option<f64> {
-        let paved = self.0.iter().flat_map(|l| &l.faces).filter_map(|t| over(*t, x, z)).max_by(f64::total_cmp);
-        paved.or_else(|| self.0.iter().find_map(|l| under(&l.slab, x, z)))
+        let walk = self.walks.iter().filter_map(|t| over(*t, x, z)).max_by(f64::total_cmp);
+        self.apron(x, z).into_iter().chain(walk).max_by(f64::total_cmp)
+    }
+    /// The same without the walk that runs on from the apron.
+    pub(super) fn apron(&self, x: f64, z: f64) -> Option<f64> {
+        let paved = self.laid.iter().flat_map(|l| &l.faces).filter_map(|t| over(*t, x, z)).max_by(f64::total_cmp);
+        paved.or_else(|| self.laid.iter().find_map(|l| under(&l.slab, x, z)))
     }
     /// Whether a point lies in an entrance itself.
     pub(super) fn inside(&self, x: f64, z: f64) -> bool {
-        self.0.iter().any(|l| under(&l.slab, x, z).is_some() && l.faces.iter().all(|t| over(*t, x, z).is_none()))
+        self.laid.iter().any(|l| under(&l.slab, x, z).is_some() && l.faces.iter().all(|t| over(*t, x, z).is_none()))
     }
 }
 fn under(p: &[Vector3; 4], x: f64, z: f64) -> Option<f64> {
@@ -193,11 +212,8 @@ fn quad(faces: &mut Vec<[Vector3; 3]>, [a, b, c, d]: [Vector3; 4]) {
     faces.extend([[a, b, c], [a, c, d]]);
 }
 /// What `subway_entrances` keeps to itself, which the test below compares: the
-/// landing before a mouth beside a street, how far the pavement may begin, the
-/// tread of the steps down to it, the drop that needs a landing with rails and
-/// the deepest one with steps.
-const LANDING: f64 = 1.8;
-const SIDEWAYS: f64 = 5.;
+/// tread of the steps down to the pavement, the drop that needs a landing with
+/// rails and the deepest one with steps.
 const TREAD: f64 = 0.3;
 const DROP: f64 = 0.6;
 const STEPS: f64 = 1.5;
@@ -207,7 +223,7 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
     if !opens(land, line, e) {
         return None;
     }
-    let ([_, highest], [_, high]) = (ground_levels(land, e)?, entrance_levels(land, e)?);
+    let ([_, highest], [_, high]) = (ground_levels(land, e, land.dug(e))?, entrance_levels(land, e)?);
     let sill = threshold(land, e)?;
     let (s, c) = js::sin_cos(e.yaw);
     let at = |u: f64, y: f64, v: f64| v3(e.x + c * u + s * v, y, e.z - s * u + c * v);
@@ -221,55 +237,19 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
     };
     let around = |u: f64, v: f64| js::max(earth(u, v), walk(u, v));
     let raised = high > highest + 0.01;
-    if !raised && matches!(exit_shape(e).shape, Shape::Lean(_)) {
+    if !raised && (matches!(exit_shape(e).shape, Shape::Lean(_)) || crate::scene::stations::exit_court::walk(e).is_some()) {
         return None;
     }
     let (half, front, back) = (e.width / 2., -e.length / 2., e.length / 2.);
-    let [left, right, ahead, rear] = e.apron;
-    let steep = || [-half - left, half + right].into_iter().any(|u| [front - ahead, back + rear].into_iter().any(|v| high - around(u, v) > DROP));
-    let lifted = raised && steep();
-    let ground = |u: f64, v: f64| match raised {
-        true if lifted => high,
-        true => around(u, v),
-        false => earth(u, v),
-    };
-    let steps = exit_form(e).steps;
-    let joins = !raised && !plain_halls();
-    // How far along `out` the pavement of the street begins, and its level.
-    let meet = |from: [f64; 2], out: [f64; 2], reach: f64| {
-        let level = |d: f64| walk(from[0] + out[0] * d, from[1] + out[1] * d);
-        js::upto(0., reach, 0.15).map(|d| [d, level(d)]).find(|m| m[1].is_finite())
-    };
-    // Straight ahead, or from a landing to one side.
-    let (first, door) = if steps > 0. { (steps_reach(e, steps) + 0.4, high) } else { (0.3, sill) };
-    let to_street = if joins && ahead > 0. { meet([0., front], [0., -1.], ahead + 6.) } else { None };
-    let to_street = to_street.filter(|[d, top]| *d >= first && js::abs(top - door) <= d * 0.3 + 0.1);
-    let middle = front - LANDING / 2.;
-    let beside = if joins && to_street.is_none() && walk(0., middle) == f64::NEG_INFINITY {
-        let sides = [1., -1.].into_iter().filter_map(|side| meet([side * half, middle], [side, 0.], SIDEWAYS).map(|[d, top]| [side, d, top]));
-        sides.filter(|[_, d, top]| js::abs(top - sill) <= (d + half) * 0.45).min_by(|a, b| a[1].total_cmp(&b[1]))
-    } else {
-        None
-    };
-    let (brink, ahead) = match beside {
-        Some(_) => (front - LANDING, js::max(1.2, ahead - LANDING)),
-        None => (front, to_street.map_or(ahead, |m| m[0])),
-    };
-    let pavement = |u: f64, v: f64| at(u, ground(u, v) + 0.05, v);
-    let foot = |u: f64, v: f64| if steps > 0. { pavement(u, v) } else { at(u, sill, v) };
-    let far = |u: f64| {
-        let level = to_street.map_or(f64::NEG_INFINITY, |m| m[1] + 0.01);
-        at(u, js::max(ground(u, brink - ahead) + 0.05, level), brink - ahead)
-    };
-    let slab = [foot(-half, brink), foot(half, brink), foot(half, back), foot(-half, back)];
-    let edge = [far(-half - left), far(half + right), pavement(half + right, back + rear), pavement(-half - left, back + rear)];
+    let floor = exit_floor(land, e)?;
+    let [left, right, ahead, rear] = floor.apron.out;
+    let (beside, brink, lifted) = (floor.apron.beside, floor.apron.brink, floor.apron.flat.is_some());
+    let middle = (front + brink) / 2.;
     let mut faces = vec![];
-    for (i, distance) in [ahead, right, rear, left].into_iter().enumerate() {
-        if distance > 0. {
-            let j = (i + 1) % 4;
-            quad(&mut faces, [slab[i], slab[j], edge[j], edge[i]]);
-        }
+    for piece in floor.pieces() {
+        quad(&mut faces, floor.world(piece.corners));
     }
+    let mut sloped = vec![];
     if let Some([side, d, top]) = beside {
         // From `u` to `w` across the way out, each with its levels at the front
         // and at the brink.
@@ -282,12 +262,25 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
         let level = |v: f64| Some(walk(out, v)).filter(|y| y.is_finite()).unwrap_or(top) + 0.01;
         let rise = level(middle) - sill;
         let ramp = js::abs(rise) * 6.;
+        let mut slopes = |line: &[[f64; 3]]| {
+            for q in shoulders(line, &earth, front) {
+                quad(&mut sloped, q.map(|[u, y, v]| at(u, y, v)));
+            }
+        };
         if ramp <= d + half {
-            strip([out - side * js::max(d, ramp), out], flat, [level(front), level(brink)]);
+            let (start, last) = (out - side * js::max(d, ramp), [out, level(front), level(brink)]);
+            if (start - edge) * side > 0.05 {
+                slopes(&[[edge, flat[0], flat[0]], [start, flat[0], flat[0]], last]);
+            } else {
+                let t = (edge - start) / (out - start);
+                slopes(&[[edge, mix(flat[0], last[1], t), mix(flat[0], last[2], t)], last]);
+            }
+            strip([start, out], flat, [last[1], last[2]]);
         } else {
             let flight = js::ceil(js::abs(rise) / RISER);
             let head = out - side * flight * TREAD;
             if (head - edge) * side > 0.05 {
+                slopes(&[[edge, flat[0], flat[0]], [head, flat[0], flat[0]]]);
                 strip([edge, head], flat, flat);
             }
             for i in js::range(0., flight) {
@@ -296,6 +289,7 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
             }
         }
     }
+    faces.extend(sloped);
     if lifted {
         // Steps down from the edges of the landing to a pavement not far below.
         let (from, to, before, behind) = (-half - left, half + right, front - ahead, back + rear);
@@ -330,7 +324,7 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
             }
         }
     }
-    Some(Laid { faces, slab })
+    Some(Laid { faces, slab: floor.slab() })
 }
 
 #[cfg(test)]
@@ -419,7 +413,7 @@ mod tests {
             street_materials(&ground.kit);
             street_materials(&street.kit);
             let corner = Corner { at: [p.x, p.z], arms: [[1., 0.], [0., 1.]], size: 6., level: [0.; 3], side: [2.56; 2] };
-            road_corner::place(&ground, &street, &corner);
+            road_corner::place(&ground, &street, &corner, &[]);
             let colors: Vec<_> = street.finish().draws.iter().flat_map(|d| d.instances.iter().map(|i| i.color)).collect();
             assert_eq!(colors.len(), 2, "{name}");
             assert!(colors.contains(&tint(look.blocks)) && colors.contains(&tint(0xc6c4bd)), "{name} {colors:?}");
@@ -463,7 +457,7 @@ mod tests {
                     out.push([at(0., 0., 0.), at(0., 0., 1.), at(1., 0., 0.)]);
                 }
                 let side = |x: f64, z: f64| (at(x, 0., z) - at(0., 0., 0.)).length();
-                let beside = js::abs(side(1., 0.) - TREAD) < 1e-3 && js::abs(side(0., 1.) - LANDING) < 1e-3;
+                let beside = js::abs(side(1., 0.) - TREAD) < 1e-3 && js::abs(side(0., 1.) - 1.8) < 1e-3;
                 if draw.material == Mat::BASE && (beside || i.color == tint(0xa7a7a0)) {
                     quad(&mut out, [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(|[x, z]| at(x, 0.5, z)));
                 }
@@ -492,14 +486,14 @@ mod tests {
                 let line = b.course.line.code.to_string();
                 let shown = drawn(&b.finish().draws);
                 let exits: Vec<_> = entrances().filter(|e| tile(e) == tile_).collect();
-                let all = Aprons(exits.iter().filter_map(|e| laid(&line, &land, e)).collect());
+                let all: Vec<Laid> = exits.iter().filter_map(|e| laid(&line, &land, e)).collect();
                 raised += exits.iter().filter(|e| entrance_levels(&land, e).is_some_and(|l| l[1] > land.ground(e.x, e.z) + 1.5)).count();
                 for e in &exits {
                     let grid = || js::through(-9., 9., 0.47);
                     let (mut both, mut one) = (0_usize, 0_usize);
                     for [x, z] in grid().flat_map(|u| grid().map(move |v| [e.x + u, e.z + v])) {
                         let there = shown.iter().filter_map(|t| over(*t, x, z)).max_by(f64::total_cmp);
-                        let here = all.0.iter().flat_map(|l| &l.faces).filter_map(|t| over(*t, x, z)).max_by(f64::total_cmp);
+                        let here = all.iter().flat_map(|l| &l.faces).filter_map(|t| over(*t, x, z)).max_by(f64::total_cmp);
                         match (there, here) {
                             (Some(p), Some(q)) if js::abs(p - q) > LEAST => {
                                 wrong.push(format!("{} {} lift {lift}: {q:.2} for {p:.2} at {x:.1} {z:.1}", e.station, e.exit));

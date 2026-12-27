@@ -9,18 +9,25 @@ mod crowd;
 mod faces;
 mod figure;
 mod gait;
+mod ground;
+pub mod glow;
 mod hall;
 mod hand;
+mod fringe;
+mod hats;
+mod kerb;
 mod laps;
 mod light;
 mod load;
 mod look;
+pub mod others;
 mod portrait;
 mod rig;
 pub mod settled;
 #[allow(dead_code)]
 #[path = "props/people/portrait.rs"]
 mod shapes;
+mod surface_detail;
 #[allow(dead_code)]
 #[path = "props/people/cc0.rs"]
 mod tailored;
@@ -28,7 +35,7 @@ mod thin;
 mod trip;
 mod wardrobe;
 pub use act::{seated, standing, step, strolling};
-pub use cast::Cast;
+pub use cast::{Cast, Lamps};
 #[cfg(test)]
 pub use commuter::commuter;
 pub use gait::{Marks, Spot, walk};
@@ -44,7 +51,6 @@ use crate::geom::{Matrix4, Sphere, Vector3, v3};
 use crate::js::{hypot, round};
 use crate::material::Surfaces;
 use crate::model::{ModelId, SceneSink};
-use crate::seoul::map::l1::platform_road;
 use crate::simulation::ARRIVAL_WINDOW;
 use crate::train::airport_interior::AIRPORT_BENCH;
 use crate::train::express_interior::{PLACES, ROWS, row, rows};
@@ -128,8 +134,39 @@ pub struct Coaches<'a> {
     pub width: f64,
     pub floor: f64,
     pub length: f64,
+    /// How bright the lamps are, 0 to 1.
+    pub power: f64,
+    /// Over the platform, and how far they are switched on.
+    pub fittings: Option<(&'a glow::Fittings, f64)>,
 }
 impl Coaches<'_> {
+    /// How the lamps of the cars fall on somebody `at` a place in the world,
+    /// facing `yaw`. Whoever steps out leaves their light within the doorway.
+    fn lamps(&self, at: V3, yaw: f64) -> Lamps {
+        /// From the inner face of the doors to where nothing of it is left.
+        const DOORWAY: [f64; 2] = [0.30, 0.25];
+        let half = self.width / 2.;
+        self.cars
+            .iter()
+            .find_map(|car| {
+                let o = car.world.elements;
+                let gap = rig::sub(at, [o[12], o[13], o[14]]);
+                // Near enough for a car on a curve or a slope.
+                let on = |k: usize| (0..3).map(|i| gap[i] * o[4 * k + i]).sum::<f64>();
+                let [x, y, z] = [on(0), on(1), on(2)];
+                if z.abs() > self.length / 2. || (y - self.floor).abs() > 0.6 || x.abs() > half + DOORWAY[1] {
+                    return None;
+                }
+                let inside = 1. - ((x.abs() - half + DOORWAY[0]) / (DOORWAY[0] + DOORWAY[1])).clamp(0., 1.);
+                Some(Lamps { inside, x, yaw: yaw - car.yaw, power: self.power, ..Lamps::default() })
+            })
+            .unwrap_or_default()
+    }
+    /// The same with the light of the fittings over the platform.
+    fn light(&self, at: V3, yaw: f64) -> Lamps {
+        let glow = self.fittings.map_or(glow::Glow::default(), |(f, lit)| f.on(at, lit));
+        Lamps { glow, ..self.lamps(at, yaw) }
+    }
     /// The middle of a door in the space of its carriage.
     fn door(&self, coach: usize, k: usize) -> f64 {
         door_of(self.doors, is_turned(coach, self.cars.len()), k)
@@ -224,6 +261,8 @@ struct Moment {
     car: usize,
     movement: i64,
     enabled: bool,
+    power: f64,
+    lit: f64,
     eye: [f64; 3],
 }
 
@@ -244,6 +283,8 @@ pub struct Passengers {
     trips: HashMap<u32, (Trip, bool)>,
     /// In the ticket hall of the station.
     gathering: hall::Gathering,
+    /// Where those stand who wait at the station near by.
+    kerb: Option<kerb::Kerb>,
     boarding: Boarding,
     /// In the same cars.
     seats: Vec<(Seating, Vec<SeatedRider>)>,
@@ -271,6 +312,7 @@ impl Default for Passengers {
             crowd: Crowd::default(),
             trips: HashMap::new(),
             gathering: hall::Gathering::default(),
+            kerb: None,
             boarding: Boarding::default(),
             seats: Vec::new(),
             straps: Vec::new(),
@@ -287,6 +329,9 @@ impl Default for Passengers {
 /// Everything needed to put somebody on foot in the scene.
 struct Street<'a> {
     cast: &'a mut Cast,
+    coaches: &'a Coaches<'a>,
+    /// What the lamps of the platform far from the eye leave dark.
+    fill: surface_detail::PlatformFill,
     trips: &'a mut HashMap<u32, (Trip, bool)>,
     eye: V3,
     /// Nobody walks through the player in the car.
@@ -301,7 +346,7 @@ impl Street<'_> {
         }
         let far = rig::length(rig::add(gap, [0., 1., 0.]));
         let base = self.cast.base().elements;
-        self.cast.add(l, s, rig::sub(at, [base[12], base[13], base[14]]), yaw, far, false);
+        self.cast.add(l, s, rig::sub(at, [base[12], base[13], base[14]]), yaw, far, false, self.fill.light(self.coaches.light(at, yaw), at, self.eye));
     }
     fn trip(&mut self, who: u32, make: impl FnOnce() -> Trip) -> &Trip {
         let entry = self.trips.entry(who).or_insert_with(|| (make(), true));
@@ -374,6 +419,9 @@ impl Passengers {
         // The Seoul express bypasses all nine Guro platform faces.
         let bypass = st.stop.code == "141" && c.track.han.as_ref().is_some_and(|h| h.road == "main") || st.absent;
         let near = !bypass && (st.d - s.position).abs() < st.half + c.half_train + 85.;
+        if near && !self.kerb.as_ref().is_some_and(|k| k.serves(c, st)) {
+            self.kerb = kerb::Kerb::new(c, st);
+        }
         // Door positions follow the actual stop, including short stops and overruns.
         let aligned = s.current == st.index && (s.position - st.d).abs() <= ARRIVAL_WINDOW && s.speed == 0.;
         let marker = if aligned { s.position } else { st.d };
@@ -397,6 +445,7 @@ impl Passengers {
             Some(old) => (old + change).min((old - change).max(load)),
         };
         self.seat_load = Some(density);
+        self.boarding.go_round(c, st);
         let movement = self.boarding.update(s, st, t.cars.len() * t.doors.len(), load, end_time);
         if c.line.train.code == "KeX"
             && let Some(door) = self.boarding.doors.last_mut()
@@ -411,7 +460,7 @@ impl Passengers {
         let within = |p: &Vector3| p.x.abs() < t.width / 2. && p.z.abs() < t.length / 2.;
         let car = if within(&local_to(car)) { car } else { (0..t.cars.len()).min_by(|&a, &b| gap(a).total_cmp(&gap(b))).unwrap_or(car) };
         self.car = car;
-        let moment = Moment { now, car, movement, enabled, eye: [eye.x, eye.y, eye.z] };
+        let moment = Moment { now, car, movement, enabled, power: t.power, lit: t.fittings.map_or(0., |f| f.1), eye: [eye.x, eye.y, eye.z] };
         if self.last == Some(moment) {
             return;
         }
@@ -438,7 +487,7 @@ impl Passengers {
         // Those further off come last.
         let coaches = || near_by.iter().map(|n| n.coach).chain(far_off.iter().copied());
         if !self.seats.iter().map(|s| s.0).eq(coaches().map(seating)) {
-            self.seats = coaches().map(|i| (seating(i), seat_riders(t, s, i, rear(i), density))).collect();
+            self.seats = coaches().map(|i| (seating(i), seat_riders(&s.course.line.train, i, rear(i), density))).collect();
             self.talking = self.seats.iter().flat_map(|s| in_talk(&s.1, self.crowd.seed())).collect();
             // Who they are must not depend on whom one sees first.
             for r in self.seats.iter().flat_map(|s| &s.1) {
@@ -469,16 +518,13 @@ impl Passengers {
             let gap = rig::sub(at, eye);
             if !inside || !own || (gap[0] * gap[0] + gap[2] * gap[2]).sqrt() > clear {
                 let (l, s, lap) = pose();
-                aboard.add(&l, &s, at, yaw, rig::length(rig::add(gap, [0., 1., 0.])), lap);
+                aboard.add(&l, &s, at, yaw, rig::length(rig::add(gap, [0., 1., 0.])), lap, Lamps { inside: 1., x: at[0], yaw, power: t.power, ..Lamps::default() });
             }
         };
         let crowd = std::cell::RefCell::new(&mut self.crowd);
         let known = |r: &Rider| crowd.borrow_mut().person(r.who, senior(r), t.doors.len());
         // Across the car, and which way somebody there faces.
-        let place_of = |r: &SeatedRider| match r.row {
-            Some([x, end]) => (x, if end > 0. { 0. } else { PI }),
-            None => (r.side * (t.width / 2. - BENCH), -r.side * PI / 2.),
-        };
+        let place_of = |r: &SeatedRider| seat_place(r, t.width);
         let mut sit = |coach: usize, r: &SeatedRider| {
             let (x, yaw) = place_of(r);
             carry(coach, [x, t.floor, r.z], yaw, 0.62, &|| {
@@ -504,6 +550,9 @@ impl Passengers {
         };
         let mut street = Street {
             cast: &mut self.afoot,
+            coaches: t,
+            // The lamps of a platform in a tunnel are on day and night.
+            fill: surface_detail::PlatformFill::new(c, st, true),
             trips: &mut self.trips,
             eye: [eye.x, eye.y, eye.z],
             inside,
@@ -595,6 +644,7 @@ impl Passengers {
             let dz = t.door(i / t.doors.len(), i % t.doors.len());
             (dz, if (dz < 0.) == (i == 0 || i == last_door) { 1. } else { -1. })
         };
+        let kerb = self.kerb.as_ref().filter(|_| near);
         for (i, d) in self.boarding.doors.iter().enumerate() {
             let coach = i / t.doors.len();
             let (dz, away) = doorway(i);
@@ -631,19 +681,13 @@ impl Passengers {
                 }
             }
             // Those who wait face the train from beside the doors.
-            let queue = |lane: f64| {
-                let at = distance + lane * 1.03;
-                // An express on an outer loop has the road of the local between itself and them.
-                let p = c.place(at, sign * (st.edge + 1.04) + platform_road(c, at) * c.layout_sign(at), platform);
-                ([p.x, p.y, p.z], p.yaw - sign * (PI / 2. + lane * 0.64))
-            };
+            let queue = |lane: f64| kerb.and_then(|kerb| kerb.spot(coach, i % t.doors.len(), distance, lane, &access));
             if let Some(r) = &d.entering {
                 if d.into == 1. {
                     stand(r);
-                } else if near {
+                } else if let Some((from, facing)) = queue(d.lane) {
                     let l = known(r);
-                    let (from, facing) = queue(d.lane);
-                    if d.into == 0. || !aligned {
+                    if d.into == 0. || !aligned || kerb.is_some_and(|k| k.past()) {
                         street.put(&l, &act::standing(&l, now, 0.), from, facing, 0.);
                     } else {
                         let trip = street.trip(r.who, || {
@@ -666,10 +710,9 @@ impl Passengers {
                 }
             }
             if let Some(r) = &d.waiting
-                && near
+                && let Some((at, yaw)) = queue(-d.lane)
             {
                 let l = known(r);
-                let (at, yaw) = queue(-d.lane);
                 street.put(&l, &act::standing(&l, now, 0.), at, yaw, 0.);
             }
         }
@@ -683,7 +726,7 @@ impl Passengers {
             let mut far = |n: &Neighbour, at: V3, yaw: f64, l: &Look, s: &Stance, lap: bool| {
                 let v = *v3(at[0], at[1], at[2]).apply_matrix4(n.across);
                 let off = v3(v.x, v.y + 1., v.z).distance_to(local);
-                beyond.add(l, s, [v.x, v.y, v.z], yaw + n.yaw, off, lap);
+                beyond.add(l, s, [v.x, v.y, v.z], yaw + n.yaw, off, lap, Lamps { inside: 1., x: at[0], yaw, power: t.power, ..Lamps::default() });
             };
             for (seating, seated) in &self.seats[near_by.len()..] {
                 if self.unloading.iter().any(|u| u.0 == seating.car) {
@@ -822,9 +865,15 @@ fn row_riders(car: usize, rear: bool, density: f64) -> Vec<SeatedRider> {
     seated
 }
 
+/// Across the car, and which way somebody on that seat faces.
+fn seat_place(r: &SeatedRider, width: f64) -> (f64, f64) {
+    match r.row {
+        Some([x, end]) => (x, if end > 0. { 0. } else { PI }),
+        None => (r.side * (width / 2. - BENCH), -r.side * PI / 2.),
+    }
+}
 /// Everyone on a seat of the car, in the order the seats are visited.
-fn seat_riders(t: &Coaches, s: &Motion, car: usize, rear: bool, density: f64) -> Vec<SeatedRider> {
-    let spec = &s.course.line.train;
+fn seat_riders(spec: &TrainSpec, car: usize, rear: bool, density: f64) -> Vec<SeatedRider> {
     let stock = Some(Stock { code: &spec.code, number: &spec.number });
     let code = spec.code.as_str();
     let saloon = saloon_profile(spec);
@@ -841,7 +890,7 @@ fn seat_riders(t: &Coaches, s: &Motion, car: usize, rear: bool, density: f64) ->
     // Leave a gap at the player's seat and at the vertical handrails.
     let orientation = if rear { -1. } else { 1. };
     let seats = bench.map_or(6., |b| b.0);
-    let banks = (if code == "Kj" || code == "Kp" { 1. } else { 2. }) * (t.doors.len() as f64 - 1.);
+    let banks = (if code == "Kj" || code == "Kp" { 1. } else { 2. }) * (spec.doors.len() as f64 - 1.);
     let mut next_seat = seat_plan(car as f64, density, seats, banks, stock);
     let mut next_priority = (code == "Kg").then(|| priority_plan(car as f64, density, seats, banks, stock));
     let mut seated = vec![];
@@ -859,9 +908,9 @@ fn seat_riders(t: &Coaches, s: &Motion, car: usize, rear: bool, density: f64) ->
     };
 
     for sign in [-1., 1.] {
-        for j in 1..t.doors.len() {
+        for j in 1..spec.doors.len() {
             let edge = spec.door_width * 0.5 + 0.088;
-            let (a, b) = (t.doors[j - 1] + edge, t.doors[j] - edge);
+            let (a, b) = (spec.doors[j - 1] + edge, spec.doors[j] - edge);
             let mid = (a + b) / 2.;
             if !has_long_bench(code, sign, mid, false) {
                 continue;
@@ -912,19 +961,19 @@ fn seat_riders(t: &Coaches, s: &Motion, car: usize, rear: bool, density: f64) ->
                 }
                 if side < 0.
                     && end > 0.
-                    && (five || code == "K3" && car % 3 == 0 || code == "Ko" && (car < 2 || car + 2 >= t.cars.len()))
+                    && (five || code == "K3" && car % 3 == 0 || code == "Ko" && (car < 2 || car + 2 >= spec.count as usize))
                 {
                     continue;
                 }
                 let a = if end > 0. {
-                    t.doors[t.doors.len() - 1] + edge
+                    spec.doors[spec.doors.len() - 1] + edge
                 } else {
-                    -t.length / 2. + (if five { 0.386 } else { 0.406 })
+                    -spec.length / 2. + (if five { 0.386 } else { 0.406 })
                 };
                 let b = if end > 0. {
-                    t.length / 2. - (if five { 0.386 } else { 0.356 })
+                    spec.length / 2. - (if five { 0.386 } else { 0.356 })
                 } else {
-                    t.doors[0] - edge
+                    spec.doors[0] - edge
                 };
                 let mid = if code == "Ke" { end * 8.735 } else { (a + b) / 2. };
                 let count = if code == "Kb" && side < 0. { 2 } else { 3 };

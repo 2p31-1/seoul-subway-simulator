@@ -65,7 +65,6 @@ impl<'a> DriveState<'a> {
 pub fn derail_limit_at(course: &Course, position: f64) -> f64 {
     // Match Course's local curve advisory, rounded up to the next 5 km/h.
     // Do not use the approach guide, which falls to zero before a stop.
-    let curve = course.curvature(position).abs();
-    let advisory = ((1.02 / curve.max(0.0001)).sqrt() * 3.6).max(28.);
+    let advisory = course.line.drive.bend_speed(course.curvature(position));
     course.limit(position).min((advisory / 5.).ceil() * 5.)
 }

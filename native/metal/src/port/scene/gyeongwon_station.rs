@@ -11,7 +11,7 @@ use crate::scene::open_station::Apron;
 use crate::scene::other_lines::apart;
 use crate::scene::platform_finish::ROOF_DECK;
 use crate::scene::props::korail_sites;
-use crate::scene::props::road_cars::standing;
+use crate::scene::props::road_cars::street::standing;
 use crate::scene::road_models::RoadVehicle;
 use crate::scene::signs::Signs;
 use crate::scene::stations::canopies::{name_strip, vendors};
@@ -444,15 +444,25 @@ const WANG_STAIRS: [f64; 2] = [6.19, 24.33];
 /// building it fills: along the line and across it.
 const WANG_FLOOR: f64 = 7.62;
 const WANG_WELL: [f64; 2] = [-1.75, 7.82];
+/// Half the opening in the slab. Its edge lies 3 cm behind the lining of the
+/// stairs, or the two would flicker through each other.
+const WANG_OPEN: f64 = 1.26;
 const WANG_ROOM: [f64; 2] = [-8., 30.];
 const WANG_SIDES: [f64; 2] = [-1.2, 31.8];
 const WANG_LID: f64 = 11.8;
+/// Room for the ticket hall of the Bundang line on the shared map, which
+/// deck_hall.rs builds with its floor: along this line and across it. The
+/// stairs over there climb the other way. A test holds these to its plan.
+const WANG_BUNDANG: [[f64; 2]; 2] = [[-31.4, 7.6], [17., 34.]];
+/// The opening over those stairs.
+const WANG_ASCENT: [f64; 2] = [-9.2, 1.9];
+const WANG_ASCENT_SIDES: [f64; 2] = [24., 27.];
 
 /// The ticket hall in the storey over the tracks of Wangsimni. The stairs of
-/// both islands come up through its floor. Its plan is an estimate.
+/// the islands come up through its floor. Its plan is an estimate.
 fn wangsimni_hall(c: &Course, st: &Platform) -> Arc<Hall> {
     let s = c.dir;
-    let [l, r] = WANG_SIDES;
+    let (stairs, [l, r]) = wang_room(c, st);
     let gap = gap_at(c, st.d);
     let (left, right) = if s == 1. { (l, r) } else { (gap - r, gap - l) };
     let mid = (left + right) / 2.;
@@ -464,7 +474,7 @@ fn wangsimni_hall(c: &Course, st: &Platform) -> Arc<Hall> {
         z: gate + 13.,
         left,
         right,
-        flights: WANG_STAIRS.map(|q| Flight { d: st.d - 6.6, x: left + q - l, width: 2.24, low: 0., count: 0. }).to_vec(),
+        flights: stairs.iter().map(|q| Flight { d: st.d - 6.6, x: left + q - l, width: 2.24, low: 0., count: 0. }).collect(),
         well: WANG_WELL.map(|w| st.d + w),
         mouths: [mid - 4.1, mid + 4.1],
         turn: (s < 0.).then_some(st.d),
@@ -473,17 +483,45 @@ fn wangsimni_hall(c: &Course, st: &Platform) -> Arc<Hall> {
     keep_hall(c, st, hall.above())
 }
 /// Strips from `l` to `r` beside the openings over the stairs of Wangsimni.
-fn wang_strips(l: f64, r: f64) -> Vec<[f64; 2]> {
+fn wang_strips(stairs: &[f64], l: f64, r: f64) -> Vec<[f64; 2]> {
+    strips(&stairs.iter().map(|q| [q - WANG_OPEN, q + WANG_OPEN]).collect::<Vec<_>>(), l, r)
+}
+/// What is left from `l` to `r` beside the openings, which are in order.
+fn strips(holes: &[[f64; 2]], l: f64, r: f64) -> Vec<[f64; 2]> {
     let mut from = l;
     let mut list = vec![];
-    // Behind the tiles of the hall, which line the openings at 1.23 m.
-    let half = if WEB_LOOK { 1.23 } else { 1.26 };
-    for q in WANG_STAIRS {
-        list.push([from, q - half]);
-        from = q + half;
+    for [p, q] in holes {
+        list.push([from, *p]);
+        from = *q;
     }
     list.push([from, r]);
     list
+}
+/// The stairs of Wangsimni that come up into the ticket hall of this line, and
+/// the sides of that hall. Beside the shared Bundang line each line has its own
+/// room, because their stairs climb in opposite directions there.
+fn wang_room(c: &Course, st: &Platform) -> (&'static [f64], [f64; 2]) {
+    if apart(c, &c.line.code, "Kd", &st.stop.name) { (&WANG_STAIRS[..1], [WANG_SIDES[0], 14.9]) } else { (&WANG_STAIRS, WANG_SIDES) }
+}
+/// The rooms in the storey over the tracks: from, to, left, right.
+fn wang_rooms(c: &Course, st: &Platform) -> Vec<[[f64; 2]; 2]> {
+    let (stairs, [l, r]) = wang_room(c, st);
+    let own = [WANG_ROOM, [l - 0.3, r + 0.3]];
+    if stairs.len() == 1 { vec![own, WANG_BUNDANG] } else { vec![own] }
+}
+/// Rectangles that leave those rooms out of a storey from `a` to `z` and from
+/// `west` to `east`.
+fn wang_around(rooms: &[[[f64; 2]; 2]], [a, z]: [f64; 2], [west, east]: [f64; 2]) -> Vec<[[f64; 2]; 2]> {
+    let mut cuts: Vec<f64> = rooms.iter().flat_map(|room| room[0]).chain([a, z]).collect();
+    js::sort_by(&mut cuts, |p, q| p - q);
+    let mut out = vec![];
+    for w in cuts.windows(2) {
+        let middle = (w[0] + w[1]) / 2.;
+        let mut holes: Vec<_> = rooms.iter().filter(|room| middle > room[0][0] && middle < room[0][1]).map(|room| room[1]).collect();
+        js::sort_by(&mut holes, |p, q| p[0] - q[0]);
+        out.extend(strips(&holes, west, east).into_iter().map(|strip| [[w[0], w[1]], strip]));
+    }
+    out
 }
 
 /// Move a board that hangs over the middle of Wangsimni out of the piers,
@@ -528,21 +566,30 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
             b.box_(Mat::CEMENT, d + if d == p { 0.01 } else { -0.01 }, axis(d), (6.875 + top) / 2., r - l, top - 6.875, 0.02, 0x777779);
         }
     };
-    let ([u, v], [m, n], [l, r]) = (WANG_ROOM, WANG_WELL, WANG_SIDES);
-    let [m, n] = if WEB_LOOK { [m, n] } else { [m - 0.03, n + 0.03] };
-    slab([-131., u], [-28.6, 42.6], 8.285);
-    slab([v, 153.], [-28.6, 42.6], 8.285);
-    slab([u, v], [-28.6, l - 0.3], 8.285);
-    slab([u, v], [r + 0.3, 42.6], 8.285);
+    let (stairs, [l, r]) = wang_room(c, st);
+    let ([u, v], [m, n]) = (WANG_ROOM, WANG_WELL);
+    let rooms = wang_rooms(c, st);
+    for [along, across] in wang_around(&rooms, [-131., 153.], [-28.6, 42.6]) {
+        slab(along, across, 8.285);
+    }
+    let [m, n] = [m - 0.03, n + 0.03];
     slab([u, m], [l - 0.3, r + 0.3], WANG_FLOOR - 0.02);
     slab([n, v], [l - 0.3, r + 0.3], WANG_FLOOR - 0.02);
-    for strip in wang_strips(l - 0.3, r + 0.3) {
+    for strip in wang_strips(stairs, l - 0.3, r + 0.3) {
         slab([m, n], strip, WANG_FLOOR - 0.02);
     }
     for u in js::through(-126., 150., 6.) {
         let d = at(u);
         // The beams stop at the openings of the stairs.
-        let strips = if u > m - 0.3 && u < n + 0.3 { wang_strips(-28.675, 42.675) } else { vec![[-28.675, 42.675]] };
+        let mut open = vec![];
+        if u > m - 0.3 && u < n + 0.3 {
+            open.extend(stairs.iter().map(|q| [q - WANG_OPEN, q + WANG_OPEN]));
+        }
+        // The deck of the Bundang line has its own opening.
+        if rooms.len() > 1 && u > WANG_ASCENT[0] && u < WANG_ASCENT[1] {
+            open.push(WANG_ASCENT_SIDES);
+        }
+        let strips = strips(&open, -28.675, 42.675);
         for [l, r] in strips {
             b.box_(Mat::STEEL, d, x((l + r) / 2., d), 6.74, r - l, 0.38, 0.56, 0x60625f);
         }
@@ -821,12 +868,14 @@ fn wangsimni_mall(b: &Batch, st: &Platform) {
     let block = |[u, v]: [f64; 2], [l, r]: [f64; 2], [low, high]: [f64; 2]| {
         box_(Mat::BASE, (u + v) / 2., (l + r) / 2., (low + high) / 2., r - l, high - low, v - u, pink);
     };
-    let ([u, v], [l, r], [west, east], [low, high]) = (WANG_ROOM, WANG_SIDES, [-28.28, 43.32], [8.215, 19.105]);
-    block([-131.08, u], [west, east], [low, high]);
-    block([v, 153.08], [west, east], [low, high]);
-    block([u, v], [west, east], [WANG_LID, high]);
-    block([u, v], [west, l - 0.3], [low, WANG_LID]);
-    block([u, v], [r + 0.3, east], [low, WANG_LID]);
+    let ([west, east], [low, high]) = ([-28.28, 43.32], [8.215, 19.105]);
+    for [along, [l, r]] in wang_around(&wang_rooms(c, st), [-131.08, 153.08], [west, east]) {
+        let whole = l == west && r == east;
+        block(along, [l, r], [low, if whole { high } else { WANG_LID }]);
+        if !whole && l == west {
+            block(along, [west, east], [WANG_LID, high]);
+        }
+    }
     // The railway runs through the open ground storey. Two parking levels
     // with continuous dark vent strips sit below the light blue top deck.
     for [l, r] in [[-131., -65.], [-65., 6.], [6., 79.], [79., 153.]] {
@@ -1068,6 +1117,45 @@ mod tests {
             // The boarding signs beside every third pier.
             let signs = js::through(-80., 114., 27.).filter(|u| js::abs(*u) >= 18.);
             assert!(signs.map(|u| u + 2.25).all(|u| js::abs(lamps - u) > 0.5), "{t}");
+        }
+    }
+
+    /// The storey over Wangsimni leaves room for the ticket hall that the model
+    /// of the Bundang line puts there, and its beams for the stairs.
+    #[test]
+    fn the_bundang_hall_fits_the_storey_of_wangsimni() {
+        use crate::scene::other_lines::partners;
+        use crate::scene::turnout::platform_access;
+        use crate::scene::wayside::cross_section;
+        let db = crate::seoul::network::Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks) = crate::seoul::network::departure_of(&db, "Kc");
+        let c = Course::new(&plan.line, 1., &tracks);
+        let st = c.stations.iter().find(|s| s.stop.code == "K116").unwrap();
+        let list = partners(&c, &st.stop.name);
+        let (o, other) = list.iter().find(|(o, _)| o.line.code == "Kd").expect("the Bundang line stands beside this one");
+        let (access, mid) = (platform_access(o, other), gap_at(o, other.d) / 2.);
+        let place = |d: f64, x: f64| {
+            let p = o.place(access + d, x * o.layout_sign(access + d), 0.);
+            let (d, x) = cross_section(&c, p.x, p.z, st.d);
+            [d - st.d, x * c.layout_sign(d)]
+        };
+        let within = |[t, q]: [f64; 2], along: [f64; 2], across: [f64; 2]| t > along[0] && t < along[1] && q > across[0] && q < across[1];
+        for (d, half) in [(-6.4, 7.7), (28.4, 7.7)] {
+            for x in [mid - half, mid + half] {
+                let at = place(d, x);
+                assert!(within(at, WANG_BUNDANG[0], WANG_BUNDANG[1]), "hall {d} {x}: {at:?}");
+            }
+        }
+        // Its floor reaches under the storey on all sides.
+        for (d, side) in [(-9.2, 0.), (31., 0.), (0., -8.9), (0., 8.9)] {
+            let at = place(d, mid + side);
+            assert!(!within(at, WANG_BUNDANG[0], WANG_BUNDANG[1]), "floor {d} {side}: {at:?}");
+        }
+        for d in [-1.25, 6.62] {
+            for x in [mid - 1.23, mid + 1.23] {
+                let at = place(d, x);
+                assert!(within(at, WANG_ASCENT, WANG_ASCENT_SIDES), "stairs {d} {x}: {at:?}");
+            }
         }
     }
 }

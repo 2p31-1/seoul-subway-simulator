@@ -1,5 +1,5 @@
 //! Settings of the player, stored in the form of the web edition.
-use crate::act::{Bar, Toggle};
+use crate::{act::{Bar, Toggle}, touch::{Fit, pad}};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -21,6 +21,14 @@ pub struct Prefs {
     pub incidents: bool,
     /// How far subtitles move up, 0 to 1 for as high as there is room.
     pub caption_lift: f32,
+    /// Size of the lever for a finger in percent, and how far it moves up,
+    /// 0 to 1.
+    pub lever_size: f32,
+    pub lever_place: f32,
+    /// Size of the buttons to walk and fly in percent.
+    pub pad_size: f32,
+    /// How fast a person flies, in km/h. Running doubles it.
+    pub flight_speed: f32,
     /// It was told once that wet rails are slippery.
     pub wet_told: bool,
     /// auto, high or low
@@ -66,6 +74,10 @@ impl Default for Prefs {
             radio_captions: true,
             incidents: true,
             caption_lift: 0.,
+            lever_size: 100. * Fit::default().size,
+            lever_place: 0.,
+            pad_size: 100.,
+            flight_speed: 40.,
             wet_told: false,
             quality: "auto".into(),
             light: "real".into(),
@@ -89,6 +101,13 @@ impl Default for Prefs {
         }
     }
 }
+/// The smallest and the largest lever in percent.
+const LEVER: [f32; 2] = [100. * Fit::SMALLEST, 100. * Fit::LARGEST];
+/// The same for the buttons to walk and fly.
+const PAD: [f32; 2] = [100. * pad::SMALLEST, 100. * pad::LARGEST];
+/// Steps of the speed to fly at in km/h, from a walk to the next station
+/// within seconds.
+pub const PACES: [f32; 10] = [15., 25., 40., 60., 80., 120., 160., 240., 320., 470.];
 pub const WEATHERS: [&str; 5] = ["clear", "cloudy", "rain", "snow", "fog"];
 /// Values and names of the choices.
 pub const LIGHTS: [(&str, &str); 5] =
@@ -111,6 +130,12 @@ impl Prefs {
         }
         p.fall = if p.fall.is_finite() { p.fall.clamp(0., 100.) } else { 40. };
         p.caption_lift = if p.caption_lift.is_finite() { p.caption_lift.clamp(0., 1.) } else { 0. };
+        let plain = Self::default();
+        p.lever_size = if p.lever_size.is_finite() { p.lever_size.clamp(LEVER[0], LEVER[1]).round() } else { plain.lever_size };
+        p.lever_place = if p.lever_place.is_finite() { p.lever_place.clamp(0., 1.) } else { 0. };
+        p.pad_size = if p.pad_size.is_finite() { p.pad_size.clamp(PAD[0], PAD[1]).round() } else { plain.pad_size };
+        let [slowest, .., fastest] = PACES;
+        p.flight_speed = if p.flight_speed.is_finite() { p.flight_speed.clamp(slowest, fastest) } else { plain.flight_speed };
         if !WEATHERS.contains(&&*p.weather) {
             p.weather = "clear".into();
         }
@@ -136,6 +161,9 @@ impl Prefs {
             Bar::Fall => self.fall / 100.,
             Bar::Radio => self.radio_volume,
             Bar::Captions => self.caption_lift,
+            Bar::Lever => (self.lever_size - LEVER[0]) / (LEVER[1] - LEVER[0]),
+            Bar::LeverPlace => self.lever_place,
+            Bar::Pad => (self.pad_size - PAD[0]) / (PAD[1] - PAD[0]),
         }
     }
     /// In whole percent. Tells whether that is new.
@@ -146,8 +174,31 @@ impl Prefs {
             Bar::Fall => (&mut self.fall, percent),
             Bar::Radio => (&mut self.radio_volume, percent / 100.),
             Bar::Captions => (&mut self.caption_lift, percent / 100.),
+            // A step of the bar is more than one percent of the size, so that
+            // none is lost.
+            Bar::Lever => (&mut self.lever_size, (LEVER[0] + (LEVER[1] - LEVER[0]) * percent / 100.).round()),
+            Bar::LeverPlace => (&mut self.lever_place, percent / 100.),
+            Bar::Pad => (&mut self.pad_size, (PAD[0] + (PAD[1] - PAD[0]) * percent / 100.).round()),
         };
         std::mem::replace(v, to) != to
+    }
+    /// One step faster or slower in the air. Tells whether there was one.
+    pub fn pace(&mut self, faster: bool) -> bool {
+        let now = self.flight_speed;
+        let next = if faster { PACES.into_iter().find(|p| *p > now) } else { PACES.into_iter().rev().find(|p| *p < now) };
+        self.flight_speed = next.unwrap_or(now);
+        next.is_some()
+    }
+    pub fn lever(&self) -> Fit {
+        Fit { size: self.lever_size / 100., place: self.lever_place }
+    }
+    /// The sizes of the controls as they come with the app. Tells whether
+    /// that is new.
+    pub fn plain_sizes(&mut self) -> bool {
+        let Self { lever_size, lever_place, pad_size, .. } = Self::default();
+        let before = (self.lever_size, self.lever_place, self.pad_size);
+        (self.lever_size, self.lever_place, self.pad_size) = (lever_size, lever_place, pad_size);
+        before != (lever_size, lever_place, pad_size)
     }
     /// It rains or snows, so that [`Self::fall`] matters.
     pub fn falls(&self) -> bool {
@@ -240,5 +291,22 @@ mod tests {
         p.toggle(Toggle::Debug, true);
         assert!(p.fps && !p.debug);
         assert!(valid_time("23:59") && !valid_time("24:00") && !valid_time("1:00") && !valid_time("12:60"));
+    }
+    #[test]
+    fn the_speed_to_fly_at_has_steps() {
+        let mut p = Prefs::default();
+        assert_eq!(p.flight_speed, 40.);
+        assert!(p.pace(true) && p.flight_speed == 60.);
+        assert!(p.pace(false) && p.pace(false) && p.flight_speed == 25.);
+        while p.pace(true) {}
+        assert_eq!(p.flight_speed, 470.);
+        assert_eq!(Prefs::read(&p.write()).flight_speed, 470.);
+        while p.pace(false) {}
+        assert_eq!(p.flight_speed, 15.);
+        // From another number to the next step.
+        p.flight_speed = 50.;
+        assert!(p.pace(false) && p.flight_speed == 40.);
+        assert_eq!(Prefs::read(r#"{"flightSpeed":9000,"padSize":10}"#).flight_speed, 470.);
+        assert_eq!(Prefs::read(r#"{"flightSpeed":9000,"padSize":10}"#).pad_size, 80.);
     }
 }
