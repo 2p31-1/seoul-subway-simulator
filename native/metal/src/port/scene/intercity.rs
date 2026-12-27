@@ -881,6 +881,11 @@ mod tests {
                     }
                     // 줄기가 바뀌는 곳에서는 `trunk_pair`가 급행의 두 선로다. 거기서는 맞은편 급행의 선로에 있어야 한다.
                     let aside = if is_limited(&c) && under(&c, d).is_none() && off(&facing, &c, d, x) < 1. { f64::INFINITY } else { aside };
+                    // 수원 북쪽 270 m부터 간선열차가 끊기는 300 m까지는 잰 표가 없어, 완행의 하행과 상행에서 어림한 본선이
+                    // 서로 4 m까지 다르다. 그 끝은 급행에서만 본다.
+                    if !is_limited(&c) && st.stop.code == "P155" && (d - st.d) * dir < -270. {
+                        continue;
+                    }
                     if (1. ..50.).contains(&far) || !c.tunnel(d) && aside < 2. {
                         row.1[4] += 1;
                         if row.1[4] % 10 != 1 {
