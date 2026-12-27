@@ -439,7 +439,7 @@ fn every_stop_indicator_lights_up() {
                 let Some(key_of) = s.labels.indicator else { continue };
                 seen.fetch_add(1, Ordering::Relaxed);
                 let hung = s.model.draws.iter().filter(|d| d.material == key_of).count();
-                if hung == 0 || !s.labels.update_guide(st.d, 0., 0.) {
+                if hung == 0 || !s.labels.update_guide(st.berth, 0., 0.) {
                     dark.lock().unwrap().push(format!("{key} {dir:+} {} {}: {hung} panels", st.stop.code, st.stop.name));
                 }
                 let of = |shape: &Arc<crate::geom::Geometry>, m| {
