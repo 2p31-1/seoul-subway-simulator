@@ -40,6 +40,8 @@ const CLIMB: f64 = 0.35;
 const HELD: f64 = 0.7;
 /// The same for a forecourt, whose pieces are larger.
 const HELD_COURT: f64 = 1.3;
+/// How far the floor comes down from the threshold along the walls. An estimate.
+const CORNER: f64 = 1.;
 /// Length of the pieces of an apron with steps.
 const FINE: f64 = 0.5;
 
@@ -217,8 +219,8 @@ impl<'a> ExitFloor<'a> {
         let base = self.base(x, z);
         js::min(self.rise(x, z, base), self.under_steps(u, v, base))
     }
-    /// The apron at a point of it. It slopes evenly from the entrance to its
-    /// outer edge, where the walk goes on.
+    /// The apron at a point of it. It slopes evenly from the mouth to its outer edge, where the walk
+    /// goes on. Beside and behind an entrance without steps it lies as the walk does.
     pub fn sloped(&self, u: f64, v: f64) -> f64 {
         let a = &self.apron;
         let [left, right, ahead, rear] = a.out;
@@ -236,7 +238,12 @@ impl<'a> ExitFloor<'a> {
             let outer = js::min(self.rise(x, z, base), most);
             (if a.raised { outer } else { base }, outer, most)
         };
-        let inner = a.sill.unwrap_or(inner);
+        // Up to the threshold before the mouth and round its corners only. Along the walls, which go
+        // down into the ground, the floor would fold within the narrow strip beside them (Gwanaksan 1).
+        let inner = a.sill.map_or(inner, |sill| {
+            let along = js::max(0., js::min(1., (v + self.back) / CORNER));
+            sill + (js::min(outer, sill) - sill) * along
+        });
         let y = js::min(inner + (outer - inner) * t, most);
         if v > self.back + 1e-6 { js::max(y, a.rear) } else { y }
     }
@@ -248,7 +255,17 @@ impl<'a> ExitFloor<'a> {
     /// The entrance itself, at the level where the apron meets it.
     pub fn slab(&self) -> [Vector3; 4] {
         let (a, brink) = (self.half, self.apron.brink);
-        [(-a, brink), (a, brink), (a, self.back), (-a, self.back)].map(|(u, v)| self.point([u, self.sloped(u, v), v]))
+        [(-a, brink), (a, brink), (a, self.back), (-a, self.back)].map(|(u, v)| self.point([u, self.apron.sill.unwrap_or_else(|| self.sloped(u, v)), v]))
+    }
+    /// The longest piece of the apron.
+    fn size(&self) -> f64 {
+        if self.flights.is_empty() { PIECE } else { FINE }
+    }
+    /// Where the pieces meet along an outer edge of the apron from `a` to `b`. The walk beside it is cut at
+    /// the same places, or the ground shows through the seam where the floor bends (Gusan 2).
+    pub fn seam(&self, a: f64, b: f64) -> Vec<f64> {
+        let count = js::max(1., js::ceil((b - a) / self.size()));
+        js::range_to(0., count).map(|k| a + (b - a) * k / count).collect()
     }
     /// The apron in pieces that follow the ground.
     pub fn pieces(&self) -> Vec<Piece> {
@@ -258,7 +275,7 @@ impl<'a> ExitFloor<'a> {
         let outer = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
         let [left, right, ahead, rear] = self.apron.out;
         // The four sides have as many rows, so that their corners fit.
-        let size = if self.flights.is_empty() { PIECE } else { FINE };
+        let size = self.size();
         let rows = js::max(1., js::ceil(js::max_of(self.apron.out) / size));
         let mut all = vec![];
         for (i, distance) in [ahead, right, rear, left].into_iter().enumerate() {
@@ -403,11 +420,35 @@ mod tests {
                 let own = if f.within(u, v) { f.sloped(u, v) } else { f.level(u, v) };
                 assert!(own <= y - BELOW + 1e-9, "{away} {u:.2} {v:.2}: {:.3}", own - y);
             }
+            // The walk is cut where these pieces end.
+            let [u0, u1, v0, v1] = f.bounds();
+            let (us, vs) = (f.seam(u0, u1), f.seam(v0, v1));
+            let on = |list: &[f64], x: f64| list.iter().any(|y| js::abs(x - y) < 1e-6);
+            for [u, _, v] in f.pieces().iter().filter(|p| p.outer).flat_map(|p| [p.corners[2], p.corners[3]]) {
+                assert!(on(&us, u) && on(&vs, v), "{away} {u:.2} {v:.2}");
+            }
             // The floor is still one at the edge of the apron.
             for [u, y, v] in f.pieces().iter().filter(|p| p.outer).flat_map(|p| [p.corners[2], p.corners[3]]) {
                 assert!(js::abs(y - f.level(u, v)) < 1e-6, "{away} {u:.2} {v:.2}");
             }
         }
+    }
+    /// The threshold is reached before the mouth, and the floor beside the walls stays level.
+    #[test]
+    fn the_floor_does_not_fold_along_the_walls() {
+        let e = entrances().next().unwrap();
+        let land = Low(e.x + 60.);
+        let f = floor(&land, e, Some(20.5));
+        let (half, back) = (e.width / 2., e.length / 2.);
+        for u in [-half, 0., half] {
+            assert!(js::abs(f.sloped(u, -back) - 20.5) < 1e-9);
+        }
+        for u in [-half, half, half + 0.8] {
+            for v in [-back + CORNER, 0., back] {
+                assert!(js::abs(f.sloped(u, v) - f.level(u, v)) < 1e-9, "{u:.2} {v:.2}");
+            }
+        }
+        assert!(f.slab().iter().all(|p| js::abs(p.y - 20.5) < 1e-9));
     }
     #[test]
     fn the_land_does_not_come_through() {
