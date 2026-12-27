@@ -80,7 +80,7 @@ fn stones(rolls: &Random, pitch: f64, fine: bool, [from, to]: [f64; 2], half: f6
             let bump = |p: [f32; 3]| {
                 let [a, b, c] = p.map(f64::from);
                 let k = 0.98 + 0.2 * js::sin(a * 5.3 + b * 9.1 + c * 7.7 + salt);
-                *v3(a * k, b * k, c * k).apply_matrix4(&m)
+                *v3(a * k, b * k, c * k).apply_matrix4(m)
             };
             let faces: Vec<usize> = if shape.indices.is_empty() { (0..shape.vertices.len()).collect() } else { shape.indices.iter().map(|i| *i as usize).collect() };
             for face in faces.chunks_exact(3) {
