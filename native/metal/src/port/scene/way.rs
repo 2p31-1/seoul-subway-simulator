@@ -3866,20 +3866,9 @@ fn han_banks(b: &Batch, a: f64, z: f64, least: Axis, most: Axis) {
             &mut |d, _| {
                 let q = edge(d) + s * 2.52;
                 for _ in 0..6 {
-                    let y = 0.07 + seed.next() * 0.42;
-                    b.box_r(
-                        super::season::turf(b, Mat::BASE),
-                        d + seed.next(),
-                        q + s * seed.next(),
-                        y / 2. - 0.61,
-                        0.072,
-                        y,
-                        0.29,
-                        if seed.next() < 0.65 { 0x6e7b37 } else { 0x7f6933 },
-                        0.,
-                        seed.next() - 0.5,
-                        seed.next() - 0.5,
-                    );
+                    // 콘크리트 벽 아래의 풀. 두꺼운 판이 아니라 다른 선로 옆과 같은 다발이다.
+                    let high = 0.07 + seed.next() * 0.42;
+                    grass_clump(b, d + seed.next(), q + s * seed.next(), -0.61, high, &seed);
                 }
             },
             0.,
