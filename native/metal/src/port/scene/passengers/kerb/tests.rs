@@ -173,6 +173,9 @@ fn everybody_who_waits_has_the_platform_under_their_feet() {
                     .filter(|(_, off)| off.is_none_or(|y| y.abs() > NEAR))
                     .map(|((name, _), off)| off.map_or(format!("{name} 없음"), |y| format!("{name} {y:+.2}")))
                     .collect();
+                if kerb.past() && job.booking.is_some() {
+                    println!("{} {} 지나침: {} {:+}의 문 옆, 승강장 {:?} {:?}, 자리 {waiting}", job.name, st.stop.name, kerb.course.line.code, kerb.course.dir, kerb.st.platform, kerb.st.siding);
+                }
                 if !bad.is_empty() {
                     let told = format!(
                         "{} {} {}{}: {}/{} (edge {:.2} side {} {:?} {:?}) {} 계단 {:?}",

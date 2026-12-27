@@ -2,7 +2,7 @@
 //! trains that stop at the platform drawn there.
 use super::rig::V3;
 use crate::course::{Course, Platform};
-use crate::scene::lane_station::{calls, on_map};
+use crate::scene::lane_station::{calls, expresses, guests, on_map};
 use crate::scene::platform_access::PlatformExit;
 use crate::scene::way::platform_road;
 use crate::train::fleet::{door_of, is_turned};
@@ -20,6 +20,10 @@ const ASIDE: f64 = 1.03;
 const TIGHT: f64 = 0.45;
 const RAIL: f64 = 0.3;
 
+/// Where the Seoul expresses call at a face of their own beside the main line.
+/// Not all of them do, but people wait there while one goes past.
+const SEOUL_CALLS: [&str; 1] = ["139"];
+
 pub struct Kerb {
     train: Arc<Course>,
     stop: usize,
@@ -27,7 +31,7 @@ pub struct Kerb {
     st: Platform,
     /// The train goes past.
     past: bool,
-    /// The doors are those of the local trains, on the course of which they stand.
+    /// The doors are those of a train that stops here, on the course of which they stand.
     local: bool,
 }
 impl Kerb {
@@ -41,10 +45,27 @@ impl Kerb {
         let local = stand.as_ref().filter(|s| s.guest).and_then(|s| s.local());
         let past = stand.is_some_and(|s| s.passes(train, st)) || !calls(train, st);
         let own = |past| Self { train: train.clone(), stop: st.index, course: train.clone(), st: st.clone(), past, local: false };
-        match local.filter(|_| past) {
-            Some((_, there)) if there.absent => None,
+        if !past || SEOUL_CALLS.contains(&&*st.stop.code) {
+            return Some(own(past));
+        }
+        // The expresses to Dongincheon have faces of their own, often nearer to
+        // the train that goes past than those of the local trains.
+        let mut more = vec![];
+        if local.is_some() && train.line.code.starts_with("K1") {
+            more = expresses(train, st);
+            more.extend(guests(train, st));
+            more.retain(|(c, there)| c.line.code.starts_with("K1") && calls(c, there) && there.siding.as_deref() != Some("bypass"));
+        }
+        let from = train.frame(st.d);
+        let off = |(c, there): &(Arc<Course>, Platform)| {
+            let p = c.place(there.d, c.door_side(there) * there.edge, 0.);
+            // Across the road of the train: the stops need not lie side by side.
+            ((p.x - from.x) * from.dz - (p.z - from.z) * from.dx).abs()
+        };
+        let there = local.into_iter().chain(more).filter(|(_, there)| !there.absent);
+        match there.min_by(|a, b| off(a).total_cmp(&off(b))) {
             Some((course, there)) => Some(Self { course, st: there, local: true, ..own(true) }),
-            None => Some(own(past)),
+            None => Some(own(true)),
         }
     }
     /// Whether this is still the kerb of that station for that train.
