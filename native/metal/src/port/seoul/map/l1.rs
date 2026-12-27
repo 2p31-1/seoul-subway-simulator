@@ -861,7 +861,7 @@ pub fn hold_bay(line: &Line, track: &Track, x: &mut [f64], z: &[f64]) {
         }
     }
 }
-/// 경부선 완행 하행을 제 중심선에 놓는다. 남영~구로는 `K1`, 구로의 갈림을 지난 뒤는 `K1S`의 기준 선형이다. 표본마다
+/// 경부선과 경인선의 완행 하행을 제 중심선에 놓는다. 남영~인천은 `K1`, 구로의 갈림을 지난 뒤는 `K1S`의 기준 선형이다. 표본마다
 /// 옆으로만 옮기므로 거리로 적은 것은 그대로다.
 pub fn hold_centre(line: &Line, track: &Track, x: &mut [f64], z: &mut [f64]) {
     /// 구로 앞에서 경인선 완행이 경부2선을 떠나는 자리와, 신창 방면이 구로의 구내를 나온 자리.
@@ -876,8 +876,8 @@ pub fn hold_centre(line: &Line, track: &Track, x: &mut [f64], z: &mut [f64]) {
         _ => return,
     };
     let (xs, zs) = (x.to_vec(), z.to_vec());
-    let mut hold = |name: &str, weight: &dyn Fn(f64) -> f64| {
-        let road = centre("gyeongbu", name);
+    let mut hold = |line: &str, name: &str, weight: &dyn Fn(f64) -> f64| {
+        let road = centre(line, name);
         let mut last: Option<f64> = None;
         for i in 3..xs.len() - 3 {
             let w = weight(i as f64 * STEP - MARGIN);
@@ -899,8 +899,12 @@ pub fn hold_centre(line: &Line, track: &Track, x: &mut [f64], z: &mut [f64]) {
     // 병점에서는 완행이 본선을 떠나 1번에 선다. 갈라지기 전과 다시 만난 뒤의 두 선은 같은 way다.
     let aside = at("P157").filter(|_| line.code == "K1S").map(|st| BYEONGJEOM_ROAD.map(|t| st + t));
     let aside = |d: f64| aside.map_or(0., |[a, z]| smoothstep(0., 60., js::min(d - a, z - d)));
-    hold("main2-down", &|d| smoothstep(0., EASE, js::min(d - from, to - d)) * (1. - aside(d)));
-    hold("byeongjeom-1", &aside);
+    hold("gyeongbu", "main2-down", &|d| smoothstep(0., EASE, js::min(d - from, to - d)) * (1. - aside(d)));
+    hold("gyeongbu", "byeongjeom-1", &aside);
+    // 경부2선을 떠난 뒤의 경인선 완행 하행. 인천의 승강장 앞에서 끝난다.
+    if let Some(incheon) = at("161").filter(|_| line.code == "K1") {
+        hold("gyeongin", "local-down", &|d| smoothstep(to - EASE, to, d) * smoothstep(0., EASE, incheon - 120. - d));
+    }
 }
 /// 지도의 꺾은선으로 적힌 그 선로를 곡선의 짧은 칸으로 바꾼다. 거기서 갈라지는 선로의 끝점도 함께 옮겨 이어 둔다.
 pub fn bend_bay(mut yards: Yards) -> Yards {
@@ -1813,19 +1817,26 @@ pub fn six(c: &Course, d: f64) -> Option<[f64; 5]> {
     let own = [FAST[0], FAST[1], MAIN[0], MAIN[1], LOCAL_UP];
     Some(std::array::from_fn(|i| on_centre(c, d, own[i], table[i])))
 }
-/// 경부선 여섯 선로의 중심선(data/centrelines.txt의 gyeongbu).
-const GYEONGBU: [&str; 6] = ["main1-down", "main1-up", "main2-up", "main3-down", "main3-up", "main2-down"];
+/// 경부선 여섯 선로와 경인선 세 선로의 중심선(data/centrelines.txt).
+const ROADS: [(&str, &str); 9] = [
+    ("gyeongbu", "main1-down"), ("gyeongbu", "main1-up"), ("gyeongbu", "main2-up"), ("gyeongbu", "main3-down"), ("gyeongbu", "main3-up"),
+    ("gyeongbu", "main2-down"), ("gyeongin", "fast-down"), ("gyeongin", "fast-up"), ("gyeongin", "local-up"),
+];
 const MAIN: [usize; 2] = [0, 1];
 const LOCAL_UP: usize = 2;
 const FAST: [usize; 2] = [3, 4];
 const LOCAL_DOWN: usize = 5;
+/// 경인선의 급행 하행·상행과 완행 상행. 영등포 남쪽에서 시작해 구로까지는 경부선의 선로와 같다.
+const INCHEON_FAST: [usize; 2] = [6, 7];
+const INCHEON_UP: usize = 8;
 /// 줄기에서 그 선로의 중심선까지 잰 거리. 중심선이 시작하고 끝나는 100 m에서는 표의 값에서 옮겨 온다.
 fn on_centre(c: &Course, d: f64, road: usize, table: f64) -> f64 {
-    struct Roads([Beside; 6]);
+    struct Roads([Beside; 9]);
     if !reference(c) {
         return table;
     }
-    let roads = &c.memo.peek(|| Roads(GYEONGBU.map(|road| Beside::of(c, centre("gyeongbu", road))))).0;
+    let of = |(line, road)| if line == "gyeongin" && c.line.code != "K1" { Beside::default() } else { Beside::of(c, centre(line, road)) };
+    let roads = &c.memo.peek(|| Roads(ROADS.map(of))).0;
     roads[road].at(d).map_or(table, |x| mix(table, x, smoothstep(0., 100., roads[road].room(d))))
 }
 /// 수원의 두 저상 승강장에 붙은 선로 4~7번. 이 열차에서 본 좌우 거리다. 가운데 둘이 본선의 하행과 상행이고,
@@ -1881,8 +1892,9 @@ fn four(c: &Course, d: f64) -> Option<[f64; 3]> {
         Four(out)
     };
     let row = read(&c.memo.peek(table).0, d)?;
-    if c.line.code != "K1S" {
-        return Some(row);
+    if c.line.code == "K1" {
+        let own = [INCHEON_FAST[0], INCHEON_FAST[1], INCHEON_UP];
+        return Some(std::array::from_fn(|i| on_centre(c, d, own[i], row[i])));
     }
     // 수원에서는 급행이 본선이 아니라 승강장의 3번과 8번을 달린다. 거기는 그 선로를 잰 표다.
     let away = c.stations.iter().find(|s| s.stop.code == "P155").map_or(f64::INFINITY, |s| js::abs(d - s.d));
@@ -1920,22 +1932,26 @@ pub fn own_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     if !reference(c) {
         return None;
     }
-    if c.line.code == "K1" {
-        return yard_places(c, d);
+    let trunk = c.line.code == "K1";
+    if let Some(yard) = yard_places(c, d).filter(|_| trunk) {
+        return Some(yard);
     }
     /// 배치와 이보다 멀면 다른 선로를 가리키는 것이다.
     const FAR: f64 = 3.5;
-    if c.line.code != "K1S" {
+    if !trunk && c.line.code != "K1S" {
         return None;
     }
     if c.nearest(d).stop.code == "P157" {
         return byeongjeom_places(c, d);
     }
-    if open(c, d) == 1. || !joined(c, d) || hall(c, d).is_none() {
+    // 경인선 밖의 네 선로 역(경원선)은 아직 중심선이 없다. 구일의 배치는 guil.rs의 것이다.
+    let guil = at_guil(c, d, 3).is_some();
+    if trunk && past_guro(c, d) < 0. || open(c, d) == 1. || !guil && (!joined(c, d) || hall(c, d).is_none()) {
         return None;
     }
     let own = four(c, d)?;
-    let laid = [siding_at(c, d), far_siding_at(c, d), gap_at(c, d)];
+    let [a, b] = if trunk { fast(c, d) } else { [siding_at(c, d), far_siding_at(c, d)] };
+    let laid = [a, b, gap_at(c, d)];
     // 수원에서는 급행이 서는 두 선로 사이에 본선과 저상 승강장의 선로가 더 있다. 이미 지도에서 잰 자리다.
     let yard = suwon_yard(c, d).into_iter().flat_map(|[p, down, up, q]| [[p; 2], [down, on_centre(c, d, MAIN[0], down)], [up, on_centre(c, d, MAIN[1], up)], [q; 2]]);
     let roads: Vec<_> = std::iter::once([0.; 2]).chain(laid.into_iter().zip(own).map(|(a, b)| [a, b])).chain(yard).collect();
@@ -1963,19 +1979,24 @@ fn yard_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     /// 구내 모형이 지도에서 가장 멀리 벗어난 곳은 노량진 남쪽의 8 m다.
     const FAR: f64 = 12.;
     let namyeong = c.stations.iter().find(|s| s.stop.code == "134")?.d;
-    let w = smoothstep(0., EASE, js::min(d - namyeong, yard_end(c) - d));
-    if w == 0. {
+    let (near, end) = (smoothstep(0., EASE, d - namyeong), yard_end(c));
+    // 경인선의 선로는 구내의 배치가 끝난 뒤 그 표로 옮겨 갈 때까지다. 거기서부터 배치가 곧 중심선이다.
+    if near == 0. || d >= end + FAN {
         return None;
     }
+    let w = near * smoothstep(0., EASE, end - d);
     let ([a, b], [e, f]) = (fast(c, d), main_line(c, d));
     // 높이가 다른 본선은 완행 밑을 비스듬히 지나므로 함께 옮기지 않는다. 그 자리는 `beside`가 맞춘다.
     let mains = if dives(c, d) { [None; 2] } else { [Some((MAIN[0], e)), Some((MAIN[1], f))] };
     // 구로 앞에서 경인선 완행이 서쪽으로 갈라진다. 경부2선은 신창 방면의 두 선로다.
     let [down, up] = south(c, d);
-    let laid = [(LOCAL_DOWN, down), (LOCAL_UP, up), (FAST[0], a), (FAST[1], b)].into_iter().chain(mains.into_iter().flatten());
+    let laid = [(LOCAL_DOWN, down), (LOCAL_UP, up)].into_iter().chain(mains.into_iter().flatten()).filter(|_| w > 0.);
     let laid = laid.filter(|(road, x)| *road != LOCAL_DOWN || *x != 0.);
-    let own = laid.map(|(road, x)| [x, mix(x, on_centre(c, d, road, x), w)]).filter(|[a, b]| js::abs(a - b) < FAR);
-    Some(std::iter::once([0.; 2]).chain(own).collect())
+    let own = laid.map(|(road, x)| [x, mix(x, on_centre(c, d, road, x), w)]);
+    let gap = gap_at(c, d);
+    let incheon = [(FAST[0], INCHEON_FAST[0], a), (FAST[1], INCHEON_FAST[1], b), (LOCAL_UP, INCHEON_UP, gap)];
+    let incheon = incheon.map(|(from, road, x)| [x, mix(x, on_centre(c, d, road, if d < end { on_centre(c, d, from, x) } else { x }), near)]);
+    Some(std::iter::once([0.; 2]).chain(own.chain(incheon).filter(|[a, b]| js::abs(a - b) < FAR)).collect())
 }
 /// 경부 본선이 완행과 다른 높이로 지나는 노량진~신길.
 fn dives(c: &Course, d: f64) -> bool {
@@ -2053,7 +2074,11 @@ fn two_roads(c: &Course, d: f64, own: f64) -> f64 {
         Some(past) => smoothstep(NORTH_YARD[1], NORTH_YARD[1] + 100., past),
         None => 1. - smoothstep(YARD, YARD + FAN, past_guro(c, d)),
     };
-    if yards == 1. { yard } else { mix(mapped_spread(c, d, own), yard, yards) }
+    if yards == 1. {
+        return yard;
+    }
+    let mapped = mapped_spread(c, d, own);
+    mix(if c.line.code == "K1" { on_centre(c, d, INCHEON_UP, mapped) } else { mapped }, yard, yards)
 }
 /// 금천구청의 남쪽 1.5 km. 광명셔틀이 갈라지는 곳이라 네 선로를 지도(rail-map.json)의 점으로 놓는다.
 pub fn to_seoksu(names: &[&str], forward: &mut Legs) {
