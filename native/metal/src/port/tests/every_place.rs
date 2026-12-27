@@ -15,7 +15,7 @@ use seoul_port::course::Course;
 use seoul_port::geom::{Vector3, v3};
 use seoul_port::lines::Network;
 use seoul_port::material::{Material, Param, kind_name, mat, program_key};
-use seoul_port::scene::concourse::station_hall;
+use seoul_port::scene::concourse::{hall_ways, platform_pair, station_hall};
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::hall_places::{facing, hall_places, spot};
 use seoul_port::scene::land::{Land, Surface};
@@ -29,6 +29,7 @@ use seoul_port::scene::seoul_land::{LandData, SeoulLand};
 use seoul_port::scene::solids::{Solids, shells};
 use seoul_port::scene::cityscape::beside_building;
 use seoul_port::scene::subway_entrances::{Entry, at_entrance, doorstep, entrance_levels, entrances};
+use seoul_port::scene::way::gap_at;
 use seoul_port::scene::world::RailWorld;
 use seoul_port::scene::world::stage::Stage;
 use seoul_port::scene::world::view::Mode;
@@ -780,6 +781,91 @@ fn walk_halls(db: &Arc<Database>, net: &Arc<Network>, key: &str, dir: f64, wante
 fn every_hall_way_is_free() {
     let wanted = std::env::var("STOPS").ok();
     every_line(|db, net, key, dir, failed| walk_halls(db, net, key, dir, wanted.as_deref(), failed));
+}
+/// 대합실 표지의 좌우와 화살표가 계단이 있는 쪽과 맞는지 세계 좌표로 묻고, 역마다 표로 적는다.
+/// 개찰구 밖에 서서 안쪽을 본다. 계단이 어느 선로의 것인지는 그 자리에서 두 선로까지의 거리로 가린다.
+fn check_boards(db: &Arc<Database>, net: &Arc<Network>, key: &str, dir: f64, wanted: Option<&str>, failed: &mut Vec<String>) {
+    let mut sim = local(db, net, key, dir);
+    let course = sim.course.clone();
+    let c = &*course;
+    for st in &c.stations {
+        if wanted.is_some_and(|w| !w.split(',').any(|w| w == st.stop.name)) {
+            continue;
+        }
+        place(&mut sim, st.d.clamp(0., c.length));
+        let (mut world, mut stage) = open(&sim, net);
+        world.switch_to(&sim, Mode::Free, &mut stage);
+        let mut now = 1e6;
+        draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+        let Some(hall) = station_hall(c, st) else { continue };
+        // 옆 선로의 열차에서는 대합실을 만든 기준 노선에서 묻는다.
+        if hall.lane.is_some() {
+            continue;
+        }
+        let name = format!("{key} {dir} {} {}", st.stop.code, st.stop.name);
+        let [other, own] = platform_pair(c, st);
+        let Some(ways) = hall_ways(c, st, &hall) else {
+            println!("표지\t{name}\t계단 {}\t나뉘지 않음", hall.flights.len());
+            continue;
+        };
+        let middle = (hall.left + hall.right) / 2.;
+        let eye = hall.place(c, hall.gate + 3., middle, 0.);
+        let ahead = hall.place(c, hall.gate, middle, 0.);
+        let n = (ahead.x - eye.x).hypot(ahead.z - eye.z);
+        let (fx, fz) = ((ahead.x - eye.x) / n, (ahead.z - eye.z) / n);
+        let gap = gap_at(c, st.d) * c.layout_sign(st.d);
+        // 0은 반대쪽 승강장, 1은 이 열차의 승강장으로 가는 계단.
+        let mut sides = [vec![], vec![]];
+        for f in &hall.flights {
+            let d = hall.track_d(f.d);
+            let p = hall.place(c, f.d, f.x, 0.);
+            let far = |x: f64| {
+                let q = c.place(d, x, 0.);
+                (p.x - q.x).hypot(p.z - q.z)
+            };
+            // 오른손 쪽이 양수다.
+            let q = hall.place(c, f.d, middle, 0.);
+            sides[usize::from(far(0.) < far(gap))].push((p.x - q.x) * -fz + (p.z - q.z) * fx);
+        }
+        let mean = |list: &[f64]| list.iter().sum::<f64>() / list.len().max(1) as f64;
+        let [far, near] = [mean(&sides[0]), mean(&sides[1])];
+        let arrow = |i: usize| if ways.aim[i] > 3. { "아래" } else if ways.aim[i] > 0. { "오른쪽" } else { "왼쪽" };
+        let (l, r) = if ways.own_right { (other, own) } else { (own, other) };
+        println!("표지\t{name}\t{} {l:?}\t{r:?} {}\t계단 반대쪽 {far:+.1}, 이쪽 {near:+.1}", arrow(0), arrow(1));
+        if sides.iter().any(Vec::is_empty) || (near > far) != ways.own_right {
+            failed.push(format!("{name}: 좌우가 계단과 다르다. 반대쪽 {far:+.1}, 이쪽 {near:+.1}, {ways:?}"));
+        }
+        for (i, at) in if ways.own_right { [far, near] } else { [near, far] }.into_iter().enumerate() {
+            let right = match arrow(i) {
+                "아래" => at.abs() < 2.21,
+                "오른쪽" => at > 0.,
+                _ => at < 0.,
+            };
+            if !right {
+                failed.push(format!("{name}: {} 화살표인데 계단은 {at:+.1}", arrow(i)));
+            }
+        }
+    }
+}
+#[test]
+#[ignore = "역마다 장면을 만든다"]
+fn every_hall_board_points_to_its_stairs() {
+    let wanted = std::env::var("STOPS").ok();
+    every_line(|db, net, key, dir, failed| check_boards(db, net, key, dir, wanted.as_deref(), failed));
+}
+/// 간석의 표지는 왼쪽 4번, 오른쪽 1번이다(30864). 두 방향의 열차에서 같은 번호가 나와야 한다.
+#[test]
+#[ignore = "검사소의 every-place로 맡긴다"]
+fn the_hall_boards_of_ganseok_name_both_platforms() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    for (dir, pair) in [(1., [Some(1), Some(4)]), (-1., [Some(4), Some(1)])] {
+        let last = db.route("K1").stops.len() - 1;
+        let (plan, tracks) = departure(&db, "K1", if dir > 0. { 0 } else { last }, dir, None, None);
+        let c = Course::new(&plan.line, plan.dir, &tracks);
+        let st = c.stations.iter().find(|st| st.stop.code == "155").expect("간석");
+        assert_eq!(platform_pair(&c, st), pair, "{dir}");
+    }
 }
 /// 한 역만 늘 걷는다. 대합실의 물건을 옮기다 길을 막으면 여기서 드러난다.
 #[test]
