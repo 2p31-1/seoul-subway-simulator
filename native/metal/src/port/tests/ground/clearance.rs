@@ -972,6 +972,9 @@ fn no_scene_covers_the_road_of_the_express_north_of_namyeong() {
     let express = seoul_expresses().remove(0);
     let own = land_of(&express);
     let [a, z] = from_the_bay(&express);
+    // 장면끼리의 차이는 옆으로 60 m까지 본다. 구내와 승강장에서 눈에 드는 폭이다.
+    let across = [-60., -40., -20., -8., 0., 8., 20., 40., 60.];
+    let mut table = vec![];
     let mut rows = vec![];
     for (key, dir) in ["K1", "K1S", "K1D", "KcS", "Ke", "K4"].into_iter().flat_map(|key| [(key, 1.), (key, -1.)]) {
         let (_, ground) = land(key, dir);
@@ -991,11 +994,24 @@ fn no_scene_covers_the_road_of_the_express_north_of_namyeong() {
                 }
             }
         }
-        println!("{key} {dir}: 레일 위로 {:.2} m(z {:.0}), 급행 장면의 땅과 {:.2} m 다름(z {:.0})", worst.0, worst.1, apart.0, apart.1);
+        if dir > 0. {
+            for d in (0..).map(|i| a + f64::from(i) * 40.).take_while(|d| *d < z) {
+                let p = express.frame(d);
+                let row = across.map(|q| {
+                    let (x, z) = (p.x - p.dz * q, p.z + p.dx * q);
+                    // 굴과 구멍으로 뚫린 자리는 견주지 않는다.
+                    let seen = !ground.surface.open(x, z) && !own.surface.open(x, z);
+                    if seen { format!("{:+.1}", ground.surface.ground(x, z) - own.surface.ground(x, z)) } else { "-".into() }
+                });
+                table.push(format!("{key} | {:.0} | {}", p.z, row.join(" | ")));
+            }
+        }
+        let _ = writeln!(std::io::stderr(), "{key} {dir}: 레일 위로 {:.2} m(z {:.0}), 급행 장면의 땅과 {:.2} m 다름(z {:.0})", worst.0, worst.1, apart.0, apart.1);
         if worst.0 > 0. {
             rows.push(format!("{key} {dir}: {:.2} m, z {:.0}", worst.0, worst.1));
         }
     }
+    let _ = writeln!(std::io::stderr(), "급행 장면의 땅보다 높은 만큼(m). 장면 | z | 옆으로 {across:?}\n{}", table.join("\n"));
     assert!(rows.is_empty(), "{rows:#?}");
 }
 
