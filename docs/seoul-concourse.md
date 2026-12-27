@@ -254,7 +254,7 @@
 | 신용산 429 | 벽을 따라 계단꼴로 내려가는 파란 타일 | [1](https://commons.wikimedia.org/wiki/File:Q497868_Sinyongsan_A03.jpg), [2](https://m.blog.naver.com/qkrtmdwns0x/222786911736) |
 | 인덕원 440 | 천장의 청록 띠 사이를 비스듬히 잇는 띠 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222721792904) |
 | 평촌 441 | 콘크리트 살이 깊은 격자 천장과 네모 등 | [1](https://commons.wikimedia.org/wiki/File:Pyeongchst03.jpg), [2](https://commons.wikimedia.org/wiki/File:Pyeongchst02.jpg) |
-| 범계 442 | 개찰구 위를 가로지르는 초록 천장 판 | [사진](https://commons.wikimedia.org/wiki/File:Beomgyest01.jpg) |
+| 범계 442 | 흰 평판 천장에 긴 등. 옛 [사진](https://commons.wikimedia.org/wiki/File:Beomgyest01.jpg)의 초록 천장 판은 지금 없다 | [개찰구](https://m.blog.naver.com/qkrtmdwns0x/222721817835) |
 ## 5·6호선에서 한 역에만 있는 부품 (앱)
 
 `line56_halls.rs`에 두었고 웹판에는 없다. 크기와 대합실 안의 자리는 추정이다.
