@@ -209,7 +209,10 @@ fn meant(c: &Course, run: &Barrier, side: f64, d: f64) -> bool {
     let (a, z) = (d - 1.0_f64, d + 1.0_f64);
     let whole = |parts: &[(f64, f64)]| parts.iter().map(|(u, v)| v - u).sum::<f64>() > z - a - 0.01_f64;
     let edge: f64 = outer_axis(c, d, side) + side * 2.83_f64;
+    // 성수 서쪽의 갈림 구조에서 지선의 장면은 본선의 표로 벽을 세운다(`screens_of_the_main`).
+    let of_the_main = c.line.code == "K2S" && crate::seoul::seongsu::seongsu_cell(c, a, z).is_some();
     !c.tunnel(d)
+        && !of_the_main
         && whole(&open_parts(c, [run.first, run.last], a, z, |d| stands_at(c, run, side, d).0))
         && opened(c, side, [a, z]).iter().map(|[u, v]| v - u).sum::<f64>() > z - a - 0.01_f64
         && !line_beside(c, d, edge)

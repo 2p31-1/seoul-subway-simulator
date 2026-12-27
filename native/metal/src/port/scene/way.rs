@@ -2695,6 +2695,10 @@ fn track_along(
         }
         model.append(0, b.finish());
     }
+    // 성수 서쪽에서 본선과 지선이 갈리는 구간의 방음벽은 본선의 것이다.
+    if let Some(b) = super::seongsu::screens_of_the_main(c, kit, a, z) {
+        model.append(0, b.finish());
+    }
     // The fences of those whose tracks alone are drawn.
     for (o, [from, to]) in super::between_lines::drawn_apart(c, a, z) {
         let mut b = Batch::new(&o, kit, "Track beside");

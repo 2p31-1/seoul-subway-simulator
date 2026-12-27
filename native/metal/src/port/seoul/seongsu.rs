@@ -221,6 +221,17 @@ pub fn seongsu_rows(c: &Course) -> Option<Junction> {
     Some(Junction { start, end, sign, branch, rows, yard: None })
 }
 
+/// 성수지선 옆을 지나는 본선 하행과, 지선의 `a`에서 `z`까지에 나란한 본선의 거리. 갈림 구조의 칸은 두 노선에서 번호가 같다.
+pub fn main_beside(c: &Course, a: f64, z: f64) -> Option<(Arc<Course>, [f64; 2])> {
+    let own = seongsu_bounds(c).filter(|own| own.branch)?;
+    let main = c.track.seongsu.as_ref()?.courses()[0].clone();
+    let there = seongsu_bounds(&main)?;
+    let along = |d: f64| there.start + there.sign * (d - own.start) * own.sign;
+    let [p, q] = [along(a), along(z)];
+    let [lo, hi] = [js::max(js::min(p, q), js::min(there.start, there.end)), js::min(js::max(p, q), js::max(there.start, there.end))];
+    (hi > lo).then_some((main, [lo, hi]))
+}
+
 struct West(Arc<Junction>);
 pub fn seongsu_cell(c: &Course, a: f64, z: f64) -> Option<Arc<Junction>> {
     let Bounds { start, end, .. } = seongsu_bounds(c)?;
