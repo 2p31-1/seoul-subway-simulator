@@ -1681,7 +1681,7 @@ impl Core {
                 && !dangsan
                 && !geumjeong
                 && detail.forest != Some(true)
-                && (stairwell(&self.c, st).outer < 1.1 || twin_well(&self.c, st).is_some())
+                && (stairwell(&self.c, st).outer < 1.1 || twin_well(&self.c, st).is_some() || super::stations::arex_belts::belts(&self.c, st).is_some())
                 && !one_guide(&self.c.line.code, &st.stop.code)
                 && look.is_none()
                 && !(self.outdoor && self.c.line.code.starts_with("K1"))

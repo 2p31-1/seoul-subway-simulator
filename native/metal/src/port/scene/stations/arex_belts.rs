@@ -1,6 +1,9 @@
-//! Escalators down from the raised platforms of the airport railway. The openings in the
+//! Escalators down from the raised platforms of the airport railway and of two stops of the
+//! Gyeongchun Line. The openings in the
 //! slab, the deck and the ground read their places here through platform_access.rs.
 //! Gyeyang (#24696, #973, #41293, #33163), Geomam (#27863, #42419) and Unseo (#19213, #30748).
+//! Toegyewon (#29662) has them in a glazed box between two rows of columns, Cheongpyeong
+//! (#29620) under a clear barrel roof.
 //! Widths and distances are estimates, read against the doors and people.
 use super::moving_stairs::{Climb, Side};
 use crate::course::{Course, Platform};
@@ -21,22 +24,43 @@ pub struct Belts {
     lane: f64,
     /// Half the width of the opening.
     pub half: f64,
+    hood: Hood,
+}
+/// What stands over the opening.
+#[derive(Clone, Copy, PartialEq)]
+enum Hood {
+    None,
+    /// Panes on both sides under a flat white roof.
+    Box,
+    /// Clear sheets bent over hoops.
+    Barrel,
 }
 pub fn belts(c: &Course, st: &Platform) -> Option<Belts> {
-    if WEB_LOOK || c.line.code != "Ke" {
+    if WEB_LOOK {
+        return None;
+    }
+    if c.line.code.starts_with("Kf") {
+        let hood = match &*st.stop.code {
+            "P125" => Hood::Box,
+            "P132" => Hood::Barrel,
+            _ => return None,
+        };
+        return Some(Belts { lane: 0.6, half: 1.2, hood });
+    }
+    if c.line.code != "Ke" {
         return None;
     }
     match &*st.stop.code {
-        "A06" | "A08" => Some(Belts { lane: 0.6, half: 1.2 }),
+        "A06" | "A08" => Some(Belts { lane: 0.6, half: 1.2, hood: Hood::None }),
         // One on either side of the row of columns.
-        "A07" => Some(Belts { lane: 0.95, half: 1.55 }),
+        "A07" => Some(Belts { lane: 0.95, half: 1.55, hood: Hood::None }),
         _ => None,
     }
 }
 /// How far the opening lies from the middle of the platform towards the outer wall. `right`
 /// is the platform on the right of the course.
 pub fn outward(c: &Course, st: &Platform, right: bool) -> f64 {
-    if belts(c, st).is_none() {
+    if c.line.code != "Ke" || belts(c, st).is_none() {
         return 0.;
     }
     match &*st.stop.code {
@@ -48,8 +72,10 @@ pub fn outward(c: &Course, st: &Platform, right: bool) -> f64 {
     }
 }
 
+/// With a `hall` the foot stays open.
 /// The belts run down from `d - RUN` to the landing under `d + RUN`.
-pub fn descend(b: &Batch, x: f64, f: f64, d: f64, roof: f64, labels: &Signs, Belts { lane, half }: Belts) {
+#[allow(clippy::too_many_arguments)]
+pub fn descend(b: &Batch, x: f64, f: f64, d: f64, roof: f64, labels: &Signs, Belts { lane, half, hood }: Belts, hall: bool) {
     let low = f - UNDERPASS_DROP;
     let n = js::round(UNDERPASS_DROP / 0.2);
     let run = UNDERPASS_DROP / js::tan(PI / 6.);
@@ -102,13 +128,19 @@ pub fn descend(b: &Batch, x: f64, f: f64, d: f64, roof: f64, labels: &Signs, Bel
     // The cut face of the slab over the foot, and the tiled passage that turns away there.
     let end = d + RUN;
     b.box_(Mat::CEMENT, end + 0.05, x, (f - 0.15 + low + 2.5) / 2., wide, f - 0.15 - low - 2.5, 0.1, 0xa9adab);
-    b.box_(Mat::GRANITE, end + 1.3, x, low - 0.066, wide, 0.132, 2.6, 0xb7b7b2);
-    b.box_(Mat::BASE, end + 1.3, x, low + 2.56, wide, 0.12, 2.6, 0xd8d8d2);
-    b.box_(Mat::LAMP, end + 1.3, x, low + 2.48, 0.16, 0.04, 1.8, 0xf6f3e8);
-    b.box_(Mat::BASE, end + 2.6, x, low + 1.25, wide, 2.5, 0.1, 0xd5d3ca);
-    for k in [-1., 1.] {
-        b.box_(Mat::BASE, end + 1.3, x + k * half, low + 1.25, 0.06, 2.5, 2.6, 0xd5d3ca);
+    if hall {
+        // Somebody on foot goes on through a door into the hall (bridge_hall.rs).
+        b.box_(Mat::GRANITE, end + 0.08, x, low - 0.066, wide, 0.132, 0.24, 0xb7b7b2);
+    } else {
+        b.box_(Mat::GRANITE, end + 1.3, x, low - 0.066, wide, 0.132, 2.6, 0xb7b7b2);
+        b.box_(Mat::BASE, end + 1.3, x, low + 2.56, wide, 0.12, 2.6, 0xd8d8d2);
+        b.box_(Mat::LAMP, end + 1.3, x, low + 2.48, 0.16, 0.04, 1.8, 0xf6f3e8);
+        b.box_(Mat::BASE, end + 2.6, x, low + 1.25, wide, 2.5, 0.1, 0xd5d3ca);
+        for k in [-1., 1.] {
+            b.box_(Mat::BASE, end + 1.3, x + k * half, low + 1.25, 0.06, 2.5, 2.6, 0xd5d3ca);
+        }
     }
+    cover(b, x, f, d, half, hood);
     b.box_(Mat::GLASS, end, x, f + 0.57, wide + 0.12, 0.9, 0.02, GREEN);
     b.box_(Mat::CHROME, end, x, f + 1.08, wide + 0.18, 0.06, 0.06, RAIL);
     b.box_(Mat::BUMPS, d - RUN - 0.4, x, f + 0.013, wide, 0.025, 0.4, WHITE);
@@ -117,6 +149,48 @@ pub fn descend(b: &Batch, x: f64, f: f64, d: f64, roof: f64, labels: &Signs, Bel
     }
     b.box_(Mat::RUBBER, d - 7.15, x, f + 2.39, 2.35, 0.57, 0.19, 0x141e26);
     b.face(labels.exit, d - 7.25, x, f + 2.39, 2.28, 0.535, 0., WHITE, 0.);
+}
+
+/// The heights are estimates, read against the screen doors.
+fn cover(b: &Batch, x: f64, f: f64, d: f64, half: f64, hood: Hood) {
+    let (a, z) = (d - RUN - 0.2, d + RUN + 0.1);
+    let side = half + 0.1;
+    let n = 9.;
+    let step = (z - a) / n;
+    match hood {
+        Hood::None => {}
+        Hood::Box => {
+            let top = f + 2.75;
+            b.box_(Mat::BASE, (a + z) / 2., x, top + 0.14, 2. * side + 0.3, 0.28, z - a + 0.3, 0xe2e4e2);
+            for k in [-1., 1.] {
+                b.box_(Mat::GLASS, (a + z) / 2., x + k * side, (f + 1.1 + top) / 2., 0.016, top - f - 1.1, z - a, 0xc4d8d6);
+                for i in js::range_to(0., n) {
+                    b.box_(Mat::STEEL, a + i * step, x + k * side, (f + top) / 2., 0.06, top - f, 0.06, 0xb4babb);
+                }
+            }
+        }
+        Hood::Barrel => {
+            const PARTS: usize = 8;
+            let spring = 1.9;
+            let arc: [[f64; 2]; PARTS + 1] = std::array::from_fn(|i| {
+                let t = PI * i as f64 / PARTS as f64;
+                [x - side * js::cos(t), f + spring + 0.85 * js::sin(t)]
+            });
+            for i in js::range_to(0., n) {
+                let u = a + i * step;
+                for k in [-1., 1.] {
+                    b.box_(Mat::STEEL, u, x + k * side, f + spring / 2., 0.06, spring, 0.06, 0xb9bfc1);
+                }
+                for w in arc.windows(2) {
+                    b.rod(Mat::PAINT, b.coord(u, w[0][0], w[0][1]), b.coord(u, w[1][0], w[1][1]), 0.03, 0xb9bfc1, 0.06);
+                }
+            }
+            b.sweep(Mat::GLASS, a, z, &arc.map(|[q, y]| P(q, y + 0.03)), 0xd3dee0, 1., 3.2);
+            for k in [-1., 1.] {
+                b.box_(Mat::GLASS, (a + z) / 2., x + k * side, f + (1.1 + spring) / 2., 0.016, spring - 1.1, z - a, 0xd3dee0);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -132,13 +206,18 @@ mod tests {
     #[test]
     fn openings_leave_a_passage_beside_the_doors() {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
-        for code in ["A06", "A07", "A08"] {
+        for (line, code) in [("Ke", "A06"), ("Ke", "A07"), ("Ke", "A08"), ("Kf", "P125"), ("Kf", "P132")] {
             let mut seen: Vec<[f64; 2]> = vec![];
             for dir in [1.0_f64, -1.0_f64] {
-                let start = if dir > 0.0_f64 { 0 } else { data.route("Ke").stops.len() - 1 };
-                let (plan, tracks) = departure(&data, "Ke", start, dir, None, None);
+                let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, line, start, dir, None, None);
                 let c = Course::new(&plan.line, dir, &tracks);
                 let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
+                // The platforms of the Gyeongchun Line are islands with a loop behind them.
+                if line == "Kf" {
+                    assert!(belts(&c, st).is_some(), "{code} {dir}");
+                    continue;
+                }
                 // The platform of the train is on the left in layout coordinates.
                 assert_eq!(st.side, -1.0_f64, "{code} {dir}");
                 let holes = stair_holes(&c, st, gap_at(&c, st.d));
@@ -151,6 +230,9 @@ mod tests {
                 // Mirrored for the other direction.
                 let own = if dir > 0.0_f64 { holes[1] } else { [-holes[0][1], -holes[0][0]] };
                 seen.push(own);
+            }
+            if seen.is_empty() {
+                continue;
             }
             assert!((seen[0][0] - seen[1][0]).abs() < 0.05_f64, "{code} {seen:?}");
         }

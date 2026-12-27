@@ -1113,6 +1113,8 @@ fn wall_pier(id: &str) -> Option<Pier> {
         "K134" => Pier { wide: 0.62, deep: 0.36, color: 0xcfd2d1, trim: Some(0x9a9e9d), brace: None },
         // Jungnang: square cream ones in the window line (33960).
         "K119" => Pier { wide: 0.44, deep: 0.24, color: 0xd3ccba, trim: None, brace: None },
+        // Sinnae: square ones clad in pale panels carry the outer ends of the beams (7053, 26755).
+        "P122" if !WEB_LOOK => Pier { wide: 0.5, deep: 0.4, color: 0xc6c8c5, trim: None, brace: None },
         _ => return None,
     })
 }
@@ -1263,7 +1265,7 @@ pub(super) fn window_wall(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f
     }
     let n = js::ceil((z - a) / pitch);
     let step = (z - a) / n;
-    let clad = if route == "Kc" || st.stop.code == "K119" { wall_pier(&st.stop.code) } else { None };
+    let clad = if route == "Kc" || matches!(&*st.stop.code, "K119" | "P122") { wall_pier(&st.stop.code) } else { None };
     for i in js::through(0., n, 1.) {
         let d = a + i * step;
         let post = i % 4. == 0.;
@@ -3294,7 +3296,8 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
         return glass_well(b, d, x, f, labels, roof, out, way, belt);
     }
     if let Some(belts) = super::stations::arex_belts::belts(&b.course, st) {
-        return super::stations::arex_belts::descend(b, x, f, d, roof, labels, belts);
+        let hall = station_hall(&b.course, st).is_some_and(|hall| hall.doors);
+        return super::stations::arex_belts::descend(b, x, f, d, roof, labels, belts, hall);
     }
     if below_concourse(st) {
         let maglev = maglev_stop(&b.course, st);
