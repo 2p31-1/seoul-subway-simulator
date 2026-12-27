@@ -489,7 +489,12 @@ pub fn guro_beside(c: &Course, d: f64) -> Vec<[f64; 2]> {
 pub fn guro_roads(c: &Course, d: f64) -> Vec<(f64, [f64; 2])> {
     let Some(j) = guro_bounds(c).filter(|j| d > j.a && d < j.b) else { return vec![] };
     let plan = layout(c, &j);
-    cuts(c, d, plan.roads.iter().filter(|r| r.id != j.player))
+    let mut out = cuts(c, d, plan.roads.iter().filter(|r| r.id != j.player));
+    // 신창과 광명셔틀의 상행은 제 길이로 1100 m에서 끝나, 본선 열차의 1100 m에는 80 m쯤 못 미친다. 거기서부터는 이어지는 토막이 그린다.
+    let on = cuts(c, d, plan.beyond.iter()).into_iter().map(|(id, q)| (id - 100., q));
+    let on: Vec<_> = on.filter(|(id, _)| out.iter().all(|r| r.0 != *id)).collect();
+    out.extend(on);
+    out
 }
 /// 갈림이 끝난 뒤 낮은 선로의 장면에 `guro_viaducts`가 잇는 위쪽 선로들.
 pub fn guro_beyond(c: &Course, d: f64) -> Vec<[f64; 2]> {
@@ -794,23 +799,33 @@ pub fn guro_upper_road(id: f64, t: f64) -> bool {
     (id == 0. || id == 2. || id == 4.) && t > 262. || id == 3. && t > 620. || id == 8. && t > 515. || id == ATLAS.len() as f64
 }
 
-/// How far the ballast under the player's own road may reach to the left and right between `a` and `z`
-/// where that road runs on the deck. As with the decks of the others it ends short of the trains on a
-/// lower road close by.
+/// How far the ballast under the player's own road may reach to the left and right between `a` and `z`.
+/// As with the beds of the others it ends short of the trains on a lower road close by.
 pub fn own_bed(c: &Course, a: f64, z: f64) -> Option<[f64; 2]> {
+    bed_room(c, a, z, false)
+}
+/// 자세히 놓는 반대 선로(`laid_mate`)의 자갈도 그렇다. `axis`가 그 선로의 자리일 때만 답한다.
+pub fn mate_bed(c: &Course, a: f64, z: f64, axis: impl Fn(f64) -> f64) -> Option<[f64; 2]> {
+    let d = (a + z) / 2.;
+    guro_bounds(c).filter(|j| d > j.a && d < j.b && js::abs(axis(d) - gap_at(c, d)) < 0.05)?;
+    bed_room(c, a, z, true)
+}
+fn bed_room(c: &Course, a: f64, z: f64, mate: bool) -> Option<[f64; 2]> {
     if !c.line.shared || !c.line.code.starts_with("K1") {
         return None;
     }
     let j = guro_bounds(c).filter(|j| z > j.a && a < j.b)?;
     let plan = layout(c, &j);
+    let id = if mate { MATES[j.player as usize] } else { j.player };
     let room = |s: f64| {
         let reach = |d: f64| {
-            let p = c.frame(d);
+            let (p, sign) = (c.frame(d), c.layout_sign(d));
             let side = v3(-p.dz, 0., p.dx);
-            plan.room(j.player, v3(p.x, p.y, p.z), side, s * c.layout_sign(d))
+            let (x, up) = if mate { (gap_at(c, d) * sign, c.beside(d)) } else { (0., 0.) };
+            plan.room(id, v3(p.x + side.x * x, p.y + up, p.z + side.z * x), side, s * sign)
         };
-        let on_deck = |d: &f64| *d > j.a && *d < j.b && guro_upper_road(j.player, (d - j.start) * c.dir);
-        js::through(0., js::ceil((z - a) / 2.), 1.).map(|i| js::min(z, a + 2. * i)).filter(on_deck).map(reach).fold(f64::INFINITY, js::min)
+        let inside = |d: &f64| *d > j.a && *d < j.b;
+        js::through(0., js::ceil((z - a) / 2.), 1.).map(|i| js::min(z, a + 2. * i)).filter(inside).map(reach).fold(f64::INFINITY, js::min)
     };
     Some([room(-1.), room(1.)])
 }
@@ -1005,14 +1020,15 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             // #54177, #54178). Green girders cross the stream only (#54179).
             let concrete = t > 860. || id >= 100.;
             let (key, girder, flange) = if concrete { (Mat::CEMENT, 0xa3a099, 0x96938c) } else { (Mat::PAINT, STEEL, EDGE) };
-            // The deck ends short of the trains on a lower road close by.
+            // The deck ends short of the trains on a lower road close by, and so does the bed of a
+            // road that has come down to the ground but still lies higher than the mains beside it.
             // The other road closes in along the five metres, so both ends count, with the
             // half of a pier head that stands out behind the first.
             let room = |s: f64| [-0.2, 0.5, 1.].map(|f| plan.room(id, at(f, 0., 0.), normal, s)).into_iter().fold(f64::INFINITY, js::min);
-            let half = if high && c.line.shared { [room(-1.), room(1.)] } else { [f64::INFINITY; 2] };
-            let half = [2.09, 1.745].map(|own| half.map(|x| js::min(own, x)));
+            let half = if c.line.shared { [room(-1.), room(1.)] } else { [f64::INFINITY; 2] };
+            let within = |own: f64| half.map(|x| js::min(own, x));
             if bare {
-                let [_, [left, right]] = half;
+                let [left, right] = within(1.745);
                 slab(stone, (right - left) / 2., -0.345, left + right, 0.18, 0xb6ada1);
                 let n = js::ceil(length / 0.74);
                 for k in js::range(0., n) {
@@ -1038,8 +1054,9 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                 }
             }
             if !high {
-                slab(stone, 0., -0.73, 3.94, 0.6, 0xa59d8d);
-                slab(Mat::CEMENT, 0., -3.78, 3.8, 5.5, 0xb7b6b0);
+                let ([l, r], [left, right]) = (within(1.97), within(1.9));
+                slab(stone, (r - l) / 2., -0.73, l + r, 0.6, 0xa59d8d);
+                slab(Mat::CEMENT, (right - left) / 2., -3.78, left + right, 5.5, 0xb7b6b0);
                 if t > 615. && guil(id).is_some() {
                     // Flat fill between the low roads on the approach to the
                     // Guil bridge. The vertical end of the fill is its abutment.
@@ -1137,7 +1154,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                 }
                 continue;
             }
-            let [wide, _] = half;
+            let wide = within(2.09);
             slab(Mat::CEMENT, (wide[1] - wide[0]) / 2., -0.655, wide[0] + wide[1], 0.487, 0xb0aba1);
             for (s, wide) in [(-1., wide[0]), (1., wide[1])] {
                 slab(key, s * js::min(1.52, wide - 0.215), -1.11, 0.43, 1.09, girder);
@@ -1218,6 +1235,20 @@ mod tests {
             }
             println!("급행의 장면이 짓는 토막 {cells}개");
             assert!(cells > 1, "{cells}");
+        }
+    }
+    /// 본선 열차의 갈림 끝까지 네 위쪽 선로가 모두 답에 있다. 상행의 표는 80 m쯤 앞에서 끝난다.
+    #[test]
+    fn the_express_knows_every_upper_road_to_the_end_of_the_fork() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [k1, _] = db.trunk("K1");
+        let express = &k1.track.fork.as_ref().unwrap().courses()[1];
+        let j = guro_bounds(express).unwrap();
+        for t in js::through(RETOLD, 1098., 2.) {
+            let roads = guro_roads(express, j.start + t * express.dir);
+            for id in [0., 2., 4., 8.] {
+                assert_eq!(roads.iter().filter(|r| r.0 == id).count(), 1, "{t} m의 {id}번: {roads:?}");
+            }
         }
     }
     /// 두 상행의 고가는 어느 열차의 장면에서도 같은 자리에서 끝난다.
