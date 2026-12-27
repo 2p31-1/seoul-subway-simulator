@@ -12,9 +12,10 @@ use crate::seoul::noise::NoiseRun;
 /// From the end of a platform to a wall, as in the tables.
 const CLEAR: f64 = 6.;
 
-/// Entrances on the line of a wall: station, place, and half the length left open. Exit 3 of
-/// Wolgye is a doorway beside the track (OSM 3404991214, `subway-entrances.json`).
-const DOORS: [(&str, [f64; 2], f64); 1] = [("월계", [7138.7, -7293.6], 2.4)];
+/// Entrances on the line of a wall: station, and from where to where it is left open. The stair of
+/// exit 3 of Wolgye comes down beside the track (stations/wolgye_exit.rs), so there is no wall from
+/// its head to 6 m before its door.
+const DOORS: [(&str, [[f64; 2]; 2]); 1] = [("월계", [[7138.7, -7318.5], [7138.7, -7287.6]])];
 
 /// From the middle of a station to the end of its platform, towards the sign of `way`.
 pub(super) fn reach(c: &Course, st: &Platform, way: f64) -> f64 {
@@ -37,11 +38,11 @@ pub(super) fn off_platforms(c: &Course, mut runs: Vec<NoiseRun>) -> Vec<NoiseRun
         }
         runs = without(runs, None, [st.d - back - CLEAR, st.d + on + CLEAR]);
     }
-    for (name, [x, z], half) in DOORS {
+    for (name, ends) in DOORS {
         let there = c.line.code.starts_with("K1").then(|| c.stations.iter().find(|s| s.stop.name == name)).flatten();
         if let Some(st) = there {
-            let (d, x) = cross_section(c, x, z, st.d);
-            runs = without(runs, Some(js::sign(x)), [d - half, d + half]);
+            let [(p, x), (q, _)] = ends.map(|[x, z]| cross_section(c, x, z, st.d));
+            runs = without(runs, Some(js::sign(x)), [js::min(p, q), js::max(p, q)]);
         }
     }
     runs
@@ -119,22 +120,26 @@ mod tests {
                 let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
                 let (plan, tracks) = departure(&data, line, start, dir, None, None);
                 let c = Course::new(&plan.line, dir, &tracks);
-                for (name, _, _) in DOORS {
+                for (name, ends) in DOORS {
                     let st = c.stations.iter().find(|s| s.stop.name == name).unwrap();
                     let door = entrances().find(|e| e.station == name && e.exit == "3").unwrap();
                     let (at, x) = cross_section(&c, door.x, door.z, st.d);
                     let side: f64 = js::sign(x);
-                    let runs = barriers(&c, at - 12.0_f64, at + 12.0_f64);
+                    // The whole stair, which is 23.5 m long, and the way out of its door.
+                    let open = ends.map(|[x, z]| cross_section(&c, x, z, st.d).0);
+                    let (lo, hi) = (js::min(open[0], open[1]), js::max(open[0], open[1]));
+                    assert!(hi - lo > 28.0_f64 && (lo + 3.0_f64..hi - 3.0_f64).contains(&at), "{name}: {lo:.1}..{hi:.1}, door {at:.1}");
+                    let runs = barriers(&c, lo - 12.0_f64, hi + 12.0_f64);
                     let beside: Vec<_> = runs.iter().filter(|r| r.side == side).collect();
-                    println!("{line} {dir:+} {name}: door {:.1} m on, {x:.2}; {} walls", at - st.d, beside.len());
-                    if beside.len() != 2 {
-                        wrong.push(format!("{line} {dir:+} {name}: {} walls beside the door", beside.len()));
+                    println!("{line} {dir:+} {name}: door {:.1} m on, {x:.2}; open {lo:.1}..{hi:.1}; {} walls", at - st.d, beside.len());
+                    if beside.is_empty() {
+                        wrong.push(format!("{line} {dir:+} {name}: no wall beside the opening"));
                     }
                     for r in beside {
                         for d in js::upto(r.a, r.z, 0.25_f64) {
                             let off: f64 = stands_at(&c, r, side, d).0 - x;
-                            if (d - at).abs() < door.length / 2.0_f64 + 0.3_f64 && off.abs() < door.width / 2.0_f64 + 0.3_f64 {
-                                wrong.push(format!("{line} {dir:+} {name}: {} in the door, {:.1} m, {off:.1}", r.style, d - at));
+                            if d > lo + 0.3_f64 && d < hi - 0.3_f64 && off.abs() < door.width / 2.0_f64 + 0.3_f64 {
+                                wrong.push(format!("{line} {dir:+} {name}: {} in the way, {:.1} m, {off:.1}", r.style, d - at));
                             }
                         }
                     }
