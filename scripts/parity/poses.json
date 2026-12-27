@@ -9084,6 +9084,23 @@
 {"id": "ocheck-k3-328", "route": "K3", "dir": 1, "station": "328", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "안국 이동계단: 34837"},
 {"id": "ocheck-k7-735", "route": "K7", "dir": 1, "station": "735", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "내방 이동계단: 34940"},
 {"id": "ocheck-k6-630", "route": "K6", "dir": 1, "station": "630", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "이태원 벽판: 2599"},
-{"id": "ocheck-kd-k269", "route": "Kd", "dir": 1, "station": "K269", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "인하대"}
+{"id": "ocheck-kd-k269", "route": "Kd", "dir": 1, "station": "K269", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "인하대"},
+{"id": "ocheck-k1-145", "route": "K1", "dir": 1, "station": "145", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "온수 계단: 26754"},
+{"id": "ocheck-k1-151", "route": "K1", "dir": 1, "station": "151", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "부개 계단: 45606, 45597"},
+{"id": "ocheck-k1-155", "route": "K1", "dir": 1, "station": "155", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "간석 계단 덮개: 20488"},
+{"id": "ocheck-k1-156", "route": "K1", "dir": 1, "station": "156", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "주안 에스컬레이터: 29165"},
+{"id": "ocheck-k1-158", "route": "K1", "dir": 1, "station": "158", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "제물포 기둥: 2041"},
+{"id": "ocheck-k1-p145", "route": "K1S", "dir": 1, "station": "P145", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "석수 기둥: 29745"},
+{"id": "ocheck-k1-p156", "route": "K1S", "dir": 1, "station": "P156", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "세류 에스컬레이터: 7575"},
+{"id": "ocheck-k1-p172", "route": "K1S", "dir": 1, "station": "P172", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "아산: 290, 29637"},
+{"id": "ocheck-k1-p173", "route": "K1S", "dir": 1, "station": "P173", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "탕정: 45430"},
+{"id": "ocheck-k1-p176", "route": "K1S", "dir": 1, "station": "P176", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "온양온천: 29631"},
+{"id": "ocheck-k1-111", "route": "K1", "dir": 1, "station": "111", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "회룡 지붕: 46618"},
+{"id": "ocheck-k1-109", "route": "K1", "dir": 1, "station": "109", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "가능 기둥: 240"},
+{"id": "ocheck-k1-100-1", "route": "K1", "dir": 1, "station": "100-1", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "청산: 7491"},
+{"id": "ocheck-k1-151-r", "route": "K1", "dir": -1, "station": "151", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "부개 계단: 45597"},
+{"id": "ocheck-k1-158-r", "route": "K1", "dir": -1, "station": "158", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "제물포 기둥: 7363"},
+{"id": "ocheck-ka-i108", "route": "Ka", "dir": 1, "station": "I108", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "신검단중앙: 6602"},
+{"id": "ocheck-ka-i121", "route": "Ka", "dir": 1, "station": "I121", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "동수: 6095"}
 ]
 }
