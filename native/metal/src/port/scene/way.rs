@@ -473,6 +473,9 @@ pub fn is_tube(c: &Course, d: f64) -> bool {
         if shared_route(c, d, 0.) {
             return true;
         }
+        if c.line.code == "KoS" && crate::seoul::map::own_bores(c, d) {
+            return true;
+        }
         if js::truthy(split_at(c, d)) {
             return false;
         }
@@ -2991,7 +2994,9 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         if d >= a && d < z {
             let Proportions { side, tube_r, cy, .. } = proportions(c);
             let before = is_tube(c, d - 0.01);
-            ring_wall(b, d, if before { 1. } else { -1. }, gap, side, tube_r, cy);
+            let out = if before { 1. } else { -1. };
+            ring_wall(b, d, out, gap, side, tube_r, cy);
+            super::gtx_wall::mouth_of_mains(b, d, out);
         }
     }
     split.extend(along(c).iter().flat_map(|row| row.spans.iter().flat_map(|s| s[0])));
@@ -3103,7 +3108,8 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         if banked && !four_roads(c, mid) && gap_at(c, mid) > 5.6 {
             loop_fill(b, start, end);
         }
-        if four_roads(c, mid) {
+        // The mains run on behind the walls where the GTX has a bore of its own.
+        if four_roads(c, mid) && !crate::seoul::map::walled_mains(c, mid) {
             // One loop may already have joined its main where the other goes on.
             let here = !uneven(&c.line) || js::abs(siding_at(c, mid)) > 0.001;
             let there = !uneven(&c.line) || js::abs(far_siding_at(c, mid) - gap_at(c, mid)) > 0.001;

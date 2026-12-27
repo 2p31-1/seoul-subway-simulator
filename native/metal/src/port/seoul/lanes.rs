@@ -202,6 +202,7 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
         let main = matches!(s.siding.as_deref(), None | Some("flank")) && s.stop.code != "211";
         s.outside && s.side > 0. && main && s.layout.as_deref() == Some("island") && !single(s.d)
     };
+    let steady = super::map::steady_gap(c);
     let halls: Vec<(f64, f64, f64)> = c
         .stations
         .iter()
@@ -219,7 +220,8 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
             };
             // 경강선의 승강장은 열차보다 길다. 그 끝까지 간격이 같아야 가장자리가 곧다.
             let reach = if c.line.code == "Kh" { js::max(platform_reach(c, s, -1.), platform_reach(c, s, 1.)) } else { s.half };
-            own.get(own.len() / 2).copied().or_else(beyond).map(|x| (s.d, reach + 10., clamp(x, limits[0], limits[1])))
+            let even = steady.filter(|s| s.1).map(|s| s.0);
+            even.or_else(|| own.get(own.len() / 2).copied()).or_else(beyond).map(|x| (s.d, reach + 10., clamp(x, limits[0], limits[1])))
         })
         .collect();
     // 아직 쓸 수 없는 자리까지의 거리를 앞뒤로 훑어 잰다.
@@ -255,6 +257,7 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
             let (sum, count) = part.iter().flatten().fold((0., 0.), |(s, k), x| (s + x, k + 1.));
             let over = if throat { left(at(i)) } else { 0. };
             let gap = if count > 0. { clamp(sum / count - over, least, limits[1]) } else { 0. };
+            let gap = steady.filter(|_| count > 0.).map_or(gap, |s| s.0);
             let open = if throat { 1. } else if room[i].is_finite() { smoothstep(0., EASE, room[i]) } else { 1. };
             // 굴 입구가 바로 앞에 있어도 승강장 사이는 곧다.
             let hall = halls.iter().map(|(d, half, own)| (js::abs(at(i) - d) - half, *own)).min_by(|a, b| a.0.total_cmp(&b.0));

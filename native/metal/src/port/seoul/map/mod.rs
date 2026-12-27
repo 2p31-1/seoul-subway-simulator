@@ -16,7 +16,7 @@ pub mod l1;
 mod loops;
 pub mod roads;
 mod solo;
-pub use solo::{BALGOK_FORK, balgok_cross, LAID_FROM_GANGDONG, PARTY_WALL, Lead, beside_nose, decks_meet, in_nose, lead_below, leads, leaves_trunk, level_lead, leaving_by, nose, nose_turnout, outer_end, part_ends, party, party_ends, past_nose, third_end, widened};
+pub use solo::{BALGOK_FORK, balgok_cross, LAID_FROM_GANGDONG, PARTY_WALL, Lead, beside_nose, decks_meet, in_nose, lead_below, leads, leaves_trunk, level_lead, leaving_by, nose, nose_turnout, outer_end, part_ends, party, party_ends, past_nose, steady_gap, third_end, walled_mains, walls_of_gtx, widened};
 mod south;
 mod spread;
 pub mod through;

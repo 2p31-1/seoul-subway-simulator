@@ -76,6 +76,7 @@ pub mod gayang;
 pub mod geometry;
 pub mod geumjeong;
 pub mod gangdong;
+pub mod gtx_wall;
 pub mod jichuk;
 mod gimpo_banks;
 mod gimpo_ceiling;

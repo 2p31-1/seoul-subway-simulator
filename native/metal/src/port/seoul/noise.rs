@@ -359,6 +359,8 @@ fn build() -> Vec<(&'static str, Section)> {
         // Heights of these three were read against the rail gauge in the front view.
         // Two rows of milky panes, and a clear one leaning in on top.
         ("skyGlass", section(&[(1.85, 0xc0d3d4, Pane), (2.85, 0xa3cec9, Pane), (3.4, 0xc3d0d2, Glass)], 0x818d91, 2.5, 0.3, 0.61)),
+        // One clear pane between posts on the parapet, D0nF5q4J4-s 93-129 s.
+        ("clearPane", section(&[(1.98, 0xaab6b8, Glass)], 0x8f9698, 2.4, 0., 0.61)),
         ("greyBands", section(&[(1.52, 0xcacbc6, Flat), (1.68, 0x868887, Flat), (2.9, 0xc4c5c1, Flat)], 0x898d8e, 3., 0., 0.28)),
         ("greyLow", section(&[(1.75, 0xc4c5c1, Flat)], 0x898d8e, 3., 0., 0.28)),
         ("grey", section(&[(3.18, 0xb8b6ac, Flat)], 0x737c7b, 3., 0., 0.28)),

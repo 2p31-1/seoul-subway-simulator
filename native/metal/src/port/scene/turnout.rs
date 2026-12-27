@@ -371,8 +371,10 @@ pub fn junction(b: &Batch, start: f64, end: f64, main: Axis, branch: Axis) {
     // 전철기와 간은 텅레일 끝의 옆에 있다. 0.3 m는 추정.
     let toe = if WEB_LOOK { toe } else { tip + dir * 0.3 };
     // The switch machine and throw rods sit outside/below the two running surfaces.
-    let own = super::props::placing::point_machine(b, toe, main(toe), -s);
-    let outside = main(toe) - s * (half + 0.84);
+    // On Incheon Line 2 the third rail takes that side, and the machines lie between the roads (D0nF5q4J4-s 2970 s).
+    let beside = if super::incheon2_track::slab_line(b.course.as_ref()) { s } else { -s };
+    let own = super::props::placing::point_machine(b, toe, main(toe), beside);
+    let outside = main(toe) + beside * (half + 0.84);
     if !own {
         b.box_(Mat::CEMENT, toe, outside, -0.254, 0.71, 0.19, 1.38, 0x837e75);
         b.box_(Mat::GRIME, toe, outside, -0.108, 0.604, 0.18, 1.15, 0x46433c);
