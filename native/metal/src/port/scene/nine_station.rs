@@ -1032,6 +1032,7 @@ pub fn nine_station(
         }
         // Openings over the flights. On a side platform they run up to the wall.
         let [access, span] = access_of(code, apron, paired);
+        let flights = span;
         let wide = span / 2. + 0.05;
         let hole = if island || s > 0. { access - wide } else { left };
         let end = if island || s < 0. { access + wide } else { right };
@@ -1348,7 +1349,7 @@ pub fn nine_station(
             // leaving the path beside the doors clear. Islands have a central row.
             if island && four(code) {
                 for out in [-1., 1.] {
-                    let x = centre + out * nine_columns::off(span);
+                    let x = centre + out * nine_columns::off(flights);
                     let column = nine_columns::Column { d, x, out, floor: f, height: over(d, x) - f, paint: post, name: labels.name_for(out > 0.) };
                     column.draw(b);
                     stands.posts.push([d, x, nine_columns::HALF_WIDTH + 0.012]);
