@@ -4,6 +4,7 @@ use super::clearance::{Stretch, extent, line_one_train, seoul_expresses};
 use super::{FILES, land, lines};
 use seoul_port::course::Course;
 use seoul_port::material::{Mat, Surfaces};
+use seoul_port::scene::wayside::road_axes;
 use seoul_port::scene::way::{far_siding_at, gap_at, siding_at, track_section};
 use seoul_port::seoul::map::l1::open_roads;
 use std::sync::Arc;
@@ -216,6 +217,8 @@ fn joints(name: &str, c: &Arc<Course>, kit: &Arc<Surfaces>, want: impl Fn(f64) -
         })
         .collect()
     };
+    // 어긋난 레일의 둘레에서 두 토막이 저마다 어느 선로를 그리려 했는지.
+    let axes = |d: f64, x: f64| -> Vec<f64> { road_axes(c, d, true).into_iter().filter(|q| (q - x).abs() < 2.5).collect() };
     let (mut seen, mut alone, mut found) = (0, 0, vec![]);
     let mut before: Option<(usize, Stretch)> = None;
     for i in 1..(c.length / SECTION).ceil() as usize {
@@ -238,8 +241,9 @@ fn joints(name: &str, c: &Arc<Course>, kit: &Arc<Surfaces>, want: impl Fn(f64) -
                 if gap(q) > APART && std::ptr::eq(from, &left) {
                     let (st, p) = (c.nearest(d), c.frame(d));
                     found.push(format!(
-                        "{name}: {} {:+.1} m [{:.1}, {:.1}] 옆 {:+.2} m의 레일이 옆으로 {:+.1} cm, 위로 {:+.1} cm",
-                        st.stop.name, (d - st.d) * c.dir, p.x, p.z, r[0], (q[0] - r[0]) * 100., (q[1] - r[1]) * 100.
+                        "{name}: {} {:+.1} m [{:.1}, {:.1}] 옆 {:+.2} m의 레일이 옆으로 {:+.1} cm, 위로 {:+.1} cm, 표의 선로 앞 {:.2?} 뒤 {:.2?}",
+                        st.stop.name, (d - st.d) * c.dir, p.x, p.z, r[0], (q[0] - r[0]) * 100., (q[1] - r[1]) * 100.,
+                        axes(d - 0.5, r[0]), axes(d + 0.5, r[0])
                     ));
                 }
             }
