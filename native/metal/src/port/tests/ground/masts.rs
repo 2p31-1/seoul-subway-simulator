@@ -83,7 +83,7 @@ fn standing_on_rails(name: &str, c: &std::sync::Arc<Course>, ground: &seoul_port
                 kinds.into_iter().flat_map(|kind| p.across(d, |m| m == kind).into_iter().map(move |cut| (cut, kind, i > 0))).collect::<Vec<_>>()
             }).collect();
             for [x, y] in rails {
-                let Some((top, left, right, kind, back)) = over.iter().filter(|([p, q], ..)| p[0] < x && q[0] > x).map(|&([p, q], kind, back)| ((p[1] + q[1]) / 2. - y, p[0], q[0], kind, back)).find(|t| (0.15..2.5).contains(&t.0)) else { continue };
+                let Some((top, left, right, kind, back)) = over.iter().filter(|([p, q], ..)| p[0] < x && q[0] > x).map(|&([p, q], kind, back)| (p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0]) - y, p[0], q[0], kind, back)).find(|t| (0.15..2.5).contains(&t.0)) else { continue };
                 // 한 물건은 한 번만 적는다.
                 let known = last.iter().any(|(at, side)| d - at < 0.7 && (side - x).abs() < 0.3);
                 last.push((d, x));

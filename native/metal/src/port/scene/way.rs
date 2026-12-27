@@ -3790,8 +3790,10 @@ fn mains_edges(b: &Batch, a: f64, z: f64, roads: &dyn Fn(f64) -> [f64; 4], walle
                 let near = neighbour_roads(c, d - 0.1, d + 0.1).into_iter().filter(move |r| js::abs(r.rise(c, d) - level) < 4.);
                 near.map(move |r| [d, r.axis(c, d)]).chain([siding_at(c, d), far_siding_at(c, d)].map(|x| [d, x]))
             };
+            // 남영 북쪽의 배경 선로도 울타리를 지나간다.
+            let bay = [u, d, v].into_iter().flat_map(|d| crate::seoul::map::l1::bay_roads(c, d).into_iter().map(move |x| [d, x])).map(|[d, x]| (x - edge(d)) * side);
             let beside = [u + 0.1, d, v - 0.1].into_iter().filter(|_| c.line.shared).flat_map(beside).map(|[d, x]| (x - edge(d)) * side);
-            let room = others.into_iter().chain(crossing).chain(beside).filter(|x| *x > 0.5).fold(f64::INFINITY, js::min);
+            let room = others.into_iter().chain(crossing).chain(bay).chain(beside).filter(|x| *x > 0.5).fold(f64::INFINITY, js::min);
             if room < 6. {
                 continue;
             }

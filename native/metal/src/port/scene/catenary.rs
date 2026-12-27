@@ -1242,6 +1242,12 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
                 *x = road + side * 2.41;
             }
         }
+        // 서울역 구내의 배경 선로 위에도 서지 않는다. 비킬 자리가 없으면 그대로 둔다.
+        let p = c.frame(d);
+        if c.line.code.starts_with("K1") && (1450. ..2825.).contains(&p.z) && js::abs(p.x + 595.) < 60. {
+            let clear = |x: f64, side: f64| (0..60).map(|k| x + side * 0.25 * f64::from(k)).find(|x| !on_siding(&c, d, *x)).unwrap_or(x);
+            (left, right) = (clear(left, -1.), clear(right, 1.));
+        }
         // Nor on the spurs of the yard at Wangsimni beyond the Bundang mains.
         for (x, side) in [(&mut left, -1.), (&mut right, 1.)] {
             for _ in 0..40 {
