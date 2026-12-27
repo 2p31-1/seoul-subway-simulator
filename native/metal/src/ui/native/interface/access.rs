@@ -178,7 +178,7 @@ impl Act {
             Self::Toggle(Toggle::Debug) => "디버그 모드",
             Self::Toggle(Toggle::MouseLook) => "마우스로 둘러보기",
             Self::Toggle(Toggle::LookFlip) => "마우스 위아래 뒤집기",
-            Self::Toggle(Toggle::LookAlong) => "화면이 손가락을 따라오기",
+            Self::Toggle(Toggle::LookAlong) => "끌기 방향 반대로",
             _ => return None,
         })
     }

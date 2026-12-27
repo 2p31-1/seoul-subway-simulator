@@ -117,7 +117,7 @@ impl Settings<'_> {
         self.switch(ui, space, Toggle::Fps, Some(icons::ACTIVITY), "FPS 표시 · F3");
         self.switch(ui, space, Toggle::Times, None, "운행 시각 표시");
         if space.touch {
-            self.switch(ui, space, Toggle::LookAlong, None, "화면이 손가락을 따라오기");
+            self.switch(ui, space, Toggle::LookAlong, None, "끌기 방향 반대로");
         } else {
             self.switch(ui, space, Toggle::MouseLook, None, "마우스로 둘러보기 · Y");
             self.switch(ui, space, Toggle::LookFlip, None, "마우스 위아래 뒤집기");
