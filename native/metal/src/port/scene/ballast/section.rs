@@ -18,9 +18,13 @@ pub(super) const SIZE_AWAY: [f64; 2] = [0.40, 0.18];
 pub(super) static MIXED: [(f64, [f64; 3]); 3] = [(0.2, [1.16, 0.95, 0.80]), (0.14, [0.70, 0.71, 0.74]), (0.08, [1.30, 1.30, 1.27])];
 /// 레일 옆의 쇳가루가 빛깔마다 줄이는 몫.
 pub(super) const RUST: [f64; 3] = [0.10, 0.36, 0.54];
-/// 1호선과 3호선, 경춘선과 경강선의 바탕색.
+/// 1호선과 3호선, 경춘선, 경강선의 바탕색. 경강선은 여주(27565)의 돌이 희어 더 밝다. 밝기는 추정이다.
 pub(super) const BROWNISH: u32 = 0xa79f97;
-pub(super) const GREY: u32 = 0x9e9fa2;
+pub(super) const GREY: u32 = 0xaaa9a5;
+pub(super) const WHITISH: u32 = 0xc0bfba;
+/// 넓은 자갈 바닥을 부르는 쪽이 주는 흔한 색과, 돌 모형이 덮인 본선에 견준 밝기.
+pub(super) const FLOOR_ASKED: u32 = 0xb9b2a4;
+pub(super) const FLOOR: f64 = 0.85;
 /// 본선 노반의 색. 자갈 사진에 곱한다.
 pub const BED_TONE: u32 = 0xa99f92;
 /// 자갈 사진의 평균색. 돌의 모형이 멀리서 바닥과 같은 색이 되게 한다.

@@ -265,6 +265,7 @@ impl RailWorld {
         sink.begin(&kit);
         street_materials(&kit);
         water_material(&kit);
+        super::ballast::ballast_of(&kit, c);
         let signs = SignSheet::of(&kit);
         // None of these waits for another. The trains make materials in no
         // fixed order there, so they get their places when they are shown.

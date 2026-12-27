@@ -39,9 +39,9 @@ impl Heaps {
     }
 }
 
-/// 모난 돌 하나의 꼭짓점과 면. 가까이에서는 면이 스물, 멀리서는 여덟이다.
+/// 모난 돌 하나의 꼭짓점과 면. 깬 돌은 면이 적고 넓다. 가까이에서는 이지러진 육면체, 멀리서는 팔면체다.
 fn block(fine: bool) -> Geometry {
-    if fine { IcosahedronGeometry(1., 0) } else { OctahedronGeometry(1., 0) }
+    if fine { BoxGeometry(&[1.24, 1.24, 1.24]) } else { OctahedronGeometry(1., 0) }
 }
 
 fn stones(rolls: &Random, pitch: f64, fine: bool, [from, to]: [f64; 2], half: f64, height: &dyn Fn(f64) -> f64) -> Geometry {
@@ -68,7 +68,7 @@ fn stones(rolls: &Random, pitch: f64, fine: bool, [from, to]: [f64; 2], half: f6
             let salt = rolls.next() * 40.;
             let bump = |p: [f32; 3]| {
                 let [a, b, c] = p.map(f64::from);
-                let k = 0.98 + 0.2 * js::sin(a * 5.3 + b * 9.1 + c * 7.7 + salt);
+                let k = 0.96 + 0.24 * js::sin(a * 5.3 + b * 9.1 + c * 7.7 + salt);
                 *v3(a * k, b * k, c * k).apply_matrix4(m)
             };
             let faces: Vec<usize> = if shape.indices.is_empty() { (0..shape.vertices.len()).collect() } else { shape.indices.iter().map(|i| *i as usize).collect() };

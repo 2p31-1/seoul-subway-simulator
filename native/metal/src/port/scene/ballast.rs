@@ -308,14 +308,22 @@ pub(super) const BALLAST: Mat = mat("ballast");
 /// 사진을 늘려 돌의 크기를 맞춘다. 3/8이라야 무늬를 마흔 장마다 새로 세는 곳에서 이어진다.
 pub fn ballast(kit: &Surfaces) -> Mat {
     if !kit.has(BALLAST) {
-        let wide = |t: Option<Arc<Texture>>| t.map(|t| Arc::new(Texture { repeat: v2(0.375, 0.375), ..t.copy() }));
-        let stone = gravel();
-        // 부르는 쪽의 색은 본선의 `BED_TONE`보다 밝다. 그만큼 어둡게 한다.
-        let color = Color::of(0xe0e0e0);
-        kit.set("ballast", Material { map: wide(stone.map.clone()), normal_map: wide(stone.normal_map.clone()), color, ..stone });
-        crevices(kit, BALLAST);
+        lay(kit, Color::of(BED_TONE));
     }
     BALLAST
+}
+/// 넓은 자갈 바닥을 그 노선의 돌 색으로 만든다. 장면을 열 때 한 번 부른다.
+pub(super) fn ballast_of(kit: &Surfaces, c: &Course) {
+    lay(kit, line_tone(c));
+}
+fn lay(kit: &Surfaces, tone: Color) {
+    let wide = |t: Option<Arc<Texture>>| t.map(|t| Arc::new(Texture { repeat: v2(0.375, 0.375), ..t.copy() }));
+    let stone = gravel();
+    // 부르는 쪽이 준 색을 덜어 내고 본선의 색을 입힌다.
+    let (asked, want) = (Color::of(FLOOR_ASKED), tone);
+    let color = Color { r: want.r / asked.r * FLOOR, g: want.g / asked.g * FLOOR, b: want.b / asked.b * FLOOR };
+    kit.set("ballast", Material { map: wide(stone.map.clone()), normal_map: wide(stone.normal_map.clone()), color, ..stone });
+    crevices(kit, BALLAST);
 }
 
 /// 돌 틈의 그늘을 셰이더에서 넣는다. 정점의 색을 쓰는 사본은 셰이더를 물려받지 않아 따로 고친다.
@@ -418,11 +426,12 @@ fn stopped(c: &Course, d: f64) -> f64 {
     1. - smoothstep((d - st.d).abs(), js::max(0., st.half - 12.), st.half + 25.)
 }
 /// 노선의 돌. 1호선과 3호선은 회색에 붉은 갈색이 섞이고(52853, 52898, 55385), 경춘선은 푸른 기가 도는 회색이다(18913).
-/// 경강선은 여주역 앞의 사진(60997, 60999)에서도 회색이다. 나머지 노선은 앞의 값 그대로다.
+/// 경강선은 여주역의 사진(27565, 60997, 60999)에서 회백색이다. 나머지 노선은 앞의 값 그대로다.
 fn line_tone(c: &Course) -> Color {
     Color::of(match c.line.code.get(..2).unwrap_or("") {
         "K1" | "K3" => BROWNISH,
-        "Kf" | "Kh" => GREY,
+        "Kf" => GREY,
+        "Kh" => WHITISH,
         _ => BED_TONE,
     })
 }
