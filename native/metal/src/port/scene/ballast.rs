@@ -1,5 +1,5 @@
 //! `src/scene/ballast.ts`.
-use super::guro_junction::own_bed;
+use super::guro_junction::{mate_bed, own_bed};
 use super::geometry::{Batch, P3, PI, ProfilePoint, Sweep, WHITE, random, tint};
 use super::turnout::{Axis, rail_centre};
 use crate::course::{Course, Frame};
@@ -412,7 +412,7 @@ const SPARSE: [usize; 3] = [9, 5, 3];
 // A sparse layer of angular fragments breaks the straight edge of the
 // textured shoulder. All fragments in a streamed batch share one mesh.
 pub fn track_bed(b: &Batch, a: f64, z: f64, axis: Axis, player: bool, dim: f64) {
-    let pale = bed_surface(b, a, z, axis, dim, if player { own_bed(&b.course, a, z) } else { None });
+    let pale = bed_surface(b, a, z, axis, dim, if player { own_bed(&b.course, a, z) } else { mate_bed(&b.course, a, z, axis) });
     let detail = b.course.line.train.gauge > 0.;
     if !player && !detail || a == z {
         return;

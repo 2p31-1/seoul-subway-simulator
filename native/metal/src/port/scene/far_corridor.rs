@@ -433,7 +433,7 @@ impl FarCorridor {
                     continue;
                 }
                 let [p, q] = straight(u.p.x, u.p.z, u.p.y - 0.19, v.p.x, v.p.z, v.p.y - 0.19, 0.04);
-                let deck = guro_upper_road(road.id, t);
+                let deck = guro_upper_road(road.id, (u.own + v.own) * 0.5);
                 out.surface(&p, &q, 1.87, rail(width));
                 out.shoulders(land, &p, &q, 1.87, deck);
                 if deck && (i + 1) % 6 == 0 && plan.clear(u.p, 10., u.p.y - 1.7, 1.48, road.id) {
