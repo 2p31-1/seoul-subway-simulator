@@ -13,7 +13,7 @@ mod parts;
 pub mod rig;
 mod sancheon;
 mod srt;
-pub use sancheon::{Lights, switch};
+pub use sancheon::{Lights, guide, switch};
 #[cfg(test)]
 mod tests;
 
@@ -135,6 +135,7 @@ fn prints(lit: bool) -> crate::texture::Texture {
     })
 }
 fn furnish(kit: &Surfaces) {
+    guide::furnish(kit);
     if kit.has(PRINT) {
         return;
     }
@@ -523,6 +524,7 @@ fn ktx_with_controls(lights: Circuits) -> (Detail, Vec<Control>) {
             ktx::bogies(kind, i == 9, |z, shared| truck(&mut model, &mut car, z, shared));
             let text = Shapes::pack(CoachMesh::new(false, false, false), CoachMesh::new(false, false, false), ktx::labels(kind, i, &style));
             car.near.extend(put(&mut model, &text, node));
+            ktx::guide(kind, |list, wall| guide::fit(&mut model, &mut car, node, list, wall));
             let home = posed(v3(0., 0., kind.door() - Kind::Middle.door()), Euler::new(0., 0., 0.));
             let nodes = [0, 1].map(|k| {
                 let hinge = model.node(node, home);

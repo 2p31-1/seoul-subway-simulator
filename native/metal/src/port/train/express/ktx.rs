@@ -1131,9 +1131,24 @@ fn vestibule(m: &CoachMesh, door: f64) {
     }
 }
 
+/// 객실의 앞뒤 끝과 천장에 매단 화면의 자리.
+fn room(kind: Kind) -> UV {
+    [kind.door() + 0.95, kind.stop() - 0.35]
+}
+fn hung(kind: Kind) -> UV {
+    let [a, b] = room(kind);
+    [0.18, 0.82].map(|t| mix(a, b, t))
+}
+/// 안내 화면과 비상창 표지의 자리. 양쪽 끝의 큰 창이 비상창이다(자리는 추정).
+pub(super) fn guide(kind: Kind, fit: impl FnOnce(&[super::guide::Panel], &super::guide::Wall)) {
+    let list: Vec<_> = hung(kind).into_iter().flat_map(|z| SIDES.map(|d| ([0., 2.9535, z + d * 0.0372], d, [0.345, 0.203]))).collect();
+    let bays = window_bays(kind);
+    let windows = [0, 7].map(|k| (bays[k][0] + bays[k][1]) / 2.).to_vec();
+    fit(&list, &super::guide::Wall { at: &|_| WALL, windows, y: 2.558, hammer: [WALL + 0.024, 2.445], caption: [1.428, 1.84], pale: false });
+}
 fn saloon(m: &CoachMesh, kind: Kind, seed: u32, number: usize) {
     let (stop, door) = (kind.stop(), kind.door());
-    let (z0, z1) = (door + 0.95, stop - 0.35);
+    let [z0, z1] = room(kind);
     let near = if kind == Kind::End { -7.0 } else { -stop + 0.05 };
     let wall = WALL;
     let pale = rgb(0xd8d3c6);
@@ -1240,15 +1255,11 @@ fn saloon(m: &CoachMesh, kind: Kind, seed: u32, number: usize) {
     m.box_(indoor(0.34), rgb(0x8fa7a1), [0., 2.08, z1 + 0.05], [2.6, 2.04, 0.04]);
     seats(m, number, &mut chance);
     // 천장 가운데에 매단 앞뒤 두 면의 안내 화면
-    for t in [0.18, 0.82] {
-        let z = mix(z0, z1, t);
+    for z in hung(kind) {
         m.housing(indoor(0.40), rgb(0x9ea3a5), [0., 2.955, z], [0.46, 0.25, 0.07], 0.02, 'z', 3.);
         for d in SIDES {
             let face = |x: f64, y: f64| [d * x, y, z + d * 0.0362];
             m.sheet(indoor(0.20), rgb(0x15191c), &face, -0.215, 2.845, 0.215, 3.062, None);
-            let face = |x: f64, y: f64| [d * x, y, z + d * 0.0372];
-            m.sheet(indoor(1.1), rgb(0x86b4cf), &face, -0.20, 2.885, 0.20, 3.05, None);
-            m.sheet(indoor(1.1), rgb(0x22506e), &face, -0.20, 2.857, 0.20, 2.882, None);
         }
     }
     // 선반 위의 짐

@@ -13,6 +13,7 @@ use crate::train::geometry::*;
 use crate::train::util::rgb;
 
 mod desk;
+pub mod guide;
 mod saloon;
 mod shell;
 mod sr_desk;
@@ -63,8 +64,8 @@ pub fn switch(kit: &Surfaces, rear: bool, lights: Lights) {
         kit.edit(key, false, |m| lights.params().into_iter().for_each(|(name, value)| m.set_param(name, value)));
     }
     if !rear {
-        for key in [mat("sancheon print"), mat("srt print")].into_iter().filter(|k| kit.has(*k)) {
-            kit.edit(key, false, |m| m.emissive_intensity = if lights.sign { SIGN_GLOW } else { 0. });
+        for key in [mat("sancheon print"), mat("srt print"), guide::SCREEN].into_iter().filter(|k| kit.has(*k)) {
+            kit.edit(key, false, |m| m.emissive_intensity = if !lights.sign { 0. } else if key == guide::SCREEN { guide::GLOW } else { SIGN_GLOW });
         }
     }
 }
@@ -1226,14 +1227,6 @@ fn saloon(m: &CoachMesh, kind: Kind, look: &Look) {
         // 벽 아래의 난방 덮개와 띠
         m.box_(indoor(0.36), tint(wall, 0.82), [s * (WALL - 0.03), FLOOR + 0.10, (z0 + z1) / 2.], [0.06, 0.18, z1 - z0]);
         m.sheet(indoor(0.30), rgb(0x8d8f8f), &side_at(s * (WALL - 0.004)), z0, 1.665, z1, 1.680, None);
-        // 비상 망치와 안내판
-        for z in [z0 + 1.1, (z0 + z1) / 2. - 0.7, z1 - 1.2] {
-            for (d, w, h) in [(-0.13, 0.13, 0.16), (0.09, 0.24, 0.13)] {
-                m.box_(indoor(0.7), rgb(0x2f8f3e), [s * (WALL - 0.004), 2.60, z + d], [0.006, h, w]);
-                m.box_(indoor(0.7), rgb(0xe8efe6), [s * (WALL - 0.008), 2.59, z + d - 0.2 * w], [0.004, h * 0.55, w * 0.34]);
-                m.box_(indoor(0.7), rgb(0xe8efe6), [s * (WALL - 0.008), 2.60, z + d + 0.24 * w], [0.004, h * 0.12, w * 0.30]);
-            }
-        }
     }
     match (look.srt, kind == Kind::First) {
         (true, true) => bins(m, zs, Seating::new(look, 3)),
@@ -1270,18 +1263,6 @@ fn saloon(m: &CoachMesh, kind: Kind, look: &Look) {
     let mid = (z0 + z1) / 2.;
     for z in [mid - 2.9, mid + 2.9] {
         m.housing(indoor(0.34), rgb(0x9fa1a1), [0., 3.12, z], [0.62, 0.34, 0.16], 0.05, 'z', 2.);
-        for d in SIDES {
-            monitor(m, [0., 3.11, z + d * 0.083], 0.46, 0.27);
-        }
-    }
-}
-fn monitor(m: &CoachMesh, [x, y, z]: V, w: f64, h: f64) {
-    let at = flat_at(z);
-    m.sheet(display(1.5, 6.), rgb(0x2b5f9a), &at, x - w / 2., y - h / 2., x + w / 2., y + h / 2., None);
-    for e in SIDES {
-        let at = flat_at(z + e * 0.002);
-        m.sheet(display(1.9, 6.), rgb(0xe8ecee), &at, x - w * 0.38, y + h * 0.10, x + w * 0.30, y + h * 0.24, None);
-        m.sheet(display(1.7, 6.), rgb(0xd7b64a), &at, x - w * 0.38, y - h * 0.16, x + w * 0.12, y - h * 0.04, None);
     }
 }
 /// 산천: 풀빛 유리 선반과 그 밑의 독서등 상자, 간접 조명.
@@ -1410,21 +1391,15 @@ fn partition(m: &CoachMesh, z: f64, d: f64, look: &Look) {
     let (dark, f) = (if look.srt { rgb(0x6a6156) } else { rgb(0x565759) }, indoor(0.40));
     for s in SIDES {
         m.box_(f, dark, [s * 0.90, 2.17, z], [0.96, 2.10, 0.05]);
-        // 벽의 작은 화면과 잡지꽂이, 접는 탁자
-        m.box_(indoor(0.25), rgb(0x1c1e20), [s * 0.86, 2.42, z + d * 0.035], [0.42, 0.28, 0.03]);
-        monitor(m, [s * 0.86, 2.42, z + d * 0.052], 0.37, 0.23);
+        // 잡지꽂이와 접는 탁자
         m.housing(f, rgb(0xb9bab6), [s * 0.86, 1.86, z + d * 0.05], [0.70, 0.34, 0.05], 0.03, 'z', 2.);
         for k in 0..4 {
             m.box_(indoor(0.28), rgb(0x8c8d8a), [s * 0.86, 1.34 + 0.05 * k as f64, z + d * 0.03], [0.56, 0.018, 0.012]);
         }
     }
     m.box_(f, dark, [0., 3.12, z], [0.86, 0.20, 0.05]);
-    // 문 위의 표시기: 호차, 화장실, 문
-    m.housing(indoor(0.20), rgb(0x1a1b1d), [0., 3.00, z + d * 0.05], [1.90, 0.115, 0.06], 0.03, 'z', 2.);
-    let sign = flat_at(z + d * 0.084);
-    for (x, w, c) in [(-0.80, 0.07, 0xd84a34), (-0.68, 0.06, 0xe9e9e4), (-0.58, 0.06, 0xe9e9e4), (-0.40, 0.07, 0xff4a2c), (0.40, 0.06, 0xd84a34), (0.55, 0.09, 0x49b45f), (0.72, 0.09, 0x49b45f)] {
-        m.sheet(display(1.8, 6.), rgb(c), &sign, x - w / 2., 2.972, x + w / 2., 3.028, None);
-    }
+    // 문 위 표지의 검은 바탕. 표지와 화면은 guide.rs가 단다.
+    m.housing(indoor(0.20), rgb(0x1a1b1d), [0., 3.025, z + d * 0.05], [1.90, 0.17, 0.06], 0.03, 'z', 2.);
     // 저절로 열리는 유리문. 아래는 흰 무늬 유리다.
     m.box_(indoor(0.30), rgb(0x9b9ea0), [0., 2.12, z], [0.84, 1.98, 0.02]);
     for e in SIDES {
@@ -1947,6 +1922,7 @@ fn prints(look: &Look, lit: bool) -> crate::texture::Texture {
     })
 }
 fn furnish(kit: &Surfaces, look: &Look) {
+    guide::furnish(kit);
     if !kit.has(SKIN[0]) {
         for i in 0..2 {
             let params = || Lights::running(i == 1).params();
@@ -2146,6 +2122,7 @@ pub(super) fn with_controls(look: &Look) -> (Detail, Vec<super::Control>) {
             let middle = if i == 4 { &fourth } else { mid };
             attach(&mut model, &mut car.middle, middle, node, tail, look);
             attach(&mut model, &mut car.near, &labels(kind, i), node, tail, look);
+            guide::install(&mut model, &mut car, node, kind, i, SKIN[tail as usize]);
             let [z0, z1] = kind.saloon();
             let place = posed(v3(0., 0., (z0 + z1) / 2.), Euler::new(0., if turned { js::PI } else { 0. }, 0.));
             let place = model.node(node, place);

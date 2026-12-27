@@ -1784,6 +1784,26 @@ fn lobby(car: Coach) -> Lobby {
     let [a, b] = car.room();
     if car.cab { Lobby { screen: b, far: car.end() - 0.06 } } else { Lobby { screen: a, far: -car.end() + 0.06 } }
 }
+/// 천장에 매단 화면의 자리.
+fn hung(car: Coach) -> [f64; 2] {
+    let [a, b] = car.room();
+    [0.34, 0.7].map(|t| mix(a, b, t))
+}
+/// 안내 화면과 비상창 표지. 앞뒤 벽마다 셋, 천장에 앞뒤로 넷이다.
+fn guide(car: Coach, fit: impl FnOnce(&[super::guide::Panel], &super::guide::Wall)) {
+    let [a, b] = car.room();
+    let mut list = vec![];
+    for (z, d) in [(a, 1.), (b, -1.)] {
+        SIDES.iter().for_each(|s| list.push(([s * 0.86, 2.42, z + d * 0.048], d, [0.38, 0.22])));
+        list.push(([0., 3.21, z + d * 0.056], d, [0.40, 0.22]));
+    }
+    for z in hung(car) {
+        SIDES.iter().for_each(|d| list.push(([0., 3.36, z + d * 0.037], *d, [0.44, 0.24])));
+    }
+    let all = car.windows();
+    let at = |y: f64| INNER - 0.05 * js::max(0., y - 2.6);
+    fit(&list, &super::guide::Wall { at: &at, windows: vec![all[0], all[all.len() - 1]], y: 2.835, hammer: [1.472, 2.60], caption: [0.; 2], pale: true });
+}
 fn cabin(m: &CoachMesh, text: &CoachMesh, seating: &CoachMesh, stock: &Stock, car: Coach, index: usize) {
     let [z0, z1] = car.room();
     let lit = indoor(0.46);
@@ -1937,11 +1957,9 @@ fn cabin(m: &CoachMesh, text: &CoachMesh, seating: &CoachMesh, stock: &Stock, ca
         for s in SIDES {
             m.box_(lit, IVORY, [s * 0.925, 2.15, z], [1.05, 1.80, 0.05]);
             m.box_(indoor(0.34), BLACK, [s * 0.86, 2.42, z + d * 0.035], [0.44, 0.27, 0.02]);
-            text.card(finish(0.4, 0., 0., 0.), SCREEN_ART, [s * 0.86 - d * 0.19, 2.53, z + d * 0.048], [s * 0.86 + d * 0.19, 2.53, z + d * 0.048], [s * 0.86 + d * 0.19, 2.31, z + d * 0.048], [s * 0.86 - d * 0.19, 2.31, z + d * 0.048]);
         }
         m.box_(lit, IVORY, [0., 3.24, z], [2.62, 0.42, 0.05]);
         m.box_(indoor(0.34), rgb(0x1a1c1f), [0., 3.21, z + d * 0.035], [1.75, 0.25, 0.03]);
-        text.card(finish(0.4, 0., 0., 0.), SCREEN_ART, [-d * 0.20, 3.32, z + d * 0.056], [d * 0.20, 3.32, z + d * 0.056], [d * 0.20, 3.10, z + d * 0.056], [-d * 0.20, 3.10, z + d * 0.056]);
         for (x, c) in [(-0.66, rgb(0x59c6a4)), (-0.56, rgb(0xd8d8d2)), (-0.46, rgb(0xd8d8d2)), (0.46, rgb(0xa9cc3a)), (0.56, rgb(0xd8d8d2)), (0.66, rgb(0xd8d8d2))] {
             m.box_(indoor(0.9), c, [x, 3.21, z + d * 0.052], [0.07, 0.07, 0.006]);
         }
@@ -1959,13 +1977,8 @@ fn cabin(m: &CoachMesh, text: &CoachMesh, seating: &CoachMesh, stock: &Stock, ca
         }
     }
     // 매달린 화면
-    for t in [0.34, 0.7] {
-        let z = mix(z0, z1, t);
+    for z in hung(car) {
         m.box_(lit, rgb(0xd9d6cc), [0., 3.36, z], [0.52, 0.30, 0.07]);
-        for d in SIDES {
-            let z = z + d * 0.037;
-            text.card(finish(0.4, 0., 0., 0.), SCREEN_ART, [-d * 0.22, 3.48, z], [d * 0.22, 3.48, z], [d * 0.22, 3.24, z], [-d * 0.22, 3.24, z]);
-        }
     }
     // 좌석, 짝 팔걸이, 충전함과 승객은 같은 좌표계에서 함께 돌아야 한다.
     saloon_rows(seating, stock, car, &mut chance);
@@ -2538,7 +2551,6 @@ const SHEET: [f64; 2] = [1024., 1024.];
 const fn cell(x: f64, y: f64, w: f64, h: f64) -> Rect {
     [x / SHEET[0], y / SHEET[1], w / SHEET[0], h / SHEET[1]]
 }
-const SCREEN_ART: Rect = cell(0., 640., 320., 192.);
 const TCMS_ART: Rect = cell(320., 640., 320., 240.);
 const SPEED_ART: Rect = cell(640., 640., 200., 280.);
 const RUN_ART: Rect = cell(0., 832., 320., 192.);
@@ -2601,11 +2613,6 @@ fn prints(stock: &Stock, lit: bool) -> crate::texture::Texture {
         if !lit {
             write(if dragon { "601" } else { "505" }, 612., 562., 92., 700, 0x14171b);
         }
-        // 객실 화면
-        block(0x9ccbe0, 0., 640., 320., 192.);
-        block(0xe9f1f3, 0., 768., 320., 64.);
-        write(if dragon { "KTX-청룡" } else { "KTX-이음" }, 160., 700., 50., 700, 0x16356f);
-        write("다음 역 안내", 160., 800., 34., 600, 0x24303a);
         // 차량 상태 화면: 압력계 셋, 전동기마다의 막대, 아래의 단추
         block(0x15181b, 320., 640., 320., 240.);
         block(0x2a3036, 320., 640., 320., 18.);
@@ -2878,6 +2885,8 @@ pub(super) fn build(kit: &Surfaces, stock: &Stock, lights: Lights) -> (Detail, C
     for (key, on) in [(stock.labels, lights.board), (stock.desk, lights.desk)] {
         kit.edit(key, false, |m| m.emissive_intensity = if on { SIGN_GLOW } else { 0. });
     }
+    super::guide::furnish(kit);
+    kit.edit(super::guide::SCREEN, false, |m| m.emissive_intensity = if lights.board { super::guide::GLOW } else { 0. });
     consist(stock, lights)
 }
 const SIGN_GLOW: f64 = 1.25;
@@ -2929,6 +2938,7 @@ fn consist(stock: &Stock, lights: Lights) -> (Detail, Controls) {
         }
         attach(&mut model, stock, &mut car.near, &near, node, turned);
         attach(&mut model, stock, &mut car.middle, &middle, node, turned);
+        guide(spec, |list, wall| super::guide::fit(&mut model, &mut car, node, list, wall));
         // 의자와 충전함·승객은 같은 마디에서 -z를 본다.
         let (rows_z, offset) = spec.seating();
         let rows_node = if offset == 0. { i + 1 } else { model.node(i + 1, still([0., 0., offset])) };
