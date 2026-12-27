@@ -149,7 +149,12 @@ pub fn suin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let n = js::round((z - a) / plan.pitch);
     let pitch = (z - a) / n;
     let parts = if plan.power == 1. { 3. } else { 6. };
-    let cuts: Vec<f64> = js::range_to(0., parts).map(|i| half - (half - slit) * i / parts).collect();
+    // At Incheon Nonhyeon it ends above the platforms. The outer roads lie under the sky, and
+    // only slanting struts cross them to the arched wall (3576, 5100, 30131, 38998).
+    let short = kind == Wing && !WEB_LOOK;
+    let reach = if short { js::max_of(aprons.iter().flat_map(|p| [mid - p.left, p.right - mid])) + 0.3 } else { half };
+    let rim = if short { at(mid + reach) } else { plan.eave };
+    let cuts: Vec<f64> = js::range_to(0., parts).map(|i| reach - (reach - slit) * i / parts).collect();
     if let Some(step) = step {
         stepped(b, roof, step, a, z, n, beam, skin, ceiling);
     }
@@ -167,10 +172,10 @@ pub fn suin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         }
         b.sweep(if white { DAYLIGHT } else { Mat::BASE }, a - 0.8, z + 0.8, &under, ceiling, 1.6, 3.2);
         let edge = [
-            P(mid + s * half, plan.eave - 0.12),
-            P(mid + s * (half + 0.1), plan.eave - 0.12),
-            P(mid + s * (half + 0.1), plan.eave + 0.36),
-            P(mid + s * half, plan.eave + 0.36),
+            P(mid + s * reach, rim - 0.12),
+            P(mid + s * (reach + 0.1), rim - 0.12),
+            P(mid + s * (reach + 0.1), rim + 0.36),
+            P(mid + s * reach, rim + 0.36),
         ];
         b.sweep(Mat::PAINT, a - 0.8, z + 0.8, &edge, if solid { 0xe2e3de } else { beam }, 1., 3.2);
         if !solid {
@@ -183,7 +188,7 @@ pub fn suin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         }
         // Purlins run between the main frames.
         if !white {
-            for q in js::upto(slit + 1.2, half - 0.3, if kind == Truss { 1.55 } else { 1.9 }) {
+            for q in js::upto(slit + 1.2, reach - 0.3, if kind == Truss { 1.55 } else { 1.9 }) {
                 let x = mid + s * q;
                 let y = at(x);
                 b.sweep(Mat::PAINT, a, z, &[P(x - 0.05, y), P(x - 0.05, y - 0.15), P(x + 0.05, y - 0.15), P(x + 0.05, y)], beam, 1., 3.2);
@@ -273,7 +278,12 @@ pub fn suin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         0.,
                     );
                 }
-                Wing => b.box_(Mat::PAINT, d, wall, (y - 1.) / 2. + 0.5, 0.24, y + 1., 0.24, beam),
+                Wing => {
+                    b.box_(Mat::PAINT, d, wall, (y - 1.) / 2. + 0.5, 0.24, y + 1., 0.24, beam);
+                    if short {
+                        cross_beam(b, Mat::PAINT, d, mid + s * reach, rim - 0.3, wall, y - 0.12, 0.12, 0.16, beam);
+                    }
+                }
                 Tent | Hall => {
                     let at = js::max(a + pitch * 0.2, js::min(z - pitch * 0.2, d));
                     funnel(b, at, wall, s, plan.over, plan.eave, pitch, f + 1.25);
@@ -560,6 +570,15 @@ fn columns(
         for i in js::range(0., n) {
             let d = a + (i + 0.5) * pitch;
             if js::abs(d - access) < 8.6 {
+                // Beside the walls of the escalators of Incheon Nonhyeon (6024, 3576).
+                if plan.kind == Wing && !WEB_LOOK {
+                    for q in [x - 2.1, x + 2.1] {
+                        let h = roof.at(q) - 0.3;
+                        b.upright(d, q, 0.33, f);
+                        b.pole(Mat::PAINT, d, q, (h + f) / 2., 0.33, h - f, post);
+                        b.pole(Mat::STEEL, d, q, f + 0.08, 0.355, 0.16, base.unwrap_or(0x3b3836));
+                    }
+                }
                 continue;
             }
             if plan.kind == Truss || plan.kind == Gable {
