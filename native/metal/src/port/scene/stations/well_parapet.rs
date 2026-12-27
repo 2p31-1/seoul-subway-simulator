@@ -2,7 +2,7 @@
 //! same finish inside the shaft. Finish and colour are read from the
 //! photographs named below. Heights and widths are estimates.
 use super::ansan_line::station_key;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, P};
 use crate::scene::platform_access::UNDERPASS_DROP;
 use crate::scene::platform_finish::Wall;
@@ -28,6 +28,10 @@ fn parapet(route: &str, id: &str) -> Option<Parapet> {
         "411" => of(Wall::Course, 1., 0xcc7a22, (Mat::CEMENT, 0xcfcac1), 0xe2d3b4, 1.),
         // Changdong: large white tiles in a bond under polished dark stone (#24793).
         "412" => of(Wall::Brick, 2., 0xe8e2d3, (Mat::STEEL, 0x565c59), 0xe8e2d3, 1.05),
+        // Dongjak: pale panels all round (#30210, #28624, #33811).
+        "431" if !WEB_LOOK => Parapet { key: Mat::BASE, tile: 1., color: 0xd9dcde, cap: (Mat::BASE, 0xe2e4e5), shaft: 0xe4e6e5, high: 1.1 },
+        // Sangnoksu: grey panels under a dark cap (#30010).
+        "448" if !WEB_LOOK => Parapet { key: Mat::BASE, tile: 1., color: 0xc3c6c6, cap: (Mat::RUBBER, 0x3c4042), shaft: 0xc3c6c6, high: 1.05 },
         // Sanbon: small white tiles (#52872).
         "444" => of(Wall::Square, 1., 0xd5d8d9, (Mat::CEMENT, 0x9b9d9c), 0xd5d8d9, 1.1),
         // Jungang: cream plaster under pink granite (#294).

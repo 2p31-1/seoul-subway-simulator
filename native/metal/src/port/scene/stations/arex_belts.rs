@@ -15,6 +15,7 @@
 //! Widths and distances are estimates, read against the doors and people.
 use super::moving_stairs::{Climb, Side};
 use super::sinnae_ways;
+use super::well_screen::well_screen;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
@@ -46,6 +47,8 @@ enum Hood {
     Barrel,
     /// Nothing overhead. Stone or panels to the waist instead of the green panes.
     Wall(u32),
+    /// Nothing overhead. The screens of well_screen.rs.
+    Screen,
     /// Nothing overhead. Steel rails on a dark kerb instead of the green panes.
     Rails,
 }
@@ -84,6 +87,10 @@ pub fn belts(c: &Course, st: &Platform) -> Option<Belts> {
             _ => return None,
         };
         return Some(Belts { lane: 0.6, half: 1.2, hood });
+    }
+    if c.line.code == "K4" {
+        // Banwol: between glazed screens on cream walls (#24351, #24352).
+        return (&*st.stop.code == "447").then_some(Belts { lane: 0.6, half: 1.2, hood: Hood::Screen });
     }
     if c.line.code.starts_with("K1") {
         let hood = match &*st.stop.code {
@@ -151,6 +158,16 @@ pub fn by_windows(c: &Course, st: &Platform) -> Option<f64> {
         // Between the row of columns and the wall (#24745, #25053).
         return Some(1.95);
     }
+    if !WEB_LOOK && c.line.code == "K4" {
+        return match &*st.stop.code {
+            // Stairs between the row of columns and the windows (#28493, #30974), and at the
+            // tiled wall itself (#24793). The last 0.5 m there is left for the door below.
+            "409" | "412" => Some(1.6),
+            // Nearer to the wall than to the doors (#18619, #20117).
+            "411" => Some(2.2),
+            _ => None,
+        };
+    }
     if WEB_LOOK || c.line.code != "Kb" {
         return None;
     }
@@ -205,6 +222,9 @@ pub fn descend(b: &Batch, x: f64, f: f64, d: f64, roof: f64, labels: &Signs, Bel
             b.box_(Mat::GRANITE, d, guard, f + 1.12, 0.18, 0.04, 2. * RUN + 0.16, 0xb9b9b4);
             continue;
         }
+        if hood == Hood::Screen {
+            continue;
+        }
         let kerb = if hood == Hood::Rails { 0x2f3133 } else { 0xa9a9a5 };
         b.box_(Mat::GRANITE, d, guard, f + 0.06, 0.12, 0.12, 2. * RUN + 0.1, kerb);
         if hood == Hood::Rails {
@@ -229,9 +249,9 @@ pub fn descend(b: &Batch, x: f64, f: f64, d: f64, roof: f64, labels: &Signs, Bel
         b.box_(Mat::PAINT, t, q, f + 0.008, 0.07, 0.008, 0.3, BLUE);
         b.box_(Mat::PAINT, t + 0.12, q, f + 0.008, 0.2, 0.008, 0.06, BLUE);
     }
-    if b.course.line.code.starts_with("K1") {
+    if matches!(&b.course.line.code[..2], "K1" | "K4") {
         // Round signs on the floor, red before the belt that comes up, on the left of
-        // somebody who goes down (#45765, #7491, #45431, #29165).
+        // somebody who goes down (#45765, #7491, #45431, #29165, #24351).
         for k in [-1., 1.] {
             let ring = if k * b.layout_sign(d) > 0. { 0x2b4fa0 } else { 0xb8313a };
             let (t, q) = (d - RUN - 0.75, x + k * lane);
@@ -273,6 +293,7 @@ pub fn descend(b: &Batch, x: f64, f: f64, d: f64, roof: f64, labels: &Signs, Bel
             b.box_(Mat::BASE, end + 0.02, x, f + 0.55, wide + 0.24, 1.1, 0.12, color);
             b.box_(Mat::GRANITE, end + 0.02, x, f + 1.12, wide + 0.3, 0.04, 0.18, 0xb9b9b4);
         }
+        Hood::Screen => well_screen(b, "447", d, x, f, half + 0.06),
         Hood::Rails => {
             for h in [0.32, 0.52, 0.72, 1.08] {
                 b.box_(Mat::CHROME, end, x, f + h, wide + 0.18, 0.04, 0.04, RAIL);
@@ -302,7 +323,7 @@ fn cover(b: &Batch, x: f64, f: f64, d: f64, half: f64, hood: Hood) {
     let n = 9.;
     let step = (z - a) / n;
     match hood {
-        Hood::None | Hood::Wall(_) | Hood::Rails => {}
+        Hood::None | Hood::Wall(_) | Hood::Rails | Hood::Screen => {}
         Hood::Box => {
             let top = f + 2.75;
             b.box_(Mat::BASE, (a + z) / 2., x, top + 0.14, 2. * side + 0.3, 0.28, z - a + 0.3, 0xe2e4e2);
@@ -349,7 +370,7 @@ mod tests {
     #[test]
     fn openings_leave_a_passage_beside_the_doors() {
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
-        for (line, code) in [("Ke", "A06"), ("Ke", "A07"), ("Ke", "A08"), ("Kf", "P122"), ("Kf", "P125"), ("Kf", "P130"), ("Kf", "P132"), ("Kd", "K261"), ("Kd", "K262"), ("Kd", "K263"), ("Kd", "K259"), ("Kb", "I201"), ("Kb", "I202"), ("Kb", "I208"), ("K1", "100-1"), ("K1", "147"), ("K1", "156"), ("K1S", "P156"), ("K1S", "P172"), ("K1S", "P173"), ("K1S", "P176")] {
+        for (line, code) in [("Ke", "A06"), ("Ke", "A07"), ("Ke", "A08"), ("Kf", "P122"), ("Kf", "P125"), ("Kf", "P130"), ("Kf", "P132"), ("Kd", "K261"), ("Kd", "K262"), ("Kd", "K263"), ("Kd", "K259"), ("Kb", "I201"), ("Kb", "I202"), ("Kb", "I208"), ("K4", "447"), ("K1", "100-1"), ("K1", "147"), ("K1", "156"), ("K1S", "P156"), ("K1S", "P172"), ("K1S", "P173"), ("K1S", "P176")] {
             let mut seen: Vec<[f64; 2]> = vec![];
             for dir in [1.0_f64, -1.0_f64] {
                 let start = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };

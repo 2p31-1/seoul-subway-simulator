@@ -195,6 +195,7 @@ pub mod gyeongchun_rooms;
 pub mod gyeongchun_sites;
 pub mod centre_wall;
 pub mod cross_beam;
+pub mod daeyami_roof;
 pub mod deck_hall;
 pub mod dobongsan;
 pub mod dobongsan_shed;
