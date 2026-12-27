@@ -41,9 +41,10 @@ const RISES: [f64; 2] = [0.6, 0.34];
 /// ways half as far apart, with the step of `way` in it. Estimates.
 const NEXT: [f64; 2] = [2.4, 1.4];
 
-/// Exits with such a walk: none for those in a wall or over the ground.
+/// Exits with such a walk: none for those in a wall or over the ground. The wall of exit 1 of
+/// Anguk stands 7 m back from its street, which is a metre higher in the model.
 fn walks(e: &Entry) -> bool {
-    !e.above && e.roof != "wall"
+    !e.above && (e.roof != "wall" || (e.station, e.exit) == ("안국", "1"))
 }
 /// Whether a plant of this width would stand on the walk of an exit.
 pub fn walk_ground(x: f64, z: f64, width: f64) -> bool {
@@ -137,7 +138,7 @@ fn way(land: &dyn Land, floor: &ExitFloor, road: Road, from: [f64; 2], out: [f64
         if top.is_finite() {
             let low = land.ground(x, z);
             // A street on a wall or in a cutting is not walked to.
-            return if (-0.4..1.).contains(&(top - low)) { Reach { far: d, top: Some(top) } } else { Reach { far: js::max(0., d - 1.5), top: None } };
+            return if (floor.walked[0]..floor.walked[1]).contains(&(top - low)) { Reach { far: d, top: Some(top) } } else { Reach { far: js::max(0., d - 1.5), top: None } };
         }
         if road(x, z, 0.3) {
             return Reach { far: js::max(0., d - 0.5), top: None };

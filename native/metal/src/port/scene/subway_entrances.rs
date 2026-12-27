@@ -208,7 +208,8 @@ fn sill(e: &Entry, raised: bool) -> f64 {
     let steps = exit_form(e).steps;
     match steps > 0. {
         true => steps * RISER + 0.02,
-        false if e.curb && !raised => 0.52,
+        // 앞바닥이 없으면 이 턱을 비탈로 받아 줄 데가 없다(개화산 1, 노원 3).
+        false if e.curb && !raised && e.apron[2] > 0.3 => 0.52,
         false => 0.12,
     }
 }
@@ -311,8 +312,9 @@ fn up_to_pavement(land: &(impl Land + ?Sized), e: &Entry, level: f64, ahead: f64
 /// 발자국 밖의 가까운 보도가 땅보다 이만큼까지 높으면 출구를 그 높이에 세운다. 고도 자료로는 도로와 출구의
 /// 땅이 1 m 안팎으로 비슷한데, 앱의 도로가 옆의 땅보다 3~4 m 높게 놓인 곳이 있다(강일, 금호 2, 독립문 4).
 const HIGH_STREET: f64 = 4.2;
-/// 그런 보도를 입구에서 찾는 거리.
+/// 그런 보도를 입구에서 찾는 거리. 천왕 3번은 보도가 조금 더 멀고, 다른 쪽으로도 걸어 나갈 길이 없다.
 const NEAR_STREET: f64 = 4.;
+const FAR_STREET: f64 = 5.5;
 /// 보도가 입구 가까이에 있으나 걸어서 오르지 못할 만큼 높은 곳. 땅 자료의 비탈 밑에 선 출구들이다(노량진 5, 사당 7).
 fn beside_high_street(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Option<(f64, [f64; 4])> {
     if plain_halls() || matches!(exit_shape(e).shape, Shape::Lean(_)) {
@@ -326,7 +328,8 @@ fn beside_high_street(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Opti
     let (front, edge) = (-e.length / 2., e.width / 2.);
     let middle = front - LANDING / 2.;
     let ways = [([0., front], [0., -1.]), ([-edge, front], [0., -1.]), ([edge, front], [0., -1.]), ([-edge, middle], [-1., 0.]), ([edge, middle], [1., 0.])];
-    let found = ways.into_iter().filter_map(|(from, out)| meet(&paving, from, out, NEAR_STREET).map(|[d, top]| (d, top, out)));
+    let near = if (e.station, e.exit) == ("천왕", "3") { FAR_STREET } else { NEAR_STREET };
+    let found = ways.into_iter().filter_map(|(from, out)| meet(&paving, from, out, near).map(|[d, top]| (d, top, out)));
     let (d, top, out) = found.min_by(|a, b| a.0.total_cmp(&b.0))?;
     if !(COVER..HIGH_STREET).contains(&(top - high)) {
         return None;

@@ -21,8 +21,16 @@ const RAMP: [f64; 2] = [1.6, 5.];
 const SLOPE: f64 = 6.;
 /// A street on a wall or in a cutting is not walked to.
 const WALKED: [f64; 2] = [-0.4, 1.];
+/// The pavements before exit 1 of Anguk and exit 4 of Jamwon lie 1.0 to 1.2 m over the ground of
+/// the model, and level with it on 3746 and 20713. Before exit 1 of Geomdan Sageori the land stopped
+/// at the same height and left a pit.
+const HIGHER: f64 = 1.25;
 /// The same for an exit that was lifted to its street.
 const LIFTED: f64 = 5.;
+fn walked(e: &Entrance) -> [f64; 2] {
+    let higher = matches!((e.station, e.exit), ("안국", "1") | ("잠원", "4") | ("검단사거리", "1"));
+    [WALKED[0], if higher { HIGHER } else { WALKED[1] }]
+}
 /// Over the terrain, the covers of the town that an apron lies on: lawns and
 /// yards, but not the squares, which are paved themselves.
 const COVER: [f64; 2] = [0.04, 0.115];
@@ -146,6 +154,8 @@ pub struct ExitFloor<'a> {
     half: f64,
     back: f64,
     kerbs: Vec<Kerb>,
+    /// How far under and over the ground the pavements lie that it runs on to.
+    pub walked: [f64; 2],
     pub apron: Apron,
     /// The floor does not cover them.
     pub flights: Vec<Flight>,
@@ -160,7 +170,18 @@ impl<'a> ExitFloor<'a> {
         let edges = land.pavement_edges([e.x - reach, e.z - reach, e.x + reach, e.z + reach]);
         let kerbs = edges.into_iter().filter_map(|line| Kerb::new(land, line)).collect();
         let (s, c) = js::sin_cos(e.yaw);
-        Self { land, middle: [e.x, e.z], turn: [s, c], half: e.width / 2., back: e.length / 2., kerbs, apron, flights: vec![], steps: 0. }
+        Self {
+            land,
+            middle: [e.x, e.z],
+            turn: [s, c],
+            half: e.width / 2.,
+            back: e.length / 2.,
+            kerbs,
+            walked: walked(e),
+            apron,
+            flights: vec![],
+            steps: 0.,
+        }
     }
     pub fn at(&self, u: f64, v: f64) -> [f64; 2] {
         let ([x, z], [s, c]) = (self.middle, self.turn);
@@ -199,8 +220,8 @@ impl<'a> ExitFloor<'a> {
     /// From the ground at `base` up to the pavement of the nearest street.
     fn rise(&self, x: f64, z: f64, base: f64) -> f64 {
         let walked = |top: f64| {
-            let most = if self.apron.raised { LIFTED } else { WALKED[1] };
-            (WALKED[0]..most).contains(&(top - base))
+            let most = if self.apron.raised { LIFTED } else { self.walked[1] };
+            (self.walked[0]..most).contains(&(top - base))
         };
         let top = self.land.paving(x, z);
         if top.is_finite() {
