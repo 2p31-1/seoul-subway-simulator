@@ -53,7 +53,7 @@ fn surfaces(kit: &Surfaces) {
 }
 
 /// Cut a convex polygon where the plane `axis(p) = k` crosses it.
-fn halve(polygon: &[Point], axis: fn(Point) -> f64, k: f64) -> [Vec<Point>; 2] {
+pub fn halve(polygon: &[Point], axis: fn(Point) -> f64, k: f64) -> [Vec<Point>; 2] {
     let (mut low, mut high) = (Vec::with_capacity(polygon.len() + 1), Vec::with_capacity(polygon.len() + 1));
     let mut a = *polygon.last().unwrap();
     for &b in polygon {

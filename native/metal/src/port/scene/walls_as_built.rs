@@ -14,13 +14,15 @@ use super::road_rail::level_openings;
 use super::stations::neighbour::open_parts;
 use super::verge::{Barrier, barriers, open_fence, route_barriers, stands_at};
 use super::way::{common, outer_axis, track_section};
-use crate::course::{Course, Frame};
+use super::yeongdeungpo::{outer_line, outer_runs};
+use crate::course::{Course, Frame, Platform};
 use crate::geom::{Vector3, v3};
 use crate::js;
 use crate::material::{Mat, Surfaces, WEB_LOOK, mat};
 use crate::model::{Model, Shape};
 use crate::seoul::city;
 use crate::seoul::network::{Database, ROUTES, departure};
+use crate::seoul::noise::SECTIONS;
 use crate::seoul::trunk::Home;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, LazyLock};
@@ -72,9 +74,10 @@ fn solid(model: &Model) -> Vec<Piece<'_>> {
     let far = |p: &Piece| p.draw.range.as_ref().is_some_and(|r| r.near > 0.0_f64);
     pieces(model).into_iter().filter(|p| p.draw.visible && !far(p) && !PLANTS.contains(&p.draw.material)).collect()
 }
-/// What the plane across the track at `d` cuts, up to 20 m to either side.
+/// What the plane across the track at `d` cuts, up to 60 m to either side.
 fn cut(c: &Course, all: &[Piece], d: f64) -> Vec<Line> {
-    const WIDE: f64 = 20.0;
+    // The walls beyond the side tracks of the map stand some 30 m out.
+    const WIDE: f64 = 60.0;
     let (f, sign) = (c.frame(d), c.layout_sign(d));
     let mut out: Vec<Line> = vec![];
     for (piece, p) in all.iter().enumerate() {
@@ -136,9 +139,12 @@ fn faces(lines: &[Line]) -> Vec<[f64; 2]> {
 /// What is wrong with one wall in one cross section: the kind and the numbers.
 type Fault = (&'static str, String);
 fn look(c: &Course, run: &Barrier, side: f64, d: f64, all: &[Piece]) -> Vec<Fault> {
+    look_at(c, run, side, d, stands_at(c, run, side, d), all)
+}
+/// The same for a wall whose line and whose lowest and highest point are given.
+fn look_at(c: &Course, run: &Barrier, side: f64, d: f64, (x, [low, high]): (f64, [f64; 2]), all: &[Piece]) -> Vec<Fault> {
     let mut out: Vec<Fault> = vec![];
     let lines = cut(c, all, d);
-    let (x, [low, high]) = stands_at(c, run, side, d);
     // The plinth may go deep into the bank, and a wall on a cutting begins above the rail.
     let foot: f64 = low.max(0.0_f64).min(high - 0.8_f64);
     // A wall that stops in the open is stepped down towards its end, and the head of some
@@ -203,6 +209,12 @@ fn on_road(c: &Course, run: &Barrier, side: f64, d: f64, lines: &[Line]) -> Opti
     let on = there.filter(|[low, high]| *high > BODY[0] && *low < BODY[1]).count();
     (on > 0_usize).then(|| ("on a road", format!("{on} faces at {x:.2}")))
 }
+/// Yeongdeungpo, where its model draws the way at `d` (`way.rs`). It has walls of its own
+/// there, on their own line, in the place of those of the tables.
+fn station_model(c: &Course, d: f64) -> Option<&Platform> {
+    let here = |s: &&Platform| s.stop.code == "139" && (d - s.d).abs() < 475.0_f64;
+    c.stations.iter().find(here).filter(|_| c.line.code.starts_with("K1"))
+}
 /// Whether the wall of the table is meant to be drawn at `d`. The side tracks of the map are not
 /// there without the land, so the openings for them are left to `off_road.rs`.
 fn meant(c: &Course, run: &Barrier, side: f64, d: f64) -> bool {
@@ -210,6 +222,7 @@ fn meant(c: &Course, run: &Barrier, side: f64, d: f64) -> bool {
     let whole = |parts: &[(f64, f64)]| parts.iter().map(|(u, v)| v - u).sum::<f64>() > z - a - 0.01_f64;
     let edge: f64 = outer_axis(c, d, side) + side * 2.83_f64;
     !c.tunnel(d)
+        && station_model(c, d).is_none()
         && whole(&open_parts(c, [run.first, run.last], a, z, |d| stands_at(c, run, side, d).0))
         && opened(c, side, [a, z]).iter().map(|[u, v]| v - u).sum::<f64>() > z - a - 0.01_f64
         && !line_beside(c, d, edge)
@@ -238,6 +251,18 @@ fn ask(c: &Course, [a, z]: [f64; 2], model: &Model, found: &mut Found) {
                 found.asked += 1;
                 found.faults.extend(look(c, &run, side, d, &all).into_iter().map(|f| (d, run.style, side, f)));
             }
+        }
+    }
+    // The walls of the model of Yeongdeungpo.
+    let station = c.stations.iter().find(|s| s.stop.code == "139" && c.line.code.starts_with("K1"));
+    for (st, run) in station.into_iter().flat_map(|st| outer_runs(c, st).map(|run| (st, run))) {
+        let [from, to] = [run.first.max(a), run.last.min(z)];
+        let top: f64 = SECTIONS.iter().find(|s| s.0 == run.style).unwrap().1.top;
+        for d in js::through(from + 0.7_f64, to - 0.7_f64, STEP).filter(|d| !c.tunnel(*d)) {
+            found.asked += 1;
+            let place = (outer_line(c, st, d), [0.0_f64, top]);
+            let faults = look_at(c, &run, run.side, d, place, &all);
+            found.faults.extend(faults.into_iter().map(|f| (d, run.style, run.side, f)));
         }
     }
     // The rows go on over a road. What is drawn does not.
@@ -302,7 +327,14 @@ fn check(line: &str, walled: bool) {
             last = cell;
             sections += 1;
             let before = found.faults.len();
-            ask(h, home.span(a, z), &track_section(&c, &kit, a, z).model, &mut found);
+            // A bay of a wall is drawn in one piece with the section where it begins, so one that
+            // lies over a seam is part of the model next to this one. The course of the walls may
+            // run the other way, so both neighbours are built.
+            let mut model = track_section(&c, &kit, a, z).model;
+            for u in [a - SECTION, a + SECTION].into_iter().filter(|u| (0.0_f64..c.length).contains(u)) {
+                model.append(0, track_section(&c, &kit, u, (u + SECTION).min(c.length)).model);
+            }
+            ask(h, home.span(a, z), &model, &mut found);
             // One row for each fault of a wall in a section, with the first place of it.
             let mut rows: BTreeMap<(&str, &str, bool), (usize, f64, String)> = BTreeMap::new();
             for (d, style, side, (what, how)) in &found.faults[before..] {
@@ -327,7 +359,7 @@ fn check(line: &str, walled: bool) {
         println!("{line} {what}: {}", wrong.iter().filter(|w| w.contains(what)).count());
     }
     assert!(!walled || asked > 0_usize, "{line} has no wall");
-    assert!(wrong.is_empty(), "{} {:#?}", wrong.len(), &wrong[..wrong.len().min(80)]);
+    assert!(wrong.is_empty(), "{} {wrong:#?}", wrong.len());
 }
 
 /// A line each, so that they run side by side.

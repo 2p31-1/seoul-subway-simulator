@@ -371,8 +371,9 @@ impl GapFiller {
     fn draw(&self, steps: &Batch, c: &Course, f: f64) {
         let &Self { d, x, side, .. } = self;
         let (width, yaw) = (c.line.train.door_width, side * HALF);
-        steps.box_r(Mat::STEEL, d, x, f - 0.014, width + 0.14, 0.035, 0.46, 0xb7b6af, yaw, 0., 0.);
-        steps.box_r(Mat::PAINT, d, x - side * 0.204, f + 0.007, width + 0.136, 0.012, 0.044, 0xf8bb43, yaw, 0., 0.);
+        // Folded in, they lie under the floor of the platform.
+        steps.box_r(Mat::STEEL, d, x, f - 0.03, width + 0.14, 0.035, 0.46, 0xb7b6af, yaw, 0., 0.);
+        steps.box_r(Mat::PAINT, d, x - side * 0.204, f - 0.0135, width + 0.136, 0.012, 0.044, 0xf8bb43, yaw, 0., 0.);
     }
 }
 fn gap_fillers(c: &Course, st: &Platform) -> Vec<GapFiller> {

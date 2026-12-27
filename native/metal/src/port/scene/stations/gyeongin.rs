@@ -12,7 +12,7 @@ use super::jije_front::jije_front;
 use super::osandae_front::osandae_front;
 use super::uiwang_front::uiwang_front;
 use super::seodongtan_front::seodongtan_front;
-use super::{namyeong_bridge::namyeong_bridge, onyang_front::onyang_front, singil_front::singil_front, sosa_front::sosa_front};
+use super::{bongmyeong_front::bongmyeong_front, bugae_front::bugae_front, dangjeong_stairs::dangjeong_stairs, doksan_front::doksan_front, gaebong_front::{ROOM, gaebong_front}, geumcheon_front::geumcheon_front, gwanak_exit::gwanak_exit, hoeryong_stair::hoeryong_stair, hwaseo_stairs::hwaseo_stairs, jeongok_front::jeongok_front, namyeong_bridge::namyeong_bridge, nokcheon_north::nokcheon_north, nokcheon_south::nokcheon_south, onyang_front::onyang_front, seojeongri_front::seojeongri_front, seokgye_exit::seokgye_exit, seoksu_wings::seoksu_wings, singil_front::singil_front, songtan_front::songtan_front, sosa_front::sosa_front, wolgye_exit::wolgye_exit, yeoncheon_house::yeoncheon_house};
 use super::{asan_front::asan_front, cheongsan_front::cheongsan_front};
 use super::daebang_hall::daebang_hall;
 use super::gwangundae_front::gwangundae_front;
@@ -32,7 +32,7 @@ use super::hoegi_stair::{hoegi_piers, hoegi_stair};
 use super::neighbour::hoegi_beside;
 use super::line1_halls::{SILL, end_windows};
 use super::onyang::{ONYANG_WIDTH, onyang_sides};
-use super::oryudong::oryu_dong;
+use super::{oryudong::oryu_dong, oryudong_front::oryudong_front};
 use super::osan_centre::{draw_osan_centre, osan_front};
 use super::platform_backs::{baebang_hall, bound, bucheon_tiles, jemulpo_ceiling, paving_pattern, platform_back, stone_dado};
 use super::platform_furniture::{
@@ -781,7 +781,7 @@ fn tiers(code: &str) -> Option<&'static [(f64, f64, u32)]> {
 }
 /// Name board on the arch of the front, not on the roof.
 fn facade_name(code: &str) -> bool {
-    matches!(code, "P166" | "P168")
+    matches!(code, "P166" | "P168") || code == "143" && !WEB_LOOK
 }
 /// Tiles around the steps down: Sosa pink (#29374), Juan blue (#27875) and
 /// Seryu pale pink (#7575).
@@ -1340,7 +1340,10 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
     };
     let free = |s: f64| {
         let room = if s < 0. { -l } else { r } - 1.;
-        js::max(js::max(inside, js::min(spread, room)), beside_yard(c, st, s))
+        // The far road at Jemulpo swings out below the end towards Dowon, by
+        // more than `gap_at` knows (clearance test, 1.6 m into its trains).
+        let swing = if !WEB_LOOK && st.stop.code == "158" && s > 0. { 2.1 } else { 0. };
+        js::max(js::max(inside, js::min(spread, room)), beside_yard(c, st, s)) + swing
     };
     // The ticket hall lays its own floor over the slab.
     let top = SLAB + if upper.is_some() { 1.11 } else { 1.16 };
@@ -1577,6 +1580,9 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             (a + z) / 2. + c.dir * 12.
         } else if hoegi {
             st.d - c.dir * 28.
+        } else if !WEB_LOOK && st.stop.code == "151" {
+            // East of the great barrel (#18973).
+            st.d - c.dir * 8.
         } else {
             (a + z) / 2.
         };
@@ -1690,6 +1696,14 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             uiwang_front(&front, (z - a) / 2., hall.top - front.level);
             continue;
         }
+        if !WEB_LOOK && st.stop.code == "P163" && s == -c.dir {
+            let [q, v] = if s < 0. { [l + 0.5, -near] } else { [near, r - 0.5] };
+            shell(b, a + 0.8, z - 0.8, q, v, -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
+            // Way in 1 on the map, 1.8 m before the middle of the hall.
+            let front = StreetFace::new(b, centre - c.dir * 1.8, edge, s, &axis);
+            seojeongri_front(&front, [(z - a) / 2. + 1.8, (z - a) / 2. - 1.8], hall.top - front.level);
+            continue;
+        }
         if !WEB_LOOK && st.stop.code == "P159" && s == -c.dir {
             // Only 24 m of the hall come forward to the square in the east. The wall
             // stands 14.4 m from the middle, so that the doors of the stairs fit.
@@ -1714,6 +1728,13 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             gasan_street(b, st.d, c.dir, s, hall, &axis, band);
             continue;
         }
+        if !WEB_LOOK && st.stop.code == "143" {
+            let edge = edge - s * ROOM;
+            if edge * s > near + 1. {
+                shell(b, a + 0.8, z - 0.8, js::min(s * near, edge), js::max(s * near, edge), -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
+            }
+            continue;
+        }
         let bay = hall.oriel == Some(s * c.dir);
         let bowed = if bay { juan_bulge(0.09) - 0.1 } else { 0. };
         if hall.porch.is_some() && edge * s >= near {
@@ -1733,7 +1754,7 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             juan_front(b, a, z, edge, s, c.dir, hall, &axis);
             oriel(b, centre - c.dir * 14., edge + s * (juan_bulge(0.34) - 0.9), s, SLAB + 1.16, hall, &axis, 1.7);
         }
-        if let Some(portal) = hall.portal.as_ref().filter(|_| st.stop.code == "151") {
+        if let Some(portal) = hall.portal.as_ref().filter(|_| WEB_LOOK && st.stop.code == "151") {
             let wide = js::min(8.2, edge * s - near - 0.3);
             bugae_porch(b, if c.dir > 0. { z } else { a }, c.dir, edge, s, wide, portal, &axis, band);
         }
@@ -1741,13 +1762,17 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             brow(b, centre - c.dir * 20., edge - s * 0.15, s, hall, paint, &axis);
         }
         // Dujeong has its arch outside the yard but no rooms behind it.
-        if let Some(arch) = hall.arch.as_ref().filter(|_| edge * s > near) {
+        // Seojeong-ri has its tower only in the east.
+        let arch = hall.arch.as_ref().filter(|_| WEB_LOOK || st.stop.code != "P163");
+        if let Some(arch) = arch.filter(|_| edge * s > near) {
             arch_front(b, centre, edge, s, arch, &axis, hall.glass, band, name.filter(|_| facade_name(&st.stop.code)));
         }
         if st.stop.code == "123" {
             // Covered stairs on both sides; the south one hides three of the piers.
+            // The north one starts at the tall block (#27013). The south one ends
+            // at exit 2 on the map, with the hall reaching on past it (#1175, #1439).
             let north = s == c.dir;
-            let top = st.d + c.dir * if north { -22.6 } else { -7.4 };
+            let top = st.d + c.dir * if north { -22.6 } else { -58. };
             if !north {
                 hoegi_piers(b, a, z, edge, s, &axis, span(top + s * -2., top + s * 25.5));
             }
@@ -1793,7 +1818,7 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
         sweep(Mat::STEEL, a + 2., z - 2., &[P(edge - s * 0.45, -1.7), P(edge - s * 0.45, 1.2)], hall.glass, 1.);
         // A front of its own carries the name instead.
         let (bowed, swept) = (hall.bowed == Some(s * c.dir), hall.swept == Some(s * c.dir));
-        let common = hall.block.is_none() && hall.arch.is_none() && !bowed && !swept;
+        let common = hall.block.is_none() && arch.is_none() && !bowed && !swept;
         hall_front(b, a + 0.8, z - 0.8, edge - s * 0.45, s, hall, &axis, band.filter(|_| common));
         if bowed {
             bowed_front(b, centre, edge, s, (z - a) / 2. - 2., hall, &axis, band);
@@ -2562,6 +2587,62 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     }
     if id == "P176" && !WEB_LOOK {
         onyang_front(b, b.coord(st.d, 0., 0.).y);
+    }
+    if id == "P170" && !WEB_LOOK {
+        bongmyeong_front(b);
+    }
+    if id == "143" && !WEB_LOOK {
+        if let Some(hall) = hall {
+            gaebong_front(b, b.coord(st.d, 0., 0.).y + hall.top + 0.4);
+        }
+    }
+    if id == "100-2" && !WEB_LOOK {
+        jeongok_front(b, b.coord(st.d, 0., 0.).y + SLAB + 1.16);
+    }
+    if id == "144" && !WEB_LOOK {
+        oryudong_front(b, b.coord(st.d, 0., 0.).y + SLAB + 1.16);
+    }
+    if id == "P146" && !WEB_LOOK {
+        gwanak_exit(b, b.coord(st.d, 0., 0.).y + SLAB + 1.16);
+    }
+    if id == "P143" && !WEB_LOOK {
+        let rail = b.coord(st.d, 0., 0.).y;
+        doksan_front(b, rail + SLAB + 1.16, rail + 12.6);
+    }
+    if id == "P144" && !WEB_LOOK {
+        geumcheon_front(b, b.coord(st.d, 0., 0.).y + SLAB + 1.16);
+    }
+    if let Some(hall) = hall.filter(|_| id == "151" && !WEB_LOOK) {
+        let rail = b.coord(st.d, 0., 0.).y;
+        bugae_front(b, rail + SLAB + 1.16, rail + hall.top + 0.34);
+    }
+    if id == "P151" && !WEB_LOOK {
+        dangjeong_stairs(b, b.coord(st.d, 0., 0.).y + SLAB + 1.16);
+    }
+    if id == "P145" && !WEB_LOOK {
+        seoksu_wings(b, b.coord(st.d, 0., 0.).y + SLAB + 1.16);
+    }
+    if id == "117" && !WEB_LOOK {
+        nokcheon_south(b, b.coord(st.d, 0., 0.).y + SLAB + 1.16);
+        nokcheon_north(b, b.coord(st.d, 0., 0.).y + SLAB + 1.16);
+    }
+    if id == "100-3" && !WEB_LOOK {
+        yeoncheon_house(b);
+    }
+    if id == "118" && !WEB_LOOK {
+        wolgye_exit(b, b.coord(st.d, 0., 0.).y + SLAB + 1.16);
+    }
+    if id == "P154" && !WEB_LOOK {
+        hwaseo_stairs(b, b.coord(st.d, 0., 0.).y + SLAB + 1.16);
+    }
+    if id == "111" && !WEB_LOOK {
+        hoeryong_stair(b);
+    }
+    if id == "120" && !WEB_LOOK {
+        seokgye_exit(b);
+    }
+    if id == "P162" && !WEB_LOOK {
+        songtan_front(b, b.coord(st.d, 0., 0.).y);
     }
     if id == "147" && !WEB_LOOK {
         sosa_front(b);

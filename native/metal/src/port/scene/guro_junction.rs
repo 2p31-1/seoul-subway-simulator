@@ -1009,8 +1009,8 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             if bare {
                 let [f, g] = part.map(|t| (t - first.t) / (last.t - first.t));
                 for x in [-gauge, gauge] {
-                    beam(at(f, x, -0.085), at(g, x, -0.085), Mat::STEEL, 0.092, 0.142, 0x744f3b, 0.);
-                    beam(at(f, x, -0.012), at(g, x, -0.012), Mat::CHROME, 0.067, 0.027, 0xc6c6bb, 0.);
+                    beam(at(f, x, -0.085), at(g, x, -0.085), Mat::RAIL_WEB, 0.092, 0.142, 0x724c36, 0.);
+                    beam(at(f, x, -0.012), at(g, x, -0.012), Mat::CHROME, 0.067, 0.027, 0xd7c9b5, 0.);
                 }
             }
             if d < a || d >= z {
@@ -1034,7 +1034,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                 for k in js::range(0., n) {
                     let f = (k + 0.5) / n;
                     for [u, v] in exposed([-1.19, 1.19], mate.as_slice()) {
-                        beam(at(f, u, -0.211), at(f, v, -0.211), Mat::SLEEPER, 0.225, 0.12, 0x8e8479, 0.);
+                        beam(at(f, u, -0.241), at(f, v, -0.241), Mat::SLEEPER, 0.26, 0.18, 0x8c857a, 0.);
                     }
                 }
             }

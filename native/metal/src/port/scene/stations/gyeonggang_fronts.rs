@@ -4,7 +4,7 @@
 //! under Samdong and Gyeonggi Gwangju. Outlines of the plots come from the map.
 //! Arrangement and colours follow the photographs listed in
 //! docs/seoul-gyeonggang-platforms.md, sizes are estimated from doors.
-use super::forecourt::{BRICK, SLAB, gate_board, pave, pylon};
+use super::forecourt::{BRICK, SLAB, gate_board, pave, pylon, street};
 use crate::course::Platform;
 use crate::geom::*;
 use crate::js::{self, PI};
@@ -130,6 +130,23 @@ impl Site<'_> {
             for e in [v, o] {
                 self.b.pole(Mat::PAINT, self.d(u + (w - u) * i / n), self.x(e), self.plot.ground + h / 2., 0.11, h, post);
             }
+        }
+        if key != Mat::GLASS {
+            return;
+        }
+        // Panes lie on white rafters, on a frame carried by round posts
+        // (19794 and 32994).
+        for e in [u, w] {
+            self.block(Mat::PAINT, e - 0.08, e + 0.08, v - 0.4, o + 0.4, h - 0.2, h - 0.02, post);
+            let n = js::max(1., js::round((o - v) / 5.));
+            for i in js::range(1., n) {
+                self.b.pole(Mat::PAINT, self.d(e), self.x(v + (o - v) * i / n), self.plot.ground + h / 2., 0.11, h, post);
+            }
+        }
+        let n = js::round((o - v) / 0.95);
+        for i in js::range(1., n) {
+            let q = v + (o - v) * i / n;
+            self.block(Mat::PAINT, u - 0.5, w + 0.5, q - 0.05, q + 0.05, h - 0.12, h, post);
         }
     }
 }
@@ -269,10 +286,12 @@ fn bubal(e: &Site, labels: &Signs) {
     }
     e.gate(labels, "1", 3., 4.7, 4.25, 7.4);
     e.shelter(-10., 2., 6.5, 12., 4.2, 0xb9b6ab, 0xaaa89f, Mat::PAINT);
-    // Steel cube standing on a corner on a white mound.
-    b.pole(Mat::BASE, e.d(19.), e.x(11.), ground + 0.35, 3.2, 0.5, 0xd8d8d3);
-    b.pole(Mat::BASE, e.d(19.), e.x(11.), ground + 0.75, 2., 0.5, 0xe2e2dd);
-    b.box_r(Mat::STEEL, e.d(19.), e.x(11.), ground + 3.2, 2.6, 2.6, 2.6, 0xb6babc, 0.4, 0.62, 0.7);
+    // Pale metal cube standing on a corner on a white mound (19315 and 23693).
+    let (d, x) = (e.d(19.), e.x(11.));
+    let foot = js::max(ground, street(b, d, x) + 0.25);
+    b.pole(Mat::BASE, d, x, foot + 0.1, 3.2, 0.7, 0xd8d8d3);
+    b.pole(Mat::BASE, d, x, foot + 0.6, 2., 0.5, 0xe2e2dd);
+    b.box_r(Mat::PAINT, d, x, foot + 3.05, 2.6, 2.6, 2.6, 0xc6cacb, 0., 0.6155, PI / 4.);
 }
 
 /// Sejongdaewangneung: a dark roof tilted over brown cladding, carried by V
@@ -400,14 +419,14 @@ fn yeoju(e: &Site, labels: &Signs) {
 /// 25456). The tower follows map outline 627904279.
 pub fn samdong_hall(b: &Batch, st: &Platform, m: f64, r: f64, labels: &Signs, open: Openings) {
     let dir = b.course.dir;
-    let (silver, ochre, green, pier) = (0xb9bec0, 0xd2a65f, 0x4d8279, 0xb4b7b5);
+    let (silver, ochre, green, pier) = (0xb9bec0, 0xcfac82, 0x4d8279, 0xb4b7b5);
     around_wells(b, open.wells, open.access, Mat::CEMENT, st.d, m, -4.1, 2. * r, 6.56, 80., 0xabaaa2, open.room);
     for s in [-1., 1.] {
         let e = &Site { b, plot: Plot { d: st.d, front: m + dir * s * r, s: s * dir, ground: -6.31, length: 80. }, open };
         e.block(Mat::BASE, -40., 40., 0., 0.25, 5.75, 7.45, 0xdfe1de);
         e.joints(-40., 40., 0.25, 5.75, 7.45, 3.2, 0.85, 0xb0b4b3);
         e.block(Mat::BASE, -40., 40., 0., 0.2, 2.95, 5.75, ochre);
-        e.joints(-40., 40., 0.2, 2.95, 5.75, 3.2, 0.47, 0xb98d4a);
+        e.joints(-40., 40., 0.2, 2.95, 5.75, 3.2, 0.47, 0xb59670);
         for i in js::range(0., 15.) {
             let u = -37. + (i * 23. % 74.);
             let h = 3.42 + (i * 3. % 5.) * 0.47;
@@ -528,7 +547,6 @@ pub fn gwangju_hall(b: &Batch, st: &Platform, mid: f64, r: f64, labels: &Signs, 
         e.block(Mat::PAINT, u - 0.06, u + 0.06, 8.45, 8.56, 8.5, 12., 0xc9cdcb);
     }
     b.face(labels.exterior, e.d(11.5), e.x(8.66), ground + 10.1, 12.6, 2.52, s * HALF, 0xffffff, 0.);
-    e.shelter(-14., 24., 9.4, 11.8, 3.3, 0xb9bec0, 0xa9b0b0, Mat::PAINT);
     pylon(b, labels.pylon, e.d(46.), e.x(13.), PYLON);
 }
 /// Height of the name pylons in the forecourts.

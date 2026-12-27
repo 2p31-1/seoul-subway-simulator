@@ -1,4 +1,5 @@
 //! `src/scene/stations/under-station.ts`.
+use super::banghak_doors::banghak_doors;
 use super::gyeongin_halls::middle;
 use super::mangwolsa_front::mangwolsa_front;
 use super::street_face::StreetFace;
@@ -102,6 +103,8 @@ fn front_of(code: &str) -> Option<Front> {
         // Dobong (#18964, #27052): a long beige wall over the street.
         "114" => front([-104., 104.], 1., 0., 70., 3.4, [0xbcae97, 0x8b7668, 0x3d4446, 0xa8a196], Piers),
         // Banghak (#18464, #1108): a single-storey porch with a blue eave.
+        // The three ways in stand at their places on the map, see `banghak_doors`.
+        "115" if !WEB_LOOK => front([-104., 104.], 1., 0., 0., 0., [0xe0dfd9, 0xc9c7c0, 0x44565c, 0x4f9fce], Slab),
         "115" => Front {
             top: Some(4.1),
             ..front([-104., 104.], 1., 0., 9., 3.6, [0xe0dfd9, 0xc9c7c0, 0x44565c, 0x4f9fce], Slab)
@@ -187,6 +190,9 @@ pub fn under_station(b: &Batch, st: &Platform, aprons: &[Apron], pillar: Mat, na
     }
     // The vaults of Baebang are drawn on their own.
     if v.width == 0. {
+        if code == "115" {
+            banghak_doors(b, name);
+        }
         return;
     }
     // The front stands clear of the platform edge.

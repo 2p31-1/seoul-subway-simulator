@@ -821,6 +821,8 @@ fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
     }
     let lo = st.d + c.dir * low.from;
     let pitch = 9.6;
+    // 섬의 끝 밖으로 나가는 것은 놓지 않는다.
+    let fits = |d: f64, half: f64| (d - lo) * c.dir + half + 0.3 <= low.to - low.from;
     for i in js::range_to(0., js::floor((low.to - low.from - 3.) / pitch)) {
         let d = lo + c.dir * (1.5 + i * pitch);
         if d < p || d >= q {
@@ -856,13 +858,13 @@ fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
         }
         if arched && i == ROOM_AT {
             waiting_room(b, d + c.dir * pitch / 2., x);
-        } else if arched && !under {
+        } else if arched && !under && fits(d + c.dir * 2., 1.25) {
             // Railings along both edges (#25519, #23768). Their spacing is an estimate.
             for s in [-1., 1.] {
                 railing(b, d + c.dir * 2., x + s * (half(d) - 0.72));
             }
         }
-        if low.wrap && i % 6. == 2. {
+        if low.wrap && i % 6. == 2. && fits(d + c.dir * pitch / 2., 0.1) {
             let u = d + c.dir * pitch / 2.;
             // Numbered from the Line 1 road for Cheonan: 3 and 4 are down, 5 and 6 up (#31567).
             let far = axis(st.d) > gap_at(c, st.d) / 2.;
@@ -886,9 +888,12 @@ fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
             }
         }
         if i % 3. == 1. {
-            let d = if arched { d + c.dir * 1.8 } else { d };
-            b.box_(Mat::BASE, d + c.dir * 3., x, HEIGHT + 0.43, 0.45, 0.07, 1.8, 0x995e32);
-            b.box_(Mat::STEEL, d + c.dir * 3., x, HEIGHT + 0.2, 0.3, 0.4, 1.5, 0x3f4344);
+            let d = d + c.dir * if arched { 4.8 } else { 3. };
+            if fits(d, 0.9) {
+                let x = axis(d);
+                b.box_(Mat::BASE, d, x, HEIGHT + 0.43, 0.45, 0.07, 1.8, 0x995e32);
+                b.box_(Mat::STEEL, d, x, HEIGHT + 0.2, 0.3, 0.4, 1.5, 0x3f4344);
+            }
         }
     }
 }
