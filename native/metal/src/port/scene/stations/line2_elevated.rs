@@ -666,8 +666,8 @@ mod tests {
                             "hydrant"
                         } else if size(0.78, 1.82, 1.06) {
                             "machine"
-                        } else if size(0.03, 0.62, 0.2) {
-                            "coin panel"
+                        } else if size(0.02, 0.98, 0.74) {
+                            "machine front"
                         } else if b.w == 0.05 && b.h == 0.2 && b.l > 2. {
                             "board"
                         } else if b.w == 0.05 && b.l == 0.052 {
@@ -678,7 +678,7 @@ mod tests {
                         Some((name, [(b.d - st.d) * dir, (b.x - axis) * dir]))
                     })
                     .collect();
-                for (name, least) in [("hydrant", 8), ("board", 16), ("sash", 100), ("machine", machines), ("coin panel", machines)] {
+                for (name, least) in [("hydrant", 8), ("board", 16), ("sash", 100), ("machine", machines), ("machine front", machines)] {
                     let count = list.iter().filter(|p| p.0 == name).count();
                     if count < least || least == machines && count != machines {
                         wrong.push(format!("{code} {dir:+}: {count} of {name}"));
