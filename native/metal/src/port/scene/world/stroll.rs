@@ -26,7 +26,7 @@ const BROW: f64 = 0.08;
 /// Somebody in a hurry is so many times as fast.
 pub const HURRY: f64 = 1.8;
 /// Half of somebody who squeezes past the seat of the driver sideways.
-const SLENDER: f64 = 0.11;
+const SLENDER: f64 = 0.08;
 /// Corners between two things are no place to walk about in.
 const NOOK: f64 = 0.1;
 /// Metres from the seat to where one stands up.

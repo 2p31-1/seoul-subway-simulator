@@ -1979,10 +1979,12 @@ fn the_pointer_hides_during_a_trip() {
     p.session.edit(p.scene.as_mut(), edit::Key::Escape);
     p.frame();
     is(&p, Held, "설정을 닫음");
-    p.session.ride.as_mut().unwrap().game.sim.derail(Cause::Overspeed, 0, 1.);
+    let sim = &mut p.session.ride.as_mut().unwrap().game.sim;
+    (sim.phase, sim.position, sim.speed) = (Phase::Driving, sim.position + 700., 26.);
+    sim.derail(Cause::Overspeed, 0, 1.);
     p.frame();
     is(&p, Held, "탈선 장면");
-    p.press("Enter");
+    p.run(6.);
     is(&p, Shown, "결과");
 }
 
