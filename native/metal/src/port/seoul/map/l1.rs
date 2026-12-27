@@ -1503,6 +1503,14 @@ pub fn beside_the_limited(c: &Course, d: f64, rapid: bool, against: bool) -> Opt
     let i = usize::from((c.dir > 0.) == against);
     if rapid { Some([quick(c, d)?[i], open_level(c, d, i)]) } else { Some(trunk_pair(c, d)[i]) }
 }
+/// 서울 급행처럼 줄기의 완행 선로를 벗어나 본선을 달리는 열차에서 본 맞은편 본선. 완행 선로에 있으면 None이다.
+pub fn facing_main(c: &Course, d: f64) -> Option<f64> {
+    fn mains(c: &Course, d: f64) -> Option<Pair> {
+        seen(c, d, &mains).or_else(|| (c.line.code == "K1S" && reference(c)).then(|| limited(c, d)))
+    }
+    let (pair, own) = (mains(c, d)?, usize::from(c.dir < 0.));
+    (js::abs(pair[own]) < 1. && js::abs(trunk_pair(c, d)[own][0]) > 3.).then_some(pair[1 - own])
+}
 /// 이 열차가 따르는 줄기와 거기서의 거리.
 pub fn under(c: &Course, d: f64) -> Option<(&Course, f64)> {
     let (map, at) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));

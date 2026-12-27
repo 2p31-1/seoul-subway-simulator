@@ -1032,6 +1032,7 @@ mod tests {
         use crate::course::Course;
         use crate::scene::intercity::{IntercityTraffic, Roads};
         use crate::seoul::intercity_schedule::IntercityKind;
+        use crate::seoul::map::l1::trunk_pair;
         use crate::seoul::network::{Database, departure, seoul_express};
         use std::sync::Arc;
         let data = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
@@ -1065,6 +1066,24 @@ mod tests {
                         let at = x.map(|x| c.place(station + off, x, 0.));
                         println!("자리 {label} {off} {way} {}", at.map_or("없음".into(), |p| format!("{:.1} {:.1}", p.x, p.z)));
                     }
+                }
+                // 급행이 본선을 달리는 가산디지털단지~수원에서, 간선열차는 완행 전동차의 선로에 들어가지 않는다.
+                if express {
+                    let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+                    let (a, z) = (js::min(at("P142"), at("P155")), js::max(at("P142"), at("P155")));
+                    let (mut seen, mut steps, mut wrong) = (0, 0, vec![]);
+                    for d in js::upto(a, z, 10.) {
+                        steps += 1;
+                        for x in traffic.paths().iter().filter(|p| !p.via_gm).take(1).flat_map(|_| mains(d)).flatten().filter(|x| *x != 0.) {
+                            seen += 1;
+                            if trunk_pair(&c, d).iter().any(|local| js::abs(local[0] - x) < 2.) {
+                                wrong.push(format!("{d:.0} m {} {x:.1}", c.nearest(d).stop.name));
+                            }
+                        }
+                    }
+                    println!("{label}: {steps}곳에서 간선열차 {seen}번, 완행 선로에 {}번", wrong.len());
+                    assert!(seen * 2 > steps, "{label}: {seen}/{steps}");
+                    assert!(wrong.is_empty(), "{label}: 완행 선로에 들어간 곳 {} {:?}", wrong.len(), &wrong[..wrong.len().min(12)]);
                 }
                 for i in islands {
                     let [a, z] = i.ends();
