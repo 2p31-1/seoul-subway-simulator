@@ -98,7 +98,9 @@ def follow(cuts, start, side):
             found = [y * side for y in cuts[i] if y * side > -0.3 and -2.6 < y * side - x < 1.7]
             if not found:
                 break
-            x = max(min(found), 0)
+            # 본선 가까이에서는 본선도 후보에 든다. 대피선이 지도에 따로 있는 동안은 그것을 따라간다.
+            apart = [y for y in found if y >= 0.3 and (x > 2.6 or y < x + 0.3)]
+            x = min(apart, default=0)
             out[i] = x
             if x < 0.3:
                 break

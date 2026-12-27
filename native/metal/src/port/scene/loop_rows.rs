@@ -1,9 +1,11 @@
 //! 장면이 스스로 그리는 부본선(대피선, 수원 남쪽의 바깥 본선) 위에 놓인 지도의 조각을 찾는다.
 //! 지도와 다듬은 선형은 1 m쯤 어긋나므로, 그대로 두면 한 선로가 두 벌로 보인다.
-use super::way::side_roads;
+use super::way::{far_siding_at, side_roads, siding_at};
 use crate::course::Course;
 use crate::js;
+use crate::lines::mix;
 use crate::material::WEB_LOOK;
+use crate::seoul::map::l1::loops_on_the_map;
 use std::collections::HashMap;
 
 const CELL: f64 = 8.;
@@ -38,7 +40,41 @@ fn loops(c: &Course) -> Loops {
             cells.entry(cell(p.x, p.z)).or_default().push([p.x, p.z, (p.dx - p.dz * turn) / long, (p.dz + p.dx * turn) / long]);
         }
     }
+    let homes = c.track.lane.iter().map(|lane| &lane.course).chain(c.track.trunks.iter().map(|on| &on.course));
+    for o in homes.map(|o| &**o).chain([c]) {
+        replaced(o, &mut |p| cells.entry(cell(p[0], p[1])).or_default().push(p));
+    }
     Loops(cells)
+}
+/// 1호선의 대피선은 섬의 너비를 같게 두느라 승강장 끝에서 지도보다 바깥에 놓인다. 신창 앞에서는 4.6 m까지 벗어나,
+/// 지도의 그 선로가 앞뒤 없는 동강으로 남고 그 바깥의 측선은 대피선을 한 번 가로질렀다. 지도의 자리와 장면의 자리
+/// 사이는 장면의 대피선이 대신하는 것으로 본다. 바깥의 측선은 대피선을 벗어난 데서부터 그려진다.
+fn replaced(o: &Course, add: &mut dyn FnMut([f64; 4])) {
+    // 표의 두 끝은 역에서 560 m를 넘지 않는다.
+    const FAR: f64 = 560.;
+    let roads = |d: f64| {
+        let [down, up] = loops_on_the_map(o, d);
+        [down.map(|x| [x, siding_at(o, d)]), up.map(|x| [x, far_siding_at(o, d)])]
+    };
+    for st in &o.stations {
+        for d in js::through(st.d - FAR, st.d + FAR, STEP).filter(|d| o.nearest(*d).index == st.index) {
+            let [here, behind, ahead] = [d, d - 1., d + 1.].map(roads);
+            for (k, pair) in here.into_iter().enumerate() {
+                let Some([map, drawn]) = pair else { continue };
+                let n = js::max(1., js::ceil(js::abs(drawn - map) / NEAR));
+                for i in js::through(0., n, 1.) {
+                    let p = o.place(d, mix(map, drawn, i / n) * o.layout_sign(d), 0.);
+                    // 지도의 선로와 장면의 선로는 방향도 조금 다르다.
+                    for of in [0, 1] {
+                        let (Some(q), Some(r)) = (behind[k], ahead[k]) else { continue };
+                        let turn = (r[of] - q[of]) / 2. * o.layout_sign(d);
+                        let long = js::hypot(&[1., turn]);
+                        add([p.x, p.z, (p.dx - p.dz * turn) / long, (p.dz + p.dx * turn) / long]);
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// 이 조각의 처음, 가운데, 끝이 모두 부본선의 레일 위인가. 부본선에서 갈라져 나가는 조각은 남는다.
