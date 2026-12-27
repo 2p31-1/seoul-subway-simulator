@@ -5,6 +5,7 @@ use super::bridges::{cheongdam_roof_end, spans};
 use super::daebang::under_the_slab;
 use super::catenary_types::{SupportType, feeder_height, k_line, support_type, tube_portal};
 use super::geometry::Batch;
+use super::gyeongbu_masts::{drop_posts, seoul_portals};
 use super::gyeongwon_yard::spur_beside;
 use super::han::han_position;
 use super::mapped_roads::in_trough;
@@ -803,7 +804,8 @@ fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: boo
         }
         return;
     }
-    if warned(&b.course, d) {
+    // 남영에서 수원까지의 역 사진에도 줄무늬가 없다.
+    if warned(&b.course, d) || drop_posts(&b.course, d) {
         return;
     }
     b.box_(Mat::BASE, d, x, 1.67, 0.39, 0.51, 0.35, 0x6e746d);
@@ -812,7 +814,7 @@ fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: boo
     }
 }
 #[allow(clippy::too_many_arguments)]
-fn headspan(b: &Batch, d: f64, left: f64, right: f64, y: f64, depth: f64, columns: &[f64], finish: u32) {
+fn headspan(b: &Batch, d: f64, left: f64, right: f64, y: f64, depth: f64, columns: &[f64], finish: u32, knee: [f64; 2]) {
     let (width, center) = (right - left, (left + right) / 2.);
     let count = js::max(6., js::ceil(width / (depth * 1.43)));
     for side in [-1., 1.] {
@@ -841,16 +843,31 @@ fn headspan(b: &Batch, d: f64, left: f64, right: f64, y: f64, depth: f64, column
                 if x == left && s < 0. || x == right && s > 0. {
                     continue;
                 }
-                tube(b, z, x, y - 0.81, x + s * 0.78, y, 0.032, finish);
-                b.box_(Mat::BASE, z, x + s * 0.75, y, 0.21, 0.121, 0.119, SHADE);
+                tube(b, z, x, y - knee[1], x + s * knee[0], y, 0.032, finish);
+                b.box_(Mat::BASE, z, x + s * (knee[0] - 0.03), y, 0.21, 0.121, 0.119, SHADE);
             }
         }
     }
 }
 
+/// `double_cantilever` 하나가 함께 드는 이웃한 두 선로. `axes`는 왼쪽부터다.
+pub(super) fn drop_pairs(axes: &[f64]) -> Vec<[f64; 2]> {
+    let at = |i: usize| axes.get(i).copied().unwrap_or(f64::INFINITY);
+    let (mut pairs, mut i) = (vec![], 0);
+    while i + 1 < axes.len() {
+        let before = axes[i] - if i > 0 { axes[i - 1] } else { f64::NEG_INFINITY };
+        let after = axes[i + 1] - axes[i];
+        let held = (3.55..5.9).contains(&after) && before > 2.7 && at(i + 2) - axes[i + 1] > 2.7;
+        if held {
+            pairs.push([axes[i], axes[i + 1]]);
+        }
+        i += if held { 2 } else { 1 };
+    }
+    pairs
+}
 // A steel drop post carries two opposing cantilevers. The two lower stays
 // are inclined to the messenger saddles, with separate contact wire ears.
-fn double_cantilever(b: &Batch, d: f64, left: f64, right: f64, level: f64) {
+pub(super) fn double_cantilever(b: &Batch, d: f64, left: f64, right: f64, level: f64) {
     let (mid, lower, upper) = ((left + right) / 2., 4.69, 5.8);
     b.box_(Mat::BASE, d, mid, level, 0.57, 0.14, 0.48, SHADE);
     for sign in [-1., 1.] {
@@ -1096,7 +1113,7 @@ fn cheongdam_portal(b: &Batch, d: f64, gap: f64, remaining: f64) {
     // https://i.ytimg.com/vi/TAHFE8Fyupc/maxresdefault.jpg
     let (level, mid, neck) = (6.04, gap / 2., 5.29);
     let (columns, finish) = ([-2.15, gap + 2.15], 0x89766a);
-    headspan(b, d, columns[0], columns[1], level, 0.33, &columns, finish);
+    headspan(b, d, columns[0], columns[1], level, 0.33, &columns, finish, [0.78, 0.81]);
     tube(b, d, mid, neck, mid, 4.86, 0.038, SHADE);
     for s in [-1., 1.] {
         let axis = if s < 0. { 0. } else { gap };
@@ -1203,6 +1220,14 @@ fn off_roads(express: &[f64], level: &[f64], rails: &[f64], x: f64, side: f64, s
         left.min_by(|p, q| cost(*p).total_cmp(&cost(*q)))
     };
     nearest(false).or_else(|| nearest(true)).unwrap_or(x)
+}
+/// 약 4 m 떨어진 두 선로만 기둥 하나에 매달리고, 섬을 사이에 두거나 모이는 선로는 따로 매달린다.
+#[test]
+fn neighbouring_roads_share_a_drop_post() {
+    assert_eq!(drop_pairs(&[0., 10.9, 15.1, 26.]), vec![[10.9, 15.1]]);
+    assert_eq!(drop_pairs(&[0., 4.1, 8.3, 12.4]), vec![[0., 4.1], [8.3, 12.4]]);
+    assert!(drop_pairs(&[0., 1.8, 6.]).is_empty());
+    assert!(drop_pairs(&[0.]).is_empty() && drop_pairs(&[]).is_empty());
 }
 #[test]
 fn a_mast_stands_before_or_behind_the_roads_of_other_trains() {
@@ -1466,6 +1491,7 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
         && live.len() == 2
         && right - left < 11.
         && (k_line(&c.line.code, "1cdefhi") || kind == SupportType::Concrete)
+        && !seoul_portals(&c, d)
         && !deck
     {
         bracket(b, d, live[0], left, kind, false);
@@ -1533,17 +1559,23 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
     use SupportType::*;
     let (width, level) = (right - left, 6.36);
     let mut columns = vec![left, right];
+    let hung = drop_posts(&b.course, d);
+    // 승강장 옆에서는 둥근 기둥이 지붕을 뚫고 올라가 빔을 받친다(24545, 24837, 25654, 26378).
+    let round = hung && !open && kind == Low;
     // Break up very wide yard portals only where a gap between tracks
     // leaves room for the intermediate footings. Never plant a mast on
     // an island platform.
-    if open && width > 27. {
+    // 안양의 네 선로 사이에는 기둥이 하나 더 서고 그 기둥에서도 팔이 나온다(26864). 다른 역은 확인하지 못했다.
+    let four = hung && &*b.course.nearest(d).stop.code == "P147";
+    let (wide, room, apart) = if four { (18., 5.4, 7.) } else { (27., 7.2, 11.) };
+    if open && width > wide {
         for i in 1..live.len() {
-            if live[i] - live[i - 1] <= 7.2 {
+            if live[i] - live[i - 1] <= room {
                 continue;
             }
             // The Gyeongbu roads run through the widest gaps.
             let Some(x) = mast_between(&b.course, d, live[i - 1], live[i]) else { continue };
-            if columns.iter().all(|p| js::abs(x - p) > 11.)
+            if columns.iter().all(|p| js::abs(x - p) > apart)
                 && road_beside(&b.course, d, x).is_none()
                 && !(b.course.line.shared && mains_beside(&b.course, d, x).is_some())
             {
@@ -1574,10 +1606,14 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
     let line_two = metro && b.course.line.code.starts_with("K2");
     if airport {
         flanged_portal(b, d, &columns, level + depth / 2.);
-    } else if pipe || kind == Tube {
+    } else if pipe || kind == Tube || round {
+        for &x in columns.iter().filter(|_| round && !deck) {
+            let bottom = footing(&b.course, d, x, -0.81);
+            b.box_(Mat::CEMENT, d, x, (bottom - 0.485) / 2., 0.62, -0.485 - bottom, 0.66, 0xa4a098);
+        }
         tube_columns(b, d, &columns, live, if pipe { level + 1.05 } else { top + 0.35 }, deck);
     }
-    let masts = if airport || pipe || kind == Tube { &[][..] } else { &columns[..] };
+    let masts = if airport || pipe || kind == Tube || round { &[][..] } else { &columns[..] };
     for &x in masts {
         if !line_two {
             mast(b, d, x, top + if laced { 0.53 } else { 0.13 }, metro, deck, laced, ZINC, SHADE);
@@ -1602,17 +1638,20 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
             b.box_(Mat::BASE, d, x, y, 0.42, 0.34, 0.36, 0xb6bdbe);
         }
     } else if !airport {
-        headspan(b, d, left, right, level, depth, &columns, ZINC);
+        // 역의 버팀대는 빔 높이의 두 배쯤이다. 길이는 사진에서 눈으로 어림했다.
+        let knee = if round { [1.5, 1.1] } else { [0.78, 0.81] };
+        headspan(b, d, left, right, level, depth, &columns, ZINC, knee);
     }
     let raised = feeder_height(kind) > level;
     let at = |i: usize| live.get(i).copied().unwrap_or(f64::INFINITY);
+    let pairs = if raised || kind == Gyeongin || hung { drop_pairs(live) } else { vec![] };
     let mut i = 0;
     while i < live.len() {
         let x = live[i];
         // Turn hangers away from one another where two running tracks converge.
         let before = x - if i > 0 { live[i - 1] } else { f64::NEG_INFINITY };
         let after = at(i + 1) - x;
-        if (raised || kind == Gyeongin) && after >= 3.55 && after < 5.9 && before > 2.7 && at(i + 2) - live[i + 1] > 2.7 {
+        if pairs.iter().any(|p| p[0] == x) {
             double_cantilever(b, d, x, live[i + 1], level);
             if airport {
                 let mid = (x + live[i + 1]) / 2.;

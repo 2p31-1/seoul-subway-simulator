@@ -9779,6 +9779,18 @@
 {"id": "edge-ka-gyeyang-u", "route": "Ka", "dir": -1, "station": "계양", "view": "free", "spot": [6.9, 2.6, 2.6], "yaw": -90, "pitch": -45, "fov": 62, "doors": true, "time": "12:00", "tags": ["station"], "note": "셈한 값, 그려 보지 않음. 상행 열차와 승강장 끝 사이. 간격을 4.1 m로 받치며 상행 선로와 승강장이 함께 옮겨 감. 전체 모습은 signals-gyeyang-end"},
 {"id": "roads-guro-bend-side", "route": "K1S", "dir": 1, "station": "영등포", "offset": 2794, "view": "free", "spot": [100, -1.9, 2.9], "yaw": -80, "pitch": -12, "fov": 72, "train": "K1945", "time": "12:00", "tags": ["roads"], "note": "구로 남쪽의 굽은 고가, 이음매 바깥쪽의 보도와 난간이 비지 않는지"},
 {"id": "roads-guro-bend-air", "route": "K1S", "dir": 1, "station": "구로", "view": "free", "world": [-8640, 52, 7190, -8590, 18, 7208], "fov": 50, "tags": ["roads"], "note": "같은 고가를 위에서, 바깥쪽이 이어지고 안쪽이 엇갈리지 않는지. 셈한 자리"},
-{"id": "roads-guro-turn-air", "route": "K1S", "dir": 1, "station": "구로", "view": "free", "world": [-8478, 50, 7276, -8455, 18, 7249], "fov": 60, "tags": ["roads"], "note": "땅 위의 굽은 네 차로 길, 바깥쪽 연석과 보도. 셈한 자리"}
+{"id": "roads-guro-turn-air", "route": "K1S", "dir": 1, "station": "구로", "view": "free", "world": [-8478, 50, 7276, -8455, 18, 7249], "fov": 60, "tags": ["roads"], "note": "땅 위의 굽은 네 차로 길, 바깥쪽 연석과 보도. 셈한 자리"},
+{"id": "masts-yongsan-n", "route": "K1", "dir": 1, "station": "용산", "offset": -450, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 25746: 격자 기둥, 트러스 빔, 내린 기둥 하나에 팔 둘"},
+{"id": "masts-noryangjin", "route": "K1", "dir": 1, "station": "노량진", "offset": 250, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 26717: 빔 위의 급전선 틀"},
+{"id": "masts-daebang", "route": "K1", "dir": 1, "station": "대방", "offset": 300, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 26039: 앵글 기둥이 양쪽에 촘촘함"},
+{"id": "masts-daebang-box", "route": "K1S", "dir": 1, "station": "대방", "offset": -260, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 없음. 지하도 어귀에서 전주와 급전선이 상판에 닿지 않는지"},
+{"id": "masts-singil", "route": "K1", "dir": 1, "station": "신길", "offset": 350, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 27302"},
+{"id": "masts-yeongdeungpo", "route": "K1S", "dir": 1, "station": "영등포", "offset": -60, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 24545: 지붕 사이의 두 선로"},
+{"id": "masts-yeongdeungpo-s", "route": "K1S", "dir": 1, "station": "영등포", "offset": 560, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 27380, 26569: 육교 밑의 낮은 전주"},
+{"id": "masts-sindorim", "route": "K1", "dir": 1, "station": "신도림", "offset": 150, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 24837: 둥근 기둥과 긴 버팀대"},
+{"id": "masts-guro-s", "route": "K1S", "dir": 1, "station": "구로", "offset": 420, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 27484"},
+{"id": "masts-anyang", "route": "K1S", "dir": 1, "station": "안양", "offset": 420, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 26864: 네 선로 사이의 기둥"},
+{"id": "masts-uiwang", "route": "K1S", "dir": 1, "station": "의왕", "offset": -60, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 25654: 둥근 기둥"},
+{"id": "masts-suwon", "route": "K1S", "dir": -1, "station": "수원", "offset": 60, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 26378: 둥근 기둥"}
 ]
 }
