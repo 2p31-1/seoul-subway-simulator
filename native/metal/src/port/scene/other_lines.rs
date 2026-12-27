@@ -960,7 +960,9 @@ fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to
     // 않고 배경에 맡기는 거리까지 그린다.
     let one = |c: &Course| c.line.code.starts_with("K1");
     let bends = |c: &Course| matches!(&*c.line.code, "K7" | "KfG");
-    let wide = c.line.shared && (mangu || one(c) && bends(o) || bends(c) && one(o));
+    // 계양의 동쪽에서 인천 1호선은 공항철도에서 44 m 떨어진 데서 20도 넘게 꺾인다. OSM으로 260 m에 22도다.
+    let gyeyang = matches!((&*c.line.code, &*o.line.code), ("Ka", "Ke") | ("Ke", "Ka"));
+    let wide = c.line.shared && (mangu || gyeyang || one(c) && bends(o) || bends(c) && one(o));
     let (least, jump) = if wide || crossing(c, o) || parting(c, &c.line.code, &o.line.code) { (0.67, 5.) } else { (ALONG, 2.) };
     let heading = |u: f64| {
         let at = |u: f64| side(u).filter(|_| crossing(c, o)).map(|[x, ..]| o.place(u, x, 0.));
