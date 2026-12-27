@@ -2687,7 +2687,7 @@
 {"id":"line56-645-f","route":"K6","station":"태릉입구","view":"free","spot":[-40,3.4,2.75],"yaw":-10,"tags":["line56","station"],"note":"태릉입구 승강장, 정방향"},
 {"id":"line56-645-r","route":"K6","station":"태릉입구","dir":-1,"view":"free","spot":[-40,3.4,2.75],"yaw":-10,"tags":["line56","station"],"note":"태릉입구 승강장, 반대 방향"},
 {"id":"way56-510-exit3","route":"K5","station":"방화","view":"free","world":[-14627.17,31.14,-1230.54,-14627.43,30.5,-1239.01],"fov":58,"tags":["line56","exits"],"note":"방화 3번 출구"},
-{"id":"way56-512-exit1","route":"K5","station":"김포공항","view":"free","world":[-15658.91,22.54,504.15,-15657.47,21.79,495.8],"fov":58,"tags":["line56","exits"],"note":"김포공항 1번 출구"},
+{"id":"way56-512-exit1","route":"K5","station":"김포공항","view":"free","world":[-15658.91,16.04,504.15,-15657.47,15.29,495.8],"fov":58,"tags":["line56","exits"],"note":"김포공항 1번 출구"},
 {"id":"way56-519-exit1","route":"K5","station":"신정","view":"free","world":[-10911.14,32.58,4559.36,-10918.3,32.32,4563.89],"fov":58,"tags":["line56","exits"],"note":"신정 1번 출구"},
 {"id":"way56-524-exit1","route":"K5","station":"영등포시장","view":"free","world":[-6451.41,20.98,4780.82,-6450.21,20.75,4785.32],"fov":58,"tags":["line56","exits"],"note":"영등포시장 1번 출구"},
 {"id":"way56-541-exit4","route":"K5","station":"마장","view":"free","world":[5688.78,23.83,54.13,5693.83,23.41,47.33],"fov":58,"tags":["line56","exits"],"note":"마장 4번 출구"},
