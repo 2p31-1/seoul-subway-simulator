@@ -10,13 +10,14 @@ use super::laps::{self, Lying};
 use super::thin::Rack;
 use super::ground::{self, Ground};
 use super::wardrobe::{CLOTHES, FITTED, LODS, PADDED, PIECES, Piece, SLING, SLUNG, drapes, hands, is_pack};
-use crate::geom::{Matrix4, Sphere, Vector3, v3};
+use crate::geom::{Geometry, Later, Matrix4, Sphere, Vector3, v3};
 use crate::material::{Mat, Material, Param, Program, Side, Surfaces, mat};
 use crate::model::{Draw, Instance, Model, ModelId, Part, SceneSink};
 use rayon::prelude::*;
 use seoul_math::{cos, sin};
 use std::collections::HashMap;
-use std::sync::LazyLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
 
 /// All people share one vertex-coloured material and its shadow.
 pub const RIDERS: Mat = mat("riders");
@@ -49,9 +50,44 @@ const FAR: usize = LODS - 1;
 /// How much coarser the shadow is than the one who casts it.
 const VAGUE: usize = 2;
 
-/// What people are made of, for everybody in every place: the clothes, the
-/// hands, and each layer of the heads.
+/// The clothes, the hands, and each layer of the heads.
+const KINDS: usize = 2 + LAYERS.len();
+/// What people are made of, for everybody in every place. The meshes, which take 146 MB, are not
+/// in it: they wait in `READY` until the renderer has them.
 static RACKS: LazyLock<Vec<Rack>> = LazyLock::new(|| {
+    let mut ready = READY.lock().unwrap();
+    let racks = make().into_iter().enumerate().map(|(k, rack)| {
+        let later = Later { make: Arc::new(move || take(k)), triangles: rack.mesh.triangles() };
+        let mesh = Geometry { has: rack.mesh.has, sphere: rack.mesh.sphere, later: Some(later), ..Geometry::default() };
+        ready[k] = Some(rack.mesh);
+        Rack { mesh: Arc::new(mesh), ..rack }
+    });
+    racks.collect()
+});
+/// Meshes for the renderer to take.
+static READY: Mutex<[Option<Arc<Geometry>>; KINDS]> = Mutex::new([const { None }; KINDS]);
+/// How many models show each of them. While there is one the renderer keeps the mesh.
+static SHOWN: [AtomicUsize; KINDS] = [const { AtomicUsize::new(0) }; KINDS];
+/// Makes those again that are neither here nor with the renderer, but `asked` in any case.
+fn refill(ready: &mut [Option<Arc<Geometry>>; KINDS], asked: Option<usize>) {
+    let gone = |k: usize, r: &Option<Arc<Geometry>>| r.is_none() && (asked == Some(k) || SHOWN[k].load(Ordering::Relaxed) == 0);
+    if !ready.iter().enumerate().any(|(k, r)| gone(k, r)) {
+        return;
+    }
+    for (k, rack) in make().into_iter().enumerate() {
+        if gone(k, &ready[k]) {
+            ready[k] = Some(rack.mesh);
+        }
+    }
+}
+fn take(k: usize) -> Geometry {
+    let mut ready = READY.lock().unwrap();
+    if ready[k].is_none() {
+        refill(&mut ready, Some(k));
+    }
+    Arc::unwrap_or_clone(ready[k].take().expect("just made"))
+}
+fn make() -> Vec<Rack> {
     let pieces: Vec<_> = Piece::all().collect::<Vec<_>>().into_par_iter().map(Piece::whole).collect();
     // The thighs that bags lie on are measured on the same meshes.
     laps::prepare();
@@ -62,7 +98,7 @@ static RACKS: LazyLock<Vec<Rack>> = LazyLock::new(|| {
     // Everything that is drawn of the heads is in these now.
     portrait::release();
     all
-});
+}
 /// The slots before those of the heads.
 const WORN: usize = 0;
 const HANDS: usize = 1;
@@ -82,12 +118,13 @@ pub(super) struct Slot {
     shown: bool,
 }
 impl Slot {
-    fn rack(slot: usize) -> &'static Rack {
-        &RACKS[match slot {
+    /// Which of the racks.
+    fn kind(slot: usize) -> usize {
+        match slot {
             WORN => 0,
             HANDS | NEAR_HANDS => 1,
             _ => 2 + (slot - HEADS) % LAYERS.len(),
-        }]
+        }
     }
     pub(super) fn coats(slot: usize) -> Vec<Coat> {
         let plain = |material| vec![Coat { material, shadow: Some(SHADOW), reach: LODS }];
@@ -292,7 +329,7 @@ impl Cast {
                 }
                 continue;
             }
-            let rack = Slot::rack(i);
+            let rack = &RACKS[Slot::kind(i)];
             if s.model.is_none_or(|m| m.1 < n) {
                 s.coats = Slot::coats(i);
                 let room = n.next_power_of_two().max(8);
@@ -311,9 +348,12 @@ impl Cast {
                     draw.node = node;
                     model.push(draw);
                 }
+                // First, so that nobody makes the mesh again once it is taken.
+                SHOWN[Slot::kind(i)].fetch_add(1, Ordering::Relaxed);
                 // The old one goes last, or the geometry would go with it.
                 if let Some((old, _)) = s.model.replace((sink.insert(model), room)) {
                     sink.remove(old);
+                    SHOWN[Slot::kind(i)].fetch_sub(1, Ordering::Relaxed);
                 }
             }
             s.list.sort_unstable();
@@ -370,17 +410,25 @@ impl Cast {
         self.slots.iter().filter_map(|s| s.model.map(|m| m.0)).chain(self.ground.model())
     }
     pub fn dispose(&mut self, sink: &mut dyn SceneSink) {
-        for s in &mut self.slots {
+        for (i, s) in self.slots.iter_mut().enumerate() {
             if let Some((id, _)) = s.model.take() {
                 sink.remove(id);
+                SHOWN[Slot::kind(i)].fetch_sub(1, Ordering::Relaxed);
             }
             s.shown = false;
         }
         self.ground.dispose(sink);
     }
-    /// Builds every mesh ahead of time, for a worker thread.
+    /// Builds every mesh ahead of time, for a worker thread. After a trip the renderer has
+    /// dropped them, and the next one finds them made again.
     pub fn prepare() {
         LazyLock::force(&RACKS);
+        refill(&mut READY.lock().unwrap(), None);
+    }
+    /// The meshes as the renderer gets them, with how many triangles it was told of.
+    #[cfg(test)]
+    pub fn taken() -> Vec<(Geometry, usize)> {
+        RACKS.iter().map(|r| (r.mesh.whole().into_owned(), r.mesh.triangles())).collect()
     }
     /// The rows of everyone's pieces, for tests.
     #[cfg(test)]
