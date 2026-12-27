@@ -54,7 +54,7 @@ pub fn goldline(code: &str) -> Option<Fit> {
             roof: 3.3,
             ceiling: 0xdcdedf,
             form: Some(Form::Fold),
-            lights: &[(2.4, Lamp::Cross, 1.9)],
+            lights: if crate::material::WEB_LOOK { &[(2.4, Lamp::Cross, 1.9)] } else { &[(2.4, Lamp::Cross, 1.9), (-1.37, Lamp::Panel, 3.8)] },
             stairs: -1.,
             ..FIT
         },

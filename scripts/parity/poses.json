@@ -9132,6 +9132,10 @@
 {"id": "ocheck-k4-454", "route": "K4", "dir": 1, "station": "454", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "신길온천 평벤치: 6698"},
 {"id": "ocheck-k1-p142", "route": "K1S", "dir": 1, "station": "P142", "view": "free", "spot": [-84, 2.98, 2.4], "yaw": 2, "pitch": 6, "fov": 72, "tags": ["ocheck"], "note": "가산 끝 지붕: 543"},
 {"id": "ocheck-k7-748-r", "route": "K7", "dir": -1, "station": "748", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "광명사거리 기둥판: 2267"},
-{"id": "ocheck-km-g100", "route": "Km", "dir": 1, "station": "G100", "view": "free", "spot": [0, 3, 2.4], "yaw": 90, "pitch": 0, "fov": 72, "tags": ["ocheck"], "note": "양촌 개찰구: 32854"}
+{"id": "ocheck-km-g100", "route": "Km", "dir": 1, "station": "G100", "view": "free", "spot": [0, 3, 2.4], "yaw": 90, "pitch": 0, "fov": 72, "tags": ["ocheck"], "note": "양촌 개찰구: 32854"},
+{"id": "ocheck-k4-428-6", "route": "K4", "station": "삼각지", "view": "free", "world": [-432.4, 17.1, 3448.5, -442.1, 16.5, 3455.2], "fov": 64, "tags": ["ocheck"], "note": "삼각지 6번 둥근 지붕: 18949"},
+{"id": "ocheck-k4-428-2", "route": "K4", "station": "삼각지", "view": "free", "world": [-447.5, 18.1, 3533.9, -437.9, 17.5, 3527.2], "fov": 64, "tags": ["ocheck"], "note": "삼각지 2번 둥근 지붕: 29229"},
+{"id": "ocheck-k4-437-1", "route": "K4", "station": "대공원", "view": "free", "world": [2585.4, 54.0, 14441.8, 2576.7, 53.4, 14449.6], "fov": 64, "tags": ["ocheck"], "note": "대공원 1번 분홍 테: 25917"},
+{"id": "ocheck-km-g103", "route": "Km", "dir": 1, "station": "G103", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 5, "fov": 72, "tags": ["ocheck"], "note": "장기 벽 쪽 네모등: 520"}
 ]
 }
