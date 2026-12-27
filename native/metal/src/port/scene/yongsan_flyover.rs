@@ -151,7 +151,7 @@ fn approaches(part: &Part, hub: &Junction) -> (YongsanTrack, YongsanTrack, Yongs
         roads.extend(&siding[..siding.len().saturating_sub(2)]);
         js::sort_by(&mut roads, |a, b| (a - b) * c.dir);
         let x = roads[index] * c.layout_sign(d);
-        r.approach(end, f.x - f.dz * x - p.x, f.y - p.y, f.z + f.dx * x - p.z)
+        r.approach(end, f.x - f.dz * f.onto(x) - p.x, f.y - p.y, f.z + f.dx * f.onto(x) - p.z)
     };
     let (down, up) = (approach(&hub.down, 0), approach(&hub.up, 1));
     // At the ladder the connector crosses the down road and then merges
@@ -432,7 +432,7 @@ pub fn walls_across(c: &Course, d: f64) -> Vec<[f64; 2]> {
                 return None;
             }
             let (x, z) = (at.x + p.dx * t, at.z + p.dz * t);
-            let q = ((z - own.z) * own.dx - (x - own.x) * own.dz) * c.layout_sign(d);
+            let q = own.flat((z - own.z) * own.dx - (x - own.x) * own.dz) * c.layout_sign(d);
             let half = WALL / 2. / js::abs(along);
             Some([q - half, q + half])
         })

@@ -45,7 +45,7 @@ impl<'a> ScreenLine<'a> {
         let (c, d) = (self.c, self.chainage(i));
         let p = c.frame(d);
         let [x, _, z, _] = self.junction.rows[i][k];
-        ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d)
+        p.flat((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d)
     }
     /// The branch train still passes close by on its ramp, so the screen of
     /// the mains stands nearer to them until the branch is underneath.
@@ -85,7 +85,7 @@ pub fn junction_faces(c: &Course) -> Vec<(f64, [f64; 3])> {
                     let [x, y] = line.at(if main { line.main } else { line.branch }, d);
                     let u = (x + side * (setback - 0.12 - if main { line.inset(d) } else { 0. })) * c.layout_sign(d);
                     let f = c.frame(d);
-                    out.push((d, [f.x - f.dz * u, f.y + y, f.z + f.dx * u]));
+                    out.push((d, [f.x - f.dz * f.onto(u), f.y + y, f.z + f.dx * f.onto(u)]));
                 }
             }
         }

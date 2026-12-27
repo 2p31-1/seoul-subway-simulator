@@ -4,16 +4,21 @@
 //! (seoul/map/centre.rs) 승강장 옆에서도 간격이 1 m 넘게 바뀐다. 모형을 거리마다 다시 짓는 대신, 배치의 좌표를 땅에
 //! 놓을 때 선로마다 제 중심선으로 옮긴다. 선로와 그 옆의 승강장 끝은 모양 그대로 옮겨 가고, 섬의 가운데만 늘거나 준다.
 //! 선로, 승강장, 문, 바닥, 열차가 모두 `Frame`으로 놓이므로 서로 어긋나지 않는다.
-use crate::lines::mix;
+use crate::js;
+use crate::lines::{mix, smoothstep};
 
 /// 한 단면에서 옮길 수 있는 선로의 수.
-pub const ROADS: usize = 6;
+pub const ROADS: usize = 8;
 /// 선로에서 이 안에 있는 것은 모양 그대로 옮긴다. 승강장 끝, 안전선, 안전문이 들어간다.
 const HOLD: f64 = 2.6;
 /// 두 선로가 가까우면 사이의 이만큼까지만.
 const SHARE: f64 = 0.3;
 /// 바깥 선로 너머로 함께 옮기는 폭과, 그 뒤로 옮기지 않게 되는 거리.
 const BEYOND: [f64; 2] = [12., 30.];
+/// 두 선로가 이보다 가까우면 함께 옮기고, 이만큼 떨어지면 따로 옮긴다.
+const TOGETHER: [f64; 2] = [0.5, 2.5];
+/// 두 선로의 사이를 배치의 이만큼보다 좁히지 않는다.
+const LEAST: f64 = 0.4;
 
 /// 한 단면의 옮김. 좌우는 레일의 오른쪽이 +인 좌표이고, `axis`와 `turn`은 이 자리의 원점과 앞쪽이 단면의
 /// 어디에서 어느 쪽을 보는가이다.
@@ -33,19 +38,27 @@ impl Default for Warp {
     }
 }
 impl Warp {
-    /// 선로마다 `[배치의 자리, 땅 위의 자리]`.
+    /// 선로마다 `[배치의 자리, 땅 위의 자리]`. 첫째가 이 선형 자신의 선로다. 한 선로로 모이는 곳에서는 바깥 선로가 안쪽
+    /// 선로와 함께 옮겨지고, 땅에서 두 선로의 순서가 뒤집히지는 않는다.
     pub fn new(roads: &mut [[f64; 2]]) -> Self {
+        let Some(&own) = roads.first() else { return Self::default() };
+        assert!(roads.len() <= ROADS, "too many roads in one section");
         roads.sort_by(|a, b| a[0].total_cmp(&b[0]));
-        let mut out = Self::default();
-        for [at, to] in roads.iter().copied() {
-            let n = out.roads as usize;
-            // 한 자리로 모이는 두 선로는 한 선로다.
-            if n > 0 && at - f64::from(out.at[n - 1]) < 0.5 {
-                continue;
-            }
-            assert!(n < ROADS, "too many roads in one section");
-            (out.at[n], out.by[n]) = (at as f32, (to - at) as f32);
-            out.roads += 1;
+        let k = roads.iter().position(|r| *r == own).expect("its own road is in the list");
+        let beside = |[at, to]: [f64; 2], [near, there]: [f64; 2], side: f64| {
+            let apart = (at - near) * side;
+            let by = mix(there - near, to - at, smoothstep(TOGETHER[0], TOGETHER[1], apart));
+            [at, there + side * js::max((at + by - there) * side, LEAST * apart)]
+        };
+        for i in k + 1..roads.len() {
+            roads[i] = beside(roads[i], roads[i - 1], 1.);
+        }
+        for i in (0..k).rev() {
+            roads[i] = beside(roads[i], roads[i + 1], -1.);
+        }
+        let mut out = Self { roads: roads.len() as u8, ..Self::default() };
+        for (i, [at, to]) in roads.iter().enumerate() {
+            (out.at[i], out.by[i]) = (*at as f32, (to - at) as f32);
         }
         out
     }
@@ -80,7 +93,7 @@ impl Warp {
     fn points(&self) -> impl Iterator<Item = [f64; 2]> + '_ {
         let n = self.roads as usize;
         let road = move |i: usize| [f64::from(self.at[i]), f64::from(self.by[i])];
-        let hold = move |i: usize| crate::js::min(HOLD, SHARE * f64::from(self.at[i + 1] - self.at[i]));
+        let hold = move |i: usize| js::min(HOLD, SHARE * f64::from(self.at[i + 1] - self.at[i]));
         (0..2 * n + 2).map(move |k| match k {
             0 => [road(0)[0] - BEYOND[1]; 2],
             k if k == 2 * n + 1 => [road(n - 1)[0] + BEYOND[1]; 2],
@@ -129,7 +142,6 @@ impl Warp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::js;
 
     fn hall() -> Warp {
         Warp::new(&mut [[0., 0.], [9.5, 10.3], [13.5, 14.4], [23., 22.1]])
@@ -156,6 +168,17 @@ mod tests {
                 assert!((w.flat(y) - x).abs() < 1e-5, "{x}: {}", w.flat(y));
                 last = y;
             }
+        }
+    }
+    #[test]
+    fn a_road_that_joins_another_moves_without_a_step() {
+        let mut last: Option<f64> = None;
+        for apart in js::through(0., 4., 0.05) {
+            let w = Warp::new(&mut [[0., 0.], [-apart, -apart - 0.9], [4., 5.]]);
+            assert!(w.onto(0.) == 0. && (w.onto(4.) - 5.).abs() < 1e-5);
+            let at = w.onto(-apart);
+            assert!(last.is_none_or(|q| at < q && q - at < 0.12), "{apart}: {last:?} {at}");
+            last = Some(at);
         }
     }
     #[test]

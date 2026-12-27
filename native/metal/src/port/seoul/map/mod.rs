@@ -304,8 +304,9 @@ pub fn warps(c: &Course) -> Option<Arc<[Warp]>> {
     let at = |i: usize| i as f64 * STEP - MARGIN;
     let own = |i: usize| {
         let sign = c.layout_sign(at(i));
-        let roads = l1::own_places(c, at(i))?;
-        Some(Warp::new(&mut roads.map(|road| road.map(|x| x * sign))))
+        let mut roads = l1::own_places(c, at(i))?;
+        roads.iter_mut().flatten().for_each(|x| *x *= sign);
+        Some(Warp::new(&mut roads))
     };
     let out: Vec<Warp> = (0..c.samples()).map(|i| own(i).unwrap_or_default()).collect();
     out.iter().any(Warp::moves).then(|| out.into())

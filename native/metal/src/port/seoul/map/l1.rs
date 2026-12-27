@@ -860,23 +860,35 @@ pub fn hold_bay(line: &Line, track: &Track, x: &mut [f64], z: &[f64]) {
         }
     }
 }
-/// 구로의 갈림을 지난 경부선 완행 하행을 제 중심선에 놓는다. 표본마다 옆으로만 옮기므로 거리로 적은 것은 그대로다.
+/// 경부선 완행 하행을 제 중심선에 놓는다. 남영~구로는 `K1`, 구로의 갈림을 지난 뒤는 `K1S`의 기준 선형이다. 표본마다
+/// 옆으로만 옮기므로 거리로 적은 것은 그대로다.
 pub fn hold_centre(line: &Line, track: &Track, x: &mut [f64], z: &mut [f64]) {
-    /// 구로에서 갈라진 선로가 경인선과 떨어진 뒤.
-    const FROM: f64 = 1400.;
+    /// 구로 앞에서 경인선 완행이 경부2선을 떠나는 자리와, 신창 방면이 구로의 구내를 나온 자리.
+    const LEAVES: f64 = -260.;
+    const APART: f64 = 300.;
     const EASE: f64 = 200.;
-    let Some(guro) = track.stops.iter().find(|s| line.stops[s.i].code == "141").filter(|_| line.shared && line.code == "K1S") else { return };
+    let at = |code: &str| track.stops.iter().find(|s| line.stops[s.i].code == code).map(|s| s.d);
+    let Some(guro) = at("141").filter(|_| line.shared) else { return };
+    let (from, to) = match line.code.as_str() {
+        "K1" => (at("134").unwrap_or(guro), guro + LEAVES),
+        "K1S" => (guro + APART, f64::INFINITY),
+        _ => return,
+    };
     let road = centre("gyeongbu", "main2-down");
     let (xs, zs) = (x.to_vec(), z.to_vec());
-    let first = ((guro.d + FROM + MARGIN) / STEP) as usize;
+    let first = ((from + MARGIN) / STEP) as usize;
     let mut s = road.nearest([xs[first], zs[first]]);
     for i in first..xs.len() - 3 {
+        let d = i as f64 * STEP - MARGIN;
+        if d > to {
+            return;
+        }
         let (u, v) = (xs[i + 3] - xs[i - 3], zs[i + 3] - zs[i - 3]);
         let run = js::hypot(&[u, v]);
         let way = [u / run, v / run];
         let Some((at, off)) = across(road, s + STEP, [xs[i], zs[i]], way) else { return };
         s = at;
-        let w = smoothstep(0., EASE, (i - first) as f64 * STEP) * smoothstep(0., EASE, road.length() - s);
+        let w = smoothstep(0., EASE, js::min(js::min(d - from, to - d), road.length() - s));
         x[i] -= way[1] * off * w;
         z[i] += way[0] * off * w;
     }
@@ -1130,6 +1142,11 @@ fn beside(c: &Course, d: f64, which: usize) -> Pair {
     }
     if let Some(s) = six(c, d) {
         let own = [s[2 * which], s[2 * which + 1]];
+        if which == 1 && dives(c, d) {
+            // 중심선에서 잰 자리다. 옆의 급행을 따라 옮겨지지 않게 배치의 좌표로 되돌려 둔다.
+            let (p, sign) = (c.frame(d), c.layout_sign(d));
+            return own.map(|x| p.flat(x * sign) * sign);
+        }
         // 대방과 신길의 가운데 섬은 OSM의 두 선로 사이보다 넓다.
         let Some(span) = island_span(c, st).filter(|_| which == 0) else { return own };
         let near = 1. - smoothstep(109., 235., js::abs(d - st.d));
@@ -1787,18 +1804,19 @@ pub fn six(c: &Course, d: f64) -> Option<[f64; 5]> {
     let own = [FAST[0], FAST[1], MAIN[0], MAIN[1], LOCAL_UP];
     Some(std::array::from_fn(|i| on_centre(c, d, own[i], table[i])))
 }
-/// 경부선 여섯 선로의 중심선(data/centrelines.txt의 gyeongbu). 완행 하행은 줄기 자신이다.
-const GYEONGBU: [&str; 5] = ["main1-down", "main1-up", "main2-up", "main3-down", "main3-up"];
+/// 경부선 여섯 선로의 중심선(data/centrelines.txt의 gyeongbu).
+const GYEONGBU: [&str; 6] = ["main1-down", "main1-up", "main2-up", "main3-down", "main3-up", "main2-down"];
 const MAIN: [usize; 2] = [0, 1];
 const LOCAL_UP: usize = 2;
 const FAST: [usize; 2] = [3, 4];
+const LOCAL_DOWN: usize = 5;
 /// 줄기에서 그 선로의 중심선까지 잰 거리. 중심선이 시작하고 끝나는 100 m에서는 표의 값에서 옮겨 온다.
 fn on_centre(c: &Course, d: f64, road: usize, table: f64) -> f64 {
-    struct Five([Beside; 5]);
+    struct Roads([Beside; 6]);
     if !reference(c) {
         return table;
     }
-    let roads = &c.memo.peek(|| Five(GYEONGBU.map(|road| Beside::of(c, centre("gyeongbu", road))))).0;
+    let roads = &c.memo.peek(|| Roads(GYEONGBU.map(|road| Beside::of(c, centre("gyeongbu", road))))).0;
     roads[road].at(d).map_or(table, |x| mix(table, x, smoothstep(0., 100., roads[road].room(d))))
 }
 /// 수원의 두 저상 승강장에 붙은 선로 4~7번. 이 열차에서 본 좌우 거리다. 가운데 둘이 본선의 하행과 상행이고,
@@ -1885,18 +1903,50 @@ fn hall(c: &Course, d: f64) -> Option<[f64; 3]> {
     };
     c.memo.peek(|| Halls(c.stations.iter().map(make).collect())).0[c.nearest(d).index]
 }
-/// 네 선로 역의 둘레에서 선로마다 `[배치의 자리, 제 중심선의 자리]`. 배치는 `hall`과 `open`이 정하는 값이고, 땅에 놓을
-/// 때 이 표로 중심선에 옮긴다(warp.rs). 그래서 승강장 앞뒤에서 급행만 S자로 비키지 않고 두 쪽이 지도처럼 벌어진다.
-pub fn own_places(c: &Course, d: f64) -> Option<[[f64; 2]; 4]> {
+/// 네 선로 역의 둘레와 용산~구로의 구내에서 선로마다 `[배치의 자리, 제 중심선의 자리]`. 배치는 역 모형과 구내 모형이 정하는
+/// 값이고, 땅에 놓을 때 이 표로 중심선에 옮긴다(warp.rs). 그래서 승강장 앞뒤에서 급행만 S자로 비키지 않고 두 쪽이
+/// 지도처럼 벌어진다.
+pub fn own_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
+    if !reference(c) {
+        return None;
+    }
+    if c.line.code == "K1" {
+        return yard_places(c, d);
+    }
     /// 배치와 이보다 멀면 다른 선로를 가리키는 것이다.
     const FAR: f64 = 3.5;
-    if c.line.code != "K1S" || !reference(c) || open(c, d) == 1. || !joined(c, d) || hall(c, d).is_none() {
+    if c.line.code != "K1S" || open(c, d) == 1. || !joined(c, d) || hall(c, d).is_none() {
         return None;
     }
     let own = four(c, d)?;
     let laid = [siding_at(c, d), far_siding_at(c, d), gap_at(c, d)];
-    let roads = std::array::from_fn(|i| if i == 0 { [0.; 2] } else { [laid[i - 1], own[i - 1]] });
+    let roads: Vec<_> = std::iter::once([0.; 2]).chain(laid.into_iter().zip(own).map(|(a, b)| [a, b])).collect();
     roads.iter().all(|[a, b]| js::abs(a - b) < FAR).then_some(roads)
+}
+/// 남영에서 구로 구내의 끝까지. 급행과 본선, 완행의 상행이다.
+fn yard_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
+    const EASE: f64 = 100.;
+    /// 구내 모형이 지도에서 가장 멀리 벗어난 곳은 노량진 남쪽의 8 m다.
+    const FAR: f64 = 12.;
+    let namyeong = c.stations.iter().find(|s| s.stop.code == "134")?.d;
+    let w = smoothstep(0., EASE, js::min(d - namyeong, yard_end(c) - d));
+    if w == 0. {
+        return None;
+    }
+    let ([a, b], [e, f]) = (fast(c, d), main_line(c, d));
+    // 높이가 다른 본선은 완행 밑을 비스듬히 지나므로 함께 옮기지 않는다. 그 자리는 `beside`가 맞춘다.
+    let mains = if dives(c, d) { [None; 2] } else { [Some((MAIN[0], e)), Some((MAIN[1], f))] };
+    // 구로 앞에서 경인선 완행이 서쪽으로 갈라진다. 경부2선은 신창 방면의 두 선로다.
+    let [down, up] = south(c, d);
+    let laid = [(LOCAL_DOWN, down), (LOCAL_UP, up), (FAST[0], a), (FAST[1], b)].into_iter().chain(mains.into_iter().flatten());
+    let laid = laid.filter(|(road, x)| *road != LOCAL_DOWN || *x != 0.);
+    let own = laid.map(|(road, x)| [x, mix(x, on_centre(c, d, road, x), w)]).filter(|[a, b]| js::abs(a - b) < FAR);
+    Some(std::iter::once([0.; 2]).chain(own).collect())
+}
+/// 경부 본선이 완행과 다른 높이로 지나는 노량진~신길.
+fn dives(c: &Course, d: f64) -> bool {
+    let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).map(|s| s.d);
+    at("136").zip(at("138")).is_some_and(|(from, to)| d > from + 460. && d < to)
 }
 /// 역의 배치는 승강장의 것이므로 곧게 두고, 승강장을 벗어나면서 OSM의 간격으로 옮겨 간다.
 /// 0이면 역의 배치, 1이면 OSM이다.

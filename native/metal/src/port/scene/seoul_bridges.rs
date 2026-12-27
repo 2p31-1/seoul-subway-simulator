@@ -55,7 +55,7 @@ fn approaches(code: &str) -> Option<&'static [[f64; 5]]> {
 fn deck_anchor(c: &Course, d: f64, side: f64, edge: f64) -> Anchor {
     let p = c.frame(d);
     let offset = c.layout_sign(d) * edge / 2. + c.dir * side * (edge / 2. + 2.93 + if c.line.code == "K2" { 2.4 } else { 5.9 });
-    Anchor { x: p.x - p.dz * offset, z: p.z + p.dx * offset, y: p.y + DECK_TOP }
+    Anchor { x: p.x - p.dz * p.onto(offset), z: p.z + p.dx * p.onto(offset), y: p.y + DECK_TOP }
 }
 pub fn metro_deck_level(_c: &Course, row: &Road, x: f64, z: f64) -> Option<f64> {
     match row.kind {

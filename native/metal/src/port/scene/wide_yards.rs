@@ -343,7 +343,7 @@ fn locate(c: &Course, x: f64, z: f64) -> Option<Spot<'_>> {
         d += (x - p.x) * p.dx + (z - p.z) * p.dz;
         p = c.frame(d);
     }
-    let across = (z - p.z) * p.dx - (x - p.x) * p.dz;
+    let across = p.flat((z - p.z) * p.dx - (x - p.x) * p.dz);
     Some(Spot { st, plan: plan_of(c, st), four: four_of(c, st), d, t: (d - st.d) * c.dir, p, x: across })
 }
 /// A mapped side track between the Line 1 roads, and whether it is one of the
@@ -442,7 +442,7 @@ pub fn on_cheonan_island(c: &Course, x: f64, z: f64) -> bool {
     if t < CHEONAN_LOW[0] - ROOM || t > CHEONAN_LOW[1] + ROOM {
         return false;
     }
-    let across = (z - p.z) * p.dx - (x - p.x) * p.dz;
+    let across = p.flat((z - p.z) * p.dx - (x - p.x) * p.dz);
     [1, 3].into_iter().any(|n| {
         let (a, b) = (beside_road(c, st, d, n), beside_road(c, st, d, n + 1));
         across > js::min(a, b) + RIM - ROOM && across < js::max(a, b) - RIM + ROOM
@@ -628,7 +628,7 @@ mod low_tests {
             let Some(st) = c.stations.iter().find(|st| st.stop.code == "P169" && !st.absent) else { continue };
             let point = |d: f64, x: f64| {
                 let p = c.frame(d);
-                [p.x - p.dz * x, p.z + p.dx * x]
+                [p.x - p.dz * p.onto(x), p.z + p.dx * p.onto(x)]
             };
             for t in [-133., -63., 57., 137., 237.] {
                 let d = st.d + c.dir * t;

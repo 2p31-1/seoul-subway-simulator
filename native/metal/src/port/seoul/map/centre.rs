@@ -266,6 +266,42 @@ mod tests {
         assert!(seen >= 15, "{seen}");
         assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
     }
+    /// 용산~구로의 구내에서도 여섯 선로가 제 중심선에 있다. 구내의 두 끝 100 m는 옆 모형에서 옮겨 오는 자리다.
+    #[test]
+    fn the_roads_of_the_yards_keep_to_their_own_lines() {
+        use super::super::l1::{fast, main_line, south};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [c, _] = db.trunk("K1");
+        let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+        let (from, to) = (at("134") + 100., at("141") + 45.);
+        let mut bad = vec![];
+        for (name, lateral) in [
+            ("main2-down", (|c, d| south(c, d)[0]) as fn(&Course, f64) -> f64),
+            ("main2-up", |c, d| south(c, d)[1]),
+            ("main3-down", |c, d| fast(c, d)[0]),
+            ("main3-up", |c, d| fast(c, d)[1]),
+            ("main1-down", |c, d| main_line(c, d)[0]),
+            ("main1-up", |c, d| main_line(c, d)[1]),
+        ] {
+            let road = centre("gyeongbu", name);
+            let (mut count, mut last) = (0, f64::NEG_INFINITY);
+            for d in js::through(from, to, 5.) {
+                let p = c.place(d, lateral(&c, d) * c.layout_sign(d), 0.);
+                // 급행 선로는 용산의 승강장에서 끝난다.
+                let Some((_, off)) = across(road, road.nearest([p.x, p.z]), [p.x, p.z], [p.dx, p.dz]) else { continue };
+                count += 1;
+                if js::abs(off) > 0.3 {
+                    if d - last > 5.5 {
+                        let st = c.nearest(d);
+                        bad.push(format!("{name} {} {:+.0} m부터 {off:+.2} m", st.stop.name, d - st.d));
+                    }
+                    last = d;
+                }
+            }
+            assert!(count > 1000, "{name}: {count}");
+        }
+        assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
+    }
     /// 상행 열차가 달리는 자리도 같은 중심선이고, 거기서 본 이웃 선로도 같은 자리다.
     #[test]
     fn both_ways_see_the_same_lines() {

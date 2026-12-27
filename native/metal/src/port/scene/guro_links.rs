@@ -64,7 +64,7 @@ impl Yard<'_> {
         if t <= 145. {
             let p = self.c.frame(d);
             let x = guro_layout(self.c, d).expect("the approach to Guro").positions[if id == 11 { 8 } else { id }];
-            return v3(p.x - p.dz * x, p.y, p.z + p.dx * x);
+            return v3(p.x - p.dz * p.onto(x), p.y, p.z + p.dx * p.onto(x));
         }
         self.plan.at(id, t)
     }
