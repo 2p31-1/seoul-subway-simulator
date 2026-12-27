@@ -1,6 +1,6 @@
 //! 가까운 자갈의 돌. 침목 한 칸에 드는 돌무더기를 모형으로 만들어 칸마다 놓는다. 침목 사이와 어깨를 나누어,
 //! 분기기나 승강장 옆에서는 어깨만 뺀다. 돌의 크기는 `ballast.rs`의 22.4~63 mm를 따르고, 꼴과 섞인 색의 몫은 추정이다.
-use super::{TIE_PITCH, heap_height, surface_height};
+use super::{Form, TIE_PITCH, heap_height, surface_height};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Surfaces, mat};
@@ -27,6 +27,8 @@ pub(super) struct Heaps {
     pub shoulder: Arc<Geometry>,
     /// 옆 선로까지 이어진 자갈.
     pub joined: Arc<Geometry>,
+    /// 둔덕이 없는 굴의 어깨.
+    pub flat: Arc<Geometry>,
 }
 /// 가까이에서 돌아가며 쓰는 꼴의 수.
 pub(super) const KINDS: usize = 3;
@@ -45,8 +47,9 @@ impl Heaps {
         let heap = |x: [f64; 2], z: f64, height: &dyn Fn(f64) -> f64| Arc::new(stones(&rolls, pitch, fine, x, z, height));
         Self {
             crib: heap([-1.2, 1.2], CRIB, &|x| surface_height(js::abs(x))),
-            shoulder: heap([1.21, 2.06], half, &|x| heap_height(x, 1., false)),
-            joined: heap([1.21, 2.3], half, &|x| heap_height(x, 1., true)),
+            shoulder: heap([1.21, 2.06], half, &|x| heap_height(x, 1., Form::Mound)),
+            joined: heap([1.21, 2.3], half, &|x| heap_height(x, 1., Form::Joined)),
+            flat: heap([1.21, 2.06], half, &|x| heap_height(x, 1., Form::Flat)),
         }
     }
 }
@@ -139,7 +142,7 @@ mod tests {
     #[test]
     fn stones_stay_below_the_rails_and_between_the_sleepers() {
         for (i, heaps) in NEAR.iter().chain(std::iter::once(&*AWAY)).enumerate() {
-            for (name, shape) in [("crib", &heaps.crib), ("shoulder", &heaps.shoulder), ("joined", &heaps.joined)] {
+            for (name, shape) in [("crib", &heaps.crib), ("shoulder", &heaps.shoulder), ("joined", &heaps.joined), ("flat", &heaps.flat)] {
                 assert!(!shape.vertices.is_empty(), "{i} {name}");
                 for v in &shape.vertices {
                     let [x, y, z] = v.position.map(f64::from);

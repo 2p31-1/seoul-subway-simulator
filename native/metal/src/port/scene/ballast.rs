@@ -361,30 +361,41 @@ const BED_PROFILE: [ProfilePoint; 23] = [
     P3(0.59, -0.204, 0.77), P3(0.75, -0.218, 0.54), P3(0.89, -0.202, 0.78), P3(1.08, -0.189, 0.94), P3(1.24, -0.182, 1.04),
     P3(1.38, -0.202, 1.10), P3(1.54, -0.262, 1.08), P3(1.70, -0.335, 0.96), P3(1.93, -0.405, 0.72), P3(2.04, -0.414, 0.50),
 ];
-/// 침목 끝 바깥의 둔덕과 비탈: 레일 가운데에서의 거리, 높이, 옆 선로까지 이어진 자갈의 높이.
+/// 침목 끝 바깥의 꼴. `HEAP_PROFILE`의 몇째 값을 쓰는지이기도 하다.
+#[derive(Clone, Copy, PartialEq)]
+enum Form {
+    Mound = 1,
+    /// 옆 선로까지 이어진 자갈.
+    Joined = 2,
+    /// 둔덕이 없는 굴의 어깨.
+    Flat = 3,
+}
+/// 침목 끝 바깥의 둔덕과 비탈: 레일 가운데에서의 거리와 `Form`마다의 높이.
 ///
 /// 국가철도공단 KR C-14030(2025-12-29) 4.2.2와 해설 1의 그림 1~3, 시속 200 km 이하의 장대레일: 침목 끝에서 0.30 m에
 /// 어깨 윗면보다 0.10 m 높은 마루를 두고, 어깨는 0.45 m 이상, 바깥 비탈은 1:1.6이다. 어깨 윗면을 침목 끝 윗면에서
 /// 2 cm 아래(-0.200 m)로 본 것과 이어진 자갈의 높이는 추정이다.
-const HEAP_PROFILE: [[f64; 3]; 7] = [
-    [1.24, -0.182, -0.182],
-    [1.38, -0.136, -0.150],
-    [1.54, -0.100, -0.136],
-    [1.70, -0.200, -0.133],
-    [1.93, -0.344, -0.136],
-    [2.04, -0.414, -0.140],
-    [JOINED, -0.414, -0.172],
+/// 굴에는 둔덕을 두지 않는다(같은 해설의 그림 10). 합정~홍대입구(2019-11)와 잠실~잠실새내(2019-09)의 사진에서도
+/// 어깨가 솟은 데 없이 낮게 이어진다. 실제로는 벽의 턱까지 차지만 여기서는 야외와 같은 자리에서 끝낸다.
+const HEAP_PROFILE: [[f64; 4]; 7] = [
+    [1.24, -0.182, -0.182, -0.182],
+    [1.38, -0.136, -0.150, -0.192],
+    [1.54, -0.100, -0.136, -0.198],
+    [1.70, -0.200, -0.133, -0.200],
+    [1.93, -0.344, -0.136, -0.344],
+    [2.04, -0.414, -0.140, -0.414],
+    [JOINED, -0.414, -0.172, -0.414],
 ];
 /// 옆 선로까지 이어진 자갈이 닿는 거리. 두 선로의 것이 가운데에서 엇갈려 겹친다.
 const JOINED: f64 = 2.56;
 /// 둔덕이 `share`만큼 선 곳의 높이.
-fn heap_height(x: f64, share: f64, joined: bool) -> f64 {
+fn heap_height(x: f64, share: f64, form: Form) -> f64 {
     let x = x.abs();
     let low = surface_height(x);
     if x <= HEAP_PROFILE[0][0] {
         return low;
     }
-    let k = 1 + joined as usize;
+    let k = form as usize;
     let i = HEAP_PROFILE.iter().position(|p| p[0] >= x).unwrap_or(HEAP_PROFILE.len() - 1);
     let (p, q) = (HEAP_PROFILE[i - 1], HEAP_PROFILE[i]);
     let t = js::min(1., (x - p[0]) / (q[0] - p[0]));
@@ -397,7 +408,9 @@ struct Shoulder {
     step: f64,
     /// 둔덕이 선 몫.
     share: Vec<f64>,
-    joined: bool,
+    form: Form,
+    /// 이어지지 않을 때의 꼴.
+    alone: Form,
 }
 impl Shoulder {
     /// 옆 선로의 침목이 어깨에 드는 거리와, 둔덕이 다 서는 거리.
@@ -424,13 +437,15 @@ impl Shoulder {
                 out
             })
             .collect();
+        let alone = if c.tunnel((a + z) / 2.) { Form::Flat } else { Form::Mound };
         // 맞은편 선로가 다른 높이로 지나면 메우지 않는다.
         let level = [a, z].iter().all(|d| c.beside(*d).abs() < 0.05);
         [0, 1].map(|side| Self {
             a,
             step,
             share: gaps.iter().map(|g| smoothstep(g[side], Self::CLOSE[0], Self::CLOSE[1])).collect(),
-            joined: level && gaps.iter().all(|g| g[side] > Self::CLOSE[1] && g[side] < Self::PAIR),
+            form: if level && gaps.iter().all(|g| g[side] > Self::CLOSE[1] && g[side] < Self::PAIR) { Form::Joined } else { alone },
+            alone,
         })
     }
     fn at(&self, d: f64) -> f64 {
@@ -637,7 +652,11 @@ impl Road {
     fn finish(self, b: &Batch) -> Model {
         let Self { mut layer, player, cribs, sides, shoulders, clips, seats, spheres, .. } = self;
         heap_stone(&b.kit);
-        let shape = |heaps: &'static heap::Heaps, side: usize| if shoulders[side].joined { &heaps.joined } else { &heaps.shoulder };
+        let shape = |heaps: &'static heap::Heaps, side: usize| match shoulders[side].form {
+            Form::Mound => &heaps.shoulder,
+            Form::Joined => &heaps.joined,
+            Form::Flat => &heaps.flat,
+        };
         let place = |center: Vector3, list: &[(Heap, f64)], side: Option<f64>| -> Vec<Instance> {
             list.iter().map(|(h, x)| h.placed(center, *x, side.unwrap_or(if h.flip { -1. } else { 1. }))).collect()
         };
@@ -690,7 +709,7 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
     let tone = *line_tone(&b.course).lerp(Color::of(0xc3bfb8), pale);
     let mut shoulders = Shoulder::both(b, a, z, axis);
     if reach.is_some() {
-        shoulders.iter_mut().for_each(|s| s.joined = false);
+        shoulders.iter_mut().for_each(|s| s.form = s.alone);
     }
     let profile = BED_PROFILE.map(|[x, y, k]| [x, y, k * (1. + pale * (0.08 + 0.30 * smoothstep(x.abs(), 0.87, 1.31)))]);
     let profile = reach.map_or(profile, |[left, right]| {
@@ -701,11 +720,11 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
     });
     // 이어진 쪽은 옆 선로의 자갈과 엇갈리는 데까지 편다.
     let mut profile = profile.to_vec();
-    if shoulders[0].joined {
+    if shoulders[0].form == Form::Joined {
         profile.insert(0, P3(-JOINED, -0.414, 1.));
         profile[1][2] = 1.05;
     }
-    if shoulders[1].joined {
+    if shoulders[1].form == Form::Joined {
         profile.last_mut().unwrap()[2] = 1.05;
         profile.push(P3(JOINED, -0.414, 1.));
     }
@@ -715,8 +734,8 @@ fn bed_surface(b: &Batch, a: f64, z: f64, axis: Axis, dim: f64, reach: Option<[f
         }
         let side = &shoulders[(x > 0.) as usize];
         // 흙과 만나는 가장자리는 들쭉날쭉하다.
-        let edge = if side.joined { 0. } else { smoothstep(x.abs(), 1.65, 2.) * 0.03 * (js::sin(d * 1.9 + x) + js::sin(d * 0.73 + 2. * x)) };
-        heap_height(x, side.at(d), side.joined) + edge
+        let edge = if side.form == Form::Joined { 0. } else { smoothstep(x.abs(), 1.65, 2.) * 0.03 * (js::sin(d * 1.9 + x) + js::sin(d * 0.73 + 2. * x)) };
+        heap_height(x, side.at(d), side.form) + edge
     };
     // 역에 선 열차의 밑은 가운데가 기름에 젖어 어둡다.
     let oiled = [a, z].iter().any(|d| stopped(&b.course, *d) > 0.);
