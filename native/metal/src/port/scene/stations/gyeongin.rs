@@ -170,23 +170,51 @@ const LEAN_EDGE: f64 = 5.5;
 // one row of posts near the doors. Only its two outer platforms have them.
 const DAEBANG_WALL: f64 = 4.62;
 const DAEBANG_POST: f64 = 1.65;
-fn lean(b: &Batch, [a, z]: Span, x: f64, w: f64, s: f64, look: &Look) {
+// Nokcheon (#26746, #37156, #37157): green steel on one row of posts in the middle of the
+// platform, open over the tracks. Heights estimated.
+const NOKCHEON_WALL: f64 = 4.35;
+/// Height at the wall and the rise to the edge.
+fn lean_levels(code: &str) -> [f64; 2] {
+    match code {
+        "137" => [DAEBANG_WALL, 0.8],
+        "117" => [NOKCHEON_WALL, 1.2],
+        _ => [LEAN_WALL, LEAN_EDGE - LEAN_WALL],
+    }
+}
+/// `holes` are left open for the heads of people on the stairs in the middle.
+fn lean(b: &Batch, [a, z]: Span, x: f64, w: f64, s: f64, look: &Look, holes: &[Span]) {
     let wall = x + s * (w / 2. + 0.02);
     let edge = x - s * (w / 2. + 0.42);
     let run = w + 0.44;
     let daebang = b.course.nearest((a + z) / 2.).stop.code == "137";
-    let (low, rise) = if daebang { (DAEBANG_WALL, 0.8) } else { (LEAN_WALL, LEAN_EDGE - LEAN_WALL) };
+    let nokcheon = b.course.nearest((a + z) / 2.).stop.code == "117";
+    let [low, rise] = lean_levels(&b.course.nearest((a + z) / 2.).stop.code);
     let y = |u: f64| low + rise * js::abs(u - wall) / run;
     let beams = if daebang {
         [(x - s * (w / 2. - DAEBANG_POST), 0.34), (x - s * 0.4 + s * 1.6, 0.12), (x - s * 1.9 + s * 1.7, 0.12)]
+    } else if nokcheon {
+        // Clear of the opening over the stairs.
+        [(x + s * (BESIDE + 0.1), 0.2), (x - s * (BESIDE + 0.1), 0.2), (wall - s * 0.3, 0.12)]
     } else {
         [(wall - s * 0.95, 0.34), (x - s * 0.4, 0.12), (x - s * 1.9, 0.12)]
     };
     let steel = look.beam.unwrap_or(0x706b73);
     let ends = if s < 0. { [wall, edge] } else { [edge, wall] };
     let sweep = |key: Mat, points: &[ProfilePoint], color: u32| b.sweep(key, a, z, points, color, 1., 6.);
-    b.sweep(ROOF_DECK, a, z, &ends.map(|u| P3(u, y(u) + 0.05, 2.2)), look.ceiling.unwrap_or(0x5d5a60), 0.8, 6.);
-    sweep(open_concrete::roof(b), &ends.map(|u| P(u, y(u) + 0.14)), 0x8b9094);
+    let sheets = |p: f64, q: f64, ends: [f64; 2]| {
+        b.sweep(ROOF_DECK, p, q, &ends.map(|u| P3(u, y(u) + 0.05, 2.2)), look.ceiling.unwrap_or(0x5d5a60), 0.8, 6.);
+        b.sweep(open_concrete::roof(b), p, q, &ends.map(|u| P(u, y(u) + 0.14)), 0x8b9094, 1., 6.);
+    };
+    for [p, q] in clear([a, z], holes) {
+        sheets(p, q, ends);
+    }
+    for &[p, q] in holes {
+        let (p, q) = (js::max(a, p), js::min(z, q));
+        if q - p > 0.1 {
+            sheets(p, q, [ends[0], x - BESIDE]);
+            sheets(p, q, [x + BESIDE, ends[1]]);
+        }
+    }
     for (u, h) in beams {
         sweep(Mat::PAINT, &[P(u - 0.06, y(u) + 0.03), P(u - 0.06, y(u) - h), P(u + 0.06, y(u) - h), P(u + 0.06, y(u) + 0.03)], steel);
     }
@@ -214,7 +242,20 @@ fn lean(b: &Batch, [a, z]: Span, x: f64, w: f64, s: f64, look: &Look) {
         } else {
             a + i * (z - a) / n
         };
-        b.rod(Mat::PAINT, b.coord(d, wall, y(wall) - 0.14), b.coord(d, edge, y(edge) - 0.14), 0.05, steel, 0.28);
+        let rafter = |u: f64, v: f64| b.rod(Mat::PAINT, b.coord(d, u, y(u) - 0.14), b.coord(d, v, y(v) - 0.14), 0.05, steel, 0.28);
+        if holes.iter().any(|&[p, q]| d > p && d < q) {
+            rafter(wall, x + s * BESIDE);
+            rafter(x - s * BESIDE, edge);
+        } else {
+            rafter(wall, edge);
+        }
+        // Every second frame goes on over the tracks and meets the one of the other platform
+        // in a ridge (#26746, #5283). The distance between them is estimated.
+        if nokcheon && i % 2. == 1. {
+            let middle = gap_at(&b.course, d) / 2.;
+            let ridge = y(edge) + 0.2 * js::abs(middle - edge);
+            b.rod(Mat::PAINT, b.coord(d, edge, y(edge) - 0.14), b.coord(d, middle, ridge - 0.14), 0.05, steel, 0.24);
+        }
     }
     let tube = x - s * 0.9;
     let level = y(tube) - 0.36;
@@ -1052,7 +1093,7 @@ fn splayed(b: &Batch, d: f64, x: f64, f: f64, roof: f64, look: &Look) {
 #[allow(clippy::too_many_arguments)]
 fn edge(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f64, f: f64, look: &Look, form: &Form) {
     let roof = if form.roof == Roof::Lean {
-        LEAN_WALL
+        lean_levels(&st.stop.code)[0]
     } else if st.stop.code == "137" {
         DAEBANG_WALL
     } else if form.covers() {
@@ -2178,7 +2219,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let bridge = hall.is_none() && !under;
     let single = matches!(shape.roof, Roof::Wing | Roof::Gull);
     // The ridge of the dished sheets at Yeoncheon hangs as low as a single row.
-    let long = single || shape.roof == Roof::Dish;
+    let long = single || shape.roof == Roof::Dish || !WEB_LOOK && id == "117";
     let opening = FLIGHT * if long { OPEN } else { 0.72 };
     let mut holes: Vec<Span> = flights.iter().map(|&(d, s)| span(d, d - s * opening)).collect();
     if bridge {
@@ -2254,7 +2295,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         paving_pattern(b, &st.stop.code, left, right, a, z, f, st.d);
         if leaning {
             for &span in &roofs {
-                lean(b, span, x, w, outer, &look);
+                lean(b, span, x, w, outer, &look, if id == "117" { &holes[..] } else { &[] });
             }
         } else if !whole {
             for &span in &roofs {
@@ -2270,7 +2311,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 if whole {
                     shed::levels(id)[0]
                 } else if leaning {
-                    LEAN_WALL - 0.3
+                    if id == "117" { NOKCHEON_WALL - 0.3 } else { LEAN_WALL - 0.3 }
                 } else {
                     section.height(u - x) - 0.1
                 }
@@ -2380,6 +2421,16 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                         post(b, d, u, f, DAEBANG_WALL + 0.25, &look, labels, flat, false);
                         if !stair {
                             posts.add(Column { d, x: u, r: 0.2, floor: f });
+                        }
+                    } else if id == "117" {
+                        // The row stays in the middle, a pair of posts beside the stairs.
+                        for o in if stair { &[-1.52, 1.52][..] } else { &[0.] } {
+                            let [low, rise] = lean_levels(id);
+                            let top = low + rise * (w / 2. - outer * o) / w - 0.25;
+                            post(b, d, x + o, f, top, &look, labels, flat, false);
+                        }
+                        if !stair {
+                            posts.add(Column { d, x, r: 0.2, floor: f });
                         }
                     } else {
                         let u = x + outer * (w / 2. - 0.93);

@@ -235,7 +235,7 @@ static FORMS: [(&str, Form); 82] = [
     ("114", form(Roof::Shed, 1)),
     ("115", form(Roof::Shed, 1)),
     ("116", Form { hall: Some(Hall { round: true, ..hall([6., 98., -17.8, 54.2], 42., [0xd9d8d3, 0x9a9c9b, 0xb5b6b3, 0x4f6873, 0xe4e2dc]) }), ..form(Roof::Wing, 1) }),
-    ("117", Form { hall: Some(hall([91., 145.1, -11.5, 11.5], 12.4, [0xd5cbb8, 0x9c7a62, 0x9fae9b, 0x4b625f, 0xd9d5c8])), ..form(Roof::Gull, 1) }),
+    ("117", Form { hall: Some(hall([91., 145.1, -11.5, 11.5], 12.4, [0xd5cbb8, 0x9c7a62, 0x9fae9b, 0x4b625f, 0xd9d5c8])), ..form(if WEB_LOOK { Roof::Gull } else { Roof::Lean }, 1) }),
     ("118", Form { hall: Some(Hall { porch: Some(0x5f9f98), ..hall([91.5, 143.2, -17.5, 11.5], 12.6, [0xd3d2ca, 0x5f8f7b, 0xaab4ae, 0x4b636a, 0xd9d7cd]) }), ..form(Roof::Wing, 1) }),
     ("119", form(Roof::Wing, 1)),
     ("120", form(Roof::Arch, 2)),
