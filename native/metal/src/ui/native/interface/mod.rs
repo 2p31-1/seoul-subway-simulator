@@ -511,8 +511,15 @@ impl Interface {
         }
         self.behind = None;
         self.leave();
+        self.forget();
+    }
+    /// The scene needs the memory which the pictures of the start screen take.
+    fn forget(&mut self) {
+        self.map.rest();
+        self.art = HashMap::new();
     }
     pub fn trip(&mut self) {
+        self.forget();
         (self.screen, self.waiting) = (Screen::Trip, false);
         let untouched = self.ring.is_none() && self.from.is_none();
         self.leave();

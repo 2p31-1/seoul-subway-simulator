@@ -66,6 +66,9 @@ fn ground_from_the_other_thread() {
         assert_eq!(hurried.image(&catalog).unwrap().1, version, "{step}: 계속 다시 그림");
         assert!(version > last);
         last = version;
+        // A trip lies between.
+        patient.rest();
+        assert!(pixels(&patient.image(&catalog).unwrap().0) == wanted, "{step}: 놓았다 다시 그린 그림이 다름");
     }
 }
 /// The edge of the ground never comes into sight, however far a drag goes.
