@@ -52,9 +52,6 @@ pub const RIG: Rig = Rig { spec: &SPEC, cab: Some(&CAB), rooms: &ROOMS };
 pub(super) fn far(kit: &Surfaces) -> Model {
     distant(kit, &LOOK)
 }
-pub(super) fn make(kit: &Surfaces) -> Detail {
-    assemble(kit, &LOOK)
-}
 
 #[cfg(test)]
 mod tests {

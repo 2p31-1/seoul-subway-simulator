@@ -2000,9 +2000,6 @@ fn hinge(model: &mut Model, car: &mut Car, parent: usize, part: Part, home: Matr
     car.joints.push(joint);
     joint.node
 }
-pub(super) fn make(kit: &Surfaces) -> Detail {
-    assemble(kit, &LOOK)
-}
 pub(super) fn make_with_controls(kit: &Surfaces, look: &Look) -> (Detail, Vec<super::Control>) {
     furnish(kit, look);
     with_controls(look)

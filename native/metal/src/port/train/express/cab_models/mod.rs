@@ -1,4 +1,4 @@
-//! 운전실 부품까지 조립하는 편성 생성기. 기존 편성 생성 위치에서 하나만 호출한다.
+//! 간선 열차 일곱 차종의 운전대에 붙는 부품. `express::make_with_controls`가 편성마다 한 번 붙인다.
 //! 기존 시점과 계기 표시면은 부모 모듈의 rig(kind).cab에 있다.
 mod cheongchun;
 mod eum;
@@ -8,7 +8,7 @@ mod series8200;
 
 use super::{Control, Detail};
 use crate::geom::Matrix4;
-use crate::material::{Mat, Surfaces};
+use crate::material::Mat;
 use crate::model::{Draw, Shape};
 use crate::train::geometry::{CoachMesh, Finish, SIDES, V};
 use crate::train::intercity::IntercityKind;
@@ -45,10 +45,9 @@ fn mount(train: &Detail, controls: &[Control], car: usize, keys: [&str; 2]) -> O
     (body == other && brake != throttle && material == paint).then_some(Mount { car, nodes: [body, brake, throttle], material })
 }
 
-/// 외피, 유리, 계기, 의자와 조작부가 있는 편성에 근거리 부품을 붙인다.
-/// 양끝의 제동·역행 손잡이는 반환한 기존 제어 목록으로 함께 움직인다.
-/// 대상 밖의 편성 또는 기존 마디 구성이 맞지 않으면 None을 반환한다.
-pub fn make_with_controls(kit: &Surfaces, kind: IntercityKind) -> Option<(Detail, Vec<Control>)> {
+/// 가까운 편성에 운전대의 고정부와 손잡이 이음을 붙인다. 양끝의 제동·역행 손잡이는
+/// `controls`의 마디를 따라 움직인다. 대상 밖의 편성이거나 마디 구성이 다르면 그대로 두고 false.
+pub(super) fn fit(kind: IntercityKind, train: &mut Detail, controls: &[Control]) -> bool {
     use IntercityKind::*;
     let draw: fn(&CoachMesh, IntercityKind, Part) = match kind {
         Ktx => ktx::draw,
@@ -56,20 +55,19 @@ pub fn make_with_controls(kit: &Surfaces, kind: IntercityKind) -> Option<(Detail
         Eum | Cheongryong => eum::draw,
         Cheongchun => cheongchun::draw,
         Mugunghwa => series8200::draw,
-        _ => return None,
+        _ => return false,
     };
-
-    let (mut train, controls) = super::make_with_controls(kit, kind)?;
-    let front = mount(&train, &controls, 0, ["brake", "throttle"])?;
-    let rear = if kind == Mugunghwa {
+    let last = train.cars.len().saturating_sub(1);
+    let single = kind == Mugunghwa;
+    let (end, keys) = if single { (0, ["rear_brake", "rear_throttle"]) } else { (last, ["brake", "throttle"]) };
+    let (Some(front), Some(mut rear)) = (mount(train, controls, 0, ["brake", "throttle"]), mount(train, controls, end, keys)) else {
+        return false;
+    };
+    if single {
         // 8200은 같은 기관차 안에 두 운전실이 있다. 뒤 손잡이는 이미 home에서
         // 돌아가므로 고정부에만 반 바퀴를 준다. 다른 차종은 부모가 돌아가 있다.
-        let mut rear = mount(&train, &controls, 0, ["rear_brake", "rear_throttle"])?;
         rear.nodes[0] = train.model.node(rear.nodes[0], *Matrix4::new().make_rotation_y(std::f64::consts::PI));
-        rear
-    } else {
-        mount(&train, &controls, train.cars.len().checked_sub(1)?, ["brake", "throttle"])?
-    };
+    }
 
     // 고유 메시 세 벌만 만들고 기존 차종별 셰이더와 두 끝의 서로 다른 도장을 쓴다.
     for (i, part) in [Part::Fixed, Part::Brake, Part::Throttle].into_iter().enumerate() {
@@ -91,13 +89,14 @@ pub fn make_with_controls(kit: &Surfaces, kind: IntercityKind) -> Option<(Detail
             train.cars[end.car].near.push(train.model.push(panel));
         }
     }
-    Some((train, controls))
+    true
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::rig;
+    use super::super::{make_with_controls, rig};
     use super::*;
+    use crate::material::Surfaces;
     use crate::geom::{Vector3, v3};
     use crate::model::CoachGeometry;
     use std::collections::HashSet;

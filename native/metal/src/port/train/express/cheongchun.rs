@@ -1455,12 +1455,6 @@ pub(super) fn far(kit: &Surfaces) -> Model {
     super::furnish(kit);
     distant(RUNNING)
 }
-pub(super) fn make(kit: &Surfaces) -> Detail {
-    make_with_lights(kit, RUNNING)
-}
-pub(super) fn make_with_lights(kit: &Surfaces, lights: Lights) -> Detail {
-    make_with_controls(kit, lights).0
-}
 // 차 순서(0부터), 제어기 이름, 마디, 기준 자세, 기준 자세에 대한 변위.
 // 의자·핸들과 바늘은 0~1, 역전기와 토글은 -1~1로 정규화한 게임용 입력이다.
 pub(super) type Control = (usize, &'static str, usize, Matrix4, Motion);

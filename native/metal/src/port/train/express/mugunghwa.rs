@@ -525,13 +525,6 @@ fn cab_mechanisms(on: bool, mut attach: impl FnMut(&'static str, Matrix4, Motion
     pair(["seat", "rear_seat"], SEAT, Motion::Slide([0., 0., SEAT_SLIDE]), seat);
 }
 
-/// 맨 앞의 8200호대는 객차 전원을 공급할 수 있다. 기존 시각표의 7량에는 발전차를 더하지 않는다.
-pub(super) fn make(kit: &Surfaces) -> Detail {
-    make_with_lights(kit, RUNNING)
-}
-pub(super) fn make_with_lights(kit: &Surfaces, lights: Lights) -> Detail {
-    make_with_controls(kit, lights).0
-}
 pub(super) fn make_with_controls(kit: &Surfaces, lights: Lights) -> (Detail, Vec<CabControl>) {
     surfaces(kit);
     let mut controls = Vec::with_capacity(24);

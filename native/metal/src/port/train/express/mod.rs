@@ -1,5 +1,6 @@
 //! 가까이에서 보는 고속열차. 거리마다 세 단계이고, 먼 단계는 `intercity::make_intercity`의 모형이다.
 //! 겉의 도장과 이음선은 셰이더가 차의 좌표로 그린다(shaders/glsl/express*.glsl).
+mod cab_models;
 mod cheongchun;
 pub mod drive;
 mod cheongryong;
@@ -256,18 +257,11 @@ impl Car {
 /// 가까운 두 단계. 차 `i`의 마디는 `i + 1`이라 먼 모형과 같다. 처음에는 모두 숨어 있다.
 pub fn make_detail(kit: &Surfaces, kind: IntercityKind) -> Option<Detail> {
     furnish(kit);
-    Some(match kind {
-        IntercityKind::Ktx => ktx_set(),
-        IntercityKind::Mugunghwa => mugunghwa::make(kit),
-        IntercityKind::Itx => itx::make(kit),
-        IntercityKind::Sancheon => sancheon::make(kit),
-        IntercityKind::Srt => srt::make(kit),
-        IntercityKind::Cheongchun => cheongchun::make(kit),
-        IntercityKind::Maeum => maeum::make(kit),
-        IntercityKind::Eum => eum::make(kit),
-        IntercityKind::Cheongryong => cheongryong::make(kit),
-        _ => return None,
-    })
+    match kind {
+        IntercityKind::Itx => Some(itx::make(kit)),
+        IntercityKind::Maeum => Some(maeum::make(kit)),
+        _ => Some(make_with_controls(kit, kind)?.0),
+    }
 }
 
 /// 차의 순번(0부터), 조작부 이름, 마디, 기준 자세, 그 자세에 대한 변위.
@@ -283,31 +277,23 @@ pub type Control = (usize, &'static str, usize, Matrix4, rig::Motion);
 /// 좌우 한 쌍이면 기관사 기준으로 `wiper_left`가 -x다. 산천의 단일 와이퍼는
 /// 사진에서 왼쪽(+x)에 서 있는 한 벌을 `wiper_left`로 부른다.
 pub fn make_with_controls(kit: &Surfaces, kind: IntercityKind) -> Option<(Detail, Vec<Control>)> {
-    match kind {
-        IntercityKind::Ktx => Some(make_lit_with_controls(kit, Circuits::RUNNING)),
-        IntercityKind::Mugunghwa => {
-            furnish(kit);
-            Some(mugunghwa::make_with_controls(kit, mugunghwa::RUNNING))
-        }
-        IntercityKind::Cheongchun => {
-            furnish(kit);
-            Some(cheongchun::make_with_controls(kit, cheongchun::RUNNING))
-        }
-        IntercityKind::Sancheon | IntercityKind::Srt => {
-            furnish(kit);
-            let look = if kind == IntercityKind::Srt { &srt::LOOK } else { &sancheon::LOOK };
-            Some(sancheon::make_with_controls(kit, look))
-        }
-        IntercityKind::Eum => {
-            furnish(kit);
-            Some(eum::make_with_controls(kit))
-        }
-        IntercityKind::Cheongryong => {
-            furnish(kit);
-            Some(cheongryong::make_with_controls(kit))
-        }
-        _ => None,
+    use IntercityKind::*;
+    if !matches!(kind, Ktx | Mugunghwa | Cheongchun | Sancheon | Srt | Eum | Cheongryong) {
+        return None;
     }
+    furnish(kit);
+    let (mut set, controls) = match kind {
+        Mugunghwa => mugunghwa::make_with_controls(kit, mugunghwa::RUNNING),
+        Cheongchun => cheongchun::make_with_controls(kit, cheongchun::RUNNING),
+        Sancheon => sancheon::make_with_controls(kit, &sancheon::LOOK),
+        Srt => sancheon::make_with_controls(kit, &srt::LOOK),
+        Eum => eum::make_with_controls(kit),
+        Cheongryong => cheongryong::make_with_controls(kit),
+        _ => make_lit_with_controls(kit, Circuits::RUNNING),
+    };
+    let fitted = cab_models::fit(kind, &mut set, &controls);
+    debug_assert!(fitted, "{kind:?}의 운전대 부품을 붙이지 못함");
+    Some((set, controls))
 }
 
 /// 먼 단계까지 새로 만든 차종의 먼 모형. 나머지는 `intercity::make_intercity`가 만든다.
@@ -373,6 +359,7 @@ impl Circuits {
         Arc::new(shape)
     }
 }
+#[cfg(test)]
 fn ktx_set() -> Detail {
     ktx_lit(Circuits::RUNNING)
 }

@@ -2899,6 +2899,7 @@ fn pin(model: &mut Model, labels: Mat, list: &mut Vec<usize>, shapes: &Shapes, n
         list.push(model.push(draw));
     }
 }
+#[cfg(test)]
 pub(super) fn make(kit: &Surfaces) -> Detail {
     make_with_controls(kit).0
 }
