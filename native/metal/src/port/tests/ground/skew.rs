@@ -70,11 +70,11 @@ fn along(name: &str, c: &Arc<Course>, kit: &Arc<Surfaces>, want: impl Fn(f64) ->
         }
         let part = |from: f64, to: f64| Stretch::new(&track_section(c, kit, from, to).model, c, a, z);
         let built = part(a, z);
-        // 비스듬히 멀어지는 선로는 그 선로에 직각으로 잘려, 토막의 끝에서 몇 m 떨어져 끝난다. 이웃 토막까지 놓고 이어지는지 본다.
+        // 비스듬히 멀어지는 선로는 그 선로에 직각으로 잘려, 토막의 끝에서 몇 m 떨어져 끝난다. 앞뒤 두 토막까지 놓고 이어지는지 본다.
         // 비스듬한 레일이 있는 토막에서만 이웃을 짓는다.
         let mut found_here = jumps(&built, &[], [a, z]);
         if !found_here.is_empty() {
-            let around: Vec<Stretch> = [(a - SECTION, a), (z, c.length.min(z + SECTION))].into_iter().filter(|(u, v)| *u >= 0. && v - u > 1.).map(|(u, v)| part(u, v)).collect();
+            let around: Vec<Stretch> = [-2., -1., 1., 2.].map(|k| (a + k * SECTION, c.length.min(a + (k + 1.) * SECTION))).into_iter().filter(|(u, v)| *u >= 0. && v - u > 1.).map(|(u, v)| part(u, v)).collect();
             found_here = jumps(&built, &around, [a, z]);
         }
         for [u, v, l, r] in found_here {

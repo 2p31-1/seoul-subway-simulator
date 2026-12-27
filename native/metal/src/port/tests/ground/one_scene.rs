@@ -57,7 +57,13 @@ fn roads(c: &Course, built: &Stretch, d: f64) -> Vec<Road> {
     let rails = built.rails(d);
     let mut out: Vec<Road> = vec![];
     for (i, l) in rails.iter().enumerate() {
-        let Some(r) = rails[i + 1..].iter().find(|r| (r[0] - l[0] - gauge).abs() < 0.05 && (r[1] - l[1]).abs() < 0.34) else { continue };
+        // 부채꼴로 갈라지는 구내의 선로는 열차의 선로와 나란하지 않다. 1 m 앞이나 뒤의 같은 레일로 기울기를 잰다.
+        let lean = [1., -1.].into_iter().find_map(|e| {
+            let near = built.rails(d + e).into_iter().filter(|q| (q[1] - l[1]).abs() < 0.2).map(|q| q[0] - l[0]).filter(|x| x.abs() < 0.7);
+            near.min_by(|a, b| a.abs().total_cmp(&b.abs())).map(|x| x * e)
+        });
+        let lean = lean.unwrap_or(0.);
+        let Some(r) = rails[i + 1..].iter().find(|r| ((r[0] - l[0]) / 1f64.hypot(lean) - gauge).abs() < 0.05 && (r[1] - l[1]).abs() < 0.34) else { continue };
         let (x, y) = ((l[0] + r[0]) / 2., (l[1] + r[1]) / 2.);
         if x.abs() > NEAR + 5. {
             continue;
@@ -68,14 +74,9 @@ fn roads(c: &Course, built: &Stretch, d: f64) -> Vec<Road> {
             under.iter().any(|[a, b]| a[0] <= x && b[0] >= x && (a[1] + b[1]) / 2. > y + low && (a[1] + b[1]) / 2. < y + high)
         };
         let p = c.place(d, x * c.layout_sign(d), 0.);
-        // 부채꼴로 갈라지는 구내의 선로는 열차의 선로와 나란하지 않다. 그 레일의 방향으로 옆 거리를 잰다.
-        let along = [1., -1.].into_iter().find_map(|e| {
-            let next = built.rails(d + e).into_iter().map(|q| q[0] - l[0]).filter(|x| x.abs() < 0.5).min_by(|a, b| a.abs().total_cmp(&b.abs()))?;
-            let q = c.place(d + e, (x + next) * c.layout_sign(d + e), 0.);
-            let long = (q.x - p.x).hypot(q.z - p.z);
-            Some([(q.x - p.x) / long, (q.z - p.z) / long])
-        });
-        out.push(Road { at: [p.x, p.y + y, p.z], head: along.unwrap_or([p.dx, p.dz]), d, x, bed: spans(-1., -0.2), deck: spans(-3., -1.) });
+        let q = c.place(d + 1., (x + lean) * c.layout_sign(d), 0.);
+        let long = (q.x - p.x).hypot(q.z - p.z);
+        out.push(Road { at: [p.x, p.y + y, p.z], head: [(q.x - p.x) / long, (q.z - p.z) / long], d, x, bed: spans(-1., -0.2), deck: spans(-3., -1.) });
     }
     out
 }
@@ -83,17 +84,35 @@ impl Scene {
     fn new(name: &'static str, c: Arc<Course>, ground: Arc<dyn Land>, kit: &Arc<Surfaces>) -> Self {
         let reach = reach(&c);
         let mut out = Self { name, reach, ground, roads: vec![], cells: HashMap::new(), c };
+        let mut found: Vec<Road> = vec![];
         for i in (reach[0] / SECTION) as usize..=(reach[1] / SECTION) as usize {
             let (a, z) = (i as f64 * SECTION, out.c.length.min((i + 1) as f64 * SECTION));
             if z - a < STEP {
                 continue;
             }
-            let built = Stretch::new(&track_section(&out.c, kit, a, z).model, &out.c, a, z);
-            for k in 0..((z - a) / STEP) as usize {
-                let d = a + STEP / 2. + k as f64 * STEP;
-                if out.sees(d) {
-                    out.roads.extend(roads(&out.c, &built, d));
+            let model = track_section(&out.c, kit, a, z).model;
+            // 구로의 갈림은 선로마다 제 길이로 토막을 나누어, 같은 단면의 선로가 80 m까지 앞뒤의 토막에 들어 있다.
+            let near = out.c.stations.iter().any(|s| s.stop.code == "141" && (a - s.d).abs() < 1400.);
+            for shift in if near { vec![0., -1., 1., -2., 2.] } else { vec![0.] } {
+                let (from, to) = (a + shift * SECTION, z + shift * SECTION);
+                if from < 0. || to > out.c.length {
+                    continue;
                 }
+                let built = Stretch::new(&model, &out.c, from, to);
+                for k in 0..((to - from) / STEP) as usize {
+                    let d = from + STEP / 2. + k as f64 * STEP;
+                    if out.sees(d) {
+                        found.extend(roads(&out.c, &built, d));
+                    }
+                }
+            }
+        }
+        // 토막의 끝이 겹쳐 두 번 읽힌 선로는 하나만 남긴다.
+        found.sort_by(|p, q| p.d.total_cmp(&q.d).then(p.x.total_cmp(&q.x)));
+        for r in found {
+            match out.roads.iter_mut().rev().take_while(|q| q.d == r.d).find(|q| (q.x - r.x).abs() < 0.1 && (q.at[1] - r.at[1]).abs() < 0.1) {
+                Some(q) => (q.bed, q.deck) = (q.bed || r.bed, q.deck || r.deck),
+                None => out.roads.push(r),
             }
         }
         for (i, r) in out.roads.iter().enumerate() {
