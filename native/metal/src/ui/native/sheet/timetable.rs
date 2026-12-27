@@ -36,9 +36,24 @@ pub struct Table<'a> {
     pub touch: bool,
     pub scroll: f32,
 }
+/// Phones on their side have the trains beside the diagram.
+fn beside(s: &Space) -> bool {
+    s.small() && s.width > s.height
+}
+/// Height below the fields on a phone, up to the padding of the sheet.
+fn rest(s: &Space) -> f32 {
+    let sheet = (0.94 * s.height).min(s.height - s.insets[0] - s.insets[2] - 12.);
+    // Border and padding, title, fields and the gap below them.
+    let fields = if beside(s) { 44. } else { 95. };
+    sheet - 26. - 52. - fields - 10.
+}
+const GAP: f32 = 12.;
 /// Size of the diagram in points.
 pub fn chart_size(s: &Space) -> [f32; 2] {
     let wide = (0.94 * s.width).min(690.).min(s.width - 34.);
+    if beside(s) {
+        return [(0.54 * (wide - 26. - GAP)).round(), (rest(s) - 20.).max(110.)];
+    }
     if s.small() { [wide - 26., (0.25 * s.height).clamp(150., 225.)] } else { [wide - 48., (0.27 * s.height).clamp(140., 245.)] }
 }
 /// Height of the sheet while it looks for trains, as Chromium lays it out on
@@ -46,10 +61,11 @@ pub fn chart_size(s: &Space) -> [f32; 2] {
 pub(super) fn empty_height(s: &Space, grid: f32) -> f32 {
     let [title, notes, message] = if grid > 1. { [27., 15., 17.5] } else { [26., 16., 18.] };
     let chart = chart_size(s)[1];
-    if s.small() {
+    if beside(s) {
+        26. + 52. + 44. + 13. + chart + notes
+    } else if s.small() {
         // Border and padding, title, fields, diagram, notes, message.
-        let fields = if s.width > s.height { 44. } else { 95. };
-        26. + 52. + fields + 13. + chart + notes + 12. + message
+        26. + 52. + 95. + 13. + chart + notes + 12. + message
     } else {
         48. + title + 22. + 44. + 19. + chart + notes + 12. + message
     }
@@ -66,8 +82,7 @@ impl Table<'_> {
         const FOUR: [Track; 4] = [Track::Share(1.); 4];
         const TWO: [Track; 2] = [Track::Share(1.); 2];
         let field = Style { min: [Px(0.), Auto], ..input(small) };
-        // Phones on their side have room for a single row.
-        let beside = small && space.width > space.height;
+        let beside = beside(space);
         let field = if beside { field.text(field.text.size(14.)) } else { field };
         let columns: &[Track] = if small && !beside { &TWO } else { &FOUR };
         let controls = ui.tree.enter(Style { columns, ..BLOCK.gaps(if small { 7. } else { 10. }).fixed() });
@@ -81,6 +96,7 @@ impl Table<'_> {
         ui.tree.leave(controls);
 
         let (above, below) = if small { (10., 3.) } else { (15., 4.) };
+        let halves = beside.then(|| (ui.tree.enter(ROW.gaps(GAP).fixed()), ui.tree.enter(COLUMN.width(chart_size(space)[0]).fixed())));
         let place = Style { unmoved: !space.touch, ..BLOCK.full_width().height(chart_size(space)[1]).margin(above, 0., below, 0.).fixed() };
         let chart = match &self.chart {
             Some((image, version)) => {
@@ -91,7 +107,7 @@ impl Table<'_> {
         };
         ui.tree.nodes[chart].action = Some(Act::Chart);
 
-        let t = Type::new(12., 400., css("#66c4f3"));
+        let t = Type::new(if beside { 11. } else { 12. }, 400., css("#66c4f3"));
         let (warm, lime) = (t.color(css("#ff9265")), t.color(LIME));
         let shared = self.other.map(|o| format!("┄ {o} 공통 구간"));
         let second = match &shared {
@@ -100,17 +116,31 @@ impl Table<'_> {
         };
         let tail = if shared.is_some() { "" } else { "　·　대피는 시각표로 추정" };
         ui.rich(BLOCK.text(t).fixed(), &[Span("일반　", t), second, Span("　", t), Span("선택 열차", lime), Span(tail, t)]);
-        if self.touch {
+        if self.touch && !beside {
             let tip = Type::new(12., 400., css("#c1cddd"));
             ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(tip).margin(6., 0., 0., 0.).fixed() }, "탑승 가능한 열차의 선을 눌러 목록에서 찾으세요.");
         }
+        if let Some((_, left)) = halves {
+            ui.tree.leave(left);
+        }
         self.list(ui, space);
+        if let Some((both, _)) = halves {
+            ui.tree.leave(both);
+        }
     }
     fn list(&self, ui: &mut Ui<Act>, space: &Space) {
         let small = space.small();
-        let share = if !small { 0.33 } else if space.width > space.height { 0.55 } else { 0.32 };
-        let visible = share * space.height;
-        let list = Style { max: [Auto, Px(visible)], overflow: Overflow::Scroll, unmoved: !space.touch, ..COLUMN.margin(12., 0., 0., 0.).fixed() };
+        let list = Style { overflow: Overflow::Scroll, unmoved: !space.touch, ..COLUMN };
+        let (visible, list) = if beside(space) {
+            let visible = chart_size(space)[1] + 20.;
+            (visible, Style { min: [Px(0.), Auto], align_self: Align::Start, ..list.flexible(1.).margin(10., 0., 0., 0.) })
+        } else {
+            // With the notes, the hint and the gaps the sheet itself does not
+            // scroll on a phone.
+            let room = if small { (rest(space) - chart_size(space)[1] - 53.).max(96.) } else { f32::INFINITY };
+            ((if small { 0.32 } else { 0.33 } * space.height).min(room), list.margin(12., 0., 0., 0.).fixed())
+        };
+        let list = Style { max: [Auto, Px(visible)], ..list };
         let list = ui.solid(Act::Trains, list, |_| ());
         ui.tree.nodes[list].scroll = self.scroll;
         ui.tree.reopen(list);
@@ -138,8 +168,10 @@ impl Table<'_> {
     fn row(&self, ui: &mut Ui<Act>, i: usize, row: &Row, small: bool) {
         let act = Act::Train(i as u16);
         let on = i == self.active;
+        // Two lines fit in a row on a phone.
+        let high = if small { 4. } else { 12. };
         let back = if on { css("#d9fc6512") } else { ui.fade(act, Color::CLEAR, css("#ffffff0f")) };
-        let mut style = Style { border: [0., 0., 1., 0.], border_color: ROW_LINE, min: [Auto, if small { Px(48.) } else { Auto }], ..ROW.gaps(if small { 6. } else { 8. }).pad([12., 4., 12., if on { 9. } else { 4. }]).fill(back).fixed() };
+        let mut style = Style { border: [0., 0., 1., 0.], border_color: ROW_LINE, min: [Auto, if small { Px(48.) } else { Auto }], ..ROW.gaps(if small { 6. } else { 8. }).pad([high, 4., high, if on { 9. } else { 4. }]).fill(back).fixed() };
         if on {
             style.shadow[0] = Shadow { inset: true, x: 3., color: LIME, ..Shadow::NONE };
         }

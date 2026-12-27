@@ -488,12 +488,17 @@ fn the_keyboard_reaches_every_control() {
     // Controls below the edge of the panel come into sight.
     ui.resize(Window { width: 1000., height: 600., scale: 1. }, false, [0.; 4]);
     frame(&mut ui);
-    assert!(ui.elements().iter().all(|e| e.label != "직접 운전"));
-    while ui.ring != Some(Act::Drive) {
+    let seen = |ui: &Interface| ui.elements().iter().any(|e| e.label.starts_with("시간표"));
+    assert!(!seen(&ui));
+    while ui.ring != Some(Act::Timetable) {
         ui.event(Event::Key(Key::Tab));
     }
     frame(&mut ui);
-    assert!(ui.elements().iter().any(|e| e.label == "직접 운전"));
+    // Above the buttons which stay at the lower end.
+    assert!(seen(&ui));
+    let area = |act| ui.tree.nodes[ui.place(act).unwrap()].area();
+    let ([_, y, _, h], [_, foot, _, _]) = (area(Act::Timetable), area(Act::Foot));
+    assert!(y + h <= foot + 1., "{y} {h} {foot}");
 }
 
 #[test]
@@ -1233,6 +1238,65 @@ fn the_room_around_the_last_buttons_covers_the_list() {
     }
 }
 
+/// Both ways to start stay in sight, and nothing shows below them.
+#[test]
+fn a_trip_can_be_started_without_scrolling() {
+    for (width, height, touch, insets) in [
+        (1133., 744., true, [24., 0., 20., 0.]),
+        (900., 640., false, [0.; 4]),
+        (1440., 900., false, [0.; 4]),
+        (852., 393., true, [0., 59., 21., 59.]),
+        (568., 320., true, [0.; 4]),
+        (393., 852., true, [59., 0., 34., 0.]),
+    ] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, touch, insets);
+        frame(&mut ui);
+        let area = |act| ui.tree.nodes[ui.place(act).unwrap()].area();
+        for act in [Act::Ride, Act::Drive] {
+            let [_, y, _, h] = area(act);
+            assert!(y > 72. && y + h <= height - insets[2], "{width}x{height} {act:?}: {y} {h}");
+        }
+        let ([_, y, _, h], [_, top, _, tall]) = (area(Act::Foot), area(Act::Aside));
+        assert!((y + h - top - tall).abs() < 1., "{width}x{height}: {} {}", y + h, top + tall);
+    }
+}
+
+/// A phone on its side has several trains beside the diagram, and the sheet
+/// itself does not scroll.
+#[test]
+fn trains_are_seen_beside_the_diagram() {
+    for (width, height, insets) in [(852., 393., [0., 59., 21., 59.]), (667., 375., [0.; 4]), (568., 320., [0.; 4]), (320., 568., [20., 0., 0., 0.])] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, true, insets);
+        ui.frame(ui.now + 16., 25200., None);
+        ui.choose(Pick { route: 3, stop: 1, way: 1 }, false);
+        frame(&mut ui);
+        let id = Act::Timetable.id();
+        ui.show(id);
+        frame(&mut ui);
+        click(&mut ui, Act::Timetable);
+        let run = |n: u32| {
+            let t = 25200. + 600. * f64::from(n);
+            let call = |stop, arrive, depart, other: Option<&str>| Call { stop, arrive, depart, other: other.map(Into::into) };
+            Run { number: format!("S30{n:02}"), kind: "일반".into(), corridor: "K3".into(), way: 1, calls: vec![call(0, 0., t, None), call(1, t + 100., t + 130., Some("급행")), call(2, t + 260., 0., None)], round: false }
+        };
+        let day = Day { runs: Arc::new((0..30).map(run).collect()), departures: (0..30).map(|i| (i, 1)).collect() };
+        ui.timetable(ui.pick, false, Some(Arc::new(day)));
+        frame(&mut ui);
+        ui.set_time(Act::TrainTime, "07:00".into());
+        frame(&mut ui);
+        let list = ui.tree.nodes[ui.place(Act::Trains).unwrap()].area();
+        let sheet = &ui.tree.nodes[ui.place(Act::Sheet).unwrap()];
+        assert!(list[1] + list[3] <= sheet.area()[1] + sheet.area()[3] - 12., "{width}x{height}: {list:?} {:?}", sheet.area());
+        let least = if width > height { 3 } else { 2 };
+        let rows: Vec<_> = (0..30).filter_map(|i| ui.place(Act::Train(i))).map(|i| ui.tree.nodes[i].area()).collect();
+        assert!(rows.iter().filter(|r| r[1] + r[3] <= list[1] + list[3]).count() >= least, "{width}x{height}: {list:?} {rows:?}");
+        // Also with two lines all rows are as tall as the list expects.
+        assert!(rows.iter().all(|r| (r[3] - sheet::train_row_height(true, ui.tree.grid)).abs() < 0.6), "{width}x{height}: {rows:?}");
+    }
+}
+
 /// The lowest rows of the settings come out from under the buttons at the end.
 #[test]
 fn a_problem_can_be_told_in_a_low_window() {
@@ -1248,6 +1312,9 @@ fn a_problem_can_be_told_in_a_low_window() {
                 frame(&mut ui);
             }
             // On a low phone the end of the sheet is below the first of them.
+            // One which is seen in part stays where it is.
+            ui.scrolls.insert(Act::Sheet, 0.);
+            frame(&mut ui);
             ui.show(report.id());
             frame(&mut ui);
             let area = |a| ui.tree.nodes.iter().find(|n| n.action == Some(a)).unwrap().area();

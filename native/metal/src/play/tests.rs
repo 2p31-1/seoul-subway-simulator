@@ -1830,8 +1830,8 @@ fn pictures_of_the_screens() {
             p.click(mode);
             p.run(2.);
             save(&mut p, &format!("{name}-정차"));
-            for (at, view) in [(Camera::Exterior, "외부"), (Camera::Free, "걷기"), (Camera::Glide, "날기")] {
-                p.scene.as_mut().unwrap().mode = at;
+            for (key, view) in [("Digit5", "외부"), ("Digit9", "걷기"), ("Digit0", "날기")] {
+                p.press(key);
                 save(&mut p, &format!("{name}-{view}"));
             }
             p.press("KeyL");

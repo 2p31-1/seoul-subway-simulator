@@ -331,7 +331,7 @@ fn panel(ui: &mut Ui<Act>, s: &Start, space: &Space) {
     }
     timetable(ui, s, route, small);
     summary(ui, s, small);
-    actions(ui, space);
+    actions(ui, space, room.pad[2]);
     ui.tree.leave(at);
 }
 const HALVES: [Track; 2] = [Track::Fraction(1.); 2];
@@ -489,17 +489,22 @@ fn summary(ui: &mut Ui<Act>, s: &Start, small: bool) {
         ui.say(t, &format!("{} km", crate::touch::reading::fixed(long / 1000., 1)));
     });
 }
-fn actions(ui: &mut Ui<Act>, space: &Space) {
+/// `edge` is the padding of the panel below the buttons, which they cover.
+fn actions(ui: &mut Ui<Act>, space: &Space, edge: f32) {
     let small = space.small();
-    let mut row = Style { columns: &HALVES, ..BLOCK.gaps(9.).fixed() };
-    if small {
-        // Always in sight while the panel scrolls.
-        row = Style { position: Position::Sticky, z: 1, border: [1., 0., 0., 0.], border_color: EDGE, ..row };
-        row = row.pad([8., 0., space.insets[2].max(8.), 0.]).fill(css("#111a26"));
-        row.inset[2] = Px(0.);
-    }
+    // Always in sight while the panel scrolls, and as wide as the outline of
+    // what lies under it.
+    const SIDE: f32 = 5.;
+    let row = Style { columns: &HALVES, position: Position::Sticky, z: 1, ..BLOCK.gaps(9.).fixed().fill(css("#111a26")) };
+    let mut row = if small {
+        Style { border: [1., 0., 0., 0.], border_color: EDGE, ..row.pad([8., SIDE, space.insets[2].max(8.).max(edge), SIDE]).margin(0., -SIDE, -edge, -SIDE) }
+    } else {
+        // Where all of the panel fits, the buttons lie as if they had no room.
+        row.pad([8., SIDE, space.insets[2].max(edge), SIDE]).margin(-8., -SIDE, -edge, -SIDE)
+    };
+    row.inset[2] = Px(-edge);
     let row = ui.tree.enter(row);
-    ui.tree.nodes[row].action = small.then_some(Act::Foot);
+    ui.tree.nodes[row].action = Some(Act::Foot);
     let (tall, letters) = if small { (45., 15.) } else { (51., 16.) };
     for (act, icon, size, name, ink, back) in
         [(Act::Ride, icons::ARMCHAIR, 20., "탑승하기", WHITE, css("#273749")), (Act::Drive, icons::GAUGE, 21., "직접 운전", css("#122116"), LIME)]
