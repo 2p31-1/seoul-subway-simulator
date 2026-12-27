@@ -2579,7 +2579,9 @@ pub fn laid(c: &Course, d: f64) -> bool {
     // 구로에서 떠나거나 끝나는 경부선 열차는 줄기가 광명셔틀의 것으로 그리는 선로를 달린다.
     let line = if crate::seoul::map::l1::turns_at_guro(c).is_some() { "K1G" } else { &*c.line.code };
     let branch = || beside(&trunk.line.code).contains(&line) && neighbour_roads(trunk, at - 0.1, at + 0.1).iter().any(|r| near(r.axis(trunk, at)));
-    own == 0. || unused(trunk, at, own) || road_axes(trunk, at, false).into_iter().any(near) || branch()
+    // 용산 북쪽의 구내에서는 `road_axes`가 승강장에서 뻗은 자리를 준다. 줄기가 놓는 선로는 구내의 표에 있다.
+    let yard = || yongsan_north_axes(trunk, at).is_some_and(|roads| roads.into_iter().any(near));
+    own == 0. || unused(trunk, at, own) || road_axes(trunk, at, false).into_iter().any(near) || yard() || branch()
 }
 /// `track_section` beside the roads that were on screen when it was asked for.
 pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64, streets: Option<OnStreet>) -> TrackSection {

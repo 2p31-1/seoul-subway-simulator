@@ -25,11 +25,21 @@ pub struct Siding {
     pub wired: bool,
     pub from: f64,
     pub to: f64,
+    /// `side`의 첫 값이 있는 자리.
+    start: f64,
     side: Vec<f64>,
 }
+/// 막힌 끝이 아니라 9번에서 갈라지는 측선의 첫 자리. 지도의 분기기를 10 m마다 잰 표라 9번에서 0.6 m 벌어진 데서 시작한다.
+const BRANCH: f64 = -218.4;
+/// 거기서 9번에 닿기까지. 벌어지는 비탈(1/16)로 셈했다.
+const LEAD: f64 = 10.;
 impl Siding {
     pub fn side(&self, s: f64) -> f64 {
-        between(&self.side, (s - self.from) / (self.to - self.from) * (self.side.len() as f64 - 1.))
+        if s < self.start {
+            let off = self.side[0] - road(8, self.start);
+            return road(8, s) + off * js::max(0., (s - self.from) / (self.start - self.from));
+        }
+        between(&self.side, (s - self.start) / (self.to - self.start) * (self.side.len() as f64 - 1.))
     }
     pub fn reaches(&self, s: f64) -> bool {
         s >= self.from && s <= self.to
@@ -52,7 +62,8 @@ static TRACKS: LazyLock<Tracks> = LazyLock::new(|| {
             "along" => out.along.push(n.split_off(1)),
             _ => {
                 let side = n.split_off(2);
-                out.sidings.push(Siding { wired: kind == "wired", from: n[0], to: n[1], side });
+                let from = if n[0] == BRANCH { n[0] - LEAD } else { n[0] };
+                out.sidings.push(Siding { wired: kind == "wired", from, to: n[1], start: n[0], side });
             }
         }
     }
