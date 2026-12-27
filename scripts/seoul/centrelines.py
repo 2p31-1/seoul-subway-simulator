@@ -31,6 +31,7 @@ TOL = .27       # 점에서 이보다 멀어지지 않는다
 TURN, BEND, EASE = 100., 3000., 7.5e4    # 굽은 양(rad), 곡률의 변화(1/m), 완화곡선의 꺾임(1/m²)의 값
 ROUNDS = 45
 LEAST = 4.      # 나란한 두 선로의 중심은 이보다 가까울 수 없다. 차의 폭이 3.1~3.2 m다
+LEASTS = {'KjD': 2.7, 'Kb': 3.2}    # 차의 폭이 좁은 경전철. 추정이다
 AGAIN, FEWER = 5, 16    # 간격을 벌리며 다시 맞추는 횟수와, 그때 푸는 횟수
 
 
@@ -80,10 +81,10 @@ def chain(ways, ids):
         ends = sorted(map(reach, joins[k])) if k < len(joins) else None
         if starts is None:
             e = ends[0] if ends else len(line) - 1
-            s = 0 if e >= len(line) - 1 - e else len(line) - 1
+            s = outer(line, e, beyond(lines[1], line[e])) if ends else 0
         elif ends is None:
             s = out_at(out, line, starts)
-            e = 0 if s >= len(line) - 1 - s else len(line) - 1
+            e = outer(line, s, [out[-2] if math.dist(out[-1][:2], line[s]) < .01 else out[-1]])
         else:
             s = out_at(out, line, starts)
             e = min((i for i in ends if i != s), key=lambda i: abs(i - s))
@@ -91,6 +92,25 @@ def chain(ways, ids):
             if not out or math.dist(out[-1][:2], line[i]) > .5:
                 out.append((*line[i], ids[k]))
     return out
+
+
+def beyond(line, joint):
+    """이음매에서 다음 way로 나아가는 이웃한 점."""
+    i = line.index(joint)
+    return [line[k] for k in (i - 1, i + 1) if 0 <= k < len(line)]
+
+
+def outer(line, joint, others):
+    """끝의 way에서 어느 쪽 끝까지 쓸 것인가. 다음 way와 곧게 이어지는 쪽이다. 옆 선로는 본선 way의 가운데에서 갈라진다."""
+    if joint in (0, len(line) - 1):
+        return len(line) - 1 - joint
+    x, z = line[joint]
+
+    def straight(end):
+        near = line[joint + (1 if end else -1)]
+        u, w = x - near[0], z - near[1]
+        return max((u * (q[0] - x) + w * (q[1] - z)) / math.hypot(u, w) / math.dist(q[:2], (x, z)) for q in others)
+    return max((0, len(line) - 1), key=straight)
 
 
 def out_at(out, line, starts):
@@ -319,7 +339,7 @@ def crossings(p, other, grid):
     return out
 
 
-def narrow(roads):
+def narrow(roads, least=LEAST):
     """너무 가까운 곳마다 두 선로가 나눠 비킬 거리. 엇갈려 넘는 곳과 한 선로로 모이는 곳은 뺀다."""
     grids = []
     for p in roads:
@@ -334,7 +354,7 @@ def narrow(roads):
                 continue
             row, run = crossings(p, other, grids[b]), []
             for n, (i, x) in enumerate(row + [(0, None)]):
-                if x is not None and abs(x) < LEAST:
+                if x is not None and abs(x) < least:
                     run.append((n, i, x))
                     continue
                 if run:
@@ -342,7 +362,7 @@ def narrow(roads):
                     ends = [y for y in (before, x) if y is not None]
                     if ends and all(y * run[0][2] > 0 for y in ends) and min(abs(q[2]) for q in run) > .5:
                         for _, i, y in run:
-                            push[a][i] = push[a].get(i, 0) - math.copysign((LEAST + .02 - abs(y)) / 2, y)
+                            push[a][i] = push[a].get(i, 0) - math.copysign((least + .02 - abs(y)) / 2, y)
                 run = []
     return push
 
@@ -417,7 +437,7 @@ def main():
             push = [{} for _ in jobs]
             for line in {j[0] for j in jobs}:
                 own = [i for i, j in enumerate(jobs) if j[0] == line]
-                for i, row in zip(own, narrow([fits[i] for i in own])):
+                for i, row in zip(own, narrow([fits[i] for i in own], LEASTS.get(line, LEAST))):
                     push[i] = row
             print(f'{turn + 1}번째: 좁은 자리 {sum(map(len, push))}, 가장 많이 비킬 거리 '
                   f'{max((abs(x) for row in push for x in row.values()), default=0):.2f} m', flush=True)

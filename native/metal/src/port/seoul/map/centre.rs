@@ -26,13 +26,15 @@ pub struct Spot {
 }
 /// 한 선로의 중심선.
 pub struct Centre {
-    line: &'static str,
-    road: &'static str,
+    pub line: &'static str,
+    pub road: &'static str,
     knots: Vec<Knot>,
 }
-static ALL: LazyLock<Vec<Centre>> = LazyLock::new(|| {
+static ALL: LazyLock<Vec<Centre>> = LazyLock::new(|| read(include_str!("../../data/centrelines.txt")));
+/// 자료의 글을 읽는다. 앱에 싣지 않는 자료(data/centrelines-more.txt)는 시험이 이것으로 읽는다.
+pub fn read(text: &'static str) -> Vec<Centre> {
     let mut out: Vec<Centre> = vec![];
-    for line in include_str!("../../data/centrelines.txt").lines().filter(|l| !l.starts_with('#')) {
+    for line in text.lines().filter(|l| !l.starts_with('#')) {
         if let Some(name) = line.strip_prefix("@ ") {
             let (line, road) = name.split_once(' ').expect("a road without its line");
             out.push(Centre { line, road, knots: vec![] });
@@ -44,7 +46,7 @@ static ALL: LazyLock<Vec<Centre>> = LazyLock::new(|| {
         out.last_mut().expect("a row before its road").knots.push(knot);
     }
     out
-});
+}
 /// 묶음과 선로의 이름으로 찾은 중심선(scripts/seoul/centreline-ways.txt).
 pub fn centre(line: &str, road: &str) -> &'static Centre {
     ALL.iter().find(|c| c.line == line && c.road == road).unwrap_or_else(|| panic!("no centre line {line} {road}"))

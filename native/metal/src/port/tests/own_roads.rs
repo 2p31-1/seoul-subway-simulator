@@ -1,4 +1,5 @@
-//! 선로마다 자기 중심선을 달리는가. data/centrelines.txt에 있는 선로를 모두 다섯 가지 잣대로 잰다.
+//! 선로마다 자기 중심선을 달리는가. data/centrelines.txt와, 아직 앱에 싣지 않은 data/centrelines-more.txt의 선로를
+//! 모두 다섯 가지 잣대로 잰다.
 //! 1 자리 0.3 m, 2 지도에 없는 S자 0곳, 3 섬식 승강장의 앞뒤에서 두 선로가 나눠 벌어짐, 4 분기기의 곧은 쪽과 각,
 //! 5 어느 쪽 열차에서 보아도 같은 자리. docs/rail-map.md의 "선로마다 자기 중심선" 참고.
 //!
@@ -6,13 +7,19 @@
 //! `down2`처럼 적는다. 경부·경인·경원선은 seoul/map/centre.rs의 시험이 따로 본다.
 //!
 //! 옆 선로의 중심선을 장면에 붙이기 전에는 떨어지므로 켜 두지 않는다. 표만 볼 때는
-//! `cargo test --test own_roads -- --ignored --nocapture`로 돌린다. LINES에 노선을 적으면 그 노선만 본다.
+//! `cargo test --test own_roads -- --ignored --nocapture`로 돌린다. ROADS=Kh,K4처럼 적으면 그 노선만 본다.
 use seoul_port::course::Course;
 use seoul_port::js;
 use seoul_port::scene::way::{far_siding_at, gap_at, siding_at};
-use seoul_port::seoul::map::centre::{Centre, across, centre};
+use seoul_port::seoul::map::centre::{Centre, across, read};
 use seoul_port::seoul::network::Database;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
+
+static CENTRES: LazyLock<Vec<Centre>> = LazyLock::new(|| {
+    let mut out = read(include_str!("../data/centrelines.txt"));
+    out.extend(read(include_str!("../data/centrelines-more.txt")));
+    out
+});
 
 /// 재는 간격(m).
 const PITCH: f64 = 10.;
@@ -27,6 +34,7 @@ const ANGLE: f64 = 1.;
 
 type Lateral = fn(&Course, f64) -> f64;
 struct Road {
+    centre: &'static Centre,
     line: &'static str,
     name: &'static str,
     up: bool,
@@ -35,14 +43,14 @@ struct Road {
 }
 impl Road {
     fn all() -> Vec<Self> {
-        let only = std::env::var("LINES").ok();
+        let only = std::env::var("ROADS").ok();
         let wanted = |line: &str| only.as_ref().is_none_or(|v| v.split(',').any(|k| k == line));
-        let names = include_str!("../data/centrelines.txt").lines().filter_map(|l| l.strip_prefix("@ ")?.split_once(' '));
-        let read = |(line, name): (&'static str, &'static str)| {
+        let read = |centre: &'static Centre| {
+            let (line, name) = (centre.line, centre.road);
             let (side, way) = name.rsplit_once('-').map_or((false, name), |(_, way)| (true, way));
-            Self { line, name, up: way.starts_with("up"), side }
+            Self { centre, line, name, up: way.starts_with("up"), side }
         };
-        names.filter(|(line, _)| line.starts_with('K') && wanted(line)).map(read).collect()
+        CENTRES.iter().filter(|c| c.line.starts_with('K') && wanted(c.line)).map(read).collect()
     }
     fn lateral(&self) -> Lateral {
         match (self.side, self.up) {
@@ -64,9 +72,6 @@ impl Road {
                 js::abs(self.lateral()(c, d) - main) > 0.5
             }
         }
-    }
-    fn centre(&self) -> &'static Centre {
-        centre(self.line, self.name)
     }
     fn main(&self) -> Vec<Self> {
         let of = |r: &Self| r.line == self.line && !r.side && r.up == self.up;
@@ -102,7 +107,7 @@ fn mark(c: &Course, road: &Centre, lateral: Lateral, d: f64, guess: Option<f64>)
 }
 /// 땅 위에서 장면이 이 선로를 놓는 구간마다의 표본.
 fn marks(c: &Course, road: &Road) -> Vec<Vec<Mark>> {
-    let (centre, lateral) = (road.centre(), road.lateral());
+    let (centre, lateral) = (road.centre, road.lateral());
     let mut out: Vec<Vec<Mark>> = vec![];
     let mut last: Option<Mark> = None;
     for d in js::through(PITCH, c.length - PITCH, PITCH) {
@@ -185,11 +190,11 @@ struct Fork {
 }
 /// 옆 선로의 양 끝에서 본선과 0.8 m 떨어지는 자리를 갈림으로 보고 각을 잰다.
 fn forks(c: &Course, road: &Road, runs: &[Vec<Mark>]) -> Vec<Fork> {
-    let side = road.centre();
+    let side = road.centre;
     let own_main: Lateral = if road.up { gap_at } else { |_, _| 0. };
     let mut out = vec![];
     for main in road.main() {
-        let main = main.centre();
+        let main = main.centre;
         let apart = |s: f64| {
             let p = side.at(s);
             across(main, main.nearest([p.x, p.z]), [p.x, p.z], [p.dx, p.dz]).map(|(t, x)| (t, js::abs(x)))
