@@ -281,3 +281,55 @@ fn rails_meet_where_the_sections_join() {
     assert!(seen > 0, "본 레일이 없습니다");
     assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
 }
+
+/// 서울 급행이 달리는 길의 한가운데에 레일 두 줄이 정말로 그려져 있는가. 어느 선형이 선로를 짓는지는 묻지 않고, 그려진
+/// 삼각형과 열차의 자리만 견준다. 남영 북쪽의 건넘선에서는 5 m마다 두 자리를 적는다.
+#[test]
+fn the_seoul_express_runs_between_the_rails_that_are_drawn() {
+    /// 다른 시험과 같은 한도.
+    const APART: f64 = 0.05;
+    let kit = Surfaces::open();
+    let mut found = vec![];
+    for c in seoul_expresses() {
+        let _ground = super::land_of(&c);
+        let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+        let (seoul, namyeong, end) = (at("133") + c.dir * 5., at("134"), at("P142"));
+        let half = (c.line.train.gauge + 0.067) / 2.;
+        let mut parts: Option<(usize, Stretch)> = None;
+        let (mut seen, mut most) = (0, (0., 0.));
+        for k in (seoul.min(end) / 5.).ceil() as usize..(seoul.max(end) / 5.) as usize {
+            // 토막의 끝을 비켜 잰다.
+            let d = k as f64 * 5. + 1.;
+            let i = (d / SECTION) as usize;
+            if parts.as_ref().is_none_or(|(n, _)| *n != i) {
+                let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
+                parts = Some((i, Stretch::new(&track_section(&c, &kit, a, z).model, &c, a, z)));
+            }
+            let rails = parts.as_ref().unwrap().1.rails(d);
+            let near = |x: f64| rails.iter().filter(|r| r[1].abs() < 0.3).map(|r| r[0]).min_by(|p, q| (p - x).abs().total_cmp(&(q - x).abs()));
+            let pair = near(-half).zip(near(half)).filter(|(l, r)| r - l > half);
+            let (p, back) = (c.frame(d), (d - namyeong) * c.dir);
+            // 상행은 거리가 커지는 쪽이 서울역이다.
+            let away = if (seoul - namyeong) > 0. { d - namyeong } else { namyeong - d };
+            seen += 1;
+            let off = pair.map_or(f64::INFINITY, |(l, r)| ((l + half).abs()).max((r - half).abs()));
+            if off > most.0 {
+                most = (off, d);
+            }
+            if (890. ..=1000.).contains(&away) {
+                let middle = pair.map(|(l, r)| {
+                    let q = c.place(d, (l + r) / 2. * c.layout_sign(d), 0.);
+                    [q.x, q.z]
+                });
+                println!("{:+} 남영에서 서울역 쪽으로 {away:.0} m: 열차 [{:.3}, {:.3}], 레일의 가운데 {middle:.3?}, 레일 두 줄 {pair:.3?}", c.dir, p.x, p.z);
+            }
+            if off > APART {
+                let st = c.nearest(d);
+                found.push(format!("서울 급행 {:+}: {} {:+.0} m(남영 {back:+.0} m) [{:.1}, {:.1}] 레일 {pair:.3?}", c.dir, st.stop.name, (d - st.d) * c.dir, p.x, p.z));
+            }
+        }
+        println!("서울 급행 {:+}: {seen}곳을 봄, 가장 큰 어긋남 {:.3} m (남영 {:+.0} m)", c.dir, most.0, (most.1 - namyeong) * c.dir);
+        assert!(seen > 0, "본 자리가 없습니다");
+    }
+    assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
+}
