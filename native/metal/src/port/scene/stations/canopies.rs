@@ -235,6 +235,11 @@ impl Shape {
 fn gyeongchun(id: &str) -> Option<Roof> {
     Some(match id {
         "K120" => Roof { pair: Some(2.85), wide: true, skirt: Some(0x94806a), booth: Some(0x1f66a8), ..roof(5.3, Barrel(5.35, 1.25, 0.5), Rib::Beam) },
+        // Nearly level from the posts in the wall over the columns to the tracks (7053, 26755).
+        "P122" if !WEB_LOOK => Roof {
+            wall: Some(5.08),
+            ..roof(4.95, Points(|e| vec![P(e.near - 0.4, 5.), P(e.post, 5.08), P(e.far + 0.1, 5.15)]), Rib::Beam)
+        },
         "P124" => Roof { machines: AMBER, hung: true, rim: Some(0x4fa184), tubes: true, sky: Some((5, 2.4, 5)), wall: Some(5.68), booth: Some(0x2c4f7c), ..roof(5.35, Vaulted(1.25, 8.15, 5.72, 0.1, 1.), Rib::Beam) },
         "P125" => Roof { shaft: Some(0.27), machines: STEEL, pair: Some(1.6), wide: true, hung: true, tie: true, windows: true, block: Some(0xbab5aa), booth: Some(0x9db4b0), ..roof(5.55, Vaulted(1.9, 8.3, 5.7, 3.75, 1.8), Rib::Tube) },
         "P126" => Roof { machines: STEEL, booth: Some(0xa3b9b0), ..roof(5.05, Bent(5.82, 5.16, 5.82, 0.5), Rib::Beam) },

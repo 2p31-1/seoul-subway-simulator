@@ -3090,7 +3090,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     }
     // Sinnae, Cheonmasan and the stations north of Munsan have their own
     // building without a roof of their own on the platforms.
-    if own.is_none() {
+    if own.is_none() || !WEB_LOOK && st.stop.code == "P122" {
         station_houses(b, st, labels);
     }
     // The masts of the overhead line are not at the same places for both directions.
