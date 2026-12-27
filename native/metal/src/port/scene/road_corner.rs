@@ -20,6 +20,46 @@ const STEPS: usize = 8;
 pub fn footway(width: f64) -> f64 {
     if width >= 10. { 2.56 } else { 1.64 }
 }
+/// 굽은 이음매에서 옆자리 `q`(오른쪽이 양수)의 띠가 이웃 토막의 띠와 만나려면 끝을 토막 밖으로 내밀 거리. 굽은
+/// 안쪽에서는 음수다. `turn`은 다음 토막으로 돌아가는 각이고 오른쪽으로 돌면 양수다. 두 끝에서 식이 같다.
+pub fn miter(turn: f64, q: f64) -> f64 {
+    /// 연석이 접히도록 꺾인 곳에서 내미는 한도.
+    const MOST: f64 = 3.;
+    (-q * (turn / 2.).tan()).clamp(-MOST, MOST)
+}
+/// 굽은 이음매에서 `sign`쪽 보도의 끝을 토막 밖으로 내밀 거리. 굽은 길의 바깥쪽에서는 이웃 토막의 보도까지
+/// 늘이고, 안쪽에서는 엇갈려 튀어나오는 끝을 자른다.
+pub fn walk_past(turn: f64, sign: f64, width: f64, length: f64) -> f64 {
+    let (edge, side) = (sign * width * 0.5, footway(width));
+    let out = miter(turn, edge + sign * (side + 0.1));
+    if out > 0. { out } else { miter(turn, edge + sign * side * 0.5).max(-length * 0.45) }
+}
+/// 옆길과 모퉁이 사이에 남은 구간에 깔 보도. `past`는 이웃과 맞춘 토막의 두 끝이다.
+pub fn walk_run([lo, hi]: [f64; 2], length: f64, [first, last]: [f64; 2]) -> Option<[f64; 2]> {
+    let (lo, hi) = (if lo <= 0. { first } else { lo.max(first) }, if hi >= length { last } else { hi.min(last) });
+    let long = hi - lo;
+    // 양쪽이 끊긴 짧은 조각은 보도로 보이지 않는다.
+    let scrap = long < 0.03 || long < 4. && lo > 0.1 && hi < length - 0.1 || long < 2.5 && long < length * 0.4;
+    (!scrap).then_some([lo, hi])
+}
+/// 둥근 모퉁이가 대신하는 연석의 구간: 오른쪽과 왼쪽. 옆길이 덮는 구간(`Meets::openings`)은 옆길을 0.3 m씩 좁혀
+/// 재므로, 모서리에서 옆길 쪽으로도 조금 더 끊어 둘 사이에 연석과 점자 블록의 조각이 남지 않게 한다.
+pub fn rounded<'a>(w: &Way, found: impl Iterator<Item = &'a Corner>) -> [Vec<[f64; 2]>; 2] {
+    const BEYOND: f64 = 0.8;
+    let mut out = [vec![], vec![]];
+    for c in found {
+        let [s, q] = w.local(c.at);
+        for [dx, dz] in c.arms {
+            let along = dx * w.dx + dz * w.dz;
+            let end = q + (dz * w.dx - dx * w.dz) * c.size;
+            if along.abs() > 0.9 && (q.abs() - w.width / 2.).abs() < 0.4 && (end.abs() - w.width / 2.).abs() < 0.8 && (c.level[0] - w.level(s)).abs() < 1.6 {
+                let (from, to) = (s - along.signum() * BEYOND, s + along * c.size);
+                out[usize::from(q < 0.)].push([from.min(to), from.max(to)]);
+            }
+        }
+    }
+    out
+}
 /// 모서리 하나. 두 가장자리의 방향은 모서리에서 멀어지는 쪽이다.
 #[derive(Clone, Copy, Debug)]
 pub struct Corner {
@@ -37,6 +77,38 @@ impl Corner {
         const N: usize = 8;
         (0..N).map(|i| (i as f64 / N as f64 * std::f64::consts::TAU).sin_cos()).any(|(s, c)| inside(self.at, self.arms, self.size, [x + s * gap, z + c * gap])) || inside(self.at, self.arms, self.size, [x, z])
     }
+    /// 모서리를 원점, 두 팔의 길이를 1로 본 자리.
+    fn local(&self, [x, z]: [f64; 2]) -> [f64; 2] {
+        let [p, q] = self.arms;
+        let (x, z, area) = (x - self.at[0], z - self.at[1], (p[0] * q[1] - p[1] * q[0]) * self.size);
+        [(x * q[1] - z * q[0]) / area, (z * p[0] - x * p[1]) / area]
+    }
+    fn ground(&self, [a, b]: [f64; 2]) -> f64 {
+        self.level[0] + (self.level[1] - self.level[0]) * a + (self.level[2] - self.level[0]) * b
+    }
+    /// 이 점에 모퉁이의 보도가 깔렸으면 그 밑의 도로면. `shapes`의 띠와 같은 자리다.
+    pub fn walk(&self, at: [f64; 2]) -> Option<f64> {
+        let [a, b] = self.local(at);
+        let [one, two] = self.side.map(|w| 1. - share(w + 0.1, self.size));
+        // 첫 팔 쪽의 폭은 둘째 팔을 따라, 둘째 팔 쪽의 폭은 첫 팔을 따라 잰다.
+        let beyond = ((1. - a) / two).hypot((1. - b) / one) >= 1.;
+        ((0. ..=1.).contains(&a) && (0. ..=1.).contains(&b) && beyond && !inside(self.at, self.arms, self.size, at)).then(|| self.ground([a, b]))
+    }
+    /// 보도의 바깥 가장자리를 따라가는 선분들. x, z와 도로면이다.
+    pub fn rim(&self) -> [[[f64; 3]; 2]; 4] {
+        let [one, two] = self.side.map(|w| share(w + 0.1, self.size));
+        let point = |i: usize| {
+            let ([a, b], [s, c]) = arc(i * STEPS / 4);
+            let (a, b) = (a + s * two, b + c * one);
+            let on = |k: usize| self.at[k] + (self.arms[0][k] * a + self.arms[1][k] * b) * self.size;
+            [on(0), on(1), self.ground([a, b])]
+        };
+        std::array::from_fn(|i| [point(i), point(i + 1)])
+    }
+}
+/// 팔 길이가 짧으면 보도의 바깥은 호의 중심에서 멈춘다.
+fn share(width: f64, size: f64) -> f64 {
+    (width / size).min(0.98)
 }
 /// 이 토막의 가장자리가 다른 토막의 가장자리와 만나는 모서리. 한 모서리는 번호가 작은 토막이 맡는다.
 pub fn corners(meets: &Meets, way: u32, others: impl Iterator<Item = u32>) -> Vec<Corner> {
@@ -172,9 +244,7 @@ fn shapes(size: f64, side: [f64; 2]) -> Arc<Shapes> {
     if let Some(found) = CACHE.read().unwrap().get(&key) {
         return found.clone();
     }
-    // 팔 길이가 짧으면 보도의 바깥은 호의 중심에서 멈춘다.
-    let share = |w: f64| (w / size).min(0.98);
-    let kerb = [share(KERB); 2];
+    let kerb = [share(KERB, size); 2];
     let fan: Vec<_> = (0..STEPS)
         .map(|i| {
             let ([a, b], [c, d]) = (arc(i).0, arc(i + 1).0);
@@ -184,7 +254,7 @@ fn shapes(size: f64, side: [f64; 2]) -> Arc<Shapes> {
     let made = Arc::new(Shapes {
         paving: flat(&fan),
         kerb: ring([0.; 2], kerb, 0.169, -0.25),
-        walk: ring(kerb, side.map(|w| share(w + 0.1)), 0.135, -0.5),
+        walk: ring(kerb, side.map(|w| share(w + 0.1, size)), 0.135, -0.5),
     });
     CACHE.write().unwrap().entry(key).or_insert(made).clone()
 }
@@ -257,6 +327,27 @@ mod tests {
     use super::*;
     use crate::scene::road_meet::tests::divided;
 
+    /// 굽은 이음매의 두 토막에서 늘이거나 줄인 끝이 한 점에서 만난다. 예전에는 부호가 뒤집혀 바깥쪽 보도가
+    /// 벌어지고 안쪽 난간이 엇갈렸다(구로 남쪽의 굽은 고가).
+    #[test]
+    fn the_edges_of_a_bend_meet() {
+        // 구로 남쪽 고가의 두 토막.
+        let guro = [[-8570., 7186.], [-8590., 7206.], [-8603., 7226.]];
+        let right = [[0., 0.], [30., 0.], [55., 14.]];
+        for [a, b, c] in [guro, right, [guro[2], guro[1], guro[0]]] {
+            let way = |p: [f64; 2], q: [f64; 2]| {
+                let length = (q[0] - p[0]).hypot(q[1] - p[1]);
+                (p, [(q[0] - p[0]) / length, (q[1] - p[1]) / length], length)
+            };
+            let at = |(p, d, _): ([f64; 2], [f64; 2], f64), t: f64, q: f64| [p[0] + d[0] * t - d[1] * q, p[1] + d[1] * t + d[0] * q];
+            let (one, two) = (way(a, b), way(b, c));
+            let turn = (one.1[0] * two.1[1] - one.1[1] * two.1[0]).asin();
+            for q in [-6., -3.5, 3.5, 6.] {
+                let (end, start) = (at(one, one.2 + miter(turn, q), q), at(two, -miter(turn, q), q));
+                assert!((end[0] - start[0]).hypot(end[1] - start[1]) < 1e-9, "{q} {end:?} {start:?}");
+            }
+        }
+    }
     /// 모서리와 호 사이만 아스팔트다.
     #[test]
     fn the_blacktop_of_a_corner_lies_outside_its_arc() {

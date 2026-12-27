@@ -27,6 +27,9 @@ const WALKED: [f64; 2] = [-0.4, 1.];
 const HIGHER: f64 = 1.25;
 /// The same for an exit that was lifted to its street.
 const LIFTED: f64 = 5.;
+/// Past those limits the rise fades out over this much more. It ended at once, and where the land
+/// ran through the limit the walk had a fold too steep to pave (Isu 10). An estimate.
+const FADE: f64 = 0.4;
 fn walked(e: &Entrance) -> [f64; 2] {
     let higher = matches!((e.station, e.exit), ("안국", "1") | ("잠원", "4") | ("검단사거리", "1"));
     [WALKED[0], if higher { HIGHER } else { WALKED[1] }]
@@ -207,7 +210,13 @@ impl<'a> ExitFloor<'a> {
         Some(self.land.paving(x, z)).filter(|y| y.is_finite())
     }
     fn base(&self, x: f64, z: f64) -> f64 {
-        self.land.ground(x, z) + if self.apron.court { 0.04 } else { LIFT }
+        let ground = self.land.ground(x, z);
+        if self.apron.court {
+            return ground + 0.04;
+        }
+        // The yards of the town came through the walk, which lay lower than some of them.
+        let cover = self.land.covering(x, z);
+        if (COVER[0]..COVER[1]).contains(&(cover - ground)) { js::max(ground + LIFT, cover + 0.015) } else { ground + LIFT }
     }
     /// The highest that the floor may lie without covering a step. The ground at `base` stays covered.
     pub fn under_steps(&self, u: f64, v: f64, base: f64) -> f64 {
@@ -221,20 +230,21 @@ impl<'a> ExitFloor<'a> {
     }
     /// From the ground at `base` up to the pavement of the nearest street.
     fn rise(&self, x: f64, z: f64, base: f64) -> f64 {
-        let walked = |top: f64| {
+        let share = |top: f64| {
             let most = if self.apron.raised { LIFTED } else { self.walked[1] };
-            (self.walked[0]..most).contains(&(top - base))
+            let over = js::max(self.walked[0] - (top - base), top - base - most);
+            js::max(0., js::min(1., 1. - over / FADE))
         };
         let top = self.land.paving(x, z);
         if top.is_finite() {
-            return if walked(top) { top - UNDER } else { base };
+            return base + (top - UNDER - base) * share(top);
         }
         let near = self.kerbs.iter().filter_map(|k| k.away(x, z)).filter(|k| k[0] < RAMP[1]).min_by(|a, b| a[0].total_cmp(&b[0]));
-        let Some([away, top]) = near.filter(|k| walked(k[1])) else { return base };
+        let Some([away, top]) = near else { return base };
         let up = top - UNDER - base;
         // The forecourts have a ramp of their own.
         let long = if self.apron.court { RAMP[0] } else { js::max(RAMP[0], js::min(RAMP[1], js::abs(up) * SLOPE)) };
-        base + up * js::max(0., 1. - away / long)
+        base + up * js::max(0., 1. - away / long) * share(top)
     }
     /// The walk away from the apron.
     pub fn level(&self, u: f64, v: f64) -> f64 {
@@ -254,9 +264,7 @@ impl<'a> ExitFloor<'a> {
         let (inner, outer, most) = if let Some(y) = a.flat {
             (y + 0.05, y + 0.05, f64::INFINITY)
         } else {
-            let (ground, base) = (self.land.ground(x, z), self.base(x, z));
-            let cover = self.land.covering(x, z);
-            let base = if (COVER[0]..COVER[1]).contains(&(cover - ground)) { js::max(base, cover + 0.015) } else { base };
+            let base = self.base(x, z);
             let most = self.under_steps(u, v, base);
             let outer = js::min(self.rise(x, z, base), most);
             (if a.raised { outer } else { base }, outer, most)

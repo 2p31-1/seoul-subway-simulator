@@ -9,7 +9,7 @@
 | `road_network.rs` | road-grade.ts의 `Roads` | 공용 도로 지도, 노선마다 달라지는 도로, 측량 보정 |
 | `road_grade.rs` | road-grade.ts | 노선 주변 도로의 높이를 한 번에 풀고 지형을 깎을 높이를 줌 |
 | `seoul_roads.rs` | seoul-roads.ts | 250 m 칸 하나의 포장, 연석, 차선, 시설, 차로, 보행자 |
-| `road_junction.rs`, `road_survey.rs`, `road_features.rs` | 같은 이름 | 교차로 여백, 측량 보정, 지도에 실린 신호·횡단 시설 |
+| `road_survey.rs`, `road_features.rs` | 같은 이름 | 측량 보정, 지도에 실린 신호·횡단 시설 |
 | `road_models.rs`, `road_commercial.rs` | 같은 이름 | 차체 |
 | `road_traffic.rs`, `road_flow.rs` | 같은 이름 | 차로 위의 차량과 신호 대기 |
 | `road_crossing.rs`, `street_signals.rs` | 같은 이름 | 보행 신호, 횡단하는 사람, 신호등 |

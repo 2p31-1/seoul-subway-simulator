@@ -11,7 +11,7 @@ use crate::scene::exit_shape::{Shape, exit_shape};
 use crate::scene::land::Land;
 use crate::scene::stations::exit_form::RISER;
 use crate::scene::stations::exit_walk::walk_faces;
-use crate::scene::subway_entrances::{Entry, entrance_levels, entrances_near, exit_floor, ground_levels, opens, shoulders, threshold};
+use crate::scene::subway_entrances::{Entry, entrance_levels, entrances_near, exit_floor, ground_levels, opens, shoulder_start, shoulders, threshold};
 
 /// What the road builder lays beside a road.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -266,25 +266,26 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
         let level = |v: f64| Some(walk(out, v)).filter(|y| y.is_finite()).unwrap_or(top) + 0.01;
         let rise = level(middle) - sill;
         let ramp = js::abs(rise) * 6.;
-        let mut slopes = |line: &[[f64; 3]]| {
-            for q in shoulders(line, &earth, front, floor.steps > 0.) {
+        let before = shoulder_start(e, &floor);
+        let mut slopes = |line: &[[f64; 3]], closed: bool| {
+            for q in shoulders(line, &earth, front, before, closed) {
                 quad(&mut sloped, q.map(|[u, y, v]| at(u, y, v)));
             }
         };
         if ramp <= d + half {
             let (start, last) = (out - side * js::max(d, ramp), [out, level(front), level(brink)]);
             if (start - edge) * side > 0.05 {
-                slopes(&[[edge, flat[0], flat[0]], [start, flat[0], flat[0]], last]);
+                slopes(&[[edge, flat[0], flat[0]], [start, flat[0], flat[0]], last], false);
             } else {
                 let t = (edge - start) / (out - start);
-                slopes(&[[edge, mix(flat[0], last[1], t), mix(flat[0], last[2], t)], last]);
+                slopes(&[[edge, mix(flat[0], last[1], t), mix(flat[0], last[2], t)], last], false);
             }
             strip([start, out], flat, [last[1], last[2]]);
         } else {
             let flight = js::ceil(js::abs(rise) / RISER);
             let head = out - side * flight * TREAD;
             if (head - edge) * side > 0.05 {
-                slopes(&[[edge, flat[0], flat[0]], [head, flat[0], flat[0]]]);
+                slopes(&[[edge, flat[0], flat[0]], [head, flat[0], flat[0]]], true);
                 strip([edge, head], flat, flat);
             }
             for i in js::range(0., flight) {
