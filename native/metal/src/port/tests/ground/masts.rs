@@ -115,6 +115,48 @@ fn the_decks_of_the_yongsan_flyover_are_not_laid_again_as_side_tracks() {
     assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
 }
 
+/// 고가 모형의 KTX 연결선이 북쪽으로 끝나는 자리를 지도의 배경 선로가 이어받는지 본다. 급행에서 4 m쯤이라 여유에 걸려
+/// 숨겨지면 선로가 찻길 앞에서 끊긴다.
+#[test]
+fn the_west_road_runs_on_north_of_namyeong() {
+    use seoul_port::scene::land::Land;
+    use seoul_port::scene::yongsan_tracks::yongsan_tracks;
+    // OSM의 마디.
+    const ROAD: [[f64; 2]; 5] = [[-615.1, 2099.8], [-614.4, 2237.], [-614.3, 2269.5], [-614.1, 2309.6], [-613.3, 2345.5]];
+    let axis = |z: f64| {
+        let w = ROAD.windows(2).find(|w| z >= w[0][1] - 0.1 && z <= w[1][1] + 0.1)?;
+        Some(w[0][0] + (w[1][0] - w[0][0]) * (z - w[0][1]) / (w[1][1] - w[0][1]))
+    };
+    let mut failed = vec![];
+    let trains = ["K1", "K1D"].into_iter().flat_map(|key| [1., -1.].map(|dir| super::land(key, dir).1));
+    for ground in super::clearance::seoul_expresses().into_iter().map(|c| super::land_of(&c)).chain(trains) {
+        let c = &ground.course;
+        let name = format!("{} {:+}", c.line.code, c.dir);
+        let model = yongsan_tracks(c).unwrap().ktx;
+        let end = model.point(model.start);
+        // 북쪽 끝부터의 칸: z의 두 끝과 레일의 높이.
+        let mut rows: Vec<[[f64; 2]; 2]> = (8..=9)
+            .flat_map(|j| ground.background_tracks((-3, j)))
+            .filter(|t| [[t.x, t.z], [t.u, t.v]].iter().all(|[x, z]| axis(*z).is_some_and(|q| (q - x).abs() < 0.3)))
+            .map(|t| if t.z < t.v { [[t.z, t.y + 0.593], [t.v, t.h + 0.593]] } else { [[t.v, t.h + 0.593], [t.z, t.y + 0.593]] })
+            .collect();
+        rows.sort_by(|a, b| a[0][0].total_cmp(&b[0][0]));
+        let mut at = ROAD[0][1];
+        for [from, to] in &rows {
+            if from[0] > at + 0.1 {
+                failed.push(format!("{name}: z {at:.1}~{:.1}에 선로가 없음", from[0]));
+            }
+            at = at.max(to[0]);
+        }
+        let level = rows.last().map_or(f64::NAN, |r| r[1][1]);
+        println!("{name}: 배경 선로 {}칸, 끝 z {at:.1} 높이 {level:.3}, 모형의 끝 [{:.1}, {:.3}, {:.1}]", rows.len(), end.x, end.y, end.z);
+        if (at - end.z).abs() > 0.3 || !((level - end.y).abs() < 0.05) {
+            failed.push(format!("{name}: 배경 선로의 끝 z {at:.2} 높이 {level:.3}, 모형의 끝 z {:.2} 높이 {:.3}", end.z, end.y));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
 /// 전차선 기둥의 받침이나 신호기, 표지가 레일 위에 서지 않는지 본다. 배경 선로와 그 기둥까지, 그려진 삼각형만 읽는다.
 /// 레일의 머리 위 15 cm에서 2.5 m 사이를 덮는 면이 있으면 그 자리를 적는다.
 fn standing_on_rails(name: &str, c: &std::sync::Arc<Course>, ground: &seoul_port::scene::seoul_land::SeoulLand, range: [f64; 2]) -> Vec<String> {

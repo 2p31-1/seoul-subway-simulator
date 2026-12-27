@@ -260,7 +260,8 @@ fn tracks(part: &Part, r: &YongsanTrack, side: i32, active: bool, branch: bool, 
         };
         if !active {
             // Beside and across the pair of the Gyeongui–Jungang Line it lies in their ballast.
-            let shared = branch && m > -430. && b.course.line.code == "Kc";
+            // 한 지도에서는 나란한 본선과 같은 자갈이다.
+            let shared = b.course.line.shared || branch && m > -430. && b.course.line.code == "Kc";
             let (stone, color) = if shared { (ballast(&b.kit), 0xc2bbb0) } else { (Mat::STONE, if upper { 0xb0a495 } else { 0x877966 }) };
             bar(stone, 0., -0.45, 3.9, 0.36, color);
             for sign in [-1., 1.] {
