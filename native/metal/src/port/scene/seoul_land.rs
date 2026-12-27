@@ -952,6 +952,9 @@ pub struct Ground {
 }
 /// Tiles of `Ground::wells`.
 const WELL_TILE: f64 = 64.;
+/// 노선에서 이만큼 안에 있는 출구에만 계단 구멍을 낸다(m). 열차 둘레의 거리는 750 m까지만 그리므로 걸어서 멀리 나간
+/// 사람도 보게 넉넉히 잡은 값이다.
+const WELLS_REACH: f64 = 2000.;
 impl Ground {
     pub fn new(course: &Arc<Course>, heights: &Arc<Heights>, water: &Arc<SeoulWater>, carve: Arc<Carve>) -> Self {
         let around = |&(i, j): &Key| (i * 4 - 1..=i * 4 + 4).flat_map(move |u| (j * 4 - 1..=j * 4 + 4).map(move |v| (u, v)));
@@ -1380,13 +1383,18 @@ impl SeoulLand {
         for corners in ramps {
             self.surface.add_well(corners);
         }
+        // 노선에서 멀리 있는 출구까지 물으면 온 도시의 도로가 풀린 채로 메모리에 남는다. 그런 출구는 판으로 둔다.
+        let c = &*self.course;
+        let line: Vec<_> = (0..=(c.length / 100.) as usize).map(|i| c.frame(i as f64 * 100.)).map(|p| [p.x, p.z]).collect();
+        let near = |e: &subway_entrances::Entry| line.iter().any(|[x, z]| (x - e.x).hypot(z - e.z) < WELLS_REACH);
+        let exits: Vec<&subway_entrances::Entry> = subway_entrances::entrances().filter(|e| stair_pit::digs(e) && near(e)).collect();
         // 출구 둘레의 보도를 여러 갈래로 먼저 셈해 둔다. 아래에서 하나씩 물으면 여는 시간이 길어진다.
-        let mut near: Vec<Cell> = subway_entrances::entrances().filter(|e| stair_pit::digs(e)).flat_map(|e| road_walk::cells([e.x, e.z, e.x, e.z])).collect();
-        near.sort_unstable();
-        near.dedup();
+        let mut around: Vec<Cell> = exits.iter().flat_map(|e| road_walk::cells([e.x, e.z, e.x, e.z])).collect();
+        around.sort_unstable();
+        around.dedup();
         let land = &*self;
-        near.par_iter().for_each(|cell| drop(land.walks(*cell)));
-        for e in subway_entrances::entrances().filter(|e| stair_pit::digs(e)) {
+        around.par_iter().for_each(|cell| drop(land.walks(*cell)));
+        for e in exits {
             let Some(level) = subway_entrances::threshold_if(self, e, true) else { continue };
             let far = stair_pit::behind(e, level, &|x, z| self.surface.ground(x, z), &|x, z| self.pavement(x, z));
             let corners = stair_pit::outline(e, far);
