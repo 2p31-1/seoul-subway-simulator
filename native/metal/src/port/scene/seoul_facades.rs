@@ -3,6 +3,7 @@
 use super::geometry::{Batch, PI, Random, WHITE, random, tint};
 #[path = "dangsan_walk.rs"]
 mod dangsan_walk;
+mod districts;
 use dangsan_walk::dangsan_walk;
 use super::avenue_trees;
 use super::land::Land;
@@ -984,6 +985,22 @@ impl SeoulBlocks {
     }
     /// The web defaults are no land and `clear = -Infinity`.
     pub fn building(&mut self, row: &SeoulBlock, ground: f64, mode: LightMode, land: Option<&dyn Land>, clear: f64) {
+        self.clad_building(row, ground, mode, land, clear, districts::local(row));
+    }
+    /// Use instead of `building` only for a verified classroom wing. The map
+    /// export does not distinguish schools, so proximity never selects this.
+    pub fn classroom_wing(&mut self, row: &SeoulBlock, ground: f64, mode: LightMode, land: Option<&dyn Land>, clear: f64) {
+        self.clad_building(row, ground, mode, land, clear, Some(districts::Finish::Classroom));
+    }
+    fn clad_building(
+        &mut self,
+        row: &SeoulBlock,
+        ground: f64,
+        mode: LightMode,
+        land: Option<&dyn Land>,
+        clear: f64,
+        finish: Option<districts::Finish>,
+    ) {
         let near = land.is_some();
         let SeoulBlock { x, z, w, l, yaw, kind: usage, floors: levels, number, .. } = *row;
         let ring = row.outline.as_deref();
@@ -1075,7 +1092,15 @@ impl SeoulBlocks {
         }
         // Unmapped buildings only receive a generic shop on one street-facing
         // wall. Keep blind ends, back alleys and hillside blocks free of signs.
-        let mut generic = near && !store && !tenanted && retail;
+        // Use the same exclusions for the plain distant block, where the
+        // shop mesh is absent. Keep the structural style and RNG unchanged.
+        let finish = finish.filter(|treatment| {
+            !WEB_LOOK && front.is_none() && shaft.is_none() && estate.is_none()
+                && crown.is_none() && hotel.is_none() && rural.is_none()
+                && !store && !tenanted && storefront_site(row, h).is_none() && shops_at(x, z).is_empty()
+                && (*treatment != districts::Finish::Classroom || (!apt && usage == 0. && levels >= 1.))
+        });
+        let mut generic = near && !store && !tenanted && retail && finish != Some(districts::Finish::Classroom);
         let fascia = (mix(x, 7573, z, 179) & 7) as usize;
         let (c, s) = (js::cos(angle), js::sin(angle));
         let mut outline: Vec<Vector2> = match ring {
@@ -1352,7 +1377,7 @@ impl SeoulBlocks {
                 let shade = Color::of(0xede4cd);
                 walls.wall(Wall { a: whole.0, b: whole.1, y: skirt, high: top, style: END, uv: [0., 0.25, 0., 0.125], shade, bottom: 0.87 });
             } else {
-                walls.wall(Wall {
+                let wall = Wall {
                     a: whole.0,
                     b: whole.1,
                     y: skirt,
@@ -1361,7 +1386,12 @@ impl SeoulBlocks {
                     uv: [u, u + units * 0.25, v, v + floors * 0.125],
                     shade: color,
                     bottom: 0.5,
-                });
+                };
+                if let Some(finish) = finish {
+                    finish.paint(walls, wall, length, floors, seed);
+                } else {
+                    walls.wall(wall);
+                }
             }
             if !bridge {
                 let low = js::max(clear, base);
