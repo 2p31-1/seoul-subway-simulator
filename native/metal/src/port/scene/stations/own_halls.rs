@@ -8,7 +8,8 @@
 use super::nine_ceiling::{Room, Skip, annulus, disc, round};
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
-use crate::scene::geometry::{Batch, HALF, P, P3};
+use crate::scene::geometry::{Batch, HALF, P, P3, UNITS};
+use crate::scene::platform_finish::{GRAIN_PITCH, WALL_GRAIN};
 
 /// A column: distance, side, radius and height.
 pub type Post = [f64; 4];
@@ -65,6 +66,29 @@ fn downlights(b: &Batch, &Room { left, right, a, z, top, .. }: &Room, taken: imp
         }
     }
 }
+/// Boards round the head of a column of Unyang. Sizes are estimated from the shaft.
+fn trumpet(b: &Batch, [d, x, r, h]: Post, y: f64) {
+    const BOARDS: f64 = 44.;
+    const PALE: u32 = 0xc69e6e;
+    // Below the ceiling, and out from the shaft.
+    const LINE: [[f64; 2]; 6] = [[0.98, 0.03], [0.7, 0.07], [0.5, 0.16], [0.33, 0.33], [0.2, 0.57], [0.12, 0.84]];
+    for i in js::range(0., BOARDS) {
+        let t = i * 2. * PI / BOARDS;
+        for pair in LINE.windows(2) {
+            let ([low, near], [high, far]) = (pair[0], pair[1]);
+            let (rise, run) = (low - high, far - near);
+            let e = r + (near + far) / 2.;
+            let long = js::hypot(&[rise, run]) + 0.015;
+            b.place_r(&UNITS.unit_box, Mat::PAINT, d + js::cos(t) * e, x + js::sin(t) * e, y + h - (low + high) / 2., 0.016, long, 0.05, PALE, -t, run.atan2(rise), 0.);
+        }
+    }
+    for [down, out] in &LINE[2..] {
+        for i in js::range(0., 22.) {
+            let p = |i: f64| round(b, d, x, i, 22., r + out, y + h - down);
+            b.rod(Mat::PAINT, p(i), p(i + 1.), 0.009, PALE, 0.);
+        }
+    }
+}
 /// Ceilings. Returns where the ordinary lamps are left out.
 pub fn own_ceiling(b: &Batch, id: &str, room: &Room) -> Option<Skip> {
     let &Room { left, right, a, z, gate, top, .. } = room;
@@ -100,8 +124,8 @@ pub fn own_ceiling(b: &Batch, id: &str, room: &Room) -> Option<Skip> {
         "G104" => {
             // Unyang: waves of timber ribs between white shores. 30569, 32868.
             let middle = move |d: f64| mid + wide * 0.2 * js::sin((d - gate + 3.) * PI / 8.);
-            for d in js::upto(a + 0.5, z - 0.4, 0.32) {
-                b.box_(Mat::PAINT, d, middle(d), top - 0.11, 2.3 + 0.5 * js::sin(d * 0.5), 0.17, 0.075, WOOD);
+            for d in js::upto(a + 0.5, z - 0.4, 0.2) {
+                b.box_(Mat::PAINT, d, middle(d), top - 0.11, 2.3 + 0.5 * js::sin(d * 0.5), 0.17, 0.045, 0xa86f52);
             }
             for s in [-1., 1.] {
                 ribbon(b, Mat::STRIP, a + 0.5, z - 0.4, top - 0.03, 0.28, |d| middle(d) + s * 1.75, BRIGHT);
@@ -509,16 +533,10 @@ pub fn own_hall(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, .. }:
             true
         }
         "G104" => {
-            // The timber fans out from the tiled shafts. Charcoal ribs stand in the
-            // wall. 30569, 32868.
-            for &[d, x, r, h] in posts {
-                for i in js::range(0., 24.) {
-                    let p = |k: f64, e: f64| round(b, d, x, i, 24., e, y + k);
-                    let line = [p(1.75, r + 0.03), p(h - 0.72, r + 0.12), p(h - 0.36, r + 0.5), p(h - 0.1, r + 1.15)];
-                    for pair in line.windows(2) {
-                        b.rod(Mat::PAINT, pair[0], pair[1], 0.02, WOOD, 0.07);
-                    }
-                }
+            // Thin boards on edge spread from the tiled shafts like a trumpet, held by
+            // hoops. Charcoal ribs stand in the wall. 30569, 32868, 34047.
+            for &post in posts {
+                trumpet(b, post, y);
             }
             for (x, s) in [(left, 1.), (right, -1.)] {
                 for d in [gate - 5.6, gate + 13.4] {
@@ -577,7 +595,7 @@ pub fn own_hall(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, .. }:
                 for (i, d) in js::upto(gate - 6., z - 0.3, 0.62).enumerate() {
                     if i % 2 == 1 {
                         let strip = [P(x + s * 0.01, y + 0.13), P(x + s * 0.01, top)];
-                        b.sweep(Mat::GRANITE, d, js::min(z, d + 0.62), &strip, 0x4b4f53, 1.2, 3.2);
+                        b.sweep(WALL_GRAIN, d, js::min(z, d + 0.62), &strip, 0x777778, GRAIN_PITCH, 3.2);
                     }
                 }
             }

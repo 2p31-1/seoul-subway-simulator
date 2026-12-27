@@ -655,8 +655,11 @@ fn engraved_posts(b: &Batch, e: &Entrance, s: &Site, both: bool) {
     let key = mat("Seoul exit stone");
     if !b.kit.has(key) {
         let map = canvas_map(64., 192., |c, w, h| {
-            c.set_fill_style(css("#b3b0a9"));
-            c.fill_rect(0., 0., w, h);
+            // The letters are cut into the stone itself (28401, 28392, 28665).
+            if WEB_LOOK {
+                c.set_fill_style(css("#b3b0a9"));
+                c.fill_rect(0., 0., w, h);
+            }
             c.set_fill_style(css("#34332f"));
             c.set_text_align(Align::Center);
             c.set_text_baseline(Baseline::Middle);
@@ -665,7 +668,7 @@ fn engraved_posts(b: &Batch, e: &Entrance, s: &Site, both: bool) {
                 c.fill_text(t, w / 2., 34. + i as f64 * 31., w);
             }
         });
-        b.kit.set("Seoul exit stone", Material { map: Some(Arc::new(map)), roughness: 0.9, ..Material::standard() });
+        b.kit.set("Seoul exit stone", Material { map: Some(Arc::new(map)), roughness: 0.9, transparent: !WEB_LOOK, depth_write: WEB_LOOK, ..Material::standard() });
     }
     for side in [-1., 1.] {
         let u = side * (e.width / 2. - 0.17);
@@ -673,7 +676,9 @@ fn engraved_posts(b: &Batch, e: &Entrance, s: &Site, both: bool) {
         (s.block)(Mat::BASE, u, 0.72, v, 0.4, 1.44, 0.46, 0xb3b0a9);
         (s.block)(Mat::BASE, u, 1.47, v, 0.31, 0.07, 0.36, 0xa9a69f);
         if side < 0. || both {
-            (s.block)(key, u, 0.83, v - 0.235, 0.33, 1., 0.012, 0xffffff);
+            // The rear of the sheet lies inside the stone, or its mirrored letters show through.
+            let (out, deep) = if WEB_LOOK { (0.235, 0.012) } else { (0.232, 0.008) };
+            (s.block)(key, u, 0.83, v - out, 0.33, 1., deep, 0xffffff);
         }
     }
 }

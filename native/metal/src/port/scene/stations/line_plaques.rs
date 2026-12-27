@@ -3,6 +3,7 @@ use crate::canvas::{Ink, Outline, Pen, hex};
 use crate::course::Platform;
 use crate::js::{self, PI};
 use crate::lines::{Line, Stop};
+use crate::material::WEB_LOOK;
 use crate::scene::korean_signs::same;
 use crate::scene::sign_readings::{plate_reading, reading};
 use crate::scene::stations::column_sheet::pier_sheet;
@@ -63,6 +64,10 @@ pub fn line_plaque(line: &Line, st: &Platform) -> Option<Panel> {
     // Dongjak: upright sheets on the steel piers between the windows (#1240, #2512, #33811).
     if line.code == "K4" && st.stop.code == "431" {
         return Some(pier_sheet(&st.stop, "(현충원)", hex(0x2c7fbd)));
+    }
+    // Chongshin University: the same sheets on the renewed white panels, no strip (#4210, #6221).
+    if !WEB_LOOK && line.code == "K4" && st.stop.code == "432" {
+        return Some(pier_sheet(&st.stop, "(이수)", hex(0x2c7fbd)));
     }
     if st.outside && !windows {
         return blue_board(line, &st.stop);

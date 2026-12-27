@@ -7,7 +7,7 @@
 //! stair flights and 1.6 m landings in mainline_islands. The building sizes
 //! and load paths are visual estimates, not surveyed structural drawings.
 use crate::geom::{Matrix4, Vector3, v3};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::model::Range;
 use crate::scene::geometry::{Batch, UNITS};
 use std::cell::RefCell;
@@ -107,7 +107,9 @@ impl Site<'_> {
         let mean = |i: usize| points.iter().map(|p| p[i]).sum::<f64>() * 0.25;
         if self.owns(mean(0), mean(2)) {
             let [a, b, c, d] = points.map(|q| self.at(q));
-            self.b.quad(mat, a, b, c, d, color, 2.4);
+            // A block of the tactile paving is 0.3 m wide.
+            let tile = if mat == Mat::BUMPS && !WEB_LOOK { 0.3 } else { 2.4 };
+            self.b.quad(mat, a, b, c, d, color, tile);
         }
     }
     fn bar(&self, mat: Mat, a: Point, b: Point, w: f64, h: f64, color: u32) {
