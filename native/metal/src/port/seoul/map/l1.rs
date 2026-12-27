@@ -861,7 +861,7 @@ pub fn hold_bay(line: &Line, track: &Track, x: &mut [f64], z: &[f64]) {
         }
     }
 }
-/// 경부선과 경인선의 완행 하행을 제 중심선에 놓는다. 남영~인천은 `K1`, 구로의 갈림을 지난 뒤는 `K1S`의 기준 선형이다. 표본마다
+/// 경부선, 경인선, 경원선의 완행 하행을 제 중심선에 놓는다. 소요산~회기와 남영~인천은 `K1`, 구로의 갈림을 지난 뒤는 `K1S`의 기준 선형이다. 표본마다
 /// 옆으로만 옮기므로 거리로 적은 것은 그대로다.
 pub fn hold_centre(line: &Line, track: &Track, x: &mut [f64], z: &mut [f64]) {
     /// 구로 앞에서 경인선 완행이 경부2선을 떠나는 자리와, 신창 방면이 구로의 구내를 나온 자리.
@@ -901,6 +901,10 @@ pub fn hold_centre(line: &Line, track: &Track, x: &mut [f64], z: &mut [f64]) {
     let aside = |d: f64| aside.map_or(0., |[a, z]| smoothstep(0., 60., js::min(d - a, z - d)));
     hold("gyeongbu", "main2-down", &|d| smoothstep(0., EASE, js::min(d - from, to - d)) * (1. - aside(d)));
     hold("gyeongbu", "byeongjeom-1", &aside);
+    // 경원선은 소요산 남쪽부터 굴에 들기 전까지다.
+    if let Some(soyosan) = at("100").filter(|_| line.code == "K1") {
+        hold("gyeongwon", "down", &|d| f64::from(u8::from(d > soyosan + 150.)));
+    }
     // 경부2선을 떠난 뒤의 경인선 완행 하행. 인천의 승강장 앞에서 끝난다.
     if let Some(incheon) = at("161").filter(|_| line.code == "K1") {
         hold("gyeongin", "local-down", &|d| smoothstep(to - EASE, to, d) * smoothstep(0., EASE, incheon - 120. - d));
@@ -1817,10 +1821,11 @@ pub fn six(c: &Course, d: f64) -> Option<[f64; 5]> {
     let own = [FAST[0], FAST[1], MAIN[0], MAIN[1], LOCAL_UP];
     Some(std::array::from_fn(|i| on_centre(c, d, own[i], table[i])))
 }
-/// 경부선 여섯 선로와 경인선 세 선로의 중심선(data/centrelines.txt).
-const ROADS: [(&str, &str); 9] = [
+/// 경부선 여섯 선로, 경인선 세 선로, 경원선 상행의 중심선(data/centrelines.txt).
+const ROADS: [(&str, &str); 10] = [
     ("gyeongbu", "main1-down"), ("gyeongbu", "main1-up"), ("gyeongbu", "main2-up"), ("gyeongbu", "main3-down"), ("gyeongbu", "main3-up"),
     ("gyeongbu", "main2-down"), ("gyeongin", "fast-down"), ("gyeongin", "fast-up"), ("gyeongin", "local-up"),
+    ("gyeongwon", "up"),
 ];
 const MAIN: [usize; 2] = [0, 1];
 const LOCAL_UP: usize = 2;
@@ -1829,13 +1834,14 @@ const LOCAL_DOWN: usize = 5;
 /// 경인선의 급행 하행·상행과 완행 상행. 영등포 남쪽에서 시작해 구로까지는 경부선의 선로와 같다.
 const INCHEON_FAST: [usize; 2] = [6, 7];
 const INCHEON_UP: usize = 8;
+const SOYOSAN_UP: usize = 9;
 /// 줄기에서 그 선로의 중심선까지 잰 거리. 중심선이 시작하고 끝나는 100 m에서는 표의 값에서 옮겨 온다.
 fn on_centre(c: &Course, d: f64, road: usize, table: f64) -> f64 {
-    struct Roads([Beside; 9]);
+    struct Roads([Beside; 10]);
     if !reference(c) {
         return table;
     }
-    let of = |(line, road)| if line == "gyeongin" && c.line.code != "K1" { Beside::default() } else { Beside::of(c, centre(line, road)) };
+    let of = |(line, road)| if line != "gyeongbu" && c.line.code != "K1" { Beside::default() } else { Beside::of(c, centre(line, road)) };
     let roads = &c.memo.peek(|| Roads(ROADS.map(of))).0;
     roads[road].at(d).map_or(table, |x| mix(table, x, smoothstep(0., 100., roads[road].room(d))))
 }
@@ -1944,9 +1950,12 @@ pub fn own_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     if c.nearest(d).stop.code == "P157" {
         return byeongjeom_places(c, d);
     }
-    // 경인선 밖의 네 선로 역(경원선)은 아직 중심선이 없다. 구일의 배치는 guil.rs의 것이다.
+    if trunk && past_guro(c, d) < 0. {
+        return gyeongwon_places(c, d);
+    }
+    // 구일의 배치는 guil.rs의 것이다.
     let guil = at_guil(c, d, 3).is_some();
-    if trunk && past_guro(c, d) < 0. || open(c, d) == 1. || !guil && (!joined(c, d) || hall(c, d).is_none()) {
+    if open(c, d) == 1. || !guil && (!joined(c, d) || hall(c, d).is_none()) {
         return None;
     }
     let own = four(c, d)?;
@@ -1956,6 +1965,20 @@ pub fn own_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
     let yard = suwon_yard(c, d).into_iter().flat_map(|[p, down, up, q]| [[p; 2], [down, on_centre(c, d, MAIN[0], down)], [up, on_centre(c, d, MAIN[1], up)], [q; 2]]);
     let roads: Vec<_> = std::iter::once([0.; 2]).chain(laid.into_iter().zip(own).map(|(a, b)| [a, b])).chain(yard).collect();
     roads.iter().all(|[a, b]| js::abs(a - b) < FAR).then_some(roads)
+}
+/// 경원선의 두 선로와, 역에서 그 사이에 있는 선로. 하행 쪽의 것은 잰 자리에 두고 상행 쪽의 것은 상행과 함께 옮긴다.
+fn gyeongwon_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
+    let gap = gap_at(c, d);
+    let up = on_centre(c, d, SOYOSAN_UP, gap);
+    if up == gap {
+        return None;
+    }
+    let between = |x: &f64| *x > 0.5 && *x < gap - 0.5;
+    let siding = Some(siding_at(c, d)).filter(between);
+    // 셋째 선로가 하나뿐인 역에서는 그 자리가 이미 지도의 것이다.
+    let far = Some(far_siding_at(c, d)).filter(between).filter(|x| siding.is_some_and(|s| *x > s + 0.5) && third(c.nearest(d)).is_none());
+    let own = [Some([0.; 2]), Some([gap, up]), siding.map(|x| [x; 2]), far.map(|x| [x, x + up - gap])];
+    Some(own.into_iter().flatten().collect())
 }
 /// 병점의 다섯 선로. 줄기는 완행이 서는 1번이고, 급행이 서는 2번이 경부2선의 하행 본선이다.
 fn byeongjeom_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {

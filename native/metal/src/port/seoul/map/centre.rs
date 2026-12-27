@@ -229,17 +229,21 @@ mod tests {
     }
     type Road = (&'static str, fn(&Course, f64) -> f64);
     /// 한 역에서 옆 선로의 중심선 이름과, 장면이 그 선로를 두는 자리.
-    fn laid(key: &str, code: &str) -> [Road; 4] {
+    fn laid(key: &str, code: &str) -> Vec<Road> {
+        // 경원선의 역 번호는 124까지다.
+        if key == "K1" && code.parse::<u32>().is_ok_and(|n| n < 125) {
+            return vec![("down", |_, _| 0.), ("up", gap_at)];
+        }
         if key == "K1" {
-            return [("local-down", |_, _| 0.), ("fast-down", |c, d| fast(c, d)[0]), ("fast-up", |c, d| fast(c, d)[1]), ("local-up", gap_at)];
+            return vec![("local-down", |_, _| 0.), ("fast-down", |c, d| fast(c, d)[0]), ("fast-up", |c, d| fast(c, d)[1]), ("local-up", gap_at)];
         }
         let up: Road = ("main2-up", gap_at);
         match code {
             // 급행은 3번과 8번에 서고 본선은 그 사이를 지난다.
-            "P155" => [("main2-down", |_, _| 0.), ("main1-down", |c, d| suwon_yard(c, d).unwrap()[1]), ("main1-up", |c, d| suwon_yard(c, d).unwrap()[2]), up],
+            "P155" => vec![("main2-down", |_, _| 0.), ("main1-down", |c, d| suwon_yard(c, d).unwrap()[1]), ("main1-up", |c, d| suwon_yard(c, d).unwrap()[2]), up],
             // 완행은 1번에 서고 급행이 2번의 본선에 선다.
-            "P157" => [("byeongjeom-1", |_, _| 0.), ("main1-down", |c, d| passing_mains(c, d).unwrap()[0]), ("main1-up", |c, d| passing_mains(c, d).unwrap()[1]), up],
-            _ => [("main2-down", |_, _| 0.), ("main1-down", siding_at), ("main1-up", far_siding_at), up],
+            "P157" => vec![("byeongjeom-1", |_, _| 0.), ("main1-down", |c, d| passing_mains(c, d).unwrap()[0]), ("main1-up", |c, d| passing_mains(c, d).unwrap()[1]), up],
+            _ => vec![("main2-down", |_, _| 0.), ("main1-down", siding_at), ("main1-up", far_siding_at), up],
         }
     }
     /// 한 역의 앞뒤에서 장면의 선로가 제 중심선에서 벗어난 거리(m)와 방향의 차이(도) 가운데 가장 큰 것.
@@ -268,12 +272,12 @@ mod tests {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let [c, _] = db.trunk("K1S");
         let mut bad = vec![];
-        // 구로까지는 구내의 시험이 본다. 인천은 중심선이 끝나는 곳이다.
-        for (key, least) in [("K1S", 15), ("K1", 19)] {
+        // 용산~구로는 구내의 시험이 본다.
+        for (key, least) in [("K1S", 15), ("K1", 42)] {
             let [c, _] = db.trunk(key);
-            let from = if key == "K1" { c.stations.iter().find(|s| s.stop.code == "141").unwrap().d + 1. } else { 0. };
+            let yard = |s: &crate::course::Platform| key == "K1" && matches!(s.stop.code.as_str(), "134" | "135" | "136" | "137" | "138" | "139" | "140" | "141");
             let mut seen = 0;
-            for st in c.stations.iter().filter(|s| s.d > from && super::super::l1::own_places(&c, s.d).is_some()) {
+            for st in c.stations.iter().filter(|s| !yard(s) && super::super::l1::own_places(&c, s.d).is_some()) {
                 seen += 1;
                 for (name, lateral) in laid(key, &st.stop.code) {
                     let [off, turn] = strays(&c, st, name, lateral, 200.);
