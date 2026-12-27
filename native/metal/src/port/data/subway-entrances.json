@@ -2335,11 +2335,5 @@
   {"node":"3401296587","station":"동묘앞","exit":"9","x":3314.96,"z":-800.1,"yaw":-0.039527,"width":3.16,"length":7.5,"roof":"open","wall":"granite","tint":10067356,"en":"Dongmyo","above":false,"curb":false,"apron":[2.4,2.4,4.5,2.4]},
   {"node":"3401296589","station":"동묘앞","exit":"7","x":3304.52,"z":-747.94,"yaw":1.923089,"width":3.16,"length":7.5,"roof":"open","wall":"granite","tint":10067356,"en":"Dongmyo","above":false,"curb":false,"apron":[2.4,2.4,4.5,2.4]},
   {"node":"3404991249","station":"신설동","exit":"4","x":4191.57,"z":-1123.78,"yaw":-1.23799,"width":3.16,"length":7.5,"roof":"slab","wall":"granite","tint":9872557,"en":"Sinseol-dong","above":false,"curb":false,"apron":[2.4,2.4,4.5,2.4]},
-  {"node":"3404991251","station":"신설동","exit":"10","x":4082.27,"z":-993.84,"yaw":1.01735,"width":3.16,"length":7.5,"roof":"slab","wall":"granite","tint":9872557,"en":"Sinseol-dong","above":false,"curb":false,"apron":[2.4,2.4,4.5,2.4]},
-  {"node":"3403067517","station":"충무로","exit":"6","x":1332.99,"z":520.59,"yaw":0.03,"width":2.36,"length":4.6,"roof":"open","wall":"granite","tint":10067356,"en":"Chungmuro","above":false,"curb":true,"apron":[0.55,0.7,4.5,2.4]},
-  {"node":"3404838219","station":"수서","exit":"1","x":10854.81,"z":8737.19,"yaw":1.98,"width":2.36,"length":4.6,"roof":"open","wall":"granite","tint":10067356,"en":"Suseo","above":false,"curb":false,"apron":[2.4,2.4,4.5,2.4]},
-  {"node":"11778011716","station":"수서","exit":"5-1","x":11100.21,"z":8909.61,"yaw":-2.611593,"width":2.36,"length":4.6,"roof":"slab","wall":"glass","tint":6581621,"en":"Suseo","above":false,"curb":false,"apron":[2.4,2.4,4.5,2.4]},
-  {"node":"11778011715","station":"수서","exit":"5-2","x":11069.48,"z":8936.21,"yaw":-2.611593,"width":2.36,"length":4.6,"roof":"slab","wall":"glass","tint":6581621,"en":"Suseo","above":false,"curb":false,"apron":[2.4,2.4,4.5,2.4]},
-  {"node":"11778011714","station":"수서","exit":"7","x":10888.56,"z":8758.6,"yaw":1.91,"width":2.36,"length":4.6,"roof":"slab","wall":"glass","tint":6581621,"en":"Suseo","above":false,"curb":true,"apron":[2.4,1.05,4.5,2.4]},
-  {"node":"3403188134","station":"범계","exit":"6","x":-2472.37,"z":19627.16,"yaw":-2.341593,"width":2.36,"length":4.6,"roof":"glass","wall":"glass","tint":6781057,"en":"Beomgye","above":false,"curb":false,"apron":[2.4,2.4,4.5,2.4]}
+  {"node":"3404991251","station":"신설동","exit":"10","x":4082.27,"z":-993.84,"yaw":1.01735,"width":3.16,"length":7.5,"roof":"slab","wall":"granite","tint":9872557,"en":"Sinseol-dong","above":false,"curb":false,"apron":[2.4,2.4,4.5,2.4]}
 ]
