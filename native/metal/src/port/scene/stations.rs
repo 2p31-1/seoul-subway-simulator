@@ -260,6 +260,7 @@ pub mod line2_euljiro;
 pub mod line2_teheran;
 pub mod line2_gwanak;
 pub mod line2_sinchon;
+pub mod line2_sindorim;
 pub mod lean_exits;
 pub mod lean_rail;
 pub mod lot;
