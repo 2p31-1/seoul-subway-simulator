@@ -58,6 +58,9 @@ enum Shape {
     Bent(f64, f64, f64, f64),
     /// Edge over the tracks, ridge, eave, overhang and exponent.
     Vaulted(f64, f64, f64, f64, f64),
+    /// Lowest over the columns. Bowed beams climb from there to both edges and lie level at
+    /// them: heights at the columns and the edges, and overhang.
+    Winged(f64, f64, f64),
     Points(fn(Edge) -> Vec<ProfilePoint>),
 }
 use Shape::*;
@@ -212,6 +215,14 @@ impl Shape {
                     P(slit + (far + over - slit) * t, ridge - (ridge - eave) * js::pow(t, power))
                 })
                 .collect(),
+            Winged(low, high, over) => js::range(0., 9.)
+                .map(|i| {
+                    // From -1 at the near edge to 1 at the far one.
+                    let t = i / 4. - 1.;
+                    let reach = if t < 0. { post - near + over } else { far - post + over };
+                    P(post + t * reach, high - (high - low) * js::pow(1. - js::abs(t), 2.))
+                })
+                .collect(),
             Points(f) => f(e),
         }
     }
@@ -230,16 +241,19 @@ fn gyeongchun(id: &str) -> Option<Roof> {
         "P127" => Roof { machines: if WEB_LOOK { None } else { AMBER }, hung: true, wall: Some(5.7), mast: true, tubes: true, ..roof(5.4, Vaulted(0.95, 8.3, 5.74, 0.12, 2.1), Rib::Truss) },
         "P128" => Roof { shaft: Some(0.3), machines: RED, hung: true, sky: Some((1, 1.35, 7)), windows: true, tie: true, booth: Some(0x86b7a8), ..roof(5.55, Vaulted(1.35, 8.35, 6.95, 3.75, 1.8), Rib::Beam) },
         "P130" => Roof { machines: AMBER, twin: true, booth: Some(0x5fa39f), ..roof(5., Barrel(5.02, 1.02, 0.55), Rib::Truss) },
-        "P131" => Roof { shaft: Some(0.24), booth: Some(0x9fb3b4), ..roof(4.95, Barrel(4.98, 1., 0.55), Rib::Beam) },
+        // The beams bow up from the columns to the edges (26757, 27834).
+        "P131" => Roof { shaft: Some(0.24), booth: Some(0x9fb3b4), ..roof(4.95, Winged(4.98, 5.8, 0.55), Rib::Beam) },
         "P132" => Roof { machines: AMBER, booth: Some(0x8fb0bb), lattice: true, ..roof(5., Bent(5.68, 5.1, 5.68, 0.7), Rib::Beam) },
-        "P133" => Roof { skirt: Some(0x4f9ea2), booth: Some(0x2f5f95), ..roof(4.98, Barrel(5.02, 0.72, 0.4), Rib::Beam) },
+        // The same, a little flatter (510, 37240).
+        "P133" => Roof { skirt: Some(0x4f9ea2), booth: Some(0x2f5f95), ..roof(4.98, Winged(5.02, 5.65, 0.4), Rib::Beam) },
         "P134" => Roof { machines: RED, hung: true, tie: true, booth: Some(0x55b3ae), ..roof(5.3, Points(|e| vec![P(0.62, 7.12), P(e.near - 2.1, 7.06), P(e.near, 6.86), P((e.near + e.post) / 2., 6.6), P(e.post, 6.28), P((e.far + e.post) / 2., 5.92), P(e.far - 0.35, 5.56), P(e.far + 0.25, 5.2), P(e.far + 0.42, 4.86)]), Rib::Beam) },
         "P135" => Roof { wall: Some(4.98), wall_posts: true, ..roof(4.95, Barrel(5., 1.05, 0.35), Rib::Beam) },
         "P136" => Roof { shaft: Some(0.28), machines: STEEL, hung: true, forks: true, booth: Some(0x2f5f95), ..roof(5.5, Vaulted(0., 7.75, 5.75, 0.75, 2.2), Rib::Truss) },
         "P137" => Roof { shaft: Some(0.24), machines: RED, hung: true, sky: Some((0, 2.2, 0)), arches: true, booth: Some(0x3f8d70), ..roof(5.5, Points(|e| vec![P(1.15, 7.5), P(e.near - 2.5, 7.32), P(e.near, 6.98), P((e.near + e.post) / 2., 6.72), P(e.post, 6.42), P((e.far + e.post) / 2., 6.3), P(e.far + 0.1, 6.2)]), Rib::Tube) },
         "P138" => Roof { shaft: Some(0.24), booth: Some(0x33517c), ..roof(4.95, Bent(5.02, 6., 5.02, 0.75), Rib::Beam) },
         "P139" => Roof { machines: RED, booth: Some(0x4f8a7f), hung: true, crown: Some(0xa5cd78), lantern: Some(0.6), tie: true, wall: Some(6.3), cladding: true, ..roof(5.75, Vaulted(3.2, 8.35, 6.35, 0.1, 1.), Rib::Beam) },
-        "P140" => Roof { shaft: Some(0.28), machines: RED, booth: Some(0x7fae95), ..roof(5., Barrel(5.04, 1.1, 0.5), Rib::Beam) },
+        // And again under grey sheets (19372, 26761).
+        "P140" => Roof { shaft: Some(0.28), machines: RED, booth: Some(0x7fae95), ..roof(5., Winged(5.04, 5.85, 0.5), Rib::Beam) },
         _ => return None,
     })
 }

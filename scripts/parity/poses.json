@@ -8847,6 +8847,9 @@
   {"id": "roofs51-gyeyang-airport", "route": "Ke", "dir": 1, "station": "계양", "view": "free", "spot": [-20, 3.6, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "인천공항 방면의 벽 쪽 에스컬레이터와 가로 채광 띠(24696)"},
   {"id": "roofs51-gyeyang-out", "route": "Ke", "dir": -1, "station": "계양", "view": "free", "spot": [90, 42, 16], "yaw": 140, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "넓힌 승강장을 바깥에서"},
   {"id": "roofs51-geomam-belt", "route": "Ke", "dir": 1, "station": "검암", "view": "free", "spot": [-16, 4.6, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "기둥 줄 양옆의 에스컬레이터(27863)"},
-  {"id": "roofs51-unseo-belt", "route": "Ke", "dir": 1, "station": "운서", "view": "free", "spot": [-16, 3.6, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "벽 쪽의 에스컬레이터와 문 쪽 통로(19213, 30748)"}
+  {"id": "roofs51-unseo-belt", "route": "Ke", "dir": 1, "station": "운서", "view": "free", "spot": [-16, 3.6, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "벽 쪽의 에스컬레이터와 문 쪽 통로(19213, 30748)"},
+  {"id": "roofs51-daeseongni", "route": "Kf", "dir": 1, "station": "대성리", "view": "free", "spot": [-60, 4.2, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "기둥 쪽이 낮은 지붕(26757)"},
+  {"id": "roofs51-sangcheon", "route": "Kf", "dir": 1, "station": "상천", "view": "free", "spot": [-60, 4.2, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "기둥 쪽이 낮은 지붕(510)"},
+  {"id": "roofs51-chuncheon", "route": "Kf", "dir": 1, "station": "춘천", "view": "free", "spot": [-60, 4.2, 2.75], "yaw": 0, "fov": 70, "time": "12:00", "tags": ["free", "station", "platform", "roofs51"], "note": "기둥 쪽이 낮은 지붕(19372, 26761)"}
 ]
 }
