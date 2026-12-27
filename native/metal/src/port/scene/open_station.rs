@@ -107,7 +107,7 @@ use super::stations::line_plaques::{STRIP_REACH, window_strip};
 use super::stations::{suin_sheets, uncheon_board};
 use super::stations::plastic_seats::window_seat;
 use super::stations::platform_hedge::platform_hedge;
-use super::stations::line_sheds::{GIRDER_ENDS, Posts, VALLEY, arch_arms, arch_roof, arch_under, arched, build_line_shed, butterfly, butterfly_roof, butterfly_under, girder_arms, girder_roof, lattice_roof, latticed, line_shed, shed_height, shed_inset, shed_under_deck, steel_room, vault_roof, vaulted, waiting_booth};
+use super::stations::line_sheds::{GIRDER_ENDS, Posts, VALLEY, arch_arms, arch_roof, arch_under, arched, build_line_shed, butterfly, butterfly_roof, butterfly_under, girder_arms, girder_roof, lattice_roof, latticed, line_shed, shed_height, shed_inset, shed_under_deck, steel_room, vault_roof, vault_wing, vaulted, waiting_booth};
 use super::stations::metro_doors::{PUSH_BAR, Pane, door_ad, later_doors, map_board, metro_doors, older_doors, pane as pane_kind};
 use super::station_survey::{station_survey, Lights, Survey};
 use super::stop_guide::indicator_distance;
@@ -2294,7 +2294,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 }
             }
             let posts = cover.map(|shed| shed.posts);
-            let bare = match posts {
+            // Beside the stairs of Gojan a row of straight columns stands near the doors, apart
+            // from the bowed legs (28158, 42790, 43005).
+            let straight = !WEB_LOOK && stair_bay && key == ("K4", "451");
+            let bare = !straight && match posts {
                 Some(Posts::None) => true,
                 Some(Posts::Towards(way)) => way != dir,
                 _ => false,
@@ -2304,6 +2307,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             let xs: &[f64] = if clear || gwanggyo && !stair_bay || drums || coffers || light || fitted || uline || dome.is_some() || gull.is_some() || bosan || galmae || cheonmasan || bare || lobby && stair_bay {
                 // Nothing stands beside the escalators of Cheongnyangni (42002, 42003).
                 &[]
+            } else if straight {
+                &[center - side * js::max(1.4, w / 2. - 1.25)]
             } else if let (false, Some(row @ (Posts::Edge | Posts::Wall))) = (stair_bay, posts) {
                 &[center + side * (w / 2. - 1.72) * (if row == Posts::Wall { 1. } else { -1. })]
             } else if stair_bay || paired {
@@ -2863,7 +2868,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 let x = center - side * if gull.is_some() { 1.5 } else if key == ("K4", "431") { js::min(1.3, w / 2. - 1.3) } else { 0.55 };
                 let y = js::min(h - 0.84, f + 2.67);
                 let at = d + if sindap { 1.47 } else { 0.86 };
-                let soffit = |x: f64| if wings { butterfly_under(x - center, span) } else if bow && !under_deck_hall(c, st, at) { h + arch_under(x - center, span) } else if cover.is_none() { h } else if under_deck_hall(c, st, at) { 6.46 } else { above(x) - 0.1 };
+                let soffit = |x: f64| if wings { butterfly_under(x - center, span) } else if bow && !under_deck_hall(c, st, at) { h + arch_under(x - center, span) } else if vault { h + vault_wing(x - center, span) } else if cover.is_none() { h } else if under_deck_hall(c, st, at) { 6.46 } else { above(x) - 0.1 };
                 if let (true, true, &[post]) = (screen && labels.korail, boards_on_columns(st), xs) {
                     hold_track_boards(b, st, labels, d, [left, right, fence], f, h, extra, post);
                     continue;
@@ -3070,13 +3075,13 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         if let Some((upper, [from, to])) = upper.as_deref().zip(deck_reach(c, st)) {
             // Surisan. The roof stops at both ends of the building over the tracks.
             let (u, v) = (access + from, access + to);
-            build_line_shed(b, shed, aprons, lo, hi, a, u, f, ceilings);
-            build_line_shed(b, shed, aprons, lo, hi, v, z, f, ceilings);
+            build_line_shed(b, shed, aprons, lo, hi, a, u, f, ceilings, access);
+            build_line_shed(b, shed, aprons, lo, hi, v, z, f, ceilings, access);
             shed_under_deck(b, shed, aprons, lo, hi, u, v, f, 6.46);
             deck_shell(b, st, lo, hi, upper, fascia);
             overpass(b, hall, lo, hi, fascia, false, hall_look(c, st), Some(upper));
         } else {
-            build_line_shed(b, shed, aprons, lo, hi, a, z, f, ceilings);
+            build_line_shed(b, shed, aprons, lo, hi, a, z, f, ceilings, access);
         }
     } else if arch {
         let rib = survey.beam.unwrap_or(0x275b49);

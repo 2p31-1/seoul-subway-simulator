@@ -8742,6 +8742,15 @@
 {"id": "eye50-kn-s411", "route": "Kn", "dir": 1, "station": "S411", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "관악산 승강장"},
 {"id": "eye50-kp-101", "route": "Kp", "dir": 1, "station": "101", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "인천공항1터미널 승강장"},
 {"id": "eye50-kp-103", "route": "Kp", "dir": 1, "station": "103", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "합동청사 승강장"},
-{"id": "eye50-kp-104", "route": "Kp", "dir": 1, "station": "104", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "파라다이스시티 승강장"}
+{"id": "eye50-kp-104", "route": "Kp", "dir": 1, "station": "104", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["station", "platform"], "note": "파라다이스시티 승강장"},
+  {"id": "sheds51-sanggye", "route": "K4", "dir": 1, "station": "상계", "view": "free", "spot": [30, 1.6, 2.75], "yaw": -12, "pitch": 22, "fov": 75, "time": "12:00", "tags": ["free", "station", "platform", "sheds51"], "note": "칸마다 따로 있는 마루 채광창(24617, 4839)"},
+  {"id": "sheds51-buramsan", "route": "K4", "dir": 1, "station": "불암산", "view": "free", "spot": [30, 3.2, 2.75], "yaw": 8, "pitch": 2, "fov": 75, "time": "12:00", "tags": ["free", "station", "platform", "sheds51"], "note": "창 사이의 벽돌 기둥(2983, 27849)"},
+  {"id": "sheds51-nowon", "route": "K4", "dir": 1, "station": "노원", "view": "free", "spot": [40, 3.2, 2.75], "yaw": 6, "pitch": 2, "fov": 75, "time": "12:00", "tags": ["free", "station", "platform", "sheds51"], "note": "벽에서 나온 타일 기둥(18619)"},
+  {"id": "sheds51-surisan", "route": "K4", "dir": 1, "station": "수리산", "view": "free", "spot": [60, 3.2, 2.75], "yaw": 8, "pitch": 4, "fov": 75, "time": "12:00", "tags": ["free", "station", "platform", "sheds51"], "note": "깊은 상자 기둥과 가는 원기둥(6577, 6583)"},
+  {"id": "sheds51-changdong", "route": "K4", "dir": 1, "station": "창동", "view": "free", "spot": [40, 1.6, 2.75], "yaw": -12, "pitch": 22, "fov": 75, "time": "12:00", "tags": ["free", "station", "platform", "sheds51"], "note": "둥근 채광창(25563)"},
+  {"id": "sheds51-changdong-air", "route": "K4", "dir": 1, "station": "창동", "view": "free", "spot": [-130, 30, 34], "yaw": -35, "pitch": -22, "fov": 75, "time": "12:00", "tags": ["free", "station", "platform", "sheds51"], "note": "파란 지붕 위의 둥근 채광창(20598)"},
+  {"id": "sheds51-banwol", "route": "K4", "dir": 1, "station": "반월", "view": "free", "spot": [40, 3.2, 2.75], "yaw": 0, "pitch": 12, "fov": 75, "time": "12:00", "tags": ["free", "station", "platform", "sheds51"], "note": "기둥에서 처마로 올라가는 보와 가운데 둥근 창(30012)"},
+  {"id": "sheds51-gojan", "route": "K4", "dir": 1, "station": "고잔", "view": "free", "spot": [-22, 3.2, 2.75], "yaw": 0, "pitch": 2, "fov": 75, "time": "12:00", "tags": ["free", "station", "platform", "sheds51"], "note": "계단 옆 문 쪽의 곧은 기둥(42790, 28158)"},
+  {"id": "sheds51-jeongwang", "route": "K4", "dir": 1, "station": "정왕", "view": "free", "spot": [-24, 3.2, 2.75], "yaw": 0, "pitch": 8, "fov": 75, "time": "12:00", "tags": ["free", "station", "platform", "sheds51"], "note": "계단 둘레의 노란 골조(18775)"}
 ]
 }
