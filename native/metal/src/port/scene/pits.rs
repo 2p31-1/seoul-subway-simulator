@@ -5,7 +5,7 @@ use super::daebang_platforms::daebang_aprons;
 use super::gyeongin_station::gyeongin_aprons;
 use super::gyeongwon_station::gyeongwon_access;
 use super::open_station::{stair_wells, well_centre};
-use super::platform_access::{STAIR_HALF, UNDERPASS_DROP};
+use super::platform_access::{STAIR_HALF, UNDERPASS_DROP, stairs_way};
 use super::split_side::split_aprons;
 use super::stations::bridge_hall::under_hall;
 use super::stations::sangbong::sangbong;
@@ -126,11 +126,13 @@ pub fn pits(c: &Course, ground: impl Fn(f64, f64) -> f64) -> Vec<Pit> {
             continue;
         }
         let spans = platforms(c, st);
+        // The foot of the stairs needs a little more.
+        let back = if stairs_way(c, st) < 0. { 0.2 } else { 0. };
         for well in &wells {
             for &[left, right] in &spans {
                 let x = well.x.unwrap_or_else(|| well_centre(c, st, left, right));
                 let half = js::max(well.half, STAIR_HALF);
-                out.push(Pit::new(c, [well.d - well.run, well.d + well.run + 0.2], [x - half, x + half], f - UNDERPASS_DROP - 0.2, f64::INFINITY));
+                out.push(Pit::new(c, [well.d - well.run - back, well.d + well.run + 0.2 - back], [x - half, x + half], f - UNDERPASS_DROP - 0.2, f64::INFINITY));
             }
         }
         // As `open_station` plans it.
@@ -144,9 +146,15 @@ pub fn pits(c: &Course, ground: impl Fn(f64, f64) -> f64) -> Vec<Pit> {
         let mut parts = vec![];
         let n = js::ceil((end - hall.a) / 9.);
         for i in js::range_to(0., n) {
-            let part = [i, i + 1.].map(|k| hall.a - 0.4 + (end - hall.a + 0.4) * k / n);
+            let mut part = [i, i + 1.].map(|k| hall.track_d(hall.a - 0.4 + (end - hall.a + 0.4) * k / n));
+            let (mut first, mut last) = (i == 0., i == n);
+            // A hall on the other side of the stairs runs back along the course.
+            if part[0] > part[1] {
+                part.reverse();
+                std::mem::swap(&mut first, &mut last);
+            }
             let pit = Pit::new(c, part, [hall.left - 0.1, hall.right + 0.1], hall.y - 0.1, ROOM + 0.1);
-            parts.push(Pit { lid: Some(Lid { first: i == 0., last: i == n, sides: hall.windows.is_none() }), ..pit });
+            parts.push(Pit { lid: Some(Lid { first, last, sides: hall.windows.is_none() }), ..pit });
         }
         // One roof, or its end would be open.
         if parts.iter().any(|pit| pit.crossed(&ground)) {

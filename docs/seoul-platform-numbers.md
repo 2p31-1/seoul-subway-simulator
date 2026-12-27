@@ -22,20 +22,21 @@
 | K1, K1S, K1D | 도봉산 (113) | 3 | 2 | 바깥 1·4번은 대피선 | [승강장](https://ko.wikipedia.org/wiki/도봉산역) |
 | K1, K1S, K1D | 창동 (116) | 3 | 2 | 3·4번 인천 방면 중 본선 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/224525466336) [승강장](https://ko.wikipedia.org/wiki/창동역) |
 | K1, K1S, K1D | 녹천 (117) | 3 | 4 | 대합실 표지의 구로·인천 방면 3번, 의정부·소요산 방면 4번. 같은 글의 승강장 표지는 월계·구로·인천 방면을 2번으로 적어 서로 다르며, 대합실 표지를 따랐다 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222931386955) |
-| K1, K1S, K1D | 광운대 (119) | 3 | 1 | 석계·인천 방면은 2·3번이고, 인천·부평·구로 방면 표지는 3번. 의정부 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223138405813) [사진2](https://m.blog.naver.com/ianhan/224478132779) |
-| K1, K1S, K1D | 대방 (137) | 3 | 4 | 인천·병점·천안·신창 방면 3번. 4번은 남은 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222763575758) [사진2](https://sta.nuttari.net/overseas/korea/gyeongbu/daebang) |
+| K1, K1S | 광운대 (119) | 3 | 1 | 석계·인천 방면은 2·3번이고, 인천·부평·구로 방면 표지는 3번. 의정부 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223138405813) [사진2](https://m.blog.naver.com/ianhan/224478132779) |
+| K1D | 광운대 (119) | 2 | 1 | 석계·구로·병점·서동탄 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223138405813) |
+| K1, K1S, K1D | 대방 (137) | 3 | 4 | 인천·병점·천안·신창 방면 3번. 서울·청량리·소요산 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222763575758) [사진2](https://sta.nuttari.net/overseas/korea/gyeongbu/daebang) |
 | K1 급행선 | 대방 (137), 신길 (138) | 1 | 2 | 동인천 급행 1번, 용산 급행 2번. 완행과 다른 승강장이라 급행선을 달리는 열차에만 코드에서 따로 정한다 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222763575758) [사진2](https://m.blog.naver.com/qkrtmdwns0x/222805241922) [사진3](https://m.blog.naver.com/correctgame/224519523854) |
 | K1, K1S, K1D | 신길 (138) | 3 | 4 | 대합실 표지의 천안·병점·인천·신창 방면 3번, 청량리·서울·소요산 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222805241922) [사진2](https://m.blog.naver.com/correctgame/224519523854) |
 | K1S, K1D, K1G | 독산 (P143) | 1 | 2 | 가산디지털단지 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222853222438) [승강장](https://ko.wikipedia.org/wiki/독산역) |
 | K1S, K1D, K1G | 금천구청 (P144) | 1 | 4 | 구로 방면 4번. 서울 급행은 안쪽 2·3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222853232695) [승강장](https://ko.wikipedia.org/wiki/금천구청역) |
 | K1S, K1D | 석수 (P145) | 1 | 2 | 금천구청 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222853262982) [승강장](https://ko.wikipedia.org/wiki/석수역) |
 | K1S, K1D | 명학 (P148) | 1 | 2 | 안양 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222853281539) [승강장](https://ko.wikipedia.org/wiki/명학역) |
-| K1S, K1D | 안양 (P147) | 4 | 1 | 병점·천안·신창 방면 4번. 상행 1번은 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222853277423) |
-| K1S, K1D | 군포 (P150) | 4 | 1 | 대합실 표지의 신창·천안·수원 방면 4번, 서울역·청량리 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222788359620) |
+| K1S, K1D | 안양 (P147) | 4 | 1 | 병점·천안·신창 방면 4번. 구로·서울·청량리·광운대 방면 1번. 서울 급행은 안쪽 3·2번이며 글로만 확인 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222853277423) |
+| K1S, K1D | 군포 (P150) | 4 | 1 | 대합실 표지의 신창·천안·수원 방면 4번, 서울역·청량리 방면 1번. 서울 급행은 안쪽 3·2번이며 글로만 확인 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222788359620) |
 | K1S, K1D | 당정 (P151) | 1 | 2 | 군포 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222788397422) [승강장](https://ko.wikipedia.org/wiki/당정역) |
-| K1S, K1D | 의왕 (P152) | 1 | 4 | 대합실 표지의 병점·천안·신창 방면 1번, 서울·청량리 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222788416160) |
+| K1S, K1D | 의왕 (P152) | 1 | 4 | 대합실 표지의 병점·천안·신창 방면 1번, 서울·청량리 방면 4번. 서울 급행은 안쪽 2·3번이며 글로만 확인 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222788416160) |
 | K1S, K1D | 성균관대 (P153) | 1 | 4 | 서울·광운대 방면 4번. 서울 급행은 안쪽 2·3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222788435211) [승강장](https://ko.wikipedia.org/wiki/성균관대역) |
-| K1S, K1D | 화서 (P154) | 1 | 2 | 대합실 표지의 구로·서울역·청량리 방면 2번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/jeon704/222096891259) |
+| K1S, K1D | 화서 (P154) | 1 | 2 | 대합실 표지의 구로·서울역·청량리 방면 2번. 수원·천안 방면 1번 | [사진1](https://m.blog.naver.com/jeon704/222096891259) |
 | K1S, K1D | 세류 (P156) | 2 | 3 | 통로 표지의 천안 2번, 청량리 3번 | [사진1](https://m.blog.naver.com/jeon704/223850375752) |
 | K1D | 병점 (P157) | 1 | 4 | 서동탄 1번, 신창 2번을 나란히 표기. 서동탄발 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/224336858447) [승강장](https://www.redaily.co.kr/news/articleView.html?idxno=2103) |
 | K1S | 병점 (P157) | 2 | 3 | 신창 방면 2번, 수원 방면은 본선 3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/224336858447) [승강장](https://www.redaily.co.kr/news/articleView.html?idxno=2103) |

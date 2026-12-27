@@ -876,10 +876,11 @@ fn the_halls_of_line_1_face_as_photographed() {
     seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
     let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
     let net = Arc::new(seoul_network(&db));
-    for (code, four_left) in [("155", true), ("144", false)] {
+    let halls = [("K1", "155", true), ("K1", "144", false), ("K1", "102", true), ("K1", "105", true), ("K1", "114", true), ("K1", "154", true)];
+    for (key, code, four_left) in halls.into_iter().chain([("K1S", "P173", true), ("K1S", "P174", true)]) {
         let mut gates = vec![];
         for dir in [1., -1.] {
-            let mut sim = local(&db, &net, "K1", dir);
+            let mut sim = local(&db, &net, key, dir);
             let course = sim.course.clone();
             let c = &*course;
             let st = c.stations.iter().find(|st| st.stop.code == code).unwrap();

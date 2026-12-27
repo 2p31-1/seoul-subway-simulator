@@ -49,9 +49,24 @@ pub fn below_concourse(st: &Platform) -> bool {
 pub fn stairs_back(st: &Platform) -> bool {
     !WEB_LOOK && st.stop.code == "P122"
 }
-/// Which way along the course the stairs down lead.
+/// Halls under the platforms of Line 1 with the platform for Incheon and Sinchang on the left
+/// of somebody before the gates, so that they lie towards Seoul from their stairs (32210,
+/// 32199, 31351, 30868, 31543, 31539).
+fn gates_face_down(code: &str) -> bool {
+    matches!(code, "102" | "105" | "114" | "154" | "P173" | "P174")
+}
+/// Which way along the course the stairs down lead. On Line 1 the hall stays in its place for
+/// the trains both ways. Where no photograph tells its side it lies away from Seoul.
 pub fn stairs_way(c: &Course, st: &Platform) -> f64 {
-    if stairs_back(st) { -c.dir } else { 1. }
+    if stairs_back(st) {
+        -c.dir
+    } else if WEB_LOOK || !c.line.code.starts_with("K1") {
+        1.
+    } else if gates_face_down(&st.stop.code) {
+        -c.dir
+    } else {
+        c.dir
+    }
 }
 /// From the middle of the platforms of Sinnae towards Chuncheon to the middle of
 /// the stairs. It keeps the hall off the road at one end and the stairs off

@@ -26,7 +26,7 @@ use super::stations::everline::{side_belt, twin_well};
 use super::stations::floor_hue::{self, hued};
 use super::stations::door_stickers::door_stickers;
 use super::stations::sinnae::wheelchair_mark;
-use super::platform_access::{below_concourse, pierce, register_exits, set_platform_exits, stairwell, turn_exits, Face, Well, STAIR_HALF};
+use super::platform_access::{below_concourse, pierce, register_exits, set_platform_exits, stairs_way, stairwell, turn_exits, Face, Well, STAIR_HALF};
 use super::platform_details::{forest_bay, platform_details, PlatformDetails};
 use super::passengers::glow::Fittings;
 use super::floor_mirror::{Floor, Hole, mirror_lamps};
@@ -2662,8 +2662,9 @@ impl Core {
                 if let Some(finish) = self.finish.filter(|p| open && p.lead) {
                     let row = if self.padded { 0.754 } else { 0.792 } + if finish.patch { 0.304 } else { 0. };
                     if let Some(p) = self.aprons.borrow().iter().find(|p| edge_x + s > p.left && edge_x + s < p.right) {
-                        let foot = stair_wells(&self.c, st).first().map_or(st.d - 9.07, |well| well.d - 7.52);
-                        guide_way(b, positions, edge_x + s * row, well_centre(&self.c, st, p.left, p.right), foot, f);
+                        let down = if below_concourse(st) { stairs_way(&self.c, st) } else { 1. };
+                        let foot = stair_wells(&self.c, st).first().map_or(st.d - 9.07, |well| well.d - down * 7.52);
+                        guide_way(b, positions, edge_x + s * row, well_centre(&self.c, st, p.left, p.right), foot, f, down);
                     }
                 }
                 if u_line_hall(&self.c.line.code, &st.stop.code) {

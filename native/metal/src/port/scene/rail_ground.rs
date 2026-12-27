@@ -6,7 +6,7 @@ use super::incheon2_track::slab_line;
 use super::stations::bridge_hall::under_hall_reach;
 use super::stations::line2_exits::in_guro_stair;
 use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
-use super::platform_access::{below_concourse, stair_holes};
+use super::platform_access::{below_concourse, stair_holes, stairs_way};
 use super::stations::neighbour::{Neighbour, bush_beside, neighbour_roads};
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
@@ -865,7 +865,8 @@ fn rooms_below(c: &Course, a: f64, z: f64) -> Vec<(f64, f64)> {
         return vec![];
     }
     let at = platform_access(c, st);
-    let (u, v) = (js::max(a, at - 7.5), js::min(z, at + 34.3));
+    let (from, to) = if stairs_way(c, st) > 0. { (at - 7.5, at + 34.3) } else { (at - 34.3, at + 7.5) };
+    let (u, v) = (js::max(a, from), js::min(z, to));
     // Grass slopes leave them alone. Only a wall has to give way.
     if u < v && (walled(c, (a + z) * 0.5) || walled(c, (u + v) * 0.5)) { vec![(u, v)] } else { vec![] }
 }

@@ -56,7 +56,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_concrete;
 use crate::scene::open_station::{Apron, catenary_beside, lay_deck, overpass, stairs, unlisted, window_wall};
 use crate::scene::other_lines::stop_level;
-use crate::scene::platform_access::{below_concourse, boarded, served};
+use crate::scene::platform_access::{below_concourse, boarded, served, stairs_way};
 use crate::scene::platform_details::platform_details;
 use crate::scene::platform_finish::{self, ROOF_DECK};
 use crate::scene::signs::Signs;
@@ -2206,7 +2206,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     let side = [P(x + s * 1.225, f), P(x + s * 1.225, f + 1.05), P(x + s * 1.04, f + 1.05)];
                     b.sweep(granite.material(), st.d - 7.1, st.d + 7.2, &side, stone, granite.pitch(), 3.2);
                 }
-                b.box_(granite.material(), st.d + 7.13, x, f + 0.525, 2.45, 1.05, 0.14, stone);
+                b.box_(granite.material(), st.d + stairs_way(c, st) * 7.13, x, f + 0.525, 2.45, 1.05, 0.14, stone);
             }
             // Tiled parapet around the opening, Bupyeong and Juan photographs.
             if under {

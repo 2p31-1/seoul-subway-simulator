@@ -1279,6 +1279,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             pick(1, 2)
         } else if key == "K1S" && seoul_express && matches!(code, "P144" | "P153") {
             pick(2, 3)
+        } else if !crate::material::WEB_LOOK && key == "K1S" && seoul_express && matches!(code, "P147" | "P150" | "P152") {
+            // The expresses use the inner roads. Partly known from written accounts only.
+            if code == "P152" { pick(2, 3) } else { pick(3, 2) }
         } else {
             signed.unwrap_or_else(|| pick(2, 1))
         };
