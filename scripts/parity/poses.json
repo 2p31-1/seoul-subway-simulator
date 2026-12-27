@@ -9799,6 +9799,18 @@
 {"id": "arms-arex-under", "route": "Ke", "dir": 1, "station": "계양", "offset": 600, "view": "free", "spot": [0, 0, 1.7], "yaw": 0, "pitch": 48, "fov": 50, "time": "12:00", "tags": ["masts"], "note": "외기둥, 붉은 갈색 애자. 사진 27361. 셈한 자리, 그려 보지 않음"},
 {"id": "arms-arex-side", "route": "Ke", "dir": 1, "station": "계양", "offset": 600, "view": "free", "spot": [0, -1.2, 3.6], "yaw": -60, "pitch": 22, "fov": 50, "time": "12:00", "tags": ["masts"], "note": "외기둥, 붉은 갈색 애자. 사진 27361. 셈한 자리, 그려 보지 않음"},
 {"id": "arms-anyang-under", "route": "K1S", "dir": 1, "station": "안양", "offset": 420, "view": "free", "spot": [0, 0, 1.7], "yaw": 0, "pitch": 48, "fov": 50, "time": "12:00", "tags": ["masts"], "note": "문형과 급전선 틀. 사진 26864. 셈한 자리, 그려 보지 않음"},
-{"id": "arms-anyang-side", "route": "K1S", "dir": 1, "station": "안양", "offset": 420, "view": "free", "spot": [0, -1.2, 3.6], "yaw": -60, "pitch": 22, "fov": 50, "time": "12:00", "tags": ["masts"], "note": "문형과 급전선 틀. 사진 26864. 셈한 자리, 그려 보지 않음"}
+{"id": "arms-anyang-side", "route": "K1S", "dir": 1, "station": "안양", "offset": 420, "view": "free", "spot": [0, -1.2, 3.6], "yaw": -60, "pitch": 22, "fov": 50, "time": "12:00", "tags": ["masts"], "note": "문형과 급전선 틀. 사진 26864. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-bosan", "route": "K1", "dir": 1, "station": "보산", "offset": 250, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 19542: 격자 기둥의 문형. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-changdong", "route": "K1", "dir": 1, "station": "창동", "offset": 260, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 25908: 두 선로 문형. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-eungbong", "route": "Kc", "dir": 1, "station": "응봉", "offset": 250, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 28832. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-cheongpyeong", "route": "Kf", "dir": 1, "station": "청평", "offset": 300, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 18913: 강관 문형. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-gangbyeon", "route": "K2", "dir": 1, "station": "강변", "offset": -250, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 27345: 격자 단독주. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-dangsan", "route": "K2", "dir": 1, "station": "당산", "offset": 400, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 27748: 단독주와 문형이 섞임. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-sanggye", "route": "K4", "dir": 1, "station": "상계", "offset": -300, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 21516: 격자 단독주. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-jeongwang", "route": "K4", "dir": 1, "station": "정왕", "offset": 250, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 55816: 격자 기둥과 가동 브래킷. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-gojan", "route": "K4", "dir": 1, "station": "고잔", "offset": 250, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 55609: 둥근 강관. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-yamok", "route": "Kd", "dir": 1, "station": "야목", "offset": 250, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 26342: 둥근 강관. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-sorae", "route": "Kd", "dir": 1, "station": "소래포구", "offset": 0, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 27797: 지붕에서 내린 기둥 하나. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-yeoju", "route": "Kh", "dir": 1, "station": "여주", "offset": -60, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 19801: 역 안의 강관 문형. 셈한 자리, 그려 보지 않음"}
 ]
 }

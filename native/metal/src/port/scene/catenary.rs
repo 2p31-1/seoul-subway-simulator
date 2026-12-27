@@ -3,7 +3,7 @@ use super::props::{board_kr::banded_plate, mast_kr::Mast, placing::{blue_headed,
 use super::yard_joins::with_joins;
 use super::bridges::{cheongdam_roof_end, spans};
 use super::daebang::under_the_slab;
-use super::catenary_types::{SupportType, feeder_height, k_line, support_type, tube_portal};
+use super::catenary_types::{SupportType, feeder_height, k_line, pair_portals, platform_columns, single_masts, support_type, tube_portal};
 use super::geometry::Batch;
 use super::gyeongbu_masts::{drop_posts, seoul_portals, tall_beams};
 use super::gyeongwon_yard::spur_beside;
@@ -1061,7 +1061,16 @@ fn bracket(b: &Batch, d: f64, axis: f64, post: f64, kind: SupportType, single: b
     let fitted = !laced && steel && mast_fittings(b, d, post, Mast::Single, -s);
     banded_plate(b, d, axis, post);
     if laced {
-        mast(b, d, post, high, false, false, true, ZINC, SHADE);
+        if b.course.line.code.starts_with("K2") {
+            // 2호선의 고가에서는 옅은 회색 기둥이 난간 바깥의 받침턱에 선다. 당산철교는 누르스름하다.
+            let tone = if b.course.frame(d).x < 0. { 0xb5a88f } else { 0xc3c6c2 };
+            mast(b, d, post, high, false, false, true, tone, tone);
+            if js::abs(post - axis) > 2.9 {
+                b.box_(Mat::CEMENT, d, post - s * 0.24, -0.86, 1.2, 0.94, 0.9, 0xb7b4a6);
+            }
+        } else {
+            mast(b, d, post, high, false, false, true, ZINC, SHADE);
+        }
         mast_plates(b, d, post, true, -s);
     } else {
         let finish = if steel { 0xb6bdbe } else { 0xb2afa5 };
@@ -1537,7 +1546,7 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
     if open
         && live.len() == 2
         && right - left < 11.
-        && (k_line(&c.line.code, "1cdefhi") || kind == SupportType::Concrete)
+        && ((k_line(&c.line.code, "1cdefhi") || kind == SupportType::Concrete) && !pair_portals(&c, d) || kind == SupportType::Lattice && single_masts(&c, d))
         && !seoul_portals(&c, d)
         && !deck
     {
@@ -1614,7 +1623,9 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
     let mut columns = vec![left, right];
     let hung = drop_posts(&b.course, d);
     // 승강장 옆에서는 둥근 기둥이 지붕을 뚫고 올라가 빔을 받친다(24545, 24837, 25654, 26378).
-    let round = hung && !open && kind == Low;
+    // 다른 역은 본 꼴대로 세운다.
+    let look = if open || kind != Low { None } else { platform_columns(&b.course, d) };
+    let round = look == Some(Tube);
     // Break up very wide yard portals only where a gap between tracks
     // leaves room for the intermediate footings. Never plant a mast on
     // an island platform.
@@ -1637,7 +1648,7 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
         }
     }
     let metro = kind == Urban && width < 15.;
-    let laced = matches!(kind, HanBank | Crossbeam | Gyeongin | Lattice);
+    let laced = matches!(kind, HanBank | Crossbeam | Gyeongin | Lattice) || look == Some(Lattice);
     let airport = b.course.line.code == "Ke";
     let pipe = tube_portal(&b.course, d);
     let depth = if airport {
@@ -1669,7 +1680,7 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
     let masts = if airport || pipe || kind == Tube || round { &[][..] } else { &columns[..] };
     for &x in masts {
         if !line_two {
-            mast(b, d, x, top + if laced { 0.53 } else { 0.13 }, metro, deck, laced, ZINC, SHADE);
+            mast(b, d, x, top + if laced && look.is_none() { 0.53 } else { 0.13 }, metro, deck, laced, ZINC, SHADE);
             mast_plates(b, d, x, laced, plate_side(&b.course, d, x, live));
             continue;
         }
@@ -1692,7 +1703,7 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
         }
     } else if !airport {
         // 역의 버팀대는 빔 높이의 두 배쯤이다. 길이는 사진에서 눈으로 어림했다.
-        let knee = if round { [1.5, 1.1] } else { [0.78, 0.81] };
+        let knee = if round && hung { [1.5, 1.1] } else { [0.78, 0.81] };
         headspan(b, d, left, right, level, depth, &columns, ZINC, knee);
     }
     let raised = overhead(&b.course, d, live.first().copied().unwrap_or(0.)).height > level;
