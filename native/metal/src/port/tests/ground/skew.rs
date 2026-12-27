@@ -18,8 +18,8 @@ const ASIDE: f64 = 0.3;
 const KINK: f64 = 0.12;
 
 /// 이 면의 두 끝에 닿은 다른 레일과 이룬 꺾임 가운데 큰 것. 입체로 건너는 선로는 비스듬해도 앞뒤가 매끈하게 이어진다.
-/// 닿은 것이 없는 끝은 토막의 끝이거나 땅에 묻힌 것이라 세지 않는다.
-fn kink(at: &[[f64; 3]; 3], rails: &[[[f64; 3]; 3]]) -> f64 {
+/// 토막의 끝(`ends`)에서 이웃 토막에 닿는 것은 세지 않는다. 토막 안에서 어디에도 닿지 않는 비스듬한 레일은 튄 것이다.
+fn kink(at: &[[f64; 3]; 3], rails: &[[[f64; 3]; 3]], bounds: [f64; 2]) -> f64 {
     let ((a, z), (l, r)) = (extent(at, 0), extent(at, 1));
     // 가장 긴 두 변의 하나가 레일의 방향이다.
     let way = |p: &[[f64; 3]; 3]| {
@@ -36,12 +36,13 @@ fn kink(at: &[[f64; 3]; 3], rails: &[[[f64; 3]; 3]]) -> f64 {
             let same = (b - a).abs() < 0.05 && (y - z).abs() < 0.05 && (m - l).abs() < 0.2 && (s - r).abs() < 0.2;
             !same && y - b > 0.5 && q.iter().any(|p| (p[0] - d).abs() < 0.2 && (p[1] - x).abs() < 0.2)
         });
-        touching.map(|q| (way(q) - own).abs()).fold(f64::INFINITY, f64::min)
+        let off = touching.map(|q| (way(q) - own).abs()).fold(f64::INFINITY, f64::min);
+        if bounds.iter().any(|b| (b - d).abs() < 1.) && off.is_infinite() { 0. } else { off }
     });
-    ends.into_iter().filter(|k| k.is_finite()).fold(0., f64::max)
+    ends.into_iter().fold(0., f64::max)
 }
 /// 가로지른 레일: 거리와 좌우의 두 끝.
-fn jumps(built: &Stretch) -> Vec<[f64; 4]> {
+fn jumps(built: &Stretch, bounds: [f64; 2]) -> Vec<[f64; 4]> {
     let mut out: Vec<[f64; 4]> = vec![];
     let rails: Vec<_> = built.pieces.iter().filter(|p| p.material == Mat::CHROME).map(|p| p.at).collect();
     for p in built.pieces.iter().filter(|p| p.material == Mat::CHROME) {
@@ -50,7 +51,7 @@ fn jumps(built: &Stretch) -> Vec<[f64; 4]> {
         if r - l < ASIDE || r - l < STEEP * (z - a) || high - low > 0.5 || l.abs().min(r.abs()) > 40. {
             continue;
         }
-        if kink(&p.at, &rails) < KINK {
+        if kink(&p.at, &rails, bounds) < KINK {
             continue;
         }
         match out.iter_mut().find(|q| a <= q[1] + 0.5 && z >= q[0] - 0.5) {
@@ -67,7 +68,7 @@ fn along(name: &str, c: &Arc<Course>, kit: &Arc<Surfaces>, want: impl Fn(f64) ->
         if z - a < 1. || !want((a + z) / 2.) {
             continue;
         }
-        for [u, v, l, r] in jumps(&Stretch::new(&track_section(c, kit, a, z).model, c, a, z)) {
+        for [u, v, l, r] in jumps(&Stretch::new(&track_section(c, kit, a, z).model, c, a, z), [a, z]) {
             let (d, st) = ((u + v) / 2., c.nearest((u + v) / 2.));
             let p = c.frame(d);
             let near = [-1., 0., 1.].map(|e| {

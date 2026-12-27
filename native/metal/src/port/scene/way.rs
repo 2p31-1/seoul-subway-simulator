@@ -2565,7 +2565,7 @@ pub(super) fn common(c: &Course, a: f64, z: f64) -> bool {
     let end = crate::seoul::map::l1::seoul_bay(c).map(|_| z - 1e-6);
     // 상행이 건넘선을 달리는 토막은 하행의 장면에서도 급행이 짓는다. 줄기는 그 갈래를 그리지 않는다.
     let crossed = |d: f64| {
-        let Some((trunk, at, [_, up])) = trunk_roads(c, d).filter(|(trunk, at, _)| crate::seoul::map::l1::from_seoul(c) && trunk.nearest(*at).stop.code == "134") else { return false };
+        let Some((trunk, at, [_, up])) = trunk_roads(c, d).filter(|(trunk, at, _)| crate::seoul::map::l1::from_seoul(c) && trunk.stations.iter().any(|s| s.stop.code == "134" && *at < s.d)) else { return false };
         !road_axes(trunk, at, false).into_iter().any(|x| js::abs(x - up) < 0.05)
     };
     js::through(a, z, 10.).into_iter().chain(end).all(|d| !(underground_at(c, d) && is_tube(c, d)) && level(d) && laid(c, d) && !crossed(d))
