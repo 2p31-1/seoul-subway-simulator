@@ -4,7 +4,7 @@ use crate::scene::platform_finish::Wall;
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::js;
 use crate::lines::Stop;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::geometry::*;
 use std::sync::Arc;
 
@@ -197,6 +197,13 @@ pub fn centre_wall(b: &Batch, form: &Form, colour: u32, h: &Hall, map: Mat, sign
                 // The end follows the bow of both faces.
                 for pair in BOW.windows(2) {
                     let ([y0, q0], [y1, q1]) = (pair[0], pair[1]);
+                    if !WEB_LOOK {
+                        // Boxes left steps along the edge (23428, 28419).
+                        let (end, out) = if d < (u + v) / 2. { (u, -1.) } else { (v, 1.) };
+                        let at = |y: f64, q: f64, side: f64| b.coord(end, x + side * out * (WALL_HALF - q), f + y);
+                        b.quad(Mat::BASE, at(y0, q0, -1.), at(y0, q0, 1.), at(y1, q1, 1.), at(y1, q1, -1.), colour, 1.);
+                        continue;
+                    }
                     b.box_(Mat::BASE, d, x, f + (y0 + y1) / 2., (WALL_HALF - (q0 + q1) / 2.) * 2. - 0.02, y1 - y0, 0.1, colour);
                 }
                 let [y, q] = BOW[4];

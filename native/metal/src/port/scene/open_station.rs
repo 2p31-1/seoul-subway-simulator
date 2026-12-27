@@ -181,10 +181,17 @@ pub fn byeollae_doors(route: &str, id: &str) -> bool {
 }
 
 /// Advertising frame on the platform side of the fixed panes. Many of them
-/// stand empty and only show the white back light.
+/// stand empty.
 fn ad_frame(b: &Batch, d: f64, x: f64, s: f64, f: f64, w: f64, print: Option<Mat>) {
     let h = 1.62;
     let y = f + 1.33;
+    if !WEB_LOOK && print.is_none() {
+        // The light is off, and the pale sheet shows the station around it (928, 24682).
+        let enamel = mat("post-enamel");
+        b.box_(enamel, d, x + s * 0.075, y, 0.13, h + 0.1, w + 0.1, 0xd9dbda);
+        b.box_(enamel, d, x + s * 0.141, y, 0.012, h, w, 0xb4b9ba);
+        return;
+    }
     b.box_(Mat::STEEL, d, x + s * 0.075, y, 0.13, h + 0.1, w + 0.1, 0xaeb3b3);
     b.box_(Mat::STRIP, d, x + s * 0.143, y, 0.008, h, w, if print.is_none() { 0xe3e8e8 } else { 0xf3f5f4 });
     if let Some(print) = print {
