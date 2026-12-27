@@ -534,7 +534,7 @@ impl Passengers {
         let sign = c.door_side(st);
         let access = platform_exits(c, st);
         let ground = |p: &Pose| {
-            let at = c.place(p.d, p.x, p.y);
+            let at = c.place(p.d, p.x, p.y - super::gwangmyeong::sunk(st, &access, p));
             Spot { at: [at.x, at.y, at.z], yaw: at.yaw + p.yaw }
         };
         let platform = t.floor - 0.026;
