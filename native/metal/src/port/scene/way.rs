@@ -3668,11 +3668,13 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
     let lay = |list: &[usize]| {
         let beds = TrackBeds::new(b, a, z, 1., &roads);
         for &i in list {
-            // Not those the course draws as its own pair or its refuge tracks.
+            // Not those the course draws as its own pair or its refuge tracks. 줄기의 옆 선로를 달리는 급행에게는 완행의
+            // 두 선로가 대피선의 자리에 있지만, 대피선이 있는 역의 둘레가 아니면 아무도 그리지 않는다.
             let mid = (a + z) / 2.;
-            let drawn = [[0., 0.], [gap_at(c, mid), c.beside(mid)], [siding_at(c, mid), 0.], [far_siding_at(c, mid), 0.]];
+            let refuge = four_roads(c, mid).then(|| [[siding_at(c, mid), 0.], [far_siding_at(c, mid), 0.]]);
+            let mut drawn = [[0., 0.], [gap_at(c, mid), c.beside(mid)]].into_iter().chain(refuge.into_iter().flatten());
             let level = open_roads(c, mid).map_or(0., |r| r[i][1]);
-            if drawn.iter().any(|[x, y]| js::abs(x - roads(mid)[i]) < 0.02 && js::abs(y - level) < 1.) {
+            if drawn.any(|[x, y]| js::abs(x - roads(mid)[i]) < 0.02 && js::abs(y - level) < 1.) {
                 continue;
             }
             let axis = |d: f64| roads(d)[i];
