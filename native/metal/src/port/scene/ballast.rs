@@ -9,7 +9,8 @@ use crate::material::{Mat, Material, Program, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Instance, Model, Range, Reach};
 use crate::texture::Texture;
 use crate::scene::rail_signals::places::rails;
-use heap::{AWAY, HEAP, KINDS, NEAR, heap_stone};
+pub(super) use heap::HEAP;
+use heap::{AWAY, KINDS, NEAR, heap_stone};
 use std::cell::OnceCell;
 use std::sync::{Arc, LazyLock};
 

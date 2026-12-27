@@ -7,7 +7,7 @@ use crate::material::{Mat, Surfaces, mat};
 use crate::scene::geometry::{PI, Random, random};
 use std::sync::{Arc, LazyLock};
 
-pub(super) const HEAP: Mat = mat("ballast-heap");
+pub(in crate::scene) const HEAP: Mat = mat("ballast-heap");
 /// 돌의 겉. `base`의 셰이더를 쓰고 윤만 없앤다.
 pub(super) fn heap_stone(kit: &Surfaces) -> Mat {
     if !kit.has(HEAP) {
