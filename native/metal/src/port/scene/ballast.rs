@@ -9,17 +9,18 @@ use crate::material::{Mat, Material, Program, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Instance, Model, Range, Reach};
 use crate::texture::Texture;
 use crate::scene::rail_signals::places::rails;
-pub(super) use heap::HEAP;
-use heap::{AWAY, KINDS, NEAR, heap_stone};
+pub use section::BED_TONE;
+use section::*;
+use heap::{AWAY, KINDS, NEAR};
 use std::cell::OnceCell;
 use std::sync::{Arc, LazyLock};
 
 mod heap;
+mod section;
 
 // A common PC sleeper and spring clip, based on the Korea National Railway
 // track materials gallery (https://www.kr.or.kr/sub/info.do?m=05040301).
 // The mould and wear are estimates, not a survey of individual sleepers.
-const TIE_PITCH: f64 = 0.625;
 /// `T.MathUtils.smoothstep`, whose steps differ from the one in lines.ts.
 fn smoothstep(x: f64, min: f64, max: f64) -> f64 {
     if x <= min {
@@ -289,6 +290,19 @@ impl Layer {
     }
 }
 
+/// 돌무더기. 걷는 사람은 이것이 아니라 밑의 바닥을 밟는다.
+pub(super) const HEAP: Mat = mat("ballast-heap");
+/// 돌의 겉. `base`의 셰이더를 쓰고 윤만 없앤다.
+fn heap_stone(kit: &Surfaces) -> Mat {
+    if !kit.has(HEAP) {
+        let mut stone = kit.material(Mat::BASE).plain_copy();
+        stone.roughness = 0.95;
+        stone.metalness = 0.;
+        kit.set("ballast-heap", stone);
+    }
+    HEAP
+}
+
 pub(super) const BALLAST: Mat = mat("ballast");
 /// 선로 사이와 구내의 넓은 자갈 바닥. 본선과 같은 사진을 쓴다. 부르는 쪽은 무늬 한 장을 1.5~1.8 m로 깔므로
 /// 사진을 늘려 돌의 크기를 맞춘다. 3/8이라야 무늬를 마흔 장마다 새로 세는 곳에서 이어진다.
@@ -346,61 +360,6 @@ pub fn yard_stone(kit: &Surfaces) -> Mat {
     YARD
 }
 
-// Main track, in metres. The grain size is independent of the rail batch
-// length. Darken the ballast next to sleeper ends and under the rail feet,
-// leaving the less contaminated stone on the shoulders a little lighter.
-//
-// 자갈은 침목 윗면(레일 자리 -0.161, 끝 -0.179, 가운데 -0.193 m)의 바로 밑까지 찬다. 세마(52853)와 의왕(52898),
-// 청평(18913)에서 침목은 윗면만 보인다. 이 단면은 분기기처럼 옆에 다른 선로가 붙은 곳의 것이고, 다른 곳에서는
-// 침목 끝의 바깥에 `HEAP_PROFILE`의 둔덕이 선다. 침목 사이의 높이는 사진에서 읽은 추정이다.
-#[rustfmt::skip]
-const BED_PROFILE: [ProfilePoint; 23] = [
-    P3(-2.04, -0.414, 0.50), P3(-1.93, -0.405, 0.72), P3(-1.70, -0.335, 0.96), P3(-1.54, -0.262, 1.08), P3(-1.38, -0.202, 1.10),
-    P3(-1.24, -0.182, 1.04), P3(-1.08, -0.189, 0.94), P3(-0.89, -0.202, 0.78), P3(-0.75, -0.218, 0.54), P3(-0.59, -0.204, 0.77),
-    P3(-0.36, -0.198, 0.95), P3(0., -0.198, 0.89), P3(0.36, -0.198, 0.95),
-    P3(0.59, -0.204, 0.77), P3(0.75, -0.218, 0.54), P3(0.89, -0.202, 0.78), P3(1.08, -0.189, 0.94), P3(1.24, -0.182, 1.04),
-    P3(1.38, -0.202, 1.10), P3(1.54, -0.262, 1.08), P3(1.70, -0.335, 0.96), P3(1.93, -0.405, 0.72), P3(2.04, -0.414, 0.50),
-];
-/// 침목 끝 바깥의 꼴. `HEAP_PROFILE`의 몇째 값을 쓰는지이기도 하다.
-#[derive(Clone, Copy, PartialEq)]
-enum Form {
-    Mound = 1,
-    /// 옆 선로까지 이어진 자갈.
-    Joined = 2,
-    /// 둔덕이 없는 굴의 어깨.
-    Flat = 3,
-}
-/// 침목 끝 바깥의 둔덕과 비탈: 레일 가운데에서의 거리와 `Form`마다의 높이.
-///
-/// 국가철도공단 KR C-14030(2025-12-29) 4.2.2와 해설 1의 그림 1~3, 시속 200 km 이하의 장대레일: 침목 끝에서 0.30 m에
-/// 어깨 윗면보다 0.10 m 높은 마루를 두고, 어깨는 0.45 m 이상, 바깥 비탈은 1:1.6이다. 어깨 윗면을 침목 끝 윗면에서
-/// 2 cm 아래(-0.200 m)로 본 것과 이어진 자갈의 높이는 추정이다.
-/// 굴에는 둔덕을 두지 않는다(같은 해설의 그림 10). 합정~홍대입구(2019-11)와 잠실~잠실새내(2019-09)의 사진에서도
-/// 어깨가 솟은 데 없이 낮게 이어진다. 실제로는 벽의 턱까지 차지만 여기서는 야외와 같은 자리에서 끝낸다.
-const HEAP_PROFILE: [[f64; 4]; 7] = [
-    [1.24, -0.182, -0.182, -0.182],
-    [1.38, -0.136, -0.150, -0.192],
-    [1.54, -0.100, -0.136, -0.198],
-    [1.70, -0.200, -0.133, -0.200],
-    [1.93, -0.344, -0.136, -0.344],
-    [2.04, -0.414, -0.140, -0.414],
-    [JOINED, -0.414, -0.172, -0.414],
-];
-/// 옆 선로까지 이어진 자갈이 닿는 거리. 두 선로의 것이 가운데에서 엇갈려 겹친다.
-const JOINED: f64 = 2.56;
-/// 둔덕이 `share`만큼 선 곳의 높이.
-fn heap_height(x: f64, share: f64, form: Form) -> f64 {
-    let x = x.abs();
-    let low = surface_height(x);
-    if x <= HEAP_PROFILE[0][0] {
-        return low;
-    }
-    let k = form as usize;
-    let i = HEAP_PROFILE.iter().position(|p| p[0] >= x).unwrap_or(HEAP_PROFILE.len() - 1);
-    let (p, q) = (HEAP_PROFILE[i - 1], HEAP_PROFILE[i]);
-    let t = js::min(1., (x - p[0]) / (q[0] - p[0]));
-    low + (p[k] + (q[k] - p[k]) * t - low) * share
-}
 /// 선로 한쪽의 어깨. 옆 선로가 가까우면 둔덕을 눕혀 긴 침목과 그 레일을 덮지 않고, 나란한 두 선로 사이는 메운다.
 #[derive(Clone)]
 struct Shoulder {
@@ -413,10 +372,6 @@ struct Shoulder {
     alone: Form,
 }
 impl Shoulder {
-    /// 옆 선로의 침목이 어깨에 드는 거리와, 둔덕이 다 서는 거리.
-    const CLOSE: [f64; 2] = [3., 3.4];
-    /// 한 자갈로 메우는 두 선로의 가운데 사이. KR C-14030은 5 m까지 메우는 것을 원칙으로 한다.
-    const PAIR: f64 = 5.;
     /// 왼쪽과 오른쪽.
     fn both(b: &Batch, a: f64, z: f64, axis: Axis) -> [Self; 2] {
         let c = &*b.course;
@@ -443,8 +398,8 @@ impl Shoulder {
         [0, 1].map(|side| Self {
             a,
             step,
-            share: gaps.iter().map(|g| smoothstep(g[side], Self::CLOSE[0], Self::CLOSE[1])).collect(),
-            form: if level && gaps.iter().all(|g| g[side] > Self::CLOSE[1] && g[side] < Self::PAIR) { Form::Joined } else { alone },
+            share: gaps.iter().map(|g| smoothstep(g[side], BESIDE_TIES[0], BESIDE_TIES[1])).collect(),
+            form: if level && gaps.iter().all(|g| g[side] > BESIDE_TIES[1] && g[side] < PAIR) { Form::Joined } else { alone },
             alone,
         })
     }
@@ -466,13 +421,11 @@ fn stopped(c: &Course, d: f64) -> f64 {
 /// 경강선은 여주역 앞의 사진(60997, 60999)에서도 회색이다. 나머지 노선은 앞의 값 그대로다.
 fn line_tone(c: &Course) -> Color {
     Color::of(match c.line.code.get(..2).unwrap_or("") {
-        "K1" | "K3" => 0xa79f97,
-        "Kf" | "Kh" => 0x9e9fa2,
+        "K1" | "K3" => BROWNISH,
+        "Kf" | "Kh" => GREY,
         _ => BED_TONE,
     })
 }
-/// 자갈 사진의 평균색. 돌의 모형이 멀리서 바닥과 같은 색이 되게 한다.
-const PICTURE: [f64; 3] = [0.424, 0.402, 0.347];
 // Keep UVs local even 100 km into a run. At a reset the shader has
 // completed exactly 25 texture repeats and 166 sleeper intervals.
 const WEATHER_PERIOD: f64 = 166. * TIE_PITCH;
@@ -501,26 +454,6 @@ fn track_stone(kit: &Surfaces) -> Mat {
     }
     TRACK_BALLAST
 }
-
-fn surface_height(x: f64) -> f64 {
-    for i in 10..BED_PROFILE.len() {
-        let [right, y, _] = BED_PROFILE[i];
-        if x > right {
-            continue;
-        }
-        let [left, h, _] = BED_PROFILE[i - 1];
-        return h + (y - h) * (x - left) / (right - left);
-    }
-    BED_PROFILE[BED_PROFILE.len() - 1][1]
-}
-
-/// 침목 사이의 무더기를 한 묶음으로 놓는 칸의 수. 묶음마다 거리를 재어 가까운 꼴과 먼 꼴을 바꾼다.
-const BUNCH: i64 = 10;
-/// 가까운 꼴과 먼 꼴이 바뀌는 거리와, 바닥의 그림만 남는 거리.
-const CLOSE: f64 = 14.;
-const AWAY_FAR: f64 = 52.;
-/// 옆 선로는 먼 꼴만 쓴다. 거리는 조각의 가운데에서 잰다.
-const BESIDE_FAR: f64 = 54.;
 
 // Real stones lie over the swept bed near the eye. All of a streamed batch share a few meshes.
 pub fn track_bed(b: &Batch, a: f64, z: f64, axis: Axis, player: bool, dim: f64) {
@@ -693,8 +626,6 @@ impl Road {
         out
     }
 }
-/// 본선 노반의 색. 자갈 사진에 곱한다.
-pub const BED_TONE: u32 = 0xa99f92;
 /// 한 선로의 바닥을 깐 결과. 그 위에 놓을 돌이 쓴다.
 struct Ground {
     /// 돌 모형의 바탕색.
@@ -794,8 +725,6 @@ pub(super) struct Bed {
 const STEP: f64 = 0.5;
 /// Beds further apart in height than this do not touch.
 const APART: f64 = 0.15;
-/// The rails in the shading of the bed, from its axis.
-const RAIL: f64 = 0.751;
 impl Bed {
     fn new(a: f64, z: f64, axis: Axis, level: Axis, tone: Color, origin: f64) -> Self {
         let n = ((z - a) / STEP).ceil() as usize;
