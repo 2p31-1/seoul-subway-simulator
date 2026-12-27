@@ -79,10 +79,14 @@ impl Stretch {
     /// The same with the blades of the points of the sections before and after it: the section
     /// where a turnout starts lays them whole, also beyond its own end.
     pub(super) fn beside(model: &Model, around: &[&Model], c: &Course, from: f64, to: f64) -> Self {
+        Self::within(model, around, c, from, to, 40.)
+    }
+    /// 옆으로 `reach`까지 읽는다. 그보다 먼 선로는 그려져 있어도 이 토막에 없다.
+    pub(super) fn within(model: &Model, around: &[&Model], c: &Course, from: f64, to: f64, reach: f64) -> Self {
         let frames: Vec<_> = (0..=((to - from) * 2.) as usize + 40).map(|i| c.frame(from - 10. + i as f64 / 2.)).collect();
         let (middle, sign) = (c.frame((from + to) / 2.), c.layout_sign((from + to) / 2.));
         // The opposite road goes farther away in places.
-        let wide = (0..=4).map(|i| gap_at(c, from + (to - from) * f64::from(i) / 4.).abs() + 5.).fold(40., f64::max);
+        let wide = (0..=4).map(|i| gap_at(c, from + (to - from) * f64::from(i) / 4.).abs() + 5.).fold(reach, f64::max);
         let local = |[x, y, z]: [f64; 3]| {
             let mut d = (from + to) / 2. + (x - middle.x) * middle.dx + (z - middle.z) * middle.dz;
             // Far from the surveyed road a metre of it is only 0.7 m of rail in a tight bend.
@@ -174,7 +178,7 @@ impl Stretch {
         out
     }
     /// The middle and top of every rail head, also of roads on another level.
-    fn rails(&self, d: f64) -> Vec<[f64; 2]> {
+    pub(super) fn rails(&self, d: f64) -> Vec<[f64; 2]> {
         let mut cuts = self.across(d, |m| m == Mat::CHROME);
         cuts.sort_by(|a, b| a[0][0].total_cmp(&b[0][0]));
         let mut out: Vec<[f64; 3]> = vec![];
@@ -566,7 +570,12 @@ impl<'a> Ride<'a> {
             let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
             let around: Vec<&Model> = (first..=last).filter(|k| *k != i).map(|k| &built[&k]).collect();
             let here = Stretch::beside(&built[&i], &around, c, a, z);
-            self.hits(&here, &here, a, z);
+            // 열차가 서는 자리를 이만큼 지난 데까지만 잰다. 그 너머의 차막이는 길을 막는 것이 아니다.
+            const PAST: f64 = 4.;
+            let (near, beyond) = (a.max(from - PAST), z.min(to + PAST));
+            if beyond - near > SLAB {
+                self.hits(&here, &here, near, beyond);
+            }
             let ends = i == last || !wanted[i + 1];
             for d in (0..).map(|j| a + 0.25 + f64::from(j) * 0.5).take_while(|d| *d < z) {
                 let heads = here.across(d, |m| m == Mat::CHROME);
@@ -935,19 +944,23 @@ fn neither_earth_nor_other_tracks_block_the_road() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
-/// 서울 급행의 두 방향. 기본 열차로 재는 시험에는 이 선로가 없다.
-fn seoul_expresses() -> Vec<Arc<Course>> {
+/// 서울 급행의 두 방향. 기본 열차로 재는 시험에는 이 선로가 없다. 평일의 상행은 둘 다 영등포에 선다.
+pub(super) fn seoul_expresses() -> Vec<Arc<Course>> {
+    [1., -1.].map(|dir| line_one_train("서울 급행", dir)).to_vec()
+}
+/// 평일의 경부선 계통에서 그 종별과 방향의 첫 열차. 남영을 지나는 것만 고른다.
+pub(super) fn line_one_train(kind: &str, dir: f64) -> Arc<Course> {
     use seoul_port::seoul::network::departure;
     use seoul_port::seoul::service::{Booking, read_runs, runs_file};
     LazyLock::force(&FILES);
     let runs = read_runs(&seoul_port::seoul::city::read(&format!("data/{}", runs_file("K1S", 0.))).unwrap(), "K1S").unwrap();
-    let course = |dir: f64| {
-        let run = runs.iter().find(|r| r.key == "K1S" && r.type_ == "서울 급행" && r.dir == dir).unwrap();
-        let booking = Booking { run: run.clone(), day: 0., at: 0, runs: runs.clone() };
-        let (plan, tracks) = departure(&db(), "K1S", run.calls[0].station as usize, dir, Some(&booking), None);
-        Arc::new(Course::new(&plan.line, dir, &tracks))
-    };
-    [1., -1.].map(course).to_vec()
+    let stops = &FILES.net.iter().find(|l| l.code == "K1S").unwrap().stops;
+    let north = |r: &seoul_port::seoul::service::Run| r.calls.iter().any(|c| stops.get(c.station as usize).is_some_and(|s| s.name == "서울역"));
+    let run = runs.iter().find(|r| r.key == "K1S" && r.type_ == kind && r.dir == dir && north(r)).unwrap();
+    println!("{kind} {dir:+}: 열차 {}", run.number);
+    let booking = Booking { run: run.clone(), day: 0., at: 0, runs: runs.clone() };
+    let (plan, tracks) = departure(&db(), "K1S", run.calls[0].station as usize, dir, Some(&booking), None);
+    Arc::new(Course::new(&plan.line, dir, &tracks))
 }
 /// 선로가 끝나는 데(서울역)에서 남영을 지난 데까지.
 fn from_the_bay(c: &Course) -> [f64; 2] {

@@ -85,8 +85,8 @@ fn spans(c: &Course) -> &Spans {
         Spans(crossings.chain(rows).collect(), low)
     })
 }
-/// 1호선의 서울역에서 남영까지.
-const UNDERGROUND: f64 = 1700.;
+/// 1호선의 서울역에서 남영까지. 한 지도의 선형에서 잰 값이다.
+const UNDERGROUND: f64 = 1726.8;
 fn span(c: &Course, r: &Row) -> Option<(f64, f64, Sides)> {
     let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).map(|s| s.d);
     let (from, to) = (at(r.from)?, at(r.to)?);
@@ -273,7 +273,9 @@ mod tests {
             return;
         }
         let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
-        let mut high = f64::NEG_INFINITY;
+        let (mut high, mut highest) = (f64::NEG_INFINITY, String::new());
+        // 줄마다의 가장 큰 값. 어느 줄이 바뀌었는지 가린다.
+        let mut rows = std::collections::BTreeMap::new();
         for row in ROWS.iter().filter(|r| r.sides == Sides::Open) {
             for line in row.lines {
                 for c in courses(&data, line) {
@@ -288,14 +290,22 @@ mod tests {
                             if d <= 0.0_f64 || d >= c.length || c.tunnel(d) || matches!(own_sides(&c, d), Some(Sides::Walls(_))) {
                                 break;
                             }
-                            high = js::max(high, plain(d) - land_rise(&c, d));
+                            let above = plain(d) - land_rise(&c, d);
+                            let most = rows.entry(format!("{line} {:+} {}~{}", c.dir, row.from, row.to)).or_insert(f64::NEG_INFINITY);
+                            *most = js::max(*most, above);
+                            if above > high {
+                                (high, highest) = (above, format!("{line} {:+} {}~{} 끝에서 {off} m, 땅 {:.1} m", c.dir, row.from, row.to, plain(d)));
+                            }
                             assert!(land_rise(&c, d) <= END + FALL * off + 1e-6_f64, "{line} {:+} {d}", c.dir);
                         }
                     }
                 }
             }
         }
-        assert!(high > 6.0_f64, "{high}");
+        println!("{high:.2} m: {highest}\n{rows:#.2?}");
+        // 땅이 더 높은 줄이 하나라도 있어야 위의 검사가 무언가를 본 것이다. 남영 북쪽의 레일을 건넘선이 이어지는 1,040 m까지
+        // 본선과 같은 높이로 둔 뒤로 가장 높은 줄의 차가 6 m 위에서 4.73 m로 줄었다. 허용값이 아니다.
+        assert!(high > 3.0_f64, "{high}: {highest}");
     }
 
     /// Without those walls no land comes up onto the tracks, nor onto a road that crosses them,

@@ -466,6 +466,16 @@ pub fn climb_ends(c: &Course) -> Option<[f64; 2]> {
     }
     Some([guro_station(c)? + FORK, gasan(c)? - GASAN - 35.])
 }
+/// 그 앞부분의 고가(OSM 311725666, 광명셔틀은 311747037)가 끝나는 곳. 신창 하행을 따라 구로에서 1457 m다.
+/// 콘크리트 거더와 둥근 교각이 선 트인 고가이고(영상 7IZCumA9B_c 201~210초), 그 뒤는 비탈이다.
+pub fn viaduct_end(c: &Course) -> Option<f64> {
+    let [a, z] = climb_ends(c)?;
+    let end = along(c, [-8664.8, 8266.9], a + 1457. - FORK);
+    (a..z).contains(&end).then_some(end)
+}
+pub fn on_viaduct(c: &Course, d: f64) -> bool {
+    viaduct_end(c).is_some_and(|end| d < end) && climbs(c, d)
+}
 pub fn climbs(c: &Course, d: f64) -> bool {
     let (c, d) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
     climb_ends(c).is_some_and(|[a, z]| (a..z).contains(&d))
@@ -555,10 +565,31 @@ const SCISSORS: f64 = 909.3;
 /// 남영에서 북쪽으로 잰 거리. 완행의 건넘선(OSM 309151505, 834~913 m)과 상행에서 갈라지는 두 선로(496108972는 836 m,
 /// 309151503은 925 m)가 여기까지 완행 바로 옆에 있으므로 완행과 본선의 높이가 같다.
 const LEVEL_NORTH: f64 = 1040.;
+/// 남영 북쪽 760~975 m, 건넘선과 측선이 갈라지는 구내의 장면 좌표(z). 남영을 서지 않는 급행에는 그 역이 없을 수 있어
+/// 자리로 정한다. 그림에서 땅이 팬 자리를 덮는 범위다.
+const NORTH_FLAT: Pair = [1850., 2065.];
+/// 그 구내의 땅이 닿는 북쪽 끝(z). 완행은 남영에서 `LEVEL_NORTH`를 지나 내려가므로, 그 너머의 땅까지 구내의 높이로 두면
+/// 흙이 내려간 레일 위로 올라온다.
+pub const FLAT_END: f64 = NAMYEONG_Z - LEVEL_NORTH;
+/// `d`가 그 구내인가. 선로들이 한 높이로 나란하므로 땅도 용산 구내처럼 평평하다.
+pub fn flat_north(c: &Course, d: f64) -> bool {
+    if !c.line.shared || !matches!(c.line.code.as_str(), "K1" | "K1S" | "K1D") {
+        return false;
+    }
+    let p = c.frame(d);
+    p.z > NORTH_FLAT[0] && p.z < NORTH_FLAT[1] && js::abs(p.x + 595.) < 40.
+}
 /// 완행 상행에서 갈라지는 그 두 선로가 본선이나 완행의 여유를 벗어날 때까지의 마디(OSM). 장면 좌표다.
 const LEADS: [&[[f64; 2]]; 2] = [
     &[[-590.9, 1989.], [-593.1, 1963.], [-595.2, 1935.], [-597.7, 1902.], [-598.9, 1874.]],
     &[[-590.8, 1900.], [-592.9, 1868.], [-595.2, 1832.], [-595.5, 1823.], [-594.9, 1791.], [-594.6, 1775.]],
+];
+/// 서울 급행의 장면에서, 급행의 두 길 바로 옆이라 여유에 걸리지만 실제로 있는 선로의 마디(OSM): 상행 본선, X자
+/// 건넘선에서 급행이 달리지 않는 갈래, 완행 상행에서 갈라진 선로의 북쪽. 줄기의 북쪽 끝에서 급행의 길을 벗어날 때까지다.
+const BESIDE_BAY: [&[[f64; 2]]; 3] = [
+    &[[-607.3, 1885.5], [-607.6, 1870.1], [-607.8, 1854.7], [-608.1, 1839.3], [-608.3, 1824.3], [-608.5, 1809.3], [-608.7, 1794.4], [-608.8, 1780.2], [-608.9, 1766.1]],
+    &[[-603.1, 1916.3], [-604.2, 1898.8], [-605.4, 1881.4], [-606.3, 1867.3], [-607.2, 1853.3], [-608.1, 1839.3]],
+    &[[-598.9, 1874.2], [-599.3, 1857.7], [-599.2, 1842.1], [-599., 1826.4], [-599.2, 1812.], [-599.3, 1797.7], [-598.9, 1787.6], [-598.6, 1777.6]],
 ];
 /// 용산 북쪽 구내 모형의 끝(yongsan_north_yard.rs). 그 앞에서 표의 값으로 옮긴다.
 const NORTH_YARD: Pair = [-1250., -1100.];
@@ -1073,15 +1104,9 @@ pub fn north_end_level(c: &Course, t: f64) -> Option<f64> {
     let c = trunk_of(c)?;
     Some(level_to_seoul(c, c.stations.iter().find(|s| s.stop.code == "134")?.d, z + t * dz))
 }
-/// 그 끝을 이어받는 배경 선로의 한 칸. 끝에 걸친 칸은 거기서 자르고, 본선에 닿는 끝은 본선의 축에 맞춘다. 본선의
-/// 여유 안에 있어도 그려야 하는 칸만 돌려준다. 본선 위에서 시작하는 X자 건넘선은 자르지 않고 통째로 둔다. 서울 급행은
-/// 제 선로가 북쪽으로 이어지므로, 줄기가 그리지 않는 건넘선만 그 끝까지 돌려준다.
-pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
-    // 칸의 반과 열차의 폭보다 먼 칸은 여유에 걸리지 않는다. 1호선의 두 선로는 14 m 옆이다.
-    const REACH: f64 = 25.;
-    const ASIDE: f64 = 10.;
+/// 그 끝의 가운데와 서울역 쪽 방향, 두 선로 사이의 반.
+fn north_end_pair(c: &Course) -> Option<([f64; 2], [f64; 2], f64)> {
     struct End(Option<([f64; 2], [f64; 2], f64)>);
-    let rides = c.track.han.as_ref().is_some_and(|h| h.road == "main");
     let find = || {
         End(north_end(c).and_then(|(p, dir, _)| {
             let trunk = trunk_of(c)?;
@@ -1089,9 +1114,27 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
             Some((p, dir, js::abs(b - a) / 2.))
         }))
     };
-    let ([x, z], [dx, dz], half) = c.memo.peek(find).0?;
-    if !rides && on_leads(row) {
-        return Some(row);
+    c.memo.peek(find).0
+}
+/// 배경 선로가 두 본선을 이어받는 점들과 서울역 쪽 방향.
+pub fn north_end_roads(c: &Course) -> Option<([[f64; 2]; 2], [f64; 2])> {
+    let ([x, z], dir, half) = north_end_pair(c)?;
+    Some(([-half, half].map(|q| [x - q * dir[1], z + q * dir[0]]), dir))
+}
+/// 그 끝을 이어받는 배경 선로의 한 칸. 끝에 걸친 칸은 거기서 자르고, 본선에 닿는 끝은 본선의 축에 맞춘다. 본선의
+/// 여유 안에 있어도 그려야 하는 칸만 돌려준다. 본선 위에서 시작하는 X자 건넘선은 자르지 않고 통째로 둔다. 서울 급행의
+/// 장면에서는 급행이 달리는 갈래를 장면이 그리므로, `BESIDE_BAY`의 칸만 돌려준다.
+pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
+    // 칸의 반과 열차의 폭보다 먼 칸은 여유에 걸리지 않는다. 1호선의 두 선로는 14 m 옆이다.
+    const REACH: f64 = 25.;
+    const ASIDE: f64 = 10.;
+    let rides = c.track.han.as_ref().is_some_and(|h| h.road == "main");
+    let ([x, z], [dx, dz], half) = north_end_pair(c)?;
+    if on_leads(&LEADS, row) {
+        return Some(from_the_up_road(c, row));
+    }
+    if rides && !on_leads(&BESIDE_BAY, row) {
+        return None;
     }
     // 끝에서 북쪽으로 `t`, 옆으로 `q`.
     let to = |x0: f64, z0: f64| [(x0 - x) * dx + (z0 - z) * dz, (z0 - z) * dx - (x0 - x) * dz];
@@ -1114,13 +1157,10 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
         let mut out = [from(ends[0]), from(ends[1])];
         let [x0, z0] = out[near];
         out[near] = snap(x0, z0).unwrap_or([x0, z0]);
-        if rides && u > 0. {
-            out[far] = from([0., mix(q, v, -t / (u - t))]);
-        }
         let [[a, b], [e, f]] = out;
         return Some([a, b, e, f]);
     }
-    if rides || u < 0.5 || t > REACH || js::abs(q) > ASIDE || js::abs(v) > ASIDE {
+    if u < 0.5 || !rides && (t > REACH || js::abs(q) > ASIDE || js::abs(v) > ASIDE) {
         return None;
     }
     let mut start = if t < 0. { [0., mix(q, v, -t / (u - t))] } else { [t, q] };
@@ -1132,8 +1172,48 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
     let [[a, b], [e, f]] = out;
     Some([a, b, e, f])
 }
-/// 지도의 한 칸이 `LEADS` 위에 있는가. 본선과 완행 상행 사이라 두 선로의 여유에 걸린다.
-fn on_leads(row: [f64; 4]) -> bool {
+/// `LEADS`의 첫 칸은 완행 상행의 축에서 시작한다. 지도의 마디는 장면의 상행에서 0.3 m쯤 비켜 있어, 그대로 두면 분기의
+/// 레일이 상행의 레일 옆에서 뭉툭하게 시작한다.
+fn from_the_up_road(c: &Course, mut row: [f64; 4]) -> [f64; 4] {
+    struct Starts([Option<[f64; 2]>; 2]);
+    let find = || {
+        Starts(LEADS.map(|lead| {
+            let [x, z] = lead[0];
+            let trunk = trunk_of(c)?;
+            let namyeong = trunk.stations.iter().find(|s| s.stop.code == "134")?.d;
+            let d = along(trunk, [x, z], namyeong - (NAMYEONG_Z - z));
+            let p = trunk.place(d, gap_at(trunk, d) * trunk.layout_sign(d), 0.);
+            (js::hypot(&[p.x - x, p.z - z]) < 0.8).then_some([p.x, p.z])
+        }))
+    };
+    let starts = c.memo.peek(find).0;
+    for i in [0, 2] {
+        for (lead, start) in LEADS.iter().zip(starts) {
+            // 마디의 점은 소수 첫째 자리로 적었다.
+            if let Some([x, z]) = start.filter(|_| js::hypot(&[row[i] - lead[0][0], row[i + 1] - lead[0][1]]) < 0.6) {
+                (row[i], row[i + 1]) = (x, z);
+            }
+        }
+    }
+    row
+}
+/// 남영 북쪽의 건넘선 둘레에서 `d`의 단면을 지나는 배경 선로들(`LEADS`, `BESIDE_BAY`)의 좌우 거리. 장면의 선로가 아니라
+/// 다른 표에는 없으므로, 전차선 기둥이 이 선로 위에 서지 않게 따로 본다.
+pub fn bay_roads(c: &Course, d: f64) -> Vec<f64> {
+    let p = c.frame(d);
+    if !c.line.shared || !c.line.code.starts_with("K1") || !(1766. ..1990.).contains(&p.z) || !(-625. ..-575.).contains(&p.x) {
+        return vec![];
+    }
+    let along = |[x, z]: [f64; 2]| (x - p.x) * p.dx + (z - p.z) * p.dz;
+    let across = |[x, z]: [f64; 2]| ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
+    let cut = |w: &[[f64; 2]]| {
+        let (u, v) = (along(w[0]), along(w[1]));
+        (u * v <= 0. && u != v).then(|| mix(across(w[0]), across(w[1]), u / (u - v)))
+    };
+    LEADS.iter().chain(&BESIDE_BAY).filter_map(|lead| lead.windows(2).find_map(cut)).collect()
+}
+/// 지도의 한 칸이 이 선로들 위에 있는가. 본선이나 급행의 길에 가까워 여유에 걸린다.
+fn on_leads(leads: &[&[[f64; 2]]], row: [f64; 4]) -> bool {
     let on = |lead: &[[f64; 2]], [x, z]: [f64; 2]| {
         lead.windows(2).any(|w| {
             let ([a, b], [u, v]) = (w[0], w[1]);
@@ -1141,7 +1221,7 @@ fn on_leads(row: [f64; 4]) -> bool {
             (-0.1..=1.1).contains(&t) && js::abs(mix(a, u, t) - x) < 0.6
         })
     };
-    LEADS.iter().any(|lead| on(lead, [row[0], row[1]]) && on(lead, [row[2], row[3]]))
+    leads.iter().any(|lead| on(lead, [row[0], row[1]]) && on(lead, [row[2], row[3]]))
 }
 /// 남영을 지나는 경부 본선의 하행과 상행 사이를 나란히 달리는 배경 선로의 한 칸(OSM 428893917, 380059565). 두 본선과
 /// 4 m쯤 떨어져 있어 본선의 여유 안이지만 실제로 있는 선로다(사진 19243). 본선으로 갈라져 드는 칸은 해당하지 않는다.
@@ -1303,6 +1383,25 @@ pub fn trunk_pair(c: &Course, d: f64) -> [[f64; 2]; 2] {
     let (x, y, own) = (axes(c, d).unwrap_or_default(), levels(c, d), c.frame(d).y);
     [[x[0], y[0] - own], [x[1], y[1] - own]]
 }
+/// 서울 급행이 본선을 달리는 동안 옆을 달리는 다른 열차의 선로: 이 열차에서 본 좌우 거리와 높이. `rapid`는 용산~구로의
+/// 급행 선로를 달리는 열차이고 나머지는 완행 선로를 달린다. `against`는 마주 오는 열차다. 1호선이 땅속에 있거나 급행이
+/// 줄기를 따르지 않는 곳에서는 None이다.
+pub fn beside_the_limited(c: &Course, d: f64, rapid: bool, against: bool) -> Option<[f64; 2]> {
+    fn quick(c: &Course, d: f64) -> Option<Pair> {
+        seen(c, d, &quick).or_else(|| (c.line.code == "K1" && c.dir > 0.).then(|| fast(c, d)))
+    }
+    let (trunk, at) = under(c, d)?;
+    if trunk.tunnel(at) {
+        return None;
+    }
+    let i = usize::from((c.dir > 0.) == against);
+    if rapid { Some([quick(c, d)?[i], open_level(c, d, i)]) } else { Some(trunk_pair(c, d)[i]) }
+}
+/// 이 열차가 따르는 줄기와 거기서의 거리.
+pub fn under(c: &Course, d: f64) -> Option<(&Course, f64)> {
+    let (map, at) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
+    beside_view(map, at).map(|(trunk, at, _)| (&**trunk, at))
+}
 fn open_levels(c: &Course, d: f64) -> Option<[f64; 4]> {
     if let Some(lane) = &c.track.lane {
         return open_levels(&lane.course, lane.reference(d));
@@ -1343,6 +1442,11 @@ pub fn open_limits(c: &Course) -> Vec<f64> {
     }
     let suwon = c.stations.iter().find(|s| s.stop.code == "P155").map(|s| s.d);
     let mut out: Vec<f64> = suwon.into_iter().flat_map(|at| [NORTH_CROSS, CROSS].concat().concat().into_iter().map(move |d| at + d)).collect();
+    // 서울 급행이 줄기에 닿는 자리. 여기서 나누지 않으면 줄기의 본선을 그리던 레일이 급행의 선로로 튄다.
+    if let Some(on) = c.track.trunks.iter().find(|on| on.course.line.code == "K1").filter(|_| from_seoul(c)) {
+        out.push(on.start());
+        out.extend(north_ends(&on.course).map(|[from, _]| from - on.at(0.)));
+    }
     out.extend(guro_station(c).map(|at| at + FORK));
     out.extend(gasan(c).map(|at| at - GASAN));
     out.extend(passing(c).into_iter().flatten().flatten());

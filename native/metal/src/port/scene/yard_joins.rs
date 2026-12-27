@@ -212,7 +212,10 @@ fn follow(c: &Course, map: &YardMap, row: Row, piece: &Piece, end: bool, near: f
         let steps = ((p.d - d0).abs() / 2.).ceil();
         let meet = js::through(1., steps, 1.)
             .find(|k| outside(d0 + (p.d - d0) * k / steps, x0 + (p.x - x0) * k / steps) < 1.7)
-            .map(|k| d0 + (p.d - d0) * k / steps);
+            .map(|k| d0 + (p.d - d0) * k / steps)
+            // 붙을 본선이 텅레일의 끝까지 이어져야 한다. 남영 북쪽의 경부 본선처럼 그 앞에서 배경 선로로 넘어가면, 이음이
+            // 14 m 옆의 완행을 본선으로 알고 비스듬히 가로질렀다. 그런 측선은 다시 그려지는 칸까지 지도를 따라간다.
+            .filter(|meet| js::abs(outermost(roads(meet + 16. * heading), side) - outermost(roads(*meet), side)) < 6.);
         if let Some(meet) = meet {
             // The last metre and a half closes at the angle of a turnout.
             let blade = meet + 16. * heading;

@@ -97,7 +97,7 @@ use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard, yongsan_yard_beside};
 use crate::seoul::map::l1::{calling_ends, calling_road, locals, on_loops, open_level, open_limits, open_roads, shuttle_axes, trunk_pair, unused};
 use crate::seoul::map::{beside, fit_far, fit_gap, fit_siding, uneven};
-use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_siding};
+use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_roads, trunk_siding};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::geom::*;
@@ -1458,6 +1458,10 @@ fn walled_ramp(b: &Batch, a: f64, z: f64, axis: Axis) {
     let line = [P(-3., -DEEP), P(-3., -0.45), P(3., -0.45), P(3., -DEEP)];
     let form = Sweep { shift: Some(&middle), stretch: Some(&stretch), height: Some(&foot), ..Sweep::default() };
     b.sweep_with(Mat::CEMENT, a, z, &line, *PALE_CEMENT, 2., 2.5, form);
+    // 고가가 비탈에 닿는 끝을 막는다. 장면마다 그 자리가 달라 토막마다 두고, 이어진 곳에서는 비탈 속에 묻힌다.
+    let head = a + 0.15;
+    let low = js::min(-1., rail_foot(&b.course, head, axis(head), -DEEP, 0., 0.));
+    b.box_(Mat::CEMENT, head, middle(head), (low - 0.5) / 2., wide(head, 1.) + wide(head, -1.) - 0.04, -0.5 - low, 0.2, *PALE_CEMENT);
     // A coping along the top and a joint between the pours.
     for side in [-1., 1.] {
         let cap = [P(side * -0.02, -0.85), P(side * 0.1, -0.85), P(side * 0.1, -0.4), P(side * -0.02, -0.4)];
@@ -1925,6 +1929,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     }
     let north_axes = yongsan_north_axes(c, mid);
     if climbs {
+        let deck = deck || crate::seoul::map::l1::on_viaduct(c, mid);
         if deck { rail_viaduct(b, a, z, &left, &left, suburban, None) } else { walled_ramp(b, a, z, &left) }
         // The shuttle comes down beside the down road of Line 1, which has a ramp of its own.
         let first = |d: f64| open_roads(c, inside(d)).map_or(0., |r| r[0][0]);
@@ -2553,10 +2558,17 @@ pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64) -> Tr
 /// Whether both roads run through one structure here, so that a train of
 /// either direction sees the same scenery. Separate bores and roads at their
 /// own levels are built for the train that runs there.
-pub(super) fn common(c: &Course, a: f64, z: f64) -> bool {
+pub fn common(c: &Course, a: f64, z: f64) -> bool {
     // The reference course lays the opposite road of these lines at its own level.
     let level = |d: f64| c.beside(d) == 0. || uneven(&c.line) || crate::seoul::map::dives(c, d) || crate::seoul::map::climbs(c, d) || crate::seoul::map::l1::past_the_fork(c, d);
-    js::through(a, z, 10.).into_iter().all(|d| !(underground_at(c, d) && is_tube(c, d)) && level(d) && laid(c, d))
+    // 남영 북쪽의 건넘선은 토막의 끝에 와서야 줄기의 선로를 벗어나기도 한다. 끝을 보지 않으면 급행의 레일이 거기서 옆으로 튄다.
+    let end = crate::seoul::map::l1::seoul_bay(c).map(|_| z - 1e-6);
+    // 상행이 건넘선을 달리는 토막은 하행의 장면에서도 급행이 짓는다. 줄기는 그 갈래를 그리지 않는다.
+    let crossed = |d: f64| {
+        let Some((trunk, at, [_, up])) = trunk_roads(c, d).filter(|(trunk, at, _)| crate::seoul::map::l1::from_seoul(c) && trunk.stations.iter().any(|s| s.stop.code == "134" && *at < s.d)) else { return false };
+        !road_axes(trunk, at, false).into_iter().any(|x| js::abs(x - up) < 0.05)
+    };
+    js::through(a, z, 10.).into_iter().chain(end).all(|d| !(underground_at(c, d) && is_tube(c, d)) && level(d) && laid(c, d) && !crossed(d))
 }
 /// Whether the trunk lays the road this train runs on. Where it does not, the
 /// train brings its own.
@@ -2567,7 +2579,9 @@ pub fn laid(c: &Course, d: f64) -> bool {
     // 구로에서 떠나거나 끝나는 경부선 열차는 줄기가 광명셔틀의 것으로 그리는 선로를 달린다.
     let line = if crate::seoul::map::l1::turns_at_guro(c).is_some() { "K1G" } else { &*c.line.code };
     let branch = || beside(&trunk.line.code).contains(&line) && neighbour_roads(trunk, at - 0.1, at + 0.1).iter().any(|r| near(r.axis(trunk, at)));
-    own == 0. || unused(trunk, at, own) || road_axes(trunk, at, false).into_iter().any(near) || branch()
+    // 용산 북쪽의 구내에서는 `road_axes`가 승강장에서 뻗은 자리를 준다. 줄기가 놓는 선로는 구내의 표에 있다.
+    let yard = || yongsan_north_axes(trunk, at).is_some_and(|roads| roads.into_iter().any(near));
+    own == 0. || unused(trunk, at, own) || road_axes(trunk, at, false).into_iter().any(near) || yard() || branch()
 }
 /// `track_section` beside the roads that were on screen when it was asked for.
 pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64, streets: Option<OnStreet>) -> TrackSection {
@@ -2882,6 +2896,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     super::props::placing::ring_masts(b, a, z);
     split.extend(depot_ends(c));
     split.extend(crate::seoul::map::climb_ends(c).into_iter().flatten());
+    split.extend(crate::seoul::map::l1::viaduct_end(c));
     split.extend(crate::seoul::map::dive_ends(c).into_iter().flatten());
     split.extend(crate::seoul::map::inner_ends(c));
     split.extend(level_ends(c).iter().flatten().copied());
@@ -3643,6 +3658,8 @@ fn between_roads(b: &Batch, a: f64, z: f64) {
 /// The levels of the first two of `open_roads`.
 const FIRST: Lift = (BESIDE, |c, _, d| open_level(c, d, 0));
 const SECOND: Lift = (BESIDE, |c, _, d| open_level(c, d, 1));
+/// 어느 거리에서 선로 하나의 좌우 자리.
+type Placed = fn(&Course, f64) -> f64;
 /// The express pair and the Gyeongbu mains where no yard model draws them.
 fn beside_pairs(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
@@ -3655,11 +3672,14 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
     let lay = |list: &[usize]| {
         let beds = TrackBeds::new(b, a, z, 1., &roads);
         for &i in list {
-            // Not those the course draws as its own pair or its refuge tracks.
+            // Not those the course draws as its own pair or its refuge tracks. 줄기의 옆 선로를 달리는 급행에게는 완행의
+            // 두 선로가 대피선의 자리에 있지만, 대피선이 있는 역의 둘레가 아니면 아무도 그리지 않는다.
             let mid = (a + z) / 2.;
-            let drawn = [[0., 0.], [gap_at(c, mid), c.beside(mid)], [siding_at(c, mid), 0.], [far_siding_at(c, mid), 0.]];
+            // 옆으로 옮겨 가는 대피선의 자리가 한 점에서만 겹치기도 한다(영등포 남쪽). 토막 내내 같을 때만 대피선으로 본다.
+            let refuge = |axis: Placed| [from, mid, to].into_iter().all(|d| four_roads(c, d) && js::abs(axis(c, d) - roads(d)[i]) < 0.02);
             let level = open_roads(c, mid).map_or(0., |r| r[i][1]);
-            if drawn.iter().any(|[x, y]| js::abs(x - roads(mid)[i]) < 0.02 && js::abs(y - level) < 1.) {
+            let own = [[0., 0.], [gap_at(c, mid), c.beside(mid)]].into_iter().any(|[x, y]| js::abs(x - roads(mid)[i]) < 0.02 && js::abs(y - level) < 1.);
+            if own || js::abs(level) < 1. && (refuge(siding_at) || refuge(far_siding_at)) {
                 continue;
             }
             let axis = |d: f64| roads(d)[i];
@@ -3775,8 +3795,10 @@ fn mains_edges(b: &Batch, a: f64, z: f64, roads: &dyn Fn(f64) -> [f64; 4], walle
                 let near = neighbour_roads(c, d - 0.1, d + 0.1).into_iter().filter(move |r| js::abs(r.rise(c, d) - level) < 4.);
                 near.map(move |r| [d, r.axis(c, d)]).chain([siding_at(c, d), far_siding_at(c, d)].map(|x| [d, x]))
             };
+            // 남영 북쪽의 배경 선로도 울타리를 지나간다.
+            let bay = [u, d, v].into_iter().flat_map(|d| crate::seoul::map::l1::bay_roads(c, d).into_iter().map(move |x| [d, x])).map(|[d, x]| (x - edge(d)) * side);
             let beside = [u + 0.1, d, v - 0.1].into_iter().filter(|_| c.line.shared).flat_map(beside).map(|[d, x]| (x - edge(d)) * side);
-            let room = others.into_iter().chain(crossing).chain(beside).filter(|x| *x > 0.5).fold(f64::INFINITY, js::min);
+            let room = others.into_iter().chain(crossing).chain(bay).chain(beside).filter(|x| *x > 0.5).fold(f64::INFINITY, js::min);
             if room < 6. {
                 continue;
             }

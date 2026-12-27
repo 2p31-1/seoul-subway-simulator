@@ -429,7 +429,7 @@ impl FarCorridor {
                 let (u, v) = (&pair[0], &pair[1]);
                 let t = (u.t + v.t) * 0.5;
                 let d = j.start + self.course.dir * t;
-                if d < a || d >= b {
+                if d < a || d >= b || plan.retold(road.id, t) {
                     continue;
                 }
                 let [p, q] = straight(u.p.x, u.p.z, u.p.y - 0.19, v.p.x, v.p.z, v.p.y - 0.19, 0.04);

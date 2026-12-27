@@ -15,6 +15,7 @@ mod hall;
 mod hand;
 mod fringe;
 mod hats;
+mod kerb;
 mod laps;
 mod light;
 mod load;
@@ -43,7 +44,6 @@ pub use look::{Habit, Look, look};
 pub use wardrobe::Piece;
 
 use super::boarding::{Alighting, Boarding, Motion, Phase, Pose, Rider, SeatedRider, Walker, platform_lane, terminal_queue};
-use super::way::platform_road;
 use super::concourse::station_hall;
 use super::platform_access::platform_exits;
 use crate::course::Platform;
@@ -283,6 +283,8 @@ pub struct Passengers {
     trips: HashMap<u32, (Trip, bool)>,
     /// In the ticket hall of the station.
     gathering: hall::Gathering,
+    /// Where those stand who wait at the station near by.
+    kerb: Option<kerb::Kerb>,
     boarding: Boarding,
     /// In the same cars.
     seats: Vec<(Seating, Vec<SeatedRider>)>,
@@ -310,6 +312,7 @@ impl Default for Passengers {
             crowd: Crowd::default(),
             trips: HashMap::new(),
             gathering: hall::Gathering::default(),
+            kerb: None,
             boarding: Boarding::default(),
             seats: Vec::new(),
             straps: Vec::new(),
@@ -416,6 +419,9 @@ impl Passengers {
         // The Seoul express bypasses all nine Guro platform faces.
         let bypass = st.stop.code == "141" && c.track.han.as_ref().is_some_and(|h| h.road == "main") || st.absent;
         let near = !bypass && (st.d - s.position).abs() < st.half + c.half_train + 85.;
+        if near && !self.kerb.as_ref().is_some_and(|k| k.serves(c, st)) {
+            self.kerb = kerb::Kerb::new(c, st);
+        }
         // Door positions follow the actual stop, including short stops and overruns.
         let aligned = s.current == st.index && (s.position - st.d).abs() <= ARRIVAL_WINDOW && s.speed == 0.;
         let marker = if aligned { s.position } else { st.d };
@@ -638,6 +644,7 @@ impl Passengers {
             let dz = t.door(i / t.doors.len(), i % t.doors.len());
             (dz, if (dz < 0.) == (i == 0 || i == last_door) { 1. } else { -1. })
         };
+        let kerb = self.kerb.as_ref().filter(|_| near);
         for (i, d) in self.boarding.doors.iter().enumerate() {
             let coach = i / t.doors.len();
             let (dz, away) = doorway(i);
@@ -674,19 +681,13 @@ impl Passengers {
                 }
             }
             // Those who wait face the train from beside the doors.
-            let queue = |lane: f64| {
-                let at = distance + lane * 1.03;
-                // An express can have the road of the local between itself and them.
-                let p = c.place(at, sign * (st.edge + 1.04) + platform_road(c, st, at) * c.layout_sign(at), platform);
-                ([p.x, p.y, p.z], p.yaw - sign * (PI / 2. + lane * 0.64))
-            };
+            let queue = |lane: f64| kerb.and_then(|kerb| kerb.spot(coach, i % t.doors.len(), distance, lane, &access));
             if let Some(r) = &d.entering {
                 if d.into == 1. {
                     stand(r);
-                } else if near {
+                } else if let Some((from, facing)) = queue(d.lane) {
                     let l = known(r);
-                    let (from, facing) = queue(d.lane);
-                    if d.into == 0. || !aligned {
+                    if d.into == 0. || !aligned || kerb.is_some_and(|k| k.past()) {
                         street.put(&l, &act::standing(&l, now, 0.), from, facing, 0.);
                     } else {
                         let trip = street.trip(r.who, || {
@@ -709,10 +710,9 @@ impl Passengers {
                 }
             }
             if let Some(r) = &d.waiting
-                && near
+                && let Some((at, yaw)) = queue(-d.lane)
             {
                 let l = known(r);
-                let (at, yaw) = queue(-d.lane);
                 street.put(&l, &act::standing(&l, now, 0.), at, yaw, 0.);
             }
         }

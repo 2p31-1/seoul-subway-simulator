@@ -72,7 +72,7 @@ use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
 use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
-use crate::seoul::map::l1::{PORTAL, between_mains, from_north_end, past_bay, seoul_bay};
+use crate::seoul::map::l1::{FLAT_END, PORTAL, between_mains, flat_north, from_north_end, north_end_level, north_end_roads, past_bay, seoul_bay};
 use crate::course::Course;
 use crate::geom::{BoxGeometry, Euler, Extra, Geometry, Matrix4, Order, PlaneGeometry, Quaternion, Vector3, v3};
 use crate::js::{self, through, upto};
@@ -342,8 +342,10 @@ impl Heights {
                 || wangsimni.is_some_and(|w| from(w) >= -155. && from(w) < 234.)
         };
         let yard = |d: f64| {
-            code.starts_with("K1") && yongsan.is_some_and(|y| (d - y) * c.dir > -740. && (d - y) * c.dir < 510.)
+            code.starts_with("K1") && yongsan.is_some_and(|y| (d - y) * c.dir > -740. && (d - y) * c.dir < 510.) || flat_north(c, d)
         };
+        // 땅의 점은 130 m 떨어진 단면에서도 높이를 받으므로, 남영 북쪽에서는 선로가 내려간 자리의 점을 뺀다.
+        let sinks = |d: f64, z: f64| flat_north(c, d) && z < FLAT_END;
         // The outer tracks and platforms of a station reach past the 6.4 m that the
         // shader leaves out, so the ground stays below them.
         let station = |d: f64| c.stations.iter().any(|s| (s.d - d).abs() < s.half + 12.);
@@ -448,11 +450,12 @@ impl Heights {
                             self.cut.insert(k, mix(level, js::min(level, raw), smoothstep(55., 112., r)));
                             yard_range.insert(k, r);
                         }
-                    } else if yard(d) {
+                    } else if yard(d) && !sinks(d, v as f64 * 64.) {
                         // Adjacent track samples share terrain vertices. The closest
                         // sample controls the flat yard, including at oblique crossings.
                         if closest {
-                            let level = p.y - 0.85;
+                            // 남영 북쪽에서는 모양이 다른 노반이 이어진다. 땅이 자갈의 가장자리 바로 밑이라야 그 끝이 턱으로 드러나지 않는다.
+                            let level = p.y - if flat_north(c, d) { 0.6 } else { 0.85 };
                             self.cut.insert(k, mix(level, js::min(level, raw), smoothstep(65., 130., r)));
                             yard_range.insert(k, r);
                         }
@@ -1789,6 +1792,7 @@ impl SeoulLand {
             }
         };
         super::siding_ends::siding_ends(b, cell, |x, z| self.siding_level(x, z), bank);
+        self.meet_mains(b, cell);
         super::props::placing::track_ends(b, cell, |x, z| self.siding_level(x, z));
         let clear = |x: f64, z: f64| self.envelope.floor(x, z, 1.2, 1.2, 0.) == f64::NEG_INFINITY;
         yard_portals(b, cell, &|x, z| self.formation(x, z), &clear);
@@ -1799,6 +1803,19 @@ impl SeoulLand {
             let own = seoul_bay(&self.course).is_some();
             let clear = |x: f64, z: f64| !self.envelope.on_track(x, z, 1.95) && !(own && on_express_island(x, z));
             mainline_islands(b, cell, &rail, &clear);
+        }
+    }
+    /// 남영 북쪽에서 줄기의 본선을 이어받는 배경 선로는 노반의 모양이 달라, 네모난 단면이 줄기의 자갈 위로 드러난다.
+    /// 막힌 측선의 끝처럼 자갈 비탈로 덮는다. 줄기의 레일과 침목은 그 자갈보다 높다.
+    fn meet_mains(&self, b: &Batch, cell: Cell) {
+        let Some((roads, [dx, dz])) = north_end_roads(&self.course) else { return };
+        let Some(rail) = north_end_level(&self.course, 0.) else { return };
+        for [x, z] in roads {
+            let here = ((x / 250.).floor() as i32, (z / 250.).floor() as i32) == cell;
+            // 서울 급행이 달리는 갈래는 장면이 끝까지 그린다.
+            if here && self.siding_drawn([x + 2. * dx, z + 2. * dz], [rail - 0.6, rail + 0.6], 0.5) {
+                draw_end(b, &PAVING, &self.surface, [x, z], [-dx, -dz], rail - 0.593, &|_, _, _| true);
+            }
         }
     }
     /// 배경 선로 한 칸을 밑이 땅인 토막과 다른 선로의 위를 건너는 토막으로 나눈다. 토막은 칸의 길이에 대한
