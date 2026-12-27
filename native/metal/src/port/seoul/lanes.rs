@@ -148,7 +148,10 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
         "Ke" => 15.,
         _ => 13.,
     };
-    let limits = [c.line.train.width + 0.6, widest];
+    // 인천 1호선의 계양에서 OSM의 두 선은 330 m 동안 3 m 안팎까지 붙는다. 차체가 스칠 간격이라 그린 이의 오차로 보고,
+    // 옆 구간인 계양~귤현의 가운데 값 4.1 m로 받친다(추정).
+    let narrowest = if c.line.code == "Ka" { 4.1 } else { c.line.train.width + 0.6 };
+    let limits = [narrowest, widest];
     let south = matches!(c.line.code.as_str(), "K4" | "Kd" | "Ke");
     let n = c.samples();
     // 순환선에서는 시작한 역 너머도 한 바퀴를 돈 자리다. 두 끝에서 같은 값을 재야 넘어갈 때 선로가 옮겨 가지 않는다.
