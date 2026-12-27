@@ -41,7 +41,7 @@ pub fn ui_stairs(b: &Batch, d: f64, wall: f64, f: f64, ceiling: f64, s: f64, mor
         b.box_(Mat::BASE, d + j * 0.292, x, f + h / 2., width, h, 0.294, 0x9f9e9b);
         b.box_(Mat::BASE, d + j * 0.292 - 0.13, x, f + h - 0.012, width + 0.004, 0.03, 0.05, 0xb7b6b2);
     }
-    b.sweep(Mat::BUMPS, d - 0.95, d - 0.35, &[P(x - width / 2., f + 0.017), P(x + width / 2., f + 0.017)], 0xf4e2b4, 0.3, 2.);
+    b.sweep(Mat::BUMPS, d - 0.95, d - 0.35, &[P(x - width / 2., f + 0.0105), P(x + width / 2., f + 0.0105)], 0xf4e2b4, 0.3, 2.);
     let rail = wall + s * (0.08 + width);
     b.rod(Mat::BASE, b.coord(d, rail, f - 0.02), b.coord(e, rail, y - 0.02), 0.17, 0xc9cac8, 0.056);
     b.rod(Mat::GLASS, b.coord(d, rail, f + 0.62), b.coord(e, rail, y + 0.62), 0.62, 0xd9ebe4, 0.02);

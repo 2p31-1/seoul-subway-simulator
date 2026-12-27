@@ -47,8 +47,8 @@ struct Plan {
 
 fn plan(code: &str) -> Option<Plan> {
     let (kind, eave, crown, slit, power, pitch, over) = match code {
-        // Jukjeon. One pale steel roof over two islands and four roads. Its edges
-        // curve down to the windows, with roof lights along the slopes.
+        // Jukjeon. Pale steel over two islands and four roads. Its edges curve down to the
+        // windows, with roof lights along the slopes. See `Step`.
         "K233" => (Hall, 5.3, 9.6, 1.5, 2.5, 7.6, 0.5),
         // Eocheon. Green curved girders over tall arched windows between white piers.
         "K248" => (Vault, 5.6, 9.1, 0., 2., 6.5, 0.9),
@@ -67,13 +67,42 @@ fn plan(code: &str) -> Option<Plan> {
     Some(Plan { kind, eave, crown, slit, power, pitch, over })
 }
 
+/// The roof of Jukjeon has two parts. The higher one over the platforms for Wangsimni
+/// ends above the columns of the other island, where a lower one begins and goes down to
+/// its wall. Upright panes close the step (948, 25634, 3795, 4752).
+#[derive(Clone, Copy)]
+struct Step {
+    x: f64,
+    /// -1 or 1, the side of the lower part.
+    low: f64,
+}
+/// Height of the panes, read against the columns and people.
+const STEP: f64 = 1.75;
+
 pub struct SuinRoof {
     plan: Plan,
     mid: f64,
     half: f64,
+    step: Option<Step>,
 }
 impl SuinRoof {
+    /// Height over the middle of a platform, or over the lamps `off` beside it if one
+    /// row of them hangs below the lower part.
+    pub fn over(&self, x: f64, off: f64) -> f64 {
+        if self.step.is_none() { self.at(x) } else { js::min(self.at(x - off), self.at(x + off)) }
+    }
+    /// The slope runs straight and bends down at the wall.
+    fn part(&self, step: Step, x: f64, low: bool) -> f64 {
+        let p = &self.plan;
+        let s = if low { step.low } else { -step.low };
+        let top = if low { p.crown - STEP } else { p.crown };
+        let t = js::max(0., js::min(1., (x - step.x) * s / js::abs(self.mid + s * self.half - step.x)));
+        top - (top - p.eave) * (0.5 * t + 0.5 * js::pow(t, 5.))
+    }
     pub fn at(&self, x: f64) -> f64 {
+        if let Some(step) = self.step {
+            return self.part(step, x, (x - step.x) * step.low > 0.);
+        }
         let p = &self.plan;
         p.crown - (p.crown - p.eave) * js::pow(js::min(1., js::abs(x - self.mid) / self.half), p.power)
     }
@@ -83,12 +112,18 @@ pub fn suin_roof(c: &Course, st: &Platform, lo: f64, hi: f64) -> Option<SuinRoof
         return None;
     }
     let plan = plan(&st.stop.code)?;
-    Some(SuinRoof { plan, mid: (lo + hi) / 2., half: (hi - lo) / 2. + plan.over })
+    let step = (plan.kind == Hall && !WEB_LOOK).then(|| {
+        // Trains for Incheon call at the lower side.
+        let low = -c.dir;
+        let row = st.edge + st.width.unwrap_or(9.) / 2.;
+        Step { x: (if low < 0. { -row } else { gap_at(c, st.d) + row }) + low * 0.5, low }
+    });
+    Some(SuinRoof { plan, mid: (lo + hi) / 2., half: (hi - lo) / 2. + plan.over, step })
 }
 
 #[allow(clippy::too_many_arguments)]
 pub fn suin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f64, z: f64, lo: f64, hi: f64, f: f64, roof: &SuinRoof) {
-    let &SuinRoof { plan, mid, half } = roof;
+    let &SuinRoof { plan, mid, half, step } = roof;
     let at = |x: f64| roof.at(x);
     let Plan { kind, slit, .. } = plan;
     let tone = station_survey(&b.course.line.code, &st.stop.code);
@@ -114,8 +149,17 @@ pub fn suin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let n = js::round((z - a) / plan.pitch);
     let pitch = (z - a) / n;
     let parts = if plan.power == 1. { 3. } else { 6. };
-    let cuts: Vec<f64> = js::range_to(0., parts).map(|i| half - (half - slit) * i / parts).collect();
-    for s in [-1., 1.] {
+    // At Incheon Nonhyeon it ends above the platforms. The outer roads lie under the sky, and
+    // only slanting struts cross them to the arched wall (3576, 5100, 30131, 38998).
+    let short = kind == Wing && !WEB_LOOK;
+    let reach = if short { js::max_of(aprons.iter().flat_map(|p| [mid - p.left, p.right - mid])) + 0.3 } else { half };
+    let rim = if short { at(mid + reach) } else { plan.eave };
+    let cuts: Vec<f64> = js::range_to(0., parts).map(|i| reach - (reach - slit) * i / parts).collect();
+    if let Some(step) = step {
+        stepped(b, roof, step, a, z, n, beam, skin, ceiling);
+    }
+    let halves: &[f64] = if step.is_some() { &[] } else { &[-1., 1.] };
+    for &s in halves {
         let row: Vec<f64> = cuts.iter().map(|q| mid + s * q).collect();
         let over: Vec<_> = row.iter().map(|&x| P(x, at(x) + 0.3)).collect();
         let under: Vec<_> = row.iter().map(|&x| P(x, at(x))).collect();
@@ -128,10 +172,10 @@ pub fn suin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         }
         b.sweep(if white { DAYLIGHT } else { Mat::BASE }, a - 0.8, z + 0.8, &under, ceiling, 1.6, 3.2);
         let edge = [
-            P(mid + s * half, plan.eave - 0.12),
-            P(mid + s * (half + 0.1), plan.eave - 0.12),
-            P(mid + s * (half + 0.1), plan.eave + 0.36),
-            P(mid + s * half, plan.eave + 0.36),
+            P(mid + s * reach, rim - 0.12),
+            P(mid + s * (reach + 0.1), rim - 0.12),
+            P(mid + s * (reach + 0.1), rim + 0.36),
+            P(mid + s * reach, rim + 0.36),
         ];
         b.sweep(Mat::PAINT, a - 0.8, z + 0.8, &edge, if solid { 0xe2e3de } else { beam }, 1., 3.2);
         if !solid {
@@ -144,14 +188,14 @@ pub fn suin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         }
         // Purlins run between the main frames.
         if !white {
-            for q in js::upto(slit + 1.2, half - 0.3, if kind == Truss { 1.55 } else { 1.9 }) {
+            for q in js::upto(slit + 1.2, reach - 0.3, if kind == Truss { 1.55 } else { 1.9 }) {
                 let x = mid + s * q;
                 let y = at(x);
                 b.sweep(Mat::PAINT, a, z, &[P(x - 0.05, y), P(x - 0.05, y - 0.15), P(x + 0.05, y - 0.15), P(x + 0.05, y)], beam, 1., 3.2);
             }
         }
     }
-    if kind == Hall {
+    if kind == Hall && step.is_none() {
         for i in js::range(0., n) {
             for s in [-1., 1.] {
                 for q in [0.42, 0.68] {
@@ -166,7 +210,7 @@ pub fn suin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         }
     }
     let lid = at(mid + slit) + 0.42;
-    if !solid {
+    if !solid && step.is_none() {
         let peak = lid + if kind == Truss { 0.35 } else { 0.12 };
         b.sweep(Mat::GLASS, a - 0.8, z + 0.8, &[P(mid - slit, lid), P(mid, peak), P(mid + slit, lid)], 0xe6eff0, 1., 3.2);
     }
@@ -178,8 +222,14 @@ pub fn suin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         } else {
             a + i * pitch
         };
-        frame(b, d, roof, &cuts, beam);
-        if i < n && !solid {
+        if let Some(step) = step {
+            for low in [false, true] {
+                stepped_beam(b, d, roof, step, low, beam);
+            }
+        } else {
+            frame(b, d, roof, &cuts, beam);
+        }
+        if i < n && !solid && step.is_none() {
             for k in [1., 2.] {
                 b.box_(Mat::PAINT, d + pitch * k / 3., mid, lid - 0.05, 2. * slit, 0.08, 0.07, beam);
             }
@@ -188,6 +238,26 @@ pub fn suin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             let wall = if s < 0. { lo } else { hi };
             let y = plan.eave - 0.2;
             match kind {
+                // A row of brown columns between the escalators and a passage along the windows,
+                // with a lattice girder at their heads (375, 27749, 27797).
+                Truss if !WEB_LOOK => {
+                    let x = wall - s * 1.35;
+                    let top = at(x) - 0.62;
+                    b.box_(Mat::PAINT, d, x, (top + f) / 2., 0.36, top - f, 0.36, 0xa98a78);
+                    cross_beam(b, Mat::PAINT, d, x, top - 1.1, wall - s * 0.1, y - 0.2, 0.14, 0.14, beam);
+                    if i < n {
+                        let next = if i == n - 1. { z - 0.2 } else { a + (i + 1.) * pitch };
+                        let (low, high) = (top - 0.75, top - 0.2);
+                        for h in [low, high] {
+                            b.box_(Mat::PAINT, (d + next) / 2., x, h, 0.1, 0.09, next - d, beam);
+                        }
+                        for k in js::range(0., 8.) {
+                            let (u, v) = (d + (next - d) * k / 8., d + (next - d) * (k + 1.) / 8.);
+                            let (p, q) = if k % 2. == 0. { (low, high) } else { (high, low) };
+                            b.rod(Mat::PAINT, b.coord(u, x, p), b.coord(v, x, q), 0.03, beam, 0.);
+                        }
+                    }
+                }
                 // Painted columns stand clear of the window line.
                 Truss => b.box_(Mat::PAINT, d, wall - s * 0.24, (y + f) / 2., 0.36, y - f, 0.36, 0xa98a78),
                 Gable => {
@@ -208,7 +278,12 @@ pub fn suin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         0.,
                     );
                 }
-                Wing => b.box_(Mat::PAINT, d, wall, (y - 1.) / 2. + 0.5, 0.24, y + 1., 0.24, beam),
+                Wing => {
+                    b.box_(Mat::PAINT, d, wall, (y - 1.) / 2. + 0.5, 0.24, y + 1., 0.24, beam);
+                    if short {
+                        cross_beam(b, Mat::PAINT, d, mid + s * reach, rim - 0.3, wall, y - 0.12, 0.12, 0.16, beam);
+                    }
+                }
                 Tent | Hall => {
                     let at = js::max(a + pitch * 0.2, js::min(z - pitch * 0.2, d));
                     funnel(b, at, wall, s, plan.over, plan.eave, pitch, f + 1.25);
@@ -230,7 +305,7 @@ pub fn suin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         for p in aprons {
             let (outer, s) = if p.left + p.right < lo + hi { (p.left, 1.) } else { (p.right, -1.) };
             let x = outer + s * 0.42;
-            b.sweep(open_concrete::tactile(b, Mat::RIBS, true), a, z, &[P(x + s * 0.3, f + 0.012), P(x + s * 0.6, f + 0.012)], 0xf6ecdc, 0.29, 3.2);
+            b.sweep(open_concrete::tactile(b, Mat::RIBS, true), a, z, &[P(x + s * 0.3, f + 0.0105), P(x + s * 0.6, f + 0.0105)], 0xf6ecdc, 0.29, 3.2);
             for h in [0.34, 0.72, 1.12] {
                 let rail = [P(x, f + h - 0.022), P(x - s * 0.03, f + h), P(x, f + h + 0.022), P(x + s * 0.03, f + h), P(x, f + h - 0.022)];
                 b.sweep(Mat::STEEL, a + 0.4, z - 0.4, &rail, 0xa9aeb0, 1., 3.2);
@@ -245,6 +320,64 @@ pub fn suin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         columns(b, st, aprons, f, a, z, roof, post, tone.round, tone.base);
     }
     building(b, st, a, z, lo, hi, kind, labels);
+}
+
+/// Both parts of a roof with a step and the panes between them.
+#[allow(clippy::too_many_arguments)]
+fn stepped(b: &Batch, roof: &SuinRoof, step: Step, a: f64, z: f64, n: f64, beam: u32, skin: u32, ceiling: Shade) {
+    let &SuinRoof { plan, mid, half, .. } = roof;
+    let (from, to) = (a - 0.8, z + 0.8);
+    for low in [true, false] {
+        let s = if low { step.low } else { -step.low };
+        let wall = mid + s * half;
+        let y = |x: f64| roof.part(step, x, low);
+        let xs = stepped_cuts(roof, step, low);
+        let over: Vec<_> = xs.iter().map(|&x| P(x, y(x) + 0.3)).collect();
+        let under: Vec<_> = xs.iter().map(|&x| P(x, y(x))).collect();
+        b.sweep(open_concrete::sheet(b, &over), from, to, &over, skin, 1.6, 3.2);
+        b.sweep(Mat::BASE, from, to, &under, ceiling, 1.6, 3.2);
+        let edge = [
+            P(wall, plan.eave - 0.12),
+            P(wall + s * 0.1, plan.eave - 0.12),
+            P(wall + s * 0.1, plan.eave + 0.36),
+            P(wall, plan.eave + 0.36),
+        ];
+        b.sweep(Mat::PAINT, from, to, &edge, beam, 1., 3.2);
+        let reach = js::abs(wall - step.x);
+        for q in js::upto(1.2, reach - 0.3, 1.9) {
+            let x = step.x + s * q;
+            let h = y(x);
+            b.sweep(Mat::PAINT, a, z, &[P(x - 0.05, h), P(x - 0.05, h - 0.15), P(x + 0.05, h - 0.15), P(x + 0.05, h)], beam, 1., 3.2);
+        }
+        // Flat roof lights between the purlins (948, 4752).
+        for i in js::range(0., n) {
+            let d = a + (i + 0.5) * (z - a) / n;
+            for t in if low { &[0.4][..] } else { &[0.3, 0.6] } {
+                let x = step.x + s * reach * t;
+                let (u, v) = (x - 0.62, x + 0.62);
+                b.sweep(Mat::LAMP, d - 1.5, d + 1.5, &[P(u, y(u) - 0.012), P(v, y(v) - 0.012)], 0xe2ebee, 1., 3.2);
+            }
+        }
+    }
+    let (foot, head) = (plan.crown - STEP + 0.3, plan.crown);
+    b.sweep(Mat::GLASS, from, to, &[P(step.x, foot), P(step.x, head)], 0xe6eff0, 1., 3.2);
+    for h in [foot - 0.3, foot, head - 0.1] {
+        b.box_(Mat::PAINT, (from + to) / 2., step.x, h, 0.12, 0.12, to - from, beam);
+    }
+    let m = js::round((z - a) / 1.9);
+    for i in js::range_to(0., m) {
+        b.box_(Mat::PAINT, a + (z - a) * i / m, step.x, (foot + head) / 2., 0.08, head - foot, 0.06, beam);
+    }
+}
+/// Places across one part, from the wall to the step.
+fn stepped_cuts(roof: &SuinRoof, step: Step, low: bool) -> Vec<f64> {
+    let wall = roof.mid + roof.half * if low { step.low } else { -step.low };
+    js::range_to(0., 8.).map(|i| wall + (step.x - wall) * i / 8.).collect()
+}
+fn stepped_beam(b: &Batch, d: f64, roof: &SuinRoof, step: Step, low: bool, color: u32) {
+    for w in stepped_cuts(roof, step, low).windows(2) {
+        cross_beam(b, Mat::PAINT, d, w[0], roof.part(step, w[0], low) - 0.3, w[1], roof.part(step, w[1], low) - 0.3, 0.2, 0.5, color);
+    }
 }
 
 /// Plastered wall with one flat-arched window in every bay.
@@ -437,6 +570,15 @@ fn columns(
         for i in js::range(0., n) {
             let d = a + (i + 0.5) * pitch;
             if js::abs(d - access) < 8.6 {
+                // Beside the walls of the escalators of Incheon Nonhyeon (6024, 3576).
+                if plan.kind == Wing && !WEB_LOOK {
+                    for q in [x - 2.1, x + 2.1] {
+                        let h = roof.at(q) - 0.3;
+                        b.upright(d, q, 0.33, f);
+                        b.pole(Mat::PAINT, d, q, (h + f) / 2., 0.33, h - f, post);
+                        b.pole(Mat::STEEL, d, q, f + 0.08, 0.355, 0.16, base.unwrap_or(0x3b3836));
+                    }
+                }
                 continue;
             }
             if plan.kind == Truss || plan.kind == Gable {

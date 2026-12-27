@@ -227,7 +227,8 @@ fn slab(w: &Way) {
     }
     fascia([GALLERY[0], HALL[1]], [LEDGE - 0.1, LEDGE]);
     for u in [[edge, TONGUE[0]], [TONGUE[1], SIDES[1]]] {
-        fascia([OPEN, OPEN + 0.1], u);
+        // From the inner end of the curve, which leaves a gap under it.
+        fascia([OPEN, OPEN + 0.1], [if u[0] == edge { edge - 2.2 } else { u[0] }, u[1]]);
         w.fence(&[[OPEN, u[0]], [OPEN, u[1]]], B1);
     }
     for (u, s) in [(TONGUE[0], 1.), (TONGUE[1], -1.)] {
@@ -319,11 +320,6 @@ fn up_to_b1(w: &Way) {
     escalators(p, START, UP, &LANES, [2.4, 2.4], B1 - UP);
     for side in STAIRS {
         stair(w, FOOT, side, UP, B1 - UP, &treads());
-    }
-    // Posts that keep carts off the steps: photographs 227 and 43634.
-    for o in [-3.6, -1.8, 0., 1.8, 3.6] {
-        p.block(Mat::STEEL, [START + 2.75, START + 2.87], o, 0.12, [UP, UP + 0.95], 0xd2d5d6);
-        p.block(Mat::RED, [START + 2.74, START + 2.88], o, 0.13, [UP + 0.8, UP + 0.86], 0xc4262b);
     }
 }
 

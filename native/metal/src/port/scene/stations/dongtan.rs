@@ -87,7 +87,7 @@ pub fn beyond(p: &Place, edge: f64, s: f64) {
         Mat::BUMPS,
         a,
         z,
-        &[P(at(DOORS - 0.9), LOW + 0.012), P(at(DOORS - 0.6), LOW + 0.012)],
+        &[P(at(DOORS - 0.9), LOW + 0.0105), P(at(DOORS - 0.6), LOW + 0.0105)],
         tint(0xfff0dc, 0.9),
         0.3,
         3.2,

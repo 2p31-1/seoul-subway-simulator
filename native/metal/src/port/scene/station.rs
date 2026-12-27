@@ -26,7 +26,7 @@ use super::stations::everline::{side_belt, twin_well};
 use super::stations::floor_hue::{self, hued};
 use super::stations::door_stickers::door_stickers;
 use super::stations::sinnae::wheelchair_mark;
-use super::platform_access::{below_concourse, pierce, register_exits, set_platform_exits, stairwell, turn_exits, Face, Well, STAIR_HALF};
+use super::platform_access::{below_concourse, pierce, register_exits, set_platform_exits, stairs_way, stairwell, turn_exits, Face, Well, STAIR_HALF};
 use super::platform_details::{forest_bay, platform_details, PlatformDetails};
 use super::passengers::glow::Fittings;
 use super::floor_mirror::{Floor, Hole, mirror_lamps};
@@ -1329,7 +1329,8 @@ impl Core {
         let gain = if polished { 1.12 } else { 1. };
         let floor_light = |d, x, y| luminous(d, x, y) * gain;
         // Tactile pads at the doors only, laid by the station's own model.
-        let own_pads = sheltered || yard || self.outdoor && orange_pads(&self.c.line.code, &st.stop.code) || self.c.line.code == "Km";
+        let amber = !WEB_LOOK && self.c.line.code == "Kd" && st.stop.code == "K233";
+        let own_pads = sheltered || yard || amber || self.outdoor && orange_pads(&self.c.line.code, &st.stop.code) || self.c.line.code == "Km";
         let paved = self.finish.is_some();
         let pattern = floor_pattern(&self.c.line.code, &st.stop.code);
         let university = konkuk(&self.c, st);
@@ -1419,7 +1420,7 @@ impl Core {
                     } else if let Some(laid) = laid {
                         line_two_finish(&b.kit, laid)
                     } else if floor_hue::grained(&self.c.line.code, self.nine) {
-                        platform_finish::GRAIN_PAVING
+                        floor_hue::granite(&st.stop.code, self.nine)
                     } else if paved {
                         floor_finish(&self.c.line.code, &st.stop.code, self.outdoor)
                     } else {
@@ -1607,11 +1608,11 @@ impl Core {
                         let ends = st.stop.code == "113";
                         let runs = if ends { vec![[a, a + 7.], [z - 7., z]] } else { vec![[a, z]] };
                         for [p, q] in runs {
-                            b.sweep(studs, p, q, &[P(mark - 0.152, f + 0.014), P(mark + 0.152, f + 0.014)], 0xdba951, 0.304, 2.);
+                            b.sweep(studs, p, q, &[P(mark - 0.152, f + 0.0105), P(mark + 0.152, f + 0.0105)], 0xdba951, 0.304, 2.);
                         }
                         if ends && s < 0. {
                             for d in [a + 2.4, z - 2.4] {
-                                b.sweep(studs, d - 0.152, d + 0.152, &[P(left + 0.8, f + 0.014), P(right - 0.8, f + 0.014)], 0xdba951, 0.304, 2.);
+                                b.sweep(studs, d - 0.152, d + 0.152, &[P(left + 0.8, f + 0.0105), P(right - 0.8, f + 0.0105)], 0xdba951, 0.304, 2.);
                             }
                         }
                     } else {
@@ -1619,7 +1620,7 @@ impl Core {
                         tactile_paving(b, Mat::BUMPS, self.outdoor),
                         a,
                         z,
-                        &[P(mark - 0.152, f + 0.014), P(mark + 0.152, f + 0.014)],
+                        &[P(mark - 0.152, f + 0.0105), P(mark + 0.152, f + 0.0105)],
                         tactile,
                         0.304,
                         2.,
@@ -1631,7 +1632,7 @@ impl Core {
                         tactile_paving(b, Mat::RIBS, self.outdoor),
                         a,
                         z,
-                        &[P(x2 - 0.068, f + 0.011), P(x2 + 0.068, f + 0.011)],
+                        &[P(x2 - 0.068, f + 0.009), P(x2 + 0.068, f + 0.009)],
                         tactile,
                         0.29,
                         2.,
@@ -1669,7 +1670,7 @@ impl Core {
                 gleam(lit, z, shine);
                 if !self.turning(x) {
                     for d in js::upto(a + 0.3, z - 0.3, 0.75) {
-                        b.box_(Mat::RUBBER, d, x - s * 0.13, f + 0.012, 0.18, 0.012, 0.055, 0x292f31);
+                        b.box_(Mat::RUBBER, d, x - s * 0.13, f + 0.005, 0.18, 0.012, 0.055, 0x292f31);
                     }
                 }
             }
@@ -2618,7 +2619,9 @@ impl Core {
                 // Sinnae is outside the second phase, yet its doors have the red studs
                 // with black triangles too (30556, 40245, 7061).
                 let sinnae = !WEB_LOOK && self.c.line.code == "K6" && st.stop.code == "648";
-                let marks = if orange && self.c.line.code != "Kg" {
+                // Jukjeon has one row of yellow studs before each door.
+                let amber = !WEB_LOOK && self.c.line.code == "Kd" && st.stop.code == "K233";
+                let marks = if (orange || amber) && self.c.line.code != "Kg" {
                     // One row: Namdong Induspark, Sari, Yamok and Jungang.
                     Some(Doors::Single)
                 } else if yard || orange {
@@ -2675,8 +2678,9 @@ impl Core {
                 if let Some(finish) = self.finish.filter(|p| open && p.lead) {
                     let row = if self.padded { 0.754 } else { 0.792 } + if finish.patch { 0.304 } else { 0. };
                     if let Some(p) = self.aprons.borrow().iter().find(|p| edge_x + s > p.left && edge_x + s < p.right) {
-                        let foot = stair_wells(&self.c, st).first().map_or(st.d - 9.07, |well| well.d - 7.52);
-                        guide_way(b, positions, edge_x + s * row, well_centre(&self.c, st, p.left, p.right), foot, f);
+                        let down = if below_concourse(st) { stairs_way(&self.c, st) } else { 1. };
+                        let foot = stair_wells(&self.c, st).first().map_or(st.d - 9.07, |well| well.d - down * 7.52);
+                        guide_way(b, positions, edge_x + s * row, well_centre(&self.c, st, p.left, p.right), foot, f, down);
                     }
                 }
                 if u_line_hall(&self.c.line.code, &st.stop.code) {
@@ -2687,9 +2691,9 @@ impl Core {
                 if self.fit.is_none() && forest {
                     for &d in positions {
                         b.sweep(Mat::BUMPS, d - width / 2., d + width / 2.,
-                            &[P(edge_x + s * 0.46, f + 0.014), P(edge_x + s * 0.764, f + 0.014)], self.yellow(), 0.304, 2.);
+                            &[P(edge_x + s * 0.46, f + 0.0105), P(edge_x + s * 0.764, f + 0.0105)], self.yellow(), 0.304, 2.);
                         for u in [d - width * 0.38, d + width * 0.38] {
-                            let p = |v: f64, w: f64| b.coord(u + v, edge_x + s * w, f + 0.017);
+                            let p = |v: f64, w: f64| b.coord(u + v, edge_x + s * w, f + 0.012);
                             b.quad(Mat::BASE, p(-0.113, 0.758), p(-0.008, 0.581), p(0.008, 0.581), p(0.113, 0.758), 0x292827, 1.);
                         }
                     }
@@ -3394,8 +3398,9 @@ impl Core {
                         }
                     }
                 } else if spiral.is_none() && (clad == Some(Clad::Tile) || clad == Some(Clad::Small) && !round) {
-                    let tile = mat(if pale { "post-tile-pale" } else if round { "post-tile" } else { "post-tile-flat" });
-                    let skin = if matches!(self.c.line.code.get(..2), Some("K5" | "K6")) { tint(post, POST_LIGHT) } else { color(post) };
+                    let staves = round && platform_finish::staves(&self.c.line.code, &st.stop.code);
+                    let tile = mat(if staves { "post-stave" } else if pale { "post-tile-pale" } else if round { "post-tile" } else { "post-tile-flat" });
+                    let skin = if staves { color(0xffffff) } else if matches!(self.c.line.code.get(..2), Some("K5" | "K6")) { tint(post, POST_LIGHT) } else { color(post) };
                     b.place(&tile_shaft(radius, length, round, wide), tile, d, x, f + length / 2., radius * 2., length, radius * 2., skin);
                 } else if st.stop.code == "124" && self.c.line.code.starts_with("K1") {
                     // Speckled stone at Cheongnyangni (#20100, #2461), in four courses.
@@ -3670,7 +3675,7 @@ impl Core {
                     twin_bench(b, d + 3.1, x, f, color);
                 }
                 if let Some(pad) = self.form.and_then(|p| p.pad) {
-                    b.sweep(platform_finish::PAVING, d - 1., d + 1., &[P(x - 1., f + 0.012), P(x + 1., f + 0.012)], pad, platform_finish::PAVING_PITCH, 1.55);
+                    b.sweep(platform_finish::PAVING, d - 1., d + 1., &[P(x - 1., f + 0.0095), P(x + 1., f + 0.0095)], pad, platform_finish::PAVING_PITCH, 1.55);
                 }
                 super::stations::line2_rest::column(b, &st.stop.code, i, [d, x, f], radius, x + delta * (js::abs(line) - e), [self.a, self.z]);
                 if round {
@@ -4194,13 +4199,31 @@ impl Core {
         let kind = self.form.and_then(|form| form.flight_kind);
         !self.outdoor && self.stair_width() >= 2.4 && !matches!(kind, Some(FlightKind::Lift | FlightKind::Pair)) && !self.open_stairs() && self.on_island()
     }
+    /// The escalators beside the stairs. Those of the Sillim Line stand next to the
+    /// wall (6952, 6957, 6970, 6932, 6944, 406), at Sillim itself on one side of the
+    /// flight in the middle (6926, 32014). They are left out where the platform is too narrow.
+    fn lift_kind(&self) -> Lifts {
+        // Two escalators at Donggureung (7580).
+        if !WEB_LOOK && self.c.line.code == "K8" && &*self.st.stop.code == "806" {
+            return Lifts::Only;
+        }
+        if WEB_LOOK || self.c.line.code != "Kn" {
+            return self.form.map_or(Lifts::None, |form| form.lift);
+        }
+        match &*self.st.stop.code {
+            "S408" => Lifts::One,
+            "S402" | "S405" | "S406" | "S407" | "S409" | "S411" if self.on_island() => Lifts::One,
+            "S402" | "S405" | "S406" | "S407" | "S409" | "S411" if self.stair_depth() >= 4.9 => Lifts::Beside,
+            _ => Lifts::None,
+        }
+    }
     /// Two escalators take the place of the steps.
     fn moving_only(&self) -> bool {
-        self.form.is_some_and(|form| form.lift == Lifts::Only) && !self.on_island()
+        self.lift_kind() == Lifts::Only && !self.on_island()
     }
     /// Escalators on the wall side of the stairs and on the platform side.
     fn lifts(&self) -> [f64; 2] {
-        match self.form.map_or(Lifts::None, |form| form.lift) {
+        match self.lift_kind() {
             Lifts::None => [0., 0.],
             _ if self.moving_only() => [0., 0.],
             Lifts::One if self.on_island() => [0., 1.],
@@ -4221,7 +4244,7 @@ impl Core {
         match self.side > 0. && !self.flank.get() {
             true if self.single => self.far_wall - 1.26,
             true => {
-                let one = self.form.is_some_and(|form| form.lift == Lifts::One);
+                let one = self.lift_kind() == Lifts::One;
                 self.gap / 2. - if one { LIFT_WIDTH / 2. } else { 0. }
             }
             false if self.isle && !self.flank.get() => siding_at(&self.c, self.st.d) / 2.,
@@ -4229,7 +4252,7 @@ impl Core {
         }
     }
     fn stair_width(&self) -> f64 {
-        let lift = self.form.is_some_and(|form| form.lift != Lifts::None);
+        let lift = self.lift_kind() != Lifts::None;
         let given = self.form.and_then(|form| form.flight_width);
         if self.moving_only() {
             return 2. * LIFT_WIDTH + 0.12;
@@ -4260,11 +4283,16 @@ impl Core {
     /// Side platforms without a form of their own. In photographs 24855, 18750,
     /// 20113 and 20119 the stairs take about half of the platform. Leave 2 m to
     /// its edge, more beside a post, and stay behind a row of columns.
+    /// From the edge of a side platform to its wall.
+    fn stair_depth(&self) -> f64 {
+        (if self.flank.get() { self.far_wall - 2. * self.platform_axis } else { -self.wall }) - self.edge
+    }
     fn plain_stairs(&self) -> f64 {
         if self.single || self.on_island() || self.outdoor {
             return 1.64;
         }
-        let deep = if self.flank.get() { self.far_wall - 2. * self.platform_axis } else { -self.wall } - self.edge;
+        let sillim = !WEB_LOOK && self.c.line.code == "Kn" && self.lift_kind() != Lifts::None;
+        let deep = self.stair_depth() - if sillim { LIFT_WIDTH } else { 0. };
         let free = match self.finish.map_or(Posts::All, |p| p.posts) {
             Posts::None => 2.6,
             Posts::Foot => 3.1,
@@ -4328,18 +4356,23 @@ impl Core {
         // Lines 3 and 4 have walls around the stairs and the escalator together
         // (#23465, #20123, #31441).
         let beside = !open && kind.is_none() && !self.moving_only() && lifts != [0., 0.];
+        let mut climbing = vec![];
         if open || beside {
             for (lifts, o) in lifts.into_iter().zip([-1., 1.]) {
                 for k in js::range(0., lifts) {
-                    escalator(b, d, x + turn * o * (width / 2. + (k + 0.5) * LIFT_WIDTH), f, count as usize, if beside { BRUSHED } else { GREEN_SIDE });
+                    let q = x + turn * o * (width / 2. + (k + 0.5) * LIFT_WIDTH);
+                    escalator(b, d, q, f, count as usize, if beside && (WEB_LOOK || self.c.line.code != "Kn") { BRUSHED } else { GREEN_SIDE });
+                    climbing.push(q);
                 }
             }
         }
         if self.moving_only() {
             for o in [-1., 1.] {
                 escalator(b, d, x + o * LIFT_WIDTH / 2., f, count as usize, GREEN_SIDE);
+                climbing.push(x + o * LIFT_WIDTH / 2.);
             }
         }
+        super::stations::escalator_gates::usual(b, d - 0.146, f, &climbing, LIFT_WIDTH / 2. - 0.09);
         if self.middle_rail() {
             for q in [-0.07, 0.07] {
                 b.rod(Mat::STEEL, b.coord(d, x + q, f + 0.86), b.coord(d + count * 0.292, x + q, head + 0.86), 0.026, 0xc9cbca, 0.);

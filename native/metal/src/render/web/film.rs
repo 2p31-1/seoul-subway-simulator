@@ -307,6 +307,7 @@ impl Film {
                 ("px", &pixel),
                 ("exposure", &[frame.exposure]),
                 ("daylight", &[frame.daylight]),
+                ("contrast", &[frame.contrast]),
                 ("fx", &[frame.high as u8 as f64]),
             ],
             &[

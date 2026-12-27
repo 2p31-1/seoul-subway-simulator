@@ -10,6 +10,7 @@ use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
 use crate::scene::spare_cars::car_centres;
 use crate::scene::stations::floor_print::{PRINT, SHEET, strip};
+use crate::scene::stations::{nine_boards, nine_doors};
 use crate::scene::stations::gayang_shaft::{ENDS, MIDDLE, beside, landing, shaft, stretches};
 use std::cell::Cell;
 use std::sync::{Arc, LazyLock};
@@ -148,9 +149,11 @@ pub fn gayang_doors(
         b.box_(Mat::BASE, d, x, top + 0.525, 0.237, 0.016, 2.48, 0x22262c);
         b.face(header, d, x + s * 0.116, top + 0.295, 2.48, 0.413, s * HALF, WHITE, 0.);
         if i % 4 == 2 {
-            let at = d - 2.27;
-            b.box_(Mat::BASE, at, x + s * 0.139, top + 0.386, 0.118, 0.667, 1.42, COAL);
-            b.face(labels.ads[(i >> 2) % 4], at, x + s * 0.205, top + 0.386, 1.37, 0.62, s * HALF, WHITE, 0.);
+            // Between the second and the third door of a car: 731.
+            nine_boards::advert(b, i / 4, d - 2.27, x + s * 0.116, s, f + 3.12);
+            if i % 8 == 2 {
+                nine_boards::pane(b, true, d - 2.27, x, s, f);
+            }
         }
     }
     fixed(cursor.get(), z);
@@ -416,9 +419,20 @@ pub fn gayang_station(
         }
         let t = &b.course.line.train;
         let mut crossings = vec![];
-        for car in car_centres(&b.course, st) {
+        for (index_of, car) in car_centres(&b.course, st).into_iter().enumerate() {
             for &dz in &t.doors {
                 let d = car - dz;
+                // Car 1 is ahead of trains to VHS Medical Center: see nine_doors.rs, whose
+                // sheet lies 0.1 m further from the doors than this one.
+                let count = t.count as usize;
+                if index_of < count {
+                    let way = b.course.dir;
+                    let number = if way > 0. { index_of + 1 } else { count - index_of };
+                    let door = 1 + t.doors.iter().filter(|&&other| (dz - other) * way > 0.01).count();
+                    for (edge, s) in [(left, 1.), (right, -1.)] {
+                        nine_doors::Door { d, edge: edge - s * 0.1025, s, floor: f }.marks(b, 907, [number, door], count, SHEET, PRINT);
+                    }
+                }
                 for e in [left + 0.626, right - 0.626] {
                     b.box_(Mat::BUMPS, d, e, f + SHEET, 0.297, 0.014, 1.82, WHITE);
                 }

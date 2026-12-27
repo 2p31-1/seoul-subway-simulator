@@ -115,6 +115,6 @@ pub fn island_lift(b: &Batch, nine: bool, d: f64, x: f64, f: f64, height: f64) {
     b.box_(Mat::STEEL, d, back, f + 1.05, 0.05, 0.07, depth - 0.1, frame);
     // Studs before the button beside the door.
     let (near, call) = (d - depth / 2., x + 0.8);
-    b.sweep(Mat::BUMPS, near - 0.66, near - 0.36, &[P(call - 0.3, f + 0.012), P(call + 0.3, f + 0.012)], TACTILE_TINT, 0.3, 3.2);
+    b.sweep(Mat::BUMPS, near - 0.66, near - 0.36, &[P(call - 0.3, f + 0.0105), P(call + 0.3, f + 0.0105)], TACTILE_TINT, 0.3, 3.2);
     b.box_(Mat::RUBBER, near - 0.04, call, f + 1.13, 0.14, 0.05, 0.05, 0x1b1e20);
 }

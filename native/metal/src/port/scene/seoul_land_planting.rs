@@ -17,6 +17,7 @@ use super::stations::exit_walk::{walk_ground, way_ground};
 use super::stations::design_plaza::design_ground;
 use super::stations::line34_squares::square_ground;
 use super::stations::guil_house::guil_ground;
+use super::stations::line2_sindorim::at_garden_front;
 use super::stations::line78_town::landmark_ground;
 use super::stations::lot::lot_ground;
 use super::ttukseom::ttukseom_paved;
@@ -68,6 +69,7 @@ impl Planting<'_> {
             || walk_ground(x, z, width)
             || landmark_ground(x, z, width)
             || guil_ground(x, z, width)
+            || at_garden_front(x, z, width / 2.)
             || design_ground(x, z, width)
             || square_ground(x, z, width)
         {

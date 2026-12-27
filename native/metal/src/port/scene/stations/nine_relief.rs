@@ -6,11 +6,12 @@
 //! Jeungmi a red one with other words (33667, 7473, 33832, 33807 and 7573). The part below the photographs is estimated.
 use crate::canvas::{Align, Baseline, Font, Pen, css};
 use crate::js::{self, PI};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, HALF, WHITE, random};
 use crate::scene::korean_signs::station_font;
 use crate::scene::props::placing::platform::{placed, under::Way, under::aside};
 use crate::scene::stations::line2_campus::print;
+use crate::scene::stations::nine_wall::PANEL;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Strip {
@@ -114,19 +115,23 @@ pub fn relief(b: &Batch, d: f64, x: f64, s: f64, f: f64, strip: Strip) {
     let low = matches!(&*b.course.nearest(d).stop.code, "911" | "916" | "922");
     let name = if low { "under low goods" } else { "under goods" };
     placed(name, d, x + s * 0.012);
-    let put = |b: &Batch| cabinet(b, d, x, s, if low { f - 0.22 } else { f }, strip);
+    // In the first phase it is as wide as a panel and ends below the row of the
+    // name, beside it too (7573 and 7473).
+    let first = matches!(&*b.course.nearest(d).stop.code, "908" | "911" | "916" | "922" | "925") && !WEB_LOOK;
+    let (wide, down) = if first { (PANEL, 0.125) } else { (1.62, if low { 0.22 } else { 0. }) };
+    let put = |b: &Batch| cabinet(b, d, x, s, f - down, wide, strip);
     if !aside(b, name, [d, x, s, f], 0.012, put) {
         put(b);
     }
 }
-fn cabinet(b: &Batch, d: f64, x: f64, s: f64, f: f64, strip: Strip) {
+fn cabinet(b: &Batch, d: f64, x: f64, s: f64, f: f64, wide: f64, strip: Strip) {
     let front = print(b, "nine-relief-doors", W, H, |p, _, _| {
         door(p, 0., 378., 31.);
         door(p, 382., 642., 57.);
     });
     let y = f + 0.75;
-    b.box_(Mat::PAINT, d, x + s * 0.012, y, 0.024, 0.74, 1.62, 0x9a9d9e);
-    b.face(front, d, x + s * 0.026, y, 1.6, 0.72, s * HALF, WHITE, 0.);
+    b.box_(Mat::PAINT, d, x + s * 0.012, y, 0.024, 0.74, wide, 0x9a9d9e);
+    b.face(front, d, x + s * 0.026, y, wide - 0.02, 0.72, s * HALF, WHITE, 0.);
     if strip != Strip::Side {
         let top = match strip {
             Strip::Rescue => print(b, "nine-relief-rescue", 1024., 144., |p, w, h| {
@@ -136,7 +141,7 @@ fn cabinet(b: &Batch, d: f64, x: f64, s: f64, f: f64, strip: Strip) {
             Strip::Blue => print(b, "nine-relief-across", 1024., 144., |p, w, h| goods(p, "#1f55b5", w, h)),
             _ => print(b, "nine-relief-red", 1024., 144., |p, w, h| goods(p, "#c2272d", w, h)),
         };
-        b.face(top, d, x + s * 0.028, f + 1.235, 1.6, 0.225, s * HALF, WHITE, 0.);
+        b.face(top, d, x + s * 0.028, f + 1.235, wide - 0.02, 0.225, s * HALF, WHITE, 0.);
     } else {
         let strip = print(b, "nine-relief-blue", 160., 560., |p, w, h| {
             rect(p, "#1f55b5", 0., 0., w, h);

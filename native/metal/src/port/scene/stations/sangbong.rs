@@ -1,4 +1,5 @@
 //! src/scene/stations/sangbong.ts
+use super::escalator_gates::{keep_right, prints};
 use super::moving_stairs::{Climb, Side};
 use crate::course::{Course, Platform};
 use crate::js::{self, PI};
@@ -102,6 +103,18 @@ pub fn sangbong_island(b: &Batch, st: &Platform, x: f64, f: f64, roof: f64, exit
                     climb.side(q + o, Side::Steel(0x85898b));
                 }
             }
+            // Lit posts between the lanes and on the right, and a slim one in the
+            // way of carts (28783). The prints are an estimate.
+            climb.rig(|r| {
+                for (q, up) in keep_right(r, &[mid - 0.65, mid + 0.65]) {
+                    let inner = js::sign(mid - q);
+                    climb.post(q + inner * 0.56, up);
+                    if up {
+                        climb.post(q - inner * 0.56, true);
+                    }
+                }
+                prints(r, &[mid - 0.65, mid + 0.65], 1.9);
+            });
         }
         let hall = !moving && station_hall(c, st).is_some_and(|h| h.doors);
         landing(b, d + dir * 7., dir, x, half, f, hall);
@@ -156,7 +169,7 @@ pub fn sangbong_island(b: &Batch, st: &Platform, x: f64, f: f64, roof: f64, exit
         for h in [1.16, 2.28] {
             b.box_(Mat::PAINT, foot, x, f + h, 2. * half + 0.24, 0.06, 0.06, 0xe4e5e2);
         }
-        b.box_(Mat::BUMPS, d - dir * 7.45, x, f + 0.013, 2. * half, 0.025, 0.4, WHITE);
+        b.box_(Mat::BUMPS, d - dir * 7.45, x, f + 0.0105, 2. * half, 0.025, 0.4, WHITE);
         let mouth = d - dir * 7.3;
         b.box_(Mat::RUBBER, mouth, x, f + 2.62, 3.1, 0.52, 0.17, 0x1d4f9f);
         for o in [-1., 1.] {

@@ -30,6 +30,8 @@ pub enum Ends {
     Wide,
     /// A blue rim all round the steel (32931, 32939, 31402).
     Rim,
+    /// Steel all over, without a bow over it (31051).
+    Bare,
     /// Pale blue ends and rims (31780, 42280).
     Sky,
     /// Navy round the steel, red flaps in the sides and one navy bow over the
@@ -112,8 +114,9 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
                 cladding: SHEET,
                 belts: &[0.62, 2.1],
                 boss: true,
-                // Set by the ratio of the picture n3-sn-f to photograph 25397.
-                floor: Some(0xcdc3b8),
+                // Set by the ratio of the picture n3-sn-f to photograph 25397, taken
+                // when the shared code still warmed the floor by this much.
+                floor: Some(0xd7c3ae),
                 inlay: Some(0x3b3b3d),
                 pattern: Some(Pattern::Splints),
                 clear: true,
@@ -135,8 +138,8 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
             "P131" => RailHall { cladding: STONE, screen: true, machines: 1., clear: true, pattern: Some(Pattern::Net), ..NEW },
             // 31516, 37251.
             "P132" => RailHall { cladding: SHEET, screen: true, ribs: Some(0x6a6d70), post: Some(0xcfd5d8), floor: Some(0xc4bcae), ..NEW },
-            // 31512, 29616, 26907.
-            "P134" => RailHall { cladding: STONE, screen: true, machines: 4., ..NEW },
+            // 31512, 29616, 26907. No columns (25450).
+            "P134" => RailHall { cladding: STONE, screen: true, machines: 4., clear: true, ..NEW },
             // 31632, 29679.
             "P135" => RailHall { cladding: STONE, ..NEW },
             // 31629, 29677 and 31625, 37608.
@@ -144,8 +147,8 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
             // Two fields of pressed panels lie in its ceiling (52858); 29676.
             "P137" => RailHall { cladding: STONE, screen: true, boss: true, clear: true, floor: Some(0xb4afa6), inlay: Some(0x3c3d40), pattern: Some(Pattern::Motley), ..NEW },
             // 31620, 29675. Two machines (23672), pressed panels overhead (25452) and
-            // a red carpet (31621, 37600).
-            "P138" => RailHall { cladding: STONE, boss: true, runner: Some(0x9c2f31), ..NEW },
+            // a red carpet (31621, 37600). No columns (23673, 31620).
+            "P138" => RailHall { cladding: STONE, boss: true, clear: true, runner: Some(0x9c2f31), ..NEW },
             // 26908, 29674, 31616.
             "P139" => RailHall { cladding: STONE, boss: true, ..NEW },
             // 26909, 32916.
@@ -180,7 +183,7 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
         "K127" => RailHall { cladding: STONE, ..PLAIN },
         // 31051, 36215: gates and pale blue panels in the manner of Line 8, on the
         // columns as well (29292, 36219).
-        "K123" => RailHall { ends: Ends::Steel, cladding: SHEET, wall: Some(0xacc3d1), post: Some(0xbccbd4), painted: true, ..PLAIN },
+        "K123" => RailHall { ends: Ends::Bare, cladding: SHEET, wall: Some(0xacc3d1), post: Some(0xbccbd4), painted: true, ..PLAIN },
         // 31435, 29564, 31436: square columns of grey stone.
         "K126" => RailHall { cladding: SHEET, screen: true, post: Some(0xa3a4a3), square: true, ..PLAIN },
         // 31790, 28741 and 31784, 37981.
@@ -227,8 +230,20 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
         "K124" => RailHall { cladding: STONE, post: Some(0xd1ad1d), painted: true, over: Some(Over::Sky(0xe4e6e4)), ..PLAIN },
         // 30615, 40386: grey veined marble and a red runner.
         "K333" => RailHall { cladding: Some(Wall::Marble), screen: true, runner: Some(0x7d1f2c), ..PLAIN },
-        // 32931, 30613.
-        "K334" => RailHall { ends: Ends::Rim, cladding: STONE, screen: true, runner: Some(0x35573a), ..PLAIN },
+        // 32931, 30613: grey stone, no columns, pressed panels overhead. The gold ones
+        // over the gates are in gyeongui_sites.rs.
+        "K334" => RailHall {
+            ends: Ends::Rim,
+            cladding: STONE,
+            screen: true,
+            boss: true,
+            runner: Some(0x35573a),
+            wall: Some(0xbab6ae),
+            floor: Some(0xa8a8a5),
+            clear: true,
+            pattern: Some(Pattern::Plain),
+            ..PLAIN
+        },
         // 31402, 29540, 36939.
         "K335" => RailHall { ends: Ends::Rim, cladding: STONE, ..PLAIN },
         // Cream panels and a plain grey floor (37844, 37846).
@@ -549,7 +564,7 @@ pub fn wall_shade(color: u32) -> u32 {
     if blue < red * 0.85 { warm(color) } else { color }
 }
 /// A tenth yellower.
-pub fn warm(color: u32) -> u32 {
+fn warm(color: u32) -> u32 {
     let part = |shift: u32, k: f64| (js::min(255., js::round((color >> shift & 255) as f64 * k)) as u32) << shift;
     part(16, 1.05) | part(8, 1.) | part(0, 0.945)
 }

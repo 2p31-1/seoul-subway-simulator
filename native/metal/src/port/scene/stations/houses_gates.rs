@@ -12,7 +12,7 @@ use crate::scene::stations::house_parts::{Plan, Site, Spot, glazed, joints};
 const BLUE: u32 = 0x2f68b4;
 const SILVER: u32 = 0xc9cccc;
 /// Steps and a pair of escalators climbing away from the street.
-fn flight(s: &impl Plan, u: f64, front: f64, back: f64, top: f64, along: f64, lifts: &[f64]) {
+pub(super) fn flight(s: &impl Plan, u: f64, front: f64, back: f64, top: f64, along: f64, lifts: &[f64]) {
     let n = 16.;
     let run = (front - back) / n;
     for i in js::range(0., n) {

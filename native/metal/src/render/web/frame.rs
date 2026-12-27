@@ -421,6 +421,7 @@ impl Renderer {
             scn::Frame {
                 exposure: l.exposure,
                 daylight: l.daylight,
+                contrast: l.contrast,
                 high: !f.low,
                 size: f.size,
                 quality: if f.low { "low" } else { "high" }.into(),

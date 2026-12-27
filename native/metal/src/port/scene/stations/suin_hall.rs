@@ -4,8 +4,11 @@
 //! Footprints follow the OpenStreetMap ways named below, fitted around the
 //! platforms of the game. Sources are in docs/seoul-suin-platforms.md.
 //! Storeys and panels are estimated from doors, stairs and people, in metres.
+use super::escalator_gates::{Gates, Posts, keep_right};
+use super::floor_print::{PRINT, SHEET};
 use super::moving_stairs::{Rig, Side, Steps};
 use super::bridge_hall::{building_hall, deck_slab};
+use super::cross_beam::cross_beam;
 use super::landing::{FLOOR, Landing};
 use super::loop_rail::loop_rail;
 use super::forecourt::{BRICK, SLAB, flags, gate_board, letters, pave, pylon, street};
@@ -14,6 +17,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
+use crate::scene::open_concrete;
 use crate::scene::open_station::{Apron, well_centre};
 use crate::scene::props::Lod;
 use crate::scene::props::station_fronts_kr::sari;
@@ -395,6 +399,10 @@ fn escalators(b: &Batch, board: Mat, d: f64, x: f64, s: f64) {
     }
     let climb = |t: f64, u: f64, h: f64| p(u, out - s * (1.6 + t), y + h);
     Rig { b, at: &climb }.escalators(&Steps::over(9.2, rise * 0.62, true), &[-2., -0.55], 0.94, &[-2.54, -1.46, -1.09, -0.01], Side::Tint(0x2f7a62));
+    let foot = Rig { b: b, at: &climb };
+    let lanes = keep_right(&foot, &[-2., -0.55]);
+    // An estimate after 18687.
+    Gates { posts: Posts::White, lanes: &lanes, half: 0.54, outer: 0.54, before: [1.45, 0.], print: 0.45, lift: SHEET - PRINT, studs: false }.foot(&foot);
     for u in [0.3, 2.95] {
         let a = p(u, out - s * 1.2, y + 0.95);
         let c = p(u, out - s * 10.8, y + rise * 0.62 + 0.95);
@@ -567,6 +575,39 @@ fn yamok(b: &Batch, st: &Platform, labels: &Signs, l: f64, r: f64, hi: f64, lo: 
 /// Darwol. A window strip runs between an orange band and a pale fascia over
 /// the retaining wall. 553259151: the ticket hall stands below, on one side.
 #[allow(clippy::too_many_arguments)]
+/// The round columns of Darwol stand nearer to the doors, with the escalators between them
+/// and the wall (#216, #24745, #25053). The share of the width is an estimate.
+pub fn darwol_row(left: f64, right: f64, fence: f64) -> f64 {
+    (left + right) / 2. - fence * 0.15 * (right - left)
+}
+/// How much higher both edges of the roof lie than the girder over the columns, an estimate.
+const DARWOL_RISE: f64 = 0.4;
+/// The roof is lowest over its columns and rises to both edges (#216, #25053, #33754).
+#[allow(clippy::too_many_arguments)]
+pub fn darwol_roof(b: &Batch, a: f64, z: f64, x: f64, [lo, hi]: [f64; 2], y: f64, sheet: u32, steel: u32, fascia: u32) {
+    let top = y + DARWOL_RISE;
+    for [edge, s] in [[lo, -1.], [hi, 1.]] {
+        let skin = [P(edge, top + 0.26), P(x, y + 0.26)];
+        b.sweep(open_concrete::sheet(b, &skin), a, z, &skin, 0x858c8c, 1., 3.2);
+        b.sweep(Mat::BASE, a, z, &[P(edge, top), P(x, y)], sheet, 1., 3.2);
+        b.sweep(Mat::PAINT, a, z, &[P(edge, top - 0.08), P(edge, top + 0.28), P(edge - s * 0.07, top + 0.28)], fascia, 1., 3.2);
+        for t in [0.3, 0.55, 0.8] {
+            let (q, h) = (x + (edge - x) * t, y + DARWOL_RISE * t);
+            b.sweep(Mat::STEEL, a, z, &[P(q - 0.04, h), P(q - 0.04, h - 0.1), P(q + 0.04, h - 0.1), P(q + 0.04, h)], steel, 1., 3.2);
+        }
+        for d in [a, z] {
+            cross_beam(b, Mat::PAINT, d, edge, top + 0.1, x, y + 0.1, 0.12, 0.34, fascia);
+        }
+    }
+    b.sweep(Mat::STEEL, a, z, &[P(x - 0.13, y), P(x - 0.13, y - 0.3), P(x + 0.13, y - 0.3), P(x + 0.13, y)], steel, 1., 3.2);
+}
+/// Beams from the girder up to both edges.
+pub fn darwol_beams(b: &Batch, d: f64, x: f64, [lo, hi]: [f64; 2], y: f64, steel: u32) {
+    for edge in [lo, hi] {
+        cross_beam(b, Mat::STEEL, d, x, y - 0.13, edge, y + DARWOL_RISE - 0.09, 0.16, 0.22, steel);
+    }
+}
+
 fn darwol(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f64, lo: f64, hi: f64) {
     let dir = b.course.dir;
     let clay = 0xbd6a3c;

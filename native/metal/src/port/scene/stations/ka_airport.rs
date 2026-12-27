@@ -22,6 +22,7 @@ use crate::course::Platform;
 use crate::js::{self, PI};
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::{arrow, rect, write};
+use crate::scene::korean_signs::airport_mark;
 use crate::scene::exit_shape::prism;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
@@ -294,6 +295,73 @@ pub fn platform(b: &Batch, st: &Platform, deck: &Deck, aprons: &[Apron]) {
             _ => {}
         }
     }
+}
+/// The tubes across the platform of Terminal 2 are narrow (526).
+pub fn slim_tubes(b: &Batch, code: &str) -> bool {
+    ours(b) && code == "A11"
+}
+/// The dark sheets bent round the columns of the two terminals: the name, and the
+/// next stop with an arrow to it (3818 and 2216). `o` is the side of the column.
+/// The size is read against the shaft.
+pub fn column_sheet(b: &Batch, code: &str, [d, x, f]: [f64; 3], r: f64, o: f64) -> bool {
+    if !ours(b) || !matches!(code, "A10" | "A11") {
+        return false;
+    }
+    // The other terminal lies on this side along the line.
+    let ahead = if code == "A11" { -b.course.dir } else { b.course.dir };
+    let to_right = ahead * o * b.layout_sign(d) > 0.;
+    let [here, there] = if code == "A11" { ["2", "1"] } else { ["1", "2"] };
+    let name = format!("Airport terminal {here} column {}", if to_right { "right" } else { "left" });
+    let key = print(b, &name, 768., 560., 1., |p| {
+        let line = |text: &str, x: f64, y: f64, size: f64, wide: f64, weight: u16| write(p, text, x, y, size, wide, "#f6f7f7", weight);
+        rect(p, "#2b303a", 0., 0., 768., 560.);
+        airport_mark(p, 116., 160., 78.);
+        line(&format!("인천공항 {here}터미널"), 480., 92., 82., 500., 700);
+        line(&format!("Incheon Int'l Airport Terminal {here}"), 480., 176., 46., 500., 600);
+        line(&format!("仁川国際空港 {here}ターミナル · 仁川国际机场 {here}号航站楼"), 480., 236., 28., 500., 500);
+        rect(p, "#f6f7f7", 32., 296., 704., 5.);
+        let [mark, words] = if to_right { [660., 300.] } else { [108., 470.] };
+        arrow(p, mark, 420., 62., if to_right { HALF } else { -HALF }, "#f6f7f7");
+        // Trains from Terminal 2 run on to Seoul Station.
+        let rows: &[[&str; 3]] = if there == "1" {
+            &[["인천공항 1터미널", "Incheon Int'l Airport Terminal 1", "仁川国際空港 1ターミナル"], ["서울역", "Seoul Station", "ソウル駅 · 首尔站"]]
+        } else {
+            &[["인천공항 2터미널", "Incheon Int'l Airport Terminal 2", "仁川国際空港 2ターミナル"]]
+        };
+        for (i, [korean, english, other]) in rows.iter().enumerate() {
+            let y = if rows.len() == 1 { 412. } else { 368. + 92. * i as f64 };
+            line(korean, words - 110., y, 50., 270., 700);
+            line(english, words + 140., y - 14., 25., 216., 500);
+            line(other, words + 140., y + 16., 21., 216., 500);
+        }
+    });
+    let q = r + 0.012;
+    let tall = q * WRAP_ANGLE * 560. / 768.;
+    b.wrap(Mat::BASE, d, x, f + 1.5, r + 0.006, tall + 0.02, o * HALF, 0x20242b);
+    b.wrap(key, d, x, f + 1.5, q, tall, o * HALF, WHITE);
+    true
+}
+/// Benches of narrow oak strips with bent steel loops, on pale legs, beside the
+/// columns of Terminal 2 (526). Their length is an estimate.
+pub fn slatted_seat(b: &Batch, code: &str) -> bool {
+    ours(b) && code == "A11"
+}
+pub fn slatted(b: &Batch, [d, x, f]: [f64; 3]) {
+    const LONG: f64 = 1.5;
+    for o in [-1., 1.] {
+        b.box_(Mat::PAINT, d + o * (LONG / 2. - 0.24), x, f + 0.2, 0.42, 0.4, 0.07, 0xa9a89f);
+    }
+    for i in 0..9 {
+        let tone = [0xb58a5c, 0xc79f70, 0xa67a4e, 0xbd9466][i * 7 % 4];
+        b.box_(Mat::PAINT, d, x - 0.22 + 0.055 * i as f64, f + 0.435, 0.053, 0.08, LONG, tone);
+    }
+    for o in [-1., 0., 1.] {
+        let at = |t: f64, y: f64| b.coord(d + o * (LONG / 2. - 0.16), x + t, f + y);
+        for [p, q] in [[at(-0.15, 0.47), at(-0.15, 0.58)], [at(-0.15, 0.58), at(0.15, 0.58)], [at(0.15, 0.58), at(0.15, 0.47)]] {
+            b.rod(Mat::STEEL, p, q, 0.011, 0xc3c6c7, 0.);
+        }
+    }
+    b.face(Mat::SHADOW, d, x, f + 0.026, 0.9, LONG + 0.4, 0., WHITE, -HALF);
 }
 /// A bright picture on both faces of a dark case, seen along the platform.
 fn lit_stand(b: &Batch, d: f64, x: f64, f: f64) {

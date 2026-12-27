@@ -129,12 +129,14 @@ impl Floor {
         let gates = (0..narrow).map(|i| through(start + (i as f64 + 0.5) * GATE)).chain([through(lane)]).collect();
 
         let mut stairs = vec![];
+        let mut ends = vec![];
         for &Flight { d, x, width, low, count } in &hall.flights {
             let long = count * TREAD;
             let foot = d - TREAD / 2.;
             let level = hall.y - count * RISER;
             let turned = hall.rear.map(|rear| rear[0] + hall.well[1] - foot);
             for (from, dir) in [Some((foot, 1.)), turned.map(|from| (from, -1.))].into_iter().flatten() {
+                ends.push(([from, from + dir * long], level));
                 stairs.push(Stair { foot: world(from, x, level), head: world(from + dir * long, x, hall.y), width, under: world(from, x, level + low * RISER)[1] });
             }
         }
@@ -144,10 +146,16 @@ impl Floor {
             let first = world(way.line[0][0], way.line[0][1], hall.y);
             let flight = (0..stairs.len()).min_by(|&i, &j| flat(stairs[i].head, first).total_cmp(&flat(stairs[j].head, first)))?;
             let stair = &stairs[flight];
+            // Up the stairs or on one escalator, not over the rail between them.
+            let ([low, high], level) = ends[flight];
+            let (foot, head) = (world(low, way.line[0][1], level), world(high, way.line[0][1], hall.y));
             let place = |at: V3| Place { at, treads: 0, aside: 0.3 };
             let mut points: Vec<Place> = onto(stair.foot).into_iter().rev().map(|at| Place { aside: 0.2, ..place(at) }).collect();
-            points.push(Place { treads: (hall.flights[flight % hall.flights.len()].count) as usize, ..place(stair.foot) });
-            points.push(place(stair.head));
+            if let Some(last) = points.last_mut() {
+                last.at = add(last.at, sub(foot, stair.foot));
+            }
+            points.push(Place { treads: (hall.flights[flight % hall.flights.len()].count) as usize, ..place(foot) });
+            points.push(place(head));
             let mut gate = 0;
             for leg in way.line.windows(2) {
                 let [[d, x], [to, y]] = [leg[0], leg[1]];

@@ -5,6 +5,8 @@ use seoul_port::course::{Course, Platform};
 use seoul_port::scene::land::Surface;
 use seoul_port::scene::lane_station::on_map;
 use seoul_port::scene::pits::{pits, platforms};
+use seoul_port::scene::stations::bridge_hall::under_hall;
+use seoul_port::scene::turnout::platform_access;
 use seoul_port::scene::way::outer_axis;
 use seoul_port::geom::Geometry;
 use std::collections::{BTreeMap, HashMap};
@@ -115,6 +117,35 @@ fn holes_stay_below_the_tracks_and_platforms() {
         println!("구멍을 낸 역: {}", all.into_iter().collect::<Vec<_>>().join(", "));
     }
     assert!(shown.is_empty(), "구멍이 밖으로 드러난 역 {}", shown.len());
+}
+
+/// 대합실을 놓으려고 땅을 판 역에는 그 대합실이 보여야 한다. 그렇지 않으면 승강장 밑이 빈 굴이다.
+#[test]
+fn a_dug_hall_is_shown() {
+    let (mut empty, mut seen) = (std::collections::BTreeSet::new(), 0);
+    let keys = lines(&["K1", "K1S", "K1D", "K1G", "K3", "K4", "Kc", "KcS", "Kd", "Kf", "Kh"]);
+    for (key, dir) in keys.iter().flat_map(|key| [(key, 1.), (key, -1.)]) {
+        let (c, land) = land(key, dir);
+        let ground = |x: f64, z: f64| land.ground(x, z);
+        let dug: Vec<_> = pits(&c, ground).into_iter().filter(|pit| pit.roof().is_some()).collect();
+        for st in c.stations.iter().filter(|st| st.outside && !st.absent) {
+            let access = platform_access(&c, st);
+            if access != st.d && c.line.code != "Kh" {
+                continue;
+            }
+            let Some(hall) = under_hall(&c, st, &platforms(&c, st), c.line.train.floor - 0.026, access, None) else { continue };
+            let middle = hall.place(&c, (hall.a + hall.z) / 2., (hall.left + hall.right) / 2., hall.y);
+            if !dug.iter().any(|pit| pit.holds(middle.x, middle.z)) {
+                continue;
+            }
+            seen += 1;
+            if !hall.buried(&c, ground) {
+                empty.insert(format!("{key} {dir} {} {:?}", st.stop.name, st.platform_depth));
+            }
+        }
+    }
+    assert!(seen > 0, "땅을 판 대합실이 없습니다");
+    assert!(empty.is_empty(), "땅만 파고 대합실이 없는 역 {empty:?}");
 }
 
 /// 구멍을 낸 역의 치수를 적는다.

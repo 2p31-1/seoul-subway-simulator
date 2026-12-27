@@ -8,6 +8,8 @@
 //! the lifts of the other stations: most are in the city's open records
 //! (OA-21212) or on OpenStreetMap, moved off roads and houses, and the rest are
 //! estimates beside an exit.
+use crate::scene::props::Lod;
+use crate::scene::props::priority_models_kr::entry_b::{triple_collar_lift, vented_glass_lift};
 use crate::canvas::{Align, Baseline, Font, canvas_map, css};
 use crate::geom::{Vector3, v3};
 use crate::js;
@@ -26,6 +28,15 @@ enum Band {
     White,
     Dark,
 }
+/// A shell of its own around the car.
+#[derive(Clone, Copy, PartialEq)]
+enum Shell {
+    Square,
+    /// A drum with three metal collars.
+    Round,
+    /// Clear panes held at points, vents along the head and a flat brow.
+    Vented,
+}
 struct Lift {
     x: f64,
     z: f64,
@@ -39,6 +50,8 @@ struct Lift {
     tall: Option<f64>,
     /// Stands on a raised kerb.
     curb: bool,
+    /// What is said of the panes above is for the square ones.
+    shell: Shell,
 }
 #[derive(Deserialize)]
 struct Row {
@@ -53,7 +66,7 @@ struct Row {
 /// only known for those in `LIFTS`; the others share these.
 #[rustfmt::skip]
 fn look(name: &str) -> Lift {
-    let own = Lift { x: 0., z: 0., yaw: 0., glass: 0x3f8f84, frame: 0xa9adae, base: 0.95, band: Some(Band::Blue), tall: None, curb: false };
+    let own = Lift { x: 0., z: 0., yaw: 0., glass: 0x3f8f84, frame: 0xa9adae, base: 0.95, band: Some(Band::Blue), tall: None, curb: false, shell: Shell::Square };
     match name {
         // 42165, 23517.
         "green" => own,
@@ -71,31 +84,35 @@ fn look(name: &str) -> Lift {
         "black" => Lift { glass: 0x8ea09f, frame: 0x2f3437, base: 0.45, band: Some(Band::White), tall: Some(5.2), ..own },
         // 43694.
         "pale" => Lift { glass: 0x9fb0ad, frame: 0xb4b9ba, base: 0.3, band: None, tall: Some(5.), ..own },
+        // A glass drum with three metal collars (42534, 44865).
+        "round" => Lift { glass: 0x9fb0ad, frame: 0x8a8d88, base: 0.95, band: None, shell: Shell::Round, ..own },
+        // Seoul Regional Office of Military Manpower (23537).
+        "vented" => Lift { glass: 0x9ac1bb, frame: 0x758884, base: 0., band: None, shell: Shell::Vented, ..own },
         _ => panic!("lift look {name}"),
     }
 }
 #[rustfmt::skip]
 const LIFTS: [Lift; 10] = [
     // 정발산
-    Lift { x: -18095.69, z: -10345.67, yaw: -1.13544, glass: 0x5fae93, frame: 0x8fa39c, base: 0., band: None, tall: None, curb: false },
+    Lift { x: -18095.69, z: -10345.67, yaw: -1.13544, glass: 0x5fae93, frame: 0x8fa39c, base: 0., band: None, tall: None, curb: false, shell: Shell::Square },
     // 마두
-    Lift { x: -17694.9, z: -9486.38, yaw: 0.47647, glass: 0x2e4a52, frame: 0x8d9290, base: 1.0, band: Some(Band::Blue), tall: None, curb: false },
+    Lift { x: -17694.9, z: -9486.38, yaw: 0.47647, glass: 0x2e4a52, frame: 0x8d9290, base: 1.0, band: Some(Band::Blue), tall: None, curb: false, shell: Shell::Square },
     // 오남
-    Lift { x: 18895.01, z: -15459.12, yaw: 2.52134, glass: 0x8d9896, frame: 0x3f4444, base: 1.2, band: None, tall: None, curb: false },
+    Lift { x: 18895.01, z: -15459.12, yaw: 2.52134, glass: 0x8d9896, frame: 0x3f4444, base: 1.2, band: None, tall: None, curb: false, shell: Shell::Square },
     // 경마공원
-    Lift { x: 2632.32, z: 13480.34, yaw: 1.98321, glass: 0x7cbcab, frame: 0x9aa8a2, base: 1.0, band: Some(Band::Blue), tall: None, curb: false },
+    Lift { x: 2632.32, z: 13480.34, yaw: 1.98321, glass: 0x7cbcab, frame: 0x9aa8a2, base: 1.0, band: Some(Band::Blue), tall: None, curb: false, shell: Shell::Square },
     // 과천
-    Lift { x: 1742.35, z: 14716., yaw: 2.03444, glass: 0x2f7f86, frame: 0xa9adae, base: 0.95, band: Some(Band::Blue), tall: None, curb: false },
+    Lift { x: 1742.35, z: 14716., yaw: 2.03444, glass: 0x2f7f86, frame: 0xa9adae, base: 0.95, band: Some(Band::Blue), tall: None, curb: false, shell: Shell::Square },
     // 한대앞
-    Lift { x: -10968., z: 28420., yaw: 0.6813, glass: 0x557f78, frame: 0x4a4f50, base: 0., band: None, tall: None, curb: false },
+    Lift { x: -10968., z: 28420., yaw: 0.6813, glass: 0x557f78, frame: 0x4a4f50, base: 0., band: None, tall: None, curb: false, shell: Shell::Square },
     // 걸포북변
-    Lift { x: -24044.09, z: -7315.66, yaw: -1.44644, glass: 0x8ea09f, frame: 0x2f3437, base: 0.45, band: Some(Band::White), tall: Some(5.2), curb: false },
+    Lift { x: -24044.09, z: -7315.66, yaw: -1.44644, glass: 0x8ea09f, frame: 0x2f3437, base: 0.45, band: Some(Band::White), tall: Some(5.2), curb: false, shell: Shell::Square },
     // 고촌
-    Lift { x: -18387.93, z: -3994.48, yaw: -2.55359, glass: 0x8ea09f, frame: 0x2f3437, base: 0.45, band: Some(Band::White), tall: Some(5.2), curb: true },
+    Lift { x: -18387.93, z: -3994.48, yaw: -2.55359, glass: 0x8ea09f, frame: 0x2f3437, base: 0.45, band: Some(Band::White), tall: Some(5.2), curb: true, shell: Shell::Square },
     // 고촌
-    Lift { x: -18367.2, z: -3883.38, yaw: 0.60229, glass: 0x8ea09f, frame: 0x2f3437, base: 0.45, band: Some(Band::White), tall: Some(5.2), curb: false },
+    Lift { x: -18367.2, z: -3883.38, yaw: 0.60229, glass: 0x8ea09f, frame: 0x2f3437, base: 0.45, band: Some(Band::White), tall: Some(5.2), curb: false, shell: Shell::Square },
     // 풍무
-    Lift { x: -21701.35, z: -5176.98, yaw: 0.97334, glass: 0x8ea09f, frame: 0x2f3437, base: 0.45, band: Some(Band::White), tall: Some(5.2), curb: false },
+    Lift { x: -21701.35, z: -5176.98, yaw: 0.97334, glass: 0x8ea09f, frame: 0x2f3437, base: 0.45, band: Some(Band::White), tall: Some(5.2), curb: false, shell: Shell::Square },
 ];
 const SIZE: f64 = 3.;
 
@@ -260,44 +277,52 @@ pub fn street_lifts(b: &Batch, land: &dyn Land, tile: Tile, roof: &dyn Fn(f64, f
         let &Lift { glass, frame, base, .. } = e;
         let pane = if glass >> 16 < 0x80 { deep_glass(b) } else { Mat::GLASS };
         block(Mat::GRANITE, 0., -skirt / 2. + 0.02, -0.7, SIZE, skirt, SIZE + 1.4, 0xb0aea7);
-        // Three glazed sides on a stone plinth. The door side stays clear below.
-        if base > 0. {
-            block(Mat::GRANITE, 0., base / 2., r - 0.06, SIZE, base, 0.14, 0xbdbab2);
+        match e.shell {
+            Shell::Square => {}
+            Shell::Round => triple_collar_lift(b, at(0., 0., 0.), e.yaw, Lod::Near),
+            // The model faces the approach with its own +Z.
+            Shell::Vented => vented_glass_lift(b, at(0., 0., -r), e.yaw + PI, Lod::Near),
+        }
+        if e.shell == Shell::Square {
+            // Three glazed sides on a stone plinth. The door side stays clear below.
+            if base > 0. {
+                block(Mat::GRANITE, 0., base / 2., r - 0.06, SIZE, base, 0.14, 0xbdbab2);
+                for o in [-1., 1.] {
+                    block(Mat::GRANITE, o * (r - 0.06), base / 2., 0., 0.14, base, SIZE, 0xbdbab2);
+                }
+            }
+            let (mid, tall) = ((base + height) / 2., height - base);
+            block(pane, 0., mid, r - 0.05, SIZE - 0.1, tall, 0.04, glass);
             for o in [-1., 1.] {
-                block(Mat::GRANITE, o * (r - 0.06), base / 2., 0., 0.14, base, SIZE, 0xbdbab2);
+                block(pane, o * (r - 0.05), mid, 0., 0.04, tall, SIZE - 0.1, glass);
             }
-        }
-        let (mid, tall) = ((base + height) / 2., height - base);
-        block(pane, 0., mid, r - 0.05, SIZE - 0.1, tall, 0.04, glass);
-        for o in [-1., 1.] {
-            block(pane, o * (r - 0.05), mid, 0., 0.04, tall, SIZE - 0.1, glass);
-        }
-        block(pane, 0., (2.55 + height) / 2., -r + 0.05, SIZE - 0.1, height - 2.55, 0.04, glass);
-        for o in [-1., 1.] {
-            block(pane, o * 1.22, 1.28, -r + 0.05, 0.42, 2.5, 0.04, glass);
-        }
-        block(pane, 0., height + 0.02, 0., SIZE, 0.05, SIZE, glass);
-        // Steel posts, two rails and the head frame.
-        for u in [-1., 1.] {
-            for v in [-1., 1.] {
-                block(Mat::STEEL, u * (r - 0.05), height / 2., v * (r - 0.05), 0.12, height, 0.12, frame);
-            }
-        }
-        let rails = if height > 5. { &[1.3, 2.6, 3.65, 4.5, height][..] } else { &[2.6, 3.65, height] };
-        for &h in rails {
+            block(pane, 0., (2.55 + height) / 2., -r + 0.05, SIZE - 0.1, height - 2.55, 0.04, glass);
             for o in [-1., 1.] {
-                block(Mat::STEEL, o * (r - 0.05), h, 0., 0.08, 0.09, SIZE - 0.2, frame);
-                block(Mat::STEEL, 0., h, o * (r - 0.05), SIZE - 0.2, 0.09, 0.08, frame);
+                block(pane, o * 1.22, 1.28, -r + 0.05, 0.42, 2.5, 0.04, glass);
             }
-        }
-        // Metal cap round the glass roof, and vents under it (43139, 42165).
-        for o in [-1., 1.] {
-            block(Mat::STEEL, o * r, height + 0.06, 0., 0.1, 0.13, SIZE + 0.1, frame);
-            block(Mat::STEEL, 0., height + 0.06, o * r, SIZE + 0.1, 0.13, 0.1, frame);
-            for v in [-0.62, 0.62] {
-                block(Mat::PAINT, o * (r - 0.02), height - 0.3, v, 0.05, 0.3, 0.62, 0xb4b3a8);
-                for i in js::range(0., 4.) {
-                    block(Mat::RUBBER, o * (r + 0.007), height - 0.4 + i * 0.066, v, 0.006, 0.022, 0.56, 0x4a4c49);
+            block(pane, 0., height + 0.02, 0., SIZE, 0.05, SIZE, glass);
+            // Steel posts, two rails and the head frame.
+            for u in [-1., 1.] {
+                for v in [-1., 1.] {
+                    block(Mat::STEEL, u * (r - 0.05), height / 2., v * (r - 0.05), 0.12, height, 0.12, frame);
+                }
+            }
+            let rails = if height > 5. { &[1.3, 2.6, 3.65, 4.5, height][..] } else { &[2.6, 3.65, height] };
+            for &h in rails {
+                for o in [-1., 1.] {
+                    block(Mat::STEEL, o * (r - 0.05), h, 0., 0.08, 0.09, SIZE - 0.2, frame);
+                    block(Mat::STEEL, 0., h, o * (r - 0.05), SIZE - 0.2, 0.09, 0.08, frame);
+                }
+            }
+            // Metal cap round the glass roof, and vents under it (43139, 42165).
+            for o in [-1., 1.] {
+                block(Mat::STEEL, o * r, height + 0.06, 0., 0.1, 0.13, SIZE + 0.1, frame);
+                block(Mat::STEEL, 0., height + 0.06, o * r, SIZE + 0.1, 0.13, 0.1, frame);
+                for v in [-0.62, 0.62] {
+                    block(Mat::PAINT, o * (r - 0.02), height - 0.3, v, 0.05, 0.3, 0.62, 0xb4b3a8);
+                    for i in js::range(0., 4.) {
+                        block(Mat::RUBBER, o * (r + 0.007), height - 0.4 + i * 0.066, v, 0.006, 0.022, 0.56, 0x4a4c49);
+                    }
                 }
             }
         }
@@ -330,17 +355,19 @@ pub fn street_lifts(b: &Batch, land: &dyn Land, tile: Tile, roof: &dyn Fn(f64, f
         }
         block(Mat::STEEL, 0.86, 1.06, door - 0.125, 0.12, 0.3, 0.012, 0x8f9595);
         block(Mat::LAMP, 0., 2.52, -r - 0.42, 1.1, 0.03, 0.09, 0xf2f5f0);
-        // Glass awning on a frame and two stays over the door.
-        let brow = |v: f64| 2.62 + (-r - v) * 0.14;
-        b.quad(pane, at(-1.35, brow(-r), -r), at(1.35, brow(-r), -r), at(1.35, brow(-r - 1.15), -r - 1.15), at(-1.35, brow(-r - 1.15), -r - 1.15), glass, 1.);
-        for o in [-1.35, -0.45, 0.45, 1.35] {
-            b.rod(Mat::STEEL, at(o, brow(-r) - 0.04, -r), at(o, brow(-r - 1.15) - 0.04, -r - 1.15), 0.024, frame, 0.);
-        }
-        for v in [-r - 0.6, -r - 1.15] {
-            b.rod(Mat::STEEL, at(-1.35, brow(v) - 0.04, v), at(1.35, brow(v) - 0.04, v), 0.024, frame, 0.);
-        }
-        for o in [-1., 1.] {
-            b.rod(Mat::STEEL, at(o * 1.2, 3.6, -r), at(o * 1.2, 2.8, -r - 1.05), 0.022, frame, 0.);
+        if e.shell != Shell::Vented {
+            // Glass awning on a frame and two stays over the door.
+            let brow = |v: f64| 2.62 + (-r - v) * 0.14;
+            b.quad(pane, at(-1.35, brow(-r), -r), at(1.35, brow(-r), -r), at(1.35, brow(-r - 1.15), -r - 1.15), at(-1.35, brow(-r - 1.15), -r - 1.15), glass, 1.);
+            for o in [-1.35, -0.45, 0.45, 1.35] {
+                b.rod(Mat::STEEL, at(o, brow(-r) - 0.04, -r), at(o, brow(-r - 1.15) - 0.04, -r - 1.15), 0.024, frame, 0.);
+            }
+            for v in [-r - 0.6, -r - 1.15] {
+                b.rod(Mat::STEEL, at(-1.35, brow(v) - 0.04, v), at(1.35, brow(v) - 0.04, v), 0.024, frame, 0.);
+            }
+            for o in [-1., 1.] {
+                b.rod(Mat::STEEL, at(o * 1.2, 3.6, -r), at(o * 1.2, 2.8, -r - 1.05), 0.022, frame, 0.);
+            }
         }
         if let Some(band) = e.band {
             let sign = band_sign(b, band);

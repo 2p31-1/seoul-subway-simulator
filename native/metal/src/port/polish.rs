@@ -6,7 +6,7 @@
 //!
 //! 벽과 기둥에서는 값이 붙인 방식도 가른다. `TILED` 안이면 장마다 조금씩 기울어 비친 등이
 //! 조각나고, 밖이면 평평한 판이라 길게 이어진다. `gloss.wgsl`의 `tiled`와 같은 범위다.
-const TABLE: [(&str, f64); 55] = [
+const TABLE: [(&str, f64); 59] = [
     // 승강장 바닥. 닦은 화강석과 인조석.
     ("paving", 0.55),
     ("paving-gloss", 0.94),
@@ -16,6 +16,8 @@ const TABLE: [(&str, f64); 55] = [
     ("paving-matt", 0.15),
     // 9호선 화강석. 730·737 사진에서 천장등이 또렷한 줄로 비친다.
     ("paving-grain", 0.72),
+    ("paving-fleck", 0.72),
+    ("paving-fleck-bond", 0.72),
     // 한성백제 대합실의 널돌. 19277·25715 사진에서 천장등이 넓고 흐리게 비친다.
     ("paving-plank", 0.4),
     // 공항철도와 경의선 지하 대합실의 거친 점판암. 24863·26762 사진에서 등이 비치지 않고 멀리만 뿌옇다.
@@ -47,6 +49,7 @@ const TABLE: [(&str, f64); 55] = [
     ("wall-marble", 0.76),
     ("wall-folded", 0.78),
     ("wall-granite", 0.45),
+    ("wall-coarse", 0.74),
     ("wall-speckle", 0.38),
     ("wall-board", 0.4),
     ("wall-clay", 0.3),
@@ -55,6 +58,7 @@ const TABLE: [(&str, f64); 55] = [
     ("post-tile-flat", 0.5),
     ("post-small", 0.49),
     ("post-brick", 0.49),
+    ("post-stave", 0.36),
     ("post-marble", 0.76),
     ("post-stone", 0.45),
     ("post-reed", 0.4),

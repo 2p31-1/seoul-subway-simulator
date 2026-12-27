@@ -21,13 +21,23 @@ const RAMP: [f64; 2] = [1.6, 5.];
 const SLOPE: f64 = 6.;
 /// A street on a wall or in a cutting is not walked to.
 const WALKED: [f64; 2] = [-0.4, 1.];
+/// The pavements before exit 1 of Anguk and exit 4 of Jamwon lie 1.0 to 1.2 m over the ground of
+/// the model, and level with it on 3746 and 20713. Before exit 1 of Geomdan Sageori the land stopped
+/// at the same height and left a pit.
+const HIGHER: f64 = 1.25;
 /// The same for an exit that was lifted to its street.
 const LIFTED: f64 = 5.;
+fn walked(e: &Entrance) -> [f64; 2] {
+    let higher = matches!((e.station, e.exit), ("안국", "1") | ("잠원", "4") | ("검단사거리", "1"));
+    [WALKED[0], if higher { HIGHER } else { WALKED[1] }]
+}
 /// Over the terrain, the covers of the town that an apron lies on: lawns and
 /// yards, but not the squares, which are paved themselves.
 const COVER: [f64; 2] = [0.04, 0.115];
 /// Length of the pieces of an apron, and of a strip of guide blocks.
 const PIECE: f64 = 1.;
+/// Behind the front of an entrance it is over the land all along from here on. An estimate.
+const PAST: f64 = 1.5;
 const BLOCK: f64 = 0.3;
 /// The guide blocks lie this far over what they are on.
 const PROUD: f64 = 0.02;
@@ -146,6 +156,8 @@ pub struct ExitFloor<'a> {
     half: f64,
     back: f64,
     kerbs: Vec<Kerb>,
+    /// How far under and over the ground the pavements lie that it runs on to.
+    pub walked: [f64; 2],
     pub apron: Apron,
     /// The floor does not cover them.
     pub flights: Vec<Flight>,
@@ -160,7 +172,18 @@ impl<'a> ExitFloor<'a> {
         let edges = land.pavement_edges([e.x - reach, e.z - reach, e.x + reach, e.z + reach]);
         let kerbs = edges.into_iter().filter_map(|line| Kerb::new(land, line)).collect();
         let (s, c) = js::sin_cos(e.yaw);
-        Self { land, middle: [e.x, e.z], turn: [s, c], half: e.width / 2., back: e.length / 2., kerbs, apron, flights: vec![], steps: 0. }
+        Self {
+            land,
+            middle: [e.x, e.z],
+            turn: [s, c],
+            half: e.width / 2.,
+            back: e.length / 2.,
+            kerbs,
+            walked: walked(e),
+            apron,
+            flights: vec![],
+            steps: 0.,
+        }
     }
     pub fn at(&self, u: f64, v: f64) -> [f64; 2] {
         let ([x, z], [s, c]) = (self.middle, self.turn);
@@ -199,8 +222,8 @@ impl<'a> ExitFloor<'a> {
     /// From the ground at `base` up to the pavement of the nearest street.
     fn rise(&self, x: f64, z: f64, base: f64) -> f64 {
         let walked = |top: f64| {
-            let most = if self.apron.raised { LIFTED } else { WALKED[1] };
-            (WALKED[0]..most).contains(&(top - base))
+            let most = if self.apron.raised { LIFTED } else { self.walked[1] };
+            (self.walked[0]..most).contains(&(top - base))
         };
         let top = self.land.paving(x, z);
         if top.is_finite() {
@@ -244,7 +267,14 @@ impl<'a> ExitFloor<'a> {
             let along = js::max(0., js::min(1., (v + self.back) / CORNER));
             sill + (js::min(outer, sill) - sill) * along
         });
-        let y = js::min(inner + (outer - inner) * t, most);
+        let mut y = inner + (outer - inner) * t;
+        if a.sill.is_some() && a.flat.is_none() {
+            // The threshold is level with the ground before the mouth. Beside and behind an entrance
+            // on a slope the land lies higher, and it covered the apron there (exit 8 of Hanti).
+            let past = js::max(0., js::min(1., (v + self.back) / PAST));
+            y += js::max(0., self.base(x, z) - y) * past;
+        }
+        let y = js::min(y, most);
         if v > self.back + 1e-6 { js::max(y, a.rear) } else { y }
     }
     /// What people walk on: the pavement of the street, the apron or the walk.
@@ -465,6 +495,18 @@ mod tests {
                 }
             }
         }
+    }
+    /// Nor beside or behind an entrance whose threshold lies under the land there.
+    #[test]
+    fn the_land_does_not_cover_the_apron_behind_a_low_threshold() {
+        let e = entrances().next().unwrap();
+        let land = Beside(e.x + 6.);
+        let f = floor(&land, e, Some(19.));
+        for [u, y, v] in f.pieces().iter().flat_map(|p| p.corners).filter(|p| p[2] > f.apron.brink + PAST) {
+            let [x, z] = f.at(u, v);
+            assert!(y > land.ground(x, z), "{u:.2} {v:.2}: {:.3}", y - land.ground(x, z));
+        }
+        assert!(js::abs(f.sloped(0., f.apron.brink) - 19.) < 1e-9);
     }
     #[test]
     fn the_walk_climbs_to_the_street_without_a_step() {

@@ -9,6 +9,7 @@ use super::geometry::*;
 use super::korean_signs::station_font;
 use super::road_network::Road;
 use super::signs::Signs;
+use super::stations::escalator_gates::prints;
 use super::stations::moving_stairs::{self, Rig, Steps};
 use super::stations::jayang_mouths::{Stair, broad_mouth, hood_board};
 use super::ttukseom::{jayang_ramp_rows, ttukseom_road_level};
@@ -182,7 +183,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             // on the solid concourse north of the opening in its floor.
             let down = if a < 0. || side < 0. { -1. } else { 1. };
             let start = if down < 0. { z } else { a };
-            box_(Mat::RIBS, start - down * 0.34, x((edge + 2.04 + stair) / 2.), f + 0.015, stair - edge - 2.04, 0.015, 0.31, 0xe7bd61);
+            box_(Mat::RIBS, start - down * 0.34, x((edge + 2.04 + stair) / 2.), f + 0.0045, stair - edge - 2.04, 0.009, 0.31, 0xe7bd61);
             let count = 42.;
             let rise = (f - hall_floor) / count;
             for i in js::range(0., count) {
@@ -225,8 +226,8 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             let centre = x(u);
             strip(mat, -h, h, &[P(centre - w / 2., y), P(centre + w / 2., y)], color, 0.3, 4.);
         };
-        tactile(edge + 0.62, 0.30, open_concrete::tactile(b, Mat::BUMPS, true), tint(0xdceaff, 1.27).into(), f + 0.012);
-        tactile(edge + 2.04, 0.31, open_concrete::tactile(b, Mat::RIBS, true), tint(0xdceaff, 1.24).into(), f + 0.012);
+        tactile(edge + 0.62, 0.30, open_concrete::tactile(b, Mat::BUMPS, true), tint(0xdceaff, 1.27).into(), f + 0.0105);
+        tactile(edge + 2.04, 0.31, open_concrete::tactile(b, Mat::RIBS, true), tint(0xdceaff, 1.24).into(), f + 0.0105);
         tactile(edge + 0.12, 0.22, Mat::BASE, 0x55585c.into(), f + 0.008);
         let reflection = x(edge + 1.36);
         strip(Mat::REFLECTION, -h, h, &[P(reflection - 0.53, f + 0.024), P(reflection + 0.53, f + 0.024)], 0xe5fffa.into(), 1.06, 4.);
@@ -627,6 +628,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
                         let climb = |t: f64, q: f64, h: f64| at_point(t, q, elevation + h);
                         let edges = [s * 1.21, s * 2.49];
                         Rig { b, at: &climb }.escalators(&Steps::over(run, rise, false), &[s * 1.85], 1.14, &edges, moving_stairs::Side::Tint(0x2f6a5c));
+                        prints(&Rig { b, at: &climb }, &[s * 1.85], 1.4);
                         {
                             let r = x;
                             b.quad(

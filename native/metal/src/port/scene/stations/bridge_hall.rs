@@ -9,7 +9,7 @@ use crate::material::{Mat, WEB_LOOK};
 use crate::scene::concourse::{Dress, Flight, Hall, ROOM, keep_hall};
 use crate::scene::geometry::{Batch, P};
 use crate::scene::nine_station::NINE_FINISH;
-use crate::scene::open_station::{Apron, well_centre};
+use crate::scene::open_station::{Apron, stair_wells, well_centre};
 use crate::scene::platform_access::{UNDERPASS_DROP, below_concourse, stairs_back, stairs_way};
 use crate::scene::platform_finish::{Finish, Wall};
 use crate::scene::turnout::platform_access;
@@ -35,9 +35,9 @@ fn built(c: &Course, st: &Platform) -> bool {
         // The Seohae line shares the four buildings from Ilsan to Goksan and has
         // its own at Daegok and Neunggok.
         "Ki" => matches!(id, "S07" | "S08" | "S09" | "S10" | "S11" | "S12"),
-        "K4" | "K4S" => matches!(id, "445" | "453" | "456"),
+        "K4" | "K4S" => matches!(id, "445" | "453" | "456") || !WEB_LOOK && id == "454",
         line if line.starts_with("Kf") => matches!(id, "P126" | "P140" | "K117" | "K118") || WEB_LOOK && id == "P122",
-        line if line.starts_with("Kd") => matches!(id, "K255" | "K258"),
+        line if line.starts_with("Kd") => matches!(id, "K255" | "K258") || !WEB_LOOK && id == "K256",
         _ => false,
     }
 }
@@ -124,12 +124,19 @@ fn stairs_plan(o: f64, st: &Platform, stairs: &[f64], lo: f64, hi: f64, reach: f
 pub fn plan_end_hall(
     c: &Course, st: &Platform, at: f64, s: f64, length: f64, left: f64, right: f64, stairs: &[f64], run: f64, under: Option<f64>,
 ) -> Option<Arc<Hall>> {
-    end_hall(at, s, length, left, right, stairs, run, under, 2.3).map(|hall| keep_hall(c, st, Hall { high: clear_height(&c.line.code, &st.stop.code), ..hall }))
+    plan_wide_hall(c, st, at, s, length, left, right, stairs, run, under, 2.3)
+}
+/// The same with doors as wide as the stairs.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_wide_hall(
+    c: &Course, st: &Platform, at: f64, s: f64, length: f64, left: f64, right: f64, stairs: &[f64], run: f64, under: Option<f64>, door: f64,
+) -> Option<Arc<Hall>> {
+    end_hall(at, s, length, left, right, stairs, run, under, door).map(|hall| keep_hall(c, st, Hall { high: clear_height(&c.line.code, &st.stop.code), ..hall }))
 }
 #[allow(clippy::too_many_arguments)]
 pub fn end_hall(at: f64, s: f64, length: f64, left: f64, right: f64, stairs: &[f64], run: f64, under: Option<f64>, door: f64) -> Option<Hall> {
     // Stairs beside the outer wall have doors as wide as themselves.
-    let margin = if door < 2.3 { door / 2. } else { 1.4 };
+    let margin = if door < 2.3 { door / 2. } else { js::max(1.4, door / 2.) };
     let (least, most) = (js::min_of(stairs.iter().copied()), js::max_of(stairs.iter().copied()));
     // Wide enough for the stairs and a row of gates, within the building.
     let mid = (least + most) / 2.;
@@ -208,7 +215,7 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     let right = js::max_of(platforms.iter().map(|p| p[1])) + more - inset;
     let way = stairs_way(c, st);
     let length = if stairs_back(st) { BACK_HALL } else { 27. };
-    let door = super::arex_belts::belts(c, st).map_or(if wells.is_some() { 2.1 } else { 2.3 }, |belts| 2. * belts.half + 0.14);
+    let door = super::arex_belts::belts(c, st).map_or(if wells.is_some() || (code.starts_with("K1") || code == "K4") && super::arex_belts::by_windows(c, st).is_some() { 2.1 } else { 2.3 }, |belts| 2. * belts.half + 0.14);
     let mut hall = end_hall(access + way * 6.82, way, length, left, right, &stairs, 13.82, Some(f - UNDERPASS_DROP), door)?;
     // The storey around it has a row of windows along the street.
     if (closed || two && id != "212") && hall.right - hall.left > 17. && !super::k4_dongjak::walled(code, id) {
@@ -219,8 +226,11 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     if stairs_back(st) {
         hall.windows = Some([[hall.a + 0.9, hall.a + 3.7], [hall.z; 2]]);
     }
-    // Where the land lies between its floor and its ceiling.
-    hall.cut = depth > -5.2 && depth < -1.7;
+    // Where the land lies between its floor and its ceiling. The depth is that at the
+    // middle of the platforms. On a slope the land can cross one end of the hall although
+    // the middle is clear, and pits.rs cuts it there as well.
+    let dug = !WEB_LOOK && wells.is_none() && st.outside && !st.absent && (access == st.d || code == "Kh") && !stair_wells(c, st).is_empty();
+    hall.cut = dug || depth > -5.2 && depth < -1.7;
     Some(hall)
 }
 /// Length of the hall of Sinnae. A road runs under the platforms 20 m from the foot
@@ -237,7 +247,8 @@ pub fn under_hall_reach(c: &Course, st: &Platform) -> Option<[f64; 2]> {
         return Some([js::min(at, to), js::max(at, to)]);
     }
     let open = !matches!(&*st.stop.code, "P139" | "K113") && below_concourse(st) && st.platform_depth? >= -8.;
-    (open && c.line.code.starts_with("K1")).then_some([st.d + 6.82, st.d + 33.82])
+    let ends = [6.82, 33.82].map(|u| st.d + stairs_way(c, st) * u);
+    (open && c.line.code.starts_with("K1")).then_some([js::min(ends[0], ends[1]), js::max(ends[0], ends[1])])
 }
 const FOOTING: u32 = 0xa9a7a0;
 /// Outside of the walls of the halls under the tracks.
@@ -271,14 +282,16 @@ pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, 
     }
     let footing = if brick { FRONT_BRICK } else { FOOTING };
     // From the outer face of the walls to that of the doors at the exits.
-    let (from, to) = (hall.a - 0.2, hall.z + 1.7);
+    // The hall of Daeyami has its exits in the long walls, and a road runs right past
+    // the end (#24983, #28697).
+    let (from, to) = (hall.a - 0.2, hall.z + if brick && !WEB_LOOK { 0.1 } else { 1.7 });
     let (l, r, top) = (hall.left - 0.12, hall.right + 0.12, hall.y - 0.02);
     let mut deepest = 0.;
     for t in [0., 0.25, 0.5, 0.75, 1.] {
         for x in [l, (l + r) / 2., r] {
             let d = from + (to - from) * t;
             let p = c.place(d, x * c.layout_sign(d), hall.y);
-            let over = if stairs_back(st) {
+            let over = if hall.turn.is_some() {
                 // This hall runs the other way.
                 let q = hall.place(c, d, x, hall.y);
                 q.y - ground(q.x, q.z)

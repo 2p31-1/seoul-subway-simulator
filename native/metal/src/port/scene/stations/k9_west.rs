@@ -19,7 +19,12 @@ use crate::scene::subway_entrances::Entrance;
 /// 30232, 32386 and 33830 at Sinmokdong, 26178, 29979 and 33666 at Saetgang.
 /// The other exits of both have not been photographed.
 pub fn leans(e: &Entrance) -> bool {
-    matches!(e.station, "신목동" | "샛강") && e.exit == "1"
+    matches!(e.station, "신목동" | "샛강" | "신반포") && e.exit == "1"
+}
+/// The side of the leaning pier, positive to the left of somebody who goes in. At the first exit
+/// of Sinbanpo it stands by the road on the right (4653, 32345).
+pub fn leaning_side(e: &Entrance) -> f64 {
+    if e.station == "신반포" { -1. } else { 1. }
 }
 
 /// Called when the common hall stands.

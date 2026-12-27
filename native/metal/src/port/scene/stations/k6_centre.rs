@@ -24,13 +24,17 @@ const ROWS: &str = "K6 hall";
 /// 40224, 40227), Itaewon single beige tiles strewn over white (30320, 32519,
 /// 39557). The order of the tiles is our own.
 pub fn walls(b: &Batch, id: &str, hall: &Hall, top: f64, facing: Wall, runs: &[Vec<[f64; 2]>; 2]) {
-    if WEB_LOOK || &*b.course.line.code != "K6" {
-        return;
-    }
-    if id == "636" {
+    // Gangdong of Line 5 has a course of pale stone (31262, 36660, 36665).
+    let rows = match &*b.course.line.code {
+        _ if WEB_LOOK => return,
+        "K6" => ROWS,
+        "K5" | "K5M" => "K5 hall",
+        _ => return,
+    };
+    if rows == ROWS && id == "636" {
         gallery(b, hall, runs);
     }
-    let Some(pattern) = wall_pattern(ROWS, id, 0.) else { return };
+    let Some(pattern) = wall_pattern(rows, id, 0.) else { return };
     let &Hall { y, gate, left, right, .. } = hall;
     let shade = [(y, 0.82), (y + 1.2, 1.), (top, 0.92)];
     for (i, (x, sign)) in [(left, 1.), (right, -1.)].into_iter().enumerate() {

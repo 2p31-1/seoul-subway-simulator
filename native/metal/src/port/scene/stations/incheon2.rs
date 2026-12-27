@@ -642,7 +642,7 @@ fn platform(&Section { b, st, labels, f, a, z, c, r, .. }: &Section, s: f64, kin
     }
     let well = mid + s * arex_belts::outward(&b.course, st, s > 0.);
     if let Some(belts) = arex_belts::belts(&b.course, st) {
-        arex_belts::descend(b, well, f, st.d, ceiling, labels, belts, true);
+        arex_belts::descend(b, well, f, st.d, ceiling, labels, belts, true, 1.);
         exit_board(b, st, well, s, f);
     } else {
         stairs(b, st, well, s, f);
@@ -710,7 +710,7 @@ pub fn stairs(b: &Batch, st: &Platform, x: f64, s: f64, f: f64) {
     let bars = st.stop.code == "I226";
     let d = st.d;
     underpass_steps(b, d, x, f);
-    b.box_(Mat::BUMPS, d - 7.32, x, f + 0.013, 2.18, 0.025, 0.4, WHITE);
+    b.box_(Mat::BUMPS, d - 7.32, x, f + 0.0105, 2.18, 0.025, 0.4, WHITE);
     for k in [-1., 1.] {
         let q = x + k * 1.13;
         if bars {

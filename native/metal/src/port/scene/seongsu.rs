@@ -8,9 +8,10 @@ use crate::course::Course;
 use crate::geom::{v3, Vector3};
 use crate::js;
 use crate::lines::smoothstep;
-use crate::material::{Mat, WEB_LOOK};
+use crate::material::{Mat, Surfaces, WEB_LOOK};
 use crate::seoul::noise::SECTIONS;
-use crate::seoul::seongsu::{Junction, Link, seongsu_cell, yard_cell};
+use crate::seoul::seongsu::{Junction, Link, main_beside, seongsu_cell, yard_cell};
+use std::sync::Arc;
 
 // The four roads at Seongsu lie on their own deck, so the ordinary edge of
 // the viaduct never reaches its screens. Front views between Ttukseom and
@@ -90,6 +91,17 @@ pub fn junction_faces(c: &Course) -> Vec<(f64, [f64; 3])> {
         }
     }
     out
+}
+/// 성수지선의 장면에 본선의 방음벽을 세운다. 벽의 표와 자리는 본선의 것이라 어느 열차에서 보아도 같다.
+pub fn screens_of_the_main(c: &Course, kit: &Arc<Surfaces>, a: f64, z: f64) -> Option<Batch> {
+    if WEB_LOOK || !c.line.shared {
+        return None;
+    }
+    let (main, [from, to]) = main_beside(c, a, z)?;
+    let junction = seongsu_cell(&main, from, to)?;
+    let b = Batch::new(&main, kit, "Screens beside");
+    junction_screens(&b, &junction, from, to);
+    Some(b)
 }
 fn junction_screens(b: &Batch, junction: &Junction, a: f64, z: f64) {
     let Junction { start, sign, ref rows, .. } = *junction;

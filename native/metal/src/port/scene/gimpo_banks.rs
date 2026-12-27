@@ -6,6 +6,7 @@
 //! the west, and those up lie over those down. Photographs 227, 24832, 41320
 //! and 41327. The parts of the machines are estimates.
 use super::geometry::*;
+use super::stations::escalator_gates::{Gates, Posts, keep_right};
 use super::stations::moving_stairs::{Climb, Side};
 use crate::js;
 use crate::material::Mat;
@@ -197,6 +198,23 @@ pub fn escalators(p: &Place, start: f64, y: f64, lanes: &[f64], plates: [f64; 2]
     for u in [left, right] {
         slope(Mat::STEEL, u, 0.05, -0.2, 0.66, 0xb1b6b8);
     }
+    // Posts and railings where the plates end: photographs 227, 4160 and 41320.
+    let across: Vec<f64> = lanes.iter().map(|u| (p.x)(p.mid + u)).collect();
+    climb.rig(|r| {
+        let gates = Gates {
+            posts: Posts::White,
+            lanes: &keep_right(r, &across),
+            half: 0.58,
+            // Beside the way to Line 5 a wall and a stair begin sooner.
+            outer: if lanes.len() > 2 { 0.9 } else { 0.72 },
+            before: [plates[0] + 0.1, plates[1] + 0.1],
+            print: 0.62,
+            lift: 0.,
+            studs: true,
+        };
+        gates.foot(r);
+        gates.head(r, &climb.flight());
+    });
 }
 
 /// The room under a flight that climbs from `start`, as far as `end`.

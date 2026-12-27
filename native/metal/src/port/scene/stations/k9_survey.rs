@@ -151,7 +151,7 @@ fn before_fence(b: &Batch, [near, q]: [f64; 2], dir: f64, c: f64, half: f64, f: 
 /// What stands between the columns of Line 9 at Gimpo Airport, and what is
 /// round them. `i` counts the columns from the middle of the station, `s` points
 /// from the track to the island. The airport railway sees the same island.
-pub fn gimpo_column(b: &Batch, i: f64, d: f64, x: f64, s: f64, f: f64) {
+pub fn gimpo_column(b: &Batch, i: f64, d: f64, x: f64, s: f64, f: f64, printed: bool) {
     if WEB_LOOK {
         return;
     }
@@ -172,6 +172,9 @@ pub fn gimpo_column(b: &Batch, i: f64, d: f64, x: f64, s: f64, f: f64) {
                 b.box_(Mat::PAINT, q, x, f + 0.425, 0.52, 0.05, 0.52, 0x96613f);
             }
             b.face(Mat::SHADOW, d + 3.75, x, f + 0.03, 1.1, 4., 0., WHITE, -HALF);
+            if !printed {
+                return;
+            }
             // The other lines in their colours (227, 4160, 4161, 4162).
             let key = print(b, "Gimpo transfer guide", 512., 352., 0.98, |p| {
                 rect(p, "#24282c", 0., 0., 512., 112.);
@@ -252,7 +255,7 @@ pub fn foot(e: &Entrance, side: f64) -> f64 {
         "1" | "3" => -1.,
         _ => 1.,
     };
-    let leans = e.station == "증미" && side == road || super::k9_west::leans(e) && side == 1.;
+    let leans = e.station == "증미" && side == road || super::k9_west::leans(e) && side == super::k9_west::leaning_side(e);
     if !WEB_LOOK && leans { -side * 0.46 } else { 0. }
 }
 /// Broad posts along both sides that lean towards the front (27858, 528, 433).

@@ -164,6 +164,8 @@ pub struct Lighting {
     pub reflection_yaw: f64,
     pub exposure: f64,
     pub daylight: f64,
+    /// How far the picture takes the contrast of a camera out of doors.
+    pub contrast: f64,
     /// Shares of open sky and station hall at the eye.
     pub outside: f64,
     pub station: f64,
@@ -502,6 +504,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         probe_intensity: 0.,
         exposure: mix(mix(0.94 - 0.17 * station, pick(1.01, 0.81, 0.57), outside), 0.77, room),
         daylight: if seoul { outside } else { 0. },
+        contrast: if seoul && !WEB_LOOK { pick(0., 0.5, 1.) * outside * (1. - room) } else { 0. },
         outside,
         station,
         glazing,

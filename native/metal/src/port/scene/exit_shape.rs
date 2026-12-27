@@ -176,6 +176,17 @@ pub struct Board {
     /// Stands in a dark case.
     pub back: bool,
     pub blue: bool,
+    /// The number in a yellow square at the left end.
+    pub square: bool,
+}
+/// The first part of Line 9: the number in a yellow square at the left, the name in the middle
+/// (32428, 32423, 32413, 32403, 32399, 32395, 32391, 32386, 32382, 32378, 26178, 46979, 32345).
+fn numbered(e: &Entrance) -> bool {
+    !crate::material::WEB_LOOK
+        && matches!(
+            e.station,
+            "공항시장" | "신방화" | "마곡나루" | "가양" | "증미" | "등촌" | "염창" | "신목동" | "선유도" | "국회의사당" | "샛강" | "노량진" | "신반포"
+        )
 }
 pub fn board(e: &Entrance, shape: Shape) -> Option<Board> {
     if let Some(kit) = seohae_exits::kit(e) {
@@ -183,7 +194,7 @@ pub fn board(e: &Entrance, shape: Shape) -> Option<Board> {
     }
     let (w, front) = (e.width, -e.length / 2.);
     let own = single(e);
-    let plate = |h: f64, v: f64, width: f64, height: f64| Board { h, v, width, height, size: [512., 64.], back: true, blue: false };
+    let plate = |h: f64, v: f64, width: f64, height: f64| Board { h, v, width, height, size: [512., 64.], back: true, blue: false, square: false };
     Some(match shape {
         // Stations of the Suin-Bundang Line hang a long blue one (4552, 23950, 47062).
         // At Omokcheon it lies on the front edge of the roof (42803, 42871).
@@ -208,7 +219,7 @@ pub fn board(e: &Entrance, shape: Shape) -> Option<Board> {
         _ if own.is_some() => return None,
         Shape::Gate => {
             let width = js::min(w * 0.82, 3.);
-            plate(2.86, front - 0.215, width, js::max(0.3, width / 9.))
+            Board { square: numbered(e), ..plate(2.86, front - 0.215, width, js::max(0.3, width / 9.)) }
         }
         Shape::Hood => plate(2.44, front + 0.5, js::min(w * 0.72, 2.8), 0.28),
         _ => return glass_board(e),

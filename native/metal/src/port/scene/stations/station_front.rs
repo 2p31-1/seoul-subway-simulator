@@ -384,6 +384,8 @@ fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
         // Place and size follow the footprint on the map.
         ("K4", "447") => Front {
             sides: &[-1.],
+            // The hall with the deep eaves stands at the end towards Sangnoksu (18990,
+            // 46570, 46579 and way 508068964).
             at: 64.,
             length: 56.,
             depth: 16.,
@@ -392,11 +394,11 @@ fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
             wall: 0x9a6a5c,
             finish: Wall::Brick,
             stripes: &[(3.4, 0.72, 0xb7c0cc)],
-            doors: &[(-13., 6.4), (4., 3.4)],
-            windows: &[(-4.5, 3.6, 1., 1.5), (12., 4.6, 1., 1.5), (21., 4.6, 1., 1.5)],
-            pavilion: Some(Pavilion { at: -14., length: 25., fascia: 0xc2cad4, tiles: 0x7d5b4c, lantern: 0x9cc4ba }),
+            doors: &[(13., 6.4), (-4., 3.4)],
+            windows: &[(4.5, 3.6, 1., 1.5), (-12., 4.6, 1., 1.5), (-21., 4.6, 1., 1.5)],
+            pavilion: Some(Pavilion { at: 14., length: 25., fascia: 0xc2cad4, tiles: 0x7d5b4c, lantern: 0x9cc4ba }),
             canopy: Some(Canopy { color: 0xb7c0cc, out: 2.1, height: 3.05, ..CANOPY }),
-            name: Name { style: Style::Slats, color: 0xe4e6e3, text: Some(0x2f55a8), width: 8., at: 5., ..NAME },
+            name: Name { style: Style::Slats, color: 0xe4e6e3, text: Some(0x2f55a8), width: 8., at: -5., ..NAME },
             ..FRONT
         },
         // Sangnoksu. Cream panels, one window strip between fine pink lines and
@@ -677,7 +679,7 @@ pub fn front_mouth(line: &str, station: &str, exit: &str) -> bool {
     !crate::material::WEB_LOOK && line.starts_with("K1") && matches!((station, exit), ("대방", "6") | ("서동탄" | "진위" | "세류" | "소사" | "신길" | "신창" | "안양", "1") | ("광운대" | "아산" | "온양온천", _) | ("청산", "2") | ("남영", "1"))
         || !crate::material::WEB_LOOK && (line, station, exit) == ("K3", "대곡", "5")
         || matches!(line, "K3" | "K4") && matches!(station, "원당" | "대야미" | "불암산" | "상계" | "창동")
-        || matches!((line, station, exit), ("K4" | "Kd", "안산" | "중앙" | "고잔" | "정왕", _) | ("K4" | "Kd", "한대앞" | "오이도", "2") | ("K4", "상록수", _) | ("K4", "신길온천", "1" | "2") | ("K4", "수리산", _))
+        || matches!((line, station, exit), ("K4" | "Kd", "안산" | "중앙" | "고잔" | "정왕", _) | ("K4" | "Kd", "한대앞" | "오이도", "2") | ("K4" | "Kd", "초지", "1") | ("K4", "상록수", _) | ("K4", "신길온천", "1" | "2") | ("K4", "수리산", _))
 }
 
 fn font(px: f64) -> Font {

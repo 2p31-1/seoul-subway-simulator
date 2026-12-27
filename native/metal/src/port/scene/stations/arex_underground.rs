@@ -1,5 +1,6 @@
 //! src/scene/stations/arex-underground.ts
 use super::fitout::{COLUMNS, Columns, FIT, Fit, Form, Inlay, Lamp, Shaft};
+use crate::material::WEB_LOOK;
 
 // Airport railway platforms below ground. docs/seoul-arex-underground.md
 // lists the photographs. Gimpo Int'l Airport shares its island with Line 9
@@ -142,10 +143,19 @@ pub fn arex_underground(code: &str) -> Option<Fit> {
             skirt: 0.12,
             roof: 3.4,
             ceiling: 0xc9cbca,
-            lining: Some(0xb4b7b9),
-            lights: &[(2., Lamp::Cross, 1.8), (3.3, Lamp::Cross, 3.6)],
+            // Brushed steel, two even rows of narrow tubes and a foot in the colour
+            // of the floor (526).
+            lining: if WEB_LOOK { Some(0xb4b7b9) } else { Some(0x8f9396) },
+            lights: if WEB_LOOK { &[(2., Lamp::Cross, 1.8), (3.3, Lamp::Cross, 3.6)] } else { &[(2., Lamp::Cross, 1.8), (3.7, Lamp::Cross, 1.8)] },
             wells: Some(14.),
-            columns: Some(Columns { r: 0.72, pitch: 10.8, color: 0xe6e6e3, style: Shaft::Rings, ..COLUMNS }),
+            columns: Some(Columns {
+                r: 0.72,
+                pitch: 10.8,
+                color: 0xe6e6e3,
+                style: Shaft::Rings,
+                base: if WEB_LOOK { COLUMNS.base } else { 0xa5a39c },
+                ..COLUMNS
+            }),
             ..FIT
         },
         _ => return None,

@@ -1,4 +1,5 @@
 //! src/scene/stations/over-halls.ts
+use super::house_mouths::{Bay, goksan_two};
 use super::roof_tops::flat_top;
 use crate::course::{Course, Platform};
 use crate::geom::{Vector3, color};
@@ -338,9 +339,10 @@ pub fn hall_wings(b: &Batch, st: &Platform, lo: f64, hi: f64) {
             let whole = parts.len() == 1 && parts[0][1] - parts[0][0] > deep - 0.01;
             // 바깥쪽과 선로 쪽의 벽이 서는 가장 낮은 높이.
             let low = |u: f64| if parts.iter().any(|p| p.iter().any(|q| js::abs(q - u) < 0.01)) { f64::NEG_INFINITY } else { PASSAGE };
-            if whole {
+            let mouth = whole && i == door && goksan_two(b, st, &Bay { d, wide: bay, face, side: s, deep, foot, top, wall: look.wall });
+            if whole && !mouth {
                 b.box_(Mat::BASE, d, mid, (foot + top) / 2., deep, top - foot, bay + 0.04, look.wall);
-            } else {
+            } else if !whole {
                 b.box_(Mat::BASE, d, mid, (PASSAGE + top) / 2., deep, top - PASSAGE, bay + 0.04, look.wall);
                 for [p, q] in &parts {
                     b.box_(Mat::BASE, d, (p + q) / 2., (foot + PASSAGE) / 2., q - p, PASSAGE - foot, bay + 0.04, look.wall);
@@ -395,7 +397,7 @@ pub fn hall_wings(b: &Batch, st: &Platform, lo: f64, hi: f64) {
                     b.box_(Mat::BASE, d + (m / 4. - 0.5) * bay, u, (low + top) / 2., 0.02, top - low, 0.03, joint);
                 }
             }
-            if i != door || donong || s * dir == front || low(face) > 0. {
+            if i != door || donong || mouth || s * dir == front || low(face) > 0. {
                 continue;
             }
             b.box_(Mat::RUBBER, d, face + s * 0.03, ground + 1.55, 0.1, 3.1, bay - 2., 0x232c30);
