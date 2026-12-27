@@ -863,15 +863,19 @@ impl SceneSink for Renderer {
             return;
         };
         let kit = self.native.kit.clone();
-        let mut gone = vec![];
+        let (mut gone, mut posed, mut morphed) = (vec![], vec![], vec![]);
         for p in &model.parts {
             self.draws.remove(&p.id);
-            self.instances.remove(&p.id);
+            if self.instances.remove(&p.id).is_some_and(|i| i.morph.is_some() || i.poses.is_some()) {
+                posed.push(p.id);
+            }
             gone.push(p.id);
             if let Some(s) = self.native.shapes.get_mut(&p.shape) {
                 s.users -= 1;
                 if s.users == 0 {
-                    self.geometry.remove(&s.id);
+                    if self.geometry.remove(&s.id).is_some_and(|g| g.morph.is_some()) {
+                        morphed.push(s.id);
+                    }
                     self.native.shapes.remove(&p.shape);
                 }
             }
@@ -887,6 +891,7 @@ impl SceneSink for Renderer {
             }
         }
         self.forget_draws(&gone);
+        self.forget_poses(&posed, &morphed);
     }
 
     fn set_transform(&mut self, id: ModelId, node: usize, local: &Matrix4) {
