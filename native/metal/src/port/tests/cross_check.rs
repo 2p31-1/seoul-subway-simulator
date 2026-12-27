@@ -25,7 +25,8 @@ use seoul_port::scene::land::Land;
 use seoul_port::scene::lane_station;
 use seoul_port::scene::seoul_land::{LandData, SeoulLand};
 use seoul_port::seoul::city;
-use seoul_port::scene::way::{far_siding_at, gap_at, is_tube, laid, side_roads, siding_at};
+use seoul_port::scene::way::{common, far_siding_at, gap_at, is_tube, laid, side_roads, siding_at};
+use seoul_port::scene::world::stream::SECTION;
 use seoul_port::scene::yeongdeungpo::yeongdeungpo_layout;
 use seoul_port::scene::yongsan_north_yard::yongsan_north_axes;
 use seoul_port::seoul::map::{balgok_cross, leaves_trunk, leaving_by, nose};
@@ -216,8 +217,13 @@ fn raised(c: &Course, d: f64) -> Vec<[f64; 2]> {
 /// 이 자리의 선로를 짓는 줄기와 거기서의 거리(way.rs의 track_beside). 열차가 달리는 선로를
 /// 줄기가 그리지 않으면 열차가 스스로 짓는다. 상행은 줄기의 옆 선로를 달릴 때만 옮긴다. 하행이 먼저 줄기에 닿고
 /// 상행은 아직 옆에 있는 곳(대곡 북쪽의 서해선)에서도 장면은 줄기가 짓는다(trunk.rs의 Home::of). 상행만 제 굴로 떠난
-/// 곳(강동 남쪽의 마천지선)은 상행이 스스로 짓는다(way.rs의 common).
+/// 곳(강동 남쪽의 마천지선)은 상행이 스스로 짓는다(way.rs의 common). 상행의 선로를 줄기가 그리지 않는 자리(남영 북쪽의
+/// 건넘선)는 장면이 그 토막을 정말로 상행에게 맡길 때만 상행의 것으로 본다. 줄기에 맡겼다면 벗어난 만큼 드러난다.
 fn home(c: &Course, d: f64) -> (&Course, f64) {
+    let cell = (d / SECTION).floor() * SECTION;
+    if c.track.lane.is_some() && !laid(c, d) && !common(c, cell, (cell + SECTION).min(c.length)) {
+        return (c, d);
+    }
     let (map, at) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
     let mut out = (c, d);
     let mut here = (map, at);
