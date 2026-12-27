@@ -32,7 +32,7 @@ if [[ -n "${ARCHIVE:-}" ]]; then
     BUILD_NUMBER="$(plutil -extract ApplicationProperties.CFBundleVersion raw "$ARCHIVE/Info.plist")"
 fi
 build="${BUILD_NUMBER:?Set BUILD_NUMBER above the last uploaded iOS build}"
-[[ $build =~ ^[1-9][0-9]*$ ]] || { echo "Invalid BUILD_NUMBER: $build" >&2; exit 2; }
+[[ $build =~ ^[1-9][0-9]*(\.[0-9]+)?$ ]] || { echo "Invalid BUILD_NUMBER: $build" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 out="$PWD/build/testflight/$build"
 archive="${ARCHIVE:-$out/SeoulMetal.xcarchive}"
@@ -41,10 +41,12 @@ mkdir -p "$out"
 if [[ "$action" == upload && -n "${TESTFLIGHT_GROUP:-}" ]]; then
     : "${ASC_KEY_ID:?TESTFLIGHT_GROUP needs ASC_KEY_ID}" "${ASC_ISSUER_ID:?TESTFLIGHT_GROUP needs ASC_ISSUER_ID}"
 fi
-auth=()
+# FIXED_SIGNING=1 signs with the profiles there are and leaves the account alone.
+auth=(-allowProvisioningUpdates)
+[[ "${FIXED_SIGNING:-}" != 1 ]] || auth=()
 if [[ "${ASC_SIGN:-}" == 1 ]]; then
     : "${ASC_KEY_ID:?ASC_SIGN needs ASC_KEY_ID}" "${ASC_ISSUER_ID:?ASC_SIGN needs ASC_ISSUER_ID}"
-    auth=(-authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+    auth+=(-authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
         -authenticationKeyPath "${ASC_KEY_PATH:-$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8}")
 fi
 
@@ -54,7 +56,7 @@ if [[ -z "${ARCHIVE:-}" ]]; then
         -destination 'generic/platform=iOS' -derivedDataPath build/derived \
         -archivePath "$archive" archive -quiet \
         SEOUL_DEVELOPMENT_TEAM="$TEAM_ID" CURRENT_PROJECT_VERSION="$build" \
-        -allowProvisioningUpdates ${auth[@]+"${auth[@]}"}
+        ${auth[@]+"${auth[@]}"}
 fi
 app="$archive/Products/Applications/SeoulMetal.app"
 codesign --verify --deep --strict "$app"
@@ -89,7 +91,7 @@ export_archive() {
     fi
     plutil -insert teamID -string "$TEAM_ID" "$options"
     xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$options" \
-        -exportPath "$out/$1" -allowProvisioningUpdates ${auth[@]+"${auth[@]}"}
+        -exportPath "$out/$1" ${auth[@]+"${auth[@]}"}
 }
 if [[ "$action" != archive ]]; then
     export_archive export
