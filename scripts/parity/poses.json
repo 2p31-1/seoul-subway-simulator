@@ -8556,6 +8556,12 @@
 {"id": "sn-unjeong-roof", "route": "Kc", "dir": 1, "station": "K329", "view": "free", "spot": [45, -4.2, 2.7], "yaw": -8, "pitch": 14, "fov": 50, "tags": ["study-north"], "note": "운정 승강장 끝 쪽 지붕과 두 줄 기둥: 사진 32950"},
 {"id": "sn-unjeong-out", "route": "Kc", "dir": 1, "station": "K329", "view": "free", "spot": [-40, -5, 2.7], "yaw": -80, "pitch": 6, "fov": 56, "tags": ["study-north"], "note": "운정 대피선 쪽 난간과 바깥 날개: 사진 3040, 3578"},
 {"id": "sn-unjeong-air", "route": "Kc", "dir": 1, "station": "K329", "view": "free", "spot": [-75, -26, 13], "yaw": 40, "pitch": -14, "fov": 56, "tags": ["study-north"], "note": "운정 지붕 바깥쪽 전체"},
-{"id": "sn-dorasan-wing", "route": "KcD", "dir": 1, "station": "도라산", "view": "free", "spot": [-30, -4.4, 2.74], "yaw": 6, "pitch": 6, "fov": 62, "tags": ["study-north"], "note": "도라산 1번 바깥 기둥 줄에서 선로 쪽으로 오르는 날개: 사진 2102, 28067"}
+{"id": "sn-dorasan-wing", "route": "KcD", "dir": 1, "station": "도라산", "view": "free", "spot": [-30, -4.4, 2.74], "yaw": 6, "pitch": 6, "fov": 62, "tags": ["study-north"], "note": "도라산 1번 바깥 기둥 줄에서 선로 쪽으로 오르는 날개: 사진 2102, 28067"},
+{"id": "sn-mouth-baengma", "route": "Kc", "dir": 1, "station": "백마", "view": "free", "headlight": false, "spot": [-92, 50, 1.6], "yaw": -110, "pitch": 0, "fov": 64, "time": "12:00", "tags": ["study-north"], "note": "백마 1번: 돌 턱과 경사판, 유리문 두 무리, 차양 사이 유리 승강기. 사진 52883. 셈한 값"},
+{"id": "sn-mouth-baengma-near", "route": "Kc", "dir": 1, "station": "백마", "view": "free", "headlight": false, "spot": [-94.3, 42, 1.5], "yaw": -90, "pitch": 4, "fov": 64, "time": "12:00", "tags": ["study-north"], "note": "백마 1번 문과 이름 판. 사진 46463. 셈한 값"},
+{"id": "sn-mouth-munsan", "route": "Kc", "dir": 1, "station": "문산", "view": "free", "headlight": false, "spot": [-139, 70.5, 1.6], "yaw": -35, "pitch": 4, "fov": 64, "time": "12:00", "tags": ["study-north"], "note": "문산 1번: 물러난 유리문, 남색 이름 판과 둥근 등. 사진 34827, 31399. 셈한 값"},
+{"id": "sn-mouth-munsan-front", "route": "Kc", "dir": 1, "station": "문산", "view": "free", "headlight": false, "spot": [-122, 92, 3], "yaw": -95, "pitch": 6, "fov": 64, "time": "12:00", "tags": ["study-north"], "note": "문산 역사 정면. 사진 19021. 셈한 값"},
+{"id": "sn-mouth-goksan-two", "route": "Kc", "dir": 1, "station": "곡산", "view": "free", "headlight": false, "spot": [4, -41, 1.6], "yaw": 90, "pitch": 4, "fov": 64, "time": "12:00", "tags": ["study-north"], "note": "곡산 2번: 계단 위 네모난 문간과 매단 이름 판. 사진 52884. 셈한 값"},
+{"id": "sn-mouth-goksan-two-side", "route": "Kc", "dir": 1, "station": "곡산", "view": "free", "headlight": false, "spot": [9, -37.5, 1.6], "yaw": 114, "pitch": 6, "fov": 64, "time": "12:00", "tags": ["study-north"], "note": "곡산 2번 비스듬히. 사진 42269. 셈한 값"}
 ]
 }

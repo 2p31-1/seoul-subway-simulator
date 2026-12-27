@@ -270,24 +270,30 @@ pub fn footing(line: &str, code: &str, own: f64, at: &dyn Fn(f64) -> f64) -> f64
     [14., 20., 26.].into_iter().fold(own, |y, v| js::max(y, at(v)))
 }
 /// Baengma: glass on steel ribs, hung from the wall above the doors, with the
-/// name under it (46463, 52883). `v` is the wall. False leaves the bronze roof.
+/// name under it (46463, 52883; house_mouths.rs). `v` is the wall. False leaves the bronze roof.
 pub fn baengma_porch(s: &Site, v: f64) -> bool {
     if !here(&s.b.course.line.code) {
         return false;
     }
     let steel = 0x9c958d;
-    s.box_(Mat::GLASS, 1., v + 1.9, 4.02, 40., 3.9, 0.03, 0xcfdcda);
-    for (at, high) in [(0.1, 0.22), (2., 0.12), (3.8, 0.18)] {
-        s.box_(Mat::STEEL, 1., v + at, 3.92, 40., 0.12, high, steel);
+    // The lift stands between two parts of it.
+    for [a, z] in [[-20., -15.], [-11., 21.]] {
+        let (mid, along) = ((a + z) / 2., z - a);
+        s.box_(Mat::GLASS, mid, v + 1.9, 4.02, along, 3.9, 0.03, 0xcfdcda);
+        for (at, high) in [(0.1, 0.22), (2., 0.12), (3.8, 0.18)] {
+            s.box_(Mat::STEEL, mid, v + at, 3.92, along, 0.12, high, steel);
+        }
     }
     for i in js::range_to(0., 16.) {
         let u = -19. + 2.5 * i;
+        if (-15. ..-11.).contains(&u) {
+            continue;
+        }
         s.box_(Mat::STEEL, u, v + 1.95, 3.9, 0.1, 3.9, 0.16, steel);
         if i % 2. == 0. {
             s.rod([u, v + 0.1, 6.1], [u, v + 3.6, 4.05], 0.03, 0xb9bdbc);
         }
     }
-    s.band(1., v + 0.55, 3.35, 5.6, 0.12, 0.56, 0x2357a5);
     true
 }
 /// Parts of the square in front of a station. `front` is the front of the house,
