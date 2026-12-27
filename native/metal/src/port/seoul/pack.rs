@@ -297,6 +297,38 @@ mod tests {
         assert_eq!((source.keys().count(), cover.keys().count()), (386, 386));
         assert!(source.keys().all(|k| source.tile(k) == cover.tile(k)));
     }
+    /// 64 m 표고에는 고층 건물의 지붕이 땅으로 섞여 있다(역삼에서 58 m). towers.py가 고른 역의 땅은 서울교통공사가
+    /// 공표한 높이에 가깝고, 둘레에 봉우리가 없다.
+    #[test]
+    fn towers_are_not_part_of_the_ground() {
+        // 공표 높이에서, 그리고 역의 둘레 300 m에서 땅이 이만큼까지 다르다. 둘레의 값은 추정이다.
+        const NEAR: f64 = 4.;
+        const ROUND: f64 = 26.;
+        let raster = raster();
+        let at = |i: i32, j: i32| f64::from(raster[&(i >> 6, j >> 6)][((j & 63) * 65 + (i & 63)) as usize]);
+        let rows = [
+            ("2강변", 10270.3, 3334.1),
+            ("5여의도", -4702.1, 4889.7),
+            ("2잠실", 10688.4, 5891.4),
+            ("1시청", -75.6, 135.8),
+            ("2시청", -151.9, 235.),
+            ("1종각", 363.5, -457.2),
+            ("2을지로입구", 407., 8.4),
+            ("2역삼", 5206.5, 7234.),
+            ("5김포공항", -15620.1, 431.1),
+        ];
+        let heights: HashMap<String, Vec<f64>> = serde_json::from_str(include_str!("../data/height.json")).unwrap();
+        for (station, x, z) in rows {
+            let street = heights[station][0];
+            let (i, j) = ((x / 64f64).floor(), (z / 64f64).floor());
+            let (u, v) = (x / 64. - i, z / 64. - j);
+            let (i, j) = (i as i32, j as i32);
+            let ground = (at(i, j) * (1. - u) + at(i + 1, j) * u) * (1. - v) + (at(i, j + 1) * (1. - u) + at(i + 1, j + 1) * u) * v;
+            assert!((ground - street).abs() < NEAR, "{station}: {ground:.1} m, 공표 {street} m");
+            let highest = (-4..=5).flat_map(|a| (-4..=5).map(move |b| (a, b))).map(|(a, b)| at(i + a, j + b)).fold(f64::MIN, f64::max);
+            assert!(highest - street < ROUND, "{station}: 둘레의 가장 높은 땅 {highest} m, 공표 {street} m");
+        }
+    }
     #[test]
     fn power_pack_equals_the_file() {
         type Lists = (Vec<usize>, Vec<[usize; 2]>);

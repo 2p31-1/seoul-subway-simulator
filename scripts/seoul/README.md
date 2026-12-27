@@ -31,6 +31,7 @@ python scripts/seoul/road-lanes.py .cache/links.pickle .cache/osm-roads.json
 python scripts/seoul/powerlines.py .cache/korea.osm.pbf
 python scripts/seoul/yards.py .cache/korea.osm.pbf
 python scripts/seoul/satellite.py dem
+python scripts/seoul/towers.py
 python scripts/seoul/satellite.py
 ```
 
