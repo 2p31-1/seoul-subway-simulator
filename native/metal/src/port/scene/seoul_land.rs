@@ -67,6 +67,7 @@ use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
 use super::wayside::road_axes;
 use super::siding_map::Span as SidingSpan;
+use super::siding_masts::{SidingMasts, on_bridge};
 use super::siding_floor::draw_floors;
 use super::siding_slopes::{draw_bank, draw_end};
 use super::yard_joins::{Join, Piece, YardMap, led_on, loose_ends, yard_joins};
@@ -1315,6 +1316,8 @@ fn not_in_photos(x: f64, z: f64) -> bool {
     (36800. ..37560.).contains(&x) && (5440. ..5670.).contains(&z) && GUKSU.windows(2).any(beside)
 }
 
+/// 측선의 가운데에서 그 전주까지의 거리, 먼저 고를 것부터.
+const SHOULDERS: [f64; 4] = [2.32, -2.32, 2., -2.];
 /// 다리의 무리마다, 다리들의 양 끝 높이.
 #[derive(Default)]
 struct BridgeLevels(Mutex<HashMap<usize, Arc<Vec<Option<[f64; 2]>>>>>);
@@ -2008,6 +2011,48 @@ impl SeoulLand {
         });
         Curve::new(ends, out)
     }
+    /// 측선의 전주가 이 자리에 설 수 있는가.
+    fn mast_room(&self, x: f64, z: f64) -> bool {
+        self.envelope.floor(x, z, 1.52, 1.52, 0.) == f64::NEG_INFINITY
+            && sidetrack_mast_clear(&self.data.yards, x, z)
+            && !on_platform(&self.course, x, z)
+            && !on_island(&self.course, x, z)
+            && !on_suwon_island(&self.course, x, z)
+            && (WEB_LOOK || !on_cheonan_island(&self.course, x, z))
+            && !cheongnyangni_yard::on_mainline_island(x, z)
+            && !under_flyover(&self.course, x, z)
+            && (WEB_LOOK || !on_mainline_island(x, z, 0.3))
+    }
+    /// 토막의 `end` 쪽 끝에 전주가 서는가. 고른 자리가 막혔으면 같은 전주의 다음 자리로 옮긴다.
+    fn siding_mast(&self, row: [f64; 4], end: usize, bridge: bool, span: f64) -> bool {
+        if WEB_LOOK {
+            return end == 0 && span > 6.;
+        }
+        if bridge {
+            let Some(deck) = super::siding_map::span_of(row).filter(|_| end == 0) else { return false };
+            let line = super::siding_map::bridges(deck.group).line(deck.way);
+            return on_bridge(line.windows(2).map(|w| js::hypot(&[w[1][0] - w[0][0], w[1][1] - w[0][1]])).sum(), deck.part);
+        }
+        let masts = self.course.memo.peek(SidingMasts::default);
+        let Some(places) = masts.at(&self.data.yards, row, end) else { return false };
+        for &(own, at) in places.iter() {
+            if own == row && at == end {
+                return true;
+            }
+            let [x, z, u, v] = own;
+            // 문형 빔이 전선을 받치는 자리에는 전주가 더 필요하지 않다.
+            if under_portals((x + u) / 2., (z + v) / 2.) {
+                return false;
+            }
+            let long = js::hypot(&[u - x, v - z]);
+            let (nx, nz) = ((v - z) / long, (x - u) / long);
+            let (ex, ez) = if at == 0 { (x, z) } else { (u, v) };
+            if SHOULDERS.iter().any(|q| self.mast_room(ex + nx * q, ez + nz * q)) && wire_fed(own) && self.piece(own).is_some() {
+                return false;
+            }
+        }
+        false
+    }
     /// `bridge`: 밑을 채우지 않고 바닥판과 양옆의 보로 받친다.
     fn sidetrack(&self, b: &Batch, SideTrack { x, z, u, v, y, h }: SideTrack, bridge: bool) {
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
@@ -2077,29 +2122,18 @@ impl SeoulLand {
             }
         }
         let last = if wired && !WEB_LOOK { self.wire_ends([x, z, u, v]) } else { [false; 2] };
-        // 칸마다 처음에 전주가 서고, 전차선이 끝나는 자리에는 어느 끝이든 선다.
+        // 전주는 선로를 따라 고르게 서고(siding_masts.rs), 전차선이 끝나는 자리에는 어느 끝이든 선다.
         for (i, last) in last.into_iter().enumerate() {
-            if !wired || under_portals(cx, cz) || !(last || i == 0 && span > 6.) {
+            if !wired || under_portals(cx, cz) || !(last || self.siding_mast([x, z, u, v], i, bridge, span)) {
                 continue;
             }
             let (ex, ez) = if i == 0 { (x, z) } else { (u, v) };
             // Try either shoulder, then the narrower gap in a parallel yard.
-            let free = |q: &f64| {
-                let (px, pz) = (ex + normal.x * q, ez + normal.z * q);
-                self.envelope.floor(px, pz, 1.52, 1.52, 0.) == f64::NEG_INFINITY
-                    && sidetrack_mast_clear(&self.data.yards, px, pz)
-                    && !on_platform(&self.course, px, pz)
-                    && !on_island(&self.course, px, pz)
-                    && !on_suwon_island(&self.course, px, pz)
-                    && (WEB_LOOK || !on_cheonan_island(&self.course, px, pz))
-                    && !cheongnyangni_yard::on_mainline_island(px, pz)
-                    && !under_flyover(&self.course, px, pz)
-                    && (WEB_LOOK || !on_mainline_island(px, pz, 0.3))
-            };
+            let free = |q: &f64| self.mast_room(ex + normal.x * q, ez + normal.z * q);
             // 끝나는 전차선은 멀리 선 전주의 긴 팔에라도 묶는다. 먼 거리는 추정이다.
             let far = [2.8, -2.8, 3.3, -3.3, 3.8, -3.8, 4.4, -4.4, 5., -5., 5.7, -5.7];
             let far = far.into_iter().filter(|_| last);
-            let at = [2.32, -2.32, 2., -2.].into_iter().chain(far).find(free);
+            let at = SHOULDERS.into_iter().chain(far).find(free);
             // 선로가 빽빽하면 가까운 빈자리의 두 기둥이 빔을 받치고, 전차선은 거기 매인다. 꼴은 추정이다.
             if at.is_none() && last {
                 let post = |side: f64| js::through(6.4, 16., 0.6).map(|q| side * q).find(free);
