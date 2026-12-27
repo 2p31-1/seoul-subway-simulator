@@ -170,6 +170,11 @@ const OFFICES: [(f64, u32, f64); 12] = [
     (GLASS, 0xd8d2c6, 2.),
     (BRICK, 0xf0e2d8, 1.),
 ];
+/// Buildings whose cladding a photograph of an exit shows: middle on the map, style, colour, gain.
+const SEEN: [([f64; 2], (f64, u32, f64)); 1] = [
+    // The dark red brick beside exit 2 of Hyehwa (1166).
+    ([2153., -1728.], (BRICK, 0xc98878, 1.)),
+];
 const TOWERS: [usize; 8] = [7, 7, 8, 9, 10, 4, 1, 8];
 const BLOCKS: [usize; 10] = [0, 1, 2, 3, 0, 4, 5, 2, 11, 11];
 const HOUSES: [usize; 5] = [0, 1, 2, 3, 2];
@@ -1126,7 +1131,7 @@ impl SeoulBlocks {
             (seed % 2 == 1).then(|| HOUSES[(seed >> 1) % HOUSES.len()])
         }
         .map(|i| OFFICES[i]);
-        let cladding = known.or(cladding);
+        let cladding = known.or_else(|| SEEN.iter().find(|(at, _)| *at == [x, z]).map(|(_, c)| *c)).or(cladding);
         if let Some((_, tone, gain)) = cladding {
             color.set(tone).multiply_scalar(gain);
         }

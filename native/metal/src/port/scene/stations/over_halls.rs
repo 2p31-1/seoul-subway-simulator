@@ -4,10 +4,12 @@ use crate::course::{Course, Platform};
 use crate::geom::{Vector3, color};
 use crate::js;
 use crate::canvas::{Align, Font, Pen, canvas_map, css};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::geometry::{Batch, HALF, WHITE};
 use crate::scene::off_tracks::on_siding;
 use crate::scene::other_lines::one_hall;
+use crate::scene::props::Lod;
+use crate::scene::props::station_fronts_kr::donong;
 use crate::scene::rail_ground::rail_foot;
 use crate::scene::way::{gap_at, siding_at};
 use std::sync::Arc;
@@ -148,6 +150,8 @@ fn wing(c: &Course, st: &Platform) -> Option<[f64; 6]> {
         "K319" => [48., 121., -43., 39., 11., 0.],
         "K317" => [-87., 29., -41., 11., 11.6, -1.],
         "K122" => [-55., 29., -18., 26., 11.4, 0.],
+        // The south wing alone in its own width (404546060).
+        "K124" if !WEB_LOOK => [-15.6, 29.4, -38., 33.3, 12.2, 0.],
         "K124" => [-33., 29., -38., 36., 12.2, 0.],
         "K126" => [-40., 30., -39., 32., 13.6, 0.],
         "K135" => [-75., 9., -12., 68., 13., 0.],
@@ -208,6 +212,52 @@ fn yangpyeong_porch(b: &Batch, d: f64, face: f64, s: f64, ground: f64, bay: f64)
         b.box_(Mat::STEEL, d, face + s * 0.3, ground + 5.6 + 0.62 * i, 0.56, 0.09, wide, 0x4b5359);
     }
 }
+/// Donong. Middle of the modelled front along the line from the stop, so that the covered way
+/// down lies on the steps of the map, and how deep the front is.
+const DONONG: [f64; 2] = [2.4, 3.25];
+/// Two rows of windows over the car park and a glazed way down beside them (19511). `face` is
+/// the outer line of the wing. The steps are an estimate: only the cover is on the photograph.
+fn donong_front(b: &Batch, d: f64, face: f64, s: f64, top: f64, look: &HallLook) {
+    const HIGH: f64 = 12.2;
+    const FLIGHT: [f64; 2] = [11.94, 5.];
+    let ground = rail_foot(&b.course, d, face + s, -2.8, 0., 0.) + 0.8;
+    let foot = js::min(ground, top - HIGH);
+    let [p, o] = [b.coord(d, face, foot), b.coord(d, face + s, foot)];
+    donong::front(b, p, js::atan2(o.x - p.x, o.z - p.z), Lod::Near);
+    let deep = DONONG[1];
+    let above = top - foot - HIGH;
+    if above > 0.02 {
+        b.box_(Mat::BASE, d, face - s * deep / 2., foot + HIGH + above / 2., deep, above, 36., 0xd7d3ca);
+    }
+    // Someone facing the front has d growing to the right when s is 1.
+    let [u, half] = FLIGHT;
+    let mid = d + s * u;
+    let low = rail_foot(&b.course, mid, face + s * 14., -2.8, 0., 0.) + 0.8;
+    let floor = foot + 5.95;
+    let n = js::max(8., js::round((floor - low) / 0.165));
+    let run = 14.4;
+    for i in js::range(0., n) {
+        let h = low + (floor - low) * (i + 1.) / n;
+        let x = face + s * run * (1. - (i + 0.5) / n);
+        b.box_(Mat::CEMENT, mid, x, (h + low - 0.3) / 2., run / n + 0.01, h - low + 0.3, 2. * half, 0xb4b2aa);
+        b.box_(Mat::PAINT, mid, x + s * run / n / 2., h - 0.02, 0.03, 0.045, 2. * half, 0x8b8881);
+    }
+    b.box_(Mat::CEMENT, mid, face - s * deep / 2., floor - 0.15, deep, 0.3, 2. * half + 0.8, 0xb4b2aa);
+    // The doors at the head of the steps.
+    let back = face - s * (deep - 0.05);
+    b.box_(Mat::PAINT, mid, back, floor + 1.25, 0.06, 2.5, 7., look.glass);
+    for i in js::range_to(0., 4.) {
+        b.box_(Mat::STEEL, mid + 7. * (i / 4. - 0.5), back + s * 0.05, floor + 1.25, 0.08, 2.5, 0.08, 0xc1c6c1);
+    }
+    for o in [-half + 0.25, 0., half - 0.25] {
+        let at = |t: f64, h: f64| b.coord(mid + o, face + s * run * (1. - t), low + (floor - low) * t + h);
+        b.rod(Mat::STEEL, at(0.02, 0.9), at(1., 0.9), 0.03, 0xb9bdbd, 0.);
+        for t in js::range_to(0., 6.) {
+            let t = 0.02 + 0.98 * t / 6.;
+            b.rod(Mat::STEEL, at(t, 0.), at(t, 0.9), 0.022, 0xb9bdbd, 0.);
+        }
+    }
+}
 /// 건물 아래로 측선이 지나는 자리의 천장. 전차선과 조가선 위에 여유를 둔 추정이다.
 const PASSAGE: f64 = 6.5;
 /// `x`에서 `y`까지의 건물에서 측선이 지나지 않아 땅까지 벽이 서는 부분들. 거리 `a`에서 `z`까지를 본다.
@@ -263,8 +313,22 @@ pub fn hall_wings(b: &Batch, st: &Platform, lo: f64, hi: f64) {
         let face = if s < 0. { x } else { y };
         let door = js::floor(n / 2.);
         let mut open = false;
+        let donong = !WEB_LOOK && &*st.stop.code == "K124" && s * dir > 0.;
+        if donong {
+            donong_front(b, st.d + dir * DONONG[0], face, s, top, &look);
+        }
         for i in js::range(0., n) {
             let d = st.d + dir * (from + (i + 0.5) * bay);
+            // The modelled front fills these bays up to the line of the wing.
+            let modelled = donong && i < n - 1.;
+            let lid = [mid, deep];
+            let [x, y, deep, mid] = if modelled {
+                let cut = |u: f64| if u == face { u - s * DONONG[1] } else { u };
+                let [x, y] = [cut(x), cut(y)];
+                [x, y, y - x, (x + y) / 2.]
+            } else {
+                [x, y, deep, mid]
+            };
             let ground = rail_foot(c, d, face, -2., 2., bay);
             let foot = js::min(ground, -1.) - 0.6;
             let floors = js::max(2., js::round((top - ground) / 4.1));
@@ -283,9 +347,9 @@ pub fn hall_wings(b: &Batch, st: &Platform, lo: f64, hi: f64) {
                 }
                 open = true;
             }
-            b.box_(Mat::BASE, d, mid, top + 0.16, deep + 0.5, 0.34, bay + 0.04, look.trim);
+            b.box_(Mat::BASE, d, lid[0], top + 0.16, lid[1] + 0.5, 0.34, bay + 0.04, look.trim);
             for (u, k) in [(face, s), (if s < 0. { y } else { x }, -s)] {
-                if k == s && s * dir == front {
+                if k == s && (s * dir == front || modelled) {
                     continue;
                 }
                 for j in js::range(0., floors) {
@@ -331,7 +395,7 @@ pub fn hall_wings(b: &Batch, st: &Platform, lo: f64, hi: f64) {
                     b.box_(Mat::BASE, d + (m / 4. - 0.5) * bay, u, (low + top) / 2., 0.02, top - low, 0.03, joint);
                 }
             }
-            if i != door || s * dir == front || low(face) > 0. {
+            if i != door || donong || s * dir == front || low(face) > 0. {
                 continue;
             }
             b.box_(Mat::RUBBER, d, face + s * 0.03, ground + 1.55, 0.1, 3.1, bay - 2., 0x232c30);

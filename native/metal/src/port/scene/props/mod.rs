@@ -33,6 +33,7 @@ pub(crate) mod placing;
 pub(crate) mod platform_sites;
 pub mod shelter_kr;
 pub mod shop_frames_kr;
+pub mod station_fronts_kr;
 pub mod street;
 pub mod street_kr;
 pub mod street_more_kr;

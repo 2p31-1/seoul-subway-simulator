@@ -9011,6 +9011,12 @@
 {"id": "l9-flat-kk", "dir": 1, "route": "Kk", "station": "강남대", "view": "free", "spot": [4, 3.4, 1.75], "yaw": 184, "pitch": -14, "tags": ["free", "day", "station", "floor-print"], "note": "에버라인 문 앞의 발 그림을 낮은 눈높이에서"},
 {"id":"airport-corner-1","route":"K5","station":"김포공항","view":"free","size":[1430,803],"world":[-15660.91,22.4,502.41,-15656.2,22.05,493.93],"fov":41,"tags":["line56","exits","town"],"note":"김포공항 1번 출구를 28665와 같은 자리와 화각에서"},
 {"id":"airport-drum","route":"K5","station":"김포공항","view":"free","size":[1430,953],"world":[-15430,17,474,-15451,46.4,306],"fov":59,"tags":["line56","town"],"note":"출구 4번 쪽 잔디밭에서 본 둥근 복합몰. 20008과 같은 방향, 자리는 어림"},
-{"id":"airport-above","route":"K5","station":"김포공항","view":"free","size":[1430,953],"world":[-15760,130,640,-15560,20,400],"fov":60,"tags":["line56","town"],"note":"김포공항 1번 출구 둘레의 길과 잔디를 위에서"}
+{"id":"airport-above","route":"K5","station":"김포공항","view":"free","size":[1430,953],"world":[-15760,130,640,-15560,20,400],"fov":60,"tags":["line56","town"],"note":"김포공항 1번 출구 둘레의 길과 잔디를 위에서"},
+{"id": "front-sari-1", "route": "Kd", "station": "사리", "view": "free", "size": [900, 1200], "world": [-10627.09, 16.5, 30536.42, -10659.26, 19.5, 30524.72], "fov": 52, "tags": ["station", "town"], "note": "사리 1번 출구 곁의 유리 별동을 18578과 같은 쪽에서"},
+{"id": "front-sari-road", "route": "Kd", "station": "사리", "view": "free", "size": [1400, 800], "world": [-10588.96, 17.6, 30557.74, -10656.0, 20, 30532.68], "fov": 50, "tags": ["station", "town"], "note": "길 건너에서 본 사리역(28727)"},
+{"id": "front-sari-above", "route": "Kd", "station": "사리", "view": "free", "size": [1400, 900], "world": [-10591.03, 52, 30475.06, -10670.02, 18, 30518.07], "fov": 50, "tags": ["station", "town"], "note": "사리 별동을 위에서"},
+{"id": "front-donong", "route": "Kc", "station": "도농", "view": "free", "size": [1400, 860], "world": [16231.31, 29.2, -4678.12, 16216.4, 33, -4725.88], "fov": 62, "tags": ["station", "town"], "note": "도농역 주차장 쪽을 19511과 같은 쪽에서"},
+{"id": "front-donong-steps", "route": "Kc", "station": "도농", "view": "free", "size": [1200, 900], "world": [16242.07, 29.6, -4700.05, 16221.66, 32, -4728.77], "fov": 58, "tags": ["station", "town"], "note": "도농역 덮개 계단의 어귀"},
+{"id": "front-donong-above", "route": "Kc", "station": "도농", "view": "free", "size": [1400, 900], "world": [16293.74, 68, -4695.41, 16210.22, 32, -4735.03], "fov": 50, "tags": ["station", "town"], "note": "도농역을 남동쪽 위에서"}
 ]
 }

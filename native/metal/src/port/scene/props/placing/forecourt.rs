@@ -665,7 +665,7 @@ fn foot(thing: Thing) -> f64 {
 }
 /// Hedges and beds, which follow the ground.
 fn planted(thing: Thing) -> bool {
-    matches!(thing, Metro(Extra::Hedge(_) | Extra::Bed(_)))
+    matches!(thing, Metro(Extra::Hedge(_) | Extra::Bed(_) | Extra::Bank(_)))
 }
 /// Cycles and carts, whose wheels stand on the slope.
 fn wheeled(thing: Thing) -> bool {
