@@ -175,6 +175,9 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
     if LACED && !WEB_LOOK && open && single_stretch(c, d) && !under_road(c, d) {
         return Lattice;
     }
+    if LACED && !WEB_LOOK && open && raised_feeders(c, d) && !under_road(c, d) {
+        return Lattice;
+    }
     // Elevated Line 2 and Seoul Metro Line 3, gPu-4oOsXZc 80 s and
     // -9OR7YaHIpM 82 s. A shallow lattice span above the pair.
     if k_line(line, "2347") {
@@ -189,12 +192,13 @@ const LACED: bool = true;
 /// Middles of the road bridges and the footbridge over the lines beside the stations with laced
 /// masts, in the metres of the street map: two at Hoegi's side of Cheongnyangni, one towards
 /// Wangsimni, and two between Onyangoncheon and Baebang. 그 뒤는 어천과 야목 둘레의 길과 고속선 열, 죽전의 보도교 둘,
-/// 동호대교 남쪽의 고가 둘이다. 수인선이 넘는 것인지 밑으로 지나는 것인지 가리지 않고 모두 넣었다.
+/// 동호대교 남쪽의 고가 둘, 성수지선의 철교와 길과 보도교, 도봉산의 보도교다. 수인선이 넘는 것인지 밑으로 지나는 것인지 가리지 않고 모두 넣었다.
 #[rustfmt::skip]
-const ROADS_OVER: [[f64; 2]; 19] = [
+const ROADS_OVER: [[f64; 2]; 23] = [
     [6281., -1756.], [6535., -2157.], [5602., -639.], [3589., 87572.], [4128., 87906.],
     [-8307., 33831.], [-8101., 34003.], [-7065., 34631.], [-4903., 35437.], [-4650., 35483.], [-3558., 35683.], [-2404., 36048.],
     [-2390., 36051.], [-10906., 31564.], [-10757., 30849.], [11443., 26776.], [11444., 26708.], [4257., 4069.], [4434., 4272.],
+    [5656., -732.], [6147., -356.], [6626., 1467.], [6130., -13550.],
 ];
 /// Such a deck may lie as low as 6.85 m over the rails, under the 7.5 m of the laced masts. Two
 /// spans either way keep the kind of mast from before, so that the feeder is down in time.
@@ -259,6 +263,16 @@ fn single_stretch(c: &Course, d: f64) -> bool {
         ("K3", "336") => toward("335"),
         _ => false,
     }
+}
+/// 급전선을 빔 위의 틀에 매단 문형이 서는 역 둘레: 용답(26597), 신답(138), 신대방(27397), 지축(55385), 동작(47223),
+/// 도봉산(28240). 승강장 옆은 지붕과의 간격을 확인하지 못해 넣지 않는다. 옆 역까지의 가운데에서 바뀌는 것은 짐작이다.
+fn raised_feeders(c: &Course, d: f64) -> bool {
+    let line = c.line.code.get(..2).unwrap_or("");
+    matches!((line, &*c.nearest(d).stop.code), ("K2", "211-1" | "211-2" | "231") | ("K3", "319") | ("K4", "431") | ("K7", "710"))
+}
+/// 문형인데도 팔이 양쪽 기둥에서 나오는 곳: 당산(177)과 동작(47223).
+pub(super) fn arms_from_masts(c: &Course, d: f64) -> bool {
+    !WEB_LOOK && matches!((&*c.line.code, &*c.nearest(d).stop.code), ("K2", "237" | "238") | ("K4", "431"))
 }
 /// 그 구간의 전주가 단독주인지. 당산철교에서는 다섯에 하나쯤 문형이 섞인다(27748). 몇 번째인지는 모른다.
 pub(super) fn single_masts(c: &Course, d: f64) -> bool {
@@ -375,6 +389,11 @@ mod tests {
             ("Kd", "K249", SupportType::Tube),
             ("Kd", "K264", SupportType::Tube),
             ("K2", "214", SupportType::Lattice),
+            ("K2", "231", SupportType::Lattice),
+            ("K2S", "211-1", SupportType::Lattice),
+            ("K3", "319", SupportType::Lattice),
+            ("K4", "431", SupportType::Lattice),
+            ("K7", "710", SupportType::Lattice),
         ] {
             for dir in [1.0_f64, -1.0_f64] {
                 let start = if dir > 0. || line == "K2" { 0 } else { data.route(line).stops.len() - 1 };

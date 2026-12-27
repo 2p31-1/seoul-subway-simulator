@@ -3,7 +3,7 @@ use super::props::{board_kr::banded_plate, mast_kr::Mast, placing::{blue_headed,
 use super::yard_joins::with_joins;
 use super::bridges::{cheongdam_roof_end, spans};
 use super::daebang::under_the_slab;
-use super::catenary_types::{SupportType, feeder_height, k_line, pair_portals, platform_columns, single_masts, support_type, tube_portal};
+use super::catenary_types::{SupportType, arms_from_masts, feeder_height, k_line, pair_portals, platform_columns, single_masts, support_type, tube_portal};
 use super::geometry::Batch;
 use super::gyeongbu_masts::{drop_posts, seoul_portals, tall_beams};
 use super::gyeongwon_yard::spur_beside;
@@ -1040,6 +1040,22 @@ fn underslung_feeder(b: &Batch, d: f64, p: &Overhead, top: f64) {
     b.box_(Mat::BASE, d, p.feed, p.height, 0.091, 0.068, 0.13, ZINC);
 }
 
+/// 전주에서 바로 나온 팔. `ceiling`은 위 관이 넘지 못하는 높이다.
+fn mast_arm(b: &Batch, d: f64, p: &Overhead, post: f64, ceiling: f64) {
+    let s = js::sign(post - p.axis);
+    let root = post - s * 0.2;
+    for y in [p.y - 0.17, js::min(p.top + 0.06, ceiling - 0.05)] {
+        b.box_(Mat::BASE, d, post - s * 0.134, y, 0.188, 0.13, 0.108, SHADE);
+    }
+    cantilever(b, d, p, root, ceiling, tug(b, d, p));
+    if let Some((at, q)) = twin(&b.course, d, p.axis) {
+        // 전주에 붙인 세로 틀에서 나란히 나온 둘째 팔.
+        for y in [q.y - 0.17, js::min(q.top + 0.06, ceiling - 0.05)] {
+            b.box_(Mat::BASE, (d + at) / 2., root, y, 0.09, 0.1, js::abs(at - d) + 0.3, SHADE);
+        }
+        cantilever(b, at, &q, root, ceiling, 0.);
+    }
+}
 fn bracket(b: &Batch, d: f64, axis: f64, post: f64, kind: SupportType, single: bool) {
     let s = if post > axis { 1. } else { -1. };
     let p = overhead(&b.course, d, axis);
@@ -1090,18 +1106,7 @@ fn bracket(b: &Batch, d: f64, axis: f64, post: f64, kind: SupportType, single: b
     for y in [lower, upper, high - 0.065, high] {
         band(b, y);
     }
-    let root = post - s * 0.2;
-    for y in [lower, upper] {
-        b.box_(Mat::BASE, d, post - s * 0.134, y, 0.188, 0.13, 0.108, SHADE);
-    }
-    cantilever(b, d, &p, root, high, tug(b, d, &p));
-    if let Some((at, q)) = twin(&b.course, d, axis) {
-        // 전주에 붙인 세로 틀에서 나란히 나온 둘째 팔.
-        for y in [q.y - 0.17, q.top + 0.06] {
-            b.box_(Mat::BASE, (d + at) / 2., root, y, 0.09, 0.1, js::abs(at - d) + 0.3, SHADE);
-        }
-        cantilever(b, at, &q, root, high, 0.);
-    }
+    mast_arm(b, d, &p, post, high);
     // The upper feeder is fastened to the pole cap, independent of the
     // cantilever. On single track the second wire sits on a shorter arm.
     // 형강 하나가 안쪽으로 나가고 그 끝에 현수애자가 매달린다(55816, 27361). 버팀 줄은 사진에 없다.
@@ -1667,7 +1672,7 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
     let top = level + depth;
     // Line 2 carries its wires on slim lattice posts, buff on Dangsan Bridge
     // and pale grey on the viaducts (PLDaffNcbQ0 18 s, SpviukGfpmQ 81 s).
-    let line_two = metro && b.course.line.code.starts_with("K2");
+    let line_two = (metro || kind == Lattice) && b.course.line.code.starts_with("K2");
     if airport {
         flanged_portal(b, d, &columns, level + depth / 2.);
     } else if pipe || kind == Tube || round {
@@ -1707,6 +1712,13 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
         headspan(b, d, left, right, level, depth, &columns, ZINC, knee);
     }
     let raised = overhead(&b.course, d, live.first().copied().unwrap_or(0.)).height > level;
+    if open && raised && live.len() == 2 && arms_from_masts(&b.course, d) {
+        for (x, post) in [(live[0], left), (live[1], right)] {
+            mast_arm(b, d, &overhead(&b.course, d, x), post, level);
+            feeder_frame(b, d, &[x], top);
+        }
+        return;
+    }
     let at = |i: usize| live.get(i).copied().unwrap_or(f64::INFINITY);
     let pairs = if raised || kind == Gyeongin || hung || level > 6.4 { drop_pairs(live) } else { vec![] };
     let mut i = 0;
