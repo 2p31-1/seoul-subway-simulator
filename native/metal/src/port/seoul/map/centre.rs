@@ -354,4 +354,32 @@ mod tests {
         }
         assert!(worst.0 < 0.02, "{worst:?}");
     }
+    /// 줄기를 타는 계통의 장면도 줄기와 같은 자리에 네 선로를 놓는다.
+    #[test]
+    fn the_lines_on_a_trunk_see_the_same_places() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let mut worst: (f64, String) = (0., String::new());
+        for key in ["K1S", "K1D"] {
+            let [c, _] = db.trunk(key);
+            let mut count = 0;
+            for d in js::through(0., c.length, 50.) {
+                let Some((trunk, at, own)) = crate::seoul::trunk::beside_view(&c, d) else { continue };
+                if own != 0. {
+                    continue;
+                }
+                count += 1;
+                let turn = trunk.layout_sign(at) * c.layout_sign(d);
+                for x in [-5., 5., gap_at(trunk, at), 20.] {
+                    let p = trunk.place(at, x * trunk.layout_sign(at), 0.);
+                    let q = c.place(d, x * turn * c.layout_sign(d), 0.);
+                    let off = js::hypot(&[p.x - q.x, p.z - q.z]);
+                    if off > worst.0 {
+                        worst = (off, format!("{key} {} {:+.0} m {x:.1}", c.nearest(d).stop.name, d - c.nearest(d).d));
+                    }
+                }
+            }
+            assert!(count > 800, "{key}: {count}");
+        }
+        assert!(worst.0 < 0.02, "{worst:?}");
+    }
 }

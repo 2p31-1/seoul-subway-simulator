@@ -177,13 +177,12 @@ fn warps(data: &Track, n: usize) -> Arc<[Warp]> {
         };
         return (0..n).map(seen).collect();
     }
-    if let Some(own) = &data.warp {
-        return own.clone();
-    }
     if data.trunks.iter().all(|on| on.course.warps.is_empty()) {
-        return Arc::default();
+        return data.warp.clone().unwrap_or_default();
     }
-    (0..n).map(|i| crate::seoul::trunk::on_trunk(&data.trunks, at(i)).map_or_else(Warp::default, |(on, w)| on.warp(at(i)).eased(w))).collect()
+    // 줄기를 타는 곳에서는 줄기의 것이고, 나머지에서는 제 표다.
+    let own = |i: usize| data.warp.as_ref().and_then(|w| w.get(i)).copied().unwrap_or_default();
+    (0..n).map(|i| crate::seoul::trunk::on_trunk(&data.trunks, at(i)).map_or_else(|| own(i), |(on, w)| on.warp(at(i)).eased(w))).collect()
 }
 
 // The same constraint must apply from either end of an S-bend. Pin a
