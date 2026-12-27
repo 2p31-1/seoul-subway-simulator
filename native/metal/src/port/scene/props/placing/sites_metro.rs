@@ -30,6 +30,8 @@ pub(super) enum Extra {
     Hedge(u32),
     /// Lengths of a bed of shrubs between granite kerbs.
     Bed(u32),
+    /// Lengths of a tall clipped hedge in a planter of red brick.
+    Bank(u32),
     /// A low lamp in this colour with one head to the front.
     Lamp(u32),
     /// The same with a flat head to either side.
@@ -329,9 +331,10 @@ pub(super) static METRO: &[Square] = &[
     },
     // Against the rail of the road on the left (#4499), turned along it.
     Square { station: "선릉", exit: "4", spots: &[(Metro(Cycles(1)), -5.9, 4., Look::Out)] },
-    // Along the wall on the right (#28490, #1166).
+    // Along the wall on the right (#28490).
     Square { station: "신사", exit: "2", spots: &[(Metro(Hedge(4)), 2.2, -3.4, Look::Right)] },
-    Square { station: "혜화", exit: "2", spots: &[(Metro(Hedge(4)), 2.3, -3.4, Look::Right)] },
+    // A planter against the wall on the right, its hedge above the heads of people (#1166).
+    Square { station: "혜화", exit: "2", spots: &[(Metro(Bank(5)), 2.8, -2.9, Look::Right)] },
     // From the pillar to the left (#4709).
     Square { station: "혜화", exit: "3", spots: &[(Metro(Hedge(3)), -4.6, -1.5, Look::Out)] },
     // At the far end of the wall on the left (#30054).
@@ -358,7 +361,7 @@ impl Extra {
     pub(super) fn row(self) -> (u32, f64) {
         match self {
             Cycles(n) => (n, 0.7),
-            Hedge(n) | Bed(n) => (n, 1.5),
+            Hedge(n) | Bed(n) | Bank(n) => (n, 1.5),
             _ => (1, 0.),
         }
     }
@@ -368,6 +371,7 @@ impl Extra {
             Cycles(_) => Cycles(1),
             Hedge(_) => Hedge(1),
             Bed(_) => Bed(1),
+            Bank(_) => Bank(1),
             other => other,
         }
     }
@@ -380,6 +384,7 @@ impl Extra {
             Cycles(_) => [long(n, bay), 0.95],
             Hedge(_) => [long(n, bay), 0.4],
             Bed(_) => [long(n, bay), 0.55],
+            Bank(_) => [long(n, bay), 0.72],
             Lamp(_) | Twin(_) | Leaf | Arm => [0.15, 0.15],
             Lantern => [0.22, 0.22],
             Cone => [0.42, 0.42],
@@ -411,7 +416,7 @@ impl Extra {
     /// both sides but for their leaves.
     fn turn(self, seed: u32) -> f64 {
         match self {
-            Hedge(_) | Bed(_) => half_turn(seed),
+            Hedge(_) | Bed(_) | Bank(_) => half_turn(seed),
             Cone => f64::from(seed % 8) * js::PI / 4.,
             Stall | Parasol | Rainbow => sway(seed, 52, 0.06),
             Cart => sway(seed, 52, 0.04),
@@ -424,6 +429,7 @@ impl Extra {
             Cycles(_) => mesh(Street::Cycle, lod),
             Hedge(_) => mesh_of("clipped hedge", lod, |f, near| clipped_run(f, near, 0., 0.36, 0.72)),
             Bed(_) => mesh_of(&format!("kerbed bed {form}"), lod, |f, near| bed(f, near, [0.44, 0.5, 0.57][form as usize])),
+            Bank(_) => mesh_of("hedge in brick", lod, bank),
             Lamp(tint) => mesh_of(&format!("exit lamp {tint:x}"), lod, |f, near| lamp(f, near, tint)),
             Twin(tint) => mesh_of(&format!("exit twin lamp {tint:x}"), lod, |f, near| twin(f, near, tint)),
             Grit => mesh_of("grit bin", lod, grit),
@@ -570,6 +576,22 @@ fn bed(f: &mut Form, near: bool, high: f64) {
     }
     f.block(MATTE, 0x4d4034, [0., 0.14 - FOOT / 2., 0.], [1.5, 0.28 + FOOT, 0.8], 0.);
     shrubs(f, near, 0.28, 0.36, high);
+}
+/// Brick up to 0.55 m under a flat course and a hedge up to 2.3 m, both scaled from the
+/// pillar of the exit beside them (#1166).
+fn bank(f: &mut Form, near: bool) {
+    let brick = 0x8c5140;
+    for s in [-1., 1.] {
+        f.block(MATTE, brick, [0., 0.24 - FOOT / 2., s * 0.6], [1.5, 0.48 + FOOT, 0.2], 0.);
+        f.block(MATTE, 0x9d6552, [0., 0.515, s * 0.59], [1.5, 0.07, 0.25], if near { 0.01 } else { 0. });
+        if near {
+            for i in 0..5 {
+                f.block(MATTE, 0xa89a8c, [0., 0.05 + 0.09 * f64::from(i), s * 0.7005], [1.5, 0.01, 0.003], 0.);
+            }
+        }
+    }
+    f.block(MATTE, 0x4d4034, [0., 0.22 - FOOT / 2., 0.], [1.5, 0.44 + FOOT, 1.], 0.);
+    clipped_run(f, near, 0.44, 0.56, 1.86);
 }
 fn post(f: &mut Form, near: bool, tint: u32, top: f64) {
     let side = [(0.075, -FOOT), (0.075, 0.9), (0.048, 0.96), (0.042, top)];
@@ -941,6 +963,7 @@ mod tests {
             Cycles(1),
             Hedge(1),
             Bed(1),
+            Bank(1),
             Lamp(WHITE),
             Lamp(BLACK),
             Lamp(STEEL),
