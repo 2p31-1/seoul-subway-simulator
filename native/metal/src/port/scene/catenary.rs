@@ -1235,6 +1235,13 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
             let off = |x: f64, side: f64| off_roads(&express, &level, rails, x, side, &|x| on_siding(&c, d, x));
             (left, right) = (off(left, -1.), off(right, 1.));
         }
+        // 남영 북쪽의 건넘선과 그 옆에 배경으로 놓인 선로 위에도 서지 않는다. 열차 너비의 반과 받침의 반에 여유를 더한 거리다.
+        let bay = crate::seoul::map::l1::bay_roads(&c, d);
+        for (x, side) in [(&mut left, -1.), (&mut right, 1.)] {
+            while let Some(road) = bay.iter().find(|r| js::abs(*r - *x) < 2.2) {
+                *x = road + side * 2.41;
+            }
+        }
         // Nor on the spurs of the yard at Wangsimni beyond the Bundang mains.
         for (x, side) in [(&mut left, -1.), (&mut right, 1.)] {
             for _ in 0..40 {

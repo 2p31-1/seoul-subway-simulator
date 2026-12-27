@@ -1147,6 +1147,21 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
     let [[a, b], [e, f]] = out;
     Some([a, b, e, f])
 }
+/// 남영 북쪽의 건넘선 둘레에서 `d`의 단면을 지나는 배경 선로들(`LEADS`, `BESIDE_BAY`)의 좌우 거리. 장면의 선로가 아니라
+/// 다른 표에는 없으므로, 전차선 기둥이 이 선로 위에 서지 않게 따로 본다.
+pub fn bay_roads(c: &Course, d: f64) -> Vec<f64> {
+    let p = c.frame(d);
+    if !c.line.shared || !c.line.code.starts_with("K1") || !(1766. ..1990.).contains(&p.z) || !(-625. ..-575.).contains(&p.x) {
+        return vec![];
+    }
+    let along = |[x, z]: [f64; 2]| (x - p.x) * p.dx + (z - p.z) * p.dz;
+    let across = |[x, z]: [f64; 2]| ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
+    let cut = |w: &[[f64; 2]]| {
+        let (u, v) = (along(w[0]), along(w[1]));
+        (u * v <= 0. && u != v).then(|| mix(across(w[0]), across(w[1]), u / (u - v)))
+    };
+    LEADS.iter().chain(&BESIDE_BAY).filter_map(|lead| lead.windows(2).find_map(cut)).collect()
+}
 /// 지도의 한 칸이 이 선로들 위에 있는가. 본선이나 급행의 길에 가까워 여유에 걸린다.
 fn on_leads(leads: &[&[[f64; 2]]], row: [f64; 4]) -> bool {
     let on = |lead: &[[f64; 2]], [x, z]: [f64; 2]| {

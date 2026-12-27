@@ -173,7 +173,9 @@ fn no_rail_ends_between_the_sleepers_north_of_namyeong() {
                     let next = if what == "끝남" { at[k + 1] } else { at[k] };
                     // 두 레일이 만나는 자리는 한 줄로 이어 붙어 `rails`가 넓은 것으로 보고 뺀다.
                     let met = || parts.iter().any(|p| p.across(next, |m| m == Mat::CHROME).iter().any(|[a, b]| a[0] - DRIFT < *x && b[0] + DRIFT > *x && a[1].abs() < 0.3));
-                    let goes_on = x.abs() > WIDE || two.iter().any(|(y, _)| (x - y).abs() < DRIFT) || met();
+                    // 비스듬한 레일의 두 토막은 끝의 면이 어긋나, 이음에 꼭 맞은 단면에서는 비어 보인다. 12 cm 앞뒤에 있으면 이어진 것이다.
+                    let joined = || [-0.12, 0.12].iter().any(|e| rails(next + e).iter().any(|(y, _)| (x - y).abs() < DRIFT + 0.02));
+                    let goes_on = x.abs() > WIDE || two.iter().any(|(y, _)| (x - y).abs() < DRIFT) || met() || joined();
                     let touches = one.iter().enumerate().any(|(i, (y, _))| i != j && (x - y).abs() < TOUCH);
                     if !goes_on && !touches {
                         let p = c.frame(d);
