@@ -2891,7 +2891,7 @@ impl Renderer {
     /// 센다. 화질을 바꿀 때 화면이 멈추지 않게 한다.
     pub fn warm_for(&mut self, from: super::warm::Origin, low: bool) {
         self.warmed[usize::from(low)] = true;
-        self.gpu.warmer.start(&self.gpu.device, &self.gpu.gate, &self.gpu.memo, super::warm::order(from, low));
+        self.gpu.warmer.start(&self.gpu.device, &self.gpu.gate, super::warm::order(from, low));
     }
 
     /// 주행 중에 화질을 바꾸기 전에 그 화질의 셰이더를 만든다. 다 되어 바꿔도 빠지는 물체가 없으면
@@ -2899,7 +2899,7 @@ impl Renderer {
     pub fn warm_quality(&mut self, low: bool) -> bool {
         if !std::mem::replace(&mut self.warmed[usize::from(low)], true) {
             let [entries, _] = super::warm::order(super::warm::Origin::Native, low);
-            self.gpu.warmer.start(&self.gpu.device, &self.gpu.gate, &self.gpu.memo, [entries, vec![]]);
+            self.gpu.warmer.start(&self.gpu.device, &self.gpu.gate, [entries, vec![]]);
         }
         self.gpu.warmer.left() == 0
     }
