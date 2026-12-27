@@ -14,7 +14,7 @@ use crate::js::{self, PI};
 use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::scene::concourse::Hall;
 use crate::scene::geometry::*;
-use crate::scene::platform_finish::{Wall, finish_materials};
+use crate::scene::platform_finish::{GRAIN_PITCH, WALL_GRAIN, Wall, finish_materials};
 use crate::scene::station_plaques::text;
 use crate::scene::subway_entrances::Entrance;
 use std::sync::Arc;
@@ -39,8 +39,25 @@ pub fn wall(b: &Batch, id: &str, run: [f64; 2], [x, sign]: [f64; 2], [y, top]: [
         // Red brick faces the pale tiles (27352, 31426, 36993, 36994, 37003).
         "328" if sign < 0. => {
             finish_materials(&b.kit);
-            b.sweep(Wall::Brick.material(), run[0], run[1], &line, 0x8e5a45, Wall::Brick.pitch(), 3.2);
+            b.sweep(Wall::Brick.material(), run[0], run[1], &line, 0x9c7460, Wall::Brick.pitch(), 3.2);
             true
+        }
+        // Strips and a top band of pale granite on the upright tiles (27402, 36988, 36991).
+        "328" => {
+            finish_materials(&b.kit);
+            let mid = (run[0] + run[1]) / 2.;
+            let stone = |from: f64, to: f64, low: f64, out: f64| {
+                let u = x + sign * out;
+                b.sweep(WALL_GRAIN, from, to, &[P(u, low), P(u, top)], 0xc6c3bc, GRAIN_PITCH, 3.2);
+            };
+            // Counted from the middle, so both ways along the line agree.
+            let count = js::floor(js::max(0., (run[1] - run[0]) / 2. - PILASTER / 2.) / PILASTERS);
+            for n in js::range(-count, count + 1.) {
+                let d = mid + n * PILASTERS;
+                stone(d - PILASTER / 2., d + PILASTER / 2., y, 0.014);
+            }
+            stone(run[0], run[1], top - 0.25, 0.012);
+            false
         }
         _ => {
             super::k3_south::wall(b, id, run, [x, sign], y);
@@ -48,6 +65,9 @@ pub fn wall(b: &Batch, id: &str, run: [f64; 2], [x, sign]: [f64; 2], [y, top]: [
         }
     }
 }
+/// Anguk: width and spacing of the granite strips, estimates from the tiles beside them.
+const PILASTER: f64 = 0.45;
+const PILASTERS: f64 = 3.;
 fn rough_stones(b: &Batch) -> Mat {
     let name = "Gyeongbokgung rough stones";
     let key = mat(name);

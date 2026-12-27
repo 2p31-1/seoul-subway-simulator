@@ -111,6 +111,10 @@ impl On {
     pub fn whole(course: Arc<Course>, from: f64, to: f64, shift: f64) -> Self {
         Self { course, row: &WHOLE, from, to, shift, waits: vec![] }
     }
+    /// 줄기를 따르는 첫 거리.
+    pub fn start(&self) -> f64 {
+        self.from
+    }
     /// 줄기를 따르는 마지막 거리.
     pub fn end(&self) -> f64 {
         self.to
@@ -238,6 +242,10 @@ pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };
     // 줄기를 떠나며 바로 제 굴에 드는 선로 옆에는 줄기의 선로가 없다.
     if w < 1. && crate::seoul::map::own_bores(c, d) {
+        return own();
+    }
+    // 서울역에서 오는 급행이 줄기에 닿기 전에는 1호선의 두 선로가 옆 노선의 선로로 따로 놓인다.
+    if w < 1. && d < on.from && crate::seoul::map::l1::from_seoul(c) {
         return own();
     }
     let [x, up] = on.roads(d);

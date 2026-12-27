@@ -8,7 +8,7 @@ use super::map::l1::{SOUTH_TURN, SOUTH_TURN_FAST, road_kind, south_turn};
 use super::lanes::share_track;
 use super::rail_curves::join_express_leg;
 use super::rail_map::{fit_roads, grade_roads, over_roads};
-use super::seongsu::{Roads, seongsu_profile};
+use super::seongsu::{MARKER, Roads, seongsu_profile};
 use super::service::{Booking, Call, Run, apply_booking};
 use super::stock::{seoul_label, stock};
 use super::trunk::{REFUGE, join_trunks, over_trunks, trunk_pair};
@@ -277,8 +277,15 @@ fn last<T: Copy>(list: &[T]) -> T {
 /// 두 방향의 노드 사이의 절반이다. 신창, 신설동, 오이도는 OSM 승강장의 가운데와 7 m 안에서 맞는다.
 // Seongnam has no mapped platform (OSM nodes 8754538368 and 8754538369). The middle
 // lies within 4 m of that of exits 4 to 7.
-const TERMINAL_CENTRES: [(&str, &str, f64); 5] =
-    [("K1S", "신창", 104.9), ("K2S", "신설동", 97.6), ("K4", "진접", 129.7), ("K4", "오이도", 95.9), ("K7", "석남", 98.6)];
+// 성수의 99 m는 추정이다. 앞머리 너머로 승강장이 이어지는 사진과 어긋나지 않지만, 몇 m인지는 모른다.
+const TERMINAL_CENTRES: [(&str, &str, f64); 6] = [
+    ("K1S", "신창", 104.9),
+    ("K2S", "성수", MARKER),
+    ("K2S", "신설동", 97.6),
+    ("K4", "진접", 129.7),
+    ("K4", "오이도", 95.9),
+    ("K7", "석남", 98.6),
+];
 fn terminal_centre(key: &str, name: &str) -> Option<f64> {
     TERMINAL_CENTRES.iter().find(|t| t.0 == key && t.1 == name).map(|t| t.2)
 }
@@ -863,7 +870,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // Both directions of the Sinjeong branch use platform 3, beyond the road of
         // the loop for Mullae.
         let sinjeong = key == "K2D" && name == "신도림";
-        let shared_edge = on && sinjeong;
+        // Both ways of the Seoul express use the road at platform 2 of the surface station
+        // (the route relations of OSM share their ways as far as the scissors, map/l1.rs).
+        let seoul_bay = on && seoul_express && name == "서울역";
+        let shared_edge = on && sinjeong || seoul_bay;
         // Trains turn back at platform 1 of Balgok, on the road of the arrivals (map/solo.rs).
         let balgok = on && key == "Kj" && code == "U110";
         let island = if jangam
@@ -872,6 +882,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             || turnback
             || riverside
             || sinjeong
+            || seoul_bay
             || balgok
             || dobongsan
             || yongsan
@@ -1020,11 +1031,17 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                     (_, true) => 0.73,
                     (_, false) => 0.27,
                 };
-                zones.push([d + gap * ratio, flag(end), limit(end)]);
+                // 서울 급행의 선로는 승강장의 북쪽 끝에서 끝나고, 그 너머의 헛선로는 굴로 친다(map/l1.rs).
+                let bay = on && seoul_express && between("시청", "서울역");
+                let back = super::map::l1::BAY_BACK;
+                let at = if !bay { d + gap * ratio } else if down { distances[j + 1] - back } else { d + back };
+                zones.push([at, flag(end), limit(end)]);
             }
         }
         let gwangmyeong = key == "K1G" && code == "P144-1";
-        let altitude = if gimpo {
+        let altitude = if seoul_bay {
+            super::map::l1::SEOUL_LEVEL
+        } else if gimpo {
             ground - if upper { 29.9 } else { 36.8 }
         } else if ydp {
             16.
@@ -1239,8 +1256,15 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         let sindorim = k1 && code == "140" && !seoul_express;
         let inner_pair = gyeongin_road || key == "K1G";
         let signed = PLATFORM_NUMBERS.get(&format!("{key} {code}")).and_then(|pair| pair[if down { 0 } else { 1 }]);
+        // The Gyeongin expresses have roads of their own past these two (29813, 32029, 41161).
+        let express = !crate::material::WEB_LOOK && gyeongin_road && matches!(code, "137" | "138");
+        let signed = if express { Some(pick(1, 2)) } else { signed };
         // Neunggok counts the four of the Seohae Line between its own pairs (33344, 41457).
         let signed = if !crate::material::WEB_LOOK && !down && code == "K321" { Some(7) } else { signed };
+        // 2호선의 성수와 신도림은 내선순환이 1번, 외선순환이 2번이다. 승강장 번호판과 갈 곳의 방향으로 읽었다
+        // (성수 10739, 10740, 47592, 신도림 52945). 차선을 켜기 전에도 같다.
+        let signed =
+            if !crate::material::WEB_LOOK && key == "K2" && matches!(code, "211" | "234") { Some(pick(1, 2)) } else { signed };
         let platform = if sindorim {
             if inner_pair { pick(4, 3) } else { pick(2, 1) }
         } else if ydp {
@@ -1256,6 +1280,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             }
         } else if gwangmyeong {
             pick(5, 6)
+        } else if seoul_bay {
+            2
         } else if shared_edge {
             3
         } else if jangam || sinnae || kkachisan || uncheon || balgok {
@@ -1294,6 +1320,12 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         } else {
             turned(!(left_doors || island || gyeongin_fast && !down))
         };
+        // 광운대의 K1D와 병점의 K1S 급행은 하행 승강장 선로 오른쪽의 셋째 선로(2번)를 달려, 문이 왼쪽의 섬으로
+        // 열린다.
+        let express = matches!(kind, Some("급행" | "서울 급행" | "경원 급행" | SOUTH_TURN_FAST));
+        if on && down && (key == "K1D" && name == "광운대" || key == "K1S" && name == "병점" && express) {
+            stop.side = -1.;
+        }
         stop.layout = Some(
             if jangam || sinnae || kkachisan || shared_edge || balgok || uncheon || jipyeong || turnback || looped {
                 "stacked"
@@ -1322,6 +1354,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             if on { 4.2 } else { 3.2 }
         } else if jipyeong {
             5.7
+        } else if seoul_bay {
+            // 섬은 6.2~7.1 m이고 남쪽으로 좁아진다(OSM 458512502).
+            6.1
         } else if turnback {
             // Between the two roads, 12.5 m apart (map/east.rs).
             9.2
@@ -1881,12 +1916,13 @@ mod tests {
         let neunggok = if crate::material::WEB_LOOK { "3" } else { "7" };
         for (key, checks) in [
             ("K4", &[("444", "2", "3"), ("448", "2", "3"), ("449", "3", "2"), ("456", "1", "3")][..]),
-            ("Kd", &[("K251", "4", "1"), ("K258", "2", "4")]),
-            ("K1S", &[("P157", "2", "3"), ("P165", "2", "7")]),
+            ("Kd", &[("K251", "4", "1"), ("K258", "2", "4"), ("K211", "1", "2"), ("K225", "1", "2"), ("K255", "3", "1")]),
+            ("K1", &[("117", "3", "4"), ("119", "3", "1"), ("137", "3", "4"), ("144", "4", "1"), ("155", "4", "1")]),
+            ("K1S", &[("P147", "4", "1"), ("P154", "1", "2"), ("P157", "2", "3"), ("P165", "2", "7"), ("P167", "1", "4")]),
             ("K1D", &[("P157", "1", "4")]),
             ("Kc", &[("K322", "1", "4"), ("K321", "2", neunggok)]),
             ("KcS", &[("K321", "2", neunggok)]),
-            ("Ki", &[("S11", "2", "3")]),
+            ("Ki", &[("S11", "2", "3"), ("S12", "4", "5")]),
             ("Ke", &[("A01", "2", "2"), ("A03", "1", "2"), ("A072", "1", "2")]),
         ] {
             let (plan, tracks) = departure(&db, key, 0, 1., None, None);
@@ -1895,6 +1931,44 @@ mod tests {
                     let stop = tracks[key][side].stops.iter().find(|s| plan.line.stops[s.i].code == code).unwrap();
                     assert_eq!(stop.platform.as_deref(), Some(number), "{key} {code} {side}");
                 }
+            }
+        }
+    }
+
+    /// The Gyeongin expresses have platforms 1 and 2 at Daebang and Singil, the locals 3 and 4.
+    #[test]
+    fn gyeongin_expresses_have_their_own_numbers() {
+        use crate::scene::concourse::platform_pair;
+        use crate::seoul::city::read;
+        use crate::seoul::service::{departures, local, read_runs, runs_file};
+        let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let line = net.iter().find(|l| l.code == "K1").unwrap();
+        let stop = |name: &str| line.stops.iter().position(|s| s.name == name).unwrap();
+        let runs = read_runs(&read(&format!("data/{}", runs_file("K1", 0.))).unwrap(), "K1").unwrap();
+        for (from, to, dir, own) in [("동인천", "용산", -1., 2), ("용산", "동인천", 1., 1)] {
+            let (from, to) = (stop(from), stop(to) as f64);
+            let all = departures(&runs, "K1", from, dir, 0.);
+            let booking = all.iter().find(|b| !local(&b.run) && b.run.calls.last().unwrap().station == to).unwrap();
+            let (plan, tracks) = departure(&db, "K1", from, dir, Some(booking), None);
+            let c = crate::course::Course::new(&plan.line, plan.dir, &tracks);
+            for code in ["137", "138"] {
+                let Some(st) = c.stations.iter().find(|st| st.stop.code == code) else { continue };
+                assert_eq!(platform_pair(&c, st), [Some(3 - own), Some(own)], "{code} {dir}");
+            }
+            assert!(c.stations.iter().any(|st| st.stop.code == "137"), "{dir}: no Daebang");
+        }
+    }
+
+    #[test]
+    fn line_two_numbers_seongsu_and_sindorim_from_the_inner_loop() {
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        let numbers = if crate::material::WEB_LOOK { ["2", "1"] } else { ["1", "2"] };
+        for (side, dir) in [1., -1.].into_iter().enumerate() {
+            let (plan, tracks) = departure(&db, "K2", 0, dir, None, None);
+            for code in ["211", "234"] {
+                let stop = tracks["K2"][side].stops.iter().find(|s| plan.line.stops[s.i].code == code).unwrap();
+                assert_eq!(stop.platform.as_deref(), Some(numbers[side]), "{code} {dir}");
             }
         }
     }

@@ -49,6 +49,10 @@ pub fn changeover_sections(course: &Course) -> Vec<Section> {
     if course.stations.is_empty() || !fourth && !matches!(code, "K1" | "K1S" | "K1D") {
         return sections;
     }
+    // 서울 급행은 지상의 서울역에서 떠나 교류뿐인 경부선만 달린다.
+    if super::map::l1::seoul_bay(course).is_some() {
+        return sections;
+    }
     let forward = course.dir == 1.;
     // Both names are kept, so a section needs no text of its own.
     let gap = |a: &str, b: &str, names: [&'static str; 2], power: Power| {

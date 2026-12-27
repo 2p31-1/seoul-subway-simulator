@@ -2,7 +2,7 @@
 //! 슬래브의 옆면이 드러난 도랑이 된다. 병점 남쪽의 운전실 영상(ABSAeSrvsG8 2370~2382초)에서는 나란한
 //! 네 선로가 턱도 도랑도 없는 한 노반 위에 있다. 경춘선 청평과 대성리의 영상(xd6NO3G6Lh8 1365~1389초,
 //! 1554~1566초)에서는 분기기의 목이 모두 자갈이고, 부본선이 멀어지면 본선 쪽의 좁은 콘크리트 홈통 너머가
-//! 마른 흙과 성긴 풀이다. 다른 역에도 그렇다고 본 것과 치수는 추정이다.
+//! 마른 흙과 성긴 풀이다. 두 노선의 다른 역에도 그렇다고 본 것과 치수는 추정이다.
 use super::geometry::{Batch, P, Sweep, random};
 use super::mapped_roads::mapped_axes;
 use super::platform_bed::{TOP, UNDER, across, lay, roads};
@@ -31,6 +31,10 @@ const STEP: f64 = 4.;
 /// 4호선의 틈에는 풀이 있다(w82nya1_t0c 0초).
 fn shares(c: &Course) -> bool {
     ["K1", "Kc", "Kd", "Kf", "Kh", "Ki"].iter().any(|k| c.line.code.starts_with(k))
+}
+/// 틈의 가운데가 흙인 노선. 경춘선의 영상에서 보았고 경의중앙선은 추정이다. 다른 노선은 자갈만 깐다.
+fn earthen(c: &Course) -> bool {
+    ["Kc", "Kf"].iter().any(|k| c.line.code.starts_with(k))
 }
 /// 자갈을 깔 이웃한 두 선로(`roads`의 번호). `near`는 그 둘레의 다른 노선이다.
 fn pairs(c: &Course, a: f64, z: f64, near: &[Neighbour]) -> Vec<[usize; 2]> {
@@ -70,7 +74,7 @@ pub fn loop_bed(b: &Batch, a: f64, z: f64, deck: bool) {
     for [a, z] in pieces(a, z) {
         for pair in pairs(c, a, z, &near) {
             lay(b, a, z, &[], pair, [UNDER, TOP]);
-            if !deck {
+            if !deck && earthen(c) {
                 soil(b, a, z, pair, &near);
             }
         }

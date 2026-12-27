@@ -1,11 +1,13 @@
 //! `src/scene/guideway.ts`.
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep};
+use super::stations::everline::twin_hole;
 use super::stations::everline_yard::{crossovers, depot_triangle, walkway_runs};
 use super::stations::maglev_switch::clear_of_switch;
 use super::turnout::{Axis, rail_centre};
 use super::way::gap_at;
 use crate::js;
 use crate::material::Mat;
+use crate::seoul::map::balgok_cross;
 
 /// `for (let d = Math.ceil(a / step) * step; d < z; d += step)`.
 pub(super) fn marks(a: f64, z: f64, step: f64) -> impl Iterator<Item = f64> {
@@ -15,8 +17,13 @@ pub(super) fn marks(a: f64, z: f64, step: f64) -> impl Iterator<Item = f64> {
 // Rubber-tyred U Line and K-AGT. Dimensions approximate the two cab
 // recordings. Both guide faces coincide with the horizontal tyre envelope.
 pub fn tyre_guide(b: &Batch, a: f64, z: f64, axis: Axis) {
+    tyre_track(b, a, z, axis, &[-1., 1.], 0.);
+}
+/// 빔이 있는 쪽은 `beams`에만 적는다. `sunk`는 겹쳐 놓이는 건넘선을 그만큼 낮춘 것이다.
+fn tyre_track(b: &Batch, a: f64, z: f64, axis: Axis, beams: &[f64], sunk: f64) {
     let val = b.course.line.train.code == "Kj";
     let strip = |material: Mat, profile: &[ProfilePoint], color: u32| {
+        let profile: Vec<ProfilePoint> = profile.iter().map(|&p| [p[0], p[1] - sunk, p[2]]).collect();
         b.sweep_with(material, a, z, &profile, color, 1.8, 1.25, Sweep { shift: Some(axis), banked: true, ..Sweep::default() })
     };
     strip(Mat::BED, &[P(-1.47, -0.49), P(-1.47, -0.283), P(1.47, -0.283), P(1.47, -0.49)], 0x585756);
@@ -42,7 +49,22 @@ pub fn tyre_guide(b: &Batch, a: f64, z: f64, axis: Axis) {
             &[P3(x - 0.165, 0.002, 0.85), P3(x - 0.109, 0.002, 0.55), P3(x + 0.08, 0.002, 0.59), P3(x + 0.165, 0.002, 0.92)],
             if val { 0xafaca0 } else { 0x898783 },
         );
+        if val {
+            strip(Mat::BASE, &[P(0.42 * s, -0.21), P(0.42 * s, -0.099), P(0.5 * s, -0.099), P(0.5 * s, -0.21)], 0x847f72);
+            strip(Mat::STEEL, &[P(0.4 * s, -0.1), P(0.4 * s, -0.068), P(0.53 * s, -0.068), P(0.53 * s, -0.1)], 0xababab);
+        }
+        let beam = beams.contains(&s);
         let (q, r) = (1.22 * s, 1.36 * s);
+        for d in marks(a, z, 1.5) {
+            let roll = b.frame(d).roll * b.course.layout_sign(d);
+            if beam {
+                b.box_r(Mat::BASE, d, axis(d) + r, -0.004 + r * roll, 0.103, 0.596, 0.128, 0x5b5854, 0., 0., roll);
+            }
+            b.box_r(Mat::STEEL, d, axis(d) + x, -0.22 - sunk + x * roll, 0.832, 0.108, 0.159, 0x716d63, 0., 0., roll);
+        }
+        if !beam {
+            continue;
+        }
         strip(
             Mat::STEEL,
             &[
@@ -64,14 +86,43 @@ pub fn tyre_guide(b: &Batch, a: f64, z: f64, axis: Axis) {
         strip(Mat::CHROME, &[P(q - s * 0.002, 0.18), P(q - s * 0.002, 0.28)], 0xb7b6ae);
         strip(Mat::RUBBER, &[P(q, -0.017), P(q, 0.072), P(r, 0.072), P(r, -0.017)], 0x413935);
         strip(Mat::STEEL, &[P(q - 0.003 * s, 0.033), P(q - 0.003 * s, 0.066)], 0xa3a19e);
-        if val {
-            strip(Mat::BASE, &[P(0.42 * s, -0.21), P(0.42 * s, -0.099), P(0.5 * s, -0.099), P(0.5 * s, -0.21)], 0x847f72);
-            strip(Mat::STEEL, &[P(0.4 * s, -0.1), P(0.4 * s, -0.068), P(0.53 * s, -0.068), P(0.53 * s, -0.1)], 0xababab);
+    }
+}
+/// 건넘선을 지나는 열차의 옆 바퀴가 닿는 빔인가. 빔은 선로에서 1.22~1.36 m 옆에 있고, 안내 바퀴의 바깥 면도 1.22 m다.
+/// `off`는 빔이 딸린 곧은 선로에서 안쪽으로 잰 건넘선의 거리다.
+fn beam_in_the_way(off: f64) -> bool {
+    /// 빔의 바깥 면과 바퀴의 바깥 면을 더한 폭에 여유 2 cm.
+    const CLEAR: f64 = 1.36 + 1.22 + 0.02;
+    off > 0.01 && off < CLEAR
+}
+/// 의정부 경전철의 곧은 선로 하나. 발곡의 건넘선 옆에서는 안쪽 빔을 끊고, 하행이 그 건넘선도 놓는다(#26457).
+/// 건넘선에는 바퀴가 밟는 두 판과 가운데의 급전 궤도만 있고 제 빔은 없다. 끊는 자리는 폭에서 구한 추정이다.
+pub fn crossed_guide(b: &Batch, a: f64, z: f64, second: bool, axis: Axis) {
+    const STEP: f64 = 0.5;
+    let c = &*b.course;
+    let cross = |d: f64| balgok_cross(c, d);
+    let marked: Vec<f64> = std::iter::once(a).chain(marks(a + 0.01, z - 0.01, STEP)).chain([z]).collect();
+    if !marked.windows(2).any(|w| cross((w[0] + w[1]) / 2.).is_some()) {
+        return tyre_guide(b, a, z, axis);
+    }
+    let inward = if second { -js::sign(gap_at(c, a)) } else { js::sign(gap_at(c, a)) };
+    let open = |d: f64| cross(d).is_some_and(|x| beam_in_the_way((x - axis(d)) * inward));
+    let mut runs: Vec<(f64, f64, bool, bool)> = vec![];
+    for w in marked.windows(2) {
+        let mid = (w[0] + w[1]) / 2.;
+        let here = (open(mid), !second && cross(mid).is_some());
+        match runs.last_mut() {
+            Some(run) if (run.2, run.3) == here => run.1 = w[1],
+            _ => runs.push((w[0], w[1], here.0, here.1)),
         }
-        for d in marks(a, z, 1.5) {
-            let roll = b.frame(d).roll * b.course.layout_sign(d);
-            b.box_r(Mat::BASE, d, axis(d) + r, -0.004 + r * roll, 0.103, 0.596, 0.128, 0x5b5854, 0., 0., roll);
-            b.box_r(Mat::STEEL, d, axis(d) + x, -0.22 + x * roll, 0.832, 0.108, 0.159, 0x716d63, 0., 0., roll);
+    }
+    for (from, to, cut, crossing) in runs {
+        let both = [-inward, inward];
+        tyre_track(b, from, to, axis, if cut { &both[..1] } else { &both }, 0.);
+        if crossing {
+            // 토막의 끝은 건넘선의 끝을 `STEP`까지 지난다. 거기서는 가장 가까운 자리의 값이다.
+            let ends = |d: f64| (0..=30).flat_map(|k| [d - k as f64 * 0.02, d + k as f64 * 0.02]).find_map(cross).unwrap_or_else(|| axis(d));
+            tyre_track(b, from, to, &ends, &[], 0.004);
         }
     }
 }
@@ -163,12 +214,29 @@ pub fn guideway_deck(b: &Batch, a: f64, z: f64, axis: Axis, second: bool) {
         return;
     }
     let mid = |d: f64| gap_at(&b.course, d) / 2.;
+    // The stairs and the belts of the island there go down through the slab and the walkway.
+    let hole = twin_hole(&b.course, a, z);
+    let beside = |p: f64, q: f64| {
+        let parts = hole.map_or(vec![[p, q]], |([u, v], _)| vec![[p, js::min(q, u)], [js::max(p, v), q]]);
+        parts.into_iter().filter(|[p, q]| q - p > 0.01)
+    };
     // At Giheung the tracks part around the island. The slab fills the
     // space between them and the walkway follows its centre.
     if gap_at(&b.course, a) > 4.3 || gap_at(&b.course, z) > 4.3 {
         let fill = |d: f64| js::max(0.1, mid(d) - 1.7);
-        let o = Sweep { shift: Some(&mid), stretch: Some(&fill), ..Sweep::default() };
-        b.sweep_with(Mat::CEMENT, a, z, &[P(-1., -0.31), P(1., -0.31)], 0xc4cad2, 2.4, 2.5, o);
+        let lay = |p: f64, q: f64, shift: Axis, stretch: Axis| {
+            let o = Sweep { shift: Some(shift), stretch: Some(stretch), ..Sweep::default() };
+            b.sweep_with(Mat::CEMENT, p, q, &[P(-1., -0.31), P(1., -0.31)], 0xc4cad2, 2.4, 2.5, o);
+        };
+        for [p, q] in beside(a, z) {
+            lay(p, q, &mid, &fill);
+        }
+        if let Some(([u, v], half)) = hole {
+            let strip = |d: f64| js::max(0.05, (fill(d) - half) / 2.);
+            for s in [-1., 1.] {
+                lay(u, v, &|d| mid(d) + s * (half + strip(d)), &strip);
+            }
+        }
     }
     let walkway = [P3(-0.36, -0.31, 0.6), P(-0.36, 0.5), P(0.36, 0.5), P3(0.36, -0.31, 0.6)];
     // The coaches need more room on a bend, where the walkway gets narrower
@@ -180,7 +248,7 @@ pub fn guideway_deck(b: &Batch, a: f64, z: f64, axis: Axis, second: bool) {
     let half = |d: f64| js::min(0.36, js::max(0.1, mid(d) - c.line.train.width / 2. - 0.045 - sweep * bend(d)));
     let wide = |d: f64| half(d) / 0.36;
     let along = || Sweep { shift: Some(&mid), stretch: Some(&wide), ..Sweep::default() };
-    for [p, q] in walkway_runs(&b.course, a, z) {
+    for [p, q] in walkway_runs(&b.course, a, z).into_iter().flat_map(|[p, q]| beside(p, q)) {
         b.sweep_with(Mat::CEMENT, p, q, &walkway, 0xc6ccd0, 2., 2.5, along());
         for d in [p, q] {
             if d > a && d < z {

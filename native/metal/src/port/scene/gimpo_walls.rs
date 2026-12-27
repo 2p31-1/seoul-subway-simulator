@@ -20,6 +20,7 @@ use super::stations::{ceiling_props::exit_lamp, metro_kit::extinguisher, wall_ca
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::js;
 use crate::material::{Mat, mat};
+use crate::operators::{self, Operator};
 use std::sync::Arc;
 
 fn printed(w: &Way, name: &str, size: [f64; 2], glow: f64, draw: impl Fn(&Pen, f64, f64)) -> Mat {
@@ -399,7 +400,8 @@ fn turning(p: &Pen, w: f64, h: f64) {
         if i == 0 || i == 2 { p.move_to(x, y) } else { p.line_to(x, y) }
     }
     p.stroke();
-    let rows = [("9호선", "Line 9", "#a58b69"), ("공항철도", "Airport Railroad", "#287cb9"), ("김포골드라인", "Gimpo Goldline", "#9a7147"), ("서해선", "Seohae Line", "#739947")];
+    let named = |who, color| (operators::ko(who), operators::en(who), color);
+    let rows = [named(Operator::Nine, "#a58b69"), named(Operator::Airport, "#287cb9"), named(Operator::Gimpo, "#9a7147"), ("서해선", "Seohae Line", "#739947")];
     let tall = (h - 150.) / 4.;
     for (i, (ko, en, color)) in rows.into_iter().enumerate() {
         let y = 150. + i as f64 * tall;
@@ -493,7 +495,7 @@ fn pier(p: &Pen, w: f64, h: f64) {
         p.restore();
     };
     arrow(378., 92., 0., "#ffffff");
-    let rows = [("공항", "#1b8fd6", "서울역 · 인천국제공항"), ("9", "#a5814f", "개화 · 중앙보훈병원"), ("골드", "#a07a52", "사우 · 양촌"), ("서해", "#5f9f45", "일산 · 원시")];
+    let rows = [("공항", "#1b8fd6", "서울역 · 인천국제공항"), ("9", "#a5814f", "개화 · 중앙보훈병원"), (operators::badge(Operator::Gimpo), "#a07a52", "사우 · 양촌"), ("서해", "#5f9f45", "일산 · 원시")];
     for (i, (line, color, ends)) in rows.into_iter().enumerate() {
         let y = 222. + i as f64 * 112.;
         words(p, ends, [30., y], 34., 290., Align::Left, "#ffffff");

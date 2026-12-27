@@ -189,8 +189,11 @@ impl Passages {
                     let (x, y, z) = ahead(0.7);
                     who.footing(around, x, y, z, 0.7, None).is_none()
                 } else {
+                    // Past the gates at the end of the island of Terminal 1 the floor goes on
+                    // under the dome, with no wall to press against.
+                    let gates = c.line.code == "Kp" && st.stop.code == "101" && on > run - 0.3;
                     // A slit behind the last step is no end.
-                    on <= run + 0.5 && [0.4, 0.7].map(ahead).into_iter().all(|(x, y, z)| who.brink(around, x, y, z))
+                    gates || on <= run + 0.5 && [0.4, 0.7].map(ahead).into_iter().all(|(x, y, z)| who.brink(around, x, y, z))
                 };
                 // Time to look around the hall before its wall lets one out.
                 if !shut && stuck < if on > run - 1. { 0.8 } else { 0.25 } {

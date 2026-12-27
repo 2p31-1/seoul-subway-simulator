@@ -1,6 +1,7 @@
 //! 지상역의 승강장 구간에서 나란한 두 선로 사이의 자갈. 역 밖에서는 노반의 슬래브(±2.52 m)가 이
 //! 틈을 닫지만, 역 안에서는 선로마다 ±1.93 m의 자갈만 깔려 사이가 땅까지 뚫려 보인다.
 use super::ballast::ballast;
+use super::incheon2_track::slab_line;
 use super::geometry::*;
 use super::stations::mainline_islands::beside_low_island;
 use super::stations::neighbour::{Neighbour, neighbour_roads};
@@ -8,13 +9,14 @@ use super::way::{gap_at, side_roads};
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
+use crate::material::WEB_LOOK;
 
 /// 이보다 멀면 사이에 승강장이 있을 수 있다(양쪽 한계 1.6 m와 섬식 승강장의 너비).
 const WIDEST: f64 = 6.;
 /// 양평과 용문의 낮은 섬이 놓인 틈. 섬은 이 자갈 위에 서고, 섬이 끝난 곳에서는 자갈이 보인다.
 const LOW_ISLAND: f64 = 13.;
-/// 낮은 섬의 끝에서 전철 승강장의 끝까지보다 길다.
-const BEYOND: f64 = 250.;
+/// 낮은 섬의 끝에서 전철 승강장의 끝까지보다 길다(양평 약 140 m).
+const BEYOND: f64 = 160.;
 /// 선로의 자갈 비탈 밑으로 들어가는 자리와, 슬래브(-0.35 m)와 역의 어두운 콘크리트 바닥(-0.41 m)을 덮는
 /// 높이. 역 밖(`loop_bed`)과 같아야 승강장 끝에 턱이 지지 않는다.
 pub(super) const UNDER: f64 = 1.64;
@@ -89,6 +91,13 @@ pub(super) fn lay(b: &Batch, a: f64, z: f64, others: &[Neighbour], [i, j]: [usiz
     let form = Sweep { shift: Some(&centre), stretch: Some(&stretch), height: Some(&rise), ..Sweep::default() };
     b.sweep_with(ballast(&b.kit), a, z, &[P(-own, top), P(own, top)], 0xb9b2a4, 1.48, 2., form);
 }
+/// 지상역의 선로가 자갈 위에 놓이는가. 공항철도는 영종 사진 6800·6802·6710, 안산선은 신길온천
+/// 사진 3007에서 보았고 같은 노선의 다른 역은 추정이다. 콘크리트 슬래브에 레일을 붙인 노선은 아니다.
+pub fn gravelled(c: &Course, code: &str) -> bool {
+    let rail = ["K1", "Kc", "Kd", "Ke", "Kf", "Kh"].iter().any(|k| c.line.code.starts_with(k));
+    let ansan = c.line.code == "K4" && ("443"..="456").contains(&code);
+    !WEB_LOOK && (rail || ansan) && !slab_line(c)
+}
 
 #[cfg(test)]
 mod tests {
@@ -102,7 +111,7 @@ mod tests {
         for c in db.trunk("Kc") {
             for name in ["양평", "용문"] {
                 let st = c.stations.iter().find(|s| s.stop.name == name).unwrap();
-                for u in [-90., 0., 90.] {
+                for u in [-95., 0., 95.] {
                     let d = st.d + u;
                     let list = roads(&c, &[], d);
                     let wide = open_pairs(&c, d - 4., d + 4., &[]).into_iter().filter(|[i, j]| list[*j][0] - list[*i][0] > WIDEST).count();

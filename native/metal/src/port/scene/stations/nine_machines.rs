@@ -10,6 +10,7 @@ use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, HALF, WHITE, tint};
 use crate::scene::nine_signs::SignKey;
+use crate::scene::nine_station::STONE;
 use crate::scene::stations::goldline::purifier;
 use crate::scene::stations::wall_calls::{mirror, notice, telephone, zone_post};
 
@@ -158,11 +159,15 @@ fn sides(b: &Batch, [q, x]: [f64; 2], [deep, w]: [f64; 2], s: f64, f: f64, dark:
         if dark {
             continue;
         }
-        let rows = 14;
-        for i in 0..rows {
-            let t = f64::from(i) / f64::from(rows);
-            let wide = 0.1 + 0.075 * js::sin(t * 5.2 + 0.4);
-            on(-deep / 2. + wide / 2., 0.09 + (t + 0.5 / f64::from(rows)) * 1.76, wide, 1.76 / f64::from(rows) + 0.002, 0xb3262b);
+        // The wave is smooth: short strips whose ends meet.
+        let at = |t: f64, y: f64| b.coord(q + o * (w / 2. + 0.0065), x + s * (t - deep / 2.), f + 0.09 + y * 1.76);
+        let edge = |y: f64| 0.1 + 0.075 * js::sin(y * 5.2 + 0.4);
+        for i in 0..24 {
+            let [y, v] = [i, i + 1].map(|i| f64::from(i) / 24.);
+            let strip = [at(0., y), at(edge(y), y), at(edge(v), v), at(0., v)];
+            let [k, l, m, n] = strip;
+            b.quad(Mat::PAINT, k, l, m, n, 0xb3262b, 1.);
+            b.quad(Mat::PAINT, n, m, l, k, 0xb3262b, 1.);
         }
         on(deep / 2. - 0.045, 1.835, 0.09, 0.09, 0xb73a34);
     }
@@ -170,14 +175,15 @@ fn sides(b: &Batch, [q, x]: [f64; 2], [deep, w]: [f64; 2], s: f64, f: f64, dark:
 /// The rear of one that stands free: seams, the grille of the cooler, a plate
 /// and the cable. No photograph shows it, so this is an estimate.
 fn back(b: &Batch, q: f64, x: f64, w: f64, s: f64, f: f64) {
-    let on = |o: f64, y: f64, l: f64, h: f64, color: u32| b.box_(Mat::PAINT, q + o, x - s * 0.004, f + y, 0.008, h, l, color);
-    on(0., 0.95, w - 0.02, 1.84, 0x8b9092);
-    on(0., 0.36, w - 0.16, 0.52, 0x17191b);
+    // The grille and the seams stand proud of the plate, or they flicker in it.
+    let on = |o: f64, y: f64, l: f64, h: f64, color: u32, out: f64| b.box_(Mat::PAINT, q + o, x - s * (0.004 + out), f + y, 0.008, h, l, color);
+    on(0., 0.95, w - 0.02, 1.84, 0x8b9092, 0.);
+    on(0., 0.36, w - 0.16, 0.52, 0x17191b, 0.005);
     for k in js::range(0., 12.) {
-        b.box_(Mat::STEEL, q, x - s * 0.012, f + 0.13 + k * 0.042, 0.01, 0.012, w - 0.18, 0x4b5053);
+        b.box_(Mat::STEEL, q, x - s * 0.018, f + 0.13 + k * 0.042, 0.012, 0.012, w - 0.18, 0x4b5053);
     }
-    on(0., 0.7, w - 0.04, 0.012, 0x5e6365);
-    on(0., 1.5, w - 0.04, 0.012, 0x5e6365);
+    on(0., 0.7, w - 0.04, 0.012, 0x5e6365, 0.004);
+    on(0., 1.5, w - 0.04, 0.012, 0x5e6365, 0.004);
     b.box_(Mat::PAINT, q + w * 0.28, x - s * 0.01, f + 1.12, 0.006, 0.12, 0.2, 0xe4e5e1);
     b.box_(Mat::RUBBER, q - w * 0.36, x - s * 0.02, f + 0.05, 0.025, 0.1, 0.03, 0x111213);
 }
@@ -270,7 +276,7 @@ pub fn safety_zone(b: &Batch, code: f64, d: f64, wall: f64, s: f64, f: f64) {
 pub fn lift_block(b: &Batch, d: f64, x: f64, f: f64, h: f64, r: f64, post: Color, base: u32, name: &dyn Fn(bool) -> SignKey) {
     let half = 2.1;
     let dark = 0x3d4046;
-    b.box_(Mat::PAINT, d, x, f + 0.006, 2. * r + 0.88, 0.012, 2. * half, 0x5c5d5b);
+    b.box_(Mat::PAINT, d, x, f + STONE - 0.006, 2. * r + 0.88, 0.012, 2. * half, 0x5c5d5b);
     let layer = |key: Mat, y: f64, tall: f64, out: f64, c: Color| {
         b.box_(key, d, x, f + y, 2. * (r + out), tall, 2. * half, c);
         for e in [-half, half] {
@@ -278,7 +284,7 @@ pub fn lift_block(b: &Batch, d: f64, x: f64, f: f64, h: f64, r: f64, post: Color
         }
     };
     for e in [-half, half] {
-        b.pole(Mat::PAINT, d + e, x, f + 0.006, r + 0.44, 0.012, 0x5c5d5b);
+        b.pole(Mat::PAINT, d + e, x, f + STONE - 0.006, r + 0.44, 0.012, 0x5c5d5b);
     }
     layer(Mat::PAINT, h / 2., h, 0., post);
     for y in [0.14, 0.91, 1.68, 2.45, 3.22].into_iter().filter(|&y| y < h - 0.05) {

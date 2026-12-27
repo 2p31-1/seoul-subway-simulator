@@ -14,12 +14,15 @@
 # TESTFLIGHT_GROUP
 #                 internal group which gets the uploaded build once it is
 #                 processed (needs the API key). Without it nothing is assigned.
+# TESTFLIGHT_PUBLIC=1
+#                 lets external testers have the build too. Nothing is assigned
+#                 or sent to review; that is done by hand.
 # TESTFLIGHT_NOTES
 #                 "What to Test" text for that build
 set -euo pipefail
 action="${1:-archive}"
 case "$action" in archive | export | upload) ;; *)
-    sed -n '2,19s/^# \{0,1\}//p' "$0"
+    sed -n '2,22s/^# \{0,1\}//p' "$0"
     exit 2
     ;;
 esac
@@ -75,11 +78,15 @@ fi
 echo "Archive: $archive"
 
 # Config/TestFlightInternal.plist uploads; the export copy only differs in
-# its destination. Both keep the build internal-testing only.
+# its destination. Both keep the build internal-testing only unless
+# TESTFLIGHT_PUBLIC=1 asks for one that external groups may use.
 export_archive() {
     local options="$out/ExportOptions-$1.plist"
     cp Config/TestFlightInternal.plist "$options"
     plutil -replace destination -string "$1" "$options"
+    if [[ "${TESTFLIGHT_PUBLIC:-}" == 1 ]]; then
+        plutil -replace testFlightInternalTestingOnly -bool NO "$options"
+    fi
     plutil -insert teamID -string "$TEAM_ID" "$options"
     xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$options" \
         -exportPath "$out/$1" -allowProvisioningUpdates ${auth[@]+"${auth[@]}"}

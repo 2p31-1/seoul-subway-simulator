@@ -4,12 +4,13 @@
 //! 벽 너머로 내려가 승강장 가운데에서는 벽 위로 레일이 보이지 않고, 삼송 쪽에서는 두 본선이 저마다의
 //! 고가에 있다가 낮은 벽 하나를 지나 한 상판으로 모인다. 자리는 OSM(635106247, 635106264, 635106243)이다.
 //! 비탈, 상판의 두께, 기둥의 간격과 본선 밑의 벽은 추정이다.
+use super::ballast::shoulder_stone;
 use super::geometry::{Batch, P, Sweep};
 use super::rail_ground::rail_street;
 use super::subway_entrances::at_entrance;
 use super::turnout::Axis;
 use super::verge::verge_land;
-use super::way::{gap_at, interval, rails};
+use super::way::{gap_at, interval, outer_axis, rails};
 use crate::course::Course;
 use crate::js;
 use crate::material::Mat;
@@ -90,12 +91,33 @@ pub fn leads_down(b: &Batch, a: f64, z: f64) {
             b.raised((i, lift), || way(b, i, lead, u, v));
         }
     }
+    throat(b, a, z);
     if let Some([meet, _]) = decks_meet(c).filter(|[meet, _]| (a..z).contains(meet)) {
         let gap = gap_at(c, meet);
         let wide = gap - 2. * (DECK - 0.25);
         b.box_(Mat::CEMENT, meet + 0.14, gap / 2., -0.2, wide, 2.6, 0.24, 0x9d978a);
         b.box_(Mat::CEMENT, meet + 0.14, gap / 2., 1.13, wide, 0.08, 0.32, 0xb1ab9e);
     }
+}
+/// 승강장 끝 너머에서 두 본선과 기지선 사이를 난간까지 채운 자갈(영상 120초). 상판의 윗면(-0.35)을 덮고
+/// 노반의 가장자리보다는 낮다. 두 본선이 다시 모일 때까지 간다.
+fn throat(b: &Batch, a: f64, z: f64) {
+    const LONGEST: f64 = 400.;
+    let c = &*b.course;
+    let Some(from) = leads(c).first().map(|lead| lead.span()[1]) else { return };
+    let to = js::through(from, from + LONGEST, 2.).find(|d| gap_at(c, *d) < 5.).unwrap_or(from + LONGEST);
+    let (a, z) = (js::max(a, from), js::min(z, to));
+    if z - a < 0.01 {
+        return;
+    }
+    let edges = |d: f64| [outer_axis(c, d, -1.), outer_axis(c, d, 1.)];
+    let centre = |d: f64| edges(d).iter().sum::<f64>() / 2.;
+    let half = |d: f64| (edges(d)[1] - edges(d)[0]) / 2. + 2.38;
+    // 무늬는 늘이기 전의 너비로 깔리므로 가운데의 실제 너비를 쓴다.
+    let own = half((a + z) / 2.);
+    let (stone, tone) = shoulder_stone(&b.kit, 0);
+    let form = Sweep { shift: Some(&centre), stretch: Some(&|d| half(d) / own), ..Sweep::default() };
+    b.sweep_with(stone, a, z, &[P(-own, -0.33), P(own, -0.33)], tone, 1.8, 2., form);
 }
 /// 여기서 `y`는 기지선의 레일에서 잰 높이다.
 fn way(b: &Batch, i: usize, lead: &Lead, a: f64, z: f64) {

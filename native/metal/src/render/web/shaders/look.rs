@@ -19,6 +19,38 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
     // 실제 등은 1 m가 넘는 관이다. 점으로 계산하면 바로 앞의 안전문 머리와 기둥이 하얗게 탄다.
     // 약 1.9 m 안쪽에서는 더 밝아지지 않게 한다.
     at(chunks, "lights_pars_begin", "max( pow( lightDistance, decayExponent ), 0.01 )", "max( pow( lightDistance, decayExponent ), 3.2 )");
+    // 같은 까닭으로 반사도 점이 아니라 관만큼 퍼진다. 그러지 않으면 대합실의 판벽에 등과 닮지 않은
+    // 둥근 얼룩이 뜬다. 반지름 0.7 m의 빛으로 보고 거칠기를 거리에 따라 늘린다(어림). 등의 모양이
+    // 비치는 것은 `gloss.rs`가 맡는다.
+    at(
+        chunks,
+        "lights_fragment_begin",
+        "\t\tRE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+\t}
+\t#pragma unroll_loop_end
+#endif
+#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )",
+        "\t\t#ifdef STANDARD
+\t\tmaterial.roughness = sqrt( min( 1.0, lampRough * lampRough + 0.35 / max( length( pointLight.position - geometryPosition ), 0.35 ) ) );
+\t\t#endif
+\t\tRE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+\t}
+\t#pragma unroll_loop_end
+\t#ifdef STANDARD
+\tmaterial.roughness = lampRough;
+\t#endif
+#endif
+#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )",
+    );
+    at(
+        chunks,
+        "lights_fragment_begin",
+        "\tPointLight pointLight;",
+        "\tPointLight pointLight;
+\t#ifdef STANDARD
+\tfloat lampRough = material.roughness;
+\t#endif",
+    );
     // 그림자 지도의 가장자리에서 그림자가 칼로 자른 듯 끊기지 않게 한다.
     at(
         chunks,

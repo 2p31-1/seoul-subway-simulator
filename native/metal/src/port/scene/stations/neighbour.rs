@@ -426,6 +426,12 @@ fn merging_roads(c: &Course, d: f64) -> Vec<f64> {
 const BRUSH: f64 = 1.98;
 /// Roads farther up or down than this hang from supports of their own.
 const LEVEL: f64 = 1.5;
+/// Axes of the player's pair and of all the roads beside it on about its level.
+pub fn level_roads(c: &Course, d: f64) -> Vec<f64> {
+    let others = neighbour_roads(c, d - 0.1, d + 0.1);
+    let others = others.iter().filter(|r| js::abs(r.rise(c, d)) < LEVEL).map(|r| r.axis(c, d));
+    [0., gap_at(c, d)].into_iter().chain(others).chain(joins_beside(c, d)).chain(merging_roads(c, d)).collect()
+}
 /// The place of the outer mast of a portal over `rails` that would stand at `x`, on the side
 /// `side`, without reaching over a road that climbs or falls away: behind the last road on the
 /// level, or halfway to the one that leaves it. None where the mast would stand in the way of
@@ -534,6 +540,29 @@ pub fn bush_beside(c: &Course, d: f64, x: f64, width: f64) -> Option<f64> {
 pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
     open_parts(c, [0., c.length], a, z, x)
 }
+/// The same for the side tracks of the map alone. Those are there on every line.
+fn off_sidings(c: &Course, within: [f64; 2], a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
+    let n = js::max(1., js::ceil((z - a) / 2.));
+    let at = |i: f64| a + (z - a) * i / n;
+    let free: Vec<bool> = js::through(0., n, 1.).map(|i| !on_siding(c, at(i), x(at(i)))).collect();
+    if free.iter().all(|f| *f) {
+        return vec![(a, z)];
+    }
+    let mut out: Vec<(f64, f64)> = vec![];
+    for (i, _) in free.windows(2).enumerate().filter(|(_, ends)| ends[0] && ends[1]) {
+        let (u, v) = (at(i as f64), at(i as f64 + 1.));
+        match out.last_mut() {
+            Some(last) if u - last.1 < 0.01 => last.1 = v,
+            _ => out.push((u, v)),
+        }
+    }
+    without_stubs(c, within, [a, z], out, &x)
+}
+/// The parts of a wall of the tables. The tracks of other lines pass through it on the shared
+/// map only, and the side tracks everywhere.
+pub fn wall_parts(c: &Course, within: [f64; 2], a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
+    if c.line.shared { open_parts(c, within, a, z, x) } else { off_sidings(c, within, a, z, x) }
+}
 /// The same for a wall that begins and ends at `within`.
 pub fn open_parts(c: &Course, within: [f64; 2], a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
     let mut roads = neighbour_roads(c, a, z);
@@ -542,7 +571,7 @@ pub fn open_parts(c: &Course, within: [f64; 2], a: f64, z: f64, x: impl Fn(f64) 
     roads.retain(|r| js::abs(r.rise(c, mid)) < 4.);
     let mains = open_roads(c, mid).is_some();
     if roads.is_empty() && !mains && !c.line.shared {
-        return vec![(a, z)];
+        return off_sidings(c, within, a, z, x);
     }
     // Line 1 runs beside its own express pair and mains.
     let on_mains = |d: f64| {

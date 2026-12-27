@@ -22,8 +22,52 @@ struct Map {
     /// The point where a road enters its tunnel.
     mouths: HashMap<String, usize>,
 }
-static MAP: LazyLock<Map> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../data/rail-map.json")).expect("rail-map.json"));
+static MAP: LazyLock<Map> = LazyLock::new(|| {
+    let mut map: Map = serde_json::from_str(include_str!("../data/rail-map.json")).expect("rail-map.json");
+    for (name, on) in CARRIED {
+        for on in on {
+            let road = laid_on(&map.roads[name], &map.roads[*on]);
+            map.roads.insert(name.into(), road);
+        }
+    }
+    map
+});
+/// 광명셔틀이 금천구청 남쪽에서 건넘선 사이에 그대로 달리는 1호선과 경부 본선의 선로. 하행이 완행 선로를 떠나는
+/// 자리는 map/mod.rs의 줄이 맞춘다.
+const CARRIED: [(&str, &[&str]); 2] =
+    [("gwangmyeong-down", &["gyeongbu-main-down"]), ("gwangmyeong-up", &["gyeongbu-local-up", "gyeongbu-main-up"])];
+/// 자료의 셔틀 선로는 따로 다듬은 것이라, 갈라지기 앞에서 반대쪽으로 5 cm까지 불룩하다. 그만큼은 `on`에 붙이고, 붙인
+/// 자리와 건넘선이 꺾이지 않게 이웃 점과 한 번 고른다.
+fn laid_on(road: &[[f64; 3]], on: &[[f64; 3]]) -> Vec<[f64; 3]> {
+    const BULGE: [f64; 2] = [0.05, 0.1];
+    const NEAR: f64 = 1.;
+    // 더 남쪽에서 셔틀이 위아래로 엇갈려 지나는 선로는 뺀다.
+    const LEVEL: f64 = 1.;
+    // 선로에서 벗어난 거리와 그 방향.
+    let off = |p: &[f64; 3]| {
+        let feet = on.windows(2).filter_map(|w| {
+            let (u, v) = (w[1][0] - w[0][0], w[1][1] - w[0][1]);
+            let long = js::hypot(&[u, v]);
+            let (x, z) = (p[0] - w[0][0], p[1] - w[0][1]);
+            let t = (x * u + z * v) / (long * long);
+            let level = (w[0][2] - p[2]).abs() < LEVEL;
+            (level && (-0.01..=1.01).contains(&t)).then_some(((z * u - x * v) / long, [-v / long, u / long]))
+        });
+        feet.min_by(|a, b| a.0.abs().total_cmp(&b.0.abs()))
+    };
+    let at: Vec<_> = road.iter().map(off).collect();
+    let flat = |x: f64| x * crate::lines::smoothstep(BULGE[0], BULGE[1], x.abs());
+    let level = |i: usize| at[i].map(|(x, _)| flat(x));
+    let mut out = road.to_vec();
+    for i in 1..road.len() - 1 {
+        let Some((x, [nx, nz])) = at[i].filter(|(x, _)| x.abs() < NEAR) else { continue };
+        let (Some(a), Some(b), Some(z)) = (level(i - 1), level(i), level(i + 1)) else { continue };
+        let by = (a + 2. * b + z) / 4. - x;
+        out[i][0] += nx * by;
+        out[i][1] += nz * by;
+    }
+    out
+}
 
 /// x, z and rail level along a road, from north to south.
 pub fn road_points(name: &str) -> &'static [[f64; 3]] {

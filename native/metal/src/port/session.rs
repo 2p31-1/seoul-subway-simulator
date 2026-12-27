@@ -244,6 +244,9 @@ impl Railway {
             game.sim.start_at(sim.service_time());
         }
         game.take_over(sim, wait.max(0.), look);
+        // It is the same train, and still the same trip.
+        game.sim.distance_travelled = sim.distance_travelled;
+        game.sim.results = sim.results.clone();
         Some((to, game))
     }
     /// Other ways the trip may go from the station where it stands.

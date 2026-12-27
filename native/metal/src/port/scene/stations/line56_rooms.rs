@@ -12,6 +12,7 @@ use crate::course::Platform;
 use crate::geom::Color;
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
+use crate::operators::{self, Operator};
 use crate::scene::concourse::exit_numbers;
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::station_font;
@@ -102,7 +103,7 @@ impl Barrel {
     }
 }
 
-/// Where a column sheet leads: line, colour of its disc and both ends.
+/// Where a column sheet leads: line, empty for that to Gimpo, colour of its disc and both ends.
 struct Link(&'static str, &'static str, &'static str, &'static str);
 struct Sheet {
     route: &'static str,
@@ -127,7 +128,7 @@ const SHEETS: [Sheet; 7] = [
             Link("공항", "#2f86c0", "서울역 · 인천국제공항", "Seoul Station · Incheon Airport"),
             NINE,
             Link("서해", "#7fae3f", "일산 · 원시", "Ilsan · Wonsi"),
-            Link("골드", "#9a7a3c", "사우 · 양촌", "Sau · Yangchon"),
+            Link("", "#9a7a3c", "사우 · 양촌", "Sau · Yangchon"),
         ],
         exits: None,
     },
@@ -193,6 +194,7 @@ fn paint(p: &Pen, sheet: &Sheet) {
     let step = js::min(190., (TALL - foot - 390.) / sheet.links.len() as f64);
     for (i, &Link(name, color, ends, en)) in sheet.links.iter().enumerate() {
         let y = 440. + step * i as f64;
+        let name = if name.is_empty() { operators::badge(Operator::Gimpo) } else { name };
         p.set_fill_style(css(color));
         p.begin_path();
         p.arc(82., y, 48., 0., PI * 2.);

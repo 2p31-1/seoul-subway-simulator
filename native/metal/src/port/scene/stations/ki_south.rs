@@ -206,7 +206,7 @@ pub fn queue_marks(b: &Batch, id: &str, doors: &[f64], edge: f64, s: f64, f: f64
     });
     for &d in doors {
         for o in [-1.3, 1.3] {
-            b.face(key, d + o, edge + s * 1.18, f + 0.02, 0.86, 0.782, s * HALF, WHITE, -PI / 2.);
+            b.face(key, d + o, edge + s * 1.18, f + super::floor_print::SHEET, 0.86, 0.782, s * HALF, WHITE, -PI / 2.);
         }
     }
 }

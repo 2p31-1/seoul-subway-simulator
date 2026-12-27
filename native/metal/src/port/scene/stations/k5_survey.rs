@@ -168,7 +168,7 @@ pub fn gate_beam(p: &Pen, ends: [&str; 2], number: &str, line: &str) {
     }
 }
 
-/// Columns of the platform at Banghwa: dark brushed steel up to a polished
+/// Columns of the platform at Banghwa: brushed steel up to a polished
 /// neck, paler sheets above it, upright seams (808, 4549, 5657, 5666, 28399,
 /// 33584). The name sheets lie 5 mm off the shaft, so all this stays within.
 /// `beside` is false next to the stairs.
@@ -179,7 +179,7 @@ pub fn neck(b: &Batch, id: &str, i: f64, [d, x, f]: [f64; 3], radius: f64, top: 
         return;
     }
     let sheet = |key: Mat, from: f64, to: f64, color: u32| b.hoop(key, d, x, f + (from + to) / 2., radius + 0.002, to - from, color);
-    sheet(Mat::STEEL, 0.12, LOW, 0x74777a);
+    sheet(Mat::STEEL, 0.12, LOW, 0x9a9c9b);
     sheet(Mat::CHROME, LOW, HIGH, 0xe6e8e8);
     sheet(Mat::STEEL, HIGH, top - 0.1, 0xb9bbbb);
     for h in [LOW, HIGH] {

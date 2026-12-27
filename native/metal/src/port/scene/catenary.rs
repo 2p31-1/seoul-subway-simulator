@@ -2,6 +2,7 @@
 use super::props::{board_kr::banded_plate, mast_kr::Mast, placing::{blue_headed, mast_fittings, mast_plates, plate_side, warned}};
 use super::yard_joins::with_joins;
 use super::bridges::{cheongdam_roof_end, spans};
+use super::daebang::under_the_slab;
 use super::catenary_types::{SupportType, feeder_height, k_line, support_type, tube_portal};
 use super::geometry::Batch;
 use super::gyeongwon_yard::spur_beside;
@@ -13,7 +14,7 @@ use super::rigid_ocs::rigid_section;
 use super::stations::gyeongin::under_slab;
 use super::stations::gyeongin_halls::{SLAB, soffit_at};
 use super::stations::hoegi_house::below_hoegi;
-use super::stations::neighbour::{Neighbour, beam_end, beam_gaps, island_middle, mains_beside, mast_beside, neighbour_roads, road_beside};
+use super::stations::neighbour::{Neighbour, beam_end, beam_gaps, island_middle, level_roads, mains_beside, mast_beside, neighbour_roads, road_beside};
 use super::stations::road_boxes::box_support;
 use super::turnout::platform_reach;
 use super::way::gap_at;
@@ -172,9 +173,8 @@ struct Attachment {
 fn attachment(c: &Course, d: f64, axis: f64) -> Attachment {
     if c.track.sections.is_some() && shared_route(c, d, 0.) {
         let s = -c.dir;
-        // Jeongok–Yeoncheon cab views at 8810 and 8970 s show the upper
-        // suspension inboard and a second run outside the mast. Offsets estimated.
-        // https://www.youtube.com/watch?v=vVKWyFbRGKY&t=8970s
+        // The upper suspension inboard and a second run outside the mast.
+        // 추정, 확인하지 못함.
         return Attachment {
             offset: s * 1.53,
             height: 6.88,
@@ -399,6 +399,12 @@ pub fn aerial_down(b: &Batch, a: f64, z: f64, axis: Axis, meets: [Option<f64>; 2
             let under = |y: f64, room: f64| mix(y, js::min(y, js::max(p.y + room, low - 0.28 + room)), w);
             (p.top, p.height) = (under(p.top, 0.2), under(p.height, 0.28));
         }
+        // 대방의 지하도에서는 두 선 모두 천장 판 밑으로 지난다.
+        let rail = b.coord(d, axis(d), 0.);
+        if let Some([low, w]) = under_the_slab(&c, rail.x, rail.z).map(|[y, w]| [y - rail.y, w]).filter(|r| (5. ..8.).contains(&r[0])) {
+            let under = |y: f64, below: f64| mix(y, js::min(y, js::max(p.y + 0.28 - below, low - 0.1 - below)), w);
+            (p.top, p.height) = (under(p.top, 0.08), under(p.height, 0.));
+        }
         Point {
             p,
             shoe: b.coord(d, p.x, p.y + 0.013),
@@ -466,6 +472,22 @@ pub fn aerial_down(b: &Batch, a: f64, z: f64, axis: Axis, meets: [Option<f64>; 2
         from = to;
     }
     change_wires(b, a, z, axis);
+}
+/// 선로가 끝나는 `d`에서 전선들을 그 너머의 전주에 묶는다. 전주의 자리와 꼴은 추정이다.
+pub fn dead_end(b: &Batch, d: f64, dir: f64) {
+    let c = b.course.clone();
+    if !js::truthy(c.line.train.wire) {
+        return;
+    }
+    let p = overhead(&c, d - dir * 0.01, 0.);
+    let (post, foot, head) = (d + dir * 4.5, -0.6, p.top + 0.3);
+    b.place(&SHAPES.steel_pole, Mat::BASE, post, 0., (head + foot) / 2., 0.32, head - foot, 0.32, 0xb6bdbe);
+    for (x, y, hold, r, color) in [(p.x, p.y + 0.013, p.y, 0.013, COPPER), (p.x, p.top, p.top, 0.014, MESSENGER), (p.feed, p.height, head - 0.1, 0.017, 0x474740)] {
+        let at = |t: f64| b.coord(mix(d, post - dir * 0.16, t), mix(x, 0., t), mix(y, hold, t));
+        b.rod(Mat::BASE, at(0.), at(1.), r, color, r * 2.);
+        // 전주 앞의 애자.
+        b.rod(Mat::BASE, at(0.8), at(0.9), 0.05, 0x614632, 0.1);
+    }
 }
 /// 나란히 가는 칸의 다른 가닥, 두 가닥을 잇는 전선, 흐름방지의 비스듬한 줄.
 fn change_wires(b: &Batch, a: f64, z: f64, axis: Axis) {
@@ -1134,17 +1156,56 @@ pub fn support_beside(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right
     }
 }
 /// 그려진 측선을 밟지 않는 가장 가까운 전주 자리. 서울역과 남영 사이에서는 기초가 옆 측선의 레일을 끊고 섰다.
-/// `side`는 선로의 바깥쪽이다. 빈자리가 없으면 그대로 둔다.
-fn off_sidings(c: &Course, d: f64, rails: &[f64], x: f64, side: f64) -> f64 {
+/// `side`는 선로의 바깥쪽이고, `taken`은 다른 까닭으로 설 수 없는 자리다. 빈자리가 없으면 그대로 둔다.
+fn off_sidings(c: &Course, d: f64, rails: &[f64], x: f64, side: f64, taken: &dyn Fn(f64) -> bool) -> f64 {
     const STEP: f64 = 0.25;
     if !on_siding(c, d, x) {
         return x;
     }
     let free = |x: &f64| {
-        rails.iter().all(|r| js::abs(r - x) >= 2.3) && !on_siding(c, d, *x) && road_beside(c, d, *x).is_none() && mains_beside(c, d, *x).is_none()
+        rails.iter().all(|r| js::abs(r - x) >= 2.3) && !on_siding(c, d, *x) && !taken(*x) && road_beside(c, d, *x).is_none() && mains_beside(c, d, *x).is_none()
     };
     let between = |x: f64| rails.iter().any(|r| (r - x) * side > 0.);
     js::through(1., 40., 1.).flat_map(|k| [x - side * k * STEP, x + side * k * STEP]).filter(|x| !between(*x)).find(free).unwrap_or(x)
+}
+/// Where the outer mast at `x` of a portal over `rails` has to stand to be off the roads of the
+/// intercity trains, `express`: the nearest place that also leaves room beside all the other roads,
+/// `level`, and if there is one off the side tracks too. Between two roads it may stand closer to both.
+fn off_roads(express: &[f64], level: &[f64], rails: &[f64], x: f64, side: f64, siding: &dyn Fn(f64) -> bool) -> f64 {
+    const ROOM: f64 = 2.41;
+    /// Half a train and half the footing of a mast come to 1.93 m.
+    const LEAST: f64 = 2.;
+    if express.iter().all(|r| js::abs(r - x) >= ROOM - 0.01) {
+        return x;
+    }
+    let mut roads: Vec<f64> = express.iter().chain(level).chain(rails).copied().collect();
+    js::sort_by(&mut roads, |p, q| p - q);
+    let beside = roads.iter().flat_map(|r| [r - ROOM, r + ROOM]);
+    let places: Vec<f64> = beside.chain(roads.windows(2).map(|w| (w[0] + w[1]) / 2.)).collect();
+    let clear = |at: f64| roads.iter().map(|r| js::abs(r - at)).fold(ROOM, js::min);
+    let cost = |at: f64| js::abs(at - x) + 2. * (ROOM - clear(at));
+    let nearest = |sidings: bool| {
+        let outside = |at: f64| rails.iter().all(|r| (at - r) * side > 0.);
+        let left = places.iter().copied().filter(|at| clear(*at) >= LEAST && outside(*at) && (sidings || !siding(*at)));
+        left.min_by(|p, q| cost(*p).total_cmp(&cost(*q)))
+    };
+    nearest(false).or_else(|| nearest(true)).unwrap_or(x)
+}
+#[test]
+fn a_mast_stands_before_or_behind_the_roads_of_other_trains() {
+    let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-9, "{a}, not {b}");
+    let at = |express: &[f64], level: &[f64], x: f64, side: f64| off_roads(express, level, &[0., 4. * side], x, side, &|_| false);
+    near(at(&[20.], &[], 6.41, 1.), 6.41);
+    near(at(&[15.], &[], 15.3, 1.), 17.41);
+    near(at(&[15.], &[], 14.7, 1.), 12.59);
+    near(at(&[7.], &[], 6.41, 1.), 9.41);
+    near(at(&[-15.], &[], -14.5, -1.), -12.59);
+    // Not onto a road of the next line, but behind both.
+    near(at(&[15.05], &[13.05], 14.9, 1.), 17.46);
+    near(at(&[15.05], &[13.05], 13.9, 1.), 10.64);
+    // Halfway between two roads, and off a side track where there is room.
+    near(at(&[17.4], &[13.2], 15.9, 1.), 15.3);
+    near(off_roads(&[15.], &[], &[0., 4.], 14.7, 1., &|x| x < 13.), 17.41);
 }
 fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
     let c = b.course.clone();
@@ -1202,6 +1263,26 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
         // Nor in the doors of the next line's platform, as beside the Gyeongchun Line at Sangbong.
         let clear = |x: f64| island_middle(&c, d, x).filter(|m| rails.iter().all(|r| js::abs(r - m) >= 2.41)).unwrap_or(x);
         (left, right) = (clear(left), clear(right));
+        // Nor on the roads of the intercity trains between the mains and platforms 7 and 8 of Cheongnyangni.
+        let express = super::cheongnyangni_yard::roads(&c, d);
+        if !express.is_empty() {
+            let level = level_roads(&c, d);
+            let off = |x: f64, side: f64| off_roads(&express, &level, rails, x, side, &|x| on_siding(&c, d, x));
+            (left, right) = (off(left, -1.), off(right, 1.));
+        }
+        // 남영 북쪽의 건넘선과 그 옆에 배경으로 놓인 선로 위에도 서지 않는다. 열차 너비의 반과 받침의 반에 여유를 더한 거리다.
+        let bay = crate::seoul::map::l1::bay_roads(&c, d);
+        for (x, side) in [(&mut left, -1.), (&mut right, 1.)] {
+            while let Some(road) = bay.iter().find(|r| js::abs(*r - *x) < 2.2) {
+                *x = road + side * 2.41;
+            }
+        }
+        // 서울역 구내의 배경 선로 위에도 서지 않는다. 비킬 자리가 없으면 그대로 둔다.
+        let p = c.frame(d);
+        if c.line.code.starts_with("K1") && (1450. ..2825.).contains(&p.z) && js::abs(p.x + 595.) < 60. {
+            let clear = |x: f64, side: f64| (0..60).map(|k| x + side * 0.25 * f64::from(k)).find(|x| !on_siding(&c, d, *x)).unwrap_or(x);
+            (left, right) = (clear(left, -1.), clear(right, 1.));
+        }
         // Nor on the spurs of the yard at Wangsimni beyond the Bundang mains.
         for (x, side) in [(&mut left, -1.), (&mut right, 1.)] {
             for _ in 0..40 {
@@ -1211,7 +1292,8 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
                 *x += side * 0.25;
             }
         }
-        (left, right) = (off_sidings(&c, d, rails, left, -1.), off_sidings(&c, d, rails, right, 1.));
+        let taken = |x: f64| express.iter().chain(&bay).any(|r| js::abs(r - x) < 2.2) || spur_beside(&c, d, x);
+        (left, right) = (off_sidings(&c, d, rails, left, -1., &taken), off_sidings(&c, d, rails, right, 1., &taken));
     }
     let station = c.nearest(d);
     if let Some(deck) = crossing(&c) {
