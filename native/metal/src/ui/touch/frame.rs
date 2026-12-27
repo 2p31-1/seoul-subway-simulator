@@ -1017,9 +1017,9 @@ impl Build<'_> {
         let seats = matches!(self.scene.view, View::Passenger | View::Window);
         let score = if self.scene.score { self.trip.results.last() } else { None };
         let mut keys = self.context();
-        // Subtitles need the room of the note on the smallest phones, where
-        // the button to close the doors tells the same.
-        let told = crowded && self.trip.phase == Phase::Open && !keys.is_empty() && !r.alarm && !r.buzzing && r.risk <= 0.;
+        // In the air subtitles need the room of the note on the smallest
+        // phones, where the button to close the doors tells the same.
+        let told = crowded && self.scene.view == View::Glide && self.trip.phase == Phase::Open && !keys.is_empty() && !r.alarm && !r.buzzing && r.risk <= 0.;
         let pill = pill && !told;
 
         let pill_text = Type::new(12., if r.risk > 0. { 720. } else { 560. });

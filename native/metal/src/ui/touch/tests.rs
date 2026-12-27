@@ -953,3 +953,18 @@ fn the_speed_to_fly_at_has_its_buttons_in_the_air() {
         }
     }
 }
+
+/// On the smallest phone the note of the open doors makes room for subtitles
+/// in the air. On foot there is room for both.
+#[test]
+fn the_open_doors_are_told_on_foot() {
+    let (j, mut t, mut scene) = example();
+    (t.mode, t.phase, t.speed) = (crate::touch::Mode::Drive, Phase::Open, 0.);
+    for (w, h, view, told) in [(320., 568., View::Free, true), (320., 568., View::Glide, false), (393., 852., View::Glide, true)] {
+        scene.view = view;
+        let mut hud = TouchHud::new(Screen::new(w, h, 2., [0.; 4]), 0.);
+        hud.update(&j, &t, &scene, 0.);
+        let words: Vec<String> = hud.texts().into_iter().map(|t| t.0).collect();
+        assert_eq!(words.iter().any(|l| l.contains("출입문 열림")), told, "{w}x{h} {view:?} {words:?}");
+    }
+}
