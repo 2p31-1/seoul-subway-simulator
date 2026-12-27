@@ -140,14 +140,23 @@ pub(super) fn read_board(line: &str, code: &str, up: bool) -> Option<&'static [&
         ("K2D", "234-2", true) => &["신정네거리", "까치산"],
         // 4705.
         ("K2D", "234-3", true) => &["까치산"],
+        // 7413.
+        ("Kd", "K209", true) => &["왕십리", "선릉", "수원"],
         // 30496.
         ("Kd", "K210", true) => &["선릉", "기흥", "수원", "인천"],
         // 5320.
         ("Kd", "K211", true) => &["강남구청", "수원", "인천"],
+        // 5542, 5545.
+        ("Kd", "K213", true) => &["선정릉", "죽전", "망포"],
+        ("Kd", "K213", false) => &["압구정로데오", "서울숲", "왕십리"],
         // 4410.
         ("Kd", "K214", true) => &["선릉", "수원", "인천"],
         // 4953.
         ("Kd", "K215", true) => &["모란", "기흥", "수원", "인천"],
+        // 25921.
+        ("Kd", "K225", false) => &["복정", "수서", "도곡", "선릉"],
+        // 5756.
+        ("Kd", "K231", true) => &["오리", "죽전", "보정"],
         // 4632, 6054.
         ("Kd", "K227", true) => &["서현", "기흥", "수원", "인천"],
         // 4754.
@@ -180,8 +189,16 @@ pub(super) fn read_board(line: &str, code: &str, up: bool) -> Option<&'static [&
         ("Kd", "K255", true) => &["신길온천", "오이도", "인천"],
         // 6182.
         ("Kd", "K256", true) => &["정왕", "오이도", "인천"],
+        // 7406.
+        ("Kd", "K260", true) => &["소래포구", "인천"],
+        // 5842, the row of this line.
+        ("Kd", "K254", false) => &["수원", "왕십리", "청량리"],
+        // 985.
+        ("Kd", "K256", false) => &["안산", "서울역", "불암산", "왕십리"],
         // 6181.
         ("Kd", "K257", true) => &["오이도", "원인재", "인천"],
+        // 416.
+        ("Ko", "X106", false) => &["연신내", "대곡", "킨텍스", "운정중앙"],
         // 4436.
         ("Kg", "D13", true) => &["광교"],
         // 4574, 4457, 38495, 38487, 6140, 38480.
@@ -2166,13 +2183,68 @@ impl KoreanSigns {
             }
         }
     }
-    pub fn platform(&self, p: &Pen, number: &str, next: Option<&Stop>, last: &Stop, dir: f64, mirror: bool) {
-        let back = way_back(&self.s.code).filter(|_| !WEB_LOOK);
-        let read: Option<Vec<(&str, &str)>> = back.map(|names| names.to_vec()).or_else(|| {
+    /// Names of a platform board as photographed, the nearest one first.
+    fn names_read(&self, dir: f64) -> Option<Vec<(&str, &str)>> {
+        way_back(&self.s.code).filter(|_| !WEB_LOOK).map(|names| names.to_vec()).or_else(|| {
             let names = read_board(&self.line.code, &self.s.code, dir > 0.).filter(|_| !WEB_LOOK)?;
             let own = |name: &str| self.line.stops.iter().find(|stop| stop.name == name);
             Some(names.iter().map(|&name| (name, own(name).map_or(far_name(name), english))).collect())
-        });
+        })
+    }
+    /// Boards hung across the platform on the Suin-Bundang Line (5542, 4629, 4626,
+    /// 6182, 4616, 383), the Shinbundang Line (4513, 5587) and GTX-A (416, 6301).
+    /// The arrow at the end next to the train, on the reader's left where `to` is
+    /// -1, then the number and the line, then the names from the nearest one on.
+    pub fn way_board(&self, p: &Pen, number: &str, next: Option<&Stop>, last: &Stop, dir: f64, to: f64) {
+        let at = |x: f64| if to < 0. { x } else { 1280. - x };
+        let bundang = self.line.code == "Kd";
+        // Trains end here at platform 1 of Incheon (5769).
+        let names: Vec<(&str, &str)> = if bundang && self.s.code == "K272" && dir > 0. {
+            vec![("당역종착", "Terminal station")]
+        } else {
+            self.names_read(dir).unwrap_or_else(|| next.filter(|n| n.name != last.name).into_iter().chain([last]).map(|s| (&*s.name, english(s))).collect())
+        };
+        let short = transfers(self.line.code.get(..2).unwrap_or_default()).unwrap_or_default();
+        p.set_fill_style(if bundang { BLUE } else { hex(if self.line.code == "Kg" { 0x1f1c1c } else { 0x333a46 }) });
+        p.fill_rect(0., 0., 1280., 256.);
+        self.horizontal(p, at(98.), 128., to, 124., WHITE);
+        if self.line.code == "Kg" {
+            p.set_fill_style(self.color);
+            p.fill_rect(at(198.) - 4., 0., 8., 256.);
+            self.badge(p, at(306.), 128., 90., short, self.color, WHITE);
+            // The far end above the next stop.
+            let rows = names.len().min(2);
+            let shown = names.last().into_iter().chain(names.first().filter(|_| rows == 2));
+            for (i, (ko, en)) in shown.enumerate() {
+                let y = if rows == 2 { 74. + i as f64 * 108. } else { 128. };
+                let [wide, side] = [js::length(ko) as f64 * 82., js::length(en) as f64 * 21.];
+                self.label(p, ko, at(420. + wide / 2.), y, 86., wide, WHITE, 700);
+                self.label(p, en, at(442. + wide + side / 2.), y, 42., side, WHITE, 500);
+            }
+            return;
+        }
+        let start = if bundang {
+            self.label(p, number, at(222.), 131., 158., 120., WHITE, 600);
+            self.badge(p, at(366.), 128., 78., short, self.color, INK);
+            472.
+        } else {
+            self.badge(p, at(262.), 128., 88., short, self.color, WHITE);
+            380.
+        };
+        // The nearest name stays beside the arrow, so the row runs the other way.
+        let room = 1250. - start;
+        let share: f64 = names.iter().map(|(ko, _)| js::max(2.4, js::length(ko) as f64) + 0.9).sum();
+        let taken = js::min(92. * share, room);
+        if to < 0. {
+            self.name_row(p, &names, [start, start + taken], WHITE, !bundang);
+        } else {
+            let names: Vec<_> = names.into_iter().rev().collect();
+            self.name_row(p, &names, [1280. - start - taken, 1280. - start], WHITE, !bundang);
+        }
+    }
+    pub fn platform(&self, p: &Pen, number: &str, next: Option<&Stop>, last: &Stop, dir: f64, mirror: bool) {
+        let back = way_back(&self.s.code).filter(|_| !WEB_LOOK);
+        let read = self.names_read(dir);
         // Dots stand between the names on Line 2 and on some boards of Line 5.
         let dots = self.line.code.starts_with("K2") || matches!(&*self.s.code, "524" | "534" | "538");
         if self.line.code == "Kl" {
