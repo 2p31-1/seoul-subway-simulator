@@ -482,7 +482,7 @@ impl Station {
             let mut displays: Vec<_> = callers.iter().map(|(train, at)| display_beside(c, st, train, at)).collect();
             let own = display_beside(c, st, rider, stop_at);
             let shown = |at: &[f64; 3]| js::abs(at[0] - own[0]) < 0.5 && js::abs(at[1] - own[1]) < 0.3;
-            if calls(rider, stop_at) && !displays.iter().any(shown) {
+            if !stop_at.absent && calls(rider, stop_at) && !displays.iter().any(shown) {
                 displays.push(own);
             }
             core.batch.displays = displays;

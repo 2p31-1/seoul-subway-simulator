@@ -232,6 +232,40 @@ mod tests {
         }
     }
 
+    /// 서울 급행의 정차점은 1호선의 서울역과 다르다. 서울역에서 잰 줄도 두 열차의 장면에서 같은 자리에서 끝나야 한다.
+    #[test]
+    fn rows_from_seoul_end_at_one_place_for_the_expresses() {
+        use crate::seoul::service::{Booking, read_runs, runs_file};
+        // 절토 옹벽 두 토막. 1호선의 굴과 지상의 구내는 길이가 조금 다르다.
+        const NEAR: f64 = 10.0_f64;
+        if WEB_LOOK || !crate::seoul::map::on("K1S") {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let runs = read_runs(&city::read(&format!("data/{}", runs_file("K1S", 0.0_f64))).unwrap(), "K1S").unwrap();
+        let locals = courses(&data, "K1");
+        let mut wrong = vec![];
+        for (dir, local) in [1.0_f64, -1.0_f64].into_iter().zip(&locals) {
+            let run = runs.iter().find(|r| r.key == "K1S" && r.type_ == "서울 급행" && r.dir == dir).unwrap();
+            let booking = Booking { run: run.clone(), day: 0.0_f64, at: 0, runs: runs.clone() };
+            let (plan, tracks) = departure(&data, "K1S", run.calls[0].station as usize, dir, Some(&booking), None);
+            let express = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for row in ROWS.iter().filter(|r| r.lines.contains(&"K1") && r.lines.contains(&"K1S")) {
+                // 두 선로가 갈라져 있으므로, 뒤의 역까지 남은 거리를 견준다.
+                let [one, two] = [local, &express].map(|c| {
+                    let to = c.stations.iter().find(|s| s.stop.name == row.to).unwrap().d;
+                    let (a, z, _) = span(c, row).unwrap();
+                    (a - to).abs().min((z - to).abs())
+                });
+                println!("{dir} {}-{}: {one:.1} {two:.1}", row.from, row.to);
+                if (one - two).abs() > NEAR {
+                    wrong.push(format!("{dir} {}-{}: {one:.1} {two:.1}", row.from, row.to));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "다른 자리에서 끝나는 줄 {wrong:#?}");
+    }
+
     /// The land comes down to every open row without a step, and there are rows where it lay higher.
     #[test]
     fn the_land_comes_down_to_the_open_rows() {
