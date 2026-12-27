@@ -15,6 +15,7 @@ use crate::scene::boarding::platform_lane;
 use crate::scene::concourse::{Flight, Hall, RISER, gate_span};
 use crate::scene::hall_places::{Deed, Places, hall_places};
 use crate::scene::platform_access::PlatformExit;
+use crate::scene::way::platform_road;
 use seoul_math::{cos, sin};
 
 /// Going along the stairs to the platform, and along those of the exits.
@@ -89,6 +90,17 @@ struct Floor {
     gates: Vec<[V3; 2]>,
     stands: Vec<Stand>,
 }
+/// From the foot of a flight along the platform, past its furniture. An express
+/// that goes past can have the road of the local before the edge.
+pub(super) fn landing(c: &Course, st: &Platform, exits: &[PlatformExit], e: &PlatformExit) -> [V3; 3] {
+    let dir = if e.end_d < e.d { -1. } else { 1. };
+    let edge = st.edge + platform_road(c, st, st.d).abs();
+    let beside = e.x.signum() * platform_lane(exits, edge, 1);
+    [(1.1, e.x), (2.4, beside), (7.5, beside)].map(|(back, x)| {
+        let p = c.place(e.d - dir * back, x, e.y);
+        [p.x, p.y, p.z]
+    })
+}
 impl Floor {
     fn new(c: &Course, st: &Platform, hall: &Hall, exits: &[PlatformExit]) -> Option<Self> {
         let places = hall_places(c, st, hall).filter(|_| hall.climb() >= 0.)?;
@@ -99,10 +111,7 @@ impl Floor {
                 (e, flat([p.x, p.y, p.z], foot))
             });
             let Some((e, _)) = near.min_by(|a, b| a.1.total_cmp(&b.1)).filter(|e| e.1 < 1.) else { return vec![] };
-            let dir = if e.end_d < e.d { -1. } else { 1. };
-            let beside = e.x.signum() * platform_lane(exits, st.edge, 1);
-            let out = [(1.1, e.x), (2.4, beside), (7.5, beside)].map(|(back, x)| c.place(e.d - dir * back, x, e.y));
-            out.map(|p| [p.x, p.y, p.z]).to_vec()
+            landing(c, st, exits, e).to_vec()
         };
         let world = |d: f64, x: f64, y: f64| {
             let p = hall.place(c, d, x, y);
