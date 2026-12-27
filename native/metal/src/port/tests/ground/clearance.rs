@@ -184,8 +184,9 @@ impl Stretch {
         let mut out: Vec<[f64; 3]> = vec![];
         for [a, b] in cuts {
             let top = a[1].max(b[1]);
-            match out.last_mut() {
-                Some(r) if a[0] <= r[1] + 0.004 => (r[1], r[2]) = (r[1].max(b[0]), r[2].max(top)),
+            // 다른 높이에서 엇갈리는 선로의 레일은 옆 자리가 겹쳐도 다른 레일이다.
+            match out.iter().rposition(|r| (r[2] - top).abs() < 0.3) {
+                Some(i) if a[0] <= out[i][1] + 0.004 => (out[i][1], out[i][2]) = (out[i][1].max(b[0]), out[i][2].max(top)),
                 _ => out.push([a[0], b[0], top]),
             }
         }
