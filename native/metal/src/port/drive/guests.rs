@@ -36,8 +36,7 @@ struct Plan {
     /// Which of the two ways below each takes. The second is that of the Jungang trains that leave the
     /// mains for a platform at Cheongnyangni, where the others stay on them. Elsewhere both are the same.
     way: Vec<usize>,
-    /// Where the shared road begins and ends.
-    from: f64,
+    /// Where the shared road ends.
     to: f64,
     /// Whether the road is that of the player, every `STEP` metres from 0 on.
     shared: [Vec<bool>; 2],
@@ -139,7 +138,7 @@ impl Guests {
         let own = [own.clone(), own.into_iter().chain(cheongnyangni).collect()];
         let refuges = c.stations.iter().filter(|s| s.siding.as_deref() == Some("inner") && s.d > from && s.d < to && !own[0].contains(&s.d));
         let refuges = refuges.map(|s| [turnout_end(c, s, -1.), turnout_end(c, s, 1.), s.d]).collect();
-        let plan = Plan { paths, reach, way, from, to, shared, loops, refuges, own, last: c.length, day: service.and_then(|s| s.day), wall: service.is_none().then_some(wall) };
+        let plan = Plan { paths, reach, way, to, shared, loops, refuges, own, last: c.length, day: service.and_then(|s| s.day), wall: service.is_none().then_some(wall) };
         Some(Self { plan: Arc::new(plan), on: vec![], done: vec![], now: 0., begun: false })
     }
     fn clock(&self, time: f64) -> IntercityClock {
