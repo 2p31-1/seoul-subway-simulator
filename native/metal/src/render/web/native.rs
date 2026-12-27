@@ -130,6 +130,8 @@ pub struct Native {
     kit: Option<Arc<Surfaces>>,
     /// 재질 변경을 어디까지 읽었는지.
     seen: u64,
+    /// 재질표에서 지운 것을 어디까지 살폈는지.
+    swept: u64,
     next: u32,
     models: BTreeMap<u64, Placement>,
     /// 비교할 때 웹 재질의 차례를 물려받은 재질.
@@ -183,7 +185,7 @@ impl Renderer {
     pub fn surfaces(&mut self, kit: Arc<Surfaces>) {
         self.clear_models();
         self.native.kit = Some(kit);
-        self.native.seen = 0;
+        (self.native.seen, self.native.swept) = (0, 0);
         self.prepare_frames();
     }
 
@@ -632,9 +634,17 @@ impl Renderer {
     /// 지금 아무것도 쓰지 않는 재질과 그 텍스처를 놓는다. 다음에 쓰면 다시 올린다. 메모리가 모자랄 때만
     /// 부른다: 역마다 같은 재질을 다시 올리는 일이 더 든다.
     pub fn spare(&mut self) {
-        let unused: Vec<_> = self.native.materials.iter().filter(|(_, s)| s.users == 0).map(|(k, _)| *k).collect();
-        unused.into_iter().for_each(|key| self.drop_surface(key));
+        self.drop_unused(|_| true);
         self.sweep_pictures();
+    }
+
+    /// 쓰는 그리기가 없는 재질 가운데 고른 것을 한꺼번에 놓는다.
+    fn drop_unused(&mut self, which: impl Fn(Mat) -> bool) {
+        let unused = self.native.materials.iter().filter(|(k, s)| s.users == 0 && which(k.0));
+        let unused: Vec<_> = unused.map(|(k, _)| *k).collect();
+        let gone: Vec<_> = unused.iter().filter_map(|key| self.native.materials.remove(key)).collect();
+        self.drop_materials(&gone.iter().map(|s| s.id).collect::<Vec<_>>());
+        gone.into_iter().flat_map(|s| s.textures).for_each(|t| self.release_texture(t));
     }
 
     /// 재질표의 변경을 옮긴다. 값만 바뀐 재질은 유니폼만 다시 쓴다.
@@ -642,6 +652,12 @@ impl Renderer {
         let Some(kit) = self.native.kit.clone() else {
             return;
         };
+        // 지나온 역의 표지는 모델이 먼저 지워지고 재질표에서는 그 뒤에 빠진다.
+        let removals = kit.removals();
+        if removals != self.native.swept {
+            self.native.swept = removals;
+            self.drop_unused(|key| !kit.has(key));
+        }
         let (changed, seen) = kit.changed(self.native.seen);
         self.native.seen = seen;
         for (mat, change) in changed {
