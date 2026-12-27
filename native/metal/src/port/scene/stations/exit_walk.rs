@@ -41,6 +41,12 @@ const RISES: [f64; 2] = [0.6, 0.34];
 /// Beside steps the floor starts low and the pavement of the street may lie within a metre of
 /// them. The last piece goes up to it as a bank, or bare ground showed there (Yeoksam 7).
 const BANK: f64 = 0.75;
+/// A steeper piece with paving on both hands is laid all the same, up to this rise and over this many
+/// of them in a row. Left out it was a hole in the middle of the walk (Isu 10, Sosa 6). Estimates.
+const FILLED: f64 = 0.9;
+const ROW: usize = 5;
+/// The walk belongs to a landing with rails only where it lies this near below it.
+const STEP_OFF: f64 = 0.6;
 /// How much farther the next way out may be, about 1.3 m on: some 60 degrees. The second is for
 /// ways half as far apart, with the step of `way` in it. Estimates.
 const NEXT: [f64; 2] = [2.4, 1.4];
@@ -117,6 +123,70 @@ fn join(parts: [Vec<f64>; 3]) -> Vec<f64> {
     let mut all = parts.concat();
     all.dedup_by(|a, b| js::abs(*a - *b) < 1e-6);
     all
+}
+
+/// What lies in one cell round an exit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Piece {
+    None,
+    /// The entrance itself.
+    Mouth,
+    /// Under the apron, which `subway_entrances` draws.
+    Apron,
+    /// The pavement of the street, beyond the walk.
+    Street,
+    Walk,
+    /// Too steep, unless there is paving on both hands.
+    Steep,
+}
+/// The cells are stored as the corners are, of which there is one more each way.
+fn index([_, rows]: [usize; 2], i: usize, j: usize) -> usize {
+    i * (rows + 1) + j
+}
+/// Steep pieces between two others become a part of the walk. The rest are left out.
+fn fill(cells: &mut [Piece], size: [usize; 2]) {
+    let old = cells.to_vec();
+    let get = |i: isize, j: isize| {
+        let on = (0..size[0] as isize).contains(&i) && (0..size[1] as isize).contains(&j);
+        if on { old[index(size, i as usize, j as usize)] } else { Piece::None }
+    };
+    for i in 0..size[0] {
+        for j in 0..size[1] {
+            if old[index(size, i, j)] != Piece::Steep {
+                continue;
+            }
+            let (i, j) = (i as isize, j as isize);
+            // How many steep ones lie on this hand before the paving. None if it does not come.
+            let hand = |di: isize, dj: isize| (1..=ROW as isize).find(|k| get(i + di * k, j + dj * k) != Piece::Steep).filter(|k| get(i + di * k, j + dj * k) != Piece::None);
+            let between = |di: isize, dj: isize| hand(di, dj).zip(hand(-di, -dj)).is_some_and(|(a, b)| a + b - 1 <= ROW as isize);
+            cells[index(size, i as usize, j as usize)] = if between(1, 0) || between(0, 1) { Piece::Walk } else { Piece::None };
+        }
+    }
+}
+/// The pieces of the walk that somebody comes to from the exit. Others hung on the retaining wall of a
+/// landing, metres below or above anybody (Hangangjin 2, Madu 4). `left` tells whether one may
+/// step from the apron or the entrance onto a cell, over its side to the left, right, front or back.
+fn reached(cells: &[Piece], size: [usize; 2], left: &dyn Fn(usize, usize, usize) -> bool) -> Vec<bool> {
+    let mut found = vec![false; cells.len()];
+    let around = |i: usize, j: usize| {
+        let ways = [(i > 0).then(|| (i - 1, j)), (i + 1 < size[0]).then_some((i + 1, j)), (j > 0).then(|| (i, j - 1)), (j + 1 < size[1]).then_some((i, j + 1))];
+        ways.into_iter().enumerate().filter_map(|(by, at)| Some((by, at?)))
+    };
+    let mut next = vec![];
+    for i in 0..size[0] {
+        for j in 0..size[1] {
+            let from = |(by, (p, q)): (usize, (usize, usize))| matches!(cells[index(size, p, q)], Piece::Mouth | Piece::Apron) && left(i, j, by);
+            if cells[index(size, i, j)] == Piece::Walk && around(i, j).any(from) {
+                next.push((i, j));
+            }
+        }
+    }
+    while let Some((i, j)) = next.pop() {
+        if !std::mem::replace(&mut found[index(size, i, j)], true) {
+            next.extend(around(i, j).map(|w| w.1).filter(|(p, q)| cells[index(size, *p, *q)] == Piece::Walk));
+        }
+    }
+    found
 }
 
 /// The walk of one exit, in the cells between `us` and `vs`.
@@ -212,26 +282,62 @@ impl<'a> Walk<'a> {
         // Each corner belongs to four cells.
         let open: Vec<bool> = us.iter().flat_map(|u| vs.iter().map(|v| (*u, *v))).map(|(u, v)| !shut(u, v)).collect();
         let tops: Vec<f64> = us.iter().flat_map(|u| vs.iter().map(|v| (*u, *v))).map(|(u, v)| floor.level(u, v)).collect();
-        let (mut laid, mut drawn) = (vec![false; us.len() * vs.len()], vec![]);
+        let n = |[i, j]: [usize; 2]| i * vs.len() + j;
+        let corners = |i: usize, j: usize| [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+        let middle = |i: usize, j: usize| ((us[i] + us[i + 1]) / 2., (vs[j] + vs[j + 1]) / 2.);
+        let mut cells = vec![Piece::None; us.len() * vs.len()];
         for i in 0..us.len() - 1 {
             for j in 0..vs.len() - 1 {
-                let (cu, cv) = ((us[i] + us[i + 1]) / 2., (vs[j] + vs[j + 1]) / 2.);
+                let (cu, cv) = middle(i, j);
+                let corners = corners(i, j);
                 if js::abs(cu) < half && cv > front && cv < back {
+                    cells[n([i, j])] = Piece::Mouth;
                     continue;
                 }
-                let corners = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
-                let n = |[i, j]: [usize; 2]| i * vs.len() + j;
                 // The last row goes under the edge of the pavement.
                 if !corners.iter().any(|&[i, j]| inside(i, j)) || closed(line, land, floor.at(cu, cv)) || !corners.iter().all(|c| open[n(*c)]) {
+                    if floor.paving(cu, cv).is_some() {
+                        cells[n([i, j])] = Piece::Street;
+                    }
                     continue;
                 }
                 let heights = corners.map(|c| tops[n(c)]);
                 let rise = js::max_of(heights) - js::min_of(heights);
                 let street = || corners.iter().any(|&[i, j]| floor.paving(us[i], vs[j]).is_some());
-                if rise > RISES[fine] && !(rise < BANK && street()) {
+                cells[n([i, j])] = if rise <= RISES[fine] || rise < BANK && street() {
+                    if floor.within(cu, cv) { Piece::Apron } else { Piece::Walk }
+                } else if rise < FILLED {
+                    Piece::Steep
+                } else {
+                    Piece::None
+                };
+            }
+        }
+        let size = [us.len() - 1, vs.len() - 1];
+        fill(&mut cells, size);
+        // Where the walk leaves the entrance and its apron, at the height of either.
+        let left = |i: usize, j: usize, by: usize| {
+            let Some(high) = floor.apron.flat else { return true };
+            let (u, v) = middle(i, j);
+            let (u, v) = match by {
+                0 => (us[i], v),
+                1 => (us[i + 1], v),
+                2 => (u, vs[j]),
+                _ => (u, vs[j + 1]),
+            };
+            js::abs(floor.level(u, v) - high) < STEP_OFF
+        };
+        let reached = reached(&cells, size, &left);
+        let (mut laid, mut drawn) = (vec![false; us.len() * vs.len()], vec![]);
+        for i in 0..size[0] {
+            for j in 0..size[1] {
+                let at = n([i, j]);
+                if cells[at] != Piece::Apron && !(cells[at] == Piece::Walk && reached[at]) {
                     continue;
                 }
-                laid[n([i, j])] = true;
+                laid[at] = true;
+                let (cu, cv) = middle(i, j);
+                let corners = corners(i, j);
                 let clear = corners.iter().any(|&[i, j]| {
                     let [x, z] = floor.at(us[i], vs[j]);
                     roof(x, z) == f64::NEG_INFINITY
@@ -384,6 +490,43 @@ mod tests {
         let slant = [met(1.), met(2.5), met(4.), met(5.5), met(7.)];
         assert_eq!(side(&slant, BESIDE, NEXT[0]), slant);
         assert_eq!(side(&[met(1.), met(1.), met(1.), met(15.)], BESIDE, NEXT[0])[3], Reach { far: 1., top: None });
+    }
+
+    /// A map of cells, row by row: `m`outh, `a`pron, `s`treet, `w`alk, steep `/`.
+    fn cells(rows: &[&str]) -> (Vec<Piece>, [usize; 2]) {
+        let size = [rows.len(), rows[0].len()];
+        let mut out = vec![Piece::None; (size[0] + 1) * (size[1] + 1)];
+        for (i, row) in rows.iter().enumerate() {
+            for (j, c) in row.chars().enumerate() {
+                out[index(size, i, j)] = match c {
+                    'm' => Piece::Mouth,
+                    'a' => Piece::Apron,
+                    's' => Piece::Street,
+                    'w' => Piece::Walk,
+                    '/' => Piece::Steep,
+                    _ => Piece::None,
+                };
+            }
+        }
+        (out, size)
+    }
+    #[test]
+    fn steep_ground_leaves_no_hole_in_the_walk() {
+        let (mut all, size) = cells(&["mww/ws", "aw//w.", "ww///."]);
+        fill(&mut all, size);
+        // Between paving they are laid, at the outer edge they are not.
+        assert_eq!(all, cells(&["mwwwws", "awwww.", "ww...."]).0);
+        // A whole bank is no hole.
+        let (mut all, size) = cells(&["w//////w"]);
+        fill(&mut all, size);
+        assert_eq!(all, cells(&["w......w"]).0);
+    }
+    #[test]
+    fn nothing_is_paved_where_nobody_comes_from_the_exit() {
+        let (all, size) = cells(&["maww.w", "aaww.w", "....ww"]);
+        let count = |left: &dyn Fn(usize, usize, usize) -> bool| reached(&all, size, left).iter().filter(|r| **r).count();
+        assert_eq!(count(&|_, _, _| true), 4);
+        assert_eq!(count(&|_, _, _| false), 0);
     }
 
     #[test]
