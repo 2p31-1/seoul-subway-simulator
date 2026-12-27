@@ -31,7 +31,7 @@ use seoul_port::scene::world::stream::SECTION;
 use seoul_port::scene::yeongdeungpo::yeongdeungpo_layout;
 use seoul_port::scene::yongsan_north_yard::yongsan_north_axes;
 use seoul_port::seoul::map::{balgok_cross, leaves_trunk, leaving_by, nose};
-use seoul_port::seoul::map::l1::{calling_road, fast_levels, north_end, open_roads, road_kind, south_turn};
+use seoul_port::seoul::map::l1::{calling_road, fast_levels, north_end, open_roads, road_kind, south_turn, yard_links};
 use seoul_port::seoul::trunk::{beside_view, trunk_roads};
 use seoul_port::seoul::network::{Database, departure, seoul_network};
 use seoul_port::seoul::seongsu::seongsu_cell;
@@ -188,6 +188,7 @@ fn roads(c: &Course, d: f64) -> Vec<f64> {
     out.extend(raised(c, d).iter().map(|r| r[0]));
     // 영등포 5번에서 본선 상행으로 가는 연결 선로. 줄기가 본선과 함께 그린다(way.rs).
     out.extend(calling_road(c, d));
+    out.extend(yard_links(c, d).into_iter().flatten());
     // 발곡의 건넘선. 줄기가 곧은 두 선로와 함께 그린다(guideway.rs).
     out.extend(balgok_cross(c, d));
     out

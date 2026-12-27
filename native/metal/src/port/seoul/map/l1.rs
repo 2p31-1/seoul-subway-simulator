@@ -17,7 +17,7 @@ use crate::scene::gyeongin_station::get_gaebong;
 use crate::scene::han::han_layout;
 use crate::scene::turnout::platform_reach;
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
-use crate::scene::yeongdeungpo::yeongdeungpo_layout;
+use crate::scene::yeongdeungpo::{yeongdeungpo_layout, yeongdeungpo_sidings};
 use crate::scene::yongsan_north_yard::yongsan_north_pairs;
 use crate::seoul::lanes::mapped_spread;
 use crate::seoul::network::{Legs, XY};
@@ -934,6 +934,48 @@ pub fn calling_road(c: &Course, d: f64) -> Option<f64> {
     }
     axis(c, d).map(|[x]| x)
 }
+/// 영등포의 구내 모형이 끝나는 곳에서 측선 둘이 본선에 붙기까지. 영등포에서 하행으로 잰 거리와, 모형의 끝(475 m)에서
+/// 벌어져 있던 간격이 남은 몫이다. 둘 다 지도의 측선에서 쟀고 두 끝의 분기기는 둥글렸다. 연결 선로와 가까워 지도의
+/// 측선으로는 그려지지 않는다. 끝은 텅레일이 이웃 선로의 레일에서 4 cm쯤 벌어지는 자리다.
+/// 4번과 5번 사이의 측선은 광명셔틀이 급행 하행으로 가는 선로에 붙는다. 그 뒤로는 그 선로와 함께 간다.
+const MIDDLE_OUT: [Pair; 14] = [
+    [465., 1.04], [475., 1.], [494., 0.895], [509., 0.834], [524., 0.763], [539., 0.7], [553., 0.58], [567., 0.489],
+    [580., 0.345], [594., 0.19], [607., 0.07], [619., 0.015], [630., 0.], [676., 0.],
+];
+/// 6번은 본선 상행에 붙는다.
+const SIXTH_OUT: [Pair; 11] = [
+    [465., 1.085], [475., 1.], [488., 0.818], [503., 0.657], [521., 0.503], [539., 0.348], [557., 0.194], [568., 0.1],
+    [578., 0.04], [586., 0.012], [594., 0.],
+];
+/// 그 둘을 그리는 구간. 앞이 4번과 5번 사이의 측선이다.
+const YARD_LINKS: [Pair; 2] = [[475., 676.], [475., 588.]];
+/// 줄기에서 그 구간들의 두 끝.
+pub fn yard_link_ends(c: &Course) -> Option<[Pair; 2]> {
+    let [from, _] = calling_ends(c)?;
+    Some(YARD_LINKS.map(|ends| ends.map(|t| from + t - CALL_ROAD[0])))
+}
+fn yard_link(c: &Course, d: f64, which: usize) -> Option<f64> {
+    if let Some([x]) = seen(c, d, &|c, d| yard_link(c, d, which).map(|x| [x])) {
+        return Some(x);
+    }
+    let [a, z] = yard_link_ends(c)?[which];
+    if d <= a || d >= z {
+        return None;
+    }
+    let (st, t) = (c.nearest(a), d - a + CALL_ROAD[0]);
+    let end = a - 0.1;
+    let yard = yeongdeungpo_layout(c, st, end);
+    if which == 1 {
+        return Some(seoul_line(c, d)[1] + (yard[5] - yard[6]) * along_table(&SIXTH_OUT, t));
+    }
+    let between = |x: &f64| (x - yard[3]) * (x - yard[4]) < 0.;
+    let siding = yeongdeungpo_sidings(c, st, end).into_iter().find(between)?;
+    Some(shuttle(c, d)[0] + (siding - yard[4]) * along_table(&MIDDLE_OUT, t))
+}
+/// 그 두 측선. `calling_road`처럼 어느 열차에서나 보인다.
+pub fn yard_links(c: &Course, d: f64) -> [Option<f64>; 2] {
+    [0, 1].map(|which| yard_link(c, d, which))
+}
 /// 구로부터 경부선으로 가는 완행. 구로역 북쪽의 분기기에서 경인선과 갈라진다.
 pub fn south(c: &Course, d: f64) -> Pair {
     let own = || [0., gap_at(c, d)];
@@ -1169,23 +1211,6 @@ pub fn north_end_level(c: &Course, t: f64) -> Option<f64> {
     let c = trunk_of(c)?;
     Some(level_to_seoul(c, c.stations.iter().find(|s| s.stop.code == "134")?.d, z + t * dz))
 }
-/// 그 끝의 가운데와 서울역 쪽 방향, 두 선로 사이의 반.
-fn north_end_pair(c: &Course) -> Option<([f64; 2], [f64; 2], f64)> {
-    struct End(Option<([f64; 2], [f64; 2], f64)>);
-    let find = || {
-        End(north_end(c).and_then(|(p, dir, _)| {
-            let trunk = trunk_of(c)?;
-            let [.., [a, _], [b, _]] = open_roads(trunk, north_ends(trunk)?[0] + 1.)?;
-            Some((p, dir, js::abs(b - a) / 2.))
-        }))
-    };
-    c.memo.peek(find).0
-}
-/// 배경 선로가 두 본선을 이어받는 점들과 서울역 쪽 방향.
-pub fn north_end_roads(c: &Course) -> Option<([[f64; 2]; 2], [f64; 2])> {
-    let ([x, z], dir, half) = north_end_pair(c)?;
-    Some(([-half, half].map(|q| [x - q * dir[1], z + q * dir[0]]), dir))
-}
 /// 그 끝을 이어받는 배경 선로의 한 칸. 끝에 걸친 칸은 거기서 자르고, 본선에 닿는 끝은 본선의 축에 맞춘다. 본선의
 /// 여유 안에 있어도 그려야 하는 칸만 돌려준다. 본선 위에서 시작하는 X자 건넘선은 자르지 않고 통째로 둔다. 서울 급행의
 /// 장면에서는 급행이 달리는 갈래를 장면이 그리므로, `BESIDE_BAY`의 칸만 돌려준다.
@@ -1193,8 +1218,16 @@ pub fn from_north_end(c: &Course, row: [f64; 4]) -> Option<[f64; 4]> {
     // 칸의 반과 열차의 폭보다 먼 칸은 여유에 걸리지 않는다. 1호선의 두 선로는 14 m 옆이다.
     const REACH: f64 = 25.;
     const ASIDE: f64 = 10.;
+    struct End(Option<([f64; 2], [f64; 2], f64)>);
     let rides = c.track.han.as_ref().is_some_and(|h| h.road == "main");
-    let ([x, z], [dx, dz], half) = north_end_pair(c)?;
+    let find = || {
+        End(north_end(c).and_then(|(p, dir, _)| {
+            let trunk = trunk_of(c)?;
+            let [.., [a, _], [b, _]] = open_roads(trunk, north_ends(trunk)?[0] + 1.)?;
+            Some((p, dir, js::abs(b - a) / 2.))
+        }))
+    };
+    let ([x, z], [dx, dz], half) = c.memo.peek(find).0?;
     if on_leads(&LEADS, row) {
         return Some(from_the_up_road(c, row));
     }

@@ -24,7 +24,7 @@
 - [강남역](https://ko.wikipedia.org/wiki/강남역), [성수역](https://ko.wikipedia.org/wiki/성수역), [용산역](https://ko.wikipedia.org/wiki/용산역), [동작역](https://ko.wikipedia.org/wiki/동작역), [노량진역](https://ko.wikipedia.org/wiki/노량진역)의 역명판, 지붕과 승강장 사진
 - [용산역사박물관 한강철교 자료](https://museum.yongsan.go.kr/articles/view?boardCode=webzine_new&category=C8002-1&id=305&volume=C8001-2), [서울신문 용산역 일대 사진](https://www.twig24.com/news/localnews/local_seoul/seoul_ys/2024/12/10/20241210026005), [동작대교](https://ko.wikipedia.org/wiki/동작대교), [청담대교](https://ko.wikipedia.org/wiki/청담대교), [여의도 63빌딩](https://ko.wikipedia.org/wiki/63빌딩)
 
-기존 렌더러의 공용 재질·소리·서체에는 [공용 자산의 이용 조건](./ASSETS.md)이 적용됩니다.
+공용 재질·소리·서체의 이용 조건은 함께 든 [data.md](data.md), [art.md](art.md), [audio.md](audio.md)와 서체별 문서에 있습니다.
 
 ## 운전실과 후부 전망 영상
 

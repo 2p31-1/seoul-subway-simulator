@@ -95,7 +95,7 @@ use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard, yongsan_yard_beside};
-use crate::seoul::map::l1::{calling_ends, calling_road, locals, on_loops, open_level, open_limits, open_roads, shuttle_axes, trunk_pair, unused};
+use crate::seoul::map::l1::{calling_ends, calling_road, locals, on_loops, open_level, open_limits, open_roads, shuttle_axes, trunk_pair, unused, yard_link_ends, yard_links};
 use crate::seoul::map::{beside, fit_far, fit_gap, fit_siding, uneven};
 use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_roads, trunk_siding};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
@@ -2259,6 +2259,16 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             if let Some(x) = mast_behind(c, d, 1.) {
                 hi = x;
             }
+            // 영등포 남쪽에서 급행 하행으로 들어오는 측선도 가까워지면 같은 문형에 걸린다. 그 앞은 본선의 문형이 맡는다.
+            if let (Some(x), Some(r)) = (yard_links(c, d)[0], open_roads(c, d)) {
+                let gap = js::abs(x - r[0][0]);
+                if gap < SHARED_PORTAL {
+                    (lo, hi) = (js::min(lo, x - 2.41), js::max(hi, x + 2.41));
+                    if gap > 1.5 {
+                        rails.push(x);
+                    }
+                }
+            }
             support(b, d, &rails, lo, hi);
         });
         return;
@@ -2528,6 +2538,7 @@ pub(super) fn off_sidings(c: &Course, a: f64, z: f64, x: Axis) -> Vec<(f64, f64)
         let p = c.place(d, x(d) * c.layout_sign(d), 0.);
         // Nor does the fence run through a platform of the main line, as at Anyang.
         yard.is_some_and(|yard| yard(p.x, p.z)) || !WEB_LOOK && on_mainline_island(p.x, p.z, 0.2) || super::off_tracks::on_siding(c, d, x(d))
+            || yard_links(c, d).into_iter().flatten().any(|road| js::abs(road - x(d)) < super::off_tracks::ROOM)
     };
     let mut out: Vec<(f64, f64)> = vec![];
     for i in js::range(0., n) {
@@ -2844,6 +2855,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     split.extend(guro_limits(c));
     split.extend(open_limits(c));
     split.extend(calling_ends(c).into_iter().flatten());
+    split.extend(yard_link_ends(c).into_iter().flatten().flatten());
     split.extend(oryu_limits(c));
     if let Some(zone) = &fork {
         split.extend([zone.a, zone.b]);
@@ -3660,6 +3672,9 @@ const FIRST: Lift = (BESIDE, |c, _, d| open_level(c, d, 0));
 const SECOND: Lift = (BESIDE, |c, _, d| open_level(c, d, 1));
 /// 어느 거리에서 선로 하나의 좌우 자리.
 type Placed = fn(&Course, f64) -> f64;
+/// 영등포의 측선이 급행 하행에 이보다 가까우면 급행의 문형에, 멀면 본선의 문형에 걸린다. 두 문형의 기둥이 그 사이에
+/// 나란히 설 수 있는 너비에서 정했다.
+const SHARED_PORTAL: f64 = 5.5;
 /// The express pair and the Gyeongbu mains where no yard model draws them.
 fn beside_pairs(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
@@ -3726,6 +3741,24 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
             let wire = |d: f64| calling_road(c, d).or_else(|| open_roads(c, d).map(|r| r[3][0])).unwrap_or(f64::NAN);
             aerial(b, a, z, &wire);
         }
+        // 영등포의 측선 둘. 하나는 급행 하행에, 6번은 본선 상행에 붙는다.
+        for (which, joined) in [(0, 0), (1, 3)] {
+            if yard_links(c, (a + z) / 2.)[which].is_none() {
+                continue;
+            }
+            let axis = |d: f64| yard_links(c, js::max(from, js::min(to, d)))[which].unwrap_or_else(|| roads(d)[joined]);
+            TrackBeds::new(b, a, z, 1., &axis).lay(&axis, |x| *x);
+            for q in [-0.751, 0.751] {
+                running_rail(b, a, z, q, &axis, true, true);
+            }
+            interval(a, z, 0.625, &mut |d, _| {
+                if js::abs(axis(d) - roads(d)[joined]) > 1.3 {
+                    line_one_sleeper(b, d, axis(d), 0., 0.751);
+                }
+            }, 0.);
+            let wire = |d: f64| yard_links(c, d)[which].or_else(|| open_roads(c, d).map(|r| r[joined][0])).unwrap_or(f64::NAN);
+            aerial(b, a, z, &wire);
+        }
         if level_mains(c, (a + z) / 2.) || on_loops(c, (a + z) / 2.) {
             return;
         }
@@ -3748,6 +3781,12 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
                     if js::abs(x - up) > 1.5 {
                         rails.push(x);
                     }
+                }
+                let [middle, sixth] = yard_links(c, d);
+                rails.extend(sixth.filter(|x| js::abs(x - up) > 1.5));
+                if let Some(x) = middle.filter(|x| js::abs(x - roads(d)[0]) >= SHARED_PORTAL) {
+                    (lo, hi) = (js::min(lo, x - 2.41), js::max(hi, x + 2.41));
+                    rails.push(x);
                 }
                 support(b, d, &rails, lo, hi);
             }
@@ -3783,7 +3822,7 @@ fn mains_edges(b: &Batch, a: f64, z: f64, roads: &dyn Fn(f64) -> [f64; 4], walle
             let others = own.into_iter().chain(trunk_pair(c, d)).chain(open_roads(c, d).into_iter().flat_map(|r| [r[0], r[1]]));
             let others: Vec<f64> = others.filter(|[_, up]| js::abs(up - level) < 4.).map(|[x, _]| (x - edge(d)) * side).collect();
             // A crossover or the shuttle leaves the mains through the fence, anywhere on this piece.
-            let through = |d: f64| joins_beside(c, d).into_iter().chain(shuttle_axes(c, d)).chain(calling_road(c, d)).map(move |x| [d, x]);
+            let through = |d: f64| joins_beside(c, d).into_iter().chain(shuttle_axes(c, d)).chain(calling_road(c, d)).chain(yard_links(c, d).into_iter().flatten()).map(move |x| [d, x]);
             // So does a branch that parts from them, like the one of Seodongtan.
             let parting = neighbour_roads(c, u, v);
             let parting = parting.iter().flat_map(|r| [u, d, v].map(|d| (d, r))).filter(|(d, r)| (r.a..=r.z).contains(d));

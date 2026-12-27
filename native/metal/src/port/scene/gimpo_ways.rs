@@ -22,6 +22,7 @@ use crate::canvas::{Align, Baseline, Font, Pen, Stack, canvas_map, css};
 use crate::geom::{Vector3, v3};
 use crate::js;
 use crate::material::{Mat, mat};
+use crate::operators::{self, Operator};
 use std::sync::Arc;
 
 /// Floor of the landing and of Line 5 over the platform of B3.
@@ -318,7 +319,7 @@ fn board(ctx: &Pen, w: f64, h: f64) {
         ("공항", "#1b8fd6", "서울역", "인천국제공항", 400.),
         ("9", "#a5814f", "개화", "중앙보훈병원", 400.),
         ("서해", "#5f9f45", "일산", "원시", 290.),
-        ("골드", "#a07a52", "사우", "양촌", 290.),
+        (operators::badge(Operator::Gimpo), "#a07a52", "사우", "양촌", 290.),
     ];
     let mut left = 190.;
     for (name, color, up, down, wide) in fields {

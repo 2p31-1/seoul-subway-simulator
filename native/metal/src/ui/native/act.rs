@@ -133,6 +133,7 @@ pub enum Act {
     PlainSizes,
     Done,
     Sources,
+    Privacy,
     /// Tell of a problem or a difference, in the browser.
     Report(Kind),
     /// The same from the pause. The settings open above it, and what looks for

@@ -7,7 +7,7 @@
 //! The rows follow the rules of `forecourt`, which also draws them, and go
 //! with the switch of the street stations (`sites::WITH_STREETS`). The roofs
 //! and pillars of the exits themselves are those of `subway_entrances`.
-use super::super::form::{Form, GLOSSY, LENS, MATTE, METAL, Made};
+use super::super::form::{Form, GLOSSY, LEAFY, LENS, MATTE, METAL, Made};
 use super::super::street_kr::{Street, mesh, mesh_of};
 use super::cycles::{Detail, model};
 use super::forecourt::{
@@ -422,7 +422,7 @@ impl Extra {
     fn mesh(self, lod: Lod, form: u32) -> Arc<Made> {
         match self {
             Cycles(_) => mesh(Street::Cycle, lod),
-            Hedge(_) => mesh_of("clipped hedge", lod, |f, near| shrubs(f, near, 0., 0.36, 0.72)),
+            Hedge(_) => mesh_of("clipped hedge", lod, |f, near| clipped_run(f, near, 0., 0.36, 0.72)),
             Bed(_) => mesh_of(&format!("kerbed bed {form}"), lod, |f, near| bed(f, near, [0.44, 0.5, 0.57][form as usize])),
             Lamp(tint) => mesh_of(&format!("exit lamp {tint:x}"), lod, |f, near| lamp(f, near, tint)),
             Twin(tint) => mesh_of(&format!("exit twin lamp {tint:x}"), lod, |f, near| twin(f, near, tint)),
@@ -520,27 +520,45 @@ pub(super) fn cycle(b: &Batch, pose: &Matrix4, seed: u32, detail: Detail, n: u32
     model(detail).stained(b, &leant(&askew(&place, sway(seed, 48, on), turn), seed), own(seed, 70));
 }
 
-/// One length of 1.5 m that joins the next, `deep` to each side and `high`
-/// over the ground at `y`.
-fn shrubs(f: &mut Form, near: bool, y: f64, deep: f64, high: f64) {
-    let core = high * 0.86;
+/// Evergreen shrubs: as much blue as red keeps the leaves green in autumn (`shaders/clipped.rs`).
+const LEAF: u32 = 0x4b684a;
+/// One length of 1.5 m that joins the next, `deep` to each side and `high` over the ground at
+/// `y`. Boxwood and yew are clipped to a flat top with worn, round edges; the leaves
+/// themselves come from the material. The swells repeat after one length.
+fn clipped_run(f: &mut Form, near: bool, y: f64, deep: f64, high: f64) {
+    const LONG: f64 = 1.5;
     let foot = if y > 0. { 0. } else { FOOT };
-    f.tapered(MATTE, 0x3c552c, [0., y + (core - foot) / 2., 0.], [1.5, core + foot, deep * 1.7], [1.5, deep * 1.4], 0.);
-    let sides = if near { 10 } else { 6 };
+    // Share of the depth and of the height, up one side and down the other.
+    let half: &[[f64; 2]] = if near {
+        &[[0.86, 0.], [0.93, 0.18], [0.95, 0.42], [0.94, 0.68], [0.87, 0.86], [0.68, 0.955], [0.36, 0.98]]
+    } else {
+        &[[0.86, 0.], [0.95, 0.42], [0.92, 0.78], [0.62, 0.96]]
+    };
+    let count = if near { 14 } else { 5 };
+    let ring = |i: usize| {
+        let part = i as f64 / count as f64;
+        let (x, a) = ((part - 0.5) * LONG, part * js::PI * 2.);
+        // A shallow fold where one length meets the next.
+        let fold = if i == 0 || i == count { 0.94 } else { 1. };
+        let point = |[out, up]: [f64; 2], side: f64| {
+            let swell = 0.026 * js::sin(2. * a + 7. * up + 1.3 * side) + 0.018 * js::sin(5. * a - 9. * up + side);
+            let rise = 0.012 * js::sin(3. * a + 2. * side) + 0.01 * js::sin(7. * a - side);
+            let low = if up == 0. { foot } else { 0. };
+            [x, y - low + up * high * (fold + rise), side * deep * (out * fold + swell)]
+        };
+        half.iter().map(|p| point(*p, -1.)).chain(half.iter().rev().map(|p| point(*p, 1.))).collect::<Vec<_>>()
+    };
+    f.loft(LEAFY, LEAF, &(0..=count).map(ring).collect::<Vec<_>>(), [true; 2]);
+}
+/// Shrubs that nobody clips: three round heads of leaves over a low body.
+fn shrubs(f: &mut Form, near: bool, y: f64, deep: f64, high: f64) {
+    clipped_run(f, near, y, deep * 0.92, high * 0.72);
+    let sides = if near { 12 } else { 6 };
     for (k, x) in [-0.44, 0.02, 0.46].into_iter().enumerate() {
-        let (r, h) = ([0.3, 0.33, 0.28][k], high * [0.95, 1., 0.92][k]);
-        let leaf = [0x4a6632, 0x3f5b2e, 0x527038][k];
-        let side = [(0.8, 0.), (1., 0.35), (0.96, 0.7), (0.6, 0.93), (0., 1.)].map(|(a, b)| (a * r, b * h));
-        f.oval(MATTE, leaf, [x, y, 0.], &side, sides, deep / r);
-        for i in 0..if near { 20 } else { 0 } {
-            // Tufts break the outline. A spiral spreads them evenly.
-            let t = (f64::from(i) + 0.5) / 20.;
-            let (s, c) = js::sin_cos(f64::from(i) * 2.4 + k as f64);
-            let out = 0.84 * js::sqrt(1. - t * t);
-            let tint = [0x5f7c3e, 0x486331, 0x6b8746][i as usize % 3];
-            let tuft = [(0.05, 0.), (0.035, 0.04), (0., 0.08)];
-            f.turned(MATTE, tint, [x + s * out * r, y + 0.08 + (h - 0.12) * t, c * out * deep], &tuft, 4);
-        }
+        let (r, h) = ([0.27, 0.3, 0.25][k], high * [0.95, 1., 0.9][k]);
+        let leaf = [0x55734f, 0x476248, 0x5d7a55][k];
+        let side = [(0.9, 0.3), (1., 0.55), (0.85, 0.78), (0.5, 0.94), (0., 1.)].map(|(a, b)| (a * r, b * h));
+        f.oval(LEAFY, leaf, [x, y, [0.03, -0.03, 0.02][k]], &side, sides, 0.86 * deep / r);
     }
 }
 /// Kerbs of 0.35 m, est. (#2565, #3753, #19512). Nobody clips the shrubs, which

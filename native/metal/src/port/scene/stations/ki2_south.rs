@@ -4,6 +4,7 @@
 //! benches are those of ki2_survey.rs and ki2_centre.rs. Colours and kinds of
 //! things are read off the photographs named at each piece. Where a piece
 //! stands and how large it is are estimates. The words are our own.
+use super::floor_print::{self, PRINT, SHEET};
 use super::hall_fittings::print;
 use super::k1n_survey::Face::*;
 use super::k1n_survey::{Room, Spot};
@@ -424,9 +425,6 @@ pub fn safety_line(b: &Batch, id: &str, doors: &[f64], edge: f64, s: f64, f: f64
         return;
     }
     const GREY: u32 = 0x5b5e60;
-    // Top of the sheet, above the stone and below the triangles.
-    const TOP: f64 = 0.018;
-    const THIN: f64 = 0.008;
     let words = print(b, "Incheon 2 safety line", 512., 128., 1., |p| {
         rect(p, "#5b5e60", 0., 0., 512., 128.);
         write(p, "안전선", 118., 66., 66., 200., "#e9ebea", 700);
@@ -438,21 +436,17 @@ pub fn safety_line(b: &Batch, id: &str, doors: &[f64], edge: f64, s: f64, f: f64
             // The outer triangles stand there as well.
             let d = door + o * (width / 2. - 0.14);
             // From (t, u) to (v, w): away from the door, and off the edge.
-            let line = |[t, u]: [f64; 2], [v, w]: [f64; 2], wide: f64, up: f64| {
-                let (t, v) = (o * t, o * v);
-                let long = js::hypot(&[v - t, w - u]) + wide * 0.4;
-                let turn = js::atan2(-s * (w - u), v - t);
-                let mid = f + TOP - THIN / 2. + up;
-                b.box_r(Mat::PAINT, d + (t + v) / 2., at((u + w) / 2.), mid, wide, THIN, long, GREY, turn, 0., 0.);
+            let line = |[t, u]: [f64; 2], [v, w]: [f64; 2], wide: f64| {
+                floor_print::line(b, Mat::PAINT, [d + o * t, at(u)], [d + o * v, at(w)], f + SHEET, wide, GREY);
             };
-            b.box_(Mat::PAINT, d, at(0.838), f + TOP - THIN / 2., 0.076, THIN, 0.28, GREY);
+            floor_print::strip(b, Mat::PAINT, d, at(0.838), f + SHEET, 0.076, 0.28, 0., GREY);
             // To be read from the platform, facing the train.
-            b.face(words, d, at(0.838), f + TOP + 0.002, 0.27, 0.0675, s * HALF, WHITE, -HALF);
-            line([-0.107, 0.876], [-0.107, 1.12], 0.066, 0.);
-            line([-0.107, 1.12], [0.12, 1.38], 0.066, 0.001);
-            line([0.12, 1.15], [0., 0.98], 0.036, 0.);
-            line([-0.012, 0.965], [0.115, 0.965], 0.036, 0.001);
-            line([-0.012, 0.965], [-0.012, 1.09], 0.036, 0.002);
+            b.face(words, d, at(0.838), f + SHEET + PRINT, 0.27, 0.0675, s * HALF, WHITE, -HALF);
+            line([-0.107, 0.876], [-0.107, 1.12], 0.066);
+            line([-0.107, 1.12], [0.12, 1.38], 0.066);
+            line([0.12, 1.15], [0., 0.98], 0.036);
+            line([-0.012, 0.965], [0.115, 0.965], 0.036);
+            line([-0.012, 0.965], [-0.012, 1.09], 0.036);
         }
     }
 }

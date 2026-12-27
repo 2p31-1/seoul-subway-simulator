@@ -35,7 +35,8 @@ const BRANCH: f64 = -218.4;
 const LEAD: f64 = 10.;
 impl Siding {
     pub fn side(&self, s: f64) -> f64 {
-        if s < self.start {
+        // 다른 측선은 시작보다 조금 앞에서 물어도 제 첫 자리에 있다. 토막의 끝은 1 m쯤 어긋난다.
+        if self.from < self.start && s < self.start {
             let off = self.side[0] - road(8, self.start);
             return road(8, s) + off * js::max(0., (s - self.from) / (self.start - self.from));
         }
@@ -118,6 +119,25 @@ mod tests {
                 assert!(gap > if joins { -0.01 } else { 3.9 }, "roads {} and {} at {s}: {gap:.2}", i + 1, i + 2);
             }
         }
+    }
+    /// 9번에서 갈라지는 측선만 9번에서 시작한다. 나머지는 시작 앞에서도 제자리다.
+    #[test]
+    fn only_the_branch_starts_on_road_nine() {
+        let mut led = 0;
+        for t in sidings() {
+            let first = t.side(t.from);
+            if t.from < t.start {
+                led += 1;
+                assert!(js::abs(first - road(8, t.from)) < 1e-9, "{} m: {first:.2}", t.from);
+                assert!(js::abs(t.side(t.start) - t.side[0]) < 1e-9);
+            } else {
+                assert!(js::abs(first - t.side[0]) < 1e-9);
+            }
+            for back in [0.2, 0.5, 1.] {
+                assert!(js::abs(t.side(t.from - back) - first) < 0.3, "{} m의 {back} m 앞: {:.2}, {first:.2}", t.from, t.side(t.from - back));
+            }
+        }
+        assert_eq!(led, 1);
     }
     #[test]
     fn platform_roads_are_straight_along_the_trains() {

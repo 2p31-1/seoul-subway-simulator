@@ -227,9 +227,19 @@ pub struct BoxCall {
     pub rz: f64,
 }
 
-/// Every flat picture placed while a test listens: along, across, height, width, height of the picture and turn.
 #[cfg(test)]
-pub static FACES: std::sync::Mutex<Option<Vec<(Mat, [f64; 6])>>> = std::sync::Mutex::new(None);
+thread_local! {
+    /// Every flat picture placed while a test listens: along, across, height, width, height of the picture and turn.
+    pub static FACES: std::cell::RefCell<Option<Vec<(Mat, [f64; 6])>>> = const { std::cell::RefCell::new(None) };
+}
+#[cfg(test)]
+pub fn heard(key: Mat, face: [f64; 6]) {
+    FACES.with_borrow_mut(|faces| {
+        if let Some(faces) = faces {
+            faces.push((key, face));
+        }
+    });
+}
 #[allow(clippy::too_many_arguments)]
 impl Batch {
     pub fn new(course: &Arc<Course>, kit: &Arc<Surfaces>, name: &'static str) -> Self {
@@ -491,9 +501,7 @@ impl Batch {
     }
     pub fn face<'a>(&self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, c: impl Into<Shade<'a>>, rx: f64) {
         #[cfg(test)]
-        if let Some(faces) = &mut *FACES.lock().unwrap() {
-            faces.push((key, [d, x, y, w, h, yaw]));
-        }
+        heard(key, [d, x, y, w, h, yaw]);
         self.place_r(&UNITS.plane, key, d, x, y, w, h, 1., c, yaw, rx, 0.);
     }
     /// What a picture needs beyond its gap of some millimetres to stay before its
@@ -508,6 +516,8 @@ impl Batch {
     /// Offsetting `d` instead sinks the face into its board on the inside of
     /// a curve.
     pub fn plate<'a>(&self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, out: f64, c: impl Into<Shade<'a>>) {
+        #[cfg(test)]
+        heard(key, [d, x, y, w, h, yaw]);
         let p = self.frame(d);
         let side = self.layout_sign(d);
         let (x, turn) = (x * side, p.yaw + yaw * side);
