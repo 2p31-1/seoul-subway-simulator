@@ -352,3 +352,36 @@ fn the_seoul_express_runs_between_the_rails_that_are_drawn() {
     }
     assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
 }
+
+/// 영등포 남쪽에서 완행의 장면이 급행 선로 20 m를 빠뜨렸다. 급행의 두 선로와 대피선의 표를 나란히 적고, 급행 선로의 자리마다
+/// 레일이 그려졌는지 본다.
+#[test]
+fn the_express_roads_go_on_south_of_yeongdeungpo() {
+    let kit = Surfaces::open();
+    let mut found = vec![];
+    for key in ["K1", "K1S", "K1D"] {
+        for dir in [1., -1.] {
+            let (c, _ground) = land(key, dir);
+            let Some(st) = c.stations.iter().find(|s| s.stop.code == "139") else { continue };
+            for t in 0..40 {
+                let d = st.d + (480. + f64::from(t) * 10.) * c.dir + 0.3;
+                let i = (d / SECTION).floor();
+                let (a, z) = (i * SECTION, (i + 1.) * SECTION);
+                let part = Stretch::new(&track_section(&c, &kit, a, z).model, &c, a, z);
+                let rails = part.rails(d);
+                let Some(roads) = open_roads(&c, d) else { continue };
+                for (k, [x, _]) in roads.into_iter().enumerate() {
+                    let near = rails.iter().filter(|r| ((r[0] - x).abs() - 0.751).abs() < 0.1).count();
+                    if near < 2 {
+                        let table = format!("급행 {:.3}, 대피선 {:.3}/{:.3}, 간격 {:.3}", x, siding_at(&c, d), far_siding_at(&c, d), gap_at(&c, d));
+                        println!("{key} {dir:+}: 영등포 {:+.0} m, {k}번 선로에 레일 {near}줄 ({table})", (d - st.d) * c.dir);
+                        if k < 2 {
+                            found.push((key, dir, t));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(found.is_empty(), "{found:?}");
+}

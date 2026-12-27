@@ -3656,6 +3656,8 @@ fn between_roads(b: &Batch, a: f64, z: f64) {
 /// The levels of the first two of `open_roads`.
 const FIRST: Lift = (BESIDE, |c, _, d| open_level(c, d, 0));
 const SECOND: Lift = (BESIDE, |c, _, d| open_level(c, d, 1));
+/// 어느 거리에서 선로 하나의 좌우 자리.
+type Placed = fn(&Course, f64) -> f64;
 /// The express pair and the Gyeongbu mains where no yard model draws them.
 fn beside_pairs(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
@@ -3671,10 +3673,11 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
             // Not those the course draws as its own pair or its refuge tracks. 줄기의 옆 선로를 달리는 급행에게는 완행의
             // 두 선로가 대피선의 자리에 있지만, 대피선이 있는 역의 둘레가 아니면 아무도 그리지 않는다.
             let mid = (a + z) / 2.;
-            let refuge = four_roads(c, mid).then(|| [[siding_at(c, mid), 0.], [far_siding_at(c, mid), 0.]]);
-            let mut drawn = [[0., 0.], [gap_at(c, mid), c.beside(mid)]].into_iter().chain(refuge.into_iter().flatten());
+            // 옆으로 옮겨 가는 대피선의 자리가 한 점에서만 겹치기도 한다(영등포 남쪽). 토막 내내 같을 때만 대피선으로 본다.
+            let refuge = |axis: Placed| [from, mid, to].into_iter().all(|d| four_roads(c, d) && js::abs(axis(c, d) - roads(d)[i]) < 0.02);
             let level = open_roads(c, mid).map_or(0., |r| r[i][1]);
-            if drawn.any(|[x, y]| js::abs(x - roads(mid)[i]) < 0.02 && js::abs(y - level) < 1.) {
+            let own = [[0., 0.], [gap_at(c, mid), c.beside(mid)]].into_iter().any(|[x, y]| js::abs(x - roads(mid)[i]) < 0.02 && js::abs(y - level) < 1.);
+            if own || js::abs(level) < 1. && (refuge(siding_at) || refuge(far_siding_at)) {
                 continue;
             }
             let axis = |d: f64| roads(d)[i];
