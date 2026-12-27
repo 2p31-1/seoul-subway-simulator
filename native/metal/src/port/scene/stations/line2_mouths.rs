@@ -158,7 +158,7 @@ pub fn own_hood(e: &Entrance) -> Option<Hood> {
         ("강남", "7") => Hood::Vault,
         ("잠실", "1" | "2") => Hood::Lattice,
         ("문래", "1" | "3") => Hood::Hoops,
-        ("이대", "2" | "3") => Hood::Roundel,
+        ("이대", "2" | "3" | "4") => Hood::Roundel,
         (station, exit) if super::k7_survey::own_roof(station, exit) => Hood::Survey,
         (station, exit) if super::k7_east::own_roof(station, exit) => Hood::East,
         (station, exit) if super::k7_south::own_roof(station, exit) => Hood::South,
@@ -267,13 +267,13 @@ pub fn lining(e: &Entrance) -> u32 {
         // 2537, 20243
         ("문래", "1" | "3") => 0xd6d8d8,
         // Navy tiles (20804, 28502).
-        ("영등포구청", "3") => 0x454e62,
+        ("영등포구청", "2" | "3") => 0x454e62,
         // 28339, 28346
         ("신촌", "1" | "2" | "3" | "4") => 0xb5a78e,
         // 32465
         ("신촌", "6") => 0xb9bcbd,
         // Yellow tiles (20778, 20779, 28465).
-        ("이대", "2" | "3") => 0xc99a2e,
+        ("이대", "2" | "3" | "4") => 0xc99a2e,
         // Cream brick (26123, 3762, 28654, 29415).
         ("종로3가", "1" | "2" | "10" | "11" | "13" | "15") => 0xcdb98c,
         // 20699, 20700
