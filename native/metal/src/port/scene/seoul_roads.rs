@@ -625,11 +625,7 @@ impl Builder<'_> {
                 let offsets: &[f64] = if bridge || freeway { &[-0.12] } else if width >= 10. { &[0.62, 0.92] } else { &[0.62] };
                 signal.stand(s.walk.is_some(), offsets, free);
                 let signal = Arc::new(signal);
-                let before = placed.len();
                 fixtures(street, placed, &signal);
-                if placed.len() != before {
-                    super::props::street_sites::at_signal(street, row, &signal);
-                }
                 Some(signal)
             })
             .collect();

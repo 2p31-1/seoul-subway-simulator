@@ -11,7 +11,7 @@ mod crosswalk;
 mod market;
 mod roadside;
 mod vending;
-pub(crate) use crosswalk::{at_crossing, at_signal};
+pub(crate) use crosswalk::at_crossing;
 pub(crate) use roadside::{at_grate, at_tree};
 pub(crate) use vending::at_vending;
 
@@ -228,12 +228,6 @@ pub(super) fn samples(test: &mut impl FnMut(&str, usize, &dyn Fn(&Batch, super::
     test("D6-Tactile", 150, &|b, p, yaw, _, lod| {
         crosswalk::tactile(&Frame::new(b, p, yaw), 1., lod)
     });
-    test("D6-Button", 600, &|b, p, yaw, _, lod| {
-        let f = Frame::new(b, p, yaw);
-        f.block(0., -0.02, -0.106, 0.17, 0.33, 0.16, 0xe4bc38);
-        f.block(0., 0., -0.016, 0.111, 0.108, 0.032, 0x202527);
-        crosswalk::button(&f, lod)
-    });
 }
 
 #[cfg(test)]
@@ -322,53 +316,6 @@ mod attachments {
             }
             assert_eq!(seen, [!west; 2]);
         }
-    }
-
-    #[test]
-    fn the_button_meets_the_existing_signal_bezel() {
-        use crate::scene::road_features::Control;
-        use crate::scene::street_signals::{ARM_OFFSET, SignalSite, curb};
-        let road = Road {
-            x: -7901.,
-            z: 6311.,
-            u: -7877.,
-            v: 6291.,
-            width: 17.,
-            crossing: 2.,
-            ..Road::default()
-        };
-        // Empty test site away from entries, with an axis-aligned approach.
-        let mut site = SignalSite {
-            x: 90000.,
-            z: 90000.,
-            y: 3.,
-            dx: 0.,
-            dz: 1.,
-            width: 17.,
-            second_axis: false.into(),
-            forward: 5.,
-            back: 0.,
-            divided: true,
-            grade: -0.025,
-            control: Some(Control::Signal),
-            turns: 0.,
-            posts: [None; 2],
-        };
-        site.stand(true, &[0.62], |_, _, _| true);
-        let b = batch();
-        at_signal(&b, &road, &site);
-        let m = b.finish();
-        let expected = v3(
-            site.x - curb(&site, 1.) + 0.241,
-            site.y + 1.08 + ARM_OFFSET * site.grade,
-            site.z + ARM_OFFSET,
-        );
-        assert!(!m.draws.is_empty());
-        assert!(m.draws.iter().all(|d| d.range.unwrap().center.distance_to(expected) < 1e-6));
-        site.control = Some(Control::Uncontrolled);
-        let b = batch();
-        at_signal(&b, &road, &site);
-        assert!(b.finish().draws.is_empty());
     }
 
     #[test]

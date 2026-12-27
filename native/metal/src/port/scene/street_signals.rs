@@ -4,6 +4,7 @@ use super::road_features::Control;
 use crate::geom::*;
 use crate::js::{self, PI};
 use crate::material::Mat;
+use crate::model::Range;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock};
@@ -137,6 +138,10 @@ pub fn fixtures(b: &Batch, placed: &mut HashSet<[i64; 5]>, c: &SignalSite) {
     if !placed.insert(signal_key(c)) {
         return;
     }
+    super::props::roadside_kr::posts::signals(b, c);
+    let near = b;
+    let far = Batch::new(&near.course, &near.kit, "Distant signals");
+    let b = &far;
     let shapes = &*SHAPES;
     let &SignalSite { x, y, z, dx, dz, .. } = c;
     let yaw = js::atan2(dx, dz);
@@ -207,4 +212,10 @@ pub fn fixtures(b: &Batch, placed: &mut HashSet<[i64; 5]>, c: &SignalSite) {
         block(q - sign * 0.135, 1.06, 0.16, 0.33, 0.17, 0xe4bc38);
         block(q - sign * 0.225, 1.08, 0.032, 0.108, 0.111, CASING);
     }
+    // 가까이에서는 roadside_kr의 모형이 대신한다.
+    let mut model = far.finish();
+    for draw in &mut model.draws {
+        draw.range = Some(Range { center: v3(x, y, z), near: 80., far: f64::INFINITY, hysteresis: 0. });
+    }
+    near.append(model);
 }

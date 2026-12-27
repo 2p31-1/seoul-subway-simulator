@@ -12,6 +12,7 @@ use super::{Batch, Lod, Vector3};
 
 pub mod lighting;
 pub mod pavement;
+pub(crate) mod posts;
 pub mod signal;
 pub mod utility;
 
