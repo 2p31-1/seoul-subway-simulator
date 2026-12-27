@@ -1899,20 +1899,20 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
     let skin = if form.sheet { CEILING } else { Mat::BASE };
     let plane = |points: &[ProfilePoint], color: Color| lay(points, color, skin);
     let plain = |points: &[ProfilePoint], tone: u32| lay(points, color(tone), Mat::BASE);
-    let hoops = |points: &[ProfilePoint], step: f64, tone: u32| {
+    let stripes = |points: &[ProfilePoint], first: f64, step: f64, half: f64, tone: u32| {
         // One joint across the panels at every bay, a hand's breadth of shadow.
         let joint: Vec<_> = points.iter().map(|p| P(p[0], p[1] - 0.006)).collect();
-        for d in js::upto(a + step, z, step) {
+        for d in js::upto(a + first, z, step) {
             if points.iter().any(|p| in_well(d, p[0], 0.)) {
                 continue;
             }
             let strip = |line: &[ProfilePoint]| {
                 if line.len() > 1 {
-                    b.sweep(Mat::BASE, d - 0.012, d + 0.012, line, tone, 1., 3.2);
+                    b.sweep(Mat::BASE, d - half, d + half, line, tone, 1., 3.2);
                 }
             };
             let [low, high] = [js::min_of(points.iter().map(|p| p[0])), js::max_of(points.iter().map(|p| p[0]))];
-            if d < well[0] - 0.012 || d > well[1] + 0.012 || !over(low, high) {
+            if d < well[0] - half || d > well[1] + half || !over(low, high) {
                 strip(&joint);
                 continue;
             }
@@ -1927,6 +1927,7 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
             strip(&clip(&joint, from, 99.));
         }
     };
+    let hoops = |points: &[ProfilePoint], step: f64, tone: u32| stripes(points, step, step, 0.012, tone);
     let joints = |points: &[ProfilePoint], step: f64| hoops(points, step, 0x6f6c66);
     // A joint along the platform, broken by the well.
     let along = |x: f64, joint: &[ProfilePoint]| {
@@ -3007,12 +3008,17 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
             points.push(P(edge - s * 0.05, top));
             // Slats run along the platform, and coloured hoops hold them.
             if let Some(tone) = form.rib_tone.filter(|_| form.holes) {
-                // Smooth ribbed lining up the curve, punched boards beyond it
-                // (20113, 33883, 33884).
+                // Smooth lining up a tight curve, punched boards beyond it to the doors
+                // (20113, 33883, 33884). Red strips cross both, one at every end of a
+                // lamp, and a grey one stands midway between them (545, 3005, 4698).
                 let (curve, flat) = points.split_at(points.len() - 1);
-                plane(curve, panel);
-                hoops(curve, form.rib.unwrap_or(1.4), tone);
+                lay(curve, panel, Mat::BASE);
+                let step = form.rib.unwrap_or(1.4);
                 lay(&[curve[curve.len() - 1], flat[0]], panel, mat(PUNCHED.name));
+                stripes(&points, step, step, 0.022, tone);
+                stripes(&points, step / 2., step, 0.014, 0x8b877c);
+                // The bright trim along the head of the tiles.
+                lay(&[P(back + s * 0.012, f + base - 0.05), P(back + s * 0.03, f + base)], color(0xd9d9d6), Mat::STEEL);
             } else if let Some(tone) = form.rib_tone {
                 lay(&points, panel, mat(LOUVER.name));
                 hoops(&points, form.rib.unwrap_or(1.4), tone);
@@ -3042,7 +3048,7 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
             slats(edge - s * 0.62, top - 0.12);
             let over = js::min(reach, js::max(2.6, w * 0.52));
             // A tight curve leaves room for square panels over the walkway.
-            if form.reach.is_some() {
+            if form.reach.is_some() && form.aisle {
                 lamps(2.8, &|d| {
                     let x = back + s * js::max(w * 0.5, reach + 0.4);
                     if !in_well(d, x, 0.7) {

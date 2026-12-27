@@ -3095,6 +3095,8 @@
 {"id": "l34-k3-336-vm", "route": "K3", "dir": -1, "station": "압구정", "view": "free", "spot": [-24, 3.9, 2.75], "yaw": 14, "pitch": 2, "fov": 64, "tags": ["station", "l34"], "note": "압구정 승강장"},
 {"id": "l34-k3-338-v", "route": "K3", "dir": 1, "station": "잠원", "view": "free", "spot": [-24, 3.9, 2.75], "yaw": 14, "pitch": 2, "fov": 64, "tags": ["station", "l34"], "note": "잠원 승강장"},
 {"id": "l34-k3-338-vm", "route": "K3", "dir": -1, "station": "잠원", "view": "free", "spot": [-24, 3.9, 2.75], "yaw": 14, "pitch": 2, "fov": 64, "tags": ["station", "l34"], "note": "잠원 승강장"},
+{"id": "l34-k3-338-up", "route": "K3", "dir": 1, "station": "잠원", "view": "free", "spot": [-24, 3.9, 2.75], "yaw": -6, "pitch": 22, "fov": 64, "tags": ["station", "l34"], "note": "잠원 천장의 붉은 줄, 4698번 사진의 방향"},
+{"id": "l34-k3-338-wall", "route": "K3", "dir": -1, "station": "잠원", "view": "free", "spot": [-30, 2.6, 2.75], "yaw": 78, "pitch": 12, "fov": 64, "tags": ["station", "l34"], "note": "잠원 벽 위 곡면, 545번 사진의 방향"},
 {"id": "l34-k3-341-v", "route": "K3", "dir": 1, "station": "남부터미널", "view": "free", "spot": [-24, 3.9, 2.75], "yaw": 14, "pitch": 2, "fov": 64, "tags": ["station", "l34"], "note": "남부터미널 승강장"},
 {"id": "l34-k3-341-vm", "route": "K3", "dir": -1, "station": "남부터미널", "view": "free", "spot": [-24, 3.9, 2.75], "yaw": 14, "pitch": 2, "fov": 64, "tags": ["station", "l34"], "note": "남부터미널 승강장"},
 {"id": "l34-k3-344-v", "route": "K3", "dir": 1, "station": "도곡", "view": "free", "spot": [-24, 3.9, 2.75], "yaw": 14, "pitch": 2, "fov": 64, "tags": ["station", "l34"], "note": "도곡 승강장"},
