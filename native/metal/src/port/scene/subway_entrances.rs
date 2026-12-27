@@ -924,6 +924,10 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         }
         for piece in if court { vec![] } else { floor.pieces() } {
             let corners = floor.world(piece.corners);
+            // 둥근 모퉁이의 차도까지 나오지 않는다. 그 안쪽은 모퉁이의 보도가 덮는다(청구 3번).
+            if corners.iter().any(|p| land.rounded_off(p.x, p.z)) {
+                continue;
+            }
             pave(b, tone, corners);
             // Where it stands above the land there is a side to it.
             let [.., near, far] = corners;

@@ -44,9 +44,9 @@ use super::off_road::{drawn_at, set_carriageways};
 use super::off_tracks::{ROOM, set_sidings};
 use super::riverside::{RiverCover, SeoulWater, water_level};
 use super::road_grade::{Grade, RoadGrade};
-use super::road_junction::{Range, marking_range};
 use super::road_network::{Road, RoadId, RoadMap, RoadNetwork};
 use super::road_over::SideTracks;
+use super::road_walk::{self, WalkMap, Walks};
 use super::seoul_bridges::metro_bridge_roads;
 use super::cheongnyangni_yard;
 use super::siding_curve::{Curve, way_out};
@@ -84,6 +84,7 @@ use crate::seoul::city::{read, unzip};
 use crate::seoul::cover::Cover;
 use crate::seoul::pack;
 use crate::seoul::trunk::trunk_roads;
+use rayon::prelude::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
@@ -1284,6 +1285,8 @@ pub struct SeoulLand {
     bores: Vec<super::underpass::Bore>,
     /// 부본선에 붙은 조각이 동강인지. 한 번 본 것을 적어 둔다.
     stubs: Mutex<HashMap<[u64; 4], bool>>,
+    /// 칸마다 깔린 보도.
+    walks: WalkMap,
 }
 /// Middles of two short pieces that touch no other track in OpenStreetMap and
 /// lie more than 20 m from the nearest one: ways 1162787856 and 990706383.
@@ -1362,6 +1365,7 @@ impl SeoulLand {
             dug: HashMap::new(),
             bores: vec![],
             stubs: Mutex::default(),
+            walks: WalkMap::default(),
         };
         out.surface.streams = Streams::new(|x, z| out.surface.coarse(x, z));
         out.dig();
@@ -1376,6 +1380,12 @@ impl SeoulLand {
         for corners in ramps {
             self.surface.add_well(corners);
         }
+        // 출구 둘레의 보도를 여러 갈래로 먼저 셈해 둔다. 아래에서 하나씩 물으면 여는 시간이 길어진다.
+        let mut near: Vec<Cell> = subway_entrances::entrances().filter(|e| stair_pit::digs(e)).flat_map(|e| road_walk::cells([e.x, e.z, e.x, e.z])).collect();
+        near.sort_unstable();
+        near.dedup();
+        let land = &*self;
+        near.par_iter().for_each(|cell| drop(land.walks(*cell)));
         for e in subway_entrances::entrances().filter(|e| stair_pit::digs(e)) {
             let Some(level) = subway_entrances::threshold_if(self, e, true) else { continue };
             let far = stair_pit::behind(e, level, &|x, z| self.surface.ground(x, z), &|x, z| self.pavement(x, z));
@@ -1495,70 +1505,27 @@ impl SeoulLand {
     /// `seoul_roads` lays it. A wide street keeps to the high side of a slope,
     /// so on the other side it can lie metres above the land. -∞ elsewhere.
     pub fn pavement(&self, x: f64, z: f64) -> f64 {
-        let mut top = f64::NEG_INFINITY;
-        let cells = |q: f64| ((q - 50.) / 250.).floor() as i32..=((q + 50.) / 250.).floor() as i32;
-        for id in cells(x).flat_map(|i| cells(z).map(move |j| (i, j))).flat_map(|cell| self.roads.corrected(cell)) {
+        road_walk::cells([x, z, x, z]).map(|cell| self.walks(cell).top(x, z)).fold(f64::NEG_INFINITY, js::max)
+    }
+    /// 한 칸의 도로에 딸린 보도. 처음 물을 때 셈한다.
+    fn walks(&self, cell: Cell) -> Arc<Walks> {
+        let laid = |id: RoadId| {
             let r = &self.roads[id];
-            let length = r.length();
-            if r.width < 6. || r.bridge || r.freeway || r.is_campus() || length < 1. || self.grade.trenches.contains_key(&id) {
-                continue;
-            }
-            let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
-            let (t, q) = ((x - r.x) * dx + (z - r.z) * dz, (z - r.z) * dx - (x - r.x) * dz);
-            let out = js::abs(q) - r.width * 0.5;
-            let side = if r.width >= 10. { 2.56 } else { 1.64 };
-            if !(0. ..=side + 0.1).contains(&out) || r.divided && q < 0. {
-                continue;
-            }
-            let Range { from, to } = marking_range(&self.roads, r);
-            if t < from || t > to {
-                continue;
+            if r.width < 6. || r.bridge || r.freeway || r.is_campus() || r.length() < 1. || self.grade.trenches.contains_key(&id) {
+                return false;
             }
             let grade = self.grade.profile(id);
             let h = (grade.a + grade.b) * 0.5;
             // `road_level` lifts a street without a ramp by 3.7 m at most.
             let most = if r.lift == [0., 0.] { 3.8 } else { 3.25 };
-            if grade.blocked() || h - self.ground((r.x + r.u) * 0.5, (r.z + r.v) * 0.5) > most {
-                continue;
-            }
-            top = js::max(top, grade.a + (grade.b - grade.a) * t / length + 0.135);
-        }
-        top
+            !grade.blocked() && h - self.ground((r.x + r.u) * 0.5, (r.z + r.v) * 0.5) <= most
+        };
+        self.walks.at(&self.grade, cell, &laid)
     }
     /// See `Land::pavement_edges`.
     fn edges(&self, [x0, z0, x1, z1]: [f64; 4]) -> Vec<SideTrack> {
-        let cells = |a: f64, b: f64| ((a - 50.) / 250.).floor() as i32..=((b + 50.) / 250.).floor() as i32;
-        let mut out = vec![];
-        for id in cells(x0, x1).flat_map(|i| cells(z0, z1).map(move |j| (i, j))).flat_map(|cell| self.roads.corrected(cell)) {
-            let r = &self.roads[id];
-            let length = r.length();
-            if r.width < 6. || r.bridge || r.freeway || r.is_campus() || length < 1. {
-                continue;
-            }
-            let reach = r.width * 0.5 + 3.;
-            let apart = |a: f64, b: f64, low: f64, high: f64| js::max(a, b) + reach < low || js::min(a, b) - reach > high;
-            if apart(r.x, r.u, x0, x1) || apart(r.z, r.v, z0, z1) {
-                continue;
-            }
-            let Range { from, to } = marking_range(&self.roads, r);
-            let grade = self.grade.profile(id);
-            let h = (grade.a + grade.b) * 0.5;
-            let most = if r.lift == [0., 0.] { 3.8 } else { 3.25 };
-            if to - from < 0.5 || grade.blocked() || h - self.ground((r.x + r.u) * 0.5, (r.z + r.v) * 0.5) > most {
-                continue;
-            }
-            let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
-            let q = r.width * 0.5 + if r.width >= 10. { 2.66 } else { 1.74 };
-            for q in [q, -q] {
-                if r.divided && q < 0. {
-                    continue;
-                }
-                let at = |t: f64| [r.x + dx * t - dz * q, r.z + dz * t + dx * q, grade.a + (grade.b - grade.a) * t / length + 0.135];
-                let ([x, z, y], [u, v, h]) = (at(from), at(to));
-                out.push(SideTrack { x, z, u, v, y, h });
-            }
-        }
-        out
+        let near = |l: &SideTrack| js::max(l.x, l.u) >= x0 && js::min(l.x, l.u) <= x1 && js::max(l.z, l.v) >= z0 && js::min(l.z, l.v) <= z1;
+        road_walk::cells([x0, z0, x1, z1]).flat_map(|cell| self.walks(cell).edges().filter(near).collect::<Vec<_>>()).collect()
     }
     /// Below or on a bridge of a road.
     pub fn overpass(&self, x: f64, z: f64) -> bool {
@@ -2264,6 +2231,9 @@ impl Land for SeoulLand {
     }
     fn paving(&self, x: f64, z: f64) -> f64 {
         self.pavement(x, z)
+    }
+    fn rounded_off(&self, x: f64, z: f64) -> bool {
+        road_walk::cells([x, z, x, z]).any(|cell| self.walks(cell).round(x, z))
     }
     fn covering(&self, x: f64, z: f64) -> f64 {
         self.covers.get().map_or(f64::NEG_INFINITY, |cover| cover(x, z))

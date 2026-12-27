@@ -14,12 +14,13 @@ pub use super::road_grade::han_overpass;
 use super::road_grade::{Clear, Grade, RoadGrade};
 use super::rail_ground::project;
 use super::road_bank::{self, Banks, Brink};
-use super::road_corner::{self, corners, footway, miter, Corner};
+use super::road_corner::{self, corners, footway, miter, walk_past, walk_run, Corner};
 use super::road_signs::{junction_sign, road_destination};
 use super::road_meet::{rest, Meets, Meeting, LINE_WIDTH, ZEBRA};
 use super::road_network::{Cell, Road, RoadId, RoadNetwork};
 use super::road_piers::{pier, stands};
 use super::road_rail::{rail_crossing, stop_for_trains};
+use super::road_walk::{MEDIAN, parted};
 use super::road_traffic::{lanes, LaneGate, RoadSpan, Rule, TrafficLane};
 use super::seoul_facades::tree;
 use super::seoul_land::Land;
@@ -47,8 +48,6 @@ use std::sync::{Arc, LazyLock};
 
 /// 선로 중심에서 길의 난간까지 비워 둘 거리(m). 차체의 반 너비 1.6 m에 흔들림과 곡선의 몫을 더한 추정이다.
 const TRAIN_ROOM: f64 = 1.95;
-/// 두 차도 사이가 이보다 넓으면 분리대가 아니라 땅으로 본다(m). 중앙 정류장 둘레에서는 11 m쯤까지 벌어진다.
-const MEDIAN: f64 = 14.;
 /// 같은 높이로 옆을 지나는 자기 노선의 선로 중심까지 옆으로 잰 거리.
 fn rail_room(c: &Course, p: &Vector3) -> Option<f64> {
     let d = project(c, p.x, p.z)?;
@@ -261,21 +260,8 @@ impl Builder<'_> {
     /// 둥근 모퉁이가 대신하는 연석의 구간: 오른쪽과 왼쪽.
     fn rounded(&mut self, way: u32) -> [Vec<[f64; 2]>; 2] {
         let near: Vec<u32> = self.meets.around(way).chain([way]).collect();
-        let mut out = [vec![], vec![]];
         let found: Vec<Corner> = near.into_iter().flat_map(|i| self.own_corners(i).to_vec()).collect();
-        let w = &self.meets.ways[way as usize];
-        for c in found {
-            let [s, q] = w.local(c.at);
-            for [dx, dz] in c.arms {
-                let along = dx * w.dx + dz * w.dz;
-                let end = q + (dz * w.dx - dx * w.dz) * c.size;
-                if along.abs() > 0.9 && (q.abs() - w.width / 2.).abs() < 0.4 && (end.abs() - w.width / 2.).abs() < 0.8 && (c.level[0] - w.level(s)).abs() < 1.6 {
-                    let t = s + along * c.size;
-                    out[usize::from(q < 0.)].push([s.min(t), s.max(t)]);
-                }
-            }
-        }
-        out
+        road_corner::rounded(&self.meets.ways[way as usize], found.iter())
     }
     fn segment(&mut self, id: RoadId, stops: &[Berth]) {
         let way = self.meets.find(id).filter(|i| self.meets.ways[*i as usize].main);
@@ -794,12 +780,7 @@ impl Builder<'_> {
             junction_sign(sides, &road_destination(named(way).map_or(road_name, |n| n.0), p.x, p.z, yaw))
         };
         let block = |p: Vector3, w: f64, h: f64, d: f64, color: u32| street.block(Mat::BASE, p.x, p.y, p.z, w, h, d, color, yaw);
-        // 두 차도 사이에 출구가 있으면 사람이 다니는 곳이라 보도를 남긴다.
-        let island = |w: u32| {
-            let p = at(length / 2., -width / 2. - 3., 0.);
-            meets.parted(w, MEDIAN) && !at_entrance(p.x, p.z, length / 2. + 4.)
-        };
-        let divided = divided || back == 0. && way.is_some_and(island);
+        let divided = divided || back == 0. && way.is_some_and(|w| parted(meets, w));
         let look = super::props::placing::paving(at(length * 0.5, 0., 0.));
         for sign in [1., -1.] {
             let edge = sign * width * 0.5;
@@ -921,12 +902,7 @@ impl Builder<'_> {
                     barrier(lo, hi);
                 }
             } else {
-                // 굽은 길의 바깥쪽에서는 이웃 토막의 보도까지 늘이고, 안쪽에서는 엇갈려 튀어나오는 끝을 자른다.
-                let past = |angle: f64| {
-                    let out = miter(angle, edge + sign * (side + 0.1));
-                    if out > 0. { out } else { js::max(-length * 0.45, miter(angle, edge + sign * side * 0.5)) }
-                };
-                let (first, last) = (-past(entry), length + past(exit));
+                let past = [-walk_past(entry, sign, width, length), length + walk_past(exit, sign, width, length)];
                 let paved = rest(0., length, &mut gone(width * 0.5 + 0.1, width * 0.5 + side));
                 // 선로와 맞닿은 길에서는 보도를 열차의 자리 밖까지만 깐다. 구간과 남는 폭.
                 let whole = side + 0.1;
@@ -940,12 +916,7 @@ impl Builder<'_> {
                         banks.add(&outside, lo, hi);
                     }
                 }
-                for [lo, hi] in paved {
-                    let (lo, hi) = (if lo <= 0. { first } else { js::max(lo, first) }, if hi >= length { last } else { js::min(hi, last) });
-                    // 양쪽이 끊긴 짧은 조각은 보도로 보이지 않는다.
-                    if hi - lo < 0.03 || hi - lo < 4. && lo > 0.1 && hi < length - 0.1 || hi - lo < 2.5 && hi - lo < length * 0.4 {
-                        continue;
-                    }
+                for [lo, hi] in paved.into_iter().filter_map(|run| walk_run(run, length, past)) {
                     let full: Vec<[f64; 2]> = gaps(lo, hi, |t| !fits(t, whole)).into_iter().map(|(lo, hi)| [lo, hi]).collect();
                     let mut pieces: Vec<([f64; 2], f64)> = full.iter().map(|run| (*run, whole)).collect();
                     for [lo, hi] in rest(lo, hi, &mut full.clone()) {
