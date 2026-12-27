@@ -1917,8 +1917,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             slab();
             if !own_decks {
                 gap_floor(b, a, z, &left, &right, open_bank, deck || river_span || jungang);
-                if open_bank {
-                    loop_bed(b, a, z);
+                if open_bank || deck {
+                    loop_bed(b, a, z, deck);
                 }
             }
         }

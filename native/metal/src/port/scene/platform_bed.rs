@@ -15,10 +15,10 @@ const WIDEST: f64 = 6.;
 const LOW_ISLAND: f64 = 13.;
 /// 낮은 섬의 끝에서 전철 승강장의 끝까지보다 길다.
 const BEYOND: f64 = 250.;
-/// 선로의 자갈 자락(1.93 m, -0.414 m) 밑으로 들어가는 자리와 높이. 역이 까는 어두운
-/// 콘크리트 바닥(-0.41 m)보다 높아야 자갈이 보인다.
-const UNDER: f64 = 1.8;
-const TOP: f64 = -0.39;
+/// 선로의 자갈 비탈 밑으로 들어가는 자리와, 슬래브(-0.35 m)와 역의 어두운 콘크리트 바닥(-0.41 m)을 덮는
+/// 높이. 역 밖(`loop_bed`)과 같아야 승강장 끝에 턱이 지지 않는다.
+pub(super) const UNDER: f64 = 1.64;
+pub(super) const TOP: f64 = -0.335;
 
 /// `d`에 있는 선로의 자리와 높이.
 pub(super) fn roads(c: &Course, others: &[Neighbour], d: f64) -> Vec<[f64; 2]> {

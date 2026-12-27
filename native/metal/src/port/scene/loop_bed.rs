@@ -5,7 +5,7 @@
 //! 마른 흙과 성긴 풀이다. 다른 역에도 그렇다고 본 것과 치수는 추정이다.
 use super::geometry::{Batch, P, Sweep, random};
 use super::mapped_roads::mapped_axes;
-use super::platform_bed::{across, lay, roads};
+use super::platform_bed::{TOP, UNDER, across, lay, roads};
 use super::rail_ground::bank_surface;
 use super::stations::neighbour::{Neighbour, neighbour_roads};
 use super::turnout::platform_end;
@@ -17,16 +17,14 @@ use crate::material::Mat;
 
 /// 이보다 멀면 저마다의 노반으로 본다(추정).
 const WIDEST: f64 = 15.;
-/// 선로의 자갈 비탈 밑으로 들어가는 자리와, 슬래브(-0.35 m)를 덮는 높이.
-const UNDER: f64 = 1.64;
-const TOP: f64 = -0.335;
 /// 선로 중심에서 자갈이 끝나고 흙이 시작하는 자리와, 흙의 높이.
 const SHOULDER: f64 = 3.1;
 const SOIL: f64 = -0.32;
 /// 홈통을 두는 가장 좁은 틈.
 const CHANNEL: f64 = 7.6;
-/// 비탈의 짧은 풀 그림을 영상의 마른 갈색으로 물들인다.
-const DRY: u32 = 0xf2d3b6;
+/// 비탈의 짧은 풀 그림을 영상의 마른 갈색으로 물들인다. 같은 화면의 자갈과 견준 색의 비를 영상(xd6NO3G6Lh8
+/// 1380초)에 맞췄다. 붉은 기가 녹색보다 많아 계절의 풀색은 입지 않는다.
+const DRY: u32 = 0xe7b7f3;
 /// 분기기에서는 간격이 빨리 좁아진다. 긴 칸을 통째로 재면 좁은 끝 때문에 넓은 쪽까지 비므로 나누어 깐다.
 const STEP: f64 = 4.;
 
@@ -56,8 +54,8 @@ fn pairs(c: &Course, a: f64, z: f64, near: &[Neighbour]) -> Vec<[usize; 2]> {
     };
     order.windows(2).filter(|p| level(p)).map(|p| [p[0], p[1]]).collect()
 }
-/// 승강장의 바닥은 역이 깐다.
-pub fn loop_bed(b: &Batch, a: f64, z: f64) {
+/// 승강장의 바닥은 역이 깐다. 고가(`deck`)에는 흙과 풀 없이 자갈만 깐다. 고가의 사진은 찾지 못했다(추정).
+pub fn loop_bed(b: &Batch, a: f64, z: f64, deck: bool) {
     let c = &*b.course;
     let st = c.nearest((a + z) / 2.);
     let (mut a, mut z) = (a, z);
@@ -72,7 +70,9 @@ pub fn loop_bed(b: &Batch, a: f64, z: f64) {
     for [a, z] in pieces(a, z) {
         for pair in pairs(c, a, z, &near) {
             lay(b, a, z, &[], pair, [UNDER, TOP]);
-            soil(b, a, z, pair, &near);
+            if !deck {
+                soil(b, a, z, pair, &near);
+            }
         }
     }
 }
