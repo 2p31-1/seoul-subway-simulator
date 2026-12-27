@@ -163,7 +163,7 @@ fn planter(lod: Lod) -> &'static Made {
         // 짙고 낮은 관목은 둘레에만 둬서 가운데에 줄기가 올라올 자리를 남긴다.
         for side in [-1., 1.] {
             for (i, x) in [-1.31, -0.855, -0.42, 0.42, 0.855, 1.31].into_iter().enumerate() {
-                let color = [0x42512f, 0x495b32, 0x52623b][i % 3];
+                let color = [0x40513f, 0x475b45, 0x50634d][i % 3];
                 let at = [x, SOIL - 0.02, side * 0.22];
                 let h = [0.282, 0.31, 0.292, 0.306][i % 4];
                 if near {
@@ -180,7 +180,7 @@ fn planter(lod: Lod) -> &'static Made {
 fn stone(f: &mut Form, near: bool) {
     // 바닥의 어두운 굽, 판 사이의 회색 줄눈, 안쪽 흙을 덮개 아래서 분리한다.
     f.block(MATTE, 0x50483f, [0., 0.26, 0.], [3.47, 0.52, 1.25], 0.);
-    f.block(MATTE, 0x413a31, [0., SOIL - 0.02, 0.], [3.32, 0.04, 1.08], 0.);
+    f.block(MATTE, 0x6f6152, [0., SOIL - 0.02, 0.], [3.32, 0.04, 1.08], 0.);
     let cap = if near { 0.009 } else { 0. };
     for s in [-1., 1.] {
         f.block(MATTE, 0xbdb6a9, [0., 0.56, s * 0.585], [3.6, 0.08, 0.18], cap);

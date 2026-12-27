@@ -183,9 +183,9 @@ fn habit(sort: Sort) -> Habit {
     match sort {
         Ginkgo => h(5, 0.75, 0.42, 0.085, 0.032, 1.0, 0.25, 4),
         Plane => h(5, 0.85, 0.45, 0.165, 0.058, 1.0, 0.45, 1),
-        Cherry => h(8, 0.8, 0.44, 0.098, 0.024, 0.95, 0.5, 1),
-        Zelkova => h(13, 0.85, 0.40, 0.056, 0.0145, 1.05, 0.12, 1),
-        Fringe => h(9, 0.8, 0.40, 0.076, 0.030, 0.9, 0.2, 2),
+        Cherry => h(6, 0.8, 0.46, 0.088, 0.036, 0.95, 0.5, 1),
+        Zelkova => h(9, 0.85, 0.42, 0.050, 0.021, 1.05, 0.12, 1),
+        Fringe => h(6, 0.8, 0.46, 0.066, 0.042, 0.9, 0.2, 2),
         Maple => h(10, 0.85, 0.42, 0.082, 0.040, 1.0, 0.45, 2),
         Willow => h(7, 0.32, 0.72, 0.105, 0.017, 0.55, 0.1, 1),
         Redwood => h(17, 1.05, 0.34, 0.021, 0.0030, 1.15, 0., 1),
@@ -204,6 +204,8 @@ fn shoot(sort: Sort, seed: u64, leafed: bool) -> Builder {
     let main = |t: f32| [bend * (t * PI).sin(), long * t + 0.004, 0.];
     let bark = [0.62; 3];
     let thick = if sort == Plane || sort == Ginkgo { 0.0052 } else { 0.0042 };
+    // 잎 없는 가지는 멀리서 점선으로 끊기지 않게 굵게 그린다.
+    let thick = if leafed { thick } else { thick * 1.7 };
     let mut runs: Vec<(Vec<V3>, f32, usize)> = vec![((0..9).map(|i| main(i as f32 / 8.)).collect(), thick, 0)];
     for i in 0..h.laterals {
         let t = 0.10 + 0.82 * (i as f32 + dice.any(0.2, 0.8)) / h.laterals as f32;

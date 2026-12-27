@@ -268,7 +268,7 @@ pub struct Tree {
     pub foot: f64,
 }
 /// 어린 나무에서 가장 낮은 잎의 높이. 받침목을 댄 역 앞의 나무는 줄기가 절반쯤이다(어림).
-pub const YOUNG_FOOT: f64 = 0.46;
+pub const YOUNG_FOOT: f64 = 0.50;
 impl Tree {
     /// 가까운 것부터 셋.
     pub fn shapes(&self, young: bool) -> &[Level] {

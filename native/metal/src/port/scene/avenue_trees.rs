@@ -22,8 +22,8 @@ pub const TWIGS: Mat = mat("Street tree twigs");
 const FROM: [f64; 4] = [0., 45., 120., 1e6];
 const CLUMP: f64 = 48.;
 /// 보도의 나무에서 가장 낮은 잎까지의 높이(m). 여의도의 느티나무 길(#53371)에서 걷는 사람의 키로 잰 어림은
-/// 2.5 m쯤이고, 그보다 조금 낮은 나무까지는 그대로 둔다.
-const WALK: f64 = 2.3;
+/// 2.5 m쯤이다.
+const WALK: f64 = 2.6;
 fn clump(p: Vector3) -> [i64; 2] {
     [p.x, p.z].map(|v| js::floor(v / CLUMP) as i64)
 }
@@ -76,14 +76,18 @@ pub struct Stand {
 /// `chance`는 0에서 1까지의 수 둘로, 방향과 밝기를 정한다.
 pub fn stand(b: &Batch, species: Species, p: Vector3, [width, height, depth]: [f64; 3], chance: [f64; 2]) {
     let kinds = flora::trees(species);
-    let one = (js::floor(p.x * 1.7) + js::floor(p.z * 2.3) * 5.).rem_euclid(kinds.len() as f64) as usize;
+    // 부탁받은 비율에 가까운 두 개체를 섞는다. 넓은 개체를 좁은 자리에 맞추면 키가 줄어 잎이 사람 키까지 내려온다.
+    let off = |i: &usize| js::abs(js::log(kinds[*i].aspect * width / height));
+    let mut order: Vec<usize> = (0..kinds.len()).collect();
+    order.sort_by(|a, b| off(a).total_cmp(&off(b)));
+    let one = order[(js::floor(p.x * 1.7) + js::floor(p.z * 2.3) * 5.).rem_euclid(2.) as usize];
     // 수종의 생김새를 크게 일그러뜨리지 않는 만큼만 부탁받은 크기를 따른다.
     let aspect = kinds[one].aspect;
-    let width = (height / aspect).clamp(width * 0.85, width * 1.3);
-    let height = js::min(height, width * aspect * 1.2);
+    let width = (height / aspect).clamp(width * 0.85, width * 1.2);
+    let height = js::min(height, width * aspect * 1.35);
     // 작은 나무를 큰 나무의 비율대로 줄이면 수관이 사람 키까지 내려온다. 줄기의 몫이 긴 어린 나무로 바꾼다.
     let young = height * kinds[one].foot < WALK;
-    let height = if young { js::max(height, js::min(WALK / flora::YOUNG_FOOT, height * 1.2)) } else { height };
+    let height = if young { js::max(height, js::min(WALK / flora::YOUNG_FOOT, height * if species == Species::Pine { 1.2 } else { 1.35 })) } else { height };
     let mut m = Matrix4::new();
     m.make_rotation_y(chance[0] * 2. * PI);
     m.scale(v3(width, height, width * depth));

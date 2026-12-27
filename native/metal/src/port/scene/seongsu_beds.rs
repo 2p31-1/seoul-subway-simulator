@@ -10,8 +10,8 @@ use crate::geom::{Vector3, v3};
 use crate::js;
 use std::sync::LazyLock;
 
-/// That of the clipped shrubs beside the tracks.
-const GREEN: u32 = 0x4a604a;
+/// The shade inside the hedge.
+const GREEN: u32 = 0x2c3a28;
 /// Length, height and depth of a third of the hedge, and of the one in the low box before it.
 const HEDGES: [[f64; 3]; 2] = [[1.84, 0.5, 1.24], [1.68, 0.34, 0.68]];
 /// The thirds are cut one after the other, never quite level.
@@ -21,7 +21,8 @@ fn hedges() -> &'static [Made; 2] {
     static MADE: LazyLock<[Made; 2]> = LazyLock::new(|| {
         HEDGES.map(|[w, h, l]| {
             let mut f = Form::default();
-            f.block(MATTE, GREEN, [0., h / 2., 0.], [w, h, l], 0.09);
+            // 잎의 겉보다 안쪽에 둬서 잎 사이로 그늘진 속만 보인다.
+            f.block(MATTE, GREEN, [0., h * 0.42, 0.], [w * 0.94, h * 0.84, l * 0.78], 0.09);
             f.done()
         })
     });

@@ -198,7 +198,7 @@ pub fn build(tree: &Tree, s: &Species, seed: u64) -> Grown {
         }
         let (spots, side) = thinned(&all, count);
         // 묶은 만큼 판을 키워 수관이 성기지 않게 한다.
-        let size = (twig * [0.8, 1., 1.][i]).max(side * [1.5, 1.75, 1.7][i]);
+        let size = (twig * [0.8, 1., 1.][i]).max(side * [if matches!(sort, Sort::Fringe | Sort::Cherry | Sort::Zelkova) { 1.35 } else { 1.5 }, 1.75, 1.7][i]);
         for (n, t) in spots.iter().enumerate() {
             let round = unit([t.at[0] - middle[0], (t.at[1] - middle[1]) * 0.8 + 0.25 * h * 0.3, t.at[2] - middle[2]]);
             let any = [dice.any(-1., 1.), dice.any(-1., 1.), dice.any(-1., 1.)];

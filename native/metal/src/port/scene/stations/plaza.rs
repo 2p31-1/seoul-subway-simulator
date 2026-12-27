@@ -469,7 +469,7 @@ fn planted(b: &Batch, p: Vector3, angle: f64, bench: bool) {
     b.block(Mat::CEMENT, p.x, p.y + 0.01, p.z, 1.5, 0.06, 1.5, 0xa9a69e, -angle);
     b.block(Mat::BASE, p.x, p.y + 0.02, p.z, 1.2, 0.06, 1.2, 0x4b4138, -angle);
     let height = 4.8 + rng.next() * 2.2;
-    tree(b, p.x, p.y, p.z, height, &rng, height * 0.62, false);
+    tree(b, p.x, p.y, p.z, height, &rng, height * 0.46, false);
     let ring = |r: f64, h: f64, i: usize, n: usize| {
         let a = angle + i as f64 * js::PI * 2. / n as f64;
         v3(p.x + js::cos(a) * r, p.y + h, p.z + js::sin(a) * r)
