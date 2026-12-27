@@ -1782,13 +1782,16 @@ pub fn departure_of(db: &Arc<Database>, key: &str) -> (Journey, Tracks) {
 /// Where a local train that calls on the inner mains takes the loop instead, to let
 /// another train pass. Line 9 and the airport line have roads of their own for that.
 fn refuges(key: &str, stops: &[Label], booking: Option<&Booking>) -> Vec<String> {
-    let Some(b) = booking.filter(|b| matches!(key, "K4" | "Kc" | "Kd" | "Kf" | "KfG") && super::service::local(&b.run)) else { return vec![] };
+    // Line 1 has trains wait for others on the inner mains too, before the single track at Dongducheon.
+    let k1 = key.starts_with("K1");
+    let Some(b) = booking.filter(|b| (k1 || matches!(key, "K4" | "Kc" | "Kd" | "Kf" | "KfG")) && super::service::local(&b.run)) else { return vec![] };
     // Without a mark, a long stand is for an intercity train. The signals go by
     // the same two minutes.
     let last = b.run.calls.len() - 1;
     let long = |j: usize, c: &super::service::Call| j > 0 && j < last && c.arr > 0. && c.dep - c.arr >= 120.;
     let waits = b.run.calls.iter().enumerate().filter(|(j, c)| c.pass_at.is_some_and(crate::js::truthy) || long(*j, c));
-    waits.filter_map(|(_, c)| Some(stops.get(c.station as usize)?.name.clone())).collect()
+    let stops = waits.filter_map(|(_, c)| stops.get(c.station as usize));
+    stops.filter(|s| !k1 || s.code == super::map::l1::DOBONGSAN).map(|s| s.name.clone()).collect()
 }
 /// Without `shared`, each direction keeps the path of its own OSM ways.
 pub(crate) fn make_departure(
@@ -1813,7 +1816,9 @@ pub(crate) fn make_departure(
     let pass_jungnang = booking.is_some_and(|b| b.run.calls.iter().skip(1).any(passes));
     let road_kind = if pass_jungnang { Some("중랑 통과") } else { run.and_then(|run| road_kind(key, &names, run)).or(kind) };
     let waits = if shared { refuges(key, &route.stops, booking) } else { vec![] };
-    let road_kind = if waits.is_empty() || pass_jungnang { road_kind } else { Some(REFUGE) };
+    // The other locals of Line 1 are on the trunk anyway, by a row of their own.
+    let placed = key.starts_with("K1") && (key != "K1" || road_kind != Some("일반"));
+    let road_kind = if waits.is_empty() || pass_jungnang || placed { road_kind } else { Some(REFUGE) };
     let own = run.map_or_else(Vec::new, |run| own_roads(key, &names, run));
     let sides: Vec<(&str, Berth)> = own.iter().map(|&(row, berth)| (row.from, berth)).collect();
     let plans = if shared { over_trunks(db, key, road_kind, &route.stops, &waits, &own, &mut route.forward) } else { vec![] };

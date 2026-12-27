@@ -23,7 +23,7 @@ use crate::seoul::lanes::mapped_spread;
 use crate::seoul::network::{Legs, XY};
 use crate::seoul::rail_map::{GYEONGBU_ENDS, beside_line_one, road_points};
 use crate::seoul::service::Run;
-use crate::seoul::trunk::{TAPER, beside_view};
+use crate::seoul::trunk::{REFUGE, TAPER, beside_view};
 use crate::seoul::daebang_profile::{NORTH, SOUTH, UNDERPASS_LEVEL};
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -51,7 +51,7 @@ pub const ROADS: &[super::roads::Road] = &[
 /// 줄기 위를 달리는 구간. 한 줄에 하나. 용산 북쪽의 급행 인상선은
 /// 줄기와 다른 선로다. 서울 급행은 서울역(지상)을 떠나 지하 구간의 입구부터 줄기 옆을 달린다.
 pub const SHARED: &[Shared] = &[
-    Shared::new("K1", "K1", "연천", "인천").only(&["경원 급행"]),
+    Shared::new("K1", "K1", "연천", "인천").only(&["경원 급행", REFUGE]),
     Shared::new("K1", "K1", "연천", "남영").only(&["급행", "일반·급행선", "구로 착발"]).reach(160., NAMYEONG),
     // 동인천 남쪽의 급행 선로가 완행에 닿는 곳까지다.
     Shared::new("K1", "K1", "용산", "동인천").beside(fast).levels(fast_levels).only(&["급행", "일반·급행선"]).reach(EXPRESS_THROAT, 740.),
@@ -119,6 +119,8 @@ pub fn own_roads(key: &str, stops: &[&str], run: &Run) -> Vec<(&'static Shared, 
     starts.map(|(row, berth)| (row, *berth)).chain(local.map(|row| (row, (-1., 2)))).collect()
 }
 
+/// 완행이 경원 급행을 먼저 보내는 역. 섬 바깥의 대피선에 선다. 군포, 오산 같은 남쪽의 역에서는 완행이 늘 대피선에 선다.
+pub const DOBONGSAN: &str = "113";
 /// 영등포에 서는 서울역행 급행. 7번 줄의 본선이 아니라 5번에 선다.
 const SEOUL_CALLING: &str = "서울 급행 영등포 정차";
 /// 구로에서 떠나거나 끝나는 경부선 열차.

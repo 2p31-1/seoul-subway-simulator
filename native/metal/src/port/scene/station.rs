@@ -93,7 +93,8 @@ use super::stations::platform_form::{tile_head,
     grille_materials, platform_form, wall_runs, Form, Openings, Room, Spine, SpineBoard, WallRun, Ceiling, Flight as FlightKind, Lifts, LIFT_WIDTH,
 };
 use super::stations::moving_stairs::BRUSHED;
-use super::stations::gyeongin::{loop_rail, passing_rail};
+use super::stations::gyeongin::{REFUGE_RAIL, loop_rail, passing_rail};
+use super::stations::refuge_rail::refuge_rail;
 use super::stations::platform_backs::passing_rails;
 use super::stations::ceiling_cameras::eye_of;
 use super::stations::ceiling_props::exit_lamp;
@@ -2968,9 +2969,13 @@ impl Core {
             return;
         }
         let plain = loop_rail(&self.c.line.code, &st.stop.code, self.c.dir);
+        let refuge = plain[0] && st.stop.code == REFUGE_RAIL;
+        let chained = |x: f64, s: f64, open: bool| refuge_rail(b, doors_of(x), self.a, self.z, x, s, f, width, open);
         // The outer face of one island, a railing where no train stops.
         let outer = |x: f64, s: f64, plain: bool| {
-            if plain {
+            if refuge {
+                chained(x, s, false);
+            } else if plain {
                 passing_rails(b, x, s, self.a, self.z, f, true);
             } else {
                 pattern(x, s, false);
@@ -3002,6 +3007,12 @@ impl Core {
                 return;
             }
             pattern(right - gap + edge, 1., false);
+            if refuge {
+                // The train of the player stands on the loop. The faces of the mains have the screen doors.
+                chained(edge * side, side, true);
+                pattern(gap - edge * side, -side, false);
+                return;
+            }
         } else if st.siding.as_deref() == Some("inner") {
             let extra = siding_at(&self.c, st.d);
             // The loops at Songdo have a plain railing, see suin.rs.

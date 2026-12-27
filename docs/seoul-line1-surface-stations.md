@@ -113,7 +113,7 @@
 - **탕정**: 단식 두 개는 맞다. 두 선로를 덮던 박공을 걷고, 바깥벽 쪽 기둥에서 선로 쪽으로 뻗은 지붕과 높이 약 0.9m의 흰 처마판으로 바꿨다. 선로 위는 트여 있다([승강장](https://m.blog.naver.com/qkrtmdwns0x/222898531305)).
 - **온양온천**: 승강장이 넷이다. 전철은 가운데 두 개 사이에 서고 바깥 두 개는 장항선의 낮은 승강장이다([승강장](https://commons.wikimedia.org/wiki/File:2009-09-25_-_Panorama_of_Onyang_Oncheon_Station_Platform.jpg), [대합실](https://m.blog.naver.com/qkrtmdwns0x/222898553007)). 네 승강장을 둥근 지붕 하나가 덮는다. 바깥 승강장 폭 5.6m와 대피선 위치는 추정값이다.
 
-도봉산의 바깥쪽 홈에는 안전문 대신 난간이 있다([승강장 2018](https://commons.wikimedia.org/wiki/File:Korail-113-Dobongsan-station-platform-20181122-124704.jpg)).
+도봉산의 바깥쪽 홈에는 안전문 대신 난간이 있고, 난간은 문 자리마다 사슬로 끊긴다([승강장 2018](https://commons.wikimedia.org/wiki/File:Korail-113-Dobongsan-station-platform-20181122-124704.jpg)). 시각표에서 완행이 경원 급행을 먼저 보내는 평일 네 편성은 이 대피선에 세운다. 그때 사슬을 걷는 것은 추정이다.
 
 회기의 1호선은 섬식 하나를 두 방향이 함께 쓴다. 두 번째 섬은 경의중앙선·경춘선 승강장이다([승강장](https://commons.wikimedia.org/wiki/File:Hoegista02.jpg)). 두 줄 기둥은 베이지 덮개를 씌운 지름 약 0.6m의 원기둥이다.
 

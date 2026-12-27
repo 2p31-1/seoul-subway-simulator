@@ -1267,6 +1267,8 @@ fn edge(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f64, f: f64, look: 
     }
 }
 
+/// Dobongsan, where a local waits on the loop: the railing is open at the doors (stations/refuge_rail.rs).
+pub const REFUGE_RAIL: &str = "113";
 /// Outer faces of two islands with a plain railing: both loops at Dobongsan
 /// (#783) and Sinchang (#18863, #31533), Baebang (#18862, #34883) and
 /// Onyangoncheon (#2077), platform 4 at Uijeongbu.

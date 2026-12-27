@@ -147,6 +147,7 @@ pub mod name_band;
 pub mod rail_halls;
 pub mod rear_fences;
 pub mod pyeongtaek_front;
+pub mod refuge_rail;
 pub mod refuge_walls;
 pub mod road_boxes;
 pub mod roof_sky;
