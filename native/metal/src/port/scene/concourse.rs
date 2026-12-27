@@ -1380,9 +1380,9 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
     if turn {
         ends.reverse();
     }
-    // At their last station GTX-A and Line 3 run one way only, and not to the station
-    // itself (4685).
-    if !WEB_LOOK && (route.starts_with("Ko") || route == "K3" && st.stop.code == "309") {
+    // From the last station trains run one way only, and not to the station itself
+    // (4685).
+    if !WEB_LOOK {
         let own = &*st.stop.name;
         if ends[0] == own {
             ends[0] = ends[1];
