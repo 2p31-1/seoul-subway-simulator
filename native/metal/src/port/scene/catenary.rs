@@ -12,6 +12,8 @@ use super::mapped_roads::in_trough;
 use super::off_tracks::on_siding;
 use super::rail_ground::rail_street;
 use super::rigid_ocs::rigid_section;
+use super::siding_leads;
+use super::siding_map::over_mains;
 use super::stations::gyeongin::under_slab;
 use super::stations::gyeongin_halls::{SLAB, soffit_at};
 use super::stations::hoegi_house::below_hoegi;
@@ -379,6 +381,33 @@ fn deck_over(c: &Course, d: f64, axis: f64, level: f64) -> Option<[f64; 2]> {
     Some([up - DECK, 1. - smoothstep(4.8, 14., x)])
 }
 
+/// 본선들을 넘는 기지 인입선의 상판이 바로 위에 있는 선로는 상판에서 매달고, 나머지 선로는 상판을 비켜 설 자리가 있을 때만
+/// 외기둥을 세운다. 넘지 않으면 거짓이다. 매다는 꼴은 추정이다.
+fn under_leads(b: &Batch, d: f64, live: &[f64], [left, right]: [f64; 2], kind: SupportType) -> bool {
+    let decked = |x: f64, room: f64| {
+        let p = b.coord(d, x, 0.);
+        !WEB_LOOK && over_mains(p.x, p.z, room).is_some()
+    };
+    let count = js::ceil((right - left) / 1.5) as i32;
+    if !(0..=count).any(|i| decked(mix(left, right, f64::from(i) / f64::from(count)), 2.9)) {
+        return false;
+    }
+    for &x in live {
+        if decked(x, 2.4) {
+            under_slab(b, d, &[x], siding_leads::RISE - DECK + 0.05);
+            continue;
+        }
+        let free = |post: &f64| {
+            !decked(*post, 2.9) && live.iter().all(|r| js::abs(r - post) > 2.2) && road_beside(&b.course, d, *post).is_none()
+        };
+        let sides = if x < (left + right) / 2. { [-1., 1.] } else { [1., -1.] };
+        if let Some(post) = sides.map(|s| x + s * 2.41).iter().copied().find(free) {
+            bracket(b, d, x, post, kind, false);
+        }
+    }
+    true
+}
+
 // Break at every dropper, even when streaming splits a span over multiple
 // batches. Never approximate the endpoints using a section's midpoint.
 pub fn aerial(b: &Batch, a: f64, z: f64, axis: Axis) {
@@ -415,8 +444,14 @@ pub fn aerial_down(b: &Batch, a: f64, z: f64, axis: Axis, meets: [Option<f64>; 2
             let under = |y: f64, room: f64| mix(y, js::min(y, js::max(p.y + room, low - 0.28 + room)), w);
             (p.top, p.height) = (under(p.top, 0.2), under(p.height, 0.28));
         }
-        // 대방의 지하도에서는 두 선 모두 천장 판 밑으로 지난다.
         let rail = b.coord(d, axis(d), 0.);
+        // 강매의 고양기지 인입선 밑에서도 그 상판을 비킨다.
+        if let Some(q) = over_mains(rail.x, rail.z, 14.).filter(|_| !WEB_LOOK) {
+            let (low, w) = (siding_leads::RISE - DECK, 1. - smoothstep(4.8, 14., q));
+            let under = |y: f64, room: f64| mix(y, js::min(y, js::max(p.y + room, low - 0.28 + room)), w);
+            (p.top, p.height) = (under(p.top, 0.2), under(p.height, 0.28));
+        }
+        // 대방의 지하도에서는 두 선 모두 천장 판 밑으로 지난다.
         if let Some([low, w]) = under_the_slab(&c, rail.x, rail.z).map(|[y, w]| [y - rail.y, w]).filter(|r| (5. ..8.).contains(&r[0])) {
             let under = |y: f64, below: f64| mix(y, js::min(y, js::max(p.y + 0.28 - below, low - 0.1 - below)), w);
             (p.top, p.height) = (under(p.top, 0.08), under(p.height, 0.));
@@ -1410,6 +1445,9 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
         if live.last().is_none_or(|last| x - last >= 0.026) {
             live.push(x);
         }
+    }
+    if under_leads(b, d, &live, [left, right], kind) {
+        return;
     }
     if below_hoegi(&c, d) {
         return under_slab(b, d, &live, SLAB);

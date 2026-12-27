@@ -427,6 +427,20 @@ pub fn side_roads(c: &Course, d: f64) -> impl Iterator<Item = f64> + use<> {
     });
     mapped_axes(c, d).chain(usual.into_iter().flatten()).chain(crate::seoul::map::beside_nose(c, d))
 }
+/// 분기기의 긴 침목이 본선에서 옆 선로까지 뻗는 거리. 두 방향의 분기기는 서로 다른 자리에 있기도 하다.
+/// 셋째 선로만 있는 역에서는 그 선로가 붙는 본선의 침목만 길다. 광운대 남쪽에서는 반대쪽 본선에도 레일 없는
+/// 긴 침목이 38 m 놓였다.
+fn shared_bearer(c: &Course, d: f64, siding: u8, second: bool) -> f64 {
+    let far = siding == 2 || siding == 0 && second;
+    let absent = if far { Some(1) } else { Some(2) };
+    if siding == 0 && lone_road(c.nearest(d)) == absent {
+        0.
+    } else if far {
+        far_siding_at(c, d) - gap_at(c, d)
+    } else {
+        siding_at(c, d)
+    }
+}
 /// Where the middle road starts to split, measured from the stop.
 fn fork_of(c: &Course, st: &Platform) -> f64 {
     platform_reach(c, st, 1.) + 24.
@@ -966,8 +980,7 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
                         gap_at(c, d)
                     } else {
                         if korean && four_roads(c, d) {
-                            // 두 방향의 분기기는 서로 다른 자리에 있기도 하다.
-                            if siding == 2 || second && siding == 0 { far_siding_at(c, d) - gap_at(c, d) } else { siding_at(c, d) }
+                            shared_bearer(c, d, siding, second)
                         } else if second {
                             0.
                         } else {
@@ -4103,6 +4116,39 @@ pub mod tests {
     
     use super::*;
 
+    /// 긴 침목이 뻗는 곳에는 장면이 그리는 옆 선로가 있다. 셋째 선로만 있는 역의 반대쪽 본선에는 뻗지 않는다.
+    #[test]
+    fn long_sleepers_reach_a_road_that_is_drawn() {
+        use crate::seoul::network::{Database, departure};
+        if WEB_LOOK {
+            return;
+        }
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
+        let (mut stations, mut seen) = (0, 0);
+        for key in ["K1", "K1S", "K1D", "K3", "K5", "K6", "K7"] {
+            for dir in [1., -1.] {
+                let (plan, tracks) = departure(&db, key, 0, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                for st in c.stations.iter().filter(|s| lone_road(s).is_some()) {
+                    stations += 1;
+                    for d in js::through(st.d - 600., st.d + 600., 2.).filter(|d| c.nearest(*d).index == st.index && !on_map(&c, *d) && four_roads(&c, *d)) {
+                        for second in [false, true] {
+                            let reach = shared_bearer(&c, d, 0, second);
+                            if js::abs(reach) < 0.05 || js::abs(reach) >= 2.47 {
+                                continue;
+                            }
+                            seen += 1;
+                            let x = if second { gap_at(&c, d) } else { 0. } + reach;
+                            let near = side_roads(&c, d).any(|q| js::abs(q - x) < 0.01);
+                            assert!(near, "{key} {dir} {} {:+.0} m: {second} {reach:.2}", st.stop.name, d - st.d);
+                        }
+                    }
+                }
+            }
+        }
+        // 분기기의 긴 침목 자체는 남아 있어야 한다.
+        assert!(stations > 0 && seen > 0, "{stations} {seen}");
+    }
     /// The fence of the bank gives way to the platform of road 2 at Anyang and stands past its end.
     #[test]
     fn no_fence_in_the_mainline_platform_at_anyang() {

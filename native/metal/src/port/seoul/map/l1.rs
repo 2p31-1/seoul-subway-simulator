@@ -1423,12 +1423,50 @@ fn siding_ends(code: &str) -> [Option<f64>; 2] {
 /// 가운데 두 본선에 서고 섬 바깥에 대피선이 있는 역(동두천~양주, 도봉산, 창동, 배방~신창)에서 대피선이 본선에서
 /// 떨어진 거리. OSM을 10 m마다 잰 표다(scripts/seoul/south-loops.py).
 static LOOPS: LazyLock<HashMap<&'static str, Loops>> = LazyLock::new(|| Loops::table(include_str!("../../data/l1-loops.txt")));
+/// 표마다 `[앞, 뒤]`의 `[하행, 상행]` 대피선이 본선에 닿는 거리.
+static TOES: LazyLock<HashMap<&'static str, [Pair; 2]>> = LazyLock::new(|| {
+    let toe = |loops: &Loops, side: f64, road: usize| {
+        let apart = |t: &f64| loops.read(side * t, road) > 0.05;
+        js::through(0., loops.end(side), 10.).filter(apart).last().map_or(0., |t| t + 10.)
+    };
+    LOOPS.iter().map(|(code, loops)| (*code, [-1., 1.].map(|side| [0, 1].map(|road| toe(loops, side, road))))).collect()
+});
+/// 분기점이 승강장 끝에서 이보다 가까우면 두 곡선이 겹친다. 추정.
+const SHORT_LEAD: f64 = 195.;
+/// 승강장 끝에서 이만큼 가는 동안 표의 기울기에 이른다. 추정.
+const BEND: f64 = 40.;
+fn loops_of(st: &Platform) -> Option<&'static Loops> {
+    LOOPS.get(st.stop.code.as_str()).filter(|_| st.siding.as_deref() == Some("inner"))
+}
 /// 승강장 옆은 역 모형처럼 두 섬의 너비를 같게 두고(잰 값의 평균), 승강장 끝에서 60 m에 걸쳐 잰 값으로 옮겨 간다.
+/// 분기점이 가까운 쪽에서는 그러면 대피선이 바깥으로 부풀었다가 급히 돌아온다(신창 앞에서 반지름 68 m). 거기서는
+/// 승강장 끝에 남은 차이를 분기점까지 고르게 푼다.
 fn refuge(c: &Course, d: f64, up: bool) -> Option<f64> {
     let st = c.nearest(d);
-    let loops = LOOPS.get(st.stop.code.as_str()).filter(|_| st.siding.as_deref() == Some("inner"))?;
-    let away = js::abs(d - st.d) - platform_reach(c, st, d - st.d);
-    Some(mix(loops.hall(st.half), loops.read((d - st.d) * c.dir, usize::from(up)), smoothstep(5., 65., away)))
+    let loops = loops_of(st)?;
+    let (t, road, hall) = ((d - st.d) * c.dir, usize::from(up), loops.hall(st.half));
+    let reach = platform_reach(c, st, d - st.d);
+    let away = js::abs(t) - reach;
+    let long = TOES[st.stop.code.as_str()][usize::from(t > 0.)][road] - reach;
+    if away <= 0. || !(BEND..SHORT_LEAD).contains(&long) {
+        return Some(mix(hall, loops.read(t, road), smoothstep(5., 65., away)));
+    }
+    let steep = long / (long - BEND / 2.);
+    let run = match away {
+        _ if away < BEND => steep * away * away / (2. * BEND),
+        _ if away < long => steep * (away - BEND / 2.),
+        _ => away,
+    };
+    let read = |run: f64| loops.read(js::sign(t) * (reach + run), road);
+    Some(read(run) + (hall - read(0.)) * (1. - smoothstep(0., long, away)))
+}
+/// 표에 적힌 그대로의 두 대피선(하행 쪽, 상행 쪽)을 기준 선형에서 잰 좌우 거리. 장면의 대피선은 승강장 둘레에서
+/// 이 자리를 몇 m 벗어나지만, 지도의 그 선로를 대신한다.
+pub fn loops_on_the_map(c: &Course, d: f64) -> [Option<f64>; 2] {
+    let st = c.nearest(d);
+    let Some(loops) = loops_of(st).filter(|_| reference(c)) else { return [None; 2] };
+    let [down, up] = [0, 1].map(|road| Some(loops.read((d - st.d) * c.dir, road)).filter(|x| *x > 0.05));
+    [down.map(|x| -x), up.map(|x| gap_at(c, d) + x)]
 }
 /// 상행과 하행의 대피선을 따로 잰 역인가. 한쪽이 본선에 닿은 뒤에도 다른 쪽은 더 이어진다.
 pub fn measured_loops(c: &Course, d: f64) -> bool {
@@ -1443,7 +1481,7 @@ fn meets_mains(c: &Course, d: f64) -> bool {
 }
 pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
     let shared = c.track.lane.is_some() || c.track.rise.is_some();
-    let loops = LOOPS.get(st.stop.code.as_str()).filter(|_| st.siding.as_deref() == Some("inner"));
+    let loops = loops_of(st);
     let end = loops.map(|l| l.end(side * c.dir)).or(siding_ends(&st.stop.code)[usize::from(side * c.dir > 0.)]).filter(|_| shared);
     end.map_or(own, |run| st.d + side * run)
 }
@@ -2211,6 +2249,39 @@ mod tests {
                 }
             }
         }
+        assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
+    }
+    /// 따로 잰 대피선은 분기기의 곡선보다 급하게 굽지 않는다. 표가 분기점을 짧게 적었을 때 신창 앞은 68 m였다.
+    #[test]
+    fn the_loops_bend_no_sharper_than_a_turnout() {
+        const LEAST: f64 = 140.;
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (mut bad, mut seen) = (vec![], 0);
+        for key in ["K1", "K1S"] {
+            for c in db.trunk(key).iter().filter(|c| reference(c)) {
+                for st in c.stations.iter().filter(|s| loops_of(s).is_some()) {
+                    seen += 1;
+                    let roads = |d: f64| [siding_at(c, d), far_siding_at(c, d) - gap_at(c, d)];
+                    for side in [-1., 1.] {
+                        // 신창 뒤는 지도가 곧은 선으로 급히 꺾어 그린 곳이라, 그 모양을 그대로 쓴다.
+                        if st.stop.code == "P177" && side > 0. {
+                            continue;
+                        }
+                        let ends = js::through(st.half - 4., 540., 1.).map(|t| st.d + side * t);
+                        for d in ends.filter(|d| c.nearest(d - 2.).index == st.index && c.nearest(d + 2.).index == st.index) {
+                            let [p, q, r] = [d - 2., d, d + 2.].map(roads);
+                            for road in 0..2 {
+                                let radius = 4. / js::max(1e-9, js::abs(p[road] - 2. * q[road] + r[road]));
+                                if radius < LEAST {
+                                    bad.push(format!("{key} {} {:+.0} m 선로 {road}: {radius:.0} m", st.stop.name, d - st.d));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(seen > 9, "{seen}");
         assert!(bad.is_empty(), "{}곳 {bad:#?}", bad.len());
     }
     /// 경부 본선이 남영 북쪽에서 끝나는 자리는 어느 열차에서 보든 같다.
