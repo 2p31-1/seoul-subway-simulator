@@ -6,9 +6,6 @@ use crate::material::Mat;
 use crate::scene::ballast::{ballast, track_bed};
 use crate::scene::catenary::{aerial, support, supports_on};
 use crate::scene::geometry::{Batch, Sweep, P, P3};
-use crate::scene::props::placing::platform::ends_decks::opened;
-use crate::scene::verge::{Barrier, barrier, barriers};
-use crate::scene::way::outer_axis;
 use crate::seoul::map::l1::{Pair, along_table, reference, seen, six, trunk_of, turns_at_guro};
 use crate::seoul::track_spacing::spacing;
 use std::cell::RefCell;
@@ -475,19 +472,6 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
         }
         aerial(b, a, z, &axis);
         drawn.push(i);
-    }
-    // The walls of the tables go on beside the outermost road of the yard, as the noise
-    // barrier north of Sindorim does (vVKWyFbRGKY 3300 to 3339 s, docs/noise-walls/cab-survey.md).
-    for run in barriers(c, a, z) {
-        for side in [-1., 1.].into_iter().filter(|side| run.side == 0. || run.side == *side) {
-            let edge = |d: f64| {
-                let own = outer_axis(c, d, side);
-                if side < 0. { js::min(lo(d), own) } else { js::max(hi(d), own) }
-            };
-            for [from, to] in opened(c, side, [run.a, run.z]) {
-                barrier(b, &Barrier { a: from, z: to, ..run }, side, &edge, None);
-            }
-        }
     }
     fittings(b, a, z, origin, &roads);
     super::guro_links::guro_links(b, a, z);
