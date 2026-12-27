@@ -58,11 +58,11 @@ use crate::scene::open_concrete;
 use crate::scene::open_station::{Apron, catenary_beside, lay_deck, overpass, stairs, unlisted, window_wall};
 use crate::scene::other_lines::stop_level;
 use crate::scene::platform_access::{below_concourse, boarded, served};
-use crate::scene::platform_details::platform_details;
+use crate::scene::platform_details::{PlatformDetails, platform_details};
 use crate::scene::platform_finish::{self, ROOF_DECK};
 use crate::scene::signs::Signs;
 use crate::scene::split_side::closed_face;
-use crate::scene::station_survey::{Lights, station_survey};
+use crate::scene::station_survey::{Lights, Survey, station_survey};
 use crate::scene::turnout::platform_end;
 use crate::scene::verge::verge_land;
 use crate::scene::way::{gap_at, siding_at};
@@ -88,8 +88,23 @@ struct Look {
 }
 fn look(route: &str, id: &str, dir: f64, beam: Option<u32>) -> Look {
     let (common, own) = (station_survey(route, id), platform_details(route, id, dir));
+    if id == "P167" && !WEB_LOOK {
+        // Pale violet with a darker foot up to the arms of a person (#33433, #5971, #5963).
+        let same = look_of(id, &common, &own, beam);
+        return Look { post: Some(0x9b93d6), base: Some(0x5f57b8), base_height: Some(1.2), ..same };
+    }
+    look_of(id, &common, &own, beam)
+}
+fn look_of(id: &str, common: &Survey, own: &PlatformDetails, beam: Option<u32>) -> Look {
     Look {
-        round: own.round.or(common.round) == Some(true),
+        round: match id {
+            // Round at Jiksan (#33433, #5971) and Tangjeong (#45430), steel boxes at Asan (#33426).
+            "P167" | "P173" if !WEB_LOOK => true,
+            "P172" if !WEB_LOOK => false,
+            // Green H-shaped steel at Hoeryong, a pipe in its hollow (#46618, #542).
+            "111" if !WEB_LOOK => false,
+            _ => own.round.or(common.round) == Some(true),
+        },
         lit_strips: own.lights.or(common.lights) == Some(Lights::Line),
         post: own.post_color.or(beam).or(common.post_color),
         base: own.base.or(common.base),
@@ -750,6 +765,8 @@ fn girth(code: &str) -> Option<f64> {
         "108" => 0.36,
         "113" => 0.32,
         "134" => 0.3,
+        // Beside a name plate and a bench (#33433, #5963).
+        "P167" if !WEB_LOOK => 0.21,
         _ => return None,
     })
 }
@@ -799,7 +816,7 @@ fn well_tiles(code: &str) -> Option<u32> {
 fn flanged(code: &str) -> bool {
     matches!(
         code,
-        "117"
+        "111" | "117"
             | "119"
             | "145"
             | "146"
@@ -924,6 +941,23 @@ fn post(b: &Batch, d: f64, x: f64, f: f64, top: f64, look: &Look, labels: &Signs
         return;
     }
     post_names(b, d, x, f, r, labels, flat);
+}
+/// The roof of Yangju spans both roads from wall to wall. In the middle of the platform
+/// stand white masts for lamps and loudspeakers that end well below it (#30097). The sizes
+/// are estimates, read against the screen doors.
+fn mast(b: &Batch, d: f64, x: f64, f: f64) {
+    const PALE: u32 = 0xe4e6e6;
+    b.box_(Mat::PAINT, d, x, f + 0.95, 0.24, 1.9, 0.2, PALE);
+    for k in [-1., 1.] {
+        b.box_(Mat::PAINT, d, x + k * 0.1, f + 2.9, 0.05, 2., 0.07, PALE);
+    }
+    for h in [2.5, 3.2] {
+        b.box_(Mat::PAINT, d, x, f + h, 0.2, 0.05, 0.06, PALE);
+    }
+    b.box_(Mat::PAINT, d, x, f + 3.62, 0.62, 0.07, 0.09, PALE);
+    b.box_(Mat::PAINT, d, x, f + 3.93, 0.26, 0.2, 0.14, PALE);
+    b.box_(Mat::BASE, d, x - 0.17, f + 2.62, 0.16, 0.3, 0.2, 0xc9cbcb);
+    b.face(Mat::SHADOW, d, x, f + 0.036, 0.9, 1., 0., 0xffffff, -HALF);
 }
 /// Jiksan (#18860): the column with the stop buttons has no name plates.
 fn names_later(code: &str) -> bool {
@@ -2128,6 +2162,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let double = shape.rows == 2 && !(w < 7.2 && (id == "138" || w < 4.5));
         let r = if single {
             0.2
+        } else if id == "P169" && !WEB_LOOK {
+            // About a metre from the edges (#52847, #27942).
+            w / 2. - 1.15
         } else if double {
             js::min(2.1, w / 2. - 1.62)
         } else {
@@ -2237,6 +2274,11 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     let j = (1..RIB.len()).find(|&j| RIB[j][0] >= u).expect("a post under the barrel");
                     let ([p, y], [q, h]) = (RIB[j - 1], RIB[j]);
                     let top = y + (h - y) * ((u - p) / (q - p)) - 0.2;
+                    if id == "107" && !stair && !WEB_LOOK {
+                        mast(b, d, x, f);
+                        posts.add(Column { d, x, r: 0.2, floor: f });
+                        continue;
+                    }
                     for o in if stair { &[-1.52, 1.52][..] } else { &[0.] } {
                         post(b, d, x + o, f, top, &look, labels, flat, false);
                     }
