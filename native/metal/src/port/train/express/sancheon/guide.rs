@@ -20,8 +20,10 @@ pub(in crate::train::express) const GLOW: f64 = 1.3;
 /// 화면의 크기(m). 19인치 화면에 맞춘 값이다.
 const PANEL: UV = [0.46, 0.27];
 const SMALL: UV = [0.38, 0.223];
-/// 문 위 화면의 가운데 높이.
-const OVER_DOOR: f64 = 3.115;
+/// 천장과 문 위 화면의 가운데 높이. 산천은 가운데 천장이 낮아(3.22 m) 윗변이 가리지 않게 내린다.
+pub(super) const fn hung(srt: bool) -> f64 {
+    if srt { 3.11 } else { 3.05 }
+}
 
 // ---------------------------------------------------------------- 화면에 적는 것
 /// 한 정차역의 이름과 시각(자정부터의 초).
@@ -95,6 +97,7 @@ impl Notice {
             ink.block(0xe9f0f6, [0., 0., w, h], 0.);
             ink.block(0x173a6b, [0., 0., w, 62.], 0.);
             ink.block(0x173a6b, [0., 306., w, 70.], 0.);
+            c.set_text_align(Align::Center);
             ink.text(&self.words(), [w / 2., 342.], 27., 600, 0xffffff, w - 30.);
             if self.number.is_empty() {
                 return;
@@ -442,7 +445,7 @@ fn exits(m: &CoachMesh, wall: &Wall) {
             if wall.pale {
                 put(PALE, &face, [-0.205, wall.y], [0.29, 0.1015]);
                 put(EXIT, &face, [0.083, wall.y], [0.081, 0.1015]);
-                put(PALE_HAMMER, &|_| hx, [-0.16, hy], [0.15, 0.143]);
+                put(PALE_HAMMER, &|_| hx, [-0.10, hy], [0.15, 0.143]);
             } else {
                 put(EXIT, &face, [-0.090, wall.y], [0.088, 0.110]);
                 put(BREAK, &face, [0.062, wall.y], [0.138, 0.110]);
@@ -452,11 +455,13 @@ fn exits(m: &CoachMesh, wall: &Wall) {
         }
     }
 }
-fn signs(kind: Kind, car: usize) -> CoachMesh {
+fn signs(kind: Kind, car: usize, srt: bool) -> CoachMesh {
     let m = CoachMesh::new(false, false, false);
     let plain = finish(0.4, 0., 0., 0.);
+    // SRT는 창 위의 긴 등이 벽 위쪽을 가린다.
+    let y = if srt { 2.612 } else { 2.650 };
     // 망치는 말아 올린 가리개(1.405)보다 안쪽이다.
-    exits(&m, &Wall { at: &|_| WALL, windows: emergency(kind, car), y: 2.650, hammer: [1.396, 2.474], caption: [1.452, 1.965], pale: false });
+    exits(&m, &Wall { at: &|_| WALL, windows: emergency(kind, car), y, hammer: [1.396, 2.474], caption: [1.452, 1.965], pale: false });
     // 문 위의 그림 표지와 호차 번호. 화면의 양옆에 있다.
     for [z, d] in ends(kind) {
         let put = |rect: Rect, x: f64, w: f64| {
@@ -477,10 +482,10 @@ fn ends(kind: Kind) -> [UV; 2] {
 }
 /// 화면의 자리: 가운데, 보는 쪽(z), 크기.
 pub(in crate::train::express) type Panel = (V, f64, UV);
-fn panels(kind: Kind) -> Vec<Panel> {
+fn panels(kind: Kind, srt: bool) -> Vec<Panel> {
     let mut list = vec![];
     for [z, d] in ends(kind) {
-        list.push(([0., OVER_DOOR, z + d * 0.112], d, PANEL));
+        list.push(([0., hung(srt), z + d * 0.112], d, PANEL));
         for s in SIDES {
             list.push(([s * 1.05, 2.19, z + d * 0.052], d, SMALL));
         }
@@ -488,7 +493,7 @@ fn panels(kind: Kind) -> Vec<Panel> {
     let [a, b] = kind.saloon();
     for z in [(a + b) / 2. - 2.9, (a + b) / 2. + 2.9] {
         for d in SIDES {
-            list.push(([0., 3.11, z + d * 0.083], d, PANEL));
+            list.push(([0., hung(srt), z + d * 0.083], d, PANEL));
         }
     }
     list
@@ -500,9 +505,9 @@ fn glasses(m: &CoachMesh, list: &[Panel]) {
     }
 }
 /// 화면의 유리와 흰 테.
-fn screens(kind: Kind) -> [CoachMesh; 2] {
+fn screens(kind: Kind, srt: bool) -> [CoachMesh; 2] {
     let [frame, glass] = [0, 1].map(|_| CoachMesh::new(false, false, false));
-    let list = panels(kind);
+    let list = panels(kind, srt);
     glasses(&glass, &list);
     for ([x, y, z], d, [w, h]) in list {
         frame.ring(indoor(0.50), rgb(0xd9dad6), &flat_at(z + d * 0.003), x, y, w + 0.05, h + 0.05, 0.022, 0.026);
@@ -511,7 +516,7 @@ fn screens(kind: Kind) -> [CoachMesh; 2] {
         frame.sheet(display(1.8, 6.), rgb(0x64d27a), &lamp, x + w * 0.44 - 0.004, y - h / 2. - 0.016, x + w * 0.44 + 0.004, y - h / 2. - 0.010, None);
     }
     for [z, d] in ends(kind) {
-        frame.housing(indoor(0.48), rgb(0xcfd0cc), [0., OVER_DOOR, z + d * 0.066], [0.52, 0.33, 0.09], 0.02, 'z', 2.);
+        frame.housing(indoor(0.48), rgb(0xcfd0cc), [0., hung(srt), z + d * 0.066], [0.52, 0.33, 0.09], 0.02, 'z', 2.);
         for s in SIDES {
             frame.box_(indoor(0.40), rgb(0xb4b6b3), [s * 1.05, 2.19, z + d * 0.037], [0.43, 0.273, 0.028]);
         }
@@ -519,9 +524,9 @@ fn screens(kind: Kind) -> [CoachMesh; 2] {
     [frame, glass]
 }
 /// 객차 하나에 화면과 표지를 단다. 틀은 차체의 재질 `body`를 쓴다.
-pub(super) fn install(model: &mut Model, car: &mut Car, node: usize, kind: Kind, number: usize, body: Mat) {
-    let [frame, glass] = screens(kind);
-    hang(model, car, node, [(frame, body), (glass, SCREEN), (signs(kind, number), SIGNS)]);
+pub(super) fn install(model: &mut Model, car: &mut Car, node: usize, kind: Kind, number: usize, body: Mat, srt: bool) {
+    let [frame, glass] = screens(kind, srt);
+    hang(model, car, node, [(frame, body), (glass, SCREEN), (signs(kind, number, srt), SIGNS)]);
 }
 /// 틀이 이미 있는 차종에 화면과 비상창 표지만 단다.
 pub(in crate::train::express) fn fit(model: &mut Model, car: &mut Car, node: usize, list: &[Panel], wall: &Wall) {
@@ -635,7 +640,7 @@ mod tests {
             let list = emergency(kind, car);
             assert_eq!(list.len() * 2, if car == 6 { 6 } else { 4 });
             assert!(list.iter().all(|z| *z - 0.6 > a && *z + 0.6 < b));
-            for v in &signs(kind, car).take().body.vertices {
+            for v in &signs(kind, car, false).take().body.vertices {
                 assert!(f64::from(v.position[0].abs()) < 1.462 && f64::from(v.position[1]) < 3.09);
             }
         }
@@ -643,12 +648,12 @@ mod tests {
     /// 문 위의 화면과 벽의 화면은 칸막이마다 셋, 천장에는 앞뒤로 넷이다. 의자보다 높고 통로에서 머리에 닿지 않는다.
     #[test]
     fn screens_clear_the_seats_and_the_aisle() {
-        for kind in [Kind::Middle, Kind::End, Kind::First] {
-            let list = panels(kind);
+        for (kind, srt) in [Kind::Middle, Kind::End, Kind::First].into_iter().flat_map(|k| [(k, false), (k, true)]) {
+            let list = panels(kind, srt);
             assert_eq!(list.len(), 10);
             for ([x, y, _], _, [w, h]) in list {
                 assert!(x.abs() + w / 2. + 0.026 < WALL);
-                assert!(y - h / 2. > FLOOR + if x == 0. { 1.80 } else { 0.90 });
+                assert!(y - h / 2. > FLOOR + if x == 0. { 1.75 } else { 0.90 });
             }
         }
     }

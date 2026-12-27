@@ -1262,7 +1262,7 @@ fn saloon(m: &CoachMesh, kind: Kind, look: &Look) {
     // 천장에 매단 화면
     let mid = (z0 + z1) / 2.;
     for z in [mid - 2.9, mid + 2.9] {
-        m.housing(indoor(0.34), rgb(0x9fa1a1), [0., 3.12, z], [0.62, 0.34, 0.16], 0.05, 'z', 2.);
+        m.housing(indoor(0.34), rgb(0x9fa1a1), [0., guide::hung(look.srt) + 0.01, z], [0.62, 0.34, 0.16], 0.05, 'z', 2.);
     }
 }
 /// 산천: 풀빛 유리 선반과 그 밑의 독서등 상자, 간접 조명.
@@ -2122,7 +2122,7 @@ pub(super) fn with_controls(look: &Look) -> (Detail, Vec<super::Control>) {
             let middle = if i == 4 { &fourth } else { mid };
             attach(&mut model, &mut car.middle, middle, node, tail, look);
             attach(&mut model, &mut car.near, &labels(kind, i), node, tail, look);
-            guide::install(&mut model, &mut car, node, kind, i, SKIN[tail as usize]);
+            guide::install(&mut model, &mut car, node, kind, i, SKIN[tail as usize], look.srt);
             let [z0, z1] = kind.saloon();
             let place = posed(v3(0., 0., (z0 + z1) / 2.), Euler::new(0., if turned { js::PI } else { 0. }, 0.));
             let place = model.node(node, place);

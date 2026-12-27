@@ -1800,9 +1800,11 @@ fn guide(car: Coach, fit: impl FnOnce(&[super::guide::Panel], &super::guide::Wal
     for z in hung(car) {
         SIDES.iter().for_each(|d| list.push(([0., 3.36, z + d * 0.037], *d, [0.44, 0.24])));
     }
-    let all = car.windows();
+    // 좌석을 걷어 낸 쪽의 창까지 넣어 객실의 양 끝을 고른다.
+    let all: Vec<f64> = car.windows().into_iter().chain(car.spare()).collect();
+    let ends = vec![all.iter().copied().fold(f64::INFINITY, f64::min), all.iter().copied().fold(f64::NEG_INFINITY, f64::max)];
     let at = |y: f64| INNER - 0.05 * js::max(0., y - 2.6);
-    fit(&list, &super::guide::Wall { at: &at, windows: vec![all[0], all[all.len() - 1]], y: 2.835, hammer: [1.472, 2.60], caption: [0.; 2], pale: true });
+    fit(&list, &super::guide::Wall { at: &at, windows: ends, y: 2.835, hammer: [1.472, 2.60], caption: [0.; 2], pale: true });
 }
 fn cabin(m: &CoachMesh, text: &CoachMesh, seating: &CoachMesh, stock: &Stock, car: Coach, index: usize) {
     let [z0, z1] = car.room();
