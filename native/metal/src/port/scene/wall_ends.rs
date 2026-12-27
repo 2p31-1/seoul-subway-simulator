@@ -14,7 +14,7 @@ const CLEAR: f64 = 6.;
 
 /// Entrances on the line of a wall: station, place, and half the length left open. Exit 3 of
 /// Wolgye is a doorway beside the track (OSM 3404991214, `subway-entrances.json`).
-const DOORS: [(&str, [f64; 2], f64); 1] = [("월계", [7138.43, -7290.24], 2.4)];
+const DOORS: [(&str, [f64; 2], f64); 1] = [("월계", [7138.7, -7293.6], 2.4)];
 
 /// From the middle of a station to the end of its platform, towards the sign of `way`.
 pub(super) fn reach(c: &Course, st: &Platform, way: f64) -> f64 {
