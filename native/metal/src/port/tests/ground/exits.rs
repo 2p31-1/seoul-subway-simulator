@@ -13,9 +13,8 @@ use seoul_port::scene::seoul_land::SeoulLand;
 use seoul_port::scene::seoul_roads::{RoadTile, StreetSource};
 use seoul_port::scene::stations::exit_form::{exit_form, steps_reach};
 use seoul_port::scene::stations::exit_walk::exit_walks;
-use seoul_port::scene::stations::station_front::front_mouth;
 use seoul_port::scene::street_finish::Streets;
-use seoul_port::scene::subway_entrances::{Entry, entrances, subway_entrances};
+use seoul_port::scene::subway_entrances::{Entry, entrances, opens, subway_entrances};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -175,7 +174,8 @@ fn people_walk_from_every_exit_to_the_pavement() {
                 let p = c.frame(s.d);
                 (p.x - e.x).hypot(p.z - e.z) < 260.
             });
-            if near && !front_mouth(&c.line.code, e.station, e.exit) && seen.insert((e.x.to_bits(), e.z.to_bits())) {
+            // 고가의 계단(뚝섬 7)처럼 다른 데서 통째로 짓는 출구는 표의 자리에 문이 없다.
+            if near && opens(&*land, &c.line.code, e) && seen.insert((e.x.to_bits(), e.z.to_bits())) {
                 tiles.entry(((e.x / 176.).floor() as i32, (e.z / 176.).floor() as i32)).or_default().push(e);
             }
         }

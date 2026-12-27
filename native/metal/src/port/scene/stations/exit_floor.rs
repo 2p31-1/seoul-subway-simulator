@@ -19,8 +19,9 @@ const UNDER: f64 = 0.03;
 /// lengths. An estimate.
 const RAMP: [f64; 2] = [1.6, 5.];
 const SLOPE: f64 = 6.;
-/// A street on a wall or in a cutting is not walked to.
-const WALKED: [f64; 2] = [-0.4, 1.];
+/// A street on a wall or in a cutting is not walked to. The pavements before exit 1 of Anguk and
+/// exit 4 of Jamwon lie 1.0 to 1.2 m over the ground of the model, and level with it on 3746 and 20713.
+pub const WALKED: [f64; 2] = [-0.4, 1.25];
 /// The same for an exit that was lifted to its street.
 const LIFTED: f64 = 5.;
 /// Over the terrain, the covers of the town that an apron lies on: lawns and

@@ -7,7 +7,7 @@
 //! ground between the two is paved in straight lines. How far the walk runs on
 //! past the exit, and which ones have a hedge, are estimates.
 use super::design_plaza::design_ground;
-use super::exit_floor::ExitFloor;
+use super::exit_floor::{ExitFloor, WALKED};
 use super::exit_form::{exit_form, steps_reach};
 use super::line34_squares::square_ground;
 use super::line78_town::landmark_ground;
@@ -33,9 +33,10 @@ const BESIDE: f64 = 3.8;
 const BEFORE: f64 = 7.5;
 const BEHIND: f64 = 4.8;
 
-/// Exits with such a walk: none for those in a wall or over the ground.
+/// Exits with such a walk: none for those in a wall or over the ground. The wall of exit 1 of
+/// Anguk stands 7 m back from its street, which is a metre higher in the model.
 fn walks(e: &Entry) -> bool {
-    !e.above && e.roof != "wall"
+    !e.above && (e.roof != "wall" || (e.station, e.exit) == ("안국", "1"))
 }
 /// Whether a plant of this width would stand on the walk of an exit.
 pub fn walk_ground(x: f64, z: f64, width: f64) -> bool {
@@ -131,7 +132,7 @@ fn way(land: &dyn Land, floor: &ExitFloor, road: Road, from: [f64; 2], out: [f64
         if top.is_finite() {
             let low = land.ground(x, z);
             // A street on a wall or in a cutting is not walked to.
-            return if (-0.4..1.).contains(&(top - low)) { Reach { far: d, top: Some(top) } } else { Reach { far: js::max(0., d - 1.5), top: None } };
+            return if (WALKED[0]..WALKED[1]).contains(&(top - low)) { Reach { far: d, top: Some(top) } } else { Reach { far: js::max(0., d - 1.5), top: None } };
         }
         if road(x, z, 0.3) {
             return Reach { far: js::max(0., d - 0.5), top: None };
