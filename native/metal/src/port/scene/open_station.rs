@@ -5107,9 +5107,9 @@ pub(super) fn catenary_beside(
             let under_hall = c.line.code == "Kg" && st.stop.code == "D19" && d - a < 14.26;
             let soffit = if under_hall { 6.46 } else if hub { yongsan_ceiling((d - st.d) * c.dir) } else { 0. };
             let mut seen: Vec<f64> = vec![];
-            // 월곶(52917), 소래포구(27797), 호구포(377), 원인재(27861), 산본(19357), 수리산(556), 영종(44844)에서는 두 선로가
+            // 월곶(52917), 소래포구(27797), 호구포(377), 원인재(27861), 산본(19357), 수리산(556), 영종(44844), 광교(46511)에서는 두 선로가
             // 가운데에 내린 기둥 하나에 매달린다.
-            let shared = if matches!(&*st.stop.name, "월곶" | "소래포구" | "호구포" | "원인재" | "산본" | "수리산" | "영종") {
+            let shared = if matches!(&*st.stop.name, "월곶" | "소래포구" | "호구포" | "원인재" | "산본" | "수리산" | "영종" | "광교") {
                 let mut sorted = roads.clone();
                 js::sort_by(&mut sorted, |p, q| p - q);
                 drop_pairs(&sorted)

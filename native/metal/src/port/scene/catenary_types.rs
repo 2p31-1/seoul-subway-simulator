@@ -92,9 +92,10 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
         if n >= 107. && n <= 112. {
             return Lattice;
         }
+        // 탕정(45401, 45403)은 선로마다 격자 외기둥이고, 배방(538, 5298)은 승강장 옆만 보여 그 밖은 양옆 역에서 짐작했다.
         // Janghang line: laced masts at Asan (26867) and Onyangoncheon (26868), and
         // trusses on round tubes at Sinchang (26870, 26871), up to half way to the next station.
-        if LACED && !WEB_LOOK && matches!(id, "P172" | "P176") && !under_road(c, d) {
+        if LACED && !WEB_LOOK && matches!(id, "P172" | "P173" | "P174" | "P176") && !under_road(c, d) {
             return Lattice;
         }
         if LACED && !WEB_LOOK && id == "P177" {
@@ -133,6 +134,11 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
         _ => false,
     };
     if LACED && !WEB_LOOK && open && laced && !under_road(c, d) {
+        return Lattice;
+    }
+    // 인천1호선 계양(41303, 43313)은 빔 위의 틀 둘이 급전선을 들고, 기둥은 `solid_columns`다. 귤현(25234)은 격자 기둥이고
+    // 급전선의 자리는 그 사진에 보이지 않는다.
+    if LACED && !WEB_LOOK && open && line == "Ka" && matches!(id, "I110" | "I111") {
         return Lattice;
     }
     if open && tube_portal(c, d) {
@@ -228,7 +234,7 @@ fn suburban(c: &Course, d: f64) -> Option<SupportType> {
     }
 }
 /// 승강장 옆의 문형이 네모 살 기둥이 아닌 곳. 급전선의 높이는 그대로다. 한남(19666), 응봉(26740), 상봉(28843), 인천(27324)은
-/// 격자, 개봉(26752), 동두천(25642), 전곡(28756), 평내호평(52879), 가평(26912), 경강선(19801, 682)은 둥근 강관이다.
+/// 배방(538), 개화(39367, 7343)는 격자, 개봉(26752), 동인천(244), 동두천(25642), 전곡(28756), 평내호평(52879), 가평(26912), 경강선(19801, 682)은 둥근 강관이다.
 pub(super) fn platform_columns(c: &Course, d: f64) -> Option<SupportType> {
     if WEB_LOOK {
         return None;
@@ -237,19 +243,31 @@ pub(super) fn platform_columns(c: &Course, d: f64) -> Option<SupportType> {
         return Some(SupportType::Tube);
     }
     match &*c.nearest(d).stop.code {
-        "K113" | "K115" | "K120" | "161" => Some(SupportType::Lattice),
-        "143" | "101" | "100-2" | "P128" | "P134" => Some(SupportType::Tube),
+        "K113" | "K115" | "K120" | "161" | "P174" | "901" => Some(SupportType::Lattice),
+        "143" | "160" | "101" | "100-2" | "P128" | "P134" => Some(SupportType::Tube),
         _ => suburban(c, d),
     }
 }
 /// 두 선로를 문형 하나가 건너는 역 둘레: 보산(19542), 가능(26459), 창동(25908), 월계(26745), 석계(26464), 신이문(27190),
 /// 회기(25953, 21560), 응봉(28832), 양정(28033), 청평(18913), 굴봉산(27263), 남춘천(26914). 회기는 세 노선이 같다.
 pub(super) fn pair_portals(c: &Course, d: f64) -> bool {
-    !WEB_LOOK
-        && matches!(
+    !WEB_LOOK && (daegok_mains(c, d)
+        || matches!(
             &*c.nearest(d).stop.code,
             "102" | "109" | "116" | "118" | "120" | "121" | "123" | "K115" | "K118" | "K125" | "P132" | "P135" | "P139"
-        )
+        ))
+}
+/// 대곡 승강장 밖에서 가운데 두 본선을 건너는 문형. 둥근 기둥에 강관 한 가닥이 걸린다(44190). 승강장 옆은 트러스다(24872).
+/// 어느 쪽 끝을 찍은 것인지 몰라 두 쪽을 같게 두었다.
+fn daegok_mains(c: &Course, d: f64) -> bool {
+    let st = c.nearest(d);
+    c.line.code.starts_with("Kc") && st.stop.code == "K322" && js::abs(d - st.d) > platform_reach(c, st, d - st.d) + 20.
+}
+/// 전주가 살을 엮은 것이 아니라 속 찬 H형강인 역 둘레: 세마(52912, 52853), 평택(25519), 직산(18860, 34323), 계양(41303,
+/// 43313), 서빙고(19663), 창동(25908), 석계(26464), 회기(25953). 평택은 확실하지 않다. 역 사이가 같은지는 모른다.
+#[allow(dead_code)]
+pub(super) fn solid_columns(c: &Course, d: f64) -> bool {
+    !WEB_LOOK && matches!(&*c.nearest(d).stop.code, "P158" | "P165" | "P167" | "I110" | "K112" | "116" | "120" | "123" | "K118")
 }
 /// 2, 3, 4호선에서 두 선로의 바깥에 전주가 하나씩 서는 구간. 역과 역 사이까지 같다는 것은 짐작이다.
 fn single_stretch(c: &Course, d: f64) -> bool {
@@ -300,6 +318,9 @@ pub fn tube_portal(c: &Course, d: f64) -> bool {
     if !WEB_LOOK && &*c.line.code == "Ki" && c.nearest(d).stop.code == "S12" {
         return true;
     }
+    if !WEB_LOOK && daegok_mains(c, d) {
+        return true;
+    }
     c.line.code.starts_with("Kc") && k_number(&c.nearest(d).stop.code).is_some_and(|n| matches!(n, 127..=138 | 318 | 321 | 326 | 336))
 }
 
@@ -326,7 +347,7 @@ mod tests {
         for dir in [1.0_f64, -1.0_f64] {
             let (plan, tracks) = departure(&data, "K1S", 0, dir, None, None);
             let c = Course::new(&plan.line, dir, &tracks);
-            for (code, seen) in [("P172", SupportType::Lattice), ("P176", SupportType::Lattice), ("P177", SupportType::Tube)] {
+            for (code, seen) in [("P172", SupportType::Lattice), ("P173", SupportType::Lattice), ("P176", SupportType::Lattice), ("P177", SupportType::Tube)] {
                 let st = c.stations.iter().find(|s| s.stop.code == code).unwrap();
                 let want = if WEB_LOOK { SupportType::Concrete } else { seen };
                 let kinds: Vec<_> = (0_i32..80)
@@ -352,6 +373,7 @@ mod tests {
             ("Kf", &["K117", "K120"], "K118"),
             ("Kd", &["K209"], "K210"),
             ("K9", &["901"], "902"),
+            ("Ka", &["I110", "I111"], "I109"),
             ("K1", &["102"], "103"),
             ("K1", &["114", "115", "118", "121"], "113"),
         ] {
