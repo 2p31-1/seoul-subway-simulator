@@ -4,9 +4,9 @@
 //! 거기서 옆으로 떨어진 선로를 달린다. 떨어진 거리는 역 구내에서는 구내 모형의 배치를,
 //! 역 사이에서는 OSM에서 잰 표(data/line1-spread.txt)를 따른다.
 use super::Shared;
-use super::centre::{Beside, centre};
+use super::centre::{Beside, across, centre};
 use super::south::Loops;
-use crate::course::{Course, MARGIN, Platform, Track, TrackStop, elevation};
+use crate::course::{Course, MARGIN, Platform, STEP, Track, TrackStop, elevation};
 use crate::js;
 use crate::lines::{Line, mix, smoothstep};
 use crate::scene::land::Yards;
@@ -858,6 +858,27 @@ pub fn hold_bay(line: &Line, track: &Track, x: &mut [f64], z: &[f64]) {
                 *x = mix(*x, to, smoothstep(BAY[0][0] - 100., BAY[0][0], z));
             }
         }
+    }
+}
+/// 구로의 갈림을 지난 경부선 완행 하행을 제 중심선에 놓는다. 표본마다 옆으로만 옮기므로 거리로 적은 것은 그대로다.
+pub fn hold_centre(line: &Line, track: &Track, x: &mut [f64], z: &mut [f64]) {
+    /// 구로에서 갈라진 선로가 경인선과 떨어진 뒤.
+    const FROM: f64 = 1400.;
+    const EASE: f64 = 200.;
+    let Some(guro) = track.stops.iter().find(|s| line.stops[s.i].code == "141").filter(|_| line.shared && line.code == "K1S") else { return };
+    let road = centre("gyeongbu", "main2-down");
+    let (xs, zs) = (x.to_vec(), z.to_vec());
+    let first = ((guro.d + FROM + MARGIN) / STEP) as usize;
+    let mut s = road.nearest([xs[first], zs[first]]);
+    for i in first..xs.len() - 3 {
+        let (u, v) = (xs[i + 3] - xs[i - 3], zs[i + 3] - zs[i - 3]);
+        let run = js::hypot(&[u, v]);
+        let way = [u / run, v / run];
+        let Some((at, off)) = across(road, s + STEP, [xs[i], zs[i]], way) else { return };
+        s = at;
+        let w = smoothstep(0., EASE, (i - first) as f64 * STEP) * smoothstep(0., EASE, road.length() - s);
+        x[i] -= way[1] * off * w;
+        z[i] += way[0] * off * w;
     }
 }
 /// 지도의 꺾은선으로 적힌 그 선로를 곡선의 짧은 칸으로 바꾼다. 거기서 갈라지는 선로의 끝점도 함께 옮겨 이어 둔다.

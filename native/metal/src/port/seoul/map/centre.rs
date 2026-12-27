@@ -75,6 +75,14 @@ impl Centre {
         let long = js::hypot(&[dx, dz]);
         Spot { x, z, dx: dx / long, dz: dz / long }
     }
+    /// 점에 가장 가까운 자리를 40 m 간격으로 어림한 거리.
+    pub fn nearest(&self, [x, z]: [f64; 2]) -> f64 {
+        let far = |s: f64| {
+            let p = self.at(s);
+            js::hypot(&[p.x - x, p.z - z])
+        };
+        js::through(0., self.length(), 40.).min_by(|a, b| far(*a).total_cmp(&far(*b))).expect("a road of no length")
+    }
     /// 이 자리에서 도는 빠르기(1/m). 두 줄 사이에서는 고르게 바뀐다.
     pub fn bend(&self, s: f64) -> f64 {
         let i = self.knots.partition_point(|k| k.s <= s).clamp(1, self.knots.len() - 1);
@@ -148,7 +156,7 @@ impl Beside {
     }
 }
 /// `p`에서 `way`에 수직인 선이 중심선과 만나는 거리와, 거기까지의 오른쪽 거리.
-fn across(road: &Centre, mut s: f64, p: [f64; 2], way: [f64; 2]) -> Option<(f64, f64)> {
+pub fn across(road: &Centre, mut s: f64, p: [f64; 2], way: [f64; 2]) -> Option<(f64, f64)> {
     for _ in 0..12 {
         let q = road.at(s);
         let left = (q.x - p[0]) * way[0] + (q.z - p[1]) * way[1];
@@ -210,7 +218,7 @@ mod tests {
             for d in js::through(0., c.length, 23.) {
                 let Some(x) = beside.at(d) else { continue };
                 let p = c.place(d, x * c.layout_sign(d), 0.);
-                let (_, off) = across(road, road_near(road, p.x, p.z), [p.x, p.z], [p.dx, p.dz]).expect("beside the road");
+                let (_, off) = across(road, road.nearest([p.x, p.z]), [p.x, p.z], [p.dx, p.dz]).expect("beside the road");
                 assert!(off.abs() < 0.03, "{name} {d}: {off}");
                 count += 1;
             }
@@ -231,7 +239,7 @@ mod tests {
             let ([a, b], [x, z]) = ([spot(d - 5.), spot(d + 5.)], spot(d));
             let run = js::hypot(&[b[0] - a[0], b[1] - a[1]]);
             let way = [(b[0] - a[0]) / run, (b[1] - a[1]) / run];
-            let (s, off) = across(road, road_near(road, x, z), [x, z], way).expect("beside the road");
+            let (s, off) = across(road, road.nearest([x, z]), [x, z], way).expect("beside the road");
             let q = road.at(s);
             let turn = js::abs(way[0] * q.dz - way[1] * q.dx).to_degrees();
             worst = [worst[0].max(js::abs(off)), worst[1].max(turn)];
@@ -278,12 +286,5 @@ mod tests {
             }
         }
         assert!(worst.0 < 0.02, "{worst:?}");
-    }
-    fn road_near(road: &Centre, x: f64, z: f64) -> f64 {
-        let far = |s: f64| {
-            let p = road.at(s);
-            js::hypot(&[p.x - x, p.z - z])
-        };
-        js::through(0., road.length(), 40.).min_by(|a, b| far(*a).total_cmp(&far(*b))).unwrap()
     }
 }

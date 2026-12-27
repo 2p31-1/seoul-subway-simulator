@@ -69,6 +69,17 @@ python3 scripts/seoul/timetable-shinbundang.py '역별 열차시각표1.zip'
 
 평일 332편과 휴일 267편의 역별 출발 분, 정자행 여부를 맞췄습니다. DX 번호, 역과 역 사이의 운행 연결, 도착 및 초 단위 시각은 게임용 추정입니다.
 
+## 선로의 중심선
+
+선로마다 지나는 way의 번호는 `centreline-ways.txt`에 있습니다. 지도를 새로 받으면 번호가 바뀌었는지 확인하고 다시 만듭니다. `--extract`에는 pyosmium이 필요하고, 맞추는 데에는 약 1분 걸립니다.
+
+```sh
+python3 scripts/seoul/centrelines.py --extract korea.osm.pbf rail-ways.json
+python3 scripts/seoul/centrelines.py rail-ways.json scripts/seoul/centreline-ways.txt native/metal/src/port/data/centrelines.txt
+```
+
+선로마다 지도의 점까지의 거리(가운데값, 가장 먼 곳, 0.3 m를 넘는 점의 수)를 출력합니다. 목록의 이웃한 way가 만나지 않으면 멈춥니다. 쓰는 방법은 [docs/rail-map.md](../../docs/rail-map.md)의 "선로마다 자기 중심선"에 있습니다.
+
 ## 일반열차와 고속열차
 
 2026년 11월 3일 적용 KTX·일반열차 시각표 엑셀 파일 두 개가 있는 디렉터리를 지정합니다. 변환에는 Python과 openpyxl이 필요합니다.
