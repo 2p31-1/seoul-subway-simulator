@@ -282,6 +282,8 @@ pub struct Interface {
     mouse: Option<[f32; 2]>,
     /// What it entered last.
     entered: Option<Act>,
+    /// The rows of the timetable are new and the pointer has not moved since.
+    unpointed: bool,
     /// What the pointer rests on, since when and where.
     rest: Option<(Act, f64, [f32; 2])>,
     toast: Option<(String, f64)>,
@@ -336,6 +338,8 @@ pub struct Interface {
     moment: Option<f64>,
     /// Time of day in seconds.
     clock: f64,
+    /// The trains of today are those of a weekend or a holiday.
+    pub holiday: bool,
     blink: f64,
     pub requests: Vec<Request>,
 }
@@ -407,6 +411,7 @@ impl Interface {
             stops: false,
             mouse: None,
             entered: None,
+            unpointed: false,
             rest: None,
             toast: None,
             sample: 0.,
@@ -439,6 +444,7 @@ impl Interface {
             now: 0.,
             moment: None,
             clock: 0.,
+            holiday: false,
             blink: 0.,
             requests: Vec::new(),
         };
@@ -548,8 +554,7 @@ impl Interface {
         {
             (t.failed, t.day) = (day.is_none(), day);
             t.refresh(&self.catalog);
-            // These are other rows, also where the pointer is.
-            self.entered = None;
+            self.new_rows();
         }
     }
     /// The car of line 1 with this number leads, if there is one.
@@ -1398,7 +1403,7 @@ impl Interface {
             {
                 t.time = time;
                 t.refresh(&self.catalog);
-                self.entered = None;
+                self.new_rows();
                 self.scrolls.remove(&Act::Trains);
             }
         } else if self.prefs.time != time {
@@ -1519,6 +1524,7 @@ impl Interface {
         }
         let _ = dx;
         if let Some(list) = self.scroller(x, y, dy) {
+            self.unpointed = false;
             self.scroll(list, dy);
         }
         // The camera has the wheel only where the scene itself is.
@@ -1528,7 +1534,9 @@ impl Interface {
     fn point(&mut self, phase: Phase, id: u64, x: f32, y: f32, touch: bool) -> bool {
         let now = self.now;
         let time = self.moment.take().unwrap_or(now);
-        self.mouse = (!touch && phase != Phase::Cancel).then_some([x, y]);
+        let mouse = (!touch && phase != Phase::Cancel).then_some([x, y]);
+        self.unpointed &= mouse.is_none() || mouse == self.mouse;
+        self.mouse = mouse;
         // A finger which went down on a menu stays there.
         let held = self.held.iter().any(|f| f.id == id);
         if let Some((hud, trip)) = self.controls().filter(|_| !held) {
@@ -1725,13 +1733,18 @@ impl Interface {
             _ => false,
         }
     }
+    /// The timetable has other rows. The first one is marked until the mouse
+    /// goes to another or the list is scrolled.
+    fn new_rows(&mut self) {
+        (self.entered, self.unpointed) = (None, true);
+    }
     /// What the last frame has moved under the pointer of a mouse is under it
-    /// as well as if the pointer had come there, as in a browser.
+    /// as well as if the pointer had come there.
     fn follow_mouse(&mut self) -> bool {
         let Some([x, y]) = self.mouse.filter(|_| self.controls().is_none()) else { return false };
         let act = self.at(x, y).filter(|u| u.1).map(|u| u.0);
         self.hands.over = act;
-        self.enter(act)
+        !self.unpointed && self.enter(act)
     }
     fn drag_map(&mut self, i: usize, dx: f32, dy: f32) {
         self.map_moved = self.now;
@@ -2390,8 +2403,8 @@ impl Interface {
                 self.requests.push(Request::StartTime);
             }
             Act::Timetable => {
-                let time = self.prefs.fixed_time().unwrap_or("07:00").to_owned();
-                let t = Trains::new(self.pick, self.booking.as_ref(), &time);
+                let time = self.prefs.fixed_time().map_or_else(|| self.today(), str::to_owned);
+                let t = Trains::new(self.pick, self.booking.as_ref(), self.holiday, &time);
                 self.requests.push(Request::Trains { pick: t.pick, holiday: t.holiday });
                 self.sheet(Open::Trains(Box::new(t)));
                 self.scrolls.remove(&Act::Trains);
@@ -2679,7 +2692,7 @@ impl Interface {
             Choice::Day | Choice::Kind => {
                 let Some(Open::Trains(t)) = &mut self.open else { return };
                 self.scrolls.remove(&Act::Trains);
-                self.entered = None;
+                (self.entered, self.unpointed) = (None, true);
                 if choice == Choice::Kind {
                     t.kind = Kind::LIST[i].0;
                     t.refresh(&self.catalog);

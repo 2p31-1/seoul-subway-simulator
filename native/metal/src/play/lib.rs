@@ -19,6 +19,7 @@ use seoul_port::{
     scene::world::view::Mode as Camera,
     seoul::{
         branches::Branch,
+        calendar::service_clock,
         driving_keys::NotchAction,
         environment::{Preferences, Weather},
         service::{self, Runs},
@@ -891,6 +892,7 @@ impl Session {
             self.ui.saved = self.saved.as_ref().map(card);
         }
         let clock = (wall / 1000. + 32400.).rem_euclid(86400.);
+        self.ui.holiday = service_clock(wall / 1000.).day == 1;
         let view = self.ride.as_ref().map(|r| View { journey: &r.journey, trip: &r.trip, scene: &r.show, layer: r.layer() });
         let patches = self.ui.frame(now, clock, view.as_ref());
         self.carry_out(scene);

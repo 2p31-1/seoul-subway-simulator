@@ -433,6 +433,7 @@ fn a_trip_goes_on_before_the_first_frame_after_a_long_absence() {
 fn a_booked_train_runs_by_its_timetable() {
     let mut p = Player::new(1440., 1300.);
     p.click("3호선");
+    p.session.ui.prefs.time = "07:00".into();
     p.click("시간표");
     let row = p.session.ui.elements().into_iter().find(|e| e.label.starts_with("07:")).expect("trains after seven");
     p.session.activate(p.scene.as_mut(), row.id);
@@ -457,6 +458,7 @@ fn a_line_six_train_is_called_after_its_loop() {
     let labels = |p: &Player| p.session.ui.all_elements().into_iter().map(|e| e.label).collect::<Vec<_>>().join("\n");
     p.session.select("K6", 7, -1.);
     p.frame();
+    p.session.ui.prefs.time = "07:00".into();
     p.click("시간표");
     let row = p.session.ui.elements().into_iter().find(|e| e.label.starts_with("07:")).expect("trains after seven");
     assert!(labels(&p).contains("응암순환") && !labels(&p).contains("외선순환"), "{}", labels(&p));
@@ -1318,6 +1320,7 @@ fn a_wreck_is_not_kept() {
 fn a_booked_train_goes_on_with_its_timetable() {
     let mut p = Player::new(1440., 1300.);
     p.click("3호선");
+    p.session.ui.prefs.time = "07:00".into();
     p.click("시간표");
     let row = p.session.ui.elements().into_iter().find(|e| e.label.starts_with("07:")).unwrap();
     p.session.activate(p.scene.as_mut(), row.id);

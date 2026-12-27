@@ -880,7 +880,7 @@ impl Build<'_> {
                 (Right, true) => ("ChevronRight", "오른쪽"),
                 (Up, _) => ("ChevronsUp", if view == View::Free { "점프" } else { "상승" }),
                 (Down, _) => ("ChevronsDown", "하강"),
-                (Crouch, _) => ("Minus", if glide { "계속 하강" } else { "웅크리기" }),
+                (Crouch, _) => ("Croucher", "웅크리기"),
                 (Run, _) => ("Runner", "뛰기"),
             };
             Some((Part::Fly(m), icon, name))
@@ -896,8 +896,9 @@ impl Build<'_> {
             _ if riding => vec![None, move_(Forward), None, move_(Left), move_(Back), move_(Right)],
             (false, false) => vec![move_(Up), move_(Forward), move_(Down), move_(Left), reset, move_(Right), None, move_(Back)],
             (false, true) => vec![move_(Up), move_(Forward), move_(Down), reset, move_(Left), move_(Back), move_(Right)],
+            // Another button goes down.
+            (true, false) if glide => vec![move_(Run), move_(Forward), None, move_(Left), None, move_(Right), None, move_(Back), reset],
             (true, false) => vec![move_(Run), move_(Forward), None, move_(Left), move_(Crouch), move_(Right), None, move_(Back), reset],
-            // Another button goes down as well.
             (true, true) if glide => vec![slower, move_(Forward), faster, move_(Run), move_(Left), move_(Back), move_(Right), reset],
             (true, true) => vec![move_(Run), move_(Forward), move_(Crouch), reset, move_(Left), move_(Back), move_(Right)],
         };

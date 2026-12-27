@@ -217,6 +217,7 @@ fn a_train_is_booked() {
     };
     let day = Day { runs: Arc::new((0..30).map(run).collect()), departures: (0..30).map(|i| (i, 1)).collect() };
     ui.timetable(pick, false, Some(Arc::new(day)));
+    ui.set_time(Act::TrainTime, "07:00".into());
     frame(&mut ui);
     // The Tab key goes through all trains, also those which are not drawn.
     // Without an hour they are listed from the start of the day.
@@ -271,10 +272,11 @@ fn a_train_is_booked() {
     ui.event(Event::Point { phase: Phase::Move, id: 1, x: x + 1., y, touch: false });
     frame(&mut ui);
     assert_eq!(ui.marked_train(), Some((1, 26400.)));
-    // The same list anew has other rows, one of them under the pointer.
+    // The list anew begins with its first train, also under a pointer which
+    // rests.
     ui.set_time(Act::TrainTime, "08:00".into());
     frame(&mut ui);
-    assert_eq!(ui.marked_train().map(|m| m.0), Some(2));
+    assert_eq!(ui.marked_train().map(|m| m.0), Some(0));
     ui.set_time(Act::TrainTime, "07:00".into());
     frame(&mut ui);
     ui.event(Event::Wheel { x, y, dx: 0., dy: 60. });
@@ -777,9 +779,10 @@ fn letters_choose_at_a_list() {
     assert_eq!(ui.pick.stop, 1);
 }
 
-/// The mouse stays where it is.
+/// The timetable opens at the time and with the trains of the day, and a
+/// mouse which has not moved since does not choose one.
 #[test]
-fn rows_which_come_under_the_mouse_are_marked() {
+fn the_timetable_opens_with_the_next_train() {
     let mut ui = interface();
     click(&mut ui, Act::Group(3));
     let day = |shift: f64| {
@@ -792,10 +795,17 @@ fn rows_which_come_under_the_mouse_are_marked() {
     };
     let open = |ui: &mut Interface| {
         click(ui, Act::Timetable);
-        let Some(Request::Trains { pick, .. }) = ui.requests.pop() else { panic!() };
+        let Some(Request::Trains { pick, holiday }) = ui.requests.pop() else { panic!() };
+        let Some(Open::Trains(t)) = &ui.open else { panic!() };
+        assert_eq!((&*t.time, t.holiday, holiday), ("12:00", ui.holiday, ui.holiday));
         ui.set_time(Act::TrainTime, "07:00".into());
         pick
     };
+    ui.holiday = true;
+    open(&mut ui);
+    ui.event(Event::Key(Key::Escape));
+    frame(&mut ui);
+    ui.holiday = false;
     let pick = open(&mut ui);
     ui.timetable(pick, false, day(0.));
     frame(&mut ui);
@@ -808,7 +818,14 @@ fn rows_which_come_under_the_mouse_are_marked() {
     // The trains are found later.
     ui.timetable(pick, false, day(0.));
     frame(&mut ui);
-    assert_eq!((ui.marked_train().map(|m| m.0), ui.hands.over), (Some(2), Some(Act::Train(2))));
+    let marked = |ui: &Interface| (ui.marked_train().map(|m| m.0), ui.hands.over);
+    assert_eq!(marked(&ui), (Some(0), Some(Act::Train(2))));
+    ui.event(Event::Point { phase: Phase::Move, id: 1, x, y, touch: false });
+    frame(&mut ui);
+    assert_eq!(marked(&ui).0, Some(0));
+    ui.event(Event::Point { phase: Phase::Move, id: 1, x: x + 1., y, touch: false });
+    frame(&mut ui);
+    assert_eq!(marked(&ui).0, Some(2));
     ui.event(Event::Leave);
     ui.timetable(pick, false, day(60.));
     frame(&mut ui);
