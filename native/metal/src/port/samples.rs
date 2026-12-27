@@ -37,8 +37,8 @@ samples! {
     u8: |v| [v];
     f32: |v| [v.to_bits()];
     f64: |v| [v.to_bits()];
+    [f64; 2]: |v| v.map(f64::to_bits);
     [f64; 3]: |v| v.map(f64::to_bits);
-    [f64; 4]: |v| v.map(f64::to_bits);
 }
 
 /// 바뀌지 않는 배열. 비트까지 같은 것이 이미 있으면 그것을 가리킨다.

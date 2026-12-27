@@ -15,7 +15,7 @@ fn nothing_is_compiled_or_sent_while_the_gate_is_closed() {
     let [mut first, _] = order(Origin::Native, false);
     first.truncate(3);
     gate.close();
-    warmer.start(&gpu.device, &gate, &gpu.memo, [first, vec![]]);
+    warmer.start(&gpu.device, &gate, [first, vec![]]);
     let (send, done) = channel();
     let waits = Duration::from_millis(1500);
     thread::scope(|s| {
