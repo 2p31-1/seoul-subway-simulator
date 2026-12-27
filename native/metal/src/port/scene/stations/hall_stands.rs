@@ -138,6 +138,10 @@ pub fn hall_plan(route: &str, id: &str) -> Option<Arc<Plan>> {
 pub fn hall_lanes(route: &str, id: &str, exits: usize) -> f64 {
     let usual = match exits {
         _ if plain_halls() => 9.,
+        // Incheon Line 2 has six narrow bodies (27336, 33073, 33064, 19331, 31906, 33025,
+        // 43918) or five (46134, 19332, 33040, 33037, 33034, 33019).
+        _ if route == "Kb" && matches!(id, "I201" | "I202" | "I205" | "I208" | "I213" | "I223" | "I224") => 4.,
+        _ if route == "Kb" && matches!(id, "I206" | "I210" | "I216" | "I217" | "I219" | "I225") => 3.,
         1..=3 => 4.,
         0 | 4..=7 => 6.,
         _ => 8.,
