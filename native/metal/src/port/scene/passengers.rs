@@ -15,6 +15,7 @@ mod hall;
 mod hand;
 mod fringe;
 mod hats;
+mod island;
 mod kerb;
 mod laps;
 mod light;
@@ -285,6 +286,10 @@ pub struct Passengers {
     gathering: hall::Gathering,
     /// Where those stand who wait at the station near by.
     kerb: Option<kerb::Kerb>,
+    /// At the platforms of the trains out of town at Cheongnyangni.
+    island: island::Island,
+    /// The day of the timetable, if there is one.
+    service: Option<Option<f64>>,
     boarding: Boarding,
     /// In the same cars.
     seats: Vec<(Seating, Vec<SeatedRider>)>,
@@ -313,6 +318,8 @@ impl Default for Passengers {
             trips: HashMap::new(),
             gathering: hall::Gathering::default(),
             kerb: None,
+            island: island::Island::default(),
+            service: None,
             boarding: Boarding::default(),
             seats: Vec::new(),
             straps: Vec::new(),
@@ -340,13 +347,17 @@ struct Street<'a> {
 }
 impl Street<'_> {
     fn put(&mut self, l: &Look, s: &Stance, at: V3, yaw: f64, clear: f64) {
+        self.rest(l, s, at, yaw, clear, false);
+    }
+    /// `lap` as for `Cast::add`.
+    fn rest(&mut self, l: &Look, s: &Stance, at: V3, yaw: f64, clear: f64, lap: bool) {
         let gap = rig::sub(at, self.eye);
         if self.inside && (gap[0] * gap[0] + gap[2] * gap[2]).sqrt() < clear {
             return;
         }
         let far = rig::length(rig::add(gap, [0., 1., 0.]));
         let base = self.cast.base().elements;
-        self.cast.add(l, s, rig::sub(at, [base[12], base[13], base[14]]), yaw, far, false, self.fill.light(self.coaches.light(at, yaw), at, self.eye));
+        self.cast.add(l, s, rig::sub(at, [base[12], base[13], base[14]]), yaw, far, lap, self.fill.light(self.coaches.light(at, yaw), at, self.eye));
     }
     fn trip(&mut self, who: u32, make: impl FnOnce() -> Trip) -> &Trip {
         let entry = self.trips.entry(who).or_insert_with(|| (make(), true));
@@ -411,6 +422,10 @@ impl Passengers {
         self.beyond.dispose(sink);
         self.afoot.dispose(sink);
     }
+    /// Which day of the timetable it is, if the train runs to one.
+    pub fn keep_to(&mut self, service: Option<Option<f64>>) {
+        self.service = service;
+    }
     /// `car` is that of the player, if there is one in the train.
     pub fn update(&mut self, t: &Coaches, s: &Motion, car: usize, eye: Vector3, enabled: bool, end_time: f64) {
         let c = s.course;
@@ -434,6 +449,7 @@ impl Passengers {
             self.straps.clear();
             self.trips.clear();
             self.gathering.clear();
+            self.island.clear();
             self.last = None;
         }
         let change = (s.elapsed - self.load_time).max(0.) * 0.068;
@@ -815,6 +831,10 @@ impl Passengers {
             }
             None => self.gathering.clear(),
         }
+        let seed = crowd.borrow().seed();
+        self.island.update(s, self.service, eye, load, seed, &mut |nth| crowd.borrow_mut().traveller(nth), &mut |l, s, lap| {
+            street.rest(l, &s.stance, s.at, s.yaw, 0.35, lap);
+        });
         self.trips.retain(|_, t| t.1);
     }
 }
