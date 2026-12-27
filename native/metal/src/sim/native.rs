@@ -9,7 +9,6 @@ use super::about;
 use crate::audio::{Reception, Sound};
 use crate::host::pose::{Pose, place};
 use crate::sim::pace::{Cost, Pace};
-use crate::ui::{paint::Glass, view::Patch};
 use seoul_play::{Held, Order, Session};
 use seoul_port::{
     around::{Neighbours, Wiper, around, through},
@@ -815,11 +814,6 @@ impl Native {
         }
         self.orders();
     }
-}
-
-fn patch(p: core::Patch) -> Patch {
-    let glass = p.glass.iter().map(|g| Glass { rect: g.rect, radius: g.radius, sigma: g.sigma, opacity: g.opacity, shade: g.shade.clone() });
-    Patch { size: p.size, rect: p.rect, glass: glass.collect(), pixels: p.pixels }
 }
 
 #[cfg(test)]

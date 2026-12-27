@@ -1,6 +1,6 @@
 # 공항철도 지하역
 
-서울역(A01), 공덕(A02), 홍대입구(A03), 디지털미디어시티(A04), 마곡나루(A042), 공항화물청사(A09), 인천공항1터미널(A10), 인천공항2터미널(A11)의 마감을 역마다 따로 적는다. 값은 [`arex-underground.ts`](../src/scene/stations/arex-underground.ts), 그리는 코드는 [`fitout.ts`](../src/scene/stations/fitout.ts)에 있다. 김포공항(A05)은 9호선과 섬을 함께 쓰므로 `gimpo-transfer.ts`에 남아 있다. 지상역은 [따로 적었다](seoul-arex-surface.md).
+서울역(A01), 공덕(A02), 홍대입구(A03), 디지털미디어시티(A04), 마곡나루(A042), 공항화물청사(A09), 인천공항1터미널(A10), 인천공항2터미널(A11)의 마감을 역마다 따로 적는다. 값은 [`arex-underground.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/stations/arex-underground.ts), 그리는 코드는 [`fitout.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/stations/fitout.ts)에 있다. 김포공항(A05)은 9호선과 섬을 함께 쓰므로 `gimpo-transfer.ts`에 남아 있다. 지상역은 [따로 적었다](seoul-arex-surface.md).
 
 공항철도 승강장은 만나는 노선 가운데 가장 아래에 있다. 역 설명에서 확인한 층은 다음과 같다. 층의 차례만 확인했고 미터 값은 모두 추정이다. 엇갈리는 두 굴의 레일이 7 m 넘게 떨어지도록 정했다.
 
@@ -28,7 +28,7 @@
 
 ## 대합실
 
-서울역, 공덕, 홍대입구, 디지털미디어시티, 마곡나루, 공항화물청사, 인천공항2터미널에 [공용 대합실](seoul-concourse.md)을 만든다. 진행 방향 앞쪽 계단만 32단으로 늘려 대합실에 잇고, 뒤쪽 계단은 예전처럼 끝에서 거리로 나간다. 색은 [`concourse.json`](../native/metal/src/port/data/concourse.json), 역마다 다른 모양은 [`own-halls.ts`](../src/scene/stations/own-halls.ts)에 있다. 사진 번호는 조사 장부의 번호다.
+서울역, 공덕, 홍대입구, 디지털미디어시티, 마곡나루, 공항화물청사, 인천공항2터미널에 [공용 대합실](seoul-concourse.md)을 만든다. 진행 방향 앞쪽 계단만 32단으로 늘려 대합실에 잇고, 뒤쪽 계단은 예전처럼 끝에서 거리로 나간다. 색은 [`concourse.json`](../native/metal/src/port/data/concourse.json), 역마다 다른 모양은 [`own-halls.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/stations/own-halls.ts)에 있다. 사진 번호는 조사 장부의 번호다.
 
 - 서울역: 짙은 회색 바닥, 가로 이음 없이 세로 골만 난 굵은 회백색 원기둥, 흩어진 네모 등(18627, 25303). 주황색 직통열차 개찰구와 발권 창구는 만들지 않았다.
 - 공덕: 검정과 회색의 세로 줄무늬 벽(24302, 24303)
@@ -47,7 +47,7 @@
 - 승강장 폭은 자료가 없어 상대식 5.8 m, 섬식 9 m를 쓴다. 공덕, 홍대입구, 공항화물청사는 사진의 안전문과 벽 사이를 보고 7.5 m로 넓혔다(사진 추정).
 - 벽을 따라 이어지는 노란 유도 띠는 승강장 사진에 없어 그리지 않는다.
 - 계단과 에스컬레이터는 역 가운데에서 바깥으로 오르는 두 곳으로 줄였다. 실제 수와 위치는 확인하지 못했다.
-- 인천공항1터미널은 [`arex-terminal.ts`](../src/scene/stations/arex-terminal.ts)가 그린다. 직통열차 승강장(가까운 선로에서 6~12 m)과 그 앞 선로의 자리는 OSM 선형에서 읽었다. 볼트의 자리, 길이, 높이는 사진 추정이다. 볼트의 뼈대는 1.4 m 간격의 빗살 두 층이고, 매듭끼리 짧은 사재로 이었다. 살 굵기와 간격, 레일에 걸린 트러스 점검대도 사진을 보고 어림한 값이다. 직통열차 승강장의 반대쪽 선로와 엘리베이터 탑은 만들지 않았다.
+- 인천공항1터미널은 [`arex-terminal.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/stations/arex-terminal.ts)가 그린다. 직통열차 승강장(가까운 선로에서 6~12 m)과 그 앞 선로의 자리는 OSM 선형에서 읽었다. 볼트의 자리, 길이, 높이는 사진 추정이다. 볼트의 뼈대는 1.4 m 간격의 빗살 두 층이고, 매듭끼리 짧은 사재로 이었다. 살 굵기와 간격, 레일에 걸린 트러스 점검대도 사진을 보고 어림한 값이다. 직통열차 승강장의 반대쪽 선로와 엘리베이터 탑은 만들지 않았다.
 - 운영사 누리집의 내부 사진에는 다른 회사의 거리 사진 표시가 있어 근거로 쓰지 않았다.
 
 ## 사진

@@ -104,8 +104,9 @@ pub(super) fn things(line: &str, stop: &str) -> &'static [(Item, f64)] {
     }
 }
 /// Columns in the middle of an island. Seongsu: red plates on both sides of a
-/// column (30362) and a green basket (35282). The short trains of the branch stop at
-/// one end of these islands, 99 m from the middle, where neither has been seen.
+/// column (30362) and a green basket (35282). Off the shared map the short trains of the branch
+/// stop at one end of these islands, 99 m from the middle, where neither has been seen. On it
+/// they stop in the middle, and `fit_of` gives them this row.
 pub(super) fn fit(line: &str, stop: &str) -> Option<Fit> {
     matches!((line, stop), ("K2", "211")).then(|| Fit { phones: &[33.], double: true, baskets: &[-33.], ..Fit::default() })
 }

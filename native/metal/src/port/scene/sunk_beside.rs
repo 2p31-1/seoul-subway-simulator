@@ -2,7 +2,8 @@
 //!
 //! OSM에서 1호선의 두 선로는 땅을 판 길로 내려가(405047381, 772050083, 405054042) 굴로 들어간다
 //! (405047382). 옹벽의 두께와 높이, 굴의 머리벽은 추정이다. 옆 노선의 장면에서는 1호선이 내려가는 길을,
-//! 1호선의 장면에서는 옆 노선을 받치는 옹벽과 흙을 이 파일로 짓는다.
+//! 1호선의 장면에서는 옆 노선을 받치는 옹벽과 흙을 이 파일로 짓는다. 남영에서 서울역(지상)으로 오르는 서울
+//! 급행의 장면에서도 그 옆에서 굴로 내려가는 1호선을 같은 모형으로 짓는다.
 use super::ballast::ballast;
 use super::geometry::*;
 use super::other_lines::{axis, line_code, other_roads, rise};
@@ -15,7 +16,7 @@ use crate::material::Mat;
 /// 이 노선의 레일에서 이만큼 낮아지면 옹벽 사이로 본다.
 const LOWER: f64 = -0.15;
 /// 굴의 어귀보다 깊은 높이.
-const DEEP: f64 = -14.;
+const DEEP: f64 = -16.;
 /// 이보다 멀리 떨어진 비탈과의 사이에는 저마다의 비탈이 있다.
 const APART: f64 = 24.;
 /// 1호선은 굴의 어귀에서 경의중앙선 하행에서 27 m 떨어져 있다. 선로를 짓는 한 토막이 어귀를 지나서까지
@@ -51,9 +52,13 @@ impl Sunk {
 fn ramps(c: &Course, i: usize) -> bool {
     line_code(c, i).is_some_and(|code| code == "K1")
 }
+/// 1호선이 굴로 내려가는 옆의 두 역. 서울 급행(K1S)은 서울역과 남영 사이에서 본다.
+fn by_the_ramp(c: &Course, name: &str) -> bool {
+    matches!(name, "회기" | "청량리") || c.line.code == "K1S" && matches!(name, "서울역" | "남영")
+}
 /// `d`에서 이 노선의 옆을 내려가는 1호선.
 pub fn sunk(c: &Course, d: f64) -> Option<Sunk> {
-    if !(c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf")) {
+    if !(c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf") || c.line.code == "K1S") {
         return None;
     }
     beside(c, d, SUNK_APART, &|i| ramps(c, i) && (DEEP..LOWER).contains(&rise(c, i, d)))
@@ -77,7 +82,7 @@ fn risen(c: &Course, d: f64) -> Option<Sunk> {
     beside(c, d, APART, &|i| matches!(line_code(c, i), Some("Kc" | "Kf")) && high(i))
 }
 fn beside(c: &Course, d: f64, apart: f64, wanted: &dyn Fn(usize) -> bool) -> Option<Sunk> {
-    if !c.line.shared || !matches!(&*c.nearest(d).stop.name, "회기" | "청량리") {
+    if !c.line.shared || !by_the_ramp(c, &c.nearest(d).stop.name) {
         return None;
     }
     let here = other_roads(c).filter(|(i, [a, z])| (*a..=*z).contains(&d) && wanted(*i));
@@ -108,7 +113,9 @@ pub fn slab_beside(c: &Course, a: f64, z: f64, side: f64) -> Option<f64> {
 pub fn in_ramp(c: &Course, x: f64, z: f64, room: f64) -> bool {
     struct Way(Vec<[f64; 2]>);
     let points = || {
-        let stops = || c.stations.iter().filter(|s| matches!(&*s.stop.name, "회기" | "청량리")).map(|s| s.d);
+        let express = c.line.code == "K1S";
+        let here = |s: &&crate::course::Platform| by_the_ramp(c, &s.stop.name) && express == matches!(&*s.stop.name, "서울역" | "남영");
+        let stops = || c.stations.iter().filter(here).map(|s| s.d);
         let (from, to) = (stops().fold(f64::INFINITY, js::min), stops().fold(f64::NEG_INFINITY, js::max));
         let mut out = vec![];
         for d in js::upto(from, js::max(from, to), 4.).take_while(|d| d.is_finite()) {

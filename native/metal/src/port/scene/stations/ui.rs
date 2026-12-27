@@ -134,7 +134,7 @@ pub fn ui_bench(b: &Batch, d: f64, x: f64, f: f64, wood: u32) {
 pub fn ui_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, width: f64) {
     let near = edge + s * 0.765;
     let far = edge + s * 1.065;
-    let h = f + 0.017;
+    let h = f + super::floor_print::SHEET;
     let half = width / 2. + 0.32;
     for &d in positions {
         b.sweep(Mat::PAINT, d - half, d + half, &[P(near, h), P(far, h)], 0xe3a52b, 1., 2.);
@@ -145,7 +145,7 @@ pub fn ui_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, width: 
             let u = along / n;
             let v = away / n;
             let x = (near + far) / 2.;
-            let p = |q: f64, r: f64| b.coord(at + u * q - v * r, x + s * (v * q + u * r), h + 0.004);
+            let p = |q: f64, r: f64| b.coord(at + u * q - v * r, x + s * (v * q + u * r), h + super::floor_print::PRINT);
             b.quad(Mat::BASE, p(-0.09, -0.014), p(-0.09, 0.014), p(0.05, 0.014), p(0.05, -0.014), 0x242322, 1.);
             b.quad(Mat::BASE, p(0.02, -0.05), p(0.02, 0.05), p(0.09, 0.004), p(0.09, -0.004), 0x242322, 1.);
         };

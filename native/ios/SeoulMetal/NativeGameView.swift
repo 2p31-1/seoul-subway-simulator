@@ -175,7 +175,6 @@ final class NativeGameView: UIView {
             "width": width, "height": height, "scale": Double(scale),
             "insets": [edge.top, edge.right, edge.bottom, edge.left].map(Double.init),
             "silent": AudioSession.silenced,
-            "web": UserDefaults.standard.string(forKey: "NativeGame") == "web",
         ]
         guard let json = try? JSONSerialization.data(withJSONObject: options),
               let text = String(data: json, encoding: .utf8) else { return }
@@ -429,7 +428,7 @@ final class NativeGameView: UIView {
             if item.kind == "range" { traits = .adjustable }
             if item.kind == "field" { traits = .searchField }
             if item.kind == "image" { traits = .image }
-            // On or off, as the switches of the web page.
+            // Switches tell whether they are on.
             if item.kind == "toggle" {
                 traits = .toggleButton
                 e.accessibilityValue = item.on == true ? "켬" : "끔"

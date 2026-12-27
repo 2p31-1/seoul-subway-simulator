@@ -36,7 +36,7 @@ PORT_COST=1 cargo test --release -p seoul-port --lib -- --nocapture oksu_     # 
 
 ### 조립한 장면에서
 
-[이식 진행표](port-progress.md)의 기준 입력으로 장면 전체를 이식 코드만으로 만들고, 웹 장면에서 이 모듈들이 만든 인스턴스와 꼭짓점이 모두 들어 있는지 비트로 찾았다. 지형, 도로망, 안내 표지가 시험용이 아닌 실제 값이다.
+[이식 진행표](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/docs/metal-parity/port-progress.md)의 기준 입력으로 장면 전체를 이식 코드만으로 만들고, 웹 장면에서 이 모듈들이 만든 인스턴스와 꼭짓점이 모두 들어 있는지 비트로 찾았다. 지형, 도로망, 안내 표지가 시험용이 아닌 실제 값이다.
 
 | 입력 | 모듈: 인스턴스와 꼭짓점 수 | 없는 것 |
 |---|---|---|

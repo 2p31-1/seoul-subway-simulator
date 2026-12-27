@@ -1,4 +1,4 @@
-//! The game without JavaScript behind the iOS view: passes what UIKit sends
+//! The game behind the iOS view: passes what UIKit sends
 //! to `sim::native` and tells it what changed.
 use super::{ELEMENTS, Engine, GAP, Options, Shared, State, ios_fault, keep, lock, log};
 use crate::{
@@ -10,7 +10,7 @@ use crate::{
         native::{Native, Request},
         order::Order,
     },
-    ui::{access, event, gesture, touch},
+    ui::{access, event, touch},
     wall_clock,
 };
 use seoul_play::Held;
@@ -136,8 +136,6 @@ impl<'a> Play<'a> {
                     self.describe = on;
                     self.dirty = true;
                 }
-                // The rest is for the page.
-                _ => (),
             }
         }
     }
@@ -147,10 +145,10 @@ impl<'a> Play<'a> {
         match event {
             In::Touch { phase, id, x, y, seconds } => {
                 let phase = match phase {
-                    gesture::Phase::Down => Phase::Down,
-                    gesture::Phase::Move => Phase::Move,
-                    gesture::Phase::Up => Phase::Up,
-                    gesture::Phase::Cancel => Phase::Cancel,
+                    event::Phase::Down => Phase::Down,
+                    event::Phase::Move => Phase::Move,
+                    event::Phase::Up => Phase::Up,
+                    event::Phase::Cancel => Phase::Cancel,
                 };
                 if let Some((time, clock)) = self.mark {
                     game.session.ui.moment(clock + (seconds - time) * 1e3);
@@ -172,8 +170,6 @@ impl<'a> Play<'a> {
                 self.comfort = comfort;
                 self.dirty = true;
             }
-            // Only the window of the Mac sends the mouse this way.
-            In::Pointer { .. } => (),
         }
     }
     /// The controls of the trip are made anew with every trip and size.

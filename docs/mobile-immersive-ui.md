@@ -1,6 +1,6 @@
 # 휴대폰과 태블릿의 주행 화면
 
-주행 중 화면의 대부분을 3D 장면에 쓰기 위한 조작계 설계, 측정 방법과 네이티브 구현 명세다. 웹판 구현은 [`src/touch-hud.ts`](../src/touch-hud.ts)와 [`src/touch-hud.css`](../src/touch-hud.css)에 있다. Metal과 iOS판은 아래 [네이티브 명세](#네이티브-명세)를 따른다. 이 문서의 화면 치수는 CSS 픽셀이며 iOS의 pt와 같다.
+주행 중 화면의 대부분을 3D 장면에 쓰기 위한 조작계 설계, 측정 방법과 네이티브 구현 명세다. 웹판 구현은 [`src/touch-hud.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/touch-hud.ts)와 [`src/touch-hud.css`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/touch-hud.css)에 있다. Metal과 iOS판은 아래 [네이티브 명세](#네이티브-명세)를 따른다. 이 문서의 화면 치수는 CSS 픽셀이며 iOS의 pt와 같다.
 
 ## 목표
 
@@ -11,11 +11,13 @@
 
 ## 측정
 
-[`check-immersion.mjs`](../scripts/seoul/check-immersion.mjs)는 캔버스를 감춘 채 바탕을 검정과 흰색으로 바꿔 두 번 찍는다. 같은 화소의 차이에서 `불투명도 = 1 − (흰 바탕 − 검은 바탕) / 255`를 구하므로 겹친 반투명 층, 글자 외곽선, 그림자까지 실제 합성 결과로 계산된다. 배경 흐림을 쓴 상자는 장면을 알아볼 수 없으므로 전체를 가린 것으로 센다.
+[`check-immersion.mjs`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/scripts/seoul/check-immersion.mjs)는 캔버스를 감춘 채 바탕을 검정과 흰색으로 바꿔 두 번 찍는다. 같은 화소의 차이에서 `불투명도 = 1 − (흰 바탕 − 검은 바탕) / 255`를 구하므로 겹친 반투명 층, 글자 외곽선, 그림자까지 실제 합성 결과로 계산된다. 배경 흐림을 쓴 상자는 장면을 알아볼 수 없으므로 전체를 가린 것으로 센다.
 
 - **가시 비율**: 불투명도를 뺀 나머지의 평균. 목표의 기준이다.
 - **손대지 않은 화소**: 불투명도 10% 이하인 화소의 비율. 옅은 요소도 전부 가린 것으로 치는 엄격한 값이다.
 - **기기 화면 대비**: 브라우저 탭에서는 주소창이 차지하는 만큼을 더 뺀다.
+
+웹판(`feature/web` 가지)에서 실행한다.
 
 ```sh
 npm run dev

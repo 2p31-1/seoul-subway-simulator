@@ -2,6 +2,7 @@
 use super::props::{board_kr::banded_plate, mast_kr::Mast, placing::{blue_headed, mast_fittings, mast_plates, plate_side, warned}};
 use super::yard_joins::with_joins;
 use super::bridges::{cheongdam_roof_end, spans};
+use super::daebang::under_the_slab;
 use super::catenary_types::{SupportType, feeder_height, k_line, support_type, tube_portal};
 use super::geometry::Batch;
 use super::gyeongwon_yard::spur_beside;
@@ -163,9 +164,8 @@ struct Attachment {
 fn attachment(c: &Course, d: f64, axis: f64) -> Attachment {
     if c.track.sections.is_some() && shared_route(c, d, 0.) {
         let s = -c.dir;
-        // Jeongok–Yeoncheon cab views at 8810 and 8970 s show the upper
-        // suspension inboard and a second run outside the mast. Offsets estimated.
-        // https://www.youtube.com/watch?v=vVKWyFbRGKY&t=8970s
+        // The upper suspension inboard and a second run outside the mast.
+        // 추정, 확인하지 못함.
         return Attachment {
             offset: s * 1.53,
             height: 6.88,
@@ -389,6 +389,12 @@ pub fn aerial_down(b: &Batch, a: f64, z: f64, axis: Axis, meets: [Option<f64>; 2
             let under = |y: f64, room: f64| mix(y, js::min(y, js::max(p.y + room, low - 0.28 + room)), w);
             (p.top, p.height) = (under(p.top, 0.2), under(p.height, 0.28));
         }
+        // 대방의 지하도에서는 두 선 모두 천장 판 밑으로 지난다.
+        let rail = b.coord(d, axis(d), 0.);
+        if let Some([low, w]) = under_the_slab(&c, rail.x, rail.z).map(|[y, w]| [y - rail.y, w]).filter(|r| (5. ..8.).contains(&r[0])) {
+            let under = |y: f64, below: f64| mix(y, js::min(y, js::max(p.y + 0.28 - below, low - 0.1 - below)), w);
+            (p.top, p.height) = (under(p.top, 0.08), under(p.height, 0.));
+        }
         Point {
             p,
             shoe: b.coord(d, p.x, p.y + 0.013),
@@ -456,6 +462,22 @@ pub fn aerial_down(b: &Batch, a: f64, z: f64, axis: Axis, meets: [Option<f64>; 2
         from = to;
     }
     change_wires(b, a, z, axis);
+}
+/// 선로가 끝나는 `d`에서 전선들을 그 너머의 전주에 묶는다. 전주의 자리와 꼴은 추정이다.
+pub fn dead_end(b: &Batch, d: f64, dir: f64) {
+    let c = b.course.clone();
+    if !js::truthy(c.line.train.wire) {
+        return;
+    }
+    let p = overhead(&c, d - dir * 0.01, 0.);
+    let (post, foot, head) = (d + dir * 4.5, -0.6, p.top + 0.3);
+    b.place(&SHAPES.steel_pole, Mat::BASE, post, 0., (head + foot) / 2., 0.32, head - foot, 0.32, 0xb6bdbe);
+    for (x, y, hold, r, color) in [(p.x, p.y + 0.013, p.y, 0.013, COPPER), (p.x, p.top, p.top, 0.014, MESSENGER), (p.feed, p.height, head - 0.1, 0.017, 0x474740)] {
+        let at = |t: f64| b.coord(mix(d, post - dir * 0.16, t), mix(x, 0., t), mix(y, hold, t));
+        b.rod(Mat::BASE, at(0.), at(1.), r, color, r * 2.);
+        // 전주 앞의 애자.
+        b.rod(Mat::BASE, at(0.8), at(0.9), 0.05, 0x614632, 0.1);
+    }
 }
 /// 나란히 가는 칸의 다른 가닥, 두 가닥을 잇는 전선, 흐름방지의 비스듬한 줄.
 fn change_wires(b: &Batch, a: f64, z: f64, axis: Axis) {
@@ -1212,6 +1234,19 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
             let level = level_roads(&c, d);
             let off = |x: f64, side: f64| off_roads(&express, &level, rails, x, side, &|x| on_siding(&c, d, x));
             (left, right) = (off(left, -1.), off(right, 1.));
+        }
+        // 남영 북쪽의 건넘선과 그 옆에 배경으로 놓인 선로 위에도 서지 않는다. 열차 너비의 반과 받침의 반에 여유를 더한 거리다.
+        let bay = crate::seoul::map::l1::bay_roads(&c, d);
+        for (x, side) in [(&mut left, -1.), (&mut right, 1.)] {
+            while let Some(road) = bay.iter().find(|r| js::abs(*r - *x) < 2.2) {
+                *x = road + side * 2.41;
+            }
+        }
+        // 서울역 구내의 배경 선로 위에도 서지 않는다. 비킬 자리가 없으면 그대로 둔다.
+        let p = c.frame(d);
+        if c.line.code.starts_with("K1") && (1450. ..2825.).contains(&p.z) && js::abs(p.x + 595.) < 60. {
+            let clear = |x: f64, side: f64| (0..60).map(|k| x + side * 0.25 * f64::from(k)).find(|x| !on_siding(&c, d, *x)).unwrap_or(x);
+            (left, right) = (clear(left, -1.), clear(right, 1.));
         }
         // Nor on the spurs of the yard at Wangsimni beyond the Bundang mains.
         for (x, side) in [(&mut left, -1.), (&mut right, 1.)] {

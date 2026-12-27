@@ -173,6 +173,14 @@ const OFFICES: [(f64, u32, f64); 12] = [
 const TOWERS: [usize; 8] = [7, 7, 8, 9, 10, 4, 1, 8];
 const BLOCKS: [usize; 10] = [0, 1, 2, 3, 0, 4, 5, 2, 11, 11];
 const HOUSES: [usize; 5] = [0, 1, 2, 3, 2];
+/// Offices whose front is known, for those that the shape alone would take for flats. The
+/// eleven storeys at Achasan-ro 74, beside the southern road of the branch west of Seongsu,
+/// have a flat front of dark blue-grey glass with thin silver mullions and no stair tower
+/// (http://www.bosa.co.kr/news/articleView.html?idxno=2225313). Only the lowest storeys are in
+/// the picture. The rest and the exact tone are estimates.
+fn known_office(x: f64, z: f64) -> Option<(f64, u32, f64)> {
+    ((x, z) == (6572., 2290.) && !WEB_LOOK).then_some((GLASS, 0xa9bccb, 1.))
+}
 /// Seen by the camera that draws the river's reflection (layer 6).
 pub const MIRROR_LAYER: u32 = 1 << 6;
 pub const FOLIAGE: Mat = mat("Seoul foliage");
@@ -1016,7 +1024,8 @@ impl SeoulBlocks {
         let shaft = station_tower(x, z);
         let h = shaft.map_or_else(|| height_with(row, &rng, rural), |shaft| shaft.base);
         let front = station_front(x, z);
-        let apt = front.is_none() && (usage == 1. || usage == 0. && h > 28. && js::max(w, l) > 2. * js::min(w, l));
+        let known = known_office(x, z);
+        let apt = front.is_none() && known.is_none() && (usage == 1. || usage == 0. && h > 28. && js::max(w, l) > 2. * js::min(w, l));
         let office = !apt && (usage == 2. || h >= 27.);
         let hotel = if usage == 2. { dragon_city(x, z) } else { None };
         let bridge = hotel == Some(Hotel::Bridge);
@@ -1117,6 +1126,7 @@ impl SeoulBlocks {
             (seed % 2 == 1).then(|| HOUSES[(seed >> 1) % HOUSES.len()])
         }
         .map(|i| OFFICES[i]);
+        let cladding = known.or(cladding);
         if let Some((_, tone, gain)) = cladding {
             color.set(tone).multiply_scalar(gain);
         }

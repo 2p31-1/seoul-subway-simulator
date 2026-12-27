@@ -1,0 +1,393 @@
+//! 레일이 한 선로에서 옆 선로로 건너뛰지 않는지 본다. 선로를 나타내는 거리가 한 단면에서 다른 선로의 것으로 바뀌면,
+//! 앞뒤의 두 점을 이은 레일이 침목 위를 가로지른다. 그려진 레일의 삼각형을 그대로 읽는다.
+use super::clearance::{Stretch, extent, line_one_train, seoul_expresses};
+use super::{FILES, land, lines};
+use seoul_port::course::Course;
+use seoul_port::material::{Mat, Surfaces};
+use seoul_port::scene::wayside::road_axes;
+use seoul_port::scene::way::{far_siding_at, gap_at, siding_at, track_section};
+use seoul_port::seoul::map::l1::{open_roads, yard_links};
+use std::sync::Arc;
+
+const SECTION: f64 = 60.;
+/// 가장 급한 분기기(5번)의 기울기 1/5에 굽은 곳의 여유를 더한 값. 추정.
+const STEEP: f64 = 0.25;
+/// 레일 머리의 폭보다 넉넉히 넓은 옆 이동.
+const ASIDE: f64 = 0.3;
+
+/// 텅레일의 끝보다 크게 꺾인 레일. 분기기의 텅레일은 1/20보다 완만하게 벌어진다. 추정.
+const KINK: f64 = 0.12;
+
+/// 이 면의 두 끝에 닿은 다른 레일과 이룬 꺾임 가운데 큰 것. 입체로 건너는 선로는 비스듬해도 앞뒤가 매끈하게 이어진다.
+/// `rails`에는 이웃 토막의 레일도 들어 있다. 토막의 끝(`bounds`)에서 배경 선로로 이어지는 것은 세지 않는다. 토막 안에서 어디에도 닿지 않는 비스듬한 레일은 튄 것이다.
+fn kink(at: &[[f64; 3]; 3], rails: &[[[f64; 3]; 3]], bounds: [f64; 2]) -> f64 {
+    let ((a, z), (l, r)) = (extent(at, 0), extent(at, 1));
+    // 가장 긴 두 변의 하나가 레일의 방향이다.
+    let way = |p: &[[f64; 3]; 3]| {
+        let sides = [(0, 1), (1, 2), (2, 0)].map(|(i, j)| (p[j][0] - p[i][0], p[j][1] - p[i][1]));
+        let long = sides.into_iter().max_by(|a, b| a.0.hypot(a.1).total_cmp(&b.0.hypot(b.1))).unwrap();
+        (long.1 / long.0).atan()
+    };
+    let own = way(at);
+    let ends = [a, z].map(|d| {
+        let x = at.iter().min_by(|p, q| (p[0] - d).abs().total_cmp(&(q[0] - d).abs())).unwrap()[1];
+        let touching = rails.iter().filter(|q| {
+            let ((b, y), (m, s)) = (extent(*q, 0), extent(*q, 1));
+            // 같은 면의 다른 삼각형은 두 끝이 같다.
+            let same = (b - a).abs() < 0.05 && (y - z).abs() < 0.05 && (m - l).abs() < 0.2 && (s - r).abs() < 0.2;
+            !same && y - b > 0.5 && q.iter().any(|p| (p[0] - d).abs() < 0.2 && (p[1] - x).abs() < 0.2)
+        });
+        let off = touching.map(|q| (way(q) - own).abs()).fold(f64::INFINITY, f64::min);
+        if bounds.iter().any(|b| (b - d).abs() < 1.) && off.is_infinite() { 0. } else { off }
+    });
+    ends.into_iter().fold(0., f64::max)
+}
+/// 가로지른 레일: 거리와 좌우의 두 끝.
+fn jumps(built: &Stretch, around: &[Stretch], bounds: [f64; 2]) -> Vec<[f64; 4]> {
+    let mut out: Vec<[f64; 4]> = vec![];
+    let rails: Vec<_> = around.iter().chain([built]).flat_map(|b| &b.pieces).filter(|p| p.material == Mat::CHROME).map(|p| p.at).collect();
+    for p in built.pieces.iter().filter(|p| p.material == Mat::CHROME) {
+        let ((a, z), (l, r), (low, high)) = (extent(&p.at, 0), extent(&p.at, 1), extent(&p.at, 2));
+        // 세운 거울이나 표지의 면은 레일이 아니다.
+        if r - l < ASIDE || r - l < STEEP * (z - a) || high - low > 0.5 || l.abs().min(r.abs()) > 40. {
+            continue;
+        }
+        if kink(&p.at, &rails, bounds) < KINK {
+            continue;
+        }
+        match out.iter_mut().find(|q| a <= q[1] + 0.5 && z >= q[0] - 0.5) {
+            Some(q) => *q = [q[0].min(a), q[1].max(z), q[2].min(l), q[3].max(r)],
+            None => out.push([a, z, l, r]),
+        }
+    }
+    out
+}
+fn along(name: &str, c: &Arc<Course>, kit: &Arc<Surfaces>, want: impl Fn(f64) -> bool) -> Vec<String> {
+    let mut found = vec![];
+    for i in 0..(c.length / SECTION).ceil() as usize {
+        let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
+        if z - a < 1. || !want((a + z) / 2.) {
+            continue;
+        }
+        let part = |from: f64, to: f64| Stretch::new(&track_section(c, kit, from, to).model, c, a, z);
+        let built = part(a, z);
+        // 비스듬히 멀어지는 선로는 그 선로에 직각으로 잘려, 토막의 끝에서 몇 m 떨어져 끝난다. 앞뒤 두 토막까지 놓고 이어지는지 본다.
+        // 비스듬한 레일이 있는 토막에서만 이웃을 짓는다.
+        let mut found_here = jumps(&built, &[], [a, z]);
+        if !found_here.is_empty() {
+            let around: Vec<Stretch> = [-2., -1., 1., 2.].map(|k| (a + k * SECTION, c.length.min(a + (k + 1.) * SECTION))).into_iter().filter(|(u, v)| *u >= 0. && v - u > 1.).map(|(u, v)| part(u, v)).collect();
+            found_here = jumps(&built, &around, [a, z]);
+        }
+        for [u, v, l, r] in found_here {
+            let (d, st) = ((u + v) / 2., c.nearest((u + v) / 2.));
+            let p = c.frame(d);
+            let near = [-1., 0., 1.].map(|e| {
+                let open = open_roads(c, d + e).map(|r| r.map(|[x, _]| (x * 100.).round() / 100.));
+                format!("{:.2}/{:.2}/{:.2}/{open:?}", gap_at(c, d + e), siding_at(c, d + e), far_siding_at(c, d + e))
+            });
+            found.push(format!(
+                "{name}: {} {:+.1} m [{:.1}, {:.1}]에서 {:.1} m 앞으로 가는 동안 옆 {l:+.2}~{r:+.2} m {}",
+                st.stop.name, (d - st.d) * c.dir, p.x, p.z, v - u, near.join(" ")
+            ));
+        }
+    }
+    found
+}
+
+#[test]
+fn no_rail_jumps_to_the_next_road_before_the_seoul_express() {
+    let kit = Surfaces::open();
+    let mut found = vec![];
+    for c in seoul_expresses() {
+        let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+        let (a, z) = (at("133"), at("P142"));
+        found.extend(along(&format!("서울 급행 {}", c.dir), &c, &kit, |d| (a.min(z)..a.max(z)).contains(&d)));
+    }
+    assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
+}
+
+#[test]
+fn no_rail_jumps_to_the_next_road() {
+    let every: Vec<String> = FILES.net.iter().map(|l| l.code.to_string()).collect();
+    let usual: Vec<&str> = every.iter().map(String::as_str).collect();
+    let mut found = vec![];
+    for key in lines(&usual) {
+        let kit = Surfaces::open();
+        for dir in [1., -1.] {
+            let (c, _ground) = land(&key, dir);
+            found.extend(along(&format!("{key} {dir}"), &c, &kit, |_| true));
+        }
+    }
+    assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
+}
+
+/// 레일은 다른 레일에 닿거나 막다른 선로의 끝에서만 끊긴다. 남영 북쪽의 건넘선에서, 토막이 다르거나 배경 선로로 놓인
+/// 분기의 레일이 본선에 닿기 전에 뭉툭하게 끝나는 자리를 찾는다.
+#[test]
+fn no_rail_ends_between_the_sleepers_north_of_namyeong() {
+    use seoul_port::scene::geometry::Batch;
+    use std::collections::HashSet;
+    /// 재는 간격과, 한 간격에 레일이 옆으로 옮겨 갈 수 있는 거리.
+    const BY: f64 = 0.5;
+    const DRIFT: f64 = 0.06;
+    /// 재는 폭. 가장자리에서 드나드는 레일은 세지 않는다.
+    const WIDE: f64 = 8.;
+    /// 레일 두 줄이 닿은 것으로 보는 거리. 텅레일의 끝이 기본레일에 붙는 폭이다.
+    const TOUCH: f64 = 0.16;
+    let kit = Surfaces::open();
+    let mut found = vec![];
+    // 완행의 장면도 본다. 완행 상행에서 갈라지는 두 선로는 그 바로 앞에서 시작한다.
+    let locals = [1., -1.].map(|dir| line_one_train("일반", dir));
+    let all = seoul_expresses().into_iter().map(|c| ("서울 급행", c)).chain(locals.into_iter().map(|c| ("완행", c)));
+    for (name, c) in all {
+        let ground = super::land_of(&c);
+        let inside = |d: f64| {
+            let p = c.frame(d);
+            (1700. ..2120.).contains(&p.z) && p.x.abs() < 1000. && !c.tunnel(d)
+        };
+        let at: Vec<f64> = (0..(c.length / BY) as usize).map(|i| i as f64 * BY + 0.05).filter(|d| inside(*d)).collect();
+        let (from, to) = (at[0], at[at.len() - 1]);
+        let mut models = vec![];
+        for i in (from / SECTION) as usize..=(to / SECTION) as usize {
+            models.push(track_section(&c, &kit, i as f64 * SECTION, (i + 1) as f64 * SECTION).model);
+        }
+        let cells: HashSet<_> = at.iter().flat_map(|d| {
+            let p = c.frame(*d);
+            [-30., 30.].map(|x| (((p.x + x) / 250.).floor() as i32, (p.z / 250.).floor() as i32))
+        }).collect();
+        for cell in cells {
+            let b = Batch::new(&ground.course, &kit, "");
+            ground.sidetracks(&b, cell);
+            models.push(b.finish());
+        }
+        let parts: Vec<Stretch> = models.iter().map(|m| Stretch::new(m, &c, from, to)).collect();
+        let rails = |d: f64| {
+            let mut all: Vec<(f64, usize)> = parts.iter().enumerate().flat_map(|(i, p)| p.rails(d).into_iter().map(move |r| (r, i))).filter(|(r, _)| r[0].abs() < 9. && r[1].abs() < 0.3).map(|(r, i)| (r[0], i)).collect();
+            all.sort_by(|a, b| a.0.total_cmp(&b.0));
+            all
+        };
+        let rows: Vec<Vec<(f64, usize)>> = at.iter().map(|d| rails(*d)).collect();
+        println!("== {name} {:+}, 길이 {:.1} m", c.dir, c.length);
+        for (d, row) in at.iter().zip(&rows).step_by(10) {
+            let text: Vec<String> = row.iter().map(|(x, i)| format!("{x:+.2}{}", if parts.len() - *i <= models.len() - ((to / SECTION) as usize - (from / SECTION) as usize + 1) { "b" } else { "" })).collect();
+            println!("{:+} z {:.1}: {}", c.dir, c.frame(*d).z, text.join(" "));
+        }
+        for (k, pair) in rows.windows(2).enumerate() {
+            for (one, two, d, what) in [(&pair[0], &pair[1], at[k], "끝남"), (&pair[1], &pair[0], at[k + 1], "시작함")] {
+                for (j, (x, _)) in one.iter().enumerate() {
+                    let next = if what == "끝남" { at[k + 1] } else { at[k] };
+                    // 두 레일이 만나는 자리는 한 줄로 이어 붙어 `rails`가 넓은 것으로 보고 뺀다.
+                    let met = || parts.iter().any(|p| p.across(next, |m| m == Mat::CHROME).iter().any(|[a, b]| a[0] - DRIFT < *x && b[0] + DRIFT > *x && a[1].abs() < 0.3));
+                    // 비스듬한 레일의 두 토막은 끝의 면이 어긋나, 이음에 꼭 맞은 단면에서는 비어 보인다. 12 cm 앞뒤에 있으면 이어진 것이다.
+                    let joined = || [-0.12, 0.12].iter().any(|e| rails(next + e).iter().any(|(y, _)| (x - y).abs() < DRIFT + 0.02));
+                    let goes_on = x.abs() > WIDE || two.iter().any(|(y, _)| (x - y).abs() < DRIFT) || met() || joined();
+                    let touches = one.iter().enumerate().any(|(i, (y, _))| i != j && (x - y).abs() < TOUCH);
+                    if !goes_on && !touches {
+                        let p = c.frame(d);
+                        found.push(format!("{name} {:+}(길이 {:.1} m): z {:.1}, 옆 {x:+.2} m에서 {what}", c.dir, c.length, p.z));
+                    }
+                }
+            }
+        }
+    }
+    println!("{}", found.join("\n"));
+    assert!(found.is_empty(), "{}곳", found.len());
+}
+
+/// 토막이 이어지는 자리에서 앞 토막의 레일과 뒤 토막의 레일이 옆이나 위로 어긋난 자리와, 맞은편에 레일이 없는 자리의 수.
+/// 두 토막의 레일을 이음까지 곧게 늘려 견준다. 레일의 면은 짓는 선로에 직각으로 끝나, 이음에서 바로 재면 비어 있다.
+fn joints(name: &str, c: &Arc<Course>, kit: &Arc<Surfaces>, want: impl Fn(f64) -> bool) -> (usize, usize, Vec<String>) {
+    /// 레일마다 허용하는 어긋남.
+    const APART: f64 = 0.02;
+    /// 같은 레일로 보는 거리. 두 레일의 머리가 겹치는 분기기의 끝은 `rails`가 뺀다.
+    const SAME: f64 = 0.3;
+    const WIDE: f64 = 9.;
+    let built = |i: usize| {
+        let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
+        Stretch::new(&track_section(c, kit, a, z).model, c, a, z)
+    };
+    // 이음 `d`에서 `way` 쪽 토막의 레일을 이음까지 늘린 자리.
+    let ends = |part: &Stretch, d: f64, way: f64| -> Vec<[f64; 2]> {
+        let far = part.rails(d + way * 0.8);
+        let near = part.rails(d + way * 0.3).into_iter().filter(|r| r[0].abs() < WIDE);
+        near.filter_map(|r| {
+            let gap = |q: &[f64; 2]| (q[0] - r[0]).hypot(q[1] - r[1]);
+            let q = far.iter().min_by(|a, b| gap(a).total_cmp(&gap(b))).filter(|q| gap(q) < 0.15)?;
+            Some([0, 1].map(|k| r[k] + (r[k] - q[k]) * 0.6))
+        })
+        .collect()
+    };
+    // 어긋난 레일의 둘레에서 두 토막이 저마다 어느 선로를 그리려 했는지.
+    let axes = |d: f64, x: f64| -> Vec<f64> { road_axes(c, d, true).into_iter().filter(|q| (q - x).abs() < 2.5).collect() };
+    let (mut seen, mut alone, mut found) = (0, 0, vec![]);
+    let mut before: Option<(usize, Stretch)> = None;
+    for i in 1..(c.length / SECTION).ceil() as usize {
+        let d = i as f64 * SECTION;
+        if !want(d) || c.length - d < 2. {
+            continue;
+        }
+        let one = before.take().filter(|(k, _)| *k == i - 1).map_or_else(|| built(i - 1), |(_, part)| part);
+        let two = built(i);
+        let (left, right) = (ends(&one, d, -1.), ends(&two, d, 1.));
+        for (from, to) in [(&left, &right), (&right, &left)] {
+            for r in from {
+                seen += 1;
+                let gap = |q: &[f64; 2]| (q[0] - r[0]).abs().max((q[1] - r[1]).abs());
+                let Some(q) = to.iter().min_by(|a, b| gap(a).total_cmp(&gap(b))).filter(|q| gap(q) < SAME) else {
+                    alone += 1;
+                    continue;
+                };
+                // 한 이음은 앞 토막에서 한 번만 적는다.
+                if gap(q) > APART && std::ptr::eq(from, &left) {
+                    if gap(q) > 0.1 {
+                        for e in [-40., -20., -10., -5., -2., -0.8, -0.3, 0.3, 0.8, 2., 5., 10., 20., 40.] {
+                            let part = if e < 0. { &one } else { &two };
+                            let near = |x: f64| part.rails(d + e).into_iter().map(|q| q[0]).filter(|q| (q - x).abs() < 1.2).collect::<Vec<_>>();
+                            println!("  이음에서 {e:+.1} m: 레일 {:.3?}, 표 {:.3?}", near(r[0]), axes(d + e, r[0]));
+                        }
+                    }
+                    let (st, p) = (c.nearest(d), c.frame(d));
+                    found.push(format!(
+                        "{name}: {} {:+.1} m [{:.1}, {:.1}] 옆 {:+.2} m의 레일이 옆으로 {:+.1} cm, 위로 {:+.1} cm, 표의 선로 앞 {:.2?} 뒤 {:.2?}",
+                        st.stop.name, (d - st.d) * c.dir, p.x, p.z, r[0], (q[0] - r[0]) * 100., (q[1] - r[1]) * 100.,
+                        axes(d - 0.5, r[0]), axes(d + 0.5, r[0])
+                    ));
+                }
+            }
+        }
+        before = Some((i, two));
+    }
+    println!("{name}: 레일의 끝 {seen}개를 봄, 맞은편에 레일이 없는 끝 {alone}개, 어긋난 이음 {}개", found.len());
+    (seen, alone, found)
+}
+
+#[test]
+fn rails_meet_where_the_sections_join_before_the_seoul_express() {
+    let kit = Surfaces::open();
+    let (mut seen, mut found) = (0, vec![]);
+    for c in seoul_expresses() {
+        // 땅과 이웃 선로의 자료를 읽어 둔다.
+        let _ground = super::land_of(&c);
+        let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+        let (a, z) = (at("133"), at("P142"));
+        let (n, _, list) = joints(&format!("서울 급행 {}", c.dir), &c, &kit, |d| (a.min(z)..a.max(z)).contains(&d));
+        seen += n;
+        found.extend(list);
+    }
+    assert!(seen > 0, "본 레일이 없습니다");
+    assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
+}
+
+#[test]
+#[ignore = "모든 노선의 토막을 짓는다"]
+fn rails_meet_where_the_sections_join() {
+    let every: Vec<String> = FILES.net.iter().map(|l| l.code.to_string()).collect();
+    let usual: Vec<&str> = every.iter().map(String::as_str).collect();
+    let (mut seen, mut found) = (0, vec![]);
+    for key in lines(&usual) {
+        let kit = Surfaces::open();
+        for dir in [1., -1.] {
+            let (c, _ground) = land(&key, dir);
+            let (n, _, list) = joints(&format!("{key} {dir}"), &c, &kit, |_| true);
+            seen += n;
+            found.extend(list);
+        }
+    }
+    assert!(seen > 0, "본 레일이 없습니다");
+    assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
+}
+
+/// 서울 급행이 달리는 길의 한가운데에 레일 두 줄이 정말로 그려져 있는가. 어느 선형이 선로를 짓는지는 묻지 않고, 그려진
+/// 삼각형과 열차의 자리만 견준다. 남영 북쪽의 건넘선에서는 5 m마다 두 자리를 적는다.
+#[test]
+fn the_seoul_express_runs_between_the_rails_that_are_drawn() {
+    /// 다른 시험과 같은 한도.
+    const APART: f64 = 0.05;
+    let kit = Surfaces::open();
+    let mut found = vec![];
+    for c in seoul_expresses() {
+        let _ground = super::land_of(&c);
+        let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+        let (seoul, namyeong, end) = (at("133") + c.dir * 5., at("134"), at("P142"));
+        let half = (c.line.train.gauge + 0.067) / 2.;
+        let mut parts: Option<(usize, Stretch)> = None;
+        let (mut seen, mut most) = (0, (0., 0.));
+        for k in (seoul.min(end) / 5.).ceil() as usize..(seoul.max(end) / 5.) as usize {
+            // 토막의 끝을 비켜 잰다.
+            let d = k as f64 * 5. + 1.;
+            let i = (d / SECTION) as usize;
+            if parts.as_ref().is_none_or(|(n, _)| *n != i) {
+                let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
+                parts = Some((i, Stretch::new(&track_section(&c, &kit, a, z).model, &c, a, z)));
+            }
+            let rails = parts.as_ref().unwrap().1.rails(d);
+            let near = |x: f64| rails.iter().filter(|r| r[1].abs() < 0.3).map(|r| r[0]).min_by(|p, q| (p - x).abs().total_cmp(&(q - x).abs()));
+            // 분기기에서 두 레일이 만난 자리는 한 줄로 이어져 `rails`가 뺀다. 레일의 윗면이 바퀴 자리를 덮으면 레일이 있는 것이다.
+            let faces = parts.as_ref().unwrap().1.across(d, |m| m == Mat::CHROME);
+            let under = |x: f64| faces.iter().any(|[a, b]| a[0] <= x && b[0] >= x && a[1].abs() < 0.3);
+            let wheel = |x: f64| near(x).filter(|r| (r - x).abs() < 0.2).or_else(|| under(x).then_some(x));
+            let pair = wheel(-half).zip(wheel(half));
+            let (p, back) = (c.frame(d), (d - namyeong) * c.dir);
+            // 상행은 거리가 커지는 쪽이 서울역이다.
+            let away = if (seoul - namyeong) > 0. { d - namyeong } else { namyeong - d };
+            seen += 1;
+            let off = pair.map_or(f64::INFINITY, |(l, r)| ((l + half).abs()).max((r - half).abs()));
+            if off > most.0 {
+                most = (off, d);
+            }
+            if (890. ..=1000.).contains(&away) {
+                let middle = pair.map(|(l, r)| {
+                    let q = c.place(d, (l + r) / 2. * c.layout_sign(d), 0.);
+                    [q.x, q.z]
+                });
+                println!("{:+} 남영에서 서울역 쪽으로 {away:.0} m: 열차 [{:.3}, {:.3}], 레일의 가운데 {middle:.3?}, 레일 두 줄 {pair:.3?}", c.dir, p.x, p.z);
+            }
+            if off > APART {
+                let st = c.nearest(d);
+                found.push(format!("서울 급행 {:+}: {} {:+.0} m(남영 {back:+.0} m) [{:.1}, {:.1}] 레일 {pair:.3?}", c.dir, st.stop.name, (d - st.d) * c.dir, p.x, p.z));
+            }
+        }
+        println!("서울 급행 {:+}: {seen}곳을 봄, 가장 큰 어긋남 {:.3} m (남영 {:+.0} m)", c.dir, most.0, (most.1 - namyeong) * c.dir);
+        assert!(seen > 0, "본 자리가 없습니다");
+    }
+    assert!(found.is_empty(), "{}곳\n{}", found.len(), found.join("\n"));
+}
+
+/// 영등포 남쪽에서 완행의 장면이 급행 선로 20 m를 빠뜨렸다. 급행의 두 선로와 대피선의 표를 나란히 적고, 급행 선로와 측선 둘의 자리마다
+/// 레일이 그려졌는지 본다. 본선은 열차에서 44 m까지 떨어진다. 분기기에서 텅레일과 붙은 레일도 레일로 센다.
+#[test]
+fn the_express_roads_go_on_south_of_yeongdeungpo() {
+    let kit = Surfaces::open();
+    let mut found = vec![];
+    for key in ["K1", "K1S", "K1D"] {
+        for dir in [1., -1.] {
+            let (c, _ground) = land(key, dir);
+            let Some(st) = c.stations.iter().find(|s| s.stop.code == "139") else { continue };
+            for t in 0..40 {
+                let d = st.d + (480. + f64::from(t) * 10.) * c.dir + 0.3;
+                let i = (d / SECTION).floor();
+                let (a, z) = (i * SECTION, (i + 1.) * SECTION);
+                let part = Stretch::within(&track_section(&c, &kit, a, z).model, &[], &c, a, z, 60.);
+                let (rails, heads) = (part.rails(d), part.across(d, |m| m == Mat::CHROME));
+                let Some(roads) = open_roads(&c, d) else { continue };
+                // 4번과 5번은 급행 하행과 본선 상행으로 이어지는 구내의 측선이다. 그 표가 끝난 뒤에는 없다.
+                let links = yard_links(&c, d);
+                if t < 10 && links.iter().any(Option::is_none) {
+                    found.push((key, dir, t));
+                }
+                let all = roads.into_iter().map(|[x, _]| Some(x)).chain(links).enumerate();
+                for (k, x) in all.filter_map(|(k, x)| Some((k, x?))) {
+                    let near = [-0.751, 0.751].into_iter().filter(|q| heads.iter().any(|[l, r]| l[0] < x + q + 0.05 && r[0] > x + q - 0.05)).count();
+                    if near < 2 {
+                        let table = format!("급행 {:.3}, 대피선 {:.3}/{:.3}, 간격 {:.3}", x, siding_at(&c, d), far_siding_at(&c, d), gap_at(&c, d));
+                        let around: Vec<String> = rails.iter().filter(|r| (r[0] - x).abs() < 4.).map(|r| format!("{:+.3}/{:+.2}", r[0] - x, r[1])).collect();
+                        let p = c.place(d, x * c.layout_sign(d), 0.);
+                        println!("{key} {dir:+}: 영등포에서 달리는 쪽으로 {:+.0} m [{:.1}, {:.1}], {k}번 선로에 레일 {near}줄, 둘레의 레일(옆/높이) {around:?} ({table}, 토막 {:.1}..{:.1})", (d - st.d) * c.dir, p.x, p.z, (a - st.d) * c.dir, (z - st.d) * c.dir);
+                        found.push((key, dir, t));
+                    }
+                }
+            }
+        }
+    }
+    assert!(found.is_empty(), "{found:?}");
+}

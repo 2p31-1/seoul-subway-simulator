@@ -14,7 +14,6 @@ struct File {
 #[derive(Deserialize)]
 pub struct Words {
     pub title: String,
-    pub note: String,
     what: String,
     how: String,
     about: String,
@@ -26,6 +25,7 @@ pub struct Words {
 #[derive(Deserialize)]
 struct Native {
     public: String,
+    note: String,
     time: String,
     place: String,
     improve: Improve,
@@ -56,10 +56,10 @@ impl Kind {
             Self::Improvement => &FILE.native.improve.title,
         }
     }
-    /// Who will read it and what is filled in.
+    /// Who will read it and what goes to GitHub with the address, all of it.
     pub fn note(self) -> &'static str {
         match self {
-            Self::Problem => &FILE.ko.note,
+            Self::Problem => &FILE.native.note,
             Self::Improvement => &FILE.native.improve.note,
         }
     }
@@ -218,7 +218,7 @@ mod tests {
     #[test]
     fn both_kinds_fill_their_form_and_an_empty_issue() {
         let place = "3호선 & #1 · 오금행 · 옥수 → 압구정 · 걷기 · 08:14";
-        let rows = "- 노선: 3호선 & #1\n- 방향: 오금행\n- 역: 옥수 → 압구정\n- 시점: 걷기\n- 화면 속 시각: 08:14\n";
+        let rows = "- 노선: 3호선 & #1\n- 방향: 오금행\n- 역: 옥수 → 압구정\n- 시점: 걷기\n- 게임 내 시각: 08:14\n";
         let all = read(&facts().address(Kind::Problem));
         assert_eq!((&*all["template"], &*all["title"]), ("bug.yml", "문제 신고: 3호선 & #1 오금행"));
         assert_eq!([&*all["place"], &all["app"], &all["device"], &all["sound"]], [place, "0.1.0 (48)", "iPhone17,1 · iOS 26.1", &facts().sound]);
@@ -230,9 +230,20 @@ mod tests {
         assert_eq!([&*all["place"], &all["app"]], [place, "0.1.0 (48)"]);
         // Nothing of the device is needed for this.
         assert!(all.len() == 5 && !all.values().any(|v| v.contains("iPhone") || v.contains("iOS")));
-        for part in ["사진이나 영상", "촬영일과 시각", "촬영 장소와 바라본 방향", "- [ ] ", &format!("### 보던 자리\n- 앱: 0.1.0 (48)\n{rows}")] {
+        for part in ["사진이나 영상", "촬영일과 시각", "촬영 장소와 방향", "- [ ] ", &format!("### 앱과 위치\n- 앱: 0.1.0 (48)\n{rows}")] {
             assert!(all["body"].contains(part), "{part}: {}", all["body"]);
         }
+    }
+    /// The note names whatever the address carries.
+    #[test]
+    fn the_notes_tell_all_that_is_sent() {
+        let here = ["앱 버전", "노선", "방향", "역", "시점", "게임 내 시각"];
+        for kind in Kind::ALL {
+            assert!(here.iter().all(|word| kind.note().contains(word)), "{}", kind.note());
+        }
+        let device = ["기기 모델", "운영체제", "소리 상태"];
+        assert!(device.iter().all(|word| Kind::Problem.note().contains(word)));
+        assert!(!device.iter().any(|word| Kind::Improvement.note().contains(word)));
     }
     /// GitHub leaves out what has no field of that name.
     #[test]

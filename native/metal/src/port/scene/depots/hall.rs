@@ -472,9 +472,11 @@ mod tests {
     use super::super::SETS;
     use super::*;
 
-    /// A train may stand inside or in a doorway, never in a wall.
+    /// A train may stand inside or in a doorway, never in a wall. None of the rows stands
+    /// inside today, so what is counted are the places close to a hall.
     #[test]
     fn trains_pass_through_the_doorways() {
+        let mut near = 0_usize;
         for (n, hall) in HALLS.iter().enumerate() {
             let [c, s] = hall.direction();
             let local = |[x, z]: [f64; 2]| {
@@ -487,6 +489,7 @@ mod tests {
                         let t = t as f64 / 40.;
                         let (along, across) = local([p[0][0] + (p[1][0] - p[0][0]) * t, p[0][1] + (p[1][1] - p[0][1]) * t]);
                         let within = |[a, b]: [f64; 2], v: f64, room: f64| v > a - room && v < b + room;
+                        near += usize::from(within(hall.along, along, 20.) && within(hall.across, across, 20.));
                         if !within(hall.along, along, 0.) || !within(hall.across, across, 1.9) {
                             continue;
                         }
@@ -504,6 +507,7 @@ mod tests {
                 }
             }
         }
+        assert!(near > 0, "no train stands near a hall");
     }
     #[test]
     fn doorways_do_not_overlap() {

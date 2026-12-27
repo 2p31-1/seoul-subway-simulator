@@ -26,33 +26,38 @@ pub(super) enum By {
     Seat(f64),
     /// The wall down the middle of an island (`core` and `divider` of the forms).
     Wall(f64),
+    /// In the row of the columns and right past one, with its back to the doors.
+    /// It looks to the middle of the island.
+    Beside(f64),
 }
 
 /// Each island that has columns gets the whole row once.
-fn things(line: &str, stop: &str) -> &'static [(Thing, By)] {
+pub(super) fn things(line: &str, stop: &str) -> &'static [(Thing, By)] {
     use By::*;
     use Thing::*;
     match (line, stop) {
         // A blue plate on a column (46807). The telephone below it is an estimate.
         ("K6", "610") => &[(Phone(BLUE, YELLOW), Post(ANY))],
-        // The plate (41943), a basket beside a column (29992, 41943).
-        ("K7", "714") => &[(Phone(RED, YELLOW), Post(ANY)), (BASKET, Post(ANY))],
-        // On both sides of a column with the name sheets (2465, 33716).
-        ("K5" | "K5M", "532") => &[(Tower, Post(ANY)), (Tower, Post(NEXT))],
-        // A cooler (41434), the plate and a basket (29986).
-        ("K7", "715") => &[(Tower, Post(ANY)), (Phone(RED, YELLOW), Post(ANY)), (BASKET, Post(ANY))],
-        // A cooler (41380, 41383, 41387), the dark cabinet (41383), a bottle (41387).
-        ("K5" | "K5M", "534") => &[(Tower, Post(ANY)), (CABINET, Post(ANY)), (Bottle, Post(ANY))],
+        // The plate (41943), a basket beside a column (29992, 41943), the row (38548).
+        ("K7", "714") => &[(Phone(RED, YELLOW), Post(ANY)), (BASKET, Post(ANY)), (Row(under_row::RED_COFFEE_LAST), Post(ANY))],
+        // On both sides of a column with the name sheets (2465, 33716). The row (859, 38792).
+        ("K5" | "K5M", "532") => &[(Tower, Post(ANY)), (Tower, Post(NEXT)), (Row(under_row::COFFEE_LAST), Post(ANY))],
+        // A cooler (41434), the plate and a basket (29986). The row shows its end to
+        // somebody who looks along the platform (29986, 38535).
+        ("K7", "715") => &[(Tower, Post(ANY)), (Phone(RED, YELLOW), Post(ANY)), (BASKET, Post(ANY)), (Row(under_row::RED_GREEN_CREAM), Beside(ANY))],
+        // A cooler (41380, 41383, 41387), the dark cabinet (41383), a bottle (41387),
+        // the machine and a cupboard (31273).
+        ("K5" | "K5M", "534") => &[(Tower, Post(ANY)), (CABINET, Post(ANY)), (Bottle, Post(ANY)), (Row(under_row::CREAM_GREEN), Post(ANY))],
         // The case before a column (5701, 41957), a basket beside one (41956).
         ("K7", "753") => &[(Case(BLUE), Post(ANY)), (BASKET, Post(ANY))],
-        // The plate (2435), a basket (33398).
-        ("K7", "729") => &[(Phone(RED, YELLOW), Post(ANY)), (BASKET, Post(ANY))],
-        // A cooler (5642, 5644), the plate (5644, 5645).
-        ("K7", "742") => &[(Tower, Post(ANY)), (Phone(RED, YELLOW), Post(ANY))],
-        // A cooler (30321, 33890), the plate and a yellow telephone (18786).
-        ("K6", "630") => &[(Tower, Post(ANY)), (Phone(RED, YELLOW), Post(ANY))],
-        // A cooler (29278), a bottle on the floor (31038).
-        ("K6", "647") => &[(Tower, Post(ANY)), (Bottle, Post(ANY))],
+        // The plate (2435), a basket (33398), the machine and its cupboard (37199).
+        ("K7", "729") => &[(Phone(RED, YELLOW), Post(ANY)), (BASKET, Post(ANY)), (Row(under_row::DRINKS_CUPBOARD), Post(ANY))],
+        // A cooler (5642, 5644), the plate (5644, 5645), a coffee machine (3719, 5645).
+        ("K7", "742") => &[(Tower, Post(ANY)), (Phone(RED, YELLOW), Post(ANY)), (under_row::YELLOW_COFFEE, Post(ANY))],
+        // A cooler (30321, 33890), the plate and a yellow telephone (18786), the row (39567).
+        ("K6", "630") => &[(Tower, Post(ANY)), (Phone(RED, YELLOW), Post(ANY)), (Row(under_row::DARK_COFFEE_FIRST), Post(ANY))],
+        // A cooler (29278), a bottle on the floor (31038), the machine and its cupboard (36182).
+        ("K6", "647") => &[(Tower, Post(ANY)), (Bottle, Post(ANY)), (Row(under_row::DRINKS_CUPBOARD), Post(ANY))],
         // A bottle on the floor (19151, 24791).
         ("K5" | "K5M", "533") => &[(Bottle, Post(ANY))],
         // A cooler (858), the plate (4197), a bottle (20139).
@@ -62,8 +67,8 @@ fn things(line: &str, stop: &str) -> &'static [(Thing, By)] {
         ("K5" | "K5M", "517") => &[(Tower, Seat(ANY)), (Phone(RED, YELLOW), Post(ANY)), (Bottle, Post(ANY))],
         // The dark cabinet and a bottle at the wall (29715).
         ("K5" | "K5M", "538") => &[(CABINET, Wall(ANY)), (Bottle, Wall(NEXT))],
-        // A cooler (33491, 53774).
-        ("K5" | "K5M", "531") => &[(Tower, Post(ANY))],
+        // A cooler (33491, 53774), the two machines (37683).
+        ("K5" | "K5M", "531") => &[(Tower, Post(ANY)), (Row(under_row::DRINKS_COFFEE), Post(ANY))],
         // A cooler (5953, 20143), a bottle on the floor (26506).
         ("K5" | "K5M", "536") => &[(Tower, Post(ANY)), (Bottle, Post(ANY))],
         // A cooler (32841, 34031).
@@ -73,8 +78,8 @@ fn things(line: &str, stop: &str) -> &'static [(Thing, By)] {
         ("K6", "628") => &[(Tower, Post(ANY)), (Bottle, Post(ANY))],
         // The plate (41635).
         ("K6", "635") => &[(Phone(RED, YELLOW), Post(ANY))],
-        // A cooler (2479, 41223, 41225).
-        ("K5" | "K5M", "537") => &[(Tower, Post(ANY))],
+        // A cooler (2479, 41223, 41225), the machine and its cupboard (41224).
+        ("K5" | "K5M", "537") => &[(Tower, Post(ANY)), (Row(under_row::DRINKS_CUPBOARD), Post(ANY))],
         // A cooler (7569, 26811, 26812).
         ("K6", "623") => &[(Tower, Post(ANY))],
         // The plate (20161, 24657) and a bottle (20161). The telephone below the
@@ -88,33 +93,64 @@ fn things(line: &str, stop: &str) -> &'static [(Thing, By)] {
         // The steel post beside a column (2462; 20876). The coolers of Seoul Station
         // are not in this table.
         ("K1" | "K1S" | "K1D", "124" | "133") => &[(STEEL_POST, Post(ANY))],
-        // A cooler beside a column (755; 29700, 28962; 35247; 37035).
-        ("K2", "201" | "243") | ("K3", "327") | ("K4", "424") => &[(Tower, Post(ANY))],
+        // A cooler beside a column (755; 29700, 28962).
+        ("K2", "201" | "243") => &[(Tower, Post(ANY))],
+        // A cooler (35247), the snacks (26231).
+        ("K3", "327") => &[(Tower, Post(ANY)), (under_row::SNACKS, Post(ANY))],
+        // A cooler (37035), the snacks (37033, 29567), the machine and its cupboard (37034).
+        ("K4", "424") => &[(Tower, Post(ANY)), (under_row::SNACKS, Post(ANY)), (Row(under_row::DRINKS_CUPBOARD), Post(ANY))],
         // A cooler with a basket near it (33728), the plate (32186).
         ("K2", "219") => &[(Tower, Post(ANY)), (Phone(RED, YELLOW), Post(ANY)), (GREEN_BASKET, Post(ANY))],
-        // The plate on a column (4571; 28564).
-        ("K2", "228") | ("K3", "330") => &[(Phone(RED, YELLOW), Post(ANY))],
+        // The plate on a column (4571).
+        ("K2", "228") => &[(Phone(RED, YELLOW), Post(ANY))],
+        // The plate on a column (28564), the row (37658).
+        ("K3", "330") => &[(Phone(RED, YELLOW), Post(ANY)), (Row(under_row::TAN_COFFEE_FIRST), Post(ANY))],
         // A basket beside a column (38438; 29960).
         ("K2", "229" | "230") => &[(GREEN_BASKET, Post(ANY))],
         // The red pillar (46953), a basket (33267).
         ("K2", "239") => &[(Pillar, Post(ANY)), (GREEN_BASKET, Post(ANY))],
         // Lamps beside a name board (33613), the pillar at the same wall (20106).
         ("K2", "241") => &[(Lamps, Wall(ANY)), (Pillar, Wall(NEXT))],
-        // On both sides of a column with the name sheet (33864).
-        ("K3", "309") => &[(Tower, Post(ANY)), (Tower, Post(NEXT))],
-        // The plate and a basket (39464).
-        ("K3", "323") => &[(Phone(RED, YELLOW), Post(ANY)), (ORANGE_BASKET, Post(ANY))],
-        // The pillar and a cooler (41371).
-        ("K3", "329") => &[(Pillar, Post(ANY)), (Tower, Post(ANY))],
+        // On both sides of a column with the name sheet (33864). The machine and a cream
+        // cupboard (39427).
+        ("K3", "309") => &[(Tower, Post(ANY)), (Tower, Post(NEXT)), (Row(under_row::CREAM_CUPBOARD), Post(ANY))],
+        // Two machines of one kind (36370).
+        ("K3", "313") => &[(Row(under_row::GREY_DRINKS), Post(ANY))],
+        // The snacks (36967; 24330; 39555; 39513).
+        ("K3", "320" | "321" | "334" | "345") => &[(under_row::SNACKS, Post(ANY))],
+        // The plate, a basket and the machine with its cupboard (39464).
+        ("K3", "323") => &[(Phone(RED, YELLOW), Post(ANY)), (ORANGE_BASKET, Post(ANY)), (Row(under_row::DRINKS_CUPBOARD), Post(ANY))],
+        // The row (36986).
+        ("K3", "324") => &[(Row(under_row::COFFEE_LAST), Post(ANY))],
+        // Two machines apart from each other (39480).
+        ("K3", "326") => &[(under_row::GREEN_DRINKS, Post(ANY)), (under_row::TAN_COFFEE, Post(ANY))],
+        // The pillar and a cooler (41371), the row (36680), a coffee machine (41373).
+        ("K3", "329") => &[(Pillar, Post(ANY)), (Tower, Post(ANY)), (Row(under_row::TAN_COFFEE_LAST), Post(ANY)), (under_row::RED_COFFEE, Post(ANY))],
         // A cooler and the plate at one column (29684).
         ("K3", "332") => &[(Tower, Post(ANY)), (Phone(RED, YELLOW), Post(NEXT))],
-        // A basket beside a column (28519; 39657; 40172).
-        ("K3", "340") => &[(ORANGE_BASKET, Post(ANY))],
-        ("K4", "417" | "421") => &[(BLUE_BASKET, Post(ANY))],
-        // A cooler and the steel post on both sides of a column (33704).
-        ("K4", "419") => &[(Tower, Post(ANY)), (STEEL_POST, Post(NEXT))],
-        // Coolers in both rows (41884, 41885), a basket (41885).
-        ("K4", "433") => &[(Tower, Post(ANY)), (Tower, Post(ANY)), (BLUE_BASKET, Post(ANY))],
+        // A basket beside a column (28519), the snacks (38329), the machine and a dark
+        // cupboard (38330).
+        ("K3", "340") => &[(ORANGE_BASKET, Post(ANY)), (under_row::SNACKS, Post(ANY)), (Row(under_row::GREEN_DARK), Post(ANY))],
+        // A basket and the machine with its cupboard (39657), the snacks (39656).
+        ("K4", "417") => &[(BLUE_BASKET, Post(ANY)), (under_row::SNACKS, Post(ANY)), (Row(under_row::DRINKS_CUPBOARD), Post(ANY))],
+        // A basket and a machine (40172).
+        ("K4", "421") => &[(BLUE_BASKET, Post(ANY)), (under_row::WHITE_DRINKS, Post(ANY))],
+        // A cooler and the steel post on both sides of a column (33704). The machine and
+        // its cupboard (38721).
+        ("K4", "419") => &[(Tower, Post(ANY)), (STEEL_POST, Post(NEXT)), (Row(under_row::DRINKS_CUPBOARD), Post(ANY))],
+        // The row (40207).
+        ("K4", "422") => &[(Row(under_row::DARK_CUPBOARD), Post(ANY))],
+        // The machine and its cupboard (40197).
+        ("K4", "425") => &[(Row(under_row::DRINKS_CUPBOARD), Post(ANY))],
+        // Coolers in both rows (41884, 41885), a basket (41885), the row (31226), the
+        // snacks (29395, 41885).
+        ("K4", "433") => &[
+            (Tower, Post(ANY)),
+            (Tower, Post(ANY)),
+            (BLUE_BASKET, Post(ANY)),
+            (Row(under_row::COFFEE_LAST), Post(ANY)),
+            (under_row::SNACKS, Post(ANY)),
+        ],
         // A drinks machine beside a column (29580).
         ("Ka", "I116") => &[(Drinks(0xe9ebec), Post(ANY))],
         // A cooler beside a column (39280, 39281). The wire bin there has no model.
@@ -219,14 +255,28 @@ impl Room<'_> {
         let [left, right] = self.span;
         let ends = |[d, x, r]: [f64; 3]| [-1., 1.].map(|way| Site { d: d + way * (r + gap), x, way, at: Some([d, x, r]) });
         let on = |x: f64| x > left && x < right;
+        let middle = (left + right) / 2.;
+        // What is wider than a column moves to the middle until the way along the edge
+        // is left.
+        let wide = matches!(thing, Thing::Row(_) | Thing::Drinks(_));
+        let least = PASS + thing.half() + 0.01;
+        let inward = |site: Site| {
+            if wide && right - left > 2. * least { Site { x: js::max(left + least, js::min(right - least, site.x)), ..site } } else { site }
+        };
         let mut list: Vec<Site> = match by {
-            By::Post(_) => self.isles.posts.iter().copied().filter(|p| on(p[1])).flat_map(ends).collect(),
+            By::Post(_) => self.isles.posts.iter().copied().filter(|p| on(p[1])).flat_map(ends).map(inward).collect(),
             By::Seat(_) => self.isles.seats.iter().filter(|p| on(p[1])).map(|&[d, x]| [d, x, self.bench(d, x)]).flat_map(ends).collect(),
             By::Wall(_) => {
                 let far = js::floor(self.st.half);
-                let middle = (left + right) / 2.;
                 let faces = move |half: f64, o: f64| [-1., 1.].map(|way| Site { d: self.st.d + o, x: middle + way * half, way, at: None });
                 self.isles.core.map_or(vec![], |half| js::range(-far, far + 1.).flat_map(|o| faces(half, o)).collect())
+            }
+            By::Beside(_) => {
+                let past = |&[d, x, r]: &[f64; 3]| {
+                    let way = js::sign(middle - x);
+                    [-1., 1.].map(|to| Site { d: d + to * (r + 0.05 + thing.half()), x: x - way * thing.out(), way, at: None })
+                };
+                self.isles.posts.iter().filter(|p| on(p[1]) && js::abs(p[1] - middle) > 0.5).flat_map(past).collect()
             }
         };
         list.retain(|site| self.free(site, thing));
@@ -321,7 +371,7 @@ fn settle(room: &Room, line: &str, stop: &str, list: &[(Thing, By)]) -> Vec<(Thi
             };
             room.sites(by, thing).into_iter().filter(|site| !taken(site) && (!two || room.free(&room.mirror(site), thing))).collect()
         };
-        let (By::Post(near) | By::Seat(near) | By::Wall(near)) = by;
+        let (By::Post(near) | By::Seat(near) | By::Wall(near) | By::Beside(near)) = by;
         let mut open = all(by, thing);
         let u = |site: &Site| room.ground(site)[0];
         let last = out.last().map(|(_, site)| *site);
@@ -353,6 +403,8 @@ fn settle(room: &Room, line: &str, stop: &str, list: &[(Thing, By)]) -> Vec<(Thi
 pub(crate) fn fit(b: &Batch, st: &Platform, isles: &Isles) {
     let (line, stop) = (&*b.course.line.code, st.stop.code.as_str());
     let list = things(line, stop);
+    #[cfg(test)]
+    island_rule::keep(st, isles);
     if bare() || WEB_LOOK || list.is_empty() {
         return;
     }
@@ -415,26 +467,26 @@ fn along(b: &Batch, site: &Site, model: impl FnOnce(&Batch)) {
 #[cfg(test)]
 pub(super) const ROWS: &[(&str, &str, &[&str])] = &[
     ("K6", "610", &["under phone"]),
-    ("K7", "714", &["under phone", "under basket"]),
-    ("K5", "532", &["under tower", "under tower"]),
-    ("K5M", "532", &["under tower", "under tower"]),
-    ("K7", "715", &["under tower", "under phone", "under basket"]),
-    ("K5", "534", &["under tower", "under cabinet", "under bottle"]),
+    ("K7", "714", &["under phone", "under basket", "under row"]),
+    ("K5", "532", &["under tower", "under tower", "under row"]),
+    ("K5M", "532", &["under tower", "under tower", "under row"]),
+    ("K7", "715", &["under tower", "under phone", "under basket", "under row"]),
+    ("K5", "534", &["under tower", "under cabinet", "under bottle", "under pair"]),
     ("K7", "753", &["under case", "under basket"]),
-    ("K7", "729", &["under phone", "under basket"]),
-    ("K7", "742", &["under tower", "under phone"]),
-    ("K6", "630", &["under tower", "under phone"]),
-    ("K6", "647", &["under tower", "under bottle"]),
+    ("K7", "729", &["under phone", "under basket", "under pair"]),
+    ("K7", "742", &["under tower", "under phone", "under drinks"]),
+    ("K6", "630", &["under tower", "under phone", "under row"]),
+    ("K6", "647", &["under tower", "under bottle", "under pair"]),
     ("K5", "533", &["under bottle"]),
     ("K5", "528", &["under tower", "under phone", "under bottle"]),
     ("K5", "517", &["under tower", "under phone", "under bottle"]),
     ("K5", "538", &["under cabinet", "under bottle"]),
-    ("K5", "531", &["under tower"]),
+    ("K5", "531", &["under tower", "under pair"]),
     ("K5", "536", &["under tower", "under bottle"]),
     ("K6", "627", &["under tower"]),
     ("K6", "628", &["under tower", "under bottle"]),
     ("K6", "635", &["under phone"]),
-    ("K5", "537", &["under tower"]),
+    ("K5", "537", &["under tower", "under pair"]),
     ("K6", "623", &["under tower"]),
     ("K7", "711", &["under phone", "under bottle"]),
     ("K7", "713", &["under tower", "under bottle", "under basket"]),
@@ -453,25 +505,34 @@ pub(super) const ROWS: &[(&str, &str, &[&str])] = &[
     ("K2", "239", &["under pillar", "under basket"]),
     ("K2", "241", &["under lamps", "under pillar"]),
     ("K2", "243", &["under tower"]),
-    ("K3", "309", &["under tower", "under tower"]),
-    ("K3", "323", &["under phone", "under basket"]),
-    ("K3", "327", &["under tower"]),
-    ("K3", "329", &["under pillar", "under tower"]),
-    ("K3", "330", &["under phone"]),
+    ("K3", "309", &["under tower", "under tower", "under pair"]),
+    ("K3", "323", &["under phone", "under basket", "under pair"]),
+    ("K3", "327", &["under tower", "under drinks"]),
+    ("K3", "329", &["under pillar", "under tower", "under row", "under drinks"]),
+    ("K3", "330", &["under phone", "under row"]),
     ("K3", "332", &["under tower", "under phone"]),
-    ("K3", "340", &["under basket"]),
-    ("K4", "417", &["under basket"]),
-    ("K4", "419", &["under tower", "under post"]),
-    ("K4", "421", &["under basket"]),
-    ("K4", "424", &["under tower"]),
-    ("K4", "433", &["under tower", "under tower", "under basket"]),
+    ("K3", "340", &["under basket", "under drinks", "under pair"]),
+    ("K4", "417", &["under basket", "under drinks", "under pair"]),
+    ("K4", "419", &["under tower", "under post", "under pair"]),
+    ("K4", "421", &["under basket", "under drinks"]),
+    ("K4", "424", &["under tower", "under drinks", "under pair"]),
+    ("K4", "433", &["under tower", "under tower", "under basket", "under row", "under drinks"]),
+    ("K3", "313", &["under pair"]),
+    ("K3", "320", &["under drinks"]),
+    ("K3", "321", &["under drinks"]),
+    ("K3", "324", &["under row"]),
+    ("K3", "326", &["under drinks", "under drinks"]),
+    ("K3", "334", &["under drinks"]),
+    ("K3", "345", &["under drinks"]),
+    ("K4", "422", &["under row"]),
+    ("K4", "425", &["under pair"]),
     ("Ka", "I116", &["under drinks"]),
     ("K9", "914", &["under tower"]),
     ("K9", "920", &["under cart"]),
     ("K9", "934", &["under tower", "under cart"]),
 ];
-/// Whether the things of an island stand at a wall down its middle.
+/// Whether a thing of an island looks across the platform.
 #[cfg(test)]
-pub(super) fn walled(line: &str, stop: &str) -> bool {
-    things(line, stop).iter().any(|(_, by)| matches!(by, By::Wall(_)))
+pub(super) fn sideways(line: &str, stop: &str, name: &str) -> bool {
+    things(line, stop).iter().any(|(thing, by)| thing.name() == name && matches!(by, By::Wall(_) | By::Beside(_)))
 }

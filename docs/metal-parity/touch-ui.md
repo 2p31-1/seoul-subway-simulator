@@ -27,8 +27,8 @@
 운행이 아직 JavaScript에서 계산되는 동안 `src/ui/touch_link.rs`와 `touch_link.js`가 운행 값을 JSON으로 읽고 명령을 웹 게임의 함수로 전달한다. 웹의 조작계는 숨기고, 네이티브 조작계를 대화상자와 알림 아래에 합성한다. 운행 이식이 끝나면 두 파일을 지운다. `touch/`는 이 파일들을 참조하지 않는다.
 
 ```sh
-seoul-metal --live --play 동작.txt --size 393x852 --insets 59,0,34,0 --mute   # 휴대폰
-seoul-metal --live --play 동작.txt --size 800x520 --mute                      # 작은 창
+seoul-metal --native --play 동작.txt --size 393x852 --insets 59,0,34,0 --mute   # 휴대폰
+seoul-metal --native --play 동작.txt --size 800x520 --mute                      # 작은 창
 ```
 
 동작 파일에서 `point down|move|up x y`로 조작계를 누른다.

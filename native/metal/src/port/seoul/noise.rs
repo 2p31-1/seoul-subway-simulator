@@ -330,6 +330,18 @@ fn build() -> Vec<(&'static str, Section)> {
         ("ribCast", section(&[(1.45, 0xaca799, Slats)], 0xc9cdcb, 2., 0., 0.28)),
         // Opposite that wall the net is green all over, posts included.
         ("greenFence", section(&[(0.3, 0x98958c, Slab), (1.7, 0x4f8f68, Mesh)], 0x4f8f68, 2., 0., 0.28)),
+        // Dobong (21184, 21303): folded boards from dark green to lime under a clear strip. The
+        // heights of these three are estimates.
+        ("limeSlats", section(&[(0.8, 0x1f7a34, Slats), (1.6, 0x43ad35, Slats), (2.4, 0x7ccb45, Slats), (3.2, 0xb6c6c4, Glass)], 0x9aa09e, 2.5, 0., 0.28)),
+        // North of Anyang (26864).
+        ("greyRibs", section(&[(3.6, 0x9da09b, Vertical)], 0x8b8f8c, 2.5, 0., 0.28)),
+        // North of Sema (52853): green and beige boards with a row of panes.
+        ("paneBoards", section(&[(1.3, 0x2f8058, Slats), (2.2, 0xa9b9b4, Glass), (2.8, 0xb9b48f, Slats), (3.4, 0x4f9a74, Slats)], 0xb4bab6, 2.5, 0., 0.28)),
+        // Between Dohwa and Daebang (30857, 1102, 1085, 45582, 19547). Heights are estimates.
+        ("beigeHead", section(&[(2.7, 0xcbbd9f, Vertical), (3.5, 0x9b9e9c, Flat)], 0x8d9291, 2.5, 0.35, 0.28)),
+        ("lowSlate", Section { setback: 5.6, ..section(&[(2.3, 0x5c6062, Vertical)], 0x4c5052, 2.5, 0., 0.) }),
+        ("tallWhite", section(&[(3.9, 0xdadbd6, Flat), (5., 0xc3c7c7, Flat)], 0xb9bdbb, 4., 0., 0.28)),
+        ("brownRibs", section(&[(3.6, 0x9a8d7d, Vertical)], 0x857c70, 2.5, 0., 0.28)),
         // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
         ("parapetRib", on_parapet(&[(3.05, 0x7c8987, Fluted)], 0x8b9795, 0., 1.15)),
         // Fence on the ground beside a low kerb, its tips bent away from the track.
@@ -527,7 +539,7 @@ fn build() -> Vec<(&'static str, Section)> {
         ("yardFence", section(&[(2.7, 0xcbbfa8, Slab), (5.4, 0x969c9b, Vertical)], 0x7f8583, 2., 0., 0.)),
         ("yardMint", section(&[(2.4, 0xcbbfa8, Slab), (4.4, 0x4fb9a0, Flat), (5.6, 0xdfe2de, Rails)], 0xdfe2de, 2., 0., 0.)),
         ("ribBeige", section(&[(2., 0xcabba3, Vertical), (2.55, 0xcabba3, Vertical)], 0x8d857a, 2., 0.28, 0.28)),
-        // Sindorim towards Daebang, left side (vVKWyFbRGKY 3300-3610 s): blue
+        // Sindorim towards Daebang, left side. 꼴은 추정(`noise_w4.rs`): blue
         // sheets under pale ones, a coped concrete wall, a low green fence with a
         // thick grey rail, and green panels crossed by a paler band.
         ("bluePale", section(&[(1.9, 0x5f7f9f, Flat), (4.3, 0xa3b0bd, Flat)], 0x8d979e, 3., 0., 0.28)),
@@ -596,7 +608,6 @@ fn build() -> Vec<(&'static str, Section)> {
         ("greenHead", section(&[(1.3, 0x46ad58, Flat), (2.15, 0xc5cdd0, Glass), (2.85, 0xc5cdd0, Glass), (3.07, 0x5bbd5a, Flat)], 0x9aa3a5, 2.5, 0., 0.15)),
         ("copedWall", section(&[(2.5, 0xdcdad2, Slab)], 0xb9b6ac, 8., 0., 0.28)),
         ("fenceRail", section(&[(0.92, 0x35895f, Flat), (1.12, 0x9da5a6, Flat)], 0x8b9392, 2., 0., -0.2)),
-        ("greenPlaid", section(&[(0.95, 0x2f8f6b, Flat), (1.55, 0x7cc4a4, Flat), (2.6, 0x2f8f6b, Flat)], 0x5f8f7c, 2.5, 0., 0.28)),
     ]
 }
 /// `sections`, in the order of the web.

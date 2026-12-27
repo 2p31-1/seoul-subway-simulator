@@ -152,28 +152,30 @@ pub static ROWS: &[NoiseRow] = &[
     ("Kk", "전대·에버랜드", "둔전", 0.186, 0.298, -1., "parapetRib"),
     // Jt-wJk5vgaQ 195–204 s, RPyeaOIIqRE 1599–1608 s
     ("Kk", "전대·에버랜드", "둔전", 0.552, 0.614, 1., "fieldFence"),
-    // vVKWyFbRGKY, left of the slow track towards Seoul. The overpasses at
-    // 670, 1231 and 1416 m past Sindorim and at 847 m past Yeongdeungpo give
-    // the pace; ends are read to within some 60 m. The Gwangmyeong shuttle
-    // uses other tracks here.
-    // Kinds and order of the walls are read off the film; heights and colours are
-    // judged by eye. https://www.youtube.com/watch?v=vVKWyFbRGKY&t=3300s
+    // 고가 뒤(0.4부터) 북서쪽에 벽이 있는 것은 항공 사진(992)과 운전실 기록
+    // (gpNHWPGDwVA 3:45, 7:05~7:35, docs/photo-audit/k12-central-runs.md)으로 확인,
+    // 꼴과 끝, 높이, 색은 추정. 덩굴 비탈은 사진에서 나무만 보인다. The Gwangmyeong
+    // shuttle uses other tracks here.
     ("K1", "신도림", "영등포", 0.4, 0.455, -1., "bluePale"),
     ("K1", "신도림", "영등포", 0.455, 0.77, -1., "copedWall"),
     ("K1", "신도림", "영등포", 0.78, 0.905, -1., "ivyBank"),
     ("K1", "영등포", "신길", 0.145, 0.2, -1., "lowFence"),
     ("K1", "영등포", "신길", 0.32, 0.8, -1., "fenceRail"),
-    ("K1", "신길", "대방", 0.34, 0.6, -1., "greenPlaid"),
+    // Brown boards by the houses, then pale ones with a green head (19547). The ends are estimates.
+    ("K1", "신길", "대방", 0.34, 0.8, -1., "brownRibs"),
+    ("K1", "신길", "대방", 0.81, 0.95, -1., "paleHead"),
     ("K1S", "신도림", "영등포", 0.4, 0.455, -1., "bluePale"),
     ("K1S", "신도림", "영등포", 0.455, 0.77, -1., "copedWall"),
     ("K1S", "신도림", "영등포", 0.78, 0.905, -1., "ivyBank"),
     ("K1S", "영등포", "신길", 0.145, 0.2, -1., "lowFence"),
     ("K1S", "영등포", "신길", 0.32, 0.8, -1., "fenceRail"),
-    ("K1S", "신길", "대방", 0.34, 0.6, -1., "greenPlaid"),
+    ("K1S", "신길", "대방", 0.34, 0.8, -1., "brownRibs"),
+    ("K1S", "신길", "대방", 0.81, 0.95, -1., "paleHead"),
     ("K1D", "신도림", "영등포", 0.4, 0.455, -1., "bluePale"),
     ("K1D", "신도림", "영등포", 0.455, 0.77, -1., "copedWall"),
     ("K1D", "신도림", "영등포", 0.78, 0.905, -1., "ivyBank"),
     ("K1D", "영등포", "신길", 0.145, 0.2, -1., "lowFence"),
     ("K1D", "영등포", "신길", 0.32, 0.8, -1., "fenceRail"),
-    ("K1D", "신길", "대방", 0.34, 0.6, -1., "greenPlaid"),
+    ("K1D", "신길", "대방", 0.34, 0.8, -1., "brownRibs"),
+    ("K1D", "신길", "대방", 0.81, 0.95, -1., "paleHead"),
 ];

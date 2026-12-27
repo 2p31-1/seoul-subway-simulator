@@ -514,6 +514,7 @@ fn roads_stay_out_of_the_way_of_trains() {
         let (open, cells) = around(&c);
         let (ways, rails) = trains(&c, &land, &open, &cells);
         let old = RoadGrade::new(c.clone(), land.grade.ground.clone(), land.grade.clearance.clone(), mapped(&land));
+        let looked = std::cell::Cell::new(0_usize);
         // 측선을 같은 높이로 건너는 길. 그 포장이 끝나는 갈림목에서 시작하는 다른 길의 어귀도 건널목 안이다.
         let decks: Vec<_> = cells
             .iter()
@@ -545,6 +546,7 @@ fn roads_stay_out_of_the_way_of_trains() {
                     }
                     continue;
                 }
+                looked.set(looked.get() + 1);
                 let crossing = !r.bridge && !buried(r) && land.grade.tracks.crossed(r) != f64::NEG_INFINITY;
                 let (dx, dz, n) = ((r.u - r.x) / r.length(), (r.v - r.z) / r.length(), (r.length() / STEP).ceil());
                 let (mut sum, mut high) = (0., 0f64);
@@ -588,6 +590,7 @@ fn roads_stay_out_of_the_way_of_trains() {
         let total = |cut: &[Cut]| cut.iter().map(|c| c.0).sum::<f64>();
         println!("  끊긴 길 {}토막 {:.0} m → {}토막 {:.0} m", before.3.len(), total(&before.3), after.3.len(), total(&after.3));
         after.3.iter().take(12).for_each(|c| println!("  끊김 {c:?}"));
+        assert!(looked.get() > 0 && !ways.list.is_empty(), "{key}: 본 길이나 열차 자리가 없다");
         // 높이가 레일과 0.9 m 넘게 다른 건널목. 통과를 가르지는 않고 남은 일로 적는다.
         println!("  높이가 어긋난 건널목 {}곳", after.4.len());
         after.4.iter().take(12).for_each(|c| println!("  어긋남 {c:?}"));

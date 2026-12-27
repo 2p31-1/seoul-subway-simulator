@@ -811,7 +811,7 @@ impl PlatformScreen {
         rect(p, 0., 0., 640., 360., hex(0x050607), 0.);
         rect(p, 0., 0., 640., 68., hex(0xeafbff), 0.);
         rect(p, 261., 0., 118., 222., hex(0x0055ab), 0.);
-        text(p, "AREX", 320., 32., 28., WHITE, 102.);
+        text(p, operators::ko(Operator::Airport), 320., 32., 28., WHITE, 102.);
         text(p, now, 320., 140., 35., WHITE, 106.);
         for side in [-1., 1.] {
             let x = 320. + side * 186.;

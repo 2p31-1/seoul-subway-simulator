@@ -274,6 +274,7 @@ mod tests {
             return;
         }
         let db = data();
+        let mut seen = 0_usize;
         for c in ["K1", "K4", "Kc", "Kf"].iter().flat_map(|line| courses(&db, line)) {
             for m in mouths(&c) {
                 for i in -120_i32..=120_i32 {
@@ -290,6 +291,7 @@ mod tests {
                     for q in beside(&c, d).into_iter().flatten() {
                         // Three metres behind the mouth, at both walls.
                         let e = c.frame(q.at - q.out * 3_f64);
+                        seen += 1;
                         for x in [-ASIDE, ASIDE] {
                             let along = (e.x - e.dz * x - p.x) * p.dx + (e.z + e.dx * x - p.z) * p.dz;
                             assert!(along <= a || along >= z || js::abs(along) > 36_f64, "{name}: {along:.1} in {a:.1} {z:.1}");
@@ -303,6 +305,7 @@ mod tests {
                 assert!(js::abs(inner[i] - outer[i]) < 0.1_f64, "{} {:.0}: {inner:?} {outer:?}", c.line.code, m.at);
             }
         }
+        assert!(seen > 0, "no mouth");
     }
 
     /// On the way out of a tunnel the clouds are there before the mouth, and neither the sky
@@ -452,6 +455,7 @@ mod tests {
             return;
         }
         let db = data();
+        let mut seen = 0_usize;
         for c in ["Kp", "Kk", "Kj"].iter().flat_map(|line| courses(&db, line)) {
             for w in c.stations.windows(2) {
                 let name = format!("{} {:+} {} {}", c.line.code, c.dir, w[0].stop.name, w[1].stop.name);
@@ -463,9 +467,11 @@ mod tests {
                     assert!(a.shelter.iter().zip(&b.shelter).all(|(a, b)| gone(*a, *b)), "{name}");
                 }
                 if w[0].outside && w[1].outside {
+                    seen += 1;
                     assert!(w[1].d - w[1].half - w[0].d > 300_f64, "{name}");
                 }
             }
         }
+        assert!(seen > 0, "no two stations in the open");
     }
 }

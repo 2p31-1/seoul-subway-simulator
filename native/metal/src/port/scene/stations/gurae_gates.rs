@@ -80,7 +80,7 @@ impl Gates<'_> {
     }
     /// Pictures of the arrow and of the red sign.
     fn lamps(&self) -> [Mat; 2] {
-        let go = sign(self.b, "Goldline gate arrow", 128., 160., 1.6, |p| {
+        let go = sign(self.b, "Gimpo gate arrow", 128., 160., 1.6, |p| {
             rect(p, "#101312", 0., 0., 128., 160.);
             p.set_stroke_style(css("#b4e03a"));
             p.set_line_width(17.);
@@ -90,7 +90,7 @@ impl Gates<'_> {
             }
             p.stroke();
         });
-        let no = sign(self.b, "Goldline gate closed", 128., 160., 1.6, |p| {
+        let no = sign(self.b, "Gimpo gate closed", 128., 160., 1.6, |p| {
             rect(p, "#101312", 0., 0., 128., 160.);
             p.set_fill_style(css("#e8301f"));
             p.begin_path();
@@ -141,7 +141,7 @@ impl Gates<'_> {
     fn front(&self, v: f64, inward: f64) {
         // From either side the signs are on the left and the reader on the right.
         let signs = inward * self.left();
-        let who = sign(self.b, "Goldline wide gate", 96., 512., 0.5, |p| {
+        let who = sign(self.b, "Gimpo wide gate", 96., 512., 0.5, |p| {
             rect(p, "#7f6330", 0., 0., 96., 512.);
             for i in 0..4 {
                 let y = 34. + f64::from(i) * 118.;
@@ -221,7 +221,7 @@ impl Gates<'_> {
             self.bar(Mat::STEEL, [0., v, 0.36], [0., v, 0.92], 0.021, TUBE);
         }
         self.put(Mat::STEEL, [0., -1.95, 0.52], [0.52, 0.22, 0.012], 0xaeb3b5);
-        let notice = sign(self.b, "Goldline swing gate", 384., 176., 0.25, |p| {
+        let notice = sign(self.b, "Gimpo swing gate", 384., 176., 0.25, |p| {
             rect(p, "#eef0ee", 0., 0., 384., 176.);
             p.set_stroke_style(css("#c22f28"));
             p.set_line_width(14.);

@@ -1,11 +1,11 @@
 # 공항권·인천·9호선 역별 실사 대조 — R5-B9
 
-[역 목록](../../native/assets/data/seoul.json) 기준 **118행 모두 사진 출처가 있다.** 환승역은 노선별로, K9X는 [급행 정차 규칙](../../src/seoul/network.ts#L59)에 따라 K9 행에 병기한다. 날짜는 Wikimedia Commons 파일 설명의 촬영일이며 Kp 105만 방문기 기준이다. 사진 수는 승강장 검증률이 아니다.
+[역 목록](../../native/assets/data/seoul.json) 기준 **118행 모두 사진 출처가 있다.** 환승역은 노선별로, K9X는 [급행 정차 규칙](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/seoul/network.ts#L59)에 따라 K9 행에 병기한다. 날짜는 Wikimedia Commons 파일 설명의 촬영일이며 Kp 105만 방문기 기준이다. 사진 수는 승강장 검증률이 아니다.
 
 **2026-12-16 추가 확인 94행**: K9 일반 903~938(36), Ka I107~109·I112~139(31), Kb I203~206·I209~225(21), Ke A01~A04·A042(5), Kp 105(1). 각 행의 실사와 두 설치본 정차 화면을 직접 보았다. I114·I115는 출구, I205는 대합실만 있어 승강장과 같은 구역을 비교할 수 없었다. 벽판·문 정면 등 근접 사진으로 단면이나 선로 수를 판정하지 않았다. 과거 사진에 안전문이 안 보여도 철거 근거로 쓰지 않는다.
 
 - **추가분:** `~/Applications/SeoulMetal.app` 실행 파일(SHA-256 앞 12자 `fbc4626c6dd2`)의 `platform`과 `~/Applications/SeoulSubway.app/Contents/Resources/game`의 웹 번들 `game-CBkGt_KN.js`를 사용했다. 웹은 로컬 Chrome에서 게임 객체를 캡처 탭에만 노출하고 `drone` 카메라를 승강장 쪽에 고정했다. 역 중심 기준 전후 −8 m에서 −1 m를 향해 촬영(측면 거리 3.42 → 3.03 m, 높이 2.73 → 2.54 m). 정방향 요청, 웹 938·I139만 역방향 출발. 실사와 촬영 위치가 달라 화면 밖 구조는 누락으로 단정하지 않는다.
-- **기존 24행:** Kp 104는 같은 날 실사와 두 설치본을 다시 확인해 외관 기록을 승강장으로 정정했다. 나머지 23행의 렌더 기록은 `2422d8c` 당시 Metal 캡처와 웹 생성 코드 기준이다. ‘공통 지붕’은 [openStation.ts](../../src/scene/openStation.ts#L175)의 승강장별 낮은 절판 지붕과 난간 분기다. 이후 전용 구조가 생긴 역은 최신 화면으로 재확인해야 한다.
+- **기존 24행:** Kp 104는 같은 날 실사와 두 설치본을 다시 확인해 외관 기록을 승강장으로 정정했다. 나머지 23행의 렌더 기록은 `2422d8c` 당시 Metal 캡처와 웹 생성 코드 기준이다. ‘공통 지붕’은 [openStation.ts](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/openStation.ts#L175)의 승강장별 낮은 절판 지붕과 난간 분기다. 이후 전용 구조가 생긴 역은 최신 화면으로 재확인해야 한다.
 
 ```sh
 ~/Applications/SeoulMetal.app/Contents/MacOS/seoul-metal --route Ke --station A10 --view platform --hide-hud --capture "$TMPDIR/Ke-A10.png"
@@ -17,7 +17,7 @@
 
 ## 다음 수정 순서
 
-1. **승강장 단면:** 마곡나루·가양·동작의 두 문열 사이 통로와 중앙 대기 공간을 Metal에서 우선 확인한다. 웹은 [가양 전용](../../src/scene/gayang.ts)과 [나머지 9호선](../../src/scene/nine-station.ts)을 구분한다. 공항철도 마곡나루의 벽면 승강장과 9호선 사진을 섞지 않는다.
+1. **승강장 단면:** 마곡나루·가양·동작의 두 문열 사이 통로와 중앙 대기 공간을 Metal에서 우선 확인한다. 웹은 [가양 전용](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/gayang.ts)과 [나머지 9호선](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/nine-station.ts)을 구분한다. 공항철도 마곡나루의 벽면 승강장과 9호선 사진을 섞지 않는다.
 2. **지붕·천장:** 자기부상 101의 실내 공간, 102·103·106의 외피와 104·105의 채광창, 인천2호선 I201·I202의 덮개 범위를 맞춘다. Metal A11은 전용 구조 적용 여부부터 재촬영한다. 지하는 931~938 사각등과 검단 연장 3역의 천장 차이를 분리한다.
 3. **벽·문·안내:** 인천2호선 I215·I216·I218·I221의 주황 문틀과 벽판을 분리한다. 이후 인천1호선 원기둥·벽 패널과 9호선 계단 앞 유도선·환승판을 역별로 확인한다. I114·I115·I205는 출구·대합실 대신 보강 자료의 승강장 사진을 기준으로 삼는다.
 
@@ -30,19 +30,19 @@
 | A03 | 홍대입구 | [2026-08-29](https://commons.wikimedia.org/wiki/File:20260829_인천국제공항철도_홍대입구역_승강장.jpg) 2호선 방향판, 문 위 연속등·은색 패널과 짐 놓을 여유 공간 | 웹 각진 벽체 / Metal 띠 각기둥. 문 위 조명과 환승 동선부터 확인 |
 | A04 | 디지털미디어시티 | [2022-07-01](https://commons.wikimedia.org/wiki/File:Digital_Media_City_Station_20220701_011.jpg) 은색 문 상단 역명·주황 주의문과 문 앞 점자판 | 웹 검은 판 / Metal 청색 띠. 금속 패널과 주의문 구분, 전체 단면 미판정 |
 | A042 | 마곡나루 | [2026-07-30](https://commons.wikimedia.org/wiki/File:20260730_인천공항철도_마곡나루역_승강장.jpg) 밝은 벽 앞 분리형 벤치, 바닥 격자와 사각등 | 웹 밝은 벽과 선등 / Metal 청색 벽띠·종등. 바닥 격자와 벤치·사각등 보강 |
-| A05 | 김포공항 | [2026-06-18](https://commons.wikimedia.org/wiki/File:20260618_인천국제공항철도_김포공항역_승강장.jpg) · 902와 함께 비교 | 웹은 [층별 공유](../../src/seoul/network.ts#L237), Metal은 청색 띠 벽과 한쪽 문열만 보임. 902 참조 |
+| A05 | 김포공항 | [2026-06-18](https://commons.wikimedia.org/wiki/File:20260618_인천국제공항철도_김포공항역_승강장.jpg) · 902와 함께 비교 | 웹은 [층별 공유](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/seoul/network.ts#L237), Metal은 청색 띠 벽과 한쪽 문열만 보임. 902 참조 |
 | A06 | 계양 | [2025-07-02](https://commons.wikimedia.org/wiki/File:20250702_공항철도_계양역_승강장_2.jpg) 창 아래 벤치, 굵은 흰 기둥과 유리 난간 | 웹 공통 지붕 / Metal 외측이 청색 차폐판. 창틀·벤치 열과 난간을 분리 |
 | A07 | 검암 | [2025-07-03](https://commons.wikimedia.org/wiki/File:20250703_검암역_승강장.jpg) 2·4번 쪽 문열 사이 중앙 기둥, 양쪽 아치 트러스 | 웹 공통 지붕 / Metal 넓은 평천장 아래 반대편이 열림. 두 문열과 곡면 지붕을 함께 복원 |
 | A071 | 청라국제도시 | [2014-06-27](https://commons.wikimedia.org/wiki/File:청라국제도시역_승강장.jpg) 양측 높은 유리벽, 중앙 계단, 노출 철골 | 웹 섬식 단면·공통 지붕 / Metal 기둥 너머 바깥이 바로 보임. 유리 상부 패널과 보강재 우선 |
 | A072 | 영종 | [2016-03-28](https://commons.wikimedia.org/wiki/File:Yeongjong_Station_%282%29.JPG) 계단 옆 유리 문열과 그 위 가로보 | 웹 `SPRRPS` 단면 / Metal 열차 반대쪽 넓은 빈 바닥. 계단과 문열 연결 확인 필요, 사진 한 장으로 전 선로 수는 판정 보류 |
 | A08 | 운서 | [2026-08-07](https://commons.wikimedia.org/wiki/File:Unseo_station_platform_2026.jpg) 아치 리브·길게 난 채광대, 창가 대기 공간 | 웹 공통 지붕 / Metal 직선 차양과 불투명 청색 벽. 곡률·투광부·유리 대기실 구분 |
 | A09 | 공항화물청사 | [2021-11-03](https://commons.wikimedia.org/wiki/File:AREX-Incheon_International_Airport_Cargo_Terminal_Stn-Platform_No_2-2.jpg) 밝은 평천장에 검은 직사각 환기구, 벽 따라 긴 벤치열 | 웹 A10·11 전용 분기 밖 / Metal 어두운 보와 청색 띠 기둥·벽. 환기구와 벽면 좌석 배치부터 구분 |
-| A10 | 인천공항1터미널 | [2024-03-17](https://commons.wikimedia.org/wiki/File:202403_AREX_Local_Platform_1%2C2_of_Incheon_International_Airport_Terminal_1_Station.jpg) 일반열차 1·2번, 원기둥·격자 천장·매달린 안내판, 유광 바닥 | 웹 [전용 천장](../../src/scene/airport-stations.ts#L43) / Metal [전용 역](../../native/metal/src/scenery/airport_t1.rs) 모두 격자·원기둥 반영. Metal 바닥 반사와 기둥 부착 안내물 보강, 사진으로 채광정 개수 확정 불가 |
+| A10 | 인천공항1터미널 | [2024-03-17](https://commons.wikimedia.org/wiki/File:202403_AREX_Local_Platform_1%2C2_of_Incheon_International_Airport_Terminal_1_Station.jpg) 일반열차 1·2번, 원기둥·격자 천장·매달린 안내판, 유광 바닥 | 웹 [전용 천장](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/airport-stations.ts#L43) / Metal [전용 역](../../native/metal/src/scenery/airport_t1.rs) 모두 격자·원기둥 반영. Metal 바닥 반사와 기둥 부착 안내물 보강, 사진으로 채광정 개수 확정 불가 |
 | A11 | 인천공항2터미널 | [2018-08-04](https://commons.wikimedia.org/wiki/File:Q31178924_ICN_Terminal_2_02.jpg) 밝은 격자 천장과 짧은 횡등, 흰 원기둥·검은 매달린 안내판 | 웹은 T2 횡등과 원기둥 구현 / 당시 Metal은 어두운 천장·종방향 긴 등과 청색 띠 각기둥. 이후 [T2 전용 단면](../../native/metal/src/scenery/airport_t2.rs) 추가 |
 
 ## 자기부상 Kp
 
-웹 [전 구간 고가 처리](../../src/scene/rail-ground.ts#L183)와 Metal [가이드웨이](../../native/metal/src/scenery/maglev.rs)는 역 외피와 별개다. `platform`에서 보인 회색 문틀·노란 기둥띠만으로 역사를 재현했다고 볼 수 없다.
+웹 [전 구간 고가 처리](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/rail-ground.ts#L183)와 Metal [가이드웨이](../../native/metal/src/scenery/maglev.rs)는 역 외피와 별개다. `platform`에서 보인 회색 문틀·노란 기둥띠만으로 역사를 재현했다고 볼 수 없다.
 
 | 번호 | 역 | 사진·시점과 확인 구조 | 웹 / Metal → 수정 대상 |
 |---|---|---|---|
@@ -104,7 +104,7 @@
 | I117 | 갈산 | [2025-12-12](https://commons.wikimedia.org/wiki/File:인천지하철_갈산역_역명판_2025년_12월경_01.jpg) 회색 세로 벽판과 소화전만 | 웹 문 위 판 / Metal 매달린 판 위주. 벽의 역명판과 인접역 화살표 별도 확인 |
 | I118 | 부평구청 | [2023-07-06](https://commons.wikimedia.org/wiki/File:20230706_인천_1호선_부평구청역_승강장.jpg) 계양 방향 검은 문틀·흰 상단과 매달린 방향판 | 웹 검은 상단 / Metal 회색 문틀. 문 위 흰 면과 방향판 구분 |
 | I119 | 부평시장 | [2008-09-15](https://commons.wikimedia.org/wiki/File:I119bupyeongmarket.jpg) 노란 세로 타일벽·파란 역명판과 소화전만 | 웹 각진 벽체 / Metal 띠벽. 옛 벽 마감과 설비함 존치 확인 |
-| I120 | 부평 | [2025-07-03](https://commons.wikimedia.org/wiki/File:20250703_인천1호선_부평역_승강장.jpg) 문 위·옆 흰 바탕의 빨강·파랑·초록 글씨 장식 | 웹·Metal 양면 문과 각기둥. [웹 부평 표지](../../src/scene/station-plaques.ts#L336)의 적용면과 Metal 상단 장식 확인 |
+| I120 | 부평 | [2025-07-03](https://commons.wikimedia.org/wiki/File:20250703_인천1호선_부평역_승강장.jpg) 문 위·옆 흰 바탕의 빨강·파랑·초록 글씨 장식 | 웹·Metal 양면 문과 각기둥. [웹 부평 표지](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/station-plaques.ts#L336)의 적용면과 Metal 상단 장식 확인 |
 | I121 | 동수 | [2008-09-15](https://commons.wikimedia.org/wiki/File:I121dongsu.jpg) 파랑·흰색 세로 패널과 낮은 석재 받침만 | 웹 회색 벽과 기둥 / Metal 띠벽. 벽 패널 색 순서와 현존 여부 확인 |
 | I122 | 부평삼거리 | [2008-09-15](https://commons.wikimedia.org/wiki/File:I122bupyeongsamgeori.jpg) 황·백색 세로 패널과 매립 소화전만 | 웹 기둥 뒤 벽 / Metal 청색 띠. 패널과 하부 받침의 현행 마감 확인 |
 | I123 | 간석오거리 | [2016-10-02](https://commons.wikimedia.org/wiki/File:간석오거리역_스크린도어.jpg) 계양 방향 문 위 연한 녹색 패턴과 흰 역명면 | 웹 검은 판 / Metal 청색 선. 문 상부 그래픽과 매달린 역명판 구별 |
@@ -129,8 +129,8 @@
 
 | 번호 | 역 | 급행 | 사진·시점과 확인 구조 | 웹 / Metal → 수정 대상 |
 |---|---|---|---|---|
-| 901 | 개화 | 구간 밖 | [2026-06-18](https://commons.wikimedia.org/wiki/File:20260618_개화역_승강장.jpg) 중앙 원기둥열, 양측 문과 긴 등, 지붕 하부 보 | 웹 [전용 차양·대합실](../../src/scene/gaehwa.ts#L563) / Metal 각기둥·넓은 평판과 한쪽 열차만 두드러짐. 반대편 문열과 원기둥 재현 점검 |
-| 902 | 김포공항 | 정차 | [2024-03-17 동쪽행](https://commons.wikimedia.org/wiki/File:202403_AREX_and_L9_Eastbound_Platform_of_Gimpo_International_Airport_Station.jpg) 양측 문과 중앙 에스컬레이터·원기둥, [2025-07-02](https://commons.wikimedia.org/wiki/File:20250702_9호선_김포공항역_승강장.jpg) 문 위 연속 조명과 바닥 환승선 | 웹 [공유 승강장](../../src/scene/gimpo-transfer.ts#L61) 구현 / Metal K9·K9X 모두 회색 각기둥과 띠벽, 환승선이 안 보임. A05와 양면 안내·원기둥을 층별 검증. Ke 정방향은 동쪽행 사진과 반대 층 |
+| 901 | 개화 | 구간 밖 | [2026-06-18](https://commons.wikimedia.org/wiki/File:20260618_개화역_승강장.jpg) 중앙 원기둥열, 양측 문과 긴 등, 지붕 하부 보 | 웹 [전용 차양·대합실](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/gaehwa.ts#L563) / Metal 각기둥·넓은 평판과 한쪽 열차만 두드러짐. 반대편 문열과 원기둥 재현 점검 |
+| 902 | 김포공항 | 정차 | [2024-03-17 동쪽행](https://commons.wikimedia.org/wiki/File:202403_AREX_and_L9_Eastbound_Platform_of_Gimpo_International_Airport_Station.jpg) 양측 문과 중앙 에스컬레이터·원기둥, [2025-07-02](https://commons.wikimedia.org/wiki/File:20250702_9호선_김포공항역_승강장.jpg) 문 위 연속 조명과 바닥 환승선 | 웹 [공유 승강장](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/gimpo-transfer.ts#L61) 구현 / Metal K9·K9X 모두 회색 각기둥과 띠벽, 환승선이 안 보임. A05와 양면 안내·원기둥을 층별 검증. Ke 정방향은 동쪽행 사진과 반대 층 |
 | 903 | 공항시장 | 통과 | [2026-07-21](https://commons.wikimedia.org/wiki/File:20260721_공항시장역_승강장.jpg) 가로 줄눈 각기둥, 옆 통로와 벽 조명판 | 웹 흰 돌출벽 / Metal 금색 띠 독립주. 통로와 열차 안내 화면 높이 조정 |
 | 904 | 신방화 | 통과 | [2026-07-21](https://commons.wikimedia.org/wiki/File:20260721_신방화역_승강장.jpg) 각기둥 앞 전광판과 영상판 병렬, 벽 쪽 넓은 조명 | 웹 벽 쪽 광대는 유사 / Metal 중앙 선등 위주. 두 화면 폭과 기둥 분할 보완 |
 | 905 | 마곡나루 | 정차 | [2026-07-30](https://commons.wikimedia.org/wiki/File:20260730_9호선_마곡나루역_승강장.jpg) 양면 문 사이 원기둥·등받이 없는 좌석·소화기 | 웹 양면 문과 사각주 / Metal 반대쪽 바닥이 넓게 열림. 원주와 중앙 대기 공간부터 수정 |

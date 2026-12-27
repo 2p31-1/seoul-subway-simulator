@@ -355,7 +355,15 @@ pub fn flat_headwall(b: &Batch, a: f64, z: f64) {
 
 /// Banks without the usual wire fence: the whole Gyeonggang Line
 /// (y1SC3C0GhiI) and the Suin Line from Omokcheon to Handaeap (9Ea7jFvnkZQ).
+/// The Gyeongchun Line has none on some thirty frames of its banks (xd6NO3G6Lh8 333-2655 s)
+/// and between Kwangwoon University and Sangbong (DRWXtPhUCZU 180-420 s). Where it runs on the
+/// rails of the Jungang Line, from Cheongnyangni to Mangu, the fence of that line stays.
 pub fn open_shoulder(c: &Course, d: f64) -> bool {
+    if !WEB_LOOK && c.line.code.starts_with("Kf") {
+        let p = c.before(d);
+        let jungang = |code: &str| matches!(code, "K117" | "K118" | "K119" | "K120" | "K121");
+        return !(jungang(&p.stop.code) && c.stations.get(p.index + 1).is_some_and(|s| jungang(&s.stop.code)));
+    }
     if c.line.code != "Kd" {
         return c.line.code == "Kh";
     }
@@ -370,6 +378,7 @@ mod tests {
     use crate::material::Surfaces;
     use crate::scene::catenary::support;
     use crate::scene::rail_ground::rail_decks;
+    use crate::scene::way::track_beside;
     use crate::seoul::city;
     use crate::seoul::network::{Database, departure};
     use std::sync::Arc;
@@ -447,5 +456,34 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+    /// The posts of the wire fence as drawn: none on the banks of the Gyeongchun Line in either
+    /// direction, and still some on the Jungang Line.
+    #[test]
+    fn no_wire_fence_stands_on_the_gyeongchun_banks() {
+        // Only the app leaves them out.
+        if WEB_LOOK {
+            return;
+        }
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        for (line, from, to, stands) in [("Kf", "사릉", "금곡", false), ("Kf", "김유정", "남춘천", false), ("Kc", "양평", "원덕", true)] {
+            for dir in [1.0_f64, -1.0_f64] {
+                let start: usize = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+                let (plan, tracks) = departure(&data, line, start, dir, None, None);
+                let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+                let at = |name: &str| c.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+                let (a, z) = (js::min(at(from), at(to)), js::max(at(from), at(to)));
+                let mut posts = 0_usize;
+                for d in js::through(js::ceil(a / 60.0_f64) * 60.0_f64, z - 60.0_f64, 60.0_f64) {
+                    let model = track_beside(&c, &kit, d, d + 60.0_f64, None).model;
+                    let steel = model.draws.iter().filter(|r| r.material == Mat::STEEL).flat_map(|r| r.instances.iter());
+                    // They are 2.11 m high and 7 cm wide.
+                    posts += steel.filter(|i| (f64::from(i.columns[1][1]).abs() - 2.11_f64).abs() < 0.001_f64).count();
+                }
+                println!("{line} {dir:+} {from} to {to}: {posts} posts");
+                assert_eq!(posts > 0_usize, stands, "{line} {dir:+} {from} to {to}: {posts} posts");
+            }
+        }
     }
 }

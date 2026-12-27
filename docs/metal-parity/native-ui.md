@@ -1,11 +1,8 @@
 # 화면 UI와 캔버스
 
-화면 UI에는 두 구현이 있다.
+화면 UI는 `native/metal/src/ui/native/`(크레이트 `seoul-ui`)와 `src/ui/touch/`가 Rust로 그린다. macOS와 iOS 앱이 함께 쓴다. `src/ui/pass.rs`가 장면을 흐린 유리 패널과 UI 그림을 합친다. 그림과 글자는 `src/canvas/`(크레이트 `seoul-canvas`)가 CoreGraphics와 CoreText로 그린다.
 
-| 구현 | 위치(`native/metal/`) | 쓰임 |
-|---|---|---|
-| 네이티브 화면 `seoul-ui` | `src/ui/native/`, `src/ui/touch/` | JavaScript, HTML, CSS 없이 Rust로 그린다. macOS와 iOS 앱이 쓰는 화면이다 |
-| 웹 UI 실행기 | `src/ui/*.rs`, `js/ui/` | 웹 HTML과 CSS를 앱 안에서 해석한다. 대조할 때만 쓰며 Cargo 기능 `web-oracle`로 빌드해야 들어간다 |
+웹판의 화면에 맞춰 만들었고, 아래에는 그때 대조한 기준과 결과가 남아 있다. 기준을 만들던 Chrome용 도구는 `feature/web` 가지에 있다.
 
 ## 네이티브 화면
 
@@ -33,7 +30,7 @@
 
 - 양식은 `.github/ISSUE_TEMPLATE`의 `bug.yml`(문제 신고)과 `improve.yml`(개선 요청)이다. GitHub는 기본 가지에 있는 양식만 쓴다. 개선 요청은 사진이나 영상, 촬영일, 촬영시각, 촬영장소와 방향을 묻고, 위치 정보와 시각이 든 원본을 권한다.
 - 앱의 문구는 `report.json`, 주소를 만드는 코드는 `report.rs`에 있다. 주소의 칸 이름은 양식의 `id`와 같아야 하고 `the_forms_have_the_fields`가 견준다. 양식이 없을 때 보일 본문(`body`)도 함께 넣는다.
-- 채우는 것: 노선, 방향, 역이나 역 사이, 시점, 운행 시계의 시각(뒤의 둘은 운행 중에만), 앱 버전. 문제 신고에는 기기 모델, 운영 체제, 음량과 소리 상태를 더한다. 알 수 없는 칸은 뺀다. 앱 버전은 설정의 "앱 정보"에도 보인다(`Interface.app`).
+- 채우는 것: 노선, 방향, 역이나 역 사이, 시점, 운행 시계의 시각(뒤의 둘은 운행 중에만), 앱 버전. 문제 신고에는 기기 모델, 운영 체제, 음량과 소리 상태를 더한다. 알 수 없는 칸은 뺀다. 주소에 담기는 것은 설정의 안내 글(`native.note`, `native.improve.note`)에 빠짐없이 적고, 칸을 늘리면 글도 함께 고친다. 앱 버전은 설정의 "앱 정보"에도 보인다(`Interface.app`).
 - 높이 440 pt 이하의 화면에서는 일시 정지와 도착의 단추를 두 개씩 나란히 놓아, 운전할 때나 승객일 때나 내리지 않고 모두 보인다.
 - 공개된다는 안내는 설정에서는 단추 안에, 일시 정지 화면에서는 단추 바로 위에 있다. 설정에서 고정된 "완료"가 안내를 가린 채 누르면 먼저 단추를 다 보이게 올리고, 다시 누르면 연다.
 - 이름, 기기 이름, 위치, 식별자, 파일 경로, 로그는 넣지 않는다.
@@ -132,23 +129,6 @@ macOS 27.0.1의 CoreGraphics는 여러 스레드가 반투명한 색을 동시�
 - "홈 화면에 추가" 단추와 도쿄 시뮬레이터 링크가 없다.
 - 선택 목록은 시스템 대신 앱이 그린다. 터치 화면에서는 한 줄이 44pt다.
 - 긴 목록은 보이는 행만 만든다.
-
-# 웹 UI 실행기
-
-시작 화면, 주행 HUD, 메뉴는 웹판의 HTML 문자열과 스타일시트를 앱 안에서 그대로 해석해 그린다. 좌표와 색을 Rust에 옮겨 적지 않으므로 `src/hud.ts`, `src/hud.css` 같은 웹 파일이 바뀌면 다음 빌드에 함께 반영된다.
-
-## 구조
-
-| 단계 | 파일(`native/metal/`) | 내용 |
-|---|---|---|
-| 문서 | `js/ui/dom.js`, `src/ui/dom.rs`, `src/ui/script.rs` | 노드는 Rust에 있고 JavaScript에는 번호를 감싼 객체만 있다. HTML 조각 해석, 속성, 폼 값 |
-| 스타일 | `src/ui/css.rs`, `src/ui/style.rs` | 선택자(`:has`, `:is`, `:not`, `:lang`, 중첩 규칙), 미디어·컨테이너 질의, `var()`, `calc()`, `clamp()` |
-| 배치 | `src/ui/layout.rs`, `src/ui/inline.rs` | flex·grid·블록은 taffy, 글줄과 인라인 요소는 직접 계산. `anchor()`와 sticky 포함 |
-| 그리기 | `src/ui/paint.rs`, `src/ui/svg.rs` | 그리기 목록을 직전 목록과 비교해 바뀐 사각형만 다시 그린다 |
-| 합성 | `src/ui/pass.rs`, `src/ui/glass.wgsl` | 장면을 흐린 유리 패널과 UI 비트맵을 sRGB 값으로 합성 |
-| 입력 | `js/ui/input.js` | 적중 판정, 포인터·휠, 글자 입력과 조합 중 글자, 선택 목록 |
-
-`Page::update()`는 필요한 만큼만 다시 계산한다. 글자만 바뀌면 배치부터, 클래스나 구조가 바뀌면 스타일부터 다시 한다.
 
 ## 캔버스
 
@@ -282,26 +262,3 @@ xcrun simctl spawn <기기> "$PWD/target/aarch64-apple-ios-sim/release/examples/
 - Chrome은 이 기억을 문자열 사이에서도 남기므로, 같은 글꼴로 앞서 무엇을 그렸느냐에 따라 한자의 글꼴이 달라질 수 있다. 앱은 순서에 좌우되지 않도록 문자열 안에서만 기억한다.
 - `sans-serif`는 Helvetica이고 한글은 시스템 대체 글꼴이다. Helvetica·Times·Courier의 줄 높이는 Blink처럼 15% 늘린다.
 - 글자 폭은 Chromium의 `measureText()`와 0.05 px 안에서 같다(`canvas::font::tests`).
-
-## 웹과 비교하기
-
-같은 UI 코드를 Chromium과 앱에서 실행해 요소 상자와 화면을 비교한다. 3D 장면이 필요 없어 빠르다.
-
-```sh
-node native/metal/scripts/ui-reference.mjs <출력 폴더> [상태...] [--size 1440x810,1024x700] [--scale 2] [--touch]
-```
-
-상태 이름은 `native/metal/js/ui/states.js`에 있다. 상태마다 `<이름>.json`(모든 요소와 글줄의 좌표)과 `<이름>.png`가 생긴다. 그 폴더를 앱의 시험에 준다.
-
-```sh
-cd native/metal
-UI_REFERENCE=<출력 폴더> UI_OUTPUT=<그림 폴더> cargo test --release --locked --target-dir target --features web-oracle -- --ignored --nocapture ui::reference
-```
-
-상태마다 좌표가 0.06 px 넘게 다른 요소, 크게(64단계 넘게) 다른 화소의 비율, 주행 화면의 장면 가시 비율을 출력한다. `UI_STATES=hud-stop,pause`로 좁힌다. 설치 단추와 도쿄 시뮬레이터 링크는 앱에 없으므로 세지 않는다.
-
-장면 위에 얹은 앱 화면은 비교 도구의 `--live`로 캡처한다([harness.md](harness.md)).
-
-## 작은 창과 터치
-
-휴대폰·태블릿의 조작계([mobile-immersive-ui.md](../mobile-immersive-ui.md))는 `src/touch-hud.ts`와 `src/touch-hud.css`를 그대로 실행하므로 따로 옮기지 않는다. 터치 화면이면 `View::new`의 `coarse`와 `View::resize`의 안전 영역을 준다. 가시 비율은 `View::visible_share()`가 같은 기준으로 잰다. 흐린 상자는 전부 가린 것으로 센다.

@@ -59,7 +59,7 @@ fn chord(b: &Batch, a: YongsanPoint, z: YongsanPoint) -> impl Fn(Mat, f64, f64, 
 }
 
 /// 이 모형의 네 선로. 한 지도에서는 두 노선의 실제 차선을 그대로 따라, 어느 노선에서 보아도 같은 자리다.
-fn junction(c: &Course) -> Option<Junction> {
+pub fn junction(c: &Course) -> Option<Junction> {
     struct Laid(Option<Junction>);
     if !apart(c, "Kc", "K1", "용산") {
         return yongsan_tracks(c);
@@ -103,6 +103,30 @@ fn on_lanes(c: &Course, hub: &Junction) -> Junction {
     }
 }
 
+/// 두 노선은 비스듬히 달려, 역에서 잰 거리가 몇 미터 다르다. 끝을 넘어 이만큼까지는 이 모형의 선로가 남을 수 있다.
+const SKEW: f64 = 20.;
+/// 기준 선형과 거기서의 용산.
+fn fan(c: &Course) -> Option<(&Course, f64)> {
+    let h = c.track.lane.as_ref().map_or(c, |lane| &*lane.course);
+    Some((h, h.stations.iter().find(|s| s.stop.name == "용산")?.d))
+}
+/// 옆 노선의 선로를 아직 이 모형이 그리는 자리인가. 그 뒤는 옆 선로로 그린다(other_lines.rs의 `drawn`).
+fn before_the_fan(c: &Course, d: f64) -> bool {
+    let at = c.track.lane.as_ref().map_or(d, |lane| lane.reference(d));
+    fan(c).is_some_and(|(h, hall)| (at - hall) * h.dir < YONGSAN_FAN)
+}
+/// 옆 노선의 선로를 장면의 노선에서 잰 그 자리에서 끝낸다. 옆 노선의 거리로 자르면 그 사이에 선로가 비거나 겹친다.
+fn to_the_fan(c: &Course, r: &YongsanTrack) -> YongsanTrack {
+    let Some((h, hall)) = fan(c) else { return r.until(YONGSAN_FAN) };
+    let to = hall + YONGSAN_FAN * h.dir;
+    let mut s = YONGSAN_FAN;
+    for _ in 0..8 {
+        let p = r.point(s);
+        s += (to - cross_section(h, p.x, p.z, to).0) * h.dir;
+    }
+    r.until(s)
+}
+
 // The station fan in Line 1 is centred on the chosen running pair. Join
 // its easternmost two faces exactly at the split in way.ts. Keep the
 // original survey alignment all the way to the last possible KTX car.
@@ -110,7 +134,7 @@ fn approaches(part: &Part, hub: &Junction) -> (YongsanTrack, YongsanTrack, Yongs
     let c = &part.b.course;
     // 한 지도에서는 두 선로가 이미 제 차선에 있다. 연결선은 그 상행에 합친다.
     if apart(c, "Kc", "K1", "용산") {
-        let end = |r: &YongsanTrack| if c.line.code == "Kc" { r.clone() } else { r.until(YONGSAN_FAN) };
+        let end = |r: &YongsanTrack| if c.line.code == "Kc" { r.clone() } else { to_the_fan(c, r) };
         let survey = yongsan_tracks(c).map_or_else(|| hub.up.clone(), |raw| raw.up);
         return (end(&hub.down), end(&hub.up), hub.ktx.ladder(-193., &survey, &hub.up));
     }
@@ -479,7 +503,8 @@ pub fn yongsan_flyover(b: &Batch, a: f64, z: f64) {
     let commuter = c.line.code == "Kc";
     // On the shared map either line lays its own way south of here, in both scenes.
     let ends = apart(c, "Kc", "K1", "용산");
-    if ends && !commuter && lo >= YONGSAN_FAN {
+    let past = lo >= YONGSAN_FAN + SKEW;
+    if ends && !commuter && past {
         return;
     }
     if lo >= if commuter { -140. } else { -180. } || hi <= hub.ktx.start {
@@ -499,8 +524,8 @@ pub fn yongsan_flyover(b: &Batch, a: f64, z: f64) {
     tracks(part, up, 1, commuter, false, &ups);
     tracks(part, ktx, -1, false, true, &links);
     tracks(part, &hub.spur, 1, false, true, &spurs);
-    if commuter && !(ends && lo >= YONGSAN_FAN) {
-        let end = |r: &YongsanTrack| if ends { r.until(YONGSAN_FAN) } else { r.clone() };
+    if commuter && !(ends && past) {
+        let end = |r: &YongsanTrack| if ends { to_the_fan(c, r) } else { r.clone() };
         let to = if ends { YONGSAN_FAN } else { -160. };
         let (first, second) = (end(&hub.one_down), end(&hub.one_up));
         tracks(part, &first, 0, false, false, &held(&first, LOW_SPAN, beams(-1279., to, LOW_SPAN)));
@@ -521,8 +546,7 @@ pub fn yongsan_flyover(b: &Batch, a: f64, z: f64) {
 pub fn flyover_roads(c: &Course, d: f64) -> Vec<[f64; 2]> {
     let Some(hub) = junction(c).filter(|_| apart(c, "Kc", "K1", "용산")) else { return vec![] };
     let s = (d - hub.yongsan) * c.dir;
-    // 비스듬히 달리는 두 노선은 역에서 잰 거리가 몇 미터 다르다. 끝은 선로마다 제 거리로 자른다.
-    if !(-1000. ..YONGSAN_FAN + 20.).contains(&s) {
+    if s < -1000. || !before_the_fan(c, d) {
         return vec![];
     }
     let own = c.frame(d);
@@ -531,14 +555,14 @@ pub fn flyover_roads(c: &Course, d: f64) -> Vec<[f64; 2]> {
     let pair = if commuter { [&hub.one_down, &hub.one_up] } else { [&hub.down, &hub.up] };
     let mut out: Vec<[f64; 2]> = pair
         .into_iter()
-        .filter_map(|r| {
+        .map(|r| {
             let mut s = s;
             for _ in 0..4 {
                 let p = r.point(s);
                 s += (d - cross_section(c, p.x, p.z, d).0) * c.dir;
             }
             let p = r.point(s);
-            (s < YONGSAN_FAN).then(|| seen(p.x, p.y, p.z))
+            seen(p.x, p.y, p.z)
         })
         .collect();
     if let Some((line, han)) = line_one(c).and_then(|line| Some((line, line.track.han.as_ref()?))) {

@@ -22,7 +22,7 @@ node scripts/seoul/audit-gradients.mjs --profile K1 > gradients-k1.jsonl
 | `simulated` | 물리 엔진이 읽는 구배 중 절댓값이 최대인 표본(‰). 두 구배 모두 오르막은 양수, 내리막은 음수 |
 | `points` | `--profile`에서만 표시. 각 점은 [누적 거리(m), 게임 레일면고(m), 수평 구간 반길이(m), 역명 또는 null] |
 
-[선형 생성부](../src/seoul/network.ts)는 양쪽 역의 수평 구간을 빼고 남은 거리 `L`에서 양 끝 종곡선 길이 `e = min(70, 0.145 × L)`를 정한다. [고도 보간 함수](../src/course.ts)의 양 끝에서 기울기가 선형으로 변하므로 최고 구배는 `1000 × 높이차 / (L − e)`다. 스크립트는 제어점 쌍마다 이 값을 계산한 뒤, 별도로 매 1m와 종점에서 `Course.grade()`를 호출한다. 물리 엔진은 2m 간격 높이 배열에서 중앙 차분을 구한다. 같은 표본이 반복될 수 있고, 실수 저장 정밀도 때문에 두 최대치의 끝자리가 다를 수 있다.
+[선형 생성부](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/seoul/network.ts)는 양쪽 역의 수평 구간을 빼고 남은 거리 `L`에서 양 끝 종곡선 길이 `e = min(70, 0.145 × L)`를 정한다. [고도 보간 함수](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/course.ts)의 양 끝에서 기울기가 선형으로 변하므로 최고 구배는 `1000 × 높이차 / (L − e)`다. 스크립트는 제어점 쌍마다 이 값을 계산한 뒤, 별도로 매 1m와 종점에서 `Course.grade()`를 호출한다. 물리 엔진은 2m 간격 높이 배열에서 중앙 차분을 구한다. 같은 표본이 반복될 수 있고, 실수 저장 정밀도 때문에 두 최대치의 끝자리가 다를 수 있다.
 
 ## 1호선 국철 구간의 자료 수준
 
@@ -50,7 +50,7 @@ node scripts/seoul/audit-gradients.mjs --profile K1 > gradients-k1.jsonl
 
 ### 개봉~인천 지상 구간
 
-개봉부터 인천까지 19개 역에는 [경인선 전용 추정값](../src/seoul/gyeongin-profile.ts)을 사용한다. 기존 [Mapzen 지형](../native/assets/licenses/seoul.md)과 [Copernicus GLO-30](https://registry.opendata.aws/copernicus-dem/) 2021 공개본의 N37 E126 타일에서 역 주변 약 320 × 160m의 높이 분포를 구했다. 선로를 따라 약 64m 간격으로 추출한 표본도 비교했다. 지형 자료에는 건물과 수목 높이도 들어가므로 역 구내의 하위 25% 지점과 양쪽 접근부의 높이를 함께 참고했다. 부천역의 역사 지붕과 [백운역 서쪽 덮개 구간](https://www.openstreetmap.org/way/966136426)은 표면 높이를 그대로 쓰면 선로가 과도하게 솟는다.
+개봉부터 인천까지 19개 역에는 [경인선 전용 추정값](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/seoul/gyeongin-profile.ts)을 사용한다. 기존 [Mapzen 지형](../native/assets/licenses/seoul.md)과 [Copernicus GLO-30](https://registry.opendata.aws/copernicus-dem/) 2021 공개본의 N37 E126 타일에서 역 주변 약 320 × 160m의 높이 분포를 구했다. 선로를 따라 약 64m 간격으로 추출한 표본도 비교했다. 지형 자료에는 건물과 수목 높이도 들어가므로 역 구내의 하위 25% 지점과 양쪽 접근부의 높이를 함께 참고했다. 부천역의 역사 지붕과 [백운역 서쪽 덮개 구간](https://www.openstreetmap.org/way/966136426)은 표면 높이를 그대로 쓰면 선로가 과도하게 솟는다.
 
 게임에서는 백운→동암 1.468km에 걸쳐 13.2m 내려가며 보간 최고 구배는 −11.19‰다. 구일역의 상·하층 높이를 유지하고 개봉역부터 두 방향과 급행·완행이 같은 역 높이를 공유한다. 역간 제어점은 선로별 역간 거리의 비율로 놓았다. `node --test tests/gyeongin-profile.test.mjs`로 양방향 자유 운행·급행·구로 착발 일반 열차의 정차점, 종곡선과 0.5m 간격의 구배를 검사한다.
 
@@ -58,7 +58,7 @@ node scripts/seoul/audit-gradients.mjs --profile K1 > gradients-k1.jsonl
 
 ### 연천~회기와 독산~신창 지상 구간
 
-[지상 구간 추정값](../src/seoul/line1-profile.ts)은 역마다 지면과 레일 높이를, 역 사이마다 [거리 비율, 레일, 지면]을 담는다. 예전에는 모든 역이 지면 위 6.5m에 떠 있었다.
+[지상 구간 추정값](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/seoul/line1-profile.ts)은 역마다 지면과 레일 높이를, 역 사이마다 [거리 비율, 레일, 지면]을 담는다. 예전에는 모든 역이 지면 위 6.5m에 떠 있었다.
 
 - **지면**: 선로 양쪽 80m 안의 [Mapzen 지형](../native/assets/licenses/seoul.md) 표본에서 하위 25% 값. 폭 400m보다 좁은 개천과 지하차도는 메웠다. 건물 높이가 섞인 창동은 4호선 역사심도정보의 지반고 22.7m를 쓴다.
 - **레일**: 지면 위 1.5m. 능선은 12‰ 안에서 절개로 지난다. 대합실이 승강장 아래에 있는 역은 6.5m 위 고가로 두고 양쪽으로 12‰로 내린다.

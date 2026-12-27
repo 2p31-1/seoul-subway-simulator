@@ -1,11 +1,11 @@
 // Append the voices of a derailment to the recorded bank. The four sources
-// are published under CC0 1.0 on Freesound; see public/licenses/audio.md.
+// are published under CC0 1.0 on Freesound; see native/assets/licenses/audio.md.
 //   node scripts/audio/voices.mjs <folder with the downloaded MP3 files>
 import {execFileSync} from 'node:child_process'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 const rate=24000,folder=process.argv[2]
-const at=file=>new URL('../../public/audio/'+file,import.meta.url)
+const at=file=>new URL('../../native/assets/audio/'+file,import.meta.url)
 /** Name, file, start and length in seconds, lowest and highest frequency. */
 const parts=[
   ['panic','491405',.6,9.6,130,7600],['crowd','124022',.8,8.2,130,7200],

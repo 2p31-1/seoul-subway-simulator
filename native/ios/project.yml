@@ -19,8 +19,6 @@ settings:
   configs:
     Debug:
       RUST_PROFILE: debug
-      # Only the web code to compare with needs it (SEOUL_RUST_FEATURES=web-oracle).
-      SEOUL_WEB_LDFLAGS: -framework JavaScriptCore
     Release:
       RUST_PROFILE: release
 targets:
@@ -52,7 +50,7 @@ targets:
         HEADER_SEARCH_PATHS: $(inherited) $(SEOUL_METAL_INCLUDE)
         RUST_TARGET_DIR: $(SRCROOT)/../metal/target
         LIBRARY_SEARCH_PATHS: $(inherited) $(RUST_TARGET_DIR)/$(RUST_TRIPLE)/$(RUST_PROFILE)
-        OTHER_LDFLAGS: $(inherited) -Wl,-no_exported_symbols -lseoul_metal -lc++ -lresolv -lobjc -liconv $(SEOUL_WEB_LDFLAGS)
+        OTHER_LDFLAGS: $(inherited) -Wl,-no_exported_symbols -lseoul_metal -lc++ -lresolv -lobjc -liconv
         DEAD_CODE_STRIPPING: YES
         ENABLE_BITCODE: NO
         ENABLE_PREVIEWS: NO

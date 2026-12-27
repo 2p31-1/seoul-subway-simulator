@@ -33,7 +33,7 @@
 "문제 신고" 또는 "개선 요청"을 누르면 브라우저에서 GitHub 이슈 작성 페이지가 열리고, 아래 정보가 자동으로 입력됩니다. 이 정보는 페이지가 열릴 때 GitHub에 전송됩니다.
 
 - 공통: 앱 버전, 노선, 방향, 역, 시점, 게임 내 시각
-- 문제 신고: 기기 모델, 운영체제 버전, 소리 설정과 재생 상태(설치된 음성 수, 안내방송·무전 재생 횟수 포함), 오디오 출력 종류와 기기 음량 및 중단 횟수(iPhone, iPad)
+- 문제 신고: 기기 모델, 운영체제 버전, 소리 설정과 재생 상태(설치된 음성 수, 안내방송·무전 재생 횟수 포함), 오디오 출력 종류, 기기 음량, 오디오 세션 상태, 소리 중단 기록(횟수와 마지막 중단 사유)(iPhone, iPad)
 
 등록한 이슈는 GitHub 계정 이름, 첨부 사진과 함께 누구나 볼 수 있습니다. 사진에 촬영 위치가 포함되어 있을 수 있으니 등록 전에 확인하시기 바랍니다. GitHub에서의 정보 처리에는 GitHub의 개인정보처리방침이 적용됩니다.
 
@@ -101,7 +101,7 @@ The following is stored only on your device and is not sent to the developer.
 Selecting "문제 신고" (Report a problem) or "개선 요청" (Suggest an improvement) opens a GitHub issue form in your browser with the following filled in. This information is sent to GitHub when the page opens.
 
 - Both: app version, line, direction, station, camera view, in-game time
-- Problem reports: device model, OS version, sound settings and playback status (including the number of installed voices and of announcements and radio messages played), and audio output type, device volume and interruption count (iPhone and iPad)
+- Problem reports: device model, OS version, sound settings and playback status (including the number of installed voices and of announcements and radio messages played), and audio output type, device volume, audio session status and interruption record (count and reason for the last interruption) (iPhone and iPad)
 
 Issues you submit are public, including your GitHub username and any attached photos. Photos may contain location data, so please check them before submitting. GitHub's privacy policy applies to information processed by GitHub.
 

@@ -4,7 +4,7 @@
 
 ## 무엇을 비교했나
 
-`b69e70d` 기준 작업 트리의 [family·model](../../native/metal/src/coach.rs#L53-L99), [build·trailer](../../native/metal/src/coach.rs#L1157-L1173)를 확인했다. 량수는 [stock](../../src/seoul/stock.ts#L15-L20) → [getTrainSpec](../../src/train/fleet.ts#L159-L163) → [Metal 노선 변환](../../native/metal/scripts/routes.mjs#L120) 순서다. 아래 GPU 비교는 별도로 제공된 `fleet-c1b8cc7` 기준샷이며 새 빌드는 하지 않았다.
+`b69e70d` 기준 작업 트리의 [family·model](../../native/metal/src/coach.rs#L53-L99), [build·trailer](../../native/metal/src/coach.rs#L1157-L1173)를 확인했다. 량수는 [stock](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/seoul/stock.ts#L15-L20) → [getTrainSpec](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/train/fleet.ts#L159-L163) → [Metal 노선 변환](../../native/metal/scripts/routes.mjs#L120) 순서다. 아래 GPU 비교는 별도로 제공된 `fleet-c1b8cc7` 기준샷이며 새 빌드는 하지 않았다.
 
 |운행 키|Metal 외형·표기 번호|모델 량수|자료 적용 범위|
 |---|---|---:|---|

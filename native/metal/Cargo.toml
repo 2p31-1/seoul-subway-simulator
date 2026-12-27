@@ -19,19 +19,11 @@ name = "seoul-metal"
 path = "src/main.rs"
 
 [features]
-# 이식한 장면을 웹 장면과 견주는 개발 명령(--scene-port).
+# 시험과 측정에 쓰는 기준 경로.
 oracle = ["seoul-render/oracle"]
-# 비교 기준인 웹 코드를 JavaScriptCore로 실행하는 개발용 경로(--live, 포즈 JSON의
-# --scene). 배포본에는 넣지 않는다.
-web-oracle = []
-
-[[example]]
-name = "scene-host"
-required-features = ["web-oracle"]
 
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
-flate2 = "1"
 png = "0.18"
 pollster = "0.4"
 seoul-canvas = { path = "src/canvas" }
@@ -41,7 +33,6 @@ seoul-ui = { path = "src/ui/native" }
 seoul-play = { path = "src/play" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-taffy = { version = "0.17", default-features = false, features = ["std", "flexbox", "grid", "block_layout", "float_layout", "content_size", "calc"] }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "metal", "wgsl"] }
 winit = "0.30"
 

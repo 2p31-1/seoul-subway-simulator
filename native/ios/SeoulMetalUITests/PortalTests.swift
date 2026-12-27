@@ -1,7 +1,7 @@
 import XCTest
 
 /// Line 1 from the tunnel at Seoul Station up into the open at Namyeong.
-/// The app writes late frames to Documents/web.txt and native.txt: see
+/// The app writes late frames to Documents/native.txt: see
 /// docs/metal-parity/ios-scene.md.
 @MainActor
 final class PortalTests: XCTestCase {
@@ -48,14 +48,6 @@ final class PortalTests: XCTestCase {
             sleep(12)
             keep("\(name)-\(i)")
         }
-    }
-
-    func testWebPage() throws {
-        #if !DEBUG
-        throw XCTSkip("이전 화면은 Debug에만 있다")
-        #endif
-        app.launchArguments = ["-SceneWeb", "1", "-SceneWebLog", "5", "-SceneWebQuery", "route=K1&station=서울역&dir=1"]
-        drive("web")
     }
 
     func testNative() {

@@ -10,7 +10,7 @@
 ```
 
 - **Metal**은 `6b6dd1e` 기준 설치본으로 위 26역과 파라다이스시티를 다시 캡처했다(의정부 두 계통 30장 + 우이 6장 + 신림 1장 + 자기부상 5장 = 42장). 실행 파일 SHA-256 앞 12자리 `fbc4626c6dd2`. 재빌드 없이 정방향 12시 `platform`만 확인했다. 역방향·야간·화면 밖 설비는 미대조다. 나머지 44역은 종전 `2422d8c` 대조 기록이다.
-- **웹**은 이번 27역에 대해 `6b6dd1e` 소스를 대조했다. 브라우저 렌더는 미확인이다. 아래 **외부**·**지하**는 [지상 판정](../../src/seoul/network.ts#L80)과 [역사 분기](../../src/scene/station.ts#L107)를 따른다. 외부는 [일반 경사 지붕](../../src/scene/openStation.ts#L214)·[철골 지주와 소형 표지](../../src/scene/openStation.ts#L280), 지하는 [벽 띠](../../src/scene/station.ts#L305)·[선형 조명](../../src/scene/station.ts#L739)이다. 양쪽 모두 [한국형 전고 승강장문](../../src/scene/station.ts#L386)을 기본으로 쓴다.
+- **웹**은 이번 27역에 대해 `6b6dd1e` 소스를 대조했다. 브라우저 렌더는 미확인이다. 아래 **외부**·**지하**는 [지상 판정](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/seoul/network.ts#L80)과 [역사 분기](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/station.ts#L107)를 따른다. 외부는 [일반 경사 지붕](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/openStation.ts#L214)·[철골 지주와 소형 표지](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/openStation.ts#L280), 지하는 [벽 띠](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/station.ts#L305)·[선형 조명](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/station.ts#L739)이다. 양쪽 모두 [한국형 전고 승강장문](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/station.ts#L386)을 기본으로 쓴다.
 - 링크는 직접 본 사진의 출처다. Commons는 파일 설명의 촬영일 기준이며, 기사 게재일은 따로 표시했다. **부분**은 표지·외관 등 특정 부분만 확인한 경우다. 사진의 연도와 현재가 다를 수 있어 과거 시설을 그대로 복원하라는 뜻은 아니다.
 
 ## 의정부경전철 `Kj`·`KjD` — 16역
@@ -60,7 +60,7 @@ U110~U125는 [2014-01-30 전 역 방문기](https://h1311.tistory.com/35)의 역
 
 ## 우이신설선 `Kl` — 13역
 
-웹 지하형의 [문 상자·유리 띠](../../src/scene/openStation.ts#L62)는 기본 회색과 청회색이다. Metal은 연두 띠 벽·각기둥, 검은 매달림 역명판, 어두운 바닥이 반복된다. 실사의 짙은 문 상부·가느다란 연두선과 벽 매입 역명판을 구분해야 한다.
+웹 지하형의 [문 상자·유리 띠](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/openStation.ts#L62)는 기본 회색과 청회색이다. Metal은 연두 띠 벽·각기둥, 검은 매달림 역명판, 어두운 바닥이 반복된다. 실사의 짙은 문 상부·가느다란 연두선과 벽 매입 역명판을 구분해야 한다.
 
 | 역 | 사진·시점 | 직접 확인한 구조 | 웹·Metal 차이와 수정 대상 |
 |---|---|---|---|
@@ -115,7 +115,7 @@ U110~U125는 [2014-01-30 전 역 방문기](https://h1311.tistory.com/35)의 역
 
 ## 인천공항 자기부상 `Kp` — 6역
 
-웹은 [공항철도 전용 역사](../../src/scene/openStation.ts#L169)를 `Ke`에만 적용한다. Metal 102~106은 하늘이 보이는 차양·황색 띠 각기둥·청색 측판이다. 아래 102·103·105·106의 추가 사진은 각 방문기의 원본 EXIF `DateTimeOriginal` 기준 2016-12-18이다. [용유 방문기](https://platfrom.tistory.com/entry/용유역인천)의 표제 날짜(2017-12-18)와 달라 해당 사진의 기록 시각을 명시한다.
+웹은 [공항철도 전용 역사](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/openStation.ts#L169)를 `Ke`에만 적용한다. Metal 102~106은 하늘이 보이는 차양·황색 띠 각기둥·청색 측판이다. 아래 102·103·105·106의 추가 사진은 각 방문기의 원본 EXIF `DateTimeOriginal` 기준 2016-12-18이다. [용유 방문기](https://platfrom.tistory.com/entry/용유역인천)의 표제 날짜(2017-12-18)와 달라 해당 사진의 기록 시각을 명시한다.
 
 **104 판독 정정:** [공항권 표](airport.md#자기부상-kp)와 [색인](index.md#중복과-판독-차이)이 가리키는 [StationParadiseCity.jpg 원본](https://upload.wikimedia.org/wikipedia/commons/d/db/StationParadiseCity.jpg)(2250×1500)은 **승강장 안에서 문을 비스듬히 본 사진**이다. 전경 유도블록이 지주 사이에서 꺾이고 오른쪽 유리문 너머로 궤도와 맞은편 문이 보인다. 위쪽 밝은 부분도 보로 나뉜 천창이다. 이 사진에서 측면 외관·유리 수직동·경사 통로는 확인할 수 없으므로 해당 외관 판독을 채택하지 않는다.
 

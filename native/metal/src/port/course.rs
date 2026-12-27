@@ -298,6 +298,7 @@ impl Course {
             }
         } else if smooth_curves && seoul {
             ease_rail_curves(&mut xx, &mut zz, &tt, line, rails, &half_platform, STEP, MARGIN);
+            crate::seoul::map::l1::hold_bay(line, &data, &mut xx, &zz);
         } else {
             let (xs, zs) = (xx.clone(), zz.clone());
             // Flatten cartographic vertices into a continuous tangent.
@@ -413,9 +414,9 @@ impl Course {
                 let half = half_platform(s) + 35.;
                 bank[ix(s.d - half)..=ix(s.d + half)].fill(0.);
                 // All four Seongsu roads leave one level slab. Only branch stop
-                // nodes are at the leading cab.
+                // nodes are at the leading cab, and on the shared map not even those.
                 if (line.code == "K2" || line.code == "K2S") && line.stops[s.i].code == "211" {
-                    let ahead = if data.lane.is_some() { -99. } else { 99. };
+                    let ahead = if line.shared { 0. } else { 99. };
                     let centre = s.d - if line.code == "K2S" { ahead } else { 0. };
                     bank[ix(centre - 155.)..=ix(centre + 155.)].fill(0.);
                 }
@@ -423,6 +424,16 @@ impl Course {
             limit_cant(&mut bank);
             for v in &mut bank {
                 *v = js::asin(*v as f64 / gauge) as f32;
+            }
+            // Both roads of one level lie on rails drawn with the cant of the reference course.
+            // A road at a level of its own has its own rails.
+            if let Some(lane) = &data.lane {
+                const LEVEL: f64 = 0.3;
+                for (i, v) in bank.iter_mut().enumerate() {
+                    let p = lane.course.frame(lane.reference(i as f64 * STEP - MARGIN));
+                    let own = smoothstep(0., LEVEL, (p.y - yy[i] as f64).abs());
+                    *v = mix(-p.roll, *v as f64, own) as f32;
+                }
             }
             for (i, v) in bank.iter_mut().enumerate() {
                 if let Some((on, d, w)) = on_trunk(i) {

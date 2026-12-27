@@ -1,6 +1,6 @@
 // Writes src/ui/touch/icons.rs: the lucide drawings of the touch controls
 // as path data, with circles, lines and rectangles turned into paths.
-//   node scripts/touch-icons.mjs
+//   npm install --no-save lucide@1.90.0 && node scripts/touch-icons.mjs
 import * as lucide from 'lucide'
 import {writeFileSync} from 'node:fs'
 

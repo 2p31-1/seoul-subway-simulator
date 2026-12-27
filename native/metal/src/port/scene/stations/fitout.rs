@@ -5,6 +5,7 @@ use super::arex_underground::arex_underground;
 use super::bundang::bundang;
 use super::ceiling_cameras::eye_of;
 use super::ceiling_props::{Aisle, ceiling_props};
+use super::floor_print::{self, PRINT, SHEET};
 use super::goldline::{door_marks, goldline, purifier};
 use super::gtx::gtx;
 use super::gurae_gates::Gates;
@@ -984,10 +985,10 @@ impl Room<'_> {
             if fit.feet {
                 // Discs 0.36 m across, the pair of soles towards the doors.
                 for (o, u) in [-1.62, -1.18, 1.18, 1.62].into_iter().flat_map(|o| [1.35, 1.95].map(|u| (o, u))) {
-                    b.pole(Mat::PAINT, d + o, at(u), f + 0.008, 0.18, 0.006, 0xf2cf1c);
+                    floor_print::disc(b, Mat::PAINT, [d + o, at(u)], f + SHEET, 0.18, 0xf2cf1c);
                     for k in [-0.055, 0.055] {
-                        b.box_(Mat::PAINT, d + o + k, at(u - 0.03), f + 0.013, 0.11, 0.004, 0.066, 0x2a2822);
-                        b.box_(Mat::PAINT, d + o + k, at(u + 0.075), f + 0.013, 0.06, 0.004, 0.052, 0x2a2822);
+                        floor_print::strip(b, Mat::PAINT, d + o + k, at(u - 0.03), f + SHEET + PRINT, 0.11, 0.066, 0., 0x2a2822);
+                        floor_print::strip(b, Mat::PAINT, d + o + k, at(u + 0.075), f + SHEET + PRINT, 0.06, 0.052, 0., 0x2a2822);
                     }
                 }
             }

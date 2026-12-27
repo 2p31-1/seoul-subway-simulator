@@ -25,21 +25,21 @@ fn a_silenced_line_stops_and_the_next_one_is_complete() {
         }
         events
     };
-    sound.play(&[speak(1)], &Vec::new());
+    sound.play(&[speak(1)]);
     let events = run(&mut sound, 0.5);
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].1, "game.spoken(1,'start')");
-    sound.play(&[json!({"type":"silence","id":1})], &Vec::new());
+    sound.play(&[json!({"type":"silence","id":1})]);
     assert!(run(&mut sound, 0.5).is_empty());
     assert!(level(sound.samples(), 0.1, 0.5) > 0.3);
     assert_eq!(level(sound.samples(), 0.6, 1.), 0.);
-    sound.play(&[speak(2)], &Vec::new());
+    sound.play(&[speak(2)]);
     let events = run(&mut sound, 4.);
     let names: Vec<_> = events.iter().map(|e| e.1.as_str()).collect();
     assert_eq!(names, ["game.spoken(2,'start')", "game.spoken(2,'end')"]);
     assert!((events[1].0 - 3.).abs() < 0.06, "{events:?}");
     // Held sound neither plays nor advances.
-    sound.play(&[speak(3)], &Vec::new());
+    sound.play(&[speak(3)]);
     run(&mut sound, 1.);
     sound.hold(true);
     assert!(run(&mut sound, 20.).is_empty());

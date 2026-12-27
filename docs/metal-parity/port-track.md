@@ -54,7 +54,7 @@ PORT_ROUTE=K3 PORT_CELL=14 cargo test ...    # 한 칸. 배열을 그대로 비�
 | `scene/ballast` | 선로 모듈이 직접 만드는 재질 여섯 가지의 값과 텍스처 화소, 방음벽 구간 |
 | `scene/sidetrack-support` | 용산·구로·지축의 실제 유치선 자료. 지형과 이웃 선로는 식으로 대신한다 |
 
-`scene/way`는 배열마다 길이와 FNV-1a 지문을 비교해 결과 크기를 줄인다. 지형은 양쪽에서 같은 식을 쓰며 실제 지형을 쓰는 대조는 장면 전체 비교([port-progress.md](port-progress.md))가 맡는다.
+`scene/way`는 배열마다 길이와 FNV-1a 지문을 비교해 결과 크기를 줄인다. 지형은 양쪽에서 같은 식을 쓰며 실제 지형을 쓰는 대조는 장면 전체 비교([port-progress.md](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/docs/metal-parity/port-progress.md))가 맡는다.
 
 ### 화면
 
