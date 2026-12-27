@@ -9781,12 +9781,10 @@
 {"id": "roads-guro-bend-air", "route": "K1S", "dir": 1, "station": "구로", "view": "free", "world": [-8640, 52, 7190, -8590, 18, 7208], "fov": 50, "tags": ["roads"], "note": "같은 고가를 위에서, 바깥쪽이 이어지고 안쪽이 엇갈리지 않는지. 셈한 자리"},
 {"id": "roads-guro-turn-air", "route": "K1S", "dir": 1, "station": "구로", "view": "free", "world": [-8478, 50, 7276, -8455, 18, 7249], "fov": 60, "tags": ["roads"], "note": "땅 위의 굽은 네 차로 길, 바깥쪽 연석과 보도. 셈한 자리"},
 {"id": "limited-anyang", "route": "K1S", "dir": 1, "train": "K1945", "time": "12:00", "trains": true, "station": "안양", "elapsed": 510, "offset": -300, "view": "cab", "note": "안양: 서울 급행의 운전대에서 본, 옆의 본선에 선 무궁화호 1162", "tags": ["limited", "k1"]},
-{"id": "limited-anyang-top", "route": "K1S", "dir": 1, "train": "K1945", "time": "12:00", "trains": true, "station": "안양", "elapsed": 510, "offset": -60, "view": "drone", "note": "안양: 위에서 본 네 선로와 무궁화호 1162", "tags": ["limited", "k1"]},
-{"id": "limited-gunpo-a", "route": "K1S", "dir": 1, "train": "K1945", "time": "12:00", "trains": true, "station": "군포", "elapsed": -130, "offset": -300, "view": "cab", "note": "군포: 서울 급행의 운전대에서 본, 마주 오는 무궁화호 1162", "tags": ["limited", "k1"], "speed": 60},
-{"id": "limited-gunpo-b", "route": "K1S", "dir": 1, "train": "K1945", "time": "12:00", "trains": true, "station": "군포", "elapsed": -118, "offset": -300, "view": "cab", "note": "군포: 서울 급행의 운전대에서 본, 마주 오는 무궁화호 1162", "tags": ["limited", "k1"], "speed": 60},
-{"id": "limited-gunpo-c", "route": "K1S", "dir": 1, "train": "K1945", "time": "12:00", "trains": true, "station": "군포", "elapsed": -106, "offset": -300, "view": "cab", "note": "군포: 서울 급행의 운전대에서 본, 마주 오는 무궁화호 1162", "tags": ["limited", "k1"], "speed": 60},
+{"id": "limited-gunpo-a", "route": "K1S", "dir": 1, "train": "K1945", "time": "12:00", "trains": true, "station": "군포", "elapsed": -96, "offset": -300, "view": "cab", "note": "군포: 서울 급행의 운전대에서 본, 마주 오는 무궁화호 1162", "tags": ["limited", "k1"], "speed": 60},
+{"id": "limited-gunpo-b", "route": "K1S", "dir": 1, "train": "K1945", "time": "12:00", "trains": true, "station": "군포", "elapsed": -88, "offset": -300, "view": "cab", "note": "군포: 서울 급행의 운전대에서 본, 마주 오는 무궁화호 1162", "tags": ["limited", "k1"], "speed": 60},
+{"id": "limited-gunpo-c", "route": "K1S", "dir": 1, "train": "K1945", "time": "12:00", "trains": true, "station": "군포", "elapsed": -80, "offset": -300, "view": "cab", "note": "군포: 서울 급행의 운전대에서 본, 마주 오는 무궁화호 1162", "tags": ["limited", "k1"], "speed": 60},
 {"id": "limited-suwon", "route": "K1S", "dir": 1, "train": "K1945", "time": "12:00", "trains": true, "station": "수원", "elapsed": 10, "offset": -200, "view": "cab", "note": "수원: 서울 급행의 운전대에서 본 구내", "tags": ["limited", "k1"]},
-{"id": "limited-suwon-top", "route": "K1S", "dir": 1, "train": "K1945", "time": "12:00", "trains": true, "station": "수원", "elapsed": 10, "offset": 0, "view": "drone", "note": "수원: 위에서 본 서울 급행과 낮은 섬", "tags": ["limited", "k1"]},
 {"id": "limited-suwon-south", "route": "K1S", "dir": 1, "train": "K1945", "time": "12:00", "trains": true, "station": "수원", "elapsed": 10, "offset": 420, "view": "cab", "note": "수원 남쪽: 서울 급행에서 본 옆의 본선", "tags": ["limited", "k1"]}
 ]
 }
