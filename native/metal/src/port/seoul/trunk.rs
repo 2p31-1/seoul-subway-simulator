@@ -225,7 +225,16 @@ pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     if c.line.shared && c.line.code == "Kd" && c.nearest(d).stop.name == "청량리" {
         return js::max(0., on.across(c, d, |at| on.roads_at(at)[1]));
     }
+    // 경춘선의 상행은 하행이 떠난 뒤에도 경의중앙선의 상행 위라, `fit_gap`이 그 선로까지 잰다(map/east.rs).
+    if c.line.shared && c.line.code == "Kf" && on.row.on == "Kc" {
+        return own();
+    }
     mix(own(), gap, w)
+}
+/// 하행이 줄기 `on`을 떠난 뒤에도 상행이 남아 있는 곳에서, 줄기의 상행까지. `c`의 배치 좌표.
+pub fn trunk_up(c: &Course, d: f64, on: &str) -> Option<f64> {
+    let on = c.track.trunks.iter().find(|t| t.row.on == on)?;
+    Some(on.across(c, d, |at| gap_at(&on.course, at)))
 }
 /// 줄기를 함께 쓰면서 자기 대피선이 따로 있는 역인가.
 pub fn keeps_loop(c: &Course, name: &str) -> bool {

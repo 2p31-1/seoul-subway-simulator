@@ -13,7 +13,7 @@ use crate::lines::{mix, smoothstep};
 use crate::scene::way::{far_siding_at, gap_at, island_width, siding_at};
 use crate::scene::turnout::platform_reach;
 use crate::seoul::network::Legs;
-use crate::seoul::trunk::REFUGE;
+use crate::seoul::trunk::{REFUGE, trunk_up};
 
 /// 켠 계통. 한 줄에 하나.
 pub const MOVED: &[&str] = &[
@@ -130,10 +130,10 @@ pub const SHARED: &[Shared] = &[
     // 임진강을 지나 290 m부터는 단선이라, 그 앞에서 도라산 쪽 간격으로 옮겨 간다.
     Shared::new("KcD", "KcN", "임진강", "임진강").taper(125.),
     Shared::new("Ki", "Kc", "일산", "능곡").beside(seohae_roads).reach(160., 300.).loops(&["능곡"]),
-    // OSM의 두 갈림은 회기 앞 812 m와 중랑 뒤 459 m다. 갈림에 이르도록 같은 선로를 두고, 분기기 둘레에서
-    // 짧게 자기 선형으로 옮겨야 제 각으로 갈라진다. 회기 앞은 두 점열이 814 m까지 같은데 경춘선의 곡선이 갈림
-    // 앞에서 부풀어, 일찍 떠나면 두 레일이 두 뼘까지 어긋난 채 겹친다.
-    Shared::new("Kf", "Kc", "회기", "중랑").reach(780., 435.).tapers([30., 60.]),
+    // 다듬은 두 하행이 저절로 만나는 자리(회기 앞 732 m, 중랑 뒤 456 m)에서 짧게 옮겨 간다. OSM에서 두 점열이
+    // 갈리는 곳은 회기 앞 약 750 m와 중랑 뒤 약 465 m이고, 분기기의 곡선은 그보다 조금 앞에서 시작한다. 더 일찍
+    // 옮기면 경춘선의 곡선이 0.1~0.4 m 부푼 채 겹치고, 더 늦으면 10도 가까이 꺾인다. 상행은 `KF_UP`이 잇는다.
+    Shared::new("Kf", "Kc", "회기", "중랑").reach(732., 456.).taper(12.),
     // 망우선의 하행은 상봉 앞 305 m의 분기기에서 경춘선 하행에 붙는다(OSM). 거기부터 경춘선의 선로다.
     Shared::new("KfG", "Kf", "상봉", "춘천").beside(mangu_roads).reach(305., 160.).taper(60.),
     // 중랑을 지나는 급행만 본선을 달리고, 나머지는 승강장이 있는 옆 선로에 선다. 망우와 양정도 같다.
@@ -294,8 +294,25 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         return mix(along, jungnang::gap(u), jungnang::trust(u));
     }
     let plain = measured(c, d, s, own);
+    let plain = if c.line.code == "Kf" { on_jungang_up(c, d, plain) } else { plain };
     // 통과선 표의 끝에서는 표 밖의 값과 섞는다. 굴 안에서는 OSM의 간격이 아니라 식의 값이다.
     through::gap(c, s, d).map_or(plain, |near| through::blend(plain, near))
+}
+/// 경춘선의 상행이 경의중앙선의 상행을 떠나는 자리: 회기 앞과 중랑 뒤로 잰 거리. 하행의 갈림보다 바깥이라, 하행이
+/// 떠난 뒤에도 여기까지는 경의중앙선의 상행 위다(OSM에서 두 상행의 점열이 같다). 다듬은 두 선이 저절로 만나는
+/// 자리이고, 거기서 `KF_LEAVES` 동안 표의 간격으로 옮겨 간다.
+const KF_UP: [f64; 2] = [803., 475.];
+const KF_LEAVES: f64 = 12.;
+/// 하행이 떠난 뒤의 경춘선에서 경의중앙선의 상행까지.
+fn on_jungang_up(c: &Course, d: f64, own: f64) -> f64 {
+    let stop = |name: &str| c.stations.iter().find(|s| s.stop.name == name).map(|s| (d - s.d) * c.dir);
+    let (Some(hoegi), Some(jungnang)) = (stop("회기"), stop("중랑")) else { return own };
+    let past = if hoegi < 0. { -hoegi - KF_UP[0] } else { jungnang - KF_UP[1] };
+    if past >= KF_LEAVES || hoegi > 0. && jungnang < 0. {
+        return own;
+    }
+    let up = trunk_up(c, d, "Kc").unwrap_or(own);
+    mix(up, own, smoothstep(0., KF_LEAVES, past))
 }
 /// 표에서 잰 간격. 굴 안과 표의 바깥에서는 식의 값 `own`이다.
 fn measured(c: &Course, d: f64, s: &Platform, own: f64) -> f64 {
@@ -499,4 +516,45 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
         _ => return,
     }
     profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::other_lines::nearest_on;
+    use crate::seoul::network::Database;
+
+    /// 경춘선의 두 선로는 회기 앞과 중랑 뒤에서 경의중앙선의 선로를 그대로 달리다가 분기기답게 갈라진다. 레일이
+    /// 겹친 채 어긋나 나란히 가거나 급히 꺾이지 않는다.
+    #[test]
+    fn the_gyeongchun_line_leaves_the_jungang_line_cleanly() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let ([kc, _], [kf, _]) = (db.trunk("Kc"), db.trunk("Kf"));
+        let stop = |name: &str| kf.stations.iter().find(|s| s.stop.name == name).unwrap().d;
+        for up in [false, true] {
+            let road = |c: &Course, d: f64| c.place(d, if up { gap_at(c, d) * c.layout_sign(d) } else { 0. }, 0.);
+            // 경의중앙선의 같은 쪽 선로에서 벌어진 거리.
+            let off = |d: f64| {
+                let p = road(&kf, d);
+                let u = nearest_on(&kc, p.x, p.z).unwrap();
+                let q = road(&kc, u);
+                ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz).abs()
+            };
+            let turn = |d: f64| {
+                let [p, q, r] = [d - 8., d, d + 8.].map(|d| road(&kf, d));
+                let (a, b) = ((q.z - p.z).atan2(q.x - p.x), (r.z - q.z).atan2(r.x - q.x));
+                (b - a).abs() / 8.
+            };
+            for (from, way) in [(stop("회기") - 700., -1.), (stop("중랑") + 420., 1.)] {
+                let at = |i: i32| from + way * f64::from(i);
+                let part = (0..160).find(|&i| off(at(i)) > 0.05).expect("they part");
+                let clear = (0..160).find(|&i| off(at(i)) > 0.25).unwrap();
+                println!("{} {}: {part}~{clear} m", if up { "상행" } else { "하행" }, if way < 0. { "회기" } else { "중랑" });
+                assert!(clear - part < 16, "{part}~{clear}");
+                let most = (0..clear + 30).map(|i| turn(at(i))).fold(0., f64::max);
+                println!("  반지름 {:.0} m", 1. / most);
+                assert!(most < 1. / 180., "반지름 {:.0} m", 1. / most);
+            }
+        }
+    }
 }
