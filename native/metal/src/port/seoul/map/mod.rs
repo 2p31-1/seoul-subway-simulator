@@ -16,6 +16,7 @@ pub mod jangam;
 pub mod jungnang;
 pub mod l1;
 mod loops;
+pub mod pairs;
 pub mod roads;
 mod solo;
 pub use solo::{BALGOK_FORK, balgok_cross, LAID_FROM_GANGDONG, PARTY_WALL, Lead, beside_nose, decks_meet, in_nose, lead_below, leads, leaves_trunk, level_lead, leaving_by, nose, nose_turnout, outer_end, part_ends, party, party_ends, past_nose, steady_gap, third_end, walled_mains, walls_of_gtx, widened};
@@ -304,7 +305,7 @@ pub fn warps(c: &Course) -> Option<Arc<[Warp]>> {
     let at = |i: usize| i as f64 * STEP - MARGIN;
     let own = |i: usize| {
         let sign = c.layout_sign(at(i));
-        let mut roads = l1::own_places(c, at(i))?;
+        let mut roads = l1::own_places(c, at(i)).or_else(|| pairs::places(c, at(i)))?;
         roads.iter_mut().flatten().for_each(|x| *x *= sign);
         Some(Warp::new(&mut roads))
     };

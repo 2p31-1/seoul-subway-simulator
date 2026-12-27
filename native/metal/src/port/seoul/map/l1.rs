@@ -1939,7 +1939,7 @@ pub fn own_places(c: &Course, d: f64) -> Option<Vec<[f64; 2]>> {
         return None;
     }
     let trunk = c.line.code == "K1";
-    if let Some(yard) = yard_places(c, d).filter(|_| trunk) {
+    if trunk && let Some(yard) = yard_places(c, d) {
         return Some(yard);
     }
     /// 배치와 이보다 멀면 다른 선로를 가리키는 것이다.
