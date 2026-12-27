@@ -12,7 +12,7 @@ use crate::scene::han::{BAY_END, bay_shift, han_layout, han_siding};
 use crate::scene::other_lines::line_one;
 use crate::scene::rail_ground::rail_foot;
 use crate::scene::way::{gap_at, interval, north_yard_portals, running_rail};
-use crate::seoul::map::l1::{along_table, reference};
+use crate::seoul::map::l1::{along_table, reference, trunk_pair, under};
 use crate::seoul::trunk::beside_view;
 use crate::scene::yongsan_tracks::{yongsan_tracks, YongsanTrack};
 use std::sync::Arc;
@@ -163,6 +163,15 @@ impl Roads {
         let q = self.one_down.point(s);
         (q.z - p.z) * p.dx * c.dir - (q.x - p.x) * p.dz * c.dir
     }
+    /// 급행이 직접 짓는 토막에서 완행 상행의 자리. 한 지도에서는 줄기의 표를 읽는다. 완행 두 선로의 간격은 여기서 3.95~4.8 m로
+    /// 바뀌므로, 한 값으로 두면 줄기가 짓는 토막과 만나는 자리에서 레일이 15 cm 튄다.
+    fn local(&self, c: &Course, s: f64) -> f64 {
+        let d = self.yongsan + c.dir * s;
+        if c.line.shared && under(c, d).is_some() {
+            return trunk_pair(c, d)[1][0] * c.dir;
+        }
+        self.origin(c, s) + 4.54
+    }
     fn x(&self, c: &Course, road: &Road, s: f64) -> f64 {
         let Road { from, to, ref route } = *road;
         match *route {
@@ -179,7 +188,7 @@ impl Roads {
                 }
                 mix(q, target, smoothstep(split, END, s))
             }
-            Route::Local { target } => mix(self.origin(c, s) + 4.54, target, smoothstep(-483., END, s)),
+            Route::Local { target } => mix(self.local(c, s), target, smoothstep(-483., END, s)),
             Route::Stub { index, target } => {
                 let east = if c.dir > 0. { 0. } else { -3.86 };
                 let lateral = if index > 0. { -12.4 } else { -17.6 };

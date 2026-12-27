@@ -374,7 +374,9 @@ fn the_express_roads_go_on_south_of_yeongdeungpo() {
                     let near = rails.iter().filter(|r| ((r[0] - x).abs() - 0.751).abs() < 0.1).count();
                     if near < 2 {
                         let table = format!("급행 {:.3}, 대피선 {:.3}/{:.3}, 간격 {:.3}", x, siding_at(&c, d), far_siding_at(&c, d), gap_at(&c, d));
-                        println!("{key} {dir:+}: 영등포 {:+.0} m, {k}번 선로에 레일 {near}줄 ({table})", (d - st.d) * c.dir);
+                        let around: Vec<String> = rails.iter().filter(|r| (r[0] - x).abs() < 4.).map(|r| format!("{:+.3}/{:+.2}", r[0] - x, r[1])).collect();
+                        let p = c.place(d, x * c.layout_sign(d), 0.);
+                        println!("{key} {dir:+}: 영등포에서 달리는 쪽으로 {:+.0} m [{:.1}, {:.1}], {k}번 선로에 레일 {near}줄, 둘레의 레일(옆/높이) {around:?} ({table}, 토막 {:.1}..{:.1})", (d - st.d) * c.dir, p.x, p.z, (a - st.d) * c.dir, (z - st.d) * c.dir);
                         if k < 2 {
                             found.push((key, dir, t));
                         }
