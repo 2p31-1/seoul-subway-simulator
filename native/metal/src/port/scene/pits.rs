@@ -109,6 +109,8 @@ pub fn platforms(c: &Course, st: &Platform) -> Vec<[f64; 2]> {
     match st.siding.as_deref() {
         Some("outer" | "middle") => vec![[e, extra - e], [gap - extra + e, gap - e]],
         Some("inner") => vec![[extra + e, -e], [gap + e, gap - extra - e]],
+        // An island up to the third road, and the platform back beyond its own (Kwangwoon Univ.).
+        Some("beside") if st.side > 0. => vec![[e, extra - e], [gap + e, gap + e + 5.8]],
         _ if st.side > 0. => vec![[e, gap - e]],
         _ => {
             let wall = js::min(0., extra) - e - width;

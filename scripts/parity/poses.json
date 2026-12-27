@@ -9788,6 +9788,8 @@
 {"id": "limited-suwon-south", "route": "K1S", "dir": 1, "train": "K1945", "time": "12:00", "trains": true, "station": "수원", "elapsed": 10, "offset": 420, "view": "cab", "note": "수원 남쪽: 서울 급행에서 본 옆의 본선", "tags": ["limited", "k1"]},
 {"id": "rc4-gwangun-hole", "route": "K1D", "dir": 1, "station": "광운대", "offset": 0, "view": "free", "headlight": false, "spot": [-20, 16.6, 6], "yaw": 0, "pitch": -20, "fov": 60, "time": "12:00", "tags": ["rails"], "note": "서동탄행에서 오른쪽 16.6 m. 승강장이 없는 자리의 땅에 네모난 구멍이 없어야 한다"},
 {"id": "rc4-gwangun-top", "route": "K1D", "dir": 1, "station": "광운대", "offset": 0, "view": "free", "headlight": false, "spot": [-40, 6, 30], "yaw": 0, "pitch": -38, "fov": 60, "time": "12:00", "tags": ["rails"], "note": "서동탄행에서 광운대의 승강장과 둘레의 땅을 위에서"},
-{"id": "rc4-gwangun-stairs", "route": "K1D", "dir": 1, "station": "광운대", "offset": 0, "view": "free", "headlight": false, "spot": [-12, -5, 3.2], "yaw": 0, "pitch": -20, "fov": 65, "time": "12:00", "tags": ["rails"], "note": "서동탄행에서 섬 승강장의 내려가는 계단. 계단 안에 흙이 없어야 한다"}
+{"id": "rc4-gwangun-stairs", "route": "K1D", "dir": 1, "station": "광운대", "offset": 0, "view": "free", "headlight": false, "spot": [-12, -5, 3.2], "yaw": 0, "pitch": -20, "fov": 65, "time": "12:00", "tags": ["rails"], "note": "서동탄행에서 섬 승강장의 내려가는 계단. 계단 안에 흙이 없어야 한다"},
+{"id": "rc4-gwangun-k1-stairs", "route": "K1", "dir": 1, "station": "광운대", "offset": 0, "view": "free", "headlight": false, "spot": [-12, 4.9, 3.2], "yaw": 0, "pitch": -20, "fov": 65, "time": "12:00", "tags": ["rails"], "note": "1호선 하행에서 섬 승강장의 내려가는 계단. 계단 안에 흙이 없어야 한다"},
+{"id": "rc4-gwangun-foot", "route": "K1D", "dir": 1, "station": "광운대", "offset": 0, "view": "free", "headlight": false, "spot": [-6.5, -4.9, 4.2], "yaw": 0, "pitch": -48, "fov": 60, "time": "12:00", "tags": ["rails"], "note": "계단을 바로 위에서 내려다봄. 디딤판이 끝까지 보여야 한다"}
 ]
 }
