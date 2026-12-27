@@ -20,19 +20,25 @@
 | K1, K1S, K1D | 의정부 (110) | 1 | 3 | 본선은 인천 방면 1번과 소요산 방면 3번. 2번은 시종착, 4번은 대피 | [승강장](https://ko.wikipedia.org/wiki/의정부역) |
 | K1, K1S, K1D | 도봉산 (113) | 3 | 2 | 바깥 1·4번은 대피선 | [승강장](https://ko.wikipedia.org/wiki/도봉산역) |
 | K1, K1S, K1D | 창동 (116) | 3 | 2 | 3·4번 인천 방면 중 본선 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/224525466336) [승강장](https://ko.wikipedia.org/wiki/창동역) |
+| K1, K1S, K1D | 녹천 (117) | 3 | 4 | 대합실 표지의 구로·인천 방면 3번, 의정부·소요산 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222931386955) |
 | K1S, K1D, K1G | 독산 (P143) | 1 | 2 | 가산디지털단지 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222853222438) [승강장](https://ko.wikipedia.org/wiki/독산역) |
 | K1S, K1D, K1G | 금천구청 (P144) | 1 | 4 | 구로 방면 4번. 서울 급행은 안쪽 2·3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222853232695) [승강장](https://ko.wikipedia.org/wiki/금천구청역) |
 | K1S, K1D | 석수 (P145) | 1 | 2 | 금천구청 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222853262982) [승강장](https://ko.wikipedia.org/wiki/석수역) |
 | K1S, K1D | 명학 (P148) | 1 | 2 | 안양 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222853281539) [승강장](https://ko.wikipedia.org/wiki/명학역) |
+| K1S, K1D | 군포 (P150) | 4 | 1 | 대합실 표지의 신창·천안·수원 방면 4번, 서울역·청량리 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222788359620) |
 | K1S, K1D | 당정 (P151) | 1 | 2 | 군포 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222788397422) [승강장](https://ko.wikipedia.org/wiki/당정역) |
+| K1S, K1D | 의왕 (P152) | 1 | 4 | 대합실 표지의 병점·천안·신창 방면 1번, 서울·청량리 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222788416160) |
 | K1S, K1D | 성균관대 (P153) | 1 | 4 | 서울·광운대 방면 4번. 서울 급행은 안쪽 2·3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222788435211) [승강장](https://ko.wikipedia.org/wiki/성균관대역) |
+| K1S, K1D | 화서 (P154) | 1 | 2 | 대합실 표지의 구로·서울역·청량리 방면 2번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/jeon704/222096891259) |
 | K1D | 병점 (P157) | 1 | 4 | 서동탄 1번, 신창 2번을 나란히 표기. 서동탄발 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/224336858447) [승강장](https://www.redaily.co.kr/news/articleView.html?idxno=2103) |
 | K1S | 병점 (P157) | 2 | 3 | 신창 방면 2번, 수원 방면은 본선 3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/224336858447) [승강장](https://www.redaily.co.kr/news/articleView.html?idxno=2103) |
 | K1S | 오산 (P160) | 2 | 7 | 1·2번과 7·8번 중 본선 2번과 7번 | [승강장](https://ko.wikipedia.org/wiki/오산역) |
 | K1S | 서정리 (P163) | 2 | 7 | 1·2번과 7·8번 중 본선 2번과 7번 | [승강장](https://ko.wikipedia.org/wiki/서정리역) |
 | K1S | 평택 (P165) | 2 | 7 | 수원 방면 7·8번 중 본선 7번 | [사진1](https://commons.wikimedia.org/wiki/File:20201003_%ED%8F%89%ED%83%9D%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [승강장](https://namu.moe/w/평택역) |
+| K1S | 평택지제 (P164) | 1 | 2 | 대합실 표지의 서울역·청량리 방면 2번, 천안·신창 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222898429565) |
 | K1S | 성환 (P166) | 2 | 7 | 수원 방면 7·8번 중 본선 7번 | [사진1](https://commons.wikimedia.org/wiki/File:Seonghwan_Station_Platform_20240720_%283%29.jpg) [승강장](https://ko.wikipedia.org/wiki/성환역) |
 | K1S | 두정 (P168) | 1 | 4 | 구로 방면 3·4번 중 안전문 설치 홈 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223861903871) [승강장](https://namu.moe/w/두정역) |
+| K1S | 봉명 (P170) | 1 | 2 | 대합실 표지의 천안·서울·청량리 방면 2번, 온양온천·신창 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222898491327) |
 | K1S, K1D | 수원 (P155) | 2 | 9 | 동쪽 섬 2·3번, 서쪽 섬 8·9번. 가운데 4~7번은 일반열차. 상행 완행은 주로 8번에 선다는 설명이 있으나 지도의 운행 노선은 9번 선로다 | [승강장](https://ko.wikipedia.org/wiki/수원역) |
 | K1S | 신창 (P177) | 3 | 2 | 안전문은 2·3번에만 있고 대부분 2번에서 타고 내린다. 도착에 3번을 쓰는 것은 두 방향을 나누려고 정한 것 | [승강장](https://ko.wikipedia.org/wiki/신창역_(아산)) |
 | K1S | 천안 (P169) | 5 | 8 | 서부 승강장 네 홈 중 1호선은 바깥쪽 5·8번. 6·7번은 장항선 | [승강장](https://ko.wikipedia.org/wiki/천안역) |
