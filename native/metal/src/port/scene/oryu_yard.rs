@@ -4,7 +4,7 @@ use crate::js;
 use crate::material::{KeyMap, Mat};
 use crate::scene::ballast::ballast;
 use crate::model::Range;
-use crate::scene::catenary::{from_mast, support, supports_on};
+use crate::scene::catenary::{support, supports_on};
 use crate::scene::geometry::{Batch, Sweep, P, P3};
 use crate::scene::gyeongin_station::gaebong_at;
 use crate::scene::props::{Lod, yard_kr};
@@ -312,8 +312,9 @@ fn mast_place(c: &Course, st: &Platform) -> Option<[f64; 2]> {
     [0., 3., -3., 6., -6., 9., -9., 12., -12.].into_iter().find_map(|o| {
         let d = st.d + c.dir * (MAST + o);
         let x = sections.at(d).centre + c.dir * ASIDE;
-        // The beam of a portal would run through the pole.
-        let portal = from_mast(c, d) < 2.;
+        // The beam of a portal would run through the pole. The trains back find the portals on
+        // the course that draws them, not on a grid of their own.
+        let portal = [d - 1., d, d + 1.].into_iter().any(|q| super::rail_signals::places::mast(c, q));
         let near = |d: f64| rails(c, d).into_iter().any(|axis| js::abs(axis - x) < ROOM);
         let free = !portal && js::abs(d - st.d) > platform_reach(c, st, d - st.d) + 6. && ![d - 1., d, d + 1.].into_iter().any(near);
         free.then_some([d, x])

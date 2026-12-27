@@ -1277,11 +1277,13 @@ pub fn loop_rail(line: &str, code: &str, dir: f64) -> [bool; 2] {
         _ => [false; 2],
     }
 }
-/// Seoksu (#64, #42740), Gwanak (#280), Myeonghak (#282), Uiwang (#18858),
-/// Jiksan (#5963), Dujeong (#29242), Cheonan (#802) and Asan (#290, #33425):
-/// local trains use the outer faces only.
+/// Seoksu (#64, #42740), Gwanak (#280), Myeonghak (#282), Jiksan (#5963), Dujeong
+/// (#29242), Cheonan (#802) and Asan (#290, #33425): local trains use the outer faces
+/// only. Uiwang had such rails too (#18858, from before its screen doors), but the
+/// expresses of Seoul Station call at the inner faces, and in 2022 there are screen doors
+/// along both sides of the island (m.blog.naver.com/qkrtmdwns0x/222788416160).
 pub fn passing_rail(line: &str, code: &str) -> bool {
-    line.starts_with("K1") && matches!(code, "P145" | "P146" | "P148" | "P152" | "P167" | "P168" | "P169" | "P172")
+    line.starts_with("K1") && matches!(code, "P145" | "P146" | "P148" | "P167" | "P168" | "P169" | "P172")
 }
 
 // Backless timber seats, Dohwa and Ganseok platform photographs.

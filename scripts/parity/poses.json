@@ -9754,6 +9754,8 @@
 {"id": "berth-yeongdeungpo-k1g-sign", "route": "K1G", "dir": 1, "station": "영등포", "offset": 0, "view": "free", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "5번의 광명행 1호차 표지와 열린 문: 사진 29865", "spot": [14, 3.4, 2.75], "fov": 70, "pitch": 6},
 {"id": "berth-sindorim-k1g-d", "route": "K1G", "dir": 1, "station": "신도림", "offset": 0, "view": "front", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "10량과 같은 앞머리에 선 셔틀"},
 {"id": "berth-guro-k1g-d", "route": "K1G", "dir": 1, "station": "구로", "offset": 0, "view": "front", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "9번 승강장의 셔틀"},
+{"id": "express-uiwang-u", "route": "K1S", "dir": -1, "station": "의왕", "offset": 0, "view": "front", "train": "K1902", "time": "12:00", "doors": true, "tags": ["map", "station"], "note": "서울 급행이 서는 의왕 3번의 안전문. 전에는 난간이었다"},
+{"id": "express-uiwang-island", "route": "K1S", "dir": 1, "station": "의왕", "offset": 0, "view": "free", "spot": [-60, 5.6, 2.75], "yaw": 0, "pitch": 2, "tags": ["map", "station"], "note": "의왕 섬 승강장의 양쪽 안전문(m.blog.naver.com/qkrtmdwns0x/222788416160의 20번)"},
 {"id": "berth-guro-k1g-u", "route": "K1G", "dir": -1, "station": "구로", "offset": 0, "view": "front", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "5번 승강장의 셔틀"},
 {"id": "berth-doksan-k1g-d", "route": "K1G", "dir": 1, "station": "독산", "offset": 0, "view": "front", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "10량과 같은 앞머리에 선 셔틀. 짝: berth-doksan-k1s-d"},
 {"id": "berth-doksan-k1s-d", "route": "K1S", "dir": 1, "station": "독산", "offset": 0, "view": "front", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "10량의 앞. 표지와 표시기가 셔틀에서 본 것과 같은 자리여야 함"},
