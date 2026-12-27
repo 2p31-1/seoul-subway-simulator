@@ -4,6 +4,7 @@
 //! 거기서 옆으로 떨어진 선로를 달린다. 떨어진 거리는 역 구내에서는 구내 모형의 배치를,
 //! 역 사이에서는 OSM에서 잰 표(data/line1-spread.txt)를 따른다.
 use super::Shared;
+use super::centre::{Beside, centre};
 use super::south::Loops;
 use crate::course::{Course, MARGIN, Platform, Track, TrackStop, elevation};
 use crate::js;
@@ -1761,7 +1762,23 @@ pub fn six(c: &Course, d: f64) -> Option<[f64; 5]> {
         return None;
     }
     struct Six(Vec<Row<5>>);
-    read(&c.memo.peek(|| Six(project(c, "6"))).0, d)
+    let table = read(&c.memo.peek(|| Six(project(c, "6"))).0, d)?;
+    let own = [FAST[0], FAST[1], MAIN[0], MAIN[1], LOCAL_UP];
+    Some(std::array::from_fn(|i| on_centre(c, d, own[i], table[i])))
+}
+/// 경부선 여섯 선로의 중심선(data/centrelines.txt의 gyeongbu). 완행 하행은 줄기 자신이다.
+const GYEONGBU: [&str; 5] = ["main1-down", "main1-up", "main2-up", "main3-down", "main3-up"];
+const MAIN: [usize; 2] = [0, 1];
+const LOCAL_UP: usize = 2;
+const FAST: [usize; 2] = [3, 4];
+/// 줄기에서 그 선로의 중심선까지 잰 거리. 중심선이 시작하고 끝나는 100 m에서는 표의 값에서 옮겨 온다.
+fn on_centre(c: &Course, d: f64, road: usize, table: f64) -> f64 {
+    struct Five([Beside; 5]);
+    if !reference(c) {
+        return table;
+    }
+    let roads = &c.memo.peek(|| Five(GYEONGBU.map(|road| Beside::of(c, centre("gyeongbu", road))))).0;
+    roads[road].at(d).map_or(table, |x| mix(table, x, smoothstep(0., 100., roads[road].room(d))))
 }
 /// 수원의 두 저상 승강장에 붙은 선로 4~7번. 이 열차에서 본 좌우 거리다. 가운데 둘이 본선의 하행과 상행이고,
 /// 남쪽 목에서 급행 선로에 이어질 때까지 적혀 있다. 줄기에 놓이지 않은 열차는 None.
@@ -1777,7 +1794,8 @@ fn namyeong(c: &Course, d: f64) -> Option<Pair> {
     struct North(Vec<Row<2>>);
     let rows = &c.memo.peek(|| North(project(c, "N"))).0;
     // 서울 급행은 자료가 시작하기 57 m 앞에서 줄기 옆으로 온다. 거기까지는 첫 값이다.
-    let [down, up] = read(rows, js::max(d, rows.first()?.d))?;
+    let table = read(rows, js::max(d, rows.first()?.d))?;
+    let [down, up] = MAIN.map(|i| on_centre(c, d, i, table[i]));
     // 자료의 상행은 건넘선으로 하행 본선에 옮겨 탄 급행의 길이다(`seoul_line`). 상행 본선은 그 북쪽에서도 4 m 옆에
     // 나란하다(OSM에서 z 1,900 m의 간격 3.9 m).
     let down = down_to_seoul(c, d, down);
@@ -1814,7 +1832,14 @@ fn four(c: &Course, d: f64) -> Option<[f64; 3]> {
         }
         Four(out)
     };
-    read(&c.memo.peek(table).0, d)
+    let row = read(&c.memo.peek(table).0, d)?;
+    if c.line.code != "K1S" {
+        return Some(row);
+    }
+    // 수원에서는 급행이 본선이 아니라 승강장의 3번과 8번을 달린다. 거기는 그 선로를 잰 표다.
+    let away = c.stations.iter().find(|s| s.stop.code == "P155").map_or(f64::INFINITY, |s| js::abs(d - s.d));
+    let own = [MAIN[0], MAIN[1], LOCAL_UP];
+    Some(std::array::from_fn(|i| mix(row[i], on_centre(c, d, own[i], row[i]), smoothstep(620., 720., away))))
 }
 /// 네 선로 역의 승강장 옆에서 `four`의 값. 승강장이 곧으므로 앞뒤 100 m의 가운데 값 하나로
 /// 둔다. 역 모형은 두 섬의 너비가 같아서 두 쪽의 평균을 쓴다. 급행이 역 앞뒤에서 휘는
