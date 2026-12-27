@@ -106,6 +106,8 @@ pub(super) fn again(line: &str, from: &str, to: &str, runs: Vec<Run>) -> Vec<Run
             (0.6066, 0.6087, 1., "patchBare"),
             (0.6087, 0.626, 1., "patchIvy"),
         ]),
+        // 응봉 쪽 북쪽의 은회색 틀에 맑은 판을 끼운 벽(28832). 쪽과 두 끝은 추정이다.
+        ("옥수", "응봉") if line == "Kc" => out.push((0.7, 0.93, -1., "upright")),
         // Painted boards go on where the overgrown wall ends (235 s). Their length is an estimate.
         ("이촌", "서빙고") if line == "Kc" => out.push((0.235, 0.262, 1., "paintBands")),
         _ => {}
@@ -173,6 +175,8 @@ fn fences(line: &str, from: &str, to: &str) -> &'static [Run] {
             (0.0927, 0.1239, -1., "farFence"),
             (0.1239, 0.1558, -1., "farFence"),
         ],
+        // 지축에서 구파발 쪽으로 양쪽의 가로 골 판벽(55385, 25662). 먼 쪽 끝은 추정이다.
+        ("K3", "지축", "구파발") => &[(0., 0.2, 0., "ribCast")],
         // Grey wire under one tube beside the footpath from the house of Banwol to the bore, on
         // the side of the house (photos 46572, 46578 to 46580).
         ("K4", "반월", "상록수") => &[(0., 0.044, -1., "paleNet")],

@@ -21,7 +21,6 @@ use std::sync::Arc;
 // From east to west: Gyeongbu I down (27694985), relief (380059565),
 // three sorting tracks (380059562/550/551), Gyeongbu I up (770798673).
 // Small offsets under the skew bridges leave clearance for the wall piers.
-// https://www.youtube.com/watch?v=vVKWyFbRGKY&t=4077s
 const SECTIONS: [[f64; 7]; 19] = [
     [-1210., 14., 17.9, 17.9, 17.9, 17.9, 22.5],
     [-1100., 10.6, 15.1, 15.1, 15.1, 15.1, 19.4],

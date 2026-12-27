@@ -282,8 +282,10 @@ fn build() -> Vec<(&'static str, Section)> {
         ("bridgeWall", section(&[(2.2, 0xe0e6ea, Concrete)], 0xb9b3a5, 10., 0., 0.28)),
         // Plain precast panels outside the loops at Gonjiam (y1SC3C0GhiI 1398-1407 s).
         ("loopWall", section(&[(1.5, 0xd6dfe5, Concrete)], 0xbdbcb6, 8., 0., -0.45)),
-        // Dense green net on the ground either side of Bubal (y1SC3C0GhiI 2274-2301,
-        // 2376-2397 s). Close netting reads as a tinted sheet.
+        // Dense green net on the ground past Gonjiam. Close netting reads as a tinted sheet.
+        // 부발 양쪽의 녹색 플라스틱 판(682)과 강변 남쪽의 크림색 판벽(27345). 치수는 추정이다.
+        ("greenBoard", Section { parapet: Some(0xbdb8ac), ..section(&[(1.95, 0x2f9a5e, Slats)], 0x3f8f62, 3., 0., 0.12) }),
+        ("creamLow", section(&[(1.8, 0xddd6c4, Vertical)], 0xb9b4a6, 2., 0., 0.28)),
         ("sheerNet", Section { parapet: Some(0xbdb8ac), ..section(&[(1.95, 0x9cc4ac, Glass)], 0x86b8a0, 3., 0., 0.12) }),
         // Bank in front of the tunnel past Samdong (y1SC3C0GhiI 540-555 s). A low
         // dark mesh, then clear panes between grey posts.

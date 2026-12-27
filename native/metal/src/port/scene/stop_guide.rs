@@ -119,8 +119,8 @@ pub fn stop_display(p: &Pen, w: f64, h: f64, state: Option<&StopGuideState>, bar
     } else {
         hex(0xff3520)
     });
-    // The northbound Yongsan view shows a full-width green field above
-    // signed millimetres. youtube.com/watch?v=vVKWyFbRGKY&t=4040s
+    // A full-width green field above signed millimetres, as at Yongsan
+    // northbound (not confirmed by a photograph).
     if bar && state.word == "양호" {
         p.fill_rect(w * 0.04, h * 0.055, w * 0.92, h * 0.53);
     } else {

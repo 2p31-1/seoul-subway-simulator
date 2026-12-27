@@ -505,7 +505,7 @@ fn caution_rail(b: &Batch, d: f64, x: f64, floor: f64, inward: f64) {
 
 // 1 is a side platform. 2/3 and 4/5 are shared high islands, 6/7 and 8/9
 // are lower and displaced towards Sindorim. Their railheads share y = 0.
-// Front camera vVKWyFbRGKY 56:08–57:12, rear 11Lu96qJOYE 9:37–9:52.
+// Rear camera 11Lu96qJOYE 9:37–9:52.
 // Tubular space frame under brown corrugated sheets, with a roof light along
 // the ridge (#480, #24534, #25956, #29864). Sizes are read from the photographs.
 const EAVES: f64 = 73.;

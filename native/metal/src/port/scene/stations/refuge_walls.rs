@@ -15,6 +15,7 @@ use crate::js;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::acoustic_wall::{self, Kind::{Cast, Clear, Louver}, Look as Wall, Reach, UNJEONG};
 use crate::scene::geometry::{Batch, P, P3, ProfilePoint, Sweep};
+use crate::scene::rail_signals::places::rails;
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use std::borrow::Cow;
 
@@ -102,7 +103,21 @@ fn looks(code: &str) -> &'static [Look] {
         _ => &[],
     }
 }
+/// 퇴계원 승강장 옆, 춘천 쪽으로 왼쪽의 벽(3030, 25446). 승강장 앞뒤의 표에 있는 벽과 같은 꼴로 그 사이를 잇는다. 지도에서
+/// 가장 바깥 선로의 뒤에 두었고, 거리는 추정이다.
+fn toegyewon(b: &Batch, st: &Platform) {
+    let c = &*b.course;
+    let Some(look) = acoustic_wall::look_of("meadow") else { return };
+    let (s, axis) = axis_of(b, Yongmun, 0.);
+    let last = rails(c, st.d).into_iter().map(|x| s * (x - axis(st.d))).filter(|x| *x < 12.).fold(0., js::max);
+    let line = |d: f64| axis(d) + s * (last + 3.6);
+    let ends = [st.d - st.half - 6., st.d + st.half + 6.];
+    acoustic_wall::acoustic_wall(b, look, Reach { first: ends[0], last: ends[1], step: [false; 2] }, [ends[0], ends[1] + 1.], s, &line, &|_| 0.);
+}
 pub fn refuge_wall(b: &Batch, st: &Platform) {
+    if !WEB_LOOK && b.course.line.code.starts_with("Kf") && st.stop.code == "P125" {
+        return toegyewon(b, st);
+    }
     if b.course.line.code != "Kc" || st.siding.as_deref() != Some("inner") {
         return;
     }

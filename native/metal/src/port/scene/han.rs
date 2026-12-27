@@ -200,8 +200,8 @@ fn yongsan_road(c: &Course, layout: &HanLayout, i: usize) -> f64 {
 pub fn yongsan_transfer_edge(c: &Course, st: &Platform) -> Option<f64> {
     Some(yongsan_road(c, &han_layout(c, st.d)?, 1) + c.dir * st.edge)
 }
-/// KORAIL cab ride vVKWyFbRGKY at 1:07:20 shows the left-hand
-/// screen doors on 6. The opposite platform serves 4 and 5.
+/// 6 has screen doors on the left-hand side (not confirmed by a photograph).
+/// The opposite platform serves 4 and 5.
 pub fn yongsan_aprons(c: &Course, st: &Platform) -> [Apron; 3] {
     let layout = han_layout(c, st.d).expect("Yongsan lies on the Han layout");
     let road = |i: usize| yongsan_road(c, &layout, i);

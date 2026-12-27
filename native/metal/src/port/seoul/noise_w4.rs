@@ -99,9 +99,10 @@ pub static ROWS: &[NoiseRow] = &[
     // y1SC3C0GhiI 2268–2274 s
     ("Kh", "이천", "부발", 0.845, 0.888, 1., "slateGlass"),
     // y1SC3C0GhiI 2274–2301 s, 2376–2397 s
-    ("Kh", "이천", "부발", 0.88, 0.956, -1., "sheerNet"),
-    ("Kh", "이천", "부발", 0.888, 0.956, 1., "sheerNet"),
-    ("Kh", "부발", "세종대왕릉", 0.0205, 0.072, 0., "sheerNet"),
+    // 사진(682)에서는 속이 비치지 않는 짙은 녹색 판이고, 승강장 끝에서 바로 보인다.
+    ("Kh", "이천", "부발", 0.88, 0.956, -1., "greenBoard"),
+    ("Kh", "이천", "부발", 0.888, 0.956, 1., "greenBoard"),
+    ("Kh", "부발", "세종대왕릉", 0., 0.072, 0., "greenBoard"),
     // y1SC3C0GhiI 2793–2805 s
     ("Kh", "세종대왕릉", "여주", 0.092, 0.149, 1., "glass"),
     // te6Zs1Dt26g 2496–2523 s
@@ -157,6 +158,11 @@ pub static ROWS: &[NoiseRow] = &[
     // 꼴과 끝, 높이, 색은 추정. 덩굴 비탈은 사진에서 나무만 보인다. The Gwangmyeong
     // shuttle uses other tracks here.
     ("K1", "신도림", "영등포", 0.4, 0.455, -1., "bluePale"),
+    // The same view (992), short of the bridge: a wall with a pale coping before the poplars of
+    // the flats on the south-east, and one along the lane of Mullae-dong on the north-west, which
+    // stands some 7 m farther out than here. Ends (within 60 m) and heights are estimates.
+    ("K1", "신도림", "영등포", 0.12, 0.195, 1., "copedWall"),
+    ("K1", "신도림", "영등포", 0.12, 0.28, -1., "copedWall"),
     ("K1", "신도림", "영등포", 0.455, 0.77, -1., "copedWall"),
     ("K1", "신도림", "영등포", 0.78, 0.905, -1., "ivyBank"),
     ("K1", "영등포", "신길", 0.145, 0.2, -1., "lowFence"),
@@ -165,6 +171,8 @@ pub static ROWS: &[NoiseRow] = &[
     ("K1", "신길", "대방", 0.34, 0.8, -1., "brownRibs"),
     ("K1", "신길", "대방", 0.81, 0.95, -1., "paleHead"),
     ("K1S", "신도림", "영등포", 0.4, 0.455, -1., "bluePale"),
+    ("K1S", "신도림", "영등포", 0.12, 0.195, 1., "copedWall"),
+    ("K1S", "신도림", "영등포", 0.12, 0.28, -1., "copedWall"),
     ("K1S", "신도림", "영등포", 0.455, 0.77, -1., "copedWall"),
     ("K1S", "신도림", "영등포", 0.78, 0.905, -1., "ivyBank"),
     ("K1S", "영등포", "신길", 0.145, 0.2, -1., "lowFence"),
@@ -172,6 +180,8 @@ pub static ROWS: &[NoiseRow] = &[
     ("K1S", "신길", "대방", 0.34, 0.8, -1., "brownRibs"),
     ("K1S", "신길", "대방", 0.81, 0.95, -1., "paleHead"),
     ("K1D", "신도림", "영등포", 0.4, 0.455, -1., "bluePale"),
+    ("K1D", "신도림", "영등포", 0.12, 0.195, 1., "copedWall"),
+    ("K1D", "신도림", "영등포", 0.12, 0.28, -1., "copedWall"),
     ("K1D", "신도림", "영등포", 0.455, 0.77, -1., "copedWall"),
     ("K1D", "신도림", "영등포", 0.78, 0.905, -1., "ivyBank"),
     ("K1D", "영등포", "신길", 0.145, 0.2, -1., "lowFence"),

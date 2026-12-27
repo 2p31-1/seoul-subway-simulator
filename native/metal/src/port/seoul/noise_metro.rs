@@ -25,8 +25,9 @@ static ROWS: [NoiseRow; 20] = [
     ("K2", "대림", "신도림", 0.265, 0.315, 0., "plateGirder"),
     ("K2", "대림", "신도림", 0.315, 0.505, 0., "tallPane"),
     ("K2", "대림", "신도림", 0.53, 0.69, 0., "tallPane"),
-    // Photo 28827 on both sides, near Buramsan. Where it ends is an estimate.
-    ("K4", "불암산", "상계", 0., 0.5, 0., "ribCast"),
+    // Photo 28827 on both sides, near Buramsan. From the air (19550) walls stand on both sides
+    // without a gap as far as the bend. Where the sheets take over is an estimate.
+    ("K4", "불암산", "상계", 0., 0.8, 0., "ribCast"),
     // Photos 1384 and 28764 towards Buramsan, 1385, 1430 and 24485 towards Nowon, over
     // eight spans and more. The far ends and the side that they do not show are estimates.
     ("K4", "불암산", "상계", 0.8, 1., 0., "foldPane"),
