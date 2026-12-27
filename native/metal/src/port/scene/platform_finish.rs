@@ -24,7 +24,9 @@ pub enum Wall {
     /// Hexagons 6 cm across.
     Hex,
     Brick,
-    /// The same tile without a bond.
+    /// Bonded tiles three times as long as high (Line 1).
+    Slim,
+    /// The same tile as `Brick` without a bond.
     Course,
     Upright,
     /// Narrow tiles on end, every other one half a tile higher.
@@ -58,6 +60,7 @@ impl Wall {
             Wall::Mosaic => mat("wall-mosaic"),
             Wall::Hex => mat("wall-hex"),
             Wall::Brick => mat("wall-brick"),
+            Wall::Slim => mat("wall-slim"),
             Wall::Course => mat("wall-course"),
             Wall::Upright => mat("wall-upright"),
             Wall::Stave => mat("wall-stave"),
@@ -83,7 +86,7 @@ impl Wall {
             Wall::Square => 0.8,
             Wall::Mosaic => 0.4,
             Wall::Hex => 0.42,
-            Wall::Brick => 0.4,
+            Wall::Brick | Wall::Slim => 0.4,
             Wall::Course => 0.4,
             Wall::Upright | Wall::Stave => 0.4,
             Wall::Wide => 0.6,
@@ -128,6 +131,9 @@ pub const GRAIN_PITCH: f64 = 2.4;
 /// Long narrow slabs of grey slate in the hall of Hanseong Baekje (19277, 24127,
 /// 25715). Their size is judged by the tactile pads.
 pub const PLANK_PAVING: Mat = mat("paving-plank");
+/// Charcoal slate with a split face, slabs of 0.6 by 0.3 m in running bond, in the halls of the
+/// airport railway in town and of the Gyeongui Line above it (25880, 24863, 26762).
+pub const SLATE_PAVING: Mat = mat("paving-slate");
 pub const CEILING: Mat = mat("ceiling-panel");
 /// Share of the ceiling factors of Lines 5 to 8 that is still wanted. They
 /// were set when a face that looks down had half of its present light.
@@ -288,7 +294,6 @@ struct Observation<'a> {
     band_height: Option<f64>,
     collar: Option<bool>,
     seams: Option<bool>,
-    narrow: Option<bool>,
 }
 #[derive(Clone, Copy, Default)]
 struct Known {
@@ -320,7 +325,6 @@ struct Known {
     band_height: Option<f64>,
     collar: Option<bool>,
     seams: Option<bool>,
-    narrow: Option<bool>,
 }
 impl Known {
     /// What `later` says goes before what is known so far.
@@ -354,7 +358,6 @@ impl Known {
             band_height: later.band_height.or(self.band_height),
             collar: later.collar.or(self.collar),
             seams: later.seams.or(self.seams),
-            narrow: later.narrow.or(self.narrow),
         }
     }
 }
@@ -459,7 +462,6 @@ static KNOWN: LazyLock<HashMap<(&str, &str), Known>> = LazyLock::new(|| {
                 band_height: row.band_height,
                 collar: row.collar,
                 seams: row.seams,
-                narrow: row.narrow,
             });
         }
     }
@@ -691,20 +693,22 @@ pub fn platform_finish(route: &str, id: &str, side: f64, dir: f64) -> Option<Fin
         band_height: known.band_height.unwrap_or(2.36),
         collar: known.collar == Some(true),
         seams: known.seams == Some(true),
-        tile_width: if known.narrow == Some(true) { 0.07 } else { TILE_WIDTH },
+        tile_width: TILE_WIDTH,
         // Columns of lines 7 and 8 stand on a low foot in every photograph.
         plinth: matches!(number, 7 | 8).then_some(0.1),
     })
 }
 
-/// Usual width of the tiles round a column.
-pub const TILE_WIDTH: f64 = 0.1;
+/// Usual width of the tiles round a column. They are three times as tall as wide:
+/// 28531, 28601, 27504, 28424, 28019 and 20136 (Line 5), 18785, 20151 and 20149
+/// (Line 6), 25404 and 25405 (Line 7), 24600, 28446 and 27944 (Line 3).
+pub const TILE_WIDTH: f64 = if WEB_LOOK { 0.1 } else { 0.2 / 3. };
 /// Unit post whose tiles keep their size whatever its girth and height. Whole
 /// tiles go round it, so no seam shows.
 pub fn tile_shaft(radius: f64, height: f64, round: bool, wide: f64) -> Arc<Geometry> {
     type Shafts = HashMap<(bool, i64, i64), Arc<Geometry>>;
     static SHAFTS: LazyLock<Mutex<Shafts>> = LazyLock::new(Default::default);
-    let around = js::round(if round { 2. * js::PI * radius / wide } else { 2. * radius / 0.1 });
+    let around = js::round(if round { 2. * js::PI * radius / wide } else { 2. * radius / wide });
     let up = js::round(height / 0.05);
     let make = || {
         let mut shape = if round { CylinderGeometry(&[0.5, 0.5, 1., 28., 1.]) } else { BoxGeometry(&[]) };
@@ -734,6 +738,19 @@ const TONE: [&str; 4] = ["#eeeeec", "#e6e6e4", "#ebebe9", "#e3e3e1"];
 // The joints are twice as wide here as the 3 mm of the photographs (26802,
 // 30121, 42796), and so drawn half as dark.
 fn paving(c: &Pen, w: f64, h: f64) {
+    if !WEB_LOOK {
+        // 1.6 mm for each pixel: joints of 3 mm in their true tone, and chips close together
+        // as in 25377, 28601, 29413 and 35261. The mean stays that of the coarse picture, so
+        // the floor colours of the stations still hold.
+        c.set_fill_style(css("#8a8781"));
+        c.fill_rect(0., 0., w, h);
+        let tone = ["#f8f7f6", "#eff0ef", "#f4f3f1", "#eeedea"].map(css);
+        for (i, j) in (0..4).flat_map(|i| (0..4).map(move |j| (i, j))) {
+            c.set_fill_style(tone[(i * 3 + j * 2 + (i * j) % 3) % 4]);
+            c.fill_rect(i as f64 * w / 4. + 1., j as f64 * h / 4. + 1., w / 4. - 2., h / 4. - 2.);
+        }
+        return grains(c, w, h, 619., &["#5a57545a", "#ffffff90", "#a5a09978", "#cbc7c190", "#7d79745c"], 72000);
+    }
     c.set_fill_style(css("#b4b2ae"));
     c.fill_rect(0., 0., w, h);
     let tone = TONE.map(css);
@@ -744,10 +761,8 @@ fn paving(c: &Pen, w: f64, h: f64) {
         }
     }
     let rng = random(619.);
-    // The chips of terrazzo stand out more in photographs, and darken the stone.
-    let (speckle, count) = if WEB_LOOK { (["#5552", "#fff4", "#7a6f6528"], 6800) } else { (["#3f3b3860", "#ffffff48", "#6b5f5558"], 15000) };
-    let speckle = speckle.map(css);
-    for n in 0..count {
+    let speckle = ["#5552", "#fff4", "#7a6f6528"].map(css);
+    for n in 0..6800 {
         c.set_fill_style(speckle[n % 3]);
         let (x, y) = (rng.next() * w, rng.next() * h);
         let (w, h) = (1. + rng.next(), 1. + rng.next());
@@ -851,6 +866,36 @@ fn planks(c: &Pen, w: f64, h: f64) {
         c.set_fill_style(streak[n % 2]);
         let (x, y) = (rng.next() * w, rng.next() * h);
         c.fill_rect(x, y, 10. + rng.next() * 46., 1.);
+    }
+}
+/// Drawn pale, the halls bring the grey. The picture covers `GRAIN_PITCH`. The slabs differ in
+/// tone, and shallow steps where the stone was split run along them.
+fn slates(c: &Pen, w: f64, h: f64) {
+    const ROWS: usize = 8;
+    const LONG: usize = 4;
+    c.set_fill_style(css("#8d8b88"));
+    c.fill_rect(0., 0., w, h);
+    let rng = random(2486.);
+    let (long, row) = (w / LONG as f64, h / ROWS as f64);
+    let tone = ["#d6d4d0", "#cbc9c6", "#dedcd7", "#c3c2c1", "#d2cfc9", "#cdcccb", "#bebcb9"].map(css);
+    let [rise, fall] = ["#ffffff20", "#35343222"].map(css);
+    for i in 0..ROWS {
+        let shift = if i % 2 == 1 { long / 2. } else { 0. };
+        let row_tone: Vec<usize> = (0..LONG).map(|_| (rng.next() * 7.) as usize % 7).collect();
+        for j in 0..=LONG {
+            // The slab cut by the edge of the picture goes on at the other side.
+            let (x, y) = ((j as f64 - 1.) * long + shift, i as f64 * row);
+            c.set_fill_style(tone[row_tone[j % LONG]]);
+            c.fill_rect(x + 1., y + 1., long - 2., row - 2.);
+        }
+    }
+    for n in 0..2600 {
+        let (x, y) = (rng.next() * w, rng.next() * h);
+        let (wide, deep) = (8. + rng.next() * rng.next() * 90., 1. + rng.next() * 2.);
+        for (off, ink) in [(0., rise), (deep, fall)] {
+            c.set_fill_style(if n % 5 == 0 { fall } else { ink });
+            c.fill_rect(x, y + off, wide, deep);
+        }
     }
 }
 fn tiles(rows: usize, columns: usize, joint: f64, color: &str, bond: bool) -> Texture {
@@ -1030,19 +1075,24 @@ fn granite(c: &Pen, w: f64, h: f64) {
     let rng = random(645.);
     c.set_fill_style(css("#efeeec"));
     c.fill_rect(0., 0., w, h);
-    let speckle = ["#8a898799", "#ffffff99", "#b9b7b399", "#5f5e5e99"].map(css);
-    for n in 0..15000 {
-        c.set_fill_style(speckle[n % 4]);
-        let (x, y) = (rng.next() * w, rng.next() * h);
-        let (w, h) = (1. + rng.next() * 2.4, 1. + rng.next() * 2.4);
-        c.fill_rect(x, y, w, h);
+    if WEB_LOOK {
+        let speckle = ["#8a898799", "#ffffff99", "#b9b7b399", "#5f5e5e99"].map(css);
+        for n in 0..15000 {
+            c.set_fill_style(speckle[n % 4]);
+            let (x, y) = (rng.next() * w, rng.next() * h);
+            let (w, h) = (1. + rng.next() * 2.4, 1. + rng.next() * 2.4);
+            c.fill_rect(x, y, w, h);
+        }
+    } else {
+        grains(c, w, h, 645., &["#8a898799", "#ffffff99", "#b9b7b399", "#5f5e5e80", "#d6d4d0a0"], 50000);
     }
     c.set_fill_style(css("#6d6b68"));
+    let joint = w / 256.;
     for i in 0..4 {
         let x = i as f64 * w / 4.;
-        c.fill_rect(x, 0., 2., h);
+        c.fill_rect(x, 0., joint, h);
         for j in 0..2 {
-            c.fill_rect(x, j as f64 * h / 2. + if i % 2 == 1 { h / 4. } else { 0. }, w / 4., 2.);
+            c.fill_rect(x, j as f64 * h / 2. + if i % 2 == 1 { h / 4. } else { 0. }, w / 4., joint);
         }
     }
 }
@@ -1221,13 +1271,20 @@ fn clay(c: &Pen, w: f64, h: f64, upright: bool) {
 }
 /// Grey granite of the Bundang line south of Seonjeongneung: quartz, feldspar
 /// and mica 3 to 7 mm across, on 1.6 m of wall (photographs 3528, 942, 5916
-/// and 2679). Grains that cross an edge go on at the opposite one.
+/// and 2679).
 fn grain(c: &Pen, w: f64, h: f64) {
     c.set_fill_style(css("#e6e7e9"));
     c.fill_rect(0., 0., w, h);
-    let rng = random(3528.);
-    let tone = ["#6b6c709e", "#ffffffb2", "#a4a5a8b2", "#4648508c", "#c3c4c7cc"].map(css);
-    for n in 0..52000 {
+    grains(c, w, h, 3528., &["#6b6c709e", "#ffffffb2", "#a4a5a8b2", "#4648508c", "#c3c4c7cc"], 52000);
+}
+/// Pixels of a square of granite slabs.
+const STONES: f64 = if WEB_LOOK { 512. } else { 1024. };
+/// Uneven grains 2 to 7 mm across, at 1.2 to 1.6 mm for each pixel. Those that cross an edge go
+/// on at the opposite one.
+fn grains(c: &Pen, w: f64, h: f64, seed: f64, tone: &[&str; 5], count: usize) {
+    let rng = random(seed);
+    let tone = tone.map(css);
+    for n in 0..count {
         c.set_fill_style(tone[n % 5]);
         let (x, y, r) = (rng.next() * w, rng.next() * h, 0.8 + rng.next() * 1.4);
         let (long, turn) = (r * (0.8 + rng.next() * 0.9), rng.next() * js::PI);
@@ -1252,20 +1309,25 @@ fn grain(c: &Pen, w: f64, h: f64) {
 fn flamed(c: &Pen, w: f64, h: f64) {
     c.set_fill_style(css("#e2dfdb"));
     c.fill_rect(0., 0., w, h);
-    let rng = random(756.);
-    let speckle = ["#8f898478", "#ffffff90", "#5f5a5668", "#c4b9ae80"].map(css);
-    for n in 0..13000 {
-        c.set_fill_style(speckle[n % 4]);
-        let (x, y) = (rng.next() * w, rng.next() * h);
-        let (w, h) = (1.5 + rng.next() * 2.6, 1.5 + rng.next() * 2.6);
-        c.fill_rect(x, y, w, h);
+    if WEB_LOOK {
+        let rng = random(756.);
+        let speckle = ["#8f898478", "#ffffff90", "#5f5a5668", "#c4b9ae80"].map(css);
+        for n in 0..13000 {
+            c.set_fill_style(speckle[n % 4]);
+            let (x, y) = (rng.next() * w, rng.next() * h);
+            let (w, h) = (1.5 + rng.next() * 2.6, 1.5 + rng.next() * 2.6);
+            c.fill_rect(x, y, w, h);
+        }
+    } else {
+        grains(c, w, h, 756., &["#8f898480", "#ffffff90", "#5f5a5670", "#c4b9ae90", "#a59d9670"], 46000);
     }
     c.set_fill_style(css("#4a4745"));
+    let joint = w * 3. / 512.;
     for x in [0., w / 2.] {
-        c.fill_rect(x, 0., 3., h);
+        c.fill_rect(x, 0., joint, h);
     }
-    c.fill_rect(0., 0., w / 2., 3.);
-    c.fill_rect(w / 2., h / 2., w / 2., 3.);
+    c.fill_rect(0., 0., w / 2., joint);
+    c.fill_rect(w / 2., h / 2., w / 2., joint);
 }
 
 /// Label of the rescue equipment locker, without the operator's mark.
@@ -1453,7 +1515,7 @@ fn boss(c: &Pen, w: f64, h: f64) {
     c.fill_rect(0., 0., w, h);
     c.set_fill_style(css("#e4e3e0"));
     c.fill_rect(1.5, 1.5, w - 3., h - 3.);
-    for (r, from, to) in [(54., "#fbfbfa", "#b9b7b3"), (46., "#cbc9c5", "#f4f3f1")] {
+    for (r, from, to) in [(54., "#f0efed", "#cbc9c5"), (46., "#d6d4d1", "#ecebe9")] {
         let mut g = Gradient::linear(w / 2. - r, 0., w / 2. + r, 0.);
         g.add_color_stop(0., css(from));
         g.add_color_stop(1., css(to));
@@ -1477,10 +1539,12 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("studs-open"),
     mat("paving-grain"),
     mat("paving-plank"),
+    mat("paving-slate"),
     mat("wall-square"),
     mat("wall-mosaic"),
     mat("wall-hex"),
     mat("wall-brick"),
+    mat("wall-slim"),
     mat("wall-course"),
     mat("wall-upright"),
     #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
@@ -1619,7 +1683,7 @@ pub fn finish_materials(kit: &Surfaces) {
         });
         set("ceiling-board", boards.repeating(), 0.34, 0.08);
         set("ceiling-boss", canvas_map(128., 128., boss).repeating(), 0.42, 0.);
-        let stone = Some(Arc::new(canvas_map(512., 512., paving).repeating()));
+        let stone = Some(Arc::new(canvas_map(STONES, STONES, paving).repeating()));
         kit.set("paving", Material { map: stone.clone(), roughness: 0.33, ..Material::standard() });
         // Mirror-polished granite of Shinbundang, Bundang and GTX-A. It throws
         // back the separate ceiling lights instead of a broad sheen.
@@ -1642,6 +1706,7 @@ pub fn finish_materials(kit: &Surfaces) {
             // on the floor that no photograph shows.
             set("paving-grain", canvas_map(1024., 1024., grained).repeating(), 0.5, 0.);
             set("paving-plank", canvas_map(1024., 1024., planks).repeating(), 0.5, 0.);
+            set("paving-slate", canvas_map(1024., 1024., slates).repeating(), 0.78, 0.);
         }
         set("wave-tile", canvas_map(256., 256., waves).repeating(), 0.78, 0.);
         set("cable-tray", canvas_map(64., 64., cable_tray).repeating(), 0.7, 0.);
@@ -1654,8 +1719,20 @@ pub fn finish_materials(kit: &Surfaces) {
         for name in ["wall-square", "wall-mosaic"] {
             kit.set(name, Material { map: square.clone(), roughness: 0.31, metalness: 0.02, ..Material::standard() });
         }
+        if !WEB_LOOK {
+            // The joints take about a twentieth of the tile and are nearly black
+            // (878, 3819, 3868, 3894, 3914, 20285, 26476).
+            joined("wall-square", tiles(4, 4, 3.4, "#3b3936", false));
+        }
         set("wall-hex", canvas_map(512., 512., hexagons).repeating(), 0.27, 0.02);
-        joined("wall-brick", tiles(4, 2, 3., "#5c5a55", true));
+        if WEB_LOOK {
+            joined("wall-brick", tiles(4, 2, 3., "#5c5a55", true));
+        } else {
+            // Dark joints, wider between the courses (20196, 28935, 28957, 4070).
+            joined("wall-brick", jointed(4, 2, [4.2, 3.2], "#47443f", true));
+        }
+        // Jegidong, Jongno 3-ga and Jonggak (4111, 33742, 52970).
+        joined("wall-slim", jointed(6, 2, [3.6, 2.6], "#47443f", true));
         // Daecheong lays the same tile without a bond, Hangnyeoul on end.
         joined("wall-course", tiles(4, 2, 3.6, "#3f3e3b", false));
         joined("wall-upright", tiles(2, 4, 3.6, "#3f3e3b", false));
@@ -1699,7 +1776,7 @@ pub fn finish_materials(kit: &Surfaces) {
         });
         set("wall-board", board.repeating(), 0.36, 0.02);
         set("wall-grain", canvas_map(1024., 1024., grain).repeating(), 0.38, 0.02);
-        set("wall-speckle", canvas_map(512., 512., flamed).repeating(), 0.42, 0.02);
+        set("wall-speckle", canvas_map(STONES, STONES, flamed).repeating(), 0.42, 0.02);
         set("ceiling-panel", tiles(2, 1, 1.4, "#8c8a86", false), 0.82, 0.02);
         let marble = marble_map(false);
         // Square post 0.85 m wide. Each face of the unit box carries the whole map.
@@ -1708,7 +1785,7 @@ pub fn finish_materials(kit: &Surfaces) {
         set("wall-folded", folded, 0.2, 0.02);
         slab.repeat = v2(0.35, 1.2);
         set("wall-marble", marble, 0.24, 0.02);
-        set("wall-granite", canvas_map(512., 512., granite).repeating(), 0.36, 0.02);
+        set("wall-granite", canvas_map(STONES, STONES, granite).repeating(), 0.36, 0.02);
         set("post-marble", slab, 0.24, 0.02);
         // Polished speckled granite of the eight-sided posts at Nowon.
         let mut speckle = canvas_map(256., 256., |c, w, h| {
@@ -1726,9 +1803,10 @@ pub fn finish_materials(kit: &Surfaces) {
         .repeating();
         speckle.repeat = v2(4., 3.);
         set("post-stone", speckle, 0.3, 0.02);
-        // Tiles of 0.1 × 0.2 m, U around the post and V up. The shaft carries its
+        // Upright tiles 0.2 m high, U around the post and V up. The shaft carries its
         // own size in its coordinates, see tile_shaft.
-        let post = jointed(4, 4, [5., 2.6], "#57554f", false);
+        let (gap, grout) = if WEB_LOOK { ([5., 2.6], "#57554f") } else { ([6.5, 2.8], "#4a4843") };
+        let post = jointed(4, 4, gap, grout, false);
         // Dongnimmun and Seoul Station: small square tiles.
         let mut small = post.copy();
         // 0.12 m high on a post that runs on above the low ceiling.

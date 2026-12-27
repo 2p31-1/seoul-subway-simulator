@@ -2,7 +2,7 @@
 use crate::geom::color;
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, ProfilePoint, Sweep};
-use crate::scene::platform_finish::{GLOSS_PAVING, GRAIN_PAVING, MATT_PAVING, PLANK_PAVING, SOFT_PAVING, floor_finish};
+use crate::scene::platform_finish::{GLOSS_PAVING, GRAIN_PAVING, MATT_PAVING, PLANK_PAVING, SLATE_PAVING, SOFT_PAVING, floor_finish};
 
 /// Sweeps with a colour moved towards red and away from blue.
 pub struct Hued<'a> {
@@ -44,10 +44,20 @@ pub struct HallHue {
 /// floor is nearly as bright and the ceiling three quarters as bright (30230,
 /// 23474, 27394, 29928, 40857 and 30259). The lamps show in it as distinct
 /// spots, with a blur from the grain.
+///
+/// Slate lies in the halls of the airport railway in town (18627, 24302, 24863, 25000, 43077) and
+/// of the Gyeongui Line above it (26762, 28011, 30546, 26729). Under lamps that leave the ceiling
+/// dim it is a neutral grey, nearly as bright as the ceiling or brighter.
 pub fn hall(line: &str, id: &str) -> Option<HallHue> {
+    let slate = |floor: u32, ground: f64| Some(HallHue { stone: SLATE_PAVING, floor, ground, roof: 1., shine: 0. });
     let granite = HallHue { stone: GRAIN_PAVING, floor: 0xf0ebe0, ground: 1.25, roof: 0.74, shine: 2. };
     match id {
-        _ if WEB_LOOK || !line.starts_with("K9") => None,
+        _ if WEB_LOOK => None,
+        "A01" if line.starts_with("Ke") => slate(0x9d988d, 1.35),
+        "A02" | "A03" | "A04" if line.starts_with("Ke") => slate(0x918c82, 1.35),
+        "K311" | "K312" | "K313" if line.starts_with("Kc") => slate(0x7f7c78, 1.),
+        "K314" | "K315" if line.starts_with("Kc") => slate(0x74726f, 1.),
+        _ if !line.starts_with("K9") => None,
         // The lamps are but a pale haze on the slate there (19277, 25715).
         "935" => Some(HallHue { stone: PLANK_PAVING, ground: 1.1, shine: 1., ..granite }),
         _ => Some(granite),
