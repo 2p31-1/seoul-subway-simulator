@@ -441,9 +441,9 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
     guide(124., 132., -1.04);
     guide(110., 194., side + 1.36);
     for [u, l, r] in [[124., -1.04, 4.06], [194., 4.06, side + 1.36]] {
-        b.box_(Mat::RIBS, at(u), x((l + r) / 2.), f + 0.014, r - l, 0.018, 0.304, 0xffdb84);
+        b.box_(Mat::RIBS, at(u), x((l + r) / 2.), f + 0.0045, r - l, 0.009, 0.304, 0xffdb84);
         for q in [l, r] {
-            b.box_(Mat::BUMPS, at(u), x(q), f + 0.025, 0.45, 0.012, 0.45, 0xffdf85);
+            b.box_(Mat::BUMPS, at(u), x(q), f + 0.0105, 0.45, 0.012, 0.45, 0xffdf85);
         }
     }
     for [u, l, r] in [[-105., e, gap - e], [-41., side, side + 6.41], [196.2, e, side + 6.41]] {
@@ -491,7 +491,7 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
             row.keep(b, &positions, edge, f);
         }
         let strip = edge + s * 0.73;
-        b.sweep(open_concrete::tactile(b, Mat::BUMPS, true), a, z, &[P(strip - 0.147, f + 0.015), P(strip + 0.147, f + 0.015)], 0xffffff, 0.295, 3.2);
+        b.sweep(open_concrete::tactile(b, Mat::BUMPS, true), a, z, &[P(strip - 0.147, f + 0.0105), P(strip + 0.147, f + 0.0105)], 0xffffff, 0.295, 3.2);
         b.sweep(Mat::PAINT, a, z, &[P(edge + s * 0.35 - 0.021, f + 0.009), P(edge + s * 0.35 + 0.021, f + 0.009)], 0xf4d97c, 1., 3.2);
         let key = panel(b, i as f64 + 1.);
         for v in [-95., -49., 0., 49., 95.] {

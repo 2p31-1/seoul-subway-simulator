@@ -684,7 +684,7 @@ pub fn yeongdeungpo_station(
                 open_concrete::tactile(b, Mat::BUMPS, true),
                 lo,
                 hi,
-                &[P(-0.15, h + 0.012), P(0.15, h + 0.012)],
+                &[P(-0.15, h + 0.0105), P(0.15, h + 0.0105)],
                 0xf5ca53,
                 0.3,
                 2.,

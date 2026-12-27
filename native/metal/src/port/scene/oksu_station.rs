@@ -652,7 +652,7 @@ fn downstairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs) {
         // The cut face of the platform and the deck above the foot.
         b.box_(Mat::CEMENT, d + 7.05, x, (f - 1.6) / 2., 2.21, f + 1.3, 0.1, 0xa9adab);
     }
-    b.box_(Mat::BUMPS, d - 7.24, x, f + 0.011, 2.14, 0.025, 0.37, WHITE);
+    b.box_(Mat::BUMPS, d - 7.24, x, f + 0.0105, 2.14, 0.025, 0.37, WHITE);
     for s in SIDES {
         let q = x + s * 1.09;
         b.box_(Mat::PORCELAIN, d, q, f + 0.48, 0.12, 0.96, 14.11, IVORY);

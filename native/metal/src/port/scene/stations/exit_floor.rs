@@ -21,16 +21,72 @@ const RAMP: [f64; 2] = [1.6, 5.];
 const SLOPE: f64 = 6.;
 /// A street on a wall or in a cutting is not walked to.
 const WALKED: [f64; 2] = [-0.4, 1.];
+/// The pavements before exit 1 of Anguk and exit 4 of Jamwon lie 1.0 to 1.2 m over the ground of
+/// the model, and level with it on 3746 and 20713. Before exit 1 of Geomdan Sageori the land stopped
+/// at the same height and left a pit.
+const HIGHER: f64 = 1.25;
 /// The same for an exit that was lifted to its street.
 const LIFTED: f64 = 5.;
+fn walked(e: &Entrance) -> [f64; 2] {
+    let higher = matches!((e.station, e.exit), ("안국", "1") | ("잠원", "4") | ("검단사거리", "1"));
+    [WALKED[0], if higher { HIGHER } else { WALKED[1] }]
+}
 /// Over the terrain, the covers of the town that an apron lies on: lawns and
 /// yards, but not the squares, which are paved themselves.
 const COVER: [f64; 2] = [0.04, 0.115];
 /// Length of the pieces of an apron, and of a strip of guide blocks.
 const PIECE: f64 = 1.;
+/// Behind the front of an entrance it is over the land all along from here on. An estimate.
+const PAST: f64 = 1.5;
 const BLOCK: f64 = 0.3;
 /// The guide blocks lie this far over what they are on.
 const PROUD: f64 = 0.02;
+
+/// The floor stays this far under the treads of the steps beside it.
+const BELOW: f64 = 0.03;
+/// Away from them it climbs again to what lies around, by this much for each metre. An estimate.
+const CLIMB: f64 = 0.35;
+/// The floor is laid in pieces between points, so it is held down as far out as one of these reaches.
+const HELD: f64 = 0.7;
+/// The same for a forecourt, whose pieces are larger.
+const HELD_COURT: f64 = 1.3;
+/// Length of the pieces of an apron with steps.
+const FINE: f64 = 0.5;
+
+/// Steps on the floor, or a level part before them. It lies under all of their treads.
+pub struct Flight {
+    /// The middle of the upper or inner end, in `u` and `v`, and the way that it runs from there.
+    pub from: [f64; 2],
+    pub way: [f64; 2],
+    pub long: f64,
+    pub half: f64,
+    /// A line under the treads: its height at both ends.
+    pub under: [f64; 2],
+    /// Where each tread begins and ends along the way, and its top.
+    pub treads: Vec<[f64; 3]>,
+}
+impl Flight {
+    /// The highest that the floor may lie at a point.
+    fn most(&self, u: f64, v: f64, held: f64) -> f64 {
+        let (du, dv) = (u - self.from[0], v - self.from[1]);
+        let t = du * self.way[0] + dv * self.way[1];
+        let across = js::abs(du * self.way[1] - dv * self.way[0]);
+        let beyond = js::max(0., js::max(-t, t - self.long) - held);
+        let out = js::hypot(&[beyond, js::max(0., across - self.half - held)]);
+        let part = if self.long > 0. { js::max(0., js::min(1., t / self.long)) } else { 0. };
+        self.under[0] + (self.under[1] - self.under[0]) * part - BELOW + out * CLIMB
+    }
+    /// Places on the treads, in `u`, height and `v`.
+    pub fn places(&self) -> Vec<[f64; 3]> {
+        let on = |[a, b, top]: [f64; 3]| {
+            [-0.9, -0.5, 0., 0.5, 0.9].map(|k| {
+                let (t, o) = ((a + b) / 2., self.half * k);
+                [self.from[0] + self.way[0] * t - self.way[1] * o, top, self.from[1] + self.way[1] * t + self.way[0] * o]
+            })
+        };
+        self.treads.iter().flat_map(|t| on(*t)).collect()
+    }
+}
 
 /// The outer edge of a pavement, with the way in towards the street.
 struct Kerb {
@@ -98,7 +154,13 @@ pub struct ExitFloor<'a> {
     half: f64,
     back: f64,
     kerbs: Vec<Kerb>,
+    /// How far under and over the ground the pavements lie that it runs on to.
+    pub walked: [f64; 2],
     pub apron: Apron,
+    /// The floor does not cover them.
+    pub flights: Vec<Flight>,
+    /// How many steps lead up to the mouth.
+    pub steps: f64,
 }
 impl<'a> ExitFloor<'a> {
     pub fn new(land: &'a dyn Land, e: &Entrance, apron: Apron) -> Self {
@@ -108,7 +170,18 @@ impl<'a> ExitFloor<'a> {
         let edges = land.pavement_edges([e.x - reach, e.z - reach, e.x + reach, e.z + reach]);
         let kerbs = edges.into_iter().filter_map(|line| Kerb::new(land, line)).collect();
         let (s, c) = js::sin_cos(e.yaw);
-        Self { land, middle: [e.x, e.z], turn: [s, c], half: e.width / 2., back: e.length / 2., kerbs, apron }
+        Self {
+            land,
+            middle: [e.x, e.z],
+            turn: [s, c],
+            half: e.width / 2.,
+            back: e.length / 2.,
+            kerbs,
+            walked: walked(e),
+            apron,
+            flights: vec![],
+            steps: 0.,
+        }
     }
     pub fn at(&self, u: f64, v: f64) -> [f64; 2] {
         let ([x, z], [s, c]) = (self.middle, self.turn);
@@ -134,11 +207,21 @@ impl<'a> ExitFloor<'a> {
     fn base(&self, x: f64, z: f64) -> f64 {
         self.land.ground(x, z) + if self.apron.court { 0.04 } else { LIFT }
     }
+    /// The highest that the floor may lie without covering a step. The ground at `base` stays covered.
+    pub fn under_steps(&self, u: f64, v: f64, base: f64) -> f64 {
+        let held = if self.apron.court { HELD_COURT } else { HELD };
+        js::max(base, self.flights.iter().map(|f| f.most(u, v, held)).fold(f64::INFINITY, js::min))
+    }
+    /// What cannot be laid lower: the covers of the ground and the pavement of a street.
+    pub fn least(&self, u: f64, v: f64) -> f64 {
+        let [x, z] = self.at(u, v);
+        js::max(self.base(x, z), self.paving(u, v).unwrap_or(f64::NEG_INFINITY))
+    }
     /// From the ground at `base` up to the pavement of the nearest street.
     fn rise(&self, x: f64, z: f64, base: f64) -> f64 {
         let walked = |top: f64| {
-            let most = if self.apron.raised { LIFTED } else { WALKED[1] };
-            (WALKED[0]..most).contains(&(top - base))
+            let most = if self.apron.raised { LIFTED } else { self.walked[1] };
+            (self.walked[0]..most).contains(&(top - base))
         };
         let top = self.land.paving(x, z);
         if top.is_finite() {
@@ -154,7 +237,8 @@ impl<'a> ExitFloor<'a> {
     /// The walk away from the apron.
     pub fn level(&self, u: f64, v: f64) -> f64 {
         let [x, z] = self.at(u, v);
-        self.rise(x, z, self.base(x, z))
+        let base = self.base(x, z);
+        js::min(self.rise(x, z, base), self.under_steps(u, v, base))
     }
     /// The apron at a point of it. It slopes evenly from the entrance to its
     /// outer edge, where the walk goes on.
@@ -165,17 +249,25 @@ impl<'a> ExitFloor<'a> {
         let ways = [part(-self.half - u, left), part(u - self.half, right), part(a.brink - v, ahead), part(v - self.back, rear)];
         let t = js::min(1., js::max(0., js::max_of(ways)));
         let [x, z] = self.at(u, v);
-        let (inner, outer) = if let Some(y) = a.flat {
-            (y + 0.05, y + 0.05)
+        let (inner, outer, most) = if let Some(y) = a.flat {
+            (y + 0.05, y + 0.05, f64::INFINITY)
         } else {
             let (ground, base) = (self.land.ground(x, z), self.base(x, z));
             let cover = self.land.covering(x, z);
             let base = if (COVER[0]..COVER[1]).contains(&(cover - ground)) { js::max(base, cover + 0.015) } else { base };
-            let outer = self.rise(x, z, base);
-            (if a.raised { outer } else { base }, outer)
+            let most = self.under_steps(u, v, base);
+            let outer = js::min(self.rise(x, z, base), most);
+            (if a.raised { outer } else { base }, outer, most)
         };
         let inner = a.sill.unwrap_or(inner);
-        let y = inner + (outer - inner) * t;
+        let mut y = inner + (outer - inner) * t;
+        if a.sill.is_some() && a.flat.is_none() {
+            // The threshold is level with the ground before the mouth. Beside and behind an entrance
+            // on a slope the land lies higher, and it covered the apron there (exit 8 of Hanti).
+            let past = js::max(0., js::min(1., (v + self.back) / PAST));
+            y += js::max(0., self.base(x, z) - y) * past;
+        }
+        let y = js::min(y, most);
         if v > self.back + 1e-6 { js::max(y, a.rear) } else { y }
     }
     /// What people walk on: the pavement of the street, the apron or the walk.
@@ -196,7 +288,8 @@ impl<'a> ExitFloor<'a> {
         let outer = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
         let [left, right, ahead, rear] = self.apron.out;
         // The four sides have as many rows, so that their corners fit.
-        let rows = js::max(1., js::ceil(js::max_of(self.apron.out) / PIECE));
+        let size = if self.flights.is_empty() { PIECE } else { FINE };
+        let rows = js::max(1., js::ceil(js::max_of(self.apron.out) / size));
         let mut all = vec![];
         for (i, distance) in [ahead, right, rear, left].into_iter().enumerate() {
             if distance <= 0. {
@@ -204,7 +297,7 @@ impl<'a> ExitFloor<'a> {
             }
             let j = (i + 1) % 4;
             let long = js::hypot(&[outer[j][0] - outer[i][0], outer[j][1] - outer[i][1]]);
-            let count = js::max(1., js::ceil(long / PIECE));
+            let count = js::max(1., js::ceil(long / size));
             let place = |k: f64, t: f64| {
                 let on = |ring: &[[f64; 2]; 4], n: usize| ring[i][n] + (ring[j][n] - ring[i][n]) * k / count;
                 let [u, v] = [0, 1].map(|n| on(&inner, n) + (on(&outer, n) - on(&inner, n)) * t / rows);
@@ -307,6 +400,45 @@ mod tests {
             }
         }
     }
+    /// Level land below the same street.
+    struct Low(f64);
+    impl Surface for Low {
+        fn ground(&self, _: f64, _: f64) -> f64 {
+            20.
+        }
+    }
+    impl Land for Low {
+        fn paving(&self, x: f64, z: f64) -> f64 {
+            Beside(self.0).paving(x, z)
+        }
+        fn pavement_edges(&self, around: [f64; 4]) -> Vec<SideTrack> {
+            Beside(self.0).pavement_edges(around)
+        }
+    }
+    /// Steps up to the mouth and beside a landing, with a street above them on one hand.
+    #[test]
+    fn the_floor_stays_under_the_steps() {
+        let e = entrances().next().unwrap();
+        for away in [1., 2., 4.] {
+            let land = Low(e.x + away);
+            let mut f = floor(&land, e, None);
+            let (half, front) = (e.width / 2., -e.length / 2.);
+            let top = 20.5;
+            f.flights = vec![
+                Flight { from: [0., front], way: [0., -1.], long: 1.4, half, under: [top - 0.155; 2], treads: vec![[0., 1.1, top], [1.1, 1.4, top - 0.155]] },
+                Flight { from: [-half, front - 0.9], way: [-1., 0.], long: 0.9, half: 0.9, under: [top, top + 0.45], treads: (0..3).map(|i| [0.3 * f64::from(i), 0.3 * f64::from(i + 1), top + 0.15 * f64::from(i + 1)]).collect() },
+            ];
+            assert!(f.kerbs.len() == 1);
+            for [u, y, v] in f.flights.iter().flat_map(Flight::places).collect::<Vec<_>>() {
+                let own = if f.within(u, v) { f.sloped(u, v) } else { f.level(u, v) };
+                assert!(own <= y - BELOW + 1e-9, "{away} {u:.2} {v:.2}: {:.3}", own - y);
+            }
+            // The floor is still one at the edge of the apron.
+            for [u, y, v] in f.pieces().iter().filter(|p| p.outer).flat_map(|p| [p.corners[2], p.corners[3]]) {
+                assert!(js::abs(y - f.level(u, v)) < 1e-6, "{away} {u:.2} {v:.2}");
+            }
+        }
+    }
     #[test]
     fn the_land_does_not_come_through() {
         let e = entrances().next().unwrap();
@@ -322,6 +454,18 @@ mod tests {
                 }
             }
         }
+    }
+    /// Nor beside or behind an entrance whose threshold lies under the land there.
+    #[test]
+    fn the_land_does_not_cover_the_apron_behind_a_low_threshold() {
+        let e = entrances().next().unwrap();
+        let land = Beside(e.x + 6.);
+        let f = floor(&land, e, Some(19.));
+        for [u, y, v] in f.pieces().iter().flat_map(|p| p.corners).filter(|p| p[2] > f.apron.brink + PAST) {
+            let [x, z] = f.at(u, v);
+            assert!(y > land.ground(x, z), "{u:.2} {v:.2}: {:.3}", y - land.ground(x, z));
+        }
+        assert!(js::abs(f.sloped(0., f.apron.brink) - 19.) < 1e-9);
     }
     #[test]
     fn the_walk_climbs_to_the_street_without_a_step() {

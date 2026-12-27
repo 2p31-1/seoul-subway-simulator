@@ -85,6 +85,8 @@
 | 선유도 | 7 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3396415960) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222692131828) |
 | 국회의사당 | 1 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3396415978) | [사진](https://commons.wikimedia.org/wiki/File:National_Assembly_Station_exit_1_in_2018.jpg) |
 | 여의도 | 5 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3396415983) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-915-Yeouido-station-entrance-5-20180913-174448.jpg) |
+| 여의도 | 2 | 판형 | 도로(추정) | 0.00m | [위치](https://www.openstreetmap.org/node/3396415980) | 사진 없음 |
+| 여의도 | 3 | 판형 | 계단 | 0.00m | [위치](https://www.openstreetmap.org/node/3396415981) | 사진 없음 |
 | 노들 | 5 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3396422898) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222693972069) |
 | 사평 | 1 | 개방 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3396445137) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222694039100) |
 | 사평 | 2 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3396445138) | [사진](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4039) |
@@ -692,6 +694,11 @@
 | 석촌고분 | 1 | 개방 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/6102706793) | [사진](https://commons.wikimedia.org/wiki/File:Seokchon_Gobun_Station_Exit_1_Pole_Sign_1.jpg) |
 | 삼전 | 4 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/6102706796) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222694221314) |
 | 장기 | 1 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/6152833903) | [사진](https://m.blog.naver.com/qkrtmdwns0x/221682779655) |
+| 장기 | 2 | 판형 | 도로(추정) | 11.00m | [위치](https://www.openstreetmap.org/node/8236570259) | 사진 없음 |
+| 장기 | 3 | 판형 | 도로(추정) | 9.50m | [위치](https://www.openstreetmap.org/node/6152833901) | 사진 없음 |
+| 장기 | 4 | 판형 | 도로(추정) | 0.50m | [위치](https://www.openstreetmap.org/node/8236570260) | 사진 없음 |
+| 장기 | 5 | 판형 | 도로(추정) | 5.50m | [위치](https://www.openstreetmap.org/node/6152833900) | 사진 없음 |
+| 장기 | 6 | 판형 | 도로(추정) | 9.50m | [위치](https://www.openstreetmap.org/node/6152833902) | 사진 없음 |
 | 범계 | 7 | 유리 | 계단 | 0.00m | [위치](https://www.openstreetmap.org/node/6542203016) | [사진](https://commons.wikimedia.org/wiki/File:Beomgye_Station_Exit_7.jpg) |
 | 하남풍산 | 1 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/7087302915) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222295547157) |
 | 풍무 | 1 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/7218642724) | [사진](https://m.blog.naver.com/qkrtmdwns0x/221682757164) |
@@ -704,7 +711,13 @@
 | 올림픽공원 | 4 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/8227072104) | [사진](https://commons.wikimedia.org/wiki/File:936_Olympic_Park_Exit.4.jpg) |
 | 양촌 | 2 | 판형 | 역 중심 | 0.00m | [위치](https://www.openstreetmap.org/node/8236527545) | [사진](https://m.blog.naver.com/qkrtmdwns0x/221682838721) |
 | 마산 | 1 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/8236576379) | [사진](https://m.blog.naver.com/qkrtmdwns0x/221682821581) |
+| 마산 | 2 | 판형 | 도로(추정) | 0.00m | [위치](https://www.openstreetmap.org/node/8236576380) | 사진 없음 |
+| 마산 | 3 | 판형 | 도로(추정) | 0.00m | [위치](https://www.openstreetmap.org/node/8236576382) | 사진 없음 |
+| 마산 | 4 | 판형 | 도로(추정) | 0.00m | [위치](https://www.openstreetmap.org/node/8236576381) | 사진 없음 |
 | 운양 | 1 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/8236600726) | [사진](https://m.blog.naver.com/qkrtmdwns0x/221682774921) |
+| 운양 | 2 | 판형 | 도로(추정) | 4.50m | [위치](https://www.openstreetmap.org/node/8236600727) | 사진 없음 |
+| 운양 | 3 | 판형 | 도로(추정) | 3.50m | [위치](https://www.openstreetmap.org/node/8236600729) | 사진 없음 |
+| 운양 | 4 | 판형 | 도로(추정) | 1.50m | [위치](https://www.openstreetmap.org/node/8236600728) | 사진 없음 |
 | 걸포북변 | 1 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/8236609290) | [사진](https://m.blog.naver.com/qkrtmdwns0x/221682766392) |
 | 고촌 | 1 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/8236652806) | [사진](https://m.blog.naver.com/qkrtmdwns0x/221682752976) |
 | 송도달빛축제공원 | 2 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/8239031461) | [사진](https://commons.wikimedia.org/wiki/File:Songdo_Moonlight_Festival_Park_Station_exit_2.jpg) |
@@ -852,6 +865,9 @@
 | 상수 | 1 | 개방 | 사진과 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3401440069) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-623-Sangsu-station-entrance-1-20191022-080026.jpg) |
 | 디지털미디어시티 | 4 | 건물 | 건물 외벽 | 6.00m | [위치](https://www.openstreetmap.org/node/3401440796) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-618-Digital-media-city-station-entrance-4-20191023-090140.jpg) |
 | 디지털미디어시티 | 1 | 유리 | 사진과 도로 | 4.70m | [위치](https://www.openstreetmap.org/node/3401440797) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-618-Digital-media-city-station-entrance-1-20191023-090018.jpg) |
+| 디지털미디어시티 | 7 | 유리 | 도로(추정) | 2.50m | [위치](https://www.openstreetmap.org/node/3401440800) | 사진 없음 |
+| 디지털미디어시티 | 8 | 유리 | 도로(추정) | 0.00m | [위치](https://www.openstreetmap.org/node/3401440801) | 사진 없음 |
+| 디지털미디어시티 | 9 | 유리 | 도로(추정) | 0.00m | [위치](https://www.openstreetmap.org/node/3401440802) | 사진 없음 |
 | 독바위 | 1 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401440828) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-613-Dokbawi-station-entrance-1-20191022-111418.jpg) |
 | 쌍문 | 1 | 판형 | 사진과 도로 | 2.00m | [위치](https://www.openstreetmap.org/node/3401474880) | [사진](https://commons.wikimedia.org/wiki/File:20220108_%EC%8C%8D%EB%AC%B8%EC%97%AD_1%EB%B2%88_%EC%B6%9C%EA%B5%AC.jpg) |
 | 쌍문 | 2 | 판형 | 사진과 도로 | 5.00m | [위치](https://www.openstreetmap.org/node/3401474881) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222718022559) |
@@ -2136,3 +2152,5 @@
 - 차도, 물, 선로, 다른 출구의 구멍, 이미 만든 광장에는 깔지 않는다. 기운 지붕의 출구에서는 이미 있는 앞마당(`exit_court.rs`) 바로 밑에 깔아 길까지 잇는다. 벽에 붙은 출구, 보도 위에 바로 선 출구도 뺀다.
 - 문 앞에서 끝나던 노란 점자 띠를 이 바닥을 따라 보도까지 잇는다(개롱 #1127, 마장 #1125). 꺾이는 자리에는 점형 블록을 둔다.
 - 길 옆으로 돌아 나가는 출구에서 띠와 경고 블록, 바닥 옆면 몇 장이 뒤집혀 있어 그려지지 않던 것을 고쳤다(`guide_blocks`).
+
+9호선, 공항철도, 김포골드라인에서 지도에는 있는데 앱에 없던 출구 16곳(디지털미디어시티 7·8·9번, 여의도 2·3번, 마산 2·3·4번, 운양 2·3·4번, 장기 2~6번)을 더했다. 자리는 지도의 점에서 차도와 건물을 피한 가장 가까운 자리이고 옮긴 거리는 위 표에 있다. 장기 2·3·6번은 10 m 안팎 옮겼다. 여의도 3번은 지도의 계단 길을 따랐고, 나머지는 역 쪽으로 내려간다고 추정했다. 지붕은 같은 역의 1번 출구를 따랐다. 앱의 차도와 건물이 보도를 덮어 놓을 자리가 없는 가양 3번, 신논현 2·4번, 신방화 6번은 넣지 않았다.

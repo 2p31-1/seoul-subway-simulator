@@ -17,6 +17,7 @@ use super::smoke_glass::smoke_glass;
 use super::suseo_wall::suseo_bay;
 use super::fire_case::{Coat, fire_case};
 use super::metro_gates::{Body, Trim, metro_gate};
+use super::escalator_gates::prints;
 use super::moving_stairs::{Climb, Side};
 use super::wall_calls::{hydrant, notice, telephone};
 use super::shinbundang::shinbundang;
@@ -962,7 +963,7 @@ impl Room<'_> {
             if arex_line {
                 door_studs(b, d, &at, f, st.stop.code == "A042", pad);
             } else {
-                b.sweep(self.studs(), d - 0.98, d + 0.98, &[P(at(0.44), f + 0.014), P(at(1.02), f + 0.014)], pad, 0.29, 2.);
+                b.sweep(self.studs(), d - 0.98, d + 0.98, &[P(at(0.44), f + 0.0105), P(at(1.02), f + 0.0105)], pad, 0.29, 2.);
             }
             for o in if arex_line { &[][..] } else { &[-1., 0., 1.] } {
                 let q = d + o * 0.8;
@@ -970,7 +971,7 @@ impl Room<'_> {
                     Mat::PAINT,
                     q - 0.13,
                     q + 0.13,
-                    &[P(0., f + 0.018), P(-s * 0.2, f + 0.018)],
+                    &[P(0., f + 0.012), P(-s * 0.2, f + 0.012)],
                     0x26272a,
                     1.,
                     0.13,
@@ -995,10 +996,10 @@ impl Room<'_> {
                 continue;
             }
             let near = at(if arex_line { 0.93 } else { 1.04 });
-            b.sweep(self.guides(), d - 0.15, d + 0.15, &[P(near, f + 0.014), P(at(1.46), f + 0.014)], tint(0xfff0dc, 0.9), 0.29, 3.2);
+            b.sweep(self.guides(), d - 0.15, d + 0.15, &[P(near, f + 0.0105), P(at(1.46), f + 0.0105)], tint(0xfff0dc, 0.9), 0.29, 3.2);
         }
         if !fit.pads {
-            b.sweep(self.guides(), a + 1.2, z - 1.2, &[P(at(1.46), f + 0.012), P(at(1.76), f + 0.012)], tint(0xfff0dc, 0.9), 0.29, 3.2);
+            b.sweep(self.guides(), a + 1.2, z - 1.2, &[P(at(1.46), f + 0.0095), P(at(1.76), f + 0.0095)], tint(0xfff0dc, 0.9), 0.29, 3.2);
         }
     }
     /// Six studded slabs (seven at Gosaek and Omokcheon) in one row before each door, with three triangles: the
@@ -1015,9 +1016,9 @@ impl Room<'_> {
         let [wing, half] = fit.wings;
         if &*st.stop.code == "K409" {
             // Pangyo has a ribbed line of its own farther in.
-            b.sweep(self.guides(), a + 1.2, z - 1.2, &[P(at(1.46), f + 0.012), P(at(1.76), f + 0.012)], tint(0xfff0dc, 0.9), 0.29, 3.2);
+            b.sweep(self.guides(), a + 1.2, z - 1.2, &[P(at(1.46), f + 0.0095), P(at(1.76), f + 0.0095)], tint(0xfff0dc, 0.9), 0.29, 3.2);
         } else if !fit.pads {
-            b.sweep(self.studs(), a + 1.2, z - 1.2, &[P(at(NEAR), f + 0.011), P(at(FAR), f + 0.011)], pad, 0.3, 3.2);
+            b.sweep(self.studs(), a + 1.2, z - 1.2, &[P(at(NEAR), f + 0.0095), P(at(FAR), f + 0.0095)], pad, 0.3, 3.2);
         }
         // Doors of the road on the other side stand apart from ours on a bend.
         let far = edge > gap_at(c, st.d) / 2.;
@@ -1027,7 +1028,7 @@ impl Room<'_> {
             let centre = if far { c.car_beside(st.d, i) } else { c.car(st.d, i) };
             for off in &train.doors {
                 let d = if far { c.shift_beside(centre, -off) } else { c.shift(centre, -off) };
-                let row = [P(at(NEAR), f + 0.014), P(at(FAR), f + 0.014)];
+                let row = [P(at(NEAR), f + 0.0105), P(at(FAR), f + 0.0105)];
                 if fit.red {
                     b.sweep(mat("door-studs"), d - half, d + half, &row, 0xb9626b, 0.304, 2.);
                 } else {
@@ -1040,7 +1041,7 @@ impl Room<'_> {
                         Mat::PAINT,
                         q - 0.13,
                         q + 0.13,
-                        &[P(0., f + 0.018), P(s * tip, f + 0.018)],
+                        &[P(0., f + 0.012), P(s * tip, f + 0.012)],
                         0x26272a,
                         1.,
                         0.13,
@@ -1501,6 +1502,7 @@ impl Room<'_> {
     fn fittings(&self, at: At, width: f64) {
         let &Self { b, fit, a, z, roof, ref flights, .. } = self;
         let [well, e, _] = flights[0];
+        let slim = super::ka_airport::slim_tubes(b, &self.st.stop.code);
         for &(row, kind, pitch) in fit.lights {
             let u = if row < 0. { width + row } else { row };
             if kind == Lamp::Spot && u < 1.7 {
@@ -1541,6 +1543,8 @@ impl Room<'_> {
                 }
                 let [w, l] = if kind == Lamp::Panel {
                     [0.58, 0.58]
+                } else if kind == Lamp::Cross && slim {
+                    [1.2, 0.09]
                 } else if kind == Lamp::Cross {
                     [1.16, 0.26]
                 } else {
@@ -2130,7 +2134,7 @@ impl Room<'_> {
                             continue;
                         }
                         for o in [-1., 1.] {
-                            let p = |l: f64, u: f64| b.coord(d + o * l, at(u), f + 0.012);
+                            let p = |l: f64, u: f64| b.coord(d + o * l, at(u), f + 0.0085);
                             let (q, v) = (p(0., tip), p(0.42, tip));
                             let (g, h) = (p(reach, from), p(reach + 0.42, from));
                             if o * way > 0. {
@@ -2221,6 +2225,7 @@ impl Room<'_> {
         } else {
             climb.post(lane(0.08), true);
             climb.post(lane(1.42), false);
+            climb.rig(|r| prints(r, &[lane(0.415), lane(1.085)], 1.9));
         }
         // Two round rails on posts over the side of the stairs. They end level
         // before the first step.
@@ -2251,7 +2256,7 @@ impl Room<'_> {
             self.studs(),
             js::min(along(-1.75), along(-1.45)),
             js::max(along(-1.75), along(-1.45)),
-            &[P(lane(0.1), f + 0.013), P(lane(2.65), f + 0.013)],
+            &[P(lane(0.1), f + 0.0105), P(lane(2.65), f + 0.0105)],
             tint(0xfff0dc, 0.9),
             0.3,
             3.2,
@@ -2393,9 +2398,9 @@ impl Room<'_> {
         let yellow = tint(0xfff0dc, 0.9);
         let row = self.korail() && &*self.st.stop.code != "K409";
         let from = at(if row { 0.77 } else if fit.pads { 1.04 } else { 1.76 });
-        b.sweep(self.guides(), d - 0.15, d + 0.15, &[P(from, f + 0.013), P(at(lane + 0.15), f + 0.013)], yellow, 0.29, 3.2);
+        b.sweep(self.guides(), d - 0.15, d + 0.15, &[P(from, f + 0.0105), P(at(lane + 0.15), f + 0.0105)], yellow, 0.29, 3.2);
         let turn = d + e * 0.15;
-        let ribs = [P(at(lane - 0.15), f + 0.013), P(at(lane + 0.15), f + 0.013)];
+        let ribs = [P(at(lane - 0.15), f + 0.0105), P(at(lane + 0.15), f + 0.0105)];
         b.sweep(self.guides(), js::min(turn, foot), js::max(turn, foot), &ribs, yellow, 0.29, 3.2);
     }
     /// The train door nearest to `want`, the first of two as near.
@@ -2713,6 +2718,9 @@ impl Room<'_> {
             return;
         }
         for o in if js::truthy(face) { vec![-face] } else { vec![-1., 1.] } {
+            if super::ka_airport::column_sheet(b, &st.stop.code, [d, x, f], r, o) {
+                continue;
+            }
             let q = x + o * (r + (if style == Shaft::Steel { 0.06 } else { 0.03 }));
             let face = if o == -st.side { labels.pole } else { labels.far_pole };
             if let Some(plate) = labels.column.as_ref().filter(|_| !square) {
@@ -2994,6 +3002,7 @@ impl Room<'_> {
                 let width = if fit.soffit { 3.42 } else { half - 1.25 };
                 self.overhead([at(0.), at(width)], -s, &[P(0., roof), P(width, roof)], 99.);
             }
+            let slim = super::ka_airport::slim_tubes(b, &self.st.stop.code);
             for &(row, kind, pitch) in fit.lights {
                 for d in self.marks(pitch, pitch / 2.) {
                     // Rows counted from the back wall belong to side platforms only.
@@ -3007,6 +3016,8 @@ impl Room<'_> {
                     }
                     let [w, l] = if kind == Lamp::Panel {
                         [0.58, 0.58]
+                    } else if kind == Lamp::Cross && slim {
+                        [1.2, 0.09]
                     } else if kind == Lamp::Cross {
                         [1.3, 0.3]
                     } else {
@@ -3074,6 +3085,13 @@ impl Room<'_> {
             }
             if i % 2. == 0. && columns.seat.is_none() {
                 for o in [-1., 1.] {
+                    if super::ka_airport::slatted_seat(b, &self.st.stop.code) {
+                        let at = d + o * (columns.r + 1.35);
+                        if !self.in_well(at, 1.) {
+                            super::ka_airport::slatted(b, [at, centre, f]);
+                        }
+                        continue;
+                    }
                     for k in [-0.36, 0.36] {
                         if !self.in_well(d + o * (columns.r + 1.2), 0.6) {
                             self.cube(d + o * (columns.r + 1.1), centre + k);
@@ -3287,11 +3305,11 @@ impl Room<'_> {
             let away = |q: f64| js::abs(q - mid - e * 8.6);
             let cross = self.gates.iter().copied().reduce(|p, q| if away(q) < away(p) { q } else { p }).unwrap_or(mid);
             let (last, pad) = (mid + e * (st.half - 1.), tint(0xfff0dc, 0.9));
-            let wide = [P(centre - half + 0.82, f + 0.012), P(centre + half - 0.82, f + 0.012)];
+            let wide = [P(centre - half + 0.82, f + 0.0095), P(centre + half - 0.82, f + 0.0095)];
             b.sweep(self.guides(), cross - 0.15, cross + 0.15, &wide, pad, 0.29, 3.2);
             let (p, q) = (cross + e * 0.3, last);
-            b.sweep(self.guides(), js::min(p, q), js::max(p, q), &[P(centre - 0.15, f + 0.012), P(centre + 0.15, f + 0.012)], pad, 0.29, 3.2);
-            b.sweep(self.studs(), cross - 0.3, cross + 0.3, &[P(centre - 0.3, f + 0.013), P(centre + 0.3, f + 0.013)], pad, 0.3, 3.2);
+            b.sweep(self.guides(), js::min(p, q), js::max(p, q), &[P(centre - 0.15, f + 0.0095), P(centre + 0.15, f + 0.0095)], pad, 0.29, 3.2);
+            b.sweep(self.studs(), cross - 0.3, cross + 0.3, &[P(centre - 0.3, f + 0.0105), P(centre + 0.3, f + 0.0105)], pad, 0.3, 3.2);
         }
         self.inlay(&|u| centre + u, width, -half + 2., half - 2.);
     }

@@ -168,7 +168,7 @@ fn neighbour(b: &Batch, x: f64, s: f64, a: f64, z: f64) {
         b.sweep(Mat::PAINT, a, z, &[P(g - 0.13, f + 2.36), P(g - 0.13, f + 2.44)], 0x4fa58c, 1., 3.2);
         b.sweep(Mat::PAINT, a, z, &[P(g + 0.13, f + 2.44), P(g + 0.13, f + 2.36)], 0x4fa58c, 1., 3.2);
         b.sweep(Mat::GLASS, a, z, &[P(g, f + 0.1), P(g, f + 2.3)], 0x91a9ac, 1., 3.2);
-        b.sweep(Mat::RIBS, a, z, &[P(edge + k * 1.5, f + 0.012), P(edge + k * 1.8, f + 0.012)], 0xeec546, 0.29, 3.2);
+        b.sweep(Mat::RIBS, a, z, &[P(edge + k * 1.5, f + 0.0105), P(edge + k * 1.8, f + 0.0105)], 0xeec546, 0.29, 3.2);
         for d in js::upto(a + 0.2, z, 2.5) {
             b.box_(Mat::STEEL, d, g, f + 1.16, 0.17, 2.3, 0.16, 0xc8c9c8);
         }

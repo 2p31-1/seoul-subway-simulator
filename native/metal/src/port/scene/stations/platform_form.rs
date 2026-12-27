@@ -3400,6 +3400,8 @@ pub fn flight_sides(b: &Batch, kind: Flight, d: f64, x: f64, f: f64, count: usiz
         for o in lanes {
             escalator(b, d, x + o * LIFT_WIDTH, f, count, BRUSHED);
         }
+        let lanes: Vec<f64> = lanes.iter().map(|o| x + o * LIFT_WIDTH).collect();
+        super::escalator_gates::usual(b, d - run / 2., f, &lanes, LIFT_WIDTH / 2. - 0.09);
         // The truss is boxed in down to the floor.
         b.box_r(Mat::STEEL, mid, x, h - 0.5, broad, 0.5, length, 0xa9acac, 0., angle, 0.);
         for j in js::upto(4., steps, 2.) {
@@ -3491,10 +3493,10 @@ pub fn form_floor(b: &Batch, form: &Form, a: f64, z: f64, [left, right]: [f64; 2
     if let Some(stripe) = form.stripe.filter(|_| form.floor == Some(Floor::Clay)) {
         // White joints beside both rows of columns and across at each bay.
         for x in [left + 1.95, right - 1.95] {
-            b.sweep(PAVING, a, z, &[P(x - 0.06, f + 0.011), P(x + 0.06, f + 0.011)], stripe, PAVING_PITCH, 1.55);
+            b.sweep(PAVING, a, z, &[P(x - 0.06, f + 0.0085), P(x + 0.06, f + 0.0085)], stripe, PAVING_PITCH, 1.55);
         }
         for d in js::upto(a + 1.55, z - 0.5, 3.1) {
-            b.sweep(PAVING, d - 0.05, d + 0.05, &[P(lo, f + 0.012), P(hi, f + 0.012)], stripe, PAVING_PITCH, 1.55);
+            b.sweep(PAVING, d - 0.05, d + 0.05, &[P(lo, f + 0.0093), P(hi, f + 0.0093)], stripe, PAVING_PITCH, 1.55);
         }
     } else if let Some(stripe) = form.stripe {
         for t in [0.36, 0.66] {
@@ -3648,7 +3650,7 @@ pub fn form_floor(b: &Batch, form: &Form, a: f64, z: f64, [left, right]: [f64; 2
             b.sweep(PAVING, start, end, &[P(mid - w / 2., f + 0.008), P(mid + w / 2., f + 0.008)], ladder, PAVING_PITCH, 1.55);
             let mut d = end - 0.15;
             while d > start {
-                b.box_(Mat::GRANITE, d, mid, f + 0.004, w, 0.02, 0.3, 0x3a3a3e);
+                b.box_(Mat::GRANITE, d, mid, f - 0.0007, w, 0.02, 0.3, 0x3a3a3e);
                 d -= 1.5;
             }
         }
@@ -3660,7 +3662,7 @@ pub fn form_floor(b: &Batch, form: &Form, a: f64, z: f64, [left, right]: [f64; 2
         let (u, v) = (js::max(lo, js::min(u, v)), js::min(hi, js::max(u, v)));
         let (mid, pitch) = ((a + z) / 2., 6.2 / 3.);
         for i in js::range(js::ceil((a + 0.5 - mid) / pitch), f64::INFINITY).take_while(|i| mid + i * pitch < z - 0.5) {
-            b.box_(Mat::GRANITE, mid + i * pitch, (u + v) / 2., f + 0.003, v - u, 0.02, pitch * 0.5, slabs);
+            b.box_(Mat::GRANITE, mid + i * pitch, (u + v) / 2., f - 0.0007, v - u, 0.02, pitch * 0.5, slabs);
         }
     }
     stones(b, form, a, z, [left, right], f, inset);
@@ -3715,14 +3717,14 @@ fn courses(b: &Batch, form: &Form, a: f64, z: f64, lo: f64, hi: f64, f: f64) {
         let Some(stud) = form.stud else { return };
         if form.stud_rows {
             for (d, side) in js::upto(a + 2.4, z - 1., 2.4).zip([-0.6, 0.6].into_iter().cycle()) {
-                b.box_(Mat::GRANITE, d, mid + side, f + 0.004, 0.6, 0.02, 0.6, stud);
+                b.box_(Mat::GRANITE, d, mid + side, f - 0.0007, 0.6, 0.02, 0.6, stud);
             }
             return;
         }
         for d in stations() {
             for u in [-0.6, 0.6] {
                 for v in [-0.6, 0.6] {
-                    b.box_(Mat::GRANITE, d + u, mid + v, f + 0.004, 0.4, 0.02, 0.4, stud);
+                    b.box_(Mat::GRANITE, d + u, mid + v, f - 0.0007, 0.4, 0.02, 0.4, stud);
                 }
             }
         }
@@ -3734,10 +3736,10 @@ fn courses(b: &Batch, form: &Form, a: f64, z: f64, lo: f64, hi: f64, f: f64) {
     }
     for d in stations() {
         for o in pair {
-            b.sweep(PAVING, d + o - w, d + o + w, &[P(lo, f + 0.009), P(hi, f + 0.009)], course, PAVING_PITCH, 1.55);
+            b.sweep(PAVING, d + o - w, d + o + w, &[P(lo, f + 0.0078), P(hi, f + 0.0078)], course, PAVING_PITCH, 1.55);
             if let Some(stud) = form.stud {
                 for x in pair {
-                    b.box_(Mat::GRANITE, d + o, mid + x, f + 0.004, 2. * w, 0.02, 2. * w, stud);
+                    b.box_(Mat::GRANITE, d + o, mid + x, f - 0.0007, 2. * w, 0.02, 2. * w, stud);
                 }
             }
         }

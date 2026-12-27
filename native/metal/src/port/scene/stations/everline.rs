@@ -7,6 +7,7 @@ use super::bridge_hall::deck_slab;
 use crate::scene::open_concrete;
 use super::cross_beam::cross_beam;
 use super::everline_access::{access as exitway, accesses, end_stairs, footbridge, footbridges, name_pylon, plaza_steps};
+use super::escalator_gates::prints;
 use super::moving_stairs::{Climb, Side};
 use super::everline_hall::{door_heads, storey_hall, upper_hall, window, window_heights};
 use super::forecourt::{BLOCK, Pavement, SLAB, pave, street};
@@ -754,7 +755,7 @@ fn opening(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, top: impl F
     if moving != 0. {
         descending(b, d - 7., x + moving, f, js::sign(moving), 1., hall);
     }
-    b.box_(Mat::BUMPS, d - 7.32, x, f + 0.013, 2.18, 0.025, 0.4, WHITE);
+    b.box_(Mat::BUMPS, d - 7.32, x, f + 0.0105, 2.18, 0.025, 0.4, WHITE);
     // Green glass balustrade with a steel top rail around the stairwell.
     for s in [-1., 1.] {
         // The guard rail runs round the outside of the escalator.
@@ -795,7 +796,7 @@ fn twin_opening(b: &Batch, st: &Platform, mid: f64, f: f64, labels: &Signs, roof
     let across = |inset: f64| mid + dir * (TWIN_HALF - inset);
     let steps = mid - dir * (TWIN_HALF - TWIN_STEPS);
     underpass_steps_facing(b, d, steps, f, -dir, TWIN_STEPS);
-    b.box_(Mat::BUMPS, head + dir * 0.32, steps, f + 0.013, 2. * TWIN_STEPS, 0.025, 0.4, WHITE);
+    b.box_(Mat::BUMPS, head + dir * 0.32, steps, f + 0.0105, 2. * TWIN_STEPS, 0.025, 0.4, WHITE);
     // Nothing stands between the belts, and the stairs have a cheek of their own.
     descending(b, head, across(1.8), f, 0., -dir, hall);
     descending(b, head, across(0.6), f, dir, -dir, hall);
@@ -1180,6 +1181,7 @@ fn escalator(b: &Batch, foot: f64, x: f64, f: f64) {
         climb.side(x + s * 0.52, Side::Glass(0x7fa9a4));
     }
     climb.post(x + 0.52, true);
+    climb.rig(|r| prints(r, &[x], 1.75));
 }
 
 // Down to the same landing as underpass_steps. The well has its own cheek

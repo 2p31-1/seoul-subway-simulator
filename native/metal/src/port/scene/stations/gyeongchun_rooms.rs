@@ -3,6 +3,8 @@
 //! floors of Cheonmasan and Chowol, seen through their glass. Colours and the
 //! order of things are read off the photographs named at each piece. Sizes and
 //! distances are estimates, and nothing carries a real name or mark.
+use super::escalator_gates::{Gates, Posts, keep_right};
+use super::floor_print::{PRINT, SHEET};
 use super::moving_stairs::{Rig, Side, Steps};
 use super::drinks_case::fronts;
 use super::fare_machines::{Cut, rail, size};
@@ -425,6 +427,10 @@ pub fn cheonmasan(site: &House) {
     let climb = |t: f64, q: f64, h: f64| (e.p)(foot - t, q, FLOOR + h);
     let moving = Steps::over(foot - head, rise, false);
     Rig { b: e.b, at: &climb }.escalators(&moving, &[-4.82, -3.78], 0.8, &[-5.29, -4.35, -4.25, -3.31], Side::Glass(PANE));
+    let before = Rig { b: e.b, at: &climb };
+    let lanes = keep_right(&before, &[-4.82, -3.78]);
+    // An estimate after 18687.
+    Gates { posts: Posts::White, lanes: &lanes, half: 0.52, outer: 0.52, before: [1.45, 0.], print: 0.45, lift: SHEET - PRINT, studs: false }.foot(&before);
     for v in [-6.85, -5.42] {
         let edge = |u: f64, h: f64| [u, v, h];
         e.rod(Mat::RUBBER, edge(foot, FLOOR + 0.95), edge(head, FLOOR + rise + 0.95), 0.04, 0x25282a);

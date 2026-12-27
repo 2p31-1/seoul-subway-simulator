@@ -13,11 +13,10 @@ use seoul_port::scene::seoul_land::SeoulLand;
 use seoul_port::scene::seoul_roads::{RoadTile, StreetSource};
 use seoul_port::scene::stations::exit_form::{exit_form, steps_reach};
 use seoul_port::scene::stations::exit_walk::exit_walks;
-use seoul_port::scene::stations::station_front::front_mouth;
 use seoul_port::scene::street_finish::Streets;
-use seoul_port::scene::subway_entrances::{Entry, entrances, subway_entrances};
+use seoul_port::scene::subway_entrances::{Entry, entrances, exit_plates, exit_treads, opens, subway_entrances};
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 const CELL: f64 = 0.25;
 /// 문 앞을 중심으로 살피는 칸의 수(한쪽).
@@ -91,8 +90,13 @@ impl<'a> Site<'a> {
         (i - 1..=i + 1).all(|i| (j - 1..=j + 1).all(|j| clear(self.at((i, j))))) && !self.at((i, j)).iter().any(|q| *q > y + 0.03 && *q <= y + BODY[0])
     }
     fn walk(&self, start: (i32, i32), top: f64) -> Walk {
+        self.reached(start, top).0
+    }
+    /// 걸은 결과와 닿은 칸들.
+    fn reached(&self, start: (i32, i32), top: f64) -> (Walk, HashMap<(i32, i32), f64>) {
+        let mut trod = HashMap::new();
         let first = self.at(start).iter().copied().filter(|y| *y < top).rev().find(|y| self.stands(start, *y));
-        let Some(first) = first else { return Walk::Buried };
+        let Some(first) = first else { return (Walk::Buried, trod) };
         let away = |(i, j): (i32, i32)| f64::from(i - start.0).hypot(f64::from(j - start.1)) * CELL;
         let paved: Vec<((i32, i32), f64)> = self
             .levels
@@ -111,13 +115,14 @@ impl<'a> Site<'a> {
             if !seen.insert((at, (y * 50.).round() as i64)) {
                 continue;
             }
+            trod.insert(at, y);
             let [x, z] = self.place(at);
             let done = match paved.is_empty() {
                 true => away(at) > 6. && (y - self.land.ground(x, z)).abs() < 0.3,
                 false => pavement.get(&at).is_some_and(|top| (top - y).abs() < 0.1),
             };
             if done {
-                return Walk::Free;
+                return (Walk::Free, trod);
             }
             for (k, top) in &paved {
                 let far = f64::from(k.0 - at.0).hypot(f64::from(k.1 - at.1)) * CELL;
@@ -134,7 +139,7 @@ impl<'a> Site<'a> {
                 }
             }
         }
-        Walk::Stopped(nearest.0, nearest.1)
+        (Walk::Stopped(nearest.0, nearest.1), trod)
     }
 }
 
@@ -169,13 +174,20 @@ fn people_walk_from_every_exit_to_the_pavement() {
                 let p = c.frame(s.d);
                 (p.x - e.x).hypot(p.z - e.z) < 260.
             });
-            if near && !front_mouth(&c.line.code, e.station, e.exit) && seen.insert((e.x.to_bits(), e.z.to_bits())) {
+            // 고가의 계단(뚝섬 7)처럼 다른 데서 통째로 짓는 출구는 표의 자리에 문이 없다.
+            if near && opens(&*land, &c.line.code, e) && seen.insert((e.x.to_bits(), e.z.to_bits())) {
                 tiles.entry(((e.x / 176.).floor() as i32, (e.z / 176.).floor() as i32)).or_default().push(e);
             }
         }
         for (tile, list) in tiles {
-            let b = Batch::new(&c, &kit, "Entrances");
+            // 출구에서 보도까지 이어지는 바닥도 게임처럼 함께 놓는다.
+            let cell = |i: i32| ((f64::from(i) + 0.5) * 176. / 250.).floor() as i32;
+            let cells: HashSet<(i32, i32)> = (-2..=2).flat_map(|a| (-2..=2).map(move |b| (cell(tile.0) + a, cell(tile.1) + b))).collect();
+            let road = Streets { roads: land.roads.clone(), tiles: Arc::new(cells) }.check();
+            let mut b = Batch::new(&c, &kit, "Entrances");
+            b.streets = Some(road.clone());
             subway_entrances(&b, &*land, tile);
+            exit_walks(&b, &*land, tile, &|_, _| f64::NEG_INFINITY, &road);
             let built = Built::new(&b.finish());
             for e in list {
                 // 선로 위나 벼랑에는 출구를 만들지 않는다.
@@ -184,12 +196,19 @@ fn people_walk_from_every_exit_to_the_pavement() {
                 let (s, co) = e.yaw.sin_cos();
                 let v = -e.length / 2. - 0.3;
                 let door = [e.x + s * v, e.z + co * v];
+                // 문의 가운데에 손잡이가 선 출구(구산 4, 응암 3)가 있어 그 양옆에서도 걸어 나와 본다.
+                let starts = [0., -0.25, 0.25].map(|k| [co, -s].map(|way| (way * e.width * k / CELL).round() as i32));
+                let walk = |site: &Site| {
+                    let mut all: Vec<Walk> = starts.iter().map(|[i, j]| site.walk((*i, *j), high + 1.5)).collect();
+                    let free = all.iter().position(|w| *w == Walk::Free).unwrap_or(0);
+                    all.swap_remove(free)
+                };
                 let mut site = Site::new(&land, &[&built], door);
-                let mut found = site.walk((0, 0), high + 1.5);
+                let mut found = walk(&site);
                 if found != Walk::Free {
                     let streets = around(e);
                     site = Site::new(&land, &std::iter::once(&built).chain(&streets).collect::<Vec<_>>(), door);
-                    let again = site.walk((0, 0), high + 1.5);
+                    let again = walk(&site);
                     println!("  다시 걸음 {} {}: {found:.2?} -> {again:.2?}", e.station, e.exit);
                     found = again;
                 }
@@ -219,6 +238,22 @@ fn people_walk_from_every_exit_to_the_pavement() {
                             })
                             .collect();
                         println!("    {name} {}", row.join(" | "));
+                    }
+                    // 위에서 본 7 m 둘레. 닿은 자리는 높이(cm), 못 닿은 보도는 P와 높이, 나머지는 땅의 높이. 북쪽이 위.
+                    let (_, trod) = site.reached((0, 0), high + 1.5);
+                    let cm = |y: f64| ((y - high) * 100.).round();
+                    println!("    지도 {} {}: 입구는 ({:.2}, {:.2})쪽을 본다", e.station, e.exit, -s, -co);
+                    for j in (-28..=28).step_by(2) {
+                        let row = (-28..=28).step_by(2).map(|i| {
+                            let [x, z] = site.place((i, j));
+                            let paved = land.paving(x, z);
+                            match trod.get(&(i, j)) {
+                                Some(y) => format!("{:>5}", cm(*y)),
+                                None if paved.is_finite() => format!("{:>5}", format!("P{}", cm(paved))),
+                                None => format!("{:>5}", format!("g{}", cm(land.ground(x, z)))),
+                            }
+                        });
+                        println!("    {}", row.collect::<String>());
                     }
                     failed.push(format!("{key} {} {} {found:.2?}", e.station, e.exit));
                 }
@@ -253,11 +288,18 @@ impl<'a> Sheet<'a> {
         }
         Self { built, cells }
     }
-    /// 이 자리의 가장 높은 면. 없으면 -∞.
-    fn top(&self, x: f64, z: f64) -> f64 {
+    fn heights(&self, x: f64, z: f64) -> impl Iterator<Item = f64> {
         let key = [x, z].map(|v| (v / f64::from(Self::WIDE)).floor() as i32);
         let list = self.cells.get(&(key[0], key[1])).map_or(&[][..], Vec::as_slice);
-        list.iter().filter_map(|n| height(self.built.0[*n], x, z)).fold(f64::NEG_INFINITY, f64::max)
+        list.iter().filter_map(move |n| height(self.built.0[*n], x, z))
+    }
+    /// 이 자리의 가장 높은 면. 없으면 -∞.
+    fn top(&self, x: f64, z: f64) -> f64 {
+        self.heights(x, z).fold(f64::NEG_INFINITY, f64::max)
+    }
+    /// 이 자리의 이 높이에 면이 있는가.
+    fn has(&self, x: f64, z: f64, y: f64) -> bool {
+        self.heights(x, z).any(|h| (h - y).abs() < 0.02)
     }
 }
 fn height(t: [[f32; 3]; 3], x: f64, z: f64) -> Option<f64> {
@@ -274,14 +316,57 @@ fn height(t: [[f32; 3]; 3], x: f64, z: f64) -> Option<f64> {
 /// 출구의 앞바닥, 거기서 이어지는 보도, 길의 보도가 한 바닥으로 이어지는지 모든 출구에서 잰다.
 /// 구멍은 양쪽이 1 m 안에서 다시 포장인데 그 자리만 포장이 없거나 땅이 솟은 곳이다. 턱은 0.2 m
 /// 떨어진 두 자리의 높이가 0.15 m 넘게 다른 곳이다(문턱으로 오르는 비탈보다 가파름). 점자블록은
-/// 바닥에 묻히지 않아야 한다. 사진 한 장이 아니라 만든 삼각형을 잰다.
+/// 바닥에 묻히지 않아야 한다. 디딤판은 발치의 계단, 옆 보도로 가는 계단, 난간 있는 앞바닥에서 내려가는
+/// 계단의 것이며, 둘레의 바닥이나 보도, 땅이 그 위로 올라오지 않아야 한다. 사진 한 장이 아니라 만든 삼각형을 잰다.
+#[derive(Default)]
+struct Faults {
+    holes: Vec<String>,
+    edges: Vec<String>,
+    sunk: Vec<String>,
+    /// 묻힌 디딤판.
+    buried: Vec<String>,
+    /// 규칙이 아는 자리에 그려지지 않은 디딤판.
+    missing: Vec<String>,
+    measured: usize,
+    treads: usize,
+    /// 에스컬레이터 발판의 자리.
+    plates: usize,
+}
+/// 모든 출구를 짓는 데 오래 걸려, 두 시험이 한 번 잰 것을 나누어 본다.
+static FAULTS: LazyLock<Faults> = LazyLock::new(measure);
+fn told(what: &str, list: &[String]) {
+    println!("{what} {}곳", list.len());
+    list.iter().for_each(|f| println!("  {f}"));
+}
+
 #[test]
 fn the_paving_round_every_exit_is_one_floor() {
+    let Faults { holes, edges, sunk, measured, .. } = &*FAULTS;
+    for (what, list) in [("구멍", holes), ("턱", edges), ("묻힌 점자블록", sunk)] {
+        told(what, list);
+    }
+    let all = entrances().filter(|e| !e.above).count();
+    println!("땅의 출구 {all}곳 가운데 {measured}곳을 잼(나머지는 역이 따로 짓거나 어느 노선의 역에서도 260 m보다 멂)");
+    assert!(*measured > 0);
+    assert!(holes.is_empty() && edges.is_empty() && sunk.is_empty(), "구멍 {}, 턱 {}, 묻힌 점자블록 {}", holes.len(), edges.len(), sunk.len());
+}
+/// 디딤판이나 에스컬레이터의 발판이 바닥에 0.03 m 넘게 묻힌 출구가 없는지 모든 출구에서 잰다.
+#[test]
+fn no_floor_covers_the_steps_of_an_exit() {
+    let Faults { buried, missing, measured, treads, plates, .. } = &*FAULTS;
+    told("묻힌 디딤판", buried);
+    told("그려지지 않은 디딤판", missing);
+    println!("출구 {measured}곳에서 디딤판의 자리 {treads}곳과 에스컬레이터 발판의 자리 {plates}곳을 잼");
+    assert!(*treads > 0 && *plates > 0);
+    assert!(buried.is_empty() && missing.is_empty(), "묻힌 디딤판 {}, 그려지지 않은 디딤판 {}", buried.len(), missing.len());
+}
+
+fn measure() -> Faults {
     const GRID: f64 = 0.2;
     const GAP: i32 = 5;
     const JUMP: f64 = 0.15;
     let mut seen = HashSet::new();
-    let (mut holes, mut edges, mut sunk) = (vec![], vec![], vec![]);
+    let (mut holes, mut edges, mut sunk, mut buried, mut missing, mut treads, mut plates) = (vec![], vec![], vec![], vec![], vec![], 0, 0);
     // 갈라진 노선까지 모두. 한 출구는 처음 만난 노선에서 한 번만 잰다.
     let every: Vec<String> = super::FILES.net.iter().map(|l| l.code.to_string()).collect();
     for key in lines(&every.iter().map(String::as_str).collect::<Vec<_>>()) {
@@ -312,7 +397,8 @@ fn the_paving_round_every_exit_is_one_floor() {
             let model = b.finish();
             let blocks = Built::of(&model, |m| m == seoul_port::scene::street_finish::SIDEWALK || m == seoul_port::scene::stations::lot::WALK_BLOCK.0);
             let guide = Built::of(&model, |m| m == seoul_port::material::Mat::RIBS || m == seoul_port::material::Mat::BUMPS);
-            let sheet = Sheet::new(&blocks);
+            let stone = Built::of(&model, |m| m == seoul_port::material::Mat::BASE);
+            let (sheet, stone) = (Sheet::new(&blocks), Sheet::new(&stone));
             // 출구가 선 자리와 그 앞의 계단, 다른 출구의 자리는 바닥이 아니다.
             let mouth = |x: f64, z: f64| {
                 seoul_port::scene::subway_entrances::entrances_near(x, z).any(|o| {
@@ -335,11 +421,14 @@ fn the_paving_round_every_exit_is_one_floor() {
                     let (u, v) = (f64::from(i) * GRID, f64::from(j) * GRID);
                     (e.x + co * u + s * v, e.z - s * u + co * v)
                 };
+                // 디딤판이 있는 자리도 바닥이 아니다.
+                let steps = exit_treads(&*land, e);
+                let stairs = |x: f64, z: f64| steps.iter().any(|p| (p.x - x).hypot(p.z - z) < 0.35);
                 let mut map: HashMap<(i32, i32), Option<f64>> = HashMap::new();
                 for i in us.clone() {
                     for j in vs.clone() {
                         let (x, z) = at(i, j);
-                        if !mouth(x, z) && !road(x, z, 0.1) {
+                        if !mouth(x, z) && !stairs(x, z) && !road(x, z, 0.1) {
                             map.insert((i, j), floor(x, z));
                         }
                     }
@@ -385,16 +474,34 @@ fn the_paving_round_every_exit_is_one_floor() {
                 if deep.0 > 0 {
                     sunk.push(format!("{name}: 조각 {}개, {:.3} m", deep.0, deep.1));
                 }
+                let mut plate = 0_f64;
+                for p in exit_plates(&*land, e) {
+                    plates += 1;
+                    plate = plate.max(sheet.top(p.x, p.z).max(land.paving(p.x, p.z)).max(land.ground(p.x, p.z)) - p.y);
+                }
+                if plate > 0.03 {
+                    buried.push(format!("{name}: 에스컬레이터의 발판, {plate:.2} m"));
+                }
+                let (mut under, mut absent) = ((0, 0_f64, [0.; 2]), 0);
+                for p in &steps {
+                    treads += 1;
+                    let most = sheet.top(p.x, p.z).max(land.paving(p.x, p.z)).max(land.ground(p.x, p.z)) - p.y;
+                    if most > 0.03 {
+                        under = (under.0 + 1, under.1.max(most), if most > under.1 { [p.x, p.z] } else { under.2 });
+                    }
+                    absent += usize::from(!stone.has(p.x, p.z, p.y));
+                }
+                if under.0 > 0 {
+                    buried.push(format!("{name}: 자리 {}곳, 가장 깊은 곳 {:.2} m, {:.1?}", under.0, under.1, under.2));
+                }
+                if absent > 0 {
+                    missing.push(format!("{name}: 자리 {absent}곳"));
+                }
             }
         }
     }
-    for (what, list) in [("구멍", &mut holes), ("턱", &mut edges), ("묻힌 점자블록", &mut sunk)] {
+    for list in [&mut holes, &mut edges, &mut sunk, &mut buried, &mut missing] {
         list.sort();
-        println!("{what} {}곳", list.len());
-        list.iter().for_each(|f| println!("  {f}"));
     }
-    let all = entrances().filter(|e| !e.above).count();
-    println!("땅의 출구 {all}곳 가운데 {}곳을 잼(나머지는 역이 따로 짓거나 어느 노선의 역에서도 260 m보다 멂)", seen.len());
-    assert!(!seen.is_empty());
-    assert!(holes.is_empty() && edges.is_empty() && sunk.is_empty(), "구멍 {}, 턱 {}, 묻힌 점자블록 {}", holes.len(), edges.len(), sunk.len());
+    Faults { holes, edges, sunk, buried, missing, measured: seen.len(), treads, plates }
 }

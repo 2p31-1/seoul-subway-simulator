@@ -389,7 +389,7 @@ fn passage(b: &Batch, st: &Platform, d: f64, wall: f64, k: f64, f: f64, pitch: f
     let ground = c.surface_level(d) - c.frame(d).y;
     b.box_(Mat::CEMENT, d, x, (f + ground) / 2. - 0.1, reach, f - ground, w, 0xcfc6b6);
     b.box_(Mat::GRANITE, d, x, f - 0.04, reach, 0.1, w, 0xb9b5ad);
-    b.box_(Mat::BUMPS, d, wall - k * 0.1, f + 0.012, 0.34, 0.024, w - 1.4, WHITE);
+    b.box_(Mat::BUMPS, d, wall - k * 0.1, f + 0.0105, 0.34, 0.024, w - 1.4, WHITE);
     b.box_(Mat::BASE, d, x, top + 0.13, reach, 0.26, w + 0.5, 0xe0e2dd);
     for s in [-1., 1.] {
         let q = d + s * w / 2.;

@@ -61,7 +61,7 @@ pub fn terminal_hall(s: &Shed, roof: f64, wells: &[[f64; 2]], centre: f64) {
     }
     whole(Mat::CEMENT, &[P(EDGE, -0.41), P(EDGE, f - 0.16)], 0x8b8983.into(), 6.5, 2.);
     whole(crate::scene::platform_finish::PAVING, &[P3(EDGE, f - 0.16, 0.6), P(EDGE, f), P(WEST, f)], 0xaaa69d.into(), 6.5, 1.2);
-    whole(Mat::BUMPS, &[P(EDGE - 0.9, f + 0.012), P(EDGE - 0.6, f + 0.012)], 0xf0c26a.into(), 6.5, 0.3);
+    whole(Mat::BUMPS, &[P(EDGE - 0.9, f + 0.0105), P(EDGE - 0.6, f + 0.0105)], 0xf0c26a.into(), 6.5, 0.3);
     let high = roof + 0.42;
     whole(Mat::CEMENT, &[P3(WEST, f, 0.5), P3(WEST, roof, 0.3), P3(WEST, high, 0.2)], 0x77766f.into(), 6.5, 2.4);
     for t in js::upto(-half + 4., half, 8.) {

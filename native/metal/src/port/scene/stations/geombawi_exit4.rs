@@ -7,6 +7,7 @@
 //! the closed way back to the box above exit 3 and all sizes are estimates.
 use super::grand_park::{exit_boards, forecourt};
 use super::incheon2::stone;
+use super::escalator_gates::prints;
 use super::moving_stairs::{Rig, Side, Steps};
 use crate::course::Platform;
 use crate::geom::{Color, color};
@@ -167,6 +168,7 @@ pub fn geombawi_exit4(b: &Batch, st: &Platform, deck: f64) {
     }
     let climb = |t: f64, q: f64, h: f64| p(FOOT + t, AXIS + q, floor + h);
     Rig { b, at: &climb }.escalators(&Steps::over(TOP - FOOT, deck - floor, false), &[0.77], 1.12, &[0.12, 1.42], Side::Tint(0x2f9184));
+    prints(&Rig { b, at: &climb }, &[0.77], 1.3);
     for o in [-0.5, 0.5] {
         b.rod(Mat::STEEL, p(FOOT - 1.6, AXIS + o, floor), p(FOOT - 1.6, AXIS + o, floor + 1.), 0.05, 0xd9dbd8, 0.1);
     }

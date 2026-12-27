@@ -104,7 +104,7 @@ pub fn dangsan_concourse(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Si
             }
         }
         for (a, z) in [(-40.5, -37.5), (39., 45.)] {
-            b.box_(Mat::PAINT, at((a + z) / 2.), wall + s * 0.55, floor + 0.012, 1.09, 0.024, 0.29, 0xe3ac43);
+            b.box_(Mat::PAINT, at((a + z) / 2.), wall + s * 0.55, floor + 0.004, 1.09, 0.009, 0.29, 0xe3ac43);
             b.box_(Mat::LAMP, at((a + z) / 2.), wall, -1.48, 0.21, 0.068, z - a - 0.32, 0xfff5df);
         }
         let (x1, x2) = if west {

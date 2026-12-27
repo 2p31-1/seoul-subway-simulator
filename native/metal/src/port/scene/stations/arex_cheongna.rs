@@ -133,9 +133,18 @@ pub fn cheongna_roof(s: &Shed, &Apron { left, right, .. }: &Apron, hole: [f64; 2
             }
             let t = 0.62;
             beam(b, Mat::PAINT, d, x, f + DECK - 0.95, x + (tip - x) * t, f + DECK + (WING - DECK) * t - 0.14, 0.13, 0.12, 0xb9c0c3);
-            if i % 4. == 1. {
-                b.pole(Mat::PAINT, d + 0.27, x, f + DECK / 2. + 0.12, 0.055, DECK - 0.34, 0xc3c8ca);
-                b.rod(Mat::PAINT, b.coord(d + 0.27, x, f + 0.3), b.coord(d + 0.52, x, f + 0.05), 0.055, 0xc3c8ca, 0.);
+            // A bright downpipe as thick as half the column stands on its outer side at
+            // every one, with a bend above the floor (18825).
+            if WEB_LOOK {
+                if i % 4. == 1. {
+                    b.pole(Mat::PAINT, d + 0.27, x, f + DECK / 2. + 0.12, 0.055, DECK - 0.34, 0xc3c8ca);
+                    b.rod(Mat::PAINT, b.coord(d + 0.27, x, f + 0.3), b.coord(d + 0.52, x, f + 0.05), 0.055, 0xc3c8ca, 0.);
+                }
+            } else {
+                let q = x + k * 0.29;
+                b.pole(Mat::PAINT, d, q, f + DECK / 2. + 0.14, 0.085, DECK - 0.72, 0xc6cacb);
+                b.rod(Mat::PAINT, b.coord(d, q, f + 0.5), b.coord(d, q + k * 0.13, f + 0.28), 0.085, 0xc6cacb, 0.);
+                b.rod(Mat::PAINT, b.coord(d, q + k * 0.13, f + 0.28), b.coord(d, q + k * 0.13, f), 0.085, 0xb7bcbd, 0.);
             }
             if WEB_LOOK {
                 b.face(labels.pole, d - 0.2, x, f + 1.62, 0.32, 0.43, 0., WHITE, 0.);

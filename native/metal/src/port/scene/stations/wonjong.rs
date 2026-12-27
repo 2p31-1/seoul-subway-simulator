@@ -172,7 +172,7 @@ pub fn wonjong_interior(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         for k in [-1., 1.] {
             for j in [-1., 1.] {
                 let t = k * (BANK + j * 13.4 + if j > 0. { 0.7 } else { 0. });
-                b.box_(Mat::BUMPS, at(t), mid, f + 0.013, 2. * HALF_WIDTH - 0.3, 0.025, 0.3, WHITE);
+                b.box_(Mat::BUMPS, at(t), mid, f + 0.0105, 2. * HALF_WIDTH - 0.3, 0.025, 0.3, WHITE);
             }
         }
         for (t, _) in span(-end + 3., end - 3., 6.4) {

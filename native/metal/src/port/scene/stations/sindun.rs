@@ -4,6 +4,7 @@
 //! stone, and the ticket hall crosses the tracks one floor above the street.
 //! Sources are in docs/seoul-gyeonggang-platforms.md. Levels are estimated
 //! from the ground around the station, stairs and catenary, in metres.
+use super::escalator_gates::prints;
 use super::moving_stairs::{Climb, Side};
 use crate::course::{Course, Platform};
 use crate::geom::*;
@@ -240,6 +241,7 @@ fn rise(b: &Batch, st: &Platform, x: f64, s: f64, f: f64, labels: &Signs) {
         Climb { b, d: d(start), way: dir, f, steps, run: (run - 1.) / steps, rise: (FLOOR - f) / steps, drift: 0., crest: true }
     };
     climb.lane(x + s * 0.57, 0.9);
+    climb.rig(|r| prints(r, &[x + s * 0.57], 1.25));
     for q in [0.05, 1.09] {
         climb.side(x + s * q, Side::Tint(0x2f7a62));
         b.box_(Mat::PAINT, d(start - 1.4), x + s * q, f + 0.53, 0.13, 1.06, 0.16, 0x1f2123);
@@ -275,7 +277,7 @@ fn rise(b: &Batch, st: &Platform, x: f64, s: f64, f: f64, labels: &Signs) {
     for q in [-0.8, 0.8] {
         b.pole(Mat::STEEL, sign, x + q, f + 3.2, 0.024, 0.7, 0x8b8f90);
     }
-    b.box_(Mat::BUMPS, d(start - 0.6), x, f + 0.013, 2.3, 0.026, 0.4, WHITE);
+    b.box_(Mat::BUMPS, d(start - 0.6), x, f + 0.0105, 2.3, 0.026, 0.4, WHITE);
 }
 
 fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) {
@@ -306,7 +308,7 @@ fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) 
         // Dark bands across the floor, as under the canopies.
         for u in js::upto(FROM + 1.5, TO, 2.95) {
             let (aside, less) = if u < FROM + 10. { (s * 1.05, 4.9) } else { (0., 2.7) };
-            b.box_(Mat::GRANITE, d(u), mid - aside, f + 0.004, right - left - less, 0.016, 0.6, 0x626365);
+            b.box_(Mat::GRANITE, d(u), mid - aside, f + 0.0013, right - left - less, 0.016, 0.6, 0x626365);
         }
     }
     for u in js::upto(FROM + 2., TO, 4.) {

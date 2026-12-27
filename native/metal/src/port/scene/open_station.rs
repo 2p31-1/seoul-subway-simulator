@@ -32,6 +32,7 @@ use super::platform_finish::{self, DoorFinish, Lintel, Wall, door_finish, lintel
 use super::platform_details::platform_details;
 use super::stations::arex::{arex_station, arex_surface};
 use super::stations::arex_parts::Shed;
+use super::stations::escalator_gates::prints;
 use super::stations::moving_stairs::{BRUSHED, Climb};
 use super::stations::escalators::{escalator_pair, escalators, flanks};
 use super::stations::stair_house::stair_house;
@@ -360,7 +361,8 @@ pub fn station_doors(
     } else if c.line.code == "Ka" && &*st.stop.code < "I110" {
         Some(0xb9bdc0)
     } else if airport {
-        Some(if matches!(&*st.stop.code, "A09" | "A10" | "A11") { 0x3f8fc4 } else { 0x9b9fa3 })
+        // Terminal 2 has no blue line over the doors (526).
+        Some(if matches!(&*st.stop.code, "A09" | "A10") || WEB_LOOK && st.stop.code == "A11" { 0x3f8fc4 } else { 0x9b9fa3 })
     } else if st.stop.code == "K245" {
         Some(0xe6a62d)
     } else if st.stop.code == "443" {
@@ -1029,7 +1031,7 @@ pub fn station_doors(
         if let Some(step) = mats.filter(|step| i % step == 0) {
             let length = (width + 1.46).min(2. * (d - a)).min(2. * (z - d));
             if length > 0. {
-                b.box_(Mat::BASE, d, edge + s * 0.819, f + 0.016, 1.022, 0.032, length, if step == 1 { 0x91393a } else { 0x45484b });
+                b.box_(Mat::BASE, d, edge + s * 0.819, f + 0.006, 1.022, 0.012, length, if step == 1 { 0x91393a } else { 0x45484b });
             }
         }
         if campus {
@@ -3305,7 +3307,7 @@ fn glass_well(b: &Batch, d: f64, x: f64, f: f64, labels: &Signs, roof: f64, out:
     } else {
         underpass_steps_facing(b, d, x, f, s, STAIR_HALF);
     }
-    b.box_(Mat::BUMPS, d - s * 7.32, x, f + 0.013, 2. * half, 0.025, 0.4, WHITE);
+    b.box_(Mat::BUMPS, d - s * 7.32, x, f + 0.0105, 2. * half, 0.025, 0.4, WHITE);
     for q in [inner, wall] {
         b.box_(Mat::GRANITE, d, q, f + 0.05, 0.16, 0.1, 14.1, 0xb6b7b6);
     }
@@ -3395,7 +3397,7 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
         if let Some(hall) = hall {
             b.box_(Mat::GRANITE, d + way * 7.08, x, hall.y - 0.066, 2.2, 0.132, 0.24, 0xb7b7b2);
         }
-        b.box_(Mat::BUMPS, d - way * if maglev { 8.72 } else { 7.32 }, x, f + 0.013, 2.18, 0.025, 0.4, WHITE);
+        b.box_(Mat::BUMPS, d - way * if maglev { 8.72 } else { 7.32 }, x, f + 0.0105, 2.18, 0.025, 0.4, WHITE);
         let brick = super::stations::k4_north::parapet(b, &b.course.line.code, &st.stop.code, [d, x, f]);
         let screen = brick || screened(&b.course.line.code, &st.stop.code);
         if screen && !brick {
@@ -3500,7 +3502,7 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
     }
     b.box_(Mat::BASE, base - climb * 0.67, x, f + 2.41, 2.35, 0.601, 0.174, 0x162434);
     b.face(labels.exit, base - climb * 0.77, x, f + 2.41, 2.29, 0.55, if climb == 1. { 0. } else { PI }, WHITE, 0.);
-    b.box_(Mat::BUMPS, base - climb * 1.1, x, f + 0.011, w, 0.024, 0.33, WHITE);
+    b.box_(Mat::BUMPS, base - climb * 1.1, x, f + 0.0105, w, 0.024, 0.33, WHITE);
     stair_house(b, st, x, f, base, climb * 14.4, roof);
 }
 /// `upper` is a hall inside it that people can enter.
@@ -3824,6 +3826,8 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
         };
         climb.treads(escalator(foot), 1.1);
         climb.plate(escalator(foot), 1.12);
+        climb.post(escalator(foot) + 0.64, true);
+        climb.rig(|r| prints(r, &[escalator(foot)], 1.8));
         for k in [-1., 1.] {
             climb.side(escalator(foot) + k * 0.64, BRUSHED);
         }

@@ -193,7 +193,7 @@ pub fn gull_canopy(
             }
             if plan.shoe {
                 // A slab like its neighbours, only cut out round the post (#373, #42929).
-                b.box_(Mat::CEMENT, d, x, f + 0.006, 1.3, 0.014, 1.3, 0xb4b1aa);
+                b.box_(Mat::CEMENT, d, x, f + 0.001, 1.3, 0.014, 1.3, 0xb4b1aa);
                 shoe(b, d, x, f);
             } else if plan.square {
                 b.box_(Mat::GRANITE, d, x, f + 0.004, 0.98, 0.01, 0.98, 0x7f7e7c);
@@ -237,9 +237,9 @@ pub fn gull_canopy(
             let tight = open.filter(|o| d > o.a - 4. && d < o.z + 3.);
             let w = right - left - (if tight.is_some() { 4.9 } else { 2.7 });
             if floor == Floor::Band {
-                b.box_(Mat::GRANITE, d, tight.map_or(center, |o| center - o.side * 1.05), f + 0.004, w, 0.016, 0.6, 0x626365);
+                b.box_(Mat::GRANITE, d, tight.map_or(center, |o| center - o.side * 1.05), f + 0.0013, w, 0.016, 0.6, 0x626365);
             } else {
-                b.box_(Mat::GRANITE, d, center + (if i % 2. != 0. { -1. } else { 1. }) * w * 0.27, f + 0.004, w * 0.44, 0.016, 0.88, 0x707070);
+                b.box_(Mat::GRANITE, d, center + (if i % 2. != 0. { -1. } else { 1. }) * w * 0.27, f + 0.0013, w * 0.44, 0.016, 0.88, 0x707070);
             }
         }
     }
