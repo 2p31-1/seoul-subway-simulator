@@ -80,7 +80,7 @@ use super::stations::hall_fittings::{metro_stairs, platform_fittings, stair_curt
 use super::stations::line56_rooms::{board_by_leaning_wall, way_board, way_sheets};
 use super::stations::hall_stands::plain_halls;
 use super::stations::hall_walls::lift;
-use super::stations::neighbour::{shared_aprons, yongsan_jungang, yongsan_jungang_aprons};
+use super::stations::neighbour::{neunggok_hall, shared_aprons, yongsan_jungang, yongsan_jungang_aprons};
 use super::stations::sangbong::{sangbong_aprons, sangbong_jungang};
 use super::stations::stair_sides::stair_sides;
 use super::split_side::{idle_face, split_aprons, split_side};
@@ -621,7 +621,10 @@ impl Station {
                 if let Some(all) = &mut *core.batch.fittings.borrow_mut() {
                     all.extend(other.lamps);
                 }
-                for model in other.shaft.into_iter().chain([other.model, other.slide_a.model, other.slide_b.model, other.steps.model]).chain(rows) {
+                // 능곡에서는 두 노선의 계단이 한 대합실로 오른다. 상대의 임시 벽까지 몸체에 붙이면 대합실이
+                // 열린 뒤에도 남아 계단 머리를 막는다.
+                let lining = other.shaft.filter(|_| !neunggok_hall(c, st));
+                for model in lining.into_iter().chain([other.model, other.slide_a.model, other.slide_b.model, other.steps.model]).chain(rows) {
                     core.batch.append(model);
                 }
                 core.labels.keep(&other.labels);
