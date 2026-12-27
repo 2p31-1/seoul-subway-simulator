@@ -354,7 +354,7 @@ fn the_seoul_express_runs_between_the_rails_that_are_drawn() {
 }
 
 /// 영등포 남쪽에서 완행의 장면이 급행 선로 20 m를 빠뜨렸다. 급행의 두 선로와 대피선의 표를 나란히 적고, 급행 선로의 자리마다
-/// 레일이 그려졌는지 본다.
+/// 레일이 그려졌는지 본다. 본선은 열차에서 44 m까지 떨어진다. 분기기에서 텅레일과 붙은 레일도 레일로 센다.
 #[test]
 fn the_express_roads_go_on_south_of_yeongdeungpo() {
     let kit = Surfaces::open();
@@ -367,19 +367,17 @@ fn the_express_roads_go_on_south_of_yeongdeungpo() {
                 let d = st.d + (480. + f64::from(t) * 10.) * c.dir + 0.3;
                 let i = (d / SECTION).floor();
                 let (a, z) = (i * SECTION, (i + 1.) * SECTION);
-                let part = Stretch::new(&track_section(&c, &kit, a, z).model, &c, a, z);
-                let rails = part.rails(d);
+                let part = Stretch::within(&track_section(&c, &kit, a, z).model, &[], &c, a, z, 60.);
+                let (rails, heads) = (part.rails(d), part.across(d, |m| m == Mat::CHROME));
                 let Some(roads) = open_roads(&c, d) else { continue };
                 for (k, [x, _]) in roads.into_iter().enumerate() {
-                    let near = rails.iter().filter(|r| ((r[0] - x).abs() - 0.751).abs() < 0.1).count();
+                    let near = [-0.751, 0.751].into_iter().filter(|q| heads.iter().any(|[l, r]| l[0] < x + q + 0.05 && r[0] > x + q - 0.05)).count();
                     if near < 2 {
                         let table = format!("급행 {:.3}, 대피선 {:.3}/{:.3}, 간격 {:.3}", x, siding_at(&c, d), far_siding_at(&c, d), gap_at(&c, d));
                         let around: Vec<String> = rails.iter().filter(|r| (r[0] - x).abs() < 4.).map(|r| format!("{:+.3}/{:+.2}", r[0] - x, r[1])).collect();
                         let p = c.place(d, x * c.layout_sign(d), 0.);
                         println!("{key} {dir:+}: 영등포에서 달리는 쪽으로 {:+.0} m [{:.1}, {:.1}], {k}번 선로에 레일 {near}줄, 둘레의 레일(옆/높이) {around:?} ({table}, 토막 {:.1}..{:.1})", (d - st.d) * c.dir, p.x, p.z, (a - st.d) * c.dir, (z - st.d) * c.dir);
-                        if k < 2 {
-                            found.push((key, dir, t));
-                        }
+                        found.push((key, dir, t));
                     }
                 }
             }

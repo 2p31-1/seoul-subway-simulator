@@ -79,10 +79,14 @@ impl Stretch {
     /// The same with the blades of the points of the sections before and after it: the section
     /// where a turnout starts lays them whole, also beyond its own end.
     pub(super) fn beside(model: &Model, around: &[&Model], c: &Course, from: f64, to: f64) -> Self {
+        Self::within(model, around, c, from, to, 40.)
+    }
+    /// 옆으로 `reach`까지 읽는다. 그보다 먼 선로는 그려져 있어도 이 토막에 없다.
+    pub(super) fn within(model: &Model, around: &[&Model], c: &Course, from: f64, to: f64, reach: f64) -> Self {
         let frames: Vec<_> = (0..=((to - from) * 2.) as usize + 40).map(|i| c.frame(from - 10. + i as f64 / 2.)).collect();
         let (middle, sign) = (c.frame((from + to) / 2.), c.layout_sign((from + to) / 2.));
         // The opposite road goes farther away in places.
-        let wide = (0..=4).map(|i| gap_at(c, from + (to - from) * f64::from(i) / 4.).abs() + 5.).fold(40., f64::max);
+        let wide = (0..=4).map(|i| gap_at(c, from + (to - from) * f64::from(i) / 4.).abs() + 5.).fold(reach, f64::max);
         let local = |[x, y, z]: [f64; 3]| {
             let mut d = (from + to) / 2. + (x - middle.x) * middle.dx + (z - middle.z) * middle.dz;
             // Far from the surveyed road a metre of it is only 0.7 m of rail in a tight bend.
