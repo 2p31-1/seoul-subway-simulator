@@ -73,6 +73,10 @@ fn frame(f: &StreetFace, top: f64) {
     let (n, s) = (reach(19.), reach(-13.));
     f.quad(PANEL, [[n[0], 19., top], [n[1], 19., top], [s[1], -13., top], [s[0], -13., top]], SHADE, 2.4);
     f.quad(PANEL, [[s[0], -13., top], [s[1], -13., top], [n[1], 19., top], [n[0], 19., top]], SHADE, 2.4);
+    // 두 노반의 틈으로 판의 윗면이 비친다. 위에서는 자갈로 보이게 덮는다.
+    let y = top + 0.04;
+    f.quad(Mat::STONE, [[n[0], 19., y], [n[1], 19., y], [s[1], -13., y], [s[0], -13., y]], 0x867c72, 2.);
+    f.quad(Mat::STONE, [[s[0], -13., y], [s[1], -13., y], [n[1], 19., y], [n[0], 19., y]], 0x867c72, 2.);
     for v in js::through(-6., 6., 3.) {
         let [a, z] = reach(v);
         f.slab(PANEL, [a, z], [v - 0.12, v + 0.12], [top - 0.3, top], SEAM);

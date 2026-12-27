@@ -69,6 +69,8 @@ impl Slabs {
 
 #[derive(Default)]
 struct Count {
+    /// 본 차선의 길이.
+    lanes: f64,
     paint: f64,
     stood: HashSet<[i64; 2]>,
     hidden: usize,
@@ -109,6 +111,7 @@ fn count(key: &str, spots: usize) -> Count {
                     if !(0.1..0.16).contains(&w) || l < 1. {
                         continue;
                     }
+                    out.lanes += l;
                     let steps = l.ceil();
                     let piece = l / steps;
                     for s in 0..steps as usize {
@@ -166,9 +169,11 @@ fn junctions_are_bare_and_kept_clear() {
     let mut failed = vec![];
     for (key, c) in &found {
         let share = c.hidden as f64 / (c.drawn + c.hidden).max(1) as f64 * 100.;
-        println!("{key}: 교차로 안 차선 {:.0} m, 5초 넘게 선 차 {}, 겹쳐 빠진 차 {share:.2}%, 본 차 {}", c.paint, c.stood.len(), c.drawn / 270);
+        let (stood, cars) = (c.stood.len(), c.drawn / 270);
+        println!("{key}: 교차로 안 차선 {:.0} / {:.0} m, 5초 넘게 선 차 {stood}, 겹쳐 빠진 차 {share:.2}%, 본 차 {cars}", c.paint, c.lanes);
         c.spots.iter().for_each(|s| println!("  {s}"));
-        if c.paint > 0. || !c.stood.is_empty() || share > 1. {
+        // 본 차선이나 차가 없으면 비어 있다고 할 수 없다.
+        if c.lanes == 0. || c.drawn == 0 || c.paint > 0. || !c.stood.is_empty() || share > 1. {
             failed.push(key);
         }
     }

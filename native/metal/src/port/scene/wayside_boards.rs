@@ -369,7 +369,7 @@ fn stone_at(c: &Course, d: f64) -> f64 {
         // A post stands up to 4.2 m from its own distance.
         plan.sites_in(at - 5., at + 5.).iter().filter_map(post).any(|p| p != d && js::abs(p - at) < 0.4)
     };
-    [1.2, -1.2, 1.8, -1.8].map(|o| d + o).into_iter().find(|at| !mast(c, *at) && !taken(*at)).unwrap_or(d + 1.2)
+    [1.2, -1.2, 1.8, -1.8, 2.4, -2.4, 3., -3.].map(|o| d + o).into_iter().find(|at| !mast(c, *at) && !taken(*at)).unwrap_or(d + 1.2)
 }
 pub fn marker(b: &Batch, m: &Marker, x: f64) {
     let d = m.post.unwrap_or(m.d);

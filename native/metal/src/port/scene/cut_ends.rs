@@ -1,18 +1,9 @@
 //! What is left of a wall or a wire fence beside an opening of `off_tracks.rs`: pieces too
 //! short to stand by themselves go, and the others end at a post.
+use super::between_lines::wire;
 use super::geometry::Batch;
-use super::ground_walls::clear_of;
-use super::off_road::off_carriageways;
 use super::off_tracks::on_siding;
-use super::open_bank::unfenced_at;
-use super::props::placing::slope_fence;
-use super::rail_ground::carried;
-use super::road_rail::beside_levels;
-use super::stations::bubal_arch::open_shoulder;
-use super::stations::neighbour::beside_neighbours;
 use super::turnout::Axis;
-use super::verge::barriers;
-use super::way::{FENCE, FENCE_REACH};
 use super::yard_joins::join_openings;
 use crate::course::Course;
 use crate::js;
@@ -22,7 +13,7 @@ use crate::material::{Mat, WEB_LOOK};
 pub const STUB: f64 = 4.;
 /// Length of the pieces that `beside_neighbours` cuts.
 const CELL: f64 = 2.;
-/// Between the posts of the wire fence in `way.rs`.
+/// Between the posts of the wire fence.
 const PITCH: f64 = 3.2;
 /// A post of the fence itself this near to the end does for it.
 const NEAR: f64 = 0.15;
@@ -79,41 +70,25 @@ pub fn without_stubs(c: &Course, within: [f64; 2], [a, z]: [f64; 2], parts: Vec<
     parts.into_iter().filter(stands).collect()
 }
 
-/// The pieces of the plain wire fence that `way.rs` draws between `a` and `z`, but for what a
-/// derailed train has run down.
-pub(super) fn wire(c: &Course, a: f64, z: f64, side: f64, x0: Axis) -> Vec<(f64, f64)> {
-    let mid = (a + z) / 2.;
-    if unfenced_at(c, mid) || open_shoulder(c, mid) {
-        return vec![];
-    }
-    let own = matches!(&*c.line.code, "Ke" | "K4") || c.line.code.starts_with("Kf");
-    let runs = if own { barriers(c, a, z) } else { vec![] };
-    let run = runs.into_iter().find(|r| r.side == side && matches!(r.style, "lowFence" | "paleNet" | "fieldWall"));
-    let other = run.map(|r| [r.first, r.last]).or_else(|| slope_fence(c, a, z, side));
-    let left = other.map_or(vec![(a, z)], |[p, q]| vec![(a, js::min(z, p)), (js::max(a, q), z)]);
-    let line = |d: f64| x0(d) + side * FENCE;
-    let parts = left.into_iter().filter(|(u, v)| v > u).flat_map(|(u, v)| beside_levels(c, u, v));
-    let parts = parts.flat_map(|(u, v)| beside_neighbours(c, u, v, line)).flat_map(|(u, v)| off_carriageways(c, u, v, line, FENCE_REACH));
-    let parts = parts.flat_map(|(u, v)| carried(c, u, v, side, x0, FENCE + 0.035, -1.575));
-    parts.flat_map(|(u, v)| clear_of(c, u, v, side, x0)).collect()
-}
-/// The posts at the cut ends of that fence, like those along it.
+/// The posts at the cut ends of the wire fence (`between_lines.rs`), like those along it.
 pub fn wire_posts(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
     if WEB_LOOK {
         return;
     }
     let c = &*b.course;
-    let x = |d: f64| x0(d) + side * FENCE;
+    let line = wire(c, a, z, side, x0);
+    let x = |d: f64| line.x(d);
     // Few sections have a side track near the fence.
     if !js::through(a - CELL, z + CELL, 1.).any(|d| d >= 0. && d <= c.length && on_siding(c, d, x(d))) {
         return;
     }
-    for (u, v) in wire(c, a, z, side, x0) {
+    let to = b.wire.as_deref().unwrap_or(b);
+    for (u, v) in line.pieces(vec![(a, z)]) {
         for d in cut_ends(c, [0., c.length], [u, v], &x) {
             #[cfg(test)]
             note("fence", d, x(d));
             if js::abs(d - js::round(d / PITCH) * PITCH) > NEAR {
-                b.box_(Mat::STEEL, d, x(d), -0.52, 0.07, 2.11, 0.07, 0x767971);
+                to.box_(Mat::STEEL, d, x(d), -0.52, 0.07, 2.11, 0.07, 0x767971);
             }
         }
     }
@@ -126,7 +101,8 @@ mod tests {
     use crate::scene::clearance::Clearance;
     use crate::scene::off_tracks::{ROOM, set_sidings};
     use crate::scene::seoul_land::{LandData, SeoulLand};
-    use crate::scene::way::{outer_axis, track_beside};
+    use crate::scene::stations::neighbour::beside_neighbours;
+    use crate::scene::way::{FENCE, outer_axis, track_beside};
     use crate::seoul::city;
     use crate::seoul::map::on;
     use crate::seoul::network::{Database, make_departure};
@@ -180,7 +156,7 @@ mod tests {
         let kit = Surfaces::open();
         let mut wrong = vec![];
         let mut total = 0;
-        for line in lines.iter().filter(|line| on(line)) {
+        for line in lines {
             for c in [1., -1.].map(|dir| course(line, dir)) {
                 let land = SeoulLand::new(&c, &MAPS, &Arc::new(Clearance::new(&c)));
                 land.attach_verges();
@@ -216,15 +192,35 @@ mod tests {
         assert!(wrong.is_empty(), "{} {wrong:#?}", wrong.len());
     }
     #[test]
-    fn cut_ends_of_line_1_have_posts() {
-        count(&["K1", "K1S", "K1D", "K1G"]);
+    fn cut_ends_of_line_1_to_incheon_have_posts() {
+        count(&["K1"]);
     }
     #[test]
-    fn cut_ends_of_the_jungang_and_gyeongchun_lines_have_posts() {
-        count(&["Kc", "KcS", "Kf", "KfG"]);
+    fn cut_ends_of_line_1_to_sinchang_have_posts() {
+        count(&["K1S"]);
+    }
+    #[test]
+    fn cut_ends_of_line_1_to_seodongtan_have_posts() {
+        count(&["K1D"]);
+    }
+    #[test]
+    fn cut_ends_of_the_shuttle_to_gwangmyeong_have_posts() {
+        count(&["K1G"]);
+    }
+    #[test]
+    fn cut_ends_of_the_suin_bundang_line_have_posts() {
+        count(&["Kd"]);
+    }
+    #[test]
+    fn cut_ends_of_the_jungang_line_have_posts() {
+        count(&["Kc", "KcS"]);
+    }
+    #[test]
+    fn cut_ends_of_the_gyeongchun_line_have_posts() {
+        count(&["Kf", "KfG"]);
     }
     #[test]
     fn cut_ends_of_the_other_lines_have_posts() {
-        count(&["K2S", "K3", "K4", "K6", "K7", "K9", "Kd", "Ke", "Kh", "Ki"]);
+        count(&["K2", "K2S", "K2D", "K3", "K4", "K6", "K7", "K9", "Ke", "Kh", "Ki"]);
     }
 }

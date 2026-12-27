@@ -15,6 +15,7 @@ use crate::seoul::brake_blend::BrakeBlend;
 use crate::seoul::changeover::{ChangeoverState, Notice, Signal, changeover_sections};
 use crate::seoul::drive_state::{DriveState, TerminalSignal, derail_limit_at};
 use crate::seoul::dynamics;
+use crate::seoul::map::l1::{at_seoul_bay, bay_end};
 use crate::seoul::service::book;
 use crate::seoul::terminal::terminal_system;
 use serde::{Deserialize, Serialize};
@@ -322,7 +323,12 @@ impl Simulation {
             following: false,
             follow_enabled: true,
             reference_age: 0.,
-            buffer: if seoul && ends_there { buffer_stop(&course) } else { None },
+            // 서울 급행이 끝나는 서울역은 노선의 마지막 역이 아니지만 선로는 거기서 끝난다.
+            buffer: if seoul && ends_there {
+                buffer_stop(&course)
+            } else {
+                bay_end(&course).filter(|[_, out]| *out > 0. && at_seoul_bay(&course, &stations[last])).map(|[face, _]| face - course.half_train)
+            },
             terminal: if ends_there { terminal_system(&course) } else { None },
             schedule_loss: plan.service.is_some().then(|| schedule_loss(&course)),
             announcer: false,

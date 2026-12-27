@@ -5,6 +5,7 @@ use crate::scene::geometry::{Random, random};
 use crate::scene::platform_access::PlatformExit;
 use seoul_math::{atan2, cos, hypot, sin};
 use std::f64::consts::PI;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rider {
@@ -274,7 +275,7 @@ pub struct Doorway {
 pub struct Motion<'a> {
     pub doorway: Doorway,
     pub target: usize,
-    pub course: &'a Course,
+    pub course: &'a Arc<Course>,
     /// Seconds of the day in service time: `serviceTime` with a service,
     /// else `environmentStart/1000+9*3600+elapsed`.
     pub clock: f64,

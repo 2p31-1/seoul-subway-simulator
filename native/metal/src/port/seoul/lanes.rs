@@ -68,8 +68,9 @@ fn paired(c: &Course, d: f64) -> f64 {
     far.map(|far| smoothstep(0., EASE, far)).fold(1., js::min)
 }
 /// 두 선로의 높이 차에서, 자료의 잔차는 지우고 따로 오르내리는 구간만 남긴다.
-/// 1.2 m 넘게 벌어지는 곳을 찾아 다시 만나는 자리까지 넓힌다.
-fn part(own: &mut [f64]) {
+/// 1.2 m 넘게 벌어지는 곳을 찾아 다시 만나는 자리까지 넓힌다. 남긴 높이는 자료보다 5 cm 낮고, `exact`이면 떨어진
+/// 곳에서 자료 그대로다. 그러면 만나는 끝의 비탈이 4 % 가팔라져, 3.5 %에 가까운 9호선은 한도를 넘는다.
+fn part(own: &mut [f64], exact: bool) {
     const APART: f64 = 1.2;
     const MEET: f64 = 0.05;
     let mut kept = vec![0f64; own.len()];
@@ -83,7 +84,9 @@ fn part(own: &mut [f64]) {
         let from = own[..i].iter().rposition(|y| y * side < MEET).map_or(0, |k| k + 1);
         let to = own[i..].iter().position(|y| y * side < MEET).map_or(own.len(), |k| i + k);
         for k in from..to {
-            kept[k] = own[k] - side * MEET;
+            // 만나는 끝에서는 0으로 이어지고, 떨어진 곳에서는 자료의 높이 그대로다.
+            let apart = own[k] * side;
+            kept[k] = side * if !exact { apart - MEET } else if apart < APART { (apart - MEET) * APART / (APART - MEET) } else { apart };
         }
         i = to;
     }
@@ -106,7 +109,7 @@ const MEASURED: &[&str] = &[
 fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
     let at = |i: usize| i as f64 * STEP - MARGIN;
     let mut out: Vec<f64> = (0..c.samples()).map(|i| level(at(i)) - c.frame(at(i)).y).collect();
-    part(&mut out);
+    part(&mut out, c.line.code.starts_with("K1"));
     for (i, y) in out.iter_mut().enumerate() {
         *y = trunk_rise(c, at(i), *y + super::map::fit_rise(c, at(i)));
     }
@@ -123,6 +126,10 @@ fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
         }
     }
     out
+}
+/// 순환선(`round`는 한 바퀴의 길이)에서 두 끝 너머의 거리를 한 바퀴 안으로 옮긴다.
+fn around(d: f64, round: Option<f64>) -> f64 {
+    round.filter(|round| !(0. ..=*round).contains(&d)).map_or(d, |round| d.rem_euclid(round))
 }
 /// 지상과 고가에서 두 선로의 간격을 상행 자료의 점열에서 잰 값과, 그 값을 얼마나 쓰는지.
 /// `old`는 기준 거리를 상행 자료의 거리로 바꾼다. 승강장과 분기기, 단선, 터널은 노선마다
@@ -144,7 +151,13 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
     let limits = [c.line.train.width + 0.6, widest];
     let south = matches!(c.line.code.as_str(), "K4" | "Kd" | "Ke");
     let n = c.samples();
-    let at = |i: usize| i as f64 * STEP - MARGIN;
+    // 순환선에서는 시작한 역 너머도 한 바퀴를 돈 자리다. 두 끝에서 같은 값을 재야 넘어갈 때 선로가 옮겨 가지 않는다.
+    let round = c.closed_circuit().then_some(c.length);
+    let at = |i: usize| around(i as f64 * STEP - MARGIN, round);
+    let from = |d: f64, stop: f64| {
+        let far = js::abs(d - stop);
+        round.map_or(far, |round| js::min(far, round - far))
+    };
     let measure = |d: f64| {
         let (p, sign, near) = (c.frame(d), c.layout_sign(d), old(d));
         let from = up.path.partition_point(|q| q[2] < near - 200.).saturating_sub(1);
@@ -197,12 +210,12 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
             if open_island(s) && !south {
                 return Some((s.d, s.half + 10., gap_at(c, s.d)));
             }
-            let mut own: Vec<f64> = (0..n).filter(|&i| js::abs(at(i) - s.d) < s.half).filter_map(|i| mapped[i]).collect();
+            let mut own: Vec<f64> = (0..n).filter(|&i| from(at(i), s.d) < s.half).filter_map(|i| mapped[i]).collect();
             own.sort_by(f64::total_cmp);
             // 종점에서는 상행 자료가 승강장에 닿기 전에 끝나기도 한다. 가장 가까운 값을 쓴다.
             let beyond = || {
-                let near = (0..n).filter(|&i| js::abs(at(i) - s.d) < s.half + EASE);
-                near.filter_map(|i| mapped[i].map(|x| (js::abs(at(i) - s.d), x))).min_by(|a, b| a.0.total_cmp(&b.0)).map(|v| v.1)
+                let near = (0..n).filter(|&i| from(at(i), s.d) < s.half + EASE);
+                near.filter_map(|i| mapped[i].map(|x| (from(at(i), s.d), x))).min_by(|a, b| a.0.total_cmp(&b.0)).map(|v| v.1)
             };
             // 경강선의 승강장은 열차보다 길다. 그 끝까지 간격이 같아야 가장자리가 곧다.
             let reach = if c.line.code == "Kh" { js::max(platform_reach(c, s, -1.), platform_reach(c, s, 1.)) } else { s.half };
@@ -314,8 +327,11 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
         let track = Arc::new(track);
         Arc::new(Course::new(line, dir, &HashMap::from([(line.code.clone(), [track.clone(), track])])))
     };
+    let circle = line.code == "K2" && line.stops[0].code == line.stops[line.stops.len() - 1].code;
+    let round = down.stops.last().filter(|_| circle).map(|last| last.d);
     // 상행 자료의 거리. 역과 역 사이는 비례로 옮긴다.
     let old = |d: f64| {
+        let d = around(d, round);
         let i = down.stops.partition_point(|s| s.d < d).clamp(1, down.stops.len() - 1);
         let n = up.stops.len();
         let ([a, b], [u, v]) = ([down.stops[i - 1].d, down.stops[i].d], [up.stops[n - i].d, up.stops[n - 1 - i].d]);

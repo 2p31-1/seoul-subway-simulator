@@ -347,7 +347,8 @@ struct Placed {
     rise: [f64; 2],
 }
 
-fn support(b: &Batch, land: &dyn Land, e: &Entry, spot: Spot) -> Option<Placed> {
+/// `laid` is the top of the paving that the exits lay over the ground, where there is any.
+fn support(b: &Batch, land: &dyn Land, e: &Entry, spot: Spot, laid: &dyn Fn(f64, f64) -> Option<f64>) -> Option<Placed> {
     let [cx, cz] = world(e, spot.u, spot.v);
     let d = spot.kind.size();
     if land.on_track(cx, cz, d.x, d.z, -(e.yaw + spot.yaw)) {
@@ -356,7 +357,7 @@ fn support(b: &Batch, land: &dyn Land, e: &Entry, spot: Spot) -> Option<Placed> 
     let flat = spot.kind.parking() || spot.kind.paving();
     // Seonbu's contrasting strips are inlays, with no second slab below.
     let inlay = spot.kind == Item::Ground(Ground::Arcs) && (e.station, e.exit) == ("선부", "4");
-    let grade = base(spot, |u, v, r| {
+    let sample = |u: f64, v: f64, r: f64, laid: &dyn Fn(f64, f64) -> Option<f64>| {
         let [x, z] = world(e, u, v);
         if subway_entrances::at_entrance(x, z, 0.06)
             || land.tactile(x, z, r)
@@ -380,8 +381,10 @@ fn support(b: &Batch, land: &dyn Land, e: &Entry, spot: Spot) -> Option<Placed> 
         if !floor.is_finite() {
             return None;
         }
-        Some(pavement.max(land.covering(x, z)).max(floor))
-    })?;
+        Some(pavement.max(land.covering(x, z)).max(floor).max(laid(x, z).unwrap_or(f64::NEG_INFINITY)))
+    };
+    // What lies across the edge of that paving stays on the ground, as if the paving ran over it.
+    let grade = base(spot, |u, v, r| sample(u, v, r, laid)).or_else(|| base(spot, |u, v, r| sample(u, v, r, &|_, _| None)))?;
     Some(Placed {
         spot,
         p: v3(cx, grade.y, cz),
@@ -395,11 +398,12 @@ fn accepted(b: &Batch, land: &dyn Land, e: &Entry, walk: Option<[f64; 2]>) -> Ve
     if spots.is_empty() || (!e.node.starts_with('+') && subway_entrances::entrance_levels(land, e).is_none()) {
         return kept;
     }
+    let laid = placing::exit_paving(b, land, e);
     for spot in spots {
         if !spot.clear(e, walk) || kept.iter().any(|p| spot.overlaps(p.spot)) {
             continue;
         }
-        if let Some(found) = support(b, land, e, spot) {
+        if let Some(found) = support(b, land, e, spot, &laid) {
             kept.push(found);
         }
     }
@@ -629,8 +633,17 @@ mod tests {
             height: 0.09,
             ..spot(Amenity::Fence)
         };
-        let at = support(&b, &Floor::default(), &e, p).unwrap();
+        let at = support(&b, &Floor::default(), &e, p, &|_, _| None).unwrap();
         assert!((at.p.y - 10.08).abs() < 1e-8);
+        // On the walk of an exit it stands on that. Across its edge it stays where it was.
+        let on = support(&b, &Floor::default(), &e, p, &|_, _| Some(10.2)).unwrap();
+        assert!((on.p.y - 10.19).abs() < 1e-8);
+        let brick = Spot { u: -14., v: -12., ..spot(Ground::Brick) };
+        let [mid, _] = world(&e, brick.u, brick.v);
+        let across = |x: f64, _: f64| (x > mid).then_some(10.065);
+        let [bare, half, whole] = [&(|_: f64, _: f64| None) as &dyn Fn(f64, f64) -> Option<f64>, &across, &|_, _| Some(10.065)]
+            .map(|laid| support(&b, &Floor::default(), &e, brick, laid).unwrap().p.y);
+        assert!((half - bare).abs() < 1e-8 && (whole - bare - 0.065).abs() < 1e-8);
         for floor in [
             Floor {
                 water: true,
@@ -653,7 +666,7 @@ mod tests {
                 ..Floor::default()
             },
         ] {
-            assert!(support(&b, &floor, &e, p).is_none());
+            assert!(support(&b, &floor, &e, p, &|_, _| None).is_none());
         }
         assert!(base(p, |u, v, _| (u < p.u + 1.49 || v < p.v + 0.049).then_some(10.)).is_none());
     }

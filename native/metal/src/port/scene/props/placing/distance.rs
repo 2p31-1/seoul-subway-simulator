@@ -8,6 +8,7 @@ use super::*;
 use crate::course::Course;
 use crate::material::Mat;
 use crate::scene::korean_signs::is_korail;
+use crate::scene::off_tracks::on_siding;
 use crate::scene::other_lines::line_beside;
 use crate::scene::rail_ground::{ground_beside, rail_decks};
 use crate::scene::rail_signals::places::{korail, rails};
@@ -65,6 +66,8 @@ fn banked(b: &Batch, d: f64, side: f64) -> bool {
         && !rail_decks(c).iter().any(|s| d > s.a - BRIDGE && d < s.z + BRIDGE)
         && !walled(&b.course, d, side)
         && !line_beside(c, d, outer(d) + side * LINE)
+        // Nor on the side tracks that the land draws from the map.
+        && !on_siding(c, d, outer(d) + side * OUT)
         && !scrub(c, d, side)
         && !coil_in(c, d - 3., d + 3.)
         // The fork south of Guro lays roads of its own beside this one.
@@ -348,5 +351,70 @@ mod tests {
             }
             assert!(seen > 0, "{line} {dir}");
         }
+    }
+
+    /// The express trains to Seoul Station run on the mains between the roads of the locals, and the Gwangmyeong
+    /// shuttle on the link of Yeongdeungpo beside them. From there too no post stands in the road of another train.
+    #[test]
+    fn posts_keep_off_the_locals_beside_the_mains() {
+        use crate::scene::way::{far_siding_at, siding_at};
+        use crate::seoul::service::{Booking, read_runs, runs_file};
+        let data = Database::read(&city::read("data/seoul.json").unwrap()).unwrap();
+        let kit = Surfaces::open();
+        let runs = read_runs(&city::read(&format!("data/{}", runs_file("K1S", 0.0_f64))).unwrap(), "K1S").unwrap();
+        let mut wrong: Vec<String> = vec![];
+        let yards: Vec<[f64; 4]> = crate::seoul::pack::yards().values().flat_map(|r| r.iter().copied()).collect();
+        for (line, dir) in [("K1S", 1.0_f64), ("K1S", -1.0_f64), ("K1G", 1.0_f64), ("K1G", -1.0_f64)] {
+            let booking = (line == "K1S").then(|| {
+                let run = runs.iter().find(|r| r.key == "K1S" && r.type_ == "서울 급행" && r.dir == dir).unwrap();
+                Booking { run: run.clone(), day: 0.0_f64, at: 0, runs: runs.clone() }
+            });
+            let first = if dir > 0.0_f64 { 0 } else { data.route(line).stops.len() - 1 };
+            let start = booking.as_ref().map_or(first, |b| b.run.calls[0].station as usize);
+            let (plan, tracks) = make_departure(&data, line, start, dir, booking.as_ref(), None, true);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for site in &WaysidePlan::of(&c).sites {
+                let WaysideSite::Marker(m) = site else { continue };
+                let d: f64 = m.post.unwrap_or(m.d);
+                if c.tunnel(d) {
+                    continue;
+                }
+                let st = c.nearest(d);
+                let mut places = if matches!(m.kind, MarkerKind::Metres { .. }) { places(&Batch::new(&c, &kit, ""), d) } else { vec![] };
+                if !places.iter().any(|x| *x < 0.0_f64) {
+                    places.extend(crate::scene::wayside::post_position(&c, d, false, 0.345_f64, 2.12_f64, false));
+                }
+                let locals = crate::seoul::map::l1::trunk_pair(&c, d);
+                let roads: Vec<f64> = locals.iter().filter(|r| js::abs(r[1]) < 4.0_f64).map(|r| r[0]).chain([0.0_f64, crate::scene::way::gap_at(&c, d)]).collect();
+                let near = places.iter().flat_map(|x| roads.iter().map(move |r| js::abs(r - x))).fold(f64::INFINITY, f64::min);
+                for x in &places {
+                    // 지도의 측선도 이 표지에 닿는지.
+                    let p = c.place(d, x * c.layout_sign(d), 0.0_f64);
+                    let cross = yards.iter().filter_map(|[x0, z0, x1, z1]| {
+                        let (dx, dz) = (x1 - x0, z1 - z0);
+                        let t = (((p.x - x0) * dx + (p.z - z0) * dz) / (dx * dx + dz * dz)).clamp(0.0_f64, 1.0_f64);
+                        let off = js::hypot(&[p.x - x0 - t * dx, p.z - z0 - t * dz]);
+                        (off < 1.8_f64).then_some(off)
+                    });
+                    if let Some(off) = cross.reduce(f64::min) {
+                        println!("측선 {line} {dir:+} {d:.0} {} {:+.0} {:?}: 표지 {x:.2}, 측선까지 {off:.2}, 바깥 {:.2?}, 간격 {:.2}, 줄기 {roads:.2?}, 붙은 선로 {:.2?}, 아는 선로 {:.2?}",
+                            st.stop.name, d - st.d, m.kind, [-1.0_f64, 1.0_f64].map(|s| outer_axis(&c, d, s)), crate::scene::way::gap_at(&c, d), crate::scene::yard_joins::joins_beside(&c, d), rails(&c, d));
+                    }
+                }
+                if near < 1.8_f64 {
+                    wrong.push(format!(
+                        "{line} {dir:+} {} {:+.0} {:?}: 표지 {places:.2?} 열차의 선로 {roads:.2?} 바깥 {:.2?} 옆 {:.2} {:.2} 아는 선로 {:.2?}",
+                        st.stop.name,
+                        d - st.d,
+                        m.kind,
+                        [-1.0_f64, 1.0_f64].map(|s| outer_axis(&c, d, s)),
+                        siding_at(&c, d),
+                        far_siding_at(&c, d),
+                        rails(&c, d)
+                    ));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}곳\n{}", wrong.len(), wrong.join("\n"));
     }
 }
