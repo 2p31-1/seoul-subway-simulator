@@ -111,7 +111,8 @@ pub fn door_panes(route: &str, id: &str) -> Option<DoorPanes> {
     let pale = DoorPanes { rim: 0x5e7674, frame: None, glass: None, bar: 0xc9cf4a, every: true, ads: false, exit: false, waist: false, foot: true, strip: None, film: false, pill: true, arrow: false };
     if route == "K6" && id != "648" {
         let ads = matches!(number, 617 | 619 | 622 | 623 | 625 | 626 | 630 | 631 | 634 | 639 | 641 | 642 | 645);
-        return Some(DoorPanes { ads, ..pale });
+        // Red plates at Gongdeok (922) and Yaksu (829).
+        return Some(DoorPanes { ads, exit: !crate::material::WEB_LOOK, ..pale });
     }
     if !route.starts_with("K5") {
         return None;
@@ -135,7 +136,7 @@ pub fn door_panes(route: &str, id: &str) -> Option<DoorPanes> {
         || !crate::material::WEB_LOOK && matches!(number, 513 | 514 | 515 | 518 | 525);
     // Singeumho has bare metal round the glass (#28371).
     let rim = if !crate::material::WEB_LOOK && number == 538 { 0xaeb2b3 } else { pale.rim };
-    Some(DoorPanes { rim, bar: if east { 0xc9cf4a } else { 0xa9cbb6 }, every: east, ads, ..pale })
+    Some(DoorPanes { rim, bar: if east { 0xc9cf4a } else { 0xa9cbb6 }, every: east, ads, exit: east && !crate::material::WEB_LOOK, ..pale })
 }
 
 #[cfg(test)]

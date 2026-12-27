@@ -55,6 +55,7 @@ use super::stations::gyeongin_halls::gyeongin_form;
 use super::stations::crossings::{has_crossing, station_crossing};
 use super::stations::sangbong::{sangbong, sangbong_fence, sangbong_island, sangbong_jungang, sangbong_wells};
 use super::stations::deck_hall::{deck_hall, deck_soffit, deck_station};
+use super::stations::exit_band::{self, Words};
 use super::stations::idle_edge::{idle_fill, middle_pair, shut_way};
 use super::stations::jichuk_boards;
 use super::stations::incheon_screens::{glass_marks, screen_look};
@@ -631,6 +632,8 @@ pub fn station_doors(
     };
     let edging = panes.map(|p| p.rim).or(teal);
     let bays = Cell::new(0);
+    let exit_words = exit_band::words(&c.line.code, &st.stop.code, labels.korail);
+    let exit_notice = exit_band::has_notice(&c.line.code);
     let fixed_part = |lo: f64, hi: f64, recess: Option<bool>| {
         let count = if recess.is_some() { 1. } else { js::ceil((hi - lo) / 1.68) };
         for j in js::upto(0., count, 1.) {
@@ -684,11 +687,20 @@ pub fn station_doors(
                 super::stations::ku_yongin::pane(b, &st.stop.code, d, l, pane, s, f, positions, width);
                 continue;
             }
+            // The end of the pane next to a door.
+            let near = if j == 0. { -1. } else { 1. };
+            if exit_notice && recess.is_none() {
+                exit_band::notice_at(b, d, pane, s, f + 1.5, l, near);
+            }
             if split {
                 divide(b, d, pane, l - 0.08);
-                // Emergency panes carry a red push bar under the rail.
-                if j == 0. && l > 0.7 {
+                // Emergency panes carry a red push bar under the rail, every pane
+                // between two doors (364, 628, 515).
+                if (j == 0. || !WEB_LOOK) && l > 0.7 {
                     b.box_(Mat::PAINT, d, pane, f + 0.9, 0.05, 0.075, l - 0.14, 0xa8383a);
+                    if let Some(words) = exit_words {
+                        exit_band::on_bar(b, words, d, pane + s * 0.01, s, f + 0.9, 0.06, l, near);
+                    }
                 }
                 continue;
             }
@@ -702,6 +714,9 @@ pub fn station_doors(
                 if j == 0. && l > 0.7 {
                     b.box_(Mat::PAINT, d, pane, f + 0.93, 0.031, 0.062, l - 0.14, 0xb5323a);
                     b.box_(Mat::PAINT, d, pane, f + 0.93, 0.035, 0.04, (l - 0.14) * 0.42, 0xe3bd3a);
+                    if !WEB_LOOK {
+                        exit_band::on_bar(b, Words::Middle, d, pane + s * 0.002, s, f + 0.93, 0.04, l, near);
+                    }
                 }
             } else if panes.is_none_or(|p| p.every || j == 0.) {
               b.box_(
@@ -723,7 +738,8 @@ pub fn station_doors(
                 } else if shin {
                     0xb3282f
                 } else if bundang {
-                    0xa9adb0
+                    // Red under the rail at Seonjeongneung and Gangnam-gu Office (364, 29).
+                    if WEB_LOOK { 0xa9adb0 } else { 0xb5323a }
                 } else if red {
                     0x9c4543
                 } else if uline {
@@ -731,14 +747,20 @@ pub fn station_doors(
                 } else if let Some(rail) = loop_rail {
                     rail
                 } else {
-                    maker.and_then(|m| m.bar).unwrap_or(0x9ebec3)
+                    maker.and_then(|m| m.bar).unwrap_or(if exit_words.is_some() { 0xb5323a } else { 0x9ebec3 })
                 },
               );
+              if let Some(words) = exit_words.filter(|_| !whole) {
+                  exit_band::on_bar(b, words, d, pane, s, f + 1.02, if red && !nine { 0.085 } else if nine { 0.068 } else { 0.041 }, l, near);
+              }
             }
             if panes.is_some_and(|p| p.exit) && l > 0.7 {
                 // Beside the door the exit opens towards.
                 let o = if j == 0. { -1. } else { 1. };
                 b.box_(Mat::PAINT, d + o * (l / 2. - 0.17), pane, f + 1.02, 0.035, 0.066, 0.2, 0xb0322f);
+                if !WEB_LOOK {
+                    exit_band::plate_at(b, d, pane, s, f + 1.02, l, o);
+                }
             }
             if uline && !WEB_LOOK {
                 super::stations::ku_survey::pane(b, d, pane, s, f, l);

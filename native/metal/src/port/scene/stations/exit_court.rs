@@ -23,8 +23,9 @@ const AHEAD: f64 = 6.2;
 /// 27269, 27270, 27271). The streets of the map are narrower than the real ones and
 /// leave them on bare ground, 5 to 20 m away. Station, exit, the side of the local
 /// u that the street is on, and how far the kerb is from the middle of the exit.
-/// No street of the map is near Seonbu: there the size of the square is an estimate.
-const WALKS: [(&str, &str, f64, f64); 29] = [
+/// No street of the map is near Seonbu, Dalmi and exit 5 of Choji: there the size is an
+/// estimate. At Dalmi the walk ends at the red bricks before the bicycles (34278).
+const WALKS: [(&str, &str, f64, f64); 32] = [
     ("소새울", "1", -1., 13.),
     ("소새울", "2", 1., 4.),
     ("소새울", "3", -1., 14.),
@@ -42,13 +43,16 @@ const WALKS: [(&str, &str, f64, f64); 29] = [
     ("시흥능곡", "2", 1., 13.),
     ("시흥능곡", "3", 1., 17.),
     ("시흥능곡", "4", -1., 10.),
+    ("달미", "1", -1., 8.5),
     ("선부", "1", 1., 14.),
     ("선부", "2", 1., 12.),
     ("선부", "3", 1., 12.),
     ("선부", "4", 1., 12.),
     ("선부", "5", 1., 12.),
+    ("초지", "2", 1., 9.),
     ("초지", "3", 1., 14.),
     ("초지", "4", -1., 13.),
+    ("초지", "5", 1., 7.),
     ("시우", "3", -1., 9.),
     ("시우", "4", 1., 8.),
     // On the walk of Yeouidaebang-ro 20-gil (23839, 23840, 24797, 24799).

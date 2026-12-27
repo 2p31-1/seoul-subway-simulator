@@ -545,6 +545,8 @@
 | 상갈 | 2 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3406752243) | [사진](https://commons.wikimedia.org/wiki/File:Sanggal_Station_Exit2.JPG) |
 | 기흥 | 3 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3406752247) | [사진](https://m.blog.naver.com/qkrtmdwns0x/223182325313) |
 | 소사 | 1 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3406758794) | [사진](https://m.blog.naver.com/qkrtmdwns0x/223330364983) |
+| 소사 | 6 | 유리 | 사진과 도로 | 4.00m | [위치](https://www.openstreetmap.org/node/5921531710) | [사진](https://m.blog.naver.com/digmon2001/221314065133) |
+| 소사 | 7 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5921531711) | [사진](https://m.blog.naver.com/digmon2001/221314065133) |
 | 동암 | 2 | 건물 | 건물 외벽 | 3.00m | [위치](https://www.openstreetmap.org/node/3406758820) | [사진](https://commons.wikimedia.org/wiki/File:%EB%8F%99%EC%95%94%EC%97%AD_2%EB%B2%88%EC%B6%9C%EA%B5%AC%EC%AA%BD.jpg) |
 | 오리 | 6 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3406772076) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222624465049) |
 | 오리 | 1 | 유리 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3406772079) | [사진](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4069) |
@@ -574,6 +576,9 @@
 | 부평삼거리 | 3 | 개방 | 사진과 도로 | 2.00m | [위치](https://www.openstreetmap.org/node/3408130735) | [사진](https://m.blog.naver.com/qkrtmdwns0x/224488831857) |
 | 동수 | 1 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3408130742) | [사진](https://m.blog.naver.com/qkrtmdwns0x/224508899654) |
 | 부평 | 7 | 아치 | 도로 | 2.00m | [위치](https://www.openstreetmap.org/node/3408130744) | [사진](https://m.blog.naver.com/qkrtmdwns0x/224377756702) |
+| 부평 | 5 | 판형 | 도로(추정) | 0.00m | [위치](https://www.openstreetmap.org/node/3408130745) | 사진 없음 |
+| 부평 | 6 | 판형 | 도로(추정) | 2.50m | [위치](https://www.openstreetmap.org/node/3408130743) | 사진 없음 |
+| 부평 | 8 | 판형 | 도로(추정) | 0.00m | [위치](https://www.openstreetmap.org/node/3408130746) | 사진 없음 |
 | 부평시장 | 2 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3408130750) | [사진](https://m.blog.naver.com/qkrtmdwns0x/224517476023) |
 | 갈산 | 2 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3408130753) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222971712459) |
 | 작전 | 2 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3408130756) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222971703525) |
@@ -643,6 +648,8 @@
 | 신둔도예촌 | 2 | 건물 | 건물 외벽 | 1.60m | [위치](https://www.openstreetmap.org/node/5021767518) | [사진](https://commons.wikimedia.org/wiki/File:Shindun-Doyechon_Station_Exit_2.jpg) |
 | 광교중앙 | 1 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5021801269) | [사진](https://commons.wikimedia.org/wiki/File:Gwanggyo_Jungang_Station_Exit_1.jpg) |
 | 주안국가산단 | 2 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5021826302) | [사진](https://commons.wikimedia.org/wiki/File:Q20823472_Juan_National_Industrial_Complex_Exit_2.jpg) |
+| 주안 | 5 | 유리 | 사진과 선로 | 3.75m | [위치](https://www.openstreetmap.org/node/5692204922) | [사진](https://commons.wikimedia.org/wiki/File:Q497944_Juan_A05.jpg) |
+| 주안 | 6 | 유리 | 선로(추정) | 3.75m | [위치](https://www.openstreetmap.org/node/5692204217) | 5번 모양 |
 | 검바위 | 4 | 판형 | 계단 | 1.00m | [위치](https://www.openstreetmap.org/node/5021872853) | [사진](https://commons.wikimedia.org/wiki/File:Q20823461_Geombawi_I208_Exit4.jpg) |
 | 가재울 | 2 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5021881854) | [사진](https://commons.wikimedia.org/wiki/File:ITC-Gajaeul_Stn-Exit_2.jpg) |
 | 가재울 | 3 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5021881855) | [사진](https://commons.wikimedia.org/wiki/File:ITC-Gajaeul_Stn-Exit_3.jpg) |
@@ -1965,6 +1972,8 @@
 ## 인천1·2호선과 서해선에 더한 출구
 
 지도에 번호가 있으나 빠져 있던 출구 135곳이다. 차도, 건물, 다른 출구, 지상 선로와 겹치지 않는 가장 가까운 보도 위에 놓았다. 방향은 14곳을 지도의 계단에서, 나머지를 도로에서 추정했다. 모양은 7곳만 사진으로 보았고 나머지는 같은 역에서 번호가 가까운 출구의 모양을 옮긴 **공용 모델**이다. 예술회관 3번, 검단사거리 2번, 서부여성회관 2번은 놓을 빈 보도가 없어 빠졌다.
+
+소사 6·7번은 사진으로 유리 지붕과 방향을 확인해 더했다. 부평 5·6·8번은 지도의 점에 놓았고 여는 쪽과 모양은 추정이다. 부평 2번은 역사 안이라, 소사 4·5번은 건물 안이라 넣지 않았다. 센트럴파크 3번은 지도의 점이 4번과 2.3 m 거리라 따로 넣지 않았다. 주안 5번은 사진대로 경인선 철망 옆에서 서쪽으로 열었고, 6번의 방향은 추정이다.
 
 | 역 | 출구 | 차양 | 방향 근거 | 입구 위치 조정 | 지도 | 모양 |
 |---|---|---|---|---:|---|---|

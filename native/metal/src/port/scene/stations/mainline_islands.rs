@@ -647,10 +647,10 @@ fn stair(d: &Draw, i: &Island, [foot, way]: [f64; 2], base: f64) {
     for k in js::range(0., steps) {
         let (z, y) = (foot + way * (k + 0.5) * tread, f + (k + 1.) * riser);
         d.block(
-            Mat::GRANITE,
+            OPEN_PAVING,
             [x, y - riser / 2., z],
             [STAIR_WIDTH, riser, tread + 0.02],
-            0xb9b7b0,
+            0xc9c8c4,
         );
         d.block(
             Mat::PAINT,
@@ -696,10 +696,10 @@ fn stair(d: &Draw, i: &Island, [foot, way]: [f64; 2], base: f64) {
     }
     // 위의 바닥. 구멍 둘레의 유리 난간은 seoul_hall이 그린다.
     d.block(
-        Mat::GRANITE,
+        OPEN_PAVING,
         [x, high - 0.05, head + way * 0.8],
         [STAIR_WIDTH, 0.1, 1.6],
-        0xb9b7b0,
+        0xc9c8c4,
     );
 }
 /// 역사: 바닥과 밑면, 벽, 지붕, 천장의 등, 계단 구멍의 난간.

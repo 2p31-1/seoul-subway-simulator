@@ -679,7 +679,7 @@ pub fn front_mouth(line: &str, station: &str, exit: &str) -> bool {
     !crate::material::WEB_LOOK && line.starts_with("K1") && matches!((station, exit), ("대방", "6") | ("서동탄" | "진위" | "세류" | "소사" | "신길" | "신창" | "안양", "1") | ("광운대" | "아산" | "온양온천", _) | ("청산", "2") | ("남영", "1"))
         || !crate::material::WEB_LOOK && (line, station, exit) == ("K3", "대곡", "5")
         || matches!(line, "K3" | "K4") && matches!(station, "원당" | "대야미" | "불암산" | "상계" | "창동")
-        || matches!((line, station, exit), ("K4" | "Kd", "안산" | "중앙" | "고잔" | "정왕", _) | ("K4" | "Kd", "한대앞" | "오이도", "2") | ("K4", "상록수", _) | ("K4", "신길온천", "1" | "2") | ("K4", "수리산", _))
+        || matches!((line, station, exit), ("K4" | "Kd", "안산" | "중앙" | "고잔" | "정왕", _) | ("K4" | "Kd", "한대앞" | "오이도", "2") | ("K4" | "Kd", "초지", "1") | ("K4", "상록수", _) | ("K4", "신길온천", "1" | "2") | ("K4", "수리산", _))
 }
 
 fn font(px: f64) -> Font {
