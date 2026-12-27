@@ -49,6 +49,8 @@ pub struct DoorPanes {
     pub foot: bool,
     /// Colour of the strip with a line of small print and three signs.
     pub strip: Option<u32>,
+    /// The strip is a thin film through which the glass still shows.
+    pub film: bool,
     /// Rounded notice of the gap above the strip.
     pub pill: bool,
     /// Round arrow under the strip that shows which way the leaf slides.
@@ -74,13 +76,17 @@ fn later_panes(route: &str, number: u32) -> Option<DoorPanes> {
         // Small print under the notice (5454, 5456, 5460, 2459, 5582, 5640,
         // 4205, 4849, 4851, 68), taken for the doors without a photograph too.
         strip: Some(0x3c4f57),
+        // Hardly to be seen on most doors (52966, 27550, 914, 5582, 5614).
+        film: true,
         pill: true,
         arrow: false,
     };
     match (route, number) {
         // Ivory frames with broad black gaskets at Namwirye (6315, 6328, 6332).
         ("K8", 821) => Some(DoorPanes { rim: 0x26292a, frame: Some(0xe6e2d9), ..slate }),
-        ("K7", 710 | 728) => Some(DoorPanes { rim: 0x5f9698, frame: Some(0xe2e4e2), ..slate }),
+        // The strip is solid at Jayang (28567) and Sinpung (7245).
+        ("K7", 710 | 728) => Some(DoorPanes { rim: 0x5f9698, frame: Some(0xe2e4e2), film: number != 728, ..slate }),
+        ("K7", 743) => Some(DoorPanes { film: false, ..slate }),
         ("K7", 711..=731) => {
             // Arrows at Madeul, Nowon, Hagye and Taereung (5456, 5460, 5491, 2459).
             let arrow = matches!(number, 712 | 713 | 715 | 717);
@@ -89,9 +95,9 @@ fn later_panes(route: &str, number: u32) -> Option<DoorPanes> {
         // No notice of the gap west of Sang-dong (5614, 5501, 5535), and a purple
         // strip at Sangok and Seoknam (6653, 1300).
         ("K7", 757..=759) => Some(DoorPanes { strip: Some(0x34454c), pill: false, ..slate }),
-        ("K7", 760 | 761) => Some(DoorPanes { strip: Some(0x54435a), pill: false, ..slate }),
-        // A second notice at the foot (301, 23797, 914, 5697).
-        ("K7", 746) | ("K8", 811 | 822 | 827) => Some(DoorPanes { foot: true, ..slate }),
+        ("K7", 760 | 761) => Some(DoorPanes { strip: Some(0x54435a), film: false, pill: false, ..slate }),
+        // A second notice at the foot (301, 23797, 27550, 914, 5697).
+        ("K7", 746) | ("K8", 811 | 814 | 822 | 827) => Some(DoorPanes { foot: true, ..slate }),
         ("K7", 732..=756) | ("K8", 810..=827) => Some(slate),
         ("K8", 804..=809) => Some(DoorPanes { rim: 0x26292a, frame: Some(0xd9d6d0), glass: Some(0x5d666b), ..slate }),
         _ => None,
@@ -102,7 +108,7 @@ pub fn door_panes(route: &str, id: &str) -> Option<DoorPanes> {
     if !crate::material::WEB_LOOK && (route == "K7" || route == "K8") {
         return later_panes(route, number);
     }
-    let pale = DoorPanes { rim: 0x5e7674, frame: None, glass: None, bar: 0xc9cf4a, every: true, ads: false, exit: false, waist: false, foot: true, strip: None, pill: true, arrow: false };
+    let pale = DoorPanes { rim: 0x5e7674, frame: None, glass: None, bar: 0xc9cf4a, every: true, ads: false, exit: false, waist: false, foot: true, strip: None, film: false, pill: true, arrow: false };
     if route == "K6" && id != "648" {
         let ads = matches!(number, 617 | 619 | 622 | 623 | 625 | 626 | 630 | 631 | 634 | 639 | 641 | 642 | 645);
         return Some(DoorPanes { ads, ..pale });

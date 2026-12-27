@@ -935,7 +935,11 @@ pub fn station_doors(
                 let left = o * s * b.layout_sign(d) < 0.;
                 if let (Some(color), Some(rush)) = (panes.and_then(|p| p.strip), labels.rush) {
                     // The print stands on the left leaf, as seen from the platform.
-                    leaf.box_(Mat::PAINT, mid, px, f + 1.1, 0.033, 0.085, span - 0.106, color);
+                    if panes.is_some_and(|p| p.film) {
+                        leaf.face(Mat::SCREEN_GLASS, mid, px + s * 0.0165, f + 1.1, span - 0.106, 0.085, s * HALF, WHITE, 0.);
+                    } else {
+                        leaf.box_(Mat::PAINT, mid, px, f + 1.1, 0.033, 0.085, span - 0.106, color);
+                    }
                     if left {
                         leaf.face(rush, mid, px + s * 0.0185, f + 1.1, 0.7, 0.07, s * HALF, WHITE, 0.);
                     }
