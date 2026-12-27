@@ -673,6 +673,8 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 Some(offset) if !stair => vec![-offset, offset],
                 _ => vec![0.],
             };
+            let sides = [-beside, beside];
+            let posts: &[f64] = if stair { &sides } else { &columns };
             if row.raking {
                 // Dosim, photographs 23136, 4535, 33560 and 34988.
                 for o in [-0.8, 0.8] {
@@ -801,7 +803,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 }
             }
             if let Some(skirt) = row.skirt {
-                for &o in if stair { &[-beside, beside][..] } else { &columns } {
+                for &o in posts {
                     b.pole(Mat::PAINT, d, x + s * o, f + 0.71, 0.2, 1.42, skirt);
                 }
             }
@@ -859,7 +861,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             }
             if st.stop.code == "P134" {
                 // White to head height under a turquoise collar (511, 26758).
-                for &o in if stair { &[-beside, beside][..] } else { &columns } {
+                for &o in posts {
                     b.pole(Mat::PAINT, d, x + s * o, f + 2.74, 0.36, 0.34, 0x4f9fa8);
                     b.pole(Mat::PAINT, d, x + s * o, f + 1.22, 0.27, 2.44, 0xd5d8d6);
                 }
