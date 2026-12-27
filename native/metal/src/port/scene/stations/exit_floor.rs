@@ -247,6 +247,18 @@ impl<'a> ExitFloor<'a> {
         let y = js::min(inner + (outer - inner) * t, most);
         if v > self.back + 1e-6 { js::max(y, a.rear) } else { y }
     }
+    /// What the things of an exit stand on, 5 cm below the top of its paving. The slopes beside
+    /// the way out to a street end there as well.
+    pub fn footing(&self, u: f64, v: f64) -> f64 {
+        if let Some(high) = self.apron.flat {
+            return high;
+        }
+        if self.apron.court || super::hall_stands::plain_halls() {
+            let [x, z] = self.at(u, v);
+            return self.land.ground(x, z);
+        }
+        self.paving(u, v).unwrap_or_else(|| self.level(u, v)) - 0.05
+    }
     /// What people walk on: the pavement of the street, the apron or the walk.
     pub fn top(&self, u: f64, v: f64) -> f64 {
         let own = if self.within(u, v) { self.sloped(u, v) } else { self.level(u, v) };

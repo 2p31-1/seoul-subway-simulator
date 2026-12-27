@@ -1273,6 +1273,25 @@ mod tests {
             let b = batch();
             square(&b, &Hill, entry(s));
             let aprons = Aprons::around(&b, &Hill, entry(s));
+            // A bay that the paving of an exit reaches lies along that and not along the hill, with
+            // all of its cycles: the first ones of Ichon begin 6 m before the door, and the walk
+            // goes on for 7.5 m.
+            let mut bays = vec![];
+            for spot in squares().filter(|o| o.station == s.station && o.exit == s.exit).flat_map(|o| o.spots) {
+                let yaw = entry(s).yaw + js::PI + spot.3.turn();
+                for seat in seats(&b, &Hill, &aprons, entry(s), spot) {
+                    let on = |[u, v]: [f64; 2]| *v3(u, 0., v).apply_matrix4(seat.pose(yaw, 0., 0., false));
+                    let paved = footprint(spot.0).map(on).any(|p| aprons.top(p.x, p.z).is_some_and(|y| y - height(p.x, p.z) >= LEAST));
+                    bays.push((seat, yaw, paved));
+                }
+            }
+            let bed = |middle: Vector3, q: Vector3| {
+                let away = |seat: &Seat| js::hypot(&[middle.x - seat.at.x, middle.z - seat.at.z]);
+                let (seat, yaw, paved) = bays.iter().min_by(|a, b| away(&a.0).total_cmp(&away(&b.0))).unwrap();
+                let ((sin, cos), dx, dz) = (js::sin_cos(*yaw), q.x - seat.at.x, q.z - seat.at.z);
+                let (u, v) = (dx * cos - dz * sin, dx * sin + dz * cos);
+                if *paved { seat.at.y + seat.rise[0] * u + seat.rise[1] * v } else { height(q.x, q.z) }
+            };
             let mut feet = 0;
             for draw in &b.finish().draws {
                 let crate::model::Shape::Standard(shape) = &draw.shape else { continue };
@@ -1295,8 +1314,11 @@ mod tests {
                 for m in draw.instances.iter().map(|i| i.matrix()).filter(|m| !paved(*m)) {
                     for [x, z] in ends {
                         let q = *v3(x, 0., z).apply_matrix4(m);
+                        // The bay of its middle: a wheel may be nearer to the next one.
+                        let middle = *v3(0., 0., 0.).apply_matrix4(m);
+                        let level = bed(middle, q);
                         // The matrices are of single precision.
-                        assert!(js::abs(q.y - height(q.x, q.z)) < 0.01, "{station}: {:.3} m", q.y - height(q.x, q.z));
+                        assert!(js::abs(q.y - level) < 0.01, "{station}: {:.3} m", q.y - level);
                         feet += 1;
                     }
                 }

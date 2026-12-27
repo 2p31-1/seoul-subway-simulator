@@ -708,12 +708,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let around = |u: f64, v: f64| js::max(earth(u, v), land.paving(x + c * u + s * v, z - s * u + c * v));
         let Some(floor) = exit_floor(land, e) else { continue };
         let landing = floor.apron.flat;
-        // What the things of an exit stand on, 5 cm below the top of its paving.
-        let ground = |u: f64, v: f64| match landing {
-            Some(h) => h,
-            None if floor.apron.court || plain_halls() => earth(u, v),
-            None => floor.paving(u, v).unwrap_or_else(|| floor.level(u, v)) - 0.05,
-        };
+        let ground = |u: f64, v: f64| floor.footing(u, v);
         let form = exit_form(e);
         let stepped = form.steps > 0.;
         let y = high + sill(e, raised.is_some());

@@ -251,6 +251,8 @@ fn laid(line: &str, land: &dyn Land, e: &Entry) -> Option<Laid> {
     }
     let mut sloped = vec![];
     if let Some([side, d, top]) = beside {
+        // The slopes end on the floor of the exit, as they are drawn.
+        let earth = |u: f64, v: f64| floor.footing(u, v);
         // From `u` to `w` across the way out, each with its levels at the front
         // and at the brink.
         let mut strip = |[u, w]: [f64; 2], from: [f64; 2], to: [f64; 2]| {
