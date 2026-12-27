@@ -165,6 +165,12 @@ fn main() {
                     models.push((format!("{name}-far"), hedge::build(sort, green, seed, true)));
                 }
             }
+            for clump in &hedge::CLUMPS {
+                for seed in 0..3 {
+                    models.push((format!("{}-near", clump.name), clump.build(seed, false)));
+                    models.push((format!("{}-far", clump.name), clump.build(seed, true)));
+                }
+            }
             std::fs::write(format!("{root}/metal/src/port/data/flora-hedges.bin"), bake::pack(&models)).unwrap();
             hedge::look(&twigs::atlas()).save(&format!("{out}/hedges.png"));
         }

@@ -174,7 +174,7 @@ impl Tile<'_> {
                 return;
             }
             if self.b.kit.has(avenue_trees::WOOD) && color == 0x66752f {
-                flora::hedge(self.b, "boxwood", v3(cx, pavement(self.land, cx, cz) - 0.06, cz), yaw + js::PI / 2., [l + w * 0.4, h + 0.12, w], true);
+                flora::hedge(self.b, flora::Shrub::Boxwood, v3(cx, pavement(self.land, cx, cz) - 0.06, cz), yaw + js::PI / 2., [l + w * 0.4, h + 0.12, w], true);
                 return;
             }
             let y = pavement(self.land, cx, cz) + h / 2. - 0.06;

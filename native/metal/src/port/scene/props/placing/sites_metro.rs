@@ -18,6 +18,7 @@ use super::left_cycles::{Row, leant, own, shade};
 use super::{Batch, Lod, Vector3, askew, chance, share, sway};
 use crate::geom::Matrix4;
 use crate::js;
+use crate::scene::flora::Shrub;
 use crate::scene::street_finish::LED;
 use std::sync::Arc;
 
@@ -465,7 +466,31 @@ impl Extra {
     /// looks to the back.
     pub(super) fn lie(self, b: &Batch, pose: impl Fn(bool) -> Matrix4, seed: u32, lod: Lod) {
         let tint = if let Hedge(_) = self { shade(seed) } else { 0xffffff };
-        self.mesh(lod, self.form(seed)).stained(b, &pose(self.turn(seed) != 0.), tint);
+        let seat = pose(self.turn(seed) != 0.);
+        self.mesh(lod, self.form(seed)).stained(b, &seat, tint);
+        self.leafed(b, &seat, seed, lod);
+    }
+    /// The leaves over a clipped hedge, the shrubs of a bed and a clipped conifer. Their own
+    /// meshes stay as the dark inside.
+    fn leafed(self, b: &Batch, seat: &Matrix4, seed: u32, lod: Lod) {
+        let far = lod != Lod::Near;
+        let light = 0.86 + 0.2 * share(seed, 85);
+        match self {
+            Hedge(_) => {
+                for x in [-0.375, 0.375] {
+                    Shrub::Boxwood.over(b, seat, [x, 0., 0.], 0., [0.76, 0.76, 0.78], light, far);
+                }
+            }
+            Bed(_) => {
+                let high = [0.44, 0.5, 0.57][self.form(seed) as usize];
+                for (k, x) in [-0.44, 0.02, 0.46].into_iter().enumerate() {
+                    let size = [0.68, high * [0.98, 1.04, 0.94][k], 0.76];
+                    Shrub::Azalea.over(b, seat, [x, 0.27, 0.], (seed % 7) as f64 + 2. * k as f64, size, light, far);
+                }
+            }
+            Cone => Shrub::Cypress.over(b, seat, [0., 0.1, 0.], 0., [0.78, 1.62, 0.78], light, far),
+            _ => (),
+        }
     }
     /// A cart on the slope that `pose` lies on, turned a little as it was left.
     pub(super) fn roll(self, b: &Batch, pose: &Matrix4, seed: u32, lod: Lod) {
@@ -480,6 +505,7 @@ impl Extra {
             Cone => made.scaled(b, p, yaw, Vector3 { x: 1., y: 1., z: 1. }, shade(seed)),
             _ => made.put(b, p, yaw),
         }
+        self.leafed(b, &crate::scene::flora::pose(p, yaw, [1.; 3]), seed, lod);
         // Neither rain nor snow gets under the parasol.
         if let Stall | Parasol | Rainbow = self {
             wares(lod, (share(seed, WARES) * 3.) as u32).sheltered(b, p, yaw, 0xffffff);

@@ -12,8 +12,10 @@ use super::super::form::{Form, MATTE, Made};
 use super::*;
 use crate::course::{Course, Platform};
 use crate::material::{Mat, WEB_LOOK};
+use crate::scene::avenue_trees::shrub;
 use crate::scene::catenary::from_mast;
 use crate::scene::clipped_leaves::NEEDLES;
+use crate::scene::flora::Shrub;
 use crate::scene::geometry::{P, Sweep};
 use crate::scene::mapped_roads::mapped_levels;
 use crate::scene::rail_ground::rail_decks;
@@ -361,7 +363,14 @@ fn build(b: &Batch, a: f64, z: f64) {
         // Clipped by hand: no two in the film are as high or as dark. Never wider than planned.
         let tall = 1. - LOWER * share(own, 83);
         made.clad_as(b, b.coord(bush.d, bush.x, bush.y), i as f64 * 1.9, if bush.red { MATTE } else { green }, tall, super::unlike::tone(own));
+        if !bush.red {
+            leafed(b, b.coord(bush.d, bush.x, bush.y), i as f64 * 1.9, SIZES[bush.size], tall, own);
+        }
     }
+}
+/// The leaves over a mound, which stays as the dark inside of the shrub.
+pub(super) fn leafed(b: &Batch, p: Vector3, yaw: f64, [r, h]: [f64; 2], tall: f64, seed: u32) {
+    shrub(b, Shrub::Mound, p, yaw, [2. * r, h * tall * 1.03, 2. * r], 0.86 + 0.2 * share(seed, 84));
 }
 
 #[cfg(test)]

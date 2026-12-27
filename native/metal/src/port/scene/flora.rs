@@ -108,29 +108,74 @@ pub fn herb(b: &Batch, name: &str, at: Vector3, h: f64, turn: f64, seed: usize, 
     b.add(&one.shape, herb_material(b), &m, grey(light));
 }
 
-/// 다듬은 산울타리. `name`은 늘푸른 "boxwood"(회양목)나 겨울에 잎이 지는 "privet"(쥐똥나무)다. `at`은 밑면의
-/// 가운데, `size`는 길이(+X 쪽)와 높이와 너비(m)다. 1 m쯤의 토막을 잇는다.
-pub fn hedge(b: &Batch, name: &str, at: Vector3, yaw: f64, [long, high, wide]: [f64; 3], distant: bool) {
-    static ALL: OnceLock<Vec<(String, Plant)>> = OnceLock::new();
-    let all = ALL.get_or_init(|| unpack(include_bytes!("../data/flora-hedges.bin")));
-    let key = if name == "boxwood" { super::avenue_trees::NEEDLES } else { super::avenue_trees::LEAVES };
-    if !b.kit.has(key) {
-        return;
+/// 산울타리 토막과 하나씩 서는 떨기. 토막은 길이 1 m쯤에 너비와 높이가 1이고, 떨기도 너비와 높이가 1이다.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Shrub {
+    /// 다듬은 회양목 울타리 토막.
+    Boxwood,
+    /// 다듬은 쥐똥나무 울타리 토막. 겨울에 잎이 진다.
+    Privet,
+    /// 둥글게 다듬은 회양목. 너비 1.6 m, 높이 1.1 m쯤이 본이다.
+    Mound,
+    /// 뾰족한 측백. 너비 1.9 m, 높이 4.6 m쯤이 본이다.
+    Cypress,
+    /// 다듬지 않은 철쭉과 사철. 너비 1.2 m, 높이 0.7 m쯤이 본이다.
+    Azalea,
+}
+impl Shrub {
+    pub const ALL: [Self; 5] = [Self::Boxwood, Self::Privet, Self::Mound, Self::Cypress, Self::Azalea];
+    /// 개체의 수.
+    pub const KINDS: usize = 3;
+    pub fn evergreen(self) -> bool {
+        self != Self::Privet
     }
-    let want = format!("{name}-{}", if distant { "far" } else { "near" });
-    let kinds: Vec<&Plant> = all.iter().filter(|p| p.0 == want).map(|p| &p.1).collect();
+    pub fn shape(self, one: usize, distant: bool) -> &'static Arc<Geometry> {
+        static MADE: OnceLock<Vec<(String, Plant)>> = OnceLock::new();
+        let made = MADE.get_or_init(|| unpack(include_bytes!("../data/flora-hedges.bin")));
+        let name = format!("{self:?}-{}", if distant { "far" } else { "near" }).to_lowercase();
+        &made.iter().filter(|p| p.0 == name).nth(one).expect("떨기 모형").1.shape
+    }
+    /// 묶음을 스스로 나누는 곳에 하나를 바로 그린다. `at`은 발치, `size`는 너비와 높이와 깊이(m)다.
+    pub fn put(self, b: &Batch, at: Vector3, turn: f64, size: [f64; 3], light: f64, distant: bool) {
+        let key = if self.evergreen() { super::avenue_trees::NEEDLES } else { super::avenue_trees::LEAVES };
+        if b.kit.has(key) {
+            b.add(self.shape(spot(at) % Self::KINDS, distant), key, &pose(at, turn, size), grey(light));
+        }
+    }
+    /// 이미 있는 물건의 `seat` 안에 잎을 씌운다. `at`과 `size`는 그 물건의 좌표다. 크기는 판이 겉으로
+    /// 나오는 만큼을 뺀 값이라 물건의 어림 크기를 그대로 주면 된다.
+    pub fn over(self, b: &Batch, seat: &Matrix4, at: [f64; 3], turn: f64, size: [f64; 3], light: f64, distant: bool) {
+        let key = if self.evergreen() { super::avenue_trees::NEEDLES } else { super::avenue_trees::LEAVES };
+        if b.kit.has(key) {
+            let own = pose(v3(at[0], at[1], at[2]), turn, size);
+            let whole = *Matrix4::new().multiply_matrices(*seat, own);
+            let one = spot(v3(whole.elements[12], 0., whole.elements[14])) % Self::KINDS;
+            b.add(self.shape(one, distant), key, &whole, grey(light));
+        }
+    }
+}
+/// 자리에서 나오는 수. 같은 자리는 어느 방향에서 지어도 같다.
+pub fn spot(p: Vector3) -> usize {
+    (p.x * 3.1 + p.z * 5.3).abs() as usize
+}
+pub fn pose(at: Vector3, turn: f64, [w, h, d]: [f64; 3]) -> Matrix4 {
+    let mut m = Matrix4::new();
+    m.make_rotation_y(turn);
+    m.scale(v3(w, h, d));
+    m.set_position(at.x, at.y, at.z);
+    m
+}
+/// 다듬은 산울타리. `at`은 밑면의 가운데, `size`는 길이(+X 쪽)와 높이와 너비(m)다. 1 m쯤의 토막을 잇는다.
+pub fn hedge(b: &Batch, kind: Shrub, at: Vector3, yaw: f64, [long, high, wide]: [f64; 3], distant: bool) {
     let count = (long + 0.4).floor().max(1.);
     let step = long / count;
     for i in 0..count as usize {
         let along = (i as f64 + 0.5) * step - long / 2.;
         let p = v3(at.x + along * yaw.cos(), at.y, at.z - along * yaw.sin());
-        let n = (p.x * 3.1 + p.z * 5.3).abs() as usize;
-        let mut m = Matrix4::new();
+        let n = spot(p);
         // 토막마다 뒤집어 같은 무늬가 이어지지 않게 한다.
-        m.make_rotation_y(yaw + if n % 2 == 0 { 0. } else { std::f64::consts::PI });
-        m.scale(v3(step, high, wide));
-        m.set_position(p.x, p.y, p.z);
-        b.add(&kinds[n % kinds.len()].shape, key, &m, grey(0.92 + 0.04 * (n % 5) as f64));
+        let turn = yaw + if n % 2 == 0 { 0. } else { std::f64::consts::PI };
+        kind.put(b, p, turn, [step, high, wide], 0.92 + 0.04 * (n % 5) as f64, distant);
     }
 }
 
@@ -221,6 +266,23 @@ pub fn twig_map() -> Arc<Texture> {
 mod tests {
     use super::*;
 
+    /// 셰이더는 잎의 푸른빛과 붉은빛의 비로 겨울에 질 잎을 가린다.
+    #[test]
+    fn evergreen_shrubs_have_the_colour_that_stays_in_winter() {
+        for kind in Shrub::ALL {
+            for (one, distant) in (0..Shrub::KINDS).flat_map(|one| [(one, false), (one, true)]) {
+                let shape = kind.shape(one, distant);
+                let stays = |c: [f32; 3]| c[2] / c[0].max(1e-4) > 0.7;
+                let share = shape.vertices.iter().filter(|v| stays(v.color)).count() as f64 / shape.vertices.len() as f64;
+                assert!(if kind.evergreen() { share > 0.97 } else { share < 0.03 }, "{kind:?} {share}");
+                assert!(shape.indices.len() / 3 <= if distant { 500 } else { 2700 }, "{kind:?}");
+                for v in &shape.vertices {
+                    let [x, y, z] = v.position;
+                    assert!(x.abs().max(z.abs()) < 0.9 && (-0.05..1.35).contains(&y), "{kind:?} {:?}", v.position);
+                }
+            }
+        }
+    }
     #[test]
     fn baked_herbs_are_whole() {
         for (name, tall) in [("anthurium", 0.6), ("lime", 0.4), ("rhapis", 1.5), ("norfolk", 2.), ("fig", 2.3), ("vine", 1.3)] {

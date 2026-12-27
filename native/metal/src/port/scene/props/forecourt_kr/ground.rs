@@ -8,7 +8,7 @@ use crate::scene::props::street_kr::mesh_of;
 use crate::scene::props::street_more_kr;
 use crate::scene::props::trees_kr::Species;
 use crate::scene::street_finish::{SIDEWALK, street_materials};
-use crate::scene::{avenue_trees, clipped_leaves};
+use crate::scene::{avenue_trees, clipped_leaves, flora};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Ground {
@@ -227,6 +227,7 @@ fn hedge(f: &Frame<'_>, seed: u32, lod: Lod) {
     });
     let finish = if f.batch.kit.has(clipped_leaves::NEEDLES) { clipped_leaves::NEEDLES } else { MATTE };
     foliage.clad(f.batch, f.p, f.yaw + f64::from(seed & 1) * js::PI, finish);
+    flora::hedge(f.batch, flora::Shrub::Boxwood, f.p, f.yaw, [2.92, 0.42, 0.46], lod != Lod::Near);
 }
 
 /// Young trees with timber stakes (#3290, #34278, #27271, #44672).

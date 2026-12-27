@@ -57,6 +57,7 @@ enum Plant {
     Tree(u8),
     /// 늘푸른 덤불인가.
     Bush(bool),
+    Shrub(flora::Shrub),
 }
 pub struct Stand {
     plant: Plant,
@@ -110,6 +111,15 @@ pub fn bush(b: &Batch, evergreen: bool, p: Vector3, [width, height]: [f64; 2], c
     let light = 0.78 + 0.34 * chance[1];
     b.stands.borrow_mut().push(Stand { plant: Plant::Bush(evergreen), species: Species::Zelkova, one: 0, at: p, instance: Instance::new(&m, [light; 3]) });
 }
+/// 떨기 하나. `size`는 너비와 높이와 깊이(m)다. 거리에 따라 두 모형을 바꿔 그린다.
+pub fn shrub(b: &Batch, kind: flora::Shrub, p: Vector3, turn: f64, size: [f64; 3], light: f64) {
+    if !b.kit.has(NEEDLES) {
+        return;
+    }
+    let one = flora::spot(p) % flora::Shrub::KINDS;
+    let instance = Instance::new(&flora::pose(p, turn, size), [light; 3]);
+    b.stands.borrow_mut().push(Stand { plant: Plant::Shrub(kind), species: Species::Zelkova, one, at: p, instance });
+}
 /// 길가와 단지, 학교의 나무 한 그루(`seoul_facades::tree`). 수종은 추정이고, 그리는 횟수를 줄이려고
 /// 한 묶음에는 소나무 말고 한 수종만 세운다.
 pub fn mixed(p: Vector3, evergreen: bool) -> Species {
@@ -135,8 +145,9 @@ pub fn plant(stands: Vec<Stand>, out: &mut Model) {
         }
         for level in 0..3 {
             // 먼 단계는 개체를 가리지 않고 한 번에 그린다. 줄기가 한두 화소다.
-            let apart = matches!(plant, Plant::Tree(_)) && level < 2;
-            for one in 0..if apart { flora::trees(species).len() } else { 1 } {
+            let apart = !matches!(plant, Plant::Bush(_)) && level < 2;
+            let kinds = if matches!(plant, Plant::Tree(_)) { flora::trees(species).len() } else { flora::Shrub::KINDS };
+            for one in 0..if apart { kinds } else { 1 } {
                 let some: Vec<Instance> = here.iter().filter(|s| !apart || s.one == one).map(|s| s.instance.clone()).collect();
                 if some.is_empty() {
                     continue;
@@ -144,15 +155,16 @@ pub fn plant(stands: Vec<Stand>, out: &mut Model) {
                 let (wood, leaves, twigs, evergreen) = match plant {
                     Plant::Tree(_) => {
                         let l = &flora::trees(species)[one].levels[level];
-                        (Some(&l.wood), &l.leaves, &l.twigs, species == Species::Pine)
+                        (Some(&l.wood), &l.leaves, Some(&l.twigs), species == Species::Pine)
                     }
                     Plant::Bush(evergreen) => {
                         let crown = super::leafy::bush(evergreen, level > 0);
-                        (None, &crown.leaves, &crown.twigs, evergreen)
+                        (None, &crown.leaves, Some(&crown.twigs), evergreen)
                     }
+                    Plant::Shrub(kind) => (None, kind.shape(one, level > 0), None, kind.evergreen()),
                 };
                 let green = if evergreen { NEEDLES } else { LEAVES };
-                let twigs = (!evergreen).then_some((twigs, TWIGS));
+                let twigs = twigs.filter(|_| !evergreen).map(|t| (t, TWIGS));
                 for (shape, material) in wood.map(|w| (w, WOOD)).into_iter().chain([(leaves, green)]).chain(twigs) {
                     let mut draw = Draw::instanced(shape, material, some.clone());
                     draw.receive_shadow = true;
