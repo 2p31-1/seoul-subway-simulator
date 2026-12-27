@@ -77,6 +77,17 @@ fn area(p: &[f64]) -> f64 {
     sum.abs() * 0.5
 }
 
+/// 윤곽 없이 네모로만 적혀 실제보다 큰 건물. 출구의 계단과 기둥이 그 속에 묻힌다. 건물의 가운데와,
+/// 남길 쪽을 보는 방향, 그 방향으로 잰 새 벽의 자리다. 물린 거리는 어림이다.
+const OVERSIZE: [([f64; 2], [f64; 2], f64); 1] = [
+    // 둔전역 옆 상가. 계단과 건물 사이로 하늘이 보인다(25074).
+    ([20865., 33195.], [0.996, 0.0896], -16.2),
+];
+fn trimmed(row: &SeoulBlock) -> Option<Vec<f64>> {
+    let (_, [nx, nz], h) = OVERSIZE.iter().find(|(at, ..)| !crate::material::WEB_LOOK && *at == [row.x, row.z])?;
+    Some(clip(&outline(row), *nx, *nz, *h, true))
+}
+
 /// Test the finite carriageway first. Extending every tangent into the
 /// neighbouring block would cut off houses on bends and at T-junctions.
 /// Returns the new outline, or none for a building clear of every road.
@@ -85,7 +96,7 @@ pub fn fit_building(row: &SeoulBlock, roads: &RoadNetwork) -> Option<Vec<f64>> {
     let campus = on_hanyang_hill(x, z);
     let radius = js::hypot(&[w, l]) * 0.5 + 1.;
     let reach = radius + 44.;
-    let mut ring: Option<Vec<f64>> = None;
+    let mut ring = trimmed(row);
     for i in ((x - reach) / 250.).floor() as i32..=((x + reach) / 250.).floor() as i32 {
         for j in ((z - reach) / 250.).floor() as i32..=((z + reach) / 250.).floor() as i32 {
             for id in roads.corrected((i, j)) {

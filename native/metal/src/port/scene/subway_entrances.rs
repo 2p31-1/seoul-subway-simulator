@@ -678,8 +678,13 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             let flight = if ramp <= d + w / 2. { 0. } else { js::ceil(js::abs(rise) / RISER) };
             let run = if flight > 0. { js::max(d, flight * TREAD) } else { js::max(d, ramp) };
             let start = out - side * run;
-            block(Mat::BASE, 0., -skirt / 2., middle, w, skirt, LANDING, 0x999991);
-            pave(b, tone, [point(-w / 2., 0.008, front), point(w / 2., 0.008, front), point(w / 2., 0.008, brink), point(-w / 2., 0.008, brink)]);
+            // 앞에 단이 있으면 어귀부터 첫 단까지가 한 장의 돌바닥이다(19299, 30720, 40911). 보도블록을 깔면
+            // 단만 어귀에서 떨어져 보인다.
+            let slab = if stepped { 0xb8b5ae } else { 0x999991 };
+            block(Mat::BASE, 0., -skirt / 2., middle, w, skirt, LANDING, slab);
+            if !stepped {
+                pave(b, tone, [point(-w / 2., 0.008, front), point(w / 2., 0.008, front), point(w / 2., 0.008, brink), point(-w / 2., 0.008, brink)]);
+            }
             // The guide blocks turn with the way out, on to those of the pavement.
             let strip = |from: [f64; 3], to: [f64; 3], across: [f64; 2]| {
                 let at = |p: [f64; 3], k: f64| point(p[0] + across[0] * k, p[1], p[2] + across[1] * k);
