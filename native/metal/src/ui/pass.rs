@@ -6,24 +6,27 @@ const PLAIN: g::TextureFormat = g::TextureFormat::Rgba8Unorm;
 
 struct Sized {
     size: (u32, u32),
-    /// The finished scene, linear values in an sRGB format.
-    scene: g::Texture,
-    mix: g::TextureView,
     page: g::Texture,
     page_view: g::TextureView,
-    quarter: g::TextureView,
 }
+/// Draws the scene, the panels and the interface straight into the target.
+/// All of them hold display values, which is what browsers blend and blur, so
+/// the target must not encode them again. The only pictures of the size of the
+/// window are the scene of the renderer and the page.
 pub struct Pass {
     capture: g::RenderPipeline,
     reduce: g::RenderPipeline,
+    hide: g::RenderPipeline,
     smear: g::RenderPipeline,
-    frost: g::RenderPipeline,
-    compose: g::RenderPipeline,
+    /// Panels in the target, and in the small picture which others blur.
+    frost: [g::RenderPipeline; 2],
+    write: g::RenderPipeline,
     layout: g::BindGroupLayout,
     sampler: g::Sampler,
     blank: g::TextureView,
-    format: g::TextureFormat,
     sized: Option<Sized>,
+    /// A quarter of the size, taken in order by the steps of a frame.
+    small: Vec<g::TextureView>,
     glass: Vec<Glass>,
     /// What the interface hides below each panel.
     shades: Vec<Option<g::TextureView>>,
@@ -31,6 +34,8 @@ pub struct Pass {
     /// The page texture has no complete picture yet.
     stale: bool,
 }
+/// A pipeline, what it reads and its vertices.
+type Step<'a> = (&'a g::RenderPipeline, g::BindGroup, u32);
 
 fn texture(device: &g::Device, label: &str, (w, h): (u32, u32), format: g::TextureFormat, usage: g::TextureUsages) -> g::Texture {
     device.create_texture(&g::TextureDescriptor {
@@ -51,6 +56,7 @@ fn texture(device: &g::Device, label: &str, (w, h): (u32, u32), format: g::Textu
 
 impl Pass {
     pub fn new(device: &g::Device, format: g::TextureFormat) -> Self {
+        assert!(!format.is_srgb(), "{format:?} would encode display values again");
         let module = device.create_shader_module(g::ShaderModuleDescriptor {
             label: Some("Interface"),
             source: g::ShaderSource::Wgsl(include_str!("glass.wgsl").into()),
@@ -129,11 +135,12 @@ impl Pass {
         };
         let blank = texture(device, "No interface", (1, 1), PLAIN, g::TextureUsages::TEXTURE_BINDING);
         Self {
-            capture: pipeline("screen", "capture", PLAIN, None),
+            capture: pipeline("screen", "capture", format, None),
             reduce: pipeline("screen", "reduce", PLAIN, None),
+            hide: pipeline("screen", "hide", PLAIN, None),
             smear: pipeline("screen", "smear", PLAIN, None),
-            frost: pipeline("quad", "frost", PLAIN, Some(g::BlendState::ALPHA_BLENDING)),
-            compose: pipeline("screen", "compose", format, None),
+            frost: [format, PLAIN].map(|f| pipeline("quad", "frost", f, Some(g::BlendState::ALPHA_BLENDING))),
+            write: pipeline("screen", "write", format, Some(g::BlendState::PREMULTIPLIED_ALPHA_BLENDING)),
             layout,
             sampler: device.create_sampler(&g::SamplerDescriptor {
                 mag_filter: g::FilterMode::Linear,
@@ -144,8 +151,8 @@ impl Pass {
                 ..Default::default()
             }),
             blank: blank.create_view(&Default::default()),
-            format,
             sized: None,
+            small: Vec::new(),
             glass: Vec::new(),
             shades: Vec::new(),
             device: device.clone(),
@@ -153,36 +160,25 @@ impl Pass {
         }
     }
 
-    /// Where the scene is drawn instead of the window.
-    pub fn scene(&mut self, device: &g::Device, size: (u32, u32)) -> g::TextureView {
+    /// Pixels of the target from now on.
+    pub fn resize(&mut self, size: (u32, u32)) {
         if self.sized.as_ref().is_none_or(|s| s.size != size) {
-            let drawn = g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::RENDER_ATTACHMENT;
-            let view = |label, size| texture(device, label, size, PLAIN, drawn).create_view(&Default::default());
-            let written = g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST;
-            let page = texture(device, "Interface", size, PLAIN, written);
-            self.sized = Some(Sized {
-                size,
-                // Tests put a picture there.
-                scene: texture(device, "Scene", size, self.format, if cfg!(test) { drawn | written } else { drawn }),
-                mix: view("Scene and panels", size),
-                page_view: page.create_view(&Default::default()),
-                page,
-                quarter: view("Quarter scene", (size.0.div_ceil(4), size.1.div_ceil(4))),
-            });
+            let page = texture(&self.device, "Interface", size, PLAIN, g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST);
+            self.sized = Some(Sized { size, page_view: page.create_view(&Default::default()), page });
+            self.small.clear();
             self.stale = true;
             self.glass.clear();
         }
-        self.sized.as_ref().unwrap().scene.create_view(&Default::default())
     }
 
-    fn bind(&self, device: &g::Device, source: &g::TextureView, page: &g::TextureView, data: [f32; 12]) -> g::BindGroup {
+    fn bind(&self, source: &g::TextureView, page: &g::TextureView, data: [f32; 12]) -> g::BindGroup {
         use g::util::DeviceExt;
-        let uniform = device.create_buffer_init(&g::util::BufferInitDescriptor {
+        let uniform = self.device.create_buffer_init(&g::util::BufferInitDescriptor {
             label: Some("Interface step"),
             contents: bytemuck::cast_slice(&data),
             usage: g::BufferUsages::UNIFORM,
         });
-        device.create_bind_group(&g::BindGroupDescriptor {
+        self.device.create_bind_group(&g::BindGroupDescriptor {
             label: Some("Interface step"),
             layout: &self.layout,
             entries: &[
@@ -261,69 +257,111 @@ impl Pass {
         queue.write_texture(mask.as_image_copy(), &shade.alpha, row, mask.size());
         Some(mask.create_view(&Default::default()))
     }
-    /// Draw the scene and the interface applied last into `target`.
-    pub fn draw(&self, device: &g::Device, encoder: &mut g::CommandEncoder, target: &g::TextureView) {
-        let s = self.sized.as_ref().expect("scene() comes first");
-        let glass = &self.glass;
-        let size = [s.size.0 as f32, s.size.1 as f32];
-        let mut step = |label: &str, view: &g::TextureView, clear: bool, pipeline: &g::RenderPipeline, groups: &[g::BindGroup], vertices: u32| {
-            let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
-                label: Some(label),
-                color_attachments: &[Some(g::RenderPassColorAttachment {
-                    view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: g::Operations {
-                        load: if clear { g::LoadOp::Clear(g::Color::BLACK) } else { g::LoadOp::Load },
-                        store: g::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            pass.set_pipeline(pipeline);
-            for group in groups {
-                pass.set_bind_group(0, group, &[]);
-                pass.draw(0..vertices, 0..1);
-            }
-        };
+    /// The next small picture of this frame.
+    fn small(&mut self, next: &mut usize, (w, h): (u32, u32)) -> g::TextureView {
+        if *next == self.small.len() {
+            let drawn = g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::RENDER_ATTACHMENT;
+            self.small.push(texture(&self.device, "Quarter scene", (w, h), PLAIN, drawn).create_view(&Default::default()));
+        }
+        *next += 1;
+        self.small[*next - 1].clone()
+    }
+    /// Panel `i` on a picture which is as many times smaller than the target.
+    fn panel(&self, i: usize, blurred: &g::TextureView, [w, h]: [f32; 2], [across, down]: [f32; 2]) -> g::BindGroup {
+        let p = &self.glass[i];
+        let [x, y, u, v] = p.rect;
+        let data = [x / across, y / down, u / across, v / down, p.radius / across, p.opacity, w / across, h / down, 0., 0., 0., 0.];
+        self.bind(blurred, &self.blank, data)
+    }
+    /// The blurred picture below each panel.
+    fn blur(&mut self, encoder: &mut g::CommandEncoder, scene: Option<&g::TextureView>, full: (u32, u32)) -> Vec<g::TextureView> {
         let none = [0.; 12];
-        let scene = s.scene.create_view(&Default::default());
-        step("Scene values", &s.mix, true, &self.capture, &[self.bind(device, &scene, &self.blank, none)], 3);
-        let small = (s.size.0.div_ceil(4), s.size.1.div_ceil(4));
-        let drawn = g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::RENDER_ATTACHMENT;
-        // Blurred pictures of what lies below, by their deviation.
+        let mut blurred: Vec<g::TextureView> = Vec::with_capacity(self.glass.len());
+        if self.glass.is_empty() {
+            self.small.clear();
+            return blurred;
+        }
+        let (w, h) = (full.0.div_ceil(4), full.1.div_ceil(4));
+        let size = [full.0 as f32, full.1 as f32];
+        let by = [size[0] / w as f32, size[1] / h as f32];
+        let mut next = 0;
+        let under = self.small(&mut next, (w, h));
+        let steps: Vec<Step> = scene.iter().map(|s| (&self.reduce, self.bind(s, &self.blank, none), 3)).collect();
+        draw(encoder, "Quarter", &under, true, &steps);
+        // Blurs of the same picture, by their deviation, and that picture.
         let mut soft: Vec<(f32, g::TextureView)> = Vec::new();
-        let mut reduced = false;
-        for (p, shade) in glass.iter().zip(&self.shades) {
-            if shade.is_some() || !reduced {
+        let mut source = under.clone();
+        // Panels which `under` does not show yet.
+        let mut drawn = 0;
+        for i in 0..self.glass.len() {
+            let shade = self.shades[i].clone();
+            // Panels on a veil blur what it shows.
+            if shade.is_some() || i > 0 && self.shades[i - 1].is_some() {
                 soft.clear();
-                let mut data = none;
-                if let Some(shade) = &p.shade {
-                    let span = |size: f32, n: u32| size / (n * shade.step) as f32;
-                    data[..2].copy_from_slice(&[span(size[0], shade.size.0), span(size[1], shade.size.1)]);
+                let steps: Vec<Step> = (drawn..i).map(|j| (&self.frost[1], self.panel(j, &blurred[j], size, by), 4)).collect();
+                if !steps.is_empty() {
+                    draw(encoder, "Panels below", &under, false, &steps);
                 }
-                let hidden = shade.as_ref().unwrap_or(&self.blank);
-                step("Quarter", &s.quarter, true, &self.reduce, &[self.bind(device, &s.mix, hidden, data)], 3);
+                drawn = i;
+                source = under.clone();
             }
-            if soft.iter().all(|b| b.0 != p.sigma) {
-                let mut from = s.quarter.clone();
+            if let (Some(mask), Some(shade)) = (&shade, self.glass[i].shade.clone()) {
+                let span = |size: f32, n: u32| size / (n * shade.step) as f32;
+                let mut data = none;
+                data[..2].copy_from_slice(&[span(size[0], shade.size.0), span(size[1], shade.size.1)]);
+                source = self.small(&mut next, (w, h));
+                draw(encoder, "Seen", &source, true, &[(&self.hide, self.bind(&under, mask, data), 3)]);
+            }
+            let sigma = self.glass[i].sigma;
+            if soft.iter().all(|b| b.0 != sigma) {
+                let mut from = source.clone();
                 for direction in [[1., 0.], [0., 1.]] {
-                    let view = texture(device, "Blur", small, PLAIN, drawn).create_view(&Default::default());
+                    let view = self.small(&mut next, (w, h));
                     let mut data = none;
-                    data[8..11].copy_from_slice(&[direction[0], direction[1], (p.sigma / 4.).max(0.3)]);
-                    step("Blur", &view, true, &self.smear, &[self.bind(device, &from, &self.blank, data)], 3);
+                    data[8..11].copy_from_slice(&[direction[0], direction[1], (sigma / 4.).max(0.3)]);
+                    draw(encoder, "Blur", &view, true, &[(&self.smear, self.bind(&from, &self.blank, data), 3)]);
                     from = view;
                 }
-                soft.push((p.sigma, from));
+                soft.push((sigma, from));
             }
-            let [x, y, w, h] = p.rect;
-            let data = [x, y, w, h, p.radius, p.opacity, size[0], size[1], 0., 0., 0., 0.];
-            let blurred = &soft.iter().find(|b| b.0 == p.sigma).unwrap().1;
-            step("Frosted panel", &s.mix, false, &self.frost, &[self.bind(device, blurred, &self.blank, data)], 4);
-            // Panels on a veil blur what it shows.
-            reduced = shade.is_none();
+            blurred.push(soft.iter().find(|b| b.0 == sigma).unwrap().1.clone());
         }
-        step("Interface", target, true, &self.compose, &[self.bind(device, &s.mix, &s.page_view, none)], 3);
+        // Closed sheets do not keep theirs.
+        self.small.truncate(next);
+        blurred
+    }
+    /// Draw the scene, which starts at the bottom, and the interface applied
+    /// last into `target`.
+    pub fn draw(&mut self, encoder: &mut g::CommandEncoder, scene: Option<&g::TextureView>, target: &g::TextureView) {
+        let full = self.sized.as_ref().expect("resize() comes first").size;
+        let blurred = self.blur(encoder, scene, full);
+        let size = [full.0 as f32, full.1 as f32];
+        let page = &self.sized.as_ref().unwrap().page_view;
+        let mut steps: Vec<Step> = scene.iter().map(|s| (&self.capture, self.bind(s, &self.blank, [0.; 12]), 3)).collect();
+        steps.extend(blurred.iter().enumerate().map(|(i, b)| (&self.frost[0], self.panel(i, b, size, [1.; 2]), 4)));
+        steps.push((&self.write, self.bind(page, &self.blank, [0.; 12]), 3));
+        draw(encoder, "Interface", target, true, &steps);
+    }
+}
+
+fn draw(encoder: &mut g::CommandEncoder, label: &str, view: &g::TextureView, clear: bool, steps: &[Step]) {
+    let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
+        label: Some(label),
+        color_attachments: &[Some(g::RenderPassColorAttachment {
+            view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: g::Operations {
+                load: if clear { g::LoadOp::Clear(g::Color::BLACK) } else { g::LoadOp::Load },
+                store: g::StoreOp::Store,
+            },
+        })],
+        ..Default::default()
+    });
+    for (pipeline, group, vertices) in steps {
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, group, &[]);
+        pass.draw(0..*vertices, 0..1);
     }
 }
 
@@ -339,31 +377,22 @@ mod tests {
         let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
         let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
         let (w, h) = (256u32, 64u32);
-        let format = g::TextureFormat::Rgba8UnormSrgb;
-        let mut pass = Pass::new(&device, format);
-        pass.scene(&device, (w, h));
+        let mut pass = Pass::new(&device, PLAIN);
+        pass.resize((w, h));
         assert!(pass.needs_full());
-        // The scene's bytes are display values in an sRGB texture.
-        let scene: Vec<u8> = (0..h)
+        let mut scene: Vec<u8> = (0..h)
             .flat_map(|_| (0..w).flat_map(|x| [if x < w / 2 { 0 } else { 255 }; 3].into_iter().chain([255])))
             .collect();
-        let s = pass.sized.as_mut().unwrap();
-        s.scene = device.create_texture(&g::TextureDescriptor {
-            label: None,
-            size: s.scene.size(),
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: g::TextureDimension::D2,
-            format,
-            usage: g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
+        // One white pixel at the left end of its last row, which is the top.
+        scene[((h - 1) * w * 4) as usize..][..4].fill(255);
+        let shown = texture(&device, "Scene", (w, h), PLAIN, g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST);
         let layout = |row| g::TexelCopyBufferLayout {
             offset: 0,
             bytes_per_row: Some(row),
             rows_per_image: None,
         };
-        queue.write_texture(s.scene.as_image_copy(), &scene, layout(w * 4), s.scene.size());
+        queue.write_texture(shown.as_image_copy(), &scene, layout(w * 4), shown.size());
+        let shown = shown.create_view(&Default::default());
 
         let glass = vec![Glass {
             rect: [64., 0., 128., 32.],
@@ -398,10 +427,10 @@ mod tests {
         last.glass.clone_from(&whole.glass);
         pass.apply(&queue, &last);
 
-        let show = |pass: &Pass| {
-            let target = texture(&device, "Target", (w, h), format, g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::COPY_SRC);
+        let show = |pass: &mut Pass| {
+            let target = texture(&device, "Target", (w, h), PLAIN, g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::COPY_SRC);
             let mut encoder = device.create_command_encoder(&Default::default());
-            pass.draw(&device, &mut encoder, &target.create_view(&Default::default()));
+            pass.draw(&mut encoder, Some(&shown), &target.create_view(&Default::default()));
             let buffer = device.create_buffer(&g::BufferDescriptor {
                 label: None,
                 size: u64::from(w * h * 4),
@@ -418,9 +447,10 @@ mod tests {
             device.poll(g::PollType::wait_indefinitely()).unwrap();
             buffer.slice(..).get_mapped_range().unwrap().to_vec()
         };
-        let data = show(&pass);
+        let data = show(&mut pass);
         let at = |x: u32, y: u32| data[((y * w + x) * 4) as usize];
         assert_eq!((at(100, 50), at(200, 50)), (0, 255), "sharp outside the panel");
+        assert_eq!((at(0, 0), at(0, 63)), (255, 0), "upright");
         // A gaussian of sigma 16 over the edge at 128: 255 * cdf(-7.5 / 16) and 255 * cdf(8.5 / 16).
         assert!(at(120, 16).abs_diff(82) < 5 && at(136, 16).abs_diff(179) < 5, "{} {}", at(120, 16), at(136, 16));
         assert!(at(127, 16).abs_diff(at(128, 16)) < 8);
@@ -444,7 +474,7 @@ mod tests {
                 shade,
             }];
             pass.apply(&queue, &veil);
-            let seen = show(&pass)[((32 * w + 120) * 4) as usize];
+            let seen = show(&mut pass)[((32 * w + 120) * 4) as usize];
             assert!(seen.abs_diff(expected) < 5, "{seen} {expected}");
         }
 
@@ -454,7 +484,7 @@ mod tests {
         veil.glass[0].sigma = 64.;
         veil.glass[0].shade = None;
         pass.apply(&queue, &veil);
-        let seen = show(&pass)[(32 * w * 4) as usize];
+        let seen = show(&mut pass)[(32 * w * 4) as usize];
         assert!(seen.abs_diff(12) < 3, "{seen}");
     }
 }

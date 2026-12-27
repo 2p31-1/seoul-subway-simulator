@@ -26,7 +26,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 GPUS = ["applegpu_g13p", "applegpu_g16p"]
 # 그보다 오래된 iPhone GPU(A12, A13)는 무게중심 좌표 없이 번역한 셰이더를 쓴다.
 OLD_GPUS = ["applegpu_g11p", "applegpu_g12p"]
-EXTRA = ["src/ui/glass.wgsl", "src/app/screen.wgsl"]
+EXTRA = ["src/ui/glass.wgsl"]
 
 
 def limits():
