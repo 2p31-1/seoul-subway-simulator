@@ -1164,6 +1164,8 @@
 {"id": "inc-exit51-bupyeong-5", "route": "Ka", "dir": 1, "station": "I120", "offset": 0, "view": "free", "world": [-22556.98, 32.2, 8349.92, -22555.04, 31.4, 8358.83], "fov": 58, "tags": ["inc"], "note": "부평 5번 출구 앞. 사진 없음, 여는 쪽과 모양은 추정"},
 {"id": "inc-exit51-bupyeong-6", "route": "Ka", "dir": 1, "station": "I120", "offset": 0, "view": "free", "world": [-22503.11, 31.2, 8298.84, -22503.76, 30.4, 8307.94], "fov": 58, "tags": ["inc"], "note": "부평 6번 출구 앞. 사진 없음, 여는 쪽과 모양은 추정"},
 {"id": "inc-exit51-bupyeong-8", "route": "Ka", "dir": 1, "station": "I120", "offset": 0, "view": "free", "world": [-22413.44, 27.2, 8418.38, -22421.94, 26.4, 8421.7], "fov": 58, "tags": ["inc"], "note": "부평 8번 출구 앞. 사진 없음, 여는 쪽과 모양은 추정"},
+{"id": "inc-exit51-juan-5", "route": "Kb", "dir": 1, "station": "I218", "offset": 0, "view": "free", "world": [-26380.53, 12.4, 11232.76, -26389.25, 11.5, 11229.76], "fov": 62, "tags": ["inc"], "note": "주안 5번 출구 앞. 사진 27844"},
+{"id": "inc-exit51-juan-6", "route": "Kb", "dir": 1, "station": "I218", "offset": 0, "view": "free", "world": [-26414.99, 10.4, 11136.78, -26423.71, 9.5, 11133.78], "fov": 62, "tags": ["inc"], "note": "주안 6번 출구 앞. 사진 없음, 방향은 추정"},
 {"id": "inc-xt-s25-1", "route": "Ki", "dir": 1, "station": "S25", "offset": 0, "view": "free", "world": [-14814.38, 14.54, 25622.08, -14814.77, 13.68, 25632.09], "fov": 58, "tags": ["inc"]},
 {"id": "inc-xt-s25-3", "route": "Ki", "dir": 1, "station": "S25", "offset": 0, "view": "free", "world": [-14790.79, 10.99, 25732.9, -14800.81, 10.44, 25733.14], "fov": 58, "tags": ["inc"]},
 {"id": "inc-xt-s25-5", "route": "Ki", "dir": 1, "station": "S25", "offset": 0, "view": "free", "world": [-14923.83, 12.42, 25687.69, -14913.87, 11.46, 25686.59], "fov": 58, "tags": ["inc"]},
