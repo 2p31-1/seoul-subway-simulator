@@ -2,18 +2,11 @@ import OSLog
 import UIKit
 import UniformTypeIdentifiers
 
-/// The game, without a web view and without JavaScript. Launch arguments for
-/// development:
-///   -SceneWeb 1                         the earlier screen, a web page over
-///                                       Metal (SceneWebViewController).
-///                                       Debug builds only, like the next
-///   -NativeGame web                     this screen with the web code in
-///                                       JavaScriptCore, to compare with.
-///                                       Build with SEOUL_RUST_FEATURES=web-oracle
-///   -NativeGameQuery 'route=K3&dir=1'   part of the web address after "?"
+/// The game. Launch arguments for development:
+///   -NativeGameQuery 'route=K3&dir=1'   the trip to begin with
 ///   -NativeLinks 'https://…'            open web links there instead, in
 ///                                       debug builds
-///   -NativeElements 1                   page elements for interface tests
+///   -NativeElements 1                   screen elements for interface tests
 ///   -NativeGameSeconds 10               from the first trip on, add memory
 ///                                       and timings to Documents/native.txt
 ///                                       that often

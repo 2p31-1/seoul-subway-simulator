@@ -2,7 +2,7 @@
 
 표는 남행 순서지만 링크와 좌우는 **코레일 인천→연천 북행 운전실** 기준이다. [2024년 공개 영상](https://www.youtube.com/watch?v=vVKWyFbRGKY)의 실사 미리보기(10초 간격)를 정차 순서로 대조했다. 시간은 영상 시작부터 초 단위, 승강장 제외. 남행 전방·세부 치수·재질·현재 공사 상태는 확인 불가.
 
-[Metal 공통 선로·교량·터널](../../native/metal/src/scenery.rs#L3862-L3931), [방음벽](../../native/metal/src/scenery/noise.rs#L165)과 [구간 입력](../../src/scene/verge.ts#L37-L55)을 기준으로 **구간별 전용 묘사가 빠졌거나 단순한 부분**을 적었다. 지도 건물·측선·도로의 실제 노출 여부는 렌더 미대조. P1은 시야를 바꾸는 구조, P2는 주변 풍경 보완이며 모두 후속 구현 후보.
+[Metal 공통 선로·교량·터널](../../native/metal/src/scenery.rs#L3862-L3931), [방음벽](../../native/metal/src/scenery/noise.rs#L165)과 [구간 입력](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/verge.ts#L37-L55)을 기준으로 **구간별 전용 묘사가 빠졌거나 단순한 부분**을 적었다. 지도 건물·측선·도로의 실제 노출 여부는 렌더 미대조. P1은 시야를 바꾸는 구조, P2는 주변 풍경 보완이며 모두 후속 구현 후보.
 
 **후속 R1** · `baseline-c1b8cc7/front/K1/m1` 북행 038~063의 역간별 한 장씩을 대조했다. 아래 네 곳은 전경에 벽이 없는 기준샷과 북행 영상에 근거한 [신설 모델](../../native/metal/src/scenery/k12_north_runs.rs)이다. 백분율은 남쪽 역 중심 0% → 북쪽 역 중심 100%로 잡은 **추정 적용 범위**다. 좌우는 북행 기준이며 남행은 동일 지형을 역산했다. 벽 높이·투명도·끝점은 실측이 아니고 남행 실사 및 적용 후 렌더는 미확인이다.
 

@@ -1444,29 +1444,4 @@ mod tests {
         let e = translate(VERTEX, "void main(){ missing(); }").unwrap_err();
         assert!(e.starts_with("조각 셰이더"), "{e}");
     }
-
-    /// `node scripts/parity/shaders.mjs <폴더>`로 모은 웹 프로그램을 모두 번역한다.
-    /// 자료는 저장소에 없으므로 폴더를 `WEB_SHADERS`로 알려 줄 때만 `--ignored`로 실행한다.
-    #[test]
-    #[ignore = "needs the folder of captured programs in WEB_SHADERS"]
-    fn captured_web_programs_translate() {
-        let dir = std::env::var_os("WEB_SHADERS").expect("WEB_SHADERS에 웹 프로그램을 모은 폴더를 적으세요");
-        let mut count = 0;
-        let mut failed = vec![];
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.extension().is_none_or(|e| e != "vert") {
-                continue;
-            }
-            count += 1;
-            let vertex = std::fs::read_to_string(&path).unwrap();
-            let fragment = std::fs::read_to_string(path.with_extension("frag")).unwrap();
-            if let Err(e) = translate(&vertex, &fragment) {
-                let head: Vec<_> = e.lines().take(8).collect();
-                failed.push(format!("{}\n{}", path.display(), head.join("\n")));
-            }
-        }
-        println!("웹 프로그램 {count}개");
-        assert!(count > 0 && failed.is_empty(), "{}", failed.join("\n"));
-    }
 }

@@ -41,7 +41,7 @@
 
 나머지 유리 지붕과 둥근 지붕은 이전 모양이다.
 
-`tube`, `shell`, `court`, `ring`은 한 출구씩만 있는 모양이고 [`nine-exits.ts`](../src/scene/stations/nine-exits.ts)와 [`gurae-ring.ts`](../src/scene/stations/gurae-ring.ts)가 그린다. 구래 1번은 지도에 출구가 없어 빈터에 놓은 추정 입구 위에 세웠고, 반지름 8.5 m와 높이는 추정이다. 사진 번호는 조사 장부의 번호이며, 크기는 사람과 계단에 견준 추정이다. 동작 9번은 사진 19879에 따라 `gate`로 바꿨다.
+`tube`, `shell`, `court`, `ring`은 한 출구씩만 있는 모양이고 [`nine-exits.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/stations/nine-exits.ts)와 [`gurae-ring.ts`](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/stations/gurae-ring.ts)가 그린다. 구래 1번은 지도에 출구가 없어 빈터에 놓은 추정 입구 위에 세웠고, 반지름 8.5 m와 높이는 추정이다. 사진 번호는 조사 장부의 번호이며, 크기는 사람과 계단에 견준 추정이다. 동작 9번은 사진 19879에 따라 `gate`로 바꿨다.
 
 ## 수인분당선과 신분당선 출구
 앱(Rust)에만 있는 모양이고 웹 버전에는 없다. 코드는 `native/metal/src/port/scene/stations/pipe_gate.rs`와 `suin_exit.rs`이다. 모양과 색은 출구 사진에서 읽었고 치수는 문과 사람에 견준 추정이다.

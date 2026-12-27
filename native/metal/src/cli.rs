@@ -146,10 +146,6 @@ pub fn run() -> Result<(), String> {
     if let Some(result) = native::command(&args) {
         return result;
     }
-    #[cfg(feature = "web-oracle")]
-    if let Some(result) = crate::app::live::command(&args) {
-        return result;
-    }
     let open = Open::read(&args)?;
     let start = open.start(&railway()?.network)?;
     native::open(open.muted, start)

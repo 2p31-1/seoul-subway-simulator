@@ -1,6 +1,6 @@
 # 노선 전환과 메모리
 
-웹 장면 코드를 JavaScriptCore로 실행하는 임시 경로(`js/host`, `js/ui`, `src/render/web`)에서 노선을 바꿀 때마다 메모리가 늘던 원인과 재는 방법을 적는다. 장면 코드를 Rust로 모두 옮기면 자바스크립트 쪽 항목은 사라지고 렌더러 항목만 남는다.
+앱의 메모리를 재는 방법과 결과를 적는다. 앞의 두 절은 웹 장면 코드를 JavaScriptCore로 실행하던 때의 기록이다. 그 경로는 지웠고 렌더러 항목만 지금도 해당한다.
 
 ## 원인
 
@@ -62,29 +62,9 @@ Apple 실리콘 Mac, 1440×810, 창 없는 재생, 객실 시점, 통합본 7515
 
 장면 작업 스레드에는 실행 고리가 없다. `JSGarbageCollect`는 바로 수거하지 않으므로 같은 스레드의 실행 고리를 잠깐 돌려야 그 자리에서 듣는다. 장면이 열린 뒤에 부르면 장면을 만들며 나온 임시 객체도 함께 빠진다. 수거하는 동안 멈추는 시간은 재지 않았다.
 
-## 재는 방법
-
-```sh
-cd native/metal && cargo build --release --locked --target-dir target && cd ../..
-node scripts/mem/run.mjs 기록.jsonl K3:335 K7:729 K1:135 K3:335
-node scripts/mem/table.mjs 기록.jsonl --metal 'K3 4'
-```
-
-- `run.mjs`는 `probe.m`을 지어 앱에 끼워 넣고(`DYLD_INSERT_LIBRARIES`) 창과 소리 없이 노선을 바꾼다. 앱 코드는 고치지 않는다. 공개되지 않은 JavaScriptCore 함수를 쓰므로 배포본에 넣지 않는다.
-- `probe.m`은 JS 힙 통계, 살아 있는 Metal 버퍼·텍스처의 수와 크기(이름별), 프로세스의 영역별 메모리를 한 줄로 적는다. `watch.js`는 장면의 주요 객체를 약한 참조로 기억해 수거되었는지 센다.
-- `--collect none`은 수거를 부르지 않는 실제 조건, `--collect hint`는 공개 함수 `JSGarbageCollect`만, `--collect turn`은 여기에 실행 고리까지 돌리는 조건이다.
-- `--bundle`로 앱을 다시 짓지 않고 고친 자바스크립트 묶음을 시험한다.
-- malloc의 주인은 `MallocStackLogging`을 켜고 `malloc_history <PID> -allBySize`를 두 번 저장한 뒤 `python3 scripts/mem/stacks.py 전.txt 후.txt`로 견준다.
-
-지난 장면이 남는지만 볼 때는 앱 없이 Node로 확인한다. 남은 장면이 있으면 실패하고, `--why`는 무엇이 붙잡는지 뿌리부터 보여 준다. 네이티브 문서(`js/ui/dom.js`)는 이 검사에 들어 있지 않다.
-
-```sh
-node --expose-gc --max-old-space-size=12000 scripts/mem/trips.mjs --why
-```
-
 ## 당산역이 커진 뒤의 메모리
 
-2026년 12월 22일, 당산을 비롯한 역의 마감을 바꾸기 전(4a9ebd98)과 뒤(ad458d98)를 JavaScript 없는 앱으로 견줬다. M2 Pro, 1440×810, 2호선 당산에서 탑승해 45초, 창 없는 재생이며 다른 작업이 함께 돌았다. MB는 10의 6제곱 바이트다.
+2026년 12월 22일, 당산을 비롯한 역의 마감을 바꾸기 전(4a9ebd98)과 뒤(ad458d98)를 앱으로 견줬다. M2 Pro, 1440×810, 2호선 당산에서 탑승해 45초, 창 없는 재생이며 다른 작업이 함께 돌았다. MB는 10의 6제곱 바이트다.
 
 성능 측정 도구(`perf-native`)로는 주행 최대가 1,782 → 2,014 MB로 적혀 있었다. 앱의 값은 다르다.
 
@@ -146,15 +126,15 @@ cd native/metal
 env MEM_EVERY=100 MEM_SIZES=1 MEM_LOG=기록.jsonl DYLD_INSERT_LIBRARIES=probe.dylib \
   target/release/seoul-metal --native --mute --hasty --pace --size 1440x810 --play 각본.txt
 node ../../scripts/mem/peaks.mjs 전.jsonl 뒤.jsonl --at 30
-node ../../scripts/mem/web.mjs 결과.json K2 당산 1 250     # 웹의 텍스처와 버퍼
 ```
 
-- `MEM_EVERY`는 자바스크립트가 없는 앱을 정한 간격(ms)으로 재고, `MEM_SIZES`는 텍스처를 크기와 형식마다 나눈다. `/usr/bin/time`이나 `/bin/sh`를 거치면 시스템이 `DYLD_` 변수를 지워 계측이 끼워지지 않는다.
+- 공개되지 않은 시스템 함수를 쓰므로 `probe.m`을 배포본에 넣지 않는다.
+- malloc의 주인은 `MallocStackLogging`을 켜고 `malloc_history <PID> -allBySize`를 두 번 저장한 뒤 `python3 scripts/mem/stacks.py 전.txt 후.txt`로 견준다.
+- `MEM_EVERY`는 앱을 정한 간격(ms)으로 재고, `MEM_SIZES`는 텍스처를 크기와 형식마다 나눈다. `/usr/bin/time`이나 `/bin/sh`를 거치면 시스템이 `DYLD_` 변수를 지워 계측이 끼워지지 않는다.
 - 이 각본은 `depart K2 1 당산 ride`, `run 45`다.
 - `peaks.mjs`는 최대인 때(또는 `--at` 초)와 마지막을 항목별로 견준다. 앱이 끝나는 중이면 마지막 값은 비어 있다.
 
 ## 남은 것
 
-- 고친 코드는 호스트·화면·렌더러 영역에서 각각 반영한다. 새 장면의 첫 묶음을 보낸 뒤 한 번 수거하는 호출도 들어갔다(`js/host/index.js`, `src/host/jsc.rs`). 합친 상태의 메모리는 위 표처럼 다시 재지 않았다.
 - 장면 하나를 여는 동안의 최대 발자국(3~4 GB대)은 줄이지 않았다. 원본 자료와 장면을 만드는 중간 객체가 겹치는 구간이다.
 - 실기기에서는 재지 않았다. 하늘 자료를 놓은 효과가 iPhone에서 얼마인지도 모른다.

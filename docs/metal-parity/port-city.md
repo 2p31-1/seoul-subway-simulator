@@ -69,7 +69,7 @@ seoul-metal --headless --mute --scene <폴더>/city-skyline-day.native.scn --cap
 
 이 비교는 웹의 재질과 텍스처를 그대로 쓰므로 형상과 배치만 확인한다. 외벽 무늬와 간판 그림은 모듈 시험이 캔버스 명령으로 따로 비교한다.
 
-조립한 장면 전체는 `coverage.mjs run <입력> --native <폴더>`로 비교했다([port-progress.md](port-progress.md)). 1·2·3·7·9호선, 2호선 지선, 경원선, 수인분당선에서 지상·교량·갱구 입력 하나씩, 모두 여덟 곳이다. 건물, 랜드마크, 원경 건물은 여덟 곳 모두 비트까지 같다. 탑은 나오는 세 곳 중 두 곳을 지금 구조로 다시 재어 같음을 확인했다. 나머지 노선은 아직 이 방법으로 재지 않았다.
+조립한 장면 전체는 `coverage.mjs run <입력> --native <폴더>`로 비교했다([port-progress.md](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/docs/metal-parity/port-progress.md)). 1·2·3·7·9호선, 2호선 지선, 경원선, 수인분당선에서 지상·교량·갱구 입력 하나씩, 모두 여덟 곳이다. 건물, 랜드마크, 원경 건물은 여덟 곳 모두 비트까지 같다. 탑은 나오는 세 곳 중 두 곳을 지금 구조로 다시 재어 같음을 확인했다. 나머지 노선은 아직 이 방법으로 재지 않았다.
 
 ## 비용
 

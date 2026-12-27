@@ -37,8 +37,7 @@ typedef struct SeoulMetalApp SeoulMetalApp;
 /* layer: CAMetalLayer* which outlives the app. options_json:
  * {"resources":bundle path,"settings":file for the preferences,
  *  "query":"route=K3&station=..","width":px,"height":px,"scale":px per pt,
- *  "insets":[top,right,bottom,left] in pt,"silent":bool,
- *  "web":true for the web code in JavaScriptCore, to compare with} */
+ *  "insets":[top,right,bottom,left] in pt,"silent":bool} */
 SeoulMetalApp *seoul_metal_app_create(void *layer, const char *options_json);
 void seoul_metal_app_destroy(SeoulMetalApp *app);
 void seoul_metal_app_resize(const SeoulMetalApp *app, uint32_t width_px, uint32_t height_px, float scale,
@@ -71,7 +70,7 @@ void seoul_metal_app_end_editing(const SeoulMetalApp *app);
  * app. It is read before the next pictures and not needed after a second. */
 void seoul_metal_app_file(const SeoulMetalApp *app, const char *path, bool asked);
 
-/* Collect the elements of the page (VoiceOver, UI tests). */
+/* Collect the elements of the interface (VoiceOver, UI tests). */
 void seoul_metal_app_describe(const SeoulMetalApp *app, bool on);
 /* Scroll an element into view when VoiceOver comes to it. */
 void seoul_metal_app_show(const SeoulMetalApp *app, uint32_t element);
@@ -96,23 +95,6 @@ size_t seoul_metal_app_state_json(const SeoulMetalApp *app, char *buf, size_t ca
  *   "value":"..","rect":[x,y,w,h],"disabled":bool,"on":bool,
  *   "hidden":bool}], hidden: scrolled out of view, rect is what is left */
 size_t seoul_metal_app_elements_json(const SeoulMetalApp *app, char *buf, size_t cap);
-
-/* ---- Web scene --------------------------------------------------------- */
-
-/* Draws scene packets (docs/metal-parity/scn-format.md) of the web page in
- * native/ios/Scene into a layer. All calls for one view come from the same
- * thread, which need not be the main thread. */
-typedef struct SeoulMetalWebView SeoulMetalWebView;
-SeoulMetalWebView *seoul_metal_web_create(void *layer, const char *resource_dir);
-/* False if the packet could not be used. The page then has to send a
- * complete scene. */
-bool seoul_metal_web_packet(SeoulMetalWebView *view, const uint8_t *bytes, size_t len);
-/* Draws if the scene changed. The drawable has the size of the web canvas. */
-bool seoul_metal_web_frame(SeoulMetalWebView *view);
-/* {"error":text,"packets":n,"frames":n,"size":[w,h],"skipped":[text],
- *  "apply_ms":[median,p95,max],"render_ms":[...],"gpu_ms":[...]} */
-size_t seoul_metal_web_status(const SeoulMetalWebView *view, char *buf, size_t cap);
-void seoul_metal_web_destroy(SeoulMetalWebView *view);
 
 #ifdef __cplusplus
 }

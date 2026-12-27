@@ -27,8 +27,6 @@ pub(crate) struct Sound {
     notes: Option<RefCell<String>>,
     pub(super) speech: Speech,
     radio: Desk,
-    #[cfg(any(test, feature = "web-oracle"))]
-    pub(super) introduced: bool,
     ride: Option<RailAudio>,
     /// Which list of voices the PA of the ride knows, 0 for none.
     voices: u32,
@@ -79,8 +77,6 @@ impl Sound {
             notes: None,
             speech,
             radio: Desk::new(Speech::default()),
-            #[cfg(any(test, feature = "web-oracle"))]
-            introduced: false,
             ride: None,
             voices: 0,
             looked: f64::NEG_INFINITY,

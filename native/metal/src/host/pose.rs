@@ -1,5 +1,5 @@
-//! One comparison pose (an entry of scripts/parity/poses.json) without any
-//! JavaScript: the ported simulation and scene, drawn off screen.
+//! One pose (an entry of scripts/parity/poses.json): the simulation and the
+//! scene, drawn off screen.
 //!
 //! ```sh
 //! seoul-metal --headless --mute --scene pose.json --native --capture out.png [--frames N] [--size WxH]
@@ -7,7 +7,7 @@
 //!
 //! `--act door|run` then works the doors or the power handle for `--seconds`
 //! in steps of 1/`--fps`, and keeps `--marks` pictures as out.png.1.png and so
-//! on. scripts/parity/motion.mjs makes the same steps in the web build.
+//! on.
 use seoul_render::{
     frame::Frame,
     scene::{Renderer, Stats},

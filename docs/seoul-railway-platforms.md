@@ -1,6 +1,6 @@
 # 경의중앙·수인분당·경춘선 지상 승강장의 공용 부품
 
-세 노선의 지상역이 함께 쓰는 지붕, 의자와 문 앞 점자블록의 규칙이다. 역마다 두세 장씩 승강장 사진을 모아 공통으로 보이는 것만 넣었다. 코드는 [openStation.ts](../src/scene/openStation.ts)와 [platform-finish.ts](../src/scene/platform-finish.ts)에 있다. 색은 [역별 자료](seoul-station-survey.md)와 [방향별 자료](seoul-platform-details.md)를 따른다.
+세 노선의 지상역이 함께 쓰는 지붕, 의자와 문 앞 점자블록의 규칙이다. 역마다 두세 장씩 승강장 사진을 모아 공통으로 보이는 것만 넣었다. 코드는 [openStation.ts](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/openStation.ts)와 [platform-finish.ts](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/scene/platform-finish.ts)에 있다. 색은 [역별 자료](seoul-station-survey.md)와 [방향별 자료](seoul-platform-details.md)를 따른다.
 
 치수는 모두 **사진 추정**이다. 안전문 문짝 높이와 기둥 간격을 기준으로 읽었다.
 

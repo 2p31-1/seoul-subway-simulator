@@ -36,7 +36,7 @@
 
 ### 실제 사진에 맞추기
 
-처음에는 [웹판](WEB.md)을 Rust로 옮겨 만들었고, 지금은 웹판과 견주지 않고 실제 역과 열차의 사진에 맞춰 이 앱만 고칩니다. 그래서 웹판과 모습이 다릅니다. 38개 계통이 모두 한 지도를 함께 씁니다. 다만 1호선은 급행, 완행, 서동탄, 광명셔틀 가운데 무엇을 타는지에 따라 주변 선로와 땅이 다르게 보이는 자리가 남아 있습니다.
+처음에는 웹판을 Rust로 옮겨 만들었고, 지금은 실제 역과 열차의 사진에 맞춰 이 앱만 고칩니다. 그래서 웹판과 모습이 다릅니다. 38개 계통이 모두 한 지도를 함께 씁니다. 다만 1호선은 급행, 완행, 서동탄, 광명셔틀 가운데 무엇을 타는지에 따라 주변 선로와 땅이 다르게 보이는 자리가 남아 있습니다.
 
 **지금 이 가지는 전체 시험을 거치지 않은 중간판입니다.** 바뀐 곳의 시험과 그림만 확인했습니다. 실제 창에서의 긴 주행과 스피커로 나오는 소리는 확인하지 않았습니다. 확인한 범위와 남은 흠은 [작업 현황](docs/metal-parity/status.md)에 있습니다.
 
@@ -98,7 +98,7 @@ open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한�
 
 ## 둘러보기
 
-역, 차량, 거리, 한강 자료의 출처와 처음의 구현 범위는 [웹판 설명](WEB.md)에 있습니다. 그 뒤에 사진에 맞춰 바꾼 모습은 이 앱에만 있습니다.
+역, 차량, 거리, 한강 자료의 출처는 [서울 자료 출처](native/assets/licenses/seoul.md)에 있습니다.
 
 | 2호선 한양대 | 2호선 건대입구 |
 | --- | --- |
@@ -152,7 +152,9 @@ README의 Metal 이미지는 `./native/metal/scripts/refresh-readme.sh`(ImageMag
 - [전 역 검토 기록](docs/seoul-station-audit.md): 지운 Metal 전용 장면으로 찍은 승강장 렌더 2,088장
 - [지하 승강장의 공용 마감과 배치](docs/seoul-underground-platforms.md): 바닥·벽·기둥·안전문 규칙과 역별 근거 사진
 - [경의중앙·수인분당·경춘선 지상 승강장](docs/seoul-railway-platforms.md): 골판 지붕·보·의자·문 앞 점자블록과 근거 사진
+- [구현 문서 목록](docs/metal-parity/README.md)
 - [데이터 갱신 절차](scripts/seoul/README.md)
+- 웹판은 [`feature/web`](https://github.com/2p31-1/seoul-subway-simulator/tree/feature/web) 가지에 있습니다. 문서와 주석에 나오는 `src/` 경로는 그 가지의 파일을 가리킵니다.
 
 ## 라이선스
 

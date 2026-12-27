@@ -6,8 +6,7 @@ if (( $# > 1 )) || [[ $# == 1 && ${1:-} != --smoke-test ]]; then
     exit 2
 fi
 cd "$(dirname "$0")/metal"
-root="$(cd ../.. && pwd -P)"
-version="$(plutil -extract version raw "$root/package.json")"
+version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 cargo build --release --locked --target-dir target --jobs "${CARGO_BUILD_JOBS:-3}"
 out="$PWD/target/release"
 stage="$(mktemp -d "$out/.package.XXXXXXXX")"

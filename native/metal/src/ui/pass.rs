@@ -1,5 +1,5 @@
 //! The last pass of a frame: scene, frosted panels, interface.
-use super::{paint::Glass, view::Patch};
+use seoul_ui::core::{Glass, Patch};
 use wgpu as g;
 
 const PLAIN: g::TextureFormat = g::TextureFormat::Rgba8Unorm;
@@ -432,7 +432,7 @@ mod tests {
         // A veil over the page. The interface below hides the white half, so
         // none of it may spread to the left.
         let alpha = (0..w * h).map(|i| if i % w < w / 2 { 0 } else { 255 }).collect();
-        let shade = super::super::paint::Shade { size: (w, h), step: 1, alpha };
+        let shade = seoul_ui::core::Shade { size: (w, h), step: 1, alpha };
         let mut veil = whole;
         veil.pixels.fill(0);
         for (shade, expected) in [(None, 82u8), (Some(shade.into()), 0)] {

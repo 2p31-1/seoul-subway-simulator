@@ -48,11 +48,11 @@
 - 실제 화면의 날짜와 주행거리는 넣지 않았다. 시각표 운행에는 날짜가 없다.
 - 실제 화면의 "정상" 칸은 장치 고장을 알리는 칸이다. 게임에는 고장 모사가 없어 늘 정상이다. 냉난방 온도, 보안·주차제동, 승객경보도 고정값이다.
 - **실제와 다르게 한 부분**: 제동 중에는 VVVF 칸에 전동차의 회생 비율, 제동장치 칸에 제동통 압력(kPa)을 표시한다. 실제 화면에서는 "고압/제동" 같은 다른 쪽에 있는 값이다. 코레일 청색 화면은 공기제동이 듣는 동안 압력 줄을 보탠다.
-- 전동차와 부수차의 자리는 [제동 계산](../src/seoul/brake-blend.ts)의 대표 편성을 따른다. 실제 편성표와 다를 수 있다.
+- 전동차와 부수차의 자리는 [제동 계산](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/seoul/brake-blend.ts)의 대표 편성을 따른다. 실제 편성표와 다를 수 있다.
 
 ## 코드
 
-- [tgis.ts](../src/train/tgis.ts)의 `monitorOf`가 편성의 화면을 고르고, [cab-speed.ts](../src/train/cab-speed.ts)의 `dialOf`가 속도 표시를 고른다. 앱은 `native/metal/src/port/train/`의 같은 이름 파일이다.
+- [tgis.ts](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/train/tgis.ts)의 `monitorOf`가 편성의 화면을 고르고, [cab-speed.ts](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/src/train/cab-speed.ts)의 `dialOf`가 속도 표시를 고른다. 앱은 `native/metal/src/port/train/`의 같은 이름 파일이다.
 - 화면만 그려 보려면 다음을 실행한다. 달리는 중, 제동, 정차, 비상제동 네 상태를 PNG로 저장한다.
 
 ```sh

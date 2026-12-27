@@ -1,5 +1,5 @@
 //! Seoul subway Metal engine. The macOS binary (`main.rs`) and the iOS
-//! UIKit hosts (`host/ios_*.rs`, C ABI in `include/seoul_metal.h`) share the
+//! UIKit host (`host/ios_*.rs`, C ABI in `include/seoul_metal.h`) share the
 //! running game, the renderer and the sound below. The trip, the scene and the
 //! interface are the crates under `port`, `render/web` and `ui/native`.
 mod app;
@@ -19,10 +19,6 @@ pub mod cli {
 }
 #[cfg(target_vendor = "apple")]
 mod host;
-// There the web page runs in a WKWebView and sends the same scene packets.
-#[cfg(any(target_os = "ios", test))]
-#[path = "host/ios_view.rs"]
-mod ios_view;
 mod pages;
 mod render;
 mod sim;
@@ -86,7 +82,7 @@ pub(crate) fn wall_clock() -> f64 {
 }
 
 /// Where the window keeps its settings.
-#[cfg(any(target_os = "macos", feature = "web-oracle"))]
+#[cfg(target_os = "macos")]
 pub(crate) fn settings() -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;
     Some(PathBuf::from(home).join("Library/Application Support/seoul-subway-simulator/settings.json"))

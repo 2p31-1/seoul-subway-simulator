@@ -2,18 +2,13 @@
 //! sound, as in the macOS window. UIKit only passes on the layer, touches,
 //! keys and its life cycle.
 //!
-//! One of two engines runs on the thread made here: the game without
-//! JavaScript (`ios_play.rs`), or the web code in JavaScriptCore to compare
-//! it with (`ios_web.rs`, feature `web-oracle`), which has a further thread
-//! for the page. UIKit's main thread never waits for them, except to let the
-//! GPU finish when the app leaves the screen.
+//! The game (`ios_play.rs`) runs on the thread made here. UIKit's main
+//! thread never waits for it, except to let the GPU finish when the app
+//! leaves the screen.
 #[path = "ios_fault.rs"]
 mod ios_fault;
 #[path = "ios_play.rs"]
 mod ios_play;
-#[cfg(feature = "web-oracle")]
-#[path = "ios_web.rs"]
-mod ios_web;
 
 use crate::{
     audio::apple,
@@ -22,8 +17,7 @@ use crate::{
     sim::order::Order,
     ui::{
         access::{Element, Field},
-        event::{Comfort, Event},
-        gesture::Phase,
+        event::{Comfort, Event, Phase},
     },
 };
 use serde::{Deserialize, Serialize};
@@ -41,19 +35,18 @@ use std::{
 
 const STATE: u32 = 1;
 const ELEMENTS: u32 = 2;
-/// A longer gap is not made up for: the web game pauses a trip after two
-/// seconds without a frame, which building a scene must not cause.
+/// A longer gap is not made up for: building a scene may take that long.
 const GAP: f64 = 1.;
 const KEPT: usize = 4096;
 
 #[derive(Deserialize)]
 #[serde(default)]
 struct Options {
-    /// Directory with the web build's public files, the bundle resources.
+    /// Directory with the data of the game, the bundle resources.
     resources: PathBuf,
     /// Where preferences are kept. Empty keeps them in memory.
     settings: PathBuf,
-    /// The part of the web address after "?".
+    /// What to begin with, as in `route=K3&station=옥수&dir=1`.
     query: String,
     width: u32,
     height: u32,
@@ -62,8 +55,6 @@ struct Options {
     insets: [f32; 4],
     /// Play nothing, for tests.
     silent: bool,
-    /// Run the web code instead of the native game, to compare them.
-    web: bool,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -76,7 +67,6 @@ impl Default for Options {
             scale: 1.,
             insets: [0.; 4],
             silent: false,
-            web: false,
         }
     }
 }
@@ -182,16 +172,10 @@ pub struct App {
 
 impl App {
     fn open(source: SurfaceSource, options: Options) -> Self {
-        if !options.web {
-            let (orders, inbox) = channel();
-            return Self::run(orders, move |shared| {
-                ios_play::Play::new(shared, source, options, inbox).map(|p| Box::new(p) as Box<dyn Engine + '_>)
-            });
-        }
-        #[cfg(feature = "web-oracle")]
-        return ios_web::open(source, options);
-        #[cfg(not(feature = "web-oracle"))]
-        Self::run(channel().0, |_| Err("웹 코드가 없는 빌드입니다(기능 web-oracle).".into()))
+        let (orders, inbox) = channel();
+        Self::run(orders, move |shared| {
+            ios_play::Play::new(shared, source, options, inbox).map(|p| Box::new(p) as Box<dyn Engine + '_>)
+        })
     }
     /// `make` builds the engine on its own thread, which then runs it.
     fn run(
@@ -632,12 +616,12 @@ mod tests {
 
     struct Phone(*mut App, f64);
     impl Phone {
-        fn new(web: bool) -> Self {
+        fn new() -> Self {
             let options = serde_json::json!({
                 "resources": concat!(env!("CARGO_MANIFEST_DIR"), "/../assets"),
                 "query": "route=K3&station=옥수&dir=1",
                 "width": 603, "height": 1311, "scale": 1.5,
-                "insets": [59., 0., 34., 0.], "silent": true, "web": web,
+                "insets": [59., 0., 34., 0.], "silent": true,
             });
             let options = CString::new(options.to_string()).unwrap();
             let app = unsafe { seoul_metal_app_create(std::ptr::null_mut(), options.as_ptr()) };
@@ -697,14 +681,7 @@ mod tests {
 
     #[test]
     fn a_finger_starts_and_pauses_a_trip() {
-        drive(Phone::new(false));
-    }
-    #[cfg(feature = "web-oracle")]
-    #[test]
-    fn the_web_code_behaves_the_same() {
-        drive(Phone::new(true));
-    }
-    fn drive(mut phone: Phone) {
+        let mut phone = Phone::new();
         phone.until("선택 화면", |p| p.state()["screen"] == "select");
         phone.tap("직접 운전");
         phone.until("운행", |p| p.state()["screen"] == "trip" && p.state()["stage"] == "on");
@@ -742,7 +719,7 @@ mod tests {
     /// UIKit's keys: P pauses, Tab goes to a button and Return presses it.
     #[test]
     fn a_hardware_keyboard_reaches_the_buttons() {
-        let mut phone = Phone::new(false);
+        let mut phone = Phone::new();
         phone.until("선택 화면", |p| p.state()["screen"] == "select");
         phone.tap("직접 운전");
         phone.until("운행", |p| p.state()["stage"] == "on");
@@ -763,7 +740,7 @@ mod tests {
 
     #[test]
     fn a_call_takes_the_sound_and_not_the_screen() {
-        let mut phone = Phone::new(false);
+        let mut phone = Phone::new();
         phone.until("선택 화면", |p| p.state()["screen"] == "select");
         phone.tap("직접 운전");
         phone.until("운행", |p| p.state()["stage"] == "on");
@@ -781,7 +758,7 @@ mod tests {
 
     #[test]
     fn a_scene_waits_for_the_app_to_return() {
-        let mut phone = Phone::new(false);
+        let mut phone = Phone::new();
         phone.until("선택 화면", |p| p.state()["screen"] == "select");
         phone.tap("직접 운전");
         phone.until("장면 준비", |p| p.state()["screen"] == "loading");

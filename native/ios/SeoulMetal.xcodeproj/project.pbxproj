@@ -46,7 +46,6 @@
 		558B3BADD2D84F5C4006BB4C /* CoreText.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreText.framework; path = System/Library/Frameworks/CoreText.framework; sourceTree = SDKROOT; };
 		5D5822D5A27FFE578018493E /* CoreFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreFoundation.framework; path = System/Library/Frameworks/CoreFoundation.framework; sourceTree = SDKROOT; };
 		60CA79A1D095B0B94E6AC924 /* make-app-icon.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "make-app-icon.sh"; sourceTree = "<group>"; };
-		75F7FE04539B9FE564624C83 /* copy-scene.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "copy-scene.sh"; sourceTree = "<group>"; };
 		8722A15B947D038D777521AD /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		947A47D3F432110941BB8A0A /* Signing.local.xcconfig.example */ = {isa = PBXFileReference; path = Signing.local.xcconfig.example; sourceTree = "<group>"; };
 		9E16FAA4D5635C30FEE65FC7 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -160,7 +159,6 @@
 			children = (
 				15668B9102D9DB497F603C3C /* build-rust.sh */,
 				020F035A3964A449C55675A6 /* copy-assets.sh */,
-				75F7FE04539B9FE564624C83 /* copy-scene.sh */,
 				60CA79A1D095B0B94E6AC924 /* make-app-icon.sh */,
 				011CFAE43335E700D48BBB36 /* testflight-group.mjs */,
 				0F4903E09C42D1632AD6F048 /* testflight.sh */,
@@ -371,7 +369,7 @@
 					"@executable_path/Frameworks",
 				);
 				LIBRARY_SEARCH_PATHS = "$(inherited) $(RUST_TARGET_DIR)/$(RUST_TRIPLE)/$(RUST_PROFILE)";
-				OTHER_LDFLAGS = "$(inherited) -Wl,-no_exported_symbols -lseoul_metal -lc++ -lresolv -lobjc -liconv $(SEOUL_WEB_LDFLAGS)";
+				OTHER_LDFLAGS = "$(inherited) -Wl,-no_exported_symbols -lseoul_metal -lc++ -lresolv -lobjc -liconv";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(SEOUL_BUNDLE_ID)";
 				PRODUCT_NAME = SeoulMetal;
 				RUST_TARGET_DIR = "$(SRCROOT)/../metal/target";
@@ -454,7 +452,7 @@
 					"@executable_path/Frameworks",
 				);
 				LIBRARY_SEARCH_PATHS = "$(inherited) $(RUST_TARGET_DIR)/$(RUST_TRIPLE)/$(RUST_PROFILE)";
-				OTHER_LDFLAGS = "$(inherited) -Wl,-no_exported_symbols -lseoul_metal -lc++ -lresolv -lobjc -liconv $(SEOUL_WEB_LDFLAGS)";
+				OTHER_LDFLAGS = "$(inherited) -Wl,-no_exported_symbols -lseoul_metal -lc++ -lresolv -lobjc -liconv";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(SEOUL_BUNDLE_ID)";
 				PRODUCT_NAME = SeoulMetal;
 				RUST_TARGET_DIR = "$(SRCROOT)/../metal/target";
@@ -521,7 +519,6 @@
 				RUST_PROFILE = debug;
 				RUST_TRIPLE = "aarch64-apple-ios";
 				"RUST_TRIPLE[sdk=iphonesimulator*]" = "aarch64-apple-ios-sim";
-				SEOUL_WEB_LDFLAGS = "-framework JavaScriptCore";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};

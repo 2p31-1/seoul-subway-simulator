@@ -1,6 +1,6 @@
 # JavaScript 없는 경로의 성능
 
-이식한 Rust 장면과 wgpu 렌더러만으로 도는 경로를 2026-12-19에 Apple M2 Pro, 1440×810, 높은 화질로 쟀다. 웹 장면 묶음을 쓰는 경로는 [perf.md](perf.md)에 있다.
+이식한 Rust 장면과 wgpu 렌더러만으로 도는 경로를 2026-12-19에 Apple M2 Pro, 1440×810, 높은 화질로 쟀다. 웹 장면 묶음을 쓰는 경로는 [perf.md](https://github.com/2p31-1/seoul-subway-simulator/blob/eefe6a58ae3b6afc455db3b108ec1531b8115fc9/docs/metal-parity/perf.md)에 있다.
 
 ## 목표와 현재
 
