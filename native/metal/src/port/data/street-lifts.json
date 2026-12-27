@@ -507,7 +507,7 @@
   {"station": "범계", "source": "estimate", "id": "3403188127", "x": -2326.4, "z": 19507.44, "yaw": -2.76484, "look": "deep", "ramp": 4.4},
   {"station": "별내별가람", "source": "estimate", "id": "8787897985", "x": 12190.18, "z": -11296.01, "yaw": 2.06075, "look": "deep", "ramp": 4.4},
   {"station": "보라매공원", "source": "estimate", "id": "9787649495", "x": -5272.73, "z": 7840.48, "yaw": 0.28473, "look": "black", "ramp": 4.4},
-  {"station": "보라매병원", "source": "estimate", "id": "9787649493", "x": -4793.97, "z": 8087.78, "yaw": 1.3633, "look": "clear", "ramp": 4.4},
+  {"station": "보라매병원", "source": "estimate", "id": "9787649493", "x": -4793.97, "z": 8087.78, "yaw": 1.3633, "look": "green", "ramp": 4.4},
   {"station": "보정", "source": "estimate", "id": "3406775038", "x": 11551.74, "z": 28169.24, "yaw": 0.02222, "look": "black", "ramp": 4.4},
   {"station": "복정", "source": "estimate", "id": "3401171627", "x": 13178.43, "z": 10488.89, "yaw": 3.09744, "look": "white", "ramp": 4.4},
   {"station": "부천시청", "source": "estimate", "id": "2735909674", "x": -18880.24, "z": 6839.24, "yaw": -1.71969, "look": "white", "ramp": 4.4},

@@ -620,6 +620,7 @@
  "종로3가/10": {"side":"back"},
  "종로3가/11": {"side":"back"},
  "종로3가/13": {"side":"back"},
+ "종로3가/3": {"pole":"teal"},
  "종로3가/4": {"side":"right","steps":2,"mouth":"ee","kit":"form.slope","roof":"glass"},
  "종로3가/5": {"steps":2,"stone":true,"iron":true},
  "종로3가/9": {"pole":"teal"},
