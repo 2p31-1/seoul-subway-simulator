@@ -237,6 +237,7 @@ pub mod siding_curve;
 pub mod siding_ends;
 pub mod siding_floor;
 pub mod siding_forks;
+pub mod siding_leads;
 pub mod siding_map;
 pub mod siding_masts;
 pub mod siding_slopes;

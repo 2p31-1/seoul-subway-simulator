@@ -9767,6 +9767,9 @@
 {"id": "berth-pungsan-kc-d", "route": "Kc", "dir": 1, "station": "풍산", "offset": 0, "view": "front", "time": "12:00", "doors": true, "tags": ["map", "berth"], "note": "8량의 앞. 짝: berth-pungsan-ki-d"},
 {"id": "side-k1-daebang-posts", "route": "K1", "dir": 1, "station": "대방", "offset": -60, "view": "free", "world": [-4450, 20.8, 5884, -4470, 21, 5856], "fov": 66, "time": "12:00", "tags": ["route"], "note": "셈한 값, 그려 보지 않음. 대방 지하도의 기둥 열을 길 쪽 22 m에서 사람 눈높이로. 완행 장면은 상자 안의 경부 본선을 그리지 않아 비어 보일 수 있음(52에서 고칠 것)"},
 {"id": "edge-ka-gyeyang-d", "route": "Ka", "dir": 1, "station": "계양", "view": "free", "spot": [6.9, 2.6, 2.6], "yaw": -90, "pitch": -45, "fov": 62, "doors": true, "time": "12:00", "tags": ["station"], "note": "셈한 값, 그려 보지 않음. 하행 열차와 승강장 끝 사이. 두 선로의 간격 4.1 m는 추정"},
-{"id": "edge-ka-gyeyang-u", "route": "Ka", "dir": -1, "station": "계양", "view": "free", "spot": [6.9, 2.6, 2.6], "yaw": -90, "pitch": -45, "fov": 62, "doors": true, "time": "12:00", "tags": ["station"], "note": "셈한 값, 그려 보지 않음. 상행 열차와 승강장 끝 사이. 간격을 4.1 m로 받치며 상행 선로와 승강장이 함께 옮겨 감. 전체 모습은 signals-gyeyang-end"}
+{"id": "edge-ka-gyeyang-u", "route": "Ka", "dir": -1, "station": "계양", "view": "free", "spot": [6.9, 2.6, 2.6], "yaw": -90, "pitch": -45, "fov": 62, "doors": true, "time": "12:00", "tags": ["station"], "note": "셈한 값, 그려 보지 않음. 상행 열차와 승강장 끝 사이. 간격을 4.1 m로 받치며 상행 선로와 승강장이 함께 옮겨 감. 전체 모습은 signals-gyeyang-end"},
+{"id": "leads-pyeongnae-cab", "route": "Kf", "station": "평내호평", "offset": -950, "view": "front", "pitch": -4, "tags": ["yards"], "note": "평내 기지로 드는 두 선로의 다리. 본선 양옆"},
+{"id": "leads-pyeongnae-air", "route": "Kf", "station": "평내호평", "offset": -800, "view": "free", "spot": [0, 1, 45], "pitch": -30, "tags": ["yards"], "note": "평내 기지 인입선의 다리와 기둥을 위에서"},
+{"id": "leads-pyeongnae-loop-air", "route": "Kf", "station": "평내호평", "offset": -420, "view": "free", "spot": [0, 1, 30], "pitch": -30, "tags": ["yards"], "note": "인입선이 역의 대피선과 만나는 분기기"}
 ]
 }
