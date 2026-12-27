@@ -426,11 +426,12 @@ const BYEONGJEOM: [Pair; 17] = [
     [-105., 9.4], [105., 9.4], [127.5, 9.2], [167.5, 7.3], [207.5, 4.7], [247.5, 1.2], [267.5, 0.2], [279.5, 0.],
 ];
 /// 군포의 바깥 대피선. 승강장이 없고, 완행이 서 있는 동안 급행이 지나간다. 역에서 하행으로 잰 거리와 옆 완행까지의
-/// 거리다. 하행은 OSM 496138765이고, 거기서는 3.1 m라 두 열차가 닿으므로 4.1 m로 벌린다(추정).
-/// 상행은 OSM 1201388183이고, 승강장의 북쪽 끝에서 0.2 m 벌린다.
-const GUNPO: [Pair; 4] = [[-353., 0.], [-280., -4.1], [190., -4.1], [251., 0.]];
-const GUNPO_UP: [Pair; 9] = [
-    [-357., 0.], [-280., 0.8], [-200., 1.8], [-150., 3.4], [-110., 4.1], [0., 4.8], [55., 6.], [130., 3.6], [250., 0.],
+/// 거리다. OSM 496138765와 1201388183이 본선에서 갈라지는 점(-269, 335 m)과 각(3.2°, 3.9°)에 맞췄다. 승강장 옆은 하행이 2.9 m, 상행이 북쪽 끝에서
+/// 2.5 m로 그려져 있어 두 열차가 닿으므로 4.1 m로 벌린다(추정). 상행의 가운데부터 남쪽은 지도의 간격이다.
+const GUNPO: [Pair; 8] = [[-287., 0.], [-251., -0.95], [-212., -3.15], [-176., -4.1], [250., -4.1], [288., -3.2], [318., -1.2], [352., 0.]];
+const GUNPO_UP: [Pair; 11] = [
+    [-287., 0.], [-240., 0.65], [-190., 2.1], [-150., 3.4], [-112., 4.1], [-26., 4.1], [84., 4.9], [139., 5.8], [214., 4.], [290., 1.3],
+    [352., 0.],
 ];
 /// 두정 남쪽에서 상행이 하행 옆으로 돌아오는 자리(OSM 624255521). OSM의 상행은 1040 m까지 16 m 넘게 떨어진
 /// 고가에 있지만 앱은 역의 간격 12.6 m로 나란히 두므로, 1080 m에서 지도의 자리에 닿게 잇는다. 1140 m부터는
@@ -1036,7 +1037,7 @@ pub fn rapid(c: &Course, d: f64) -> Pair {
 }
 /// 군포의 바깥 대피선 [하행, 상행]. 줄기가 그린다.
 fn loops(c: &Course, d: f64) -> Option<Pair> {
-    let t = gunpo(c, d).filter(|t| *t > GUNPO_UP[0][0] && *t < GUNPO[3][0])?;
+    let t = gunpo(c, d).filter(|t| *t > GUNPO[0][0] && *t < GUNPO[7][0])?;
     Some([along_table(&GUNPO, t), gap_at(c, d) + along_table(&GUNPO_UP, t)])
 }
 /// 군포가 가장 가까운 역인 곳에서, 군포에서 하행으로 잰 거리.
@@ -1655,7 +1656,7 @@ fn own_limits(c: &Course) -> Vec<f64> {
     out.extend(gasan(c).map(|at| at - GASAN));
     out.extend(passing(c).into_iter().flatten().flatten());
     let gunpo = c.stations.iter().find(|s| s.stop.code == "P150").map(|s| s.d);
-    out.extend(gunpo.into_iter().flat_map(|at| [GUNPO_UP[0][0], GUNPO[0][0], GUNPO_UP[8][0], GUNPO[3][0]].map(|t| at + t)));
+    out.extend(gunpo.into_iter().flat_map(|at| [GUNPO[0][0], GUNPO[7][0]].map(|t| at + t)));
     out
 }
 
@@ -2353,7 +2354,7 @@ mod tests {
         let [c, _] = db.trunk("K1S");
         let at = c.stations.iter().find(|s| s.stop.code == "P150").unwrap().d;
         let mut last = [0.; 2];
-        for t in -380_i32..=280 {
+        for t in -300_i32..=365 {
             let d = at + t as f64;
             let [down, up] = rapid(&c, d);
             let off = [-down, up - gap_at(&c, d)];
