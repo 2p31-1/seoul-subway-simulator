@@ -9815,6 +9815,8 @@
 {"id": "masts-yongdap", "route": "K2S", "dir": 1, "station": "용답", "offset": 200, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 26597: 내린 기둥 하나와 빔 위 급전선. 셈한 자리, 그려 보지 않음"},
 {"id": "masts-jichuk", "route": "K3", "dir": 1, "station": "지축", "offset": 200, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 55385: 내린 기둥 하나와 빔 위 급전선. 셈한 자리, 그려 보지 않음"},
 {"id": "masts-dongjak", "route": "K4", "dir": 1, "station": "동작", "offset": 200, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 47223: 양쪽 기둥에서 나온 팔. 셈한 자리, 그려 보지 않음"},
-{"id": "masts-dobongsan-7", "route": "K7", "dir": 1, "station": "도봉산", "offset": 200, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 28240: 빔 위 급전선. 셈한 자리, 그려 보지 않음"}
+{"id": "masts-dobongsan-7", "route": "K7", "dir": 1, "station": "도봉산", "offset": 200, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 28240: 빔 위 급전선. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-dowon-e", "route": "K1", "dir": 1, "station": "도원", "offset": -250, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 25512: 선로마다 외기둥. 셈한 자리, 그려 보지 않음"},
+{"id": "masts-dowon-w", "route": "K1", "dir": 1, "station": "도원", "offset": 250, "view": "front", "pitch": 6, "time": "12:00", "tags": ["masts"], "note": "사진 25512: 선로마다 외기둥. 셈한 자리, 그려 보지 않음"}
 ]
 }
