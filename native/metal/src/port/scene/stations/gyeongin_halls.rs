@@ -179,6 +179,8 @@ impl Form {
         matches!(self.roof, Roof::Shed | Roof::Vault)
     }
 }
+/// Hoeryong (#46618, #542) and Dobongsan (#41186): the sheets lie on straight arms.
+const STRAIGHT: Roof = if WEB_LOOK { Roof::Gull } else { Roof::Wing };
 const fn form(roof: Roof, rows: u8) -> Form {
     Form { roof, rows, patch: None, splay: false, wall: None, beam: None, skylight: None, globes: false, hall: None, second: None }
 }
@@ -227,9 +229,9 @@ static FORMS: [(&str, Form); 82] = [
         second: Some(Hall { stone: true, ceiling: Some(0xd6d2c8), ..hall([21.9, 51.1, -38.9, 22.5], 52., [0xb2b6b8, 0xc4c8c9, 0xaeb2b3, 0x6b7f88, 0xb9b2a5]) }),
         ..form(Roof::Wing, 1)
     }),
-    ("111", Form { hall: Some(hall([-107.1, -15.9, -17.4, 31.9], 14.8, [0xcfd4d5, 0x8a5a52, 0xbfc3c2, 0x4f7580, 0xd8d7d0])), ..form(Roof::Gull, 1) }),
+    ("111", Form { hall: Some(hall([-107.1, -15.9, -17.4, 31.9], 14.8, [0xcfd4d5, 0x8a5a52, 0xbfc3c2, 0x4f7580, 0xd8d7d0])), ..form(STRAIGHT, 1) }),
     ("112", form(Roof::Shed, 1)),
-    ("113", form(Roof::Gull, 1)),
+    ("113", form(STRAIGHT, 1)),
     ("114", form(Roof::Shed, 1)),
     ("115", form(Roof::Shed, 1)),
     ("116", Form { hall: Some(Hall { round: true, ..hall([6., 98., -17.8, 54.2], 42., [0xd9d8d3, 0x9a9c9b, 0xb5b6b3, 0x4f6873, 0xe4e2dc]) }), ..form(Roof::Wing, 1) }),

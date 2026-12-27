@@ -20,7 +20,8 @@ const HEAD: f64 = 2.72;
 const BAY: f64 = 1.2;
 
 pub fn has_stair_house(line: &str, id: &str) -> bool {
-    line == "Kc" && id == "K138"
+    // Seodongtan has escalators in it (803).
+    line == "Kc" && id == "K138" || !crate::material::WEB_LOOK && line.starts_with("K1") && id == "P157-1"
 }
 
 /// `base` is the first step, `run` the signed length of the flight, `f` the
