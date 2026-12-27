@@ -25,7 +25,7 @@ use super::way::gap_at;
 use super::yongsan_flyover::walls_across;
 use super::wire_changes::{APART, ASIDE, LIFT, TWIN, change_near, held_still, leaving, outward, pairs_near, tied, weighted};
 use super::wide_yards::mast_between;
-use super::wire_height::wire_height;
+use super::wire_height::wire_beside;
 use super::wire_spans::{between, crossing as cut, halved, held_from, met, middle, nearest_post, piece, point as plan, post, stagger, trunk};
 use crate::course::Course;
 use crate::js;
@@ -238,6 +238,8 @@ pub struct Overhead {
 /// 두 끝 사이에 곧게 걸린 전선들. 끝의 자리는 평면 좌표다.
 struct Run {
     ends: [f64; 2],
+    /// 두 끝에서의 전차선 높이.
+    level: [f64; 2],
     wire: [[f64; 2]; 2],
     feed: [[f64; 2]; 2],
     back: [[f64; 2]; 2],
@@ -255,6 +257,7 @@ impl Run {
         let held = between(c, d);
         let axes = ends.map(axis);
         let ties = [0, 1].map(|i| attachment(c, ends[i], axes[i]));
+        let level = [0, 1].map(|i| wire_beside(c, ends[i], axes[i]));
         let wire = [0, 1].map(|i| {
             let (at, x) = (ends[i], axes[i]);
             // 강체와 만나거나 선로가 끊긴 자리에서는 가운데로 온다.
@@ -264,7 +267,7 @@ impl Run {
                 off += side * if i == 1 { APART } else { -APART };
             }
             let roll = c.frame(at).roll * c.layout_sign(at);
-            plan(c, at, x - wire_height(c, at) * js::sin(roll) + off * js::cos(roll))
+            plan(c, at, x - level[i] * js::sin(roll) + off * js::cos(roll))
         });
         let [a, z] = [0, 1].map(|i| js::or(ties[i].return_offset, ties[1 - i].return_offset));
         // 가지의 전선은 본선에 올라타는 자리에서 그 본선의 전선에 닿는다. 받침 사이의 어디라도 끝이 뜨지 않는다.
@@ -284,6 +287,7 @@ impl Run {
         let low = touched.map(|p| p.map_or(0., |p| p.y + RISE - p.top));
         Self {
             ends,
+            level,
             wire,
             feed,
             back: [plan(c, ends[0], axes[0] + a), plan(c, ends[1], axes[1] + z)],
@@ -300,7 +304,7 @@ impl Run {
         let t = if long { (d - a) / (z - a) } else { 0. };
         let side = |line: [[f64; 2]; 2]| cut(c, d, line);
         // 높이가 바뀌는 칸에서도 전선은 받침 사이를 곧게 지난다.
-        let h = mix(wire_height(c, a), wire_height(c, z), t);
+        let h = mix(self.level[0], self.level[1], t);
         let roll = c.frame(d).roll * c.layout_sign(d);
         // 집전판은 차체와 함께 기운다. 전선은 드로퍼가 그 면의 높이에 맞춰 든다.
         let x = if long { side(self.wire) } else { axis - h * js::sin(roll) };

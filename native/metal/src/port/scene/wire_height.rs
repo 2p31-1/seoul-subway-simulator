@@ -4,7 +4,12 @@
 //! 맞춰진 4.60 m를 모든 노선이 쓴다. 굴 안에서는 한 높이이고, 기울기는 지상의 받침 사이에만 둔다.
 use crate::course::Course;
 
-/// 거리 `d`에서의 높이. 전차선이 없는 노선은 0이다.
+/// 거리 `d`에서의 높이. 전차선이 없는 노선은 0이다. 선로의 두 끝 밖에서도 값을 준다.
 pub fn wire_height(c: &Course, _d: f64) -> f64 {
     c.line.train.wire
+}
+/// 옆으로 `x`에 있는 선로의 전선 높이. `x`는 `gap_at`, `siding_at`과 같은 옆 거리이고 `layout_sign`을 곱하기 전이다.
+/// 지금은 어느 선로나 이 노선과 같다.
+pub fn wire_beside(c: &Course, d: f64, _x: f64) -> f64 {
+    wire_height(c, d)
 }
