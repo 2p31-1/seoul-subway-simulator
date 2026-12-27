@@ -393,6 +393,8 @@ const GUNPO_UP: [Pair; 9] = [
 /// 두정 남쪽에서 상행이 하행 옆으로 돌아오는 자리(OSM 624255521). OSM의 상행은 1040 m까지 16 m 넘게 떨어진
 /// 고가에 있지만 앱은 역의 간격 12.6 m로 나란히 두므로, 1080 m에서 지도의 자리에 닿게 잇는다. 1140 m부터는
 /// OSM이 3.4 m로 좁아 3.8 m로 벌린다. 잰 값을 13 m에서 자르면 선로가 거기서 꺾인다.
+/// 그 앞에서는 역 모형(wide_yards.rs)의 고른 곡선만 쓴다. OSM의 상행이 80 m 넘게 돌아가 재지 못한 자리가 있어, 잰 간격을
+/// 섞으면 364 m에서 선로가 V자로 꺾인다.
 const DUJEONG_UP: [Pair; 13] = [
     [900., 12.6], [980., 12.6], [1010., 12.6], [1030., 12.4], [1045., 11.9], [1060., 10.9], [1080., 8.9], [1100., 6.7], [1120., 5.2],
     [1140., 4.3], [1160., 3.9], [1190., 3.8], [1270., 3.8],
@@ -1724,6 +1726,9 @@ fn gap_of_table(c: &Course, d: f64, own: f64) -> f64 {
         past_split(c, d).map_or(beyond, |(up, far)| mix(up, beyond, smoothstep(0., 60., far)))
     };
     let out = four(c, d).map_or_else(two, |[_, _, up]| mix(own, up, open(c, d)));
+    if st.stop.code == "P168" && (0. ..DUJEONG_UP[1][0]).contains(&((d - st.d) * c.dir)) {
+        return own;
+    }
     if let Some(table) = up_table(&st.stop.code) {
         let (t, [from, to]) = ((d - st.d) * c.dir, [table[0][0], table[table.len() - 1][0]]);
         // 0으로 끝나는 표는 단선에 닿는 분기기에서 끝나므로 다른 값과 섞지 않는다.
@@ -1840,6 +1845,20 @@ mod tests {
             assert!((read(&rows, d).unwrap()[0] - d * 0.1 - 4.).abs() < 1e-9, "{d}");
         }
         assert!(read(&rows, 151.).is_none() && read(&rows, -1.).is_none());
+    }
+    /// 두정의 상행은 넓은 승강장에서 하행 옆으로 고르게 모인다. 10 m 사이에 방향이 몇 도씩 바뀌면 열차가 덜컹한다.
+    #[test]
+    fn the_up_road_closes_in_smoothly_south_of_dujeong() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let [c, _] = db.trunk("K1S");
+        let st = c.stations.iter().find(|s| s.stop.code == "P168").unwrap().d;
+        let bend = |t: i32| {
+            let gap = |t: i32| gap_at(&c, st + f64::from(t));
+            (gap(t - 5) - 2. * gap(t) + gap(t + 5)).abs()
+        };
+        let most = (100..1300).map(|t| (bend(t), t)).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+        assert!(most.0 < 0.2, "{} m: {:.2} m", most.1, most.0);
+        assert!((gap_at(&c, st + 100.) - 40.7).abs() < 0.1 && (gap_at(&c, st + 700.) - 12.6).abs() < 0.1);
     }
     #[test]
     fn a_kink_becomes_the_curve_of_a_turnout() {
