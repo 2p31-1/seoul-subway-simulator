@@ -186,7 +186,12 @@ fn cut(face: Vec<[f64; 3]>, axis: usize, at: f64, side: f64) -> Vec<[f64; 3]> {
 mod tests {
     use super::*;
     use crate::train::fleet::{LINE_ONE_CARS, get_train_spec};
+    use crate::train::geometry::finish_bytes;
+    use crate::train::photo::COATS;
     use std::collections::BTreeMap;
+
+    /// 서 있는 사람의 눈높이. scene/world/stroll.rs의 `UPRIGHT`와 같다.
+    const EYE: f64 = 1.58;
 
     /// 노선이 쓰는 모든 차종을 한 번씩.
     fn every_kind() -> BTreeMap<String, TrainSpec> {
@@ -221,6 +226,70 @@ mod tests {
                 }
             }
         }
+    }
+    /// 눈에서 `d` 쪽으로 가다가 면에 닿는 곳. `d`의 몇 배인지로 낸다.
+    fn meets([a, b, c]: &[[f64; 3]; 3], from: [f64; 3], d: [f64; 3]) -> Option<f64> {
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let cross = |a: [f64; 3], b: [f64; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        let less = |a: &[f64; 3], b: &[f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+        let (e, g) = (less(b, a), less(c, a));
+        let p = cross(d, g);
+        let k = dot(e, p);
+        if k.abs() < 1e-12 {
+            return None;
+        }
+        let s = less(&from, a);
+        let q = cross(s, e);
+        let (u, v, t) = (dot(s, p) / k, dot(d, q) / k, dot(g, q) / k);
+        (u >= 0. && v >= 0. && u + v <= 1. && t > 1e-6).then_some(t)
+    }
+    /// 4호선에서 천장이 굽은 앞벽보다 뒤에서 시작해, 일어서면 그 사이로 차체의 도장 안쪽이 보였다.
+    #[test]
+    fn the_outer_shell_never_shows_above_the_ceiling() {
+        let coats = COATS.map(finish_bytes);
+        let mut faults = vec![];
+        for (name, f) in every_kind() {
+            let g = car_space(&f, true);
+            let parts = build_coach(&f, Role::Lead, true, false).parts();
+            let Some(room) = CabRoom::within(&f, parts.each_ref()) else { panic!("{name}: 설 자리가 없음") };
+            let height = f.floor + EYE;
+            // 눈보다 높고 운전실 쪽에 있는 면만 남긴다. 뒤의 두 값은 도장인지, 유리인지다.
+            let mut faces: Vec<([[f64; 3]; 3], bool, bool)> = vec![];
+            for (kind, part) in parts.iter().enumerate() {
+                for t in part.indices.chunks_exact(3) {
+                    let corners = [0, 1, 2].map(|k| &part.vertices[t[k] as usize]);
+                    let at = corners.map(|v| v.position.map(f64::from));
+                    if at.iter().any(|p| p[1] > height) && at.iter().any(|p| p[2] < room.z[1]) {
+                        faces.push((at, coats.contains(&corners[0].finish), kind == 1));
+                    }
+                }
+            }
+            // 처음 서는 자리와, 걸어갈 수 있는 곳의 왼쪽, 오른쪽, 뒤쪽 끝.
+            let open: Vec<[f64; 2]> = (0..room.reach.len()).filter(|i| room.reach[*i]).map(|i| room.centre(i)).collect();
+            let far = |k: usize, sign: f64| *open.iter().max_by(|a, b| (a[k] * sign).total_cmp(&(b[k] * sign))).unwrap();
+            let mut seen: Vec<([f64; 2], [f64; 3], &str)> = vec![];
+            for [x, z] in [room.stand, far(0, -1.), far(0, 1.), far(1, 1.)] {
+                let eye = [x, height, z];
+                for i in 0..=44 {
+                    for k in 0..=30 {
+                        let to = [room.x[0] + (room.x[1] - room.x[0]) * f64::from(i) / 44., g.ceiling - 0.015, g.front - 0.4 + 0.025 * f64::from(k)];
+                        let d = [0, 1, 2].map(|n| to[n] - eye[n]);
+                        let near = faces.iter().filter_map(|(at, coat, glass)| Some((meets(at, eye, d)?, *coat, *glass))).min_by(|a, b| a.0.total_cmp(&b.0));
+                        let Some((t, coat, glass)) = near else {
+                            seen.push(([x, z], to, "바깥"));
+                            continue;
+                        };
+                        if coat && !glass && eye[1] + d[1] * t > g.ceiling + 0.002 {
+                            seen.push(([x, z], [0, 1, 2].map(|n| eye[n] + d[n] * t), "도장"));
+                        }
+                    }
+                }
+            }
+            if let Some((eye, at, what)) = seen.first() {
+                faults.push(format!("{name}: {}곳, 눈 {eye:.2?}에서 {at:.2?}에 {what}", seen.len()));
+            }
+        }
+        assert!(faults.is_empty(), "\n{}", faults.join("\n"));
     }
     #[test]
     fn a_face_blocks_the_cells_it_crosses_and_no_others() {

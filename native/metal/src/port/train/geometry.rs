@@ -212,6 +212,11 @@ impl Skin {
     }
 }
 
+/// 정점에 적히는 마감의 값. 그려진 면이 무엇으로 되어 있는지 가릴 때 쓴다.
+pub(crate) fn finish_bytes(f: Finish) -> [u8; 4] {
+    Skin::new(0., f, [0., 0.], false).finish
+}
+
 const BLANK_UV: UV = [0., 0.];
 const CORNERS: [UV; 4] = [[0., 1.], [1., 1.], [1., 0.], [0., 0.]];
 /// Blender mesh of one sitting position: vertices of seven numbers, triangles.
@@ -566,7 +571,7 @@ impl CoachMesh {
     pub fn line_inside(&self, from: usize, low: f64, gap: f64, half: f64, color: f64, [deck, tread]: UV) {
         let gap = gap as f32;
         let ground = Skin::new(tread, LINING, [0., 0.], false).vertex([0.; 3], [0., 1., 0.], BLANK_UV, 1.);
-        let finishes = crate::train::photo::COATS.map(|f| Skin::new(0., f, [0., 0.], false).finish);
+        let finishes = crate::train::photo::COATS.map(finish_bytes);
         let skin = Skin::new(color, LINING, [0., 0.], false).vertex([0.; 3], [0.; 3], BLANK_UV, 1.);
         let narrow = 1. - gap / half as f32;
         let pack = &mut *self.data[0].borrow_mut();
