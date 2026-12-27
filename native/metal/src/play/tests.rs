@@ -492,6 +492,36 @@ fn a_line_six_train_is_called_after_its_loop() {
     assert_eq!((ride.journey.bound(), &*ride.game.sim.current_platform().stop.name), (format!("{end}행"), "응암"));
 }
 
+/// Whoever drives that train sees the result of the trip at Eungam.
+#[test]
+fn a_driver_sees_the_result_after_the_loop_at_eungam() {
+    let mut p = Player::new(1440., 900.);
+    p.session.select("K6", 7, -1.);
+    p.frame();
+    p.click("직접 운전");
+    p.run(1.);
+    let sim = &mut p.session.ride.as_mut().unwrap().game.sim;
+    assert_eq!((&*sim.course.line.code, sim.mode, sim.course.dir), ("K6", Mode::Drive, -1.));
+    // The automatic operation brings it round, and the doors open by themselves.
+    sim.auto_doors = true;
+    while sim.phase != Phase::End && sim.elapsed < 6000. {
+        if sim.phase == Phase::Open && sim.stage > 20. {
+            sim.use_door();
+        }
+        if sim.can_dispatch() {
+            sim.operate_ato();
+        }
+        sim.step(1.);
+    }
+    assert_eq!((sim.phase, &*sim.current_platform().stop.name), (Phase::End, "응암"));
+    let kept = |p: &Player| (p.sim().results.len(), p.sim().score(), p.sim().distance_travelled, p.sim().course.dir);
+    let result = kept(&p);
+    assert!(result.0 >= 7 && result.2 > 4000., "{result:?}");
+    p.run(10.);
+    assert!(p.session.game().unwrap().stage == Stage::Finish);
+    assert_eq!(kept(&p), result);
+}
+
 #[test]
 fn branches_go_on_with_the_same_trip() {
     let mut p = Player::new(1440., 1300.);
