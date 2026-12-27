@@ -3175,7 +3175,9 @@ pub(super) fn well_centre(c: &Course, st: &Platform, left: f64, right: f64) -> f
     if !u_line_hall(&c.line.code, &st.stop.code) {
         // An escalator beside the steps widens the opening towards the wall.
         let well = stairwell(c, st);
-        return mid + js::sign(mid - gap_at(c, st.d) / 2.) * (well.outer - well.inner) / 2.;
+        let right = mid > gap_at(c, st.d) / 2.;
+        let aside = super::stations::arex_belts::outward(c, st, right);
+        return mid + js::sign(mid - gap_at(c, st.d) / 2.) * ((well.outer - well.inner) / 2. + aside);
     }
     if mid > gap_at(c, st.d) / 2. { right - 1.62 } else { left + 1.62 }
 }
@@ -3265,6 +3267,9 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
             b.box_(Mat::GRANITE, d + way * 7.08, x, hall.y - 0.066, 2.2, 0.132, 0.24, 0xb7b7b2);
         }
         return glass_well(b, d, x, f, labels, roof, if x > gap_at(&b.course, st.d) / 2. { 1. } else { -1. }, way);
+    }
+    if let Some(belts) = super::stations::arex_belts::belts(&b.course, st) {
+        return super::stations::arex_belts::descend(b, x, f, d, roof, labels, belts);
     }
     if below_concourse(st) {
         let maglev = maglev_stop(&b.course, st);
