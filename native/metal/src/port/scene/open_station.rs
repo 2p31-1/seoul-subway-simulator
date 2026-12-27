@@ -1594,6 +1594,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     refuge_wall(b, st);
     let mut waiting = vec![];
     let mut rows = vec![];
+    // The way into the garden of Sindap is drawn after the seats, clear of what stands there.
+    let mut garden = None;
     for &Apron { left, right, fence } in aprons {
         let w = right - left;
         let center = (left + right) / 2.;
@@ -1684,7 +1686,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             }
         } else if sindap && dir == 1. {
             let x = if fence < 0. { left } else { right };
-            sindap_garden(b, st, x, fence, f, ground.as_ref());
+            garden = Some((x, fence, f, ground));
             if let Some(house) = &ground {
                 ground_house(b, st, x, fence, f, labels.exterior);
                 // Rails between the house and the planted beds.
@@ -3093,6 +3095,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     // The masts of the overhead line are not at the same places for both directions.
     let ground = fittings::seats::Ground { floor: f, ends: [a, z], access, stairs: &entrances, rows: &rows };
     fittings::seats::settle(b, &st.stop.code, &ground, &waiting, bench);
+    if let Some((x, fence, floor, gate)) = garden {
+        sindap_garden(b, st, x, fence, floor, gate.as_ref());
+    }
     if own.as_ref().is_some_and(|own| own.hung) {
         canopy_wires(b, st);
     } else {
@@ -3115,6 +3120,10 @@ fn sindap_garden(b: &Batch, st: &Platform, x: f64, s: f64, f: f64, house: Option
             } else {
                 v = house.d - house.half - 0.1;
             }
+        }
+        // The steps take the bed on the side of Sinseol-dong where there is room for them.
+        if super::stations::sindap_garden::replace(b, st, super::stations::sindap_garden::Bed { bounds: [u, v], x, s, f, k }, house, &rng) {
+            continue;
         }
         b.sweep(Mat::STONE, u, v, &[P(x, f - 0.31), P(x, f + 0.13),
             P(x + s * 1.3, f + 0.13), P(x + s * 1.3, -0.9)], 0x88755f, 1., 3.2);

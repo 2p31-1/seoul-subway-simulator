@@ -2494,7 +2494,10 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                         b.box_(Mat::LAMP, d, e - o * 0.72, h - 0.066, 0.34, 0.03, 1.26, COOL);
                     });
                 } else if form.tube == DoorTubes::Row {
-                    slats(e - o * if form.eave { 1.1 } else { 0.62 }, h - 0.12);
+                    // National Police Hospital has two recessed lamps over each door in place of the row.
+                    if form.eave || !super::police_lights::row(b, r, e, o, h, &in_well) {
+                        slats(e - o * if form.eave { 1.1 } else { 0.62 }, h - 0.12);
+                    }
                 }
             }
             if let Some(spine) = form.spine.filter(|_| centre) {
