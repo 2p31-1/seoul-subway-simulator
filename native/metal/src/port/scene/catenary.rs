@@ -1601,8 +1601,40 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
         anchored(b, d, &live, [left, right], None);
         return;
     }
+    if let Some(masts) = dowon_masts(&c, d, &live, [left, right]).filter(|_| open && !deck) {
+        for [x, post] in masts {
+            bracket(b, d, x, post, SupportType::Tube, false);
+        }
+        anchored(b, d, &live, [left, right], None);
+        return;
+    }
     portal(b, d, &live, left, right, kind, open, deck);
     anchored(b, d, &live, [left, right], Some(beam_level(&c, d, kind)));
+}
+
+/// 도원의 바로 밖에서는 네 선로를 한 문형이 넘지 않고, 선로마다 바깥에 외기둥이 선다(25512). 어디까지 그런지는 사진에 없어,
+/// 벌어진 선로 사이에 기둥 둘이 들어가는 곳까지로 짐작했다. 돌려주는 것은 선로와 그 기둥의 자리다.
+fn dowon_masts(c: &Course, d: f64, live: &[f64], [left, right]: [f64; 2]) -> Option<Vec<[f64; 2]>> {
+    if WEB_LOOK || !c.line.code.starts_with("K1") || &*c.nearest(d).stop.code != "159" || live.len() < 3 {
+        return None;
+    }
+    let wide = |i: usize| i + 1 < live.len() && live[i + 1] - live[i] > 6.4;
+    if !(0..live.len()).any(wide) {
+        return None;
+    }
+    let mut masts = vec![];
+    for (i, &x) in live.iter().enumerate() {
+        // 틈의 옆이나 맨 바깥에 자리가 있다. 셋이 붙어 있으면 가운데 선로의 자리가 없어 문형을 둔다.
+        let before = if i == 0 { Some(left) } else { wide(i - 1).then_some(x - 2.41) };
+        let after = if i + 1 == live.len() { Some(right) } else { wide(i).then_some(x + 2.41) };
+        let post = if i * 2 < live.len() { before.or(after) } else { after.or(before) }?;
+        let outer = post == left || post == right;
+        if !outer && (road_beside(c, d, post).is_some() || mains_beside(c, d, post).is_some()) {
+            return None;
+        }
+        masts.push([x, post]);
+    }
+    Some(masts)
 }
 
 /// Airport Railroad: one round beam in flanged lengths between round posts
