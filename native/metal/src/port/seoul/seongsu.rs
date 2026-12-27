@@ -256,6 +256,8 @@ pub fn east_yard(c: &Course) -> Option<Junction> {
     let (a, b) = (origin(east), origin(westbound));
     let own = own_road(branch, c.dir);
     let offsets = [ISLAND_PITCH, 0., -BASE, -BASE - ISLAND_PITCH];
+    // 한 지도에서는 두 본선이 지도의 자리에 있으므로, 구내의 끝에서 이어지는 선로도 `gap_at`의 간격으로 놓는다.
+    let exact = c.line.shared && east.line.shared && westbound.line.shared;
     let mut rows: Vec<Row> = js::range_to(0., count)
         .map(|i| {
             let d = start + sign * i * 5.;
@@ -272,7 +274,9 @@ pub fn east_yard(c: &Course) -> Option<Junction> {
                 smoothstep(first, if branch { 90. } else { 158. }, u)
             };
             std::array::from_fn(|k| {
-                let local = c.place(d, sign * (offsets[k] - offsets[own]), 0.);
+                let beside = exact && !branch && k != own && (k == 1 || k == 2);
+                let across = if beside { gap_at(c, d) * c.layout_sign(d) } else { sign * (offsets[k] - offsets[own]) };
+                let local = c.place(d, across, 0.);
                 let main = if k < 2 { south } else { north };
                 let r = if k == 0 || k == 3 { pitch } else { 0. };
                 let (x, z) = (main.x - main.dz * r, main.z + main.dx * r);
@@ -316,7 +320,8 @@ pub fn east_yard(c: &Course) -> Option<Junction> {
             // Match the ordinary K2 scene outside the yard: equal chainages
             // on independently digitised lines drift apart on the next curve.
             let p = east.frame(a + u);
-            let q = east.place(a + u, -BASE, 0.);
+            let gap = if exact { gap_at(east, a + u) * east.layout_sign(a + u) } else { -BASE };
+            let q = east.place(a + u, gap, 0.);
             let main = [p.x, p.y, p.z, p.roll];
             let opposite = [q.x, q.y, q.z, p.roll];
             rows.push([main, main, opposite, opposite]);
