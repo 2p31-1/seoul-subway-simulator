@@ -15,8 +15,8 @@
 | 항목 | 내용 | 삭제 방법 |
 |---|---|---|
 | 게임 설정 | 음량, 화면, 그래픽, 날씨 등 | 앱 삭제 |
-| 저장된 운행 | 최근 운행 1건의 저장 시각, 노선, 열차, 게임 내 위치, 운전 상태 | 앱에서 "저장한 운행 지우기" 또는 앱 삭제 |
-| 이름·표식 프리셋 | 사용자가 입력한 이름과 선택한 이미지 | 앱에서 "프리셋 지우기" 또는 앱 삭제 |
+| 저장된 운행 | 최근 운행 1건의 저장 시각, 노선, 열차, 게임 내 위치, 운전 상태, 도착 기록 | 앱에서 "계속하기" 옆의 X 버튼 또는 앱 삭제 |
+| 이름과 마크 프리셋 | 사용자가 입력한 이름과 선택한 이미지 | 앱에서 "프리셋 지우기"(선택한 프리셋 삭제) 또는 앱 삭제 |
 
 - Mac에서는 앱을 삭제한 뒤에도 설정 폴더가 남을 수 있습니다.
 - 기기를 백업하면 위 정보가 백업에 포함될 수 있습니다.
@@ -33,13 +33,15 @@
 "문제 신고" 또는 "개선 요청"을 누르면 브라우저에서 GitHub 이슈 작성 페이지가 열리고, 아래 정보가 자동으로 입력됩니다. 이 정보는 페이지가 열릴 때 GitHub에 전송됩니다.
 
 - 공통: 앱 버전, 노선, 방향, 역, 시점, 게임 내 시각
-- 문제 신고: 기기 모델, 운영체제 버전, 소리 설정, 오디오 출력 종류와 기기 음량(iPhone, iPad)
+- 문제 신고: 기기 모델, 운영체제 버전, 소리 설정과 재생 상태(설치된 음성 수, 안내방송·무전 재생 횟수 포함), 오디오 출력 종류와 기기 음량 및 중단 횟수(iPhone, iPad)
 
 등록한 이슈는 GitHub 계정 이름, 첨부 사진과 함께 누구나 볼 수 있습니다. 사진에 촬영 위치가 포함되어 있을 수 있으니 등록 전에 확인하시기 바랍니다. GitHub에서의 정보 처리에는 GitHub의 개인정보처리방침이 적용됩니다.
 
 ## 5. 오류 기록
 
-오류가 발생하면 앱 버전, 기기 모델, 운영체제 버전, 발열 상태, 이용 중이던 역, 오류 내용이 기기의 시스템 로그에 기록됩니다. 앱은 이 기록을 자동으로 전송하지 않습니다.
+iPhone과 iPad에서 오류가 발생하면 앱 빌드 번호, 기기 모델, 운영체제 버전, 발열 상태, 메모리 사용량, 그래픽 장치 정보, 선택한 노선·역·방향·열차, 게임 설정, 오류 내용이 기기의 시스템 로그에 기록됩니다. 앱은 이 기록을 자동으로 전송하지 않습니다.
+
+오류 화면에서 "오류 내용 복사" 또는 "문제 신고"를 누르면 같은 내용이 클립보드에 복사됩니다. 복사된 내용은 사용자가 직접 붙여 넣어 등록하는 경우에만 전달됩니다.
 
 Apple의 진단 정보 공유를 켰거나 TestFlight로 의견을 보낸 경우에는 관련 정보가 Apple을 통해 개발자에게 전달될 수 있습니다.
 
@@ -81,7 +83,7 @@ The following is stored only on your device and is not sent to the developer.
 | Item | Contents | How to delete |
 |---|---|---|
 | Game settings | Volume, display, graphics, weather, etc. | Delete the app |
-| Saved ride | Save time, line, train, in-game position and driving state of the most recent ride | Delete it in the app, or delete the app |
+| Saved ride | Save time, line, train, in-game position, driving state and arrival records of the most recent ride | Use the X button next to "계속하기" (Continue), or delete the app |
 | Name and logo presets | Names you enter and images you choose | Delete them in the app, or delete the app |
 
 - On a Mac, the settings folder may remain after the app is deleted.
@@ -99,13 +101,15 @@ The following is stored only on your device and is not sent to the developer.
 Selecting "문제 신고" (Report a problem) or "개선 요청" (Suggest an improvement) opens a GitHub issue form in your browser with the following filled in. This information is sent to GitHub when the page opens.
 
 - Both: app version, line, direction, station, camera view, in-game time
-- Problem reports: device model, OS version, sound settings, and audio output type and device volume (iPhone and iPad)
+- Problem reports: device model, OS version, sound settings and playback status (including the number of installed voices and of announcements and radio messages played), and audio output type, device volume and interruption count (iPhone and iPad)
 
 Issues you submit are public, including your GitHub username and any attached photos. Photos may contain location data, so please check them before submitting. GitHub's privacy policy applies to information processed by GitHub.
 
 ## 5. Error logs
 
-When an error occurs, the app version, device model, OS version, thermal state, current station and error details are written to the system log on your device. The app does not send this log automatically.
+When an error occurs on iPhone or iPad, the app build number, device model, OS version, thermal state, memory usage, graphics device information, selected line, station, direction and train, game settings and error details are written to the system log on your device. The app does not send this log automatically.
+
+Selecting "오류 내용 복사" (Copy error details) or "문제 신고" (Report a problem) on the error screen copies the same information to the clipboard. It is shared only if you paste and submit it yourself.
 
 If you share diagnostics with developers through Apple or send feedback through TestFlight, related information may be passed to the developer by Apple.
 
