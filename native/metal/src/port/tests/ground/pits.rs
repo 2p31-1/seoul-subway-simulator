@@ -41,9 +41,11 @@ fn holes_stay_below_the_tracks_and_platforms() {
     let mut shown = BTreeMap::new();
     let mut count = 0;
     let mut all = std::collections::BTreeSet::new();
-    let keys = lines(&["K1", "K1S", "K1D", "K1G", "K2", "K3", "K4", "Kc", "KcS", "Kd", "Kf", "Kh", "Ki", "Ka"]);
+    let keys = lines(&["K1", "K1S", "K1D", "K1G", "K2", "K3", "K4", "Kc", "KcS", "Kd", "Kf", "KfG", "Kh", "Ki", "Ka"]);
     for (key, dir) in keys.iter().flat_map(|key| [(key, 1.), (key, -1.)]) {
+        // 앱은 어느 방향에서나 그 노선의 한 장면에서 땅을 판다.
         let (c, land) = land(key, dir);
+        let c = c.map();
         let mut tiles = HashMap::new();
         let mut stands = HashMap::new();
         for pit in pits(&c, |x, z| land.ground(x, z)) {

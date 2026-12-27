@@ -4,6 +4,7 @@
 use super::daebang_platforms::daebang_aprons;
 use super::gyeongin_station::gyeongin_aprons;
 use super::gyeongwon_station::gyeongwon_access;
+use super::lane_station::on_map;
 use super::open_station::{stair_wells, well_centre};
 use super::platform_access::{STAIR_HALF, UNDERPASS_DROP, stairs_way};
 use super::split_side::split_aprons;
@@ -15,6 +16,7 @@ use super::wide_yards::four_aprons;
 use crate::course::{Course, Platform};
 use crate::geom::{ExtraData, Geometry, Vertex};
 use crate::js;
+use std::sync::Arc;
 
 /// Clear height of a hall, with its ceiling.
 const ROOM: f64 = 3.05;
@@ -117,10 +119,14 @@ pub fn platforms(c: &Course, st: &Platform) -> Vec<[f64; 2]> {
 
 /// The holes of all stations where the land is higher than the foot of the
 /// stairs down.
-pub fn pits(c: &Course, ground: impl Fn(f64, f64) -> f64) -> Vec<Pit> {
-    let f = c.line.train.floor - 0.026;
+pub fn pits(c: &Arc<Course>, ground: impl Fn(f64, f64) -> f64) -> Vec<Pit> {
     let mut out = vec![];
     for st in c.stations.iter().filter(|st| st.outside && !st.absent) {
+        // The trains for Seodongtan leave from the third road of Kwangwoon Univ., but the
+        // stairs are those of the model, which stands on Line 1.
+        let stand = if &*st.stop.code == "119" { on_map(c, st) } else { None };
+        let (c, st) = stand.as_ref().map_or((&**c, st), |stand| (&*stand.home.course, &stand.st));
+        let f = c.line.train.floor - 0.026;
         let wells = stair_wells(c, st);
         if wells.is_empty() {
             continue;

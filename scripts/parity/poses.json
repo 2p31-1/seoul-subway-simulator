@@ -9785,6 +9785,9 @@
 {"id": "limited-gunpo-b", "route": "K1S", "dir": 1, "train": "K1945", "time": "12:00", "trains": true, "station": "군포", "elapsed": -88, "offset": -300, "view": "cab", "note": "군포: 서울 급행의 운전대에서 본, 마주 오는 무궁화호 1162", "tags": ["limited", "k1"], "speed": 60},
 {"id": "limited-gunpo-c", "route": "K1S", "dir": 1, "train": "K1945", "time": "12:00", "trains": true, "station": "군포", "elapsed": -80, "offset": -300, "view": "cab", "note": "군포: 서울 급행의 운전대에서 본, 마주 오는 무궁화호 1162", "tags": ["limited", "k1"], "speed": 60},
 {"id": "limited-suwon", "route": "K1S", "dir": 1, "train": "K1945", "time": "12:00", "trains": true, "station": "수원", "elapsed": 10, "offset": -200, "view": "cab", "note": "수원: 서울 급행의 운전대에서 본 구내", "tags": ["limited", "k1"]},
-{"id": "limited-suwon-south", "route": "K1S", "dir": 1, "train": "K1945", "time": "12:00", "trains": true, "station": "수원", "elapsed": 10, "offset": 420, "view": "cab", "note": "수원 남쪽: 서울 급행에서 본 옆의 본선", "tags": ["limited", "k1"]}
+{"id": "limited-suwon-south", "route": "K1S", "dir": 1, "train": "K1945", "time": "12:00", "trains": true, "station": "수원", "elapsed": 10, "offset": 420, "view": "cab", "note": "수원 남쪽: 서울 급행에서 본 옆의 본선", "tags": ["limited", "k1"]},
+{"id": "rc4-gwangun-hole", "route": "K1D", "dir": 1, "station": "광운대", "offset": 0, "view": "free", "headlight": false, "spot": [-20, 16.6, 6], "yaw": 0, "pitch": -20, "fov": 60, "time": "12:00", "tags": ["rails"], "note": "서동탄행에서 오른쪽 16.6 m. 승강장이 없는 자리의 땅에 네모난 구멍이 없어야 한다"},
+{"id": "rc4-gwangun-top", "route": "K1D", "dir": 1, "station": "광운대", "offset": 0, "view": "free", "headlight": false, "spot": [-40, 6, 30], "yaw": 0, "pitch": -38, "fov": 60, "time": "12:00", "tags": ["rails"], "note": "서동탄행에서 광운대의 승강장과 둘레의 땅을 위에서"},
+{"id": "rc4-gwangun-stairs", "route": "K1D", "dir": 1, "station": "광운대", "offset": 0, "view": "free", "headlight": false, "spot": [-12, -5, 3.2], "yaw": 0, "pitch": -20, "fov": 65, "time": "12:00", "tags": ["rails"], "note": "서동탄행에서 섬 승강장의 내려가는 계단. 계단 안에 흙이 없어야 한다"}
 ]
 }
