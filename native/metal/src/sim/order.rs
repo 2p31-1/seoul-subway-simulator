@@ -9,6 +9,8 @@ pub enum Order {
     Insets([f32; 4]),
     /// Whether the device plays, or a call has taken it.
     Audible(bool),
+    /// The system wants memory back.
+    LowMemory,
     /// Height of the system keyboard.
     Keyboard(f32),
     /// Whether updates list the elements of the interface.

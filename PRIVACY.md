@@ -16,6 +16,7 @@
 |---|---|---|
 | 게임 설정 | 음량, 화면, 그래픽, 날씨 등 | 앱 삭제 |
 | 저장된 운행 | 최근 운행 1건의 저장 시각, 노선, 열차, 게임 내 위치, 운전 상태, 도착 기록 | 앱에서 "계속하기" 옆의 X 버튼 또는 앱 삭제 |
+| 메모리 부족 기록(iPhone, iPad) | 메모리가 부족했던 마지막 1건의 발생 시각, 앱 버전, 노선, 역, 메모리 사용량과 남은 양. "문제 신고"를 누를 때만 GitHub에 전송됩니다. | 앱 삭제 |
 | 이름과 마크 프리셋 | 사용자가 입력한 이름과 선택한 이미지 | 앱에서 "프리셋 지우기"(선택한 프리셋 삭제) 또는 앱 삭제 |
 
 - Mac에서는 앱을 삭제한 뒤에도 설정 폴더가 남을 수 있습니다.
@@ -33,7 +34,7 @@
 "문제 신고" 또는 "개선 요청"을 누르면 브라우저에서 GitHub 이슈 작성 페이지가 열리고, 아래 정보가 자동으로 입력됩니다. 이 정보는 페이지가 열릴 때 GitHub에 전송됩니다.
 
 - 공통: 앱 버전, 노선, 방향, 역, 시점, 게임 내 시각
-- 문제 신고: 기기 모델, 운영체제 버전, 소리 설정과 재생 상태(설치된 음성 수, 안내방송·무전 재생 횟수 포함), 오디오 출력 종류, 기기 음량, 오디오 세션 상태, 소리 중단 기록(횟수와 마지막 중단 사유)(iPhone, iPad)
+- 문제 신고: 기기 모델, 운영체제 버전, 메모리 부족 기록(발생 시각, 앱 버전, 노선, 역, 메모리 사용량과 남은 양)(iPhone, iPad), 소리 설정과 재생 상태(설치된 음성 수, 안내방송·무전 재생 횟수 포함), 오디오 출력 종류, 기기 음량, 오디오 세션 상태, 소리 중단 기록(횟수와 마지막 중단 사유)(iPhone, iPad)
 
 등록한 이슈는 GitHub 계정 이름, 첨부 사진과 함께 누구나 볼 수 있습니다. 사진에 촬영 위치가 포함되어 있을 수 있으니 등록 전에 확인하시기 바랍니다. GitHub에서의 정보 처리에는 GitHub의 개인정보처리방침이 적용됩니다.
 
@@ -84,6 +85,7 @@ The following is stored only on your device and is not sent to the developer.
 |---|---|---|
 | Game settings | Volume, display, graphics, weather, etc. | Delete the app |
 | Saved ride | Save time, line, train, in-game position, driving state and arrival records of the most recent ride | Use the X button next to "계속하기" (Continue), or delete the app |
+| Low-memory record (iPhone and iPad) | Time, app version, line, station, memory used and left for the last time memory ran low. It is sent to GitHub only when you select "문제 신고" (Report a problem). | Delete the app |
 | Name and logo presets | Names you enter and images you choose | Delete them in the app, or delete the app |
 
 - On a Mac, the settings folder may remain after the app is deleted.
@@ -101,7 +103,7 @@ The following is stored only on your device and is not sent to the developer.
 Selecting "문제 신고" (Report a problem) or "개선 요청" (Suggest an improvement) opens a GitHub issue form in your browser with the following filled in. This information is sent to GitHub when the page opens.
 
 - Both: app version, line, direction, station, camera view, in-game time
-- Problem reports: device model, OS version, sound settings and playback status (including the number of installed voices and of announcements and radio messages played), and audio output type, device volume, audio session status and interruption record (count and reason for the last interruption) (iPhone and iPad)
+- Problem reports: device model, OS version, low-memory record (time, app version, line, station, memory used and left) (iPhone and iPad), sound settings and playback status (including the number of installed voices and of announcements and radio messages played), and audio output type, device volume, audio session status and interruption record (count and reason for the last interruption) (iPhone and iPad)
 
 Issues you submit are public, including your GitHub username and any attached photos. Photos may contain location data, so please check them before submitting. GitHub's privacy policy applies to information processed by GitHub.
 

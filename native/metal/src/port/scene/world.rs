@@ -367,6 +367,11 @@ impl RailWorld {
         out.switch_to(sim, mode, sink);
         Ok(out)
     }
+    /// Memory has run short: let go of what is out of sight, and keep less of it from now on.
+    pub fn spare(&mut self) {
+        self.stream.shorten();
+        self.others.spare();
+    }
     pub fn switch_to(&mut self, sim: &Simulation, mode: Mode, sink: &mut dyn SceneSink) {
         if mode.flight().is_some() || self.view.flying() {
             self.stream.refresh();

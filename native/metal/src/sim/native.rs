@@ -160,6 +160,8 @@ pub struct Native {
     /// Milliseconds by which `settle` has put the clock of mirrors and
     /// monitors ahead.
     ahead: f64,
+    /// Where memory ran out in an earlier run, for the report of a problem.
+    pub low_memory: String,
     /// What went wrong, for a replay to report.
     pub errors: Vec<String>,
 }
@@ -271,6 +273,7 @@ impl Native {
             took: [Duration::ZERO; 3],
             spent: [Duration::ZERO; 2],
             drawn: 0,
+            low_memory: String::new(),
             errors: vec![],
             ahead: 0.,
         })
@@ -401,6 +404,19 @@ impl Native {
             _ => (),
         }
         used
+    }
+    /// Little memory is left: let go of what no picture needs now.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    pub fn spare(&mut self) {
+        // While a scene is opened there is no renderer here, and nothing
+        // which has been passed.
+        if let Some(world) = &mut self.world {
+            world.spare();
+        }
+        if let Some(renderer) = &mut self.renderer {
+            renderer.spare();
+        }
+        crate::pages::relieve();
     }
     /// Whether the mouse was last seen over the interface.
     pub fn over(&self) -> bool {
@@ -727,6 +743,7 @@ impl Native {
                 Order::Browse(url) => self.requests.push(Request::Browse(url.into())),
                 Order::Report(kind, mut facts) => {
                     (facts.app, facts.device, facts.system) = (about::app(), about::device(), about::system());
+                    facts.memory.clone_from(&self.low_memory);
                     if let Some(sound) = &self.sound {
                         facts.sound = format!("{} · {}", facts.sound, sound.describe().replace('\n', " · "));
                     }

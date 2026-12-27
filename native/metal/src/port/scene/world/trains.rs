@@ -380,6 +380,11 @@ impl OtherTrains {
             }
         }
     }
+    /// Drop the closer levels of the trains that are not about.
+    pub fn spare(&mut self) {
+        let about: Vec<IntercityKind> = self.guests().iter().map(|t| t.kind).collect();
+        self.stock.iter_mut().filter(|(kind, _)| !about.contains(kind)).for_each(|(_, stand)| stand.detail = None);
+    }
     /// The closer levels are here before a train is near enough for them.
     fn close_up(&mut self, sink: &mut dyn SceneSink, eye: Vector3) {
         let trains = self.intercity.as_ref().map_or(&[][..], |list| list.trains());

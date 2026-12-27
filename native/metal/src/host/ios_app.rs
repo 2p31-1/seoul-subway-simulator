@@ -460,6 +460,13 @@ pub unsafe extern "C" fn seoul_metal_app_set_audible(app: *const App, audible: b
 /// # Safety
 /// See above.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn seoul_metal_app_low_memory(app: *const App) {
+    unsafe { with(app, (), |a| a.send(Order::LowMemory)) }
+}
+
+/// # Safety
+/// See above.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn seoul_metal_app_set_keyboard(app: *const App, height_pt: f32) {
     unsafe { with(app, (), |a| a.send(Order::Keyboard(height_pt.max(0.)))) }
 }

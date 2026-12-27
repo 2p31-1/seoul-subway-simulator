@@ -28,6 +28,7 @@ struct Native {
     note: String,
     time: String,
     place: String,
+    memory: String,
     improve: Improve,
 }
 #[derive(Deserialize)]
@@ -107,6 +108,8 @@ pub struct Facts {
     /// The clock of the trip, "08:14".
     pub time: String,
     pub sound: String,
+    /// Where memory ran out in an earlier run.
+    pub memory: String,
 }
 /// GitHub sends those who are not signed in to an address with this one inside
 /// it, encoded once more. Above about 7,300 characters it forgets the way back
@@ -131,6 +134,7 @@ impl Facts {
         let [app, device, system, line, bound, station, view, time] =
             [&self.app, &self.device, &self.system, &self.line, &self.bound, &self.station, &self.view, &self.time].map(|s| cut(s, other));
         let sound = cut(&self.sound, sound);
+        let memory = cut(&self.memory, 2 * other);
         let join = |parts: &[&str], by: &str| parts.iter().copied().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(by);
         let title = join(&[&format!("{}:", kind.title()), &line, &bound], " ");
         let place = join(&[&line, &bound, &station, &view, &time], " · ");
@@ -139,9 +143,9 @@ impl Facts {
         let here = [(name("line"), &*line), (name("bound"), &*bound), (name("station"), &*station), (name("view"), &*view), (&*own.time, &*time)];
         let (fields, body) = match kind {
             Kind::Problem => {
-                let about = [&[(name("app"), &*app), (name("device"), &*device), (name("system"), &*system)], &here[..], &[(name("sound"), &*sound)]].concat();
+                let about = [&[(name("app"), &*app), (name("device"), &*device), (name("system"), &*system)], &here[..], &[(&*own.memory, &*memory), (name("sound"), &*sound)]].concat();
                 let body = format!("### {}\n\n\n\n### {}\n\n\n\n### {}\n{}", w.what, w.how, w.about, rows(&about));
-                (vec![("place", place), ("app", app.clone()), ("device", join(&[&device, &system], " · ")), ("sound", sound.clone())], body)
+                (vec![("place", place), ("app", app.clone()), ("device", join(&[&device, &system, &if memory.is_empty() { String::new() } else { format!("{} {memory}", own.memory) }], " · ")), ("sound", sound.clone())], body)
             }
             Kind::Improvement => {
                 let about = [&[(name("app"), &*app)], &here[..]].concat();
@@ -206,6 +210,7 @@ mod tests {
             view: words().view(View::Free).into(),
             time: "08:14".into(),
             sound: "100% '가' (나)\n+?=/😀".into(),
+            memory: "12-27 20:05 · 3300 MB".into(),
         }
     }
     /// The fields of a form in .github/ISSUE_TEMPLATE.
@@ -221,8 +226,8 @@ mod tests {
         let rows = "- 노선: 3호선 & #1\n- 방향: 오금행\n- 역: 옥수 → 압구정\n- 시점: 걷기\n- 게임 내 시각: 08:14\n";
         let all = read(&facts().address(Kind::Problem));
         assert_eq!((&*all["template"], &*all["title"]), ("bug.yml", "문제 신고: 3호선 & #1 오금행"));
-        assert_eq!([&*all["place"], &all["app"], &all["device"], &all["sound"]], [place, "0.1.0 (48)", "iPhone17,1 · iOS 26.1", &facts().sound]);
-        let end = format!("### 앱과 기기\n- 앱: 0.1.0 (48)\n- 기기: iPhone17,1\n- 운영 체제: iOS 26.1\n{rows}- 소리: {}\n", facts().sound);
+        assert_eq!([&*all["place"], &all["app"], &all["device"], &all["sound"]], [place, "0.1.0 (48)", "iPhone17,1 · iOS 26.1 · 메모리 부족 기록 12-27 20:05 · 3300 MB", &facts().sound]);
+        let end = format!("### 앱과 기기\n- 앱: 0.1.0 (48)\n- 기기: iPhone17,1\n- 운영 체제: iOS 26.1\n{rows}- 메모리 부족 기록: 12-27 20:05 · 3300 MB\n- 소리: {}\n", facts().sound);
         assert!(all["body"].starts_with("### 무엇이 문제인가요?\n") && all["body"].ends_with(&end), "{}", all["body"]);
 
         let all = read(&facts().address(Kind::Improvement));
@@ -241,7 +246,7 @@ mod tests {
         for kind in Kind::ALL {
             assert!(here.iter().all(|word| kind.note().contains(word)), "{}", kind.note());
         }
-        let device = ["기기 모델", "운영체제", "소리(", "음량", "재생 상태", "음성 수", "출력 장치", "중단 기록"];
+        let device = ["기기 모델", "운영체제", "메모리 부족 기록", "소리(", "음량", "재생 상태", "음성 수", "출력 장치", "중단 기록"];
         assert!(device.iter().all(|word| Kind::Problem.note().contains(word)));
         assert!(!device.iter().any(|word| Kind::Improvement.note().contains(word)));
     }
@@ -271,7 +276,7 @@ mod tests {
     fn a_long_address_survives_the_login() {
         let long = Facts { sound: "가".repeat(5000), station: "동대문역사문화공원 → 을지로4가".into(), ..facts() };
         let longest = "나".repeat(500);
-        let worst = Facts { app: longest.clone(), device: longest.clone(), system: longest.clone(), line: longest.clone(), bound: longest.clone(), station: longest.clone(), view: longest.clone(), time: longest, ..long.clone() };
+        let worst = Facts { app: longest.clone(), device: longest.clone(), system: longest.clone(), line: longest.clone(), bound: longest.clone(), station: longest.clone(), view: longest.clone(), memory: longest.clone(), time: longest, ..long.clone() };
         for kind in Kind::ALL {
             for facts in [facts(), long.clone(), worst.clone()] {
                 let address = facts.address(kind);

@@ -51,6 +51,9 @@ void seoul_metal_app_set_active(const SeoulMetalApp *app, bool active);
  * the screen goes on and the player may resume it in silence. */
 void seoul_metal_app_set_audible(const SeoulMetalApp *app, bool audible);
 
+/* didReceiveMemoryWarning: lets go of what the scene can do without. */
+void seoul_metal_app_low_memory(const SeoulMetalApp *app);
+
 /* Every finger under its own id; phase as SEOUL_METAL_POINTER_*. */
 void seoul_metal_app_touch(const SeoulMetalApp *app, uint32_t phase, uint32_t id, float x_pt, float y_pt,
                            double timestamp_s);

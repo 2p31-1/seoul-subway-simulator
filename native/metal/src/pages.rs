@@ -17,6 +17,13 @@ const PAGE: usize = 16 << 10;
 unsafe extern "C" {
     fn mmap(at: *mut c_void, size: usize, protection: i32, flags: i32, file: i32, offset: i64) -> *mut c_void;
     fn munmap(at: *mut c_void, size: usize) -> i32;
+    fn malloc_zone_pressure_relief(zone: *mut c_void, goal: usize) -> usize;
+}
+
+/// Have malloc give back the pages it keeps for blocks to come.
+pub fn relieve() -> usize {
+    // SAFETY: null means all zones, and 0 as much as there is.
+    unsafe { malloc_zone_pressure_relief(null_mut(), 0) }
 }
 
 static USED: AtomicUsize = AtomicUsize::new(0);

@@ -610,6 +610,14 @@ impl Renderer {
         }
     }
 
+    /// 지금 아무것도 쓰지 않는 재질과 그 텍스처를 놓는다. 다음에 쓰면 다시 올린다. 메모리가 모자랄 때만
+    /// 부른다: 역마다 같은 재질을 다시 올리는 일이 더 든다.
+    pub fn spare(&mut self) {
+        let unused: Vec<_> = self.native.materials.iter().filter(|(_, s)| s.users == 0).map(|(k, _)| *k).collect();
+        unused.into_iter().for_each(|key| self.drop_surface(key));
+        self.sweep_pictures();
+    }
+
     /// 재질표의 변경을 옮긴다. 값만 바뀐 재질은 유니폼만 다시 쓴다.
     pub(super) fn sync_surfaces(&mut self) {
         let Some(kit) = self.native.kit.clone() else {

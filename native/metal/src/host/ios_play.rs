@@ -4,11 +4,12 @@ use super::{ELEMENTS, Engine, GAP, Options, Shared, State, ios_fault, keep, lock
 use crate::{
     app::screen::Screen,
     audio::Sound,
-    host::ride_store::RideStore,
+    host::{low_memory::{self, LowMemory}, ride_store::RideStore},
     render::SurfaceSource,
     sim::{
         native::{Native, Request},
         order::Order,
+        pace,
     },
     ui::{access, event, touch},
     wall_clock,
@@ -38,6 +39,9 @@ pub struct Play<'a> {
     /// File of the settings, if they are kept.
     store: PathBuf,
     trips: RideStore,
+    low: LowMemory,
+    /// The system has asked for memory since the last step.
+    warned: bool,
     insets: [f32; 4],
     comfort: event::Comfort,
     describe: bool,
@@ -79,6 +83,8 @@ impl<'a> Play<'a> {
         if let Some(trip) = trips.read() {
             game.session.remember(&trip);
         }
+        let low = LowMemory::beside(&options.settings);
+        game.low_memory.clone_from(&low.before);
         Ok(Self {
             shared,
             game,
@@ -86,6 +92,8 @@ impl<'a> Play<'a> {
             inbox,
             store: options.settings,
             trips,
+            low,
+            warned: false,
             insets: options.insets,
             comfort: Default::default(),
             describe: false,
@@ -123,6 +131,7 @@ impl<'a> Play<'a> {
                     self.dirty = true;
                 }
                 Order::Audible(on) => self.game.call(!on),
+                Order::LowMemory => self.warned = true,
                 Order::Keyboard(height) => self.game.session.ui.cover(height),
                 Order::Show(element) => {
                     self.game.session.ui.show(element);
@@ -184,6 +193,17 @@ impl<'a> Play<'a> {
         }
     }
 
+    /// Little is left: let go of memory, and note where that was.
+    fn spare(&mut self) {
+        let warned = std::mem::take(&mut self.warned);
+        if self.low.due(self.clock, warned, pace::left) {
+            let facts = self.game.session.facts();
+            let place = format!("{} {}", facts.line, facts.station);
+            // Before anything is tried: the app may end at any moment.
+            self.low.tell(&low_memory::line(wall_clock(), &self.game.session.ui.app, &place, pace::footprint(), pace::left()));
+            self.game.spare();
+        }
+    }
     fn requests(&mut self) {
         for request in self.game.requests() {
             match request {
@@ -334,6 +354,7 @@ impl Engine for Play<'_> {
         }
         (self.previous, self.clock) = (Some(time), clock);
         self.comfort();
+        self.spare();
         let start = Instant::now();
         let patches = self.game.frame(self.clock, wall_clock());
         keep(&mut lock(&self.shared.public).page, start.elapsed().as_secs_f64() * 1e3);
