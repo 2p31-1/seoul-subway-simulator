@@ -2560,7 +2560,7 @@ fn vestibule(m: &CoachMesh, car: Coach, first: f64, last: f64) {
             m.box_(indoor(0.92), LIP, [s * 0.753, 2.19, z - f * 0.037], [0.032, 0.108, 0.007]);
         }
         m.box_(panel, natural, [0., 3.108, z], [0.878, 0.343, 0.063]);
-        m.box_(trim, BLACK, [0., 3.108, z], [0.477, 0.236, 0.085]);
+        m.box_(trim, BLACK, [0., 3.108, z], [0.376, 0.2275, 0.085]);
         m.box_(STEEL, SILVER, [0., FLOOR + 0.003, z], [0.852, 0.008, 0.099]);
     }
     // 연결 통로 천장 끝은 차체 끝판에서 15 mm 물려 두 면이 겹치지 않게 한다.

@@ -2470,7 +2470,7 @@ fn fit_bay(car: Coach, m: &CoachMesh, y: f64, ceiling: f64, bay: Bay) {
             m.box_(IRON, MASK, [-0.601, 1.641, a + 0.169], [0.147, 0.056, 0.041]);
         } else {
             // 객실 통로에 열려 있는 미닫이 유리문과 상부 안내기.
-            m.box_(STEEL, STEEL_GREY, [s * 0.537, y + 1.061, end - s * 0.063], [0.067, 2.052, 0.041]);
+            m.box_(STEEL, STEEL_GREY, [s * 0.537, (y + 0.035 + top) / 2., end - s * 0.063], [0.067, top - y - 0.035, 0.041]);
         }
         let light = if double {
             7
