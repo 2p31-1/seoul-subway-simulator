@@ -56,6 +56,7 @@ use crate::js::{self, PI};
 use crate::lines::smoothstep;
 use crate::material::{Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::model::Model;
+use crate::seoul::line1_boards::board_names;
 use crate::seoul::network::platform_number;
 use crate::seoul::trunk::Home;
 use serde::Deserialize;
@@ -1461,9 +1462,19 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Optio
         toward(st.index.checked_sub(1).and_then(|i| c.stations.get(i)), c.stations.first()),
         toward(c.stations.get(st.index + 1), c.stations.last()),
     ];
+    // Line 1 prints the same names as over its platforms (30864).
+    if route.starts_with("K1") {
+        for (names, down) in names.iter_mut().zip([c.dir < 0., c.dir > 0.]) {
+            if let Some(list) = board_names(code, down).filter(|_| !names.is_empty()) {
+                *names = list.join(" ");
+            }
+        }
+    }
     if !own_right {
         names.reverse();
     }
+    // Long lists are set smaller, not squeezed.
+    let fitted = |text: &str, size: f64, room: f64| js::min(size, room / js::max(1., text.chars().map(|c| if c == ' ' { 0.35 } else { 0.95 }).sum()));
     let plate = |p: &Pen, n: Option<u32>, x: f64| {
         if let Some(n) = n {
             write(p, &n.to_string(), x, 50., 70., 60., "#fff", 700);
@@ -1568,7 +1579,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Optio
                     }
                     arrow(p, 768. + s * 706., 48., 32., aim[i], "#fff");
                     plate(p, numbers[i], 768. + s * 620.);
-                    write(p, &names[i], 768. + s * 420., 48., 50., 290., "#fff", 700);
+                    write(p, &names[i], 768. + s * 420., 50., fitted(&names[i], 50., 330.), 330., "#fff", 700);
                     continue;
                 }
                 write(p, end, x, 48., 50., 300., "#fff", 700);
@@ -1604,7 +1615,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Optio
                 }
                 arrow(p, at(706.), 48., 32., aim[i], "#fff");
                 plate(p, numbers[i], at(620.));
-                write(p, &names[i], at(475.), 48., 48., 200., "#fff", 700);
+                write(p, &names[i], at(480.), 50., fitted(&names[i], 48., 210.), 215., "#fff", 700);
                 write(p, "타는 곳", at(305.), 36., 36., 130., "#fff", 700);
                 write(p, "Tracks", at(305.), 71., 22., 110., "#fff", 500);
                 continue;
@@ -1648,7 +1659,8 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool, ways: Optio
                 write(p, "타는 곳", 440., 48., 62., 240., ink, 700);
                 write(p, "Tracks", 640., 48., 34., 130., ink, 500);
                 let to = if numbers.is_some() && !names[side].is_empty() { &*names[side] } else { ends[side] };
-                write(p, &format!("{to} 방면"), 1080., 48., 54., 620., ink, 700);
+                let to = format!("{to} 방면");
+                write(p, &to, 1080., 50., fitted(&to, 54., 620.), 640., ink, 700);
             })
         })
     });
