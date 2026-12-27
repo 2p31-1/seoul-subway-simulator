@@ -1,5 +1,6 @@
 //! `src/scene/way.ts`.
 use super::arex_west::{arex_west, arex_west_cuts};
+use super::askew;
 use super::byeollae_bore;
 use super::gangdong::{dark_end, macheon_mouth, third_mouth};
 use super::jichuk;
@@ -715,10 +716,19 @@ fn depot_turnout(b: &Batch, station: f64, a: f64, z: f64, lead: GimpoLead) {
 
 pub fn running_rail(b: &Batch, a: f64, z: f64, x: f64, x0: Axis, korean: bool, banked: bool) {
     for [a, z] in between_blades(&b.course, a, z, x, x0) {
-        whole_rail(b, a, z, x, x0, korean, banked);
+        whole_rail(b, a, z, x, x0, korean, banked, None);
     }
 }
-fn whole_rail(b: &Batch, a: f64, z: f64, x: f64, x0: Axis, korean: bool, banked: bool) {
+/// `running_rail`과 같지만 비스듬히 엇갈리는 선로에서도 궤간을 지킨다. 침목은 `askew::sleeper`로 놓는다.
+fn leaning_rail(b: &Batch, a: f64, z: f64, x: f64, x0: Axis) {
+    let wide = |d: f64| askew::widening(askew::lean(x0, a, z, d));
+    let stretch: Option<Axis> = if askew::askew(x0, a, z) { Some(&wide) } else { None };
+    for [u, v] in between_blades(&b.course, a, z, x, x0) {
+        whole_rail(b, u, v, x, x0, true, true, stretch);
+    }
+}
+#[allow(clippy::too_many_arguments)]
+fn whole_rail(b: &Batch, a: f64, z: f64, x: f64, x0: Axis, korean: bool, banked: bool, stretch: Option<Axis>) {
     let web = if korean { Mat::RAIL_WEB } else { Mat::GRIME };
     b.sweep_with(
         web,
@@ -741,7 +751,7 @@ fn whole_rail(b: &Batch, a: f64, z: f64, x: f64, x0: Axis, korean: bool, banked:
         if korean { 0x724c36 } else { 0xa88570 },
         0.65,
         2.2,
-        Sweep { shift: Some(x0), banked, uv_origin: js::floor(a / 65.) * 65., ..Sweep::default() },
+        Sweep { shift: Some(x0), stretch, banked, uv_origin: js::floor(a / 65.) * 65., ..Sweep::default() },
     );
     b.sweep_with(
         Mat::CHROME,
@@ -758,7 +768,7 @@ fn whole_rail(b: &Batch, a: f64, z: f64, x: f64, x0: Axis, korean: bool, banked:
         if korean { 0xd7c9b5 } else { 0xeceef2 },
         1.,
         2.,
-        Sweep { shift: Some(x0), banked, ..Sweep::default() },
+        Sweep { shift: Some(x0), stretch, banked, ..Sweep::default() },
     );
 }
 
@@ -3733,9 +3743,9 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
             let axis = |d: f64| roads(d)[i];
             beds.lay(&axis, |r| r[i]);
             for q in [-0.751, 0.751] {
-                running_rail(b, a, z, q, &axis, true, true);
+                leaning_rail(b, a, z, q, &axis);
             }
-            interval(a, z, 0.625, &mut |d, _| line_one_sleeper(b, d, axis(d), 0., 0.751), 0.);
+            interval(a, z, 0.625, &mut |d, _| askew::sleeper(b, a, z, d, &axis, 0.751), 0.);
             // 받침이 묶음의 밖에 있을 수 있어 끝에서 자르지 않은 자리를 준다.
             aerial(b, a, z, &|d| open_roads(c, d).map_or(f64::NAN, |r| r[i][0]));
         }
@@ -3763,12 +3773,12 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
             // The road from platform 5 of Yeongdeungpo to the up main.
             TrackBeds::new(b, a, z, 1., &calling).lay(&calling, |x| *x);
             for q in [-0.751, 0.751] {
-                running_rail(b, a, z, q, &calling, true, true);
+                leaning_rail(b, a, z, q, &calling);
             }
             // Next to the points the long sleepers of the main carry it.
             interval(a, z, 0.625, &mut |d, _| {
                 if js::abs(calling(d) - roads(d)[3]) > 1.3 {
-                    line_one_sleeper(b, d, calling(d), 0., 0.751);
+                    askew::sleeper(b, a, z, d, &calling, 0.751);
                 }
             }, 0.);
             let wire = |d: f64| calling_road(c, d).or_else(|| open_roads(c, d).map(|r| r[3][0])).unwrap_or(f64::NAN);
@@ -3782,11 +3792,11 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
             let axis = |d: f64| yard_links(c, js::max(from, js::min(to, d)))[which].unwrap_or_else(|| roads(d)[joined]);
             TrackBeds::new(b, a, z, 1., &axis).lay(&axis, |x| *x);
             for q in [-0.751, 0.751] {
-                running_rail(b, a, z, q, &axis, true, true);
+                leaning_rail(b, a, z, q, &axis);
             }
             interval(a, z, 0.625, &mut |d, _| {
                 if js::abs(axis(d) - roads(d)[joined]) > 1.3 {
-                    line_one_sleeper(b, d, axis(d), 0., 0.751);
+                    askew::sleeper(b, a, z, d, &axis, 0.751);
                 }
             }, 0.);
             let wire = |d: f64| yard_links(c, d)[which].or_else(|| open_roads(c, d).map(|r| r[joined][0])).unwrap_or(f64::NAN);

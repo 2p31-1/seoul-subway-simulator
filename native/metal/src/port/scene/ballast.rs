@@ -137,6 +137,11 @@ pub fn concrete_tie() -> &'static Arc<Geometry> {
 }
 
 pub fn line_one_sleeper(b: &Batch, d: f64, x: f64, extra: f64, g: f64) {
+    leaning_sleeper(b, d, x, extra, g, 0.);
+}
+/// 열차의 선로와 비스듬한 선로의 침목. `lean`은 1 m에 옆으로 가는 거리다(askew.rs).
+pub fn leaning_sleeper(b: &Batch, d: f64, x: f64, extra: f64, g: f64, lean: f64) {
+    let (turn, long) = (-js::atan(lean), super::askew::widening(lean));
     let roll = b.frame(d).roll * b.course.layout_sign(d);
     let (sin, cos) = (js::sin(roll), js::cos(roll));
     let seed = random(js::imul(js::to_int32(js::round(d / TIE_PITCH)), 8039081) as f64);
@@ -154,15 +159,15 @@ pub fn line_one_sleeper(b: &Batch, d: f64, x: f64, extra: f64, g: f64) {
         0.18,
         0.26,
         concrete,
-        if flip { PI } else { 0. },
+        turn + if flip { PI } else { 0. },
         0.,
         if flip { -roll } else { roll },
     );
     // The bearer also carries the rails of the road that branches off.
     let second = (!WEB_LOOK && extra.abs() > 0.3).then_some(extra);
     for centre in std::iter::once(0.).chain(second).flat_map(|road| [road - g, road + g]) {
-        let (u, v) = (x + centre * cos + 0.155 * sin, centre * sin - 0.155 * cos);
-        b.box_r(Mat::RUBBER, d, u, v, 0.169, 0.012, 0.193, 0x382e26, 0., 0., roll);
+        let (u, v) = (x + centre / long * cos + 0.155 * sin, centre * sin - 0.155 * cos);
+        b.box_r(Mat::RUBBER, d - lean * centre / long, u, v, 0.169, 0.012, 0.193, 0x382e26, turn, 0., roll);
     }
 }
 
