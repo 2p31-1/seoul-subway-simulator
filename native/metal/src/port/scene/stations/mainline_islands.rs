@@ -263,6 +263,10 @@ pub fn on_mainline_island(x: f64, z: f64, room: f64) -> bool {
         x > l - room && x < r + room
     })
 }
+/// 이 섬들의 면에 붙은 선로의 자리인가. 본선과 4.3 m까지 가까운 것도 있다(상봉, OSM 634884003).
+pub fn at_mainline_face(x: f64, z: f64) -> bool {
+    on_mainline_island(x, z, 2.6) && !on_mainline_island(x, z, 0.9)
+}
 /// 양평과 용문의 낮은 섬이 놓인 두 선로 사이인가. 섬은 승강장보다 짧아, 두 끝 너머도 `beyond`까지는 같은 틈이다.
 /// 이 섬들에는 밑으로 내려가는 계단이 없다.
 pub fn beside_low_island(x: f64, z: f64, beyond: f64) -> bool {

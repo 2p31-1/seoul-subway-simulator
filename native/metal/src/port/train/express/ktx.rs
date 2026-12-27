@@ -13,6 +13,7 @@ use super::rig::{CarPlan, Curve, Rig, Signal, Spec, guess, source};
 use super::{Shapes, Style};
 use crate::js;
 use crate::train::geometry::*;
+use crate::train::intercity::emblem;
 use crate::train::util::rgb;
 
 pub(super) mod far;
@@ -235,6 +236,9 @@ fn power_shell(m: &CoachMesh, coarse: bool) {
     m.fill(COATED, rgb(0x55565a), &flat_at(REAR), &end);
     m.box_(IRON, rgb(0x2b2c2d), [0., 0.72, 1.4], [2.3, 0.76, 9.6]);
     shell::trim(m, coarse);
+    for s in SIDES {
+        emblem(m, s, 1.386, -5.95, 0.80);
+    }
 }
 pub fn power_mid() -> Shapes {
     let (m, none) = (CoachMesh::new(false, false, false), CoachMesh::new(false, false, false));
@@ -336,7 +340,7 @@ fn label(m: &CoachMesh, rect: Rect, at: Surface, s: f64, z: f64, y: f64, w: f64,
 }
 fn lamps(m: &CoachMesh) {
     // 유리 안쪽의 은빛 그릇
-    shell(m, finish(0.5, 0.1, 0., 0.), rgb(0xa3a8aa), 0.72, 2.8, 0.13, false);
+    shell(m, shell::BOWL, rgb(shell::BOWL_TONE), 0.72, 2.8, 0.13, false);
     shell::lamps_near(m);
 }
 fn blinds(m: &CoachMesh) {

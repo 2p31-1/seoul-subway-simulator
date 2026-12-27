@@ -426,6 +426,12 @@ fn merging_roads(c: &Course, d: f64) -> Vec<f64> {
 const BRUSH: f64 = 1.98;
 /// Roads farther up or down than this hang from supports of their own.
 const LEVEL: f64 = 1.5;
+/// Axes of the player's pair and of all the roads beside it on about its level.
+pub fn level_roads(c: &Course, d: f64) -> Vec<f64> {
+    let others = neighbour_roads(c, d - 0.1, d + 0.1);
+    let others = others.iter().filter(|r| js::abs(r.rise(c, d)) < LEVEL).map(|r| r.axis(c, d));
+    [0., gap_at(c, d)].into_iter().chain(others).chain(joins_beside(c, d)).chain(merging_roads(c, d)).collect()
+}
 /// The place of the outer mast of a portal over `rails` that would stand at `x`, on the side
 /// `side`, without reaching over a road that climbs or falls away: behind the last road on the
 /// level, or halfway to the one that leaves it. None where the mast would stand in the way of

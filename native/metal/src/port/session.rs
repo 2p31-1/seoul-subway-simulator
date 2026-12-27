@@ -223,10 +223,11 @@ impl Railway {
         })
     }
     /// The trip after one that has gone round the loop at Eungam: the same
-    /// train is back at Eungam and leaves for Sinnae. None for any other end.
+    /// train is back at Eungam and leaves for Sinnae. None for any other end,
+    /// and for a driver, whose trip ends there with its result.
     pub fn onward(&self, pick: &Pick, sim: &Simulation, look: Look, preferences: Preferences, wall: f64) -> Option<(Pick, Game)> {
         let round = pick.key == "K6" && pick.dir < 0. && sim.phase == Phase::End && sim.current_platform().i == 0;
-        if !round || sim.derailment.is_some() {
+        if !round || sim.mode != Mode::Ride || sim.derailment.is_some() {
             return None;
         }
         let booking = match &pick.booking {
@@ -243,6 +244,9 @@ impl Railway {
             game.sim.start_at(sim.service_time());
         }
         game.take_over(sim, wait.max(0.), look);
+        // It is the same train, and still the same trip.
+        game.sim.distance_travelled = sim.distance_travelled;
+        game.sim.results = sim.results.clone();
         Some((to, game))
     }
     /// Other ways the trip may go from the station where it stands.

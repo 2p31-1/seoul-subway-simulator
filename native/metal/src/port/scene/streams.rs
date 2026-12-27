@@ -153,6 +153,11 @@ type Key = (i32, i32);
 fn key(x: f64, z: f64) -> Key {
     ((x / CELL).floor() as i32, (z / CELL).floor() as i32)
 }
+/// 도림천을 덮은 구로디지털단지역 광장의 둘레. 32 m 격자의 모서리가 열린 물길에 떨어져, 이어서 재면
+/// 평평한 광장이 기운 것으로 나온다.
+pub fn on_guro_plaza(x: f64, z: f64) -> bool {
+    !crate::material::WEB_LOOK && (-6683. ..=-6632.).contains(&x) && (8970. ..=8999.).contains(&z)
+}
 /// 한 지도의 모든 냇물.
 #[derive(Default)]
 pub struct Streams {
@@ -303,6 +308,12 @@ impl Streams {
         }
         best
     }
+    fn on_lid(&self, x: f64, z: f64) -> bool {
+        self.pairs(x, z).filter(|(_, p, q)| p.lid && q.lid).any(|(_, p, q)| {
+            let [a, b, c, d] = lid(p, q);
+            height([a, b, c], x, z).or_else(|| height([a, c, d], x, z)).is_some()
+        })
+    }
     fn spot(&self, x: f64, z: f64) -> Option<Spot> {
         let mut best: Option<Spot> = None;
         for (reach, p, q) in self.pairs(x, z) {
@@ -327,8 +338,9 @@ impl Streams {
         self.spot(x, z).filter(wet).map_or(f64::NEG_INFINITY, |s| s.stage)
     }
     /// 나무는 물과 둔치 길을 비켜 바깥 비탈부터 선다.
+    /// 덮은 광장에는 나무가 서지 않지만 좌판처럼 땅에 놓는 것(`radius`가 0.1 m 아래)은 놓인다.
     pub fn planting_clear(&self, x: f64, z: f64, radius: f64) -> bool {
-        self.spot(x, z).is_none_or(|s| s.away > radius + if s.walled { s.half + 1. } else { s.terrace })
+        radius < 0.1 && self.on_lid(x, z) || self.spot(x, z).is_none_or(|s| s.away > radius + if s.walled { s.half + 1. } else { s.terrace })
     }
     /// 땅의 한 칸에서 물길을 오려 낸다. 메시의 가운데가 `(ox, oz)`이다.
     pub fn cut(&self, geometry: &mut Geometry, [ox, oz]: [f64; 2], size: f64) {

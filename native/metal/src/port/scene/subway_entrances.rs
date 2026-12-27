@@ -289,7 +289,24 @@ fn landing(land: &(impl Land + ?Sized), e: &Entry, high: f64, dug: bool) -> Opti
 }
 /// 보도의 높이로 올린 출구의 바닥 높이와, 그 보도까지 닿는 앞바닥.
 fn lifted(land: &(impl Land + ?Sized), e: &Entry, high: f64, dug: bool) -> Option<(f64, [f64; 4])> {
-    covered(land, e, high, dug).map(|top| (top, e.apron)).or_else(|| beside_high_street(land, e, high))
+    let (top, apron) = covered(land, e, high, dug).map(|top| (top, e.apron)).or_else(|| beside_high_street(land, e, high))?;
+    Some((top, [apron[0], apron[1], up_to_pavement(land, e, top, apron[2]), apron[3]]))
+}
+/// 올린 앞바닥이 보도 조금 앞에서 끝나면 그 끝에 난간이 서서 입구로 가는 길을 막는다(노량진 8). 난간이 이미
+/// 열리는 거리보다 멀고 이만큼 안에 같은 높이의 보도가 있으면 앞바닥을 거기까지 늘린다.
+const SHORT_OF_STREET: [f64; 2] = [0.8, 2.];
+fn up_to_pavement(land: &(impl Land + ?Sized), e: &Entry, level: f64, ahead: f64) -> f64 {
+    if ahead <= 0.3 {
+        return ahead;
+    }
+    let paving = paving_of(land, e);
+    let [near, far] = SHORT_OF_STREET.map(|d| ahead + d);
+    // 좁은 보도는 입구의 가운데를 비켜 지나기도 한다.
+    let found = [0., -0.25, 0.25, -0.5, 0.5].into_iter().filter_map(|k| {
+        let on = |d: f64| js::abs(paving(e.width * k, -e.length / 2. - d) - level) < DROP;
+        js::upto(near, far, 0.15).find(|d| on(*d))
+    });
+    found.min_by(f64::total_cmp).map_or(ahead, |d| d + 0.3)
 }
 /// 발자국 밖의 가까운 보도가 땅보다 이만큼까지 높으면 출구를 그 높이에 세운다. 고도 자료로는 도로와 출구의
 /// 땅이 1 m 안팎으로 비슷한데, 앱의 도로가 옆의 땅보다 3~4 m 높게 놓인 곳이 있다(강일, 금호 2, 독립문 4).
@@ -594,9 +611,23 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 let base = high - y + 0.05;
                 for i in js::range_to(0., n) {
                     let (u, v) = at(i + 0.5);
+                    // A lift that stands on the edge closes it.
+                    if at_street_lift(x + c * u + s * v, z - s * u + c * v, -0.6) {
+                        continue;
+                    }
                     let drop = high - around(u + out[0] * 0.5, v + out[1] * 0.5);
                     // Never across the way to the mouth itself (exit 3 of Singeumho, exit 4 of Seokchongobun).
-                    let mouth = out[1] < 0. && at(i).0 < w / 2. && at(i + 1.).0 > -w / 2. && drop < STEPS;
+                    let before_mouth = out[1] < 0. && at(i).0 < w / 2. && at(i + 1.).0 > -w / 2.;
+                    // Nor where the way in comes from a pavement a little farther on (exit 8 of Noryangjin).
+                    let reached = || {
+                        [-0.5, -0.25, 0., 0.25, 0.5].into_iter().any(|k| {
+                            js::upto(0.1, SHORT_OF_STREET[1], 0.2).any(|d| {
+                                let (u, v) = (w * k, before - d);
+                                js::abs(land.paving(x + c * u + s * v, z - s * u + c * v) - high) < DROP
+                            })
+                        })
+                    };
+                    let mouth = before_mouth && (drop < STEPS || reached());
                     if mouth || [0.1, 0.5, 0.9].into_iter().any(|k| open(at(i + k).0, at(i + k).1, out)) {
                         let treads = js::ceil(drop / 0.18) - 1.;
                         // Not where they would end on the roadway beside a narrow pavement.

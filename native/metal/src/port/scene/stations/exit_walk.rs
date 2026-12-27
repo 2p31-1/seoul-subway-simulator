@@ -82,8 +82,8 @@ struct Reach {
 /// angle is followed from one way to the next, or a strip of bare ground
 /// would be left along it.
 fn side(ways: &[Reach], short: f64) -> Vec<Reach> {
-    /// How much farther the next way may be, about 1.3 m on: 45 degrees and the step of `way`.
-    const NEXT: f64 = 1.6;
+    /// How much farther the next way may be, about 1.3 m on: some 60 degrees. An estimate.
+    const NEXT: f64 = 2.4;
     let mut met: Vec<f64> = ways.iter().filter(|w| w.top.is_some()).map(|w| w.far).collect();
     met.sort_by(f64::total_cmp);
     let wide = if met.len() * 2 >= ways.len().max(1) { met[met.len() / 2] } else { short };
@@ -364,7 +364,7 @@ mod tests {
         assert_eq!(side(&skew, BESIDE), skew);
         assert_eq!(side(&[met(4.), met(4.), met(4.), met(9.)], BESIDE)[3], Reach { far: 4., top: None });
         // A street aslant is met all along, one round a corner is not.
-        let slant = [met(1.), met(3.), met(5.), met(7.), met(9.)];
+        let slant = [met(1.), met(2.5), met(4.), met(5.5), met(7.)];
         assert_eq!(side(&slant, BESIDE), slant);
         assert_eq!(side(&[met(1.), met(1.), met(1.), met(15.)], BESIDE)[3], Reach { far: 1., top: None });
     }

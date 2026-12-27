@@ -449,6 +449,79 @@ fn a_booked_train_runs_by_its_timetable() {
     assert!(p.sim().plan.service.is_some());
 }
 
+/// Trains from Sinnae go round the loop at Eungam and back. They are not
+/// called after the circle of Line 2, nor do they end there.
+#[test]
+fn a_line_six_train_is_called_after_its_loop() {
+    let mut p = Player::new(1440., 1300.);
+    let labels = |p: &Player| p.session.ui.all_elements().into_iter().map(|e| e.label).collect::<Vec<_>>().join("\n");
+    p.session.select("K6", 7, -1.);
+    p.frame();
+    p.click("시간표");
+    let row = p.session.ui.elements().into_iter().find(|e| e.label.starts_with("07:")).expect("trains after seven");
+    assert!(labels(&p).contains("응암순환") && !labels(&p).contains("외선순환"), "{}", labels(&p));
+    p.session.activate(p.scene.as_mut(), row.id);
+    p.frame();
+    assert!(p.says("응암순환") && !p.says("외선순환"));
+    p.click("탑승하기");
+    assert_eq!(p.session.ride.as_ref().unwrap().journey.bound(), "응암순환");
+    // Its next run ends at Bonghwasan or at Sinnae.
+    let onward = p.session.ride.as_ref().unwrap().pick.booking.as_ref().unwrap().follower().expect("another run");
+    let end = p.sim().plan.line.stops[onward.calls.last().unwrap().station as usize].name.clone();
+    assert!(["봉화산", "신내"].contains(&&*end), "{end}");
+    let sim = &mut p.session.ride.as_mut().unwrap().game.sim;
+    while sim.phase != Phase::End && sim.elapsed < 4000. {
+        sim.step(1.);
+    }
+    assert_eq!((sim.phase, &*sim.current_platform().stop.name), (Phase::End, "응암"));
+    let (journey, trip) = (readings::journey(sim), readings::trip(sim, 0.));
+    let read = seoul_ui::touch::reading::read(&journey, &trip, &p.session.ride.as_ref().unwrap().show);
+    assert_eq!(read.when, "정차 중");
+    // For a driver the trip ends here.
+    let driven = trip::Trip { mode: trip::Mode::Drive, ..trip };
+    let read = seoul_ui::touch::reading::read(&journey, &driven, &p.session.ride.as_ref().unwrap().show);
+    assert_eq!(read.when, "종착역");
+    for _ in 0..600 {
+        p.frame();
+        assert!(!p.says("응암 도착") && !p.says("종착역"), "{}", labels(&p));
+        if p.sim().course.dir > 0. {
+            break;
+        }
+    }
+    let ride = p.session.ride.as_ref().unwrap();
+    assert_eq!((ride.journey.bound(), &*ride.game.sim.current_platform().stop.name), (format!("{end}행"), "응암"));
+}
+
+/// Whoever drives that train sees the result of the trip at Eungam.
+#[test]
+fn a_driver_sees_the_result_after_the_loop_at_eungam() {
+    let mut p = Player::new(1440., 900.);
+    p.session.select("K6", 7, -1.);
+    p.frame();
+    p.click("직접 운전");
+    p.run(1.);
+    let sim = &mut p.session.ride.as_mut().unwrap().game.sim;
+    assert_eq!((&*sim.course.line.code, sim.mode, sim.course.dir), ("K6", Mode::Drive, -1.));
+    // The automatic operation brings it round, and the doors open by themselves.
+    sim.auto_doors = true;
+    while sim.phase != Phase::End && sim.elapsed < 6000. {
+        if sim.phase == Phase::Open && sim.stage > 20. {
+            sim.use_door();
+        }
+        if sim.can_dispatch() {
+            sim.operate_ato();
+        }
+        sim.step(1.);
+    }
+    assert_eq!((sim.phase, &*sim.current_platform().stop.name), (Phase::End, "응암"));
+    let kept = |p: &Player| (p.sim().results.len(), p.sim().score(), p.sim().distance_travelled, p.sim().course.dir);
+    let result = kept(&p);
+    assert!(result.0 >= 7 && result.2 > 4000., "{result:?}");
+    p.run(10.);
+    assert!(p.session.game().unwrap().stage == Stage::Finish);
+    assert_eq!(kept(&p), result);
+}
+
 #[test]
 fn branches_go_on_with_the_same_trip() {
     let mut p = Player::new(1440., 1300.);

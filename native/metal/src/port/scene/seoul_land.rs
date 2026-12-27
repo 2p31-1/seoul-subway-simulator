@@ -19,7 +19,7 @@ use super::cut_roads::cut_roads;
 use super::gyeongwon_road::{gyeongwon_roads, oksu_approach_roads, seobinggo_road_cut};
 use super::gyeongwon_yard::{gyeongwon_building, gyeongwon_cutting, gyeongwon_mapped};
 use super::stations::houses::house_site;
-use super::stations::mainline_islands::{mainline_islands, on_mainline_island};
+use super::stations::mainline_islands::{at_mainline_face, mainline_islands, on_mainline_island};
 use super::stations::station_front::front_site;
 use super::han_crossings::far_bridge_deck;
 use super::streams::Streams;
@@ -1670,7 +1670,9 @@ impl SeoulLand {
     /// 지도의 조각이 열차가 지나는 자리에 들거나, 장면이 그리는 부본선과 같은 선로인가.
     fn fouls(&self, [x, z, u, v]: [f64; 4]) -> bool {
         let (dx, dz) = (u - x, v - z);
-        self.envelope.floor((x + u) / 2., (z + v) / 2., 5., js::hypot(&[dx, dz]), -js::atan2(dx, dz)) != f64::NEG_INFINITY
+        // 간선 승강장이 서는 선로는 본선에 가까워도 남긴다.
+        let wide = if at_mainline_face((x + u) / 2., (z + v) / 2.) { 3.4 } else { 5. };
+        self.envelope.floor((x + u) / 2., (z + v) / 2., wide, js::hypot(&[dx, dz]), -js::atan2(dx, dz)) != f64::NEG_INFINITY
             || loop_row(&self.course, [x, z, u, v])
     }
     /// Sidings of one tile that run on into the player's formation.

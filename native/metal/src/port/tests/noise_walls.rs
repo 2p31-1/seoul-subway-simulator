@@ -10,6 +10,7 @@ use seoul_port::scene::building_clearance::inside_building;
 use seoul_port::scene::clearance::Clearance;
 use seoul_port::scene::infill::load_seoul_buildings;
 use seoul_port::scene::land::{Land, SideTrack, Surface};
+use seoul_port::scene::other_lines::pair_beyond;
 use seoul_port::scene::seoul_facades::{SeoulBlock, seoul_roof_height};
 use seoul_port::scene::seoul_land::{LandData, SeoulLand};
 use seoul_port::scene::sidetrack_support::on_platform;
@@ -91,6 +92,10 @@ fn walls_clear_the_trains() {
                         // 성수 갈림목과 기지의 벽은 seongsu.rs가 바깥 선로를 따라 따로 세운다. 아래에서 잰다.
                         let apart = [seongsu_cell(&c, d - 0.1, d + 0.1), yard_cell(&c, d - 0.1, d + 0.1)];
                         if apart.iter().flatten().any(|j| (d - j.start) * j.sign > 0. && (d - j.end) * j.sign <= 0.01) {
+                            continue;
+                        }
+                        // 바깥에 경의선의 다른 두 선로가 있는 곳에서는 앱이 이 벽을 세우지 않는다(강매 남쪽).
+                        if pair_beyond(&c, d, side) {
                             continue;
                         }
                         let u = nearest_face(&c, &run, side, d) * c.layout_sign(d);

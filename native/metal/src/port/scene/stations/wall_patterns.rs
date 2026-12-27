@@ -237,6 +237,7 @@ fn unit(wall: Wall) -> (f64, f64) {
         Wall::Mosaic => (0.1, 0.1),
         Wall::Hex => (0.0525, 0.06),
         Wall::Brick => (0.1, 0.2),
+        Wall::Slim => (0.4 / 6., 0.2),
         Wall::Course => (0.1, 0.2),
         Wall::Upright => (0.2, 0.1),
         Wall::Stave => (0.2, 0.4 / 6.),

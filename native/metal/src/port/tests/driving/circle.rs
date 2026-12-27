@@ -97,10 +97,12 @@ fn the_train_goes_round_and_round() {
         let booking = booked.then(|| train(station, dir, 0., 9. * 3600., 3));
         let mut s = aboard(station, dir, booking.as_ref(), mode);
         assert!(s.goes_round(), "{name}");
+        let begun = s.position;
         let (mut laps, mut opened, mut numbers) = (vec![], vec![], vec![number(&s)]);
         let mut late: f64 = 0.;
         for _ in 0..19000 {
             let (position, time, clock, distance) = (s.position, s.elapsed, s.service_time(), s.distance_travelled);
+            let (arrived, score) = (s.results.len(), s.score());
             let before = s.course.frame(position);
             dispatch(&mut s);
             s.step(1.);
@@ -108,6 +110,9 @@ fn the_train_goes_round_and_round() {
             assert!(s.derailment.is_none(), "{name}");
             assert!(s.elapsed > time && s.service_time() > clock, "{name}: 시각이 거꾸로 감");
             assert!((0. ..40.).contains(&(s.distance_travelled - distance)), "{name}: 달린 거리 {}", s.distance_travelled - distance);
+            // 점수는 새로 닿은 역이 있을 때만 바뀐다. 이음매에서 지워지지 않는다.
+            assert!((arrived..=arrived + 1).contains(&s.results.len()), "{name}: 정차 기록 {arrived} → {}", s.results.len());
+            assert!(s.results.len() > arrived || s.score() == score, "{name}: 점수 {score} → {}", s.score());
             let after = s.course.frame(s.position);
             let moved = (after.x - before.x).hypot(after.z - before.z);
             assert!(moved < 40. && (after.y - before.y).abs() < 2., "{name}: {position} → {}에서 {moved} m 뜀", s.position);
@@ -130,6 +135,10 @@ fn the_train_goes_round_and_round() {
             }
         }
         assert_eq!(laps.len(), 2, "{name}: {opened:?}");
+        // 두 바퀴와 세 역의 거리와 정차 기록이 한 운행의 것으로 남아 있다.
+        let far = 2. * s.course.length + s.position - begun;
+        assert!((s.distance_travelled - far).abs() < 100., "{name}: {} m, 자리로는 {far} m", s.distance_travelled);
+        assert_eq!(s.results.len(), 2 * 43 + 3, "{name}");
         // 한 바퀴의 모든 역에서 문이 열렸다. 성수도 한 번만 센다.
         let lap: Vec<usize> = (0..43).collect();
         let from = opened.iter().position(|&i| i == 0 || i == 43).unwrap_or(0);

@@ -481,6 +481,39 @@ fn hood(way: &Way, st: &Platform, e: &Exit, base: f64) {
     way.slab(Mat::LAMP, [-1.2, 1.2], [0.4, 0.5], [base + 2.83, base + 2.86], 0xf5f2e4);
 }
 
+/// 고가 옆 계단이 차지하는 띠. 선로를 따라 어디부터 어디까지인지와 가운데의 가로 자리다.
+/// `flight`처럼 발치의 가로 자리를 지키며 선로와 나란히 오른다.
+pub(crate) struct Climb {
+    reach: [f64; 2],
+    middle: f64,
+}
+impl Climb {
+    /// 가로 `x`에 선 교각이 계단이나 사람이 드나드는 그 앞의 5 m에 닿는지. 교각의 반 폭은 1.16 m까지 본다.
+    pub(crate) fn meets(&self, d: f64, x: f64) -> bool {
+        const HALF: f64 = 1.16;
+        d > self.reach[0] - HALF && d < self.reach[1] + HALF && js::abs(x - self.middle) < WIDE + 0.3 + HALF
+    }
+}
+/// 거리 `d`의 교각이 비켜야 할 계단들. 교각은 앞뒤로 12 m까지 옮겨 서므로 그만큼 넓게 찾는다.
+pub(crate) fn climbs_near(c: &Course, d: f64) -> Vec<Climb> {
+    if WEB_LOOK || c.line.code != "K2" {
+        return vec![];
+    }
+    let near = c.stations.iter().filter(|s| js::abs(s.d - d) < 200.);
+    let all = near.flat_map(|s| EXITS.iter().filter(|e| e.code == s.stop.code).map(move |e| (s.d, e)));
+    all.map(|(at, e)| {
+        let (start, middle) = cross_section(c, e.foot[0], e.foot[1], at);
+        let (end, _) = cross_section(c, e.landing[0], e.landing[1], at);
+        let along = js::sign(end - start);
+        // The stairs may need more room than the map leaves them, see `flight`.
+        let far = start + along * (js::max(js::abs(end - start), 22.) + 1.6);
+        let front = start - along * 5.;
+        Climb { reach: [js::min(front, far), js::max(front, far)], middle }
+    })
+    .filter(|k| d > k.reach[0] - 16. && d < k.reach[1] + 16.)
+    .collect()
+}
+
 const GURO_MOUTH: [f64; 2] = [-6655., 8991.5];
 
 /// 구로디지털단지 6번 출구의 광장과 계단이 고가 밑을 차지하는 거리인지. 여기에는 교각을 세우지 않는다. 벽과
@@ -671,7 +704,11 @@ fn fence(way: &Way, from: [f64; 3], to: [f64; 3]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::seoul_land::{LandData, rail_pier_clear};
+    use crate::scene::clearance::Clearance;
+    use crate::scene::rail_ground::rail_pier_site;
+    use crate::scene::seoul_land::{LandData, SeoulLand, rail_pier_clear};
+    use crate::scene::way::gap_at;
+    use crate::seoul::network::{Database, departure};
     #[test]
     fn exits_climb_towards_the_hall() {
         for e in &EXITS {
@@ -701,5 +738,41 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:?}");
+    }
+    /// 교각은 어느 격자에서 시작하든 계단을 뚫지 않고, 계단 곁에서도 고가를 받친다.
+    #[test]
+    fn no_pier_stands_in_the_stairs() {
+        let maps = LandData::load().unwrap();
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for dir in [1., -1.] {
+            let start = if dir > 0. { 0 } else { db.route("K2").stops.len() - 1 };
+            let (plan, tracks) = departure(&db, "K2", start, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            let land = SeoulLand::new(&c, &maps, &Arc::new(Clearance::new(&c)));
+            land.attach_verges();
+            let centre = |d: f64| gap_at(&c, d) / 2.;
+            let (mut seen, mut missing) = (0, vec![]);
+            for st in c.stations.iter().filter(|s| EXITS.iter().any(|e| e.code == s.stop.code)) {
+                let climbs = climbs_near(&c, st.d);
+                for d in js::through(st.d - 140., st.d + 140., 3.) {
+                    if in_guro_stair(&c, d) {
+                        continue;
+                    }
+                    let Some(site) = rail_pier_site(&c, d, &centre, &[0.]) else {
+                        if !climbs_near(&c, d).is_empty() {
+                            missing.push(format!("{} {:.0}", st.stop.name, d - st.d));
+                        }
+                        continue;
+                    };
+                    let near = climbs_near(&c, site.d);
+                    seen += near.len();
+                    for x in site.posts.iter().map(|x| centre(site.d) + x) {
+                        let hit = climbs.iter().chain(&near).any(|k| k.meets(site.d, x));
+                        assert!(!hit, "{} {} at {:.1}: post {x:.1}", c.dir, st.stop.name, site.d - st.d);
+                    }
+                }
+            }
+            assert!(seen > 0 && missing.is_empty(), "{seen} {missing:?}");
+        }
     }
 }
