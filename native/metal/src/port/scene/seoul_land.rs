@@ -454,7 +454,8 @@ impl Heights {
                         // Adjacent track samples share terrain vertices. The closest
                         // sample controls the flat yard, including at oblique crossings.
                         if closest {
-                            let level = p.y - 0.85;
+                            // 남영 북쪽에서는 모양이 다른 노반이 이어진다. 땅이 자갈의 가장자리 바로 밑이라야 그 끝이 턱으로 드러나지 않는다.
+                            let level = p.y - if flat_north(c, d) { 0.6 } else { 0.85 };
                             self.cut.insert(k, mix(level, js::min(level, raw), smoothstep(65., 130., r)));
                             yard_range.insert(k, r);
                         }
