@@ -123,12 +123,19 @@ mod tests {
         let (plan, tracks) = departure_of(&db, "Kf");
         let c = Course::new(&plan.line, 1., &tracks);
         let mut seen = [0, 0];
+        let mut found = vec![];
         for st in c.stations.iter().filter(|st| st.outside && !st.absent && st.siding.is_none()) {
-            let shared = open_pairs(&c, st.d - 4., st.d + 4., &[]).contains(&[0, 1]);
+            // 옆선이 없는 역에서는 `roads`에 같은 자리의 선로가 겹친다. 번호가 아니라 자리로 견준다.
+            let list = roads(&c, &[], st.d);
+            let at = |i: usize, x: f64| js::abs(list[i][0] - x) < 0.5;
+            let gap = list[1][0];
+            let pairs = open_pairs(&c, st.d - 4., st.d + 4., &[]);
+            let shared = pairs.iter().any(|&[i, j]| at(i, 0.) && at(j, gap) || at(i, gap) && at(j, 0.));
+            found.push(format!("{} {}: {list:?}, {pairs:?}", st.stop.name, st.side));
             let island = st.side > 0.;
             assert!(!(shared && island), "{}", st.stop.name);
             seen[usize::from(shared)] += 1;
         }
-        assert!(seen[0] > 0 && seen[1] > 5, "{seen:?}");
+        assert!(seen[0] > 0 && seen[1] > 5, "{seen:?}\n{}", found.join("\n"));
     }
 }
