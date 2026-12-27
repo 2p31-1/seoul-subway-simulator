@@ -2036,11 +2036,13 @@ pub(super) fn distant(kit: &Surfaces, look: &Look) -> Model {
     model.draws.iter_mut().for_each(|d| d.visible = true);
     model
 }
+#[cfg(test)]
 pub(super) fn assemble(kit: &Surfaces, look: &Look) -> Detail {
     furnish(kit, look);
     consist(look)
 }
-pub(super) fn consist(look: &Look) -> Detail {
+#[cfg(test)]
+fn consist(look: &Look) -> Detail {
     with_controls(look).0
 }
 pub(super) fn with_controls(look: &Look) -> (Detail, Vec<super::Control>) {

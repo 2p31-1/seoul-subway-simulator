@@ -3,8 +3,8 @@
 //! 2026년 9월에 코레일과 SR이 합쳐진 뒤로 이름은 KTX-산천이고, 상아색과 자주색 도장은 그대로다.
 //! 130000호대 303편성. 일반실은 열린 선반에 자주색 천, 특실은 덮개 선반에 베이지색 천이다.
 use super::rig::{Curve, Rig, Signal, Spec, guess, source};
-use super::sancheon::{BRAKING, CAB, CARS, KORAIL, Look, ROOMS, TRACTION, WIKI, assemble, distant};
-use super::{Detail, Model, Surfaces, mat};
+use super::sancheon::{BRAKING, CAB, CARS, KORAIL, Look, ROOMS, TRACTION, WIKI, distant};
+use super::{Model, Surfaces, mat};
 use crate::train::util::rgb;
 
 pub(super) const LOOK: Look = Look {
