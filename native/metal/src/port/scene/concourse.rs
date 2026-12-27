@@ -10,7 +10,7 @@ use super::floor_mirror::{Floor, Hole, mirror_lamps};
 use super::geometry::*;
 use super::gimpo_hall::within_passage;
 use super::korean_signs::{is_korail, station_font};
-use super::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOSS, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, GRAIN_PITCH, PAVING, PAVING_PITCH, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft};
+use super::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOSS, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, GRAIN_PITCH, PAVING, PAVING_PITCH, SLATE_PAVING, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft};
 use super::signs::{Sheet, Signs};
 use super::stations::gate_fence;
 use super::stations::globe_lamp::globe;
@@ -2427,8 +2427,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let wall = shades.wall.unwrap_or(dress.wall);
     let wall = if paint.bare && matches!(code, "Ka" | "Kb" | "Ki") { tint(wall, 1.24) } else { color(wall) };
     let grain = floor_hue::hall(code, id);
-    let slab = shades.floor.or(grain.map(|g| g.floor)).unwrap_or(dress.floor);
-    let measured = matches!(code.get(..2), Some("K1" | "Kc" | "Kf"));
+    let slate = grain.map(|g| g.floor).filter(|_| grain.is_some_and(|g| g.stone == SLATE_PAVING));
+    let slab = slate.or(shades.floor).or(grain.map(|g| g.floor)).unwrap_or(dress.floor);
+    let measured = slate.is_none() && matches!(code.get(..2), Some("K1" | "Kc" | "Kf"));
     let slab = if measured && is_korail(line, id, st.outside) { rail_halls::cool_stone(slab) } else { slab };
     // Two lines with halls of their own, see own_halls.rs.
     let own = matches!(code, "Ke" | "Km");
@@ -2475,12 +2476,14 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let lit = |d: f64, _: f64, _: f64| ground_light * (1.02 + 0.1 * js::cos((d - gate) * PI / 1.5));
     let inner = inner_floor(code, id);
     let lay = |u: f64, v: f64, l: f64, r: f64, h: f64| {
-        let shine = Sweep { lum: Some(&lit), ..Sweep::default() };
+        // Counted from the wall, or the joints would jump beside the openings of the stairs.
+        let u_start = if WEB_LOOK { 0. } else { l - left };
+        let shine = Sweep { lum: Some(&lit), u_start, ..Sweep::default() };
         match inner.filter(|_| u < gate) {
             None => b.sweep_with(stone, u, v, &[P(l, h), P(r, h)], slab, slabs, 3.2, shine),
             Some(inner) => {
                 let change = js::min(v, gate);
-                b.sweep_with(stone, u, change, &[P(l, h), P(r, h)], inner, slabs, 3.2, Sweep { lum: Some(&lit), ..Sweep::default() });
+                b.sweep_with(stone, u, change, &[P(l, h), P(r, h)], inner, slabs, 3.2, Sweep { lum: Some(&lit), u_start, ..Sweep::default() });
                 b.sweep_with(stone, change, v, &[P(l, h), P(r, h)], slab, slabs, 3.2, shine);
             }
         }
@@ -2790,7 +2793,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let lid = pale(rim);
     let bright = |d: f64, _: f64, _: f64| roof_light * (2.2 + 0.12 * js::cos((d - gate) * PI / 1.5));
     let sheet = |u: f64, v: f64, l: f64, r: f64, h: f64, lid: Color| {
-        let glow = Sweep { lum: Some(&bright), ..Sweep::default() };
+        // Pieces beside an opening keep the joints of the whole ceiling.
+        let glow = Sweep { lum: Some(&bright), u_start: if WEB_LOOK { 0. } else { l - left }, ..Sweep::default() };
         let boss = paint.boss || rail.is_some_and(|r| r.boss) || super::stations::k4_ansan::dished(code, id);
         let (deck, pitch) = if boss { (CEILING_BOSS, BOSS_PITCH) } else { (CEILING, CEILING_PITCH) };
         b.sweep_with(deck, u, v, &[P(l, h), P(r, h)], lid, pitch, 1.5, glow);
@@ -3334,7 +3338,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
 fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landing: f64, own: bool) {
     let &Hall { y, a, z, gate, left, right, .. } = hall;
     let color = paint.shades.inlay.unwrap_or(0x77756f);
-    let band = |u: f64, v: f64, l: f64, r: f64| b.sweep(stone, u, v, &[P(l, y + 0.004), P(r, y + 0.004)], color, slabs, 3.2);
+    let band = |u: f64, v: f64, l: f64, r: f64| b.sweep_with(stone, u, v, &[P(l, y + 0.004), P(r, y + 0.004)], color, slabs, 3.2, Sweep { u_start: if WEB_LOOK { 0. } else { l - left }, ..Sweep::default() });
     let l0 = left + 0.42;
     let r0 = right - 0.42;
     let borderless = matches!(

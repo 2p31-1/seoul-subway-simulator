@@ -1,6 +1,6 @@
 //! `src/scene/stations/line34-flights.ts`.
 use crate::js::{self, PI};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, P, Sweep};
 use crate::scene::platform_finish::Wall as Finish;
 use crate::scene::stations::line34_halls::Way;
@@ -72,7 +72,7 @@ fn walls(station: (&str, &str)) -> &'static [Wall] {
         // Hongje: brown courses (#31422).
         ("K3", "324") => &[Courses(0.6, 0.2, 0.55, &[0x96664c])],
         // Anguk and Dongguk University: brick (#27329, #31636).
-        ("K3", "328") => &[Brick(0x8a5140)],
+        ("K3", "328") => &[Brick(0x9c7460)],
         ("K3", "332") => &[Brick(0x7d4a3f)],
         // Euljiro 3-ga: an orange band on edge beside the treads (#31646).
         ("K3", "330") => &[Climb(&[(0.95, 0.36, 0xc9713f)])],
@@ -180,7 +180,18 @@ impl Wall {
                     }
                 }
             }
-            Brick(color) => cover(b, Finish::Brick.material(), x, s, [w.z, w.end], &tread, &lid, color, Finish::Brick.pitch()),
+            Brick(color) if WEB_LOOK => cover(b, Finish::Brick.material(), x, s, [w.z, w.end], &tread, &lid, color, Finish::Brick.pitch()),
+            // Level courses in their true size, counted from the floor of the hall.
+            Brick(color) => {
+                let pitch = Finish::Brick.pitch();
+                let pieces = js::max(1., js::ceil((w.end - w.z) / 0.6));
+                let corner = |d: f64, h: f64| (b.coord(d, x + s * 0.007, h), [(h - w.y) / pitch, (d - w.z) / pitch]);
+                for i in js::range(0., pieces) {
+                    let [p, q] = [i, i + 1.].map(|i| w.z + (w.end - w.z) * i / pieces);
+                    let corners = [corner(p, tread(p)), corner(p, lid(p)), corner(q, lid(q)), corner(q, tread(q))];
+                    b.quad_uv(Finish::Brick.material(), corners, color);
+                }
+            }
             Diamond(size, color, inner) => {
                 let d = (w.z + w.end) / 2.;
                 let h = w.tread(d) + HEAD / 2. + 0.05;
