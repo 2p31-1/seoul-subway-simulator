@@ -152,6 +152,7 @@
  "당산/11": {"side":"right"},
  "당산/13": {"side":"right"},
  "대곡/1": {"side":"right"},
+ "대곡/8": {"roof":"wall"},
  "대곡/5": {"pole":"none","kit":"form.plain","roof":"wall"},
  "대공원/5": {"steps":2,"kit":"form.slope"},
  "대림/10": {"pole":"black","side":"left","steps":3},

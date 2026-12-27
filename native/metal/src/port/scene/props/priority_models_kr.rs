@@ -19,11 +19,28 @@ fn roof(station: &str, exit: &str) -> Option<fn(&Batch, Vector3, f64, Lod)> {
     match (station, exit) {
         ("정발산", "1") => Some(entry_a::grid_visor),
         ("화정", "4") => Some(entry_a::rolled_shoulder),
+        ("대곡", "8") => Some(glazed_house),
         _ => None,
     }
 }
 pub fn has_roof(station: &str, exit: &str) -> bool {
     !crate::material::WEB_LOOK && roof(station, exit).is_some()
+}
+/// The low house of Daegok exit 8 behind its portal (43357, 43361). Its depth, the glass at
+/// the sides and the flat roof are estimates.
+fn glazed_house(b: &Batch, p: Vector3, yaw: f64, lod: Lod) {
+    entry_c::square_glass_portal(b, p, yaw, lod);
+    let f = Frame::new(b, p, yaw);
+    f.block(0., 3.02, -3.75, 6.72, 0.2, 7.3, 0xd0ceca);
+    f.block(0., 1.5, -7.4, 6.72, 3., 0.16, 0xb9b8b4);
+    for s in [-1., 1.] {
+        f.block(s * 3.28, 0.2, -3.75, 0.14, 0.4, 7.3, 0xb4b1aa);
+        let o = f.at(s * 3.28, 1.65, -3.75);
+        b.block(Mat::GLASS, o.x, o.y, o.z, 0.04, 2.5, 7.3, 0x6f8488, yaw);
+        for i in 0..5 {
+            f.block(s * 3.28, 1.65, -0.2 - 1.78 * f64::from(i), 0.09, 2.5, 0.07, 0xc9cbca);
+        }
+    }
 }
 /// They are seen from far away, so they do not end with the reach of a detail.
 pub fn exit_roof(b: &Batch, station: &str, exit: &str, p: Vector3, yaw: f64) {
