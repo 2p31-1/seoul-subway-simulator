@@ -14,6 +14,8 @@ const DOORS: u32 = 100_000;
 /// after so many.
 const HALL: u32 = DOORS + 997 * 300;
 const HALLS: u32 = 900;
+/// And those of travellers on an island for the trains out of town.
+const ISLAND: u32 = HALL + HALLS;
 /// How far apart the choices for one place are: beyond every number, and
 /// without a factor in common with the kinds `look` takes in turn.
 const NEXT: u32 = 400_009;
@@ -74,6 +76,9 @@ impl Crowd {
     /// Who has the number of somebody in a ticket hall.
     pub fn passer(&mut self, nth: u32) -> Look {
         self.person(HALL + nth % HALLS, false, 1)
+    }
+    pub fn traveller(&mut self, nth: u32) -> Look {
+        self.person(ISLAND + nth % HALLS, false, 1)
     }
     /// Who has the number of a seat or a door in a train of so many doors to
     /// a car. The answer stays the same for the whole trip.

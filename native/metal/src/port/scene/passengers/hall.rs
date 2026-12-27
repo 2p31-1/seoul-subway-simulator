@@ -332,12 +332,12 @@ impl Walker {
         })
     }
 }
-fn near(a: V3, b: V3, reach: f64) -> bool {
+pub(super) fn near(a: V3, b: V3, reach: f64) -> bool {
     let v = sub(a, b);
     v[1].abs() < 1.6 && v[0] * v[0] + v[2] * v[2] < reach * reach
 }
 /// Round somebody who stands in the way, on the side already nearer.
-fn round(at: V3, yaw: f64, eye: V3, side: &mut Option<f64>) -> V3 {
+pub(super) fn round(at: V3, yaw: f64, eye: V3, side: &mut Option<f64>) -> V3 {
     const ROOM: f64 = 0.62;
     let by = sub(eye, at);
     if !(0.4..2.2).contains(&by[1]) {
