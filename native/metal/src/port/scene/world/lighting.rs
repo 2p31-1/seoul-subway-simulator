@@ -216,6 +216,15 @@ pub fn portals(course: &Course) -> Vec<Portal> {
         .collect()
 }
 
+/// Where the lamps along the line are counted from. Before the seam of Line 2
+/// they are those of the next lap, or they would jump while the train stands
+/// there: a lap is no whole number of their spacing.
+fn first_lamp(c: &Course, d: f64) -> f64 {
+    // The last station with a train in it.
+    let round = c.closed_circuit() && d > c.length - 130.;
+    1.25 + if round { c.length } else { 0. }
+}
+
 /// The lamps the driver has switched on.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Lamps {
@@ -408,10 +417,11 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         decay: 1.48,
     };
     // Recycle a fitting only where its falloff is zero on BOTH ends.
-    let m = ((camd - 1.25) / 7.5).floor();
+    let origin = first_lamp(c, camd);
+    let m = ((camd - origin) / 7.5).floor();
     let dots = std::array::from_fn(|i| {
         let n = m + i as f64 - 1.;
-        let dist = n * 7.5 + 1.25;
+        let dist = n * 7.5 + origin;
         let at = c.nearest(dist);
         let in_station = (at.d - dist).abs() < at.half || !airborne && inside > 0. && along_hall(c, at, dist);
         let even = n % 2. == 0.;
