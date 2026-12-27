@@ -1,6 +1,6 @@
 //! `src/scene/stations/line-floors.ts`.
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::PAVING;
 use crate::scene::stations::ansan_line::station_key;
@@ -125,6 +125,23 @@ fn loose(dark: u32) -> Vec<Piece> {
         .map(|((u, d), color)| strip(u, u + 0.4, d, d + 0.4, color))
         .collect()
 }
+/// Namyeong: a field of slabs before every door, seven of them wide. Two rows of red-brown
+/// ones lie along either side, mixed ones across the ends and grey ones in the middle
+/// (471, 47567). The size is counted in slabs of 0.24 m.
+fn door_field() -> Vec<Piece> {
+    const BROWN: u32 = 0x6b5651;
+    const OCHRE: u32 = 0x75695b;
+    const SLAB: f64 = 0.24;
+    const LONG: f64 = 2.7;
+    let (u, a) = (1.4, (DOORS - LONG) / 2.);
+    let at = |l: f64, r: f64, from: f64, to: f64, color: u32| strip(u + l * SLAB, u + r * SLAB, a + from, a + to, color);
+    let sides = [(0., 2.), (5., 7.)].map(|(l, r)| at(l, r, 0., LONG, BROWN));
+    let ends = [0., LONG - SLAB].into_iter().flat_map(|d| [at(2., 3., d, d + SLAB, BROWN), at(4., 5., d, d + SLAB, BROWN)]);
+    let inner = [SLAB, LONG - 2. * SLAB].into_iter().flat_map(|d| [at(2., 3., d, d + SLAB, OCHRE), at(4., 5., d, d + SLAB, OCHRE)]);
+    sides.into_iter().chain(ends).chain(inner).collect()
+}
+/// Doors of a car of 20 m lie five metres apart on average.
+const DOORS: f64 = 5.;
 pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
     let (period, pieces) = match station_key(route, id) {
         // Hongje: broken black strips beside both rows of columns.
@@ -171,6 +188,7 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         ("K3", "349") => (9.4, vec![strip(1.1, 5., 0., 0.3, 0x9a6f58)]),
         // Seoul Racecourse Park: orange granite among beige slabs.
         ("K4", "436") => (4.8, chequer(0xb8936f)),
+        ("K1" | "K1S", "134") if !WEB_LOOK => (DOORS, door_field()),
         // Baengma: dark slabs behind the yellow studs, some three and a half metres
         // long (353). Their spacing along the track is an estimate.
         ("Kc" | "KcS", "K324") => (9., vec![strip(1.45, 2.05, 0., 3.6, 0x55565a)]),
