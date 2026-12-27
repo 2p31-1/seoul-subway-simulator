@@ -75,6 +75,16 @@ pub enum Order {
     /// Let the user keep this file or hand it on.
     Export { name: String, bytes: Arc<[u8]> },
 }
+/// The pointer of a mouse.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Pointer {
+    #[default]
+    Shown,
+    /// Not seen. A button of the mouse which is down turns the view.
+    Hidden,
+    /// Not seen and kept in the window. The mouse turns the view.
+    Held,
+}
 const SOURCES: &str = "licenses/seoul.md";
 const PRIVACY: &str = "https://github.com/2p31-1/seoul-subway-simulator/blob/main/PRIVACY.md";
 const MAP_SOURCE: &str = "https://www.openstreetmap.org/copyright";
@@ -303,6 +313,17 @@ impl Session {
     /// The trip is what the window shows.
     pub fn riding(&self) -> bool {
         self.ride.as_ref().is_some_and(|r| !r.game.on_map()) && self.next.is_none()
+    }
+    /// What becomes of the pointer of a mouse. `called`: the key is held
+    /// which brings it out for the buttons of the screen.
+    pub fn pointer(&self, called: bool) -> Pointer {
+        let Some(ride) = self.ride.as_ref().filter(|_| self.riding() && !called) else { return Pointer::Shown };
+        let list = self.ui.takes_keys() || self.ui.talking().is_some() || self.ui.fingers().is_some_and(|h| h.sheet().is_some());
+        if ride.game.stage != Stage::On || list {
+            return Pointer::Shown;
+        }
+        let follows = self.ui.prefs.mouse_look && ride.game.sim.derailment.is_none() && !ride.show.dispatch;
+        if ride.show.view.person() || follows { Pointer::Held } else { Pointer::Hidden }
     }
     /// Since the last call.
     pub fn orders(&mut self) -> Vec<Order> {

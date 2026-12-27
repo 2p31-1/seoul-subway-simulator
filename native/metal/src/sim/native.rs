@@ -130,6 +130,8 @@ pub struct Native {
     fingers: Vec<Finger>,
     /// The mouse is over the interface, and one of its buttons is down.
     over: bool,
+    /// The place of the free mouse turns the head, if that is wanted.
+    pub aims: bool,
     pub pressed: bool,
     /// Distance of two fingers.
     spread: f64,
@@ -257,6 +259,7 @@ impl Native {
             window,
             fingers: vec![],
             over: false,
+            aims: true,
             pressed: false,
             spread: 0.,
             tapped: None,
@@ -479,9 +482,16 @@ impl Native {
     fn look_ahead(&mut self) {
         self.with(|_, scene| scene.map(|scene| scene.follow_mouse(0., 0.)));
     }
+    /// The mouse moved by points without a pointer.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn turn(&mut self, [dx, dy]: [f64; 2]) {
+        if self.session.game().is_some_and(|g| g.stage == Stage::On) {
+            self.look(|scene| scene.world.view.drag(dx, dy, false));
+        }
+    }
     /// The free mouse turns the head, if that is wanted.
-    fn hover(&mut self, at: [f32; 2]) {
-        let game = self.session.game().filter(|g| g.stage == Stage::On);
+    pub fn hover(&mut self, at: [f32; 2]) {
+        let game = self.session.game().filter(|g| g.stage == Stage::On && self.aims);
         if game.is_some_and(|g| g.preferences.mouse_look) {
             let [x, y] = [(at[0], self.window.width), (at[1], self.window.height)].map(|(v, all)| f64::from(v) * 2. / f64::from(all) - 1.);
             self.with(|_, scene| scene.map(|scene| scene.follow_mouse(x, y)));

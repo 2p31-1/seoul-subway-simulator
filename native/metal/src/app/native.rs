@@ -1,6 +1,6 @@
 //! `--native`: the window of the game that runs without JavaScript, and
 //! its replay off screen.
-use super::{files, keyboard::Keyboard, mouse::Mouse, screen::Screen};
+use super::{files, keyboard::Keyboard, mouse::Mouse, pointer::Hold, screen::Screen};
 use crate::{
     audio::Sound,
     host::{pose::Pose, ride_store::RideStore},
@@ -8,7 +8,7 @@ use crate::{
     sim::native::{Native, Request},
     wall_clock,
 };
-use seoul_play::Session;
+use seoul_play::{Pointer, Session};
 use seoul_port::{
     game::{Key, KeyPress, Stage},
     session::Pick,
@@ -27,7 +27,7 @@ use std::{
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
-    event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
+    event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::PhysicalKey,
     window::{CursorIcon, Fullscreen, Window, WindowId},
@@ -757,6 +757,7 @@ struct Live {
     start: Instant,
     mouse: Mouse,
     keyboard: Keyboard,
+    hold: Hold,
     pointing: bool,
     typing: bool,
     error: Option<String>,
@@ -774,6 +775,7 @@ fn window(setup: Setup) -> Result<(), String> {
         start: Instant::now(),
         mouse: Mouse::default(),
         keyboard: Keyboard::default(),
+        hold: Hold::default(),
         pointing: false,
         typing: false,
         error: None,
@@ -846,7 +848,17 @@ impl Live {
         (self.game, self.screen, self.window) = (Some(game), Some(screen), Some(window));
         Ok(())
     }
+    /// Hide the pointer during a trip and bring it back for everything else.
+    fn point(&mut self) {
+        let (Some(game), Some(window)) = (&mut self.game, &self.window) else { return };
+        // What the pointer has taken hold of keeps it until it lets go.
+        let called = !window.has_focus() || self.keyboard.modifiers.alt_key() || self.hold.seen() && self.mouse.down();
+        let Some(put) = self.hold.set(game.session.pointer(called), &**window) else { return };
+        game.aims = self.hold.loose();
+        self.mouse.seen(game, self.hold.seen(), put);
+    }
     fn step(&mut self) {
+        self.point();
         let (Some(game), Some(screen), Some(window)) = (&mut self.game, &mut self.screen, &self.window) else { return };
         for patch in game.frame(self.start.elapsed().as_secs_f64() * 1e3, wall_clock()) {
             screen.apply(&patch);
@@ -919,6 +931,9 @@ impl ApplicationHandler for Live {
     }
     /// Also when the system ends the app: that never returns to `window`.
     fn exiting(&mut self, _: &ActiveEventLoop) {
+        if let Some(window) = &self.window {
+            self.hold.set(Pointer::Shown, &**window);
+        }
         if let Some(game) = &mut self.game {
             game.hide(true);
             for request in game.requests() {
@@ -928,6 +943,12 @@ impl ApplicationHandler for Live {
             }
         }
         self.trips.flush();
+    }
+    /// The mouse without its pointer.
+    fn device_event(&mut self, _: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
+        if let (DeviceEvent::MouseMotion { delta: (x, y) }, true, Some(game)) = (event, self.hold.locked(), &mut self.game) {
+            game.turn([x, y]);
+        }
     }
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         let Some(window) = self.window.clone() else { return };
@@ -948,6 +969,7 @@ impl ApplicationHandler for Live {
             WindowEvent::Focused(false) => {
                 self.mouse.forget(game);
                 game.event(Event::Blur);
+                self.point();
             }
             // The setting may have changed elsewhere.
             WindowEvent::Focused(true) => game.session.ui.still(less_motion()),
@@ -960,13 +982,20 @@ impl ApplicationHandler for Live {
             WindowEvent::ModifiersChanged(m) => {
                 self.keyboard.modifiers = m.state();
                 game.session.ui.shift(self.keyboard.modifiers.shift_key());
+                self.point();
             }
+            // The pointer rests while only the way of the mouse counts.
+            WindowEvent::CursorMoved { .. } if self.hold.locked() => (),
             WindowEvent::CursorMoved { position, .. } => {
+                self.hold.inside = true;
                 let at = position.to_logical::<f32>(scale);
                 self.mouse.moved(game, [at.x, at.y]);
             }
             WindowEvent::DroppedFile(path) => game.received(&path),
-            WindowEvent::CursorLeft { .. } => _ = game.event(Event::Leave),
+            WindowEvent::CursorLeft { .. } => {
+                self.hold.inside = false;
+                game.event(Event::Leave);
+            }
             WindowEvent::MouseInput { button, state, .. } => self.mouse.button(game, button, state == ElementState::Pressed),
             WindowEvent::PinchGesture { delta, .. } => self.mouse.pinch(game, delta),
             WindowEvent::MouseWheel { delta, .. } => self.mouse.wheel(game, delta, scale, self.keyboard.modifiers.shift_key()),

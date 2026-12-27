@@ -1918,3 +1918,44 @@ fn pictures_of_the_screens() {
         save(&mut p, "사고-보고");
     }
 }
+
+/// The pointer is seen where something is clicked, and else only with the key.
+#[test]
+fn the_pointer_hides_during_a_trip() {
+    use Pointer::*;
+    let mut p = Player::new(1440., 900.);
+    let is = |p: &Player, want: Pointer, what: &str| {
+        assert_eq!(p.session.pointer(false), want, "{what}");
+        assert_eq!(p.session.pointer(true), Shown, "{what} 부름");
+    };
+    is(&p, Shown, "첫 화면");
+    p.click("시간표");
+    is(&p, Shown, "시간표");
+    p.session.edit(p.scene.as_mut(), edit::Key::Escape);
+    p.click("직접 운전");
+    p.run(1.);
+    for (key, want) in [("Digit2", Hidden), ("Digit3", Hidden), ("Digit4", Hidden), ("Digit5", Hidden), ("Digit6", Hidden), ("Digit8", Hidden), ("Digit9", Held), ("Digit0", Held), ("Digit2", Hidden)] {
+        p.press(key);
+        is(&p, want, key);
+    }
+    // Everything with something to choose, and back.
+    for (open, close) in [("Escape", "Escape"), ("KeyL", "KeyL"), ("KeyG", "KeyG"), ("Quote", "Quote")] {
+        p.press(open);
+        is(&p, Shown, open);
+        p.press(close);
+        is(&p, Hidden, close);
+    }
+    p.session.ui.settings();
+    p.frame();
+    is(&p, Shown, "설정");
+    p.session.edit(p.scene.as_mut(), edit::Key::Escape);
+    p.frame();
+    is(&p, Hidden, "설정을 닫음");
+    p.press("KeyY");
+    is(&p, Held, "마우스 따라보기");
+    p.session.ride.as_mut().unwrap().game.sim.derail(Cause::Overspeed, 0, 1.);
+    p.frame();
+    is(&p, Hidden, "탈선 장면");
+    p.press("Enter");
+    is(&p, Shown, "결과");
+}

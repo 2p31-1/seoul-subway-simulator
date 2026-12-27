@@ -5,6 +5,7 @@ const TOUCH: &[&str] = &[
     "*처음이라면*\n1. *직접 운전*을 누르고 *문 닫기*로 문을 닫습니다.\n2. 부저가 끝나면 레버를 위로 밀어 출발합니다.\n3. 레버를 아래로 당겨 다음 역의 정차 위치에 멈춥니다.\n*탑승하기*를 고르면 열차가 스스로 운행합니다.\n노치는 레버의 단계, 역행은 가속, 타행은 동력 없이 달리는 것, 역전기는 전진과 후진을 고르는 스위치입니다.",
     "*터치 운전*\n오른쪽 레버를 위로 밀면 역행, 아래로 당기면 제동입니다. 손을 떼도 노치는 유지됩니다. 레버 칸 어디를 잡아도 그 자리에서 끈 만큼 움직이고, 역행과 제동 사이의 N에서는 한 번 더 걸립니다. 레버 위쪽과 아래쪽을 짧게 누르면 한 칸씩, 길게 누르면 연속으로 움직이고 N을 누르면 타행합니다.\n비상제동은 *비상*을 길게 누르거나, B8에서 멈춘 뒤 레버를 한 번 더 당기고 있으면 걸립니다. 한 번에 세게 당겨서는 B8까지만 갑니다.\n*시점*에서 카메라와 열차 위치·시각표를, *운전대*에서 역전기·문·자동문·전조등·와이퍼·회생제동·승객 모드를, 오른쪽 위 *메뉴*에서 일시 정지·배속·소리·지도·정차역·설정을 엽니다.\n문과 ATO, 전원·신호 전환 버튼은 쓸 수 있을 때 화면 아래에 나타납니다. 화면을 한 번 누르면 이름과 시각이 잠시 보이고, 드래그로 둘러보고 두 손가락으로 확대합니다. 객실에서는 왼쪽 방향 버튼으로 걷습니다. 걷거나 날 때는 *뛰기*(달리는 사람)를 누르거나 앞으로를 빠르게 두 번 누르면 뛰고, 멈추면 다시 걷습니다. 날 때는 −와 +로 속도를 바꿉니다. 레버와 이동 버튼의 크기, 왼손 배치는 환경 설정에서 바꿉니다.",
 ];
+const MOUSE: &str = "*마우스*\n운행 중에는 마우스 포인터가 보이지 않습니다. Option 키를 누르고 있는 동안 포인터가 나타나 화면의 버튼을 누를 수 있습니다. 걷거나 날 때는 마우스를 움직여 둘러봅니다. 다른 시점에서는 버튼을 누른 채 움직이거나 Y로 마우스 따라보기를 켭니다.\nThe pointer is hidden during a trip. Hold Option to show it and use the buttons on the screen.";
 /// How many of the first texts below are about keys.
 const KEYBOARD: usize = 6;
 const KEYS: &[&str] = &[
@@ -34,7 +35,7 @@ pub(super) fn show(ui: &mut Ui<Act>, touch: bool, small: bool) {
     // With fingers the keys come last, before the sources.
     let (keys, rest) = KEYS.split_at(KEYBOARD);
     let (sources, rest) = rest.split_last().expect("there are texts");
-    let texts: Vec<_> = if touch { [TOUCH, rest, &["*키보드*"], keys].concat() } else { [keys, rest].concat() };
+    let texts: Vec<_> = if touch { [TOUCH, rest, &["*키보드*"], keys].concat() } else { [&keys[..1], &[MOUSE], &keys[1..], rest].concat() };
     for text in texts.iter().chain([sources]) {
         let spans: Vec<_> = text.split('*').enumerate().map(|(i, s)| crate::core::Span(s, if i % 2 == 1 { t.weight(700.) } else { t })).collect();
         ui.rich(BLOCK.margin(0., 0., 14., 0.).fixed(), &spans);
