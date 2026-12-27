@@ -905,6 +905,8 @@
 
 방향 근거가 '사진과 도로'인 출구는 사진에서 차도가 어느 쪽에 있는지 보고 들어가는 방향을 정했다. '도로'는 가까운 도로를 따라 역 중심 쪽으로 내려간다고 본 추정이다. 이미 사진으로 확인한 출구에 같은 규칙을 대면 열에 일곱쯤 맞는다. '사진 없음'인 출구의 차양과 색은 같은 역에서 번호가 가까운 출구를 따랐고, 그런 출구도 없으면 지붕 없는 화강석 입구로 두었다. 실제 모양과 다를 수 있다.
 
+다산 1·2번, 단대오거리 5번, 모란 11번, 부천시청 2번, 삼산체육관 5번, 상동 8번, 노원 6번은 나중에 더했다. 노원 6번만 사진을 보고 놓았다. 실제 입구는 더 넓지만 게임의 보도에 맞춰 폭을 2.72 m로 줄였다. 나머지 일곱 곳은 사진을 찾지 못해 들어가는 방향과 모양이 추정이다. 다산 1·2번의 방향은 3·4번을 따랐다. 노원 5번, 태릉입구 2번, 구리 6·7번, 남위례 1·5번, 몽촌토성 1번은 지도의 점이 건물 안이거나 놓을 자리가 없어 넣지 않았다.
+
 일산 1번은 지도 점이 역 건물 안에 있어 건물 앞벽으로 옮겼다. 표의 15.54m는 지도 점에서 옮긴 거리이며, 앞벽의 자리는 앱의 역 건물 모형에 맞춘 추정이다.
 
 관악 2번은 사진에서 역 건물이 출구 뒤에 있어, 건물을 보고 섰던 방향을 뒤집었다.
@@ -931,9 +933,11 @@
 | 상동 | 5 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/2697271771) | 사진 없음 |
 | 상동 | 6 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/2697271769) | 사진 없음 |
 | 상동 | 7 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/2697271770) | 사진 없음 |
+| 상동 | 8 | 판형 | 도로(추정) | 0.00m | [위치](https://www.openstreetmap.org/node/2697271830) | 사진 없음 |
 | 부천시청 | 3 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/2735909680) | 사진 없음 |
 | 부천시청 | 4 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/2735909665) | 사진 없음 |
 | 부천시청 | 5 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/2735909669) | 사진 없음 |
+| 부천시청 | 2 | 판형 | 도로(추정) | 0.00m | [위치](https://www.openstreetmap.org/node/2735909685) | 사진 없음 |
 | 고속터미널 | 1 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3146856929) | 사진 없음 |
 | 고속터미널 | 6 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3146857229) | 사진 없음 |
 | 고속터미널 | 8 | 아치 | 도로 | 0.50m | [위치](https://www.openstreetmap.org/node/3146849197) | 사진 없음 |
@@ -980,6 +984,7 @@
 | 삼산체육관 | 1 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401145764) | 사진 없음 |
 | 삼산체육관 | 2 | 아치 | 계단 | 0.00m | [위치](https://www.openstreetmap.org/node/3401145763) | 사진 없음 |
 | 삼산체육관 | 4 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401145762) | 사진 없음 |
+| 삼산체육관 | 5 | 아치 | 역(추정) | 0.00m | [위치](https://www.openstreetmap.org/node/3401145760) | 사진 없음 |
 | 몽촌토성 | 2 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171485) | 사진 없음 |
 | 몽촌토성 | 3 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171486) | 사진 없음 |
 | 석촌 | 2 | 개방 | 도로 | 3.50m | [위치](https://www.openstreetmap.org/node/3401171600) | 사진 없음 |
@@ -1007,6 +1012,7 @@
 | 남한산성입구 | 4 | 개방 | 도로 | 7.75m | [위치](https://www.openstreetmap.org/node/3401171634) | 사진 없음 |
 | 단대오거리 | 4 | 개방 | 도로 | 0.71m | [위치](https://www.openstreetmap.org/node/3401171641) | 사진 없음 |
 | 단대오거리 | 6 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171643) | 사진 없음 |
+| 단대오거리 | 5 | 개방 | 도로(추정) | 0.00m | [위치](https://www.openstreetmap.org/node/3401171642) | 사진 없음 |
 | 신흥 | 1 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171645) | 사진 없음 |
 | 신흥 | 2 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171646) | 사진 없음 |
 | 수진 | 1 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171652) | 사진 없음 |
@@ -1018,6 +1024,7 @@
 | 모란 | 8 | 유리 | 도로 | 1.50m | [위치](https://www.openstreetmap.org/node/3401171655) | 사진 없음 |
 | 모란 | 9 | 유리 | 도로 | 3.54m | [위치](https://www.openstreetmap.org/node/3401171661) | 사진 없음 |
 | 모란 | 10 | 유리 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3401171662) | 사진 없음 |
+| 모란 | 11 | 유리 | 도로(추정) | 0.00m | [위치](https://www.openstreetmap.org/node/3401171663) | 사진 없음 |
 | 신중동 | 2 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401205512) | 사진 없음 |
 | 신중동 | 3 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401205510) | 사진 없음 |
 | 신중동 | 4 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401205507) | 사진 없음 |
@@ -1199,6 +1206,7 @@
 | 노원 | 7 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401392476) | 사진 없음 |
 | 노원 | 8 | 판형 | 도로 | 13.65m | [위치](https://www.openstreetmap.org/node/3401392478) | 사진 없음 |
 | 노원 | 9 | 판형 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3401392479) | 사진 없음 |
+| 노원 | 6 | 아치 | 사진과 도로 | 6.25m | [위치](https://www.openstreetmap.org/node/3401392474) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-Nowon-station-entrance-06-20181122-140122.jpg) |
 | 수락산 | 1 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401408353) | 사진 없음 |
 | 수락산 | 2 | 개방 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401408356) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-711-Suraksan-station-entrance-2-20181122-132624.jpg) |
 | 수락산 | 4 | 아치 | 도로 | 0.50m | [위치](https://www.openstreetmap.org/node/3401408357) | 사진 없음 |
@@ -1232,6 +1240,8 @@
 | 다산 | 3 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/12121815038) | 사진 없음 |
 | 다산 | 5 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/12121815041) | 사진 없음 |
 | 다산 | 6 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/12121815040) | 사진 없음 |
+| 다산 | 1 | 판형 | 이웃 출구(추정) | 0.00m | [위치](https://www.openstreetmap.org/node/12121815036) | 사진 없음 |
+| 다산 | 2 | 판형 | 이웃 출구(추정) | 0.00m | [위치](https://www.openstreetmap.org/node/12121815037) | 사진 없음 |
 
 ## 3·4호선의 길가 승강기
 
