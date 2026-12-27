@@ -141,7 +141,8 @@ fn back_fittings(b: &Batch, first: bool, d: f64, dir: f64, x: f64, width: f64, f
 /// beside those of 913, 923, 925, 927 and 931: 40962, 26202, 25822, 31166 and
 /// 32323. Only Sapyeong is known to have a flight of plain stairs (27314).
 fn moves(code: f64) -> bool {
-    [905., 926., 928., 929., 932.].contains(&code)
+    [905., 926., 929., 932.].contains(&code)
+        || WEB_LOOK && code == 928.
         || code >= 934.
         || !WEB_LOOK && (beside(code) || [913., 923., 925., 927., 931.].contains(&code))
 }
@@ -167,11 +168,17 @@ fn pair_belt(code: f64) -> Option<f64> {
 fn four(code: f64) -> bool {
     code == 913. && !WEB_LOOK
 }
+/// Samseong Jungang is the other way round: escalators at the end the trains come in by (28553),
+/// a flight of stairs at the other (30197).
 /// Sapyeong has two escalators at the end the trains leave by (23480) and broad
 /// stone stairs at the other (27314, 33805). Both photographs show one platform
 /// each, and the other is taken to be alike.
-fn forward_only(code: f64) -> bool {
-    code == 924. && !WEB_LOOK
+fn one_end(code: f64) -> Option<f64> {
+    match code as u32 {
+        924 if !WEB_LOOK => Some(1.),
+        928 if !WEB_LOOK => Some(-1.),
+        _ => None,
+    }
 }
 /// What stands before the escalators.
 #[derive(Clone, Copy, PartialEq)]
@@ -240,7 +247,7 @@ fn access_of(code: f64, &Apron { left, right, fence }: &Apron, paired: bool) -> 
     let width = match (island, moves(code)) {
         _ if island && four(code) => (right - left - 5.2).clamp(2.64, 5.8),
         _ if !island && pair_belt(code).is_some() => 3.46,
-        _ if !island && forward_only(code) => 2.26,
+        _ if !island && one_end(code).is_some() => 2.26,
         (true, true) => 2.64,
         (true, false) => 2.24,
         (false, true) => 2.26,
@@ -830,7 +837,7 @@ pub fn nine_station(
                     }
                 }
                 // Those of Sapyeong are pale and carry the yellow notices: 23480.
-                None => landing(b, &along, [x, f, half], right, gate, first && !forward_only(code)),
+                None => landing(b, &along, [x, f, half], right, gate, first && one_end(code).is_none()),
             }
         }
         flank(x, d, dir, width, rise / run);
@@ -1117,7 +1124,7 @@ pub fn nine_station(
         for dir in [-1., 1.] {
             let approach = mid + dir * 12.89;
             // The platform of trains towards greater distances is left of theirs.
-            if moving || forward_only(code) && dir == -s {
+            if moving || one_end(code).is_some_and(|way| dir == -s * way) {
                 // Away from the wall. On an island both sides are alike.
                 let low = if WEB_LOOK || island { -1. } else { -s };
                 escalator(access, mid + dir * 14., dir, span, low);
@@ -1242,8 +1249,11 @@ pub fn nine_station(
                 let x = if island { centre } else { at(width - clear.map_or(0.54, |(u, _)| u)) };
                 let h = over(d, x) - f;
                 let r = clear.map_or(if island { thick } else { 0.473 }, |(_, r)| r);
-                if code == 933. && t == 30. && (d - mid) * b.course.dir > 0. {
-                    lift_block(b, d, x, f, h, r, post, base, &|right| labels.name_for(right));
+                // The last two stations have a core of this shape without a lift among their columns (3344,
+                // 30174, 495). Its place and length are estimates.
+                let core = !WEB_LOOK && (code == 937. || code == 938.);
+                if (code == 933. || core) && t == 30. && (d - mid) * b.course.dir > 0. {
+                    lift_block(b, d, x, f, h, r, post, base, !core, &|right| labels.name_for(right));
                     continue;
                 }
                 if island {

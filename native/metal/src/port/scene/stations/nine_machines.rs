@@ -272,7 +272,7 @@ pub fn safety_zone(b: &Batch, code: f64, d: f64, wall: f64, s: f64, f: f64) {
 /// holds the lift. Photos 44580, 6736 and 6738. The length, the order of the
 /// boards and which end of the platform it stands on are estimates.
 #[allow(clippy::too_many_arguments)]
-pub fn lift_block(b: &Batch, d: f64, x: f64, f: f64, h: f64, r: f64, post: Color, base: u32, name: &dyn Fn(bool) -> SignKey) {
+pub fn lift_block(b: &Batch, d: f64, x: f64, f: f64, h: f64, r: f64, post: Color, base: u32, lift: bool, name: &dyn Fn(bool) -> SignKey) {
     let half = 2.1;
     let dark = 0x3d4046;
     b.box_(Mat::PAINT, d, x, f + 0.006, 2. * r + 0.88, 0.012, 2. * half, 0x5c5d5b);
@@ -295,14 +295,25 @@ pub fn lift_block(b: &Batch, d: f64, x: f64, f: f64, h: f64, r: f64, post: Color
             b.box_(key, d + u, x + k * (r + out / 2.), f + y, out, tall, w, c);
         };
         // Dark bands of the transfer signs run from floor to ceiling.
-        side(-1.75, h / 2., 0.62, h, dark, Mat::PAINT, 0.012);
+        if lift {
+            side(-1.75, h / 2., 0.62, h, dark, Mat::PAINT, 0.012);
+        } else {
+            // Upright joints of the panels.
+            for u in [-half, -0.7, 0.7, half] {
+                side(u, h / 2., 0.014, h, 0x757677, Mat::STEEL, 0.005);
+            }
+        }
         // The door of the lift in its steel frame, with the call button.
-        side(0.95, 1.12, 1.36, 2.24, 0xb9bcbe, Mat::STEEL, 0.02);
-        side(0.95, 1.05, 1.06, 2.1, 0x6f7478, Mat::STEEL, 0.03);
-        side(0.95, 1.05, 0.012, 2.1, 0x33363a, Mat::STEEL, 0.034);
-        side(1.78, 1.1, 0.12, 0.3, 0x2f3236, Mat::PAINT, 0.024);
+        if lift {
+            side(0.95, 1.12, 1.36, 2.24, 0xb9bcbe, Mat::STEEL, 0.02);
+            side(0.95, 1.05, 1.06, 2.1, 0x6f7478, Mat::STEEL, 0.03);
+            side(0.95, 1.05, 0.012, 2.1, 0x33363a, Mat::STEEL, 0.034);
+            side(1.78, 1.1, 0.12, 0.3, 0x2f3236, Mat::PAINT, 0.024);
+        }
         side(-0.55, 1.5, 1.24, 0.64, 0x6e7174, Mat::STEEL, 0.02);
         b.face(name(k > 0.), d - 0.55, x + k * (r + 0.026), f + 1.5, 1.2, 0.6, k * HALF, WHITE, 0.);
-        b.box_(Mat::RED, d + 0.02, x + k * (r + 0.02), f + 2.3, 0.04, 0.26, 0.26, 0xc4262b);
+        if lift {
+            b.box_(Mat::RED, d + 0.02, x + k * (r + 0.02), f + 2.3, 0.04, 0.26, 0.26, 0xc4262b);
+        }
     }
 }

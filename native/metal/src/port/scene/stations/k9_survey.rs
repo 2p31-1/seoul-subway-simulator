@@ -251,7 +251,7 @@ pub fn foot(e: &Entrance, side: f64) -> f64 {
         "1" | "3" => -1.,
         _ => 1.,
     };
-    let leans = e.station == "증미" && side == road || super::k9_west::leans(e) && side == 1.;
+    let leans = e.station == "증미" && side == road || super::k9_west::leans(e) && side == super::k9_west::leaning_side(e);
     if !WEB_LOOK && leans { -side * 0.46 } else { 0. }
 }
 /// Broad posts along both sides that lean towards the front (27858, 528, 433).

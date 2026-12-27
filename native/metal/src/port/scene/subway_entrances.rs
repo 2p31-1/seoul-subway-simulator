@@ -1041,6 +1041,12 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                         title(e.station, 170., 33., 38., 200., white);
                         title(e.en, 350., 34., 18., 130., white);
                         title(e.exit, 478., 33., 42., 50., white);
+                    } else if plate.square {
+                        p.set_fill_style(hex(yellow));
+                        p.fill_rect(40., 12., 44., 40.);
+                        title(e.exit, 62., 33., 32., 40., 0x26282b);
+                        title(e.station, 234., 33., 36., 170., white);
+                        title(e.en, 384., 34., 17., 118., white);
                     } else {
                         let (ko, en) = super::stations::kw_gimpo::way_name(e).unwrap_or((e.station, e.en));
                         title(ko, 170., 33., 40., 250., white);

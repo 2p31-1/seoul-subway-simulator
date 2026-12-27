@@ -53,7 +53,7 @@ pub fn glass_board(e: &Entrance) -> Option<Board> {
         "정자" => (2.4, front + 0.8, e.width * 0.62),
         _ => (2.5, front + 0.12, js::min(e.width * 0.9, 2.9)),
     };
-    Some(Board { h, v, width, height: width / 8., size: [512., 64.], back: true, blue: true })
+    Some(Board { h, v, width, height: width / 8., size: [512., 64.], back: true, blue: true, square: false })
 }
 /// What stands before the mouth: engraved posts and the raised glass.
 pub fn front_parts(b: &Batch, e: &Entrance, s: &Site) {
@@ -141,7 +141,7 @@ pub fn panel_board(e: &Entrance, kind: Panel) -> Board {
         Panel::Visor => (2.36, front + 0.3, e.width * 0.72, 0.34),
         Panel::Lintel => (2.93, front - 0.17, e.width * 0.86, 0.44),
     };
-    Board { h, v, width, height, size: [512., 64.], back: true, blue: true }
+    Board { h, v, width, height, size: [512., 64.], back: true, blue: true, square: false }
 }
 pub fn panel_gate(b: &Batch, e: &Entrance, s: &Site, kind: Panel) {
     let u = e.width / 2.;
