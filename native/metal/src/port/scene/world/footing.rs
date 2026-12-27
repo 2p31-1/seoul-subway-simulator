@@ -8,6 +8,7 @@ use super::ground::{GroundStream, Order, Plot};
 use super::stream::SECTION;
 use super::work::{Job, Key, Workshop};
 use crate::course::Course;
+#[cfg(any(test, feature = "oracle"))]
 use crate::model::Model;
 use crate::scene::bridges::spans;
 use crate::scene::cityscape::{self, TILE};
@@ -86,20 +87,19 @@ impl Footing {
         self.stamp += 1;
         self.barrier = model.map_or(vec![], shells);
     }
-    pub fn section(&mut self, i: i64, model: Option<&Model>) {
+    pub fn section(&mut self, i: i64, shells: Option<Shells>) {
         self.stamp += 1;
-        match model {
-            Some(model) => self.sections.insert(i, shells(model)),
+        match shells {
+            Some(shells) => self.sections.insert(i, shells),
             None => self.sections.remove(&i),
         };
     }
     /// The doors of a station are closed when it arrives. Nobody boards, so
-    /// they stay so here.
-    pub fn station<'a>(&mut self, i: usize, models: impl IntoIterator<Item = &'a Model>, shaft: Option<&Model>) {
+    /// they stay so here. `furnished` unless there is a shaft: then a hall may
+    /// be missing. See `visit`.
+    pub fn station(&mut self, i: usize, body: Shells, shaft: Shells, furnished: bool) {
         self.stamp += 1;
-        let body = models.into_iter().flat_map(shells).collect();
-        // Where there is a shaft, a hall may be missing. See `visit`.
-        let stop = Stop { body, shaft: shaft.map_or(vec![], shells), furnished: shaft.is_none(), ..Stop::default() };
+        let stop = Stop { body, shaft, furnished, ..Stop::default() };
         self.stations.insert(i, stop);
     }
     pub fn hall(&mut self, i: usize, shells: Vec<Shell>) {

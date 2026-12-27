@@ -888,7 +888,7 @@ impl Ride<'_> {
                 let made = halls.entry(i).or_insert_with(|| {
                     let station = shop.make(Key::Station(i), Job::Plain);
                     let Made::Station(own) = &station else { unreachable!() };
-                    let hall = own.upstairs.clone().map(|up| shop.make(Key::Hall(i), Job::Hall(up)));
+                    let hall = own.0.upstairs.clone().map(|up| shop.make(Key::Hall(i), Job::Hall(up)));
                     [station].into_iter().chain(hall).collect()
                 });
                 for (piece, what) in made.iter().zip(["station", "hall"]) {

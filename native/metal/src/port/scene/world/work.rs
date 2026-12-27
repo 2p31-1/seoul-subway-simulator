@@ -60,7 +60,8 @@ impl Job {
 }
 pub enum Piece {
     Section(Section),
-    Station(Box<Station>),
+    /// With what there is to stand on, and what its stairs are lined with.
+    Station(Box<(Station, [Vec<Shell>; 2])>),
     /// With what there is to stand on.
     Hall(Box<(Model, Vec<Shell>)>),
     Bridge(Model),
@@ -69,6 +70,7 @@ pub enum Piece {
 }
 pub struct Section {
     pub model: Model,
+    pub shells: Vec<Shell>,
     pub lamps: Option<Lamps>,
     pub crossing: Option<CrossingMotion>,
     pub tongues: Option<TongueMotion>,
@@ -78,7 +80,7 @@ impl Piece {
     pub fn models(&self) -> Vec<&Model> {
         match self {
             Self::Section(s) => vec![&s.model],
-            Self::Station(s) => s.models().collect(),
+            Self::Station(s) => s.0.models().collect(),
             Self::Hall(hall) => vec![&hall.0],
             Self::Bridge(m) | Self::Town(cityscape::Piece::Tile(m)) => vec![m],
             Self::Plot(p) => p.solid(),
@@ -90,7 +92,7 @@ impl Piece {
     pub fn discard(&self, kit: &Surfaces) {
         match self {
             Self::Section(s) => discard(kit, &s.model),
-            Self::Station(s) => s.shaft.iter().chain([&s.model]).for_each(|m| discard(kit, m)),
+            Self::Station(s) => s.0.shaft.iter().chain([&s.0.model]).for_each(|m| discard(kit, m)),
             Self::Hall(hall) => discard(kit, &hall.0),
             Self::Bridge(m) => discard(kit, m),
             Self::Plot(p) => discard_plot(kit, p),
@@ -121,9 +123,15 @@ impl Workshop {
                 let mut s = track_beside(c, kit, a, z, job.streets());
                 let crossing = (c.line.code == "Kc").then(|| CrossingMotion::new(c, a, z, &mut s.model)).flatten();
                 let tongues = TongueMotion::of(c, a, z, &s.model);
-                Piece::Section(Section { model: s.model, lamps: s.lamps, crossing, tongues })
+                let shells = shells(&s.model);
+                Piece::Section(Section { model: s.model, shells, lamps: s.lamps, crossing, tongues })
             }
-            (Key::Station(i), job) => Piece::Station(Box::new(Station::beside(c, kit, &c.stations[i], &self.net, job.streets()))),
+            (Key::Station(i), job) => {
+                let station = Station::beside(c, kit, &c.stations[i], &self.net, job.streets());
+                let solid = station.models().skip(usize::from(station.shaft.is_some())).flat_map(shells).collect();
+                let shaft = station.shaft.as_ref().map_or(vec![], shells);
+                Piece::Station(Box::new((station, [solid, shaft])))
+            }
             (Key::Hall(_), Job::Hall(upstairs)) => {
                 let land = &self.grounds.land;
                 let model = upstairs.build(c, kit, &|x, z| land.ground(x, z));
