@@ -26,6 +26,27 @@ pub(super) fn reach(c: &Course, st: &Platform, way: f64) -> f64 {
     }
     js::max(st.half, platform_reach(c, st, way))
 }
+/// Side of the track and from where to where `DOORS` leaves it open.
+struct Openings(Vec<(f64, [f64; 2])>);
+fn openings(c: &Course) -> &[(f64, [f64; 2])] {
+    let find = || {
+        let mut out = vec![];
+        for (name, ends) in DOORS {
+            let there = c.line.code.starts_with("K1").then(|| c.stations.iter().find(|s| s.stop.name == name)).flatten();
+            if let Some(st) = there {
+                let [(p, x), (q, _)] = ends.map(|[x, z]| cross_section(c, x, z, st.d));
+                out.push((js::sign(x), [js::min(p, q), js::max(p, q)]));
+            }
+        }
+        Openings(out)
+    };
+    if WEB_LOOK { &[] } else { &c.memo.peek(find).0 }
+}
+/// The openings on one side that have a part between `a` and `z`. The plain retaining walls of
+/// `ground_walls.rs` leave them free as well.
+pub(super) fn open_between(c: &Course, [a, z]: [f64; 2], side: f64) -> impl Iterator<Item = [f64; 2]> {
+    openings(c).iter().filter(move |(s, [lo, hi])| *s == side && *lo < z && *hi > a).map(|(_, open)| *open)
+}
 /// The runs without what stands beside a platform that is longer than the tables have it.
 pub(super) fn off_platforms(c: &Course, mut runs: Vec<NoiseRun>) -> Vec<NoiseRun> {
     if WEB_LOOK {
@@ -38,12 +59,8 @@ pub(super) fn off_platforms(c: &Course, mut runs: Vec<NoiseRun>) -> Vec<NoiseRun
         }
         runs = without(runs, None, [st.d - back - CLEAR, st.d + on + CLEAR]);
     }
-    for (name, ends) in DOORS {
-        let there = c.line.code.starts_with("K1").then(|| c.stations.iter().find(|s| s.stop.name == name)).flatten();
-        if let Some(st) = there {
-            let [(p, x), (q, _)] = ends.map(|[x, z]| cross_section(c, x, z, st.d));
-            runs = without(runs, Some(js::sign(x)), [js::min(p, q), js::max(p, q)]);
-        }
+    for (side, open) in openings(c) {
+        runs = without(runs, Some(*side), *open);
     }
     runs
 }
@@ -132,6 +149,12 @@ mod tests {
                     let runs = barriers(&c, lo - 12.0_f64, hi + 12.0_f64);
                     let beside: Vec<_> = runs.iter().filter(|r| r.side == side).collect();
                     println!("{line} {dir:+} {name}: door {:.1} m on, {x:.2}; open {lo:.1}..{hi:.1}; {} walls", at - st.d, beside.len());
+                    // Nor does a plain retaining wall take the place of the other.
+                    for (a, z) in crate::scene::ground_walls::pieces(&c, lo - 12.0_f64, hi + 12.0_f64, 0, side) {
+                        if z > lo + 0.01_f64 && a < hi - 0.01_f64 {
+                            wrong.push(format!("{line} {dir:+} {name}: a retaining wall in the way, {:.1} to {:.1} m", a - at, z - at));
+                        }
+                    }
                     if beside.is_empty() {
                         wrong.push(format!("{line} {dir:+} {name}: no wall beside the opening"));
                     }
