@@ -1,5 +1,6 @@
-//! Trips of the web game, rendered to memory. Nothing is played.
+//! Sound rendered to memory. Nothing is played.
 use super::*;
+use seoul_port::seoul::announcement::Progress::{End, Start, Working};
 use serde_json::json;
 
 // RMS of the left channel between two times.
@@ -14,13 +15,13 @@ fn level(stereo: &[f32], from: f64, to: f64) -> f64 {
 fn a_silenced_line_stops_and_the_next_one_is_complete() {
     let mut sound = Sound::offline();
     sound.speech = Speech::canned(3.);
-    assert!(sound.replies()[0].starts_with("game.setVoices"));
+    assert!(sound.voices().is_some());
     let speak = |id: u64| json!({"type":"speak","id":id,"voice":"ko-KR","text":"옥수"});
     let run = |sound: &mut Sound, seconds: f64| {
         let mut events = Vec::new();
         for tick in 0..(seconds * 60.) as usize {
-            let replies = sound.replies();
-            events.extend(replies.into_iter().map(|r| (tick as f64 / 60., r)));
+            let news = sound.progress().into_iter().filter(|n| !matches!(n.1, Working));
+            events.extend(news.map(|n| (tick as f64 / 60., n)));
             sound.advance(1. / 60.);
         }
         events
@@ -28,15 +29,14 @@ fn a_silenced_line_stops_and_the_next_one_is_complete() {
     sound.play(&[speak(1)]);
     let events = run(&mut sound, 0.5);
     assert_eq!(events.len(), 1);
-    assert_eq!(events[0].1, "game.spoken(1,'start')");
+    assert!(matches!(events[0].1, (1, Start)), "{events:?}");
     sound.play(&[json!({"type":"silence","id":1})]);
     assert!(run(&mut sound, 0.5).is_empty());
     assert!(level(sound.samples(), 0.1, 0.5) > 0.3);
     assert_eq!(level(sound.samples(), 0.6, 1.), 0.);
     sound.play(&[speak(2)]);
     let events = run(&mut sound, 4.);
-    let names: Vec<_> = events.iter().map(|e| e.1.as_str()).collect();
-    assert_eq!(names, ["game.spoken(2,'start')", "game.spoken(2,'end')"]);
+    assert!(matches!(events[..], [(_, (2, Start)), (_, (2, End))]), "{events:?}");
     assert!((events[1].0 - 3.).abs() < 0.06, "{events:?}");
     // Held sound neither plays nor advances.
     sound.play(&[speak(3)]);
