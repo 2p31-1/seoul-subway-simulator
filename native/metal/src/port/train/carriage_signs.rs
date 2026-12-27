@@ -178,14 +178,8 @@ pub fn line_nine_door(p: &Pen, number: &str, door: f64) {
     label(p, "호", 157., 20., 16., DARK, 16., 720.);
     label(p, js::string(door), 177., 18., 26., DARK, 18., 690.);
     label(p, "번 출입문입니다.", 244., 20., 16., DARK, 111., 550.);
-    stroke(p, css("#8c9091"), 1.3, &[156., 41., 156., 73.]);
-    label(p, "고객지원센터", 77., 48., 13., DARK, 136., 510.);
-    label(p, "(TEL) 02-2656-0009", 77., 68., 14., DARK, 140., 580.);
-    label(p, "문자서비스", 235., 48., 13., DARK, 134., 510.);
-    label(p, "(SMS) 1544-4009", 235., 68., 14., DARK, 137., 580.);
-    dot(p, 128., 91., 7., css("#1e2b44"));
-    label(p, "9", 128., 91., 11., WHITE, 920., 720.);
-    label(p, "METRO9", 165., 91., 11., css("#1e2b44"), 53., 800.);
+    // The telephone numbers of the real note are left out.
+    operators::word(p, Operator::Nine, Slot::Word, [72., 46., 170., 40.], css("#1e2b44"));
 }
 fn equipment(p: &Pen, n: f64, x: f64, y: f64, s: f64) {
     let colors = [css("#aa2126"), css("#aa2126"), css("#b72869"), css("#183972"), css("#242326"), css("#203b6b"), css("#b92328")];

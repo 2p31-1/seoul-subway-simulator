@@ -1336,7 +1336,7 @@ fn a_problem_can_be_told_in_a_low_window() {
             let text = ui.tree.nodes.iter().enumerate().filter(|(i, n)| *i > told && matches!(n.content, Content::Text(_))).nth(1).unwrap().1.area();
             assert!(text[0] >= x && text[0] + text[2] <= x + w && text[1] > y && text[1] + text[3] <= y + h, "{width} {kind:?}: {text:?}");
             let button = ui.elements().into_iter().find(|e| e.id == report.id()).unwrap();
-            assert!(button.label.starts_with(name) && button.label.contains("GitHub 계정") && button.label.contains("누구에게나 보입니다"), "{}", button.label);
+            assert!(button.label.starts_with(name) && button.label.contains("GitHub 계정") && button.label.contains("누구나 볼 수 있습니다"), "{}", button.label);
             click(&mut ui, report);
             assert!(matches!(std::mem::take(&mut ui.requests)[..], [Request::Report(k)] if k == kind));
             // As a link: only the return key follows it.
@@ -1346,6 +1346,28 @@ fn a_problem_can_be_told_in_a_low_window() {
             key(&mut ui, Key::Enter);
             assert!(matches!(ui.requests[..], [Request::Report(k)] if k == kind));
         }
+    }
+}
+
+/// The settings lead to what the app keeps and sends.
+#[test]
+fn the_privacy_policy_opens_from_the_settings() {
+    for (width, height, touch) in [(320., 568., true), (568., 320., true), (393., 852., true), (1440., 900., false)] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, touch, [0.; 4]);
+        ui.settings();
+        frame(&mut ui);
+        ui.show(Act::Privacy.id());
+        frame(&mut ui);
+        frame(&mut ui);
+        let area = |a| ui.tree.nodes.iter().find(|n| n.action == Some(a)).unwrap().area();
+        let ([_, y, _, h], done) = (area(Act::Privacy), area(Act::Done));
+        assert!(y > 0. && h >= 43.5 && y + h <= done[1], "{width}x{height}: {y} {h} {done:?}");
+        click(&mut ui, Act::Privacy);
+        assert!(matches!(std::mem::take(&mut ui.requests)[..], [Request::Privacy]), "{width}x{height}");
+        ui.ring = Some(Act::Privacy);
+        key(&mut ui, Key::Enter);
+        assert!(matches!(ui.requests[..], [Request::Privacy]));
     }
 }
 

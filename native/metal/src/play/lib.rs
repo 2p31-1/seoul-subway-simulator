@@ -75,6 +75,7 @@ pub enum Order {
     Export { name: String, bytes: Arc<[u8]> },
 }
 const SOURCES: &str = "licenses/seoul.md";
+const PRIVACY: &str = "https://github.com/2p31-1/seoul-subway-simulator/blob/main/PRIVACY.md";
 const MAP_SOURCE: &str = "https://www.openstreetmap.org/copyright";
 /// How a key is held.
 #[derive(Clone, Copy, Debug, Default)]
@@ -644,6 +645,7 @@ impl Session {
             }
             Request::Fullscreen => self.orders.push(Order::Fullscreen),
             Request::Sources => self.orders.push(Order::Browse(SOURCES)),
+            Request::Privacy => self.orders.push(Order::Browse(PRIVACY)),
             Request::Report(kind) => self.orders.push(Order::Report(kind, self.facts())),
             Request::Names(ask) => self.ask(scene, ask),
             Request::MapCredit => self.orders.push(Order::Browse(MAP_SOURCE)),

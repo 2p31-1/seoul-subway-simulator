@@ -84,6 +84,11 @@ const TWIN_HALF: f64 = TWIN_STEPS + 1.2;
 pub fn twin_well(c: &Course, st: &Platform) -> Option<f64> {
     (!WEB_LOOK && c.line.code == "Kk" && st.stop.code == "Y110").then_some(TWIN_HALF)
 }
+/// Both ends of that opening and half its width, where it meets the track between `a` and `z`.
+pub fn twin_hole(c: &Course, a: f64, z: f64) -> Option<([f64; 2], f64)> {
+    let holes = c.stations.iter().filter_map(|st| Some(([st.d - 7., st.d + 7.], twin_well(c, st)?)));
+    holes.filter(|([u, v], _)| *v > a && *u < z).map(|([u, v], half)| ([js::max(a, u), js::min(z, v)], half)).next()
+}
 /// Middle and width of each way into the hall: the stairs and the escalator beside them.
 fn doorways(c: &Course, st: &Platform, aprons: &[Apron], mid: f64) -> Vec<[f64; 2]> {
     let Some(Stairwell { inner, outer }) = side_belt(c, st).map(|belt| belt.opening()) else { return vec![] };
@@ -944,7 +949,7 @@ fn named_end(code: &str) -> Option<f64> {
 }
 /// The name there is without the Chinese characters of the side walls.
 fn end_name(b: &Batch, st: &Platform) -> Mat {
-    super::hall_fittings::print(b, &format!("EverLine end {}", st.stop.code), 1280., 256., 1., |p| {
+    super::hall_fittings::print(b, &format!("Yongin end {}", st.stop.code), 1280., 256., 1., |p| {
         crate::scene::concourse::rect(p, "#918a80", 0., 0., 1280., 256.);
         crate::scene::concourse::write(p, &format!("{}역", st.stop.name), 640., 96., 136., 1100., "#f0f0ea", 700);
         crate::scene::concourse::write(p, &st.stop.en, 640., 208., 62., 1000., "#f0f0ea", 600);

@@ -1642,6 +1642,24 @@ fn a_preset_from_outside_is_shown_and_a_wrong_one_changes_nothing() {
     p.frame();
     assert_eq!((operator(p).as_str(), p.session.ui.sheet_name()), ("한빛도시철도", ""));
 }
+/// The note at the doors of Line 9 and the badges of the transfer signs.
+#[test]
+fn signs_take_the_names_of_the_settings() {
+    use seoul_port::{canvas::Pen, operators::{self, Operator}, train::carriage_signs::line_nine_door};
+    let _names = Names::new();
+    let note = || {
+        let p = Pen::new(314., 105.);
+        line_nine_door(&p, "9523", 8.);
+        p.read(0, 0, 314, 105)
+    };
+    let before = note();
+    assert_eq!((note() == before, operators::badge(Operator::Gimpo)), (true, "김포"));
+    let mut book = operators::Book::default();
+    book.rename(Operator::Nine, "한빛선", "");
+    book.rename(Operator::Gimpo, "가온골드", "");
+    operators::install(book);
+    assert_eq!((note() == before, operators::badge(Operator::Gimpo)), (false, "골드"));
+}
 #[test]
 fn a_trip_goes_on_with_its_new_names() {
     let mut names = Names::new();

@@ -106,7 +106,7 @@ fn route_map(b: &Batch, st: &Platform, own: bool) -> Option<Mat> {
         (from, to) = (to, from);
     }
     let count = stops.len() as f64;
-    Some(print(b, &format!("EverLine map {} to {}", st.stop.code, to.stop.code), 1536., 240., 0.95, |p| {
+    Some(print(b, &format!("Yongin map {} to {}", st.stop.code, to.stop.code), 1536., 240., 0.95, |p| {
         rect(p, "#5cb544", 0., 0., 1536., 92.);
         rect(p, "#3b3d3f", 0., 92., 1536., 148.);
         write(p, "용인경전철", 170., 48., 46., 280., "#fff", 600);
@@ -135,17 +135,17 @@ pub fn leaf(k: &Batch, at: [f64; 5], i: usize, count: usize, o: f64, own: bool) 
     let q = x + s * 0.021;
     let wide = span - 0.24;
     k.box_(Mat::PAINT, d, x, f + 0.36, 0.034, 0.18, wide, 0xe9c51f);
-    k.face(print(k, "EverLine gap plate", 768., 168., 0.95, gap_plate), d, q, f + 0.36, wide, 0.18, s * HALF, WHITE, 0.);
+    k.face(print(k, "Yongin gap plate", 768., 168., 0.95, gap_plate), d, q, f + 0.36, wide, 0.18, s * HALF, WHITE, 0.);
     k.box_(Mat::PAINT, d, x, f + 1.036, 0.034, 0.1, wide, 0x6d6661);
     let key = if left {
         let text = format!("1-{number}");
-        print(k, &format!("EverLine door {text}"), 800., 100., 0.95, |p| strip(p, Some(&text)))
+        print(k, &format!("Yongin door {text}"), 800., 100., 0.95, |p| strip(p, Some(&text)))
     } else {
-        print(k, "EverLine door marks", 800., 100., 0.95, |p| strip(p, None))
+        print(k, "Yongin door marks", 800., 100., 0.95, |p| strip(p, None))
     };
     k.face(key, d, q, f + 1.036, wide, 0.1, s * HALF, WHITE, 0.);
     if left && last {
-        let key = print(k, "EverLine wheelchair mark", 208., 256., 0.95, |p| {
+        let key = print(k, "Yongin wheelchair mark", 208., 256., 0.95, |p| {
             rect(p, "#58b53b", 0., 0., 208., 256.);
             chair(p);
         });
@@ -156,7 +156,7 @@ pub fn leaf(k: &Batch, at: [f64; 5], i: usize, count: usize, o: f64, own: bool) 
     // the others (6886, 31020, 4847, 31033).
     if left != last {
         k.box_(Mat::PAINT, d, x, f + 1.5, 0.034, 0.55, 0.44, 0xe6e4de);
-        k.face(print(k, "EverLine manual opening", 320., 400., 0.95, manual), d, q, f + 1.5, 0.44, 0.55, s * HALF, WHITE, 0.);
+        k.face(print(k, "Yongin manual opening", 320., 400., 0.95, manual), d, q, f + 1.5, 0.44, 0.55, s * HALF, WHITE, 0.);
     }
 }
 
@@ -174,7 +174,7 @@ pub fn pane(b: &Batch, id: &str, d: f64, l: f64, x: f64, s: f64, f: f64, doors: 
         let (dark, pale) = (d + way * l / 4., d - way * l / 4.);
         b.box_(Mat::RUBBER, dark, x, f + 1.13, 0.118, 2.262, l / 2., 0x15181b);
         b.box_(Mat::STEEL, dark, x + s * 0.06, f + 1.2, 0.004, 0.012, l / 2., 0x3a3f43);
-        let key = print(b, "EverLine green plate", 160., 256., 0.95, |p| {
+        let key = print(b, "Yongin green plate", 160., 256., 0.95, |p| {
             rect(p, "#7ccb4e", 0., 0., 160., 256.);
             rect(p, "#eef4e8", 18., 22., 124., 60.);
             for y in [104., 130., 156.] {
@@ -199,19 +199,19 @@ pub fn pane(b: &Batch, id: &str, d: f64, l: f64, x: f64, s: f64, f: f64, doors: 
     let wide = l - 0.33;
     b.box_(Mat::PAINT, d, x, f + low, 0.031, 0.1, wide, 0xb23238);
     if wide > 0.6 {
-        b.face(print(b, "EverLine emergency band", 1280., 100., 0.95, band), d, x + s * 0.019, f + low, wide, 0.1, s * HALF, WHITE, 0.);
+        b.face(print(b, "Yongin emergency band", 1280., 100., 0.95, band), d, x + s * 0.019, f + low, wide, 0.1, s * HALF, WHITE, 0.);
     }
     if place == 2. || place == 3. {
         // The handles meet in the middle of the pair.
         let e = if place == 2. { -way } else { way };
         b.box_(Mat::STEEL, d + e * (l / 2. - 0.055), x + s * 0.06, f + 1.12, 0.012, 0.3, 0.06, 0xc9cdce);
         b.box_(Mat::RUBBER, d + e * (l / 2. - 0.055), x + s * 0.068, f + 1.12, 0.006, 0.2, 0.03, 0x2a2e31);
-        b.face(print(b, "EverLine emergency notice", 240., 250., 0.95, escape), d + e * (l / 2. - 0.34), x + s * 0.02, f + 1.6, 0.3, 0.32, s * HALF, WHITE, 0.);
+        b.face(print(b, "Yongin emergency notice", 240., 250., 0.95, escape), d + e * (l / 2. - 0.34), x + s * 0.02, f + 1.6, 0.3, 0.32, s * HALF, WHITE, 0.);
     }
     // Giheung 10964 to 10967 and 50310, Kangnam Univ. 6880 and 6881, Everland 46633.
     if place >= 4. && matches!(id, "Y110" | "Y111" | "Y124") && l > 1.2 {
         let right = way * s * b.layout_sign(d) > 0.;
-        let name = if right { "EverLine move right" } else { "EverLine move left" };
+        let name = if right { "Yongin move right" } else { "Yongin move left" };
         let tall = (l - 0.3) * 280. / 1280.;
         b.box_(Mat::PAINT, d, x, f + 2.17 - tall / 2., 0.031, tall, l - 0.3, 0xe2662a);
         b.face(print(b, name, 1280., 280., 0.95, |p| forward(p, right)), d, x + s * 0.019, f + 2.17 - tall / 2., l - 0.3, tall, s * HALF, WHITE, 0.);
@@ -229,7 +229,7 @@ pub fn row(b: &Batch, st: &Platform, doors: &[f64], edge: f64, x: f64, s: f64, f
         // the studs (36166, 36160, 36154, 36149, 36143, 36140).
         let number = if own { doors.len() - i } else { i + 1 };
         let text = format!("1-{number}");
-        let key = print(b, &format!("EverLine floor {text}"), 2240., 128., 0.8, |p| {
+        let key = print(b, &format!("Yongin floor {text}"), 2240., 128., 0.8, |p| {
             rect(p, "#85827b", 0., 0., 2240., 128.);
             for x in [8., 1592.] {
                 rect(p, RED, x, 6., 640., 116.);
@@ -320,10 +320,10 @@ pub fn fittings(b: &Batch, st: &Platform, [c, v]: [f64; 2], x: f64, wall: f64, s
     let id = &*st.stop.code;
     let (q, yaw) = (x - s * 0.186, -s * HALF);
     b.box_(Mat::STEEL, c - 0.37, x, f + 0.86, 0.36, 1.72, 0.68, 0xa8abaa);
-    b.face(print(b, "EverLine hydrant", 330., 860., 0.85, hydrant), c - 0.37, q, f + 0.86, 0.66, 1.7, yaw, WHITE, 0.);
+    b.face(print(b, "Yongin hydrant", 330., 860., 0.85, hydrant), c - 0.37, q, f + 0.86, 0.66, 1.7, yaw, WHITE, 0.);
     b.box_(Mat::RED, c - 0.37 - 0.17, q - s * 0.02, f + 1.09, 0.05, 0.075, 0.075, 0xd83a35);
     b.box_(Mat::STEEL, c + 0.37, x, f + 0.98, 0.36, 1.96, 0.76, 0xa8abaa);
-    b.face(print(b, "EverLine station plan", 370., 975., 0.9, plan), c + 0.37, q, f + 0.98, 0.74, 1.94, yaw, WHITE, 0.);
+    b.face(print(b, "Yongin station plan", 370., 975., 0.9, plan), c + 0.37, q, f + 0.98, 0.74, 1.94, yaw, WHITE, 0.);
     b.box_(Mat::PAINT, c - 0.9, x, f + 0.03, 0.26, 0.06, 0.26, 0xb42a29);
     b.pole(Mat::PAINT, c - 0.9, x, f + 0.29, 0.075, 0.46, 0xb42a29);
     b.pole(Mat::RUBBER, c - 0.9, x, f + 0.56, 0.03, 0.08, 0x202326);
