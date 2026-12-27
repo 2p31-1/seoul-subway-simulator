@@ -1023,7 +1023,7 @@ fn jointed(rows: usize, columns: usize, [joint, bed]: [f64; 2], color: &str, bon
 
 /// Two courses of six tiles on end. V runs along the wall, so every other
 /// tile is moved by half its height in U (Sanggye, #27782).
-fn staves() -> Texture {
+fn tall_courses() -> Texture {
     canvas_map(256., 256., |c, w, h| {
         c.set_fill_style(css("#4a4641"));
         c.fill_rect(0., 0., w, h);
@@ -1886,7 +1886,7 @@ pub fn finish_materials(kit: &Surfaces) {
         // Daecheong lays the same tile without a bond, Hangnyeoul on end.
         joined("wall-course", tiles(4, 2, 3.6, "#3f3e3b", false));
         joined("wall-upright", tiles(2, 4, 3.6, "#3f3e3b", false));
-        joined("wall-stave", staves());
+        joined("wall-stave", tall_courses());
         joined("wall-wide", tiles(3, 2, 2.2, "#55534e", false));
         joined("wall-panel", tiles(2, 1, 1.6, "#6c6b69", false));
         // Glazed metal sheets of the Ui-Sinseol Line, 0.72 m by 1.6 m with open
