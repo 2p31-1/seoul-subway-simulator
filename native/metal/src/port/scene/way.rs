@@ -95,7 +95,7 @@ use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard, yongsan_yard_beside};
-use crate::seoul::map::l1::{calling_ends, calling_road, locals, on_loops, open_level, open_limits, open_roads, shuttle_axes, trunk_pair, unused, yard_link_ends, yard_links};
+use crate::seoul::map::l1::{calling_road, locals, on_loops, open_level, open_limits, open_roads, shuttle_axes, trunk_pair, unused, yard_links};
 use crate::seoul::map::{beside, fit_far, fit_gap, fit_siding, uneven};
 use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_roads, trunk_siding};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
@@ -2882,8 +2882,6 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     let guil = guil_limits(c);
     split.extend(guro_limits(c));
     split.extend(open_limits(c));
-    split.extend(calling_ends(c).into_iter().flatten());
-    split.extend(yard_link_ends(c).into_iter().flatten().flatten());
     split.extend(oryu_limits(c));
     if let Some(zone) = &fork {
         split.extend([zone.a, zone.b]);

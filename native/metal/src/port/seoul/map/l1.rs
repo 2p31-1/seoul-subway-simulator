@@ -923,7 +923,7 @@ fn calling_line(c: &Course, d: f64) -> Pair {
 /// 연결 선로를 그리는 구간. 구내 모형의 끝부터, 본선의 레일에서 4 cm 벌어지는 텅레일의 끝까지다.
 const CALL_ROAD: Pair = [475., 685.];
 /// 줄기에서 그 구간의 두 끝.
-pub fn calling_ends(c: &Course) -> Option<Pair> {
+fn calling_ends(c: &Course) -> Option<Pair> {
     if !c.line.shared || c.line.code != "K1" || !reference(c) {
         return None;
     }
@@ -954,7 +954,7 @@ const SIXTH_OUT: [Pair; 11] = [
 /// 그 둘을 그리는 구간. 앞이 4번과 5번 사이의 측선이다.
 const YARD_LINKS: [Pair; 2] = [[475., 676.], [475., 588.]];
 /// 줄기에서 그 구간들의 두 끝.
-pub fn yard_link_ends(c: &Course) -> Option<[Pair; 2]> {
+fn yard_link_ends(c: &Course) -> Option<[Pair; 2]> {
     let [from, _] = calling_ends(c)?;
     Some(YARD_LINKS.map(|ends| ends.map(|t| from + t - CALL_ROAD[0])))
 }
@@ -1538,13 +1538,24 @@ fn open_ends(c: &Course) -> Option<[f64; 2]> {
     let han = c.track.han.as_ref().filter(|_| c.line.code == "K1" && reference(c))?;
     Some([han.noryangjin + 460., guro_station(c)? + YARD_NORTH])
 }
-/// 줄기의 구간을 나누는 자리.
+/// 줄기가 옆 선로를 함께 그리는 구간의 끝. 선로 토막을 여기서 나눈다. 줄기를 달리는 계통은 줄기의 끝을 제 거리로 옮겨
+/// 받는다. 나누지 않으면 토막의 가운데가 구간 밖일 때 옆 선로가 토막째 빠져, 이어받는 배경 선로와의 사이가 30 m까지 빈다.
 pub fn open_limits(c: &Course) -> Vec<f64> {
     if let Some(lane) = &c.track.lane {
         return open_limits(&lane.course).into_iter().map(|d| lane.course.length - d).collect();
     }
+    let mut out = own_limits(c);
+    if c.line.code.starts_with("K1") {
+        for on in c.track.trunks.iter().filter(|on| on.course.line.code.starts_with("K1")) {
+            out.extend(open_limits(&on.course).into_iter().map(|d| d - on.at(0.)).filter(|d| (on.start()..=on.end()).contains(d)));
+        }
+    }
+    out
+}
+fn own_limits(c: &Course) -> Vec<f64> {
     if c.line.code != "K1S" || !reference(c) {
-        return [open_ends(c), north_ends(c)].into_iter().flatten().flatten().collect();
+        let links = yard_link_ends(c).into_iter().flatten().flatten();
+        return [open_ends(c), north_ends(c), calling_ends(c)].into_iter().flatten().flatten().chain(links).collect();
     }
     let suwon = c.stations.iter().find(|s| s.stop.code == "P155").map(|s| s.d);
     let mut out: Vec<f64> = suwon.into_iter().flat_map(|at| [NORTH_CROSS, CROSS].concat().concat().into_iter().map(move |d| at + d)).collect();
