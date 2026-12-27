@@ -9101,6 +9101,9 @@
 {"id": "ocheck-k1-151-r", "route": "K1", "dir": -1, "station": "151", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "부개 계단: 45597"},
 {"id": "ocheck-k1-158-r", "route": "K1", "dir": -1, "station": "158", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "제물포 기둥: 7363"},
 {"id": "ocheck-ka-i108", "route": "Ka", "dir": 1, "station": "I108", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "신검단중앙: 6602"},
-{"id": "ocheck-ka-i121", "route": "Ka", "dir": 1, "station": "I121", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "동수: 6095"}
+{"id": "ocheck-ka-i121", "route": "Ka", "dir": 1, "station": "I121", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 3, "fov": 72, "tags": ["ocheck"], "note": "동수: 6095"},
+{"id": "ocheck-k1-117", "route": "K1", "dir": 1, "station": "117", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 5, "fov": 72, "tags": ["ocheck"], "note": "녹천 지붕: 26746, 37156"},
+{"id": "ocheck-k1-117-r", "route": "K1", "dir": -1, "station": "117", "view": "free", "spot": [-36, 2.98, 2.75], "yaw": 8, "pitch": 5, "fov": 72, "tags": ["ocheck"], "note": "녹천 지붕: 26746, 37156"},
+{"id": "ocheck-k1-117-hall", "route": "K1", "dir": 1, "station": "117", "view": "free", "spot": [60, 2.98, 2.75], "yaw": 8, "pitch": 5, "fov": 72, "tags": ["ocheck"], "note": "녹천 지붕: 26746, 37156"}
 ]
 }
