@@ -4,7 +4,7 @@ use super::gyeongchun_spans::under_truss;
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
 use super::incheon2_track::slab_line;
 use super::stations::bridge_hall::under_hall_reach;
-use super::stations::line2_exits::in_guro_stair;
+use super::stations::line2_exits::{climbs_near, in_guro_stair};
 use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
 use super::platform_access::{below_concourse, stair_holes};
 use super::stations::neighbour::{Neighbour, bush_beside, neighbour_roads};
@@ -1027,13 +1027,16 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
     if c.line.train.code != "Kj" {
         shifts.extend([-12., 12.]);
     }
+    // 고가 옆의 계단은 교각이 뚫지 않는다. 문형 교각의 다리는 계단 바깥에 선다.
+    let climbs = climbs_near(c, d);
+    let climb = |s: f64, x: f64| climbs.iter().any(|k| k.meets(s, x));
     for delta in &shifts {
         let s = d + delta;
         let (p, x, sign) = (c.frame(s), centre(s), c.layout_sign(s));
         let stair = in_guro_stair(c, s);
         let available = |offset: f64| {
             let at = (x + offset) * sign;
-            !stair && clear(p.x - p.dz * at, p.z + p.dx * at) && !blocks(c, s, x + offset, 0.)
+            !stair && clear(p.x - p.dz * at, p.z + p.dx * at) && !blocks(c, s, x + offset, 0.) && !climb(s, x + offset)
         };
         if nominal.iter().all(|o| available(*o)) {
             return Some(PierSite { d: s, posts: nominal.to_vec() });
@@ -1048,7 +1051,9 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
     }
     // On long medians (Nowon, Samga), moving along the line never leaves
     // the carriageway. Straddle it with a crosshead and roadside columns.
-    for delta in &shifts {
+    // 계단 바깥으로 멀리 물러난 다리는 뚝섬 3번 쪽에서 건물에 닿으므로 앞뒤의 가까운 자리를 먼저 찾는다.
+    let reaches: &[i32] = if climbs.is_empty() { &[34] } else { &[22, 34] };
+    for (reach, delta) in reaches.iter().flat_map(|r| shifts.iter().map(move |s| (*r, s))) {
         let s = d + delta;
         if in_guro_stair(c, s) {
             continue;
@@ -1056,10 +1061,10 @@ pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Opti
         let (p, x, sign) = (c.frame(s), centre(s), c.layout_sign(s));
         let mut posts = vec![];
         for side in [-1., 1.] {
-            for r in 7..=34 {
+            for r in 7..=reach {
                 let r = r as f64;
                 let at = (x + side * r) * sign;
-                if !clear(p.x - p.dz * at, p.z + p.dx * at) || blocks(c, s, x + side * r, 0.) {
+                if !clear(p.x - p.dz * at, p.z + p.dx * at) || blocks(c, s, x + side * r, 0.) || climb(s, x + side * r) {
                     continue;
                 }
                 posts.push(side * r);
