@@ -503,7 +503,7 @@ pub(super) fn pave(b: &Batch, tone: u32, [p, q, r, s]: [Vector3; 4]) {
 /// Dark pillars beside the stairs that do not replace the board on the canopy
 /// (Incheon Line 1).
 fn brow(e: &Entrance) -> bool {
-    !WEB_LOOK && matches!((e.station, e.exit), ("부평시장", "2") | ("인천시청", "4") | ("지식정보단지", "4"))
+    !crate::material::WEB_LOOK && matches!((e.station, e.exit), ("부평시장", "2") | ("인천시청", "4") | ("지식정보단지", "4"))
 }
 
 pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
